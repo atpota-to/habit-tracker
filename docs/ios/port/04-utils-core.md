@@ -1815,7 +1815,7 @@ const NAMES = ['Evening', 'Morning', 'Midday', 'Night', 'Weekend review']
 - `notAskedWhy(t)`: space → `In a space, so it can’t be added: anyone can look up a check-in`;
   connected → `` `Logs itself from ${sourceName(t.value.connection.collection)}, so a check-in doesn’t ask it` ``;
   (Swift only, 00 C-8) its Apple Health link reads → `Logs itself from Apple Health, so a check-in doesn’t ask it`
-  (`HealthWords.name`; a connection is named first);
+  (`HealthWords.checkinSetupWhy`, 25 §7; a connection is named first);
   archived → `Archived, so it isn’t asked`; else `''`.
 - `trackerChoices(trackers, included)`: skip no-uri; skip archived unless
   included; `blocked = inSpace ? 'space' : connected && !on ? 'connected' : null`;
@@ -2010,15 +2010,17 @@ versions.
   credentials, ≤ 1024 characters) and `readSubscriptionInput` (`p256dh`
   16..256 and `auth` 8..128 base64url characters): server-only, not ported.
 
-**Native mapping.** The iOS app plans `UNNotificationRequest`s itself:
+**Native mapping.** The iOS app plans `UNNotificationRequest`s itself
+(00 C-12; 03's `LocalReminderPlanner` and `ReminderCenter`):
 `content.title = reminderText(checkin.name).title` (empty body), the request
-identifier `occurrenceRkey(id, date, n)` (unique per moment), the
-`threadIdentifier` `checkin-<id>` (the web `tag`: one stack per check-in), and
-`userInfo` `{ checkinId, date, n }` opening `/check-in/<id>`. Because a local
+identifier `checkin.{id}.{date}.{n}` (unique per moment), the
+`threadIdentifier` `checkin-{id}` (the web `tag`: one stack per check-in), and
+`userInfo` = the web payload with `url` (`/check-in/{id}`). Because a local
 notification cannot be vetoed when it fires, the planner leaves out moments
-for which `isPausedAt` is true at planning time and re-plans whenever
-`paused`, `pausedUntil`, the schedule, the device times/window or the zone
-change (and at launch and midnight, within iOS's 64 pending requests; 3.11).
+for which `isPausedAt` is true at planning time, and finished occurrences,
+over a 7-day horizon, keeping the earliest 60 pending. It re-plans on
+launch, foreground, `to.atpota.tracker.refresh`, a check-in save, a pause, a
+finish, a time-zone change and a permission change (C-12).
 
 ### 2.6 `goals.js` (the goal engine)
 
@@ -3267,7 +3269,15 @@ categoryOptions(categories, current) = current && !list.includes(current) ? [cur
 midnight (`fmtMin` wraps it on display). Two narrowings, where the JS holds
 a number no `Int` can: a stored start that is no date seeds as `now` (the
 JS seeds NaN minutes, `NaN:NaN`), and a stored length past an `Int` of
-minutes holds `endMin` to `Int`'s range (`jsInt(saturating:)`). A typed session past midnight
+minutes holds `endMin` to `Int`'s range (`jsInt(saturating:)`). A third:
+`sessionTimes` and `dayBefore` read a day key only as exactly `YYYY-MM-DD`
+(`JSCalendar.parseLocal`), where V8 also reads the shorter ES forms (`2026-09`
+is 1 September, `2026` is 1 January, `+002026-09-19` the 19th): here those
+are nil and `NaN-NaN-NaN`. The app writes only `YYYY-MM-DD`; such a key can
+come only from another client's `value.date` through `seedFor`. Since
+`2026-9-19` is null in the JS too while `canSaveSession` is true, a nil
+`sessionTimes` is a form that cannot save unless its times are locked
+(11 §8.2). A typed session past midnight
 belongs wholly to its start day (`sessionTimes('2026-09-19', 1380, 0)` →
 23:00 to 00:00 the next day, 3600 s). JS `%` with a negative dividend is
 negative: Swift uses the same double-mod formula with `Int` remainder
@@ -3862,7 +3872,7 @@ swift-foundation on Linux).
 | `Model/Schemes.swift` | `constants/schemes.js` | `ColorSchemeDef`, `ColorSchemes` (ids = 01-model `PaletteScheme`) |
 | `Util/Pace.swift` | `pace.js` | `Pace`, `TargetPace`, `ProjectPaceResult` |
 | `Util/Time/ClockMemory.swift` | `clock.js` | `ClockMemory` (over 02-store `KeyValueStore`), `Clocks` |
-| `Util/Time/TimeTracking.swift` | `timeTracking.js` | `TimeTracking`, `CategoryWeek`, `TimeSessionRow`, `ClockModel`, `CategoryChoice`, `ConflictChoice`, `RemovedCategory` |
+| `Util/Time/TimeTracking.swift` | `timeTracking.js` | `TimeTracking`, `CategoryWeek`, `TimeSessionRow`, `ClockModel`, `CategoryChoice`, `ConflictOption`, `ConflictChoice`, `RemovedCategory` |
 | `Util/Time/TimeEntry.swift` | `timeEntry.js` | `TimeEntryForm`, `TimeEntrySeed`, `TypedSessionTimes` |
 | `Util/Dataset.swift` | `dataset.js` | `DatasetSchema`, `FieldDraftRow`, `FieldDraftRating`, `RollupDraftRow`, `FieldTypeInfo`, `FieldRatingOption`, `ParsedRollup`, `RowDraft`, `RowDraftValue`, `MissingField`, `HeadlineMeasure`, `WeeklyVolume`, `DatasetSession`, `TableLayout` |
 | `Util/Project/Project.swift` | `project.js` | `ResolvedMilestone`, `ProjectModel`, `ProjectProgress`, `ProjectSpan` |
@@ -3878,7 +3888,7 @@ swift-foundation on Linux).
 | `Util/Checkin/CheckinStreak.swift` | `checkin.js#streak` | `StreakResult` (and `CheckinModel.streak`, an extension) |
 | `Util/Checkin/CheckinFlow.swift` | `checkinFlow.js` | `CheckinFlow`, `CardKind`, `RatingOption`, `QuickPick`, `WeekSeries`, `AnswerReading`, `AnswerStatus`, `AnswerInput`, `SequenceItem`, `FlowAction`, `PrivacySentence`, `StreakWordsResult`, `SessionRow`, `RowEdit`, `RowChanges`, `FlowContext` |
 | `Util/Checkin/CheckinFlowMerge.swift` | `checkinFlowMerge.js` | `OccurrenceMerge` |
-| `Util/Checkin/CheckinSetup.swift` | `checkinSetup.js` | `CheckinSetup`, `CheckinDraft`, `DraftSlotPatch`, `DaysPhrase`, `CheckinRow`, `TrackerChoice`, `OrderRow`, `DraftErrors`, `PauseState` |
+| `Util/Checkin/CheckinSetup.swift` | `checkinSetup.js` | `CheckinSetup`, `CheckinDraft`, `DraftSlotPatch`, `DeviceFromDraft`, `DaysPhrase`, `SetupWeekday`, `SetupKind`, `CheckinRow`, `ChoiceBlock`, `TrackerChoice`, `OrderRow`, `DraftErrors`, `PauseState` |
 | `Util/Checkin/Reminders.swift` | `reminders.js` | `Reminders`, `ReminderSchedule`, `ReminderEligibility`, `ReminderRowInput`, `ReminderRow` |
 
 Tests: `Tests/TrackerKitTests/Utils/{JSCalendarTests, JSFormatTests, DatesTests,
@@ -5038,11 +5048,12 @@ public enum Reminders {
 ```
 
 `isIosLike` and `pushSupportFrom` are not ported (web only); the app maps
-`UNAuthorizationStatus` into `ReminderRowInput` (section 2.5). Scheduling the
-local notifications (`UNCalendarNotificationTrigger` per moment from
-`occurrencesFor`, re-planned on launch, on check-in edits and at midnight,
-within iOS's 64 pending-request limit) belongs to the app target, not
-TrackerKit.
+`UNAuthorizationStatus` into `ReminderRowInput` (section 2.5). The plan of
+local notifications is 03's `LocalReminderPlanner` (00 C-12: a one-shot
+`UNCalendarNotificationTrigger` per moment, horizon 7 days, at most 60
+pending, identifier `checkin.{id}.{date}.{n}`, `userInfo` the web payload
+with `url`, re-planned on C-12's triggers), and handing it to
+`UNUserNotificationCenter` is the app's `ReminderCenter`; neither is here.
 
 ---
 
@@ -6417,3 +6428,7 @@ still rest on the benches, as the residual concerns above say.
 - 2026-11-24, §3.11 and §2.4.4 (`CheckinSetup.draftKey`, unit 2h builder 2): the JS's own text, its keys in `JSON.stringify`'s order through `OrderedJSON`, where the listing said canonical JSON with sorted keys; so the key compares with the JS byte for byte (`js-checkin-setup.json`). A kind this app does not know keeps its stored schedule, whose `JSONObject` has no order: that part is written in `OrderedJSON`'s order, and two drafts still differ exactly where the JS's do.
 - 2026-11-24, §3.11 Reminders block (unit 2h builder 2): `isPausedAt` takes `cal: JSCalendar`, since `Date.parse` reads a `pausedUntil` with no offset in the zone (00 C-31 rules out the device's); `ReminderRowInput` is `Hashable` with a public `init` holding the listed defaults; the note on `ReminderSchedule.kind` said `LexEnum` is not `Codable`, which it is now: `kind` stays the raw string the server stores.
 - 2026-11-24, §2.5.1 (unit 2h builder 2): the parity claim `momentsForDay` = `occurrencesFor(...).filter(o => o.at)` has one exception in the JS itself, found by the larger differential run: a device window ending at `24:00` (checkin.js reads it as 1440 and draws to midnight; reminders.js's `cleanClock` refuses it and sends 10:00 to 20:00). The port keeps both sides as the JS has them; `PushScheduleParityTests.aWindowEndingAt2400IsWhereTheJSParts` pins them, and the exporter draws no such window for the parity rows.
+- 2026-11-24, §2.5.1 Native mapping and §3.11's closing paragraph (unit 2h fixer round 1): the reminder plan follows 00 C-12, which is binding: the request identifier is `checkin.{id}.{date}.{n}` (was `occurrenceRkey(id, date, n)`), `userInfo` is the web payload with `url` (was `{ checkinId, date, n }`), the horizon is 7 days with at most 60 pending (was iOS's 64), finished occurrences are skipped, and the re-plan triggers are C-12's list (was launch and midnight). §3.11 said scheduling belongs to the app target; the plan is 03's `LocalReminderPlanner` in TrackerKit (00 §4.1, unit 2x) and the app's `ReminderCenter` hands it over. No 2h code reads either.
+- 2026-11-24, §3.1 (unit 2h fixer round 1): the `Util/Time/TimeTracking.swift` row adds `ConflictOption`, and the `Util/Checkin/CheckinSetup.swift` row adds `DeviceFromDraft`, `SetupWeekday`, `SetupKind` and `ChoiceBlock`, public types each file declares and §3.8 and §3.11 list.
+- 2026-11-24, §2.4.5 (unit 2h fixer round 1): `notAskedWhy`'s Apple Health reason is `HealthWords.checkinSetupWhy` (25 §7), the same words, now a named constant in HealthWords rather than composed here around `HealthWords.name`. Not `checkinBlocked`, New tracker step 4's full sentence: the setup list words every reason as a fragment in one pattern, and the connected tracker beside it reads `Logs itself from …, so a check-in doesn’t ask it`.
+- 2026-11-24, §2.16.3 (unit 2h fixer round 1): a third narrowing written down: `sessionTimes` and `dayBefore` read only an exact `YYYY-MM-DD` day key, where V8 also reads `2026-09`, `2026` and `+002026-09-19` (Node, Europe/London: 2026-09-01T06:30Z, 2026-01-01T07:30Z, 2026-09-19T06:30Z for 07:30); here those are nil and `NaN-NaN-NaN`. `parseLocal` is Phase 1 and shared, so it is not widened; 11 §8.2 makes a nil `sessionTimes` a session that cannot save unless untouched. `TimeEntryForm.seed` reads a stored start through `JSDate.newDate` (2l's shared helper) and its private copy is gone.

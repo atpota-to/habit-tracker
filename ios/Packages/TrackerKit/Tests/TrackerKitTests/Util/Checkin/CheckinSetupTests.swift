@@ -253,11 +253,31 @@ import Testing
 
     /// The bench's seeded walk over add, take out and type from 35 starting
     /// shapes: taking a time out never asks more often, adding never jumps.
+    ///
+    /// It is the bench's walk step for step. Its LCG is JS arithmetic on a
+    /// double: from the second draw the product is past 2^53 and loses its
+    /// low digits, so the seed is a `Double` here as there (an exact `Int`
+    /// draws 642666333 second where the bench draws 642666240). `draws`,
+    /// the last `seed` and `fnv` are the bench's own, from Node over
+    /// src/utils/checkinSetup.js: the first eight seeds, and FNV-1a over
+    /// each step's `${times.join(',')}/${spare as 1 and 0}/${timesCount};`.
     @Test func noSequenceOfSlotChangesBreaksTheCount() {
-        var seed = 7
+        var seed: Double = 7
+        var draws: [Double] = []
         func rand(_ n: Int) -> Int {
-            seed = (seed * 1_103_515_245 + 12345) % 2_147_483_648
-            return seed % n
+            let product = seed * 1_103_515_245
+            seed = (product + 12345).truncatingRemainder(dividingBy: 2_147_483_648)
+            if draws.count < 8 { draws.append(seed) }
+            return Int(seed.truncatingRemainder(dividingBy: Double(n)))
+        }
+        var fnv: UInt32 = 0x811c_9dc5
+        func feed(_ d: CheckinDraft) {
+            let line = d.times.joined(separator: ",") + "/" + d.spare.map { $0 ? "1" : "0" }.joined() + "/"
+                + (d.timesCount.map { String($0) } ?? "null") + ";"
+            for unit in line.utf16 {
+                fnv ^= UInt32(unit)
+                fnv = fnv &* 0x0100_0193
+            }
         }
         let pool = ["06:00", "07:30", "09:15", "12:30", "15:00", "18:45", "20:30", "22:00", ""]
         var steps = 0
@@ -296,6 +316,7 @@ import Testing
                         || S.scheduleFromDraft(d).count != d.timesCount {
                         broken.append("invariants at count \(count), have \(have): \(d.times) \(d.spare) \(String(describing: d.timesCount))")
                     }
+                    feed(d)
                     steps += 1
                 }
                 var u = start
@@ -306,6 +327,11 @@ import Testing
         }
         #expect(broken.isEmpty, "\(broken.prefix(5))")
         #expect(steps > 1000)
+        #expect(steps == 1400)
+        #expect(draws == [1_282_168_116, 642_666_240, 1_164_563_200, 2_119_763_712, 1_443_507_200, 1_136_454_656,
+                          1_868_082_176, 1_965_648_896])
+        #expect(seed == 188_191_744)
+        #expect(fnv == 164_075_501)
     }
 
     @Test func turnedIntoTimesHereItNeedsATime() {

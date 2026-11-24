@@ -11,14 +11,24 @@ import Foundation
 // The wraps are the JS's own double modulo, `((x % 1440) + 1440) % 1440`,
 // worked in `Double` as JS works it, so no `Int` can overflow on the way.
 //
-// Two narrowings, on purpose, both in `seed`, where the JS is left holding
-// a number an `Int` cannot. A session whose stored start (`startedAt`, else
-// `createdAt`) is no date: the JS seeds the form with NaN minutes (it shows
-// `NaN:NaN`, and its day is `NaN-NaN-NaN` when the entry has none); here
-// such a start is read as `now`, as a session with no start is. And a
-// stored length past what an `Int` holds in minutes (an infinity, `1e300`):
-// the end is held to `Int`'s range (`jsInt(saturating:)`), where the JS's
-// is that number. No clock writes either.
+// Three narrowings, on purpose. Two are in `seed`, where the JS is left
+// holding a number an `Int` cannot. A session whose stored start
+// (`startedAt`, else `createdAt`) is no date: the JS seeds the form with NaN
+// minutes (it shows `NaN:NaN`, and its day is `NaN-NaN-NaN` when the entry
+// has none); here such a start is read as `now`, as a session with no start
+// is. And a stored length past what an `Int` holds in minutes (an infinity,
+// `1e300`): the end is held to `Int`'s range (`jsInt(saturating:)`), where
+// the JS's is that number. No clock writes either.
+//
+// The third is the day key `sessionTimes` and `dayBefore` read: exactly
+// `YYYY-MM-DD` (`JSCalendar.parseLocal`). V8 also reads the shorter ES
+// forms there (`2026-09` is 1 September, `2026` is 1 January, `+002026-09-19`
+// is the 19th); here they are no day, so `sessionTimes` is nil and
+// `dayBefore` is `NaN-NaN-NaN`. The app writes only `YYYY-MM-DD`, so such a
+// key comes only from another client's record, through `seed`. The JS gives
+// null too for `2026-9-19` while `canSaveSession` is true, so a nil
+// `sessionTimes` is a form that cannot save its times (11 §8.2's session
+// row); an untouched edit writes none and still saves.
 
 /// The form's starting values (`seedFor`).
 public struct TimeEntrySeed: Sendable, Hashable {
@@ -128,7 +138,8 @@ public struct TimeEntryForm: Sendable {
     }
 
     /// `dayBefore(key)`: the local day before a day key; `NaN-NaN-NaN` for a
-    /// key that is no day, as in JS.
+    /// key that is not exactly `YYYY-MM-DD` (V8 reads `2026-09` and `2026`
+    /// too: see the file's head).
     public func dayBefore(_ key: String) -> String {
         guard let day = cal.parseLocal(day: key) else { return JSCalendar.invalidDayKey }
         return cal.dayKey(cal.addingDays(-1, to: day))
@@ -146,7 +157,7 @@ public struct TimeEntryForm: Sendable {
         }
         let v = entry.value
         let started = jsTruthy(v["startedAt"]) ? v["startedAt"] : v["createdAt"]
-        let d = (jsTruthy(started) ? started.flatMap(jsNewDate) : nil) ?? now
+        let d = (jsTruthy(started) ? JSDate.newDate(started, cal: cal) : nil) ?? now
         let sm = minutesOf(d)
         let secs = jsNumberOrZero(v["value"])
         return TimeEntrySeed(
@@ -161,21 +172,6 @@ public struct TimeEntryForm: Sendable {
     private func minutesOf(_ d: Date) -> Int {
         let p = cal.parts(of: d)
         return p.hour * 60 + p.minute
-    }
-
-    /// JS `new Date(x)` of a record's value: a string (and a list, through
-    /// its text) as `JSDate.parse` reads it, a number or a boolean as
-    /// milliseconds; anything else no date.
-    private func jsNewDate(_ x: JSONValue) -> Date? {
-        switch x {
-        case .string(let text): return JSDate.parse(text, cal: cal)
-        case .array: return JSDate.parse(jsString(x), cal: cal)
-        case .int, .double, .bool, .null:
-            let ms = jsNumber(x)
-            guard ms.isFinite, abs(ms) <= JSTime.maxMs else { return nil }
-            return JSTime.date(ms: ms.rounded(.towardZero) + 0)
-        case .object: return nil
-        }
     }
 
     /// `spanMinutes(start, end)`: the minutes from a start to an end,
@@ -204,9 +200,12 @@ public struct TimeEntryForm: Sendable {
 
     /// `sessionTimes(date, startMin, endMin)`: the instants a typed session
     /// writes, from the local wall time `fmtMin(startMin)` on `date`, and
-    /// its length in seconds; nil when `date` is no day. A start the clocks
-    /// skip moves forward by the gap, a repeated one is the earlier instant
+    /// its length in seconds; nil when `date` is not exactly `YYYY-MM-DD`
+    /// (narrower than V8: see the file's head). A start the clocks skip
+    /// moves forward by the gap, a repeated one is the earlier instant
     /// (`JSCalendar.parseLocal`), and the end is the start plus the span.
+    /// The caller treats nil as a form that cannot save, even where
+    /// `canSaveSession` is true, unless the times are locked.
     public func sessionTimes(date: String, startMin: Int, endMin: Int) -> TypedSessionTimes? {
         let m = Int(Self.wrapDay(Double(startMin)))
         guard let start = cal.parseLocal(day: date, hour: m / 60, minute: m % 60) else { return nil }

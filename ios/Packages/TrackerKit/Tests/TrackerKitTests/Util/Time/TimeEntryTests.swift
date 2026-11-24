@@ -113,6 +113,24 @@ import TrackerKit
         #expect(Self.form.sessionTimes(date: "nope", startMin: 0, endMin: 10) == nil)
     }
 
+    /// The third narrowing (the file's head, 04 §2.16.3): a day key that is
+    /// not exactly `YYYY-MM-DD` is no day. V8 (Node, Europe/London) reads
+    /// `2026-09` as 2026-09-01T06:30Z with the day before 2026-08-31, `2026`
+    /// as 2026-01-01T07:30Z (2025-12-31) and `+002026-09-19` as
+    /// 2026-09-19T06:30Z (2026-09-18); here each is nil and `NaN-NaN-NaN`.
+    /// `2026-9-19` is null in the JS too, while `canSaveSession` is true on
+    /// every one of them, so a nil `sessionTimes` is the caller's gate.
+    @Test func aDayKeyNotExactlyYMDIsNoDay() {
+        for key in ["2026-09", "2026", "+002026-09-19", "2026-9-19", " 2026-09-19"] {
+            #expect(Self.form.sessionTimes(date: key, startMin: 450, endMin: 480) == nil, "\(key)")
+            #expect(Self.form.dayBefore(key) == "NaN-NaN-NaN", "\(key)")
+            #expect(E.canSaveSession(date: key, startMin: 450, endMin: 480), "\(key)")
+        }
+        // A day its month lacks still rolls on, as in V8.
+        #expect(Self.form.sessionTimes(date: "2026-02-31", startMin: 450, endMin: 480)?.startedAt == "2026-03-03T07:30:00.000Z")
+        #expect(Self.form.dayBefore("2026-02-31") == "2026-03-02")
+    }
+
     @Test func sessionTimesOverTheClockChanges() throws {
         // 01:30 on 29 March is skipped: it moves forward to 02:30 BST.
         let gap = try #require(Self.form.sessionTimes(date: "2026-03-29", startMin: 90, endMin: 150))

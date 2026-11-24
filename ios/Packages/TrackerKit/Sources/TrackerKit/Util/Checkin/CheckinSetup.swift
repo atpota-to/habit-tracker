@@ -770,9 +770,9 @@ public struct CheckinSetup: Sendable {
     /// itself in, or archived.
     ///
     /// A tracker that fills itself in from another app names the app
-    /// (`TrackerPage.sourceName`); one that fills in from Apple Health
-    /// names it (`HealthWords.name`) in the same words, since its link is
-    /// no connection with a collection to name.
+    /// (`TrackerPage.sourceName`); one that fills in from Apple Health says
+    /// so in the same words (`HealthWords.checkinSetupWhy`, 25 §7), since
+    /// its link is no connection with a collection to name.
     public static func notAskedWhy(_ t: TrackerRef?, healthDevice: HealthDeviceState?) -> String {
         guard let t else { return "" }
         if TrackerPage.inSpace(t) { return "In a space, so it can’t be added: anyone can look up a check-in" }
@@ -780,7 +780,7 @@ public struct CheckinSetup: Sendable {
             let collection = jsTruthyText(t.value["connection"]?.objectValue?["collection"])
             return "Logs itself from \(TrackerPage.sourceName(collection)), so a check-in doesn’t ask it"
         }
-        if logsItself(t, healthDevice) { return "Logs itself from \(HealthWords.name), so a check-in doesn’t ask it" }
+        if logsItself(t, healthDevice) { return HealthWords.checkinSetupWhy }
         if jsTruthy(t.value["archivedAt"]) { return "Archived, so it isn’t asked" }
         return ""
     }
