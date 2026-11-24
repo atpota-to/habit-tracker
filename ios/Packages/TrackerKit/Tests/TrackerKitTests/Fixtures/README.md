@@ -1818,3 +1818,68 @@ as it is asked for from other seeds; the test reads those from the folder
 | `js-store-entries-steps.json` | `did`, `start`, `trackers` (by name: `substrate`, `rkey`, `uri`, `collection`, `space`, `loaded`, `value`), `entries` (`uri`, `rkey`, `value`; a number entry at its day's own key), `tids`, `loadedConflicts` (the double stops a load finds). `sequences`: `steps` of `do`, the JS export called (`logNumber`, `applyPreset`, `clearDay`, `editDay`, `tapToggle`, `untapToggle`, `stepCounter`, `addListEntry`, `editListEntry`, `deleteListEntry`, `addRow`, `editRow`, `deleteRow`, `deleteTimeEntry`, `restoreEntry`, `setEntryVisibility`, the game writers, `cancelGameSession`) or `wait` (`ms`), with its arguments: `tracker` (a name; `passed` overrides keys of its value for that call), `value`, `delta`, `date`, `index`, `visibility`, `opts`, `fields` (the object argument), `round`, `preset`, `note`, `result`, `opponent`, `entry` (`{ rkey, value }` handed in; a step may spell one whole,
 for `restoreEntry` to put back as it is) and `session` (a match's key); a JSON `null` is the JS's `null`, a key left out `undefined`. After each step: `answer` (left out for `undefined`), `rows` (`order`: the tracker's keys, null for no list; `set`: the rows the step made or changed), `ops` (those queued or replaced: `key`, `type`, `space`, a put's `record` or `"row"` for the value in `set`), `queued`, `toasts` (`message`, `kind`), `haptics`, and `conflicts` when the step changed them. | 02 §5.16, §5.25: `EntryWriterTests` (in `EntryWriterTests+JS.swift`) |
 | `js-store-entries-milestones.json` | `cases`: `op` and its arguments, then `result`. trackerStore.js's private `stripLinkedDone` and `keepReachableLinks` (with its `canReference` and utils/spaceUri.js's `spaceOfUri`) and its `moveMilestone`, `moveMilestoneTo` and `reorderMilestones` (with utils/project.js's `stepsInOrder`, `currentTracker` finding nothing and `putProject` recording the steps it is handed), lifted out of the store's text as check-timeprojgame.mjs lifts the moves. `op` is `strip`, `reach` (`space`: null, `""`, a personal or a group space), `move` (`id`, `dir`), `moveTo` (`id`, `to`) or `reorder` (`ids`); `milestones` is the record's list, items that are no object (`null`, strings, numbers, lists) included. `result` is the steps answered or written, or `null` when a move wrote nothing, with `threw: true` where the JS threw (reading `id` of a `null`). The first 33 are 02 §5.8's and check-timeprojgame.mjs's lists and the awkward ones (shared ids, a `null` step, steps that are no object, ids that differ only in how an accent is typed, orders that are text, `true` or `null`); 220 are drawn. A larger run is read from `TRACKERKIT_STORE_ENTRIES_FIXTURES` when that folder holds one. | 02 §5.8: `MilestoneOpsTests` |
+
+## The sharing layer's words and payloads (`js-sharing-*.json`)
+
+Written by `ios/Tools/trackerkit-data/sharing.mjs` for the first part of
+unit 2o (06 §5.17: `Util/Social/Share/ShareText.swift`, `ShareCompose.swift`
+and `ShareTriggers.swift`). Each row is an input and what the web's own
+`shareText.js`, `shareCompose.js` or `shareTriggers.js` made of it, and a
+Swift suite runs every row. The inputs are check-sharing's and
+check-social-models' cases, a list of awkward ones (a blank or non-string
+name, whitespace JS trims and does not, two spellings only code units tell
+apart, a cut inside a surrogate pair, every privacy gate: unlisted, a space
+by its key and by its URI) and draws from a seeded generator, so the files
+are stable. They change when one of those three modules does, or
+`richtext.js`, `og.js`, `appLink.js`, `challenge.js#rankDescriptor`,
+`format.js#pluralize` or `constants/app.js`. Nothing here reads the zone or
+the locale. The exporter stops when one of the three modules exports a name
+it does not read.
+
+An argument the JS was not given is a key left out. A record is written
+once under the file's `records` and named in a row as `{ "$ref": key }`, or
+written in place; it always has an `rkey`, and a `uri` of `""` stands for
+none. A string the JS cut inside a surrogate pair (a list note's 140 UTF-16
+units, a card's 300) is written without the lone half, and the row says so
+(`lone`; 06 §2.0.1). A payload row has `origin`, the page origin its links
+were built on (`""` for none, as `AppLinks(origin: nil)`). A challenge
+payload whose name or description is a list (truthy, printing as `""`) has
+its links written without the empty `title=` or `subtitle=` og.js writes,
+and the row says so (`emptyPairs`, with the JS's link as `jsLink`; 06
+Build corrections, unit 2o fixer round 1). Each file's
+`about` says what its rows hold. The suites read them through
+`Util/Social/Share/JSSharingFixture.swift`, which reads a larger run of the
+same exporter (`sharing.mjs#build`) from a scratch folder when
+`TRACKERKIT_SHARING_FIXTURES` names one.
+
+| File | What it holds | Read by |
+|---|---|---|
+| `js-sharing-text.json` | `shareText.js`: `APP_NAME`, `APP_TAGLINE`, the paths and `SUMMARY_ANSWER_MAX`; `logPostText`, `logCardEmbed` and `accountabilityPost` (06 §5.17's tables, then drawn names, kinds, events, figures, notes, share configs, handles, refs and targets); the legacy `challengeInviteText` and `challengeCardEmbed`; `referralInviteText`, `inviteCardEmbed`, `widgetPostText`, `widgetCardEmbed`; `recordSharePath`, `challengeSharePath`, `profileSharePath`, `inSpace` and `shareableTracker` over awkward URIs, sessions and trackers; `cleanMentions`; `challengeInvitePayload` (records, bare values, spaces, a name, a description or a unit that is a list), `reportSharePayload`, `widgetSharePayload`, `shareableAnswer`, `fitPostLines`, `checkinSummaryPayload` (check-sharing's summaries, then drawn ones) and `referralInvitePayload`. | `ShareTextTests` |
+| `js-sharing-compose.json` | `shareCompose.js`: `bskyPostUrl` of each URI with each handle; `isComposable`, `namesSpace`, `postableMentions` (the indexes kept), `draftBudget`, `budgetWords`, `overWords`, `shortDid`, `mentionName`, `mentionWords`, `composeBlocker` (each payload and message, each state, then drawn), `blockerAnnouncement`, `offProfileName` (each tracker under six on-screen visibilities), `composerPrivacy`, `firstRunLine`, `notNowWords`, `autoShareWords`, `copiedWords` and `draftChanged`. | `ShareComposeTests` |
+| `js-sharing-triggers.json` | `shareTriggers.js`: `TRIGGERS` and `STREAK_MILESTONES_NOTE`; `triggersFor` of each substrate (an unknown one among them) under each goal; `triggerFor` under each stored trigger, then drawn; `clampEvery` of numbers (NaN, the infinities, -0, fractions, past 2^53), strings, booleans, null and none; `shareUnitWords`; `everyText`. | `ShareTriggersTests` |
+
+`js-sharing-log.json` and `js-sharing-log-de.json` are written by
+`ios/Tools/trackerkit-data/sharing-log.mjs`, for the second part of unit 2o
+(`Util/Social/Share/ShareLog.swift`): what `shareLog.js` answers. Unlike the
+three above, these read the zone and the locale (a time tracker's today,
+every goal window and streak, and `formatNum`), so they run in
+Europe/London, the first in en_GB (check-sharing's locale) and the second
+in de_DE. A `logShareFigure` row names its tracker as a key into the
+file's `trackers`, as `{ "preview": uri }` (a tracker of
+`preview-london-2026-10-18T2020.json`'s `dashboards` variant, the account
+check-sharing reads) or as null, and its entries as a key into
+`entrySets` (each entry only its value, `{ date, value }`),
+`{ "preview": uri }` or nothing (`[]`); `now` is an instant. The rows are
+the preview account's trackers at six moments (with no entries, and with
+each of seven stored values), every reach aggregation in every window and
+every streak cadence over six weeks of entries, drawn number, time and
+other trackers, and number trackers whose unit is a list under each kind of
+goal (the JS still writes the space before it). A number entry's value is never a string (04 §6 question 6).
+They change when `shareLog.js` does, or `goals.js`, `metrics.js`,
+`analytics.js`, `duration.js`, `format.js#formatNum`, `scale.js` or the
+preview fixture.
+
+| File | What it holds | Read by |
+|---|---|---|
+| `js-sharing-log.json` | `shareLog.js`, en_GB: `goalPeriodWords` of every scope and period, a rolling window's days of every kind a record can hold, and goals that are no object; `logShareFigure` as above. | `ShareLogTests` |
+| `js-sharing-log-de.json` | `logShareFigure` again in de_DE, fewer rows (the preview account at two moments with three stored values, the listed reach and streak trackers at one moment, 30 drawn trackers), so the numbers are written in the locale handed in. | `ShareLogTests` |

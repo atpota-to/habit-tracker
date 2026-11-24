@@ -3625,6 +3625,7 @@ public enum ShareText {
                                           note: String? = nil, share: ShareConfig? = nil, handle: String? = nil, ref: String? = nil,
                                           to: String = "/", links: AppLinks) -> (message: String, embed: ExternalEmbed?, link: String, ogImageUrl: String)
     public static func challengeInviteText(challengeName: String?, unit: String?, goalType: String?) -> String   // legacy "league"
+    public static func challengeCardEmbed(link: String, challengeName: String?, description: String?) -> ExternalEmbed?   // legacy "League"
     public static func referralInviteText() -> String
     public static func inviteCardEmbed(link: String, handle: String?) -> ExternalEmbed?
     public static func widgetPostText(title: String?, valueText: String?, sublabel: String?) -> String
@@ -3633,6 +3634,7 @@ public enum ShareText {
     public static func challengeSharePath(uri: String?) -> String
     public static func profileSharePath(_ s: ShareSession?) -> String
     public static func inSpace(space: String?, uri: String?) -> Bool
+    public static func inSpace(_ record: RepoRecord?) -> Bool          // of a record's `space` and `uri`
     public static func shareableTracker(_ t: TrackerRef?) -> Bool
     public static func cleanMentions(_ m: [ComposeMention?]) -> [Mention]
     public static func challengeInvitePayload(challenge: ChallengeRef?, value: ChallengeValue? = nil, mentions: [ComposeMention?] = [],
@@ -3660,11 +3662,11 @@ public enum ShareCompose {
     public static func namesSpace(_ p: SharePayload?) -> Bool
     public static func postableMentions(_ m: [ComposeMention]) -> [ComposeMention]
     public static func draftBudget(_ message: String?, mentions: [ComposeMention], max: Int = 300) -> DraftBudget
-    public static func budgetWords(_ b: DraftBudget?, mentions: [ComposeMention]) -> String?
+    public static func budgetWords(_ b: DraftBudget?, mentions: [ComposeMention] = []) -> String?
     public static func shortDid(_ did: String?) -> String
     public static func mentionName(_ m: ComposeMention?) -> String
     public static func mentionWords(_ m: ComposeMention?) -> (text: String, remove: String)
-    public static func overWords(_ b: DraftBudget?, mentions: [ComposeMention]) -> String?
+    public static func overWords(_ b: DraftBudget?, mentions: [ComposeMention] = []) -> String?
     public static func composeBlocker(payload: SharePayload?, message: String?, mentions: [ComposeMention] = [],
                                       online: Bool = true, signedIn: Bool = true) -> ComposeBlocker?
     public static func blockerAnnouncement(_ b: ComposeBlocker?) -> String
@@ -3701,7 +3703,7 @@ does not re-derive tiles.
 public enum ShareLog {
     public static func goalPeriodWords(_ g: Goal?) -> String
     public static func logShareFigure(_ t: TrackerRef?, entries: [EntryRef], valueScaled: Int? = nil, now: Date,
-                                      engine: GoalEngine, metrics: Metrics, locale: Locale = .current, cal: JSCalendar = .current) -> ShareFigure
+                                      locale: Locale, cal: JSCalendar) -> ShareFigure
 }
 
 // Util/Social/Share/ShareTriggers.swift
@@ -5199,3 +5201,11 @@ objects. Scratch harness only; nothing in the repo but this file was edited.
 - 2026-11-24, §2.8 (unit 2l builder 2): `dayIso`'s Swift recipe is the shape test and a calendar test (month 1 to 12, a day the month has, February 29 in a leap year of the proleptic Gregorian calendar, year 0000 among them), which answers what `toISOString().slice(0, 10) === key` answers, then `"<key>T12:00:00.000Z"`. `tidTime` decodes the first eleven characters into a `UInt64` (they are `n >> 10n`), so no `UInt128` is needed; `Double(_:)` rounds as `Number(bigint)` does.
 - 2026-11-24, §3.7 (unit 2l fixer round 1): `ChallengeNoteInput` is `Codable`. The web keeps your posted notes on the device as `{ uri, did, text, createdAt }` objects (hooks/useChallengeNotes.js#writeKept, 30 per challenge), which 13's `SocialCaches.challengeNotesKept` carries over; the synthesized keys are that shape, and a `Codable` conformance can only be synthesized in the file that declares the type.
 - 2026-11-24, §2.23 and §2.25 (unit 2l fixer round 1): `Challenge.lifecycle`'s bounds and `ChallengeReadings.fmtDate` read `new Date(x)` through `JSDate.newDate(_:cal:)` (01's `Util/Core/JSDate.swift`, 00 §5), which `ProjectModel`'s span reads through too; each unit had a private copy of the same reading.
+- 2026-11-24, §3.10 (unit 2o builder 1): `ShareText` gains `challengeCardEmbed(link:challengeName:description:)`, the legacy "League" card that `shareText.js` still exports (§1.21) and §5.17 tests ("the legacy card equals the new one when there is a description", "the legacy bare card"); the sketch had left it out. `inSpace` gains a record overload (`inSpace(_ record: RepoRecord?)`, of its `space` and `uri`), which the gates and `ShareCompose.offProfileName` call. `widgetPostText`'s three parameters and `fitPostLines`' `lines` default to nil and `[]`, as the JS's `= {}` destructuring does (§5.17's `widgetPostText()`); `ShareEvent` is `CaseIterable`; `ComposeMention` gains `init(_ mention: Mention, status:)` for a payload's mention.
+- 2026-11-24, §2.16 and §3.10 (unit 2o builder 1): what the port reads as the JS does, where a typed read would differ. `challengeInvitePayload` reads a challenge's `name`, `description`, `template.unit` and `goal.type` off the raw value (`String(x)` of a truthy value, `goal.type` only when it is a string), and its bare-value form (`challenge: nil, value:`) reads that value's own `space` and `uri` keys, as the JS reads the object it is handed. `accountabilityPost` reads `share.includeStreak === false` (only a stored `false` turns the figure off) and `share.message` (`String(x)` of a truthy value) off the raw config. `nameOfTracker` and `offProfileName` take `String(name)` of a name that is not a string. `omitted` keeps names apart by code unit (a JS `Set`), and so does `cleanMentions`' one-per-DID.
+- 2026-11-24, §2.0.1 and §2.16 (unit 2o builder 1): `logPostText`'s list note (`slice(0, 140)`) and a card's title and description (`externalEmbed`'s 300 and 1000) can cut a surrogate pair, where the JS keeps the first half; the port drops it (`utf16Prefix`), so its post is the JS's less that one unit. `js-sharing-text.json` marks those rows (`lone`) and holds the JS's answer without the half.
+- 2026-11-24, §5.17 (unit 2o builder 1): the accountability rows whose figure comes from `logShareFigure` (Run's `14.1 of 20 km`, Stretch's streak, Weight's `71.4 kg`) are split: `ShareTextTests` holds the post built from the figure the JS gives, `ShareLogTests` (the unit's second builder) the figure. The board rows and the board's privacy sentence are `ShareBoardTests`' (unit 2o2).
+- 2026-11-24, §3.10 (unit 2o builder 2): `ShareLog.logShareFigure`'s `locale` and `cal` have no default (00 C-31), as `now` has none. `engine` and `metrics` are the caller's, made in `cal`'s zone; `cal` gives a time tracker's today (`localDay(now)`). shareLog.js calls no `hasConnection`, so there is no `healthDevice` parameter (00 C-8). Where the port is narrower than the JS, on purpose: a number entry's `value` that is a string counts as none in the streak and the goal's sums (04 §6 question 6, the metric pipeline's rule), where the JS reads `Number("5")`; and an entry dated in a shorter form V8 still reads as a day (`2026-10`) is no day (01 §3.6's `parseLocal`), so a days-since or a streak that leans on it differs (found by a 30-times run). `js-sharing-log*.json` hold neither.
+- 2026-11-24, §3.10 (unit 2o fixer round 1): `ShareLog.logShareFigure` takes `locale:` and `cal:` and no `engine:` or `metrics:`; it makes its `GoalEngine` and `Metrics` in `cal`'s zone, as `Completions` does. shareLog.js reads one zone, the process's, for the goal's window, the streak and a time tracker's today; three parameters that each carried a calendar let a caller read the goal in one zone and today in another (unit 2o builder 2's line above said they must agree, and nothing held them to it). `ShareLogTests` reads the same moment in London and New York.
+- 2026-11-24, §3.10 (unit 2o fixer round 1): `ShareCompose.budgetWords` and `overWords` take `mentions: [ComposeMention] = []`, the JS's `mentions = []`; the port had the default and the sketch did not.
+- 2026-11-24, §2.16 and §2.19 (unit 2o fixer round 1): a truthy value that prints as `""` (a list: `[]`, `[""]`, `[null]`) is tested once, as the raw value, and then written as it prints. `challengeInvitePayload`'s message reads `“”` for such a `name` and `the most .` for such a `template.unit`, and `logShareFigure` writes the space before such a `unit` (`"8 "`, `"0  avg"`, `"8 of 5 "`); the port had tested the printed `""` a second time and fallen back. Narrower than the JS, on purpose: such a challenge `name` or `description` writes no `title` or `subtitle` pair into the invite's `/s` and `/api/og` links, where og.js#qs writes an empty one (`title=`), because `AppLinks` takes `""` as it takes nil (§2.0.5); api/og.js and api/share.js read an empty `title` or `subtitle` as none, so the card and the page are the same. `js-sharing-text.json` marks those rows (`emptyPairs`) and holds the JS's link as `jsLink`; `js-sharing-log*.json` gain the list units.

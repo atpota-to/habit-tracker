@@ -641,8 +641,12 @@ units that do not wait for each other run side by side.
   2i2, 2j2 and 2l (`Groups.gapWords`). Done 2026-11-24 on Linux: 2882 tests
   pass with no build warnings; HomeModelTests' 43 tests and FirstRunTests'
   13 pass and the generated files are current.
-- [ ] **2o** (K2.8) 06 step 11: `ShareText`, `ShareCompose`,
+- [x] **2o** (K2.8) 06 step 11: `ShareText`, `ShareCompose`,
   `ShareTriggers`, `ShareLog`. After 2l and 2w.
+  Done 2026-11-24 on Linux: 2813 tests pass with no build warnings; the
+  unit's four suites pass (`ShareTextTests`, `ShareComposeTests`,
+  `ShareTriggersTests` and `ShareLogTests`), no target repeats a file name
+  and the generated files are current.
 - [ ] **2o2** (K2.8) 06 step 12: `ShareBoard`, `Referrals`, `AppViewState`.
   After 2k, 2n and 2o.
 
@@ -1711,6 +1715,13 @@ Things the research could not confirm without Xcode. Each spec's
     full run stalled for two minutes; it now waits on the requests
     arriving instead, and the shared test waits were lengthened to ten
     minutes for the same reason (a passing wait still returns at once).
+  - 2o (the share text) landed by its lane (a1a062e, 2,876 tests): the
+    post words for a log, a challenge invite, a chart, a report and the
+    check-in summary, the composer's checks (a payload that names a space
+    is refused before anything else), the share triggers and the log
+    figure, each matched against the web's modules over 28,354 rows in a
+    larger scratch run. The review made the log figure read one time zone
+    throughout, where it had taken three calendars that could disagree.
   - With usage running low, three units were stopped mid-run and none of
     their work was pushed: 2k2 (built and reviewed; its fixer had begun),
     3g (its first builder was finishing) and 2m (just begun). Each starts
