@@ -2875,7 +2875,9 @@ done` / `Log not done`, `Log {45m}`, `Log the match`, `Log the row` / `Save
 the row`, `Log it`; `Save …` when editing; busy `Saving`; disabled until it
 can save (`canSave` rules: a rating or yes/no picked; an amount finite (ADD
 needs > 0); a journal under four photos; a form with a field; a match with a
-result or a score; a session with a span or an untouched edit).
+result or a score; a session with a span or an untouched edit, and a day
+`sessionTimes` reads unless the edit is untouched: a nil `sessionTimes`
+cannot save).
 
 Writes and their toasts (success, 2.5 s, then close):
 
@@ -3626,3 +3628,4 @@ only: `LevelWatcher.jsx`, `PreferencesSync.jsx`, `duration.js`.
 - 2026-11-23, §2.12, §16 (2q): added `KeyboardRules.keyName(native:)` and `keyName(character:)`. `keyName(_:)` ports the web's reading of `KeyboardEvent.key`; SwiftUI and UIKit hand Escape, Return, Tab, Delete and the arrows over as one control or private-use character each (or a `UIKeyInput…` string), which that reading takes for character keys. The native code points are Apple's documented ones, not run here: check them in the first Mac session (A4.3).
 - 2026-11-24, §11.1 (unit 3b): Sign in calls `auth.login(handle: cleanHandle(handle))`, 03 §3.4's signature: `AuthSession.login` takes no `redirectPath`, since `returnTo` stays in the router across the web sheet (03 §2.5 step 4), as the line already said. It never throws; a failure is `auth.authError`, worded by `signInErrorWords`.
 - 2026-11-24, §2.10 SignInPrompt, §2.15 (the sign-in round trip), §11.2 (unit 3b fixer round 1): the callers follow 03 §3.4's `login(handle:)`, which takes no `redirectPath` (the router keeps `from`) and never throws. The prompt's Sign in could not be built as written ("if that throws, toast"): a failure before the callback (the backend refusing to start one, no answer, the sheet failing) is only in `auth.authError`, which only `SignInView` draws, so the prompt toasts it through `signInErrorWords` unless it is a closed sheet's `access_denied`.
+- 2026-11-24, §8.2 foot (unit 2h fixer round 1): a session saves only when `sessionTimes` reads its day, unless the edit is untouched (no times are written then). The JS calls `sessionTimes` and then reads `times.startedAt` (an edit, a TypeError) or spreads `null` (a new session, a write with no times) when the day is no `YYYY-MM-DD` it can read; the port reads fewer forms than V8 (04 §2.16.3), so the gate is written down here.
