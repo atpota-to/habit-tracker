@@ -1209,6 +1209,35 @@ draws `times` as many rows from seeds moved on by `seed` and writes
 nothing; a script outside the repository writes its answer as
 `js-services-social.json` into a scratch folder.
 
+## The social calls over the network (`js-services-social-2.json`)
+
+Written by `ios/Tools/trackerkit-data/services-social-2.mjs` for
+`Services/DiscoveryService.swift`, `ReferralService.swift`,
+`ReportService.swift` and `SupporterService.swift` (03 §2.4.8, §2.4.10,
+§2.8.9, §2.8.12 to §2.8.14, §5.12; unit 3f, its second part):
+`services/discoveryService.js`, `referralService.js`, `reportService.js`
+and `supporterService.js` themselves, run as
+`js-services-social.json`'s services are (a scripted `fetch`, a real
+supabase-js client, `setTimeout` at once, `dark` for `supabase ===
+null`). Each module is built with the `VITE_BACKEND_URL` or `VITE_APP_URL`
+its row names. 03 §5.12's own cases come first, then a list of awkward
+answers and draws from a seeded generator. Left out, and the exporter
+stops if one slips in: a supporter set's member that is not text, and a
+report whose note is cut inside a surrogate pair (the port drops the
+half; `SocialServicesTests` holds that case by hand).
+
+| File | What it holds | Read by |
+|---|---|---|
+| `js-services-social-2.json` | `supabaseURL`, `anonKey`. Every network row has `answers` (as in `js-services-social.json`) and `requests`: an AppView row's are addresses (all GETs), a backend row's `{ method, url, headers, body }`. `discover`: `loadDiscoverTrackers(args)` (`args.kind`, `search`, `sort`, `limit`, each absent for the default), `dark`, `result` `{ configured, items }` (the items as the JS handed them on, a truthy answer that is no list included) or `thrown` `{ code, message }`. `savers`: `loadTrackerSavers(uri, limit)`, `result` the rows or `thrown`. `referralCount`: `loadReferralCount(did)` and `readReferralCount(did)` over the same answers, `load` and `read` (`null` for null). `leaderboard`: `loadReferralLeaderboard({ limit })`, `result` `[{ did, handle, referrals }]` as the JS made them. `inviteLinks`: `buildInviteLink(...)`, `origin` the build's `VITE_APP_URL` (absent: none), `params` as `[name, value]` pairs, `result`. `captureRef`: `captureRefFromUrl()` with `location.href` `href` and `tracker-pending-ref` holding `stored`, `result` and `storedAfter` (absent: nothing kept). `reports`: `submitReport({ sessionToken: token }, subject, reason, details)`, `backend` (absent: none), `result` (absent for undefined) or `thrown` `{ message, status, code }`. `supportInfo`: `fetchSupportInfo({ sessionToken: token })`, `backend`, `result` `{ ok, supporter, stripeConfigured }` with `supporter` as the JS handed it on. `supporterSet`: `readSupporterSet(dids)`, `dark`, `result` the Set's members in order, or `null`. | 03 §5.12: `SocialServicesTests` |
+
+**A larger run.** The suite reads the file from the folder
+`TRACKERKIT_SERVICES_SOCIAL_FIXTURES` names, when it is set (the same
+folder as `js-services-social.json`'s). `services-social-2.mjs` exports
+`build({ fail, times, seed })` for it, which draws `times` as many rows
+from seeds moved on by `seed` and writes nothing; a script outside the
+repository writes its answer as `js-services-social-2.json` into a
+scratch folder.
+
 ## The small stores, step by step (`js-store-leaf-*.json`)
 
 Written by `ios/Tools/trackerkit-data/store-leaf.mjs` for the leaf stores of

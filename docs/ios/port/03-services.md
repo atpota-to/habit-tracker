@@ -1780,7 +1780,8 @@ client-side (store spec).
 `submitReport(oauthClient, subject, reason, details = '')`:
 no backend → throw `{ message: 'Reporting is not configured.', code: 'not_configured' }` (no status);
 no token → throw `{ message: 'You must be signed in to report.', status: 401 }`;
-body `{ subjectType: subject?.type, reason, subjectUri: uri || null, subjectDid: did || null, subjectCollection: collection || null, details: details ? String(details).slice(0, 1000) : null }`;
+body `{ subjectType: subject?.type, reason, subjectUri: uri || null, subjectDid: did || null, subjectCollection: collection || null, details: details ? String(details).slice(0, 1000) : null }`
+(the port leaves out the half of a surrogate pair the cut leaves at the end, Build corrections);
 `POST ${backend}/moderation/report` Bearer JSON; `!ok || success === false` →
 throw `{ message: data.error || 'Report failed (<status>)', status, code? }`;
 returns `data.report` (`{ id }`). Subjects (built by `utils/moderation.js#reportSubject`):
@@ -2749,31 +2750,28 @@ public struct ReferralService: Sendable {
   public func clearPendingRef()
 }
 
-// ReportService.swift
+// ReportService.swift (ReportSubject and ReportType are 06's, Util/Social/Moderation.swift: 00 §5)
 public struct ReportReason: Sendable, Equatable { public var value: String; public var label: String; public var help: String }
-public enum ReportSubjectType: String, Sendable, Codable, CaseIterable { case account, tracker, entry, comment, challenge }
-public struct ReportSubject: Sendable, Equatable { public var type: String; public var uri: String?; public var did: String?; public var collection: String? }
 public struct ReportService: Sendable {
   public static let reasons: [ReportReason]              // §2.8.13 verbatim, in order
   public static let detailsMax = 1000
   public static let subjectLabels: [String: String]      // account, tracker, entry, challenge
   public static func subjectLabel(_ type: String?) -> String   // default "content"
   public init(config: AppConfig, transport: any HTTPTransport)
-  public var reportingEnabled: Bool { config.backendURL != nil }
+  public var reportingEnabled: Bool { config.backendBase != nil }   // `!!BACKEND_URL`: the address with its trailing "/"s off
   public func submitReport(token: String?, subject: ReportSubject?, reason: String, details: String = "") async throws -> JSONObject   // throws XRPCError{status,code}
 }
 
-// SupporterService.swift
-public struct SupporterInfo: Sendable, Equatable, Codable { public var active: Bool; public var tier: String?; public var source: String? }
-public struct SupportInfo: Sendable, Equatable { public var ok: Bool; public var supporter: SupporterInfo?; public var stripeConfigured: Bool? }
+// SupporterService.swift (24 §6.6; checkoutURL, portalURL, patreonURL and stripeEnabled are removed, C-93;
+// K3.8 adds appAccountToken(token:) and verifyAppStore(token:signedTransaction:signedRenewalInfo:))
+public struct SupporterInfo: Sendable, Equatable, Codable { public var active: Bool; public var tier: String?; public var source: String?; public var sources: [String]
+  public init(json: JSONObject); public var json: JSONObject }   // read as the web reads it: !!active, texts only, sources per 24 §6.6
+public struct SupportInfo: Sendable, Equatable { public var ok: Bool; public var supporter: SupporterInfo?; public var stripeConfigured: Bool?
+  public static let unknown: SupportInfo }
 public struct SupporterService: Sendable {
   public init(config: AppConfig, transport: any HTTPTransport, db: AppViewClient?)
-  public var patreonURL: URL? { config.patreonURL }
-  public var stripeEnabled: Bool { config.backendURL != nil }
   public func fetchSupportInfo(token: String?) async -> SupportInfo
   public func readSupporterSet(_ dids: [String?]) async -> Set<String>?
-  public func checkoutURL(plan: String, did: String?, handle: String?) async throws -> URL   // form POST, followRedirects=false, 303 Location
-  public func portalURL(token: String?) async throws -> URL                                 // Bearer POST, 303 Location
 }
 
 // LiveStoreServices.swift — the 02-store `StoreServices` protocol over the services above
@@ -3539,3 +3537,5 @@ environment): the new Swift declarations are unchecked by a compiler.
 - 2026-11-24, §3.8 `UserLevelCache` (unit 3f): a read that failed is not kept. hooks/useUserLevel.js sets the cache only `if (!failed)`, and 13 §5.2 already says so ("`failed` is never cached"); the old comment said a failed read was cached as known-none. `level(for:loader:)` gains `onError:` (the profile's Try again needs to know the read failed), reading through `LevelingService`'s internal `levelRead(_:)`, which returns the error beside the level (the rule §3.8 gives `blockEdgesRead`); `LevelingService` gains `isConfigured`; the cache has `init()`; an empty DID is never known (`!!did && cache.has(did)`). Keys are the DID's code units.
 - 2026-11-24, §3.8 `OrderedProfiles`, `FriendsService` (unit 3f): `OrderedProfiles` keeps its profiles by the DID's code units, as the JS `Map` does, so it has no public `byDid` dictionary (a Swift `String` key merges `é` composed and decomposed); it reads through `subscript(did:)`, `profiles`, `count` and `set(_:for:)`. `loadPublicTrackerNames` answers `[String: [PublicTrackerName]]`, a struct for the `(name:createdAt:)` tuple, which could not be compared or kept. Its `byDid`, and `loadLevels`' answer, stay `String`-keyed (06's `FriendsBluesky` and `UserLevelCache.prime` take them so; DIDs are ASCII).
 - 2026-11-24, §2.8.5, §2.8.6, §2.8.10 (unit 3f): where the JS meets an answer it was not built for, the port reads it as the JS's own `catch` does. A TypeError reading an answer (a search's `actors` truthy and no list, or a `null` in it; a leaderboard's rows truthy and no list) is `URLError(.badServerResponse)` to `onError`; a body that is not JSON is `JSONSyntaxError`. A `null` among `getProfiles`' profiles or `loadLevels`' rows ends that read with what came before it kept (the JS's `Map` holds them when the TypeError comes); a `follows` or `profiles` that is text is walked by character with nobody in it; one that is an object, a number or `true` is not iterable (the follow list stops with what came, answered). The follow cursor is sent as `String(cursor)`. What a Swift value cannot hold reads otherwise: an actor or a follow whose `did` is missing, `""` or not text is left out (the search's JS lists it), a profile, tracker row or level row whose `did` is not text is left out of a keyed answer, and a `handle`, `displayName`, `avatar`, `description`, `created_at` or level `handle` that is truthy and not text reads as none. `js-services-social.json` (`services-social.mjs`) runs bskyService.js, friendsService.js and levelingService.js against a scripted `fetch` and a real supabase-js client; a run of 9,136 reads (seed 7, 30 times the draws: 1,523 searches, 1,086 profile lists, 1,513 follow lists, 1,086 tracker-name reads, 1,512 level reads, 1,207 levels reads, 1,209 leaderboards) agrees request by request.
+- 2026-11-24, §3.8 `ReportService`, `SupporterService`, §2.8.13 (unit 3f): the block is brought into line with 00. `ReportSubject` and `ReportSubjectType` are gone from it (06's `ReportSubject` and `ReportType` are taken, 00 §5); `reportingEnabled` reads `config.backendBase`, the JS's `!!BACKEND_URL` after `.replace(/\/+$/, '')` (a backend address of only "/"s is none), not `backendURL`. `SupporterService` loses `patreonURL`, `stripeEnabled`, `checkoutURL` and `portalURL` (C-93) and `SupporterInfo` gains 24 §6.6's `sources`, with `init(json:)` and `json`; `SupportInfo` gains `unknown`. One deliberate difference: a report's note cut at 1000 UTF-16 units inside a surrogate pair loses the half left at its end, where the JS sends it alone as `\udXXX`, which Postgres refuses (the web's report then fails to save; a Swift `String` cannot hold the half).
+- 2026-11-24, §2.8.9, §2.8.12 to §2.8.14 (unit 3f): what the port does where the JS meets an answer it was not built for. `loadDiscoverTrackers` and `loadTrackerSavers` throw `URLError(.badServerResponse)` for an answer that is truthy and no list (the JS hands it on and Discover's screen fails on it); a Discover row that is no object is an empty `DiscoveryRow`, so the count stays the JS's, and a saver row that is no object is left out. The referral counts read `Number(referrals) || 0` and cut it toward zero; the leaderboard keeps a row on its uncut figure (> 0), and a `null` row or an answer that is no list makes it `[]` (the JS's `map` throws inside its `try`). `submitReport` throws `XRPCError` throughout: no answer is `(nil, nil, "fetch failed")` as the BFF client words it, a 2xx whose body is `null` is `(nil, nil, "Cannot read properties of null (reading 'report')")`, and an `error` or `code` that is truthy and not text is its `String(...)`. `fetchSupportInfo` reads a list body as an answer with no supporter (`typeof [] === 'object'`). `readSupporterSet` keeps only the members that are text. `js-services-social-2.json` (`services-social-2.mjs`) runs the four modules against a scripted `fetch` and a real supabase-js client; a run of 8,433 rows (seed 7, 30 times the draws: 1,208 Discover reads, 487 saver reads, 1,210 counts read both ways, 907 leaderboards, 1,505 invite links, 54 captured refs, 939 reports, 1,211 status reads, 912 supporter sets) agrees request by request.
