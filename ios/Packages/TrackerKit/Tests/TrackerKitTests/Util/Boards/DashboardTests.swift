@@ -1,6 +1,11 @@
 import Foundation
 import Testing
 import TrackerKit
+#if canImport(Darwin)
+import Darwin
+#elseif canImport(Glibc)
+import Glibc
+#endif
 
 /// `Dashboard` against utils/dashboard.js: 05 §5.10's boards part, which is
 /// check-journalboard's boards and charts groups (with `now` pinned to a
@@ -279,17 +284,53 @@ import TrackerKit
     /// history; the prefix is grown as the days go, where a copy for each
     /// day took a quarter of the time (1.24 s for 3,000 days on a release
     /// build). The answer is the JS's (TZ=Europe/London).
-    @Test func aLongHistorysRate() {
+    ///
+    /// The bound is on this thread's CPU time, not the wall clock: in a full
+    /// parallel run of a debug build here the work is 0.4 s of CPU, which
+    /// the wall clock read as 0.9 s, and as 3.1 s on a busier machine (the
+    /// waits for a core counted).
+    @Test func aLongHistorysRate() throws {
         let entries = (0..<1095).map { i in
             Self.entry("e\(i)", ["date": .string(Self.key(Self.ago(i))), "value": .int(i % 3 == 0 ? 5 : 8)])
         }
         var tile: WidgetTile?
-        let took = ContinuousClock().measure {
+        let took = try #require(Self.threadCPUTime {
             tile = Self.tile(Self.widget("stat", Self.water, ["stat": "rate"]), Self.water, entries)
-        }
+        }, "this thread's CPU clock reads")
         #expect(tile?.value == "67" && tile?.unit == "%" && tile?.note == "730 of 1094 days met")
         #expect(Dashboard.goalRate(Self.water, entries, now: Self.now, cal: Self.cal) == GoalRate(met: 730, of: 1094, period: .day))
-        #expect(took < .seconds(3), "\(took)")
+        #expect(took < .seconds(3), "\(took) of CPU time")
+    }
+
+    /// The CPU time the calling thread spent in `body` (POSIX
+    /// `CLOCK_THREAD_CPUTIME_ID`, on Darwin and Linux alike); nil when the
+    /// clock cannot be read. `body` is synchronous, so it stays on the
+    /// thread that is measured.
+    static func threadCPUTime(_ body: () -> Void) -> Duration? {
+        var start = timespec()
+        var end = timespec()
+        guard clock_gettime(CLOCK_THREAD_CPUTIME_ID, &start) == 0 else { return nil }
+        body()
+        guard clock_gettime(CLOCK_THREAD_CPUTIME_ID, &end) == 0 else { return nil }
+        return (Duration.seconds(end.tv_sec) + .nanoseconds(end.tv_nsec))
+            - (Duration.seconds(start.tv_sec) + .nanoseconds(start.tv_nsec))
+    }
+
+    /// What `aLongHistorysRate` leans on: the thread's CPU clock leaves out
+    /// the time the thread is not running (a wall-clock reading of the
+    /// sleep is 0.3 s and more), and counts the work it does.
+    @Test func theCPUClockLeavesOutTheWaits() throws {
+        let slept = try #require(Self.threadCPUTime { Thread.sleep(forTimeInterval: 0.3) })
+        #expect(slept < .milliseconds(100), "\(slept)")
+        let entries = (0..<365).map { i in
+            Self.entry("e\(i)", ["date": .string(Self.key(Self.ago(i))), "value": .int(8)])
+        }
+        var rate: GoalRate?
+        let worked = try #require(Self.threadCPUTime {
+            rate = Dashboard.goalRate(Self.water, entries, now: Self.now, cal: Self.cal)
+        })
+        #expect(rate == GoalRate(met: 365, of: 365, period: .day))
+        #expect(worked > .zero, "\(worked)")
     }
 
     // MARK: charts: tiles
