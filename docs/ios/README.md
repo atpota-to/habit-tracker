@@ -566,13 +566,16 @@ units that do not wait for each other run side by side.
   Done 2026-11-24 on Linux: 1504 tests pass with no build warnings; the
   three check-in suites pass (the clock-change days in all six zones) and
   the generated files are current.
-- [ ] **2g** (K2.2, K2.4, K2.5, K2.8) the knot, where three specs lean on
+- [x] **2g** (K2.2, K2.4, K2.5, K2.8) the knot, where three specs lean on
   each other function by function. Built in the one order that has no
   cycle: 04's `Project` and `Completions` (with `ProjectContext` and the two
   number voices in a first `Readings.swift`), 05's `Kept`, `OwnRecords` and
   the head of `TrackerPage` (`goalRowWords`, `sourceName`, `missingState`
   and the words beside them), 04's `ProjectSteps`, then 06's `FeedItem`.
   After 2b, 2c, 2e and 2w.
+  Done 2026-11-24 on Linux: 1973 tests pass with no build warnings; the
+  unit's eight suites pass, no target repeats a file name and the generated
+  files are current.
 - [ ] **2g2** (K2.2) 04 step 12: `Readings`. After 2g.
 - [ ] **2h** (K2.3, K2.4) 04 steps 14 and 21: `ClockMemory`,
   `TimeTracking`, `TimeEntry`, `CheckinSetup`, `Reminders`.
@@ -589,8 +592,11 @@ units that do not wait for each other run side by side.
 - [ ] **2i2** (K2.5 to K2.7) the readers that read a project or an
   occurrence: `TrackerSettings`, `ExportData`, `HomeLetGo`. After 2c, 2f
   and 2g.
-- [ ] **2j** (K2.5) 05 step 4, the draft: `TrackerDraft` with `Drafts` and
+- [x] **2j** (K2.5) 05 step 4, the draft: `TrackerDraft` with `Drafts` and
   `DraftLimits`. After 2c and 2i.
+  Done 2026-11-24 on Linux: 1870 tests pass with no build warnings; the 38
+  `TrackerDraftTests` pass, no target repeats a file name and the generated
+  files are current.
 - [ ] **2j2** (K2.5) the form: `TrackerForm`. After 2g, 2h2, 2i2 and 2j.
 - [ ] **2k** (K2.6) 05 step 5, the boards: `BoardGroups`, `Dashboard`.
   After 2f and 2i.
@@ -716,10 +722,11 @@ K2.10 is two units:
 
 ### Phase 3 · Network, services, store
 
-- [ ] **K3.1** Net: transport, encoding, `BFFClient`, the `AuthSession`
+- [x] **K3.1** Net: transport, encoding, `BFFClient`, the `AuthSession`
   state machine, the repo agent, the PostgREST AppView client, public
   Bluesky, the identity resolver (its errors keep the HTTP status, C-107),
   `CallbackQuery` (03 §3), with fake-HTTP tests (03 §5).
+  Done 2026-11-24 on Linux: built as units 3a, 3b and 3c, below.
 - [ ] **K3.2** Services and `LiveStoreServices` (03 §3): every social read
   takes `onError:` and `localOutgoing:`, and block reads fail closed (C-99).
 - [ ] **K3.3** Store foundations: leaf stores (with `ToastCenter`'s
@@ -1395,6 +1402,42 @@ Things the research could not confirm without Xcode. Each spec's
     and reopening the page. A deleted round's Undo compared rounds with
     Swift's `==`, which treats two Unicode spellings as one; it now
     compares their bytes, as the JS's string equality does.
+  - **3b** (K3.1). The sign-in state machine over a `WebAuthenticator`
+    protocol, which completes K3.1. The reviews found one major issue: a
+    sign-in over the same signed-in account (the Sign in prompt after a
+    session lapsed) asked nothing of the store or the spaces again, where
+    the web's sign-in is a new page that flushes, loads and asks about
+    spaces afresh. The session now tells its coordinator when the same
+    account signs in again, and unit 3p's sign-out coordinator answers by
+    refreshing both. A sign-in also forgets the clock refusal and its
+    60-second window, as a new page does, and sign-out now clears the
+    session before the device's clean-up rather than after it. Four
+    places in specs 11 and 13 still described the old `login` and
+    `logout` calls; they are corrected.
+  - **2j** (K2.5). The tracker draft: `TrackerDraft` with `Drafts` and
+    `DraftLimits`, the one place a new tracker's fields are made. The
+    reviews found seven minor issues and no major one. A quick pick that
+    rounds to -0 read back as "0" where the web prints "-0", because the
+    Swift went through JSON, which writes -0 as 0; it now formats the
+    value it kept. Two extensions sat in the wrong files and a scale
+    clamp was written twice. Spec 05 had asked for a three-state link on
+    a step row; a read of every JS path that makes a row found none that
+    needs it, so a plain optional stays and the spec says why. A finish-by
+    date that V8 rolls over (31 April) or reads in part is left out, and
+    05 now records that deviation.
+  - **2g** (K2.2, K2.4, K2.5, K2.8). The knot three specs lean on:
+    projects and their steps, completions, the head of a tracker's page,
+    own records, kept days and feed items, with the first two number
+    voices of `Readings`. The reviews found one major issue: the kept-day
+    readers filtered every entry again for each day they judged, so a
+    ledger over 2,000 daily entries took about 390 ms in a release build.
+    Entries are now grouped by day once (14 ms at the same size), and a
+    test over 3,000 days holds the time down. They also found that a feed
+    item dropped a `value: null` the web keeps; that matters because a
+    range of 0 to 5 counts a null value as kept and a missing one as not,
+    so the item now carries the difference. A second round found a helper
+    2i had left for this unit in the chart models; it now lives in
+    `Readings`.
   - Three times this day a usage limit stopped every lane mid-unit, the
     third time moving the session to another model. A stopped
     step runs again on resume; a fixer that was cut off mid-edit leaves its

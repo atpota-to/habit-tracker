@@ -218,8 +218,8 @@ public enum TrackerGlyph {
     /// A draft that will log itself counts as connected before its source
     /// is picked: it cannot be saved without one.
     ///
-    /// This takes the five things the JS reads of a draft. The form that
-    /// takes a `TrackerDraft` whole comes with that type (05 §4.2 step 4).
+    /// This takes the five things the JS reads of a draft;
+    /// `draftAsTracker(_:)` takes a `TrackerDraft` whole.
     public static func draftAsTracker(substrate: Substrate?, name: String, icon: String?, inputMethod: InputMethod?,
                                       connection: ConnectionConfig?) -> GlyphSubject? {
         guard let substrate else { return nil }
@@ -232,6 +232,13 @@ public enum TrackerGlyph {
             value["connection"] = .object(config)
         }
         return GlyphSubject(substrate: substrate.rawValue, value: TrackerValue(raw: value))
+    }
+
+    /// draftAsTracker of a whole draft (05 §2.7.4). nil without a draft or
+    /// a substrate.
+    public static func draftAsTracker(_ d: TrackerDraft?) -> GlyphSubject? {
+        guard let d else { return nil }
+        return draftAsTracker(substrate: d.substrate, name: d.name, icon: d.icon, inputMethod: d.inputMethod, connection: d.connection?.config)
     }
 
     /// challengeAsTracker: the tracker a challenge's own setup makes, which

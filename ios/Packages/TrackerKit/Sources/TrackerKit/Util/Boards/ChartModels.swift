@@ -81,9 +81,9 @@ public extension WidgetStat {
 ///
 /// `number` is `formatNum`; `secondsAsDuration` is `formatDurationPadded`
 /// (`1h 06m`); `minutesAsDuration` reads minutes (a tile's axis: `m =>
-/// formatDurationPadded(m * 60)`); `plain` and `unit` are `fmtReal(x,
-/// scale)` (as many decimals as the scale, at most three) without and with
-/// a unit after it.
+/// formatDurationPadded(m * 60)`); `plain` and `unit` are
+/// `Readings.fmtReal(x, scale)` (as many decimals as the scale, at most
+/// three) without and with a unit after it.
 public enum ChartFormat: Sendable, Hashable {
     case number
     case secondsAsDuration
@@ -96,9 +96,9 @@ public enum ChartFormat: Sendable, Hashable {
         case .number: JSFormat.formatNum(x, locale: locale)
         case .secondsAsDuration: DurationText.formatDurationPadded(x)
         case .minutesAsDuration: DurationText.formatDurationPadded(x * 60)
-        case .plain(let scale): ChartModels.fmtReal(x, scale: scale, locale: locale)
+        case .plain(let scale): Readings.fmtReal(x, scale: scale, locale: locale)
         case .unit(let unit, let scale):
-            ChartModels.fmtReal(x, scale: scale, locale: locale) + (unit.isEmpty ? "" : " \(unit)")
+            Readings.fmtReal(x, scale: scale, locale: locale) + (unit.isEmpty ? "" : " \(unit)")
         }
     }
 }
@@ -594,15 +594,6 @@ public enum ChartModels {
     }
 
     // MARK: Private
-
-    // MOVE(2g): belongs in Util/Readings.swift as Readings.fmtReal.
-    /// readings.js#fmtReal: a real number as a reading, `""` when it is not
-    /// finite; with a scale, that many decimals (at most three, `toFixed`),
-    /// else `formatNum`.
-    static func fmtReal(_ n: Double, scale: Int, locale: Locale) -> String {
-        guard n.isFinite else { return "" }
-        return scale > 0 ? jsToFixed(n, min(scale, 3)) : JSFormat.formatNum(n, locale: locale)
-    }
 
     /// A stored `rangeDays` as whole days: a JSON number that is whole, else
     /// 0 (all time).
