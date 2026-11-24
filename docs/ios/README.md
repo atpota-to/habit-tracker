@@ -825,10 +825,13 @@ wait for.
   doubles' own self-tests.
 - [ ] **3e** (K3.2) `SpaceService`, 05's `ImageService` and `ProfileProbe`,
   and `LiveStoreServices`. After 3d, 3i and 3k (`StoreServices`).
-- [ ] **3f** (K3.2) the social reads that need only the network layer:
+- [x] **3f** (K3.2) the social reads that need only the network layer:
   `BskyService`, `FriendsService`, `LevelingService` with `UserLevelCache`,
   `DiscoveryService`, `ReferralService`, `ReportService`,
   `SupporterService`. After 3a and 3c.
+  Done 2026-11-24 on Linux: 2700 tests pass with no build warnings; the
+  `BskyFriendsServiceTests` and `SocialServicesTests` suites passed with no
+  known issue from this unit and the generated files are current.
 - [ ] **3g** (K3.2) `FeedService` (blocks fail closed), `NotificationService`,
   `ChallengeService`. After 3f, 2g (`FeedItem`) and 2l.
 - [x] **3h** (K3.3) the leaf stores that need nothing of Phase 2: the store
