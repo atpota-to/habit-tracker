@@ -141,6 +141,11 @@ import Observation
     /// (0 before the first), for the foreground resync's floor.
     @ObservationIgnored var lastResyncAt: Double = 0
 
+    // MARK: - The clock (02 §1.1, §2.8)
+
+    /// `stopping`: a stop is running (`stopClock`).
+    @ObservationIgnored var stopping = false
+
     // MARK: - The drain (02 §1.1, §1.18, §3.7)
 
     /// `_flushP`: the drain in flight, which a re-entrant `flush()` waits
@@ -209,9 +214,9 @@ import Observation
         self.log = log
         self.timers = timers
         self.haptic = haptic
-        // HOOK(3k, TrackerStore+Load.swift): subscribeSpaces(...), the
-        // spaces observer that reloads when the set of spaces changes
-        // (trackerStore.js 686-700): `spaces.onChange { [weak self] in … }`.
+        // subscribeSpaces (trackerStore.js 687-699): a load when the set of
+        // spaces changes (`spacesChanged`, TrackerStore+Load.swift).
+        spaces.onChange { [weak self] in self?.spacesChanged() }
     }
 
     // MARK: - The no-account guard (02 §1.19)

@@ -52,7 +52,7 @@ enum JSStoreCoreFixture {
         var queued: [Queued]
         var sync: Sync
         var timer: Bool
-        /// The loads the step started. The load is TrackerStore+Load.swift's.
+        /// The loads the step started (its reads of the entries).
         var loads: Int
         var result: Bool?
     }

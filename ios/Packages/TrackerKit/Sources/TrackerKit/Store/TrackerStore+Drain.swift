@@ -285,11 +285,8 @@ extension TrackerStore {
             let said = droppedPuts.filter { uri in uri.map { !claimed.contains(OutboxKey($0)) } ?? true }
             sayDropped(said.count, uris: said.compactMap(\.self))
             if leaked { toasts.push("A change that would have made private space data public wasn’t saved.", .error) }
-            if reload {
-                // HOOK(3k, TrackerStore+Load.swift): `load()`, not awaited
-                // (trackerStore.js#_drainOutbox's settle, line 1125): the
-                // reload after a dropped write.
-            }
+            // The reload that puts the PDS copy back, not waited for.
+            if reload { spawn { await self.load() } }
         }
         for op in ops {
             guard gen == sessionGen else { return }

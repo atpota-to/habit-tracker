@@ -73,9 +73,9 @@ extension DrainLoadTests {
                         "\(at): the sync words")
                 #expect((rig.store.flushTimer != nil) == step.timer, "\(at): the debounce")
                 #expect(result == step.result, "\(at): the answer")
-                // HOOK(3k, TrackerStore+Load.swift): `step.loads`, the loads
-                // the step started (a dropped put's reload, a resync's), once
-                // the store loads: `rig.services.count(.loadEntriesByTracker)`.
+                // The loads the step started: a dropped put's reload, a
+                // resync's.
+                #expect(rig.services.count(.loadEntriesByTracker) == step.loads, "\(at): the loads")
                 steps += 1
             }
         }

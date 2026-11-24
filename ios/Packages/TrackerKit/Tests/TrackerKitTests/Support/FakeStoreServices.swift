@@ -158,9 +158,9 @@ final class MovingStoreClock: StoreClock {
 /// suites: the services above, an outbox over a log in memory, snapshots in
 /// a folder of the rig's own, connectivity and a clock the test sets, and
 /// timers the test moves (`timers`, the flush's debounce). The toasts and
-/// the sync words have timers of their own that never move, so a toast
-/// stays up until it is dismissed, as check-shell.mjs's toast stub keeps
-/// it. Not a suite.
+/// the sync words have timers of their own, which move only when a test
+/// moves them (`toastTimers`), so a toast stays up until it is dismissed,
+/// as check-shell.mjs's toast stub keeps it. Not a suite.
 @MainActor struct StoreRig {
     static let me = "did:plc:me"
     /// 2026-10-18T19:20:00.000Z, 20:20 in London (02 §5's moment).
@@ -180,6 +180,10 @@ final class MovingStoreClock: StoreClock {
     let device: CheckinDeviceStore
     let spaces: SpaceStore
     let haptics: Haptics
+    /// The device's key-value store, which the space store's cache is in.
+    let kv: MemoryKeyValueStore
+    /// The toasts' timers: a toast's life runs out only when they move.
+    let toastTimers: ManualStoreTimers
 
     @MainActor final class Haptics {
         var fired: [HapticIntent] = []
@@ -192,13 +196,15 @@ final class MovingStoreClock: StoreClock {
         files = StoreFiles(root: root ?? FileManager.default.temporaryDirectory
             .appendingPathComponent("trackerkit-tests-\(UUID().uuidString)", isDirectory: true))
         snapshots = SnapshotCache(files: files)
-        toasts = ToastCenter(timers: ManualStoreTimers())
+        toastTimers = ManualStoreTimers()
+        toasts = ToastCenter(timers: toastTimers)
         sync = SyncStatus(timers: ManualStoreTimers())
         network = FakeConnectivity()
         network.isOnline = online
         clock = MovingStoreClock(Self.start)
         timers = ManualStoreTimers()
         let kv = MemoryKeyValueStore()
+        self.kv = kv
         device = CheckinDeviceStore(kv: kv, clock: clock, reminders: nil)
         spaces = SpaceStore(kv: kv)
         let haptics = Haptics()
@@ -229,5 +235,13 @@ final class MovingStoreClock: StoreClock {
     func tick() async {
         timers.advance(by: StoreConstants.flushDebounce)
         await store.backgroundWork()
+    }
+
+    /// Lets everything the store has going run as far as it can, a call
+    /// held in flight aside: the main actor is given up `turns` times, as
+    /// the JS exporters let the event loop turn. Use it where
+    /// `backgroundWork()` would wait for a held call.
+    func settle(turns: Int = 200) async {
+        for _ in 0..<turns { await Task.yield() }
     }
 }

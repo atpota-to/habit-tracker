@@ -73,8 +73,7 @@ public extension TrackerStore {
         did = nil
         myHandle = nil
         loadedFor = nil
-        // HOOK(3k, TrackerStore+Time.swift): `stopping = null`, the stop's
-        // single-flight guard.
+        stopping = false
         flushTimer?.cancel()
         flushTimer = nil
         drainTask = nil
@@ -141,9 +140,7 @@ extension TrackerStore {
     func resync() async {
         lastResyncAt = JSTime.ms(clock.now())
         await flush()
-        // HOOK(3k, TrackerStore+Load.swift): `await load()` (trackerStore.js
-        // #resync, line 271). The load is the second half of every resync:
-        // initialize's, the reconnect's, the foreground's and refresh().
+        await load()
     }
 
     /// The paint from a snapshot (`initTrackers`' `set({ status: 'ready',

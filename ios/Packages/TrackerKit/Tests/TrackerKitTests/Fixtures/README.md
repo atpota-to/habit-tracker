@@ -1334,4 +1334,34 @@ it is asked for from other seeds; the test reads those from the folder
 
 | File | What it holds | Read by |
 |---|---|---|
-| `js-store-core-drain.json` | `did`, `start` (the pinned moment), `flushDebounceMs`. `sequences`: `steps` of `do`: `put` (`enqueuePut(collection, rkey, record, space)`: trackers public or in a space, entries whose space follows their tracker, folders, some naming a space, the clock's singleton), `delete`, `deletes` (`enqueueDeletes`, none to three keys), `flush` and `tick` (the debounce runs out) with `answers` (`"ok"` or `{ status, code }`, `{}` for no answer), `claim` (`claimRefused(uri)`, the URI null in some), `wasRefused`, `forget` (`forgetRefused(uri)`, what `deleteTracker` calls), `close` (every toast taken down), `offline`, `online` (`navigator.onLine`), `wait` (`ms`), `reset`, `init`. After each step: `calls` (the writes, `kind`, `collection`, `rkey`, `space`, a put's `record`), `toasts` (`message`, `kind`), `refused`, `queued` (`key`, `type`, in the drain's order), `sync` (`online`, `pending`, `syncing`), `timer` (a flush is set to come), `loads` (the loads the step started) and `result` (a claim's or `wasRefused`'s answer). | 02 §5.18, §5.23: `DrainLoadTests` (in `DrainLoadTests+JS.swift`; `loads` once the store loads, TrackerStore+Load.swift) |
+| `js-store-core-drain.json` | `did`, `start` (the pinned moment), `flushDebounceMs`. `sequences`: `steps` of `do`: `put` (`enqueuePut(collection, rkey, record, space)`: trackers public or in a space, entries whose space follows their tracker, folders, some naming a space, the clock's singleton), `delete`, `deletes` (`enqueueDeletes`, none to three keys), `flush` and `tick` (the debounce runs out) with `answers` (`"ok"` or `{ status, code }`, `{}` for no answer), `claim` (`claimRefused(uri)`, the URI null in some), `wasRefused`, `forget` (`forgetRefused(uri)`, what `deleteTracker` calls), `close` (every toast taken down), `offline`, `online` (`navigator.onLine`), `wait` (`ms`), `reset`, `init`. After each step: `calls` (the writes, `kind`, `collection`, `rkey`, `space`, a put's `record`), `toasts` (`message`, `kind`), `refused`, `queued` (`key`, `type`, in the drain's order), `sync` (`online`, `pending`, `syncing`), `timer` (a flush is set to come), `loads` (the loads the step started) and `result` (a claim's or `wasRefused`'s answer). | 02 §5.18, §5.23: `DrainLoadTests` (in `DrainLoadTests+JS.swift`) |
+
+## The store's load, time sessions and clock, step by step (`js-store-load-steps.json`)
+
+Written by `ios/Tools/trackerkit-data/store-load.mjs` for unit 3k of K3.4,
+its second half (02 §1.4, §1.9, §2.5 to §2.8: `Store/TrackerStore+Load.swift`
+and `TrackerStore+Time.swift`). `state/trackerStore.js` is bundled as for
+`js-store-core-drain.json`, with `generateRkey` handing out the file's
+`tids` in order and `known` exported, and run with `localStorage` a map of
+the exporter's (what a `paint` step writes, and what `persist()` writes).
+The account is signed in with a fake agent over a PDS in memory, answering
+as TrackerKit's `PreviewStoreServices` does: `listRecords` a collection's
+records in the order first put, `getRecord` a record or `RecordNotFound`, a
+write kept there (a put's `cid` is `bafypreview<n>`, n counting the puts).
+`setTimeout` fires only the flush's debounce, at a `tick`; `Date.now()` is
+pinned to `start` and moves only at a `wait`. Each sequence starts from
+`resetTrackers`, online, over an empty PDS. Before a load with an entry of a
+space tracker queued (or a queued entry op whose key such an entry has), the
+run drains, as a `tick` step of its own: there the JS's optimistic row,
+which names no space, and the Swift's, which has its space-form URI, differ
+on purpose (02, Build corrections). The sequences are 02 §5.16 #7, #8, #12,
+§5.17, §5.18 rows 8 to 12, §5.24, §5.26 and the clock a load settles, then
+twenty-four drawn from a seeded generator. Zone: London.
+
+The committed file is one helping. `store-load.mjs#build` writes as many as
+it is asked for from other seeds; the test reads those from the folder
+`TRACKERKIT_STORE_LOAD_FIXTURES` names (`Store/JSStoreLoadFixture.swift`).
+
+| File | What it holds | Read by |
+|---|---|---|
+| `js-store-load-steps.json` | `did`, `start`, `tids` (the record keys each sequence hands out, in order). `sequences`: `steps` of `do`: `seed` (`records`: `collection`, `rkey`, `cid`, `value`, into the PDS), `paint` (a `snapshot` for the next sign-in), `init`, `reset`, `load` (started, not waited for), `fail` (the reads of `collection` fail with `error` `{ status, message }`, the next `times` of them or all), `clearFailures`, `hold` and `release` (the next read of `collection` held in flight, then let go, or failed with `error`), `offline`, `online`, `wait` (`ms`), `tick`, `put` (`enqueuePut`), `startClock` (`tracker`, `category`), `stopClock`, `cancelClock`, `settleLocalClock`, `restoreClock` (`running`), `setClockCategory` and `setClockNote` (`value`), `addTimeEntry` (`tracker`, `startedAt`, `endedAt`, `category`, `note`, `durationSeconds`), `editTimeEntry` (`tracker`, `rkey`, and the keys it changes; `null` clears), `deleteTimeEntry`, `resolveTimerConflict` (`tracker`, `drop`, `keep`); an `rkey` of `tid:n` is the n-th of `tids`. `result`: what the step's call answered (`{ ok, rkey }`, null, a boolean). `after`: what the store held (`status`, `retrying`, `error`, `loadedAt`, `settledAt`, `trackers`, `entries` by tracker with each `rkey` and `value`, `folders`, `preferences` and `progress` as `uri`, `cid`, `value`, `known`, `running`, `conflicts`, `queued` with a put's `record`, `toasts`, the step's `calls` and `loads`); on a later step of a sequence only the keys that changed. | 02 §5.16, §5.17, §5.18, §5.24, §5.26: `DrainLoadTests` (in `DrainLoadTests+LoadJS.swift`) |

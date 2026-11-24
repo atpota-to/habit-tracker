@@ -12,9 +12,10 @@ import Testing
 /// runs §5.23's table again through `createTracker`, `createFolder`,
 /// `updateTracker` and `deleteTracker`.
 ///
-/// The load is unit 3k's second half (TrackerStore+Load.swift). Where a
-/// vector says a load runs (§5.18 rows 1, 2 and 5, §5.23 rows 1 and 9),
-/// that part is checked there; every other part of the row is here.
+/// Where a vector says a load runs (§5.18 rows 1, 2 and 5, §5.23 rows 1
+/// and 9), the load the drain or the resync started is counted by its read
+/// of the entries. The load itself (§5.18 rows 8 to 12, §5.21's
+/// `initialize`, §5.24, §5.26) is in `DrainLoadTests+Load.swift`.
 @MainActor @Suite struct DrainLoadTests {
     static let me = StoreRig.me
     static let drop1 = "A change couldn’t be saved and was reverted."
@@ -78,6 +79,11 @@ import Testing
         #expect(rig.services.writeLines == ["put \(TrackerCollection.entry.nsid)/\(rkey)"])
         #expect(rig.services.writes.first?.record == record)
         #expect(rig.queued().isEmpty && rig.sync.pending == 0 && !rig.sync.syncing && rig.sync.online)
+        // Then a load runs: the write first, the read after it.
+        #expect(rig.services.count(.loadEntriesByTracker) == 1)
+        #expect(rig.services.calls.firstIndex { $0.kind == .putRecord } ?? .max
+            < rig.services.calls.firstIndex { $0.kind == .loadEntriesByTracker } ?? -1)
+        #expect(rig.store.status == .ready && rig.store.entriesByTracker[run]?.map(\.rkey) == [rkey])
     }
 
     /// Row 1's last sentence: with no account bound the same two calls set
@@ -100,19 +106,26 @@ import Testing
         let rig = try StoreRig()
         await rig.signIn()
         rig.services.preview.fail(.writes, with: FakeStoreServices.status(400))
+        let loads = rig.services.count(.loadEntriesByTracker)
         rig.store.enqueuePut(TrackerCollection.folder.nsid, rkey: "3kfolderaaa22", record: Self.folder("Mornings"))
         await rig.store.flush()
         #expect(rig.queued().isEmpty)
         #expect(rig.toastLines == [Self.drop1] && rig.toasts.toasts.first?.kind == .error)
         #expect(rig.store.refused == [])
         #expect(rig.services.writeLines == ["put \(TrackerCollection.folder.nsid)/3kfolderaaa22"])
+        // A load is triggered: the folder the server refused is not shown.
+        await rig.store.backgroundWork()
+        #expect(rig.services.count(.loadEntriesByTracker) == loads + 1)
+        #expect(rig.store.folders.isEmpty)
 
         for toast in rig.toasts.toasts { rig.toasts.dismiss(toast.id) }
         rig.store.enqueueDelete(TrackerCollection.folder.nsid, rkey: "3kfolderbbb22")
         await rig.store.flush()
+        await rig.store.backgroundWork()
         #expect(rig.queued().isEmpty)
         #expect(rig.toasts.toasts.isEmpty)
         #expect(rig.services.writes.count == 2)
+        #expect(rig.services.count(.loadEntriesByTracker) == loads + 1, "a dropped delete loads nothing")
     }
 
     /// Row 3: a 503 stops the pass with that op and the rest queued.
@@ -173,12 +186,15 @@ import Testing
         let spaceTracker = "\(Self.personal)/\(Self.me)/\(TrackerCollection.number.nsid)/3kspacetrk22"
         var nested = Self.folder("Leaky")
         nested["deep"] = ["list": [["uri": .string(spaceTracker)]]]
+        let loads = rig.services.count(.loadEntriesByTracker)
         rig.store.enqueuePut(TrackerCollection.folder.nsid, rkey: "3kfolderaaa22", record: nested, space: nil)
         #expect(rig.queued() == [Self.key(.folder, "3kfolderaaa22")], "a folder names no parent: it stays public")
         await rig.store.flush()
         #expect(rig.services.writes.isEmpty)
         #expect(rig.queued().isEmpty)
         #expect(rig.toastLines == [Self.leakWords])
+        await rig.store.backgroundWork()
+        #expect(rig.services.count(.loadEntriesByTracker) == loads + 1, "a load is triggered")
 
         // With a dropped put in the same pass: the drop is said first.
         for toast in rig.toasts.toasts { rig.toasts.dismiss(toast.id) }
@@ -399,12 +415,16 @@ import Testing
         }
         rig.services.preview.fail(.puts, with: FakeStoreServices.status(400))
 
-        // 1. A new tracker the server refuses: noted, and said once.
+        // 1. A new tracker the server refuses: noted, and said once; the
+        // reload shows no tracker.
         let t1 = Self.putTracker(rig, "3kruntrack22a", name: "Run")
+        let loads = rig.services.count(.loadEntriesByTracker)
         await store.flush()
         #expect(store.refused == [t1])
         #expect(store.wasRefused(t1) && !store.wasRefused(nil) && !store.wasRefused(""))
         #expect(rig.toastLines == [Self.drop1])
+        await store.backgroundWork()
+        #expect(rig.services.count(.loadEntriesByTracker) == loads + 1 && store.trackers == [])
 
         // 2. Its page claims it: the toast that counted only it goes.
         #expect(store.claimRefused(t1))
@@ -455,11 +475,14 @@ import Testing
         rig.services.script([.fail(FakeStoreServices.status(400)), .fail(FakeStoreServices.status(503))])
         let a = Self.putTracker(rig, "3kruntrack22d", name: "A")
         Self.putTracker(rig, "3kruntrack22e", name: "B")
+        let loadsBefore9 = rig.services.count(.loadEntriesByTracker)
         await store.flush()
         #expect(rig.services.writes.count == writes + 2)
         #expect(rig.toastLines == [Self.drop1])
         #expect(store.wasRefused(a))
         #expect(rig.queued() == [Self.key(.number, "3kruntrack22e")])
+        await store.backgroundWork()
+        #expect(rig.services.count(.loadEntriesByTracker) == loadsBefore9 + 1, "a load ran (the pass was stopped to retry)")
         await store.flush()
         #expect(rig.queued().isEmpty)
 
@@ -669,10 +692,14 @@ import Testing
         await rig.store.flush()
         #expect(rig.store.refused == [run])
         let gen = rig.store.sessionGen
-        await rig.signIn("did:plc:other", handle: nil)
+        rig.store.initialize(did: "did:plc:other", handle: nil)
         #expect(rig.store.sessionGen == gen + 1)
         #expect(rig.store.did == "did:plc:other" && rig.store.myHandle == nil)
         #expect(rig.store.refused.isEmpty && rig.store.status == .loading && rig.device.did == "did:plc:other")
+        // Its resync's load lands: the other account, read whole.
+        await rig.store.backgroundWork()
+        #expect(rig.store.status == .ready && rig.store.trackers.isEmpty && rig.store.loadedAt != nil)
+        #expect(rig.services.calls.last { $0.kind == .loadEntriesByTracker }?.did == "did:plc:other")
     }
 
     /// `reset(forgetSnapshot: true)` deletes the account's snapshot; a
