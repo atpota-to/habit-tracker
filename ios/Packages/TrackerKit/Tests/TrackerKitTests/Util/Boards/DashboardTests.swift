@@ -207,13 +207,14 @@ import TrackerKit
         #expect(Dashboard.defaultDraft(Self.strength).source == "rollup:volume")
 
         func fields(_ draft: ChartDraft, _ t: TrackerRef) -> JSONObject {
-            Dashboard.draftFields(draft, tracker: t, now: Self.now, cal: Self.cal)
+            Dashboard.draftFields(draft, tracker: t, now: Self.now, cal: Self.cal).values
         }
         var blank = Dashboard.defaultDraft(Self.run)
         blank.title = "  "
         let f = fields(blank, Self.run)
         // A blank name is no name.
         #expect(f["tracker"] == .string(Self.run.uri) && f["type"] == "bar" && f["title"] == nil)
+        #expect(Dashboard.draftFields(blank, tracker: Self.run, now: Self.now, cal: Self.cal).removed == ["title"])
         let config = try #require(f["config"]?.objectValue)
         #expect(config["period"] == "week" && config["aggregation"] == "sum" && config["rangeDays"]?.intValue == 90)
         // The goal line kept for a goal with a target.
@@ -242,6 +243,23 @@ import TrackerKit
         let back = Dashboard.draftFromWidget(WidgetRef(uri: Self.uri("dashboard.widget", "r"), rkey: "r",
                                                        collection: TrackerCollection.dashboardWidget.nsid, value: stored), tracker: Self.run)
         #expect(back.type == .bar && back.period == .week && back.rangeDays == 90 && back.showGoal && back.title == "Run km")
+        // Clearing a stored chart's name takes its title off, as the JS's
+        // `title: undefined` does in updateWidget's `{ ...cur.value, ...fields }`,
+        // so the tile reads the tracker's name again (12 §5.6).
+        let storedWidget = WidgetRef(uri: Self.uri("dashboard.widget", "r"), rkey: "r", collection: TrackerCollection.dashboardWidget.nsid,
+                                     value: stored)
+        var cleared = back
+        cleared.title = ""
+        let clearing = Dashboard.draftFields(cleared, tracker: Self.run, now: Self.now, cal: Self.cal)
+        #expect(clearing["title"] == .remove && !clearing.values.keys.contains("title"))
+        var savedWidget = storedWidget
+        savedWidget.value = clearing.applied(to: stored)
+        #expect(!savedWidget.value.keys.contains("title") && savedWidget.value["tracker"] == .string(Self.run.uri))
+        #expect(Dashboard.widgetTile(storedWidget, tracker: Self.run, now: Self.now, cal: Self.cal, locale: Self.locale).heading == "Run km")
+        #expect(Dashboard.widgetTile(savedWidget, tracker: Self.run, now: Self.now, cal: Self.cal, locale: Self.locale).heading == "Run")
+        // A name kept is written trimmed.
+        cleared.title = "  Weekly distance "
+        #expect(Dashboard.draftFields(cleared, tracker: Self.run, now: Self.now, cal: Self.cal).applied(to: stored)["title"] == "Weekly distance")
         // No range reads as all time.
         #expect(Dashboard.draftFromWidget(Self.widget("heatmap", Self.garden, [:]), tracker: Self.garden).rangeDays == 0)
         // The four kinds the lexicon declares; area only for a chart that has it.
@@ -253,6 +271,25 @@ import TrackerKit
         for label in Dashboard.ranges.map(\.label) + Dashboard.periods.map(\.label) + Dashboard.aggregations.map(\.label) + Dashboard.stats.map(\.label) {
             Self.plain(label, "option")
         }
+    }
+
+    /// "Days the goal was met" over three years of Water logged every day
+    /// (8 glasses on two days in three, 5 on the third). Each day is judged
+    /// with the entries up to its end, which grows with the square of the
+    /// history; the prefix is grown as the days go, where a copy for each
+    /// day took a quarter of the time (1.24 s for 3,000 days on a release
+    /// build). The answer is the JS's (TZ=Europe/London).
+    @Test func aLongHistorysRate() {
+        let entries = (0..<1095).map { i in
+            Self.entry("e\(i)", ["date": .string(Self.key(Self.ago(i))), "value": .int(i % 3 == 0 ? 5 : 8)])
+        }
+        var tile: WidgetTile?
+        let took = ContinuousClock().measure {
+            tile = Self.tile(Self.widget("stat", Self.water, ["stat": "rate"]), Self.water, entries)
+        }
+        #expect(tile?.value == "67" && tile?.unit == "%" && tile?.note == "730 of 1094 days met")
+        #expect(Dashboard.goalRate(Self.water, entries, now: Self.now, cal: Self.cal) == GoalRate(met: 730, of: 1094, period: .day))
+        #expect(took < .seconds(3), "\(took)")
     }
 
     // MARK: charts: tiles
@@ -714,8 +751,17 @@ import TrackerKit
             edited.rangeDays = e["rangeDays"]?.intValue ?? -1
             let fields = o["fields"]?.arrayValue ?? []
             try #require(fields.count == 2)
-            rows.check(Self.norm(.object(Dashboard.draftFields(back, tracker: t, now: now, cal: F.london))), Self.norm(fields[0]), "drafts \(i): draftFields")
-            rows.check(Self.norm(.object(Dashboard.draftFields(edited, tracker: t, now: now, cal: F.london))), Self.norm(fields[1]), "drafts \(i): draftFields of an edit")
+            let patches = [back, edited].map { Dashboard.draftFields($0, tracker: t, now: now, cal: F.london) }
+            for (k, name) in ["draftFields", "draftFields of an edit"].enumerated() {
+                rows.check(Self.norm(.object(patches[k].values)), Self.norm(fields[k]), "drafts \(i): \(name)")
+                // The JS's `title: undefined` is the one key a patch removes.
+                let blank = JSText.trim(k == 0 ? back.title : edited.title).isEmpty
+                rows.check(patches[k].removed, blank ? ["title"] : [], "drafts \(i): \(name) removes")
+                // What updateWidget writes over the stored chart (RecordPatch.applied is its spread).
+                if let w, let saved = o["saved"]?.arrayValue, saved.count == 2 {
+                    rows.check(Self.norm(.object(patches[k].applied(to: w.value))), Self.norm(saved[k]), "drafts \(i): \(name) saved")
+                }
+            }
         }
         rows.report("chartPickList, chartRefusal, ratePeriod, statOptions, drafts, sourceOptions, leadStat, goalRate, rateFigure, hasGoalLine")
     }

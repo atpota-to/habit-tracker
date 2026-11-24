@@ -492,13 +492,17 @@ public enum Dashboard {
         let engine = GoalEngine(cal: cal)
         var met = 0
         var of = 0
-        var upto = 0
+        // `list.slice(0, upto)`, grown as the periods go rather than copied
+        // for each one: the entries are sorted, so each period's are the
+        // last period's and those after them.
+        var upto: [EntryRef] = []
+        upto.reserveCapacity(list.count)
         for span in spans {
-            while upto < list.count, !jsTextAfter(date(of: list[upto]), span.end) { upto += 1 }
+            while upto.count < list.count, !jsTextAfter(date(of: list[upto.count]), span.end) { upto.append(list[upto.count]) }
             let running = jsTextAtLeast(span.end, today)
             let at = running ? now : localNoon(span.end, cal: cal)
             guard let at else { continue }
-            let ok = engine.deriveGoalStatus(tracker, entries: Array(list[0..<upto]), now: at).met == true
+            let ok = engine.deriveGoalStatus(tracker, entries: upto, now: at).met == true
             if running, !ok { continue }
             of += 1
             if ok { met += 1 }
@@ -592,23 +596,28 @@ public enum Dashboard {
             source: ChartModels.sourceOf(config))
     }
 
-    /// draftFields: the draft as a widget record's fields, for
-    /// `createWidget(dashboardUri:fields:)` and `updateWidget`: `tracker`,
-    /// `type`, `title` (left out when blank) and `config` (only the keys the
-    /// type reads, `widgetConfig`). The goal line is kept only for a tracker
-    /// with a target (`hasGoalLine`, asked at `now` with no entries).
-    public static func draftFields(_ draft: ChartDraft, tracker: TrackerRef?, now: Date, cal: JSCalendar) -> JSONObject {
+    /// draftFields: the draft as a widget record's fields: `tracker`,
+    /// `type`, `title` and `config` (only the keys the type reads,
+    /// `widgetConfig`). The goal line is kept only for a tracker with a
+    /// target (`hasGoalLine`, asked at `now` with no entries).
+    ///
+    /// A blank title is a removal, the JS's `title: undefined`: given to
+    /// `updateWidget(_:_:)` it takes a stored name off, as the web's
+    /// `{ ...cur.value, ...fields }` does, so the tile falls back to the
+    /// tracker's name. `createWidget(dashboardUri:fields:)` takes the patch's
+    /// `values`, which hold no title then.
+    public static func draftFields(_ draft: ChartDraft, tracker: TrackerRef?, now: Date, cal: JSCalendar) -> RecordPatch {
         let config = ChartModels.widgetConfig(
             type: draft.type, rangeDays: draft.rangeDays, period: draft.period, aggregation: draft.aggregation, stat: draft.stat,
             showGoal: draft.showGoal && hasGoalLine(tracker, [], now: now, cal: cal),
             isDataset: tracker?.substrate == .dataset, source: draft.source)
-        var fields: JSONObject = [
+        var fields = RecordPatch([
             "tracker": .string(tracker.flatMap { $0.uri.isEmpty ? nil : $0.uri } ?? draft.trackerUri),
             "type": .string(draft.type.rawValue),
             "config": .object(config.raw),
-        ]
+        ])
         let title = JSText.trim(draft.title)
-        if !title.isEmpty { fields["title"] = .string(title) }
+        fields.setJSON("title", title.isEmpty ? nil : .string(title))
         return fields
     }
 
@@ -724,8 +733,9 @@ public enum Dashboard {
             case .days(let points, _, let goal)?:
                 let values = points.map(\.value)
                 let real = values.compactMap { $0 }
-                var lo = real.isEmpty ? 0 : jsMin(real)
-                var hi = real.isEmpty ? 1 : jsMax(real)
+                // `Math.min(...real)`, `Math.max(...real)`.
+                var lo = real.first.map { real.dropFirst().reduce($0, jsMathMin) } ?? 0
+                var hi = real.first.map { real.dropFirst().reduce($0, jsMathMax) } ?? 1
                 if substrate == .number, tracker.value["inputMethod"] == .string("rating") {
                     let rating = tracker.value["rating"]?.objectValue
                     let min = jsNumber(rating?["min"])
@@ -733,11 +743,11 @@ public enum Dashboard {
                     lo = min.isFinite ? min : 1
                     hi = max.isFinite ? max : 5
                 } else if stat == .total {
-                    lo = jsMin([0, lo])
+                    lo = jsMathMin(0, lo)
                 }
                 if let goal {
-                    lo = jsMin([lo, goal])
-                    hi = jsMax([hi, goal])
+                    lo = jsMathMin(lo, goal)
+                    hi = jsMathMax(hi, goal)
                 }
                 chart = .line(values: values, min: lo, max: hi, goalTop: goal.flatMap { lineGoalTop($0, lo: lo, hi: hi) })
                 if let first = real.first, let last = real.last {
@@ -754,7 +764,8 @@ public enum Dashboard {
                     guard !row.empty, let value = row.value, value > 0 else { return nil }
                     return value
                 }
-                let top = jsMax([goal.map { jsOr0($0) } ?? 0] + values.map { $0 ?? 0 } + [1e-9])
+                // `Math.max(b.goal || 0, ...values.map((v) => v || 0), 1e-9)`.
+                let top = jsMathMax(values.reduce(jsNumberOrZero(goal)) { jsMathMax($0, $1 ?? 0) }, 1e-9)
                 chart = .bars(values: values, max: top, goalTop: goal.flatMap { barGoalTop($0, top: top) }, labels: rows.map(\.label))
                 let each = period.map(eachWord) ?? "Each week"
                 // `AGGREGATIONS.find(...)?.label.toLowerCase() || 'total'`: one this app does not know reads "total".
@@ -955,7 +966,7 @@ public enum Dashboard {
         switch split {
         case .categories(let rows):
             rows.prefix(3).map { row in
-                let value = jsOr0(row.seconds)
+                let value = jsNumberOrZero(row.seconds)
                 return SplitSegment(label: row.label.flatMap { $0.isEmpty ? nil : $0 } ?? "Other", value: value,
                                     display: split.format.text(value, locale: locale))
             }
@@ -968,29 +979,8 @@ public enum Dashboard {
         }
     }
 
-    /// `Math.max(0, Math.min(1, f))`, NaN kept.
+    /// `Math.max(0, Math.min(1, f))`: NaN kept, and +0 for -0.
     private static func clamp01(_ f: Double) -> Double {
-        f.isNaN ? f : Swift.max(0, Swift.min(1, f))
-    }
-
-    /// `x || 0` for a number: NaN and -0 are 0.
-    private static func jsOr0(_ x: Double) -> Double {
-        x.isNaN || x == 0 ? 0 : x
-    }
-
-    /// `Math.min(...values)` of a list that is not empty: NaN when any is
-    /// NaN, and -0 below +0.
-    private static func jsMin(_ values: [Double]) -> Double {
-        values.dropFirst().reduce(values[0]) { low, value in
-            low.isNaN || value.isNaN ? .nan : value < low || (value == low && value.sign == .minus) ? value : low
-        }
-    }
-
-    /// `Math.max(...values)` of a list that is not empty: NaN when any is
-    /// NaN, and +0 above -0.
-    private static func jsMax(_ values: [Double]) -> Double {
-        values.dropFirst().reduce(values[0]) { top, value in
-            top.isNaN || value.isNaN ? .nan : value > top || (value == top && top.sign == .minus) ? value : top
-        }
+        jsMathMax(0, jsMathMin(1, f))
     }
 }

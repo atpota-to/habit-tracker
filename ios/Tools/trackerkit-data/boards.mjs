@@ -544,7 +544,10 @@ function dashboardsFixture(load, fail, atClock, { times, seed } = ONCE) {
       const back = D.draftFromWidget(w, t)
       const edited = { ...back, title: r.pick([back.title, '  Run  ', '', 'Weekly distance']), showGoal: r.pick([back.showGoal, true]), rangeDays: r.pick([back.rangeDays, 0, 30]) }
       const fields = await atClock(nowIso, () => [D.draftFields(back, t), D.draftFields(edited, t)])
-      drafts.push(clean({ t: t ? trackers.indexOf(t) : null, now: new Date(nowIso).toISOString(), widget: w, back, edited, fields }))
+      // What updateWidget makes of each over the stored chart (`{ ...cur.value, ...fields }`, before its
+      // $type and updatedAt): a blank title's `undefined` takes the stored one off.
+      const saved = w ? fields.map((f) => ({ ...w.value, ...f })) : undefined
+      drafts.push(clean({ t: t ? trackers.indexOf(t) : null, now: new Date(nowIso).toISOString(), widget: w, back, edited, fields, saved }))
     }
 
     return {
@@ -565,7 +568,7 @@ function dashboardsFixture(load, fail, atClock, { times, seed } = ONCE) {
       },
       rates: {
         about:
-          "dashboard.js in Europe/London, en-US, over drawn trackers (a tracker in a row is its place in `trackers`). sheet: chartPickList and archivedChartable (places); `none`: chartPickList(null).length, archivedChartable(null), chartRefusal(null, a public board), ratePeriod(null), defaultDraft(null); and for each tracker chartRefusal on a public board, one in the personal space, one in a group space and none; ratePeriod; statOptions as [value, label]; defaultDraft; sourceOptions; leadStat(t, type, cfg) for the types of `types` (null: none given) and the configs of `configs`, a row a type. rates: goalRate, rateFigure and hasGoalLine of a tracker (t) over drawn entries at now. drafts: draftFromWidget(widget, tracker) as back, an edit of it, and draftFields of both with the clock pinned at now (t null: no tracker).",
+          "dashboard.js in Europe/London, en-US, over drawn trackers (a tracker in a row is its place in `trackers`). sheet: chartPickList and archivedChartable (places); `none`: chartPickList(null).length, archivedChartable(null), chartRefusal(null, a public board), ratePeriod(null), defaultDraft(null); and for each tracker chartRefusal on a public board, one in the personal space, one in a group space and none; ratePeriod; statOptions as [value, label]; defaultDraft; sourceOptions; leadStat(t, type, cfg) for the types of `types` (null: none given) and the configs of `configs`, a row a type. rates: goalRate, rateFigure and hasGoalLine of a tracker (t) over drawn entries at now. drafts: draftFromWidget(widget, tracker) as back, an edit of it, and draftFields of both with the clock pinned at now (t null: no tracker), and, for a drawn widget, `saved`: the stored chart with each spread over it as trackerStore.updateWidget spreads it (a blank title's undefined takes the stored title off).",
         zone: 'Europe/London',
         trackers,
         types: TYPES.map((x) => x ?? null),
