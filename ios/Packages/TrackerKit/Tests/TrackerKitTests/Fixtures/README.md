@@ -1500,3 +1500,59 @@ names one.
 | `js-tracker-form-drafts.json` | `rows`: check-tracker-form's drafts (each kind as `pickKind` makes it, the amount `Run`, the form `Strength` and its Save cases, the rating upside down, From another app with three sources, the yes-or-no `Smoking`, the project `Reno`, the counts), then 105 drawn drafts of every substrate (and none), with quick picks, ratings, categories, columns, totals, scorecards, steps, connections and goals bound to columns. For each: `kindOf`, `inputWords`, `createBlocker`, `settingsBlocker` with drawn `storedKeys`, each step's `stepBlocker`, `reachableStep` and `stepValue` (with drawn `visibility` and `space`), `shapeOf` (its connection with no `connectedAt`), `questionFor`, `previewModel` with a drawn `subtitle`, `projectStepsWords`, and what `pickKind` (a drawn kind), `setNoteStyle`, `setPrecision` and `setPolarity` make of it (`same` where the JS answered the draft itself). | `TrackerFormTests` |
 | `js-tracker-form-settings.json` | `rows`: check-tracker-form's stored trackers and edits, then 80 drawn stored trackers of every substrate (retired and unknown inputs, scales as text, past 6 and below 0, steps as text and 0, quick picks with and without ids, colours as hex, step rows linked, unlinked and with no id, finish-by instants near midnight and none, some in a space), each with `draftFromTracker`, `locksFor` at a drawn count, a drawn edit of the draft (names, prompts, who sees it, goals, inputs, precision, steps, quick picks, columns retyped, renamed, added, removed and blanked, totals, scorecards, project steps relinked and reordered), its `settingsPatch` (`{ set, removed }`), `draftChanged`, `previewTracker` and `removedParts`, and for columns and totals `keepRowIds` of the draft read again after a drawn stored change. `keepDrafts`: `keepRowIds` of hand-made drafts. | `TrackerFormTests` |
 | `js-tracker-form-parts.json` | The constants (`KINDS`, `AUTO_KIND`, `NOTE_STYLES`, `NUMBER_INPUTS`, `STEPS`, `ONE_PAGE`, `VISIBILITY`, `kindById`); `precisionOptions`; `rescaleGoal` of drawn goals; `goalLineFor` of 160 drawn goals over 13 shapes (a dataset column with no key among them); `defaultGoal` of every type and shape; `copyName` (CJK, emoji, ZWJ families, no-break spaces at the cut); `folderChoices`; `stepForPath` and `pathForStep`; `searchIdeas` of 35 queries (accents, compatibility letters, capitals, one letter) at two limits; `draftFromIdea` and `ideaWords` of every preset and first-run idea; `checkinsWith`, `membershipToggles` (two spellings of é), `checkinTitle` and 60 drawn `checkinWhen`; 42 `mergeMilestones` cases; 28 `setColumns`/`setTotals` cases; `autoPreviewTile` over facts, connections, units and imports; 120 drawn `sameValue` pairs. | `TrackerFormTests` |
+
+## The store's queue and drain, step by step (`js-store-core-drain.json`)
+
+Written by `ios/Tools/trackerkit-data/store-core.mjs` for unit 3k of K3.4
+(02 §1.3, §1.18, §2.4, §2.21: `Store/TrackerStore+Drain.swift` and
+`TrackerStore+Lifecycle.swift`). `state/trackerStore.js` is bundled
+(esbuild, as `scripts/check-shell.mjs` bundles it) with its outbox in memory
+(ordered as IndexedDB orders it: `ts`, then the key by UTF-16 code unit), its
+toasts recorded (up until a `close` step), and `enqueuePut`,
+`enqueueDelete`, `enqueueDeletes`, `forgetRefused`, the flush timer,
+`setSync` and `getSync` exported. Each sequence starts from `resetTrackers`,
+online, and `initTrackers` for `did:plc:me` with a fake agent whose reads
+answer empty and whose writes take the step's `answers` in order (past the
+end, a write lands). `setTimeout` is the exporter's own while the sequences
+run: only the flush's debounce fires, and only at a `tick`; `Date.now()` is
+pinned to `start` and moves only at a `wait`. The sequences are 02 §5.18 and
+§5.23's rows and check-shell's "refused writes" cases, then forty drawn from
+a seeded generator. Zone-free.
+
+The committed file is one helping. `store-core.mjs#build` writes as many as
+it is asked for from other seeds; the test reads those from the folder
+`TRACKERKIT_STORE_CORE_FIXTURES` names (`Store/JSStoreCoreFixture.swift`).
+
+| File | What it holds | Read by |
+|---|---|---|
+| `js-store-core-drain.json` | `did`, `start` (the pinned moment), `flushDebounceMs`. `sequences`: `steps` of `do`: `put` (`enqueuePut(collection, rkey, record, space)`: trackers public or in a space, entries whose space follows their tracker, folders, some naming a space, the clock's singleton), `delete`, `deletes` (`enqueueDeletes`, none to three keys), `flush` and `tick` (the debounce runs out) with `answers` (`"ok"` or `{ status, code }`, `{}` for no answer), `claim` (`claimRefused(uri)`, the URI null in some), `wasRefused`, `forget` (`forgetRefused(uri)`, what `deleteTracker` calls), `close` (every toast taken down), `offline`, `online` (`navigator.onLine`), `wait` (`ms`), `reset`, `init`. After each step: `calls` (the writes, `kind`, `collection`, `rkey`, `space`, a put's `record`), `toasts` (`message`, `kind`), `refused`, `queued` (`key`, `type`, in the drain's order), `sync` (`online`, `pending`, `syncing`), `timer` (a flush is set to come), `loads` (the loads the step started) and `result` (a claim's or `wasRefused`'s answer). | 02 §5.18, §5.23: `DrainLoadTests` (in `DrainLoadTests+JS.swift`) |
+
+## The store's load, time sessions and clock, step by step (`js-store-load-steps.json`)
+
+Written by `ios/Tools/trackerkit-data/store-load.mjs` for unit 3k of K3.4,
+its second half (02 §1.4, §1.9, §2.5 to §2.8: `Store/TrackerStore+Load.swift`
+and `TrackerStore+Time.swift`). `state/trackerStore.js` is bundled as for
+`js-store-core-drain.json`, with `generateRkey` handing out the file's
+`tids` in order and `known` exported, and run with `localStorage` a map of
+the exporter's (what a `paint` step writes, and what `persist()` writes).
+The account is signed in with a fake agent over a PDS in memory, answering
+as TrackerKit's `PreviewStoreServices` does: `listRecords` a collection's
+records in the order first put, `getRecord` a record or `RecordNotFound`, a
+write kept there (a put's `cid` is `bafypreview<n>`, n counting the puts).
+`setTimeout` fires only the flush's debounce, at a `tick`; `Date.now()` is
+pinned to `start` and moves only at a `wait`. Each sequence starts from
+`resetTrackers`, online, over an empty PDS. Before a load with an entry of a
+space tracker queued (or a queued entry op whose key such an entry has), the
+run drains, as a `tick` step of its own: there the JS's optimistic row,
+which names no space, and the Swift's, which has its space-form URI, differ
+on purpose (02, Build corrections). The sequences are 02 §5.16 #7, #8, #12,
+§5.17, §5.18 rows 8 to 12, §5.24, §5.26 and the clock a load settles, then
+twenty-four drawn from a seeded generator. Zone: London.
+
+The committed file is one helping. `store-load.mjs#build` writes as many as
+it is asked for from other seeds; the test reads those from the folder
+`TRACKERKIT_STORE_LOAD_FIXTURES` names (`Store/JSStoreLoadFixture.swift`).
+
+| File | What it holds | Read by |
+|---|---|---|
+| `js-store-load-steps.json` | `did`, `start`, `tids` (the record keys each sequence hands out, in order). `sequences`: `steps` of `do`: `seed` (`records`: `collection`, `rkey`, `cid`, `value`, into the PDS), `paint` (a `snapshot` for the next sign-in), `init`, `reset`, `load` (started, not waited for), `fail` (the reads of `collection` fail with `error` `{ status, message }`, the next `times` of them or all), `clearFailures`, `hold` and `release` (the next read of `collection` held in flight, then let go, or failed with `error`), `offline`, `online`, `wait` (`ms`), `tick`, `put` (`enqueuePut`), `startClock` (`tracker`, `category`), `stopClock`, `cancelClock`, `settleLocalClock`, `restoreClock` (`running`), `setClockCategory` and `setClockNote` (`value`), `addTimeEntry` (`tracker`, `startedAt`, `endedAt`, `category`, `note`, `durationSeconds`), `editTimeEntry` (`tracker`, `rkey`, and the keys it changes; `null` clears), `deleteTimeEntry`, `resolveTimerConflict` (`tracker`, `drop`, `keep`); an `rkey` of `tid:n` is the n-th of `tids`. `result`: what the step's call answered (`{ ok, rkey }`, null, a boolean). `after`: what the store held (`status`, `retrying`, `error`, `loadedAt`, `settledAt`, `trackers`, `entries` by tracker with each `rkey` and `value`, `folders`, `preferences` and `progress` as `uri`, `cid`, `value`, `known`, `running`, `conflicts`, `queued` with a put's `record`, `toasts`, the step's `calls` and `loads`); on a later step of a sequence only the keys that changed. | 02 §5.16, §5.17, §5.18, §5.24, §5.26: `DrainLoadTests` (in `DrainLoadTests+LoadJS.swift`) |
