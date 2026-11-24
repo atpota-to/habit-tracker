@@ -90,6 +90,7 @@ of them, for a Swift test to assert against. Add a line for it to
 | `trackerkit-data/goals.mjs` | `js-goals-*.json`: what the web's `goals.js`, `goalText.js`, `goalForm.js` and `pace.js` answer: `deriveGoalStatus` over a table of trackers and lists of entries (every goal type, aggregation, cadence and substrate, each read at a pinned moment) and `pace.js`, both in three time zones; the goal words in `en_US`, and those that word a date or group a number in `en_GB`; the goal form whole; and all four over two whole accounts |
 | `trackerkit-data/checkin.mjs` | `js-checkin-*.json`: what the web's `checkin.js` and `checkinFlowMerge.js` answer: the model's helpers, the slots, states, catch-up, hero and start of drawn check-ins, devices, records and moments, the streak, the queue and the occurrence merge; the states and streaks again in America/Santiago, where midnight is skipped and repeated |
 | `trackerkit-data/readers.mjs` | `js-readers-*.json`: what the web's `spec.js`, `oneTap.js`, `agentInstructions.js`, `connectionForm.js` and `charts.js` answer (the readers of 05 §4.2 step 3, unit 2i): spec text written from records and read back from texts drawn with every key, case and kind of whitespace, one-tap actions at pinned moments, and the agent document's lengths, SHA-256, lists and table rows; the connection form's every export over drawn collections, samples, connections, drafts and previews; and the chart models over drawn trackers, entries, widgets and moments |
+| `trackerkit-data/boards.mjs` | `js-boards-*.json`: what the web's `boardGroups.js` and `dashboard.js` answer (the boards of 05 §4.2 step 5, unit 2k): the Trackers list's groups by check-in over drawn check-ins, occurrences, device settings, entries and moments, and by folder over drawn folders, with search, the count and the folder sheet; the Board Select, a board's charts, Arrange's moves, which trackers can be charted, the chart sheet's choices and drafts, how often a goal was met, the goal lines, the calendar's columns, and a chart as a tile over drawn widgets, trackers, entries and moments and the preview account's boards |
 | `trackerkit-data/leveling-dataset.mjs` | `js-leveling-*.json`, `js-dataset-*.json`, `js-journal-*.json`: what the web's `leveling.js`, `levelText.js`, `dataset.js` and `journal.js` answer: the XP table, the level curve, the badges and `deriveLeveling` over drawn accounts and two whole ones; a dataset's schema as it is edited and stored, its rows as they are typed, printed and summed, and a week's volume in two time zones; a journal's order, days, names, photos and composer, the days in three time zones and two locales; the level words also in `de_DE`, and what a dataset prints in `en_GB` |
 | `trackerkit-data/games.mjs` | `js-games-*.json`: what the web's `cricket.js`, `game.js`, `gameScorecard.js` and `constants/gamePresets.js` answer: Cricket matches played turn by turn through legal and illegal throws; game trackers of every format, entry mode, result mode and scoring rule with matches played round by round, the record and head to head; the round form typed in and read back; `restoreRoundOps`; the game templates and `toDraftRoundFields`; and what of it prints a number again in `de_DE` |
 | `trackerkit-data/shell.mjs` | `js-shell-paths.json`, `js-shell-transitions.json`, `js-shell-gate.json`, `js-shell-words.json`, `js-shell-auth.json`: `app/nav.js`'s pure half with the gate's and the boot screen's reading of an address and the redirects of `app/routes.jsx`; `pageTransition.js`; `gate.js`; `syncWords.js`, `overlays.js`, `keyboard.js` and `theme.js`; `screens/auth/authWords.js` and `config/pdsHosts.js` |
@@ -230,6 +231,16 @@ unit of `goalMeasure` are read beside the goal words, since `GoalText` ports
 them (04 §2.10.5). It exports its `builders`, each taking a `scale`, for a
 comparison too large to commit (`Fixtures/README.md`); the en-GB words are
 built with `LC_ALL=en_GB.UTF-8`.
+
+`boards.mjs` stops when `boardGroups.js` or `dashboard.js` exports a name it
+does not read, and on a case the JS throws on. It never reads the clock:
+every moment is passed in, and `draftFields`, whose JS asks `hasGoalLine` at
+`new Date()`, runs with the clock pinned. It draws no `health` link (the web
+knows none, and the port reads one on purpose, 00 C-8) and no entry whose
+`date` is not a day key. It exports `build(name, { load, fail, atClock,
+times, seed })` for a comparison too large to commit
+(`JSBoardsFixture.swift` says how the suites read one); run it with
+`TZ=Europe/London`.
 
 `checkin.mjs` stops when `checkin.js` or `checkinFlowMerge.js` exports a
 name it does not read, and on a timestamp only V8's older parser reads
