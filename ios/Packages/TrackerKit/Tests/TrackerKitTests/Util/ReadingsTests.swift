@@ -305,6 +305,83 @@ import Testing
         #expect(Readings.quickInputFor(weight, healthDevice: nil) == .value)
     }
 
+    /// `inputMethodOf(t) || 'value'` compared with `===`: a truthy
+    /// `inputMethod` that is no string equals no input method, so the
+    /// tracker reads as an amount wherever the JS's does, though its
+    /// `String()` spells one (a sum reach of 8 a day, labels a to e, 3 logged
+    /// today). Each answer measured with Node.
+    @Test(arguments: [JSONValue.array(["toggle"]), .array(["counter"]), .array(["rating"]), .int(5), .object([:])])
+    func anInputMethodThatIsNoStringIsNoInputMethod(_ input: JSONValue) throws {
+        let b = try Bench()
+        let r = Self.readings
+        let t = Bench.tracker("number", "listed", ["name": "A", "inputMethod": input, "scale": 0,
+                                                   "rating": ["min": 1, "max": 5, "labels": ["a", "b", "c", "d", "e"]],
+                                                   "goal": ["type": "reach", "aggregation": "sum", "targetValue": 8, "cadence": ["frequency": "daily"]]])
+        let es = [Bench.entry(t, "l1", b.day(0), 3)]
+        var item = FeedItem(id: "l1")
+        item.substrate = "number"
+        item.value = 3
+        #expect(r.trackerReading(t, entries: es, now: b.now, ctx: nil) == "3 of 8")
+        #expect(r.runningTotal(t, entries: es, date: "", now: b.now, ctx: nil) == RunningTotal(text: "3 of 8 today", cadence: "day"))
+        #expect(r.soloFigure(t, entries: es, now: b.now, ctx: nil) == SoloFigure(fig: "3 of 8", sub: "so far today"))
+        #expect(r.figureFor(t, entry: es[0]) == "3")
+        #expect(r.entryText(t, item: item) == "3")
+        // The JS hands the value on (`["toggle"]`), which the port reads `.value`.
+        #expect(Readings.quickInputFor(t, healthDevice: nil) == .value)
+        #expect(r.pickerBounds(t, entries: es, now: b.now, healthDevice: nil)
+            == PickerBounds(input: .value, value: 3, logged: true, min: 0, max: 15, step: 1, target: 8, scale: 0))
+        #expect(r.numberWrite(t, entries: es, value: 5, now: b.now) == NumberWrite(value: 2, op: .add))
+    }
+
+    /// `labels[i] || ''`: a label that is truthy is there, whatever its
+    /// `String()` spells (`${word} · `), and one that is falsy is not. A
+    /// rating of 1 today, from 1 to 5; each answer measured with Node.
+    @Test(arguments: [
+        (JSONValue.array([.array([]), "flat", "okay"]), " · 1"), (.array([.array([.null])]), " · 1"), (.array([.array([""])]), " · 1"),
+        (.array([.array(["okay"])]), "okay · 1"), (.array([.object([:])]), "[object Object] · 1"), (.array([0, "x"]), "1"),
+        (.array(["", "x"]), "1"), (.array([.null, "x"]), "1"), (.array(["low", "x"]), "low · 1"),
+    ] as [(JSONValue, String)])
+    func aRatingsLabelByItsTruthiness(_ labels: JSONValue, _ want: String) throws {
+        let b = try Bench()
+        let r = Self.readings
+        let t = Bench.tracker("number", "mood-labels", ["name": "Mood", "inputMethod": "rating", "scale": 0,
+                                                        "rating": ["min": 1, "max": 5, "labels": labels]])
+        let es = [Bench.entry(t, "m1", b.day(0), 1)]
+        var item = FeedItem(id: "m1")
+        item.substrate = "number"
+        item.value = 1
+        #expect(r.trackerReading(t, entries: es, now: b.now, ctx: nil) == want)
+        #expect(r.figureFor(t, entry: es[0]) == want)
+        #expect(r.entryText(t, item: item) == want)
+    }
+
+    /// A PDS does not check this app's lexicon, so a day can hold 1e308.
+    /// The write and the span are the JS's doubles (Node: `{ value: -1e+308,
+    /// op: 'add' }`, `max` 1.5e+308, `step` 1.5e+306); `storedValue` is the
+    /// `Int64` the store takes, nil where there is none, never a trap.
+    @Test func aWritePastWhatAnInt64HoldsIsNoStoredValue() throws {
+        let b = try Bench()
+        let r = Self.readings
+        let big = Bench.tracker("number", "big", ["name": "B", "inputMethod": "value", "scale": 0,
+                                                  "goal": ["type": "reach", "aggregation": "sum", "targetValue": 8]])
+        let es = [Bench.entry(big, "b1", b.day(0), .double(1e308))]
+        let write = r.numberWrite(big, entries: es, value: 5, now: b.now)
+        #expect(write == NumberWrite(value: -1e308, op: .add))
+        #expect(write.storedValue == nil)
+        let span = try #require(r.pickerBounds(big, entries: es, now: b.now, healthDevice: nil))
+        #expect(span.max == 1.5e308 && span.step == 1.5e306 && span.value == 1e308)
+        #expect(Int(exactly: span.max) == nil)
+
+        #expect(r.numberWrite(try b("water"), entries: try b.e("water"), value: 5, now: b.now).storedValue == 2)
+        #expect(NumberWrite(value: -0.0, op: .set).storedValue == 0)
+        #expect(NumberWrite(value: 2.5, op: .set).storedValue == nil)
+        #expect(NumberWrite(value: .nan, op: .set).storedValue == nil && NumberWrite(value: .infinity, op: .add).storedValue == nil)
+        // 2^63 is the first double past Int64.max; the one below it is held.
+        #expect(NumberWrite(value: 9_223_372_036_854_775_808, op: .set).storedValue == nil)
+        #expect(NumberWrite(value: 9_223_372_036_854_774_784, op: .set).storedValue == 9_223_372_036_854_774_784)
+        #expect(NumberWrite(value: -9_223_372_036_854_775_808, op: .add).storedValue == .min)
+    }
+
     /// 00 C-8: a tracker whose Apple Health link lives only on this device
     /// logs itself, so it takes no one-tap input and no picker.
     @Test func aTrackerAppleHealthFillsInTakesNoQuickInput() throws {
@@ -606,7 +683,10 @@ import Testing
         R.note("readings.js over rows", rows)
         rows.report("readings.js over rows")
         if R.committed {
-            #expect(try F.list(fixture["entryText"]).count == 300 && F.list(fixture["itemReading"]).count == 251)
+            // 300 drawn rows, then seven figures for each of three trackers
+            // whose labels or inputMethod are no strings.
+            #expect(try F.list(fixture["entryText"]).count == 321 && F.list(fixture["itemReading"]).count == 251)
+            #expect(trackers.filter { $0.rkey.hasSuffix("-listed") || $0.rkey.hasSuffix("-listed-input") }.count == 3)
         }
     }
 }

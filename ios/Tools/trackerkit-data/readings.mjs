@@ -29,7 +29,8 @@
 // A row is only ever an input the Swift port is meant to answer as the JS
 // does. Left out, as the Swift is narrower there on purpose (Readings.swift's
 // header):
-// - a `scale` that is not a whole number from 0 to 6 on a tracker (00 C-52);
+// - a `scale` that is not a whole number from 0 to 6 on a tracker (00 C-52),
+//   and a `unit` that is no string (read as its text, as TrackerPage reads it);
 // - a word looked up in a table that names a member of Object.prototype;
 // - a number entry's `value` that is text (04 §6 question 6), and a `date`
 //   that is not a day key on a tracker the goal engine reads (a number
@@ -155,7 +156,10 @@ function dayFrom(now, n) {
   return keyOf(d)
 }
 
-const boundsOf = (b) => (b == null ? null : [String(b.input), num(b.value), b.logged, num(b.min), num(b.max), num(b.step), num(b.target), b.scale])
+// A quick input as the JS hands it on: its word, or the JSON of a value that
+// is no string (`["toggle"]`), which equals no input method.
+const inputOf = (x) => (typeof x === 'string' ? x : JSON.stringify(x))
+const boundsOf = (b) => (b == null ? null : [inputOf(b.input), num(b.value), b.logged, num(b.min), num(b.max), num(b.step), num(b.target), b.scale])
 const figuresOf = (f) => [f.kept, f.short, f.days, f.total, f.best, f.mean, f.unit]
 const soloOf = (s) => (s == null ? null : [s.fig, s.sub])
 
@@ -173,7 +177,7 @@ function answers(m, t, es, { now, ctx, keys, lives, ceilings, values, window, it
     }),
     solo: lives.map((live) => soloOf(run(() => R.soloFigure(t, es, now, live, ctx)))),
     soloBare: soloOf(run(() => R.soloFigure(t, es, now, 0))),
-    quick: R.quickInputFor(t) == null ? null : String(R.quickInputFor(t)),
+    quick: R.quickInputFor(t) == null ? null : inputOf(R.quickInputFor(t)),
   }
   if (t.substrate === 'number') {
     out.figures = [...es.map((e) => R.figureFor(t, e)), R.figureFor(t, null)]
@@ -253,7 +257,7 @@ function drawGoal(r, substrate, scale) {
 }
 
 const INPUTS = {
-  number: ['toggle', 'toggle', 'counter', 'counter', 'value', 'value', 'rating', 'rating', undefined, 'timer', 'clock', 5],
+  number: ['toggle', 'toggle', 'counter', 'counter', 'value', 'value', 'rating', 'rating', undefined, 'timer', 'clock', 5, ['toggle'], ['rating']],
   time: ['clock', undefined],
   list: ['note', 'composer', 'choice', undefined],
   dataset: ['form'],
@@ -266,6 +270,7 @@ const RATINGS = [
   { max: 3, labels: ['A', 'B', 'C'] },
   { min: '2', max: 6, labels: ['two', 'three'] },
   { min: null, max: '7', labels: ['nil', 'one'] },
+  { min: 1, max: 5, labels: [[], ['flat'], [null], [''], {}] },
   { min: 1.5, max: 4 },
   { min: 3, max: 2 },
   'stars',
@@ -458,7 +463,7 @@ function benchFixture(m, fail) {
 
   return {
     about:
-      "readings.js over check-tracker-models' account (models-fixture.json: its trackers, entries and NOW) in London, en-US, the clock pinned to NOW. keys: the days runningTotal is asked about (the bench's WEEK, day -9, -2, +1, -30, and '' for today). rows, one per bench tracker in its order (rkey): reading (trackerReading with ctx = { trackers, entriesByTracker }), bare (without ctx), running ([text, cadence] for each key, ctx), solo (soloFigure with ctx and liveSeconds 0, 600 and -30, as [fig, sub] or null), soloBare (liveSeconds 0, no ctx), quick (quickInputFor, String() or null); a number tracker's figures (figureFor of each entry, then of null), week (weekNumberFigures over WEEK: [kept, short, days, total, best, mean, unit]), picker (pickerBounds with ceiling 0, 500 and 5000: [input, value, logged, min, max, step, target, scale] or null) and writes (numberWrite of 0, 5, 50 and 700: [value, op]); items (entryText of each entry's feed row, itemsByTracker[rkey]). extras: trackers check-tracker-models' readings group and 04 §5.11 make (Floss open four ways and connected, Gym four ways, All linked, Run with a current-week scope), each with its entries and the same answers (ctx: the bench's and these trackers; keys as above; liveSeconds 0; ceiling 0; value 5). landing: the landing's sample week at check-welcome's four moments: now (ms), trackers, entries by URI, and trackerReading of each tracker with the week as ctx.",
+      "readings.js over check-tracker-models' account (models-fixture.json: its trackers, entries and NOW) in London, en-US, the clock pinned to NOW. keys: the days runningTotal is asked about (the bench's WEEK, day -9, -2, +1, -30, and '' for today). rows, one per bench tracker in its order (rkey): reading (trackerReading with ctx = { trackers, entriesByTracker }), bare (without ctx), running ([text, cadence] for each key, ctx), solo (soloFigure with ctx and liveSeconds 0, 600 and -30, as [fig, sub] or null), soloBare (liveSeconds 0, no ctx), quick (quickInputFor: its word, the JSON of a value that is no string, or null); a number tracker's figures (figureFor of each entry, then of null), week (weekNumberFigures over WEEK: [kept, short, days, total, best, mean, unit]), picker (pickerBounds with ceiling 0, 500 and 5000: [input, value, logged, min, max, step, target, scale] or null, input spelled as quick) and writes (numberWrite of 0, 5, 50 and 700: [value, op]); items (entryText of each entry's feed row, itemsByTracker[rkey]). extras: trackers check-tracker-models' readings group and 04 §5.11 make (Floss open four ways and connected, Gym four ways, All linked, Run with a current-week scope), each with its entries and the same answers (ctx: the bench's and these trackers; keys as above; liveSeconds 0; ceiling 0; value 5). landing: the landing's sample week at check-welcome's four moments: now (ms), trackers, entries by URI, and trackerReading of each tracker with the week as ctx.",
     keys,
     rows,
     itemsByTracker,
@@ -627,6 +632,21 @@ function itemsFixture(m, fail, { times = 1 } = {}) {
       if (s !== undefined) it[k] = s
     }
     entryText.push([t.rkey, it, whole(String(R.entryText(t, it)))])
+  }
+  // A rating whose labels are truthy and spell nothing (`${word} · `), and an
+  // inputMethod that is no string (=== matches no input method), each over
+  // the same figures. Added after the draws, so the draws are unchanged.
+  const odd = [
+    trackerOf('number', 'rating-listed', { name: 'Mood', inputMethod: 'rating', scale: 0, rating: { min: 1, max: 6, labels: [[], ['flat'], [null], [''], {}, 0] } }),
+    trackerOf('number', 'toggle-listed', { name: 'Floss', inputMethod: ['toggle'], scale: 0, unit: 'times' }),
+    trackerOf('number', 'rating-listed-input', { name: 'Mood', inputMethod: ['rating'], scale: 0, rating: { min: 1, max: 5, labels: ['low', 'flat', 'okay', 'good', 'high'] } }),
+  ]
+  for (const t of odd) {
+    trackers.push(t)
+    for (const value of [0, 1, 2, 3, 4, 5, 6]) {
+      const it = { id: `${t.rkey}-${value}`, type: 'entry', substrate: 'number', value, scale: 0, unit: t.value.unit || '', entry: { uri: uriOf('entry', `${t.rkey}-${value}`), rkey: `${t.rkey}-${value}`, value: { value } } }
+      entryText.push([t.rkey, it, whole(String(R.entryText(t, it)))])
+    }
   }
 
   // itemReading of AppView rows.

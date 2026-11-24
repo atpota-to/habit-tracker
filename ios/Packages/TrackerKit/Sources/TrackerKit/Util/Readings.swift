@@ -12,24 +12,33 @@ import Foundation
 // the readers.
 //
 // A record is read from its raw value, as the JS reads it: a word by the
-// string it is (`input === 'counter'`), a figure as `Number(x) || 0` where
-// the JS writes that. The scale is `TrackerValue.effectiveScale` (00 C-52),
-// which differs from the JS's `scale || 0` only for a scale that is text
-// (`"2"`) or past 0...6: no client writes one. Where this is narrower than
+// string it is (`input === 'counter'`, so an `inputMethod` that is truthy
+// and no string equals no word), a figure as `Number(x) || 0` where the JS
+// writes that, a rating's label by its truthiness (`labels[i] || ''`, so a
+// label of `[]` is there and spells nothing). Where this is narrower than
 // the JS, on purpose (none is met in a record this app writes):
-// - a number entry's `value` that is text reads as no value where the JS
-//   reads the day's value through `valuesByDate` (today's figure, a
-//   picker's span, `numberWrite`), as everywhere in the metric pipeline
-//   (`EntryRef.dayValue`, 04 §6 question 6); the sums that read
-//   `Number(x)` read it as the JS does;
+// - a `scale` that is not a whole number from 0 to 6 (text such as `"2"`, a
+//   boolean, a fraction, or one out of range) is read as
+//   `TrackerValue.effectiveScale` (00 C-52), where the JS hands `scale || 0`
+//   on as it is (`toFixed(0.5)`, `scale: true` printing `8.0`);
+// - a tracker's `unit` is read as its text, as `TrackerPage.unitOf`,
+//   `Connections.unitFor` and `FeedItem` read it, so a unit that is truthy
+//   and spells nothing (`[]`, `[null]`, `[""]`) is none, where the JS writes
+//   a space for it (`5.2  today`) and hands it on as a head's `sub`;
+// - a number entry's `value` that is no number (text, a boolean, a list, an
+//   object) reads as no value where the JS reads the day's value through
+//   `valuesByDate` (today's figure, a picker's span, `numberWrite`), as
+//   everywhere in the metric pipeline (`EntryRef.dayValue`, 04 §6 question
+//   6); the sums that read `Number(x)` read it as the JS does;
 // - an entry's `date` that is not a string is on no day (the JS compares a
 //   number or a boolean with a day key as numbers, which never holds);
 // - a word looked up in a table that names a member of `Object.prototype`
 //   (a frequency of `constructor`, a result of `toString`) is in none of
 //   them, where the JS finds that member;
 // - a quick input that is none of the four (a number tracker whose
-//   `inputMethod` is `clock` or a word this app does not know) is `.value`,
-//   as `pickerBounds` already spans it; the JS hands the word on.
+//   `inputMethod` is `clock`, a word this app does not know, or a value
+//   that is no string) is `.value`, as `pickerBounds` already spans it; the
+//   JS hands the value on.
 // And where the JS throws (a dataset row's `fields` that is truthy and no
 // list, a `null` among them, a project's `milestones` that is a non-empty
 // string), the reading is the one for nothing there.
@@ -122,7 +131,10 @@ public struct WeekNumberFigures: Sendable, Hashable {
 
 /// The scaled-integer span an amount picker covers for today
 /// (readings.js#pickerBounds). Every figure is stored (scaled), as the
-/// record holds it.
+/// record holds it, and is the JS's double: for a record holding a figure
+/// past what an `Int` holds (a PDS does not check this app's lexicon) the
+/// span is too (`max` 1.5e308), so a picker that steps an integer converts
+/// with `Int(exactly:)` and offers nothing when that is nil.
 public struct PickerBounds: Sendable, Hashable {
     public var input: QuickInput
     /// Today's stored value, 0 when nothing is logged.
@@ -153,12 +165,22 @@ public struct PickerBounds: Sendable, Hashable {
 /// `value` is stored (scaled), `op` is what `TrackerStore.logNumber` does
 /// with it.
 public struct NumberWrite: Sendable, Hashable {
+    /// The JS's double: the picked figure, less today's for an `.add`. For
+    /// a day holding a figure past what an `Int64` holds it is too
+    /// (`5 - 1e308`), and so is a fraction; hand `storedValue` on.
     public var value: Double
     public var op: CounterOp
 
     public init(value: Double, op: CounterOp) {
         self.value = value
         self.op = op
+    }
+
+    /// `value` as `TrackerStore.logNumber` takes it (`Int64`), nil when it
+    /// is no whole number an `Int64` holds: the write is then refused, where
+    /// the JS sends the double and the PDS refuses it. Never a trap.
+    public var storedValue: Int64? {
+        Int64(exactly: value)
     }
 }
 
@@ -339,7 +361,7 @@ public struct Readings: Sendable {
         if input == "rating" {
             guard let real = todayReal else { return "Not rated today\(auto)" }
             let word = Self.ratingWord(t, real)
-            return "\(word.isEmpty ? "" : "\(word) · ")\(fmtReal(real, scale: scale))\(auto)"
+            return "\(word.map { "\($0) · " } ?? "")\(fmtReal(real, scale: scale))\(auto)"
         }
 
         if g?["type"]?.stringValue == "reach", let stored = Self.present(g?["targetValue"]) {
@@ -461,7 +483,7 @@ public struct Readings: Sendable {
         if input == "toggle" { return real > 0 ? "Done" : "Not done" }
         if input == "rating" {
             let word = Self.ratingWord(t, real)
-            return "\(word.isEmpty ? "" : "\(word) · ")\(fmtReal(real, scale: scale))"
+            return "\(word.map { "\($0) · " } ?? "")\(fmtReal(real, scale: scale))"
         }
         return TrackerPage.withUnit(fmtReal(real, scale: scale), item.unit)
     }
@@ -552,8 +574,8 @@ public struct Readings: Sendable {
         let real = fromStored(jsNumberOrZero(entry?.value["value"]), scale: scale)
         if method == "toggle" { return real > 0 ? "Done" : "Not done" }
         if method == "rating" {
-            let word = Self.ratingWord(t, real)
-            return word.isEmpty ? fmtShort(real, scale: scale) : "\(word) · \(fmtShort(real, scale: scale))"
+            let figure = fmtShort(real, scale: scale)
+            return Self.ratingWord(t, real).map { "\($0) · \(figure)" } ?? figure
         }
         return TrackerPage.withUnit(fmtReal(real, scale: scale), Connections.unitFor(t, real))
     }
@@ -608,7 +630,7 @@ public struct Readings: Sendable {
     public static func quickInputFor(_ t: TrackerRef?, healthDevice: HealthDeviceState?) -> QuickInput? {
         guard let t, !t.tracker.isArchived, t.substrate == .number else { return nil }
         if Connections.logsItself(t, device: healthDevice?.trackers[t.uri]) { return nil }
-        return QuickInput(rawValue: inputOf(t)) ?? .value
+        return inputOf(t).flatMap(QuickInput.init(rawValue:)) ?? .value
     }
 
     /// readings.js#pickerBounds: the scaled-integer span an amount picker
@@ -702,8 +724,8 @@ public struct Readings: Sendable {
     /// readings.js#numberWrite: how a picked amount (stored) is written for
     /// today. A tracker with a summing reach goal ADDS the difference to
     /// the day's running total (`.add`); every other one SETS the day
-    /// (`.set`). Hand the result to `TrackerStore.logNumber`. `now` picks
-    /// today.
+    /// (`.set`). Hand `storedValue` and `op` to `TrackerStore.logNumber`,
+    /// and write nothing when `storedValue` is nil. `now` picks today.
     public func numberWrite(_ t: TrackerRef, entries: [EntryRef], value: Double, now: Date) -> NumberWrite {
         let goal = t.value["goal"]?.objectValue
         let isSum = goal?["type"]?.stringValue == "reach" && goal?["aggregation"]?.stringValue == "sum"
@@ -738,10 +760,14 @@ public struct Readings: Sendable {
     /// (game.js and checkinFlow.js keep theirs).
     static let resultWord = ["win": "Won", "loss": "Lost", "draw": "Drew"]
 
-    /// `inputMethodOf(t) || 'value'`: the input method as the record holds
-    /// it (its text when it is truthy and no string).
-    static func inputOf(_ t: TrackerRef) -> String {
-        jsTruthyText(t.value["inputMethod"]) ?? "value"
+    /// `inputMethodOf(t) || 'value'`, as `===` compares it: the word the
+    /// record holds, `value` when it holds nothing truthy, and nil for a
+    /// value that is truthy and no string (`["toggle"]`, `5`), which equals
+    /// no input method.
+    static func inputOf(_ t: TrackerRef) -> String? {
+        let v = t.value["inputMethod"]
+        guard jsTruthy(v) else { return "value" }
+        return v?.stringValue
     }
 
     /// A goal's cadence frequency as readings.js reads it
@@ -806,16 +832,18 @@ public struct Readings: Sendable {
 
     /// readings.js's `ratingWord`: a rating's label for a figure,
     /// `labels[Math.round(value) - min] || ''`, with `min` 1 when the record
-    /// has none that is a finite number. kept.js and checkinFlow.js keep
-    /// their own.
-    static func ratingWord(_ t: TrackerRef, _ value: Double) -> String {
+    /// has none that is a finite number. nil for none (the JS's `''`); a
+    /// label that is truthy is there, whatever it spells, so `[]` is `""`
+    /// and the reading is ` · 1` (`${word} · `). kept.js and checkinFlow.js
+    /// keep their own.
+    static func ratingWord(_ t: TrackerRef, _ value: Double) -> String? {
         let r = t.value["rating"]?.objectValue ?? [:]
         let labels = r["labels"]?.arrayValue ?? []
         let low = jsNumber(r["min"])
         let index = jsRound(value) - (low.isFinite ? low : 1)
         // A JS array's index is a whole number; -0 is 0.
-        guard let i = Int(exactly: index), labels.indices.contains(i) else { return "" }
-        return jsTruthyText(labels[i]) ?? ""
+        guard let i = Int(exactly: index), labels.indices.contains(i) else { return nil }
+        return jsTruthyText(labels[i])
     }
 
     /// readings.js's `firstWords`: the text with each run of whitespace one

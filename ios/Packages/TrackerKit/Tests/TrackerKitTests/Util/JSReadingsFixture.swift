@@ -48,8 +48,9 @@ enum JSReadingsFixture {
     // MARK: - Answers as the fixtures spell them
 
     /// `quickInputFor`'s answer as the Swift gives it: the JS hands on an
-    /// input that is none of the four (`clock`, `5`), which `QuickInput`
-    /// reads as `.value` (Readings.swift's header).
+    /// input that is none of the four (`clock`, `5`, `["toggle"]`, which the
+    /// fixtures spell as its JSON), which `QuickInput` reads as `.value`
+    /// (Readings.swift's header).
     static func quick(_ js: String?) -> String? {
         guard let js else { return nil }
         return QuickInput(rawValue: js)?.rawValue ?? QuickInput.value.rawValue

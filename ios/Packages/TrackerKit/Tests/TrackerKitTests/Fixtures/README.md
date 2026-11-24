@@ -595,7 +595,7 @@ milliseconds since 1970; trackers are in the persisted form, entries
 `{ rkey, value }`, feed rows as `FeedItem(row:)` reads them. Each file's
 `about` says what its rows hold. Left out, as the Swift is narrower there on
 purpose (Readings.swift's header): a tracker `scale` that is not a whole
-number from 0 to 6 (00 C-52), a word looked up in a table that names a
+number from 0 to 6 (00 C-52) and a `unit` that is no string, a word looked up in a table that names a
 member of `Object.prototype`, a number entry's `value` that is text (04 §6
 question 6) and a `date` that is no day key on a tracker the goal engine
 reads, a dataset row's `fields` that is truthy and no list or holds `null`
@@ -603,15 +603,16 @@ and a project's `milestones` that is a non-empty string or an object (the
 JS throws), a `date` for `runningTotal` that V8 reads only by its fallback
 parser, and a feed row's words that are no string. Three answers the suite
 reads in the Swift's own terms: a quick input that is none of the four is
-`.value`, a typed figure past `Int` is nil, and a lone surrogate the JS
+`.value` (one that is no string, such as `["toggle"]`, is spelled as its
+JSON), a typed figure past `Int` is nil, and a lone surrogate the JS
 keeps where `firstWords` cuts a pair is dropped (the exporter drops it).
 
 | File | What it holds | Read by |
 |---|---|---|
 | `js-readings-bench.json` | check-tracker-models' 16 trackers at its NOW, each with `trackerReading` with and without the context, `runningTotal` of twelve days (its week, day -9, -2, +1, -30 and `''`), `soloFigure` with three running clocks and without the context, `quickInputFor`, and for a number tracker `figureFor` of each entry and of none, `weekNumberFigures` of its week, `pickerBounds` at three ceilings and `numberWrite` of four values; `entryText` of each entry's feed row; then 11 trackers the readings group and 04 §5.11 make (Floss open four ways and connected, Gym four ways, All linked, Run in the current week); then `trackerReading` of the landing's sample week (ten trackers) at check-welcome's four moments. | `ReadingsTests` |
-| `js-readings-drawn-london.json` | 10 drawn accounts (78 trackers of every substrate and input method, retired and unknown inputs, goals of every kind, cadence and aggregation, guardrails of every kind, connections, archived ones, projects with steps ticked and linked; 1,094 entries over six weeks, some with fractional and negative values, dates that are no day where no goal engine reads them) at eight moments in London (the bench's, the nights the clocks change, month ends, a New Year, a leap day), each with a week window of now or a week either side and a context that leaves some trackers out or none at all: every reader above for every tracker, 23 `runningTotal` keys among them `''`, `garbage`, `2026-02-31` and `2026-13-01`, and `notYetToday`; and the zone's changes of offset. | `ReadingsTests` |
+| `js-readings-drawn-london.json` | 10 drawn accounts (78 trackers of every substrate and input method, retired and unknown inputs and ones that are no string, goals of every kind, cadence and aggregation, guardrails of every kind, connections, archived ones, projects with steps ticked and linked; 1,051 entries over six weeks, some with fractional and negative values, dates that are no day where no goal engine reads them) at eight moments in London (the bench's, the nights the clocks change, month ends, a New Year, a leap day), each with a week window of now or a week either side and a context that leaves some trackers out or none at all: every reader above for every tracker, 23 `runningTotal` keys among them `''`, `garbage`, `2026-02-31` and `2026-13-01`, and `notYetToday`; and the zone's changes of offset. | `ReadingsTests` |
 | `js-readings-drawn-santiago.json` | The same, 6 accounts (48 trackers, 627 entries) at five moments in America/Santiago, whose clocks skip and repeat midnight. | `ReadingsTests` |
-| `js-readings-items.json` | `entryText` of 300 drawn feed rows against eleven trackers (milestones, substrates the row names or not, values of every kind, scales from -1 to 9, titles, notes and choices with runs of whitespace and emoji at the cut, dataset fields with text, choices and neither, results of every kind); `itemReading` of 251 AppView rows; `typedStored` of 110 texts at seven scales (770 rows: signs, points and exponents in every place, digits that are not ASCII, `1e300`, `1e400`); `nextCeiling` of 40 pairs; and 20 time trackers whose entries' values are text, read by `trackerReading`, `runningTotal` and `soloFigure`. | `ReadingsTests` |
+| `js-readings-items.json` | `entryText` of 300 drawn feed rows against eleven trackers (milestones, substrates the row names or not, values of every kind, scales from -1 to 9, titles, notes and choices with runs of whitespace and emoji at the cut, dataset fields with text, choices and neither, results of every kind), then of seven figures against each of three trackers whose rating labels (`[]`, `[null]`, `{}`) or `inputMethod` (`["toggle"]`, `["rating"]`) are no strings; `itemReading` of 251 AppView rows; `typedStored` of 110 texts at seven scales (770 rows: signs, points and exponents in every place, digits that are not ASCII, `1e300`, `1e400`); `nextCeiling` of 40 pairs; and 20 time trackers whose entries' values are text, read by `trackerReading`, `runningTotal` and `soloFigure`. | `ReadingsTests` |
 
 **A larger run.** The suite reads a fixture from the folder the environment
 variable `TRACKERKIT_READINGS_FIXTURES` names, when it is set and holds the
