@@ -29,7 +29,7 @@ import Foundation
 //   them, where the JS finds that member;
 // - a quick input that is none of the four (a number tracker whose
 //   `inputMethod` is `clock` or a word this app does not know) is `.value`,
-//   which every reader of it already treats it as; the JS hands the word on.
+//   as `pickerBounds` already spans it; the JS hands the word on.
 // And where the JS throws (a dataset row's `fields` that is truthy and no
 // list, a `null` among them, a project's `milestones` that is a non-empty
 // string), the reading is the one for nothing there.
