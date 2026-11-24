@@ -1322,6 +1322,16 @@ Things the research could not confirm without Xcode. Each spec's
     tests: a journal name's vector was looser than the web's own bench,
     and nothing pinned the yes/no reading of a scorecard cell (`>= 1`),
     so two changed thresholds went unnoticed until the cases were added.
+  - **2f** (K2.3). The check-in model, queue, streak and the occurrence
+    merge, compared against the JS in six zones (Santiago twice, around
+    the two days its clocks change at midnight). The reviews found the
+    streak quadratic: it walked back period by period and kept the weeks
+    it had used in a list where the JS uses a `Set`, so 500 years of
+    Sundays took 16.5 s (the JS 1.9 s) and the year-9999 Santiago cases
+    never finished. Each period is now judged once (500 years in 0.24 s,
+    the same answers). The queue still asks a tracker that Apple Health
+    fills in, because `logsItself` landed after 2f began: its one call is
+    marked for K2.10b, which switches it.
   - Three times this day a usage limit stopped every lane mid-unit, the
     third time moving the session to another model. A stopped
     step runs again on resume; a fixer that was cut off mid-edit leaves its
