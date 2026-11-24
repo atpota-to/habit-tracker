@@ -1288,6 +1288,39 @@ from seeds moved on by `seed` and writes nothing; a script outside the
 repository writes its answer as `js-services-social-2.json` into a
 scratch folder.
 
+## Spaces: the probe, the spaces, their records (`js-services-space.json`)
+
+Written by `ios/Tools/trackerkit-data/services-space.mjs` for
+`Services/SpaceService.swift` (03 §2.8.2, §5.6, unit 3e):
+`services/spaceService.js` itself, over an agent that answers from a script
+and keeps every call it is made, a backend client whose `readSpace`
+resolves the row's answer, and a localStorage kept in a `Map`, with the
+clock pinned. Lists first (03 §5.6's vectors, every device text the probe
+reads and every error it judges), then draws from a seeded generator. A TID
+the service drew is written as a name of its own (`tid001`), which the test
+hands out in its place. Left out, and the exporter stops if one slips in:
+what the port reads as `AtprotoOutputs.swift` and `BFFModels.swift` say,
+where the JS builds a URI with `undefined` in it or hands on a value no
+host sends (a row with no rkey, a row collection, cid or cursor that is not
+text, a member with no did, a read-across row that is no record), a tracker
+or substrate that names a key every JS object has, and a descriptor cut
+inside a surrogate pair (`SpaceServiceTests` holds that case). Where the JS
+names a bundle's failed collections in the order they failed, which the
+network decides, the test compares them as a set: the port lists them in
+the order the reads are listed.
+
+| File | What it holds | Read by |
+|---|---|---|
+| `js-services-space.json` | `did`, `now`. A `script` maps `"<nsid> <collection>"` (`… undefined` where the call names none) to the answers that pair gives in turn (`{ data }`, no `data` where the proxy sent none, or `{ error: { status, code, message } }`); a call is `{ nsid, params }`; a record is `{ uri, rkey, cid, substrate, space, value }` as the port holds it; `throws` is the error's `status`, `code` and `message`. `probes`: sequences, each from a reset cache, `storage` (the device's text first; absent: none) and `steps`: `{ do: "probe", at, agent, capabilities, force, script, calls, result: { supported, reason, error }, storage }`, `{ do: "store", text }` or `{ do: "reset" }`. `lists`: listSpaces, listMembers, getSpace, getSpaceRecord, listSpaceRecords (a row `{ uri, cid, rkey, did, space, collection, value }`), `args`, `script`, `calls`, `result` or `throws`. `writes`: `call`, `args`, `script`, `tids`, `calls`, `result` (none where the JS answers undefined) or `throws`. `loads`: loadSpaceBundle, loadSpaceTrackers (`held` and `errored` with an onError), loadSpaceEntriesByTracker, loadSpaceFolders: `space`, `script`, `calls`, `result` or `throws`. `reads`: loadSpaceLabel, loadSpaceChallengeField (`substrate`, absent: undefined), `answer` (what `readSpace` resolved, `{ data }`, or `{ error }`), `read` (what it was asked: `{ space, collections, dids? }`), `result` or `throws`. `own`: isOwnSpace, `uri`, `did`, `result`. | `SpaceServiceTests` (`SpaceServiceTests+Differential.swift`) |
+
+**A larger run.** The suite reads the file from the folder
+`TRACKERKIT_SERVICES_SPACE_FIXTURES` names, when it is set.
+`services-space.mjs` exports `build({ load, atClock, fail, times, seed })`
+for it, which draws `times` as many pages, bundles, loads and fields from
+seeds moved on by `seed` and writes nothing; a script outside the
+repository writes its answer as `js-services-space.json` into a scratch
+folder.
+
 ## The small stores, step by step (`js-store-leaf-*.json`)
 
 Written by `ios/Tools/trackerkit-data/store-leaf.mjs` for the leaf stores of

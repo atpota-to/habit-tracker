@@ -4506,8 +4506,8 @@ Constants (verbatim): `MAX_ENTRY_IMAGES = 4`, `MAX_EDGE = 2048`,
   `BlobRef.cid`.
 - `resolveImageUrl(did, img)`: `cid` and `did` required; PDS via
   `resolvePdsEndpoint(did)` cached per DID (a failed lookup caches `null`,
-  so the app never retries that DID in a session; keep or improve, open
-  question 10); URL
+  so the app never retries that DID in a session; iOS keeps a failure for
+  5 minutes, C-53); URL
   `${pds}/xrpc/com.atproto.sync.getBlob?did=${encodeURIComponent(did)}&cid=${encodeURIComponent(cid)}`.
   (`encodeURIComponent` escapes `:` as `%3A`; use an allowed set of
   `A-Z a-z 0-9 - _ . ! ~ * ' ( )`.)
@@ -4718,8 +4718,8 @@ carries no icon.) The seeded fields of every idea are in section 5.13.
   did → `{ status: 'failed', record: null }`; `getRecord({ repo: did, collection: 'app.bsky.actor.profile', rkey: 'self' })`;
   `record = res?.data?.value || null` → `found` or `absent`; error →
   `isRecordNotFound ? 'absent' : 'failed'`. Swift: over 03's repo client
-  (`XRPCError` with `error == "RecordNotFound"` or HTTP 404 → absent; any
-  transport error or 5xx → failed).
+  (`XRPCError` with `code == "RecordNotFound"`, HTTP 404 or the words
+  "could not locate record" → absent; any transport error or 5xx → failed).
 - `inviterName(ref, profile)`: `profile.displayName` → it; `profile.handle` →
   `@${handle without a leading @}`; `r = String(ref?.ref || '').trim()`; `r`
   not starting `did:` → `@${r without @}`; else null.
@@ -5542,7 +5542,7 @@ outputs.
 | `Util/Emoji/EmojiCatalog.swift` | `constants/emojis.js` | `EmojiCatalog` (`categories`, `all`, `suggested`, `isEmojiGlyph`), `EmojiCategory`, `EmojiEntry`; data in `Resources/emojis.json` |
 | `Util/FirstRun/FirstRun.swift` | `firstRun.js` | `FirstRun` (every export), `CheckinPlan`, `PlannedCheckin`, `SeedItem`, `CheckinWrite`, `FirstCheckin`, `StartTimes` |
 | `Util/FirstRun/FirstRunIdeas.swift` | `firstRunIdeas.js` | `FirstRunIdeas` (`IDEAS` as `ideas`, `ideaGroups`, `customName`, `customIdea`, `findIdea`, `ideaIndex`), `FirstRunIdea` (00 §5; `{ id, key?, label, note?, prompt?, slot: .morning or .evening, sensitive?, custom, asked, preset: OnboardingPreset }`), `IdeaGroup`, `IdeaIndex` (the JS `Map`: `values`, `[id]`, `has`) |
-| `Util/FirstRun/FirstRunProfile.swift` | `firstRunProfile.js` (pure half) | `FirstRunProfile` (`isRecordNotFound`, `inviterName`, `inviterHandle`, `profileWrite`), `ProfileProbe` (`found`/`absent`/`failed`); `probeBskyProfile` lives in `Services/ProfileProbe.swift` over `RepoClient` |
+| `Util/FirstRun/FirstRunProfile.swift` | `firstRunProfile.js` (pure half) | `FirstRunProfile` (`isRecordNotFound`, `inviterName`, `inviterHandle`, `profileWrite`), `ProfileProbe` (`found`/`absent`/`failed`); `probeBskyProfile` lives in `Services/ProfileProbe.swift` as `ProfileProbe.probeBskyProfile(agent: (any RepoAgent)?, did: String?)` |
 | `Util/FirstRun/Onboarding.swift` | `onboarding.js` | `Onboarding` (`needsOnboarding`, `looksFirstRun`, `buildGroups`, `groupPresetIds`, `defaultFolderIds`, `folderDefsFor`, `seedItemsFor`; 11 calls `Onboarding.needsOnboarding/looksFirstRun`), `SuggestionGroup`, `FolderDef` |
 | `Model/OnboardingPresets.swift` | `constants/onboardingPresets.js` | `OnboardingPreset`, `Persona`, `OnboardingPresets` (`personas`, `essentials`, `all`, `order`, `presets`, `preset(_:)`, `persona(_:)`, `buildPresetFields(_:now:newId:)`); data in `Resources/onboarding-presets.json` |
 | `Util/Landing/Landing.swift` | `landingModel.js`, `landingSample.js` | `LandingSample` (`weekDid`, `time`, `moment(_:)`, `buildWeek(_:)`), `LandingModel` (`tiles`, `challenge`, `model(now:)`), `LandingWeek`, `LandingScreen` |
@@ -6016,11 +6016,14 @@ vector 5.11). 01's `JSONObject` is `[String: JSONValue]`, an unordered
 // Services/ImageService.swift
 public protocol PreparedImage: Sendable { var data: Data { get }; var mimeType: String { get } }
 public struct EntryImageDraft: Sendable { public var image: any PreparedImage; public var alt: String? }
+public enum ImageServiceError: Error, Sendable, Hashable, CustomStringConvertible { case notSignedIn, uploadFailed }   // 'Not signed in.', 'Upload failed.'
 public actor ImageService {
-    public init(repo: RepoClient, resolver: DidResolver)
-    public func uploadEntryImages(_ drafts: [EntryImageDraft]) async throws -> [JSONValue]   // [{ image: blobRef, alt? }]
+    public static let maxEntryImages = 4, failedLookupTTL: TimeInterval = 5 * 60                // C-53
+    public init(agent: any RepoAgent, identity: IdentityResolver, clock: any StoreClock)       // 00 §3.16
+    public func uploadEntryImages(_ drafts: [EntryImageDraft]) async throws -> [EntryImage]   // [{ image: blobRef, alt? }] (C-7: lens out)
     public func uploadBlobImage(_ image: any PreparedImage) async throws -> BlobRef
-    public func resolveImageUrl(did: String, image: EntryImage) async -> URL?               // cached per DID, nil cached too (open question 10)
+    public func resolveImageUrl(did: String, image: EntryImage) async -> URL?               // PDS cached per DID; a failure for 5 minutes (C-53)
+    public func resolveImageUrl(did: String, blob: BlobRef?) async -> URL?                  // an avatar's (useAvatarUrl's { image: blob })
 }
 // ios/Tracker/Platform/ImagePrep.swift
 enum ImagePrep {
@@ -6237,7 +6240,7 @@ lenses, `Kinds`, `Scale`, `jsRound`/`jsNumberString`/`jsToFixed`,
    `FirstRun`, `LandingModel` (needs only `LandingSample` and `BoardTiles`
    now), `YouSettings`.
 7. **Network and app target:** `ImageService` (TrackerKit `Services/`,
-   over 03's `RepoClient`/`DidResolver`), `ProfileProbe` service, then the
+   over 03's `RepoAgent`/`IdentityResolver`), `ProfileProbe` service, then the
    app's `ImagePrep`, `Haptics`, `DeviceTraits`.
 
 Each step lands with its test file from section 5 passing on Linux
@@ -8853,3 +8856,5 @@ the Swift tests.
 - 2026-11-24, §5.3 Settings (2j2 fixer round 1): the `edited` draft spreads the config, `config: { ...d.config, unit: 'mi', scale: 2 }`, as check-tracker-form.mjs writes it; with the config replaced the JS removes `presets`, which contradicts the vector's own `presets[0].value 500`.
 - 2026-11-24, §5.3 Preview tile (2j2 fixer round 1): the cases that read `tileModel` and `rowReading` over `previewTracker` (`ring 5/8` over the Water entries, `rowReading` starting `'5 of 8 glasses'`, `goal: null` giving `bars`, a Strength with one row today giving `session` with one row; check-tracker-form's group "the preview tile and row (second review)") are ported with `BoardTiles` (unit 2k2) in `BoardTilesTests`, over `TrackerForm.previewTracker`; `TrackerFormTests` checks the tracker they read.
 - 2026-11-24, §2.3.16, §2.3.17 and §3.3 (2j2 fixer round 1): `Locks.fieldKeys` and `settingsBlocker`'s `storedKeys` are `ColumnKeys`, a JS `Set` of keys told apart by code unit, where §3.3 had `Set<String>` (which joins "é" and "e" + U+0301, so a row keyed one way with a blank label read as a stored column keyed the other way). A stored key that is not text is left out of `fieldKeys` (no row's key could match it). `draftFromTracker` reads the colour as `labelOf(v.color)` reads it: text as a colour, an object as a tracker (`.value.color`), anything else (`123456`, `["brick"]`) as none, where the port had read any value as text (`slate`); a stored `categories`, `vocabulary` or rating `labels` that is text spreads into its characters (`[...'abc']`), and one that is neither text nor a list reads as empty where the JS throws. Narrowed on purpose (TrackerForm.swift's header): a project step's stored link that is not text (`trackerUri: 5`) reads as none, so the step reads unlinked and not done and `buildFields` writes `done: false`, where the JS keeps the link (a row's link is a `String?`; no writer stores one).
+- 2026-11-24, §2.25, §3.3 (unit 3e builder 2): the `ImageService` block as built. `init(agent:identity:clock:)` (00 §3.16, §5; the clock times C-53's five minutes, which also replaces open question 10's "cached for the session" for a failure); `uploadEntryImages` answers `[EntryImage]`, where the block had `[JSONValue]` (C-7: lens out, and `TrackerService.appendEntry` takes `[EntryImage]`); `ImageServiceError` carries images.js's two messages, `.notSignedIn` being what the agent's `XRPCError.notAuthenticated` becomes (the web's agent is null signed out); `resolveImageUrl(did:blob:)` for an avatar. Any other upload failure is passed on as the agent threw it (C-77). A blob, or a profile `value`, that is no object is none here, where the JS hands on any truthy value: no PDS sends one.
+- 2026-11-24, §2.29, §3.1, §4.2 step 7 (unit 3e builder 2): `probeBskyProfile` is `ProfileProbe.probeBskyProfile(agent:did:)` over 03's `RepoAgent` (no `RepoClient` or `DidResolver` exists, 00 §5); 03's `XRPCError` carries the PDS's error name in `code`, not `error`, and the words "could not locate record" also read as absent (`FirstRunProfile.isRecordNotFound`, as the JS).

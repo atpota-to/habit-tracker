@@ -150,7 +150,7 @@ extension BFFClientTests {
             #expect(await bench.client.revalidatingToken == nil)
             bench.transport.enqueue(.json(200, Self.confirmed), after: new)
             let second = Task { [client = bench.client] in await client.revalidate() }
-            #expect(await bench.transport.waitForRequests(4, within: 10))
+            #expect(await bench.transport.waitForRequests(4))
             #expect(await bench.client.revalidatingToken == "new")
             // The old check ends, about a token the client no longer holds.
             old.open()

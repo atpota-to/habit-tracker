@@ -94,10 +94,11 @@ final class MockTransport: HTTPTransport {
     /// Waits until `count` requests have arrived, for a test that has to
     /// act while one is still held at a gate. Records an issue and returns
     /// false if they have not arrived within `seconds`. The default is
-    /// long on purpose: in a whole run a task can wait ten seconds and
-    /// more for a free core.
+    /// long on purpose: in a whole run on a shared machine a task can wait
+    /// two minutes and more for a free core (unit 3e saw a 124-second
+    /// stall). A passing wait returns as soon as the requests are in.
     @discardableResult
-    func waitForRequests(_ count: Int, within seconds: Double = 120, sourceLocation: SourceLocation = #_sourceLocation) async -> Bool {
+    func waitForRequests(_ count: Int, within seconds: Double = 600, sourceLocation: SourceLocation = #_sourceLocation) async -> Bool {
         let clock = ContinuousClock()
         let deadline = clock.now.advanced(by: .seconds(seconds))
         while requests.count < count {

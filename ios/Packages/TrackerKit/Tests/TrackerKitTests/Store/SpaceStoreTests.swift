@@ -308,6 +308,11 @@ import Testing
             _ = store.status
         } onChange: { Task { @MainActor in told.count += 1 } }
         #expect(store.bind(did: Self.me))
+        // The change is told through a task on the main actor: wait for it
+        // (a whole run on a shared machine can hold that task for minutes),
+        // then a moment more, so a second telling would be seen.
+        let give = ContinuousClock.now + .seconds(600)
+        while told.count == 0, ContinuousClock.now < give { try? await Task.sleep(for: .milliseconds(5)) }
         try? await Task.sleep(for: .milliseconds(10))
         #expect(told.count == 1)
     }
