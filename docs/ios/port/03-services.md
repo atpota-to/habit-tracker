@@ -1444,7 +1444,8 @@ occurrence. They differ by one letter: always use the keys.)
   via `space.putRecord({ space, repo: did, collection: folder, rkey, record })`.
 - `loadSpaceLabel`: `readSpace(space, [challenge, folder])`; first folder
   record with a truthy `value.name` wins; else first challenge with a name;
-  else `null`.
+  else `null`. A winning name that is not text (truthy: `5`, `[]`) is `nil`
+  in the port.
 - `listMembers`: paged `{ space, limit: 100, cursor }` → `{ did, read: !!read, write: !!write }`.
 - `listSpaceRecords`: paged `{ space, repo: did, collection, limit: 100, cursor }`;
   each `{ uri: \`${space}/${did}/${r.collection || collection}/${r.rkey}\`, cid, rkey, did, space, collection: r.collection || collection, value: r.value ?? null }`.
@@ -1452,7 +1453,9 @@ occurrence. They differ by one letter: always use the keys.)
   NOT sorted (unlike the public loader); a failed substrate → `onError(substrate, e)` or `[]`.
 - `loadSpaceEntriesByTracker`: group by `value.tracker`, each `byEntryTime`.
 - `loadSpaceBundle`: never throws; `failed` = NSIDs whose read failed
-  (de-duplicated, insertion order); a failed tracker substrate adds that
+  (de-duplicated; the JS's in the order they failed, the port's in the
+  order the reads are listed: the six substrates, entry, folder, challenge,
+  challengeParticipant); a failed tracker substrate adds that
   substrate's NSID.
 - `loadSpaceChallengeField(oauthClient, space, substrate)`: reads
   `[challengeParticipant, entry, trackerCollection?]` (the tracker collection
@@ -2545,10 +2548,13 @@ actor ProjectWriteChain {
 // (compiled with -swift-version 6 -strict-concurrency=complete on Linux; two concurrent runs log a-read, a-write, b-read, b-write)
 
 // SpaceService.swift
-public enum SpaceProbeReason: String, Sendable { case backend, pds }
-public struct SpaceProbe: Sendable, Equatable { public var supported: Bool; public var reason: SpaceProbeReason?; public var error: XRPCError? }
+public enum SpaceProbeReason: String, Sendable, Hashable { case backend, pds }
+public struct SpaceProbe: Sendable, Hashable { public var supported: Bool; public var reason: SpaceProbeReason?; public var error: XRPCError?
+  public init(supported: Bool, reason: SpaceProbeReason? = nil, error: XRPCError? = nil) }   // error: an HTTPStatusError keeps its status and words; any other error is BFFClient's no-answer words
 public actor SpaceSupportCache {      // memory + kv "tracker-spaces-support" {v, at}
+  public static let key: String; public static let noTTL: Double        // "tracker-spaces-support"; 24 h in ms
   public init(kv: any KeyValueStore, now: @escaping @Sendable () -> Date)
+  public init(kv: any KeyValueStore, clock: any StoreClock)            // now: clock.now()
   public func cached() -> Bool?; public func store(_ v: Bool); public func reset()
 }
 public struct SpaceService: Sendable {
@@ -2557,7 +2563,7 @@ public struct SpaceService: Sendable {
   public func listSpaces(type: String? = nil) async throws -> [String]
   public func getSpace(_ space: String) async throws -> JSONObject?
   public func createSpace(type: String, skey: String? = nil, readPolicy: JSONObject? = nil, writePolicy: JSONObject? = nil, appAccess: JSONObject? = nil) async throws -> String?
-  public func updateSpace(_ space: String, readPolicy: JSONObject?, writePolicy: JSONObject?, appAccess: JSONObject?) async throws
+  public func updateSpace(_ space: String, readPolicy: JSONObject? = nil, writePolicy: JSONObject? = nil, appAccess: JSONObject? = nil) async throws
   public func deleteSpace(_ space: String) async throws
   public func ensurePersonalSpace(did: String) async throws -> String
   public func createGroupSpace(did: String, name: String?, description: String?, members: [String]) async throws -> String
@@ -2572,19 +2578,19 @@ public struct SpaceService: Sendable {
   public func listSpaceRecords(space: String, did: String, collection: String) async throws -> [SpaceRecord]
   public func readAcrossMembers(space: String, collections: [String], dids: [String]? = nil) async throws -> SpaceReadResult
   public static func isOwnSpace(_ spaceUri: String, did: String) -> Bool
-  public func loadSpaceTrackers(did: String, space: String, onError: (@Sendable (Substrate, Error) -> [RepoRecord])? = nil) async -> [RepoRecord]
+  public func loadSpaceTrackers(did: String, space: String, onError: (@Sendable (Substrate, any Error) -> [RepoRecord])? = nil) async -> [RepoRecord]   // onError asked in Substrate.order, after every read
   public func loadSpaceEntriesByTracker(did: String, space: String) async throws -> [String: [RepoRecord]]
   public func loadSpaceFolders(did: String, space: String) async throws -> [RepoRecord]
   public func loadSpaceBundle(did: String, space: String) async -> SpaceBundle   // 02-store's type; failed as an ordered, de-duplicated [String]
-  public func loadSpaceChallengeField(space: String, substrate: String) async throws -> SpaceChallengeField
+  public func loadSpaceChallengeField(space: String, substrate: String?) async throws -> SpaceChallengeField   // TRACKER_COLLECTIONS[substrate] by registry key
 }
-public struct SpaceRecord: Sendable, Equatable, Codable { public var uri: String; public var cid: String?; public var rkey: String; public var did: String; public var space: String; public var collection: String; public var value: JSONValue? }
+public struct SpaceRecord: Sendable, Hashable, Codable { public var uri: String; public var cid: String?; public var rkey: String; public var did: String; public var space: String; public var collection: String; public var value: JSONValue? }
 // The next two are declared in Net/BFF/BFFModels.swift (§3.1: BFFClient.readSpace returns them), not here. Read as the JS
 // reads `data` (`records || []`, `members || []`, `!!partial`): a missing key is empty, a row that is no record is left out.
 public struct SpaceReadRecord: Sendable, Hashable, Codable { public var did: String; public var collection: String; public var rkey: String; public var cid: String?; public var uri: String; public var value: JSONValue? }
 public struct SpaceReadResult: Sendable, Hashable, Codable { public var space: String?; public var records: [SpaceReadRecord]; public var members: [String]; public var partial: Bool; public var failures: [Failure]
   public struct Failure: Sendable, Hashable, Codable { public var did: String; public var error: String } }
-public struct SpaceChallengeField: Sendable, Equatable { public var participants: [SpaceReadRecord]; public var trackers: [SpaceReadRecord]; public var entriesByTracker: [String: [SpaceReadRecord]]; public var partial: Bool; public var members: [String] }
+public struct SpaceChallengeField: Sendable, Hashable { public var participants: [SpaceReadRecord]; public var trackers: [SpaceReadRecord]; public var entriesByTracker: [String: [SpaceReadRecord]]; public var partial: Bool; public var members: [String] }
 let unsupportedSpaceCodes: Set<String> = ["MethodNotImplemented", "InvalidRequest", "XRPCNotSupported", "NotImplemented"]
 func looksUnsupported(_ e: Error) -> Bool
 
@@ -3001,7 +3007,7 @@ Responses (`AppViewClientTests`):
 - `ensurePersonalSpace(did: "did:plc:x")`: createSpace throws code `SpaceAlreadyExists` → `"at://did:plc:x/space/to.atpota.tracker.personal/self"`; createSpace body `{ type: "to.atpota.tracker.personal", skey: "self", readPolicy: {$type:"com.atproto.simplespace.defs#memberListPolicy"}, writePolicy: {same}, appAccess: {$type:"com.atproto.simplespace.defs#open"} }`; a failing putMember is swallowed.
 - `loadSpaceLabel`: records `[challenge {name:"League"}, folder {name:""}, folder {name:"Family"}]` → `"Family"`; `[challenge {name:"League"}]` → `"League"`; `[]` → `nil`.
 - `writeSpaceDescriptor(name: 250 × "a")` → `name` has 200 UTF-16 units; record has `members: []`, `visibility: "unlisted"`.
-- `loadSpaceBundle` with the entry read failing and the `time` tracker read failing → `failed == ["to.atpota.tracker.time", "to.atpota.tracker.entry"]` order of failure, de-duplicated; `entriesByTracker == [:]`.
+- `loadSpaceBundle` with the entry read failing and the `time` tracker read failing → `failed == ["to.atpota.tracker.time", "to.atpota.tracker.entry"]`, de-duplicated, in the order the reads are listed (the JS's order of failure, for reads that fail together); `entriesByTracker == [:]`.
 
 ### 5.7 `ConnectionService`
 
@@ -3526,3 +3532,6 @@ environment): the new Swift declarations are unchecked by a compiler.
 - 2026-11-24, §2.8.1 (unit 3d fixer round 1): `toggleMilestone` also throws `URLError(.badServerResponse)` and writes nothing for stored steps with a `null` among them, wherever it is and whichever id is asked for: the JS's map reads `m.id` of every step (node: "Cannot read properties of null (reading 'id')"), inside `mutateProject` and before the put. 01's `RecordBuilders.toggledMilestones` still passes a null through (the pure mapper, 01's choice); the service refuses before it is called. `mutateProject` itself keeps a null step (`stripLinkedDone`'s `m && m.trackerUri`). `js-services-repo.json` gains the three rows (a null first, a null last with no match and the chain going on, a mutator over a null step), which services-repo.mjs had left out.
 - 2026-11-24, §2.8.1, §3.8 (unit 3d fixer round 1): a deliberate difference in `loadEntriesByTracker`. Two `tracker` texts that are canonically equivalent but differ in code units (`Å` as U+00C5, as `A` + U+030A, as U+212B) are separate keys of the JS's object and one key here, the first one listed, holding both trackers' entries sorted together: the answer is a `String`-keyed dictionary (00 §3.1, 01 §3.12), which §3.8 and `StoreTypes`' `entriesByTracker` fix. No valid tracker URI meets it (a DID, an NSID and a record key are ASCII). `loadEntries` still filters by code unit (`JSText.utf8Equal`). `TrackerServiceTests.canonicallyEquivalentTrackersShareOneKey` pins it, built in memory (a JSON fixture cannot hold the keys apart).
 - 2026-11-24, §3.8 `ConnectionService` (unit 3d fixer round 1): `previewConnection` runs `deriveEntries` in `@concurrent static func derive(_:_:scale:cal:)`, off the caller's actor, as `sampleFields(of:)` walks a page (00 §6.1): a preview reads up to 40 pages (about 4,000 records, 12 ms to derive in a release build) and the editor asks from the main actor. `clock.cal` is still read once the read is done.
+- 2026-11-24, §2.8.2, §5.6 (unit 3e): `loadSpaceBundle`'s `failed` is in the order the reads are listed (the six substrates in `Substrate.order`, then entry, folder, challenge, challengeParticipant), not the order they failed. The JS pushes each NSID as its read rejects, which the network decides: over services-space.mjs's larger run (211 bundles, 30 helpings) 21 named the same collections in another order, where a later page of one read failed after another read's first. The store reads only membership (02 §2.10), and 00 §3.7 already says "in the order read"; §5.6's vector holds either way.
+- 2026-11-24, §2.8.2, §3.8 (unit 3e): `loadSpaceLabel`'s winner is the JS's (the first folder, else challenge, whose `value.name` is truthy), and a winning name that is not text (`5`, `[]`, `{}`, which this app never writes) is `nil`, as `SpaceStore` reads a cached label that is no text. `loadSpaceChallengeField` takes `substrate: String?` (a challenge record may have none) and looks it up as `TRACKER_COLLECTIONS[substrate]` does, by the registry's keys (`dashboardWidget`, `entry` included; not by NSID suffix). `loadSpaceTrackers` asks `onError` once per failed substrate in `Substrate.order` after every read is back (the JS asks as each fails; the answer is placed by substrate either way).
+- 2026-11-24, §3.8 (unit 3e): the SpaceService block as built. `SpaceSupportCache` gets `key` and `noTTL` and a second `init(kv:clock:)` (its `now` is the clock's, C-31); `SpaceProbe` and `SpaceProbeReason` are `Hashable` with a public init, and a probe error that is no `XRPCError` is kept as one (an `HTTPStatusError`'s status and words, else `BFFClient`'s fixed no-answer words), since `probe.error?.status`/`.message` is all `refreshSpaces` reads; `updateSpace`'s policies default to nil; `SpaceRecord` and `SpaceChallengeField` are `Hashable`. A row read across members with no did, collection, rkey or uri is left out (`BFFModels`), where the JS keeps it, so `loadSpaceChallengeField` never files a row with no `collection` under an unknown substrate's `undefined`.
