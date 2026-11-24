@@ -769,8 +769,11 @@ wait for.
   Done 2026-11-23 on Linux: 1332 tests pass with no build warnings; the
   `BFFClientTests` and `CallbackQueryTests` suites passed, and the three
   known issues are the test doubles' own self-tests.
-- [ ] **3b** (K3.1) the `AuthSession` state machine over the
+- [x] **3b** (K3.1) the `AuthSession` state machine over the
   `WebAuthenticator` protocol. After 3a.
+  Done 2026-11-24 on Linux: 1832 tests pass with no build warnings; the
+  `AuthSessionTests` suite passed, and the three known issues are 3a's test
+  doubles' own self-tests.
 - [x] **3c** (K3.1) the public hosts and the AppView client: `HostSettings`,
   `PublicAppView`, `IdentityResolver`, `PostgRESTQuery`, `AppViewClient`.
   After 3a.
