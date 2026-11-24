@@ -3690,9 +3690,10 @@ are empty.
 - Narrower in Swift, met in no record the app writes: a round column's key is
   a non-empty string (`roundFieldsOf` keeps any truthy key); `RoundRow.index`
   is the round's place where the record's `index` is not a whole number (the
-  JS hands `"2"` or 0.5 on); `restoreRoundOps` compares rounds as JSON values,
-  where the JS compares their texts, so cells with the same keys in another
-  order are written again, unchanged, by the JS.
+  JS hands `"2"` or 0.5 on); `restoreRoundOps` compares rounds' JSON texts
+  byte for byte, as the JS does, but with each object's keys in one order,
+  so cells with the same keys in another order are written again,
+  unchanged, by the JS only.
 
 #### 2.19.4 `constants/gamePresets.js` (verbatim catalog)
 
@@ -6351,3 +6352,4 @@ still rest on the benches, as the residual concerns above say.
 - 2026-11-23, §4 step 11 (unit 2g builder 1): depends on step 5 too (`completions.js` imports `habitStreak` and `streakMilestone` from `metrics.js`); `trackerDraft.clampText` is `JSText.clampText` (00 §3.10), built in Phase 1, so step 11 does not wait for 05's draft.
 - 2026-11-24, §3.8 ProjectSteps block (unit 2g builder 3): `ProjectSteps` holds `page: TrackerPage` (`goalRowWords`, and `runOut` through its `goalText`) and `pace: Pace` beside `project`, `words` and `dates`, and has `init(project:locale:)`, so the app's one `ProjectModel` and its warn-once state are handed on, and `init(cal:locale:log:)`. `stepsModel` takes `now:`: `resolveMilestones` needs a moment, and the JS judges a linked goal at `ctx.now` or, without one, at its own clock; `ctx.now ?? now` is that. `linkCandidates`' `projectUri` and `space` default to nil, as the JS's do. `StepDraft` is `JSONConvertible`, with `init(row:)` and `row` for the JS's draft rows (2j2's `trackerForm.mergeMilestones` and `serializeMilestones` read them), and `StepLink.uri` reads a link as the JS's truthy `m.trackerUri` does.
 - 2026-11-24, §2.18.2 (unit 2g builder 3): a stored `doneAt`, `dueDate`, `startDate` or `targetDate` that is no string is read as `new Date(x)` reads it (a number or a boolean as milliseconds, a list through its text, an object as no date), through `ISOTime.string` into the string readers, so `Done`, `Due`, the finish-by words and the pace agree with Node for numbers up to the year 9999. `untitled` reads a `trackerUri` that is no string (kept in `rest`) as truthy, as the JS does.
+- 2026-11-24, §2.19.3 (unit 2t fixer round 1): `restoreRoundOps` compared two rounds with `JSONValue`'s `==`, which calls `é` and `e` + U+0301 the same, so a neighbour spelled the other way was not written back and kept the deleted round's spelling. It compares their `OrderedJSON` texts by their bytes now (`JSON.stringify(a) === JSON.stringify(b)` with the keys sorted); `GameScorecardTests` and `js-page-state-match.json`'s `rounds` hold the cases, with node's answers.

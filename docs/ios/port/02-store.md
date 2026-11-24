@@ -1608,6 +1608,11 @@ entry.chain = (prior?.chain || resolved).then(() => _writeCounter(tracker, date,
 return entry.chain
 ```
 
+Swift: `base + delta` saturates at `Int`'s ends (`addingReportingOverflow`):
+the day's stored value and the step are record data (05's `OneTapAction.step`
+is `Int.max` for a step past `Int`), and a plain `+` traps where the JS's
+doubles add.
+
 `_writeCounter`: record with `createdAt = existing?.value?.createdAt ||
 nowIso()` (the day's first write stamps it), `visibility` from the CURRENT
 tracker, `note` if `opts.note` truthy; upsert by date; persist; put; if it was a
@@ -2920,11 +2925,21 @@ for this). `TrackerStore` registers in `init` (the JS registers at module load).
 - **Boot** (`useBoot`): once a session (DID) is known: `store.initialize(did:
   handle:)`, `notifications.initialize(did:)`, `spaces.initialize(did:)` (not
   awaited).
+- **Signed in again** (03 §3.4 `SignOutCoordinator.signedInAgain()`): a
+  sign-in that leaves the same account signed in (Sign in once `needsSignIn`
+  is up, or while offline) comes back on the web to a new page, whose boot
+  resyncs and probes spaces afresh; the boot above runs once per DID, so
+  `StoreSignOut.signedInAgain()` starts `store.refresh()` and
+  `spaces.refresh()` (neither awaited): the writes the ended session held
+  drain, and spaces are asked about through the new grant.
 - **Sign-out** (`useAuth.signOutEverywhere`): `settleLocalClock()`; if false and
   not confirmed within 60 s → toast 'The running clock is only on this device
   and can’t be saved yet. Sign out again to discard it.' (`info`, 6000) and stop;
   else BFF sign-out, `store.reset(forgetSnapshot: true)`, `spaces.reset(forgetCache:
   true)`, `await device.settleSignOut()` (remove pending local notifications).
+  `AuthSession.logout` shows the session signed out before it calls
+  `StoreSignOut.resetAfterSignOut()`, whose two resets run before its first
+  suspension, so both land in one main-actor turn as the web's do.
 - **Haptics**: the store's `haptic` closure → `UIImpactFeedbackGenerator`
   (`.light` / `.medium`), skipped when `preferences.haptics == false` or Reduce
   Motion is on (haptics.js).
@@ -3849,3 +3864,5 @@ tell an early row from the first load's.
 - 2026-11-24, §3.5 `Outbox`, `OutboxLog` (unit 3i fixer round 1): a write of two or more changes (`add(_ ops:)`, outbox.js#addOps, one IndexedDB transaction) is one line, `{"batch":[{"put":…},{"del":"…"},…]}`, which replay makes in order, all of it or (when any change in it is not a put or a delete, or it is empty) none. Before, a batch was one line per op in one append, and an append the storage cut short after some whole lines (a full disk), whose undo rewrite also failed, came back in part after a relaunch: a write the store had been told failed (journal forgotten, "Couldn't queue an offline change.") drained later, only part of it (a 3-put batch torn after its first line replayed to one op; the JS gives none). A torn batch is now one unparsable line, skipped whole. A one-change write is still the bare `put` or `del` line, so logs written before read as they did, and compaction still writes one put line per live op. The compaction threshold counts changes, each of a batch's, so a log is compacted when it was before. `OutboxLogTests` tears a batch at every byte (only the batch whole but its line break is read) and after its first op with the undo failing (nothing after a relaunch).
 - 2026-11-24, §3.5 `OutboxLogFile`, §3.6 `SnapshotCache` (unit 3i fixer round 1): making a folder and marking it excluded from backup (00 §2's App Group files row, C-18) are two steps (`StoreFolder` in `SnapshotCache.swift`). Before, each folder was marked only by the write that made it, so a folder made before (by an earlier launch or anything else), or one whose mark failed, was never marked; and `SnapshotCache` failed (lost) the write when its mark threw. Now the folder is made when missing and marked whether it was made then or not: by `SnapshotCache` on the first write of a launch (and after a write that failed), by `OutboxLogFile` on its first write and whenever a write makes the folder. A mark that throws is let go (setting it again is harmless) and the next launch sets it again. Both take the mark through an internal initializer, so Linux tests see it called (`exclude:`); the platform's is `StoreFolder.excludeFromBackup`, which marks nothing on Linux. `OutboxLogFile` declares `Sendable` (00 §3 preamble, §6.2): its state is its URL, the mark and a `Mutex`.
 - 2026-11-24, §3.6 `SnapshotCache` (unit 3i fixer round 1): the waiting snapshots and the stamps on disk are keyed by the DID's UTF-8, as `StoreFiles.snapshot(did:)` names its file (00 §3.9), not by a Swift `String`, which made `did:web:caf\u{E9}.example` and `did:web:cafe\u{301}.example` one account: one read the other's waiting snapshot, and one's write went into the other's file. `SnapshotTests.Cache` writes both.
+- 2026-11-24, §2.13 (2i fixer round 1): `stepCounter`'s `base + delta` saturates at `Int`'s ends. Both are record data (a stored day value, and 05's `OneTapAction.step`, which is `Int.max` for a scaled step past `Int`), and the section's arithmetic ported with `+` would trap where the JS adds doubles.
+- 2026-11-24, §3.9 (unit 3b fixer round 1): added **Signed in again** (03 §3.4's new `SignOutCoordinator.signedInAgain()`, which `StoreSignOut` implements as `store.refresh()` and `spaces.refresh()`): a sign-in over the same account is a new page on the web, whose boot resyncs the store and probes spaces again, and the boot here is idempotent per DID, so after a re-sign-in from the prompt nothing drained the outbox the 401s had stopped and spaces not yet known to work stayed `unsupported` from the probe that ran on the dead grant. **Sign-out** says that the session is cleared before `resetAfterSignOut()` and that its store and spaces resets run before its first suspension, which keeps the web's order (resets and `setState` in one turn, then `await settleDeviceSignOut()`).

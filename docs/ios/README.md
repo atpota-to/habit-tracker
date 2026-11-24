@@ -580,9 +580,12 @@ units that do not wait for each other run side by side.
 - [ ] **2h2** (K2.3) 04 step 20: `CheckinFlow`. After 2c, 2f and 2g.
 - [ ] **2x** (K2.3) 03's `LocalReminderPlanner` (00 §4.1 puts it in
   `Util/Checkin/`). After 2h.
-- [ ] **2i** (K2.5 to K2.7) 05 step 3, the readers that need only the
+- [x] **2i** (K2.5 to K2.7) 05 step 3, the readers that need only the
   leaves: `AgentInstructions`, `ConnectionForm`, `Spec`, `OneTap`,
   `ChartModels`. After 2b, 2e and 2w.
+  Done 2026-11-24 on Linux: 1743 tests pass with no build warnings; the
+  unit's five suites pass, no target repeats a file name and the generated
+  files are current, the eight `js-readers-*` fixtures among them.
 - [ ] **2i2** (K2.5 to K2.7) the readers that read a project or an
   occurrence: `TrackerSettings`, `ExportData`, `HomeLetGo`. After 2c, 2f
   and 2g.
@@ -659,8 +662,11 @@ view code and are tested on Linux:
 - [ ] **2s** (K2.9) 12 §13, the forms: `GoalFormState`,
   `ConnectionEditorState`, `ConnectionFormState`, `TrackerSettingsDraft`,
   `CreateTrackerState`. After 2i2, 2j2 and 2l.
-- [ ] **2t** (K2.9) 12 §13, a game's and a photo's state: `GameMatchState`,
+- [x] **2t** (K2.9) 12 §13, a game's and a photo's state: `GameMatchState`,
   `CricketTurn`, `PhotoViewerState`, `ClockWords`. After 2c.
+  Done 2026-11-24 on Linux: 1793 tests pass with no build warnings; no target
+  repeats a file name and the generated files, its four fixtures among them,
+  are current.
 - [ ] **2t2** (K2.9) 12 §13, the editors: `ProjectStepsEditor`,
   `CategoryListEditor`. After 2g and 2h.
 - [ ] **2u** (K2.9) 12 §13, the list, the board and a chart's sheet:
@@ -710,10 +716,11 @@ K2.10 is two units:
 
 ### Phase 3 · Network, services, store
 
-- [ ] **K3.1** Net: transport, encoding, `BFFClient`, the `AuthSession`
+- [x] **K3.1** Net: transport, encoding, `BFFClient`, the `AuthSession`
   state machine, the repo agent, the PostgREST AppView client, public
   Bluesky, the identity resolver (its errors keep the HTTP status, C-107),
   `CallbackQuery` (03 §3), with fake-HTTP tests (03 §5).
+  Done 2026-11-24 on Linux: built as units 3a, 3b and 3c, below.
 - [ ] **K3.2** Services and `LiveStoreServices` (03 §3): every social read
   takes `onError:` and `localOutgoing:`, and block reads fail closed (C-99).
 - [ ] **K3.3** Store foundations: leaf stores (with `ToastCenter`'s
@@ -763,8 +770,11 @@ wait for.
   Done 2026-11-23 on Linux: 1332 tests pass with no build warnings; the
   `BFFClientTests` and `CallbackQueryTests` suites passed, and the three
   known issues are the test doubles' own self-tests.
-- [ ] **3b** (K3.1) the `AuthSession` state machine over the
+- [x] **3b** (K3.1) the `AuthSession` state machine over the
   `WebAuthenticator` protocol. After 3a.
+  Done 2026-11-24 on Linux: 1832 tests pass with no build warnings; the
+  `AuthSessionTests` suite passed, and the three known issues are 3a's test
+  doubles' own self-tests.
 - [x] **3c** (K3.1) the public hosts and the AppView client: `HostSettings`,
   `PublicAppView`, `IdentityResolver`, `PostgRESTQuery`, `AppViewClient`.
   After 3a.
@@ -1360,6 +1370,44 @@ Things the research could not confirm without Xcode. Each spec's
     the next launch. And two DIDs that differ only by canonical
     equivalence had shared one cache entry: entries are keyed by the
     DID's bytes now, as the file names are.
+  - **2i** (K2.5 to K2.7). The readers that need only the leaves: the
+    agent instructions (byte for byte with the web's template), the spec
+    lines' writer and parser, the one-tap row action, the connection form
+    and the chart models. The spec parser matches the JS's regular
+    expressions by hand over UTF-16 code units, since
+    `NSRegularExpression` differs from V8 in `(?i)`, `\s` and `\b`. The
+    reviews found one major issue: the connection form drew row ids from
+    a random source by default, against C-31, so its nine functions now
+    take the id source as a required parameter. They also found the
+    hand matcher quadratic on long runs of spaces (now linear: 30,000
+    spaces read in about 1.5 s in a debug build), and that the reviewer's
+    own proposed fix for powers of ten was wrong: V8's `10 ** n` is one
+    ulp off the nearest double for 36 values of n up to 308, so the port
+    keeps V8's table and a fixture holds n from 0 to 330 to it.
+  - **2t** (K2.9). A game match's state, a Cricket turn, the photo viewer
+    and the clock's words, compared step by step against the web's real
+    hooks run under a small React. The reviews found that
+    `lastCategoryFor` (the category a clock starts in) was ported nowhere
+    and owned by no unit; it is now in `ClockWords`. They also found that
+    one shared match state made the page's top, its foot and the match
+    sheet wait on each other's writes, where the web gives each part its
+    own busy flag and keeps the discard Undo app-wide; the two now live
+    apart, and a fixture replays three real hook instances across closing
+    and reopening the page. A deleted round's Undo compared rounds with
+    Swift's `==`, which treats two Unicode spellings as one; it now
+    compares their bytes, as the JS's string equality does.
+  - **3b** (K3.1). The sign-in state machine over a `WebAuthenticator`
+    protocol, which completes K3.1. The reviews found one major issue: a
+    sign-in over the same signed-in account (the Sign in prompt after a
+    session lapsed) asked nothing of the store or the spaces again, where
+    the web's sign-in is a new page that flushes, loads and asks about
+    spaces afresh. The session now tells its coordinator when the same
+    account signs in again, and unit 3p's sign-out coordinator answers by
+    refreshing both. A sign-in also forgets the clock refusal and its
+    60-second window, as a new page does, and sign-out now clears the
+    session before the device's clean-up rather than after it. Four
+    places in specs 11 and 13 still described the old `login` and
+    `logout` calls; they are corrected.
   - Three times this day a usage limit stopped every lane mid-unit, the
     third time moving the session to another model. A stopped
     step runs again on resume; a fixer that was cut off mid-edit leaves its
