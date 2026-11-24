@@ -1536,3 +1536,28 @@ it is asked for from other seeds; the test reads those from the folder
 | File | What it holds | Read by |
 |---|---|---|
 | `js-store-load-steps.json` | `did`, `start`, `tids` (the record keys each sequence hands out, in order). `sequences`: `steps` of `do`: `seed` (`records`: `collection`, `rkey`, `cid`, `value`, into the PDS), `paint` (a `snapshot` for the next sign-in), `init`, `reset`, `load` (started, not waited for), `fail` (the reads of `collection` fail with `error` `{ status, message }`, the next `times` of them or all), `clearFailures`, `hold` and `release` (the next read of `collection` held in flight, then let go, or failed with `error`), `offline`, `online`, `wait` (`ms`), `tick`, `put` (`enqueuePut`), `startClock` (`tracker`, `category`), `stopClock`, `cancelClock`, `settleLocalClock`, `restoreClock` (`running`), `setClockCategory` and `setClockNote` (`value`), `addTimeEntry` (`tracker`, `startedAt`, `endedAt`, `category`, `note`, `durationSeconds`), `editTimeEntry` (`tracker`, `rkey`, and the keys it changes; `null` clears), `deleteTimeEntry`, `resolveTimerConflict` (`tracker`, `drop`, `keep`); an `rkey` of `tid:n` is the n-th of `tids`. `result`: what the step's call answered (`{ ok, rkey }`, null, a boolean). `after`: what the store held (`status`, `retrying`, `error`, `loadedAt`, `settledAt`, `trackers`, `entries` by tracker with each `rkey` and `value`, `folders`, `preferences` and `progress` as `uri`, `cid`, `value`, `known`, `running`, `conflicts`, `queued` with a put's `record`, `toasts`, the step's `calls` and `loads`); on a later step of a sequence only the keys that changed. | 02 §5.16, §5.17, §5.18, §5.24, §5.26: `DrainLoadTests` (in `DrainLoadTests+LoadJS.swift`) |
+
+## The store's entry actions, step by step (`js-store-entries-steps.json`)
+
+Written by `ios/Tools/trackerkit-data/store-entries.mjs` for unit 3l of K3.4
+(02 §1.8, §2.9, §2.13, §2.25: `Store/TrackerStore+Number.swift`,
+`+List.swift`, `+Dataset.swift`, `+Game.swift`, `+Entries.swift` and
+`Store/Pure/GameScoring.swift`). `state/trackerStore.js` is bundled as for
+`js-store-core-drain.json`, with its haptics recorded, `generateRkey`
+handing out the file's `tids` in order, and `localStorage` the exporter's,
+empty at each sequence's start (no snapshot paints). The account is signed in with a fake
+agent whose reads answer the file's `trackers` (those not `loaded: false`)
+and `entries`, and whose writes are never made: the flush's timer never
+fires. `Date.now()` is pinned to `start` and moves only at a `wait`. Each
+sequence starts from `resetTrackers` and `initTrackers` over the same
+records. The sequences are 02 §5.16 #1 to #6 and #9 to #11, §2.25's entry
+quirks, 01 correction 10, the game helpers' cases and the trackers kept in a
+space, then twenty-four drawn from a seeded generator. Zone: London.
+
+The committed file is one helping. `store-entries.mjs#build` writes as many
+as it is asked for from other seeds; the test reads those from the folder
+`TRACKERKIT_STORE_ENTRIES_FIXTURES` names (`Store/JSStoreEntriesFixture.swift`).
+
+| File | What it holds | Read by |
+|---|---|---|
+| `js-store-entries-steps.json` | `did`, `start`, `trackers` (by name: `substrate`, `rkey`, `uri`, `collection`, `space`, `loaded`, `value`), `entries` (`uri`, `rkey`, `value`; a number entry at its day's own key), `tids`, `loadedConflicts` (the double stops a load finds). `sequences`: `steps` of `do`, the JS export called (`logNumber`, `applyPreset`, `clearDay`, `editDay`, `tapToggle`, `untapToggle`, `stepCounter`, `addListEntry`, `editListEntry`, `deleteListEntry`, `addRow`, `editRow`, `deleteRow`, `deleteTimeEntry`, `restoreEntry`, `setEntryVisibility`, the game writers, `cancelGameSession`) or `wait` (`ms`), with its arguments: `tracker` (a name; `passed` overrides keys of its value for that call), `value`, `delta`, `date`, `index`, `visibility`, `opts`, `fields` (the object argument), `round`, `preset`, `note`, `result`, `opponent`, `entry` (`{ rkey, value }` handed in) and `session` (a match's key); a JSON `null` is the JS's `null`, a key left out `undefined`. After each step: `answer` (left out for `undefined`), `rows` (`order`: the tracker's keys, null for no list; `set`: the rows the step made or changed), `ops` (those queued or replaced: `key`, `type`, `space`, a put's `record` or `"row"` for the value in `set`), `queued`, `toasts` (`message`, `kind`), `haptics`, and `conflicts` when the step changed them. | 02 §5.16, §5.25: `EntryWriterTests` (in `EntryWriterTests+JS.swift`) |

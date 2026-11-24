@@ -2158,6 +2158,10 @@ catch e: if g != gen: { false, false }
     toast counted, not only the claimed one (`_dropped` is reset whole).
 21. A failed first load can leave the early-published preferences row in
     state (§2.5).
+22. `editDay`'s `opts.note` and `editListEntry`'s `title` are read with
+    `String(x).trim()`, so a `null` is written as the text `null`; the
+    Swift `String??` parameters take `.some(nil)` as that `null`. (Every
+    other text argument reads `String(x || '')`, so `null` is empty.)
 
 ---
 
@@ -2453,8 +2457,8 @@ public final class TrackerStore {
   @discardableResult public func applyPreset(_ t: RepoRecord, preset: JSONObject?, note: String? = nil) -> OkResult?
   public func clearDay(_ t: RepoRecord, date: String? = nil)
   @discardableResult public func editDay(_ t: RepoRecord, date: String, value: Int64, note: String?? = .none) -> OkResult   // .none = leave, .some("") = clear
-  @discardableResult public func tapToggle(_ t: RepoRecord, entries: [RepoRecord], note: String? = nil) -> OkResult?
-  public func untapToggle(_ t: RepoRecord, entries: [RepoRecord])
+  @discardableResult public func tapToggle(_ t: RepoRecord, entries: [RepoRecord], note: String? = nil, date: String? = nil, at: Date? = nil) -> OkResult?   // date, at: 00 §3.17
+  public func untapToggle(_ t: RepoRecord, entries: [RepoRecord], date: String? = nil)
   @discardableResult public func stepCounter(_ t: RepoRecord, delta: Int64 = 1, date: String? = nil, note: String? = nil) -> CounterResult
 
   // ---- time + clock ----
@@ -2473,7 +2477,7 @@ public final class TrackerStore {
   @discardableResult public func resolveTimerConflict(trackerUri: String, drop rkeys: [String], keep: String? = nil) -> OkResult
 
   // ---- list / dataset / game / entries ----
-  @discardableResult public func addListEntry(_ t: RepoRecord, text: String? = nil, title: String? = nil, choice: String? = nil, date: String? = nil, images: [JSONValue]? = nil) -> OkResult
+  @discardableResult public func addListEntry(_ t: RepoRecord, text: String? = nil, title: String? = nil, choice: String? = nil, date: String? = nil, images: [JSONValue]? = nil, at: Date? = nil) -> OkResult
   @discardableResult public func editListEntry(_ t: RepoRecord, entry: RepoRecord, text: String?? = .none, title: String?? = .none, choice: String?? = .none, images: [JSONValue]? = nil) -> OkResult
   public func deleteListEntry(_ t: RepoRecord, entry: RepoRecord)
   @discardableResult public func addRow(_ t: RepoRecord, fields: [JSONObject], date: String? = nil, note: String? = nil, images: [JSONValue]? = nil) -> OkResult
@@ -2486,7 +2490,8 @@ public final class TrackerStore {
   @discardableResult public func endGameSession(_ t: RepoRecord, session: RepoRecord, result: String? = nil) -> OkResult
   @discardableResult public func setGameResult(_ t: RepoRecord, session: RepoRecord, result: String?) -> OkResult
   @discardableResult public func setGameOpponent(_ t: RepoRecord, session: RepoRecord, opponent: String?) -> OkResult
-  public func deleteGameSession(_ t: RepoRecord, session: RepoRecord)       // also cancelGameSession
+  public func deleteGameSession(_ t: RepoRecord, session: RepoRecord)
+  public func cancelGameSession(_ t: RepoRecord, session: RepoRecord)       // = deleteGameSession
   @discardableResult public func logGameSession(_ t: RepoRecord, rounds: [JSONObject], opponent: String? = nil, result: String? = nil, date: String? = nil) -> OkResult
   public func restoreEntry(_ t: RepoRecord, entry: RepoRecord)
   @discardableResult public func setEntryVisibility(_ t: RepoRecord, entry: RepoRecord, visibility: String) -> OkResult
@@ -3917,3 +3922,8 @@ tell an early row from the first load's.
 - 2026-11-24, §3.6 (unit 3k fixer round 1): C-43's paint covers the clock too. The JS writes its snapshot before it queues an op; the Swift snapshot write waits (250 ms) while the op does not, so a lost write after a stop painted the clock running beside its queued session (a second stop committed it twice), and after a start painted no clock (the next start replaced the queued put, losing the session). A queued `timer/self` op now settles the painted clock through `ClockResolution` with no read, taking only `.running` (`DrainLoadTests.initializeSettlesTheClockAgainstTheQueuedTimerOp`).
 - 2026-11-24, §1.3, §3.9 (unit 3k fixer round 1): a resync not waited for (`initialize`, `connectivityChanged`, `foregroundResync`) is the internal `startResync()`, which takes `lastResyncAt` before it starts the task, as the JS's `resync()` sets `_lastResyncAt` before its first `await`; set inside the task, a foreground resync in the same turn as the launch's passed the 30 s floor and started a second load (`DrainLoadTests.aResyncCountsFromTheMomentItStarts`).
 - 2026-11-24, §2.4, §1.3 (unit 3k fixer round 1): the drain's rejection reaches the resync, as the JS's does. When a permanent failure's op cannot be taken out of the outbox, `drainOutbox` answers false (the JS's `_drainOutbox`, `flush()` and `resync()` reject at that uncaught `deleteOpIf`), `flush()`'s waiters see it through the internal `drained()`, and `resync` (`refresh` included) returns before its load. The earlier §2.4 line (unit 3k) said only that the drain returns; the Swift resync then still loaded, and at launch put the store `ready` where the JS stays `loading` (`DrainLoadTests`: `aResyncStopsWhenItsDrainCannotTakeOutARefusedWrite`, `aRefreshStopsWhenItsDrainCannotTakeOutARefusedWrite`, from the differential tester's A13 and A1, whose JS answers they hold).
+- 2026-11-24, §3.4 (unit 3l, the entry actions): 00 §3.17's time parameters are in the block: `tapToggle(_:entries:note:date:at:)`, `untapToggle(_:entries:date:)` and `addListEntry(…, images:, at:)`, nil being `clock.now()`. A toggle's `at` picks its day (when `date` is nil) and stamps the logged entry's `createdAt` (through the internal `writeNumber`, as `logNumber` with that moment); `logNumber` itself keeps only `date:`, as 00 lists it. `cancelGameSession` has its own line (it is `deleteGameSession`). Record numbers are `Int` (00 §5's rename table): `logNumber(value:)`, `editDay(value:)`, `stepCounter(delta:)`.
+- 2026-11-24, §2.13, §3.4 (unit 3l): the Swift store keeps no counter accumulator. Every entry action is synchronous, so each tap of `stepCounter` reads the day from the state, which already holds the tap before, and `max(0, base + delta)` (saturating at `Int`'s ends) is written at once in the one coalesced op; nothing outlives the call, so `clearDay` and `reset` have no accumulator to clear. `logNumber`'s `op: .add` sums in `Int` the same way: a stored day value that is not a whole number (none the lexicon allows) is cut to one first, where the JS adds the double.
+- 2026-11-24, §2.25 (unit 3l): added #22, `String(null)` in `editDay`'s note and `editListEntry`'s title. The JS reads both with `String(x).trim()`, so a `null` is written as the text `null`; the port keeps it (`.some(nil)` of the `String??` parameter is that `null`) and the differential fixture checks it.
+- 2026-11-24, §3.1 `GameScoring` (unit 3l): as built, a public enum of trackerStore.js's helpers: `scoringScale`, `isCricket`, `resultMode`, `normalizeRound`, `withGameTotal`, `scoredResult`, `stampResult(_:_:explicit:)` and `withRounds(_:current:rounds:)`. `scoringScale` and `resultMode` are 04's `GameModel.scoreScale` and `GameModel.resultModeOf` (game.js's copies read the same keys the same way). The game actions read the match through `currentSession` and write it through `putGameSession`, whose row is built by `entryRow(rkey:record:)` (the space-form URI where the tracker is in a space, no CID), as the JS's `{ rkey, value }` drops the loaded URI and CID.
+- 2026-11-24, §5.16, §5.25 (unit 3l): ported in `EntryWriterTests` (#1 to #6 and #9 to #11, the entry rows of §5.25 with check-shell's signed-out calls for every logging, counter, toggle, list, dataset, game, restore and visibility action, 01 correction 10, 00 §3.17's `date:` and `at:`, and `GameScoring`'s cases) and step by step beside the JS (`EntryWriterTests+JS.swift`, `js-store-entries-steps.json` from `store-entries.mjs`: 36 sequences, 361 steps; a scratch run of 612 sequences and 6,208 steps also matched). The connected refusals call `Connections.logsItself(_:device: nil)` (00 C-8) until unit 3p hands the store this device's Health state.

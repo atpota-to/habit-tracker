@@ -78,8 +78,9 @@ public extension TrackerStore {
         flushTimer?.cancel()
         flushTimer = nil
         drainTask = nil
-        // HOOK(3l): `_counterState.clear()`, the counter taps' accumulator
-        // (02 §3.4: the Swift port may keep none).
+        // `_counterState.clear()`: the Swift store keeps no accumulator for
+        // the counter's taps. `stepCounter` applies each tap to the state at
+        // once (02 §2.13, §3.4), so nothing of a tap outlives its call.
         // HOOK(3o): `_syncing.clear()`, the connected-tracker syncs in flight.
         journal.reset()
         lastSpaceKey = nil

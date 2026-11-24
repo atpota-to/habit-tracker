@@ -400,9 +400,11 @@ extension TrackerStore {
         return RepoRecord(uri: uri, rkey: rkey, collection: collection, space: space, value: record)
     }
 
-    /// A whole number of seconds as a record holds it: an integer, or the
-    /// double JSON would write for one past what an `Int` holds.
-    static func number(_ value: Double) -> JSONValue {
+    /// A whole number as a record holds it (a session's seconds, a game's
+    /// Cricket points): an integer, or the double JSON would write for one
+    /// past what an `Int` holds. Nonisolated: `GameScoring` (pure) writes
+    /// through it too.
+    nonisolated static func number(_ value: Double) -> JSONValue {
         if let whole = Int(exactly: value) { return .int(whole) }
         return .double(value)
     }
@@ -441,16 +443,5 @@ extension TrackerStore {
     func currentTracker(_ uri: String?) -> TrackerRef? {
         guard let uri else { return nil }
         return trackers.first { JSText.utf8Equal($0.uri, uri) }
-    }
-
-    // MOVE(3l): belongs in Store/TrackerStore+Entries.swift, where the
-    // entry actions that refuse an archived tracker share it (02 §3.1).
-    /// `refuseArchived(tracker)`: true, with the toast, when the tracker (as
-    /// the store holds it now, else as passed) is archived: no new
-    /// datapoint for a retired tracker.
-    func refuseArchived(_ tracker: TrackerRef) -> Bool {
-        guard jsTruthy((currentTracker(tracker.uri) ?? tracker).value["archivedAt"]) else { return false }
-        toasts.push(StoreRefusal.archived.message)
-        return true
     }
 }
