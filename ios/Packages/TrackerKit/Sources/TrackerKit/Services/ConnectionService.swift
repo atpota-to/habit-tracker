@@ -131,8 +131,18 @@ public struct ConnectionService: Sendable {
             return ConnectionPreview(records: 0, entries: [], capped: false)
         }
         let read = try await listForeignRecords(did: did, collection: collection)
-        let entries = Connections.deriveEntries(read.records, connection, scale: scale, cal: clock.cal)
+        let entries = await Self.derive(read.records, connection, scale: scale, cal: clock.cal)
         return ConnectionPreview(records: read.records.count, entries: entries, capped: read.capped)
+    }
+
+    /// `deriveEntries(records, connection, { scale })` of a preview's read.
+    ///
+    /// Off the caller's actor, as `sampleFields(of:)` is: a read is up to
+    /// `defaultMaxPages` pages, about 4,000 records, and the editor that
+    /// asks is on the main actor (00 §6.1).
+    @concurrent
+    static func derive(_ records: [JSONValue], _ connection: ConnectionConfig, scale: Int, cal: JSCalendar) async -> [SyntheticEntry] {
+        Connections.deriveEntries(records, connection, scale: scale, cal: cal)
     }
 
     /// connectionService.js#fetchSampleFields: the first page of a

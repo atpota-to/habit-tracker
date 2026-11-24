@@ -278,7 +278,13 @@ public struct TrackerService: Sendable {
     /// An entry with no tracker (a missing or falsy `tracker`) is left out.
     ///
     /// The key is `String(tracker)`, as a JS object's key is: an entry
-    /// whose `tracker` is not text is filed under that text.
+    /// whose `tracker` is not text is filed under that text. Unlike a JS
+    /// object's, two `tracker` texts that are canonically equivalent but
+    /// differ in code units (`Å` as U+00C5 and as `A` + U+030A) are one
+    /// key, the first one seen, with both trackers' entries in its list: a
+    /// `String`-keyed dictionary joins them (00 §3.1, 01 §3.12), and 03
+    /// §3.8 fixes the type. No valid tracker URI is hit (a DID, an NSID and
+    /// a record key are ASCII).
     public func loadEntriesByTracker(did: String) async throws -> [String: [RepoRecord]] {
         var byTracker: [String: [RepoRecord]] = [:]
         for entry in try await loadOwnCollection(did: did, collection: .entry) {
@@ -338,7 +344,8 @@ public struct TrackerService: Sendable {
     ///
     /// - Throws: as `mutateProject`, and `URLError(.badServerResponse)`,
     ///   with nothing written, for a stored `milestones` that is not a list
-    ///   and not falsy, which the JS cannot `map`.
+    ///   and not falsy, which the JS cannot `map`, and for steps with a
+    ///   `null` among them, whose `m.id` the JS throws reading.
     public func toggleMilestone(did: String, rkey: String, milestoneId: String, space: String? = nil) async throws -> RepoRecord {
         let clock = clock
         return try await mutate(did: did, rkey: rkey, space: space) { project in
@@ -346,6 +353,10 @@ public struct TrackerService: Sendable {
             let held = project.raw["milestones"]
             let steps: [JSONValue]
             if let list = held?.arrayValue {
+                // The map reads `m.id` of every step, wherever the null is.
+                // (`RecordBuilders.toggledMilestones` passes a null through,
+                // 01's choice for the pure mapper; the service writes nothing.)
+                if list.contains(where: \.isNull) { throw URLError(.badServerResponse) }
                 steps = list
             } else if jsTruthy(held) {
                 throw URLError(.badServerResponse)

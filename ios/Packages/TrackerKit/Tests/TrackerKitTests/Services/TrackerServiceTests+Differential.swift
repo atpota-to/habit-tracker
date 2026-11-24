@@ -1,5 +1,4 @@
 import Foundation
-import Synchronization
 import Testing
 @testable import TrackerKit
 
@@ -10,10 +9,9 @@ import Testing
 /// the same order (per collection, for the six reads made at once), and
 /// answer the same records or fail the same way.
 ///
-/// The script is replayed by `ReplayAgent`, not `FakeRepoAgent`: the
-/// answers are the JS's own, odd ones included (an empty cid, a value that
-/// is no object, a page that fails part way), in the order the JS was
-/// handed them, which a repo kept in memory would not give.
+/// The script is replayed by `ScriptReplayAgent` (`Support/`), not
+/// `FakeRepoAgent`: the answers are the JS's own, odd ones included, in
+/// the order the JS was handed them.
 extension TrackerServiceTests {
     /// The account every call of the fixture names.
     static let replayDid = "did:plc:svc"
@@ -84,7 +82,7 @@ extension TrackerServiceTests {
         var mismatches = Mismatches()
         for (n, row) in rows.enumerated() {
             let row = try #require(row.objectValue)
-            let agent = ReplayAgent(script: try #require(row["script"]?.objectValue))
+            let agent = ScriptReplayAgent(script: try #require(row["script"]?.objectValue))
             let service = Self.service(agent)
             let loader = try Self.string(row["loader"])
             let got = await Self.outcome {
@@ -101,7 +99,7 @@ extension TrackerServiceTests {
                 case "loadCheckinRecords": .array(try await service.loadCheckinRecords(did: Self.replayDid).map(Self.written))
                 case "loadEntries": .array(try await service.loadEntries(did: Self.replayDid, trackerUri: try Self.string(row["trackerUri"])).map(Self.written))
                 case "loadEntriesByTracker": .object(try await service.loadEntriesByTracker(did: Self.replayDid).mapValues { .array($0.map(Self.written)) })
-                default: throw ReplayAgent.Unscripted(key: "the loader \(loader)")
+                default: throw ScriptReplayAgent.Unscripted(key: "the loader \(loader)")
                 }
             }
             let label = "lists[\(n)] \(loader)"
@@ -119,7 +117,7 @@ extension TrackerServiceTests {
         var mismatches = Mismatches()
         for (n, row) in rows.enumerated() {
             let row = try #require(row.objectValue)
-            let agent = ReplayAgent(script: try #require(row["script"]?.objectValue))
+            let agent = ScriptReplayAgent(script: try #require(row["script"]?.objectValue))
             let asked = Seen<JSONValue>()
             var onError: (@Sendable (Substrate, any Error) -> [RepoRecord])?
             if let lists = row["held"]?.objectValue {
@@ -157,7 +155,7 @@ extension TrackerServiceTests {
         ]
         for (n, row) in rows.enumerated() {
             let row = try #require(row.objectValue)
-            let agent = ReplayAgent(script: try #require(row["script"]?.objectValue))
+            let agent = ScriptReplayAgent(script: try #require(row["script"]?.objectValue))
             let service = Self.service(agent)
             let loader = try Self.string(row["loader"])
             let label = "singletons[\(n)] \(loader)"
@@ -196,7 +194,7 @@ extension TrackerServiceTests {
         var mismatches = Mismatches()
         for (n, row) in rows.enumerated() {
             let row = try #require(row.objectValue)
-            let agent = ReplayAgent(script: try #require(row["script"]?.objectValue))
+            let agent = ScriptReplayAgent(script: try #require(row["script"]?.objectValue))
             let tids = try (row["tids"]?.arrayValue ?? []).map { try Self.string($0) }
             let service = Self.service(agent, tids: tids)
             let call = try Self.string(row["call"])
@@ -234,7 +232,7 @@ extension TrackerServiceTests {
                         date: try Self.string(args["date"]), note: args["note"]?.stringValue, title: args["title"]?.stringValue,
                         choice: args["choice"]?.stringValue, fields: fields, images: images, visibility: visibility))
                 default:
-                    throw ReplayAgent.Unscripted(key: "the writer \(call)")
+                    throw ScriptReplayAgent.Unscripted(key: "the writer \(call)")
                 }
             }
             let label = "writes[\(n)] \(call)"
@@ -285,7 +283,7 @@ extension TrackerServiceTests {
         var mismatches = Mismatches()
         for (n, row) in rows.enumerated() {
             let row = try #require(row.objectValue)
-            let agent = ReplayAgent(script: try #require(row["script"]?.objectValue))
+            let agent = ScriptReplayAgent(script: try #require(row["script"]?.objectValue))
             let joins = JoinCount()
             let service = Self.service(agent, chain: ProjectWriteChain(joined: { joins.add() }))
             // Each run joins the chain before the next is started, as the JS starts them in one tick.
@@ -312,82 +310,5 @@ extension TrackerServiceTests {
             mismatches.check(agent.unused, [], "\(label) answers left")
         }
         mismatches.report("trackerService.js#mutateProject and toggleMilestone")
-    }
-}
-
-// MARK: - The replaying agent
-
-/// A `RepoAgent` that answers from a services-repo.mjs script: each
-/// `"<nsid> <collection>"` pair's answers in turn, `{ data }` as the
-/// answer's data (none: `null`) or `{ error }` thrown as the `XRPCError`
-/// the backend client makes of it. Every call is kept as the fixture
-/// writes one, `{ nsid, params }`.
-final class ReplayAgent: RepoAgent {
-    struct Unscripted: Error, CustomStringConvertible {
-        var key: String
-        var description: String { "no answer scripted for \(key)" }
-    }
-
-    private struct State {
-        var left: [String: [JSONValue]]
-        var calls: [JSONValue] = []
-    }
-
-    private let state: Mutex<State>
-
-    init(script: JSONObject) {
-        state = Mutex(State(left: script.mapValues { $0.arrayValue ?? [] }))
-    }
-
-    /// The calls, in the order they were made.
-    var calls: [JSONValue] {
-        state.withLock { $0.calls }
-    }
-
-    /// The answers no call took, by pair.
-    var unused: [String] {
-        state.withLock { held in held.left.filter { !$0.value.isEmpty }.map(\.key).sorted() }
-    }
-
-    func query(_ nsid: String, params: QueryItems, atprotoProxy: String?) async throws -> JSONValue {
-        var object: JSONObject = [:]
-        for (name, value) in params {
-            switch value {
-            case nil: continue
-            case .string(let text)?: object[name] = .string(text)
-            case .int(let number)?: object[name] = .int(number)
-            case .bool(let flag)?: object[name] = .bool(flag)
-            case .list(let items)?: object[name] = .array(items.map(JSONValue.string))
-            }
-        }
-        return try answer(nsid, object)
-    }
-
-    func queryOrdered(_ nsid: String, params: QueryItems, atprotoProxy: String?) async throws -> OrderedJSON {
-        OrderedJSON(try await query(nsid, params: params, atprotoProxy: atprotoProxy))
-    }
-
-    func procedure(_ nsid: String, input: JSONObject) async throws -> JSONValue {
-        try answer(nsid, input)
-    }
-
-    func uploadBlob(_ bytes: Data, encoding: String?) async throws -> JSONValue {
-        throw Unscripted(key: "uploadBlob")
-    }
-
-    private func answer(_ nsid: String, _ params: JSONObject) throws -> JSONValue {
-        let key = "\(nsid) \(params["collection"]?.stringValue ?? "undefined")"
-        let next = state.withLock { held -> JSONValue? in
-            held.calls.append(["nsid": .string(nsid), "params": .object(params)])
-            guard var answers = held.left[key], !answers.isEmpty else { return nil }
-            let next = answers.removeFirst()
-            held.left[key] = answers
-            return next
-        }
-        guard let answer = next?.objectValue else { throw Unscripted(key: key) }
-        if let error = answer["error"]?.objectValue {
-            throw XRPCError(status: error["status"]?.intValue, code: error["code"]?.stringValue, message: error["message"]?.stringValue ?? "")
-        }
-        return answer["data"] ?? .null
     }
 }

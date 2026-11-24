@@ -1023,8 +1023,8 @@ own (`tid001`), which the test hands out in its place: a TID is the clock
 and a random clock id. Left out, and the exporter stops if one slips in:
 what the port reads as `AtprotoOutputs.swift` says where the JS throws or
 hands on a value no host sends (a listed row with no `uri`, a cursor that
-is not text, a getRecord value that is text or a list, a toggle over a
-`null` step, a tracker URI that names a key every JS object has).
+is not text, a getRecord value that is text or a list, a tracker URI that
+names a key every JS object has).
 
 | File | What it holds | Read by |
 |---|---|---|

@@ -30,7 +30,7 @@ import Testing
     static let put = "com.atproto.repo.putRecord"
 
     static func service(_ agent: any RepoAgent, tids: [String] = [], chain: ProjectWriteChain = ProjectWriteChain()) -> TrackerService {
-        TrackerService(agent: agent, ids: ScriptedIDs(tids), clock: clock, projectWrites: chain)
+        TrackerService(agent: agent, ids: SequenceIDSource(tids), clock: clock, projectWrites: chain)
     }
 
     static func record(_ collection: String, _ rkey: String, _ value: JSONObject) -> RepoRecord {
@@ -253,6 +253,31 @@ import Testing
         #expect(byTracker.values.joined().allSatisfy { $0.collection == Self.entry && $0.substrate == nil })
     }
 
+    /// A deliberate difference (03's Build corrections, §2.8.1): `tracker`
+    /// texts that are canonically equivalent but differ in code units are
+    /// three keys of the JS's object and one key here, the first one
+    /// listed, holding all three entries oldest first. `loadEntries` still
+    /// tells them apart by code unit. (A JSON fixture cannot hold the
+    /// three as keys of one object, so this is built in memory.)
+    @Test func canonicallyEquivalentTrackersShareOneKey() async throws {
+        let agent = FakeRepoAgent(did: Self.did)
+        let base = "at://did:plc:x/to.atpota.tracker.number/"
+        let composed = base + "\u{00C5}", decomposed = base + "A\u{030A}", angstrom = base + "\u{212B}"
+        agent.seed(["tracker": .string(composed), "date": "2026-10-18"], collection: Self.entry, rkey: "e1")
+        agent.seed(["tracker": .string(decomposed), "date": "2026-10-17"], collection: Self.entry, rkey: "e2")
+        agent.seed(["tracker": .string(angstrom), "date": "2026-10-16"], collection: Self.entry, rkey: "e3")
+        let service = Self.service(agent)
+        let listed = try await service.loadOwnCollection(did: Self.did, collection: .entry)
+        let first = try #require(listed.first?.value["tracker"]?.stringValue)
+
+        let byTracker = try await service.loadEntriesByTracker(did: Self.did)
+        #expect(byTracker.count == 1)
+        #expect(byTracker.keys.first.map { JSText.utf8Equal($0, first) } == true)
+        #expect(byTracker.values.first?.map(\.rkey) == ["e3", "e2", "e1"])
+        #expect(try await service.loadEntries(did: Self.did, trackerUri: composed).map(\.rkey) == ["e1"])
+        #expect(try await service.loadEntries(did: Self.did, trackerUri: decomposed).map(\.rkey) == ["e2"])
+    }
+
     // MARK: Singletons (03 §5.5, 01 §6.15)
 
     /// Absent is nil; a failed read throws.
@@ -470,6 +495,35 @@ import Testing
         #expect(agent.record(collection: Self.project, rkey: "3kp") == ["milestones": ["a": 1]])
     }
 
+    /// Steps with a `null` among them: the JS's map reads `m.id` of it and
+    /// throws (node: "Cannot read properties of null (reading 'id')"),
+    /// wherever it is and whichever step is asked for, so nothing is
+    /// written. A mutator of the caller's that leaves the null is written
+    /// with it, as the JS writes it.
+    @Test func aToggleOverANullStepWritesNothing() async throws {
+        let agent = FakeRepoAgent(did: Self.did)
+        let service = Self.service(agent)
+        let lists: [(JSONValue, String)] = [
+            ([.null, ["id": "m", "done": false]], "m"),
+            ([["id": "m", "done": false], .null], "m"),
+            ([["id": "a"], .null], "zz"),
+        ]
+        for (steps, id) in lists {
+            agent.seed(["milestones": steps], collection: Self.project, rkey: "3kp")
+            let puts = agent.calls(of: Self.put).count
+            await #expect(throws: URLError(.badServerResponse)) { try await service.toggleMilestone(did: Self.did, rkey: "3kp", milestoneId: id) }
+            #expect(agent.calls(of: Self.put).count == puts, "\(steps)")
+            #expect(agent.record(collection: Self.project, rkey: "3kp") == ["milestones": steps], "\(steps)")
+        }
+        // The chain goes on: the next toggle writes.
+        agent.seed(["milestones": [["id": "m", "done": false]]], collection: Self.project, rkey: "3kp")
+        #expect(try await service.toggleMilestone(did: Self.did, rkey: "3kp", milestoneId: "m").value["milestones"]
+            == [["id": "m", "done": true, "doneAt": .string(Self.stamp)]])
+        // mutateProject itself keeps a null step (stripLinkedDone's `m && m.trackerUri`).
+        agent.seed(["milestones": [.null, ["id": "b", "trackerUri": "u", "done": true]]], collection: Self.project, rkey: "3kp")
+        #expect(try await service.mutateProject(did: Self.did, rkey: "3kp") { _ in }.value["milestones"] == [.null, ["id": "b", "trackerUri": "u"]])
+    }
+
     /// Two at once: the second reads what the first wrote. The first read
     /// is held until the second run has joined the chain behind it.
     @Test func twoEditsAtOnceBothLand() async throws {
@@ -601,38 +655,11 @@ import Testing
             "\(Self.get) 3kp1", "\(Self.put) 3kp1", "\(Self.get) 3kp2", "\(Self.put) 3kp2",
         ])
         // The public init's service waits in the module's chain.
-        #expect(TrackerService(agent: agent, ids: ScriptedIDs([]), clock: Self.clock).projectWrites === ProjectWriteChain.shared)
+        #expect(TrackerService(agent: agent, ids: SequenceIDSource([]), clock: Self.clock).projectWrites === ProjectWriteChain.shared)
     }
 }
 
 // MARK: - Helpers
-
-/// Record keys handed out in order, and op ids counted: the `IDSource` of
-/// these suites. (00 §4.6's `SequenceIDSource.swift` has no unit yet, so the
-/// name is left to it.)
-final class ScriptedIDs: IDSource {
-    private let left: Mutex<(tids: [String], ops: Int)>
-
-    init(_ tids: [String]) {
-        left = Mutex((tids, 0))
-    }
-
-    func tid() -> String {
-        let next = left.withLock { held -> String? in held.tids.isEmpty ? nil : held.tids.removeFirst() }
-        guard let next else {
-            Issue.record("a TID was drawn that the test did not hand out")
-            return "3ktidmissing2"
-        }
-        return next
-    }
-
-    func opId() -> String {
-        left.withLock { held in
-            held.ops += 1
-            return "op-\(held.ops)"
-        }
-    }
-}
 
 extension TrackerServiceTests {
     /// What closures saw, in order.

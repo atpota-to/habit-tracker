@@ -50,8 +50,6 @@
 //   text;
 // - a getRecord value that is a string or a list (the JS spreads its
 //   characters or items into the project it writes);
-// - a toggle over steps with a null among them (the JS throws reading `id`
-//   of it; RecordBuilders.toggledMilestones passes it through, 01's choice);
 // - a tracker URI that names a key every JS object has (`constructor`,
 //   `__proto__`), which loadEntriesByTracker's `byTracker[t] ||= []` finds.
 //
@@ -548,6 +546,11 @@ async function projectRows(svc, atClock, fail, { times, seed }) {
     { runs: [{ rkey: 'p1', space: SPACE, mutator: 'rename' }], gets: [{ data: { value: { name: 'Private' } } }] },
     // A failed first run does not hold up the second.
     { runs: [{ rkey: 'p1', mutator: 'rename' }, { rkey: 'p1', mutator: 'tickAll' }], gets: [{ error: { message: 'offline' } }, { data: { value: { milestones: [STEPS[0], STEPS[1]] } } }] },
+    // A toggle over steps with a null among them throws reading its `id`, wherever it is, and
+    // writes nothing; the next run goes on. A mutator that leaves the null is written with it.
+    { runs: [{ rkey: 'p1', toggle: 'm' }], gets: [{ data: { value: { milestones: [null, { id: 'm', done: false }] } } }] },
+    { runs: [{ rkey: 'p1', toggle: 'zz' }, { rkey: 'p1', toggle: 'm' }], gets: [{ data: { value: { milestones: [{ id: 'm', done: false }, null] } } }, { data: { value: { milestones: [{ id: 'm', done: false }] } } }] },
+    { runs: [{ rkey: 'p1', mutator: 'tickAll' }], gets: [{ data: { value: { milestones: [null, STEPS[1], STEPS[2]] } } }] },
   ]
   const draws = [...fixed]
   const GET_ANSWERS = () => [
@@ -573,9 +576,9 @@ async function projectRows(svc, atClock, fail, { times, seed }) {
       const get = draw.gets[i]
       add(`${inSpace ? SPACE_GET : GET} ${NS}.project`, get)
       const steps = get.data?.value?.milestones
-      // What the JS refuses to toggle (the header): steps that are not a list and not falsy throw before any put.
-      const toggleThrows = run.toggle !== undefined && steps !== undefined && steps !== null && !Array.isArray(steps) && !!steps
-      if (run.toggle !== undefined && Array.isArray(steps) && steps.some((m) => m === null)) fail('services-repo: a toggle over a null step')
+      // What the JS refuses to toggle: steps that are not a list and not falsy, or a list with a
+      // null in it (`m.id` of null), throw before any put.
+      const toggleThrows = run.toggle !== undefined && (Array.isArray(steps) ? steps.some((m) => m === null) : !!steps)
       if (!get.error && 'data' in get && get.data !== null && !toggleThrows) {
         add(`${inSpace ? SPACE_PUT : PUT} ${NS}.project`, r.pick([{ data: { uri: `at://${DID}/${NS}.project/${run.rkey}`, cid: 'bafyp' } }, { data: { cid: 'bafyq' } }, { data: {} }, { error: { status: 500, message: 'Internal Server Error' } }]))
       }

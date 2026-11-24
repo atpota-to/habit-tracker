@@ -529,8 +529,9 @@ async function postRows(svc, atClock, fail, fixtures, { times, seed }) {
   await run({ args: tidy({ message: 'z'.repeat(400) }) })
   // scripts/check-sharing.mjs: a challenge's invite with an emoji added, whose OG image is a page.
   await run({ args: tidy(fixtures.invite), image: IMAGES[8] })
-  // 03 §5.8: the OG thumb. Not an image, too large, uploaded, slow.
-  for (const image of [IMAGES[8], IMAGES[4], IMAGES[0], IMAGES[16]]) {
+  // 03 §5.8: the OG thumb. Not an image, too large, uploaded, slow; then 03 §2.8.4's other
+  // branches: an answer that is not ok (404, 500), a fetch that throws, an empty type (a PNG).
+  for (const image of [IMAGES[8], IMAGES[4], IMAGES[0], IMAGES[16], IMAGES[13], IMAGES[14], IMAGES[15], IMAGES[7]]) {
     await run({ args: tidy({ message: 'Ran 5k', embed: EMBEDS[1], ogImageUrl: OG }), image })
   }
   // The thumb spread into a card's external that is a string, a list or a number, as JS spreads one.

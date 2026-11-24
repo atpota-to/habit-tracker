@@ -27,7 +27,7 @@ import Testing
     /// A service whose card-image wait never ends unless `timers` is moved.
     static func service(_ agent: any RepoAgent, _ transport: MockTransport = MockTransport(), tids: [String] = [tid],
                         timers: ManualStoreTimers? = nil) -> PostService {
-        PostService(agent: agent, transport: transport, ids: ScriptedIDs(tids), clock: clock, timers: { timers ?? ManualStoreTimers() })
+        PostService(agent: agent, transport: transport, ids: SequenceIDSource(tids), clock: clock, timers: { timers ?? ManualStoreTimers() })
     }
 
     /// The record the agent was last asked to put.
@@ -219,6 +219,40 @@ import Testing
         #expect(untyped.calls(of: "uploadBlob").map(\.encoding) == ["image/png"])
     }
 
+    /// 03 §2.8.4's other ways the image fails: an answer that is not ok
+    /// (`!res.ok`, an image body or not) and a fetch that throws. Each is
+    /// no upload and no thumb, and the post is made all the same.
+    @Test func anImageThatFailsToComeGivesNoThumb() async throws {
+        let answers: [(String, (MockTransport) -> Void)] = [
+            ("404", { $0.enqueue(Self.image("image/png", size: 300, status: 404)) }),
+            ("500", { $0.enqueue(.text(500, "Internal Server Error", headers: ["Content-Type": "text/plain"])) }),
+            ("an empty 404", { $0.enqueue(.empty(404)) }),
+            ("a throw", { $0.enqueue(throwing: URLError(.cannotConnectToHost)) }),
+        ]
+        for (name, answer) in answers {
+            let agent = FakeRepoAgent(did: Self.did)
+            let transport = MockTransport()
+            answer(transport)
+            let result = try await Self.service(agent, transport).sendComposedPost(did: Self.did, post: ComposedPost(message: "Ran 5k", embed: Self.card, ogImageUrl: Self.og))
+            #expect(transport.requests.map(\.url) == [Self.og], "\(name)")
+            #expect(agent.calls(of: "uploadBlob").isEmpty, "\(name)")
+            #expect(agent.calls(of: Self.put).count == 1 && result.rkey == Self.tid, "\(name)")
+            #expect(try Self.posted(agent)["embed"] == .object(Self.card), "\(name)")
+        }
+    }
+
+    /// An empty `content-type` is read as no type (`'' || 'image/png'`):
+    /// the image is uploaded as a PNG and is the thumb.
+    @Test func anEmptyContentTypeIsReadAsAPNG() async throws {
+        let agent = FakeRepoAgent(did: Self.did)
+        let transport = MockTransport()
+        transport.enqueue(Self.image("", size: 300))
+        _ = try await Self.service(agent, transport).sendComposedPost(did: Self.did, post: ComposedPost(message: "Ran 5k", embed: Self.card, ogImageUrl: Self.og))
+        let uploads = agent.calls(of: "uploadBlob")
+        #expect(uploads.map(\.encoding) == ["image/png"] && uploads.first?.bytes == Data(count: 300))
+        #expect(try Self.posted(agent)["embed"]?.objectValue?["external"]?.objectValue?["thumb"]?.objectValue?["mimeType"] == "image/png")
+    }
+
     /// A card whose `external` is no object takes the thumb as JS's spread
     /// gives it: a string's units and a list's items under their indexes,
     /// nothing of a number.
@@ -246,7 +280,7 @@ import Testing
         let agent = FakeRepoAgent(did: Self.did)
         let transport = MockTransport()
         transport.enqueue(Self.image("image/png", size: 16))
-        let service = PostService(agent: agent, transport: transport, ids: ScriptedIDs([Self.tid]), clock: Self.clock)
+        let service = PostService(agent: agent, transport: transport, ids: SequenceIDSource([Self.tid]), clock: Self.clock)
         _ = try await service.sendComposedPost(did: Self.did, post: ComposedPost(message: "Ran 5k", embed: Self.card, ogImageUrl: Self.og))
         #expect(agent.calls(of: Self.put).count == 1)
         let external = try #require(try Self.posted(agent)["embed"]?.objectValue?["external"]?.objectValue)
@@ -429,7 +463,7 @@ extension PostServiceTests {
             let image = row["image"]?.objectValue
             let gate = Self.script(image, on: transport)
             let timers = ManualStoreTimers()
-            let service = PostService(agent: agent, transport: transport, ids: ScriptedIDs((row["tids"]?.arrayValue ?? []).compactMap(\.stringValue)),
+            let service = PostService(agent: agent, transport: transport, ids: SequenceIDSource((row["tids"]?.arrayValue ?? []).compactMap(\.stringValue)),
                                       clock: Self.clock, timers: { timers })
             let post = ComposedPost(message: args["message"]?.stringValue ?? "", mentions: Self.mentions(args["mentions"]), embed: args["embed"]?.objectValue,
                                     ogImageUrl: args["ogImageUrl"]?.stringValue.flatMap(URL.init(string:)),
@@ -462,7 +496,7 @@ extension PostServiceTests {
             let row = try #require(ordered.json.objectValue)
             let args = try #require(row["args"]?.objectValue)
             let agent = try ScriptReplayAgent(row: ordered)
-            let service = PostService(agent: agent, transport: MockTransport(), ids: ScriptedIDs((row["tids"]?.arrayValue ?? []).compactMap(\.stringValue)),
+            let service = PostService(agent: agent, transport: MockTransport(), ids: SequenceIDSource((row["tids"]?.arrayValue ?? []).compactMap(\.stringValue)),
                                       clock: Self.clock, timers: { ManualStoreTimers() })
             let facets = try args["facets"]?.arrayValue.map { try $0.map { try #require(Facet(json: $0)) } }
             let got = await ConnectionServiceTests.outcome {
