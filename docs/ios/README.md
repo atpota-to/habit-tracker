@@ -1414,6 +1414,30 @@ Things the research could not confirm without Xcode. Each spec's
     session before the device's clean-up rather than after it. Four
     places in specs 11 and 13 still described the old `login` and
     `logout` calls; they are corrected.
+  - **2j** (K2.5). The tracker draft: `TrackerDraft` with `Drafts` and
+    `DraftLimits`, the one place a new tracker's fields are made. The
+    reviews found seven minor issues and no major one. A quick pick that
+    rounds to -0 read back as "0" where the web prints "-0", because the
+    Swift went through JSON, which writes -0 as 0; it now formats the
+    value it kept. Two extensions sat in the wrong files and a scale
+    clamp was written twice. Spec 05 had asked for a three-state link on
+    a step row; a read of every JS path that makes a row found none that
+    needs it, so a plain optional stays and the spec says why. A finish-by
+    date that V8 rolls over (31 April) or reads in part is left out, and
+    05 now records that deviation.
+  - **2g** (K2.2, K2.4, K2.5, K2.8). The knot three specs lean on:
+    projects and their steps, completions, the head of a tracker's page,
+    own records, kept days and feed items, with the first two number
+    voices of `Readings`. The reviews found one major issue: the kept-day
+    readers filtered every entry again for each day they judged, so a
+    ledger over 2,000 daily entries took about 390 ms in a release build.
+    Entries are now grouped by day once (14 ms at the same size), and a
+    test over 3,000 days holds the time down. They also found that a feed
+    item dropped a `value: null` the web keeps; that matters because a
+    range of 0 to 5 counts a null value as kept and a missing one as not,
+    so the item now carries the difference. A second round found a helper
+    2i had left for this unit in the chart models; it now lives in
+    `Readings`.
   - Three times this day a usage limit stopped every lane mid-unit, the
     third time moving the session to another model. A stopped
     step runs again on resume; a fixer that was cut off mid-edit leaves its
