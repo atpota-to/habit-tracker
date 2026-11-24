@@ -208,6 +208,59 @@ import Testing
         #expect(!Connections.hasConnection(nil))
     }
 
+    // MARK: 00 C-8 (amended by 25 §11.1): a tracker that logs itself
+
+    static func health(_ direction: String, metric: String = "steps") -> JSONValue {
+        ["metric": .string(metric), "direction": .string(direction), "linkedAt": "2026-10-12T08:00:00.000Z"]
+    }
+
+    @Test func aConnectionOrAnAppleHealthLinkThatReadsLogsItself() {
+        let none = Self.tracker(["unit": "steps"])
+        #expect(!Connections.logsItself(none, device: nil))
+        #expect(!Connections.logsItself(nil, device: nil))
+        // A connection, as hasConnection reads it, on any substrate.
+        #expect(Connections.logsItself(Self.tracker(["connection": ["collection": .string(Self.post)]]), device: nil))
+        #expect(!Connections.logsItself(Self.tracker(["connection": ["collection": ""]]), device: nil))
+        #expect(!Connections.logsItself(Self.tracker(["connection": "app.bsky.feed.post"]), device: nil))
+        // The record's link: read and both fill it in; write is logged by hand.
+        #expect(Connections.logsItself(Self.tracker(["health": Self.health("read")]), device: nil))
+        #expect(Connections.logsItself(Self.tracker(["health": Self.health("both")]), device: nil))
+        #expect(!Connections.logsItself(Self.tracker(["health": Self.health("write")]), device: nil))
+        // A direction this build does not know, none, or a `health` that is no object, reads nothing.
+        #expect(!Connections.logsItself(Self.tracker(["health": ["metric": "steps", "direction": "sideways"]]), device: nil))
+        #expect(!Connections.logsItself(Self.tracker(["health": ["metric": "steps"]]), device: nil))
+        #expect(!Connections.logsItself(Self.tracker(["health": "read"]), device: nil))
+        #expect(!Connections.logsItself(Self.tracker(["health": .null]), device: nil))
+        // hasConnection keeps its JS meaning: a Health link is no connection.
+        #expect(!Connections.hasConnection(Self.tracker(["health": Self.health("read")])))
+        // A connection logs itself whatever the link says.
+        #expect(Connections.logsItself(
+            Self.tracker(["connection": ["collection": .string(Self.post)], "health": Self.health("write")]), device: nil))
+    }
+
+    @Test func theDevicesLinkIsTheOneInEffect() throws {
+        // A sensitive type's link is in no record, only in this device's file.
+        let mood = try #require(Self.health("read", metric: "stateOfMind").objectValue)
+        let held = HealthDeviceEntry(syncHere: true, metric: "stateOfMind", localLink: mood)
+        let bare = Self.tracker(["unit": ""])
+        #expect(Connections.logsItself(bare, device: held))
+        #expect(!Connections.logsItself(bare, device: HealthDeviceEntry(syncHere: true, metric: "stateOfMind")))
+        // Synced by another device, it still fills in: no one logs it by hand.
+        #expect(Connections.logsItself(bare, device: HealthDeviceEntry(syncHere: false, localLink: mood)))
+        // The device's link wins over the record's, both ways (HealthGate.effectiveLink).
+        let saving = try #require(Self.health("write", metric: "stateOfMind").objectValue)
+        #expect(!Connections.logsItself(Self.tracker(["health": Self.health("read")]),
+                                        device: HealthDeviceEntry(syncHere: true, localLink: saving)))
+        #expect(Connections.logsItself(Self.tracker(["health": Self.health("write")]), device: held))
+        // An entry with no link of its own leaves the record's.
+        #expect(Connections.logsItself(Self.tracker(["health": Self.health("both")]), device: HealthDeviceEntry(syncHere: true)))
+        #expect(!Connections.logsItself(nil, device: held))
+        // A draft's value reads the same.
+        #expect(Connections.logsItself(value: ["health": Self.health("read")], device: nil))
+        #expect(Connections.logsItself(value: [:], device: held))
+        #expect(!Connections.logsItself(value: nil, device: held))
+    }
+
     // MARK: 05 §5.15 (check-social-models, "connection · the preview")
 
     @Test func looksLikeNsid() {

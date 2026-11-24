@@ -693,7 +693,7 @@ only copying) skips the outcome and toasts `Saved.` or the stop toast.
 | State | Rows (`ListRow` read rows) | Notes | Actions (secondary sm) |
 |---|---|---|---|
 | Not linked, can link | `Apple Health` · `Not used` | | `Use Apple Health` → the sheet |
-| Not linked, unit cannot map (water in glasses, coffee in cups: caffeine is mg) | `Apple Health` · `Not used` | `Apple Health counts {water} in mL or fl oz, not {glasses}. A new tracker from Apple Health can use it.` | `New tracker from Apple Health` → New tracker, `kind: .health` |
+| Not linked, unit cannot map (water in glasses, coffee in cups: caffeine is mg). Not shown until the owner rules on which preset such a tracker is about (§12, *A tracker whose unit cannot map*): until then §5.1 shows no section for it and nothing produces `HealthOffer.newTrackerOnly` | `Apple Health` · `Not used` | `Apple Health counts {water} in mL or fl oz, not {glasses}. A new tracker from Apple Health can use it.` | `New tracker from Apple Health` → New tracker, `kind: .health` |
 | Active here | `Fills in from Apple Health` · `{Water}` / `Off`; `Saves to Apple Health` · `On` / `Off` / `Not allowed`; reading: `Its figures` · `Only on this iPhone` / `Copied in since {12 Oct}`; limited: `History` · `From {21 Sep}` | sensitive locks as §4.2; `Not allowed`: `Apple Health doesn’t allow saving {water}. To allow it, go to Settings › Privacy & Security › Health.`; limited: `Earlier days stay blank. To share more, go to Settings › Privacy & Security › Health.`; nothing yet: the §4.7 note; copied, public: `PrivacyNote(kind: .offProfile)` `Copied figures are public data, like an unlisted link.`; copied, space: `PrivacyNote(kind: .space(notEncrypted:))` `Only members can ask for them.` + `notEncrypted` | `Change it` → the sheet with the current choice; `Stop using Apple Health` → §4.3 |
 | Active here, copying held (the record copies, this device has no receipt or an older one) | as active, `Its figures` · `Copied in from another device` | `On this iPhone they show here only.` | `Copy from this iPhone too` → §4.4 (take-over words); `Change it`; `Stop using Apple Health` |
 | Needs access here (reinstall, a new type, Apple Health would ask) | `Apple Health` · `Needs to ask again` | `Apple Health needs to ask this iPhone again before {Water} can fill in here.` | `Use Apple Health again` → explainer → sheet → outcome |
@@ -931,6 +931,18 @@ the file: `UserDefaults` is backed up.
   or has another version, is moved aside (`health-device.unreadable.json`)
   before the first write. So a downgrade, a damaged file or an early
   background launch never erases sensitive links or receipts.
+  What decodes (Build corrections): an optional key (`trackers`, `metric`,
+  `localLink`, `limitedFrom`, `receipt`, `explainedAt`, `requestedAt`,
+  `copy`, `pastFrom`) that is missing or `null` is nothing there, and a key
+  this build does not know is passed over; a required key (`version`,
+  `syncHere`, `wordsVersion`, `requestedRead`, `requestedSave`,
+  `confirmedAt`, `from`, `copyPast`, `repo`, `origin`) that is missing or
+  `null`, or a value of the wrong kind (a `syncHere` that is no Boolean, a
+  `repo` with no case), makes the whole file one that doesn't decode, so no entry is read by
+  halves and written back by halves. `HealthDeviceState(fileData:)` is nil
+  for such a file, which is how the store tells it from an empty one.
+  `encoded()` writes every key, `null` for a value there is none of, as the
+  example above has it.
 - A receipt is evidence of what this device showed and when: `explainedAt`
   and `requestedAt` record the explainer and the request; `copy` records the
   copy consent, its words version, the consent day (`from`), how far back
@@ -961,7 +973,8 @@ public struct HealthFlags: Sendable, Hashable {
     public var copying: Bool                 // FeatureFlags.healthCopying (true in v1)
     public var minimumWordsVersion: Int      // receipts older than this hold copying
     public init(copying: Bool, minimumWordsVersion: Int)
-    public static let shipping: HealthFlags  // FeatureFlags.healthCopying, HealthWords.consentVersion
+    public static let shipping: HealthFlags  // FeatureFlags.healthCopying, HealthWords.consentVersion;
+                                             // declared in an extension in HealthWords.swift (Build corrections)
 }
 public enum HealthPresetGroup: String, Sendable, Hashable, CaseIterable {
     case activity, body, sleepAndMindfulness, workouts, foodAndDrink, selfCare, keptHere }
@@ -993,6 +1006,7 @@ public protocol HealthAccess: Sendable {
 // Util/Health/HealthConsent.swift (owner 25)
 public enum HealthWhere: String, Sendable, Hashable, Codable { case device, tracker }
 public enum HealthRepo: String, Sendable, Hashable, Codable { case publicRepo, personalSpace, groupSpace }
+    // + init(space: String?): the kind of a tracker's repo from `RepoRecord.spaceURI` (Build corrections)
 public enum ConsentOrigin: String, Sendable, Hashable, Codable { case newTracker, settings, takeOver, challengeJoin, firstRun }
 public struct HealthChoice: Sendable, Hashable, Codable {
     public var preset: String; public var read: Bool; public var save: Bool
@@ -1025,6 +1039,7 @@ public struct HealthDeviceState: Sendable, Hashable, Codable {
     public static let currentVersion = 1
     public var version: Int; public var trackers: [String: HealthDeviceEntry]
     public init(version: Int = HealthDeviceState.currentVersion, trackers: [String: HealthDeviceEntry] = [:])
+    public init?(fileData: Data)                                      // nil: not a device file of this version (§9.2)
     public static func decode(_ data: Data?) -> HealthDeviceState     // lenient (§9.2)
     public func encoded() -> Data                                     // sorted keys
     public func linkedMetrics() -> Set<String>                        // `metric` of every syncHere entry; no store needed
@@ -1082,8 +1097,9 @@ public enum HealthOffer: Sendable, Hashable { case noOffer, link([String]), newT
 public enum HealthLinkState: Sendable, Hashable {
     case notLinked(HealthOffer), unavailableHere(HealthLinkSummary), elsewhere(HealthLinkSummary)
     case needsAccess(HealthLinkSummary), active(HealthActiveLink), paused(HealthLinkSummary) }
+public struct HealthEffectiveLink: Sendable, Hashable { public var link: HealthLink; public var source: HealthLinkSource }
 public enum HealthGate {
-    public static func effectiveLink(record: HealthLink?, device: HealthDeviceEntry?) -> (link: HealthLink, source: HealthLinkSource)?
+    public static func effectiveLink(record: HealthLink?, device: HealthDeviceEntry?) -> HealthEffectiveLink?
     public static func read(link: HealthLink?, source: HealthLinkSource?, entry: HealthDeviceEntry?,
                             tracker: HealthTrackerFacts, available: Bool, flags: HealthFlags) -> ReadDecision
     public static func save(link: HealthLink?, source: HealthLinkSource?, entry: HealthDeviceEntry?,
@@ -1166,7 +1182,8 @@ public enum HealthWords {
 ```
 
 `(title:, message:)` returns a small struct in the real file (tuples are not
-`Hashable`, 00 §6.4 pitfall 6); the sketch abbreviates.
+`Hashable`, 00 §6.4 pitfall 6); the sketch abbreviates. `effectiveLink`
+returns one too, `HealthEffectiveLink` (Build corrections).
 
 **The gate's order** (first hold wins; this order is the contract the
 vectors test):
@@ -1184,7 +1201,13 @@ turned off and on again after this device agreed, §9.3) → `staleConsent`;
 `publish(backfill: true)`, else `beforeFrom`. (The record's `publishFrom`
 is only ever the consent day of the device that turned copying on, so a
 take-over device copies from its own consent day; the days between were
-copied by the other device.)
+copied by the other device.) Beside the order, each failing safe (Build
+corrections): a link whose `source` is not `record` is `sensitive`, in
+`save` too; a `copy.from` that is no day key is `noConsentHere`; a
+`publishFrom` key holding anything but a day key is `staleConsent`; a `day`
+or a `pastFrom` that is no day key is `beforeFrom`; and in `save`, after
+`sensitive`, a link whose row of `HealthMapping` only reads (§2.5 gives it
+no save line), or whose row cannot be told, is `noSave`.
 
 `save`: no link or direction `read` → `noSave`; not `maySave` → `sensitive`;
 `isAuto` → `derived` (20 invariants 1 and 3); archived → `archived`; not
@@ -1193,8 +1216,10 @@ synced here → `notSyncedHere`; status `notDetermined` → `needsAccess`;
 
 `read`: no link or direction `write` → `skip(noRead)`; `!available` →
 `skip(unavailable)`; not synced here → `skip(notSyncedHere)`; archived →
-`skip(archived)`; otherwise `read(toOutbox:)` with `toOutbox` = the
-`publish` decision for today in `.forward` is `.publish`. `read` gates
+`skip(archived)`; otherwise `read(toOutbox:)` with `toOutbox` = `publish`
+would copy a day on or after the consent day (`read` takes no day: the
+tracker exists and every hold before `beforeFrom` passes; each entry is
+still asked for by its own day). `read` gates
 deriving figures only: a `write` link's own-deletion feed (20 §4
 `requestAccess` comment, §7.4 tombstones) still runs, since it reads only
 this app's own samples and writes nothing off the device.
@@ -1202,6 +1227,28 @@ this app's own samples and writes nothing off the device.
 `mayLeaveDevice`: true only when the effective link is nil, or reads
 nothing (`write`), or is everyday, record-held and `publish == true`.
 `onGlanceSurfaces`: false for a sensitive or device-held link, else true.
+
+`state` (as built, Build corrections; the first that applies, the middle
+three in `read`'s order): no link, or the tracker missing → `notLinked`
+with the `offer` as given, or `noOffer` where Apple Health is not available
+or the tracker is missing; `!facts.available` → `unavailableHere`;
+`entry?.syncHere != true` → `elsewhere`; archived → `paused`;
+`facts.request == .shouldRequest`, or `save` for a hand entry says
+`hold(needsAccess)` → `needsAccess` (`unknown` alone is not it); otherwise
+`active`. `effectiveLink`: the device's `localLink` where the entry has
+one, else the record's. `figures`: a link that reads nothing →
+`notApplicable`; sensitive or device-held → `device(locked: true)`;
+`!flags.copying` or `publish != true` → `device(locked: false)`; a device
+that does not sync it → `copied(since: publishFrom)`, or `copiedElsewhere`
+when the record names no day; its consent missing, stale or for another
+repo → `copiedElsewhere`; otherwise `copied(since:)` the record's
+`publishFrom`, or the consent day when the record names none. `saving`:
+`on` when `save` says `.save`, `notAllowed` for `hold(notAllowed)`,
+otherwise `locked` for a sensitive or device-held link and `off` for the
+rest. `limitedFrom` (a day key, else nil) and `nothingYet` (no figure and
+no `limitedFrom`) are for a link that reads. `summary.preset`:
+`HealthMapping.row(for:)`'s id, else the metric's first row, else the
+metric.
 
 ### 9.5 How the sync engine checks consent before every publish
 
@@ -1605,7 +1652,7 @@ leaving two binding texts that disagree.)
   |---|---|---|
   | `Util/Health/HealthPolicy.swift` | `HealthTier`, `HealthFlags`, `HealthPresetGroup`, `HealthPreset`, `HealthPolicy`, `HealthPresets` | 25 |
   | `Util/Health/HealthConsent.swift` | `HealthWhere`, `HealthRepo`, `ConsentOrigin`, `HealthChoice`, `CopyConsent`, `HealthReceipt`, `HealthDeviceEntry`, `HealthDeviceState` | 25 |
-  | `Util/Health/HealthGate.swift` | `HealthLinkSource`, `DeviceWord`, `HealthRequestStatus`, `HealthSaveStatus`, `HealthTrackerFacts`, `HealthDeviceFacts`, `HoldReason`, `PublishMode`, `ReadDecision`, `SaveDecision`, `PublishDecision`, `FiguresWhere`, `SavingState`, `HealthLinkSummary`, `HealthActiveLink`, `HealthOffer`, `HealthLinkState`, `HealthGate` | 25 |
+  | `Util/Health/HealthGate.swift` | `HealthLinkSource`, `DeviceWord`, `HealthRequestStatus`, `HealthSaveStatus`, `HealthTrackerFacts`, `HealthDeviceFacts`, `HoldReason`, `PublishMode`, `ReadDecision`, `SaveDecision`, `PublishDecision`, `FiguresWhere`, `SavingState`, `HealthLinkSummary`, `HealthActiveLink`, `HealthOffer`, `HealthLinkState`, `HealthEffectiveLink`, `HealthGate` | 25 |
   | `Util/Health/HealthAccess.swift` | `HealthAccess` protocol | 25 |
   | `Util/Health/HealthLinkFlow.swift` | `HealthLinkFlow`, `HealthFlowEvent`, `HealthSystemResult`, `HealthOutcome`, `HealthApply`, `HealthFlowEffect` | 25 |
   | `Util/Health/HealthJoinConsent.swift` | `CheckboxWords`, `HealthJoinConsent` | 25 |
@@ -1866,6 +1913,16 @@ Owner questions (the build uses each default until answered):
 - **App Review fallback.** If review objects to copying, ship with
   `FeatureFlags.healthCopying = false`. **Default: submit with copying on and
   §10.3's notes.**
+- **A tracker whose unit cannot map** (§5.2's second row). A tracker with
+  no candidate (`HealthPresets.candidates(for:)` empty) can still be about
+  something Apple Health counts in another unit (Water in glasses, Coffee in
+  whole cups), but nothing in the record says which preset: by shape a
+  glasses counter fits most number rows, and only the name (or a synonym
+  table, Coffee to caffeine) could tell. Options: no section, as §5.1 reads;
+  a near-miss rule by name, `HealthPresets.nearMiss(for:) -> (preset:
+  HealthPreset, unit: String)?`, that feeds `HealthOffer.newTrackerOnly` and
+  §5.1 ("candidates non-empty, or a near miss"). **Default: no section;
+  nothing produces `newTrackerOnly`.**
 
 ---
 
@@ -2231,3 +2288,17 @@ reads `AppInfo.name`. I-42 to I-46 are untouched by D-8, D-22 and D-23
 
 **Not re-run.** No vector in §9.6 depends on a changed web file, so none was
 recomputed; the Swift was not compiled (no iOS SDK here).
+
+## Build corrections
+
+- 2026-11-23, §9.4 `HealthFlags` (K2.10a): `HealthFlags.shipping` reads `HealthWords.consentVersion`, so it is declared in an extension in `HealthWords.swift` (K2.10b's file), not in `HealthPolicy.swift`; the gate's tests pass their own flags. `HealthPreset` has no public initializer: the presets are `HealthPresets.all`'s and no others, since only those have words and a mapping row.
+- 2026-11-23, §9.4 `HealthPresets.candidates(for:)` (K2.10a): no section said what makes a tracker a candidate. As built, by the record's shape alone: the row's substrate and input (`HealthMapping.fits`); the tracker's unit is one of the row's, and a row with no unit takes a tracker with none (so Water in glasses has no candidate, §5.2); a choice list has every one of the row's words and a form has each of the row's columns as a number, in the row's unit or in none; and the tracker has no `connection` (20 §10: the two exclude each other). It does not read the tracker's name. A unit New tracker does not offer (cups of water) is taken only where the tracker's `scale` is at least the unit's (fixer round 1: 20 §9's "avoid a scale-0 counter in cups"), so the web's Coffee preset, whole cups, has no candidate, and a tracker in cups to one decimal place is a candidate for water. Nothing in TrackerKit decides `HealthOffer.newTrackerOnly`: §5.1's rule, "candidates non-empty", shows no section for a tracker whose unit cannot map, and which preset such a tracker is about is an owner question (§12, with §5.2's row marked).
+- 2026-11-23, §9.2 and §9.4 `HealthDeviceState` (K2.10a): "lenient" is made exact (§9.2's last sentences). The file is read and written through `TrackerJSON`, not a `JSONEncoder` with sorted keys, so the same state is the same bytes on every platform, and every key is written with `null` where there is nothing: the example of §9.2, key for key. The four file types are `JSONConvertible` and are `Codable` through that one form. `HealthDeviceState(fileData:)` is added: `decode` alone could not tell a file that doesn't decode from an empty one, and the store has to move the first aside.
+- 2026-11-23, §9.4 `HealthRepo` (K2.10a): `HealthRepo.init(space:)` is added, the kind of a tracker's repo from `RepoRecord.spaceURI`: the public repo for none, the personal space for that type, a group's space for any other. A consent and the tracker's facts have to name the repo the same way, or every publish holds as `repoChanged`.
+- 2026-11-23, §9.4 the gate's order (K2.10a): five fail-safes stand beside the order, none of which changes a vector. A link whose `source` is not `record` is `sensitive` in `publish` and in `save` (the listing passes `source` to `save` and the order never read it); a `copy.from` that is no day key is `noConsentHere`; a `publishFrom` key that holds anything but a day key is `staleConsent`; a `day` or a `pastFrom` that is no day key is `beforeFrom`. Day keys are compared as text, so an empty `from` would otherwise have let every day through. And `save` holds with `noSave`, after `sensitive`, for a link whose row of `HealthMapping` (`row(for:)`) only reads or cannot be told: `maySave` goes by the metric, and `mindfulSession` and `workout` each have rows §2.5 gives no save line (minutes a day, "any that day"), where saving a typed number as a session would make up its hours (20 §9). So a link that saves has to carry the aggregation of its row, and none for a per-sample row.
+- 2026-11-23, §9.4 `read` (K2.10a): "`toOutbox` = the `publish` decision for today" could not be built, since `read` takes no day. It is whether `publish` would copy a day on or after the consent day. With a consent that starts later (a challenge yet to begin) it is true before any entry passes; each entry is still asked for by its own day.
+- 2026-11-23, §9.4 `state` (K2.10a): the section gave `state` vectors and no rule. The paragraph after `mayLeaveDevice` is the rule as built: the order of the states (the vectors leave open which of no Apple Health, not synced here and archived comes first; it is `read`'s), `needsAccess` (the request status, or a save type never decided; `unknown` alone is not it), where the figures are, the saving row, `limitedFrom`, `nothingYet` and the summary's preset. `effectiveLink` prefers the device's link where both exist, the stricter of the two. It returns a small struct, `HealthEffectiveLink { link, source }`, where the listing had a tuple: a tuple is not `Hashable` (00 §6.4 pitfall 6), and the pair is what a view model keeps and every gate call takes.
+- 2026-11-23, §9.2 (K2.10a fixer round 1): the sentence on what decodes said a key that is missing or `null` is nothing there, which holds only for the optional keys. It now names them, and says a required key that is missing or `null` makes the file one that doesn't decode, as the code does (and as the listing's synthesized `Codable` would). No code change.
+- 2026-11-23, §9.4 `HealthMapping.row(for:)` (K2.10a fixer round 1): for a metric with several rows (`mindfulSession`, `workout`), an `aggregation` key that is there and holds nothing this build can read (a name a later build added, `"SUM"`, a number, `null`) tells no row, and the link's row is nil. It had read as "no aggregation", the per-sample row, which saves, so a later build's daily-figure link would have saved hand-typed numbers as sessions or workouts; now `save` holds it with `noSave`, the section's saving row reads `Off`, and `summary.preset` is the metric's first row. A metric with one row is still that row whatever the key holds.
+- 2026-11-23, §9.4 and §11.2 (K2.10a fixer round 1): `HealthMapping.unit(healthUnit:)` (a row's unit whose HealthKit string is the given one, byte for byte) and `HealthMapping.unit(for: HealthLink)` (the link's row, then its unit) are added. A link's `unit` is record data and `HKUnit(from:)` raises an Objective-C exception on a string it cannot parse, which Swift cannot catch, so the app builds its `HKUnit` from the catalogued `HealthUnit.healthUnit` these find, never from the record's string, and reads a link whose unit finds none as one it cannot read (20 §6.2, §12 item 16).
+- 2026-11-23, §5.1, §5.2 and §12 (K2.10a fixer round 1): §5.1 shows the section only where `candidates(for:)` is non-empty, which leaves §5.2's "unit cannot map" row unreachable, and no rule said which preset such a tracker is about (by shape a glasses counter fits most number rows; only its name could tell). The row is marked as waiting on a new owner question in §12, *A tracker whose unit cannot map*, whose default is §5.1's: no section, and nothing produces `HealthOffer.newTrackerOnly`, which stays in the type for the rule the owner may choose.

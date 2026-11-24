@@ -1,0 +1,2578 @@
+{
+  "dids": [
+    "did:plc:me",
+    "did:plc:mira",
+    ""
+  ],
+  "uris": [
+    "at://did:plc:me/to.atpota.tracker.number/run1",
+    "at://did:plc:me/to.atpota.tracker.list/read1",
+    "at://did:plc:me/to.atpota.tracker.number/water1",
+    ""
+  ],
+  "sequences": [
+    {
+      "name": "a first log",
+      "stored": {},
+      "steps": [
+        {"do":"has","did":0,"uri":0,"is":false},
+        {"do":"bump","did":0,"uri":0,"count":1,"fire":true},
+        {"do":"has","did":0,"uri":0,"is":false},
+        {"do":"mark","did":0,"uri":0},
+        {"do":"has","did":0,"uri":0,"is":true},
+        {"do":"has","did":0,"uri":1,"is":false},
+        {"do":"has","did":1,"uri":0,"is":false}
+      ],
+      "left": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":1},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":true}}"
+      }
+    },
+    {
+      "name": "02 §5.15: every 3, every 0, every 2.9",
+      "stored": {},
+      "steps": [
+        {"do":"bump","did":0,"uri":0,"every":"4008000000000000","count":1,"fire":false},
+        {"do":"bump","did":0,"uri":0,"every":"4008000000000000","count":2,"fire":false},
+        {"do":"bump","did":0,"uri":0,"every":"4008000000000000","count":3,"fire":true},
+        {"do":"bump","did":0,"uri":1,"every":"0000000000000000","count":1,"fire":true},
+        {"do":"bump","did":0,"uri":1,"every":"0000000000000000","count":2,"fire":true},
+        {"do":"bump","did":0,"uri":2,"every":"4007333333333333","count":1,"fire":false},
+        {"do":"bump","did":0,"uri":2,"every":"4007333333333333","count":2,"fire":true},
+        {"do":"bump","did":0,"uri":2,"every":"4007333333333333","count":3,"fire":false},
+        {"do":"bump","did":0,"uri":2,"every":"4007333333333333","count":4,"fire":true}
+      ],
+      "left": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":3,\"at://did:plc:me/to.atpota.tracker.list/read1\":2,\"at://did:plc:me/to.atpota.tracker.number/water1\":4},\"posted\":{}}"
+      }
+    },
+    {
+      "name": "no account, or no tracker",
+      "stored": {},
+      "steps": [
+        {"do":"bump","did":2,"uri":0,"count":0,"fire":false},
+        {"do":"bump","did":0,"uri":3,"count":0,"fire":false},
+        {"do":"bump","did":2,"uri":3,"count":0,"fire":false},
+        {"do":"mark","did":2,"uri":0},
+        {"do":"mark","did":0,"uri":3},
+        {"do":"latch","did":2,"uri":0,"event":"goal"},
+        {"do":"latch","did":0,"uri":3,"event":"goal"},
+        {"do":"has","did":2,"uri":0,"is":false},
+        {"do":"has","did":0,"uri":3,"is":false},
+        {"do":"fired","did":2,"uri":0,"event":"goal","is":false},
+        {"do":"fired","did":0,"uri":3,"event":"goal","is":false}
+      ],
+      "left": {}
+    },
+    {
+      "name": "a milestone fires once",
+      "stored": {},
+      "steps": [
+        {"do":"fired","did":0,"uri":0,"event":"goal","is":false},
+        {"do":"latch","did":0,"uri":0,"event":"goal"},
+        {"do":"fired","did":0,"uri":0,"event":"goal","is":true},
+        {"do":"fired","did":0,"uri":0,"event":"streak-7","is":false},
+        {"do":"fired","did":0,"uri":1,"event":"goal","is":false},
+        {"do":"latch","did":0,"uri":0,"event":"streak-7"},
+        {"do":"latch","did":0,"uri":0,"event":""},
+        {"do":"fired","did":0,"uri":0,"event":"","is":true},
+        {"do":"has","did":0,"uri":0,"is":false}
+      ],
+      "left": {
+        "tracker-share-did:plc:me": "{\"counts\":{},\"posted\":{},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.number/run1::goal\":true,\"at://did:plc:me/to.atpota.tracker.number/run1::streak-7\":true,\"at://did:plc:me/to.atpota.tracker.number/run1::\":true}}"
+      }
+    },
+    {
+      "name": "each account its own",
+      "stored": {},
+      "steps": [
+        {"do":"bump","did":0,"uri":0,"every":"4000000000000000","count":1,"fire":false},
+        {"do":"bump","did":1,"uri":0,"every":"4000000000000000","count":1,"fire":false},
+        {"do":"bump","did":0,"uri":0,"every":"4000000000000000","count":2,"fire":true},
+        {"do":"mark","did":1,"uri":0},
+        {"do":"has","did":0,"uri":0,"is":false},
+        {"do":"has","did":1,"uri":0,"is":true},
+        {"do":"latch","did":0,"uri":0,"event":"goal"},
+        {"do":"fired","did":1,"uri":0,"event":"goal","is":false}
+      ],
+      "left": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":2},\"posted\":{},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.number/run1::goal\":true}}",
+        "tracker-share-did:plc:mira": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":1},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":true}}"
+      }
+    },
+    {
+      "name": "a text that does not read is nothing",
+      "stored": {
+        "tracker-share-did:plc:me": "not json",
+        "tracker-share-did:plc:mira": ""
+      },
+      "steps": [
+        {"do":"has","did":0,"uri":0,"is":false},
+        {"do":"fired","did":0,"uri":0,"event":"goal","is":false},
+        {"do":"bump","did":0,"uri":0,"count":1,"fire":true},
+        {"do":"bump","did":1,"uri":0,"count":1,"fire":true},
+        {"do":"mark","did":1,"uri":0}
+      ],
+      "left": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":1},\"posted\":{}}",
+        "tracker-share-did:plc:mira": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":1},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":true}}"
+      }
+    },
+    {
+      "name": "what is there is kept",
+      "stored": {
+        "tracker-share-did:plc:me": "{\"counts\":{},\"posted\":{},\"version\":2,\"note\":{\"kept\":[\"as\",\"it\",\"is\"]}}"
+      },
+      "steps": [
+        {"do":"bump","did":0,"uri":0,"count":1,"fire":true},
+        {"do":"mark","did":0,"uri":0},
+        {"do":"latch","did":0,"uri":0,"event":"goal"}
+      ],
+      "left": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":1},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":true},\"version\":2,\"note\":{\"kept\":[\"as\",\"it\",\"is\"]},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.number/run1::goal\":true}}"
+      }
+    },
+    {
+      "name": "what is there is read as JS reads it",
+      "stored": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":2999999},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":false,\"at://did:plc:me/to.atpota.tracker.list/read1\":0,\"at://did:plc:me/to.atpota.tracker.number/water1\":\"yes\"},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.number/run1::goal\":null,\"at://did:plc:me/to.atpota.tracker.number/run1::record\":1}}"
+      },
+      "steps": [
+        {"do":"has","did":0,"uri":0,"is":false},
+        {"do":"has","did":0,"uri":1,"is":false},
+        {"do":"has","did":0,"uri":2,"is":true},
+        {"do":"fired","did":0,"uri":0,"event":"goal","is":false},
+        {"do":"fired","did":0,"uri":0,"event":"record","is":true},
+        {"do":"bump","did":0,"uri":0,"every":"412e848000000000","count":3000000,"fire":true},
+        {"do":"mark","did":0,"uri":0},
+        {"do":"has","did":0,"uri":0,"is":true}
+      ],
+      "left": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":3000000},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":true,\"at://did:plc:me/to.atpota.tracker.list/read1\":0,\"at://did:plc:me/to.atpota.tracker.number/water1\":\"yes\"},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.number/run1::goal\":null,\"at://did:plc:me/to.atpota.tracker.number/run1::record\":1}}"
+      }
+    },
+    {
+      "name": "a count below one",
+      "stored": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":0,\"at://did:plc:me/to.atpota.tracker.list/read1\":-1,\"at://did:plc:me/to.atpota.tracker.number/water1\":-4},\"posted\":{}}"
+      },
+      "steps": [
+        {"do":"bump","did":0,"uri":0,"every":"4000000000000000","count":1,"fire":false},
+        {"do":"bump","did":0,"uri":1,"every":"4000000000000000","count":0,"fire":true},
+        {"do":"bump","did":0,"uri":1,"every":"7ff0000000000000","count":1,"fire":false},
+        {"do":"bump","did":0,"uri":2,"every":"4008000000000000","count":-3,"fire":true},
+        {"do":"bump","did":0,"uri":2,"every":"4008000000000000","count":-2,"fire":false},
+        {"do":"bump","did":0,"uri":2,"every":"4008000000000000","count":-1,"fire":false},
+        {"do":"bump","did":0,"uri":2,"every":"4008000000000000","count":0,"fire":true}
+      ],
+      "left": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":1,\"at://did:plc:me/to.atpota.tracker.list/read1\":1,\"at://did:plc:me/to.atpota.tracker.number/water1\":0},\"posted\":{}}"
+      }
+    },
+    {
+      "name": "no window",
+      "stored": {},
+      "steps": [
+        {"do":"bump","did":0,"uri":0,"every":"7ff8000000000000","count":1,"fire":true},
+        {"do":"bump","did":0,"uri":0,"every":"7ff0000000000000","count":2,"fire":false},
+        {"do":"bump","did":0,"uri":0,"every":"fff0000000000000","count":3,"fire":true},
+        {"do":"bump","did":0,"uri":0,"every":"8000000000000000","count":4,"fire":true},
+        {"do":"bump","did":0,"uri":0,"every":"c004000000000000","count":5,"fire":true},
+        {"do":"bump","did":0,"uri":0,"every":"3fe0000000000000","count":6,"fire":true},
+        {"do":"bump","did":0,"uri":0,"every":"4340000000000000","count":7,"fire":false}
+      ],
+      "left": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":7},\"posted\":{}}"
+      }
+    },
+    {
+      "name": "drawn 1",
+      "stored": {
+        "tracker-share-did:plc:me": "{\"counts\":{},\"posted\":{}}",
+        "tracker-share-did:plc:mira": "{\"counts\":"
+      },
+      "steps": [
+        {"do":"latch","did":0,"uri":3,"event":"goal"},
+        {"do":"bump","did":0,"uri":0,"every":"7ff8000000000000","count":1,"fire":true},
+        {"do":"has","did":0,"uri":0,"is":false},
+        {"do":"bump","did":1,"uri":1,"every":"4014000000000000","count":1,"fire":false},
+        {"do":"bump","did":1,"uri":0,"every":"4014000000000000","count":1,"fire":false},
+        {"do":"has","did":2,"uri":0,"is":false},
+        {"do":"fired","did":0,"uri":3,"event":"record","is":false},
+        {"do":"bump","did":0,"uri":3,"every":"3ff0000000000000","count":0,"fire":false},
+        {"do":"bump","did":0,"uri":0,"every":"7ff0000000000000","count":2,"fire":false},
+        {"do":"latch","did":2,"uri":0,"event":"goal"},
+        {"do":"fired","did":2,"uri":1,"event":"streak-30","is":false},
+        {"do":"has","did":0,"uri":3,"is":false},
+        {"do":"latch","did":0,"uri":0,"event":"record"}
+      ],
+      "left": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":2},\"posted\":{},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.number/run1::record\":true}}",
+        "tracker-share-did:plc:mira": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.list/read1\":1,\"at://did:plc:me/to.atpota.tracker.number/run1\":1},\"posted\":{}}"
+      }
+    },
+    {
+      "name": "drawn 2",
+      "stored": {
+        "tracker-share-did:plc:mira": "{\"counts\":{},\"posted\":{},\"version\":2,\"note\":{\"kept\":[\"as\",\"it\",\"is\"]}}"
+      },
+      "steps": [
+        {"do":"has","did":0,"uri":0,"is":false},
+        {"do":"has","did":0,"uri":3,"is":false},
+        {"do":"bump","did":0,"uri":1,"every":"7ff8000000000000","count":1,"fire":true},
+        {"do":"bump","did":0,"uri":0,"every":"8000000000000000","count":1,"fire":true},
+        {"do":"fired","did":0,"uri":3,"event":"goal","is":false},
+        {"do":"bump","did":0,"uri":0,"count":2,"fire":true},
+        {"do":"bump","did":1,"uri":1,"every":"4014000000000000","count":1,"fire":false},
+        {"do":"fired","did":2,"uri":2,"event":"","is":false},
+        {"do":"bump","did":2,"uri":1,"every":"3ff0000000000000","count":0,"fire":false}
+      ],
+      "left": {
+        "tracker-share-did:plc:mira": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.list/read1\":1},\"posted\":{},\"version\":2,\"note\":{\"kept\":[\"as\",\"it\",\"is\"]}}",
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.list/read1\":1,\"at://did:plc:me/to.atpota.tracker.number/run1\":2},\"posted\":{}}"
+      }
+    },
+    {
+      "name": "drawn 3",
+      "stored": {
+        "tracker-share-did:plc:me": "",
+        "tracker-share-did:plc:mira": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":0,\"at://did:plc:me/to.atpota.tracker.list/read1\":-1,\"at://did:plc:me/to.atpota.tracker.number/water1\":-4},\"posted\":{}}"
+      },
+      "steps": [
+        {"do":"latch","did":0,"uri":0,"event":"streak-30"},
+        {"do":"bump","did":1,"uri":2,"every":"3ff8000000000000","count":-3,"fire":true},
+        {"do":"mark","did":0,"uri":3},
+        {"do":"fired","did":2,"uri":0,"event":"record","is":false},
+        {"do":"has","did":1,"uri":2,"is":false},
+        {"do":"bump","did":2,"uri":0,"every":"fff0000000000000","count":0,"fire":false},
+        {"do":"bump","did":0,"uri":0,"every":"c004000000000000","count":1,"fire":true},
+        {"do":"fired","did":2,"uri":0,"event":"streak-30","is":false}
+      ],
+      "left": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":1},\"posted\":{},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.number/run1::streak-30\":true}}",
+        "tracker-share-did:plc:mira": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":0,\"at://did:plc:me/to.atpota.tracker.list/read1\":-1,\"at://did:plc:me/to.atpota.tracker.number/water1\":-3},\"posted\":{}}"
+      }
+    },
+    {
+      "name": "drawn 4",
+      "stored": {
+        "tracker-share-did:plc:me": "{\"counts\":{},\"posted\":{},\"version\":2,\"note\":{\"kept\":[\"as\",\"it\",\"is\"]}}",
+        "tracker-share-did:plc:mira": "{\"counts\":{},\"posted\":{},\"version\":2,\"note\":{\"kept\":[\"as\",\"it\",\"is\"]}}"
+      },
+      "steps": [
+        {"do":"has","did":0,"uri":3,"is":false},
+        {"do":"bump","did":2,"uri":3,"every":"41cdcd6500000000","count":0,"fire":false},
+        {"do":"has","did":2,"uri":2,"is":false},
+        {"do":"latch","did":1,"uri":2,"event":"streak-7"},
+        {"do":"bump","did":0,"uri":3,"every":"7ff8000000000000","count":0,"fire":false},
+        {"do":"bump","did":2,"uri":3,"every":"3ff0000000000000","count":0,"fire":false},
+        {"do":"fired","did":2,"uri":1,"event":"streak-30","is":false},
+        {"do":"bump","did":0,"uri":3,"every":"3fe0000000000000","count":0,"fire":false},
+        {"do":"bump","did":0,"uri":0,"count":1,"fire":true}
+      ],
+      "left": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":1},\"posted\":{},\"version\":2,\"note\":{\"kept\":[\"as\",\"it\",\"is\"]}}",
+        "tracker-share-did:plc:mira": "{\"counts\":{},\"posted\":{},\"version\":2,\"note\":{\"kept\":[\"as\",\"it\",\"is\"]},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.number/water1::streak-7\":true}}"
+      }
+    },
+    {
+      "name": "drawn 5",
+      "stored": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":2},\"posted\":{}}"
+      },
+      "steps": [
+        {"do":"fired","did":0,"uri":3,"event":"streak-7","is":false},
+        {"do":"fired","did":0,"uri":0,"event":"record","is":false},
+        {"do":"bump","did":2,"uri":0,"every":"3fe0000000000000","count":0,"fire":false},
+        {"do":"bump","did":0,"uri":0,"every":"4000000000000000","count":3,"fire":false}
+      ],
+      "left": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":3},\"posted\":{}}"
+      }
+    },
+    {
+      "name": "drawn 6",
+      "stored": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":2999999},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":false,\"at://did:plc:me/to.atpota.tracker.list/read1\":0,\"at://did:plc:me/to.atpota.tracker.number/water1\":\"yes\"},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.number/run1::goal\":null,\"at://did:plc:me/to.atpota.tracker.number/run1::record\":1}}",
+        "tracker-share-did:plc:mira": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":0,\"at://did:plc:me/to.atpota.tracker.list/read1\":-1,\"at://did:plc:me/to.atpota.tracker.number/water1\":-4},\"posted\":{}}"
+      },
+      "steps": [
+        {"do":"bump","did":2,"uri":3,"every":"c004000000000000","count":0,"fire":false},
+        {"do":"bump","did":0,"uri":0,"every":"bff0000000000000","count":3000000,"fire":true},
+        {"do":"fired","did":0,"uri":1,"event":"streak-7","is":false},
+        {"do":"bump","did":2,"uri":2,"every":"3ff8000000000000","count":0,"fire":false},
+        {"do":"latch","did":0,"uri":1,"event":"record"},
+        {"do":"fired","did":0,"uri":0,"event":"record","is":true},
+        {"do":"bump","did":0,"uri":0,"every":"fff0000000000000","count":3000001,"fire":true},
+        {"do":"bump","did":0,"uri":0,"every":"c004000000000000","count":3000002,"fire":true}
+      ],
+      "left": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":3000002},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":false,\"at://did:plc:me/to.atpota.tracker.list/read1\":0,\"at://did:plc:me/to.atpota.tracker.number/water1\":\"yes\"},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.number/run1::goal\":null,\"at://did:plc:me/to.atpota.tracker.number/run1::record\":1,\"at://did:plc:me/to.atpota.tracker.list/read1::record\":true}}",
+        "tracker-share-did:plc:mira": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":0,\"at://did:plc:me/to.atpota.tracker.list/read1\":-1,\"at://did:plc:me/to.atpota.tracker.number/water1\":-4},\"posted\":{}}"
+      }
+    },
+    {
+      "name": "drawn 7",
+      "stored": {
+        "tracker-share-did:plc:mira": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":1}}"
+      },
+      "steps": [
+        {"do":"bump","did":0,"uri":3,"every":"fff0000000000000","count":0,"fire":false},
+        {"do":"mark","did":0,"uri":2},
+        {"do":"bump","did":2,"uri":2,"every":"4007333333333333","count":0,"fire":false},
+        {"do":"bump","did":0,"uri":0,"every":"4000000000000000","count":1,"fire":false},
+        {"do":"fired","did":0,"uri":3,"event":"goal","is":false},
+        {"do":"fired","did":0,"uri":1,"event":"record","is":false},
+        {"do":"latch","did":0,"uri":1,"event":""},
+        {"do":"has","did":2,"uri":3,"is":false},
+        {"do":"bump","did":0,"uri":0,"every":"fff0000000000000","count":2,"fire":true},
+        {"do":"bump","did":0,"uri":1,"every":"4340000000000000","count":1,"fire":false},
+        {"do":"bump","did":0,"uri":2,"every":"41cdcd6500000000","count":1,"fire":false}
+      ],
+      "left": {
+        "tracker-share-did:plc:mira": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":1}}",
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":2,\"at://did:plc:me/to.atpota.tracker.list/read1\":1,\"at://did:plc:me/to.atpota.tracker.number/water1\":1},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/water1\":true},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.list/read1::\":true}}"
+      }
+    },
+    {
+      "name": "drawn 8",
+      "stored": {
+        "tracker-share-did:plc:me": ""
+      },
+      "steps": [
+        {"do":"bump","did":0,"uri":1,"every":"8000000000000000","count":1,"fire":true},
+        {"do":"bump","did":0,"uri":3,"count":0,"fire":false},
+        {"do":"has","did":1,"uri":0,"is":false},
+        {"do":"latch","did":0,"uri":0,"event":""},
+        {"do":"latch","did":0,"uri":1,"event":""},
+        {"do":"bump","did":0,"uri":2,"every":"fff0000000000000","count":1,"fire":true},
+        {"do":"has","did":1,"uri":2,"is":false},
+        {"do":"bump","did":0,"uri":2,"every":"bff0000000000000","count":2,"fire":true}
+      ],
+      "left": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.list/read1\":1,\"at://did:plc:me/to.atpota.tracker.number/water1\":2},\"posted\":{},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.number/run1::\":true,\"at://did:plc:me/to.atpota.tracker.list/read1::\":true}}"
+      }
+    },
+    {
+      "name": "drawn 9",
+      "stored": {
+        "tracker-share-did:plc:me": "{\"counts\":{},\"posted\":{},\"version\":2,\"note\":{\"kept\":[\"as\",\"it\",\"is\"]}}",
+        "tracker-share-did:plc:mira": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":1}}"
+      },
+      "steps": [
+        {"do":"fired","did":2,"uri":3,"event":"goal","is":false},
+        {"do":"bump","did":0,"uri":2,"count":1,"fire":true},
+        {"do":"bump","did":0,"uri":0,"count":1,"fire":true},
+        {"do":"fired","did":2,"uri":2,"event":"","is":false},
+        {"do":"bump","did":0,"uri":0,"every":"4014000000000000","count":2,"fire":false},
+        {"do":"has","did":2,"uri":1,"is":false},
+        {"do":"bump","did":1,"uri":0,"every":"0000000000000000","count":2,"fire":true},
+        {"do":"latch","did":0,"uri":0,"event":"streak-30"},
+        {"do":"fired","did":1,"uri":3,"event":"goal","is":false}
+      ],
+      "left": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/water1\":1,\"at://did:plc:me/to.atpota.tracker.number/run1\":2},\"posted\":{},\"version\":2,\"note\":{\"kept\":[\"as\",\"it\",\"is\"]},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.number/run1::streak-30\":true}}",
+        "tracker-share-did:plc:mira": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":2}}"
+      }
+    },
+    {
+      "name": "drawn 10",
+      "stored": {
+        "tracker-share-did:plc:me": "{\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":true},\"counts\":{\"at://did:plc:me/to.atpota.tracker.list/read1\":3},\"milestones\":{}}",
+        "tracker-share-did:plc:mira": "{\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":true},\"counts\":{\"at://did:plc:me/to.atpota.tracker.list/read1\":3},\"milestones\":{}}"
+      },
+      "steps": [
+        {"do":"mark","did":0,"uri":3},
+        {"do":"bump","did":0,"uri":1,"every":"8000000000000000","count":4,"fire":true},
+        {"do":"fired","did":1,"uri":0,"event":"","is":false},
+        {"do":"bump","did":0,"uri":1,"every":"3ff8000000000000","count":5,"fire":true},
+        {"do":"bump","did":2,"uri":1,"every":"3fe0000000000000","count":0,"fire":false},
+        {"do":"fired","did":2,"uri":0,"event":"goal","is":false},
+        {"do":"mark","did":0,"uri":2},
+        {"do":"has","did":2,"uri":2,"is":false}
+      ],
+      "left": {
+        "tracker-share-did:plc:me": "{\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":true,\"at://did:plc:me/to.atpota.tracker.number/water1\":true},\"counts\":{\"at://did:plc:me/to.atpota.tracker.list/read1\":5},\"milestones\":{}}",
+        "tracker-share-did:plc:mira": "{\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":true},\"counts\":{\"at://did:plc:me/to.atpota.tracker.list/read1\":3},\"milestones\":{}}"
+      }
+    },
+    {
+      "name": "drawn 11",
+      "stored": {
+        "tracker-share-did:plc:mira": "{\"counts\":{},\"posted\":{},\"version\":2,\"note\":{\"kept\":[\"as\",\"it\",\"is\"]}}"
+      },
+      "steps": [
+        {"do":"bump","did":0,"uri":2,"count":1,"fire":true},
+        {"do":"bump","did":1,"uri":1,"every":"4008000000000000","count":1,"fire":false},
+        {"do":"bump","did":0,"uri":0,"every":"7ff0000000000000","count":1,"fire":false},
+        {"do":"bump","did":0,"uri":2,"every":"3ff0000000000000","count":2,"fire":true},
+        {"do":"bump","did":0,"uri":3,"count":0,"fire":false}
+      ],
+      "left": {
+        "tracker-share-did:plc:mira": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.list/read1\":1},\"posted\":{},\"version\":2,\"note\":{\"kept\":[\"as\",\"it\",\"is\"]}}",
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/water1\":2,\"at://did:plc:me/to.atpota.tracker.number/run1\":1},\"posted\":{}}"
+      }
+    },
+    {
+      "name": "drawn 12",
+      "stored": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":8},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":true,\"at://did:plc:me/to.atpota.tracker.list/read1\":true},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.number/run1::goal\":true,\"at://did:plc:me/to.atpota.tracker.list/read1::streak-7\":true}}",
+        "tracker-share-did:plc:mira": "{\"counts\":{},\"posted\":{},\"version\":2,\"note\":{\"kept\":[\"as\",\"it\",\"is\"]}}"
+      },
+      "steps": [
+        {"do":"latch","did":2,"uri":0,"event":"streak-7"},
+        {"do":"bump","did":0,"uri":0,"every":"41cdcd6500000000","count":9,"fire":false},
+        {"do":"bump","did":2,"uri":0,"every":"41cdcd6500000000","count":0,"fire":false},
+        {"do":"bump","did":0,"uri":0,"every":"4008000000000000","count":10,"fire":false},
+        {"do":"mark","did":0,"uri":0},
+        {"do":"latch","did":2,"uri":1,"event":"record"},
+        {"do":"bump","did":0,"uri":3,"every":"0000000000000000","count":0,"fire":false},
+        {"do":"bump","did":0,"uri":0,"every":"41cdcd6500000000","count":11,"fire":false},
+        {"do":"bump","did":2,"uri":2,"every":"4014000000000000","count":0,"fire":false},
+        {"do":"has","did":0,"uri":3,"is":false},
+        {"do":"bump","did":1,"uri":3,"every":"7ff8000000000000","count":0,"fire":false},
+        {"do":"bump","did":0,"uri":0,"every":"41cdcd6500000000","count":12,"fire":false},
+        {"do":"has","did":0,"uri":1,"is":true}
+      ],
+      "left": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":12},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":true,\"at://did:plc:me/to.atpota.tracker.list/read1\":true},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.number/run1::goal\":true,\"at://did:plc:me/to.atpota.tracker.list/read1::streak-7\":true}}",
+        "tracker-share-did:plc:mira": "{\"counts\":{},\"posted\":{},\"version\":2,\"note\":{\"kept\":[\"as\",\"it\",\"is\"]}}"
+      }
+    },
+    {
+      "name": "drawn 13",
+      "stored": {
+        "tracker-share-did:plc:me": "not json"
+      },
+      "steps": [
+        {"do":"bump","did":0,"uri":2,"every":"4000000000000000","count":1,"fire":false},
+        {"do":"has","did":0,"uri":1,"is":false},
+        {"do":"bump","did":2,"uri":2,"every":"7ff8000000000000","count":0,"fire":false},
+        {"do":"bump","did":0,"uri":3,"every":"4014000000000000","count":0,"fire":false},
+        {"do":"bump","did":0,"uri":3,"every":"7ff0000000000000","count":0,"fire":false},
+        {"do":"has","did":1,"uri":1,"is":false},
+        {"do":"has","did":0,"uri":2,"is":false},
+        {"do":"bump","did":2,"uri":2,"every":"4340000000000000","count":0,"fire":false},
+        {"do":"bump","did":2,"uri":2,"every":"4007333333333333","count":0,"fire":false},
+        {"do":"bump","did":2,"uri":2,"every":"41cdcd6500000000","count":0,"fire":false},
+        {"do":"bump","did":0,"uri":2,"every":"bff0000000000000","count":2,"fire":true},
+        {"do":"has","did":0,"uri":0,"is":false},
+        {"do":"mark","did":1,"uri":2}
+      ],
+      "left": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/water1\":2},\"posted\":{}}",
+        "tracker-share-did:plc:mira": "{\"counts\":{},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/water1\":true}}"
+      }
+    },
+    {
+      "name": "drawn 14",
+      "stored": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":5,\"at://did:plc:me/to.atpota.tracker.list/read1\":1},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":true}}",
+        "tracker-share-did:plc:mira": "{\"counts\":"
+      },
+      "steps": [
+        {"do":"mark","did":0,"uri":2},
+        {"do":"mark","did":0,"uri":0},
+        {"do":"bump","did":1,"uri":0,"every":"bff0000000000000","count":1,"fire":true},
+        {"do":"bump","did":2,"uri":0,"every":"4007333333333333","count":0,"fire":false},
+        {"do":"bump","did":0,"uri":0,"every":"8000000000000000","count":6,"fire":true},
+        {"do":"has","did":0,"uri":0,"is":true},
+        {"do":"bump","did":1,"uri":3,"every":"4000000000000000","count":0,"fire":false},
+        {"do":"bump","did":0,"uri":1,"every":"4340000000000000","count":2,"fire":false},
+        {"do":"bump","did":0,"uri":1,"every":"4000000000000000","count":3,"fire":false},
+        {"do":"bump","did":1,"uri":2,"every":"3ff0000000000000","count":1,"fire":true}
+      ],
+      "left": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":6,\"at://did:plc:me/to.atpota.tracker.list/read1\":3},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":true,\"at://did:plc:me/to.atpota.tracker.number/water1\":true}}",
+        "tracker-share-did:plc:mira": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":1,\"at://did:plc:me/to.atpota.tracker.number/water1\":1},\"posted\":{}}"
+      }
+    },
+    {
+      "name": "drawn 15",
+      "stored": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":2},\"posted\":{}}",
+        "tracker-share-did:plc:mira": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":2},\"posted\":{}}"
+      },
+      "steps": [
+        {"do":"mark","did":0,"uri":0},
+        {"do":"latch","did":1,"uri":1,"event":""},
+        {"do":"mark","did":1,"uri":1},
+        {"do":"has","did":2,"uri":0,"is":false},
+        {"do":"mark","did":2,"uri":3},
+        {"do":"has","did":0,"uri":0,"is":true},
+        {"do":"bump","did":0,"uri":2,"every":"3fe0000000000000","count":1,"fire":true},
+        {"do":"bump","did":0,"uri":0,"count":3,"fire":true},
+        {"do":"bump","did":2,"uri":0,"every":"fff0000000000000","count":0,"fire":false},
+        {"do":"latch","did":1,"uri":1,"event":"goal"},
+        {"do":"bump","did":1,"uri":1,"every":"7ff8000000000000","count":1,"fire":true},
+        {"do":"mark","did":0,"uri":0}
+      ],
+      "left": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":3,\"at://did:plc:me/to.atpota.tracker.number/water1\":1},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":true}}",
+        "tracker-share-did:plc:mira": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":2,\"at://did:plc:me/to.atpota.tracker.list/read1\":1},\"posted\":{\"at://did:plc:me/to.atpota.tracker.list/read1\":true},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.list/read1::\":true,\"at://did:plc:me/to.atpota.tracker.list/read1::goal\":true}}"
+      }
+    },
+    {
+      "name": "drawn 16",
+      "stored": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":2},\"posted\":{}}",
+        "tracker-share-did:plc:mira": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":2999999},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":false,\"at://did:plc:me/to.atpota.tracker.list/read1\":0,\"at://did:plc:me/to.atpota.tracker.number/water1\":\"yes\"},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.number/run1::goal\":null,\"at://did:plc:me/to.atpota.tracker.number/run1::record\":1}}"
+      },
+      "steps": [
+        {"do":"bump","did":2,"uri":0,"every":"4007333333333333","count":0,"fire":false},
+        {"do":"has","did":0,"uri":2,"is":false},
+        {"do":"mark","did":0,"uri":3},
+        {"do":"fired","did":0,"uri":0,"event":"record","is":false},
+        {"do":"fired","did":2,"uri":3,"event":"streak-30","is":false},
+        {"do":"bump","did":0,"uri":0,"every":"8000000000000000","count":3,"fire":true},
+        {"do":"mark","did":0,"uri":0}
+      ],
+      "left": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":3},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":true}}",
+        "tracker-share-did:plc:mira": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":2999999},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":false,\"at://did:plc:me/to.atpota.tracker.list/read1\":0,\"at://did:plc:me/to.atpota.tracker.number/water1\":\"yes\"},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.number/run1::goal\":null,\"at://did:plc:me/to.atpota.tracker.number/run1::record\":1}}"
+      }
+    },
+    {
+      "name": "drawn 17",
+      "stored": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":2999999},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":false,\"at://did:plc:me/to.atpota.tracker.list/read1\":0,\"at://did:plc:me/to.atpota.tracker.number/water1\":\"yes\"},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.number/run1::goal\":null,\"at://did:plc:me/to.atpota.tracker.number/run1::record\":1}}",
+        "tracker-share-did:plc:mira": "not json"
+      },
+      "steps": [
+        {"do":"bump","did":1,"uri":0,"every":"3ff8000000000000","count":1,"fire":true},
+        {"do":"bump","did":0,"uri":2,"every":"3ff8000000000000","count":1,"fire":true},
+        {"do":"latch","did":1,"uri":0,"event":"streak-30"},
+        {"do":"has","did":0,"uri":1,"is":false},
+        {"do":"bump","did":0,"uri":0,"every":"fff0000000000000","count":3000000,"fire":true},
+        {"do":"bump","did":2,"uri":0,"every":"4014000000000000","count":0,"fire":false},
+        {"do":"bump","did":0,"uri":1,"every":"7ff8000000000000","count":1,"fire":true},
+        {"do":"fired","did":0,"uri":1,"event":"streak-7","is":false},
+        {"do":"has","did":1,"uri":0,"is":false},
+        {"do":"bump","did":2,"uri":0,"every":"4007333333333333","count":0,"fire":false},
+        {"do":"has","did":0,"uri":3,"is":false},
+        {"do":"bump","did":0,"uri":0,"every":"41cdcd6500000000","count":3000001,"fire":false},
+        {"do":"bump","did":0,"uri":2,"every":"c004000000000000","count":2,"fire":true},
+        {"do":"fired","did":1,"uri":0,"event":"streak-30","is":true}
+      ],
+      "left": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":3000001,\"at://did:plc:me/to.atpota.tracker.number/water1\":2,\"at://did:plc:me/to.atpota.tracker.list/read1\":1},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":false,\"at://did:plc:me/to.atpota.tracker.list/read1\":0,\"at://did:plc:me/to.atpota.tracker.number/water1\":\"yes\"},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.number/run1::goal\":null,\"at://did:plc:me/to.atpota.tracker.number/run1::record\":1}}",
+        "tracker-share-did:plc:mira": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":1},\"posted\":{},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.number/run1::streak-30\":true}}"
+      }
+    },
+    {
+      "name": "drawn 18",
+      "stored": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":0,\"at://did:plc:me/to.atpota.tracker.list/read1\":-1,\"at://did:plc:me/to.atpota.tracker.number/water1\":-4},\"posted\":{}}"
+      },
+      "steps": [
+        {"do":"mark","did":0,"uri":0},
+        {"do":"fired","did":2,"uri":0,"event":"","is":false},
+        {"do":"bump","did":0,"uri":0,"every":"4014000000000000","count":1,"fire":false},
+        {"do":"bump","did":1,"uri":3,"every":"3fe0000000000000","count":0,"fire":false},
+        {"do":"latch","did":0,"uri":2,"event":"streak-7"},
+        {"do":"bump","did":0,"uri":1,"every":"4340000000000000","count":0,"fire":true},
+        {"do":"latch","did":1,"uri":1,"event":"streak-30"},
+        {"do":"has","did":1,"uri":0,"is":false},
+        {"do":"has","did":0,"uri":0,"is":true},
+        {"do":"has","did":2,"uri":2,"is":false}
+      ],
+      "left": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":1,\"at://did:plc:me/to.atpota.tracker.list/read1\":0,\"at://did:plc:me/to.atpota.tracker.number/water1\":-4},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":true},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.number/water1::streak-7\":true}}",
+        "tracker-share-did:plc:mira": "{\"counts\":{},\"posted\":{},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.list/read1::streak-30\":true}}"
+      }
+    },
+    {
+      "name": "drawn 19",
+      "stored": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":8},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":true,\"at://did:plc:me/to.atpota.tracker.list/read1\":true},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.number/run1::goal\":true,\"at://did:plc:me/to.atpota.tracker.list/read1::streak-7\":true}}",
+        "tracker-share-did:plc:mira": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":2},\"posted\":{}}"
+      },
+      "steps": [
+        {"do":"bump","did":2,"uri":0,"every":"3ff8000000000000","count":0,"fire":false},
+        {"do":"bump","did":0,"uri":0,"every":"4014000000000000","count":9,"fire":false},
+        {"do":"bump","did":1,"uri":0,"every":"4014000000000000","count":3,"fire":false},
+        {"do":"bump","did":1,"uri":2,"count":1,"fire":true},
+        {"do":"mark","did":0,"uri":2},
+        {"do":"fired","did":0,"uri":1,"event":"record","is":false},
+        {"do":"latch","did":0,"uri":2,"event":"streak-30"}
+      ],
+      "left": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":9},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":true,\"at://did:plc:me/to.atpota.tracker.list/read1\":true,\"at://did:plc:me/to.atpota.tracker.number/water1\":true},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.number/run1::goal\":true,\"at://did:plc:me/to.atpota.tracker.list/read1::streak-7\":true,\"at://did:plc:me/to.atpota.tracker.number/water1::streak-30\":true}}",
+        "tracker-share-did:plc:mira": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":3,\"at://did:plc:me/to.atpota.tracker.number/water1\":1},\"posted\":{}}"
+      }
+    },
+    {
+      "name": "drawn 20",
+      "stored": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":8},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":true,\"at://did:plc:me/to.atpota.tracker.list/read1\":true},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.number/run1::goal\":true,\"at://did:plc:me/to.atpota.tracker.list/read1::streak-7\":true}}",
+        "tracker-share-did:plc:mira": "not json"
+      },
+      "steps": [
+        {"do":"bump","did":0,"uri":3,"every":"8000000000000000","count":0,"fire":false},
+        {"do":"bump","did":0,"uri":0,"every":"3fe0000000000000","count":9,"fire":true},
+        {"do":"has","did":0,"uri":3,"is":false},
+        {"do":"fired","did":2,"uri":1,"event":"streak-7","is":false},
+        {"do":"bump","did":2,"uri":1,"every":"c004000000000000","count":0,"fire":false},
+        {"do":"bump","did":0,"uri":0,"every":"7ff8000000000000","count":10,"fire":true}
+      ],
+      "left": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":10},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":true,\"at://did:plc:me/to.atpota.tracker.list/read1\":true},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.number/run1::goal\":true,\"at://did:plc:me/to.atpota.tracker.list/read1::streak-7\":true}}",
+        "tracker-share-did:plc:mira": "not json"
+      }
+    },
+    {
+      "name": "drawn 21",
+      "stored": {
+        "tracker-share-did:plc:me": "not json",
+        "tracker-share-did:plc:mira": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":0,\"at://did:plc:me/to.atpota.tracker.list/read1\":-1,\"at://did:plc:me/to.atpota.tracker.number/water1\":-4},\"posted\":{}}"
+      },
+      "steps": [
+        {"do":"latch","did":0,"uri":2,"event":""},
+        {"do":"mark","did":2,"uri":1},
+        {"do":"bump","did":0,"uri":0,"every":"0000000000000000","count":1,"fire":true},
+        {"do":"bump","did":0,"uri":0,"every":"7ff0000000000000","count":2,"fire":false},
+        {"do":"has","did":1,"uri":0,"is":false},
+        {"do":"bump","did":1,"uri":3,"every":"4008000000000000","count":0,"fire":false}
+      ],
+      "left": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":2},\"posted\":{},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.number/water1::\":true}}",
+        "tracker-share-did:plc:mira": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":0,\"at://did:plc:me/to.atpota.tracker.list/read1\":-1,\"at://did:plc:me/to.atpota.tracker.number/water1\":-4},\"posted\":{}}"
+      }
+    },
+    {
+      "name": "drawn 22",
+      "stored": {
+        "tracker-share-did:plc:me": "{\"counts\":",
+        "tracker-share-did:plc:mira": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":2999999},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":false,\"at://did:plc:me/to.atpota.tracker.list/read1\":0,\"at://did:plc:me/to.atpota.tracker.number/water1\":\"yes\"},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.number/run1::goal\":null,\"at://did:plc:me/to.atpota.tracker.number/run1::record\":1}}"
+      },
+      "steps": [
+        {"do":"mark","did":0,"uri":2},
+        {"do":"mark","did":0,"uri":2},
+        {"do":"bump","did":2,"uri":3,"count":0,"fire":false},
+        {"do":"fired","did":1,"uri":1,"event":"streak-30","is":false},
+        {"do":"bump","did":0,"uri":0,"every":"4008000000000000","count":1,"fire":false},
+        {"do":"mark","did":1,"uri":0},
+        {"do":"bump","did":2,"uri":0,"every":"3fe0000000000000","count":0,"fire":false}
+      ],
+      "left": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":1},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/water1\":true}}",
+        "tracker-share-did:plc:mira": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":2999999},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":true,\"at://did:plc:me/to.atpota.tracker.list/read1\":0,\"at://did:plc:me/to.atpota.tracker.number/water1\":\"yes\"},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.number/run1::goal\":null,\"at://did:plc:me/to.atpota.tracker.number/run1::record\":1}}"
+      }
+    },
+    {
+      "name": "drawn 23",
+      "stored": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":8},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":true,\"at://did:plc:me/to.atpota.tracker.list/read1\":true},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.number/run1::goal\":true,\"at://did:plc:me/to.atpota.tracker.list/read1::streak-7\":true}}",
+        "tracker-share-did:plc:mira": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":1}}"
+      },
+      "steps": [
+        {"do":"bump","did":2,"uri":0,"every":"4007333333333333","count":0,"fire":false},
+        {"do":"fired","did":1,"uri":1,"event":"streak-7","is":false},
+        {"do":"bump","did":0,"uri":0,"every":"c004000000000000","count":9,"fire":true},
+        {"do":"fired","did":1,"uri":3,"event":"record","is":false},
+        {"do":"mark","did":1,"uri":0},
+        {"do":"latch","did":2,"uri":0,"event":"streak-7"},
+        {"do":"bump","did":2,"uri":1,"every":"4014000000000000","count":0,"fire":false},
+        {"do":"mark","did":1,"uri":0},
+        {"do":"bump","did":0,"uri":0,"every":"4007333333333333","count":10,"fire":true},
+        {"do":"has","did":0,"uri":1,"is":true},
+        {"do":"mark","did":2,"uri":0},
+        {"do":"latch","did":1,"uri":3,"event":"goal"},
+        {"do":"has","did":0,"uri":0,"is":true}
+      ],
+      "left": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":10},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":true,\"at://did:plc:me/to.atpota.tracker.list/read1\":true},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.number/run1::goal\":true,\"at://did:plc:me/to.atpota.tracker.list/read1::streak-7\":true}}",
+        "tracker-share-did:plc:mira": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":1},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":true}}"
+      }
+    },
+    {
+      "name": "drawn 24",
+      "stored": {
+        "tracker-share-did:plc:me": "not json",
+        "tracker-share-did:plc:mira": "{\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":true},\"counts\":{\"at://did:plc:me/to.atpota.tracker.list/read1\":3},\"milestones\":{}}"
+      },
+      "steps": [
+        {"do":"latch","did":0,"uri":0,"event":"record"},
+        {"do":"mark","did":0,"uri":1},
+        {"do":"has","did":1,"uri":1,"is":false},
+        {"do":"latch","did":0,"uri":2,"event":"streak-30"}
+      ],
+      "left": {
+        "tracker-share-did:plc:me": "{\"counts\":{},\"posted\":{\"at://did:plc:me/to.atpota.tracker.list/read1\":true},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.number/run1::record\":true,\"at://did:plc:me/to.atpota.tracker.number/water1::streak-30\":true}}",
+        "tracker-share-did:plc:mira": "{\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":true},\"counts\":{\"at://did:plc:me/to.atpota.tracker.list/read1\":3},\"milestones\":{}}"
+      }
+    },
+    {
+      "name": "drawn 25",
+      "stored": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":5,\"at://did:plc:me/to.atpota.tracker.list/read1\":1},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":true}}"
+      },
+      "steps": [
+        {"do":"has","did":2,"uri":2,"is":false},
+        {"do":"has","did":0,"uri":1,"is":false},
+        {"do":"has","did":2,"uri":2,"is":false},
+        {"do":"bump","did":0,"uri":3,"count":0,"fire":false},
+        {"do":"bump","did":0,"uri":0,"every":"3ff0000000000000","count":6,"fire":true}
+      ],
+      "left": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":6,\"at://did:plc:me/to.atpota.tracker.list/read1\":1},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":true}}"
+      }
+    },
+    {
+      "name": "drawn 26",
+      "stored": {
+        "tracker-share-did:plc:mira": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":2999999},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":false,\"at://did:plc:me/to.atpota.tracker.list/read1\":0,\"at://did:plc:me/to.atpota.tracker.number/water1\":\"yes\"},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.number/run1::goal\":null,\"at://did:plc:me/to.atpota.tracker.number/run1::record\":1}}"
+      },
+      "steps": [
+        {"do":"mark","did":1,"uri":0},
+        {"do":"latch","did":0,"uri":2,"event":"streak-30"},
+        {"do":"has","did":0,"uri":3,"is":false},
+        {"do":"bump","did":0,"uri":2,"count":1,"fire":true},
+        {"do":"bump","did":1,"uri":3,"every":"bff0000000000000","count":0,"fire":false},
+        {"do":"bump","did":1,"uri":3,"every":"4007333333333333","count":0,"fire":false},
+        {"do":"bump","did":0,"uri":3,"every":"bff0000000000000","count":0,"fire":false},
+        {"do":"latch","did":0,"uri":3,"event":"streak-30"},
+        {"do":"latch","did":2,"uri":2,"event":"streak-7"},
+        {"do":"latch","did":2,"uri":3,"event":""},
+        {"do":"bump","did":0,"uri":0,"every":"bff0000000000000","count":1,"fire":true},
+        {"do":"bump","did":2,"uri":2,"every":"8000000000000000","count":0,"fire":false}
+      ],
+      "left": {
+        "tracker-share-did:plc:mira": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":2999999},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":true,\"at://did:plc:me/to.atpota.tracker.list/read1\":0,\"at://did:plc:me/to.atpota.tracker.number/water1\":\"yes\"},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.number/run1::goal\":null,\"at://did:plc:me/to.atpota.tracker.number/run1::record\":1}}",
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/water1\":1,\"at://did:plc:me/to.atpota.tracker.number/run1\":1},\"posted\":{},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.number/water1::streak-30\":true}}"
+      }
+    },
+    {
+      "name": "drawn 27",
+      "stored": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":8},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":true,\"at://did:plc:me/to.atpota.tracker.list/read1\":true},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.number/run1::goal\":true,\"at://did:plc:me/to.atpota.tracker.list/read1::streak-7\":true}}"
+      },
+      "steps": [
+        {"do":"bump","did":1,"uri":3,"every":"bff0000000000000","count":0,"fire":false},
+        {"do":"has","did":1,"uri":1,"is":false},
+        {"do":"fired","did":1,"uri":2,"event":"streak-30","is":false},
+        {"do":"has","did":0,"uri":3,"is":false},
+        {"do":"bump","did":2,"uri":1,"every":"7ff8000000000000","count":0,"fire":false},
+        {"do":"latch","did":0,"uri":3,"event":"streak-30"},
+        {"do":"bump","did":0,"uri":3,"every":"3ff0000000000000","count":0,"fire":false},
+        {"do":"bump","did":1,"uri":2,"every":"0000000000000000","count":1,"fire":true},
+        {"do":"latch","did":0,"uri":3,"event":""},
+        {"do":"mark","did":0,"uri":2},
+        {"do":"bump","did":1,"uri":0,"count":1,"fire":true},
+        {"do":"bump","did":2,"uri":2,"every":"0000000000000000","count":0,"fire":false},
+        {"do":"fired","did":2,"uri":3,"event":"record","is":false}
+      ],
+      "left": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":8},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":true,\"at://did:plc:me/to.atpota.tracker.list/read1\":true,\"at://did:plc:me/to.atpota.tracker.number/water1\":true},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.number/run1::goal\":true,\"at://did:plc:me/to.atpota.tracker.list/read1::streak-7\":true}}",
+        "tracker-share-did:plc:mira": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/water1\":1,\"at://did:plc:me/to.atpota.tracker.number/run1\":1},\"posted\":{}}"
+      }
+    },
+    {
+      "name": "drawn 28",
+      "stored": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":0,\"at://did:plc:me/to.atpota.tracker.list/read1\":-1,\"at://did:plc:me/to.atpota.tracker.number/water1\":-4},\"posted\":{}}",
+        "tracker-share-did:plc:mira": "{\"counts\":"
+      },
+      "steps": [
+        {"do":"mark","did":2,"uri":2},
+        {"do":"bump","did":2,"uri":0,"every":"7ff0000000000000","count":0,"fire":false},
+        {"do":"mark","did":0,"uri":0},
+        {"do":"bump","did":1,"uri":3,"every":"4340000000000000","count":0,"fire":false},
+        {"do":"bump","did":0,"uri":1,"every":"fff0000000000000","count":0,"fire":true},
+        {"do":"latch","did":2,"uri":2,"event":"record"},
+        {"do":"bump","did":0,"uri":1,"every":"8000000000000000","count":1,"fire":true},
+        {"do":"has","did":1,"uri":0,"is":false}
+      ],
+      "left": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":0,\"at://did:plc:me/to.atpota.tracker.list/read1\":1,\"at://did:plc:me/to.atpota.tracker.number/water1\":-4},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":true}}",
+        "tracker-share-did:plc:mira": "{\"counts\":"
+      }
+    },
+    {
+      "name": "drawn 29",
+      "stored": {
+        "tracker-share-did:plc:me": "{\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":true},\"counts\":{\"at://did:plc:me/to.atpota.tracker.list/read1\":3},\"milestones\":{}}",
+        "tracker-share-did:plc:mira": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":5,\"at://did:plc:me/to.atpota.tracker.list/read1\":1},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":true}}"
+      },
+      "steps": [
+        {"do":"bump","did":0,"uri":3,"every":"c004000000000000","count":0,"fire":false},
+        {"do":"fired","did":0,"uri":3,"event":"streak-7","is":false},
+        {"do":"mark","did":1,"uri":0},
+        {"do":"has","did":0,"uri":0,"is":true},
+        {"do":"bump","did":1,"uri":3,"every":"4007333333333333","count":0,"fire":false},
+        {"do":"bump","did":0,"uri":2,"every":"3ff0000000000000","count":1,"fire":true},
+        {"do":"latch","did":0,"uri":3,"event":"streak-30"},
+        {"do":"fired","did":1,"uri":1,"event":"","is":false},
+        {"do":"fired","did":0,"uri":1,"event":"","is":false}
+      ],
+      "left": {
+        "tracker-share-did:plc:me": "{\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":true},\"counts\":{\"at://did:plc:me/to.atpota.tracker.list/read1\":3,\"at://did:plc:me/to.atpota.tracker.number/water1\":1},\"milestones\":{}}",
+        "tracker-share-did:plc:mira": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":5,\"at://did:plc:me/to.atpota.tracker.list/read1\":1},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":true}}"
+      }
+    },
+    {
+      "name": "drawn 30",
+      "stored": {
+        "tracker-share-did:plc:me": "not json"
+      },
+      "steps": [
+        {"do":"latch","did":1,"uri":3,"event":"goal"},
+        {"do":"bump","did":0,"uri":1,"every":"41cdcd6500000000","count":1,"fire":false},
+        {"do":"bump","did":1,"uri":2,"every":"0000000000000000","count":1,"fire":true},
+        {"do":"bump","did":1,"uri":3,"every":"8000000000000000","count":0,"fire":false},
+        {"do":"fired","did":0,"uri":2,"event":"","is":false},
+        {"do":"latch","did":1,"uri":2,"event":"streak-30"},
+        {"do":"bump","did":0,"uri":2,"count":1,"fire":true},
+        {"do":"bump","did":0,"uri":3,"every":"4340000000000000","count":0,"fire":false},
+        {"do":"has","did":0,"uri":0,"is":false},
+        {"do":"has","did":2,"uri":3,"is":false},
+        {"do":"bump","did":0,"uri":2,"every":"bff0000000000000","count":2,"fire":true},
+        {"do":"latch","did":0,"uri":2,"event":""},
+        {"do":"latch","did":0,"uri":1,"event":""},
+        {"do":"bump","did":1,"uri":3,"every":"0000000000000000","count":0,"fire":false}
+      ],
+      "left": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.list/read1\":1,\"at://did:plc:me/to.atpota.tracker.number/water1\":2},\"posted\":{},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.number/water1::\":true,\"at://did:plc:me/to.atpota.tracker.list/read1::\":true}}",
+        "tracker-share-did:plc:mira": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/water1\":1},\"posted\":{},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.number/water1::streak-30\":true}}"
+      }
+    },
+    {
+      "name": "drawn 31",
+      "stored": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":8},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":true,\"at://did:plc:me/to.atpota.tracker.list/read1\":true},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.number/run1::goal\":true,\"at://did:plc:me/to.atpota.tracker.list/read1::streak-7\":true}}"
+      },
+      "steps": [
+        {"do":"bump","did":0,"uri":2,"every":"4340000000000000","count":1,"fire":false},
+        {"do":"bump","did":0,"uri":0,"every":"7ff8000000000000","count":9,"fire":true},
+        {"do":"has","did":0,"uri":3,"is":false},
+        {"do":"has","did":2,"uri":0,"is":false}
+      ],
+      "left": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":9,\"at://did:plc:me/to.atpota.tracker.number/water1\":1},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":true,\"at://did:plc:me/to.atpota.tracker.list/read1\":true},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.number/run1::goal\":true,\"at://did:plc:me/to.atpota.tracker.list/read1::streak-7\":true}}"
+      }
+    },
+    {
+      "name": "drawn 32",
+      "stored": {
+        "tracker-share-did:plc:mira": "{\"counts\":{},\"posted\":{},\"version\":2,\"note\":{\"kept\":[\"as\",\"it\",\"is\"]}}"
+      },
+      "steps": [
+        {"do":"latch","did":1,"uri":0,"event":""},
+        {"do":"fired","did":1,"uri":0,"event":"streak-7","is":false},
+        {"do":"bump","did":2,"uri":0,"every":"c004000000000000","count":0,"fire":false},
+        {"do":"bump","did":0,"uri":3,"every":"bff0000000000000","count":0,"fire":false}
+      ],
+      "left": {
+        "tracker-share-did:plc:mira": "{\"counts\":{},\"posted\":{},\"version\":2,\"note\":{\"kept\":[\"as\",\"it\",\"is\"]},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.number/run1::\":true}}"
+      }
+    },
+    {
+      "name": "drawn 33",
+      "stored": {
+        "tracker-share-did:plc:me": "not json",
+        "tracker-share-did:plc:mira": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":1}}"
+      },
+      "steps": [
+        {"do":"bump","did":0,"uri":3,"every":"bff0000000000000","count":0,"fire":false},
+        {"do":"bump","did":1,"uri":0,"every":"7ff8000000000000","count":2,"fire":true},
+        {"do":"mark","did":0,"uri":1},
+        {"do":"bump","did":1,"uri":0,"count":3,"fire":true},
+        {"do":"has","did":0,"uri":3,"is":false},
+        {"do":"mark","did":0,"uri":1},
+        {"do":"bump","did":0,"uri":2,"every":"fff0000000000000","count":1,"fire":true},
+        {"do":"bump","did":0,"uri":0,"every":"3ff0000000000000","count":1,"fire":true}
+      ],
+      "left": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/water1\":1,\"at://did:plc:me/to.atpota.tracker.number/run1\":1},\"posted\":{\"at://did:plc:me/to.atpota.tracker.list/read1\":true}}",
+        "tracker-share-did:plc:mira": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":3}}"
+      }
+    },
+    {
+      "name": "drawn 34",
+      "stored": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":2999999},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":false,\"at://did:plc:me/to.atpota.tracker.list/read1\":0,\"at://did:plc:me/to.atpota.tracker.number/water1\":\"yes\"},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.number/run1::goal\":null,\"at://did:plc:me/to.atpota.tracker.number/run1::record\":1}}",
+        "tracker-share-did:plc:mira": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":8},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":true,\"at://did:plc:me/to.atpota.tracker.list/read1\":true},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.number/run1::goal\":true,\"at://did:plc:me/to.atpota.tracker.list/read1::streak-7\":true}}"
+      },
+      "steps": [
+        {"do":"latch","did":0,"uri":0,"event":"goal"},
+        {"do":"has","did":0,"uri":1,"is":false},
+        {"do":"mark","did":0,"uri":3},
+        {"do":"fired","did":0,"uri":3,"event":"","is":false},
+        {"do":"fired","did":0,"uri":0,"event":"streak-7","is":false}
+      ],
+      "left": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":2999999},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":false,\"at://did:plc:me/to.atpota.tracker.list/read1\":0,\"at://did:plc:me/to.atpota.tracker.number/water1\":\"yes\"},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.number/run1::goal\":true,\"at://did:plc:me/to.atpota.tracker.number/run1::record\":1}}",
+        "tracker-share-did:plc:mira": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":8},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":true,\"at://did:plc:me/to.atpota.tracker.list/read1\":true},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.number/run1::goal\":true,\"at://did:plc:me/to.atpota.tracker.list/read1::streak-7\":true}}"
+      }
+    },
+    {
+      "name": "drawn 35",
+      "stored": {
+        "tracker-share-did:plc:me": "",
+        "tracker-share-did:plc:mira": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":5,\"at://did:plc:me/to.atpota.tracker.list/read1\":1},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":true}}"
+      },
+      "steps": [
+        {"do":"bump","did":0,"uri":2,"every":"4008000000000000","count":1,"fire":false},
+        {"do":"latch","did":0,"uri":2,"event":""},
+        {"do":"bump","did":2,"uri":2,"every":"7ff8000000000000","count":0,"fire":false},
+        {"do":"bump","did":0,"uri":3,"every":"3ff8000000000000","count":0,"fire":false},
+        {"do":"mark","did":2,"uri":0},
+        {"do":"has","did":0,"uri":3,"is":false},
+        {"do":"fired","did":1,"uri":0,"event":"streak-7","is":false},
+        {"do":"has","did":0,"uri":3,"is":false},
+        {"do":"bump","did":0,"uri":0,"every":"7ff8000000000000","count":1,"fire":true}
+      ],
+      "left": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/water1\":1,\"at://did:plc:me/to.atpota.tracker.number/run1\":1},\"posted\":{},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.number/water1::\":true}}",
+        "tracker-share-did:plc:mira": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":5,\"at://did:plc:me/to.atpota.tracker.list/read1\":1},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":true}}"
+      }
+    },
+    {
+      "name": "drawn 36",
+      "stored": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":5,\"at://did:plc:me/to.atpota.tracker.list/read1\":1},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":true}}",
+        "tracker-share-did:plc:mira": "{\"counts\":{},\"posted\":{}}"
+      },
+      "steps": [
+        {"do":"mark","did":0,"uri":2},
+        {"do":"bump","did":0,"uri":3,"every":"3ff0000000000000","count":0,"fire":false},
+        {"do":"bump","did":2,"uri":2,"every":"4014000000000000","count":0,"fire":false},
+        {"do":"bump","did":2,"uri":0,"every":"4008000000000000","count":0,"fire":false},
+        {"do":"mark","did":0,"uri":1},
+        {"do":"fired","did":0,"uri":0,"event":"","is":false},
+        {"do":"mark","did":1,"uri":0},
+        {"do":"bump","did":0,"uri":1,"every":"c004000000000000","count":2,"fire":true},
+        {"do":"latch","did":0,"uri":3,"event":""},
+        {"do":"has","did":0,"uri":2,"is":true},
+        {"do":"mark","did":0,"uri":3},
+        {"do":"fired","did":2,"uri":2,"event":"streak-7","is":false},
+        {"do":"bump","did":2,"uri":3,"every":"0000000000000000","count":0,"fire":false}
+      ],
+      "left": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":5,\"at://did:plc:me/to.atpota.tracker.list/read1\":2},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":true,\"at://did:plc:me/to.atpota.tracker.number/water1\":true,\"at://did:plc:me/to.atpota.tracker.list/read1\":true}}",
+        "tracker-share-did:plc:mira": "{\"counts\":{},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":true}}"
+      }
+    },
+    {
+      "name": "drawn 37",
+      "stored": {
+        "tracker-share-did:plc:me": "{\"counts\":",
+        "tracker-share-did:plc:mira": "{\"counts\":{},\"posted\":{},\"version\":2,\"note\":{\"kept\":[\"as\",\"it\",\"is\"]}}"
+      },
+      "steps": [
+        {"do":"bump","did":2,"uri":0,"every":"3ff8000000000000","count":0,"fire":false},
+        {"do":"bump","did":0,"uri":0,"every":"4008000000000000","count":1,"fire":false},
+        {"do":"latch","did":2,"uri":0,"event":""},
+        {"do":"fired","did":0,"uri":0,"event":"streak-30","is":false},
+        {"do":"bump","did":0,"uri":0,"count":2,"fire":true},
+        {"do":"latch","did":0,"uri":1,"event":"streak-30"},
+        {"do":"fired","did":0,"uri":1,"event":"record","is":false},
+        {"do":"mark","did":2,"uri":2},
+        {"do":"latch","did":1,"uri":0,"event":"goal"},
+        {"do":"latch","did":0,"uri":0,"event":"streak-30"},
+        {"do":"latch","did":0,"uri":0,"event":"streak-7"}
+      ],
+      "left": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":2},\"posted\":{},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.list/read1::streak-30\":true,\"at://did:plc:me/to.atpota.tracker.number/run1::streak-30\":true,\"at://did:plc:me/to.atpota.tracker.number/run1::streak-7\":true}}",
+        "tracker-share-did:plc:mira": "{\"counts\":{},\"posted\":{},\"version\":2,\"note\":{\"kept\":[\"as\",\"it\",\"is\"]},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.number/run1::goal\":true}}"
+      }
+    },
+    {
+      "name": "drawn 38",
+      "stored": {
+        "tracker-share-did:plc:me": "not json",
+        "tracker-share-did:plc:mira": "{\"counts\":{},\"posted\":{},\"version\":2,\"note\":{\"kept\":[\"as\",\"it\",\"is\"]}}"
+      },
+      "steps": [
+        {"do":"bump","did":2,"uri":1,"every":"41cdcd6500000000","count":0,"fire":false},
+        {"do":"has","did":1,"uri":0,"is":false},
+        {"do":"latch","did":1,"uri":3,"event":"goal"},
+        {"do":"bump","did":1,"uri":0,"count":1,"fire":true},
+        {"do":"latch","did":2,"uri":0,"event":"record"},
+        {"do":"latch","did":1,"uri":0,"event":"streak-7"},
+        {"do":"bump","did":0,"uri":0,"every":"bff0000000000000","count":1,"fire":true},
+        {"do":"bump","did":1,"uri":0,"every":"4008000000000000","count":2,"fire":false},
+        {"do":"bump","did":2,"uri":3,"every":"fff0000000000000","count":0,"fire":false},
+        {"do":"bump","did":0,"uri":3,"every":"4008000000000000","count":0,"fire":false},
+        {"do":"has","did":2,"uri":3,"is":false},
+        {"do":"bump","did":0,"uri":3,"every":"8000000000000000","count":0,"fire":false}
+      ],
+      "left": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":1},\"posted\":{}}",
+        "tracker-share-did:plc:mira": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":2},\"posted\":{},\"version\":2,\"note\":{\"kept\":[\"as\",\"it\",\"is\"]},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.number/run1::streak-7\":true}}"
+      }
+    },
+    {
+      "name": "drawn 39",
+      "stored": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":2},\"posted\":{}}",
+        "tracker-share-did:plc:mira": "{\"counts\":{},\"posted\":{},\"version\":2,\"note\":{\"kept\":[\"as\",\"it\",\"is\"]}}"
+      },
+      "steps": [
+        {"do":"latch","did":0,"uri":0,"event":"goal"},
+        {"do":"mark","did":1,"uri":0},
+        {"do":"bump","did":1,"uri":2,"every":"3fe0000000000000","count":1,"fire":true},
+        {"do":"latch","did":2,"uri":0,"event":"streak-30"},
+        {"do":"latch","did":0,"uri":3,"event":"streak-30"},
+        {"do":"fired","did":1,"uri":0,"event":"record","is":false}
+      ],
+      "left": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":2},\"posted\":{},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.number/run1::goal\":true}}",
+        "tracker-share-did:plc:mira": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/water1\":1},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":true},\"version\":2,\"note\":{\"kept\":[\"as\",\"it\",\"is\"]}}"
+      }
+    },
+    {
+      "name": "drawn 40",
+      "stored": {
+        "tracker-share-did:plc:me": "",
+        "tracker-share-did:plc:mira": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":8},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":true,\"at://did:plc:me/to.atpota.tracker.list/read1\":true},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.number/run1::goal\":true,\"at://did:plc:me/to.atpota.tracker.list/read1::streak-7\":true}}"
+      },
+      "steps": [
+        {"do":"mark","did":1,"uri":0},
+        {"do":"mark","did":0,"uri":1},
+        {"do":"bump","did":1,"uri":3,"every":"bff0000000000000","count":0,"fire":false},
+        {"do":"bump","did":0,"uri":0,"every":"3ff8000000000000","count":1,"fire":true},
+        {"do":"latch","did":0,"uri":1,"event":"goal"},
+        {"do":"bump","did":0,"uri":0,"every":"4340000000000000","count":2,"fire":false},
+        {"do":"mark","did":0,"uri":1},
+        {"do":"bump","did":2,"uri":0,"every":"4000000000000000","count":0,"fire":false},
+        {"do":"fired","did":0,"uri":3,"event":"streak-30","is":false}
+      ],
+      "left": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":2},\"posted\":{\"at://did:plc:me/to.atpota.tracker.list/read1\":true},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.list/read1::goal\":true}}",
+        "tracker-share-did:plc:mira": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":8},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":true,\"at://did:plc:me/to.atpota.tracker.list/read1\":true},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.number/run1::goal\":true,\"at://did:plc:me/to.atpota.tracker.list/read1::streak-7\":true}}"
+      }
+    },
+    {
+      "name": "drawn 41",
+      "stored": {
+        "tracker-share-did:plc:me": "{\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":true},\"counts\":{\"at://did:plc:me/to.atpota.tracker.list/read1\":3},\"milestones\":{}}",
+        "tracker-share-did:plc:mira": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":2},\"posted\":{}}"
+      },
+      "steps": [
+        {"do":"has","did":0,"uri":0,"is":true},
+        {"do":"bump","did":0,"uri":0,"every":"4340000000000000","count":1,"fire":false},
+        {"do":"bump","did":0,"uri":3,"every":"c004000000000000","count":0,"fire":false},
+        {"do":"has","did":2,"uri":0,"is":false},
+        {"do":"bump","did":0,"uri":3,"every":"4014000000000000","count":0,"fire":false},
+        {"do":"bump","did":0,"uri":3,"every":"7ff0000000000000","count":0,"fire":false},
+        {"do":"fired","did":0,"uri":2,"event":"record","is":false},
+        {"do":"has","did":1,"uri":1,"is":false},
+        {"do":"bump","did":1,"uri":3,"every":"3ff0000000000000","count":0,"fire":false},
+        {"do":"bump","did":0,"uri":3,"every":"3fe0000000000000","count":0,"fire":false}
+      ],
+      "left": {
+        "tracker-share-did:plc:me": "{\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":true},\"counts\":{\"at://did:plc:me/to.atpota.tracker.list/read1\":3,\"at://did:plc:me/to.atpota.tracker.number/run1\":1},\"milestones\":{}}",
+        "tracker-share-did:plc:mira": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":2},\"posted\":{}}"
+      }
+    },
+    {
+      "name": "drawn 42",
+      "stored": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":1}}",
+        "tracker-share-did:plc:mira": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":1}}"
+      },
+      "steps": [
+        {"do":"fired","did":1,"uri":2,"event":"goal","is":false},
+        {"do":"latch","did":1,"uri":2,"event":"streak-7"},
+        {"do":"latch","did":0,"uri":1,"event":"goal"},
+        {"do":"bump","did":0,"uri":0,"every":"7ff0000000000000","count":2,"fire":false},
+        {"do":"bump","did":0,"uri":1,"every":"7ff8000000000000","count":1,"fire":true},
+        {"do":"bump","did":2,"uri":0,"every":"3ff8000000000000","count":0,"fire":false},
+        {"do":"fired","did":1,"uri":2,"event":"record","is":false},
+        {"do":"fired","did":0,"uri":0,"event":"goal","is":false}
+      ],
+      "left": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":2,\"at://did:plc:me/to.atpota.tracker.list/read1\":1},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.list/read1::goal\":true}}",
+        "tracker-share-did:plc:mira": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":1},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.number/water1::streak-7\":true}}"
+      }
+    },
+    {
+      "name": "drawn 43",
+      "stored": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":2},\"posted\":{}}"
+      },
+      "steps": [
+        {"do":"bump","did":0,"uri":0,"every":"fff0000000000000","count":3,"fire":true},
+        {"do":"latch","did":0,"uri":3,"event":""},
+        {"do":"bump","did":0,"uri":2,"every":"3fe0000000000000","count":1,"fire":true},
+        {"do":"has","did":0,"uri":2,"is":false},
+        {"do":"fired","did":0,"uri":0,"event":"streak-7","is":false},
+        {"do":"fired","did":0,"uri":0,"event":"goal","is":false},
+        {"do":"bump","did":2,"uri":0,"every":"41cdcd6500000000","count":0,"fire":false},
+        {"do":"bump","did":1,"uri":2,"every":"3fe0000000000000","count":1,"fire":true}
+      ],
+      "left": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":3,\"at://did:plc:me/to.atpota.tracker.number/water1\":1},\"posted\":{}}",
+        "tracker-share-did:plc:mira": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/water1\":1},\"posted\":{}}"
+      }
+    },
+    {
+      "name": "drawn 44",
+      "stored": {
+        "tracker-share-did:plc:me": "not json"
+      },
+      "steps": [
+        {"do":"has","did":0,"uri":0,"is":false},
+        {"do":"bump","did":0,"uri":3,"every":"4000000000000000","count":0,"fire":false},
+        {"do":"bump","did":0,"uri":3,"every":"4008000000000000","count":0,"fire":false},
+        {"do":"fired","did":1,"uri":1,"event":"streak-30","is":false},
+        {"do":"bump","did":0,"uri":2,"every":"4340000000000000","count":1,"fire":false},
+        {"do":"bump","did":1,"uri":2,"every":"0000000000000000","count":1,"fire":true},
+        {"do":"bump","did":0,"uri":0,"every":"3ff8000000000000","count":1,"fire":true},
+        {"do":"has","did":0,"uri":3,"is":false},
+        {"do":"fired","did":1,"uri":0,"event":"goal","is":false},
+        {"do":"bump","did":0,"uri":0,"every":"4008000000000000","count":2,"fire":false}
+      ],
+      "left": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/water1\":1,\"at://did:plc:me/to.atpota.tracker.number/run1\":2},\"posted\":{}}",
+        "tracker-share-did:plc:mira": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/water1\":1},\"posted\":{}}"
+      }
+    },
+    {
+      "name": "drawn 45",
+      "stored": {
+        "tracker-share-did:plc:me": "{\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":true},\"counts\":{\"at://did:plc:me/to.atpota.tracker.list/read1\":3},\"milestones\":{}}",
+        "tracker-share-did:plc:mira": "{\"counts\":"
+      },
+      "steps": [
+        {"do":"bump","did":1,"uri":1,"every":"4340000000000000","count":1,"fire":false},
+        {"do":"bump","did":0,"uri":3,"every":"8000000000000000","count":0,"fire":false},
+        {"do":"latch","did":0,"uri":2,"event":"streak-30"},
+        {"do":"latch","did":2,"uri":2,"event":"streak-7"},
+        {"do":"bump","did":1,"uri":0,"every":"c004000000000000","count":1,"fire":true},
+        {"do":"bump","did":2,"uri":0,"every":"8000000000000000","count":0,"fire":false},
+        {"do":"fired","did":0,"uri":1,"event":"","is":false},
+        {"do":"mark","did":2,"uri":2},
+        {"do":"has","did":2,"uri":0,"is":false},
+        {"do":"latch","did":1,"uri":0,"event":""},
+        {"do":"bump","did":0,"uri":0,"every":"3ff0000000000000","count":1,"fire":true},
+        {"do":"bump","did":0,"uri":1,"every":"3fe0000000000000","count":4,"fire":true}
+      ],
+      "left": {
+        "tracker-share-did:plc:me": "{\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":true},\"counts\":{\"at://did:plc:me/to.atpota.tracker.list/read1\":4,\"at://did:plc:me/to.atpota.tracker.number/run1\":1},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.number/water1::streak-30\":true}}",
+        "tracker-share-did:plc:mira": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.list/read1\":1,\"at://did:plc:me/to.atpota.tracker.number/run1\":1},\"posted\":{},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.number/run1::\":true}}"
+      }
+    },
+    {
+      "name": "drawn 46",
+      "stored": {
+        "tracker-share-did:plc:me": "not json",
+        "tracker-share-did:plc:mira": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":0,\"at://did:plc:me/to.atpota.tracker.list/read1\":-1,\"at://did:plc:me/to.atpota.tracker.number/water1\":-4},\"posted\":{}}"
+      },
+      "steps": [
+        {"do":"bump","did":0,"uri":0,"every":"3ff0000000000000","count":1,"fire":true},
+        {"do":"bump","did":0,"uri":0,"count":2,"fire":true},
+        {"do":"latch","did":0,"uri":0,"event":"goal"},
+        {"do":"latch","did":2,"uri":0,"event":""},
+        {"do":"bump","did":0,"uri":0,"every":"bff0000000000000","count":3,"fire":true},
+        {"do":"mark","did":0,"uri":0},
+        {"do":"bump","did":1,"uri":1,"every":"4340000000000000","count":0,"fire":true},
+        {"do":"latch","did":0,"uri":2,"event":"streak-7"},
+        {"do":"bump","did":0,"uri":0,"every":"4014000000000000","count":4,"fire":false},
+        {"do":"latch","did":0,"uri":0,"event":"streak-30"},
+        {"do":"has","did":2,"uri":1,"is":false},
+        {"do":"bump","did":2,"uri":0,"every":"3fe0000000000000","count":0,"fire":false}
+      ],
+      "left": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":4},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":true},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.number/run1::goal\":true,\"at://did:plc:me/to.atpota.tracker.number/water1::streak-7\":true,\"at://did:plc:me/to.atpota.tracker.number/run1::streak-30\":true}}",
+        "tracker-share-did:plc:mira": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":0,\"at://did:plc:me/to.atpota.tracker.list/read1\":0,\"at://did:plc:me/to.atpota.tracker.number/water1\":-4},\"posted\":{}}"
+      }
+    },
+    {
+      "name": "drawn 47",
+      "stored": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":2999999},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":false,\"at://did:plc:me/to.atpota.tracker.list/read1\":0,\"at://did:plc:me/to.atpota.tracker.number/water1\":\"yes\"},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.number/run1::goal\":null,\"at://did:plc:me/to.atpota.tracker.number/run1::record\":1}}",
+        "tracker-share-did:plc:mira": "{\"counts\":"
+      },
+      "steps": [
+        {"do":"bump","did":0,"uri":0,"every":"4014000000000000","count":3000000,"fire":true},
+        {"do":"fired","did":1,"uri":3,"event":"goal","is":false},
+        {"do":"has","did":0,"uri":0,"is":false},
+        {"do":"bump","did":2,"uri":3,"count":0,"fire":false},
+        {"do":"bump","did":1,"uri":0,"every":"3ff8000000000000","count":1,"fire":true},
+        {"do":"latch","did":0,"uri":0,"event":"streak-30"},
+        {"do":"mark","did":0,"uri":0},
+        {"do":"fired","did":2,"uri":0,"event":"","is":false}
+      ],
+      "left": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":3000000},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":true,\"at://did:plc:me/to.atpota.tracker.list/read1\":0,\"at://did:plc:me/to.atpota.tracker.number/water1\":\"yes\"},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.number/run1::goal\":null,\"at://did:plc:me/to.atpota.tracker.number/run1::record\":1,\"at://did:plc:me/to.atpota.tracker.number/run1::streak-30\":true}}",
+        "tracker-share-did:plc:mira": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":1},\"posted\":{}}"
+      }
+    },
+    {
+      "name": "drawn 48",
+      "stored": {
+        "tracker-share-did:plc:me": "not json",
+        "tracker-share-did:plc:mira": "not json"
+      },
+      "steps": [
+        {"do":"has","did":0,"uri":1,"is":false},
+        {"do":"bump","did":0,"uri":1,"every":"4340000000000000","count":1,"fire":false},
+        {"do":"latch","did":0,"uri":1,"event":"record"},
+        {"do":"bump","did":2,"uri":1,"every":"4014000000000000","count":0,"fire":false},
+        {"do":"bump","did":0,"uri":1,"every":"41cdcd6500000000","count":2,"fire":false},
+        {"do":"bump","did":0,"uri":3,"count":0,"fire":false},
+        {"do":"fired","did":0,"uri":3,"event":"goal","is":false},
+        {"do":"bump","did":2,"uri":1,"every":"4340000000000000","count":0,"fire":false},
+        {"do":"has","did":0,"uri":0,"is":false},
+        {"do":"bump","did":0,"uri":0,"every":"4007333333333333","count":1,"fire":false},
+        {"do":"has","did":1,"uri":3,"is":false},
+        {"do":"fired","did":2,"uri":0,"event":"streak-30","is":false},
+        {"do":"latch","did":0,"uri":3,"event":"goal"},
+        {"do":"latch","did":0,"uri":1,"event":"record"}
+      ],
+      "left": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.list/read1\":2,\"at://did:plc:me/to.atpota.tracker.number/run1\":1},\"posted\":{},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.list/read1::record\":true}}",
+        "tracker-share-did:plc:mira": "not json"
+      }
+    },
+    {
+      "name": "drawn 49",
+      "stored": {
+        "tracker-share-did:plc:mira": "{\"counts\":{},\"posted\":{}}"
+      },
+      "steps": [
+        {"do":"bump","did":2,"uri":1,"every":"41cdcd6500000000","count":0,"fire":false},
+        {"do":"latch","did":0,"uri":2,"event":""},
+        {"do":"bump","did":0,"uri":3,"every":"7ff8000000000000","count":0,"fire":false},
+        {"do":"bump","did":1,"uri":0,"every":"0000000000000000","count":1,"fire":true},
+        {"do":"latch","did":0,"uri":0,"event":"goal"},
+        {"do":"bump","did":2,"uri":0,"every":"7ff0000000000000","count":0,"fire":false},
+        {"do":"latch","did":0,"uri":1,"event":"goal"},
+        {"do":"bump","did":0,"uri":0,"every":"fff0000000000000","count":1,"fire":true},
+        {"do":"bump","did":2,"uri":3,"every":"4340000000000000","count":0,"fire":false},
+        {"do":"bump","did":0,"uri":0,"every":"fff0000000000000","count":2,"fire":true},
+        {"do":"bump","did":0,"uri":0,"every":"3fe0000000000000","count":3,"fire":true},
+        {"do":"fired","did":0,"uri":2,"event":"streak-7","is":false},
+        {"do":"bump","did":1,"uri":2,"every":"3ff0000000000000","count":1,"fire":true}
+      ],
+      "left": {
+        "tracker-share-did:plc:mira": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":1,\"at://did:plc:me/to.atpota.tracker.number/water1\":1},\"posted\":{}}",
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":3},\"posted\":{},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.number/water1::\":true,\"at://did:plc:me/to.atpota.tracker.number/run1::goal\":true,\"at://did:plc:me/to.atpota.tracker.list/read1::goal\":true}}"
+      }
+    },
+    {
+      "name": "drawn 50",
+      "stored": {
+        "tracker-share-did:plc:mira": ""
+      },
+      "steps": [
+        {"do":"latch","did":0,"uri":0,"event":"goal"},
+        {"do":"fired","did":0,"uri":2,"event":"","is":false},
+        {"do":"bump","did":1,"uri":3,"every":"c004000000000000","count":0,"fire":false},
+        {"do":"bump","did":0,"uri":1,"every":"3ff0000000000000","count":1,"fire":true},
+        {"do":"latch","did":1,"uri":2,"event":"streak-7"},
+        {"do":"mark","did":0,"uri":3},
+        {"do":"bump","did":0,"uri":1,"every":"c004000000000000","count":2,"fire":true},
+        {"do":"bump","did":0,"uri":2,"every":"4008000000000000","count":1,"fire":false},
+        {"do":"bump","did":0,"uri":1,"every":"41cdcd6500000000","count":3,"fire":false}
+      ],
+      "left": {
+        "tracker-share-did:plc:mira": "{\"counts\":{},\"posted\":{},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.number/water1::streak-7\":true}}",
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.list/read1\":3,\"at://did:plc:me/to.atpota.tracker.number/water1\":1},\"posted\":{},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.number/run1::goal\":true}}"
+      }
+    },
+    {
+      "name": "drawn 51",
+      "stored": {
+        "tracker-share-did:plc:me": "",
+        "tracker-share-did:plc:mira": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":2},\"posted\":{}}"
+      },
+      "steps": [
+        {"do":"bump","did":2,"uri":0,"count":0,"fire":false},
+        {"do":"mark","did":1,"uri":0},
+        {"do":"has","did":0,"uri":1,"is":false},
+        {"do":"has","did":0,"uri":0,"is":false},
+        {"do":"latch","did":1,"uri":3,"event":"streak-7"},
+        {"do":"bump","did":0,"uri":2,"every":"4008000000000000","count":1,"fire":false},
+        {"do":"bump","did":1,"uri":3,"every":"bff0000000000000","count":0,"fire":false},
+        {"do":"fired","did":2,"uri":0,"event":"","is":false},
+        {"do":"bump","did":0,"uri":0,"every":"41cdcd6500000000","count":1,"fire":false},
+        {"do":"bump","did":0,"uri":0,"every":"fff0000000000000","count":2,"fire":true}
+      ],
+      "left": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/water1\":1,\"at://did:plc:me/to.atpota.tracker.number/run1\":2},\"posted\":{}}",
+        "tracker-share-did:plc:mira": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":2},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":true}}"
+      }
+    },
+    {
+      "name": "drawn 52",
+      "stored": {
+        "tracker-share-did:plc:me": "{\"counts\":{},\"posted\":{},\"version\":2,\"note\":{\"kept\":[\"as\",\"it\",\"is\"]}}",
+        "tracker-share-did:plc:mira": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":8},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":true,\"at://did:plc:me/to.atpota.tracker.list/read1\":true},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.number/run1::goal\":true,\"at://did:plc:me/to.atpota.tracker.list/read1::streak-7\":true}}"
+      },
+      "steps": [
+        {"do":"mark","did":0,"uri":2},
+        {"do":"bump","did":1,"uri":2,"every":"7ff8000000000000","count":1,"fire":true},
+        {"do":"bump","did":2,"uri":0,"count":0,"fire":false},
+        {"do":"bump","did":0,"uri":0,"every":"4000000000000000","count":1,"fire":false},
+        {"do":"bump","did":2,"uri":1,"every":"4014000000000000","count":0,"fire":false},
+        {"do":"mark","did":1,"uri":3}
+      ],
+      "left": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":1},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/water1\":true},\"version\":2,\"note\":{\"kept\":[\"as\",\"it\",\"is\"]}}",
+        "tracker-share-did:plc:mira": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":8,\"at://did:plc:me/to.atpota.tracker.number/water1\":1},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":true,\"at://did:plc:me/to.atpota.tracker.list/read1\":true},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.number/run1::goal\":true,\"at://did:plc:me/to.atpota.tracker.list/read1::streak-7\":true}}"
+      }
+    },
+    {
+      "name": "drawn 53",
+      "stored": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":2},\"posted\":{}}",
+        "tracker-share-did:plc:mira": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":8},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":true,\"at://did:plc:me/to.atpota.tracker.list/read1\":true},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.number/run1::goal\":true,\"at://did:plc:me/to.atpota.tracker.list/read1::streak-7\":true}}"
+      },
+      "steps": [
+        {"do":"fired","did":2,"uri":0,"event":"streak-30","is":false},
+        {"do":"latch","did":1,"uri":0,"event":"streak-30"},
+        {"do":"has","did":0,"uri":1,"is":false},
+        {"do":"bump","did":0,"uri":0,"count":3,"fire":true},
+        {"do":"has","did":0,"uri":0,"is":false},
+        {"do":"latch","did":0,"uri":0,"event":""},
+        {"do":"has","did":0,"uri":1,"is":false},
+        {"do":"bump","did":0,"uri":2,"every":"3fe0000000000000","count":1,"fire":true},
+        {"do":"bump","did":1,"uri":1,"every":"fff0000000000000","count":1,"fire":true},
+        {"do":"mark","did":2,"uri":2},
+        {"do":"has","did":0,"uri":0,"is":false},
+        {"do":"latch","did":2,"uri":0,"event":"record"}
+      ],
+      "left": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":3,\"at://did:plc:me/to.atpota.tracker.number/water1\":1},\"posted\":{},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.number/run1::\":true}}",
+        "tracker-share-did:plc:mira": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":8,\"at://did:plc:me/to.atpota.tracker.list/read1\":1},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":true,\"at://did:plc:me/to.atpota.tracker.list/read1\":true},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.number/run1::goal\":true,\"at://did:plc:me/to.atpota.tracker.list/read1::streak-7\":true,\"at://did:plc:me/to.atpota.tracker.number/run1::streak-30\":true}}"
+      }
+    },
+    {
+      "name": "drawn 54",
+      "stored": {
+        "tracker-share-did:plc:me": "not json",
+        "tracker-share-did:plc:mira": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":8},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":true,\"at://did:plc:me/to.atpota.tracker.list/read1\":true},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.number/run1::goal\":true,\"at://did:plc:me/to.atpota.tracker.list/read1::streak-7\":true}}"
+      },
+      "steps": [
+        {"do":"has","did":2,"uri":1,"is":false},
+        {"do":"bump","did":0,"uri":3,"count":0,"fire":false},
+        {"do":"bump","did":0,"uri":2,"count":1,"fire":true},
+        {"do":"mark","did":0,"uri":0},
+        {"do":"mark","did":1,"uri":0}
+      ],
+      "left": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/water1\":1},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":true}}",
+        "tracker-share-did:plc:mira": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":8},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":true,\"at://did:plc:me/to.atpota.tracker.list/read1\":true},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.number/run1::goal\":true,\"at://did:plc:me/to.atpota.tracker.list/read1::streak-7\":true}}"
+      }
+    },
+    {
+      "name": "drawn 55",
+      "stored": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":2},\"posted\":{}}",
+        "tracker-share-did:plc:mira": "{\"counts\":{},\"posted\":{},\"version\":2,\"note\":{\"kept\":[\"as\",\"it\",\"is\"]}}"
+      },
+      "steps": [
+        {"do":"mark","did":0,"uri":0},
+        {"do":"fired","did":0,"uri":0,"event":"streak-30","is":false},
+        {"do":"latch","did":0,"uri":3,"event":"streak-7"},
+        {"do":"bump","did":0,"uri":2,"every":"8000000000000000","count":1,"fire":true},
+        {"do":"bump","did":0,"uri":3,"every":"8000000000000000","count":0,"fire":false},
+        {"do":"has","did":2,"uri":2,"is":false},
+        {"do":"latch","did":2,"uri":3,"event":"goal"},
+        {"do":"bump","did":2,"uri":2,"every":"4008000000000000","count":0,"fire":false},
+        {"do":"fired","did":0,"uri":0,"event":"record","is":false}
+      ],
+      "left": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":2,\"at://did:plc:me/to.atpota.tracker.number/water1\":1},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":true}}",
+        "tracker-share-did:plc:mira": "{\"counts\":{},\"posted\":{},\"version\":2,\"note\":{\"kept\":[\"as\",\"it\",\"is\"]}}"
+      }
+    },
+    {
+      "name": "drawn 56",
+      "stored": {},
+      "steps": [
+        {"do":"fired","did":0,"uri":0,"event":"streak-7","is":false},
+        {"do":"bump","did":0,"uri":0,"every":"7ff0000000000000","count":1,"fire":false},
+        {"do":"has","did":1,"uri":2,"is":false},
+        {"do":"mark","did":0,"uri":3},
+        {"do":"bump","did":0,"uri":0,"every":"4007333333333333","count":2,"fire":true},
+        {"do":"bump","did":1,"uri":2,"count":1,"fire":true},
+        {"do":"has","did":1,"uri":3,"is":false},
+        {"do":"has","did":0,"uri":0,"is":false},
+        {"do":"has","did":0,"uri":1,"is":false},
+        {"do":"mark","did":1,"uri":3}
+      ],
+      "left": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":2},\"posted\":{}}",
+        "tracker-share-did:plc:mira": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/water1\":1},\"posted\":{}}"
+      }
+    },
+    {
+      "name": "drawn 57",
+      "stored": {
+        "tracker-share-did:plc:me": "{\"counts\":{},\"posted\":{},\"version\":2,\"note\":{\"kept\":[\"as\",\"it\",\"is\"]}}",
+        "tracker-share-did:plc:mira": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":1}}"
+      },
+      "steps": [
+        {"do":"bump","did":0,"uri":3,"every":"bff0000000000000","count":0,"fire":false},
+        {"do":"has","did":0,"uri":0,"is":false},
+        {"do":"latch","did":0,"uri":2,"event":"streak-7"},
+        {"do":"fired","did":1,"uri":3,"event":"goal","is":false},
+        {"do":"bump","did":0,"uri":2,"every":"fff0000000000000","count":1,"fire":true},
+        {"do":"bump","did":0,"uri":2,"every":"4008000000000000","count":2,"fire":false},
+        {"do":"mark","did":0,"uri":0},
+        {"do":"mark","did":0,"uri":0},
+        {"do":"fired","did":2,"uri":2,"event":"","is":false},
+        {"do":"bump","did":0,"uri":1,"every":"4340000000000000","count":1,"fire":false},
+        {"do":"latch","did":0,"uri":2,"event":"streak-30"}
+      ],
+      "left": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/water1\":2,\"at://did:plc:me/to.atpota.tracker.list/read1\":1},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":true},\"version\":2,\"note\":{\"kept\":[\"as\",\"it\",\"is\"]},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.number/water1::streak-7\":true,\"at://did:plc:me/to.atpota.tracker.number/water1::streak-30\":true}}",
+        "tracker-share-did:plc:mira": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":1}}"
+      }
+    },
+    {
+      "name": "drawn 58",
+      "stored": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":2},\"posted\":{}}"
+      },
+      "steps": [
+        {"do":"fired","did":2,"uri":0,"event":"","is":false},
+        {"do":"fired","did":0,"uri":1,"event":"streak-30","is":false},
+        {"do":"mark","did":0,"uri":2},
+        {"do":"fired","did":2,"uri":0,"event":"record","is":false},
+        {"do":"bump","did":1,"uri":0,"every":"3ff8000000000000","count":1,"fire":true},
+        {"do":"bump","did":0,"uri":2,"every":"7ff8000000000000","count":1,"fire":true},
+        {"do":"bump","did":0,"uri":1,"every":"4008000000000000","count":1,"fire":false},
+        {"do":"has","did":2,"uri":3,"is":false}
+      ],
+      "left": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":2,\"at://did:plc:me/to.atpota.tracker.number/water1\":1,\"at://did:plc:me/to.atpota.tracker.list/read1\":1},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/water1\":true}}",
+        "tracker-share-did:plc:mira": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":1},\"posted\":{}}"
+      }
+    },
+    {
+      "name": "drawn 59",
+      "stored": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":2999999},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":false,\"at://did:plc:me/to.atpota.tracker.list/read1\":0,\"at://did:plc:me/to.atpota.tracker.number/water1\":\"yes\"},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.number/run1::goal\":null,\"at://did:plc:me/to.atpota.tracker.number/run1::record\":1}}",
+        "tracker-share-did:plc:mira": "{\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":true},\"counts\":{\"at://did:plc:me/to.atpota.tracker.list/read1\":3},\"milestones\":{}}"
+      },
+      "steps": [
+        {"do":"latch","did":0,"uri":1,"event":"streak-30"},
+        {"do":"mark","did":2,"uri":0},
+        {"do":"bump","did":0,"uri":3,"every":"4014000000000000","count":0,"fire":false},
+        {"do":"mark","did":0,"uri":3},
+        {"do":"bump","did":0,"uri":2,"every":"bff0000000000000","count":1,"fire":true},
+        {"do":"latch","did":2,"uri":0,"event":"goal"},
+        {"do":"has","did":1,"uri":0,"is":true},
+        {"do":"mark","did":1,"uri":3},
+        {"do":"bump","did":0,"uri":0,"every":"4008000000000000","count":3000000,"fire":true},
+        {"do":"latch","did":1,"uri":3,"event":"streak-7"},
+        {"do":"has","did":0,"uri":3,"is":false},
+        {"do":"bump","did":1,"uri":0,"every":"4000000000000000","count":1,"fire":false},
+        {"do":"has","did":0,"uri":2,"is":true},
+        {"do":"bump","did":0,"uri":2,"count":2,"fire":true}
+      ],
+      "left": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":3000000,\"at://did:plc:me/to.atpota.tracker.number/water1\":2},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":false,\"at://did:plc:me/to.atpota.tracker.list/read1\":0,\"at://did:plc:me/to.atpota.tracker.number/water1\":\"yes\"},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.number/run1::goal\":null,\"at://did:plc:me/to.atpota.tracker.number/run1::record\":1,\"at://did:plc:me/to.atpota.tracker.list/read1::streak-30\":true}}",
+        "tracker-share-did:plc:mira": "{\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":true},\"counts\":{\"at://did:plc:me/to.atpota.tracker.list/read1\":3,\"at://did:plc:me/to.atpota.tracker.number/run1\":1},\"milestones\":{}}"
+      }
+    },
+    {
+      "name": "drawn 60",
+      "stored": {
+        "tracker-share-did:plc:me": "not json",
+        "tracker-share-did:plc:mira": "{\"counts\":{},\"posted\":{}}"
+      },
+      "steps": [
+        {"do":"has","did":2,"uri":0,"is":false},
+        {"do":"bump","did":0,"uri":0,"every":"4340000000000000","count":1,"fire":false},
+        {"do":"mark","did":2,"uri":3},
+        {"do":"bump","did":0,"uri":3,"count":0,"fire":false}
+      ],
+      "left": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":1},\"posted\":{}}",
+        "tracker-share-did:plc:mira": "{\"counts\":{},\"posted\":{}}"
+      }
+    },
+    {
+      "name": "drawn 61",
+      "stored": {
+        "tracker-share-did:plc:mira": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":0,\"at://did:plc:me/to.atpota.tracker.list/read1\":-1,\"at://did:plc:me/to.atpota.tracker.number/water1\":-4},\"posted\":{}}"
+      },
+      "steps": [
+        {"do":"fired","did":1,"uri":1,"event":"record","is":false},
+        {"do":"bump","did":1,"uri":1,"count":0,"fire":true},
+        {"do":"has","did":0,"uri":2,"is":false},
+        {"do":"bump","did":2,"uri":2,"every":"4008000000000000","count":0,"fire":false},
+        {"do":"bump","did":0,"uri":3,"every":"c004000000000000","count":0,"fire":false},
+        {"do":"bump","did":0,"uri":0,"every":"3fe0000000000000","count":1,"fire":true},
+        {"do":"fired","did":0,"uri":3,"event":"record","is":false},
+        {"do":"bump","did":0,"uri":0,"every":"4008000000000000","count":2,"fire":false},
+        {"do":"mark","did":1,"uri":0}
+      ],
+      "left": {
+        "tracker-share-did:plc:mira": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":0,\"at://did:plc:me/to.atpota.tracker.list/read1\":0,\"at://did:plc:me/to.atpota.tracker.number/water1\":-4},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":true}}",
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":2},\"posted\":{}}"
+      }
+    },
+    {
+      "name": "drawn 62",
+      "stored": {
+        "tracker-share-did:plc:mira": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":8},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":true,\"at://did:plc:me/to.atpota.tracker.list/read1\":true},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.number/run1::goal\":true,\"at://did:plc:me/to.atpota.tracker.list/read1::streak-7\":true}}"
+      },
+      "steps": [
+        {"do":"has","did":1,"uri":3,"is":false},
+        {"do":"fired","did":0,"uri":2,"event":"goal","is":false},
+        {"do":"bump","did":0,"uri":1,"every":"3ff8000000000000","count":1,"fire":true},
+        {"do":"fired","did":1,"uri":2,"event":"streak-30","is":false},
+        {"do":"mark","did":0,"uri":0},
+        {"do":"has","did":0,"uri":0,"is":true},
+        {"do":"bump","did":0,"uri":3,"every":"3fe0000000000000","count":0,"fire":false},
+        {"do":"bump","did":2,"uri":1,"every":"fff0000000000000","count":0,"fire":false},
+        {"do":"bump","did":0,"uri":0,"every":"fff0000000000000","count":1,"fire":true},
+        {"do":"bump","did":0,"uri":0,"every":"3fe0000000000000","count":2,"fire":true},
+        {"do":"has","did":2,"uri":1,"is":false},
+        {"do":"fired","did":2,"uri":3,"event":"record","is":false}
+      ],
+      "left": {
+        "tracker-share-did:plc:mira": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":8},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":true,\"at://did:plc:me/to.atpota.tracker.list/read1\":true},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.number/run1::goal\":true,\"at://did:plc:me/to.atpota.tracker.list/read1::streak-7\":true}}",
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.list/read1\":1,\"at://did:plc:me/to.atpota.tracker.number/run1\":2},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":true}}"
+      }
+    },
+    {
+      "name": "drawn 63",
+      "stored": {
+        "tracker-share-did:plc:mira": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":1}}"
+      },
+      "steps": [
+        {"do":"bump","did":0,"uri":2,"every":"bff0000000000000","count":1,"fire":true},
+        {"do":"has","did":0,"uri":2,"is":false},
+        {"do":"mark","did":0,"uri":1},
+        {"do":"fired","did":0,"uri":0,"event":"streak-7","is":false}
+      ],
+      "left": {
+        "tracker-share-did:plc:mira": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":1}}",
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/water1\":1},\"posted\":{\"at://did:plc:me/to.atpota.tracker.list/read1\":true}}"
+      }
+    },
+    {
+      "name": "drawn 64",
+      "stored": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":8},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":true,\"at://did:plc:me/to.atpota.tracker.list/read1\":true},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.number/run1::goal\":true,\"at://did:plc:me/to.atpota.tracker.list/read1::streak-7\":true}}",
+        "tracker-share-did:plc:mira": ""
+      },
+      "steps": [
+        {"do":"has","did":0,"uri":0,"is":true},
+        {"do":"bump","did":2,"uri":0,"every":"4000000000000000","count":0,"fire":false},
+        {"do":"mark","did":0,"uri":1},
+        {"do":"has","did":2,"uri":3,"is":false},
+        {"do":"bump","did":2,"uri":1,"every":"4340000000000000","count":0,"fire":false},
+        {"do":"latch","did":1,"uri":0,"event":"goal"},
+        {"do":"bump","did":1,"uri":2,"every":"4007333333333333","count":1,"fire":false},
+        {"do":"bump","did":1,"uri":3,"every":"4000000000000000","count":0,"fire":false},
+        {"do":"latch","did":2,"uri":3,"event":"record"},
+        {"do":"mark","did":0,"uri":0},
+        {"do":"fired","did":2,"uri":3,"event":"streak-7","is":false},
+        {"do":"bump","did":0,"uri":0,"every":"4000000000000000","count":9,"fire":false},
+        {"do":"has","did":2,"uri":0,"is":false},
+        {"do":"fired","did":0,"uri":3,"event":"","is":false}
+      ],
+      "left": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":9},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":true,\"at://did:plc:me/to.atpota.tracker.list/read1\":true},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.number/run1::goal\":true,\"at://did:plc:me/to.atpota.tracker.list/read1::streak-7\":true}}",
+        "tracker-share-did:plc:mira": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/water1\":1},\"posted\":{},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.number/run1::goal\":true}}"
+      }
+    },
+    {
+      "name": "drawn 65",
+      "stored": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":2},\"posted\":{}}",
+        "tracker-share-did:plc:mira": "{\"counts\":"
+      },
+      "steps": [
+        {"do":"fired","did":2,"uri":1,"event":"streak-30","is":false},
+        {"do":"bump","did":0,"uri":3,"every":"4008000000000000","count":0,"fire":false},
+        {"do":"bump","did":0,"uri":0,"every":"7ff8000000000000","count":3,"fire":true},
+        {"do":"mark","did":1,"uri":0}
+      ],
+      "left": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":3},\"posted\":{}}",
+        "tracker-share-did:plc:mira": "{\"counts\":{},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":true}}"
+      }
+    },
+    {
+      "name": "drawn 66",
+      "stored": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":2999999},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":false,\"at://did:plc:me/to.atpota.tracker.list/read1\":0,\"at://did:plc:me/to.atpota.tracker.number/water1\":\"yes\"},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.number/run1::goal\":null,\"at://did:plc:me/to.atpota.tracker.number/run1::record\":1}}",
+        "tracker-share-did:plc:mira": "{\"counts\":{},\"posted\":{},\"version\":2,\"note\":{\"kept\":[\"as\",\"it\",\"is\"]}}"
+      },
+      "steps": [
+        {"do":"bump","did":1,"uri":2,"every":"8000000000000000","count":1,"fire":true},
+        {"do":"bump","did":0,"uri":3,"every":"8000000000000000","count":0,"fire":false},
+        {"do":"mark","did":1,"uri":3},
+        {"do":"has","did":0,"uri":0,"is":false},
+        {"do":"latch","did":0,"uri":0,"event":"streak-30"},
+        {"do":"bump","did":2,"uri":1,"every":"bff0000000000000","count":0,"fire":false},
+        {"do":"bump","did":0,"uri":0,"every":"4014000000000000","count":3000000,"fire":true},
+        {"do":"bump","did":0,"uri":1,"every":"7ff8000000000000","count":1,"fire":true},
+        {"do":"has","did":0,"uri":1,"is":false},
+        {"do":"fired","did":2,"uri":2,"event":"","is":false},
+        {"do":"latch","did":0,"uri":0,"event":""},
+        {"do":"bump","did":0,"uri":0,"every":"3ff8000000000000","count":3000001,"fire":true}
+      ],
+      "left": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":3000001,\"at://did:plc:me/to.atpota.tracker.list/read1\":1},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":false,\"at://did:plc:me/to.atpota.tracker.list/read1\":0,\"at://did:plc:me/to.atpota.tracker.number/water1\":\"yes\"},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.number/run1::goal\":null,\"at://did:plc:me/to.atpota.tracker.number/run1::record\":1,\"at://did:plc:me/to.atpota.tracker.number/run1::streak-30\":true,\"at://did:plc:me/to.atpota.tracker.number/run1::\":true}}",
+        "tracker-share-did:plc:mira": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/water1\":1},\"posted\":{},\"version\":2,\"note\":{\"kept\":[\"as\",\"it\",\"is\"]}}"
+      }
+    },
+    {
+      "name": "drawn 67",
+      "stored": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":5,\"at://did:plc:me/to.atpota.tracker.list/read1\":1},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":true}}"
+      },
+      "steps": [
+        {"do":"bump","did":1,"uri":2,"every":"3ff0000000000000","count":1,"fire":true},
+        {"do":"mark","did":0,"uri":3},
+        {"do":"fired","did":0,"uri":0,"event":"record","is":false},
+        {"do":"bump","did":0,"uri":0,"every":"4007333333333333","count":6,"fire":true},
+        {"do":"fired","did":0,"uri":2,"event":"streak-7","is":false}
+      ],
+      "left": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":6,\"at://did:plc:me/to.atpota.tracker.list/read1\":1},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":true}}",
+        "tracker-share-did:plc:mira": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/water1\":1},\"posted\":{}}"
+      }
+    },
+    {
+      "name": "drawn 68",
+      "stored": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":1}}",
+        "tracker-share-did:plc:mira": "{\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":true},\"counts\":{\"at://did:plc:me/to.atpota.tracker.list/read1\":3},\"milestones\":{}}"
+      },
+      "steps": [
+        {"do":"bump","did":0,"uri":3,"every":"4007333333333333","count":0,"fire":false},
+        {"do":"bump","did":2,"uri":0,"every":"4340000000000000","count":0,"fire":false},
+        {"do":"latch","did":0,"uri":1,"event":""},
+        {"do":"fired","did":1,"uri":2,"event":"","is":false},
+        {"do":"bump","did":2,"uri":0,"every":"3fe0000000000000","count":0,"fire":false},
+        {"do":"bump","did":0,"uri":2,"every":"8000000000000000","count":1,"fire":true},
+        {"do":"latch","did":2,"uri":0,"event":"record"},
+        {"do":"bump","did":0,"uri":1,"every":"bff0000000000000","count":1,"fire":true},
+        {"do":"fired","did":1,"uri":0,"event":"streak-30","is":false}
+      ],
+      "left": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":1,\"at://did:plc:me/to.atpota.tracker.number/water1\":1,\"at://did:plc:me/to.atpota.tracker.list/read1\":1},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.list/read1::\":true}}",
+        "tracker-share-did:plc:mira": "{\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":true},\"counts\":{\"at://did:plc:me/to.atpota.tracker.list/read1\":3},\"milestones\":{}}"
+      }
+    },
+    {
+      "name": "drawn 69",
+      "stored": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":2},\"posted\":{}}",
+        "tracker-share-did:plc:mira": "{\"counts\":"
+      },
+      "steps": [
+        {"do":"bump","did":0,"uri":0,"every":"bff0000000000000","count":3,"fire":true},
+        {"do":"fired","did":0,"uri":1,"event":"","is":false},
+        {"do":"bump","did":0,"uri":0,"every":"4008000000000000","count":4,"fire":false},
+        {"do":"mark","did":2,"uri":2},
+        {"do":"bump","did":0,"uri":0,"every":"8000000000000000","count":5,"fire":true},
+        {"do":"bump","did":0,"uri":2,"count":1,"fire":true},
+        {"do":"has","did":0,"uri":2,"is":false},
+        {"do":"bump","did":0,"uri":3,"every":"4000000000000000","count":0,"fire":false},
+        {"do":"latch","did":0,"uri":3,"event":""}
+      ],
+      "left": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":5,\"at://did:plc:me/to.atpota.tracker.number/water1\":1},\"posted\":{}}",
+        "tracker-share-did:plc:mira": "{\"counts\":"
+      }
+    },
+    {
+      "name": "drawn 70",
+      "stored": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":1}}",
+        "tracker-share-did:plc:mira": "{\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":true},\"counts\":{\"at://did:plc:me/to.atpota.tracker.list/read1\":3},\"milestones\":{}}"
+      },
+      "steps": [
+        {"do":"mark","did":0,"uri":1},
+        {"do":"fired","did":0,"uri":0,"event":"","is":false},
+        {"do":"fired","did":0,"uri":0,"event":"streak-30","is":false},
+        {"do":"latch","did":2,"uri":0,"event":"streak-7"},
+        {"do":"latch","did":0,"uri":2,"event":"streak-7"},
+        {"do":"mark","did":2,"uri":3},
+        {"do":"bump","did":1,"uri":0,"every":"3ff0000000000000","count":1,"fire":true},
+        {"do":"bump","did":0,"uri":0,"every":"4007333333333333","count":2,"fire":true},
+        {"do":"fired","did":1,"uri":1,"event":"","is":false},
+        {"do":"has","did":0,"uri":0,"is":false},
+        {"do":"bump","did":1,"uri":0,"every":"7ff8000000000000","count":2,"fire":true},
+        {"do":"bump","did":0,"uri":3,"every":"3fe0000000000000","count":0,"fire":false},
+        {"do":"bump","did":0,"uri":0,"count":3,"fire":true}
+      ],
+      "left": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":3},\"posted\":{\"at://did:plc:me/to.atpota.tracker.list/read1\":true},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.number/water1::streak-7\":true}}",
+        "tracker-share-did:plc:mira": "{\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":true},\"counts\":{\"at://did:plc:me/to.atpota.tracker.list/read1\":3,\"at://did:plc:me/to.atpota.tracker.number/run1\":2},\"milestones\":{}}"
+      }
+    },
+    {
+      "name": "drawn 71",
+      "stored": {},
+      "steps": [
+        {"do":"fired","did":0,"uri":3,"event":"goal","is":false},
+        {"do":"bump","did":2,"uri":1,"count":0,"fire":false},
+        {"do":"has","did":0,"uri":1,"is":false},
+        {"do":"has","did":0,"uri":3,"is":false},
+        {"do":"latch","did":1,"uri":0,"event":"record"},
+        {"do":"bump","did":1,"uri":3,"every":"4000000000000000","count":0,"fire":false},
+        {"do":"bump","did":2,"uri":0,"every":"c004000000000000","count":0,"fire":false}
+      ],
+      "left": {
+        "tracker-share-did:plc:mira": "{\"counts\":{},\"posted\":{},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.number/run1::record\":true}}"
+      }
+    },
+    {
+      "name": "drawn 72",
+      "stored": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":5,\"at://did:plc:me/to.atpota.tracker.list/read1\":1},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":true}}",
+        "tracker-share-did:plc:mira": "{\"counts\":{},\"posted\":{},\"version\":2,\"note\":{\"kept\":[\"as\",\"it\",\"is\"]}}"
+      },
+      "steps": [
+        {"do":"mark","did":2,"uri":0},
+        {"do":"mark","did":1,"uri":2},
+        {"do":"bump","did":0,"uri":1,"every":"8000000000000000","count":2,"fire":true},
+        {"do":"mark","did":1,"uri":1},
+        {"do":"fired","did":1,"uri":0,"event":"goal","is":false},
+        {"do":"bump","did":2,"uri":3,"every":"3ff0000000000000","count":0,"fire":false},
+        {"do":"fired","did":0,"uri":0,"event":"streak-30","is":false},
+        {"do":"has","did":1,"uri":3,"is":false},
+        {"do":"latch","did":0,"uri":0,"event":"streak-7"},
+        {"do":"has","did":0,"uri":3,"is":false},
+        {"do":"has","did":0,"uri":1,"is":false},
+        {"do":"has","did":0,"uri":3,"is":false},
+        {"do":"latch","did":0,"uri":2,"event":"goal"}
+      ],
+      "left": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":5,\"at://did:plc:me/to.atpota.tracker.list/read1\":2},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":true},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.number/run1::streak-7\":true,\"at://did:plc:me/to.atpota.tracker.number/water1::goal\":true}}",
+        "tracker-share-did:plc:mira": "{\"counts\":{},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/water1\":true,\"at://did:plc:me/to.atpota.tracker.list/read1\":true},\"version\":2,\"note\":{\"kept\":[\"as\",\"it\",\"is\"]}}"
+      }
+    },
+    {
+      "name": "drawn 73",
+      "stored": {
+        "tracker-share-did:plc:mira": "{\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":true},\"counts\":{\"at://did:plc:me/to.atpota.tracker.list/read1\":3},\"milestones\":{}}"
+      },
+      "steps": [
+        {"do":"has","did":0,"uri":0,"is":false},
+        {"do":"fired","did":0,"uri":0,"event":"streak-30","is":false},
+        {"do":"bump","did":0,"uri":0,"every":"4000000000000000","count":1,"fire":false},
+        {"do":"latch","did":2,"uri":0,"event":"record"},
+        {"do":"bump","did":0,"uri":3,"every":"4000000000000000","count":0,"fire":false},
+        {"do":"latch","did":0,"uri":1,"event":""}
+      ],
+      "left": {
+        "tracker-share-did:plc:mira": "{\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":true},\"counts\":{\"at://did:plc:me/to.atpota.tracker.list/read1\":3},\"milestones\":{}}",
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":1},\"posted\":{},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.list/read1::\":true}}"
+      }
+    },
+    {
+      "name": "drawn 74",
+      "stored": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":8},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":true,\"at://did:plc:me/to.atpota.tracker.list/read1\":true},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.number/run1::goal\":true,\"at://did:plc:me/to.atpota.tracker.list/read1::streak-7\":true}}",
+        "tracker-share-did:plc:mira": "{\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":true},\"counts\":{\"at://did:plc:me/to.atpota.tracker.list/read1\":3},\"milestones\":{}}"
+      },
+      "steps": [
+        {"do":"fired","did":1,"uri":3,"event":"streak-30","is":false},
+        {"do":"mark","did":0,"uri":0},
+        {"do":"bump","did":0,"uri":1,"every":"41cdcd6500000000","count":1,"fire":false},
+        {"do":"bump","did":0,"uri":3,"every":"4008000000000000","count":0,"fire":false},
+        {"do":"fired","did":2,"uri":1,"event":"record","is":false},
+        {"do":"mark","did":1,"uri":1},
+        {"do":"fired","did":1,"uri":0,"event":"streak-30","is":false},
+        {"do":"latch","did":0,"uri":3,"event":"streak-30"},
+        {"do":"has","did":1,"uri":0,"is":true},
+        {"do":"bump","did":0,"uri":0,"every":"7ff8000000000000","count":9,"fire":true},
+        {"do":"bump","did":1,"uri":0,"every":"4000000000000000","count":1,"fire":false},
+        {"do":"mark","did":0,"uri":0},
+        {"do":"has","did":0,"uri":1,"is":true}
+      ],
+      "left": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":9,\"at://did:plc:me/to.atpota.tracker.list/read1\":1},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":true,\"at://did:plc:me/to.atpota.tracker.list/read1\":true},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.number/run1::goal\":true,\"at://did:plc:me/to.atpota.tracker.list/read1::streak-7\":true}}",
+        "tracker-share-did:plc:mira": "{\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":true,\"at://did:plc:me/to.atpota.tracker.list/read1\":true},\"counts\":{\"at://did:plc:me/to.atpota.tracker.list/read1\":3,\"at://did:plc:me/to.atpota.tracker.number/run1\":1},\"milestones\":{}}"
+      }
+    },
+    {
+      "name": "drawn 75",
+      "stored": {
+        "tracker-share-did:plc:me": "not json",
+        "tracker-share-did:plc:mira": ""
+      },
+      "steps": [
+        {"do":"fired","did":1,"uri":0,"event":"streak-30","is":false},
+        {"do":"mark","did":0,"uri":0},
+        {"do":"has","did":0,"uri":1,"is":false},
+        {"do":"mark","did":0,"uri":2},
+        {"do":"latch","did":2,"uri":3,"event":"streak-7"},
+        {"do":"latch","did":0,"uri":0,"event":""}
+      ],
+      "left": {
+        "tracker-share-did:plc:me": "{\"counts\":{},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":true,\"at://did:plc:me/to.atpota.tracker.number/water1\":true},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.number/run1::\":true}}",
+        "tracker-share-did:plc:mira": ""
+      }
+    },
+    {
+      "name": "drawn 76",
+      "stored": {
+        "tracker-share-did:plc:me": "not json",
+        "tracker-share-did:plc:mira": "{\"counts\":{},\"posted\":{},\"version\":2,\"note\":{\"kept\":[\"as\",\"it\",\"is\"]}}"
+      },
+      "steps": [
+        {"do":"bump","did":1,"uri":0,"every":"4340000000000000","count":1,"fire":false},
+        {"do":"bump","did":2,"uri":2,"every":"4008000000000000","count":0,"fire":false},
+        {"do":"bump","did":0,"uri":1,"every":"3fe0000000000000","count":1,"fire":true},
+        {"do":"bump","did":0,"uri":0,"every":"7ff8000000000000","count":1,"fire":true},
+        {"do":"latch","did":0,"uri":2,"event":"streak-7"},
+        {"do":"mark","did":0,"uri":0},
+        {"do":"bump","did":0,"uri":3,"every":"41cdcd6500000000","count":0,"fire":false},
+        {"do":"has","did":0,"uri":1,"is":false}
+      ],
+      "left": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.list/read1\":1,\"at://did:plc:me/to.atpota.tracker.number/run1\":1},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":true},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.number/water1::streak-7\":true}}",
+        "tracker-share-did:plc:mira": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":1},\"posted\":{},\"version\":2,\"note\":{\"kept\":[\"as\",\"it\",\"is\"]}}"
+      }
+    },
+    {
+      "name": "drawn 77",
+      "stored": {
+        "tracker-share-did:plc:mira": "{\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":true},\"counts\":{\"at://did:plc:me/to.atpota.tracker.list/read1\":3},\"milestones\":{}}"
+      },
+      "steps": [
+        {"do":"fired","did":0,"uri":3,"event":"record","is":false},
+        {"do":"bump","did":0,"uri":2,"every":"4000000000000000","count":1,"fire":false},
+        {"do":"latch","did":0,"uri":1,"event":"streak-7"},
+        {"do":"mark","did":0,"uri":2},
+        {"do":"latch","did":2,"uri":0,"event":"streak-7"},
+        {"do":"bump","did":1,"uri":2,"count":1,"fire":true},
+        {"do":"latch","did":2,"uri":1,"event":""},
+        {"do":"fired","did":2,"uri":0,"event":"streak-7","is":false},
+        {"do":"mark","did":0,"uri":0},
+        {"do":"bump","did":0,"uri":3,"every":"41cdcd6500000000","count":0,"fire":false},
+        {"do":"bump","did":0,"uri":2,"every":"4000000000000000","count":2,"fire":true},
+        {"do":"mark","did":0,"uri":2},
+        {"do":"bump","did":0,"uri":3,"every":"bff0000000000000","count":0,"fire":false}
+      ],
+      "left": {
+        "tracker-share-did:plc:mira": "{\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":true},\"counts\":{\"at://did:plc:me/to.atpota.tracker.list/read1\":3,\"at://did:plc:me/to.atpota.tracker.number/water1\":1},\"milestones\":{}}",
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/water1\":2},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/water1\":true,\"at://did:plc:me/to.atpota.tracker.number/run1\":true},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.list/read1::streak-7\":true}}"
+      }
+    },
+    {
+      "name": "drawn 78",
+      "stored": {
+        "tracker-share-did:plc:mira": "not json"
+      },
+      "steps": [
+        {"do":"bump","did":2,"uri":2,"every":"4008000000000000","count":0,"fire":false},
+        {"do":"latch","did":0,"uri":2,"event":"streak-7"},
+        {"do":"bump","did":0,"uri":0,"count":1,"fire":true},
+        {"do":"latch","did":0,"uri":3,"event":""},
+        {"do":"has","did":0,"uri":0,"is":false},
+        {"do":"bump","did":0,"uri":1,"every":"8000000000000000","count":1,"fire":true},
+        {"do":"latch","did":0,"uri":0,"event":"streak-7"}
+      ],
+      "left": {
+        "tracker-share-did:plc:mira": "not json",
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":1,\"at://did:plc:me/to.atpota.tracker.list/read1\":1},\"posted\":{},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.number/water1::streak-7\":true,\"at://did:plc:me/to.atpota.tracker.number/run1::streak-7\":true}}"
+      }
+    },
+    {
+      "name": "drawn 79",
+      "stored": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":2999999},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":false,\"at://did:plc:me/to.atpota.tracker.list/read1\":0,\"at://did:plc:me/to.atpota.tracker.number/water1\":\"yes\"},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.number/run1::goal\":null,\"at://did:plc:me/to.atpota.tracker.number/run1::record\":1}}",
+        "tracker-share-did:plc:mira": "not json"
+      },
+      "steps": [
+        {"do":"mark","did":2,"uri":2},
+        {"do":"bump","did":0,"uri":0,"count":3000000,"fire":true},
+        {"do":"fired","did":2,"uri":1,"event":"","is":false},
+        {"do":"latch","did":2,"uri":1,"event":"streak-30"},
+        {"do":"bump","did":0,"uri":3,"every":"bff0000000000000","count":0,"fire":false},
+        {"do":"fired","did":1,"uri":1,"event":"streak-30","is":false},
+        {"do":"latch","did":0,"uri":1,"event":"streak-30"},
+        {"do":"fired","did":2,"uri":1,"event":"","is":false},
+        {"do":"has","did":0,"uri":3,"is":false},
+        {"do":"mark","did":0,"uri":1},
+        {"do":"bump","did":2,"uri":0,"every":"3ff8000000000000","count":0,"fire":false},
+        {"do":"fired","did":1,"uri":2,"event":"record","is":false}
+      ],
+      "left": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":3000000},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":false,\"at://did:plc:me/to.atpota.tracker.list/read1\":true,\"at://did:plc:me/to.atpota.tracker.number/water1\":\"yes\"},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.number/run1::goal\":null,\"at://did:plc:me/to.atpota.tracker.number/run1::record\":1,\"at://did:plc:me/to.atpota.tracker.list/read1::streak-30\":true}}",
+        "tracker-share-did:plc:mira": "not json"
+      }
+    },
+    {
+      "name": "drawn 80",
+      "stored": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":5,\"at://did:plc:me/to.atpota.tracker.list/read1\":1},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":true}}",
+        "tracker-share-did:plc:mira": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":1}}"
+      },
+      "steps": [
+        {"do":"fired","did":0,"uri":1,"event":"","is":false},
+        {"do":"bump","did":0,"uri":0,"every":"bff0000000000000","count":6,"fire":true},
+        {"do":"bump","did":0,"uri":0,"every":"7ff0000000000000","count":7,"fire":false},
+        {"do":"bump","did":0,"uri":2,"every":"4340000000000000","count":1,"fire":false},
+        {"do":"has","did":1,"uri":1,"is":false},
+        {"do":"bump","did":0,"uri":2,"count":2,"fire":true},
+        {"do":"fired","did":1,"uri":0,"event":"streak-7","is":false},
+        {"do":"bump","did":0,"uri":0,"every":"8000000000000000","count":8,"fire":true},
+        {"do":"has","did":0,"uri":0,"is":true},
+        {"do":"latch","did":0,"uri":1,"event":"streak-7"},
+        {"do":"bump","did":2,"uri":1,"every":"4008000000000000","count":0,"fire":false}
+      ],
+      "left": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":8,\"at://did:plc:me/to.atpota.tracker.list/read1\":1,\"at://did:plc:me/to.atpota.tracker.number/water1\":2},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":true},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.list/read1::streak-7\":true}}",
+        "tracker-share-did:plc:mira": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":1}}"
+      }
+    },
+    {
+      "name": "drawn 81",
+      "stored": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":2999999},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":false,\"at://did:plc:me/to.atpota.tracker.list/read1\":0,\"at://did:plc:me/to.atpota.tracker.number/water1\":\"yes\"},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.number/run1::goal\":null,\"at://did:plc:me/to.atpota.tracker.number/run1::record\":1}}"
+      },
+      "steps": [
+        {"do":"has","did":2,"uri":0,"is":false},
+        {"do":"bump","did":1,"uri":3,"every":"3fe0000000000000","count":0,"fire":false},
+        {"do":"has","did":0,"uri":2,"is":true},
+        {"do":"has","did":0,"uri":1,"is":false},
+        {"do":"latch","did":1,"uri":0,"event":"streak-7"},
+        {"do":"bump","did":1,"uri":1,"count":1,"fire":true},
+        {"do":"latch","did":0,"uri":0,"event":""},
+        {"do":"bump","did":1,"uri":3,"every":"41cdcd6500000000","count":0,"fire":false},
+        {"do":"has","did":0,"uri":3,"is":false},
+        {"do":"bump","did":0,"uri":0,"count":3000000,"fire":true},
+        {"do":"bump","did":0,"uri":1,"every":"bff0000000000000","count":1,"fire":true},
+        {"do":"bump","did":0,"uri":0,"every":"4014000000000000","count":3000001,"fire":false},
+        {"do":"has","did":0,"uri":2,"is":true}
+      ],
+      "left": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":3000001,\"at://did:plc:me/to.atpota.tracker.list/read1\":1},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":false,\"at://did:plc:me/to.atpota.tracker.list/read1\":0,\"at://did:plc:me/to.atpota.tracker.number/water1\":\"yes\"},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.number/run1::goal\":null,\"at://did:plc:me/to.atpota.tracker.number/run1::record\":1,\"at://did:plc:me/to.atpota.tracker.number/run1::\":true}}",
+        "tracker-share-did:plc:mira": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.list/read1\":1},\"posted\":{},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.number/run1::streak-7\":true}}"
+      }
+    },
+    {
+      "name": "drawn 82",
+      "stored": {
+        "tracker-share-did:plc:me": "",
+        "tracker-share-did:plc:mira": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":1}}"
+      },
+      "steps": [
+        {"do":"bump","did":2,"uri":0,"every":"3ff8000000000000","count":0,"fire":false},
+        {"do":"bump","did":0,"uri":0,"every":"4008000000000000","count":1,"fire":false},
+        {"do":"mark","did":0,"uri":1},
+        {"do":"mark","did":0,"uri":3},
+        {"do":"bump","did":1,"uri":2,"every":"4000000000000000","count":1,"fire":false},
+        {"do":"bump","did":0,"uri":1,"every":"4008000000000000","count":1,"fire":false},
+        {"do":"fired","did":2,"uri":1,"event":"streak-7","is":false},
+        {"do":"bump","did":0,"uri":1,"every":"bff0000000000000","count":2,"fire":true},
+        {"do":"has","did":1,"uri":0,"is":false},
+        {"do":"bump","did":2,"uri":2,"every":"bff0000000000000","count":0,"fire":false},
+        {"do":"mark","did":0,"uri":0},
+        {"do":"bump","did":0,"uri":0,"every":"bff0000000000000","count":2,"fire":true},
+        {"do":"bump","did":0,"uri":3,"every":"3ff0000000000000","count":0,"fire":false},
+        {"do":"has","did":1,"uri":0,"is":false}
+      ],
+      "left": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":2,\"at://did:plc:me/to.atpota.tracker.list/read1\":2},\"posted\":{\"at://did:plc:me/to.atpota.tracker.list/read1\":true,\"at://did:plc:me/to.atpota.tracker.number/run1\":true}}",
+        "tracker-share-did:plc:mira": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":1,\"at://did:plc:me/to.atpota.tracker.number/water1\":1}}"
+      }
+    },
+    {
+      "name": "drawn 83",
+      "stored": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":0,\"at://did:plc:me/to.atpota.tracker.list/read1\":-1,\"at://did:plc:me/to.atpota.tracker.number/water1\":-4},\"posted\":{}}"
+      },
+      "steps": [
+        {"do":"bump","did":2,"uri":2,"every":"4000000000000000","count":0,"fire":false},
+        {"do":"bump","did":2,"uri":2,"every":"4008000000000000","count":0,"fire":false},
+        {"do":"has","did":1,"uri":0,"is":false},
+        {"do":"latch","did":1,"uri":1,"event":"goal"},
+        {"do":"has","did":1,"uri":0,"is":false},
+        {"do":"fired","did":1,"uri":0,"event":"record","is":false}
+      ],
+      "left": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":0,\"at://did:plc:me/to.atpota.tracker.list/read1\":-1,\"at://did:plc:me/to.atpota.tracker.number/water1\":-4},\"posted\":{}}",
+        "tracker-share-did:plc:mira": "{\"counts\":{},\"posted\":{},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.list/read1::goal\":true}}"
+      }
+    },
+    {
+      "name": "drawn 84",
+      "stored": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":2},\"posted\":{}}"
+      },
+      "steps": [
+        {"do":"mark","did":0,"uri":0},
+        {"do":"bump","did":0,"uri":0,"every":"3ff0000000000000","count":3,"fire":true},
+        {"do":"has","did":0,"uri":0,"is":true},
+        {"do":"bump","did":0,"uri":0,"every":"4000000000000000","count":4,"fire":true},
+        {"do":"has","did":0,"uri":1,"is":false},
+        {"do":"has","did":1,"uri":0,"is":false},
+        {"do":"latch","did":0,"uri":2,"event":"streak-30"},
+        {"do":"fired","did":2,"uri":1,"event":"goal","is":false},
+        {"do":"bump","did":1,"uri":3,"every":"8000000000000000","count":0,"fire":false},
+        {"do":"mark","did":1,"uri":1},
+        {"do":"latch","did":0,"uri":0,"event":"goal"},
+        {"do":"fired","did":2,"uri":0,"event":"","is":false},
+        {"do":"latch","did":2,"uri":3,"event":"goal"}
+      ],
+      "left": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":4},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":true},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.number/water1::streak-30\":true,\"at://did:plc:me/to.atpota.tracker.number/run1::goal\":true}}",
+        "tracker-share-did:plc:mira": "{\"counts\":{},\"posted\":{\"at://did:plc:me/to.atpota.tracker.list/read1\":true}}"
+      }
+    },
+    {
+      "name": "drawn 85",
+      "stored": {
+        "tracker-share-did:plc:me": "{\"counts\":",
+        "tracker-share-did:plc:mira": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":5,\"at://did:plc:me/to.atpota.tracker.list/read1\":1},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":true}}"
+      },
+      "steps": [
+        {"do":"mark","did":0,"uri":3},
+        {"do":"bump","did":0,"uri":2,"every":"4340000000000000","count":1,"fire":false},
+        {"do":"mark","did":0,"uri":1},
+        {"do":"mark","did":1,"uri":2},
+        {"do":"has","did":2,"uri":3,"is":false},
+        {"do":"mark","did":2,"uri":0},
+        {"do":"has","did":0,"uri":1,"is":true},
+        {"do":"bump","did":0,"uri":1,"every":"4340000000000000","count":1,"fire":false},
+        {"do":"mark","did":0,"uri":0},
+        {"do":"bump","did":0,"uri":0,"every":"4340000000000000","count":1,"fire":false},
+        {"do":"mark","did":0,"uri":2},
+        {"do":"bump","did":1,"uri":2,"every":"8000000000000000","count":1,"fire":true},
+        {"do":"bump","did":0,"uri":1,"every":"3fe0000000000000","count":2,"fire":true}
+      ],
+      "left": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/water1\":1,\"at://did:plc:me/to.atpota.tracker.list/read1\":2,\"at://did:plc:me/to.atpota.tracker.number/run1\":1},\"posted\":{\"at://did:plc:me/to.atpota.tracker.list/read1\":true,\"at://did:plc:me/to.atpota.tracker.number/run1\":true,\"at://did:plc:me/to.atpota.tracker.number/water1\":true}}",
+        "tracker-share-did:plc:mira": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":5,\"at://did:plc:me/to.atpota.tracker.list/read1\":1,\"at://did:plc:me/to.atpota.tracker.number/water1\":1},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":true,\"at://did:plc:me/to.atpota.tracker.number/water1\":true}}"
+      }
+    },
+    {
+      "name": "drawn 86",
+      "stored": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":2999999},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":false,\"at://did:plc:me/to.atpota.tracker.list/read1\":0,\"at://did:plc:me/to.atpota.tracker.number/water1\":\"yes\"},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.number/run1::goal\":null,\"at://did:plc:me/to.atpota.tracker.number/run1::record\":1}}",
+        "tracker-share-did:plc:mira": "{\"counts\":"
+      },
+      "steps": [
+        {"do":"has","did":1,"uri":0,"is":false},
+        {"do":"bump","did":0,"uri":0,"every":"fff0000000000000","count":3000000,"fire":true},
+        {"do":"bump","did":2,"uri":1,"every":"4008000000000000","count":0,"fire":false},
+        {"do":"bump","did":2,"uri":3,"every":"3fe0000000000000","count":0,"fire":false},
+        {"do":"bump","did":1,"uri":0,"every":"bff0000000000000","count":1,"fire":true},
+        {"do":"bump","did":0,"uri":0,"every":"bff0000000000000","count":3000001,"fire":true},
+        {"do":"bump","did":1,"uri":1,"every":"7ff8000000000000","count":1,"fire":true},
+        {"do":"fired","did":1,"uri":0,"event":"","is":false}
+      ],
+      "left": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":3000001},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":false,\"at://did:plc:me/to.atpota.tracker.list/read1\":0,\"at://did:plc:me/to.atpota.tracker.number/water1\":\"yes\"},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.number/run1::goal\":null,\"at://did:plc:me/to.atpota.tracker.number/run1::record\":1}}",
+        "tracker-share-did:plc:mira": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":1,\"at://did:plc:me/to.atpota.tracker.list/read1\":1},\"posted\":{}}"
+      }
+    },
+    {
+      "name": "drawn 87",
+      "stored": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":2999999},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":false,\"at://did:plc:me/to.atpota.tracker.list/read1\":0,\"at://did:plc:me/to.atpota.tracker.number/water1\":\"yes\"},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.number/run1::goal\":null,\"at://did:plc:me/to.atpota.tracker.number/run1::record\":1}}"
+      },
+      "steps": [
+        {"do":"mark","did":0,"uri":3},
+        {"do":"bump","did":1,"uri":2,"every":"4000000000000000","count":1,"fire":false},
+        {"do":"bump","did":0,"uri":1,"every":"0000000000000000","count":1,"fire":true},
+        {"do":"bump","did":2,"uri":0,"count":0,"fire":false}
+      ],
+      "left": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":2999999,\"at://did:plc:me/to.atpota.tracker.list/read1\":1},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":false,\"at://did:plc:me/to.atpota.tracker.list/read1\":0,\"at://did:plc:me/to.atpota.tracker.number/water1\":\"yes\"},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.number/run1::goal\":null,\"at://did:plc:me/to.atpota.tracker.number/run1::record\":1}}",
+        "tracker-share-did:plc:mira": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/water1\":1},\"posted\":{}}"
+      }
+    },
+    {
+      "name": "drawn 88",
+      "stored": {
+        "tracker-share-did:plc:mira": "not json"
+      },
+      "steps": [
+        {"do":"bump","did":0,"uri":3,"every":"3ff8000000000000","count":0,"fire":false},
+        {"do":"bump","did":1,"uri":2,"every":"0000000000000000","count":1,"fire":true},
+        {"do":"bump","did":1,"uri":0,"every":"41cdcd6500000000","count":1,"fire":false},
+        {"do":"fired","did":2,"uri":0,"event":"streak-30","is":false},
+        {"do":"bump","did":0,"uri":2,"every":"7ff8000000000000","count":1,"fire":true},
+        {"do":"bump","did":1,"uri":0,"count":2,"fire":true},
+        {"do":"fired","did":0,"uri":0,"event":"","is":false},
+        {"do":"bump","did":0,"uri":3,"every":"3ff0000000000000","count":0,"fire":false},
+        {"do":"has","did":2,"uri":0,"is":false},
+        {"do":"has","did":1,"uri":3,"is":false},
+        {"do":"mark","did":0,"uri":2},
+        {"do":"latch","did":0,"uri":0,"event":"goal"},
+        {"do":"bump","did":0,"uri":2,"every":"0000000000000000","count":2,"fire":true},
+        {"do":"bump","did":0,"uri":2,"every":"4340000000000000","count":3,"fire":false}
+      ],
+      "left": {
+        "tracker-share-did:plc:mira": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/water1\":1,\"at://did:plc:me/to.atpota.tracker.number/run1\":2},\"posted\":{}}",
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/water1\":3},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/water1\":true},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.number/run1::goal\":true}}"
+      }
+    },
+    {
+      "name": "drawn 89",
+      "stored": {
+        "tracker-share-did:plc:me": "not json"
+      },
+      "steps": [
+        {"do":"fired","did":2,"uri":3,"event":"streak-30","is":false},
+        {"do":"has","did":0,"uri":1,"is":false},
+        {"do":"bump","did":0,"uri":1,"every":"7ff8000000000000","count":1,"fire":true},
+        {"do":"fired","did":2,"uri":0,"event":"record","is":false},
+        {"do":"fired","did":0,"uri":0,"event":"record","is":false},
+        {"do":"mark","did":1,"uri":0},
+        {"do":"fired","did":0,"uri":3,"event":"","is":false},
+        {"do":"latch","did":0,"uri":0,"event":""},
+        {"do":"fired","did":0,"uri":1,"event":"goal","is":false},
+        {"do":"latch","did":0,"uri":3,"event":"streak-7"},
+        {"do":"mark","did":2,"uri":0},
+        {"do":"bump","did":0,"uri":1,"every":"bff0000000000000","count":2,"fire":true}
+      ],
+      "left": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.list/read1\":2},\"posted\":{},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.number/run1::\":true}}",
+        "tracker-share-did:plc:mira": "{\"counts\":{},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":true}}"
+      }
+    },
+    {
+      "name": "drawn 90",
+      "stored": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":1}}",
+        "tracker-share-did:plc:mira": "{\"counts\":{},\"posted\":{},\"version\":2,\"note\":{\"kept\":[\"as\",\"it\",\"is\"]}}"
+      },
+      "steps": [
+        {"do":"bump","did":2,"uri":2,"every":"4008000000000000","count":0,"fire":false},
+        {"do":"bump","did":1,"uri":0,"every":"4008000000000000","count":1,"fire":false},
+        {"do":"latch","did":1,"uri":3,"event":"streak-7"},
+        {"do":"mark","did":0,"uri":0}
+      ],
+      "left": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":1},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":true}}",
+        "tracker-share-did:plc:mira": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":1},\"posted\":{},\"version\":2,\"note\":{\"kept\":[\"as\",\"it\",\"is\"]}}"
+      }
+    },
+    {
+      "name": "drawn 91",
+      "stored": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":8},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":true,\"at://did:plc:me/to.atpota.tracker.list/read1\":true},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.number/run1::goal\":true,\"at://did:plc:me/to.atpota.tracker.list/read1::streak-7\":true}}",
+        "tracker-share-did:plc:mira": "{\"counts\":{},\"posted\":{}}"
+      },
+      "steps": [
+        {"do":"has","did":0,"uri":2,"is":false},
+        {"do":"bump","did":0,"uri":3,"every":"bff0000000000000","count":0,"fire":false},
+        {"do":"bump","did":0,"uri":3,"every":"c004000000000000","count":0,"fire":false},
+        {"do":"latch","did":2,"uri":0,"event":"goal"},
+        {"do":"bump","did":0,"uri":1,"count":1,"fire":true},
+        {"do":"bump","did":1,"uri":0,"every":"4008000000000000","count":1,"fire":false},
+        {"do":"bump","did":1,"uri":3,"every":"3fe0000000000000","count":0,"fire":false},
+        {"do":"latch","did":0,"uri":0,"event":"streak-7"},
+        {"do":"bump","did":0,"uri":3,"every":"4008000000000000","count":0,"fire":false},
+        {"do":"fired","did":0,"uri":0,"event":"","is":false},
+        {"do":"fired","did":0,"uri":2,"event":"goal","is":false},
+        {"do":"bump","did":2,"uri":2,"every":"8000000000000000","count":0,"fire":false},
+        {"do":"bump","did":0,"uri":0,"every":"fff0000000000000","count":9,"fire":true},
+        {"do":"has","did":0,"uri":1,"is":true}
+      ],
+      "left": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":9,\"at://did:plc:me/to.atpota.tracker.list/read1\":1},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":true,\"at://did:plc:me/to.atpota.tracker.list/read1\":true},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.number/run1::goal\":true,\"at://did:plc:me/to.atpota.tracker.list/read1::streak-7\":true,\"at://did:plc:me/to.atpota.tracker.number/run1::streak-7\":true}}",
+        "tracker-share-did:plc:mira": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":1},\"posted\":{}}"
+      }
+    },
+    {
+      "name": "drawn 92",
+      "stored": {
+        "tracker-share-did:plc:me": "{\"counts\":{},\"posted\":{},\"version\":2,\"note\":{\"kept\":[\"as\",\"it\",\"is\"]}}",
+        "tracker-share-did:plc:mira": ""
+      },
+      "steps": [
+        {"do":"bump","did":0,"uri":0,"every":"4008000000000000","count":1,"fire":false},
+        {"do":"bump","did":0,"uri":1,"every":"8000000000000000","count":1,"fire":true},
+        {"do":"bump","did":0,"uri":3,"every":"3ff0000000000000","count":0,"fire":false},
+        {"do":"has","did":2,"uri":0,"is":false},
+        {"do":"fired","did":2,"uri":0,"event":"streak-7","is":false},
+        {"do":"bump","did":1,"uri":1,"every":"41cdcd6500000000","count":1,"fire":false}
+      ],
+      "left": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":1,\"at://did:plc:me/to.atpota.tracker.list/read1\":1},\"posted\":{},\"version\":2,\"note\":{\"kept\":[\"as\",\"it\",\"is\"]}}",
+        "tracker-share-did:plc:mira": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.list/read1\":1},\"posted\":{}}"
+      }
+    },
+    {
+      "name": "drawn 93",
+      "stored": {
+        "tracker-share-did:plc:me": "{\"counts\":{},\"posted\":{}}",
+        "tracker-share-did:plc:mira": "not json"
+      },
+      "steps": [
+        {"do":"bump","did":0,"uri":0,"every":"0000000000000000","count":1,"fire":true},
+        {"do":"latch","did":0,"uri":3,"event":"streak-7"},
+        {"do":"mark","did":0,"uri":0},
+        {"do":"fired","did":0,"uri":2,"event":"","is":false},
+        {"do":"bump","did":0,"uri":1,"every":"4008000000000000","count":1,"fire":false},
+        {"do":"bump","did":0,"uri":2,"every":"7ff8000000000000","count":1,"fire":true},
+        {"do":"latch","did":0,"uri":2,"event":"record"},
+        {"do":"bump","did":0,"uri":1,"count":2,"fire":true},
+        {"do":"latch","did":0,"uri":3,"event":"goal"},
+        {"do":"bump","did":1,"uri":2,"count":1,"fire":true},
+        {"do":"bump","did":0,"uri":0,"every":"3ff8000000000000","count":2,"fire":true},
+        {"do":"bump","did":0,"uri":2,"count":2,"fire":true},
+        {"do":"bump","did":0,"uri":3,"every":"fff0000000000000","count":0,"fire":false}
+      ],
+      "left": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":2,\"at://did:plc:me/to.atpota.tracker.list/read1\":2,\"at://did:plc:me/to.atpota.tracker.number/water1\":2},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":true},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.number/water1::record\":true}}",
+        "tracker-share-did:plc:mira": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/water1\":1},\"posted\":{}}"
+      }
+    },
+    {
+      "name": "drawn 94",
+      "stored": {
+        "tracker-share-did:plc:mira": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":5,\"at://did:plc:me/to.atpota.tracker.list/read1\":1},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":true}}"
+      },
+      "steps": [
+        {"do":"bump","did":0,"uri":0,"every":"8000000000000000","count":1,"fire":true},
+        {"do":"bump","did":2,"uri":2,"every":"4008000000000000","count":0,"fire":false},
+        {"do":"latch","did":0,"uri":2,"event":"goal"},
+        {"do":"bump","did":0,"uri":0,"count":2,"fire":true},
+        {"do":"latch","did":1,"uri":0,"event":"streak-30"},
+        {"do":"has","did":2,"uri":3,"is":false}
+      ],
+      "left": {
+        "tracker-share-did:plc:mira": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":5,\"at://did:plc:me/to.atpota.tracker.list/read1\":1},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":true},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.number/run1::streak-30\":true}}",
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":2},\"posted\":{},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.number/water1::goal\":true}}"
+      }
+    },
+    {
+      "name": "drawn 95",
+      "stored": {
+        "tracker-share-did:plc:me": "not json",
+        "tracker-share-did:plc:mira": "{\"counts\":"
+      },
+      "steps": [
+        {"do":"bump","did":0,"uri":0,"count":1,"fire":true},
+        {"do":"bump","did":2,"uri":1,"every":"4000000000000000","count":0,"fire":false},
+        {"do":"bump","did":1,"uri":0,"every":"3ff8000000000000","count":1,"fire":true},
+        {"do":"has","did":2,"uri":2,"is":false},
+        {"do":"mark","did":0,"uri":0},
+        {"do":"latch","did":0,"uri":0,"event":"streak-30"},
+        {"do":"mark","did":2,"uri":0},
+        {"do":"mark","did":0,"uri":1},
+        {"do":"mark","did":1,"uri":0},
+        {"do":"has","did":0,"uri":1,"is":true}
+      ],
+      "left": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":1},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":true,\"at://did:plc:me/to.atpota.tracker.list/read1\":true},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.number/run1::streak-30\":true}}",
+        "tracker-share-did:plc:mira": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":1},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":true}}"
+      }
+    },
+    {
+      "name": "drawn 96",
+      "stored": {
+        "tracker-share-did:plc:me": "{\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":true},\"counts\":{\"at://did:plc:me/to.atpota.tracker.list/read1\":3},\"milestones\":{}}"
+      },
+      "steps": [
+        {"do":"bump","did":0,"uri":0,"every":"c004000000000000","count":1,"fire":true},
+        {"do":"latch","did":0,"uri":2,"event":"streak-7"},
+        {"do":"fired","did":2,"uri":0,"event":"record","is":false},
+        {"do":"mark","did":1,"uri":2}
+      ],
+      "left": {
+        "tracker-share-did:plc:me": "{\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":true},\"counts\":{\"at://did:plc:me/to.atpota.tracker.list/read1\":3,\"at://did:plc:me/to.atpota.tracker.number/run1\":1},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.number/water1::streak-7\":true}}",
+        "tracker-share-did:plc:mira": "{\"counts\":{},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/water1\":true}}"
+      }
+    },
+    {
+      "name": "drawn 97",
+      "stored": {
+        "tracker-share-did:plc:me": "{\"counts\":{},\"posted\":{},\"version\":2,\"note\":{\"kept\":[\"as\",\"it\",\"is\"]}}"
+      },
+      "steps": [
+        {"do":"has","did":0,"uri":0,"is":false},
+        {"do":"bump","did":0,"uri":2,"every":"4014000000000000","count":1,"fire":false},
+        {"do":"fired","did":0,"uri":0,"event":"streak-30","is":false},
+        {"do":"latch","did":0,"uri":0,"event":"streak-30"},
+        {"do":"latch","did":2,"uri":1,"event":"record"},
+        {"do":"bump","did":0,"uri":3,"every":"4340000000000000","count":0,"fire":false},
+        {"do":"has","did":0,"uri":0,"is":false}
+      ],
+      "left": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/water1\":1},\"posted\":{},\"version\":2,\"note\":{\"kept\":[\"as\",\"it\",\"is\"]},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.number/run1::streak-30\":true}}"
+      }
+    },
+    {
+      "name": "drawn 98",
+      "stored": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":2999999},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":false,\"at://did:plc:me/to.atpota.tracker.list/read1\":0,\"at://did:plc:me/to.atpota.tracker.number/water1\":\"yes\"},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.number/run1::goal\":null,\"at://did:plc:me/to.atpota.tracker.number/run1::record\":1}}"
+      },
+      "steps": [
+        {"do":"mark","did":2,"uri":0},
+        {"do":"latch","did":1,"uri":0,"event":"streak-30"},
+        {"do":"bump","did":1,"uri":0,"every":"8000000000000000","count":1,"fire":true},
+        {"do":"bump","did":1,"uri":2,"every":"4008000000000000","count":1,"fire":false},
+        {"do":"bump","did":2,"uri":0,"every":"c004000000000000","count":0,"fire":false},
+        {"do":"bump","did":0,"uri":0,"every":"4008000000000000","count":3000000,"fire":true},
+        {"do":"has","did":1,"uri":3,"is":false},
+        {"do":"latch","did":0,"uri":0,"event":"goal"},
+        {"do":"latch","did":0,"uri":0,"event":"goal"},
+        {"do":"latch","did":0,"uri":1,"event":""}
+      ],
+      "left": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":3000000},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":false,\"at://did:plc:me/to.atpota.tracker.list/read1\":0,\"at://did:plc:me/to.atpota.tracker.number/water1\":\"yes\"},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.number/run1::goal\":true,\"at://did:plc:me/to.atpota.tracker.number/run1::record\":1,\"at://did:plc:me/to.atpota.tracker.list/read1::\":true}}",
+        "tracker-share-did:plc:mira": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":1,\"at://did:plc:me/to.atpota.tracker.number/water1\":1},\"posted\":{},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.number/run1::streak-30\":true}}"
+      }
+    },
+    {
+      "name": "drawn 99",
+      "stored": {
+        "tracker-share-did:plc:me": "{\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":true},\"counts\":{\"at://did:plc:me/to.atpota.tracker.list/read1\":3},\"milestones\":{}}",
+        "tracker-share-did:plc:mira": "{\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":true},\"counts\":{\"at://did:plc:me/to.atpota.tracker.list/read1\":3},\"milestones\":{}}"
+      },
+      "steps": [
+        {"do":"bump","did":0,"uri":3,"every":"c004000000000000","count":0,"fire":false},
+        {"do":"bump","did":0,"uri":1,"every":"3fe0000000000000","count":4,"fire":true},
+        {"do":"fired","did":0,"uri":3,"event":"goal","is":false},
+        {"do":"bump","did":0,"uri":3,"every":"7ff8000000000000","count":0,"fire":false},
+        {"do":"latch","did":0,"uri":0,"event":"streak-7"},
+        {"do":"latch","did":1,"uri":0,"event":"streak-7"},
+        {"do":"bump","did":1,"uri":3,"every":"fff0000000000000","count":0,"fire":false},
+        {"do":"mark","did":0,"uri":3},
+        {"do":"bump","did":2,"uri":2,"every":"4008000000000000","count":0,"fire":false},
+        {"do":"fired","did":2,"uri":1,"event":"","is":false},
+        {"do":"bump","did":0,"uri":1,"every":"fff0000000000000","count":5,"fire":true}
+      ],
+      "left": {
+        "tracker-share-did:plc:me": "{\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":true},\"counts\":{\"at://did:plc:me/to.atpota.tracker.list/read1\":5},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.number/run1::streak-7\":true}}",
+        "tracker-share-did:plc:mira": "{\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":true},\"counts\":{\"at://did:plc:me/to.atpota.tracker.list/read1\":3},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.number/run1::streak-7\":true}}"
+      }
+    },
+    {
+      "name": "drawn 100",
+      "stored": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":5,\"at://did:plc:me/to.atpota.tracker.list/read1\":1},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":true}}",
+        "tracker-share-did:plc:mira": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":1}}"
+      },
+      "steps": [
+        {"do":"bump","did":0,"uri":0,"every":"7ff0000000000000","count":6,"fire":false},
+        {"do":"bump","did":0,"uri":3,"every":"7ff8000000000000","count":0,"fire":false},
+        {"do":"bump","did":0,"uri":1,"every":"4014000000000000","count":2,"fire":false},
+        {"do":"latch","did":1,"uri":3,"event":"streak-30"},
+        {"do":"bump","did":0,"uri":2,"every":"4000000000000000","count":1,"fire":false}
+      ],
+      "left": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":6,\"at://did:plc:me/to.atpota.tracker.list/read1\":2,\"at://did:plc:me/to.atpota.tracker.number/water1\":1},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":true}}",
+        "tracker-share-did:plc:mira": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":1}}"
+      }
+    },
+    {
+      "name": "drawn 101",
+      "stored": {
+        "tracker-share-did:plc:me": ""
+      },
+      "steps": [
+        {"do":"latch","did":2,"uri":2,"event":"streak-30"},
+        {"do":"bump","did":0,"uri":2,"every":"8000000000000000","count":1,"fire":true},
+        {"do":"bump","did":2,"uri":1,"every":"c004000000000000","count":0,"fire":false},
+        {"do":"latch","did":0,"uri":0,"event":""}
+      ],
+      "left": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/water1\":1},\"posted\":{},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.number/run1::\":true}}"
+      }
+    },
+    {
+      "name": "drawn 102",
+      "stored": {
+        "tracker-share-did:plc:mira": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":1}}"
+      },
+      "steps": [
+        {"do":"has","did":0,"uri":0,"is":false},
+        {"do":"bump","did":0,"uri":3,"every":"4008000000000000","count":0,"fire":false},
+        {"do":"bump","did":2,"uri":0,"every":"fff0000000000000","count":0,"fire":false},
+        {"do":"bump","did":0,"uri":0,"every":"3ff8000000000000","count":1,"fire":true},
+        {"do":"has","did":0,"uri":2,"is":false},
+        {"do":"bump","did":0,"uri":0,"every":"4014000000000000","count":2,"fire":false},
+        {"do":"mark","did":2,"uri":0},
+        {"do":"latch","did":0,"uri":0,"event":"streak-7"},
+        {"do":"bump","did":2,"uri":0,"every":"0000000000000000","count":0,"fire":false},
+        {"do":"has","did":0,"uri":3,"is":false}
+      ],
+      "left": {
+        "tracker-share-did:plc:mira": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":1}}",
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":2},\"posted\":{},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.number/run1::streak-7\":true}}"
+      }
+    },
+    {
+      "name": "drawn 103",
+      "stored": {
+        "tracker-share-did:plc:me": "{\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":true},\"counts\":{\"at://did:plc:me/to.atpota.tracker.list/read1\":3},\"milestones\":{}}"
+      },
+      "steps": [
+        {"do":"bump","did":0,"uri":2,"every":"4008000000000000","count":1,"fire":false},
+        {"do":"bump","did":0,"uri":0,"every":"3fe0000000000000","count":1,"fire":true},
+        {"do":"bump","did":0,"uri":0,"every":"4008000000000000","count":2,"fire":false},
+        {"do":"has","did":0,"uri":2,"is":false},
+        {"do":"has","did":2,"uri":0,"is":false},
+        {"do":"bump","did":0,"uri":2,"every":"7ff0000000000000","count":2,"fire":false},
+        {"do":"bump","did":2,"uri":0,"every":"fff0000000000000","count":0,"fire":false},
+        {"do":"bump","did":1,"uri":1,"every":"4340000000000000","count":1,"fire":false},
+        {"do":"fired","did":1,"uri":1,"event":"record","is":false}
+      ],
+      "left": {
+        "tracker-share-did:plc:me": "{\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":true},\"counts\":{\"at://did:plc:me/to.atpota.tracker.list/read1\":3,\"at://did:plc:me/to.atpota.tracker.number/water1\":2,\"at://did:plc:me/to.atpota.tracker.number/run1\":2},\"milestones\":{}}",
+        "tracker-share-did:plc:mira": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.list/read1\":1},\"posted\":{}}"
+      }
+    },
+    {
+      "name": "drawn 104",
+      "stored": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":1}}",
+        "tracker-share-did:plc:mira": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":5,\"at://did:plc:me/to.atpota.tracker.list/read1\":1},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":true}}"
+      },
+      "steps": [
+        {"do":"has","did":2,"uri":0,"is":false},
+        {"do":"has","did":2,"uri":2,"is":false},
+        {"do":"has","did":0,"uri":3,"is":false},
+        {"do":"has","did":0,"uri":2,"is":false},
+        {"do":"latch","did":0,"uri":0,"event":"streak-30"},
+        {"do":"mark","did":1,"uri":1},
+        {"do":"fired","did":2,"uri":0,"event":"streak-30","is":false},
+        {"do":"bump","did":0,"uri":2,"every":"3ff8000000000000","count":1,"fire":true},
+        {"do":"bump","did":0,"uri":2,"every":"7ff8000000000000","count":2,"fire":true},
+        {"do":"has","did":0,"uri":0,"is":false},
+        {"do":"has","did":2,"uri":2,"is":false},
+        {"do":"bump","did":0,"uri":1,"every":"4008000000000000","count":1,"fire":false}
+      ],
+      "left": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":1,\"at://did:plc:me/to.atpota.tracker.number/water1\":2,\"at://did:plc:me/to.atpota.tracker.list/read1\":1},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.number/run1::streak-30\":true}}",
+        "tracker-share-did:plc:mira": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":5,\"at://did:plc:me/to.atpota.tracker.list/read1\":1},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":true,\"at://did:plc:me/to.atpota.tracker.list/read1\":true}}"
+      }
+    },
+    {
+      "name": "drawn 105",
+      "stored": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":1}}",
+        "tracker-share-did:plc:mira": "not json"
+      },
+      "steps": [
+        {"do":"latch","did":2,"uri":0,"event":""},
+        {"do":"mark","did":0,"uri":0},
+        {"do":"bump","did":0,"uri":3,"every":"0000000000000000","count":0,"fire":false},
+        {"do":"latch","did":1,"uri":0,"event":"record"},
+        {"do":"has","did":2,"uri":3,"is":false},
+        {"do":"fired","did":0,"uri":0,"event":"streak-7","is":false},
+        {"do":"fired","did":0,"uri":0,"event":"","is":false},
+        {"do":"bump","did":0,"uri":0,"every":"8000000000000000","count":2,"fire":true},
+        {"do":"bump","did":1,"uri":2,"every":"3fe0000000000000","count":1,"fire":true},
+        {"do":"fired","did":0,"uri":2,"event":"record","is":false},
+        {"do":"has","did":2,"uri":1,"is":false}
+      ],
+      "left": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":2},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":true}}",
+        "tracker-share-did:plc:mira": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/water1\":1},\"posted\":{},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.number/run1::record\":true}}"
+      }
+    },
+    {
+      "name": "drawn 106",
+      "stored": {
+        "tracker-share-did:plc:me": "",
+        "tracker-share-did:plc:mira": "{\"counts\":{},\"posted\":{}}"
+      },
+      "steps": [
+        {"do":"fired","did":2,"uri":3,"event":"goal","is":false},
+        {"do":"fired","did":0,"uri":0,"event":"streak-7","is":false},
+        {"do":"bump","did":0,"uri":0,"every":"0000000000000000","count":1,"fire":true},
+        {"do":"mark","did":0,"uri":0},
+        {"do":"mark","did":0,"uri":1},
+        {"do":"latch","did":0,"uri":3,"event":"streak-7"},
+        {"do":"bump","did":0,"uri":2,"every":"3ff8000000000000","count":1,"fire":true},
+        {"do":"mark","did":0,"uri":3},
+        {"do":"bump","did":0,"uri":2,"count":2,"fire":true},
+        {"do":"fired","did":1,"uri":2,"event":"streak-7","is":false},
+        {"do":"latch","did":1,"uri":0,"event":"streak-30"}
+      ],
+      "left": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":1,\"at://did:plc:me/to.atpota.tracker.number/water1\":2},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":true,\"at://did:plc:me/to.atpota.tracker.list/read1\":true}}",
+        "tracker-share-did:plc:mira": "{\"counts\":{},\"posted\":{},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.number/run1::streak-30\":true}}"
+      }
+    },
+    {
+      "name": "drawn 107",
+      "stored": {
+        "tracker-share-did:plc:mira": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":2999999},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":false,\"at://did:plc:me/to.atpota.tracker.list/read1\":0,\"at://did:plc:me/to.atpota.tracker.number/water1\":\"yes\"},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.number/run1::goal\":null,\"at://did:plc:me/to.atpota.tracker.number/run1::record\":1}}"
+      },
+      "steps": [
+        {"do":"bump","did":0,"uri":2,"every":"7ff0000000000000","count":1,"fire":false},
+        {"do":"bump","did":0,"uri":0,"every":"4008000000000000","count":1,"fire":false},
+        {"do":"mark","did":1,"uri":1},
+        {"do":"mark","did":0,"uri":0},
+        {"do":"fired","did":0,"uri":0,"event":"streak-7","is":false},
+        {"do":"fired","did":0,"uri":2,"event":"streak-30","is":false},
+        {"do":"latch","did":2,"uri":0,"event":"record"},
+        {"do":"bump","did":0,"uri":1,"every":"7ff8000000000000","count":1,"fire":true}
+      ],
+      "left": {
+        "tracker-share-did:plc:mira": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":2999999},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":false,\"at://did:plc:me/to.atpota.tracker.list/read1\":true,\"at://did:plc:me/to.atpota.tracker.number/water1\":\"yes\"},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.number/run1::goal\":null,\"at://did:plc:me/to.atpota.tracker.number/run1::record\":1}}",
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/water1\":1,\"at://did:plc:me/to.atpota.tracker.number/run1\":1,\"at://did:plc:me/to.atpota.tracker.list/read1\":1},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":true}}"
+      }
+    },
+    {
+      "name": "drawn 108",
+      "stored": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":1}}"
+      },
+      "steps": [
+        {"do":"mark","did":2,"uri":1},
+        {"do":"bump","did":2,"uri":1,"every":"4008000000000000","count":0,"fire":false},
+        {"do":"bump","did":2,"uri":3,"every":"3ff8000000000000","count":0,"fire":false},
+        {"do":"mark","did":0,"uri":0},
+        {"do":"bump","did":2,"uri":1,"every":"4007333333333333","count":0,"fire":false},
+        {"do":"bump","did":0,"uri":2,"every":"4340000000000000","count":1,"fire":false},
+        {"do":"mark","did":0,"uri":2},
+        {"do":"latch","did":1,"uri":3,"event":"record"},
+        {"do":"latch","did":0,"uri":1,"event":"streak-7"},
+        {"do":"bump","did":0,"uri":2,"every":"8000000000000000","count":2,"fire":true},
+        {"do":"bump","did":0,"uri":3,"every":"3fe0000000000000","count":0,"fire":false}
+      ],
+      "left": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":1,\"at://did:plc:me/to.atpota.tracker.number/water1\":2},\"posted\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":true,\"at://did:plc:me/to.atpota.tracker.number/water1\":true},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.list/read1::streak-7\":true}}"
+      }
+    },
+    {
+      "name": "drawn 109",
+      "stored": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":1}}",
+        "tracker-share-did:plc:mira": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":2},\"posted\":{}}"
+      },
+      "steps": [
+        {"do":"has","did":2,"uri":1,"is":false},
+        {"do":"has","did":0,"uri":3,"is":false},
+        {"do":"bump","did":0,"uri":0,"every":"3ff0000000000000","count":2,"fire":true},
+        {"do":"bump","did":0,"uri":0,"every":"c004000000000000","count":3,"fire":true},
+        {"do":"latch","did":2,"uri":3,"event":"streak-30"},
+        {"do":"latch","did":0,"uri":0,"event":"goal"},
+        {"do":"fired","did":0,"uri":0,"event":"","is":false},
+        {"do":"bump","did":0,"uri":1,"count":1,"fire":true},
+        {"do":"bump","did":1,"uri":1,"every":"7ff8000000000000","count":1,"fire":true}
+      ],
+      "left": {
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":3,\"at://did:plc:me/to.atpota.tracker.list/read1\":1},\"milestones\":{\"at://did:plc:me/to.atpota.tracker.number/run1::goal\":true}}",
+        "tracker-share-did:plc:mira": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/run1\":2,\"at://did:plc:me/to.atpota.tracker.list/read1\":1},\"posted\":{}}"
+      }
+    },
+    {
+      "name": "drawn 110",
+      "stored": {
+        "tracker-share-did:plc:mira": ""
+      },
+      "steps": [
+        {"do":"bump","did":0,"uri":2,"every":"c004000000000000","count":1,"fire":true},
+        {"do":"fired","did":1,"uri":2,"event":"record","is":false},
+        {"do":"bump","did":0,"uri":1,"every":"41cdcd6500000000","count":1,"fire":false},
+        {"do":"fired","did":0,"uri":0,"event":"","is":false},
+        {"do":"bump","did":0,"uri":0,"count":1,"fire":true},
+        {"do":"bump","did":0,"uri":3,"every":"3ff0000000000000","count":0,"fire":false},
+        {"do":"fired","did":2,"uri":0,"event":"record","is":false},
+        {"do":"bump","did":2,"uri":3,"every":"c004000000000000","count":0,"fire":false}
+      ],
+      "left": {
+        "tracker-share-did:plc:mira": "",
+        "tracker-share-did:plc:me": "{\"counts\":{\"at://did:plc:me/to.atpota.tracker.number/water1\":1,\"at://did:plc:me/to.atpota.tracker.list/read1\":1,\"at://did:plc:me/to.atpota.tracker.number/run1\":1},\"posted\":{}}"
+      }
+    }
+  ]
+}
