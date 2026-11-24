@@ -539,8 +539,11 @@ units that do not wait for each other run side by side.
   `GameAnalytics`, `GoalEngine`, `Pace`, `GoalText`, `GoalForm`.
   Done 2026-11-23 on Linux: 916 tests pass with no build warnings; no target
   repeats a file name and the generated files are current.
-- [ ] **2c** (K2.4) 04 steps 13 and 15 to 17: `Leveling`, `LevelText`,
+- [x] **2c** (K2.4) 04 steps 13 and 15 to 17: `Leveling`, `LevelText`,
   `Dataset`, `Journal`, `Cricket`, `Game`, `GameScorecard`, `GamePresets`.
+  Done 2026-11-23 on Linux: 1466 tests pass with no build warnings; no target
+  repeats a file name and the generated files are current, the unit's
+  leveling, dataset, journal and games fixtures among them.
 - [x] **2d** (K2.8) 06 steps 2 to 4: `RichText`, `AppLinks`, `Permalinks`,
   `Moderation`, `Notifications`, `EffectiveProfile` (`Engagement` waits for
   05's `OwnRecordsState`).
@@ -558,8 +561,11 @@ units that do not wait for each other run side by side.
   callers; `TrackerGlyph.draftAsTracker` takes the five things it reads of
   a draft until 2j adds the `TrackerDraft` form; `HistoryItem` sits in
   `EntryActions.swift` under a `MOVE(2k2)` note; `probeBskyProfile` is 3e's.
-- [ ] **2f** (K2.3) 04 steps 18 and 19: `CheckinModel`, `CheckinQueue`,
+- [x] **2f** (K2.3) 04 steps 18 and 19: `CheckinModel`, `CheckinQueue`,
   `CheckinStreak`, `CheckinFlowMerge`. After 2e (`Connections`).
+  Done 2026-11-24 on Linux: 1504 tests pass with no build warnings; the
+  three check-in suites pass (the clock-change days in all six zones) and
+  the generated files are current.
 - [ ] **2g** (K2.2, K2.4, K2.5, K2.8) the knot, where three specs lean on
   each other function by function. Built in the one order that has no
   cycle: 04's `Project` and `Completions` (with `ProjectContext` and the two
@@ -1308,6 +1314,24 @@ Things the research could not confirm without Xcode. Each spec's
     error words, which differ by OS and language and feed the sign-in
     words' rules (fixed English words now). The test doubles' self-tests
     report three expected "known issues".
+  - **2c** (K2.4). Leveling, datasets, the journal and games. `XPWeights`
+    is the one XP table, key for key with `leveling.js#XP` (the SQL view
+    `trackerapp_levels` mirrors the same weights, so a change to one is a
+    change to three), and the badges are data (a stat and a threshold)
+    that the referral ladder can read. The reviews found only gaps in the
+    tests: a journal name's vector was looser than the web's own bench,
+    and nothing pinned the yes/no reading of a scorecard cell (`>= 1`),
+    so two changed thresholds went unnoticed until the cases were added.
+  - **2f** (K2.3). The check-in model, queue, streak and the occurrence
+    merge, compared against the JS in six zones (Santiago twice, around
+    the two days its clocks change at midnight). The reviews found the
+    streak quadratic: it walked back period by period and kept the weeks
+    it had used in a list where the JS uses a `Set`, so 500 years of
+    Sundays took 16.5 s (the JS 1.9 s) and the year-9999 Santiago cases
+    never finished. Each period is now judged once (500 years in 0.24 s,
+    the same answers). The queue still asks a tracker that Apple Health
+    fills in, because `logsItself` landed after 2f began: its one call is
+    marked for K2.10b, which switches it.
   - Three times this day a usage limit stopped every lane mid-unit, the
     third time moving the session to another model. A stopped
     step runs again on resume; a fixer that was cut off mid-edit leaves its
