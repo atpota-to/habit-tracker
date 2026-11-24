@@ -488,7 +488,8 @@ across the three specs, not spec by spec (04 §4 "Depends on (other specs)",
 
 - [x] **K2.1** Dates, durations, number formats (04).
   Done 2026-11-23: built as unit 2a, below.
-- [ ] **K2.2** Goals, metrics, analytics, the rollup parser, readings (04).
+- [x] **K2.2** Goals, metrics, analytics, the rollup parser, readings (04).
+  Done 2026-11-24 on Linux: built as units 2b, 2g, 2g2 and 2w, below.
 - [ ] **K2.3** The check-in model, flow, merge, setup, and the reminder
   planner (04; 03's local reminders).
 - [ ] **K2.4** Leveling, time and clock, datasets, projects, games, journal (04).
@@ -1617,6 +1618,25 @@ Things the research could not confirm without Xcode. Each spec's
     background write was too short on a busy machine (alone they pass
     in 3 s). The coordinator gave those waits two minutes, as the other
     suites' are, and landed the unit by hand: 2,509 tests pass.
+  - **2g2** (K2.2). Every reader of the web's `readings.js` (`Readings`):
+    a tracker's reading, the running total, an entry's words, not yet
+    today, a solo figure, the week's number figures, the quick input and
+    the picker's bounds, and what a number write stores. Four fixtures run
+    the web's module beside the Swift, in London and Santiago; a larger
+    run of about 99,000 comparisons matched. The reviews found five minor
+    issues. An input method stored as something other than text (a list
+    that spells a word) was read as that word, where the web's `===`
+    reads it as none; a rating label that is truthy but spells nothing is
+    now read as the web reads it; a write past what an Int64 holds no
+    longer traps. One finding asked for a ruling: a `both` Apple Health
+    link gets no quick input, though 25 §9.5 step 8 lets hand input
+    through on the syncing device where saving is allowed. That decision
+    needs Apple Health's authorization status, so unit 3p builds one
+    predicate every input surface takes (recorded in 25 §9.5); until
+    then no hand input, which is right while nothing can save it. The
+    same input-method reading is still loose in `Kept` and `OneTap`, on
+    values the lexicon does not allow; noted for 2k2. With 2g2, K2.2 is
+    done.
   - Three times this day a usage limit stopped every lane mid-unit, the
     third time moving the session to another model. A stopped
     step runs again on resume; a fixer that was cut off mid-edit leaves its
