@@ -876,7 +876,8 @@ public func jsInt(saturating x: Double) -> Int               // a JS number as a
 // Double? in which NaN equals NaN, for a Hashable type whose figures can be NaN: GoalStatus, TargetPace, ProjectPaceResult)
 
 // Util/Core/JSStringMap.swift (owner 04; ADDED by unit 2b; internal)
-struct JSStringMap<Value> { /* a JS Map keyed by strings: insertion order, keys told apart by code unit */ }
+struct JSStringMap<Value> { /* a JS Map keyed by strings: insertion order, keys told apart by code unit */ }   // Sendable where Value is
+func jsUniqueTexts(_ values: some Sequence<String?>) -> [String]   // [...new Set(values.filter(Boolean))] over texts, by code unit (unit 3f)
 
 // Util/Core/JSText.swift (owner 06; absorbs 01 Util/JSString.swift and 05 Drafts.clampText)
 public enum JSText {
@@ -1367,7 +1368,7 @@ to `ios/Packages/TrackerKit/Sources/TrackerKit/` in §4.1, to the package
 | `Util/Core/JSNumber.swift` | `jsRound`, `jsMathMax`, `jsMathMin`, `jsNumberString`, `jsToFixed` | 01 | 01 `Util/JSNumber.swift` |
 | `Util/Core/JSCoercion.swift` | `jsTruthy`, `jsNumber`, `jsString` | 01 | 01 `Model/JSON/JSONCoercion.swift`; 06 `JSText.string` |
 | `Util/Core/JSIdioms.swift` | `jsInt(saturating:)`; internal: `jsNumberOrZero`, `jsNumberOrOne`, `jsTruthyText`, `jsTextAtLeast`, `jsTextAfter`, `jsOrder`, `jsStrictEquals`, `FigureEquality` | 04 | unit 2b's `MetricMath` in `Util/Metrics.swift` |
-| `Util/Core/JSStringMap.swift` | `JSStringMap` (internal) | 04 | unit 2b, in `Util/Metrics.swift` |
+| `Util/Core/JSStringMap.swift` | `JSStringMap` (internal; `Sendable` where its values are), `jsUniqueTexts` (internal) | 04 | unit 2b, in `Util/Metrics.swift`; unit 3f, in `Services/BskyService.swift` |
 | `Util/Core/JSText.swift` | `JSText` | 06 | 01 `Util/JSString.swift`; 02/03 `jsTrim`; 05 `Drafts.clampText` |
 | `Util/Core/JSCollation.swift` | `jsLocaleCompare` | 01 | 01 `Util/JSCollation.swift`; 03 `compare(_:locale:)` |
 | `Util/Core/FormURLEncoding.swift` | `URIComponent`, `FormURLEncoding` | 06 | 03 `Net/JSEncoding.swift`; 11 `jsURIComponent` |
@@ -2815,3 +2816,4 @@ reports were folded in here (§3.12, §3.14, §3.18, §4, §5, C-96 to C-108,
 - 2026-11-24, §4.6 (unit 2l builder 2): `GroupsTests` (06 §5.13) is `Util/Social/Groups/GroupsTests.swift` (the notes) and the extensions `GroupsTests+Words.swift`, `GroupsTests+Boards.swift`, `GroupsTests+Join.swift` and `GroupsTests+Fixtures.swift`; `ChallengeEditTests` (06 §5.14) is `Util/Social/Challenges/ChallengeEditTests.swift`. Both read the `js-groups-*` fixtures of `ios/Tools/trackerkit-data/groups.mjs` through `Util/Social/Groups/JSGroupsFixture.swift`, a helper and not a suite, from a scratch folder when `TRACKERKIT_GROUPS_FIXTURES` names one; it also holds 06 §5.0's artboard values (autumn, reading, november, NOW_FRIENDS).
 - 2026-11-24, §5 (unit 2l fixer round 1): `JSDate` gains `newDate(_:cal:)`, JS `new Date(x)` of a value read off a record (a string through `parse`, a list through its text, a number, a boolean or `null` as milliseconds through TimeClip, an object or `undefined` nil). `ProjectModel`'s span and `Challenge`'s bounds each had a private copy of it, case for case; both now call this one (`JSDateTests.newDateOfARecordsValue`).
 - 2026-11-24, §4.6 (unit 3f builder 1): `Tests/TrackerKitTests/Services/` gains `JSServicesSocialFixture.swift`, a helper and not a suite (it reads `js-services-social.json` of `ios/Tools/trackerkit-data/services-social.mjs` and holds `HeardErrors`, which keeps what a social read's `onError` heard), and `SocialServicesTests+Leveling.swift`, an extension of `SocialServicesTests` with 03 §5.12's leveling rows and `UserLevelCache`'s cases, so the suite's other half (referrals, reports, supporters) is written beside it without the two builders of 3f editing one file.
+- 2026-11-24, §3.10, §4.1 (unit 3f fixer round 1): `Util/Core/JSStringMap.swift` gains `jsUniqueTexts(_:)`, `[...new Set(values.filter(Boolean))]` over optional texts told apart by code unit, which unit 3f had written in `Services/BskyService.swift` for the social services' lists of DIDs (and 3g's `FeedService` takes the same); `CheckinText.uniqueStrings` now reads through it rather than keeping a copy. `JSStringMap` is `Sendable` where its values are, so a public `Sendable` type can hold one (`OrderedProfiles`).
