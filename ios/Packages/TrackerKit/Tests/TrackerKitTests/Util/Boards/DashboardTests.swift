@@ -1,11 +1,6 @@
 import Foundation
 import Testing
 import TrackerKit
-#if canImport(Darwin)
-import Darwin
-#elseif canImport(Glibc)
-import Glibc
-#endif
 
 /// `Dashboard` against utils/dashboard.js: 05 §5.10's boards part, which is
 /// check-journalboard's boards and charts groups (with `now` pinned to a
@@ -302,18 +297,11 @@ import Glibc
         #expect(took < .seconds(3), "\(took) of CPU time")
     }
 
-    /// The CPU time the calling thread spent in `body` (POSIX
-    /// `CLOCK_THREAD_CPUTIME_ID`, on Darwin and Linux alike); nil when the
-    /// clock cannot be read. `body` is synchronous, so it stays on the
-    /// thread that is measured.
+    /// The CPU time the calling thread spent in `body`: `CPUTime.measure`
+    /// (Tests/TrackerKitTests/Support/CPUTime.swift), which every speed check
+    /// in the package reads. Kept under this name for the suites that call it.
     static func threadCPUTime(_ body: () -> Void) -> Duration? {
-        var start = timespec()
-        var end = timespec()
-        guard clock_gettime(CLOCK_THREAD_CPUTIME_ID, &start) == 0 else { return nil }
-        body()
-        guard clock_gettime(CLOCK_THREAD_CPUTIME_ID, &end) == 0 else { return nil }
-        return (Duration.seconds(end.tv_sec) + .nanoseconds(end.tv_nsec))
-            - (Duration.seconds(start.tv_sec) + .nanoseconds(start.tv_nsec))
+        CPUTime.measure(body)
     }
 
     /// What `aLongHistorysRate` leans on: the thread's CPU clock leaves out
