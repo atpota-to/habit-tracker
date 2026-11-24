@@ -49,18 +49,18 @@ public extension TrackerStore {
 
     /// `setEntryVisibility(tracker, entry, visibility)`: one entry kept off
     /// the broadcast surfaces (`unlisted`), or put back on them (`public`),
-    /// without touching the tracker's other entries. Any word but `public`
-    /// is `unlisted`.
+    /// without touching the tracker's other entries. The lexicon's enum
+    /// (00 C-7): the JS reads any word but `public` as `unlisted`, and a
+    /// caller holding a word maps it the same way.
     ///
     /// `ok: false` with no account or for an entry with no key; `ok: true`
     /// and no write when the entry already has that visibility (none reads
     /// as `unlisted`). The record is the one `entry` holds with only its
     /// visibility changed (no `updatedAt`, 01 correction 10).
     @discardableResult
-    func setEntryVisibility(_ tracker: TrackerRef, entry: EntryRef, visibility: String) -> OkResult {
+    func setEntryVisibility(_ tracker: TrackerRef, entry: EntryRef, visibility next: TrackerVisibility) -> OkResult {
         guard !noAccount else { return OkResult(ok: false) }
         guard !entry.rkey.isEmpty else { return OkResult(ok: false) }
-        let next: TrackerVisibility = visibility == TrackerVisibility.public.rawValue ? .public : .unlisted
         // (entry.value.visibility || 'unlisted') === vis
         let held = entry.value["visibility"]
         if jsStrictEquals(jsTruthy(held) ? held : .string(TrackerVisibility.unlisted.rawValue), .string(next.rawValue)) {
@@ -79,6 +79,12 @@ extension TrackerStore {
     /// `images.slice(0, 4)`: the photos a list or dataset entry keeps, the
     /// entry lexicon's `images` `maxLength`.
     static let maxEntryImages = 4
+
+    /// `images.slice(0, 4)` as the record holds them: each photo's object as
+    /// it came (the server's blob ref and the alt text).
+    static func firstImages(_ images: [EntryImage]) -> JSONValue {
+        .array(images.prefix(maxEntryImages).map(\.json))
+    }
 
     /// `refuseArchived(tracker)`: true, with the toast, when the tracker (as
     /// the store holds it now, else as passed) is archived: no new

@@ -334,7 +334,8 @@ extension DrainLoadTests {
     }
 
     /// `foldersContaining(uri)`: a list of members by `===`; a string of
-    /// them searched as `String.includes` searches it.
+    /// them searched as `String.includes` searches it; an empty string is
+    /// falsy, so `"" || []` holds nothing, not even `""`.
     @Test func foldersContaining() throws {
         let rig = try StoreRig()
         let run = Self.uri(.number, "3kruntrack22")
@@ -343,10 +344,14 @@ extension DrainLoadTests {
         let other = Self.record(.folder, "f3", Self.folder("Other", members: [Self.uri(.list, "x")]))
         let odd = Self.record(.folder, "f4", ["name": "Odd", "members": ["a": .string(run)]])
         let none = Self.record(.folder, "f5", ["name": "None"])
-        rig.store.folders = [listed, text, other, odd, none]
+        let empty = Self.record(.folder, "f6", ["name": "Empty", "members": ""])
+        rig.store.folders = [listed, text, other, odd, none, empty]
         #expect(rig.store.foldersContaining(run) == [listed, text])
         #expect(rig.store.foldersContaining(Self.uri(.list, "x")) == [listed, other])
-        #expect(rig.store.foldersContaining("").map(\.rkey) == ["f2"], "the empty string is in every string")
+        // JS (node), folder by folder for "": f2's "[…]" holds it (a string
+        // holds ""), f6's "" || [] holds nothing; f4 throws there (an object
+        // has no includes), which the port reads as holding nothing.
+        #expect(rig.store.foldersContaining("").map(\.rkey) == ["f2"], "the empty string is in every truthy string")
     }
 
     @Test func theLeakRule() throws {

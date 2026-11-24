@@ -40,11 +40,11 @@ public enum GameScoring {
     /// a string, `null`, a list) is dropped, and a `fields` or `oppFields`
     /// that is not a list reads as empty. `oppFields` is left out when
     /// nothing of it is kept. Every other key of the round is dropped.
-    public static func normalizeRound(_ round: JSONObject?) -> JSONObject {
-        var out: JSONObject = ["fields": .array(clean(round?["fields"]))]
-        let opp = clean(round?["oppFields"])
+    public static func normalizeRound(_ round: GameRound?) -> GameRound {
+        var out: JSONObject = ["fields": .array(clean(round?.raw["fields"]))]
+        let opp = clean(round?.raw["oppFields"])
         if !opp.isEmpty { out["oppFields"] = .array(opp) }
-        return out
+        return GameRound(raw: out)
     }
 
     /// trackerStore.js#withGameTotal: the record with the player's scored
@@ -81,16 +81,16 @@ public enum GameScoring {
 
     /// trackerStore.js#stampResult: the record with its `result` set.
     ///
-    /// `explicit` is the result the caller picked. With none (nil) and the
-    /// tracker's mode `derived`, the scores decide. `result` is written only
-    /// when that is `win`, `loss` or `draw`; anything else (no result, a
-    /// word the lexicon does not know) leaves the record's `result` as it
-    /// was, as the JS does, without deriving one.
-    public static func stampResult(_ tracker: TrackerRef, _ record: JSONObject, explicit: String? = nil) -> JSONObject {
+    /// `explicit` is the result the caller picked (00 C-7: the lexicon's
+    /// enum, so the JS's other words, which stamp nothing, cannot be
+    /// passed). With none (nil) and the tracker's mode `derived`, the
+    /// scores decide. When that leaves no result, the record's `result` is
+    /// left as it was.
+    public static func stampResult(_ tracker: TrackerRef, _ record: JSONObject, explicit: GameResult? = nil) -> JSONObject {
         var out = record
         var result = explicit
-        if result == nil, resultMode(tracker) == "derived" { result = scoredResult(tracker, record)?.rawValue }
-        if let result, GameResult(rawValue: result) != nil { out["result"] = .string(result) }
+        if result == nil, resultMode(tracker) == "derived" { result = scoredResult(tracker, record) }
+        if let result { out["result"] = .string(result.rawValue) }
         return out
     }
 

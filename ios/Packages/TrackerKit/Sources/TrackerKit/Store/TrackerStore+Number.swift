@@ -44,22 +44,24 @@ public extension TrackerStore {
     }
 
     /// `applyPreset(tracker, preset, note)`: a tracker's quick-log preset
-    /// logged (`logNumber` with the preset's scaled `value` and its `op`,
-    /// `add` or else `set`).
+    /// (the `Preset` lens, 00 C-7) logged: `logNumber` with the preset's
+    /// scaled `value` and its `op`, `add` or else `set`.
     ///
     /// nil when there is no preset or its `value` is missing or `null` (the
     /// JS resolves to nothing). The note is `note` trimmed when that leaves
     /// text, else the preset's own `note` when it is not empty. A `value`
     /// or `note` the lexicon does not allow (a value that is not a whole
-    /// number, a note that is not text) is read as `Number(x)` cut to a
-    /// whole number and as `String(x)`, where the JS writes it as it is.
+    /// number, a note that is not text) is read from the preset's object as
+    /// `Number(x)` cut to a whole number and as `String(x)`, where the JS
+    /// writes it as it is.
     @discardableResult
-    func applyPreset(_ tracker: TrackerRef, preset: JSONObject?, note: String? = nil) -> OkResult? {
-        guard let preset, let held = preset["value"], !held.isNull else { return nil }
+    func applyPreset(_ tracker: TrackerRef, preset: Preset?, note: String? = nil) -> OkResult? {
+        guard let raw = preset?.raw, let held = raw["value"], !held.isNull else { return nil }
         let value: Int = if case .int(let whole) = held { whole } else { jsInt(saturating: jsNumber(held)) }
         let trimmed = note.map(JSText.trim) ?? ""
-        let words = trimmed.isEmpty ? jsTruthyText(preset["note"]) : trimmed
-        let op: CounterOp = preset["op"]?.stringValue == CounterOp.add.rawValue ? .add : .set
+        let words = trimmed.isEmpty ? jsTruthyText(raw["note"]) : trimmed
+        // preset.op === 'add' ? 'add' : 'set'
+        let op: CounterOp = jsStrictEquals(raw["op"], .string(CounterOp.add.rawValue)) ? .add : .set
         return logNumber(tracker, value: value, op: op, note: words)
     }
 
@@ -90,10 +92,11 @@ public extension TrackerStore {
     /// Keeps the held entry's `createdAt` and `visibility` (else the
     /// tracker's, else `unlisted`) and its `backfill` flag; `auto` is
     /// dropped (an edited day is the person's now). `note`: left out (or a
-    /// bare `nil`) keeps the held note; given, it is written trimmed, and
-    /// text that trims to nothing takes it off. A `String?` that is nil
-    /// (`.some(nil)`) is the JS's `null`, which `String(null)` writes as the
-    /// text `null`. No archived check (02 §2.25 #4).
+    /// bare `nil`) keeps the held note; given, it is written trimmed, and a
+    /// `String?` that is nil (`.some(nil)`) or text that trims to nothing
+    /// takes it off (02 §2.25 #22: no JS caller hands it a `null`, which
+    /// `String(null)` would write as the text `null`). No archived check
+    /// (02 §2.25 #4).
     ///
     /// Refused (`ok: false`) with no account or for a tracker that is not a
     /// number tracker; for one that fills itself in (`.connected`, with its
@@ -130,7 +133,7 @@ public extension TrackerStore {
         // opts.note !== undefined ? String(opts.note).trim() : existing?.value?.note
         let words: JSONValue? = switch note {
         case .none: existing?["note"]
-        case .some(let given): .string(JSText.trim(given ?? "null"))
+        case .some(let given): .string(JSText.trim(given ?? ""))
         }
         if let words, jsTruthy(words) { record["note"] = words }
         if jsTruthy(existing?["backfill"]) { record["backfill"] = .bool(true) }
@@ -144,6 +147,12 @@ public extension TrackerStore {
     /// (`logNumber`, answering its result). The haptic fires first: `medium`
     /// for done, `light` for undone (completing feels weightier).
     ///
+    /// The day's value is the last entry's on it in `entries`, compared as
+    /// the JS compares it (`(v || 0) >= 1`): a value no writer of this app
+    /// stores but a hand-written record can (`"1"`, `true`, `[1]`) counts
+    /// as done, and the tap clears the day, though 04's readers (04 §6
+    /// question 6) show such a day as not done.
+    ///
     /// `date` is the day (nil or empty: the day of `at`); `at` is the moment
     /// the person tapped (nil: now), which a replayed intent passes (00
     /// §3.17): it picks the day and stamps the entry's `createdAt`. With no
@@ -152,17 +161,12 @@ public extension TrackerStore {
     func tapToggle(_ tracker: TrackerRef, entries: [EntryRef], note: String? = nil, date: String? = nil, at: Date? = nil) -> OkResult? {
         guard !noAccount else { return OkResult(ok: false) }
         let day = entryDay(date, at: at)
-        let values = entries.map(\.dayValue)
-        let metrics = Metrics(cal: clock.cal)
-        // todayValueScaled(entries) || 0, on the day asked for.
-        let held: Double?? = if let date, !date.isEmpty {
-            metrics.valuesByDate(values)[date]
-        } else {
-            metrics.todayValueScaled(values, now: at ?? clock.now())
-        }
-        let today = jsNumberOrZero(held ?? nil)
-        haptic(today >= 1 ? .light : .medium)
-        if today >= 1 {
+        // const today = todayValueScaled(entries) || 0 (on the day asked
+        // for); today >= 1.
+        let held = Self.dayValue(entries, day: day)
+        let done = jsOrder(jsTruthy(held) ? held ?? .null : .int(0), .int(1)).atLeast
+        haptic(done ? .light : .medium)
+        if done {
             clearDay(tracker, date: day)
             return nil
         }
@@ -301,6 +305,18 @@ extension TrackerStore {
         entriesByTracker[tracker.uri] = (others + [entryRow(rkey: rkey, record: record)]).stableSorted(by: byEntryTime)
         persist()
         enqueuePut(TrackerCollection.entry.nsid, rkey: rkey, record: record)
+    }
+
+    /// `valuesByDate(entries)[day]`: the raw `value` of the last entry in
+    /// `entries` whose `date` is there, not `null`, and is `day` as an
+    /// object key reads it (`String(date)`, by code unit); nil when none
+    /// is.
+    static func dayValue(_ entries: [EntryRef], day: String) -> JSONValue? {
+        guard let entry = entries.last(where: { entry in
+            guard let date = entry.value["date"], !date.isNull else { return false }
+            return JSText.utf8Equal(jsString(date), day)
+        }) else { return nil }
+        return entry.value["value"]
     }
 
     /// `x.value?.date === day`: an entry on that day, compared by code unit.

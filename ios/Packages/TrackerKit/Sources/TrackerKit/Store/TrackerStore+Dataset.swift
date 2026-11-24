@@ -7,12 +7,16 @@ import Foundation
 // (`{ key, value? | text? | choice? }`), and NO `value` key, ever (R15: a
 // `value: 1` would be added into SUM(value) on the leaderboard and in the
 // levels). Photos are blob refs already uploaded, as for a list (02 §3.4).
+// The cells are `FieldValue`s and the photos `EntryImage`s (00 C-7), each
+// written as the object it holds.
 
 public extension TrackerStore {
     /// `addRow(tracker, { fields, date, note, images })`: a new row, at a new
     /// key.
     ///
-    /// The cells are those of `fields` whose `key` is there and not `null`.
+    /// The cells are those of `fields` whose `key` is there and not `null`
+    /// (`FieldValue.raw`'s, as the JS reads it: a cell that names no
+    /// column is dropped).
     /// `date` is the day (nil or empty: today); `createdAt` is now, even for
     /// a past day (02 §2.25 #12). The note is written trimmed when anything
     /// is left, and the first four `images` when there are any.
@@ -21,8 +25,8 @@ public extension TrackerStore {
     /// its toast and refusal), and when no cell is left. Answers the new
     /// key.
     @discardableResult
-    func addRow(_ tracker: TrackerRef, fields: [JSONObject], date: String? = nil, note: String? = nil,
-                images: [JSONValue]? = nil) -> OkResult {
+    func addRow(_ tracker: TrackerRef, fields: [FieldValue], date: String? = nil, note: String? = nil,
+                images: [EntryImage]? = nil) -> OkResult {
         guard !noAccount else { return OkResult(ok: false) }
         if refuseArchived(tracker) { return OkResult(ok: false, refusal: .archived) }
         let cells = Self.keyedCells(fields)
@@ -41,7 +45,7 @@ public extension TrackerStore {
         ]
         let body = JSText.trim(note ?? "")
         if !body.isEmpty { record["note"] = .string(body) }
-        if let images, !images.isEmpty { record["images"] = .array(Array(images.prefix(Self.maxEntryImages))) }
+        if let images, !images.isEmpty { record["images"] = Self.firstImages(images) }
         appendEntry(tracker, rkey: rkey, record: record)
         // HOOK(3o): `maybeAutoShare(tracker, { isNew: true, note: body
         // }).catch(() => {})` (trackerStore.js 2155): every row is a new
@@ -61,7 +65,7 @@ public extension TrackerStore {
     ///
     /// `ok: false` with no account or for an entry with no key.
     @discardableResult
-    func editRow(_ tracker: TrackerRef, entry: EntryRef, fields: [JSONObject]? = nil, note: String?? = .none) -> OkResult {
+    func editRow(_ tracker: TrackerRef, entry: EntryRef, fields: [FieldValue]? = nil, note: String?? = .none) -> OkResult {
         guard !noAccount else { return OkResult(ok: false) }
         guard !entry.rkey.isEmpty else { return OkResult(ok: false) }
         var record = entry.value
@@ -85,11 +89,11 @@ public extension TrackerStore {
 
 extension TrackerStore {
     /// `fields.filter((f) => f && f.key != null)`: the cells whose `key` is
-    /// there and not `null`, in order.
-    static func keyedCells(_ fields: [JSONObject]) -> [JSONValue] {
+    /// there and not `null`, in order, each the object it holds.
+    static func keyedCells(_ fields: [FieldValue]) -> [JSONValue] {
         fields.compactMap { cell in
-            guard let key = cell["key"], !key.isNull else { return nil }
-            return .object(cell)
+            guard let key = cell.raw["key"], !key.isNull else { return nil }
+            return cell.json
         }
     }
 }

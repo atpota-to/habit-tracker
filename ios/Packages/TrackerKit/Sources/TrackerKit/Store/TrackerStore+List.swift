@@ -5,9 +5,9 @@ import Foundation
 // a fresh TID (many a day), `trackerKind: 'list'`, `value: 1` always (so
 // counts, streaks and the leaderboard add up as for any tracker), the text
 // in `note`, an optional `title`, an optional `choice` (a list in choice
-// mode) and up to four photos (`images`, blob refs already uploaded: the
-// upload is the caller's, ImageService, because a record that embeds the
-// server's refs cannot be made offline; 02 §3.4).
+// mode) and up to four photos (`images`, each `EntryImage` holding a blob
+// ref already uploaded: the upload is the caller's, ImageService, because a
+// record that embeds the server's refs cannot be made offline; 02 §3.4).
 
 public extension TrackerStore {
     /// `addListEntry(tracker, { text, title, choice, date, images })`: a new
@@ -26,7 +26,7 @@ public extension TrackerStore {
     /// refusal). Answers the new key.
     @discardableResult
     func addListEntry(_ tracker: TrackerRef, text: String? = nil, title: String? = nil, choice: String? = nil, date: String? = nil,
-                      images: [JSONValue]? = nil, at: Date? = nil) -> OkResult {
+                      images: [EntryImage]? = nil, at: Date? = nil) -> OkResult {
         guard !noAccount else { return OkResult(ok: false) }
         let body = JSText.trim(text ?? "")
         let pick = JSText.trim(choice ?? "")
@@ -47,7 +47,7 @@ public extension TrackerStore {
         if !pick.isEmpty { record["choice"] = .string(pick) }
         let head = JSText.trim(title ?? "")
         if !head.isEmpty { record["title"] = .string(head) }
-        if let images, !images.isEmpty { record["images"] = .array(Array(images.prefix(Self.maxEntryImages))) }
+        if let images, !images.isEmpty { record["images"] = Self.firstImages(images) }
         appendEntry(tracker, rkey: rkey, record: record)
         // HOOK(3o): `maybeAutoShare(tracker, { isNew: true, note: body
         // }).catch(() => {})` (trackerStore.js 2080): every page is a new
@@ -64,16 +64,17 @@ public extension TrackerStore {
     /// (trimmed); given, it is trimmed, and a `String?` that is nil
     /// (`.some(nil)`) is empty. When the text and the choice that result are
     /// both empty the edit is refused; otherwise an empty one is taken off.
-    /// `title`: left out keeps the held one; given, it is written trimmed and
-    /// taken off when nothing is left, and a `String?` that is nil is the
-    /// JS's `null`, which `String(null)` writes as the text `null`.
+    /// `title`: left out (or a bare `nil`) keeps the held one; given, it is
+    /// written trimmed, and a `String?` that is nil (`.some(nil)`) or text
+    /// that trims to nothing takes it off (02 §2.25 #22: no JS caller hands
+    /// it a `null`, which `String(null)` would write as the text `null`).
     /// `images`: nil keeps the photos; a list replaces them (its first
     /// four), and an empty one takes them off.
     ///
     /// `ok: false` with no account or for an entry with no key.
     @discardableResult
     func editListEntry(_ tracker: TrackerRef, entry: EntryRef, text: String?? = .none, title: String?? = .none,
-                       choice: String?? = .none, images: [JSONValue]? = nil) -> OkResult {
+                       choice: String?? = .none, images: [EntryImage]? = nil) -> OkResult {
         guard !noAccount else { return OkResult(ok: false) }
         guard !entry.rkey.isEmpty else { return OkResult(ok: false) }
         let held = entry.value
@@ -93,11 +94,11 @@ public extension TrackerStore {
         // title !== undefined ? String(title).trim() : entry.value?.title
         let head: JSONValue? = switch title {
         case .none: held["title"]
-        case .some(let given): .string(JSText.trim(given ?? "null"))
+        case .some(let given): .string(JSText.trim(given ?? ""))
         }
         record["title"] = jsTruthy(head) ? head : nil
         if let images {
-            record["images"] = images.isEmpty ? nil : .array(Array(images.prefix(Self.maxEntryImages)))
+            record["images"] = images.isEmpty ? nil : Self.firstImages(images)
         }
         replaceEntry(tracker, rkey: entry.rkey, record: record)
         return OkResult(ok: true)

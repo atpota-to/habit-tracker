@@ -85,9 +85,12 @@ enum JSStoreEntriesFixture {
         var preset: JSONObject?
         var note: String?
         /// `setGameResult`'s and `setGameOpponent`'s argument (null and
-        /// left out both read nil, as both do in the JS).
+        /// left out both read nil, as both do in the JS; a result word that
+        /// is not one reads nil too, which clears as the JS does).
         var result: String?
         var opponent: String?
+        /// The entry handed in, as the store held it or as the step spelled
+        /// it whole.
         var entry: Entry?
         var session: String?
 
@@ -143,5 +146,22 @@ enum JSStoreEntriesFixture {
     /// A list of objects (rounds, a row's cells).
     static func objects(_ object: JSONObject?, _ key: String) throws -> [JSONObject] {
         try (object?[key]?.arrayValue ?? []).map { try #require($0.objectValue, "\(key) holds an item that is no object") }
+    }
+
+    /// `fields.images` as photos: nil when it is left out, else each item
+    /// an object (the exporter hands in no other).
+    static func images(_ object: JSONObject?) throws -> [EntryImage]? {
+        guard object?["images"] != nil else { return nil }
+        return try objects(object, "images").map(EntryImage.init(raw:))
+    }
+
+    /// `fields.result` for `endGameSession` and `logGameSession`: nil when
+    /// it is left out or `null` (both derive, as in the JS), else one of the
+    /// three words (the exporter hands in no other: 00 C-7).
+    static func result(_ object: JSONObject?) -> GameResult? {
+        guard let word = string(object, "result") else { return nil }
+        if let result = GameResult(rawValue: word) { return result }
+        Issue.record("result \(word) is no GameResult")
+        return nil
     }
 }

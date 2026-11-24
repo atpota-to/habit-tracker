@@ -227,14 +227,15 @@ public extension TrackerStore {
     ///
     /// A `members` that is a string is searched as the JS's
     /// `String.includes` searches it (a folder naming `uri` inside its
-    /// text holds it). One that is truthy and neither a list nor a string
-    /// throws in the JS (it has no `includes`); here such a folder holds
-    /// nothing.
+    /// text holds it); an empty one is falsy, so `|| []` makes it a list
+    /// that holds nothing, even `""`. One that is truthy and neither a list
+    /// nor a string throws in the JS (it has no `includes`); here such a
+    /// folder holds nothing.
     func foldersContaining(_ uri: String) -> [FolderRef] {
         folders.filter { folder in
             switch folder.value["members"] {
             case .array(let members)?: members.contains { jsStrictEquals($0, .string(uri)) }
-            case .string(let text)?: JSText.includes(text, uri)
+            case .string(let text)? where !text.isEmpty: JSText.includes(text, uri)
             default: false
             }
         }

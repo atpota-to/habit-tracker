@@ -5,7 +5,9 @@ import Foundation
 // `trackerKind: 'game'`, its rounds in `rounds` (`{ index, fields,
 // oppFields? }`), `startedAt`, and once it is over `endedAt` and `result`;
 // an optional `opponent`, and the player's scored total as `value`
-// (`GameScoring.withGameTotal`).
+// (`GameScoring.withGameTotal`). A round comes in as a `GameRound` and a
+// result as a `GameResult` (00 C-7); the match is written as the object it
+// is.
 //
 // A match is made in play and edited round by round under the same key, so
 // the outbox keeps one op for it however many rounds are added before a
@@ -52,10 +54,10 @@ public extension TrackerStore {
     /// from its scores, the result too). `ok: false` when the store holds
     /// no match at `session`'s key.
     @discardableResult
-    func addGameRound(_ tracker: TrackerRef, session: EntryRef, round: JSONObject) -> OkResult {
+    func addGameRound(_ tracker: TrackerRef, session: EntryRef, round: GameRound) -> OkResult {
         guard let current = currentSession(tracker, rkey: session.rkey) else { return OkResult(ok: false) }
         var rounds = Self.rounds(of: current)
-        rounds.append(.object(Self.indexed(GameScoring.normalizeRound(round), rounds.count)))
+        rounds.append(.object(Self.indexed(GameScoring.normalizeRound(round).raw, rounds.count)))
         putGameSession(tracker, rkey: session.rkey, record: GameScoring.withRounds(tracker, current: current, rounds: rounds))
         return OkResult(ok: true)
     }
@@ -65,10 +67,10 @@ public extension TrackerStore {
     /// is still written), the total and a derived result following.
     /// `ok: false` when the store holds no match at `session`'s key.
     @discardableResult
-    func editGameRound(_ tracker: TrackerRef, session: EntryRef, index: Int, round: JSONObject) -> OkResult {
+    func editGameRound(_ tracker: TrackerRef, session: EntryRef, index: Int, round: GameRound) -> OkResult {
         guard let current = currentSession(tracker, rkey: session.rkey) else { return OkResult(ok: false) }
         let rounds = Self.rounds(of: current).enumerated().map { place, held in
-            place == index ? .object(Self.indexed(GameScoring.normalizeRound(round), place)) : held
+            place == index ? .object(Self.indexed(GameScoring.normalizeRound(round).raw, place)) : held
         }
         putGameSession(tracker, rkey: session.rkey, record: GameScoring.withRounds(tracker, current: current, rounds: rounds))
         return OkResult(ok: true)
@@ -82,19 +84,21 @@ public extension TrackerStore {
     func deleteGameRound(_ tracker: TrackerRef, session: EntryRef, index: Int) -> OkResult {
         guard let current = currentSession(tracker, rkey: session.rkey) else { return OkResult(ok: false) }
         let kept = Self.rounds(of: current).enumerated().filter { $0.offset != index }.map(\.element)
-        // `{ ...r, index: i }`: a round that is no object spreads nothing.
-        let rounds = kept.enumerated().map { place, held in JSONValue.object(Self.indexed(held.objectValue ?? [:], place)) }
+        // `{ ...r, index: i }`: a round that is no object spreads as the JS
+        // spreads it (a string's units and a list's items under their
+        // indexes, nothing of a number, a boolean or `null`).
+        let rounds = kept.enumerated().map { place, held in JSONValue.object(Self.indexed(PostService.spread(held), place)) }
         putGameSession(tracker, rkey: session.rkey, record: GameScoring.withRounds(tracker, current: current, rounds: rounds))
         return OkResult(ok: true)
     }
 
     /// `endGameSession(tracker, session, { result })`: the match ended now,
     /// its total worked out and its result stamped (`GameScoring
-    /// .stampResult`: `result` when it is `win`, `loss` or `draw`; with none
-    /// and the mode `derived`, the scores'). `ok: false` when the store
-    /// holds no match at `session`'s key.
+    /// .stampResult`: `result` when one is picked; with none and the mode
+    /// `derived`, the scores'). `ok: false` when the store holds no match
+    /// at `session`'s key.
     @discardableResult
-    func endGameSession(_ tracker: TrackerRef, session: EntryRef, result: String? = nil) -> OkResult {
+    func endGameSession(_ tracker: TrackerRef, session: EntryRef, result: GameResult? = nil) -> OkResult {
         guard var record = currentSession(tracker, rkey: session.rkey) else { return OkResult(ok: false) }
         record["endedAt"] = .string(ISOTime.string(clock.now()))
         record = GameScoring.stampResult(tracker, GameScoring.withGameTotal(tracker, record), explicit: result)
@@ -106,17 +110,14 @@ public extension TrackerStore {
 
     /// `setGameResult(tracker, session, result)`: a finished match's result
     /// corrected by hand. Only `result` changes (`endedAt`, the day and the
-    /// total are kept, and nothing is shared): `win`, `loss` or `draw` is
-    /// written, anything else (nil too) takes it off. `ok: false` when the
-    /// store holds no match at `session`'s key.
+    /// total are kept, and nothing is shared): a result is written, nil
+    /// takes it off (as the JS does for any word that is not `win`, `loss`
+    /// or `draw`). `ok: false` when the store holds no match at `session`'s
+    /// key.
     @discardableResult
-    func setGameResult(_ tracker: TrackerRef, session: EntryRef, result: String?) -> OkResult {
+    func setGameResult(_ tracker: TrackerRef, session: EntryRef, result: GameResult?) -> OkResult {
         guard var record = currentSession(tracker, rkey: session.rkey) else { return OkResult(ok: false) }
-        if let result, GameResult(rawValue: result) != nil {
-            record["result"] = .string(result)
-        } else {
-            record["result"] = nil
-        }
+        record["result"] = result.map { .string($0.rawValue) }
         putGameSession(tracker, rkey: session.rkey, record: record)
         return OkResult(ok: true)
     }
@@ -157,7 +158,7 @@ public extension TrackerStore {
     /// Refused with no account and for an archived tracker (with its toast
     /// and refusal). Answers the new key.
     @discardableResult
-    func logGameSession(_ tracker: TrackerRef, rounds: [JSONObject], opponent: String? = nil, result: String? = nil,
+    func logGameSession(_ tracker: TrackerRef, rounds: [GameRound], opponent: String? = nil, result: GameResult? = nil,
                         date: String? = nil) -> OkResult {
         guard !noAccount else { return OkResult(ok: false) }
         if refuseArchived(tracker) { return OkResult(ok: false, refusal: .archived) }
@@ -168,7 +169,7 @@ public extension TrackerStore {
             "tracker": .string(tracker.uri),
             "trackerKind": .string(Substrate.game.rawValue),
             "date": .string(entryDay(date)),
-            "rounds": .array(rounds.enumerated().map { place, round in .object(Self.indexed(GameScoring.normalizeRound(round), place)) }),
+            "rounds": .array(rounds.enumerated().map { place, round in .object(Self.indexed(GameScoring.normalizeRound(round).raw, place)) }),
             "startedAt": .string(now),
             "endedAt": .string(now),
             "visibility": Self.entryVisibility(tracker.value),

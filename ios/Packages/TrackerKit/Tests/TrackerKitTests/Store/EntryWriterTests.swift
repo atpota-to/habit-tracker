@@ -63,6 +63,16 @@ import Testing
                                                       "roundFields": [["key": "score", "label": "Score", "type": "number"]],
                                                       "scoring": ["key": "score", "aggregation": "sum", "direction": "high"]])
 
+    /// A dataset row's cells, as `FieldValue`s (00 C-7).
+    static func cells(_ items: [JSONObject]) -> [FieldValue] {
+        items.map(FieldValue.init(raw:))
+    }
+
+    /// A game round, as a `GameRound` (00 C-7).
+    static func played(_ raw: JSONObject) -> GameRound {
+        GameRound(raw: raw)
+    }
+
     // MARK: 02 §5.16 #1, a number day
 
     /// `logNumber(run, 5)` on 2026-10-18 makes the day's entry at its own
@@ -254,12 +264,46 @@ import Testing
         #expect(rig.outbox.op(forKey: Self.opKey(Self.dayKey(Self.stretch)))?.type == .delete)
     }
 
+    /// The day's value is read as the JS compares it (`today =
+    /// todayValueScaled(entries) || 0; today >= 1`), for a value no writer
+    /// of the app stores but a hand-written record can. The JS (node, the
+    /// store's own tapToggle): `"1"`, `true` and `[1]` are done, so the tap
+    /// clears the day (a light haptic, no answer); `"0"`, `"abc"`, `[2, 3]`,
+    /// `null` and `false` are not, so it logs 1 (medium).
+    @Test func aToggleReadsTheDayAsTheJSComparesIt() async throws {
+        let cases: [(held: JSONValue, done: Bool)] = [
+            ("1", true), (true, true), ([1], true), ("0", false), ("abc", false), ([2, 3], false), (.null, false), (false, false),
+        ]
+        for (held, done) in cases {
+            let odd = Self.entry(Self.stretch, "3koddtoggl01", ["date": .string(Self.today), "value": held, "createdAt": "2026-10-18T06:00:00.000Z"])
+            let rig = try await Self.rig([Self.stretch, odd])
+            let store = rig.store
+            let answer = store.tapToggle(Self.stretch, entries: store.entriesByTracker[Self.stretch.uri] ?? [])
+            #expect(answer == (done ? nil : OkResult(ok: true)), "\(held)")
+            #expect(rig.haptics.fired == [done ? .light : .medium], "\(held)")
+            #expect(rig.outbox.op(forKey: Self.opKey(Self.dayKey(Self.stretch)))?.type == (done ? .delete : .put), "\(held)")
+            #expect(store.entriesByTracker[Self.stretch.uri]?.map(\.value["value"]) == (done ? [] : [1]), "\(held)")
+        }
+    }
+
+    /// An archived tracker's day that reads as done is cleared silently, as
+    /// the JS's clearDay has no archived check (JS: no answer, a light
+    /// haptic, no toast, a delete).
+    @Test func anArchivedToggleDayThatReadsDoneIsCleared() async throws {
+        let old = Self.tracker(.number, "3koldtoggl22", ["inputMethod": "toggle", "archivedAt": "2026-10-10T08:00:00.000Z"])
+        let held = Self.entry(old, "3koddtoggl02", ["date": .string(Self.today), "value": "5", "createdAt": "2026-10-18T06:00:00.000Z"])
+        let rig = try await Self.rig([old, held])
+        #expect(rig.store.tapToggle(old, entries: rig.store.entriesByTracker[old.uri] ?? []) == nil)
+        #expect(rig.haptics.fired == [.light] && rig.toasts.toasts.isEmpty && rig.store.entriesByTracker[old.uri] == [])
+        #expect(rig.outbox.op(forKey: Self.opKey(Self.dayKey(old)))?.type == .delete)
+    }
+
     // MARK: editDay
 
     /// An edit keeps the held `createdAt` and visibility and the backfill
     /// flag, drops `auto`, and never writes `updatedAt` (01 correction 10);
-    /// a note given is trimmed, an empty one takes it off, and a nil one
-    /// left out keeps it.
+    /// a note given is trimmed, an empty one or a `String?` that is nil takes
+    /// it off, and one left out keeps it.
     @Test func editDayKeepsWhatTheDayHad() async throws {
         let held = Self.entry(Self.run, Self.dayKey(Self.run, "2026-10-10"), [
             "date": "2026-10-10", "value": 80, "visibility": "public", "createdAt": "2026-10-10T12:00:00.000Z", "auto": true,
@@ -278,11 +322,17 @@ import Testing
         store.editDay(Self.run, date: "2026-10-10", value: 92, note: "")
         value = try #require(store.entriesByTracker[Self.run.uri]?.first?.value)
         #expect(value["note"] == nil && value["updatedAt"] == nil && value["createdAt"] == "2026-10-10T12:00:00.000Z")
-        // A String? that is nil is the JS's null, which String() writes as text.
+        // A `String?` that is nil reaches the parameter as `.some(nil)`: it
+        // clears, as "" does (02 §2.25 #22), and never writes the text "null".
+        store.editDay(Self.run, date: "2026-10-10", value: 93, note: "kept")
+        #expect(store.entriesByTracker[Self.run.uri]?.first?.value["note"] == "kept")
         let none: String? = nil
+        store.editDay(Self.run, date: "2026-10-10", value: 94, note: none)
+        #expect(store.entriesByTracker[Self.run.uri]?.first?.value["note"] == nil)
         store.editDay(Self.run, date: Self.today, value: 3, note: none)
         value = try #require(store.entriesByTracker[Self.run.uri]?.last?.value)
-        #expect(value["note"] == "null" && value["createdAt"] == .string(Self.now) && value["visibility"] == "unlisted")
+        #expect(value["note"] == nil && value["createdAt"] == .string(Self.now) && value["visibility"] == "unlisted")
+        #expect(rig.outbox.op(forKey: Self.opKey(Self.dayKey(Self.run)))?.record?["note"] == nil)
     }
 
     // MARK: applyPreset
@@ -291,12 +341,14 @@ import Testing
         let rig = try await Self.rig([Self.water])
         let store = rig.store
         #expect(store.applyPreset(Self.water, preset: nil) == nil)
-        #expect(store.applyPreset(Self.water, preset: ["value": .null]) == nil)
-        #expect(store.applyPreset(Self.water, preset: ["value": 2, "op": "add", "note": "coffee"]) == OkResult(ok: true))
-        #expect(store.applyPreset(Self.water, preset: ["value": 2, "op": "add", "note": "coffee"], note: "  tea ") == OkResult(ok: true))
+        #expect(store.applyPreset(Self.water, preset: Preset(raw: ["value": .null])) == nil)
+        #expect(store.applyPreset(Self.water, preset: Preset(raw: [:])) == nil)
+        let coffee = Preset(raw: ["value": 2, "op": "add", "note": "coffee"])
+        #expect(store.applyPreset(Self.water, preset: coffee) == OkResult(ok: true))
+        #expect(store.applyPreset(Self.water, preset: coffee, note: "  tea ") == OkResult(ok: true))
         let value = try #require(store.entriesByTracker[Self.water.uri]?.first?.value)
         #expect(value["value"] == 4 && value["note"] == "tea")
-        store.applyPreset(Self.water, preset: ["value": 1, "op": "set", "note": "coffee"], note: "   ")
+        store.applyPreset(Self.water, preset: Preset(raw: ["value": 1, "op": "set", "note": "coffee"]), note: "   ")
         #expect(store.entriesByTracker[Self.water.uri]?.first?.value["note"] == "coffee")
     }
 
@@ -308,12 +360,13 @@ import Testing
         let rig = try await Self.rig([Self.garden])
         let store = rig.store
         #expect(store.addListEntry(Self.garden, text: "  ", choice: "") == OkResult(ok: false))
-        let photos: [JSONValue] = (1...6).map { .object(["alt": .string("p\($0)"), "image": ["$link": .string("bafyimg\($0)")]]) }
+        let photos = (1...6).map { EntryImage(raw: ["alt": .string("p\($0)"), "image": ["$link": .string("bafyimg\($0)")]]) }
         #expect(store.addListEntry(Self.garden, text: " Planted garlic ", images: photos) == OkResult(ok: true, rkey: "3kentrytid001"))
         let row = try #require(store.entriesByTracker[Self.garden.uri]?.first)
         #expect(row.value == [
             "$type": .string(Self.entryNS), "tracker": .string(Self.garden.uri), "trackerKind": "list", "date": .string(Self.today),
-            "value": 1, "visibility": "public", "createdAt": .string(Self.now), "note": "Planted garlic", "images": .array(Array(photos.prefix(4))),
+            "value": 1, "visibility": "public", "createdAt": .string(Self.now), "note": "Planted garlic",
+            "images": .array(photos.prefix(4).map(\.json)),
         ])
         #expect(rig.queued() == [Self.opKey("3kentrytid001")])
     }
@@ -353,6 +406,12 @@ import Testing
         value = try #require(store.entriesByTracker[Self.garden.uri]?.first?.value)
         #expect(value["note"] == nil && value["title"] == nil && value["choice"] == "beds" && value["images"] == [["alt": "beds"]])
         #expect(rig.queued() == [Self.opKey("3kgardenent2")])
+        // A `String?` that is nil reaches `title` as `.some(nil)`: it takes
+        // the title off (02 §2.25 #22), and never writes the text "null".
+        let none: String? = nil
+        #expect(store.editListEntry(Self.garden, entry: page, title: none) == OkResult(ok: true))
+        value = try #require(store.entriesByTracker[Self.garden.uri]?.first?.value)
+        #expect(value["title"] == nil && value["note"] == "Watered" && rig.outbox.op(forKey: Self.opKey("3kgardenent2"))?.record?["title"] == nil)
     }
 
     // MARK: 02 §5.16 #10, dataset rows
@@ -361,13 +420,14 @@ import Testing
     @Test func aDatasetRowHasNoValue() async throws {
         let rig = try await Self.rig([Self.lift])
         let store = rig.store
-        #expect(store.addRow(Self.lift, fields: [["key": "reps", "value": 5], ["value": 3]]) == OkResult(ok: true, rkey: "3kentrytid001"))
+        #expect(store.addRow(Self.lift, fields: Self.cells([["key": "reps", "value": 5], ["value": 3]])) == OkResult(ok: true, rkey: "3kentrytid001"))
         let value = try #require(store.entriesByTracker[Self.lift.uri]?.first?.value)
         #expect(value["fields"] == [["key": "reps", "value": 5]] && value["value"] == nil)
         #expect(value["trackerKind"] == "dataset" && value["createdAt"] == .string(Self.now) && value["date"] == .string(Self.today))
-        #expect(store.addRow(Self.lift, fields: [["value": 3], ["key": .null]]) == OkResult(ok: false))
+        #expect(store.addRow(Self.lift, fields: Self.cells([["value": 3], ["key": .null]])) == OkResult(ok: false))
         let row = try #require(store.entriesByTracker[Self.lift.uri]?.first)
-        #expect(store.editRow(Self.lift, entry: row, fields: [["key": "reps", "value": 6], ["text": "x"]], note: " strong ") == OkResult(ok: true))
+        #expect(store.editRow(Self.lift, entry: row, fields: Self.cells([["key": "reps", "value": 6], ["text": "x"]]), note: " strong ")
+            == OkResult(ok: true))
         let edited = try #require(store.entriesByTracker[Self.lift.uri]?.first?.value)
         #expect(edited["fields"] == [["key": "reps", "value": 6]] && edited["note"] == "strong" && edited["value"] == nil)
         #expect(edited["createdAt"] == .string(Self.now) && edited["updatedAt"] == nil)
@@ -411,22 +471,22 @@ import Testing
                                                             "note": "Weeded"])
         let rig = try await Self.rig([Self.garden, page])
         let store = rig.store
-        #expect(store.setEntryVisibility(Self.garden, entry: page, visibility: "unlisted") == OkResult(ok: true))
+        #expect(store.setEntryVisibility(Self.garden, entry: page, visibility: .unlisted) == OkResult(ok: true))
         #expect(rig.outbox.count(for: Self.me) == 0)
-        #expect(store.setEntryVisibility(Self.garden, entry: page, visibility: "public") == OkResult(ok: true))
+        #expect(store.setEntryVisibility(Self.garden, entry: page, visibility: .public) == OkResult(ok: true))
         var expected = page.value
         expected["visibility"] = "public"
         let row = try #require(store.entriesByTracker[Self.garden.uri]?.first)
         #expect(row.value == expected && row.uri == page.uri && row.cid == page.cid)
         #expect(rig.outbox.op(forKey: Self.opKey(page.rkey))?.record == expected)
         // The passed entry is read (02 §2.9): `page` is still unlisted, so
-        // "friends" (unlisted) writes nothing; the held public row does.
-        #expect(store.setEntryVisibility(Self.garden, entry: page, visibility: "friends") == OkResult(ok: true))
+        // unlisted writes nothing; the held public row does.
+        #expect(store.setEntryVisibility(Self.garden, entry: page, visibility: .unlisted) == OkResult(ok: true))
         #expect(store.entriesByTracker[Self.garden.uri]?.first?.value["visibility"] == "public")
-        #expect(store.setEntryVisibility(Self.garden, entry: row, visibility: "friends") == OkResult(ok: true))
+        #expect(store.setEntryVisibility(Self.garden, entry: row, visibility: .unlisted) == OkResult(ok: true))
         #expect(store.entriesByTracker[Self.garden.uri]?.first?.value["visibility"] == "unlisted")
         #expect(store.setEntryVisibility(Self.garden, entry: RepoRecord(uri: "", rkey: "", collection: Self.entryNS, value: [:]),
-                                         visibility: "public") == OkResult(ok: false))
+                                         visibility: .public) == OkResult(ok: false))
     }
 
     // MARK: Spaces
@@ -459,8 +519,9 @@ import Testing
         #expect(store.startGameSession(Self.darts, opponent: " Mira ") == OkResult(ok: true, rkey: "3kentrytid001"))
         let session = try #require(store.entriesByTracker[Self.darts.uri]?.first)
         #expect(session.value["rounds"] == [] && session.value["opponent"] == "Mira" && session.value["startedAt"] == .string(Self.now))
-        store.addGameRound(Self.darts, session: session, round: ["fields": [["key": "score", "value": 60]], "oppFields": [["key": "score", "value": 41]]])
-        store.addGameRound(Self.darts, session: session, round: ["fields": [["key": "score", "value": 26]], "oppFields": [], "note": "x"])
+        store.addGameRound(Self.darts, session: session, round: Self.played(["fields": [["key": "score", "value": 60]],
+                                                                             "oppFields": [["key": "score", "value": 41]]]))
+        store.addGameRound(Self.darts, session: session, round: Self.played(["fields": [["key": "score", "value": 26]], "oppFields": [], "note": "x"]))
         var value = try #require(store.entriesByTracker[Self.darts.uri]?.first?.value)
         #expect(value["value"] == 86 && value["rounds"] == [
             ["index": 0, "fields": [["key": "score", "value": 60]], "oppFields": [["key": "score", "value": 41]]],
@@ -470,10 +531,11 @@ import Testing
         #expect(store.endGameSession(Self.darts, session: session) == OkResult(ok: true))
         value = try #require(store.entriesByTracker[Self.darts.uri]?.first?.value)
         #expect(value["result"] == "win" && value["endedAt"] == "2026-10-18T19:30:00.000Z")
-        store.editGameRound(Self.darts, session: session, index: 0, round: ["fields": [["key": "score", "value": 1]], "oppFields": [["key": "score", "value": 41]]])
+        store.editGameRound(Self.darts, session: session, index: 0, round: Self.played(["fields": [["key": "score", "value": 1]],
+                                                                                        "oppFields": [["key": "score", "value": 41]]]))
         value = try #require(store.entriesByTracker[Self.darts.uri]?.first?.value)
         #expect(value["result"] == "loss" && value["value"] == 27 && value["endedAt"] == "2026-10-18T19:30:00.000Z")
-        store.setGameResult(Self.darts, session: session, result: "draw")
+        store.setGameResult(Self.darts, session: session, result: .draw)
         store.deleteGameRound(Self.darts, session: session, index: 0)
         value = try #require(store.entriesByTracker[Self.darts.uri]?.first?.value)
         #expect(value["result"] == "draw" && value["value"] == 26 && value["rounds"] == [["index": 0, "fields": [["key": "score", "value": 26]]]])
@@ -483,17 +545,37 @@ import Testing
         #expect(rig.outbox.op(forKey: Self.opKey("3kentrytid001"))?.record == store.entriesByTracker[Self.darts.uri]?.first?.value)
         // No match at that key: refused.
         let gone = RepoRecord(uri: "", rkey: "3kgone", collection: Self.entryNS, value: [:])
-        #expect(store.addGameRound(Self.darts, session: gone, round: [:]) == OkResult(ok: false))
+        #expect(store.addGameRound(Self.darts, session: gone, round: GameRound()) == OkResult(ok: false))
         #expect(store.endGameSession(Self.darts, session: gone) == OkResult(ok: false))
         store.cancelGameSession(Self.darts, session: session)
         #expect(store.entriesByTracker[Self.darts.uri] == [] && rig.outbox.op(forKey: Self.opKey("3kentrytid001"))?.type == .delete)
+    }
+
+    /// `{ ...r, index: i }` over a match whose rounds are not all objects (a
+    /// hand-written record): the JS (node, the store's deleteGameRound)
+    /// spreads a string's units and a list's items under their indexes and
+    /// nothing of `null`, a number or a boolean, and totals what is left.
+    @Test func aRoundTakenOutSpreadsTheRestAsTheJSDoes() async throws {
+        let odd = Self.entry(Self.darts, "3koddmatch01", [
+            "date": .string(Self.today), "rounds": ["ab", [7, 8], .null, 5, true, ["index": 9, "fields": [["key": "score", "value": 4]]]],
+            "startedAt": "2026-10-18T19:00:00.000Z", "createdAt": "2026-10-18T19:00:00.000Z",
+        ])
+        let rig = try await Self.rig([Self.darts, odd])
+        #expect(rig.store.deleteGameRound(Self.darts, session: odd, index: 2) == OkResult(ok: true))
+        let value = try #require(rig.store.entriesByTracker[Self.darts.uri]?.first?.value)
+        #expect(value["rounds"] == [
+            ["0": "a", "1": "b", "index": 0], ["0": 7, "1": 8, "index": 1], ["index": 2], ["index": 3],
+            ["index": 4, "fields": [["key": "score", "value": 4]]],
+        ])
+        #expect(value["value"] == 4)
     }
 
     /// A past match logged in one go: its rounds numbered, made, started
     /// and ended now, totalled and its result stamped.
     @Test func aPastMatchIsLoggedInOneGo() async throws {
         let rig = try await Self.rig([Self.darts])
-        let result = rig.store.logGameSession(Self.darts, rounds: [["fields": [["key": "score", "value": 5]], "oppFields": [["key": "score", "value": 9]]]],
+        let result = rig.store.logGameSession(Self.darts, rounds: [Self.played(["fields": [["key": "score", "value": 5]],
+                                                                                "oppFields": [["key": "score", "value": 9]]])],
                                               opponent: " Ana ", date: Self.yesterday)
         #expect(result == OkResult(ok: true, rkey: "3kentrytid001"))
         #expect(rig.store.entriesByTracker[Self.darts.uri]?.first?.value == [
@@ -521,7 +603,7 @@ import Testing
         let before = store.snapshot
         let no = OkResult(ok: false)
         #expect(store.logNumber(Self.run, value: 5) == no)
-        #expect(store.applyPreset(Self.run, preset: ["value": 5]) == no)
+        #expect(store.applyPreset(Self.run, preset: Preset(raw: ["value": 5])) == no)
         #expect(store.editDay(Self.run, date: "2026-10-20", value: 7) == no)
         store.clearDay(Self.run, date: "2026-10-20")
         #expect(store.tapToggle(Self.stretch, entries: []) == no)
@@ -530,21 +612,21 @@ import Testing
         #expect(store.addListEntry(Self.garden, text: "Planted garlic") == no)
         #expect(store.editListEntry(Self.garden, entry: entry, text: "Planted onions") == no)
         store.deleteListEntry(Self.garden, entry: entry)
-        #expect(store.addRow(Self.lift, fields: [["key": "reps", "value": 5]]) == no)
-        #expect(store.editRow(Self.lift, entry: entry, fields: [["key": "reps", "value": 6]]) == no)
+        #expect(store.addRow(Self.lift, fields: Self.cells([["key": "reps", "value": 5]])) == no)
+        #expect(store.editRow(Self.lift, entry: entry, fields: Self.cells([["key": "reps", "value": 6]])) == no)
         store.deleteRow(Self.lift, entry: entry)
         #expect(store.startGameSession(Self.darts) == no)
-        #expect(store.logGameSession(Self.darts, rounds: [["score": 60]]) == no)
-        #expect(store.addGameRound(Self.darts, session: entry, round: [:]) == no)
-        #expect(store.editGameRound(Self.darts, session: entry, index: 0, round: [:]) == no)
+        #expect(store.logGameSession(Self.darts, rounds: [Self.played(["score": 60])]) == no)
+        #expect(store.addGameRound(Self.darts, session: entry, round: GameRound()) == no)
+        #expect(store.editGameRound(Self.darts, session: entry, index: 0, round: GameRound()) == no)
         #expect(store.deleteGameRound(Self.darts, session: entry, index: 0) == no)
         #expect(store.endGameSession(Self.darts, session: entry) == no)
-        #expect(store.setGameResult(Self.darts, session: entry, result: "win") == no)
+        #expect(store.setGameResult(Self.darts, session: entry, result: .win) == no)
         #expect(store.setGameOpponent(Self.darts, session: entry, opponent: "Mira") == no)
         store.deleteGameSession(Self.darts, session: entry)
         store.cancelGameSession(Self.darts, session: entry)
         store.restoreEntry(Self.run, entry: entry)
-        #expect(store.setEntryVisibility(Self.run, entry: entry, visibility: "public") == no)
+        #expect(store.setEntryVisibility(Self.run, entry: entry, visibility: .public) == no)
         #expect(store.snapshot == before && store.status == .idle && store.entriesByTracker.isEmpty)
         #expect(rig.outbox.count(for: Self.me) == 0 && rig.log.appends == 0)
         #expect(rig.toasts.toasts.isEmpty && rig.haptics.fired.isEmpty && rig.timers.waiting == 0)
@@ -570,10 +652,11 @@ import Testing
     /// normalizeRound: keyed objects only, `oppFields` only when anything
     /// is left, every other key dropped.
     @Test func normalizeRoundKeepsKeyedCells() {
-        #expect(GameScoring.normalizeRound(["fields": [["key": "a", "value": 1], ["value": 2], .null, "x", ["key": .null], [1]],
-                                            "oppFields": [["value": 1]], "note": "n"]) == ["fields": [["key": "a", "value": 1]]])
-        #expect(GameScoring.normalizeRound(["fields": "no", "oppFields": [["key": "b"]]]) == ["fields": [], "oppFields": [["key": "b"]]])
-        #expect(GameScoring.normalizeRound(nil) == ["fields": []])
+        #expect(GameScoring.normalizeRound(Self.played(["fields": [["key": "a", "value": 1], ["value": 2], .null, "x", ["key": .null], [1]],
+                                                        "oppFields": [["value": 1]], "note": "n"])).raw == ["fields": [["key": "a", "value": 1]]])
+        #expect(GameScoring.normalizeRound(Self.played(["fields": "no", "oppFields": [["key": "b"]]])).raw
+            == ["fields": [], "oppFields": [["key": "b"]]])
+        #expect(GameScoring.normalizeRound(nil).raw == ["fields": []])
     }
 
     /// withGameTotal: the scored total at the column's scale, a count of
@@ -597,13 +680,13 @@ import Testing
     }
 
     /// stampResult: a picked result wins; with none a derived mode asks the
-    /// scores; manual and solo (none) derive nothing; a word that is no
-    /// result leaves what the record had.
+    /// scores; manual and solo (none) derive nothing, and leave what the
+    /// record had.
     @Test func stampResultTakesThePickOrTheScores() {
         let lost: JSONObject = ["rounds": [Self.round("score", 10, 20)]]
         #expect(GameScoring.stampResult(Self.darts, lost)["result"] == "loss")
-        #expect(GameScoring.stampResult(Self.darts, lost, explicit: "win")["result"] == "win")
-        #expect(GameScoring.stampResult(Self.darts, ["rounds": [], "result": "draw"], explicit: "forfeit")["result"] == "draw")
+        #expect(GameScoring.stampResult(Self.darts, lost, explicit: .win)["result"] == "win")
+        #expect(GameScoring.stampResult(Self.chess, ["rounds": [], "result": "draw"])["result"] == "draw")
         #expect(GameScoring.stampResult(Self.darts, ["rounds": [Self.round("score", 10)]])["result"] == nil)
         #expect(GameScoring.resultMode(Self.golf) == "none" && GameScoring.resultMode(Self.chess) == "manual")
         #expect(GameScoring.resultMode(Self.darts) == "derived")

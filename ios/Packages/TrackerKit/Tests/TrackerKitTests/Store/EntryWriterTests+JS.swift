@@ -68,7 +68,11 @@ extension EntryWriterTests {
     }
 
     /// One step's action, called as the JS step calls it; its answer as
-    /// JSON (nil for none).
+    /// JSON (nil for none). The typed arguments (00 C-7) are made from the
+    /// step's JSON as a caller holding the JS's values would make them: a
+    /// visibility word that is not `public` is `.unlisted`, a cell, a round
+    /// and a photo are the objects spelled, and a result word that is not
+    /// one is nil for `setGameResult` (the JS clears for it too).
     private static func perform(_ step: JSStoreEntriesFixture.Step, tracker: TrackerRef?, entry: EntryRef?, session: EntryRef?,
                                 rig: StoreRig, at: String) throws -> JSONValue? {
         typealias F = JSStoreEntriesFixture
@@ -85,7 +89,7 @@ extension EntryWriterTests {
             let op: CounterOp = F.string(opts, "op") == "add" ? .add : .set
             return json(store.logNumber(t, value: try #require(step.value), op: op, date: F.string(opts, "date"), note: F.string(opts, "note")))
         case "applyPreset":
-            return store.applyPreset(t, preset: step.preset, note: step.note).map(json)
+            return store.applyPreset(t, preset: step.preset.map(Preset.init(raw:)), note: step.note).map(json)
         case "clearDay":
             store.clearDay(t, date: step.date)
         case "editDay":
@@ -101,17 +105,17 @@ extension EntryWriterTests {
             return .object(out)
         case "addListEntry":
             return json(store.addListEntry(t, text: F.string(fields, "text"), title: F.string(fields, "title"), choice: F.string(fields, "choice"),
-                                           date: F.string(fields, "date"), images: fields?["images"]?.arrayValue))
+                                           date: F.string(fields, "date"), images: try F.images(fields)))
         case "editListEntry":
             return json(store.editListEntry(t, entry: try #require(entry), text: F.given(fields, "text"), title: F.given(fields, "title"),
-                                            choice: F.given(fields, "choice"), images: fields?["images"]?.arrayValue))
+                                            choice: F.given(fields, "choice"), images: try F.images(fields)))
         case "deleteListEntry":
             store.deleteListEntry(t, entry: try #require(entry))
         case "addRow":
-            return json(store.addRow(t, fields: try F.objects(fields, "fields"), date: F.string(fields, "date"), note: F.string(fields, "note"),
-                                     images: fields?["images"]?.arrayValue))
+            return json(store.addRow(t, fields: try F.objects(fields, "fields").map(FieldValue.init(raw:)), date: F.string(fields, "date"),
+                                     note: F.string(fields, "note"), images: try F.images(fields)))
         case "editRow":
-            let cells = fields?["fields"] == nil ? nil : try F.objects(fields, "fields")
+            let cells = fields?["fields"] == nil ? nil : try F.objects(fields, "fields").map(FieldValue.init(raw:))
             return json(store.editRow(t, entry: try #require(entry), fields: cells, note: F.given(fields, "note")))
         case "deleteRow":
             store.deleteRow(t, entry: try #require(entry))
@@ -120,19 +124,22 @@ extension EntryWriterTests {
         case "restoreEntry":
             store.restoreEntry(t, entry: try #require(entry))
         case "setEntryVisibility":
-            return json(store.setEntryVisibility(t, entry: try #require(entry), visibility: try #require(step.visibility)))
+            // visibility === 'public' ? 'public' : 'unlisted'
+            let word = try #require(step.visibility)
+            return json(store.setEntryVisibility(t, entry: try #require(entry), visibility: word == "public" ? .public : .unlisted))
         case "startGameSession":
             return json(store.startGameSession(t, opponent: F.string(fields, "opponent"), date: F.string(fields, "date")))
         case "addGameRound":
-            return json(store.addGameRound(t, session: try #require(session), round: step.round ?? [:]))
+            return json(store.addGameRound(t, session: try #require(session), round: GameRound(raw: step.round ?? [:])))
         case "editGameRound":
-            return json(store.editGameRound(t, session: try #require(session), index: try #require(step.index), round: step.round ?? [:]))
+            return json(store.editGameRound(t, session: try #require(session), index: try #require(step.index),
+                                            round: GameRound(raw: step.round ?? [:])))
         case "deleteGameRound":
             return json(store.deleteGameRound(t, session: try #require(session), index: try #require(step.index)))
         case "endGameSession":
-            return json(store.endGameSession(t, session: try #require(session), result: F.string(fields, "result")))
+            return json(store.endGameSession(t, session: try #require(session), result: F.result(fields)))
         case "setGameResult":
-            return json(store.setGameResult(t, session: try #require(session), result: step.result))
+            return json(store.setGameResult(t, session: try #require(session), result: step.result.flatMap(GameResult.init(rawValue:))))
         case "setGameOpponent":
             return json(store.setGameOpponent(t, session: try #require(session), opponent: step.opponent))
         case "deleteGameSession":
@@ -140,8 +147,8 @@ extension EntryWriterTests {
         case "cancelGameSession":
             store.cancelGameSession(t, session: try #require(session))
         case "logGameSession":
-            return json(store.logGameSession(t, rounds: try F.objects(fields, "rounds"), opponent: F.string(fields, "opponent"),
-                                             result: F.string(fields, "result"), date: F.string(fields, "date")))
+            return json(store.logGameSession(t, rounds: try F.objects(fields, "rounds").map(GameRound.init(raw:)), opponent: F.string(fields, "opponent"),
+                                             result: F.result(fields), date: F.string(fields, "date")))
         default:
             Issue.record("\(at): a step this test does not know")
         }

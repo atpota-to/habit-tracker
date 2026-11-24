@@ -36,8 +36,17 @@
 // it is loaded, else the record as written there; `passed` overrides keys of
 // its value for this call only, to show which copy an action reads); `entry` is
 // the entry handed in as `{ rkey, value }` (from the store, or as it was last
-// seen before a delete); `session` the key of a match. A JSON `null` argument
-// is the JS's `null`; an argument left out is `undefined`.
+// seen before a delete; a step may spell one whole, which `restoreEntry` puts
+// in the store as it is: a record no writer of the app makes); `session` the
+// key of a match. A JSON `null` argument is the JS's `null`; an argument left
+// out is `undefined`. Two are typed in Swift where the JS takes any value
+// (00 C-7): `setEntryVisibility`'s word (any but `public` is `unlisted` on
+// both sides) and a game's result (`setGameResult` clears for any word that is
+// not one, as Swift's nil does; `endGameSession` and `logGameSession` are
+// handed only `win`, `loss`, `draw` or none, the only ones the JS's callers
+// pass). And `editDay`'s note and `editListEntry`'s title, which the JS reads
+// with `String(x)`, are run with `''` where the step says `null`: no caller
+// hands either a `null`, and Swift's `.some(nil)` is that `''` (02 §2.25 #22).
 //
 // After the step: `answer` is what the action answered (left out for
 // `undefined`); `rows` the step tracker's list, as `order` (its keys in order,
@@ -162,6 +171,22 @@ function seedEntries() {
 const IMG = (n) => ({ alt: `p${n}`, image: { $link: `bafyimg${n}` } })
 const SIX = [1, 2, 3, 4, 5, 6].map(IMG)
 
+// A day entry of a number tracker whose `value` no writer of the app stores
+// (a hand-written record could), spelled whole for `restoreEntry`.
+const ODD_DAY = (name, rkey, value) => ({
+  rkey,
+  value: { $type: C('entry'), tracker: trackerUri(TRACKERS[name]), trackerKind: 'number', date: TODAY, value, visibility: 'unlisted', createdAt: '2026-10-18T06:00:00.000Z' },
+})
+// A darts match whose rounds are not all objects, spelled whole.
+const ODD_MATCH = {
+  rkey: '3koddmatch01',
+  value: {
+    $type: C('entry'), tracker: trackerUri(TRACKERS.darts), trackerKind: 'game', date: TODAY,
+    rounds: ['ab', [7, 8], null, 5, true, { index: 9, fields: [{ key: 'score', value: 4 }] }],
+    startedAt: '2026-10-18T19:00:00.000Z', visibility: 'unlisted', createdAt: '2026-10-18T19:00:00.000Z',
+  },
+}
+
 const AWKWARD = [
   {
     name: '02 §5.16 #1: a number day upserted, added to, then cleared',
@@ -273,6 +298,41 @@ const AWKWARD = [
       { do: 'logNumber', tracker: 'run', value: 1, passed: { archivedAt: '2026-10-01T00:00:00.000Z', connection: { collection: 'x.y.z' } } },
       { do: 'stepCounter', tracker: 'water', delta: 1, passed: { visibility: 'public' } },
       { do: 'setEntryVisibility', tracker: 'lift', entry: '3kliftrow001', visibility: 'public' },
+    ],
+  },
+  {
+    name: 'a toggle reads the day as the JS compares it ((v || 0) >= 1), and a null note or title clears',
+    steps: [
+      { do: 'restoreEntry', tracker: 'stretch', entry: ODD_DAY('stretch', '3koddtoggl01', '1') },
+      { do: 'tapToggle', tracker: 'stretch' },
+      { do: 'restoreEntry', tracker: 'stretch', entry: ODD_DAY('stretch', '3koddtoggl02', true) },
+      { do: 'tapToggle', tracker: 'stretch' },
+      { do: 'restoreEntry', tracker: 'stretch', entry: ODD_DAY('stretch', '3koddtoggl03', [1]) },
+      { do: 'tapToggle', tracker: 'stretch', opts: { note: 'list' } },
+      { do: 'restoreEntry', tracker: 'stretch', entry: ODD_DAY('stretch', '3koddtoggl04', '0') },
+      { do: 'tapToggle', tracker: 'stretch' },
+      { do: 'clearDay', tracker: 'stretch' },
+      { do: 'restoreEntry', tracker: 'stretch', entry: ODD_DAY('stretch', '3koddtoggl05', 'abc') },
+      { do: 'tapToggle', tracker: 'stretch' },
+      { do: 'restoreEntry', tracker: 'stretch', entry: ODD_DAY('stretch', '3koddtoggl06', [2, 3]) },
+      { do: 'tapToggle', tracker: 'stretch' },
+      { do: 'restoreEntry', tracker: 'stretch', entry: ODD_DAY('stretch', '3koddtoggl06', [2, 3]) },
+      { do: 'tapToggle', tracker: 'stretch' },
+      { do: 'restoreEntry', tracker: 'old', entry: ODD_DAY('old', '3koddtoggl07', '5') },
+      { do: 'tapToggle', tracker: 'old' },
+      { do: 'restoreEntry', tracker: 'steps', entry: ODD_DAY('steps', '3koddtoggl08', '1') },
+      { do: 'tapToggle', tracker: 'steps' },
+      { do: 'editDay', tracker: 'run', date: YESTERDAY, value: 121, opts: { note: null } },
+      { do: 'editDay', tracker: 'run', date: TODAY, value: 2, opts: { note: null } },
+      { do: 'editListEntry', tracker: 'garden', entry: '3kgardenent2', fields: { title: null, text: 'kept' } },
+    ],
+  },
+  {
+    name: 'a round taken out of a match whose rounds are not all objects: the rest spread as the JS spreads them',
+    steps: [
+      { do: 'restoreEntry', tracker: 'darts', entry: ODD_MATCH },
+      { do: 'deleteGameRound', tracker: 'darts', session: '3koddmatch01', index: 2 },
+      { do: 'deleteGameRound', tracker: 'darts', session: '3koddmatch01', index: 9 },
     ],
   },
   {
@@ -428,7 +488,7 @@ function drawStep(r, sessions, deleted) {
   }
   if (roll < 0.9) {
     const t = tracker(GAMES)
-    return { do: 'endGameSession', tracker: t, session: entryOf(t), fields: opt({ result: r.pick([undefined, undefined, 'win', 'forfeit', null]) }) }
+    return { do: 'endGameSession', tracker: t, session: entryOf(t), fields: opt({ result: r.pick([undefined, undefined, 'win', 'loss', null]) }) }
   }
   if (roll < 0.93) {
     const t = tracker(GAMES)
@@ -440,7 +500,7 @@ function drawStep(r, sessions, deleted) {
     const t = tracker(GAMES)
     const key = TRACKERS[t]?.value?.scoring?.key || 'score'
     const rounds = Array.from({ length: r.int(0, 3) }, () => (t === 'cricket' ? cricketRound(r) : drawRound(r, key)))
-    return { do: 'logGameSession', tracker: t, fields: opt({ rounds, opponent: r.pick([undefined, ' Ana ']), result: r.pick([undefined, 'draw', 'nope', null]), date: r.pick(DATES) }) }
+    return { do: 'logGameSession', tracker: t, fields: opt({ rounds, opponent: r.pick([undefined, ' Ana ']), result: r.pick([undefined, 'draw', 'win', null]), date: r.pick(DATES) }) }
   }
   return { do: 'wait', ms: r.pick([1000, 60000, 3600000, 4 * 3600000]) }
 }
@@ -655,7 +715,7 @@ async function runAll(store, sequences, deterministicEntryRkey, fail) {
           const row = (rows() || []).find((e) => e.rkey === key)
           return row ? { rkey: row.rkey, value: plain(row.value) } : seen.get(key) || { rkey: key, value: { $type: C('entry'), tracker: def?.uri, trackerKind: def?.substrate, date: TODAY, value: 1 } }
         }
-        if (step.entry !== undefined) step.entry = resolve(step.entry)
+        if (typeof step.entry === 'string') step.entry = resolve(step.entry)
         if (step.session !== undefined) step.session = step.session === 'NEW' ? lastNew || 'nope' : step.session
         const beforeRows = new Map((rows() || []).map((e) => [e.rkey, canon(e.value)]))
         const beforeOps = new Map([...ops.values()].map((o) => [o.key, o.id]))
@@ -666,12 +726,12 @@ async function runAll(store, sequences, deterministicEntryRkey, fail) {
           case 'logNumber': result = await store.logNumber(t, step.value, o); break
           case 'applyPreset': result = await store.applyPreset(t, step.preset, step.note); break
           case 'clearDay': result = await store.clearDay(t, step.date); break
-          case 'editDay': result = await store.editDay(t, step.date, step.value, o); break
+          case 'editDay': result = await store.editDay(t, step.date, step.value, o?.note === null ? { ...o, note: '' } : o); break
           case 'tapToggle': result = await store.tapToggle(t, rows() || [], o); break
           case 'untapToggle': result = await store.untapToggle(t, rows() || []); break
           case 'stepCounter': result = await store.stepCounter(t, step.delta, o); break
           case 'addListEntry': result = await store.addListEntry(t, f); break
-          case 'editListEntry': result = await store.editListEntry(t, step.entry, f); break
+          case 'editListEntry': result = await store.editListEntry(t, step.entry, f?.title === null ? { ...f, title: '' } : f); break
           case 'deleteListEntry': result = await store.deleteListEntry(t, step.entry); break
           case 'addRow': result = await store.addRow(t, f); break
           case 'editRow': result = await store.editRow(t, step.entry, f); break
