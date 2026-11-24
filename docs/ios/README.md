@@ -1461,6 +1461,18 @@ Things the research could not confirm without Xcode. Each spec's
     JS's order, ties included. A check-in id spelled two Unicode ways is
     one id here where the web keeps two; the app only makes ASCII ids, so
     that is written down as a deviation rather than changed.
+  - **3d** (K3.2). The services the store writes through: `TrackerService`
+    with its per-project write chain, `ConnectionService` and `PostService`,
+    each replayed call for call against the web's services (16,000 calls
+    in the larger run). The reviews found five minor issues and no major
+    one. Three of the card image's failure paths (a 404 or 500 answer, a
+    fetch that throws, an empty content type) had no test; they have rows
+    now. Ticking a step in a project whose steps hold a null wrote the
+    project, where the web throws and writes nothing; it now throws. The
+    connection preview read up to 4,000 records on the caller's actor,
+    and two shared test doubles sat inside suite files. Two tracker URIs
+    spelled two Unicode ways share one key in the entries map here, which
+    the web keeps apart; no ASCII URI is affected, and it is written down.
   - Three times this day a usage limit stopped every lane mid-unit, the
     third time moving the session to another model. A stopped
     step runs again on resume; a fixer that was cut off mid-edit leaves its
