@@ -1665,6 +1665,16 @@ Things the research could not confirm without Xcode. Each spec's
     window picker offers midnight as an end (11's setup screen should
     not, or the web should accept it). The port keeps both as the web
     has them, pinned by a test. With 2h, K2.4 is done.
+  - 3f (the social reads) landed by its lane (a7397d1, 2,700 tests).
+    Bluesky profiles and search, Friends' follow lists, levels and the
+    level cache, Discover, referrals, reports and supporters, each
+    replayed request by request against the real JS modules run on a
+    scripted fetch. A failed level read is not cached (03 §3.8 said it
+    was; the JS and 13 §5.2 do not). A report whose body has a `code`
+    that is not text reads as a plain error, as the web's `===` does.
+    One deliberate difference: a report note cut at 1,000 UTF-16 units
+    inside an emoji drops the lone half, where the web sends it and the
+    save then fails, so the iPhone saves a report the web would not.
   - Three times this day a usage limit stopped every lane mid-unit, the
     third time moving the session to another model. A stopped
     step runs again on resume; a fixer that was cut off mid-edit leaves its
