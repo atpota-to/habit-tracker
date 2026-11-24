@@ -1120,7 +1120,7 @@ if draft.engagement   → base.engagement
 if substrate === 'project':
    base.milestones = serializeMilestones(config.milestones || [])
    base.startDate = now.toISOString()
-   if config.targetDate → base.targetDate = new Date(`${targetDate}T00:00:00`).toISOString()   // local midnight
+   if config.targetDate → base.targetDate = new Date(`${targetDate}T00:00:00`).toISOString()   // local midnight (Swift: only a real day, Build corrections)
    return base                                     // no inputMethod, NO goal, no connection
 base.inputMethod = substrate === 'dataset' ? 'form' : inputMethod     // may be null (written as null!)
 if isConnectable({ substrate }) (number) && draft.connection:
@@ -1832,8 +1832,8 @@ rows.filter(r => byId.has(r.id) || String(r.title || '').trim() || r.trackerUri)
 ```
 
 `'trackerUri' in r` means the KEY is present (even `trackerUri: undefined`
-counts as present in JS). Swift row type: `trackerUri: String??` (outer nil
-= key absent, inner nil = unlink), or a separate `linkTouched` flag. A row
+counts as present in JS). Swift row type: `MilestoneRow.trackerUri: String?`
+(§3.3), nil read as the key present with no link (see Build corrections). A row
 built by `draftFromTracker` always has the `trackerUri` key (maybe
 `undefined`): for an unlinked stored step `(undefined || null) === (undefined || null)`
 so nothing changes. Keep this exact.
@@ -5664,47 +5664,47 @@ public struct TrackerDraft: Sendable, Hashable {
     public var prompt: String = ""
     public var icon: String = ""
     public var color: String = ""
-    public var visibility: Visibility?           // nil = absent (D-6: createTracker stamps the default)
+    public var visibility: TrackerVisibility?    // nil = absent (D-6: createTracker stamps the default); 00 C-25
     public var engagement: String = ""           // "" = inherit
     public var space: String?                    // a space URI or nil
     public var config = DraftConfig()
-    public var connection: ConnectionConfig?     // 01 lens; may be a partial draft
+    public var connection: ConnectionDraft?      // the connection editor's draft (ConnectionForm, 2i)
     public var connectionBackfill = false        // UI intent, never written
     public var goal: Goal?                       // 01 lens, STORED shape (scaled); keeps unknown keys
     public static let empty = TrackerDraft()     // EMPTY_DRAFT
 }
 
 public enum Drafts {
-    public static func buildFields(_ d: TrackerDraft, now: Date = Date()) -> JSONObject
+    public static func buildFields(_ d: TrackerDraft, now: Date, cal: JSCalendar, newId: () -> String) -> JSONObject
     public static func blocker(for d: TrackerDraft) -> String                // blockerFor
     public static func withDefaultGoal(_ d: TrackerDraft) -> TrackerDraft
-    public static func preset(for substrate: Substrate?, _ input: InputMethod?) -> CatalogPreset?  // presetFor (01 PRESET_CATALOG row)
-    public static func applyPreset(_ d: TrackerDraft, _ p: CatalogPreset) -> TrackerDraft
-    public static func pickPreset(_ d: TrackerDraft, _ p: CatalogPreset) -> TrackerDraft     // == d when the same
+    public static func preset(for substrate: Substrate?, _ input: InputMethod?) -> PresetTile?  // presetFor (01 PRESET_CATALOG row)
+    public static func applyPreset(_ d: TrackerDraft, _ p: PresetTile) -> TrackerDraft
+    public static func pickPreset(_ d: TrackerDraft, _ p: PresetTile) -> TrackerDraft     // == d when the same
     public static func withConnection(_ d: TrackerDraft) -> TrackerDraft
-    public static func draftFromSpec(_ r: SpecParse) -> TrackerDraft?
-    public static func specReadBack(_ d: TrackerDraft) -> [(key: String, value: String)]
-    public static func draftFromPreset(_ p: OnboardingPreset?, now: Date = Date()) -> TrackerDraft?
-    public static func presetFields(_ p: OnboardingPreset?, now: Date = Date()) -> JSONObject?
+    public static func draftFromSpec(_ r: SpecParse?, newId: () -> String) -> TrackerDraft?
+    public static func specReadBack(_ d: TrackerDraft, cal: JSCalendar, locale: Locale) -> [(key: String, value: String)]
+    public static func draftFromPreset(_ p: OnboardingPreset?, now: Date, newId: () -> String) -> TrackerDraft?
+    public static func presetFields(_ p: OnboardingPreset?, now: Date, cal: JSCalendar, newId: () -> String) -> JSONObject?
     public static func draftGoalPeriod(_ goal: Goal?) -> String?
-    public static func previewPace(_ goal: Goal?, scale: Int = 0, unit: String = "", substrate: String = "") -> (pace: Double, label: String)?
-    public static func summaryLine(_ d: TrackerDraft, substrateLabel: String = "") -> String
-    public static func previewReading(_ d: TrackerDraft) -> String
+    public static func previewPace(_ goal: Goal?, scale: Int = 0, unit: String = "", substrate: Substrate? = nil, locale: Locale) -> (pace: Double, label: String)?
+    public static func summaryLine(_ d: TrackerDraft, substrateLabel: String = "", locale: Locale) -> String
+    public static func previewReading(_ d: TrackerDraft, locale: Locale) -> String
     public static func namePlaceholder(_ s: Substrate?, _ m: InputMethod?) -> String
     // quick picks, ratings, steps, categories
-    public static func emptyPreset(id: String = generateRkey()) -> PresetRow
-    public static func deserializePresets(_ p: [Preset]?, scale: Int = 0) -> [PresetRow]
-    public static func serializePresets(_ rows: [PresetRow]?, scale: Int = 0) -> [JSONValue]?   // nil = absent
-    public static func graphemes(_ s: String) -> [Character]
-    public static func clampText(_ s: String, graphemes: Int, bytes: Int = .max) -> String
+    public static func emptyPreset(id: String) -> PresetRow
+    public static func deserializePresets(_ p: [Preset]?, scale: Int = 0, newId: () -> String) -> [PresetRow]
+    public static func serializePresets(_ rows: [PresetRow]?, scale: Int = 0, newId: () -> String) -> [JSONValue]?   // nil = absent
+    // graphemesOf, clampText: JSText.graphemes(_:) -> [Substring], JSText.clampText(_:graphemes:bytes:) (00 §5)
     public static func cleanRating(_ r: RatingDraft?) -> JSONObject?                          // nil = absent
-    public static func serializeMilestones(_ rows: [MilestoneRow]) -> [JSONValue]
+    public static func serializeMilestones(_ rows: [MilestoneRow], newId: () -> String) -> [JSONValue]
     public static func clampCategory(_ s: String) -> String
-    public static func addCategory(_ list: [String], _ text: String) -> [String]?
+    public static func addCategory(_ list: [String]?, _ text: String) -> [String]?
     public static func cleanCategories(_ list: [String]?) -> [String]
     public static func cleanChoices(_ list: [String]?) -> [String] { cleanCategories(list) }
+    public static let notePreset: PresetTile                                                   // NOTE_PRESET
     public static let optionGroups: [DraftOptionGroup]                                         // OPTION_GROUPS
-    public static func option(forPreset id: String) -> DraftOption?
+    public static func option(forPreset id: String?) -> DraftOption?
 }
 public enum DraftLimits {
     public static let maxRatingLabels = 16, ratingLabelMaxGraphemes = 20, ratingLabelMaxBytes = 40
@@ -8814,3 +8814,9 @@ the Swift tests.
 - 2026-11-24, §2.17 and §3.1 (2i fixer round 1, oneTap): `OneTapAction.step` is an `Int`, as 02's `stepCounter(delta:)` takes it (00 §5), so a scaled step past `Int` (`entry.step` 1e21, or 1e13 at six decimals), which the JS keeps as a double no record can store, is `Int.max`; the words are the JS's.
 - 2026-11-24, §1.22 and §3.3 (2i fixer round 1, connectionForm): `newId:` has no default on `editableConnection`, `chooseSource`, `chooseMetric`, the three condition edits, `withSource` and `withMetric`, and `ConnectionForm.newRowId` (a UUID) is gone: only `SystemStoreClock`, `SystemIDSource` and `TIDGenerator.shared` read a random source (00 §3.8, C-31). 12's editor state passes its `IDSource`'s, as Quick Log's callers do.
 - 2026-11-24, §2.14.1 (2i fixer round 1, charts): `widgetConfig` returns 01's `WidgetConfig` lens (00 C-7: lens out where a 01 lens exists), over a `raw` without the keys the JS leaves `undefined`; the section said a `JSONObject`. `sourceOf` takes it back as it is.
+- 2026-11-24, §3.3 (2j, trackerDraft): `Drafts` takes what it reads and makes, with no defaults (00 §3.8, C-31): `buildFields(_:now:cal:newId:)` (`cal` reads `targetDate` as local midnight; `newId` names a quick pick or a step with no id, the JS's `generateRkey()`), `presetFields(_:now:cal:newId:)`, `draftFromPreset(_:now:newId:)`, `draftFromSpec(_:newId:)` (an optional `SpecParse`), `deserializePresets(_:scale:newId:)`, `serializePresets(_:scale:newId:)`, `serializeMilestones(_:newId:)` and `emptyPreset(id:)`; `specReadBack(_:cal:locale:)` (the goal line's and the quick picks' words), `summaryLine(_:substrateLabel:locale:)`, `previewReading(_:locale:)` and `previewPace(_:scale:unit:substrate:locale:)`, whose `substrate` is `Substrate?` (nil for the JS's `''`). A row's id is `""` until one is made.
+- 2026-11-24, §3.3 (2j, trackerDraft): `TrackerDraft.connection` is 2i's `ConnectionDraft?`, which every `ConnectionForm` function takes (`buildFields` hands `cleanConnection` its `config`), and `visibility` is `TrackerVisibility?` (00 C-25); the presets are 01's `PresetTile` (00 §5), with `notePreset` (NOTE_PRESET) added and `option(forPreset:)` taking a `String?`. `graphemes` and `clampText` are not in `Drafts`: they are `JSText.graphemes(_:) -> [Substring]` and `JSText.clampText(_:graphemes:bytes:)` (00 §5, the K1.1 log), which `Drafts` calls.
+- 2026-11-24, §2.2.9 (2j, trackerDraft): `applyPreset` reads the preset's `defaults` into `DraftConfig`, so a game's stored-shape `roundFields` come as editor rows with no id yet (`""`), as the JS's have none until `TrackerForm`'s `seedConfig` gives them one; `draftFromSpec` gives the defaults' rows ids as `toDraftRoundFields` does. Added in their own files (§3.1's rows): `TrackerGlyph.draftAsTracker(_ d: TrackerDraft?)` in `TrackerGlyph.swift` (§2.7.4's form over a whole draft, which 2e could not write) and `ConnectionForm.withSource(_:_:newId:)` and `withMetric(_:_:newId:)` over a whole draft in `ConnectionForm.swift` (connectionForm.js's own signatures, over 2i's three-part ones).
+- 2026-11-24, §2.2.12 (2j, trackerDraft): a preset's `scale` is `Math.max(0, Math.min(6, Math.trunc(Number(n) || 0)))`, so `'Infinity'` is 6, where 01's `Scale.clamp` (scale.js#clampScale) reads an infinity as 0; `draftFromPreset` reads it through `OnboardingPresets.clampScale` (internal), the clamp `OnboardingPresets.buildPresetFields` uses.
+- 2026-11-24, §2.3.21 (2j fixer round 1, trackerDraft): `MilestoneRow.trackerUri` stays `String?` (§3.3), not `String??` or a `linkTouched` flag, and `mergeMilestones` (unit 2j2) reads nil as "the key is there with no link": the JS's `'trackerUri' in r` only matters for a row with a stored id and no `trackerUri` key, and no path makes one. `draftFromTracker` always writes the key; projectSteps.js's `addStep` leaves it out only on a new row, whose id is fresh; `linkStep` writes the uri or `null`; `renameStep`, `moveStep` and `restoreStep` keep the row's keys.
+- 2026-11-24, §2.2.6 (2j fixer round 1, trackerDraft): a project's `targetDate` that is not a real `YYYY-MM-DD` day (an impossible day such as `2026-04-31` or `2026-02-29`, a `YYYY` or `YYYY-MM`, a six-digit year such as `+002026-12-01`) is left out, where V8 rolls it over or reads it after `T00:00:00` is appended (`2026-04-31` is 1 May's local midnight); `JSDate.parse` (01 §3.6) reads only a real day. No writer makes such a string (the date picker; `isoToDate` in `draftFromTracker`).

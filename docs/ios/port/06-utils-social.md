@@ -73,7 +73,7 @@ This spec builds on:
   `Util/Boards/Dashboard.swift` (shareBoard reads them); the draft clamp and
   field builder in `Util/Forms/TrackerDraft.swift`, which 05 declares as
   `Drafts.clampText(_:graphemes:bytes:)` (graphemes + UTF-8 bytes) and
-  `Drafts.buildFields(_:now:) -> JSONObject`. This file writes them
+  `Drafts.buildFields(_:now:cal:newId:) -> JSONObject`. This file writes them
   `TrackerDraft.clampText` / `TrackerDraft.buildFields` below; read those as
   the `Drafts` functions (naming conflict logged in the verification log).
   Also 05's `OwnRecordsState` (`.known`, `.wait`, `.offline`, `.failed`;
@@ -4964,7 +4964,7 @@ recomputed directly instead.
 2. **`Mention` conformance.** 03: `Sendable, Equatable, Codable`; 06 needs
    `Hashable` (`ChallengeDraft`, `SharePayload`).
 3. **Draft helpers.** 05 names `Drafts.clampText(_:graphemes:bytes:)` and
-   `Drafts.buildFields(_:now:) -> JSONObject` (non-optional, takes `now`);
+   `Drafts.buildFields(_:now:cal:newId:) -> JSONObject` (non-optional, takes `now`);
    06 writes `TrackerDraft.clampText` and types the injected builder
    `(TrackerDraft) -> JSONObject?` (`Challenge.templateFromDraft`,
    `buildTemplate`).
@@ -5175,3 +5175,4 @@ objects. Scratch harness only; nothing in the repo but this file was edited.
 - 2026-11-24, §2.2 (unit 2g builder 3): `words` is worked in UTF-16 units, as `snippet` is (2d's correction of §2.11): where `slice(0, max - 1)` falls inside a surrogate pair the JS keeps the pair's first half and that half stops `trimEnd`, so the port leaves the half out and trims nothing (the recipe `jsTrimEnd(utf16Prefix(t, max - 1))` dropped the half, then trimmed the spaces before it). `entriesFromItems`' entries carry `uri`, the same text their `rkey` is cut from, since a `RepoRecord` holds one; `trackerFromRow`'s record has the URI's `rkey` and `space`.
 - 2026-11-24, §2.2, §3.3 and §6 item 12 (unit 2g fixer round 1): `FeedItem` gains `valueIsNull` (the row held `value: null`; `value` is nil), set wherever a constructor copies a stored value (`init(row:)`, `buildFeed`, `forEntry`, `fromRecords`, `mine`) and written back as `null` by `row` and `entries(from:)`. `entriesFromItems` copies `it.value`, so an AppView row of an entry indexed with no value gave an entry with `value: null`, which `TrackerPage.realOf` reads as 0 (a range of 0 to 5 is kept, Node: `keptOnDate` true), where the port's missing value read as none (false). A `createdAt: null` is still left out (§6 item 12). 03's `FeedService.enrichEntries` sets the pair through `setValue(json:)` (internal) or `init(row:)`.
 - 2026-11-24, §2.2 (unit 2g fixer round 1): `runningItem`'s seconds are `jsMathMax(0, jsRound(...))`, not `max(0, ...)`: with a start up to half a second ahead of `now` (another device's clock running ahead) `jsRound` gives -0, which Swift's `max(0, -0)` returns and `Math.max` turns to +0.
+- 2026-11-24, the dependency list and verification note 3 (unit 2j): 05's field builder is `Drafts.buildFields(_:now:cal:newId:) -> JSONObject` as built (00 §5, §3.8: `cal` reads a project's `targetDate` as local midnight, `newId` names a row with no id), so the injected `buildFields` closure of `Challenge.templateFromDraft` and `buildTemplate` is `{ Drafts.buildFields($0, now: now, cal: cal, newId: ids.tid) }`.
