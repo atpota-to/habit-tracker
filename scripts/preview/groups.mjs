@@ -18,10 +18,17 @@ import { C, NS, SPACE_MEMBERS, at, dateKey, dayOf, deterministicEntryRkey, tidAt
 export const GROUP_HOST = { url: 'https://groups.test', host: 'groups.test', did: 'did:web:groups.test', domains: ['.groups.test'] }
 export const LONGRUN = { did: 'did:plc:preview7group7longrun', handle: 'longrun.groups.test', name: 'Saturday Long Run' }
 export const WALKERS = { did: 'did:plc:preview7group7walkers', handle: 'walkers.groups.test', name: 'Riverside Walkers' }
+// A group you have no tie to, which published a declaration so anyone can
+// find it (Find a group, with --social lighting the AppView).
+export const SWIMMERS = { did: 'did:plc:preview7group7swimmers', handle: 'swim.groups.test', name: 'Lido Early Swimmers' }
+// One more that declared itself but keeps its meta space to its members: it
+// never gets a profile, so Find a group leaves it out.
+export const CLOSED = { did: 'did:plc:preview7group7closed', handle: 'closed.groups.test', name: 'Members Only Rowing' }
 // Two more people: one let in but not confirmed, one waiting to join.
 export const GROUP_PEOPLE = [
   { did: 'did:plc:preview7member7sam', handle: 'sam.tracker.test', displayName: 'Sam' },
   { did: 'did:plc:preview7member7jo', handle: 'jo.tracker.test', displayName: 'Jo' },
+  { did: 'did:plc:preview7member7kai', handle: 'kai.tracker.test', displayName: 'Kai' },
 ]
 
 const ATGRP = {
@@ -36,6 +43,7 @@ const ATGRP = {
   space: 'org.atgrp.space',
   rule: 'org.atgrp.rule',
   invite: 'org.atgrp.invite',
+  declaration: 'org.atgrp.declaration',
 }
 const TRACKER_SPACE = `${NS}.group`
 const space = (did, type, skey = 'self') => `at:space/${did}/${type}/${skey}`
@@ -150,6 +158,10 @@ export function addGroupFixture(sf, now) {
     }
   }
 
+  // Long Run's invite to Kai, still waiting (Invites waiting lists it).
+  const kai = GROUP_PEOPLE[2]
+  put(space(kai.did, ATGRP.inbox), G, ATGRP.invite, tidAt(at(now, 2, 18).getTime()), { $type: ATGRP.invite, message: 'Saturday 7am at the bridge.', createdAt: iso(at(now, 2, 18)) })
+
   // ---- Riverside Walkers: open to join, and its invite in your inbox
   const W = WALKERS.did
   const wmeta = space(W, ATGRP.meta)
@@ -163,6 +175,19 @@ export function addGroupFixture(sf, now) {
   const inbox = space(me, ATGRP.inbox)
   put(inbox, W, ATGRP.invite, tidAt(at(now, 1, 12).getTime()), { $type: ATGRP.invite, message: 'We walk at noon. Come along.', createdAt: iso(at(now, 1, 12)) })
 
+  // ---- Lido Early Swimmers: open, found through its declaration
+  const S = SWIMMERS.did
+  const smeta = space(S, ATGRP.meta)
+  put(smeta, S, ATGRP.about, 'self', { $type: ATGRP.about, displayName: SWIMMERS.name, description: 'Cold water at 7, coffee at 8. Any pace, any stroke, all year round at the lido on the common.' })
+  put(smeta, S, ATGRP.config, 'self', { $type: ATGRP.config, joinPolicy: 'open' })
+  const smembers = space(S, ATGRP.members)
+  put(smembers, S, ATGRP.role, 'admin', { $type: ATGRP.role, permissions: ['include:org.atgrp.authManageAdmin'], canAssign: ['*'] })
+  put(smembers, S, ATGRP.role, 'member', { $type: ATGRP.role, default: true, permissions: [] })
+  put(smembers, S, ATGRP.membership, sam.did, { $type: ATGRP.membership, roles: ['member', 'admin'], createdAt: iso(at(now, 40, 9)) })
+  put(smembers, sam.did, ATGRP.confirmation, 'self', { $type: ATGRP.confirmation, createdAt: iso(at(now, 40, 9)) })
+  // Members Only Rowing: its about is in a meta space strangers can't read.
+  put(space(CLOSED.did, ATGRP.meta), CLOSED.did, ATGRP.about, 'self', { $type: ATGRP.about, displayName: CLOSED.name })
+
   // What com.atproto.space.listSpaces answers: the spaces you hold a repo in
   // (your confirmation, your records in the tracker space) or are the authority of.
   sf.spaces.push(
@@ -171,6 +196,27 @@ export function addGroupFixture(sf, now) {
     { uri: inbox, type: ATGRP.inbox, skey: 'self' },
   )
   return { trackerSpace: tracker, challengeUri }
+}
+
+/**
+ * With --social: the declarations Swimmers, Walkers and Members Only Rowing
+ * published in their public repos (org.atgrp.declaration/self), which the fake
+ * AppView indexes as the consumer would (sql/026), and their handles in the
+ * directory. The record is empty in the lexicon; the createdAt here only
+ * dates it for the fixture's index lag.
+ */
+export function addGroupDeclarations(social, now) {
+  const iso = (d) => new Date(d).toISOString()
+  const groups = [
+    [SWIMMERS, 3],
+    [WALKERS, 30],
+    [CLOSED, 6],
+  ]
+  for (const [g, daysAgo] of groups) {
+    const records = (social.repos[g.did] ||= {})
+    records[ATGRP.declaration] = [{ uri: `at://${g.did}/${ATGRP.declaration}/self`, cid: `bafyreipreviewdecl${g.handle.length}`, value: { $type: ATGRP.declaration, createdAt: iso(at(now, daysAgo, 10)) } }]
+    if (!social.directory.has(g.did)) social.directory.set(g.did, { key: g.handle.split('.')[0], did: g.did, handle: g.handle, displayName: '' })
+  }
 }
 
 const json = (body, status = 200) => ({ status, contentType: 'application/json', headers: { 'cache-control': 'no-store' }, body: JSON.stringify(body) })
@@ -187,8 +233,37 @@ export function makeGroupHost({ spaces, me, signedIn = false, now = new Date() }
   const groups = {
     [LONGRUN.did]: { ...LONGRUN, policy: 'approval', signedIn: !!signedIn, requests: [{ member: GROUP_PEOPLE[1].did, message: 'Training for my first half marathon.', createdAt: new Date(now.getTime() - 26 * 3600e3).toISOString() }] },
     [WALKERS.did]: { ...WALKERS, policy: 'open', signedIn: false, requests: [] },
+    [SWIMMERS.did]: { ...SWIMMERS, policy: 'open', signedIn: false, requests: [] },
+    [CLOSED.did]: { ...CLOSED, policy: 'invite', signedIn: false, requests: [] },
   }
   const byHandle = Object.fromEntries(Object.values(groups).map((g) => [g.handle, g.did]))
+  // Each space's org.atgrp.policy, as the host keeps it (a group's own spaces).
+  const policies = new Map()
+  const policyOf = (sp) => {
+    if (policies.has(sp)) return policies.get(sp)
+    const type = sp.split('/')[2]
+    const base =
+      type === ATGRP.meta
+        ? { publicRead: true, grants: [{ role: 'member', read: true }] }
+        : type === ATGRP.members
+          ? { grants: [{ role: 'member', read: true, write: true }] }
+          : { grants: [{ role: 'member', read: true, write: true }] }
+    return { $type: 'org.atgrp.policy', ...base }
+  }
+  const declared = new Set([WALKERS.did, SWIMMERS.did, CLOSED.did])
+  // Members Only Rowing keeps even its profile to its members.
+  policies.set(space(CLOSED.did, ATGRP.meta), { $type: 'org.atgrp.policy', grants: [{ role: 'member', read: true }] })
+  // What an admin of the fixture holds enough of to give (getGroup's viewer.grantable).
+  const ADMIN_GRANTABLE = [
+    'include:org.atgrp.authManageAdmin',
+    'include:org.atgrp.authManageBasic',
+    'include:org.atgrp.authManageMembers',
+    'include:org.atgrp.authModerate',
+    'space:org.atgrp.members?skey=self&collection=org.atgrp.membership&action=create',
+    'space:org.atgrp.inbox?authority=*&skey=self&collection=org.atgrp.invite&action=read_self&action=create&action=update&action=delete',
+    'space:*?manage=create&manage=delete',
+    'space:*?manage=update',
+  ]
   let made = 0
   let seq = 0
   const tid = () => `3pv${(Date.now() + ++seq).toString(36)}`
@@ -218,6 +293,23 @@ export function makeGroupHost({ spaces, me, signedIn = false, now = new Date() }
         spaces.put(space(g.did, ATGRP.members), g.did, ATGRP.space, tid(), { $type: ATGRP.space, space: sp, createdAt: new Date().toISOString() })
         return ok({ space: sp })
       }
+      case 'com.atproto.space.getSpace':
+        return ok({ space: params.space, policy: policyOf(params.space) })
+      // The group's declaration in its public repo (Who can find it). Walkers
+      // and Swimmers published one; Long Run hasn't.
+      case 'com.atproto.repo.getRecord':
+        if (params.collection !== ATGRP.declaration) return err(400, 'Not served here', 'InvalidRequest')
+        return declared.has(g.did) ? ok({ uri: `at://${g.did}/${ATGRP.declaration}/self`, value: { $type: ATGRP.declaration } }) : err(400, 'Could not locate record', 'RecordNotFound')
+      case 'com.atproto.repo.putRecord':
+        declared.add(g.did)
+        return ok({ uri: `at://${g.did}/${ATGRP.declaration}/self`, cid: 'bafyreipreviewdecl' })
+      case 'com.atproto.repo.deleteRecord':
+        declared.delete(g.did)
+        return ok({})
+      case 'com.atproto.space.updateSpace':
+        if (input.policy?.$type !== 'org.atgrp.policy') return err(400, 'Unsupported policy', 'UnsupportedPolicy')
+        policies.set(input.space, input.policy)
+        return ok({})
       case 'org.atgrp.listJoinRequests':
         return ok({ requests: g.requests })
       case 'org.atgrp.denyJoinRequest':
@@ -248,6 +340,14 @@ export function makeGroupHost({ spaces, me, signedIn = false, now = new Date() }
       spaces.put(space(did, ATGRP.members), did, ATGRP.membership, me, { $type: ATGRP.membership, roles: ['member', 'admin'], createdAt: new Date().toISOString() })
       return ok({ did, meta: space(did, ATGRP.meta), members: space(did, ATGRP.members) })
     }
+    if (method === 'org.atgrp.internal.getActorInvites') {
+      const inbox = space(me, ATGRP.inbox)
+      return ok({
+        invites: Object.values(groups).flatMap((g) =>
+          spaces.list(inbox, g.did, ATGRP.invite).map((r) => ({ group: { did: g.did, handle: g.handle, displayName: g.name }, message: r.value?.message, createdAt: r.value?.createdAt })),
+        ),
+      })
+    }
     const g = find(b.group || b.input?.group || b.params?.group)
     if (!g) return err(404, 'That group could not be found', 'GroupNotFound')
     const members = space(g.did, ATGRP.members)
@@ -275,6 +375,28 @@ export function makeGroupHost({ spaces, me, signedIn = false, now = new Date() }
       case 'org.atgrp.leaveGroup':
         spaces.del(members, g.did, ATGRP.membership, me)
         return ok({})
+      case 'org.atgrp.internal.getGroup': {
+        const mine = spaces.list(members, g.did, ATGRP.membership).find((r) => r.rkey === me)
+        const admin = (mine?.value?.roles || []).includes('admin')
+        return ok({ group: { did: g.did, handle: g.handle, viewer: { member: !!mine, grantable: admin ? ADMIN_GRANTABLE.map((scope) => ({ scope })) : [] } } })
+      }
+      case 'org.atgrp.internal.listInvites':
+        return ok({
+          invites: spaces
+            .byRepo(g.did, ATGRP.invite)
+            .map((r) => ({ uri: `${r.space}/${g.did}/${ATGRP.invite}/${r.rkey}`, invitee: r.space.split('/')[1], message: r.value?.message, createdAt: r.value?.createdAt }))
+            .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt))),
+        })
+      case 'org.atgrp.internal.declineInvite': {
+        const inbox = space(me, ATGRP.inbox)
+        const rows = spaces.list(inbox, g.did, ATGRP.invite)
+        if (!rows.length) return err(404, 'No invite', 'InviteNotFound')
+        for (const r of rows) spaces.del(inbox, g.did, ATGRP.invite, r.rkey)
+        return ok({})
+      }
+      case 'org.atgrp.internal.deleteGroup':
+        delete groups[g.did]
+        return ok({ tombstoned: true })
       default:
         return err(400, `Not a group method the app calls for you: ${method}`, 'InvalidRequest')
     }
@@ -287,9 +409,12 @@ export function makeGroupHost({ spaces, me, signedIn = false, now = new Date() }
      * members (a stranger gets NotAuthorized), as on group-host.
      */
     refuses(sp) {
-      const m = /^at:space\/([^/]+)\/org\.atgrp\.members\/self$/.exec(String(sp || ''))
+      const m = /^at:space\/([^/]+)\/(org\.atgrp\.(?:members|meta))\/self$/.exec(String(sp || ''))
       if (!m || !groups[m[1]]) return false
-      return spaces.list(sp, m[1], ATGRP.membership).every((r) => r.rkey !== me)
+      const member = spaces.list(space(m[1], ATGRP.members), m[1], ATGRP.membership).some((r) => r.rkey === me)
+      if (member) return false
+      // A members space is for members; a meta space for anyone, unless its policy says otherwise.
+      return m[2] === ATGRP.members || policyOf(sp).publicRead !== true
     },
     /** /groups/<action>, or null for a route that isn't one. */
     handle(route, { http, postData, query }) {

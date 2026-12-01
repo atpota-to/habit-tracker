@@ -83,7 +83,7 @@ import { THEME_KEY } from '../../src/app/theme.js'
 import { APPVIEW_ANON_KEY, APPVIEW_MODES, APPVIEW_PATH, buildAppView } from './appview.mjs'
 import { buildDirectory, buildSocialFixture, findPerson, referrerRef, socialNames, socialPath } from './socialFixture.mjs'
 import { makeSocialNet } from './socialNet.mjs'
-import { GROUP_PEOPLE, LONGRUN, WALKERS, addGroupFixture, makeGroupHost } from './groups.mjs'
+import { GROUP_PEOPLE, LONGRUN, WALKERS, addGroupDeclarations, addGroupFixture, makeGroupHost } from './groups.mjs'
 import {
   BSKY_BIO,
   REPORT_MODES,
@@ -741,6 +741,17 @@ function makeSpaceRepo(sf) {
       return row
     },
     del: (s, d, c, rkey) => col(s, d, c).delete(rkey),
+    // Every record of one collection one repo holds, in any space (the fake
+    // group host lists the invites a group has out this way).
+    byRepo(d, c) {
+      const out = []
+      for (const [k, m] of data) {
+        const [sp, repoDid, coll] = k.split('\u0000')
+        if (repoDid !== d || coll !== c) continue
+        for (const r of m.values()) out.push({ space: sp, rkey: r.rkey, value: r.value })
+      }
+      return out
+    },
     // Every member repo's records in one space — what the backend's credential
     // dance returns from POST /spaces/read (there is no firehose for this).
     // A memberspace that publishes its members has them as records in the
@@ -1544,6 +1555,8 @@ async function main() {
     // AppView stays dark unless --social lights it.
     const bskyBio = opts.bskyProfile ? BSKY_BIO : ''
     const social = opts.social || scenario.loggedOut ? buildSocialFixture(fixture, now, { stripe: opts.stripe, bskyBio, referrals: opts.referrals }) : null
+    // --groups with --social: the groups' declarations, for Find a group.
+    if (social && scenario.groups) addGroupDeclarations(social, now)
     // --social adds Alex's own few (the like on Mira's Run, two Bluesky follows).
     if (social && opts.social) for (const o of social.own) repo.put(o.collection, o.rkey, o.value)
     const appview = opts.social

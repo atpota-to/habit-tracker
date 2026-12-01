@@ -9,6 +9,7 @@ const oauthClient = require('../../lib/oauth-client');
 const { frontendSessionStore } = require('../../lib/oauth-storage');
 const { Agent } = require('@atproto/api');
 const config = require('../../lib/config');
+const { notifyConfig: spaceNotifyConfig } = require('../../lib/space-notify');
 
 // Does the session's granted scope include the member-side group grants?
 // Unknown (no session, or the token info didn't answer) reads as yes, so a
@@ -165,12 +166,14 @@ module.exports = async (req, res) => {
       // `groups` is the same for Atmosphere Groups, and `groupHost` names where
       // New group starts one (null: joining only). `groupGrant` says whether
       // THIS sign-in holds the group scopes: one made before groups were on
-      // doesn't, and needs signing out and in again.
+      // doesn't, and needs signing out and in again. `groupNotify`: a group's
+      // invite can reach this person's browsers as a push (lib/space-notify.js).
       capabilities: {
         spaces: config.spacesEnabled === true,
         groups: config.groupsEnabled === true,
         groupHost: config.groupHostUrl ? new URL(config.groupHostUrl).host : null,
         groupGrant: config.groupsEnabled === true ? await hasGroupGrant(oauthSession) : false,
+        groupNotify: spaceNotifyConfig().enabled === true,
       },
       user: {
         did: userDid,

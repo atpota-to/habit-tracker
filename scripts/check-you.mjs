@@ -52,6 +52,7 @@ const Y = await import('../src/utils/youSettings.js')
 const { deriveLeveling, levelingFromXp, BADGES } = await import('../src/utils/leveling.js')
 const { exportDocument, trackerCsv } = await import('../src/utils/exportData.js')
 const N = await import('../src/utils/youNotifications.js')
+const NT = await import('../src/utils/notifications.js')
 const B = await import('../src/hooks/useYouBack.js')
 const AI = await import('../src/utils/agentInstructions.js')
 
@@ -448,6 +449,18 @@ check('a notification row: short title, the reply\'s words under it, then when',
   eq(N.actorInitials({ actor_handle: 'sam.bsky.social' }), 'SA')
   eq(N.actorInitials({ actor_did: 'did:plc:zq3abc' }), 'ZQ')
   eq(N.actorInitials({}), '?')
+})
+
+check('a group’s notification row: named by the group, an invite quoting its message, leading to the group', () => {
+  const invite = { type: 'group_invite', actor_did: 'did:plc:walk', actor_handle: 'walk.groups.test', group_name: 'Riverside Walkers', record: { message: ' We walk\n at noon. ' } }
+  eq(N.notificationTitle(invite, 'Someone Else'), 'Riverside Walkers invited you to join', 'the group, not a person’s name')
+  eq(N.notificationQuote(invite), 'We walk at noon.')
+  eq(N.notificationTitle({ type: 'group_admitted', group_name: 'Crew' }), 'You’re in Crew')
+  eq(N.notificationTitle({ type: 'group_requests', group_name: 'Crew', record: { count: 1 } }), 'One person is waiting to join Crew')
+  eq(N.notificationTitle({ type: 'group_requests', group_name: 'Crew', record: { count: 3 } }), '3 people are waiting to join Crew')
+  eq(NT.textFor({ type: 'group_requests', group_name: 'Crew', record: { count: 2 } }), '2 people are waiting to join Crew')
+  eq(NT.targetFor(invite), { kind: 'group', ref: 'walk.groups.test' })
+  eq(NT.targetFor({ type: 'group_admitted', actor_did: 'did:plc:crew' }), { kind: 'group', ref: 'did:plc:crew' })
 })
 
 // ---------------------------------------------------------------- export

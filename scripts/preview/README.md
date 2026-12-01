@@ -605,8 +605,18 @@ both gates from `docs/SPACES.md`:
   and a group's members space refuses a reader who isn't a member, as a real
   host does. Sign in as the group round-trips at once (the fake host
   approves); `--group-session` starts signed in as Long Run. `requestJoin`,
-  `leaveGroup`, `createGroup` and the writes as a group land in the store.
-  Shortcuts: `group:longrun`, `group:walkers`.
+  `leaveGroup`, `createGroup` and the writes as a group land in the store,
+  and so do Run the group's sheets: roles, rules, both spaces' policies (Who
+  can see it, Who takes part in tracking), the declaration (Who can find it:
+  Long Run starts unlisted), Invites waiting (Long Run's invite to Kai) and
+  Delete. Two more groups exist only to be found: Lido Early Swimmers
+  (`swim.groups.test`, open, public profile) and Members Only Rowing
+  (`closed.groups.test`, whose meta space refuses strangers). With `--social`
+  too, the fake AppView indexes the declarations of Swimmers, Walkers and
+  Rowing (sql/026), so Groups and challenges shows Find a group with
+  Swimmers alone (Walkers invited you; Rowing's profile can't be read). The
+  Notifications page lists the Walkers invite and, with `--group-session`,
+  Jo waiting to join Long Run. Shortcuts: `group:longrun`, `group:walkers`.
 - **Profiles.** `app.bsky.actor.getProfiles` answers for the fixture account and
   the two group members, so the member list reads as people, not DIDs.
 

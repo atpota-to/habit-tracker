@@ -11,8 +11,8 @@
 //                            challenges with the same blocks
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { getGroupState, loadGroup, loadSession, resolveGroupRef, useGroupStore } from '../state/groupStore.js'
-import { spaceOf, useTrackers } from '../state/trackerStore.js'
-import { abilitiesOf, groupRowLine, managesAnything, memberOf, rolesWords, trackerSpaceOf } from '../utils/atgroups.js'
+import { blockedDids, spaceOf, useTrackers } from '../state/trackerStore.js'
+import { abilitiesOf, findGroupRows, groupRowLine, managesAnything, memberOf, rolesWords, trackerSpaceOf } from '../utils/atgroups.js'
 import { dayOf, phaseOf } from '../utils/groups.js'
 import { groupAvatarUrl } from '../services/groupService.js'
 import { useAuth } from './useAuth.js'
@@ -41,6 +41,16 @@ export function useAtGroups() {
     [st.mine, st.groups, me],
   )
   return { ...st, capable: st.status !== 'off' && st.status !== 'idle', rows }
+}
+
+/** Find a group's rows (utils/atgroups.js#findGroupRows) and where its read stands. */
+export function useFindGroups() {
+  const st = useGroupStore()
+  const rows = useMemo(
+    () => findGroupRows({ list: st.discover.list, groups: st.groups, mine: st.mine, invites: st.invites, blocked: blockedDids() }),
+    [st.discover.list, st.groups, st.mine, st.invites],
+  )
+  return { state: st.discover.state, rows }
 }
 
 /**

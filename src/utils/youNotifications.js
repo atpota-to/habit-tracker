@@ -7,7 +7,7 @@
 // weight instead of in the bold title. A row is a `trackerapp_notifications`
 // row as notificationService returns it.
 
-import { clockFor } from './notifications.js'
+import { clockFor, waitingWords } from './notifications.js'
 
 const who = (n, name) => {
   const named = String(name || '').trim()
@@ -29,11 +29,16 @@ export function notificationTitle(n, name = '') {
   if (n?.type === 'like') return `${w} liked your entry`
   if (n?.type === 'comment') return `${w} replied`
   if (n?.type === 'referral') return `${w} joined through your invite`
+  // A group's rows name the group, never a person.
+  if (n?.type === 'group_invite') return `${n.group_name || 'A group'} invited you to join`
+  if (n?.type === 'group_admitted') return `You’re in ${n.group_name || 'the group'}`
+  if (n?.type === 'group_requests') return `${waitingWords(n.record?.count)} to join ${n.group_name || 'your group'}`
   return `${w} sent you a notification`
 }
 
-/** A reply's own words (trimmed), or '' for anything else. */
+/** A reply's own words, or a group invite's message (trimmed), or '' for anything else. */
 export function notificationQuote(n) {
+  if (n?.type === 'group_invite') return String(n.record?.message || '').replace(/\s+/g, ' ').trim()
   if (n?.type !== 'comment') return ''
   return String(n.record?.text || '').replace(/\s+/g, ' ').trim()
 }

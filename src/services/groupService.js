@@ -22,6 +22,8 @@ import { parseSpaceUri } from '../utils/spaceUri.js'
 import {
   aboutRecord,
   buildRoster,
+  roleRecord,
+  ruleRecord,
   configRecord,
   confirmationRecord,
   inboxOf,
@@ -275,4 +277,151 @@ export async function groupAvatarUrl(oauthClient, groupDid, avatar) {
   const key = `${groupDid}/${cid}`
   if (!avatarUrls.has(key)) avatarUrls.set(key, oauthClient.groupBlobUrl(metaSpaceOf(groupDid), groupDid, cid).catch(() => null))
   return avatarUrls.get(key)
+}
+
+// ---- the group's own detail, from its host (group-host's getGroup) ----
+
+/**
+ * What the host says about the group to this person: `viewer.grantable` (the
+ * permissions they hold enough of to put on a role) and `viewer.actions`.
+ * group-host's own method; null when the host doesn't answer it.
+ */
+export async function groupDetail(oauthClient, groupDid) {
+  try {
+    const out = await oauthClient.groupRpc(ATGRP.getGroup, { group: groupDid, params: { group: groupDid } })
+    const viewer = out?.group?.viewer || {}
+    return {
+      grantable: Array.isArray(viewer.grantable) ? viewer.grantable.map((g) => g?.scope).filter(Boolean) : null,
+      actions: Array.isArray(viewer.actions) ? viewer.actions : null,
+    }
+  } catch {
+    return null
+  }
+}
+
+// ---- roles and rules, as the group ----
+
+/** Make or change a role (keyed by its id). `draft` as utils/atgroups.js#roleRecord takes it. */
+export async function putRole(oauthClient, groupDid, roleId, draft) {
+  const record = roleRecord(draft)
+  await act(oauthClient, groupDid, 'com.atproto.space.putRecord', {
+    input: { space: membersSpaceOf(groupDid), repo: groupDid, collection: ATGRP.role, rkey: roleId, record },
+  })
+  return record
+}
+
+export async function deleteRole(oauthClient, groupDid, roleId) {
+  await act(oauthClient, groupDid, 'com.atproto.space.deleteRecord', {
+    input: { space: membersSpaceOf(groupDid), repo: groupDid, collection: ATGRP.role, rkey: roleId },
+  })
+}
+
+/** Make or change a rule (a new one gets a TID, so a report citing it keeps its URI). Resolves { rkey, record }. */
+export async function putRule(oauthClient, groupDid, draft, rkey = null) {
+  const key = rkey || generateTid()
+  const record = ruleRecord(draft)
+  await act(oauthClient, groupDid, 'com.atproto.space.putRecord', {
+    input: { space: membersSpaceOf(groupDid), repo: groupDid, collection: ATGRP.rule, rkey: key, record },
+  })
+  return { rkey: key, record }
+}
+
+export async function deleteRule(oauthClient, groupDid, rkey) {
+  await act(oauthClient, groupDid, 'com.atproto.space.deleteRecord', {
+    input: { space: membersSpaceOf(groupDid), repo: groupDid, collection: ATGRP.rule, rkey },
+  })
+}
+
+// ---- space policies, as the group ----
+
+/** A space's policy (org.atgrp.policy), as the group sees it. */
+export async function getSpacePolicy(oauthClient, groupDid, space) {
+  const out = await act(oauthClient, groupDid, 'com.atproto.space.getSpace', { params: { space } })
+  return out?.policy || null
+}
+
+/** Replace a space's policy; the host publishes it and checks every grant against the person's roles. */
+export async function setSpacePolicy(oauthClient, groupDid, space, policy) {
+  await act(oauthClient, groupDid, 'com.atproto.space.updateSpace', { input: { space, policy } })
+}
+
+// ---- the declaration: listed where apps find groups (spec §8) ----
+
+/** Whether the group published its org.atgrp.declaration (its public repo, rkey self). */
+export async function getDeclaration(oauthClient, groupDid) {
+  try {
+    const out = await act(oauthClient, groupDid, 'com.atproto.repo.getRecord', { params: { repo: groupDid, collection: ATGRP.declaration, rkey: 'self' } })
+    return !!out?.value
+  } catch (e) {
+    if (e?.code === 'RecordNotFound') return false
+    throw e
+  }
+}
+
+/** Publish the (empty) declaration, or take it down. A public record: on the firehose either way. */
+export async function setDeclaration(oauthClient, groupDid, listed) {
+  const where = { repo: groupDid, collection: ATGRP.declaration, rkey: 'self' }
+  if (listed) await act(oauthClient, groupDid, 'com.atproto.repo.putRecord', { input: { ...where, record: { $type: ATGRP.declaration } } })
+  else await act(oauthClient, groupDid, 'com.atproto.repo.deleteRecord', { input: where })
+}
+
+// ---- invites and the group itself, through the host (group-host's own) ----
+
+/** The group's invites still out: [{ uri, invitee, message, createdAt, expiresAt }]. */
+export async function invitesSent(oauthClient, groupDid) {
+  const out = await oauthClient.groupRpc(ATGRP.listInvites, { group: groupDid, params: { group: groupDid, limit: 100 } })
+  return (out?.invites || []).map((i) => ({
+    uri: i.uri,
+    invitee: typeof i.invitee === 'string' ? i.invitee : i.invitee?.did || null,
+    message: i.message || '',
+    createdAt: i.createdAt || null,
+    expiresAt: i.expiresAt || null,
+  }))
+}
+
+/** Turn an invite down: it leaves your inbox and the group's list, and the group may invite again. */
+export async function declineInvite(oauthClient, groupDid) {
+  await oauthClient.groupRpc(ATGRP.declineInvite, { group: groupDid, input: { group: groupDid } })
+}
+
+/** Your invites waiting on the app's group host (for when your inbox can't be read). Null when unknown. */
+export async function hostInvites(oauthClient) {
+  try {
+    const out = await oauthClient.groupRpc(ATGRP.getActorInvites, { params: {} })
+    return (out?.invites || [])
+      .filter((i) => i?.group?.did)
+      .map((i) => ({ group: i.group.did, handle: i.group.handle || null, name: i.group.displayName || '', uri: null, message: i.message || '', createdAt: i.createdAt || null, expiresAt: null }))
+  } catch {
+    return null
+  }
+}
+
+/** End the group for good: its account, repo and spaces on its host. Members' own records stay on their PDSes. */
+export async function deleteGroup(oauthClient, groupDid) {
+  return oauthClient.groupRpc(ATGRP.deleteGroup, { group: groupDid, input: { group: groupDid } })
+}
+
+/**
+ * Ask the backend to register for this person's inbox, so a group's invite
+ * reaches their browsers as a push (backend/lib/space-notify.js). Only where
+ * the session says it can (`capabilities.groupNotify`); null otherwise.
+ */
+export async function registerInviteNotify(oauthClient) {
+  if (!oauthClient?.capabilities?.groupNotify || !oauthClient.groupInviteNotify) return null
+  return oauthClient.groupInviteNotify()
+}
+
+/**
+ * Groups that asked to be found: the AppView's index of org.atgrp.declaration
+ * records (sql/026, newest first), [{ did, handle, indexedAt }]. Null with no
+ * AppView here. Only DIDs: a group's name and about come from its meta space.
+ */
+export async function loadDeclaredGroups({ limit = 40 } = {}) {
+  // Imported here, not at the top: the check scripts load this module in plain
+  // Node, where the Supabase client's import.meta.env isn't there.
+  const { supabase } = await import('./supabase.js')
+  if (!supabase) return null
+  const { data, error } = await supabase.from('trackerapp_group_declarations').select('did, handle, indexed_at').order('indexed_at', { ascending: false }).limit(limit)
+  if (error) throw error
+  return (data || []).filter((r) => typeof r?.did === 'string' && r.did.startsWith('did:')).map((r) => ({ did: r.did, handle: r.handle || null, indexedAt: r.indexed_at || null }))
 }

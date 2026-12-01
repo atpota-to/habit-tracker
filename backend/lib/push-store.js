@@ -188,6 +188,13 @@ async function deleteSubscriptionById(id) {
 }
 
 /** Sign-out: every browser of the account (logout already ends every session of it). */
+/** Every browser subscription of an account: [{ id, endpoint, p256dh, auth, failures }]. */
+async function subscriptionsForDid(did) {
+  const { data, error } = await db().from(SUBS).select('id, endpoint, p256dh, auth, failures').eq('did', did).limit(MAX_SUBSCRIPTIONS_PER_DID);
+  if (error) fail('list subscriptions', error);
+  return data || [];
+}
+
 async function deleteSubscriptionsForDid(did) {
   const { error } = await db().from(SUBS).delete().eq('did', did);
   if (error) fail('delete subscriptions', error);
@@ -260,6 +267,7 @@ async function markFailure(subscriptionId, failures) {
 }
 
 module.exports = {
+  subscriptionsForDid,
   MAX_SCHEDULES_PER_SUBSCRIPTION,
   MAX_SUBSCRIPTIONS_PER_DID,
   upsertSubscription,

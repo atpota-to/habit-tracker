@@ -45,6 +45,16 @@ Three things, all needed:
    still join and run groups on any host; the app just starts none. The host
    must let your users start groups (group-host's own settings decide who may).
 
+Two more pieces are optional and light up on their own once their parts are
+there:
+
+- **Invites by push** (see Notifications): the reminder push keys
+  (`docs/design/reminders.md`), Supabase with `sql/025_group_notify.sql`, and
+  a `BASE_URL` on `https://` that people's PDSes can reach.
+- **Find a group** (see Finding groups): the AppView with
+  `sql/026_group_declarations.sql` and the Jetstream consumer indexing
+  `org.atgrp.declaration`.
+
 Group sessions redirect to `/groups/callback` beside the main callback
 (`OAUTH_GROUP_REDIRECT_URI` overrides it); it is in the client metadata's
 `redirect_uris` while groups are on.
@@ -87,8 +97,12 @@ app asks for:
 atproto
 include:org.atgrp.authManageAdmin
 space:to.atpota.tracker.group?action=read&manage=create&manage=update&manage=delete
+repo:org.atgrp.declaration
 blob:image/*
 ```
+
+(`repo:org.atgrp.declaration` is for Who can find it, the one write to the
+group's public repo; see Finding groups.)
 
 The admin set is an upper bound: the host keeps the parts the person's roles
 grant, so a pace setter who approves gets a pace setter's session. This is
@@ -136,9 +150,20 @@ allow that"):
 | Who can join | `org.atgrp.config` in meta (`open`, `approval`, `invite`) |
 | Requests | `org.atgrp.listJoinRequests`; let in = write the requester's `org.atgrp.membership`; turn down = `org.atgrp.denyJoinRequest` |
 | Invite | an `org.atgrp.invite` in the invitee's inbox, written as the group |
-| Roles | rewrite a member's membership; only roles in the person's `canAssign` union, and `member` always stays (group-host refuses a membership without it) |
+| Give and take roles | rewrite a member's membership; only roles in the person's `canAssign` union, and `member` always stays (group-host refuses a membership without it) |
 | Remove | delete the membership (only for a member whose every role the person may assign) |
+| Make, change and remove roles | `org.atgrp.role` in members, keyed by the role id (`roleIdFrom`: "Pace setter" is `pace-setter`). The editor names the spec's four permission sets and four narrow grants (`ROLE_CAPABILITIES`); any other permission a role holds is kept as it is. What the person may offer comes from group-host's `getGroup` (`viewer.grantable`) where it answers, else from their own roles; the host refuses anything more (nobody gives more than they hold). A role still held, and `member`, can't go |
+| Rules | `org.atgrp.rule` in members (TID keys, an `order`); add, edit, move (rewriting only the orders that change), remove |
+| Who can see it | the meta space's policy: `publicRead` on or off (`com.atproto.space.getSpace`, `updateSpace`) |
+| Who takes part in tracking | the tracker space's policy: which roles read and write; a grant's own `permissions` are kept |
+| Who can find it | the group's `org.atgrp.declaration` in its **public** repo (spec §8), put or deleted (see Finding groups) |
 | Set up tracking | `com.atproto.space.createSpace` of type `to.atpota.tracker.group` with an `org.atgrp.policy`; the host lists it in the index |
+| Invites waiting, Take back | group-host's `org.atgrp.internal.listInvites`; taking one back deletes the invite in the person's inbox |
+| Delete the group | group-host's `org.atgrp.internal.deleteGroup`, admins only |
+
+A person turns down an invite with Turn down: group-host's
+`org.atgrp.internal.declineInvite` where the host has it, and this device
+remembers either way, so the invite stays gone.
 
 ## Host-specific, not the spec
 
@@ -153,6 +178,12 @@ allow that"):
 - **A waiting request.** The spec has no "get my request"; the app asks
   group-host's `org.atgrp.internal.getJoinRequest` and reads any failure as
   "not known", never as "no request".
+- **The rest of group-host's own methods** the app uses: `getGroup` (what the
+  caller may give, `viewer.grantable`), `listInvites`, `declineInvite`,
+  `deleteGroup` and `getActorInvites` (invites waiting at this app's own
+  host, for an invite sent before your inbox existed). Each is optional:
+  elsewhere the app falls back to the person's own roles, or leaves the
+  control out.
 - **Names.** The reference host at opensocial.fyi publishes its own versions
   under `fyi.opensocial.*`, which differ in places. The app speaks only
   `org.atgrp.*`; a group on such a host won't read here.
@@ -164,21 +195,84 @@ so there's no public URL to link to. `GET /groups/blob` reads it with the
 person's space credential (`com.atproto.space.getBlob`) and hands back the
 bytes, which the page shows as an object URL.
 
+## Notifications
+
+A group's records are in spaces, which never reach the firehose, so the
+AppView can't notify anyone about them. Two routes instead:
+
+**In the app.** The Notifications page lists three kinds of row beside the
+AppView's (`utils/atgroups.js#groupNotifications`, merged in
+`state/notificationStore.js`): a group invited you (from your inbox and the
+host's list), a group let you in (noticed when a request you sent from this
+device turns into a membership), and people waiting to join a group you let
+people in to (read for up to five such groups while you're signed in as
+them). They count toward the unread badge, need no AppView, and are read each
+time the groups refresh (sign-in, opening Groups).
+
+**By push, for invites** (`backend/lib/space-notify.js`, `sql/025`). The
+spaces beta lets an app register an endpoint for a space's updates:
+`authorizeSpaceSync` with `notify: { endpoint, token }`. At sign-in the app
+asks the backend (`POST /groups/notify`) to register for your inbox. Your PDS
+checks the endpoint first (`/xrpc/com.atproto.space.confirmRegistration`,
+which echoes the challenge only for a token we issued for that space), and
+then calls `/xrpc/com.atproto.space.notifySpaceUpdate` when a group writes an
+invite there. The backend sends a push to your browsers that have one
+("A group invited you to join", with the group's handle), opening Groups.
+
+What to know about it:
+
+- **Untested against a real PDS.** The notify methods are new in the beta.
+  The code follows the lexicons (and `backend/scripts/check-groups.mjs` plays
+  the PDS's side), but no PDS has called it yet.
+- **It reaches only browsers with a push subscription**, which today means a
+  device with a check-in reminder on (sql/024). A separate switch for group
+  invites is left for later.
+- A registration lasts as long as the credential it came with. After that
+  the PDS sends `registrationExpired` in place of the next update, which
+  still means something was written: the backend pushes and registers again
+  with your stored session. Sign-out deletes the registration.
+- The push can't say what the invite says: the update names the writer, not
+  the record. The app reads the inbox when you open it.
+
+Waiting requests and being let in have no push: the first is kept privately
+by the host (no space to register for), the second lands in the group's
+members space, where an app would need a registration per group.
+
+## Finding groups
+
+A group that wants to be found publishes an empty `org.atgrp.declaration`
+record at `self` in its **public** repo (spec §8). It is on the firehose, so
+the Jetstream consumer indexes every one it sees, from any host, into
+`trackerapp_group_declarations` (`sql/026`). Groups and challenges shows Find
+a group under your groups: the newest declarations, each group's name and
+about read from its meta space, less the groups you're in, the ones that
+invited you and accounts you blocked. A group whose meta space only members
+read never gets a profile, so it stays out. The list shows only once it came
+back with groups in it: it is a way in, never a claim there are none (and it
+is dark until the consumer deploys).
+
+An admin lists or unlists their group with Run the group's Who can find it.
+That writes to the group's public repo, which the app otherwise never does:
+`/groups/act` allows `com.atproto.repo.getRecord`, `putRecord` and
+`deleteRecord` only for `org.atgrp.declaration/self` in the group's own repo,
+and the group session asks for `repo:org.atgrp.declaration`. Whether a host
+grants that to a person's group session isn't settled anywhere: group-host
+narrows a session to the person's roles, and its roles are written in `space:`
+and `include:` terms. A host that refuses says so in words. A group session
+made before this scope was asked for doesn't hold it: signing out as the group
+and in again asks afresh.
+
 ## Left out (owner decision D-24, or not settled)
 
 - **Moderation in the app.** No report to a group, no moderator queue, no
   labels written. The app does respect a group's `!takedown` labels: the
   backend's space reads drop a record, or an author, the authority took down
-  in that space (SPACES.md).
-- **Editing roles themselves** (making one, changing its permissions or
-  `canAssign`), rules, and space policies. The host's console does these.
-- **A list of invites sent**, and revoking one later. The host keeps one
-  (`org.atgrp.internal.listInvites`), outside the spec.
-- **Discovery.** A group may publish an `org.atgrp.declaration` on the
-  firehose; the Jetstream consumer doesn't index it, so there's no "find
-  groups". People open a group by its handle or a link.
-- **Notifications** for an invite or a request: none yet (the AppView can't
-  see permissioned data). The inbox is read when Groups opens.
+  in that space (SPACES.md). A role can still be given the spec's
+  `authModerate` set, for the host's own tools.
+- **Labelers**: a group's `org.atgrp.labeler` record isn't read or written.
+- **Searching groups** by name: Find a group lists the newest declarations;
+  there's no search over them yet.
+- **Pushes for requests and admissions** (see Notifications).
 - **Private-meta groups' names before you join**: a group whose meta space
   only its members read shows its handle, and says only members see the rest.
 
@@ -186,14 +280,25 @@ bytes, which the page shows as an object URL.
 
 - Backend: `lib/config.js` (the flags and scopes), `lib/group-oauth.js` (the
   per-person group sessions), `api/groups/[action].js` (`/groups/*`),
-  `lib/spaces.js` (the credentialed reads, the takedown filter);
+  `lib/spaces.js` (the credentialed reads, the takedown filter),
+  `lib/space-notify.js` and `api/space-notify.js` (served at `/xrpc/*`: invites by push);
   `scripts/check-groups.mjs`.
+- SQL: `025_group_notify.sql` (private: the inbox registrations),
+  `026_group_declarations.sql` (public: the declarations the consumer
+  indexes). The consumer's registry entry is in
+  `jetstream-consumer/src/collections.js`.
 - Frontend: `constants/groups.js`, `utils/atgroups.js` (pure, asserted by
   `scripts/check-atgroups.mjs`), `services/groupService.js`,
   `state/groupStore.js`, `hooks/useAtGroups.js`; the screens
   `screens/groups/AtGroupPage.jsx`, `AtGroupsSection.jsx` and
-  `NewAtGroupForm.jsx`, with New group (`NewGroup.jsx`) asking which kind and
-  Start something together offering a group's tracker space.
+  `NewAtGroupForm.jsx`, and `GroupAdminSheets.jsx` (roles, rules, who can
+  see and find it, who takes part, invites waiting, delete), with New group
+  (`NewGroup.jsx`) asking which kind and Start something together offering a
+  group's tracker space. Notifications draws the group rows
+  (`screens/notifications/Notifications.jsx`).
 - The harness: `--groups` (a fake group host with two groups and an invite,
-  `scripts/preview/groups.mjs`), `--group-session`, and the shortcuts
-  `group:longrun` and `group:walkers`.
+  plus two more that only declared themselves, `scripts/preview/groups.mjs`),
+  `--group-session`, and the shortcuts `group:longrun` and `group:walkers`.
+  With `--social` too, the fake AppView indexes the declarations, so Find a
+  group shows Lido Early Swimmers (Members Only Rowing keeps its profile to
+  members and stays out).

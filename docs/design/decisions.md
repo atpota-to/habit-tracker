@@ -388,3 +388,14 @@ Built as `docs/GROUPS.md` describes. Where the work met something the spec
 doesn't settle, it says so there: group-host starts groups through its own
 `org.atgrp.internal.createGroup`, not the spec's `prompt=create`, and the app
 asks its `getJoinRequest` for a waiting request.
+
+**Later the same day, the rest of admin, finding and notifications** (owner,
+2026-12-01: "editing roles and groups and discovering groups and
+notifications, or at least getting things ready"). Admin in the app now
+covers making, changing and removing roles, rules, who can see the group, who
+takes part in tracking, listing it for finding, invites sent, and deleting the
+group. Groups that publish a declaration show in Find a group once the
+consumer indexes them. Notifications: in-app rows for an invite, being let in
+and people waiting, and invites by push through the spaces beta's notify
+registration (ready, untested against a real PDS). Moderation stays out, as
+decided above.

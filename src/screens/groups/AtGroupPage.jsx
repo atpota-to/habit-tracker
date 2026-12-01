@@ -54,10 +54,13 @@ import { GROUPS_PATH, profilePath, useBack } from '../../app/nav.js'
 import {
   admit,
   confirmGroup,
+  declineGroupInvite,
   deny,
   invitePeople,
   joinGroup,
   leaveGroup,
+  loadDeclared,
+  loadPolicy,
   loadRequests,
   loadSession,
   removeFromGroup,
@@ -83,6 +86,7 @@ import { isTouchDevice } from '../../utils/device.js'
 import {
   canChangeRoles,
   canRemove,
+  metaSpaceOf,
   groupName,
   joinPolicyWords,
   joinState,
@@ -92,6 +96,7 @@ import {
   rolesWords,
 } from '../../utils/atgroups.js'
 import { ChallengesBlock } from './GroupPage.jsx'
+import { DeleteGroupSheet, InvitesSentSheet, ListingSheet, RoleListSheet, RulesSheet, TrackingSheet, VisibilitySheet } from './GroupAdminSheets.jsx'
 import PeoplePicker from './PeoplePicker.jsx'
 import ReadFailed from '../friends/ReadFailed.jsx'
 import s from './Groups.module.css'
@@ -108,7 +113,7 @@ function offlineGuard(offline, fn, words = NEEDS_NET) {
 
 // ---- the head and joining ----
 
-function Head({ did, entry, name, handle, avatarUrl, state, busy, onAct, offline, netId, inviteMessage }) {
+function Head({ did, entry, name, handle, avatarUrl, state, busy, onAct, onDecline, offline, netId, inviteMessage }) {
   const about = entry?.profile?.about
   const policy = entry?.profile?.config?.joinPolicy || null
   const words = joinWords(state)
@@ -131,7 +136,7 @@ function Head({ did, entry, name, handle, avatarUrl, state, busy, onAct, offline
       {state !== 'member' && (
         <div className={a.join}>
           {words.action && (
-            <div>
+            <div className={a.manageButtons}>
               <Button
                 onClick={offline ? () => pushToast(NEEDS_NET, 'info') : onAct}
                 busy={busy}
@@ -142,6 +147,11 @@ function Head({ did, entry, name, handle, avatarUrl, state, busy, onAct, offline
               >
                 {words.action}
               </Button>
+              {state === 'invited' && onDecline && (
+                <Button variant="text" onClick={offline ? () => pushToast(NEEDS_NET, 'info') : onDecline} aria-disabled={offline || undefined}>
+                  Turn down
+                </Button>
+              )}
             </div>
           )}
           {words.line && <p className={a.joinLine}>{state === 'invited' && inviteMessage ? `The group invited you: “${inviteMessage}”` : words.line}</p>}
@@ -398,8 +408,18 @@ function RequestsBlock({ groupDid, entry, offline }) {
   )
 }
 
-function ManageBlock({ groupDid, entry, name, abilities, session, trackerSpace, offline, onEdit, onPolicy, onInvite, onSetUp, onSignIn, onSignOut, busy }) {
+function ManageBlock({ groupDid, entry, name, abilities, session, trackerSpace, offline, open, onSetUp, onSignIn, onSignOut, busy }) {
   const signedIn = !!session?.signedIn
+  const guard = (fn) => offlineGuard(offline, fn)
+  const metaSpace = metaSpaceOf(groupDid)
+  const metaRead = !!entry?.policies?.[metaSpace]
+  useEffect(() => {
+    if (signedIn && abilities.editVisibility && !metaRead && !offline) loadPolicy(groupDid, metaSpace, { quiet: true })
+  }, [signedIn, abilities.editVisibility, metaRead, offline, groupDid, metaSpace])
+  const declaredRead = typeof entry?.declared === 'boolean'
+  useEffect(() => {
+    if (signedIn && abilities.editVisibility && !declaredRead && !offline) loadDeclared(groupDid)
+  }, [signedIn, abilities.editVisibility, declaredRead, offline, groupDid])
   let body
   if (!session) {
     body = (
@@ -414,42 +434,41 @@ function ManageBlock({ groupDid, entry, name, abilities, session, trackerSpace, 
           To change {name}, sign in as it. Its host asks you to approve this app, and the app can then do only what your roles let you.
         </p>
         <div className={a.manageButtons}>
-          <Button size="sm" onClick={offlineGuard(offline, onSignIn)} busy={busy === 'signin'} busyLabel="Opening" aria-disabled={offline || undefined}>
+          <Button size="sm" onClick={guard(onSignIn)} busy={busy === 'signin'} busyLabel="Opening" aria-disabled={offline || undefined}>
             Sign in as the group
           </Button>
         </div>
       </>
     )
   } else {
+    const policy = entry?.profile?.config?.joinPolicy
+    const meta = entry?.policies?.[metaSpace]
+    const roster = entry?.roster
     body = (
       <>
-        <div className={a.manageButtons}>
-          {abilities.editProfile && (
-            <Button variant="secondary" size="sm" icon={<Icons.pencil size={18} />} onClick={offlineGuard(offline, onEdit)} aria-disabled={offline || undefined}>
-              Edit details
-            </Button>
-          )}
-          {abilities.editJoinPolicy && (
-            <Button variant="secondary" size="sm" onClick={offlineGuard(offline, onPolicy)} aria-disabled={offline || undefined}>
-              Who can join
-            </Button>
-          )}
-          {abilities.invite && (
-            <Button variant="secondary" size="sm" icon={<Icons.invite size={18} />} onClick={offlineGuard(offline, onInvite)} aria-disabled={offline || undefined}>
-              Invite people
-            </Button>
-          )}
-          {!trackerSpace && abilities.createSpace && (
-            <Button variant="secondary" size="sm" onClick={offlineGuard(offline, onSetUp)} busy={busy === 'setup'} busyLabel="Setting up" aria-disabled={offline || undefined}>
-              Set up tracking
-            </Button>
-          )}
-        </div>
+        <List label="Run the group">
+          {abilities.editProfile && <ListRow title="Details" subtitle="Name, picture and about" onClick={guard(() => open('edit'))} />}
+          {abilities.editJoinPolicy && <ListRow title="Who can join" value={policy ? GROUP_COPY.joinPolicy[policy]?.short : undefined} onClick={guard(() => open('policy'))} />}
+          {abilities.editVisibility && <ListRow title="Who can see it" value={meta ? (meta.publicRead ? 'Anyone' : 'Members') : undefined} onClick={guard(() => open('visibility'))} />}
+          {abilities.editVisibility && <ListRow title="Who can find it" value={declaredRead ? (entry.declared ? 'Listed' : 'Not listed') : undefined} onClick={guard(() => open('listing'))} />}
+          {(abilities.editRoles || abilities.assignRoles) && <ListRow title="Roles" value={roster ? String(roster.roles.length) : undefined} onClick={guard(() => open('roles'))} />}
+          {abilities.editRules && <ListRow title="Rules" value={roster ? String(roster.rules.length) : undefined} onClick={guard(() => open('rules'))} />}
+          {trackerSpace
+            ? abilities.configureTracking && <ListRow title="Who takes part in tracking" onClick={guard(() => open('tracking'))} />
+            : abilities.createSpace && <ListRow title="Set up tracking" subtitle="So the group can start challenges together" onClick={guard(onSetUp)} />}
+          {abilities.invite && <ListRow title="Invite people" onClick={guard(() => open('invite'))} />}
+          {abilities.invite && <ListRow title="Invites waiting" onClick={guard(() => open('sent'))} />}
+        </List>
         <p className={a.small}>You’re signed in as the group on this app.</p>
-        <div>
-          <Button variant="text" size="sm" onClick={offlineGuard(offline, onSignOut)} aria-disabled={offline || undefined}>
+        <div className={a.manageButtons}>
+          <Button variant="text" size="sm" onClick={guard(onSignOut)} aria-disabled={offline || undefined}>
             Sign out as the group
           </Button>
+          {abilities.deleteGroup && (
+            <Button variant="text" size="sm" onClick={guard(() => open('delete'))} aria-disabled={offline || undefined}>
+              Delete the group
+            </Button>
+          )}
         </div>
       </>
     )
@@ -809,6 +828,7 @@ export default function AtGroupPage({ groupRef }) {
       offline={offline}
       netId={joinNetId}
       inviteMessage={invite?.message || ''}
+      onDecline={async () => (await declineGroupInvite(did)) && pushToast('The invite is turned down.')}
     />
   )
 
@@ -877,9 +897,7 @@ export default function AtGroupPage({ groupRef }) {
         trackerSpace={trackerSpace}
         offline={offline}
         busy={busy}
-        onEdit={() => setSheet('edit')}
-        onPolicy={() => setSheet('policy')}
-        onInvite={() => setSheet('invite')}
+        open={setSheet}
         onSetUp={setUp}
         onSignIn={() => signIn()}
         onSignOut={async () => (await signOutOfGroup(did)) && pushToast('You’re signed out as the group.')}
@@ -964,6 +982,15 @@ export default function AtGroupPage({ groupRef }) {
       {member && <PolicySheet open={sheet === 'policy'} onClose={() => setSheet(null)} groupDid={did} current={policy} />}
       {member && (
         <InviteSheet open={sheet === 'invite'} onClose={() => setSheet(null)} groupDid={did} name={name} exclude={(entry?.roster?.members || []).map((m) => m.did)} />
+      )}
+      {member && <RoleListSheet open={sheet === 'roles'} onClose={() => setSheet(null)} groupDid={did} entry={entry} abilities={abilities} myDid={myDid} />}
+      {member && <RulesSheet open={sheet === 'rules'} onClose={() => setSheet(null)} groupDid={did} entry={entry} />}
+      {member && <VisibilitySheet open={sheet === 'visibility'} onClose={() => setSheet(null)} groupDid={did} entry={entry} />}
+      {member && <ListingSheet open={sheet === 'listing'} onClose={() => setSheet(null)} groupDid={did} entry={entry} />}
+      {member && trackerSpace && <TrackingSheet open={sheet === 'tracking'} onClose={() => setSheet(null)} groupDid={did} entry={entry} trackerSpace={trackerSpace} />}
+      {member && <InvitesSentSheet open={sheet === 'sent'} onClose={() => setSheet(null)} groupDid={did} entry={entry} />}
+      {member && abilities.deleteGroup && (
+        <DeleteGroupSheet open={sheet === 'delete'} onClose={() => setSheet(null)} groupDid={did} name={name} onDeleted={() => navigate(GROUPS_PATH, { replace: true })} />
       )}
       {sheet?.roles && <RolesSheet target={sheet.roles} onClose={() => setSheet(null)} roster={entry?.roster} abilities={abilities} groupDid={did} />}
       <ResponsiveSheet

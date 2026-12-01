@@ -269,5 +269,102 @@ await check('as the group: about, memberships and invites in the right spaces an
   eq([space[2], space[3].input.spaceType, space[3].input.policy.$type], ['com.atproto.space.createSpace', 'to.atpota.tracker.group', 'org.atgrp.policy'])
 })
 
+// ---- running a group: roles, rules, policies ----
+
+await check('a role’s capabilities: the permission sets and narrow grants the app names, the rest kept as they are', () => {
+  const role = { permissions: ['include:org.atgrp.authManageBasic', 'space:org.atgrp.members?action=create&collection=org.atgrp.membership&skey=self', 'rpc:com.example.thing'] }
+  const { ids, other } = A.capabilitiesOf(role.permissions)
+  eq(ids, ['basic', 'admit'], 'params in any order still name the grant')
+  eq(other, ['rpc:com.example.thing'])
+  eq(A.roleSummary(role), 'Edit its profile and rules, let people in and one more permission')
+  eq(A.roleSummary({ permissions: ['include:org.atgrp.authManageAdmin'] }), 'Runs the group')
+  eq(A.roleSummary({ permissions: [] }), 'Takes part')
+  const rec = A.roleRecord({ displayName: ' Pace setter ', capabilities: ['admit', 'invite'], other, canAssign: ['member', 'Bad Id'] })
+  eq(rec.displayName, 'Pace setter')
+  ok(rec.permissions.includes('rpc:com.example.thing'), 'a permission the app doesn’t name survives an edit')
+  eq(rec.canAssign, ['member'], 'only valid role ids')
+  eq(A.roleRecord({ canAssign: ['member', '*'] }).canAssign, ['*'])
+})
+
+await check('a role’s name, id and whether it can go', () => {
+  const roster = { roles: [{ id: 'admin' }, { id: 'member' }, { id: 'pace-setter' }], members: [{ did: MIRA, roles: ['member', 'pace-setter'] }] }
+  eq(A.roleIdFrom('Pace setter'), 'pace-setter')
+  eq(A.roleIdFrom('Café crew!'), 'cafe-crew')
+  eq(A.roleProblem({ displayName: 'Pace setter' }, roster, { isNew: true })?.message, 'There’s a role with that name already.')
+  eq(A.roleProblem({ displayName: 'Ok' }, roster, { isNew: true })?.field, 'name', 'too short for an id')
+  eq(A.roleProblem({ displayName: 'Lead' }, roster, { isNew: true }), null)
+  ok(A.roleDeleteProblem(roster, 'member'), 'member stays')
+  eq(A.roleDeleteProblem(roster, 'pace-setter'), 'One person has this role. Take it off them first.')
+  eq(A.roleDeleteProblem(roster, 'admin'), null)
+  ok(A.canEditRole({ editRoles: true, assignable: '*' }, 'admin'))
+  ok(!A.canEditRole({ editRoles: true, assignable: ['member'] }, 'admin'), 'only roles you can give')
+  ok(!A.canEditRole({ editRoles: false, assignable: '*' }, 'admin'))
+})
+
+await check('what you can give: the host’s word where it says, else what your own roles hold', () => {
+  const roster = { roles: [{ id: 'admin', permissions: ['include:org.atgrp.authManageAdmin'] }, { id: 'member', permissions: [] }], members: [{ did: ME, roles: ['member', 'admin'] }] }
+  const mine = A.grantableCapabilities(roster, ME)
+  ok(mine.includes('admin') && mine.includes('invite') && !mine.includes('spaces'), 'the admin set covers what is inside it, not space management')
+  eq(A.grantableCapabilities(roster, ME, ['include:org.atgrp.authManageBasic', { scope: 'space:*?manage=update' }]), ['basic', 'configure'])
+  eq(A.grantableCapabilities(roster, MIRA), [], 'not a member: nothing')
+})
+
+await check('rules: a title is needed, moves renumber only what changes', () => {
+  eq(A.ruleProblem({ title: ' ' })?.field, 'title')
+  eq(A.ruleRecord({ title: 'Be kind', text: '', order: 2 }), { $type: ATGRP.rule, title: 'Be kind', text: '', order: 2 })
+  const rules = [{ rkey: 'a', order: 0 }, { rkey: 'b', order: 1 }, { rkey: 'c', order: 2 }]
+  eq(A.reorderRules(rules, 2, 0).map((w) => [w.rule.rkey, w.order]), [['c', 0], ['a', 1], ['b', 2]])
+  eq(A.reorderRules(rules, 0, 0), [])
+  eq(A.reorderRules(rules, 0, 9), [], 'out of range')
+  eq(A.reorderRules([{ rkey: 'a' }, { rkey: 'b' }], 0, 1).length, 2, 'rules without an order get one')
+})
+
+await check('policies: who can see it, and who takes part in tracking, keeping what else a grant does', () => {
+  const meta = A.withPublicRead({ $type: ATGRP.policy, grants: [{ role: 'member', read: true }] }, false)
+  eq([meta.publicRead, meta.grants.length], [false, 1])
+  const tracker = { $type: ATGRP.policy, grants: [{ role: 'member', read: true, write: true }, { role: 'admin', read: true, write: true, permissions: ['space:*?manage=update'] }] }
+  eq(A.rolesTakingPart(tracker), ['member', 'admin'])
+  const next = A.withRolesTakingPart(tracker, ['pacer'])
+  eq(next.grants, [{ role: 'admin', read: false, write: false, permissions: ['space:*?manage=update'] }, { role: 'pacer', read: true, write: true }], 'member drops; admin keeps its permissions')
+  eq(A.rolesTakingPart(next), ['pacer'])
+})
+
+// ---- notifications and finding groups ----
+
+await check('group notifications: an invite, being let in, people waiting; newest first, named by the group', () => {
+  const groups = {
+    [G]: { handle: 'crew.groups.test', profile: { about: { displayName: 'Crew' } }, requests: [{ member: MIRA, createdAt: '2026-10-17T09:00:00Z' }, { member: JONAS, createdAt: '2026-10-18T09:00:00Z' }] },
+    'did:plc:walk': { handle: 'walk.groups.test', profile: null },
+  }
+  const rows = A.groupNotifications({
+    invites: [{ group: 'did:plc:walk', message: 'Come along', createdAt: '2026-10-16T12:00:00Z' }],
+    events: [{ type: 'group_admitted', group: G, at: '2026-10-15T08:00:00Z' }],
+    groups,
+    mine: [G],
+  })
+  eq(rows.map((r) => r.type), ['group_requests', 'group_invite', 'group_admitted'])
+  eq([rows[0].record.count, rows[0].created_at, rows[0].group_name], [2, '2026-10-18T09:00:00Z', 'Crew'])
+  eq([rows[1].group_name, rows[1].record.message, rows[1].actor_did], ['@walk.groups.test', 'Come along', 'did:plc:walk'])
+  ok(new Set(rows.map((r) => r.key)).size === 3, 'distinct keys')
+  eq(A.groupNotifications({ mine: [G], groups: { [G]: { requests: [] } } }), [], 'nobody waiting: no row')
+})
+
+await check('find a group: declared groups with a readable profile, less yours, invites and blocks', () => {
+  const profile = (name, policy, description = '') => ({ profileState: 'ready', profile: { about: { displayName: name, description }, config: { joinPolicy: policy } } })
+  const long = 'Cold water at 7, coffee at 8. Any pace, any stroke, all year round at the lido on the common by the bandstand.'
+  const groups = {
+    'did:plc:swim': { handle: 'swim.groups.test', ...profile('Swimmers', 'open', long) },
+    'did:plc:closed': { profileState: 'closed' },
+    [G]: profile('Crew', 'approval'),
+    'did:plc:walk': profile('Walkers', 'open'),
+    'did:plc:bad': profile('Spam', 'open'),
+    'did:plc:loading': { profileState: 'loading' },
+  }
+  const rows = A.findGroupRows({ list: ['did:plc:swim', 'did:plc:closed', G, 'did:plc:walk', 'did:plc:bad', 'did:plc:loading'], groups, mine: [G], invites: [{ group: 'did:plc:walk' }], blocked: ['did:plc:bad'] })
+  eq(rows.map((r) => r.name), ['Swimmers'])
+  ok(rows[0].line.startsWith('Open to join · Cold water'), rows[0].line)
+  ok(rows[0].line.endsWith('…') && !/\s…$/.test(rows[0].line) && rows[0].line.length < 110, `cut at a word: ${rows[0].line}`)
+})
+
 console.log(`\n${passed} passed, ${failed} failed`)
 process.exit(failed ? 1 : 0)

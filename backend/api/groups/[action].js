@@ -30,6 +30,7 @@ const config = require('../../lib/config');
 const oauthClient = require('../../lib/oauth-client');
 const { frontendSessionStore } = require('../../lib/oauth-storage');
 const groupOAuth = require('../../lib/group-oauth');
+const spaceNotify = require('../../lib/space-notify');
 const {
   rawXrpc,
   readXrpcResponse,
@@ -67,7 +68,14 @@ const ACT_METHODS = {
   'org.atgrp.listJoinRequests': 'GET',
   'org.atgrp.denyJoinRequest': 'POST',
   'com.atproto.server.getSession': 'GET',
+  // The group's public repo, for one record only: its org.atgrp.declaration
+  // (spec §8), which lists it where apps find groups (checkActTarget).
+  'com.atproto.repo.getRecord': 'GET',
+  'com.atproto.repo.putRecord': 'POST',
+  'com.atproto.repo.deleteRecord': 'POST',
 };
+
+const DECLARATION = 'org.atgrp.declaration';
 
 // As the person, sent through their own PDS to the group host's `#atgrp`
 // service. createGroup and getJoinRequest are group-host's own methods
@@ -79,7 +87,19 @@ const RPC_METHODS = {
   'org.atgrp.leaveGroup': 'POST',
   'org.atgrp.internal.getJoinRequest': 'GET',
   'org.atgrp.internal.createGroup': 'POST',
+  // group-host's own, about one group: what the caller may do and give
+  // (getGroup's viewer), the invites it has out, turning one down, ending it.
+  'org.atgrp.internal.getGroup': 'GET',
+  'org.atgrp.internal.listInvites': 'GET',
+  'org.atgrp.internal.declineInvite': 'POST',
+  'org.atgrp.internal.deleteGroup': 'POST',
+  // group-host's own, about the caller: their invites waiting on this
+  // server's group host (an app that can't read their inbox still sees them).
+  'org.atgrp.internal.getActorInvites': 'GET',
 };
+
+// Asked of this server's own group host (GROUP_HOST_URL), not a group's.
+const HOST_LEVEL = new Set(['org.atgrp.internal.createGroup', 'org.atgrp.internal.getActorInvites']);
 
 const MAX_UPLOAD_BYTES = 2000000; // org.atgrp.about#avatar maxSize
 const MAX_BLOB_BYTES = 5 * 1024 * 1024;
@@ -145,6 +165,14 @@ async function groupSession(personDid, groupDid) {
 
 /** Any space a call as the group names must be the group's own, or an invite into someone's inbox. */
 function checkActTarget(groupDid, method, params, input) {
+  if (method.startsWith('com.atproto.repo.')) {
+    // Only the declaration, only in the group's own repo.
+    const a = method === 'com.atproto.repo.getRecord' ? params : input;
+    if (a?.repo !== groupDid || a?.collection !== DECLARATION || a?.rkey !== 'self') {
+      throw httpError(403, 'As the group, the app writes to its public repo only to list it for finding');
+    }
+    return;
+  }
   const space = input?.space || params?.space;
   if (method === 'com.atproto.space.createSpace') return;
   if (!space) {
@@ -247,8 +275,8 @@ const handlers = {
     const http = RPC_METHODS[b.method];
     if (!http) throw httpError(400, `Not a group method the app calls for you: ${b.method}`);
     let hostOrigin;
-    if (b.method === 'org.atgrp.internal.createGroup') {
-      if (!config.groupHostUrl) throw httpError(503, 'This app has no group host to start groups on', 'NoGroupHost');
+    if (HOST_LEVEL.has(b.method)) {
+      if (!config.groupHostUrl) throw httpError(503, 'This app has no group host', 'NoGroupHost');
       hostOrigin = new URL(config.groupHostUrl).origin;
     } else {
       const g = await resolveGroup(b.group || b.input?.group || b.params?.group);
@@ -265,6 +293,16 @@ const handlers = {
       headers: { 'atproto-proxy': `${hostDid}#atgrp` },
     });
     return data;
+  },
+
+  // Register this deployment for the person's inbox, so a group's invite
+  // reaches their browsers as a push (lib/space-notify.js). Best effort and
+  // at most twice a day; { registered, reason }.
+  async notify(req) {
+    const personDid = await personOf(req);
+    if (!spaceNotify.notifyConfig().enabled) return { registered: false, reason: spaceNotify.notifyConfig().reason };
+    const session = await personSession(personDid);
+    return spaceNotify.registerInbox(session, personDid);
   },
 };
 
@@ -338,7 +376,7 @@ module.exports = async (req, res) => {
 
   const handler = handlers[action];
   if (!handler) return res.status(404).json({ success: false, error: 'Not found' });
-  const wantsPost = ['logout', 'act', 'upload', 'rpc'].includes(action);
+  const wantsPost = ['logout', 'act', 'upload', 'rpc', 'notify'].includes(action);
   if ((req.method === 'POST') !== wantsPost) return res.status(405).json({ success: false, error: 'Method not allowed' });
 
   try {

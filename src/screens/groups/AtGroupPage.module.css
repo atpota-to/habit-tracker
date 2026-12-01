@@ -120,3 +120,11 @@
   gap: var(--s-2);
   padding: 0 6px 0 calc(6px + 36px + 14px);
 }
+
+/* A rule's moves, under it, in line with its words. */
+.ruleButtons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+  padding: 0 6px;
+}

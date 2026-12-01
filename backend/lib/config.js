@@ -83,6 +83,8 @@ const GROUP_SESSION_SCOPE = [
   'atproto',
   'include:org.atgrp.authManageAdmin',
   'space:to.atpota.tracker.group?action=read&manage=create&manage=update&manage=delete',
+  // The group's declaration in its public repo, so Find a group lists it (spec §8).
+  'repo:org.atgrp.declaration',
   'blob:image/*',
 ].join(' ');
 

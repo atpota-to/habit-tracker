@@ -21,6 +21,9 @@ deferred to the social phase) — plus **Supabase**.
 - ▢ **Backfill** the backend's `FRONTEND_URL` once the frontend domain exists, redeploy (§3).
 - ▢ **Verify** login + a write reaching your PDS (§5).
 - ▢ **Reminders** (optional): VAPID keys, `CRON_SECRET`, `sql/024`, the cron (§8).
+- ▢ **Atmosphere Groups extras** (optional, `docs/GROUPS.md`): `sql/025` for
+  group invites by push (with the reminder keys and an https `BASE_URL`), and
+  `sql/026` before the consumer indexes `org.atgrp.declaration` (Find a group).
 
 The consumer / AppView (§6) stays deferred until the social phase.
 
@@ -40,6 +43,8 @@ matching the `aturi.aturi_*` convention); RLS verified on every table.
 | `sql/013_notification_tables.sql` | `trackerapp_comment_records`, `trackerapp_notifications` (consumer-derived) | on + public SELECT |
 | `sql/014_social_graph_engagement.sql` | `trackerapp_follow_records`, `trackerapp_like_records` (+ feed indexes on `…_entry_records`): the follow graph and likes behind Friends | on + public SELECT |
 | `sql/024_push_reminders.sql` | `trackerapp_push_subscriptions`, `trackerapp_push_schedules` (check-in reminders, §8) — **not applied yet** | on, **no policies**, revoked from anon/authenticated → service-role only (they hold device times) |
+| `sql/025_group_notify.sql` | `trackerapp_space_notify` (a person's inbox registration for group invites by push, `docs/GROUPS.md`) — **not applied yet** | on, **no policies**, revoked from anon/authenticated → service-role only (each row's token lets its holder trigger a push) |
+| `sql/026_group_declarations.sql` | `trackerapp_group_declarations` (the `org.atgrp.declaration` records the consumer indexes, for Find a group) — **not applied yet**; apply before the consumer that indexes them | on + public SELECT |
 
 > **`011`–`014` are ✅ applied** to the shared `atpota.to` project (idempotent, so
 > safe to re-run; run in order if applying to a fresh project — `010` first). `014`

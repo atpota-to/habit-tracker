@@ -571,6 +571,11 @@ export class BackendOAuthClient {
     return data.data
   }
 
+  /** Register the backend for this person's inbox, so a group's invite can arrive as a push: { registered, reason }. */
+  groupInviteNotify() {
+    return this._groups('POST', 'notify', { body: {} })
+  }
+
   /** The group host New group starts groups on: { url, host, did, domains } (url null: none). */
   groupHost() {
     return this._groups('GET', 'host')

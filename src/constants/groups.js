@@ -38,6 +38,11 @@ export const ATGRP = {
   // group-host's own (org.atgrp.internal.*, outside the spec, may change)
   createGroup: 'org.atgrp.internal.createGroup',
   getJoinRequest: 'org.atgrp.internal.getJoinRequest',
+  getGroup: 'org.atgrp.internal.getGroup',
+  listInvites: 'org.atgrp.internal.listInvites',
+  declineInvite: 'org.atgrp.internal.declineInvite',
+  deleteGroup: 'org.atgrp.internal.deleteGroup',
+  getActorInvites: 'org.atgrp.internal.getActorInvites',
 }
 
 export const LABEL_RECORD = 'com.atproto.label.record'

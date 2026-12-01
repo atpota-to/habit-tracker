@@ -530,6 +530,23 @@ export const COLLECTIONS = [
       ];
     },
   },
+
+  // ---------------------------------------------------------------------------
+  // Group declarations -> group_declarations  (Atmosphere Groups discovery,
+  // docs/GROUPS.md "Finding groups", sql/026). An empty record at rkey `self`
+  // in a GROUP's public repo says "this account is a group, its meta space is
+  // at org.atgrp.meta/self". Not this app's namespace: any group on any host
+  // that wants to be found publishes one. The row only lists the DID; the app
+  // reads the group's name and about from its meta space, and a group whose
+  // meta space isn't public stays out of the list. One per account, so a
+  // re-publish upserts on `did` and a delete removes it by `uri`.
+  // ---------------------------------------------------------------------------
+  {
+    nsid: 'org.atgrp.declaration',
+    table: 'trackerapp_group_declarations',
+    conflictKey: 'did',
+    fields: {},
+  },
 ];
 
 // ---- Derived lookups (don't edit) ------------------------------------------

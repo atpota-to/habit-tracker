@@ -274,9 +274,39 @@ async function runDue({ now = Date.now(), limit = RUN_LIMIT } = {}) {
   return stats;
 }
 
+/**
+ * Send one payload to every browser `did` has a push subscription on (a
+ * group invite, lib/space-notify.js). The subscriptions are the reminder
+ * ones (sql/024): a browser that turned no reminder on has none. Returns
+ * { sent, gone, failed }; a 404/410 drops that subscription, as runDue does.
+ */
+async function sendToDid(did, payload) {
+  const config = pushConfig();
+  const stats = { sent: 0, gone: 0, failed: 0 };
+  if (!config.configured || !did) return stats;
+  const subs = await store.subscriptionsForDid(did);
+  for (const sub of subs) {
+    try {
+      await send(config, sub, payload);
+      stats.sent++;
+    } catch (e) {
+      const code = e?.statusCode;
+      if (code === 404 || code === 410) {
+        stats.gone++;
+        await store.deleteSubscriptionById(sub.id).catch(() => {});
+      } else {
+        stats.failed++;
+        console.warn(`⚠️ [Push] send failed (${code || e?.message || 'error'})`);
+      }
+    }
+  }
+  return stats;
+}
+
 module.exports = {
   pushConfig,
   isAllowedEndpoint,
   readSubscription,
   runDue,
+  sendToDid,
 };

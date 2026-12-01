@@ -294,13 +294,15 @@ async function delegationToken(session, spaceUri) {
  * other. With `session` null (a signed-out read) no delegation token is sent,
  * which a space open to all (`publicRead`) accepts.
  */
-async function getSpaceCredential(session, userDid, spaceUri) {
+async function getSpaceCredential(session, userDid, spaceUri, { notify = null } = {}) {
   const parsed = parseSpaceUri(spaceUri);
   if (!parsed) throw httpError(400, `Not a space URI: ${spaceUri}`);
 
+  // `notify` ({ endpoint, token }) also registers that endpoint for the
+  // space's updates (lib/space-notify.js), so it always asks afresh.
   const cacheKey = `${userDid || 'anyone'}::${parsed.spaceUri}`;
   const cached = credentialCache.get(cacheKey);
-  if (cached && cached.renewAt > Date.now()) return cached;
+  if (!notify && cached && cached.renewAt > Date.now()) return cached;
 
   const host = await resolveSpaceHost(parsed.authority);
   const url = `${host}/xrpc/com.atproto.space.authorizeSpaceSync`;
@@ -328,6 +330,7 @@ async function getSpaceCredential(session, userDid, spaceUri) {
         credentialKey: key.did,
         ...(token ? { delegationToken: token } : {}),
         ...(attestation ? { clientAttestation: attestation } : {}),
+        ...(notify ? { notify } : {}),
       }),
     });
     return readXrpcResponse(res, 'authorizeSpaceSync');

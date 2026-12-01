@@ -66,6 +66,8 @@
 
 .row .main {
   min-height: 54px;
+  /* A description that wraps to a second or third line keeps clear of the rules. */
+  padding-block: var(--s-2);
 }
 
 .row:has(.box:checked) .label {

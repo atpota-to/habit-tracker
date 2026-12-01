@@ -20,17 +20,21 @@
 // They come from the AppView, which is dark until the consumer deploys: with
 // no AppView configured the page says the feed is coming online; configured
 // but empty, "Nothing yet" still says it may be coming online, as Friends does.
+// Groups add rows of their own (an invite, being let in, people waiting to
+// join a group you run), which need no AppView and lead to the group's page.
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Avatar, Button, Empty, Icons, List, ListRow, Loading, Section, SkeletonRow } from '../../ui'
 import { Screen, ScreenBody, ScreenHeader } from '../../app/Screen.jsx'
-import { activityPath, challengePath, profilePath } from '../../app/nav.js'
+import { activityPath, challengePath, groupPagePath, profilePath } from '../../app/nav.js'
 import { useMinute } from '../../hooks/useMinute.js'
 import { useProfiles } from '../../hooks/useProfiles.js'
 import { useYouBack } from '../../hooks/useYouBack.js'
+import { useGroupAvatar } from '../../hooks/useAtGroups.js'
 import { useRetryFocus } from '../../hooks/useRetryFocus.js'
 import ReadFailed from '../friends/ReadFailed.jsx'
 import { markAllRead, refreshNotifications, tsOf, useNotifications } from '../../state/notificationStore.js'
+import { useGroupStore } from '../../state/groupStore.js'
 import { useSync } from '../../state/syncStore.js'
 import { supabase } from '../../services/supabase.js'
 import { recordPathForUri } from '../../utils/permalinks.js'
@@ -64,14 +68,25 @@ function pathFor(n) {
   if (t.kind === 'profile') return profilePath(t.handle || t.did)
   if (t.kind === 'challenge') return challengePath(t.uri)
   if (t.kind === 'activity') return activityPath(t.uri)
+  if (t.kind === 'group') return groupPagePath(t.ref)
   return recordPathForUri(t.uri) || ''
+}
+
+const isGroupRow = (n) => String(n?.type || '').startsWith('group_')
+
+/** A group's row leads with the group's own picture, as its page does. */
+function GroupAvatar({ did, name }) {
+  const { groups } = useGroupStore()
+  const url = useGroupAvatar(did, groups[did]?.profile?.about?.avatar)
+  return <Avatar name={name || '?'} src={url || undefined} size={40} />
 }
 
 function Line({ n, isNew, profile }) {
   const href = pathFor(n)
   const quote = notificationQuote(n)
   const clock = notificationMeta(n, false)
-  const name = profile?.displayName || ''
+  const group = isGroupRow(n)
+  const name = group ? n.group_name || '' : profile?.displayName || ''
   return (
     <ListRow
       title={notificationTitle(n, name)}
@@ -87,7 +102,13 @@ function Line({ n, isNew, profile }) {
           </>
         ) : undefined
       }
-      leading={<Avatar name={name || n.actor_handle || ''} initials={name || n.actor_handle ? undefined : actorInitials(n)} src={profile?.avatar || undefined} size={40} />}
+      leading={
+        group ? (
+          <GroupAvatar did={n.actor_did} name={name} />
+        ) : (
+          <Avatar name={name || n.actor_handle || ''} initials={name || n.actor_handle ? undefined : actorInitials(n)} src={profile?.avatar || undefined} size={40} />
+        )
+      }
       href={href || undefined}
       linkAs={href ? Link : undefined}
     />
@@ -122,12 +143,12 @@ export default function Notifications() {
   const wrap = useRetryFocus()
   const retry = wrap(() => refreshNotifications().catch(() => {}))
   const groups = useMemo(() => groupByDay(items, now), [items, now])
-  const actorDids = useMemo(() => [...new Set(items.map((n) => n.actor_did).filter(Boolean))], [items])
+  const actorDids = useMemo(() => [...new Set(items.filter((n) => !isGroupRow(n)).map((n) => n.actor_did).filter(Boolean))], [items])
   const profiles = useProfiles(actorDids)
   const profileOf = useMemo(() => new Map(profiles.filter((p) => p?.did).map((p) => [p.did, p])), [profiles])
 
   let body
-  if (!supabase) {
+  if (!supabase && !items.length) {
     body = (
       <Empty icon={<Icons.bell size={22} />} title="Notifications are coming online">
         When someone follows you, likes or replies to what you logged, or invites you to a challenge, it shows here once the social side is switched on.

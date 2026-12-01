@@ -4,12 +4,17 @@
 // a group (New group asks which kind); Join a group opens one by its handle.
 // Shown only where groups work (state/groupStore.js: the backend has them on
 // and the account's server serves spaces).
+//
+// Under it, Find a group: groups that published a declaration for anyone to
+// find (the AppView's index, sql/026), each with its name and about read from
+// its own meta space. Only once that list came back with groups in it: it is
+// a way in, never a claim that there are none (the AppView may be dark).
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Avatar, Button, Card, Field, List, ListRow, Loading, ResponsiveSheet, Section, SkeletonText } from '../../ui'
 import { NEW_GROUP_PATH, groupPagePath } from '../../app/nav.js'
-import { refreshGroups, useGroupStore } from '../../state/groupStore.js'
-import { useAtGroups, useGroupAvatar } from '../../hooks/useAtGroups.js'
+import { loadDiscover, refreshGroups, useGroupStore } from '../../state/groupStore.js'
+import { useAtGroups, useFindGroups, useGroupAvatar } from '../../hooks/useAtGroups.js'
 import { isTouchDevice } from '../../utils/device.js'
 import { cleanGroupRef, groupName, isGroupRef } from '../../utils/atgroups.js'
 import ReadFailed from '../friends/ReadFailed.jsx'
@@ -100,6 +105,27 @@ function JoinByHandleSheet({ open, onClose }) {
   )
 }
 
+function FindGroups({ desk }) {
+  const { state, rows } = useFindGroups()
+  if (state !== 'ready' || !rows.length) return null
+  const list = (
+    <List label="Groups to join">
+      {rows.slice(0, 8).map((r) => (
+        <GroupRow key={r.did} row={r} />
+      ))}
+    </List>
+  )
+  return desk ? (
+    <Card title="Find a group" pad="list">
+      {list}
+    </Card>
+  ) : (
+    <Section title="Find a group" className={s.section}>
+      {list}
+    </Section>
+  )
+}
+
 export default function AtGroupsSection({ desk }) {
   const st = useAtGroups()
   const [joining, setJoining] = useState(false)
@@ -108,6 +134,10 @@ export default function AtGroupsSection({ desk }) {
     // invite or a join from another app shows.
     if (st.status === 'ready') refreshGroups()
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  const capable = st.capable
+  useEffect(() => {
+    if (capable) loadDiscover()
+  }, [capable])
   if (!st.capable) return null
 
   // New group opens on "A group of its own" from here (?kind=own).
@@ -162,6 +192,7 @@ export default function AtGroupsSection({ desk }) {
           {body}
         </Section>
       )}
+      <FindGroups desk={desk} />
       <JoinByHandleSheet open={joining} onClose={() => setJoining(false)} />
     </>
   )

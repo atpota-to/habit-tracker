@@ -6,6 +6,7 @@
 const oauthClient = require('../../lib/oauth-client');
 const { frontendSessionStore, sessionStore } = require('../../lib/oauth-storage');
 const { deleteSubscriptionsForDid: deletePushSubscriptionsForDid } = require('../../lib/push-store');
+const { forgetAccount: forgetNotifyRegistrations } = require('../../lib/space-notify');
 
 module.exports = async (req, res) => {
   // Handle CORS preflight
@@ -78,6 +79,12 @@ module.exports = async (req, res) => {
         await deletePushSubscriptionsForDid(userDid);
       } catch (pushError) {
         console.warn(`⚠️ [Logout] Could not delete reminder subscriptions:`, pushError.message);
+      }
+      // Group invites by push (sql/025): the inbox registration goes too.
+      try {
+        await forgetNotifyRegistrations(userDid);
+      } catch (notifyError) {
+        console.warn(`⚠️ [Logout] Could not delete inbox registrations:`, notifyError.message);
       }
     } else {
       console.log(`⚠️ [Logout] Could not validate session token, deleting single token`);

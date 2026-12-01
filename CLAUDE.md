@@ -84,8 +84,11 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   `api/spaces/read.js` (another member's space records), `api/groups/[action].js`
   (Atmosphere Groups: signing in as a group, acting as it, a person's calls to
   a group's host), `api/push/*` (check-in reminders), `api/moderation/report.js`
-  (private reports), `api/stripe/*` (supporters); `lib/` (`spaces.js` the space
-  credential flow, `group-oauth.js` the per-person group sessions); `scripts/`
+  (private reports), `api/stripe/*` (supporters), `api/space-notify.js` (at `/xrpc/*`: what a
+  PDS calls once registered for someone's inbox: group invites by push);
+  `lib/` (`spaces.js` the space credential flow, `group-oauth.js` the
+  per-person group sessions, `space-notify.js` the inbox registration);
+  `scripts/`
   (the OAuth and VAPID key generators, `check-push.mjs`, `check-spaces.mjs`,
   `check-groups.mjs`).
 - `jetstream-consumer/`: the firehose → Supabase worker (registry-driven,
@@ -93,10 +96,11 @@ removed at P7.1; nothing in the code follows them. The shell lives under
 - `mcp/`: an MCP server that reads and logs to your own repo directly (`whoami`,
   `list_trackers`, `get_entries`, `log`, `log_session`, `log_note`, `log_row`,
   `clear_day`; number, time, list and dataset trackers).
-- `sql/`: Supabase migrations `001` to `024`: `001`/`002` the BFF session tables
+- `sql/`: Supabase migrations `001` to `026`: `001`/`002` the BFF session tables
   (required for auth), `010` onwards the AppView's tables and views (`016`
-  supporters, `021` moderation, `022` time, `023` game) and the private tables
-  only the backend touches (`021`'s reports, `024`'s push reminders). All objects
+  supporters, `021` moderation, `022` time, `023` game, `026` group
+  declarations) and the private tables only the backend touches (`021`'s
+  reports, `024`'s push reminders, `025`'s inbox registrations). All objects
   live in a dedicated **`trackerapp` Postgres schema** (see Conventions); what is
   applied where: `docs/SETUP.md`.
 - `scripts/`: `validate-lexicons.js`; the check scripts (`check-*.mjs`, under
@@ -664,7 +668,10 @@ challenge at `/challenge/:did/:rkey` (`screens/challenge/`: `JoinSheet`,
 
 **Notifications.** The consumer's `notify()` hooks derive `trackerapp_notifications`
 rows: `challenge_invite`, `challenge_join`, `comment`, `follow`, `like` and
-`referral` (never for a block). UI: `/notifications`
+`referral` (never for a block). Atmosphere Groups add rows of their own that need
+no AppView (`utils/atgroups.js#groupNotifications`, merged in the store): an
+invite, being let in, people waiting to join a group you run; each opens the
+group. UI: `/notifications`
 (`screens/notifications/Notifications.jsx`: by day, each line opening its subject,
 `utils/notifications.js#targetFor`), reached from Home's bell and the You rows;
 read state is per device (`state/notificationStore.js`), and the unread count
@@ -947,15 +954,32 @@ per-person OAuth session for the group account at its host
 (`backend/lib/group-oauth.js`: one client per person, sessions keyed
 `group:<person>::<group>`, and the callback refuses a session someone else
 approved), asked for `include:org.atgrp.authManageAdmin`, the tracker space's
-`manage=`, and `blob:image/*`; the host narrows it to the person's roles. Through
-it (`POST /groups/act`, a fixed list of methods and only the group's own spaces or
-an invite in an inbox): about and picture, join policy, requests (let in by
-writing the membership), invites, roles (only those in the person's `canAssign`;
-`member` always stays), removing someone, and making the group's tracker space
+`manage=`, `repo:org.atgrp.declaration` and `blob:image/*`; the host narrows it
+to the person's roles. Through it (`POST /groups/act`, a fixed list of methods and
+only the group's own spaces, an invite in an inbox, or the group's declaration in
+its public repo): about and picture, join policy, requests (let in by writing the
+membership), invites, giving roles (only those in the person's `canAssign`;
+`member` always stays), removing someone, making, changing and removing roles
+(`org.atgrp.role`, `utils/atgroups.js#ROLE_CAPABILITIES` names what the editor
+offers, other permissions kept), rules, who can see it (the meta space's
+`publicRead`), who takes part in tracking (the tracker space's policy), who can
+find it (the declaration), and making the group's tracker space
 (`to.atpota.tracker.group` with an `org.atgrp.policy` giving `member` read and
 write), where its challenges run exactly as a friends group's. New groups start
 on `GROUP_HOST_URL` through group-host's own `org.atgrp.internal.createGroup`
-(group-host doesn't take the spec's `prompt=create`). `utils/atgroups.js` is the
+(group-host doesn't take the spec's `prompt=create`); group-host's own
+`getGroup`, `listInvites`, `declineInvite`, `deleteGroup` and `getActorInvites`
+back what you may give, Invites waiting, Turn down, Delete the group and invites
+sent before your inbox existed. **Notifications**: the in-app rows above, and
+invites by web push (`backend/lib/space-notify.js`: at sign-in the backend
+registers for your inbox with `authorizeSpaceSync`'s `notify`, the PDS calls
+`/xrpc/com.atproto.space.notifySpaceUpdate` when a group writes there, `sql/025`;
+reaches browsers with a reminder subscription; untested against a real PDS).
+**Finding groups**: the consumer indexes `org.atgrp.declaration` into
+`trackerapp_group_declarations` (`sql/026`), and Groups and challenges shows Find
+a group (`utils/atgroups.js#findGroupRows`: a readable profile, not yours, not
+inviting you, not blocked; only once the list came back with groups in it).
+`utils/atgroups.js` is the
 pure model (roster, `abilitiesOf`, `joinState`, invites, records;
 `scripts/check-atgroups.mjs`), `services/groupService.js`, `state/groupStore.js`
 (waits for the Spaces probe; off unless the backend says `capabilities.groups`),
@@ -963,12 +987,13 @@ pure model (roster, `abilitiesOf`, `joinState`, invites, records;
 (`screens/groups/AtGroupsSection.jsx`: your groups, invites, Join a group by
 handle, New group with `?kind=own`), a group's page at
 `/friends/groups?group=<handle or DID>` (`AtGroupPage.jsx`: the head and how you
-stand (Join, Ask to join, Withdraw, Confirm, invite only), its challenges, members
-and roles, rules, Waiting to join, Run the group with Sign in as the group, Leave),
-New group's `NewAtGroupForm.jsx`, and Start something together offering your
-groups' tracker spaces. Env-gated (`ENABLE_GROUPS`, needs `ENABLE_SPACES`). Not in
-the app (D-24): moderation (reports to a group, a queue, labels), editing roles,
-rules and policies, discovery of groups.
+stand (Join, Ask to join, Withdraw, Confirm, Turn down an invite, invite only), its
+challenges, members and roles, rules, Waiting to join, Run the group with Sign in
+as the group and its rows, each a sheet in `GroupAdminSheets.jsx`, Leave), New
+group's `NewAtGroupForm.jsx`, and Start something together offering your groups'
+tracker spaces. Env-gated (`ENABLE_GROUPS`, needs `ENABLE_SPACES`). Not in the app
+(D-24): moderation (reports to a group, a queue, labels; a role can still hold
+`authModerate` for the host's tools), labelers, searching groups by name.
 
 **Agent access.** Settings → Agent access (`screens/settings/AgentSheet.jsx`,
 `utils/agentInstructions.js`) copies the instructions an AI agent needs, or
@@ -995,10 +1020,11 @@ and `hooks/`. The
 theme is System, Light or Dark (`app/theme.js`, `preferences.theme`).
 
 **Deferred.** The deploy steps nothing in the code can do (`plan.md`): apply the
-SQL through `sql/024`, the VAPID keys + `CRON_SECRET` + a scheduler for
+SQL through `sql/026`, the VAPID keys + `CRON_SECRET` + a scheduler for
 reminders, `ENABLE_SPACES` for spaces, `ENABLE_GROUPS` and `GROUP_HOST_URL` for
 Atmosphere Groups, and the consumer (now covering
-`…follow`/`…like`/`…progress`/`…referral`/`…block`/`…time`/`…game` and the
+`…follow`/`…like`/`…progress`/`…referral`/`…block`/`…time`/`…game`/
+`org.atgrp.declaration` and the
 `trackerapp_levels`/`trackerapp_referrals` views). Also: an in-app owner
 report queue (the Supabase dashboard for now); charts, photos and XP on space
 trackers, incremental `listRepoOps`, moving a tracker between repos; the known gaps

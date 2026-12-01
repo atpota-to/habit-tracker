@@ -793,12 +793,26 @@ As the group: `signInAsGroup(did, returnTo)` (leaves the page),
 `signOutOfGroup`, `saveGroupProfile(did, patch, file?)`, `setJoinPolicy`,
 `loadRequests`, `admit`, `deny`, `setRoles`, `removeFromGroup`,
 `invitePeople(did, dids, { message })` → how many were sent, `setUpTracking`
-→ the tracker space's URI. Failures toast in the host's words
-(`utils/atgroups.js#groupErrorWords`). Hooks: `hooks/useAtGroups.js`
-(`useAtGroups`, `useAtGroup(ref)`, `useGroupAvatar`, `useTrackerSpaceGroup`).
-Screens: Groups' `AtGroupsSection.jsx`, `AtGroupPage.jsx`, New group's
-`NewAtGroupForm.jsx`; NewChallenge offers a group's tracker space;
-`useGroupRows` leaves those tracker spaces out of the friends groups.
+→ the tracker space's URI. Running it (Run the group's sheets,
+`GroupAdminSheets.jsx`): `loadDetail` (group-host's `getGroup`: what you may
+give), `saveRole(did, draft, roleId?)`, `removeRole`, `saveRule(did, draft,
+rkey?)`, `removeRule`, `moveRule(did, from, to)`, `loadPolicy(did, space,
+{ quiet })`, `setProfilePublic`, `setTrackingRoles`, `loadDeclared` /
+`setListed` (the declaration), `loadInvitesSent` / `revokeInviteSent`,
+`deleteWholeGroup`; as the person, `declineGroupInvite`. Failures toast in
+the host's words (`utils/atgroups.js#groupErrorWords`). Notifications:
+`state.events` (being let in, noticed by `refreshGroups`), the invites and
+each run group's waiting requests feed `utils/atgroups.js#groupNotifications`,
+which `state/notificationStore.js` merges (`subscribeGroups`); at sign-in,
+`registerInviteNotify` asks the backend to register for your inbox where
+`capabilities.groupNotify`. Finding: `loadDiscover()` → `state.discover`
+(`{ state, list }`, the AppView's declarations, then each profile). Hooks:
+`hooks/useAtGroups.js` (`useAtGroups`, `useAtGroup(ref)`, `useFindGroups`,
+`useGroupAvatar`, `useTrackerSpaceGroup`). Screens: Groups'
+`AtGroupsSection.jsx` (with Find a group), `AtGroupPage.jsx` and
+`GroupAdminSheets.jsx`, New group's `NewAtGroupForm.jsx`, Notifications;
+NewChallenge offers a group's tracker space; `useGroupRows` leaves those
+tracker spaces out of the friends groups.
 
 ### 2.21 Dashboards (D-4: extra boards on Trackers)
 
@@ -1069,8 +1083,14 @@ when unknown), `confirmMembership` / `removeConfirmation`, `leaveGroup`,
 (`oauthClient.asGroup`, a per-person session): `saveAbout`,
 `saveJoinPolicy`, `listJoinRequests`, `denyJoinRequest`, `putMembership`,
 `removeMembership`, `sendInvite`, `revokeInvite`, `createTrackerSpace`,
-`uploadGroupAvatar`; `groupAvatarUrl` reads a picture through the backend.
-Pure shapes: `utils/atgroups.js` (`check-atgroups.mjs`).
+`uploadGroupAvatar`, `putRole`, `deleteRole`, `putRule`, `deleteRule`,
+`getSpacePolicy`, `setSpacePolicy`, `getDeclaration`, `setDeclaration` (the
+one public-repo record); group-host's own `groupDetail`, `invitesSent`,
+`declineInvite`, `hostInvites`, `deleteGroup`; `groupAvatarUrl` reads a
+picture through the backend. AppView: `loadDeclaredGroups()` (Supabase,
+`trackerapp_group_declarations`; null with no AppView). Backend:
+`registerInviteNotify` (`POST /groups/notify`). Pure shapes:
+`utils/atgroups.js` (`check-atgroups.mjs`).
 
 ### 3.14 Images (`utils/images.js`, NET)
 
