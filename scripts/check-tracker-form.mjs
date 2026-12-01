@@ -366,7 +366,7 @@ group('yes or no polarity, copies, folders, projects (review fixes)', () => {
   ok(F.copyName('Run') === 'Run copy', 'Run copy')
   const long = F.copyName('x'.repeat(100))
   ok([...long].length === 100 && long.endsWith(' copy'), 'a copy of a 100-character name stays at 100')
-  const folders = [{ uri: 'at://me/to.atpota.tracker.folder/a', value: { name: 'Body' } }, { uri: 'at://me/space/to.atpota.tracker.group/x/me/to.atpota.tracker.folder/d', space: 'at://me/space/to.atpota.tracker.group/x', value: { name: 'Crew' } }]
+  const folders = [{ uri: 'at://me/to.atpota.tracker.folder/a', value: { name: 'Body' } }, { uri: 'at:space/did:plc:me/to.atpota.tracker.group/x/did:plc:me/to.atpota.tracker.folder/d', space: 'at:space/did:plc:me/to.atpota.tracker.group/x', value: { name: 'Crew' } }]
   ok(same(F.folderChoices(folders, {}).map((f) => f.value.name), ['Body']), 'a group descriptor is never a folder choice')
   ok(F.folderChoices(folders, { inSpace: true }).length === 0, 'a space tracker has no folders')
   const p = { ...EMPTY_DRAFT, substrate: 'project', name: 'Reno', config: { milestones: [{ id: 'a', title: 'Demo', done: true }, { id: 'b', title: 'Paint' }, { id: 'c', title: '' }] } }
@@ -434,7 +434,7 @@ group('the preview tile and row (second review)', () => {
   const noGoal = F.previewTracker(stored, { ...draft, goal: null }, {})
   ok(noGoal.value.goal === undefined && tileModel(noGoal, entries).kind === 'bars', 'No goal: the week as bars')
   ok(F.previewTracker(stored, { ...draft, visibility: 'public' }, {}).value.visibility === 'public', 'who sees it follows the draft')
-  const sp = { ...stored, space: 'at://me/space/to.atpota.tracker.personal/self' }
+  const sp = { ...stored, space: 'at:space/did:plc:me/to.atpota.tracker.personal/self' }
   ok(F.previewTracker(sp, { ...draft, visibility: 'public' }, {}).value.visibility === undefined, 'a space tracker keeps its space')
   // A workout with rows reads its last session, not "No rows yet".
   const strength = {

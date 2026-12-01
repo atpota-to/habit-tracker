@@ -65,7 +65,7 @@ const ENTRY = `at://${MIRA}/to.atpota.tracker.entry/3kabc`
 const TRACKER = `at://${MIRA}/to.atpota.tracker.number/3ktrk`
 const COMMENT = `at://${MIRA}/to.atpota.tracker.comment/3kcom`
 const CHALLENGE = `at://${MIRA}/to.atpota.tracker.challenge/3kchl`
-const SPACE_COMMENT = `at://${MIRA}/space/to.atpota.tracker.group/3kgrp/${MIRA}/to.atpota.tracker.comment/3kcom`
+const SPACE_COMMENT = `at:space/${MIRA}/to.atpota.tracker.group/3kgrp/${MIRA}/to.atpota.tracker.comment/3kcom`
 
 const account = { type: 'account', did: MIRA, handle: 'miraokafor.bsky.social', name: 'Mira Okafor' }
 const tracker = { type: 'tracker', did: MIRA, uri: TRACKER, collection: 'to.atpota.tracker.number', handle: 'miraokafor.bsky.social', name: 'Mira Okafor', label: 'Morning run' }

@@ -1468,8 +1468,8 @@ export const SPACE_MEMBERS = [
 export function buildSpaceFixture(did = PREVIEW_DID, now = new Date()) {
   const iso = (d) => new Date(d).toISOString()
   const groupSkey = tidAt(at(now, 30, 9).getTime())
-  const personalUri = `at://${did}/space/${SPACE_NS.personal}/self`
-  const groupUri = `at://${did}/space/${SPACE_NS.group}/${groupSkey}`
+  const personalUri = `at:space/${did}/${SPACE_NS.personal}/self`
+  const groupUri = `at:space/${did}/${SPACE_NS.group}/${groupSkey}`
 
   // space → repo → collection → [{ rkey, cid, value }]
   const repos = {}
@@ -1603,7 +1603,7 @@ export function buildSpaceFixture(did = PREVIEW_DID, now = new Date()) {
       { uri: personalUri, type: SPACE_NS.personal, skey: 'self' },
       { uri: groupUri, type: SPACE_NS.group, skey: groupSkey },
     ],
-    // What com.atproto.simplespace.listMembers answers, per space.
+    // What com.atproto.memberspace.listMembers answers, per space.
     members: {
       [personalUri]: [{ did, read: true, write: true }],
       [groupUri]: [

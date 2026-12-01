@@ -28,6 +28,7 @@ import { getLocation, getNavigator } from '../state/router.js'
 import { TRACKER_COLLECTIONS as C } from '../services/trackerService.js'
 import { SUBSTRATE_ORDER } from '../constants/kinds.js'
 import { parseRecordRoute, recordPathForUri, splitAtUri } from '../utils/permalinks.js'
+import { isAtUri } from '../utils/spaceUri.js'
 import { profileTab } from '../utils/friendsProfile.js'
 import { useIsMobile } from '../hooks/useIsMobile.js'
 import { APP_NAME, returnPathFor } from '../screens/auth/authWords.js'
@@ -97,7 +98,7 @@ export function profilePath(actor, tab) {
 }
 /** One logged entry with its thread: (did, rkey) or the entry's at-uri. */
 export function activityPath(didOrUri, rkey) {
-  if (typeof didOrUri === 'string' && didOrUri.startsWith('at://')) {
+  if (isAtUri(didOrUri)) {
     const p = splitAtUri(didOrUri)
     if (!p) return FRIENDS_PATH
     // An entry in a space keeps its permalink form (the activity screen reads it there).
@@ -330,7 +331,7 @@ export function openProfile(did, { tab, hint } = {}) {
 }
 /** One logged entry: (did, rkey) or the entry's at-uri. `item` (the feed row) rides history state. */
 export function openActivity(didOrUri, rkey, { item } = {}) {
-  const path = typeof didOrUri === 'string' && didOrUri.startsWith('at://') ? activityPath(didOrUri) : activityPath(didOrUri, rkey)
+  const path = isAtUri(didOrUri) ? activityPath(didOrUri) : activityPath(didOrUri, rkey)
   return go(path, { state: item ? { hint: { item } } : undefined })
 }
 export function openChallenge(uri) {

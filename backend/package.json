@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vercel dev",
     "keys": "node scripts/generate-oauth-keys.js",
-    "check": "node scripts/check-push.mjs",
+    "check": "node scripts/check-push.mjs && node scripts/check-spaces.mjs && node scripts/check-groups.mjs",
     "vapid": "node scripts/generate-vapid-keys.js"
   },
   "keywords": [
@@ -31,6 +31,7 @@
     "web-push": "^3.6.7"
   },
   "devDependencies": {
+    "@atproto/space": "^0.1.0",
     "@vercel/node": "^3.0.0",
     "vercel": "^33.0.0"
   },

@@ -403,8 +403,8 @@ group('permalinks', () => {
   const uris = [
     run.uri,
     `at://did:plc:abc/${C.challenge}/3k2a`,
-    'at://did:plc:auth/space/to.atpota.tracker.space.group/3kx/did:plc:me/to.atpota.tracker.time/3ky',
-    'at://did:plc:auth/space/to.atpota.tracker.space.personal/self/did:plc:me/to.atpota.tracker.number/abc',
+    'at:space/did:plc:auth/to.atpota.tracker.space.group/3kx/did:plc:me/to.atpota.tracker.time/3ky',
+    'at:space/did:plc:auth/to.atpota.tracker.space.personal/self/did:plc:me/to.atpota.tracker.number/abc',
     'not-a-uri',
     '',
     null,
@@ -736,7 +736,7 @@ group('trackers and folders', () => {
   ok(same(['', 'gar', 'greenhouse beds', 'GARDEN', 'zzz', '  '].map((q) => trackersM.matchesQuery(garden, q)), [true, true, true, true, false, true]), 'matchesQuery: name or description, any case, words in any order; blank matches all')
   ok(same(trackersM.folderWords([]), []), 'no folders, no filter')
   // The descriptor fix: a group space's folder is never a tracker folder, members or not.
-  const descriptor = { uri: 'at://did:plc:auth/space/to.atpota.tracker.space.group/3kx/did:plc:test/to.atpota.tracker.folder/d1', space: 'at://did:plc:auth/space/to.atpota.tracker.space.group/3kx', value: { name: 'Run crew', members: [water.uri] } }
+  const descriptor = { uri: 'at:space/did:plc:auth/to.atpota.tracker.space.group/3kx/did:plc:test/to.atpota.tracker.folder/d1', space: 'at:space/did:plc:auth/to.atpota.tracker.space.group/3kx', value: { name: 'Run crew', members: [water.uri] } }
   ok(trackersM.folderWords([descriptor]).length === 0, 'fixed: a descriptor never shows')
   ok(trackersM.isSpaceDescriptor(descriptor) && trackersM.isSpaceDescriptor({ uri: descriptor.uri, value: {} }) && !trackersM.isSpaceDescriptor(fold[0]), 'isSpaceDescriptor')
   ok(trackersM.groupTracks(trackers, [descriptor])[0].name === null, 'a descriptor does not group trackers')

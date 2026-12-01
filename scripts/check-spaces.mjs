@@ -158,7 +158,7 @@ group('the Settings row', () => {
 })
 
 group('your space and your groups', () => {
-  const sp = 'at://did:x/space/to.atpota.tracker.personal/self'
+  const sp = 'at:space/did:plc:x/to.atpota.tracker.personal/self'
   const spaceOf = (t) => t.space || null
   const ts = [{ uri: 'a', space: sp }, { uri: 'b', space: null }, { uri: 'c', space: sp, value: { archivedAt: 'x' } }, { uri: 'd', space: 'other' }]
   check('trackers in a space, archived ones too', () => eq(V.trackersInSpace(ts, sp, spaceOf).map((t) => t.uri), ['a', 'c']))
@@ -237,7 +237,7 @@ const stepOps = (fail = null, log = []) => ({
   createSpace: async () => {
     log.push('space')
     if (fail === 'space') throw new Error('net')
-    return 'at://me/space/g/1'
+    return 'at:space/did:plc:me/g/1'
   },
   putMember: async (uri, d) => {
     log.push(d)
@@ -263,17 +263,17 @@ R.again = await runSteps('b', R.member)
 
 group('making a group, step by step', () => {
   check('everyone once, you first', () => eq(C.groupMembersToAdd('me', ['a', 'b', 'me', 'a', null]), ['me', 'a', 'b']))
-  check('all done: no failure, named', () => eq([R.done.failed, R.done.uri, R.done.named, R.done.pending], [null, 'at://me/space/g/1', true, []]))
+  check('all done: no failure, named', () => eq([R.done.failed, R.done.uri, R.done.named, R.done.pending], [null, 'at:space/did:plc:me/g/1', true, []]))
   check('the space step: no uri, everyone still to add', () => eq([R.space.failed, R.space.uri, R.space.pending], ['space', null, ['me', 'a', 'b']]))
   check('a person: the uri, who is left (from them on), no name', () =>
-    eq([R.member.failed, R.member.uri, R.member.pending, R.member.named], ['members', 'at://me/space/g/1', ['b'], false]))
+    eq([R.member.failed, R.member.uri, R.member.pending, R.member.named], ['members', 'at:space/did:plc:me/g/1', ['b'], false]))
   check('the name: everyone in, not named', () => eq([R.name.failed, R.name.pending, R.name.named], ['name', [], false]))
   check('carrying on adds only who is left, then names it', () => {
     eq(R.resumeLog, ['b', 'name'], 'no second space, nobody twice')
     eq([R.resumed.failed, R.resumed.named], [null, true])
   })
   check('carrying on after the name only names it', () => eq(R.renameLog, ['name']))
-  check('a second stop keeps the same group and who is left', () => eq([R.again.failed, R.again.uri, R.again.pending], ['members', 'at://me/space/g/1', ['b']]))
+  check('a second stop keeps the same group and who is left', () => eq([R.again.failed, R.again.uri, R.again.pending], ['members', 'at:space/did:plc:me/g/1', ['b']]))
 })
 
 group('a group board (the fixture’s Crew 400 km)', () => {
@@ -298,7 +298,7 @@ group('a group board (the fixture’s Crew 400 km)', () => {
   const linked = V.groupBoardRows(
     ranked.map((r) => ({ ...r, trackerUri: r.you ? null : `${sf.groupUri}/${r.did}/to.atpota.tracker.number/t1` })),
     v,
-    { hrefFor: (did, r) => (r.trackerUri ? `/space/${r.trackerUri.slice(5)}` : `/profile/${did}`) },
+    { hrefFor: (did, r) => (r.trackerUri ? `/space/${r.trackerUri.slice('at:space/'.length)}` : `/profile/${did}`) },
   )
   check('ranked by km, yours named You and not linked', () => {
     eq(board.map((r) => [r.rank, r.name, r.value]), [
@@ -382,7 +382,7 @@ group('deleting a group', () => {
 // naming it, then names it on the carry-on.
 const store = await import('../src/state/spaceStore.js')
 const ME = 'did:plc:me'
-const fake = { spaces: [], members: [], records: [], failMember: null, failList: false }
+const fake = { spaces: [], members: [], policies: [], records: [], failMember: null, failList: false }
 const xrpcError = (status, message) => Object.assign(new Error(message), { status })
 const agent = {
   com: {
@@ -390,22 +390,26 @@ const agent = {
       space: {
         listSpaces: async () => {
           if (fake.failList) throw xrpcError(502, 'Bad gateway')
-          return { data: { spaces: fake.spaces.map((uri) => ({ uri })) } }
+          return { data: { spaces: fake.spaces.map((space) => ({ space })) } }
         },
         putRecord: async (p) => {
           fake.records.push(p)
           return { data: {} }
         },
-      },
-      simplespace: {
         createSpace: async (p) => {
-          const uri = `at://${ME}/space/${p.type}/${p.skey}`
-          fake.spaces.push(uri)
-          return { data: { uri } }
+          if (!p.policy?.$type) throw xrpcError(400, 'policy is required')
+          const space = `at:space/${ME}/${p.spaceType}/${p.skey}`
+          fake.spaces.push(space)
+          fake.policies.push(p.policy)
+          return { data: { space } }
         },
-        putMember: async (p) => {
-          if (p.did === fake.failMember) throw xrpcError(400, 'No such account')
-          fake.members.push(p.did)
+      },
+      memberspace: {
+        putMembers: async (p) => {
+          for (const m of p.members) {
+            if (m.did === fake.failMember) throw xrpcError(400, 'No such account')
+          }
+          for (const m of p.members) fake.members.push(m.did)
           return { data: {} }
         },
       },
@@ -434,7 +438,7 @@ S.renamedLabel = store.getSpaceState().labelsBySpace[S.half.uri]
 const { loadSpaceFieldShared } = await import('../src/hooks/useSpaceField.js')
 let reads = 0
 const counting = { readSpace: async () => (reads++, { records: [], members: [], partial: false }) }
-const sp1 = 'at://did:plc:me/space/to.atpota.tracker.group/x1'
+const sp1 = 'at:space/did:plc:me/to.atpota.tracker.group/x1'
 const shared = [loadSpaceFieldShared(counting, sp1, 'number'), loadSpaceFieldShared(counting, sp1, 'number'), loadSpaceFieldShared(counting, sp1, 'time')]
 await Promise.all(shared)
 const readsTogether = reads
@@ -447,6 +451,10 @@ const { tabForPath } = await import('../src/app/nav.js')
 
 group('the store’s group steps and listing', () => {
   check('the fake agent passes both gates', () => eq(S.ready, true))
+  check('a friends group is a memberspace that publishes its policy and members to readers', () => {
+    const p = fake.policies[0] || {}
+    eq([p.$type, p.publicRead, p.publishPolicy, p.publishMembers], ['com.atproto.memberspace.policy', false, true, true])
+  })
   check('a stop at a person: the group is in the list, not named, no toast needed', () => {
     eq([S.half.failed, S.half.pending], ['members', ['did:plc:b']])
     eq(S.halfListed, true, 'it can be opened')
@@ -471,7 +479,7 @@ group('one read for boards that mount together', () => {
 })
 
 group('a member’s tracker in a group', () => {
-  const crew = { uri: 'at://did:plc:rowan/space/to.atpota.tracker.group/x1/did:plc:rowan/to.atpota.tracker.number/t1', substrate: 'number', value: { name: 'Crew km', inputMethod: 'value', unit: 'km', scale: 1, goal: { type: 'reach', aggregation: 'sum', targetValue: 4000 } } }
+  const crew = { uri: 'at:space/did:plc:rowan/to.atpota.tracker.group/x1/did:plc:rowan/to.atpota.tracker.number/t1', substrate: 'number', value: { name: 'Crew km', inputMethod: 'value', unit: 'km', scale: 1, goal: { type: 'reach', aggregation: 'sum', targetValue: 4000 } } }
   check('a cloned challenge goal (a sum, no cadence) reads as a total, not a day', () => eq(goalRowWords(crew), '400 km in all'))
   check('a sum per week still reads a week; one with a cadence keeps it', () => {
     eq(goalRowWords({ ...crew, value: { ...crew.value, goal: { type: 'reach', aggregation: 'sum', targetValue: 200, period: 'week', scope: 'current' } } }), '20 km a week')

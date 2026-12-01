@@ -80,11 +80,17 @@ carry `.code` and `.status`):
 
 ```
 com.atproto.repo.{createRecord, putRecord, deleteRecord, getRecord, listRecords, describeRepo}
-com.atproto.space.{createRecord, putRecord, deleteRecord, getRecord, listRecords, listSpaces}
-com.atproto.simplespace.{createSpace, updateSpace, deleteSpace, getSpace, putMember, removeMember, listMembers}
+com.atproto.space.{createRecord, putRecord, deleteRecord, getRecord, listRecords, listSpaces,
+                   createSpace, updateSpace, deleteSpace, getSpace}
+com.atproto.memberspace.{putMembers, removeMembers, listMembers}
 app.bsky.actor.getProfile          (unused)
 uploadBlob(bytes, { encoding })    POST /oauth/upload-blob, NET
 ```
+
+Beside the agent, the client's own calls: `readSpace` (POST `/spaces/read`)
+and the Atmosphere Groups ones (`/groups/*`: `groupHost`, `resolveGroup`,
+`groupSignIn`, `groupSession`, `groupSignOut`, `asGroup`, `groupRpc`,
+`uploadGroupBlob`, `groupBlobUrl`; `docs/GROUPS.md`).
 
 Anything else: `oauthClient.proxyCall('GET'|'POST', nsid, params, body, { atprotoProxy: getAppViewProxyHeader() })`.
 
@@ -757,7 +763,9 @@ says where it stopped and carries on from there, never toasts;
 `utils/spacesCreate.js`), `nameGroup(space, { name, description? })` → bool
 (a group whose name was never written), `loadSpaceLabel(space)` → name \|
 null (cached in `labelsBySpace`), `loadMembers(space)` → `[{ did, read, write
-}]` (`[]` when refused), `addMember(space, did, access = { read: true, write:
+}]` (the authority asks `memberspace.listMembers`; anyone else reads the list
+the memberspace publishes into the space, `spaceService.readPublishedMembers`;
+`[]` when refused), `addMember(space, did, access = { read: true, write:
 true })` → bool, `removeMember(space, did)` → bool, `deleteGroup(space)` →
 bool, `resetSpaces({ forgetCache })` (sign-out calls it). The writers and
 loaders are NET and toast their own failures (§2.23); `allSpaceUris()`,
@@ -769,6 +777,28 @@ Gate every cross-reference with `utils/spaceUri.js#sameRepo(a, b)`.
 `createGroup` adds members one at a time, so a mid-way failure leaves a
 half-made group; `createGroupSteps` is the one that reports it. The settings
 page and a group's page read `utils/spacesView.js`.
+
+
+### 2.20a Atmosphere Groups (`state/groupStore.js`)
+
+`initGroups(oauthClient, did)` (`app/effects/useBoot.js`, after the Spaces
+probe; `status: 'off'` with `reason: 'backend' | 'pds'` where they can't
+work), `resetGroups({ forgetCache })`, `refreshGroups()` (your groups and
+invites; makes your inbox once), `resolveGroupRef(handleOrDid)`,
+`loadGroup(did, { force })`, `loadProfile`, `loadRoster`, `loadSession(did)`
+→ `{ signedIn, scope }`. As the person: `joinGroup(did, { message, invite })` →
+`'admitted' | 'pending' | false`, `withdrawRequest`, `confirmGroup`,
+`leaveGroup`, `loadHost()`, `startGroup(draft)` → `{ did } | { error, code }`.
+As the group: `signInAsGroup(did, returnTo)` (leaves the page),
+`signOutOfGroup`, `saveGroupProfile(did, patch, file?)`, `setJoinPolicy`,
+`loadRequests`, `admit`, `deny`, `setRoles`, `removeFromGroup`,
+`invitePeople(did, dids, { message })` → how many were sent, `setUpTracking`
+→ the tracker space's URI. Failures toast in the host's words
+(`utils/atgroups.js#groupErrorWords`). Hooks: `hooks/useAtGroups.js`
+(`useAtGroups`, `useAtGroup(ref)`, `useGroupAvatar`, `useTrackerSpaceGroup`).
+Screens: Groups' `AtGroupsSection.jsx`, `AtGroupPage.jsx`, New group's
+`NewAtGroupForm.jsx`; NewChallenge offers a group's tracker space;
+`useGroupRows` leaves those tracker spaces out of the friends groups.
 
 ### 2.21 Dashboards (D-4: extra boards on Trackers)
 
@@ -1026,6 +1056,21 @@ standings source; `readAcrossMembers` (BFF `/spaces/read`) reads other
 members' repos; `probeSupport`/`resetSupportCache` own the cached capability
 probe (`tracker-spaces-support`, a "no" expires after 24 h). Pure and safe
 anywhere: `isOwnSpace(spaceUri, did)`.
+
+### 3.13a `services/groupService.js` (Atmosphere Groups, NET)
+
+Called through `groupStore` (§2.20a); `docs/GROUPS.md`. As the person:
+`myGroupDids(agent)` (`listSpaces` of `org.atgrp.members`), `ensureInbox`,
+`loadInvites`, `loadProfile` (meta space, the group's repo only),
+`loadRoster` (two reads of the members space), `requestJoin`,
+`cancelJoinRequest`, `myJoinRequest` (group-host's own method; `undefined`
+when unknown), `confirmMembership` / `removeConfirmation`, `leaveGroup`,
+`createGroup` (group-host's `org.atgrp.internal.createGroup`). As the group
+(`oauthClient.asGroup`, a per-person session): `saveAbout`,
+`saveJoinPolicy`, `listJoinRequests`, `denyJoinRequest`, `putMembership`,
+`removeMembership`, `sendInvite`, `revokeInvite`, `createTrackerSpace`,
+`uploadGroupAvatar`; `groupAvatarUrl` reads a picture through the backend.
+Pure shapes: `utils/atgroups.js` (`check-atgroups.mjs`).
 
 ### 3.14 Images (`utils/images.js`, NET)
 

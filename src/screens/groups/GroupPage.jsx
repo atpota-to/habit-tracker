@@ -166,7 +166,7 @@ function GroupChallenge({ challenge, myDid, now, trackers, participations }) {
   )
 }
 
-function ChallengesBlock({ group, now, owner, desk, myDid, onRetry }) {
+export function ChallengesBlock({ group, now, owner, desk, myDid, onRetry }) {
   const { trackers, participations } = useTrackers()
   const list = group.challenges || []
   const start = owner ? (

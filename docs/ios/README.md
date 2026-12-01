@@ -34,6 +34,22 @@ checked, 79 corrections. Every spec ends with its own verification log.
 
 ## Next session: start here
 
+0. **The web moved past `71efad6` (2026-12-01): atproto Spaces beta and
+   Atmosphere Groups.** Space URIs are now `at:space/{authority}/{type}/{skey}[/…]`
+   (every vector built on the alpha's `at://{authority}/space/…` form changes,
+   `deterministicEntryRkey` of a space tracker's URI included); space
+   management is `com.atproto.space.{createSpace,updateSpace,deleteSpace,getSpace}`
+   with a policy and `com.atproto.memberspace.*`, not `com.atproto.simplespace.*`;
+   the backend's space credential flow and `/spaces/read` changed; and groups
+   that are accounts of their own are new (`/groups/*`, `groupStore`,
+   `AtGroupPage`). Before porting anything space- or group-related, run
+   `git diff 71efad6 main -- src/utils/spaceUri.js src/constants/spaces.js
+   src/services/spaceService.js src/state/spaceStore.js oauth-client-backend.js
+   backend/lib/spaces.js backend/api lexicons` and read `docs/SPACES.md` (its
+   "From the alpha" table) and `docs/GROUPS.md`. 02-store.md and
+   03-services.md still describe the alpha; groups are in no spec yet, and
+   whether the iOS app takes part in them is an owner decision.
+
 1. Read `port/00-conventions.md` §0 to §3 and §5 to §7 (about 1,650 lines).
    It is **binding**: where any other spec disagrees, it wins. It fixes the
    repository layout, the targets and identifiers, the core types, the

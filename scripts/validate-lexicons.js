@@ -31,9 +31,13 @@ for (const f of files) {
     problems.push('defs.main.type must be "record" or "space"')
   } else if (main.type === 'space') {
     if (!main.key) problems.push('defs.main.key is required')
-    if (typeof main.name !== 'string' || !main.name.trim()) {
-      problems.push('space declarations need a human-readable `name` (shown on the OAuth consent screen)')
+    // The beta's declaration names its consent-screen words `title` (the
+    // alpha's `name` is gone). Optional in the spec, required here: without it
+    // the consent screen shows the raw NSID.
+    if (typeof main.title !== 'string' || !main.title.trim()) {
+      problems.push('space declarations need a human-readable `title` (shown on the OAuth consent screen)')
     }
+    if ('name' in main) problems.push('`name` is the alpha spelling; space declarations use `title`')
     if (!Array.isArray(main.collections) || main.collections.length === 0) {
       problems.push('space declarations need a non-empty `collections` array')
     } else if (main.collections.includes('*')) {

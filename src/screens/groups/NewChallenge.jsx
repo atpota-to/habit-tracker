@@ -56,6 +56,8 @@ import { GROUPS_PATH, challengePath, isPushed } from '../../app/nav.js'
 import { stepTransition } from '../../app/viewTransitions.js'
 import { createChallenge, joinChallenge, joinChallengeByClone, spaceOf, updateTracker, useTrackers } from '../../state/trackerStore.js'
 import { addMember, createGroup, loadSpaceLabel, useSpaces } from '../../state/spaceStore.js'
+import { useGroupStore } from '../../state/groupStore.js'
+import { groupName, trackerSpaceOf } from '../../utils/atgroups.js'
 import { openBskyCompose } from '../../state/uiStore.js'
 import { pushToast } from '../../state/toastStore.js'
 import { useSync } from '../../state/syncStore.js'
@@ -253,6 +255,7 @@ function RulesStep({ draft, patch, metric, problem, refs }) {
 
 function WhoStep({ draft, patch, spaces, tracker, myGroups, problem, groupRef }) {
   const group = draft.where === 'group'
+  const atgrp = group && myGroups.some((g) => g.uri === draft.group && g.atgrp)
   const take = takePartWords(tracker, draft, spaceOf)
   const leaves = setupLeaves(tracker, draft, spaceOf)
   const setupName = tracker?.value?.name || 'your tracker'
@@ -306,13 +309,17 @@ function WhoStep({ draft, patch, spaces, tracker, myGroups, problem, groupRef })
           {leaves ? `The challenge, its board and who joined are public, and so is how ${setupName} is set up.` : 'The challenge, its board and who joined are public.'}
         </PrivacyNote>
       )}
-      <PeoplePicker
-        value={draft.invitees}
-        onChange={(v) => patch({ invitees: v })}
-        label={group ? 'Add people' : 'Invite people'}
-        verb={group ? 'Add' : 'Invite'}
-        hint={group ? 'They become members of the group.' : 'Only the people you invite, and you, count on the board. Leave it empty to let anyone join.'}
-      />
+      {atgrp ? (
+        <p className={s.whereLine}>Everyone in the group can open it and join.</p>
+      ) : (
+        <PeoplePicker
+          value={draft.invitees}
+          onChange={(v) => patch({ invitees: v })}
+          label={group ? 'Add people' : 'Invite people'}
+          verb={group ? 'Add' : 'Invite'}
+          hint={group ? 'They become members of the group.' : 'Only the people you invite, and you, count on the board. Leave it empty to let anyone join.'}
+        />
+      )}
       <Checkbox label={take.label} description={draft.takePart && take.description ? take.description : undefined} checked={draft.takePart} onChange={(e) => patch({ takePart: e.target.checked })} />
     </>
   )
@@ -387,10 +394,19 @@ export default function NewChallenge() {
 
   const metric = metricOf(draft, trackers)
   const tracker = draft.source === 'tracker' ? trackers.find((t) => t.uri === draft.trackerUri) || null : null
-  const myGroups = useMemo(
-    () => (spaces.groups || []).filter((g) => g.mine).map((g) => ({ uri: g.uri, skey: g.skey, name: spaces.labelsBySpace?.[g.uri] || '' })),
-    [spaces.groups, spaces.labelsBySpace],
-  )
+  // Your friends groups, then the Atmosphere Groups you're in that have a
+  // tracker space (docs/GROUPS.md): a challenge there is for every member.
+  const atgroups = useGroupStore()
+  const myGroups = useMemo(() => {
+    const friends = (spaces.groups || []).filter((g) => g.mine).map((g) => ({ uri: g.uri, skey: g.skey, name: spaces.labelsBySpace?.[g.uri] || '' }))
+    const own = atgroups.mine
+      .map((d) => atgroups.groups[d])
+      .filter(Boolean)
+      .map((e) => ({ e, uri: trackerSpaceOf(e.roster) || e.trackerSpace || null }))
+      .filter((x) => x.uri)
+      .map(({ e, uri }) => ({ uri, skey: uri.split('/').pop(), name: groupName(e.profile, e.handle), atgrp: true }))
+    return [...friends, ...own]
+  }, [spaces.groups, spaces.labelsBySpace, atgroups.mine, atgroups.groups])
   // The groups' names: read here too, since this flow opens without the
   // Groups screen (which reads them for its rows) having been visited.
   const unnamed = (spaces.groups || [])
@@ -432,7 +448,9 @@ export default function NewChallenge() {
         }
         if (draft.group) {
           space = draft.group
-          for (const p of people) await addMember(space, p.did)
+          // An Atmosphere Group's members are the group's to change (its page
+          // invites people, as the group); a friends group's are yours to add.
+          if (!myGroups.some((g) => g.uri === space && g.atgrp)) for (const p of people) await addMember(space, p.did)
         } else {
           space = await createGroup({ name: String(draft.groupName || '').trim(), members: people.map((p) => p.did) })
         }

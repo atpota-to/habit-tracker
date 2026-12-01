@@ -34,10 +34,11 @@ Status key: `open` · `decided` · `deferred`.
 | D-21 | What "No" on a yes/no card writes | P3.6 | decided (rec) |
 | D-22 | What a signed-out visitor sees on a shared link | P6.14, P6.19, P7.3 | decided |
 | D-23 | What referral rewards promise | P6.15 | decided |
+| D-24 | Atmosphere Groups: how they relate to private groups, and what they do here | Groups, New group, a group's page | decided |
 
 The owner accepted the recommendations on 2026-10-19, with the changes noted
 under D-7, D-11 and D-15, and decided D-8, D-22 and D-23 on 2026-10-20 (each
-to its recommendation).
+to its recommendation). D-24 was decided on 2026-12-01.
 
 ---
 
@@ -353,3 +354,37 @@ recruiter, evangelist and ambassador badges and the tier name. Rungs come back
 when there is something real behind them. The invites page (P6.15) is built
 this way.
 
+## D-24 · Atmosphere Groups
+
+[Atmosphere Groups](https://www.atmospheregroups.org/) (the `org.atgrp.*`
+spec, beta) makes a group an account of its own (a DID) on a group host, with
+roles, a join policy and its own spaces, the same in every app that supports
+the spec. The app already had private groups: a space anchored on its
+creator's account with a member list, its name in a folder record. Four
+questions, asked of the owner with the spec, its lexicons and group-host read
+(`docs/GROUPS.md`).
+
+**How the two relate.** Options: replace private groups with Atmosphere
+Groups; keep both; join only. **Decision: keep both** (owner, 2026-12-01). New
+group asks which kind; a group of its own and a private group on your account
+sit in their own sections on Groups and challenges.
+
+**Where new groups start.** Options: a host set in config; opensocial.fyi (the
+reference host, whose `fyi.opensocial.*` names differ from the spec's); no
+creating. **Decision: set in config** (`GROUP_HOST_URL`, e.g. your own deploy of
+group-host). Groups on any host that speaks `org.atgrp.*` can be joined and run.
+
+**What a group does here.** Of challenges and trackers, join/invite/leave,
+admin in the app, and moderation: **the first three** (owner, 2026-12-01).
+Moderation (reports to a group, a queue, labels) is left to the host's own
+tools; the app does respect a group's `!takedown` labels when it reads.
+
+**Acting as the group.** Options: a per-person session (each admin signs the
+app in as the group; the host narrows it to their roles); one shared session
+an admin authorizes, with the app checking roles itself; console only.
+**Decision: per-person** (owner, 2026-12-01).
+
+Built as `docs/GROUPS.md` describes. Where the work met something the spec
+doesn't settle, it says so there: group-host starts groups through its own
+`org.atgrp.internal.createGroup`, not the spec's `prompt=create`, and the app
+asks its `getJoinRequest` for a waiting request.

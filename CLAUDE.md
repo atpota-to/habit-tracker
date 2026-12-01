@@ -11,6 +11,8 @@ card, the share page and every screen read, so naming the app is an edit there.
 Users track data saved to their own PDS as custom `to.atpota.tracker.*` lexicon
 records; an AppView (Supabase + a firehose consumer, authored but not yet
 deployed) powers the social features (follows, the feed, challenges, levels).
+Private data and groups ride atproto Spaces (beta) and Atmosphere Groups
+(beta): `docs/SPACES.md`, `docs/GROUPS.md`.
 
 Tech: React 18 + Vite PWA frontend (this repo root), a confidential-OAuth **BFF
 backend** (`backend/`), a **Jetstream consumer** (`jetstream-consumer/`), and
@@ -79,10 +81,13 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   Workbox worker).
 - `backend/`: the confidential OAuth client (`@atproto/oauth-client-node`), its own
   Vercel project: `api/oauth/*`, `api/client-metadata.js`, `api/jwks.js`,
-  `api/spaces/read.js` (another member's space records), `api/push/*` (check-in
-  reminders), `api/moderation/report.js` (private reports), `api/stripe/*`
-  (supporters); `lib/`; `scripts/` (the OAuth and VAPID key generators,
-  `check-push.mjs`).
+  `api/spaces/read.js` (another member's space records), `api/groups/[action].js`
+  (Atmosphere Groups: signing in as a group, acting as it, a person's calls to
+  a group's host), `api/push/*` (check-in reminders), `api/moderation/report.js`
+  (private reports), `api/stripe/*` (supporters); `lib/` (`spaces.js` the space
+  credential flow, `group-oauth.js` the per-person group sessions); `scripts/`
+  (the OAuth and VAPID key generators, `check-push.mjs`, `check-spaces.mjs`,
+  `check-groups.mjs`).
 - `jetstream-consumer/`: the firehose → Supabase worker (registry-driven,
   `src/collections.js`). Not Vercel: a long-running host, deployed in the social phase.
 - `mcp/`: an MCP server that reads and logs to your own repo directly (`whoami`,
@@ -105,6 +110,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   `data-map.md`, `plan.md` (build plan, checkboxes), `decisions.md`,
   `reminders.md` (web push), `artboards/` (reference `.dc.html` + `png/` renders).
 - `docs/`: `SETUP.md` deploy and config; `SPACES.md` atproto Spaces (private data);
+  `GROUPS.md` Atmosphere Groups (groups that are accounts of their own);
   `MODERATION.md` reports, who can like and reply, blocks; `SUPPORTERS.md`;
   `OG.md` share cards; `tracker-framework*.md` the data model.
 - `docs/ios/`: the native iOS app (SwiftUI, iOS 27), specs only so far; the
@@ -130,14 +136,16 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   `check-trackers`, `check-tracker-form`, `check-tracker-models`,
   `check-timeprojgame` (time, projects, games), `check-journalboard` (journals,
   boards), `check-connection`, `check-glyphs`; people `check-friends`,
-  `check-groups`, `check-spaces`, `check-moderation`, `check-sharing`,
+  `check-groups`, `check-spaces`, `check-atgroups` (Atmosphere Groups),
+  `check-moderation`, `check-sharing`,
   `check-referrals` (and supporters), `check-you` (You, settings, achievements),
   `check-social-models`; the shell `check-shell` (nav, gate, overlays, keyboard, the update gate),
   `check-welcome` (landing, first run); the harness's fakes `check-preview-social`.
   Plus `scripts/design/check-tokens.mjs` (contrast in both themes, no hex outside
   `src/ui/tokens.css`, no legacy imports), `scripts/design/check-controls.mjs`
   (keyboard, focus and targets in the gallery) and `cd backend && npm run check`
-  (the reminder schedule).
+  (the reminder schedule, the space credential flow against `@atproto/space`'s
+  verifier, the groups endpoint's guards and scopes).
 - `node scripts/preview/shoot.mjs / /friends --size both --theme both`: screenshot
   routes with fixture data. `--all` shoots every route and checks each lands on
   its screen key. Shortcuts look records up (`detail:Run`, `settings:Run/goal`,
@@ -148,7 +156,9 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   `--logged-out` (the landing, the sign-in, and the public pages read only as a
   visitor: `public-<name>` shots, any write a failure; Sign in, a handle and
   Enter as steps make the round trip), `--booting`, `--updating` (a new build
-  installing behind the boot screen), `--spaces`, `--social` (a
+  installing behind the boot screen), `--spaces`, `--groups` (a fake group host
+  with two groups and an invite; `--group-session`, `group:longrun`,
+  `group:walkers`), `--social` (a
   fake AppView; `--appview hold|error|empty`, `--unread`, `--referrals <n>`),
   `--pds error|hold[:<who>]` (someone's PDS failing), `--referral`, `--share`,
   `--stripe`, `--report`, `--offline` (implies `--preload`), `--cold`,
@@ -254,8 +264,9 @@ cover number, time, list and dataset, not game or project.
   `src/utils/landingSample.js`, the preview fixtures and the check scripts, so
   renaming `to.atpota.tracker.*` touches those too. (The base OAuth scope is the blanket
   `atproto transition:generic`; with `ENABLE_SPACES` the backend adds two `space:`
-  grants naming the space types; granular `repo:<nsid>` scopes are for later. See
-  `backend/lib/config.js`.)
+  grants naming the space types, and with `ENABLE_GROUPS` the member-side
+  `space:org.atgrp.*` and `rpc:org.atgrp.*` grants; granular `repo:<nsid>`
+  scopes are for later. See `backend/lib/config.js`.)
 - **Supabase schema:** all tracker DB objects live in a dedicated **`trackerapp`
   Postgres schema** (object names keep the `trackerapp_` prefix; the project is
   shared with Anisota in `public` and the aturi app in `aturi`). Every Supabase
@@ -311,7 +322,8 @@ the firehose, so no relay, AppView or other app crawls it. It is still **access
 control, not encryption** (the PDS and every app a member signs in to read it in
 clear), so the honesty rule gets *stricter* there, not looser. Never call a space
 encrypted or private-from-your-host; `SPACE_COPY.notEncrypted` is the one
-sentence every surface offering a space must show.
+sentence every surface offering a space must show. An Atmosphere Group keeps
+what's in it in spaces too, under the same rule (its page shows the sentence).
 
 ## Frontend state & offline
 
@@ -857,57 +869,106 @@ profile shows only that it is blocked, and a failed block read fails closed.
 Managed at `/settings/blocked`. Deploy `sql/021` BEFORE the consumer (a missing
 column or table is a real upsert error).
 
-**atproto Spaces (private data)**: initial support for the permissioned-data
-extension ([proposal 0016](https://github.com/bluesky-social/proposals/tree/main/0016-permissioned-data),
-alpha). Read `docs/SPACES.md` before touching anything space-related. The default
-is unchanged: trackers go to the public repo and onto the firehose. Two space type
-declarations (`"type": "space"` lexicons, which `validate-lexicons.js` also checks):
-**`…personal`** (skey `self`, one private space per account) and **`…group`** (skey
-TID, a shared space per group); `constants/spaces.js` mirrors them and holds
+**atproto Spaces (private data)**: support for the permissioned-data extension
+([proposal 0016](https://github.com/bluesky-social/proposals/tree/main/0016-permissioned-data),
+**beta**; moved from the alpha in December 2026). Read `docs/SPACES.md` before
+touching anything space-related. The default is unchanged: trackers go to the
+public repo and onto the firehose. Two space type declarations (`"type": "space"`
+lexicons with `key`, `title` and `collections`, which `validate-lexicons.js` also
+checks): **`…personal`** (skey `self`, one private space per account,
+`com.atproto.personalspace.policy`) and **`…group`** (skey TID, a shared space: a
+friends group under a person's DID with `com.atproto.memberspace.policy`, which
+publishes its member list into the space, or an Atmosphere Group's tracker space
+under the group's DID); `constants/spaces.js` mirrors them and holds `POLICY` and
 `SPACE_COPY`. `src/utils/spaceUri.js` owns the
-`at://{authority}/space/{type}/{skey}[/{did}/{coll}/{rkey}]` form: parse with it,
-never by hand. `services/spaceService.js` wraps `com.atproto.space.*` +
-`com.atproto.simplespace.*` through the existing BFF agent; `state/spaceStore.js`
-holds capability + membership and is one-directional so `trackerStore` can import
-it. **Writes ride the existing outbox:** a record's destination is *inferred from
-the parent it already names* (`trackerStore.inferSpace`: a tracker in a space has a
+`at:space/{authority}/{type}/{skey}[/{did}/{coll}/{rkey}]` form (`isAtUri` for
+either form): parse with it, never by hand. `services/spaceService.js` wraps
+`com.atproto.space.*` (records, and the spaces: `createSpace`/`updateSpace`/
+`deleteSpace`/`getSpace` with a policy) and `com.atproto.memberspace.*` (a friends
+group's members) through the existing BFF agent; `state/spaceStore.js` holds
+capability + membership and is one-directional so `trackerStore` can import it.
+**Writes ride the existing outbox:** a record's destination is *inferred from the
+parent it already names* (`trackerStore.inferSpace`: a tracker in a space has a
 space-form `uri`, entries carry `tracker`, participants carry `challenge`), the op
 has a `space` field the drain switches on, and `space` is part of the coalescing
 key. A record only follows its parent into a space whose type **declares** that
 collection. A tracker's destination is **fixed at create** (moving one would
 rewrite its URI and every URI referencing it). Reading your own repo in a space is
-an OAuth-only call; reading *another member's* needs a DPoP-bound space
-credential, so that runs in the backend (`backend/lib/spaces.js` →
-`POST /spaces/read`). There is **no firehose for permissioned data**, so the
-consumer/AppView can never index any of it, which is also why the **private group
-challenge board works today** while the public one waits on the consumer. The
-backend doesn't upgrade to the alpha SDK: space NSIDs pass through raw via the
-OAuth session's `fetchHandler`. The `space:` OAuth grant is **env-gated**
+an OAuth-only call; reading *another writer's* needs a space credential
+(`authorizeSpaceSync` with a P-256 `did:key`, every request signed with an RFC 9421
+HTTP message signature), so that runs in the backend (`backend/lib/spaces.js` →
+`POST /spaces/read`: one credential, `listWriters`, `listRecords` per writer, the
+authority's `!takedown` labels honoured). There is **no firehose for permissioned
+data**, so the consumer/AppView can never index any of it, which is also why the
+**private group challenge board works today** while the public one waits on the
+consumer. The backend doesn't move to the spaces SDK snapshot: space NSIDs pass
+through raw via the OAuth session's `fetchHandler`, and `@atproto/space` is only
+a dev dependency of its checks. The `space:` OAuth grant is **env-gated**
 (`ENABLE_SPACES`, default off: an AS that doesn't know the scope syntax can reject
 the whole authorize request), and PDS support is probed and cached. **The leak
-rule:** a public record storing a private record's at:// URI publishes that space
+rule:** a public record storing a private record's URI publishes that space
 and its contents, so `utils/spaceUri.js#sameRepo` (the store's `canReference`) gates
 every cross-reference (folders, board charts, linked milestones, a copy's
 `source`), `copyTracker`/`updateFolder`/`deleteFolder` keep a duplicate or a folder
 in the repo it came from, Friends' All feed never carries a space tracker, and
 auto-share to Bluesky is a **hard stop** for anything in a space. A space tracker
-also gets no check-in (check-ins are public records), no photos (public blobs), no
-likes or replies, no Agent access, and a clock that stays on this device. UI: "A
-private space" is the third choice under Who can see it
+also gets no check-in (check-ins are public records), no photos (shown through
+public blob URLs), no likes or replies, no Agent access, and a clock that stays on
+this device. UI: "A private space" is the third choice under Who can see it
 (`settings/WhoFields.jsx#VisibilityChoice`, with Which space and
 `SPACE_COPY.notEncrypted` in its description) in New tracker and settings; Start
 something together asks Who it is for (a public challenge or a private group);
 `/settings/spaces` (`screens/settings/Spaces.jsx`: whether spaces work here and why
 not, Just you, Groups); New group at `/friends/groups/new-group`
-(`screens/groups/NewGroup.jsx`, made over the network, not queued); a group's page
-at `/friends/groups?group=<space uri>` (its challenges' standings through
+(`screens/groups/NewGroup.jsx`, made over the network, not queued; with a group
+host set it first asks which kind of group); a friends group's page at
+`/friends/groups?group=<space uri>` (its challenges' standings through
 `hooks/useGroups.js#useGroupBoard`, members, delete); a member's tracker in a space
 through `RemoteTracker`; a space tracker's Sharing section prints the hard stop in
 place of the controls. `scripts/preview/shoot.mjs --spaces` serves both gates and a
 two-space fixture. Deferred (`docs/SPACES.md`): charts of private trackers (needs
-boards in the space; `createWidget` refuses), photos on private entries (needs
-space blobs), XP from space activity (would break the SQL⇄JS parity contract),
-incremental `listRepoOps` sync, moving a tracker between repos.
+boards in the space; `createWidget` refuses), photos on private entries (space
+blobs exist now; showing them needs the backend), XP from space activity (would
+break the SQL⇄JS parity contract), incremental `listRepoOps` sync and MAC
+verification, moving a tracker between repos, leaving a friends group (a
+memberspace's list is the authority's).
+
+**Atmosphere Groups** (`docs/GROUPS.md`, the `org.atgrp.*` spec, beta; owner
+decision D-24): a group that is an **account of its own** on a group host, with
+its name, members and roles the same in every app that supports the spec, kept
+beside the friends groups above. As the **person** (their own sign-in, the
+`authParticipate` grants spelled out in `backend/lib/config.js`): their inbox
+(`at:space/<them>/org.atgrp.inbox/self`, a `publicWrite` memberspace made at
+sign-in, where groups write invites), their `org.atgrp.confirmation` in a group's
+members space, reads of a group's meta and members spaces through `/spaces/read`,
+and `requestJoin`/`cancelJoinRequest`/`leaveGroup` sent through their PDS
+(`atproto-proxy: <host DID>#atgrp`, `POST /groups/rpc`). As the **group**: a
+per-person OAuth session for the group account at its host
+(`backend/lib/group-oauth.js`: one client per person, sessions keyed
+`group:<person>::<group>`, and the callback refuses a session someone else
+approved), asked for `include:org.atgrp.authManageAdmin`, the tracker space's
+`manage=`, and `blob:image/*`; the host narrows it to the person's roles. Through
+it (`POST /groups/act`, a fixed list of methods and only the group's own spaces or
+an invite in an inbox): about and picture, join policy, requests (let in by
+writing the membership), invites, roles (only those in the person's `canAssign`;
+`member` always stays), removing someone, and making the group's tracker space
+(`to.atpota.tracker.group` with an `org.atgrp.policy` giving `member` read and
+write), where its challenges run exactly as a friends group's. New groups start
+on `GROUP_HOST_URL` through group-host's own `org.atgrp.internal.createGroup`
+(group-host doesn't take the spec's `prompt=create`). `utils/atgroups.js` is the
+pure model (roster, `abilitiesOf`, `joinState`, invites, records;
+`scripts/check-atgroups.mjs`), `services/groupService.js`, `state/groupStore.js`
+(waits for the Spaces probe; off unless the backend says `capabilities.groups`),
+`hooks/useAtGroups.js`. UI: Groups and challenges' Groups section
+(`screens/groups/AtGroupsSection.jsx`: your groups, invites, Join a group by
+handle, New group with `?kind=own`), a group's page at
+`/friends/groups?group=<handle or DID>` (`AtGroupPage.jsx`: the head and how you
+stand (Join, Ask to join, Withdraw, Confirm, invite only), its challenges, members
+and roles, rules, Waiting to join, Run the group with Sign in as the group, Leave),
+New group's `NewAtGroupForm.jsx`, and Start something together offering your
+groups' tracker spaces. Env-gated (`ENABLE_GROUPS`, needs `ENABLE_SPACES`). Not in
+the app (D-24): moderation (reports to a group, a queue, labels), editing roles,
+rules and policies, discovery of groups.
 
 **Agent access.** Settings → Agent access (`screens/settings/AgentSheet.jsx`,
 `utils/agentInstructions.js`) copies the instructions an AI agent needs, or
@@ -935,7 +996,8 @@ theme is System, Light or Dark (`app/theme.js`, `preferences.theme`).
 
 **Deferred.** The deploy steps nothing in the code can do (`plan.md`): apply the
 SQL through `sql/024`, the VAPID keys + `CRON_SECRET` + a scheduler for
-reminders, `ENABLE_SPACES` for spaces, and the consumer (now covering
+reminders, `ENABLE_SPACES` for spaces, `ENABLE_GROUPS` and `GROUP_HOST_URL` for
+Atmosphere Groups, and the consumer (now covering
 `…follow`/`…like`/`…progress`/`…referral`/`…block`/`…time`/`…game` and the
 `trackerapp_levels`/`trackerapp_referrals` views). Also: an in-app owner
 report queue (the Supabase dashboard for now); charts, photos and XP on space

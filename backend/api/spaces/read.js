@@ -1,17 +1,16 @@
 /**
  * Cross-member read of a shared space.
  *
- * POST with the frontend session token (Bearer) and { space, collections[] }.
- * We mint a space credential for this user (see lib/spaces.js), ask the space
- * host which repos hold data in the space, and pull each member's permissioned
- * repo directly from its host. The result is the assembled view the frontend
- * uses in place of an AppView query.
+ * POST with the frontend session token (Bearer) and { space, collections[],
+ * dids? }. We get a space credential for this user (see lib/spaces.js), ask the
+ * space host for its writer set (unless `dids` names the repos), and pull each
+ * writer's space repo directly from its host. The result is the assembled view
+ * the frontend uses in place of an AppView query.
  *
- * Why the backend and not the browser: a space credential is DPoP-bound to a
- * key the requester holds, and re-minting per page load would mean generating
- * and storing that key in the browser. The confidential client already holds
- * keys, already has the user's OAuth session, and can cache one credential
- * across the whole space for its 2h life.
+ * Why the backend and not the browser: a space credential is bound to a P-256
+ * key the requester holds, and every request carries a signature made with it.
+ * The confidential client already has the user's OAuth session and can reuse
+ * one credential across the whole space for its life (10 minutes by default).
  *
  * Why not the Jetstream consumer / Supabase AppView: permissioned repos are
  * deliberately non-rebroadcastable — there is no relay and no firehose for
@@ -25,7 +24,7 @@
 
 const oauthClient = require('../../lib/oauth-client');
 const { frontendSessionStore } = require('../../lib/oauth-storage');
-const { readSpaceCollection, parseSpaceUri, evictCredentials } = require('../../lib/spaces');
+const { readSpace, parseSpaceUri, evictCredentials } = require('../../lib/spaces');
 
 const MAX_COLLECTIONS = 8;
 
@@ -80,19 +79,8 @@ module.exports = async (req, res) => {
       });
     }
 
-    const records = [];
-    const failures = [];
-    let members = [];
-    let partial = false;
-
-    // Sequential across collections so one credential is minted, then reused.
-    for (const collection of collections) {
-      const out = await readSpaceCollection(session, userDid, parsed.spaceUri, collection, { dids });
-      records.push(...out.records);
-      members = out.members;
-      partial = partial || out.partial;
-      failures.push(...out.failures);
-    }
+    // One credential and one writer list for every collection asked for.
+    const { records, members, partial, failures } = await readSpace(session, userDid, parsed.spaceUri, collections, { dids });
 
     return res.json({
       success: true,

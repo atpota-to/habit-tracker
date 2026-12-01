@@ -146,14 +146,15 @@ module.exports = async (req, res) => {
     // atproto-proxy header) and make the XRPC call. The proxy header is a
     // parameter so we can retry against a different AppView on failure.
     async function executeXrpcCall(session, proxyHeader) {
-      // atproto Spaces (com.atproto.space.* / com.atproto.simplespace.*) post-date
+      // atproto Spaces (com.atproto.space.* / com.atproto.memberspace.*) post-date
       // the @atproto/api release this backend pins, so the Agent has no generated
       // method to walk to and the loop below would throw "Unknown XRPC method".
       // Rather than move the whole production auth path onto an alpha SDK
       // snapshot, these NSIDs go straight out through the OAuth session's fetch
       // handler, which already applies the DPoP-bound access token and resolves
       // the user's PDS. Space methods are never AppView-proxied, so the proxy
-      // header is irrelevant here.
+      // header is irrelevant here. (The spaces SDK is on npm's `alpha` tag;
+      // docs/SPACES.md says why the backend stays off it.)
       if (isSpaceNsid(xrpcMethod)) {
         return rawXrpc(session, xrpcMethod, {
           method: req.method,

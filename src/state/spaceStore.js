@@ -320,15 +320,19 @@ export async function loadSpaceLabel(space) {
 export async function loadMembers(space) {
   if (!agent || !space) return []
   const g = gen
+  const mine = parseSpaceUri(space)?.authority === did
   try {
-    const members = await spaces.listMembers(agent, space)
+    // The authority asks its PDS for the list itself. Anyone else reads the
+    // copy a memberspace publishes into the authority's repo in the space
+    // (`publishMembers`), which is what lets a member see who else is in it.
+    const members = mine ? await spaces.listMembers(agent, space) : await spaces.readPublishedMembers(oauthClient, space)
     if (g !== gen) return []
-    set({ membersBySpace: { ...state.membersBySpace, [space]: members } })
-    return members
+    set({ membersBySpace: { ...state.membersBySpace, [space]: members || [] } })
+    return members || []
   } catch (e) {
     if (g !== gen) return []
-    // listMembers needs read access; a member who isn't the authority may well
-    // be refused. An empty list is the honest answer, not an error banner.
+    // A space made before members were published, or a read the host refused:
+    // an empty list is the honest answer, not an error banner.
     set({ membersBySpace: { ...state.membersBySpace, [space]: [] } })
     return []
   }

@@ -107,6 +107,10 @@ import the same repo twice.
 | `OAUTH_CLIENT_ID` | `https://<backend-domain>/oauth-client-metadata.json` |
 | `OAUTH_REDIRECT_URI` | `https://<backend-domain>/oauth/callback` |
 | `FRONTEND_URL` | `https://<frontend-domain>` (allowed redirect target) |
+| `ENABLE_SPACES` | optional, `true` for private spaces (atproto Spaces beta, `docs/SPACES.md`) |
+| `ENABLE_GROUPS` | optional, `true` for Atmosphere Groups (needs `ENABLE_SPACES`; `docs/GROUPS.md`) |
+| `GROUP_HOST_URL` | optional, the group host New group starts groups on; unset, groups can be joined but not started |
+| `OAUTH_GROUP_REDIRECT_URI` | optional, defaults to `/groups/callback` beside `OAUTH_REDIRECT_URI` |
 
 > **Set `BASE_URL`, `OAUTH_CLIENT_ID`, and `OAUTH_REDIRECT_URI` explicitly** to your
 > stable backend domain. If you don't, they fall back to Vercel's per-deployment
@@ -114,6 +118,11 @@ import the same repo twice.
 > deploy — that would make `client_uri` and `jwks_uri` (derived from `BASE_URL`)
 > point at a dead URL and break OAuth. `NODE_ENV=production` is set by Vercel
 > automatically (it's also what enforces "a private key is required").
+>
+> Turning on `ENABLE_SPACES` or `ENABLE_GROUPS` adds scopes to sign-in, so people
+> signed in before need to sign out and in again; an authorization server that
+> can't parse a `space:` scope may refuse sign-in altogether, which is why both
+> are off by default.
 
 **Frontend** (Vercel project, Root Directory = repo root). Env:
 

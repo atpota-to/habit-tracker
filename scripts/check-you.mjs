@@ -408,7 +408,7 @@ check('agent access names how many trackers the instructions cover', () => {
 })
 
 check('agent access never names a tracker in a space (its recipe writes public entries)', () => {
-  const space = 'at://did:plc:x/space/to.atpota.tracker.personal/self'
+  const space = 'at:space/did:plc:x/to.atpota.tracker.personal/self'
   const ts = [
     { substrate: 'number', uri: 'at://did:plc:x/to.atpota.tracker.number/a', value: { name: 'Water' } },
     { substrate: 'number', uri: `${space}/did:plc:x/to.atpota.tracker.number/b`, value: { name: 'Resting pulse' } },
@@ -418,12 +418,12 @@ check('agent access never names a tracker in a space (its recipe writes public e
   eq(AI.spaceTrackersLeftOut(ts).map((t) => t.value.name).join(','), 'Resting pulse,Group notes', 'the two left out for their space, so the sheet can say so')
   eq(AI.spaceTrackersLeftOut([{ ...ts[1], value: { ...ts[1].value, archivedAt: '2026-10-01' } }]).length, 0, 'an archived one would be left out anyway')
   const doc = AI.buildSkillFile({ handle: 'x.test', did: 'did:plc:x', trackers: ts })
-  ok(doc.includes('Water') && !doc.includes('Resting pulse') && !doc.includes('Group notes') && !doc.includes('/space/'), 'the file names neither of them nor any space URI')
+  ok(doc.includes('Water') && !doc.includes('Resting pulse') && !doc.includes('Group notes') && !doc.includes('at:space/'), 'the file names neither of them nor any space URI')
 })
 
 check('"Use it for all" leaves trackers in a space out', () => {
-  const ts = [{ uri: 'at://did:plc:x/to.atpota.tracker.number/a' }, { uri: 'at://did:plc:x/space/to.atpota.tracker.personal/self/did:plc:x/to.atpota.tracker.number/b' }]
-  eq(Y.engagementTargets(ts, (t) => t.uri.includes('/space/')).length, 1)
+  const ts = [{ uri: 'at://did:plc:x/to.atpota.tracker.number/a' }, { uri: 'at:space/did:plc:x/to.atpota.tracker.personal/self/did:plc:x/to.atpota.tracker.number/b' }]
+  eq(Y.engagementTargets(ts, (t) => t.uri.startsWith('at:space/')).length, 1)
   eq(Y.engagementTargets(null).length, 0)
 })
 

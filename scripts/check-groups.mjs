@@ -327,7 +327,7 @@ check('invite only: the board counts only the people on its list', () => {
   ok(!G.notInvited(c, 'did:plc:mira'), 'on the list')
   ok(!G.notInvited(c, null) === false, 'signed out is not on it')
   ok(!G.notInvited(november, 'did:plc:sam'), 'an open challenge')
-  const space = 'at://did:plc:maker/space/to.atpota.tracker.group/3g'
+  const space = 'at:space/did:plc:maker/to.atpota.tracker.group/3g'
   ok(!G.notInvited({ uri: `${space}/did:plc:maker/to.atpota.tracker.challenge/3c`, value: c.value }, 'did:plc:sam'), 'a group is its members')
 })
 
@@ -377,7 +377,7 @@ check('joining: no compatible tracker means a copy', () => {
 })
 
 check('joining a group: no check-in, the members see it', () => {
-  const space = 'at://did:plc:preview7harness7fixturez/space/to.atpota.tracker.group/3grp'
+  const space = 'at:space/did:plc:preview7harness7fixturez/to.atpota.tracker.group/3grp'
   const c = { uri: `${space}/did:plc:preview7harness7fixturez/to.atpota.tracker.challenge/3c`, value: november.value }
   const m = G.joinModel(c, st.trackers, { checkins: st.checkins.value.checkins })
   eq(m.options, [], 'a public tracker cannot count in a space')
@@ -465,9 +465,9 @@ check('taking part as you make it: bound only where it can count as it is (D-3)'
   const spaceOfT = (t) => t?.space || null
   const pub = { uri: 'at://me/to.atpota.tracker.number/run', value: { name: 'Run', visibility: 'public' } }
   const off = { uri: 'at://me/to.atpota.tracker.number/mood', value: { name: 'Mood', visibility: 'unlisted' } }
-  const grp = 'at://me/space/to.atpota.tracker.group/3g'
-  const inGroup = { uri: `${grp}/me/to.atpota.tracker.number/c`, space: grp, value: { name: 'Crew km', visibility: 'unlisted' } }
-  const personal = { uri: 'at://me/space/to.atpota.tracker.personal/self/me/to.atpota.tracker.number/p', space: 'at://me/space/to.atpota.tracker.personal/self', value: { name: 'Resting pulse', visibility: 'unlisted' } }
+  const grp = 'at:space/did:plc:me/to.atpota.tracker.group/3g'
+  const inGroup = { uri: `${grp}/did:plc:me/to.atpota.tracker.number/c`, space: grp, value: { name: 'Crew km', visibility: 'unlisted' } }
+  const personal = { uri: 'at:space/did:plc:me/to.atpota.tracker.personal/self/did:plc:me/to.atpota.tracker.number/p', space: 'at:space/did:plc:me/to.atpota.tracker.personal/self', value: { name: 'Resting pulse', visibility: 'unlisted' } }
   ok(G.bindsAsIs(pub, { where: 'public' }, spaceOfT), 'a public tracker in a public challenge')
   ok(!G.bindsAsIs(off, { where: 'public' }, spaceOfT), 'off your profile: a copy, as the join sheet would')
   ok(G.bindsAsIs(inGroup, { where: 'group', group: grp }, spaceOfT), 'in its own group')
@@ -478,7 +478,7 @@ check('taking part as you make it: bound only where it can count as it is (D-3)'
   eq(G.takePartWords(personal, { where: 'public' }, spaceOfT).description, 'Resting pulse is in a private space, so a new one set up the same way counts for you.')
   eq(G.takePartWords(null, { where: 'public' }, spaceOfT), { label: 'Take part with a tracker set up for it', description: '' })
   ok(G.setupLeaves(personal, { where: 'public' }, spaceOfT), 'a private tracker’s setup into a public challenge')
-  ok(G.setupLeaves(inGroup, { where: 'group', group: 'at://me/space/to.atpota.tracker.group/other' }, spaceOfT), 'into another group')
+  ok(G.setupLeaves(inGroup, { where: 'group', group: 'at:space/did:plc:me/to.atpota.tracker.group/other' }, spaceOfT), 'into another group')
   ok(!G.setupLeaves(inGroup, { where: 'group', group: grp }, spaceOfT), 'its own group')
   ok(!G.setupLeaves(pub, { where: 'public' }, spaceOfT), 'a public tracker')
 })
@@ -511,7 +511,7 @@ check('a group named in the chooser, never two alike', () => {
   eq(G.tidTime(tid(t)), t)
   eq(G.tidTime('self'), null)
   eq(G.tidTime(''), null)
-  const grp = (skey, name) => ({ uri: `at://did:plc:me/space/to.atpota.tracker.group/${skey}`, skey, name })
+  const grp = (skey, name) => ({ uri: `at:space/did:plc:me/to.atpota.tracker.group/${skey}`, skey, name })
   eq(G.groupChoices([grp(tid(t), 'Morning run crew')]), [{ value: grp(tid(t)).uri, label: 'Morning run crew' }])
   eq(G.groupChoices([grp(tid(t), '')])[0].label, 'A private group', 'no name yet')
   const two = G.groupChoices([grp(tid(t), ''), grp(tid(t + 9 * 86400000), '')])
@@ -539,7 +539,7 @@ check('notes: each once, oldest first, yours marked', () => {
   eq(notes.map((n) => n.text), ['Week one done', 'Out in the rain', 'Just now'])
   eq(notes.map((n) => n.mine), [true, false, true])
   // A space read and the post's answer name the same record the same way.
-  const sp = 'at://did:plc:me/space/to.atpota.tracker.group/3grp'
+  const sp = 'at:space/did:plc:me/to.atpota.tracker.group/3grp'
   const inSpace = N.mergeNotes(
     [{ uri: `${sp}/did:plc:rowan/to.atpota.tracker.comment/3x`, did: 'did:plc:rowan', text: 'Go crew', createdAt: '2026-10-18T07:00:00Z' }],
     [{ uri: `${sp}/did:plc:rowan/to.atpota.tracker.comment/3x`, did: 'did:plc:rowan', text: 'Go crew', createdAt: '2026-10-18T07:00:00Z' }],

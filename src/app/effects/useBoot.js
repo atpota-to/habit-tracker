@@ -13,6 +13,7 @@ import { useAuth } from '../../hooks/useAuth.js'
 import { initTrackers } from '../../state/trackerStore.js'
 import { initNotifications, refreshNotifications } from '../../state/notificationStore.js'
 import { initSpaces } from '../../state/spaceStore.js'
+import { initGroups } from '../../state/groupStore.js'
 
 const NOTIFICATIONS_MIN_MS = 60 * 1000
 
@@ -25,6 +26,9 @@ export function useBoot() {
       // Nothing waits on the Spaces probe: the app is complete on the public
       // network, and the space surfaces appear only if it comes back supported.
       initSpaces(oauthClient, session.did)
+      // Atmosphere Groups wait on that probe (they need a PDS that serves
+      // spaces) and stay off where the backend has them off.
+      initGroups(oauthClient, session.did)
     }
   }, [isAuthenticated, oauthClient, session])
 

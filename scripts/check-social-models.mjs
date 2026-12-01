@@ -246,8 +246,8 @@ const NOW = new Date(2026, 9, 18, 20, 12, 0, 0) // Sunday 18 October 2026, 20:12
 const NS = 'to.atpota.tracker'
 const DID = 'did:plc:alex'
 const MIRA = 'did:plc:mira'
-const SPACE = `at://${DID}/space/${NS}.personal/self`
-const GROUP = `at://${DID}/space/${NS}.group/3kgroup`
+const SPACE = `at:space/${DID}/${NS}.personal/self`
+const GROUP = `at:space/${DID}/${NS}.group/3kgroup`
 
 const T = (substrate, rkey, value, { did = DID, space = null } = {}) => ({
   substrate,

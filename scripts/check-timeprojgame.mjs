@@ -133,7 +133,7 @@ group('time: the category editor rules', () => {
 const RUN = { substrate: 'number', uri: 'at://me/to.atpota.tracker.number/run', value: { name: 'Run', unit: 'km', scale: 1, inputMethod: 'value', goal: { type: 'reach', basis: 'value', aggregation: 'sum', direction: 'increase', targetValue: 200, period: 'week', scope: 'current', cadence: { frequency: 'weekly' } } } }
 const MOOD = { substrate: 'number', uri: 'at://me/to.atpota.tracker.number/mood', value: { name: 'Mood', inputMethod: 'rating' } }
 const OLD = { substrate: 'number', uri: 'at://me/to.atpota.tracker.number/old', value: { name: 'Old', archivedAt: 'x', goal: { type: 'streak', cadence: { frequency: 'daily' } } } }
-const SPACE_T = { substrate: 'number', uri: 'at://me/space/to.atpota.tracker.personal/self/me/to.atpota.tracker.number/p', space: 'at://me/space/to.atpota.tracker.personal/self', value: { name: 'Pulse', goal: { type: 'streak', cadence: { frequency: 'daily' } } } }
+const SPACE_T = { substrate: 'number', uri: 'at:space/did:plc:me/to.atpota.tracker.personal/self/did:plc:me/to.atpota.tracker.number/p', space: 'at:space/did:plc:me/to.atpota.tracker.personal/self', value: { name: 'Pulse', goal: { type: 'streak', cadence: { frequency: 'daily' } } } }
 const PROJECT = {
   substrate: 'project',
   uri: 'at://me/to.atpota.tracker.project/k',

@@ -582,13 +582,31 @@ both gates from `docs/SPACES.md`:
 
 - **The backend grant.** `/oauth/session` returns `capabilities: {spaces:true}`,
   which is the first thing `spaceService.probeSupport` reads.
-- **The PDS.** `com.atproto.space.*` and `com.atproto.simplespace.*` are served
-  from an in-memory permissioned repo (space → member did → collection):
-  `listSpaces`, `listRecords`, `getRecord`, `putRecord`, `deleteRecord`,
-  `createSpace`, `getSpace`, `updateSpace`, `deleteSpace`, `listMembers`,
-  `putMember`, `removeMember`. Writes land and read back, as on the public side.
+- **The PDS.** `com.atproto.space.*` and `com.atproto.memberspace.*` (the
+  Spaces beta) are served from an in-memory permissioned repo (space → member
+  did → collection): `listSpaces`, `listRecords`, `getRecord`, `putRecord`,
+  `deleteRecord`, `createSpace` (which needs a `policy`), `getSpace`,
+  `updateSpace`, `deleteSpace`, `listMembers`, `putMembers`, `removeMembers`.
+  Writes land and read back, as on the public side. A memberspace that
+  publishes its members (`publishMembers`) has them as
+  `com.atproto.memberspace.member` records in the authority's repo, the way a
+  member who isn't the authority reads the roster.
 - **The credentialed read.** `POST /spaces/read` assembles every member repo in
   a space, which is how a group's descriptor record (its name) is resolved.
+- **Atmosphere Groups** (`--groups`, which implies `--spaces`;
+  `scripts/preview/groups.mjs`). `/oauth/session` adds `capabilities.groups`
+  and a group host (`groups.test`), and `/groups/*` is answered as
+  `backend/api/groups/[action].js` would: two groups, Saturday Long Run
+  (`longrun.groups.test`: you're an admin, ask to join, roles admin / Pace
+  setter / member, Rowan and Imani confirmed, Sam let in but not confirmed,
+  Jo waiting to join, a tracker space with "Long runs this month") and
+  Riverside Walkers (`walkers.groups.test`: open, its invite in your inbox).
+  Their meta, members, inbox and tracker spaces sit in the `--spaces` store,
+  and a group's members space refuses a reader who isn't a member, as a real
+  host does. Sign in as the group round-trips at once (the fake host
+  approves); `--group-session` starts signed in as Long Run. `requestJoin`,
+  `leaveGroup`, `createGroup` and the writes as a group land in the store.
+  Shortcuts: `group:longrun`, `group:walkers`.
 - **Profiles.** `app.bsky.actor.getProfiles` answers for the fixture account and
   the two group members, so the member list reads as people, not DIDs.
 

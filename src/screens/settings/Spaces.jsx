@@ -151,7 +151,7 @@ function Ready({ m }) {
       <JustYou m={m} />
       <Groups m={m} />
       <Section title="On this account" className={s.panel}>
-        <p className={s.line}>Private spaces work here. {SPACE_COPY.alpha}</p>
+        <p className={s.line}>Private spaces work here. {SPACE_COPY.beta}</p>
         <CheckAgain m={m} />
       </Section>
       <PrivacyNote kind="space" notEncrypted={SPACE_COPY.notEncrypted} className={s.note}>

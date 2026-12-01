@@ -10,6 +10,21 @@ const { frontendSessionStore } = require('../../lib/oauth-storage');
 const { Agent } = require('@atproto/api');
 const config = require('../../lib/config');
 
+// Does the session's granted scope include the member-side group grants?
+// Unknown (no session, or the token info didn't answer) reads as yes, so a
+// blip never hides groups from someone who has them; a call then fails on
+// scope and says so.
+async function hasGroupGrant(oauthSession) {
+  if (!oauthSession) return true;
+  try {
+    const info = await oauthSession.getTokenInfo(false);
+    if (typeof info?.scope !== 'string') return true;
+    return info.scope.split(' ').some((s) => s.startsWith('space:org.atgrp.meta'));
+  } catch {
+    return true;
+  }
+}
+
 module.exports = async (req, res) => {
   // Handle CORS preflight
   if (req.method === 'OPTIONS') {
@@ -147,7 +162,16 @@ module.exports = async (req, res) => {
       // What this deployment can do, so the frontend doesn't offer a surface the
       // backend can't serve. `spaces` false means no `space:` grant was ever
       // requested at login, so every space call would fail on scope alone.
-      capabilities: { spaces: config.spacesEnabled === true },
+      // `groups` is the same for Atmosphere Groups, and `groupHost` names where
+      // New group starts one (null: joining only). `groupGrant` says whether
+      // THIS sign-in holds the group scopes: one made before groups were on
+      // doesn't, and needs signing out and in again.
+      capabilities: {
+        spaces: config.spacesEnabled === true,
+        groups: config.groupsEnabled === true,
+        groupHost: config.groupHostUrl ? new URL(config.groupHostUrl).host : null,
+        groupGrant: config.groupsEnabled === true ? await hasGroupGrant(oauthSession) : false,
+      },
       user: {
         did: userDid,
         ...profile

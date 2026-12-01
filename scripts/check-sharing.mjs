@@ -82,7 +82,7 @@ const mood = tracker('Mood')
 const water = tracker('Water')
 const stretch = tracker('Stretch')
 const session = { did: PREVIEW_DID, handle: 'alexrivera.bsky.social' }
-const SPACE = `at://${PREVIEW_DID}/space/to.atpota.tracker.personal/self`
+const SPACE = `at:space/${PREVIEW_DID}/to.atpota.tracker.personal/self`
 const pulse = { uri: `${SPACE}/${PREVIEW_DID}/to.atpota.tracker.number/p1`, space: SPACE, value: { name: 'Resting pulse', visibility: 'public' } }
 const MIRA = 'did:plc:mira7okafor7fixturez'
 
@@ -391,7 +391,7 @@ await check('shareCompose: a settings preview reads the visibility on screen', (
   eq(C.offProfileName(run('public'), { visibility: 'bogus' }), null, 'an unknown word falls back to the saved one')
   eq(C.offProfileName(run(undefined)), 'Run', 'no visibility saved reads as off your profile (the store’s default)')
   eq(C.offProfileName({ uri: run().uri, value: { visibility: 'unlisted' } }), '', 'unnamed: the sentence says This tracker')
-  eq(C.offProfileName({ ...run('unlisted'), space: 'at://did:plc:x/space/to.atpota.tracker.personal/self' }), null, 'in a space: refused outright, not this sentence')
+  eq(C.offProfileName({ ...run('unlisted'), space: 'at:space/did:plc:x/to.atpota.tracker.personal/self' }), null, 'in a space: refused outright, not this sentence')
   eq(C.offProfileName(null), null, 'nothing named')
   eq(
     C.composerPrivacy({ payload: { message: 'x', visibility: 'unlisted' }, offProfile: C.offProfileName(run('public'), { visibility: 'unlisted' }) }),
