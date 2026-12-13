@@ -21,6 +21,8 @@ deferred to the social phase) — plus **Supabase**.
 - ▢ **Backfill** the backend's `FRONTEND_URL` once the frontend domain exists, redeploy (§3).
 - ▢ **Verify** login + a write reaching your PDS (§5).
 - ▢ **Reminders** (optional): VAPID keys, `CRON_SECRET`, `sql/024`, the cron (§8).
+- ▢ **Apply `sql/025_oauth_scopes.sql`** so people can connect other apps' lexicons
+  for writing (§9). Sign-in works without it.
 
 The consumer / AppView (§6) stays deferred until the social phase.
 
@@ -39,6 +41,7 @@ matching the `aturi.aturi_*` convention); RLS verified on every table.
 | `sql/012_challenge_allowlist.sql` | adds `allowlist`/`visibility` cols to `…_challenge_records`; rebuilds `…_challenge_leaderboard` to enforce the allowlist | (alters existing) |
 | `sql/013_notification_tables.sql` | `trackerapp_comment_records`, `trackerapp_notifications` (consumer-derived) | on + public SELECT |
 | `sql/014_social_graph_engagement.sql` | `trackerapp_follow_records`, `trackerapp_like_records` (+ feed indexes on `…_entry_records`): the follow graph and likes behind Friends | on + public SELECT |
+| `sql/025_oauth_scopes.sql` | `trackerapp_oauth_collections`, `trackerapp_oauth_wanted` (granular OAuth scopes, §9) — **not applied yet** | on, **no policies**, revoked from anon/authenticated → service-role only |
 | `sql/024_push_reminders.sql` | `trackerapp_push_subscriptions`, `trackerapp_push_schedules` (check-in reminders, §8) — **not applied yet** | on, **no policies**, revoked from anon/authenticated → service-role only (they hold device times) |
 
 > **`011`–`014` are ✅ applied** to the shared `atpota.to` project (idempotent, so
@@ -315,3 +318,27 @@ isn't lost).
 `backend/`) asserts the schedule maths and that the random moments match the
 app's; with `web-push` installed it also signs and encrypts a test push with a
 generated key pair.
+
+## 9. Sign-in scopes and connecting other apps — ▢ apply `sql/025`
+
+Sign-in asks only for what the app writes: its own `to.atpota.tracker.*`
+records, image uploads and Bluesky posts (`backend/lib/scopes.js`). A tracker
+that needs to write another app's records asks for that one collection later,
+and the person signs in once more to allow it (`POST /oauth/step-up`).
+
+1. **Apply the migration.** Run `sql/025_oauth_scopes.sql` in the Supabase SQL
+   editor (idempotent). Without it the backend still signs people in; only
+   connecting a brand-new outside collection answers `REGISTRY_UNAVAILABLE`.
+2. **Redeploy the backend.** The client metadata at
+   `/oauth-client-metadata.json` is now built per request from the registry.
+3. **Existing sessions** keep their old `transition:generic` grant until they
+   next sign in; nothing breaks for them.
+
+Optional backend env:
+
+| Variable | Default | What it does |
+|---|---|---|
+| `OAUTH_METADATA_CACHE_MS` | `600000` | How long an account's server may cache the client metadata; `SCOPE_PENDING` tells the app to wait this long after a new collection |
+| `OAUTH_MAX_NEW_COLLECTIONS_PER_DAY` | `10` | New outside collections one account may register per day |
+| `OAUTH_MAX_REGISTERED_COLLECTIONS` | `400` | Outside collections the metadata may declare in all |
+| `PUBLIC_APPVIEW_URL` | `https://public.api.bsky.app` | Where `/oauth/session` reads the profile (it no longer needs an authenticated call) |

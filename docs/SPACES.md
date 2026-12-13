@@ -140,8 +140,8 @@ resolves the PDS. Adding a method means adding it to the agent shim in
 Two gates, both of which must pass before any space UI appears.
 
 **1. The backend must request the `space:` OAuth grant.** Set `ENABLE_SPACES=true`
-on the backend. It is off by default on purpose: `transition:generic` does not
-cover permissioned data, and an authorization server that doesn't understand the
+on the backend. It is off by default on purpose: the base scope
+(`backend/lib/scopes.js`) does not cover permissioned data, and an authorization server that doesn't understand the
 `space:` scope syntax can reject the whole authorize request — which would take
 sign-in down for every user, to buy nothing on a PDS that doesn't serve spaces
 anyway. The grants requested are:

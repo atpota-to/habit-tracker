@@ -13,6 +13,34 @@ const oauthClient = require('../../lib/oauth-client');
 const { frontendSessionStore } = require('../../lib/oauth-storage');
 const { Agent } = require('@atproto/api');
 const { isSpaceNsid, rawXrpc } = require('../../lib/spaces');
+const scopes = require('../../lib/scopes');
+
+// A write the session's grant doesn't cover, in one shape the frontend can act
+// on: `base` true means one of the app's own collections (the session predates
+// a scope change: sign in again); false means an outside collection (ask for
+// it with POST /oauth/step-up).
+function scopeMissing(res, collection, actions) {
+  return res.status(403).json({
+    success: false,
+    error: `This sign-in can't write ${collection} records yet.`,
+    code: 'SCOPE_MISSING',
+    collection,
+    actions,
+    base: scopes.isAppCollection(collection),
+  });
+}
+
+// The PDS's own refusal ("Missing required scope \"repo:x?action=create\"").
+function missingScopeFromError(error) {
+  const m = /Missing required scope "([^"]+)"/.exec(error?.message || '');
+  if (!m) return null;
+  const token = scopes.parseToken(m[1]);
+  if (!token || token.resource !== 'repo') return { collection: null, actions: [] };
+  return {
+    collection: token.positional || (token.params.collection || [])[0] || null,
+    actions: token.params.action || [],
+  };
+}
 
 module.exports = async (req, res) => {
   // Handle CORS preflight
@@ -102,6 +130,17 @@ module.exports = async (req, res) => {
         error: 'OAuth session missing. Automatic re-authentication required.',
         code: 'OAUTH_SESSION_MISSING'
       });
+    }
+
+    // A repo write the session's grant can't cover would only bounce off the
+    // PDS (and the offline queue would keep retrying it). Say so up front.
+    if (req.method === 'POST' && req.body) {
+      const writes = scopes.repoWritesOf(xrpcMethod, req.body);
+      if (writes.length) {
+        const granted = await oauthClient.grantedScope(userDid, oauthSession);
+        const missing = granted ? scopes.firstMissingWrite(granted, writes) : null;
+        if (missing) return scopeMissing(res, missing.collection, missing.actions);
+      }
     }
 
     // Build query parameters from the request.
@@ -248,6 +287,13 @@ module.exports = async (req, res) => {
 
     // Send an XRPC failure to the frontend in the established response shape.
     function sendXrpcError(xrpcError) {
+      const scopeGap = missingScopeFromError(xrpcError);
+      if (scopeGap) {
+        // Our cached grant was stale; read it afresh next time.
+        oauthClient.forgetGrant(userDid);
+        if (scopeGap.collection) return scopeMissing(res, scopeGap.collection, scopeGap.actions);
+        return res.status(403).json({ success: false, error: xrpcError.message, code: 'SCOPE_MISSING' });
+      }
       if (xrpcError.reauth) {
         return res.status(401).json({
           success: false,

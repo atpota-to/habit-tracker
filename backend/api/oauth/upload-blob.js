@@ -6,6 +6,7 @@
  */
 
 const oauthClient = require('../../lib/oauth-client');
+const scopes = require('../../lib/scopes');
 const { frontendSessionStore } = require('../../lib/oauth-storage');
 const { Agent } = require('@atproto/api');
 
@@ -78,6 +79,18 @@ module.exports = async (req, res) => {
       });
     }
 
+    // Sign-ins grant images only (lib/scopes.js BLOB_SCOPE); anything else
+    // would bounce off the PDS.
+    const granted = await oauthClient.grantedScope(userDid, oauthSession);
+    if (granted && !scopes.allowsBlob(granted, encoding)) {
+      return res.status(403).json({
+        success: false,
+        error: `This sign-in can't upload ${encoding} files.`,
+        code: 'SCOPE_MISSING',
+        blob: encoding,
+      });
+    }
+
     // Create an Agent with the OAuth session
     const agent = new Agent(oauthSession);
 
@@ -124,6 +137,10 @@ module.exports = async (req, res) => {
 
   } catch (error) {
     console.error('❌ [UploadBlob] Error:', error.message);
+
+    if (/Missing required scope/.test(error.message || '')) {
+      return res.status(403).json({ success: false, error: error.message, code: 'SCOPE_MISSING' });
+    }
 
     // Check if it's an auth error
     const errorMessage = error.message?.toLowerCase() || '';

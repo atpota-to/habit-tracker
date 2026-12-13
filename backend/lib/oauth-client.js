@@ -19,6 +19,11 @@ const { TtlCache } = require('./ttl-cache');
 // call, and callers re-restore with { fresh: true }. Short, env-tunable TTL.
 const OAUTH_SESSION_CACHE_TTL_MS = parseInt(process.env.OAUTH_SESSION_CACHE_TTL_MS, 10) || 60000;
 const oauthSessionCache = new TtlCache({ ttlMs: OAUTH_SESSION_CACHE_TTL_MS, max: 2000 });
+// Per-instance cache of DID -> the scope its OAuth session was granted. A grant
+// only changes at a sign-in (callback) or sign-out, which clear it here; other
+// instances catch up within the TTL, and a stale "allowed" only lets a write
+// reach the PDS, which checks the real token anyway.
+const grantedScopeCache = new TtlCache({ ttlMs: OAUTH_SESSION_CACHE_TTL_MS, max: 2000 });
 
 // Private JWK parameters that must NEVER appear in a published (public) JWKS.
 // Covers EC/RSA private components and the symmetric secret. See getJWKS().
@@ -71,6 +76,7 @@ class OAuthClientWrapper {
       // Create a custom handle resolver with HTTP fallback
       console.log('🔍 [OAuth Client] Setting up handle resolver with fallback...');
       const handleResolver = this.createHandleResolverWithFallback();
+      this.handleResolver = handleResolver;
 
       // Log client metadata
       const metadata = config.clientMetadata;
@@ -211,9 +217,9 @@ class OAuthClientWrapper {
         ...options,
         // Add a random state if not provided
         state: options.state || Math.random().toString(36).substring(2),
-        // Each request's scope must be a SUBSET of clientMetadata.scope (the
-        // union) or the AS rejects it with invalid_scope. Default to the single
-        // configured scope.
+        // Every word of a request's scope must appear in the PUBLISHED client
+        // metadata's scope (api/client-metadata.js) or the AS rejects it with
+        // invalid_scope. Default to the base scope (lib/scopes.js).
         scope: options.scope ?? config.OAUTH_SCOPE,
       };
 
@@ -234,7 +240,12 @@ class OAuthClientWrapper {
     } catch (error) {
       console.error('❌ [OAuth Client] Failed to generate login URL:', error);
       console.error('❌ [OAuth Client] Error stack:', error.stack);
-      throw new Error(`Failed to initiate OAuth flow: ${error.message}`);
+      const wrapped = new Error(`Failed to initiate OAuth flow: ${error.message}`);
+      // The account's server refused a scope word: the published metadata it
+      // holds doesn't name it yet (a collection registered moments ago).
+      wrapped.undeclaredScope = /not declared in the client metadata/i.test(error.message || '');
+      wrapped.cause = error;
+      throw wrapped;
     }
   }
 
@@ -293,6 +304,49 @@ class OAuthClientWrapper {
   /** Evict a DID's cached OAuth session (after a terminal "Invalid token" or logout). */
   evictSession(userDID) {
     oauthSessionCache.delete(userDID);
+    grantedScopeCache.delete(userDID);
+  }
+
+  /**
+   * The scope string a DID's OAuth session was granted (from the stored token
+   * set, no refresh), or null when it can't be read. Pass the session when the
+   * caller already restored it.
+   */
+  async grantedScope(userDID, session = null) {
+    const cached = grantedScopeCache.get(userDID);
+    if (cached) return cached;
+    try {
+      const s = session || (await this.restoreSession(userDID));
+      if (!s || typeof s.getTokenInfo !== 'function') return null;
+      const info = await s.getTokenInfo(false);
+      const scope = typeof info?.scope === 'string' ? info.scope : null;
+      if (scope) grantedScopeCache.set(userDID, scope);
+      return scope;
+    } catch (error) {
+      console.warn(`⚠️ [OAuth Client] Can't read the granted scope for ${userDID}:`, error.message);
+      return null;
+    }
+  }
+
+  /** Forget a DID's cached grant (a new sign-in replaced it). */
+  forgetGrant(userDID) {
+    grantedScopeCache.delete(userDID);
+  }
+
+  /**
+   * The DID a handle (or DID) names, or null. Used to look up the outside
+   * collections an account connected before it signs in again.
+   */
+  async resolveDid(identity) {
+    const id = String(identity || '').trim().replace(/^@/, '');
+    if (!id) return null;
+    if (id.startsWith('did:')) return id;
+    try {
+      await this.ensureInitialized();
+      return (await this.handleResolver.resolve(id.toLowerCase())) || null;
+    } catch {
+      return null;
+    }
   }
 
   /**
@@ -303,6 +357,7 @@ class OAuthClientWrapper {
   async revokeSession(userDID) {
     const client = await this.ensureInitialized();
     oauthSessionCache.delete(userDID);
+    grantedScopeCache.delete(userDID);
 
     try {
       // First, try to restore the session so we can call signOut on it

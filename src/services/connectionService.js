@@ -4,7 +4,7 @@
 // user's OWN repo. com.atproto.repo.listRecords / describeRepo are world-readable
 // and already routed through the BFF proxy for our own collections — passing a
 // different `collection` needs no backend change (the proxy dispatches the XRPC
-// method dynamically and the session holds the transition:generic scope).
+// method dynamically, and reads need no OAuth scope at all).
 
 import { deriveEntries, flattenPaths } from '../utils/connection.js'
 

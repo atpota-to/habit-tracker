@@ -30,8 +30,15 @@
  *     'expired' (401 FRONTEND_SESSION_INVALID: the app's own session token is
  *     gone) or 'reauth' (401 OAUTH_SESSION_MISSING: the token is fine but the
  *     PDS grant behind it died). The store stops draining and keeps every
- *     queued op; signing in again (the same account) drains them.
+ *     queued op; signing in again (the same account) drains them. A third
+ *     reason, 'scope', is a 403 SCOPE_MISSING on one of the app's own
+ *     collections: the session was granted before the app's scope changed.
  * `onChange(fn)` reports either flipping.
+ *
+ * Sign-in asks only for the app's own lexicons (backend/lib/scopes.js).
+ * `grants` says what the session may write beyond that, and
+ * `requestAccess(collections)` sends the account back through OAuth to add
+ * outside collections (writing another app's records, posting to Bluesky).
  */
 
 import { getAppViewProxyHeader } from './src/utils/appViewService.js'
@@ -135,6 +142,19 @@ function writePending(store, list) {
   else store.removeItem(SIGN_IN_KEY)
 }
 
+/**
+ * Whether a session grant (the backend's `grants`) covers writing records of
+ * `collection`: true, false, or null when the grant is unknown.
+ */
+export function grantAllowsWrite(grants, collection) {
+  if (!grants || !collection) return null
+  if (grants.generic || grants.anyCollection) return true
+  if (String(collection).startsWith('to.atpota.tracker.')) {
+    return !(grants.missingAppCollections || []).includes(collection)
+  }
+  return (grants.collections || []).includes(collection)
+}
+
 // The two 401 codes that mean "sign in again", as opposed to a bad request.
 const SIGN_IN_CODES = { FRONTEND_SESSION_INVALID: 'expired', OAUTH_SESSION_MISSING: 'reauth' }
 
@@ -151,9 +171,12 @@ export class BackendOAuthClient {
     this.agent = null
     this.authError = null
     this.capabilities = { spaces: false }
+    // What the session may write (backend/api/oauth/session.js), or null when
+    // unknown: { generic, anyCollection, collections, missingAppCollections, images }
+    this.grants = null
     this.offline = false
     this.needsSignIn = false
-    this.signInReason = null // 'expired' | 'reauth' | null
+    this.signInReason = null // 'expired' | 'reauth' | 'scope' | null
     this._listeners = new Set()
     this._revalidating = null
   }
@@ -196,6 +219,19 @@ export class BackendOAuthClient {
     const err = new Error(data?.error || fallback)
     err.code = code
     err.status = res.status
+    if (code === 'SCOPE_MISSING') {
+      // `base`: one of the app's own collections, so the grant is out of date
+      // and an ordinary sign-in fixes it. Otherwise the caller can offer
+      // requestAccess([err.collection]).
+      err.collection = data?.collection || null
+      err.actions = data?.actions || []
+      err.base = data?.base === true
+      if (err.base) this._setSignIn('scope')
+      else if (err.collection && this.grants) {
+        // What we believed was wrong; forget it until the next session check.
+        this.grants = { ...this.grants, collections: (this.grants.collections || []).filter((n) => n !== err.collection) }
+      }
+    }
     return err
   }
   // A call went through, so the backend is reachable and the session works:
@@ -217,7 +253,7 @@ export class BackendOAuthClient {
   }
   _writeProfile(did) {
     try {
-      localStorage.setItem(PROFILE_PREFIX + did, JSON.stringify({ session: this.session, capabilities: this.capabilities }))
+      localStorage.setItem(PROFILE_PREFIX + did, JSON.stringify({ session: this.session, capabilities: this.capabilities, grants: this.grants }))
     } catch {}
   }
   _clearProfile(did) {
@@ -234,6 +270,7 @@ export class BackendOAuthClient {
     const s = cached?.session
     this.session = s && s.did === this.userDid ? s : { did: this.userDid, sub: this.userDid }
     this.capabilities = cached?.capabilities || { spaces: false }
+    this.grants = cached?.grants || null
     this.offline = true
     this.agent = this._buildAgent()
     return { authenticated: true, session: this.session, offline: true }
@@ -247,6 +284,7 @@ export class BackendOAuthClient {
     // backend requested the `space:` OAuth grants at login, so the UI can hide
     // the Spaces surfaces rather than offer calls that must fail on scope.
     this.capabilities = data.capabilities || { spaces: false }
+    this.grants = data.grants || null
     this.session = {
       did: u.did,
       sub: u.did,
@@ -477,10 +515,60 @@ export class BackendOAuthClient {
     this.session = null
     this.agent = null
     this.capabilities = { spaces: false }
+    this.grants = null
     this.offline = false
     this.needsSignIn = false
     this.signInReason = null
     this._emit()
+  }
+
+  /**
+   * Whether this session may write records of `collection`: true, false, or
+   * null when the backend couldn't say (an older backend, an offline launch
+   * with nothing cached). Callers treat null as "try, and handle
+   * SCOPE_MISSING".
+   */
+  hasWriteAccess(collection) {
+    return grantAllowsWrite(this.grants, collection)
+  }
+
+  /**
+   * Ask for write access to more collections: the backend registers them and
+   * answers with an authorization URL, and the browser goes there; the
+   * account's server shows the person what's being added and sends them back
+   * to `returnPath` (default: this page) signed in with the wider grant.
+   *
+   * Resolves { already: true } when nothing needed adding, or
+   * { redirecting: true } once the browser is on its way. Rejects with an
+   * Error whose `code` says why not: 'SCOPE_PENDING' (with `retryAfter`
+   * seconds: the account's server hasn't seen the new collection yet),
+   * 'TOO_MANY_NEW', 'REGISTRY_FULL', 'REGISTRY_UNAVAILABLE',
+   * 'COLLECTION_REFUSED', or a session code.
+   */
+  async requestAccess(collections, { returnPath } = {}) {
+    if (!this.backendUrl) throw new Error('VITE_BACKEND_URL is not set.')
+    if (!this.sessionToken) throw new Error('Not authenticated')
+    const path = typeof returnPath === 'string' && /^\/(?!\/)/.test(returnPath)
+      ? returnPath
+      : window.location.pathname + window.location.search
+    const back = new URL(window.location.origin + path)
+    for (const k of CALLBACK_PARAMS) back.searchParams.delete(k)
+    back.searchParams.set('signin', this._startSignIn())
+    const res = await fetch(`${this.backendUrl}/oauth/step-up`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${this.sessionToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ collections, redirect_uri: back.toString() }),
+    })
+    const data = await res.json().catch(() => ({}))
+    if (!res.ok || data.success === false) {
+      const err = this._failure(res, data, `Couldn’t ask for access (${res.status})`)
+      if (data?.retryAfter) err.retryAfter = data.retryAfter
+      if (data?.collection) err.collection = data.collection
+      throw err
+    }
+    if (data.already || !data.authUrl) return { already: true }
+    window.location.href = data.authUrl
+    return { redirecting: true }
   }
 
   /**
@@ -595,6 +683,9 @@ export class BackendOAuthClient {
       app: {
         bsky: {
           actor: {
+            // Unused: an authenticated AppView call needs an `rpc:` grant that
+            // sign-in doesn't ask for (backend/lib/scopes.js). Read profiles
+            // from the public AppView (utils/appViewService.js) instead.
             getProfile: (params) =>
               wrap(self.proxyCall('GET', 'app.bsky.actor.getProfile', params, null, { atprotoProxy: getAppViewProxyHeader() })),
           },

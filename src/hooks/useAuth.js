@@ -7,8 +7,14 @@
 // offline outbox; see oauth-client-backend.js):
 //   - `offline`: signed in on the saved session because the backend couldn't
 //     be reached at launch. Rechecked when the network or the app comes back.
-//   - `needsSignIn` (+ `signInReason` 'expired' | 'reauth'): the session is
-//     over. Writes keep queuing; prompt `login(session.handle || session.did)`.
+//   - `needsSignIn` (+ `signInReason` 'expired' | 'reauth' | 'scope'): the
+//     session is over, or its grant predates the app's current scope. Writes
+//     keep queuing; prompt `login(session.handle || session.did)`.
+//
+// Write access beyond the app's own lexicons is asked for when it's needed:
+// `hasWriteAccess(nsid)` (true / false / null when unknown) and
+// `requestAccess([nsid], { returnPath })`, which sends the account back
+// through OAuth to add it (oauth-client-backend.js#requestAccess).
 import { useEffect, useState } from 'react'
 import { BackendOAuthClient } from '../../oauth-client-backend.js'
 import { resetTrackers, settleLocalClock } from '../state/trackerStore.js'
@@ -175,6 +181,8 @@ export function useAuth() {
   const logout = (opts) => signOutEverywhere(opts)
   // Ask the backend about the session now (the shell's Retry, or a resync).
   const revalidate = () => getClient().revalidate()
+  const hasWriteAccess = (collection) => getClient().hasWriteAccess(collection)
+  const requestAccess = (collections, opts) => getClient().requestAccess(collections, opts)
 
   return {
     ..._state,
@@ -182,5 +190,7 @@ export function useAuth() {
     login,
     logout,
     revalidate,
+    hasWriteAccess,
+    requestAccess,
   }
 }
