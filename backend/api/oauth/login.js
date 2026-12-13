@@ -9,6 +9,36 @@
 
 const oauthClient = require('../../lib/oauth-client');
 const config = require('../../lib/config');
+const scopes = require('../../lib/scopes');
+const { registeredNsids, wantedBy } = require('../../lib/scope-registry');
+
+/**
+ * The scope for an ordinary sign-in: the base scope (the app's own lexicons),
+ * plus any outside collections this account connected before, so signing in
+ * again doesn't quietly take back access a tracker relies on. Only collections
+ * the published client metadata declares are asked for. Any lookup that fails
+ * falls back to the base scope: a sign-in never waits on the registry.
+ */
+async function signInScope(handle) {
+  try {
+    const did = await oauthClient.resolveDid(handle);
+    if (!did) return config.OAUTH_SCOPE;
+    const wanted = await wantedBy(did);
+    if (!wanted.length) return config.OAUTH_SCOPE;
+    const declared = scopes.declaredScope({
+      registered: await registeredNsids(),
+      extraTokens: config.EXTRA_SCOPE_TOKENS,
+    });
+    return scopes.requestScope({
+      collections: wanted,
+      declared,
+      extraTokens: config.EXTRA_SCOPE_TOKENS,
+    }).scope;
+  } catch (error) {
+    console.warn('⚠️ [Login] Using the base scope:', error.message);
+    return config.OAUTH_SCOPE;
+  }
+}
 
 module.exports = async (req, res) => {
   // Handle CORS preflight
@@ -55,11 +85,25 @@ module.exports = async (req, res) => {
     console.log(`🔐 [Login] Attempting OAuth login for handle: ${handle}`);
     console.log(`📋 [Login] Redirect URI: ${stateData.redirect_uri}`);
 
-    const authUrl = await oauthClient.generateLoginUrl(handle, {
-      ...otherOptions,
-      scope: config.OAUTH_SCOPE,
-      state: JSON.stringify(stateData),
-    });
+    // The caller's own `scope` is ignored: the backend decides what to ask for.
+    const scope = await signInScope(handle);
+    let authUrl;
+    try {
+      authUrl = await oauthClient.generateLoginUrl(handle, {
+        ...otherOptions,
+        scope,
+        state: JSON.stringify(stateData),
+      });
+    } catch (error) {
+      // An extra collection the account's server doesn't see declared yet must
+      // never block signing in: retry with the base scope alone.
+      if (!error.undeclaredScope || scope === config.OAUTH_SCOPE) throw error;
+      authUrl = await oauthClient.generateLoginUrl(handle, {
+        ...otherOptions,
+        scope: config.OAUTH_SCOPE,
+        state: JSON.stringify(stateData),
+      });
+    }
 
     console.log(`🔗 [Login] Generated auth URL type: ${typeof authUrl}`);
     console.log(`🔗 [Login] Auth URL length: ${authUrl ? authUrl.length : 'N/A'}`);

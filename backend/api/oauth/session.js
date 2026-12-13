@@ -7,8 +7,28 @@
 
 const oauthClient = require('../../lib/oauth-client');
 const { frontendSessionStore } = require('../../lib/oauth-storage');
-const { Agent } = require('@atproto/api');
 const config = require('../../lib/config');
+const scopes = require('../../lib/scopes');
+
+const PUBLIC_APPVIEW_URL = (process.env.PUBLIC_APPVIEW_URL || 'https://public.api.bsky.app').replace(/\/+$/, '');
+
+async function publicProfile(did) {
+  const url = `${PUBLIC_APPVIEW_URL}/xrpc/app.bsky.actor.getProfile?actor=${encodeURIComponent(did)}`;
+  const res = await fetch(url, { signal: AbortSignal.timeout(5000) });
+  if (!res.ok) throw new Error(`AppView answered ${res.status}`);
+  const p = await res.json();
+  return {
+    did: p.did,
+    handle: p.handle,
+    displayName: p.displayName,
+    avatar: p.avatar,
+    description: p.description,
+    followersCount: p.followersCount,
+    followsCount: p.followsCount,
+    postsCount: p.postsCount,
+    banner: p.banner,
+  };
+}
 
 module.exports = async (req, res) => {
   // Handle CORS preflight
@@ -97,42 +117,22 @@ module.exports = async (req, res) => {
       }
     }
 
-    // Get full profile info if we have an OAuth session.
-    // The profile fetch can fail with "Invalid token" if a concurrent request
-    // just rotated the tokens. Retry once with a fresh session if so.
+    // The profile comes from the public AppView: a sign-in no longer carries
+    // an `rpc:` grant for app.bsky.actor.getProfile (lib/scopes.js), and the
+    // profile is public anyway. A failure leaves the user with just a DID.
     let profile = null;
+    try {
+      profile = await publicProfile(userDid);
+    } catch (profileError) {
+      console.warn(`⚠️ [Session] Could not fetch profile for ${userDid}:`, profileError.message);
+    }
+
+    // What this session may write, read from its token (no refresh), so the
+    // frontend can ask for more before a write fails rather than after.
+    let grants = null;
     if (oauthSession) {
-      const MAX_PROFILE_ATTEMPTS = 2;
-      for (let profileAttempt = 0; profileAttempt < MAX_PROFILE_ATTEMPTS; profileAttempt++) {
-        try {
-          const agent = new Agent(oauthSession);
-          const profileResult = await agent.getProfile({ actor: userDid });
-          profile = {
-            did: profileResult.data.did,
-            handle: profileResult.data.handle,
-            displayName: profileResult.data.displayName,
-            avatar: profileResult.data.avatar,
-            description: profileResult.data.description,
-            followersCount: profileResult.data.followersCount,
-            followsCount: profileResult.data.followsCount,
-            postsCount: profileResult.data.postsCount,
-            banner: profileResult.data.banner
-          };
-          break;
-        } catch (profileError) {
-          const isInvalidToken = profileError.message === 'Invalid token' ||
-            profileError.message?.includes('Invalid token');
-          if (isInvalidToken && profileAttempt < MAX_PROFILE_ATTEMPTS - 1) {
-            console.warn(`⚠️ [Session] Profile fetch got "Invalid token" — token rotation race, re-restoring...`);
-            await new Promise(r => setTimeout(r, 1200));
-            try {
-              const freshSession = await oauthClient.restoreSession(userDid, { fresh: true });
-              if (freshSession) { oauthSession = freshSession; continue; }
-            } catch (e) { /* fall through to no-profile response */ }
-          }
-          console.warn(`⚠️ [Session] Could not fetch profile for ${userDid}:`, profileError.message);
-        }
-      }
+      const granted = await oauthClient.grantedScope(userDid, oauthSession);
+      if (granted) grants = { scope: granted, ...scopes.describeGrant(granted) };
     } else {
       console.warn(`⚠️ [Session] No OAuth session available for ${userDid} - returning basic session info`);
     }
@@ -148,6 +148,9 @@ module.exports = async (req, res) => {
       // backend can't serve. `spaces` false means no `space:` grant was ever
       // requested at login, so every space call would fail on scope alone.
       capabilities: { spaces: config.spacesEnabled === true },
+      // { scope, generic, anyCollection, collections, missingAppCollections,
+      // images } or null when the grant couldn't be read (treat as unknown).
+      grants,
       user: {
         did: userDid,
         ...profile

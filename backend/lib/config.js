@@ -3,20 +3,21 @@
  *
  * This is a stripped-down adaptation of anisota-cocoon's config: only the
  * OAuth + Supabase essentials remain (no harvest / AI gateway / Stripe /
- * record-signing / scheduled-post config, and no granular-scope rollout).
+ * record-signing / scheduled-post config). Scopes are granular: lib/scopes.js.
  */
 
 // ─── OAuth scope ────────────────────────────────────────────────────────────
-// A single scope value is used for BOTH the client metadata declaration (the
-// union the AS validates requests against) and the default scope requested at
-// login. `atproto` is required; `transition:generic` grants legacy-style broad
-// access that covers reads/writes to the user's own collections — broad enough
-// to work everywhere while the lexicons are still being finalized. Tighten to
-// granular `repo:<nsid> ... blob:*/*` scopes before launch.
-const BASE_OAUTH_SCOPE = 'atproto transition:generic';
+// Granular atproto permissions (lib/scopes.js): every sign-in asks for write
+// access to the app's own `to.atpota.tracker.*` collections, image uploads and
+// creating Bluesky posts, nothing more. Any other app's collection (a lexicon
+// a tracker writes to) is asked for later, when it's needed, by a second
+// sign-in (api/oauth/step-up.js). The client metadata declares the
+// union (base + integrations + registered collections), since an
+// authorization server only accepts a scope the metadata names word for word.
+const scopes = require('./scopes');
 
 // ─── atproto Spaces scope (opt-in) ──────────────────────────────────────────
-// Permissioned data lives outside `transition:generic`: reading or writing a
+// Permissioned data lives outside the base scope (lib/scopes.js): reading or writing a
 // space needs an explicit `space:` grant naming the space type. Two are needed —
 // the user's own private space, and group spaces under ANY authority (a group
 // you were invited to is anchored on its creator's DID, not yours). `manage=*`
@@ -34,7 +35,11 @@ const SPACE_SCOPES = [
 
 const SPACES_ENABLED = process.env.ENABLE_SPACES === 'true';
 
-const OAUTH_SCOPE = SPACES_ENABLED ? `${BASE_OAUTH_SCOPE} ${SPACE_SCOPES}` : BASE_OAUTH_SCOPE;
+// The opt-in tokens every sign-in adds to the base: the `space:` grants.
+const EXTRA_SCOPE_TOKENS = SPACES_ENABLED ? SPACE_SCOPES.split(' ') : [];
+
+// The base scope: what an ordinary sign-in asks for.
+const OAUTH_SCOPE = scopes.baseScopeTokens({ extraTokens: EXTRA_SCOPE_TOKENS }).join(' ');
 
 // Env URLs are easy to paste without a scheme (e.g. "example.com/x"). OAuth
 // requires ABSOLUTE https URLs for client_id / redirect_uri / client_uri /
@@ -192,6 +197,17 @@ class Config {
   }
 
   get clientMetadata() {
+    return this.clientMetadataWith([]);
+  }
+
+  /**
+   * The client metadata, declaring `registered` outside collections (from
+   * lib/scope-registry.js) on top of the base scope and the integrations.
+   * The OAuth client itself is built with `clientMetadata` (no registered
+   * ones): it never checks a request against its own copy, only the
+   * authorization server checks against the published one.
+   */
+  clientMetadataWith(registered = []) {
     const hasPrivateKeys = this.oauthPrivateKeys.length > 0;
     const metadata = {
       client_id: this.oauthClientId,
@@ -203,7 +219,7 @@ class Config {
       client_uri: this.baseUrl,
       redirect_uris: [this.oauthRedirectUri],
       grant_types: ['authorization_code', 'refresh_token'],
-      scope: OAUTH_SCOPE,
+      scope: scopes.declaredScope({ registered, extraTokens: EXTRA_SCOPE_TOKENS }),
       response_types: ['code'],
       application_type: 'web',
       token_endpoint_auth_method: hasPrivateKeys ? 'private_key_jwt' : 'none',
@@ -225,4 +241,5 @@ class Config {
 const config = new Config();
 module.exports = config;
 module.exports.OAUTH_SCOPE = OAUTH_SCOPE;
+module.exports.EXTRA_SCOPE_TOKENS = EXTRA_SCOPE_TOKENS;
 module.exports.SPACES_ENABLED = SPACES_ENABLED;

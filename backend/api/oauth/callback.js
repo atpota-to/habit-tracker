@@ -17,6 +17,8 @@
 const oauthClient = require('../../lib/oauth-client');
 const { frontendSessionStore, callbackReplayStore } = require('../../lib/oauth-storage');
 const config = require('../../lib/config');
+const scopes = require('../../lib/scopes');
+const { rememberWanted } = require('../../lib/scope-registry');
 
 // The frontend address with `error` set as a query param (never joined as
 // text, so an address that already carries a query keeps it whole).
@@ -72,9 +74,10 @@ module.exports = async (req, res) => {
 
     // Parse state to get redirect URI
     let frontendRedirectUrl = defaultFrontendUrl;
+    let stateData = {};
     try {
       if (state) {
-        const stateData = JSON.parse(state);
+        stateData = JSON.parse(state) || {};
         if (stateData.redirect_uri && config.isAllowedFrontend(stateData.redirect_uri)) {
           frontendRedirectUrl = stateData.redirect_uri;
           console.log(`📋 [Callback] Using redirect URI from state: ${frontendRedirectUrl}`);
@@ -82,6 +85,30 @@ module.exports = async (req, res) => {
       }
     } catch (e) {
       console.warn(`⚠️ [Callback] State parsing failed, using default redirect`);
+    }
+
+    // A step-up (api/oauth/step-up.js) is for the account already signed in.
+    // If the person picked another account at their server, hand back no
+    // session for it: the signed-in account's own session is left as it was.
+    if (stateData.expect_did && stateData.expect_did !== userDID) {
+      console.warn(`⚠️ [Callback] Step-up for ${stateData.expect_did} came back as ${userDID}`);
+      return res.redirect(withError(
+        frontendRedirectUrl,
+        'You signed in as a different account. Nothing changed; try again with the account you use here.'
+      ));
+    }
+
+    // This sign-in replaced the account's grant. Remember which outside
+    // collections it now covers, so the next ordinary sign-in asks for them too.
+    oauthClient.forgetGrant(userDID);
+    try {
+      const granted = await oauthClient.grantedScope(userDID, session);
+      if (granted) {
+        const outside = scopes.beyondBase(scopes.describeGrant(granted).collections, { extraTokens: config.EXTRA_SCOPE_TOKENS });
+        await rememberWanted(userDID, outside);
+      }
+    } catch (e) {
+      console.warn('⚠️ [Callback] Could not record the granted collections:', e.message);
     }
 
     // Create a frontend session token

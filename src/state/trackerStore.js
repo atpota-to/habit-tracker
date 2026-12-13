@@ -1173,6 +1173,9 @@ function retryable(e) {
   if (!isOnline()) return true
   if (!e) return true
   if (e.code === 'FRONTEND_SESSION_INVALID' || e.code === 'OAUTH_SESSION_MISSING' || e.code === 'VALIDATION_TRANSIENT_ERROR') return true
+  // The session's grant doesn't cover one of the app's own collections (it was
+  // granted before a scope change): signing in again fixes it, so keep the op.
+  if (e.code === 'SCOPE_MISSING' && e.base) return true
   if (e.status == null) return true // fetch threw (offline / network)
   if (e.status >= 500 || e.status === 429 || e.status === 408) return true
   return false

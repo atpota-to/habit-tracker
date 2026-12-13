@@ -16,6 +16,7 @@ import { useStateToast } from './useStateToast.js'
 const WORDS = {
   expired: 'You’ve been signed out. Your changes are kept on this device until you sign in again.',
   reauth: 'Sign in again so your changes can sync. They are kept on this device until then.',
+  scope: 'Sign in once more so the app can save your changes. They are kept on this device until then.',
   offline: 'You’ve been signed out. Sign in again once you’re back online. Your changes are kept on this device.',
 }
 

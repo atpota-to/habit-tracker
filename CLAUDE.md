@@ -130,6 +130,14 @@ removed at P7.1; nothing in the code follows them. The shell lives under
 - `docs/`: `SETUP.md` deploy and config; `SPACES.md` atproto Spaces (private data);
   `MODERATION.md` reports, who can like and reply, blocks; `SUPPORTERS.md`;
   `OG.md` share cards; `tracker-framework*.md` the data model.
+- `docs/ios/`: the native iOS app (SwiftUI, iOS 27), specs only so far; the
+  code will live in `ios/`. `README.md` (start here: Mac setup, the build plan,
+  owner decisions), `port/00-conventions.md` (binding over the other specs) and
+  `port/01` to `25` (the data layer, design system, screens, HealthKit, App
+  Intents and Siri, Foundation Models, Xcode, StoreKit supporters, the Health
+  opt-in). It reuses the BFF, lexicons and AppView except two server changes
+  (the native sign-in redirect, App Store supporters). A web change that
+  alters behaviour or copy a spec quotes should be carried into that spec.
 
 ## Commands
 
@@ -332,15 +340,32 @@ cover number, time, list and dataset, not game or project.
   (`src/constants/spaces.js`), the consumer registry
   (`jetstream-consumer/src/collections.js`), the MCP server (`mcp/src/rkey.js`), and
   the SQL `collection` filters. Literal copies also sit in `backend/lib/config.js`
-  (the `space:` scopes), `backend/lib/push.js`, `src/utils/notifications.js`,
+  (the `space:` scopes), `backend/lib/scopes.js` (`APP_COLLECTIONS`, one OAuth
+  scope per record lexicon, and `SPACE_ONLY_COLLECTIONS`;
+  `check-oauth-scopes.mjs` fails when they drift from `lexicons/`), `backend/lib/push.js`, `src/utils/notifications.js`,
   `src/utils/landingSample.js`, the preview fixtures and the check scripts, so
   renaming `to.atpota.tracker.*` touches those too. Two more parity contracts
   copy `src/utils/units.js` (Units, below): the dimension set in
   `jetstream-consumer/src/collections.js` and the factor table in
-  `mcp/src/units.js`; change one, change all three. (The base OAuth scope is the blanket
-  `atproto transition:generic`; with `ENABLE_SPACES` the backend adds two `space:`
-  grants naming the space types; granular `repo:<nsid>` scopes are for later. See
-  `backend/lib/config.js`.)
+  `mcp/src/units.js`; change one, change all three.
+- **OAuth scopes are granular** (`backend/lib/scopes.js`, atproto permissions).
+  Sign-in asks for `atproto`, `repo:<nsid>` for each of the app's record
+  lexicons, `blob:image/*` and `repo:app.bsky.feed.post?action=create&action=update`
+  (sharing); with `ENABLE_SPACES` two `space:` grants are added. Never a
+  `repo:` grant for `…entryPart` or `…folderPart` (`SPACE_ONLY_COLLECTIONS`):
+  they are written only into the personal space, under the `space:` grants. No
+  `transition:generic`. Reading any repo needs no scope, so "From another app"
+  trackers work on the base grant. Writing another app's records is asked for when
+  needed: `useWriteAccess(nsid)` / `oauthClient.requestAccess([nsid])` call
+  `POST /oauth/step-up`, which registers the NSID (`sql/025_oauth_scopes.sql`,
+  `lib/scope-registry.js`) so the client metadata (`api/client-metadata.js`, now
+  built per request) declares it, then sends the account back through OAuth with
+  the wider scope. An authorization server only accepts scope words the metadata
+  lists word for word, and the reference PDS caches the metadata ~10 minutes, so a
+  brand-new NSID can answer `SCOPE_PENDING` (`retryAfter`) for that long.
+  `/oauth/session` returns `grants`; the proxy answers a write the grant doesn't
+  cover with 403 `SCOPE_MISSING` (`base: true` for one of our own collections:
+  sign in again, the outbox keeps the op).
 - **Supabase schema:** all tracker DB objects live in a dedicated **`trackerapp`
   Postgres schema** (object names keep the `trackerapp_` prefix; the project is
   shared with Anisota in `public` and the aturi app in `aturi`). Every Supabase
@@ -1320,8 +1345,8 @@ mentions), the invites page, and a tracker's Sharing section (Preview a post,
 `settings/SharingSection.jsx`). **OG** (`docs/OG.md`): `api/og.js` (Edge,
 `@vercel/og`) renders a 1200×630 card and `api/share.js` (at `/s`) emits
 route-specific `og:*`/`twitter:*` meta, then redirects into the app keeping
-`?ref=` (never off-site); `utils/og.js` builds both URLs. No backend change: the
-`transition:generic` scope already permits `app.bsky.*`.
+`?ref=` (never off-site); `utils/og.js` builds both URLs. Posting rides the base
+scope's `repo:app.bsky.feed.post?action=create&action=update` (`backend/lib/scopes.js`).
 
 **Referrals** (`sql/018`). Every shared link carries `?ref=<handle>`; `main.jsx`
 captures it before the OAuth redirect (`referralService.captureRefFromUrl`), and
@@ -1468,8 +1493,9 @@ and `src/components/` (the legacy `*Sheet.jsx` screens, `FeedView`,
 and `hooks/`. The
 theme is System, Light or Dark (`app/theme.js`, `preferences.theme`).
 
-**Deferred.** The deploy steps nothing in the code can do (`plan.md`): apply the
-SQL through `sql/026`, the VAPID keys + `CRON_SECRET` + a scheduler for
+**Deferred.** The deploy steps nothing in the code can do (`plan.md`): the
+leaderboard's rebuild in `sql/025_units.sql` (the rest of the SQL through
+`sql/026` is applied, `docs/SETUP.md`), the VAPID keys + `CRON_SECRET` + a scheduler for
 reminders, `ENABLE_SPACES` for spaces, and the consumer (now covering
 `…follow`/`…like`/`…progress`/`…referral`/`…block`/`…time`/`…game` and the
 `trackerapp_levels`/`trackerapp_referrals` views). Also: an in-app owner
