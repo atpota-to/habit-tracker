@@ -250,12 +250,27 @@ cover number, time, list and dataset, not game or project.
   (`src/constants/spaces.js`), the consumer registry
   (`jetstream-consumer/src/collections.js`), the MCP server (`mcp/src/rkey.js`), and
   the SQL `collection` filters. Literal copies also sit in `backend/lib/config.js`
-  (the `space:` scopes), `backend/lib/push.js`, `src/utils/notifications.js`,
+  (the `space:` scopes), `backend/lib/scopes.js` (`APP_COLLECTIONS`, one OAuth
+  scope per record lexicon; `check-oauth-scopes.mjs` fails when it drifts from
+  `lexicons/`), `backend/lib/push.js`, `src/utils/notifications.js`,
   `src/utils/landingSample.js`, the preview fixtures and the check scripts, so
-  renaming `to.atpota.tracker.*` touches those too. (The base OAuth scope is the blanket
-  `atproto transition:generic`; with `ENABLE_SPACES` the backend adds two `space:`
-  grants naming the space types; granular `repo:<nsid>` scopes are for later. See
-  `backend/lib/config.js`.)
+  renaming `to.atpota.tracker.*` touches those too.
+- **OAuth scopes are granular** (`backend/lib/scopes.js`, atproto permissions).
+  Sign-in asks for `atproto`, `repo:<nsid>` for each of the app's record
+  lexicons, `blob:image/*` and `repo:app.bsky.feed.post?action=create&action=update`
+  (sharing); with `ENABLE_SPACES` two `space:` grants are added. No
+  `transition:generic`. Reading any repo needs no scope, so "From another app"
+  trackers work on the base grant. Writing another app's records is asked for when
+  needed: `useWriteAccess(nsid)` / `oauthClient.requestAccess([nsid])` call
+  `POST /oauth/step-up`, which registers the NSID (`sql/025`,
+  `lib/scope-registry.js`) so the client metadata (`api/client-metadata.js`, now
+  built per request) declares it, then sends the account back through OAuth with
+  the wider scope. An authorization server only accepts scope words the metadata
+  lists word for word, and the reference PDS caches the metadata ~10 minutes, so a
+  brand-new NSID can answer `SCOPE_PENDING` (`retryAfter`) for that long.
+  `/oauth/session` returns `grants`; the proxy answers a write the grant doesn't
+  cover with 403 `SCOPE_MISSING` (`base: true` for one of our own collections:
+  sign in again, the outbox keeps the op).
 - **Supabase schema:** all tracker DB objects live in a dedicated **`trackerapp`
   Postgres schema** (object names keep the `trackerapp_` prefix; the project is
   shared with Anisota in `public` and the aturi app in `aturi`). Every Supabase
@@ -791,8 +806,8 @@ mentions), the invites page, and a tracker's Sharing section (Preview a post,
 `settings/SharingSection.jsx`). **OG** (`docs/OG.md`): `api/og.js` (Edge,
 `@vercel/og`) renders a 1200×630 card and `api/share.js` (at `/s`) emits
 route-specific `og:*`/`twitter:*` meta, then redirects into the app keeping
-`?ref=` (never off-site); `utils/og.js` builds both URLs. No backend change: the
-`transition:generic` scope already permits `app.bsky.*`.
+`?ref=` (never off-site); `utils/og.js` builds both URLs. Posting rides the base
+scope's `repo:app.bsky.feed.post?action=create&action=update` (`backend/lib/scopes.js`).
 
 **Referrals** (`sql/018`). Every shared link carries `?ref=<handle>`; `main.jsx`
 captures it before the OAuth redirect (`referralService.captureRefFromUrl`), and

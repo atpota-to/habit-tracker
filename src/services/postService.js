@@ -1,7 +1,8 @@
 // Writes app.bsky.feed.post records to the signed-in user's own Bluesky account,
 // through the same BFF-proxied agent the rest of the app uses
-// (oauthClient.agent.com.atproto.repo.*). The OAuth scope (transition:generic)
-// already permits posting to app.bsky.* — no backend change needed.
+// (oauthClient.agent.com.atproto.repo.*). Sign-in's base scope grants
+// `repo:app.bsky.feed.post` for create and update (backend/lib/scopes.js):
+// putRecord needs both, and the app never deletes a post.
 //
 // Posts do NOT ride the offline-first outbox: the outbox coalesces by
 // did::collection::rkey (last-write-wins) and retries transparently, which is

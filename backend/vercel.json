@@ -118,6 +118,10 @@
       "destination": "/api/oauth/upload-blob"
     },
     {
+      "source": "/oauth/step-up",
+      "destination": "/api/oauth/step-up"
+    },
+    {
       "source": "/moderation/report",
       "destination": "/api/moderation/report"
     },
