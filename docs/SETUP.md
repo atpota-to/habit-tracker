@@ -24,6 +24,8 @@ deferred to the social phase) — plus **Supabase**.
   `sql/024` is applied.
 - ✅ **`sql/025_oauth_scopes.sql` is applied**, so people can connect other apps'
   lexicons for writing (§9).
+- ▢ **Apply `sql/027_account_email.sql`** so sign-in keeps the account's email
+  address (§9). Without it sign-in still works; the address just isn't kept.
 - ▢ **Private spaces** (optional): `ENABLE_SPACES` on the backend, and the
   personal declaration with `entryPart` and `folderPart` published before
   private fields or private routes are used, or an area holds a private
@@ -63,6 +65,7 @@ matching the `aturi.aturi_*` convention); RLS verified on every table.
 | `sql/025_oauth_scopes.sql` | `trackerapp_oauth_collections`, `trackerapp_oauth_wanted` (granular OAuth scopes, §9) | on, **no policies**, revoked from anon/authenticated → service-role only |
 | `sql/025_units.sql` | adds `dimension`/`unit_override` to `…_tracker_records` and `dimension` to `…_challenge_records`; rebuilds `…_challenge_leaderboard` so a participant whose tracker measures something else, or free text against a measured challenge, isn't scored (units, D-24 and D-25) | (alters existing) |
 | `sql/026_routes.sql` | adds `route` to `…_entry_records`: a workout entry's public route, its encoded polyline only, the ends already cut off (routes, D-28). A private route is never in an entry, so never here; also re-creates `trackerapp_feed_entries` so it carries `route` | (alters existing) |
+| `sql/027_account_email.sql` | `trackerapp_account_emails` (the signing-in account's email address, `account:email`, §9) | on, **no policies**, revoked from anon/authenticated → service-role only |
 
 > **`011`–`014` are ✅ applied** to the shared `atpota.to` project (idempotent, so
 > safe to re-run; run in order if applying to a fresh project — `010` first). `014`
@@ -370,7 +373,8 @@ generated key pair.
 ## 9. Sign-in scopes and connecting other apps — ✅ `sql/025_oauth_scopes.sql` applied
 
 Sign-in asks only for what the app writes: its own `to.atpota.tracker.*`
-records, image uploads and Bluesky posts (`backend/lib/scopes.js`). A tracker
+records, image uploads and Bluesky posts, plus reading the account's email
+address (`account:email`, read only) (`backend/lib/scopes.js`). A tracker
 that needs to write another app's records asks for that one collection later,
 and the person signs in once more to allow it (`POST /oauth/step-up`).
 
@@ -382,6 +386,14 @@ and the person signs in once more to allow it (`POST /oauth/step-up`).
    `/oauth-client-metadata.json` is now built per request from the registry.
 3. **Existing sessions** keep their old `transition:generic` grant until they
    next sign in; nothing breaks for them.
+4. **The account's email.** The callback reads the address and whether it's
+   confirmed from `com.atproto.server.getSession` when the grant covers
+   `account:email`, and keeps one row per account in
+   `trackerapp_account_emails` (`backend/lib/account-email.js`). Apply
+   `sql/027_account_email.sql` (idempotent); without it sign-in still works
+   and the address isn't kept. A session from before this change has no
+   address until its next sign-in. The privacy policy
+   (`src/constants/legal.js`) says what it's used for; change both together.
 
 Optional backend env:
 

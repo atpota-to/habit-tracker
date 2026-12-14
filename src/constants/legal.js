@@ -31,7 +31,7 @@ export const PRIVACY = [
     'What you track is saved in your own AT Protocol account (the network Bluesky runs on), not on our servers. **Those records are public.**',
     '“Off your profile” keeps a tracker out of this app’s feeds and off your profile. It does not make it secret.',
     'You can keep trackers, columns and routes in a private space instead. Workout routes are off unless you turn them on, and a public route stays public.',
-    'Our server keeps only what it needs to sign you in and run a few features: sign-in details, reports you send, reminder times if you turn reminders on, and supporter status if you choose to pay.',
+    'Our server keeps only what it needs to sign you in and run a few features: sign-in details, your account’s email address, reports you send, reminder times if you turn reminders on, and supporter status if you choose to pay.',
     'We don’t sell your data, show ads, or use analytics or advertising trackers.',
   ]],
   ['h', 'Who we are'],
@@ -65,6 +65,7 @@ export const PRIVACY = [
   ['h', 'What our server keeps'],
   ['ul', [
     '**Sign-in:** your account ID, the access tokens your account host gives us so we can save records on your behalf, and a session token for your browser that runs out after 30 days. Sign-in steps in progress are kept for up to an hour. Signing out deletes your sessions.',
+    '**Email address:** when you sign in, {app} asks your account host for your account’s email address, and your account host shows that request on its sign-in screen. We keep the address, and whether your account host says it’s confirmed, so we can contact you about your account and {app}, such as a problem with your account or an important change to the service or these policies. We don’t show it to anyone, put it in your public records, send you marketing email or sell it. We update it each time you sign in, and remove it if your account no longer has one.',
     '**Access to other apps’ data:** if you allow {app} to work with another app’s records in your account, we remember which kinds of records you allowed, so a later sign-in asks for them again. The kinds of records are listed publicly in the app’s sign-in details; who allowed them is not.',
     '**Reports:** when you report an account or a post, we keep your account ID, what you reported, the reason you picked and any details you wrote. Only the people who moderate {app} see reports, and the person you report isn’t told who reported them. We keep a report as long as we need it to review and act on it, and you can ask us to delete one you sent.',
     '**Reminders:** if you turn on reminders for a check-in, we keep that device’s push address and keys, and that check-in’s times or random window and time zone, so we know when to remind you. These are deleted when you turn the reminder off, when you sign out, or when your browser’s push service tells us the device is gone.',
@@ -91,7 +92,7 @@ export const PRIVACY = [
     'Sign out to delete your sign-in sessions and reminder subscriptions from our server.',
     'Turn reminders off for a check-in at any time.',
     'Manage or cancel support from Settings.',
-    'Ask us to delete a report you sent or your supporter record, or ask what we hold about you, through the [[Contact page|/contact]].',
+    'Ask us to delete a report you sent, your email address or your supporter record, or ask what we hold about you, through the [[Contact page|/contact]].',
   ]],
   ['h', 'How long we keep data'],
   ['ul', [
@@ -99,6 +100,7 @@ export const PRIVACY = [
     '**Our index of public records:** we keep a copy only while the original exists. When you delete a record, we remove our copy once the network tells us.',
     '**Sign-in sessions:** until you sign out, or 30 days for a browser session token.',
     '**Reminders:** until you turn them off or sign out.',
+    '**Email address:** until you ask us to delete it, or until your account no longer has one. Signing out doesn’t remove it.',
     '**Supporter records:** we keep the row after your support ends, marked inactive. Stripe keeps billing records as the law requires.',
     '**Reports:** as long as we need them to review and act on them.',
     '**Backups and logs:** copies in backups and server logs expire in the normal course of operations.',

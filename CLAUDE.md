@@ -350,8 +350,11 @@ cover number, time, list and dataset, not game or project.
   `mcp/src/units.js`; change one, change all three.
 - **OAuth scopes are granular** (`backend/lib/scopes.js`, atproto permissions).
   Sign-in asks for `atproto`, `repo:<nsid>` for each of the app's record
-  lexicons, `blob:image/*` and `repo:app.bsky.feed.post?action=create&action=update`
-  (sharing); with `ENABLE_SPACES` two `space:` grants are added. Never a
+  lexicons, `blob:image/*`, `repo:app.bsky.feed.post?action=create&action=update`
+  (sharing) and `account:email` (read only, never `?action=manage`: the callback
+  keeps the address in `trackerapp_account_emails`, `sql/027_account_email.sql`,
+  `backend/lib/account-email.js`; the privacy policy in `src/constants/legal.js`
+  says what it's for, so change the two together); with `ENABLE_SPACES` two `space:` grants are added. Never a
   `repo:` grant for `…entryPart` or `…folderPart` (`SPACE_ONLY_COLLECTIONS`):
   they are written only into the personal space, under the `space:` grants. No
   `transition:generic`. Reading any repo needs no scope, so "From another app"

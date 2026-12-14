@@ -61,7 +61,7 @@ await group('space-only collections (P8.3, P8.4): the personal space holds them,
   ok(S.SPACE_ONLY_COLLECTIONS.every((n) => !S.isAppCollection(n)), 'a repo write to one is not a base gap to sign in again for')
 })
 
-await group('base scope: own lexicons, images, Bluesky posts; nothing blanket', () => {
+await group('base scope: own lexicons, images, Bluesky posts, email (read); nothing blanket', () => {
   const base = S.baseScopeTokens()
   ok(base[0] === 'atproto', 'starts with atproto')
   ok(!base.includes('transition:generic'), 'no transition:generic')
@@ -69,7 +69,10 @@ await group('base scope: own lexicons, images, Bluesky posts; nothing blanket', 
   ok(S.APP_COLLECTIONS.every((n) => base.includes(`repo:${n}`)), 'every app collection')
   ok(base.includes('blob:image/*'), 'image uploads')
   ok(base.includes('repo:app.bsky.feed.post?action=create&action=update'), 'Bluesky posts: create and update only')
+  ok(base.includes('account:email') && !base.some((t) => t.startsWith('account:email?action=manage')), 'email: read only, never manage')
+  ok(!base.some((t) => t.startsWith('identity:') || t === 'account:repo' || t.startsWith('account:repo?')), 'no identity or repo-import grants')
   const scope = base.join(' ')
+  ok(S.allowsEmail(scope), 'the base grant lets sign-in read the email')
   ok(S.allowsRepo(scope, 'app.bsky.feed.post', ['create', 'update']) && !S.allowsRepo(scope, 'app.bsky.feed.post', ['delete']), 'posting allowed, deleting posts not')
   ok(!S.allowsRepo(scope, 'app.bsky.graph.follow', ['create']), 'no follows')
   ok(same(S.baseScopeTokens({ extraTokens: ['space:x'] }).slice(-1), ['space:x']), 'space grants appended when enabled')
@@ -113,6 +116,10 @@ await group('reading a grant', () => {
   const old = S.describeGrant('atproto repo:to.atpota.tracker.entry')
   ok(old.missingAppCollections.includes('to.atpota.tracker.number') && !old.missingAppCollections.includes('to.atpota.tracker.entry'), 'an out-of-date grant names what it lacks')
   ok(same(S.beyondBase(g.collections), ['fm.teal.alpha.feed.play']), 'beyond the base: posts are already in it')
+  ok(g.email === true && S.describeGrant('atproto repo:a.b.c').email === false, 'describeGrant says whether the email is readable')
+  ok(S.allowsEmail('atproto account:email') && S.allowsEmail('atproto account:email?action=read') && S.allowsEmail('atproto account:email?action=manage') && S.allowsEmail('atproto account?attr=email'), 'account:email forms')
+  ok(S.allowsEmail('atproto transition:email') && !S.allowsEmail('atproto transition:generic'), 'transition:email yes; the blanket grant never covered email')
+  ok(!S.allowsEmail('atproto account:repo') && !S.allowsEmail('atproto account:email?action=delete') && !S.allowsEmail('atproto account:email?attr=email') && !S.allowsEmail(null), 'not email: another attr, an unknown action, a malformed token, no grant')
 })
 
 await group('which writes a call makes', () => {
@@ -123,6 +130,18 @@ await group('which writes a call makes', () => {
   const base = S.baseScopeTokens().join(' ')
   ok(S.firstMissingWrite(base, S.repoWritesOf('com.atproto.repo.putRecord', { collection: 'to.atpota.tracker.entry' })) === null, 'our own put is covered')
   ok(S.firstMissingWrite(base, S.repoWritesOf('com.atproto.repo.putRecord', { collection: 'fm.teal.alpha.feed.play' }))?.collection === 'fm.teal.alpha.feed.play', 'an outside put is not')
+})
+
+await group('account email: what a sign-in keeps', async () => {
+  const require = createRequire(import.meta.url)
+  const E = require('../backend/lib/account-email.js')
+  ok(E.looksLikeEmail('a@b.co') && !E.looksLikeEmail('nope') && !E.looksLikeEmail('a b@c.d') && !E.looksLikeEmail(`${'x'.repeat(320)}@b.co`) && !E.looksLikeEmail(undefined), 'shape check')
+  const reply = (status, body) => ({ fetchHandler: async (path) => { ok(path === '/xrpc/com.atproto.server.getSession', 'asks getSession'); return new Response(JSON.stringify(body), { status }) } })
+  const got = await E.fetchAccountEmail(reply(200, { did: 'did:plc:x', email: 'a@b.co', emailConfirmed: true }))
+  ok(got && got.email === 'a@b.co' && got.confirmed === true, 'reads the address and confirmation')
+  ok((await E.fetchAccountEmail(reply(200, { did: 'did:plc:x' }))) === null, 'no address: null')
+  ok((await E.recordAccountEmail('did:plc:x', reply(200, { email: 'a@b.co' }), { allowed: false })) === 'not-granted', 'without the grant it asks nothing')
+  ok((await E.recordAccountEmail('did:plc:x', reply(500, {}), { allowed: true })) === 'failed', 'a failure never throws')
 })
 
 await group('frontend: grantAllowsWrite', async () => {

@@ -19,6 +19,7 @@ const { frontendSessionStore, callbackReplayStore } = require('../../lib/oauth-s
 const config = require('../../lib/config');
 const scopes = require('../../lib/scopes');
 const { rememberWanted } = require('../../lib/scope-registry');
+const { recordAccountEmail } = require('../../lib/account-email');
 
 // The frontend address with `error` set as a query param (never joined as
 // text, so an address that already carries a query keeps it whole).
@@ -101,8 +102,9 @@ module.exports = async (req, res) => {
     // This sign-in replaced the account's grant. Remember which outside
     // collections it now covers, so the next ordinary sign-in asks for them too.
     oauthClient.forgetGrant(userDID);
+    let granted = null;
     try {
-      const granted = await oauthClient.grantedScope(userDID, session);
+      granted = await oauthClient.grantedScope(userDID, session);
       if (granted) {
         const outside = scopes.beyondBase(scopes.describeGrant(granted).collections, { extraTokens: config.EXTRA_SCOPE_TOKENS });
         await rememberWanted(userDID, outside);
@@ -110,6 +112,10 @@ module.exports = async (req, res) => {
     } catch (e) {
       console.warn('⚠️ [Callback] Could not record the granted collections:', e.message);
     }
+
+    // Keep the account's email address when the grant covers it
+    // (lib/account-email.js). Never fails the sign-in.
+    await recordAccountEmail(userDID, session, { allowed: scopes.allowsEmail(granted) });
 
     // Create a frontend session token
     const sessionToken = await frontendSessionStore.create(userDID);

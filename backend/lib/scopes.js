@@ -7,8 +7,10 @@
  *   1. BASE: every sign-in asks for `atproto`, write access to the app's own
  *      `to.atpota.tracker.*` record collections (one `repo:<nsid>` each),
  *      image uploads (`blob:image/*`) and creating Bluesky posts (sharing a
- *      check-in; create and update only, never delete). Nothing else: no
- *      blanket `transition:generic`, no other app's records.
+ *      check-in; create and update only, never delete), and reading the
+ *      account's email address (`account:email`, read only: never changing
+ *      it; lib/account-email.js). Nothing else: no blanket
+ *      `transition:generic`, no other app's records.
  *   2. INTEGRATIONS: another app's collections the app knows about (today,
  *      Bluesky posts). Always declared in the client metadata, never
  *      registered.
@@ -82,6 +84,11 @@ const BLOB_SCOPE = 'blob:image/*';
 // and the PDS checks putRecord against both create and update.
 const BSKY_POST_SCOPE = 'repo:app.bsky.feed.post?action=create&action=update';
 
+// Reading the account's email address and whether it's confirmed
+// (lib/account-email.js). `read` is the default action; never `manage`, which
+// would let the app change the address.
+const EMAIL_SCOPE = 'account:email';
+
 // Other apps' collections the app knows it writes to. Declared in full
 // (`repo:<nsid>`) so a step-up may widen them; the base asks for less.
 const INTEGRATIONS = Object.freeze({
@@ -139,7 +146,7 @@ function uniq(list) {
 
 /** The scope tokens every sign-in asks for. `extraTokens` are the opt-in `space:` grants. */
 function baseScopeTokens({ extraTokens = [] } = {}) {
-  return uniq(['atproto', ...APP_COLLECTIONS.map(repoScope), BLOB_SCOPE, BSKY_POST_SCOPE, ...extraTokens]);
+  return uniq(['atproto', ...APP_COLLECTIONS.map(repoScope), BLOB_SCOPE, BSKY_POST_SCOPE, EMAIL_SCOPE, ...extraTokens]);
 }
 
 /**
@@ -260,6 +267,25 @@ function allowsBlob(scope, mime) {
 }
 
 /**
+ * Does `scope` let the app read the account's email address? `account:email`
+ * (read or manage), or the older `transition:email`. `transition:generic`
+ * alone does not: it never covered the email.
+ */
+function allowsEmail(scope) {
+  for (const token of tokens(scope)) {
+    if (token === 'transition:email') return true;
+    const t = parseToken(token);
+    if (!t || t.resource !== 'account') continue;
+    if (t.positional != null && t.params.attr) continue; // invalid: both forms
+    const attr = t.positional != null ? t.positional : (t.params.attr || [])[0];
+    if (attr !== 'email') continue;
+    const action = (t.params.action || ['read'])[0];
+    if (action === 'read' || action === 'manage') return true;
+  }
+  return false;
+}
+
+/**
  * What a granted scope means to the frontend: whether it's the old blanket
  * grant, which outside collections it can write, and which of the app's own
  * collections it can't (a session from before a new record lexicon was added).
@@ -278,6 +304,7 @@ function describeGrant(scope) {
     collections: outside,
     missingAppCollections: APP_COLLECTIONS.filter((n) => !allowsRepo(scope, n)),
     images: allowsBlob(scope, 'image/jpeg'),
+    email: allowsEmail(scope),
   };
 }
 
@@ -319,6 +346,7 @@ module.exports = {
   APP_NAMESPACE,
   BLOB_SCOPE,
   BSKY_POST_SCOPE,
+  EMAIL_SCOPE,
   INTEGRATIONS,
   isNsid,
   isAppCollection,
@@ -333,6 +361,7 @@ module.exports = {
   parseToken,
   allowsRepo,
   allowsBlob,
+  allowsEmail,
   describeGrant,
   repoWritesOf,
   firstMissingWrite,
