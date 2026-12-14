@@ -439,6 +439,15 @@ and last 500 m cut off, on the firehose for good once written; A private
 space keeps the whole line only in the row's `…entryPart`, as private
 columns are kept. The full track is never stored anywhere.
 
+**The legal pages** (`/privacy`, `/terms`, `/contact`) say all of this to
+people. Their words are in `src/constants/legal.js` (with `POLICY_DATE`, the
+effective date), drawn by `src/screens/legal/LegalPage.jsx`, public signed out
+(`nav.js#publicPageOf: 'legal'`), linked from the landing's foot and Settings'
+About section, and named in the OAuth client metadata as `policy_uri` and
+`tos_uri` (`backend/lib/config.js#legalUris`). A change to what the app or the
+server keeps, where data goes, or which services it uses should be carried
+into those pages, with `POLICY_DATE` moved on.
+
 ## Frontend state & offline
 
 - `src/state/trackerStore.js` is the optimistic, **offline-first** store: mutations

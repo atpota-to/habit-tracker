@@ -40,6 +40,7 @@ import Brand, { APP_NAME } from '../auth/Brand.jsx'
 import { returnPathFor, signInErrorWords } from '../auth/authWords.js'
 import { useDocumentTitle } from '../../hooks/useDocumentTitle.js'
 import DataLevels from './DataLevels.jsx'
+import { CONTACT_PATH, PRIVACY_PATH, TERMS_PATH } from '../../constants/legal.js'
 import s from './Landing.module.css'
 
 const SIGN_IN = '/sign-in'
@@ -201,6 +202,14 @@ export default function Landing() {
             </p>
             <DataLevels layout="landing" />
           </section>
+
+          <nav className={s.legal} aria-label="Legal">
+            <Link to={PRIVACY_PATH}>Privacy policy</Link>
+            <span aria-hidden="true">·</span>
+            <Link to={TERMS_PATH}>Terms of use</Link>
+            <span aria-hidden="true">·</span>
+            <Link to={CONTACT_PATH}>Contact</Link>
+          </nav>
         </div>
 
         {phone && (

@@ -41,6 +41,9 @@ const LOADERS = {
   FirstRun: () => import('../screens/onboarding/FirstRun.jsx'),
   SignIn: () => import('../screens/auth/SignIn.jsx'),
   CreateAccount: () => import('../screens/auth/CreateAccount.jsx'),
+  Privacy: () => import('../screens/legal/Privacy.jsx'),
+  Terms: () => import('../screens/legal/Terms.jsx'),
+  Contact: () => import('../screens/legal/Contact.jsx'),
   NotFound: () => import('../screens/notfound/NotFound.jsx'),
 }
 
