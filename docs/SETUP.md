@@ -28,9 +28,8 @@ deferred to the social phase) — plus **Supabase**.
   personal declaration with `entryPart` and `folderPart` published before
   private fields or private routes are used, or an area holds a private
   tracker (§10).
-- ▢ **Before the consumer deploys**: run section 3 of `sql/025_units.sql`, the
-  leaderboard's rebuild, in the SQL editor. Every other AppView migration
-  through `sql/026_routes.sql` is applied (§1, §6).
+- ✅ **Every AppView migration through `sql/026_routes.sql` is applied** (§1),
+  so the consumer can deploy on them (§6).
 
 The consumer / AppView (§6) stays deferred until the social phase.
 
@@ -62,7 +61,7 @@ matching the `aturi.aturi_*` convention); RLS verified on every table.
 | `sql/023_game_substrate.sql` | adds `format`/`round_fields`/`scoring` to `…_tracker_records` and `rounds`/`opponent`/`result` to `…_entry_records`; re-creates `…_levels` | (alters existing) |
 | `sql/024_push_reminders.sql` | `trackerapp_push_subscriptions`, `trackerapp_push_schedules` (check-in reminders, §8) | on, **no policies**, revoked from anon/authenticated → service-role only (they hold device times) |
 | `sql/025_oauth_scopes.sql` | `trackerapp_oauth_collections`, `trackerapp_oauth_wanted` (granular OAuth scopes, §9) | on, **no policies**, revoked from anon/authenticated → service-role only |
-| `sql/025_units.sql` | adds `dimension`/`unit_override` to `…_tracker_records` and `dimension` to `…_challenge_records`; rebuilds `…_challenge_leaderboard` so a participant whose tracker measures something else, or free text against a measured challenge, isn't scored (units, D-24 and D-25). **Columns applied; the leaderboard's rebuild (section 3) not yet** | (alters existing) |
+| `sql/025_units.sql` | adds `dimension`/`unit_override` to `…_tracker_records` and `dimension` to `…_challenge_records`; rebuilds `…_challenge_leaderboard` so a participant whose tracker measures something else, or free text against a measured challenge, isn't scored (units, D-24 and D-25) | (alters existing) |
 | `sql/026_routes.sql` | adds `route` to `…_entry_records`: a workout entry's public route, its encoded polyline only, the ends already cut off (routes, D-28). A private route is never in an entry, so never here; also re-creates `trackerapp_feed_entries` so it carries `route` | (alters existing) |
 
 > **`011`–`014` are ✅ applied** to the shared `atpota.to` project (idempotent, so
@@ -78,10 +77,9 @@ matching the `aturi.aturi_*` convention); RLS verified on every table.
 
 > **`014_tracker_discovery` to `026` are ✅ applied** to the shared project,
 > some under other names (`referrals`, `moderation_021`,
-> `challenge_goal_rework_020`, `trackerapp_017_logbook`…), **except section 3
-> of `025_units.sql`**: it drops and re-creates the leaderboard matview, so
-> run that section in the SQL editor before the consumer deploys (the
-> migration `trackerapp_025_units_columns` is the rest of the file). The live
+> `challenge_goal_rework_020`, `trackerapp_017_logbook`…); `025_units.sql`
+> as two migrations, `trackerapp_025_units_columns` and
+> `trackerapp_025_units_leaderboard` (section 3, the matview's rebuild). The live
 > project also has `trackerapp_025_review_fixes`, from a branch never merged:
 > the leaderboard's newest-participant dedupe and its `score` column, the
 > `trackerapp_feed_entries` view, `trackerapp_inactive_accounts` and a purge

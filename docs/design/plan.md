@@ -25,12 +25,10 @@ the plan can schedule:
    `client_name`, which an account's host may show at sign-in (the backend is
    its own project and keeps its own copy). Until then composed posts and the
    OG card say "[App name]".
-2. **Deploy steps nothing in the code can do:** run the leaderboard's
-   rebuild, section 3 of `sql/025_units.sql`, in the SQL editor (every
-   other migration through `sql/026_routes.sql` is applied: `docs/SETUP.md`
-   §1); set the VAPID keys and `CRON_SECRET`
-   (and Supabase) for reminders (a `*/5` cron needs a paid Vercel plan, or an
-   external scheduler: `docs/SETUP.md`); `ENABLE_SPACES` for private spaces;
+2. **Deploy steps nothing in the code can do** (the SQL through
+   `sql/026_routes.sql` is applied: `docs/SETUP.md` §1): set the VAPID
+   keys and `CRON_SECRET` (and Supabase) for reminders (a `*/5` cron
+   needs a paid Vercel plan, or an external scheduler: `docs/SETUP.md`); `ENABLE_SPACES` for private spaces;
    deploy the Jetstream consumer so the social surfaces leave their "coming
    online" state; redeploy the backend for the OAuth callback's error
    redirect (`callback.js#withError`). Check on a real deploy that the OG
@@ -444,6 +442,7 @@ session should know.
 
 | Date | PR | Items | Notes |
 |---|---|---|---|
+| 2026-12-14 | claude/vigilant-volta-dyvqc9 | SQL applied | The leaderboard's rebuild, section 3 of `sql/025_units.sql`, is applied on the shared project (migration `trackerapp_025_units_leaderboard`), so every AppView migration through `026` is in place. Checked live: the dimension rule, the newest-participant dedupe, the allowlist and `score`; the four indexes; SELECT for anon and authenticated; nothing depends on the matview. Docs only. |
 | 2026-12-14 | claude/completion-motion | Motion polish (spec §3.5) | A one-tap toggle on a row (`ui/TrackerRow`) or a tile (`ui/Tile`) turning done pops and draws its check in, once (`ui/useJustDone.js`; nothing on first draw, reload or undo). `ui/ProgressBar`'s fill moves to a new value. A dismissed toast fades out over `--dur-fade` before it is taken out (`toastStore.js#LEAVE_MS`, inert meanwhile; `toastShowing` is false at once). Reduced motion: no pop, the check fades, the fill jumps. `check-shell.mjs` covers the leaving toast. Not shot in the harness here (no browser in this environment): check on a device. A menu fades out as it closes (`ui/Menu.jsx` LEAVE_MS, inert and `aria-expanded` false at once), and the check-in's undo strip settles each new answer in (keyed by its words) with its buttons fading in. Open: a project step's native checkbox has no tick animation. |
 | 2026-12-13 | #163, claude/vigilant-volta-dyvqc9 | merge main; SQL applied | Merged main (#165's iOS specs, #166's granular scopes) into #163. `…entryPart` and `…folderPart` are record lexicons written only into the personal space, so the base scope never asks a `repo:` grant for them: `backend/lib/scopes.js#SPACE_ONLY_COLLECTIONS`, and `check-oauth-scopes` asserts the two lists cover the record lexicons between them, that the personal space declares both and no group space does, and that neither the base, the metadata nor a step-up grants them. Applied on the shared project: `025_units.sql`'s columns (`trackerapp_025_units_columns`) and `026_routes.sql`. The leaderboard's rebuild, section 3 of `025_units.sql`, is not: it was rewritten over the live board (`trackerapp_025_review_fixes`, from a branch never merged: the newest-participant dedupe, the allowlist and `score`) and passed a rolled-back dry run, but its DROP waits on an approval this session couldn't get, so it is run in the SQL editor. `026` re-creates `trackerapp_feed_entries` so it carries `route`; the harness's fake board carries `score`. `docs/SETUP.md` §1 says what is applied. |
 | 2026-12-13 | claude/narrow-oauth-scopes | Granular OAuth scopes, step-up access | Sign-in drops `transition:generic` for `repo:<nsid>` per record lexicon, `blob:image/*` and Bluesky posts (create and update) (`backend/lib/scopes.js`). Writing another app's lexicon is asked for when needed (`POST /oauth/step-up`, `hooks/useWriteAccess.js`); new NSIDs are registered (`sql/025`, `lib/scope-registry.js`) so the per-request client metadata declares them. `/oauth/session` returns `grants` and reads the profile from the public AppView; the proxy and upload answer 403 `SCOPE_MISSING`. `check-oauth-scopes.mjs`. Open: no screen writes another app's records yet, so nothing calls `useWriteAccess`; a "disconnect" for connected collections (`sql/025_oauth_scopes.sql` is applied). |

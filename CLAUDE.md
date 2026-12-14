@@ -1502,10 +1502,10 @@ and `src/components/` (the legacy `*Sheet.jsx` screens, `FeedView`,
 and `hooks/`. The
 theme is System, Light or Dark (`app/theme.js`, `preferences.theme`).
 
-**Deferred.** The deploy steps nothing in the code can do (`plan.md`): the
-leaderboard's rebuild in `sql/025_units.sql` (the rest of the SQL through
-`sql/026` is applied, `docs/SETUP.md`), the VAPID keys + `CRON_SECRET` + a scheduler for
-reminders, `ENABLE_SPACES` for spaces, and the consumer (now covering
+**Deferred.** The deploy steps nothing in the code can do (`plan.md`; the SQL
+through `sql/026` is applied, `docs/SETUP.md`): the VAPID keys,
+`CRON_SECRET` and a scheduler for reminders, `ENABLE_SPACES` for spaces, and
+the consumer (now covering
 `…follow`/`…like`/`…progress`/`…referral`/`…block`/`…time`/`…game` and the
 `trackerapp_levels`/`trackerapp_referrals` views). Also: an in-app owner
 report queue (the Supabase dashboard for now); charts, photos and XP on space
