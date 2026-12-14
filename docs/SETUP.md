@@ -28,9 +28,11 @@ deferred to the social phase) — plus **Supabase**.
   `zdzjtziydmwkxbzlkwxv`), so sign-in keeps the account's email address and
   its two opt-ins (§9).
 - ✅ **`sql/028_email_sending.sql` is applied** (Dec 14, on `zdzjtziydmwkxbzlkwxv`).
-- ▢ **Email through Resend** (optional): set
-  `RESEND_API_KEY`, `EMAIL_FROM`, `EMAIL_UNSUBSCRIBE_SECRET`,
-  `EMAIL_ADMIN_SECRET` and `CRON_SECRET` on the backend, redeploy (§9a).
+- ⏸ **Email through Resend — on hold (Dec 14)** until the app's brand name and
+  domain are chosen; email will send from a subdomain of that domain (§9a).
+  `EMAIL_UNSUBSCRIBE_SECRET`, `EMAIL_ADMIN_SECRET` and `CRON_SECRET` are set
+  on the backend; `RESEND_API_KEY` and `EMAIL_FROM` are left. Until they're
+  set, nothing is sent.
 - ▢ **Private spaces** (optional): `ENABLE_SPACES` on the backend, and the
   personal declaration with `entryPart` and `folderPart` published before
   private fields or private routes are used, or an area holds a private
@@ -417,7 +419,22 @@ Optional backend env:
 | `OAUTH_MAX_REGISTERED_COLLECTIONS` | `400` | Outside collections the metadata may declare in all |
 | `PUBLIC_APPVIEW_URL` | `https://public.api.bsky.app` | Where `/oauth/session` reads the profile (it no longer needs an authenticated call) |
 
-## 9a. Sending email through Resend — ▢ optional
+## 9a. Sending email through Resend — ⏸ on hold
+
+> **On hold (Dec 14, 2026):** Dame is waiting to choose the app's brand name
+> and register its domain. Email will send from a **separate subdomain of that
+> domain** (for example `updates.<brand domain>`), not the domain the PDS
+> sends from, so a spam complaint about a newsletter can't hurt the PDS's
+> sign-in emails. Already set on `habit-tracker-backend` (production):
+> `EMAIL_UNSUBSCRIBE_SECRET`, `EMAIL_ADMIN_SECRET` (revealable in Vercel when
+> sending a newsletter) and `CRON_SECRET`. Still to do once the domain exists:
+> verify the subdomain in Resend (Domains, then its DNS records), create an
+> API key with sending access for that subdomain only, and add
+> `RESEND_API_KEY` (Sensitive) and `EMAIL_FROM` (e.g.
+> `<Brand> <hello@updates.<brand domain>>`) on Vercel, plus `EMAIL_REPLY_TO`
+> (e.g. `contact@atpota.to`) if replies should reach a real inbox. Until
+> then the code is safe to have live: without `RESEND_API_KEY` and
+> `EMAIL_FROM` nothing sends, and the daily digest cron answers 503.
 
 The backend sends three kinds of email through Resend's HTTP API
 (`backend/lib/email-send.js`, no package): the **newsletter** and **email
