@@ -26,6 +26,7 @@
 //   You were invited · Mira Okafor  while a ?ref= invite is unanswered: the
 //                                 same prompt as first run (ReferralSheet)
 //   Invite friends                the invites page (/settings/invites)
+//   Privacy policy, Terms of use, Contact   (Settings only: the legal pages)
 //   Sign out                      (asks first when it would lose something;
 //                                 "Signed in as" beside it, except on You,
 //                                 whose head prints the handle)
@@ -41,6 +42,7 @@
 import { useId, useMemo, useRef, useState } from 'react'
 import { Button, ChoiceCard, ChoiceGroup, List, ListRow, ResponsiveSheet, Section } from '../../ui'
 import { CHECKINS_PATH, INVITES_PATH, SPACES_PATH } from '../../app/nav.js'
+import { CONTACT_PATH, PRIVACY_PATH, TERMS_PATH } from '../../constants/legal.js'
 import { useLoadRetry } from '../../hooks/useLoadRetry.js'
 import { useMinute } from '../../hooks/useMinute.js'
 import { useOwnRecords } from '../../hooks/useOwnRecords.js'
@@ -200,6 +202,10 @@ function useRows({ full, open, theme, referrerName, supporterInHead }) {
     pendingReferrer?.did ? { id: 'referral', group: 'support', title: 'You were invited', value: referrerName, ...opens('referral') } : null,
     { id: 'invite', group: 'support', title: 'Invite friends', href: INVITES_PATH },
     full ? { id: 'replay', group: 'about', title: 'Replay first run', onClick: () => openOnboarding() } : null,
+    // The legal pages (constants/legal.js), also public and linked from the landing.
+    full ? { id: 'privacy', group: 'about', title: 'Privacy policy', href: PRIVACY_PATH } : null,
+    full ? { id: 'terms', group: 'about', title: 'Terms of use', href: TERMS_PATH } : null,
+    full ? { id: 'contact', group: 'about', title: 'Contact', href: CONTACT_PATH } : null,
   ].filter(Boolean)
   return { rows, pause, now, preferences: p, trackers, support, ready, pendingReferrer }
 }

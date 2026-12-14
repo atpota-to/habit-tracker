@@ -267,6 +267,17 @@ await group('nav · publicPageOf (the public pages signed out, P6.19)', () => {
     [`/profile/${MIRA}/%E0%A4%A`, null],
     ['/challenge/did:plc:jonas/%E0%A4%A', null],
     ['/activity/%E0%A4%A/e1', null],
+    // The legal pages, as the router matches them (any case, escaped, a trailing slash); nothing under them.
+    ['/privacy', 'legal'],
+    ['/terms', 'legal'],
+    ['/contact', 'legal'],
+    ['/privacy/', 'legal'],
+    ['/terms?ref=miraokafor.bsky.social', 'legal'],
+    ['/Privacy', 'legal'],
+    ['/%70rivacy', 'legal'],
+    ['/privacy/x', null],
+    ['//privacy', null],
+    ['/privacy-policy', null],
     // Every other route.
     ...['/', '/friends', '/friends/groups', '/friends/groups/new', '/trackers', '/trackers/board', '/trackers/new', '/check-ins', '/check-in/evening']
       .concat(['/settings', '/notifications', '/achievements', '/leaderboard', '/sign-in', '/create-account', '/feed', '/nowhere'])

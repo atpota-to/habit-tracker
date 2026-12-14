@@ -257,6 +257,18 @@
   color: var(--ink-2);
 }
 
+/* The legal pages, quietly at the end of the page. */
+.legal {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+  padding: 0 calc(var(--gutter-title) - var(--gutter));
+  font-size: var(--fs-caption);
+  line-height: 22px;
+  font-weight: var(--fw-semibold);
+  color: var(--dim);
+}
+
 /* ---- desktop ---------------------------------------------------------- */
 
 @media (min-width: 1000px) {
