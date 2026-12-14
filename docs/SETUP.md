@@ -27,6 +27,9 @@ deferred to the social phase) — plus **Supabase**.
 - ✅ **`sql/027_account_email.sql` is applied** (Dec 14, on
   `zdzjtziydmwkxbzlkwxv`), so sign-in keeps the account's email address and
   its two opt-ins (§9).
+- ▢ **Email through Resend** (optional): apply `sql/028_email_sending.sql`, set
+  `RESEND_API_KEY`, `EMAIL_FROM`, `EMAIL_UNSUBSCRIBE_SECRET`,
+  `EMAIL_ADMIN_SECRET` and `CRON_SECRET` on the backend, redeploy (§9a).
 - ▢ **Private spaces** (optional): `ENABLE_SPACES` on the backend, and the
   personal declaration with `entryPart` and `folderPart` published before
   private fields or private routes are used, or an area holds a private
@@ -67,6 +70,7 @@ matching the `aturi.aturi_*` convention); RLS verified on every table.
 | `sql/025_units.sql` | adds `dimension`/`unit_override` to `…_tracker_records` and `dimension` to `…_challenge_records`; rebuilds `…_challenge_leaderboard` so a participant whose tracker measures something else, or free text against a measured challenge, isn't scored (units, D-24 and D-25) | (alters existing) |
 | `sql/026_routes.sql` | adds `route` to `…_entry_records`: a workout entry's public route, its encoded polyline only, the ends already cut off (routes, D-28). A private route is never in an entry, so never here; also re-creates `trackerapp_feed_entries` so it carries `route` | (alters existing) |
 | `sql/027_account_email.sql` | `trackerapp_account_emails` (the signing-in account's email address, `account:email`, §9) | on, **no policies**, revoked from anon/authenticated → service-role only |
+| `sql/028_email_sending.sql` | adds `notify_sent_until` to `trackerapp_account_emails` (how far the email-notification digest has got, §9a) | unchanged (service-role only) |
 
 > **`011`–`014` are ✅ applied** to the shared `atpota.to` project (idempotent, so
 > safe to re-run; run in order if applying to a fresh project — `010` first). `014`
@@ -329,19 +333,21 @@ switch says so. Nothing goes to the user's PDS.
    The frontend needs nothing new: it already reaches the backend through
    `VITE_BACKEND_URL`.
 4. **The scheduler.** Something has to call `/push/send` every 5 minutes.
-   `backend/vercel.json` ships **without** a `crons` block on purpose: on the
-   Hobby plan a cron may run at most once a day and a more frequent one fails
-   the deploy, and this backend is the BFF every sign-in goes through. The
+   `backend/vercel.json` has no 5-minute cron on purpose: on the Hobby plan a
+   cron may run at most once a day and a more frequent one fails the deploy,
+   and this backend is the BFF every sign-in goes through. (Its one cron, the
+   daily email digest, is allowed on Hobby.) The
    default is an outside scheduler (a GitHub Actions `schedule`, cron-job.org,
    a VPS crontab):
    ```bash
    curl -fsS -H "Authorization: Bearer $CRON_SECRET" https://<backend-domain>/push/send
    ```
-   On a paid plan (Pro or above) you can use a Vercel cron instead: add this to
-   `backend/vercel.json`, after `rewrites` (Vercel runs crons on production
-   deployments only, and sends `CRON_SECRET` as the Bearer token itself):
+   On a paid plan (Pro or above) you can use a Vercel cron instead: add this
+   entry to the `crons` list in `backend/vercel.json`, which already holds the
+   daily email digest (§9a) (Vercel runs crons on production deployments only,
+   and sends `CRON_SECRET` as the Bearer token itself):
    ```json
-   "crons": [{ "path": "/api/push/send", "schedule": "*/5 * * * *" }]
+   { "path": "/api/push/send", "schedule": "*/5 * * * *" }
    ```
    Each run sends the reminders that are due (a reminder more than 30 minutes
    late is skipped, not sent) and answers counts only:
@@ -397,9 +403,7 @@ and the person signs in once more to allow it (`POST /oauth/step-up`).
    the newsletter and email notifications, both off until the person turns
    them on in Settings (`GET`/`POST /account/email`,
    `backend/api/account/email.js`, `hooks/useEmailChoices.js`), with when each
-   was last set. Nothing sends email yet: when a sender is added, it must read
-   these choices, put an unsubscribe link in every newsletter, and be named in
-   the privacy policy's "Services we rely on". The privacy policy
+   was last set. Email goes out through Resend (§9a). The privacy policy
    (`src/constants/legal.js`) says what the address and choices are used
    for; change both together.
 
@@ -411,6 +415,54 @@ Optional backend env:
 | `OAUTH_MAX_NEW_COLLECTIONS_PER_DAY` | `10` | New outside collections one account may register per day |
 | `OAUTH_MAX_REGISTERED_COLLECTIONS` | `400` | Outside collections the metadata may declare in all |
 | `PUBLIC_APPVIEW_URL` | `https://public.api.bsky.app` | Where `/oauth/session` reads the profile (it no longer needs an authenticated call) |
+
+## 9a. Sending email through Resend — ▢ optional
+
+The backend sends three kinds of email through Resend's HTTP API
+(`backend/lib/email-send.js`, no package): the **newsletter** and **email
+notifications**, each only to accounts that turned it on in Settings and whose
+account host says the address is confirmed, and **account notices** (nothing
+sends one yet). Every newsletter and notification email carries an
+unsubscribe link (`/email/unsubscribe`, signed per account and kind, with
+RFC 8058 one-click headers) and atpotato's postal address.
+
+1. **Resend.** Verify the sending domain in Resend (DNS records on the domain;
+   the domain your PDS already sends from works) and create an API key with
+   "Sending access" for that domain only.
+2. **Apply `sql/028_email_sending.sql`** (idempotent). Without it the digest
+   answers 503 and sends nothing; the newsletter doesn't need it.
+3. **Backend env vars:**
+
+   | Variable | What it is |
+   |---|---|
+   | `RESEND_API_KEY` | the Resend API key (secret) |
+   | `EMAIL_FROM` | the From line, e.g. `Habit tracker <hello@atpota.to>`, on the verified domain |
+   | `EMAIL_UNSUBSCRIBE_SECRET` | any long random string (secret), e.g. `openssl rand -base64 32`; signs unsubscribe links, so changing it breaks the links in emails already sent |
+   | `EMAIL_ADMIN_SECRET` | another long random string (secret); the Bearer token for sending a newsletter |
+   | `CRON_SECRET` | the same one reminders use (§8); Vercel sends it to the digest cron |
+   | `EMAIL_REPLY_TO` | optional: where replies go |
+   | `EMAIL_POSTAL_ADDRESS` | optional: the footer's postal address (default: atpotato's, as in the privacy policy) |
+   | `APP_NAME` | optional: the app's name in emails (default `Habit tracker`) |
+   | `EMAIL_APP_URL` | optional: the app's address for links (default `FRONTEND_URL`) |
+
+4. **Email notifications** go out once a day: `backend/vercel.json` has a
+   daily `crons` entry for `/api/email/notify` at 14:00 UTC (a daily cron is
+   allowed on the Hobby plan). Each opted-in account gets one email listing
+   the in-app notifications it hasn't been emailed yet (from people neither
+   side blocked), or nothing when there are none. To run it by hand:
+   ```bash
+   curl -fsS -H "Authorization: Bearer $CRON_SECRET" https://<backend-domain>/email/notify
+   ```
+5. **A newsletter** is sent by hand. It is a dry run unless `dryRun` is
+   `false`, so try it first:
+   ```bash
+   curl -fsS -X POST https://<backend-domain>/email/newsletter \
+     -H "Authorization: Bearer $EMAIL_ADMIN_SECRET" -H "Content-Type: application/json" \
+     -d '{"issue":"2027-01","subject":"News from the habit tracker","body":"Hello!\n\nHere is what changed.","dryRun":true}'
+   ```
+   The answer says how many accounts would get it. Send it with
+   `"dryRun": false`; the same `issue` sent again within a day doesn't send
+   twice. If the answer has `next`, repeat with `"after": "<next>"`.
 
 ## 10. Private spaces, private fields, routes and areas (optional)
 

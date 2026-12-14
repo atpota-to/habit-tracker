@@ -355,8 +355,11 @@ cover number, time, list and dataset, not game or project.
   keeps the address in `trackerapp_account_emails`, `sql/027_account_email.sql`,
   `backend/lib/account-email.js`, beside two opt-ins, the newsletter and email
   notifications, both off until chosen in Settings (`/account/email`,
-  `hooks/useEmailChoices.js`); the privacy policy in `src/constants/legal.js`
-  says what they're for, so change the two together); with `ENABLE_SPACES` two `space:` grants are added. Never a
+  `hooks/useEmailChoices.js`); email goes out only through Resend in
+  `backend/lib/email-send.js` and `email-runs.js`, only to opted-in accounts
+  with a confirmed address, always with an unsubscribe link (docs/SETUP.md
+  §9a); the privacy policy in `src/constants/legal.js` says what they're for,
+  so change the two together); with `ENABLE_SPACES` two `space:` grants are added. Never a
   `repo:` grant for `…entryPart` or `…folderPart` (`SPACE_ONLY_COLLECTIONS`):
   they are written only into the personal space, under the `space:` grants. No
   `transition:generic`. Reading any repo needs no scope, so "From another app"
