@@ -24,8 +24,9 @@ deferred to the social phase) — plus **Supabase**.
   `sql/024` is applied.
 - ✅ **`sql/025_oauth_scopes.sql` is applied**, so people can connect other apps'
   lexicons for writing (§9).
-- ▢ **Apply `sql/027_account_email.sql`** so sign-in keeps the account's email
-  address (§9). Without it sign-in still works; the address just isn't kept.
+- ✅ **`sql/027_account_email.sql` is applied** (Dec 14, on
+  `zdzjtziydmwkxbzlkwxv`), so sign-in keeps the account's email address and
+  its two opt-ins (§9).
 - ▢ **Private spaces** (optional): `ENABLE_SPACES` on the backend, and the
   personal declaration with `entryPart` and `folderPart` published before
   private fields or private routes are used, or an area holds a private
