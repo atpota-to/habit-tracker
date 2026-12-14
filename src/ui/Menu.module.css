@@ -88,6 +88,20 @@
   color: var(--ink-3);
 }
 
+/* Closing (Menu.jsx, LEAVE_MS): it fades and lifts back toward its button.
+   Under reduced motion it only fades (--motion-slide is 0). */
+.menu[data-closing] {
+  pointer-events: none;
+  animation: menuOut var(--dur-quick) var(--ease-in-out) both;
+}
+
+@keyframes menuOut {
+  to {
+    opacity: 0;
+    transform: translateY(calc(var(--motion-slide) * -4px));
+  }
+}
+
 @keyframes menuIn {
   from {
     opacity: 0;

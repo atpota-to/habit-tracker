@@ -51,12 +51,30 @@ export function pushToast(message, type = 'info', ttl = 3500, action = null, { d
   }
   return id
 }
+// A dismissed toast is marked `leaving` and drawn fading out
+// (ui/Toast.module.css, toastOut over --dur-fade) for LEAVE_MS, then taken
+// out. It counts as gone at once (toastShowing), takes no focus or pointer
+// (app/effects/Toaster.jsx makes it inert) and is never dismissed twice. The
+// timer, not the animation's end, takes it out, so a tab in the background or
+// reduced motion never leaves one behind.
+export const LEAVE_MS = 160
+const leaving = new Map()
+
 export function dismissToast(id) {
   const c = clocks.get(id)
   if (c?.timer) clearTimeout(c.timer)
   clocks.delete(id)
-  state = { toasts: state.toasts.filter((t) => t.id !== id) }
+  if (leaving.has(id) || !state.toasts.some((t) => t.id === id)) return
+  state = { toasts: state.toasts.map((t) => (t.id === id ? { ...t, leaving: true } : t)) }
   emit()
+  leaving.set(
+    id,
+    setTimeout(() => {
+      leaving.delete(id)
+      state = { toasts: state.toasts.filter((t) => t.id !== id) }
+      emit()
+    }, LEAVE_MS),
+  )
 }
 /**
  * Hold a toast's timer (focus or the pointer is inside it) or let it go:
@@ -73,9 +91,9 @@ export function holdToast(id, held) {
     c.left = Math.max(0, c.left - (Date.now() - c.since))
   } else if (!c.held) run(id)
 }
-/** Is this toast still up (not timed out or closed)? */
+/** Is this toast still up (not timed out or closed, nor on its way out)? */
 export function toastShowing(id) {
-  return state.toasts.some((t) => t.id === id)
+  return state.toasts.some((t) => t.id === id && !t.leaving)
 }
 
 export function useToasts() {

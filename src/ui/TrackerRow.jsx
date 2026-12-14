@@ -2,6 +2,7 @@ import { useRef } from 'react'
 import LinkOrButton from './LinkOrButton.jsx'
 import { labelAttr } from './labels.js'
 import s from './TrackerRow.module.css'
+import useJustDone from './useJustDone.js'
 
 /**
  * TrackerRow: a tracker with its one-tap action on the right (spec 5, D4).
@@ -85,6 +86,9 @@ export default function TrackerRow({
     main = <span className={s.main}>{body}</span>
   }
 
+  // A toggle turning done marks it once (TrackerRow.module.css, donePop).
+  const [justDone, onDoneEnd] = useJustDone(!!action && action.href === undefined && !!action.pressed)
+
   let actionEl = null
   if (action) {
     const kind = action.kind || 'tint'
@@ -124,6 +128,8 @@ export default function TrackerRow({
           {...props}
           type="button"
           aria-pressed={kind === 'toggle' || action.pressed !== undefined ? !!action.pressed : undefined}
+          data-just-done={justDone ? '' : undefined}
+          onAnimationEnd={onDoneEnd}
         >
           {inner}
         </button>

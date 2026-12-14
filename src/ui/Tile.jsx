@@ -1,6 +1,7 @@
 import { Icons } from './icons.jsx'
 import { labelAttr } from './labels.js'
 import s from './Tile.module.css'
+import useJustDone from './useJustDone.js'
 
 const cx = (...a) => a.filter(Boolean).join(' ')
 
@@ -124,6 +125,8 @@ export default function Tile({
     ) : null
 
   const actionBusy = !!action?.busy
+  // Turning done marks it once (Tile.module.css, donePop).
+  const [justDone, onDoneEnd] = useJustDone(!!action?.pressed)
   const actionEl = action ? (
     <button
       type="button"
@@ -132,6 +135,8 @@ export default function Tile({
       data-busy={actionBusy || undefined}
       aria-label={action.label}
       aria-pressed={action.pressed === undefined ? undefined : !!action.pressed}
+      data-just-done={justDone ? '' : undefined}
+      onAnimationEnd={onDoneEnd}
       aria-disabled={action.disabled || actionBusy ? 'true' : undefined}
       aria-busy={actionBusy || undefined}
       onClick={actionBusy ? (e) => e.preventDefault() : action.onClick}

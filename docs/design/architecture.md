@@ -74,7 +74,7 @@ src/
                         transitions' motion, reduced motion, the .sr and
                         .sr-focusable utilities
     <Name>.jsx + <Name>.module.css
-    icons.jsx  labels.js  useIsoLayoutEffect.js
+    icons.jsx  labels.js  useIsoLayoutEffect.js  useJustDone.js
     charts/             the chart primitives (MiniBars, Ring, MonthGrid, ...;
                         RouteLine, a workout's route as a line with no map,
                         P8.6)

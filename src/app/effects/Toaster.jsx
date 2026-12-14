@@ -44,7 +44,7 @@ import { useFocusClear } from '../useFocusClear.js'
 
 const px = (name) => parseFloat(getComputedStyle(document.documentElement).getPropertyValue(name)) || 0
 const BAND_MIN = 280
-const stays = () => [...document.querySelectorAll('[data-toast-region] > [data-stays]')]
+const stays = () => [...document.querySelectorAll('[data-toast-region] > [data-stays]:not([data-leaving])')]
 // The check-in's page, where toasts sit at the top (ui/Toast.module.css).
 const onCheckin = () => !!document.querySelector('main[data-screen="checkin"][data-surface="dark"]')
 
@@ -73,7 +73,7 @@ function useHoldHeight(held) {
       frame = 0
       let top = Infinity
       let bottom = 0
-      for (const el of region.querySelectorAll(':scope > [data-stays]')) {
+      for (const el of region.querySelectorAll(':scope > [data-stays]:not([data-leaving])')) {
         top = Math.min(top, el.offsetTop)
         bottom = Math.max(bottom, el.offsetTop + el.offsetHeight)
       }
@@ -156,9 +156,17 @@ function ToastItem({ t }) {
   const pointerIn = useRef(false)
   const hold = () => holdToast(t.id, focusIn.current || pointerIn.current)
   useLayoutEffect(() => () => keepFocus(focusIn.current), [])
+  // On its way out (state/toastStore.js#dismissToast) it fades for a moment:
+  // inert, so focus inside it moves on now rather than when it is gone.
+  useLayoutEffect(() => {
+    if (t.leaving) keepFocus(focusIn.current)
+  }, [t.leaving])
   return (
     <Toast
       tone={t.type === 'error' ? 'error' : 'default'}
+      data-leaving={t.leaving ? '' : undefined}
+      inert={t.leaving ? '' : undefined}
+      aria-hidden={t.leaving ? 'true' : undefined}
       onFocus={() => {
         focusIn.current = true
         hold()
@@ -207,9 +215,9 @@ function ToastItem({ t }) {
 
 export default function Toaster() {
   const toasts = useToasts()
-  const held = toasts.some((t) => t.dismissible === false)
+  const held = toasts.some((t) => t.dismissible === false && !t.leaving)
   useHoldHeight(held)
-  useBand(toasts.length > 0)
+  useBand(toasts.some((t) => !t.leaving))
   useFocusClear(stays, held)
   return (
     <ToastRegion>

@@ -41,4 +41,13 @@
   border-radius: inherit;
   background: var(--bar);
   box-shadow: var(--ring);
+  /* A new value grows or shrinks the fill to it (spec §3.5); the first draw
+     has no earlier width, so a bar never fills up on arrival. */
+  transition: width var(--dur-step) var(--ease-settle);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fill {
+    transition: none;
+  }
 }
