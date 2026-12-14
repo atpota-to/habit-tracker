@@ -12,6 +12,7 @@ import { tileModel } from '../../utils/boardTiles.js'
 import { toStored } from '../../utils/scale.js'
 import { visibilityOf } from '../../utils/trackerPage.js'
 import { colorIdOf } from '../../utils/trackerGlyph.js'
+import RouteFigure from '../shared/RouteFigure.jsx'
 
 function Chart({ model, phone, wide }) {
   const c = model.chart
@@ -35,7 +36,9 @@ function Chart({ model, phone, wide }) {
     case 'split':
       return <HBar segments={c.segments} label={c.label} />
     case 'session':
-      return <TileSession when={c.when} rows={c.rows} />
+      // A workout with routes on draws its newest route (P8.6), in the
+      // tile's own label colour, in place of the rows.
+      return c.route ? <RouteFigure polyline={c.route.polyline} label={c.route.label} size="md" tone="tint" /> : <TileSession when={c.when} rows={c.rows} />
     case 'quote':
       return <TileQuote text={c.text} when={c.when} />
     default:

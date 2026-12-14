@@ -25,6 +25,11 @@ specs follow the web app at `71efad6` (main after PR #164, 2026-11-02). They
 were first written from the source at `80b1978` (2026-10-19) and brought up
 to `71efad6` on 2026-11-22: every spec ends with an update log saying what
 changed, which web files it now follows, and which vectors were recomputed.
+Phase 8 (PR #163: units, metrics on a tracker, private fields, Areas,
+workouts and routes, with the `…entryPart` and `…folderPart` records and
+`sql/025_units.sql`, `026_routes.sql`) reached main after `71efad6` and is
+not in the specs yet: carry it in before building the items it touches
+(`docs/design/plan.md` Phase 8, D-24 to D-28).
 The first pass: the specs were written from the web app's source in full, then each one was
 checked against that source (and against Apple's documentation for the
 research files) and corrected in place: about 5,600 claims checked and about

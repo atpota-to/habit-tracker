@@ -31,15 +31,39 @@
 // a 0 from an AppView that can't answer yet). `cardGate` decides whether the
 // viewer may add to them (utils/engagement.js).
 //
+// Private fields (P8.3, D-26): a card is a broadcast surface, so a form's
+// row prints only the columns whose own visibility is public. `rowWords` is
+// the one chokepoint (itemNote, entryNames and cardWords all read a row
+// through it): a column off your profile or in a private space is simply
+// absent, with no sentence of its own. The items already carry only public
+// values (feedItem.js); this keeps it so whatever an item holds.
+//
+// A workout (P8.5, D-28) is a form whose note is its row in its sport's
+// words (utils/workout.js#rowFigure over the public columns only: "10.2 km
+// · 52:10 · 5:07 /km", a pace only when distance and moving time are both
+// public; a friend's swim in your metres or yards); its chip stays its name.
+//
+// Routes (P8.6, D-28): a card draws one route, the first item on it that
+// carries one (the lead first, then the newest): `route` on an item is only
+// ever a PUBLIC route (feedItem.js and feedService.js read it through
+// fieldPrivacy.js#broadcastRoute), and an item in a space never draws one.
+// Its name says the sport, the day and the distance, the distance only from
+// a public distance column. A card with no routed item is exactly as before.
+//
 // Nothing here reads a store, a service or the DOM.
 
 import { fromStored } from './scale.js'
 import { formatDurationPadded } from './duration.js'
 import { fieldDisplay } from './dataset.js'
+import { measuredFigureStored } from './figures.js'
+import { itemTracker } from './figureHelpers.js'
 import { labelOf } from './labels.js'
 import { RESULT_WORD } from './game.js'
 import { readOccurrence } from './checkin.js'
 import { isSpaceUri } from './spaceUri.js'
+import { broadcastFields, fieldOnBroadcast } from './fieldPrivacy.js'
+import { isWorkout, routeLabel, rowFigure, rowReading } from './workout.js'
+import { routeDayWords } from './dates.js'
 import { canEngage, engagementBlockedReason, FOLLOWS_UNKNOWN, likeCountWithLocal, needsOwnerEdge, needsViewerEdge } from './engagement.js'
 
 /** A person's entries this close together (minutes, same day) share a card. */
@@ -154,17 +178,28 @@ export function itemReading(item) {
   if (item.inputMethod === 'counter' && Number.isFinite(target) && target > 0) {
     return `${amountText(v, item.scale, '')} of ${target.toLocaleString()}`
   }
-  return amountText(v, item.scale, item.unit)
+  // A measured amount reads in the reader's units: someone's 5.23 km run is
+  // "3.25 mi" to a reader on imperial (D-25).
+  return measuredFigureStored(itemTracker(item), v) ?? amountText(v, item.scale, item.unit)
 }
 
-/** The note words an item carries, attached to its tracker on the card, or ''. */
+/**
+ * The note words an item carries, attached to its tracker on the card, or ''.
+ * A workout's is its row in its sport's words, from its public columns only
+ * ("10.2 km · 52:10 · 5:07 /km"), then the note.
+ */
 export function itemNote(item) {
   if (!item) return ''
   const note = String(item.note || '').trim()
   if (item.substrate === 'list') return [String(item.title || '').trim(), note].filter(Boolean).join(' · ')
+  const holder = item.substrate === 'dataset' ? itemTracker(item) : null
+  if (holder && isWorkout(holder)) {
+    const row = rowFigure(holder, { value: { fields: broadcastFields(holder, item.fields || []) } }) || ''
+    return [row, note].filter(Boolean).join(' · ')
+  }
   if (item.substrate === 'dataset') {
     const schema = Array.isArray(item.fieldSchema) ? item.fieldSchema : []
-    const row = schema.length ? rowWords(schema, item.fields || []) : ''
+    const row = schema.length ? rowWords(schema, item.fields || [], itemTracker(item)) : ''
     return [row, note].filter(Boolean).join(' · ')
   }
   return note
@@ -174,15 +209,23 @@ export function itemNote(item) {
  * A dataset row in words, as the check-in's workout card prints one: its
  * words first, then the plain figures joined with × ("5 × 5"), then the
  * figures with a unit: "Squat · 5 × 5 · 80 kg". '' without a schema.
+ * `holder` is the tracker the row belongs to (a feed item's is
+ * figureHelpers.js#itemTracker), so a measured column reads in the reader's
+ * units ("80.0 kg", "176.4 lb"); a measured column always has a unit, so it
+ * stays with the figures that carry one. Only the columns a broadcast
+ * surface may print (fieldPrivacy.js#fieldOnBroadcast: their own visibility
+ * public, never a tracker in a space): an unlisted or a private column is
+ * left out, whatever value the row holds for it.
  */
-export function rowWords(schema = [], fields = []) {
+export function rowWords(schema = [], fields = [], holder = null) {
   const byKey = {}
   for (const fv of fields || []) if (fv?.key) byKey[fv.key] = fv
   const words = []
   const plain = []
   const rest = []
   for (const f of schema || []) {
-    const text = fieldDisplay(f, byKey[f.key])
+    if (!f || !fieldOnBroadcast(holder, f)) continue
+    const text = fieldDisplay(f, byKey[f.key], holder)
     if (!text) continue
     if (f.type === 'text' || f.type === 'choice') words.push(text)
     else if (f.type === 'number' && !f.unit) plain.push(text)
@@ -478,12 +521,35 @@ export function offProfileWords(off = [], total = 0) {
 
 const colorOfItem = (item) => labelOf(item?.color) || 'grey'
 
+// A route's day in its name (dates.js#routeDayWords), still read from here.
+export { routeDayWords }
+
+/**
+ * The route a card draws: `{ polyline, color, label }` from the first item
+ * on it carrying a route (the lead first, then the newest), else null. An
+ * item's `route` is a public route's polyline already; one in a space is
+ * never drawn. The label is "Route of the run on Saturday, 10.2 km", the
+ * distance read only from a public distance column (left out otherwise).
+ */
+export function cardRoute(card, now = new Date()) {
+  const items = card?.items || []
+  const lead = card?.lead
+  const order = [lead, ...[...items].reverse().filter((i) => i !== lead)]
+  const it = order.find((i) => i && typeof i.route === 'string' && i.route && !isSpaceUri(i.uri) && !isSpaceUri(i.trackerUri))
+  if (!it) return null
+  const holder = itemTracker(it)
+  const distance = rowReading(holder, { value: { fields: broadcastFields(holder, it.fields || []) } })?.distanceText || ''
+  return { polyline: it.route, color: colorOfItem(it), label: routeLabel(holder, { day: routeDayWords(it.date, now), distance }) }
+}
+
 /**
  * What a card prints: `{ meta, chips: [{ id, text, color }], notes: [{ id,
- * tracker, color, text }], shown }`. `meta` is "Evening check-in · 20:12",
- * "Run · 20:12" (one tracker) or "20:12". Chips are in the order things were
- * logged, one per tracker (a tracker's timed sessions add up); `shown` is
- * false when nothing on the card is worth showing (only recorded misses).
+ * tracker, color, text }], shown, route? }`. `meta` is "Evening check-in ·
+ * 20:12", "Run · 20:12" (one tracker) or "20:12". Chips are in the order
+ * things were logged, one per tracker (a tracker's timed sessions add up);
+ * `shown` is false when nothing on the card is worth showing (only recorded
+ * misses). `route` (`cardRoute`) only when an item on it carries a public
+ * route.
  */
 export function cardWords(card, now = new Date()) {
   const chips = []
@@ -513,7 +579,8 @@ export function cardWords(card, now = new Date()) {
   let meta = when
   if (card?.occ) meta = `${card.occ.name} · ${when}`
   else if (out.length === 1 && chips[0]) meta = `${chips[0].name} · ${when}`
-  return { meta, chips: out, notes, shown: out.length > 0 || notes.length > 0 }
+  const route = cardRoute(card, now)
+  return { meta, chips: out, notes, shown: out.length > 0 || notes.length > 0, ...(route ? { route } : {}) }
 }
 
 /**
@@ -608,7 +675,8 @@ export function dailyTarget(tracker) {
 /**
  * Words the store knows about one of your items that the AppView row doesn't
  * carry: the tracker's colour, its engagement mode, a counter's daily target,
- * rating labels and a dataset's field schema. Returns a new item.
+ * rating labels, a dataset's field schema and a workout's mode and sport.
+ * Returns a new item.
  */
 export function decorateOwnItem(item, tracker, defaultEngagement = null) {
   if (!item) return item
@@ -624,6 +692,17 @@ export function decorateOwnItem(item, tracker, defaultEngagement = null) {
     out.ratingMin = Number.isFinite(Number(v.rating?.min)) ? Number(v.rating.min) : 1
   }
   if (!out.fieldSchema && Array.isArray(v.fields)) out.fieldSchema = v.fields
+  // A workout's mode and sport (P8.5), so its row reads in its sport's words.
+  if (v.entryMode === 'workout' && !out.entryMode) {
+    out.entryMode = 'workout'
+    if (!out.sport && v.sport) out.sport = v.sport
+  }
+  // A measured amount converts for each reader (D-24): an item the AppView
+  // row or the store built without them takes the tracker's.
+  if (!v.connection) {
+    if (!out.dimension && v.dimension) out.dimension = v.dimension
+    if (!out.unitOverride && v.unitOverride) out.unitOverride = v.unitOverride
+  }
   return out
 }
 

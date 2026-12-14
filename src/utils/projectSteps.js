@@ -103,7 +103,7 @@ export function stepNote(m, trackers = []) {
 export function stepsModel(project, ctx = {}) {
   const trackers = ctx.trackers || []
   // The store's moves read the same order (utils/project.js#stepsInOrder).
-  const rows = stepsInOrder(resolveMilestones(project, trackers, ctx.entriesByTracker || {}, ctx.now))
+  const rows = stepsInOrder(resolveMilestones(project, trackers, ctx.entriesByTracker || {}, ctx.now, { partsState: ctx.partsState }))
     .map((m) => ({
       ...m,
       note: stepNote(m, trackers),
@@ -138,7 +138,7 @@ export function finishByWords(project, now = new Date()) {
 export function paceLine(project, ctx = {}, now = new Date()) {
   const v = project?.value || {}
   if (!v.startDate || !v.targetDate) return ''
-  const p = projectProgress(project, ctx.trackers || [], ctx.entriesByTracker || {})
+  const p = projectProgress(project, ctx.trackers || [], ctx.entriesByTracker || {}, { partsState: ctx.partsState })
   if (!p.total || p.indeterminate || p.percent >= 1) return ''
   const pace = projectPace({ startDate: v.startDate, targetDate: v.targetDate, actualPct: p.percent, today: now })
   if (!pace.hasPace) return ''

@@ -362,6 +362,10 @@ export function findSessionConflicts(entriesByTracker) {
     const byStart = new Map()
     for (const e of list || []) {
       const v = e.value || {}
+      // Time sessions only: a game match and an imported workout row (P8.6:
+      // a form row, its `fields`) carry startedAt and endedAt too, and two of
+      // those sharing a start (a GPX and a FIT of one run) are no double stop.
+      if ((v.trackerKind && v.trackerKind !== 'time') || Array.isArray(v.fields)) continue
       // Only COMPLETED time sessions carry both startedAt and endedAt.
       if (!v.startedAt || !v.endedAt) continue
       const arr = byStart.get(v.startedAt) || []

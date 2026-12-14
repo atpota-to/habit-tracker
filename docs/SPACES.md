@@ -52,7 +52,7 @@ Both are declared as `"type": "space"` lexicons in `lexicons/`, which is also wh
 
 | Type | Key | What's in it |
 | --- | --- | --- |
-| `to.atpota.tracker.personal` | `self` | One private space per account: your trackers, entries and folders, off the firehose. |
+| `to.atpota.tracker.personal` | `self` | One private space per account: your trackers, entries and folders, off the firehose, the private parts of your public form rows, and the private parts of your areas (both below). |
 | `to.atpota.tracker.group` | TID | A space several people share. Trackers, entries, folders, comments, and a challenge plus its participants. |
 
 `SPACE_COLLECTIONS` in `src/constants/spaces.js` mirrors each declaration's
@@ -163,6 +163,627 @@ alpha. Settings → Private spaces (`/settings/spaces`) says which gate failed a
 offers Check again, except for gate 1, where only signing out and back in once
 the backend has it on will help.
 
+## Private fields (P8.3, D-26)
+
+A tracker in a space is private as a whole. A public form can also keep some
+of its columns private: a ride's heart rate beside its public distance. The
+rules are `src/utils/fieldPrivacy.js` (pure, frozen with `units.js`,
+`figures.js` and `trackerMetrics.js`, asserted by
+`scripts/check-private-fields.mjs`); the store only routes.
+
+### A column's visibility
+
+A form (dataset) column's `#field` may carry `visibility`: `public`,
+`unlisted` or `private` (knownValues, no default). Absent means public, the
+opposite of a tracker, whose absent visibility reads off your profile. Only
+form columns take it: a number or time tracker has one figure, which the
+tracker's own visibility covers, and the challenge's and game's copies of
+`#field` never carry it. A workout (D-28, P8.5: a form with `entryMode:
+workout`) is a form here too: each of its columns takes it the same way,
+heart rate included, and starts public like any column. The words are the
+tracker's (`FIELD_VISIBILITY_WORDS`): Public, Off your profile, A private
+space.
+
+- **Never more visible than its tracker** (`fieldVisibility`, the only copy of
+  the rule). On an unlisted tracker a public column reads off your profile; on
+  a tracker in a space every column is private already, so the control isn't
+  offered (`visibilityChoicesFor` returns `[]`).
+- **Off your profile** keeps the value in the public entry and out of this
+  app's broadcast surfaces: the Friends feeds and their cards, public profiles
+  and their tiles, Bluesky posts and OG cards. It hides nothing from anyone
+  who reads the record, and the settings say so (`FIELD_PRIVACY_NOTES.unlisted`).
+- **A private space** keeps the value out of every public record. It is
+  offered only where spaces work (the space store's `supported`, as New
+  tracker's Who can see it decides), and its card ends with
+  `SPACE_COPY.notEncrypted`. The column's name, unit, goal and metrics stay in
+  the public tracker record (`FIELD_PRIVACY_NOTES.private`); private
+  definitions could come later.
+- **The backstop.** `cleanFieldPrivacy(substrate, record, { inSpace })` runs
+  on every create and update and only ever deletes keys: a `public` or unknown
+  value (absent means public), any visibility on a tracker in a space, and any
+  on another substrate's columns.
+
+### The part
+
+A row with private values is two records with the same rkey:
+
+```
+at://{did}/to.atpota.tracker.entry/{rkey}
+    the public entry: the public and off-your-profile values
+at://{did}/space/to.atpota.tracker.personal/self/{did}/to.atpota.tracker.entryPart/{rkey}
+    its private part: the private values
+```
+
+The part (`lexicons/to.atpota.tracker.entryPart.json`, `PART_COLLECTION`,
+`TRACKER_COLLECTIONS.entryPart`) is `{ entry, tracker, fields, createdAt,
+updatedAt? }`: `entry` is the public entry's at:// URI, `tracker` the public
+tracker's, and `fields` the private values as the entry's `#fieldValue`
+items (at most 32). It lives only in the owner's personal space
+(`to.atpota.tracker.personal`, skey `self`). `SPACE_COLLECTIONS[personal]`
+and the personal declaration's `collections` end with it; the group
+declaration doesn't name it, so a part can't follow anything into a group
+space (`scripts/validate-lexicons.js` asserts both lists item for item).
+
+**The leak rule holds one way.** A private record may name a public one,
+never the reverse: the part names its entry and its tracker, and the entry
+never names its part (no URI, no flag, no count of private values).
+`partFor` refuses to build a part that would name a space record, and
+`isPartRow` ignores one that does, one kept outside a personal space, or one
+whose rkey isn't its entry's.
+
+**A workout's private route** (D-28, P8.6) is in the part too.
+A workout whose routes go to A private space (the dataset's `routes: {
+visibility: 'private' }`) keeps each imported row's route only in its
+part, as `route` (`to.atpota.tracker.entry#route`: `{ polyline }`, the
+simplified line, whole and untrimmed; never the full track), after
+`fields`. A part holding only a route writes `fields: []` (`fields` stays
+required). The entry carries no route at all, and nothing in it says the
+part has one. The key order is `{ $type, entry, tracker, fields, route?,
+createdAt, updatedAt? }` (`partFor(…, { route, prior })`: leaving `route`
+out keeps the prior part's, `route: null` drops it). A public route is the
+other way: in the entry, trimmed, and never in a part.
+
+### Writes
+
+`addRow`, `editRow` and `deleteRow` write every form row (the log sheet,
+History's edit, the check-in's workout card, Log the same again), and each
+splits the row by its columns' visibility at write time (`splitRow`): the
+entry gets the public and off-your-profile values, the part the private ones.
+A row with no private value writes no part, and a form with no private column
+writes exactly what it always did.
+
+- **Both ride the outbox, each keyed to its own repo, in one transaction.**
+  The entry's op is `did::to.atpota.tracker.entry::rkey`; the part's is
+  `did::<personal space>::to.atpota.tracker.entryPart::rkey`, so the two
+  coalesce apart and the drain sends the part through `com.atproto.space.*`.
+  Every writer of a row queues the entry's op and its part's op together
+  (`trackerStore#enqueueBatch`: one IndexedDB transaction): `addRow`,
+  `editRow`, `deleteRow`, an Undo or revert (`restoreEntry`),
+  `importWorkouts`, and `deleteTracker` for its entries and their parts. A
+  pass reads all of one write or none of it. An enqueue's read of what is
+  queued, the write it stamps from that read, a pass's snapshot of the
+  outbox and a refusal's decision (below) each run whole under one lock per
+  tab (`underOutboxLock`), so no pass takes an op between the read and the
+  write.
+  `privatePartSpace()` (exported from `trackerStore.js`) is where a part
+  goes: this account's personal space, or null where spaces don't work on
+  this device or the space hasn't been made. The store never makes it: a
+  Save in a tracker's settings or New tracker that makes a column private
+  calls `ensurePersonalSpace` first (NET; offline it says so and writes
+  nothing).
+- **Backstops at enqueue.** A part bound anywhere but the personal space is
+  refused, and so is a public entry carrying a private column's value its
+  stored entry didn't already hold ("A change that would have made private
+  space data public wasn’t saved."). The flush drops a queued part bound
+  anywhere else without sending it. A host that answers a space write with
+  a 501 (or `MethodNotImplemented`) is permanent too: no retry changes it, so
+  the op is dropped like a 4xx rather than holding every op queued behind it.
+  The form-row writers (`addRow`, `editRow`, `setEntryVisibility`,
+  `restoreEntry`) ask the backstop before they change anything on the
+  device: a refused write leaves the store's row and the snapshot as they
+  were, so a retry is measured against what is actually stored, and a
+  refused Undo or revert puts back the row as last stored instead.
+- **The part is sent after its entry, always.** It is queued after it (its
+  op's `ts` is later), and the drain enforces the order itself whatever
+  queued the ops (`trackerStore#drainOrder`): a part op (put or delete)
+  goes after every queued op on its public entry (the same rkey) and, for a
+  put, on the tracker it names, however old the part's op is (an edit or a
+  visibility flip that re-queues the entry leaves the part's op as it was).
+  The drain stops at a retried failure, so a part is never sent while its
+  entry's write is unsent.
+- **Which writes an entry op stands for: `since`.** Each entry (and
+  folder) op carries the stamp of the oldest write it stands for that no
+  pass has sent: its own, or, when it replaces a queued op under its key
+  that no pass in this tab has taken, the one that op carried (the outbox
+  coalesces, last write wins). It is stored with the op. An op replacing
+  one that may have been sent starts its own: one in a pass's snapshot
+  (`_sent`: the pass sends what it read, even when an edit replaces it
+  meanwhile), one whose request has left (`_tried`, kept when the pass
+  stops at a retried failure, since a 5xx, a timeout or a lost answer may
+  have landed; the ops after it, never sent, are taken off `_sent`), or one
+  this page didn't queue (`_queuedHere`: an op from before a relaunch or a
+  sign-out, or another tab's, whose sending this page can't know).
+- **A part op's versions.** Each part op carries `versions`, oldest
+  first, each `{ tag, type, record }`: what the part was to be beside each
+  write it rode with, its own type and record the newest. A version's tag
+  is the `since` of the entry op queued with it in the same transaction,
+  never one inherited from the part op it replaces, whose versions it
+  keeps. Tag 0 rides with nothing that can be refused: a part written
+  alone, or the part the host had when the op was first queued (the
+  writer's `base`, the part the store held; none for a new row). The list
+  keeps only what a refusal can still need: from the newest version tagged
+  0 or riding with a write this tab saw land, then the newest per write,
+  none of a write this tab saw refused (`pruneVersions`).
+- **A refused write never takes a private value with it.** When the
+  server turns an entry's put or delete down for good (a 4xx) and the
+  drain drops it, the host keeps the entry as it was, unless an earlier
+  attempt of that op landed (one that may have landed, below: an attempt
+  whose answer never came, or a send from before this page queued it). Its live part op is
+  read from the outbox (not the pass's snapshot) and decided
+  (`trackerStore#partDecision`):
+  - the versions tagged at or after the refused op's `since` rode with
+    refused writes and go, and so do those of a write this tab saw refused
+    while a newer one was queued (`_refusedSince`);
+  - unless the refused op may have landed (`mayHaveLanded`): one this
+    page didn't queue (`_queuedHere`, above), or one whose request got no
+    answer (`_ambiguous`: a retried failure, sent again and now refused).
+    An earlier attempt of it may be on the host, so the versions tagged
+    with its own `since` stay, counted as unsure (merged, below), only
+    later ones go, and its write is never counted as one seen refused;
+  - of what is left, the newest version tagged 0 or riding with a write
+    this tab saw land is what the part should be beside the host's entry.
+    A version after it rode with a write whose answer never came (a
+    retried failure, or any write from before a relaunch or a sign-out:
+    this tab knows nothing of it): it may have landed or not, so the part
+    sent keeps every value either way, the known version's fields with
+    each later put's over them (`mergePart`; an area's members the same),
+    a later delete skipped. That can leave a stale value in the part,
+    never lose one;
+  - the op is put back as that one version (tagged 0), deleted when
+    nothing is left to send or what is left is the part the host already
+    has, and left as it is when nothing changed; a rewritten op is sent in
+    the same pass when the pass holds it, else on the next;
+  - while a newer write of that entry is queued (an edit made while the
+    refused put was in flight), the pass neither sends nor changes its
+    part ops: the next pass sends them after that write, whose landing or
+    refusal decides them;
+  - the decision is written before the refused op is deleted, with
+    nothing returning between: a sign-out or a closed tab part-way leaves
+    the refused op queued, so it is sent again, refused again and decided
+    again, which changes nothing already decided;
+  - until a whole read, nothing is written from parts that may no longer
+    be the host's: the refusal clears `partsAt` (`folderPartsAt` for a
+    folder), so a row that doesn't carry its part can't move a private
+    value and an area whose part isn't held can't write one (Why an edit
+    can wait, below; the gate under Areas). A decision that rewrites the
+    part op to a put holds that record as the store's part (a row's
+    joined into the row: `holdSentPart`), so an Undo or a later edit
+    starts from what was sent; one that drops or rewrites the op marks the rkey
+    (`_partsDecidedAway`), so an edit that leaves the part as the store
+    holds it still queues it, until a load reads the parts. One that drops
+    a row's part op takes the part this device held for it (the refused
+    write's, which may lack a value that write moved into its entry) out of
+    the parts list (`unholdDroppedPart`): the row painted until the reload
+    keeps it joined, so an edit made before the reload sends the two
+    together, but the reload joins the host's entry with the parts it
+    reads, or, while they can't be read, with none, so nothing puts the
+    dropped part over the host's. A load whose reads came back before the
+    decision leaves it out too (`_partsDropped`, until a part op of that
+    rkey is queued or the parts are read whole). An area's part stays held:
+    its page reads only that copy.
+
+  The reload then shows the row as the host has it. A refused edit's new
+  private value is not put beside the old entry when this page queued
+  that edit and its first answer was the refusal; when it may have landed
+  (`mayHaveLanded`), the value is merged into the part sent (the merged
+  part below, an accepted cost). A refused delete never takes the part
+  from the entry still there. The accepted costs: a stale
+  part (a value moved public or cleared by a write whose answer never
+  came, kept in the part too); a merged one, column by column (a value
+  from a write that may not have landed can stand in the part beside the
+  host's entry); an orphan (a part whose entry never landed); and no hard
+  cap on a part op's `versions` (one more for each round whose answer
+  never came: a write sent with no answer, then an edit over it; and one
+  more for each relaunch or sign-in followed by an edit while the part op
+  is still queued, since the op that edit replaces wasn't queued by this
+  page). Three things can still lose a value: a second tab on the same
+  outbox whose pass took an op this page queued, whenever that pass ran
+  (its sends aren't in this page's `_sent`, `_tried` or `_ambiguous`, nor
+  under this page's lock, so this page reads that op as never sent: an
+  edit here over it carries its `since`, and its refusal here takes the
+  versions that rode with it); the part's own write refused for good (a
+  4xx on the space write, dropped as any 4xx is, and a put said by the
+  dropped-write toast); and an outbox the browser evicts (IndexedDB
+  cleared, storage pressure), which loses every write not yet sent,
+  private or not.
+- **Imports split the same way** (`trackerStore#importWorkouts`, P8.6):
+  each workout read from a GPX or FIT file is a form row with its own
+  deterministic rkey, split by `splitRow(tracker, fields, { route,
+  partWritable })`, which places a route in exactly one place: the entry
+  (`entryRoute`, Public and trimmed), the part (`partRoute`, private and
+  the part writable) or nowhere (`routeDropped`). Re-importing a workout
+  rewrites the same part, and a route already saved stays where it is
+  whatever the setting says now (in the entry, or in the part, put again
+  with it; never deleted); a held row whose part hasn't been read this
+  session gets no route and no part write. An import deletes only a part
+  the store holds (one its rewrite no longer needs), never one blind: a
+  part that may be on the host unread (a row not held here, the parts not
+  read this session) is left where it is, an orphan kept and ignored,
+  which joins the row again once it is read. An edit by hand never adds,
+  moves or re-trims a route.
+- **Edits re-split by the current visibility** (`resplitRow`): the part is
+  put when its values change and deleted when the edit leaves none (a part
+  holding a route is never deleted by an edit: when its last value goes
+  public, the part is put with `fields: []`, its route kept). A column
+  whose visibility changes applies to rows written from then on; a row
+  already written keeps its values where they are until it is edited.
+- **Why an edit can wait.** `state.partsAt` is when this session last read
+  the personal space's parts whole (ms), or null. It is never restored from
+  the snapshot, and a public entry write refused for good clears it until
+  the next whole read. An edit moves a private value only when the part is
+  writable: the personal space is known here, and either the row carries its
+  part or the parts were read whole this session. Otherwise (a cold start
+  before that read, or spaces off) `resplitRow(…, { writable: false })` keeps
+  every private value, and every key the part holds, exactly where it was,
+  and the private inputs are locked with their reason
+  (`privateInputLocks`). Without the wait, an edit made from the snapshot
+  could write a part over one it hadn't read, or leave one it didn't know of.
+
+### Reads and the owner's join
+
+The owner's `load()` reads the parts with the rest of the space data:
+`spaceService.loadSpaceBundle` reads `entryPart` only from a space whose type
+declares it (the personal space), and `trackerStore.mergeSpaceData` gathers
+them into `state.entryParts` (rows `{ uri, cid, rkey, space, value }`), as a
+list of their own and never through `loadSpaceEntriesByTracker` (a part's
+`tracker` names a public tracker, so grouping parts by it would replace that
+tracker's public rows). After
+the outbox overlay, which rebuilds a queued row from its public record alone,
+`joinEntryParts` joins each part to its entry by tracker and rkey, so the
+owner's screens, metrics, goals, exports and History read whole rows. A
+joined row keeps the merged values in `value.fields` and carries `part` (the
+part's row plus `entryFields`, the entry's own fields as stored); a row
+without one has no `part` key. Every write that re-puts a row, and every
+broadcast surface, starts from `publicValueOf(row)` or `unjoinRow(row)`,
+never from `row.value`.
+
+- A part whose entry is gone joins nothing, and is never deleted for it:
+  it stays in the personal space and in `state.entryParts`, read by
+  nothing (the owner's rule is never to lose a private value; an orphaned
+  part is private and harmless, and its entry may still come: another
+  device's Undo, or an entry write on its way). Deleting its tracker
+  removes it. A failed part read keeps the parts
+  the store held, never marks the load partial and never stamps `partsAt`.
+- A part read never counts toward a space's fail streak (`SPACE_FAIL_LIMIT`):
+  a part read that keeps failing (a declaration not yet republished, a grant
+  from before the collection) can't turn a one-off failure of the space's
+  trackers into an accepted absence, so that tracker is held and `loadedAt`
+  doesn't move.
+- A whole load (every tracker read, and the parts read this session) deletes
+  the parts whose tracker is gone (one deleted on a device where the
+  personal space couldn't be reached), and leaves them out of the store. A
+  tracker the host still lists counts as present, even while its delete is
+  queued here (that delete may yet be refused). A
+  partial load, or one whose part read failed, deletes none: a tracker not
+  read is never a tracker gone.
+- What the owner's goals may assume is `getPartsState()` (`{ read,
+  reachable }`, a stable frozen object, and `usePartsState()`): a goal over a
+  private column, a project step linked to one, and a tracker's Export and
+  Your data wait while the parts may still be read, and say what they leave
+  out where they can't be (`utils/project.js#goalPartsHold`).
+- `entryParts` and the joined rows are in the snapshot on the owner's device
+  only; `partsAt` is not.
+
+### Deletes
+
+Deleting a row deletes its part only when the store holds it (joined into
+the row, or in `state.entryParts`), and remembers it with the row, so Undo
+puts both back as they were stored. A part the store doesn't hold is never
+deleted blind, since Undo could put back only a part this device has seen:
+where spaces don't work here, before the parts are read whole this
+session, or for a part made on another device since, the part stays where
+it is, so an Undo (or a check-in's revert) finds it joined again. With no
+Undo it is an orphan (above), kept and read by nothing. Deleting a tracker
+deletes every part naming it, orphans included, and while the parts aren't
+read whole this session, a blind delete for each of its other rows.
+
+### Where spaces stop working
+
+On another device, a host without spaces, or with `ENABLE_SPACES` off,
+`privatePartSpace()` is null. A private column's input in the log sheet,
+History's edit and the workout card is then read only and still focusable,
+with "Kept in your private space, which isn’t available here." under it
+(`PRIVATE_LOCK_WORDS.unavailable`; an edit before the parts are read reads
+`.loading`, "…, which hasn’t loaded yet."), and the required check skips it.
+Its value is never written to the public entry: a new row logs the other
+columns, and a private value that reaches `addRow` anyway is left out with a
+toast naming the column ("Heart rate wasn’t saved: it’s kept in your private
+space, which isn’t available here."). In settings the column keeps A private
+space, marked unavailable here, so it never quietly reads public. A metric
+reading a private column says so on the tracker's page, with no figure, in
+the same words, and its line under the row in Trackers is left out
+(`privatePartsHold`: never a "nothing this week" over values it can't read,
+and never a wait that can't end).
+
+A workout's private routes follow the same rule (P8.6): where the part
+can't be written, an import saves **no route anywhere**, never a public one
+(`splitRow`'s `routeDropped: 'unavailable'`, `trackerStore#routeWriteState`
+`'unavailable'`), and says so where the route would have been saved: the
+import sheet, and settings' Routes, which keeps A private space marked
+unavailable with "Private spaces aren’t available here, so no route is
+saved on this device." Before the space has answered, the import waits
+("Waiting for your private space.") and writes nothing. The page draws no
+route it can't read (`routeHold`; a skeleton while the parts load, only for
+a tracker with an imported row).
+
+### What others and the AppView see
+
+Only the entry. Someone else opening the tracker reads its public and
+off-your-profile columns (`viewerRows`, which also drops a private column's
+old value from a row written before the column went private), and sees a
+metric's tile only when it reads no private input (`metricShownToOthers`). A
+broadcast surface prints only the columns whose own visibility is public,
+from the public value (`broadcastFields`, `broadcastValue`, `broadcastRows`;
+`fieldOnBroadcast`, `metricOnBroadcast`, `goalOnBroadcast`). A metric or a
+total is as private as its most private input (`metricVisibility`,
+`rollupVisibility`): it can't be hidden on its own while its inputs are
+public, since anyone can work it out. A challenge can't count a private
+column or a total over one (`challengeCountProblem`): such a tracker isn't
+offered to count, and one already counting stops, saying why. The consumer,
+SQL and AppView are unchanged: a part is never on the firehose. A private
+route is never drawn for anyone but the owner (`broadcastRoute` and
+`viewerRoute` read only the public entry), so it never reaches a feed card,
+Activity, a post, an OG card's URL or the AppView's `route` column
+(`sql/026_routes.sql`, a public route's polyline only).
+
+### Exports and MCP
+
+- **Exports.** Your data's JSON holds each entry as its public record and the
+  parts beside them in `entryParts`; a tracker's JSON lists its parts in
+  `parts` by rkey; a tracker's CSV has every column (the joined rows). A
+  workout's public routes are in its entries and its private ones in their
+  parts; a CSV carries no route. A workout with private routes and imported
+  rows holds Export JSON until the parts are read ("Export JSON waits for its
+  routes: …"), and where they can't be read here the note says the file is
+  without them; the CSV never waits on a route.
+- **MCP** (`mcp/`) reads and writes only the public repo. `list_trackers`
+  marks a private column (`visibility: private`, `loggable: false`; an
+  off-your-profile one `visibility: unlisted`, logged as usual), `log_row`
+  refuses a value for a private column with an error and writes nothing, and
+  `get_entries` returns only what the public entry holds, naming a dataset's
+  private columns in `privateFields`; a workout row's public route is its
+  `route` (the stored polyline), and a route kept in the part never is. Settings' Agent access instructions say
+  the same: leave a private column out.
+
+### Access control, not encryption
+
+A private column is exactly as private as a space and no more: the PDS and
+every app the owner signs in to read the part in the clear. Every surface
+offering A private space for a column shows `SPACE_COPY.notEncrypted`.
+
+### Deploy
+
+- Publish the personal declaration with `to.atpota.tracker.entryPart` in its
+  `collections` before any part is written.
+- A session whose authorization snapshotted the old collection list may need
+  a fresh sign-in (sign out and back in).
+- `backend/lib/config.js` needs no change: its `space:` grants name the space
+  types, not collections.
+
+What P8.3 leaves for later is under "What's deferred": photos on private
+entries. A workout's private route (P8.6) is the part's `route`, above.
+
+## Areas (P8.4, D-27)
+
+An area is a public `to.atpota.tracker.folder` with a page of its own: the
+UI says Area, the record and the code keep `folder`, and its `members` are
+its trackers and challenges in order. A public folder can never name a
+record kept in a space (the leak rule), so an area that holds trackers from
+your personal space keeps them in its **private part** there. A tracker in a
+group's space is never in an area, since neither record may name it, and a
+group's descriptor folder (its name, written into its space) is never an
+area.
+
+### The part
+
+```
+at://{did}/space/to.atpota.tracker.personal/self/{did}/to.atpota.tracker.folderPart/{rkey}
+```
+
+The part (`lexicons/to.atpota.tracker.folderPart.json`,
+`TRACKER_COLLECTIONS.folderPart`) is `{ folder, members, createdAt,
+updatedAt? }`: `folder` the public folder's at:// URI, and `members` the
+area's **whole** ordered member list (at most 1000, as the folder's), public
+and personal-space URIs together, since a private record may name a public
+one. Its rkey is the folder's (key `any`, as `entryPart`'s, though a
+folder's key is `tid`: an owner question, plan.md's Known gaps). It lives only
+in the owner's personal space: `SPACE_COLLECTIONS[personal]` and the
+personal declaration's `collections` end with it, after `entryPart`, and the
+group declaration doesn't list it (`validate-lexicons.js` checks the shape,
+both declarations, and that the folder lexicon has no field naming a part).
+**The folder never names its part.** `utils/areas.js#isFolderPartRow`
+ignores a part kept outside its folder owner's personal space, under another
+rkey, or naming anything but a public folder. The folder lexicon's schema is
+unchanged; its description gained two sentences (the app calls a folder an
+area; a public folder never lists a record kept in a space, and an area's
+private part names its folder, never the reverse), also an owner question.
+
+### The join
+
+`utils/areas.js#joinedOrder` and `areaMembers`: the part's order comes
+first, a public URI in it counting only while the folder still lists it (so
+a public member removed on a device that couldn't read the part stays
+removed) and a personal-space URI while it is listed at all; then the
+folder's other members, in the folder's order. With no part, the folder's
+order. Never a URI in any other space. A tracker that is gone leaves the
+order; a personal-space tracker the store doesn't hold keeps its slot,
+unseen, until this session has read the personal space's trackers whole (a
+failed read is never read as gone). A personal-space URI that an old public
+folder lists (one written before the leak rule) is read as the part's: where
+the part can be written (the gate's `'ready'`), a rename or any other edit
+of that area moves it into the part and writes the folder without it.
+Elsewhere an edit that would drop it is refused whole and said
+(`areas.js#privateUnsavedWords`: "Resting pulse wasn’t saved in the area:
+it’s kept in your private space, which hasn’t loaded yet."), so nothing is
+lost.
+
+**A reorder made where the part couldn't be read is lost where it can be.**
+There, an edit writes only the folder (below), so only the public members'
+order changes on the host; the copy this device holds follows it, but where
+the part is read, its own order wins.
+
+### Writes
+
+- **One split.** Every write of an area's members goes through
+  `trackerStore#setAreaMembers`' split (`createFolder`, `createArea`,
+  `seedArea`, `updateFolder` with `members`, `toggleFolderMember`, a
+  tracker's settings and New tracker choosing its areas, `deleteTracker`,
+  and first run). `utils/areas.js#splitMembers` cuts the order by
+  `privatePartSpace()`, the store's `canReference` for this record: the
+  folder gets the public subsequence; when any member is kept in the
+  personal space, the part gets the whole order, its own outbox op keyed
+  `did::<personal space>::to.atpota.tracker.folderPart::rkey`. A folder with
+  no private member is written exactly as a folder always was, and no part
+  is made.
+- **The part is deleted when no private member is left**, and only a part
+  the store holds: an edit never deletes a part this session didn't read.
+- **The gate** (`areaGateFor`, `areas.js#areaPartGate`). A part may be
+  written once it is held or the personal space's parts were read whole
+  this session (`'ready'`). Before that, while the personal space exists
+  (`'loading'`: a part written from what this device knows could clobber
+  another device's), and where there is no part space (`'unavailable'`), an
+  edit writes only the folder and leaves the part as it is, and a private
+  tracker added then is left out with a toast ("Resting pulse wasn’t saved
+  in the area: it’s kept in your private space, which hasn’t loaded yet.").
+  The page's Add offers personal-space trackers only while the gate is
+  `'ready'`. A new area (`createFolder`, `createArea`) never waits: a new
+  rkey has no part anywhere.
+- **Backstops at enqueue.** A public folder naming a space URI, and a part
+  that isn't its own folder's, in the personal space, naming nothing kept
+  anywhere else, are refused before anything changes ("A change that would
+  have made private space data public wasn’t saved."), and the drain drops
+  either if one is ever queued.
+- **The folder and its part in one transaction.** `createFolder`,
+  `writeArea` (every members write: `setAreaMembers`, `updateFolder`,
+  `toggleFolderMember`, `createArea`, `seedArea`), `deleteFolder` and
+  `restoreArea` queue the folder's op and the part's together
+  (`enqueueBatch`), the part's versions tagged with the folder op's `since`
+  as a row's are with its entry's (under Private fields). A part written
+  with no folder write (the public members unchanged: a private one added,
+  moved or removed) rides alone, tagged 0.
+- **The part is sent after its folder, always** (`trackerStore#drainOrder`):
+  a part op goes after every queued op on its folder (the same rkey),
+  whatever their stamps, and never while the folder's write keeps failing.
+  A folder write refused for good (a 4xx) decides its live part op as an
+  entry's does (`partDecision`, under Private fields): the versions riding
+  with refused writes go (never those riding with a folder op that may
+  have landed, one this page didn't queue or whose request got no answer:
+  those count as unsure), the newest one tagged 0 (the host's part, or one
+  written alone) or riding with a write this tab saw land is sent, with
+  the members of any later put whose write's answer never came added
+  after its own (never one dropped), nothing is decided while a newer
+  write of the folder is queued, and the decision is written before the
+  refused op leaves the outbox. The refusal clears `folderPartsAt`, so
+  until a whole read an area whose part isn't held is back at the gate's
+  `'loading'`. The reload shows the area as the host has
+  it, at worst with a stale member in its part; what can still lose a
+  member is the same as for a row (a second tab whose pass took a folder
+  op this page queued, the part's own write refused for good, an evicted
+  outbox).
+
+### Reads
+
+`spaceService.loadSpaceBundle` reads `folderPart` only from a space whose
+type declares it (the personal space), beside `entryPart` and never through
+the folder reader (a part is not a folder), and `trackerStore.mergeSpaceData`
+gathers the rows into `state.folderParts` (`{ uri, cid, rkey, space, value }`)
+and stamps `state.folderPartsAt` on a whole read. A failed part read keeps
+the parts held, never read as none. Where spaces work and there is no
+personal space, no part can exist, so the parts read whole as none.
+`folderParts` is in the snapshot on the owner's device only;
+`folderPartsAt` is not. The parts are never joined into `folders`:
+`areaMembersOf(folder)` joins an area's two records when a screen asks.
+
+**Before the parts are read**, a private tracker an area holds isn't drawn
+yet. The words go by what the personal space's trackers are, not by the
+gate: while the personal space can be reached and its trackers weren't read
+whole this session (`getAreaPartsState`: `reachable && !privateRead`), the
+area page says, under its members, how many it set aside ("1 private
+tracker hasn’t loaded yet."), and Trackers grouped by area says the same
+under an area that holds nothing else (where "Nothing in it yet." would
+go). The line is counted (`areas.js#areaPrivateWords`), so the head's count
+and the line add up to what the area holds. An edit before the parts are
+read (the gate's `'loading'`) leaves the part alone.
+
+### Deletes and the sweep
+
+Deleting an area deletes its part only where the gate is `'ready'`: the
+part held, else, once the parts were read whole this session, a blind
+delete (a part that isn't there is no failure). Before the parts are read
+(`'loading'`) no part delete is queued, since Undo couldn't put back a part
+this device hasn't seen; this session's sweep keeps that part (the area
+was deleted here, `_areasDeletedHere`), so the area its Undo brings back
+joins it again, and a whole load in a later session, or on another device,
+sweeps it (below) once its folder is gone. Where spaces don't work (`'unavailable'`) only the
+copy this device holds is dropped, and Undo puts it back here, never
+queued. Undo (`restoreArea`) puts the folder back under the key its delete
+was queued with, and re-puts a held part, under its delete's key, where the
+personal space can be written. Deleting a tracker kept in the personal
+space takes it out of every area whose part lists it (`areasContaining`),
+and deleting a challenge, or leaving someone else's, takes it out of every
+area that holds it (`trackerStore#dropFromAreas`). After a whole load, a
+part whose folder is gone (a folder deleted on another device:
+`areas.js#partsOfGoneFolders`) is deleted, once a session. A folder the
+host still lists counts as present, even while its delete is queued here
+(that delete may yet be refused), and the part of an area deleted in this
+session with no part delete queued is left out of this session's sweep. A known gap: an
+area deleted where its part isn't read yet keeps the part, and another
+device's whole load meanwhile may sweep it, so an Undo after that brings
+the area back with its public members only (its private trackers would
+need adding again; the trackers themselves are untouched).
+
+### Where spaces stop working
+
+On another device, a host without spaces, or with `ENABLE_SPACES` off,
+`privatePartSpace()` is null and no space tracker is loaded, so none is
+offered to an area, and a personal-space tracker's settings say "Your
+private space isn’t available here, so this tracker can’t join an area."
+The store **keeps the parts it already held**, so an area there shows its
+public members and one counted line, "1 private tracker isn’t available
+here." (`areas.js#areaPrivateWords`; on Trackers grouped by area, under an
+area that holds nothing else). Edits there write only the folder and never
+the part on the host, but the part copy this device holds follows the
+edit's order (never queued, its stamps kept), so a move shows here. A load
+that reads the part replaces the copy, and there the part's order wins; the
+part's next writer, where it can be read, reconciles by the join rule.
+
+### What others and the AppView see
+
+Only the folder. Someone else's folder permalink opens their profile (no
+page for others' areas yet), and signed out a folder's address is the
+sign-in (D-22). The consumer, SQL, AppView and MCP server are unchanged: a
+part is never on the firehose. XP counts folders, never a part. Your data's
+JSON holds the folders as their public records and the parts beside them in
+`folderParts`.
+
+### Access control, not encryption
+
+An area's private trackers are exactly as private as a space and no more:
+the PDS and every app the owner signs in to read the part in the clear. The
+area page names them once under its members ("Resting pulse is kept in your
+private space. The area’s name is in the public record.") and follows the
+line with `SPACE_COPY.notEncrypted`. The area's name and description stay
+in the public record.
+
+### Deploy
+
+- Republish the personal declaration with `to.atpota.tracker.folderPart` in
+  its `collections` before an area can hold private trackers. Until then a
+  part write is refused (the store drops it, says a change wasn't saved and
+  reloads) and its read fails (the parts held stay, never read as none).
+- `backend/lib/config.js` needs no change: its `space:` grants name the
+  space types, not collections.
+
 ## What's deferred
 
 - **Charts of private trackers.** A chart on a board is a `dashboard.widget`,
@@ -179,7 +800,12 @@ the backend has it on will help.
   Part of the leak rule: until space blobs exist, the log sheet offers no
   photos on a journal entry or a dataset row whose tracker is in a space and
   says so in one line (`utils/journal.js#SPACE_PHOTOS`) beside the
-  not-encrypted sentence.
+  not-encrypted sentence. A private part (P8.3) carries no photos either: a
+  public form's row keeps its photos on the public entry, as before.
+- **Routes on a tracker in a space** (P8.6, D-28). A workout's private
+  route is in its row's part (Private fields, above); a workout kept in a
+  space offers no routes yet (`workout.js#cleanRoutes` drops them), though
+  a space entry is off the firehose already.
 - **Cross-space search, feeds and notifications.** All of them are AppView
   features, and the AppView cannot see permissioned data.
 - **Leveling/XP from space activity.** `trackerapp_levels` sums indexed

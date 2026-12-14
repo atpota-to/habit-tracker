@@ -10,6 +10,13 @@
 // `title?`, `config`). Both live in the public repo, so a chart naming a
 // tracker in a private space would publish it (the sameRepo rule): refused,
 // with the reason.
+//
+// A measured amount or column (D-24, P8.1) prints its figures in its reader's
+// units through the figures adapter (utils/figures.js); a chart's values, its
+// bounds and its goal stay record numbers (the base unit), so only the words
+// change with the Units setting. A shared board's words are its sharer's.
+// A workout's moving time (D-28, P8.5) prints as a duration ("10h 02m"), as
+// its metric tiles do, never as seconds.
 
 import { CHARTABLE, NO_ENTRIES, capBars, cellTint, computeStat, datasetSources, projectSeries, sourceOf, widgetConfig, widgetModel } from './charts.js'
 import { dailyItemCounts, localKey, maxValue, withinRange } from './analytics.js'
@@ -19,6 +26,9 @@ import { loggedPeriodCount, successCount } from './metrics.js'
 import { sameRepo } from './spaceUri.js'
 import { formatNum } from './format.js'
 import { formatDurationPadded } from './duration.js'
+import { measuredFigure } from './figures.js'
+import { fieldVisibility, goalReadsPrivate, rollupVisibility } from './fieldPrivacy.js'
+import { isMovingField, movingUnitSeconds } from './workout.js'
 
 /** The default board's value in the Board Select: every tracker, as built (P4.2). */
 export const DEFAULT_BOARD = ''
@@ -434,6 +444,24 @@ const NOTE = {
 }
 
 /** The figure a non-figure chart leads with: a streak for a streak goal, an average for a rating or a measure, else the total. */
+/**
+ * Does a chart's figure read a value a row keeps in its private part (D-26,
+ * P8.3)? Its source (a form's `config.basis` and `fieldKey`,
+ * charts.js#projectSeries) is a private column or a total over one, or it
+ * leads with how often the goal was met (`leadStat` 'rate') while the goal
+ * reads one. A count of rows, and the goal's line (its target is in the
+ * tracker record), read none. false for a missing widget or tracker.
+ */
+export function widgetReadsPrivate(widget, tracker) {
+  if (!widget || !tracker) return false
+  const type = widget.value?.type || 'line'
+  const cfg = widget.value?.config || {}
+  const basis = cfg.basis || 'count'
+  if (basis === 'field' && cfg.fieldKey && fieldVisibility(tracker, cfg.fieldKey) === 'private') return true
+  if (basis === 'rollup' && cfg.fieldKey && rollupVisibility(tracker, cfg.fieldKey).visibility === 'private') return true
+  return leadStat(tracker, type, cfg) === 'rate' && goalReadsPrivate(tracker)
+}
+
 export function leadStat(tracker, type, cfg = {}) {
   if (type === 'stat') return cfg.stat || 'total'
   const substrate = substrateOf(tracker)
@@ -448,6 +476,15 @@ export function leadStat(tracker, type, cfg = {}) {
     return 'current'
   }
   return 'total'
+}
+
+// Seconds per charted unit when a chart reads a workout's moving time
+// (workout.js#isMovingField: whole seconds, or another client's minutes or
+// hours, workout.js#movingUnitSeconds), else null.
+function movingSeconds(tracker, cfg = {}) {
+  if (substrateOf(tracker) !== 'dataset' || (cfg.basis || 'count') !== 'field' || !cfg.fieldKey) return null
+  const field = (tracker?.value?.fields || []).find((f) => f?.key === cfg.fieldKey)
+  return isMovingField(tracker, field) ? movingUnitSeconds(field) : null
 }
 
 // TrendLine draws its points 10% in from the top and bottom (ui/charts/TrendLine).
@@ -524,18 +561,24 @@ export function widgetTile(widget, tracker, entries = NO_ENTRIES, now = new Date
   }
   const substrate = substrateOf(tracker)
   const isTime = substrate === 'time'
-  const fmt = isTime ? formatDurationPadded : formatNum
-  const unitOf = (u) => (isTime ? '' : u || '')
+  // A workout's moving time (D-28, P8.5) reads as a duration, as a time
+  // tracker's and its metric tiles do ("10h 02m"), never as seconds.
+  const perSecond = movingSeconds(tracker, cfg)
+  const asDuration = perSecond != null ? (v) => formatDurationPadded(Math.round(v * perSecond)) : null
+  const unitOf = (u) => (isTime || asDuration ? '' : u || '')
 
   // The lead figure, over the chart's own range (a figure chart reads all time).
   const raw = entries || NO_ENTRIES
   const projected = projectSeries(substrate, raw, tracker, cfg)
+  // A measured series reads in its reader's units at its unit's places ("5.23"); its `unit` is theirs ("km").
+  const measure = projected.measure
+  const fmt = measure ? (v) => measuredFigure(tracker, v, { ...measure, bare: true }) : isTime ? formatDurationPadded : asDuration || formatNum
   const range = type === 'stat' || type === 'distribution' ? 0 : Number(cfg.rangeDays) || 0
   const pts = withinRange(projected.entries, range, now)
   const streakEntries = isTime ? dailyItemCounts(raw) : projected.entries
   const stat = leadStat(tracker, type, cfg)
-  // An average reads to one decimal ("3.3"), a total as logged.
-  const statFmt = stat === 'average' && !isTime ? (v) => formatNum(Math.round(v * 10) / 10) : fmt
+  // An average reads to one decimal ("3.3"), a total as logged; a measured one at its unit's places.
+  const statFmt = stat === 'average' && !isTime && !measure && !asDuration ? (v) => formatNum(Math.round(v * 10) / 10) : fmt
   // How often the goal was met is the goal engine's, per period, never a count of days with anything logged.
   const head = stat === 'rate' ? rateFigure(tracker, raw, now) : computeStat(stat, pts, projected.scale, unitOf(projected.unit), tracker, statFmt, streakEntries, now)
   const scope = RANGE_WORD(range)
@@ -548,7 +591,8 @@ export function widgetTile(widget, tracker, entries = NO_ENTRIES, now = new Date
   const b = m.body
   // A rate is a percentage on any tracker, a time one too.
   const unit = stat === 'rate' ? head.unit : unitOf(head.unit)
-  const withUnit = (v) => `${fmt(v)}${unit ? ` ${unit}` : ''}`
+  // A chart's figure in words; a measured one always with its reader's unit ("5.23 km"), whatever the lead.
+  const withUnit = measure ? (v) => measuredFigure(tracker, v, measure) : (v) => `${fmt(v)}${unit ? ` ${unit}` : ''}`
   let chart = null
   let alt = ''
   let meta = ''
@@ -583,8 +627,10 @@ export function widgetTile(widget, tracker, entries = NO_ENTRIES, now = new Date
     const values = rows.map((x) => (x.empty || !(x.value > 0) ? null : x.value))
     const top = Math.max(b.goal || 0, ...values.map((v) => v || 0), 1e-9)
     chart = { kind: 'bars', values, max: top, goalTop: b.goal != null ? barGoalTop(b.goal, top) : null, labels: rows.map((x) => x.label) }
+    // A count of entries is a count, never a measured figure.
+    const barWords = (measure || asDuration) && cfg.aggregation === 'count' ? (v) => formatNum(v) : withUnit
     alt = `${EACH[b.period] || 'Each week'}, ${AGGREGATIONS.find((a) => a.value === (cfg.aggregation || 'sum'))?.label.toLowerCase() || 'total'}: ${rows
-      .map((x, i) => `${x.label} ${values[i] == null ? 'nothing' : withUnit(values[i])}`)
+      .map((x, i) => `${x.label} ${values[i] == null ? 'nothing' : barWords(values[i])}`)
       .join(', ')}${b.goal != null ? `. Goal ${withUnit(b.goal)}` : ''}`
     meta = EACH[b.period] || 'Each week'
     wide = true

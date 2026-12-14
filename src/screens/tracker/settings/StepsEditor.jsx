@@ -8,7 +8,7 @@
 // rule): `space` is the project's space, or null for the public repo.
 import { useRef, useState } from 'react'
 import { Button, Field, IconButton, Icons, Menu } from '../../../ui'
-import { useTrackers } from '../../../state/trackerStore.js'
+import { usePartsState, useTrackers } from '../../../state/trackerStore.js'
 import { pushToast } from '../../../state/toastStore.js'
 import { generateRkey } from '../../../utils/tid.js'
 import { resolveMilestones } from '../../../utils/project.js'
@@ -37,6 +37,8 @@ export { MAX_STEPS }
  */
 export default function StepsEditor({ steps = [], onChange, space = null }) {
   const { trackers, entriesByTracker } = useTrackers()
+  // A link to a goal over a private column waits for the parts (D-26), as the page's step does.
+  const partsState = usePartsState()
   const boxRef = useRef(null)
   const latest = useRef(steps)
   latest.current = steps
@@ -45,7 +47,7 @@ export default function StepsEditor({ steps = [], onChange, space = null }) {
   const [said, setSaid] = useState('')
   const candidates = linkCandidates(trackers, { space })
   // A linked row's line, worked out as the page would ("Linked to Run, 14.1 of 20 km").
-  const notes = new Map(resolveMilestones({ value: { milestones: steps } }, trackers, entriesByTracker).map((m) => [m.id, m.linked ? stepNote(m, trackers) : '']))
+  const notes = new Map(resolveMilestones({ value: { milestones: steps } }, trackers, entriesByTracker, undefined, { partsState }).map((m) => [m.id, m.linked ? stepNote(m, trackers) : '']))
 
   const focusAt = (i) =>
     requestAnimationFrame(() => {

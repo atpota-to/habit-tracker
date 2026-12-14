@@ -40,7 +40,10 @@ const dark = (uri) => !supabase || !uri || isSpaceUri(uri)
 /**
  * A public challenge's board: the view's rows `[{ participant_did,
  * participant_handle, total, days_logged, rank_by }]` as stored (scaled
- * integers for a number challenge). Empty while dark or on an error.
+ * integers for a number challenge). For a measured template (D-24, sql/025)
+ * `total` is a base-unit integer at the dimension's scale (metres at scale
+ * 3…): the view converts nothing, and leaves out a participant whose tracker
+ * measures something else. Empty while dark or on an error.
  */
 export async function loadChallengeStandings(uri, { limit = 200 } = {}) {
   if (dark(uri)) return { rows: [], answered: false, failed: false }

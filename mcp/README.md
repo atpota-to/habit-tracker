@@ -4,27 +4,32 @@ An [MCP](https://modelcontextprotocol.io) server that lets an AI agent log and
 read your habit / goal / metric trackers. It writes `to.atpota.tracker.*` records
 **directly to your own AT Protocol repo**: the tracker web app isn't in the loop.
 
-It uses the same entry rkeys and scaled-integer values as the app. A number
-datapoint upserts onto the app's own record for that day (one per tracker per
-day, no duplicates); time sessions, list entries and dataset rows append with
-fresh TID rkeys, many a day, and nothing is overwritten.
+It uses the same entry rkeys and scaled-integer values as the app and, for a
+tracker that measures a distance, weight and so on (D-24), the same base units.
+A number datapoint upserts onto the app's own record for that day (one per
+tracker per day, no duplicates); time sessions, list entries and dataset rows
+append with fresh TID rkeys, many a day, and nothing is overwritten.
 
 ## Tools
 
 | Tool | What it does |
 | --- | --- |
 | `whoami` | The authenticated identity (DID + handle), the server's "today" and its timezone. |
-| `list_trackers` | Your number, time, list and dataset trackers with AT-URIs, input methods, units, goal type, categories, vocabulary, dataset fields and a value hint. Game and project trackers aren't listed. `include_archived` adds archived ones. |
-| `log` | Upsert a number tracker's datapoint for a day. A yes/no tracker defaults to `1` (done); other number trackers take a real number. Re-logging the same day overwrites it. Omit `date` for today. |
+| `list_trackers` | Your number, time, list and dataset trackers with AT-URIs, input methods, units, goal type, categories, vocabulary, dataset fields and a value hint. A tracker or number field that measures also shows its `dimension` and the `units` it accepts (a tracker also its owner's pinned `ownerUnit`); its `unit` and `scale` are the base it stores. A dataset field kept in your private space shows `visibility: private` and `loggable: false`; one kept off your profile shows `visibility: unlisted` (logged as usual). A workout (a dataset with `entryMode: workout`) shows its `entryMode` and `sport` (`run`, `ride`, `swim`, `walk`, `hike`, `row`), and its `moving` field shows `unit: s`. Game and project trackers aren't listed. `include_archived` adds archived ones. |
+| `log` | Upsert a number tracker's datapoint for a day. A yes/no tracker defaults to `1` (done); other number trackers take a real number. A tracker that measures needs `unit` too (any of its units: `5` with `mi`), converted to its base unit; a free-text tracker refuses a unit that isn't its own. Re-logging the same day overwrites it. Omit `date` for today. |
 | `log_session` | Append a session to a time tracker: `minutes` (ending now, or starting at `startedAt` when given) or `startedAt` + `endedAt`, with an optional `category` (it must be one of the tracker's categories when it has any). Stored as whole seconds, on the day it started. |
 | `log_note` | Append a text entry (with an optional `title`) to a list tracker. |
-| `log_row` | Append a row to a dataset tracker: one value per field, by the field's `key` (`value` for numbers, ratings, durations and yes/no, `text`, or `choice`). |
-| `get_entries` | Recent entries for a tracker (unscaled), newest first: up to `limit` (default 30, at most 365), optionally `since` a date. |
+| `log_row` | Append a row to a dataset tracker: one value per field, by the field's `key` (`value` for numbers, ratings, durations and yes/no, `text`, or `choice`). A number field that measures takes `unit` as `log` does. On a workout, `distance` and `elevation` take a `unit` (`10.2` with `km`), and `moving` is the moving time in whole seconds (`3130` for 52:10), never converted: a unit other than `s` is refused. A private field is refused and nothing is written: leave it out and log it in the app. |
+| `get_entries` | Recent entries for a tracker (unscaled), newest first: up to `limit` (default 30, at most 365), optionally `since` a date. A measured tracker's or field's values are in its base unit (metres, grams…), named in `unit`. Only what the public entry holds, never the values a private field keeps in your private space; a dataset with private fields names them in `privateFields`. A workout row with a public route carries it as `route`: Google’s encoded polyline (precision 5) with its first and last 500 m already cut off; a route kept in your private space is never returned. |
 | `clear_day` | Delete a number tracker's datapoint for a date. |
 
 `log`, `log_session`, `log_note` and `log_row` refuse an archived tracker, and
 `log` refuses an auto-tracked (connected) one, whose entries the app manages.
 `clear_day` checks neither. A new entry takes its tracker's visibility.
+
+`src/units.js` is a copy of the app's `src/utils/units.js` (each dimension's
+base unit, stored scale and units, and every unit's conversion): keep the two
+equal.
 
 ## Auth: use an app password
 
@@ -116,6 +121,9 @@ confidential OAuth client in `backend/` that this could build on.
 - Records are world-readable on the AT Protocol firehose. `unlisted` keeps a
   tracker off this app's social surfaces but is **not** encryption.
 - Trackers kept in a space aren't seen: the server reads only your public repo.
+  Nor can it read or write your personal space, where the app keeps a private
+  dataset field's values apart from the public entry, so it never logs or
+  returns them.
 - Dates are local civil dates (`YYYY-MM-DD`). Date-less logs use the server's
   configured timezone: set `TRACKER_TIMEZONE` (or pass an explicit `date`) so
   "today" matches your day.

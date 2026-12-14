@@ -26,6 +26,49 @@
 //     and hand-made ones have one producer. Nothing in the app calls
 //     `buildPresetFields` now; it stays as the reference check-tracker-models
 //     compares `presetFields` against.
+//   - Units (D-24, D-25, P8.1): an amount's draft may measure:
+//     `config.dimension` (a units.DIMENSIONS id; absent = Something else)
+//     and `config.unitPick` (the unit its owner types and reads, always set
+//     with a dimension). A form column's draft row holds `dimension` and
+//     `unitPick` the same way. The free-text `unit` and `scale` are kept,
+//     hidden, while it measures. `buildFields` (and `dataset.serializeFields`
+//     for a column) is the only place a pick becomes record fields
+//     (`units.measureFields`); quick picks are typed in the pick and stored in
+//     the base unit. A free-text draft never gains a key.
+//   - Metrics (D-26, P8.2): a settings draft holds the tracker's `metrics`
+//     (trackerForm.draftFromTracker; edited through utils/metricForm.js).
+//     `buildFields` writes them for a number (any input method, so a
+//     hand-made yes or no's can still be removed), time or dataset tracker,
+//     through `trackerMetrics.cleanMetrics` (keeping another client's
+//     unknown basis, and a broken one: a save never silently drops one); a
+//     blank name saves as the name it offered (`suggestedLabel`). None, or
+//     none left, writes no `metrics` key (never `metrics: []`). New tracker's
+//     drafts, presets and first-run seeds never carry the key, so what they
+//     create is unchanged (EMPTY_DRAFT has no `metrics`), except a workout
+//     preset's (below).
+//   - Workouts (D-28, P8.5): a form's draft may hold `config.entryMode`
+//     ('workout') and `config.sport`; `buildFields` writes them, after
+//     `inputMethod`, only for a workout (a plain form's record is what it
+//     was), and a stored sport this app doesn't know rides through a save.
+//     A workout preset (constants/onboardingPresets.js) becomes a draft
+//     with its mode, sport, columns and its sport's default `metrics`. The
+//     read-backs say a workout's distance goal in its sport's units (a
+//     swim's "5,000 m a week").
+//   - Private fields (D-26, P8.3): a form column's draft row may hold
+//     `visibility` ('unlisted' or 'private'; absent is public), set by its
+//     Who can see it (trackerForm.withColumnVisibility). `buildFields`
+//     writes it for a form outside a space (`dataset.serializeFields`'s
+//     `withVisibility`: never 'public', never on a game's round fields, never
+//     with `draft.space` set, where every column is private already).
+//     Presets, first-run seeds and pasted specs never carry visibility, so
+//     what they create is unchanged.
+//   - Routes (D-28, P8.6): a workout's settings draft may hold
+//     `config.routes` ({ visibility: 'public' | 'private' }; absent is
+//     off), set by its Routes choice (trackerForm.setRoutes). `buildFields`
+//     writes it last, after `metrics`, only for a workout with routes on
+//     outside a space (routes are not offered there). New tracker's drafts,
+//     presets and first-run seeds never carry it, so what they create is
+//     unchanged.
 
 import { INPUT_METHODS, INPUT_METHOD_META, PRESET_CATALOG, isConnectable } from '../constants/kinds.js'
 import { cleanConnection } from './connection.js'
@@ -35,9 +78,13 @@ import { fromStored, toStored } from './scale.js'
 import { formatNum } from './format.js'
 import { formatDurationPadded } from './duration.js'
 import { labelName, labelOf } from './labels.js'
-import { NUMERIC_FIELD_TYPES, serializeFields, serializeRollups } from './dataset.js'
+import { NUMERIC_FIELD_TYPES, serializeFields, serializeRollups, inferRollupDimension } from './dataset.js'
 import { goalLine } from './goalText.js'
 import { utf8Len } from './richtext.js'
+import * as U from './units.js'
+import { presetBaseStored, presetPickedUnit } from '../constants/onboardingPresets.js'
+import { cleanMetrics, suggestedLabel } from './trackerMetrics.js'
+import { ROUTE_VISIBILITIES } from './workout.js'
 
 /**
  * A fresh draft. `config` holds the per-kind settings as the editors keep
@@ -73,23 +120,39 @@ export function emptyPreset(id = generateRkey()) {
   return { id, label: '', value: '', op: 'set' }
 }
 
-/** Stored presets (scaled ints) → editable rows (real-valued strings). */
-export function deserializePresets(presets, scale = 0) {
+// A measured pick's figure: stored (base unit, the dimension's scale) ↔ the
+// REAL figure in the picked unit, at full precision, so a pick nobody edits
+// comes back to the same integer. `measured` is `{ measure, unit }`.
+const pickFromStored = (stored, scale, measured) =>
+  measured ? U.storedToDisplay(stored, measured.measure, { unit: measured.unit }) : fromStored(stored, scale)
+const pickToStored = (real, scale, measured) =>
+  measured ? U.displayToStored(real, measured.measure, { unit: measured.unit }) : toStored(real, scale)
+
+/**
+ * Stored presets (scaled ints) → editable rows (real-valued strings). A
+ * measured tracker's picks pass `measured` (`{ measure, unit }`: its
+ * units.measureOfSpec and the unit its owner types in) and read in that unit.
+ */
+export function deserializePresets(presets, scale = 0, measured = null) {
   return (presets || []).map((p) => ({
     id: p.id || generateRkey(),
     label: p.label || '',
-    value: p.value == null ? '' : String(fromStored(p.value, scale)),
+    value: p.value == null ? '' : String(pickFromStored(p.value, scale, measured)),
     op: p.op === 'add' ? 'add' : 'set',
     note: p.note,
   }))
 }
 
-/** Editable rows → stored presets (scaled ints), rows without a figure dropped; undefined when none. */
-export function serializePresets(rows, scale = 0) {
+/**
+ * Editable rows → stored presets (scaled ints), rows without a figure
+ * dropped; undefined when none. With `measured`, a figure typed in its unit
+ * is stored in the base unit. A label is never rewritten (D-25).
+ */
+export function serializePresets(rows, scale = 0, measured = null) {
   const out = (rows || [])
     .filter((r) => String(r.value).trim() !== '' && Number.isFinite(Number(r.value)))
     .map((r) => {
-      const p = { id: r.id || generateRkey(), value: toStored(Number(r.value), scale), op: r.op === 'add' ? 'add' : 'set' }
+      const p = { id: r.id || generateRkey(), value: pickToStored(Number(r.value), scale, measured), op: r.op === 'add' ? 'add' : 'set' }
       if (r.label && r.label.trim()) p.label = r.label.trim()
       if (r.note && r.note.trim()) p.note = r.note.trim()
       return p
@@ -205,13 +268,27 @@ export const cleanChoices = cleanCategories
 
 /* ---- the fields ------------------------------------------------------------ */
 
+// A draft amount's measure, or null: `{ dim, pick, measure }`, the pick its
+// owner's unit (their `system`'s when none is set or it isn't one of the
+// dimension's). Never while the draft counts another app's records.
+function draftMeasure(draft, system = U.viewerSystem()) {
+  const c = draft?.config || {}
+  if (draft?.substrate !== 'number' || draft?.inputMethod !== 'value' || draft?.connection) return null
+  if (!U.isDimension(c.dimension)) return null
+  const dim = c.dimension
+  const pinned = U.isUnitOf(c.unitPick, dim) ? c.unitPick : null
+  const pick = pinned || U.DIMENSIONS[dim][system === 'imperial' ? 'imperial' : 'metric']
+  return { dim, pinned, pick, measure: U.measureOfSpec({ dimension: dim }) }
+}
+
 /**
  * The draft → the tracker record's fields for `createTracker(substrate,
  * fields, { space })`: the shared fields, the input method, the per-kind
  * config and the goal. Datetimes are full ISO and every figure is a scaled
- * integer. `now` dates a project's start and a connection's `connectedAt`.
+ * integer. `now` dates a project's start and a connection's `connectedAt`;
+ * `system` is the owner's (what a measured pick is a pin against).
  */
-export function buildFields(draft, { now = new Date() } = {}) {
+export function buildFields(draft, { now = new Date(), system = U.viewerSystem() } = {}) {
   const { substrate, inputMethod } = draft
   const config = draft.config || {}
   const scale = clamp6(config.scale)
@@ -249,10 +326,18 @@ export function buildFields(draft, { now = new Date() } = {}) {
       const presets = serializePresets(config.presets, 0)
       if (presets) base.presets = presets
     } else if (inputMethod === 'value') {
-      if ((config.unit || '').trim()) base.unit = config.unit.trim()
-      base.scale = scale
-      const presets = serializePresets(config.presets, scale)
-      if (presets) base.presets = presets
+      const m = draftMeasure(draft, system)
+      if (m) {
+        // Measured: the dimension, the base unit and scale, the owner's pin.
+        Object.assign(base, U.measureFields(m.dim, m.pinned, system))
+        const presets = serializePresets(config.presets, U.DIMENSIONS[m.dim].scale, { measure: m.measure, unit: m.pick })
+        if (presets) base.presets = presets
+      } else {
+        if ((config.unit || '').trim()) base.unit = config.unit.trim()
+        base.scale = scale
+        const presets = serializePresets(config.presets, scale)
+        if (presets) base.presets = presets
+      }
     } else if (inputMethod === 'rating') {
       base.scale = 0
       const r = cleanRating(config.rating)
@@ -266,10 +351,17 @@ export function buildFields(draft, { now = new Date() } = {}) {
       if (vocab.length) base.vocabulary = vocab
     }
   } else if (substrate === 'dataset') {
-    const fields = serializeFields(config.fields || [])
+    // A workout (D-28): its mode and its sport, fixed keys a plain form never gains.
+    if (config.entryMode === 'workout') {
+      base.entryMode = 'workout'
+      const sport = typeof config.sport === 'string' ? config.sport.trim() : ''
+      if (/^[a-z][a-z0-9-]{0,31}$/.test(sport)) base.sport = sport
+    }
+    // A column's Who can see it (P8.3), never in a space: every column is private there already.
+    const fields = serializeFields(config.fields || [], { system, withVisibility: !draft.space })
     base.fields = fields
     const numericKeys = fields.filter((f) => NUMERIC_FIELD_TYPES.includes(f.type)).map((f) => f.key)
-    const rollups = serializeRollups(config.rollups || [], numericKeys)
+    const rollups = serializeRollups(config.rollups || [], numericKeys, fields)
     if (rollups) base.rollups = rollups
   } else if (substrate === 'game') {
     base.format = config.format === 'solo' ? 'solo' : 'versus'
@@ -290,7 +382,27 @@ export function buildFields(draft, { now = new Date() } = {}) {
   }
 
   if (draft.goal && draft.goal.type) base.goal = draft.goal
+  const metrics = draftMetrics(draft, base)
+  if (metrics.length) base.metrics = metrics
+  // A workout's routes (D-28, P8.6), last: only once turned on, never in a space.
+  if (base.entryMode === 'workout' && !draft.space && draft.visibility !== 'space') {
+    const rv = config.routes?.visibility
+    if (ROUTE_VISIBILITIES.includes(rv)) base.routes = { visibility: rv }
+  }
   return base
+}
+
+// The substrates whose records carry metrics (trackerMetrics.METRIC_SUBSTRATES).
+const METRIC_SUBSTRATES = new Set(['number', 'time', 'dataset'])
+
+// A settings draft's metrics as the record takes them (cleanMetrics, unknown
+// bases kept), a blank name filled with the one it offered over the fields
+// just built; [] for none, or a substrate that doesn't carry them.
+function draftMetrics(draft, base) {
+  if (!METRIC_SUBSTRATES.has(draft.substrate) || !Array.isArray(draft.metrics) || !draft.metrics.length) return []
+  const spec = { substrate: draft.substrate, value: base }
+  const filled = draft.metrics.map((m) => (m && typeof m === 'object' && !Array.isArray(m) && !String(m.label ?? '').trim() ? { ...m, label: suggestedLabel(spec, m) } : m))
+  return cleanMetrics(filled, { keepUnknown: true })
 }
 
 /**
@@ -422,18 +534,56 @@ export function pickPreset(d, p) {
 
 /**
  * Start counting a collection: the draft becomes a number amount (unless it
- * already is a number) with a default connection to fill in.
+ * already is a number) with a default connection to fill in. A connected
+ * tracker never measures (its figures are in the source's own units), so a
+ * dimension and its pick are dropped, and a goal stored in the base unit
+ * moves to the free precision, reading the same figure in the unit it was
+ * read in (trackerForm.js#pickKind un-measures first, so this is the net).
  */
+const GOAL_FIGURES = ['targetValue', 'min', 'max', 'startValue']
 export function withConnection(d) {
   const base = d.substrate === 'number' ? d : applyPreset(d, presetFor('number', 'value'))
-  return { ...base, connection: d.connection || { metric: 'count', dateField: 'createdAt' } }
+  const out = { ...base, connection: d.connection || { metric: 'count', dateField: 'createdAt' } }
+  const c = base.config
+  if (c && ('dimension' in c || 'unitPick' in c)) {
+    const { dimension, unitPick, ...rest } = c
+    out.config = rest
+    if (U.isDimension(dimension)) {
+      const pick = U.isUnitOf(unitPick, dimension) ? unitPick : U.pickedUnit({ dimension }, U.viewerSystem())
+      const measure = U.measureOfSpec({ dimension })
+      if (!String(rest.unit || '').trim()) rest.unit = pick
+      const to = clamp6(rest.scale ?? U.decimalsFor(pick))
+      rest.scale = to
+      const g = base.goal
+      if (g?.type && g.basis !== 'count') {
+        const goal = { ...g }
+        for (const k of GOAL_FIGURES) {
+          if (g[k] == null || !Number.isFinite(Number(g[k]))) continue
+          goal[k] = toStored(U.storedToDisplay(Number(g[k]), measure, { unit: pick }), to)
+        }
+        out.goal = goal
+      }
+    }
+  }
+  return out
+}
+
+// A stored measured column → its draft row's measure: the dimension, the
+// unit its owner reads (their pin, else their system's), the typed unit blank
+// and the step that unit's places (both hidden while it measures).
+function measuredRow(row, field, system) {
+  if (!field || (field.type && field.type !== 'number') || !U.isDimension(field.dimension)) return row
+  const pick = U.pickedUnit(field, system)
+  return { ...row, dimension: field.dimension, unitPick: pick, unit: '', scale: U.decimalsFor(pick) }
 }
 
 /**
  * A parsed spec (`spec.js#parseSpec`) → an editable draft: figures back to
  * real-valued strings, columns back to editor rows. null without a substrate.
+ * A spec that measures (`measures:`, a column's `measures`) becomes a
+ * measured draft in its owner's unit (their pin, else their `system`'s).
  */
-export function draftFromSpec(res) {
+export function draftFromSpec(res, { system = U.viewerSystem() } = {}) {
   const v = res?.value
   if (!v?.substrate) return null
   const substrate = v.substrate
@@ -441,17 +591,29 @@ export function draftFromSpec(res) {
   const inputMethod = v.inputMethod && methods.includes(v.inputMethod) ? v.inputMethod : methods[0] || null
   const c = v.config || {}
   const scale = clamp6(c.scale)
+  const measures = substrate === 'number' && inputMethod === 'value' && !c.connection && U.isDimension(c.dimension)
 
   const config = {}
-  if (c.unit) config.unit = c.unit
-  if (scale) config.scale = scale
+  if (measures) {
+    const pick = U.pickedUnit({ dimension: c.dimension, unitOverride: c.unitOverride }, system)
+    config.dimension = c.dimension
+    config.unitPick = pick
+    if (U.decimalsFor(pick)) config.scale = U.decimalsFor(pick)
+  } else {
+    if (c.unit) config.unit = c.unit
+    if (scale) config.scale = scale
+  }
   if (c.rating) config.rating = { ...c.rating, labels: c.rating.labels || [] }
   if (c.categories) config.categories = c.categories
   if (c.vocabulary) config.vocabulary = c.vocabulary
-  if (c.presets) config.presets = deserializePresets(c.presets, scale)
+  if (c.presets) {
+    config.presets = measures
+      ? deserializePresets(c.presets, U.DIMENSIONS[c.dimension].scale, { measure: U.measureOfSpec({ dimension: c.dimension }), unit: config.unitPick })
+      : deserializePresets(c.presets, scale)
+  }
   if (c.entry?.step != null) config.step = Math.max(1, Math.round(fromStored(c.entry.step, scale)))
   if (substrate === 'dataset') {
-    config.fields = toDraftRoundFields(c.fields || [])
+    config.fields = toDraftRoundFields(c.fields || []).map((row, i) => measuredRow(row, (c.fields || [])[i], system))
     config.rollups = (c.rollups || []).map((r) => ({ id: generateRkey(), key: r.key || '', label: r.label || '', expr: r.expr || '' }))
   }
   if (substrate === 'game') {
@@ -480,16 +642,22 @@ export function draftFromSpec(res) {
 
 /** A pasted spec read back as `[key, value]` pairs, for the person to check. */
 export function specReadBack(d) {
-  const scale = clamp6(d.config?.scale)
+  const m = draftMeasure(d)
+  const scale = m ? U.DIMENSIONS[m.dim].scale : clamp6(d.config?.scale)
   const unit = (d.config?.unit || '').trim()
   const method = INPUT_METHOD_META[d.inputMethod]?.label
   const out = [
     ['name', d.name || 'Unnamed'],
     ['kind', `${d.substrate}${method ? ` · ${method.toLowerCase()}` : ''}`],
   ]
-  if (unit || scale) out.push(['unit', `${unit || 'none'}${scale ? ` · step ${1 / 10 ** scale}` : ''}`])
-  const presets = serializePresets(d.config?.presets, scale)
-  if (presets) out.push(['quick picks', presets.map((p) => formatNum(fromStored(p.value, scale))).join(' · ')])
+  if (m) out.push(['unit', `${m.pick} · ${U.DIMENSIONS[m.dim].label.toLowerCase()}`])
+  else if (unit || scale) out.push(['unit', `${unit || 'none'}${scale ? ` · step ${1 / 10 ** scale}` : ''}`])
+  const measured = m ? { measure: m.measure, unit: m.pick } : null
+  const presets = serializePresets(d.config?.presets, scale, measured)
+  if (presets) {
+    const fig = (p) => (m ? U.formatStoredMeasure(p.value, m.measure, { unit: m.pick, trim: true, bare: true }) : formatNum(fromStored(p.value, scale)))
+    out.push(['quick picks', presets.map(fig).join(' · ')])
+  }
   if ((d.config?.categories || []).length) out.push(['categories', d.config.categories.join(' · ')])
   if ((d.config?.vocabulary || []).length) out.push(['choices', d.config.vocabulary.join(' · ')])
   const columns = serializeFields(d.config?.fields || [])
@@ -509,7 +677,9 @@ export function specReadBack(d) {
 // dueInDays }`) → the stored #goal, as `buildPresetFields` builds it: the
 // target scaled into the record's units (a count target stays a whole
 // number), a deadline `dueInDays` from `now` as a full ISO datetime.
-function presetGoal(g, scale, now) {
+// `storeTarget` turns a REAL target into the stored integer (a measuring
+// preset's converts its metric figure to the base unit first).
+function presetGoal(g, scale, now, storeTarget = (x) => toStored(x, scale)) {
   if (!g || !g.type) return undefined
   if (g.type === 'streak') {
     const cadence = { frequency: g.frequency || 'daily' }
@@ -521,11 +691,37 @@ function presetGoal(g, scale, now) {
     const basis = g.basis || 'value'
     const goal = { type: 'reach', basis, aggregation: g.aggregation || 'sum', direction: g.direction || 'increase' }
     if (g.key) goal.key = g.key
-    if (g.targetValue != null) goal.targetValue = basis === 'count' ? Math.round(g.targetValue) : toStored(g.targetValue, scale)
+    if (g.targetValue != null) goal.targetValue = basis === 'count' ? Math.round(g.targetValue) : storeTarget(g.targetValue)
     if (g.dueInDays) goal.deadline = new Date(now.getTime() + g.dueInDays * 86400000).toISOString()
     return goal
   }
   return undefined
+}
+
+// A measuring preset's REAL figure in its metric `unit` → the same figure in
+// `pick`, at full precision (never through rounded display text).
+const presetInPick = (real, spec, pick) => U.toDisplay(U.toBase(real, U.isUnitOf(spec.unit, spec.dimension) ? spec.unit : U.DIMENSIONS[spec.dimension].metric), pick)
+
+// A measuring dataset goal's stored target: on a measured column its base
+// unit at the dimension's scale, on a measured rollup its base unit at scale
+// 0 (goals.js reads a rollup's target at 0), from the goal's metric `unit`.
+function datasetGoalStore(p, fields) {
+  const g = p.goal
+  if (!g || (g.basis !== 'field' && g.basis !== 'rollup')) return null
+  let dim = null
+  let scale = 0
+  if (g.basis === 'field') {
+    const col = (p.fields || []).find((f) => f && f.key === g.key)
+    if (!col || (col.type && col.type !== 'number') || !U.isDimension(col.dimension)) return null
+    dim = col.dimension
+    scale = U.DIMENSIONS[dim].scale
+  } else {
+    const r = (p.rollups || []).find((x) => x && x.key === g.key)
+    dim = r ? inferRollupDimension(r.expr, fields) : null
+    if (!dim) return null
+  }
+  const unit = U.isUnitOf(g.unit, dim) ? g.unit : U.DIMENSIONS[dim].metric
+  return (x) => Math.round(U.toBase(x, unit) * 10 ** scale)
 }
 
 /**
@@ -534,17 +730,38 @@ function presetGoal(g, scale, now) {
  * it is serialized by `buildFields` like a tracker made by hand. A list or a
  * game reach counts entries (`basis: 'count'`); a dataset goal's target is
  * scaled by the bound column's `scale`; a game's result defaults to derived.
+ * A measuring preset (`dimension`) starts measured in its owner's unit (its
+ * metric unit on metric, the counterpart on imperial): its quick picks read
+ * in that unit, its target and a measuring column's goal are stored in the
+ * base unit, and its labels stay as written.
  *
  * @param {object} p  a preset (`getPreset(id)`)
- * @param {{ now?: Date }} [opts]  dates a goal deadline
+ * @param {{ now?: Date, system?: string }} [opts]  dates a goal deadline; the owner's system
  */
-export function draftFromPreset(p, { now = new Date() } = {}) {
+export function draftFromPreset(p, { now = new Date(), system = U.viewerSystem() } = {}) {
   if (!p?.substrate) return null
   const substrate = p.substrate
-  const scale = substrate === 'number' && p.inputMethod !== 'rating' ? clamp6(Math.trunc(Number(p.scale) || 0)) : 0
+  const measures = substrate === 'number' && p.inputMethod === 'value' && !p.connection && U.isDimension(p.dimension)
+  const scale = substrate === 'number' && p.inputMethod !== 'rating' && !measures ? clamp6(Math.trunc(Number(p.scale) || 0)) : 0
   const config = {}
   let inputMethod = p.inputMethod || null
-  if (substrate === 'number') {
+  let storeTarget
+  if (measures) {
+    const pick = presetPickedUnit(p, system)
+    config.dimension = p.dimension
+    config.unitPick = pick
+    if (U.decimalsFor(pick)) config.scale = U.decimalsFor(pick)
+    if (Array.isArray(p.presets) && p.presets.length) {
+      config.presets = p.presets.map((q) => ({
+        id: q.id || generateRkey(),
+        label: q.label || '',
+        value: q.value == null ? '' : String(presetInPick(q.value, p, pick)),
+        op: q.op === 'add' ? 'add' : 'set',
+        note: q.note,
+      }))
+    }
+    storeTarget = (x) => presetBaseStored(x, p)
+  } else if (substrate === 'number') {
     if (p.unit) config.unit = p.unit
     if (scale) config.scale = scale
     if (p.inputMethod === 'rating' && p.rating) config.rating = { min: p.rating.min ?? 1, max: p.rating.max ?? 5, labels: p.rating.labels || [] }
@@ -557,8 +774,19 @@ export function draftFromPreset(p, { now = new Date() } = {}) {
     if (Array.isArray(p.vocabulary) && p.vocabulary.length) config.vocabulary = p.vocabulary
   } else if (substrate === 'dataset') {
     inputMethod = 'form'
-    config.fields = toDraftRoundFields(p.fields || [])
+    // A workout preset (D-28): its mode and sport ride the config, as a game's entryMode does.
+    if (p.entryMode === 'workout') {
+      config.entryMode = 'workout'
+      if (p.sport) config.sport = p.sport
+    }
+    config.fields = toDraftRoundFields(p.fields || []).map((row, i) => {
+      const col = (p.fields || [])[i]
+      if (!col || (col.type && col.type !== 'number') || !U.isDimension(col.dimension)) return row
+      const pick = presetPickedUnit(col, system)
+      return { ...row, dimension: col.dimension, unitPick: pick, unit: '', scale: U.decimalsFor(pick) }
+    })
     config.rollups = (p.rollups || []).map((r) => ({ id: generateRkey(), key: r.key || '', label: r.label || '', expr: r.expr || '' }))
+    storeTarget = datasetGoalStore(p, p.fields || []) || undefined
   } else if (substrate === 'game') {
     inputMethod = 'scorecard'
     config.format = p.format === 'solo' ? 'solo' : 'versus'
@@ -573,7 +801,7 @@ export function draftFromPreset(p, { now = new Date() } = {}) {
   }
 
   const goalScale = substrate === 'number' ? scale : substrate === 'dataset' ? clamp6(Math.trunc(Number(p.goal?.scale) || 0)) : 0
-  let goal = substrate === 'project' ? undefined : presetGoal(p.goal, goalScale, now)
+  let goal = substrate === 'project' ? undefined : presetGoal(p.goal, goalScale, now, storeTarget)
   if (goal && goal.type === 'reach' && (substrate === 'list' || substrate === 'game')) goal = { ...goal, basis: 'count' }
 
   return {
@@ -588,6 +816,8 @@ export function draftFromPreset(p, { now = new Date() } = {}) {
     config,
     connection: substrate === 'number' && p.connection ? p.connection : null,
     goal: goal || null,
+    // Only a preset that carries metrics (a workout's defaults) gains the key.
+    ...(Array.isArray(p.metrics) && p.metrics.length ? { metrics: p.metrics.map((m) => ({ ...m })) } : {}),
   }
 }
 
@@ -596,11 +826,11 @@ export function draftFromPreset(p, { now = new Date() } = {}) {
  * `buildFields(draftFromPreset(p))`. What `buildPresetFields` wrote, with two
  * defaults now explicit (a yes-or-no stores `scale: 0`, a manual step
  * `done: false`) and the list limits applied. Visibility is left to
- * `createTracker` (the account default), as before.
+ * `createTracker` (the account default), as before. `system` is the owner's.
  */
-export function presetFields(p, { now = new Date() } = {}) {
-  const d = draftFromPreset(p, { now })
-  return d ? buildFields(d, { now }) : null
+export function presetFields(p, { now = new Date(), system = U.viewerSystem() } = {}) {
+  const d = draftFromPreset(p, { now, system })
+  return d ? buildFields(d, { now, system }) : null
 }
 
 /* ---- read-backs ------------------------------------------------------------ */
@@ -643,11 +873,59 @@ export function previewPace(goal, scale = 0, unit = '', substrate = '') {
   return { pace: per, label }
 }
 
-// A goal figure in its substrate's words: a time target is seconds, read as a duration.
+// What a draft goal's figures measure, or null: `{ measure, unit, scale }`,
+// the unit its owner reads and the scale the goal is stored at (an amount's
+// and a column's at the dimension's, a rollup's at 0).
+function measuredGoal(draft, system = U.viewerSystem()) {
+  const m = draftMeasure(draft, system)
+  if (m) return { measure: m.measure, unit: m.pick, scale: U.DIMENSIONS[m.dim].scale }
+  const g = draft?.goal
+  if (draft?.substrate !== 'dataset' || !g) return null
+  const rows = draft.config?.fields || []
+  if (g.basis === 'field') {
+    const row = rows.find((r) => r && (String(r.key || '').trim() || slugOf(r.label)) === g.key)
+    if (!row || (row.type && row.type !== 'number') || !U.isDimension(row.dimension)) return null
+    // A workout's distance (D-28) reads in its sport's units (a swim's
+    // metres or yards), its owner's pin winning: the record's own reading.
+    if (draft.config?.entryMode === 'workout') {
+      const holder = { entryMode: 'workout', sport: draft.config.sport, fields: serializeFields(rows, { system }) }
+      const measure = U.measureOf(holder, g.key)
+      if (measure) return { measure, unit: U.displayUnit(measure, { owner: true, system }), scale: measure.scale }
+    }
+    const unit = U.isUnitOf(row.unitPick, row.dimension) ? row.unitPick : U.DIMENSIONS[row.dimension][system === 'imperial' ? 'imperial' : 'metric']
+    return { measure: U.measureOfSpec({ dimension: row.dimension }), unit, scale: U.DIMENSIONS[row.dimension].scale }
+  }
+  if (g.basis === 'rollup') {
+    const r = (draft.config?.rollups || []).find((x) => x && (String(x.key || '').trim() || slugOf(x.label)) === g.key)
+    const dim = r ? inferRollupDimension(r.expr, rows) : null
+    if (!dim) return null
+    return { measure: U.measureOfSpec({ dimension: dim }), unit: U.DIMENSIONS[dim][system === 'imperial' ? 'imperial' : 'metric'], scale: 0 }
+  }
+  return null
+}
+
+const slugOf = (s) =>
+  String(s || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 64)
+
+// A goal figure in its substrate's words: a time target is seconds, read as a
+// duration; a measured one in its owner's unit, trimmed ("100", "62.14").
 function goalFigure(draft, value) {
   if (draft.substrate === 'time') return formatDurationPadded(value)
+  const mg = measuredGoal(draft)
+  if (mg) return U.formatMeasure(fromStored(value, mg.scale), mg.measure, { unit: mg.unit, trim: true, bare: true })
   const scale = draft.substrate === 'number' ? clamp6(draft.config?.scale) : 0
   return formatNum(fromStored(value, scale))
+}
+
+// The unit a draft's read-backs name: a measured amount's pick, else the typed unit.
+function draftUnit(draft) {
+  const m = draftMeasure(draft)
+  return m ? m.pick : (draft.config?.unit || '').trim()
 }
 
 // A target counts only once it is a real, positive figure.
@@ -662,7 +940,7 @@ export function summaryLine(draft, { substrateLabel = '' } = {}) {
   const parts = []
   if (draft.name?.trim()) parts.push(draft.name.trim())
   else if (substrateLabel) parts.push(substrateLabel)
-  const unit = (draft.config?.unit || '').trim()
+  const unit = draftUnit(draft)
   if (unit) parts.push(unit)
   const lab = labelOf(draft.color)
   if (lab) parts.push(labelName(lab))
@@ -690,7 +968,8 @@ export function summaryLine(draft, { substrateLabel = '' } = {}) {
  * "No goal yet".
  */
 export function previewReading(draft) {
-  const unit = (draft.config?.unit || '').trim()
+  const mg = measuredGoal(draft)
+  const unit = mg ? mg.unit : draftUnit(draft)
   const g = draft.goal
   if (!g?.type) return 'No goal yet'
   if (g.type === 'streak') {

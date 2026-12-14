@@ -1,3 +1,4 @@
+import { useRef } from 'react'
 import LinkOrButton from './LinkOrButton.jsx'
 import { labelAttr } from './labels.js'
 import s from './TrackerRow.module.css'
@@ -31,6 +32,17 @@ import useJustDone from './useJustDone.js'
  *                second way in for a pointer: it leaves the tab order and
  *                the accessibility tree, so the page is one stop, the row.
  *   as         the root element, "li" (default) or "div"
+ *   details    { lines: [{ key, label, text, target? }], more? }: small
+ *              read-only lines under the row (a tracker's metrics, D-26 B),
+ *              each its label, its figure and an optional target ("This
+ *              month 47.6 km", "Longest day 12.1 km · at least 10 km"), then
+ *              `more` ("and 2 more") when lines are folded. A static list
+ *              outside the link and the action: no focus stop and no new
+ *              control (the lines are read as a plain list). A pointer's tap on the lines opens
+ *              the row as a tap on its name does (the link's own click, so a
+ *              router link navigates and onOpen runs), unless it ends a text
+ *              selection there. Left out (or no lines), the row is exactly
+ *              the one-line row.
  *
  * The name and the subtitle take up to two lines each before an ellipsis,
  * so a narrow phone (320px) still shows the reading.
@@ -45,9 +57,11 @@ export default function TrackerRow({
   linkAs: LinkAs,
   onOpen,
   action,
+  details,
   className,
   ...rest
 }) {
+  const openRef = useRef(null)
   const body = (
     <>
       <span className={s.icon} aria-hidden="true">
@@ -60,10 +74,11 @@ export default function TrackerRow({
     </>
   )
 
+  const opens = href !== undefined || !!onOpen
   let main
-  if (href !== undefined || onOpen) {
+  if (opens) {
     main = (
-      <LinkOrButton className={s.open} href={href} linkAs={LinkAs} onClick={onOpen}>
+      <LinkOrButton ref={openRef} className={s.open} href={href} linkAs={LinkAs} onClick={onOpen}>
         {body}
       </LinkOrButton>
     )
@@ -122,10 +137,42 @@ export default function TrackerRow({
     }
   }
 
+  const lines = details?.lines?.length ? details.lines : null
+
+  // The lines are a pointer's way in too, with no stop of their own: a tap
+  // there is the open target's click, its modifier keys kept (a Cmd or Ctrl
+  // click opens a new tab, as on the name). Not when the tap ends a text
+  // selection in the lines, or the row has no open target.
+  const openFromLines = (e) => {
+    const el = openRef.current
+    if (!el || e.defaultPrevented) return
+    const sel = window.getSelection?.()
+    if (sel && !sel.isCollapsed && e.currentTarget.contains(sel.anchorNode)) return
+    const { ctrlKey, metaKey, shiftKey, altKey } = e
+    el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window, ctrlKey, metaKey, shiftKey, altKey }))
+  }
+
   return (
-    <Tag className={[s.row, className].filter(Boolean).join(' ')} data-label={labelAttr(color, 'TrackerRow')} {...rest}>
+    <Tag
+      className={[s.row, className].filter(Boolean).join(' ')}
+      data-label={labelAttr(color, 'TrackerRow')}
+      data-details={lines ? '' : undefined}
+      {...rest}
+    >
       {main}
       {actionEl}
+      {lines && (
+        <ul role="list" className={s.details} onClick={opens ? openFromLines : undefined}>
+          {lines.map((line) => (
+            <li key={line.key}>
+              <span className={s.lineLabel}>{line.label}</span>{' '}
+              <span className={s.lineFigure}>{line.text}</span>
+              {line.target && <span className={s.lineTarget}>{` · ${line.target}`}</span>}
+            </li>
+          ))}
+          {details.more && <li className={s.lineMore}>{details.more}</li>}
+        </ul>
+      )}
     </Tag>
   )
 }

@@ -43,6 +43,13 @@
   box-shadow: inset 0 0 0 2px var(--ink);
 }
 
+/* An error already draws the focus ring's 2px, so a field in error that has
+   keyboard focus adds the focus outline: which field has focus always shows. */
+.box.invalid:has(:focus-visible) {
+  outline: var(--focus-w) solid var(--focus);
+  outline-offset: var(--focus-offset);
+}
+
 .input {
   flex: 1;
   min-width: 0;

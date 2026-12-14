@@ -134,8 +134,11 @@ export default function NewTracker() {
   const last = step === 'who' || onePage
   const blocker = onePage ? (!c.draft.substrate ? 'Pick what it tracks to continue' : c.blocker) : last ? c.blocker : stepBlocker(step, c.draft)
   const whyId = `${titleId}-why`
-  // While Next or Create is held for want of a kind, the message describes the kinds.
+  // While Next or Create is held for want of a kind, the message describes the kinds;
+  // for want of a workout's sport (D-28), the sports.
   const kindProps = { 'data-kind-grid': '', 'aria-describedby': tried && blocker && !c.draft.substrate ? whyId : undefined }
+  const noSport = kindOf(c.draft) === 'workout' && !String(c.draft.config?.sport || '').trim()
+  const sportProps = { 'aria-describedby': tried && blocker && noSport ? whyId : undefined }
   const name = (c.draft.name || '').trim()
   const primaryWords = last ? (name ? `Create ${name}` : 'Create it') : NEXT_WORDS[step]
 
@@ -146,6 +149,9 @@ export default function NewTracker() {
       if (!c.draft.substrate) {
         // Nothing chosen yet: focus goes to the first kind.
         requestAnimationFrame(() => formRef.current?.querySelector('[data-kind-grid] input[type="radio"]')?.focus())
+      } else if (noSport && (step === 'kind' || onePage)) {
+        // A workout with no sport yet: focus goes to the first sport.
+        requestAnimationFrame(() => formRef.current?.querySelector('[data-sport-grid] input[type="radio"]')?.focus())
       } else if (step === 'details' || onePage) {
         // From another app asks where it counts from first (createBlocker):
         // focus goes to that group, or to the field it shows an error on.
@@ -217,14 +223,14 @@ export default function NewTracker() {
               {TITLES[step]}
             </h1>
             {step === 'goal' && <p className={s.lede}>Optional. You can change it any time.</p>}
-            {step === 'kind' && <KindStep c={c} kindProps={kindProps} onIdea={(d) => {
+            {step === 'kind' && <KindStep c={c} kindProps={kindProps} sportProps={sportProps} onIdea={(d) => {
               c.setDraft(d)
               go('details')
             }} />}
             {step === 'details' && <DetailsStep c={c} isMobile={isMobile} nameRef={nameRef} tried={tried} onPreview={setAutoFacts} />}
             {step === 'goal' && <GoalStep c={c} />}
             {step === 'who' && <WhoStep c={c} />}
-            {onePage && <OnePage c={c} isMobile={isMobile} tried={tried} onPreview={setAutoFacts} kindProps={kindProps} />}
+            {onePage && <OnePage c={c} isMobile={isMobile} tried={tried} onPreview={setAutoFacts} kindProps={kindProps} sportProps={sportProps} />}
             <div className={s.phoneOnly}>{onePageLink}</div>
           </div>
           <div className={s.foot}>

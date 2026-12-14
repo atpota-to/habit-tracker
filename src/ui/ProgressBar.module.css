@@ -27,6 +27,14 @@
   --ring: none;
 }
 
+/* On a Tile, whose background is the tint the 'label' track is drawn in:
+   the soft mark as the track, the mark as the bar (3:1 on the tint). */
+.root[data-tone='tint'] {
+  --track: var(--l-soft);
+  --bar: var(--l-mark);
+  --ring: none;
+}
+
 .fill {
   display: block;
   height: 100%;

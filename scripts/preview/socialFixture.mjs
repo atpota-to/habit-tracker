@@ -57,6 +57,26 @@
 // Nothing is dated after `now`: a record whose createdAt (or a session's
 // endedAt, an occurrence's finishedAt) is later is left out, and so is what
 // hangs off it, so `--now 2026-10-18T12:00` shows the morning only.
+//
+// Built on a `measured` base fixture (--variant measured, P8.1), every
+// person's km is measured too (fixture.mjs#toMeasured): the same figures in
+// metres, so the km challenges' standings keep everyone. On a `metrics` one
+// (P8.2) Mira's Run carries "Longest run" (at least 10 km) and "This month".
+// On a `private-fields` one (P8.3) Mira has a form of her own, "Swim"
+// (detail:Mira/Swim): Distance and Time public, Heart rate private, Calories
+// off her profile, and a metric on each of three. Her swims (Tuesday,
+// Thursday and this morning) carry the public and off-her-profile values
+// and never a heart rate: those would be parts in HER personal space, which
+// nobody but her reads, so the fixture holds none and nothing here serves
+// one. The Friends feed and her profile must not print Calories (off her
+// profile), her tracker's page may; nothing anywhere has her heart rate.
+// On a `routes` one (P8.6) Mira has a workout of her own, "Running"
+// (detail:Mira/Running: sport run, kraft, routes Public), with three runs
+// she imported from her watch, each with its public route trimmed (the first
+// and last 500 m cut: fixture.mjs#trackImport over a loop of her own, from a
+// made-up door of her own in the North Atlantic), the newest at 17:30
+// today, an hour clear of her 20:12 check-in card, so the Friends feed
+// carries a friend's route.
 
 import {
   BLOCKED,
@@ -72,7 +92,11 @@ import {
   fakeCid,
   plusMin,
   tidAt,
+  toMeasured,
+  trackImport,
 } from './fixture.mjs'
+// A workout's columns and metrics, as New tracker writes them (pure).
+import { defaultMetrics, workoutColumns } from '../../src/utils/workout.js'
 
 /** The fake PDS every person's DID document points at (socialNet.mjs serves it). */
 export const SOCIAL_PDS = 'https://pds.preview.test'
@@ -318,6 +342,19 @@ export function buildSocialFixture(base, now, opts = {}) {
   const P = Object.fromEntries(['mira', 'jonas', 'sam', 'ana', 'tomas', 'priya', 'ben', 'rowan', 'imani'].map((k) => [k, repoOf(byKey.get(k))]))
   const OCT = (n) => 17 - (n - 1) // the n-th of the month as a day offset (the 1st is 17 days back)
   const noon = (off) => iso(at(now, off, 12))
+  // --variant metrics (P8.2): Mira's Run carries two metrics, read on her
+  // tracker's page off her PDS (detail:Mira/Run); the measured pass below
+  // converts the target with her km.
+  const metricsOn = String(base.variant || '').split(',').map((x) => x.trim()).includes('metrics')
+  // --variant private-fields (P8.3): Mira's Swim (below).
+  const privateFieldsOn = String(base.variant || '').split(',').map((x) => x.trim()).includes('private-fields')
+  // --variant routes (P8.6): Mira's Running, her imported runs with public routes (below).
+  const routesOn = String(base.variant || '').split(',').map((x) => x.trim()).includes('routes')
+  const MIRA_RUN_METRICS = [
+    // At least 10 km in a day: 100 at her Run's scale 1.
+    { key: 'longest-run', label: 'Longest run', basis: 'value', aggregation: 'max', period: 'all', goal: { type: 'reach', targetValue: 100, direction: 'increase' } },
+    { key: 'this-month', label: 'This month', basis: 'value', aggregation: 'sum', period: 'month' },
+  ]
   const goalWeeklySum = (target) => ({ type: 'reach', basis: 'value', aggregation: 'sum', direction: 'increase', targetValue: target, period: 'week', scope: 'current', cadence: { frequency: 'weekly' } })
   const goalDaily = (target) => ({ type: 'reach', basis: 'value', aggregation: 'latest', direction: 'increase', targetValue: target, cadence: { frequency: 'daily' } })
   const streakDaily = { type: 'streak', cadence: { frequency: 'daily' } }
@@ -361,7 +398,7 @@ export function buildSocialFixture(base, now, opts = {}) {
   {
     const r = P.mira
     // D15's tiles are newest first: Run, Garden log, Sleep, Reading, then the two older ones.
-    mira.run = runTracker(r, 100, { goal: goalWeeklySum(250) })
+    mira.run = runTracker(r, 100, { goal: goalWeeklySum(250), ...(metricsOn ? { metrics: MIRA_RUN_METRICS } : {}) })
     mira.garden = r.tracker('list', 105, { name: 'Garden log', description: 'Two beds and a lot of hope.', inputMethod: 'note', color: 'mustard', visibility: 'public' })
     // Eight hours a night on average (a mean goal), so D15's tile can read
     // "7h 20m average this week". The app's tile doesn't yet: a time tile
@@ -425,6 +462,100 @@ export function buildSocialFixture(base, now, opts = {}) {
       if (day.finishedAt) evenings.push(day)
     }
     eveningCheckins(r, EVENING, evenings, at(now, 30, 8))
+    // private-fields: Swim, a form with a private Heart rate and an
+    // off-her-profile Calories column, made 62 days back. Its rkey has a
+    // lane of its own (not r.tracker's counter), so every other record of
+    // hers keeps its rkey under the variant. Three swims before work, each
+    // entry its public and off-her-profile values only: a heart rate never
+    // enters a public record (it would be her part, in her personal space).
+    if (privateFieldsOn) {
+      const created = at(now, 62, 9)
+      const rkey = tidAt(created.getTime(), 90)
+      const value = {
+        $type: C.dataset,
+        name: 'Swim',
+        description: 'Lengths before work.',
+        prompt: 'Did you swim today?',
+        inputMethod: 'form',
+        color: 'slate',
+        fields: [
+          { key: 'distance', label: 'Distance', type: 'number', dimension: 'distance', unit: 'm', scale: 3 },
+          { key: 'time', label: 'Time', type: 'duration', unit: 'min', scale: 0 },
+          { key: 'hr', label: 'Heart rate', type: 'number', unit: 'bpm', scale: 0, visibility: 'private' },
+          { key: 'calories', label: 'Calories', type: 'number', unit: 'kcal', scale: 0, visibility: 'unlisted' },
+        ],
+        metrics: [
+          { key: 'this-weeks-distance', label: 'This week’s distance', basis: 'field', field: 'distance', aggregation: 'sum', period: 'week' },
+          { key: 'average-heart-rate', label: 'Average heart rate', basis: 'field', field: 'hr', aggregation: 'mean', period: 'week' },
+          { key: 'calories-this-week', label: 'Calories this week', basis: 'field', field: 'calories', aggregation: 'sum', period: 'week' },
+        ],
+        visibility: 'public',
+        createdAt: iso(created),
+        updatedAt: iso(created),
+      }
+      r.put(C.dataset, rkey, value)
+      mira.swim = { substrate: 'dataset', uri: `at://${r.did}/${C.dataset}/${rkey}`, rkey, value }
+      // [off, metres, minutes, kcal]: in at 07:00, the row typed in 5 minutes after.
+      for (const [off, metres, minutes, kcal] of [[5, 1500, 33, 286], [3, 1750, 38, 322], [0, 2000, 41, 351]]) {
+        r.row(mira.swim, plusMin(at(now, off, 7, 0), minutes + 5), [{ key: 'distance', value: metres * 1000 }, { key: 'time', value: minutes }, { key: 'calories', value: kcal }], 9)
+      }
+    }
+    // routes: Running, a workout (sport run) with its routes Public, made
+    // 21 days back. Its rkey has a lane of its own (91, not r.tracker's
+    // counter), so every other record of hers keeps its rkey under the
+    // variant. Three runs imported from her watch, key for key as the
+    // store's importWorkouts writes one (auto, startedAt and endedAt, the
+    // trimmed route), imported a few minutes after each ended (no backfill):
+    // [off, hour, minute, km, moving s, elevation m, heart rate].
+    if (routesOn) {
+      const created = at(now, 21, 9)
+      const rkey = tidAt(created.getTime(), 91)
+      const value = {
+        $type: C.dataset,
+        name: 'Running',
+        inputMethod: 'form',
+        entryMode: 'workout',
+        sport: 'run',
+        fields: workoutColumns('run'),
+        metrics: defaultMetrics('run'),
+        routes: { visibility: 'public' },
+        color: 'kraft',
+        visibility: 'public',
+        createdAt: iso(created),
+        updatedAt: iso(created),
+      }
+      r.put(C.dataset, rkey, value)
+      mira.running = { substrate: 'dataset', uri: `at://${r.did}/${C.dataset}/${rkey}`, rkey, value }
+      const MIRA_HOME = { lat: 44.9, lon: -35.3 }
+      const RUNS = [
+        [5, 18, 10, 6.6, 2110, 40, 149],
+        [3, 7, 20, 10.1, 3290, 85, 152],
+        [0, 17, 30, 8.4, 2650, 60, 154],
+      ]
+      RUNS.forEach(([off, h, m, km, moving, elevation, hr], i) => {
+        const startMs = at(now, off, h, m).getTime()
+        const imp = trackImport({ seed: 3100 + i, metres: km * 1000, home: MIRA_HOME, startMs, movingS: moving, gain: elevation, hr, cad: 86, sport: 'run', visibility: 'public' })
+        const fields = [
+          { key: 'distance', value: Math.round(km * 1e6) },
+          { key: 'moving', value: moving },
+          { key: 'elevation', value: elevation * 1000 },
+          { key: 'hr', value: hr },
+        ].filter((fv) => value.fields.some((f) => f.key === fv.key))
+        r.put(C.entry, imp.rkey, {
+          $type: C.entry,
+          tracker: mira.running.uri,
+          trackerKind: 'dataset',
+          date: imp.times.date,
+          startedAt: imp.times.startedAt,
+          endedAt: imp.times.endedAt,
+          fields,
+          route: { ...imp.route },
+          visibility: value.visibility,
+          auto: true,
+          createdAt: imp.times.createdAt,
+        })
+      })
+    }
     // Sleep, typed in each morning; last night's isn't in yet (so today has
     // only her evening card, as D11 draws it).
     // This week's five nights (Mon to Fri) average 440 minutes, 7h 20m.
@@ -894,6 +1025,18 @@ export function buildSocialFixture(base, now, opts = {}) {
     const when = at(now, off, 21, 5)
     ownPut(BSKY_FOLLOW, tidAt(when.getTime(), 900 + i), { $type: BSKY_FOLLOW, subject, createdAt: iso(when) })
   })
+
+  // ============================================ measured (P8.1, D-24, D-25)
+  // A base fixture built with the `measured` variant has Run, Weight and
+  // Autumn kilometres in base units; everyone else's km follows, or sql/025's
+  // rule (a tracker counts only toward a challenge of its own dimension)
+  // would drop the friends' free-text runs from the measured standings. The
+  // friends' runs, Rowan's Cycling, Night walks, the crowd's clones and
+  // saves with their entries, and the km challenges (November, Sundays);
+  // names, descriptions, notes and replies as written. Alex's repo is the
+  // base fixture's, already converted.
+  const measured = String(base.variant || '').split(',').map((s) => s.trim()).includes('measured')
+  if (measured) toMeasured(Object.entries(repos).filter(([d]) => d !== base.did).map(([, r]) => r))
 
   // Alex's repo as the AppView and the other hosts see it: the base records
   // plus `own` (a copy: base.records itself is left alone).

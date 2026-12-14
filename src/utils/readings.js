@@ -21,6 +21,8 @@ import { formatDurationPadded } from './duration.js'
 import { dayKey, parseDayKey, weekWindow } from './dates.js'
 import { paceFor, keptOnDate } from './kept.js'
 import { projectSteps } from './project.js'
+import { figureUnit, isMeasured, measuredFigure, measuredFigureStored } from './figures.js'
+import { itemTracker, measuredOf } from './figureHelpers.js'
 
 const scaleOf = (t) => t?.value?.scale || 0
 const unitOf = (t) => t?.value?.unit || ''
@@ -160,11 +162,11 @@ export function trackerReading(tracker, entries, now = new Date(), ctx = undefin
   if (g?.type === 'reach' && g.targetValue != null) {
     const status = deriveGoalStatus(tracker, entries || [], { now })
     const target = fromStored(Number(g.targetValue) || 0, scale)
-    return `${withUnit(`${fmtReal(status?.current ?? 0, scale)} of ${fmtShort(target, scale)}`, unit)}${auto}`
+    return `${measuredOf(tracker, status?.current ?? 0, target) ?? withUnit(`${fmtReal(status?.current ?? 0, scale)} of ${fmtShort(target, scale)}`, unit)}${auto}`
   }
-  if (todayReal != null) return `${withUnit(fmtReal(todayReal, scale), unit)} today${auto}`
+  if (todayReal != null) return `${measuredFigure(tracker, todayReal) ?? withUnit(fmtReal(todayReal, scale), unit)} today${auto}`
   const sum = thisWeek.reduce((n, e) => n + (realOf(e, scale) || 0), 0)
-  return `${withUnit(fmtReal(sum, scale), unit)} this week${auto}`
+  return `${measuredFigure(tracker, sum) ?? withUnit(fmtReal(sum, scale), unit)} this week${auto}`
 }
 
 /**
@@ -209,7 +211,14 @@ export function runningTotal(tracker, entries, date, now = new Date(), ctx = und
 
   if (input === 'toggle') return { text: `${cur} of ${within.length || cur} done ${word}`, cadence }
   const target = g?.type === 'reach' && g.targetValue != null ? fromStored(Number(g.targetValue) || 0, scale) : null
-  if (target != null) return { text: `${fmtReal(cur, scale)} of ${fmtShort(target, scale)} ${word}`, cadence }
+  // A measured amount reads in the reader's units ("14.10 of 20 that week",
+  // "5.23 km today"); a counter never measures, so it keeps its own shape.
+  const measured = measuredFigure(tracker, cur, { bare: true })
+  if (target != null) {
+    if (measured != null) return { text: `${measured} of ${measuredFigure(tracker, target, { trim: true, bare: true })} ${word}`, cadence }
+    return { text: `${fmtReal(cur, scale)} of ${fmtShort(target, scale)} ${word}`, cadence }
+  }
+  if (measured != null) return { text: `${measuredFigure(tracker, cur)} ${word}`, cadence }
   return { text: `${withUnit(fmtReal(cur, scale), unitOf(tracker))} ${word}`, cadence }
 }
 
@@ -242,7 +251,7 @@ export function entryText(tracker, item) {
     const word = ratingWord(tracker, real)
     return `${word ? `${word} · ` : ''}${fmtReal(real, scale)}`
   }
-  return withUnit(fmtReal(real, scale), item.unit)
+  return measuredFigureStored(tracker, item.value) ?? withUnit(fmtReal(real, scale), item.unit)
 }
 
 /** The live, non-project trackers with nothing logged today: `[{ uri, name, label }]`. */
@@ -296,6 +305,13 @@ export function soloFigure(tracker, entries = [], now = new Date(), liveSeconds 
     const g = goalOf(tracker)
     const freq = g?.cadence?.frequency || 'daily'
     const scope = g?.aggregation === 'latest' || freq === 'daily' ? 'today' : `this ${PERIOD_LABEL[freq] || 'week'}`
+    const cur = measuredFigure(tracker, status.current ?? 0, { bare: true })
+    if (cur != null) {
+      return {
+        fig: `${cur} of ${measuredFigure(tracker, status.target, { trim: true, bare: true })}`,
+        sub: `${figureUnit(tracker)} ${scope}`,
+      }
+    }
     return {
       fig: `${fmtReal(status.current ?? 0, scale)} of ${fmtShort(status.target, scale)}`,
       sub: `${unit || 'so far'} ${scope}`,
@@ -308,6 +324,8 @@ export function soloFigure(tracker, entries = [], now = new Date(), liveSeconds 
   if (inputMethodOf(tracker) === 'counter' && pace) {
     return { fig: `${fmtReal(real, scale)} of ${fmtShort(pace, scale)}`, sub: unit || 'today' }
   }
+  const m = measuredFigure(tracker, real, { bare: true })
+  if (m != null) return { fig: m, sub: figureUnit(tracker) }
   return { fig: fmtReal(real, scale), sub: unit || 'today' }
 }
 
@@ -321,7 +339,11 @@ export function figureFor(tracker, entry) {
     const word = ratingWord(tracker, real)
     return word ? `${word} · ${fmtShort(real, scale)}` : fmtShort(real, scale)
   }
-  // A connected count reads "1 post", not "1 posts" (connection.js#unitFor).
+  // A measured amount in the reader's units ("5.23 km"); a connected tracker
+  // never measures, so its count still reads "1 post", not "1 posts"
+  // (connection.js#unitFor).
+  const m = measuredFigureStored(tracker, entry?.value?.value)
+  if (m) return m
   return withUnit(fmtReal(real, scale), unitFor(tracker, real))
 }
 
@@ -352,6 +374,17 @@ export function weekNumberFigures(tracker, entries, win, now = new Date()) {
   if (goalOf(tracker)?.type != null) {
     kept = days.filter((c) => keptOnDate(tracker, entries, c.key, now)).length
     short = Math.max(0, days.length - kept)
+  }
+  if (isMeasured(tracker)) {
+    return {
+      kept,
+      short,
+      days: days.length,
+      total: measuredFigure(tracker, total),
+      best: best == null ? null : measuredFigure(tracker, best),
+      mean: mean == null ? null : measuredFigure(tracker, mean),
+      unit: figureUnit(tracker),
+    }
   }
   return {
     kept,
@@ -488,5 +521,5 @@ export function itemReading(item) {
   }
   if (substrate === 'project') return item.title || 'A step'
   if (item.inputMethod === 'toggle') return (Number(item.value) || 0) >= 1 ? 'Done' : 'Not done'
-  return figureWithUnit(fromStored(Number(item.value) || 0, item.scale || 0), item.unit || '', '')
+  return measuredFigureStored(itemTracker(item), item.value) ?? figureWithUnit(fromStored(Number(item.value) || 0, item.scale || 0), item.unit || '', '')
 }

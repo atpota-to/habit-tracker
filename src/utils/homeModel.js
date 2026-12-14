@@ -8,6 +8,12 @@
 // runs it under plain Node against the preview fixture). The check-in maths is
 // utils/checkin.js; this file only decides which of its answers Home shows and
 // in what words (spec §7: sentence case, no em dashes, durations "1h 06m").
+// A measured amount (D-24, P8.1) prints in its reader's units through the
+// figures adapter (utils/figures.js), a friend's in yours (D-25); a free-text
+// unit prints as it always has. A workout (P8.5, D-28) reads its week as its
+// Trackers row does (trackerPage.js#workoutRowWords over
+// its workoutWeek: "27.5 km this week") and its day as the
+// distance logged ("10.2 km"), else "Done"; every other form as before.
 //
 // Inputs (named, so a caller can't swap two arrays):
 //   config            state.checkins (the setup Singleton) or null
@@ -56,6 +62,11 @@ import { ledgerRows, weekSummary } from './kept.js'
 import { trackerReading } from './readings.js'
 import { colorIdOf, glyphNameFor } from './trackerGlyph.js'
 import { reminderEligibility } from './reminders.js'
+import { figureUnit, measuredFigure, measuredFigureStored } from './figures.js'
+import { itemTracker } from './figureHelpers.js'
+import { workoutRowWords, workoutWeek } from './trackerPage.js'
+import { isWorkout } from './workout.js'
+import { broadcastFields, privateFieldKeys, privatePartsHold } from './fieldPrivacy.js'
 
 /** An upcoming check-in this close (minutes) reads as the hero's "6 to go" (D1 at 20:20, asking at 20:30). */
 export const SOON_MINUTES = 60
@@ -584,11 +595,36 @@ function figure(n, scale) {
 // km" (D1b's "A new week"): the same words on a row, the ledger and that block.
 const zeroOf = (text) => String(text ?? '').replace(/^0\.0+ of /, '0 of ')
 
-/** One tracker's day in words for "So far today": "Done", "71.4 kg", "1h 06m", "A note"; null when nothing was logged. */
-export function dayWords(tracker, entries, key) {
+// A workout's day: the distance its rows carry ("10.2 km", in the reader's
+// units: a swim's metres or yards), else "Done": with the column off, no
+// row carrying one, or a private distance whose parts aren't read yet
+// (`partsState`, the store's; never a figure short of what was logged).
+function workoutDayText(tracker, list, entries, partsState) {
+  const cols = Array.isArray(tracker?.value?.fields) ? tracker.value.fields : []
+  if (!cols.some((f) => f && f.key === 'distance')) return 'Done'
+  if (privateFieldKeys(tracker).includes('distance') && privatePartsHold(tracker, entries || [], partsState)) return 'Done'
+  let stored = 0
+  let any = false
+  for (const e of list) {
+    const fv = (e?.value?.fields || []).find((f) => f && f.key === 'distance')
+    const n = Number(fv?.value)
+    if (fv?.value == null || !Number.isFinite(n)) continue
+    stored += n
+    any = true
+  }
+  return (any && measuredFigureStored(tracker, stored, { field: 'distance' })) || 'Done'
+}
+
+/**
+ * One tracker's day in words for "So far today": "Done", "71.4 kg", "1h 06m",
+ * "A note", a workout's distance ("10.2 km"); null when nothing was logged.
+ * `partsState` (the store's) says whether a workout's private distance is read.
+ */
+export function dayWords(tracker, entries, key, { partsState } = {}) {
   const list = onDay(entries, key)
   if (!list.length) return null
   const sub = substrateOf(tracker)
+  if (isWorkout(tracker)) return { text: workoutDayText(tracker, list, entries, partsState), clock: true }
   if (sub === 'time') return { text: formatDurationPadded(list.reduce((n, e) => n + (Number(e.value?.value) || 0), 0)), clock: false }
   if (sub === 'list') return { text: list.length === 1 ? 'A note' : plural(list.length, 'note', 'notes'), clock: true }
   if (sub === 'dataset') return { text: 'Done', clock: true }
@@ -601,7 +637,7 @@ export function dayWords(tracker, entries, key) {
   if (input === 'toggle') return { text: real > 0 ? 'Done' : 'Not done', clock: true }
   if (input === 'rating') return { text: ratingWord(tracker, real) || figure(real, scale), clock: true }
   const unit = tracker.value?.unit || ''
-  return { text: `${figure(real, scale)}${unit ? ` ${unit}` : ''}`, clock: true }
+  return { text: measuredFigure(tracker, real) ?? `${figure(real, scale)}${unit ? ` ${unit}` : ''}`, clock: true }
 }
 
 // Trackers in the user's check-in order (each once), then the rest in store order.
@@ -628,14 +664,14 @@ function inCheckinOrder(trackers, config) {
  * archived trackers: [{ uri, name, color, glyph, value }] where value is
  * "Done · 07:12", "71.4 kg · 07:05", "1h 06m".
  */
-export function soFarToday({ trackers = [], entriesByTracker = {}, config = null, pending = new Set(), now }) {
+export function soFarToday({ trackers = [], entriesByTracker = {}, config = null, pending = new Set(), now, partsState }) {
   if (!validDate(now)) return []
   const key = dayKey(now)
   const out = []
   for (const t of inCheckinOrder(trackers, config)) {
     if (!live(t) || pending.has(t.uri) || substrateOf(t) === 'project') continue
     const entries = entriesOf(entriesByTracker, t.uri)
-    const w = dayWords(t, entries, key)
+    const w = dayWords(t, entries, key, { partsState })
     if (!w) continue
     const last = onDay(entries, key).map(stampOf).filter((s) => Number.isFinite(Date.parse(s))).sort().pop()
     const clock = w.clock && last ? hhmm(new Date(Date.parse(last))) : null
@@ -687,10 +723,14 @@ export function steadySplit(today, pins) {
  * A tracker row's reading on Home: a yes/no reads its streak ("13-day
  * streak") or today ("Done today", "Not done yet"), a clock reads today's
  * time when there is some ("1h 06m today"), a rating not given yet reads
- * "Not rated yet" (D4); anything else is readings.trackerReading.
+ * "Not rated yet" (D4), a workout its Trackers row's week ("27.5 km this
+ * week", trackerPage.js#workoutRowWords); anything else is
+ * readings.trackerReading.
  */
 export function rowReading(tracker, entries, now, ctx) {
   const list = entries || []
+  // Here, never in readings.js: boardTiles imports readings (a cycle).
+  if (isWorkout(tracker)) return zeroOf(workoutRowWords(tracker, list, { now, ctx }))
   const sub = substrateOf(tracker)
   const key = dayKey(now)
   const today = onDay(list, key)
@@ -749,9 +789,11 @@ function weekKeys(anchor, now) {
 /**
  * On a Monday, the trackers whose goal counts by the week, with this week so
  * far and last week: [{ uri, name, color, glyph, value }], value "0 of 20 km ·
- * last week 20.0" or "0 of 3 · last week 3". [] on other days.
+ * last week 20.0" or "0 of 3 · last week 3" (a workout's "0 of 40 km · last
+ * week 27.5"; `partsState` says whether its private distance is read). []
+ * on other days.
  */
-export function newWeekReadings({ trackers = [], entriesByTracker = {}, config = null, now }) {
+export function newWeekReadings({ trackers = [], entriesByTracker = {}, config = null, now, partsState }) {
   if (!validDate(now) || isoWeekday(dayKey(now)) !== 1) return []
   const thisWeek = new Set(weekKeys(now, now))
   const lastAnchor = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 7, 12)
@@ -765,6 +807,18 @@ export function newWeekReadings({ trackers = [], entriesByTracker = {}, config =
     const inSet = (set) => entries.filter((e) => set.has(e?.value?.date))
     const sub = substrateOf(t)
     let value = null
+    if (isWorkout(t)) {
+      // Its row's week (trackerPage.js#workoutWeek): a weekly streak counts
+      // its rows, a weekly distance reach its distance; nothing while a
+      // private distance waits for its parts.
+      const ctx = { partsState }
+      const w = workoutWeek(t, entries, { now, ctx })
+      const lw = workoutWeek(t, entries, { now, weekOffset: -1, ctx })
+      if (w.streak) value = `${w.streak.done} of ${w.streak.of} · last week ${lw.streak.done}`
+      else if (w.goal && lw.distance) value = `${zeroOf(`${w.goal.current} of ${w.goal.target}`)} · last week ${lw.distance.value}`
+      if (value) out.push({ uri: t.uri, name: t.value?.name || 'Untitled', color: colorIdOf(t), glyph: glyphNameFor(t), value })
+      continue
+    }
     if (g.type === 'streak' || (g.type === 'reach' && g.basis === 'count')) {
       const target = g.type === 'streak' ? Number(g.cadence?.timesPerPeriod) || 1 : Number(g.targetValue) || 0
       if (!target) continue
@@ -787,8 +841,13 @@ export function newWeekReadings({ trackers = [], entriesByTracker = {}, config =
         }
         const target = fromStored(Number(g.targetValue) || 0, scale)
         // This week's figure as the tracker's row reads it ("0", "5.0"); the
-        // target as short as it is true ("20").
-        value = zeroOf(`${figure(sum(thisWeek), scale)} of ${short(target)}${unit ? ` ${unit}` : ''}`) + ` · last week ${figure(sum(lastWeek), scale)}`
+        // target as short as it is true ("20"). A measured one in its reader's units.
+        const bare = (n) => measuredFigure(t, n, { bare: true })
+        const of = measuredFigure(t, target, { trim: true })
+        value =
+          of != null
+            ? zeroOf(`${bare(sum(thisWeek))} of ${of}`) + ` · last week ${bare(sum(lastWeek))}`
+            : zeroOf(`${figure(sum(thisWeek), scale)} of ${short(target)}${unit ? ` ${unit}` : ''}`) + ` · last week ${figure(sum(lastWeek), scale)}`
       }
     }
     if (value) out.push({ uri: t.uri, name: t.value?.name || 'Untitled', color: colorIdOf(t), glyph: glyphNameFor(t), value })
@@ -839,14 +898,14 @@ export function weekFigure(tracker, entries, summary, win, now) {
     const todayKey = dayKey(now)
     const keys = new Set(win.cols.map((c) => c.key).filter((k) => k <= todayKey))
     const sub = substrateOf(tracker)
-    const days = new Set(
-      (entries || [])
-        .filter((e) => keys.has(e?.value?.date) && (sub !== 'number' || (Number(e.value?.value) || 0) > 0))
-        .map((e) => e.value.date),
-    ).size
+    const kept = (entries || []).filter((e) => keys.has(e?.value?.date) && (sub !== 'number' || (Number(e.value?.value) || 0) > 0))
+    // A workout counts its rows, as its row and its page do ("2 of 3 runs").
+    if (isWorkout(tracker)) return `${kept.length} of ${per}`
+    const days = new Set(kept.map((e) => e.value.date)).size
     return `${days} of ${per}`
   }
-  const unit = tracker?.value?.unit
+  // The unit the summary printed (a measured one's in its reader's units).
+  const unit = figureUnit(tracker)
   // Zero reads as the phone's "A new week" does: "0 days at 8", "0 of 20 km".
   let out = zeroOf(String(summary || '').replace(/^No days at /, '0 days at '))
   if (unit && /^\d+ days? at /.test(out) && out.endsWith(` ${unit}`)) out = out.slice(0, -unit.length - 1)
@@ -879,7 +938,7 @@ export function visibilitySentence(rows) {
  * out (a space has its own sentence, P6.10). Returns the ui/Ledger props:
  * { caption, days, groups, footnote, footnoteKind, words, empty }.
  */
-export function weekLedger({ trackers = [], entriesByTracker = {}, config = null, order = [], pending = new Set(), pendingWord = 'tonight', now, hrefFor = () => undefined }) {
+export function weekLedger({ trackers = [], entriesByTracker = {}, config = null, order = [], pending = new Set(), pendingWord = 'tonight', now, hrefFor = () => undefined, partsState }) {
   if (!validDate(now)) return { caption: '', days: [], groups: [], footnote: '', footnoteKind: 'public', words: {}, empty: true }
   const win = weekWindow(now, now)
   const days = win.cols.map((c) => {
@@ -894,7 +953,7 @@ export function weekLedger({ trackers = [], entriesByTracker = {}, config = null
   const ids = [...order.filter((id) => list.some((c) => c.id === id)), ...list.map((c) => c.id).filter((id) => !order.includes(id))]
   const used = new Set()
   const pendingWords = `Still to come ${pendingWord}`
-  const ctx = { trackers, entriesByTracker }
+  const ctx = { trackers, entriesByTracker, partsState }
   const rowsFor = (ts) =>
     ledgerRows(ts, entriesByTracker, { window: win, now, ctx }).map((r, i) => ({
       id: r.id,
@@ -983,8 +1042,16 @@ export function friendsToday(items, now, myDid = null) {
       .map(({ name, items: its }) => {
         const first = its[0]
         if (first.substrate === 'time') return `${name} ${formatDurationPadded(its.reduce((n, x) => n + (Number(x.value) || 0), 0))}`
+        // A workout: the distance its public rows carry, in your units ("Running 10.2 km").
+        if (first.substrate === 'dataset' && isWorkout(itemTracker(first))) {
+          const m = workoutDistanceOf(its)
+          return m ? `${name} ${m}` : name
+        }
         if (first.substrate === 'number' && (first.inputMethod || 'value') === 'value' && first.value != null) {
           const last = its[its.length - 1]
+          // A measured amount in your units, whatever theirs (D-25).
+          const m = measuredFigureStored(itemTracker(last), last.value)
+          if (m) return `${name} ${m}`
           const real = fromStored(Number(last.value) || 0, last.scale || 0)
           return `${name} ${(last.scale || 0) > 0 ? real.toFixed(Math.min(last.scale, 3)) : formatReading(real, '', '')}${last.unit ? ` ${last.unit}` : ''}`
         }
@@ -996,6 +1063,23 @@ export function friendsToday(items, now, myDid = null) {
     out.push({ did: p.did, name: p.name, handle: p.handle, avatar: p.avatar, what, time: Number.isFinite(t) ? hhmm(new Date(t)) : '', count: sorted.length, latest: Number.isFinite(t) ? t : 0 })
   }
   return out.sort((a, b) => b.latest - a.latest)
+}
+
+// The distance a friend's workout items carry, summed, in the reader's units
+// ("10.2 km"; a swim's metres or yards), from the public columns only
+// (fieldPrivacy.js#broadcastFields over the item's tracker); '' with none.
+function workoutDistanceOf(items) {
+  let stored = 0
+  let any = false
+  for (const it of items) {
+    const holder = itemTracker(it)
+    const fv = broadcastFields(holder, it.fields || []).find((f) => f && f.key === 'distance')
+    const n = Number(fv?.value)
+    if (fv?.value == null || !Number.isFinite(n)) continue
+    stored += n
+    any = true
+  }
+  return any ? measuredFigureStored(itemTracker(items[items.length - 1]), stored, { field: 'distance' }) || '' : ''
 }
 
 /** What the friends strip and card say when the AppView's read failed (an error, with its icon). */

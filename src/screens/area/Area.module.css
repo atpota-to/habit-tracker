@@ -1,0 +1,184 @@
+/*
+ * An area's page (P8.4; not drawn). Built in the Trackers list's language
+ * (D4, DD3): the sub-page head, the count line under it as the list's tools
+ * row reads, then the members as Trackers' rows (TrackerRow, 58px, a
+ * hairline between) with a challenge as Groups' 64px row among them. From
+ * 1000px the rows sit on a surface card at the list's 760px measure, as
+ * Trackers' do.
+ */
+
+.body {
+  padding-top: var(--s-2);
+  padding-bottom: var(--s-10);
+}
+
+.col {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+@media (min-width: 1000px) {
+  .body {
+    padding-top: var(--s-4);
+  }
+
+  /* The list keeps a readable measure on a wide screen (Trackers' 760px),
+     and so does the head, so Edit and More end where the list does. */
+  .col,
+  .head > :first-child {
+    max-width: 760px;
+  }
+
+  /* On the canvas the rows sit on a surface card (DD1's cards). */
+  .card {
+    padding: var(--s-3) var(--s-5) var(--s-3);
+    border-radius: var(--r-card);
+    background: var(--surface);
+    box-shadow: 0 0 0 1px var(--fill-2);
+  }
+}
+
+/* The sync words' own line under the head on a phone (app/Screen's tab-page
+   row): zero height while synced, the pill brings its own top margin. */
+.syncRow {
+  display: flex;
+  padding: 0 var(--gutter) 0 var(--gutter-title);
+}
+
+.syncPill {
+  margin-top: var(--s-3);
+}
+
+@media (min-width: 1000px) {
+  .syncRow {
+    display: none;
+  }
+}
+
+/* "5 trackers and 1 challenge": the Trackers count's words (13/18 at 600, --dim). */
+.reading {
+  margin: 0 6px var(--s-2);
+  min-height: 24px;
+  display: flex;
+  align-items: center;
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  font-weight: var(--fw-semibold);
+  color: var(--dim);
+}
+
+.loadNote {
+  margin: var(--s-2) -4px var(--s-4) 6px;
+}
+
+/* The members: Trackers' rows and Groups' challenge rows, one hairline between. */
+.members,
+.editList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.members > li:not(:last-child) {
+  box-shadow: var(--shadow-hairline);
+}
+
+/* A challenge you joined whose record is still being read. */
+.skeletonRow {
+  list-style: none;
+  padding: 6px;
+}
+
+/* Edit: each member's icon and name, then Move up, Move down and Remove (44px each). */
+.editRow {
+  min-height: 58px;
+  padding: 7px 0 7px 6px;
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  box-shadow: var(--shadow-hairline);
+}
+
+.editRow:last-child {
+  box-shadow: none;
+}
+
+.editRow > :first-child {
+  margin-right: var(--s-1);
+}
+
+.editName {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--fs-row);
+  line-height: var(--lh-row);
+  font-weight: var(--fw-bold);
+  overflow-wrap: anywhere;
+}
+
+.up {
+  transform: rotate(180deg);
+}
+
+/* Add trackers and challenges, after the rows. */
+.addRow {
+  padding: var(--s-2) 0 var(--s-1);
+}
+
+.editList + .addRow {
+  box-shadow: var(--shadow-hairline-top);
+}
+
+.empty {
+  margin-top: var(--s-2);
+}
+
+/* The lock line (and notEncrypted) and the set-aside line, under the members. */
+.note,
+.line {
+  margin: var(--s-4) 6px 0;
+}
+
+.line {
+  font-size: var(--fs-secondary);
+  line-height: var(--lh-secondary);
+  font-weight: var(--fw-semibold);
+  color: var(--dim);
+}
+
+.note + .line {
+  margin-top: var(--s-2);
+}
+
+/* From 1000px the count (and the lines under the card) sit at the card's
+   left edge, as Trackers' count does. */
+@media (min-width: 1000px) {
+  .reading,
+  .note,
+  .line {
+    margin-left: 0;
+  }
+}
+
+.loading {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  margin-top: var(--s-2);
+}
+
+/* ---- the sheets ---------------------------------------------------------- */
+
+.sheetBody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-5);
+}
+
+.sheetNote {
+  margin: 0;
+  font-size: var(--fs-secondary);
+  line-height: var(--lh-secondary);
+  color: var(--dim);
+}

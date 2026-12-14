@@ -20,9 +20,17 @@ deferred to the social phase) — plus **Supabase**.
 - ▢ **Deploy two Vercel projects** — backend first, then frontend — with env vars (§3).
 - ▢ **Backfill** the backend's `FRONTEND_URL` once the frontend domain exists, redeploy (§3).
 - ▢ **Verify** login + a write reaching your PDS (§5).
-- ▢ **Reminders** (optional): VAPID keys, `CRON_SECRET`, `sql/024`, the cron (§8).
-- ▢ **Apply `sql/025_oauth_scopes.sql`** so people can connect other apps' lexicons
-  for writing (§9). Sign-in works without it.
+- ▢ **Reminders** (optional): VAPID keys, `CRON_SECRET`, the cron (§8);
+  `sql/024` is applied.
+- ✅ **`sql/025_oauth_scopes.sql` is applied**, so people can connect other apps'
+  lexicons for writing (§9).
+- ▢ **Private spaces** (optional): `ENABLE_SPACES` on the backend, and the
+  personal declaration with `entryPart` and `folderPart` published before
+  private fields or private routes are used, or an area holds a private
+  tracker (§10).
+- ▢ **Before the consumer deploys**: run section 3 of `sql/025_units.sql`, the
+  leaderboard's rebuild, in the SQL editor. Every other AppView migration
+  through `sql/026_routes.sql` is applied (§1, §6).
 
 The consumer / AppView (§6) stays deferred until the social phase.
 
@@ -41,8 +49,21 @@ matching the `aturi.aturi_*` convention); RLS verified on every table.
 | `sql/012_challenge_allowlist.sql` | adds `allowlist`/`visibility` cols to `…_challenge_records`; rebuilds `…_challenge_leaderboard` to enforce the allowlist | (alters existing) |
 | `sql/013_notification_tables.sql` | `trackerapp_comment_records`, `trackerapp_notifications` (consumer-derived) | on + public SELECT |
 | `sql/014_social_graph_engagement.sql` | `trackerapp_follow_records`, `trackerapp_like_records` (+ feed indexes on `…_entry_records`): the follow graph and likes behind Friends | on + public SELECT |
-| `sql/025_oauth_scopes.sql` | `trackerapp_oauth_collections`, `trackerapp_oauth_wanted` (granular OAuth scopes, §9) — **not applied yet** | on, **no policies**, revoked from anon/authenticated → service-role only |
-| `sql/024_push_reminders.sql` | `trackerapp_push_subscriptions`, `trackerapp_push_schedules` (check-in reminders, §8) — **not applied yet** | on, **no policies**, revoked from anon/authenticated → service-role only (they hold device times) |
+| `sql/014_tracker_discovery.sql` | adds `source_uri`/`source_did` to `…_tracker_records`; the `trackerapp_tracker_discovery` view (Discover, save counts) | (alters existing); public SELECT on the view |
+| `sql/015_entry_auto_backfill.sql` | adds `auto`/`backfill` to `…_entry_records` (+ the feed's partial index): connected trackers' entries and imported history | (alters existing) |
+| `sql/016_supporters.sql` | `trackerapp_supporters` (Stripe supporters; a public badge, `docs/SUPPORTERS.md`) | on + public SELECT |
+| `sql/017_leveling.sql` | `trackerapp_progress_records`; the `trackerapp_levels` view (XP, a parity contract with `src/utils/leveling.js`) | on + public SELECT |
+| `sql/017_logbook.sql` | adds `title` to `…_entry_records` | (alters existing) |
+| `sql/018_referrals.sql` | `trackerapp_referral_records`, the `trackerapp_referrals` view; re-creates `…_levels` | on + public SELECT |
+| `sql/019_substrate_recut.sql` | the substrates' promoted columns on `…_tracker_records` and `…_entry_records`; re-creates `…_levels`; **truncates** both tables so the consumer re-indexes them | (alters existing) |
+| `sql/020_challenge_goal_rework.sql` | adds `substrate`/`goal`/`template` to `…_challenge_records`; rebuilds `…_challenge_leaderboard` (goal-driven) | (alters existing) |
+| `sql/021_moderation.sql` | `trackerapp_block_records`; `trackerapp_reports` (private reports, `docs/MODERATION.md`); adds `engagement` to `…_tracker_records` | blocks on + public SELECT; reports on, **no policies**, revoked from anon/authenticated |
+| `sql/022_time_substrate.sql` | adds `categories` to `…_tracker_records` and `started_at`/`ended_at` to `…_entry_records`; re-creates `…_levels`; rebuilds `…_challenge_leaderboard` (time joins it) | (alters existing) |
+| `sql/023_game_substrate.sql` | adds `format`/`round_fields`/`scoring` to `…_tracker_records` and `rounds`/`opponent`/`result` to `…_entry_records`; re-creates `…_levels` | (alters existing) |
+| `sql/024_push_reminders.sql` | `trackerapp_push_subscriptions`, `trackerapp_push_schedules` (check-in reminders, §8) | on, **no policies**, revoked from anon/authenticated → service-role only (they hold device times) |
+| `sql/025_oauth_scopes.sql` | `trackerapp_oauth_collections`, `trackerapp_oauth_wanted` (granular OAuth scopes, §9) | on, **no policies**, revoked from anon/authenticated → service-role only |
+| `sql/025_units.sql` | adds `dimension`/`unit_override` to `…_tracker_records` and `dimension` to `…_challenge_records`; rebuilds `…_challenge_leaderboard` so a participant whose tracker measures something else, or free text against a measured challenge, isn't scored (units, D-24 and D-25). **Columns applied; the leaderboard's rebuild (section 3) not yet** | (alters existing) |
+| `sql/026_routes.sql` | adds `route` to `…_entry_records`: a workout entry's public route, its encoded polyline only, the ends already cut off (routes, D-28). A private route is never in an entry, so never here; also re-creates `trackerapp_feed_entries` so it carries `route` | (alters existing) |
 
 > **`011`–`014` are ✅ applied** to the shared `atpota.to` project (idempotent, so
 > safe to re-run; run in order if applying to a fresh project — `010` first). `014`
@@ -54,6 +75,27 @@ matching the `aturi.aturi_*` convention); RLS verified on every table.
 > frontend to read them. The
 > `…_challenge_leaderboard` matview needs a `REFRESH` (or pg_cron) once participant
 > data exists.
+
+> **`014_tracker_discovery` to `026` are ✅ applied** to the shared project,
+> some under other names (`referrals`, `moderation_021`,
+> `challenge_goal_rework_020`, `trackerapp_017_logbook`…), **except section 3
+> of `025_units.sql`**: it drops and re-creates the leaderboard matview, so
+> run that section in the SQL editor before the consumer deploys (the
+> migration `trackerapp_025_units_columns` is the rest of the file). The live
+> project also has `trackerapp_025_review_fixes`, from a branch never merged:
+> the leaderboard's newest-participant dedupe and its `score` column, the
+> `trackerapp_feed_entries` view, `trackerapp_inactive_accounts` and a purge
+> function, and supporters' column grants. `025_units.sql` and
+> `026_routes.sql` are written over it, so they keep what it added.
+>
+> **On a fresh project**, apply them in filename order. Each can be run
+> again except `017_leveling.sql`: once `018` or a later one has re-created
+> `trackerapp_levels`, re-running `017` stops with `cannot drop columns from
+> view` and nothing after it runs. Skip it when this returns a row:
+> `select 1 from information_schema.columns where table_schema = 'trackerapp' and table_name = 'trackerapp_levels' and column_name = 'referrals';`
+> `019` truncates the tracker and entry tables, so run it before the
+> consumer has indexed anything. `025` and `026` must be in place before
+> the consumer that promotes their columns.
 
 ### Expose the schema — ▢ required before launch
 
@@ -181,15 +223,23 @@ After login works, sanity-check the backend wrote a session row (service-role on
 ## 6. AppView / consumer (social phase — later)
 
 The `jetstream-consumer/` is authored (registry points at the `trackerapp_` tables)
-but not deployed. The AppView tables already exist (§1), so when social lands:
+but not deployed. When social lands:
 
-1. On a long-running host (VPS/Fly/Railway — **not** Vercel serverless; it holds a
+1. Apply the SQL first: every AppView migration through `sql/026_routes.sql`,
+   in filename order (§1). The consumer writes the columns they add, and
+   `db.js` treats a missing column as a real upsert error: deployed before
+   `025`, every number tracker and challenge it indexes fails (the columns
+   `dimension` and `unit_override`). Deployed before `026`, every entry it
+   indexes fails, workout or not (the column `route`, a public route's
+   polyline). `021` has the same rule for blocks and `engagement`
+   (`docs/MODERATION.md`).
+2. On a long-running host (VPS/Fly/Railway — **not** Vercel serverless; it holds a
    WebSocket), set `SUPABASE_URL` + `SUPABASE_KEY` (service role) and run it with
    `DRY_RUN=true` first to validate column mappings, then for real.
-2. Sanity check native JSONB:
+3. Sanity check native JSONB:
    `select record->>'name' from trackerapp.trackerapp_tracker_records` returns the
    bare name (not a quoted string).
-3. Backfill pre-existing public records by replaying `listRecords` through the same
+4. Backfill pre-existing public records by replaying `listRecords` through the same
    row mapper (one-shot), then leave the consumer running on the firehose.
 
 See `jetstream-consumer/README.md` for the systemd unit and details.
@@ -250,8 +300,8 @@ private tables (service role only, like the moderation reports). That is the
 one exception to decision D-1's "times stay on the device" (its note), and the
 switch says so. Nothing goes to the user's PDS.
 
-1. **Apply the migration.** Run `sql/024_push_reminders.sql` in the Supabase SQL
-   editor (idempotent). It creates `trackerapp_push_subscriptions` and
+1. **Apply the migration** (done on `zdzjtziydmwkxbzlkwxv`). Run
+   `sql/024_push_reminders.sql` in the Supabase SQL editor (idempotent). It creates `trackerapp_push_subscriptions` and
    `trackerapp_push_schedules` in the `trackerapp` schema with RLS on, no
    policy, and privileges revoked from `anon` and `authenticated`.
 2. **Generate the VAPID keys and a cron secret.**
@@ -319,16 +369,17 @@ isn't lost).
 app's; with `web-push` installed it also signs and encrypts a test push with a
 generated key pair.
 
-## 9. Sign-in scopes and connecting other apps — ▢ apply `sql/025`
+## 9. Sign-in scopes and connecting other apps — ✅ `sql/025_oauth_scopes.sql` applied
 
 Sign-in asks only for what the app writes: its own `to.atpota.tracker.*`
 records, image uploads and Bluesky posts (`backend/lib/scopes.js`). A tracker
 that needs to write another app's records asks for that one collection later,
 and the person signs in once more to allow it (`POST /oauth/step-up`).
 
-1. **Apply the migration.** Run `sql/025_oauth_scopes.sql` in the Supabase SQL
-   editor (idempotent). Without it the backend still signs people in; only
-   connecting a brand-new outside collection answers `REGISTRY_UNAVAILABLE`.
+1. **Apply the migration** (done on `zdzjtziydmwkxbzlkwxv`). Run
+   `sql/025_oauth_scopes.sql` in the Supabase SQL editor (idempotent).
+   Without it the backend still signs people in; only connecting a
+   brand-new outside collection answers `REGISTRY_UNAVAILABLE`.
 2. **Redeploy the backend.** The client metadata at
    `/oauth-client-metadata.json` is now built per request from the registry.
 3. **Existing sessions** keep their old `transition:generic` grant until they
@@ -342,3 +393,50 @@ Optional backend env:
 | `OAUTH_MAX_NEW_COLLECTIONS_PER_DAY` | `10` | New outside collections one account may register per day |
 | `OAUTH_MAX_REGISTERED_COLLECTIONS` | `400` | Outside collections the metadata may declare in all |
 | `PUBLIC_APPVIEW_URL` | `https://public.api.bsky.app` | Where `/oauth/session` reads the profile (it no longer needs an authenticated call) |
+
+## 10. Private spaces, private fields, routes and areas (optional)
+
+atproto Spaces are alpha and off by default; `docs/SPACES.md` has the whole
+story. Set `ENABLE_SPACES=true` on the backend to request the `space:` grants
+(an authorization server that doesn't know the scope can reject the sign-in,
+so leave it off unless the account's host serves Spaces). Existing sessions
+keep the scope they were granted: sign out and back in after turning it on.
+
+**Private fields** (P8.3, D-26) keep a form column's values in a
+`to.atpota.tracker.entryPart` record in the owner's personal space:
+
+- Publish the `to.atpota.tracker.personal` declaration with
+  `to.atpota.tracker.entryPart` in its `collections` before any part is
+  written.
+- A session whose authorization snapshotted the old collection list may need
+  a fresh sign-in.
+- `backend/lib/config.js` needs no change (its `space:` grants name the
+  space types, not collections), and nothing is applied in Supabase: a part
+  is never on the firehose, so the consumer and the AppView never see it.
+
+**Routes** (P8.6, D-28): a workout whose routes are set to A private space
+keeps each imported route in that row's `to.atpota.tracker.entryPart`
+(`docs/SPACES.md` "A workout's private route"):
+
+- The same declaration covers it: publish it with `entryPart` before a
+  private route is imported, even with no private column. Until then the
+  part write is refused: the store says a change wasn't saved, and the
+  workout is kept with no route anywhere.
+- `sql/026_routes.sql` is for public routes only (the entry's trimmed
+  line); a private route is never in an entry, so never in the AppView.
+
+**Areas** (P8.4, D-27) keep an area's trackers from the personal space in a
+`to.atpota.tracker.folderPart` record there, with the area's folder's rkey
+(`docs/SPACES.md` "Areas"):
+
+- Republish the `to.atpota.tracker.personal` declaration with
+  `to.atpota.tracker.folderPart` in its `collections` (after `entryPart`)
+  before an area can hold a private tracker. Until then a part write is
+  refused: the store drops it, says a change wasn't saved and reloads, and
+  the area keeps only its public members. A part read fails too: the parts
+  the store held stay, never read as none, and while none has been read an
+  edit writes only the folder.
+- A session whose authorization snapshotted the old collection list may need
+  a fresh sign-in.
+- `backend/lib/config.js` is unchanged, and nothing is applied in Supabase:
+  the folder lexicon is unchanged and the part is never on the firehose.

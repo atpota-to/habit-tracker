@@ -9,8 +9,9 @@ Single source of truth for downstream implementation agents. Supersedes all draf
 > `putProject` and `resync` as internals, `resync` exported as `refresh`),
 > and the consumer, SQL, MCP, analytics and onboarding notes (§4a to §4f).
 > Details have moved on since:
-> `time` and `game` joined the substrates, `lexicons/` holds 25 files where
-> this counts 15 (two are the space declarations), and `SUBSTRATE_META`
+> `time` and `game` joined the substrates, `lexicons/` holds 26 files where
+> this counts 15 (two are the space declarations, one the private part of a
+> form row, P8.3), and `SUBSTRATE_META`
 > carries no colour or icon (`src/constants/kinds.js`; a tracker's colour is
 > its own label, spec §3.3). The linked-step strip the §2e invariant asks of
 > `mutateProject` is the store's own `stripLinkedDone`, run by `putProject`
@@ -23,7 +24,9 @@ Single source of truth for downstream implementation agents. Supersedes all draf
 > `src/components/`, `src/styles/main/` and `public/theme.css`; those sections
 > stay as the record of the recut. The screens now live in `src/screens/`
 > (`docs/design/architecture.md`; what each reads and calls:
-> `docs/design/data-map.md`).
+> `docs/design/data-map.md`). Units (P8.1, D-24, D-25), Metrics (P8.2,
+> D-26) and Private fields (P8.3, D-26) came later and are §7 to §9 at the
+> end; Workouts (P8.5 and P8.7, D-28) are §10.
 
 ## 0. Contradictions resolved (read first)
 
@@ -565,3 +568,596 @@ Each existing sheet is assigned to exactly one cluster; each cluster needing new
 - Wave 1: `/home/user/habit-tracker/src/services/trackerService.js`, `/src/state/{trackerStore.js,outbox.js,uiStore.js}`, `/src/constants/kinds.js`, `/src/utils/{goals.js(new),metrics.js,quicklog.js,pace.js}`, `/public/theme.css`
 - Wave 3: `/home/user/habit-tracker/jetstream-consumer/src/collections.js`, `/sql/019_substrate_recut.sql` (new), `/mcp/src/{rkey,atproto,server}.js`
 - Parity anchors: `sql/017_leveling.sql` `trackerapp_levels` weights ⇄ `src/utils/leveling.js` `XP` (now incl. per-active-day de-dupe for list/dataset); the `#goal`/`#cadence` defs byte-identical across the three tracker lexicons.
+
+---
+
+## 7. Units (P8.1, D-24, D-25)
+
+Added after the recut; `docs/design/decisions.md` D-24 and D-25 are the
+decisions, `src/utils/units.js` the model and `scripts/check-units.mjs` the
+asserted contract.
+
+- **Fields.** `dimension` and `unitOverride` on `to.atpota.tracker.number`
+  and on the dataset `#field`; `dimension` alone on `#rollup` and on the
+  challenge `#template` (and its `#field`/`#rollup` copies);
+  `preferences.units` (`metric` | `imperial`). All optional: absent, a unit
+  is free text (glasses, pages, $) and nothing converts.
+- **Dimensions and base units** (`units.js#DIMENSIONS`). The record's own
+  `unit` and `scale` are the base ones, so a reader that knows nothing of
+  dimensions still reads a true figure ("5230 m"):
+
+  | Dimension | Stored as | Scale | Metric | Imperial |
+  |---|---|---|---|---|
+  | `distance` | `m` | 3 | km | mi |
+  | `elevation` | `m` | 3 | m | ft |
+  | `length` | `m` | 4 | cm | in |
+  | `mass` | `g` | 1 | kg | lb |
+  | `volume` | `ml` | 1 | ml | fl oz |
+  | `temperature` | `°C` | 2 | °C | °F |
+  | `speed` | `m/s` | 3 | km/h | mph |
+
+- **What measures.** Only an amount (`number` with `inputMethod: 'value'`
+  and no `connection`) and a dataset number column. Counters, toggles,
+  ratings, durations, time, list, game and project never do, and a
+  connected tracker never does (its figures are in the source's own
+  units): connecting one drops its `dimension` and `unitOverride`
+  (`utils/measureRecord.js#cleanMeasure`, the store's backstop on every
+  create and update). A rollup's `dimension` is inferred on save, never
+  chosen (`utils/dataset.js#inferRollupDimension`): one measured column
+  multiplied by unmeasured columns or numbers gives that dimension; a
+  division by it, a `+` or `-` with another measured column, or anything
+  else gives none.
+- **Computation stays on stored numbers.** Goals, sums, streaks, analytics
+  series, guardrails, challenge totals and the leaderboard SQL work on the
+  base-unit integers exactly as before, so rounding never decides whether a
+  goal is met. Conversion happens only at the edges: a typed figure goes in
+  through `utils/figures.js#displayToStoredNumber`, a printed one comes out
+  through `measuredFigure`, `figureUnit` or `recordToDisplay`
+  (`utils/figureHelpers.js` holds the shared shapes). A display number is
+  never written to a record. For a free-text tracker the adapter returns
+  null and the old path runs unchanged.
+- **Whose units** (D-25). Each viewer's own system: `preferences.units`,
+  else the device's region (imperial in the US and its territories, Liberia
+  and Myanmar). `unitOverride` is the owner's pin and reads only for the
+  owner (the record uri's DID); everyone else reads its counterpart in
+  their system. Text a person wrote is never rewritten; text composed once
+  (a post, an OG card, an invite) is in the composer's units.
+- **Locks.** `dimension` locks once entries exist, as `scale` does
+  (`utils/trackerForm.js#locksFor`); `unitOverride` never changes a stored
+  figure, so it stays editable. A free-text amount with entries can't
+  become measured.
+- **Challenges.** A template carries `dimension` (never `unitOverride`) and
+  its goal target in base units. `utils/challenge.js#compatibleTrackers`
+  matches on the dimension when the template has one, ignoring pins; a
+  measured tracker never matches a free-text template, or the reverse.
+  `joinChallengeByClone` copies `dimension`. The consumer promotes
+  `dimension` and `unit_override` (`sql/025_units.sql`), and the challenge
+  leaderboard scores only a participant whose tracker's dimension is the
+  challenge's (`IS NOT DISTINCT FROM`). Apply `sql/025` before redeploying
+  the consumer.
+- **Copies.** Track this too (someone else's tracker,
+  `utils/trackerPage.js#foreignCopy`) drops `unitOverride`; Duplicate keeps
+  the owner's pin.
+- **Parity copies.** The dimension set in `jetstream-consumer/src/collections.js`
+  and the factor table in `mcp/src/units.js` copy `src/utils/units.js`: change
+  one, change all three. The MCP server's `log` on a measured tracker (and
+  `log_row` on a measured column) takes a `unit`, any unit of its
+  dimension, and converts to the base, refusing without one; a free-text
+  tracker never converts.
+
+## 8. Metrics (P8.2, D-26)
+
+Added after Units; `docs/design/decisions.md` D-26 is the decision (D-28's
+workouts take their figures from these), `src/utils/trackerMetrics.js` the
+model, frozen with `units.js` and `figures.js`, and `scripts/check-metrics.mjs`
+the asserted contract. A metric is a figure a tracker works out from its own
+entries over a period ("This week’s distance", "Longest run", "Pace"), with an
+optional target of its own.
+
+- **The def.** `#metric` sits after `#cadence` and is byte-identical on
+  `to.atpota.tracker.number`, `.time` and `.dataset`; each record carries
+  `metrics` right after `goal`, an array of at most 8 `#metric` refs in the
+  owner's order. List, game and project carry neither. `scripts/validate-lexicons.js`
+  asserts the `#metric` parity, the `metrics` array and its absence
+  elsewhere, and now also that `#goal` and `#cadence` are identical across
+  number, time, list, dataset and game (a convention until P8.2). Shape:
+
+  ```jsonc
+  "metric": {
+    "type": "object", "required": ["key","label","basis","aggregation","period"],
+    "properties": {
+      "key":         { "type": "string", "maxLength": 64 },                    // unique in the tracker; a rename keeps it
+      "label":       { "type": "string", "maxLength": 640, "maxGraphemes": 64 },
+      "basis":       { "type": "string", "knownValues": ["value","field","rollup","count","ratio"] },
+      "field":       { "type": "string", "maxLength": 64 },                    // field: a #field key; rollup: a #rollup key; ratio: the numerator
+      "over":        { "type": "string", "maxLength": 64 },                    // ratio: the denominator's #field key
+      "choice":      { "type": "string", "maxLength": 80, "maxGraphemes": 40 }, // only entries filed under it (a time category)
+      "aggregation": { "type": "string", "knownValues": ["sum","mean","max","min","latest","count"] },
+      "period":      { "type": "string", "knownValues": ["day","week","month","year","all"] },
+      "goal":        { "type": "ref", "ref": "#goal" }                         // reach only, below
+    }
+  }
+  ```
+
+- **Who carries them** (`metricsOfferedFor`, `offersMetrics`). A number
+  tracker logged as an amount or a count (`value`, `counter`, the retired
+  `timer` or none; connected ones too, whose entries are real), a time
+  tracker and a dataset. Not a yes or no, a rating, a list, a game or a
+  project. `metricsOf(t)` is the one read: the record's list, objects only,
+  at most 8, or one frozen `[]`.
+- **Bases** (`BASES_FOR`: number and time `value`, `count`; dataset `field`,
+  `rollup`, `count`, `ratio`). Each entry gives a record number (stored /
+  10^scale: a measured tracker's or column's base unit, seconds for time and
+  for a duration column with a time unit):
+  `value` the entry's value (a number tracker's day, a time session's
+  seconds); `field` a numeric column (number, duration, rating, toggle);
+  `rollup` the row's total (`dataset.rowRollup`: a row missing a column the
+  total reads gives nothing, never 0); `count` 1 per entry (days logged,
+  sessions, rows); `ratio` the total of `field` over the total of `over`
+  across the window's rows carrying both, never a mean of per-row ratios.
+  `choice` keeps only the entries filed under it (a time category). Time
+  entries without a value are not sessions. Backfilled and auto entries
+  count, as in every tracker figure. A running clock's seconds count toward
+  a time tracker's summed value in its own category (`live`).
+- **Windows** (`metricWindow(period, now)`, local day keys, `now` always a
+  parameter): `day` today; `week` the current Monday-start week
+  (`dates.weekWindow`, the week goals and the head use); `month` and `year`
+  the current calendar ones; `all` every entry.
+- **Aggregation** folds the window's values: sum, mean, max, min, latest (the
+  last by day, then by time), count (entries carrying a value). It is
+  ignored for `count` and `ratio`; writers put `count` and `sum`
+  (`IMPLIED_AGGREGATION`). An empty window has value `null` and no text; with
+  a target, a sum or a count reads as 0 (an at-most is met, an at-least is
+  not), while mean, max, min, latest and ratio give `met: null` and
+  progress 0.
+- **Deriving** (`deriveMetric(t, entries, metric, { now, system, owner, live })`,
+  `deriveMetrics`). Derived, never stored. It returns the record `value`
+  (null for an empty window), `count`, `text`, `figure` and `unit` in the
+  viewer's units, `periodWords` ("this week"), the target as `targetText`
+  and `targetWords` ("at least 10 km", "at most 5:30 /km"), `status` in
+  `goals.js#deriveGoalStatus`'s shape (`met: null` without a target, never
+  true) and `series` (`SERIES_LENGTH`: 7 days, 8 weeks, 6 months, 5 years,
+  12 months for all time). Printing follows Units (§7): a measured figure
+  through `figures.js` (the owner's pin for the owner), seconds through
+  `duration.js`, pace and speed through `units.formatPace` and `formatSpeed`
+  in the viewer's system (never a pin), a count as a whole number, anything
+  else in the tracker's own unit. It never sets the units viewer.
+- **Targets.** A metric's `goal` holds only `{ type: 'reach', targetValue,
+  direction }` (`increase` at least, `decrease` at most); the shared
+  `#goal`'s enums can't name a year or a max, so the metric says those.
+  `targetValue` is a scaled integer at `metricTargetScale(t, metric)`, the one
+  rule: the tracker's scale for `value` on a number tracker (its base unit's
+  for a measured one), the column's for `field`, 0 for `count`, `rollup` and
+  anything in seconds (time, a duration column with a time unit), and 6
+  (`RATIO_SCALE`) for a ratio, in record units over record units: a pace is
+  s/m × 10^6 and a speed m/s × 10^6, so 5:30 /mi is 205052. A target is
+  typed in the viewer's units and stored through `metricTargetToStored` (a
+  pace may be typed "5:30", `parsePace`); `metricTargetSpec` says how its
+  input reads. Progress is current over target either way, so a faster pace
+  fills less: screens draw a bar only toward an at-least target.
+- **Duration columns.** A dataset `duration` column is a scaled number in a
+  free-text unit, read as seconds only when its unit is a time unit
+  (`durationUnitSeconds`, over `workout.js#timeUnitSeconds`, the one word
+  table: s, sec, second(s); m, min, minute(s); h, hr, hour(s)). A blank or
+  any other unit prints as the plain number it prints everywhere else, and
+  Pace and Speed (a time column paired with a column measuring distance)
+  aren't offered for it. A workout's moving column is the exception
+  (`columnSeconds(field, tracker)` over `workout.js#movingUnitSeconds`):
+  whole seconds unless its unit word says otherwise, as its row reads it.
+- **Broken metrics** (`metricProblem` → `{ code, name }`, `isBrokenMetric`):
+  a column, a total or a category that is gone or isn't a number, a basis
+  the substrate doesn't read, an unknown period or aggregation, a tracker
+  that takes none. A broken metric computes nothing (value null, status
+  indeterminate); screens leave it out and settings say why on its row. A
+  save never drops one silently.
+- **The Save path.** A settings draft holds `metrics`
+  (`trackerForm.js#draftFromTracker`); the editor's model is
+  `utils/metricForm.js`; `trackerDraft.js#buildFields` writes
+  `cleanMetrics(list, { keepUnknown: true })` (trimmed names, unique keys in
+  the lexicon's order, `field` and `over` only where the basis reads them,
+  a missing aggregation implied and a missing period `all`, the goal
+  reduced to its three keys; another client's unknown basis rides through),
+  a blank name filled with `suggestedLabel`, and no `metrics` key when none
+  are left (never `[]`); `settingsPatch` sends it only when it changed.
+  Whatever moves the main goal's figures moves the targets too: a
+  precision, a measure, a column's measure or key, a total
+  (`trackerForm.js`), and How it's logged turning to yes or no or a rating
+  drops them (`metricForm.js#metricsOnInputSwitch`).
+- **Copies.** Duplicate and Track this too (`utils/trackerPage.js#foreignCopy`)
+  keep the metrics. A challenge's cloneable template never carries them
+  (`utils/challenge.js#TEMPLATE_KEYS` has no `metrics`), so a tracker joined
+  by a clone (`joinChallengeByClone`) has none. `cleanMeasure` is untouched.
+  Connecting an amount re-writes a target on the amount out of its base
+  unit, as it does the main goal's (`hooks/useConnectionEditor.js`; counts
+  keep theirs).
+- **Nothing server side.** Metrics ride in the tracker record, which anyone
+  can already read: the consumer, SQL, the AppView and the MCP server are
+  unchanged, and someone else's tracker page works them out from the
+  owner's entries read off their PDS (`hooks/useRemoteEntries.js`).
+- **The main goal stays the only one** Home, check-ins, challenges, linked
+  steps and auto-share read. A metric's target is a target on its own figure.
+- **Visibility.** A metric is as visible as its tracker and as private as
+  its most private input (§9).
+
+## 9. Private fields (P8.3, D-26)
+
+Added after Metrics; `docs/design/decisions.md` D-26 is the decision,
+`src/utils/fieldPrivacy.js` the model (pure, frozen with `units.js`,
+`figures.js` and `trackerMetrics.js`) and `scripts/check-private-fields.mjs`
+the asserted contract; `docs/SPACES.md` "Private fields" has the spaces side.
+
+- **`#field.visibility`** (dataset only, the last key of `#field`):
+  `knownValues` `public`, `unlisted`, `private`, no default, absent = public
+  (`ownFieldVisibility`). The challenge's and game's copies of `#field` never
+  carry it (`validate-lexicons.js` asserts both); a challenge's template
+  strips it (`stripForTemplate`), and so does Track this too
+  (`trackerPage.js#foreignCopy`), while Duplicate keeps it. Effective
+  visibility is never more visible than the tracker (`fieldVisibility`): an
+  unlisted tracker's public column reads `unlisted`, and every column of a
+  tracker in a space reads `private` and takes no value of its own. A
+  number or time tracker has none. Writers set it only through
+  `dataset.js#serializeFields(rows, { withVisibility: true })`, never as
+  `public`, and the store's `cleanFieldPrivacy(substrate, record, { inSpace })`
+  at every create and update only deletes keys (`public` or unknown, any in a
+  space, any on another substrate).
+- **The `entryPart` lexicon** (`to.atpota.tracker.entryPart`,
+  `TRACKER_COLLECTIONS.entryPart`, `fieldPrivacy.PART_COLLECTION`): a record,
+  key `any`, required `entry` (at-uri: the public entry), `tracker` (at-uri:
+  the public dataset), `fields` (at most 32 `to.atpota.tracker.entry#fieldValue`
+  refs) and `createdAt`; optional `updatedAt`, and (P8.6) optional `route`
+  (a ref to `to.atpota.tracker.entry#route`: a workout's private route,
+  whole), after `fields`; a part holding only a route writes `fields: []`.
+  Written only into the owner's personal space (`to.atpota.tracker.personal`, skey `self`), with the public
+  entry's rkey. The personal declaration's `collections` and
+  `SPACE_COLLECTIONS[personal]` end with it; the group declaration never
+  names it. The entry's own lexicon gained description notes only.
+- **The leak rule.** The part names its entry and tracker; the entry never
+  names its part. `partFor(entry, partFields, { did, trackerUri, now, prior })`
+  builds the record, or null when there is nothing private or it would name a
+  space record; `isPartRow(part, { did })` accepts only a part in a personal
+  space naming a public entry with its own rkey.
+- **The split** (`splitRow(tracker, fields, { partKeys })` → `{ entryFields,
+  partFields }`). `addRow`, `editRow` and `deleteRow` write a form row, and
+  two more re-put one as it was stored, never re-split: `restoreEntry` (Undo,
+  a check-in's revert) puts back the public entry and then its part, and
+  `setEntryVisibility` puts the stored public entry with its new visibility,
+  its part untouched. An add or an edit splits the row: the entry gets the
+  public and unlisted values, the part the private ones, by each column's
+  visibility at write time; with no private column `entryFields` is the same
+  array and no part is written, so a tracker with no private column writes
+  byte-identical records. Both go through the
+  outbox: the entry under `did::to.atpota.tracker.entry::rkey`, the part under
+  `did::<personal space>::to.atpota.tracker.entryPart::rkey`
+  (`enqueuePut(C.entryPart, rkey, part, space)`), where
+  `trackerStore.privatePartSpace()` is the personal space URI, or null where
+  spaces don't work here or it isn't made (the store never makes it:
+  settings' Save and New tracker call `ensurePersonalSpace`). Where it is
+  null, a private value is never written to the entry: the inputs are locked
+  (`privateInputLocks`), and `addRow` leaves the value out with a toast.
+- **Edits** (`resplitRow(tracker, fields, row, { writable })` → `{ entryFields,
+  partFields, part: 'put' | 'delete' | 'keep' | 'none' }`) re-split a row by
+  the current visibility. `writable` is true only when the personal space is
+  known and the row carries its part or `state.partsAt` is set (the parts were
+  read whole this session; never from the snapshot, and cleared by a public
+  entry write refused for good until the next whole read); otherwise every private
+  value and every key the part holds stays where it was. An edit that leaves
+  no private value deletes the part. Rows already written keep where their
+  values are until edited.
+- **Backstops.** `enqueuePut` refuses a part bound anywhere but the personal
+  space, and a public entry carrying a private column's value its stored
+  entry didn't hold (`prior`); the flush drops a queued part bound elsewhere.
+- **The join** (`joinEntryParts(entriesByTracker, parts, { did, trackers })`).
+  `load()` reads the parts with the space data (`spaceService.loadSpaceBundle`
+  → `parts`, only from a space declaring the collection; `mergeSpaceData` →
+  `state.entryParts`, rows `{ uri, cid, rkey, space, value }`, persisted) and
+  joins them by tracker and rkey after the outbox overlay. A joined row is `{
+  ...entry, value: { ...entry.value, fields: <merged> }, part: { ...partRow,
+  entryFields } }`; a row without a part has no `part` key. An orphan (a
+  part whose entry isn't here) joins nothing and is never deleted for it
+  (there is no sweep: its entry may still come, another device's Undo or
+  an entry write on its way, and an orphan is private and read by
+  nothing); a part whose tracker is gone is deleted after a whole load (a
+  tracker the host still lists counts as present, even while its delete is
+  queued here);
+  malformed parts and space trackers are ignored; a row whose part is gone
+  goes back to its public row. `publicValueOf(row)`, `publicRow(row)` and
+  `unjoinRow(row)` give the stored records back: every re-put and every
+  broadcast surface starts there.
+- **Deletes.** `deleteRow` deletes a part only when the store holds it
+  (joined into the row, or in `state.entryParts`) and remembers it with the
+  row, so Undo puts both back; it never deletes blind, and neither does
+  `importWorkouts`: a part the store doesn't hold (spaces off here, the
+  parts not read this session, one made on another device since) is left
+  where it is, an orphan kept and ignored, which joins this rkey's entry
+  again if one is written. `deleteTracker` deletes every part naming it,
+  orphans included, and blind deletes while `partsAt` is null (a tracker's
+  delete has no Undo).
+- **The drain** (`trackerStore#_drainOutbox`). The rule is never to lose a
+  private value; a stale part (an old value left beside the entry the host
+  still has) or an orphan is the accepted cost.
+  - *Order* (`drainOrder`): a part op (put or delete) goes after every
+    queued op on its public entry (same rkey) and, for a put, on the
+    tracker it names; an area's part after its folder's; however old the
+    part's op. The drain stops at a retried failure, so a part is never
+    sent while the write it follows is unsent.
+  - *One transaction* (`enqueueBatch`): a row's entry op and its part op
+    (`addRow`, `editRow`, `deleteRow`, `restoreEntry`, `importWorkouts`,
+    `deleteTracker`), an area's folder op and its part op (`createFolder`,
+    `writeArea`, `deleteFolder`, `restoreArea`) are queued together, so a
+    pass reads all of one write or none. An enqueue's read of the queue
+    and its write, a pass's snapshot, and a refusal's decision each run
+    whole under one lock per tab (`underOutboxLock`); a second tab isn't
+    covered.
+  - *`since`* (entry and folder ops): the stamp of the oldest write the op
+    stands for that no pass has sent (its own, strictly later than the
+    last stamped, or, when enqueue replaces a queued op under the same key
+    that no pass in this tab has taken, `prev.since ?? prev.ts`), stored
+    with the op. An op replacing one in a pass's snapshot (`_sent`), one
+    whose request has left (`_tried`, kept when a pass stops at a retried
+    failure, which may have landed; the ops after it are taken off
+    `_sent`), or one this page didn't queue (`_queuedHere`, the ids
+    `stampOps` stamped: an op from before a relaunch or a sign-out, or
+    another tab's) starts its own. `_sent`, `_tried` and `_ambiguous` know
+    this page's passes only: an op this page queued that a second tab's
+    pass took, whenever that pass ran, still reads as unsent here.
+  - *`versions`* (part ops): oldest first, each `{ tag, type, record? }`,
+    the op's own type and record its newest. A version's tag is the
+    `since` of the entry or folder op in the same enqueue, never inherited
+    from the part op it replaces (its versions are kept); tag 0 for a part
+    written alone, and for `host: true`, the part the host had when the op
+    was first queued (the writer's `base`: the part the store held, null
+    for none). `pruneVersions` keeps only what a refusal can still need:
+    from the newest version tagged 0 or riding with a write this tab saw
+    land (`_landed`), then the newest per write, none of a write this tab
+    saw refused (`_refusedSince`). An op queued before versions reads as
+    one version tagged `since ?? ts`.
+  - *A refusal* (a 4xx) of a public entry or folder write, under the lock
+    (`decideRefused`, `partDecision`), from the LIVE part op
+    (`outbox.getOp`, not the pass's snapshot): its versions tagged at or
+    after the refused op's `since`, and those of a write seen refused, go,
+    and the refused op's write joins those seen refused (`_refusedSince`).
+    A refused op that may have landed (`mayHaveLanded`: not in
+    `_queuedHere`, or in `_ambiguous`, the ids whose request got no answer,
+    a retried failure) is decided from `since + 1`: the versions tagged
+    with its own `since` stay, counted as unsure, and its write is never
+    added to `_refusedSince`. Of the rest, the newest tagged 0 or riding
+    with a write seen landed is what the part should be; each later
+    version rode with a write whose answer never came (it may have landed
+    or not), so a later put's fields are merged over it (`mergePart`, an
+    area's members likewise) and a later delete is skipped. The op is put back as that one version
+    (tagged 0, a new id, in the pass's place for it, so it is sent this
+    pass), deleted when nothing is left to send or that is the part the
+    host had, and left as it is when nothing changed. When a newer write
+    of that record is queued (it replaced the refused op in flight), the
+    pass neither sends nor changes those part ops; the next pass orders
+    them after that write, whose landing or refusal decides them. The
+    decision is written before the refused op is deleted, with no early
+    return between: a run stopped part-way (a sign-out, a closed tab, an
+    outbox read or write that fails) leaves the refused op queued, so it
+    is sent again, refused again and decided again, which changes nothing
+    already decided. The refusal also clears `partsAt` (`folderPartsAt`
+    for a folder) until a whole read, so no part is written blind from
+    parts that may no longer be the host's; a decision that rewrites the
+    part op to a put holds that record as the store's part (a row's joined
+    into the row: `holdSentPart`), and one that drops or rewrites it marks
+    the rkey (`_partsDecidedAway`), so an edit that leaves the part as held
+    still queues it, until a load reads the parts.
+  - *What remains*: a stale part (a value an unanswered write moved public
+    or cleared, kept in the part too), a part merged column by column (a
+    value from a write that may not have landed beside the host's entry)
+    or an orphan, and no hard cap on a part op's `versions` (one more per
+    round whose answer never came: a write sent with no answer, then an
+    edit over it; and one more per relaunch or sign-in followed by an edit
+    while the part op is queued); never a value lost to a refusal of its
+    public write, but for a second tab on the same outbox whose pass took
+    an op this page queued (whenever that pass ran), the part's own write
+    refused for good (dropped, and a put said by the dropped-write toast,
+    as any 4xx) and an outbox the browser evicts.
+- **Audiences.** The owner reads joined rows. Someone else reads the entry
+  less any private column's values (`viewerRows`) and a metric only when it
+  reads no private input (`metricShownToOthers`). A broadcast surface reads
+  the public value with only the columns whose own visibility is public
+  (`broadcastFields`, `broadcastValue`, `broadcastRows`, `fieldOnBroadcast`,
+  `metricOnBroadcast`, `goalOnBroadcast`). A total, a metric and a goal are
+  as private as their most private input (`rollupVisibility`,
+  `metricVisibility`, `goalVisibility`; the editor's
+  `metricVisibilityWords`). A challenge can't count a private column or a
+  total over one (`challengeCountProblem`; `compatibleTrackers` skips such a
+  tracker, and `challengeProgressFor` gives a joined one a stopped status,
+  `stopped: { code, key, label }`, indeterminate).
+- **MCP** (`mcp/src/privacy.js`). The server reads and writes only the public
+  repo: `list_trackers` adds `visibility: 'private', loggable: false` to a
+  private column (`visibility: 'unlisted'` to an off-your-profile one, logged
+  as usual), `log_row` throws on a value for a private column before writing
+  anything, and `get_entries` returns only what the public entry holds and
+  names a dataset's private columns in `privateFields`. A workout row's
+  public route (P8.6) is returned as `route`, the stored polyline (Google's
+  algorithm, precision 5, its ends already cut); a part's route never is.
+- **Nothing server side.** The consumer, SQL and the AppView are unchanged:
+  a part is in a permissioned repo and never on the firehose, so they only
+  ever see the entry.
+
+## 10. Workouts (P8.5 and P8.7, D-28)
+
+Added after Private fields; `docs/design/decisions.md` D-28 is the decision
+(a mode of the form kind, as Cricket is a mode of games), `src/utils/workout.js`
+the model (pure; it imports only `scale.js`, `format.js`, `duration.js`,
+`figures.js` and `units.js`, and is frozen with them, `trackerMetrics.js`,
+`fieldPrivacy.js` and `areas.js`) and `scripts/check-workouts.mjs` the
+asserted contract. Routes and GPX or FIT import (P8.6) are
+under Routes, at the end.
+
+- **The record.** A workout tracker is a `to.atpota.tracker.dataset` with
+  two optional properties after `inputMethod`: `entryMode` (`knownValues`
+  `generic`, `workout`; default `generic`, absent = generic, as the game
+  lexicon's `entryMode` is its own enum, `generic` and `cricket`) and
+  `sport` (`knownValues` `run`, `ride`, `swim`, `walk`, `hike`, `row`).
+  Both are open sets (no enum), and `validate-lexicons.js` asserts that,
+  the dataset's default, the template's matching values and that no other
+  tracker lexicon carries a `sport`. No new collection, no SQL, no consumer
+  change.
+- **`entryMode` is fixed at create** (`trackerForm.js#locksFor`, and the
+  store's `updateTracker` keeps the stored value whatever a patch says, so a
+  workout stays one and a plain form never becomes one). **The sport is
+  editable**: it changes words, whether a row reads a pace or a speed, what
+  a pace is per and what a cadence not yet logged counts, never a stored
+  figure. `trackerDraft.js#buildFields` writes both, right after
+  `inputMethod`, only when `config.entryMode` is `workout`; a sport matching
+  `/^[a-z][a-z0-9-]{0,31}$/` rides through a save, so another client's
+  value survives. `isWorkout(t)` is the one test (a store record, a value,
+  a draft's `config.entryMode`, a feed item's holder; any substrate but
+  `dataset` is never one), `sportOf(t)` the sport's words
+  (`WORKOUT_FALLBACK` for one this app doesn't know).
+- **The columns** are the known workout fields (`WORKOUT_FIELDS`, in
+  `WORKOUT_KEYS` order), each optional, with fixed keys, types and units so
+  metrics, imports and a companion app can find them: `distance` (number,
+  `dimension` distance, `m` at scale 3), `moving` (duration, `s` at scale 0:
+  whole seconds), `elevation` (number, `dimension` elevation, `m` at scale
+  3), `hr` ("Average heart rate") and `hrMax` ("Maximum heart rate")
+  (number, `bpm`, scale 0), `cadence` (number, the sport's `cadenceUnit`:
+  `spm` for a run, a walk, a hike and a row, `rpm` for a ride, none offered
+  for a swim) and `calories` (number, `kcal`). Each sport has its defaults
+  (`defaultColumns`: a run distance, moving, elevation, hr; a ride those
+  and cadence; a swim and a walk distance and moving; a hike distance,
+  moving, elevation; a row distance, moving, hr). A workout's columns are
+  turned on and off, never renamed or retyped, and take no custom columns
+  and **no `rollups`** (its figures are P8.2 metrics). P8.3's `visibility`
+  applies per column, heart rate included (absent = public).
+- **Metrics and the goal.** A new workout carries `defaultMetrics(sport)`:
+  this week's distance (`field` `distance`, sum, week), the sport's pace
+  this month (or a ride's speed: `ratio` of `distance` and `moving`, month),
+  the longest (`distance`, max, all time) and this week's count. The goal
+  is none by default; New tracker's Reach starts on
+  `weeklyDistanceGoal(sport, system)` (a reach on `distance`, sum, this
+  week, stored in metres at scale 3). `metricsForSport` re-words only
+  untouched defaults when the sport changes, keeping their keys.
+- **Entries are form rows**: `fields[]`, no `value`, a TID rkey, many a day
+  (`addRow` unchanged). The entry lexicon's `startedAt` and `endedAt`
+  (already there for time sessions and game matches) are carried by
+  P8.6's imports; a manual log carries neither. `moving` is typed and read
+  as a clock only in `utils/dataset.js`, gated on `isMovingField`.
+- **Units.** A workout's distance column reads by its sport: a swim's and a
+  row's in m or yd for every viewer by their system, the rest km or mi
+  (`units.js#SPORT_DISTANCE_UNITS`, the same table as
+  `SPORTS[*].distanceDisplay`); an owner's `unitOverride` still pins only
+  the owner's view (D-25). A pace is per `paceDistanceFor` (km or mi; a
+  swim's 100 m or 100 yd; a row's 500 m in both systems).
+- **The challenge template.** The challenge lexicon's `#template` gains the
+  same `entryMode` and `sport` after `inputMethod` (no default; its
+  `fields` still never carry a column's `visibility`, as §9 has it). `challenge.js#templateFromTracker` writes them only for a
+  workout, so a challenge made from a workout clones a workout:
+  `joinChallengeByClone` writes the mode and a known sport, no `rollups`,
+  and the sport's `defaultMetrics` (the template never carries metrics).
+  Challenges on a workout are on-device self-progress, as on every form;
+  XP per active day.
+- **Copies.** Duplicate (`copyTracker`) and Track this too
+  (`trackerPage.js#foreignCopy`) keep `entryMode` and `sport`. A workout is
+  never connected (a form isn't connectable).
+- **MCP** (`mcp/src/server.js`, `atproto.js`). `list_trackers` reports a
+  workout's `entryMode` and `sport` (and its moving column as `unit: s`); `log_row` takes `distance` and `elevation` with a `unit` and
+  `moving` in whole seconds, never converted.
+- **Templates (P8.7).** `constants/onboardingPresets.js` gains
+  `workout-run`, `workout-ride`, `workout-swim`, `workout-walk`,
+  `workout-hike` and `workout-row` (substrate `dataset`, `entryMode`
+  workout, the sport, its template name Running to Rowing, its default
+  columns in preset shape and its default metrics, no goal; `buildPresetFields`
+  makes them) and `cycling-maintenance` (a list composer, Bike maintenance);
+  `constants/areaTemplates.js` gains `running` (`workout-run`,
+  `athlete-rhr`, `gen-sleep`, `athlete-race`) and `cycling` (`workout-ride`,
+  `athlete-rhr`, `gen-sleep`, `cycling-maintenance`) after the persona
+  templates, `persona: null`, so first run never makes them.
+- **Nothing server side.** The consumer, SQL and the AppView index a
+  workout as the dataset it is; nothing reads the mode or the sport there.
+
+### Routes (P8.6, D-28)
+
+D-28 decisions 2 to 4. `src/utils/route.js` (the geometry, the trim, the
+keys; pure, its only import `tid.js`) and `src/utils/routeParse.js` (the
+GPX and FIT readers, `summarise`, `sourceIdOf`, `previewWorkouts`; pure,
+its only import `route.js`) are the model, frozen with `workout.js`,
+`fieldPrivacy.js`, `units.js`, `figures.js` and `trackerMetrics.js`;
+`scripts/check-routes.mjs` is the asserted contract,
+`scripts/check-workout-import.mjs` the import sheet's.
+Everything that isn't a workout with routes writes exactly what it did.
+
+- **`#routeSettings`** (the dataset lexicon): the record's optional
+  `routes`, right after `sport`, an object requiring `visibility`
+  (`knownValues` `public`, `private`; no enum, no default). Absent means
+  off: a workout keeps no route until its owner turns routes on.
+  `trackerDraft.js#buildFields` writes it last, only for a workout outside
+  a space; the store's `workout.js#cleanRoutes(substrate, record, {
+  inSpace })` at every create and update keeps it only on a workout
+  outside a space, as exactly `{ visibility }`, and only deletes. A change
+  applies to workouts written from then on; rows already written keep
+  where their routes are. Duplicate keeps it; Track this too and a
+  challenge's `#template` drop it (the template never carries it).
+- **`#route`** (the entry lexicon): the record's optional `route`, right
+  after `fields`, an object requiring `polyline` (Google's encoded
+  polyline, precision 5, latitude first; maxLength 7,200, which is 600
+  points at 12 characters each) with one other property, `trimmed`
+  (integer, minimum 0: the metres cut from each end, present on a public
+  route). The entryPart lexicon's `route` is a ref to it. Only the entry
+  defines `#route`; no other tracker lexicon carries a route or
+  `#routeSettings` (`validate-lexicons.js` asserts it).
+- **The stored line** is `route.js#storedRoute(points, visibility)`, the
+  only producer: Public is `{ polyline, trimmed: 500 }`. The points are
+  read in time order (`inTimeOrder`), a point at exactly 0,0 taken as no
+  position, and the bad fixes at either end are dropped (`despike`: a
+  stale position, a fix before the GPS locked). The track is then cut 505
+  m (the trim and a 5 m margin) along the path from each end, with a 5 m
+  wander filter for a watch finding satellites at the door, then cut
+  further until what is left is also that far, as the crow flies, from
+  every point of the first and last 10 points and 30 s (`clearOfEnds`
+  over `endMarks`; about 550 to 750 m in practice, as spec.md §6 says),
+  simplified to at most 500 points (Douglas-Peucker, the tolerance raised
+  until it fits) and checked again after encoding; null for a track too
+  short to keep anything. A private space is `{ polyline }`, the whole
+  track simplified. A track with no length keeps no route. The full track
+  is never stored.
+- **The split.** `fieldPrivacy.js#splitRow(tracker, fields, { route,
+  partWritable })` adds exactly one of `entryRoute` (Public and trimmed),
+  `partRoute` (private and the part writable) or `routeDropped` (`'off'`,
+  `'space'`, `'untrimmed'`, `'invalid'`, `'unavailable'`); with no route
+  it is exactly P8.3's. `partFor(…, { route })` puts a private route in
+  the part (`fields: []` when it holds nothing else), `resplitRow` never
+  deletes a part holding a route, and the join leaves the part's route on
+  `row.part` (`routeOf`, the owner's reading). Every broadcast reader
+  (`broadcastValue`, `broadcastRows`, `viewerRows`, `broadcastRoute`)
+  drops a route unless routes are Public in effect and it is trimmed; the
+  enqueue backstop is `refusesEntryRoute`.
+- **Imports.** `routeParse.js#parseGpx` and `parseFit` read a file in memory
+  (in a Web Worker, `services/routeParse.worker.js`, which hands back only
+  previews: `previewWorkouts`), `summarise` gives the row's figures in
+  base units and `workout.js#importFields` the columns the tracker has on.
+  The rkey is `importRkey(sourceIdOf(parsed, workout), startedAt)`: a TID
+  (`tid.js#tidFrom`) from the start's microseconds and a 10-bit clock id
+  from the source id's hash, so the same workout always gets the same rkey,
+  re-importing upserts and imports sort by start. `trackerStore#importWorkouts`
+  writes each as `{ $type, tracker, trackerKind: 'dataset', date,
+  startedAt, endedAt?, fields, route?, visibility, auto: true, backfill?,
+  createdAt }` (`route.js#importTimes`: `createdAt` = `startedAt`;
+  `backfill` when it started more than 48 h before the import, so an
+  archive stays off the feeds), keeping a held row's note, title, photos
+  and `backfill`, and its stored route where it is (a re-import never
+  moves or deletes one); an rkey another tracker holds is skipped. No `value`, so
+  challenges, metrics and goals read an import as any form row; a route is
+  no figure.
+- **XP.** An import is `auto`, so it scores as an automatic entry, not a
+  hand-logged row: `XP.autoEntry` (3, against `XP.entry`'s 12) once per
+  (tracker, day), its day counting toward `XP.activeDay` as any entry's
+  does. A `backfill` import (one that started more than 48 h before it was
+  imported, as a watch archive's) scores nothing, not even its active day.
+  `leveling.js#deriveStats` and the `trackerapp_levels` view (`sql/023`)
+  apply the same split, so the parity contract holds; scoring imports as
+  hand-logged rows would change both. Open for the owner (spec §10.31).
+- **The AppView.** `sql/026_routes.sql` adds a nullable `route` text column
+  to `trackerapp_entry_records` (the public route's polyline only), and the
+  consumer's entry mapping promotes `route: record?.route?.polyline` (a
+  string, else null). Apply 026 before the consumer that maps it
+  (`docs/SETUP.md`). A private route is never in an entry, so never in the
+  AppView.
+- **MCP** (`mcp/src/atproto.js`). `get_entries` returns a workout row's
+  public route as `route`, its polyline as stored; nothing else changes
+  (`log_row` never writes a route).
+- **The companion app** (planned, not built) writes the same records the
+  same way: `docs/design/companion-app.md`.

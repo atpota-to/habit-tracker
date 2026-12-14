@@ -17,6 +17,7 @@ import { useAuth } from '../../hooks/useAuth.js'
 import { useMinute } from '../../hooks/useMinute.js'
 import { boardCharts, boardName, boardOptions } from '../../utils/dashboard.js'
 import { boardSharePayload } from '../../utils/shareBoard.js'
+import { viewerDid, viewerSystem } from '../../utils/units.js'
 import { BoardNameSheet, DeleteBoardSheet } from './BoardSheets.jsx'
 import { dropUndo } from './undoToast.js'
 
@@ -58,9 +59,12 @@ export function useBoardControls({ phone, board }) {
   )
 
   // Null when no chart on it may be posted (each one off your profile, in a space, or without a figure).
+  // Its figures are in your units (D-25), so a change of the Units setting composes it afresh.
+  const units = `${viewerSystem()}|${viewerDid() || ''}`
   const share = useMemo(
     () => (dashboard ? boardSharePayload({ dashboard, widgets, trackers, entriesByTracker, session, now }) : null),
-    [dashboard, widgets, trackers, entriesByTracker, session, now],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [dashboard, widgets, trackers, entriesByTracker, session, now, units],
   )
   const menu = dashboard ? (
     <Menu

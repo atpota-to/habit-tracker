@@ -32,7 +32,13 @@ export const TRACKER_COLLECTIONS = {
   game: `${NS}.game`,
   project: `${NS}.project`,
   entry: `${NS}.entry`,
+  // The private part of a public dataset row (D-26, P8.3): only ever in the
+  // owner's personal space, same rkey as its entry, never named by it.
+  entryPart: `${NS}.entryPart`,
   folder: `${NS}.folder`,
+  // The private part of an area (D-27, P8.4): only ever in the owner's
+  // personal space, same rkey as its folder, never named by it.
+  folderPart: `${NS}.folderPart`,
   challenge: `${NS}.challenge`,
   challengeParticipant: `${NS}.challengeParticipant`,
   comment: `${NS}.comment`,

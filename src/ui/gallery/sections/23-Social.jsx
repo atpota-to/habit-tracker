@@ -7,8 +7,10 @@ import Standings from '../../Standings.jsx'
 import LevelCard from '../../LevelCard.jsx'
 import Card from '../../Card.jsx'
 import Menu from '../../Menu.jsx'
+import RouteLine from '../../charts/RouteLine.jsx'
 import { Icons } from '../../icons.jsx'
 import { Icon } from '../alexWeek.jsx'
+import { decodePolyline, encodePolyline, projectRoute } from '../../../utils/route.js'
 import s from './23-Social.module.css'
 
 export const title = 'Friends and You'
@@ -45,6 +47,17 @@ const SAM = {
     { id: 'water', text: 'Water 6 of 8', color: 'slate' },
   ],
 }
+
+// A friend's public route (made up from a formula, no real place), as a
+// card's media: decoded and projected as screens/shared/RouteFigure does.
+const OUT_AND_BACK = encodePolyline(
+  Array.from({ length: 140 }, (_, i) => {
+    const a = 2 * Math.PI * (0.08 + (i / 139) * 0.84)
+    return { lat: 0.006 * Math.sin(2 * a) + 0.002 * Math.sin(5 * a), lon: 0.022 * Math.cos(a) }
+  }),
+)
+const CARD_ROUTE = projectRoute(decodePolyline(OUT_AND_BACK), { width: 160, height: 100, pad: 7 })
+const jonasRoute = <RouteLine {...CARD_ROUTE} size="md" tone="surface" color="brick" label="Route of the run today, 12 km" />
 
 const STANDINGS = [
   { id: 'jb', rank: 1, name: 'Jonas Berg', value: '58.3', fraction: 1 },
@@ -85,6 +98,8 @@ function Feed() {
         />
         <FeedCard {...JONAS} headingLevel={4} nameHref="#jonas" onName={noop} likes={{ count: jonasLiked ? 1 : 0, pressed: jonasLiked, onToggle: () => setJonasLiked((v) => !v) }} replies={{ count: 0, onClick: noop }} />
         <FeedCard {...SAM} headingLevel={4} />
+        <span className={s.caption}>A public route as media, after the notes</span>
+        <FeedCard {...JONAS} headingLevel={4} nameHref="#jonas" onName={noop} media={jonasRoute} likes={{ count: 2, pressed: false, onToggle: noop }} replies={{ count: 0, onClick: noop }} />
         <span className={s.caption}>Signed out: the likes are a figure, Replies still opens</span>
         <FeedCard {...MIRA} headingLevel={4} nameHref="#mira" onName={noop} likes={{ count: 4, readOnly: true }} replies={{ count: 2, onClick: noop }} />
       </div>
@@ -123,7 +138,7 @@ function Feed() {
           )}
         </FeedCard>
         <FeedCard {...SAM} layout="desktop" headingLevel={4} nameHref="#sam" onName={noop} />
-        <FeedCard {...JONAS} layout="desktop" headingLevel={4} nameHref="#jonas" onName={noop} />
+        <FeedCard {...JONAS} layout="desktop" headingLevel={4} nameHref="#jonas" onName={noop} media={jonasRoute} />
         <span className={s.caption}>Signed out, its thread open: both figures, the replies read only</span>
         <FeedCard {...MIRA} layout="desktop" headingLevel={4} nameHref="#mira" onName={noop} likes={{ count: 4, readOnly: true }} replies={{ count: 1, readOnly: true }}>
           <FeedReplies readOnly replies={[{ id: 'r1', name: 'Sam Lee', text: 'Dry at last. Same loop tomorrow?' }]} />

@@ -11,6 +11,20 @@
 // date, rkey, edit: true })): a number day by its date, anything else by its
 // rkey. Every write is the store's, offline first (data-map §2.2, §2.3);
 // only photos need the network now (useImageDrafts says so offline).
+//
+// A form's private column (D-26) is locked where its value can't be written
+// (hooks/usePrivateInputLocks.js): its input is read only with the reason
+// under it, the required check and "anything to save" skip it, a new row
+// logs nothing of it, and an edit, seeded from the joined row so the owner
+// sees their private values, passes it on whole for the store to keep where
+// it already is.
+//
+// A workout (D-28, P8.5) is a form logged in its sport's words ("Log a run",
+// "Log the run", "Logged a run"): its columns in the workout's order, its
+// moving time one field taking h:mm:ss (read and written through
+// utils/dataset.js, so the row stores whole seconds), and a time that
+// doesn't read refuses the save with its reason. It asks no start time, so
+// its row is a form row (addRow) like any other.
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Button, DayPicker, Field, Icons, List, ListRow, Loading, PrivacyNote, ResponsiveSheet, RowIcon, SkeletonRow } from '../../ui'
@@ -27,6 +41,7 @@ import {
   spaceOf,
   toggleArchive,
   useCheckinsKnown,
+  usePartsState,
   useTrackers,
 } from '../../state/trackerStore.js'
 import { pushToast } from '../../state/toastStore.js'
@@ -39,13 +54,19 @@ import { JOURNAL_LIMITS, SPACE_PHOTOS, composerBlocker, savedWords } from '../..
 import JournalBody from './JournalBody.jsx'
 import { useLogSheetBusy } from '../../hooks/useLogSheetBusy.js'
 import { useLoadRetry } from '../../hooks/useLoadRetry.js'
+import { usePrivateInputLocks } from '../../hooks/usePrivateInputLocks.js'
 import { useMinute } from '../../hooks/useMinute.js'
 import { SPACE_COPY } from '../../constants/spaces.js'
 import { substrateOf } from '../../constants/kinds.js'
 import { fromStored, toStored } from '../../utils/scale.js'
+import { isMeasured, storedToDisplayNumber } from '../../utils/figures.js'
+import { inputText, storedDelta, typedToStored } from '../../utils/figureHelpers.js'
+import { viewerSystem } from '../../utils/units.js'
 import { dayKey } from '../../utils/dates.js'
 import { valuesByDate } from '../../utils/metrics.js'
-import { blankDraft, draftToFields, lastSession, missingRequired, namingField, rowToDraft } from '../../utils/dataset.js'
+import { blankDraft, draftToFields, lastSession, missingRequired, movingError, namingField, rowToDraft } from '../../utils/dataset.js'
+import { sportOf } from '../../utils/workout.js'
+import { heldDraft, lockedKeys, seedWith, unlockedDefs, withoutLocked } from '../../utils/rowLocks.js'
 import { seedFor, sessionTimes, spanMinutes, timeLocked } from '../../utils/timeEntry.js'
 import { rowReading } from '../../utils/boardTiles.js'
 import { weekdayName } from '../../utils/dates.js'
@@ -64,7 +85,7 @@ import {
 } from '../../utils/trackerPageLog.js'
 import { TrackerGlyph } from '../shared/TrackerGlyph.jsx'
 import { colorIdOf } from '../../utils/trackerGlyph.js'
-import { AmountBody, CountBody, FormBody, MatchBody, RatingBody, SessionBody, YesNoBody, ratingChoices } from './LogBodies.jsx'
+import { AmountBody, CountBody, FormBody, MatchBody, RatingBody, SessionBody, WorkoutBody, YesNoBody, ratingChoices } from './LogBodies.jsx'
 import s from './LogSheet.module.css'
 
 const NUMBER_KINDS = ['amount', 'count', 'rating', 'yesno']
@@ -109,13 +130,13 @@ function emptyWords(reason, trackers, { online = true } = {}) {
  * first row, so a session of several rows names that row ("Same as
  * Thursday’s Squat"); one row is the session ("Same as Thursday").
  */
-function repeatWords(defs, last, today) {
+function repeatWords(defs, last, today, sport = null) {
   const day = weekdayName(last.date || today)
   if (last.rows.length < 2) return `Same as ${day}`
   const namer = namingField(defs)
   const fv = (last.rows[0].value?.fields || []).find((x) => x.key === namer?.key)
   const name = String(fv?.text || fv?.choice || '').trim()
-  return name ? `Same as ${day}’s ${name}` : `Same as ${day}’s first row`
+  return name ? `Same as ${day}’s ${name}` : `Same as ${day}’s first ${sport?.noun || 'row'}`
 }
 
 /** Words for a polite status, filled just after it mounts so they are read once (as ui/Empty's `live`). */
@@ -176,6 +197,54 @@ function Picker({ trackers, entriesByTracker, now, onPick, ready = true, empty =
   )
 }
 
+// The Units setting changed while the sheet was open (another device's
+// choice, brought in by a resync): a measured figure held here was typed or
+// seeded in the old system, so it moves to the new one through its stored
+// integer rather than being saved as if typed in the new one. A figure still
+// as it was offered keeps its exact stored integer (the old plan's seeds).
+function seedsOf(plan) {
+  if (!plan) return []
+  return [
+    { display: plan.initial, stored: plan.initialStored },
+    ...(plan.picks || []).map((p) => ({ display: p.value, stored: p.stored })),
+    ...(plan.mode === 'add' ? [] : [{ display: plan.existing, stored: plan.existingStored }]),
+  ].filter((x) => x.display != null && Number.isInteger(x.stored))
+}
+
+function amountInSystem(tracker, amount, oldPlan, from, to) {
+  const n = Number(amount)
+  if (!Number.isFinite(n)) return amount
+  const seeds = seedsOf(oldPlan)
+  if (oldPlan?.mode === 'add') {
+    // A delta: the difference from zero, so an affine unit (°F) moves a true step.
+    const typed = inputText(tracker, n, from)
+    const hit = seeds.find((x) => inputText(tracker, x.display, from) === typed)
+    const stored = hit ? hit.stored : storedDelta(tracker, n, from)
+    if (stored == null) return amount
+    return Number(inputText(tracker, storedToDisplayNumber(tracker, stored, to) - storedToDisplayNumber(tracker, 0, to), to))
+  }
+  const stored = typedToStored(tracker, n, { ...from, seeds })
+  if (stored == null) return amount
+  return Number(inputText(tracker, storedToDisplayNumber(tracker, stored, to), to))
+}
+
+function draftInSystem(tracker, defs, draft, seed, from, to) {
+  let next = null
+  for (const f of defs || []) {
+    const field = { field: f.key }
+    if (!isMeasured(tracker, field)) continue
+    const val = draft?.[f.key]
+    if (String(val ?? '').trim() === '' || Number.isNaN(Number(val))) continue
+    const seedFv = (seed?.value?.fields || []).find((x) => x && x.key === f.key)
+    const seeds = seedFv && seedFv.value != null ? [{ stored: Number(seedFv.value) }] : []
+    const stored = typedToStored(tracker, Number(val), { ...field, ...from, seeds })
+    if (stored == null) continue
+    next = next || { ...draft }
+    next[f.key] = inputText(tracker, storedToDisplayNumber(tracker, stored, { ...field, ...to }), { ...field, ...to })
+  }
+  return next || draft
+}
+
 export default function LogSheet({ open, onClose, trackerUri = null, date: initialDate = null, rkey = null, edit = false }) {
   const store = useTrackers()
   const checkinsKnown = useCheckinsKnown()
@@ -186,14 +255,21 @@ export default function LogSheet({ open, onClose, trackerUri = null, date: initi
   const entries = (tracker && store.entriesByTracker[tracker.uri]) || []
   const entry = rkey ? entries.find((e) => e.rkey === rkey) || null : null
   const kind = logKindOf(tracker)
+  // A workout's sport (P8.5): its words, and its body; null for anything else.
+  const sport = kind === 'form' ? sportOf(tracker) : null
+  // A form's private columns that can't be written here, with their reason.
+  const locks = usePrivateInputLocks(tracker, kind === 'form' ? entry : null)
   const color = tracker ? colorIdOf(tracker) : 'grey'
   const name = tracker?.value?.name || 'Tracker'
   const refusal = tracker ? refusalFor(tracker) : ''
-  const ctx = { trackers: store.trackers, entriesByTracker: store.entriesByTracker }
+  const partsState = usePartsState()
+  const ctx = { trackers: store.trackers, entriesByTracker: store.entriesByTracker, partsState }
   const privacyId = useId()
   const inputRef = useRef(null)
   const noteRef = useRef(null)
   const stepRef = useRef(null)
+  // A workout's moving time, focused when a save is refused because it doesn't read.
+  const movingRef = useRef(null)
 
   // ---- which day
   const today = dayKey(now)
@@ -202,7 +278,16 @@ export default function LogSheet({ open, onClose, trackerUri = null, date: initi
   const date = entry ? entry.value?.date : logDateFor(day, picked, now)
 
   // ---- the inputs (one set of state; each kind reads its own)
-  const plan = useMemo(() => (tracker && (kind === 'amount' || kind === 'count') ? amountPlan(tracker, entries, date || today, { now, edit }) : null), [tracker, entries, kind, date, today, now, edit])
+  // A measured amount's plan reads in the reader's system (the store keeps the
+  // units viewer current before this renders).
+  const system = viewerSystem()
+  const plan = useMemo(
+    () => (tracker && (kind === 'amount' || kind === 'count') ? amountPlan(tracker, entries, date || today, { now, edit }) : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [tracker, entries, kind, date, today, now, edit, system],
+  )
+  // The system and plan the held figures were last seeded or moved in.
+  const held = useRef({ system, plan })
   const existingScaled = tracker && date ? valuesByDate(entries)[date] : undefined
   const existingReal = existingScaled == null ? null : fromStored(Number(existingScaled) || 0, tracker?.value?.scale || 0)
   const [amount, setAmount] = useState(0)
@@ -213,6 +298,9 @@ export default function LogSheet({ open, onClose, trackerUri = null, date: initi
   const [title, setTitle] = useState('')
   const [choice, setChoice] = useState('')
   const [draft, setDraft] = useState({})
+  // The row a form's draft was filled from (History's entry, or the last
+  // session's row): a measured cell left as it read keeps its stored figure.
+  const [draftSeed, setDraftSeed] = useState(null)
   const [session, setSession] = useState({ startMin: 0, endMin: 30, category: '', touched: false })
   const [match, setMatch] = useState({ result: '', opponent: '', mine: '', theirs: '' })
   const [busy, setBusy] = useState(false)
@@ -227,7 +315,7 @@ export default function LogSheet({ open, onClose, trackerUri = null, date: initi
   // goes to the public repo's blobs and is shown by a public URL.
   const listKind = ['note', 'composer', 'choice'].includes(kind)
   const inSpace = !!spaceOf(tracker)
-  const images = useImageDrafts({ noun: kind === 'form' ? 'a row' : 'an entry', disabled: edit || listKind || inSpace })
+  const images = useImageDrafts({ noun: kind === 'form' ? `a ${sport?.noun || 'row'}` : 'an entry', disabled: edit || listKind || inSpace })
   const photos = useJournalPhotos({ entry: listKind ? entry : null, disabled: !listKind || inSpace })
   useLogSheetBusy({ trackerUri, date: initialDate, rkey, edit }, open && (touched || images.drafts.length > 0 || photos.changed))
   const touch = (set) => (...args) => {
@@ -239,6 +327,7 @@ export default function LogSheet({ open, onClose, trackerUri = null, date: initi
   const seedKey = `${uri}|${date}|${rkey}`
   useEffect(() => {
     if (!tracker) return
+    held.current = { system, plan }
     setError('')
     setTried(false)
     setTouched(false)
@@ -256,7 +345,8 @@ export default function LogSheet({ open, onClose, trackerUri = null, date: initi
     }
     if (kind === 'form') {
       const defs = tracker.value?.fields || []
-      setDraft(entry ? rowToDraft(defs, entry) : blankDraft(defs))
+      setDraft(entry ? rowToDraft(defs, entry, { tracker }) : blankDraft(defs))
+      setDraftSeed(entry || null)
       setNote(entry?.value?.note || '')
     }
     if (kind === 'session') {
@@ -267,6 +357,39 @@ export default function LogSheet({ open, onClose, trackerUri = null, date: initi
     // Seed once per tracker, day and entry; later edits to the store don't reset what is typed.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [seedKey, !!tracker])
+
+  // A change of system while open moves the held measured figures into it
+  // (amountInSystem, draftInSystem); the note and everything else stay.
+  useEffect(() => {
+    const was = held.current
+    held.current = { system, plan }
+    if (!tracker || was.system === system) return
+    const from = { system: was.system }
+    const to = { system }
+    if (kind === 'amount' && isMeasured(tracker)) setAmount((a) => amountInSystem(tracker, a, was.plan, from, to))
+    if (kind === 'form') setDraft((d) => draftInSystem(tracker, tracker.value?.fields || [], d, draftSeed, from, to))
+    // Only when the system (or the plan read in it) changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [system, plan])
+
+  // A locked input can't be typed into, so it shows what the row holds: the
+  // edited row's value (as the store holds it now), nothing for a new row.
+  // A column that unlocks (the parts were read, spaces came back) takes the
+  // row's value then, so an edit never saves it blank. A form with no locked
+  // column never runs this.
+  const heldLocks = useRef(locks)
+  const lockSig = lockedKeys(locks).join('\n')
+  useEffect(() => {
+    const was = lockedKeys(heldLocks.current)
+    heldLocks.current = locks
+    if (kind !== 'form' || !tracker || (!was.length && !lockSig)) return
+    const cols = tracker.value?.fields || []
+    setDraft((d) => heldDraft(d, entry ? rowToDraft(cols, entry, { tracker }) : blankDraft(cols), locks, was))
+    const opened = was.filter((k) => !locks[k])
+    if (entry && opened.length) setDraftSeed((seed) => seedWith(seed, entry, opened))
+    // When the locks, or the row they hold, change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lockSig, entry])
 
   // Picking a tracker swaps the picker for its step, and the row that had
   // focus goes with it: focus moves into the step (spec §8), to its input (the
@@ -292,7 +415,11 @@ export default function LogSheet({ open, onClose, trackerUri = null, date: initi
 
   // ---- the write
   const defs = tracker?.value?.fields || []
-  const missing = kind === 'form' ? missingRequired(defs, draft) : []
+  // The required check and "anything to save" skip a locked column.
+  const openDefs = unlockedDefs(defs, locks)
+  const missing = kind === 'form' ? missingRequired(openDefs, draft, { tracker, seed: draftSeed }) : []
+  // A workout's moving time that doesn't read refuses the save, with its reason.
+  const movingErr = sport ? movingError(openDefs, draft, { tracker }) : ''
   const sessionSecs = spanMinutes(session.startMin, session.endMin) * 60
   let canSave = !!tracker && !refusal && !!date && !busy
   if (kind === 'rating') canSave = canSave && rating != null
@@ -302,7 +429,8 @@ export default function LogSheet({ open, onClose, trackerUri = null, date: initi
   // (composerBlocker under the words); more than four photos can't save.
   const blocker = listKind ? composerBlocker(kind, { text, choice }) : ''
   if (listKind) canSave = canSave && photos.total <= JOURNAL_LIMITS.photos
-  if (kind === 'form') canSave = canSave && draftToFields(defs, draft).length > 0
+  // A moving time typed so it doesn't read keeps the button live, so pressing it says why.
+  if (kind === 'form') canSave = canSave && (draftToFields(openDefs, draft, { tracker, seed: draftSeed }).length > 0 || !!movingErr)
   if (kind === 'match') canSave = canSave && (!!match.result || String(match.mine).trim() !== '')
   if (kind === 'session') canSave = canSave && (timeLocked(!!entry, session.touched) || sessionSecs > 0)
 
@@ -315,6 +443,7 @@ export default function LogSheet({ open, onClose, trackerUri = null, date: initi
     yes,
     seconds: sessionSecs,
     edit: edit || !!entry,
+    tracker,
   })
 
   const done = (words) => {
@@ -325,6 +454,10 @@ export default function LogSheet({ open, onClose, trackerUri = null, date: initi
   const save = async () => {
     setTried(true)
     if (!canSave) return
+    if (kind === 'form' && movingErr) {
+      movingRef.current?.focus()
+      return
+    }
     if (kind === 'form' && missing.length) return
     if (blocker) {
       noteRef.current?.focus()
@@ -364,16 +497,17 @@ export default function LogSheet({ open, onClose, trackerUri = null, date: initi
           done(savedWords(name, { edit: !!entry }))
         }
       } else if (kind === 'form') {
-        const fields = draftToFields(defs, draft)
+        const fields = draftToFields(defs, draft, { tracker, seed: draftSeed })
         if (entry) {
           const res = await editRow(tracker, entry, { fields, note })
-          if (res?.ok) done('Saved the row')
+          if (res?.ok) done(sport ? `Saved the ${sport.noun}` : 'Saved the row')
         } else {
           const imgs = await images.upload()
-          const res = await addRow(tracker, { fields, date, note, images: imgs })
+          // A new row logs nothing of a locked column: there is nothing held to keep.
+          const res = await addRow(tracker, { fields: withoutLocked(fields, locks), date, note, images: imgs })
           if (res?.ok) {
             images.clear()
-            done(`Logged ${name}`)
+            done(sport ? `Logged a ${sport.noun}` : `Logged ${name}`)
           }
         }
       } else if (kind === 'session') {
@@ -538,7 +672,32 @@ export default function LogSheet({ open, onClose, trackerUri = null, date: initi
               photosLocked={inSpace ? SPACE_PHOTOS : ''}
             />
           )}
-          {kind === 'form' && (
+          {kind === 'form' && sport && (
+            <WorkoutBody
+              tracker={tracker}
+              draft={draft}
+              setDraft={touch(setDraft)}
+              images={images}
+              edit={!!entry}
+              missing={tried ? missing : []}
+              error={movingErr}
+              tried={tried}
+              movingRef={movingRef}
+              locks={locks}
+              onRepeat={
+                !entry && lastSession(entries).rows.length
+                  ? () => {
+                      const row = lastSession(entries).rows[0]
+                      setDraftSeed(row)
+                      // A locked column stays empty: the new row logs nothing of it.
+                      touch(setDraft)(heldDraft(rowToDraft(defs, row, { tracker }), blankDraft(defs), locks))
+                    }
+                  : null
+              }
+              repeatLabel={repeatWords(defs, lastSession(entries), today, sport)}
+            />
+          )}
+          {kind === 'form' && !sport && (
             <FormBody
               tracker={tracker}
               draft={draft}
@@ -546,7 +705,17 @@ export default function LogSheet({ open, onClose, trackerUri = null, date: initi
               images={images}
               edit={!!entry}
               missing={tried ? missing : []}
-              onRepeat={!entry && lastSession(entries).rows.length ? () => touch(setDraft)(rowToDraft(defs, lastSession(entries).rows[0])) : null}
+              locks={locks}
+              onRepeat={
+                !entry && lastSession(entries).rows.length
+                  ? () => {
+                      const row = lastSession(entries).rows[0]
+                      setDraftSeed(row)
+                      // A locked column stays empty: the new row logs nothing of it.
+                      touch(setDraft)(heldDraft(rowToDraft(defs, row, { tracker }), blankDraft(defs), locks))
+                    }
+                  : null
+              }
               repeatLabel={repeatWords(defs, lastSession(entries), today)}
             />
           )}

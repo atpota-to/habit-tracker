@@ -15,9 +15,11 @@
 //     com.atproto.repo.getRecord, listRecords (newest first, as a PDS pages
 //     them), describeRepo; Alex's own repo is the harness's live in-memory
 //     one, so a write made during a click path reads back here too. Under
-//     --pds (flags.mjs#parsePds) it goes wrong, for everyone or one person:
-//     error answers 502, hold is held until the shot (held(), which
-//     shoot.mjs waits on before asking handle())
+//     --pds (flags.mjs#parsePds) it goes wrong, for everyone or one person,
+//     every read or one method (hold:alex/listRecords: a page's entries
+//     wait while its record answers): error answers 502, hold is held
+//     until the shot (held(), which shoot.mjs waits on before asking
+//     handle())
 //
 // Anything else returns null and falls through to shoot.mjs#stubExternal
 // (images there stay a 1x1 GIF). Every answer carries
@@ -45,8 +47,9 @@ const lower = (s) => String(s || '').trim().toLowerCase().replace(/^@/, '')
  * `liveRepo`: the harness's own repo for `did` (makeRepo in shoot.mjs).
  * `counts(did)`: { followers, follows } for a profile view, optional (0
  * without: --logged-out with the AppView dark has no graph to count).
- * `pds`: --pds, `{ mode: 'error' | 'hold', did }` (`did` null: every repo on
- * the PDS, an unknown one too, as a host that is down), or null.
+ * `pds`: --pds, `{ mode: 'error' | 'hold', did, method }` (`did` null: every
+ * repo on the PDS, an unknown one too, as a host that is down; `method` null:
+ * every read, else only that one, 'com.atproto.repo.listRecords'), or null.
  */
 export function makeSocialNet({ directory, repos = null, liveRepo = null, did = null, counts = null, pds: failing = null }) {
   const people = new Map(directory)
@@ -139,11 +142,11 @@ export function makeSocialNet({ directory, repos = null, liveRepo = null, did = 
       .map(([c]) => c)
   }
 
-  // --pds: does a read of `repo` on the people's PDS go wrong?
-  const fails = (repo) => !!failing && (!failing.did || find(repo || '')?.did === failing.did)
+  // --pds: does this read of `repo` on the people's PDS go wrong?
+  const fails = (repo, method) => !!failing && (!failing.method || failing.method === method) && (!failing.did || find(repo || '')?.did === failing.did)
 
   function pds(method, q) {
-    if (fails(q.get('repo')) && failing.mode === 'error') return answer({ error: 'InternalServerError', message: 'The PDS did not answer (preview --pds error)' }, 502)
+    if (fails(q.get('repo'), method) && failing.mode === 'error') return answer({ error: 'InternalServerError', message: 'The PDS did not answer (preview --pds error)' }, 502)
     const p = find(q.get('repo') || '')
     if (!p) return answer({ error: 'InvalidRequest', message: `Could not find repo: ${q.get('repo')}` }, 400)
     switch (method) {
@@ -196,7 +199,7 @@ export function makeSocialNet({ directory, repos = null, liveRepo = null, did = 
   /** --pds hold: is `url` a read to hold until the shot (then answered by handle())? */
   function held(url, resourceType) {
     if (resourceType === 'image' || resourceType === 'stylesheet' || resourceType === 'font') return false
-    return !!repos && failing?.mode === 'hold' && url.host === PDS_HOST && url.pathname.startsWith('/xrpc/') && fails(url.searchParams.get('repo'))
+    return !!repos && failing?.mode === 'hold' && url.host === PDS_HOST && url.pathname.startsWith('/xrpc/') && fails(url.searchParams.get('repo'), url.pathname.slice('/xrpc/'.length))
   }
 
   return { handle, held, find }

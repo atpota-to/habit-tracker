@@ -24,6 +24,10 @@ const decimalsOf = (step) => {
  *
  * Props
  *   value, onChange(number), step (1), min (0), max
+ *   decimals    the places the value keeps and reads at (default: the
+ *               step's own); given, a value rounds to those places, never
+ *               to the step (a cm goal steps by 0.5 and keeps a typed 82.3),
+ *               and the nudges' names keep the step's places
  *   label       the field's name ("Goal in km"); unit: printed after the figure
  *   lessLabel / moreLabel   default "1 km less", "1 km more"
  *   format(v)   how the figure reads (default: the step's decimals)
@@ -32,16 +36,23 @@ const decimalsOf = (step) => {
  *               nudges)
  */
 const Stepper = forwardRef(function Stepper(
-  { value = 0, onChange, step = 1, min = 0, max, unit, label, lessLabel, moreLabel, format, surface = 'sunken', className },
+  { value = 0, onChange, step = 1, decimals: decimalsProp, min = 0, max, unit, label, lessLabel, moreLabel, format, surface = 'sunken', className },
   ref,
 ) {
   const [draft, setDraft] = useState(null)
-  const decimals = decimalsOf(step)
+  const stepDecimals = decimalsOf(step)
+  const decimals = decimalsProp ?? stepDecimals
   const fmt = format || ((v) => Number(v ?? 0).toFixed(decimals))
+  // The nudges name the step at its own places ("0.1 km less").
+  const stepText = decimals === stepDecimals ? fmt(step) : Number(step).toFixed(stepDecimals)
   const current = Number.isFinite(value) ? value : 0
   const unitText = unit ? ` ${unit}` : ''
+  // Given `decimals` (a measured figure's places), a value is never snapped
+  // to the step: a cm goal steps by 0.5 and keeps a typed 82.3.
+  const onGrid = decimalsProp == null
   const clamp = (v) => {
-    let x = Math.round(Number((v / step).toFixed(6))) * step
+    const q = onGrid ? step : 10 ** -decimals
+    let x = Math.round(Number((v / q).toFixed(6))) * q
     x = Number(x.toFixed(decimals))
     if (min != null) x = Math.max(min, x)
     if (max != null) x = Math.min(max, x)
@@ -66,7 +77,7 @@ const Stepper = forwardRef(function Stepper(
       <button
         type="button"
         className={s.nudge}
-        aria-label={lessLabel ?? `${fmt(step)}${unitText} less`}
+        aria-label={lessLabel ?? `${stepText}${unitText} less`}
         aria-disabled={atMin || undefined}
         onClick={() => !atMin && set(current - step)}
       >
@@ -123,7 +134,7 @@ const Stepper = forwardRef(function Stepper(
       <button
         type="button"
         className={s.nudge}
-        aria-label={moreLabel ?? `${fmt(step)}${unitText} more`}
+        aria-label={moreLabel ?? `${stepText}${unitText} more`}
         aria-disabled={atMax || undefined}
         onClick={() => !atMax && set(current + step)}
       >

@@ -214,6 +214,25 @@
   color: var(--dim);
 }
 
+/* A workout's routes (P8.6): the newest under the head, and a thumbnail
+   under a History row's line, at the line's start. A start ring is holed in
+   what the page sits on: the page, the canvas from 1000px. */
+.pageRoute,
+.itemRoute {
+  --route-hole: var(--page);
+}
+
+.itemRoute {
+  margin: 4px 0 2px;
+}
+
+@media (min-width: 1000px) {
+  .pageRoute,
+  .itemRoute {
+    --route-hole: var(--canvas);
+  }
+}
+
 .itemMenu {
   margin: -10px -6px -10px 0;
 }

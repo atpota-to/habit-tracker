@@ -30,9 +30,12 @@ if (process.env.CHECK_GROUPS_CHILD !== '1') {
 const { buildFixture, ARTBOARD_NOW, PREVIEW_DID } = await import('./preview/fixture.mjs')
 const G = await import('../src/utils/groups.js')
 const E = await import('../src/utils/challengeEdit.js')
-const { challengeProgressFor } = await import('../src/utils/challenge.js')
+const { challengeProgressFor, challengeStoppedWords } = await import('../src/utils/challenge.js')
+const FG = await import('../src/utils/friendsGroups.js')
 const { deriveGoalStatus } = await import('../src/utils/goals.js')
 const { substrateOf } = await import('../src/constants/kinds.js')
+const U = await import('../src/utils/units.js')
+const W = await import('../src/utils/workout.js')
 
 let failed = 0
 let passed = 0
@@ -321,6 +324,46 @@ check('your figure on the board is measured as everyone’s is', () => {
   eq(G.boardNote(reading.value, { days: true }), 'Days logged, from each person’s tracker for this challenge.')
 })
 
+check('a tracker that stopped counting has no figure (P8.3, D-26)', () => {
+  // Its counted column went private: challenge.js's stopped status, read nowhere as a figure.
+  const NS = 'to.atpota.tracker'
+  const fields = (hr) => [
+    { key: 'distance', label: 'Distance', type: 'number', unit: 'km', scale: 1 },
+    { key: 'hr', label: 'Heart rate', type: 'number', scale: 0, ...(hr ? { visibility: hr } : {}) },
+  ]
+  const v = { substrate: 'dataset', startDate: G.dayIso('2026-10-01'), endDate: G.dayIso('2026-10-31'), goal: { type: 'reach', basis: 'field', key: 'hr', aggregation: 'sum' }, template: { inputMethod: 'form', fields: fields() } }
+  const ride = { uri: `at://${PREVIEW_DID}/${NS}.dataset/ride`, substrate: 'dataset', value: { name: 'Ride', visibility: 'public', inputMethod: 'form', fields: fields('private') } }
+  const rows = [
+    { rkey: 'a', value: { date: '2026-10-05', fields: [{ key: 'distance', value: 300 }, { key: 'hr', value: 150 }] } },
+    { rkey: 'b', value: { date: '2026-10-06', fields: [{ key: 'distance', value: 200 }, { key: 'hr', value: 140 }] } },
+  ]
+  const deps = { substrateOf, deriveGoalStatus }
+  const stopped = challengeProgressFor(v, ride, rows, deps)
+  ok(stopped?.stopped?.key === 'hr' && stopped.indeterminate && stopped.current === null, `stopped: ${JSON.stringify(stopped)}`)
+  eq(G.boardSelfValue(v, { status: stopped, entries: rows, now }), null, 'boardSelfValue')
+  eq(G.boardSelfValue(autumn.value, { status: stopped, now }), null, 'even where the board measures a total')
+  const streakV = { substrate: 'number', startDate: G.dayIso('2026-10-12'), endDate: G.dayIso('2026-10-31'), goal: { type: 'streak' } }
+  eq(G.boardSelfValue(streakV, { status: stopped, entries: rows, now }), null, '…or the days logged')
+  eq(G.standingFor({ v, status: stopped, entries: rows, now }), null, 'standingFor: no figure for the rows and the hero')
+  eq(G.standingFor({ v: streakV, status: stopped, entries: rows, now }), null, '…not even days logged')
+  const entry = { challenge: { uri: 'at://x/c/1', value: v } }
+  eq(FG.challengeFigure(entry, stopped), null, "friendsGroups' card figure")
+  eq(FG.figureText(FG.challengeFigure(entry, stopped)), '', '…and its text')
+  eq(challengeStoppedWords(stopped, 'Ride'), 'Heart rate is private now, so Ride doesn’t count here.')
+  // An off-your-profile column keeps counting, and so does a public one.
+  const off = { ...ride, value: { ...ride.value, fields: fields('unlisted') } }
+  const offSt = challengeProgressFor(v, off, rows, deps)
+  eq([offSt.stopped, offSt.current], [undefined, 290], 'off your profile counts')
+  eq(G.standingFor({ v, status: offSt, entries: rows, now })?.strong, '290', '…with its figure')
+  // A group's space: a tracker there has no column of its own private, so it scores as before.
+  const GROUP = `at://${PREVIEW_DID}/space/${NS}.group/3kgroup`
+  const gv = { ...v, visibility: 'unlisted' }
+  const gride = { uri: `${GROUP}/${PREVIEW_DID}/${NS}.dataset/gride`, space: GROUP, substrate: 'dataset', value: { ...ride.value, visibility: 'unlisted' } }
+  const gst = challengeProgressFor(gv, gride, rows, deps)
+  eq([gst.stopped, gst.current, gst.indeterminate], [undefined, 290, false], 'a group-space challenge on a space tracker is unaffected')
+  eq(G.standingFor({ v: gv, status: gst, entries: rows, now })?.strong, '290', '…and its standing reads')
+})
+
 check('invite only: the board counts only the people on its list', () => {
   const c = { uri: 'at://did:plc:maker/to.atpota.tracker.challenge/3x', value: { ...november.value, allowlist: ['did:plc:maker', 'did:plc:mira'] } }
   ok(G.notInvited(c, 'did:plc:sam'), 'not on the list')
@@ -494,6 +537,112 @@ check('from scratch', () => {
   eq(G.ruleLine(y), 'Every day in October')
 })
 
+/* ---- a measured challenge (D-24, D-25, P8.1) ---- */
+
+// Each block pins the reader's system (and who they are), then lets it go.
+function inUnits(system, fn) {
+  U.setUnitsViewer({ system, did: PREVIEW_DID })
+  try {
+    return fn()
+  } finally {
+    U.setUnitsViewer({ system: null, did: null })
+  }
+}
+const BASE_KM = { inputMethod: 'value', unit: 'm', scale: 3, dimension: 'distance' }
+// Autumn kilometres, measured: the template in metres, Reach 100 km stored in base.
+const measuredAutumn = { ...autumn, value: { ...autumn.value, template: BASE_KM } }
+const measuredNov = { ...november, value: { ...november.value, template: BASE_KM, goal: { ...november.value.goal, targetValue: 100000000 } } }
+const mRun = { ...run, uri: run.uri.replace(/[^/]+$/, 'mrun'), value: { ...run.value, unit: 'm', scale: 3, dimension: 'distance', unitOverride: 'mi' } }
+
+check('measured: what it counts, and how it is won', () =>
+  inUnits('metric', () => {
+    const fromRun = G.metricOf({ source: 'tracker', trackerUri: mRun.uri }, [mRun])
+    eq(fromRun, { substrate: 'number', inputMethod: 'value', unit: 'm', scale: 3, rating: null, dimension: 'distance' }, 'a measured tracker’s metric is the base, never its pin')
+    const scratch = G.metricOf({ source: 'scratch', kind: 'amount', unit: 'km', scale: 1, dimension: 'distance' })
+    eq(scratch, { substrate: 'number', inputMethod: 'value', unit: 'm', scale: 3, rating: null, dimension: 'distance' })
+    eq(G.metricOf({ source: 'scratch', kind: 'count', unit: 'glasses', dimension: 'distance' }), { substrate: 'number', inputMethod: 'counter', unit: 'glasses', scale: 0, rating: null }, 'a count never measures')
+    eq(G.metricOf({ source: 'scratch', kind: 'amount', unit: 'km', scale: 1, dimension: null }), { substrate: 'number', inputMethod: 'value', unit: 'km', scale: 1, rating: null }, 'Something else: no key')
+    eq(G.winOptions(scratch).map((w) => w.title), ['Most km', 'Reach a target', 'Every day'])
+    eq(G.metricTarget(scratch), { unit: 'km', step: 0.1, decimals: 2 })
+    eq(G.metricTarget({ substrate: 'number', unit: 'km', scale: 1 }), { unit: 'km', step: 0.1, decimals: null }, 'free text: its own unit')
+    eq(G.goalForWin('reach', scratch, 100), { type: 'reach', basis: 'value', aggregation: 'sum', direction: 'increase', targetValue: 100000000 }, '100 km in metres at scale 3')
+    eq(G.scratchTemplate(scratch), BASE_KM, 'the template names the dimension, never a pin')
+    const d = { ...G.emptyDraft(now), source: 'scratch', kind: 'amount', dimension: 'distance', win: 'reach', target: '100', name: 'Autumn kilometres', start: '2026-11-01', end: '2026-11-30' }
+    const f = G.challengeFields(d)
+    eq([f.template, f.goal.targetValue], [BASE_KM, 100000000])
+    eq(G.ruleLine(f), 'Reach 100 km between 1 and 30 November')
+    eq(G.emptyDraft(now).dimension, null, 'a new draft measures nothing')
+  }),
+)
+
+check('measured: in miles on imperial, typed and read', () =>
+  inUnits('imperial', () => {
+    const scratch = G.metricOf({ source: 'scratch', kind: 'amount', dimension: 'distance' })
+    eq(G.winOptions(scratch)[0].title, 'Most mi')
+    eq(G.metricTarget(scratch), { unit: 'mi', step: 0.1, decimals: 2 })
+    eq(G.goalForWin('reach', scratch, 100).targetValue, 160934400, '100 mi stored in metres')
+    eq(G.whatWords(measuredNov.value), 'Reach 62.14 mi', 'the target in the reader’s unit, trimmed')
+    eq(G.ruleLine(measuredAutumn.value), 'Most mi in October')
+    eq(G.whatWords({ ...measuredAutumn.value, goal: { ...measuredAutumn.value.goal, direction: 'decrease' } }), 'Least mi')
+    eq(G.boardNote(measuredAutumn.value), 'Totals in mi, from each person’s tracker for this challenge.')
+    eq(G.challengeUnit(measuredAutumn.value), 'mi')
+    eq(G.challengeUnit(autumn.value), 'km', 'a free-text unit is never converted')
+    eq(G.fmtFor(measuredAutumn.value, 'reach')(14100), '8.76')
+    eq(G.fmtFor(measuredAutumn.value, 'streak')(5), '5', 'days stay days')
+    eq(G.joinSentence({ uri: november.uri, value: measuredNov.value }), 'Joining is public: your name and November mi show on the board. Leave any time; what you log stays yours.')
+  }),
+)
+
+check('measured: your standing and the board in the reader’s unit', () => {
+  const status = { type: 'reach', current: 14100, target: 100000, unit: 'm' }
+  inUnits('metric', () => {
+    eq(G.standingFor({ v: measuredNov.value, status, now }), { strong: '14.10', rest: 'of 100 km', kind: 'target' })
+    eq(G.standingFor({ v: measuredAutumn.value, status: { ...status, target: null }, now }), { strong: '14.10', rest: 'km', kind: 'total' })
+    eq(G.boardValue(measuredAutumn.value, status), '14.10')
+    eq(G.togetherWords([{ current: 14100 }, { current: 200000 }], measuredAutumn.value), '214 km together')
+    eq(G.gapWords(G.rankRows([{ id: 'a', current: 18500 }, { id: 'b', current: 14100, you: true }], measuredAutumn.value), measuredAutumn.value), '4.40 km to 1st')
+    eq(G.gapWords(G.rankRows([{ id: 'a', current: 14100 }, { id: 'b', current: 14100, you: true }], measuredAutumn.value), measuredAutumn.value), 'Level with 1st', 'level is the record figures’')
+  })
+  inUnits('imperial', () => {
+    eq(G.standingFor({ v: measuredNov.value, status, now }), { strong: '8.76', rest: 'of 62.14 mi', kind: 'target' })
+    eq(G.togetherWords([{ current: 14100 }, { current: 200000 }], measuredAutumn.value), '133 mi together')
+    eq(G.gapWords(G.rankRows([{ id: 'a', current: 18500 }, { id: 'b', current: 14100, you: true }], measuredAutumn.value), measuredAutumn.value), '2.73 mi to 1st')
+    // °F is affine: a gap is the difference of what each reads, never a base gap converted.
+    const temp = { substrate: 'number', goal: { type: 'reach', aggregation: 'mean' }, template: { inputMethod: 'value', unit: '°C', scale: 2, dimension: 'temperature' } }
+    eq(G.gapWords(G.rankRows([{ id: 'a', current: 20 }, { id: 'b', current: 18, you: true }], temp), temp), '3.6 °F to 1st', 'a 2 °C gap reads 3.6 °F')
+    // A limit of 0 counts days clean, never an amount.
+    const clean = { ...measuredAutumn.value, goal: { type: 'limit', targetValue: 0 } }
+    eq(G.standingFor({ v: clean, status: { type: 'limit', current: 12, target: 0, unit: 'days' }, now }), { strong: '12', rest: 'days', kind: 'total' })
+    eq(G.boardValue(clean, { type: 'limit', current: 12, unit: 'days' }), '12')
+  })
+})
+
+check('measured: joining matches on what it measures', () =>
+  inUnits('metric', () => {
+    const c = { uri: november.uri, value: measuredNov.value }
+    eq(G.qualifyWords(c, mRun), 'What you log in Run from 1 November counts, so you log once. It’s public and measures distance, so it qualifies.')
+    eq(G.joinModel(c, [mRun, run]).options.map((o) => o.value), [mRun.uri], 'a measured tracker with its own pin fits; a free-text km one doesn’t')
+    eq(G.joinModel(november, [mRun, run]).options.map((o) => o.value), [run.uri], 'and a free-text challenge takes only free text')
+  }),
+)
+
+check('measured: the owner’s edit, in the reader’s unit', () => {
+  const m = E.editModel(measuredNov, { now, others: 0 })
+  inUnits('imperial', () => {
+    const t = E.editModel(measuredNov, { now, others: 0 }).target
+    eq([t.kind, t.value, t.unit, t.step], ['amount', 62.14, 'mi', 0.1])
+    const mi = E.editModel(measuredNov, { now, others: 0 })
+    const base = { name: measuredNov.value.name, start: '2026-11-01', end: '2026-11-30' }
+    eq(E.editFields(measuredNov, { ...base, target: String(t.value) }, mi).fields.goal, undefined, 'an untouched 62.14 mi writes nothing (it would store 100004 m)')
+    eq(E.editFields(measuredNov, { ...base, target: '50' }, mi).fields.goal.targetValue, 80467200, '50 mi stored in metres')
+    eq(E.targetToStored(measuredNov.value, 50), 80467200)
+  })
+  inUnits('metric', () => {
+    eq(E.editModel(measuredNov, { now, others: 0 }).target.value, 100)
+    eq(m.target.kind, 'amount')
+  })
+})
+
 /* ---- naming groups to choose one (Start something together, step 3) ---- */
 
 check('a group named in the chooser, never two alike', () => {
@@ -647,6 +796,165 @@ check('leaving: only a copy made for it may go too, with the honest count', () =
   const two = [...mineToo, { value: { challenge: 'at://b/c/z', tracker: copy.uri } }]
   eq(E.leaveModel({ challenge: november, participation: clone, tracker: copy, participations: two }).note, 'It also counts for 2 other challenges.')
   eq(E.leaveModel({ challenge: november, participation: clone, tracker: copy, participations: [{ value: { ...clone.value, tracker: copy.uri } }] }).note, '', 'only this one: no note')
+})
+
+check('a form bound to a column or a total reads that column, never rows (P8.3’s Easy rides)', () => {
+  const ride = { fields: [{ key: 'hr', label: 'Heart rate', type: 'number', unit: 'bpm', scale: 0 }, { key: 'kcal', label: 'Calories', type: 'number', unit: 'kcal', scale: 1 }], rollups: [{ key: 'load', label: 'Load', expr: 'hr * 2' }] }
+  const hr = { substrate: 'dataset', template: ride, goal: { type: 'reach', basis: 'field', key: 'hr', aggregation: 'mean', direction: 'decrease', targetValue: 140 }, startDate: '2026-10-01', endDate: '2026-10-31' }
+  eq(G.whatWords(hr), 'Get down to 140 bpm')
+  eq(G.ruleLine(hr), 'Get down to 140 bpm between 1 and 31 October')
+  eq(G.challengeUnit(hr), 'bpm')
+  eq(G.whatWords({ ...hr, goal: { ...hr.goal, targetValue: undefined } }), 'Lowest average', 'a mean with no target')
+  eq(G.whatWords({ ...hr, goal: { type: 'reach', basis: 'field', key: 'kcal', aggregation: 'sum', targetValue: 50005 } }), 'Reach 5,000.5 kcal', 'the column’s scale')
+  eq(G.whatWords({ ...hr, goal: { type: 'reach', basis: 'rollup', key: 'load', aggregation: 'sum', targetValue: 900 } }), 'Reach 900', 'a total at scale 0, no unit')
+  eq(G.whatWords({ ...hr, goal: { type: 'reach', basis: 'count', targetValue: 12 } }), 'Reach 12 rows', 'a count still reads rows')
+  eq(G.whatWords({ ...hr, goal: { type: 'reach', basis: 'field', key: 'gone', aggregation: 'sum' } }), 'Most in total', 'a column that is gone reads no unit, not rows')
+})
+
+/* ---- workouts (D-28, P8.5) ---- */
+
+// A workout is a form with entryMode workout and a sport. Started from one, a
+// challenge's template carries both (never its columns' visibility, a pin or
+// its metrics), so joining by a copy makes a workout of the same sport and a
+// swim's distance reads in metres or yards; joining with one of yours is a
+// form's rule (a measured distance matches a measured distance).
+const workoutOf = (rkey, sport, extra = {}) => ({
+  substrate: 'dataset',
+  uri: `at://${PREVIEW_DID}/to.atpota.tracker.dataset/${rkey}`,
+  rkey,
+  value: { $type: 'to.atpota.tracker.dataset', name: W.getSport(sport)?.name || 'Workout', icon: '🏃', inputMethod: 'form', entryMode: 'workout', sport, fields: W.workoutColumns(sport), metrics: W.defaultMetrics(sport), visibility: 'public', ...extra },
+})
+const mineRunning = workoutOf('wrun', 'run', { fields: W.workoutColumns('run').map((f) => (f.key === 'hr' ? { ...f, visibility: 'private' } : f.key === 'distance' ? { ...f, unitOverride: 'mi' } : f)) })
+
+check('a workout: started from one, its template names the mode and the sport', () => {
+  const draft = { ...G.emptyDraft(now), source: 'tracker', trackerUri: mineRunning.uri, win: 'most', name: 'Autumn runs' }
+  const f = G.challengeFields(draft, { trackers: [mineRunning] })
+  eq(f.substrate, 'dataset')
+  eq(Object.keys(f.template), ['inputMethod', 'entryMode', 'sport', 'fields'], 'input, mode, sport, columns')
+  eq([f.template.entryMode, f.template.sport], ['workout', 'run'])
+  eq(f.template.fields, W.workoutColumns('run'), 'its columns without the owner’s pin or a private column')
+  ok(!('metrics' in f.template) && f.icon === '🏃', 'no metrics; its icon on the challenge')
+  const form = { substrate: 'dataset', uri: `at://${PREVIEW_DID}/to.atpota.tracker.dataset/lift`, rkey: 'lift', value: { name: 'Lifts', inputMethod: 'form', fields: [{ key: 'reps', label: 'Reps', type: 'number' }], visibility: 'public' } }
+  const ff = G.challengeFields({ ...draft, trackerUri: form.uri }, { trackers: [form] })
+  eq(Object.keys(ff.template), ['inputMethod', 'fields'], 'a plain form’s template as it was')
+})
+
+check('a workout: a swim’s distance reads in metres or yards, a run’s in km or mi', () => {
+  const swim = workoutOf('wswim', 'swim')
+  const goal = { type: 'reach', basis: 'field', key: 'distance', aggregation: 'sum', targetValue: 5000000 }
+  const of = (t) => ({ substrate: 'dataset', template: G.challengeFields({ ...G.emptyDraft(now), source: 'tracker', trackerUri: t.uri, win: 'reach' }, { trackers: [t] }).template, goal, startDate: '2026-10-01', endDate: '2026-10-31' })
+  try {
+    U.setUnitsViewer({ system: 'metric' })
+    eq(G.whatWords(of(swim)), 'Reach 5,000 m')
+    eq(G.ruleLine(of(swim)), 'Reach 5,000 m between 1 and 31 October')
+    eq(G.whatWords(of(mineRunning)), 'Reach 5 km')
+    U.setUnitsViewer({ system: 'imperial' })
+    eq(G.whatWords(of(swim)), 'Reach 5,468 yd')
+    eq(G.challengeUnit(of(swim)), 'yd')
+    eq(G.whatWords(of(mineRunning)), 'Reach 3.11 mi', 'the template carries no pin: each reader’s own system')
+  } finally {
+    U.setUnitsViewer({ system: null, did: null })
+  }
+})
+
+check('a workout: a count reads in the sport’s nouns, never rows', () => {
+  const tplOf = (t) => G.challengeFields({ ...G.emptyDraft(now), source: 'tracker', trackerUri: t.uri, win: 'most' }, { trackers: [t] }).template
+  const count = (t, goal) => ({ substrate: 'dataset', template: tplOf(t), goal, startDate: '2026-10-01', endDate: '2026-10-31' })
+  const most = { type: 'reach', basis: 'count', aggregation: 'sum' }
+  const reach12 = { ...most, targetValue: 12 }
+  eq(G.whatWords(count(mineRunning, most)), 'Most runs')
+  eq(G.whatWords(count(mineRunning, reach12)), 'Reach 12 runs')
+  eq(G.whatWords(count(workoutOf('wswim', 'swim'), reach12)), 'Reach 12 swims')
+  eq(G.standingFor({ v: count(mineRunning, reach12), status: { type: 'reach', current: 3, target: 12 } }), { strong: '3', rest: 'of 12 runs', kind: 'target' })
+  eq(G.togetherWords([{ current: 3 }, { current: 4 }], count(mineRunning, most)), '7 runs together')
+  eq(G.winOptions({ substrate: 'dataset', inputMethod: 'form', entryMode: 'workout', sport: 'ride' })[0].title, 'Most rides')
+  eq(G.winOptions({ substrate: 'dataset', inputMethod: 'form', entryMode: 'workout' })[0].title, 'Most workouts', 'no sport: the fallback’s nouns')
+  const lifts = { substrate: 'dataset', uri: `at://${PREVIEW_DID}/to.atpota.tracker.dataset/lift`, rkey: 'lift', value: { name: 'Lifts', inputMethod: 'form', fields: [{ key: 'reps', label: 'Reps', type: 'number' }], visibility: 'public' } }
+  eq(G.whatWords(count(lifts, most)), 'Most rows', 'a plain form keeps its rows')
+  eq(G.whatWords(count(lifts, reach12)), 'Reach 12 rows')
+  eq(G.winOptions({ substrate: 'dataset', inputMethod: 'form' })[0].title, 'Most rows')
+  eq(G.togetherWords([{ current: 3 }, { current: 4 }], count(lifts, most)), '7 entries together')
+  eq([E.targetField(count(mineRunning, reach12)).kind, E.targetField(count(mineRunning, reach12)).unit], ['count', 'runs'], 'the owner’s edit types runs')
+  eq(E.targetField(count(lifts, reach12)).unit, 'rows', 'a plain form’s rows')
+})
+
+check('a workout: starting one from it offers the sport’s nouns, the record as it was', () => {
+  const base = { substrate: 'dataset', inputMethod: 'form', unit: '', scale: 0, rating: null }
+  const m = G.metricOf({ source: 'tracker', trackerUri: mineRunning.uri }, [mineRunning])
+  eq(m, { ...base, entryMode: 'workout', sport: 'run' }, 'its mode and sport ride the metric')
+  eq(G.winOptions(m).map((w) => w.title), ['Most runs', 'Reach a target', 'Every day'])
+  const swim = workoutOf('wswim', 'swim')
+  eq(G.winOptions(G.metricOf({ source: 'tracker', trackerUri: swim.uri }, [swim]))[0].title, 'Most swims')
+  const noSport = workoutOf('wnone', undefined)
+  eq(G.metricOf({ source: 'tracker', trackerUri: noSport.uri }, [noSport]), { ...base, entryMode: 'workout' }, 'no sport: no key')
+  const lifts = { substrate: 'dataset', uri: `at://${PREVIEW_DID}/to.atpota.tracker.dataset/lift`, rkey: 'lift', value: { name: 'Lifts', inputMethod: 'form', fields: [{ key: 'reps', label: 'Reps', type: 'number' }], visibility: 'public' } }
+  const lm = G.metricOf({ source: 'tracker', trackerUri: lifts.uri }, [lifts])
+  eq(lm, base, 'a plain form’s metric as it was')
+  eq(Object.keys(lm), ['substrate', 'inputMethod', 'unit', 'scale', 'rating'])
+  eq(G.winOptions(lm).map((w) => w.title), ['Most rows', 'Reach a target', 'Every day'])
+  const generic = { ...lifts, value: { ...lifts.value, entryMode: 'generic' } }
+  eq(G.metricOf({ source: 'tracker', trackerUri: generic.uri }, [generic]), base, 'a form saying generic: no key')
+  // The words change; the challenge it writes doesn't (challengeFields reads
+  // the substrate and goalForWin, which neither key moves).
+  const bare = { ...m }
+  delete bare.entryMode
+  delete bare.sport
+  for (const [win, target, goal] of [
+    ['most', '', { type: 'reach', basis: 'count' }],
+    ['reach', '12', { type: 'reach', basis: 'count', targetValue: 12 }],
+    ['daily', '', { type: 'streak', cadence: { frequency: 'daily' } }],
+  ]) {
+    eq(G.goalForWin(win, m, target), G.goalForWin(win, bare, target), `${win}: the same goal`)
+    const draft = { ...G.emptyDraft(now), source: 'tracker', trackerUri: mineRunning.uri, win, target, name: 'Autumn runs', invitees: [{ did: 'did:plc:mira' }] }
+    const f = G.challengeFields(draft, { trackers: [mineRunning], myDid: PREVIEW_DID })
+    eq(Object.keys(f), ['name', 'substrate', 'startDate', 'endDate', 'goal', 'template', 'icon', 'allowlist'], `${win}: its keys`)
+    eq(f.goal, goal, `${win}: its goal`)
+    eq(f.template, { inputMethod: 'form', entryMode: 'workout', sport: 'run', fields: W.workoutColumns('run') }, `${win}: its template`)
+    eq([f.name, f.substrate, f.icon, f.allowlist], ['Autumn runs', 'dataset', '🏃', [PREVIEW_DID, 'did:plc:mira']])
+  }
+  eq(G.draftRule({ ...G.emptyDraft(now), source: 'tracker', trackerUri: mineRunning.uri, win: 'most', name: 'Autumn runs', start: '2026-11-01', end: '2026-11-30' }, { trackers: [mineRunning] }), 'Most runs in November', 'the summary agrees with the rules step')
+})
+
+check('a workout: a goal on its moving time reads and is typed as a time, never seconds', () => {
+  const tplOf = (t) => G.challengeFields({ ...G.emptyDraft(now), source: 'tracker', trackerUri: t.uri, win: 'most' }, { trackers: [t] }).template
+  const on = (t, goal) => ({ substrate: 'dataset', template: tplOf(t), goal: { basis: 'field', key: 'moving', ...goal }, startDate: '2026-10-01', endDate: '2026-10-31' })
+  const reach = on(mineRunning, { type: 'reach', aggregation: 'sum', direction: 'increase', targetValue: 18000 })
+  eq(G.whatWords(reach), 'Reach 5h')
+  eq(G.ruleLine(reach), 'Reach 5h between 1 and 31 October')
+  eq(G.whatWords(on(mineRunning, { type: 'limit', targetValue: 3600, cadence: { frequency: 'daily' } })), 'Under 1h a day')
+  eq(G.whatWords(on(mineRunning, { type: 'reach', aggregation: 'sum', direction: 'increase' })), 'Most time', 'a race to the most moving time')
+  eq(G.challengeUnit(reach), '', 'no unit: its figures are durations')
+  eq(G.fmtFor(reach, 'reach')(3130), '52m')
+  eq(G.standingFor({ v: reach, status: { type: 'reach', current: 14355, target: 18000 } }), { strong: '3h 59m', rest: 'of 5h', kind: 'target' })
+  eq(G.togetherWords([{ current: 3600 }, { current: 5400 }], on(mineRunning, { type: 'reach', aggregation: 'sum', direction: 'increase' })), '2h 30m together')
+  eq(G.boardNote(reach), 'Totals in hours and minutes, from each person’s tracker for this challenge.')
+  eq(E.targetField(reach), { kind: 'hours', value: 5, unit: 'hours', step: 0.5 }, 'the owner’s edit types hours')
+  eq(E.targetToStored(reach, 2.5), 9000, 'and stores whole seconds')
+  // The distance, a count, and a plain form's duration column read as before.
+  const dist = { ...reach, goal: { type: 'reach', basis: 'field', key: 'distance', aggregation: 'sum', targetValue: 100000000 } }
+  try {
+    U.setUnitsViewer({ system: 'metric' })
+    eq(G.whatWords(dist), 'Reach 100 km')
+    eq(E.targetField(dist).unit, 'km')
+  } finally {
+    U.setUnitsViewer({ system: null, did: null })
+  }
+  const timed = { substrate: 'dataset', uri: `at://${PREVIEW_DID}/to.atpota.tracker.dataset/timed`, rkey: 'timed', value: { name: 'Sessions', inputMethod: 'form', fields: [{ key: 'moving', label: 'Moving time', type: 'duration', unit: 's', scale: 0 }], visibility: 'public' } }
+  const plain = on(timed, { type: 'reach', aggregation: 'sum', direction: 'increase', targetValue: 18000 })
+  eq(G.whatWords(plain), 'Reach 18,000 s', 'a plain form’s duration column keeps its seconds')
+  eq(G.challengeUnit(plain), 's')
+})
+
+check('a workout: joining with yours takes a workout of its sport, the copy one tap away', () => {
+  const f = G.challengeFields({ ...G.emptyDraft(now), source: 'tracker', trackerUri: mineRunning.uri, win: 'reach', target: '100', name: 'Autumn runs' }, { trackers: [mineRunning] })
+  const challenge = { uri: 'at://did:plc:mira/to.atpota.tracker.challenge/wk', value: { ...f, goal: { type: 'reach', basis: 'field', key: 'distance', aggregation: 'sum', targetValue: 100000000 }, visibility: 'public' } }
+  const ride = workoutOf('wride', 'ride')
+  const freeKm = { substrate: 'dataset', uri: `at://${PREVIEW_DID}/to.atpota.tracker.dataset/log`, rkey: 'log', value: { name: 'Log', inputMethod: 'form', fields: [{ key: 'distance', label: 'Distance', type: 'number', unit: 'km', scale: 1 }], visibility: 'public' } }
+  const m = G.joinModel(challenge, [mineRunning, ride, freeKm], { spaceOf: (t) => t.space || null })
+  eq(m.options.map((o) => o.tracker.rkey), ['wrun'], 'a run of yours counts; a ride, or a form with a free-text distance, doesn’t')
+  eq(m.options[0].title, 'Your Running tracker')
+  eq(m.defaultValue, mineRunning.uri)
+  eq(m.copy.title, 'A new tracker for this')
 })
 
 console.log(`\n${passed} passed, ${failed} failed`)

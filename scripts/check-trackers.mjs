@@ -35,6 +35,10 @@ const G = await import('../src/utils/trackerGlyph.js')
 const bt = await import('../src/utils/boardTiles.js')
 const bg = await import('../src/utils/boardGroups.js')
 const lg = await import('../src/utils/trackerPageLog.js')
+const { SPACE_COPY, SPACE_TYPES, PERSONAL_SKEY } = await import('../src/constants/spaces.js')
+const { areaPrivateWords } = await import('../src/utils/areas.js')
+const { buildSpaceUri, buildSpaceRecordUri } = await import('../src/utils/spaceUri.js')
+const { TRACKER_COLLECTIONS: COLL } = await import('../src/services/trackerService.js')
 const { deriveGoalStatus } = await import('../src/utils/goals.js')
 
 let failures = 0
@@ -148,6 +152,75 @@ await group('board tiles (D5, DD3)', () => {
   ok(last.chart.pending === false && last.value === '19.8', `last week has no pending bar and its own total: ${last.value}`)
 })
 
+await group('areas: the private parts on the list and the board (D-27)', () => {
+  const did = S.folders[0].uri.split('/')[2]
+  const PERSONAL = buildSpaceUri(did, SPACE_TYPES.personal, PERSONAL_SKEY)
+  const THEIRS = buildSpaceUri('did:plc:someoneelse', SPACE_TYPES.personal, PERSONAL_SKEY)
+  const GROUP = buildSpaceUri(did, SPACE_TYPES.group, '3kgroup')
+  const pulse = { uri: buildSpaceRecordUri(PERSONAL, did, COLL.number, '3kpulse'), rkey: '3kpulse', substrate: 'number', space: PERSONAL, value: { name: 'Resting pulse', inputMethod: 'value' } }
+  const partFor = (folder, members, { space = PERSONAL, owner = did } = {}) => ({
+    uri: buildSpaceRecordUri(space, owner, COLL.folderPart, folder.rkey || folder.uri.split('/').pop()),
+    cid: null,
+    rkey: folder.rkey || folder.uri.split('/').pop(),
+    space,
+    value: { $type: COLL.folderPart, folder: folder.uri, members, createdAt: NOW_ISO, updatedAt: NOW_ISO },
+  })
+  const words = (groups) => groups.map((g) => `${g.title}:${g.trackers.length}`).join(',')
+  const body = S.folders[0]
+  const bodyPart = partFor(body, [body.value.members[0], pulse.uri, ...body.value.members.slice(1)])
+  const withPulse = [...S.trackers, pulse]
+
+  // Without parts (or with none) the groups are a folder's, byte for byte.
+  const plain = bg.folderGroups(S.trackers, S.folders, { withEmpty: true })
+  eq(JSON.stringify(bg.folderGroups(S.trackers, S.folders, { withEmpty: true, parts: [] })), JSON.stringify(plain), 'parts: [] changes nothing')
+  eq(JSON.stringify(bg.folderGroups(S.trackers, S.folders, { withEmpty: true, parts: null })), JSON.stringify(plain), 'parts: null changes nothing')
+  eq(words(bg.folderGroups(S.trackers, S.folders, { parts: [] })), 'Body:7,Home:3', 'the default fixture reads as it did')
+  const elsewhere = { uri: `at://${did}/${COLL.folder}/3kvitals`, rkey: '3kvitals', value: { name: 'Vitals', members: [] } }
+  eq(JSON.stringify(bg.folderGroups(S.trackers, S.folders, { withEmpty: true, parts: [partFor(elsewhere, [pulse.uri])] })), JSON.stringify(plain), 'a part for an area not here changes nothing')
+
+  // A private member draws under its area, in the part's order, not in "In no area".
+  eq(words(bg.folderGroups(withPulse, S.folders, { withEmpty: true })), 'Body:7,Home:3,In no area:1', 'without its part, Resting pulse is in no area')
+  const joined = bg.folderGroups(withPulse, S.folders, { withEmpty: true, parts: [bodyPart] })
+  eq(words(joined), 'Body:8,Home:3', 'with it, under Body, and nothing is in no area')
+  eq(joined[0].trackers[1]?.uri, pulse.uri, 'in the part’s order (second)')
+  eq(joined[0].meta, '8 trackers', 'and counted')
+  eq(words(bg.folderGroups(withPulse, S.folders, { parts: [bodyPart] })), 'Body:8,Home:3', 'the board draws it under Body too')
+  eq(bg.countTrackers(joined), 11, 'every tracker once')
+
+  // An area holding only private trackers is drawn like any other: neither dropped nor called empty.
+  const vitals = { ...elsewhere }
+  const vitalsPart = partFor(vitals, [pulse.uri])
+  const only = bg.folderGroups(withPulse, [...S.folders, vitals], { withEmpty: true, parts: [vitalsPart] })
+  const v = only.find((g) => g.title === 'Vitals')
+  ok(v && v.trackers.length === 1 && !v.empty && v.meta === '1 tracker', `a part-only area keeps its tracker: ${JSON.stringify(v && { n: v.trackers.length, empty: v.empty, meta: v.meta })}`)
+  ok(bg.folderGroups(withPulse, [...S.folders, vitals], { parts: [vitalsPart] }).some((g) => g.title === 'Vitals'), 'and the board keeps it (it has a live tracker)')
+  ok(!only.some((g) => g.kind === 'none'), 'nothing left in no area')
+
+  // Its only members set aside (this device can't draw them): said, never "Nothing in it yet." nor "Empty".
+  const away = bg.folderGroups(S.trackers, [...S.folders, vitals], { withEmpty: true, parts: [vitalsPart] }).find((g) => g.title === 'Vitals')
+  ok(away && away.trackers.length === 0 && away.empty === '1 private tracker isn’t available here.' && away.empty === areaPrivateWords(1) && away.meta === '', `unavailable: ${JSON.stringify(away && { empty: away.empty, meta: away.meta })}`)
+  eq(bg.folderGroups(S.trackers, [...S.folders, vitals], { withEmpty: true, parts: [vitalsPart], partsLoading: true }).find((g) => g.title === 'Vitals')?.empty, '1 private tracker hasn’t loaded yet.', 'still loading where the parts can be read')
+  const read = bg.folderGroups(S.trackers, [...S.folders, vitals], { withEmpty: true, parts: [vitalsPart], privateRead: true }).find((g) => g.title === 'Vitals')
+  ok(read && read.empty === 'Nothing in it yet.' && read.meta === '', `read whole and not there: it is gone, so the area is empty: ${JSON.stringify(read && { empty: read.empty, meta: read.meta })}`)
+  ok(!bg.folderGroups(S.trackers, [...S.folders, vitals], { parts: [vitalsPart] }).some((g) => g.title === 'Vitals'), 'the board leaves it out (nothing to draw)')
+  const oldPulse = { ...pulse, value: { ...pulse.value, archivedAt: '2026-10-01T00:00:00Z' } }
+  eq(bg.folderGroups([...S.trackers, oldPulse], [...S.folders, vitals], { withEmpty: true, parts: [vitalsPart] }).find((g) => g.title === 'Vitals')?.empty, 'Its trackers are archived.', 'an archived private member reads archived')
+
+  // Only a well-formed part of yours is joined.
+  eq(words(bg.folderGroups(withPulse, S.folders, { withEmpty: true, parts: [partFor(body, [pulse.uri], { space: THEIRS, owner: 'did:plc:someoneelse' })] })), 'Body:7,Home:3,In no area:1', 'a part in another account’s space is no part')
+  eq(words(bg.folderGroups(withPulse, S.folders, { withEmpty: true, parts: [partFor(body, [pulse.uri], { space: GROUP })] })), 'Body:7,Home:3,In no area:1', 'nor one in a group’s space')
+
+  // A group's descriptor is never an area, part or no part.
+  const descriptor = { uri: buildSpaceRecordUri(GROUP, did, COLL.folder, '3kdesc'), rkey: '3kdesc', space: GROUP, value: { name: 'Crew', members: [T('Run').uri, pulse.uri] } }
+  for (const parts of [[], [bodyPart], [partFor(descriptor, [pulse.uri])]]) {
+    const g = bg.folderGroups(withPulse, [...S.folders, descriptor], { withEmpty: true, parts })
+    ok(!g.some((x) => x.title === 'Crew' || x.key === descriptor.uri), `a descriptor never shows (${parts.length} part)`)
+  }
+
+  // New area and a tracker's settings offer public trackers only; a private one joins an area on its page.
+  ok(!bg.folderPickList(withPulse).includes(pulse), 'folderPickList stays public only')
+})
+
 await group("a tracker's page (D6)", () => {
   const h = tp.heroModel(T('Run'), E('Run'), { now, ctx })
   eq(`${h.label}|${h.value}|${h.unit}|${h.note}`, 'This week|14.1|of 20 km|5.9 km to go this week.', 'the head')
@@ -211,6 +284,59 @@ await group('the log sheet (D4b)', () => {
   eq(lg.logKindOf(T('Reading')), 'session', 'Reading is a session')
   eq(lg.privacyFor(T('Run')).text, 'Run is public, so this entry and its note will be too.', 'the public sentence (D4b)')
   ok(/off your profile.*looked up/.test(lg.privacyFor(T('Mood')).text), 'off your profile, honestly')
+  {
+    // A form's own column visibility (P8.3) is named after the tracker's sentence.
+    const NE = SPACE_COPY.notEncrypted
+    const ride = (vis = 'public', cols = { hr: 'private', kcal: 'unlisted' }, extra = {}) => ({
+      uri: 'at://did:plc:t/to.atpota.tracker.dataset/ride',
+      substrate: 'dataset',
+      value: {
+        name: 'Ride',
+        inputMethod: 'form',
+        visibility: vis,
+        fields: [
+          { key: 'km', label: 'Distance', type: 'number', ...(cols.km ? { visibility: cols.km } : {}) },
+          { key: 'hr', label: 'Heart rate', type: 'number', ...(cols.hr ? { visibility: cols.hr } : {}) },
+          { key: 'kcal', label: 'Calories', type: 'number', ...(cols.kcal ? { visibility: cols.kcal } : {}) },
+        ],
+        ...extra,
+      },
+    })
+    const pub = lg.privacyFor(ride())
+    eq(pub.text, `Calories is off your profile but can still be looked up, and Heart rate is kept in your private space. The rest of this entry and its note will be public. ${NE}`, 'a public form names its off-your-profile and private columns')
+    eq(pub.kind, 'public', '…and stays public')
+    const unl = lg.privacyFor(ride('unlisted'))
+    eq(unl.text, `Heart rate is kept in your private space. The rest of this entry is off your profile and can still be looked up. ${NE}`, 'an unlisted form names only the private columns')
+    eq(unl.kind, 'off-profile', '…and stays off your profile')
+    eq(lg.privacyFor(ride('unlisted', { kcal: 'unlisted' })).text, 'Ride is off your profile, so this entry is too. It can still be looked up.', 'an unlisted form whose only column choice is unlisted: the old sentence')
+    eq(lg.privacyFor(ride('public', { kcal: 'unlisted' })).text, 'Calories is off your profile but can still be looked up. The rest of this entry and its note will be public.', 'only an off-your-profile column: no not-encrypted sentence')
+    const four = {
+      ...ride('public', {}),
+      value: { ...ride().value, fields: ['a', 'b', 'c', 'd'].map((k) => ({ key: k, label: k.toUpperCase(), type: 'number', visibility: 'private' })) },
+    }
+    ok(lg.privacyFor(four).text.startsWith('Four columns are kept in your private space.'), `more than three are counted (${lg.privacyFor(four).text})`)
+    eq(JSON.stringify(lg.privacyFor(ride('public', {}))), JSON.stringify({ kind: 'public', text: 'Ride is public, so this entry and its note will be too.' }), 'a form with no column visibility: as before')
+    const inSpace = { ...ride(), uri: 'at://did:plc:t/space/to.atpota.tracker.personal/self/did:plc:t/to.atpota.tracker.dataset/ride', space: 'at://did:plc:t/space/to.atpota.tracker.personal/self' }
+    eq(lg.privacyFor(inSpace).kind, 'space', 'a tracker in a space: the space sentence')
+    ok(!lg.privacyFor(inSpace).text.includes('Heart rate'), '…naming no column')
+    const game = { uri: 'at://did:plc:t/to.atpota.tracker.game/g', substrate: 'game', value: { name: 'Darts', visibility: 'public', roundFields: [{ key: 's', label: 'Score', type: 'number', visibility: 'private' }] } }
+    eq(lg.privacyFor(game).text, 'Darts is public, so this entry and its note will be too.', 'a game’s round column never reads a visibility')
+    // The page's one line under Who can see it (columnPrivacyNote).
+    eq(JSON.stringify(lg.columnPrivacyNote(ride())), JSON.stringify({ kind: 'space', text: 'Calories is off your profile but can still be looked up, and Heart rate is kept in your private space.' }), 'the page names both, under a lock')
+    eq(JSON.stringify(lg.columnPrivacyNote(ride('public', { kcal: 'unlisted' }))), JSON.stringify({ kind: 'off-profile', text: 'Calories is off your profile but can still be looked up.' }), 'only off your profile: the eye')
+    eq(lg.columnPrivacyNote(ride('unlisted', { kcal: 'unlisted' })), null, 'an unlisted form whose columns read as it does: nothing')
+    eq(lg.columnPrivacyNote(ride('public', {})), null, 'no column visibility: nothing (the page draws what it did)')
+    eq(lg.columnPrivacyNote(inSpace), null, 'in a space: the space note only')
+    eq(lg.columnPrivacyNote(game), null, 'a game: nothing')
+    ok(S.trackers.every((t) => lg.columnPrivacyNote(t) === null), 'none of the default fixture’s trackers draws it')
+    // History's line while the private values aren't in the rows (privateHistoryNote).
+    eq(tp.privateHistoryNote(ride(), 'unavailable'), 'Heart rate is kept in your private space, which isn’t available here.', 'History says where Heart rate is')
+    eq(tp.privateHistoryNote(ride(), 'loading'), 'Heart rate is kept in your private space, which hasn’t loaded yet.', '…and while it loads')
+    eq(tp.privateHistoryNote(ride('public', { hr: 'private', km: 'private' }), 'loading'), 'Distance and Heart rate are kept in your private space, which hasn’t loaded yet.', 'two private columns')
+    eq(tp.privateHistoryNote(ride(), null), null, 'nothing waits: no line')
+    eq(tp.privateHistoryNote(ride(), 'later'), null, 'an unknown hold: no line')
+    eq(tp.privateHistoryNote(ride('public', { kcal: 'unlisted' }), 'loading'), null, 'no private column: no line')
+  }
   eq(lg.sheetHeading(T('Run'), E('Run'), { now, ctx }).description, 'This week: 14.1 of 20 km', 'the line under the title')
   ok(/project/.test(lg.refusalFor(T('Kitchen reno'))), 'a project is ticked on its page')
   eq(lg.loggableTrackers(S.trackers).length, 9, 'the picker leaves the project out')
@@ -389,8 +515,18 @@ await group('states and loose ends (P6.18)', async () => {
   ok(later && later.trackers.length === 0 && later.empty === 'Nothing in it yet.', `an empty folder keeps its place: ${JSON.stringify(later)}`)
   eq(list.find((g) => g.title === 'Old')?.empty, 'Its trackers are archived.', 'one holding only archived trackers says so')
   eq(list.map((g) => g.title).join(','), 'Body,Home,Later,Old', 'in folder order')
+  eq(later?.meta, '', 'an empty folder carries no meta (no "Empty")')
+  // An area holding only challenges (D-27) counts them and says it has no trackers yet.
+  const chal = (k) => `at://did/to.atpota.tracker.challenge/${k}`
+  const chalArea = (members) => ({ uri: 'at://did:plc:x/to.atpota.tracker.folder/chal', value: { name: 'Together', members } })
+  const oneChal = bg.folderGroups(S.trackers, [...S.folders, chalArea([chal('x')])], { withEmpty: true }).find((g) => g.title === 'Together')
+  ok(oneChal && oneChal.meta === '1 challenge' && oneChal.empty === 'No trackers in it yet.' && oneChal.trackers.length === 0, `a challenge-only area: ${JSON.stringify(oneChal && { meta: oneChal.meta, empty: oneChal.empty, n: oneChal.trackers.length })}`)
+  eq(bg.folderGroups(S.trackers, [...S.folders, chalArea([chal('x'), chal('y')])], { withEmpty: true }).find((g) => g.title === 'Together')?.meta, '2 challenges', 'two challenges counted')
+  const chalOld = bg.folderGroups(withArchived, [...S.folders, chalArea([chal('x'), `${T('Run').uri}-archived`])], { withEmpty: true }).find((g) => g.title === 'Together')
+  ok(chalOld && chalOld.meta === '1 challenge' && chalOld.empty === 'Its trackers are archived.', `a challenge and an archived tracker: ${JSON.stringify(chalOld && { meta: chalOld.meta, empty: chalOld.empty })}`)
+  ok(!bg.folderGroups(S.trackers, [...S.folders, chalArea([chal('x')])]).some((g) => g.title === 'Together'), 'the board leaves a challenge-only area out')
   const loose = bg.folderGroups([...S.trackers, { uri: 'at://did:plc:x/to.atpota.tracker.number/loose', substrate: 'number', value: { name: 'Loose' } }], folders, { withEmpty: true })
-  ok(loose[loose.length - 1].kind === 'none' && loose[loose.length - 1].title === 'In no folder', 'In no folder stays last')
+  ok(loose[loose.length - 1].kind === 'none' && loose[loose.length - 1].title === 'In no area', 'In no area stays last')
   eq(bg.folderGroups(S.trackers, [], { withEmpty: true })[0].title, null, 'no folders: one untitled group')
   const twice = [...S.folders, { uri: 'at://did:plc:x/to.atpota.tracker.folder/mind', value: { name: 'Mind', members: [T('Meditate').uri, T('Mood').uri] } }]
   eq(bg.countTrackers(bg.folderGroups(S.trackers, twice)), S.trackers.filter((t) => !t.value.archivedAt).length, 'a tracker in two folders counts once')
@@ -402,6 +538,8 @@ await group('states and loose ends (P6.18)', async () => {
   eq(bg.moveMember(['a', 'b', 'c'], 'c', -1).join(','), 'a,c,b', 'up one')
   const same = ['a', 'b']
   ok(bg.moveMember(same, 'a', -1) === same, 'at an end it stays')
+  // Areas (D-27): the list's and the board's words, and a nameless one.
+  eq(bg.folderGroups(S.trackers, [{ uri: 'at://did:plc:x/to.atpota.tracker.folder/anon', value: { members: [T('Run').uri] } }])[0].title, 'Area', 'a nameless area reads Area')
   // A record of yours the store doesn't hold: an absence proves something only after a whole load.
   const ms = tp.missingState
   eq(ms({ status: 'loading' }), 'wait', 'the first load in flight: wait')
@@ -429,6 +567,1075 @@ await group('states and loose ends (P6.18)', async () => {
   eq(tp.monthModel(T('Run'), [], now, now).meta, '', 'nothing ever logged: no month words')
   eq(tp.monthModel(T('Run'), [{ value: { date: '2026-09-02', value: 50 } }], now, now).meta, 'Nothing yet', 'an empty month of a tracker with history still says so')
 })
+
+/* ===================================================================== units (P8.1) */
+
+// Units (D-24, D-25): the shared helpers over utils/figures.js, then a
+// measured Run read through every figure its page prints. Each block pins
+// the viewer (the Node default is the machine's region) and clears it after.
+const U = await import('../src/utils/units.js')
+const FG = await import('../src/utils/figures.js')
+const H = await import('../src/utils/figureHelpers.js')
+const R = await import('../src/utils/readings.js')
+const GT = await import('../src/utils/goalText.js')
+const EA = await import('../src/utils/entryActions.js')
+const DS = await import('../src/utils/dataset.js')
+const ME = 'did:plc:me'
+const THEM = 'did:plc:them'
+function viewing(system, did, fn) {
+  U.setUnitsViewer({ system, did })
+  try {
+    return fn()
+  } finally {
+    U.setUnitsViewer({ system: null, did: null })
+  }
+}
+const RUN_GOAL = { type: 'reach', basis: 'value', aggregation: 'sum', direction: 'increase', targetValue: 20000000, period: 'week', scope: 'current', cadence: { frequency: 'weekly' } }
+const mRun = (extra = {}, did = ME) => ({
+  uri: `at://${did}/to.atpota.tracker.number/run`,
+  substrate: 'number',
+  value: { name: 'Run', inputMethod: 'value', dimension: 'distance', unit: 'm', scale: 3, goal: RUN_GOAL, ...extra },
+})
+// The fixture's km entries (scale 1) in metres at scale 3: 6.1 km is 6,100,000.
+const runEntries = E('Run').map((e) => ({ ...e, value: { ...e.value, value: e.value.value * 100000 } }))
+const mass = (extra = {}) => ({ uri: `at://${ME}/to.atpota.tracker.number/w`, substrate: 'number', value: { inputMethod: 'value', dimension: 'mass', unit: 'g', scale: 1, ...extra } })
+const temp = { uri: `at://${ME}/to.atpota.tracker.number/t`, substrate: 'number', value: { inputMethod: 'value', dimension: 'temperature', unit: '°C', scale: 2 } }
+const lifts = {
+  uri: `at://${ME}/to.atpota.tracker.dataset/lifts`,
+  substrate: 'dataset',
+  value: {
+    name: 'Lifts',
+    inputMethod: 'form',
+    fields: [
+      { key: 'sets', label: 'Sets', type: 'number', scale: 0 },
+      { key: 'reps', label: 'Reps', type: 'number', scale: 0 },
+      { key: 'weight', label: 'Weight', type: 'number', dimension: 'mass', unit: 'g', scale: 1 },
+    ],
+    rollups: [{ key: 'volume', label: 'Volume', expr: 'sets * reps * weight', dimension: 'mass', unit: 'g', scale: 0 }],
+  },
+}
+const glasses = { uri: `at://${ME}/to.atpota.tracker.number/g`, substrate: 'number', value: { inputMethod: 'value', unit: 'glasses', scale: 0, goal: { type: 'reach', targetValue: 8 } } }
+
+await group('figureHelpers: measuredOf and measuredChange', () => {
+  viewing('metric', ME, () => {
+    eq(H.measuredOf(mRun(), 14100, 20000), '14.10 of 20 km', 'metric: a running figure of a trimmed target')
+    eq(H.measuredOf(glasses, 5, 8), null, 'free text: null, the caller keeps its own words')
+    const c = H.measuredChange(mRun(), 14100, 20000)
+    ok(c && c.zero === false && c.sign === '+' && c.text === '5.90 km' && Math.abs(c.display - 5.9) < 1e-9, `a change up: ${JSON.stringify(c)}`)
+    const down = H.measuredChange(mRun(), 20000, 14100)
+    ok(down.sign === '−' && down.text === '5.90 km', `a change down signs with U+2212: ${JSON.stringify(down)}`)
+    ok(H.measuredChange(mass(), 82400, 82420).zero === true, 'a 20 g change reads 0.0 kg: zero')
+    ok(H.measuredChange(mass(), 82400, 82400).zero === true, 'no change: zero')
+    eq(H.measuredChange(glasses, 1, 2), null, 'free text: null')
+    eq(H.measuredChange(temp, 20, 21).text, '1.0 °C', 'a degree up in °C')
+  })
+  viewing('imperial', ME, () => {
+    eq(H.measuredOf(mRun(), 14100, 20000), '8.76 of 12.43 mi', 'imperial: miles')
+    // A °F change is a difference of display numbers (1 °C is 1.8 °F, never 33.8 °F).
+    const f = H.measuredChange(temp, 20, 21)
+    ok(f.text === '1.8 °F' && f.sign === '+' && !f.zero, `a degree up in °F: ${JSON.stringify(f)}`)
+    eq(H.measuredChange(temp, 21, 20).sign, '−', 'and down')
+  })
+  // Whose units (D-25): the owner reads their pin, everyone else its counterpart.
+  const pinned = mRun({ unitOverride: 'mi' })
+  viewing('metric', ME, () => eq(H.measuredOf(pinned, 14100, 20000), '8.76 of 12.43 mi', 'the owner reads their pin on metric'))
+  viewing('metric', THEM, () => eq(H.measuredOf(pinned, 14100, 20000), '14.10 of 20 km', 'someone else on metric reads its counterpart'))
+  viewing('imperial', THEM, () => eq(H.measuredOf(pinned, 14100, 20000), '8.76 of 12.43 mi', 'someone else on imperial reads miles'))
+  viewing('imperial', ME, () => eq(H.measuredOf(mRun({ unitOverride: 'km' }), 14100, 20000), '14.10 of 20 km', 'a km pin on imperial, for its owner'))
+  eq(H.measuredOf(mRun(), 14100, 20000, { system: 'metric', owner: false }), '14.10 of 20 km', 'opts override the viewer')
+})
+
+await group('figureHelpers: feed items, goal figures, typed figures', () => {
+  // A feed item: its tracker record when it has one, else a spec under the tracker's uri.
+  const rec = mRun()
+  ok(H.itemTracker({ tracker: rec, value: 5 }) === rec, 'an item with its tracker record reads the record')
+  const spec = H.itemTracker({ trackerUri: rec.uri, uri: 'at://x/entry/1', value: 6100000, inputMethod: 'value', unit: 'm', scale: 3, dimension: 'distance', unitOverride: 'mi' })
+  ok(spec.uri === rec.uri && spec.value.dimension === 'distance' && spec.value.unitOverride === 'mi' && spec.value.scale === 3, `a spec under the tracker's uri: ${JSON.stringify(spec)}`)
+  viewing('metric', THEM, () => eq(FG.measuredFigureStored(spec, 6100000), '6.10 km', "someone else's pinned item reads its counterpart"))
+  viewing('metric', ME, () => eq(FG.measuredFigureStored(spec, 6100000), '3.79 mi', 'its owner reads the pin'))
+  const free = H.itemTracker({ trackerUri: 'at://x/n/1', value: 3, unit: 'glasses' })
+  ok(free.value.unit === 'glasses' && free.value.scale === 0 && !FG.isMeasured(free), 'a free-text item is not measured')
+
+  // Which goal figures convert.
+  ok(H.goalFigureOpts(mRun()) && Object.keys(H.goalFigureOpts(mRun())).length === 0, 'a reach on a measured amount: {}')
+  eq(H.goalFigureOpts(mRun({ goal: { type: 'streak', cadence: { frequency: 'daily' } } })), null, 'a streak: null')
+  eq(H.goalFigureOpts(glasses), null, 'free text: null')
+  eq(H.goalFigureOpts(lifts, { type: 'reach', basis: 'count', targetValue: 3 }), null, 'a count of rows: null')
+  eq(JSON.stringify(H.goalFigureOpts(lifts, { type: 'reach', basis: 'field', key: 'weight' })), '{"field":"weight"}', 'a measured column')
+  eq(H.goalFigureOpts(lifts, { type: 'reach', basis: 'field', key: 'reps' }), null, 'an unmeasured column: null')
+  eq(JSON.stringify(H.goalFigureOpts(lifts, { type: 'limit', basis: 'rollup', key: 'volume' })), '{"field":{"rollup":"volume"}}', 'a measured rollup')
+  eq(H.goalFigureOpts(mRun({ goal: undefined })), null, 'no goal: null')
+  eq(JSON.stringify(H.statusFigureOpts(mRun(), { type: 'reach', unit: 'm' })), '{}', 'a reach status converts')
+  eq(H.statusFigureOpts(mRun(), { type: 'streak' }), null, 'a streak status: null')
+  eq(H.statusFigureOpts(mRun({ goal: { type: 'limit', targetValue: 0 } }), { type: 'limit', unit: 'days' }), null, 'days clean: null')
+  eq(H.statusFigureOpts(mRun(), { type: 'reach', unit: '%' }), null, 'a percentage: null')
+  eq(H.statusFigureOpts(mRun(), null), null, 'no status: null')
+
+  // The scale a goal is stored at (trackerSettings.js#goalScaleOf's rule).
+  eq(H.goalStoredScale(mRun(), RUN_GOAL), 3, "the tracker's scale")
+  eq(H.goalStoredScale(lifts, { basis: 'field', key: 'weight' }), 1, "a column's")
+  eq(H.goalStoredScale(lifts, { basis: 'rollup', key: 'volume' }), 0, 'a rollup at 0')
+  eq(H.goalStoredScale(lifts, { basis: 'count' }), 0, 'a count at 0')
+
+  // A rollup goal is stored at scale 0 (grams), whatever the dimension's scale.
+  const vol = { type: 'reach', basis: 'rollup', key: 'volume', aggregation: 'sum', targetValue: 10000000 }
+  viewing('metric', ME, () => {
+    eq(H.goalFigure(mRun(), RUN_GOAL, 20000000, { trim: true }), '20 km', 'a goal figure, trimmed')
+    eq(H.goalFigure(glasses, glasses.value.goal, 8), null, 'free text: null')
+    eq(H.goalFigure(lifts, vol, 10000000, { trim: true }), '10,000 kg', 'a rollup goal at scale 0: 10,000,000 g is 10,000 kg')
+    eq(H.goalFigure(lifts, { type: 'reach', basis: 'field', key: 'weight', targetValue: 1000000 }, 1000000), '100.0 kg', 'a column goal at its scale (100,000 g at scale 1)')
+    eq(H.goalTyped(mRun(), RUN_GOAL, 20), 20000000, '20 km typed stores 20,000,000')
+    eq(H.goalTyped(lifts, vol, 10000), 10000000, '10,000 kg on a rollup stores grams at scale 0')
+    eq(H.goalTyped(mRun(), RUN_GOAL, ''), null, 'nothing typed: null')
+    eq(H.goalTyped(glasses, glasses.value.goal, 8), null, 'free text: null')
+  })
+  viewing('imperial', ME, () => {
+    eq(H.goalFigure(mRun(), RUN_GOAL, 20000000, { trim: true }), '12.43 mi', 'imperial: miles')
+    eq(H.goalFigure(lifts, vol, 10000000, { trim: true }), '22,046.2 lb', 'a rollup goal in pounds')
+    ok(Math.abs(H.goalTyped(mRun(), RUN_GOAL, 12.4274238447) - 20000000) <= 1, '12.43 mi typed stores 20 km in metres')
+  })
+
+  // Typed figures.
+  viewing('metric', ME, () => {
+    eq(H.inputText(mRun(), 1650.123), '1650.12', 'ungrouped, at the unit places')
+    eq(H.inputText(mRun(), 3.1), '3.1', 'no trailing zeros')
+    eq(H.inputText(mRun(), ''), '', 'nothing: empty')
+    eq(H.inputText(mRun(), null), '', 'null: empty')
+    eq(H.typedToStored(mRun(), 5.23, { seeds: [{ stored: 5230400 }] }), 5230400, 'a seed read and saved unchanged keeps its stored figure')
+    eq(H.typedToStored(mRun(), 5.24, { seeds: [{ stored: 5230400 }] }), 5240000, 'a changed figure stores what was typed')
+    eq(H.typedToStored(mRun(), 5.24), 5240000, 'no seeds')
+    eq(H.typedToStored(mRun(), ''), null, 'nothing typed: null')
+    eq(H.typedToStored(mRun(), 2, { seeds: [{ stored: 'x' }, { stored: 1999000, display: 2 }] }), 1999000, 'a seed with its own display')
+    eq(H.storedDelta(mRun(), 0.5), 500000, 'an add of 0.5 km')
+  })
+  viewing('imperial', ME, () => {
+    eq(H.typedToStored(mRun(), 3.25, { seeds: [{ stored: 5230000 }] }), 5230000, '5230 m read as 3.25 mi and saved unchanged stays 5230 m')
+    eq(H.typedToStored(mRun(), 3.25), 5230368, 'typed fresh, 3.25 mi is 5230.368 m')
+    eq(H.storedDelta(temp, 1.8), 100, 'an add of 1.8 °F is 1 °C, not an absolute 1.8 °F')
+    eq(H.typedToStored(temp, 68), 2000, '68 °F typed stores 20 °C')
+  })
+  eq(H.storedDelta(glasses, 2), 2, 'free text: the plain difference')
+  eq(H.typedToStored(glasses, 3, { seeds: [{ stored: 3 }] }), 3, 'free text: as typed')
+})
+
+await group('a measured Run: readings, the page, goals and words', () => {
+  const run = mRun()
+  const es = runEntries
+  viewing('metric', ME, () => {
+    eq(R.trackerReading(run, es, now), '14.10 of 20 km', 'the reading (km at two places)')
+    const h = tp.heroModel(run, es, { now, ctx })
+    eq(`${h.label}|${h.value}|${h.unit}|${h.note}`, 'This week|14.10|of 20 km|5.90 km to go this week.', 'the head')
+    ok(h.progress && h.progress.value === 14100 && h.progress.max === 20000, `the bar stays in record numbers: ${JSON.stringify(h.progress)}`)
+    eq(tp.monthModel(run, es, now, now).meta, '47.60 km · 7 days', 'the month total')
+    eq(tp.weekStats(run, es, now).map((r) => r.value).join(' | '), '14.10 km | 8.00 km | 2 of 7', 'the week: total, best day, days logged')
+    eq(
+      tp.historyItems(run, es, { now, limit: 2 }).map((x) => `${x.day} ${x.reading}`).join(' | '),
+      'Yesterday 6.10 km | Thu 15 8.00 km',
+      'history',
+    )
+    eq(EA.readingOf(run, es[es.length - 1]), '6.10 km', 'an entry read up close')
+    eq(R.figureFor(run, es[es.length - 1]), '6.10 km', 'one entry figure')
+    const st = deriveGoalStatus(run, es, { now })
+    ok(st.label === '14.10 / 20 km' && st.unit === 'm' && st.current === 14100 && st.target === 20000, `the goal: a measured label, record numbers and unit: ${JSON.stringify(st)}`)
+    eq(GT.goalClause(run), 'goal 20 km a week', 'the goal clause')
+    eq(tp.goalRowWords(run), '20 km a week', 'the goal row')
+    eq(GT.goalWords(run), 'Reach 20 km · in total · every week', 'the goal in a settings row')
+    eq(GT.paceWords(run, run.value.goal), '2.86 km a day', 'a sum goal per day')
+    eq(GT.specLine(run, { goal: false }), 'Number · an amount · km', 'the spec line names the reader’s unit')
+    const sum = R.runningTotal(run, es, '2026-10-17', now)
+    eq(sum.text, '14.10 of 20 this week', 'a running total keeps its unitless shape')
+    const solo = R.soloFigure(run, es, now)
+    eq(`${solo.fig} ${solo.sub}`, '14.10 of 20 km this week', 'a solo head')
+    // The foot: an unlabelled pick reads in the reader's units, a written label never changes.
+    const picks = [{ id: 'a', value: 5000000, op: 'set' }]
+    eq(tp.mainAction(mRun({ presets: picks }), es, null, { now }).quick.label, '5 km', 'an unlabelled pick')
+    eq(tp.mainAction(mRun({ presets: [{ id: 'b', value: 500000, op: 'add' }] }), es, null, { now }).quick.label, '+0.5 km', 'an add pick')
+    eq(tp.mainAction(mRun({ presets: [{ id: 'c', label: '5 km loop', value: 5000000, op: 'set' }] }), es, null, { now }).quick.label, '5 km loop', 'a written label stays')
+    // Open: a latest reading and its month, a limit and a range.
+    const w = mass({ name: 'Weight' })
+    const we = E('Weight').map((e) => ({ ...e, value: { ...e.value, value: e.value.value * 1000 } }))
+    const hw = tp.heroModel(w, we, { now })
+    eq(`${hw.label}|${hw.value}|${hw.unit}`, 'Latest|71.4|kg', 'a reading: the latest, bare, the unit beside it')
+    eq(hw.note, '−0.6 kg this month.', 'its month (as the free-text Weight reads)')
+    eq(tp.weekStats(w, we, now)[1].value, '71.4 to 71.9 kg', 'lowest to highest')
+    eq(tp.monthModel(w, we, now, now).meta, 'Average 71.9 kg · 18 days', 'the month’s average')
+    eq(R.trackerReading(w, we, now), '71.4 kg today', 'its reading')
+    eq(tp.weekStats(w, we, now)[0].value, R.weekNumberFigures(w, we, weekWindowOf(now), now).mean, 'the week’s average is the figures’ mean')
+    const lim = mRun({ goal: { type: 'limit', targetValue: 10000000, cadence: { frequency: 'weekly' } } })
+    const hl = tp.heroModel(lim, es, { now })
+    eq(`${hl.value}|${hl.unit}|${hl.note}`, '14.10|of 10 km|Over by 4.10 km this week.', 'a limit over')
+    const rng = mRun({ goal: { type: 'range', min: 5000000, max: 7000000 } })
+    const hr = tp.heroModel(rng, es, { now })
+    eq(`${hr.value}|${hr.unit}`, '6.10|km', 'a range: the latest and the unit')
+    eq(deriveGoalStatus(rng, es, { now }).label, '6.10 km (5–7)', 'a range label')
+    const down = mRun({ goal: { type: 'reach', aggregation: 'latest', direction: 'decrease', targetValue: 5000000 } })
+    eq(tp.heroModel(down, es, { now }).note, '1.10 km to lose.', 'a reading to come down to')
+    eq(tp.heroModel(mRun({ goal: { type: 'streak', cadence: { frequency: 'daily' } } }), [...es, { value: { date: '2026-10-18', value: 3000000 } }], { now }).note, '3.00 km today.', 'a streak notes today')
+  })
+  viewing('imperial', ME, () => {
+    eq(R.trackerReading(run, es, now), '8.76 of 12.43 mi', 'the reading in miles')
+    const h = tp.heroModel(run, es, { now, ctx })
+    eq(`${h.value}|${h.unit}|${h.note}`, '8.76|of 12.43 mi|3.67 mi to go this week.', 'the head in miles')
+    eq(tp.monthModel(run, es, now, now).meta, '29.58 mi · 7 days', 'the month in miles')
+    eq(tp.historyItems(run, es, { now, limit: 1 })[0].reading, '3.79 mi', 'history in miles')
+    eq(GT.goalClause(run), 'goal 12.43 mi a week', 'the goal clause in miles')
+    eq(deriveGoalStatus(run, es, { now }).label, '8.76 / 12.43 mi', 'the goal label in miles')
+    eq(tp.mainAction(mRun({ presets: [{ id: 'a', value: 5000000, op: 'set' }] }), es, null, { now }).quick.label, '3.11 mi', 'a pick in miles')
+    eq(GT.specLine(run, { goal: false }), 'Number · an amount · mi', 'the spec line in miles')
+    const w = mass({ name: 'Weight' })
+    const we = E('Weight').map((e) => ({ ...e, value: { ...e.value, value: e.value.value * 1000 } }))
+    const hw = tp.heroModel(w, we, { now })
+    eq(`${hw.value}|${hw.unit}|${hw.note}`, '157.4|lb|−1.3 lb this month.', 'a reading in pounds, its change a difference of pounds')
+  })
+  // The owner's pin: the owner reads it, someone else its counterpart.
+  const pinned = mRun({ unitOverride: 'mi' })
+  viewing('metric', ME, () => {
+    eq(tp.heroModel(pinned, es, { now, ctx }).unit, 'of 12.43 mi', 'the owner reads their pin')
+    eq(GT.goalClause(pinned), 'goal 12.43 mi a week', 'and their goal in it')
+  })
+  viewing('metric', THEM, () => {
+    const theirs = { ...pinned }
+    eq(tp.heroModel(theirs, es, { now, ctx }).unit, 'of 20 km', 'someone else on metric reads kilometres')
+    eq(R.trackerReading(theirs, es, now), '14.10 of 20 km', 'and its reading')
+  })
+  // Track this too drops the owner's pins; Duplicate (copyTracker) keeps them.
+  const copy = tp.foreignCopy({ ...pinned.value, fields: [{ key: 'w', dimension: 'mass', unitOverride: 'oz', unit: 'g', scale: 1 }, { key: 'n', type: 'text' }] })
+  ok(!('unitOverride' in copy) && copy.dimension === 'distance' && copy.unit === 'm' && copy.scale === 3, `a foreign copy drops the pin, keeps the measure: ${JSON.stringify(copy)}`)
+  ok(!('unitOverride' in copy.fields[0]) && copy.fields[0].dimension === 'mass' && copy.fields[1].key === 'n', 'and every column’s pin')
+  const plain = tp.foreignCopy({ name: 'X', fields: [{ key: 'a' }] })
+  ok(plain.fields[0].key === 'a' && Object.keys(plain).join(',') === 'name,fields', 'a copy with no pins is untouched')
+  // P8.3: Track this too drops each column's own visibility (the copy starts
+  // at the copier's defaults, as the tracker's visibility does, D-20);
+  // Duplicate (copyTracker of your own) keeps it.
+  const cols = [
+    { key: 'distance', label: 'Distance', type: 'number', unit: 'km', scale: 1 },
+    { key: 'hr', label: 'Heart rate', type: 'number', scale: 0, visibility: 'private' },
+    { key: 'cal', label: 'Calories', type: 'number', scale: 0, visibility: 'unlisted', unitOverride: 'kcal' },
+  ]
+  const rideRec = { name: 'Ride', inputMethod: 'form', visibility: 'public', fields: cols, rollups: [{ key: 'effort', label: 'Effort', expr: 'hr * 2' }], metrics: [{ key: 'hr', basis: 'field', field: 'hr', aggregation: 'mean', period: 'week' }] }
+  const rc = tp.foreignCopy(rideRec)
+  ok(rc.fields.every((x) => !('visibility' in x)), `a foreign copy drops column visibility: ${JSON.stringify(rc.fields)}`)
+  ok(JSON.stringify(rc.fields) === JSON.stringify([cols[0], { key: 'hr', label: 'Heart rate', type: 'number', scale: 0 }, { key: 'cal', label: 'Calories', type: 'number', scale: 0 }]), '…and keeps every other key of each column (the pin goes as before)')
+  ok(rc.fields[0] === cols[0], 'a column with neither is the same column')
+  ok(rc.rollups === rideRec.rollups && rc.metrics === rideRec.metrics && rc.visibility === 'public' && rc.name === 'Ride', 'everything else as today')
+  ok(cols[1].visibility === 'private' && cols[2].visibility === 'unlisted', 'the record copied from is untouched')
+  const unmarked = { name: 'Lifts', fields: [{ key: 'reps' }, { key: 'kg' }] }
+  ok(tp.foreignCopy(unmarked).fields === unmarked.fields, 'a form with no column visibility keeps its columns as they are')
+  ok(!('fields' in tp.foreignCopy({ name: 'Run', unit: 'km' })), 'a record with no columns gains none')
+})
+
+await group('a measured column and free text untouched', () => {
+  viewing('metric', ME, () => {
+    // Free text still prints exactly as before.
+    eq(R.trackerReading(T('Run'), E('Run'), now), '14.1 of 20 km', 'a free-text Run reads as before')
+    eq(GT.goalClause(T('Run')), 'goal 20 km a week', 'and its goal')
+    eq(EA.readingOf(T('Weight'), E('Weight').at(-1)), '71.4 kg', 'a free-text reading up close')
+  })
+  viewing('imperial', ME, () => {
+    eq(R.trackerReading(T('Run'), E('Run'), now), '14.1 of 20 km', 'free text never converts, on imperial too')
+    eq(tp.historyItems(T('Strength'), E('Strength'), { now, limit: 1 })[0].reading, 'Bench 5×5 · 55 kg', 'a free-text column too')
+  })
+  // A feed item read through itemTracker.
+  viewing('imperial', THEM, () => {
+    eq(R.itemReading({ substrate: 'number', inputMethod: 'value', value: 6100000, unit: 'm', scale: 3, dimension: 'distance', trackerUri: mRun().uri }), '3.79 mi', "someone else's feed item in the viewer's units")
+    eq(R.itemReading({ substrate: 'number', inputMethod: 'value', value: 61, unit: 'km', scale: 1 }), '6.1 km', 'a free-text feed item as before')
+  })
+})
+
+// What the metrics read at the fixture's moment: `label: figure|unit|note|reading|subNote|bar`.
+const METRIC_PINS = {
+  byHand: {
+    run: 'This month: 47.6|km||47.6 km||- / Longest day: 10.0|km|All time · at least 10 km|10.0 km|All time · at least 10 km|1',
+    strength: 'This week’s volume: 6,625|kg||6,625 kg||- / Heaviest: 107.5|kg|All time|107.5 kg|All time|-',
+    reading: 'Fiction this week: 2h 37m|||2h 37m||-',
+    ride: [
+      'This week’s distance: 55.00|km|At least 60 km|55.00 km|At least 60 km|0.917',
+      'Longest ride: 52.40|km|All time|52.40 km|All time|-',
+      'Speed: 24.2|km/h|All time · at least 25 km/h|24.2 km/h|All time · at least 25 km/h|0.968',
+      'Pace: 2:27|/km|This month · at most 2:30 /km|2:27 /km|This month · at most 2:30 /km|-',
+    ].join(' / '),
+    rideImperial: [
+      'This week’s distance: 34.18|mi|At least 37.28 mi|34.18 mi|At least 37.28 mi|0.917',
+      'Longest ride: 32.56|mi|All time|32.56 mi|All time|-',
+      'Speed: 15.0|mph|All time · at least 15.5 mph|15.0 mph|All time · at least 15.5 mph|0.968',
+      'Pace: 3:56|/mi|This month · at most 4:01 /mi|3:56 /mi|This month · at most 4:01 /mi|-',
+    ].join(' / '),
+    runLines: 'This month: 47.6 km | Longest day: 10.0 km · at least 10 km',
+    rideLines: 'This week’s distance: 55.00 km · at least 60 km | Longest ride: 52.40 km | Speed: 24.2 km/h · at least 25 km/h',
+    rideLinesImperial: 'This week’s distance: 34.18 mi · at least 37.28 mi | Longest ride: 32.56 mi | Speed: 15.0 mph · at least 15.5 mph',
+  },
+  fixture: {
+    run: 'This month: 47.6|km||47.6 km||- / Longest day: 10.0|km|All time · at least 10 km|10.0 km|All time · at least 10 km|1',
+    strength: 'This week’s volume: 6,625|kg||6,625 kg||- / Heaviest: 107.5|kg|All time|107.5 kg|All time|-',
+    reading: 'Fiction this week: 2h 37m|||2h 37m||-',
+    ride: [
+      'This week’s distance: 57.50|km|At least 60 km|57.50 km|At least 60 km|0.958',
+      'Longest ride: 44.30|km|All time|44.30 km|All time|-',
+      'Speed: 22.5|km/h|All time · at least 25 km/h|22.5 km/h|All time · at least 25 km/h|0.901',
+      'Pace: 2:35|/km|This month · at most 2:30 /km|2:35 /km|This month · at most 2:30 /km|-',
+    ].join(' / '),
+    rideImperial: [
+      'This week’s distance: 35.73|mi|At least 37.28 mi|35.73 mi|At least 37.28 mi|0.958',
+      'Longest ride: 27.53|mi|All time|27.53 mi|All time|-',
+      'Speed: 14.0|mph|All time · at least 15.5 mph|14.0 mph|All time · at least 15.5 mph|0.901',
+      'Pace: 4:10|/mi|This month · at most 4:01 /mi|4:10 /mi|This month · at most 4:01 /mi|-',
+    ].join(' / '),
+    runLines: 'This month: 47.6 km | Longest day: 10.0 km · at least 10 km',
+    rideLines: 'This week’s distance: 57.50 km · at least 60 km | Longest ride: 44.30 km | Speed: 22.5 km/h · at least 25 km/h',
+    rideLinesImperial: 'This week’s distance: 35.73 mi · at least 37.28 mi | Longest ride: 27.53 mi | Speed: 14.0 mph · at least 15.5 mph',
+    rideBest: '["Moving time 128 min"]',
+  },
+}
+
+await group('metrics on a page and in the list (P8.2)', async () => {
+  // D-26: a tracker's metrics as tiles on its page (trackerPage.js#metricTiles)
+  // and as read-only lines under its list row (boardTiles.js#metricLines),
+  // neither repeating the figure the head or the row already prints
+  // (figureSpec, repeatsFigure: one fact, one place).
+  const json = (x) => JSON.stringify(x)
+  const fs = (aggregation, period) => json({ basis: 'value', aggregation, period, choice: null })
+  const spec = (t, es, where, extra = {}) => json(tp.figureSpec(t, es, { now, where, ...extra }))
+  const withValue = (t, extra) => ({ ...t, value: { ...t.value, ...extra } })
+
+  // ---- figureSpec: the head's and the row's figure, per tracker (mirrors heroModel and rowFigure)
+  for (const where of ['head', 'row']) {
+    eq(spec(T('Run'), E('Run'), where), fs('sum', 'week'), `Run's ${where}: the week's total`)
+    eq(spec(T('Water'), E('Water'), where), fs('*', 'day'), `Water's ${where}: today (a counter, a per-day benchmark)`)
+    eq(spec(T('Weight'), E('Weight'), where), fs('latest', 'all'), `Weight's ${where}: the latest reading`)
+    for (const n of ['Strength', 'Garden log', 'Mood', 'Meditate', 'Stretch', 'Kitchen reno']) eq(spec(T(n), E(n), where), 'null', `${n}'s ${where}: no amount`)
+  }
+  eq(spec(T('Reading'), E('Reading'), 'head'), fs('sum', 'week'), "Reading's head: the week's time")
+  eq(spec(T('Reading'), E('Reading'), 'row'), fs('sum', 'day'), "Reading's row reads today's time (1h 06m today)")
+  const today = NOW_ISO.slice(0, 10)
+  const readingPast = E('Reading').filter((e) => e.value.date !== today)
+  eq(bt.rowReading(T('Reading'), readingPast, { now }).replace(/ ·.*/, '').endsWith('this week'), true, 'without today the row reads the week')
+  eq(spec(T('Reading'), readingPast, 'row'), fs('sum', 'week'), '…and its figure is the week’s')
+  const clock = { trackerUri: T('Reading').uri, category: 'Fiction', startedAt: new Date(now.getTime() - 42 * 60000).toISOString() }
+  eq(spec(T('Reading'), E('Reading'), 'row', { running: clock, liveSeconds: 42 * 60 }), 'null', 'its own clock running: the row reads "Running", no figure')
+  eq(spec(T('Reading'), E('Reading'), 'row', { running: { ...clock, trackerUri: T('Run').uri } }), fs('sum', 'day'), 'another clock leaves it be')
+  eq(spec(T('Reading'), E('Reading'), 'head', { running: clock, liveSeconds: 42 * 60 }), fs('sum', 'week'), 'the head reads the week, clock or not')
+  // Hand-made shapes, branch by branch.
+  const counter = { uri: 'at://did:plc:x/to.atpota.tracker.number/c', substrate: 'number', value: { name: 'Coffee', inputMethod: 'counter', unit: 'cups', scale: 0 } }
+  eq(spec(counter, [], 'head') + spec(counter, [], 'row'), fs('*', 'day') + fs('*', 'day'), 'a counter reads today, head and row')
+  const weeklyCounter = withValue(counter, { goal: { type: 'reach', aggregation: 'sum', targetValue: 20, period: 'week', scope: 'current', cadence: { frequency: 'weekly' } } })
+  eq(spec(weeklyCounter, [], 'head'), fs('sum', 'week'), "a counter's summed goal: the head reads the goal first (heroModel)")
+  eq(spec(weeklyCounter, [], 'row'), fs('*', 'day'), '…the row reads today first (rowFigure)')
+  const amount = { uri: 'at://did:plc:x/to.atpota.tracker.number/a', substrate: 'number', value: { name: 'Pages', inputMethod: 'value', unit: 'pages', scale: 0 } }
+  const goal = (g) => withValue(amount, { goal: g })
+  eq(spec(goal({ type: 'reach', aggregation: 'mean', targetValue: 30, period: 'week', scope: 'current' }), [], 'head'), fs('mean', 'week'), 'an average this week')
+  eq(spec(goal({ type: 'reach', aggregation: 'sum', targetValue: 3000 }), [], 'row'), fs('sum', 'all'), 'a running total with no period: all time')
+  eq(spec(goal({ type: 'reach', aggregation: 'latest', direction: 'decrease', targetValue: 70, cadence: { frequency: 'daily' } }), [], 'head'), fs('latest', 'all'), 'a reading to come down to: the last one')
+  eq(spec(goal({ type: 'reach', aggregation: 'latest', targetValue: 8, cadence: { frequency: 'daily' } }), [], 'row'), fs('*', 'day'), 'a per-day benchmark: today')
+  eq(spec(goal({ type: 'streak', cadence: { frequency: 'daily' } }), [], 'head'), 'null', "a streak's head counts days")
+  eq(spec(goal({ type: 'streak', cadence: { frequency: 'daily' } }), [], 'row'), fs('latest', 'all'), "…its row reads the latest (rowFigure has no amount's streak)")
+  eq(spec(goal({ type: 'limit', targetValue: 10, cadence: { frequency: 'weekly' } }), [], 'head'), fs('sum', 'week'), "a limit's head: its cadence's total")
+  eq(spec(goal({ type: 'limit', targetValue: 10, cadence: { frequency: 'weekly' } }), [], 'row'), fs('latest', 'all'), '…its row: the latest')
+  eq(spec(goal({ type: 'limit', targetValue: 0, cadence: { frequency: 'daily' } }), [], 'head'), 'null', 'a limit of 0 reads "Clean for" days')
+  eq(spec(goal({ type: 'range', min: 5, max: 7 }), [], 'head'), fs('latest', 'all'), 'a range: the latest')
+  const fc = await buildFixture(undefined, now, { variant: 'connected' })
+  const posts = fc.snapshot.trackers.find((t) => t.value.name === 'Posts')
+  eq(spec(posts, [], 'head') + spec(posts, [], 'row'), fs('*', 'day') + fs('*', 'day'), 'counting records from another app reads today')
+
+  // ---- repeatsFigure and the nothing words
+  const runSpec = tp.figureSpec(T('Run'), E('Run'), { now })
+  const m = (basis, aggregation, period, extra = {}) => ({ key: `${basis}-${aggregation}-${period}`, label: 'A metric', basis, aggregation, period, ...extra })
+  ok(tp.repeatsFigure(runSpec, m('value', 'sum', 'week')), "Run's week total repeats its head")
+  ok(!tp.repeatsFigure(runSpec, m('value', 'sum', 'month')), 'the month does not')
+  ok(!tp.repeatsFigure(runSpec, m('value', 'max', 'week')), 'nor the week’s best day')
+  ok(!tp.repeatsFigure(runSpec, m('count', 'count', 'week')), 'nor a count')
+  ok(!tp.repeatsFigure(tp.figureSpec(T('Reading'), E('Reading'), { now }), m('value', 'sum', 'week', { choice: 'Fiction' })), 'a category never repeats the whole')
+  ok(tp.repeatsFigure(tp.figureSpec(T('Reading'), E('Reading'), { now }), m('value', 'sum', 'week')), "Reading's week repeats its head")
+  const day = tp.figureSpec(T('Water'), E('Water'), { now })
+  ok(['sum', 'max', 'min', 'mean', 'latest'].every((a) => tp.repeatsFigure(day, m('value', a, 'day'))), 'one value a day: every aggregation of today repeats it')
+  ok(!tp.repeatsFigure(day, m('value', 'count', 'day')), '…but not a count of today’s entries')
+  ok(!tp.repeatsFigure(null, m('value', 'sum', 'week')), 'no figure, nothing repeats')
+  eq(tp.metricNothingWords('This month', 'month'), 'Nothing yet', 'a name saying its period')
+  eq(tp.metricNothingWords('This week’s volume', 'week'), 'Nothing yet', '…in any case')
+  eq(tp.metricNothingWords('Volume', 'week'), 'Nothing this week', 'a name that does not')
+  eq(tp.metricNothingWords('Steps', 'day'), 'Nothing today', 'today')
+  eq(tp.metricNothingWords('Longest day', 'all'), 'Nothing yet', 'all time')
+
+  // ---- tiles and yields on hand-made metrics over the default fixture
+  const runWith = (metrics) => withValue(T('Run'), { metrics })
+  const longest = m('value', 'max', 'all', { key: 'longest', label: 'Longest day', goal: { type: 'reach', targetValue: 100, direction: 'increase' } })
+  const monthM = m('value', 'sum', 'month', { key: 'month', label: 'This month' })
+  const weekM = m('value', 'sum', 'week', { key: 'week', label: 'This week' })
+  const run3 = runWith([monthM, weekM, longest])
+  const shown = tp.metricTiles(run3, E('Run'), { now, skip: tp.figureSpec(run3, E('Run'), { now }) })
+  eq(shown.map((t) => t.key).join(','), 'month,longest', "the head's own figure (the week's total) is left out")
+  eq(tp.metricTiles(run3, E('Run'), { now }).length, 3, 'without skip it shows')
+  eq(json(tp.metricYields(run3, shown)), json({ monthTotal: true, weekRows: [] }), "Run's yields: the month heading's total")
+  eq(tp.monthModel(run3, E('Run'), now, now, { withoutTotal: true }).meta, '7 days', 'the month heading without its total')
+  eq(tp.monthModel(run3, E('Run'), now, now).meta, '47.6 km · 7 days', 'and with it, as before')
+  eq(tp.monthModel(run3, E('Run'), '2026-09-10', now, { withoutTotal: true }).meta, tp.monthModel(run3, E('Run'), '2026-09-10', now).meta, 'a past month keeps its total (the tile reads this month)')
+  ok(/^\d+h \d\dm · \d+ days?$/.test(tp.monthModel(T('Reading'), E('Reading'), now, now).meta), 'a time month: its time and its days')
+  ok(/^\d+ days?$/.test(tp.monthModel(T('Reading'), E('Reading'), now, now, { withoutTotal: true }).meta), '…and without its total')
+  const weekly = tp.metricTiles(runWith([weekM, m('value', 'max', 'week'), m('count', 'count', 'week')]), E('Run'), { now })
+  eq(json(tp.metricYields(T('Run'), weekly).weekRows), json(['Total', 'Best day', 'Days logged']), "a summing week's rows yield to tiles saying them")
+  const weightTiles = tp.metricTiles(withValue(T('Weight'), { metrics: [m('value', 'mean', 'week'), m('value', 'sum', 'month')] }), E('Weight'), { now })
+  eq(json(tp.metricYields(T('Weight'), weightTiles)), json({ monthTotal: false, weekRows: ['Average'] }), 'a measurement: its Average yields; its month heading averages, so it keeps it')
+  const fiction = tp.metricTiles(withValue(T('Reading'), { metrics: [m('value', 'sum', 'month', { choice: 'Fiction' })] }), E('Reading'), { now })
+  eq(json(tp.metricYields(T('Reading'), fiction)), json({ monthTotal: false, weekRows: [] }), 'a category is a breakdown: nothing yields')
+  eq(tp.metricYields(T('Reading'), tp.metricTiles(withValue(T('Reading'), { metrics: [m('value', 'sum', 'month')] }), E('Reading'), { now })).monthTotal, true, "time's month total yields")
+  eq(json(tp.metricYields(T('Run'), [])), json({ monthTotal: false, weekRows: [] }), 'no tiles, no yields')
+  // A broken metric (a column that is gone) computes nothing and shows nowhere.
+  const strengthGone = withValue(T('Strength'), { metrics: [m('field', 'max', 'all', { key: 'gone', label: 'Heaviest', field: 'gone' }), m('count', 'count', 'week', { key: 'rows', label: 'Rows this week' })] })
+  eq(tp.metricTiles(strengthGone, E('Strength'), { now }).map((t) => t.key).join(','), 'rows', 'a broken metric is left out of the tiles')
+  eq(bt.metricLines(strengthGone, E('Strength'), { now }).lines.map((l) => l.key).join(','), 'rows', '…and out of the lines')
+  // Not loaded yet: nothing to read, no bar, no "nothing" words.
+  const pending = tp.metricTiles(run3, null, { now })
+  ok(pending.length === 3 && pending.every((t) => t.pending && t.reading === '' && t.bar === null && t.figure === ''), `pending tiles: ${json(pending.map((t) => [t.note, t.reading, t.bar]))}`)
+  eq(pending.map((t) => t.note).join('|'), '||All time · at least 10 km', 'a pending tile notes its period, when its name does not say it, and its target (from the record)')
+  eq(bt.metricLines(run3, null, { now }), null, 'no lines before the entries load')
+
+  // ---- hide and wait (P8.3): asked per record metric, inside the one pass,
+  // so each tile keeps its own metric's derivation.
+  const all3 = tp.metricTiles(run3, E('Run'), { now })
+  const hid = tp.metricTiles(run3, E('Run'), { now, hide: (x) => x.key === 'week' })
+  eq(hid.map((t) => t.key).join(','), 'month,longest', 'hide leaves the 2nd of 3 out')
+  ok(hid[1].metric === run3.value.metrics[2] && hid[1].text === all3[2].text && hid[1].figure === all3[2].figure && hid[1].note === all3[2].note, `the 3rd tile still carries the 3rd metric's figure (${hid[1].text})`)
+  ok(hid[0].text === all3[0].text, '…and the 1st its own')
+  const waited = tp.metricTiles(run3, E('Run'), { now, wait: (x) => x.key === 'week' })
+  eq(waited.map((t) => `${t.key}:${t.pending}`).join(','), 'month:false,week:true,longest:false', 'wait makes only its metric pending')
+  ok(waited[1].reading === '' && waited[1].figure === '' && waited[1].bar === null && waited[1].note === pending[1].note && waited[1].valueSize === pending[1].valueSize, `a waiting tile reads as an unloaded one: ${json([waited[1].note, waited[1].reading])}`)
+  ok(waited[0].text === all3[0].text && waited[2].text === all3[2].text && waited[2].bar?.value === all3[2].bar?.value, 'the others read their figures')
+  const both = tp.metricTiles(run3, E('Run'), { now, hide: (x) => x.key === 'month', wait: (x) => x.key === 'longest' })
+  eq(both.map((t) => `${t.key}:${t.pending}`).join(','), 'week:false,longest:true', 'hide and wait together')
+  ok(both[0].text === all3[1].text, '…the week its own figure')
+  eq(json(tp.metricTiles(run3, E('Run'), { now, hide: null, wait: null })), json(all3), 'null hide and wait are no options')
+  eq(json(tp.metricTiles(run3, E('Run'), { now, hide: () => false, wait: () => false })), json(all3), 'hide and wait saying no change nothing')
+  eq(tp.metricTiles(run3, E('Run'), { now, hide: () => true }), tp.metricTiles(T('Run'), E('Run'), { now }), 'every tile hidden: the one shared empty list')
+  ok(tp.metricTiles(run3, null, { now, wait: () => true }).every((t, i) => t.note === pending[i].note && t.pending), 'wait over unloaded entries: pending as before')
+  const asked = []
+  tp.metricTiles(run3, E('Run'), { now, skip: tp.figureSpec(run3, E('Run'), { now }), hide: (x) => (asked.push(x.key), false) })
+  eq(asked.join(','), 'month,longest', 'hide is asked only of a metric that would show (not a repeat of the head)')
+
+  // ---- unavailable (P8.3): where the private parts can't be read on this
+  // device, the tile says so in the input lock's words, never a wait.
+  const off = tp.metricTiles(run3, E('Run'), { now, unavailable: (x) => x.key === 'week' })
+  eq(off.map((t) => `${t.key}:${t.pending}:${!!t.unavailable}`).join(','), 'month:false:false,week:false:true,longest:false:false', 'unavailable marks only its metric, and never as pending')
+  ok(off[1].figure === '' && off[1].unit === '' && off[1].text === '' && off[1].reading === '' && off[1].bar === null, 'no figure, unit, reading or bar')
+  eq(json([off[1].note, off[1].subNote]), json(['Kept in your private space, which isn’t available here.', 'Kept in your private space, which isn’t available here.']), 'the lock’s words as its note and its row’s subtitle')
+  ok(off[0].text === all3[0].text && off[2].text === all3[2].text, 'the others read their figures')
+  eq(json(tp.metricTiles(run3, E('Run'), { now, unavailable: () => false })), json(all3), 'unavailable saying no changes nothing')
+  ok(!('unavailable' in all3[1]), 'a tile with no options carries no unavailable key')
+  eq(tp.metricTiles(run3, E('Run'), { now, wait: () => true, unavailable: () => true }).map((t) => `${t.pending}:${!!t.unavailable}`).join(','), 'true:false,true:false,true:false', 'wait wins over unavailable')
+  ok(tp.metricTiles(run3, null, { now, unavailable: () => true }).every((t) => t.pending && !t.unavailable), 'unloaded entries: pending, as before')
+  const linesAll = bt.metricLines(run3, E('Run'), { now })
+  const linesWait = bt.metricLines(run3, E('Run'), { now, wait: (x) => x.key === 'week' })
+  eq(linesWait.lines.map((l) => l.key).join(','), linesAll.lines.map((l) => l.key).filter((k) => k !== 'week').join(','), 'metricLines: a waiting line is left out')
+  eq(json(bt.metricLines(run3, E('Run'), { now, wait: () => false })), json(linesAll), 'metricLines: wait saying no changes nothing')
+  eq(bt.metricLines(run3, E('Run'), { now, wait: () => true }), null, 'metricLines: every line waiting reads as no lines')
+
+  // ---- the list's lines
+  const lines = bt.metricLines(run3, E('Run'), { now })
+  eq(lines.lines.map((l) => `${l.label}: ${l.text}${l.target ? ` (${l.target})` : ''}`).join(' | '), 'This month: 47.6 km | Longest day: 10.0 km (at least 10 km)', "Run's lines leave out its row's figure")
+  eq(lines.more, '', 'nothing folded')
+  eq(bt.metricLines(withValue(run3, { archivedAt: '2026-10-10T10:00:00Z' }), E('Run'), { now }), null, 'an archived tracker shows none')
+  eq(bt.metricLines(runWith([weekM]), E('Run'), { now }), null, 'only the row’s own figure: no lines')
+  const nine = runWith(Array.from({ length: 9 }, (_, i) => m('value', 'sum', 'month', { key: `k${i}`, label: `Metric ${i + 1}` })))
+  const nl = bt.metricLines(nine, E('Run'), { now })
+  // A record holds at most 8 (the lexicon's maxLength, trackerMetrics.metricsOf): 3 shown, 5 folded.
+  eq(`${nl.lines.length} ${nl.more}`, '3 and 5 more', 'nine metrics read as eight: three lines and five more')
+  eq(`${bt.metricLines(nine, E('Run'), { now, max: 8 }).lines.length}`, '8', 'max widens it')
+  eq(bt.metricLines(runWith([m('value', 'sum', 'day', { key: 'today', label: 'Distance' })]), E('Run'), { now }).lines[0].text, 'nothing today', 'an empty window in words, lowered')
+  const readingWeek = withValue(T('Reading'), { metrics: [m('value', 'sum', 'week', { key: 'wk', label: 'This week' }), m('count', 'count', 'week', { key: 'n', label: 'Sessions this week' })] })
+  eq(bt.metricLines(readingWeek, E('Reading'), { now }).lines.map((l) => l.key).join(','), 'wk,n', 'the row reads today, so the week’s time is a line')
+  eq(bt.metricLines(readingWeek, readingPast, { now }).lines.map((l) => l.key).join(','), 'n', 'the row reads the week: its time is not repeated')
+  const run1 = bt.metricLines(readingWeek, E('Reading'), { now, running: clock, liveSeconds: 42 * 60 })
+  const base1 = bt.metricLines(readingWeek, E('Reading'), { now })
+  ok(run1.lines[0].text !== base1.lines[0].text, `a running clock counts toward the week's time: ${base1.lines[0].text} → ${run1.lines[0].text}`)
+
+  // ---- RULE 1: a tracker with no metrics is untouched
+  for (const variant of [undefined, 'measured']) {
+    const fx = await buildFixture(undefined, now, variant ? { variant } : {})
+    for (const t of fx.snapshot.trackers) {
+      const es = fx.snapshot.entriesByTracker[t.uri] || []
+      ok(tp.metricTiles(t, es, { now }).length === 0 && Object.isFrozen(tp.metricTiles(t, es, { now })), `${variant || 'default'} ${t.value.name}: no tiles`)
+      ok(bt.metricLines(t, es, { now }) === null, `${variant || 'default'} ${t.value.name}: no lines`)
+      eq(tp.monthModel(t, es, now, now, { withoutTotal: false }).meta, tp.monthModel(t, es, now, now).meta, `${variant || 'default'} ${t.value.name}: the month as before`)
+    }
+  }
+  eq(tp.metricTiles(T('Run'), E('Run'), { now }), tp.metricTiles(T('Weight'), E('Weight'), { now }), 'one shared empty list')
+
+  // ---- the fixture's metrics (scripts/preview/fixture.mjs's 'metrics' variant)
+  const MX = await metricsFixture()
+  const MT_ = (n) => MX.trackers.find((t) => t.value.name === n)
+  const ME_ = (n) => MX.entriesByTracker[MT_(n).uri] || []
+  const tilesOf = (n) => tp.metricTiles(MT_(n), ME_(n), { now, skip: tp.figureSpec(MT_(n), ME_(n), { now }) })
+  const said = (t) => `${t.label}: ${t.figure}|${t.unit}|${t.note}|${t.reading}|${t.subNote}|${t.bar ? Math.round(t.bar.value * 1000) / 1000 : '-'}`
+  const linesOf = (n, extra = {}) => bt.metricLines(MT_(n), ME_(n), { now, ...extra })
+  const lineSaid = (l) => `${l.label}: ${l.text}${l.target ? ` · ${l.target}` : ''}`
+  const PIN = MX.pins
+  // The exact figures where the data is pinned (PIN), and always what the
+  // plan fixes whatever the entries: each tile's note, its bar, its unit.
+  const pinned = (key, got, what) => (PIN[key] == null ? ok(true, what) : eq(got, PIN[key], what))
+  const tile = (n, label) => tilesOf(n).find((t) => t.label === label) || {}
+  const shape = (n, label) => {
+    const t = tile(n, label)
+    return `${t.unit}|${t.note}|${t.bar ? 'bar' : 'no bar'}`
+  }
+  viewing('metric', ME, () => {
+    eq(tilesOf('Run').map((t) => t.label).join(','), 'This month,Longest day', "Run's tiles, in the record's order")
+    eq(shape('Run', 'This month'), 'km||no bar', "Run's This month: the name says the period, no target")
+    eq(shape('Run', 'Longest day'), 'km|All time · at least 10 km|bar', "Run's Longest day: all time, its target, a bar")
+    eq(shape('Strength', 'This week’s volume'), 'kg||no bar', "Strength's week's volume")
+    eq(shape('Strength', 'Heaviest'), 'kg|All time|no bar', "Strength's Heaviest")
+    eq(shape('Reading', 'Fiction this week'), '||no bar', "Reading's Fiction this week")
+    eq(tilesOf('Ride').map((t) => t.label).join(','), 'This week’s distance,Longest ride,Speed,Pace', "Ride's four tiles")
+    eq(shape('Ride', 'This week’s distance'), 'km|At least 60 km|bar', "Ride's week's distance: an at-least bar")
+    eq(shape('Ride', 'Longest ride'), 'km|All time|no bar', "Ride's longest ride")
+    eq(shape('Ride', 'Speed'), 'km/h|All time · at least 25 km/h|bar', "Ride's speed")
+    eq(shape('Ride', 'Pace'), '/km|This month · at most 2:30 /km|no bar', "Ride's pace: at most draws no bar")
+    pinned('run', tilesOf('Run').map(said).join(' / '), "Run's tiles")
+    pinned('strength', tilesOf('Strength').map(said).join(' / '), "Strength's tiles")
+    pinned('reading', tilesOf('Reading').map(said).join(' / '), "Reading's tile, beside its category row")
+    pinned('ride', tilesOf('Ride').map(said).join(' / '), "Ride's tiles")
+    eq(json(tp.metricYields(MT_('Run'), tilesOf('Run'))), json({ monthTotal: true, weekRows: [] }), "Run's yields")
+    eq(tp.monthModel(MT_('Run'), ME_('Run'), now, now, { withoutTotal: true }).meta, '7 days', "Run's month heading without its total")
+    eq(tp.monthModel(MT_('Run'), ME_('Run'), now, now).meta, '47.6 km · 7 days', '…and with it, unchanged')
+    eq(json(tp.metricYields(MT_('Reading'), tilesOf('Reading'))), json({ monthTotal: false, weekRows: [] }), "a category doesn't yield")
+    eq(json(tp.metricYields(MT_('Ride'), tilesOf('Ride'))), json({ monthTotal: false, weekRows: [] }), "a dataset's month and week parts: nothing yields (its Best is formBests')")
+    // A form's Best (trackerPage#formBests): a column's line yields to a "most, all time" tile on it.
+    const rideBest = tp.formBests(MT_('Ride'), ME_('Ride'), tilesOf('Ride'))
+    ok(!rideBest.some((l) => l.startsWith('Distance ')), `Ride's Best: Distance yields to Longest ride (one fact, one place): ${json(rideBest)}`)
+    ok(rideBest.some((l) => l.startsWith('Moving time ')), '…its other column stays')
+    eq(json(tp.formBests(MT_('Ride'), ME_('Ride'), [])), json(DS.bestPerField(MT_('Ride').value.fields, ME_('Ride'), MT_('Ride'))), 'no tiles: Best as before')
+    eq(json(tp.formBests(MT_('Strength'), ME_('Strength'), tilesOf('Strength'))), json(DS.bestByName(MT_('Strength').value.fields, ME_('Strength'), { tracker: MT_('Strength') })), "Strength's Best by exercise stays whole beside Heaviest")
+    const rideWith = (metrics) => ({ ...MT_('Ride'), value: { ...MT_('Ride').value, metrics } })
+    for (const [aggregation, period] of [['max', 'week'], ['min', 'all']]) {
+      const t = rideWith([{ key: 'w', label: 'Week best', basis: 'field', field: 'distance', aggregation, period }])
+      const ts = tp.metricTiles(t, ME_('Ride'), { now, skip: tp.figureSpec(t, ME_('Ride'), { now }) })
+      ok(ts.length === 1 && tp.formBests(t, ME_('Ride'), ts).some((l) => l.startsWith('Distance ')), `a ${aggregation} ${period} tile on distance leaves Distance's Best`)
+    }
+    pinned('rideBest', json(rideBest), "Ride's Best")
+    eq(linesOf('Run').lines.map((l) => l.label).join(','), 'This month,Longest day', "Run's two lines")
+    eq(linesOf('Run').lines[1].target, 'at least 10 km', "Longest day's target on its line")
+    pinned('runLines', linesOf('Run').lines.map(lineSaid).join(' | '), "Run's lines")
+    eq(linesOf('Run').more, '', 'nothing folded')
+    eq(linesOf('Strength').lines.length, 2, "Strength's two lines")
+    eq(linesOf('Reading').lines.length, 1, "Reading's one line")
+    const ride = linesOf('Ride')
+    eq(`${ride.lines.length} ${ride.more}`, '3 and 1 more', 'Ride: three lines and one more')
+    eq(ride.lines.map((l) => l.target).join(','), 'at least 60 km,,at least 25 km/h', "Ride's lines' targets")
+    pinned('rideLines', ride.lines.map(lineSaid).join(' | '), "Ride's lines")
+    for (const n of MX.plain) eq(linesOf(n), null, `${n}: no metrics, no lines`)
+    for (const t of MX.trackers.filter((x) => x.value.archivedAt)) eq(bt.metricLines(t, MX.entriesByTracker[t.uri] || [], { now }), null, `${t.value.name}: archived, no lines`)
+    // A line never repeats the row's own figure.
+    for (const t of MX.trackers) {
+      const ls = bt.metricLines(t, MX.entriesByTracker[t.uri] || [], { now })
+      const sub = bt.rowReading(t, MX.entriesByTracker[t.uri] || [], { now })
+      for (const l of ls?.lines || []) ok(!sub.includes(l.text), `${t.value.name}: "${l.text}" isn't the row's "${sub}"`)
+    }
+    // A running clock on Reading: its Fiction line counts the live session.
+    const clockOn = { trackerUri: MT_('Reading').uri, category: 'Fiction', startedAt: new Date(now.getTime() - 42 * 60000).toISOString() }
+    const live = linesOf('Reading', { running: clockOn, liveSeconds: 42 * 60 })
+    ok(live.lines[0].text !== linesOf('Reading').lines[0].text, `a running Fiction clock counts: ${linesOf('Reading').lines[0].text} → ${live.lines[0].text}`)
+    eq(linesOf('Reading', { running: { ...clockOn, category: 'Non-fiction' }, liveSeconds: 42 * 60 }).lines[0].text, linesOf('Reading').lines[0].text, 'another category does not')
+  })
+  viewing('imperial', ME, () => {
+    eq(shape('Ride', 'This week’s distance'), 'mi|At least 37.28 mi|bar', 'imperial: the week’s distance in miles')
+    eq(shape('Ride', 'Longest ride'), 'mi|All time|no bar', 'imperial: the longest ride in miles')
+    eq(shape('Ride', 'Speed'), 'mph|All time · at least 15.5 mph|bar', 'imperial: speed in mph')
+    eq(shape('Ride', 'Pace'), '/mi|This month · at most 4:01 /mi|no bar', 'imperial: pace per mile')
+    pinned('rideImperial', tilesOf('Ride').map(said).join(' / '), "Ride's tiles on imperial")
+    pinned('rideLinesImperial', linesOf('Ride').lines.map(lineSaid).join(' | '), "Ride's lines on imperial")
+    eq(shape('Strength', 'Heaviest'), 'kg|All time|no bar', 'a free-text column never converts')
+    eq(shape('Run', 'Longest day'), 'km|All time · at least 10 km|bar', 'nor a free-text amount')
+    // A measured Run (the 'measured' variant's shape): its tiles and lines in miles.
+    const mr = mRun({ metrics: [{ key: 'longest-day', label: 'Longest day', basis: 'value', aggregation: 'max', period: 'all', goal: { type: 'reach', targetValue: 10000000, direction: 'increase' } }] })
+    const mt = tp.metricTiles(mr, runEntries, { now, skip: tp.figureSpec(mr, runEntries, { now }) })
+    eq(`${mt[0].figure} ${mt[0].unit}|${mt[0].note}`, '6.21 mi|All time · at least 6.21 mi', 'a measured Run’s Longest day in miles')
+    eq(lineSaid(bt.metricLines(mr, runEntries, { now }).lines[0]), 'Longest day: 6.21 mi · at least 6.21 mi', '…and its line')
+  })
+  if (MX.measured) {
+    const mx = MX.measured
+    const run = mx.trackers.find((t) => t.value.name === 'Run')
+    viewing('imperial', ME, () => {
+      const lines = bt.metricLines(run, mx.entriesByTracker[run.uri] || [], { now })
+      eq(lines?.lines.find((l) => l.label === 'Longest day')?.target, 'at least 6.21 mi', "the fixture's metrics,measured Run on imperial")
+    })
+  }
+})
+
+/* ===================================================================== workouts (P8.5) */
+
+// D-28: a workout (a form with entryMode 'workout' and a sport) on its page:
+// its week (workoutWeek, which the list row, the board tile and Home read
+// too), the head, the tiles that yield to it, the month, Best, History, the
+// foot and the sheet's words. Hand-made run, ride and swim workouts at the
+// fixture's moment (Sunday 18 October 2026, 20:20; the week is Monday 12 to
+// Sunday 18). Every plain form keeps its words (Strength, Ride above).
+const WO = await import('../src/utils/workout.js')
+const FP = await import('../src/utils/fieldPrivacy.js')
+await group('workouts: the page, the week and the sheet (P8.5)', () => {
+  const json = (x) => JSON.stringify(x)
+  const wo = (sport, name, extra = {}, cols = null) => ({
+    uri: `at://${ME}/to.atpota.tracker.dataset/${sport}`,
+    substrate: 'dataset',
+    value: { name, inputMethod: 'form', entryMode: 'workout', sport, visibility: 'public', fields: WO.workoutColumns(sport, cols), metrics: WO.defaultMetrics(sport), ...extra },
+  })
+  let n = 0
+  const row = (date, km, secs, more = {}) => ({
+    rkey: `w${String(++n).padStart(3, '0')}`,
+    value: {
+      tracker: 'x',
+      trackerKind: 'dataset',
+      date,
+      createdAt: `${date}T07:${String(n % 60).padStart(2, '0')}:00.000Z`,
+      fields: [...(km == null ? [] : [{ key: 'distance', value: Math.round(km * 1e6) }]), ...(secs == null ? [] : [{ key: 'moving', value: secs }]), ...Object.entries(more).map(([key, value]) => ({ key, value }))],
+    },
+  })
+  const run = wo('run', 'Running')
+  // October: 9 runs, 63.2 km (27.5 this week over 3, two on the 10th);
+  // the longest in September (21.1 km), the fastest on the 3rd (4:52 /km).
+  const runs = [
+    row('2026-09-20', 8, 2600),
+    row('2026-09-27', 21.1, 6600, { hr: 151 }),
+    row('2026-10-01', 4, 1320),
+    row('2026-10-03', 5, 1460),
+    row('2026-10-05', 12, 3720),
+    row('2026-10-10', 4.6, 1500),
+    row('2026-10-10', 3, 1000),
+    row('2026-10-11', 7.1, 2300),
+    row('2026-10-13', 10.2, 3130, { hr: 148 }),
+    row('2026-10-15', 7.3, 2190),
+    row('2026-10-17', 10, 3000, { elevation: 84000 }),
+  ]
+  const ctxRead = { partsState: { read: true, reachable: true } }
+
+  viewing('metric', ME, () => {
+    // ---- workoutWeek: the one reading of a workout's week
+    const w = tp.workoutWeek(run, runs, { now })
+    eq(json(w.distance), json({ value: '27.5', unit: 'km', text: '27.5 km' }), "this week's distance, trimmed")
+    ok(w.hasDistance === true && w.held === false && w.count === 3 && w.countText === '3 runs', `the week's count: ${json(w)}`)
+    ok(w.goal === null && w.streak === null && w.lastDate === '2026-10-17', 'no goal, no streak, the last run Saturday')
+    const lw = tp.workoutWeek(run, runs, { now, weekOffset: -1 })
+    eq(`${lw.distance.text} · ${lw.countText}`, '26.7 km · 4 runs', 'weekOffset -1 reads last week (two runs on the 10th)')
+    eq(lw.lastDate, '2026-10-17', '…its lastDate is still the latest of any week')
+    eq(tp.workoutWeek(T('Strength'), E('Strength'), { now }), null, 'a plain form: null')
+    eq(tp.workoutWeek(T('Run'), E('Run'), { now }), null, 'a number tracker: null')
+    const empty = tp.workoutWeek(run, [], { now })
+    ok(empty.distance.text === '0 km' && empty.distance.value === '0' && empty.count === 0 && empty.countText === '0 runs' && empty.lastDate === null, `nothing yet: ${json(empty)}`)
+
+    // ---- the head
+    const head = (t, es, at = now, ctx) => tp.heroModel(t, es, { now: at, ctx })
+    const said = (h) => [h.label, h.value, h.unit, h.note].join('|')
+    eq(said(head(run, runs)), 'This week|27.5|km|3 runs.', "the week's distance and its runs")
+    eq(head(run, runs).progress, null, 'no goal: no bar')
+    const monday = new Date('2026-10-19T09:00:00')
+    eq(said(head(run, runs.filter((e) => e.value.date <= '2026-10-13'), monday)), 'This week|0|km|Last run Tuesday.', 'none this week: 0 and the last run')
+    eq(said(head(run, [])), 'This week|||No runs yet.', 'none ever: no figure')
+    eq(head(run, []).value, null, '…never a false 0')
+
+    // a weekly distance reach (weeklyDistanceGoal's shape, 40 km)
+    const reach = wo('run', 'Running', { goal: { ...WO.weeklyDistanceGoal('run', 'metric'), targetValue: 40000000 } })
+    const half = [row('2026-10-13', 10, 3000), row('2026-10-15', 7.3, 2190)]
+    const rw = tp.workoutWeek(reach, half, { now })
+    eq(json(rw.goal), json({ current: '17.3', target: '40 km', progress: 17.3 / 40, left: '22.7 km', met: false }), "the goal's figures")
+    const rh = head(reach, half)
+    eq(said(rh), 'This week|17.3|of 40 km|22.7 km to go this week.', 'a weekly reach: of 40 km, and what is left')
+    ok(rh.progress && Math.abs(rh.progress.value - 0.4325) < 1e-9 && rh.progress.max === 1, `its bar: ${json(rh.progress)}`)
+    const over = [...half, row('2026-10-17', 25, 7000)]
+    eq(head(reach, over).note, 'Goal reached this week.', 'met')
+    ok(tp.workoutWeek(reach, over, { now }).goal.met === true && tp.workoutWeek(reach, over, { now }).goal.left === '', 'met: nothing left')
+    eq(lg.sheetHeading(reach, half, { now }).description, 'This week: 17.3 of 40 km', "the sheet's line under a reach")
+
+    // a weekly streak (3 times a week), as the form's shape in the sport's nouns
+    const three = wo('run', 'Running', { goal: { type: 'streak', cadence: { frequency: 'weekly', timesPerPeriod: 3 } } })
+    eq(said(head(three, runs.filter((e) => e.value.date !== '2026-10-17'))), 'This week|2|of 3 runs|1 run to go this week.', 'a weekly streak: 2 of 3 runs')
+    eq(said(head(three, runs)), 'This week|3|of 3 runs|Done for this week.', '…done')
+    eq(json(tp.workoutWeek(three, runs, { now }).streak), json({ done: 3, of: 3 }), "workoutWeek's streak")
+    eq(lg.sheetHeading(three, runs.slice(0, -1), { now }).description, 'This week: 2 of 3 runs', "the sheet's line under a streak")
+
+    // the distance column off: the count is the figure
+    const timed = wo('run', 'Running', {}, ['moving', 'hr'])
+    const timedRuns = runs.map((e) => ({ ...e, value: { ...e.value, fields: e.value.fields.filter((f) => f.key !== 'distance') } }))
+    const tw = tp.workoutWeek(timed, timedRuns, { now })
+    ok(tw.hasDistance === false && tw.distance === null && tw.count === 3, `distance off: ${json(tw)}`)
+    eq(said(head(timed, timedRuns)), 'This week|3|runs|Last run yesterday.', 'distance off: the count and the last run')
+    eq(lg.sheetHeading(timed, timedRuns, { now }).description, 'This week: 3 runs', "the sheet's line, count only")
+
+    // a private distance (P8.3) whose parts aren't read: no figure (rule 9)
+    const priv = wo('run', 'Running', { fields: WO.workoutColumns('run').map((f) => (f.key === 'distance' ? { ...f, visibility: 'private' } : f)) })
+    const pub = runs.map((e) => ({ ...e, value: { ...e.value, fields: e.value.fields.filter((f) => f.key !== 'distance') } }))
+    const pw = tp.workoutWeek(priv, pub, { now })
+    ok(pw.held === true && pw.distance === null && pw.goal === null && pw.count === 3, `held: ${json(pw)}`)
+    ok(tp.workoutWeek(priv, pub, { now, ctx: { partsState: { read: false, reachable: false } } }).held === true, 'held where the parts can’t be read here too')
+    eq(said(head(priv, pub)), 'This week|||3 runs.', 'held: no figure, the count only')
+    const joined = runs.map((e) => ({ ...e, part: { fields: e.value.fields.filter((f) => f.key === 'distance') } }))
+    eq(tp.workoutWeek(priv, joined, { now }).distance?.text, '27.5 km', 'rows carrying their parts: not held')
+    eq(tp.workoutWeek(priv, pub, { now, ctx: ctxRead }).held, false, 'the parts read this session: not held')
+    eq(tp.workoutWeek(priv, pub, { now, ctx: ctxRead }).distance?.text, '0 km', '…and the public rows (none have a distance) read as they are')
+
+    // ---- the inspector's figure and the sheet read the head
+    eq(json(lg.sheetHeading(run, runs, { now })), json({ title: 'Log a run', description: 'This week: 27.5 km' }), "the sheet's title and line")
+    eq(lg.sheetHeading(run, runs, { now, edit: true }).title, 'Edit Running', 'edit keeps its words')
+    eq(lg.sheetHeading(T('Strength'), E('Strength'), { now }).title, 'Log Strength', 'a plain form keeps Log Strength')
+
+    // ---- figureSpec and repeatsFigure: the head's two figures
+    const DIST = { basis: 'field', field: 'distance', aggregation: 'sum', period: 'week', choice: null }
+    const COUNT = { basis: 'count', aggregation: 'count', period: 'week', choice: null }
+    const spec = (t, es, where, ctx) => json(tp.figureSpec(t, es, { now, where, ctx }))
+    eq(spec(run, runs, 'head'), json([DIST, COUNT]), "the head: the week's distance and its count")
+    eq(spec(run, runs, 'row'), json(DIST), "the row: the week's distance")
+    eq(spec(timed, timedRuns, 'head'), json([COUNT]), 'distance off: the count')
+    eq(spec(timed, timedRuns, 'row'), json(COUNT), "distance off: the row's count")
+    eq(spec(reach, half, 'head'), json([DIST]), 'under a weekly reach: the distance (its note says what is left)')
+    eq(spec(three, runs, 'head'), json([COUNT]), 'under a weekly streak: the count')
+    eq(spec(three, runs, 'row'), json(COUNT), "under a weekly streak: the row's count (workoutRowWords)")
+    eq(spec(priv, pub, 'head'), json([COUNT]), 'held: the count (the distance tile says why)')
+    eq(spec(priv, pub, 'head', ctxRead), json([DIST, COUNT]), 'read: both')
+    eq(spec(T('Strength'), E('Strength'), 'head'), 'null', 'Strength stays null')
+    const metric = (key) => run.value.metrics.find((m) => m.key === key)
+    const headSpec = tp.figureSpec(run, runs, { now, where: 'head' })
+    ok(tp.repeatsFigure(headSpec, metric('this-weeks-distance')), "this week's distance repeats the head")
+    ok(tp.repeatsFigure(headSpec, metric('runs-this-week')), 'runs this week repeats it')
+    ok(!tp.repeatsFigure(headSpec, metric('pace-this-month')), 'pace this month does not')
+    ok(!tp.repeatsFigure(headSpec, metric('longest-run')), 'the longest does not')
+    ok(!tp.repeatsFigure(headSpec, { basis: 'field', field: 'moving', aggregation: 'sum', period: 'week' }), "a week's moving time is another column's figure")
+    ok(!tp.repeatsFigure(DIST, { basis: 'field', field: 'elevation', aggregation: 'sum', period: 'week' }), "a field spec needs the same field")
+    ok(!tp.repeatsFigure([DIST], { basis: 'field', field: 'distance', aggregation: 'max', period: 'week' }), 'or the same aggregation')
+    ok(!tp.repeatsFigure([], metric('this-weeks-distance')) && !tp.repeatsFigure(null, metric('this-weeks-distance')), 'an empty spec repeats nothing')
+    ok(tp.repeatsFigure({ basis: 'value', aggregation: '*', period: 'day', choice: null }, { basis: 'value', aggregation: 'sum', period: 'day' }), "a value spec reads as it did ('*')")
+    ok(!tp.repeatsFigure({ basis: 'value', aggregation: '*', period: 'day', choice: null }, { basis: 'value', aggregation: 'count', period: 'day' }), "…and a count isn't one ('*')")
+
+    // ---- the tiles: the two the head prints yield (one fact, one place)
+    const tilesFor = (t, es, ctx) => tp.metricTiles(t, es, { now, skip: tp.figureSpec(t, es, { now, where: 'head', ctx }) })
+    const tiles = tilesFor(run, runs)
+    eq(tiles.map((x) => x.key).join(','), 'pace-this-month,longest-run', 'the tiles: pace this month and the longest run')
+    eq(tiles.map((x) => x.text).join(' / '), `${tiles[0].derived.text} / 21.1 km`, 'the longest is the 21.1')
+    eq(tilesFor(reach, half).map((x) => x.key).join(','), 'pace-this-month,longest-run,runs-this-week', 'under a weekly reach the count tile shows')
+    eq(tilesFor(three, runs).map((x) => x.key).join(','), 'this-weeks-distance,pace-this-month,longest-run', 'under a streak the distance tile shows')
+    eq(tp.metricTiles(run, runs, { now }).length, 4, "someone else's view (no head): all four")
+
+    // ---- metricYields: the month's distance tile takes the heading's total
+    eq(json(tp.metricYields(run, tiles)), json({ monthTotal: false, weekRows: [] }), 'the defaults leave the heading whole')
+    const monthly = wo('run', 'Running', { metrics: [...WO.defaultMetrics('run'), { key: 'this-months-distance', label: 'This month’s distance', basis: 'field', field: 'distance', aggregation: 'sum', period: 'month' }] })
+    eq(tp.metricYields(monthly, tilesFor(monthly, runs)).monthTotal, true, "a shown month's distance tile takes the total")
+    const moving = wo('run', 'Running', { metrics: [{ key: 'm', label: 'Moving this month', basis: 'field', field: 'moving', aggregation: 'sum', period: 'month' }] })
+    eq(tp.metricYields(moving, tilesFor(moving, runs)).monthTotal, false, "another column's month does not")
+
+    // ---- the month heading
+    const month = (t, es, opts) => tp.monthModel(t, es, now, now, opts).meta
+    eq(month(run, runs), '63.2 km · 9 runs', "October: the distance and the runs")
+    eq(month(run, runs, { withoutTotal: true }), '9 runs', 'withoutTotal: the count')
+    eq(tp.monthModel(run, runs, new Date('2026-09-15T12:00:00'), now, { withoutTotal: true }).meta, '29.1 km · 2 runs', 'a past month keeps its total')
+    eq(tp.monthModel(run, runs, new Date('2026-08-15T12:00:00'), now).meta, 'No runs yet', 'an empty month')
+    eq(month(run, []), '', 'nothing ever: no month words')
+    eq(month(priv, pub), '9 runs', 'held: the count')
+    eq(month(timed, timedRuns), '9 runs', 'distance off: the count')
+    eq(tp.monthModel(T('Strength'), E('Strength'), now, now).meta, '7 sessions', 'a plain form keeps its sessions')
+
+    // ---- Best: the longest and the fastest, less what a tile prints
+    const best = (t, es, ts, ctx) => tp.workoutBestRows(t, es, { tiles: ts, ctx }).map((b) => `${b.label} ${b.value} (${b.meta})`).join(' / ')
+    eq(best(run, runs, tiles), 'Fastest 4:52 /km (Oct 3)', 'the Longest run tile takes the longest; Fastest stays')
+    eq(best(run, runs, []), 'Longest 21.1 km (Sep 27) / Fastest 4:52 /km (Oct 3)', 'no tiles: both')
+    const twin = [{ metric: { basis: 'ratio', field: 'moving', over: 'distance', aggregation: 'sum', period: 'all' }, text: '4:52 /km' }]
+    eq(best(run, runs, twin), 'Longest 21.1 km (Sep 27)', 'a pace tile printing the same figure takes the fastest')
+    eq(best(run, [], []), '', 'nothing logged: no Best')
+    eq(best(priv, pub, []), '', 'held: no best over a private distance')
+    eq(json(tp.workoutBestRows(T('Strength'), E('Strength'))), '[]', 'a plain form: none (formBests is its)')
+    eq(json(tp.formBests(run, runs, [])), '[]', "a workout never reads formBests' per-column maxima")
+    ok(tp.formBests(T('Strength'), E('Strength'), []).length > 0, "a plain form keeps formBests")
+
+    // ---- History: each row its one line
+    const items = tp.historyItems(run, runs, { now })
+    eq(items[0].reading, '10 km · 50:00 · 5:00 /km', "Saturday's run")
+    eq(items.find((i) => i.date === '2026-10-13').reading, '10.2 km · 52:10 · 5:07 /km', "Tuesday's run")
+    eq(items[0].time, '07:11', 'the time stays the start’s (createdAt here)')
+    const started = { ...runs[10], value: { ...runs[10].value, startedAt: '2026-10-17T06:30:00.000Z' } }
+    eq(tp.historyItems(run, [started], { now })[0].time, '06:30', '…or startedAt, for an import (P8.6)')
+    eq(tp.historyItems(run, [row('2026-10-16', null, null, { hr: 140 })], { now })[0].reading, 'Average heart rate 140 bpm', 'a row with no distance or time reads its other columns')
+    eq(tp.historyItems(T('Strength'), E('Strength'), { now, limit: 1 })[0].reading, 'Bench 5×5 · 55 kg', 'a plain form keeps its words')
+
+    // ---- the foot and the sheet's button
+    const act = tp.mainAction(run, runs, null, { now })
+    eq(act.main.label, 'Log a run', "the foot: Log a run")
+    ok(act.quick?.kind === 'repeat' && act.quick.label === 'Same again' && act.quick.ariaLabel === 'Same again: Saturday’s run', `Same again: ${json(act.quick)}`)
+    eq(tp.mainAction(run, [], null, { now }).quick, null, 'nothing logged: no Same again')
+    eq(tp.mainAction(T('Strength'), E('Strength'), null, { now }).main.label, 'Log Strength', 'a plain form: Log Strength')
+    eq(tp.mainAction(T('Strength'), E('Strength'), null, { now }).quick.ariaLabel, 'Same again: Thursday’s session', '…and its session')
+    eq(lg.logKindOf(run), 'form', 'a workout logs as a form')
+    eq(lg.logLabel('form', { tracker: run }), 'Log the run', 'Log the run')
+    eq(lg.logLabel('form', { tracker: run, edit: true }), 'Save the run', 'Save the run')
+    eq(lg.logLabel('form', { tracker: T('Strength') }), 'Log the row', 'a plain form: Log the row')
+    eq(lg.logLabel('form', {}), 'Log the row', 'no tracker: Log the row')
+    eq(lg.logLabel('form', { edit: true, tracker: T('Strength') }), 'Save the row', '…and Save the row')
+
+    // ---- Track this too keeps what makes it a workout
+    const copy = tp.foreignCopy({ ...run.value, share: { enabled: true }, engagement: 'followers' })
+    ok(copy.entryMode === 'workout' && copy.sport === 'run' && json(copy.metrics) === json(run.value.metrics) && !copy.share && !copy.engagement, `foreignCopy keeps entryMode, sport and metrics: ${json(copy)}`)
+    const privCopy = tp.foreignCopy(priv.value)
+    ok(privCopy.entryMode === 'workout' && privCopy.fields.every((f) => f.visibility === undefined), "…and drops a column's visibility (P8.3)")
+
+    // ---- a ride: speed, and its nouns
+    const ride = wo('ride', 'Cycling')
+    const rides = [row('2026-10-13', 31.2, 3600, { cadence: 88 }), row('2026-10-16', 40, 6000)]
+    eq(said(head(ride, rides)), 'This week|71.2|km|2 rides.', "a ride's week")
+    eq(tp.mainAction(ride, rides, null, { now }).main.label, 'Log a ride', 'Log a ride')
+    eq(best(ride, rides, []), 'Longest 40 km (Oct 16) / Fastest 31.2 km/h (Oct 13)', "a ride's fastest is a speed")
+    eq(tp.historyItems(ride, rides, { now })[1].reading, '31.2 km · 1:00:00 · 31.2 km/h', "a ride's row")
+    eq(lg.logLabel('form', { tracker: ride }), 'Log the ride', 'Log the ride')
+    eq(tp.monthModel(ride, rides, now, now).meta, '71.2 km · 2 rides', "a ride's month")
+
+    // ---- a swim: metres for every viewer
+    const swim = wo('swim', 'Pool swims')
+    const swims = [row('2026-10-14', 1.5, 1680), row('2026-10-16', 1, 1200)]
+    eq(said(head(swim, swims)), 'This week|2,500|m|2 swims.', "a swim's week in metres")
+    eq(tp.historyItems(swim, swims, { now })[1].reading, '1,500 m · 28:00 · 1:52 /100 m', "a swim's row, per 100 m")
+    eq(best(swim, swims, []), 'Longest 1,500 m (Oct 14) / Fastest 1:52 /100 m (Oct 14)', "a swim's bests")
+    eq(json(lg.sheetHeading(swim, swims, { now })), json({ title: 'Log a swim', description: 'This week: 2,500 m' }), "a swim's sheet")
+  })
+
+  // ---- imperial: miles, a swim's yards
+  viewing('imperial', ME, () => {
+    const head = (t, es) => tp.heroModel(t, es, { now })
+    eq(json(tp.workoutWeek(run, runs, { now }).distance), json({ value: '17.09', unit: 'mi', text: '17.09 mi' }), "this week's distance in miles")
+    eq([head(run, runs).value, head(run, runs).unit, head(run, runs).note].join('|'), '17.09|mi|3 runs.', 'the head in miles')
+    eq(tp.monthModel(run, runs, now, now).meta, '39.27 mi · 9 runs', 'the month in miles')
+    eq(tp.historyItems(run, runs, { now })[0].reading, '6.21 mi · 50:00 · 8:03 /mi', 'a row in miles, per mi')
+    const reach = wo('run', 'Running', { goal: { ...WO.weeklyDistanceGoal('run', 'metric'), targetValue: 40000000 } })
+    const half = [row('2026-10-13', 10, 3000), row('2026-10-15', 7.3, 2190)]
+    eq([head(reach, half).value, head(reach, half).unit, head(reach, half).note].join('|'), '10.75|of 24.85 mi|14.11 mi to go this week.', 'a reach in miles')
+    const swim = wo('swim', 'Pool swims')
+    const swims = [row('2026-10-14', 1.5, 1680)]
+    eq([head(swim, swims).value, head(swim, swims).unit].join(' '), '1,640 yd', "a swim's week in yards")
+    eq(tp.historyItems(swim, swims, { now })[0].reading, '1,640 yd · 28:00 · 1:42 /100 yd', "a swim's row, per 100 yd")
+    const ride = wo('ride', 'Cycling')
+    eq(tp.historyItems(ride, [row('2026-10-13', 31.2, 3600)], { now })[0].reading, '19.39 mi · 1:00:00 · 19.4 mph', "a ride's row in mph")
+  })
+
+  // ---- someone else's: the sport's plural, and the owner's pin read only by the owner
+  const pinned = wo('run', 'Running', { fields: WO.workoutColumns('run').map((f) => (f.key === 'distance' ? { ...f, unitOverride: 'mi' } : f)) })
+  viewing('metric', ME, () => eq(tp.workoutWeek(pinned, runs, { now }).distance.text, '17.09 mi', 'the owner reads their pin'))
+  viewing('metric', THEM, () => eq(tp.workoutWeek(pinned, runs, { now }).distance.text, '27.5 km', 'everyone else reads their own system'))
+  void FP
+})
+
+// A workout with nothing logged yet: the head and the row say "No runs
+// yet", so no metric tile and no line under the row repeats it
+// (trackerPage.js#noWorkoutsYet); entries not loaded are not none, and a
+// plain form's empty metrics read as P8.2 has them.
+await group('workouts: nothing logged yet shows no tiles and no lines (P8.5)', async () => {
+  const { PRESETS, buildPresetFields } = await import('../src/constants/onboardingPresets.js')
+  const fields = buildPresetFields(PRESETS['workout-run'])
+  const workout = { uri: `at://${ME}/to.atpota.tracker.dataset/wnew`, substrate: 'dataset', value: { ...fields, visibility: 'public' } }
+  const { entryMode, sport, ...plainValue } = workout.value
+  void entryMode
+  void sport
+  const plainForm = { uri: `at://${ME}/to.atpota.tracker.dataset/fnew`, substrate: 'dataset', value: plainValue }
+  const oneRow = [{ rkey: 'w1', value: { tracker: workout.uri, trackerKind: 'dataset', date: '2026-10-17', createdAt: '2026-10-17T07:00:00.000Z', fields: [{ key: 'distance', value: 10000000 }, { key: 'moving', value: 3000 }] } }]
+  ok(workout.value.metrics?.length === 4, 'the made workout carries its four metrics')
+  eq(tp.noWorkoutsYet(workout, []), true, 'a workout, its entries loaded and none: nothing yet')
+  eq(tp.noWorkoutsYet(workout, null), false, 'entries not loaded are not none')
+  eq(tp.noWorkoutsYet(workout, oneRow), false, 'one row: something logged')
+  eq(tp.noWorkoutsYet(plainForm, []), false, 'a plain form is never a workout')
+  const none = tp.metricTiles(workout, [], { now })
+  ok(Array.isArray(none) && none.length === 0 && Object.isFrozen(none), 'no tiles: the shared frozen empty list')
+  ok(tp.metricTiles(workout, [], { now, skip: workout.value.metrics[0] }) === none, '…with a skip too')
+  const pending = tp.metricTiles(workout, null, { now })
+  ok(pending.length > 0 && pending.every((t) => t.pending), `entries not loaded: every tile pending (${pending.map((t) => t.pending).join(',')})`)
+  eq(bt.metricLines(workout, [], { now }), null, 'no lines under its row')
+  ok(tp.metricTiles(workout, oneRow, { now }).length > 0, 'the first run brings its tiles')
+  const formTiles = tp.metricTiles(plainForm, [], { now })
+  ok(formTiles.length > 0 && formTiles.every((t) => t.empty), `a plain form with metrics and no rows keeps its empty tiles (${formTiles.length})`)
+  ok(bt.metricLines(plainForm, [], { now })?.lines?.length > 0, '…and its lines')
+})
+
+/* ===================================================================== routes (P8.6) */
+
+// D-28 decisions 2 and 3: a workout's route on its own page. History's lines
+// gain `route` only on a row that carries one (the owner's reading: a
+// private route from its part first), every other line keeps its shape; an
+// imported row reads "Imported"; the head draws the newest route while
+// routes are on (latestRoute); Track this too starts with routes off; Same
+// again carries no route. Routes from utils/route.js#storedRoute, the only
+// producer, over a made-up 10 km loop.
+const RT = await import('../src/utils/route.js')
+await group("routes on a workout's page (P8.6)", () => {
+  const json = (x) => JSON.stringify(x)
+  const loop = (km, n = 400) =>
+    Array.from({ length: n }, (_, i) => {
+      const a = (2 * Math.PI * i) / (n - 1)
+      const r = (km * 1000) / (2 * Math.PI)
+      return { lat: 10 + (r * Math.sin(a)) / 111320, lon: 20 + (r * (1 - Math.cos(a))) / (111320 * Math.cos((10 * Math.PI) / 180)) }
+    })
+  const pub = RT.storedRoute(loop(10), 'public')
+  const priv = RT.storedRoute(loop(24), 'private')
+  ok(RT.isPublicRoute(pub) && RT.isRouteShape(priv) && !RT.isPublicRoute(priv), 'the routes are a trimmed public one and a whole private one')
+  const wo = (sport, name, extra = {}) => ({
+    uri: `at://${ME}/to.atpota.tracker.dataset/${sport}r`,
+    substrate: 'dataset',
+    value: { name, inputMethod: 'form', entryMode: 'workout', sport, visibility: 'public', fields: WO.workoutColumns(sport), metrics: WO.defaultMetrics(sport), ...extra },
+  })
+  const run = wo('run', 'Running', { routes: { visibility: 'public' } })
+  const off = wo('run', 'Running')
+  const ride = wo('ride', 'Cycling', { routes: { visibility: 'private' } })
+  const row = (rkey, date, km, secs, more = {}) => ({
+    rkey,
+    value: {
+      tracker: run.uri,
+      trackerKind: 'dataset',
+      date,
+      startedAt: `${date}T07:00:00.000Z`,
+      fields: [{ key: 'distance', value: Math.round(km * 1e6) }, { key: 'moving', value: secs }],
+      ...more,
+      createdAt: `${date}T07:00:00.000Z`,
+    },
+  })
+  const rows = [
+    row('3m6aaaaaaaa22', '2026-10-13', 10.2, 3130, { route: pub, auto: true, backfill: true }),
+    row('3m6aaaaaaab22', '2026-10-15', 7.3, 2190),
+    row('3m6aaaaaaac22', '2026-10-17', 10, 3000, { route: pub, auto: true }),
+    row('3m6aaaaaaad22', '2026-10-18', 5, 1500),
+  ]
+  const stripped = rows.map((e) => {
+    const { route: _r, ...value } = e.value
+    return { ...e, value }
+  })
+  const shape = (it) => {
+    const { entry: _e, route: _r, ...rest } = it
+    return json(rest)
+  }
+
+  viewing('metric', ME, () => {
+    // ---- History: a route only on a routed row
+    const items = tp.historyItems(run, rows, { now })
+    const plain = tp.historyItems(run, stripped, { now })
+    eq(items.length, 4, 'four lines')
+    eq(items.map((it) => ('route' in it ? 'R' : '-')).join(''), '-R-R', 'a route on the routed rows only, newest first')
+    ok(items.every((it, i) => shape(it) === shape(plain[i])), 'every line otherwise as it was without routes')
+    ok([0, 2].every((i) => json(Object.keys(items[i])) === json(Object.keys(plain[i]))), "a line with no route keeps its keys: no route key")
+    eq(json(items[1].route), json({ polyline: pub.polyline, label: 'Route of the run yesterday, 10 km', private: false }), "yesterday's route, its words")
+    eq(items[3].route.label, 'Route of the run on Tuesday, 10.2 km', "an older day's route: on its weekday, as every route's name says it")
+    eq(items[3].route.polyline, pub.polyline, '…its own line')
+    eq(tp.historyItems(run, [row('3m69aaaaaaa22', '2026-10-09', 10.2, 3130, { route: pub, auto: true, backfill: true })], { now })[0].route.label, 'Route of the run on 9 Oct, 10.2 km', 'a week or more back: its date')
+    // ---- the flag: an import reads Imported, a hand log none
+    eq(items.map((it) => it.flag).join('|'), '|Imported||Imported', 'imported rows read Imported (auto on a workout, or backfill)')
+    eq(tp.historyItems(off, rows, { now }).map((it) => ('route' in it ? 'R' : '-')).join(''), '-R-R', 'routes turned off later: the rows already written still draw theirs')
+    const formAuto = { rkey: 'f1', value: { date: '2026-10-17', trackerKind: 'dataset', fields: [{ key: 'reps', value: 5 }], auto: true, createdAt: '2026-10-17T07:00:00.000Z' } }
+    eq(tp.historyItems(T('Strength'), [formAuto], { now })[0].flag, 'Automatic', "a plain form's auto row: still Automatic")
+    eq(tp.historyItems(T('Strength'), [{ ...formAuto, value: { ...formAuto.value, route: pub } }], { now })[0].route, undefined, 'a plain form never gains a route')
+    const numAuto = { rkey: '2026-10-17', value: { date: '2026-10-17', trackerKind: 'number', value: 3, auto: true, createdAt: '2026-10-17T07:00:00.000Z' } }
+    eq(tp.historyItems(T('Water'), [numAuto], { now })[0].flag, 'Automatic', 'a connected number: Automatic')
+    eq(tp.historyItems(T('Water'), [{ ...numAuto, value: { ...numAuto.value, backfill: true } }], { now })[0].flag, 'Imported', '…its backfilled days: Imported')
+
+    // ---- latestRoute: the newest routed row, routes on
+    const latest = tp.latestRoute(run, rows, { now })
+    eq(latest?.entry?.rkey, '3m6aaaaaaac22', 'the newest routed row (the newest row has none)')
+    eq(json({ polyline: latest.polyline, label: latest.label, private: latest.private }), json({ polyline: pub.polyline, label: 'Route of the run yesterday, 10 km', private: false }), "…its line and words")
+    eq(tp.latestRoute(off, rows, { now }), null, 'routes off: none at the head')
+    eq(tp.latestRoute(run, stripped, { now }), null, 'no routed row: none')
+    eq(tp.latestRoute(run, [], { now }), null, 'no rows: none')
+    eq(tp.latestRoute(T('Strength'), rows, { now }), null, 'a plain form: none')
+    eq(tp.latestRoute(T('Run'), E('Run'), { now }), null, 'a number tracker: none')
+
+    // ---- a private route: the owner's, from the part
+    const part = (rkey, route) => ({ uri: `at://${ME}/space/to.atpota.tracker.personal/self/${ME}/to.atpota.tracker.entryPart/${rkey}`, value: { entry: `at://${ME}/to.atpota.tracker.entry/${rkey}`, tracker: ride.uri, fields: [], route, createdAt: '2026-10-16T17:00:00.000Z' } })
+    const rideRows = [
+      { ...row('3m6bbbbbbbb22', '2026-10-16', 24.3, 3600, { auto: true }), part: part('3m6bbbbbbbb22', priv) },
+      row('3m6bbbbbbbc22', '2026-10-11', 30, 4300, { auto: true }),
+    ]
+    const rl = tp.latestRoute(ride, rideRows, { now })
+    eq(json({ rkey: rl?.entry?.rkey, polyline: rl?.polyline, private: rl?.private }), json({ rkey: '3m6bbbbbbbb22', polyline: priv.polyline, private: true }), "a private route: the part's, marked private")
+    eq(rl.label, 'Route of the ride on Friday, 24.3 km', "…a ride's words")
+    const rideItems = tp.historyItems(ride, rideRows, { now })
+    eq(json(rideItems[0].route), json({ polyline: priv.polyline, label: 'Route of the ride on Friday, 24.3 km', private: true }), "History: the part's route, private")
+    ok(!('route' in rideItems[1]), '…the row without a part: no route')
+    ok(rideItems[0].entry.value.route === undefined, "the joined row's public value carries no route")
+    eq(tp.latestRoute(ride, rideRows.map(({ part: _p, ...e }) => e), { now }), null, 'the parts not read: no private route to draw')
+    // A part whose route was dropped, its entry still carrying an old public route: the public one.
+    const mixed = [{ ...row('3m6ccccccccc2', '2026-10-17', 10, 3000, { route: pub, auto: true }), part: { value: { fields: [{ key: 'hr', value: 150 }] } } }]
+    eq(tp.latestRoute(run, mixed, { now })?.private, false, "a part without a route: the entry's own")
+  })
+
+  // ---- Track this too: routes off for the copier
+  const copy = tp.foreignCopy(run.value)
+  ok(!('routes' in copy), `foreignCopy drops routes: ${json(Object.keys(copy))}`)
+  ok(copy.entryMode === 'workout' && copy.sport === 'run', '…and keeps what makes it a workout')
+  eq(json(tp.foreignCopy(off.value)), json(copy), 'a record without routes copies as the same record less routes would')
+  eq(json(tp.foreignCopy(T('Strength').value)), json(tp.foreignCopy({ ...T('Strength').value })), 'a plain form copies as before')
+  ok(!('routes' in tp.foreignCopy({ ...T('Strength').value, routes: undefined })), 'an undefined routes key is dropped too')
+
+  // ---- Same again: the repeat carries the columns, never a route
+  viewing('metric', ME, () => {
+    const routedLast = [row('3m6dddddddd22', '2026-10-18', 10, 3000, { route: pub, auto: true })]
+    const m = tp.mainAction(run, routedLast, null, { ctx, now })
+    eq(m.quick?.kind, 'repeat', 'a routed last session still offers Same again')
+    ok(!json(m).includes('polyline') && !('route' in (m.quick || {})), `…which names no route: ${json(m.quick)}`)
+    const { lastSession } = DS
+    const repeated = lastSession(routedLast).rows.map((r) => r.value.fields)
+    ok(repeated.every((fs) => fs.every((fv) => !('route' in fv) && !('polyline' in fv))), 'the fields Same again writes hold no route')
+  })
+})
+
+// The 'metrics' variant's records (scripts/preview/fixture.mjs), or the same
+// metrics made by hand over the default fixture until the variant lands,
+// with the strings each pins.
+async function metricsFixture() {
+  const { FIXTURE_VARIANTS } = await import('./preview/fixture.mjs')
+  if (FIXTURE_VARIANTS.includes('metrics')) {
+    const fx = await buildFixture(undefined, now, { variant: 'metrics' })
+    const measured = (await buildFixture(undefined, now, { variant: 'metrics,measured' })).snapshot
+    return { ...fx.snapshot, measured, pins: METRIC_PINS.fixture, plain: ['Water', 'Weight', 'Garden log', 'Mood', 'Meditate', 'Stretch', 'Kitchen reno'] }
+  }
+  const fx = await buildFixture(undefined, now)
+  const snap = fx.snapshot
+  const goal = (targetValue, direction = 'increase') => ({ type: 'reach', targetValue, direction })
+  const add = (name, metrics) => {
+    const t = snap.trackers.find((x) => x.value.name === name)
+    return { ...t, value: { ...t.value, metrics } }
+  }
+  const run = add('Run', [
+    { key: 'this-month', label: 'This month', basis: 'value', aggregation: 'sum', period: 'month' },
+    { key: 'longest-day', label: 'Longest day', basis: 'value', aggregation: 'max', period: 'all', goal: goal(100) },
+  ])
+  const strength = add('Strength', [
+    { key: 'this-weeks-volume', label: 'This week’s volume', basis: 'rollup', field: 'volume', aggregation: 'sum', period: 'week' },
+    { key: 'heaviest', label: 'Heaviest', basis: 'field', field: 'weight', aggregation: 'max', period: 'all' },
+  ])
+  const reading = add('Reading', [{ key: 'fiction-this-week', label: 'Fiction this week', basis: 'value', choice: 'Fiction', aggregation: 'sum', period: 'week' }])
+  const rideUri = `at://${snap.trackers[0].uri.split('/')[2]}/to.atpota.tracker.dataset/ride`
+  const ride = {
+    uri: rideUri,
+    substrate: 'dataset',
+    value: {
+      name: 'Ride',
+      inputMethod: 'form',
+      visibility: 'public',
+      fields: [
+        { key: 'distance', label: 'Distance', type: 'number', dimension: 'distance', unit: 'm', scale: 3 },
+        { key: 'moving', label: 'Moving time', type: 'duration', unit: 'min', scale: 0 },
+      ],
+      metrics: [
+        { key: 'this-weeks-distance', label: 'This week’s distance', basis: 'field', field: 'distance', aggregation: 'sum', period: 'week', goal: goal(60000000) },
+        { key: 'longest-ride', label: 'Longest ride', basis: 'field', field: 'distance', aggregation: 'max', period: 'all' },
+        { key: 'speed', label: 'Speed', basis: 'ratio', field: 'distance', over: 'moving', aggregation: 'sum', period: 'all', goal: goal(6944444) },
+        { key: 'pace', label: 'Pace', basis: 'ratio', field: 'moving', over: 'distance', aggregation: 'sum', period: 'month', goal: goal(150000, 'decrease') },
+      ],
+    },
+  }
+  const row = (date, km, min) => ({ rkey: `r${date}`, value: { tracker: rideUri, trackerKind: 'dataset', date, createdAt: `${date}T18:00:00.000Z`, fields: [{ key: 'distance', value: Math.round(km * 1e6) }, { key: 'moving', value: min }] } })
+  const rideEntries = [row('2026-09-20', 35, 90), row('2026-09-26', 52.4, 130), row('2026-10-06', 40, 100), row('2026-10-13', 30, 72), row('2026-10-17', 25, 60)]
+  const swap = { [run.uri]: run, [strength.uri]: strength, [reading.uri]: reading }
+  return {
+    trackers: [...snap.trackers.map((t) => swap[t.uri] || t), ride],
+    entriesByTracker: { ...snap.entriesByTracker, [rideUri]: rideEntries },
+    pins: METRIC_PINS.byHand,
+    plain: ['Water', 'Weight', 'Garden log', 'Mood', 'Meditate', 'Stretch', 'Kitchen reno'],
+  }
+}
+
+function weekWindowOf(d) {
+  const day = (d.getDay() + 6) % 7
+  const cols = []
+  for (let i = 0; i < 7; i++) {
+    const x = new Date(d.getFullYear(), d.getMonth(), d.getDate() - day + i)
+    cols.push({ key: `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}` })
+  }
+  return { cols }
+}
 
 console.log(`\n${checks - failures} of ${checks} checks passed`)
 process.exit(failures ? 1 : 0)

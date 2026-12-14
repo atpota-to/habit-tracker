@@ -5,14 +5,20 @@
 import { SUBSTRATE_ORDER, isChallengeEligible, substrateOf } from '../constants/kinds.js'
 import { spaceOfUri } from './spaceUri.js'
 import { astVars, rollupAstsFor } from './dataset.js'
+import { isDimension, measureFields } from './units.js'
+import { figureUnit, isMeasured, measureFor } from './figures.js'
+import { challengeCountProblem, stripForTemplate } from './fieldPrivacy.js'
+import { isWorkout, storedSportOf } from './workout.js'
 
 // A short human label for how a challenge ranks participants, derived from its
-// substrate + goal (parallels src/utils/goals.js goal types).
+// substrate + goal (parallels src/utils/goals.js goal types). A measured
+// template's unit is the reader's ("Most km", "Most mi"): its template is a
+// bare spec with no uri, so nobody reads a pin.
 export function rankDescriptor(value) {
   if (!value) return 'Shared'
   if (value.substrate === 'project') return 'Most milestones'
   const goal = value.goal
-  const unit = value.template?.unit || ''
+  const unit = figureUnit(value.template || {})
   const t = goal?.type
   if (!t) return 'Track together'
   if (t === 'streak') return 'Longest streak'
@@ -42,9 +48,18 @@ export const LIFECYCLE_LABEL = { upcoming: 'Upcoming', active: 'Active', ended: 
  * Pure, so it scores YOU from the local store and everyone else from records
  * pulled out of a group space — same engine, same numbers, wherever the data
  * came from. Returns the `deriveGoalStatus` shape, or a project-shaped summary.
+ *
+ * A tracker that can't count any more (P8.3, D-26: the column or total the
+ * challenge's goal is bound to is private now, fieldPrivacy
+ * #challengeCountProblem; never in a group's space) is STOPPED: the shape
+ * with no figure (`current`, `progress`, `met` null, `indeterminate`) and
+ * `stopped: { code: 'private', key, label }`, so no private value is ever
+ * scored. `challengeStoppedWords` says why.
  */
 export function challengeProgressFor(challengeValue, tracker, entries, { substrateOf, deriveGoalStatus }) {
   if (!challengeValue || !tracker) return null
+  const problem = challengeCountProblem(tracker, challengeValue.goal)
+  if (problem) return stoppedStatus(challengeValue.goal, problem)
   const start = challengeValue.startDate ? String(challengeValue.startDate).slice(0, 10) : '0000-00-00'
   const end = challengeValue.endDate ? String(challengeValue.endDate).slice(0, 10) : '9999-12-31'
 
@@ -78,6 +93,37 @@ export function challengeProgressFor(challengeValue, tracker, entries, { substra
   return deriveGoalStatus(shim, within)
 }
 
+// deriveGoalStatus's shape for a tracker that stopped counting: no figure.
+function stoppedStatus(goal, problem) {
+  return {
+    type: goal?.type || 'none',
+    met: null,
+    progress: null,
+    current: null,
+    target: null,
+    min: null,
+    max: null,
+    unit: '',
+    direction: goal?.direction ?? null,
+    label: '',
+    indeterminate: true,
+    stopped: { code: problem.code, key: problem.key, label: problem.label },
+  }
+}
+
+/**
+ * Why your tracker stopped counting for a challenge, in one line ("Heart
+ * rate is private now, so Ride doesn’t count here."), from a stopped status
+ * (challengeProgressFor); '' for any other.
+ */
+export function challengeStoppedWords(status, trackerName) {
+  const st = status?.stopped
+  if (!st) return ''
+  const label = String(st.label || st.key || '').trim() || 'What it counts'
+  const name = String(trackerName || '').trim() || 'your tracker'
+  return `${label} is private now, so ${name} doesn’t count here.`
+}
+
 /** Rank participants by progress, most-complete first. Ties keep input order. */
 export function rankParticipants(rows) {
   return [...rows].sort((a, b) => {
@@ -98,8 +144,25 @@ export function rankParticipants(rows) {
  * tracker also carries that tracker's `icon` (see `buildTemplate`): the
  * lexicon's `#template` does not declare it, but `joinChallengeByClone` reads
  * `template.icon` when the challenge has no icon of its own.
+ *
+ * A measured one (D-24) names its `dimension`, with the base `unit` and
+ * `scale`, and never a pin (`unitOverride`): everyone reads it in their own
+ * units (D-25), on the template and on its columns and totals alike.
+ *
+ * `metrics` is deliberately not a key (D-26, P8.2): a tracker's metrics are
+ * its owner's own figures, so a challenge's cloneable template never carries
+ * them, and a tracker joined by a clone (`joinChallengeByClone`) has none.
+ * Nor does a column carry its `visibility` (P8.3): the challenge lexicon's
+ * `#field` has none, so a joiner's columns start at their own defaults
+ * (fieldPrivacy#stripForTemplate).
+ *
+ * A workout's `entryMode` and `sport` (D-28, P8.5) ride too, right after
+ * `inputMethod` as the lexicon's `#template` declares them, so a challenge
+ * made from a workout clones a workout. They are not keys here: only a
+ * workout carries them (a cricket game's `entryMode` never rides), so every
+ * other template is as it was.
  */
-export const TEMPLATE_KEYS = ['inputMethod', 'unit', 'scale', 'rating', 'vocabulary', 'categories', 'fields', 'rollups', 'milestones']
+export const TEMPLATE_KEYS = ['inputMethod', 'unit', 'scale', 'dimension', 'rating', 'vocabulary', 'categories', 'fields', 'rollups', 'milestones']
 
 /**
  * The substrates a new challenge may use: `isChallengeEligible` minus `game`,
@@ -108,12 +171,42 @@ export const TEMPLATE_KEYS = ['inputMethod', 'unit', 'scale', 'rating', 'vocabul
  */
 export const CHALLENGE_SUBSTRATES = SUBSTRATE_ORDER.filter((s) => s !== 'game' && isChallengeEligible({ substrate: s }))
 
+// A column or total without its owner's pin.
+const unpinned = (x) => {
+  if (!x || typeof x !== 'object' || x.unitOverride === undefined) return x
+  const { unitOverride: _pin, ...rest } = x
+  return rest
+}
+
 function pickTemplate(v) {
   const tpl = {}
   for (const k of TEMPLATE_KEYS) {
     if (v?.[k] !== undefined) tpl[k] = v[k]
   }
-  return tpl
+  // A dimension only where it measures (an amount, not counting another
+  // app's records); the pins stay the owner's (unitOverride is not a key).
+  if (tpl.dimension !== undefined && !(isDimension(tpl.dimension) && isMeasured(v))) delete tpl.dimension
+  for (const k of ['fields', 'rollups']) {
+    if (Array.isArray(tpl[k]) && tpl[k].some((x) => x?.unitOverride !== undefined)) tpl[k] = tpl[k].map(unpinned)
+  }
+  // A column's visibility is its owner's (P8.3); the challenge's #field has none.
+  if (Array.isArray(tpl.fields)) tpl.fields = stripForTemplate(tpl.fields)
+  return isWorkout(v) ? withWorkout(tpl, v) : tpl
+}
+
+// A workout's template (D-28): its mode and sport after the input method.
+function withWorkout(tpl, v) {
+  const { inputMethod, ...rest } = tpl
+  const sport = storedSportOf(v)
+  return { ...(inputMethod !== undefined ? { inputMethod } : {}), entryMode: 'workout', ...(sport ? { sport } : {}), ...rest }
+}
+
+// The workout keys a metric holder carries (D-28), so a swim's distance reads
+// in metres or yards (units.js#SPORT_DISTANCE_UNITS); {} for anything else.
+function workoutKeys(v) {
+  if (!isWorkout(v)) return {}
+  const sport = storedSportOf(v)
+  return { entryMode: 'workout', ...(sport ? { sport } : {}) }
 }
 
 /** The template subset lifted off an existing tracker record. */
@@ -147,7 +240,12 @@ export function buildTemplate({ tracker = null, challenge = null, draft = null, 
     const glyph = tracker.value?.icon
     return { ...(glyph ? { icon: glyph } : {}), ...templateFromTracker(tracker) }
   }
-  if (challenge) return challenge.value?.template
+  if (challenge) {
+    // As stored; a column's visibility never rides along (an older record's).
+    const t = challenge.value?.template
+    const fields = Array.isArray(t?.fields) ? stripForTemplate(t.fields) : null
+    return fields && fields !== t.fields ? { ...t, fields } : t
+  }
   return templateFromDraft({ ...(draft || {}), icon }, buildFields)
 }
 
@@ -158,53 +256,75 @@ const METRIC_NUMERIC_TYPES = ['number', 'rating', 'duration', 'toggle']
 
 /**
  * The active metric a challenge is built around:
- * `{ substrate, inputMethod, scale (0..6), unit, rating, fields, rollups }`.
+ * `{ substrate, inputMethod, scale (0..6), unit, rating, fields, rollups }`,
+ * plus `dimension` when it measures (D-24), its unit and scale then the
+ * dimension's base ones whatever the source says (and never a pin). A
+ * workout's (D-28) also carries `entryMode` and `sport` after the input
+ * method, so its columns read as the sport's (a swim's distance in metres
+ * or yards).
  *
  * The source is the first of `tracker` (from a tracker), `challenge` (an
  * existing challenge's stored template; its substrate is fixed once created)
  * or `draft` (from scratch: `{ substrate, inputMethod, config }`). The draft's
  * dataset columns and rollups go through `serializeFields(fields)` and
- * `serializeRollups(rollups, numericKeys)` (the dataset serializers, passed in;
- * without them the draft rows are used as they are).
+ * `serializeRollups(rollups, numericKeys, fields)` (the dataset serializers,
+ * passed in; without them the draft rows are used as they are).
  */
 export function metricFor({ tracker = null, challenge = null, draft = null } = {}, { serializeFields, serializeRollups } = {}) {
+  const measured = (out, dim) => {
+    if (!dim) return out
+    const base = measureFields(dim)
+    return { ...out, scale: base.scale, unit: base.unit, dimension: base.dimension }
+  }
   if (tracker) {
     const v = tracker.value || {}
-    return {
-      substrate: substrateOf(tracker),
-      inputMethod: v.inputMethod || null,
-      scale: clampScale(v.scale),
-      unit: v.unit || '',
-      rating: v.rating || null,
-      fields: v.fields || [],
-      rollups: v.rollups || [],
-    }
+    return measured(
+      {
+        substrate: substrateOf(tracker),
+        inputMethod: v.inputMethod || null,
+        ...workoutKeys(substrateOf(tracker) === 'dataset' ? v : null),
+        scale: clampScale(v.scale),
+        unit: v.unit || '',
+        rating: v.rating || null,
+        fields: v.fields || [],
+        rollups: v.rollups || [],
+      },
+      measureFor(tracker)?.dimension,
+    )
   }
   if (challenge) {
     const t = challenge.value?.template || {}
-    return {
-      substrate: challenge.value?.substrate,
-      inputMethod: t.inputMethod || null,
-      scale: clampScale(t.scale),
-      unit: t.unit || '',
-      rating: t.rating || null,
-      fields: t.fields || [],
-      rollups: t.rollups || [],
-    }
+    return measured(
+      {
+        substrate: challenge.value?.substrate,
+        inputMethod: t.inputMethod || null,
+        ...workoutKeys(challenge.value?.substrate === 'dataset' ? t : null),
+        scale: clampScale(t.scale),
+        unit: t.unit || '',
+        rating: t.rating || null,
+        fields: t.fields || [],
+        rollups: t.rollups || [],
+      },
+      challenge.value?.substrate === 'number' ? measureFor(t)?.dimension : null,
+    )
   }
   const d = draft || {}
   const cfg = d.config || {}
   const fields = serializeFields ? serializeFields(cfg.fields || []) : cfg.fields || []
   const numericKeys = fields.filter((f) => METRIC_NUMERIC_TYPES.includes(f?.type)).map((f) => f.key)
-  return {
-    substrate: d.substrate,
-    inputMethod: d.inputMethod,
-    scale: clampScale(cfg.scale),
-    unit: cfg.unit || '',
-    rating: cfg.rating || null,
-    fields,
-    rollups: (serializeRollups ? serializeRollups(cfg.rollups || [], numericKeys) : cfg.rollups) || [],
-  }
+  return measured(
+    {
+      substrate: d.substrate,
+      inputMethod: d.inputMethod,
+      ...workoutKeys(d.substrate === 'dataset' ? d : null),
+      scale: clampScale(cfg.scale),
+      unit: cfg.unit || '',
+      rating: cfg.rating || null,
+      fields,
+      rollups: (serializeRollups ? serializeRollups(cfg.rollups || [], numericKeys, fields) : cfg.rollups) || [],
+    },
+    d.inputMethod === 'value' && isDimension(cfg.dimension) ? cfg.dimension : null,
+  )
 }
 
 // ---- joining with a tracker you already have (decision D-3) ----
@@ -254,11 +374,19 @@ function ratingSpan(r) {
   return `${min}..${max}`
 }
 
+// What a number column measures (D-24), or null for a free-text one.
+const dimOf = (f) => ((f?.type || 'number') === 'number' && isDimension(f?.dimension) ? f.dimension : null)
+
 // Two dataset fields store the same thing: same type, unit and scale (and the
-// same rating span for a rating field).
+// same rating span for a rating field). Two measured columns match on what
+// they measure (both store its base unit and scale; a pin is only the
+// owner's reading); a measured column never matches a free-text one.
 function sameField(a, b) {
   if (!a || !b) return false
   if ((a.type || 'number') !== (b.type || 'number')) return false
+  const da = dimOf(a)
+  const db = dimOf(b)
+  if (da || db) return da === db
   if (unitKey(a.unit) !== unitKey(b.unit)) return false
   if (clampScale(a.scale) !== clampScale(b.scale)) return false
   if ((a.type || 'number') === 'rating' && ratingSpan(a.rating) !== ratingSpan(b.rating)) return false
@@ -300,21 +428,34 @@ function carriesBound(tv, tpl, bound) {
  *
  * - is not archived;
  * - has the challenge's substrate;
+ * - is a workout of the template's sport when the template is a workout's
+ *   (D-28, P8.5): its words count in that sport's nouns ("Reach 12 runs"),
+ *   so a plain form never counts and nor does a swim for a run (a template
+ *   naming no sport takes any workout); a workout still counts for a plain
+ *   form's challenge, as any form does;
  * - takes the same kind of input as the template: the same input method, with
  *   counter and value read as one (both write an amount) and every list input
  *   as one (each writes one entry); a rating also spans the same min to max;
  * - writes the same unit (trimmed, case-insensitive) and the same scale, so
- *   its stored integers mean what the challenge's do;
+ *   its stored integers mean what the challenge's do; or, when either
+ *   measures (D-24), measures the same: two measured ones both store the
+ *   dimension's base unit and scale, whatever unit each owner reads or pins,
+ *   and a measured tracker never fits a free-text template (nor the reverse);
  * - aggregates the same way: when both the challenge goal and the tracker's
  *   own goal are reach goals, their aggregations match (a "most km" sum
  *   can't be scored from a tracker set up as a latest reading);
  * - carries the field or rollup a dataset challenge's goal is bound to, and
  *   it means the same: a field with the template field's type, unit and
- *   scale; a rollup with the same expression over such fields;
+ *   scale (or the same dimension); a rollup with the same expression over
+ *   such fields;
  * - lives in the same repo as the challenge (`sameRepo`): for a public
  *   challenge it is in no space and is itself public; for a challenge inside
  *   a group space it is in that same space (visibility is moot there, and a
- *   participant record never names a URI from another repo, the leak rule).
+ *   participant record never names a URI from another repo, the leak rule);
+ * - keeps public what the goal reads (P8.3, D-26): a form whose column, or
+ *   total, the goal is bound to is private can't count
+ *   (fieldPrivacy#challengeCountProblem); an off-your-profile one can. A
+ *   tracker in a group's space has no private column of its own.
  *
  * A template without an input method is read as its substrate's default
  * ('value' for a number), the input a clone of it gets.
@@ -332,23 +473,36 @@ export function compatibleTrackers(challenge, trackers, spaceOf = defaultSpaceOf
   const here = spaceOf(challenge) || null
   const bound = goal && (goal.basis === 'field' || goal.basis === 'rollup') && goal.key ? goal : null
   const tplInput = inputFamily(tpl.inputMethod, substrate)
+  const tplDim = measureFor(tpl)?.dimension || null
+  const tplWorkout = substrate === 'dataset' && isWorkout(tpl)
+  const tplSport = tplWorkout ? storedSportOf(tpl) : null
   return (trackers || []).filter((t) => {
     const tv = t?.value || {}
     if (tv.archivedAt) return false
     if (substrateOf(t) !== substrate) return false
+    if (tplWorkout) {
+      if (!isWorkout(t)) return false
+      if (tplSport && storedSportOf(t) !== tplSport) return false
+    }
     if (substrate !== 'project') {
       const input = inputFamily(tv.inputMethod, substrate)
       if (input !== tplInput) return false
       if (input === 'rating' && ratingSpan(tv.rating) !== ratingSpan(tpl.rating)) return false
     }
-    if (unitKey(tv.unit) !== unitKey(tpl.unit)) return false
-    if (clampScale(tv.scale) !== clampScale(tpl.scale)) return false
+    const dim = measureFor(t)?.dimension || null
+    if (tplDim || dim) {
+      if (tplDim !== dim) return false
+    } else {
+      if (unitKey(tv.unit) !== unitKey(tpl.unit)) return false
+      if (clampScale(tv.scale) !== clampScale(tpl.scale)) return false
+    }
     const have = goalAggregation(tv.goal, substrate)
     if (want && have && want !== have) return false
     if (bound && !carriesBound(tv, tpl, bound)) return false
     const there = spaceOf(t) || null
     if (there !== here) return false
     if (!here && tv.visibility !== 'public') return false
+    if (challengeCountProblem(t, goal)) return false
     return true
   })
 }

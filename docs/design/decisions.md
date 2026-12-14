@@ -34,10 +34,17 @@ Status key: `open` · `decided` · `deferred`.
 | D-21 | What "No" on a yes/no card writes | P3.6 | decided (rec) |
 | D-22 | What a signed-out visitor sees on a shared link | P6.14, P6.19, P7.3 | decided |
 | D-23 | What referral rewards promise | P6.15 | decided |
+| D-24 | Measurement system: km or miles, kg or lb | P8.1 | decided |
+| D-25 | Whose units a shared figure is shown in | P8.1 | decided |
+| D-26 | Many figures on one tracker, and showing some but not others | P8.2, P8.3 | decided |
+| D-27 | Areas: a folder with a page of its own | P8.4 | decided |
+| D-28 | Workouts: runs, rides and swims with routes | P8.5 to P8.7 | decided |
 
 The owner accepted the recommendations on 2026-10-19, with the changes noted
 under D-7, D-11 and D-15, and decided D-8, D-22 and D-23 on 2026-10-20 (each
-to its recommendation).
+to its recommendation). On 2026-11-02 the owner decided D-24 to D-28: D-24,
+D-25 and D-26 to their recommendations, D-27 named Areas, and D-28 with the
+four answers recorded there; D-27 supersedes part of D-13.
 
 ---
 
@@ -227,6 +234,10 @@ the check-in's bottom actions prove hard to reach one-handed.
 **Decision (2026-10-19, decided).** Keep folders as a second grouping on
 Trackers ("Group by: Check-in | Folder"), with no folder screen of its own.
 
+**Superseded in part (2026-11-02) by D-27.** A folder gets a page of its own
+and becomes a system. The group-by on Trackers stays, as
+"Group by: Check-in | Area" since D-27 named them Areas (built in P8.4).
+
 ## D-14 · App name
 
 The sidebar shows "[App name]". Nothing depends on it until the landing page
@@ -274,6 +285,12 @@ doesn't say which entry the check-in wrote. **Decision:** add an optional
 `entries: at-uri[]` to the occurrence record (additive), built from the DID,
 collection and rkey when the answer is written, so the summary can edit or
 delete exactly that entry.
+
+Note (P8.6): what happened elsewhere that day is linked the same way when
+the check-in is opened, a clock started on a card and stopped anywhere, a
+game played on its page, and a workout imported from a file (an `auto`
+row, never a backfill; one import answers one check-in), so the card isn't
+asked again and the summary draws the import's route.
 
 ## D-20 · Do copies follow the default visibility
 
@@ -353,3 +370,294 @@ recruiter, evangelist and ambassador badges and the tier name. Rungs come back
 when there is something real behind them. The invites page (P6.15) is built
 this way.
 
+
+## D-24 · Measurement system
+
+**Question.** A runner in Ohio thinks in miles and pounds, one in Lyon in
+kilometres and kilograms. How does the app know which, and does it hold across
+every tracker?
+
+**How it works now.** A tracker's `unit` is a free-text label (32 characters)
+and its number is stored in whatever unit was typed. Nothing converts it. A
+challenge only accepts trackers whose unit text matches its own
+(`utils/challenge.js#compatibleTrackers`), so a tracker in miles can't join a
+challenge in km, and a friend's run reads "5 km" to everyone.
+
+**Options considered.** (a) Keep free text and convert on display by
+recognising unit words ("km", "Km", "kms"): no record change, but fragile,
+lossy at low precision, and the leaderboard SQL would need a factor per row.
+(b) Store physical quantities in one base unit and convert only at the edges
+(typing and showing), with the system as a preference. (c) A preference that
+only picks the unit new trackers start with: nothing converts.
+
+**Decision (2026-11-02, decided by the owner).** (b).
+
+- A tracker that measures a physical quantity names its `dimension`, and so
+  does a form's column (`#field`). For those, the stored value is a base unit
+  at a fixed scale per dimension (distance in metres, mass in grams), and
+  `unit` and `scale` hold that base unit and scale. A reader that knows
+  nothing about `dimension` (another app, an agent following Agent access, an
+  older build) still reads a true figure: "5230 m".
+- Everything else keeps its free-text unit, as now: glasses, pages, words,
+  books, money. Currency is not a measurement system and never converts.
+- `preferences.units` is `metric` or `imperial`. Absent, it follows the
+  device's region (imperial for the US, Liberia and Myanmar, metric
+  elsewhere). A Units row in settings changes it.
+- A tracker or a column can pin the owner's unit (`unitOverride`): a swimmer in
+  a yards pool in a metric country types and reads yards on that tracker. It
+  changes only what the owner sees and types; viewers get their own system
+  (D-25).
+- Conversion happens at the edges only: a typed figure converts to the base
+  unit on the way in, and every printed figure converts on the way out. Goals,
+  comparisons, sums and challenge totals all work in base units, so rounding
+  never decides whether a goal is met.
+- A dimension locks once entries exist (`utils/trackerForm.js#locksFor`), as
+  `scale` does.
+
+The dimensions (P8.1 finalises the list and each stored scale):
+
+| Dimension | Stored as | Metric | Imperial |
+|---|---|---|---|
+| distance | metres | km | mi |
+| short distance (pool, track) | metres | m | yd |
+| elevation | metres | m | ft |
+| length (height, waist, rainfall) | metres at scale 4 | cm, mm | in |
+| mass | grams | kg | lb |
+| volume | millilitres | ml, L | fl oz |
+| temperature | hundredths of a °C | °C | °F |
+| speed | metres a second, scaled | km/h | mph |
+| pace | worked out, never stored | min/km | min/mi |
+
+**Against it.** No strong argument. What it costs: a tracker made before P8.1
+has no dimension and stays free text (there are no users yet, so this is test
+data); for a dimensioned tracker the stored scale is no longer the shown
+precision, so P8.1 picks the decimals per unit (5.23 km, 3.25 mi, 82.4 kg);
+and every place that prints a figure goes through one units module.
+
+**Known limit.** Two systems don't fit everyone. In the UK road distances are
+in miles and body weight often in stone, with metric otherwise: a UK runner
+pins miles on their running tracker, but friends' runs still read in km.
+Per-dimension overrides on `preferences.units` would be an additive change if
+that matters.
+
+Sketch (P8.1 finalises names):
+
+```
+to.atpota.tracker.number   (and the dataset's #field)
+{
+  dimension?: "distance",   // absent: a free-text unit, as now
+  unit: "m", scale: 0,      // with a dimension: the stored base unit
+  unitOverride?: "yd",      // the owner's unit on this tracker
+  …
+}
+
+to.atpota.tracker.preferences
+{ units?: "metric" | "imperial", … }
+```
+
+## D-25 · Whose units a shared figure is shown in
+
+**Question.** Looking at a friend's run, a challenge's standings or a feed
+card, whose units do I see?
+
+**Decision (2026-11-02, decided by the owner).** Each viewer's own. A 5 km run
+reads "3.1 mi" to someone on imperial; a challenge set at 100 miles reads
+"160.9 km" to someone on metric, and so do its standings.
+
+- What a person wrote stays as written: a challenge called "100 mile
+  November" keeps its name, and a note that says "easy 5k" isn't rewritten.
+  Only figures convert.
+- A pinned unit (D-24's `unitOverride`) is the owner's; a viewer gets their own
+  system's unit of the same kind (yards read as metres on metric).
+- Text written once for everyone is in the writer's units: a Bluesky post and
+  its OG card (the share link carries the sharer's system), the check-in
+  summary's share, an invite.
+- An export is in the exporter's units and names the unit in each column head;
+  the JSON export is the raw records.
+- The leaderboard SQL converts nothing: every participant's figures are
+  already in base units. The consumer promotes `dimension`, so the standings
+  can leave out a tracker whose dimension doesn't match the challenge's.
+
+## D-26 · Many figures on one tracker, and showing some but not others
+
+**Question.** A run has a distance, a time, a pace, a heart rate, an elevation
+and a route, and a watch records all of them. A tracker with one figure and
+one goal can't hold that. Should each figure be a tracker of its own
+("sub-trackers"), or should one tracker carry them all? And with one tracker,
+how does someone show their distance but keep their heart rate to themselves?
+
+**Why it matters.** Every PDS record is world-readable and on the firehose. A
+figure's privacy is decided by where it is stored, not by where the app shows
+it: a heart rate hidden on your profile while it sits in the public record is
+hidden from nobody who reads the record. A route can show where someone lives.
+
+**Options considered.**
+(a) Sub-trackers: a tracker per figure, each with its own visibility. One run
+becomes five or six records that must stay in step; a feed card stitches them
+back together; a check-in asks six questions about one run; deleting a run
+deletes six records.
+(b) One tracker: its figures are fields of each entry and the summaries over
+them are metrics, everything as visible as the tracker. Simple, but all or
+nothing.
+(c) As (b), plus a visibility per field. Public and off-your-profile fields
+stay in the entry; private fields go into a private part of the entry in your
+private space.
+(d) As (b), plus a switch per metric that only changes what this app shows.
+Honest only if it says the figures stay public; it hides nothing from anyone
+reading the record.
+
+**Recommendation.** (c). It keeps the ease of one tracker (one entry per run,
+one question in a check-in, one card) and gives a really private figure where
+spaces work:
+
+- A field takes the same three words a tracker does: Public, Off your profile,
+  A private space. Off your profile keeps the value in the entry but out of
+  the feed, the profile, posts and OG cards, as `unlisted` does for a tracker;
+  the screen says the value is still in the public record.
+- A field is never more visible than its tracker (a tracker in a space is
+  already wholly private).
+- A metric is as private as its most private input, and the editor says which
+  input makes it public ("Pace uses Distance and Time, and both are public").
+  A metric can't be hidden on its own while its inputs are public: anyone can
+  work it out.
+- An entry with private fields is two records: the entry (its public and
+  off-your-profile fields) and its private part in the personal space, with
+  the same rkey, naming the entry. A private record may name a public one,
+  never the reverse (the leak rule, `utils/spaceUri.js#sameRepo`). Both ride
+  the outbox, each keyed to its own repo; the owner's reads join them by rkey;
+  deleting the entry deletes its part. Everyone else, and the AppView, only
+  ever see the entry.
+- Names and goals are not private: fields, metrics and their goals are defined
+  in the tracker record, so "Heart rate" and its target are as visible as the
+  tracker even when the values are private. Settings say so beside a private
+  field. Private definitions could come later.
+- A challenge can't count a private field, as a space tracker can't join a
+  public challenge.
+- Where spaces don't work (`ENABLE_SPACES` off, or the host doesn't support
+  them) the third word isn't offered, as for trackers today.
+- A tracker with no private field is unchanged: one record per entry.
+
+**Metrics.** A tracker carries `metrics[]` in its own record, the way a form
+carries `rollups[]` (a rollup works within one row, as reps × weight; a metric
+summarises entries over time). A metric names what it reads (a field, a rollup,
+the value or the count), an aggregation (sum, mean, max, min, latest, count)
+and a period (day, week, month, all time). It is derived, never stored, through
+the series code goals already use (`utils/goals.js`'s `resolveSeries`,
+`utils/analytics.js`). Each metric can carry its own goal and shows as its own
+row under the tracker and its own tile on the tracker's page. The tracker's
+`goal` stays its main goal: the one Home, check-ins, challenges and linked
+milestones read. Metrics start on forms and workouts (D-28), then number
+(the week's total, the longest day) and time (per category).
+
+Sketch (P8.2 and P8.3 finalise names):
+
+```
+a tracker (a form first; later number, time, workout)
+{
+  fields: [ { key: "hr", label: "Heart rate", type: "number",
+              visibility?: "public" | "unlisted" | "private" }, … ],
+  metrics?: [ { key: "week-km", label: "This week", basis: "field",
+                field: "distance", aggregation: "sum", period: "week",
+                goal?: { …#goal } } ],
+  …
+}
+
+to.atpota.tracker.entryPart   in the personal space, rkey = the entry's rkey
+{ entry: "at://did:…/to.atpota.tracker.entry/3k…", fields: [ … ], route?: … }
+```
+
+The personal space's declaration gains the new collection (additive).
+
+**Decision (2026-11-02, decided by the owner).** (c), the recommendation: one
+tracker, a visibility per field, and private fields in a private part of the
+entry in the personal space.
+
+## D-27 · Areas: a folder with a page of its own
+
+**Question.** Running is more than one tracker: the runs, a resting heart
+rate, a VO2 max, a race plan and the challenges you're in. Where do they come
+together? The app groups trackers by when (check-ins) and for looking at
+(boards). Folders group them by what, but D-13 kept them as a group-by on
+Trackers with no page.
+
+**Options considered.** (a) Leave D-13 as it is. (b) Every folder gets a page
+and becomes a system. (c) A new kind of record beside folders. (d) Parent and
+child trackers: D-26's option (a), and every per-tracker rule (check-ins,
+challenges, likes, privacy, the leak rule) would need one for children.
+
+**Decision (2026-11-02, decided by the owner).** (b). It supersedes D-13's "no
+folder screen of its own".
+
+- The record stays `to.atpota.tracker.folder`: its `members` already hold
+  trackers and challenges in order. Every folder is a system; there aren't two
+  kinds.
+- The page is the folder's permalink (`/profile/:actor/to.atpota.tracker.folder/:rkey`,
+  through `app/RecordRoute.jsx`): each member's figure this week, the
+  trackers' metrics (D-26), the challenges' standings, a project's progress,
+  and editing the members. Trackers keeps its group-by.
+- A template can make a whole system at once: its trackers, the folder and
+  their order. First run's personas become system templates (today first run
+  makes their trackers one at a time with no folder, so the bundle is lost
+  after setup).
+- A public folder can't name a space tracker (the leak rule). A system that
+  mixes public trackers with private ones (a resting heart rate in your
+  private space) lists the private ones in a private part in the personal
+  space, the same pattern as D-26.
+- Signed out, a folder still shows the sign-in (D-22). Whether someone else's
+  public system becomes a public page is a later question.
+
+**The name (2026-11-02, decided by the owner): Areas.** "Groups" and "Spaces"
+were taken (private groups and private spaces) and "Sets" collides with sets
+and reps. The UI says Area and Areas; the record and the code keep `folder`.
+Below, "system" is the working word this decision was written with.
+
+## D-28 · Workouts: runs, rides and swims with routes
+
+**Question.** Runs, rides, swims, walks and hikes have a distance, a time, a
+heart rate, an elevation and often a route, and watches record all of it.
+Today Running is one km figure a day (two runs on one day are added by hand),
+there is no cycling template, and nothing in the data model holds a place.
+
+**Options put to the owner.** A seventh kind (`to.atpota.tracker.workout`,
+distance as its `value`, so public standings and XP sum it) or a mode of the
+form kind; routes private by default, public and trimmed, or off unless turned
+on; map tiles from OpenFreeMap, self-hosted Protomaps, or no basemap; and
+whether a native companion app (HealthKit, Health Connect) is part of it.
+
+**Decision (2026-11-02, decided by the owner).**
+
+1. **A mode of the form kind**, as Cricket is a mode of games. A workout
+   tracker is a `to.atpota.tracker.dataset` with `entryMode: "workout"` and a
+   `sport` (run, ride, swim, walk, hike, row): its columns are the known
+   workout fields (distance, moving time, elevation gain, average and maximum
+   heart rate, cadence, calories), each optional, distance and elevation with
+   D-24's dimensions. No new collection, no SQL migration, no consumer change.
+   The cost the owner accepted: a form's entries omit `value`, so a workout
+   has no public challenge standings (challenges on it are on-device
+   self-progress, as for every form) and earns XP per active day, as forms do.
+   Its figures, goals and summaries come from D-26's metrics (this week's
+   distance, pace or speed, the longest, the count).
+2. **Routes are off unless turned on.** A workout tracker keeps no route until
+   its owner turns routes on in its settings, and then picks where they go:
+   Public, with the start and end trimmed before the route is written (once
+   written, it is on the firehose for good), or A private space (D-26's private
+   part), offered only where spaces work. The route is a simplified line in the
+   entry (an encoded polyline of a few hundred points, a few KB). The full
+   track is never stored.
+3. **No basemap.** The route is drawn as a line in the tracker's colour, an SVG
+   like the charts, on cards, tiles, a workout's page and the OG card. No map
+   tiles, no map library, nothing fetched from a third party, and no street
+   names under the line.
+4. **A native companion app is planned for later**, not built now. Workouts
+   come in through GPX and FIT import in the browser (almost every watch
+   exports them). An import keys each workout by the source's own id (a
+   deterministic rkey), so importing the same file twice, or the companion app
+   later, never duplicates a workout; imported entries are marked as
+   connected entries are (`auto`), so manual logs stay apart. The companion
+   app's design (how it signs in, which records it writes, how it keys them) is
+   written down in `docs/design/companion-app.md`. Not Strava: its API terms
+   since late 2024 let an app show a user's Strava data only to that user,
+   which rules out the social side (reported, not read from Strava's own text).
+
+Templates: Running, Cycling, Swimming, Walking and Hiking workouts, and
+Running and Cycling areas (D-27).

@@ -44,7 +44,13 @@ import * as completions from '../src/utils/completions.js'
 
 import { deriveGoalStatus } from '../src/utils/goals.js'
 import * as connM from '../src/utils/connection.js'
-import { PRESETS, buildPresetFields } from '../src/constants/onboardingPresets.js'
+import { PRESETS, buildPresetFields, presetBaseStored, presetPickedUnit } from '../src/constants/onboardingPresets.js'
+import { IDEAS } from '../src/utils/firstRunIdeas.js'
+import * as U from '../src/utils/units.js'
+import { defaultMetrics, workoutColumns } from '../src/utils/workout.js'
+import { deriveLeveling } from '../src/utils/leveling.js'
+import { buildTemplate, templateFromTracker } from '../src/utils/challenge.js'
+import { isBrokenMetric } from '../src/utils/trackerMetrics.js'
 import { TRACKER_COLLECTIONS as C } from '../src/services/trackerService.js'
 
 let failures = 0
@@ -1008,6 +1014,45 @@ group('dataset', () => {
   ok(dataset.slug('  Rep Max (kg) ') === 'rep_max_kg' && dataset.slug('x'.repeat(80)).length === 64, 'slug')
   const nf = dataset.newField('z1')
   ok(same(Object.keys(nf), ['id', 'key', 'label', 'type', 'unit', 'scale', 'rating', 'vocabulary', 'required']) && nf.id === 'z1', 'newField is the game-preset row shape')
+
+  // A column's visibility (D-26, P8.3): opt-in, never 'public', the last key.
+  {
+    const visRows = [
+      { id: 'a', key: '', label: 'Distance', type: 'number', unit: 'km', scale: 1, visibility: 'public' },
+      { id: 'b', key: '', label: 'Heart rate', type: 'number', unit: 'bpm', scale: 0, required: true, visibility: 'private' },
+      { id: 'c', key: '', label: 'Calories', type: 'number', unit: 'kcal', scale: 0, visibility: 'unlisted' },
+      { id: 'd', key: '', label: 'Feel', type: 'rating', rating: { min: 1, max: 5 }, visibility: 'secret' },
+      { id: 'e', key: '', label: 'Where', type: 'choice', vocabulary: ['Road'], visibility: 'private' },
+    ]
+    const plain = dataset.serializeFields(visRows)
+    ok(plain.every((f) => !('visibility' in f)), `without withVisibility no column carries it: ${JSON.stringify(plain)}`)
+    const withV = dataset.serializeFields(visRows, { withVisibility: true })
+    ok(
+      same(withV, [
+        { key: 'distance', label: 'Distance', type: 'number', unit: 'km', scale: 1 },
+        { key: 'heart_rate', label: 'Heart rate', type: 'number', required: true, unit: 'bpm', scale: 0, visibility: 'private' },
+        { key: 'calories', label: 'Calories', type: 'number', unit: 'kcal', scale: 0, visibility: 'unlisted' },
+        { key: 'feel', label: 'Feel', type: 'rating', min: 1, max: 5 },
+        { key: 'where', label: 'Where', type: 'choice', vocabulary: ['Road'], visibility: 'private' },
+      ]),
+      `withVisibility writes unlisted and private only, as the last key: ${JSON.stringify(withV)}`,
+    )
+    ok(withV.every((f) => !('visibility' in f) || Object.keys(f).at(-1) === 'visibility'), 'visibility is always the last key')
+    ok(same(dataset.serializeFields(draftRows, { withVisibility: true }), ser), 'rows without one serialize exactly as before, with the option on')
+    const measuredPrivate = dataset.serializeFields([{ id: 'm', key: '', label: 'Weight', type: 'number', dimension: 'mass', unitPick: 'kg', visibility: 'private' }], { system: 'metric', withVisibility: true })
+    ok(Object.keys(measuredPrivate[0]).at(-1) === 'visibility' && measuredPrivate[0].dimension === 'mass', `a measured column's visibility follows its measure: ${JSON.stringify(measuredPrivate)}`)
+    // Stored → rows → stored.
+    let k = 0
+    const vRows = dataset.fieldsToRows(withV, () => `v${++k}`)
+    ok(vRows[1].visibility === 'private' && vRows[2].visibility === 'unlisted' && vRows[4].visibility === 'private', 'fieldsToRows carries a stored unlisted or private onto the row')
+    ok(!('visibility' in vRows[0]) && !('visibility' in vRows[3]), 'a public column\'s row has no visibility key')
+    ok(same(Object.keys(vRows[0]), ['id', 'key', 'label', 'type', 'unit', 'scale', 'rating', 'vocabulary', 'required']), 'a row without one keeps today\'s exact shape')
+    ok(same(dataset.serializeFields(vRows, { withVisibility: true }), withV), 'fields → rows → fields round-trips with visibility')
+    ok(same(dataset.serializeFields(vRows), plain), 'and without the option drops it again')
+    const odd = dataset.fieldsToRows([{ key: 'x', label: 'X', type: 'text', visibility: 'public' }, { key: 'y', label: 'Y', type: 'text', visibility: 'nope' }], () => 'r')
+    ok(odd.every((r) => !('visibility' in r)), 'a stored public or unknown visibility never reaches a row')
+    ok(!('visibility' in dataset.newField('z2')), 'newField has no visibility')
+  }
   ok(dataset.detailOf({ type: 'number', unit: 'kg', scale: 1, required: true }) === 'kg · step 0.1 · required', 'detailOf a number')
   ok(dataset.detailOf({ type: 'choice', vocabulary: ['a', ''] }) === '1 choice · optional' && dataset.detailOf({ type: 'text' }) === 'Free words, never charted · optional', 'detailOf a choice and a text')
   ok(same(dataset.ratingOptions({ min: 1, max: 3, labels: ['low'] }), [{ id: '1', label: 'low' }, { id: '2', label: '2' }, { id: '3', label: '3' }]), 'ratingOptions')
@@ -1194,23 +1239,65 @@ group('tracker draft', () => {
   {
     const stamp = new Date()
     const strip = (f) => JSON.parse(JSON.stringify(f, (k, v) => (k === 'id' || k === 'connectedAt' || k === 'startDate' || k === 'deadline' ? undefined : v)))
-    let checked = 0
-    for (const p of Object.values(PRESETS)) {
-      const legacy = strip(buildPresetFields(p))
-      if (p.substrate === 'number' && p.inputMethod === 'toggle') legacy.scale = 0
-      if (p.substrate === 'project') legacy.milestones = legacy.milestones.map((m) => ({ done: false, ...m }))
-      const fresh = draftM.presetFields(p, { now: stamp })
-      ok(deq(strip(fresh), legacy), `presetFields(${p.id}) is buildPresetFields: ${JSON.stringify(strip(fresh)).slice(0, 160)}`)
-      const lg = buildPresetFields(p).goal
-      if (lg?.deadline) ok(Math.abs(Date.parse(fresh.goal.deadline) - Date.parse(lg.deadline)) < 60000, `presetFields(${p.id}) dates its deadline from now`)
-      if (p.connection) ok(fresh.connection.connectedAt === stamp.toISOString(), `presetFields(${p.id}) connects from now`)
-      checked++
+    // On either system (P8.1): a measuring preset is built for its owner's units by both.
+    for (const system of ['metric', 'imperial']) {
+      U.setUnitsViewer({ system })
+      let checked = 0
+      for (const p of Object.values(PRESETS)) {
+        const legacy = strip(buildPresetFields(p))
+        if (p.substrate === 'number' && p.inputMethod === 'toggle') legacy.scale = 0
+        if (p.substrate === 'project') legacy.milestones = legacy.milestones.map((m) => ({ done: false, ...m }))
+        const fresh = draftM.presetFields(p, { now: stamp })
+        ok(deq(strip(fresh), legacy), `${system}: presetFields(${p.id}) is buildPresetFields: ${JSON.stringify(strip(fresh)).slice(0, 160)}`)
+        ok(deq(strip(draftM.presetFields(p, { now: stamp, system })), legacy), `${system}: presetFields(${p.id}) with the system passed`)
+        ok(deq(strip(buildPresetFields(p, { system })), strip(buildPresetFields(p))), `${system}: buildPresetFields(${p.id}) with the system passed`)
+        const lg = buildPresetFields(p).goal
+        if (lg?.deadline) ok(Math.abs(Date.parse(fresh.goal.deadline) - Date.parse(lg.deadline)) < 60000, `presetFields(${p.id}) dates its deadline from now`)
+        if (p.connection) ok(fresh.connection.connectedAt === stamp.toISOString(), `presetFields(${p.id}) connects from now`)
+        checked++
+      }
+      ok(checked >= 60, `the whole catalogue (${checked} presets)`)
     }
-    ok(checked >= 60, `the whole catalogue (${checked} presets)`)
+    U.setUnitsViewer({ system: null })
     const d = draftM.draftFromPreset(PRESETS['reader-shelf'])
     ok(d.substrate === 'dataset' && d.inputMethod === 'form' && d.config.fields.every((f) => f.id) && d.presetId === 'multifield', 'a preset becomes an editable draft')
     ok(draftM.draftFromPreset(null) === null && draftM.presetFields({}) === null, 'no preset, no draft')
     ok(!('visibility' in draftM.presetFields(PRESETS['gen-water'])), 'a seeded tracker takes the account default visibility')
+    // Workouts (D-28, P8.5, P8.7): one preset per sport, a form in workout
+    // mode, its sport's columns and default metrics, no totals, no goal, and
+    // never a pin on its distance, on either system.
+    const sports = ['run', 'ride', 'swim', 'walk', 'hike', 'row']
+    ok(JSON.stringify(sports.map((x) => PRESETS[`workout-${x}`]?.name)) === JSON.stringify(['Running', 'Cycling', 'Swimming', 'Walking', 'Hiking', 'Rowing']), 'a workout preset per sport, named for it')
+    for (const system of ['metric', 'imperial']) {
+      for (const x of sports) {
+        const p = PRESETS[`workout-${x}`]
+        const f = draftM.presetFields(p, { now: stamp, system })
+        ok(f.inputMethod === 'form' && f.entryMode === 'workout' && f.sport === x, `${system}: ${p.id} is a ${x} workout`)
+        ok(JSON.stringify(f.fields) === JSON.stringify(workoutColumns(x)), `${system}: ${p.id} writes its sport's columns exactly`)
+        const dist = f.fields.find((c) => c.key === 'distance')
+        ok(dist.dimension === 'distance' && dist.unit === 'm' && dist.scale === 3 && !('unitOverride' in dist), `${system}: ${p.id}'s distance in metres at scale 3, no pin`)
+        ok(f.fields.every((c) => !('unitOverride' in c) && !('visibility' in c)), `${system}: ${p.id}: no column is pinned or hidden`)
+        ok(JSON.stringify(f.metrics) === JSON.stringify(defaultMetrics(x)), `${system}: ${p.id} carries its sport's default metrics`)
+        ok(!('rollups' in f) && !('goal' in f), `${system}: ${p.id}: no totals and no goal`)
+        const d = draftM.draftFromPreset(p, { now: stamp, system })
+        ok(d.config.entryMode === 'workout' && d.config.sport === x && d.metrics.length === 4 && d.presetId === 'multifield', `${system}: ${p.id}'s draft holds its mode, sport and metrics`)
+        const pick = d.config.fields.find((c) => c.key === 'distance').unitPick
+        ok(pick === (system === 'imperial' ? 'mi' : 'km'), `${system}: ${p.id}'s distance row picks the system's own unit (${pick}), so no pin is written`)
+      }
+    }
+    const shelf = draftM.draftFromPreset(PRESETS['reader-shelf'])
+    ok(!('entryMode' in shelf.config) && !('sport' in shelf.config) && !('metrics' in shelf), 'a plain form preset carries no mode, sport or metrics')
+    ok(!('entryMode' in draftM.presetFields(PRESETS['athlete-strength'])) && !('sport' in draftM.presetFields(PRESETS['athlete-strength'])), 'nor does what it writes')
+    const bike = PRESETS['cycling-maintenance']
+    ok(bike.substrate === 'list' && bike.inputMethod === 'composer' && bike.name === 'Bike maintenance' && bike.color === 'kraft', 'Bike maintenance is a journal')
+    ok(JSON.stringify(Object.keys(draftM.presetFields(bike)).sort()) === JSON.stringify(['color', 'description', 'icon', 'inputMethod', 'name']) && draftM.presetFields(bike).inputMethod === 'composer', 'with its description, as the garden log is made')
+    // buildFields writes a workout's mode and sport, after the input method, only for a workout.
+    const wd = draftM.draftFromPreset(PRESETS['workout-run'])
+    ok(JSON.stringify(Object.keys(draftM.buildFields(wd)).slice(0, 7)) === JSON.stringify(['name', 'icon', 'color', 'inputMethod', 'entryMode', 'sport', 'fields']), 'a workout record reads name, icon, colour, input, mode, sport, columns')
+    ok(draftM.buildFields({ ...wd, config: { ...wd.config, sport: 'kayak' } }).sport === 'kayak', 'a sport this app doesn’t know rides through a save')
+    ok(!('sport' in draftM.buildFields({ ...wd, config: { ...wd.config, sport: 'Not a sport!' } })), 'one that isn’t a sport’s id is never written')
+    ok(!('entryMode' in draftM.buildFields({ ...wd, config: { ...wd.config, entryMode: 'generic' } })), 'a generic form writes no mode')
+    ok(!('sport' in draftM.buildFields({ ...shelf, config: { ...shelf.config, sport: 'run' } })), 'a plain form never writes a sport')
   }
 
   // A pasted spec without a visibility line inherits the account default.
@@ -1300,6 +1387,224 @@ await groupAsync('entry actions and time entry', async () => {
   ok(st.durationSeconds === 3600 && st.startedAt === new Date(2026, 8, 19, 23, 0).toISOString() && st.endedAt === new Date(2026, 8, 20, 0, 0).toISOString(), 'a session past midnight belongs to its start day')
   ok(timeEntry.sessionTimes('nope', 0, 10) === null, 'no day, no times')
   ok(same(timeEntry.categoryOptions(['A', 'B'], 'Old'), ['Old', 'A', 'B']) && same(timeEntry.categoryOptions(['A'], 'A'), ['A']), 'a removed category stays pickable')
+})
+
+/* ==========================================================================
+   12b. Units (P8.1, D-24, D-25): the draft model, columns, rollups, presets
+   ========================================================================== */
+
+group('units: columns, rollups, drafts and presets', () => {
+  const pin = (system, did = null) => U.setUnitsViewer({ system, did })
+  try {
+    // ---- a rollup's dimension is inferred, never chosen ----
+    const cols = [
+      { key: 'lift', type: 'text' },
+      { key: 'sets', type: 'number' },
+      { key: 'reps', type: 'number', scale: 0 },
+      { key: 'weight', type: 'number', dimension: 'mass', unit: 'g', scale: 1 },
+      { key: 'dist', type: 'number', dimension: 'distance' },
+      { key: 'temp', dimension: 'temperature' },
+      { key: 'mins', type: 'duration', dimension: 'mass' },
+    ]
+    const inf = (e) => dataset.inferRollupDimension(e, cols)
+    ok(inf('reps * weight') === 'mass' && inf('sets * reps * weight') === 'mass', 'reps × weight is a weight')
+    ok(inf('weight') === 'mass' && inf('2 * weight') === 'mass' && inf('-weight') === 'mass' && inf('weight / 2') === 'mass' && inf('(reps + 1) * weight') === 'mass', 'one measured column times numbers and plain columns')
+    ok(inf('weight / reps') === null && inf('reps / weight') === null, 'a division by a column, or by the measure, is not one figure of it')
+    ok(inf('weight + 5') === null && inf('weight - reps') === null && inf('weight * dist') === null && inf('weight * weight') === null, 'a sum with a measure, or two measures multiplied, is none')
+    ok(inf('reps * sets') === null && inf('temp * 2') === null && inf('mins * 2') === null, 'no measured column, temperature (affine), a duration with a dimension: none')
+    ok(inf('reps *') === null && inf('') === null && inf('nope * weight') === null && dataset.inferRollupDimension('reps * weight', []) === null, 'nothing that parses against the columns, none')
+    ok(dataset.inferRollupDimension('reps * weight', [{ key: '', label: 'Reps', type: 'number' }, { key: '', label: 'Weight', type: 'number', dimension: 'mass' }]) === 'mass', 'draft rows, keyed by their names')
+
+    // ---- serializeFields ⇄ fieldsToRows for a measured column ----
+    const row = (extra) => ({ id: 'w', key: '', label: 'Weight', type: 'number', unit: '', scale: 1, rating: { min: 1, max: 5, labels: [] }, vocabulary: [], required: true, ...extra })
+    for (const [system, pick, pinned] of [['metric', 'kg', null], ['metric', 'lb', 'lb'], ['imperial', 'lb', null], ['imperial', 'kg', 'kg'], ['metric', 'oz', 'oz']]) {
+      const ser = dataset.serializeFields([row({ dimension: 'mass', unitPick: pick, unit: 'kg', scale: 3 })], { system })
+      const want = { key: 'weight', label: 'Weight', type: 'number', required: true, dimension: 'mass', unit: 'g', scale: 1 }
+      if (pinned) want.unitOverride = pinned
+      ok(deq(ser, [want]), `${system} · ${pick}: serializeFields writes the base unit${pinned ? ' and the pin' : ''}: ${JSON.stringify(ser)}`)
+      const back = dataset.fieldsToRows(ser, () => 'r', { system })
+      ok(back[0].dimension === 'mass' && back[0].unitPick === pick && back[0].unit === '' && back[0].scale === U.decimalsFor(pick), `${system} · ${pick}: fieldsToRows reads the pick back: ${JSON.stringify(back[0])}`)
+      ok(same(dataset.serializeFields(back, { system }), ser), `${system} · ${pick}: fields → rows → fields round-trips`)
+    }
+    pin('imperial')
+    ok(dataset.fieldsToRows([{ key: 'w', label: 'W', type: 'number', dimension: 'mass', unit: 'g', scale: 1 }], () => 'r')[0].unitPick === 'lb', 'the viewer system is the default')
+    pin('metric')
+    ok(dataset.fieldsToRows([{ key: 'w', label: 'W', type: 'number', dimension: 'mass', unit: 'g', scale: 1 }], () => 'r')[0].unitPick === 'kg', 'on either system')
+    const freeRows = dataset.fieldsToRows([{ key: 'w', label: 'W', type: 'number', unit: 'kg', scale: 1 }], () => 'r')
+    ok(same(Object.keys(freeRows[0]), ['id', 'key', 'label', 'type', 'unit', 'scale', 'rating', 'vocabulary', 'required']), 'a free-text column gains no key')
+    ok(same(dataset.serializeFields([row({ dimension: 'area', unit: 'm2', scale: 0 })]), [{ key: 'weight', label: 'Weight', type: 'number', required: true, unit: 'm2', scale: 0 }]), 'an unknown dimension is free text')
+    ok(same(dataset.serializeFields([row({ type: 'duration', dimension: 'mass', unitPick: 'kg', unit: '', scale: 0 })]), [{ key: 'weight', label: 'Weight', type: 'duration', required: true, scale: 0 }]), 'only a number column measures')
+    ok(!('dimension' in dataset.fieldsToRows([{ key: 'm', type: 'duration', dimension: 'mass' }], () => 'r')[0]), 'a stored duration with a dimension reads as it was')
+    ok(dataset.detailOf(row({ dimension: 'mass', unitPick: 'lb' })) === 'lb · required' && dataset.detailOf(row({ dimension: 'distance', unitPick: 'km', required: false })) === 'km · optional', 'detailOf a measured row: its unit, no step')
+    ok(dataset.detailOf({ type: 'number', unit: 'kg', scale: 1, required: true }) === 'kg · step 0.1 · required', 'a free-text one as before')
+
+    // ---- rollups ----
+    const fields = [
+      { key: 'reps', label: 'Reps', type: 'number', scale: 0 },
+      { key: 'weight', label: 'Weight', type: 'number', dimension: 'mass', unit: 'g', scale: 1 },
+    ]
+    const rolled = dataset.serializeRollups([{ label: 'Volume', expr: 'reps * weight', unit: 'kg', scale: 2 }, { label: 'Odd', expr: 'weight + 5', unit: 'kg' }], ['reps', 'weight'], fields)
+    ok(same(rolled, [{ key: 'volume', expr: 'reps * weight', label: 'Volume', dimension: 'mass', unit: 'g' }, { key: 'odd', expr: 'weight + 5', label: 'Odd', unit: 'kg' }]), `a measured rollup writes its dimension and the base unit, no typed unit or scale: ${JSON.stringify(rolled)}`)
+    ok(same(dataset.serializeRollups([{ label: 'Volume', expr: 'reps * weight' }], ['reps', 'weight']), [{ key: 'volume', expr: 'reps * weight', label: 'Volume' }]), 'without its columns, as before')
+    const rr = dataset.rollupsToRows(rolled, () => 'r')
+    ok(same(rr[0], { id: 'r', key: 'volume', label: 'Volume', expr: 'reps * weight' }) && rr[1].unit === 'kg', `a measured rollup's base unit stays out of its row: ${JSON.stringify(rr)}`)
+    ok(same(dataset.serializeRollups([{ ...rr[0], expr: 'weight + reps' }], ['reps', 'weight'], fields), [{ key: 'volume', expr: 'weight + reps', label: 'Volume' }]), 'edited so it no longer measures, it writes no "g"')
+    ok(same(dataset.serializeRollups(rr, ['reps', 'weight'], fields), rolled), 'rollups round-trip')
+
+    // ---- the composer and the printers (a ride, 5230 m) ----
+    const rides = tracker('dataset', 'rides', {
+      name: 'Rides',
+      inputMethod: 'form',
+      fields: [
+        { key: 'route', label: 'Route', type: 'text' },
+        { key: 'dist', label: 'Distance', type: 'number', dimension: 'distance', unit: 'm', scale: 3, required: true },
+        { key: 'laps', label: 'Laps', type: 'number', scale: 0 },
+      ],
+      rollups: [{ key: 'total', label: 'Total', expr: 'laps * dist', dimension: 'distance', unit: 'm' }],
+    })
+    const F = rides.value.fields
+    const e1 = entry(rides, { date: day(-5), fields: [{ key: 'route', text: 'Hill loop' }, { key: 'dist', value: 5230000 }, { key: 'laps', value: 2 }] })
+    const e2 = entry(rides, { date: day(-3), fields: [{ key: 'route', text: 'Long way' }, { key: 'dist', value: 10000000 }] })
+    const R = {
+      metric: { fig: '5.23', unit: 'km', typed: '5.23', best: '10.00 km' },
+      imperial: { fig: '3.25', unit: 'mi', typed: '3.25', best: '6.21 mi' },
+    }
+    for (const system of ['metric', 'imperial']) {
+      pin(system)
+      const r = R[system]
+      ok(dataset.fieldDisplay(F[1], e1.value.fields[1], rides) === `${r.fig} ${r.unit}`, `${system}: fieldDisplay reads ${r.unit}: ${dataset.fieldDisplay(F[1], e1.value.fields[1], rides)}`)
+      ok(dataset.fieldFigure(F[1], e1.value.fields[1], rides) === r.fig, `${system}: fieldFigure is bare`)
+      ok(dataset.fieldHead(F[1], rides) === `Distance (${r.unit})` && dataset.fieldKeyLine(F[1], rides) === `Distance (${r.unit}) *`, `${system}: the head and the label name the reader's unit`)
+      ok(dataset.rowLine(F, e1, { tracker: rides }) === `Hill loop · ${r.fig} ${r.unit} · 2`, `${system}: rowLine: ${dataset.rowLine(F, e1, { tracker: rides })}`)
+      ok(dataset.fieldDisplay(F[2], e1.value.fields[2], rides) === '2' && dataset.fieldHead(F[2], rides) === 'Laps', `${system}: a free-text column beside it as before`)
+      const d = dataset.rowToDraft(F, e1, { tracker: rides })
+      ok(same(d, { route: 'Hill loop', dist: r.typed, laps: '2' }), `${system}: rowToDraft in the reader's unit: ${JSON.stringify(d)}`)
+      ok(same(dataset.draftToFields(F, d, { tracker: rides, seed: e1 }), e1.value.fields), `${system}: saved unchanged, 5230 m stays 5230 m`)
+      ok(same(dataset.missingRequired(F, { route: 'x', dist: '' }, { tracker: rides }), [{ key: 'dist', label: 'Distance' }]) && same(dataset.missingRequired(F, d, { tracker: rides }), []), `${system}: missingRequired`)
+      ok(same(dataset.bestPerField(F, [e1, e2], rides), [`Distance ${r.best}`]), `${system}: bestPerField: ${dataset.bestPerField(F, [e1, e2], rides)}`)
+      const bn = dataset.bestByName(F, [e1, e2], { tracker: rides })
+      ok(bn.length === 2 && bn[0].startsWith(`Long way ${r.best} (`) && bn[1].startsWith(`Hill loop ${r.fig} ${r.unit} (`), `${system}: bestByName compares stored figures: ${JSON.stringify(bn)}`)
+    }
+    pin('imperial')
+    ok(dataset.draftToFields(F, { dist: '3.3' }, { tracker: rides, seed: e1 })[0].value === 5310835, 'imperial: a typed 3.3 mi stores 5310835 (mm)')
+    ok(dataset.draftToFields(F, { dist: '3.25' }, { tracker: rides })[0].value === 5230368, 'without the seed, 3.25 mi is 5230.368 m')
+    pin('metric')
+    ok(dataset.draftToFields(F, { dist: '5.23' }, { tracker: rides, seed: e1 })[0].value === 5230000, 'metric: 5.23 km')
+    // Without a tracker (or for a free-text column): exactly the old words.
+    ok(dataset.fieldDisplay(F[1], e1.value.fields[1]) === '5,230 m' && dataset.fieldHead(F[1]) === 'Distance (m)' && dataset.rowToDraft(F, e1).dist === '5230', 'no tracker, the record as it is')
+    ok(same(dataset.draftToFields(F, { dist: '5230' }), [{ key: 'dist', value: 5230000 }]), 'and typed in its own unit')
+    // The owner's pin: only the owner reads it.
+    const lifts = tracker('dataset', 'lifts', { name: 'Lifts', inputMethod: 'form', fields: [{ key: 'weight', label: 'Weight', type: 'number', dimension: 'mass', unit: 'g', scale: 1, unitOverride: 'lb' }] })
+    const lv = { key: 'weight', value: 800000 }
+    pin('metric', 'did:plc:test')
+    ok(dataset.fieldDisplay(lifts.value.fields[0], lv, lifts) === '176.4 lb' && dataset.fieldHead(lifts.value.fields[0], lifts) === 'Weight (lb)', 'the owner reads their pin')
+    pin('metric', 'did:plc:someone')
+    ok(dataset.fieldDisplay(lifts.value.fields[0], lv, lifts) === '80.0 kg', 'everyone else their own system (D-25)')
+    pin('imperial', 'did:plc:someone')
+    ok(dataset.fieldDisplay(lifts.value.fields[0], lv, lifts) === '176.4 lb', 'on either side')
+    U.setUnitsViewer({ did: null })
+    // The headline measure says how to print itself.
+    const hm = dataset.headlineMeasure(F, rides.value.rollups)
+    ok(hm.kind === 'rollup' && same(hm.opts, { field: { rollup: 'total' } }) && same(dataset.headlineMeasure(F, []).opts, { field: 'dist' }), 'headlineMeasure carries its figures opts')
+
+    // ---- quick picks and buildFields for a measured amount ----
+    const km = U.measureOfSpec({ dimension: 'distance' })
+    for (const unit of ['km', 'mi', 'm', 'yd']) {
+      const rows = draftM.deserializePresets([{ id: 'a', label: 'Easy', value: 5000000, op: 'set' }, { id: 'b', value: 1234567, op: 'add' }], 3, { measure: km, unit })
+      const back = draftM.serializePresets(rows, 3, { measure: km, unit })
+      ok(same(back.map((p) => p.value), [5000000, 1234567]) && back[0].label === 'Easy', `${unit}: picks read in the unit and come back to the same integer: ${JSON.stringify(rows.map((r) => r.value))}`)
+    }
+    ok(draftM.deserializePresets([{ value: 5000000 }], 3, { measure: km, unit: 'km' })[0].value === '5', 'a pick in km: "5"')
+    ok(same(draftM.serializePresets([{ id: 'x', value: '30' }], 1), [{ id: 'x', value: 300, op: 'set' }]), 'without a measure, as before')
+    const runDraft = (config, extra = {}) => ({ ...draftM.EMPTY_DRAFT, substrate: 'number', inputMethod: 'value', name: 'Run', config, ...extra })
+    const mc = { dimension: 'distance', unitPick: 'mi', unit: 'km', scale: 2, presets: [{ id: 'p', label: 'Easy', value: '3.1', op: 'set' }] }
+    const imp = draftM.buildFields(runDraft(mc), { now: NOW, system: 'imperial' })
+    ok(deq(imp, { name: 'Run', inputMethod: 'value', dimension: 'distance', unit: 'm', scale: 3, presets: [{ id: 'p', value: 4988966, op: 'set', label: 'Easy' }] }), `imperial, picked mi: no pin, picks in metres: ${JSON.stringify(imp)}`)
+    const met = draftM.buildFields(runDraft(mc), { now: NOW, system: 'metric' })
+    ok(met.unitOverride === 'mi' && met.unit === 'm' && met.scale === 3 && met.presets[0].value === 4988966, `metric, picked mi: pinned: ${JSON.stringify(met)}`)
+    const nopick = draftM.buildFields(runDraft({ dimension: 'distance', unitPick: 'kg', presets: [{ id: 'p', value: '5', op: 'set' }] }), { now: NOW, system: 'metric' })
+    ok(!('unitOverride' in nopick) && nopick.presets[0].value === 5000000, 'a pick that is not a unit of it falls back to the system\'s')
+    const conn = draftM.buildFields(runDraft(mc, { connection: { collection: 'app.bsky.feed.post', metric: 'count' } }), { now: NOW, system: 'metric' })
+    ok(!('dimension' in conn) && conn.unit === 'km' && conn.scale === 2, 'a connected draft never measures')
+    for (const im of ['counter', 'toggle', 'rating']) ok(!('dimension' in draftM.buildFields(runDraft(mc, { inputMethod: im }), { now: NOW })), `a ${im} never measures`)
+    const freeRun = draftM.buildFields(runDraft({ unit: ' km ', scale: '1', presets: [{ id: 'p', value: '3', op: 'set' }] }), { now: NOW })
+    ok(same(freeRun, { name: 'Run', inputMethod: 'value', unit: 'km', scale: 1, presets: [{ id: 'p', value: 30, op: 'set' }] }), 'a free-text amount as before')
+    const dsRec = draftM.buildFields(
+      { ...draftM.EMPTY_DRAFT, substrate: 'dataset', name: 'Lifts', config: { fields: [{ label: 'Reps', type: 'number' }, row({ dimension: 'mass', unitPick: 'kg' })], rollups: [{ label: 'Volume', expr: 'reps * weight' }] } },
+      { now: NOW, system: 'imperial' },
+    )
+    ok(deq(dsRec.fields[1], { key: 'weight', label: 'Weight', type: 'number', required: true, dimension: 'mass', unit: 'g', scale: 1, unitOverride: 'kg' }) && same(dsRec.rollups, [{ key: 'volume', expr: 'reps * weight', label: 'Volume', dimension: 'mass', unit: 'g' }]), `a form's measured column and its rollup: ${JSON.stringify(dsRec)}`)
+
+    // ---- the read-backs ----
+    pin('imperial')
+    const goalRun = runDraft({ dimension: 'distance', unitPick: 'mi' }, { goal: { type: 'reach', aggregation: 'sum', targetValue: 100000000 } })
+    ok(draftM.previewReading(goalRun) === '62.14 mi' && draftM.summaryLine(goalRun) === 'Run · mi · reach 62.14', `imperial read-backs: ${draftM.previewReading(goalRun)} / ${draftM.summaryLine(goalRun)}`)
+    ok(draftM.previewReading({ ...goalRun, config: { dimension: 'distance', unitPick: 'km' } }) === '100 km', 'in the pick')
+    const rbk = draftM.specReadBack({ ...goalRun, config: { ...goalRun.config, presets: [{ id: 'a', value: '3.1', op: 'set' }] } })
+    ok(rbk.find(([k]) => k === 'unit')[1] === 'mi · distance' && rbk.find(([k]) => k === 'quick picks')[1] === '3.1', `specReadBack: ${JSON.stringify(rbk)}`)
+    const lgoal = { ...draftM.EMPTY_DRAFT, substrate: 'dataset', name: 'Lifts', config: { fields: [{ label: 'Reps', type: 'number' }, row({ dimension: 'mass', unitPick: 'kg' })], rollups: [{ label: 'Volume', expr: 'reps * weight' }] }, goal: { type: 'reach', basis: 'rollup', key: 'volume', aggregation: 'sum', targetValue: 4535924 } }
+    ok(draftM.previewReading(lgoal) === '10,000 lb', `a measured rollup goal reads in the owner's unit: ${draftM.previewReading(lgoal)}`)
+    pin('metric')
+
+    // ---- a pasted spec carries the measure ----
+    const mrun = tracker('number', 'mrun', { name: 'Run', inputMethod: 'value', dimension: 'distance', unit: 'm', scale: 3, unitOverride: 'mi', presets: [{ id: 'a', label: 'Easy', value: 5000000, op: 'set' }], goal: { type: 'reach', basis: 'value', aggregation: 'sum', direction: 'increase', targetValue: 100000000 } })
+    const txt = spec.serializeSpec(mrun)
+    ok(/\nmeasures: distance\n/.test(txt) && /\nunit pin: mi\n/.test(txt) && /\npreset: Easy = 5000\n/.test(txt), `the spec names the measure, figures in the base unit:\n${txt}`)
+    const parsed = spec.parseSpec(txt)
+    ok(parsed.ok && parsed.errors.length === 0 && parsed.value.config.dimension === 'distance' && parsed.value.config.unitOverride === 'mi', `it parses back: ${JSON.stringify(parsed.errors)}`)
+    for (const system of ['metric', 'imperial']) {
+      const dd = draftM.draftFromSpec(parsed, { system })
+      ok(dd.config.dimension === 'distance' && dd.config.unitPick === 'mi' && !('unit' in dd.config), `${system}: a measured draft in the pin: ${JSON.stringify(dd.config)}`)
+      const rebuilt = draftM.buildFields(dd, { now: NOW, system })
+      const want = { name: 'Run', inputMethod: 'value', dimension: 'distance', unit: 'm', scale: 3, presets: [{ value: 5000000, op: 'set', label: 'Easy' }] }
+      if (system === 'metric') want.unitOverride = 'mi'
+      ok(deq({ ...rebuilt, presets: rebuilt.presets.map(({ id, ...p }) => p), goal: undefined, visibility: undefined }, { ...want, goal: undefined, visibility: undefined }) && rebuilt.goal.targetValue === 100000000, `${system}: and rebuilds the record: ${JSON.stringify(rebuilt)}`)
+    }
+    const mcolTxt = spec.serializeSpec(tracker('dataset', 'l', { name: 'Lifts', inputMethod: 'form', fields: [{ key: 'weight', label: 'Weight', type: 'number', dimension: 'mass', unit: 'g', scale: 1, unitOverride: 'lb' }] }))
+    ok(mcolTxt.includes('column: Weight - number g (1 dp) measures mass pin lb'), `a measured column's line: ${mcolTxt}`)
+    const mcol = spec.parseSpec(mcolTxt).value.config.fields[0]
+    ok(deq(mcol, { key: 'weight', label: 'Weight', type: 'number', unit: 'g', scale: 1, dimension: 'mass', unitOverride: 'lb' }), `and it parses back: ${JSON.stringify(mcol)}`)
+    const dsd = draftM.draftFromSpec(spec.parseSpec(mcolTxt), { system: 'metric' })
+    ok(dsd.config.fields[0].dimension === 'mass' && dsd.config.fields[0].unitPick === 'lb', 'a measured column comes back as a measured row')
+    const bad = spec.parseSpec('name: x\ninput: value\nmeasures: area\nunit pin: mi').errors
+    ok(bad.length === 2 && bad.every((e) => /^[A-Z]/.test(e) && noEmDash(e)), `an unknown measure is a sentence: ${JSON.stringify(bad)}`)
+    ok(spec.parseSpec('name: x\ninput: counter\nmeasures: distance').errors.length === 1 && !('dimension' in spec.parseSpec('name: x\ninput: counter\nmeasures: distance').value.config), 'only an amount measures')
+    ok(spec.parseSpec('name: x\ninput: value\nmeasures: weight\nunit: kg\ndecimals: 0\npreset: a = 5').value.config.presets[0].value === 50, 'a measure fixes the unit and decimals (weight: grams at 1 place)')
+    ok(spec.parseSpec('column: Feel - rating measures mass').errors.length === 1, 'a rating column never measures')
+    const connected = spec.parseSpec('name: x\ninput: value\nmeasures: distance\nunit: km\nconnection: app.bsky.feed.post count')
+    ok(connected.errors.length === 1 && !('dimension' in connected.value.config) && connected.value.config.unit === 'km', 'a connected one never measures')
+
+    // ---- presets: the explicit ones, on both systems ----
+    for (const system of ['metric', 'imperial']) {
+      pin(system)
+      const runF = draftM.presetFields(PRESETS['athlete-run'], { now: NOW })
+      ok(runF.dimension === 'distance' && runF.unit === 'm' && runF.scale === 3 && runF.goal.targetValue === 100000000 && !('unitOverride' in runF), `${system}: athlete-run: m at 3, 100 km stored in metres: ${JSON.stringify(runF)}`)
+      const rain = draftM.presetFields(PRESETS['farmer-rain'], { now: NOW })
+      ok(rain.dimension === 'length' && rain.unit === 'm' && rain.scale === 4 && (system === 'metric' ? rain.unitOverride === 'mm' : !('unitOverride' in rain)), `${system}: farmer-rain: millimetres pinned on metric only: ${JSON.stringify(rain)}`)
+      const harvest = draftM.presetFields(PRESETS['farmer-harvest'], { now: NOW })
+      ok(harvest.dimension === 'mass' && harvest.unit === 'g' && harvest.scale === 1 && harvest.goal.targetValue === 5000000 && harvest.name === 'Harvest 500 kg', `${system}: farmer-harvest: 500 kg in grams, its name as written`)
+      ok(draftM.presetFields(PRESETS['gardener-harvest'], { now: NOW }).dimension === 'mass', `${system}: gardener-harvest`)
+      const str = draftM.presetFields(PRESETS['athlete-strength'], { now: NOW })
+      const w = str.fields.find((f) => f.key === 'weight')
+      ok(deq(w, { key: 'weight', label: 'Weight', type: 'number', dimension: 'mass', unit: 'g', scale: 1 }), `${system}: athlete-strength's weight column: ${JSON.stringify(w)}`)
+      ok(same(str.rollups, [{ key: 'volume', expr: 'reps * weight', label: 'Volume', dimension: 'mass', unit: 'g' }]), `${system}: its volume is a weight`)
+      ok(str.goal.basis === 'rollup' && str.goal.targetValue === 10000000, `${system}: its 10,000 kg target in grams at scale 0: ${str.goal.targetValue}`)
+      const d = draftM.draftFromPreset(PRESETS['athlete-run'], { now: NOW })
+      ok(d.config.dimension === 'distance' && d.config.unitPick === (system === 'metric' ? 'km' : 'mi') && !('unit' in d.config), `${system}: athlete-run's draft is measured in the owner's unit`)
+      const ideaRun = draftM.draftFromPreset(IDEAS.find((i) => i.key === 'running').preset, { now: NOW })
+      const pickRows = ideaRun.config.presets
+      ok(same(pickRows.map((r) => r.label), ['5 km', '10 km']), `${system}: Running's labels stay as written`)
+      ok(system === 'metric' ? same(pickRows.map((r) => r.value), ['5', '10']) : Math.abs(Number(pickRows[0].value) - 3.10686) < 1e-4, `${system}: its picks read in the owner's unit: ${JSON.stringify(pickRows.map((r) => r.value))}`)
+      ok(same(draftM.buildFields(ideaRun, { now: NOW }).presets.map((p) => p.value), [5000000, 10000000]), `${system}: and store in metres`)
+      for (const id of ['gen-sleep', 'gen-steps', 'writer-words', 'athlete-rhr', 'cook-grocery', 'musician-minutes', 'music-artists']) {
+        ok(!('dimension' in draftM.presetFields(PRESETS[id], { now: NOW })), `${system}: ${id} keeps its own word`)
+      }
+    }
+    ok(presetPickedUnit(PRESETS['farmer-rain'], 'imperial') === 'in' && presetPickedUnit(PRESETS['athlete-run'], 'metric') === 'km' && presetPickedUnit(PRESETS['gen-sleep']) === null, 'presetPickedUnit')
+    ok(presetBaseStored(100, PRESETS['athlete-run']) === 100000000 && presetBaseStored(500, PRESETS['farmer-harvest']) === 5000000, 'presetBaseStored')
+  } finally {
+    U.setUnitsViewer({ system: null, did: null })
+  }
 })
 
 /* ==========================================================================
@@ -1811,6 +2116,75 @@ if (esbuild) {
       const counted = H.renderHook(() => H.useConnectionEditor(posts, { entryCount: 12 }))
       counted.render()
       ok(counted.result.locked && !counted.result.shapes, 'counted days fix the source')
+
+      // Metrics (D-26, P8.2): connecting a measured amount re-writes a target
+      // on the amount out of the base unit, as it does the main goal's; a
+      // count's target is days and stays. On a device in the UK (metric).
+      const nav = Object.getOwnPropertyDescriptor(globalThis, 'navigator')
+      Object.defineProperty(globalThis, 'navigator', { value: { onLine: true, language: 'en-GB' }, configurable: true, writable: true })
+      try {
+        const longest = { key: 'longest-day', label: 'Longest day', basis: 'value', aggregation: 'max', period: 'all', goal: { type: 'reach', targetValue: 10000000, direction: 'increase' } }
+        const daysLogged = { key: 'days-logged', label: 'Days logged', basis: 'count', aggregation: 'count', period: 'month', goal: { type: 'reach', targetValue: 20, direction: 'increase' } }
+        const measuredRun = (extra = {}) =>
+          tracker('number', `mrun${++tid}`, {
+            name: 'Run',
+            inputMethod: 'value',
+            dimension: 'distance',
+            unit: 'm',
+            scale: 3,
+            goal: { type: 'reach', basis: 'value', aggregation: 'sum', direction: 'increase', targetValue: 20000000, cadence: { frequency: 'weekly' } },
+            ...extra,
+          })
+        // Connect it with the fewest steps: a source, then Save.
+        const connectIt = async (t) => {
+          reset()
+          const saved = []
+          const c = H.renderHook(() => H.useConnectionEditor(t, { onSaved: (conn, f) => saved.push([conn, f]) }))
+          c.render()
+          c.result.begin()
+          c.result.pickSource('app.bsky.feed.post')
+          c.render()
+          const done = await c.result.save()
+          const up = callsOf('updateTracker')[0]
+          return { done, patch: up?.[2] || null, fields: saved[0]?.[1] || null }
+        }
+
+        const withMetrics = measuredRun({ metrics: [longest, daysLogged] })
+        const m = await connectIt(withMetrics)
+        ok(m.done && m.patch && m.patch.scale === 0 && m.patch.goal?.targetValue === 20, `connected at whole numbers, the main goal's 20 km reads 20: ${JSON.stringify(m.patch?.goal)}`)
+        const [l, d] = m.patch?.metrics || []
+        ok(l?.goal?.targetValue === 10, `Longest day's at least 10 km reads 10 at the new scale: ${JSON.stringify(l)}`)
+        ok(deq({ ...l, goal: { ...l?.goal, targetValue: 10000000 } }, longest), 'only its target moves: the key, name, basis, how, over and direction stay')
+        ok(d === daysLogged && d.goal.targetValue === 20, `Days logged's 20 days stay as stored: ${JSON.stringify(d)}`)
+        ok(Array.isArray(m.fields?.metrics) && deq(m.fields.metrics, m.patch.metrics) && m.fields.goal?.targetValue === 20, 'onSaved hears the metrics written (fields.metrics), for the settings draft and its baseline')
+        ok(withMetrics.value.metrics[0].goal.targetValue === 10000000, 'the stored tracker it was given is not mutated')
+
+        // The amount counted (How 'count') is a whole number of days at
+        // scale 0, as Days logged is: connecting never reads it as metres.
+        const runsMonth = { key: 'runs', label: 'Days run this month', basis: 'value', aggregation: 'count', period: 'month', goal: { type: 'reach', targetValue: 12, direction: 'increase' } }
+        const counted = await connectIt(measuredRun({ metrics: [longest, runsMonth] }))
+        const [, rm] = counted.patch?.metrics || []
+        ok(counted.done && rm === runsMonth && rm.goal.targetValue === 12, `the amount counted: its 12 days stay 12 (${JSON.stringify(rm)})`)
+        const onlyCounted = await connectIt(measuredRun({ metrics: [runsMonth] }))
+        ok(onlyCounted.done && !('metrics' in (onlyCounted.patch || {})) && !('metrics' in (onlyCounted.fields || {})), 'with nothing else to move, no metrics are written')
+
+        // The owner's pin is the figure they read: miles. The metric follows
+        // the very `read` the main goal does (the same stored target, the same figure).
+        const pinned = await connectIt(measuredRun({ unitOverride: 'mi', goal: { type: 'reach', basis: 'value', aggregation: 'sum', direction: 'increase', targetValue: 10000000, cadence: { frequency: 'weekly' } }, metrics: [longest] }))
+        ok(pinned.patch?.metrics?.[0]?.goal?.targetValue === pinned.patch?.goal?.targetValue && pinned.patch.goal.targetValue === 6, `pinned to miles, 10 km reads 6 for both: ${JSON.stringify([pinned.patch?.goal?.targetValue, pinned.patch?.metrics?.[0]?.goal])}`)
+
+        // Nothing to re-write, nothing written: no metrics key in the patch or in fields.
+        const bare = await connectIt(measuredRun())
+        ok(bare.patch && !('metrics' in bare.patch) && bare.fields && !('metrics' in bare.fields), 'a tracker without metrics writes no metrics key')
+        const countsOnly = await connectIt(measuredRun({ metrics: [daysLogged, { ...longest, goal: undefined }] }))
+        ok(countsOnly.patch && !('metrics' in countsOnly.patch) && !('metrics' in countsOnly.fields), 'a count target and an amount without a target: nothing re-written, no metrics key')
+        // A free-text amount has no base unit: its goal and its metrics stay as they are.
+        const free = await connectIt(tracker('number', `free${++tid}`, { name: 'Pages', inputMethod: 'value', unit: 'pages', scale: 0, metrics: [{ ...longest, goal: { type: 'reach', targetValue: 40, direction: 'increase' } }] }))
+        ok(free.patch && !('metrics' in free.patch) && !('goal' in free.patch) && !('metrics' in free.fields), `a free-text amount re-writes neither: ${JSON.stringify(free.patch)}`)
+      } finally {
+        if (nav) Object.defineProperty(globalThis, 'navigator', nav)
+        else delete globalThis.navigator
+      }
     })
 
     await groupAsync('hooks · useTrackerDraft', async () => {
@@ -1921,6 +2295,353 @@ if (esbuild) {
     })
   }
 } else console.log('hooks  (skipped: esbuild is not installed)')
+
+/* ==========================================================================
+   Workouts in the store (D-28, P8.5): the store itself, bundled with its
+   outbox, toasts and spaces stubbed, against a fake PDS that holds nothing.
+   A workout stays a workout through every copy, clone and update:
+   joinChallengeByClone makes one from a workout template (its sport, its
+   sport's default metrics, no totals, no pins, no column visibility);
+   Duplicate (copyTracker) and createTracker (every seed) keep entryMode,
+   sport and metrics through cleanMeasure and cleanFieldPrivacy; an update
+   never changes a form's entryMode. And a workout's XP is a form's: per
+   active day.
+   ========================================================================== */
+
+group('workouts · XP per active day, as a form (D-28)', () => {
+  const rows = (t) => [
+    entry(t, { date: day(-2), fields: [{ key: 'distance', value: 10200000 }, { key: 'moving', value: 3130 }] }),
+    entry(t, { date: day(-2), fields: [{ key: 'distance', value: 5000000 }] }),
+    entry(t, { date: day(-1), fields: [{ key: 'distance', value: 8000000 }] }),
+    entry(t, { date: day(-1), backfill: true, fields: [{ key: 'distance', value: 1000 }] }),
+  ]
+  const wk = tracker('dataset', 'xpwk', { name: 'Running', inputMethod: 'form', entryMode: 'workout', sport: 'run', fields: workoutColumns('run'), metrics: defaultMetrics('run') })
+  const form = tracker('dataset', 'xpform', { name: 'Log', inputMethod: 'form', fields: workoutColumns('run') })
+  const lw = deriveLeveling({ trackers: [wk], entriesByTracker: { [wk.uri]: rows(wk) } })
+  const lf = deriveLeveling({ trackers: [form], entriesByTracker: { [form.uri]: rows(form) } })
+  ok(lw.stats.entries === 2 && lw.stats.activeDays === 2, `a workout's four rows over two days (one backfilled) score two days: ${JSON.stringify({ entries: lw.stats.entries, days: lw.stats.activeDays })}`)
+  ok(lw.xp === lf.xp && same(lw.sources, lf.sources), `the same XP as a plain form's (${lw.xp} and ${lf.xp})`)
+})
+
+if (esbuild) {
+  const OUTBOX_STUB = `
+const ops = (globalThis.__wkOps = new Map())
+export const opKey = (did, collection, rkey, space = null) => (space ? did + '::' + space + '::' + collection + '::' + rkey : did + '::' + collection + '::' + rkey)
+export async function addOp(op) { ops.set(op.key, op) }
+export async function addOps(list) { for (const op of list) ops.set(op.key, op) }
+export async function deleteOp(key) { ops.delete(key) }
+export async function deleteOpIf(key, op) { if (ops.get(key)?.id === op.id) ops.delete(key) }
+export async function getOps(did) { return [...ops.values()].filter((o) => o.did === did).sort((a, b) => a.ts - b.ts) }
+export async function getOp(key) { return ops.get(key) }
+export async function countOps(did) { return (await getOps(did)).length }
+`
+  const TOAST_STUB = `
+const T = (globalThis.__wkToasts = [])
+let n = 0
+export function pushToast(message, type = 'info') { const id = ++n; T.push({ id, message, type }); return id }
+export function dismissToast(id) { const i = T.findIndex((t) => t.id === id); if (i >= 0) T.splice(i, 1) }
+export function toastShowing(id) { return T.some((t) => t.id === id) }
+export const useToasts = () => T
+`
+  const SPACES_STUB = `
+export function getSpaceState() { return { status: 'unsupported', supported: false, reason: 'pds', personal: null, groups: [] } }
+export function allSpaceUris() { return [] }
+export function subscribeSpaces() { return () => {} }
+`
+  let store = null
+  try {
+    const custom = { 'src/state/outbox.js': OUTBOX_STUB, 'src/state/toastStore.js': TOAST_STUB, 'src/state/spaceStore.js': SPACES_STUB }
+    const customAbs = Object.fromEntries(Object.entries(custom).map(([k, v]) => [path.join(ROOT, k), v]))
+    const out = await esbuild.build({
+      stdin: { contents: "export * from './trackerStore.js'", loader: 'js', resolveDir: path.join(ROOT, 'src/state'), sourcefile: 'check-workouts-store.js' },
+      bundle: true,
+      write: false,
+      format: 'esm',
+      platform: 'node',
+      logLevel: 'silent',
+      define: { 'import.meta.env': '{}', 'process.env.NODE_ENV': '"production"' },
+      plugins: [
+        {
+          name: 'store-stubs',
+          setup(build) {
+            build.onResolve({ filter: /^\./ }, async (args) => {
+              if (args.pluginData?.skip) return undefined
+              const r = await build.resolve(args.path, { resolveDir: args.resolveDir, kind: args.kind, importer: args.importer, pluginData: { skip: true } })
+              return customAbs[r.path] != null ? { path: r.path, namespace: 'custom' } : r
+            })
+            build.onLoad({ filter: /.*/, namespace: 'custom' }, (a) => ({ contents: customAbs[a.path], loader: 'js', resolveDir: path.dirname(a.path) }))
+          },
+        },
+      ],
+    })
+    store = await import(`data:text/javascript;base64,${Buffer.from(out.outputFiles[0].text).toString('base64')}`)
+  } catch (e) {
+    ok(false, `the store bundle for the workout cases (${String(e?.message || e).replace(/data:text\S+/g, '<bundle>').slice(0, 400)})`)
+  }
+
+  if (store) {
+    await groupAsync('workouts · the store keeps a workout a workout (D-28)', async () => {
+      const ME = 'did:plc:wkme'
+      const notFound = async () => {
+        throw Object.assign(new Error('RecordNotFound'), { status: 400, code: 'RecordNotFound' })
+      }
+      const agent = {
+        com: {
+          atproto: {
+            repo: {
+              listRecords: async () => ({ data: { records: [] } }),
+              getRecord: notFound,
+              describeRepo: async () => ({ data: { collections: [] } }),
+              putRecord: async () => ({ data: {} }),
+              createRecord: async () => ({ data: {} }),
+              deleteRecord: async () => ({ data: {} }),
+            },
+          },
+        },
+      }
+      const saved = {}
+      for (const k of ['navigator', 'localStorage']) saved[k] = Object.getOwnPropertyDescriptor(globalThis, k)
+      const put = (k, v) => Object.defineProperty(globalThis, k, { value: v, configurable: true, writable: true })
+      const net = { onLine: true }
+      put('navigator', net)
+      const mem = new Map()
+      put('localStorage', { getItem: (k) => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, String(v)), removeItem: (k) => mem.delete(k) })
+      const ops = globalThis.__wkOps
+      const S = () => store.getTrackerState()
+      const until = async (fn, ms = 3000) => {
+        const t0 = Date.now()
+        while (!fn()) {
+          if (Date.now() - t0 > ms) return false
+          await new Promise((r) => setTimeout(r, 20))
+        }
+        return true
+      }
+      // What the outbox would send for a record (the op's record, as written).
+      const sentFor = (t) => [...ops.values()].find((o) => o.type !== 'delete' && o.collection === C.dataset && o.rkey === t.rkey)?.record || null
+      const keysOf = (o) => Object.keys(o || {})
+      try {
+        store.resetTrackers()
+        store.initTrackers(agent, ME, 'wk.test')
+        ok(await until(() => S().settledAt), 'the store loads against the empty PDS')
+        net.onLine = false
+
+        // ---- joinChallengeByClone: a run workout template makes a run workout
+        const owned = workoutColumns('run').map((f) => (f.key === 'distance' ? { ...f, unitOverride: 'mi' } : f.key === 'hr' ? { ...f, visibility: 'private' } : f))
+        const mine = tracker('dataset', 'src', { name: 'Running', icon: '🏃', inputMethod: 'form', entryMode: 'workout', sport: 'run', fields: owned, metrics: defaultMetrics('run') })
+        const tpl = buildTemplate({ tracker: mine })
+        const challenge = (template, extra = {}) => ({
+          uri: 'at://did:plc:mira/to.atpota.tracker.challenge/' + rk(),
+          value: { name: 'Autumn miles', substrate: 'dataset', visibility: 'public', goal: { type: 'reach', basis: 'field', key: 'distance', aggregation: 'sum', targetValue: 100000000 }, template, ...extra },
+        })
+        const ch = challenge(tpl)
+        const made = await store.joinChallengeByClone(ch, 'Alex')
+        const clone = S().trackers.find((t) => t.uri === made?.uri) || made
+        const cv = clone?.value || {}
+        ok(clone?.substrate === 'dataset' && cv.entryMode === 'workout' && cv.sport === 'run', `the clone is a run workout: ${JSON.stringify({ substrate: clone?.substrate, entryMode: cv.entryMode, sport: cv.sport })}`)
+        ok(same(cv.metrics, defaultMetrics('run')), `with its sport's default metrics: ${JSON.stringify(cv.metrics?.map((m) => m.key))}`)
+        ok(!('rollups' in cv) && same(cv.fields, workoutColumns('run')), `its columns as the sport's, no totals: ${JSON.stringify(cv.fields)}`)
+        ok(cv.fields.every((f) => !('unitOverride' in f) && !('visibility' in f)), 'no pin and no column visibility (the owner’s, never the joiner’s)')
+        ok(same(keysOf(cv).slice(0, 9), ['$type', 'name', 'visibility', 'icon', 'inputMethod', 'entryMode', 'sport', 'fields', 'metrics']) && cv.icon === '🏃', `the mode and sport after the input method: ${JSON.stringify(keysOf(cv))}`)
+        ok(cv.visibility === 'public' && same(cv.goal, ch.value.goal) && cv.source?.uri === ch.uri, 'public, with the challenge’s goal and a backlink to it')
+        const sent = sentFor(clone)
+        ok(sent && sent.entryMode === 'workout' && sent.sport === 'run' && same(sent.metrics, defaultMetrics('run')) && !('rollups' in sent), 'and that is what the outbox sends')
+        ok(S().participations.some((pp) => pp.value?.challenge === ch.uri && pp.value?.tracker === clone.uri && pp.value?.joinedVia === 'clone'), 'joined with the clone')
+
+        // An older template carrying a pin, a visibility and totals: none of them reach the clone.
+        const dirty = { ...tpl, sport: 'swim', fields: workoutColumns('swim').map((f) => (f.key === 'distance' ? { ...f, unitOverride: 'yd', visibility: 'private' } : f)), rollups: [{ key: 'x', label: 'X', expr: 'distance * 2' }] }
+        const sw = (await store.joinChallengeByClone(challenge(dirty), 'Alex'))?.value || {}
+        ok(sw.sport === 'swim' && same(sw.metrics, defaultMetrics('swim')) && !('rollups' in sw) && same(sw.fields, workoutColumns('swim')), `a swim template: a swim, its metrics, no totals, no pin, no visibility: ${JSON.stringify(sw.fields)}`)
+        const kayak = (await store.joinChallengeByClone(challenge({ ...tpl, sport: 'kayak' }), 'Alex'))?.value || {}
+        ok(kayak.entryMode === 'workout' && !('sport' in kayak) && same(kayak.metrics, defaultMetrics(null)), `a sport this app doesn't know: a workout without one, the fallback's metrics (${JSON.stringify(kayak.metrics?.map((m) => m.key))})`)
+        // A template with some columns off: a default over a column it lacks would start broken, so it is left out.
+        const cloneOf = async (sport, keys) => {
+          const src = tracker('dataset', 'tpl' + sport, { name: 'Mine', inputMethod: 'form', entryMode: 'workout', sport, fields: workoutColumns(sport, keys), metrics: defaultMetrics(sport) })
+          const made = await store.joinChallengeByClone(challenge(templateFromTracker(src), { goal: { type: 'reach', basis: 'count' } }), 'Alex')
+          return S().trackers.find((t) => t.uri === made?.uri) || made
+        }
+        const swimDist = await cloneOf('swim', ['distance'])
+        const swimKeys = (swimDist?.value?.metrics || []).map((m) => m.label)
+        ok(same(swimKeys, ['This week’s distance', 'Longest swim', 'Swims this week']), `a swim with only distance: no Pace this month (${JSON.stringify(swimKeys)})`)
+        const rowTime = await cloneOf('row', ['moving', 'hr'])
+        const rowKeys = (rowTime?.value?.metrics || []).map((m) => m.label)
+        ok(same(rowKeys, ['Rows this week']), `a row with moving time and heart rate, no distance: only Rows this week (${JSON.stringify(rowKeys)})`)
+        const runAll = await cloneOf('run', null)
+        ok(same(runAll?.value?.metrics, defaultMetrics('run')), 'a run with every default column: all four defaults, as before')
+        for (const c of [swimDist, rowTime, runAll]) {
+          for (const m of c?.value?.metrics || []) ok(!isBrokenMetric(c, m), `${c.value.sport}: ${m.label} computes on the clone (never broken)`)
+        }
+        ok(same(sentFor(rowTime)?.metrics, rowTime?.value?.metrics), 'and the outbox sends the metrics it kept')
+        // Anything else clones as it always did: no mode, no sport, no metrics.
+        const formTpl = { inputMethod: 'form', fields: [{ key: 'reps', label: 'Reps', type: 'number' }], rollups: [{ key: 'vol', label: 'Volume', expr: 'reps * 2' }] }
+        const plain = (await store.joinChallengeByClone(challenge(formTpl, { goal: { type: 'reach', basis: 'count' } }), 'Alex'))?.value || {}
+        ok(!('entryMode' in plain) && !('sport' in plain) && !('metrics' in plain) && same(plain.rollups, formTpl.rollups), 'a plain form’s clone: its totals, no mode, no sport, no metrics')
+        const numberTpl = (await store.joinChallengeByClone(challenge({ inputMethod: 'value', entryMode: 'workout', sport: 'run' }, { substrate: 'number', goal: { type: 'reach', aggregation: 'sum' } }), 'Alex'))?.value || {}
+        ok(!('entryMode' in numberTpl) && !('sport' in numberTpl) && !('metrics' in numberTpl), 'a number challenge never clones a workout, whatever its template says')
+
+        // ---- createTracker (every seed: a preset's fields) and copyTracker (Duplicate)
+        for (const sport of ['run', 'ride', 'swim', 'walk', 'hike', 'row']) {
+          const fields = buildPresetFields(PRESETS[`workout-${sport}`])
+          const made = await store.createTracker('dataset', fields)
+          const v = made.value
+          ok(v.entryMode === 'workout' && v.sport === sport && same(v.metrics, fields.metrics) && same(v.fields, fields.fields), `createTracker keeps a ${sport} workout's mode, sport, metrics and columns`)
+          ok(same(sentFor(made)?.fields, fields.fields), `…and the outbox sends its columns as built (${sport})`)
+        }
+        const original = await store.createTracker('dataset', { name: 'Running', inputMethod: 'form', entryMode: 'workout', sport: 'run', fields: owned, metrics: defaultMetrics('run'), visibility: 'public' })
+        ok(original.value.fields.find((f) => f.key === 'distance').unitOverride === 'mi' && original.value.fields.find((f) => f.key === 'hr').visibility === 'private', 'the owner’s pin and a private column survive the backstops')
+        const dup = await store.copyTracker('dataset', { ...original.value, name: 'Running copy' })
+        ok(dup.value.entryMode === 'workout' && dup.value.sport === 'run' && same(dup.value.metrics, defaultMetrics('run')) && same(dup.value.fields, original.value.fields), 'Duplicate keeps the mode, the sport, the metrics and the columns as they are (the pin and the visibility too)')
+
+        // ---- updateTracker: a form's entryMode is fixed at create; its sport isn't
+        await store.updateTracker(original, { entryMode: 'generic', name: 'Runs' })
+        let cur = S().trackers.find((t) => t.uri === original.uri).value
+        ok(cur.entryMode === 'workout' && cur.name === 'Runs', 'an update never makes a workout a plain form (the rest of it lands)')
+        await store.updateTracker(original, { entryMode: undefined })
+        cur = S().trackers.find((t) => t.uri === original.uri).value
+        ok(cur.entryMode === 'workout' && sentFor(original)?.entryMode === 'workout', 'nor drops its mode')
+        await store.updateTracker(original, { sport: 'ride', metrics: defaultMetrics('ride') })
+        cur = S().trackers.find((t) => t.uri === original.uri).value
+        ok(cur.sport === 'ride' && same(cur.metrics, defaultMetrics('ride')) && cur.entryMode === 'workout', 'the sport may change (Details), its stored figures untouched')
+        const form = await store.createTracker('dataset', { name: 'Lifts', inputMethod: 'form', fields: [{ key: 'reps', label: 'Reps', type: 'number' }], visibility: 'public' })
+        await store.updateTracker(form, { entryMode: 'workout', sport: 'run' })
+        cur = S().trackers.find((t) => t.uri === form.uri).value
+        ok(!('entryMode' in cur) && !('entryMode' in (sentFor(form) || {})), 'nor makes a plain form a workout')
+        const before = JSON.stringify(S().trackers.find((t) => t.uri === form.uri).value)
+        await store.updateTracker(form, { name: 'Lifts' })
+        const after = S().trackers.find((t) => t.uri === form.uri).value
+        ok(JSON.stringify({ ...after, updatedAt: null }) === JSON.stringify({ ...JSON.parse(before), updatedAt: null }), 'an update that says nothing of the mode writes the record as before')
+      } finally {
+        store.resetTrackers()
+        for (const [k, d] of Object.entries(saved)) {
+          if (d) Object.defineProperty(globalThis, k, d)
+          else delete globalThis[k]
+        }
+      }
+    })
+
+    /* Routes (D-28, P8.6): a workout's `routes` setting is kept only on a
+       workout outside a space, as exactly { visibility } (workout.js#cleanRoutes,
+       run by createTracker and, after the entryMode lock, updateTracker).
+       Duplicate keeps it; a challenge's template, and so its clone, never
+       carries it; turning routes off leaves no `routes` key at all; a
+       workout without routes writes what it always did. */
+    await groupAsync('routes · the store keeps routes only on a workout (D-28)', async () => {
+      const ME = 'did:plc:rtme'
+      const PERS = `at://${ME}/space/to.atpota.tracker.personal/self`
+      const notFound = async () => {
+        throw Object.assign(new Error('RecordNotFound'), { status: 400, code: 'RecordNotFound' })
+      }
+      const agent = { com: { atproto: { repo: { listRecords: async () => ({ data: { records: [] } }), getRecord: notFound, describeRepo: async () => ({ data: { collections: [] } }), putRecord: async () => ({ data: {} }), createRecord: async () => ({ data: {} }), deleteRecord: async () => ({ data: {} }) } } } }
+      const saved = {}
+      for (const k of ['navigator', 'localStorage']) saved[k] = Object.getOwnPropertyDescriptor(globalThis, k)
+      const put = (k, v) => Object.defineProperty(globalThis, k, { value: v, configurable: true, writable: true })
+      const net = { onLine: true }
+      put('navigator', net)
+      const mem = new Map()
+      put('localStorage', { getItem: (k) => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, String(v)), removeItem: (k) => mem.delete(k) })
+      const ops = globalThis.__wkOps
+      const S = () => store.getTrackerState()
+      const until = async (fn, ms = 3000) => {
+        const t0 = Date.now()
+        while (!fn()) {
+          if (Date.now() - t0 > ms) return false
+          await new Promise((r) => setTimeout(r, 20))
+        }
+        return true
+      }
+      const opFor = (t, collection = C.dataset) => [...ops.values()].find((o) => o.type !== 'delete' && o.collection === collection && o.rkey === t.rkey) || null
+      const sentFor = (t, collection) => opFor(t, collection)?.record || null
+      const valueOf = (t) => S().trackers.find((x) => x.uri === t.uri)?.value || null
+      const workout = (extra = {}) => ({ name: 'Running', inputMethod: 'form', entryMode: 'workout', sport: 'run', fields: workoutColumns('run'), metrics: defaultMetrics('run'), visibility: 'public', ...extra })
+      try {
+        store.resetTrackers()
+        store.initTrackers(agent, ME, 'rt.test')
+        ok(await until(() => S().settledAt), 'the store loads against the empty PDS')
+        net.onLine = false
+
+        // ---- createTracker: kept on a workout, as exactly { visibility }
+        const pub = await store.createTracker('dataset', workout({ routes: { visibility: 'public' } }))
+        ok(same(pub.value.routes, { visibility: 'public' }) && same(sentFor(pub)?.routes, { visibility: 'public' }), `a workout keeps Public routes, and the outbox sends them: ${JSON.stringify(sentFor(pub)?.routes)}`)
+        const priv = await store.createTracker('dataset', workout({ name: 'Cycling', sport: 'ride', fields: workoutColumns('ride'), routes: { visibility: 'private' } }))
+        ok(same(priv.value.routes, { visibility: 'private' }), 'and A private space')
+        const extra = await store.createTracker('dataset', workout({ routes: { visibility: 'public', trimmed: 900, points: [1, 2] } }))
+        ok(same(extra.value.routes, { visibility: 'public' }), `anything beside the visibility goes: ${JSON.stringify(extra.value.routes)}`)
+        const keysOf = (o) => Object.keys(o || {})
+        ok(keysOf(pub.value).indexOf('routes') === keysOf(pub.value).indexOf('visibility') + 1, `kept where the caller put it: ${JSON.stringify(keysOf(pub.value))}`)
+
+        // ---- …and dropped everywhere else
+        const dropped = [
+          ['a plain form', 'dataset', { name: 'Lifts', inputMethod: 'form', fields: [{ key: 'reps', label: 'Reps', type: 'number' }], visibility: 'public', routes: { visibility: 'public' } }, {}],
+          ['a number tracker', 'number', { name: 'Steps', inputMethod: 'value', visibility: 'public', routes: { visibility: 'public' } }, {}],
+          ['a time tracker', 'time', { name: 'Focus', inputMethod: 'clock', visibility: 'public', routes: { visibility: 'private' } }, {}],
+          ['a workout in a space', 'dataset', workout({ routes: { visibility: 'private' } }), { space: PERS }],
+          ['an unknown visibility', 'dataset', workout({ routes: { visibility: 'friends' } }), {}],
+          ['a routes that isn’t an object', 'dataset', workout({ routes: 'public' }), {}],
+          ['an undefined routes key', 'dataset', workout({ routes: undefined }), {}],
+        ]
+        for (const [what, substrate, fields, opts] of dropped) {
+          const t = await store.createTracker(substrate, fields, opts)
+          const sent = sentFor(t, C[substrate])
+          ok(t && !('routes' in t.value) && sent && !('routes' in sent), `no routes on ${what}: ${JSON.stringify({ state: t?.value?.routes, sent: sent?.routes })}`)
+        }
+
+        // ---- a workout without routes writes the record it always did
+        const fields = buildPresetFields(PRESETS['workout-run'])
+        const plainWk = await store.createTracker('dataset', { ...fields, visibility: 'public' })
+        const expected = { $type: C.dataset, ...fields, visibility: 'public', createdAt: null, updatedAt: null }
+        ok(same({ ...sentFor(plainWk), createdAt: null, updatedAt: null }, expected), `a workout without routes: the record as built, nothing added: ${JSON.stringify(keysOf(sentFor(plainWk)))}`)
+        ok(!('routes' in plainWk.value), 'no routes key')
+
+        // ---- Duplicate keeps it; a copy into a space drops it
+        const dup = await store.copyTracker('dataset', { ...pub.value, name: 'Running copy' })
+        ok(same(dup.value.routes, { visibility: 'public' }) && same(sentFor(dup)?.routes, { visibility: 'public' }), 'Duplicate keeps Public routes')
+        const dupPriv = await store.copyTracker('dataset', { ...priv.value, name: 'Cycling copy' })
+        ok(same(dupPriv.value.routes, { visibility: 'private' }), 'and private ones')
+        const own = await store.copyTracker('dataset', { ...pub.value, name: 'Running copy' }, { uri: pub.uri, did: ME })
+        ok(same(own.value.routes, { visibility: 'public' }), 'a copy naming your own tracker keeps them')
+        const theirs = await store.copyTracker('dataset', { ...pub.value, name: 'Running' }, { uri: 'at://did:plc:mira/to.atpota.tracker.dataset/run', did: 'did:plc:mira' }, { visibility: 'public' })
+        ok(!('routes' in theirs.value) && !('routes' in (sentFor(theirs) || {})) && theirs.value.entryMode === 'workout', 'Track this too (someone else’s workout): a workout with routes off')
+        const intoSpace = await store.copyTracker('dataset', { ...priv.value, name: 'Cycling copy' }, undefined, { space: PERS })
+        ok(!('routes' in intoSpace.value) && !('routes' in (sentFor(intoSpace) || {})), 'a copy kept in a space has none (routes aren’t offered there)')
+
+        // ---- a challenge's template, and its clone, carry none
+        const tpl = buildTemplate({ tracker: pub })
+        ok(!('routes' in tpl), `the template has no routes: ${JSON.stringify(Object.keys(tpl))}`)
+        const ch = { uri: 'at://did:plc:mira/to.atpota.tracker.challenge/' + rk(), value: { name: 'Autumn miles', substrate: 'dataset', visibility: 'public', goal: { type: 'reach', basis: 'field', key: 'distance', aggregation: 'sum', targetValue: 100000000 }, template: tpl } }
+        const clone = await store.joinChallengeByClone(ch, 'Alex')
+        ok(clone && !('routes' in (valueOf(clone) || {})) && !('routes' in (sentFor(clone) || {})), 'the clone keeps no routes (off for the joiner)')
+        // An older template that says routes: the clone's whitelist never takes it.
+        const dirty = await store.joinChallengeByClone({ ...ch, uri: 'at://did:plc:mira/to.atpota.tracker.challenge/' + rk(), value: { ...ch.value, template: { ...tpl, routes: { visibility: 'public' } } } }, 'Alex')
+        ok(dirty && !('routes' in (valueOf(dirty) || {})), 'nor from a template that names them')
+
+        // ---- updateTracker: on, moved, off (no key), never on a plain form
+        const wk = await store.createTracker('dataset', workout({ name: 'Walks', sport: 'walk', fields: workoutColumns('walk') }))
+        await store.updateTracker(wk, { routes: { visibility: 'public' } })
+        ok(same(valueOf(wk).routes, { visibility: 'public' }) && same(sentFor(wk)?.routes, { visibility: 'public' }), 'turned on: Public')
+        await store.updateTracker(wk, { routes: { visibility: 'private', extra: 1 } })
+        ok(same(valueOf(wk).routes, { visibility: 'private' }) && same(sentFor(wk)?.routes, { visibility: 'private' }), 'moved: exactly { visibility }')
+        await store.updateTracker(wk, { routes: undefined })
+        const offOp = opFor(wk)
+        ok(!('routes' in valueOf(wk)) && offOp && !('routes' in offOp.record), `turned off: no routes key in the store or the op (never undefined): ${JSON.stringify(Object.keys(offOp?.record || {}))}`)
+        await store.updateTracker(wk, { routes: { visibility: 'secret' } })
+        ok(!('routes' in valueOf(wk)), 'an unknown visibility: off')
+        await store.updateTracker(wk, { name: 'Walking', entryMode: 'generic', routes: { visibility: 'public' } })
+        ok(valueOf(wk).entryMode === 'workout' && same(valueOf(wk).routes, { visibility: 'public' }), 'the entryMode lock holds, then routes are cleaned against it')
+        const lifts = await store.createTracker('dataset', { name: 'Lifts', inputMethod: 'form', fields: [{ key: 'reps', label: 'Reps', type: 'number' }], visibility: 'public' })
+        await store.updateTracker(lifts, { entryMode: 'workout', routes: { visibility: 'public' } })
+        ok(!('routes' in valueOf(lifts)) && !('entryMode' in valueOf(lifts)) && !('routes' in (sentFor(lifts) || {})), 'a plain form never gains routes, even with an entryMode in the same update')
+        const beforeOff = JSON.stringify({ ...valueOf(plainWk), updatedAt: null })
+        await store.updateTracker(plainWk, { name: plainWk.value.name })
+        ok(JSON.stringify({ ...valueOf(plainWk), updatedAt: null }) === beforeOff, 'an update of a workout without routes writes the record as before')
+      } finally {
+        store.resetTrackers()
+        for (const [k, d] of Object.entries(saved)) {
+          if (d) Object.defineProperty(globalThis, k, d)
+          else delete globalThis[k]
+        }
+      }
+    })
+  }
+} else console.log('workouts · the store  (skipped: esbuild is not installed)')
 
 console.log(`\n${checks - failures} of ${checks} checks passed`)
 if (failures) {

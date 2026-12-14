@@ -4,7 +4,7 @@
   "defs": {
     "main": {
       "type": "record",
-      "description": "A structured tracker: each entry is a typed, multi-field row rather than a single value — a workout (exercise · sets · reps · weight), a meal (item · calories), a mood log (feeling · energy · note). The record defines the schema: an ordered array of `fields` (each with its own type — number/text/choice/rating/duration/toggle — plus unit/scale/vocabulary/required), and optional computed `rollups` (e.g. volume = reps * weight) that charts and goals can target. Shares List's plumbing: each row is a to.atpota.tracker.entry record with trackerKind 'dataset', a TID rkey (many rows per day), and the per-field values in the entry's `fields` array. `inputMethod` is always 'form' (a multi-field composer). An optional embedded `goal` (#goal) binds to a numeric field or rollup key, or to the count of rows; omit for an open dataset.",
+      "description": "A structured tracker: each entry is a typed, multi-field row rather than a single value — a workout (exercise · sets · reps · weight), a meal (item · calories), a mood log (feeling · energy · note). The record defines the schema: an ordered array of `fields` (each with its own type — number/text/choice/rating/duration/toggle — plus unit/scale/vocabulary/required), and optional computed `rollups` (e.g. volume = reps * weight) that charts and goals can target. Shares List's plumbing: each row is a to.atpota.tracker.entry record with trackerKind 'dataset', a TID rkey (many rows per day), and the per-field values in the entry's `fields` array. `inputMethod` is always 'form' (a multi-field composer). An optional embedded `goal` (#goal) binds to a numeric field or rollup key, or to the count of rows; omit for an open dataset. With `entryMode` 'workout' (decision D-28) the form is a run, ride, swim, walk, hike or row (`sport`) on the known workout columns, and keeps a route with each workout only when its owner turns `routes` on.",
       "key": "tid",
       "record": {
         "type": "object",
@@ -39,6 +39,22 @@
             "default": "form",
             "description": "the multi-field composer sheet (one control per field)"
           },
+          "entryMode": {
+            "type": "string",
+            "knownValues": ["generic", "workout"],
+            "default": "generic",
+            "description": "how the form is entered and read (decision D-28). generic = the owner's own columns. workout = a run, ride, swim, walk, hike or row (`sport`): its columns are the known workout fields with fixed keys and types (distance, moving, elevation, hr, hrMax, cadence, calories), each optional; distance and elevation are measured (D-24: metres at scale 3), moving is a duration in whole seconds (unit s, scale 0); no rollups (its figures are `metrics`). Fixed at create. Absent = generic."
+          },
+          "sport": {
+            "type": "string",
+            "knownValues": ["run", "ride", "swim", "walk", "hike", "row"],
+            "description": "entryMode workout only: what the workout is. It sets the words, whether a pace or a speed is read and the columns offered; it never changes a stored figure, so it may be edited."
+          },
+          "routes": {
+            "type": "ref",
+            "ref": "#routeSettings",
+            "description": "entryMode workout only (decision D-28): whether its workouts keep a route and where. Absent = off: no route is written. A change applies to workouts written from then on; routes already written stay where they are."
+          },
           "fields": {
             "type": "array",
             "minLength": 1,
@@ -62,6 +78,15 @@
             "type": "ref",
             "ref": "#goal",
             "description": "optional objective bound to a numeric field/rollup (basis=field|rollup, key=that key) or to the count of rows (basis=count). Absent = open dataset."
+          },
+          "metrics": {
+            "type": "array",
+            "maxLength": 8,
+            "items": {
+              "type": "ref",
+              "ref": "#metric"
+            },
+            "description": "optional figures worked out from the rows (#metric, decision D-26): a column's or a total's sum, average, best or latest over a period, the number of rows, or a ratio of two columns' totals such as a pace or a speed. `field` and `over` name #field keys (`field` names a #rollup key for basis rollup). Derived, never stored; each may carry a reach target. The tracker's own `goal` stays its main goal. Ordered as the owner arranged them; at most 8."
           },
           "color": {
             "type": "string",
@@ -150,6 +175,17 @@
           "default": 0,
           "description": "decimal places for number/duration fields: stored integers are realValue*10^scale"
         },
+        "dimension": {
+          "type": "string",
+          "knownValues": ["distance", "elevation", "length", "mass", "volume", "temperature", "speed"],
+          "description": "what this column measures, when it is a physical quantity (decision D-24). Present: every stored figure is in the dimension's base unit at its fixed scale (distance and elevation: metres at scale 3; length: metres at scale 4; mass: grams at scale 1; volume: millilitres at scale 1; temperature: °C at scale 2; speed: metres a second at scale 3), and `unit`/`scale` hold that base unit and scale, so a reader that ignores `dimension` still reads a true figure. Each viewer reads it in their own system (D-25). Absent: `unit` is free text and nothing converts."
+        },
+        "unitOverride": {
+          "type": "string",
+          "maxLength": 16,
+          "knownValues": ["km", "m", "cm", "mm", "mi", "yd", "ft", "in", "kg", "g", "lb", "oz", "ml", "L", "fl oz", "°C", "°F", "km/h", "mph"],
+          "description": "the owner's unit for this column when it differs from their system's (a swimmer's yards on a metric account). Only meaningful with `dimension`. The owner types and reads in it; other viewers read its counterpart in their own system. Never changes what is stored."
+        },
         "min": {
           "type": "integer",
           "description": "for rating fields: lowest value"
@@ -182,6 +218,11 @@
           "type": "boolean",
           "default": false,
           "description": "whether a row must supply this field"
+        },
+        "visibility": {
+          "type": "string",
+          "knownValues": ["public", "unlisted", "private"],
+          "description": "who sees this column's values (decision D-26). Absent = public: the values ride the public entry like the rest of the row. unlisted = still in the public entry, but this app keeps them out of its broadcast surfaces (the feeds, public profiles, Bluesky posts and share cards); NOT hidden from anyone reading the record. private = the values are never in the public entry: they live in a to.atpota.tracker.entryPart with the entry's rkey in the owner's personal space (to.atpota.tracker.personal, skey self), which is access control, not encryption. The column's name, unit, goal and metrics stay in this public record either way. Never more visible than the tracker (on an unlisted tracker a public column reads as unlisted), and meaningless on a tracker kept in a space, whose columns are all private already."
         }
       }
     },
@@ -219,6 +260,11 @@
           "maximum": 6,
           "default": 0,
           "description": "decimal places for the computed value"
+        },
+        "dimension": {
+          "type": "string",
+          "knownValues": ["distance", "elevation", "length", "mass", "volume", "temperature", "speed"],
+          "description": "what the rollup's figure measures, when its expression scales one measured column (reps * weight is a weight). Its figure is then in that dimension's base unit, as the column's is (decision D-24)."
         }
       }
     },
@@ -348,6 +394,80 @@
           "minimum": 0,
           "maximum": 100,
           "description": "optional forgiving-streak target: percent of periods that must be met (e.g. 80 = 'hit 80% of days')"
+        }
+      }
+    },
+    "metric": {
+      "type": "object",
+      "description": "A figure worked out from the tracker's entries over a period (decision D-26): this week's distance, the longest run, a pace. Derived on every read and never stored. The tracker's own `goal` stays its main goal (the one check-ins, challenges and linked milestones read); a metric's goal is only a target on the metric's figure. Shared shape across number/time/dataset. Every figure is a record number: a measured tracker's or column's base unit, seconds for a time tracker and for a duration column whose unit is a time unit, else the record's own unit. `basis` is what each entry gives: value = the entry's value (a number tracker's figure for its day, a time session's seconds); field = the numeric dataset column named by `field`; rollup = the dataset total (#rollup) named by `field`; count = 1 per entry (days logged, sessions, rows); ratio = the total of column `field` over the total of column `over`, across the rows in the period that carry both (pace = time over distance, speed = distance over time), never a mean of per-row ratios. `choice` keeps only the entries whose `choice` is that word (a time tracker's category). `aggregation` folds the period's values and is ignored for count and ratio. `period` is today, the current Monday-start week, the current calendar month or year, or all time, in the reader's local days.",
+      "required": [
+        "key",
+        "label",
+        "basis",
+        "aggregation",
+        "period"
+      ],
+      "properties": {
+        "key": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "stable identifier, unique within the tracker; never changes when the label does"
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 640,
+          "maxGraphemes": 64,
+          "description": "the metric's name as its owner wrote it (e.g. 'This week's distance', 'Longest run')"
+        },
+        "basis": {
+          "type": "string",
+          "knownValues": ["value", "field", "rollup", "count", "ratio"],
+          "description": "what each entry gives (see the def's description); value and count on number and time, field, rollup, count and ratio on dataset"
+        },
+        "field": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "basis field: a #field key; basis rollup: a #rollup key; basis ratio: the numerator's #field key"
+        },
+        "over": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "basis ratio only: the denominator's #field key"
+        },
+        "choice": {
+          "type": "string",
+          "maxLength": 80,
+          "maxGraphemes": 40,
+          "description": "only the entries filed under this choice (a time tracker's category, one of its categories)"
+        },
+        "aggregation": {
+          "type": "string",
+          "knownValues": ["sum", "mean", "max", "min", "latest", "count"],
+          "description": "how the period's values fold into one: sum, mean, max, min, latest (the last by day, then by time), or count (how many entries carry a value). Ignored for basis count and ratio (writers put count and sum)."
+        },
+        "period": {
+          "type": "string",
+          "knownValues": ["day", "week", "month", "year", "all"],
+          "description": "the window: day = today, week = the current Monday-start week, month and year = the current calendar ones, all = every entry"
+        },
+        "goal": {
+          "type": "ref",
+          "ref": "#goal",
+          "description": "optional target on this metric's figure: only type reach, targetValue and direction (increase = at least, decrease = at most). targetValue is a scaled integer at the metric's own scale: the tracker's scale for value on a number tracker, the column's scale for field, 0 for count, rollup and anything in seconds (time, a duration column with a time unit), and 6 for ratio (record units over record units, so a pace is seconds per metre x 10^6 and a speed metres per second x 10^6)."
+        }
+      }
+    },
+    "routeSettings": {
+      "type": "object",
+      "description": "Where a workout tracker's routes go (decision D-28). Present only when routes are on.",
+      "required": [
+        "visibility"
+      ],
+      "properties": {
+        "visibility": {
+          "type": "string",
+          "knownValues": ["public", "private"],
+          "description": "public = the route rides the public entry with its first and last 500 m cut off before writing, on the firehose for good once written; private = kept in the row's to.atpota.tracker.entryPart in the owner's personal space (access control, not encryption), and where that space can't be written no route is saved."
         }
       }
     },

@@ -30,9 +30,10 @@
  */
 
 // The app's own record collections: the `"type": "record"` lexicons in
-// lexicons/ (the two `"type": "space"` declarations are not collections).
-// A literal copy, like the other copies CLAUDE.md lists: a new record lexicon
-// goes here too, or a write to it fails with SCOPE_MISSING.
+// lexicons/ but the space-only ones below (the two `"type": "space"`
+// declarations are not collections). A literal copy, like the other copies
+// CLAUDE.md lists: a new record lexicon goes here too (or below), or a write
+// to it fails with SCOPE_MISSING.
 const APP_COLLECTIONS = Object.freeze([
   'to.atpota.tracker.block',
   'to.atpota.tracker.challenge',
@@ -57,6 +58,17 @@ const APP_COLLECTIONS = Object.freeze([
   'to.atpota.tracker.referral',
   'to.atpota.tracker.time',
   'to.atpota.tracker.timer',
+]);
+
+// Record lexicons the app writes only into the personal space, never the
+// public repo: a form row's private part and an area's (P8.3, P8.4;
+// src/constants/spaces.js#SPACE_COLLECTIONS). A space write is covered by the
+// `space:` grants (lib/config.js), not a `repo:` one, so the base never asks
+// for these: a `repo:` grant would only let a session put a private part in
+// the public repo, which the outbox refuses anyway.
+const SPACE_ONLY_COLLECTIONS = Object.freeze([
+  'to.atpota.tracker.entryPart',
+  'to.atpota.tracker.folderPart',
 ]);
 
 // The app's own namespace: a collection under it is the app's, never an
@@ -303,6 +315,7 @@ function firstMissingWrite(scope, writes) {
 
 module.exports = {
   APP_COLLECTIONS,
+  SPACE_ONLY_COLLECTIONS,
   APP_NAMESPACE,
   BLOB_SCOPE,
   BSKY_POST_SCOPE,

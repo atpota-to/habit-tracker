@@ -43,7 +43,22 @@ await group('app collections match the record lexicons', () => {
     .filter((doc) => doc?.defs?.main?.type === 'record')
     .map((doc) => doc.id)
     .sort()
-  ok(same([...S.APP_COLLECTIONS].sort(), records), `APP_COLLECTIONS lists exactly the record lexicons (missing: ${records.filter((r) => !S.APP_COLLECTIONS.includes(r)).join(', ') || 'none'}; extra: ${S.APP_COLLECTIONS.filter((r) => !records.includes(r)).join(', ') || 'none'})`)
+  const listed = [...S.APP_COLLECTIONS, ...S.SPACE_ONLY_COLLECTIONS]
+  ok(same([...listed].sort(), records), `APP_COLLECTIONS and SPACE_ONLY_COLLECTIONS list exactly the record lexicons (missing: ${records.filter((r) => !listed.includes(r)).join(', ') || 'none'}; extra: ${listed.filter((r) => !records.includes(r)).join(', ') || 'none'})`)
+  ok(S.SPACE_ONLY_COLLECTIONS.every((n) => !S.APP_COLLECTIONS.includes(n)), 'no collection is in both lists')
+})
+
+await group('space-only collections (P8.3, P8.4): the personal space holds them, the base never asks to write them', () => {
+  const personal = JSON.parse(readFileSync(join(root, 'lexicons', 'to.atpota.tracker.personal.json'), 'utf8')).defs.main.collections
+  const group = JSON.parse(readFileSync(join(root, 'lexicons', 'to.atpota.tracker.group.json'), 'utf8')).defs.main.collections
+  ok(same([...S.SPACE_ONLY_COLLECTIONS].sort(), ['to.atpota.tracker.entryPart', 'to.atpota.tracker.folderPart']), 'a row\'s private part and an area\'s')
+  ok(S.SPACE_ONLY_COLLECTIONS.every((n) => personal.includes(n)), 'each is declared by the personal space')
+  ok(S.SPACE_ONLY_COLLECTIONS.every((n) => !group.includes(n)), 'and by no group space')
+  const base = S.baseScopeTokens({ extraTokens: ['space:x'] })
+  ok(S.SPACE_ONLY_COLLECTIONS.every((n) => !base.includes(`repo:${n}`) && !S.allowsRepo(base.join(' '), n, ['create'])), 'no repo: grant for them in the base')
+  ok(S.SPACE_ONLY_COLLECTIONS.every((n) => !S.declaredScope({ registered: [n] }).split(' ').includes(`repo:${n}`)), 'nor in the client metadata, even registered')
+  ok(S.SPACE_ONLY_COLLECTIONS.every((n) => S.connectRefusal(n) === 'app-namespace'), 'nor through a step-up')
+  ok(S.SPACE_ONLY_COLLECTIONS.every((n) => !S.isAppCollection(n)), 'a repo write to one is not a base gap to sign in again for')
 })
 
 await group('base scope: own lexicons, images, Bluesky posts; nothing blanket', () => {

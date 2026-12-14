@@ -397,6 +397,50 @@ function PhoneList() {
   )
 }
 
+// D-26 B: a tracker's metrics as read-only lines under its row (P8.2). No
+// artboard: built from the row's own type, spec §5 TrackerRow.
+function MetricRows() {
+  return (
+    <div className={s.list}>
+      <ul role="list">
+        <TrackerRow
+          color="brick"
+          icon={<Icon.run />}
+          name="Run"
+          subtitle="14.1 of 20 km this week"
+          href="#run"
+          onOpen={noop}
+          action={{ text: 'Log', label: 'Log a run', href: '#log-run' }}
+          details={{
+            lines: [
+              { key: 'month', label: 'This month', text: '47.6 km' },
+              { key: 'longest', label: 'Longest day', text: '12.1 km', target: 'at least 10 km' },
+            ],
+          }}
+        />
+        <TrackerRow
+          color="slate"
+          icon={<Icon.form />}
+          name="Ride"
+          subtitle="2 sessions this week"
+          href="#ride"
+          onOpen={noop}
+          action={{ text: 'Log', label: 'Log Ride' }}
+          details={{
+            lines: [
+              { key: 'week', label: 'This week’s distance', text: '41.3 km', target: 'at least 60 km' },
+              { key: 'longest', label: 'Longest ride', text: '52.4 km' },
+              { key: 'speed', label: 'Speed', text: '24.6 km/h', target: 'at least 25 km/h' },
+            ],
+            more: 'and 2 more',
+          }}
+        />
+        <TrackerRow color="grey" icon={<Icon.weight />} name="Weight" subtitle="71.4 kg today" action={{ text: 'Log', label: 'Log Weight' }} />
+      </ul>
+    </div>
+  )
+}
+
 // D15's "Track this too", ready, held (aria-disabled: a press still says
 // why) and busy (aria-busy and the spinner: presses are ignored).
 function ActionStates() {
@@ -451,6 +495,9 @@ export function Section() {
       </Group>
       <Group title="TrackerRow, Disclosure, Select" note="D4. One-tap actions: add, a toggle, a word, a link to the log sheet, a clock. A finished check-in folds into a Disclosure; the grouping is a bare Select.">
         <PhoneList />
+      </Group>
+      <Group title="TrackerRow with its metrics" note="D-26 B. A tracker's metrics as read-only lines under its row: the label, the figure and a target, at most three, then how many more. No focus stop of their own; the row keeps its link and its one action. A row without metrics is the one-line row.">
+        <MetricRows />
       </Group>
     </>
   )

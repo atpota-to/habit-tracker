@@ -13,6 +13,7 @@
 //   logLabel(...)                "Log 5.9 km", "Set to 6 glasses", "Log Good"
 //   sheetHeading(t, entries)     "Log Run" and "This week: 14.1 of 20 km"
 //   privacyFor(t, what)          "Run is public, so this entry and its note will be too."
+//                                (a form's own column visibilities named first, P8.3)
 //
 // The sum-goal rule (data-map §2.2): for a tracker whose goal sums (Run: 20 km
 // a week) the amount is ADDED to the day ("Log 5.9 km" on a day with 3 km
@@ -21,7 +22,17 @@
 // instead (the owner's call, 2026-10-20). Editing a past day from History
 // always sets it.
 //
-// Pure: `now` is an argument (scripts/check-trackers.mjs).
+// Units (D-24, D-25, P8.1): a measured amount (a km run, a kg weigh-in)
+// plans in DISPLAY numbers (km or miles, the reader's own) through the
+// figures adapter, and every figure the plan offers carries the stored
+// integer it came from (`existingStored`, `initialStored`, a pick's
+// `stored`), so a figure saved as shown writes that integer back unchanged
+// (5230 m read as 3.25 mi stays 5230 m) and the pick that reaches the goal
+// writes exactly what is left of it. A free-text amount takes the path it
+// always took, with none of those keys.
+//
+// Pure: `now` is an argument (scripts/check-trackers.mjs,
+// scripts/check-checkin-flow.mjs).
 
 import { substrateOf, inputMethodOf, goalOf } from '../constants/kinds.js'
 import { fromStored, toStored } from './scale.js'
@@ -32,6 +43,23 @@ import { valuesByDate } from './metrics.js'
 import { hasConnection } from './connection.js'
 import { fmtReal, fmtShort } from './readings.js'
 import { goalScopeOf, heroModel, sourceName, visibilityOf } from './trackerPage.js'
+import {
+  displayNumberText,
+  figureDecimals,
+  figureStep,
+  figureUnit,
+  isMeasured,
+  measuredFigure,
+  measuredFigureStored,
+  pickName,
+  recordScale,
+  recordToDisplay,
+  storedToDisplayNumber,
+} from './figures.js'
+import { inputText, storedDelta, typedToStored } from './figureHelpers.js'
+import { fieldVisibility, hasFieldVisibility, trackerVisibility } from './fieldPrivacy.js'
+import { sportOf } from './workout.js'
+import { SPACE_COPY } from '../constants/spaces.js'
 
 const withUnit = (s, unit) => `${s}${unit ? ` ${unit}` : ''}`
 const round = (n, d = 6) => Math.round(n * 10 ** d) / 10 ** d
@@ -132,6 +160,7 @@ export function amountPlan(tracker, entries = [], date, { now = new Date(), edit
   const mode = !edit && kind === 'amount' && sums ? 'add' : 'set'
   const byDate = valuesByDate(entries || [])
   const day = date || dayKey(now)
+  if (kind === 'amount' && isMeasured(tracker)) return measuredPlan(tracker, entries, day, { now, edit, mode, g, sums, byDate })
   const existing = byDate[day] == null ? null : fromStored(Number(byDate[day]) || 0, scale)
   const existingNote = (entries || []).find((e) => e?.value?.date === day)?.value?.note || ''
   const cfg = v.entry || {}
@@ -178,6 +207,113 @@ export function amountPlan(tracker, entries = [], date, { now = new Date(), edit
   return { mode, existing, existingNote, initial: round(initial, decimalsOf(step) || 0), step, min, max, unit, scale, picks, hint, target, left }
 }
 
+const roundTo = (n, d) => Number(Number(n).toFixed(Math.max(0, Math.min(6, d))))
+
+/**
+ * amountPlan for a measured amount (P8.1): the same plan in DISPLAY numbers
+ * (km or miles, the reader's own), every figure at the unit's places
+ * (`decimals`: km keeps 2, so 5.23 stays 5.23 though the picker steps by
+ * 0.1). Whether a goal is left to reach is decided on record numbers; the
+ * reaching pick writes exactly the target less what the period holds
+ * (stored integers), and each pick, the day's value and the start carry
+ * the stored integer they came from (numberWrite's seeds).
+ */
+function measuredPlan(tracker, entries, day, { now, edit, mode, g, sums, byDate }) {
+  const v = tracker?.value || {}
+  const rs = recordScale(tracker)
+  const decimals = figureDecimals(tracker)
+  const step = figureStep(tracker)
+  const unit = figureUnit(tracker)
+  const rec = (stored) => fromStored(Number(stored) || 0, rs)
+  const shown = (stored) => roundTo(storedToDisplayNumber(tracker, Number(stored) || 0), decimals)
+  const sameShown = (a, b) => inputText(tracker, a) === inputText(tracker, b)
+  const existingStored = byDate[day] == null ? null : Number(byDate[day]) || 0
+  const existing = existingStored == null ? null : storedToDisplayNumber(tracker, existingStored)
+  const existingNote = (entries || []).find((e) => e?.value?.date === day)?.value?.note || ''
+  const cfg = v.entry || {}
+  const min = Number.isFinite(cfg.min) ? storedToDisplayNumber(tracker, cfg.min) : 0
+  const max = Number.isFinite(cfg.max) ? storedToDisplayNumber(tracker, cfg.max) : undefined
+
+  // The goal this amount works toward, and what is left of it (the current period).
+  let target = null
+  let left = null
+  let leftRecord = null
+  let targetRecord = null
+  let reachStored = null
+  if (sums && g.targetValue != null && day === dayKey(now)) {
+    targetRecord = rec(g.targetValue)
+    const sumStored = periodEntries(entries, g, now).reduce((n, e) => n + (Number(e.value?.value) || 0), 0)
+    const sumRecord = rec(sumStored)
+    leftRecord = round(targetRecord - sumRecord)
+    target = recordToDisplay(tracker, targetRecord)
+    left = roundTo(target - recordToDisplay(tracker, sumRecord), decimals)
+    reachStored = (Number(g.targetValue) || 0) - sumStored
+  }
+
+  const picks = []
+  for (const p of v.presets || []) {
+    if (!p || p.value == null || picks.length >= 3) continue
+    const stored = Number(p.value) || 0
+    picks.push({ value: shown(stored), label: pickName(tracker, p) || measuredFigureStored(tracker, stored, { trim: true }), stored })
+  }
+  if (mode === 'add' && leftRecord > 0 && left > 0) {
+    // A pick that reads the same as what is left writes exactly what is left.
+    const same = picks.find((p) => p.stored === reachStored || sameShown(p.value, left))
+    if (same) same.stored = reachStored
+    else {
+      picks.push({
+        value: left,
+        label: `${displayNumberText(tracker, left, { trim: true })} ${unit}`,
+        sub: `reaches ${measuredFigure(tracker, targetRecord, { trim: true, bare: true })}`,
+        stored: reachStored,
+      })
+    }
+  }
+  picks.sort((a, b) => a.value - b.value)
+
+  const last = [...(entries || [])].filter((e) => e?.value?.date && e.value.value != null).pop()
+  const lastStored = last ? Number(last.value.value) || 0 : null
+  const lastShown = last ? storedToDisplayNumber(tracker, lastStored) : null
+  let initial
+  let initialStored = null
+  const from = (display, stored) => {
+    initial = display
+    initialStored = stored
+  }
+  if (mode === 'add' && leftRecord > 0 && left > 0) from(left, reachStored)
+  else if (mode === 'set' && existing != null) from(existing, existingStored)
+  else if (last) from(lastShown, lastStored)
+  else if (picks[0]) from(picks[0].value, picks[0].stored)
+  else from(0, null)
+  if (initial < min) from(min, Number.isFinite(cfg.min) ? cfg.min : null)
+  if (max != null && initial > max) from(max, cfg.max)
+
+  let hint = ''
+  if (existing != null) {
+    const fig = measuredFigure(tracker, rec(existingStored))
+    if (mode === 'add') hint = `${dayWord(day, now)} has ${fig} already. This adds to it.`
+    else if (!edit) hint = `${dayWord(day, now)} has ${fig} already. Saving changes it.`
+  }
+  return {
+    mode,
+    existing,
+    existingNote,
+    initial: roundTo(initial, decimals),
+    step,
+    min,
+    max,
+    unit,
+    scale: decimals,
+    decimals,
+    picks,
+    hint,
+    target,
+    left,
+    existingStored,
+    initialStored: Number.isInteger(initialStored) ? initialStored : null,
+  }
+}
+
 // The entries a summing goal counts now, scoped as the goal engine scopes
 // them (trackerPage.js#goalScopeOf): a Monday week, a month, a day, or
 // everything.
@@ -216,13 +352,37 @@ function periodEntries(entries, g, now) {
 export function numberWrite(tracker, plan, date, real, note = '', { seededNote = false } = {}) {
   const scale = tracker?.value?.scale || 0
   const typed = String(note || '').trim()
+  const measured = logKindOf(tracker) === 'amount' && isMeasured(tracker)
   if (plan.mode === 'add') {
     const keep = typed || plan.existingNote || undefined
-    return { call: 'logNumber', value: toStored(real, scale), opts: { date, op: 'add', note: keep } }
+    return { call: 'logNumber', value: measured ? addedStored(tracker, plan, real) : toStored(real, scale), opts: { date, op: 'add', note: keep } }
   }
-  const value = toStored(real, scale)
+  const value = measured ? setStored(tracker, plan, real) : toStored(real, scale)
   if (plan.existing != null) return { call: 'editDay', date, value, opts: { note: seededNote ? typed : typed || undefined } }
   return { call: 'logNumber', value, opts: { date, op: 'set', note: typed || undefined } }
+}
+
+// A measured amount SET as the day: the figure it was seeded from (the
+// start, a pick, the day's own value) when it still reads the same, so a
+// figure saved as shown writes its stored integer back unchanged; else the
+// typed display number in the base unit.
+function setStored(tracker, plan, real) {
+  const seeds = [
+    { display: plan.initial, stored: plan.initialStored },
+    ...(plan.picks || []).map((p) => ({ display: p.value, stored: p.stored })),
+    { display: plan.existing, stored: plan.existingStored },
+  ].filter((x) => x.display != null && Number.isInteger(x.stored))
+  return typedToStored(tracker, real, { seeds })
+}
+
+// A measured amount ADDED to the day: the pick (or the start) it reads as,
+// whose stored figure is exact (the reaching pick meets the goal to the
+// unit), else the typed amount as a stored delta.
+function addedStored(tracker, plan, real) {
+  const typed = inputText(tracker, real)
+  const seeds = [{ display: plan.initial, stored: plan.initialStored }, ...(plan.picks || []).map((p) => ({ display: p.value, stored: p.stored }))]
+  const hit = seeds.find((x) => x.display != null && Number.isInteger(x.stored) && inputText(tracker, x.display) === typed)
+  return hit ? hit.stored : storedDelta(tracker, real)
 }
 
 /**
@@ -241,13 +401,18 @@ export function presetWrite(tracker, preset) {
 
 /**
  * The sheet's primary button: "Log 5.9 km", "Set to 6 glasses", "Log Good",
- * "Log done", "Log 45m", "Log it".
+ * "Log done", "Log 45m", "Log it". `tracker`: a measured amount's `value` is
+ * a display number, read at its unit's places ("Log 5.23 km", "Log 3.25 mi");
+ * a workout's row is its sport's ("Log the run", "Save the run", P8.5).
  */
-export function logLabel(kind, { value, unit = '', scale = 0, plan = null, word = '', yes = null, seconds = null, edit = false } = {}) {
+export function logLabel(kind, { value, unit = '', scale = 0, plan = null, word = '', yes = null, seconds = null, edit = false, tracker = null } = {}) {
   const verb = edit ? 'Save' : 'Log'
   if (kind === 'amount' || kind === 'count') {
     if (value == null || !Number.isFinite(Number(value))) return verb
-    const fig = withUnit(kind === 'count' ? formatNum(Number(value)) : fmtReal(Number(value), scale), unit)
+    const measured = kind === 'amount' && tracker && isMeasured(tracker)
+    const fig = measured
+      ? `${displayNumberText(tracker, Number(value))} ${figureUnit(tracker)}`
+      : withUnit(kind === 'count' ? formatNum(Number(value)) : fmtReal(Number(value), scale), unit)
     if (!edit && plan?.mode === 'set' && plan?.existing != null) return `Set to ${fig}`
     return `${verb} ${fig}`
   }
@@ -255,15 +420,20 @@ export function logLabel(kind, { value, unit = '', scale = 0, plan = null, word 
   if (kind === 'yesno') return yes == null ? verb : `${verb} ${yes ? 'done' : 'not done'}`
   if (kind === 'session') return seconds ? `${verb} ${formatDurationPadded(seconds)}` : verb
   if (kind === 'match') return edit ? 'Save' : 'Log the match'
-  if (kind === 'form') return edit ? 'Save the row' : 'Log the row'
+  if (kind === 'form') {
+    const noun = sportOf(tracker)?.noun || 'row'
+    return edit ? `Save the ${noun}` : `Log the ${noun}`
+  }
   return edit ? 'Save' : 'Log it'
 }
 
 // The sheet's title, in the words of the control that opened it (the list's
-// Rate and Note, the page's Add past): "Log Run", "Rate Mood", "Add a note to
-// Garden log".
+// Rate and Note, the page's Add past, a workout's "Log a run"): "Log Run",
+// "Rate Mood", "Add a note to Garden log".
 function titleFor(tracker, name) {
   const kind = logKindOf(tracker)
+  const noun = kind === 'form' ? sportOf(tracker)?.noun : null
+  if (noun) return `Log a ${noun}`
   if (kind === 'rating') return `Rate ${name}`
   if (kind === 'note') return `Add a note to ${name}`
   if (kind === 'composer') return `Write in ${name}`
@@ -284,13 +454,77 @@ export function sheetHeading(tracker, entries = [], { now = new Date(), edit = f
  * The sheet's one privacy sentence (spec §7): `{ kind: 'public' |
  * 'off-profile' | 'space', text }`. `what` names what is written ("entry and
  * its note", "match").
+ *
+ * A form whose columns have a visibility of their own (D-26, P8.3) names
+ * them first and the tracker's word goes to the rest, on spec §7's pattern
+ * ("Mood is off your profile. The rest is public."), as the check-in
+ * summary does: "Calories is off your profile but can still be looked up,
+ * and Heart rate is kept in your private space. The rest of this entry and
+ * its note will be public." and then the not-encrypted sentence when a
+ * column is kept in your private space. On a tracker off your profile only
+ * the private columns differ: "Heart rate is kept in your private space.
+ * The rest of this entry is off your profile and can still be looked up."
+ * Every other tracker reads as before.
  */
 export function privacyFor(tracker, what = 'entry and its note') {
   const name = tracker?.value?.name || 'This tracker'
   const vis = visibilityOf(tracker)
-  if (vis.kind === 'public') return { kind: 'public', text: `${name} is public, so this ${what} will be too.` }
-  if (vis.kind === 'space') return { kind: 'space', text: `${name} is in a private space, so only its members can ask for this ${what.split(' ')[0]}.` }
-  return { kind: 'off-profile', text: `${name} is off your profile, so this ${what.split(' ')[0]} is too. It can still be looked up.` }
+  const noun = what.split(' ')[0]
+  if (vis.kind === 'space') return { kind: 'space', text: `${name} is in a private space, so only its members can ask for this ${noun}.` }
+  const kind = vis.kind === 'public' ? 'public' : 'off-profile'
+  const cols = columnPrivacy(tracker)
+  if (!cols) {
+    const text = kind === 'public' ? `${name} is public, so this ${what} will be too.` : `${name} is off your profile, so this ${noun} is too. It can still be looked up.`
+    return { kind, text }
+  }
+  const rest = kind === 'public' ? `The rest of this ${what} will be public.` : `The rest of this ${noun} is off your profile and can still be looked up.`
+  return { kind, text: [cols.said, rest, cols.kept ? SPACE_COPY.notEncrypted : ''].filter(Boolean).join(' ') }
+}
+
+/**
+ * A form's own column visibility, said once under its page's Who can see it
+ * (P8.3): `{ kind, text }` with `kind` 'space' when a column is kept in your
+ * private space (the screen adds SPACE_COPY.notEncrypted) else
+ * 'off-profile', and `text` the columns as privacyFor names them ("Calories
+ * is off your profile but can still be looked up, and Heart rate is kept in
+ * your private space."). null for a tracker in a space and for every form
+ * whose columns read as the tracker does, so their page draws what it did.
+ */
+export function columnPrivacyNote(tracker) {
+  if (visibilityOf(tracker).kind === 'space') return null
+  const cols = columnPrivacy(tracker)
+  return cols ? { kind: cols.kept ? 'space' : 'off-profile', text: cols.said } : null
+}
+
+const NUMBER_WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten']
+const andList = (xs) => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`)
+// Up to three columns by name, else counted ("four columns").
+const namedColumns = (names) => (names.length <= 3 ? andList(names) : `${NUMBER_WORDS[names.length] || names.length} columns`)
+const isAre = (names) => (names.length === 1 ? 'is' : 'are')
+
+// privacyFor's words for a form's own column visibilities, or null when none
+// differs from the tracker: `{ said, kept }`, `said` the columns off your
+// profile (on a public tracker), then the ones kept in your private space,
+// as one sentence; `kept` whether any is (the not-encrypted sentence follows).
+function columnPrivacy(tracker) {
+  if (!hasFieldVisibility(tracker)) return null
+  const vis = trackerVisibility(tracker)
+  const kept = []
+  const off = []
+  for (const f of Array.isArray(tracker?.value?.fields) ? tracker.value.fields : []) {
+    if (!f || typeof f !== 'object') continue
+    const label = String(f.label || f.key || '').trim() || 'A column'
+    const v = fieldVisibility(tracker, f)
+    if (v === 'private') kept.push(label)
+    else if (v === 'unlisted' && vis === 'public') off.push(label)
+  }
+  const parts = [
+    off.length ? `${namedColumns(off)} ${isAre(off)} off your profile but can still be looked up` : '',
+    kept.length ? `${namedColumns(kept)} ${isAre(kept)} kept in your private space` : '',
+  ].filter(Boolean)
+  if (!parts.length) return null
+  const words = parts.join(', and ')
+  return { said: `${words.charAt(0).toUpperCase()}${words.slice(1)}.`, kept: kept.length > 0 }
 }
 
 /**

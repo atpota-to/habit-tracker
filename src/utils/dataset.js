@@ -22,12 +22,52 @@
 // legacy dataset page did: a best "1" for a yes/no says nothing.
 // Added: `missingRequired`, the required-field check the legacy composer
 // never made.
+//
+// Units (D-24, D-25, P8.1): a number column may measure (`dimension`); its
+// stored figures are then in the dimension's base unit at its scale, and a
+// draft row holds `dimension` and `unitPick` (the unit its owner reads) in
+// place of a typed unit and step. `serializeFields` is where a pick becomes
+// record fields (`units.measureFields`); a rollup's dimension is never
+// chosen, it is inferred from its expression (`inferRollupDimension`) on
+// every save. Every printed figure of a measured column goes through the
+// figures adapter (utils/figures.js) with `{ field: key }`, and a typed one
+// back through `figureHelpers.typedToStored`, so a reader sees their own
+// units. The functions that read or print a measured column take the
+// tracker (any holder whose `uri` names the owner and whose `value.fields`
+// holds the column); without one, or for a free-text column, they print
+// exactly what they printed before.
+//
+// Private fields (D-26, P8.3): a form column's `#field` may carry
+// `visibility` ('unlisted' or 'private'; absent means public, so 'public'
+// is never written). It is opt-in here: `serializeFields(rows, {
+// withVisibility: true })` writes it, as the column's last key, and only a
+// form's settings and New tracker ask for it (trackerDraft.buildFields, for
+// a form outside a space). Every other caller (a game's round fields, a
+// challenge's template, the key and name checks) gets the columns exactly as
+// before. `fieldsToRows` carries a stored 'unlisted' or 'private' onto the
+// row and nothing else, so a row without it keeps today's shape; `newField`
+// never has the key. What the visibility means is utils/fieldPrivacy.js.
+//
+// Workouts (D-28, P8.5): a workout's moving time (workout.js#isMovingField:
+// its `moving` duration column) is typed and read as a clock ("52:10",
+// "1:02:05"), never as "3,130 s". This file is its one chokepoint:
+// `rowToDraft` gives the clock text (workout.movingText), `draftToFields`
+// reads it back with workout.parseMoving, `movingError` says when it
+// doesn't read, and `fieldDisplay`, `fieldFigure`, `fieldHead`,
+// `fieldKeyLine` and `bestPerField` print it without a unit. Every one of
+// them takes the tracker for it, as for a measured column; without one, and
+// for every column that isn't a workout's moving time (a plain form's 's'
+// duration included), they read exactly as before.
 
 import { fromStored, toStored } from './scale.js'
 import { formatNum } from './format.js'
 import { parseRollupExpr, evalRollup } from './analytics.js'
 import { dayKey, shortDate } from './dates.js'
 import { generateRkey } from './tid.js'
+import { DIMENSIONS, decimalsFor, isDimension, isUnitOf, measureFields, pickedUnit, viewerSystem } from './units.js'
+import { figureUnit, isMeasured, measuredFigure, measuredFigureStored, storedToDisplayNumber } from './figures.js'
+import { inputText, typedToStored } from './figureHelpers.js'
+import { isMovingField, movingText, movingUnitSeconds, parseMoving } from './workout.js'
 
 /** The field types a rollup or a goal can read as a number. */
 export const NUMERIC_FIELD_TYPES = ['number', 'rating', 'duration', 'toggle']
@@ -49,6 +89,18 @@ const TYPE_NOTE = Object.fromEntries(FIELD_TYPES.map((t) => [t.id, t.note]))
 export const SELECT_AT = 12
 
 const round2 = (n) => Math.round(n * 100) / 100
+
+// The column visibilities a record writes (P8.3): absent means public.
+const HIDDEN_VISIBILITIES = new Set(['unlisted', 'private'])
+
+// A workout's moving time (P8.5) is whole seconds (unit s, scale 0); another
+// client's column in minutes or hours still reads and writes true
+// (workout.js#movingUnitSeconds, the one rule the row and metrics read).
+const movingSeconds = (f, stored) => fromStored(Number(stored) || 0, f?.scale || 0) * movingUnitSeconds(f)
+const movingStored = (f, seconds) => toStored(seconds / movingUnitSeconds(f), f?.scale || 0)
+
+/** The words under a moving time that doesn't read (movingError). */
+export const MOVING_ERROR = 'Moving time needs h:mm:ss, mm:ss or minutes.'
 
 /** A field's stored key from its name: lowercase, underscores, at most 64 characters. */
 export function slug(s) {
@@ -84,7 +136,10 @@ const stepWord = (scale) => String(1 / 10 ** Math.max(0, Math.min(6, Number(scal
 /** What a draft field row holds, in words: "kg · step 0.5 · required", "3 choices · optional". */
 export function detailOf(f) {
   const bits = []
-  if (f.type === 'number' || f.type === 'duration') {
+  if (f.type === 'number' && isDimension(f.dimension)) {
+    // A measured column reads in its picked unit, at that unit's own places.
+    if (f.unitPick) bits.push(f.unitPick)
+  } else if (f.type === 'number' || f.type === 'duration') {
     if ((f.unit || '').trim()) bits.push(f.unit.trim())
     bits.push(`step ${stepWord(f.scale)}`)
   } else if (f.type === 'rating') {
@@ -102,9 +157,14 @@ export function detailOf(f) {
 /**
  * Draft field rows → the lexicon `#field[]`. Unnamed rows are dropped, keys
  * are made unique, decimals clamp to 0..6, a rating's labels and a choice's
- * vocabulary are trimmed.
+ * vocabulary are trimmed. A measured number row (`dimension` + `unitPick`)
+ * writes `units.measureFields` (the dimension, the base unit and scale, and
+ * the owner's pin when their `system` wouldn't give them that unit) in place
+ * of its typed unit and step. With `withVisibility` (a form outside a space,
+ * P8.3) a row's 'unlisted' or 'private' is written as the column's last key;
+ * 'public', and anything unknown, never is (absent means public).
  */
-export function serializeFields(rows) {
+export function serializeFields(rows, { system = viewerSystem(), withVisibility = false } = {}) {
   const seen = new Set()
   const out = []
   for (const f of rows || []) {
@@ -118,7 +178,9 @@ export function serializeFields(rows) {
     seen.add(uniq)
     const field = { key: uniq, label, type: f.type || 'number' }
     if (f.required) field.required = true
-    if (f.type === 'number' || f.type === 'duration') {
+    if (f.type === 'number' && isDimension(f.dimension)) {
+      Object.assign(field, measureFields(f.dimension, isUnitOf(f.unitPick, f.dimension) ? f.unitPick : null, system))
+    } else if (f.type === 'number' || f.type === 'duration') {
       if ((f.unit || '').trim()) field.unit = f.unit.trim()
       field.scale = Math.max(0, Math.min(6, Math.floor(Number(f.scale) || 0)))
     }
@@ -134,6 +196,7 @@ export function serializeFields(rows) {
       const vocab = (f.vocabulary || []).map((v) => (v || '').trim()).filter(Boolean)
       if (vocab.length) field.vocabulary = vocab
     }
+    if (withVisibility && HIDDEN_VISIBILITIES.has(f.visibility)) field.visibility = f.visibility
     out.push(field)
   }
   return out
@@ -146,25 +209,48 @@ export function numericFieldKeys(rows) {
     .map((f) => f.key)
 }
 
-/** Stored `#field[]` → editable draft rows (each with a fresh row id). */
-export function fieldsToRows(fields, makeId = generateRkey) {
-  return (fields || []).map((f) => ({
-    id: makeId(),
-    key: f.key || '',
-    label: f.label || '',
-    type: f.type || 'number',
-    unit: f.unit || '',
-    scale: f.scale || 0,
-    rating: { min: f.min ?? 1, max: f.max ?? 5, labels: f.labels || [] },
-    vocabulary: f.vocabulary || [],
-    required: !!f.required,
-  }))
+/**
+ * Stored `#field[]` → editable draft rows (each with a fresh row id). A
+ * measured number column comes back with its `dimension` and the unit its
+ * owner reads (`unitPick`: their pin, else their `system`'s), its typed unit
+ * blank and its step that unit's places (both hidden while it measures). A
+ * column's stored 'unlisted' or 'private' (P8.3) rides along as the row's
+ * `visibility`; a public one's row has no such key.
+ */
+export function fieldsToRows(fields, makeId = generateRkey, { system = viewerSystem() } = {}) {
+  return (fields || []).map((f) => {
+    const row = {
+      id: makeId(),
+      key: f.key || '',
+      label: f.label || '',
+      type: f.type || 'number',
+      unit: f.unit || '',
+      scale: f.scale || 0,
+      rating: { min: f.min ?? 1, max: f.max ?? 5, labels: f.labels || [] },
+      vocabulary: f.vocabulary || [],
+      required: !!f.required,
+    }
+    if ((!f.type || f.type === 'number') && isDimension(f.dimension)) {
+      row.dimension = f.dimension
+      row.unitPick = pickedUnit(f, system)
+      row.unit = ''
+      row.scale = decimalsFor(row.unitPick)
+    }
+    if (HIDDEN_VISIBILITIES.has(f.visibility)) row.visibility = f.visibility
+    return row
+  })
 }
 
-/** Stored `#rollup[]` → editable draft rows (a stored unit and scale ride along, so an edit keeps them). */
+/**
+ * Stored `#rollup[]` → editable draft rows (a stored unit and scale ride
+ * along, so an edit keeps them). A measured rollup's base unit does not: its
+ * dimension is inferred again on save, and an expression edited so it no
+ * longer measures must not write the base unit ("g") back as a typed one.
+ */
 export function rollupsToRows(rollups, makeId = generateRkey) {
   return (rollups || []).map((r) => {
     const row = { id: makeId(), key: r.key || '', label: r.label || '', expr: r.expr || '' }
+    if (isDimension(r.dimension)) return row
     if (r.unit) row.unit = r.unit
     if (r.scale != null) row.scale = r.scale
     return row
@@ -181,14 +267,86 @@ export function isValidExpr(expr, fieldKeys) {
   }
 }
 
-/** Draft rollup rows → the lexicon `#rollup[]`; a row that does not parse is dropped. undefined when none remain. */
-export function serializeRollups(rows, fieldKeys = []) {
+// The columns that measure, `{ key: dimension }`: number columns (a type
+// absent or 'number') naming a known dimension. `fields` may be stored
+// `#field[]` or draft rows (whose key may still be blank: their name's slug).
+function measuredColumns(fields = []) {
+  const out = new Map()
+  for (const f of fields || []) {
+    if (!f || (f.type && f.type !== 'number') || !isDimension(f.dimension)) continue
+    const key = String(f.key || '').trim() || slug(f.label)
+    if (key) out.set(key, f.dimension)
+  }
+  return out
+}
+
+/**
+ * What a rollup measures, read from its expression, or null. It measures
+ * when it multiplies exactly one measured column by unmeasured columns or
+ * numbers (`reps * weight`, `sets * reps * weight` → 'mass'), so its figure
+ * is still that quantity in the base unit and converts as the column does.
+ * Anything else is null: two measured columns multiplied (an area is no
+ * dimension the app knows), a division by the measured column or by another
+ * column (`weight / reps`), a + or - touching a measured column (`weight + 5`
+ * adds 5 base units nobody typed), and temperature, whose units are affine
+ * (twice 20 °C is not twice 68 °F).
+ */
+export function inferRollupDimension(expr, fields = []) {
+  const measured = measuredColumns(fields)
+  if (!measured.size || !expr || !String(expr).trim()) return null
+  const keys = (fields || []).map((f) => String(f?.key || '').trim() || slug(f?.label)).filter(Boolean)
+  let ast
+  try {
+    ast = parseRollupExpr(expr, keys)
+  } catch {
+    return null
+  }
+  const BAD = { bad: true }
+  const readsColumn = (n) => astVars(n).length > 0
+  const walk = (n) => {
+    if (!n) return BAD
+    if (n.type === 'num') return { deg: 0 }
+    if (n.type === 'var') return measured.has(n.name) ? { deg: 1, dim: measured.get(n.name) } : { deg: 0 }
+    if (n.type === 'neg') return walk(n.operand)
+    if (n.type !== 'op') return BAD
+    const a = walk(n.left)
+    if (a.bad) return a
+    const b = walk(n.right)
+    if (b.bad) return b
+    if (n.op === '*') return a.deg && b.deg ? BAD : a.deg ? a : b
+    if (n.op === '/') {
+      if (b.deg) return BAD
+      // A measured figure shared out over another column is no longer one figure of it.
+      if (a.deg && readsColumn(n.right)) return BAD
+      return a
+    }
+    return a.deg || b.deg ? BAD : { deg: 0 }
+  }
+  const r = walk(ast)
+  if (r.bad || r.deg !== 1 || r.dim === 'temperature') return null
+  return r.dim
+}
+
+/**
+ * Draft rollup rows → the lexicon `#rollup[]`; a row that does not parse is
+ * dropped. undefined when none remain. With the columns it reads (`fields`,
+ * stored or draft rows), a rollup that measures (`inferRollupDimension`)
+ * writes its `dimension` and the base `unit`, never a typed unit or scale;
+ * any other keeps what was typed.
+ */
+export function serializeRollups(rows, fieldKeys = [], fields = []) {
   const out = (rows || [])
     .map((r) => ({ key: (r.key || '').trim() || slug(r.label), label: (r.label || '').trim(), expr: (r.expr || '').trim(), unit: (r.unit || '').trim(), scale: r.scale }))
     .filter((r) => r.key && r.expr && isValidExpr(r.expr, fieldKeys))
     .map((r) => {
       const o = { key: r.key, expr: r.expr }
       if (r.label) o.label = r.label
+      const dim = inferRollupDimension(r.expr, fields)
+      if (dim) {
+        o.dimension = dim
+        o.unit = DIMENSIONS[dim].base
+        return o
+      }
       if (r.unit) o.unit = r.unit.slice(0, 32)
       if (r.scale != null && Number.isFinite(Number(r.scale))) o.scale = Math.max(0, Math.min(6, Math.floor(Number(r.scale))))
       return o
@@ -215,8 +373,13 @@ export function blankDraft(fields = []) {
   return d
 }
 
-/** A stored row → the composer draft (figures as real-valued strings). */
-export function rowToDraft(fields = [], entry) {
+/**
+ * A stored row → the composer draft (figures as real-valued strings). A
+ * measured column's figure is in the reader's unit at its places (`tracker`
+ * holds the column), ungrouped so it reads back as a number. A workout's
+ * moving time is its clock text ("52:10", "1:02:05").
+ */
+export function rowToDraft(fields = [], entry, { tracker = null } = {}) {
   const byKey = {}
   for (const fv of entry?.value?.fields || []) byKey[fv.key] = fv
   const d = {}
@@ -225,26 +388,47 @@ export function rowToDraft(fields = [], entry) {
     if (f.type === 'toggle') d[f.key] = !!fv?.value
     else if (f.type === 'text') d[f.key] = fv?.text || ''
     else if (f.type === 'choice') d[f.key] = fv?.choice || ''
-    else d[f.key] = fv?.value == null ? '' : String(fromStored(Number(fv.value) || 0, f.scale || 0))
+    else if (fv?.value == null) d[f.key] = ''
+    else if (isMovingField(tracker, f)) d[f.key] = movingText(movingSeconds(f, fv.value))
+    else if (isMeasured(tracker, { field: f.key })) {
+      d[f.key] = inputText(tracker, storedToDisplayNumber(tracker, fv.value, { field: f.key }), { field: f.key })
+    } else d[f.key] = String(fromStored(Number(fv.value) || 0, f.scale || 0))
   }
   return d
 }
 
 /**
  * The composer draft → the lexicon `fields[]` of one row. Empty text, unset
- * choices and blank figures are left out; a yes/no is always 0 or 1.
+ * choices and blank figures are left out; a yes/no is always 0 or 1. A
+ * measured column's figure is typed in the reader's unit and stored in the
+ * base unit (`tracker` holds the column); `seed` is the entry the draft came
+ * from, so a figure left as it read keeps its exact stored value. A
+ * workout's moving time is read with workout.parseMoving ("52:10" → 3130
+ * seconds) and left out when it doesn't read (movingError says so).
  */
-export function draftToFields(fields = [], draft = {}) {
+export function draftToFields(fields = [], draft = {}, { tracker = null, seed = null } = {}) {
   const out = []
   for (const f of fields) {
     const val = draft[f.key]
-    if (f.type === 'toggle') out.push({ key: f.key, value: val ? 1 : 0 })
+    if (isMovingField(tracker, f)) {
+      const secs = parseMoving(val)
+      if (secs == null) continue
+      const seedFv = (seed?.value?.fields || []).find((x) => x && x.key === f.key)
+      // A time left as it read keeps its exact stored figure (another client's minutes).
+      const kept = seedFv && seedFv.value != null && movingText(movingSeconds(f, seedFv.value)) === String(val).trim() ? Number(seedFv.value) : null
+      out.push({ key: f.key, value: kept ?? movingStored(f, secs) })
+    } else if (f.type === 'toggle') out.push({ key: f.key, value: val ? 1 : 0 })
     else if (f.type === 'text') {
       if (String(val ?? '').trim()) out.push({ key: f.key, text: String(val).trim() })
     } else if (f.type === 'choice') {
       if (val) out.push({ key: f.key, choice: val })
     } else if (String(val ?? '').trim() !== '' && !Number.isNaN(Number(val))) {
-      out.push({ key: f.key, value: toStored(Number(val), f.scale || 0) })
+      if (isMeasured(tracker, { field: f.key })) {
+        const seedFv = (seed?.value?.fields || []).find((x) => x && x.key === f.key)
+        const seeds = seedFv && seedFv.value != null ? [{ stored: Number(seedFv.value) }] : []
+        const stored = typedToStored(tracker, Number(val), { field: f.key, seeds })
+        if (stored != null) out.push({ key: f.key, value: stored })
+      } else out.push({ key: f.key, value: toStored(Number(val), f.scale || 0) })
     }
   }
   return out
@@ -252,44 +436,78 @@ export function draftToFields(fields = [], draft = {}) {
 
 /**
  * The required fields a draft leaves empty, as `[{ key, label }]` (empty when
- * the row can be saved). A yes/no always has an answer.
+ * the row can be saved). A yes/no always has an answer. `opts` as
+ * `draftToFields`.
  */
-export function missingRequired(fields = [], draft = {}) {
-  const written = new Set(draftToFields(fields, draft).map((fv) => fv.key))
+export function missingRequired(fields = [], draft = {}, opts = {}) {
+  const written = new Set(draftToFields(fields, draft, opts).map((fv) => fv.key))
   return (fields || [])
     .filter((f) => f.required && f.type !== 'toggle' && !written.has(f.key))
     .map((f) => ({ key: f.key, label: f.label || f.key }))
 }
 
-/** One stored `#fieldValue` as text with its unit ("82.5 kg", "Yes"); '' when unset. */
-export function fieldDisplay(field, fv) {
+/**
+ * A workout's moving time typed so it doesn't read ("5:75", "fast"):
+ * MOVING_ERROR; '' when it reads, is blank, or the tracker isn't a workout
+ * (`tracker` holds the column, as draftToFields).
+ */
+export function movingError(fields = [], draft = {}, { tracker = null } = {}) {
+  for (const f of fields || []) {
+    if (!isMovingField(tracker, f)) continue
+    const text = String(draft?.[f.key] ?? '').trim()
+    if (text && parseMoving(text) == null) return MOVING_ERROR
+  }
+  return ''
+}
+
+// The unit a column's head names: the reader's for a measured column, none
+// for a workout's moving time (it reads as a clock), else its own.
+function columnUnit(field, tracker) {
+  if (isMovingField(tracker, field)) return ''
+  return isMeasured(tracker, { field: field.key }) ? figureUnit(tracker, { field: field.key }) : field.unit
+}
+
+/**
+ * One stored `#fieldValue` as text with its unit ("82.5 kg", "Yes"); '' when
+ * unset. A measured column reads in the reader's unit (`tracker` holds it),
+ * a workout's moving time as a clock ("52:10").
+ */
+export function fieldDisplay(field, fv, tracker = null) {
   if (!fv) return ''
   if (field.type === 'toggle') return fv.value ? 'Yes' : 'No'
   if (field.type === 'text') return fv.text || ''
   if (field.type === 'choice') return fv.choice || ''
   if (fv.value == null) return ''
+  if (isMovingField(tracker, field)) return movingText(movingSeconds(field, fv.value))
+  const m = measuredFigureStored(tracker, fv.value, { field: field.key })
+  if (m != null) return m
   const real = fromStored(Number(fv.value) || 0, field.scale || 0)
   return `${formatNum(round2(real))}${field.unit ? ` ${field.unit}` : ''}`
 }
 
 /** The same datum without its unit, for a table column whose head names the unit once. */
-export function fieldFigure(field, fv) {
+export function fieldFigure(field, fv, tracker = null) {
   if (!fv) return ''
   if (field.type === 'toggle') return fv.value ? 'Yes' : 'No'
   if (field.type === 'text') return fv.text || ''
   if (field.type === 'choice') return fv.choice || ''
   if (fv.value == null) return ''
+  if (isMovingField(tracker, field)) return movingText(movingSeconds(field, fv.value))
+  const m = measuredFigureStored(tracker, fv.value, { field: field.key, bare: true })
+  if (m != null) return m
   return formatNum(round2(fromStored(Number(fv.value) || 0, field.scale || 0)))
 }
 
-/** "Weight (kg)": a column head, the name and the unit once. */
-export function fieldHead(field) {
-  return `${field.label || field.key}${field.unit ? ` (${field.unit})` : ''}`
+/** "Weight (kg)": a column head, the name and the unit once (the reader's for a measured column). */
+export function fieldHead(field, tracker = null) {
+  const unit = columnUnit(field, tracker)
+  return `${field.label || field.key}${unit ? ` (${unit})` : ''}`
 }
 
 /** "Sets (3) *": a composer field's label, with its unit and a mark when required. */
-export function fieldKeyLine(f) {
-  return `${f.label || f.key}${f.unit ? ` (${f.unit})` : ''}${f.required ? ' *' : ''}`
+export function fieldKeyLine(f, tracker = null) {
+  const unit = columnUnit(f, tracker)
+  return `${f.label || f.key}${unit ? ` (${unit})` : ''}${f.required ? ' *' : ''}`
 }
 
 /** Parse every rollup once: `[{ def, ast }]`, a null ast where the expression does not parse. */
@@ -334,12 +552,12 @@ export function rowRollup(entry, ast, fieldScales = {}) {
 }
 
 /** A row as one line, "3 · 8 · 82.5 kg": every set field but `skipKey`, joined. */
-export function rowLine(fields = [], entry, { skipKey = null } = {}) {
+export function rowLine(fields = [], entry, { skipKey = null, tracker = null } = {}) {
   const byKey = {}
   for (const fv of entry?.value?.fields || []) byKey[fv.key] = fv
   return fields
     .filter((f) => f.key !== skipKey)
-    .map((f) => fieldDisplay(f, byKey[f.key]))
+    .map((f) => fieldDisplay(f, byKey[f.key], tracker))
     .filter(Boolean)
     .join(' · ')
 }
@@ -351,9 +569,11 @@ export function namingField(fields = []) {
 
 /**
  * "Weight 120 kg": the best each measured field has held. When any field
- * carries a unit only those count ("Sets 3" is a fact about the schema).
+ * carries a unit only those count ("Sets 3" is a fact about the schema). The
+ * best is found on the stored figures; a measured column prints in the
+ * reader's unit (`tracker` holds it).
  */
-export function bestPerField(fields = [], entries = []) {
+export function bestPerField(fields = [], entries = [], tracker = null) {
   const numeric = fields.filter((f) => MEASURE_FIELD_TYPES.includes(f.type))
   const united = numeric.filter((f) => f.unit)
   const pool = united.length ? united : numeric
@@ -368,7 +588,13 @@ export function bestPerField(fields = [], entries = []) {
       }
     }
     if (best == null) continue
-    out.push(`${f.label || f.key} ${formatNum(round2(best))}${f.unit ? ` ${f.unit}` : ''}`)
+    // A workout's moving time: its longest, as a clock ("Moving time 1:02:05").
+    if (isMovingField(tracker, f)) {
+      out.push(`${f.label || f.key} ${movingText(best * movingUnitSeconds(f))}`)
+      continue
+    }
+    const m = measuredFigure(tracker, best, { field: f.key })
+    out.push(`${f.label || f.key} ${m ?? `${formatNum(round2(best))}${f.unit ? ` ${f.unit}` : ''}`}`)
   }
   return out
 }
@@ -377,8 +603,10 @@ export function bestPerField(fields = [], entries = []) {
  * "Squat 85 kg (Aug 28)": the best each NAMED row has reached on the first
  * measured field with a unit, best first, at most `limit`. [] when the
  * schema has no naming field and such a measure (fall back to `bestPerField`).
+ * Compared on the stored figures; a measured column prints in the reader's
+ * unit (`tracker` holds it).
  */
-export function bestByName(fields = [], entries = [], { limit = 3 } = {}) {
+export function bestByName(fields = [], entries = [], { limit = 3, tracker = null } = {}) {
   const namer = namingField(fields)
   const measure = fields.filter((f) => MEASURE_FIELD_TYPES.includes(f.type)).find((f) => f.unit) || null
   if (!namer || !measure) return []
@@ -397,7 +625,10 @@ export function bestByName(fields = [], entries = [], { limit = 3 } = {}) {
   return [...byName.values()]
     .sort((a, b) => b.value - a.value)
     .slice(0, limit)
-    .map((b) => `${b.name} ${formatNum(round2(b.value))}${measure.unit ? ` ${measure.unit}` : ''}${b.date ? ` (${shortDate(b.date)})` : ''}`)
+    .map((b) => {
+      const fig = measuredFigure(tracker, b.value, { field: measure.key }) ?? `${formatNum(round2(b.value))}${measure.unit ? ` ${measure.unit}` : ''}`
+      return `${b.name} ${fig}${b.date ? ` (${shortDate(b.date)})` : ''}`
+    })
 }
 
 /** Entries newest first, by day then by time written (the store keeps them ascending). */
@@ -417,15 +648,18 @@ export function fieldScalesOf(fields = []) {
 
 /**
  * What a dataset's rows add up to: its first rollup that parses, else its
- * first measured field. `{ kind: 'rollup', key, label, unit, ast }` or
- * `{ kind: 'field', key, label, unit, scale }`, or null.
+ * first measured field. `{ kind: 'rollup', key, label, unit, ast, opts }` or
+ * `{ kind: 'field', key, label, unit, scale, opts }`, or null. Its values
+ * (`measureValue`, `weeklyVolume`) are record numbers; `opts` is what the
+ * figures adapter takes to print one (`{ field: key }` or
+ * `{ field: { rollup: key } }`), so a measured one reads in the reader's unit.
  */
 export function headlineMeasure(fields = [], rollups = []) {
   const asts = rollupAstsFor(rollups || [], Object.keys(fieldScalesOf(fields)))
   const r = asts.find((a) => a.ast)
-  if (r) return { kind: 'rollup', key: r.def.key, label: r.def.label || r.def.key, unit: r.def.unit || '', ast: r.ast }
+  if (r) return { kind: 'rollup', key: r.def.key, label: r.def.label || r.def.key, unit: r.def.unit || '', ast: r.ast, opts: { field: { rollup: r.def.key } } }
   const f = (fields || []).find((x) => MEASURE_FIELD_TYPES.includes(x.type))
-  if (f) return { kind: 'field', key: f.key, label: f.label || f.key, unit: f.unit || '', scale: f.scale || 0 }
+  if (f) return { kind: 'field', key: f.key, label: f.label || f.key, unit: f.unit || '', scale: f.scale || 0, opts: { field: f.key } }
   return null
 }
 

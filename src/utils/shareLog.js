@@ -19,6 +19,22 @@
 //                           a streak goal, counting sessions per day
 //   valueScaled given       that one value (a new best), no window
 //   list, dataset, project  no figure (the note, or the caller's words)
+//
+// A measured amount (D-24) prints through utils/figures.js: the post is
+// composed once for everyone in the composer's units (D-25), and the composer
+// is the tracker's owner, so the adapter's default (the owner's system, their
+// pin honoured) is right. "Run this week: 14.10 of 20 km", "8.76 of 12.43 mi".
+//
+// Private fields (P8.3, D-26): a form posts no figure here, and its share
+// triggers are cadence only, so nothing a column off your profile or in a
+// private space holds can reach a post. A workout (P8.5, D-28) is a form and
+// posts no figure here either ("Logged Running"); the check-in summary's
+// workout line is shareText.js#datasetShareLine's, from public columns only.
+// TRAP for any later figure: a form's must read only public inputs
+// (fieldPrivacy.js#metricOnBroadcast, #goalOnBroadcast, #fieldOnBroadcast)
+// from public values (#broadcastRows: the owner's `entries` are joined with
+// their private parts), and so must any trigger that fires on one (a goal
+// met, a record).
 
 import { substrateOf, goalOf } from '../constants/kinds.js'
 import { deriveGoalStatus } from './goals.js'
@@ -27,6 +43,7 @@ import { dailyDurationTotals, dailyItemCounts } from './analytics.js'
 import { formatDuration } from './duration.js'
 import { fromStored } from './scale.js'
 import { formatNum } from './format.js'
+import { isMeasured, measuredFigure, measuredFigureStored } from './figures.js'
 
 const localDay = (d) => {
   const x = d instanceof Date ? d : new Date(d)
@@ -60,7 +77,7 @@ export function logShareFigure(tracker, entries = [], { valueScaled = null, now 
   if (substrate === 'number') {
     const unit = v.unit || ''
     if (valueScaled != null) {
-      out.valueText = withUnit(fromStored(valueScaled, v.scale || 0), unit)
+      out.valueText = measuredFigureStored(tracker, valueScaled) ?? withUnit(fromStored(valueScaled, v.scale || 0), unit)
       return out
     }
     if (goal?.type === 'streak') {
@@ -70,21 +87,29 @@ export function logShareFigure(tracker, entries = [], { valueScaled = null, now 
     const s = deriveGoalStatus(tracker, list, { now })
     if (!s || s.indeterminate || s.current == null || !Number.isFinite(Number(s.current))) return out
     const u = s.unit || unit
+    // The status's figures are record numbers (base units when measured);
+    // a limit of 0 counts clean days, never an amount (utils/goals.js).
+    const measured = s.unit !== 'days' && isMeasured(tracker)
+    const mf = (n, o) => (measured ? measuredFigure(tracker, n, o) : null)
     if (goal?.type === 'reach') {
       const agg = goal.aggregation || 'latest'
       if (agg === 'sum') {
-        out.valueText = Number(s.target) > 0 ? `${formatNum(s.current)} of ${withUnit(s.target, u)}` : withUnit(s.current, u)
+        if (Number(s.target) > 0) {
+          out.valueText = measured ? `${mf(s.current, { bare: true })} of ${mf(s.target, { trim: true })}` : `${formatNum(s.current)} of ${withUnit(s.target, u)}`
+        } else {
+          out.valueText = mf(s.current) ?? withUnit(s.current, u)
+        }
         out.period = goalPeriodWords(goal)
         out.total = !out.period
       } else if (agg === 'mean') {
-        out.valueText = `${withUnit(s.current, u)} avg`
+        out.valueText = `${mf(s.current) ?? withUnit(s.current, u)} avg`
         out.period = goalPeriodWords(goal)
       } else {
-        out.valueText = withUnit(s.current, u)
+        out.valueText = mf(s.current) ?? withUnit(s.current, u)
       }
       return out
     }
-    out.valueText = withUnit(s.current, u)
+    out.valueText = mf(s.current) ?? withUnit(s.current, u)
     return out
   }
   if (substrate === 'time') {

@@ -28,6 +28,12 @@ export const SPACE_COLLECTIONS = {
     TRACKER_COLLECTIONS.project,
     TRACKER_COLLECTIONS.entry,
     TRACKER_COLLECTIONS.folder,
+    // The private parts of public dataset rows (D-26, P8.3). Personal only:
+    // a group space never holds one.
+    TRACKER_COLLECTIONS.entryPart,
+    // The private parts of areas (D-27, P8.4): a public folder's whole order
+    // when it holds trackers kept here. Personal only, like entryPart.
+    TRACKER_COLLECTIONS.folderPart,
   ],
   [SPACE_TYPES.group]: [
     TRACKER_COLLECTIONS.challenge,

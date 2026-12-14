@@ -40,7 +40,31 @@
 // Track this too or its note, no More. Back is the owner's profile
 // (nav.js#usePublicBack), the tab says the tracker's name. A space can't be
 // read without a session (useSpaceRecord says so at once).
-import { useEffect, useId, useState } from 'react'
+//
+// Its metrics (P8.2, D-26) head the panel as tiles, read only, signed in
+// and out (MetricTiles over utils/trackerPage.js#metricTiles), worked out
+// from its entries read off the owner's PDS, or through the space for one in
+// a space (hooks/useRemoteEntries). Only a record carrying metrics reads its
+// entries, and only once the block read has answered with no block. Each
+// figure is in the viewer's units: the owner's pinned unit applies only to
+// the owner (the tracker keeps its own uri), never signed out. While the
+// entries load the tiles hold blocks for their figures; a read that failed
+// or stopped short says the figures didn't load, with Try again, and offline
+// that they load once back online (never "Nothing", architecture rule 9).
+// Track this too copies the metrics (foreignCopy). A workout (P8.5) reads
+// what it tracks in its sport's plural ("Runs"), and with no head here its
+// tiles are all its metrics (a new one's four defaults); its copy keeps its
+// entryMode and sport.
+//
+// Private fields (P8.3, D-26): a form column kept in its owner's private
+// space never shows here, the owner's own public page included. Its rows are
+// read as the public entry holds them, less any private column's values
+// (fieldPrivacy#viewerRows: an old row written before the column went
+// private may still hold one), and a metric reading a private column has no
+// tile (metricShownToOthers); a record whose only metrics read one reads no
+// entries at all. An off-your-profile column shows: this is the tracker's
+// page, not a broadcast surface. In a group's space every column shows.
+import { useEffect, useId, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Button, Empty, Icons, List, ListRow, Menu, PageBody, PrivacyNote, SolidHero, SolidPanel } from '../../ui'
 import { Screen, ScreenHeader } from '../../app/Screen.jsx'
@@ -50,6 +74,8 @@ import { copyTracker, getDefaultVisibility, unblockUser, useTrackers } from '../
 import { loadSpaceLabel, useSpaces } from '../../state/spaceStore.js'
 import { pushToast } from '../../state/toastStore.js'
 import { useRemoteRecord } from '../../hooks/useRemoteRecord.js'
+import { useRemoteEntries } from '../../hooks/useRemoteEntries.js'
+import { useMinute } from '../../hooks/useMinute.js'
 import { useSpaceRecord } from '../../hooks/useSpaceRecord.js'
 import { useSync } from '../../state/syncStore.js'
 import { useIsMobile } from '../../hooks/useIsMobile.js'
@@ -62,7 +88,10 @@ import { SPACE_COPY, SPACE_TYPES, spaceAcceptsCollection } from '../../constants
 import { splitAtUri } from '../../utils/permalinks.js'
 import { spaceOfUri } from '../../utils/spaceUri.js'
 import { remoteSpaceWhy } from '../../utils/spacesView.js'
-import { foreignCopy, goalRowWords } from '../../utils/trackerPage.js'
+import { foreignCopy, goalRowWords, metricTiles } from '../../utils/trackerPage.js'
+import { metricsOf } from '../../utils/trackerMetrics.js'
+import { isWorkout, sportOf } from '../../utils/workout.js'
+import { metricShownToOthers, viewerRows } from '../../utils/fieldPrivacy.js'
 import { INPUT_WORDS } from '../../utils/goalText.js'
 import { personWords } from '../../utils/moderation.js'
 import { useBlockedBy, useChallengeBlocks } from '../../hooks/useChallengeBlocks.js'
@@ -71,6 +100,7 @@ import { useModeration } from '../profile/Moderation.jsx'
 import { TrackerGlyph } from '../shared/TrackerGlyph.jsx'
 import MissingRecord, { madeState } from '../shared/MissingRecord.jsx'
 import TrackerSkeleton from './TrackerSkeleton.jsx'
+import MetricTiles from './MetricTiles.jsx'
 import { TRACK_TOO_WAITS } from '../friends/trackToo.js'
 import { useOwnRecords } from '../../hooks/useOwnRecords.js'
 import { colorIdOf } from '../../utils/trackerGlyph.js'
@@ -79,6 +109,7 @@ import s from './Tracker.module.css'
 
 const substrateForNsid = (nsid) => Object.keys(TRACKER_COLLECTIONS).find((k) => TRACKER_COLLECTIONS[k] === nsid) || null
 const KIND_WORDS = { time: 'a timer', list: 'notes', dataset: 'rows of fields', game: 'games and matches', project: 'steps' }
+const NO_TILES = Object.freeze([])
 
 export default function RemoteTracker({ uri }) {
   const titleId = useId()
@@ -132,6 +163,23 @@ export default function RemoteTracker({ uri }) {
   // Signed out the tab is the page's h1: the tracker's name once it shows.
   const shown = showable && !blocked && !blockedBy && !blockHeld && !blockFailed
   useDocumentTitle(signedOut ? `${shown ? record.value.name || 'Untitled' : 'Tracker'} · ${APP_NAME}` : null)
+  // Its metrics' figures need its entries: read only for a record carrying
+  // metrics (no other remote or public page reads more than it did), and
+  // never across a block: not until the block read has answered (known is
+  // true at once for your own and signed out), nor once it says blocked.
+  // Only metrics it may show count: none reading a private column.
+  const probe = { uri, substrate, space, value: record?.value }
+  const wants = !!substrate && metricsOf(probe).some((m) => metricShownToOthers(probe, m))
+  const remote = useRemoteEntries(p?.did, uri, { space, enabled: wants && !blocked && !blockedBy && by.known })
+  const now = useMinute()
+  // Until its entries are read the tiles wait (metricTiles' pending, for null).
+  const ready = remote.status === 'ready'
+  const tiles = useMemo(() => {
+    if (!wants) return NO_TILES
+    const t = { uri, substrate, space, value: record.value }
+    // Never a private column's values, even an old row's (viewerRows).
+    return metricTiles(t, ready ? viewerRows(t, remote.entries) : null, { now, hide: (m) => !metricShownToOthers(t, m) })
+  }, [wants, uri, substrate, space, record, ready, remote.entries, now])
 
   if (blocked || blockedBy) {
     return (
@@ -200,7 +248,8 @@ export default function RemoteTracker({ uri }) {
   const tracker = { uri, substrate, space, value: record.value }
   const v = record.value
   const name = v.name || 'Untitled'
-  const what = substrate === 'number' ? INPUT_WORDS[v.inputMethod] || 'an amount' : KIND_WORDS[substrate] || ''
+  // A workout tracks its sport's plural ("Runs", P8.5); its tiles are its metrics, with no head to yield to.
+  const what = substrate === 'number' ? INPUT_WORDS[v.inputMethod] || 'an amount' : isWorkout(tracker) ? sportOf(tracker).plural : KIND_WORDS[substrate] || ''
   const goal = goalRowWords(tracker)
   // In a space, a copy goes into the same group (never out of it), so only
   // where you can write there: a group you're in whose type takes trackers.
@@ -266,6 +315,13 @@ export default function RemoteTracker({ uri }) {
         />
         <SolidPanel className={s.panel}>
           <div className={s.mainCol}>
+            <MetricTiles
+              tracker={tracker}
+              tiles={tiles}
+              hold={ready || remote.status === 'idle' ? null : remote.status}
+              busy={remote.busy}
+              onRetry={remote.retry}
+            />
             <List label="About this tracker">
               {what && <ListRow size="md" title="What it tracks" value={what[0].toUpperCase() + what.slice(1)} />}
               {goal != null && <ListRow size="md" title="Goal" value={goal} />}

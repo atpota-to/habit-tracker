@@ -15,7 +15,31 @@
  *   utils/shareLog.js      an auto-share's figure: a summed goal in its own
  *                          window ("Run this week: 14.1 of 20 km"), and
  *                          shareText#accountabilityPost with the figure off
- *                          (no figure in the text, the card or the OG image)
+ *                          (no figure in the text, the card or the OG image);
+ *                          a measured amount (D-24) in the composer's units,
+ *                          their pin honoured (D-25), free text unchanged
+ *   private fields (P8.3)  a form's column off your profile or in a private
+ *                          space never reaches a post: the summary names rows
+ *                          only from a public naming column, else counts them
+ *                          (shareText#datasetShareLine); a chart whose figure
+ *                          reads such a column, a total over one, a goal that
+ *                          does, or a column kept in a row's part is held back
+ *                          and named (shareBoard#chartHeldBack); a form with
+ *                          no column visibility posts exactly as before
+ *   workouts (P8.5)        the summary's workout line says how far in the
+ *                          sport's past ("Ran 10.2 km in 52:10", "Ran 15.2
+ *                          km across 2 runs"), from public columns only: a
+ *                          moving time not public drops "in 52:10", a
+ *                          distance not public (or in a space) posts the
+ *                          count ("2 runs"); an auto-share posts no figure
+ *   routes (P8.6)          the summary's OG card and link carry `route` (the
+ *                          stored public route made coarse: og.js
+ *                          #ogRouteParam, clear of the original ends by the
+ *                          trim) and `color` only when exactly one shared
+ *                          answer has a PUBLIC route; private, space and
+ *                          unlisted never; no route, the payload as before;
+ *                          api/share.js forwards both, api/og.js draws the
+ *                          line in Node and ignores a route it won't take
  *   app/Composer.jsx       only a post says yes to a first-run preview (no
  *                          markTrackerShared on any other way out)
  *   services/postService   a composed post: mentions become facets at the right
@@ -44,11 +68,21 @@ const T = await import('../src/utils/shareText.js')
 const C = await import('../src/utils/shareCompose.js')
 const B = await import('../src/utils/shareBoard.js')
 const L = await import('../src/utils/shareLog.js')
+const U = await import('../src/utils/units.js')
 const { readFileSync } = await import('node:fs')
 const { postBudget, utf8Len, POST_MAX_GRAPHEMES } = await import('../src/utils/richtext.js')
 const { shareUrl, ogImageUrl } = await import('../src/utils/og.js')
 const { sendComposedPost } = await import('../src/services/postService.js')
 const { widgetTile } = await import('../src/utils/dashboard.js')
+const { sessionRows } = await import('../src/utils/checkinFlow.js')
+const { joinPart, partRecordUri } = await import('../src/utils/fieldPrivacy.js')
+const { buildSpaceUri } = await import('../src/utils/spaceUri.js')
+const { SPACE_TYPES, PERSONAL_SKEY } = await import('../src/constants/spaces.js')
+const { TRACKER_COLLECTIONS, buildAtUri } = await import('../src/services/trackerService.js')
+const Wk = await import('../src/utils/workout.js')
+const R = await import('../src/utils/route.js')
+const { broadcastRoute } = await import('../src/utils/fieldPrivacy.js')
+const { ogRouteParam } = await import('../src/utils/og.js')
 
 let failed = 0
 let passed = 0
@@ -286,6 +320,51 @@ await check('shareLog: the other figures', () => {
   eq(L.logShareFigure(tracker('Garden log'), [], { now }), { valueText: '', period: '', total: false, streak: 0 }, 'a list: no figure')
 })
 
+await check('shareLog: a measured Run posts in the composer\'s units (D-24, D-25)', () => {
+  // The fixture's Run, measured: km at scale 1 becomes metres at scale 3 (×100000).
+  const base = (n) => n * 100000
+  const mrun = { ...run, value: { ...run.value, dimension: 'distance', unit: 'm', scale: 3, goal: { ...run.value.goal, targetValue: base(run.value.goal.targetValue) } } }
+  const entries = (st.entriesByTracker[run.uri] || []).map((e) => ({ ...e, value: { ...e.value, value: base(e.value.value) } }))
+  const as = (system, did, fn) => {
+    U.setUnitsViewer({ system, did })
+    try {
+      fn()
+    } finally {
+      U.setUnitsViewer({ system: null, did: null })
+    }
+  }
+  as('metric', PREVIEW_DID, () => {
+    eq(L.logShareFigure(mrun, entries, { now }), { valueText: '14.10 of 20 km', period: 'this week', total: false, streak: 0 }, 'metric: km at two places, the target trimmed')
+    eq(L.logShareFigure(mrun, [], { valueScaled: base(102) }).valueText, '10.20 km', 'a record: that one value')
+    const post = T.accountabilityPost({ name: 'Run', substrate: 'number', figure: L.logShareFigure(mrun, entries, { now }), handle: session.handle, ref: session.handle })
+    eq(post.message, 'Run this week: 14.10 of 20 km')
+    eq(params(post.link).get('value'), '14.10 of 20 km this week', 'the OG value is the same words')
+  })
+  as('imperial', PREVIEW_DID, () => {
+    eq(L.logShareFigure(mrun, entries, { now }).valueText, '8.76 of 12.43 mi', 'imperial: miles')
+    eq(L.logShareFigure(mrun, [], { valueScaled: base(102) }).valueText, '6.34 mi')
+    const mean = { ...mrun, value: { ...mrun.value, goal: { ...mrun.value.goal, aggregation: 'mean' } } }
+    ok(/^[\d.]+ mi avg$/.test(L.logShareFigure(mean, entries, { now }).valueText), 'a mean reads in miles')
+    const open = { ...mrun, value: { ...mrun.value, goal: undefined } }
+    ok(/^[\d.]+ mi$/.test(L.logShareFigure(open, entries, { now }).valueText), 'no goal: the latest in miles')
+    const unscoped = { ...mrun, value: { ...mrun.value, goal: { ...mrun.value.goal, targetValue: 0, scope: undefined, period: undefined } } }
+    ok(/^[\d.,]+ mi$/.test(L.logShareFigure(unscoped, entries, { now }).valueText), 'a sum with no target: the total in miles')
+    const clean = { ...mrun, value: { ...mrun.value, goal: { type: 'limit', targetValue: 0, cadence: { frequency: 'daily' } } } }
+    ok(/^\d+ days$/.test(L.logShareFigure(clean, entries, { now }).valueText), 'a limit of 0 counts clean days, never an amount')
+  })
+  // The composer pinned miles on a metric account: the post is in miles.
+  const pinned = { ...mrun, value: { ...mrun.value, unitOverride: 'mi' } }
+  as('metric', PREVIEW_DID, () => eq(L.logShareFigure(pinned, entries, { now }).valueText, '8.76 of 12.43 mi', 'the owner\'s pin'))
+  // Free text is untouched in either system.
+  for (const system of ['metric', 'imperial']) {
+    as(system, PREVIEW_DID, () => {
+      eq(L.logShareFigure(run, st.entriesByTracker[run.uri] || [], { now }).valueText, '14.1 of 20 km', `${system}: a free-text km`)
+      eq(L.logShareFigure(tracker('Weight'), st.entriesByTracker[tracker('Weight').uri] || [], { now }).valueText, '71.4 kg', `${system}: a free-text kg`)
+      eq(L.logShareFigure(run, [], { valueScaled: 102 }).valueText, '10.2 km')
+    })
+  }
+})
+
 await check('accountabilityPost: "Include the figure" off leaves every figure out', () => {
   const nameOnly = { includeStreak: false }
   const cases = [
@@ -317,6 +396,409 @@ await check('Composer: only a post says yes to a first-run preview', () => {
   const hook = readFileSync(new URL('../src/hooks/useBskyCompose.js', import.meta.url), 'utf8')
   const post = hook.slice(hook.indexOf('const post = useCallback'), hook.indexOf('const copyLink'))
   ok(/await sendComposedPost[\s\S]*markTrackerShared\(p\.trackerUri\)/.test(post), 'the hook marks it after sendComposedPost resolves')
+})
+
+/* ------------------------------------------- private fields (D-26, P8.3) */
+
+const strength = tracker('Strength')
+const PERSONAL = buildSpaceUri(PREVIEW_DID, SPACE_TYPES.personal, PERSONAL_SKEY)
+const withCols = (t, vis = {}, extra = {}) => ({ ...t, value: { ...t.value, ...extra, fields: t.value.fields.map((f) => (vis[f.key] ? { ...f, visibility: vis[f.key] } : f)) } })
+// The fixture's Strength rows as the owner's store holds them once `keys`
+// went private: each row's values for those columns in its part (joined).
+function partRows(t, keys) {
+  return (st.entriesByTracker[strength.uri] || []).map((e) => {
+    const held = (e.value.fields || []).filter((f) => keys.includes(f.key))
+    if (!held.length) return e
+    const entry = { ...e, value: { ...e.value, fields: e.value.fields.filter((f) => !keys.includes(f.key)) } }
+    const uri = e.uri || buildAtUri(PREVIEW_DID, TRACKER_COLLECTIONS.entry, e.rkey)
+    const part = { uri: partRecordUri(PERSONAL, PREVIEW_DID, e.rkey), rkey: e.rkey, space: PERSONAL, value: { $type: TRACKER_COLLECTIONS.entryPart, entry: uri, tracker: t.uri, fields: held, createdAt: e.value.createdAt } }
+    return joinPart({ ...entry, uri }, part, t)
+  })
+}
+const lastDay = (rows) => {
+  const day = rows.map((e) => e.value.date).sort().pop()
+  return rows.filter((e) => e.value.date === day)
+}
+
+await check('datasetShareLine: a public naming column names the rows, exactly as before', () => {
+  const rows = lastDay(st.entriesByTracker[strength.uri] || [])
+  ok(rows.length >= 2, 'the fixture\'s last session')
+  const before = [...new Set(sessionRows(strength, rows).map((r) => r.name))].join(', ')
+  eq(T.datasetShareLine(strength, rows), before, 'the old line')
+  ok(/Squat|Bench|Deadlift|Press|Row/.test(before), `names (${before})`)
+  // A public naming column beside columns off your profile: still the names.
+  const rpe = withCols(strength, { weight: 'unlisted', reps: 'private' })
+  const keep = new Set(rows.map((r) => r.rkey))
+  eq(T.datasetShareLine(rpe, partRows(rpe, ['reps']).filter((e) => keep.has(e.rkey))), before, 'other columns never change the line')
+  const unnamed = { ...strength, value: { ...strength.value, fields: strength.value.fields.filter((f) => f.type !== 'text') } }
+  eq(T.datasetShareLine(unnamed, rows.slice(0, 2)), 'Row 1, Row 2', 'no naming column: as before')
+  eq(T.datasetShareLine(strength, []), '', 'no rows')
+})
+
+await check('datasetShareLine: a naming column off your profile or private counts the rows, and never reaches the post', () => {
+  const rows = lastDay(st.entriesByTracker[strength.uri] || [])
+  const names = [...new Set(rows.map((e) => e.value.fields.find((f) => f.key === 'exercise')?.text).filter(Boolean))]
+  const named = new RegExp(names.join('|'))
+  for (const vis of ['unlisted', 'private']) {
+    const t = withCols(strength, { exercise: vis })
+    const mine = vis === 'private' ? partRows(t, ['exercise']).filter((e) => rows.some((r) => r.rkey === e.rkey)) : rows
+    ok(vis !== 'private' || mine.every((e) => e.part), 'the owner\'s rows are joined')
+    const line = T.datasetShareLine(t, mine)
+    eq(line, `${rows.length} rows`, `${vis}: the count`)
+    const p = T.checkinSummaryPayload({ name: 'Evening check-in', answers: [{ tracker: t, text: line, entries: mine }, { tracker: run, text: '5.9 km' }], session })
+    eq(p.message, `Evening check-in done.\nStrength: ${rows.length} rows\nRun: 5.9 km`, `${vis}: the message`)
+    ok(!named.test(words(p)) && !named.test(decodeURIComponent(p.link)) && !named.test(decodeURIComponent(p.ogImageUrl)), `${vis}: no exercise in the post, the card, the link or the OG image`)
+    ok(!/\/space\//.test(JSON.stringify(p)), `${vis}: no part uri anywhere`)
+  }
+  eq(T.datasetShareLine(withCols(strength, { exercise: 'private' }), rows.slice(0, 1)), '1 row', 'one row')
+  // A naming column made public after its rows were written: the names are in
+  // the parts, so the line names none of them.
+  const flipped = partRows(strength, ['exercise']).filter((e) => rows.some((r) => r.rkey === e.rkey))
+  ok(flipped.every((e) => e.value.fields.some((f) => f.key === 'exercise')), 'the owner reads the names from the parts')
+  const line = T.datasetShareLine(strength, flipped)
+  ok(!named.test(line), `nothing from a part (${line})`)
+  eq(line, rows.map((_, i) => `Row ${i + 1}`).join(', '), 'the rows unnamed')
+})
+
+await check('charts: a column or a total that isn\'t public, a goal that reads one, or a column kept in a part is held back', () => {
+  const W = (type, config) => ({ uri: `at://${PREVIEW_DID}/${TRACKER_COLLECTIONS.dashboardWidget}/w-${type}-${config.fieldKey || config.stat || 'x'}`, value: { $type: TRACKER_COLLECTIONS.dashboardWidget, dashboard: 'at://x/d/1', tracker: strength.uri, type, config } })
+  const reps = W('bar', { basis: 'field', fieldKey: 'reps', period: 'week', aggregation: 'sum' })
+  const weight = W('stat', { basis: 'field', fieldKey: 'weight', stat: 'total' })
+  const volume = W('stat', { basis: 'rollup', fieldKey: 'volume', stat: 'total' })
+  const rows = W('bar', { basis: 'count', period: 'week', aggregation: 'sum' })
+  const all = st.entriesByTracker[strength.uri] || []
+  // Today: every chart of Strength posts.
+  for (const w of [reps, weight, volume, rows]) {
+    ok(!B.chartHeldBack(w, strength, all) && B.chartShareable(w, strength, all), `${w.uri}: shareable today`)
+    eq(B.chartSharePayload({ widget: w, tracker: strength, entries: all, session })?.message, `${widgetTile(w, strength, all).heading}: ${B.chartLine(w, strength, all).split(': ').slice(1).join(': ')}`, `${w.uri}: the tile's figure`)
+  }
+  for (const vis of ['unlisted', 'private']) {
+    const t = withCols(strength, { weight: vis })
+    const e = vis === 'private' ? partRows(t, ['weight']) : all
+    ok(B.chartHeldBack(weight, t, e) && !B.chartShareable(weight, t, e) && B.chartSharePayload({ widget: weight, tracker: t, entries: e, session }) === null, `${vis} column: refused`)
+    ok(B.chartHeldBack(volume, t, e) && B.chartSharePayload({ widget: volume, tracker: t, entries: e, session }) === null, `${vis}: a total over it is refused`)
+    ok(!B.chartHeldBack(reps, t, e) && B.chartSharePayload({ widget: reps, tracker: t, entries: e, session }), `${vis}: a public column still posts`)
+    ok(!B.chartHeldBack(rows, t, e) && B.chartShareable(rows, t, e), `${vis}: a count of rows still posts`)
+    eq(B.chartLine(reps, t, e), B.chartLine(reps, strength, all), `${vis}: the same figure as before`)
+    // A goal that reads it: a rate or a goal line is refused, even on a public column.
+    const g = withCols(strength, { weight: vis }, { goal: { type: 'reach', basis: 'field', key: 'weight', aggregation: 'max', period: 'day', scope: 'current', targetValue: 1000 } })
+    const rate = W('stat', { basis: 'count', stat: 'rate' })
+    const line = W('line', { basis: 'field', fieldKey: 'reps', showGoal: true, rangeDays: 30 })
+    ok(B.chartHeldBack(rate, g, e) && !B.chartShareable(rate, g, e), `${vis}: a rate on a goal over it`)
+    ok(B.chartHeldBack(line, g, e) && B.chartSharePayload({ widget: line, tracker: g, entries: e, session }) === null, `${vis}: a goal line over it`)
+    ok(!B.chartHeldBack({ ...line, value: { ...line.value, config: { ...line.value.config, showGoal: undefined } } }, g, e), `${vis}: the same line without its goal posts`)
+    const pub = withCols(strength, {}, { goal: g.value.goal })
+    ok(!B.chartHeldBack(rate, pub, all) && !B.chartHeldBack(line, pub, all), 'a goal over a public column: not held back')
+  }
+  // Weight made public after its rows were written: the values are in the parts.
+  const held = partRows(strength, ['weight'])
+  ok(held.some((e) => e.part), 'rows with a part')
+  ok(B.chartHeldBack(weight, strength, held) && B.chartSharePayload({ widget: weight, tracker: strength, entries: held, session }) === null, 'a column kept in a part: refused')
+  ok(B.chartHeldBack(volume, strength, held), 'and a total that reads it')
+  ok(!B.chartHeldBack(reps, strength, held) && B.chartSharePayload({ widget: reps, tracker: strength, entries: held, session }), 'a column no part holds still posts')
+  const gw = withCols(strength, {}, { goal: { type: 'reach', basis: 'field', key: 'weight', aggregation: 'max', period: 'day', scope: 'current', targetValue: 1000 } })
+  ok(B.chartHeldBack(W('stat', { basis: 'count', stat: 'rate' }), gw, held), 'a rate on a goal whose column a part holds')
+  // A board names Strength as left out, and posts nothing of it but what is public.
+  const t = withCols(strength, { weight: 'private' })
+  const e = partRows(t, ['weight'])
+  const weekly = st.dashboards.find((d) => d.value.title === 'Weekly review')
+  const board = { ...weekly, value: { ...weekly.value, widgets: [...(weekly.value.widgets || []), weight.uri, volume.uri] } }
+  const widgets = [...st.widgets, { ...weight, value: { ...weight.value, dashboard: weekly.uri } }, { ...volume, value: { ...volume.value, dashboard: weekly.uri } }]
+  const trackers = st.trackers.map((x) => (x.uri === strength.uri ? t : x))
+  const b = B.boardSharePayload({ dashboard: board, widgets, trackers, entriesByTracker: { ...st.entriesByTracker, [strength.uri]: e }, session })
+  ok(b, 'the board still posts its public charts')
+  eq(b.omitted, ['Mood', 'Strength'], 'Strength named as left out')
+  eq(C.composerPrivacy({ payload: b }), 'Bluesky posts are public, so Mood and Strength are left out.', 'and the composer says so')
+  const today = B.boardSharePayload({ dashboard: board, widgets, trackers: st.trackers, entriesByTracker: st.entriesByTracker, session })
+  ok(today.message.split('\n').length > b.message.split('\n').length || /And \d+ more/.test(today.message), 'today the same board posts those charts')
+  ok(!/\/space\//.test(JSON.stringify(b)), 'no part uri anywhere')
+  const only = { ...board, uri: 'at://x/d/only', value: { ...board.value, widgets: [weight.uri, volume.uri] } }
+  ok(B.boardSharePayload({ dashboard: only, widgets: [weight, volume], trackers, entriesByTracker: { ...st.entriesByTracker, [strength.uri]: e }, session }) === null, 'a board of held-back charts only: nothing to share')
+})
+
+await check('private fields: every fixture chart and summary posts exactly as before', () => {
+  for (const w of st.widgets) {
+    const t = st.trackers.find((x) => x.uri === w.value.tracker)
+    if (t) ok(!B.chartHeldBack(w, t, st.entriesByTracker[t.uri] || []), `${t.value.name}'s ${w.value.type}: not held back`)
+  }
+  eq(T.datasetShareLine(strength, []), '', 'nothing')
+})
+
+/* ------------------------------------------------- workouts (D-28, P8.5) */
+
+const workoutOf = (sport, name, vis = {}, extra = {}) => ({
+  uri: `at://${PREVIEW_DID}/${TRACKER_COLLECTIONS.dataset}/${sport}`,
+  substrate: 'dataset',
+  value: { name, inputMethod: 'form', entryMode: 'workout', sport, visibility: 'public', fields: Wk.workoutColumns(sport).map((f) => (vis[f.key] ? { ...f, visibility: vis[f.key] } : f)), ...extra },
+  ...(extra.space ? { space: extra.space } : {}),
+})
+const wEntry = (t, rkey, fields, at = '2026-10-18T07:40:00') => ({
+  uri: buildAtUri(PREVIEW_DID, TRACKER_COLLECTIONS.entry, rkey),
+  rkey,
+  value: { $type: TRACKER_COLLECTIONS.entry, tracker: t.uri, trackerKind: 'dataset', date: at.slice(0, 10), fields, visibility: 'public', createdAt: at },
+})
+// The owner's row once `keys` are private: those values in its part, joined.
+const wJoined = (t, e, keys) => {
+  const held = e.value.fields.filter((f) => keys.includes(f.key))
+  const entry = { ...e, value: { ...e.value, fields: e.value.fields.filter((f) => !keys.includes(f.key)) } }
+  const part = { uri: partRecordUri(PERSONAL, PREVIEW_DID, e.rkey), rkey: e.rkey, space: PERSONAL, value: { $type: TRACKER_COLLECTIONS.entryPart, entry: e.uri, tracker: t.uri, fields: held, createdAt: e.value.createdAt } }
+  return joinPart(entry, part, t)
+}
+const TEN = [{ key: 'distance', value: 10200000 }, { key: 'moving', value: 3130 }, { key: 'hr', value: 148 }]
+const FIVE = [{ key: 'distance', value: 5000000 }, { key: 'moving', value: 1500 }, { key: 'hr', value: 151 }]
+const asOwner = (system, fn) => {
+  U.setUnitsViewer({ system, did: PREVIEW_DID })
+  try {
+    fn()
+  } finally {
+    U.setUnitsViewer({ system: null, did: null })
+  }
+}
+
+await check('datasetShareLine: a workout says how far, in its sport\'s past', () => {
+  asOwner('metric', () => {
+    const r = workoutOf('run', 'Running')
+    eq(T.datasetShareLine(r, [wEntry(r, '3kw1', TEN)]), 'Ran 10.2 km in 52:10')
+    eq(T.datasetShareLine(r, [wEntry(r, '3kw1', TEN), wEntry(r, '3kw2', FIVE)]), 'Ran 15.2 km across 2 runs', 'several: the summed distance')
+    eq(T.datasetShareLine(r, [wEntry(r, '3kw1', TEN), wEntry(r, '3kw2', FIVE.slice(1))]), 'Ran 10.2 km across 2 runs', 'a row with no distance still counts')
+    eq(T.datasetShareLine(r, [wEntry(r, '3kw1', TEN.slice(1))]), '1 run', 'no row says how far')
+    eq(T.datasetShareLine(r, [wEntry(r, '3kw1', TEN.slice(0, 1))]), 'Ran 10.2 km', 'no moving time')
+    eq(T.datasetShareLine(r, []), '', 'no rows')
+    const swim = workoutOf('swim', 'Pool swims')
+    eq(T.datasetShareLine(swim, [wEntry(swim, '3kw3', [{ key: 'distance', value: 1500000 }, { key: 'moving', value: 1680 }])]), 'Swam 1,500 m in 28:00')
+    const ride = workoutOf('ride', 'Cycling')
+    eq(T.datasetShareLine(ride, [wEntry(ride, '3kw4', [{ key: 'distance', value: 24300000 }, { key: 'moving', value: 3600 }])]), 'Rode 24.3 km in 1:00:00')
+    const other = workoutOf('kayak', 'Kayaking')
+    eq(T.datasetShareLine(other, [wEntry(other, '3kw5', TEN)]), '10.2 km · 52:10 · 5:07 /km', 'a sport this app doesn\'t know: its row')
+    eq(T.datasetShareLine(other, [wEntry(other, '3kw5', TEN), wEntry(other, '3kw6', FIVE)]), '15.2 km across 2 workouts')
+  })
+  asOwner('imperial', () => {
+    const r = workoutOf('run', 'Running')
+    eq(T.datasetShareLine(r, [wEntry(r, '3kw1', TEN)]), 'Ran 6.34 mi in 52:10', 'in the composer\'s units')
+  })
+})
+
+await check('datasetShareLine: a workout posts only what is public', () => {
+  asOwner('metric', () => {
+    const two = (t) => [wEntry(t, '3kw1', TEN), wEntry(t, '3kw2', FIVE)]
+    const unlisted = workoutOf('run', 'Running', { moving: 'unlisted' })
+    eq(T.datasetShareLine(unlisted, two(unlisted).slice(0, 1)), 'Ran 10.2 km', 'moving time off your profile: no time')
+    const pm = workoutOf('run', 'Running', { moving: 'private' })
+    eq(T.datasetShareLine(pm, two(pm).slice(0, 1).map((e) => wJoined(pm, e, ['moving']))), 'Ran 10.2 km', 'a private moving time in the part: no time')
+    for (const vis of ['unlisted', 'private']) {
+      const t = workoutOf('run', 'Running', { distance: vis })
+      const rows = vis === 'private' ? two(t).map((e) => wJoined(t, e, ['distance'])) : two(t)
+      ok(vis !== 'private' || rows.every((e) => e.part && e.value.fields.some((f) => f.key === 'distance')), 'the owner\'s rows are joined')
+      eq(T.datasetShareLine(t, rows), '2 runs', `a distance ${vis}: the count`)
+      eq(T.datasetShareLine(t, rows.slice(0, 1)), '1 run')
+    }
+    const spaced = workoutOf('run', 'Running', {}, { space: PERSONAL })
+    eq(T.datasetShareLine(spaced, [wEntry(spaced, '3kw1', TEN), wEntry(spaced, '3kw2', FIVE)]), '2 runs', 'in a space: the count')
+    // Distance made public after rows were written: their distances are in the parts.
+    const flipped = workoutOf('run', 'Running')
+    eq(T.datasetShareLine(flipped, two(flipped).map((e) => wJoined(flipped, e, ['distance']))), '2 runs', 'nothing from a part')
+    // Through the summary's payload: nothing private in the post, the card, the link or the OG image.
+    const t = workoutOf('run', 'Running', { moving: 'private' })
+    const mine = two(t).map((e) => wJoined(t, e, ['moving']))
+    const line = T.datasetShareLine(t, mine)
+    const p = T.checkinSummaryPayload({ name: 'Evening check-in', answers: [{ tracker: t, text: line, entries: mine }], session })
+    eq(p.message, 'Evening check-in done.\nRunning: Ran 15.2 km across 2 runs')
+    const everything = `${words(p)}\n${decodeURIComponent(p.link)}\n${decodeURIComponent(p.ogImageUrl)}`
+    ok(!/52:10|25:00|148|151|bpm/.test(everything), `no moving time or heart rate anywhere (${everything})`)
+    ok(!/\/space\//.test(JSON.stringify(p)), 'no part uri anywhere')
+  })
+})
+
+await check('shareLog: a workout posts no figure (auto-share stays "Logged Running")', () => {
+  asOwner('metric', () => {
+    const r = workoutOf('run', 'Running', {}, { goal: Wk.weeklyDistanceGoal('run', 'metric') })
+    const fig = L.logShareFigure(r, [wEntry(r, '3kw1', TEN)], { now })
+    eq(fig, { valueText: '', period: '', total: false, streak: 0 })
+    eq(T.accountabilityPost({ name: 'Running', substrate: 'dataset', figure: fig }).message, 'Logged Running')
+  })
+})
+
+/* --------------------------------------------- routes on the OG card (P8.6) */
+
+// A 10 km loop as a watch records it; the public route stored as the app
+// stores it (route.js#storedRoute: 500 m cut from each end), the private one whole.
+const LOOP = (() => {
+  const pts = []
+  const n = 800
+  for (let i = 0; i <= n; i++) {
+    const a = (i / n) * 2 * Math.PI
+    const r = 0.0135 + 0.003 * Math.sin(3 * a)
+    pts.push({ lat: 51.5 + r * Math.sin(a), lon: -0.12 + 1.6 * r * (Math.cos(a) - 1) })
+  }
+  return pts
+})()
+const STORED = R.storedRoute(LOOP, 'public')
+const STORED_PRIVATE = R.storedRoute(LOOP, 'private')
+// Along the ORIGINAL track: the least distance from either end of the
+// closest place on it to `p`, over every segment within `tol` metres of `p`.
+const CUM = LOOP.reduce((acc, q, i) => (acc.push(i ? acc[i - 1] + R.haversine(LOOP[i - 1], q) : 0), acc), [])
+function alongFromEnds(p, tol = 30) {
+  let best = Infinity
+  const total = CUM[CUM.length - 1]
+  for (let i = 1; i < LOOP.length; i++) {
+    const a = LOOP[i - 1]
+    const b = LOOP[i]
+    const seg = R.haversine(a, b)
+    // The closest point on the segment, by steps (the segments are ~13 m).
+    for (let k = 0; k <= 10; k++) {
+      const q = { lat: a.lat + ((b.lat - a.lat) * k) / 10, lon: a.lon + ((b.lon - a.lon) * k) / 10 }
+      if (R.haversine(p, q) > tol) continue
+      const at = CUM[i - 1] + (seg * k) / 10
+      best = Math.min(best, at, total - at)
+    }
+  }
+  return best
+}
+const routedRun = (vis, extra = {}) => workoutOf('run', 'Running', {}, { color: 'brick', ...(vis ? { routes: { visibility: vis } } : {}), ...extra })
+const withRoute = (e, route) => ({ ...e, value: { ...e.value, route } })
+// One answer as CheckinDone's summarySharePayload builds it: the route only
+// when exactly one of its rows carries a PUBLIC one (broadcastRoute).
+function workoutAnswer(t, rows) {
+  const routes = rows.map((e) => broadcastRoute(t, e)?.polyline).filter(Boolean)
+  return { tracker: t, text: T.datasetShareLine(t, rows), entries: rows, ...(routes.length === 1 ? { route: routes[0] } : {}) }
+}
+const waterAnswer = { tracker: water, text: '8 of 8' }
+
+await check('routes: one public routed answer puts the coarse stored route and its colour on the card and the link', () => {
+  ok(R.isPublicRoute(STORED) && !R.isPublicRoute(STORED_PRIVATE), 'the stored routes')
+  asOwner('metric', () => {
+    const run = routedRun('public')
+    const row = withRoute(wEntry(run, '3kwr1', TEN), STORED)
+    const p = T.checkinSummaryPayload({ name: 'Evening check-in', answers: [waterAnswer, workoutAnswer(run, [row])], session })
+    const want = ogRouteParam(STORED.polyline)
+    ok(typeof want === 'string' && want.length <= R.OG_ROUTE_MAX_CHARS, `a coarse param (${want?.length} characters)`)
+    for (const [where, url] of [['ogImageUrl', p.ogImageUrl], ['link', p.link]]) {
+      eq(params(url).get('route'), want, `${where}: route= is ogRouteParam(stored)`)
+      eq(params(url).get('color'), 'brick', `${where}: color= the tracker's label`)
+    }
+    eq(p.message, 'Evening check-in done.\nWater: 8 of 8\nRunning: Ran 10.2 km in 52:10', 'the post\'s words carry no route')
+    ok(!words(p).includes(want) && !words(p).includes(STORED.polyline), 'nor its embed')
+    // The coarse line: at most 80 points at precision 4, clear of the ORIGINAL ends.
+    const pts = R.decodePolyline(want, 4)
+    ok(pts.length >= 2 && pts.length <= 80, `2 to 80 points (${pts.length})`)
+    eq(R.encodePolyline(pts, 4), want, 'it decodes at precision 4 and re-encodes the same')
+    const [start, end] = [LOOP[0], LOOP[LOOP.length - 1]]
+    for (const q of pts) {
+      ok(R.haversine(q, start) >= R.ROUTE_TRIM_METRES && R.haversine(q, end) >= R.ROUTE_TRIM_METRES, `as the crow flies: ${Math.round(Math.min(R.haversine(q, start), R.haversine(q, end)))} m from an end`)
+      ok(alongFromEnds(q) >= R.ROUTE_TRIM_METRES, `along the path: ${Math.round(alongFromEnds(q))} m from an end`)
+    }
+    // The measure itself flags a line that wasn't trimmed.
+    ok(alongFromEnds(LOOP[3]) < R.ROUTE_TRIM_METRES && R.haversine(LOOP[3], start) < R.ROUTE_TRIM_METRES, 'the self-check: an untrimmed point fails both')
+  })
+})
+
+await check('routes: private, in a space, off your profile, or more than one: no route= anywhere', () => {
+  asOwner('metric', () => {
+    const noRoute = (p, why) => {
+      for (const url of [p.ogImageUrl, p.link]) ok(!params(url).has('route') && !params(url).has('color'), `${why}: no route= or color= (${url})`)
+      for (const r of [STORED.polyline, STORED_PRIVATE.polyline]) ok(!JSON.stringify(p).includes(r), `${why}: no polyline anywhere`)
+    }
+    // A private route lives in the part: the owner's joined row gives none to the payload.
+    const priv = routedRun('private')
+    const entry = wEntry(priv, '3kwr2', TEN)
+    const part = { uri: partRecordUri(PERSONAL, PREVIEW_DID, '3kwr2'), rkey: '3kwr2', space: PERSONAL, value: { $type: TRACKER_COLLECTIONS.entryPart, entry: entry.uri, tracker: priv.uri, fields: [], route: STORED_PRIVATE, createdAt: entry.value.createdAt } }
+    const joined = joinPart(entry, part, priv)
+    ok(joined.part.value.route && !('route' in workoutAnswer(priv, [joined])), 'routes private: the answer carries none')
+    noRoute(T.checkinSummaryPayload({ name: 'Evening check-in', answers: [workoutAnswer(priv, [joined])], session }), 'a private route')
+    // Even a caller handing it a route, on a tracker whose routes aren't Public now.
+    noRoute(T.checkinSummaryPayload({ name: 'Evening check-in', answers: [{ ...workoutAnswer(priv, [joined]), route: STORED.polyline }], session }), 'routes private, a route passed anyway')
+    noRoute(T.checkinSummaryPayload({ name: 'Evening check-in', answers: [{ ...workoutAnswer(routedRun(null), [wEntry(routedRun(null), '3kwr3', TEN)]), route: STORED.polyline }], session }), 'routes off, a route passed anyway')
+    // An old public route on a tracker switched to private: broadcastRoute drops it.
+    const was = withRoute(wEntry(priv, '3kwr4', TEN), STORED)
+    ok(!('route' in workoutAnswer(priv, [was])), 'an old public route under routes private now: none')
+    // A tracker in a space, or off your profile, or an entry moved off it: not shared at all.
+    const spaced = routedRun('public', { space: PERSONAL })
+    spaced.uri = `${PERSONAL}/${PREVIEW_DID}/${TRACKER_COLLECTIONS.dataset}/run`
+    noRoute(T.checkinSummaryPayload({ name: 'Evening check-in', answers: [{ ...workoutAnswer(spaced, [wEntry(spaced, '3kwr5', TEN)]), route: STORED.polyline }], session }), 'a tracker in a space')
+    const unlisted = routedRun('public', { visibility: 'unlisted' })
+    noRoute(T.checkinSummaryPayload({ name: 'Evening check-in', answers: [workoutAnswer(unlisted, [withRoute(wEntry(unlisted, '3kwr6', TEN), STORED)])], session }), 'a tracker off your profile')
+    const pub = routedRun('public')
+    const moved = withRoute(wEntry(pub, '3kwr7', TEN), STORED)
+    moved.value.visibility = 'unlisted'
+    noRoute(T.checkinSummaryPayload({ name: 'Evening check-in', answers: [workoutAnswer(pub, [moved])], session }), 'an entry moved off your profile')
+    // Two shared answers with routes: which one would the card show? Neither.
+    const ride = { ...routedRun('public'), uri: `at://${PREVIEW_DID}/${TRACKER_COLLECTIONS.dataset}/ride`, value: { ...routedRun('public').value, name: 'Cycling', sport: 'ride', color: 'slate' } }
+    noRoute(T.checkinSummaryPayload({ name: 'Evening check-in', answers: [workoutAnswer(pub, [withRoute(wEntry(pub, '3kwr8', TEN), STORED)]), workoutAnswer(ride, [withRoute(wEntry(ride, '3kwr9', TEN), STORED)])], session }), 'two routed answers')
+    // Two routed rows in one answer: neither.
+    ok(!('route' in workoutAnswer(pub, [withRoute(wEntry(pub, '3kwra', TEN), STORED), withRoute(wEntry(pub, '3kwrb', FIVE), STORED)])), 'two routed rows: none')
+    // An untrimmed route in a public entry is never read as public.
+    ok(!('route' in workoutAnswer(pub, [withRoute(wEntry(pub, '3kwrc', TEN), STORED_PRIVATE)])), 'an untrimmed route: none')
+  })
+})
+
+await check('routes: a summary with no route is exactly as before; nothing else carries one', () => {
+  const before = T.checkinSummaryPayload({ name: 'Evening check-in', answers, session })
+  const og = { kind: 'log', title: 'Evening check-in', subtitle: 'Water · Stretch · Run', handle: session.handle }
+  eq(before.ogImageUrl, ogImageUrl(og), 'the summary\'s exact ogImageUrl')
+  eq(before.link, shareUrl({ ...og, ref: session.handle, to: params(before.link).get('to') }), 'and its link')
+  asOwner('metric', () => {
+    const plain = workoutOf('run', 'Running', {}, { color: 'brick' })
+    const a = T.checkinSummaryPayload({ name: 'Evening check-in', answers: [waterAnswer, workoutAnswer(plain, [wEntry(plain, '3kwrd', TEN)])], session })
+    const on = routedRun('public')
+    const b = T.checkinSummaryPayload({ name: 'Evening check-in', answers: [waterAnswer, workoutAnswer(on, [wEntry(on, '3kwrd', TEN)])], session })
+    eq(b, a, 'routes on but no route on the row: the same payload as a workout with routes off')
+    ok(!params(a.ogImageUrl).has('route'), 'no route=')
+  })
+  eq(ogRouteParam('not a polyline!'), undefined, 'ogRouteParam: malformed, none')
+  eq(ogRouteParam(''), undefined)
+  const post = T.accountabilityPost({ name: 'Running', substrate: 'dataset', figure: { valueText: '', period: '', total: false, streak: 0 } })
+  ok(!params(post.ogImageUrl).has('route') && !params(post.link).has('route'), 'an accountability post (auto-share) carries none')
+})
+
+await check('routes: /s forwards route and color into its og:image', async () => {
+  const { default: share } = await import('../api/share.js')
+  const want = ogRouteParam(STORED.polyline)
+  const res = share(new Request(`https://app.test/s?${new URLSearchParams({ kind: 'log', title: 'Evening check-in', handle: 'alexrivera.bsky.social', route: want, color: 'brick', ref: 'alexrivera.bsky.social', to: '/profile/alexrivera.bsky.social' })}`))
+  const html = await res.text()
+  const img = /<meta property="og:image" content="([^"]+)">/.exec(html)?.[1]?.replace(/&amp;/g, '&')
+  ok(img, 'an og:image')
+  const q = new URL(img).searchParams
+  eq([q.get('route'), q.get('color'), q.get('title')], [want, 'brick', 'Evening check-in'])
+  ok(!q.has('ref') && !q.has('to'), 'nothing but the card\'s params')
+  const plain = share(new Request('https://app.test/s?kind=log&title=Evening+check-in'))
+  ok(!/route=|color=/.test(await plain.text()), 'no route given: none forwarded')
+})
+
+await check('routes: api/og.js draws a route in Node (docs/OG.md), and a route it won\'t take changes nothing', async () => {
+  const realFetch = globalThis.fetch
+  globalThis.fetch = async (u, o) => {
+    const href = String(u?.url ?? u)
+    if (href.startsWith('file:')) return new Response(readFileSync(new URL(href)))
+    return realFetch(u, o)
+  }
+  try {
+    const { default: og } = await import('../api/og.js')
+    const render = async (q) => {
+      const res = await og(new Request(`https://app.test/api/og?${new URLSearchParams(q)}`))
+      eq([res.status, res.headers.get('content-type'), res.headers.get('cache-control')], [200, 'image/png', 'public, max-age=86400, s-maxage=86400'], 'a PNG, cached a day')
+      const buf = Buffer.from(await res.arrayBuffer())
+      eq([...buf.subarray(0, 8)], [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a], 'the PNG signature')
+      return buf
+    }
+    const base = { kind: 'log', title: 'Evening check-in', subtitle: 'Water · Running', handle: 'alexrivera.bsky.social' }
+    const want = ogRouteParam(STORED.polyline)
+    const without = await render(base)
+    const withRoute = await render({ ...base, route: want, color: 'brick' })
+    ok(!withRoute.equals(without), 'a route draws')
+    const grey = await render({ ...base, route: want, color: 'constructor' })
+    ok(!grey.equals(withRoute) && !grey.equals(without), 'an unknown colour draws grey')
+    for (const [why, route] of [
+      ['too long', want.repeat(Math.ceil(1201 / want.length)).slice(0, 1201)],
+      ['a character outside a polyline\'s', `${want.slice(0, 20)} ${want.slice(20)}`],
+      ['one point', R.encodePolyline([{ lat: 51.5, lon: -0.12 }], 4)],
+      ['every point in one place', R.encodePolyline([{ lat: 51.5, lon: -0.12 }, { lat: 51.5, lon: -0.12 }], 4)],
+    ]) {
+      ok((await render({ ...base, route, color: 'brick' })).equals(without), `${why}: the card without a route, byte for byte`)
+    }
+    ok((await render({ ...base, color: 'brick' })).equals(without), 'a colour alone draws nothing')
+  } finally {
+    globalThis.fetch = realFetch
+  }
 })
 
 /* ------------------------------------------------------------ the composer */

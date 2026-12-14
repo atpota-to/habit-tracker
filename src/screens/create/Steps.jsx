@@ -1,11 +1,24 @@
 // New tracker's four steps (D7 to D10, DD4). Each is the body of the flow's
 // form; NewTracker.jsx owns the frame (the FocusBar, the step list, the foot
 // and the preview) and the draft (hooks/useCreateTracker.js).
-import { useId, useMemo, useState } from 'react'
+//
+// A form's columns say who can see them in step 2 (P8.3), drawn against the
+// account default before step 4 picks the tracker's own. A column that read
+// Off your profile there and holds no choice of its own follows the tracker,
+// so when step 4 makes it Public the line under Who can see it names the
+// columns that go public with it (`ColumnsFollowNote`), which their cards,
+// two steps back, can't show from here.
+//
+// A workout (D-28, P8.5; no artboard, built from ChoiceGroup and ChoiceCard
+// as the kinds are) asks its sport in step 1, under the kinds (`SportGrid`:
+// the six as tiles, words only), so there are still four steps; choosing
+// one seeds the sport's template (trackerForm.pickSport).
+import { useEffect, useId, useMemo, useState } from 'react'
 import { ChoiceCard, ChoiceGroup, Icons, List, ListRow, RowIcon, SearchField } from '../../ui'
 import { focusSearch, useShortcuts } from '../../app/keyboard.js'
-import { PRESETS } from '../../constants/onboardingPresets.js'
-import { AUTO_KIND, KINDS, draftFromIdea, ideaWords, kindById, kindOf, pickKind, searchIdeas } from '../../utils/trackerForm.js'
+import { SEARCH_PRESETS } from '../../constants/onboardingPresets.js'
+import { AUTO_KIND, KINDS, columnsFollowWords, columnsFollowingTracker, draftFromIdea, ideaWords, kindById, kindOf, pickKind, pickSport, searchIdeas } from '../../utils/trackerForm.js'
+import { SPORTS } from '../../utils/workout.js'
 import { colorIdOf, draftAsTracker } from '../../utils/trackerGlyph.js'
 import { ColourField, NameField, PromptField } from '../tracker/settings/DetailsFields.jsx'
 import { KindConfig, UnitPrecision } from '../tracker/settings/InputFields.jsx'
@@ -16,6 +29,7 @@ import { CheckinChoice, ENGAGEMENT_SPACE_REASON, EngagementChoice, FolderChoice,
 import { TrackerGlyph } from '../shared/TrackerGlyph.jsx'
 import { PreviewCard } from './Preview.jsx'
 import s from './Create.module.css'
+import f from '../tracker/settings/Form.module.css'
 
 // A kind's own icon, for D7's kind cards only: an idea (and the preview)
 // wears the glyph of the tracker it makes (TrackerGlyph).
@@ -44,11 +58,36 @@ export function KindGrid({ c, legend = 'Kind of tracker', ...rest }) {
   )
 }
 
+/**
+ * A workout's sport (D-28), after A workout is chosen: the six as tiles, in
+ * words, one row high (no icon to sit over). Choosing one seeds its template
+ * (name, columns, metrics); choosing another later re-seeds them, keeping a
+ * name that was typed. It appears under the kinds, so while none is chosen
+ * it is brought into view as it appears (clear of the foot: the page's
+ * scroll-padding), never moving focus.
+ */
+export function SportGrid({ c, legend = 'Sport', ...rest }) {
+  const sport = c.draft.config?.sport ?? null
+  useEffect(() => {
+    if (sport) return
+    document.querySelector('[data-sport-grid]')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
+    // Only as it appears.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+  return (
+    <ChoiceGroup legend={legend} layout="grid" className={s.sportGrid} value={sport} onChange={(id) => c.setDraft((d) => pickSport(d, id))} data-sport-grid="" {...rest}>
+      {SPORTS.map((sp) => (
+        <ChoiceCard key={sp.id} layout="tile" value={sp.id} title={sp.label} className={s.sportTile} />
+      ))}
+    </ChoiceGroup>
+  )
+}
+
 /** Step 1 (D7): what to track, in plain words, or an idea to start from. */
-export function KindStep({ c, onIdea, kindProps }) {
+export function KindStep({ c, onIdea, kindProps, sportProps }) {
   const [query, setQuery] = useState('')
   const ideasId = useId()
-  const ideas = useMemo(() => searchIdeas(query, PRESETS, 6), [query])
+  const ideas = useMemo(() => searchIdeas(query, SEARCH_PRESETS, 6), [query])
   // Spec §8: "/" focuses search (a character key, so it follows the
   // shortcuts setting and never fires while typing).
   useShortcuts({ '/': focusSearch })
@@ -96,6 +135,7 @@ export function KindStep({ c, onIdea, kindProps }) {
         </section>
       )}
       <KindGrid c={c} {...kindProps} />
+      {kindOf(c.draft) === 'workout' && <SportGrid c={c} {...sportProps} />}
     </>
   )
 }
@@ -138,24 +178,69 @@ export function GoalStep({ c }) {
   return <GoalFields draft={c.draft} goal={c.draft.goal} onChange={(goal) => c.patch({ goal })} />
 }
 
-/** FolderChoice's props from the create hook (for step 4 and the one page). */
+/**
+ * FolderChoice's props from the create hook (for step 4 and the one page):
+ * its areas, and where it is headed (`spaceKind`, `partWritable`: a group's
+ * space never has areas, your private space only where an area's part can
+ * be written).
+ */
 export function folderProps(c) {
-  return { folders: c.folders, value: c.folderIds, onChange: c.setFolderIds, newFolder: c.newFolder, onNewFolder: c.setNewFolder, inSpace: c.inSpace }
+  return { folders: c.folders, value: c.folderIds, onChange: c.setFolderIds, newFolder: c.newFolder, onNewFolder: c.setNewFolder, spaceKind: c.spaceKind, partWritable: c.partWritable }
 }
 
-/** Step 4 (D10): which check-ins ask for it, who can see it and reply, and its folders. */
+/**
+ * The form columns that follow the tracker's Who can see it (P8.3): named
+ * columns with no choice of their own, when step 2 drew their choice capped
+ * (the account default isn't Public and the choice was offered, so they read
+ * Off your profile there). [] for anything else, so every other tracker's
+ * step 4 draws what it did. The rule is trackerForm.columnsFollowingTracker.
+ */
+export function followingColumns(c) {
+  const rows = ['form', 'workout'].includes(kindOf(c?.draft)) ? c.draft.config?.fields : []
+  return columnsFollowingTracker(rows, { visibility: c?.defaultVisibility, inSpace: false, privateOffered: !!c?.form?.privacy?.privateOffered })
+}
+
+/**
+ * The line under the tracker's Who can see it: "Calories will be public
+ * too." ("Calories and Notes", "Four columns") while it is Public, and
+ * nothing otherwise (trackerForm.columnsFollowWords). A status, so choosing
+ * Public says it. Drawn only for a form whose columns follow it
+ * (`followingColumns`).
+ */
+export function ColumnsFollowNote({ c }) {
+  const names = followingColumns(c)
+  if (!names.length) return null
+  const words = columnsFollowWords(names, c.visibility)
+  return (
+    <p role="status" className={words ? f.note : 'sr'}>
+      {words}
+    </p>
+  )
+}
+
+/** Step 4 (D10): which check-ins ask for it, who can see it and reply, and its areas. */
 export function WhoStep({ c }) {
+  const visibility = (
+    <VisibilityChoice
+      value={c.visibility}
+      onChange={c.setVisibility}
+      fallback={c.defaultVisibility}
+      spaces={c.spaces}
+      spaceUri={c.spaceUri}
+      onSpace={c.setSpaceUri}
+    />
+  )
   return (
     <>
       <CheckinChoice checkins={c.checkins} device={c.device} value={c.checkinIds} onChange={c.setCheckinIds} blocked={c.checkinsBlocked} />
-      <VisibilityChoice
-        value={c.visibility}
-        onChange={c.setVisibility}
-        fallback={c.defaultVisibility}
-        spaces={c.spaces}
-        spaceUri={c.spaceUri}
-        onSpace={c.setSpaceUri}
-      />
+      {followingColumns(c).length ? (
+        <div className={f.tight}>
+          {visibility}
+          <ColumnsFollowNote c={c} />
+        </div>
+      ) : (
+        visibility
+      )}
       <EngagementChoice value={c.draft.engagement} onChange={(engagement) => c.patch({ engagement })} defaultEngagement={c.defaultEngagement} blocked={c.inSpace ? ENGAGEMENT_SPACE_REASON : ''} />
       <FolderChoice {...folderProps(c)} />
     </>

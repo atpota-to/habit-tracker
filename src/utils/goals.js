@@ -31,6 +31,8 @@ import {
 } from './metrics.js'
 import { dailyItemCounts, dailyDurationTotals, fieldSeries, rollupSeries } from './analytics.js'
 import { formatDuration } from './duration.js'
+import { measuredFigure } from './figures.js'
+import { goalFigureOpts } from './figureHelpers.js'
 
 const clamp01 = (n) => (Number.isFinite(n) ? Math.max(0, Math.min(1, n)) : null)
 
@@ -209,7 +211,9 @@ function deriveReach(goal, series, outputScale, targetScale, unit, now) {
     target: targetReal,
     unit,
     direction,
-    label: `${disp(currentReal)} / ${disp(targetReal)} ${unit}`.trim(),
+    label: series.figure
+      ? `${series.figure(currentReal, { bare: true })} / ${series.figure(targetReal, { trim: true })}`
+      : `${disp(currentReal)} / ${disp(targetReal)} ${unit}`.trim(),
   })
 }
 
@@ -227,7 +231,9 @@ function deriveRange(goal, series, outputScale, targetScale, unit) {
     min,
     max,
     unit,
-    label: `${round(currentReal)} ${unit} (${round(min)}–${round(max)})`.trim(),
+    label: series.figure
+      ? `${series.figure(currentReal)} (${series.figure(min, { bare: true, trim: true })}–${series.figure(max, { bare: true, trim: true })})`.trim()
+      : `${round(currentReal)} ${unit} (${round(min)}–${round(max)})`.trim(),
   })
 }
 
@@ -264,7 +270,9 @@ function deriveLimit(goal, series, outputScale, targetScale, unit, now) {
     target: targetReal,
     unit,
     direction,
-    label: `${disp(currentReal)} / ${disp(targetReal)} ${unit}`.trim(),
+    label: series.figure
+      ? `${series.figure(currentReal, { bare: true })} / ${series.figure(targetReal, { trim: true })}`
+      : `${disp(currentReal)} / ${disp(targetReal)} ${unit}`.trim(),
   })
 }
 
@@ -306,7 +314,12 @@ export function deriveGoalStatus(tracker, entries, { now = new Date() } = {}) {
     // Dataset bound field/rollup key gone, or basis=value on a dataset.
     return shape({ type: goal.type, indeterminate: true })
   }
-  const bag = { list: resolved.series, basisCount: !!resolved.basisCount, fmt: resolved.fmt || null }
+  // A measured goal's label reads in the viewer's units ("14.10 / 20 km");
+  // every number in the shape (current, target, min, max) and `unit` stay the
+  // record's (base units for a measured tracker: the R12 contract).
+  const o = goalFigureOpts(tracker, goal)
+  const figure = o ? (n, x) => measuredFigure(tracker, n, { ...o, ...x }) : null
+  const bag = { list: resolved.series, basisCount: !!resolved.basisCount, fmt: resolved.fmt || null, figure }
   const { outputScale, targetScale, unit } = resolved
 
   if (goal.type === 'reach') return deriveReach(goal, bag, outputScale, targetScale, unit, now)

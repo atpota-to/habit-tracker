@@ -14,6 +14,8 @@ import { challengeWindow, whenText } from './challengeView.js'
 import { formatNum } from './format.js'
 import { formatDurationPadded } from './duration.js'
 import { spaceOfUri } from './spaceUri.js'
+import { figureUnit, measuredFigure } from './figures.js'
+import { statusFigureOpts } from './figureHelpers.js'
 
 const ORD = { one: 'st', two: 'nd', few: 'rd', other: 'th' }
 let plural = null
@@ -145,10 +147,14 @@ export function featuredKicker(entry, locale) {
  * A card's figure as `{ big, small }`:
  * - in a group, your rank among its members: { big: '3rd', small: 'of 6' };
  * - otherwise your own figure: { big: '47.6', small: 'km' } or with a
- *   target { big: '17', small: 'of 18 days' };
+ *   target { big: '17', small: 'of 18 days' }; a measured amount reads in
+ *   the viewer's units through the challenge's template (no uri, so never a
+ *   pin, D-25): { big: '8.76', small: 'of 62.14 mi' };
  * - a streak: { big: '2', small: 'days in a row', compact: 'in a row' }
  *   (`compact` is for a row whose title already names the challenge);
- * - nothing to read yet (not joined, no entries): null.
+ * - nothing to read yet (not joined, no entries), or a tracker that stopped
+ *   counting (its column went private, P8.3: `status.stopped`, which is
+ *   indeterminate): null.
  * `status` is your standing (`challengeSelfProgress`), `rank` `{ at, of }`
  * when a group's standings are known.
  */
@@ -166,6 +172,17 @@ export function challengeFigure(entry, status, rank = null) {
     // A streak's figure is a run of periods: "2 days in a row".
     const period = PERIOD_WORD[entry?.challenge?.value?.goal?.cadence?.frequency] || 'day'
     return { big: fmt(cur), small: `${cur === 1 ? period : `${period}s`} in a row`, compact: 'in a row' }
+  }
+  // status.current and status.target are record numbers: base units when the
+  // template measures.
+  const cv = entry?.challenge?.value
+  const tpl = cv?.template
+  const o = tpl ? statusFigureOpts(tpl, status, cv.goal) : null
+  if (o) {
+    return {
+      big: measuredFigure(tpl, cur, { ...o, bare: true }),
+      small: Number.isFinite(tgt) && tgt > 0 ? `of ${measuredFigure(tpl, tgt, { ...o, trim: true })}` : figureUnit(tpl, o),
+    }
   }
   if (Number.isFinite(tgt) && tgt > 0) return { big: fmt(cur), small: `of ${[fmt(tgt), unit].filter(Boolean).join(' ')}` }
   return { big: fmt(cur), small: unit }

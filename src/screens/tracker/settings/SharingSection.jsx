@@ -7,8 +7,17 @@
 // the post from the settings on screen (the Message and Include the figure
 // as they are now, saved or not), and the composer's privacy sentence reads
 // the visibility chosen here, saved or not.
+//
+// A form's columns with no choice of their own follow the tracker (P8.3):
+// on a stored unlisted form, How you log it draws them Off your profile, so
+// choosing Public here makes them public too, and the line under Who can see
+// it names them ("Calories will be public too.": trackerForm
+// #columnsFollowingTracker, #columnsFollowWords), as New tracker's step 4
+// does. A tracker with no such column draws what it did.
 import { Button, Checkbox, Field, Select, Stepper } from '../../../ui'
 import { previewTrackerShare } from '../../../state/trackerStore.js'
+import { useSpaces } from '../../../state/spaceStore.js'
+import { columnsFollowWords, columnsFollowingTracker } from '../../../utils/trackerForm.js'
 import { hasConnection } from '../../../utils/connection.js'
 import { clampEvery, shareUnitWords, triggersFor } from '../../../utils/shareTriggers.js'
 import { autoShareWords } from '../../../utils/shareCompose.js'
@@ -25,6 +34,8 @@ export const SHARE_MESSAGE_MAX = 200
  *   defaultEngagement: string, autoShareOn: boolean, online?: boolean, spaceLabel?: string, headingLevel?: number }} props
  */
 export default function SharingSection({ tracker, draft, patch, share, setShare, defaultEngagement = 'everyone', autoShareOn = true, online = true, spaceLabel, headingLevel = 2, bare = false }) {
+  // Whether A private space is offered here, as How you log it's column choices read it.
+  const privateOffered = !!useSpaces().supported
   if (tracker.space) {
     return (
       <SectionWrap bare={bare} title={SECTION_TITLES.sharing} headingLevel={headingLevel}>
@@ -41,10 +52,28 @@ export default function SharingSection({ tracker, draft, patch, share, setShare,
   const trigger = triggers.some((t) => t.value === share.trigger) ? share.trigger : 'cadence'
   const unit = shareUnitWords(substrate)
   const set = (p) => setShare({ ...share, ...p })
+  const chosen = draft.visibility === 'public' ? 'public' : 'unlisted'
+  const visibility = <VisibilityChoice value={chosen} onChange={(v) => patch({ visibility: v })} fallback={null} />
+  // The columns drawn Off your profile only because the stored tracker is.
+  const following =
+    substrate === 'dataset'
+      ? columnsFollowingTracker(draft.config?.fields, { visibility: tracker.value?.visibility === 'public' ? 'public' : 'unlisted', inSpace: false, privateOffered })
+      : []
+  const followWords = columnsFollowWords(following, chosen)
   return (
     <SectionWrap bare={bare} title={SECTION_TITLES.sharing} headingLevel={headingLevel}>
       <div className={s.stack}>
-        <VisibilityChoice value={draft.visibility === 'public' ? 'public' : 'unlisted'} onChange={(visibility) => patch({ visibility })} fallback={null} />
+        {following.length ? (
+          <div className={s.tight}>
+            {visibility}
+            {/* Kept mounted while columns follow, so choosing Public announces it. */}
+            <p role="status" className={followWords ? s.note : 'sr'}>
+              {followWords}
+            </p>
+          </div>
+        ) : (
+          visibility
+        )}
         <p className={s.note}>What you logged before keeps the visibility it was logged with.</p>
         {/* The one control New tracker uses too; a tracker with no mode of its own is open to everyone, as its viewers read it. */}
         <EngagementChoice

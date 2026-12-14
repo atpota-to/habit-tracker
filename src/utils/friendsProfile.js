@@ -5,7 +5,9 @@
 // from what is public: a tracker row from the AppView's discovery view
 // (`feedService.loadPublicTrackers`, data-map §3.15) and the entries their
 // public activity carries (`feedItem.entriesFromItems`), so a tile only ever
-// sums what anyone could read.
+// sums what anyone could read. A workout (P8.5, D-28) reads its week's
+// public distance as its page's head does (trackerPage.js#workoutWeek), in
+// the reader's units, else its count in its sport's nouns ("3 runs").
 
 import { fromStored } from './scale.js'
 import { formatDurationPadded } from './duration.js'
@@ -14,6 +16,11 @@ import { weekWindow } from './dates.js'
 import { levelWords } from './levelText.js'
 import { levelingFromXp } from './leveling.js'
 import { streak as checkinStreak } from './checkin.js'
+import { figureUnit, isMeasured, measuredFigure } from './figures.js'
+import { goalFigure } from './figureHelpers.js'
+import { fieldOnBroadcast } from './fieldPrivacy.js'
+import { workoutWeek } from './trackerPage.js'
+import { isWorkout, sportOf } from './workout.js'
 
 /* ==========================================================================
    Tabs
@@ -168,7 +175,10 @@ function fmt(real, scale) {
  *   or "last logged" when that was an earlier day this week);
  * - a rating: the week's average ("3.4", "of 5");
  * - a yes/no: the days done this week ("5", "days this week");
- * - a list: its latest note as a quote; a workout: the rows this week;
+ * - a list: its latest note as a quote; a form: the rows this week; a
+ *   workout: the week's distance ("27.5", "km", "this week") when its
+ *   distance column is public, else its rows in its sport's nouns ("3",
+ *   "runs", "this week");
  * - a project: the steps done ("5", "of 9 steps").
  * With nothing to read, the tile shows the tracker's description, if any.
  *
@@ -224,6 +234,7 @@ function weekTile(row, entries, now) {
     }
     return { ...base, value: formatDurationPadded(secs), note: 'this week' }
   }
+  if (substrate === 'dataset' && isWorkout({ substrate, value: v })) return workoutTile(row, v, entries, week, now, base)
   if (substrate === 'dataset') {
     return { ...base, value: String(week.length), unit: week.length === 1 ? 'row' : 'rows', note: 'this week' }
   }
@@ -245,16 +256,40 @@ function weekTile(row, entries, now) {
     return { ...base, value: fmt(mean, 1), unit: Number.isFinite(max) ? `of ${max}` : '', note: 'average this week' }
   }
   const agg = v.goal?.type === 'reach' ? v.goal.aggregation || 'latest' : null
-  const unit = v.unit || row?.unit || ''
+  // A measured amount reads in the reader's units (D-25): the row's uri says
+  // whose tracker it is, so its owner reads their pin and everyone else their
+  // own system. A free-text amount prints as it always has.
+  const t = { uri: row?.uri, value: v }
+  const measured = isMeasured(t)
+  const show = (real) => (measured ? measuredFigure(t, real, { bare: true }) : fmt(real, scale))
+  const unit = measured ? figureUnit(t) : v.unit || row?.unit || ''
   if (agg === 'sum') {
-    return { ...base, value: fmt(vals.reduce((a, b) => a + b, 0), scale), unit, note: 'this week' }
+    return { ...base, value: show(vals.reduce((a, b) => a + b, 0)), unit, note: 'this week' }
   }
   if (agg === 'mean') {
-    return { ...base, value: fmt(vals.reduce((a, b) => a + b, 0) / vals.length, scale), unit, note: 'average this week' }
+    return { ...base, value: show(vals.reduce((a, b) => a + b, 0) / vals.length), unit, note: 'average this week' }
   }
   const latest = latestEntry(week)
   const note = latest.value.date === wk.to ? 'today' : 'last logged'
-  return { ...base, value: fmt(fromStored(Number(latest.value?.value) || 0, scale), scale), unit, note }
+  return { ...base, value: show(fromStored(Number(latest.value?.value) || 0, scale)), unit, note }
+}
+
+// weekTile's workout branch: the week's public distance (its page's
+// reading, in the reader's units: a swim's metres or yards), only when the
+// distance column is public (an unlisted or private one never reads on a
+// profile, whatever an entry holds); else the week's rows in the sport's
+// nouns (also when none of them says how far). The entries are public ones
+// already.
+function workoutTile(row, v, entries, week, now, base) {
+  const t = { uri: row?.uri, substrate: 'dataset', value: v }
+  const sport = sportOf(t)
+  const col = (Array.isArray(v.fields) ? v.fields : []).find((f) => f && f.key === 'distance')
+  const far = week.some((e) => (e?.value?.fields || []).some((f) => f && f.key === 'distance' && f.value != null))
+  if (col && far && fieldOnBroadcast(t, col)) {
+    const w = workoutWeek(t, entries || [], { now })
+    if (w?.distance) return { ...base, value: w.distance.value, unit: w.distance.unit, note: 'this week' }
+  }
+  return { ...base, value: String(week.length), unit: week.length === 1 ? sport.noun : sport.plural, note: 'this week' }
 }
 
 /* ==========================================================================
@@ -271,7 +306,7 @@ export function kindWords(row) {
     case 'list':
       return 'Notes'
     case 'dataset':
-      return 'A form'
+      return isWorkout({ substrate, value: v }) ? 'A workout' : 'A form'
     case 'project':
       return 'A project'
     case 'game':
@@ -306,10 +341,18 @@ export function goalPhrase(row) {
   const time = substrate === 'time'
   const scale = substrate === 'number' ? v.scale || 0 : 0
   const unit = substrate === 'number' ? v.unit || row?.unit || '' : ''
+  // A measured amount's goal reads in the reader's units, trimmed as a target
+  // is ("20 km a week", "12.43 mi a week"); the row's uri names its owner.
+  const t = { uri: row?.uri, value: v }
   const amount = (raw) => {
     if (time) return formatDurationPadded(Math.max(0, Math.round(Number(raw) || 0)))
+    if (substrate === 'list' || g.basis === 'count') {
+      const n = fmt(fromStored(Number(raw) || 0, scale), scale).replace(/\.0+$/, '')
+      return `${n} ${Number(raw) === 1 ? 'entry' : 'entries'}`
+    }
+    const m = substrate === 'number' ? goalFigure(t, g, Number(raw) || 0, { trim: true }) : null
+    if (m != null) return m
     const n = fmt(fromStored(Number(raw) || 0, scale), scale).replace(/\.0+$/, '')
-    if (substrate === 'list' || g.basis === 'count') return `${n} ${Number(raw) === 1 ? 'entry' : 'entries'}`
     return unit ? `${n} ${unit}` : n
   }
   const freq = g.cadence?.frequency || 'daily'
@@ -338,7 +381,12 @@ export function discoverLine(row) {
   return [kindWords(row), goalPhrase(row)].filter(Boolean).join(' · ')
 }
 
-/** The kinds Discover can narrow to, in D7's order: `{ value, label, substrate, method? }`. */
+/**
+ * The kinds Discover can narrow to, in D7's order:
+ * `{ value, label, substrate, method?, mode? }`. A workout (D-28) is a form
+ * with `entryMode: 'workout'`: its own kind after A form, as in New
+ * tracker, so A form and A workout each list only what kindWords calls them.
+ */
 export const DISCOVER_KINDS = [
   { value: 'all', label: 'Any kind', substrate: 'all' },
   { value: 'toggle', label: 'Yes or no', substrate: 'number', method: 'toggle' },
@@ -347,7 +395,8 @@ export const DISCOVER_KINDS = [
   { value: 'rating', label: 'A rating', substrate: 'number', method: 'rating' },
   { value: 'time', label: 'Time spent', substrate: 'time' },
   { value: 'list', label: 'Notes', substrate: 'list' },
-  { value: 'dataset', label: 'A form', substrate: 'dataset' },
+  { value: 'dataset', label: 'A form', substrate: 'dataset', mode: 'generic' },
+  { value: 'workout', label: 'A workout', substrate: 'dataset', mode: 'workout' },
   { value: 'project', label: 'A project', substrate: 'project' },
   { value: 'game', label: 'A game', substrate: 'game' },
 ]
@@ -355,13 +404,15 @@ export const DISCOVER_KINDS = [
 /**
  * Does a discovery row match a Discover kind? The AppView filters by
  * substrate; the four number kinds are told apart here by input method
- * (an amount also takes the old timer input, which logs an amount).
+ * (an amount also takes the old timer input, which logs an amount), and a
+ * form from a workout by the record's `entryMode`.
  */
 export function matchesKind(row, kindValue) {
   const k = DISCOVER_KINDS.find((x) => x.value === kindValue)
   if (!k || k.value === 'all') return true
   const substrate = row?.kind || row?.record?.substrate || 'number'
   if (substrate !== k.substrate) return false
+  if (k.mode) return isWorkout({ substrate, value: row?.record || {} }) === (k.mode === 'workout')
   if (!k.method) return true
   const method = inputMethodOfRecord(row?.record) || 'value'
   return k.method === 'value' ? method === 'value' || method === 'timer' : method === k.method

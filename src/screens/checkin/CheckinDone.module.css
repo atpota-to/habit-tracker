@@ -87,6 +87,25 @@
    the row's third part (leading, text, value, chevron). */
 .row > :first-child > :nth-child(3) {
   max-width: 72%;
+  /* When the name and the reading can't both have their room, the reading
+     gives way first, wrapping down to its widest piece that can't break
+     (the nowrap figure: its min-content, the default floor); only then does
+     the name break inside a word. Flex shrinks each part by its factor times
+     its size, so the large factor gives the value the whole shortfall until
+     it reaches that floor, and the name the rest. */
+  flex-shrink: 100000;
+}
+
+/* The name starts from its longest word (its flex basis), so "Run" stays
+   whole beside a long reading (imperial "3.67 mi · 12.43 of 12.43 this
+   week") and grows into what the reading leaves, as ListRow's text does;
+   beside a figure that can't wrap ("Same as Thursday") a one-word name
+   still breaks inside the word. */
+.row > :first-child > :nth-child(2) {
+  flex: 1 1 auto;
+  width: min-content;
+  min-width: 0;
+  overflow-wrap: break-word;
 }
 
 .strongWords {
@@ -120,6 +139,44 @@
 }
 
 .dimValue :where(svg) {
+  flex: none;
+}
+
+/* A workout's answer with a route (D-28): the reading on the name's line,
+   then the route as a thumbnail under it at the row's right, so the value is
+   never wider than its reading (the name keeps its room) and the row grows
+   to hold it. The row's parts sit on its first 52px line, centred on it as
+   every other answer's are, rather than on the taller row's middle: the
+   tile and the name each in a box of that line, the chevron at its middle,
+   the reading's first line at its middle. */
+.row:has(.withRoute) > :first-child {
+  --line: 52px;
+  align-items: flex-start;
+}
+
+.row:has(.withRoute) > :first-child > :nth-child(1) {
+  min-height: var(--line);
+  align-items: center;
+}
+
+.row:has(.withRoute) > :first-child > :nth-child(2) {
+  min-height: var(--line);
+  justify-content: center;
+}
+
+.row:has(.withRoute) > :first-child > svg:last-child {
+  margin-top: calc((var(--line) - 16px) / 2);
+}
+
+.withRoute {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  padding: calc((var(--line, 52px) - var(--lh-row-sm)) / 2) 0 8px;
+}
+
+.route {
   flex: none;
 }
 

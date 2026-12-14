@@ -45,6 +45,9 @@ import s from './FeedCard.module.css'
  *                     more={<Menu label="More: mute or report" items={…} />}.
  *                     Or { label, onClick } for a plain button that opens
  *                     something else (a sheet): it does not claim a popup.
+ *   media             a node after the notes and before the actions (a
+ *                     public route's drawing: screens/shared/RouteFigure);
+ *                     left out, the card is as before
  *   children          the inline reply thread (FeedReplies), under a rule
  *                     (none when it renders nothing)
  *   layout            "phone" (an outlined card) or "desktop" (a surface)
@@ -63,6 +66,7 @@ export default function FeedCard({
   items = [],
   notes = [],
   notePrefix = 'On',
+  media,
   likes,
   replies,
   more,
@@ -167,6 +171,8 @@ export default function FeedCard({
           {n.text}
         </p>
       ))}
+
+      {media && <div className={s.media}>{media}</div>}
 
       {(likeEl || replyEl) && (
         <div className={s.actions}>

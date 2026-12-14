@@ -25,7 +25,7 @@ import {
  *                     one): `buildFields` → `createTracker`, then either
  *                     import its history (when asked) or refresh its
  *                     connection. Resolves to the new tracker, or null when
- *                     it failed (the store toasts why). Filing it in folders
+ *                     it failed (the store toasts why). Putting it in areas
  *                     and check-ins is the caller's (hooks/useCreateTracker.js).
  *
  * Salvaged from the legacy `components/CreateTrackerSheet.jsx`.

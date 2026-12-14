@@ -30,9 +30,9 @@ Trackers · Friends · You), specified in `docs/design/`:
 - `docs/design/plan.md`: the phased build plan with checkboxes. Read its
   "Next session: start here" section first (what's left and in what order),
   then pick the next unchecked item, tick it and log the session in the same PR.
-- `docs/design/decisions.md`: product decisions D-1 to D-23; all are decided
-  except D-14 (the app name), which is deferred. Ask the owner rather than
-  guessing an undecided one.
+- `docs/design/decisions.md`: product decisions D-1 to D-28; all are decided
+  except D-14 (the app name), which is deferred.
+  Ask the owner rather than guessing an undecided one.
 - `docs/design/artboards/*.dc.html` and `png/`: the reference artboards.
 
 The Multitrack UI (and before it GRAIN and the Observatory) was deleted in the
@@ -45,7 +45,9 @@ removed at P7.1; nothing in the code follows them. The shell lives under
 
 - `lexicons/`: the `to.atpota.tracker.*` record schemas (the data model; source of
   truth), plus the two `"type": "space"` declarations (`…personal`, `…group`) for
-  atproto Spaces.
+  atproto Spaces, and `…entryPart`, the private part of a public form row, and
+  `…folderPart`, an area's private part, both kept only in the personal space
+  (P8.3, P8.4).
 - `src/`: the React app (the full layout and its rules: `docs/design/architecture.md`).
   - `main.jsx`: boot (`?ref=` capture, the theme, the data router).
   - `app/`: the shell and app-wide behaviour. `AppRoot.jsx` (the global effects,
@@ -53,23 +55,29 @@ removed at P7.1; nothing in the code follows them. The shell lives under
     route table) and `screens.jsx` (every screen lazy), `Shell.jsx`,
     `FocusLayout.jsx` and `PublicLayout.jsx` (a public page signed out),
     `Screen.jsx` (`<main>`, the header), `RecordRoute.jsx` (the record
-    permalinks), `overlays.js` + `OverlayHost.jsx` (app-wide sheets),
+    permalinks: a tracker, a challenge, an entry or an area), `overlays.js` + `OverlayHost.jsx` (app-wide sheets; `openImportSheet`, a workout's import, P8.6),
     `Composer.jsx` (the Bluesky composer), `BootScreen.jsx` + `BootPlaces.jsx` (the
     loading screen in each page's own shape), `RunningClock.jsx`, `SyncStatus.jsx`,
     `nav.js` (paths and the `open*` movers), `pageTransition.js` +
     `viewTransitions.js` (page and step transitions), `keyboard.js`, `theme.js`,
     `effects/` (one global effect per file).
   - `ui/`: presentational primitives (`tokens.css` light and dark, `base.css`,
-    `README.md`; `shell/` the TabBar, Sidebar and FocusBar; `charts/`; `gallery/`
+    `README.md`; `shell/` the TabBar, Sidebar and FocusBar; `charts/`, with
+    `RouteLine`, a workout's route as a line, P8.6; `gallery/`
     behind `ui-gallery.html`). Nothing in `ui/` imports from state, services or app
     (the dev-only gallery may import `app/theme.js`).
-  - `screens/<area>/`: one folder per place or flow (Status says which), and
-    `shared/` for what several draw (`TrackerGlyph`, `MissingRecord`, `LoadNotice`).
+  - `screens/<area>/`: one folder per place or flow (Status says which; `area/`
+    is an area's page, P8.4; `tracker/workout/` a workout's Import from a
+    file, P8.6), and `shared/` for what several draw
+    (`TrackerGlyph`, `MissingRecord`, `LoadNotice`, `RouteFigure`).
   - `hooks/` (view hooks over the store), `services/` (PDS, AppView, Bluesky and
-    BFF calls), `utils/` (pure models, most asserted by a check script), `state/`
+    BFF calls; `routeFiles.js` and `routeParse.worker.js`, the one Web Worker,
+    reading GPX and FIT files for an import, P8.6), `utils/` (pure models,
+    most asserted by a check script), `state/`
     (`trackerStore.js`, `outbox.js`, `checkinDevice.js`, `spaceStore.js` and small
     stores), `constants/` (`app.js` the name, `kinds.js`, `spaces.js`, the
-    presets, `emojis.js`), `config/pdsHosts.js` (Create an account's hosts).
+    presets, `areaTemplates.js`, `emojis.js`), `config/pdsHosts.js` (Create an
+    account's hosts).
 - `oauth-client-backend.js`: the frontend's BFF OAuth client (routes XRPC through `backend/`).
 - `api/`: the frontend project's own Vercel functions: `og.js` (the share card,
   Edge) and `share.js` (served at `/s` by `vercel.json`); `docs/OG.md`.
@@ -87,13 +95,26 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   `src/collections.js`). Not Vercel: a long-running host, deployed in the social phase.
 - `mcp/`: an MCP server that reads and logs to your own repo directly (`whoami`,
   `list_trackers`, `get_entries`, `log`, `log_session`, `log_note`, `log_row`,
-  `clear_day`; number, time, list and dataset trackers).
-- `sql/`: Supabase migrations `001` to `024`: `001`/`002` the BFF session tables
+  `clear_day`; number, time, list and dataset trackers; `log` and `log_row` take
+  a `unit` on a measured tracker or column and convert it to the base, and
+  `get_entries` reads base units, `src/units.js` a copy of `src/utils/units.js`;
+  `list_trackers` marks a private dataset column `visibility: private` with
+  `loggable: false` (an off-your-profile one `visibility: unlisted`), `log_row`
+  refuses a private column before writing anything, and `get_entries` returns
+  only the public entry and names private columns in `privateFields`,
+  `src/privacy.js`; `list_trackers` reports a workout's `entryMode` and
+  `sport` (D-28) and its `moving` column as `unit: s`, and
+  `log_row` takes a workout's `moving` time in whole seconds, its `distance`
+  and `elevation` with a `unit`; `get_entries` returns a workout row's public
+  route as `route`, its polyline as stored, never a route kept in the
+  private space, P8.6).
+- `sql/`: Supabase migrations `001` to `026`: `001`/`002` the BFF session tables
   (required for auth), `010` onwards the AppView's tables and views (`016`
-  supporters, `021` moderation, `022` time, `023` game) and the private tables
-  only the backend touches (`021`'s reports, `024`'s push reminders). All objects
-  live in a dedicated **`trackerapp` Postgres schema** (see Conventions); what is
-  applied where: `docs/SETUP.md`.
+  supporters, `021` moderation, `022` time, `023` game, `025` units, `026`
+  routes) and the
+  private tables only the backend touches (`021`'s reports, `024`'s push
+  reminders). All objects live in a dedicated **`trackerapp` Postgres schema**
+  (see Conventions); what is applied where: `docs/SETUP.md`.
 - `scripts/`: `validate-lexicons.js`; the check scripts (`check-*.mjs`, under
   Commands); `build-emojis.js`; `icons/` (the SVG masters, `render-icons.mjs`);
   `design/` (`check-tokens.mjs`, `check-controls.mjs`, `shoot-gallery.mjs`,
@@ -103,7 +124,9 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   and other people's repos for `--social`; its `README.md` has the rest).
 - `docs/design/`: the design (Concept D): `spec.md` (binding), `architecture.md`,
   `data-map.md`, `plan.md` (build plan, checkboxes), `decisions.md`,
-  `reminders.md` (web push), `artboards/` (reference `.dc.html` + `png/` renders).
+  `reminders.md` (web push), `companion-app.md` (the native companion app's
+  design, planned, not built: D-28), `artboards/` (reference `.dc.html` +
+  `png/` renders).
 - `docs/`: `SETUP.md` deploy and config; `SPACES.md` atproto Spaces (private data);
   `MODERATION.md` reports, who can like and reply, blocks; `SUPPORTERS.md`;
   `OG.md` share cards; `tracker-framework*.md` the data model.
@@ -127,32 +150,97 @@ removed at P7.1; nothing in the code follows them. The shell lives under
 - Check scripts, `node scripts/<name>.mjs`, each asserting pure models (run the
   ones covering what you touched): check-ins `check-checkin`, `check-checkin-flow`,
   `check-checkin-setup`, `check-reminders`, `check-home`; trackers
-  `check-trackers`, `check-tracker-form`, `check-tracker-models`,
-  `check-timeprojgame` (time, projects, games), `check-journalboard` (journals,
-  boards), `check-connection`, `check-glyphs`; people `check-friends`,
-  `check-groups`, `check-spaces`, `check-moderation`, `check-sharing`,
-  `check-referrals` (and supporters), `check-you` (You, settings, achievements),
-  `check-social-models`; the shell `check-shell` (nav, gate, overlays, keyboard, the update gate),
-  `check-welcome` (landing, first run); the harness's fakes `check-preview-social`.
+  `check-trackers`, `check-tracker-form`, `check-tracker-models` (also the
+  store bundled for a workout's clone, Duplicate, create and its `entryMode`
+  lock, and a workout's XP; a workout's routes setting through create,
+  update, Duplicate, Track this too and a clone), `check-timeprojgame` (time, projects, games),
+  `check-journalboard` (journals, boards), `check-connection`,
+  `check-glyphs`; people `check-friends`,
+  `check-groups`, `check-spaces` (also the space declarations' parity with
+  `SPACE_COLLECTIONS`, the bundle's part reads and the store's split writes end
+  to end, a form row's part and an area's folder part both; also an import's
+  route split, the route backstop, an import never deleting a part blind; a
+  part whose entry is gone kept, deleteRow never blind, the drain's order,
+  a part op's versions and a refused write's decision (one that may have
+  landed too), no part written blind after a refusal, the area sweep, each
+  probe that once lost a value by name),
+  `check-moderation`,
+  `check-sharing`, `check-referrals` (and supporters), `check-you` (You,
+  settings, achievements; Your data's routes and the MCP's `get_entries`
+  route),
+  `check-social-models`; the shell `check-shell` (nav, gate, overlays, keyboard,
+  the update gate), `check-welcome` (landing, first run and its areas); units `check-units`
+  (units, figures, and their MCP, consumer and SQL copies); metrics
+  `check-metrics` (a tracker's metrics: windows, targets, pace and speed, the
+  lexicon's `#metric`); private fields `check-private-fields` (a form
+  column's visibility, the split into an entry and its private part, the
+  owner's join, what each audience reads, a metric's and a total's most
+  private input); areas `check-areas` (which folders are areas, the
+  private part and its join, the split, what Add offers, the templates and
+  first run's areas); workouts `check-workouts` (the sports and their words,
+  the workout columns, moving time, a pace per sport, a row's figure, the
+  default metrics, the lexicon's `entryMode` and `sport`, the workout
+  presets and the Running and Cycling areas, a plain form untouched); routes
+  `check-routes` (the encoded polyline, simplify, the trim measured on the
+  decoded line against the original track, bad fixes at either end against
+  the true door, the stored route, the OG card's coarse line, the
+  drawing's projection, the GPX and FIT readers (`routeParse.js`, and the
+  split from `route.js`) and a workout's summary, the import's source id
+  and rkey, a workout's routes setting and its imported row); the import
+  sheet `check-workout-import`
+  (`utils/workoutImport.js`: what the sheet lists, newest first, Already
+  here, Already in another tracker, Also in another file, the sport's
+  line, the unreadable lines and a file too big for the page, what it writes,
+  the route as the tracker's routes say; and `services/routeFiles.js` on its
+  main-thread path, no point in what comes back); the harness's fakes
+  `check-preview-social`.
   Plus `scripts/design/check-tokens.mjs` (contrast in both themes, no hex outside
   `src/ui/tokens.css`, no legacy imports), `scripts/design/check-controls.mjs`
   (keyboard, focus and targets in the gallery) and `cd backend && npm run check`
   (the reminder schedule).
 - `node scripts/preview/shoot.mjs / /friends --size both --theme both`: screenshot
   routes with fixture data. `--all` shoots every route and checks each lands on
-  its screen key. Shortcuts look records up (`detail:Run`, `settings:Run/goal`,
-  `checkin:evening`, `person:Mira`, `board:<title>`); steps run in order
-  (`--click`, `--type`, `--press`, `--goto <path>` without a reload, `--absent`).
+  its screen key (with a `--variant` that adds records, every row with it;
+  `first-run`, `no-trackers` and `no-checkins` are refused). Shortcuts look
+  records up (`detail:Run`, `detail:Ride`, `settings:Run/goal`,
+  `checkin:evening`, `person:Mira`, `board:<title>`,
+  `space:Rowan/Crew km`, `challenge:Easy rides`, `detail:Mira/Swim`,
+  `area:<Name>` an area's page, as `area:Body`); steps run in order (`--click`,
+  which presses a choice card such as `A workout` or `Run` by its own name
+  through its label, `--type`, `--press`, `--goto <path>` without a reload,
+  `--absent`, `--upload <file>[,<file>…]`, which puts files on a file input,
+  the import sheet's, or `fixture:<name>`, a sample from
+  `scripts/preview/fixtures/` built for the run's `--now`: `run-morning.gpx`,
+  `run-archive.gpx`, `rides.fit`, `broken.gpx`). `--all` takes `--spaces`
+  and `--spaces off` (every row with the space fakes on or said off, the
+  space's own rows keeping them on, the first-run row as it is):
+  `--all --variant routes --spaces` and `--all --variant routes --spaces off`.
   States: `--now <iso>`, `--variant` (`evening:<k>`, `first-run`, `no-checkins`,
-  `no-trackers`, `double-stop`, `journal`, `dashboards`, `connected`, …),
+  `no-trackers`, `double-stop`, `journal`, `dashboards`, `connected`,
+  `measured`, `metrics`, `private-fields` (brings metrics; needs `--spaces` or
+  `--spaces off`), `areas` (with `--spaces`, Body's private part also lists
+  Resting pulse; `--spaces off`, only the snapshot holds it), `workouts`
+  (Running, Cycling and Pool swims, three workouts; the evening check-in
+  asks Running last; `detail:Running`), `routes` (brings workouts: Running's
+  routes Public, five imported runs with their trimmed routes; Cycling's in
+  A private space, three imported rides whose routes are only in their
+  parts with `--spaces`, and nowhere with `--spaces off` or neither; with
+  `--social` Mira's public Running route on the Friends feed), …),
+  `--units metric|imperial` (the account's system; `device:<s>` for the device
+  alone),
   `--logged-out` (the landing, the sign-in, and the public pages read only as a
   visitor: `public-<name>` shots, any write a failure; Sign in, a handle and
   Enter as steps make the round trip), `--booting`, `--updating` (a new build
-  installing behind the boot screen), `--spaces`, `--social` (a
+  installing behind the boot screen), `--spaces` (`--spaces off`: a device
+  where spaces don't work, no parts in the snapshot), `--social` (a
   fake AppView; `--appview hold|error|empty`, `--unread`, `--referrals <n>`),
-  `--pds error|hold[:<who>]` (someone's PDS failing), `--referral`, `--share`,
+  `--pds error|hold[:<who>|:<method>|:<who>/<method>]` (someone's PDS failing,
+  or one read: `hold:alex/listRecords` holds a page's entries while its record
+  answers), `--referral`, `--share`,
   `--stripe`, `--report`, `--offline` (implies `--preload`), `--cold`,
-  `--first-load fail|hold`, `--fail-writes 5xx|4xx[:<collection>]`. Motion:
+  `--first-load fail|hold`, `--fail-writes 5xx|4xx[:<collection>]`, `--writes`
+  (`<out>/writes.jsonl`: every PDS write whole, `public: false` for a space
+  write). Motion:
   `--motion <ms,...>` shoots frames mid-transition after each step
   (`--motion-rate 0.25` slows the `--dur-*` tokens; `--preload` first). Checks:
   `--expect <key>`, `--expect-path <path>`, `--absent <name|~part|re:…>`;
@@ -210,7 +298,9 @@ tracker/entry/goal code.
   optionally linked to other trackers).
 - **Input method**: a UX affordance *over* a substrate, never a separate type:
   number = toggle/counter/value/rating; time = clock; list = note/composer/choice;
-  dataset = form; game = scorecard; project has none (milestones only).
+  dataset = form (a workout is a mode of the form, `entryMode: 'workout'` and a
+  `sport`, as cricket is a game's; D-28, Status "Workouts"); game = scorecard;
+  project has none (milestones only).
   Count-vs-measure is just an input method. `src/constants/kinds.js` (filename kept
   by design) exports `SUBSTRATE_META`/`SUBSTRATE_ORDER`/`INPUT_METHODS`/
   `GOALS_FOR_INPUT` and the predicates (`substrateOf`/`inputMethodOf`/`goalOf`/
@@ -251,18 +341,23 @@ cover number, time, list and dataset, not game or project.
   (`jetstream-consumer/src/collections.js`), the MCP server (`mcp/src/rkey.js`), and
   the SQL `collection` filters. Literal copies also sit in `backend/lib/config.js`
   (the `space:` scopes), `backend/lib/scopes.js` (`APP_COLLECTIONS`, one OAuth
-  scope per record lexicon; `check-oauth-scopes.mjs` fails when it drifts from
-  `lexicons/`), `backend/lib/push.js`, `src/utils/notifications.js`,
+  scope per record lexicon, and `SPACE_ONLY_COLLECTIONS`;
+  `check-oauth-scopes.mjs` fails when they drift from `lexicons/`), `backend/lib/push.js`, `src/utils/notifications.js`,
   `src/utils/landingSample.js`, the preview fixtures and the check scripts, so
-  renaming `to.atpota.tracker.*` touches those too.
+  renaming `to.atpota.tracker.*` touches those too. Two more parity contracts
+  copy `src/utils/units.js` (Units, below): the dimension set in
+  `jetstream-consumer/src/collections.js` and the factor table in
+  `mcp/src/units.js`; change one, change all three.
 - **OAuth scopes are granular** (`backend/lib/scopes.js`, atproto permissions).
   Sign-in asks for `atproto`, `repo:<nsid>` for each of the app's record
   lexicons, `blob:image/*` and `repo:app.bsky.feed.post?action=create&action=update`
-  (sharing); with `ENABLE_SPACES` two `space:` grants are added. No
+  (sharing); with `ENABLE_SPACES` two `space:` grants are added. Never a
+  `repo:` grant for `…entryPart` or `…folderPart` (`SPACE_ONLY_COLLECTIONS`):
+  they are written only into the personal space, under the `space:` grants. No
   `transition:generic`. Reading any repo needs no scope, so "From another app"
   trackers work on the base grant. Writing another app's records is asked for when
   needed: `useWriteAccess(nsid)` / `oauthClient.requestAccess([nsid])` call
-  `POST /oauth/step-up`, which registers the NSID (`sql/025`,
+  `POST /oauth/step-up`, which registers the NSID (`sql/025_oauth_scopes.sql`,
   `lib/scope-registry.js`) so the client metadata (`api/client-metadata.js`, now
   built per request) declares it, then sends the account back through OAuth with
   the wider scope. An authorization server only accepts scope words the metadata
@@ -279,6 +374,7 @@ cover number, time, list and dataset, not game or project.
   `.rpc('trackerapp_*')` resolve there. The schema must be added to the project's
   API "Exposed schemas" for PostgREST to serve it (a dashboard step, not SQL).
 - **Numbers** are scaled integers (`utils/scale.js`); ATProto has no float type.
+  A measured tracker's are in its dimension's base unit (Units, below).
 - **Entries.** `number` entries upsert one datapoint/day via the deterministic per-day
   rkey (`utils/tid.js#deterministicEntryRkey`). **`time`, `list`, `dataset` and
   `game` are the exception:** they append with fresh TID rkeys (many per day). A
@@ -328,6 +424,21 @@ clear), so the honesty rule gets *stricter* there, not looser. Never call a spac
 encrypted or private-from-your-host; `SPACE_COPY.notEncrypted` is the one
 sentence every surface offering a space must show.
 
+**A private form column is the second exception** (P8.3, D-26): its values are
+kept in an `…entryPart` in the owner's personal space, off the firehose, while
+its name, goal and metrics stay in the public tracker record.
+
+**An area's private part is the third** (P8.4, D-27): an area holding trackers
+from the personal space lists them, with its whole order, in a `…folderPart`
+there, off the firehose, while its name, description and public members stay
+in the public folder.
+
+**A workout's route** (P8.6, D-28) is off until its owner turns
+routes on. Public means the entry carries a simplified line with the first
+and last 500 m cut off, on the firehose for good once written; A private
+space keeps the whole line only in the row's `…entryPart`, as private
+columns are kept. The full track is never stored anywhere.
+
 ## Frontend state & offline
 
 - `src/state/trackerStore.js` is the optimistic, **offline-first** store: mutations
@@ -340,7 +451,41 @@ sentence every surface offering a space must show.
   `claimRefused`), so its page says it wasn't saved rather than that it is gone;
   `state.retrying` is true while a load runs again after a failed first load.
 - Outbox ops are keyed `did::collection::rkey` (`did::space::collection::rkey` in a
-  space), so repeated edits to one record coalesce (last-write-wins).
+  space), so repeated edits to one record coalesce (last-write-wins). A form
+  row's private part (P8.3) is its own op keyed to the personal space
+  (`privatePartSpace()`, its destination); the store keeps the parts as
+  `state.entryParts` (persisted on the owner's device, joined into
+  `entriesByTracker` by rkey) and `state.partsAt` (never persisted). An
+  import (P8.6) is `importWorkouts(tracker, workouts, { now })`: one state
+  change, one snapshot and `enqueueBatch` (all its ops in one outbox
+  transaction, through the same backstop as a single put, each part
+  stamped 1 ms after its entry). Every write of a row or an area queues
+  its entry (or folder) op and its part op that way, under one outbox
+  lock per tab with the drain's snapshot and its refusal decisions; an
+  entry or folder op carries `since` (the oldest write it stands for that
+  no pass has sent; one replacing an op a pass took, whose request left,
+  `_tried`, or this page didn't queue, `_queuedHere`, starts its own), a
+  part op `versions`, each tagged with the `since` of the entry op queued
+  with it. Whatever the stamps, the drain sends a part (a row's or an
+  area's) only after the public write it follows; a refusal of that write
+  puts the part op back as the newest version tagged 0 (the host's part,
+  or one written alone) or riding with a write that landed, merged with
+  any later one whose write's answer never came, or deletes it; a refused
+  op that may have landed (`mayHaveLanded`: not queued by this page, or
+  unanswered) keeps the versions riding with its own write, and a
+  refusal clears `partsAt` (`folderPartsAt`) so no part is written blind
+  until a whole read; one that drops a row's part op lets go of the part
+  held for it, so the reload never joins the refused write's part to the
+  host's entry (`trackerStore#drainOrder`, `partDecision`,
+  `holdSentPart`, `_partsDecidedAway`, `unholdDroppedPart`,
+  `_partsDropped`; docs/SPACES.md "Writes" names the
+  accepted costs and what can still lose a value: a second tab whose
+  pass took an op this page queued, the part's own put refused for good,
+  an evicted outbox);
+  `routeWriteState`/`useRouteWriteState` say where a workout's routes go
+  now and `heldEntryRkeys()` which tracker holds each entry rkey (rkeys are
+  repo-wide). `copyTracker` drops `routes` when its source is someone
+  else's (Track this too); Duplicate keeps them.
   `src/state/syncStore.js` drives the offline/syncing words (`app/SyncStatus.jsx`:
   on a phone a line under the page title or in a flow's top bar, on desktop under
   the account in the sidebar; nothing when synced).
@@ -389,6 +534,10 @@ sentence every surface offering a space must show.
 Where the build stands is in `docs/design/plan.md` ("Next session: start here"):
 Phases 1 to 6 of Concept D are built (P6.19, the signed-out public pages,
 last), and Phase 7 is the docs, the installed app and an accessibility pass.
+Phase 8 (units, metrics on a tracker, Areas, and workouts with routes; D-24
+to D-28) is built: units (P8.1), metrics on a tracker (P8.2), private
+fields (P8.3), Areas (P8.4), workouts with their templates (P8.5 and P8.7),
+and routes with GPX and FIT import (P8.6).
 Underneath: the lexicons, BFF auth, the Supabase AppView schema, the Jetstream consumer
 (authored, not deployed) and the optimistic offline-first data layer. Each
 paragraph below gives the data-layer facts, then where the UI lives;
@@ -418,7 +567,9 @@ something together's steps use its `stepTransition`. Routes
 `/trackers/board`; `/friends`, `/friends/groups`; `/challenge/:did/:rkey`;
 `/activity/:did/:rkey`; `/profile` (You), `/profile/edit`, `/profile/:actor[/:tab]`;
 the record permalink `/profile/:actor/:nsid/:rkey[/history|/log|/edit[/:section]]`
-and its `/space/…` form (`app/RecordRoute.jsx`: a tracker, a challenge or an entry);
+and its `/space/…` form (`app/RecordRoute.jsx`: a tracker, a challenge or an entry,
+and your own folder's permalink as its area's page, `screens/area/`; someone
+else's opens their profile);
 `/settings` with `/blocked`, `/spaces` and `/invites`; `/notifications`,
 `/achievements`, `/leaderboard`; the flows `/check-in/:id[/done]`, `/trackers/new/*`,
 `/friends/groups/new`, `/friends/groups/new-group`; `/sign-in` and
@@ -455,7 +606,8 @@ the backend has its VAPID keys, `CRON_SECRET` and Supabase;
 `docs/design/reminders.md`).
 
 **Trackers.** The list `/trackers` (`screens/trackers/Trackers.jsx`) groups every
-tracker by the check-in that asks for it, or by folder (`?group=folder`, D-13);
+tracker by the check-in that asks for it, or by area (`?group=folder`, D-13,
+D-27: each area's heading links to its page);
 each row reads its figure and takes its one-tap action; search covers name and
 description; archived trackers wait, folded, at the foot. The board
 `/trackers/board` (`Board.jsx`) draws a tile per tracker, with the inspector beside
@@ -464,18 +616,21 @@ public permalink (`screens/tracker/Tracker.jsx`, `TrackerBody.jsx`, `TrackerFoot
 the whole history at `…/history`, `History.jsx`; someone else's tracker is read
 only with Track this too, `RemoteTracker.jsx`). Settings at `…/edit[/:section]`
 (`TrackerSettings.jsx`, `settings/Sections.jsx`: Details · How you log it · Goal ·
-Check-ins · Sharing · From another app · More) wait for one Save, which writes only
+Metrics · Check-ins · Sharing · From another app · More; Metrics in
+`settings/MetricsSection.jsx` and `MetricsEditor.jsx`, D-26) wait for one Save, which writes only
 what changed (`hooks/useTrackerSettings.js`, `utils/trackerForm.js`); `inputMethod`,
 the rating range, `scale` and a dataset's or game's stored column keys lock once
 entries exist (changing them would re-read stored values;
 `utils/trackerForm.js#locksFor`). More holds Duplicate (`copyTracker`), Archive or Unarchive,
 Export CSV/JSON (`utils/exportData.js`) and Delete, which also deletes the
 tracker's entries from the PDS and says how many. New tracker is a flow at
-`/trackers/new` (`screens/create/`): What kind (nine kinds plus From another app,
+`/trackers/new` (`screens/create/`): What kind (ten kinds, the tenth A workout, plus From another app,
 `utils/trackerForm.js#KINDS`) · Details · Goal · When and who, or every setting on
-one page at `/trackers/new/all`. **Folders** (`…folder`, embedded member AT-URIs,
-same repo only) have no screen of their own: they are made and edited on the list
-grouped by folder (`FolderTools.jsx`), and a folder's link opens Trackers. A
+one page at `/trackers/new/all`. **Folders** (`…folder`, embedded member AT-URIs)
+are **Areas** in the UI and have a page of their own (see Areas): New area is
+made on the list grouped by area (`FolderTools.jsx`, `NewArea.jsx`), a
+folder's permalink is its area's page, and a tracker's settings and New tracker
+choose its areas. A
 tracker's optional emoji (`icon`, offered as suggestions from its
 name, `utils/emojiSearch.js`) is never drawn: it and the name only pick the line
 glyph (`utils/trackerGlyph.js`).
@@ -580,7 +735,8 @@ Undo for an entry with photos), and the composer in the log sheet
 (`utils/journal.js#SPACE_PHOTOS`).
 
 **Dataset** (`to.atpota.tracker.dataset`): a typed multi-field tracker, each entry
-a row of defined columns (a workout: exercise/sets/reps/weight). The record holds
+a row of defined columns (lifts: exercise/sets/reps/weight; a run or a ride is a
+workout, a form mode: Workouts, below). The record holds
 an ordered `fields[]` (`#field`: `key`/`label`/`type` ∈ number|text|choice|rating|
 duration|toggle, + unit/scale/vocabulary) and optional computed `rollups[]`
 (`#rollup` `{key,label,expr}`, e.g. `reps * weight`, evaluated by a whitelisted
@@ -607,6 +763,383 @@ one, or End;
 (`settings/GameEditor.jsx`, templates in `constants/gamePresets.js`; the format and a
 cricket scorecard fix once matches exist, `utils/gameScorecard.js#gameLocks`);
 `utils/game.js`, `utils/cricket.js`.
+
+**Units** (P8.1, D-24, D-25). A number amount (`inputMethod: 'value'`, not
+connected) or a dataset number column may name a `dimension` (distance,
+elevation, length, mass, volume, temperature, speed: `utils/units.js`). Its
+record then stores the base unit at a fixed scale (`unit`/`scale`: metres at 3
+for a distance, grams at 1 for a mass…), so any reader gets a true figure, and
+the owner may pin a display unit (`unitOverride`, display only, never a stored
+figure). Computation (goals, sums, streaks, series, guardrails, standings) runs
+on the stored numbers; only printing and typing convert, through
+`utils/figures.js` and `utils/figureHelpers.js`, and a free-text tracker takes
+its old path untouched (`measuredFigure(...) ?? <the old code>`). Each viewer
+reads their own system (`preferences.units`, else the device's region); the
+store keeps the units viewer current (`setUnitsViewer` inside `set()`), and an
+owner's pin reads only for the owner. Written text is never rewritten; text
+composed once (posts, OG cards, invites) is in the composer's units. Every
+create and update passes `utils/measureRecord.js#cleanMeasure`, so connecting a
+tracker drops its measure. UI: the Units row (`trackerStore.setUnits`,
+`utils/youSettings.js#unitsOf`); Measures and Unit in How you log it and New
+tracker (`utils/trackerForm.js#draftMeasure`/`setMeasure`/`setColumnMeasure`,
+"Measure as …" from `units.recogniseUnit`, never applied silently), locked
+once logged (`locksFor`'s `dimension`; the pin stays open); a form column's
+pair, a total's dimension inferred (`utils/dataset.js#inferRollupDimension`).
+Challenges match on the template's `dimension`, never a pin
+(`utils/challenge.js#compatibleTrackers`, `joinChallengeByClone`); the AppView
+carries `dimension`/`unit_override` and the leaderboard scores only matching
+dimensions (`sql/025_units.sql`: deploy it BEFORE the consumer, as
+Moderation says for `021`). The MCP server's `log` (and `log_row` on a measured column) takes a
+`unit`; Track this too drops a pin, Duplicate keeps it; a CSV export is in the
+exporter's units.
+
+**Metrics** (P8.2, D-26). A number amount or counter (connected ones too), a
+time tracker or a form may carry `metrics[]` (at most 8, the byte-identical
+`#metric` on those three lexicons): each names what it reads (`basis`: the
+value, a column, a total, a count of entries, or a ratio of two columns such
+as pace and speed), an `aggregation` (sum, mean, max, min, latest) and a
+`period` (today, the Monday-start week, the calendar month or year, all
+time), with an optional reach target of its own (`goal`: at least or at
+most). Derived, never stored: `utils/trackerMetrics.js` works them out
+(frozen with `units.js` and `figures.js`; `check-metrics`), computing on
+record numbers and printing in the viewer's units (a target stored at
+`metricTargetScale`: the tracker's or the column's scale, 0 for counts,
+totals and seconds, 6 for a ratio). A duration column reads as seconds only
+when its unit is a time unit (min, h, s), so only then are Pace and Speed
+offered. A metric naming a column, total or category that is gone is broken:
+it computes nothing, screens leave it out, settings say why, and a save keeps
+it. The main `goal` stays the only one Home, check-ins, challenges, linked
+steps and auto-share read. UI: tiles under a tracker's head
+(`screens/tracker/MetricTiles.jsx` over `utils/trackerPage.js#metricTiles`;
+rows in the inspector; someone else's and the public page read the owner's
+entries through `hooks/useRemoteEntries.js`, only when the record has
+metrics), lines under a row in Trackers (`utils/boardTiles.js#metricLines`,
+`ui/TrackerRow`'s `details`), and the Metrics section after Goal in a
+tracker's settings (`settings/MetricsSection.jsx`, `MetricsEditor.jsx`,
+`utils/metricForm.js`, through `trackerDraft.js#buildFields`,
+`trackerForm.js#settingsPatch` and the one Save). One fact, one place: a tile
+or a line that repeats the head's or the row's figure is left out, and the
+month heading's total and the week's rows a tile prints yield to it
+(`trackerPage.js#figureSpec`, `metricYields`). Duplicate and Track this too
+keep metrics, a challenge's template never carries them, and connecting
+re-writes their targets on the amount. New tracker has no Metrics section;
+a workout starts with its sport's default metrics (Workouts, below). Nothing
+server side (the consumer, SQL, AppView and MCP are unchanged). Preview:
+`--variant metrics` (Run, Strength, Reading, and a new form, Ride).
+
+**Private fields** (P8.3, D-26). A form (dataset) column's `#field` may carry
+`visibility` (`public`, `unlisted`, `private`: knownValues, absent = public),
+in the tracker's three words and never more visible than its tracker (on an
+unlisted tracker a public column reads off your profile; in a space every
+column is private and the control isn't offered). Number and time trackers
+have none, and the challenge's and game's `#field` copies never carry it. Off
+your profile keeps the value in the public entry but off the broadcast
+surfaces (the Friends feeds and their cards, Activity, public profiles and
+their tiles, Bluesky posts, OG cards). A private value never enters a public
+record: a row with private values is two records, the public `…entry` and its
+part, a **`to.atpota.tracker.entryPart`** in the owner's personal space (skey
+`self`) with the SAME rkey, `{ entry, tracker, fields, createdAt }` (and,
+P8.6, a workout's private `route`: Routes, below); the part
+names the entry, never the reverse (the leak rule). `utils/fieldPrivacy.js`
+holds every rule (pure, frozen with `units.js`, `figures.js` and
+`trackerMetrics.js`; `check-private-fields`): `splitRow` and `resplitRow`
+(a write splits by the CURRENT visibility; rows already written keep where
+their values are until edited), `partFor`, `joinEntryParts` (the owner's
+load joins each part to its entry by rkey after the outbox overlay, so the
+owner's screens, metrics, goals, exports and History read whole rows; a
+joined row carries `part`, and `publicValueOf` and `unjoinRow` give the
+stored records back), `broadcastFields`, `broadcastRows` and `viewerRows`
+(what others read), `metricVisibility` and `metricVisibilityWords` (a metric
+or a total is as private as its most private input), `challengeCountProblem`,
+`privateInputLocks` and `cleanFieldPrivacy` (the store's backstop at create
+and update). The store's `addRow`, `editRow` and `deleteRow` route both
+records through the outbox, the part keyed to the personal space
+(`privatePartSpace()`: null where spaces don't work or it isn't made; the
+store never makes it, settings' Save and New tracker call
+`ensurePersonalSpace`); `state.entryParts` is persisted on the owner's device
+only, and `state.partsAt` (the parts read whole this session, never from the
+snapshot) gates an edit that moves a private value. Deleting a row deletes
+its part only when the store holds it (never blind; its Undo puts it back),
+deleting a tracker deletes its parts, and a part whose entry is gone is kept,
+never joined and never deleted (there is no sweep: an orphaned part is
+private and read by nothing). Each row write queues its entry and its part
+in one outbox transaction (`enqueueBatch`), the part op's `versions`
+tagged with the entry op's `since`. The drain sends a part only after its
+entry's and its tracker's queued writes, never while those keep failing,
+and an entry write refused for good decides its live part op: the
+versions that rode with refused writes go, the newest one tagged 0 (the
+host's part, or one written alone) or riding with a write that landed is
+sent, merged with any later one whose write's answer never came, and a
+write that may have landed keeps its own (`drainOrder`, `partDecision`).
+Enqueue refuses a part bound anywhere but the
+personal space or an entry gaining a private value. Where spaces don't work,
+a private column's input is locked with its reason and its value is never
+written public. Names, units, goals and metrics stay in the public tracker
+record. A challenge can't count a private column or total
+(`compatibleTrackers`; a joined one stops counting, with
+`utils/challenge.js#challengeStoppedWords`). Duplicate keeps a column's
+visibility; Track this too and a challenge's template drop it. Nothing server
+side: the consumer, SQL and AppView only ever see the entry. UI: Who can see
+it ends each form column's card (`settings/WhoFields.jsx#ColumnVisibility` in
+`FieldsEditor.jsx`, over `utils/trackerForm.js#COLUMN_VISIBILITY`,
+`columnVisibilityChoice`, `pickColumnVisibility`, `columnChoiceWords` and
+`columnMovedNote`), a metric's reading line
+(`MetricsEditor.jsx`, `utils/metricForm.js#metricPrivacyLine`), the locked
+inputs in the log sheet, History's edit and the workout card, locked with
+their reason where the part can't be written (`hooks/usePrivateInputLocks.js`,
+`utils/rowLocks.js`, asserted by `check-checkin-flow`), a private metric's
+tile waiting for the parts, or saying they aren't available here
+(`TrackerBody.jsx` and `TrackerListRow.jsx` over
+`usePrivateInputLocks.js#usePrivatePartsHold` and
+`fieldPrivacy.js#privatePartsHold`), the summary's privacy line naming a
+form's columns (`checkinFlow.js#privacySentence`), someone else's view
+(`RemoteTracker.jsx`), the broadcast surfaces
+(`utils/feedItem.js#broadcastItemFields`, `friendsFeed.js`,
+`shareText.js#datasetShareLine`, `shareBoard.js#chartHeldBack`), Settings →
+Private spaces listing and counting the forms whose private columns it keeps
+(`utils/spacesView.js#formsWithPrivateColumns`, `personalWords`), goals,
+linked steps, Export and Your data waiting for the parts
+(`trackerStore#getPartsState`, `usePartsState`, `utils/project.js#goalPartsHold`,
+`completions.js#completionSnapshot`, `exportData.js#accountPartsHold`), the
+tracker page's column line (`trackerPageLog.js#columnPrivacyNote`), Agent
+access, Your data's `entryParts`
+and the MCP server. `docs/SPACES.md` "Private fields" has the rest. Preview:
+`--variant private-fields` (brings metrics; with `--spaces`, or `--spaces off`
+for a device where spaces don't work).
+
+**Areas** (P8.4, D-27; it supersedes D-13's "no folder screen"). The UI says
+Area and Areas wherever it said folder; the record (`to.atpota.tracker.folder`,
+its `members` the trackers and challenges in order), the collection, the code
+names, `?group=folder` and the `/folder/*` redirect keep "folder". An area is a
+public folder in your repo (`utils/areas.js#isAreaFolder`); a group's
+descriptor folder never is, and is never listed, opened or offered. A public
+folder never names a space tracker (the leak rule), so an area holding trackers
+from the personal space keeps its WHOLE ordered member list in a
+**`to.atpota.tracker.folderPart`** there (skey `self`) with the folder's rkey,
+`{ folder, members, createdAt, updatedAt? }`: the part names the folder, never
+the reverse. `utils/areas.js` holds every rule (pure, frozen with
+`fieldPrivacy.js`, `trackerMetrics.js`, `units.js` and `figures.js`;
+`check-areas`): the join (`joinedOrder`, `areaMembers`: the part's order, a
+public URI in it only while the folder still lists it, then the folder's other
+members; a personal-space tracker not loaded keeps its slot as `unavailable`
+until the personal space's trackers are read whole), the split (`splitMembers`
+by `privatePartSpace()`: the folder gets the public subsequence, the part the
+whole order when any member is private; with none the part held is deleted;
+with no part space only the folder is written and the part is kept), the gate
+(`areaPartGate`: `ready`, or `loading` before this session has read the parts,
+`unavailable` where they can't be: no part write until `ready`, except a new
+area's, put with its folder), the words, the templates' checklist and first
+run's areas. The store routes it:
+`state.folderParts` (persisted on the owner's device only, kept where spaces
+stop working) and `state.folderPartsAt` (never persisted), read from the
+personal space with the other space data (`spaceService.loadSpaceBundle`,
+`mergeSpaceData`); `setAreaMembers(folder, order)` is the one members write,
+and `createFolder`, `createArea`, `seedArea`, `updateFolder`,
+`toggleFolderMember`, `deleteTracker`, `deleteChallenge`, `leaveChallenge`
+(someone else's; those three through `dropFromAreas`) and first run go through
+its split; edits start from `areaMembersOf(folder).order`; `folderPartOf`,
+`areaGateFor`, `areasContaining`, `useAreaPartsState`. Deleting an area deletes
+its part where the gate is `ready` (Undo through `restoreArea`), a whole load
+sweeps parts whose folder is gone (not while its delete is queued, nor one
+this session's Undo may need), the folder and its part are queued in one
+outbox transaction, the drain sends a part only after its folder's write (a
+refused one decides it as a row's: `partDecision`), and enqueue refuses a folder naming a space URI or a part bound anywhere but the
+personal space. XP counts folders, never a part. Nothing server side: the
+consumer, SQL, AppView and MCP only ever see the folder. Templates:
+`constants/areaTemplates.js` (`AREA_TEMPLATES`, one per first-run persona but
+Essentials, named for what it holds, Training to Games, then its `EXTRA`
+list, `persona: null`, so first run never makes them: Running, the Running
+workout with Resting heart rate, Sleep and Race training plan, and Cycling,
+the Cycling workout with Resting heart rate, Sleep and Bike maintenance, a
+new journal preset, `cycling-maintenance`; P8.7;
+`getAreaTemplate`).
+UI: the area page at your own folder's permalink (`screens/area/Area.jsx`,
+`AreaSheets.jsx`, `hooks/useArea.js`; through `app/RecordRoute.jsx`, a page
+further in from Trackers grouped by area, `app/nav.js#openArea`): the head
+(name, description, "5 trackers and 1 challenge"), the trackers as Trackers
+draws them (`TrackerListRow.jsx`) and the challenges with their standings
+(`Groups.jsx#ChallengeRow`), Edit (Move up, Move down, Remove with Undo, Add
+trackers and challenges with Trackers' search), More (Edit details, Open on
+Trackers, Delete area with Undo), the empty state ("Add trackers to this
+area"), and the lock line for private members with `SPACE_COPY.notEncrypted`;
+someone else's folder opens their profile, signed out it is the sign-in
+(D-22), and a missing one uses `MissingRecord` (rule 9). Trackers grouped by
+area links each heading to its page (`utils/boardGroups.js#folderGroups` joins
+the parts); New area (`screens/trackers/FolderTools.jsx`, `NewArea.jsx`:
+Start empty or a template, "You have Water: it joins the area.") opens the
+new area's page; a tracker's settings and New tracker choose its areas
+(`settings/WhoFields.jsx#FolderChoice`, `utils/trackerForm.js#folderChoices`);
+first run makes one area per template two of its picks come from
+(`utils/firstRun.js#areaWrites`, one line on its setup step). `docs/SPACES.md`
+"Areas" has the rest. Preview: `--variant areas` with `--spaces` (Body holds
+Resting pulse through its part; `area:Body`).
+
+**Workouts** (P8.5 and P8.7, D-28). A
+workout is a FORM, not a kind of its own: a `to.atpota.tracker.dataset` with
+`entryMode: 'workout'` (knownValues `generic`, `workout`; absent = generic)
+and a `sport` (knownValues `run`, `ride`, `swim`, `walk`, `hike`, `row`), as
+Cricket is a mode of games; the challenge's `#template` carries both. No new
+collection, no SQL, no consumer change. `entryMode` is fixed at create
+(`trackerForm.js#locksFor`; the store's `updateTracker` keeps the stored
+one); the sport is editable and never changes a stored figure. Its columns
+are the known workout fields, each optional, with FIXED keys, types and
+units: `distance` (distance, metres at 3), `moving` (duration, whole
+seconds), `elevation` (elevation, metres at 3), `hr` and `hrMax` (bpm),
+`cadence` (the sport's spm, or a ride's rpm; none for a swim), `calories`
+(kcal); turned on and off, never renamed or retyped, no columns of its own
+and no totals (its figures are metrics). Its entries are form rows (no
+`value`; an import, P8.6, carries `startedAt`/`endedAt`, a manual log
+neither), so challenges are on-device self-progress, XP is per
+active day and P8.3's column visibility applies (heart rate starts Public,
+an open question in spec §10.30). `utils/workout.js` holds the model (pure;
+it imports only `scale.js`, `format.js`, `duration.js`, `figures.js` and
+`units.js`; frozen with `units.js`, `figures.js`, `trackerMetrics.js`,
+`fieldPrivacy.js` and `areas.js`; `check-workouts`): `SPORTS` (each a
+`label`, `name` Running to Rowing, `noun`, `plural`, `past`, `question`
+"Did you run today?", `none` "No run today", `figure` pace or speed,
+`paceDistance` (per km or mi; a swim's 100 m or 100 yd; a row's 500 m),
+`distanceDisplay`, `cadenceUnit`, `defaultColumns`, `weekly`),
+`WORKOUT_FALLBACK` for a sport the app doesn't know ("workout"),
+`WORKOUT_FIELDS`, `isWorkout`, `sportOf`, `workoutColumns`,
+`orderedColumns`, `isMovingField`, `parseMoving` and `movingText` (a clock:
+"52:10"), `paceOf`, `speedOf`, `rowFigure` ("10.2 km · 52:10 · 5:07 /km";
+null for anything else, so a plain form keeps its line), `workoutBests`,
+`defaultMetrics` (this week's distance, the pace or a ride's speed this
+month, the longest, the count this week), `metricsForSport` and
+`weeklyDistanceGoal`. A swim's and a row's distance reads in m or yd for
+every viewer by their system (`units.js#SPORT_DISTANCE_UNITS`, not a pin;
+the owner may pin Distance's unit in settings, read only by them, D-25),
+and a workout's distance drops trailing zeros ("10 km"). UI
+(no artboard; spec §6 "Workouts"): New tracker's tenth kind, A workout
+("Runs, rides, swims", the run glyph; A form's line is "Lifts, meals"),
+whose sport is asked inside step 1 (`screens/create/Steps.jsx#SportGrid`,
+`trackerForm.js#pickSport`, seeding the `workout-<sport>` template's name,
+columns and metrics; the typed idea search leaves the templates and Bike
+maintenance out, `onboardingPresets.js#SEARCH_PRESETS`), so there are still four steps; the columns checklist
+(`settings/WorkoutEditor.jsx`, `trackerForm.js#workoutColumnChoices`,
+`setWorkoutColumn`) with each column's Who can see it; a Reach starting on
+a weekly distance; Sport in a tracker's Details (`DetailsFields.jsx#SportField`,
+`trackerForm.js#setSport`: it re-words only untouched default metrics and a
+cadence not yet logged). The page (`screens/tracker/WorkoutParts.jsx`,
+`utils/trackerPage.js#workoutWeek`, `workoutBestRows`): the head "This
+week", "27.5 km", "4 runs.", the default tiles less what the head says,
+Best's Fastest (and Longest when no tile shows it), no Last session,
+History's one-line rows, "Log a run". The log sheet
+(`screens/log/LogBodies.jsx#WorkoutBody`): the day, Distance, Moving time
+(h:mm:ss, mm:ss or minutes, `dataset.js#movingError`), the other columns,
+photos, the note, "Log the run". The check-in's card (`screens/checkin/WorkoutForm.jsx`,
+`utils/checkinFlow.js`): "Did you run today?", "No run today", the rows as
+lines, Same again, "Add another run", "Log 2 runs". Elsewhere it reads as a
+form in its sport's words: Trackers' row, the board tile and Home "27.5 km
+this week" (`trackerPage.js#workoutRowWords`), the Friends card and Activity
+from public columns only, the summary's post "Ran 10.2 km in 52:10"
+(`shareText.js#datasetShareLine`), a CSV's "moving (seconds)", and
+Discover's A workout after A form (`friendsProfile.js#DISCOVER_KINDS`). A
+challenge's template keeps `entryMode` and `sport`, its clone gets the
+sport's default metrics (`challenge.js#templateFromTracker`,
+`joinChallengeByClone`), joining with yours takes a workout of its sport
+(`compatibleTrackers`), a count reads "Most runs" (`groups.js#metricOf`
+carries the mode and sport to the rules step) and a goal on the moving
+time reads and is typed as a time, "Reach 5h" (`groups.js`,
+`challengeEdit.js`, `trackerForm.js#goalLineFor`, `GoalFields.jsx`);
+Duplicate and Track this too keep both; it is never connected. The MCP
+server's `list_trackers` reports a workout's `entryMode` and
+`sport` and `log_row` takes `moving` in whole seconds; Agent access names
+a workout's sport. Templates (P8.7): `workout-run` to `workout-row` in
+`constants/onboardingPresets.js` (no goal; first run's Athlete persona is
+unchanged) and the Running and Cycling areas (Areas, above).
+`docs/tracker-framework-build-spec.md` §10 has the record. Preview:
+`--variant workouts` (Running, Cycling and Pool swims; `detail:Running`).
+
+**Routes** (P8.6, D-28 decisions 2 to 4). A workout keeps no
+route until its owner turns routes on in How you log it (Routes: Off,
+Public, A private space; `settings/WorkoutEditor.jsx`,
+`WhoFields.jsx#RoutesChoice`, `trackerForm.js#routeChoice`, `setRoutes`,
+`routePublicWords`, `ROUTE_PRIVATE_WORDS`, `ROUTES_UNAVAILABLE_NOTE`,
+`routesMovedNote`): the dataset's `routes` (`#routeSettings`, `{
+visibility: 'public' | 'private' }`, absent = off), never offered in New
+tracker or on a tracker in a space (`workout.js#cleanRoutes` drops it
+there), applying to workouts written from then on (routes already written
+stay where they are, said in one line); Duplicate keeps it, Track this too
+and a challenge's template drop it. A route is a simplified line, never the
+full track: `route.js#storedRoute` is its only producer, Public `{
+polyline, trimmed: 500 }` in the entry (`#route`: Google's encoded
+polyline at precision 5, at most 500 points, maxLength 7200), the first and
+last 500 m cut off along the path AND as the crow flies from the original
+ends; A private space `{ polyline }`, whole, only in the row's
+`…entryPart` (`fields: []` when that is all it holds; P8.3's split:
+`fieldPrivacy.js#splitRow`'s `entryRoute`, `partRoute` or `routeDropped`),
+never in the entry; where the part can't be written no route is saved
+anywhere, never a public one (`trackerStore#routeWriteState`,
+`useRouteWriteState`). The full track (every point, its time, its heart
+rate) lives only in memory while a file is read: never the outbox, the
+snapshot, localStorage, a URL or a post. `utils/route.js` (pure, its only
+import `tid.js`; frozen with `routeParse.js`, `workout.js`,
+`fieldPrivacy.js`, `units.js`, `figures.js` and `trackerMetrics.js`;
+`check-routes`) holds `simplify`, `trimEnds`, `despike` (the bad fixes at
+either end), `inTimeOrder`, `clearOfEnds`, the polyline codec,
+`coarseRoute` (the OG card's), `projectRoute`, `importRkey` (a TID from the
+start and the source's hash, `tid.js#tidFrom`), `importTimes`,
+`sameWorkout` and `sameDistance`; the readers are `utils/routeParse.js`
+(pure, its only import `route.js`, imported only by the import: its
+worker, the worker's fallback in `services/routeFiles.js`, and
+`workoutImport.js` for a file's line, `fileProblemLine`; so the app's first
+chunk never carries them): the GPX
+tokenizer and the FIT decoder (`parseGpx`, `parseFit`), `summarise` (a
+row's figures in base units), `sourceIdOf`, `sportFromFit`,
+`previewWorkouts` and `FILE_PROBLEMS`. The public trim drops the bad fixes
+at either end, reads the points in time order and cuts until the line is
+500 m as the crow flies from every point of the first and last 10 points
+and 30 s (about 550 to 750 m in practice). Only
+an import writes a route; the log sheet and a manual log never carry one,
+and an edit keeps a stored route, `auto` and the times as they were.
+Import from a file: Import beside Edit on your own workout's page
+(`openImportSheet`, an app overlay `import` that holds an app update while
+it has workouts; `screens/tracker/workout/ImportSheet.jsx`,
+`hooks/useWorkoutImport.js`) reads GPX and FIT files, several at once, in
+a Web Worker (`services/routeFiles.js#readWorkoutFiles`,
+`services/routeParse.worker.js`; only previews come back), lists them
+(`utils/workoutImport.js#importCandidates`: newest first, the day, the
+row's line, its route, "This is a ride.", "Already here." (also a run
+logged by hand that day within 2 %), "Already in Cycling.", "Also in
+pauses.gpx." (the same workout from another file in the batch), a line
+naming a file that can't be read, "…: it’s too big to read in this
+browser." for one over `routeFiles.js#MAIN_THREAD_MAX_BYTES` where there is
+no worker; `check-workout-import`) and writes the
+picked through `trackerStore#importWorkouts(tracker, workouts, { now })`:
+the deterministic rkey (re-importing upserts, never duplicates; an rkey
+another tracker holds is skipped, `heldEntryRkeys`), `auto: true`,
+`backfill: true` when it started more than 48 h before, `startedAt` and
+`endedAt`, `createdAt` = `startedAt`, only the columns the tracker has on
+(`workout.js#importFields`), the route as the tracker's routes say; a
+held row keeps its hand-added note, title and photos, and its route where
+it is (a re-import never moves or deletes a saved route). Drawing, no
+basemap: `ui/charts/RouteLine.jsx` through `screens/shared/RouteFigure.jsx`
+(an SVG line in the tracker's colour, a ring at the start and a dot at the
+end, `role="img"` named "Route of the run on Saturday, 10.2 km"; no tiles,
+nothing fetched) on the page under the head (`trackerPage.js#latestRoute`),
+History's rows, the board tile (`boardTiles.js`' `chart.route`), the owner's
+check-in summary, and for a PUBLIC route only the Friends card and Activity
+(`fieldPrivacy.js#broadcastRoute`, `friendsFeed.js#cardRoute`, FeedCard's
+`media`) and the summary's OG card (`og.js#ogRouteParam`, a coarse line in
+the tracker's colour, `docs/OG.md` "The route"); someone else's tracker page
+draws none. The AppView: `sql/026_routes.sql` (a nullable `route` text
+column on `trackerapp_entry_records`, the polyline only; apply it BEFORE
+the consumer), the consumer's entry mapping (`route:
+record?.route?.polyline`), `feedService.enrichEntries` reading it from the
+record. A route is no figure, so XP, challenges, metrics, goals, the CSV
+and Agent access are unchanged by it; an import is `auto`, so it scores
+the automatic weight per active day (`XP.autoEntry`, 3 against a
+hand-logged row's 12) and nothing when it is `backfill` (spec §10.31);
+Your data's JSON has the entries' public routes and the parts' private
+ones. A workout imported from a file answers that day's check-in card
+when the check-in is opened (D-19, `hooks/useCheckinFlow.js`: an `auto`
+row, never a backfill; one import answers one check-in), so the summary
+draws its route. The native companion app (HealthKit,
+Health Connect) is planned, not built: `docs/design/companion-app.md`.
+`docs/SPACES.md` "Private fields" and the build spec §10 "Routes" have the
+rest. Preview: `--variant routes` (with `--spaces` or `--spaces off`;
+`detail:Running`, `detail:Cycling`) and `--upload`.
 
 **Boards (custom dashboards).** A `to.atpota.tracker.dashboard` record holds a
 title and an **ordered array of widget AT-URIs** (the folder pattern); each
@@ -704,7 +1237,7 @@ field clears it; the blob is uploaded first, then the record rides the outbox),
 others' profiles through `hooks/useUserProfile.js`, and first run's profile step.
 
 **Settings and preferences.** A singleton `…preferences` record (rkey `self`,
-consumer-ignored) holds `theme`, `haptics`, `defaultVisibility`,
+consumer-ignored) holds `theme`, `haptics`, `units`, `defaultVisibility`,
 `defaultEngagement`, `showStreak`, `onboardedAt` and `autoShareEnabled` (the
 store writes it; the lexicon doesn't declare it yet), written through
 `trackerStore.savePreferences` (merge, outbox). Local storage is only the
@@ -717,11 +1250,13 @@ handedness, tab-order or colour-scheme setting. Keyboard shortcuts are per devic
 following, the level card and badges, then the settings rows) and `/settings`
 share `screens/settings/SettingsRows.jsx` (Check-ins, Pause check-ins, New
 trackers start as, Who can like and reply, Show my streak on my profile, Private
-spaces, Theme, Keyboard shortcuts, Notifications, Blocked accounts, Your data,
+spaces, Theme, Units, Keyboard shortcuts, Notifications, Blocked accounts, Your data,
 Support the app, You were invited, Invite friends, Sign out; a row with nothing
 behind it is left out, and You shows Private spaces only where spaces work);
 Settings adds Post to Bluesky as you log, Vibrate on a tap (where the device can),
-Agent access, Replay first run and the version. Your data downloads the whole account as JSON (`utils/exportData.js`).
+Agent access, Replay first run and the version. Your data downloads the whole account as JSON (`utils/exportData.js`;
+entries as their public records, the private parts in `entryParts`, the
+areas' in `folderParts`).
 
 **First run and signing in.** `preferences.onboardedAt` gates first run
 (`trackerStore.completeOnboarding`, set on finish and on skip, so a second device
@@ -735,8 +1270,11 @@ in `FocusLayout` (not a route): ideas (D0a's chips, typed ideas, More ideas:
 `utils/firstRunIdeas.js`), you (`ProfileStep`: Use Bluesky, Import and edit or
 Start fresh, and a pending invite), setup (the Morning and Evening `times`
 check-ins and who sees each: `SetupStep`, `utils/firstRun.js`). Finish writes the
-profile, the trackers (one at a time, no folders), the check-ins and this device's
-times, then `completeOnboarding`; Skip only completes it. Signed out, `/` is the
+profile, the trackers (one at a time), the areas (one per area template two of
+the picks come from, `utils/areas.js#firstRunAreas`, through
+`utils/firstRun.js#areaWrites`; a replay extends the area of the same name;
+the setup step says so in one line, `firstRunAreasLine`), the check-ins and this
+device's times, then `completeOnboarding`; Skip only completes it. Signed out, `/` is the
 landing (`screens/landing/`: the headline and a sample week's tiles as one
 board, then how your data works in `DataLevels.jsx`), `/create-account` is Create an account
 (`screens/auth/CreateAccount.jsx`: a host from `config/pdsHosts.js`, signed up
@@ -753,7 +1291,8 @@ the landing on a phone), and the bar's Sign in returning to the page.
 
 **Leveling.** XP is **derived, never stored**: `utils/leveling.js` (pure) maps the
 store's own records to XP with the `XP` weight table (manual and auto entries,
-active days, completed milestones, trackers, folders, challenges made and joined,
+active days, completed milestones, trackers, folders (areas, and the group
+descriptors as "Groups you named"; never a part), challenges made and joined,
 follows, likes, referrals), then to a level on `cumulativeXpForLevel = 50·L·(L-1)`
 (each level costs 100 XP more than the last). Backfilled entries score nothing;
 time, list, dataset and game score **per active day** (de-duped
@@ -877,7 +1416,9 @@ extension ([proposal 0016](https://github.com/bluesky-social/proposals/tree/main
 alpha). Read `docs/SPACES.md` before touching anything space-related. The default
 is unchanged: trackers go to the public repo and onto the firehose. Two space type
 declarations (`"type": "space"` lexicons, which `validate-lexicons.js` also checks):
-**`…personal`** (skey `self`, one private space per account) and **`…group`** (skey
+**`…personal`** (skey `self`, one private space per account, which also holds
+the private parts of public form rows and of areas: Private fields, Areas) and
+**`…group`** (skey
 TID, a shared space per group); `constants/spaces.js` mirrors them and holds
 `SPACE_COPY`. `src/utils/spaceUri.js` owns the
 `at://{authority}/space/{type}/{skey}[/{did}/{coll}/{rkey}]` form: parse with it,
@@ -902,8 +1443,8 @@ OAuth session's `fetchHandler`. The `space:` OAuth grant is **env-gated**
 the whole authorize request), and PDS support is probed and cached. **The leak
 rule:** a public record storing a private record's at:// URI publishes that space
 and its contents, so `utils/spaceUri.js#sameRepo` (the store's `canReference`) gates
-every cross-reference (folders, board charts, linked milestones, a copy's
-`source`), `copyTracker`/`updateFolder`/`deleteFolder` keep a duplicate or a folder
+every cross-reference (folders, whose personal-space members go in the area's
+private part, board charts, linked milestones, a copy's `source`), `copyTracker`/`updateFolder`/`deleteFolder` keep a duplicate or a folder
 in the repo it came from, Friends' All feed never carries a space tracker, and
 auto-share to Bluesky is a **hard stop** for anything in a space. A space tracker
 also gets no check-in (check-ins are public records), no photos (public blobs), no
@@ -929,7 +1470,11 @@ incremental `listRepoOps` sync, moving a tracker between repos.
 downloads them as a Claude Code `SKILL.md`, naming your handle, DID, host and the
 trackers you log by hand (number, time, list and dataset; never archived,
 connected or in a space), so the agent writes to your repo with this app not in
-between. The `mcp/` server is the other route.
+between. A form's private column (P8.3) is named so the agent leaves it out
+(its values live in the personal space, which an agent can't write); the
+instructions never name the personal space or a part. A workout (P8.5) is named
+with its sport, and its `moving` column as whole seconds. The `mcp/` server is the
+other route.
 
 **Dark until the consumer deploys.** The AppView-dependent surfaces (public
 challenge standings, cross-user notifications, others' replies, the Following and
@@ -948,12 +1493,13 @@ and `src/components/` (the legacy `*Sheet.jsx` screens, `FeedView`,
 and `hooks/`. The
 theme is System, Light or Dark (`app/theme.js`, `preferences.theme`).
 
-**Deferred.** The deploy steps nothing in the code can do (`plan.md`): apply the
-SQL through `sql/024`, the VAPID keys + `CRON_SECRET` + a scheduler for
+**Deferred.** The deploy steps nothing in the code can do (`plan.md`): the
+leaderboard's rebuild in `sql/025_units.sql` (the rest of the SQL through
+`sql/026` is applied, `docs/SETUP.md`), the VAPID keys + `CRON_SECRET` + a scheduler for
 reminders, `ENABLE_SPACES` for spaces, and the consumer (now covering
 `…follow`/`…like`/`…progress`/`…referral`/`…block`/`…time`/`…game` and the
 `trackerapp_levels`/`trackerapp_referrals` views). Also: an in-app owner
 report queue (the Supabase dashboard for now); charts, photos and XP on space
 trackers, incremental `listRepoOps`, moving a tracker between repos; the known gaps
-in `plan.md` (folder order, a rolling challenge window); the name (D-14). Put
+in `plan.md` (area order, a rolling challenge window); the name (D-14). Put
 planning docs in `docs/`, not the repo root.

@@ -4,7 +4,10 @@
 // then redirects a human visitor into the SPA, preserving the ?ref= referral
 // code so attribution still works (and dropping the OAuth trip's own params,
 // `session`, `did`, `signin` and `error`, from `to`). The og:image points at
-// the dynamic /api/og card built from the same query params.
+// the dynamic /api/og card built from the same query params, a workout's
+// public `route` and its `color` included (P8.6, D-28 decision 3: the link
+// carries them only from src/utils/og.js#ogRouteParam, and api/og.js bounds
+// what it draws).
 //
 // Frontend Edge Function (the app's own origin). No app data is read here: all
 // display fields ride in the query string (built by src/utils/og.js#shareUrl).
@@ -75,7 +78,7 @@ export default function handler(req) {
 
   // Rebuild the og:image URL from the display params we were given.
   const ogParams = new URLSearchParams()
-  for (const key of ['kind', 'title', 'subtitle', 'value', 'unit', 'handle']) {
+  for (const key of ['kind', 'title', 'subtitle', 'value', 'unit', 'handle', 'route', 'color']) {
     const v = p.get(key)
     if (v) ogParams.set(key, v)
   }

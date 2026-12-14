@@ -14,6 +14,8 @@ import {
   todayInTz,
   isValidDate,
 } from './rkey.js'
+import { measureOfColumn, measureOfTracker, pinOf, toStoredIn, unitIdFor } from './units.js'
+import { privateColumnKeys, refusePrivateColumn } from './privacy.js'
 
 const DEFAULT_SERVICE = 'https://bsky.social'
 
@@ -109,8 +111,11 @@ export class TrackerRepo {
 
   // Upsert one number datapoint (deterministic per-day rkey; re-logging a day
   // overwrites it). Number substrate only — time appends via log_session, list
-  // via log_note and dataset via log_row (all TID rkeys, no upsert).
-  async log({ tracker: ref, value, date, note }) {
+  // via log_note and dataset via log_row (all TID rkeys, no upsert). A tracker
+  // that measures (D-24) takes `unit` (any unit of its dimension) and stores the
+  // figure converted to the dimension's base unit at its fixed scale; a
+  // free-text tracker never converts, so a different unit is refused.
+  async log({ tracker: ref, value, date, note, unit }) {
     const t = await this.resolveTracker(ref)
     if (t.kind !== 'number') {
       const how = t.kind === 'time' ? 'log_session' : t.kind === 'list' ? 'log_note' : 'log_row'
@@ -126,6 +131,7 @@ export class TrackerRepo {
     if (!isValidDate(day)) throw new Error(`Invalid date "${day}" — expected YYYY-MM-DD.`)
 
     let stored
+    let unitId = null
     if (t.inputMethod === 'toggle') {
       // Yes/no for the day; default to 1 ("mark done"), strictly 1/0-ish.
       const count = value === undefined || value === null ? 1 : Number(value)
@@ -135,7 +141,13 @@ export class TrackerRepo {
       if (value === undefined || value === null) throw new Error(`"${t.name}" needs a numeric value to log.`)
       const num = Number(value)
       if (!Number.isFinite(num)) throw new Error('Value must be a number.')
-      stored = toStored(num, t.scale)
+      if (t.measure) {
+        unitId = measuredUnit(t.measure, unit, `"${t.name}"`)
+        stored = toStoredIn(t.measure, num, unitId)
+      } else {
+        refuseOtherUnit(t.unit, unit, `"${t.name}"`)
+        stored = toStored(num, t.scale)
+      }
     }
 
     const rkey = deterministicEntryRkey(t.uri, day)
@@ -156,6 +168,21 @@ export class TrackerRepo {
       rkey,
       record,
     })
+    const uri = res?.data?.uri || `at://${this.did}/${COLLECTIONS.entry}/${rkey}`
+    if (t.measure) {
+      return {
+        tracker: t.name,
+        trackerUri: t.uri,
+        kind: 'number',
+        inputMethod: t.inputMethod || null,
+        date: day,
+        dimension: t.measure.dimension,
+        value: Number(value),
+        unit: unitId,
+        stored: { value: fromStored(stored, t.measure.scale), unit: t.measure.base },
+        uri,
+      }
+    }
     return {
       tracker: t.name,
       trackerUri: t.uri,
@@ -164,7 +191,7 @@ export class TrackerRepo {
       date: day,
       value: t.inputMethod === 'toggle' ? stored : fromStored(stored, t.scale),
       unit: t.unit || null,
-      uri: res?.data?.uri || `at://${this.did}/${COLLECTIONS.entry}/${rkey}`,
+      uri,
     }
   }
 
@@ -312,7 +339,11 @@ export class TrackerRepo {
   // rows per day) and carry per-field values in `fields`; `value` is OMITTED
   // (there is no single value — a dataset value:1 would corrupt SUM-based
   // leaderboards/leveling). Each field's numeric value is scaled by that
-  // #field's own `scale`.
+  // #field's own `scale`. A number column that measures (D-24) takes `unit` and
+  // stores the figure in its dimension's base unit at the dimension's scale. A
+  // private column (D-26) is refused before anything is written: the app keeps
+  // its values in the user's private space, which this server can't write, and
+  // a private value never goes into the public entry.
   async logRow({ tracker: ref, fields, date, note }) {
     const t = await this.resolveTracker(ref)
     if (t.kind !== 'dataset') {
@@ -335,6 +366,7 @@ export class TrackerRepo {
         const known = [...schema.keys()].join(', ') || '(none)'
         throw new Error(`Unknown field "${fv.key}" — dataset "${t.name}" has fields: ${known}.`)
       }
+      refusePrivateColumn(def, fv.key, t.name)
       const out = { key: fv.key }
       if (def.type === 'text') {
         if (fv.text === undefined || fv.text === null) throw new Error(`Field "${fv.key}" is text — provide \`text\`.`)
@@ -349,7 +381,13 @@ export class TrackerRepo {
         }
         const num = Number(fv.value)
         if (!Number.isFinite(num)) throw new Error(`Field "${fv.key}" value must be a number.`)
-        out.value = def.type === 'toggle' ? (num ? 1 : 0) : toStored(num, def.scale)
+        const measure = measureOfColumn(def)
+        if (measure) {
+          out.value = toStoredIn(measure, num, measuredUnit(measure, fv.unit, `Field "${fv.key}"`))
+        } else {
+          if (def.type !== 'toggle') refuseOtherUnit(def.unit, fv.unit, `Field "${fv.key}"`)
+          out.value = def.type === 'toggle' ? (num ? 1 : 0) : toStored(num, def.scale)
+        }
       }
       rowFields.push(out)
     }
@@ -388,10 +426,16 @@ export class TrackerRepo {
   // vary by substrate: number → unscaled numeric value; time → duration in
   // whole seconds (+ category/startedAt/endedAt); list → 1 (payload is
   // note/title/choice); dataset → per-field row values (unscaled per field).
+  // A measured tracker or column reads in its BASE unit (a true figure, "5230 m"),
+  // never converted to anyone's system. Entries hold only what the public
+  // entry holds: a dataset's private columns (D-26) keep their values in the
+  // user's private space, which this server can't read, so they are named in
+  // `privateFields` instead.
   async getEntries({ tracker: ref, limit = 30, since }) {
     const t = await this.resolveTracker(ref)
     const all = await this.#listAll(COLLECTIONS.entry)
     const schema = t.kind === 'dataset' ? new Map((t.fields || []).map((f) => [f.key, f])) : null
+    const privateFields = t.kind === 'dataset' ? privateColumnKeys(t.fields) : []
     let rows = all
       .filter((r) => r.value?.tracker === t.uri)
       .map((r) => {
@@ -415,6 +459,10 @@ export class TrackerRepo {
           if (v.choice) row.choice = v.choice
         } else if (t.kind === 'dataset') {
           row.fields = Array.isArray(v.fields) ? v.fields.map((fv) => unscaleFieldValue(fv, schema)) : []
+          // A workout's public route (D-28, P8.6), the encoded polyline as
+          // stored (its first and last 500 m already cut off). Only the public
+          // repo is read here: a route kept in a private space never is.
+          if (v.route && typeof v.route.polyline === 'string') row.route = v.route.polyline
         }
         return row
       })
@@ -426,6 +474,8 @@ export class TrackerRepo {
       kind: t.kind,
       inputMethod: t.inputMethod || null,
       unit: t.unit || null,
+      ...(t.measure ? { dimension: t.measure.dimension } : {}),
+      ...(privateFields.length ? { privateFields } : {}),
       count: rows.length,
       entries: rows.slice(0, Math.max(1, Math.min(365, limit))),
     }
@@ -447,32 +497,71 @@ export class TrackerRepo {
   }
 }
 
+// The unit a measured figure was given in, as one of its measure's unit ids;
+// refuses a missing or unknown one (the server never guesses a unit).
+function measuredUnit(measure, unit, who) {
+  const given = unit == null ? '' : String(unit).trim()
+  if (!given) {
+    throw new Error(`${who} measures ${measure.dimension}: pass unit, one of ${measure.units.join(', ')} (values are stored in ${measure.base}).`)
+  }
+  const id = unitIdFor(measure, given)
+  if (!id) {
+    throw new Error(`${who} measures ${measure.dimension}; "${given}" isn't one of its units: ${measure.units.join(', ')}.`)
+  }
+  return id
+}
+
+// A free-text unit never converts: a unit passed that isn't the tracker's or
+// column's own (case-insensitive) is refused rather than stored as if it were.
+function refuseOtherUnit(own, unit, who) {
+  const given = unit == null ? '' : String(unit).trim()
+  if (!given) return
+  const mine = own == null ? '' : String(own).trim()
+  if (mine && mine.toLowerCase() === given.toLowerCase()) return
+  throw new Error(mine ? `${who} takes values in ${mine}; it doesn't convert units.` : `${who} has no unit; it doesn't convert units.`)
+}
+
 // Unscale one dataset field value for display, using the tracker's #field
 // schema. text/choice pass through; numeric values are divided by the field's
-// scale (toggle/rating scale default 0 → unchanged).
+// scale (toggle/rating scale default 0 → unchanged). A measured column's value
+// reads in its base unit at the dimension's scale, and names that unit.
 function unscaleFieldValue(fv, schema) {
   const out = { key: fv.key }
   if (fv.text !== undefined) out.text = fv.text
   if (fv.choice !== undefined) out.choice = fv.choice
   if (fv.value !== undefined) {
     const def = schema?.get(fv.key)
-    out.value = fromStored(fv.value, def?.scale || 0)
+    const measure = measureOfColumn(def)
+    out.value = fromStored(fv.value, measure ? measure.scale : def?.scale || 0)
+    if (measure) out.unit = measure.base
   }
   return out
 }
 
 // Normalize a raw tracker record into a flat shape used by the tools. `kind`
-// carries the substrate ('number' | 'time' | 'list' | 'dataset').
+// carries the substrate ('number' | 'time' | 'list' | 'dataset'). A number
+// tracker that measures (D-24) carries its `measure` (null for free text), its
+// `dimension` and the owner's pin `unitOverride`; its `unit`/`scale` are the
+// dimension's base and scale, whatever the record says (as the app reads it).
+// A dataset carries its `entryMode` when the record names one, and a workout
+// (D-28: `entryMode` workout) its `sport`; neither key is there otherwise.
 function normalizeTracker(substrate, r) {
   const v = r.value || {}
+  const measure = substrate === 'number' ? measureOfTracker(v) : null
   return {
     kind: substrate,
     uri: r.uri,
     rkey: r.rkey,
     name: v.name || '(unnamed)',
     inputMethod: v.inputMethod || (substrate === 'dataset' ? 'form' : substrate === 'time' ? 'clock' : null),
-    unit: v.unit || null,
-    scale: v.scale || 0,
+    // A dataset's entry mode and a workout's sport (D-28), when the record says.
+    entryMode: (substrate === 'dataset' && typeof v.entryMode === 'string' && v.entryMode) || undefined,
+    sport: (substrate === 'dataset' && v.entryMode === 'workout' && typeof v.sport === 'string' && v.sport.trim()) || undefined,
+    unit: measure ? measure.base : v.unit || null,
+    scale: measure ? measure.scale : v.scale || 0,
+    measure,
+    dimension: measure ? measure.dimension : undefined,
+    unitOverride: pinOf(measure, v.unitOverride) || undefined,
     rating: v.rating || undefined,
     goal: v.goal || undefined,
     fields: v.fields || undefined,

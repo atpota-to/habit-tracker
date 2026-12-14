@@ -7,7 +7,7 @@
 // not a toggle button (ui/TrackerRow's rule): its name says what a press
 // does, and done keeps the pressed look (data-done) without aria-pressed.
 import { Button, Pick } from '../../ui'
-import { addRow, logNumber, stepCounter, tapToggle, toggleArchive, toggleMilestone, useTrackers } from '../../state/trackerStore.js'
+import { addRow, logNumber, privatePartSpace, stepCounter, tapToggle, toggleArchive, toggleMilestone, usePartsState, useTrackers } from '../../state/trackerStore.js'
 import { pushToast } from '../../state/toastStore.js'
 import { openLogSheet } from '../../app/overlays.js'
 import { startClockWithToast, stopClockWithToast, useTrackerClock } from '../../hooks/useTrackerClock.js'
@@ -15,6 +15,9 @@ import { useMinute } from '../../hooks/useMinute.js'
 import { mainAction } from '../../utils/trackerPage.js'
 import { presetWrite } from '../../utils/trackerPageLog.js'
 import { lastSession } from '../../utils/dataset.js'
+import { sportOf } from '../../utils/workout.js'
+import { privateInputLocks } from '../../utils/fieldPrivacy.js'
+import { lockedOnce } from '../../utils/rowLocks.js'
 import { toStored } from '../../utils/scale.js'
 import { substrateOf } from '../../constants/kinds.js'
 import { colorIdOf } from '../../utils/trackerGlyph.js'
@@ -27,7 +30,8 @@ export default function TrackerFoot({ tracker, size = 'lg', className }) {
   const now = useMinute()
   const { running } = useTrackerClock()
   const entries = store.entriesByTracker[tracker.uri] || []
-  const ctx = { trackers: store.trackers, entriesByTracker: store.entriesByTracker }
+  const partsState = usePartsState()
+  const ctx = { trackers: store.trackers, entriesByTracker: store.entriesByTracker, partsState }
   const { main, quick, reason } = mainAction(tracker, entries, running, { ctx, now })
   const name = tracker.value?.name || 'Tracker'
   const color = colorIdOf(tracker)
@@ -48,9 +52,17 @@ export default function TrackerFoot({ tracker, size = 'lg', className }) {
     } else if (quick.kind === 'step') await stepCounter(tracker, toStored(quick.step, tracker.value?.scale || 0) || 1)
     else if (quick.kind === 'toggle') await tapToggle(tracker, entries)
     else if (quick.kind === 'repeat') {
+      // The owner's rows are whole (joined with their parts): addRow splits
+      // each by its columns' visibility. Where a private column can't be
+      // written here the store keeps it out and says so, once (lockedOnce).
       const last = lastSession(entries)
-      for (const row of last.rows) await addRow(tracker, { fields: row.value.fields })
-      if (last.rows.length) pushToast(`Logged the same ${last.rows.length === 1 ? 'row' : `${last.rows.length} rows`} again`, 'success', 2500)
+      const locks = privateInputLocks(tracker, { writable: !!privatePartSpace() })
+      const rows = lockedOnce(last.rows.map((row) => row.value.fields), locks)
+      for (const fields of rows) await addRow(tracker, { fields })
+      // A workout's in its sport's nouns: "Logged the same run again", "… 2 runs again".
+      const sport = sportOf(tracker)
+      const [one, many] = sport ? [sport.noun, sport.plural] : ['row', 'rows']
+      if (last.rows.length) pushToast(`Logged the same ${last.rows.length === 1 ? one : `${last.rows.length} ${many}`} again`, 'success', 2500)
     } else if (quick.kind === 'sheet') openLogSheet(tracker.uri)
   }
 

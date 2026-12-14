@@ -9,12 +9,47 @@
 // Voice: plain and factual, a person noting their progress, not marketing. No
 // emojis, no "follow along" cheerleading; the attached link card is the call to
 // action on its own.
+//
+// Private fields (P8.3, D-26): a post is a broadcast surface. A form's
+// column off your profile or in a private space never reaches one, and the
+// owner's store rows are joined with their private parts, so `row.value`
+// holds private values. Today a form posts no figure (shareLog.js), its
+// auto-share triggers are cadence only, and a check-in summary names its
+// rows only from a public naming column (`datasetShareLine`).
+// Workouts (P8.5, D-28) meet the TRAP this way: the summary's workout line
+// ("Ran 10.2 km in 52:10", `datasetShareLine`) reads a distance only from a
+// public distance column (#fieldOnBroadcast) and every figure from each
+// row's public value (#broadcastValue, never the joined row), so a moving
+// time off your profile or private drops "in 52:10" and a distance that
+// isn't public posts the count ("2 runs"); nothing of it goes into the OG
+// card's or the /s link's params (the summary's carry the trackers' names
+// only, and a route, below), and an auto-share still posts no workout figure
+// (shareLog.js). Any later figure in a post must read the same way: only
+// public inputs (fieldPrivacy.js#metricOnBroadcast, #goalOnBroadcast,
+// #fieldOnBroadcast) from public values (#broadcastRows), nothing private in
+// api/og.js's, api/share.js's or utils/og.js's params (they carry whatever
+// they are given).
+// Routes (P8.6, D-28 decision 3) meet the TRAP the same way: the summary's
+// OG card and /s link carry `route` and `color` only when exactly one shown
+// answer (a public tracker, outside any space, no entry moved off your
+// profile: #shareableAnswer) carries a route, and that route is the answer's
+// PUBLIC entry's own (the caller passes fieldPrivacy.js#broadcastRoute's
+// polyline: routes Public in effect, trimmed before it was written, never a
+// part's), made coarse by og.js#ogRouteParam. No answer with a route, or
+// more than one, and the summary's params are exactly as before. The post's
+// words never carry a route, and neither does any other payload here
+// (accountabilityPost and auto-share, boards, charts, invites).
 
 import { externalEmbed, POST_MAX_GRAPHEMES } from './richtext.js'
-import { ogImageUrl, shareUrl } from './og.js'
+import { ogImageUrl, ogRouteParam, shareUrl } from './og.js'
 import { rankDescriptor } from './challenge.js'
+import { figureUnit, measuredFigure } from './figures.js'
 import { pluralize } from './format.js'
 import { isSpaceUri } from './spaceUri.js'
+import { namingField } from './dataset.js'
+import { broadcastValue, fieldOnBroadcast, routeVisibility } from './fieldPrivacy.js'
+import { countWords, isWorkout, rowReading, sportOf } from './workout.js'
+import { colorIdOf } from './trackerGlyph.js'
 import { APP_NAME, APP_TAGLINE as TAGLINE } from '../constants/app.js'
 
 // The app's name and its one-line description come from constants/app.js,
@@ -278,7 +313,8 @@ export function challengeInvitePayload({ challenge, mentions = [], session = nul
   const link = shareUrl({ ...og, ref: refOf(session), to: to || challengeSharePath(challenge) })
   return {
     kind: 'challenge',
-    message: challengeInviteMessage({ challengeName: v.name, unit: v.template?.unit, goalType: v.goal?.type }),
+    // Composed once for everyone, in the inviter's units (D-25): "the most mi".
+    message: challengeInviteMessage({ challengeName: v.name, unit: figureUnit(v.template || {}), goalType: v.goal?.type }),
     mentions: cleanMentions(mentions),
     embed: challengeInviteEmbed({ link, challengeName: v.name, description: v.description }),
     link,
@@ -352,6 +388,60 @@ const nameOfTracker = (t) => String(t?.value?.name || '').trim() || 'A tracker'
 export const SUMMARY_ANSWER_MAX = 60
 
 /**
+ * A form's answer as one line of the summary's post (D3): what its rows are,
+ * named by the form's naming column ("Squat, Bench press", each name once;
+ * a row with no name reads "Row 2", as the card's rows do), from each row's
+ * PUBLIC value (fieldPrivacy.js#broadcastValue, never the joined row). When
+ * the naming column isn't public (off your profile, in a private space) the
+ * line is how many rows there were ("3 rows"), so no unlisted or private
+ * value is ever posted (P8.3, D-26). '' with no rows. A form with no column
+ * visibility reads exactly as before. A workout (P8.5) says how far, in its
+ * sport's words (`workoutShareLine`).
+ */
+export function datasetShareLine(tracker, rows = []) {
+  const list = Array.isArray(rows) ? rows : []
+  if (!list.length) return ''
+  if (isWorkout(tracker)) return workoutShareLine(tracker, list)
+  const namer = namingField(tracker?.value?.fields || [])
+  if (inSpace(tracker) || (namer && !fieldOnBroadcast(tracker, namer))) return pluralize(list.length, 'row')
+  const names = list.map((e, i) => {
+    const fv = (broadcastValue(tracker, e)?.fields || []).find((x) => x?.key === namer?.key)
+    return String(fv?.text || fv?.choice || '').trim() || `Row ${i + 1}`
+  })
+  return [...new Set(names)].join(', ')
+}
+
+/**
+ * A workout's answer as one line of the summary's post: one row "Ran 10.2
+ * km", with " in 52:10" when its moving time is public too; several rows
+ * their summed distance, "Ran 15.2 km across 2 runs" (SPORTS' past: "Rode",
+ * "Swam"…; a sport this app doesn't know reads its row, or "15.2 km across 2
+ * workouts"). The distance in the composer's units (D-25: "Ran 6.34 mi"; a
+ * swim's metres or yards). Read only from a public distance column, from
+ * each row's PUBLIC value (fieldPrivacy.js#broadcastValue, never the joined
+ * row): a distance off your profile, private or in a space, or no row
+ * saying how far, posts the count ("2 runs", "1 run").
+ */
+function workoutShareLine(tracker, list) {
+  const sport = sportOf(tracker)
+  const count = countWords(list.length, sport)
+  const col = (tracker?.value?.fields || []).find((f) => f?.key === 'distance')
+  if (inSpace(tracker) || !col || !fieldOnBroadcast(tracker, col)) return count
+  const read = list.map((e) => rowReading(tracker, { value: broadcastValue(tracker, e) || {} })).filter(Boolean)
+  const far = read.filter((r) => r.distance > 0 && r.distanceText)
+  if (!far.length) return count
+  if (list.length === 1) {
+    const r = far[0]
+    if (!sport.past) return r.text
+    return `${sport.past} ${r.distanceText}${r.movingText ? ` in ${r.movingText}` : ''}`
+  }
+  const total = far.reduce((n, r) => n + r.distance, 0)
+  const text = measuredFigure(tracker, total, { field: 'distance' })
+  if (!text) return count
+  return `${sport.past ? `${sport.past} ` : ''}${text} across ${count}`
+}
+
+/**
  * May this answer go into the summary's post? Its tracker is shareable
  * (public, not in a space) and no entry it wrote was moved off your profile
  * on its own (`setEntryVisibility`).
@@ -388,11 +478,17 @@ export function fitPostLines({ head = '', lines = [], tail = '' } = {}) {
  * with `omittedAll`, so the composer says your answers are left out. Null
  * when nothing was answered.
  *
- *   checkinSummaryPayload({ name: 'Evening check-in', answers: [{ tracker, text: '5.9 km', entries }],
+ *   checkinSummaryPayload({ name: 'Evening check-in', answers: [{ tracker, text: '5.9 km', entries, route? }],
  *     dateLabel?: 'Saturday 17 October' (an earlier day), streak?: '24 days', session, to? })
  *
  * The message fits a post (fitPostLines): answers that don't fit become
  * "And 2 more." The link lands on your public profile.
+ *
+ * An answer's `route` is a workout's PUBLIC route polyline (its public
+ * entry's, fieldPrivacy.js#broadcastRoute: never a part's). When exactly one
+ * shown answer carries one, the OG card and the link carry it, coarse
+ * (og.js#ogRouteParam), with the tracker's colour (`color`, a label id), and
+ * the card draws the line (D-28 decision 3); otherwise neither key is there.
  */
 export function checkinSummaryPayload({ name = 'Check-in', dateLabel = '', answers = [], streak = '', session = null, to = null } = {}) {
   const given = (answers || []).filter((a) => a?.tracker && String(a.text || '').trim())
@@ -406,7 +502,7 @@ export function checkinSummaryPayload({ name = 'Check-in', dateLabel = '', answe
   const message = fitPostLines({ head, lines, tail })
 
   const names = shown.map((a) => nameOfTracker(a.tracker))
-  const og = { kind: 'log', title, subtitle: names.length ? clip(names.join(' · '), 120) : undefined, handle: session?.handle }
+  const og = { kind: 'log', title, subtitle: names.length ? clip(names.join(' · '), 120) : undefined, handle: session?.handle, ...summaryRoute(shown) }
   const link = shareUrl({ ...og, ref: refOf(session), to: to || profileSharePath(session) })
   return {
     kind: 'log',
@@ -417,6 +513,16 @@ export function checkinSummaryPayload({ name = 'Check-in', dateLabel = '', answe
     omitted: omitted.length ? omitted : undefined,
     omittedAll: shown.length ? undefined : true,
   }
+}
+
+// The summary card's route: `{ route, color }` when exactly one shown answer
+// carries a public route (its tracker's routes still Public in effect), else
+// {}. The polyline is the stored public route's; ogRouteParam makes it coarse.
+function summaryRoute(shown) {
+  const routed = shown.filter((a) => typeof a.route === 'string' && a.route && routeVisibility(a.tracker) === 'public')
+  if (routed.length !== 1) return {}
+  const route = ogRouteParam(routed[0].route)
+  return route ? { route, color: colorIdOf(routed[0].tracker) } : {}
 }
 
 // ---- the plain invite to the app (the invites page, P6.15) ----

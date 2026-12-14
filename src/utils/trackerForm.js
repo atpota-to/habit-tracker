@@ -15,11 +15,61 @@
 //     check-in asks when the tracker has no prompt of its own;
 //   - a goal in one line for its card (D9 "20 km a week, in total"), the
 //     goal a kind starts on, and rescaling a goal when the precision changes;
+//   - what an amount or a form's number column measures (D-24, P8.1: the
+//     Measures control), and moving its goal and picks with it;
 //   - settings: a stored tracker back into a draft (read again, its column
 //     rows keep their ids), what is fixed once you log (spec §7), the
 //     `updateTracker` patch an edited draft makes, and the tracker that
 //     patch would leave (the settings preview reads it);
-//   - who can see it, in the three words (spec §7), and check-in membership.
+//   - who can see it, in the three words (spec §7), and check-in membership;
+//   - metrics (D-26, P8.2): a settings draft carries the tracker's `metrics`
+//     (draftFromTracker), and every edit here that re-reads a figure moves
+//     their targets the way it moves the main goal's: a renamed new column
+//     or total, a column or amount that measures otherwise, a precision.
+//     The Metrics editor's own model is utils/metricForm.js.
+//   - private fields (D-26, P8.3): a form column's Who can see it, in the
+//     tracker's three words (`COLUMN_VISIBILITY`), what it offers and shows
+//     for one column (`columnVisibilityChoice`, over utils/fieldPrivacy.js,
+//     which owns "never more visible than its tracker"), a choice made
+//     (`withColumnVisibility`, `pickColumnVisibility`) and the columns a
+//     draft keeps in the personal space (`privateColumns`). A column's
+//     visibility is never fixed once you log (`locksFor` leaves it open):
+//     a change applies to rows written from then on. A column with no
+//     choice of its own follows its tracker, so one drawn Off your profile
+//     only by an unlisted tracker goes public when the tracker does, and
+//     the tracker's Who can see it says so (`columnsFollowingTracker`,
+//     `columnsFollowWords`: "Calories will be public too.").
+//   - areas (D-27, P8.4): the areas a tracker can be in (`folderChoices`,
+//     over utils/areas.js: a public tracker, or one kept in the personal
+//     space where its area's private part can be written; never one in a
+//     group's space), the kind of space it is in (`areaSpaceKind`) and the
+//     words when it can't be in one (`AREA_CHOICE_NOTES`).
+//   - workouts (D-28, P8.5): A workout is the tenth kind, after A form (a
+//     form with `config.entryMode: 'workout'` and a `config.sport`, read
+//     by `kindOf` from the mode, never from the preset). Picking it asks
+//     the sport first (`pickSport`, still inside step 1: Next waits for
+//     one), which seeds the sport's template (constants/onboardingPresets
+//     `workout-<sport>`): its name, its default columns measured in the
+//     owner's system and its default metrics. Its columns are the known
+//     workout fields, turned on and off (`workoutColumnChoices`,
+//     `setWorkoutColumn`), never retyped, renamed or added to; it has no
+//     totals. In settings the sport stays editable (`setSport`: it changes
+//     words, the pace or speed figure and an unlogged cadence's unit, never
+//     a stored figure), and `entryMode` is fixed at create (`locksFor`).
+//     Its count reads in the sport's nouns ("10 runs in all"), its Reach
+//     starts on a weekly distance (`defaultGoal`) and its preview reads
+//     the week's distance in the sport's units (a swim's metres).
+//   - routes (D-28, P8.6): off until a workout's owner turns them on in its
+//     settings (How you log it; New tracker offers none), then Public or A
+//     private space (`routeChoice`, `setRoutes`; `config.routes` is the
+//     record's `{ visibility }`), never offered on a tracker in a space.
+//     Public says it is for good and that the ends are cut, in the
+//     reader's units (`routePublicWords`); A private space carries the
+//     not-encrypted sentence. A change applies to workouts written from
+//     then on, so it is never fixed once you log, and the routes already
+//     saved stay where they are (`routesMovedNote`). Stored private where
+//     spaces don't work, it keeps A private space, marked unavailable
+//     (`ROUTES_UNAVAILABLE_NOTE`), so it never reads as public.
 
 import { INPUT_METHODS, substrateOf } from '../constants/kinds.js'
 import { toDraftRoundFields } from '../constants/gamePresets.js'
@@ -29,8 +79,7 @@ import { fromStored, toStored } from './scale.js'
 import { labelOf } from './labels.js'
 import { isoToDate } from './dates.js'
 import { connectionBlocker, recordsWords, sourceOf } from './connectionForm.js'
-import { sameRepo } from './spaceUri.js'
-import { fieldsToRows, isValidExpr, numericFieldKeys, rollupsToRows, serializeFields, serializeRollups, slug } from './dataset.js'
+import { fieldsToRows, inferRollupDimension, isValidExpr, numericFieldKeys, rollupsToRows, serializeFields, serializeRollups, slug } from './dataset.js'
 import {
   EMPTY_DRAFT,
   applyPreset,
@@ -48,8 +97,38 @@ import { goalScaleOf } from './trackerSettings.js'
 import { paceFor } from './kept.js'
 import { generateRkey } from './tid.js'
 import { questionFor as cardQuestion } from './checkinFlow.js'
+import * as U from './units.js'
+import { displayToRecord, figureDecimals, figureUnit, isMeasured, measuredFigure, pickName } from './figures.js'
+import { goalFigure } from './figureHelpers.js'
+import { isBrokenMetric } from './trackerMetrics.js'
+import { FIELD_PRIVACY_NOTES, FIELD_VISIBILITY_WORDS, fieldVisibility, isPersonalSpaceUri, ownFieldVisibility, visibilityChoicesFor } from './fieldPrivacy.js'
+import { SPACE_COPY } from '../constants/spaces.js'
+import { areaFolders, canJoinArea } from './areas.js'
+import { getPreset } from '../constants/onboardingPresets.js'
+import {
+  SPORTS,
+  WORKOUT_FIELDS,
+  WORKOUT_KEYS,
+  columnsOffered,
+  countWords,
+  defaultMetrics,
+  getSport,
+  isSport,
+  isMovingField,
+  isWorkout,
+  isWorkoutKey,
+  metricsForSport,
+  orderedColumns,
+  storedSportOf,
+  weeklyDistanceGoal,
+  workoutField,
+  ROUTE_VISIBILITIES,
+  routesOf,
+} from './workout.js'
+import { ROUTE_TRIM_METRES } from './route.js'
 
 const clamp6 = (n) => Math.max(0, Math.min(6, Math.trunc(Number(n) || 0)))
+const isObject = (x) => !!x && typeof x === 'object' && !Array.isArray(x)
 
 /* ==========================================================================
    Kinds
@@ -58,7 +137,10 @@ const clamp6 = (n) => Math.max(0, Math.min(6, Math.trunc(Number(n) || 0)))
 /**
  * What New tracker offers, in the words D7 draws. `presetId` is the
  * `trackerDraft` preset a pick applies; `icon` is a key of `ui/icons.jsx`.
- * The substrate and input method stay behind the words.
+ * The substrate and input method stay behind the words. A workout (D-28)
+ * is a form with a mode and a sport, its own kind after A form, wearing
+ * the run glyph (never an emoji); its preset is the sport's template,
+ * picked in step 1 (`pickSport`).
  */
 export const KINDS = [
   { id: 'yesno', title: 'Yes or no', sub: 'Meditated, vitamins', icon: 'yesNo', presetId: 'yesno' },
@@ -67,7 +149,8 @@ export const KINDS = [
   { id: 'rating', title: 'A rating', sub: 'Mood, energy, pain', icon: 'rating', presetId: 'rating' },
   { id: 'time', title: 'Time spent', sub: 'Sleep, practice, a clock', icon: 'time', presetId: 'stopwatch' },
   { id: 'notes', title: 'Notes', sub: 'A garden log, a journal', icon: 'notes', presetId: 'note' },
-  { id: 'form', title: 'A form', sub: 'Workouts, meals', icon: 'form', presetId: 'multifield' },
+  { id: 'form', title: 'A form', sub: 'Lifts, meals', icon: 'form', presetId: 'multifield' },
+  { id: 'workout', title: 'A workout', sub: 'Runs, rides, swims', icon: 'run', presetId: 'workout' },
   { id: 'project', title: 'A project', sub: 'Steps to a finish line', icon: 'project', presetId: 'project' },
   { id: 'game', title: 'A game', sub: 'Darts, tennis, golf', icon: 'trophy', presetId: 'game' },
 ]
@@ -100,7 +183,8 @@ export function kindOf(draft) {
   }
   if (substrate === 'time') return 'time'
   if (substrate === 'list') return 'notes'
-  if (substrate === 'dataset') return 'form'
+  // A workout by its mode (D-28), never by the preset it came from.
+  if (substrate === 'dataset') return draft.config?.entryMode === 'workout' ? 'workout' : 'form'
   if (substrate === 'project') return 'project'
   if (substrate === 'game') return 'game'
   return null
@@ -137,12 +221,23 @@ function blankField() {
  * keeping the name, colour and question.
  */
 export function pickKind(draft, kindId) {
-  const d = draft || EMPTY_DRAFT
-  if (kindOf(d) === kindId) return d
+  const d0 = draft || EMPTY_DRAFT
+  if (kindOf(d0) === kindId) return d0
+  // A workout's metrics are its sport's defaults: another kind drops them
+  // (its mode and sport go with its config).
+  const d = kindOf(d0) === 'workout' ? withoutMetrics(d0) : d0
+  // A workout asks its sport next (pickSport), so it starts with none: no
+  // columns (never seedConfig's blank one) and no metrics yet.
+  if (kindId === 'workout') return { ...withoutMetrics(applyPreset(d, presetFor('dataset', 'form'))), config: { entryMode: 'workout' } }
   if (kindId === 'auto') {
-    // Counting records is an amount a day, whatever the draft was before.
-    const base = d.substrate === 'number' && d.inputMethod === 'value' ? d : applyPreset(d, presetFor('number', 'value'))
-    return withConnection(base)
+    // Counting records is an amount a day, whatever the draft was before; a
+    // connection's figures are in the source's own units, so it measures
+    // nothing. A measured amount goes back to Something else first, so its
+    // goal (stored in the base unit) and picks come back at the free
+    // precision the connected tracker stores at, reading the same figures.
+    const amount = d.substrate === 'number' && d.inputMethod === 'value' ? d : applyPreset(d, presetFor('number', 'value'))
+    const base = setMeasure(amount, '')
+    return withConnection(base.config?.dimension !== undefined || base.config?.unitPick !== undefined ? { ...base, config: dropMeasureKeys(base.config) } : base)
   }
   const kind = KIND_BY_ID[kindId]
   if (!kind) return d
@@ -159,11 +254,159 @@ function presetById(id) {
     stopwatch: ['time', 'clock'],
     note: ['list', 'note'],
     multifield: ['dataset', 'form'],
+    workout: ['dataset', 'form'],
     project: ['project', null],
     game: ['game', 'scorecard'],
   }
   const p = pairs[id]
   return p ? presetFor(p[0], p[1]) : null
+}
+
+// A draft without the `metrics` key (the same draft when it has none).
+function withoutMetrics(d) {
+  if (!d || !('metrics' in d)) return d
+  const { metrics: _m, ...rest } = d
+  return rest
+}
+
+/* ==========================================================================
+   Workouts (D-28, P8.5): the sport and the known columns
+   ========================================================================== */
+
+// What stops a workout draft before anything else ('' when nothing): a
+// sport to pick (step 1), then a column to log (Details: `columns`, so
+// turning the last one off there never sends you back to step 1).
+function workoutBlocker(d, { columns = true } = {}) {
+  if (!isWorkout(d)) return ''
+  if (!storedSportOf(d)) return 'Pick a sport to continue'
+  if (columns && !serializeFields(d.config?.fields || []).length) return 'Pick a column to continue'
+  return ''
+}
+
+/**
+ * New tracker's sport (step 1, after A workout): the sport's template
+ * (constants/onboardingPresets `workout-<sport>`, through draftFromPreset)
+ * seeds the draft: its default columns, distance and elevation measured in
+ * the owner's `system` unit (km or mi, m or ft: never a pin, D-25), no
+ * totals, and its default metrics. A name left blank, or still another
+ * sport's template name, becomes this one's ("Running", "Swimming"); a typed
+ * one is kept, as are the question, emoji and description; the colour is
+ * kept, else the template's; a goal stays while what it is on is still a
+ * column. Only on a workout draft and a sport the app knows; the same sport
+ * returns the same draft.
+ */
+export function pickSport(draft, sport, { system = U.viewerSystem() } = {}) {
+  if (!isWorkout(draft) || !isSport(sport)) return draft
+  if (draft.config?.sport === sport) return draft
+  const preset = getPreset(`workout-${sport}`)
+  const seeded = preset ? draftFromPreset(preset, { system }) : null
+  if (!seeded) return draft
+  const fields = seeded.config.fields || []
+  const keys = new Set(fields.map((r) => r?.key).filter(Boolean))
+  const g = draft.goal
+  const goal = g?.type && (g.basis === 'field' || g.basis === 'rollup') && !keys.has(g.key) ? null : g || null
+  const name = String(draft.name || '').trim()
+  const template = !name || SPORTS.some((x) => x.name === name)
+  return {
+    ...draft,
+    name: template ? seeded.name : draft.name,
+    color: draft.color || seeded.color || '',
+    config: { entryMode: 'workout', sport, fields, rollups: [] },
+    goal,
+    metrics: defaultMetrics(sport),
+  }
+}
+
+/**
+ * A workout's sport changed in its settings (Details): the words, the
+ * figure a row reads (a pace or a speed) and the defaults offered follow
+ * it; no stored figure changes. A cadence column not logged yet (not in
+ * `locks.fieldKeys`) takes the new sport's unit (a ride's rpm); a logged one
+ * keeps its own, and a swim (no cadence of its own) leaves it as it is, so
+ * it can still be turned off. Its metrics that are still exactly the old
+ * sport's defaults are re-worded for the new one (workout.metricsForSport:
+ * an untouched pace becomes a speed); one renamed, given a target or edited
+ * by hand is kept as it is.
+ * The goal is untouched. Only on a workout draft and a sport the app knows.
+ */
+export function setSport(draft, sport, { locks = null } = {}) {
+  if (!isWorkout(draft) || !isSport(sport)) return draft
+  const from = draft.config?.sport ?? null
+  if (from === sport) return draft
+  const unit = getSport(sport).cadenceUnit
+  const logged = locks?.fieldKeys instanceof Set ? locks.fieldKeys : new Set()
+  const rows = draft.config?.fields || []
+  let moved = false
+  const fields = rows.map((r) => {
+    if (!unit || r?.key !== 'cadence' || logged.has('cadence') || (r.type || 'number') !== 'number' || r.unit === unit) return r
+    moved = true
+    return { ...r, unit }
+  })
+  const config = { ...(draft.config || {}), sport, ...(moved ? { fields } : {}) }
+  return { ...draft, config, ...(Array.isArray(draft.metrics) ? { metrics: metricsForSport(draft.metrics, from, sport) } : {}) }
+}
+
+/**
+ * A workout's columns as its editor lists them: `[{ key, label, on }]` in
+ * WORKOUT_KEYS order, the fixed words for each (never renamed). Each column
+ * the sport offers (a swim has no cadence), and any it doesn't that is on
+ * (a swim's stored cadence, so it can be turned off) or stored (`storedKeys`,
+ * settings: so the box stays under the finger once it is turned off).
+ * Another client's own columns are not listed (they ride through a Save).
+ */
+export function workoutColumnChoices(draft, { storedKeys = null } = {}) {
+  if (!isWorkout(draft)) return []
+  const rows = draft.config?.fields || []
+  const on = new Set(rows.map((r) => r?.key).filter(Boolean))
+  const offered = new Set(columnsOffered(draft.config?.sport ?? null))
+  const kept = storedKeys instanceof Set ? storedKeys : new Set()
+  return WORKOUT_FIELDS.filter((f) => offered.has(f.key) || on.has(f.key) || kept.has(f.key)).map((f) => ({ key: f.key, label: f.label, on: on.has(f.key) }))
+}
+
+const workoutRank = (key) => {
+  const i = WORKOUT_KEYS.indexOf(key)
+  return i < 0 ? WORKOUT_KEYS.length : i
+}
+
+/**
+ * Turn a workout column on or off. On inserts the known column at its place
+ * in WORKOUT_KEYS order (dataset.fieldsToRows of workout.workoutField, so a
+ * measured one reads in the owner's `system`): in settings a stored column
+ * turned back on is its stored self (`storedFields`, else its stored
+ * visibility from `storedVisibility`), so off then on saves nothing (but an
+ * unlogged cadence, not in `locks.fieldKeys`, counts in the sport's unit, as
+ * setSport has it). Off
+ * removes it. Both go through setColumns (a goal on it, its metrics' targets).
+ * In New tracker (`create`) its metrics are the sport's defaults less those
+ * the columns now break (no distance: no pace), so a column turned off and
+ * on again brings them back; in settings metrics are never touched (Save
+ * says what stops counting). Every other row keeps its id.
+ */
+export function setWorkoutColumn(draft, key, on, { create = false, storedVisibility = null, storedFields = null, locks = null, system = U.viewerSystem() } = {}) {
+  if (!isWorkout(draft) || !isWorkoutKey(key)) return draft
+  const sport = draft.config?.sport ?? null
+  const rows = draft.config?.fields || []
+  const has = rows.some((r) => r?.key === key)
+  if (!!on === has) return draft
+  let next
+  if (on) {
+    const stored = Array.isArray(storedFields) ? storedFields.find((f) => f && f.key === key) : null
+    const def = stored || workoutField(key, sport)
+    if (!def) return draft
+    let row = fieldsToRows([def], undefined, { system })[0]
+    const unit = key === 'cadence' && stored && !(locks?.fieldKeys instanceof Set && locks.fieldKeys.has(key)) ? getSport(sport)?.cadenceUnit : null
+    if (unit && row.unit !== unit) row = { ...row, unit }
+    const was = !stored && storedVisibility instanceof Map ? storedVisibility.get(key) : undefined
+    if (was === 'unlisted' || was === 'private') row = { ...row, visibility: was }
+    const at = rows.findIndex((r) => workoutRank(r?.key) > workoutRank(key))
+    next = at < 0 ? [...rows, row] : [...rows.slice(0, at), row, ...rows.slice(at)]
+  } else {
+    next = rows.filter((r) => r?.key !== key)
+  }
+  const d = setColumns(draft, next, { system })
+  if (!create) return d
+  const holder = { substrate: 'dataset', value: buildFields({ ...d, metrics: undefined }, { system }) }
+  return { ...d, metrics: defaultMetrics(sport).filter((m) => !isBrokenMetric(holder, m)) }
 }
 
 /** How a list is written, in words (the Notes kind's three inputs). */
@@ -216,15 +459,282 @@ export function precisionOptions(current = 0) {
 /**
  * Change an amount's precision: the quick picks are real-valued strings in
  * the draft, so they stay as typed; a goal is stored scaled, so it is
- * rescaled to read the same figure at the new precision.
+ * rescaled to read the same figure at the new precision. A measured amount
+ * reads at its unit's places (the control is hidden), and its goal is in the
+ * base unit, so only the hidden free-text precision moves.
  */
 export function setPrecision(draft, scale) {
   const from = clamp6(draft?.config?.scale)
   const to = clamp6(scale)
   if (from === to) return draft
+  if (draftMeasure(draft)) return { ...draft, config: { ...(draft.config || {}), scale: to } }
   const goal = draft.goal ? rescaleGoal(draft.goal, from, to) : draft.goal
-  return { ...draft, goal, config: { ...(draft.config || {}), scale: to } }
+  // A metric on the amount is stored at its precision too (its counts are not).
+  const metrics = moveMetricGoals(draft.metrics, onAmount, (v) => toStored(fromStored(v, from), to))
+  return { ...draft, goal, config: { ...(draft.config || {}), scale: to }, ...withMetrics(draft, metrics) }
 }
+
+/* ==========================================================================
+   What it measures (D-24, P8.1: the Measures control)
+   ========================================================================== */
+
+// The draft shape (utils/trackerDraft.js): an amount's `config`, or a form's
+// number column row, names `dimension` and the owner's `unitPick` when it
+// measures; its `unit`/`scale` keep the free-text unit and precision, hidden
+// meanwhile, so going back to Something else gives them back. A free-text
+// draft never carries either key. A draft has no uri: only its owner edits
+// it, so every figure here reads as the owner's (`owner: true`).
+
+// A spec's measure ({ dimension, unitPick } → { dimension, unit, scale,
+// measure }): the pick, else the system's unit; null for free text.
+function measureState(spec, system) {
+  const dim = spec?.dimension
+  if (!U.isDimension(dim)) return null
+  const unit = U.isUnitOf(spec.unitPick, dim) ? spec.unitPick : U.pickedUnit({ dimension: dim }, system)
+  return { dimension: dim, unit, scale: U.DIMENSIONS[dim].scale, measure: U.measureOfSpec({ dimension: dim }) }
+}
+
+/**
+ * What an amount draft measures, or null (free text, or not an amount: a
+ * count, a toggle, a rating, one that logs itself never measure).
+ *
+ * @returns {null | { dimension, unit, scale, measure }}
+ *   unit: the unit the owner types and reads (their pick, else their
+ *   system's); scale: the base scale the record stores at
+ */
+export function draftMeasure(d, { system = U.viewerSystem() } = {}) {
+  if (!d || d.substrate !== 'number' || d.inputMethod !== 'value' || d.connection) return null
+  return measureState(d.config, system)
+}
+
+/** What a form's column row measures, as `draftMeasure` (a number column only). */
+export function columnMeasure(row, { system = U.viewerSystem() } = {}) {
+  if (!row || (row.type && row.type !== 'number')) return null
+  return measureState(row, system)
+}
+
+// The goal figures a measure moves (a count of rows never moves).
+const GOAL_FIGURES = ['targetValue', 'min', 'max', 'startValue']
+
+// A goal with each stored figure re-written by `fn`; the same goal when nothing moves.
+function moveGoal(goal, fn) {
+  if (!goal?.type || goal.basis === 'count' || !fn) return goal
+  let out = goal
+  for (const k of GOAL_FIGURES) {
+    if (goal[k] == null || !Number.isFinite(Number(goal[k]))) continue
+    const next = fn(Number(goal[k]))
+    if (next == null || !Number.isFinite(next)) continue
+    if (out === goal) out = { ...goal }
+    out[k] = next
+  }
+  return out
+}
+
+/* ---- metric targets (D-26, P8.2) --------------------------------------------
+   A metric's target (`metric.goal.targetValue`, trackerMetrics
+   .metricTargetScale) is stored like the main goal it sits beside: on the
+   amount at the tracker's scale or base unit, on a column at the column's,
+   on a total at 0. So whatever moves a main goal's figures moves theirs.
+   A metric goal has no basis of its own: the metric's basis says what it
+   reads. A count (basis count, or How 'count') never moves; a ratio's target
+   (seconds per metre, metres per second) never moves either, and goes when
+   a column it divides changes what it is. */
+
+const countsOnly = (m) => m.basis === 'count' || m.aggregation === 'count'
+const onAmount = (m) => m.basis === 'value'
+
+// Metrics with each target that `test` picks re-written by `fn(stored, metric)`
+// (null or the same figure leaves it); the same array when nothing moves.
+function moveMetricGoals(metrics, test, fn) {
+  if (!Array.isArray(metrics) || !metrics.length || !fn) return metrics
+  let changed = false
+  const out = metrics.map((m) => {
+    if (!isObject(m) || !isObject(m.goal) || countsOnly(m) || !test(m)) return m
+    const t = m.goal.targetValue
+    if (t == null || t === '' || !Number.isFinite(Number(t))) return m
+    const next = fn(Number(t), m)
+    if (next == null || !Number.isFinite(next) || next === Number(t)) return m
+    changed = true
+    return { ...m, goal: { ...m.goal, targetValue: next } }
+  })
+  return changed ? out : metrics
+}
+
+// Metrics with the target of each one `test` picks removed; the same array when none.
+function dropMetricGoals(metrics, test) {
+  if (!Array.isArray(metrics) || !metrics.length) return metrics
+  let changed = false
+  const out = metrics.map((m) => {
+    if (!isObject(m) || !('goal' in m) || !test(m)) return m
+    changed = true
+    const { goal, ...rest } = m
+    return rest
+  })
+  return changed ? out : metrics
+}
+
+// A draft's `metrics` key for a spread: only when they changed, so a draft
+// without the key (New tracker's) never gains one.
+const withMetrics = (draft, metrics) => (metrics === draft?.metrics ? {} : { metrics })
+
+// Draft quick picks typed in `from`, re-expressed in `to` at full precision
+// (the editor rounds on screen; serializing reads them back exactly). An
+// add pick is a step, so it moves as a difference (a °F step is right).
+function repickPresets(rows, from, to) {
+  if (!Array.isArray(rows) || from === to) return rows
+  return rows.map((p) => {
+    const t = String(p?.value ?? '').trim()
+    const n = Number(t.replace(',', '.'))
+    if (!t || !Number.isFinite(n)) return p
+    let v = U.toDisplay(U.toBase(n, from), to)
+    if (p.op === 'add') v -= U.toDisplay(U.toBase(0, from), to)
+    return { ...p, value: String(v) }
+  })
+}
+
+// Draft quick picks at `scale` places (a measured amount's come back to free text).
+function roundPresets(rows, scale) {
+  return rows.map((p) => {
+    const t = String(p?.value ?? '').trim()
+    const n = Number(t.replace(',', '.'))
+    if (!t || !Number.isFinite(n)) return p
+    return { ...p, value: String(Math.round(n * 10 ** scale) / 10 ** scale) }
+  })
+}
+
+const dropMeasureKeys = (spec) => {
+  if (!spec || (spec.dimension === undefined && spec.unitPick === undefined)) return spec
+  const { dimension, unitPick, ...rest } = spec
+  return rest
+}
+
+// A spec (an amount's config, a column's row) moved to measure `dimension`
+// in `unit` ('' or unknown: Something else). Returns { spec, move, repick,
+// roundTo }: `move` re-writes a goal's stored figures (what they read stays
+// what they read), `repick` the [from, to] units its picks move between,
+// `roundTo` the free precision its picks (full precision while measured)
+// come back at; null when nothing changes.
+function remeasure(spec, dimension, unit, system) {
+  const old = measureState(spec, system)
+  if (!U.isDimension(dimension)) {
+    if (!old) return spec.dimension === undefined && spec.unitPick === undefined ? null : { spec: dropMeasureKeys(spec), move: null }
+    const out = dropMeasureKeys(spec)
+    // The free-text unit typed before it measured comes back, unless it
+    // names another unit than the figures are now in: then the pick does.
+    const typed = String(spec.unit || '').trim()
+    const known = typed ? U.recogniseUnit(typed) : null
+    out.unit = typed && (!known || known.unit === old.unit) ? spec.unit : old.unit
+    out.scale = clamp6(spec.scale ?? U.decimalsFor(old.unit))
+    const to = out.scale
+    return { spec: out, move: (v) => toStored(U.storedToDisplay(v, old.measure, { unit: old.unit }), to), roundTo: to }
+  }
+  if (old && old.dimension === dimension) {
+    // The same quantity in another unit: stored figures are base, so a goal
+    // stays put; only the picks, typed in the old unit, move.
+    const pick = U.isUnitOf(unit, dimension) ? unit : old.unit
+    if (pick === old.unit) return null
+    return { spec: { ...spec, unitPick: pick }, move: null, repick: [old.unit, pick] }
+  }
+  const pick = U.isUnitOf(unit, dimension) ? unit : U.pickedUnit({ dimension }, system)
+  const next = U.measureOfSpec({ dimension })
+  // What a stored figure read before, as a number in the new pick, to base.
+  const read = old ? (v) => U.storedToDisplay(v, old.measure, { unit: old.unit }) : (v) => fromStored(v, clamp6(spec.scale))
+  return { spec: { ...spec, dimension, unitPick: pick }, move: (v) => U.displayToStored(read(v), next, { unit: pick }) }
+}
+
+/**
+ * Measures (D-24): an amount draft set to measure `dimension` in `unit`
+ * (the system's when none), or back to Something else ('' or an unknown
+ * dimension: its free-text unit and precision return, the old pick when
+ * none was typed). Its goal moves with it, so it reads the same figure in
+ * the new unit and is stored as the record will be (base units, measured);
+ * quick picks stay as typed. Never applied without a choice: a typed unit
+ * is only offered (`units.recogniseUnit`).
+ */
+export function setMeasure(d, dimension, unit = null, { system = U.viewerSystem() } = {}) {
+  if (!d || d.substrate !== 'number' || d.inputMethod !== 'value' || d.connection) return d
+  const r = remeasure(d.config || {}, dimension, unit, system)
+  if (!r) return d
+  let config = r.spec
+  if (r.repick) config = { ...config, presets: repickPresets(config.presets, ...r.repick) }
+  else if (r.roundTo != null && Array.isArray(config.presets)) config = { ...config, presets: roundPresets(config.presets, r.roundTo) }
+  // A metric on the amount reads the same figure, as the goal does.
+  const metrics = moveMetricGoals(d.metrics, onAmount, r.move)
+  return { ...d, config, goal: moveGoal(d.goal, r.move), ...withMetrics(d, metrics) }
+}
+
+/**
+ * The owner's unit on a measured amount (a pin when it isn't their
+ * system's). Its goal is in base units and stays; the quick picks, typed in
+ * the old unit, are re-expressed in the new one.
+ */
+export function setMeasureUnit(d, unit, { system = U.viewerSystem() } = {}) {
+  const dm = draftMeasure(d, { system })
+  if (!dm || !U.isUnitOf(unit, dm.dimension) || unit === dm.unit) return d
+  return setMeasure(d, dm.dimension, unit, { system })
+}
+
+/**
+ * The same for a form's number column (`rowId`): its measure and unit, and
+ * a goal bound to it (basis `field`) moving with it, as does a goal on a
+ * total whose inferred dimension the change moves (basis `rollup`).
+ */
+export function setColumnMeasure(d, rowId, dimension, unit = null, { system = U.viewerSystem() } = {}) {
+  const rows = d?.config?.fields
+  const i = Array.isArray(rows) ? rows.findIndex((r) => r && r.id === rowId) : -1
+  if (i < 0) return d
+  const row = rows[i]
+  if (row.type && row.type !== 'number') return d
+  const r = remeasure(row, dimension, unit, system)
+  if (!r) return d
+  const key = String(row.key || '').trim() || slug(row.label)
+  const g = d.goal
+  const fields = rows.map((x, j) => (j === i ? r.spec : x))
+  let goal = r.move && g?.basis === 'field' && key && g.key === key ? moveGoal(g, r.move) : g
+  const before = { rollups: d.config?.rollups, fields: rows }
+  const after = { rollups: d.config?.rollups, fields }
+  if (g?.basis === 'rollup') goal = moveRollupGoal(g, before, after, system)
+  // Metrics: one on the column, or on a total worked out from it, moves as
+  // the goal would; a ratio dividing it loses its target when what it
+  // measures changes (a pace is no longer a pace); counts stay.
+  let metrics = d.metrics
+  if (r.move && key) metrics = moveMetricGoals(metrics, (m) => m.basis === 'field' && m.field === key, r.move)
+  metrics = moveMetricGoals(metrics, (m) => m.basis === 'rollup', rollupMove(before, after, system))
+  if (key && (columnMeasure(row, { system })?.dimension || null) !== (columnMeasure(r.spec, { system })?.dimension || null)) {
+    metrics = dropMetricGoals(metrics, (m) => m.basis === 'ratio' && (m.field === key || m.over === key))
+  }
+  return { ...d, config: { ...d.config, fields }, goal, ...withMetrics(d, metrics) }
+}
+
+const rowKey = (r) => String(r?.key || '').trim() || slug(r?.label)
+
+// A goal on a total, re-written from what the total measured (`was`, a
+// dimension or null) to what it measures now, so it reads the same figure.
+// A rollup goal is stored at scale 0 (trackerSettings.js#goalScaleOf): the
+// total itself for free text, its base unit (grams) once it measures, read
+// in the owner's system (a total never carries a pin).
+function moveTotalGoal(goal, was, now, system) {
+  if (was === now) return goal
+  const read = was ? (v) => U.toDisplay(v, U.pickedUnit({ dimension: was }, system)) : (v) => v
+  const write = now ? (x) => Math.round(U.toBase(x, U.pickedUnit({ dimension: now }, system))) : (x) => Math.round(x)
+  return moveGoal(goal, (v) => write(read(v)))
+}
+
+// A goal on a total whose inferred dimension (dataset.js#inferRollupDimension)
+// changes between `before` and `after` (each `{ rollups, fields }`: a
+// column's measure, type or removal, or the total's own expression), moved
+// with it. A total that doesn't work out measures nothing.
+function moveRollupGoal(goal, before, after, system) {
+  const find = (side) => (side.rollups || []).find((x) => x && rowKey(x) === goal.key)
+  const a = find(before)
+  const b = find(after)
+  if (!a || !b) return goal
+  return moveTotalGoal(goal, inferRollupDimension(a.expr, before.fields), inferRollupDimension(b.expr, after.fields), system)
+}
+
+// moveMetricGoals' `fn` for a metric on a total: its target moved as a main
+// goal on that total would be (both are stored at scale 0).
+const rollupMove = (before, after, system) => (v, m) => moveRollupGoal({ type: 'reach', key: m.field, targetValue: v }, before, after, system).targetValue
 
 /** A goal's scaled figures read at `from` decimals, written at `to`. */
 export function rescaleGoal(goal, from, to) {
@@ -247,6 +757,9 @@ export function rescaleGoal(goal, from, to) {
  * with nothing to count).
  */
 export function createBlocker(d) {
+  // A workout: its sport, then a column, before anything else.
+  const w = workoutBlocker(d)
+  if (w) return w
   // From another app: where it counts from comes first on its step (choosing
   // one names it), so it is asked before the name, in the form's own words.
   if (kindOf(d) === 'auto') {
@@ -299,23 +812,53 @@ export function settingsBlocker(d, { storedKeys = new Set() } = {}) {
 /**
  * The stored columns and totals a settings Save would remove (their names),
  * so the page can say so before it writes. A total goes when it is removed
- * or when a column it is worked out from goes.
+ * or when a column it is worked out from goes. `metrics` names the stored
+ * metrics the Save would break (D-26: a column, a total or a time category
+ * one reads is going), for any substrate; [] when none.
+ *
+ * @returns {{ columns: string[], totals: string[], metrics: string[] }}
  */
 export function removedParts(tracker, draft) {
   const v = tracker?.value || {}
+  const metrics = brokenMetrics(tracker, draft)
   if (draft?.substrate === 'game') {
     // A game's score columns: matches scored in a removed one keep it, but it shows nowhere.
     const keys = new Set(serializeFields(draft.config?.roundFields || []).map((f) => f.key))
-    return { columns: (v.roundFields || []).filter((f) => f?.key && !keys.has(f.key)).map((f) => f.label || f.key), totals: [] }
+    return { columns: (v.roundFields || []).filter((f) => f?.key && !keys.has(f.key)).map((f) => f.label || f.key), totals: [], metrics }
   }
-  if (draft?.substrate !== 'dataset') return { columns: [], totals: [] }
+  if (draft?.substrate !== 'dataset') return { columns: [], totals: [], metrics }
   const rows = draft.config?.fields || []
   const keys = new Set(serializeFields(rows).map((f) => f.key))
   const totals = new Set((serializeRollups(draft.config?.rollups || [], numericFieldKeys(rows)) || []).map((r) => r.key))
   return {
     columns: (v.fields || []).filter((f) => !keys.has(f.key)).map((f) => f.label || f.key),
     totals: (v.rollups || []).filter((r) => !totals.has(r.key)).map((r) => r.label || r.key),
+    metrics,
   }
+}
+
+// The names of the stored metrics a Save would break: each one the draft
+// still holds (by key) that computes on the stored tracker and wouldn't on
+// the tracker the draft saves (a column, a total or a time category it reads
+// is going). It is saved as it is (never silently dropped); its row says so.
+function brokenMetrics(tracker, draft) {
+  const stored = Array.isArray(tracker?.value?.metrics) ? tracker.value.metrics.filter(isObject) : []
+  if (!stored.length || !Array.isArray(draft?.metrics) || !draft.metrics.length) return []
+  const built = buildFields(draft)
+  if (!built.metrics) return []
+  // The record as Save leaves it: a list the draft no longer writes (no totals left) is gone.
+  const value = { ...(tracker.value || {}), ...built }
+  if (!('rollups' in built)) delete value.rollups
+  const after = { ...tracker, value }
+  const now = new Map(built.metrics.map((m) => [m.key, m]))
+  const out = []
+  for (const s of stored) {
+    const key = String(s.key ?? '').trim()
+    const m = key ? now.get(key) : null
+    if (!m || isBrokenMetric(tracker, s) || !isBrokenMetric(after, m)) continue
+    out.push(m.label || String(s.label || '').trim() || key)
+  }
+  return out
 }
 
 const IDENT = /[A-Za-z_][A-Za-z0-9_]*/g
@@ -324,38 +867,148 @@ const IDENT = /[A-Za-z_][A-Za-z0-9_]*/g
  * New columns for a form, keeping what points at them: a new column's key
  * follows its name, so when one is renamed the totals worked out from it and
  * a goal bound to it follow the new key (a stored column keeps its key).
+ *
+ * What a column measures (D-24) changes through `setColumnMeasure`, except
+ * when its type changes or it goes (the editor then drops its measure): a
+ * goal bound to it, or to a total worked out from it, moves the way the
+ * Measures control's Something else would move it, so it reads the same
+ * figure, and the column's free-text unit comes back as Something else
+ * gives it. A free-text column is left as it is.
  */
-export function setColumns(draft, rows) {
-  const before = new Map((draft?.config?.fields || []).filter((r) => r.id).map((r) => [r.id, (r.key || '').trim() || slug(r.label)]))
+export function setColumns(draft, rows, { system = U.viewerSystem() } = {}) {
+  const prev = draft?.config?.fields || []
+  const before = new Map(prev.filter((r) => r.id).map((r) => [r.id, rowKey(r)]))
   const moved = new Map()
   for (const r of rows || []) {
     const was = before.get(r.id)
-    const now = (r.key || '').trim() || slug(r.label)
+    const now = rowKey(r)
     if (was && now && was !== now) moved.set(was, now)
   }
-  let config = { ...(draft?.config || {}), fields: rows }
-  let goal = draft?.goal || null
+  const g0 = draft?.goal || null
+  let goal = g0
+  // A column that measured and doesn't now: what Something else gives it.
+  const prevById = new Map(prev.filter((r) => r?.id).map((r) => [r.id, r]))
+  let goalMove = null
+  // The same move for a metric on such a column, by the column's old key.
+  const columnMoves = new Map()
+  let lost = false
+  const mapped = (rows || []).map((r) => {
+    const old = r?.id ? prevById.get(r.id) : null
+    if (!old || !columnMeasure(old, { system }) || columnMeasure(r, { system })) return r
+    const back = remeasure(old, '', null, system)
+    if (!back) return r
+    lost = true
+    if (back.move && rowKey(old)) columnMoves.set(rowKey(old), back.move)
+    if (back.move && g0?.basis === 'field' && g0.key === rowKey(old)) goalMove = back.move
+    let out = r
+    if (r.scale == null) out = { ...out, scale: back.spec.scale }
+    // A duration column has a unit of its own; the others read none until they are a number again.
+    if (r.type !== 'duration' && !String(r.unit || '').trim()) out = { ...out, unit: back.spec.unit }
+    return out
+  })
+  const next = lost ? mapped : rows
+  let config = { ...(draft?.config || {}), fields: next }
   if (moved.size) {
     if (Array.isArray(config.rollups)) {
       config.rollups = config.rollups.map((r) => ({ ...r, expr: String(r.expr || '').replace(IDENT, (w) => moved.get(w) || w) }))
     }
     if (goal?.basis === 'field' && moved.has(goal.key)) goal = { ...goal, key: moved.get(goal.key) }
   }
-  return { ...draft, config, goal }
+  if (goalMove) goal = moveGoal(goal, goalMove)
+  const totalsBefore = { rollups: draft?.config?.rollups, fields: prev }
+  const totalsAfter = { rollups: config.rollups, fields: next }
+  if (goal?.basis === 'rollup') goal = moveRollupGoal(goal, totalsBefore, totalsAfter, system)
+  const metrics = columnsMetrics(draft?.metrics, { prev, next, moved, columnMoves, before: totalsBefore, after: totalsAfter, system })
+  return { ...draft, config, goal, ...withMetrics(draft, metrics) }
 }
 
-/** New totals for a form; a goal bound to a renamed new total follows its key. */
-export function setTotals(draft, rows) {
-  const before = new Map((draft?.config?.rollups || []).filter((r) => r.id).map((r) => [r.id, (r.key || '').trim() || slug(r.label)]))
+// What a type or a measure is, for a ratio's target: it is seconds per metre
+// or metres per second only while both columns stay what they were.
+const columnIs = (row, system) => `${row?.type || 'number'}|${columnMeasure(row, { system })?.dimension || ''}`
+
+// setColumns for metrics: a ratio dividing a column whose type or measure
+// changed loses its target; one on a column that stopped measuring moves as
+// the main goal does; renamed new columns are followed (a column's metric
+// and a ratio's two columns); one on a total moves as a goal on it would.
+function columnsMetrics(metrics, { prev, next, moved, columnMoves, before, after, system }) {
+  if (!Array.isArray(metrics) || !metrics.length) return metrics
+  const nextById = new Map((next || []).filter((r) => r?.id).map((r) => [r.id, r]))
+  const changed = new Set()
+  for (const old of prev) {
+    const now = old?.id ? nextById.get(old.id) : null
+    if (now && rowKey(old) && columnIs(old, system) !== columnIs(now, system)) changed.add(rowKey(old))
+  }
+  let out = dropMetricGoals(metrics, (m) => m.basis === 'ratio' && (changed.has(m.field) || changed.has(m.over)))
+  for (const [key, fn] of columnMoves) out = moveMetricGoals(out, (m) => m.basis === 'field' && m.field === key, fn)
+  if (moved.size) {
+    let renamed = false
+    const list = out.map((m) => {
+      if (!isObject(m) || (m.basis !== 'field' && m.basis !== 'ratio')) return m
+      const field = moved.get(m.field)
+      const over = m.basis === 'ratio' ? moved.get(m.over) : undefined
+      if (!field && !over) return m
+      renamed = true
+      return { ...m, ...(field ? { field } : {}), ...(over ? { over } : {}) }
+    })
+    if (renamed) out = list
+  }
+  return moveMetricGoals(out, (m) => m.basis === 'rollup', rollupMove(before, after, system))
+}
+
+/**
+ * New totals for a form; a goal bound to a renamed new total follows its
+ * key, and one whose total now measures otherwise (its expression changed
+ * what `dataset.inferRollupDimension` reads, D-24) moves with it, so it
+ * reads the same figure.
+ */
+export function setTotals(draft, rows, { system = U.viewerSystem() } = {}) {
+  const prev = draft?.config?.rollups || []
+  const before = new Map(prev.filter((r) => r.id).map((r) => [r.id, rowKey(r)]))
   let goal = draft?.goal || null
   if (goal?.basis === 'rollup') {
+    const wasRow = prev.find((r) => r && rowKey(r) === goal.key)
     for (const r of rows || []) {
       const was = before.get(r.id)
-      const now = (r.key || '').trim() || slug(r.label)
+      const now = rowKey(r)
       if (was && was === goal.key && now && now !== was) goal = { ...goal, key: now }
     }
+    const nowRow = (wasRow?.id && (rows || []).find((r) => r && r.id === wasRow.id)) || (rows || []).find((r) => r && rowKey(r) === goal.key)
+    if (wasRow && nowRow) {
+      const fields = draft?.config?.fields || []
+      goal = moveTotalGoal(goal, inferRollupDimension(wasRow.expr, fields), inferRollupDimension(nowRow.expr, fields), system)
+    }
   }
-  return { ...draft, config: { ...(draft?.config || {}), rollups: rows }, goal }
+  const metrics = totalsMetrics(draft, prev, rows, before, system)
+  return { ...draft, config: { ...(draft?.config || {}), rollups: rows }, goal, ...withMetrics(draft, metrics) }
+}
+
+// setTotals for metrics: a metric on a renamed new total follows its key,
+// and its target moves as a goal on that total would (moveTotalGoal) when
+// the total now measures otherwise.
+function totalsMetrics(draft, prev, rows, before, system) {
+  const metrics = draft?.metrics
+  if (!Array.isArray(metrics) || !metrics.some((m) => isObject(m) && m.basis === 'rollup')) return metrics
+  const fields = draft?.config?.fields || []
+  let changed = false
+  const out = metrics.map((m) => {
+    if (!isObject(m) || m.basis !== 'rollup') return m
+    const wasRow = prev.find((r) => r && rowKey(r) === m.field)
+    let key = m.field
+    for (const r of rows || []) {
+      const was = before.get(r?.id)
+      const now = rowKey(r)
+      if (was && was === m.field && now && now !== was) key = now
+    }
+    let next = key !== m.field ? { ...m, field: key } : m
+    const nowRow = (wasRow?.id && (rows || []).find((r) => r && r.id === wasRow.id)) || (rows || []).find((r) => r && rowKey(r) === key)
+    if (wasRow && nowRow) {
+      const [moved] = moveMetricGoals([next], () => true, (v) => moveTotalGoal({ type: 'reach', targetValue: v }, inferRollupDimension(wasRow.expr, fields), inferRollupDimension(nowRow.expr, fields), system).targetValue)
+      next = moved
+    }
+    if (next !== m) changed = true
+    return next
+  })
+  return changed ? out : metrics
 }
 
 /**
@@ -379,14 +1032,42 @@ export function copyName(name) {
 }
 
 /**
- * The folders a tracker can be filed in: the account's own folders in the
- * same repo, never a group's descriptor folder (it is a space's name, not a
- * folder). A tracker in a space has none (a public folder must never list a
- * space tracker); New tracker passes `inSpace`.
+ * The kind of space a tracker (its `space`, or New tracker's destination)
+ * is in, for its areas (D-27): null (the public repo), 'personal' (the
+ * account's private space, Just you) or 'group' (a group's).
  */
-export function folderChoices(folders, { tracker = null, inSpace = false } = {}) {
-  if (inSpace || tracker?.space) return []
-  return (folders || []).filter((f) => f?.uri && !f.space && sameRepo(f, tracker || { space: null }))
+export function areaSpaceKind(space) {
+  if (!space) return null
+  return isPersonalSpaceUri(typeof space === 'string' ? space : space?.space) ? 'personal' : 'group'
+}
+
+/**
+ * Why a tracker in a space can't be in an area (D-27), drawn in place of
+ * the choices: one in a group's space (no record of an area may name it;
+ * the store's refusal says the same), and one in the personal space where
+ * its area's private part can't be written.
+ */
+export const AREA_CHOICE_NOTES = Object.freeze({
+  group: 'A tracker in a group’s space can’t be in an area.',
+  personal: 'Your private space isn’t available here, so this tracker can’t join an area.',
+})
+
+/**
+ * The areas a tracker can be in (D-27; the record is a folder): the
+ * account's own areas, never a group's descriptor folder (a space's name,
+ * not an area) nor any folder kept in a space. A public tracker gets them
+ * all; one kept in the personal space gets them only where its area's
+ * private part can be written (`partSpace`: the store's privatePartSpace(),
+ * null where it can't; utils/areas.js#canJoinArea); one in a group's space
+ * gets none. New tracker has no tracker yet and passes its destination's
+ * kind as `inSpace` (false, 'personal' or 'group'; true is a space of
+ * unknown kind, so none).
+ */
+export function folderChoices(folders, { tracker = null, inSpace = false, partSpace = null } = {}) {
+  const areas = areaFolders(folders).filter((f) => f?.uri && !f.space)
+  if (tracker) return canJoinArea(tracker, { partSpace }) ? areas : []
+  if (!inSpace) return areas
+  return inSpace === 'personal' && !!partSpace && isPersonalSpaceUri(partSpace) ? areas : []
 }
 
 /** The four steps (DD4's StepList; the FocusBar's "2 of 4" on a phone). */
@@ -416,7 +1097,8 @@ export function pathForStep(id) {
 
 /** What stops a step's Next ('' when nothing). The goal and the last step never block. */
 export function stepBlocker(stepId, d) {
-  if (stepId === 'kind') return d?.substrate ? '' : 'Pick a kind to continue'
+  // A workout's sport is asked in step 1 too (its columns are Details').
+  if (stepId === 'kind') return d?.substrate ? workoutBlocker(d, { columns: false }) : 'Pick a kind to continue'
   if (stepId === 'details') return createBlocker(d)
   return ''
 }
@@ -433,9 +1115,13 @@ export function reachableStep(stepId, d) {
   return stepId
 }
 
-/** The words under a done step ("An amount", "Run", "20 km a week, in total", "Off your profile"). */
+/** The words under a done step ("An amount", "A workout · Run", "Run", "20 km a week, in total", "Off your profile"). */
 export function stepValue(stepId, d, { visibility, space } = {}) {
-  if (stepId === 'kind') return kindById(kindOf(d))?.title || ''
+  if (stepId === 'kind') {
+    const title = kindById(kindOf(d))?.title || ''
+    const sport = kindOf(d) === 'workout' ? getSport(d.config?.sport) : null
+    return sport ? `${title} · ${sport.label}` : title
+  }
   if (stepId === 'details') return (d?.name || '').trim()
   if (stepId === 'goal') return d?.goal?.type ? goalLineFor(d.goal, shapeOf(d)) : 'No goal'
   if (stepId === 'who') return space ? 'A private space' : VISIBILITY[visibility || d?.visibility || 'unlisted']?.title || ''
@@ -499,7 +1185,9 @@ export function ideaWords(preset) {
   const d = draftFromPreset(preset)
   if (!d) return ''
   const kind = kindById(kindOf(d))?.title || ''
-  const unit = (d.config?.unit || '').trim()
+  // A measured idea names the unit its owner will type ("· km", "· mi"), never the base one.
+  const dm = draftMeasure(d)
+  const unit = dm ? dm.unit : (d.config?.unit || '').trim()
   return unit ? `${kind} · ${unit}` : kind
 }
 
@@ -531,7 +1219,19 @@ export function shapeOf(d) {
     milestones: v.milestones || [],
     connection: v.connection || null,
     step: v.entry?.step || 1,
+    // A measured amount (D-24): what it measures and the owner's pin, as the record will hold them.
+    ...(v.dimension ? { dimension: v.dimension } : {}),
+    ...(v.unitOverride ? { unitOverride: v.unitOverride } : {}),
+    // A workout (D-28): its mode and sport, which its words and its distance's units read.
+    ...(v.entryMode === 'workout' ? { entryMode: 'workout', ...(v.sport ? { sport: v.sport } : {}) } : {}),
   }
+}
+
+// A workout shape's distance unit as its owner reads it ("km", "mi"; a swim's
+// or a row's "m" or "yd"), whether or not its distance column is on.
+function workoutDistanceUnit(s) {
+  const fields = (s.fields || []).some((f) => f?.key === 'distance') ? s.fields : [...(s.fields || []), workoutField('distance', s.sport ?? null)]
+  return figureUnit({ entryMode: 'workout', sport: s.sport, fields }, { field: 'distance', owner: true })
 }
 
 /**
@@ -543,9 +1243,12 @@ export function shapeOf(d) {
 export function questionFor(shape) {
   const value = {
     name: (shape?.name || '').trim() || 'It',
-    unit: shape?.unit || '',
+    // A measured amount asks in its owner's unit ("How many km today?").
+    unit: figureUnit(shape || {}, { owner: true }),
     inputMethod: shape?.inputMethod || undefined,
     vocabulary: shape?.vocabulary || [],
+    // A workout asks in its sport's words ("Did you run today?").
+    ...(shape?.entryMode === 'workout' ? { entryMode: 'workout', ...(shape.sport ? { sport: shape.sport } : {}) } : {}),
   }
   return cardQuestion({ substrate: shape?.substrate, value })
 }
@@ -565,8 +1268,14 @@ export function previewModel(d, { subtitle = 'No goal yet' } = {}) {
   const name = s.name || 'Your tracker'
   const color = labelOf(d?.color) || 'grey'
   const question = (d?.prompt || '').trim() || questionFor({ ...s, name })
-  const unit = s.unit
-  const pickWords = (s.presets || []).slice(0, 2).map((p) => `${formatNum(fromStored(p.value, s.scale))}${unit ? ` ${unit}` : ''}`)
+  // A measured amount reads in its owner's unit ("5 km", "0.00 km"). A pick
+  // the owner named reads its name, as the real card does
+  // (checkinFlow.amountPicks), so the preview never shows other words.
+  const unit = figureUnit(s, { owner: true })
+  const pickWords = (s.presets || [])
+    .slice(0, 2)
+    .map((p) => pickName(s, p, { owner: true }) || (measuredFigure(s, fromStored(p.value, s.scale), { owner: true, trim: true }) ?? `${formatNum(fromStored(p.value, s.scale))}${unit ? ` ${unit}` : ''}`))
+  const open = isMeasured(s) ? (0).toFixed(figureDecimals(s, { owner: true })) : zero(s.scale)
   let card = { kind: 'yesno' }
   let action = 'Log'
   let tile = { value: '0', unit: 'this week', chart: 'bars' }
@@ -585,11 +1294,11 @@ export function previewModel(d, { subtitle = 'No goal yet' } = {}) {
       ? { value: '0', unit: unit ? `${unit} today` : 'today', chart: 'ring', max: Math.round(target * 10) / 10 }
       : { value: '0', unit: unit ? `${unit} today` : 'today', chart: 'bars' }
   } else if (k === 'amount' || k === 'auto') {
-    card = k === 'auto' ? { kind: 'auto', source: s.connection?.collection ? sourceOf(s.connection.collection).name : '' } : { kind: 'amount', value: zero(s.scale), unit, picks: pickWords }
+    card = k === 'auto' ? { kind: 'auto', source: s.connection?.collection ? sourceOf(s.connection.collection).name : '' } : { kind: 'amount', value: open, unit, picks: pickWords }
     action = k === 'auto' ? '' : 'Log'
     // One that counts records has nothing to show until it is made and has
     // read them (the connection's own preview has the figures meanwhile).
-    tile = k === 'auto' ? { value: '', unit: '', note: 'Fills in once it’s made', chart: 'bars' } : { value: zero(s.scale), unit: unit ? `${unit} this week` : 'this week', chart: 'bars' }
+    tile = k === 'auto' ? { value: '', unit: '', note: 'Fills in once it’s made', chart: 'bars' } : { value: open, unit: unit ? `${unit} this week` : 'this week', chart: 'bars' }
   } else if (k === 'rating') {
     const min = Number(s.rating?.min ?? 1)
     const max = Number(s.rating?.max ?? 5)
@@ -611,6 +1320,12 @@ export function previewModel(d, { subtitle = 'No goal yet' } = {}) {
     card = { kind: 'form', rows: (s.fields || []).slice(0, 4).map((f) => f.label) }
     action = 'Log'
     tile = { value: '0', unit: 'this week', chart: 'session' }
+  } else if (k === 'workout') {
+    // Its columns in the order every screen draws them; the board reads the
+    // week's distance in the sport's units ("0 km this week", a swim's "m").
+    card = { kind: 'form', rows: orderedColumns(s).slice(0, 4).map((f) => f.label) }
+    action = 'Log'
+    tile = { value: '0', unit: `${workoutDistanceUnit(s)} this week`, chart: 'bars' }
   } else if (k === 'game') {
     card = { kind: 'game', rows: (s.fields || []).slice(0, 3).map((f) => f.label) }
     action = 'Open'
@@ -684,7 +1399,9 @@ const PERIOD_A = { day: 'a day', week: 'a week', month: 'a month', year: 'a year
  * the step list: "Every day", "3 times a week", "20 km a week, in total",
  * "8 hrs a day on average", "71.5 kg, the latest one", "8 glasses a day"
  * (a count's latest), "100 km in all", "7 to 9 hrs", "Under 2 a day",
- * "10 entries in all". '' without a goal.
+ * "10 entries in all". '' without a goal. A workout's goal on its moving
+ * time reads as a time tracker's does ("5h a week, in total", "Under 1h a
+ * day", "30m to 1h"), its figures whole seconds (D-28).
  *
  * @param {object} goal  a stored #goal (scaled figures)
  * @param {{ substrate, scale?, unit?, fields? }} shape
@@ -695,11 +1412,28 @@ export function goalLineFor(goal, shape = {}) {
   const scale = shape.substrate === 'dataset' ? goalScaleOf({ fields: shape.fields }, goal) : goal.basis === 'count' ? 0 : shape.scale || 0
   let unit = time ? '' : shape.unit || ''
   if (shape.substrate === 'dataset' && goal.basis === 'field') unit = (shape.fields || []).find((f) => f.key === goal.key)?.unit || ''
+  // A workout (D-28) reads its distance in its sport's units (a swim's metres),
+  // and its moving time as a time (whole seconds, no unit).
+  const workout = isWorkout(shape)
+  const moving = workout && goal.basis === 'field' && isMovingField(shape, (shape.fields || []).find((f) => f?.key === goal.key))
+  // A measured amount or column reads in its owner's unit ("20 km a week",
+  // "12.43 mi a week", "7 to 9 km"); goalFigure is null for free text.
+  const spec =
+    shape.substrate === 'number'
+      ? shape
+      : shape.substrate === 'dataset' && goal.basis === 'field'
+        ? workout
+          ? { entryMode: 'workout', sport: shape.sport, fields: shape.fields }
+          : { fields: shape.fields }
+        : shape.substrate === 'dataset' && goal.basis === 'rollup'
+          ? { rollups: shape.rollups }
+          : null
+  const measured = (raw, bareFig) => (spec ? goalFigure(spec, goal, raw, { owner: true, trim: true, bare: bareFig }) : null)
   const bare = (raw) => {
-    if (time) return formatDurationPadded(Math.max(0, Math.round(Number(raw) || 0)))
-    return formatNum(Math.round(fromStored(Number(raw) || 0, scale) * 1000) / 1000)
+    if (time || moving) return formatDurationPadded(Math.max(0, Math.round(Number(raw) || 0)))
+    return measured(raw, true) ?? formatNum(Math.round(fromStored(Number(raw) || 0, scale) * 1000) / 1000)
   }
-  const fig = (raw) => (unit ? `${bare(raw)} ${unit}` : bare(raw))
+  const fig = (raw) => (moving ? bare(raw) : measured(raw, false) ?? (unit ? `${bare(raw)} ${unit}` : bare(raw)))
   if (goal.type === 'streak') {
     const freq = goal.cadence?.frequency || 'daily'
     const times = Number(goal.cadence?.timesPerPeriod) || 1
@@ -716,6 +1450,8 @@ export function goalLineFor(goal, shape = {}) {
   // reach
   if (goal.basis === 'count' || shape.substrate === 'list' || shape.substrate === 'game') {
     const n = Math.max(0, Math.floor(Number(goal.targetValue) || 0))
+    // A workout counts in its sport's nouns ("10 runs in all").
+    if (workout) return `${countWords(n, shape.sport ?? null)} in all`
     const noun = shape.substrate === 'game' ? (n === 1 ? 'game' : 'games') : shape.substrate === 'dataset' ? (n === 1 ? 'row' : 'rows') : n === 1 ? 'entry' : 'entries'
     return `${formatNum(n)} ${noun} in all`
   }
@@ -741,14 +1477,17 @@ export function defaultGoal(type, shape = {}) {
   const sub = shape.substrate
   const scale = sub === 'number' ? shape.scale || 0 : 0
   const isRating = sub === 'number' && shape.inputMethod === 'rating'
-  const real = (n) => toStored(n, scale)
+  // A measured amount starts in its owner's unit: 10 km, or 10 mi (stored in metres).
+  const measured = sub === 'number' && isMeasured(shape)
+  const real = (n) => (measured ? toStored(displayToRecord(shape, n, { owner: true }), scale) : toStored(n, scale))
   if (type === 'streak') return { type: 'streak', cadence: { frequency: sub === 'dataset' || sub === 'game' ? 'weekly' : 'daily' } }
   if (type === 'reach') {
     if (sub === 'list' || sub === 'game') return { type: 'reach', basis: 'count', targetValue: 10 }
     if (sub === 'time') return { type: 'reach', aggregation: 'sum', direction: 'increase', targetValue: 5 * 3600, period: 'week', scope: 'current' }
     if (isRating) return null
     if (shape.inputMethod === 'toggle') return { type: 'reach', aggregation: 'sum', direction: 'increase', targetValue: 5, period: 'week', scope: 'current' }
-    if (sub === 'dataset') return null
+    // A workout with a distance: a weekly distance in its owner's units (20 km, 12 mi, a swim's 5,000 m).
+    if (sub === 'dataset') return isWorkout(shape) && (shape.fields || []).some((f) => f?.key === 'distance') ? weeklyDistanceGoal(shape.sport ?? null, U.viewerSystem()) : null
     return { type: 'reach', aggregation: 'sum', direction: 'increase', targetValue: real(shape.inputMethod === 'counter' ? 8 : 10), period: shape.inputMethod === 'counter' ? 'day' : 'week', scope: 'current' }
   }
   if (type === 'range') {
@@ -780,6 +1519,298 @@ export const VISIBILITY = {
     title: 'A private space',
     description: "Only you, or a group you pick. It can't be moved out later.",
   },
+}
+
+/* ==========================================================================
+   A form column's Who can see it (D-26, P8.3)
+   ========================================================================== */
+
+/**
+ * A column's three choices, keyed by the lexicon's values, in the tracker's
+ * words (fieldPrivacy.FIELD_VISIBILITY_WORDS). What each one means for a
+ * column: off your profile says its values are still in the public record;
+ * a private space says its name and goal are (the editor adds
+ * SPACE_COPY.notEncrypted after it, so these never say "encrypted").
+ */
+export const COLUMN_VISIBILITY = {
+  public: { title: FIELD_VISIBILITY_WORDS.public, description: VISIBILITY.public.description },
+  unlisted: {
+    title: FIELD_VISIBILITY_WORDS.unlisted,
+    description: `Kept out of the feed, off your profile and out of posts. ${FIELD_PRIVACY_NOTES.unlisted}`,
+  },
+  private: {
+    title: FIELD_VISIBILITY_WORDS.private,
+    description: `Kept in your private space. ${FIELD_PRIVACY_NOTES.private}`,
+  },
+}
+
+// The tracker a column's choice is read against: its visibility (a draft's
+// 'public', 'unlisted' or 'space'), whether it is in a space, and the column.
+const columnHolder = (row, { visibility, inSpace = false } = {}) => ({ space: inSpace ? 'x' : null, value: { visibility, fields: [row] } })
+
+/**
+ * One form column's Who can see it: `{ value, options, unavailable }`, or
+ * null when it is not offered (a tracker in a space, or an unlisted tracker
+ * where spaces don't work: one choice is no choice). `privacy` is `{
+ * visibility, inSpace, privateOffered, stored? }`: the tracker's visibility
+ * as edited, whether it is in a space, whether A private space can be offered
+ * here (spaces work), and the column's stored visibility (settings). `options`
+ * are fieldPrivacy.visibilityChoicesFor's, so a column is never offered more
+ * than its tracker shows; `value` is the column's effective visibility
+ * (fieldPrivacy.fieldVisibility). A column stored private where spaces
+ * don't work keeps A private space, marked `unavailable` (and `unavailable`
+ * is true while it is the value), so it never silently reads public.
+ */
+export function columnVisibilityChoice(row, privacy) {
+  if (!row || !privacy) return null
+  const holder = columnHolder(row, privacy)
+  // A column stored private keeps its (unavailable) choice after moving off it.
+  const field = privacy.stored === 'private' && ownFieldVisibility(row) !== 'private' ? { ...row, visibility: 'private' } : row
+  const options = visibilityChoicesFor(holder, { spacesWork: !!privacy.privateOffered, field })
+  if (!options.length) return null
+  const value = fieldVisibility(holder, row)
+  const unavailable = options.some((o) => o.id === value && o.unavailable)
+  return { value, options, unavailable }
+}
+
+/** A column row with its own visibility: 'public' removes the key (absent is public); 'unlisted' or 'private' sets it. */
+export function withColumnVisibility(row, v) {
+  if (v === 'unlisted' || v === 'private') return row?.visibility === v ? row : { ...row, visibility: v }
+  if (!row || !('visibility' in row)) return row
+  const { visibility: _v, ...rest } = row
+  return rest
+}
+
+/**
+ * A choice made in a column's Who can see it (`v`, an option's id). In
+ * settings, choosing what the stored column already reads puts back what
+ * was stored (`privacy.stored`: absent on an unlisted tracker reads off your
+ * profile), so going there and back leaves nothing to save; anything else
+ * is `withColumnVisibility`.
+ */
+export function pickColumnVisibility(row, v, privacy = {}) {
+  const stored = privacy?.stored
+  if (stored === 'public' || stored === 'unlisted' || stored === 'private') {
+    const was = withColumnVisibility(row, stored)
+    if (fieldVisibility(columnHolder(was, privacy), was) === v) return was
+  }
+  return withColumnVisibility(row, v)
+}
+
+/** Said under a logged column moved between Public and Off your profile: every value stays in the public record. */
+export const COLUMN_MOVED_NOTE = 'Rows already logged keep their values where they are.'
+// Where it came from isn't known (no `from`): nothing more can be said.
+export const COLUMN_MOVED_UNKNOWN = 'Rows already logged keep their values where they are until you edit one.'
+
+/**
+ * Said under a column whose rows are logged once its Who can see it changes,
+ * from its own visibility as stored (`from`) to the one chosen (`to`). A
+ * row's values move only when the row is edited (an edit splits it by the
+ * column's choice then), so a move into or out of A private space says where
+ * the logged values stay, how many rows that is (`rows`, the tracker's
+ * entries; left out when not known), and what editing one does, by the
+ * column's name (`name`):
+ *
+ *   into it    "The 15 rows already logged keep their Distance in the public
+ *              record. Editing a row moves its Distance to your private space."
+ *   out of it  "The 15 rows already logged keep their Heart rate in your
+ *              private space. Editing a row puts its Heart rate in the public
+ *              record."
+ *   between Public and Off your profile   COLUMN_MOVED_NOTE
+ *   from unknown (no `from`)              COLUMN_MOVED_UNKNOWN
+ */
+export function columnMovedNote(from, to, { rows = 0, name = '' } = {}) {
+  const into = to === 'private' && from !== 'private'
+  const out = from === 'private' && to !== 'private'
+  if (!into && !out) return from === 'public' || from === 'unlisted' ? COLUMN_MOVED_NOTE : COLUMN_MOVED_UNKNOWN
+  const n = Number(rows) > 0 ? Math.floor(Number(rows)) : 0
+  const label = String(name || '').trim()
+  const one = n === 1
+  const what = label || (one ? 'value' : 'values')
+  const its = label || 'value'
+  const kept = into ? 'in the public record' : 'in your private space'
+  const lead = one ? `The row already logged keeps its ${what}` : `${n ? `The ${n} rows` : 'Rows'} already logged keep their ${what}`
+  const edit = `Editing ${one ? 'it' : 'a row'} ${into ? `moves its ${its} to your private space` : `puts its ${its} in the public record`}.`
+  return `${lead} ${kept}. ${edit}`
+}
+
+/** Said under a column kept in a private space where spaces don't work. */
+export const COLUMN_UNAVAILABLE_NOTE = 'Private spaces aren’t available here, so its values can’t be logged on this device.'
+
+/**
+ * What a column's choice card says (`id`, a COLUMN_VISIBILITY key). Every
+ * form column carries a Who can see it, so a card says what it means only
+ * once chosen (spec §7: one privacy sentence, where the decision is made):
+ * Off your profile that its values are still in the public record, A
+ * private space that its name and goal stay there. Public, the tracker's
+ * own word, needs none. A private space always carries the not-encrypted
+ * sentence, chosen or not, since it is offered beside it (CLAUDE.md,
+ * Privacy). '' for an unknown id.
+ */
+export function columnChoiceWords(id, chosen = false) {
+  const words = COLUMN_VISIBILITY[id]
+  if (!words) return ''
+  if (id === 'private') return chosen ? `${words.description} ${SPACE_COPY.notEncrypted}` : SPACE_COPY.notEncrypted
+  return id === 'unlisted' && chosen ? words.description : ''
+}
+
+/**
+ * The columns a draft keeps in the personal space: its serialized columns
+ * (dataset.serializeFields with visibility) whose own visibility is
+ * private. [] unless the draft is a form outside a space.
+ */
+export function privateColumns(draft) {
+  if (draft?.substrate !== 'dataset' || draft.space || draft.visibility === 'space') return []
+  return serializeFields(draft.config?.fields || [], { withVisibility: true }).filter((f) => f.visibility === 'private')
+}
+
+/**
+ * The form columns that follow the tracker's Who can see it (D-26, P8.3):
+ * the names of the named columns whose choice was drawn reading Off your
+ * profile only because the tracker was (no choice of their own), so making
+ * the tracker Public makes them public too. `rows` are the draft's column
+ * rows; `privacy` is what their choices were drawn against
+ * (`columnVisibilityChoice`'s): `{ visibility, inSpace, privateOffered }`,
+ * the visibility being New tracker's account default (its columns are drawn
+ * in Details, before When and who picks the tracker's) or, in settings, the
+ * tracker's as stored. [] for anything else: a tracker drawn Public, a
+ * column with a choice of its own, a choice not drawn (an unlisted tracker
+ * where spaces don't work, or a tracker in a space), so every other
+ * tracker's Who can see it reads as before.
+ */
+export function columnsFollowingTracker(rows, privacy) {
+  if (!Array.isArray(rows) || !privacy) return []
+  return rows
+    .filter((r) => isObject(r) && ownFieldVisibility(r) === 'public' && String(r.label || '').trim())
+    .filter((r) => columnVisibilityChoice(r, { ...privacy, stored: undefined })?.value === 'unlisted')
+    .map((r) => String(r.label).trim())
+}
+
+const COUNT_WORDS = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten']
+const andList = (xs) => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`)
+
+/**
+ * The line under the tracker's Who can see it while it is Public
+ * (`visibility`) and columns follow it (`names`, columnsFollowingTracker):
+ * "Calories will be public too." ("Calories and Notes", up to three by
+ * name, then "Four columns"); '' otherwise. Their own cards are a section
+ * or a step away, so this is the one place the move is said.
+ */
+export function columnsFollowWords(names, visibility) {
+  const list = Array.isArray(names) ? names.filter(Boolean) : []
+  if (visibility !== 'public' || !list.length) return ''
+  const who = list.length <= 3 ? andList(list) : `${COUNT_WORDS[list.length] || list.length} columns`
+  return `${who} will be public too.`
+}
+
+/* ==========================================================================
+   A workout's routes (D-28, P8.6)
+   ========================================================================== */
+
+/**
+ * The Routes choice's three options, by the lexicon's values (`off` is no
+ * `routes` at all), in the tracker's own words: Public and A private space.
+ */
+export const ROUTE_CHOICES = Object.freeze({
+  off: { title: 'Off' },
+  public: { title: VISIBILITY.public.title },
+  private: { title: VISIBILITY.space.title },
+})
+
+/**
+ * The trim (utils/route.js#ROUTE_TRIM_METRES) in the reader's units: "500 m",
+ * or "0.3 mi" on the imperial system. One place at most, rounded down, so
+ * the words never say more is cut than is.
+ */
+export function routeTrimWords(system = U.viewerSystem()) {
+  const unit = system === 'imperial' ? 'mi' : 'm'
+  const shown = Math.floor(U.toDisplay(ROUTE_TRIM_METRES, unit) * 10 + 1e-9) / 10
+  return `${U.formatNumberIn(shown, unit, { trim: true })} ${unit}`
+}
+
+/**
+ * What Public means for a route, the one thing the choice can't show: once
+ * written it is on the firehose for good, and its ends are cut before it is.
+ */
+export function routePublicWords(system = U.viewerSystem()) {
+  const trim = routeTrimWords(system)
+  return `Routes are public for good once saved. The first and last ${trim} are cut off before saving.`
+}
+
+/** What A private space means for a route (the card adds SPACE_COPY.notEncrypted). */
+export const ROUTE_PRIVATE_WORDS = 'Kept in your private space.'
+
+/** Said under Routes kept in a private space where spaces don't work. */
+export const ROUTES_UNAVAILABLE_NOTE = 'Private spaces aren’t available here, so no route is saved on this device.'
+
+/** Said under Routes moved off where they were: the routes already saved stay there. */
+export const ROUTES_MOVED_NOTES = Object.freeze({
+  public: 'Routes already saved stay in the public record.',
+  private: 'Routes already saved stay in your private space.',
+})
+
+// A workout draft outside a space (a settings draft's `space`, New tracker's 'space').
+const isWorkoutDraft = (d) => d?.substrate === 'dataset' && d.config?.entryMode === 'workout'
+const draftInSpace = (d, privacy) => !!(d?.space || d?.visibility === 'space' || privacy?.inSpace)
+
+/**
+ * A workout's Routes (D-28, P8.6), or null when it isn't offered: a draft
+ * that isn't a workout, or one in a space (routes are not offered there;
+ * workout.js#cleanRoutes drops them). `{ value, options, unavailable }`:
+ * `value` is 'off', 'public' or 'private' (the draft's `config.routes`);
+ * `options` are `[{ id, title, description?, unavailable? }]`, Off and
+ * Public always, A private space where spaces work (`privacy.privateOffered`)
+ * with the not-encrypted sentence, chosen or not. Routes stored private
+ * (`stored`, workout.js#routesOf of the stored tracker) where spaces don't
+ * work keep A private space, marked `unavailable`, and `unavailable` is true
+ * while it is the value, so a private setting never reads as public.
+ */
+export function routeChoice(draft, privacy, { stored = null } = {}) {
+  if (!isWorkoutDraft(draft) || draftInSpace(draft, privacy)) return null
+  const value = routesOf(draft.config) || 'off'
+  const spacesWork = !!privacy?.privateOffered
+  const options = [
+    { id: 'off', title: ROUTE_CHOICES.off.title },
+    { id: 'public', title: ROUTE_CHOICES.public.title, description: routePublicWords() },
+  ]
+  if (spacesWork || stored === 'private' || value === 'private') {
+    options.push({
+      id: 'private',
+      title: ROUTE_CHOICES.private.title,
+      description: `${ROUTE_PRIVATE_WORDS} ${SPACE_COPY.notEncrypted}`,
+      ...(spacesWork ? {} : { unavailable: true }),
+    })
+  }
+  return { value, options, unavailable: value === 'private' && !spacesWork }
+}
+
+/**
+ * A Routes choice made (`v`: 'off', 'public' or 'private'): `config.routes`
+ * as `{ visibility }`, removed for Off. The same draft when nothing changes,
+ * for a draft that isn't a workout, or for a value it doesn't know.
+ */
+export function setRoutes(draft, v) {
+  if (!isWorkoutDraft(draft)) return draft
+  const cur = draft.config.routes
+  if (ROUTE_VISIBILITIES.includes(v)) {
+    if (isObject(cur) && cur.visibility === v && Object.keys(cur).length === 1) return draft
+    return { ...draft, config: { ...draft.config, routes: { visibility: v } } }
+  }
+  if (v !== 'off' || !('routes' in draft.config)) return draft
+  const { routes: _routes, ...config } = draft.config
+  return { ...draft, config }
+}
+
+/**
+ * Said under Routes once they move off where they were stored (`from`, the
+ * stored setting, 'off' for none; `to`, the one chosen) and some are saved
+ * (`routed`, how many of its rows hold a route): the ones saved stay where
+ * they are, since a change applies to workouts written from then on. ''
+ * otherwise, and from Off (nothing was kept anywhere).
+ */
+export function routesMovedNote(from, to, { routed = 0 } = {}) {
+  if (!(Number(routed) > 0) || from === to) return ''
+  return ROUTES_MOVED_NOTES[from] || ''
 }
 
 /* ==========================================================================
@@ -823,17 +1854,36 @@ export function draftFromTracker(tracker) {
   const scale = clamp6(v.scale)
   const config = {}
   if (substrate === 'number') {
-    if (v.unit) config.unit = v.unit
-    config.scale = scale
+    // A measured amount (D-24) opens in its owner's unit: their pin, else
+    // their system's. Its picks are figures in that unit; the free-text unit
+    // and precision Something else would give back start as the pick's.
+    const measure = inputMethod === 'value' && isMeasured(tracker) ? U.measureOfSpec(v) : null
+    const pick = measure ? U.pickedUnit(v, U.viewerSystem()) : null
+    if (measure) {
+      config.dimension = v.dimension
+      config.unitPick = pick
+      config.unit = ''
+      config.scale = U.decimalsFor(pick)
+    } else {
+      if (v.unit) config.unit = v.unit
+      config.scale = scale
+    }
     if (v.entry?.step != null) config.step = Math.max(1, Math.round(Number(v.entry.step) || 1))
-    config.presets = deserializePresets(v.presets, scale)
+    config.presets = measure ? deserializePresets(v.presets, measure.scale, { measure, unit: pick }) : deserializePresets(v.presets, scale)
     if (inputMethod === 'rating') config.rating = { min: v.rating?.min ?? 1, max: v.rating?.max ?? 5, labels: [...(v.rating?.labels || [])] }
   } else if (substrate === 'time') {
     config.categories = [...(v.categories || [])]
   } else if (substrate === 'list') {
     config.vocabulary = [...(v.vocabulary || [])]
   } else if (substrate === 'dataset') {
-    config.fields = fieldsToRows(v.fields)
+    // A workout's mode and sport (D-28); a plain form's config never gains them.
+    if (v.entryMode === 'workout') {
+      config.entryMode = 'workout'
+      if (typeof v.sport === 'string' && v.sport) config.sport = v.sport
+      // Its routes (P8.6), once turned on; one this app doesn't know rides through a save untouched.
+      if (isObject(v.routes) && ROUTE_VISIBILITIES.includes(v.routes.visibility)) config.routes = { visibility: v.routes.visibility }
+    }
+    config.fields = fieldsToRows(v.fields, undefined, { system: U.viewerSystem() })
     config.rollups = rollupsToRows(v.rollups)
   } else if (substrate === 'game') {
     config.format = v.format === 'solo' ? 'solo' : 'versus'
@@ -862,6 +1912,9 @@ export function draftFromTracker(tracker) {
     config,
     connection: v.connection || null,
     goal: v.goal || null,
+    // Its metrics as the record holds them (D-26), each a copy the editor may
+    // change; buildFields writes them back as they came.
+    metrics: Array.isArray(v.metrics) ? v.metrics.filter(isObject).map((m) => ({ ...m, ...(m.goal ? { goal: { ...m.goal } } : {}) })) : [],
   }
 }
 
@@ -893,9 +1946,13 @@ export function keepRowIds(prev, next) {
 
 /**
  * What is fixed once a tracker has entries (spec §7 "fixed once you log",
- * data-map §2.4): the input method, a number's precision, a rating's range,
- * and the type and precision of a dataset column that already holds data.
- * `count` is how many entries fix them (0 frees everything).
+ * data-map §2.4): the input method, a number's precision and what it
+ * measures (D-24: its entries are stored in that dimension's base unit, or
+ * in its free-text unit), a rating's range, and the type, precision and
+ * measure of a dataset column that already holds data. The unit a measured
+ * one is read in (its pin) never changes a stored figure, so it stays open.
+ * `count` is how many entries fix them (0 frees everything). A form's
+ * `entryMode` (a workout's, D-28) is fixed at create, whatever the count.
  */
 export function locksFor(tracker, count = 0) {
   const n = Math.max(0, Number(count) || 0)
@@ -904,8 +1961,10 @@ export function locksFor(tracker, count = 0) {
   const on = n > 0
   return {
     count: n,
+    entryMode: substrate === 'dataset',
     inputMethod: on,
     scale: on && substrate === 'number',
+    dimension: on && substrate === 'number',
     ratingRange: on && substrate === 'number' && v.inputMethod === 'rating',
     fieldKeys: on && (substrate === 'dataset' || substrate === 'game') ? new Set(((substrate === 'game' ? v.roundFields : v.fields) || []).map((f) => f.key)) : new Set(),
     // A game with matches keeps its format and a cricket scorecard (past
@@ -955,12 +2014,27 @@ export function settingsPatch(initial, draft, tracker, locks = locksFor(tracker,
   const b = buildFields(draft, { now })
   const cur = tracker?.value || {}
   const patch = {}
+  // What it measures is fixed once you log (D-24): a measured record keeps
+  // its dimension and base unit and scale (its pin stays open); a free-text
+  // one keeps its unit and never takes a pin or a base unit.
+  const curMeasured = U.isDimension(cur.dimension)
+  const heldByMeasure = (k) => {
+    if (!locks.dimension) return false
+    if (k === 'dimension') return true
+    // Picks are stored in the record's own unit: never from a draft that measures otherwise.
+    if (k === 'presets' && curMeasured !== U.isDimension(b.dimension)) return true
+    if (curMeasured) return k === 'unit' || k === 'scale'
+    return k === 'unitOverride' || (k === 'unit' && U.isDimension(b.dimension))
+  }
   for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) {
     if (NOT_IN_PATCH.has(k)) continue
     if (locks.game && GAME_KEYS.has(k)) continue
+    // A form's mode (a workout's) is fixed at create; its sport is not.
+    if (k === 'entryMode' && locks.entryMode) continue
     if (sameValue(a[k], b[k])) continue
     if (k === 'inputMethod' && locks.inputMethod) continue
     if (k === 'scale' && locks.scale) continue
+    if (heldByMeasure(k)) continue
     patch[k] = b[k]
   }
   if ('name' in patch && !String(patch.name || '').trim()) delete patch.name
@@ -982,6 +2056,23 @@ export function settingsPatch(initial, draft, tracker, locks = locksFor(tracker,
       const out = { ...f, type: old.type }
       if (old.scale != null) out.scale = old.scale
       else delete out.scale
+      if (U.isDimension(old.dimension)) {
+        // A measured column keeps what it measures and its base unit; the
+        // owner's pin is the draft's (it never changes a stored figure).
+        out.dimension = old.dimension
+        if (old.unit != null) out.unit = old.unit
+        const pin = f.dimension === old.dimension ? f.unitOverride : old.unitOverride
+        if (pin) out.unitOverride = pin
+        else delete out.unitOverride
+      } else {
+        // A free-text column stays free text, with its own unit.
+        if (U.isDimension(f.dimension)) {
+          if (old.unit != null) out.unit = old.unit
+          else delete out.unit
+        }
+        delete out.dimension
+        delete out.unitOverride
+      }
       return out
     })
   }

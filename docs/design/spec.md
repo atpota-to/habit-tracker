@@ -11,7 +11,7 @@ Read with:
 
 - `docs/design/plan.md`: the build plan, with checkboxes. Tick items as they land.
 - `docs/design/decisions.md`: the product decisions behind this spec (D-1 to
-  D-23); only D-14, the app name, is still open.
+  D-28); only D-14, the app name, is still open.
 - `docs/design/artboards/*.dc.html`: the reference artboards (sources), and
   `docs/design/artboards/png/*.png` (renders of them, regenerate with
   `node scripts/design/shoot-artboards.mjs --out docs/design/artboards/png`).
@@ -376,11 +376,17 @@ artboard.
 **Lists and data**
 - `ListRow`: 50–64px; title, optional subtitle, value right in `--dim`,
   chevron in `--icon-dim`; separators are rules. D12, D16.
-- `TrackerRow`: a tracker with its one-tap action (64×44) on the right. D4.
+- `TrackerRow`: a tracker with its one-tap action (64×44) on the right, and
+  up to three metric lines under it (P8.2). D4.
 - `Tile`: a board tile on the label tint, 24px radius, 140–164px tall, drawn to
   fit what it tracks: bars for a weekly amount, a ring for a daily count, day
   boxes for a yes/no streak, a line for a rating, the last session for a
   workout, the last note for a list, a trend line for a measurement. D5, DD3.
+  A tile with no link or action is static: a tracker's metric tiles (P8.2).
+- `ProgressBar`: a bar toward a target. The label's solid on its tint (D6's
+  head, DD3's inspector), ink (the level), white on a solid hero, and the
+  tint tone for a bar on a tile: the label's mark on its soft track, no ring
+  (a metric's target, P8.2). D6, DD3, D16.
 - `Ledger`: the week as a real `<table>`, one row per tracker grouped by
   check-in, days across, a "This week" summary column. Cells are 32px: the
   value on the tint, a check, a note icon, an empty outline (nothing), or a
@@ -458,10 +464,11 @@ the comment at the head of its file names any artboard it borrows from.
 | Check-ins | not drawn | `/check-ins`, `/check-ins/:id` (`new` makes one) | The list, Change the order, Pause check-ins; one check-in's name, trackers with their order and questions, schedule, this device's times, reminders on this device, pause or delete |
 | Check-in card | D2, D2b, D2c, DD2 | `/check-in/:id` (keep: a reminder opens it) | `:id` names the check-in (e.g. `evening`) |
 | Check-in done | D3 | `/check-in/:id/done` | Every answer changeable; says what's public; Share to Bluesky beside Done |
-| Trackers, list | D4 | `/trackers` | Grouped by check-in, or by folder (`?group=folder`, where folders are made and edited); one-tap actions; search; archived trackers folded at the foot |
+| Trackers, list | D4 | `/trackers` | Grouped by check-in, or by area (`?group=folder`); each area's heading opens its page; New area; one-tap actions; search; archived trackers folded at the foot; a tracker's metrics as lines under its row |
 | Trackers, board | D5, DD3 | `/trackers/board` (redirect `/insights`) | Tiles; inspector on desktop; your boards and their charts in the Board select (`?board=<rkey>`, D-4) |
-| A tracker | D6, DD3 inspector | `/profile/:actor/:nsid/:rkey` and its `/space/…` form (keep) | `…/history` the whole history, `…/log` the page with the log sheet open; someone else's is read only, with Track this too |
+| A tracker | D6, DD3 inspector | `/profile/:actor/:nsid/:rkey` and its `/space/…` form (keep) | `…/history` the whole history, `…/log` the page with the log sheet open; someone else's is read only, with Track this too; its metrics as tiles under the head |
 | Tracker settings | not drawn | the permalink plus `/edit`, `/edit/:section` | Below |
+| An area | not drawn | `/profile/:actor/to.atpota.tracker.folder/:rkey` (your own; someone else's opens their profile) | Its name, description and what it holds; its trackers as Trackers draws them, its challenges with their standings; Edit, Edit details, Delete area (below) |
 | Log something | D4b | sheet over the current route | Today, yesterday or a picked day; opened without a tracker, it asks which first |
 | New tracker | D7–D10, DD4 | `/trackers/new` (keep) | Four steps; previews where it will show; or "Set everything on one page" (not drawn) |
 | First run | D0a, D0b | no route: the gate shows it in focus mode | Three steps (§10.14); ends by offering the first check-in |
@@ -499,7 +506,7 @@ permalink and its `/history`, a challenge (`/challenge/:did/:rkey` or its
 permalink) and a check-in (`/activity/:did/:rkey` or the entry's
 permalink). Every other address shows the sign-in there and returns to it:
 `/profile`, `/profile/edit` (in any case), a tracker's `/log` and
-`/edit[/:section]`, a folder, the `/space/…` form (a space read needs a
+`/edit[/:section]`, an area, the `/space/…` form (a space read needs a
 session), an unknown tab, any other route, and an address with an empty
 segment inside it or a malformed escape. A trailing slash, the query and the
 hash don't change the answer.
@@ -508,7 +515,9 @@ Check-ins, Settings and its pages, Notifications, Achievements and the
 leaderboard sit under You (`app/nav.js#tabForPath`). Other old addresses go
 somewhere near: `/challenges/…` to Groups and challenges, `/folder/…` to
 Trackers, and `/log`, `/quick-log` and `/record` to Home (`app/routes.jsx`
-REDIRECTS). A folder's permalink opens Trackers grouped by folder.
+REDIRECTS). A folder's permalink is its area's page; someone else's opens
+their profile. A folder's permalink with a suffix (`/edit`, `/history`) or
+in the `/space/…` form is not found: a group's descriptor is never an area.
 
 Also keep the `/s` share route (`api/share.js`, which never forwards the
 OAuth trip's own params) and the `?ref=` capture in `main.jsx`. From the
@@ -521,10 +530,16 @@ that sent them (router state `from`), query included
 Built with no artboard, from the primitives (most in Phase 6): the landing,
 sign-in and create account; the running clock and a time tracker's page;
 projects; games; journals with photos; boards and their charts;
-auto-tracking ("From another app"); folders; private spaces and groups;
+auto-tracking ("From another app"); areas (P8.4: the page from TrackerRow, Groups'
+challenge rows, the screen header, Menu, Empty and PrivacyNote; New area
+from ResponsiveSheet, ChoiceGroup and CheckboxList); private spaces and groups;
 notifications; moderation; achievements and the leaderboard; the Bluesky
-composer; supporters and invites; export. Dark mode is §3.3a. What was
-decided while building them is below.
+composer; supporters and invites; export; units (the Units row and the
+Measures control, P8.1); metrics on a tracker (P8.2); workouts (P8.5:
+the sport from ChoiceGroup and ChoiceCard, the columns from
+CheckboxList and Checkbox, the page, log body and card from a form's).
+Dark mode is §3.3a. What was decided while building
+them is below.
 
 **Amounts outside a check-in** (decided while building P3.8): when a tracker's
 goal adds up (a sum goal, such as 20 km a week), logging an amount adds it to
@@ -536,8 +551,8 @@ day's total (§5; owner, 2026-10-20).
 **New tracker and settings addresses:** `/trackers/new`, `/trackers/new/details`,
 `/trackers/new/goal`, `/trackers/new/who` and `/trackers/new/all` (every
 setting on one page); a tracker's settings at its permalink plus `/edit` and
-`/edit/:section` (`details`, `input`, `goal`, `checkins`, `sharing`,
-`connection`, `more`). `/trackers/new?kind=auto` opens with From another app
+`/edit/:section` (`details`, `input`, `goal`, `metrics`, `checkins`,
+`sharing`, `connection`, `more`). `/trackers/new?kind=auto` opens with From another app
 chosen (a tracker's settings link there to count records), and
 `?in=personal` starts the who step on your private space (Private spaces'
 Just you).
@@ -569,7 +584,8 @@ Just you).
   logged prints no words beside its month.
 - **One glyph and colour per tracker.** The artboards draw line glyphs, never
   the emoji. The glyph comes from a tracker's emoji, else a word in its name,
-  else how it is logged, else its substrate
+  else a workout's sport (the run glyph for every sport, §10.30), else how it
+  is logged, else its substrate
   (`utils/trackerGlyph.js#glyphNameFor`), and its colour is its label, else
   grey (`#colorIdOf`); every screen draws the same pair.
 - **The running clock.** One clock runs at a time: starting one stops and
@@ -608,10 +624,123 @@ Just you).
   per-period goal. Arrange moves charts with Move up and Move down. On a
   phone the Board select and New board get a row above D5's; with no boards
   yet, New board waits at the end of the board.
-- **Folders** (D-13). Grouped by folder, the list has New folder, and each
-  folder's ⋯ has Edit folder and Delete folder (its trackers stay). The sheet
-  sets the name, the trackers (only those in the public repo) and their
-  order.
+- **Areas** (D-27, P8.4; it supersedes D-13's "no folder screen", and
+  D-13's grouping on Trackers stays). The UI says Area and Areas wherever it
+  said folder; the record, the collection, `?group=folder` and the
+  `/folder/*` redirect keep the code's word. No artboard draws them: the
+  page is built from TrackerRow (the Trackers list's rows), Groups and
+  challenges' challenge rows, the screen header, Menu, Empty and
+  PrivacyNote; New area from ResponsiveSheet, ChoiceGroup, ChoiceCard, Field
+  and CheckboxList.
+  - **The page** is your folder's permalink, a page further in from
+    Trackers: Back ("Trackers") goes to the list grouped by area. The head
+    is the name (the h1), the description if there is one, and one reading
+    line counting what it holds ("5 trackers and 1 challenge"; a project
+    counts as a tracker). Then its members in the area's order: each
+    tracker as Trackers draws it (its figure this week, its one-tap action,
+    its metrics' lines, a project's progress, an archived one marked as the
+    list marks it), and each challenge as Groups and challenges draws it
+    (its standing, which waits for the AppView as it does there; one that
+    can't be read is "A challenge you joined" or "A challenge that’s gone",
+    opening the challenge), drawn to TrackerRow's measure (its 36px tile,
+    its name's weight, 58px: ListRow's `density="tracker"`). On a phone the
+    sync words take their own line under the head, since the back row holds
+    Back, Edit and More; on desktop
+    the head and the list keep Trackers' 760px measure, the list on a
+    surface card.
+  - **Edit** is the page's own mode, as a project's Edit steps is: Edit
+    (Done while editing) sits beside More. Each member is a row with its
+    glyph and name, Move up and Move down (no drag; focus stays on the
+    button pressed and "Run moved to 2 of 5." is announced) and Remove
+    ("Removed Run from Body." with Undo, which puts it back in its slot;
+    focus goes to the next row's Remove). Under them, Add trackers and
+    challenges opens "Add to Body": a checkbox each for your live trackers
+    and the challenges you made or joined that aren't in it, searched as
+    Trackers' search is ("Search trackers"; "Nothing matches “Swim”."), a
+    tracker in your private space marked "Private space" and offered only
+    while the area's private part can be written, a challenge marked
+    "Challenge", and "Everything you have is in this area." when nothing is
+    left; Add counts what it adds ("Add 2"; "Add", not pressable, with
+    nothing ticked), and after it the status names what was added ("Added
+    Run and Swim to Body."; past three, "Added Run, Swim, Ride and 2 more to
+    Body."). Every edit is saved at once.
+  - **More** holds Edit details (Name and Description, optional; an empty
+    name says "Give the area a name"), Open on Trackers (Trackers grouped by
+    area, with this area's heading brought into view and focused; no smooth
+    scroll under reduced motion), and Delete area,
+    which asks "Delete the Body area?" ("Its 3 trackers stay, with
+    everything logged. Only the area goes.", the count including private
+    trackers this device can't draw; Keep it and Delete area), goes
+    back to Trackers and toasts "Deleted the Body area. Its trackers are
+    still here." with Undo.
+  - **An empty area** says "Add trackers to this area" with Add, and draws
+    no count and no Edit.
+  - **Private trackers.** A tracker kept in your private space is drawn like
+    the rest, and one lock line goes under the members: "Resting pulse is
+    kept in your private space. The area’s name is in the public record."
+    ("The area’s name and description are…" when it has a description),
+    then the not-encrypted sentence. A private tracker this device can't
+    draw keeps its place unseen, with one counted line instead, so the
+    head's count and the line add up to what the area holds: "1 private
+    tracker hasn’t loaded yet." while they may still be read, else "2
+    private trackers aren’t available here." (an area holding only those
+    draws no count). Adding one before the area's private part can be
+    written toasts "Resting pulse wasn’t saved in the area: it’s kept in
+    your private space, which hasn’t loaded yet." ("…which isn’t available
+    here." where spaces don't work). A tracker in a group's space is never
+    in an area ("A tracker in a group’s space can’t be in an area.").
+  - **Not here.** An area that is gone, didn't load or isn't on this device
+    yet says which ("This area is gone" with All trackers, "This area
+    didn’t load" with Try again, "This area isn’t on this device yet"),
+    never reading a failed load as gone (architecture rule 9).
+  - **Trackers grouped by area** ("Group by: Check-in | Area", "Grouped by
+    area"): each area's heading is a link to its page (one focus stop, the
+    heading's own words), the trackers in none come last under "In no
+    area", and New area sits in the tools row (at the list's end on a
+    phone). An area with nothing live in it keeps its heading with "Nothing
+    in it yet." or "Its trackers are archived."; one holding only challenges
+    counts them beside its heading ("1 challenge") with "No trackers in it
+    yet.", and one whose only trackers are private ones this device can't
+    draw says how many ("1 private tracker isn’t available here."). The
+    headings have no ⋯:
+    the name, the members and Delete are on the page. The board's headings
+    stay plain.
+  - **New area** is a sheet in two steps. Start from: Start empty, or a
+    template, each its name and blurb (Training, Writing, Art, Engineering,
+    Family, Study, Garden, Farm, Kitchen, Music, Reading, Film and TV,
+    Listening, Tasting, Games: first run's personas, named for what they
+    hold; then Running and Cycling, which first run never makes: Workouts
+    below; each template carries its own blurb, which never repeats the
+    area's name); a choice only chooses (a tap or the arrow keys) and Next
+    goes on, as New tracker's What kind does. Then Name (the template's, to change) and, for a template, Its
+    trackers, every one ticked: one you already have reads "You have
+    Water: it joins the area." instead of a second being made. Back, and
+    Make the area, which makes the ticked new trackers one at a time, then
+    the area in the template's order, and opens its page (no toast: the
+    page confirms it). Offline it works like everything else.
+  - **A tracker's areas.** Its settings' Details and New tracker's When and
+    who (and the one page) choose its Areas, a checkbox each, and New area
+    makes one with it inside. In place of the choices, a tracker in a
+    group's space says "A tracker in a group’s space can’t be in an area.",
+    and one headed for your private space where an area's private part
+    can't be written "Your private space isn’t available here, so this
+    tracker can’t join an area." One headed for or kept in your private
+    space that can join an area reads, under the choices, "An area’s name
+    is in the public record. Which areas this tracker is in stays in your
+    private space."
+  - **First run** makes an area for each template two of the picked ideas
+    come from, and says so once, on its last step under the times: "They go
+    in two areas: Training and Reading." ("Two of them go in one area:
+    Training." when some picks go in none). Nothing else in first run names
+    an area.
+  - **Elsewhere** Achievements' XP line reads Areas and Your data's file
+    lists areas. Deleting a challenge, or leaving someone else's, takes it
+    out of your areas.
+  - **XP.** Every folder record still scores `XP.folder`, unchanged. The
+    breakdown separates the areas ("Areas · 2 areas × 8 XP", group
+    descriptors left out, as Trackers leaves them out) from "Groups you
+    named" ("1 group named × 8 XP"), the descriptor folders naming the
+    groups you made (§10.29).
 - **Tracker settings.** More: Duplicate, Archive or Unarchive, Export (CSV,
   JSON), and Delete, which says how many entries go with it. Sharing: who
   sees it, who can like and reply (the five modes, your default marked) and
@@ -619,6 +748,585 @@ Just you).
   on Bluesky anyway, and a tracker in a space prints the hard stop instead.
   From another app: what it counts and since when, Change, Bring in past
   history, and Disconnect (what it counted stays).
+- **Units** (D-24, D-25, P8.1). No artboard draws these controls: they are
+  built from Select, Field and Button, with the read row and lock line How
+  you log it already uses.
+  - **Measures.** An amount, in New tracker's details, the one page and How
+    you log it, has a Measures select before its unit: Something else, then
+    Distance, Weight, Volume, Length, Elevation, Temperature and Speed, in
+    that order. It is a field-look select with its label above (FieldLabel),
+    like the Unit and How precise beside it. Something else is the
+    free-text Unit and How precise, as before. A dimension replaces both
+    with a Unit select of that dimension's units (Distance: km, mi, m, yd),
+    a field-look select in the free-text Unit's place with your system's
+    unit picked; the unit sets the places, so there is no How precise.
+    While a dimension is chosen and the tracker (or column) is not yet
+    logged, the label reads "Measures · fixed once you log", as How precise
+    does for a typed unit. A unit typed under Something else that the app
+    knows offers one button, "Measure as distance" ("Measure as weight" for
+    kg), which switches Measures with that unit picked; taking it moves
+    focus to Measures. Nothing is measured silently. Only an amount you log
+    by hand measures (and a form's number column, below): an amount from
+    another app never does, and connecting one drops what it measured.
+  - **Locks.** What an amount measures is fixed once you log: How you log
+    it shows "How it's logged" and "Measures · Distance" as two read rows
+    over the one lock line ("Fixed once you log: 12 entries already use it.
+    Duplicate the tracker to start fresh."), then the open Unit select,
+    since the unit you read in never changes a stored figure. A free-text
+    amount with entries shows no Measures: it can't become measured.
+  - **Form columns.** A number column has the same Measures and Unit pair.
+    Once it holds data, Type and Measures are read rows over one lock line,
+    "Type and what it measures are fixed once you log", and its Unit stays
+    open. A total's dimension is worked out from its sum, never chosen: one
+    measured column times columns or numbers that measure nothing (reps ×
+    weight is a weight); anything else measures nothing. A duration column
+    has a Unit select of its own beside How precise, min, h or s (a new one
+    counts minutes), so a metric reads it as time (Pace and Speed beside a
+    distance column, a total in hours and minutes). Once it holds data its
+    Unit is a read row and the lock line reads "Type, unit and precision
+    are fixed once you log". A stored duration column without a unit keeps
+    none (its select shows None first); a game's duration column has no
+    Unit.
+  - **Start something together.** An amount from scratch has the same
+    Measures select and the same offer. A measured challenge has no Unit
+    and no precision, its target is typed in your unit, and it carries a
+    dimension, never a unit of its own, so everyone reads it in theirs.
+  - **Exports.** A CSV is in your units, the unit named in each column
+    head; the JSON is the records as stored.
+- **Metrics** (D-26, P8.2). A metric is a figure a tracker works out from
+  its own entries over today, this week, this month, this year or all time
+  ("This week’s distance", "Longest run", "Pace"), with an optional target
+  of its own. No artboard draws them: they are built from Board, Tile,
+  ProgressBar (its tint tone), List and ListRow on a tracker's page,
+  TrackerRow's lines in the list, and Disclosure, Field, Select, Segmented,
+  Stepper and the steps editor's Move up, Move down and Undo in settings.
+  - **The page.** One tile per metric under the head, before the month
+    (after a time tracker's running clock): its name, the figure in your
+    units, the period ("This week"; left out when the name says it) and its
+    target ("at least 10 km"), so a note reads "All time · at least 10 km"
+    (its last word never wraps alone: "25 km/h" stays on one line).
+    An at-least target draws a bar under the note, decorative since both
+    figures are printed; an at-most target draws none (a full bar would
+    read as met). Two across on a phone, a grid on desktop; in the board's
+    inspector each metric is a row instead, with no bar. A metric with
+    nothing in its period reads "Nothing this week" ("Nothing yet" for all
+    time, or when its name says the period). A tile is read only (no link,
+    no action) and draws no chart in P8.2. The board's tiles and Home are
+    unchanged.
+  - **Someone else's tracker** and the public page show them read only, in
+    your units (an owner's pin is theirs alone), reading the owner's
+    entries off their PDS (or through the space) only when the tracker has
+    metrics. While that read is out the figures wait, each a block where the
+    figure goes; a read that failed or stopped short says "These figures
+    didn’t load." with Try again, and offline "These figures load once
+    you’re back online.", never "Nothing".
+  - **The list.** Up to three lines under a tracker's row in Trackers: the
+    name, the figure and the target ("Longest day 12.1 km · at least 10
+    km"), then "and 2 more". The lines are static (no focus stop of their
+    own), so the row keeps its one link and its one action. An archived
+    tracker shows none.
+  - **One fact, one place.** A tile that would print the head's figure, and
+    a line that would print the row's, are left out. On the page the month
+    heading's total, and the week's Total, Best day, Average and Days
+    logged, yield to a tile that prints the same figure (only a tracker
+    with metrics changes). Breakdowns stay whole: a time tracker's
+    categories and a form's Best by name, so "Fiction this week" sits
+    beside Reading's category row. A form with no naming column has a Best
+    line per column, and a column's line yields to a tile printing that
+    column at its most over all time ("Longest ride").
+  - **A broken metric**, one naming a column, total or category that is
+    gone, computes nothing: the page and the list leave it out, its row in
+    settings says why ("Its column is gone", "Its total is gone", "Its
+    category is gone", "A temperature doesn’t add up", among others) and a
+    save keeps it. Removing a column or a total a
+    metric reads adds "<names> stop counting." to the confirm ("Heaviest
+    stops counting.").
+  - **Settings.** Metrics comes after Goal, for amounts, counts, time and
+    forms; not for yes or no, ratings, journals, games or projects (at
+    `/edit/metrics` on those: "Metrics are for amounts, counts, time and
+    forms."). A tracker of another kind whose record already holds metrics
+    (from another app) still shows the section, each row saying "This
+    tracker doesn’t take metrics", with Remove and no Add a metric, so they
+    can be taken off. Each metric is a row that opens, its name beside its reading
+    now ("12.1 km all time"; the period left out when the name says it, as
+    on the page, so "This month" reads "47.6 km"), with Move up and Move
+    down beside it. Open, it
+    sets Name; What it counts (an amount or a count: The amount, Days
+    logged; time: Time, Sessions, each with a Category or Any category; a
+    form: each number column, each total, Rows, and Pace and Speed when it
+    has a duration column and a distance column); How (Total, Average, Most,
+    Least, Latest; hidden for counts, pace and speed; no Total for a
+    temperature, since readings don't add up); Over (Today, This
+    week, This month, This year, All time); and Target (No target, At
+    least, At most, then the amount in your units, as the Goal section
+    types it: Hours and Minutes for a time, Minutes and Seconds for a pace
+    per km or mi). A first target starts from the current reading. Remove
+    has Undo. Add a metric stops at 8 ("That’s 8, the most a tracker
+    holds."). A name follows the choices until you type one, and a blank
+    one saves as the name it offered, so nothing blocks Save. Changing How
+    it's logged to yes or no or a rating drops the metrics; between an
+    amount and a count, the targets on the amount go. The edits wait for
+    the page's one Save. New tracker has no Metrics section; a workout
+    starts with its sport's four metrics (Workouts, below).
+  - **Who sees them.** A metric is as visible as its tracker and as private
+    as its most private input (Private fields, below). Home, check-ins,
+    challenges, linked steps and auto-share read only the main goal.
+    Duplicate and Track this too keep a tracker's metrics; a challenge's
+    template never carries them.
+- **Private fields** (D-26, P8.3). No artboard draws these controls: a form
+  column's Who can see it is built from ChoiceGroup and ChoiceCard, as the
+  tracker's own is (`WhoFields#VisibilityChoice`), and a locked input is the
+  field itself, read only and focusable with `aria-disabled`, its reason the
+  one line under it. Only a form's columns take it: a number or time
+  tracker has one figure, which the tracker's visibility covers.
+  - **Who can see it** ends each form column's card (How you log it, New
+    tracker's details and the one page), after Required: a ChoiceGroup of
+    outlined ChoiceCards (the column card is sunken already) in the
+    tracker's three words. Only the chosen card says what it means: Off your
+    profile "Kept out of the feed, off your profile and out of posts. Its
+    values are still in the public record."; A private space "Kept in your
+    private space. Its name and goal stay in the public record." and then
+    the not-encrypted sentence. Public, the tracker's own word, says
+    nothing. A private space carries the not-encrypted sentence whether
+    chosen or not, since it is offered beside it. A card with a title alone
+    is centred. No Default badge and no space to pick: a column only goes to
+    your own private space. A game's columns never show it.
+  - **Never more visible than its tracker.** A public tracker offers all
+    three. An unlisted tracker offers only Off your profile and A private
+    space (a column stored public reads Off your profile); unlisted where
+    spaces don't work draws nothing, since one choice is no choice. A
+    tracker in a space draws nothing: every column is private already. A
+    column with no choice of its own follows its tracker: one that read Off
+    your profile only because the tracker did goes public with it, and the
+    tracker's Who can see it says which while Public is chosen ("Calories
+    will be public too.", up to three by name, then "Four columns"), a status
+    line in the settings note style, in New tracker's When and who and in
+    Sharing (option (b) of the review, still to be confirmed by the owner).
+    The one page needs none: the columns' cards are on the same page and
+    redraw with the choice.
+  - **A private space only where spaces work**, as for a tracker, with the
+    not-encrypted sentence in its card. Where they don't, it isn't offered;
+    a column already private keeps the choice, marked unavailable, with
+    "Private spaces aren’t available here, so its values can’t be logged on
+    this device." The Save that first makes a column private makes your
+    private space (online only: "You're offline. A private space is made
+    the first time you use one, so try again when you're back."; where
+    spaces can't be reached: "Private spaces aren’t available here, so no
+    column can be made private.").
+  - **What each says.** Off your profile says its values are still in the
+    public record; A private space says its name and goal stay in the public
+    record. A column's choice stays open once you log: on a column that
+    holds rows, a changed choice adds where the rows' values stay and what
+    editing one does, under the cards, by its direction, the row count and
+    the column's name. Into A private space: "The 15 rows already logged
+    keep their Distance in the public record. Editing a row moves its
+    Distance to your private space." Out of it: "The 15 rows already logged
+    keep their Heart rate in your private space. Editing a row puts its
+    Heart rate in the public record." ("The row already logged keeps its …"
+    for one.) Between Public and Off your profile: "Rows already logged keep
+    their values where they are."
+  - **Logging.** In the log sheet, History's edit and the check-in's workout
+    card, a private column whose value can't be written here is read only,
+    still focusable, with its reason as the one line under it: "Kept in your
+    private space, which isn’t available here." (spaces don't work on this
+    device) or "Kept in your private space, which hasn’t loaded yet." (an
+    edit before this session has read your private parts). In the log
+    sheet and History's edit it is a read-only Field with `aria-disabled`,
+    the lock words as its hint, showing the held value on an edit and
+    nothing on a new row; on the workout card it is a read-only, empty
+    input a full row wide on a quieter on-solid outline, the words under
+    it. A new row logs nothing of it, its "required" note goes and the
+    required check skips it; an edit keeps its value where it is. The
+    workout card answered again reads its stored rows, so an edit before
+    the parts are read locks the private input with the loading words, as
+    the log sheet's edit does. A value that still can't be kept toasts
+    "Heart rate wasn’t saved: it’s kept in your private space, which isn’t
+    available here." (or "…, which hasn’t loaded yet." for an edit before
+    the parts are read; "… weren’t saved: they’re kept …" for several), said
+    once when a whole session is logged again.
+  - **The log sheet's privacy line** (and History's edit's) names a form's
+    own columns: "Calories is off your profile but can still be looked up,
+    and Heart rate is kept in your private space. The rest of this entry and
+    its note will be public." then the not-encrypted sentence when a column
+    is private. On an unlisted form only the private ones differ: "Heart rate
+    is kept in your private space. The rest of this entry is off your
+    profile and can still be looked up." More than three are counted ("Four
+    columns are …"). A form with no column visibility reads as before.
+  - **Metrics.** On a form where a column has a visibility of its own, each
+    open metric ends its choices with one reading line saying what makes it
+    public or private: "Pace uses Distance and Moving time, and both are
+    public."; "Average heart rate uses Heart rate, which is private.";
+    "Pace uses Distance and Moving time, and Moving time is private, so it
+    is too."; "Rows this week counts rows, which are public." A metric that
+    reads a private value ends its line with "Its name and target stay in
+    the public record.", and its first target (At least or At most) starts
+    from the default, never from its reading. A metric can't be hidden on
+    its own while its inputs are public. Every other tracker's editor draws
+    what it did.
+  - **Your tracker's page** shows every column and metric. A tile that reads
+    a private column waits, a block where its figure goes, until this
+    session has read your private parts, never "Nothing this week"; where
+    they can't be read on this device it draws no figure and says "Kept in
+    your private space, which isn’t available here." In Trackers, such a
+    metric's line is left out until the parts are read. Under About, Who
+    can see it keeps the tracker's word and one line names the columns that
+    aren't as visible ("Calories is off your profile but can still be
+    looked up, and Heart rate is kept in your private space.", with a lock
+    and the not-encrypted sentence when one is private; the eye when they
+    are only off your profile). History at …/history says it once under its
+    head ("Heart rate is kept in your private space, which isn’t available
+    here." / "…which hasn’t loaded yet."); on the page the History section
+    says it only when no metric tile reading a private column does. A
+    board's chart, and the chart sheet's picture, whose figure reads a
+    private column, a total over one or a goal rate over such a goal, waits,
+    a block for its figure, while the parts may still be read, and where
+    they can't be it draws no figure and no chart and says "Kept in your
+    private space, which isn’t available here."
+  - **Goals, linked steps and Export wait for the parts.** A goal over a
+    private column, and a project step linked to one, is neither met nor
+    not met until the parts are read (no celebration when they arrive): the
+    step reads "Linked, still loading", or "Linked to Ride, kept in your
+    private space, which isn’t available here" where they can't be read. A
+    tracker's Export waits ("Export waits for Heart rate: it’s kept in your
+    private space, which hasn’t loaded yet.") or exports without them ("A
+    file of its 15 entries, saved to this device, without Heart rate: it’s
+    kept in your private space, which isn’t available here."); so does Your
+    data ("The file waits for Ride’s Heart rate: it’s kept in your private
+    space, which hasn’t loaded yet." / "The file won’t have Ride’s Heart
+    rate: it’s kept in your private space, which isn’t available here.").
+    A workout whose routes are private (P8.6) and that has imported rows
+    holds Export JSON until the parts are read ("Export JSON waits for its
+    routes: they’re kept in your private space, which hasn’t loaded yet.");
+    where they can't be read it exports without them ("A file of its 8
+    entries, saved to this device, without its routes: they’re kept in your
+    private space, which isn’t available here."). The CSV never waits on a
+    route (it carries none). Your data names them by their workout ("The
+    file waits for Cycling’s routes: they’re kept…"; more than three names
+    count only the columns: "three columns and Cycling’s routes").
+  - **Private spaces in Settings.** Just you lists, under its trackers, the
+    forms whose private columns it keeps ("Columns only you can open": Ride,
+    "Heart rate"), each opening its tracker, also when it holds no tracker;
+    its head counts both ("1 tracker and 1 column"). It also lists the
+    workouts whose routes it keeps (P8.6), with no private column too
+    (Cycling, "Routes"; with one, "Heart rate and routes"; the list then
+    reads "Columns and routes only you can open"), and its head counts them,
+    so it never reads "Nothing in it yet" while it holds them ("Routes of 1
+    workout", "2 columns and routes of 1 workout").
+  - **The check-in summary's privacy line** names a form's own columns: "Mood
+    and Ride’s Calories are off your profile, and Ride’s Heart rate is kept
+    in your private space. The rest is public." then the not-encrypted
+    sentence when a column is private, as the log sheet's line does (more
+    than three: "four columns"). A check-in with no column visibility reads
+    as before.
+  - **Others.** Someone else's tracker and the public page show the
+    off-your-profile columns (it is the tracker's page), never a private
+    column's values, and no tile for a metric that reads a private input.
+    The broadcast surfaces (the Friends feeds and their cards, Activity,
+    public profiles and their tiles, the check-in summary's post, a board's
+    and a chart's post, OG cards) print only the columns whose own
+    visibility is public. A form's line in the summary's post names its rows
+    by a public naming column, else counts them ("3 rows"); a chart whose
+    figure reads anything that isn't public (its column or total, a rate or
+    goal line over such a goal, or a column a row keeps in its part) stays
+    off a post, and a board's post names its tracker among those left out
+    ("Bluesky posts are public, so Strength is left out.").
+  - **Challenges.** A tracker whose counted column or total is private
+    isn't offered to count for a challenge (Start something together counts
+    a form's rows, never a column). One already counting whose column went
+    private shows no figure, only "Heart rate is private now, so Ride
+    doesn’t count here." on the challenge, Home's challenge card and the
+    check-in summary. On the challenge page a stopped tracker is treated as
+    one that is gone: no figure, the line followed by "Join again to count
+    with another." when it can be joined, the foot offering Join again in
+    place of the log action, and the desktop rail's card reading "Joined
+    with".
+  - **Copies.** Duplicate keeps each column's visibility; Track this too
+    and a challenge's template drop it, so the copy's columns start public
+    within the copy's own visibility (§10.28).
+- **Workouts** (D-28, P8.5 and P8.7). A
+  workout is a form (a dataset with `entryMode: "workout"` and a `sport`), so
+  everything a form does it does, in its sport's words, with the known
+  workout columns and its figures from P8.2's metrics. No artboard draws
+  any of it: the sport is built from ChoiceGroup and ChoiceCard as the
+  kinds are, the columns from CheckboxList and Checkbox beside the column
+  cards' Who can see it, and the page, the log sheet's body and the
+  check-in's card from a form's own (Section, List, ListRow, Field,
+  RepeatForm, the metric tiles). Routes and GPX or FIT import are P8.6:
+  Routes, below.
+  - **The sports**, in this order: Run, Ride, Swim, Walk, Hike, Row
+    (`utils/workout.js#SPORTS`). Each sets a workout's words: its noun
+    ("run", "runs"), its question ("Did you run today?"), its no ("No run
+    today"), its template's name (Running, Cycling, Swimming, Walking,
+    Hiking, Rowing) and whether a row reads a pace (a run, a swim, a walk,
+    a hike, a row) or a speed (a ride). A sport another app wrote that this
+    one doesn't know reads as a workout ("Did you work out today?", "No
+    workout today", "2 workouts"), its pace per km or mi.
+  - **New tracker.** What kind has a tenth kind after A form: A workout,
+    "Runs, rides, swims", wearing the run glyph; A form's line is now
+    "Lifts, meals". Choosing it asks the sport under the kinds, inside step
+    1, so there are still four steps: Sport, the six as tiles in words, one
+    row high, brought into view as they appear without moving focus. Next
+    waits for one ("Pick a sport to continue"). A sport starts the
+    tracker from its template: the template's name (Running), its default
+    columns and its default metrics; choosing another sport swaps them,
+    keeping a name that was typed. The done step reads "A workout · Run".
+    The one page draws the sports under the kinds in What it tracks, and
+    its other sections wait for one. The idea search leaves out the six
+    workout templates and Bike maintenance (found through A workout and
+    New area's Cycling), so a typed word finds what it found before.
+  - **Details** is the form's: Name (the sport's template name as its
+    example), the check-in question, the colour, then Columns: a checkbox
+    for each known column the sport offers, in one fixed order (Distance,
+    Moving time, Elevation gain, Average heart rate, Maximum heart rate,
+    Cadence, Calories; a swim has no Cadence), each with the unit its owner
+    reads beside it (km or mi, a swim's or a row's m or yd, bpm, spm, or
+    rpm for a ride, kcal; none for Moving time, which is typed as a clock).
+    The sport's defaults start ticked: a run Distance, Moving time,
+    Elevation gain and Average heart rate; a ride those and Cadence; a swim
+    and a walk Distance and Moving time; a hike Distance, Moving time and
+    Elevation gain; a row Distance, Moving time and Average heart rate.
+    The words are fixed: no renaming, no retyping, no columns of its own
+    and no totals (a form stays for those). Each column that is on has a
+    card of its own under the checklist with P8.3's Who can see it ("Who
+    can see each column"). In New tracker, turning a column off takes the
+    default metrics it breaks with it, and on again brings them back.
+  - **Goal** is none by default. Reach starts on the week's distance in
+    the owner's units (20 km or 12 mi for a run, a walk or a hike, 100 km
+    or 60 mi for a ride, 5,000 m or yd for a swim, 20,000 m or yd for a
+    row), and a count counts the sport's nouns ("10 runs"). A goal on
+    Moving time is a time: Reach and Limit typed in hours and minutes (5
+    hours a week, an hour a day at most, to start), a range in minutes (30
+    to 60 min), stored in whole seconds; moving Goal on to a column read
+    another way starts that column's own goal (back on Distance, the
+    weekly distance). When and who is a form's.
+  - **The made tracker** carries the sport's four metrics: "This week’s
+    distance", "Pace this month" (a ride's "Speed this month"), "Longest
+    run" and "Runs this week", in the sport's nouns. No goal.
+  - **Settings.** Details carries Sport, a select after Name; a sport
+    another app wrote stays offered as it is. Changing it changes the
+    words, the figure a row reads (a pace or a speed), what a cadence not
+    yet logged counts (spm or rpm), and the words of the default metrics
+    the owner hasn't touched ("Longest run" becomes "Longest ride", "Pace
+    this month" becomes "Speed this month"); a metric renamed, given a
+    target or changed by hand stays as it is, and no stored figure
+    changes. How you log it reads "How it's logged" "A workout" (the mode
+    is fixed at create, whatever has been logged; the lock line follows
+    once something has), then the same Columns checklist: a stored column
+    turned off goes on Save, which asks first as a form's removal does
+    ("Remove Cadence?", "What was logged in them stays in your entries, but
+    it won't show anywhere." and the metrics that stop counting), and one
+    turned back on before saving is its stored self again. Each column's
+    Who can see it stays open, as P8.3 has it. In How you log it,
+    Distance's and Elevation gain's cards take the owner's Unit, the
+    sport's unit in each system (km or mi, a swim's or a row's m or yd, m
+    or ft): a pin that reads only for its owner (D-25) and stays open once
+    logged; the unit the sport reads on their system is no pin. New
+    tracker starts on the owner's system and keeps its step a checklist.
+    The cards' list is "Each column’s unit and who can see it". Metrics is
+    the form's section.
+  - **The page** is a form's page in the sport's words. The head reads the
+    week: "This week", its distance ("27.5 km") and its count under it ("4
+    runs."); before the first one "No runs yet.", and in a week with none
+    "Last run Thursday." Under a weekly distance reach the head is the goal
+    ("17.3" "of 40 km", a bar, "22.7 km to go this week." or "Goal reached
+    this week."), and under a weekly streak the count against it ("2" "of
+    3 runs", "1 run to go this week."). The tiles are its metrics less what
+    the head says (one fact, one place): a new run's head says the week's
+    distance and count, so its tiles are "Pace this month" and "Longest
+    run". The month heading reads its distance and count ("63.2 km · 9
+    runs"; "No runs yet" for a month with none). There is no Last session
+    (History's first rows say it); Best reads Fastest, the best pace (a
+    ride's best speed) with its day ("4:52 /km"), and Longest only when no
+    tile shows it. History counts in the sport's nouns ("11 runs") and
+    reads each row as one line: its distance, moving time and pace or
+    speed ("10.2 km · 52:10 · 5:07 /km"; a swim "1,500 m · 28:00 · 1:52
+    /100 m"; a ride "24.3 km · 1:00:00 · 24.3 km/h"), breaking only between
+    its parts. The foot is "Log a run", with Same again ("Same again:
+    Thursday’s run", toasting "Logged the same run again"). Someone else's
+    workout reads "What it tracks" "Runs", with all its metrics as tiles
+    (no head to yield to).
+  - **The log sheet** is titled with the foot's words ("Log a run") over
+    the head's week ("This week: 27.5 km"): the day, as every log, the
+    form's repeat, then Distance (typed in the reader's unit: km or mi, a
+    swim's or a row's m or yd), Moving time (one field, "h:mm:ss" as its
+    placeholder, taking h:mm:ss, mm:ss or minutes: "1:02:05", "52:10",
+    "52"), the other columns that are on, photos and the note, as a
+    form's. A time that doesn't read says "Moving time needs
+    h:mm:ss, mm:ss or minutes." once the field is left or Log is pressed,
+    and pressing Log puts focus on it. The button is "Log the run" ("Save
+    the run" on an edit), the toast "Logged a run" ("Saved the run"), and
+    the repeat reads "Same as Thursday" ("Same as Thursday’s first run"
+    for a session of several). P8.3's locks apply as on a form: a
+    locked Moving time is a read-only field with its reason.
+  - **The check-in card** asks the sport's question ("Did you run today?",
+    "Did you swim on Thursday?" catching up), and its real no is the
+    sport's ("No run today"). With a last session it is D2c: "Same as
+    Thursday?" over its rows, each named by the sport ("Run", "Run 2") and
+    read as one line ("10.2 km · 52:10 · 5:07 /km"), with "Log the same
+    again" or "Change it first". The form puts Distance and Moving time
+    first (Moving time one text field, taking what the log sheet's takes),
+    the other columns under them, then "Add another run" and "Log the run"
+    ("Log 2 runs"; Save in place of Log when changing an answer). One row
+    draws no name over it: the question is its heading. A time that doesn't
+    read stops the log with the log sheet's words ("Run 2: Moving time
+    needs h:mm:ss, mm:ss or minutes." when there are several). Under
+    several rows a phone says "Each run is saved on its own"; a weekly
+    distance goal reads in the header ("This week: 17.3 of 40 km"); the
+    answer reads its row's line, or its count ("2 runs").
+  - **Elsewhere** a workout reads as a form does, in its sport's words:
+    its Trackers row and Home's "27.5 km this week" ("17.3 of 40 km this
+    week" under a weekly distance reach, "2 of 3 runs this week" under a
+    weekly streak, "No runs yet"); its board tile the week's distance over
+    the last day's rows, each as its line; So far today the distance logged
+    ("10.2 km", else "Done"); A new week "0 of 40 km · last week 27.5";
+    the week ledger "3 runs" and "Done, 2 runs"; the Friends strip's today
+    the distance from a public column ("Pool swims 1,500 m"). The Friends
+    card and Activity read a row from its public columns only
+    ("10.2 km · 52:10 · 5:07 /km", a pace only when both inputs are
+    public, else "A run"), and a profile's tile the week's public distance,
+    else the count. The check-in summary's post line is "Ran 10.2 km in
+    52:10" ("in 52:10" only when the moving time is public too; "Ran 15.2
+    km across 2 runs" for several; the count, "2 runs", when the distance
+    isn't public), and an auto-share posts no workout figure. A CSV's
+    columns are a form's, the moving time in whole seconds under "moving
+    (seconds)" and the distance in the exporter's units ("distance (km)", a
+    swim's "distance (m)"). Start something together names a workout "A
+    workout · km". Discover narrows to A workout, after A form (which no
+    longer lists workouts), and a workout's tile reads "A workout" where a
+    form's reads "A form".
+  - **Units.** A swim's and a row's distance reads in metres or yards for
+    every viewer, by their own system ("1,500 m", "1,640 yd"); the other
+    sports in km or mi. This is the sport's, not a pin; an owner may pin
+    Distance's unit in settings, and the pin reads only for them (D-25). A
+    pace is per km or mi, a swim's per 100 m or 100 yd ("1:52 /100 m"), a
+    row's per 500 m in both systems ("2:05 /500 m"); a ride reads a speed
+    ("24.3 km/h", "15.1 mph"). A workout's distance drops trailing zeros
+    ("10 km", "27.5 km") and its moving time prints unpadded ("52:10",
+    "1:02:05").
+  - **Everywhere else it is a form.** Challenges on it are on-device
+    self-progress, joining with yours takes a workout of the challenge's
+    sport (a run's challenge never counts a ride or a plain form; a
+    workout still counts for a plain form's challenge), and a challenge
+    made from one clones a workout (its mode, its sport and the sport's
+    default metrics); a count of its rows reads in the sport's nouns
+    ("Most runs", "Reach 12 runs", "of 12 runs"), never rows, from the
+    rules step of Start something together on; a challenge on a workout's
+    moving time reads and is typed as a time, as a time challenge does
+    ("Reach 5h", "Most time", "Under 1h a day", standings as durations,
+    totals in hours and minutes), its target typed in hours and stored in
+    whole seconds; XP per active day.
+    Duplicate and Track this too keep the mode and the sport. It is never
+    connected (a form isn't). Heart rate starts Public, as every column
+    does, and its owner may change it (§10.30).
+  - **Templates** (P8.7). The six workout templates (`workout-run` to
+    `workout-row`) are what the sport step starts from. New area lists two
+    more templates after the persona ones: Running ("Distance, recovery and
+    race day": Running, Resting heart rate, Sleep and Race training plan)
+    and Cycling ("Rides, recovery and bike upkeep": Cycling, Resting heart
+    rate, Sleep and Bike maintenance, a journal). First run never makes
+    them, and its Athlete persona is unchanged.
+- **Routes** (D-28 decisions 2 to 4, P8.6). A workout may
+  keep where it went, as a line: off until its owner turns routes on, then
+  Public (its ends cut off first) or A private space. The line is drawn with
+  no map under it, and workouts come in from GPX and FIT files. No artboard
+  draws any of it: the Routes choice is ChoiceGroup and ChoiceCard as Who
+  can see it is, the line is `ui/charts/RouteLine` (through
+  `screens/shared/RouteFigure`), and the import sheet is a ResponsiveSheet
+  of a CheckboxList, as the log sheet is a sheet.
+  - **The record.** A route is a simplified line, never the full track: an
+    encoded polyline of at most 500 points (`route.js#storedRoute`). A
+    public route is in the entry with `trimmed: 500`, the first and last
+    500 m cut off before it is written, along the path and as the crow
+    flies from the original start and end. No one fix stands for the door:
+    the trim first drops bad fixes at either end (a stale position, a fix
+    before the GPS locked, a 0,0 placeholder), reads the points in time
+    order, then cuts until the line is 500 m as the crow flies from every
+    point recorded in the first and last 10 points and 30 s, so in
+    practice it cuts about 550 to 750 m, still at least 500 m. A track too
+    short to keep anything (about 1 km or less, or a loop that never goes
+    500 m from its start) keeps no route. A private route is whole and
+    only in the row's part in the personal space (P8.3's `entryPart`),
+    never in the entry. Every point, its time and its heart rate stay in
+    memory while a file is read: never the outbox, the snapshot, a URL or
+    a post. Only an import writes a route; the log sheet, the check-in's
+    card and a manual log never carry one. A workout imported from a file
+    answers that day's check-in card when the check-in is opened (D-19: an
+    `auto` row, never a backfill; one import answers one check-in), so the
+    card isn't asked again and the summary draws its route.
+  - **Settings.** How you log it ends, after the column cards, with Routes:
+    three cards, Off (the start), Public ("Routes are public for good once
+    saved. The first and last 500 m are cut off before saving.", "0.3 mi"
+    on imperial) and A private space ("Kept in your private space." and
+    the not-encrypted sentence), the last only where spaces work. Not
+    offered in New tracker, on a tracker that isn't a workout, or on a
+    tracker in a space. Saving A private space makes the personal space
+    first, as a private column does. A change applies to workouts written
+    from then on, so it is never fixed once you log; once some are saved,
+    moving off where they are says so in one line under the cards
+    ("Routes already saved stay in the public record.", "Routes already
+    saved stay in your private space."; nothing from Off). Routes kept in a
+    private space on a device where spaces don't work keep A private space,
+    marked unavailable, with "Private spaces aren’t available here, so no
+    route is saved on this device." under the cards: never read as public.
+  - **The page.** A workout with routes on draws its newest route under the
+    head, 180px high, no heading of its own (RouteLine's large size),
+    in the tracker's colour with a ring at the start and a dot at the end.
+    While the private parts load and the tracker has an imported row, a
+    block of the same box holds its place ("Loading the route"); where they
+    can't be read here, nothing. History draws a small route under each
+    row that has one, and an imported row reads "Imported" as a connected
+    one reads "Automatic". The inspector draws none. A board tile draws its
+    last day's newest row's route, when it has one, in place of the rows,
+    on the tile's tint; its words stay the rows'. On a phone a half tile
+    keeps its figure and draws no route, as it draws no rows. Someone
+    else's workout draws no route, public or not (§10.31).
+  - **Elsewhere, a public route only.** The Friends card draws the first
+    routed item's public route after its notes, and Activity the same on
+    its card; a private route is never drawn there, yours included. The
+    check-in summary draws a workout answer's route small under its
+    reading (yours, a private one too; an import that answered the card),
+    and its post's OG card draws a
+    coarse copy of the route when exactly one shared answer has a public
+    one: a line in the tracker's colour beside the card's text, which
+    stays ink, no map (`docs/OG.md` "The route"). No other post or card
+    carries one.
+  - **Import from a file.** A workout of yours that isn't archived has
+    Import beside Edit in the head's back row (a workout in a space too:
+    its figures, no route); never on someone else's. It opens a sheet,
+    "Import runs" ("Import workouts" for a sport the app doesn't know),
+    "GPX or FIT files, several at once.": Choose files (then Choose more
+    files), "Reading 2 files" while they are read without freezing the
+    page, then "2 runs found" ("3 workouts found" when one is another
+    sport) over a checkbox per workout found, newest first, its day
+    ("Sat 14", "Sat 14, 07:02" when two share it), its row's line ("10.2 km
+    · 52:10 · 5:07 /km"; a workout of another sport reads its own pace or
+    speed) and, when routes are on, its route small at the row's end. A row needs at most one note, and a row with one starts
+    unchecked: "This is a ride." (a file's workout of another sport; "This
+    isn’t a run." for one the app has no words for), "Already here." (this
+    tracker holds it, by its key or the same start and distance, or a run
+    logged by hand on the same day within 2 % of its distance), "Already in
+    Cycling." (another tracker holds it: it can't be picked), or "Also in
+    pauses.gpx." (the same workout, its start within 60 s and its distance
+    within 2 %, listed above it from another file under another key: a GPX
+    and its re-export, a GPX and a FIT of one run). A file that can't be
+    read says so in a line naming it ("Couldn’t read morning.fit: it’s
+    damaged or incomplete.", "…: it isn’t a GPX or FIT file.", "…: it holds
+    no workouts.", and "Couldn’t read big-ride.gpx: it’s too big to read in
+    this browser." where it can't be read off the page), and a workout that
+    can't be imported too ("Couldn’t import a workout in plan.gpx: it has
+    no start time."); the status announces these lines with what was
+    found. One privacy sentence at most, by where routes go: Public's
+    words, "Routes are kept in your private space." with the not-encrypted
+    sentence, the unavailable line, or "Waiting for your private space."
+    while it hasn't answered (Import waits); routes off say nothing. The
+    foot is Cancel and "Import 3 runs", which writes the rows picked and
+    closes with "Imported 3 runs" ("Nothing was imported. Try again." when
+    nothing could be). Each workout keeps its own key, so importing it
+    again rewrites the same row, never a second one, and keeps a note, a
+    title or photos added since. A workout that started more than 48 hours
+    before the import stays off the feeds, as connected history does.
+  - **The companion app** (HealthKit, Health Connect) is planned, not
+    built: `docs/design/companion-app.md`.
 - **Friends.** Pull down on a phone to read the feed again. Discover lists
   other people's public trackers, searchable and narrowed by kind, each a
   Track this too away. DD5's "You follow them on Bluesky" card hides while
@@ -780,6 +1488,49 @@ Just you).
 - Ranks, not people: "4.4 km to 2nd", not "4.4 km behind Mira".
 - Units after values ("5.9 km"); durations as "1h 06m"; times and dates follow
   the user's locale (the artboards show 24-hour en-GB).
+- **Whose units** (D-25). A figure that measures something reads in the
+  viewer's own units (the Units row, §10.15): a friend's 5 km run reads
+  "3.11 mi" on imperial, and a challenge's target and standings read in
+  each viewer's units. A unit an owner pins on a tracker (a swimmer's yards)
+  is theirs alone; everyone else reads its counterpart in their own system
+  (metres on metric). Only figures convert: what someone wrote (a name, a
+  note, a quick pick's name, a challenge's title) stays as written. A quick
+  pick on a measured tracker reads its figure ("3.11 mi"), as its chip in
+  How you log it does; a stored label that is only a figure ("5 km") is the
+  figure's old text and converts with it (`figures.js#pickName`). Text
+  composed once for everyone (a Bluesky post and its OG card, an invite,
+  the check-in summary's share) is in the units of whoever composed it. A
+  free-text unit (glasses, pages, $) never converts.
+- **Workout words** (D-28, §6 "Workouts"). A workout speaks its sport's
+  nouns where a form says row: "Did you run today?", "No run today", "Log
+  a run" (the page's foot), "Log the run" (the sheet's and the card's
+  button), "Logged a run", "Add another run", "Log 2 runs", "3 runs",
+  "Longest run", "Ran 10.2 km in 52:10", a challenge's "Most runs"; a
+  sport the app doesn't know says workout ("No workout today"). A row is
+  one line, distance, then moving time, then the pace or speed, joined by
+  " · " ("10.2 km · 52:10 · 5:07 /km"). A row's moving time is a clock
+  ("52:10", "1:02:05"), the one duration not written "1h 06m", so it
+  reads as a pace does; a total of it (a metric tile, a board chart) is a
+  duration ("6h 11m").
+- **Route words** (D-28, P8.6; §6 "Routes"). Where a route goes is said
+  where it is chosen and where a workout is imported, once, in the
+  tracker's three words and no more: Public says it is for good and what is
+  cut ("Routes are public for good once saved. The first and last 500 m
+  are cut off before saving.", the trim in the reader's units, rounded
+  down: "0.3 mi"), A private space says where ("Kept in your private
+  space.", the sheet's "Routes are kept in your private space.") with the
+  not-encrypted sentence, and a device that can't write the space says
+  that no route is saved ("Private spaces aren’t available here, so no
+  route is saved on this device."). A route is never called a map, a GPS
+  track or a location, and never encrypted. A drawing is named for its
+  workout: "Route of the run on Saturday, 10.2 km" ("Route of the ride
+  today"; "Route of the workout" for a sport the app doesn't know), its
+  day "today", "yesterday", a weekday within the week, else "2 Oct"; the
+  summary's names no distance ("Route of the run today"), since its
+  reading prints it. The
+  import's words count in the sport's nouns ("Import runs", "2 runs
+  found", "Import 3 runs", "Imported 3 runs"), and a file is named in the
+  line that says it can't be read.
 - A setting that can't change says why ("fixed once you log").
 - Keep copy that changes what you do; cut copy that explains the design.
 
@@ -848,6 +1599,29 @@ Just you).
   kept whole.
 - Native inputs wherever possible (radio, checkbox, text). Custom radios use
   `role="radio"` inside a `radiogroup` with arrow-key support.
+- A workout's sport (§6 "Workouts") is a radio group named Sport (a
+  ChoiceGroup of native radios, as the kinds are), arriving under the kinds
+  without taking focus. While Next or Create is held for want of one, the
+  why line ("Pick a sport to continue") describes the group and focus goes
+  to the first sport, as "Pick a kind to continue" does for the kinds. Its
+  columns are a fieldset of native checkboxes named Columns, each column's
+  Who can see it a group named by the column. A moving time that doesn't
+  read is the field's own error, tied to it with `aria-describedby` and
+  `aria-invalid` (the card's says it in an alert, naming the row when there
+  are several), and the press that found it puts focus on the field.
+- A workout's Routes (§6 "Routes") is a radio group named Routes (a
+  ChoiceGroup of native radios), its one note under it (where the routes
+  already saved stay, or that none is saved here) tied to the group with
+  `aria-describedby`. A route's drawing is `role="img"` named for its
+  workout ("Route of the run on Saturday, 10.2 km"), its SVG `aria-hidden`;
+  the start and end marks differ by shape (a ring and a dot), never colour.
+  Import's name starts with its word: "Import runs from a file". In the
+  sheet the file input is hidden from the tree and reached through Choose
+  files; the body is `aria-busy` while files are read, and a polite status
+  says "Reading 2 files", then "2 runs found", which also names the
+  checkboxes' group. A row's note is part of its checkbox's description;
+  one already in another tracker is a disabled checkbox. The privacy
+  sentence describes Choose files, and a failed import is an alert.
 - Sheets and dialogs: §5.
 - A route change moves focus to the new screen's `<main>`, unless the screen
   put it on a field itself; the first page of a visit starts at the skip
@@ -1150,14 +1924,24 @@ accessibility, product and privacy, a first-time user) led to:
     and who,
     so the count reads "1 of 3". A replay with a profile and no invite skips
     the middle step. It opens when a whole online load finds no trackers, no
-    folders and no `onboardedAt` (`utils/onboarding.js#needsOnboarding`), or
+    folders (an area, or the name of a group you made) and no `onboardedAt` (`utils/onboarding.js#needsOnboarding`), or
     when replayed (Settings' Replay first run, Trackers' Show me ideas).
 15. **You's rows beyond D16.** You adds rows D16 doesn't draw: Private spaces
-    (where spaces work), Theme, Keyboard shortcuts (§10.8), Notifications,
-    Support the app (where it is set up, or you support it), You were
-    invited (while an invite waits), Invite friends and Sign out, then an
-    All settings link. Pause check-ins and Show my streak come with the
-    first check-in.
+    (where spaces work), Theme, Units, Keyboard shortcuts (§10.8),
+    Notifications, Support the app (where it is set up, or you support it),
+    You were invited (while an invite waits), Invite friends and Sign out,
+    then an All settings link. Pause check-ins and Show my streak come with
+    the first check-in. **Units** (D-24, P8.1; not drawn) sits under Theme
+    on You and Settings and works as Theme does: "Units · Metric" (or
+    "Imperial") opens a sheet titled Units with Metric ("km, kg, °C") and
+    Imperial ("mi, lb, °F"), and a choice applies at once. Until the account
+    chooses, the device's region shows selected (imperial in the US and its
+    territories, Liberia and Myanmar, metric elsewhere) and nothing is
+    written; a choice writes the preferences record, so every device follows
+    it. Pressing the option already shown, by click or Space, is a choice
+    too, so the region's default can become the account's; opening and
+    closing the sheet write nothing. The row has no note, and like the other account rows it prints no
+    value before the first load lands.
 16. **Who can like and reply.** D16's "Who can like and reply · People you
     follow" keeps its words, with "For new trackers" under it: the default
     only reaches trackers made after it changes (owner, 2026-10-20;
@@ -1170,9 +1954,9 @@ accessibility, product and privacy, a first-time user) led to:
     window. The challenge lexicon requires `startDate` and `endDate`, so a
     challenge says when it starts or how long is left instead ("Starts in 2
     days", "13 days left").
-19. **Folder order.** Folders keep the store's order among themselves and
-    can't be reordered (that needs a lexicon field); the trackers inside one
-    can be.
+19. **Area order.** Areas keep the store's order among themselves and
+    can't be reordered (that needs a lexicon field); the trackers and
+    challenges inside one can be, on its page.
 20. **Selected and current states** rest on fills under 3:1 (WCAG 1.4.11):
     Segmented's raised segment, and the current TabBar and Sidebar pill. The
     other cues are weight and a text colour change. Open for the owner (the
@@ -1243,3 +2027,239 @@ accessibility, product and privacy, a first-time user) led to:
       Done. No walk found a stop under it (the summary rarely scrolls), but
       a long one could put a focused row there.
     - **Selected and current fills** (item 20) wait on the owner.
+26. **Units** (P8.1; §6 "Units", §7 "Whose units", §10.15). What they leave
+    open:
+    - **No artboard** draws the Units sheet or the Measures control; both
+      are built from the primitives and wait on an owner review.
+    - **Below zero.** An amount floors at 0 (the log sheet, the check-in's
+      card and a goal's range), so a temperature below zero can't be typed.
+      Open for the owner.
+    - **The landing's sample week** is free text, so a visitor on imperial
+      reads km there.
+    - **Two systems don't fit everyone** (D-24's known limit): a UK runner
+      pins miles on their own run, but friends' runs still read in km.
+    - **A tracker already in a challenge** can still be given a measure
+      before its first entry (the lock waits on an entry), and then no longer
+      matches a free-text challenge it joined: the public board leaves it out
+      (`sql/025`) while your own reading on Home prints its stored metres
+      ("47,600 m") rather than the challenge's km. Joining
+      refuses the pairing (`utils/challenge.js#compatibleTrackers`); locking
+      Measures on a tracker in a challenge is open for the owner.
+    - **Goal on.** A form's goal binding select reads "Goal on · Weight"
+      (it was "Measures", with the accessible name "What it measures"),
+      because Measures now names what a column measures (D-24) and both
+      could read "Weight" on one page. Open for the owner.
+    - **A total divided by a column** (`weight / reps`) measures nothing
+      (`utils/dataset.js#inferRollupDimension`); `weight / 2` still measures.
+      Open for the owner if a per-rep weight should read in kg.
+27. **Metrics** (P8.2; §6 "Metrics"). What they leave open:
+    - **No artboard** draws the tiles, the lines or the editor; they wait
+      on an owner review.
+    - **Pace and Speed** need a duration column whose unit is a time unit
+      (min, h, s); the form editor's duration Unit gives a new one min, so
+      a form made in the app offers them. A blank unit is still not read
+      as time. Unit words as labels (min, h, s, not Minutes) so they fit
+      beside How precise on a phone: open for the owner.
+    - **A metric repeating the head** (or the row) shows only in settings.
+      Add a metric never starts as one (it takes the next period, then the
+      next option, and skips what the list already reads:
+      `utils/metricForm.js#addMetric`), so only a metric the owner sets up
+      that way hides.
+    - **The per-period series** the model works out for each metric (7
+      days, 8 weeks, 6 months, 5 years, or 12 months for all time) is drawn
+      nowhere yet; an area's page (P8.4) draws its trackers' rows and their
+      metrics' lines, not the series.
+    - **Someone else's figures** read every one of the owner's entries, 100
+      a page, and past 100 pages say "These figures didn’t load." rather
+      than work a figure out of part of the history.
+28. **Private fields** (P8.3; §6 "Private fields"). What they leave open:
+    - **No artboard** draws a column's Who can see it, the locked input or
+      the metric's reading line; they are built from the primitives
+      (ChoiceGroup and ChoiceCard, as the tracker's Who can see it) and wait
+      on an owner review. The ChoiceCards repeat in every column's card, so
+      a form of eight columns carries up to 24. A Select per column is the
+      compact alternative, but the not-encrypted sentence must stay visible
+      beside A private space, which a Select's options can't carry. Open
+      for the owner.
+    - **The not-encrypted sentence repeats** beside every column's A
+      private space (five times on Strength's How you log it), because it
+      must follow every offer of a space (CLAUDE.md, Privacy). The other
+      descriptions now show only on the chosen card, which keeps the rest
+      of §7's one-sentence rule. A Select per column, or one note for the
+      screen, is open for the owner.
+    - **The exact words** (the three descriptions, the directional notes
+      under a moved column, "The 15 rows already logged keep their Distance
+      in the public record. Editing a row moves its Distance to your private
+      space." and "… keep their Heart rate in your private space. Editing a
+      row puts its Heart rate in the public record.", the unavailable note,
+      the two lock lines, the reading lines and "Its name and target stay in
+      the public record.", the log sheet's and the page's column lines, the
+      columns-follow line, the export and Your data notes, the linked step's
+      note, and the stopped line with "Join again to count with another."
+      and the rail's "Joined with") await the owner.
+    - **Columns follow their tracker to Public** (option (b) of the
+      review): a column with no choice of its own goes public with its
+      tracker, and the tracker's Who can see it names it. Giving every
+      column its own stored choice at create (option (a)) would keep it off
+      your profile instead. Open for the owner.
+    - **Track this too drops a column's visibility**, as D-20 has a copy
+      follow the copier's default for the tracker's, so a copier without
+      spaces never gets a column locked to a space they can't write; but
+      Duplicate keeps it, since it is your own column copied. Open for the
+      owner.
+    - **An off-your-profile column in a public challenge.** Built as
+      private only: a challenge can't count a private column, and an
+      off-your-profile one counts. Whether an off-your-profile column may
+      count in a public challenge, whose standings others read, is open for
+      the owner.
+    - **Names and goals stay public** (D-26): a column's definition, its
+      metrics and their targets are in the tracker record. Private
+      definitions could come later.
+    - **A held-back chart names its tracker.** When one chart of a tracker
+      is held back from a board's post and another chart of the same
+      tracker is posted, the composer still says the tracker "is left
+      out". Built as the brief says (tracker names); naming the chart's
+      heading would be more exact. Open for the owner.
+    - **Agent access adds no line about private columns.** The sheet's
+      count still names every tracker you log by hand; the copied
+      instructions themselves tell the agent to leave a private column out.
+      Whether the sheet should say so too is open for the owner.
+29. **Areas** (P8.4; §6 "Areas"). What they leave open:
+    - **No artboard** draws the area page, New area or a tracker's Areas
+      choice; they are built from the primitives (TrackerRow, Groups and
+      challenges' challenge rows, the screen header, Menu, Empty and
+      PrivacyNote) and wait on an owner review, the words with them ("5
+      trackers and 1 challenge", "Add trackers to this area", the lock line,
+      the counted "1 private tracker hasn’t loaded yet." and "2 private
+      trackers aren’t available here.", "You have Water: it joins the
+      area.", first run's "They go in two areas: Training and Reading.").
+    - **Someone else's areas.** Signed in, someone else's folder permalink
+      opens their profile, and signed out an area's address is the
+      sign-in (D-22): whether another person's public area becomes a page
+      is a later question (D-27).
+    - **A template's matching rule.** A template's tracker is one you
+      already have when it is live, the same kind and the same name (case
+      and spacing aside), and not in a space; "Run" never matches
+      "Running", and a private tracker is never put in by name. Open for
+      the owner.
+    - **A reorder made where the private part can't be read** changes only
+      the public folder, so where the part is read its own order wins and
+      that reorder is lost (`docs/SPACES.md` "Areas").
+    - **First run on a replay** puts its picks in the area that already has
+      the template's name rather than making a second; an area left with
+      fewer than two of the picks is not made.
+    - **An area's heading on Trackers** is a link whose words are the
+      heading's own, underlined only on hover (`Trackers.module.css`
+      `.groupLink`); whether it needs a mark at rest is open for the owner.
+    - **The group descriptors' XP.** Each descriptor folder (a group's name,
+      in its space) still scores `XP.folder` on this device, now as its own
+      "Groups you named" line, though the levels view never counts a space
+      record and space activity otherwise earns none. Open for the owner.
+      The part's record key and the folder lexicon's added sentences are in
+      `docs/SPACES.md` "Areas".
+30. **Workouts** (P8.5 and P8.7; §6 "Workouts", §7 "Workout
+    words"). What they leave open:
+    - **No artboard** draws New tracker's sport, a workout's columns, its
+      page, its log body or its check-in card; they are built from the
+      primitives (ChoiceGroup and ChoiceCard, CheckboxList and Checkbox, a
+      form's page, sheet and card) and wait on an owner review, with their
+      words ("Runs, rides, swims", "Lifts, meals", "This week" over "27.5
+      km" and "4 runs.", "Log a run", "Log the run", "No run today",
+      "Moving time needs h:mm:ss, mm:ss or minutes.", "Ran 10.2 km in
+      52:10").
+    - **Heart rate starts Public**, as every column does (P8.3); its owner
+      can make it Off your profile or A private space per column. Whether a
+      workout's heart rate columns should start private is open for the
+      owner.
+    - **Changing the sport** re-words only the default metrics the owner
+      hasn't touched (renamed or given a target) and a cadence not yet
+      logged; a metric renamed or changed by hand keeps its words
+      ("Longest run" on a ride), and a logged cadence keeps its unit (a
+      run's spm on what is now a ride). Whether either should follow the
+      sport is open.
+    - **A pace follows the viewer's system, not the owner's pin**: an
+      imperial swimmer who pins metres reads 2,200 m beside 1:44 /100 yd,
+      as a form's P8.2 pace already does. Whether a pace should follow a
+      pin is open.
+    - **Row is a sport and a form's word.** A rowing workout's noun is
+      "row" ("3 rows", "Rows this week"), the word a form uses for an
+      entry. Open for the owner.
+    - **One glyph for every sport.** A workout wears the run glyph whatever
+      its sport (`trackerGlyph.js#SPORT_GLYPH`), so a ride, a swim or a row
+      never reads as a form; whether each sport needs a line glyph of its
+      own (§6 "One glyph and colour per tracker") is open.
+    - **Small things the build left as they are.** On desktop at 1280x800
+      the tenth kind adds a row to What kind, so From another app sits
+      under the Next bar until you scroll. The check-in's Same again row
+      names a run "Run", beside any tracker of that name the check-in
+      also asks. A plain form's "Row 2" legend on the check-in card sits
+      on its dividing line (fixed for a workout's "Run 2" only, since
+      fixing it for every form would change their pixels). How you log
+      it's lock reads "12 entries already use it", not "12 runs". Each is
+      open for the owner.
+    - **Routes and imports are P8.6** (§10.31). A manual log asks no
+      start time, so a workout row carries no `startedAt` or `endedAt`;
+      only imports carry them, keyed by the source's own id and marked
+      `auto` (D-28).
+31. **Routes** (P8.6; §6 "Routes", §7 "Route words"). What
+    they leave open, and what the build decided for the owner to confirm:
+    - **No artboard** draws the Routes choice, a route's drawing, the page's
+      route under the head, History's small routes, the board tile's, the
+      Friends card's, the summary's or the import sheet; they are built from
+      the primitives and wait on an owner review, with their words.
+    - **A loop that passes its start again mid-way.** The trim first drops
+      bad fixes at either end (a stale position, a fix before the GPS
+      locked, a 0,0 placeholder) and reads the points in time order, cuts
+      500 m along the path from each end, then keeps cutting from each end
+      until what is left is also 500 m as the crow flies from every point
+      recorded in the first and last 10 points and 30 s, so the stored
+      line's ends never sit near the door (in practice it cuts about 550
+      to 750 m, still at least 500 m). A loop
+      that comes back past the door in its middle (a figure of eight, a
+      second lap) keeps that middle: the line still passes the start, drawn.
+      Whether a public route should also cut every stretch within 500 m of
+      the start is open.
+    - **A workout in a space keeps no route in P8.6.** Routes aren't offered
+      on a tracker in a space (`workout.js#cleanRoutes` drops them there),
+      though a space entry is off the firehose already. Its import writes
+      the figures only.
+    - **The same workout in two trackers.** Entry rkeys are repo-wide, so a
+      workout imported into one tracker reads "Already in Running." in
+      another's sheet and can't be picked there. Whether it should move, or
+      be copied under another key, is open.
+    - **A hand edit keeps `auto`.** Editing an imported row by hand keeps it
+      marked as imported (History's "Imported"), where a connected entry
+      edited by hand drops `auto`. A re-import over a hand edit rewrites the
+      figures from the file but keeps the note, the title and the photos
+      added since, the row's own `backfill` and its route where it is
+      (routes already saved stay, whatever the setting says now).
+    - **An import scores as an automatic entry.** An imported workout is
+      `auto`, so its day earns 3 XP where a run logged by hand earns 12.
+      One that started more than 48 hours before it was imported
+      (`backfill`, a watch archive) earns nothing, not even its active day,
+      as a connected tracker's history doesn't (`leveling.js#deriveStats`,
+      the `trackerapp_levels` view). Whether an imported workout should
+      score as a hand-logged row is open for the owner. Changing it would
+      change both `leveling.js` and the levels view, which must match (the
+      XP parity contract).
+    - **The OG card's line is the tracker's colour** (D-28 decision 3 draws
+      the route in its colour), over `docs/OG.md`'s older rule that a card
+      is ink and grey only; the card's text stays ink.
+    - **Someone else's tracker page draws no route**, public or not; their
+      public route is drawn on the Friends card and Activity only. Whether
+      their page should draw it is open. Your own tracker kept off your
+      profile with routes Public still draws its public route on your own
+      Activity page (`fieldPrivacy.js#broadcastRoute` refuses only a space):
+      the route is in the public record either way.
+    - **The post's card draws one route at most**: two routed answers, or
+      two routed rows in one answer, draw none.
+    - **The snapshot's size.** A public route in the entry and a private one
+      in the part are both in the owner's snapshot on this device (a few KB
+      each, at most 7,200 characters), so hundreds of imported workouts add
+      a few hundred KB to it. Whether old routes should be left out of the
+      snapshot and read on demand is open.
+    - **Import is an app overlay** (`import`), so a sheet holding workouts
+      read from files holds a waiting app update, as the log sheet does.
+      The page's route waits with a skeleton only while the private parts
+      load and the tracker has an imported row; any other wait draws
+      nothing in its place.

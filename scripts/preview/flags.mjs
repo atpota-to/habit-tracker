@@ -1,14 +1,16 @@
 // The harness's run-wide flags beyond the fixture (README.md "Flags"): the
 // file-name suffix they add, the fake BFF's answers they change, the writes
-// they record, --pds's people's PDS failing, and the `choose:` and `--absent`
-// steps and the settle after a step; and signed out (--logged-out, P6.19)
-// the names, screen keys and addresses the gate decides, the BFF's 401s and
-// the fake /oauth/login with its sign-in nonce. Kept out of shoot.mjs so
-// that file only gains the calls.
+// they record (--writes keeps them whole), --pds's people's PDS failing,
+// --units's systems, --spaces off and what --variant private-fields needs
+// (P8.3), the `choose:`, `--absent` and `--upload` steps (P8.6: files on
+// a file input, the import sheet's) and the settle after a step; and signed out
+// (--logged-out, P6.19) the names, screen keys and addresses the gate
+// decides, the BFF's 401s and the fake /oauth/login with its sign-in nonce.
+// Kept out of shoot.mjs so that file only gains the calls.
 
 import { createHash } from 'node:crypto'
-import { readFileSync } from 'node:fs'
-import { dirname, join, relative, resolve, sep } from 'node:path'
+import { readFileSync, statSync } from 'node:fs'
+import { basename, dirname, extname, join, relative, resolve, sep } from 'node:path'
 
 // Which addresses a visitor who isn't signed in can read: the app's own
 // predicates (P6.19, D-22), framework-free and importable from Node, so the
@@ -18,6 +20,44 @@ import { publicPageOf } from '../../src/app/nav.js'
 // What the OAuth trip puts on the way back and initialize() takes off the
 // address (the sign-in's `signin` nonce among them), as the app reads them.
 import { CALLBACK_PARAMS, readCallbackQuery } from '../../oauth-client-backend.js'
+// The sample workout files --upload fixture:<name> builds for the run's own
+// moment (P8.6): their names, and the builder.
+import { SAMPLE_FILES, sampleFiles } from './fixtures/build.mjs'
+
+/**
+ * --spaces [on|off] (P8.3): `{ mode, next }`, `mode` 'on' (serve atproto
+ * Spaces: the bare flag) or 'off' (serve none, as a plain run does, and say
+ * so: a device where spaces don't work, for --variant private-fields), and
+ * `next` the index of the last word read. The word is the flag's only when
+ * it is exactly on or off: a target is a path or a shortcut, never either.
+ */
+export const SPACES_MODES = ['on', 'off']
+export function parseSpaces(argv, i) {
+  const word = argv[i + 1]
+  if (SPACES_MODES.includes(word)) return { mode: word, next: i + 1 }
+  return { mode: 'on', next: i }
+}
+
+/**
+ * --variant private-fields keeps Ride's heart rates in the personal space,
+ * so a run needs it served (--spaces) or said not to be (--spaces off):
+ * the problem's words, or null. `variantFlags` is fixture.mjs's (what a
+ * variant brings with it; an unknown variant is left for buildFixture to
+ * refuse). --variant areas (P8.4) is never refused: its part is served
+ * with --spaces and held in the snapshot with --spaces off, and without
+ * either the variant changes nothing.
+ */
+export function privateFieldsProblem({ variant, spaces, spacesOff, variantFlags }) {
+  if (!variant || spaces || spacesOff) return null
+  let flags
+  try {
+    flags = variantFlags(variant)
+  } catch {
+    return null
+  }
+  if (!flags.has('private-fields')) return null
+  return "--variant private-fields needs --spaces (its heart rates are parts in the personal space, which only --spaces serves), or --spaces off for a device where spaces don't work"
+}
 
 /** --stripe <mode>: what the fake BFF's /api/stripe/status says. */
 export const STRIPE_MODES = ['off', 'configured', 'supporter']
@@ -144,15 +184,38 @@ export function firstLoadFailure() {
  *          not missing);
  *   hold   no read answers before the shot (then answered).
  * With `:<who>` (a key, name, handle or DID; Alex too) only that person's
- * repo fails. The account's own reads through the fake BFF are untouched.
- * Needs the people's repos served: --social or --logged-out (--all's
- * signed-out rows). `{ mode, who }`, `who` null for everyone.
+ * repo fails; with `:<method>` (listRecords, getRecord, describeRepo) only
+ * that read, and `:<who>/<method>` both, so a page's entries can hold while
+ * its record answers (shoot.mjs#pdsWho splits the method off `who`). The
+ * account's own reads through the fake BFF are untouched. Needs the people's
+ * repos served: --social or --logged-out (--all's signed-out rows).
+ * `{ mode, who }`, `who` null for everyone.
  */
 export const PDS_MODES = ['error', 'hold']
 export function parsePds(spec) {
   const m = /^([a-z]+)(?::(.+))?$/.exec(String(spec || '').trim())
-  if (!m || !PDS_MODES.includes(m[1])) throw new Error(`--pds ${spec}: want ${PDS_MODES.join(' | ')}, optionally :<who> (--pds error, --pds hold:mira)`)
+  if (!m || !PDS_MODES.includes(m[1])) throw new Error(`--pds ${spec}: want ${PDS_MODES.join(' | ')}, optionally :<who>, :<method> or :<who>/<method> (--pds error, --pds hold:mira, --pds hold:alex/listRecords)`)
   return { mode: m[1], who: m[2]?.trim() || null }
+}
+
+/**
+ * --units <mode> (P8.1, D-24): which system the figures are read in.
+ *   metric | imperial   the account's choice, preferences.units in the
+ *                       fixture (signed out, where no account is read, the
+ *                       device's language says it instead: en-GB, en-US);
+ *   device:metric | device:imperial
+ *                       only the device's language (en-GB, en-US), the
+ *                       account's preferences.units left unset, so the app
+ *                       reads the device's region (the Units row shows its
+ *                       default and nothing is written).
+ * `{ system, device }`.
+ */
+export const UNITS_MODES = ['metric', 'imperial', 'device:metric', 'device:imperial']
+export function parseUnits(spec) {
+  const text = String(spec || '').trim()
+  if (!UNITS_MODES.includes(text)) throw new Error(`--units ${spec}: want metric | imperial | device:metric | device:imperial`)
+  const device = text.startsWith('device:')
+  return { system: device ? text.slice('device:'.length) : text, device }
 }
 
 // ------------------------------------------------------------- signed out
@@ -375,7 +438,9 @@ export function absentName(arg) {
  * -unread, -referral, -referrals-<n>, -stripe-<mode>, -bsky-profile,
  * -offline, -cold (alone) or -first-load-<mode>[-warm] (-warm with
  * --no-cold), -fail-writes-<kind>[-<collection>], -report-<mode> (any but
- * the default, sent), -share-<tracker>[-<trigger>]. '' when none is on.
+ * the default, sent), -share-<tracker>[-<trigger>], and last
+ * -units-<system> or -units-device-<system> (--units), so every suffix
+ * before it reads as it did. '' when none is on.
  */
 export function flagSuffix(sc = {}) {
   const words = (s) => String(s).replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '').toLowerCase()
@@ -384,6 +449,7 @@ export function flagSuffix(sc = {}) {
   const share = sc.share && ['share', words(sc.share.name), sc.share.trigger !== 'cadence' && sc.share.trigger].filter(Boolean).join('-')
   const pds = sc.pds && ['pds', sc.pds.mode, sc.pds.who && words(sc.pds.who)].filter(Boolean).join('-')
   const load = sc.firstLoad ? `first-load-${sc.firstLoad}${sc.cold ? '' : '-warm'}` : sc.cold && 'cold'
+  const units = sc.units && ['units', sc.units.device && 'device', sc.units.system].filter(Boolean).join('-')
   return [
     sc.social && 'social',
     sc.appview && `appview-${sc.appview}`,
@@ -399,6 +465,7 @@ export function flagSuffix(sc = {}) {
     fail,
     report,
     share,
+    units,
   ]
     .filter(Boolean)
     .map((w) => `-${w}`)
@@ -523,8 +590,15 @@ const clip = (s, n = 600) => (s.length > n ? `${s.slice(0, n)}…` : s)
 const KEY_FIELDS = ['visibility', 'engagement', 'source', 'space', 'subject', 'subjectDid']
 const keyFields = (record) =>
   record && typeof record === 'object'
-    ? KEY_FIELDS.filter((k) => record[k] !== undefined).map((k) => `${k}=${typeof record[k] === 'object' ? JSON.stringify(record[k]) : record[k]}`)
+    ? [
+        ...KEY_FIELDS.filter((k) => record[k] !== undefined).map((k) => `${k}=${typeof record[k] === 'object' ? JSON.stringify(record[k]) : record[k]}`),
+        // A workout's route (P8.6): how long its polyline is and how far
+        // each end was cut (the clipped record after carries the line; a
+        // record without one reads as it did).
+        ...(record.route && typeof record.route === 'object' ? [routeWords(record.route)] : []),
+      ]
     : []
+const routeWords = (route) => `route=${typeof route.polyline === 'string' ? `${route.polyline.length} chars` : 'no polyline'}${route.trimmed != null ? `/trimmed=${route.trimmed}` : ''}`
 
 /**
  * One line for a write the app made through the fake BFF, or null for a read:
@@ -551,6 +625,131 @@ export function describeWrite(route, { http, xrpc, postData }) {
   if (route.startsWith('/api/stripe/create-')) return `stripe ${route.slice('/api/stripe/'.length)} -> ${stripeUrl(route, postData)} (not followed)`
   if (route.startsWith('/push/') && http !== 'GET') return clip(`push ${http} ${route} ${postData || ''}`)
   return null
+}
+
+/**
+ * --writes: one PDS write the app made through the fake BFF as a row of
+ * <out>/writes.jsonl, WHOLE (never clipped, unlike describeWrite's line), or
+ * null for anything else: `{ xrpc, public, space?, collection, rkey, record?,
+ * writes? }`. `public` is true for the account's public repo
+ * (com.atproto.repo.*) and false for a write into a space
+ * (com.atproto.space.*, `space` the space's URI: a private part, P8.3), so a
+ * privacy check can grep the public writes alone for a private value or a
+ * space URI.
+ */
+export function writeRow(route, { xrpc, postData }) {
+  if (route !== '/oauth/proxy' || !xrpc) return null
+  if (!/^com\.atproto\.(repo|space)\.(createRecord|putRecord|deleteRecord|applyWrites)$/.test(xrpc)) return null
+  let body = {}
+  try {
+    body = JSON.parse(postData || '{}')
+  } catch {}
+  return {
+    xrpc,
+    public: xrpc.startsWith('com.atproto.repo.'),
+    ...(body.space ? { space: body.space } : {}),
+    collection: body.collection ?? null,
+    rkey: body.rkey ?? null,
+    ...(body.record !== undefined ? { record: body.record } : {}),
+    ...(body.writes !== undefined ? { writes: body.writes } : {}),
+  }
+}
+
+/**
+ * --upload <file>[,<file>…] (P8.6): the files a step puts on a file input,
+ * checked before the run: `[{ path, name }]` for a path (from the cwd; it
+ * must be a file: `--upload <p>: no such file`), or `{ fixture, name }` for
+ * `fixture:<name>`, one of fixtures/build.mjs's samples (SAMPLE_FILES),
+ * built when the step runs for this run's --now and --tz (resolveUploads)
+ * rather than the committed copy, which reads as recent only at the
+ * artboards' moment. Several at once, comma-separated.
+ */
+export function parseUpload(spec) {
+  const words = String(spec ?? '')
+    .split(',')
+    .map((w) => w.trim())
+    .filter(Boolean)
+  if (!words.length) throw new Error('--upload needs a file: --upload scripts/preview/fixtures/run-morning.gpx')
+  return words.map((w) => {
+    if (w.startsWith('fixture:')) {
+      const name = w.slice('fixture:'.length)
+      if (!Object.hasOwn(SAMPLE_FILES, name)) throw new Error(`--upload ${w}: no such sample (have ${Object.keys(SAMPLE_FILES).map((n) => `fixture:${n}`).join(', ')})`)
+      return { fixture: name, name }
+    }
+    const path = resolve(w)
+    let file = false
+    try {
+      file = statSync(path).isFile()
+    } catch {}
+    if (!file) throw new Error(`--upload ${w}: no such file`)
+    return { path, name: basename(path) }
+  })
+}
+
+/**
+ * An --upload step's files as setInputFiles takes them, for the moment
+ * `now`: a path as it is (Playwright reads it), a `fixture:<name>` sample
+ * built for `now` as `{ name, mimeType, buffer }`.
+ */
+export function resolveUploads(files, now) {
+  let built = null
+  return files.map((f) => {
+    if (!f.fixture) return f
+    built ||= sampleFiles(now)
+    const b = built.get(f.fixture)
+    return { name: b.name, mimeType: b.mimeType, buffer: b.buffer }
+  })
+}
+
+/** Playwright's ceiling for files handed over as buffers (a path has none). */
+export const UPLOAD_BUFFER_MAX = 50 * 1024 * 1024
+
+/**
+ * The --upload step: put `files` (resolveUploads's) on a file input, then
+ * wait for what reads them. The input is the one inside the last open
+ * [role=dialog] that has one (the import sheet's), else the page's; when
+ * there are several, the one whose `accept` lists every file's extension.
+ * Then it waits until no `[role=dialog] [aria-busy=true]` is left (a sheet
+ * reading the files says so: aria-busy on its body), up to `timeout` ms: a
+ * sheet is portalled outside <main>, so the screen's own settle can't see
+ * it. Resolves { files, busyMs }.
+ */
+export async function uploadFiles(page, files, { timeout = 15_000 } = {}) {
+  for (const f of files) if (f.buffer && f.buffer.length > UPLOAD_BUFFER_MAX) throw new Error(`--upload ${f.name}: ${f.buffer.length} bytes is over the 50 MB a buffer can carry; pass its path`)
+  const exts = files.map((f) => extname(f.name || f.path || '').toLowerCase())
+  const dialogs = page.locator('[role=dialog]')
+  let scope = null
+  for (let i = (await dialogs.count()) - 1; i >= 0; i--) {
+    const d = dialogs.nth(i)
+    if ((await d.locator('input[type=file]').count()) > 0) {
+      scope = d
+      break
+    }
+  }
+  const inputs = (scope || page).locator('input[type=file]')
+  const n = await inputs.count()
+  if (!n) throw new Error('--upload: no file input in an open dialog or on the page')
+  let input = inputs.first()
+  if (n > 1) {
+    input = null
+    for (let i = 0; i < n; i++) {
+      const accept = String((await inputs.nth(i).getAttribute('accept')) || '').toLowerCase().split(',').map((x) => x.trim())
+      if (exts.every((e) => accept.includes(e))) {
+        input = inputs.nth(i)
+        break
+      }
+    }
+    if (!input) throw new Error(`--upload: ${n} file inputs${scope ? ' in the dialog' : ''} and none accepts ${[...new Set(exts)].join(', ')}`)
+  }
+  await input.setInputFiles(files.map((f) => (f.buffer ? { name: f.name, mimeType: f.mimeType || 'application/octet-stream', buffer: f.buffer } : f.path)), { timeout: 4000 })
+  const started = Date.now()
+  await page.waitForTimeout(120)
+  const busy = page.locator('[role=dialog] [aria-busy=true], [role=dialog][aria-busy=true]')
+  while ((await busy.count()) > 0) {
+    if (Date.now() - started > timeout) throw new Error(`--upload: a dialog was still busy reading ${files.map((f) => f.name).join(', ')} after ${Math.round(timeout / 1000)} s`)
+    await page.waitForTimeout(100)
+  }
+  return { files: files.length, busyMs: Date.now() - started }
 }
 
 /**

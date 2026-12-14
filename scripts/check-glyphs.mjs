@@ -24,10 +24,12 @@ import * as H from '../src/utils/homeModel.js'
 import { cardKindFor } from '../src/utils/checkinFlow.js'
 import { challengeGlyph } from '../src/utils/groups.js'
 import { LABEL_IDS, labelOf } from '../src/utils/labels.js'
-import { EMPTY_DRAFT, presetFields } from '../src/utils/trackerDraft.js'
-import { draftFromIdea, draftFromTracker, pickKind, previewTracker } from '../src/utils/trackerForm.js'
+import { EMPTY_DRAFT, buildFields, presetFields } from '../src/utils/trackerDraft.js'
+import { draftFromIdea, draftFromTracker, pickKind, pickSport, previewTracker, setSport } from '../src/utils/trackerForm.js'
 import { PRESETS } from '../src/constants/onboardingPresets.js'
+import { SPORT_IDS } from '../src/utils/workout.js'
 import { IDEAS } from '../src/utils/firstRunIdeas.js'
+import { setUnitsViewer } from '../src/utils/units.js'
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
 let passed = 0
@@ -62,6 +64,7 @@ check('every answer is an icon src/ui/icons.jsx draws', () => {
     ...Object.values(G.EMOJI_GLYPH),
     ...G.NAME_GLYPH.map(([, g]) => g),
     ...Object.values(G.INPUT_GLYPH),
+    ...Object.values(G.SPORT_GLYPH),
     ...Object.values(G.SUBSTRATE_GLYPH),
   ])
   for (const g of answers) {
@@ -101,6 +104,7 @@ const EXPECT = {
   Posts: 'plug',
   'Links shared': 'count',
   Sky: 'notes',
+  Ride: 'run', // metrics (P8.2): its 🚴 is a run emoji ("Ride" alone is not a run word)
   // the spaces
   'Resting pulse': 'amount',
   'Crew km': 'amount',
@@ -116,6 +120,9 @@ const EXPECT = {
   '8 glasses, 30 days': 'count',
   'Cold plunges': 'yesNo',
   'Night walks': 'run',
+  // Alex, the workouts variant (D-28, P8.5): each wears its sport's glyph
+  Running: 'run',
+  'Pool swims': 'run',
 }
 
 const TRACKER_NSIDS = new Map([C.number, C.time, C.list, C.dataset, C.game, C.project].filter(Boolean).map((nsid) => [nsid, nsid.split('.').pop()]))
@@ -353,13 +360,14 @@ const PRESET_GLYPHS = {
   sleep: 'gen-sleep idea:sleep',
   mood: 'gen-mood idea:mood',
   meditate: 'gen-meditate idea:meditation',
-  run: 'gen-steps athlete-run idea:running',
+  // A workout wears its sport's glyph (SPORT_GLYPH, after the name): Rowing's 🚣 and its name pick none.
+  run: 'gen-steps athlete-run idea:running workout-run workout-ride workout-swim workout-walk workout-hike workout-row',
   yesNo: 'farmer-chores writer-daily engineer-ship parent-dinner musician-practice cook-home',
   amount:
     'farmer-harvest farmer-rain writer-wpd artist-hours engineer-problems engineer-focus parent-outings athlete-rhr musician-minutes musician-songs cook-recipes cook-grocery reader-pages film-count idea:steps',
   garden: 'farmer-planting gardener-log gardener-seedlings gardener-harvest idea:gardening',
   project: 'gardener-beds artist-series engineer-log engineer-side parent-party student-paper musician-ep cook-preserve',
-  notes: 'writer-log writer-words artist-sketch artist-sketchbook idea:journal',
+  notes: 'writer-log writer-words artist-sketch artist-sketchbook idea:journal cycling-maintenance',
   book: 'writer-draft parent-read student-study student-books reader-daily reader-books reader-shelf reader-progress reader-timer idea:reading',
   strength: 'athlete-workout athlete-strength idea:workouts',
   trophy: 'athlete-race games-score',
@@ -386,6 +394,35 @@ check('every preset and first-run idea: its idea row and the tracker it makes we
   for (const id of Object.keys(PRESET_EXPECT)) assert.ok(seen.has(id), `PRESET_GLYPHS lists "${id}", which is gone`)
 })
 
+// Units (P8.1, J): a measuring preset's record holds the base unit ("m",
+// "g"), never the word it was written with, and the glyph never reads a
+// unit, so the run, the harvest, the rain and the lifts wear what they did,
+// whoever makes them; and a hand-made measured run is still a run.
+check('a tracker that measures wears the glyph its name and kind give, on either system', () => {
+  const MEASURED = { 'athlete-run': 'run', 'farmer-harvest': 'amount', 'farmer-rain': 'amount', 'gardener-harvest': 'garden', 'athlete-strength': 'strength', 'idea:running': 'run', 'idea:weight': 'weight', 'idea:workouts': 'strength' }
+  const presetOf = (id) => (id.startsWith('idea:') ? IDEAS.find((i) => `idea:${i.key}` === id).preset : PRESETS[id])
+  try {
+    for (const system of ['metric', 'imperial']) {
+      setUnitsViewer({ system })
+      for (const [id, glyph] of Object.entries(MEASURED)) {
+        const p = presetOf(id)
+        const value = presetFields(p)
+        const measures = 'dimension' in value || (value.fields || []).some((f) => 'dimension' in f)
+        assert.ok(measures, `${system}: ${id} measures (${JSON.stringify(value).slice(0, 120)})`)
+        eq(G.glyphNameFor({ substrate: p.substrate, value }), glyph, `${system}: ${id} "${p.name}"`)
+        eq(drafted(draftFromIdea(p)), glyph, `${system}: ${id}: its idea row`)
+      }
+    }
+  } finally {
+    setUnitsViewer({ system: null })
+  }
+  const N = (value) => G.glyphNameFor({ uri: 'at://did:plc:x/c/1', substrate: 'number', value })
+  const run = { name: 'Run', inputMethod: 'value', dimension: 'distance', unit: 'm', scale: 3 }
+  eq(N(run), 'run', 'a hand-made measured Run')
+  eq(N({ ...run, unitOverride: 'mi' }), 'run', 'pinned to miles')
+  eq(N({ name: 'Crew', inputMethod: 'value', dimension: 'distance', unit: 'm', scale: 3 }), N({ name: 'Crew', inputMethod: 'value', unit: 'km', scale: 1 }), 'a unit never picks the glyph')
+})
+
 check('the names the presets meant (the merged tables)', () => {
   const N = (name, inputMethod = 'toggle', substrate = 'number', icon) => G.glyphNameFor({ uri: 'at://did:plc:x/c/1', substrate, value: { name, inputMethod, icon } })
   // Beds: a garden's in the plural or with a kind of bed; sleep's alone; not one you make.
@@ -410,6 +447,62 @@ check('the names the presets meant (the merged tables)', () => {
   eq(N('Darts', 'scorecard', 'game', '🎯'), 'trophy', 'a game is a trophy anyway')
 })
 
+// Workouts (D-28, P8.5): a form with a sport wears the sport's glyph after
+// its emoji and its name (SPORT_GLYPH), on its idea row, in New tracker's
+// preview, once made, and as a challenge's clone; a plain form stays a form.
+check("a workout wears its sport's glyph after its emoji and its name", () => {
+  const W = (sport, value = {}) => G.glyphNameFor({ uri: 'at://did:plc:x/to.atpota.tracker.dataset/1', substrate: 'dataset', value: { name: 'Thing', inputMethod: 'form', entryMode: 'workout', sport, ...value } })
+  eq(Object.keys(G.SPORT_GLYPH), SPORT_IDS, 'one glyph per sport, in the sports’ order')
+  for (const sport of SPORT_IDS) {
+    eq(W(sport), G.SPORT_GLYPH[sport], `${sport}: a neutral name, no emoji`)
+    eq(W(sport, { name: 'Pool laps' }), 'run', `${sport}: a name with no glyph word`)
+    eq(W(sport, { icon: '📖' }), 'book', `${sport}: the emoji still wins`)
+    eq(W(sport, { name: 'Strength' }), 'strength', `${sport}: a word in the name still wins`)
+    eq(G.glyphNameFor({ substrate: 'dataset', value: { name: 'Thing', inputMethod: 'form', sport } }), 'form', `${sport}: a form without entryMode is a form`)
+  }
+  eq(W('ski'), 'run', 'a sport this app doesn’t know: still a workout')
+  eq(W(undefined), 'run', 'a workout with no sport')
+  eq(G.glyphNameFor({ substrate: 'number', value: { name: 'Thing', inputMethod: 'value', entryMode: 'workout', sport: 'run' } }), 'amount', 'only a form is a workout')
+  eq(G.glyphNameFor({ substrate: 'dataset', value: { name: 'Thing', inputMethod: 'form', entryMode: 'generic' } }), 'form', 'a generic form')
+  eq(G.glyphNameFor({ substrate: 'dataset', value: { name: 'Thing', inputMethod: 'form', entryMode: 'workout' } }, { kind: 'workout' }), 'run', 'the card kind changes nothing')
+})
+
+check("New tracker's workout: the preview, its settings and a challenge's clone wear the glyph the made tracker does", () => {
+  const picked = pickKind(EMPTY_DRAFT, 'workout')
+  eq(drafted(picked), 'run', 'A workout before its sport is picked')
+  eq(drafted({ ...picked, name: 'Meals' }), 'run', 'a typed name with no glyph word')
+  for (const system of ['metric', 'imperial']) {
+    for (const sport of SPORT_IDS) {
+      for (const name of [null, 'Thing', 'Pool laps']) {
+        const base = pickSport(picked, sport, { system })
+        const d = name ? { ...base, name } : base
+        const made = { uri: 'at://did:plc:x/to.atpota.tracker.dataset/1', substrate: 'dataset', value: buildFields(d, { system }) }
+        eq(drafted(d), G.glyphNameFor(made), `${system} ${sport} "${d.name}": the preview is the made tracker`)
+        eq(drafted(d, 'workout'), G.glyphNameFor(made), `${sport}: the card kind changes nothing`)
+        eq(G.glyphNameFor(made), name ? 'run' : G.glyphNameFor({ substrate: 'dataset', value: { name: d.name, entryMode: 'workout', sport, inputMethod: 'form' } }), `${sport}: made`)
+        // Settings: its draft, and a sport switched before Save.
+        const back = draftFromTracker(made)
+        eq(drafted(back), G.glyphNameFor(made), `${sport}: its settings draft`)
+        eq(G.glyphNameFor(previewTracker(made, back, { sport: 'ride' })), G.glyphNameFor({ ...made, value: { ...made.value, sport: 'ride' } }), `${sport}: the settings preview after a sport change`)
+        eq(drafted(setSport(back, 'swim')), drafted({ ...back, config: { ...back.config, sport: 'swim' } }), `${sport}: setSport's draft`)
+      }
+    }
+  }
+  // A challenge made from a workout clones a workout (D-28): the clone
+  // joinChallengeByClone writes carries the template's mode and sport.
+  for (const sport of SPORT_IDS) {
+    const tpl = { inputMethod: 'form', entryMode: 'workout', sport, fields: [{ key: 'distance', label: 'Distance', type: 'number', dimension: 'distance', unit: 'm', scale: 3 }] }
+    const v = { name: 'November', substrate: 'dataset', goal: { type: 'streak', cadence: { frequency: 'weekly' } }, template: tpl }
+    eq(G.challengeAsTracker(v), { substrate: 'dataset', value: { name: 'November', inputMethod: 'form', entryMode: 'workout', sport } }, `${sport}: the clone's shape`)
+    const clone = { substrate: 'dataset', value: { name: 'November', visibility: 'public', inputMethod: 'form', entryMode: 'workout', sport, fields: tpl.fields } }
+    eq(challengeIcon({ value: v }), G.glyphNameFor(clone), `${sport}: before you join, the glyph its clone will wear`)
+    eq(challengeIcon({ value: v }), 'run', `${sport}: a streak on a workout`)
+  }
+  eq(G.challengeAsTracker({ name: 'November', substrate: 'dataset', template: { inputMethod: 'form', sport: 'run' } }), { substrate: 'dataset', value: { name: 'November', inputMethod: 'form' } }, 'a plain form template carries no sport')
+  // As joinChallengeByClone gates it: a sport this app doesn't know is left off.
+  eq(G.challengeAsTracker({ name: 'Paddles', substrate: 'dataset', template: { inputMethod: 'form', entryMode: 'workout', sport: 'kayak' } }), { substrate: 'dataset', value: { name: 'Paddles', inputMethod: 'form', entryMode: 'workout' } }, "another client's sport stays off the clone")
+  eq(G.challengeAsTracker({ name: 'Darts', substrate: 'game', template: { inputMethod: 'scorecard', entryMode: 'workout' } }), { substrate: 'game', value: { name: 'Darts', inputMethod: 'scorecard' } }, 'only a form is a workout')
+})
 /* ---- the order ---- */
 
 const T = (value = {}, substrate = 'number') => ({ uri: 'at://did:plc:x/c/1', substrate, value })
@@ -605,7 +698,7 @@ check('the old helpers stay gone', () => {
 
 check('no other file maps a tracker to a glyph', () => {
   const OWN = new Set(['src/utils/trackerGlyph.js'])
-  const pattern = /\b(glyphFor|glyphName|EMOJI_GLYPH|NAME_GLYPH|KIND_GLYPH|SUBSTRATE_GLYPH|BY_EMOJI|BY_WORD|BY_KIND)\b/
+  const pattern = /\b(glyphFor|glyphName|EMOJI_GLYPH|NAME_GLYPH|KIND_GLYPH|SPORT_GLYPH|SUBSTRATE_GLYPH|BY_EMOJI|BY_WORD|BY_KIND)\b/
   const hits = SRC.filter((f) => !OWN.has(f.path) && pattern.test(f.text)).map((f) => `${f.path}: ${f.text.match(pattern)[0]}`)
   eq(hits, [], 'use utils/trackerGlyph.js#glyphNameFor (or screens/shared/TrackerGlyph.jsx)')
 })

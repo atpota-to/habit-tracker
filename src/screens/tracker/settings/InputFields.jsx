@@ -3,17 +3,41 @@
 // The same pieces serve New tracker's details step, its one page and a
 // tracker's settings; what a tracker with entries can no longer change says
 // why (spec §7, "fixed once you log").
-import { useId } from 'react'
+//
+// Measures (D-24, P8.1): an amount, and a form's number column, can measure
+// a distance, a weight… (a Measures select before the unit; no artboard, so
+// built from Select, Button and the read row and lock patterns here). Then
+// its unit is a select of that dimension's units and it has no precision of
+// its own; a typed unit the app knows is offered as one ("Measure as
+// distance"), never applied.
+import { useId, useRef } from 'react'
 import { Field, FieldLabel, Icons, Segmented, Select, Stepper } from '../../../ui'
 import { MAX_RATING_LABELS, cleanCategories } from '../../../utils/trackerDraft.js'
 import { lockNote } from '../../../utils/trackerSettings.js'
-import { NOTE_STYLES, NUMBER_INPUTS, inputWords, kindOf, setColumns, setNoteStyle, setPolarity, setPrecision, setTotals } from '../../../utils/trackerForm.js'
-import FieldsEditor, { PrecisionField } from './FieldsEditor.jsx'
+import { DIMENSIONS, recogniseUnit } from '../../../utils/units.js'
+import { metricsOnInputSwitch } from '../../../utils/metricForm.js'
+import {
+  NOTE_STYLES,
+  NUMBER_INPUTS,
+  draftMeasure,
+  inputWords,
+  kindOf,
+  setColumnMeasure,
+  setColumns,
+  setMeasure,
+  setMeasureUnit,
+  setNoteStyle,
+  setPolarity,
+  setPrecision,
+  setTotals,
+} from '../../../utils/trackerForm.js'
+import FieldsEditor, { MEASURE_FIXED_NOTE, MeasureOffer, MeasuredUnit, MeasuresSelect, PrecisionField } from './FieldsEditor.jsx'
 import PicksEditor from './PicksEditor.jsx'
 import StepsEditor from './StepsEditor.jsx'
 import WordsEditor from './WordsEditor.jsx'
 import CategoryEditor from './CategoryEditor.jsx'
 import GameEditor from './GameEditor.jsx'
+import WorkoutEditor from './WorkoutEditor.jsx'
 import { ConnectionDraftFields, autoUnitHint } from './ConnectionFields.jsx'
 import s from './Form.module.css'
 
@@ -29,35 +53,52 @@ export function LockNote({ count, children }) {
 
 /** The unit and how precise (an amount), or the unit and each tap (a count). D8. */
 export function UnitPrecision({ form }) {
+  const measuresRef = useRef(null)
   const { draft, patchConfig, setDraft, locks } = form
   const k = kindOf(draft)
   if (k !== 'amount' && k !== 'count' && k !== 'auto') return null
   const c = draft.config || {}
   const scaleLocked = !!locks?.scale
+  // An amount says what it measures: changeable until it is logged (and
+  // then fixed, said beside Measures once a dimension is chosen, as How
+  // precise says it for a typed unit). Once logged, a measured one reads it
+  // under How it's logged (HowLogged) and keeps its unit open (a pin never
+  // changes a stored figure); a free-text one stays as it always was.
+  const dm = k === 'amount' ? draftMeasure(draft) : null
+  const canMeasure = k === 'amount' && !locks?.dimension
+  const measure = (dim, unit = null) => setDraft((d) => setMeasure(d, dim, unit))
+  const offer = canMeasure && !dm ? recogniseUnit(c.unit) : null
   return (
     <div className={s.tight}>
-      <div className={s.pair}>
-        <div className={s.pairNarrow}>
-          <Field
-            label="Unit"
-            value={c.unit || ''}
-            maxLength={16}
-            placeholder={k === 'count' ? 'glasses' : k === 'amount' ? 'km' : autoUnitHint(draft.connection)}
-            autoComplete="off"
-            onChange={(e) => patchConfig({ unit: e.target.value })}
-          />
-        </div>
-        {/* Counting records is whole numbers: only a total has a precision. */}
-        {(k !== 'auto' || draft.connection?.metric === 'sum') && (
-          <div className={s.pairWide}>
-            {k === 'count' ? (
-              <CountStep form={form} />
-            ) : (
-              <PrecisionField value={Number(c.scale) || 0} locked={scaleLocked} onChange={(scale) => setDraft((d) => setPrecision(d, scale))} />
-            )}
+      {/* The one Measures select, first whatever it measures, so choosing keeps its focus. */}
+      {canMeasure && <MeasuresSelect ref={measuresRef} value={dm?.dimension || ''} note={dm ? MEASURE_FIXED_NOTE : undefined} onChange={(dim) => measure(dim)} />}
+      {dm ? (
+        <MeasuredUnit dimension={dm.dimension} value={dm.unit} onChange={(unit) => setDraft((d) => setMeasureUnit(d, unit))} />
+      ) : (
+        <div className={s.pair}>
+          <div className={s.pairNarrow}>
+            <Field
+              label="Unit"
+              value={c.unit || ''}
+              maxLength={16}
+              placeholder={k === 'count' ? 'glasses' : k === 'amount' ? 'km' : autoUnitHint(draft.connection)}
+              autoComplete="off"
+              onChange={(e) => patchConfig({ unit: e.target.value })}
+            />
           </div>
-        )}
-      </div>
+          {/* Counting records is whole numbers: only a total has a precision. */}
+          {(k !== 'auto' || draft.connection?.metric === 'sum') && (
+            <div className={s.pairWide}>
+              {k === 'count' ? (
+                <CountStep form={form} />
+              ) : (
+                <PrecisionField value={Number(c.scale) || 0} locked={scaleLocked} onChange={(scale) => setDraft((d) => setPrecision(d, scale))} />
+              )}
+            </div>
+          )}
+        </div>
+      )}
+      <MeasureOffer offer={offer} onMeasure={measure} focusRef={measuresRef} />
     </div>
   )
 }
@@ -90,19 +131,36 @@ export function HowLogged({ form }) {
           setDraft((d) => {
             const config = { ...(d.config || {}) }
             if (inputMethod === 'rating' && !config.rating) config.rating = { min: 1, max: 5, labels: [] }
-            if (inputMethod !== 'value') config.scale = 0
-            return { ...d, inputMethod, config, goal: null }
+            if (inputMethod !== 'value') {
+              config.scale = 0
+              // Only an amount measures (D-24).
+              delete config.dimension
+              delete config.unitPick
+            }
+            // Its metrics (D-26): none on a yes or no or a rating; an amount's
+            // targets go when it becomes a count, or back (another precision).
+            const metrics = Array.isArray(d.metrics) ? { metrics: metricsOnInputSwitch(d.metrics, d.inputMethod, inputMethod) } : {}
+            return { ...d, inputMethod, config, goal: null, ...metrics }
           })
         }
       />
     )
   }
+  // A measured amount, once logged, reads what it measures here too: both
+  // rows over the one lock line (its unit stays open, in UnitPrecision).
+  const dm = locks?.dimension && kindOf(draft) === 'amount' ? draftMeasure(draft) : null
   return (
     <div className={s.tight}>
       <div className={s.readRow} id={id}>
         <span className={s.readTitle}>How it's logged</span>
         <span className={s.readValue}>{inputWords(draft)}</span>
       </div>
+      {dm && (
+        <div className={s.readRow}>
+          <span className={s.readTitle}>Measures</span>
+          <span className={s.readValue}>{DIMENSIONS[dm.dimension].label}</span>
+        </div>
+      )}
       {/* One that logs itself changes under From another app, not here. */}
       {draft.connection ? <LockNote>Disconnect it under From another app to log it by hand.</LockNote> : locked && <LockNote count={locks.count} />}
     </div>
@@ -213,8 +271,13 @@ function PolarityConfig({ form }) {
 /**
  * The kind's own settings, after the unit and the picks: a yes or no's
  * direction (create only), a rating's range and words, a timer's categories,
- * a list's style and words, a form's columns and totals, a project's steps
- * and due date, a game's scorecard, and what another app counts.
+ * a list's style and words, a form's columns and totals, a workout's known
+ * columns turned on and off (D-28: never FieldsEditor, so no retyping,
+ * renaming, columns of its own or totals; the owner's Unit pin for a
+ * measured column is in WorkoutEditor's column cards, and its Routes after
+ * them, both in settings), a
+ * project's steps and due date, a game's scorecard, and what another app
+ * counts.
  */
 export function KindConfig({ form, linkedName }) {
   const { draft, setDraft, patchConfig, mode, locks } = form
@@ -243,9 +306,15 @@ export function KindConfig({ form, linkedName }) {
         storedRollupKeys={form.storedRollupKeys}
         onFields={(fields) => setDraft((d) => setColumns(d, fields))}
         onRollups={(rollups) => setDraft((d) => setTotals(d, rollups))}
+        measures
+        onMeasure={(rowId, dimension, unit) => setDraft((d) => setColumnMeasure(d, rowId, dimension, unit))}
+        privacy={form.privacy}
+        storedVisibility={form.storedVisibility}
+        loggedRows={mode === 'settings' ? locks?.count || 0 : 0}
       />
     )
   }
+  if (k === 'workout') return <WorkoutEditor form={form} />
   if (k === 'project') {
     return (
       <div className={s.stack}>

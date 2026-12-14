@@ -59,7 +59,12 @@ import GroupPage from './GroupPage.jsx'
 import OwnUnknown from './OwnUnknown.jsx'
 import s from './Groups.module.css'
 
-function ChallengeRow({ item, now, myDid }) {
+/**
+ * A challenge as a row: its name, its line and your standing on the right.
+ * `compact`: drawn to ui/TrackerRow's measure (a 36px tile, its name's
+ * weight, 58px), for a row among an area's trackers (screens/area/).
+ */
+export function ChallengeRow({ item, now, myDid, compact = false }) {
   const { challenge, tracker, participation } = item
   const v = challenge.value || {}
   // The same board the challenge's page draws, so the row and the hero agree ("3rd of 6").
@@ -73,7 +78,8 @@ function ChallengeRow({ item, now, myDid }) {
     <ListRow
       title={v.name || 'Challenge'}
       subtitle={<ChallengeLine value={v} now={now} />}
-      leading={<RowIcon color={color} icon={<ChallengeIcon challenge={challenge} tracker={tracker} />} />}
+      leading={<RowIcon color={color} size={compact ? 36 : 40} icon={<ChallengeIcon challenge={challenge} tracker={tracker} />} />}
+      density={compact ? 'tracker' : undefined}
       value={
         // The board is still being read: no figure yet, rather than your own
         // that turns into a rank a moment later.
@@ -96,7 +102,8 @@ function ChallengeRow({ item, now, myDid }) {
 
 // A challenge you joined whose record isn't here: gone (open it to take it
 // off your list) or not reachable just now (open it to try again).
-function UnreadRow({ item, online }) {
+// `compact` as ChallengeRow's.
+export function UnreadRow({ item, online, compact = false }) {
   const gone = item.state === 'missing'
   return (
     <ListRow
@@ -108,7 +115,8 @@ function UnreadRow({ item, online }) {
             ? 'Its host didn’t answer. Open it to try again or remove it.'
             : 'It needs a connection to load. Open it to remove it.'
       }
-      leading={<RowIcon tone="neutral" icon={<Icons.trophy size={20} />} />}
+      leading={<RowIcon tone="neutral" size={compact ? 36 : 40} icon={<Icons.trophy size={20} />} />}
+      density={compact ? 'tracker' : undefined}
       href={challengePath(item.uri)}
       linkAs={Link}
     />

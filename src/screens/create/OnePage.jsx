@@ -1,16 +1,17 @@
 // "Set everything on one page" (D-15; not drawn): every setting New tracker
 // asks over four steps, as the settings page's sections, on one page. The
 // draft is the same one the steps edit, so switching keeps what was typed.
-// A project has no goal section: its goal is to finish its steps.
+// A project has no goal section: its goal is to finish its steps. A workout
+// (D-28) asks its sport under the kinds, and its other sections wait for one.
 import { useEffect } from 'react'
 import { Section } from '../../ui'
 import { kindOf } from '../../utils/trackerForm.js'
-import { KindGrid, folderProps } from './Steps.jsx'
+import { KindGrid, SportGrid, folderProps } from './Steps.jsx'
 import { Body, CheckinsSection, DetailsSection, GoalSection, InputSection } from '../tracker/settings/Sections.jsx'
 import { ENGAGEMENT_SPACE_REASON, EngagementChoice, VisibilityChoice } from '../tracker/settings/WhoFields.jsx'
 import s from './Create.module.css'
 
-export default function OnePage({ c, isMobile, tried = false, onPreview, kindProps }) {
+export default function OnePage({ c, isMobile, tried = false, onPreview, kindProps, sportProps }) {
   // `tried`: Create was pressed while blocked, so the connection form shows its
   // errors; `onPreview` takes its preview's figures to "How it will look";
   // `kindProps` go to the kinds (what describes them while none is chosen).
@@ -22,14 +23,17 @@ export default function OnePage({ c, isMobile, tried = false, onPreview, kindPro
   useEffect(() => {
     if (kind === 'yesno') seedGoal()
   }, [kind, seedGoal])
+  // A workout's settings are its sport's: nothing more until one is chosen.
+  const ready = !!c.draft.substrate && (kind !== 'workout' || !!c.draft.config?.sport)
   return (
     <div className={s.sections}>
       <Section title="What it tracks">
         <Body>
           <KindGrid c={c} legend="What it tracks" {...kindProps} />
+          {kind === 'workout' && <SportGrid c={c} {...sportProps} />}
         </Body>
       </Section>
-      {c.draft.substrate && (
+      {ready && (
         <>
           <DetailsSection form={form} withEmoji folders={folderProps(c)} />
           <InputSection form={form} showHow={false} />

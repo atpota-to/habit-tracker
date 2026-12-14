@@ -15,13 +15,15 @@ import { checkGuardrail } from '../utils/guardrails.js'
 import { todayValueScaled, habitStreak, habitPeriod, habitTarget, targetCurrentScaled, meanScaled, goalReached, allTimeMaxScaled, streakMilestone } from '../utils/metrics.js'
 import { substrateOf, usesDayRkey, usesTidRkey, isConnectable, goalOf } from '../constants/kinds.js'
 import { deriveGoalStatus } from '../utils/goals.js'
-import { stepsInOrder } from '../utils/project.js'
+import { goalPartsHold, stepsInOrder } from '../utils/project.js'
 import { dailyDurationTotals, dailyItemCounts, findSessionConflicts, gameSessionTotal, deriveGameResult } from '../utils/analytics.js'
 import { cricketState, deriveCricketResult } from '../utils/cricket.js'
 import { formatDuration } from '../utils/duration.js'
 import { normalizeQuickLog, applyMode as qlApplyMode, modeFor as qlModeFor } from '../utils/quicklog.js'
 import { fromStored, toStored } from '../utils/scale.js'
 import { formatNum } from '../utils/format.js'
+import { DIMENSIONS, SYSTEMS, isDimension, setUnitsViewer, systemFromPreference } from '../utils/units.js'
+import { cleanMeasure } from '../utils/measureRecord.js'
 import { dismissToast, pushToast, toastShowing } from './toastStore.js'
 import * as outbox from './outbox.js'
 import * as shareStore from './shareStore.js'
@@ -30,11 +32,17 @@ import { sendComposedPost } from '../services/postService.js'
 import { accountabilityPost } from '../utils/shareText.js'
 import { logShareFigure } from '../utils/shareLog.js'
 import { getPendingRef, clearPendingRef } from '../services/referralService.js'
-import { spaceOfUri, parseSpaceUri, buildSpaceRecordUri, isSpaceUri } from '../utils/spaceUri.js'
+import { spaceOfUri, parseSpaceUri, buildSpaceRecordUri, buildSpaceUri, isSpaceUri, rkeyOfUri } from '../utils/spaceUri.js'
+import { cleanFieldPrivacy, hasPrivateColumns, isPartRow, isPersonalSpaceUri, joinEntryParts, joinPart, partFor, partKeysOf, partRecordUri, privateFieldKeys, publicRow, publicValueOf, refusesEntryRoute, resplitRow, routeVisibility, splitRow, stripForTemplate, unjoinRow, writesParts } from '../utils/fieldPrivacy.js'
 import { challengeProgressFor } from '../utils/challenge.js'
+import { SPORT_IDS, cleanRoutes, defaultMetrics, isWorkout, orderedColumns } from '../utils/workout.js'
+import { isBrokenMetric } from '../utils/trackerMetrics.js'
+import { importTimes, isRouteShape } from '../utils/route.js'
+import { areaMembers, areaPartGate, areasWith, canJoinArea, folderPartFor, folderPartOf as partOfFolder, folderPartUri, isAreaFolder, joinedOrder, partsOfGoneFolders, privateUnsavedWords, splitMembers, templateFolderMembers, templateSeedItems } from '../utils/areas.js'
+import { clampText as clampToLexicon } from '../utils/trackerDraft.js'
 import * as spaceSvc from '../services/spaceService.js'
 import { getSpaceState, allSpaceUris, subscribeSpaces } from './spaceStore.js'
-import { spaceAcceptsCollection } from '../constants/spaces.js'
+import { SPACE_TYPES, spaceAcceptsCollection } from '../constants/spaces.js'
 import { ogImageUrl, shareUrl } from '../utils/og.js'
 import { resolveHandleToDid } from '../utils/didResolver.js'
 import { setSync, getSync } from './syncStore.js'
@@ -63,7 +71,28 @@ let sessionGen = 0
 // (status 'error', which it keeps meanwhile: see load()). `refused` is the
 // at:// URIs of trackers whose write the server turned down for good this
 // session (see the outbox flush): a new array whenever it changes.
-const INITIAL_STATE = { status: 'idle', trackers: [], entriesByTracker: {}, folders: [], challenges: [], participations: [], follows: [], likes: [], blocks: [], dashboards: [], widgets: [], preferences: null, progress: null, referral: null, profile: null, runningTimer: null, timerConflicts: [], pendingReferrer: null, checkins: null, checkinRecords: [], loadedAt: null, settledAt: null, error: null, retrying: false, refused: [] }
+//
+// Private fields (D-26, P8.3): `entryParts` is the private parts of this
+// account's form rows, read from its personal space ({ uri, cid, rkey,
+// space, value }, value a to.atpota.tracker.entryPart), and each one is
+// joined to its entry in `entriesByTracker` by rkey (utils/fieldPrivacy.js
+// #joinEntryParts), so the owner's screens read whole rows. Kept in the
+// snapshot on this device only. `partsAt` is when this session last read
+// the personal space's parts whole (ms), or null: never from the snapshot,
+// so a cold start never takes the snapshot's parts for the whole list (an
+// edit then leaves every private value where it was: resplitRow's
+// `writable`).
+//
+// Areas (D-27, P8.4): `folderParts` is the private parts of this account's
+// areas, read from its personal space ({ uri, cid, rkey, space, value },
+// value a to.atpota.tracker.folderPart: the area's whole order, the trackers
+// kept in the personal space included). Kept in the snapshot on this device
+// only, and never joined into `folders` (those stay the public records:
+// leveling, the first-run gate and the export read them); utils/areas.js
+// #areaMembers joins an area's two records when a screen asks
+// (areaMembersOf). `folderPartsAt` is when this session read them whole
+// (ms), or null: never from the snapshot.
+const INITIAL_STATE = { status: 'idle', trackers: [], entriesByTracker: {}, entryParts: [], partsAt: null, folderParts: [], folderPartsAt: null, folders: [], challenges: [], participations: [], follows: [], likes: [], blocks: [], dashboards: [], widgets: [], preferences: null, progress: null, referral: null, profile: null, runningTimer: null, timerConflicts: [], pendingReferrer: null, checkins: null, checkinRecords: [], loadedAt: null, settledAt: null, error: null, retrying: false, refused: [] }
 let state = { ...INITIAL_STATE }
 // The 'self' singletons whose value the PDS confirmed (a record, or null for
 // absent): by a load this session, or by the one the snapshot was saved after.
@@ -95,7 +124,19 @@ const listeners = new Set()
 
 function set(patch) {
   state = { ...state, ...patch }
+  syncUnitsViewer()
   listeners.forEach((l) => l())
+}
+// Who reads the figures, and in which system (D-24, D-25): kept current
+// BEFORE listeners run, so every screen re-rendering on a change of the
+// Units setting already reads the new system (utils/units.js#setUnitsViewer).
+let unitsViewerSig = null
+function syncUnitsViewer() {
+  const pref = state.preferences?.value?.units
+  const sig = `${pref || ''}|${did || ''}`
+  if (sig === unitsViewerSig) return
+  unitsViewerSig = sig
+  setUnitsViewer({ system: systemFromPreference(pref), did: did || null })
 }
 // No account bound: signed out (initTrackers never ran, or sign-out reset
 // it). Every mutation a page can reach asks this BEFORE its optimistic set():
@@ -124,6 +165,18 @@ function readCache(d) {
     return null
   }
 }
+// The snapshot holds the owner's rows as the store does (P8.3's precedent):
+// a workout's public route in its entry and a private route in its part
+// (D-28, P8.6), each a simplified polyline of at most 7200 characters; the
+// full track (its points, times, heights and heart rates) never reaches the
+// store, so never this. The localStorage quota trap: an origin gets about
+// 5 MB, and an archive of many routed workouts can pass it. setItem then
+// throws, the catch below swallows it and the LAST snapshot that fit stays
+// (a stale cold paint until the load lands; the outbox, in IndexedDB, is
+// untouched). Never strip routes from the snapshot to make it fit: an edit
+// made from a cold paint re-puts the row it holds (editRow spreads the
+// entry, partFor keeps the part's route), so a stripped route would be
+// written away.
 function persist() {
   if (!did) return // signed out: nothing to snapshot, and no key to write it under
   try {
@@ -132,6 +185,8 @@ function persist() {
       JSON.stringify({
         trackers: state.trackers,
         entriesByTracker: state.entriesByTracker,
+        entryParts: state.entryParts,
+        folderParts: state.folderParts,
         folders: state.folders,
         challenges: state.challenges,
         participations: state.participations,
@@ -161,6 +216,7 @@ export function initTrackers(agentArg, didArg, handleArg) {
   if (loadedFor && loadedFor !== didArg) resetTrackers()
   agent = agentArg
   did = didArg
+  syncUnitsViewer()
   if (handleArg) myHandle = handleArg
   if (loadedFor === did) return
   loadedFor = did
@@ -173,6 +229,14 @@ export function initTrackers(agentArg, didArg, handleArg) {
       status: 'ready',
       trackers: cached.trackers,
       entriesByTracker: cached.entriesByTracker || {},
+      // The joined rows above are painted as they were saved; `partsAt`
+      // waits for this session's own read of the parts.
+      entryParts: Array.isArray(cached.entryParts) ? cached.entryParts : [],
+      partsAt: null,
+      // An area's private part (D-27), as it was saved; `folderPartsAt`
+      // waits for this session's own read.
+      folderParts: Array.isArray(cached.folderParts) ? cached.folderParts : [],
+      folderPartsAt: null,
       folders: cached.folders || [],
       challenges: cached.challenges || [],
       participations: cached.participations || [],
@@ -221,6 +285,7 @@ export function resetTrackers({ forgetSnapshot = false } = {}) {
   sessionGen++
   agent = null
   did = null
+  syncUnitsViewer()
   myHandle = null
   loadedFor = null
   stopping = null
@@ -241,6 +306,18 @@ export function resetTrackers({ forgetSnapshot = false } = {}) {
   _refused.clear()
   _claimed.clear()
   _deletedTrackers.clear()
+  _deletedRows.clear()
+  _partsSwept.clear()
+  _folderPartsSwept.clear()
+  _areasDeletedHere.clear()
+  _partsDecidedAway.clear()
+  _partsDropped.clear()
+  _sent.clear()
+  _tried.clear()
+  _queuedHere.clear()
+  _ambiguous.clear()
+  _landed.clear()
+  _refusedSince.clear()
   _dropped = { id: 0, count: 0, uris: [] }
   retries = 0
   initCheckinDevice(null)
@@ -372,6 +449,14 @@ const LIST_SLICE = {
   [C_.dashboard]: 'dashboards',
   [C_.dashboardWidget]: 'widgets',
   [C_.checkin]: 'checkinRecords',
+  // A row's private part (D-26): a put or delete still queued, or just
+  // flushed, survives a load like any record's, so the join after the
+  // overlay sees it.
+  [C_.entryPart]: 'entryParts',
+  // An area's private part (D-27), the same way: every part write stamps
+  // updatedAt, so a newer copy from another device wins once this one's op
+  // has reached the server.
+  [C_.folderPart]: 'folderParts',
 }
 const SINGLETON_SLICE = {
   [C_.preferences]: 'preferences',
@@ -556,7 +641,10 @@ export async function load() {
     // if the PDS stopped serving spaces, or a group was deleted out from under
     // us, the public-repo load still lands intact.
     const spaceReads = new Map()
-    const { partial: spacePartial, ...merged } = await mergeSpaceData({ trackers, entriesByTracker, folders, challenges, participations }, spaceReads)
+    // `entryParts` starts empty: the parts live only in the personal space,
+    // so the merge brings them (or holds the store's, for a failed read).
+    // An area's parts (`folderParts`, D-27) the same way.
+    const { partial: spacePartial, partsRead, folderPartsRead, ...merged } = await mergeSpaceData({ trackers, entriesByTracker, folders, challenges, participations, entryParts: [], folderParts: [] }, spaceReads)
     if (spacePartial) partial = true
     const queuedOps = await outbox.getOps(did).catch(() => [])
     // Checked after the last await, so nothing local can slip in before set().
@@ -566,13 +654,41 @@ export async function load() {
     if (occurrencesRead) noteOccurrencesSeen(checkinRecords, local)
     const held = (slice, v) => (confirmed.has(slice) ? v : state[slice] || null)
     const singletons = { preferences: held('preferences', preferences), progress: held('progress', progress), referral: held('referral', referral), profile: held('profile', profile), checkins: held('checkins', checkins) }
+    // A row's part a refusal dropped (unholdDroppedPart) stays out of a load
+    // that couldn't read the parts, even one whose reads came back before
+    // that decision and still hold it; a part op queued since is laid over.
+    if (!partsRead && _partsDropped.size) merged.entryParts = (merged.entryParts || []).filter((p) => !_partsDropped.has(partRkey(p)))
     const slices = overlayLocalWrites({ ...merged, follows, likes, blocks, dashboards, widgets, ...singletons, checkinRecords }, local)
+    // Private fields (D-26): each form row joined with its private part by
+    // rkey, AFTER the overlay (it rebuilds a queued row from its public
+    // record alone). A part whose entry is gone is never joined and never
+    // deleted: it stays in the personal space, held here, read by nothing
+    // (it may be another device's Undo or entry write still on its way, and
+    // an orphaned part is private and harmless: the cost of never losing a
+    // private value). A tracker with no part keeps its rows as they are.
+    // A part whose tracker is gone (deleted where the personal space couldn't
+    // be reached) is left out and deleted, but only after a load that read
+    // everything whole, the parts this session and every tracker: a tracker
+    // not read is never a tracker gone (architecture rule 9).
+    const goneParts = partsRead && !partial ? partsOfGoneTrackers(slices.entryParts, [...slices.trackers, ...(merged.trackers || [])]) : []
+    if (goneParts.length) slices.entryParts = slices.entryParts.filter((p) => !goneParts.includes(p))
+    slices.entriesByTracker = joinEntryParts(slices.entriesByTracker, slices.entryParts, { did, trackers: slices.trackers })
+    // An area's part (D-27) whose folder is gone (deleted where the personal
+    // space couldn't be reached) is left out and deleted, the same way: only
+    // after a load that read the folders and the parts whole.
+    const goneFolderParts = folderPartsRead && !partial ? partsOfGoneFolders(slices.folderParts, [...slices.folders, ...(merged.folders || [])], { did }).filter((p) => !_areasDeletedHere.has(partRkey(p))) : []
+    if (goneFolderParts.length) slices.folderParts = slices.folderParts.filter((p) => !goneFolderParts.includes(p))
     const clock = resolveClock(timerRec, local.get(outbox.opKey(did, svc.TRACKER_COLLECTIONS.timer, 'self')), timerEpochAtStart)
     const timerConflicts = findSessionConflicts(slices.entriesByTracker)
     for (const k of confirmed) known.add(k)
     _spaceTrackerReads = spaceReads
-    set({ status: 'ready', ...slices, runningTimer: clock.running, timerConflicts, loadedAt: partial ? state.loadedAt : Date.now(), settledAt: Date.now(), error: null })
+    if (partsRead) for (const k of [..._partsDecidedAway]) if (k.startsWith(C_.entryPart + '::')) _partsDecidedAway.delete(k)
+    if (partsRead) _partsDropped.clear()
+    if (folderPartsRead) for (const k of [..._partsDecidedAway]) if (k.startsWith(C_.folderPart + '::')) _partsDecidedAway.delete(k)
+    set({ status: 'ready', ...slices, runningTimer: clock.running, timerConflicts, partsAt: partsRead ? Date.now() : state.partsAt, folderPartsAt: folderPartsRead ? Date.now() : state.folderPartsAt, loadedAt: partial ? state.loadedAt : Date.now(), settledAt: Date.now(), error: null })
     persist()
+    if (goneParts.length) deleteParts(goneParts).catch(() => {})
+    if (goneFolderParts.length) deleteFolderParts(goneFolderParts).catch(() => {})
     settleClock(clock)
     // If we arrived through someone's invite link, resolve who invited us so the
     // UI can OFFER to accept the referral — but don't write anything yet. The
@@ -704,7 +820,21 @@ subscribeSpaces(() => {
 // marks the result `partial` (the first-run gate must not see an account
 // whose space trackers didn't read as empty), until the space has failed
 // SPACE_FAIL_LIMIT loads in a row (see `_spaceFailStreak`).
+//
+// The personal space also holds the private parts of public form rows (D-26):
+// `entryParts` gathers them, a failed part read keeping the store's (it never
+// marks the load partial, as for entries), and `partsRead` says the personal
+// space's part read came back whole, so load() can stamp `partsAt`.
+//
+// And the private parts of areas (D-27): `folderParts` the same way, with
+// `folderPartsRead`. Where spaces are known not to work here, the store keeps
+// the parts it holds (an area can then say its private trackers aren't
+// available here, and an edit there never touches its part); where they work
+// but there is no personal space, no part can exist, so the parts read as
+// none, read whole.
 const SPACE_TRACKER_COLLECTIONS = svc.TRACKER_SUBSTRATES.map((s) => svc.TRACKER_COLLECTIONS[s])
+// What the store holds of a list in any space (the held records of a failed read).
+const heldInSpaces = (list) => (list || []).filter((r) => spaceOf(r))
 async function mergeSpaceData(base, read = null) {
   const spaceState = getSpaceState()
   // Not known yet whether spaces work (the probe is still out, or got no
@@ -713,9 +843,14 @@ async function mergeSpaceData(base, read = null) {
   // the probe settles and reloads.
   const unknown = spaceState.status === 'idle' || spaceState.status === 'checking' || (!spaceState.supported && spaceState.reason == null)
   if (unknown) return withHeldSpaceRecords(base)
-  if (!spaceState.supported) return base
+  const heldFolderParts = () => [...(base.folderParts || []), ...heldInSpaces(state.folderParts)]
+  if (!spaceState.supported) return { ...base, folderParts: heldFolderParts() }
   const uris = allSpaceUris()
-  if (!uris.length) return base
+  // Spaces work and none of them is this account's personal space: no area
+  // part can exist, unless the listing failed (then it proves nothing, and
+  // the parts held stay).
+  const noPersonal = !uris.some((u) => isPersonalSpaceUri(u, did))
+  if (!uris.length) return spaceState.error ? { ...base, folderParts: heldFolderParts() } : { ...base, folderPartsRead: true }
 
   let bundles = []
   try {
@@ -724,7 +859,7 @@ async function mergeSpaceData(base, read = null) {
   } catch {
     const streak = (_spaceFailStreak.get('*') || 0) + 1
     _spaceFailStreak.set('*', streak)
-    if (streak >= SPACE_FAIL_LIMIT) return { ...base, partial: false }
+    if (streak >= SPACE_FAIL_LIMIT) return { ...base, folderParts: heldFolderParts(), partial: false }
     return { ...withHeldSpaceRecords(base), partial: true }
   }
 
@@ -733,16 +868,29 @@ async function mergeSpaceData(base, read = null) {
   const challenges = [...base.challenges]
   const participations = [...base.participations]
   const entriesByTracker = { ...base.entriesByTracker }
+  const entryParts = [...(base.entryParts || [])]
+  const folderParts = [...(base.folderParts || [])]
   const C = svc.TRACKER_COLLECTIONS
   let partial = false
+  let partsRead = false
+  let folderPartsRead = false
   for (const b of bundles) {
     const failed = new Set(b.failed || [])
-    const streak = failed.size ? (_spaceFailStreak.get(b.space) || 0) + 1 : 0
+    // The private parts' reads (D-26, and an area's, D-27) stand apart from
+    // the space's streak: a part read that keeps failing (a declaration not
+    // yet republished, a grant from before the collection) must never turn a
+    // one-off tracker, entry or folder failure into an accepted absence
+    // (architecture rule 9). A failed part read holds the parts the store has
+    // until one succeeds; it never marks the load partial and never stamps
+    // `partsAt` (or `folderPartsAt`).
+    const partCols = [C.entryPart, C.folderPart].filter((c) => failed.has(c))
+    const counted = failed.size - partCols.length
+    const streak = counted ? (_spaceFailStreak.get(b.space) || 0) + 1 : 0
     if (streak) _spaceFailStreak.set(b.space, streak)
     else _spaceFailStreak.delete(b.space)
     // Failing for SPACE_FAIL_LIMIT loads in a row: take the space as it read.
     const accepted = streak >= SPACE_FAIL_LIMIT
-    const holding = accepted ? new Set() : failed
+    const holding = accepted ? new Set(partCols) : failed
     // What the store holds in this space for a collection whose read failed.
     const held = (list, collectionOf) => (list || []).filter((r) => spaceOf(r) === b.space && holding.has(collectionOf(r)))
     read?.set(b.space, new Set(SPACE_TRACKER_COLLECTIONS.filter((c) => !failed.has(c))))
@@ -751,6 +899,10 @@ async function mergeSpaceData(base, read = null) {
     folders.push(...b.folders, ...held(state.folders, () => C.folder))
     challenges.push(...b.challenges, ...held(state.challenges, () => C.challenge))
     participations.push(...b.participations, ...held(state.participations, () => C.challengeParticipant))
+    entryParts.push(...(b.parts || []), ...held(state.entryParts, () => C.entryPart))
+    if (!failed.has(C.entryPart) && isPersonalSpaceUri(b.space, did)) partsRead = true
+    folderParts.push(...(b.folderParts || []), ...held(state.folderParts, () => C.folderPart))
+    if (!failed.has(C.folderPart) && isPersonalSpaceUri(b.space, did)) folderPartsRead = true
     if (holding.has(C.entry)) {
       for (const [uri, entries] of Object.entries(state.entriesByTracker)) {
         if (spaceOfUri(uri) === b.space) entriesByTracker[uri] = entries
@@ -762,7 +914,11 @@ async function mergeSpaceData(base, read = null) {
   }
   // Same ordering rule as loadAllTrackers, applied to the union.
   trackers.sort(byNewest)
-  return { trackers, entriesByTracker, folders, challenges, participations, partial }
+  if (noPersonal) {
+    if (spaceState.error) folderParts.push(...heldInSpaces(state.folderParts))
+    else folderPartsRead = true
+  }
+  return { trackers, entriesByTracker, folders, challenges, participations, entryParts, folderParts, partial, partsRead, folderPartsRead }
 }
 
 // A public-repo load plus the space records already in the store.
@@ -778,6 +934,60 @@ function withHeldSpaceRecords(base) {
     folders: [...base.folders, ...held(state.folders)],
     challenges: [...base.challenges, ...held(state.challenges)],
     participations: [...base.participations, ...held(state.participations)],
+    entryParts: [...(base.entryParts || []), ...held(state.entryParts)],
+    folderParts: [...(base.folderParts || []), ...held(state.folderParts)],
+  }
+}
+
+// The parts (D-26) whose tracker this account no longer has: well-formed
+// parts of its own, in its personal space, naming one of its own forms that
+// `trackers` (a whole load's, the outbox's writes over it) doesn't hold. A
+// part of a tracker that exists but whose entry is gone is not one of them:
+// that entry may still be on its way from another device's outbox, or come
+// back with an Undo there, so it is kept, never joined and never deleted.
+function partsOfGoneTrackers(parts, trackers) {
+  if (!did || !Array.isArray(parts) || !parts.length) return []
+  const have = new Set((trackers || []).map((t) => t?.uri).filter(Boolean))
+  return parts.filter((p) => {
+    if (!isPartRow(p, { did }) || !isPersonalSpaceUri(spaceOf(p), did)) return false
+    const t = p.value.tracker
+    const rkey = rkeyOfUri(t)
+    return !!rkey && t === svc.buildAtUri(did, C_.dataset, rkey) && !have.has(t)
+  })
+}
+// Delete parts of gone trackers through the outbox, one bulk write per
+// space, each part once a session (a delete the host turns down is dropped
+// quietly, and asking again on every load would only ask again).
+const _partsSwept = new Set()
+async function deleteParts(parts) {
+  const bySpace = new Map()
+  for (const p of parts) {
+    const sp = spaceOf(p)
+    const rkey = partRkey(p)
+    if (!rkey || !isPersonalSpaceUri(sp, did)) continue
+    const key = outbox.opKey(did, C_.entryPart, rkey, sp)
+    if (_partsSwept.has(key)) continue
+    _partsSwept.add(key)
+    if (!bySpace.has(sp)) bySpace.set(sp, [])
+    bySpace.get(sp).push(rkey)
+  }
+  for (const [sp, rkeys] of bySpace) await enqueueDeletes(C_.entryPart, rkeys, sp)
+}
+// Delete the parts of areas whose folder is gone (D-27, utils/areas.js
+// #partsOfGoneFolders after a whole load), each in its own space through the
+// outbox, each once a session, as deleteParts does for rows. Never
+// deleteParts, partRowFor or partRecordUri: those are a row's part's.
+const _folderPartsSwept = new Set()
+const _areasDeletedHere = new Set() // rkeys of areas deleted in this session (their Undo may still come)
+async function deleteFolderParts(parts) {
+  for (const p of parts) {
+    const sp = spaceOf(p)
+    const rkey = partRkey(p)
+    if (!rkey || !isPersonalSpaceUri(sp, did)) continue
+    const key = outbox.opKey(did, C_.folderPart, rkey, sp)
+    if (_folderPartsSwept.has(key)) continue
+    _folderPartsSwept.add(key)
+    await enqueueDelete(C_.folderPart, rkey, sp)
   }
 }
 
@@ -958,6 +1168,7 @@ export function fetchSampleFields(collection) {
 // would throw away every change made since the session lapsed. Any other 401
 // is about the record (a space write the PDS refuses a removed member, say),
 // like a 403: retrying it would hold every op queued behind it forever.
+const notImplemented = (e) => e?.status === 501 || e?.error === 'MethodNotImplemented' || e?.code === 'MethodNotImplemented'
 function retryable(e) {
   if (!isOnline()) return true
   if (!e) return true
@@ -1098,6 +1309,269 @@ export function flush() {
   return p
 }
 
+// The order a pass sends its ops in: the outbox's (by `ts`), except that a
+// private part (D-26, D-27) never goes ahead of the public write it follows,
+// whatever queued it and however old its op is. A row's part
+// (to.atpota.tracker.entryPart, put or delete) follows every queued op on its
+// public entry (the same rkey, no space) and, for a put, on the tracker
+// record it names; an area's part (to.atpota.tracker.folderPart) follows
+// every queued op on its folder (the same rkey, no space). Everything else
+// keeps its place (a stable reorder: a part waiting on a later op goes just
+// after it, parts waiting on the same op in their own order). The drain
+// stops at a retried failure, so a part is never sent while the write it
+// follows is unsent, and a refused one decides its parts (partDecision).
+const AT_URI_RE = /^at:\/\/([^/]+)\/([^/]+)\/([^/]+)$/
+function partFollows(op) {
+  if (op.collection === C_.folderPart) return [outbox.opKey(op.did, C_.folder, op.rkey)]
+  if (op.collection !== C_.entryPart) return []
+  const keys = [outbox.opKey(op.did, C_.entry, op.rkey)]
+  const t = op.type === 'put' && typeof op.record?.tracker === 'string' ? AT_URI_RE.exec(op.record.tracker) : null
+  if (t && t[1] === op.did && TRACKER_RECORD_COLLECTIONS.has(t[2])) keys.push(outbox.opKey(op.did, t[2], t[3]))
+  return keys
+}
+function drainOrder(ops) {
+  const at = new Map(ops.map((op, i) => [op.key, i]))
+  const waiting = new Map() // index of the last op a part follows -> the parts held for it
+  const out = []
+  ops.forEach((op, i) => {
+    const last = Math.max(-1, ...partFollows(op).map((k) => at.get(k) ?? -1))
+    if (last > i) {
+      if (!waiting.has(last)) waiting.set(last, [])
+      waiting.get(last).push(op)
+      return
+    }
+    out.push(op)
+    if (waiting.has(i)) out.push(...waiting.get(i))
+  })
+  return out
+}
+// ---- a refused write and its private parts (D-26, D-27) ----
+// The rule is never to lose a private value; a stale part (an old value
+// kept beside the entry the host has) or an orphan (a part whose entry
+// never landed) is the accepted cost.
+//
+// A part op (a row's to.atpota.tracker.entryPart, an area's
+// to.atpota.tracker.folderPart, put or delete) carries `versions`, oldest
+// first, each { tag, type, record? }: what the part was to be beside each
+// public write it rode with. The op's own type and record are its newest
+// version. A version's `tag` is the `since` of the entry (or folder) op
+// queued WITH it, in the same outbox transaction (stampOps): never one it
+// inherits from the part op it replaces, whose versions it keeps. Tag 0
+// rides with nothing that can be refused: a part written alone (an area's
+// order, a sweep's delete), or the part the host had when the op was
+// first queued (`host: true`, the writer's `base`: none for a new row).
+//
+// When the server refuses an entry or folder op for good (`since` s) and no
+// newer write of it is queued, its live part op is decided (partDecision):
+// the versions tagged at or after s rode with refused writes and go, and so
+// do those of a write this tab saw refused while a newer one was queued
+// (_refusedSince). Of what remains, the newest version whose write this tab
+// saw land (_landed), or tagged 0, is what the host's part should be beside
+// the host's entry. A version after it rode with a write whose answer this
+// tab never saw (a retried failure, or a write from before a reload): it
+// may have landed or not, so the part sent keeps every value either way,
+// the known version's fields with each later put's over them (mergePart),
+// a later delete skipped. Sending what the host already has is no write.
+//
+// What this can't see: a second tab on the same outbox whose pass took an
+// op this page queued, whenever that pass ran (its sends aren't in this
+// page's _sent, _tried or _ambiguous, nor under this tab's lock). An op this page didn't queue (after a relaunch or a
+// sign-out) or whose request got no answer counts as possibly landed
+// (mayHaveLanded), so its refusal never takes the versions riding with it.
+const PARENT_OF_PART = { [C_.entryPart]: C_.entry, [C_.folderPart]: C_.folder }
+const partCollectionOf = (op) => (op.space ? null : op.collection === C_.entry ? C_.entryPart : op.collection === C_.folder ? C_.folderPart : null)
+const personalSpaceOf = (d) => buildSpaceUri(d, SPACE_TYPES.personal, 'self')
+function partOpsOf(op, ops) {
+  const part = partCollectionOf(op)
+  if (!part) return []
+  return ops.filter((o) => o.collection === part && o.did === op.did && o.rkey === op.rkey && isPersonalSpaceUri(o.space, o.did))
+}
+const sinceOf = (op) => op.since ?? op.ts ?? 0
+// A write's knowledge key: its entry (or folder) op key and its since.
+const tagKey = (parentKey, tag) => `${parentKey}#${tag}`
+const _landed = new Set() // tagKeys of entry and folder writes this tab saw land
+const _refusedSince = new Set() // tagKeys of writes this tab saw refused for good
+// A part op's versions; an op queued before versions existed reads as one
+// version tagged with its since (or ts).
+function versionsOf(op) {
+  if (Array.isArray(op?.versions) && op.versions.length) return op.versions
+  return [versionOf(op?.since ?? op?.ts ?? 0, op)]
+}
+const versionOf = (tag, { type, record }, extra = {}) => ({ tag, type, ...(type === 'put' ? { record } : {}), ...extra })
+const hostVersion = (base) => (base ? versionOf(0, { type: 'put', record: base }, { host: true }) : versionOf(0, { type: 'delete' }, { host: true }))
+// What a write's status is, as this tab knows it.
+function tagStatus(parentKey, tag) {
+  if (!tag) return 'known'
+  const k = tagKey(parentKey, tag)
+  if (_landed.has(k)) return 'known'
+  return _refusedSince.has(k) ? 'refused' : 'unsure'
+}
+// Versions a refusal can never need: those of a refused write, those before
+// the newest one known (tagged 0 or landed), and an older one of a write
+// that has a newer one (an edit coalesced before that write was sent).
+function pruneVersions(versions, parentKey) {
+  let list = versions.filter((v) => tagStatus(parentKey, v.tag) !== 'refused')
+  for (let i = list.length - 1; i >= 0; i--) {
+    if (tagStatus(parentKey, list[i].tag) === 'known') {
+      list = list.slice(i)
+      break
+    }
+  }
+  const seen = new Set()
+  const out = []
+  for (let i = list.length - 1; i >= 0; i--) {
+    const tag = list[i].tag || 0
+    if (tag && seen.has(tag)) continue
+    seen.add(tag)
+    out.unshift(list[i])
+  }
+  return out
+}
+// Two part records as one that loses neither's values: the newer's, with
+// the older's fields (an area's members) it doesn't name after its own.
+function mergePart(collection, older, newer) {
+  if (!older) return newer
+  if (!newer) return older
+  if (collection === C_.folderPart) {
+    const members = Array.isArray(newer.members) ? newer.members : []
+    const rest = (Array.isArray(older.members) ? older.members : []).filter((u) => !members.includes(u))
+    return { ...older, ...newer, members: [...members, ...rest] }
+  }
+  const fields = Array.isArray(newer.fields) ? newer.fields : []
+  const keys = new Set(fields.map((f) => f?.key))
+  const rest = (Array.isArray(older.fields) ? older.fields : []).filter((f) => !keys.has(f?.key))
+  const out = { ...older, ...newer, fields: [...fields, ...rest] }
+  if (newer.route === undefined && older.route !== undefined) out.route = older.route
+  return out
+}
+const sameRecord = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
+/**
+ * What a refused write (`since`) leaves of a part op's `versions`: null when
+ * nothing is to be sent (the host's part stays as it is), else the { type,
+ * record } to send. `status(tag)` is 'known' (tagged 0, or its write
+ * landed), 'refused' or 'unsure' (tagStatus).
+ */
+function partDecision(versions, since, status, collection = C_.entryPart) {
+  const left = (versions || []).filter((v) => (v.tag || 0) < since && status(v.tag || 0) !== 'refused')
+  let k = -1
+  for (let i = left.length - 1; i >= 0; i--) {
+    if (status(left[i].tag || 0) === 'known') {
+      k = i
+      break
+    }
+  }
+  const known = k >= 0 ? left[k] : null
+  let record = known?.type === 'put' ? known.record : null
+  let merged = false
+  for (const v of left.slice(k + 1)) {
+    if (v.type !== 'put' || !v.record) continue
+    record = mergePart(collection, record, v.record)
+    merged = true
+  }
+  if (!merged) return known && !known.host ? { type: known.type, ...(known.type === 'put' ? { record: known.record } : {}) } : null
+  if (known?.host && known.type === 'put' && sameRecord(record, known.record)) return null
+  return { type: 'put', record }
+}
+// The live part op `live` after `op` (its entry or folder write) was
+// refused: undefined to leave it as it is, null to delete it, else the op
+// to put in its place (its one version the decision, tagged 0, so a later
+// refusal keeps it).
+function refusedPartOp(live, op) {
+  const versions = versionsOf(live)
+  const status = (tag) => tagStatus(op.key, tag)
+  const since = sinceOf(op) + (mayHaveLanded(op) ? 1 : 0)
+  const target = partDecision(versions, since, status, live.collection)
+  const removed = versions.some((v) => (v.tag || 0) >= since || status(v.tag || 0) === 'refused')
+  if (!target) return null
+  if (!removed && target.type === live.type && (target.type === 'delete' || sameRecord(target.record, live.record))) return undefined
+  const next = { ...live, id: newOpId(), type: target.type, versions: [versionOf(0, target)] }
+  if (target.type === 'put') next.record = target.record
+  else delete next.record
+  return next
+}
+// Parts a refusal decided (their op dropped or rewritten): until a load
+// reads the parts again, the part this device holds for that rkey isn't one
+// on its way to the host, so an edit that leaves it as it is still sends it.
+const _partsDecidedAway = new Set() // `${part collection}::${rkey}`
+// A refusal's decision rewrote a part op to `record`: the part this device
+// holds (and joins) is that record, not the optimistic one it held.
+function holdSentPart(live, record) {
+  const rkey = live.rkey
+  const space = live.space
+  if (live.collection === C_.entryPart) {
+    const row = partRowFor(space, rkey, record)
+    const entriesByTracker = {}
+    for (const [uri, list] of Object.entries(state.entriesByTracker || {})) {
+      entriesByTracker[uri] = list.some((e) => e?.rkey === rkey) ? list.map((e) => (e?.rkey === rkey ? joinPart(e, row, currentTracker(uri)) : e)) : list
+    }
+    set({ entryParts: withPartRow(state.entryParts, row), entriesByTracker })
+  } else if (live.collection === C_.folderPart) {
+    const folder = (state.folders || []).find((f) => folderRkeyOf(f) === rkey)
+    if (folder) set({ folderParts: withPartRow(state.folderParts, { uri: folderPartUri(space, folder.uri), cid: null, rkey, space, value: record }) })
+  }
+  persist()
+}
+// A refusal's decision dropped a row's part op: the host keeps the part it
+// had, so the part this device holds for that rkey (the refused write's) is
+// no longer one on its way there, and it leaves the parts list. The row
+// painted now is still the refused write's, its part joined, so an edit
+// before the reload sends both (_partsDecidedAway); the reload joins the
+// host's entry with the host's part, or, while the parts can't be read,
+// with none (partsAt is cleared: nothing moves a private value until a
+// whole read), never with the refused write's part, which may lack a value
+// that write moved into its entry; a load that couldn't read the parts
+// leaves it out too, even one whose reads came back before the decision
+// (_partsDropped, until a part op of that rkey is queued or the parts are
+// read whole). An area's part stays held: its page reads only that copy
+// (holdSentPart covers a rewritten one).
+const _partsDropped = new Set() // rkeys of rows whose part op a refusal dropped, no part op queued since
+function unholdDroppedPart(live) {
+  if (live.collection !== C_.entryPart) return
+  _partsDropped.add(live.rkey)
+  if (!(state.entryParts || []).some((p) => isPartOf(p, live.rkey, live.space))) return
+  set({ entryParts: withoutPartRow(state.entryParts, live.rkey, live.space) })
+  persist()
+}
+// Under the outbox lock: decide `op`'s parts, then delete `op`, with
+// nothing returning between (a run stopped part-way leaves `op` queued: it
+// is sent again, refused again and decided again, which changes nothing
+// already decided). → null when the account changed before anything was
+// written; { superseded } when a newer write of the record is queued (its
+// parts are left for the pass after it); else { live, next } (refusedPartOp).
+async function decideRefused(op, gen) {
+  const coll = partCollectionOf(op)
+  const live = coll ? await outbox.getOp(outbox.opKey(op.did, coll, op.rkey, personalSpaceOf(op.did))) : null
+  if (gen !== sessionGen) return null
+  let decided = { live: null, next: undefined }
+  if (live && isPersonalSpaceUri(live.space, live.did)) {
+    const cur = await outbox.getOp(op.key)
+    if (gen !== sessionGen) return null
+    if (cur && cur.id !== op.id) return { superseded: true }
+    const next = refusedPartOp(live, op)
+    if (next === null) await outbox.deleteOpIf(live.key, live)
+    else if (next) await outbox.addOp(next)
+    decided = { live, next }
+  }
+  await outbox.deleteOpIf(op.key, op)
+  return decided
+}
+
+// One outbox lock per tab: an enqueue's read of what is queued and its
+// write, a pass's snapshot (and the ops it marks taken), and a refusal's
+// decision each run whole, never interleaved, so no pass takes an op
+// between the read that stamped a write and the write, and no edit lands
+// between a decision's read and its write. Another tab draining the same
+// outbox isn't covered.
+let _outboxLock = Promise.resolve()
+function underOutboxLock(fn) {
+  const run = _outboxLock.then(() => fn())
+  _outboxLock = run.then(
+    () => {},
+    () => {},
+  )
+  return run
+}
+
 async function _drainOutbox() {
   if (!isOnline()) {
     setSync({ online: false })
@@ -1105,7 +1579,14 @@ async function _drainOutbox() {
   }
   // The account this drain is for: a sign-out mid-drain stops it.
   const gen = sessionGen
-  const ops = await outbox.getOps(did)
+  // This pass sends what it read, even an op an edit replaces meanwhile, so
+  // an entry or folder write queued from now on over one of these may land
+  // behind it: it starts its own `since` (sinceFor).
+  const ops = await underOutboxLock(async () => {
+    const list = drainOrder(await outbox.getOps(did))
+    if (gen === sessionGen) for (const op of list) if (SENT_MARKED.has(op.collection)) _sent.set(op.key, op.id)
+    return list
+  })
   if (gen !== sessionGen) return
   setSync({ pending: ops.length, syncing: ops.length > 0, online: true })
   let reload = false
@@ -1118,11 +1599,17 @@ async function _drainOutbox() {
   const settle = () => {
     const said = dropped.filter((uri) => !uri || !_claimed.has(uri))
     sayDropped(said.length, said.filter(Boolean))
-    if (leaked) pushToast('A change that would have made private space data public wasn’t saved.', 'error')
+    if (leaked) pushToast(PRIVATE_LEAK_WORDS, 'error')
     if (reload) load()
   }
-  for (const op of ops) {
+  // The part ops this pass won't send: dropped or rewritten by a refused
+  // write's decision, or held for a later pass behind a newer write of
+  // their entry or folder.
+  const skip = new Set()
+  for (let i = 0; i < ops.length; i++) {
+    const op = ops[i]
     if (gen !== sessionGen) return
+    if (skip.has(op)) continue
     // The leak rule's backstop: every writer refuses to put a space URI in a
     // public record, but an op queued before one of them learned to (the
     // outbox outlives a deploy), or a writer that forgot, would publish the
@@ -1134,6 +1621,22 @@ async function _drainOutbox() {
       reload = leaked = true
       continue
     }
+    // A row's private part (D-26) only ever goes to the account's personal
+    // space: one queued without it (enqueuePut refuses that, so only an op
+    // from a writer that forgot) would put private values in the public repo.
+    // Dropped, never sent.
+    // An area's part (D-27) the same: it names the trackers kept there.
+    if ((op.collection === C_.entryPart || op.collection === C_.folderPart) && !isPersonalSpaceUri(op.space, op.did)) {
+      await outbox.deleteOpIf(op.key, op).catch(() => {})
+      journalFlushed(op, true)
+      reload = true
+      if (op.type === 'put') leaked = true
+      continue
+    }
+    // An entry or folder write whose request leaves may land whatever its
+    // answer: it stays taken (_tried), so an edit over it starts its own
+    // `since`, even after a pass stops before it is sent again.
+    if (SENT_MARKED.has(op.collection)) _tried.set(op.key, op.id)
     try {
       // An op carrying a `space` is a write into a permissioned repo (atproto
       // Spaces): same CRUD, a different namespace, and one extra `space` arg.
@@ -1155,6 +1658,9 @@ async function _drainOutbox() {
       } else {
         await agent.com.atproto.repo.deleteRecord({ repo: did, collection: op.collection, rkey: op.rkey })
       }
+      // The host has this write: a refusal later decides its parts' versions
+      // by it (partDecision).
+      if (partCollectionOf(op)) _landed.add(tagKey(op.key, sinceOf(op)))
       // Only if it's still this op: an edit made while the write was in flight
       // replaced it under the same key and must stay queued.
       await outbox.deleteOpIf(op.key, op)
@@ -1164,12 +1670,73 @@ async function _drainOutbox() {
       setSync({ pending: await outbox.countOps(did) })
     } catch (e) {
       if (gen !== sessionGen) return
-      if (retryable(e)) {
+      // The pass stops here, this op and the rest left queued. The ops after
+      // `from` weren't sent by this pass: one no pass has sent may still be
+      // carried by an edit queued from now on (sinceFor). This one, sent,
+      // stays taken: a retried failure (a 5xx, a timeout, a lost answer)
+      // may have landed.
+      const stop = (from) => {
+        for (const o of ops.slice(from)) if (_sent.get(o.key) === o.id) _sent.delete(o.key)
         setSync({ online: isOnline(), syncing: false })
         settle()
+      }
+      // A host that doesn't implement spaces answers a space write with a
+      // 501 (or MethodNotImplemented), which no retry will change: holding
+      // it would hold every op queued behind it, so it is dropped like a 4xx.
+      if (retryable(e) && !(op.space && notImplemented(e))) {
+        if (SENT_MARKED.has(op.collection)) _ambiguous.add(op.id)
+        stop(i + 1)
         return // leave this and the rest queued; we'll retry on reconnect
       }
-      await outbox.deleteOpIf(op.key, op) // permanent: drop
+      // Permanent: dropped. This answer refused a public entry (or folder)
+      // op, but the op may still have landed before it (mayHaveLanded: an
+      // earlier attempt whose answer never came, or a send from before this
+      // page queued it). Only when it can't have is its write noted as
+      // refused (_refusedSince); one that may have landed keeps the part
+      // versions that rode with it (refusedPartOp). Its parts are decided
+      // first, under the outbox lock, from the live part op (decideRefused,
+      // partDecision), and only then is the refused op deleted, with nothing
+      // returning between. A run stopped part-way (a sign-out, a closed tab)
+      // leaves it queued, to be sent again, refused again and decided
+      // again. While a newer write of that record is queued (it replaced
+      // this one in flight), its parts are neither sent nor changed here:
+      // the next pass sends them after that write, whose landing or refusal
+      // decides them. An outbox that can't be read or written stops the
+      // pass the same way. The parts this device holds may now differ from
+      // the host's, so partsAt (folderPartsAt for a folder) is cleared:
+      // nothing writes a part from them until a whole read. A decision that
+      // drops or rewrites the part op marks its rkey (_partsDecidedAway: an
+      // edit leaving that part as it was still queues it, until a load reads
+      // the parts), one that rewrites it to a put holds that record as the
+      // store's part (holdSentPart), and one that drops a row's lets go of
+      // the part held for it (unholdDroppedPart).
+      if (partCollectionOf(op) && !mayHaveLanded(op)) _refusedSince.add(tagKey(op.key, sinceOf(op)))
+      if (partCollectionOf(op)) set(op.collection === C_.folder ? { folderPartsAt: null } : { partsAt: null })
+      let decided = null
+      try {
+        decided = await underOutboxLock(() => decideRefused(op, gen))
+      } catch {
+        if (gen !== sessionGen) return
+        stop(i)
+        return
+      }
+      if (!decided || gen !== sessionGen) return
+      const parts = partOpsOf(op, ops).filter((p) => !skip.has(p))
+      if (decided.superseded) parts.forEach((p) => skip.add(p))
+      else if (decided.live && decided.next !== undefined) {
+        reload = true
+        _partsDecidedAway.add(`${decided.live.collection}::${decided.live.rkey}`)
+        if (decided.next?.type === 'put') holdSentPart(decided.live, decided.next.record)
+        else if (decided.next === null) unholdDroppedPart(decided.live)
+        if (decided.next === null) {
+          parts.forEach((p) => skip.add(p))
+          journalFlushed(decided.live, true)
+        } else {
+          // The decision goes in this pass, in the part op's place.
+          journalWrite(decided.next)
+          for (let j = i + 1; j < ops.length; j++) if (ops[j].key === decided.next.key && !skip.has(ops[j])) ops[j] = decided.next
+        }
+      }
       journalFlushed(op, true)
       if (op.type === 'put') {
         reload = true
@@ -1200,6 +1767,90 @@ async function bumpPending() {
 let _opSeq = 0
 const newOpId = () => `${Date.now().toString(36)}-${(++_opSeq).toString(36)}-${Math.random().toString(36).slice(2, 8)}`
 
+// `since` (D-26, D-27): which writes a refused entry or folder op stands
+// for. Such an op carries the stamp of the oldest write it stands for that
+// no pass has sent: its own, or, when it replaces an op still queued under
+// its key that no pass in this tab has taken (the outbox coalesces, last
+// write wins), the one that op carried. It is stored with the op (the
+// outbox keeps whole ops), so it outlives a reload. A write's own stamp is
+// its `ts`, made strictly later than the last one stamped here (an entry
+// and the next edit can share a millisecond), so stamps keep the order the
+// writes were queued in.
+//
+// An op replacing one a pass has taken starts its own: the pass's snapshot
+// (`_sent`, from the moment it reads the outbox, since it sends what it
+// read even when an edit replaces it meanwhile), and every op whose request
+// has left (`_tried`, kept until sign-out: a retried failure, a 5xx, a
+// timeout or a lost answer, may have landed). Were it to carry the old one's, its
+// refusal would take part versions that rode with a write that may be on
+// the host. Both know this tab's passes only; an op another tab's pass took
+// still reads as unsent, while one this page didn't queue (`_queuedHere`)
+// is counted as possibly sent.
+//
+// A part op carries `versions` instead (see partDecision), tagged here
+// with the `since` of the entry or folder op in the same enqueue.
+const PARENT_COLLECTIONS = new Set([C_.entry, C_.folder])
+const SENT_MARKED = PARENT_COLLECTIONS
+const _sent = new Map() // op key -> the id of the op of that key a drain pass last took
+const _tried = new Map() // op key -> the id of the op of that key whose request last left (kept until sign-out)
+const _queuedHere = new Set() // ids of entry and folder ops this page queued
+const _ambiguous = new Set() // ids of entry and folder ops whose request left and got no answer (a retried failure)
+const mayHaveLanded = (op) => _ambiguous.has(op.id) || !_queuedHere.has(op.id)
+let _lastSince = 0
+const ownSince = (op) => (_lastSince = Math.max(op.ts || 0, _lastSince + 1))
+function sinceFor(op, prev) {
+  if (!prev || prev.did !== op.did) return ownSince(op)
+  if (_sent.get(op.key) === prev.id || _tried.get(op.key) === prev.id || !_queuedHere.has(prev.id)) return ownSince(op)
+  return sinceOf(prev)
+}
+const isPartOp = (op) => op.collection === C_.entryPart || op.collection === C_.folderPart
+const stamped = (op) => isPartOp(op) || (PARENT_COLLECTIONS.has(op.collection) && !op.space)
+// Stamp each op of an enqueue from the ops queued now (`queued`, by key):
+// an entry or folder op its `since`; a part op its versions, the ones of
+// the part op it replaces (or, for the first, the writer's `base`: the part
+// the host has, null for none) and its own, tagged with the `since` of the
+// entry or folder op of its rkey in `list` (0 when there is none: it rides
+// alone). Ops later in `list` that share a key carry the earlier one's.
+function stampOps(list, queued) {
+  const parents = new Map()
+  for (const op of list) {
+    if (!PARENT_COLLECTIONS.has(op.collection) || op.space) continue
+    op.since = sinceFor(op, queued.get(op.key) || null)
+    _queuedHere.add(op.id)
+    queued.set(op.key, op)
+    parents.set(op.key, op)
+  }
+  for (const op of list) {
+    if (!isPartOp(op)) continue
+    if (op.collection === C_.entryPart) _partsDropped.delete(op.rkey)
+    const parentKey = outbox.opKey(op.did, PARENT_OF_PART[op.collection], op.rkey)
+    const parent = parents.get(parentKey) || null
+    const prev = queued.get(op.key)
+    const older = prev && prev.did === op.did ? versionsOf(prev) : op.base !== undefined ? [hostVersion(op.base)] : []
+    op.versions = pruneVersions([...older, versionOf(parent ? sinceOf(parent) : 0, op)], parentKey)
+    delete op.base
+    queued.set(op.key, op)
+  }
+}
+// Queue `list` in ONE outbox transaction, stamped (stampOps) from one read
+// of what is queued, both under the outbox lock: a pass sees all of it or
+// none, and none of it is stamped from a queue a pass changed meanwhile. A
+// read that fails queues nothing (a part op stamped blind would drop the
+// versions of the one it replaces).
+function addStamped(list) {
+  if (!list.some(stamped)) return list.length === 1 ? outbox.addOp(list[0]) : outbox.addOps(list)
+  return underOutboxLock(async () => {
+    let queued
+    if (list.length === 1) {
+      const prev = await outbox.getOp(list[0].key)
+      queued = new Map(prev ? [[prev.key, prev]] : [])
+    } else queued = new Map((await outbox.getOps(did)).map((o) => [o.key, o]))
+    stampOps(list, queued)
+    if (list.length === 1) await outbox.addOp(list[0])
+    else await outbox.addOps(list)
+  })
+}
+
 async function enqueue(op) {
   if (!op.did) return // signed out (resetTrackers): no account to queue it for
   if (!op.id) op.id = newOpId()
@@ -1207,7 +1858,7 @@ async function enqueue(op) {
   // stored still keeps it.
   journalWrite(op)
   try {
-    await outbox.addOp(op)
+    await addStamped([op])
   } catch {
     journalForget(op)
     pushToast('Couldn’t queue an offline change.', 'error')
@@ -1251,7 +1902,7 @@ export function canReference(dest, uri) {
 
 // The one-line reasons a write is refused under the leak rule.
 const LEAK_REFUSED = {
-  folder: 'A tracker in a private space can only be in a folder in the same space.',
+  folder: 'A tracker in a group’s space can’t be in an area.',
   widget: 'Trackers in a private space can’t be added to a dashboard yet.',
   milestone: 'A project can only link to a private tracker kept in the same space.',
   challenge: 'Only a tracker kept in the same place as the challenge can join it.',
@@ -1285,20 +1936,127 @@ function inferSpace(collection, record) {
 // `space` is optional on all three: pass an atproto Spaces URI to write into a
 // permissioned repo instead of the public one. It rides the op so the drain can
 // pick the namespace, and it is part of the coalescing key.
-const enqueuePut = (collection, rkey, record, space = null) => {
+//
+// The private-field backstops (D-26), at enqueue so nothing is ever queued:
+// a part goes only where its writer names, the personal space (inferSpace
+// finds none: a part names only public records); and a public form row never
+// carries a value for a private column unless that value was already in the
+// row's stored public entry (`prior`, its fields before this write: resplitRow
+// keeps an old value where it was when the part can't be written). A writer
+// that passes no `prior` gets no exception. The form-row writers ask it
+// first (refusesPublicRow), before they change state, so a refusal never
+// leaves its record behind as the row a later write is measured against.
+//
+// `after` (a row's private part, queued just after its entry) stamps the op
+// a millisecond later, so the outbox's own order (by `ts`, then by key: a
+// space key sorts before a public one) already has the entry first. The
+// drain enforces that order itself whatever the stamps say (drainOrder): a
+// part is never sent ahead of the public write it follows.
+//
+// An area's part (D-27) likewise goes only to the personal space, naming the
+// public folder at its own rkey, with its members a list; and a public folder
+// never names a space (its writers split the members first: this is the
+// backstop). A folder written into its space (a group's descriptor) is not a
+// public folder.
+//
+// A workout's route (D-28, P8.6) on a PUBLIC entry passes only while its
+// tracker's routes are Public in effect and the route is a trimmed one
+// (utils/fieldPrivacy.js#refusesEntryRoute), unless it is exactly the route
+// the stored entry already carried (`priorRoute`, storedPublicRoute: an old
+// public route stays where it was when routes went private or off and the
+// row is edited). An unknown tracker refuses a route. A record without
+// `route` passes exactly as it did before routes.
+const enqueuePut = (collection, rkey, record, space = null, { prior, priorRoute, after = false } = {}) => {
   const dest = space || inferSpace(collection, record)
-  return enqueue({ key: outbox.opKey(did, collection, rkey, dest), did, type: 'put', collection, rkey, record, space: dest, ts: Date.now() })
+  if (refusePrivateLeak(collection, record, space, dest, prior, rkey, priorRoute)) return Promise.resolve()
+  return enqueue({ key: outbox.opKey(did, collection, rkey, dest), did, type: 'put', collection, rkey, record, space: dest, ts: Date.now() + (after ? 1 : 0) })
+}
+const PRIVATE_LEAK_WORDS = 'A change that would have made private space data public wasn’t saved.'
+function refusePrivateLeak(collection, record, space, dest, prior, rkey = null, priorRoute = null) {
+  const refused =
+    collection === C_.entryPart
+      ? !isPersonalSpaceUri(space, did)
+      : collection === C_.folderPart
+        ? !isFolderPartRecordFor(record, space, rkey)
+        : collection === C_.folder
+          ? !dest && namesSpace(record)
+          : collection === C_.entry && !dest && (carriesPrivateValue(record, prior) || carriesRefusedRoute(record, priorRoute))
+  if (refused) pushToast(PRIVATE_LEAK_WORDS, 'error')
+  return refused
+}
+// Does a public entry carry a route it may not (see enqueuePut)?
+function carriesRefusedRoute(record, priorRoute) {
+  if (record?.route === undefined) return false
+  return refusesEntryRoute(currentTracker(record.tracker), record, { prior: priorRoute ?? null })
+}
+// May `record` be put as the area part `rkey` in `space`: this account's
+// personal space, naming its own public folder with the same rkey, its
+// members a list naming nothing kept anywhere but that space?
+function isFolderPartRecordFor(record, space, rkey) {
+  if (!did || !rkey || !isPersonalSpaceUri(space, did)) return false
+  if (record?.folder !== svc.buildAtUri(did, C_.folder, rkey) || !Array.isArray(record?.members)) return false
+  const own = spaceOfUri(space) || space
+  return record.members.every((u) => typeof u === 'string' && (!isSpaceUri(u) || spaceOfUri(u) === own))
+}
+// The same backstop, asked by a form-row writer BEFORE it changes state: a
+// refused write leaves the store's row and the snapshot exactly as they
+// were. Were its record kept, it would become the `prior` a retry (or any
+// later write of that row) is measured against, and that write would pass.
+function refusesPublicRow(record, prior, priorRoute = null) {
+  return refusePrivateLeak(C_.entry, record, null, inferSpace(C_.entry, record), prior, null, priorRoute)
+}
+const sameFieldValue = (a, b) => JSON.stringify(a) === JSON.stringify(b)
+// Does a public form row hold a private column's value its stored entry didn't?
+function carriesPrivateValue(record, prior) {
+  if (record?.trackerKind !== 'dataset' || !Array.isArray(record.fields)) return false
+  const tracker = currentTracker(record.tracker)
+  if (!tracker) return false
+  const keys = new Set(privateFieldKeys(tracker))
+  if (!keys.size) return false
+  const was = Array.isArray(prior) ? prior : []
+  return record.fields.some((fv) => keys.has(fv?.key) && !was.some((p) => sameFieldValue(p, fv)))
 }
 const enqueueDelete = (collection, rkey, space = null) =>
   enqueue({ key: outbox.opKey(did, collection, rkey, space), did, type: 'delete', collection, rkey, space, ts: Date.now() })
-// Bulk variant: one IndexedDB transaction + one pending-count refresh, for
-// cascades (deleting a tracker enqueues an op per entry record).
-async function enqueueDeletes(collection, rkeys, space = null) {
-  if (!rkeys.length || !did) return
-  const ops = rkeys.map((rkey) => ({ key: outbox.opKey(did, collection, rkey, space), id: newOpId(), did, type: 'delete', collection, rkey, space, ts: Date.now() }))
+// One write's ops in ONE outbox transaction (V4, D-26, D-27): a row's
+// entry and its part, an area's folder and its part, an import's rows, a
+// tracker's entries and their parts. A pass sees all of them or none, and
+// each part op is tagged with the `since` of its entry (or folder) op in
+// the batch (stampOps). One pending-count refresh, too (per-op enqueues
+// re-read the whole outbox to count it, so an archive of hundreds of
+// workouts would be quadratic). Each put passes the same backstop as
+// enqueuePut, and a part whose entry (or folder) put it refuses is left
+// out with it; each op is the shape enqueuePut and enqueueDelete queue; an
+// `after` op (a part, put or deleted) is stamped a millisecond later, so
+// the entries come first in the outbox's order too (the drain enforces it:
+// drainOrder); a part item's `base` is the part the host has (null for
+// none), its versions' start when no part op is queued for it.
+async function enqueueBatch(items) {
+  if (!did || !items?.length) return
+  const t = Date.now()
+  const ops = []
+  const refused = new Set()
+  for (const it of items) {
+    const ts = t + (it.after ? 1 : 0)
+    const parent = PARENT_OF_PART[it.collection]
+    if (parent && refused.has(`${parent}::${it.rkey}`)) continue
+    const extra = parent && it.base !== undefined ? { base: it.base } : {}
+    if (it.type === 'delete') {
+      const space = it.space || null
+      ops.push({ key: outbox.opKey(did, it.collection, it.rkey, space), id: newOpId(), did, type: 'delete', collection: it.collection, rkey: it.rkey, space, ts, ...extra })
+      continue
+    }
+    const dest = it.space || inferSpace(it.collection, it.record)
+    if (refusePrivateLeak(it.collection, it.record, it.space || null, dest, it.prior, it.rkey, it.priorRoute)) {
+      refused.add(`${it.collection}::${it.rkey}`)
+      continue
+    }
+    ops.push({ key: outbox.opKey(did, it.collection, it.rkey, dest), id: newOpId(), did, type: 'put', collection: it.collection, rkey: it.rkey, record: it.record, space: dest, ts, ...extra })
+  }
+  if (!ops.length) return
   ops.forEach(journalWrite)
   try {
-    await outbox.addOps(ops)
+    await addStamped(ops)
   } catch {
     ops.forEach(journalForget)
     pushToast('Couldn’t queue an offline change.', 'error')
@@ -1306,6 +2064,246 @@ async function enqueueDeletes(collection, rkeys, space = null) {
   }
   await bumpPending()
   scheduleFlush()
+}
+// Bulk deletes of one collection: one IndexedDB transaction + one
+// pending-count refresh, for cascades and sweeps.
+async function enqueueDeletes(collection, rkeys, space = null) {
+  if (!rkeys.length || !did) return
+  const ops = rkeys.map((rkey) => ({ key: outbox.opKey(did, collection, rkey, space), id: newOpId(), did, type: 'delete', collection, rkey, space, ts: Date.now() }))
+  ops.forEach(journalWrite)
+  try {
+    await addStamped(ops)
+  } catch {
+    ops.forEach(journalForget)
+    pushToast('Couldn’t queue an offline change.', 'error')
+    return
+  }
+  await bumpPending()
+  scheduleFlush()
+}
+
+// ---- private fields (D-26, P8.3) ----
+// A form column may be kept in A private space: a row's values for it never
+// enter the public entry, they go in the row's private PART, a
+// to.atpota.tracker.entryPart in the account's personal space with the
+// entry's rkey (utils/fieldPrivacy.js holds every rule; the store only
+// routes). Every dataset-row writer passes the chokepoints below: a tracker
+// in a space, or a form with no private column and no known part, writes
+// exactly what it always did.
+
+/**
+ * Where a row's private part goes: this account's personal space, or null
+ * where it can't (spaces off on this device, or no personal space yet). The
+ * store never makes the space: the settings' Save and New tracker do.
+ */
+export function privatePartSpace() {
+  if (!did) return null
+  const sp = getSpaceState()
+  if (!sp?.supported) return null
+  const p = parseSpaceUri(sp.personal)
+  if (!p || p.type !== SPACE_TYPES.personal || p.authority !== did || p.collection) return null
+  return isPersonalSpaceUri(p.spaceUri, did) ? p.spaceUri : null
+}
+
+// Spaces are known not to work here, or there is no personal space to hold
+// parts: the parts can't be read on this device. A probe still out, or one
+// that got no answer, is not a "no" (the store holds what it had).
+function partsUnreachable(sp) {
+  if (!sp) return false
+  if (sp.status === 'unsupported') return sp.reason != null
+  return sp.status === 'ready' && !!sp.supported && !sp.personal && !sp.error
+}
+let _partsState = Object.freeze({ read: false, reachable: true })
+/**
+ * What the owner's figures over private columns may assume (D-26, P8.3):
+ * `{ read, reachable }`, the options of utils/fieldPrivacy.js#privatePartsHold
+ * and the `partsState` a goal reader passes (utils/project.js#goalPartsHold).
+ * `read`: this session has read the personal space's parts whole
+ * (`partsAt`); `reachable`: they can be read on this device. The same frozen
+ * object until either changes, so it can sit in a memo's deps.
+ */
+export function getPartsState() {
+  const read = state.partsAt != null
+  const reachable = !!privatePartSpace() || !partsUnreachable(getSpaceState())
+  if (_partsState.read !== read || _partsState.reachable !== reachable) _partsState = Object.freeze({ read, reachable })
+  return _partsState
+}
+function subscribePartsState(l) {
+  const offStore = subscribe(l)
+  const offSpaces = subscribeSpaces(l)
+  return () => {
+    offStore()
+    if (typeof offSpaces === 'function') offSpaces()
+  }
+}
+/** `getPartsState()`, re-rendering when the store or the space state changes it. */
+export function usePartsState() {
+  return useSyncExternalStore(subscribePartsState, getPartsState, getPartsState)
+}
+/**
+ * Whether a tracker's goal waits for its private parts here:
+ * utils/project.js#goalPartsHold over the store's rows and getPartsState().
+ * null, 'loading' or 'unavailable'.
+ */
+export function goalHeld(tracker, entries = state.entriesByTracker[tracker?.uri]) {
+  return goalPartsHold(tracker, entries, getPartsState())
+}
+
+// ---- areas (D-27, P8.4): an area's private part ----
+// A public folder never names a tracker kept in a space (the leak rule), so
+// an area holding trackers from the personal space keeps its whole order in
+// a private part there (to.atpota.tracker.folderPart, the folder's rkey;
+// utils/areas.js holds every rule, the store only routes). Every write of an
+// area's members goes through setAreaMembers; an area with no private member
+// writes exactly what a folder always did.
+
+// Were the personal space's trackers read whole this session (so one it
+// doesn't hold is gone, not unread)? Where spaces work and there is no
+// personal space, there is none to read.
+function privateTrackersRead() {
+  const personal = privatePartSpace()
+  if (personal) {
+    const r = _spaceTrackerReads.get(personal)
+    return !!r && SPACE_TRACKER_COLLECTIONS.every((c) => r.has(c))
+  }
+  const sp = getSpaceState()
+  return state.folderPartsAt != null && sp?.status === 'ready' && !!sp.supported && !sp.personal && !sp.error
+}
+let _areaPartsState = Object.freeze({ partSpace: null, read: false, reachable: true, privateRead: false })
+/**
+ * What an area's screens may assume about its private part (D-27):
+ * `{ partSpace, read, reachable, privateRead }`. `partSpace`: where a part
+ * goes (privatePartSpace(), null where it can't); `read`: this session has
+ * read the parts whole (`folderPartsAt`); `reachable`: they can be read on
+ * this device; `privateRead`: the personal space's trackers were read whole
+ * this session (areaMembers' option). The same frozen object until a field
+ * changes, so it can sit in a memo's deps.
+ */
+export function getAreaPartsState() {
+  const partSpace = privatePartSpace()
+  const read = state.folderPartsAt != null
+  const reachable = !!partSpace || !partsUnreachable(getSpaceState())
+  const privateRead = privateTrackersRead()
+  const s = _areaPartsState
+  if (s.partSpace !== partSpace || s.read !== read || s.reachable !== reachable || s.privateRead !== privateRead) {
+    _areaPartsState = Object.freeze({ partSpace, read, reachable, privateRead })
+  }
+  return _areaPartsState
+}
+/** `getAreaPartsState()`, re-rendering when the store or the space state changes it. */
+export function useAreaPartsState() {
+  return useSyncExternalStore(subscribePartsState, getAreaPartsState, getAreaPartsState)
+}
+/** The part the store holds for an area (a row: { uri, cid, rkey, space, value }), or null. */
+export function folderPartOf(folder) {
+  return partOfFolder(state.folderParts, folder)
+}
+/** Whether an area's part may be written now: utils/areas.js#areaPartGate ('ready' | 'loading' | 'unavailable'). */
+export function areaGateFor(folder) {
+  return areaPartGate({ partSpace: privatePartSpace(), held: !!folderPartOf(folder), read: state.folderPartsAt != null })
+}
+/**
+ * An area's members by the join rule (utils/areas.js#areaMembers): its
+ * folder and its part, against the store's trackers and `challenges` (the
+ * store's own by default; pass the ones you joined too).
+ */
+export function areaMembersOf(folder, { challenges } = {}) {
+  const cur = currentFolder(folder?.uri) || folder
+  return areaMembers(cur, folderPartOf(cur), { trackers: state.trackers, challenges: challenges ?? state.challenges, privateRead: privateTrackersRead() })
+}
+/** The areas holding `uri` (a tracker kept in the personal space is found through its area's part). */
+export function areasContaining(uri) {
+  return areasWith(uri, state.folders, state.folderParts)
+}
+
+const partRkey = (p) => p?.rkey || rkeyOfUri(p?.uri)
+const isPartOf = (p, rkey, space) => !!p && partRkey(p) === rkey && (spaceOf(p) || null) === (space || null)
+// The parts list with `row` in (replacing the one it supersedes), or without one.
+const withPartRow = (list, row) => [row, ...(list || []).filter((p) => !isPartOf(p, row.rkey, row.space))]
+const withoutPartRow = (list, rkey, space) => (list || []).filter((p) => !isPartOf(p, rkey, space))
+// A part row as the store keeps it: { uri, cid, rkey, space, value }.
+const partRowFor = (space, rkey, value, cid = null) => ({ uri: partRecordUri(space, did, rkey), cid, rkey, space, value })
+// The part a row is known to have: joined in, or in the parts list.
+function knownPart(trackerUri, row) {
+  if (row?.part) return row.part
+  return (state.entryParts || []).find((p) => p?.value?.tracker === trackerUri && partRkey(p) === row?.rkey) || null
+}
+// The backstop's `prior`: a row's public fields as stored, from the store's
+// own row, else from one that carries its part (its public value is then
+// exact). A bare row the store doesn't hold proves nothing: undefined.
+function storedPublicFields(stored, row = null) {
+  const from = stored || (row?.part ? row : null)
+  if (!from) return undefined
+  const v = publicValueOf(from)
+  return Array.isArray(v?.fields) ? v.fields : []
+}
+// The route backstop's `priorRoute` (D-28, P8.6), the twin of
+// storedPublicFields: the route a row's stored public entry carries (its
+// public value's, never a part's), null when it carries none; undefined when
+// the store holds neither its own row nor one carrying its part.
+function storedPublicRoute(stored, row = null) {
+  const from = stored || (row?.part ? row : null)
+  if (!from) return undefined
+  return publicValueOf(from)?.route ?? null
+}
+// The row an edit of a split form row starts from: the store's own when it
+// carries the part, else the caller's when that does, else the store's (what
+// is stored), so a screen's stale copy never decides what a private column
+// holds; the caller's only when the store holds no such row.
+function splitBaseRow(stored, entry) {
+  if (stored?.part) return stored
+  if (entry?.part) return entry
+  return stored || entry
+}
+// Is `entry` the version `remembered` holds (the deleted row as the store had
+// it, joined, or as its public row alone)? An Undo of that delete, not a
+// revert to an older version.
+function isRememberedVersion(remembered, entry) {
+  if (!remembered || !entry?.value) return false
+  return sameFieldValue(remembered.value, entry.value) || sameFieldValue(publicValueOf(remembered), entry.value)
+}
+// Rows deleted this session (tracker uri::rkey → the row as the store held
+// it), so an Undo re-puts exactly what was stored, its part too, and the
+// backstop knows the public entry it had. A few dozen at most.
+const _deletedRows = new Map()
+const DELETED_ROWS_MAX = 50
+function rememberDeletedRow(trackerUri, row) {
+  const key = `${trackerUri}::${row.rkey}`
+  _deletedRows.delete(key)
+  _deletedRows.set(key, row)
+  while (_deletedRows.size > DELETED_ROWS_MAX) _deletedRows.delete(_deletedRows.keys().next().value)
+}
+
+const joinNames = (xs) => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`)
+// "Heart rate wasn’t saved: it’s kept in your private space, which isn’t available here."
+// `reason` 'loading': "…, which hasn’t loaded yet." (an edit before this
+// session has read the parts: the value stays where it was).
+function unsavedPrivateWords(tracker, keys, reason = 'unavailable') {
+  const cols = Array.isArray(tracker?.value?.fields) ? tracker.value.fields : []
+  const labels = [...new Set(keys)].map((k) => String(cols.find((f) => f?.key === k)?.label || k).trim())
+  const one = labels.length === 1
+  const why = reason === 'loading' ? 'hasn’t loaded yet' : 'isn’t available here'
+  return `${joinNames(labels)} ${one ? 'wasn’t' : 'weren’t'} saved: ${one ? 'it’s' : 'they’re'} kept in your private space, which ${why}.`
+}
+// Said once while it shows: a check-in logged again edits each of its rows,
+// and one toast stands for all of them.
+let _unsavedToast = { id: null, words: '' }
+function sayUnsavedPrivate(words) {
+  if (_unsavedToast.id != null && _unsavedToast.words === words && toastShowing(_unsavedToast.id)) return
+  _unsavedToast = { id: pushToast(words, 'error'), words }
+}
+// One cell of a row, as a value (its key order and absent parts aside).
+const cellOf = (fv) => JSON.stringify([fv?.value ?? null, fv?.text ?? null, fv?.choice ?? null])
+// The private values an edit typed that this write doesn't keep: each edited
+// cell of a private column (or one the row's part holds) that neither the
+// public record nor the part being written holds as typed. [] when the edit
+// re-split (the part takes them) or left them as they were.
+function unsavedPrivateKeys(tracker, edited, record, part, row) {
+  if (!Array.isArray(edited) || !edited.length) return []
+  const keys = new Set([...privateFieldKeys(tracker), ...partKeysOf(row)])
+  if (!keys.size) return []
+  const kept = [...(Array.isArray(record?.fields) ? record.fields : []), ...(Array.isArray(part?.fields) ? part.fields : [])]
+  return edited.filter((fv) => keys.has(fv?.key) && !kept.some((k) => k?.key === fv.key && cellOf(k) === cellOf(fv))).map((fv) => fv.key)
 }
 
 // ---- helpers ----
@@ -1502,6 +2500,13 @@ export function isAutoShareEnabled() {
 export function setHaptics(enabled) {
   return savePreferences({ haptics: !!enabled })
 }
+// Metric or imperial (D-24; synced via preferences). set() re-points the
+// units viewer from preferences.units before listeners run, so every screen
+// re-renders its figures in the new system. Absent, the device's region rules.
+export function setUnits(system) {
+  if (!SYSTEMS.includes(system)) return Promise.resolve()
+  return savePreferences({ units: system })
+}
 // Open the composer with a sample accountability post for this tracker (so the
 // user can see/tweak/publish it now). Doesn't touch the auto-post cadence or
 // the first-run flag. `share` is the settings' draft (the message and
@@ -1542,7 +2547,7 @@ export async function logNumber(tracker, value, opts = {}) {
   }
   // Guardrails: block a day's datapoint that falls outside the tracker's bounds
   // (a hard cap / daily limit) before it ever hits local state or the outbox.
-  const guard = checkGuardrail(tracker.value?.entry, next, tracker.value?.scale || 0, tracker.value?.unit)
+  const guard = checkGuardrail(tracker.value?.entry, next, tracker.value?.scale || 0, tracker.value?.unit, tracker)
   if (!guard.ok) {
     pushToast(guard.message)
     return { ok: false }
@@ -1610,7 +2615,7 @@ export async function editDay(tracker, date, value, opts = {}) {
   const collection = svc.TRACKER_COLLECTIONS.entry
   const rkey = await deterministicEntryRkey(tracker.uri, date)
   const existing = (state.entriesByTracker[tracker.uri] || []).find((x) => x.value?.date === date)
-  const guard = checkGuardrail(tracker.value?.entry, value, tracker.value?.scale || 0, tracker.value?.unit)
+  const guard = checkGuardrail(tracker.value?.entry, value, tracker.value?.scale || 0, tracker.value?.unit, tracker)
   if (!guard.ok) {
     pushToast(guard.message)
     return { ok: false }
@@ -2130,6 +3135,14 @@ export async function deleteListEntry(tracker, entry) {
 // `value` key (a value:1 would corrupt SUM(value) leaderboard/leveling math);
 // count/streak use per-day row counts instead. rkey-addressed merge (never
 // date-keyed) — same proven pattern as list pages.
+//
+// Private fields (D-26): a row of a form with a private column is split by
+// each column's visibility as it is written (utils/fieldPrivacy.js#splitRow):
+// the public entry gets the public and off-your-profile values, the part in
+// the personal space the private ones, both through the outbox. The row the
+// store keeps is the two joined. Where the part can't go (spaces off here,
+// or no personal space yet) a private value is never put in the entry: it
+// isn't saved, and a toast names it (the log sheet locks those inputs first).
 export async function addRow(tracker, { fields, date, note, images } = {}) {
   if (noAccount()) return { ok: false }
   if (refuseArchived(tracker)) return { ok: false }
@@ -2137,33 +3150,60 @@ export async function addRow(tracker, { fields, date, note, images } = {}) {
   if (!rows.length) return { ok: false }
   const collection = svc.TRACKER_COLLECTIONS.entry
   const rkey = generateRkey()
+  const cur = currentTracker(tracker.uri) || tracker
+  // No private column: `entryFields` is `rows` itself and there is no part.
+  const { entryFields, partFields } = splitRow(cur, rows)
   const record = {
     $type: collection,
     tracker: tracker.uri,
     trackerKind: 'dataset',
     date: date || svc.todayLocalDate(),
     // R15: NO value key for dataset — fields[] carries the data.
-    fields: rows,
+    fields: entryFields,
     visibility: tracker.value?.visibility || 'unlisted',
     createdAt: nowIso(),
   }
   const body = String(note || '').trim()
   if (body) record.note = body
   if (Array.isArray(images) && images.length) record.images = images.slice(0, 4)
-  const list = [...(state.entriesByTracker[tracker.uri] || []), { rkey, value: record }].sort(byEntryTime)
-  set({ entriesByTracker: { ...state.entriesByTracker, [tracker.uri]: list } })
+  let partRow = null
+  if (partFields.length) {
+    const dest = privatePartSpace()
+    const part = dest ? partFor({ rkey, value: record }, partFields, { did, trackerUri: tracker.uri, now: record.createdAt }) : null
+    if (part) partRow = partRowFor(dest, rkey, part)
+    else {
+      sayUnsavedPrivate(unsavedPrivateWords(cur, partFields.map((fv) => fv.key)))
+      if (!entryFields.length) return { ok: false }
+    }
+  }
+  if (refusesPublicRow(record, undefined)) return { ok: false }
+  const row = partRow ? joinPart({ rkey, value: record }, partRow, cur) : { rkey, value: record }
+  const list = [...(state.entriesByTracker[tracker.uri] || []), row].sort(byEntryTime)
+  set({ entriesByTracker: { ...state.entriesByTracker, [tracker.uri]: list }, ...(partRow ? { entryParts: withPartRow(state.entryParts, partRow) } : {}) })
   persist()
-  await enqueuePut(collection, rkey, record)
+  // The entry and its part in one outbox transaction (enqueueBatch); a new
+  // rkey has no part on the host.
+  await enqueueBatch([{ type: 'put', collection, rkey, record }, ...(partRow ? [{ type: 'put', collection: C_.entryPart, rkey, record: partRow.value, space: partRow.space, after: true, base: null }] : [])])
   // Every row is a fresh datapoint — eligible for the auto-share cadence.
   maybeAutoShare(tracker, { isNew: true, note: body }).catch(() => {})
   return { ok: true, rkey }
 }
 
 // Edit one row in place (rkey-addressed). Never introduces a `value` key.
+// A row with a part, or of a form with a private column, is re-split by the
+// current visibility (utils/fieldPrivacy.js#resplitRow), starting from the
+// STORED public record, never the joined value (which holds private ones):
+// the part is put only when its values changed, deleted when the edit leaves
+// none, and where it can't be written (spaces off here, or the parts not read
+// whole this session) every private value stays exactly where it was.
 export async function editRow(tracker, entry, { fields, note } = {}) {
   if (noAccount()) return { ok: false }
   if (!entry?.rkey) return { ok: false }
   const collection = svc.TRACKER_COLLECTIONS.entry
+  const cur = currentTracker(tracker.uri) || tracker
+  const stored = (state.entriesByTracker[tracker.uri] || []).find((e) => e.rkey === entry.rkey)
+  const row = splitBaseRow(stored, entry)
+  if (row.part || hasPrivateColumns(cur)) return editSplitRow(tracker, cur, entry, stored, row, { fields, note })
   const record = { ...entry.value }
   if (fields !== undefined) {
     record.fields = Array.isArray(fields) ? fields.filter((f) => f && f.key != null) : []
@@ -2173,20 +3213,332 @@ export async function editRow(tracker, entry, { fields, note } = {}) {
     if (body) record.note = body
     else delete record.note
   }
+  // A workout's route (D-28, P8.6) rides along as it was stored: an edit
+  // never adds, moves or re-trims one (nor drops `auto`, startedAt or
+  // endedAt). `priorRoute` lets an old public route stay where it is after
+  // routes went private or off; asked before anything changes.
+  const priorRoute = storedPublicRoute(stored, row)
+  if (record.route !== undefined && refusesPublicRow(record, undefined, priorRoute)) return { ok: false }
   const list = (state.entriesByTracker[tracker.uri] || []).map((e) => (e.rkey === entry.rkey ? { ...e, value: record } : e))
   set({ entriesByTracker: { ...state.entriesByTracker, [tracker.uri]: list } })
   persist()
-  await enqueuePut(collection, entry.rkey, record)
+  await enqueuePut(collection, entry.rkey, record, null, { priorRoute })
   return { ok: true }
 }
 
+async function editSplitRow(tracker, cur, entry, stored, row, { fields, note }) {
+  const collection = svc.TRACKER_COLLECTIONS.entry
+  const rkey = entry.rkey
+  const edited = fields === undefined ? undefined : Array.isArray(fields) ? fields.filter((f) => f && f.key != null) : []
+  const space = privatePartSpace()
+  const writable = !!space && (row.part != null || state.partsAt != null)
+  const priorPart = row.part?.value || null
+  let split = resplitRow(cur, edited, row, { writable })
+  let nextPart = split.part === 'delete' || split.part === 'none' ? null : row.part || null
+  let put = null
+  const decidedAway = _partsDecidedAway.delete(`${C_.entryPart}::${rkey}`)
+  if (split.part === 'put' && (decidedAway || !(priorPart && sameFieldValue(priorPart.fields, split.partFields)))) {
+    put = partFor({ rkey, uri: row.uri, value: publicValueOf(row) }, split.partFields, { did, trackerUri: tracker.uri, prior: priorPart })
+    if (put) nextPart = partRowFor(space, rkey, put, row.part?.cid ?? null)
+    else {
+      // It can't name its public entry: nothing private moves.
+      split = resplitRow(cur, edited, row, { writable: false })
+      nextPart = row.part || null
+    }
+  }
+  const record = { ...publicValueOf(row) }
+  if (edited !== undefined) record.fields = split.entryFields
+  if (note !== undefined) {
+    const body = String(note || '').trim()
+    if (body) record.note = body
+    else delete record.note
+  }
+  // `prior`: the public entry as stored, so a value kept where it was passes.
+  // Asked before anything changes: a refused edit leaves the row as it was.
+  const prior = storedPublicFields(stored, row)
+  const priorRoute = storedPublicRoute(stored, row)
+  if (refusesPublicRow(record, prior, priorRoute)) return { ok: false }
+  // A private value typed where the part can't be written (spaces off here,
+  // or the parts not read yet) stays where it was, and the toast says so,
+  // as addRow's does. A held value sent back as it was says nothing.
+  const lost = unsavedPrivateKeys(cur, edited, record, nextPart?.value, row)
+  if (lost.length) sayUnsavedPrivate(unsavedPrivateWords(cur, lost, space ? 'loading' : 'unavailable'))
+  const dropSpace = split.part === 'delete' ? spaceOf(row.part) : null
+  const rebuild = (e) => {
+    const pub = { ...publicRow(e), value: record }
+    return nextPart ? joinPart(pub, nextPart, cur) : pub
+  }
+  const list = (state.entriesByTracker[tracker.uri] || []).map((e) => (e.rkey === rkey ? rebuild(e) : e))
+  const entryParts = put ? withPartRow(state.entryParts, nextPart) : dropSpace ? withoutPartRow(state.entryParts, rkey, dropSpace) : null
+  set({ entriesByTracker: { ...state.entriesByTracker, [tracker.uri]: list }, ...(entryParts ? { entryParts } : {}) })
+  persist()
+  // The entry and its part's put or delete in one outbox transaction
+  // (enqueueBatch); the part as the store held it is the host's (`base`).
+  // A part put still queued from before, when this edit leaves the part as
+  // it was, stays as it is: the drain sends it after this entry put however
+  // old it is (drainOrder).
+  const partItem = put
+    ? { type: 'put', collection: C_.entryPart, rkey, record: put, space, after: true, base: priorPart }
+    : dropSpace && isPersonalSpaceUri(dropSpace, did)
+      ? { type: 'delete', collection: C_.entryPart, rkey, space: dropSpace, after: true, base: priorPart }
+      : null
+  await enqueueBatch([{ type: 'put', collection, rkey, record, prior, priorRoute }, ...(partItem ? [partItem] : [])])
+  return { ok: true }
+}
+
+// Deleting a row deletes its part only when the store holds it (joined into
+// the row, or in the parts list): never a blind delete, since an Undo could
+// put back only a part this device has seen. A part the store doesn't hold
+// (spaces off here, the parts not read whole, or one made on another device
+// since) stays where it is: an Undo finds it joined again, and with no Undo
+// it is an orphan, private and read by nothing, removed with its tracker.
 export async function deleteRow(tracker, entry) {
   if (noAccount()) return
   if (!entry?.rkey) return
   const collection = svc.TRACKER_COLLECTIONS.entry
-  set({ entriesByTracker: { ...state.entriesByTracker, [tracker.uri]: (state.entriesByTracker[tracker.uri] || []).filter((e) => e.rkey !== entry.rkey) } })
+  const cur = currentTracker(tracker.uri) || tracker
+  const stored = (state.entriesByTracker[tracker.uri] || []).find((e) => e.rkey === entry.rkey)
+  const part = knownPart(tracker.uri, stored?.part ? stored : entry)
+  const partSpace = part && isPersonalSpaceUri(spaceOf(part), did) ? spaceOf(part) : null
+  // Only a row the store held (or one carrying its part) stands for what was
+  // stored. A row with a public route is remembered too, so its Undo puts
+  // that route back even after routes went private or off.
+  // The part deleted with it is remembered with it (joined in, when the
+  // store held it only in the parts list), so its Undo puts that part back.
+  const held = stored || (entry.part ? entry : null)
+  const remembered = held && part && !held.part ? joinPart(held, part, cur) : held
+  if (held && (part || hasPrivateColumns(cur) || routeVisibility(cur) === 'private' || held.value?.route !== undefined)) rememberDeletedRow(tracker.uri, remembered)
+  const entriesByTracker = { ...state.entriesByTracker, [tracker.uri]: (state.entriesByTracker[tracker.uri] || []).filter((e) => e.rkey !== entry.rkey) }
+  set(part ? { entriesByTracker, entryParts: withoutPartRow(state.entryParts, entry.rkey, spaceOf(part)) } : { entriesByTracker })
   persist()
-  await enqueueDelete(collection, entry.rkey, spaceOf(tracker))
+  await enqueueBatch([{ type: 'delete', collection, rkey: entry.rkey, space: spaceOf(tracker) }, ...(partSpace ? [{ type: 'delete', collection: C_.entryPart, rkey: entry.rkey, space: partSpace, after: true, base: part.value ?? null }] : [])])
+}
+
+// ---- imported workouts and their routes (D-28, P8.6) ----
+// A workout's page imports GPX and FIT files (the import sheet parses them
+// in memory, utils/routeParse.js#previewWorkouts). Each workout found is a form
+// row with a deterministic rkey (route.js#importRkey: the same workout
+// always gets the same one, so importing it again upserts, never
+// duplicates), `auto: true` (as a connected entry's), `backfill: true` when
+// it started more than 48 hours before the import (so an archive never
+// floods the feeds), its start and end, the columns the tracker has on, and
+// its route as the tracker's routes say: none when they are off, the trimmed
+// route in the public entry when Public, the route in the row's private part
+// when private (utils/fieldPrivacy.js#splitRow places it); a row imported
+// before keeps the route it has where it is. The full track
+// never reaches the store: a caller passes only the stored route
+// (route.js#storedRoute), and the record copies exactly { polyline, trimmed? }.
+
+// A TID (13 base32-sortable chars, the top bit clear): what an import rkey is.
+const TID_RE = /^[234567abcdefghij][234567abcdefghijklmnopqrstuvwxyz]{12}$/
+
+/**
+ * Where a workout's routes are written now (D-28, P8.6): null (not a
+ * workout, routes off, or a tracker in a space: fieldPrivacy.js#routeVisibility),
+ * 'public' (the trimmed route in the public entry), 'private' (in the row's
+ * part: the personal space can be written here), 'unavailable' (private,
+ * and spaces are known not to work here or there is no personal space: no
+ * route is saved anywhere) or 'loading' (private, and the space check hasn't
+ * settled: an import waits). Reads the tracker as given (a settings draft's
+ * routes too); one given by its uri alone is read from the store.
+ */
+export function routeWriteState(tracker) {
+  const cur = tracker?.value ? tracker : (tracker?.uri && currentTracker(tracker.uri)) || tracker
+  const rv = routeVisibility(cur)
+  if (rv == null) return null
+  if (rv === 'public') return 'public'
+  if (privatePartSpace()) return 'private'
+  return partsUnreachable(getSpaceState()) ? 'unavailable' : 'loading'
+}
+/** `routeWriteState(tracker)`, re-rendering when the store or the space state changes it. */
+export function useRouteWriteState(tracker) {
+  const get = () => routeWriteState(tracker)
+  return useSyncExternalStore(subscribePartsState, get, get)
+}
+
+let _heldRkeys = { source: null, map: new Map() }
+/**
+ * Every entry rkey the store holds, and the tracker whose row it is
+ * (Map<rkey, trackerUri>): entry rkeys are repo-wide, so an import whose
+ * rkey another tracker holds is that tracker's workout ("Already in Run").
+ * The same Map until the entries change.
+ */
+export function heldEntryRkeys() {
+  const src = state.entriesByTracker
+  if (_heldRkeys.source === src) return _heldRkeys.map
+  const map = new Map()
+  for (const [uri, list] of Object.entries(src || {})) {
+    for (const e of Array.isArray(list) ? list : []) if (e?.rkey && !map.has(e.rkey)) map.set(e.rkey, uri)
+  }
+  _heldRkeys = { source: src, map }
+  return map
+}
+
+// One imported cell as a workout column stores it ({ key, value }, a whole
+// number at the column's scale), or null.
+function importCell(fv, keys) {
+  if (!fv || typeof fv.key !== 'string' || !keys.has(fv.key)) return null
+  return Number.isSafeInteger(fv.value) ? { key: fv.key, value: fv.value } : null
+}
+
+/**
+ * Import workouts read from files into a workout tracker (D-28 decision 4).
+ * `workouts`: [{ rkey (route.js#importRkey), startedAt, endedAt?, fields
+ * (workout.js#importFields), route? (route.js#storedRoute, as
+ * previewWorkouts gives it; never points) }]. Returns { ok, written: [rkey],
+ * skipped: [{ rkey, reason: 'elsewhere' | 'invalid', trackerUri? }], routes:
+ * 'kept' | 'none' | 'unavailable' | 'loading' }: 'kept' when every route
+ * given was written (in the entry or the part), 'none' when none was given
+ * or routes are off, 'unavailable' when routes are private and the part
+ * can't be written here (no route anywhere, never a public one), 'loading'
+ * when that isn't known yet (nothing is written). One state change and one
+ * snapshot for the whole batch; never a post, a haptic or a toast per row.
+ * A held row of this tracker keeps its hand-added note, title and photos,
+ * its own backfill flag and the route it has stored, where it is (routes
+ * already written stay: a re-import after the setting moved never moves or
+ * deletes one); an rkey another tracker holds is skipped.
+ */
+export async function importWorkouts(tracker, workouts, { now = new Date() } = {}) {
+  const refused = (routes = 'none') => ({ ok: false, written: [], skipped: [], routes })
+  if (noAccount()) return refused()
+  if (!tracker?.uri || refuseArchived(tracker)) return refused()
+  const cur = currentTracker(tracker.uri) || tracker
+  if (!isWorkout(cur)) return refused()
+  const rv = routeVisibility(cur)
+  if (rv === 'private' && routeWriteState(cur) === 'loading') return refused('loading')
+  const collection = C_.entry
+  const partSpace = privatePartSpace()
+  const partWritable = !!partSpace
+  const keys = new Set(orderedColumns(cur).map((f) => f?.key).filter(Boolean))
+  const holders = heldEntryRkeys()
+  const own = state.entriesByTracker[cur.uri] || []
+  const writes = []
+  const skipped = []
+  const seen = new Set()
+  const lost = new Set()
+  let given = 0
+  let kept = 0
+  for (const w of Array.isArray(workouts) ? workouts : []) {
+    const rkey = w?.rkey
+    if (typeof rkey !== 'string' || !TID_RE.test(rkey)) {
+      skipped.push({ rkey: typeof rkey === 'string' ? rkey : null, reason: 'invalid' })
+      continue
+    }
+    if (seen.has(rkey)) continue // the same workout twice in one batch: once
+    const holder = holders.get(rkey)
+    if (holder && holder !== cur.uri) {
+      skipped.push({ rkey, reason: 'elsewhere', trackerUri: holder })
+      continue
+    }
+    const times = importTimes({ startedAt: w.startedAt, endedAt: w.endedAt }, { now })
+    const fields = []
+    for (const fv of Array.isArray(w.fields) ? w.fields : []) {
+      const cell = importCell(fv, keys)
+      if (cell && !fields.some((f) => f.key === cell.key)) fields.push(cell)
+    }
+    if (!times || !fields.length) {
+      skipped.push({ rkey, reason: 'invalid' })
+      continue
+    }
+    const held = own.find((e) => e.rkey === rkey) || null
+    const heldValue = held ? publicValueOf(held) || {} : null
+    const kp = knownPart(cur.uri, held || { rkey })
+    // Routes already written stay where they are (D-28): a row's stored
+    // route (its public entry's, or its known part's) is kept as stored,
+    // wherever the routes setting points now, and the file's route is
+    // placed by the setting only for a row with none stored. A held row
+    // whose part may be there unread (the parts not read this session) may
+    // hold one: no route is placed for it, and its part is neither put nor
+    // deleted (its private values wait, said as not loaded yet).
+    const heldPublicRoute = held ? storedPublicRoute(held) : null
+    const heldPartRoute = kp && isRouteShape(kp.value?.route) ? kp.value.route : null
+    const partUnknown = !!held && !kp && state.partsAt == null && !partsUnreachable(getSpaceState())
+    const route = heldPublicRoute || heldPartRoute || partUnknown ? null : w.route ?? null
+    const split = splitRow(cur, fields, { route, partWritable })
+    // The record, key for key as the harness fixture writes it.
+    const record = { $type: collection, tracker: cur.uri, trackerKind: 'dataset', date: times.date, startedAt: times.startedAt }
+    if (times.endedAt) record.endedAt = times.endedAt
+    record.fields = split.entryFields
+    const entryRoute = heldPublicRoute || split.entryRoute
+    if (entryRoute) record.route = entryRoute
+    record.visibility = cur.value?.visibility || 'unlisted'
+    record.auto = true
+    if (held ? heldValue.backfill === true : times.backfill) record.backfill = true
+    record.createdAt = times.createdAt
+    // What was added by hand to a row imported before stays (never from the
+    // file: a GPX name can name a place).
+    if (heldValue?.note) record.note = heldValue.note
+    if (heldValue?.title) record.title = heldValue.title
+    if (Array.isArray(heldValue?.images) && heldValue.images.length) record.images = heldValue.images
+    let part = null
+    if (partWritable && !partUnknown && (split.partFields.length || split.partRoute || heldPartRoute)) {
+      // A new part is dated as its workout; one put again keeps its
+      // createdAt and is stamped with the import's time. A part holding a
+      // route keeps it (partFor keeps `prior`'s when `route` is left out).
+      const routeOpt = heldPartRoute ? {} : { route: split.partRoute ?? null }
+      part = partFor({ rkey, value: record }, split.partFields, { did, trackerUri: cur.uri, now: kp ? now : record.createdAt, ...routeOpt, prior: kp?.value })
+    }
+    const partRow = part ? partRowFor(partSpace, rkey, part, kp && spaceOf(kp) === partSpace ? kp.cid ?? null : null) : null
+    // A part this row had that isn't rewritten goes (where parts can be
+    // written; elsewhere it is kept as it is), never one holding a route the
+    // rewrite doesn't carry. Only a part the store holds is ever deleted, as
+    // deleteRow's: one that may be on the host unread (the parts not read
+    // this session, or made on another device since) is left where it is,
+    // an orphan kept and ignored until this rkey's entry is written again.
+    const kpSpace = kp ? spaceOf(kp) : null
+    const dropPart = partWritable && kp && (!partRow || kpSpace !== partSpace) && isPersonalSpaceUri(kpSpace, did) && !(heldPartRoute && !partRow?.value?.route) ? kpSpace : null
+    const keepPart = !partRow && !dropPart && kp ? kp : null
+    if (!record.fields.length && !partRow && !record.route && !keepPart) {
+      skipped.push({ rkey, reason: 'invalid' })
+      continue
+    }
+    // Asked before anything changes: the batch writes only what passes.
+    const prior = storedPublicFields(held)
+    const priorRoute = storedPublicRoute(held)
+    if (refusesPublicRow(record, prior, priorRoute)) {
+      skipped.push({ rkey, reason: 'invalid' })
+      continue
+    }
+    // Private values with nowhere to go are not saved (never public); a part
+    // kept as it is that holds them as read keeps them.
+    if (!partRow) {
+      for (const fv of split.partFields) {
+        if (!(keepPart?.value?.fields || []).some((k) => k?.key === fv.key && cellOf(k) === cellOf(fv))) lost.add(fv.key)
+      }
+    }
+    const base = held ? { ...publicRow(held), value: record } : { rkey, value: record }
+    const row = partRow ? joinPart(base, partRow, cur) : keepPart ? joinPart(base, keepPart, cur) : base
+    if (w.route != null) {
+      given++
+      if (record.route || part?.route) kept++
+    }
+    seen.add(rkey)
+    writes.push({ rkey, record, row, partRow, dropPart, prior, priorRoute, base: kp?.value ?? null })
+  }
+  const routes = rv == null ? 'none' : rv === 'private' && !partWritable ? 'unavailable' : given && kept === given ? 'kept' : 'none'
+  // Where the part can be written, a value is lost only while a held row's
+  // part waits to be read; elsewhere the private space isn't available here.
+  if (lost.size) sayUnsavedPrivate(unsavedPrivateWords(cur, [...lost], partWritable ? 'loading' : 'unavailable'))
+  if (!writes.length) return { ok: false, written: [], skipped, routes }
+  const byRkey = new Map(writes.map((x) => [x.rkey, x.row]))
+  const list = [...own.filter((e) => !byRkey.has(e.rkey)), ...byRkey.values()].sort(byEntryTime)
+  let entryParts = state.entryParts
+  for (const x of writes) {
+    if (x.dropPart) entryParts = withoutPartRow(entryParts, x.rkey, x.dropPart)
+    if (x.partRow) entryParts = withPartRow(entryParts, x.partRow)
+  }
+  set({ entriesByTracker: { ...state.entriesByTracker, [cur.uri]: list }, ...(entryParts !== state.entryParts ? { entryParts } : {}) })
+  persist()
+  // One outbox transaction: each entry, then (a millisecond later) its part
+  // put, or the stale part it held deleted, the part held its `base`.
+  const items = []
+  for (const x of writes) {
+    items.push({ type: 'put', collection, rkey: x.rkey, record: x.record, prior: x.prior, priorRoute: x.priorRoute })
+    if (x.partRow) items.push({ type: 'put', collection: C_.entryPart, rkey: x.rkey, record: x.partRow.value, space: x.partRow.space, after: true, base: x.base })
+    if (x.dropPart) items.push({ type: 'delete', collection: C_.entryPart, rkey: x.rkey, space: x.dropPart, after: true, base: x.base })
+  }
+  await enqueueBatch(items)
+  return { ok: true, written: writes.map((x) => x.rkey), skipped, routes }
 }
 
 // ---- Game sessions (score matches; many per day; TID rkey; live round edits) ----
@@ -2407,12 +3759,23 @@ export async function logGameSession(tracker, { rounds, opponent, result, date }
 // and re-enqueue a put. The outbox coalesces by did::collection::rkey, so a restore
 // that races the pending delete resolves to the put (record kept); after a flush it
 // simply re-creates it. No-ops if the entry is somehow already back.
+// A form row with a private part (D-26) is restored as both records exactly
+// as they were stored (never re-split): the public entry and the part, back
+// in the personal space it came from.
 export async function restoreEntry(tracker, entry) {
   if (noAccount()) return
   if (!entry?.rkey || !entry.value) return
   const collection = svc.TRACKER_COLLECTIONS.entry
   const list = state.entriesByTracker[tracker.uri] || []
   if (list.some((e) => e.rkey === entry.rkey)) return
+  const cur = currentTracker(tracker.uri) || tracker
+  const remembered = _deletedRows.get(`${tracker.uri}::${entry.rkey}`) || null
+  if (entry.part || remembered?.part || (entry.value.trackerKind === 'dataset' && hasPrivateColumns(cur))) return restoreSplitRow(tracker, entry, remembered, list)
+  // A workout's public route (D-28, P8.6) comes back as it was stored: the
+  // remembered row's is its `priorRoute`, so an Undo passes after routes
+  // went private or off. Asked before anything changes.
+  const priorRoute = storedPublicRoute(remembered, entry)
+  if (entry.value.route !== undefined && refusesPublicRow(entry.value, undefined, priorRoute)) return
   const next = [...list, entry].sort((a, b) =>
     String(a.value?.createdAt || a.rkey).localeCompare(String(b.value?.createdAt || b.rkey)),
   )
@@ -2421,23 +3784,80 @@ export async function restoreEntry(tracker, entry) {
   const timed = entry.value?.trackerKind === 'time'
   set(timed ? { entriesByTracker, timerConflicts: findSessionConflicts(entriesByTracker) } : { entriesByTracker })
   persist()
-  await enqueuePut(collection, entry.rkey, entry.value)
+  await enqueuePut(collection, entry.rkey, entry.value, null, { priorRoute })
+}
+async function restoreSplitRow(tracker, entry, remembered, list) {
+  const collection = svc.TRACKER_COLLECTIONS.entry
+  // The row as the store held it when it was deleted, only when that is the
+  // version being put back (an Undo of that delete). A check-in's revert of
+  // an edit deletes the edited row and restores the one from before it: that
+  // is `entry`, never the remembered edit.
+  let row = entry.part ? entry : isRememberedVersion(remembered, entry) ? remembered : entry
+  // What was stored is what comes back: the backstop's `prior` is the public
+  // fields of the version put back when it carries its part (exact), else of
+  // the row the store last held. Asked before anything changes.
+  let prior = storedPublicFields(row.part ? row : remembered, row)
+  let priorRoute = storedPublicRoute(row.part ? row : remembered, row)
+  if (refusesPublicRow(publicValueOf(row), prior, priorRoute)) {
+    // That version would publish a private value, so it isn't put back. The
+    // row comes back as the store last held it instead (its own public
+    // fields its prior), so a refused Undo or revert never loses the row.
+    if (!remembered || row === remembered) return { ok: false }
+    row = remembered
+    prior = storedPublicFields(remembered, row)
+    priorRoute = storedPublicRoute(remembered, row)
+  }
+  const { entry: publicRecord, part } = unjoinRow(row)
+  const partSpace = part ? spaceOf(row.part) : null
+  const partRow = part && isPersonalSpaceUri(partSpace, did) ? partRowFor(partSpace, entry.rkey, part, row.part.cid ?? null) : null
+  const next = [...list, row].sort((a, b) => String(a.value?.createdAt || a.rkey).localeCompare(String(b.value?.createdAt || b.rkey)))
+  set({ entriesByTracker: { ...state.entriesByTracker, [tracker.uri]: next }, ...(partRow ? { entryParts: withPartRow(state.entryParts, partRow) } : {}) })
+  persist()
+  // Back where it was stored, in one outbox transaction (the backstop refuses
+  // a part anywhere but the personal space). With the delete still queued
+  // the part's versions go on from its op; else the host has none.
+  await enqueueBatch([{ type: 'put', collection, rkey: entry.rkey, record: publicRecord, prior, priorRoute }, ...(part ? [{ type: 'put', collection: C_.entryPart, rkey: entry.rkey, record: part, space: partSpace, after: true, base: null }] : [])])
+  return { ok: true }
 }
 // Flip a single entry's discoverability (feed/profile surfaces filter
 // visibility='public'). Setting 'unlisted' hides just this one post from the
 // broadcast feed without deleting it or touching the tracker's other entries.
 // Substrate-agnostic: every entry is the same …entry collection.
+//
+// A form row with a part, or of a form with a private column (D-26), puts its
+// STORED public record with the new visibility (never the joined value), and
+// its part stays as it is; the store keeps the joined row.
 export async function setEntryVisibility(tracker, entry, visibility) {
   if (noAccount()) return { ok: false }
   if (!entry?.rkey || !entry.value) return { ok: false }
   const vis = visibility === 'public' ? 'public' : 'unlisted'
+  const cur = currentTracker(tracker.uri) || tracker
+  const stored = (state.entriesByTracker[tracker.uri] || []).find((e) => e.rkey === entry.rkey)
+  const row = splitBaseRow(stored, entry)
+  if (row.part || hasPrivateColumns(cur)) {
+    const pub = publicValueOf(row)
+    if ((pub?.visibility || 'unlisted') === vis) return { ok: true }
+    const record = { ...pub, visibility: vis }
+    // Asked before anything changes: a refused flip leaves the row as it was.
+    const prior = storedPublicFields(stored, row)
+    const priorRoute = storedPublicRoute(stored, row)
+    if (refusesPublicRow(record, prior, priorRoute)) return { ok: false }
+    const list = (state.entriesByTracker[tracker.uri] || []).map((e) => (e.rkey === entry.rkey ? { ...e, value: { ...e.value, visibility: vis } } : e))
+    set({ entriesByTracker: { ...state.entriesByTracker, [tracker.uri]: list } })
+    persist()
+    await enqueuePut(svc.TRACKER_COLLECTIONS.entry, entry.rkey, record, null, { prior, priorRoute })
+    return { ok: true }
+  }
   if ((entry.value.visibility || 'unlisted') === vis) return { ok: true }
   const collection = svc.TRACKER_COLLECTIONS.entry
   const record = { ...entry.value, visibility: vis }
+  // A workout's stored public route (D-28, P8.6) stays as it was.
+  const priorRoute = storedPublicRoute(stored, row)
+  if (record.route !== undefined && refusesPublicRow(record, undefined, priorRoute)) return { ok: false }
   const list = (state.entriesByTracker[tracker.uri] || []).map((e) => (e.rkey === entry.rkey ? { ...e, value: record } : e))
   set({ entriesByTracker: { ...state.entriesByTracker, [tracker.uri]: list } })
   persist()
-  await enqueuePut(collection, entry.rkey, record)
+  await enqueuePut(collection, entry.rkey, record, null, { priorRoute })
   return { ok: true }
 }
 
@@ -2620,12 +4040,17 @@ export function projectMilestoneStatus(project) {
       return { ...m, done: false, linked: true, goalStatus: null, broken: true, indeterminate: false }
     }
     const entries = state.entriesByTracker[m.trackerUri]
-    const goalStatus = deriveGoalStatus(linkedTracker, entries)
+    // A goal over a private column waits for the parts (D-26): never "done"
+    // from the public values alone (utils/project.js#resolveMilestones).
+    const held = goalHeld(linkedTracker, entries)
+    const goalStatus = deriveGoalStatus(linkedTracker, held ? null : entries)
     const indeterminate = !!goalStatus?.indeterminate
     const met = goalStatus?.met === true
     // met:null with data loaded (no goal / archived-away goal) ⇒ broken link.
     const broken = !indeterminate && goalStatus?.met == null
-    return { ...m, done: met, linked: true, goalStatus, broken, indeterminate }
+    const row = { ...m, done: met, linked: true, goalStatus, broken, indeterminate }
+    if (held) row.held = held
+    return row
   })
 }
 // Weighted completion fraction. Indeterminate (linked-but-unloaded) rows stay in
@@ -2673,7 +4098,13 @@ export async function createTracker(substrate, fields, opts = {}) {
   const space = opts.space || null
   const rkey = generateRkey()
   const t0 = nowIso()
-  const record = { $type: collection, ...fields, createdAt: t0, updatedAt: t0 }
+  // Units (D-24, P8.1 rule 3): a measure only where it measures, with its base
+  // unit and scale, whoever built the fields (a copy, a clone, a seed).
+  // Private fields (D-26): a column's visibility only where it means
+  // something (a form outside a space), never 'public' (absent means it).
+  // Routes (D-28, P8.6): kept only on a workout outside a space, as exactly
+  // { visibility } (utils/workout.js#cleanRoutes; deletes only).
+  const record = cleanRoutes(substrate, { $type: collection, ...cleanFieldPrivacy(substrate, cleanMeasure(substrate, fields), { inSpace: !!space }), createdAt: t0, updatedAt: t0 }, { inSpace: !!space })
   // No visibility from the caller → the account default (D-6): absent means
   // unlisted, "Off your profile". A caller that passes one (a challenge clone
   // is always public) keeps it.
@@ -2743,6 +4174,10 @@ export async function copyTracker(substrate, record, source, opts = {}) {
     if (source.did) fields.source.did = source.did
     if (source.handle) fields.source.handle = source.handle
   }
+  // A workout's routes setting (D-28, P8.6) is its owner's: Track this too
+  // (someone else's tracker) starts with routes off, as a challenge's clone
+  // does; Duplicate (your own) keeps it.
+  if (source?.did && source.did !== did && 'routes' in fields) delete fields.routes
   // `opts.space` sends the copy to the same permissioned repo as its original.
   // Duplicating a track saved in a space must not quietly produce a PUBLIC
   // track with the same name, unit and schema on the firehose.
@@ -2753,10 +4188,26 @@ export async function updateTracker(tracker, fields) {
   if (noAccount()) return
   const collection = svc.TRACKER_COLLECTIONS[substrateOf(tracker)]
   const cur = currentTracker(tracker.uri) || tracker
-  const record = { ...cur.value, ...fields, $type: collection, updatedAt: nowIso() }
-  if ('prompt' in fields) cleanPrompt(record)
-  // The leak rule, as in createTracker.
+  // Units (D-24, P8.1 rule 3): connecting a tracker, or making an amount a
+  // counter, toggle or rating, drops its measure (a connection's figures are
+  // in the source's own units); a free-text record comes back as it was.
+  const substrate = substrateOf(cur) || substrateOf(tracker)
   const space = spaceOf(cur)
+  // Private fields (D-26), as in createTracker: deletes only.
+  let record = cleanFieldPrivacy(substrate, cleanMeasure(substrate, { ...cur.value, ...fields, $type: collection, updatedAt: nowIso() }), { inSpace: !!space })
+  if ('prompt' in fields) cleanPrompt(record)
+  // A form's entry mode is fixed at create (D-28): a workout stays one and a
+  // plain form never becomes one, whatever an update says (its settings never
+  // offer it: trackerForm.js#locksFor).
+  if (substrate === 'dataset' && 'entryMode' in fields) {
+    if (cur.value?.entryMode === undefined) delete record.entryMode
+    else record.entryMode = cur.value.entryMode
+  }
+  // Routes (D-28, P8.6), after that lock: kept only on a workout outside a
+  // space; turning them off (`routes: undefined`) leaves no `routes` key at
+  // all (an undefined key would ride the outbox op: IndexedDB keeps it).
+  record = cleanRoutes(substrate, record, { inSpace: !!space })
+  // The leak rule, as in createTracker.
   if (record.source?.uri && !canReference(space, record.source.uri)) delete record.source
   if ('milestones' in fields && Array.isArray(record.milestones)) record.milestones = stripLinkedDone(keepReachableLinks(record.milestones, space))
   set({ trackers: state.trackers.map((t) => (t.uri === tracker.uri ? { ...t, value: record } : t)) })
@@ -2815,7 +4266,24 @@ export async function deleteTracker(tracker) {
   const entries = state.entriesByTracker[tracker.uri] || []
   const nextE = { ...state.entriesByTracker }
   delete nextE[tracker.uri]
-  set({ trackers: state.trackers.filter((t) => t.uri !== tracker.uri), entriesByTracker: nextE })
+  // Its rows' private parts (D-26) go too, orphans included: every part that
+  // names it, and any joined in; while the parts aren't read whole this
+  // session, a blind delete for each other row of a form with a private
+  // column, or of a workout whose routes are private (D-28), one that isn't
+  // there being no failure.
+  const cur = currentTracker(tracker.uri) || tracker
+  const parts = new Map() // space -> Set of rkeys
+  const addPart = (sp, rkey) => {
+    if (!rkey || !isPersonalSpaceUri(sp, did)) return
+    if (!parts.has(sp)) parts.set(sp, new Set())
+    parts.get(sp).add(rkey)
+  }
+  const ownParts = (state.entryParts || []).filter((p) => p?.value?.tracker === tracker.uri)
+  for (const p of ownParts) addPart(spaceOf(p), partRkey(p))
+  for (const e of entries) if (e?.part) addPart(spaceOf(e.part), e.rkey)
+  const blind = !space && writesParts(cur) && state.partsAt == null ? privatePartSpace() : null
+  if (blind) for (const e of entries) if (!e?.part) addPart(blind, e.rkey)
+  set({ trackers: state.trackers.filter((t) => t.uri !== tracker.uri), entriesByTracker: nextE, ...(ownParts.length ? { entryParts: state.entryParts.filter((p) => !ownParts.includes(p)) } : {}) })
   persist()
   forgetRefused(tracker.uri)
   // A clock running on it has nowhere to commit: cancel it.
@@ -2823,14 +4291,30 @@ export async function deleteTracker(tracker) {
   await enqueueDelete(collection, tracker.rkey, space)
   // Also delete the tracker's entry records — they're world-readable PDS records
   // that would otherwise orphan in the repo (and keep resurfacing on reload).
-  // One bulk transaction: per-op enqueues would be O(N) IDB round-trips and
-  // widen the window where closing the app strands un-enqueued deletes.
-  await enqueueDeletes(svc.TRACKER_COLLECTIONS.entry, entries.map((e) => e.rkey).filter(Boolean), space)
-  // Drop the deleted tracker from any folder that referenced it.
-  const affected = state.folders.filter((f) => (f.value?.members || []).includes(tracker.uri))
+  // One bulk transaction, the parts' deletes in it riding with their
+  // entries' (each part held its `base`): per-op enqueues would be O(N) IDB
+  // round-trips and widen the window where closing the app strands
+  // un-enqueued deletes.
+  const heldPart = new Map()
+  for (const p of ownParts) heldPart.set(`${spaceOf(p)}::${partRkey(p)}`, p.value)
+  for (const e of entries) if (e?.part?.value) heldPart.set(`${spaceOf(e.part)}::${e.rkey}`, e.part.value)
+  const items = entries.map((e) => e?.rkey).filter(Boolean).map((rkey) => ({ type: 'delete', collection: svc.TRACKER_COLLECTIONS.entry, rkey, space }))
+  for (const [sp, rkeys] of parts) {
+    for (const rkey of rkeys) {
+      const base = heldPart.get(`${sp}::${rkey}`)
+      items.push({ type: 'delete', collection: C_.entryPart, rkey, space: sp, after: true, ...(base ? { base } : {}) })
+    }
+  }
+  await enqueueBatch(items)
+  // Drop the deleted tracker from any folder that referenced it: from every
+  // area whose joined order holds it (so one kept in the personal space is
+  // found through its area's part, D-27), and from a folder in a space as
+  // before.
+  const affected = state.folders.filter((f) => spaceOf(f) && (f.value?.members || []).includes(tracker.uri))
   for (const f of affected) {
     await updateFolder(f, { members: (f.value?.members || []).filter((m) => m !== tracker.uri) })
   }
+  await dropFromAreas(tracker.uri)
   // And from every check-in that asked about it (one write of the setup record).
   // Past occurrences keep the URI: they're history. A setup that can't be read
   // keeps it too; the check-in skips a missing tracker when it asks.
@@ -2851,55 +4335,393 @@ function reachableMembers(members, space) {
   return kept
 }
 
+// Areas (D-27): a public folder of this account's, never a group's
+// descriptor or another folder kept in a space. Its members are written
+// through writeArea, which splits them between the folder and its private
+// part (utils/areas.js#splitMembers); every other folder keeps the raw path.
+const AREA_NAME_MAX = 100 // graphemes (the folder lexicon's name)
+const AREA_NAME_BYTES = 200
+const AREA_DESCRIPTION_MAX = 1000 // graphemes (the folder lexicon's description)
+const AREA_DESCRIPTION_BYTES = 2000
+const isArea = (folder) => !!folder && !spaceOf(folder) && isAreaFolder(folder, { did })
+const folderRkeyOf = (f) => f?.rkey || rkeyOfUri(f?.uri)
+const uriList = (list) => [...new Set((Array.isArray(list) ? list : []).filter((u) => typeof u === 'string' && u))]
+const sameList = (a, b) => a.length === b.length && a.every((x, i) => x === b[i])
+const inPersonalSpace = (uri) => isSpaceUri(uri) && isPersonalSpaceUri(spaceOfUri(uri), did)
+const trackerNamesOf = (uris) => uris.map((u) => String(currentTracker(u)?.value?.name || '').trim())
+// An area's name and description held to the lexicon (trimmed; an empty
+// description is no description). A name that trims to nothing keeps the
+// one the folder has.
+function areaDetails(fields) {
+  const out = { ...fields }
+  if ('name' in out) {
+    const name = typeof out.name === 'string' ? clampToLexicon(out.name.trim(), AREA_NAME_MAX, AREA_NAME_BYTES).trim() : ''
+    if (name) out.name = name
+    else delete out.name
+  }
+  if ('description' in out) {
+    const text = typeof out.description === 'string' ? clampToLexicon(out.description.trim(), AREA_DESCRIPTION_MAX, AREA_DESCRIPTION_BYTES).trim() : ''
+    out.description = text || undefined
+  }
+  return out
+}
+const withoutUndefined = (record) => {
+  for (const k of Object.keys(record)) if (record[k] === undefined) delete record[k]
+  return record
+}
+// What an edit of an area starts from: its joined order (areaMembersOf). Before
+// a whole load this session, a member the store doesn't hold may only be
+// unread, so the order is the join alone, nothing dropped (rule 9).
+function editableOrder(folder) {
+  if (state.loadedAt == null) return joinedOrder(folder, folderPartOf(folder))
+  return areaMembersOf(folder).order
+}
+// A folder's members as its record lists them.
+const rawMembersOf = (f) => (Array.isArray(f?.value?.members) ? f.value.members : [])
+// An area with no private part held whose folder names no space: the store's
+// own edits of its members (a tracker's areas, a delete's cascade) take the
+// raw path, so it is written exactly as a folder always was (a member the
+// store doesn't hold, or one that is neither a tracker nor a challenge, keeps
+// its place). The area page's edits start from the join (useArea).
+const isPlainArea = (f) => !folderPartOf(f) && !rawMembersOf(f).some((u) => isSpaceUri(u))
+
+// Take `uri` (a tracker or a challenge) out of every area holding it (D-27;
+// one kept in the personal space is found through its area's part): a plain
+// area by its raw members, filtered as a folder always was; any other
+// through setAreaMembers' split.
+async function dropFromAreas(uri) {
+  for (const f of areasContaining(uri)) {
+    const cur = currentFolder(f.uri) || f
+    if (isPlainArea(cur)) await writeFolderRaw(cur, { members: rawMembersOf(cur).filter((m) => m !== uri) })
+    else await setAreaMembers(cur, editableOrder(cur).filter((m) => m !== uri))
+  }
+}
+
 // Folders are created in the public repo (a group's descriptor folder is
-// written into its space by spaceService).
+// written into its space by spaceService). `fields.members` is the whole
+// order: a member kept in the personal space goes in the area's private part
+// (D-27), put with the folder (a new rkey has no part on any other device, so
+// nothing waits), and the folder lists the public ones. With none, the record
+// is exactly what a folder always was.
 export async function createFolder(fields = {}) {
   if (noAccount()) return null
   const collection = svc.TRACKER_COLLECTIONS.folder
   const rkey = generateRkey()
   const t0 = nowIso()
+  const uri = svc.buildAtUri(did, collection, rkey)
   const record = { $type: collection, visibility: 'unlisted', members: [], ...fields, createdAt: t0, updatedAt: t0 }
-  record.members = reachableMembers(record.members, null)
-  const folder = { uri: svc.buildAtUri(did, collection, rkey), cid: null, rkey, value: record }
-  set({ folders: [folder, ...state.folders] })
+  const list = Array.isArray(record.members) ? record.members : []
+  let partRow = null
+  if (!list.some((u) => isSpaceUri(u))) record.members = reachableMembers(record.members, null)
+  else {
+    const partSpace = privatePartSpace()
+    const split = splitMembers(uriList(list), { partSpace })
+    record.members = split.folderMembers
+    sayAreaLeftOut(split.dropped.filter((u) => !inPersonalSpace(u)), split.dropped.filter(inPersonalSpace), 'unavailable')
+    if (split.part === 'put') {
+      const value = folderPartFor(uri, split.partMembers, { now: t0 })
+      if (value) partRow = { uri: folderPartUri(partSpace, uri), cid: null, rkey, space: partSpace, value }
+    }
+  }
+  // The leak rule's backstop, asked before anything changes (a writer that
+  // put a space URI in another field): nothing is kept or queued.
+  if (refusesPublicFolder(record, rkey)) return null
+  const folder = { uri, cid: null, rkey, value: record }
+  set({ folders: [folder, ...state.folders], ...(partRow ? { folderParts: withPartRow(state.folderParts, partRow) } : {}) })
   persist()
-  await enqueuePut(collection, rkey, record)
+  // The folder and its part in one outbox transaction; a new rkey has no
+  // part on the host.
+  await enqueueBatch([{ type: 'put', collection, rkey, record }, ...(partRow ? [{ type: 'put', collection: C_.folderPart, rkey, record: partRow.value, space: partRow.space, after: true, base: null }] : [])])
   return folder
+}
+
+// enqueuePut's backstop for a public folder, asked by its writers BEFORE
+// they change state, so a refused write leaves the store as it was.
+function refusesPublicFolder(record, rkey) {
+  return refusePrivateLeak(C_.folder, record, null, null, undefined, rkey)
+}
+
+// Members an area edit couldn't keep, said once each: a tracker in a group's
+// space (no record of the area may name it), and one kept in the personal
+// space while its part can't be written (`reason`: the gate).
+function sayAreaLeftOut(group = [], personal = [], reason = 'unavailable') {
+  if (group.length) pushToast(LEAK_REFUSED.folder, 'error')
+  if (personal.length) pushToast(privateUnsavedWords(trackerNamesOf(personal), reason), 'error')
+}
+
+/**
+ * Make an area (D-27): a folder named `name` (trimmed, held to the lexicon),
+ * with `description` when there is one, holding `members` (the whole order;
+ * one kept in the personal space goes in its part). A member that can't be in
+ * an area here (utils/areas.js#canJoinArea: a tracker in a group's space, or
+ * one in the personal space where no part can be written) is left out, and
+ * said unless `quiet`. No icon. → the folder, or null with no account.
+ */
+export async function createArea({ name, description, members = [] } = {}, { quiet = false } = {}) {
+  if (noAccount()) return null
+  const partSpace = privatePartSpace()
+  const kept = []
+  const group = []
+  const personal = []
+  for (const u of uriList(members)) {
+    if (!isSpaceUri(u) || canJoinArea(currentTracker(u) || { uri: u }, { partSpace })) kept.push(u)
+    else (inPersonalSpace(u) ? personal : group).push(u)
+  }
+  if (!quiet) sayAreaLeftOut(group, personal, 'unavailable')
+  const details = areaDetails({ name: String(name ?? ''), description })
+  return createFolder({ name: details.name || '', ...(details.description ? { description: details.description } : {}), members: kept })
+}
+
+/**
+ * Make an area from a template's checklist (utils/areas.js#templateDraft):
+ * the checked trackers it doesn't have yet, one at a time through
+ * createTracker (the outbox, so it works offline), then the area holding
+ * them and the ones you already had, in the template's order, then the first
+ * sync of any connected one it made. → { folder, created }.
+ */
+export async function seedArea({ name, description, draft, system } = {}) {
+  if (noAccount()) return { folder: null, created: [] }
+  const items = templateSeedItems(draft, { now: new Date(), system })
+  const made = new Map()
+  const created = []
+  for (const it of items) {
+    const t = await createTracker(it.substrate, it.fields)
+    if (!t) continue
+    made.set(it.id, t.uri)
+    created.push(t)
+  }
+  const folder = await createArea({ name, description, members: templateFolderMembers(draft, made) })
+  for (const t of created) {
+    if (hasConnection(t)) refreshConnection(t)?.catch?.(() => {})
+  }
+  return { folder, created }
 }
 
 function currentFolder(uri) {
   return state.folders.find((f) => f.uri === uri)
 }
 
-export async function updateFolder(folder, fields = {}) {
-  if (noAccount()) return
+// The write every folder had before areas: the record with `fields` over it,
+// into the folder's own repo (a group's descriptor stays in its space).
+async function writeFolderRaw(cur, fields, { clean = false } = {}) {
   const collection = svc.TRACKER_COLLECTIONS.folder
-  const cur = currentFolder(folder.uri) || folder
   const record = { ...cur.value, ...fields, $type: collection, updatedAt: nowIso() }
   if ('members' in fields) record.members = reachableMembers(record.members, spaceOf(cur))
-  set({ folders: state.folders.map((f) => (f.uri === folder.uri ? { ...f, value: record } : f)) })
+  if (clean) withoutUndefined(record)
+  if (!spaceOf(cur) && refusesPublicFolder(record, folderRkeyOf(cur))) return
+  set({ folders: state.folders.map((f) => (f.uri === cur.uri ? { ...f, value: record } : f)) })
   persist()
   // A folder names no parent, so `inferSpace` can't place it: the destination
   // has to come from the folder's OWN uri. A group's name is a descriptor
   // folder inside its space, and writing the edit to the public repo instead
   // would publish the group's name and every space track it lists.
-  await enqueuePut(collection, folder.rkey, record, spaceOf(cur))
+  await enqueuePut(collection, folderRkeyOf(cur), record, spaceOf(cur))
 }
 
-// Add/remove a member (tracker or challenge AT-URI) from a folder.
-export function toggleFolderMember(folder, memberUri) {
+// An area's whole ordered member list written (D-27): the folder takes the
+// public members, when they changed (or `extra`, its name and description,
+// is given), and the part the whole order, when it changed and the part may
+// be written (areaGateFor 'ready'); a part held is deleted once no member is
+// private, and where no part can be written it is left as it is on the host
+// (the copy this device holds follows the edit, below). A member kept in the
+// personal space that the area didn't hold, added while its part can't be
+// written, is left out and said (`refused`). A personal-space tracker that
+// a folder written before the leak rule lists can't be kept anywhere while
+// the part can't be written: an edit that would drop it is refused whole,
+// and said (where the part can be written, the split moves it there).
+async function writeArea(cur, order, extra = {}) {
+  const collection = svc.TRACKER_COLLECTIONS.folder
+  const rkey = folderRkeyOf(cur)
+  const partSpace = privatePartSpace()
+  const held = folderPartOf(cur)
+  const gate = areaGateFor(cur)
+  const list = uriList(order)
+  const curMembers = rawMembersOf(cur)
+  if (gate !== 'ready') {
+    const inPart = new Set(held ? uriList(held.value?.members) : [])
+    const stranded = curMembers.filter((u) => inPersonalSpace(u) && list.includes(u) && !inPart.has(u))
+    if (stranded.length) {
+      pushToast(privateUnsavedWords(trackerNamesOf(stranded), gate), 'error')
+      return { ok: false, refused: stranded }
+    }
+  }
+  const before = gate === 'ready' ? null : editableOrder(cur)
+  const refused = before ? list.filter((u) => inPersonalSpace(u) && !before.includes(u)) : []
+  const kept = refused.length ? list.filter((u) => !refused.includes(u)) : list
+  const split = splitMembers(kept, { partSpace })
+  const group = split.dropped.filter((u) => !inPersonalSpace(u))
+  const hasExtra = Object.keys(extra).length > 0
+  const record = hasExtra || !sameList(split.folderMembers, curMembers) ? withoutUndefined({ ...cur.value, ...extra, members: split.folderMembers, $type: collection, updatedAt: nowIso() }) : null
+  if (record && refusesPublicFolder(record, rkey)) return { ok: false, refused: [] }
+  let partRow = null
+  let dropPart = null
+  let heldCopy = null
+  if (split.part === 'put' && gate === 'ready') {
+    if (_partsDecidedAway.delete(`${C_.folderPart}::${rkey}`) || !held || !sameList(uriList(held.value?.members), split.partMembers)) {
+      const value = folderPartFor(cur, split.partMembers, { prior: held?.value })
+      if (value) partRow = { uri: folderPartUri(partSpace, cur), cid: held?.cid ?? null, rkey, space: partSpace, value }
+    }
+  } else if (split.part === 'delete' && held) dropPart = held
+  else if (split.part === 'keep' && held) {
+    // No part space here: the part on the host is never written, but the copy
+    // this device holds takes the edit's order (never queued, its stamps
+    // kept), so the join here draws what was done here, a move above all. A
+    // load that reads the part replaces the copy; there the part's own order
+    // wins (docs/SPACES.md "Areas").
+    const members = kept.filter((u) => !isSpaceUri(u) || inPersonalSpace(u))
+    if (members.some(inPersonalSpace) && !sameList(uriList(held.value?.members), members)) {
+      heldCopy = { ...held, rkey: partRkey(held), space: spaceOf(held), value: { ...held.value, members } }
+    }
+  }
+  const patch = {}
+  if (record) patch.folders = state.folders.map((f) => (f.uri === cur.uri ? { ...f, value: record } : f))
+  if (partRow) patch.folderParts = withPartRow(state.folderParts, partRow)
+  else if (dropPart) patch.folderParts = withoutPartRow(state.folderParts, partRkey(dropPart), spaceOf(dropPart))
+  else if (heldCopy) patch.folderParts = withPartRow(state.folderParts, heldCopy)
+  if (Object.keys(patch).length) {
+    set(patch)
+    persist()
+  }
+  sayAreaLeftOut(group, refused, gate)
+  // The folder and its part's put or delete in one outbox transaction (the
+  // part held is the host's, its `base`); a part written with no folder
+  // write rides alone.
+  const items = record ? [{ type: 'put', collection, rkey, record }] : []
+  if (partRow) items.push({ type: 'put', collection: C_.folderPart, rkey, record: partRow.value, space: partRow.space, after: true, base: held?.value ?? null })
+  else if (dropPart) items.push({ type: 'delete', collection: C_.folderPart, rkey, space: spaceOf(dropPart), after: true, base: dropPart.value ?? null })
+  if (items.length) await enqueueBatch(items)
+  return { ok: true, refused }
+}
+
+/**
+ * The ONE write of an area's whole ordered member list (D-27): `order` holds
+ * its public trackers and challenges and the trackers kept in the personal
+ * space, in the area's order (an edit starts from areaMembersOf's `order`,
+ * which keeps the ones not drawn here in their slots). The folder gets the
+ * public ones, the private part the whole list (see writeArea). → { ok,
+ * refused }: `refused` the private trackers it couldn't save, already said.
+ * A folder in a space (a group's descriptor) is written as it always was.
+ */
+export async function setAreaMembers(folder, order) {
+  if (noAccount()) return { ok: false, refused: [] }
+  const cur = currentFolder(folder?.uri) || folder
+  if (!cur?.uri) return { ok: false, refused: [] }
+  if (spaceOf(cur)) {
+    await writeFolderRaw(cur, { members: Array.isArray(order) ? order : [] })
+    return { ok: true, refused: [] }
+  }
+  if (!isArea(cur)) return { ok: false, refused: [] }
+  return writeArea(cur, order)
+}
+
+// An area with `members` in `fields` takes them as its whole order
+// (setAreaMembers' write, its name and description with it; a plain area
+// given no space member is written as a folder always was); without, only
+// the folder is written and the part is left as it is, unless the folder
+// was written before the leak rule and names a space: then its whole order
+// goes through the split, so the edit moves a private tracker to the part
+// (or, where the part can't be written, is refused and said). → writeArea's
+// { ok, refused } for an area written through it. Any other folder (a
+// group's descriptor) as it always was.
+export async function updateFolder(folder, fields = {}) {
+  if (noAccount()) return
   const cur = currentFolder(folder.uri) || folder
+  if (!isArea(cur)) return writeFolderRaw(cur, fields)
+  const { members, ...rest } = fields
+  const extra = areaDetails(rest)
+  if ('members' in fields) {
+    const list = Array.isArray(members) ? members : []
+    if (isPlainArea(cur) && !list.some((u) => isSpaceUri(u))) return writeFolderRaw(cur, { ...extra, members }, { clean: true })
+    return writeArea(cur, members, extra)
+  }
+  if (rawMembersOf(cur).some((u) => isSpaceUri(u))) return writeArea(cur, editableOrder(cur), extra)
+  return writeFolderRaw(cur, extra, { clean: true })
+}
+
+// Add/remove a member (tracker or challenge AT-URI) from a folder. An area's
+// is toggled in its joined order (a new one at the end), so the trackers its
+// part holds stay where they are; a plain area's (no part, no space named),
+// given a public member, in its raw members, as a folder always was.
+export function toggleFolderMember(folder, memberUri) {
+  if (noAccount()) return Promise.resolve({ ok: false, refused: [] })
+  const cur = currentFolder(folder.uri) || folder
+  if (isArea(cur) && (!isPlainArea(cur) || isSpaceUri(memberUri))) {
+    const order = editableOrder(cur)
+    const next = order.includes(memberUri) ? order.filter((m) => m !== memberUri) : [...order, memberUri]
+    return setAreaMembers(cur, next)
+  }
   const members = cur.value?.members || []
   const next = members.includes(memberUri) ? members.filter((m) => m !== memberUri) : [...members, memberUri]
   return updateFolder(cur, { members: next })
 }
 
+// Deleting an area deletes its private part too, where a part may be written
+// (areaGateFor 'ready'): the one held, else (the parts read whole this
+// session, none held for it) one made since on another device, blindly (a
+// part that isn't there is no failure). Elsewhere no part is deleted: before
+// the parts are read ('loading') Undo couldn't put back one this device
+// hasn't seen, and where spaces don't work ('unavailable') the part is never
+// written; the copy held here is dropped (Undo puts it back), and the sweep
+// after a whole load where the parts are read (partsOfGoneFolders) deletes
+// the part once its folder is gone. → { folder, part } for an Undo
+// (restoreArea); a group's descriptor as it always was.
 export async function deleteFolder(folder) {
   if (noAccount()) return
   const collection = svc.TRACKER_COLLECTIONS.folder
-  set({ folders: state.folders.filter((f) => f.uri !== folder.uri) })
+  const cur = currentFolder(folder?.uri) || folder
+  if (!isArea(cur)) {
+    set({ folders: state.folders.filter((f) => f.uri !== folder.uri) })
+    persist()
+    await enqueueDelete(collection, folder.rkey, spaceOf(folder))
+    return
+  }
+  const rkey = folderRkeyOf(cur)
+  const held = folderPartOf(cur)
+  const partSpace = areaGateFor(cur) === 'ready' ? held?.space || privatePartSpace() : null
+  if (!partSpace) _areasDeletedHere.add(rkey)
+  set({ folders: state.folders.filter((f) => f.uri !== cur.uri), ...(held ? { folderParts: withoutPartRow(state.folderParts, partRkey(held), spaceOf(held)) } : {}) })
   persist()
-  await enqueueDelete(collection, folder.rkey, spaceOf(folder))
+  await enqueueBatch([{ type: 'delete', collection, rkey, space: null }, ...(partSpace ? [{ type: 'delete', collection: C_.folderPart, rkey, space: partSpace, after: true, base: held?.value ?? null }] : [])])
+  return { folder: cur, part: held }
+}
+
+/**
+ * Undo an area's delete (deleteFolder's result): the folder back at its own
+ * rkey (its createdAt kept, updatedAt now), and its part where one was held
+ * and the personal space can be written. Each put takes the key its delete
+ * was queued under, so a delete still queued is replaced. Where no part can
+ * be written, the delete queued none, so the copy held here comes back as it
+ * was, never queued. → the folder, or null.
+ */
+export async function restoreArea({ folder, part } = {}) {
+  if (noAccount()) return null
+  if (!folder?.uri || !folder.value || !isArea(folder)) return null
+  const collection = svc.TRACKER_COLLECTIONS.folder
+  const rkey = folderRkeyOf(folder)
+  // The leak rule: a folder from before it never comes back naming a space.
+  const members = (Array.isArray(folder.value.members) ? folder.value.members : []).filter((u) => typeof u === 'string' && !isSpaceUri(u))
+  const record = { ...folder.value, members, $type: collection, updatedAt: nowIso() }
+  const partSpace = privatePartSpace()
+  let partRow = null
+  let heldCopy = null
+  if (part?.value && partSpace) {
+    // The space its delete was queued in, so the put replaces it.
+    const dest = isPersonalSpaceUri(spaceOf(part), did) ? spaceOf(part) : partSpace
+    const value = folderPartFor(folder, part.value.members, { prior: part.value })
+    if (value) partRow = { uri: folderPartUri(dest, folder), cid: null, rkey, space: dest, value }
+  } else if (part?.value) {
+    const copy = partOfFolder([part], folder)
+    if (copy) heldCopy = { ...copy, rkey: partRkey(copy), space: spaceOf(copy) }
+  }
+  if (refusesPublicFolder(record, rkey)) return null
+  const restored = { uri: folder.uri, cid: folder.cid ?? null, rkey, value: record }
+  const partBack = partRow || heldCopy
+  set({ folders: [restored, ...state.folders.filter((f) => f.uri !== folder.uri)], ...(partBack ? { folderParts: withPartRow(state.folderParts, partBack) } : {}) })
+  persist()
+  // In one outbox transaction; with the delete still queued the part's
+  // versions go on from its op, else the host has none.
+  await enqueueBatch([{ type: 'put', collection, rkey, record }, ...(partRow ? [{ type: 'put', collection: C_.folderPart, rkey, record: partRow.value, space: partRow.space, after: true, base: null }] : [])])
+  return restored
 }
 
 // ---- challenge mutations (created by me) + participation (challenges I joined) ----
@@ -2913,9 +4735,14 @@ export async function deleteFolder(folder) {
  */
 // A challenge's template can carry a project's milestones, linked ones
 // included: the links it can't name (the leak rule) become plain steps.
+// Nor does a template carry a column's visibility (D-26: the challenge
+// lexicon's #field has none; a joiner's columns start at their own defaults).
 function reachableTemplate(record, space) {
   const ms = record.template?.milestones
   if (Array.isArray(ms)) record.template = { ...record.template, milestones: keepReachableLinks(ms, space) }
+  const fields = record.template?.fields
+  const bare = stripForTemplate(fields)
+  if (bare !== fields) record.template = { ...record.template, fields: bare }
   return record
 }
 
@@ -2958,6 +4785,8 @@ export async function deleteChallenge(challenge) {
   set({ challenges: state.challenges.filter((c) => c.uri !== challenge.uri) })
   persist()
   await enqueueDelete(collection, challenge.rkey, spaceOf(challenge))
+  // And from every area that held it (D-27), as a deleted tracker is.
+  await dropFromAreas(challenge.uri)
 }
 
 // Join a challenge by writing a participant record to my own repo, binding one
@@ -3019,8 +4848,41 @@ export async function joinChallengeByClone(challenge, displayName) {
     record.inputMethod =
       tpl.inputMethod || (substrate === 'dataset' ? 'form' : substrate === 'time' ? 'clock' : 'value')
   }
-  for (const k of ['unit', 'scale', 'rating', 'vocabulary', 'categories', 'fields', 'rollups']) {
+  // A workout's template (D-28, P8.5) clones a workout: its mode and its
+  // sport (one this app knows) after the input method, as a made one reads.
+  const workout = substrate === 'dataset' && tpl.entryMode === 'workout'
+  if (workout) {
+    record.entryMode = 'workout'
+    if (SPORT_IDS.includes(tpl.sport)) record.sport = tpl.sport
+  }
+  for (const k of ['unit', 'scale', 'dimension', 'rating', 'vocabulary', 'categories', 'fields', 'rollups']) {
     if (tpl[k] !== undefined) record[k] = tpl[k]
+  }
+  // A workout takes no totals, and its tiles are its sport's default metrics:
+  // the template never carries metrics (they are its owner's), so the clone
+  // gets the ones a new workout of the sport starts with.
+  // A default over a column the template has off would start broken, so it
+  // is left out, as New tracker leaves it (trackerForm.js#setWorkoutColumn).
+  if (workout) {
+    delete record.rollups
+    const holder = { substrate: 'dataset', value: record }
+    record.metrics = defaultMetrics(record.sport ?? null).filter((m) => !isBrokenMetric(holder, m))
+  }
+  // A template's columns carry no visibility (D-26): the clone's start public.
+  if (record.fields !== undefined) record.fields = stripForTemplate(record.fields)
+  // Units (D-24, D-25): a measured template's tracker stores the dimension's
+  // base unit at its scale (the goal's target is already in it), and never
+  // carries a pin: each joiner reads their own system.
+  if (substrate === 'number' && record.inputMethod === 'value' && isDimension(tpl.dimension)) {
+    record.unit = DIMENSIONS[tpl.dimension].base
+    record.scale = DIMENSIONS[tpl.dimension].scale
+  } else delete record.dimension
+  if (Array.isArray(record.fields) && record.fields.some((f) => f && f.unitOverride !== undefined)) {
+    record.fields = record.fields.map((f) => {
+      if (!f || f.unitOverride === undefined) return f
+      const { unitOverride, ...keep } = f
+      return keep
+    })
   }
   if (substrate === 'project') {
     // A cloned project starts fresh — manual milestones reset to not-done.
@@ -3048,6 +4910,9 @@ export async function leaveChallenge(challengeUri) {
   set({ participations: state.participations.filter((p) => p.uri !== mine.uri) })
   persist()
   await enqueueDelete(collection, mine.rkey, spaceOf(mine))
+  // Someone else's challenge leaves your list with it, so it leaves your
+  // areas too (D-27); one of your own stays in both.
+  if (!state.challenges.some((c) => c.uri === challengeUri)) await dropFromAreas(challengeUri)
 }
 
 // ---- comments (reply on a tracker/entry/challenge) ----
@@ -4089,10 +5954,11 @@ export async function completeOnboarding() {
   return savePreferences({ onboardedAt: nowIso() })
 }
 
-// Seed a batch of starter trackers (and optional persona folders) chosen in the
+// Seed a batch of starter trackers (and optional persona areas) chosen in the
 // onboarding wizard. `items` is [{ id, substrate, fields }] where `fields` is
-// already shaped for createTracker; `groups` is [{ name, icon, ids }] where `ids`
-// reference item ids to gather into a folder. Duplicate ids are created once, so
+// already shaped for createTracker; `groups` is [{ name, ids }] where `ids`
+// reference item ids to gather into an area (createArea; an `icon` is no
+// longer written). Duplicate ids are created once, so
 // presets shared by several personas collapse into a single tracker that can sit
 // in multiple folders. Everything rides the offline-first path, so seeding works
 // offline and syncs later. Returns the created trackers.
@@ -4106,12 +5972,11 @@ export async function seedOnboarding(items = [], groups = []) {
     if (it.id) uriById.set(it.id, t.uri)
     created.push(t)
   }
+  // Each group is an area (D-27), made quietly: no icon, no description.
   for (const g of groups || []) {
     const members = (g.ids || []).map((id) => uriById.get(id)).filter(Boolean)
     if (!members.length) continue
-    const fields = { name: g.name, members }
-    if (g.icon) fields.icon = g.icon
-    await createFolder(fields)
+    await createArea({ name: g.name, members }, { quiet: true })
   }
   // Kick off the first sync for any auto-tracking (e.g. teal.fm) trackers seeded
   // here, so their data starts materializing without waiting for the next load().

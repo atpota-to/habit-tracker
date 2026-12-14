@@ -1,41 +1,82 @@
-// A tracker's body (P4.3; D6, the DD3 inspector): the month of days logged,
-// where it is asked and who can see it, the part that fits what it tracks
-// (a week in figures, today's sessions, the last workout, the record of a
-// game, a project's steps) and its history. The page (Tracker.jsx) draws it
-// under the coloured head; the board's inspector draws it compact under a
-// light figure.
-import { useState } from 'react'
+// A tracker's body (P4.3; D6, the DD3 inspector): its metrics (P8.2, D-26),
+// the month of days logged, where it is asked and who can see it, the part
+// that fits what it tracks (a week in figures, today's sessions, a form's
+// last session, a workout's best (WorkoutParts, P8.5), the record of a game,
+// a project's steps) and its history. The page (Tracker.jsx) draws it under
+// the coloured head; the board's inspector draws it compact under a light
+// figure. A metric tile that prints what the head prints is left out, and
+// the month's total and the week's figures a tile prints yield to it (one
+// fact, one place: metricTiles, metricYields); a tracker with no metrics
+// draws exactly as before. A
+// metric reading a private column (P8.3, D-26) waits, its figure a block,
+// until this session has read the private parts (state.partsAt) or the rows
+// already carry them (the snapshot's), so it never says "Nothing this week"
+// meanwhile (architecture rule 9); where the parts can't be read on this
+// device, it says so in the input lock's words instead of waiting for ever
+// (hooks/usePrivateInputLocks.js#usePrivatePartsHold).
+//
+// A workout with routes on (P8.6, D-28) draws its newest route first, under
+// the head, with no heading of its own (RouteHead): a private one once the
+// parts are read, a block of the same size while they load. A workout
+// without a route draws exactly as before; the inspector draws none.
+import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
   IconButton,
   Icons,
   List,
   ListRow,
+  Loading,
   MonthGrid,
   PrivacyNote,
   ProgressBar,
   Section,
+  Skeleton,
 } from '../../ui'
 import { SPACE_COPY } from '../../constants/spaces.js'
-import { useCheckinConfig, useTrackers } from '../../state/trackerStore.js'
+import { useCheckinConfig, usePartsState, useTrackers } from '../../state/trackerStore.js'
 import { CHECKINS_PATH, checkinSetupPath, trackerSettingsPath } from '../../app/nav.js'
 import { useMinute } from '../../hooks/useMinute.js'
 import { useTrackerClock } from '../../hooks/useTrackerClock.js'
 import { substrateOf } from '../../constants/kinds.js'
-import { askedIn, goalRowWords, heroModel, monthModel, rowWords, shiftMonth, visibilityOf, weekStats } from '../../utils/trackerPage.js'
+import {
+  askedIn,
+  figureSpec,
+  formBests,
+  goalRowWords,
+  heroModel,
+  latestRoute,
+  metricTiles,
+  metricYields,
+  monthModel,
+  rowWords,
+  shiftMonth,
+  visibilityOf,
+  weekStats,
+} from '../../utils/trackerPage.js'
+import { metricsOf } from '../../utils/trackerMetrics.js'
+import { isWorkout } from '../../utils/workout.js'
+import { metricReadsPrivate } from '../../utils/fieldPrivacy.js'
+import { usePrivatePartsHold, useRouteHold } from '../../hooks/usePrivateInputLocks.js'
 import { dayKey, shortDate } from '../../utils/dates.js'
-import { bestByName, bestPerField, lastSession } from '../../utils/dataset.js'
+import { lastSession } from '../../utils/dataset.js'
 import { finishByWords } from '../../utils/projectSteps.js'
+import { columnPrivacyNote } from '../../utils/trackerPageLog.js'
 import { hasConnection } from '../../utils/connection.js'
 import { sourceOf } from '../../utils/connectionForm.js'
 import History from './History.jsx'
 import TimeParts, { TimeTop } from './time/TimeParts.jsx'
 import GameParts, { GameTop } from './game/GameParts.jsx'
 import ProjectSteps from './project/ProjectSteps.jsx'
+import MetricTiles from './MetricTiles.jsx'
+import WorkoutParts from './WorkoutParts.jsx'
+import RouteFigure from '../shared/RouteFigure.jsx'
 import { colorIdOf } from '../../utils/trackerGlyph.js'
 import s from './Tracker.module.css'
 
 const WEEKDAYS = ['M', 'T', 'W', 'T', 'F', 'S', 'S']
+const NO_ROWS = Object.freeze([])
+const NO_TILES = Object.freeze([])
 const VIS_ICON = { public: Icons.globe, 'off-profile': Icons.eyeOff, space: Icons.lock }
 
 /** The inspector's figure (DD3): "This week", "14.1 of 20 km", the bar, the note. */
@@ -56,9 +97,11 @@ export function TrackerFigure({ tracker, entries, now, ctx, liveSeconds }) {
   )
 }
 
-function MonthSection({ tracker, entries, now, compact, headingLevel }) {
+function MonthSection({ tracker, entries, now, compact, headingLevel, withoutTotal = false, ctx }) {
   const [anchor, setAnchor] = useState(() => now)
-  const m = monthModel(tracker, entries, anchor, now)
+  // Only the month a tile reads (this one) leaves its total to the tile.
+  const thisMonth = dayKey(anchor).slice(0, 7) === dayKey(now).slice(0, 7)
+  const m = monthModel(tracker, entries, anchor, now, { withoutTotal: withoutTotal && thisMonth, ctx })
   const current = m.key === dayKey(now).slice(0, 7)
   const title = `${m.name}${m.year !== now.getFullYear() ? ` ${m.year}` : ''}`
   return (
@@ -111,6 +154,9 @@ function AboutRows({ tracker, editable }) {
   const goal = goalRowWords(tracker)
   const vis = visibilityOf(tracker)
   const VisIcon = VIS_ICON[vis.kind]
+  // A form's own column visibility (P8.3): which columns aren't as visible
+  // as the tracker, said once under the list; null for every other tracker.
+  const cols = columnPrivacyNote(tracker)
   const link = (href) => (editable ? { href, linkAs: Link } : {})
   // A project's finish-by date, set or not, opens the settings where it is set.
   const finishBy = substrateOf(tracker) === 'project' ? finishByWords(tracker) : null
@@ -151,12 +197,18 @@ function AboutRows({ tracker, editable }) {
           {`Only the space's members can ask for ${tracker.value?.name || 'this tracker'}.`}
         </PrivacyNote>
       )}
+      {cols && (
+        <PrivacyNote kind={cols.kind} notEncrypted={cols.kind === 'space' ? SPACE_COPY.notEncrypted : undefined} className={s.note}>
+          {cols.text}
+        </PrivacyNote>
+      )}
     </>
   )
 }
 
-function NumberWeek({ tracker, entries, now, headingLevel }) {
-  const rows = weekStats(tracker, entries, now)
+function NumberWeek({ tracker, entries, now, headingLevel, without = NO_ROWS }) {
+  // The rows a metric tile already prints go (metricYields' weekRows).
+  const rows = weekStats(tracker, entries, now).filter((r) => !without.includes(r.label))
   if (!rows.length) return null
   return (
     <Section title="This week" headingLevel={headingLevel}>
@@ -169,18 +221,44 @@ function NumberWeek({ tracker, entries, now, headingLevel }) {
   )
 }
 
-function DatasetParts({ tracker, entries, headingLevel }) {
+// The route's box on the page: RouteFigure's lg height (ui/charts/RouteLine).
+const ROUTE_HEIGHT = 180
+
+/**
+ * A workout's newest route under its head (latestRoute: the owner's, a
+ * private one from its part). While the private parts load and the tracker
+ * has an imported row (imports are the only rows that carry a route), a
+ * block of the same box holds its place (rule 9); where they can't be read
+ * here nothing is drawn (settings and the import sheet say why).
+ */
+function RouteHead({ tracker, entries, now }) {
+  const hold = useRouteHold(tracker, entries)
+  const waits = hold === 'loading' && entries.some((e) => e?.value?.auto)
+  const route = useMemo(() => (waits ? null : latestRoute(tracker, entries, { now })), [waits, tracker, entries, now])
+  if (waits) {
+    return (
+      <Loading label="Loading the route">
+        <Skeleton height={ROUTE_HEIGHT} radius="var(--r-card)" />
+      </Loading>
+    )
+  }
+  if (!route) return null
+  return <RouteFigure size="lg" tone="surface" tracker={tracker} polyline={route.polyline} label={route.label} className={s.pageRoute} />
+}
+
+function DatasetParts({ tracker, entries, headingLevel, tiles }) {
   const fields = tracker.value?.fields || []
   const last = lastSession(entries)
-  const best = bestByName(fields, entries)
-  const bests = best.length ? best : bestPerField(fields, entries)
+  // The tracker goes along so a measured column reads in the reader's units.
+  // Best by name, else by column, less a column's line a tile prints (formBests).
+  const bests = formBests(tracker, entries, tiles)
   if (!last.rows.length) return null
   return (
     <>
       <Section title="Last session" meta={shortDate(last.date)} headingLevel={headingLevel}>
         <List label="The last session's rows">
           {last.rows.map((e) => (
-            <ListRow key={e.rkey} size="sm" title={rowWords(fields, e)} />
+            <ListRow key={e.rkey} size="sm" title={rowWords(fields, e, tracker)} />
           ))}
         </List>
       </Section>
@@ -207,23 +285,51 @@ function DatasetParts({ tracker, entries, headingLevel }) {
 export default function TrackerBody({ tracker, compact = false, headingLevel = 2, editable = true, history = true, conflicts = true }) {
   const store = useTrackers()
   const now = useMinute()
-  const { liveFor } = useTrackerClock()
+  const { running, liveFor } = useTrackerClock()
   const entries = store.entriesByTracker[tracker.uri] || []
-  const ctx = { trackers: store.trackers, entriesByTracker: store.entriesByTracker }
+  const partsState = usePartsState()
+  const ctx = { trackers: store.trackers, entriesByTracker: store.entriesByTracker, partsState }
   const substrate = substrateOf(tracker)
+  const workout = isWorkout(tracker)
   const props = { tracker, entries, now, headingLevel, compact }
+  // The running clock counts toward a time tracker's metrics, in its category.
+  const liveSeconds = liveFor(tracker.uri)
+  const live = running?.trackerUri === tracker.uri ? { seconds: liveSeconds, category: running.category ?? null } : null
+  const liveCategory = live?.category
+  // The private parts aren't read yet (none this session, and no row holds
+  // one): 'loading', or 'unavailable' where they can't be read here.
+  const partsHold = usePrivatePartsHold(tracker, entries)
+  const readsPrivate = partsHold ? (m) => metricReadsPrivate(tracker, m) : null
+  const tiles = useMemo(
+    () =>
+      metricsOf(tracker).length
+        ? metricTiles(tracker, entries, {
+            now,
+            live,
+            skip: figureSpec(tracker, entries, { now, where: 'head', liveSeconds, ctx }),
+            wait: partsHold === 'loading' ? readsPrivate : null,
+            unavailable: partsHold === 'unavailable' ? readsPrivate : null,
+          })
+        : NO_TILES,
+    // `live` stands for liveSeconds and its category.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [tracker, entries, now, liveSeconds, liveCategory, partsHold],
+  )
+  const yields = metricYields(tracker, tiles)
   return (
     <div className={[s.mainCol, compact && s.compact].filter(Boolean).join(' ')}>
-      {compact && <TrackerFigure tracker={tracker} entries={entries} now={now} ctx={ctx} liveSeconds={liveFor(tracker.uri)} />}
+      {compact && <TrackerFigure tracker={tracker} entries={entries} now={now} ctx={ctx} liveSeconds={liveSeconds} />}
       {/* What is happening now comes first: a double stop or the running clock, the match in play, a project's steps. */}
       {substrate === 'time' && <TimeTop tracker={tracker} headingLevel={headingLevel} compact={compact} conflicts={conflicts} />}
       {substrate === 'game' && <GameTop tracker={tracker} headingLevel={headingLevel} compact={compact} />}
       {substrate === 'project' && <ProjectSteps tracker={tracker} ctx={ctx} headingLevel={headingLevel} editable={editable} compact={compact} now={now} />}
-      {substrate !== 'project' && <MonthSection {...props} />}
+      {workout && !compact && <RouteHead tracker={tracker} entries={entries} now={now} />}
+      <MetricTiles tiles={tiles} tracker={tracker} compact={compact} />
+      {substrate !== 'project' && <MonthSection {...props} withoutTotal={yields.monthTotal} ctx={ctx} />}
       <AboutRows tracker={tracker} editable={editable} />
-      {substrate === 'number' && !compact && <NumberWeek {...props} />}
+      {substrate === 'number' && !compact && <NumberWeek {...props} without={yields.weekRows} />}
       {substrate === 'time' && <TimeParts {...props} />}
-      {substrate === 'dataset' && !compact && <DatasetParts {...props} />}
+      {substrate === 'dataset' && !compact && (workout ? <WorkoutParts {...props} tiles={tiles} ctx={ctx} /> : <DatasetParts {...props} tiles={tiles} />)}
       {substrate === 'game' && <GameParts {...props} />}
       {history && substrate !== 'project' && <History tracker={tracker} entries={entries} now={now} compact={compact} headingLevel={headingLevel} />}
     </div>

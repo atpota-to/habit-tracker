@@ -8,7 +8,7 @@ import { useCallback, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { List, ListRow, PrivacyNote, RowIcon, Section, TrackerRow, Icons } from '../../ui'
 import { useOneTap } from '../../hooks/useOneTap.js'
-import { stopClock, useClock, useTrackers } from '../../state/trackerStore.js'
+import { stopClock, useClock, usePartsState, useTrackers } from '../../state/trackerStore.js'
 import { pushToast } from '../../state/toastStore.js'
 import { SPACE_COPY } from '../../constants/spaces.js'
 import { elapsedSeconds } from '../../utils/clock.js'
@@ -69,12 +69,13 @@ export function LastNight({ item, className }) {
  */
 function TodayRow({ tracker, now, where, onPress, offProfile }) {
   const { trackers, entriesByTracker } = useTrackers()
+  const partsState = usePartsState()
   const tap = useOneTap(tracker)
   const { running } = useClock()
   const [stopping, setStopping] = useState(false)
   const entries = entriesByTracker?.[tracker.uri] || []
   const name = tracker.value?.name || 'Untitled'
-  const subtitle = trackerSubtitle(tracker, entries, now, { trackers, entriesByTracker }, { offProfile })
+  const subtitle = trackerSubtitle(tracker, entries, now, { trackers, entriesByTracker, partsState }, { offProfile })
   // Pressing pins the row where it is for the rest of the visit.
   const pin = () => onPress?.(tracker.uri, where)
 

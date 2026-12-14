@@ -3,7 +3,9 @@
  * check-journalboard — journals with photos and custom boards (plan P6.7,
  * P6.8): the pure models behind a list tracker's journal and its composer
  * (src/utils/journal.js) and the Board Select, chart tiles, chart sheet and
- * Arrange (src/utils/dashboard.js).
+ * Arrange (src/utils/dashboard.js), and a measured tracker's charts and
+ * board tiles in each reader's units (P8.1: src/utils/charts.js,
+ * src/utils/dashboard.js, src/utils/boardTiles.js).
  *
  *   node scripts/check-journalboard.mjs     → exits 0, prints a line per group
  *
@@ -15,6 +17,11 @@ process.env.TZ = 'Europe/London'
 import * as J from '../src/utils/journal.js'
 import * as D from '../src/utils/dashboard.js'
 import * as E from '../src/utils/entryActions.js'
+import * as U from '../src/utils/units.js'
+import * as C from '../src/utils/charts.js'
+import * as B from '../src/utils/boardTiles.js'
+import * as RT from '../src/utils/route.js'
+import * as WO from '../src/utils/workout.js'
 
 let failures = 0
 let checks = 0
@@ -42,7 +49,8 @@ const plain = (s, what) => ok(!String(s).includes('—'), `${what}: no em dash (
 const pad = (n) => String(n).padStart(2, '0')
 const key = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
 const NOW = new Date()
-const ago = (n, h = 20, m = 0) => new Date(NOW.getFullYear(), NOW.getMonth(), NOW.getDate() - n, h, m)
+const agoFrom = (at, n, h = 20, m = 0) => new Date(at.getFullYear(), at.getMonth(), at.getDate() - n, h, m)
+const ago = (n, h = 20, m = 0) => agoFrom(NOW, n, h, m)
 const DID = 'did:plc:checkjournal'
 const uri = (coll, rkey) => `at://${DID}/to.atpota.tracker.${coll}/${rkey}`
 
@@ -92,7 +100,8 @@ group('journal: days, items, paging', () => {
   const names = J.journalDays(sameTime, { now: NOW, locale: 'en-GB' }).days.flatMap((d) => d.items.map((i) => i.name))
   ok(new Set(names).size === names.length, `distinct names: ${names.join(' | ')}`)
   ok(names[0] === '“Cloudy” from today, 07:00' && names[1] === '“Cloudy” from yesterday, 07:00', `a word, then the day: ${names[0]}`)
-  ok(/^the entry from \w+ \d+ \w+, 07:00$/.test(names[2]), `an untitled entry: ${names[2]}`)
+  // Another year's day carries its year ("Tuesday, 29 December 2026" early in January).
+  ok(/^the entry from \w+,? \d+ \w+(?: \d{4})?, 07:00$/.test(names[2]), `an untitled entry: ${names[2]}`)
   ok(J.entryName({ title: 'Bean rows', choice: 'Rain', time: '20:47' }, 'Tuesday 13 October') === '“Bean rows” from Tuesday 13 October, 20:47', 'a title wins over a word')
   for (const n of names) plain(n, 'entry name')
 })
@@ -206,7 +215,7 @@ const kitchen = T('project', 'Kitchen', { milestones: [] })
 const pulse = { ...T('number', 'Resting pulse', { inputMethod: 'value', unit: 'bpm', scale: 0 }), space: 'at://did:plc:x/space/to.atpota.tracker.personal/self' }
 const archived = T('number', 'Old', { inputMethod: 'value', archivedAt: '2026-01-01T00:00:00Z' })
 
-const numEntries = (vals, scale = 0) => vals.map((v, i) => (v == null ? null : { rkey: `n${i}`, value: { date: key(ago(vals.length - 1 - i)), value: Math.round(v * 10 ** scale), createdAt: ago(vals.length - 1 - i).toISOString() } })).filter(Boolean)
+const numEntries = (vals, scale = 0, at = NOW) => vals.map((v, i) => (v == null ? null : { rkey: `n${i}`, value: { date: key(agoFrom(at, vals.length - 1 - i)), value: Math.round(v * 10 ** scale), createdAt: agoFrom(at, vals.length - 1 - i).toISOString() } })).filter(Boolean)
 
 group('charts: which trackers, on which board (the sameRepo rule)', () => {
   const pick = D.chartPickList([run, mood, kitchen, pulse, archived, garden]).map((t) => t.value.name)
@@ -442,6 +451,266 @@ group('charts: a figure is as of the moment given, never the real clock (P6.18)'
   // A day series ends on the moment given: a 7-day line a week on is all gap.
   const lineLater = D.widgetTile({ value: { type: 'line', tracker: daily.uri, config: { rangeDays: 7 } } }, daily, done, later)
   ok(lineLater.note === 'Nothing logged yet.' || /Nothing/.test(lineLater.alt || lineLater.note), `a week on, the last 7 days have nothing: ${lineLater.note} / ${lineLater.alt}`)
+})
+
+/* ------------------------------------------- measured charts and tiles (P8.1) */
+
+// A measured tracker stores its base unit at the dimension's scale (metres at
+// 3, grams at 1) and every figure reads in the viewer's units (D-24, D-25);
+// the chart's values, bounds and goal stay record numbers. Each block pins
+// the viewer (the Node default is the machine's region) and resets it after.
+const runM = T('number', 'Run km', { inputMethod: 'value', ...U.measureFields('distance', null, 'metric'), goal: { type: 'reach', aggregation: 'sum', period: 'week', scope: 'current', targetValue: 20000000 } })
+const weightM = T('number', 'Weight kg', { inputMethod: 'value', ...U.measureFields('mass', null, 'metric') })
+const strengthM = T('dataset', 'Lifts', {
+  inputMethod: 'form',
+  fields: [
+    { key: 'sets', label: 'Sets', type: 'number', scale: 0 },
+    { key: 'reps', label: 'Reps', type: 'number', scale: 0 },
+    { key: 'weight', label: 'Weight', type: 'number', ...U.measureFields('mass', null, 'metric') },
+  ],
+  rollups: [{ key: 'volume', label: 'Volume', expr: 'sets * reps * weight', dimension: 'mass' }],
+})
+// The measured tiles' moment: a Tuesday evening, after the day's entries, so
+// the week buckets hold the same days whatever day the check runs.
+const MEASURED_AT = new Date(2026, 9, 20, 21)
+// 100 kg a lift (100000 g at scale 1), 5 × 5: a 2,500 kg volume a row.
+const liftE = [0, 2].map((n) => ({ rkey: `l${n}`, value: { date: key(agoFrom(MEASURED_AT, n)), fields: [{ key: 'sets', value: 5 }, { key: 'reps', value: 5 }, { key: 'weight', value: 1000000 }], createdAt: agoFrom(MEASURED_AT, n).toISOString() } }))
+const asViewer = (system, fn) => {
+  U.setUnitsViewer({ system, did: DID })
+  try {
+    fn()
+  } finally {
+    U.setUnitsViewer({ system: null, did: null })
+  }
+}
+
+group('charts: a measured series names its measure; free text and counts do not', () => {
+  ok(same(C.projectSeries('number', [], runM).measure, {}), 'a measured amount')
+  ok(C.projectSeries('number', [], run).measure === null, 'a free-text amount')
+  ok(C.projectSeries('number', [], water).measure === null && C.projectSeries('number', [], mood).measure === null, 'a counter and a rating never measure')
+  ok(same(C.projectSeries('dataset', [], strengthM, { basis: 'field', fieldKey: 'weight' }).measure, { field: 'weight' }), 'a measured column')
+  ok(same(C.projectSeries('dataset', [], strengthM, { basis: 'rollup', fieldKey: 'volume' }).measure, { field: { rollup: 'volume' } }), 'a measured rollup')
+  ok(C.projectSeries('dataset', [], strengthM, { basis: 'field', fieldKey: 'sets' }).measure === null, 'a plain number column')
+  ok(C.projectSeries('dataset', [], strengthM).measure === null, 'a count of rows')
+  ok(C.projectSeries('dataset', [], strength, { basis: 'rollup', fieldKey: 'volume' }).measure === null, 'a free-text rollup')
+  ok(C.projectSeries('time', [], reading).measure === null && C.projectSeries('list', [], garden).measure === null, 'time and lists')
+  asViewer('metric', () => ok(C.projectSeries('number', [], runM).unit === 'km', 'the unit is the reader’s: km'))
+  asViewer('imperial', () => {
+    ok(C.projectSeries('number', [], runM).unit === 'mi', 'mi')
+    ok(C.projectSeries('dataset', [], strengthM, { basis: 'rollup', fieldKey: 'volume' }).unit === 'lb', 'a rollup’s unit is the reader’s too')
+  })
+  // The series itself stays in the base unit at the record's scale.
+  const p = C.projectSeries('number', numEntries([5000], 3), runM)
+  ok(p.scale === 3 && p.entries[0].value.value === 5000000, `record numbers untouched: ${p.scale} ${p.entries[0]?.value.value}`)
+})
+
+group('charts: a measured tile reads in each viewer’s units; its geometry never moves', () => {
+  // Run: 10 km every other day for 60 days, in metres.
+  const at = MEASURED_AT
+  const runE = numEntries(Array.from({ length: 60 }, (_, i) => (i % 2 ? 10000 : null)), 3, at)
+  const barsW = { value: { type: 'bar', tracker: runM.uri, config: { rangeDays: 90, period: 'week', aggregation: 'sum', showGoal: true } } }
+  const wE = numEntries([72000, 71800, null, 71500], 1, at)
+  const lineW = { value: { type: 'line', tracker: weightM.uri, config: { rangeDays: 30 } } }
+  let metric
+  asViewer('metric', () => {
+    const bars = D.widgetTile(barsW, runM, runE, at)
+    metric = bars
+    ok(bars.value === '300.00' && bars.unit === 'km' && bars.note === 'total, the last 90 days', `metric lead: ${bars.value} ${bars.unit}, ${bars.note}`)
+    ok(bars.alt.includes('Goal 20.00 km') && bars.alt.includes(' 10.00 km'), `bars alt in km: ${bars.alt.slice(-60)}`)
+    const wl = D.widgetTile(lineW, weightM, wE, at)
+    ok(wl.value === '71.5' && wl.unit === 'kg' && wl.note === 'latest', `latest in kg: ${wl.value} ${wl.unit}`)
+    ok(wl.alt === 'Line of each day over the last 30 days: from 72.0 kg to 71.5 kg', `line alt: ${wl.alt}`)
+    ok(wl.chart.min === 71500 && wl.chart.max === 72000, `bounds stay grams: ${wl.chart.min} ${wl.chart.max}`)
+    const avg = D.widgetTile({ value: { type: 'stat', tracker: weightM.uri, config: { stat: 'average' } } }, weightM, wE, at)
+    ok(avg.value === '71.8' && avg.unit === 'kg', `an average at the unit's places: ${avg.value} ${avg.unit}`)
+    const vol = D.widgetTile({ value: { type: 'bar', tracker: strengthM.uri, config: { rangeDays: 90, period: 'week', aggregation: 'sum', basis: 'rollup', fieldKey: 'volume' } } }, strengthM, liftE, at)
+    ok(vol.value === '5,000.0' && vol.unit === 'kg' && vol.alt.endsWith('2,500.0 kg'), `a measured rollup: ${vol.value} ${vol.unit}, ${vol.alt.slice(-20)}`)
+    const best = D.widgetTile({ value: { type: 'stat', tracker: strengthM.uri, config: { stat: 'best', basis: 'field', fieldKey: 'weight' } } }, strengthM, liftE, at)
+    ok(best.value === '100.0' && best.unit === 'kg', `a measured column: ${best.value} ${best.unit}`)
+    const m = C.widgetModel({ value: { type: 'stat', tracker: weightM.uri, config: { stat: 'current' } } }, weightM, wE, at)
+    ok(m.headline.value === '71.5' && m.headline.unit === 'kg' && m.share.valueText === '71.5 kg', `the headline and its share text: ${m.share.valueText}`)
+    // A count of entries per week stays a count.
+    const counts = D.widgetTile({ value: { type: 'bar', tracker: runM.uri, config: { rangeDays: 90, period: 'week', aggregation: 'count' } } }, runM, runE, at)
+    ok(counts.alt.startsWith('Each week, days logged:') && !/ km\b/.test(counts.alt) && / \d,/.test(counts.alt), `counted bars carry no unit: ${counts.alt.slice(0, 90)}`)
+    for (const t of [bars, wl, avg, vol, best]) plain(t.alt, `measured tile ${t.heading}`)
+  })
+  asViewer('imperial', () => {
+    const bars = D.widgetTile(barsW, runM, runE, at)
+    ok(bars.value === '186.41' && bars.unit === 'mi', `imperial lead: ${bars.value} ${bars.unit}`)
+    ok(bars.alt.includes('Goal 12.43 mi') && bars.alt.includes(' 6.21 mi'), `bars alt in miles: ${bars.alt.slice(-60)}`)
+    ok(same(bars.chart, metric.chart), 'the bars, their top and the goal line are the same picture')
+    const wl = D.widgetTile(lineW, weightM, wE, at)
+    ok(wl.value === '157.6' && wl.unit === 'lb', `latest in lb: ${wl.value} ${wl.unit}`)
+    ok(wl.alt === 'Line of each day over the last 30 days: from 158.7 lb to 157.6 lb', `line alt: ${wl.alt}`)
+    const vol = D.widgetTile({ value: { type: 'bar', tracker: strengthM.uri, config: { rangeDays: 90, period: 'week', aggregation: 'sum', basis: 'rollup', fieldKey: 'volume' } } }, strengthM, liftE, at)
+    ok(vol.value === '11,023.1' && vol.unit === 'lb', `a rollup in lb: ${vol.value} ${vol.unit}`)
+    const best = D.widgetTile({ value: { type: 'stat', tracker: strengthM.uri, config: { stat: 'best', basis: 'field', fieldKey: 'weight' } } }, strengthM, liftE, at)
+    ok(best.value === '220.5' && best.unit === 'lb', `a column in lb: ${best.value} ${best.unit}`)
+    // Free text never converts, whatever the viewer reads in.
+    const ft = D.widgetTile({ value: { type: 'line', tracker: weight.uri, config: { rangeDays: 30 } } }, weight, numEntries([72.0, 71.8, null, 71.5], 1, at), at)
+    ok(ft.value === '71.5' && ft.unit === 'kg', `free text in imperial: ${ft.value} ${ft.unit}`)
+  })
+})
+
+group('charts: a workout’s moving time reads as a duration, never seconds (D-28)', () => {
+  const now = new Date(2026, 9, 18, 20, 20)
+  const fields = [
+    { key: 'distance', label: 'Distance', type: 'number', dimension: 'distance', unit: 'm', scale: 3 },
+    { key: 'moving', label: 'Moving time', type: 'duration', unit: 's', scale: 0 },
+  ]
+  const workout = { substrate: 'dataset', uri: uri('dataset', 'wrun'), rkey: 'wrun', value: { name: 'Running', inputMethod: 'form', entryMode: 'workout', sport: 'run', fields } }
+  const form = { substrate: 'dataset', uri: uri('dataset', 'plain'), rkey: 'plain', value: { name: 'Log', inputMethod: 'form', fields } }
+  // 52:10, 1:02:05 and 45:00 on three days of this week; 1:20:00 the week before.
+  const row = (d, s) => ({ rkey: `r${d}`, value: { date: `2026-10-${pad(d)}`, fields: [{ key: 'distance', value: 10000000 }, { key: 'moving', value: s }], createdAt: new Date(2026, 9, d, 7).toISOString() } })
+  const rows = [row(6, 4800), row(13, 3130), row(15, 3725), row(17, 2700)]
+  const moving = (type, config) => ({ value: { type, tracker: workout.uri, config: { basis: 'field', fieldKey: 'moving', ...config } } })
+  const bars = D.widgetTile(moving('bar', { rangeDays: 30, period: 'week', aggregation: 'sum' }), workout, rows, now)
+  ok(bars.value === '3h 59m' && bars.unit === '', `the total: ${bars.value} ${bars.unit}`)
+  ok(bars.alt.endsWith('Oct 5 1h 20m, Oct 12 2h 39m') && !/\d s\b/.test(bars.alt), `the bars' words: ${bars.alt}`)
+  const best = D.widgetTile(moving('stat', { stat: 'best' }), workout, rows, now)
+  const avg = D.widgetTile(moving('stat', { stat: 'average' }), workout, rows, now)
+  ok(best.value === '1h 20m' && best.unit === '' && avg.value === '59m' && avg.unit === '', `best day ${best.value}, average ${avg.value}`)
+  const counted = D.widgetTile(moving('bar', { rangeDays: 30, period: 'week', aggregation: 'count' }), workout, rows, now)
+  ok(counted.alt.endsWith('Oct 5 1, Oct 12 3'), `a count of rows stays a count: ${counted.alt}`)
+  const line = D.widgetTile(moving('line', { rangeDays: 7 }), workout, rows, now)
+  ok(line.alt === 'Line of each day over the last 7 days: from 52m to 45m', `the line's words: ${line.alt}`)
+  // Another client's moving time in minutes reads true.
+  const inMinutes = { ...workout, value: { ...workout.value, fields: fields.map((f) => (f.key === 'moving' ? { ...f, unit: 'min' } : f)) } }
+  ok(D.widgetTile(moving('stat', { stat: 'total' }), inMinutes, [row(13, 52), row(15, 62)], now).value === '1h 54m', 'minutes read as minutes')
+  // A plain form's duration column, and a workout's distance, read as before.
+  const plainBars = D.widgetTile({ value: { type: 'bar', tracker: form.uri, config: { basis: 'field', fieldKey: 'moving', rangeDays: 30, period: 'week', aggregation: 'sum' } } }, form, rows, now)
+  ok(plainBars.value === '14,355' && plainBars.unit === 's', `a plain form's seconds: ${plainBars.value} ${plainBars.unit}`)
+  asViewer('metric', () => {
+    const km = D.widgetTile({ value: { type: 'stat', tracker: workout.uri, config: { basis: 'field', fieldKey: 'distance', stat: 'total' } } }, workout, rows, now)
+    ok(km.value === '40' && km.unit === 'km', `the distance: ${km.value} ${km.unit}`)
+  })
+  for (const t of [bars, best, avg, counted, line]) plain(t.alt, `workout tile ${t.heading}`)
+})
+
+group('board tiles: a measured amount, a trend and a row in each viewer’s units', () => {
+  const now = new Date(2026, 9, 18, 20, 20)
+  const day = (d, real, scale, h = 19) => ({ rkey: `d${d}`, value: { date: `2026-10-${pad(d)}`, value: Math.round(real * 10 ** scale), createdAt: new Date(2026, 9, d, h).toISOString() } })
+  // 14.1 km this week of 20: metres at scale 3.
+  const runWeek = [day(12, 5500, 3), day(14, 8000, 3), day(16, 600, 3)]
+  const pub = (t) => ({ ...t, value: { ...t.value, visibility: 'public' } })
+  // Weight this month: 72.0, 71.8, 71.4 kg, in grams at scale 1.
+  const weighIns = [day(1, 72000, 1, 7), day(10, 71800, 1, 7), day(18, 71400, 1, 7)]
+  let metric
+  asViewer('metric', () => {
+    const t = B.tileModel(runM, runWeek, { now })
+    metric = t
+    ok(t.kind === 'bars' && t.value === '14.10' && t.unit === 'of 20 km' && t.note === '5.90 km to go', `the week: ${t.value} ${t.unit}, ${t.note}`)
+    ok(t.summary === 'Run km, 14.10 of 20 km this week, 5.90 km to go', `summary: ${t.summary}`)
+    ok(t.chart.label === 'Run km this week: Monday 5.50 km, Wednesday 8.00 km, Friday 0.60 km. 5.90 km to go', `label: ${t.chart.label}`)
+    ok(t.chart.format(5500) === '5.50 km', 'a bar’s figure')
+    ok(same(t.chart.values, [5500, null, 8000, null, 600, null, null]) && t.chart.pending === 5900, `bars and the pending bar stay metres: ${t.chart.values} ${t.chart.pending}`)
+    ok(B.rowReading(pub(runM), runWeek, { now }) === '14.10 of 20 km this week', 'the list row')
+    const w = B.tileModel(weightM, weighIns, { now })
+    ok(w.kind === 'trend' && w.value === '71.4' && w.unit === 'kg' && w.meta === '−0.6 kg this month', `trend: ${w.value} ${w.unit}, ${w.meta}`)
+    ok(w.chart.label === 'Weight kg this month, from 72.0 kg to 71.4 kg' && same(w.chart.values, [72000, 71800, 71400]), `trend chart: ${w.chart.label}`)
+    ok(B.tileModel(weightM, [day(1, 71400, 1), day(18, 71420, 1)], { now }).meta === 'No change this month', '20 g reads as no change')
+    ok(B.rowReading(pub(weightM), weighIns, { now }) === '71.4 kg today', 'the last reading')
+    const last = B.tileModel(runM, runWeek, { now: new Date(2026, 9, 25, 20), weekOffset: -1 })
+    ok(last.value === '14.10' && last.summary === 'Run km, 14.10 of 20 km last week, 5.90 km to go', `last week: ${last.summary}`)
+  })
+  asViewer('imperial', () => {
+    const t = B.tileModel(runM, runWeek, { now })
+    ok(t.value === '8.76' && t.unit === 'of 12.43 mi' && t.note === '3.67 mi to go', `the week in miles: ${t.value} ${t.unit}, ${t.note}`)
+    ok(t.chart.label === 'Run km this week: Monday 3.42 mi, Wednesday 4.97 mi, Friday 0.37 mi. 3.67 mi to go', `label: ${t.chart.label}`)
+    ok(same(t.chart, { ...metric.chart, format: t.chart.format, label: t.chart.label }), 'the same bars')
+    ok(B.rowReading(pub(runM), runWeek, { now }) === '8.76 of 12.43 mi this week', 'the list row in miles')
+    const w = B.tileModel(weightM, weighIns, { now })
+    ok(w.value === '157.4' && w.unit === 'lb' && w.meta === '−1.3 lb this month', `trend in lb: ${w.value} ${w.unit}, ${w.meta}`)
+    ok(B.rowReading(pub(weightM), weighIns, { now }) === '157.4 lb today', 'the last reading in lb')
+    // The free-text Run (km at scale 1) is untouched in imperial.
+    const ft = B.tileModel(run, [day(12, 5.5, 1), day(14, 8, 1), day(16, 0.6, 1)], { now })
+    ok(ft.value === '14.1' && ft.unit === 'of 20 km' && ft.note === '5.9 km to go', `free text: ${ft.value} ${ft.unit}, ${ft.note}`)
+  })
+})
+
+group('board tiles: a workout with routes draws its newest route (P8.6)', () => {
+  const now = new Date(2026, 9, 18, 20, 20)
+  // A made-up 10 km loop, stored as utils/route.js#storedRoute stores it.
+  const loop = Array.from({ length: 400 }, (_, i) => {
+    const a = (2 * Math.PI * i) / 399
+    const r = 10000 / (2 * Math.PI)
+    return { lat: 10 + (r * Math.sin(a)) / 111320, lon: 20 + (r * (1 - Math.cos(a))) / (111320 * Math.cos((10 * Math.PI) / 180)) }
+  })
+  const pub = RT.storedRoute(loop, 'public')
+  const priv = RT.storedRoute(loop, 'private')
+  ok(RT.isPublicRoute(pub) && RT.isRouteShape(priv), 'the routes are stored routes')
+  const fields = WO.workoutColumns('run')
+  const workout = (extra = {}) => T('dataset', 'Running', { inputMethod: 'form', entryMode: 'workout', sport: 'run', visibility: 'public', color: 'brick', fields, ...extra })
+  const on = workout({ routes: { visibility: 'public' } })
+  const off = workout()
+  const onPriv = workout({ routes: { visibility: 'private' } })
+  const form = T('dataset', 'Log', { inputMethod: 'form', visibility: 'public', fields })
+  const row = (d, km, secs, more = {}) => ({
+    rkey: `r${d}`,
+    value: { date: `2026-10-${pad(d)}`, fields: [{ key: 'distance', value: Math.round(km * 1e6) }, { key: 'moving', value: secs }], ...more, createdAt: new Date(2026, 9, d, 7).toISOString() },
+  })
+  const routed = [row(13, 10.2, 3130, { route: pub, auto: true }), row(15, 7.3, 2190), row(17, 10, 3000, { route: pub, auto: true })]
+  const bare = routed.map((e) => {
+    const { route: _r, ...value } = e.value
+    return { ...e, value }
+  })
+  asViewer('metric', () => {
+    const tOn = B.tileModel(on, routed, { now })
+    const tOff = B.tileModel(off, routed, { now })
+    ok(tOn.kind === 'session', `routes on: still a session tile (${tOn.kind})`)
+    ok(same(tOn.chart.route, { polyline: pub.polyline, label: 'Route of the run yesterday, 10 km' }), `…its chart gains the newest row's route: ${JSON.stringify(tOn.chart.route?.label)}`)
+    const { route: _route, ...onChart } = tOn.chart
+    ok(same({ ...tOn, chart: onChart }, tOff), 'less the route, the tile is the routes-off one: words and summary unchanged')
+    ok(!('route' in tOff.chart), 'routes off: no route on the tile')
+    ok(same(tOff, B.tileModel(off, bare, { now })), "routes off: the rows' routes change nothing")
+    // Pinned: a routes-off workout's tile as P8.5 draws it.
+    ok(tOff.value === '27.5' && tOff.unit === 'km' && tOff.meta === '3 runs this week', `the routes-off tile: ${tOff.value} ${tOff.unit}, ${tOff.meta}`)
+    ok(same(tOff.chart, { when: 'Yesterday', rows: ['10 km · 50:00 · 5:00 /km'] }), `…its rows: ${JSON.stringify(tOff.chart)}`)
+    ok(tOff.summary === 'Running, 27.5 km this week, 3 runs. Last run yesterday: 10 km · 50:00 · 5:00 /km', `…its summary: ${tOff.summary}`)
+    // The newest row without a route: the rows, not an older route.
+    const lastBare = [...routed, row(18, 5, 1500)]
+    ok(!('route' in B.tileModel(on, lastBare, { now }).chart), "the newest row has no route: the tile draws the rows")
+    // A private route: the owner's, from the part.
+    const parted = [row(17, 10, 3000, { auto: true })].map((e) => ({ ...e, part: { value: { fields: [], route: priv } } }))
+    ok(B.tileModel(onPriv, parted, { now }).chart.route?.polyline === priv.polyline, "routes private: the part's route")
+    ok(!('route' in B.tileModel(onPriv, parted.map(({ part: _p, ...e }) => e), { now }).chart), '…none while the part isn’t joined')
+    // A plain form is untouched, whatever its rows carry.
+    ok(same(B.tileModel(form, routed, { now }), B.tileModel(form, bare, { now })), "a plain form's tile: the same with or without routes on its rows")
+    ok(same(B.tileModel({ ...form, value: { ...form.value, routes: { visibility: 'public' } } }, routed, { now }), B.tileModel(form, bare, { now })), '…even with a stray routes setting')
+    plain(tOn.chart.route.label, 'the route’s label')
+  })
+})
+
+group('private fields: a chart whose figure reads a private value (widgetReadsPrivate, P8.3)', () => {
+  const ride = T('dataset', 'Ride', {
+    inputMethod: 'form',
+    visibility: 'public',
+    fields: [
+      { key: 'km', label: 'Distance', type: 'number' },
+      { key: 'hr', label: 'Heart rate', type: 'number', visibility: 'private' },
+      { key: 'kcal', label: 'Calories', type: 'number', visibility: 'unlisted' },
+    ],
+    rollups: [
+      { key: 'beats', label: 'Beats', expr: 'km * hr' },
+      { key: 'load', label: 'Load', expr: 'km * kcal' },
+    ],
+    goal: { type: 'streak', cadence: { frequency: 'weekly', timesPerPeriod: 2 } },
+  })
+  const rideHrGoal = { ...ride, value: { ...ride.value, goal: { type: 'reach', basis: 'field', key: 'hr', aggregation: 'mean', direction: 'decrease', targetValue: 140 } } }
+  const w = (type, config = {}) => ({ value: { type, config } })
+  ok(D.widgetReadsPrivate(w('line', { basis: 'field', fieldKey: 'hr' }), ride) === true, 'a chart of Heart rate (private)')
+  ok(D.widgetReadsPrivate(w('bar', { basis: 'rollup', fieldKey: 'beats' }), ride) === true, 'a chart of a total over Heart rate')
+  ok(D.widgetReadsPrivate(w('line', { basis: 'field', fieldKey: 'km' }), ride) === false, 'a chart of Distance (public)')
+  ok(D.widgetReadsPrivate(w('line', { basis: 'field', fieldKey: 'kcal' }), ride) === false, 'off your profile is still the owner’s to see: not private')
+  ok(D.widgetReadsPrivate(w('bar', { basis: 'rollup', fieldKey: 'load' }), ride) === false, 'a total over public and off-your-profile columns')
+  ok(D.widgetReadsPrivate(w('heatmap'), ride) === false, 'a count of rows reads none')
+  ok(D.widgetReadsPrivate(w('stat', { stat: 'rate' }), rideHrGoal) === true, 'how often a goal over Heart rate was met')
+  ok(D.widgetReadsPrivate(w('stat', { stat: 'rate' }), ride) === false, 'how often a goal that reads no column was met')
+  ok(D.widgetReadsPrivate(w('stat', { stat: 'total' }), rideHrGoal) === false, 'a goal over Heart rate, but a count’s figure')
+  ok(D.widgetReadsPrivate(null, ride) === false && D.widgetReadsPrivate(w('line'), null) === false, 'no widget or no tracker: false')
+  for (const t of [run, mood, water, weight, reading, garden, strength, kitchen]) {
+    ok(['line', 'bar', 'heatmap', 'area', 'stat'].every((type) => D.widgetReadsPrivate(w(type, { basis: 'field', fieldKey: 'reps', stat: 'rate' }), t) === false), `${t.value.name}: no column visibility, never private`)
+  }
 })
 
 console.log(`\n${checks - failures} of ${checks} checks passed`)

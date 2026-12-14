@@ -13,8 +13,9 @@
 // `indexed_at` would be after the fixture's `now` isn't indexed yet, so it
 // isn't there (Alex's own rows are indexed as the store holds them). The views
 // are worked out the way the SQL defines them (sql/014 discovery, sql/018
-// referrals, sql/022 challenge leaderboard: number, time and list, sql/023
-// levels); the named people's XP is their artboard level (their history
+// referrals, sql/022 challenge leaderboard: number, time and list, as sql/025
+// re-creates it, a tracker of another dimension left out; sql/023 levels);
+// the named people's XP is their artboard level (their history
 // reaches back further than the fixture), everyone else's is the SQL's sum
 // over their indexed rows, Alex's included, which is the parity the app's
 // utils/leveling.js keeps. The one exception: `social.levelsExempt` (the like
@@ -34,7 +35,13 @@
 // answers 400 (42703, "column … does not exist"), as production would. A bad
 // pattern or anything else that throws answers 500. Both are always reported
 // (`warn`), not only with --verbose. An unknown table or view answers [] and
-// an rpc too (logged once with --verbose).
+// an rpc too (logged once with --verbose). The other way round too: a column
+// the consumer writes that no migration adds would fail every upsert of that
+// table in production (PGRST204), so it is reported (missingColumns), and
+// sql/026_routes.sql's `route` on trackerapp_entry_records (P8.6: a
+// workout's PUBLIC route's polyline, promoted from every entry; null for
+// every entry without one, a private route never in an entry at all) is
+// checked outright: buildAppView refuses to start without it.
 //
 // `mode` stands in for an AppView that isn't answering well (shoot.mjs
 // --appview): 'error' answers every read 500, 'empty' answers [] (count 0)
@@ -174,20 +181,39 @@ export function computeViews(tables, social) {
   const referrals = [...refCounts].map(([did, n]) => ({ referrer_did: did, handle: handles.get(did) ?? null, referrals: n }))
 
   // ---- trackerapp_challenge_leaderboard (sql/022, which sql/023 leaves
-  // alone): number, time (seconds sum like a number) and list; entries count
-  // regardless of the tracker's visibility (enrolment is the grant).
+  // alone, as sql/025 re-creates it): number, time (seconds sum like a
+  // number) and list, one participant per (challenge, DID); entries count regardless of the tracker's visibility
+  // (enrolment is the grant). sql/025's one change (D-25): a participant
+  // counts only when their tracker measures what the challenge measures,
+  // `t.dimension IS NOT DISTINCT FROM c.dimension` over the consumer's
+  // promoted columns (NULL on both sides for free text, time and list; an
+  // unindexed tracker reads NULL, so it passes a free-text challenge and
+  // waits on a measured one).
   const challengeByUri = new Map(T('trackerapp_challenge_records').map((c) => [c.uri, c]))
+  const trackerDim = new Map(trackers.map((t) => [t.uri, t.dimension ?? null]))
   const entriesByTracker = new Map()
   for (const e of entries) {
     if (!entriesByTracker.has(e.tracker_uri)) entriesByTracker.set(e.tracker_uri, [])
     entriesByTracker.get(e.tracker_uri).push(e)
   }
-  const board = new Map()
+  // One participant per (challenge, DID), the newest record (sql/025's
+  // DISTINCT ON: created_at, then the later row).
+  const newest = new Map()
   for (const p of T('trackerapp_challenge_participant_records')) {
+    if (!p.challenge_uri || !p.tracker_uri) continue
+    const key = `${p.challenge_uri}|${p.did}`
+    const was = newest.get(key)
+    if (!was || (p.created_at ?? '') >= (was.created_at ?? '')) newest.set(key, p)
+  }
+  const board = new Map()
+  for (const p of newest.values()) {
     const c = challengeByUri.get(p.challenge_uri)
     if (!c || !BOARD_SUBSTRATES.includes(c.substrate)) continue
     const allow = Array.isArray(c.allowlist) ? c.allowlist : null
     if (allow && allow.length && !allow.includes(p.did)) continue
+    // sql/025: another dimension (or a measured tracker on a free-text
+    // challenge, or the reverse) is left out.
+    if ((trackerDim.get(p.tracker_uri) ?? null) !== (c.dimension ?? null)) continue
     const from = dateOnly(c.start_date)
     const to = dateOnly(c.end_date)
     const es = (entriesByTracker.get(p.tracker_uri) || []).filter((e) => e.did === p.did && (!from || e.entry_date >= from) && (!to || e.entry_date <= to))
@@ -207,7 +233,7 @@ export function computeViews(tables, social) {
     }
     board.set(key, row)
   }
-  const leaderboard = [...board.values()].map(({ days, ...r }) => ({ ...r, days_logged: days.size }))
+  const leaderboard = [...board.values()].map(({ days, ...r }) => ({ ...r, days_logged: days.size, score: r.rank_by === 'days_logged' ? days.size : r.total }))
 
   // ---- trackerapp_levels (sql/023: entries de-duped per active day for the
   // many-per-day kinds, milestones manual only, the weights of leveling.js)
@@ -327,8 +353,9 @@ export const VIEW_COLUMNS = {
   trackerapp_tracker_discovery: ['uri', 'did', 'handle', 'kind', 'name', 'description', 'icon', 'unit', 'visibility', 'created_at', 'record', 'save_count'],
   // sql/018_referrals.sql
   trackerapp_referrals: ['referrer_did', 'handle', 'referrals'],
-  // sql/022_time_substrate.sql (a materialized view)
-  trackerapp_challenge_leaderboard: ['challenge_uri', 'participant_did', 'participant_handle', 'total', 'days_logged', 'rank_by'],
+  // sql/022_time_substrate.sql (a materialized view; sql/025_units.sql
+  // re-creates it with `score`, the measure it ranks by)
+  trackerapp_challenge_leaderboard: ['challenge_uri', 'participant_did', 'participant_handle', 'total', 'days_logged', 'rank_by', 'score'],
   // sql/023_game_substrate.sql
   trackerapp_levels: ['did', 'handle', 'manual_entries', 'auto_entries', 'active_days', 'milestones', 'trackers', 'folders', 'challenges_created', 'challenges_joined', 'follows', 'likes', 'equipped_badge', 'xp', 'referrals'],
 }
@@ -690,6 +717,34 @@ export function runQuery(rows, params, headers = {}, note = () => {}) {
   return { rows: out.map((r) => project(r, items)), total, offset }
 }
 
+/**
+ * The columns the consumer's rows carry that no migration adds, as
+ * `[{ table, column }]`: in production each would fail every upsert of its
+ * table (PGRST204), so the table would stay empty.
+ */
+export function missingColumns(tables, sql = sqlColumns()) {
+  const out = []
+  for (const [table, rows] of tables) {
+    const set = sql.get(table)
+    if (!set) continue // a table the SQL lacks: db.js skips it (logged once)
+    const seen = new Set()
+    for (const r of rows) for (const k of Object.keys(r)) if (!set.has(k) && !seen.has(k)) seen.add(k)
+    for (const column of seen) out.push({ table, column })
+  }
+  return out
+}
+
+/**
+ * sql/026_routes.sql's column (P8.6): the consumer promotes `route` (a
+ * public route's polyline, else null) onto every entry row, so without it
+ * no entry would index. Throws when the migrations lack it.
+ */
+export function assertRouteColumn(sql = sqlColumns()) {
+  if (!sql.get('trackerapp_entry_records')?.has('route')) {
+    throw new Error('the fake AppView: trackerapp_entry_records has no route column (sql/026_routes.sql); the consumer promotes one onto every entry, so production would index none')
+  }
+}
+
 // --------------------------------------------------------------- the server
 
 /**
@@ -705,7 +760,9 @@ export function buildAppView(social, { log = null, warn = null, mode = null } = 
   // view's its SELECT list. A table the SQL has but no row reached is there
   // (and empty), as it would be in production.
   const columns = new Map()
-  for (const [t, set] of sqlColumns()) columns.set(t, new Set(set))
+  const sql = sqlColumns()
+  assertRouteColumn(sql)
+  for (const [t, set] of sql) columns.set(t, new Set(set))
   for (const [t, rows] of tables) {
     const set = columns.get(t) || new Set()
     for (const r of rows) for (const k of Object.keys(r)) set.add(k)
@@ -725,6 +782,9 @@ export function buildAppView(social, { log = null, warn = null, mode = null } = 
     warned.add(msg)
     ;(warn || ((m) => console.warn(`[appview] ${m}`)))(msg)
   }
+  // A column the consumer writes that no migration adds: production's
+  // upserts of that table would all fail.
+  for (const { table, column } of missingColumns(tables, sql)) shout(`${table}.${column}: the consumer writes it but no sql/ migration adds it, so production's upserts of ${table} would fail (PGRST204)`)
   const reply = (status, body, headers = {}) => ({
     status,
     contentType: 'application/json; charset=utf-8',

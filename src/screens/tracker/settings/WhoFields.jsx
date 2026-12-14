@@ -1,12 +1,28 @@
 // When it is asked and who can see it (D10): which check-ins ask about the
 // tracker (a checkbox per check-in, plus "Not in a check-in"), who can see
 // it, in the three words (spec §7) with what each one means, who can like
-// and reply, and the folders it is filed in.
+// and reply, and the areas it is in (D-27; the record is a folder).
+//
+// A form column's Who can see it (D-26, P8.3; no artboard): the tracker's
+// own pattern, a ChoiceGroup of ChoiceCards in the same three words
+// (`ColumnVisibility`), drawn last in each column's card (FieldsEditor).
+// A workout's Routes (D-28, P8.6) is the same pattern (`RoutesChoice`),
+// drawn after its column cards (WorkoutEditor).
 import { useId, useRef } from 'react'
 import { Checkbox, CheckboxList, ChoiceCard, ChoiceGroup, Field, PrivacyNote, Select } from '../../../ui'
 import { SPACE_COPY } from '../../../constants/spaces.js'
 import { effectiveEngagement, engagementOptions } from '../../../utils/engagement.js'
-import { VISIBILITY, checkinTitle, checkinWhen } from '../../../utils/trackerForm.js'
+import {
+  AREA_CHOICE_NOTES,
+  COLUMN_UNAVAILABLE_NOTE,
+  COLUMN_VISIBILITY,
+  ROUTES_UNAVAILABLE_NOTE,
+  VISIBILITY,
+  checkinTitle,
+  checkinWhen,
+  columnChoiceWords,
+  columnMovedNote,
+} from '../../../utils/trackerForm.js'
 import s from './Form.module.css'
 
 /**
@@ -92,6 +108,77 @@ export function VisibilityChoice({ value, onChange, fallback = 'unlisted', space
   )
 }
 
+/**
+ * A form column's Who can see it (D-26, P8.3): one ChoiceCard per option
+ * (`options` from trackerForm.columnVisibilityChoice: never more than the
+ * tracker shows, A private space only where spaces work), in the tracker's
+ * three words; the chosen card says what it means for a column, and A
+ * private space always carries the not-encrypted sentence
+ * (trackerForm.columnChoiceWords). Its cards are outlined, as the column card's fields
+ * are. No Default badge and no space to pick (a column only ever goes to
+ * your own private space). `moved`: the column holds rows and its choice
+ * changed, so say where the rows' values stay and what an edit does
+ * (trackerForm.columnMovedNote: `from`, its own visibility as stored;
+ * `rows`, how many are logged; `name`, the column's name); `unavailable`: it
+ * is kept in a private space this device can't reach, so say its values
+ * can't be logged here (trackerForm.COLUMN_UNAVAILABLE_NOTE).
+ */
+export function ColumnVisibility({ value, options = [], onChange, moved = false, from, rows = 0, name = '', unavailable = false }) {
+  const noteId = useId()
+  const said = moved || unavailable
+  return (
+    <div className={s.tight}>
+      <ChoiceGroup legend="Who can see it" value={value} onChange={onChange} aria-describedby={said ? noteId : undefined}>
+        {options.map((o) => {
+          const words = COLUMN_VISIBILITY[o.id]
+          if (!words) return null
+          const description = columnChoiceWords(o.id, o.id === value) || undefined
+          // Outlined: it sits in the column's own sunken card, where a sunken
+          // card wouldn't show. A card with a title alone centres it.
+          return <ChoiceCard key={o.id} value={o.id} title={words.title} description={description} align={description ? 'start' : 'center'} outline />
+        })}
+      </ChoiceGroup>
+      {said && (
+        <p id={noteId} className={s.note}>
+          {[unavailable && COLUMN_UNAVAILABLE_NOTE, moved && columnMovedNote(from, value, { rows, name })].filter(Boolean).join(' ')}
+        </p>
+      )}
+    </div>
+  )
+}
+
+/**
+ * A workout's Routes (D-28, P8.6; no artboard: the tracker's own pattern, a
+ * ChoiceGroup of ChoiceCards): Off, Public, A private space, from
+ * trackerForm.routeChoice (`choice`: its `value` and `options`, each with
+ * what it means; A private space only where spaces work, with the
+ * not-encrypted sentence). Not outlined: it sits on the page, after a
+ * workout's column cards. One note under it, pointed to from the group:
+ * `unavailable`, routes kept in a private space this device can't reach,
+ * so none is saved here (trackerForm.ROUTES_UNAVAILABLE_NOTE); `moved`,
+ * where the routes already saved stay (trackerForm.routesMovedNote; '' for
+ * none).
+ */
+export function RoutesChoice({ choice, onChange, moved = '', unavailable = false }) {
+  const noteId = useId()
+  if (!choice) return null
+  const note = [unavailable && ROUTES_UNAVAILABLE_NOTE, moved].filter(Boolean).join(' ')
+  return (
+    <div className={s.tight}>
+      <ChoiceGroup legend="Routes" value={choice.value} onChange={onChange} aria-describedby={note ? noteId : undefined}>
+        {choice.options.map((o) => (
+          <ChoiceCard key={o.id} value={o.id} title={o.title} description={o.description || undefined} align={o.description ? 'start' : 'center'} />
+        ))}
+      </ChoiceGroup>
+      {note && (
+        <p id={noteId} className={s.note}>
+          {note}
+        </p>
+      )}
+    </div>
+  )
+}
+
 /** A space tracker's visibility in settings: fixed where it was made, and the one sentence. */
 export function SpaceVisibility({ label }) {
   return (
@@ -151,30 +238,58 @@ export function EngagementChoice({ value = '', onChange, defaultEngagement = 'ev
 }
 
 /**
- * The folders it is filed in (D-13: a grouping on Trackers), a checkbox
- * each, and a new folder made with it inside. `folders` are only the ones in
- * the same repo; a tracker in a space has none, and says why.
+ * What a tracker kept in your private space can't see from its Areas
+ * choice (D-27): an area is a public record, its name with it, while the
+ * tracker's place in it is kept in the area's private part. It offers no
+ * space, so the not-encrypted sentence stays with the tracker's visibility
+ * (its Sharing, or New tracker's Who can see it).
+ */
+export const AREA_NAME_PUBLIC_NOTE = 'An area’s name is in the public record. Which areas this tracker is in stays in your private space.'
+
+/**
+ * The areas it is in (D-27: a grouping on Trackers with a page of its own;
+ * the record is a folder), a checkbox each, and a new area made with it
+ * inside. `folders` are only the areas it can be in (trackerForm's
+ * folderChoices). A tracker in a group's space can't be in one, nor one in
+ * the personal space where its area's private part can't be written, and
+ * each says why in place of the choices. One in the personal space that
+ * can be in one says, under the choices, that an area's name is public
+ * (AREA_NAME_PUBLIC_NOTE), tied to the New area field.
  *
  * @param {{ folders: object[], value: string[], onChange: (uris: string[]) => void,
- *   newFolder: string, onNewFolder: (name: string) => void, inSpace?: boolean }} props
+ *   newFolder: string, onNewFolder: (name: string) => void,
+ *   spaceKind?: null | 'personal' | 'group', partWritable?: boolean }} props
+ *   spaceKind: the space it is in (trackerForm#areaSpaceKind), null in the
+ *   public repo; partWritable: for one in the personal space, whether its
+ *   area's private part can be written here
  */
-export function FolderChoice({ folders = [], value = [], onChange, newFolder = '', onNewFolder, inSpace = false, legend = 'Folders' }) {
-  if (inSpace) {
+export function FolderChoice({ folders = [], value = [], onChange, newFolder = '', onNewFolder, spaceKind = null, partWritable = false, legend = 'Areas' }) {
+  const noteId = useId()
+  const why = spaceKind === 'group' ? AREA_CHOICE_NOTES.group : spaceKind && !partWritable ? AREA_CHOICE_NOTES.personal : ''
+  if (why) {
     return (
       <div className={s.group}>
         <span className={s.legendLike}>{legend}</span>
-        <p className={s.note}>Folders are public records, so a tracker in a space isn't filed in one.</p>
+        <p className={s.note}>{why}</p>
       </div>
     )
   }
+  // Kept in your private space: an area it is in is still a public record, named.
+  const publicName = spaceKind === 'personal'
+  const nameNote = publicName && (
+    <p id={noteId} className={s.note}>
+      {AREA_NAME_PUBLIC_NOTE}
+    </p>
+  )
   const field = (
     <Field
-      label="New folder"
+      label="New area"
       note="optional"
       value={newFolder}
       maxLength={100}
       placeholder={folders.length ? undefined : 'Body'}
       autoComplete="off"
+      aria-describedby={publicName ? noteId : undefined}
       onChange={(e) => onNewFolder(e.target.value)}
       onKeyDown={(e) => {
         // Enter here never submits the page.
@@ -187,6 +302,7 @@ export function FolderChoice({ folders = [], value = [], onChange, newFolder = '
       <div className={s.group}>
         <span className={s.legendLike}>{legend}</span>
         {field}
+        {nameNote}
       </div>
     )
   }
@@ -197,13 +313,14 @@ export function FolderChoice({ folders = [], value = [], onChange, newFolder = '
           <Checkbox
             key={f.uri}
             row
-            label={f.value?.name || 'A folder'}
+            label={f.value?.name || 'An area'}
             checked={value.includes(f.uri)}
             onChange={(e) => onChange(e.target.checked ? [...value.filter((x) => x !== f.uri), f.uri] : value.filter((x) => x !== f.uri))}
           />
         ))}
       </CheckboxList>
       {field}
+      {nameNote}
     </div>
   )
 }

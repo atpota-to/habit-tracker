@@ -19,8 +19,14 @@ import s from './Disclosure.module.css'
  *   icon          a leading status icon (decorative)
  *   open, onToggle(open)   controlled; or defaultOpen (false)
  *   children      what it folds away
+ *   controls      the id of what the row opens when the caller draws it
+ *                 itself, after controls of its own beside the row
+ *                 (MetricsEditor: Move up and Move down sit between the row
+ *                 and its settings, in the drawn order); the row names it.
+ *                 The Disclosure still draws its own content box, empty, so
+ *                 the space under an open row is unchanged.
  */
-export default function Disclosure({ title, meta, icon, headingLevel = 2, open: openProp, defaultOpen = false, onToggle, className, children }) {
+export default function Disclosure({ title, meta, icon, headingLevel = 2, open: openProp, defaultOpen = false, onToggle, controls, className, children }) {
   const id = useId()
   const [own, setOwn] = useState(defaultOpen)
   const open = openProp ?? own
@@ -32,7 +38,7 @@ export default function Disclosure({ title, meta, icon, headingLevel = 2, open: 
   return (
     <div className={[s.root, className].filter(Boolean).join(' ')} data-open={open || undefined}>
       <H className={s.heading}>
-        <button type="button" className={s.row} aria-expanded={open} aria-controls={`${id}-c`} onClick={toggle}>
+        <button type="button" className={s.row} aria-expanded={open} aria-controls={controls || `${id}-c`} onClick={toggle}>
           {icon && (
             <span className={s.icon} aria-hidden="true">
               {icon}

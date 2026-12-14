@@ -20,6 +20,9 @@
 //   2. a word in its name ("Evening jog" is a run), the glyphs tried in a
 //      fixed order (run, water, mood, stretch, strength, garden, book,
 //      meditate, weight, sleep), so "Lift weights" is a lift, not a weight;
+//   2b. a workout's sport (a form with `entryMode: 'workout'`, D-28:
+//      SPORT_GLYPH, the run glyph for every sport, a sport this app doesn't
+//      know too), so "Pool laps" or "Erg" wears the run, not the form;
 //   3. how it is logged: one that logs itself from another app wears the plug
 //      (as New tracker's "From another app" does, D7); else its input method
 //      (toggle → yesNo, counter → count, …); else the card `kind` a caller
@@ -36,6 +39,7 @@
 import { substrateOf, inputMethodOf } from '../constants/kinds.js'
 import { hasConnection } from './connection.js'
 import { labelOf } from './labels.js'
+import { isSport } from './workout.js'
 
 /** Every glyph name this file can answer (each one is an Icons key). */
 export const TRACKER_GLYPHS = [
@@ -110,6 +114,12 @@ export const NAME_GLYPH = Object.freeze([
   [/\b(weight|weigh\w*)\b/i, 'weight'],
   [/\b(sleep\w*|bedtime|naps?)\b|(?<!\b(?:make|makes|making|made) (?:the|my|your|our) )\bbed\b/i, 'sleep'],
 ])
+
+// 2b. A workout's sport (D-28): every one is the run glyph (getting about on
+// your own steam, as the run emoji and words are), so a workout named
+// without a run word or emoji ("Pool laps", "Erg") never reads as a form.
+export const SPORT_GLYPH = Object.freeze({ run: 'run', ride: 'run', swim: 'run', walk: 'run', hike: 'run', row: 'run' })
+const WORKOUT_GLYPH = 'run'
 
 // 3. How it is logged: a tracker's input method, or a check-in card's kind.
 export const INPUT_GLYPH = Object.freeze({
@@ -196,13 +206,21 @@ export function glyphForName(name) {
   return null
 }
 
+// A workout's glyph (step 2b), or null for anything that isn't one.
+function sportGlyph(tracker, v) {
+  const substrate = substrateOf(tracker)
+  if (v.entryMode !== 'workout' || (substrate && substrate !== 'dataset')) return null
+  return own(SPORT_GLYPH, v.sport) || WORKOUT_GLYPH
+}
+
 /**
  * The glyph a tracker wears, as a name in the `Icons` set (src/ui/icons.jsx):
- * its emoji, else a word in its name, else how it is logged (the plug when
- * it logs itself, its input method, the card `kind` given), else its
- * substrate, else 'amount'. The header of this file has the full order.
+ * its emoji, else a word in its name, else a workout's sport, else how it
+ * is logged (the plug when it logs itself, its input method, the card
+ * `kind` given), else its substrate, else 'amount'. The header of this file
+ * has the full order.
  *
- * @param {object|null} tracker  a tracker record ({ substrate, value: { icon, name, inputMethod, connection } })
+ * @param {object|null} tracker  a tracker record ({ substrate, value: { icon, name, inputMethod, connection, entryMode, sport } })
  * @param {{ kind?: string }} [opts]  a check-in card kind (yesno, amount, count, rating, note, choice, workout, time, game, project)
  * @returns {string}
  */
@@ -211,6 +229,7 @@ export function glyphNameFor(tracker, { kind } = {}) {
   return (
     glyphForEmoji(v.icon) ||
     glyphForName(v.name) ||
+    sportGlyph(tracker, v) ||
     (substrateOf(tracker) === 'number' && hasConnection(tracker) ? 'plug' : null) ||
     own(INPUT_GLYPH, inputMethodOf(tracker)) ||
     own(INPUT_GLYPH, kind) ||
@@ -224,7 +243,8 @@ const SOURCE_TO_PICK = 'source.to.pick'
 
 /**
  * The tracker a draft would save as, as far as glyphNameFor reads it:
- * `{ substrate, value: { name, icon, inputMethod, connection } }`. New
+ * `{ substrate, value: { name, icon, inputMethod, connection } }`, and a
+ * workout's `entryMode` and `sport` (from `draft.config`, D-28). New
  * tracker's "How it will look", its idea rows and a draft's check-in card
  * draw it, so they wear the glyph the saved tracker will, following the
  * name and the emoji as they are typed (DD4: "Run" wears the run glyph). A
@@ -241,6 +261,10 @@ export function draftAsTracker(draft) {
   if (draft.icon) value.icon = draft.icon
   if (draft.inputMethod) value.inputMethod = draft.inputMethod
   if (c) value.connection = { ...c, collection: c.collection || SOURCE_TO_PICK }
+  if (draft.substrate === 'dataset' && draft.config?.entryMode === 'workout') {
+    value.entryMode = 'workout'
+    if (draft.config.sport) value.sport = draft.config.sport
+  }
   return { substrate: draft.substrate, value }
 }
 
@@ -248,7 +272,8 @@ export function draftAsTracker(draft) {
  * The tracker a challenge's own setup makes: what joining it by clone
  * writes (state/trackerStore.js#joinChallengeByClone: the challenge's name,
  * its icon or its template's, the template's input method, else the
- * substrate's first), as far as glyphNameFor reads it. A streak challenge
+ * substrate's first, and a workout template's `entryMode` and `sport`,
+ * D-28), as far as glyphNameFor reads it. A streak challenge
  * wears the glyph of the tracker you count it with, and before you count it
  * (you haven't joined, it is still a draft) the one this would wear, so the
  * glyph doesn't change when you join by clone. null without a substrate.
@@ -263,6 +288,11 @@ export function challengeAsTracker(v) {
   const icon = v.icon || tpl.icon
   if (icon) value.icon = icon
   if (substrate !== 'project') value.inputMethod = tpl.inputMethod || (substrate === 'dataset' ? 'form' : substrate === 'time' ? 'clock' : 'value')
+  // As the clone gates it: a form's workout template, its sport one this app knows.
+  if (substrate === 'dataset' && tpl.entryMode === 'workout') {
+    value.entryMode = 'workout'
+    if (isSport(tpl.sport)) value.sport = tpl.sport
+  }
   return { substrate, value }
 }
 

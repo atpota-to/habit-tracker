@@ -19,12 +19,13 @@
 import { useCallback, useMemo } from 'react'
 import { useAuth } from './useAuth.js'
 import { useMinute } from './useMinute.js'
-import { useCheckinConfig, useCheckinOccurrences, useCheckinsKnown, useTrackers } from '../state/trackerStore.js'
+import { useCheckinConfig, useCheckinOccurrences, useCheckinsKnown, usePartsState, useTrackers } from '../state/trackerStore.js'
 import { clearLater, deviceSettingsFor, laterFor, letGoSet, setLater, setLetGo, useCheckinDevice } from '../state/checkinDevice.js'
 import { substrateOf } from '../constants/kinds.js'
 import { trackerPath } from '../app/nav.js'
 import { homeCheckins, newWeekReadings, soFarToday, todayTrackers, weekLedger } from '../utils/homeModel.js'
 import { useRemindersLive } from './useRemindersLive.js'
+import { viewerDid, viewerSystem } from '../utils/units.js'
 
 const hrefFor = (t) => trackerPath(t.uri)
 
@@ -51,6 +52,8 @@ export function useHomeModel() {
   const records = useCheckinOccurrences()
   const store = useTrackers()
   const { trackers, entriesByTracker, status, loadedAt } = store
+  // Whether the private parts are read (D-26): a goal over a private column waits for them.
+  const partsState = usePartsState()
   const checkinsKnown = useCheckinsKnown()
   const device = useCheckinDevice()
   const letGoKeys = letGoSet(device)
@@ -58,9 +61,12 @@ export function useHomeModel() {
   // "This device will remind you" only when a reminder can reach it.
   const flagged = Object.values(device?.checkins || {}).some((d) => d?.remind === true)
   const remindersLive = useRemindersLive(flagged)
+  // Who reads the figures, and in which units (D-24, D-25): the store keeps it
+  // current before it re-renders, so a change of the Units setting redraws.
+  const units = `${viewerSystem()}|${viewerDid() || ''}`
 
   const model = useMemo(() => {
-    const base = { config, records, trackers, entriesByTracker, now }
+    const base = { config, records, trackers, entriesByTracker, now, partsState }
     const checkins = homeCheckins({ ...base, deviceFor: deviceSettingsFor, laterFor, letGo: letGoKeys, remindersLive })
     const order = [checkins.hero, checkins.upcoming, ...checkins.others].filter(Boolean).map((d) => d.id)
     return {
@@ -72,7 +78,7 @@ export function useHomeModel() {
     }
     // `device` is the snapshot deviceSettingsFor and laterFor read.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [config, records, trackers, entriesByTracker, device, letGoKeys, now, remindersLive])
+  }, [config, records, trackers, entriesByTracker, device, letGoKeys, now, remindersLive, units, partsState])
 
   // Let last night's leftover go: a Later card leaves Later; an unfinished
   // occurrence is remembered as let go on this device. Returns the undo.

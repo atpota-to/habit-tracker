@@ -21,7 +21,9 @@
 //   editTimeEntry), so the entry keeps its URI, note, createdAt and
 //   visibility. An amount is always the day's total (spec §5).
 // - Links what happened elsewhere (D-19): a clock started on a card and
-//   stopped anywhere, a game played on its page that day.
+//   stopped anywhere, a game played on its page that day, a workout
+//   imported from a file that day (P8.6: so the summary draws its route and
+//   the card isn't asked again, inviting the run twice).
 // - Keeps the last action as an undo plan: Undo reverts the entry write (the
 //   day's previous entry put back, appended entries deleted, an edit put
 //   back, a clock just started cancelled and the one it stopped restored, a
@@ -55,6 +57,7 @@ import {
   addRow,
   editRow,
   deleteRow,
+  privatePartSpace,
   addTimeEntry,
   editTimeEntry,
   deleteTimeEntry,
@@ -73,6 +76,11 @@ import { letGoContext } from '../utils/homeLetGo.js'
 import { useSync } from '../state/syncStore.js'
 import { substrateOf } from '../constants/kinds.js'
 import { toStored } from '../utils/scale.js'
+import { isMeasured } from '../utils/figures.js'
+import { typedToStored } from '../utils/figureHelpers.js'
+import { privateInputLocks } from '../utils/fieldPrivacy.js'
+import { lockedOnce } from '../utils/rowLocks.js'
+import { isWorkout } from '../utils/workout.js'
 import { dayKey, isPaused, normalizeSchedule, readOccurrence } from '../utils/checkin.js'
 import { useMinute } from './useMinute.js'
 import {
@@ -83,6 +91,7 @@ import {
   dayWord,
   claimedOn,
   gameSessionOn,
+  importedRowsOn,
   lastSessionBefore,
   noLabelFor,
   occurrenceEntries,
@@ -317,6 +326,9 @@ export function useCheckinFlow(id, { initial = null, onDone, onSummary } = {}) {
     for (const x of sequence) {
       if (x.status !== 'answered') continue
       const es = occurrenceEntries(occ, x.tracker, st.entriesByTracker[x.uri] || [])
+      // A workout imported from a file and linked (below) was never written
+      // here: its Undo would delete the import.
+      if (substrateOf(x.tracker) !== 'number' && es.some((e) => e?.value?.auto === true)) continue
       const at = Math.max(0, ...es.map((e) => Date.parse(e.value?.createdAt || '') || 0))
       if (!at || at < started) continue
       if (!best || at > best.at) best = { x, at, es }
@@ -334,7 +346,11 @@ export function useCheckinFlow(id, { initial = null, onDone, onSummary } = {}) {
 
   // What happened elsewhere, linked to this occurrence (D-19): a session of a
   // clock started on a card (it may have been stopped from the running-clock
-  // strip or another device), and a game played on its page that day.
+  // strip or another device), a game played on its page that day, and the
+  // workouts imported from a file that day (P8.6: `auto` rows, never an
+  // archive's `backfill`; every one no other occurrence of the day lists,
+  // oldest first, as the card's own rows would be). A workout logged by hand
+  // on its page is left to the card, as before.
   const linked = useRef(new Set())
   useEffect(() => {
     if (phase !== 'ready' || !occ || !rkey || busy) return
@@ -343,17 +359,29 @@ export function useCheckinFlow(id, { initial = null, onDone, onSummary } = {}) {
     for (const x of sequence) {
       const kind = cardKindFor(x.tracker)
       const es = st.entriesByTracker[x.uri] || []
-      let e = null
+      let found = []
       if (kind === 'time' && x.status === 'answered') {
         const mine = occurrenceEntries(occ, x.tracker, es)
-        if (mine.length === 1 && !listed.has(mine[0].rkey)) e = mine[0]
+        if (mine.length === 1 && !listed.has(mine[0].rkey)) found = [mine[0]]
       } else if (kind === 'game' && x.status === 'ask') {
-        e = gameSessionOn(es, date, { exclude: claimed })
+        const e = gameSessionOn(es, date, { exclude: claimed })
+        if (e) found = [e]
+      } else if (kind === 'workout' && x.status === 'ask' && isWorkout(x.tracker)) {
+        // One import answers one check-in: any occurrence that day listing
+        // it (another check-in asking this tracker too) keeps it.
+        const skip = new Set([...claimed, ...listed])
+        for (const r of st.checkinRecords) {
+          const o = readOccurrence(r)
+          if (o && o.date === date && r.rkey !== rkey) for (const u of o.entries) skip.add(rkeyOfUri(u))
+        }
+        found = importedRowsOn(es, date, { exclude: skip })
       }
-      const key = e ? `${x.uri}|${e.rkey}` : null
-      if (!key || linked.current.has(key)) continue
-      linked.current.add(key)
-      answerOccurrence(rkey, x.uri, { entryRkey: e.rkey })
+      for (const e of found) {
+        const key = `${x.uri}|${e.rkey}`
+        if (linked.current.has(key)) continue
+        linked.current.add(key)
+        answerOccurrence(rkey, x.uri, { entryRkey: e.rkey })
+      }
     }
   }, [phase, occ, occValue, rkey, busy, sequence, st.entriesByTracker, st.checkinRecords, id, date])
 
@@ -478,6 +506,9 @@ export function useCheckinFlow(id, { initial = null, onDone, onSummary } = {}) {
   /**
    * Answer the card for `item`. `payload` by kind:
    *   rating, amount, count: { value } (a real number); yesno: { value: 1 | 0 }
+   *     a measured amount's value is a display number (km or miles), with
+   *     `stored` when it is a figure the card offered as it was (its start,
+   *     a pick): that integer is written as it is
    *   note: { text }; choice: { choice }; workout: { rows: fields[][] }
    *   time: { seconds, category } | { start: true, category } | { stop: true }
    *   project: { milestoneId }
@@ -492,7 +523,14 @@ export function useCheckinFlow(id, { initial = null, onDone, onSummary } = {}) {
         const editing = before.answered && before.entries.length > 0
         if (NUMBER_KINDS.includes(kind)) {
           const prev = before.entries[0] || dayEntry(entriesFor(t.uri), date)
-          const value = toStored(Number(payload.value) || 0, t.value?.scale || 0)
+          // A measured amount: the figure the card offered, else the typed
+          // display number in the base unit (the day's own value, saved as
+          // it read, keeps its stored integer).
+          const value = Number.isInteger(payload.stored)
+            ? payload.stored
+            : kind === 'amount' && isMeasured(t)
+              ? typedToStored(t, Number(payload.value) || 0, { seeds: prev && Number.isInteger(Number(prev.value?.value)) ? [{ stored: Number(prev.value.value) }] : [] })
+              : toStored(Number(payload.value) || 0, t.value?.scale || 0)
           // The day's total, never a delta (spec §5): a day already logged is
           // rewritten in place (keeping createdAt and its own visibility),
           // an empty one is logged.
@@ -512,13 +550,18 @@ export function useCheckinFlow(id, { initial = null, onDone, onSummary } = {}) {
         if (kind === 'workout') {
           const rows = (payload.rows || []).filter((f) => Array.isArray(f) && f.length)
           if (!rows.length) return { ok: false }
+          // The rows are whole (the form's, or the last session's joined with
+          // their parts): addRow and editRow split them by each column's
+          // visibility. New rows where a private column can't be written here
+          // carry its values once, so the store says once that it kept them out.
+          const locks = privateInputLocks(t, { writable: !!privatePartSpace() })
           if (editing) {
             const ch = rowChanges(before.entries, rows)
             const edited = []
             const added = []
             const removed = []
             for (const { entry, fields } of ch.edit) if ((await editRow(t, entry, { fields }))?.ok) edited.push(entry)
-            for (const fields of ch.add) {
+            for (const fields of lockedOnce(ch.add, locks)) {
               const res = await addRow(t, { fields, date })
               if (res?.ok && res.rkey) added.push(res.rkey)
             }
@@ -529,8 +572,9 @@ export function useCheckinFlow(id, { initial = null, onDone, onSummary } = {}) {
             return { ok: true, edited, added, removed }
           }
           const added = []
-          for (let i = 0; i < rows.length; i++) {
-            const res = await addRow(t, { fields: rows[i], date, note: i === 0 ? note : undefined })
+          const adds = lockedOnce(rows, locks)
+          for (let i = 0; i < adds.length; i++) {
+            const res = await addRow(t, { fields: adds[i], date, note: i === 0 ? note : undefined })
             if (res?.ok && res.rkey) added.push(res.rkey)
           }
           return { ok: added.length > 0, added }

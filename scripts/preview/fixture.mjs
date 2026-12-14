@@ -26,8 +26,21 @@
 //
 // Everything is deterministic: same `did` + same `now` (+ same `variant`) ⇒
 // byte-identical output.
+//
+// Plain Node with three app imports, all pure (no browser API): the workouts
+// variant takes its columns and metrics from src/utils/workout.js itself, so
+// its records are exactly what New tracker writes for a sport, and the
+// routes variant reads its synthetic tracks and keys its imports through
+// src/utils/routeParse.js and route.js themselves (parseGpx, summarise,
+// sourceIdOf; importRkey, importTimes, storedRoute), so each routed row is
+// exactly what Import from a file writes for that track. Everything else the
+// app defines (the device keys, the units table, fieldPrivacy.js's join) is
+// a copy, checked by check-preview-social.mjs.
 
 import { createHash } from 'node:crypto'
+import { defaultMetrics, workoutColumns } from '../../src/utils/workout.js'
+import { importRkey, importTimes, pathDistance, storedRoute } from '../../src/utils/route.js'
+import { parseGpx, sourceIdOf, summarise } from '../../src/utils/routeParse.js'
 
 export const NS = 'to.atpota.tracker'
 export const C = {
@@ -38,7 +51,14 @@ export const C = {
   game: `${NS}.game`,
   project: `${NS}.project`,
   entry: `${NS}.entry`,
+  // A form row's private part (P8.3, D-26): only ever in the personal space
+  // (buildSpaceFixture), never in the public repo `records` holds.
+  entryPart: `${NS}.entryPart`,
   folder: `${NS}.folder`,
+  // An area's private part (P8.4, D-27): its folder's rkey, only ever in the
+  // personal space (buildSpaceFixture, and the owner's snapshot with
+  // --variant areas), never in the public repo `records` holds.
+  folderPart: `${NS}.folderPart`,
   challenge: `${NS}.challenge`,
   challengeParticipant: `${NS}.challengeParticipant`,
   comment: `${NS}.comment`,
@@ -133,15 +153,97 @@ export const CHECKIN_DEVICE_KEYS = {
 //   all-archived  every tracker archived a few minutes before `now`: P6.18
 //   reminders-off this device's check-in settings say remind: false for
 //                 every check-in, so no "This device will remind you": P6.18
-export const FIXTURE_VARIANTS = ['artboard', 'evening:<0-6>', 'evening:done', 'no-checkins', 'random-due', 'count', 'first-run', 'legacy-extra', 'depth', 'double-stop', 'journal', 'dashboards', 'connected', 'no-trackers', 'all-archived', 'reminders-off']
+//   measured      Run and Weight measured (distance in metres at scale 3, mass
+//                 in grams at scale 1), Strength's weight column and volume
+//                 rollup mass, Autumn kilometres' template distance; every
+//                 figure converted to base, names and labels as written: P8.1
+//   metrics       metrics on Run ("This month", "Longest day" at least 10 km),
+//                 Strength ("This week’s volume", "Heaviest") and Reading
+//                 ("Fiction this week"), plus "Ride", a dataset (a distance
+//                 column in metres, a moving time in minutes, five weeks of
+//                 rows) with four: the week's distance, Longest ride, Speed
+//                 and Pace. Composes with measured (metric targets convert
+//                 with their tracker) and legacy-extra (the running clock):
+//                 P8.2
+//   private-fields  IMPLIES metrics. Ride gains a private Heart rate column
+//                 (bpm; its values never in a public entry: each row's
+//                 private part, a to.atpota.tracker.entryPart with the
+//                 entry's rkey, sits in the personal space, buildSpaceFixture)
+//                 and an off-your-profile Calories column (kcal, in the
+//                 entries), "Average heart rate" (the week's mean of Heart
+//                 rate) and "Calories this week"; nothing logged on it today,
+//                 and it joins the evening check-in last (evening:6 leaves
+//                 its workout card to do, evening:done answers it at 21:14).
+//                 Strength gains an off-your-profile RPE column with a value
+//                 on every row. "Easy rides", a public challenge of Alex's
+//                 that Ride joined, reads Heart rate (its average at most
+//                 140), so Ride has stopped counting there. The snapshot
+//                 holds the parts and Ride's rows joined with them (the
+//                 store's shape), unless built with `spaces: false` (--spaces
+//                 off: another device, or ENABLE_SPACES off): then none.
+//                 Needs --spaces or --spaces off in shoot.mjs: P8.3
+//   areas         Body, an area (P8.4, D-27), also holds Resting pulse, the
+//                 personal space's tracker, after Weight. The public folder
+//                 can't name it (the leak rule), so Body's whole order is its
+//                 private part, a to.atpota.tracker.folderPart with Body's
+//                 rkey in the personal space (areaParts). No public record
+//                 changes. With `spacesMode: 'on'` (shoot.mjs --spaces)
+//                 buildSpaceFixture serves the part and the snapshot holds
+//                 it; with 'off' (--spaces off) only the snapshot holds it
+//                 (read on an earlier session) and no space is served; with
+//                 neither the variant changes nothing. A no-op where there
+//                 is no Body (first-run, no-trackers): P8.4
+//   workouts      three workouts (D-28), each a public dataset with
+//                 entryMode 'workout' and a sport, its columns and metrics
+//                 the sport's defaults from src/utils/workout.js (in base
+//                 units, no pin, no prompt, in no folder, board or
+//                 challenge): Running (run, brick; twelve runs over the
+//                 last month, two on Thursday, none today, 27.5 km over four
+//                 this week), Cycling (ride, mustard, with cadence; eight
+//                 rides) and Pool swims (swim, slate; six swims). Running
+//                 joins the evening check-in last (after Ride with
+//                 private-fields); evening:6 leaves its card to do,
+//                 evening:done answers it with today's run at 21:14: P8.5
+//   routes        IMPLIES workouts (D-28, P8.6). Running's routes are Public
+//                 (`routes: { visibility: 'public' }`) and Cycling's in A
+//                 private space (`'private'`); Pool swims keeps none. Their
+//                 newest rows before today (Running's five, Cycling's three:
+//                 RUN_ROUTES, RIDE_ROUTES) become imports, each from a
+//                 synthetic GPX track (routeLoop: a closed loop from one
+//                 made-up door in the North Atlantic, no address), keyed
+//                 and dated as Import from a file writes them (route.js:
+//                 importRkey's TID, auto: true, startedAt and endedAt,
+//                 createdAt the start; imported within the hour, so no
+//                 backfill), the same columns and figures, so the week's
+//                 27.5 km over 4 runs and 83.6 km hold. A Running import's
+//                 entry carries its route trimmed (storedRoute 'public':
+//                 the first and last 500 m cut off); a Cycling import's
+//                 entry carries none: its route is its private part, a
+//                 to.atpota.tracker.entryPart holding only the route
+//                 (`fields: []`) in the personal space (buildSpaceFixture,
+//                 after Ride's), in the snapshot only with `spacesMode:
+//                 'on'` (--spaces); --spaces off or without the flag, no
+//                 route anywhere. Every other row (evening:done's 21:14 run
+//                 too) is the workouts variant's own: P8.6
+export const FIXTURE_VARIANTS = ['artboard', 'evening:<0-6>', 'evening:done', 'no-checkins', 'random-due', 'count', 'first-run', 'legacy-extra', 'depth', 'double-stop', 'journal', 'dashboards', 'connected', 'no-trackers', 'all-archived', 'reminders-off', 'measured', 'metrics', 'private-fields', 'areas', 'workouts', 'routes']
+
+// The plain flags parseVariant accepts: every listed variant but the
+// evening ones (read by their own pattern).
+const PLAIN_VARIANTS = FIXTURE_VARIANTS.filter((v) => !v.startsWith('evening:'))
+
+// A variant that brings another with it: private-fields's columns are Ride's,
+// and Ride is the metrics variant's; routes are Running's and Cycling's, the
+// workouts variant's.
+const VARIANT_IMPLIES = { 'private-fields': ['metrics'], routes: ['workouts'] }
 
 // The variants no-trackers and all-archived can't go with: ones that add or
 // answer trackers (no-trackers would strip them again), and each other.
 // evening:<k> and evening:done clash with both (tonight's answers need live
-// trackers). Everything else combines.
+// trackers). Everything else combines (areas with no-trackers too: with no
+// Body it has nothing to change).
 const VARIANT_CLASHES = {
-  'no-trackers': ['first-run', 'all-archived', 'count', 'legacy-extra', 'depth', 'double-stop', 'journal', 'dashboards', 'evening'],
-  'all-archived': ['first-run', 'no-trackers', 'evening'],
+  'no-trackers': ['first-run', 'all-archived', 'count', 'legacy-extra', 'depth', 'double-stop', 'journal', 'dashboards', 'metrics', 'private-fields', 'workouts', 'routes', 'evening'],
+  'all-archived': ['first-run', 'no-trackers', 'metrics', 'private-fields', 'workouts', 'routes', 'evening'],
 }
 
 // ---------------------------------------------------------------- rkeys / cids
@@ -230,7 +332,7 @@ function parseVariant(variant) {
   for (const f of flags) {
     const m = /^evening:(done|[0-6])$/.exec(f)
     if (m) evening = m[1] === 'done' ? 'done' : Number(m[1])
-    else if (!['artboard', 'no-checkins', 'random-due', 'count', 'first-run', 'legacy-extra', 'depth', 'double-stop', 'journal', 'dashboards', 'connected', 'no-trackers', 'all-archived', 'reminders-off'].includes(f)) {
+    else if (!PLAIN_VARIANTS.includes(f)) {
       throw new Error(`Unknown fixture variant "${f}". Have: ${FIXTURE_VARIANTS.join(', ')}`)
     }
   }
@@ -239,7 +341,758 @@ function parseVariant(variant) {
     const bad = [...flags].filter((f) => clashes.includes(f.startsWith('evening:') ? 'evening' : f))
     if (bad.length) throw new Error(`Fixture variant "${v}" doesn't go with ${bad.join(', ')}`)
   }
+  // What a variant brings with it (after the clashes, which name what was asked).
+  for (const [v, implied] of Object.entries(VARIANT_IMPLIES)) if (flags.has(v)) for (const i of implied) flags.add(i)
   return { flags, evening }
+}
+
+/**
+ * The variant flags a `variant` string turns on, what each brings with it
+ * included ('private-fields' brings 'metrics'): a Set. Throws on an unknown
+ * variant or a clash, as buildFixture does. shoot.mjs names its shots and
+ * checks its flags with it.
+ */
+export function variantFlags(variant) {
+  return new Set(parseVariant(variant).flags)
+}
+
+// -------------------------------------------------------------------- measured
+// The `measured` variant (P8.1, D-24): the fixture's km and kg figures as a
+// measured tracker stores them, in its dimension's BASE unit at that
+// dimension's fixed scale. Run's 6.1 km (stored 61 at scale 1) becomes 6100 m
+// (stored 6100000 at scale 3), Weight's 71.4 kg (714) 71400 g (714000), so on
+// metric the screens read as the default does and on imperial they read
+// miles and pounds. Only the figures move: names, descriptions, notes and
+// pick labels ("5 km") stay as written.
+//
+// A copy, not an import (this file stays plain Node with no app imports):
+// src/utils/units.js is the source of truth, DIMENSIONS for each dimension's
+// base unit and scale and UNITS for a unit's size in that base
+// (UNITS.km.toBase(1) = 1000). check-preview-social.mjs asserts they agree.
+export const MEASURED = {
+  // A free-text unit the variant measures: its dimension, and its size in the base unit.
+  units: {
+    km: { dimension: 'distance', factor: 1000 },
+    kg: { dimension: 'mass', factor: 1000 },
+  },
+  // What each dimension stores: its base unit and fixed scale.
+  dimensions: {
+    distance: { base: 'm', scale: 3 },
+    mass: { base: 'g', scale: 1 },
+  },
+}
+
+const GOAL_FIGURES = ['targetValue', 'min', 'max', 'startValue']
+const isFigure = (n) => typeof n === 'number' && Number.isFinite(n)
+const times = (n, f) => Math.round(n * f)
+
+/** × this turns a stored figure in `unit` at `scale` into the measured one; null for a unit the variant leaves alone. */
+function measuredFactor(unit, scale) {
+  const u = MEASURED.units[unit]
+  if (!u) return null
+  const s = Number.isFinite(Number(scale)) ? Number(scale) : 0
+  return u.factor * 10 ** (MEASURED.dimensions[u.dimension].scale - s)
+}
+
+// `obj` rewritten in place: `dimension` just before `unit`, the base unit,
+// then the base scale (none when `scale` is null: a rollup's), every other
+// key where it was. The shape the app's units.js#measureFields writes.
+function measureInPlace(obj, dimension, unit, scale) {
+  const out = []
+  for (const [k, v] of Object.entries(obj)) {
+    if (k === 'scale' || k === 'dimension' || k === 'unitOverride') continue
+    if (k !== 'unit') out.push([k, v])
+    else {
+      out.push(['dimension', dimension], ['unit', unit])
+      if (scale != null) out.push(['scale', scale])
+    }
+  }
+  for (const k of Object.keys(obj)) delete obj[k]
+  for (const [k, v] of out) obj[k] = v
+}
+
+// A goal's figures × `factor` (a fresh object; a count goal and one with no
+// figure come back as they were).
+function measuredGoal(goal, factor) {
+  if (!goal || typeof goal !== 'object' || !factor || goal.basis === 'count') return goal
+  if (!GOAL_FIGURES.some((k) => isFigure(goal[k]))) return goal
+  const out = { ...goal }
+  for (const k of GOAL_FIGURES) if (isFigure(out[k])) out[k] = times(out[k], factor)
+  return out
+}
+
+// One number tracker's record value, in place: an unconnected amount in km
+// or kg becomes measured, with its picks, goal and guardrails in base. The
+// factor its entries take, or null when it doesn't measure. Nested objects
+// are replaced, never changed, since a copy (Track this too) can share them.
+function measureNumber(value) {
+  if (!value || value.dimension || value.connection) return null
+  if (value.inputMethod && value.inputMethod !== 'value') return null
+  const factor = measuredFactor(value.unit, value.scale)
+  if (!factor) return null
+  const { dimension } = MEASURED.units[value.unit]
+  const { base, scale } = MEASURED.dimensions[dimension]
+  measureInPlace(value, dimension, base, scale)
+  if (Array.isArray(value.presets)) value.presets = value.presets.map((p) => (p && isFigure(p.value) ? { ...p, value: times(p.value, factor) } : p))
+  if (value.goal) value.goal = measuredGoal(value.goal, factor)
+  // A metric on the amount (P8.2) keeps its target at the tracker's scale,
+  // so it moves with the goal; a count of days never does.
+  if (Array.isArray(value.metrics)) value.metrics = value.metrics.map((m) => (m?.goal && m.basis === 'value' && m.aggregation !== 'count' ? { ...m, goal: measuredGoal(m.goal, factor) } : m))
+  if (value.entry && (isFigure(value.entry.min) || isFigure(value.entry.max))) {
+    const entry = { ...value.entry }
+    for (const k of ['min', 'max']) if (isFigure(entry[k])) entry[k] = times(entry[k], factor)
+    value.entry = entry
+  }
+  return factor
+}
+
+// One dataset's record value, in place: each number column in km or kg
+// measured, and each rollup in km or kg that reads one of them (its figure
+// is then the base unit's, still at scale 0, with no scale of its own). The
+// columns' factors by key, for the rows; empty when nothing measures.
+function measureDataset(value) {
+  const columns = new Map()
+  if (!value || !Array.isArray(value.fields)) return columns
+  value.fields = value.fields.map((fd) => {
+    if (!fd || fd.dimension || (fd.type && fd.type !== 'number')) return fd
+    const factor = measuredFactor(fd.unit, fd.scale)
+    if (!factor) return fd
+    const { dimension } = MEASURED.units[fd.unit]
+    const { base, scale } = MEASURED.dimensions[dimension]
+    const copy = { ...fd }
+    measureInPlace(copy, dimension, base, scale)
+    columns.set(fd.key, factor)
+    return copy
+  })
+  const rollups = new Map()
+  if (columns.size && Array.isArray(value.rollups)) {
+    const reads = (expr) => [...columns.keys()].some((k) => new RegExp(`\\b${k}\\b`).test(String(expr || '')))
+    value.rollups = value.rollups.map((r) => {
+      const u = r && !r.dimension && MEASURED.units[r.unit]
+      if (!u || !reads(r.expr)) return r
+      const copy = { ...r }
+      measureInPlace(copy, u.dimension, MEASURED.dimensions[u.dimension].base, null)
+      rollups.set(r.key, u.factor)
+      return copy
+    })
+  }
+  const g = value.goal
+  if (g && g.basis === 'field' && columns.has(g.key)) value.goal = measuredGoal(g, columns.get(g.key))
+  else if (g && g.basis === 'rollup' && rollups.has(g.key)) value.goal = measuredGoal(g, rollups.get(g.key))
+  // Metrics (P8.2) move as the goal does: a target on a converted column at
+  // that column's scale (× its factor), one on a converted total in record
+  // units at scale 0 (× the unit's size alone), a count never. A ratio's
+  // target over a converted column would move by one column's factor over
+  // the other's (a pace typed per km, read per metre); the fixture has none
+  // (Ride is written in base), so it is left as written.
+  if (columns.size && Array.isArray(value.metrics)) {
+    value.metrics = value.metrics.map((m) => {
+      if (!m?.goal || m.aggregation === 'count') return m
+      if (m.basis === 'field' && columns.has(m.field)) return { ...m, goal: measuredGoal(m.goal, columns.get(m.field)) }
+      if (m.basis === 'rollup' && rollups.has(m.field)) return { ...m, goal: measuredGoal(m.goal, rollups.get(m.field)) }
+      return m
+    })
+  }
+  return columns
+}
+
+// One challenge's record value, in place: a number template entered as an
+// amount in km or kg measures (a template never carries a pin), and the
+// goal's figures move with it.
+function measureChallenge(value) {
+  const t = value?.template
+  if (!t || t.dimension || (value.substrate && value.substrate !== 'number')) return
+  if (t.inputMethod && t.inputMethod !== 'value') return
+  const factor = measuredFactor(t.unit, t.scale)
+  if (!factor) return
+  const { dimension } = MEASURED.units[t.unit]
+  const { base, scale } = MEASURED.dimensions[dimension]
+  const template = { ...t }
+  measureInPlace(template, dimension, base, scale)
+  value.template = template
+  if (value.goal) value.goal = measuredGoal(value.goal, factor)
+}
+
+/**
+ * The `measured` variant's pass over whole repos, in place: every number
+ * tracker entered as an amount in km or kg (and not connected) measured,
+ * every dataset's km and kg number columns and the rollups that read them,
+ * every number challenge's km or kg template; then each entry of a converted
+ * tracker (a number's `value`, a row's converted `fields[]`). `repos` is a
+ * list of `{ [collection]: rows }`, rows `{ uri, value }`; `uriOf(collection,
+ * row)` names a row that carries no `uri` (the space fixture's). Mutates the
+ * record values themselves (the snapshot shares them) and never converts a
+ * record twice. Returns how many trackers and challenges it turned.
+ */
+export function toMeasured(repos, { uriOf = (collection, row) => row.uri } = {}) {
+  const numbers = new Map()
+  const datasets = new Map()
+  let challenges = 0
+  for (const repo of repos) {
+    for (const row of repo?.[C.number] || []) {
+      const factor = measureNumber(row.value)
+      if (factor) numbers.set(uriOf(C.number, row), factor)
+    }
+    for (const row of repo?.[C.dataset] || []) {
+      const columns = measureDataset(row.value)
+      if (columns.size) datasets.set(uriOf(C.dataset, row), columns)
+    }
+    for (const row of repo?.[C.challenge] || []) {
+      const before = row.value?.template
+      measureChallenge(row.value)
+      if (row.value?.template !== before) challenges++
+    }
+  }
+  for (const repo of repos) {
+    for (const row of repo?.[C.entry] || []) {
+      const v = row.value
+      const factor = numbers.get(v?.tracker)
+      if (factor && isFigure(v.value)) v.value = times(v.value, factor)
+      const columns = datasets.get(v?.tracker)
+      if (columns && Array.isArray(v.fields)) v.fields = v.fields.map((fv) => (fv && columns.has(fv.key) && isFigure(fv.value) ? { ...fv, value: times(fv.value, columns.get(fv.key)) } : fv))
+    }
+  }
+  return { trackers: numbers.size + datasets.size, challenges }
+}
+
+// What `opts.units` (shoot.mjs --units) may put on the preferences record.
+const UNIT_SYSTEMS = ['metric', 'imperial']
+
+// Each many-per-day tracker gets its own microsecond lane inside the
+// millisecond, so a reading session and a garden note logged at the same
+// wall-clock minute can never collide on one rkey.
+const LANE = { time: 0, list: 200, dataset: 400, game: 600 }
+
+// ------------------------------------------------------------------------ Ride
+// Ride, the metrics variant's form (P8.2), and with private-fields its two
+// columns that aren't public (P8.3, D-26). Its URI and rows come from here
+// alone, for buildFixture (the public entries, and the owner's snapshot with
+// the rows joined) and buildSpaceFixture (each row's private part in the
+// personal space), so the two never drift.
+
+/** When Ride was made: 45 days back, 09:00 (its URI's rkey). */
+const RIDE_CREATED_OFF = 45
+
+/** Ride's at:// URI for `did` at `now`: what buildFixture's tracker() gives it. */
+export function rideUri(did, now) {
+  return `at://${did}/${C.dataset}/${tidAt(at(now, RIDE_CREATED_OFF, 9).getTime())}`
+}
+
+/** Ride's columns: distance and moving time; with private-fields Heart rate (private) and Calories (off your profile). */
+function rideFields(privateFields) {
+  return [
+    { key: 'distance', label: 'Distance', type: 'number', dimension: 'distance', unit: 'm', scale: 3 },
+    { key: 'moving', label: 'Moving time', type: 'duration', unit: 'min', scale: 0 },
+    ...(privateFields
+      ? [
+          { key: 'hr', label: 'Heart rate', type: 'number', unit: 'bpm', scale: 0, visibility: 'private' },
+          { key: 'calories', label: 'Calories', type: 'number', unit: 'kcal', scale: 0, visibility: 'unlisted' },
+        ]
+      : []),
+  ]
+}
+
+/** Ride's private columns' keys (its part holds these). */
+const RIDE_PRIVATE = ['hr']
+
+/**
+ * Ride's rows, oldest first: `{ rkey, date, createdAt, fields }`, `fields`
+ * every column's #fieldValue in column order (Heart rate's too: the caller
+ * splits them). Five Monday-start weeks back from this one, two to four
+ * rides a week on different days, one a day: weekday commutes from about
+ * 07:40, weekend loops from about 09:30. 12 to 48 km at 18 to 27 km/h, the
+ * moving time in whole minutes. Nothing that ends after `now`. The draws are
+ * the metrics variant's (rng 91); Heart rate (124 to 154 bpm) and Calories
+ * (7 to 11 a minute) come from a stream of their own (rng 97), so without
+ * private-fields the rows are what they were. With it nothing is logged on
+ * Ride today (the evening check-in asks it), and with evening:done tonight's
+ * answer is a row at 21:14.
+ */
+function rideRows(now, { privateFields = false, evening = null } = {}) {
+  const r = rng(91)
+  const h = rng(97)
+  const today = dateKey(dayOf(now, 0))
+  const rows = []
+  const weekday0 = (now.getDay() + 6) % 7 // Mon 0 … Sun 6
+  for (let w = 0; w < 5; w++) {
+    const days = [0, 1, 2, 3, 4, 5, 6]
+    for (let i = days.length - 1; i > 0; i--) {
+      const j = Math.floor(r() * (i + 1))
+      ;[days[i], days[j]] = [days[j], days[i]]
+    }
+    const n = 2 + Math.floor(r() * 3)
+    for (const wd of days.slice(0, n).sort((a, b) => a - b)) {
+      const off = w * 7 + (weekday0 - wd)
+      const km = Math.round((12 + r() * 36) * 10) / 10
+      const kmh = 18 + r() * 9
+      const minutes = Math.max(1, Math.round((km / kmh) * 60))
+      const start = wd < 5 ? at(now, off, 7, 40 + Math.floor(r() * 20)) : at(now, off, 9, 30 + Math.floor(r() * 30))
+      const bpm = Math.round(124 + h() * 30)
+      const kcal = Math.round(minutes * (7 + h() * 4))
+      const end = plusMin(start, minutes)
+      if (off < 0 || end > now) continue
+      if (privateFields && dateKey(start) === today) continue
+      rows.push({
+        rkey: tidAt(start.getTime(), LANE.dataset + 80),
+        date: dateKey(start),
+        createdAt: new Date(end).toISOString(),
+        fields: [
+          { key: 'distance', value: Math.round(km * 1e6) },
+          { key: 'moving', value: minutes },
+          ...(privateFields ? [{ key: 'hr', value: bpm }, { key: 'calories', value: kcal }] : []),
+        ],
+      })
+    }
+  }
+  // Tonight's answers are written at their artboard times whatever `now`
+  // says (D3 is shot at --now 21:14), as the evening variants' others are.
+  if (privateFields && evening === 'done') {
+    const when = at(now, 0, 21, 14)
+    rows.push({
+      rkey: tidAt(when.getTime(), LANE.dataset + 81),
+      date: today,
+      createdAt: when.toISOString(),
+      fields: [
+        { key: 'distance', value: 18400000 },
+        { key: 'moving', value: 47 },
+        { key: 'hr', value: 136 },
+        { key: 'calories', value: 410 },
+      ],
+    })
+  }
+  return rows
+}
+
+/**
+ * The private parts of Ride's rows (private-fields only, else []), as the
+ * store keeps them once read from the personal space: `{ uri, cid, rkey,
+ * space, value }`, value `{ $type, entry, tracker, fields, createdAt }`
+ * naming the PUBLIC entry (never the other way round), with the entry's
+ * rkey. In the order buildSpaceFixture puts them (the order its
+ * listRecords answers). `variant` is a variant string or parsed flags.
+ */
+export function rideParts(did, now, variant) {
+  const { flags, evening } = typeof variant === 'string' || variant == null ? parseVariant(variant) : variant
+  if (!flags.has('private-fields')) return []
+  const space = `at://${did}/space/${SPACE_NS.personal}/self`
+  const tracker = rideUri(did, now)
+  const out = []
+  for (const row of rideRows(now, { privateFields: true, evening })) {
+    const fields = row.fields.filter((fv) => RIDE_PRIVATE.includes(fv.key))
+    if (!fields.length) continue
+    out.push({
+      uri: `${space}/${did}/${C.entryPart}/${row.rkey}`,
+      cid: fakeCid(`${space}/${did}/${C.entryPart}/${row.rkey}`),
+      rkey: row.rkey,
+      space,
+      value: { $type: C.entryPart, entry: `at://${did}/${C.entry}/${row.rkey}`, tracker, fields, createdAt: row.createdAt },
+    })
+  }
+  return out
+}
+
+// One entry row joined with its part, in the store's shape (a copy of
+// src/utils/fieldPrivacy.js#joinPart, which check-preview-social.mjs asserts
+// it matches): `value.fields` the entry's and the part's merged in the
+// tracker's column order, and `part` the part's row plus `entryFields`, the
+// entry's own fields as stored. A row with no part comes back as it is; one
+// whose part holds no values (only a route) keeps its value as it is.
+function joinedRow(row, part, columns) {
+  if (!part) return row
+  const own = Array.isArray(row.value?.fields) ? row.value.fields : null
+  // A part with no values (routes: one holding only a route): nothing to
+  // merge, the value as it is, the route on `part` (joinPart's own rule).
+  if (!part.value.fields.length) return { ...row, part: { ...part, entryFields: own } }
+  const held = new Set(part.value.fields.map((fv) => fv.key))
+  const merged = [...(own || []).filter((fv) => !held.has(fv?.key)), ...part.value.fields]
+  const order = new Map(columns.map((f, i) => [f.key, i]))
+  const pos = (fv) => (order.has(fv?.key) ? order.get(fv.key) : order.size)
+  const fields = merged.map((fv, i) => [fv, i]).sort((a, b) => pos(a[0]) - pos(b[0]) || a[1] - b[1]).map(([fv]) => fv)
+  return { ...row, value: { ...row.value, fields }, part: { ...part, entryFields: own } }
+}
+
+// -------------------------------------------------------------------- workouts
+// The workouts variant (D-28, P8.5): three public workouts, each a dataset
+// with entryMode 'workout' and a sport, written as New tracker writes one:
+// the sport's default columns (utils/workout.js#workoutColumns: distance in
+// metres at scale 3, moving time in whole seconds, elevation in metres at
+// scale 3, heart rate and cadence as whole numbers) and its default metrics
+// (#defaultMetrics), no pin, no prompt (so the sport's question asks), in no
+// folder, board or challenge. Each row is a form row (fields[], no value,
+// no startedAt or endedAt: a manual log), keyed and dated when it was
+// logged, as the store's addRow writes one: at the end of the workout.
+
+/**
+ * The three, in the order they were made: [name, sport, colour, icon, made
+ * (days back, 09:00), entry lane (LANE.dataset + this: apart from Strength's
+ * and Ride's), rows]. A row is [days back, start hour, start minute, km,
+ * moving seconds, then its other columns in column order: elevation m, heart
+ * rate, cadence]. Running: twelve runs over the last month at 4:45 to 6:10
+ * /km, two on Thursday (off 3), none today, 27.5 km over four this week, the
+ * longest 21.1 km; Cycling: eight rides at 22 to 30 km/h; Pool swims: six of
+ * 1000 to 2500 m at 1:45 to 2:10 /100 m.
+ */
+const WORKOUTS = [
+  [
+    'Running', 'run', 'brick', '🏃', 38, 100,
+    [
+      [29, 7, 10, 8.0, 2720, 60, 148],
+      [24, 8, 0, 12.4, 4092, 140, 152],
+      [22, 7, 15, 5.0, 1550, 20, 158],
+      [20, 9, 30, 16.0, 5520, 210, 150],
+      [17, 7, 5, 7.3, 2336, 55, 155],
+      [15, 18, 45, 5.5, 1595, 25, 166],
+      [13, 9, 10, 21.1, 7700, 250, 147],
+      [8, 7, 0, 6.0, 1890, 40, 156],
+      [5, 7, 10, 10.2, 3130, 110, 157],
+      [3, 6, 50, 5.2, 1482, 30, 168],
+      [3, 18, 20, 6.0, 2220, 45, 141],
+      [1, 9, 0, 6.1, 1907, 35, 151],
+    ],
+  ],
+  [
+    'Cycling', 'ride', 'mustard', '🚴', 33, 120,
+    [
+      [30, 9, 30, 42.0, 6000, 380, 138, 84],
+      [26, 7, 40, 22.5, 3375, 120, 135, 86],
+      [23, 10, 0, 64.0, 8828, 720, 142, 82],
+      [16, 9, 15, 35.4, 4584, 260, 145, 88],
+      [12, 7, 45, 20.8, 3313, 90, 132, 80],
+      [9, 10, 30, 80.2, 11367, 950, 140, 83],
+      [6, 7, 35, 28.0, 3417, 150, 148, 91],
+      [2, 9, 0, 55.6, 7413, 610, 143, 87],
+    ],
+  ],
+  [
+    'Pool swims', 'swim', 'slate', '🏊', 28, 140,
+    [
+      [25, 7, 0, 1.5, 1800],
+      [18, 7, 0, 2.0, 2300],
+      [14, 12, 30, 1.0, 1300],
+      [11, 7, 0, 2.5, 2950],
+      [7, 7, 15, 1.8, 1980],
+      [4, 7, 0, 2.2, 2310],
+    ],
+  ],
+]
+
+/** evening:done's answer for Running: today's run, logged at 21:14 [km, moving seconds, elevation m, heart rate]. */
+const RUN_TONIGHT = [5.0, 1575, 25, 149]
+
+// A row's #fieldValue[] in its tracker's column order: distance (metres at
+// scale 3), moving time (whole seconds), then the rest, whole numbers but
+// elevation (metres at scale 3).
+function workoutFields(columns, [km, moving, ...rest]) {
+  const raw = { distance: Math.round(km * 1e6), moving, elevation: rest[0] == null ? null : Math.round(rest[0] * 1000), hr: rest[1], cadence: rest[2] }
+  return columns.filter((c) => raw[c.key] != null).map((c) => ({ key: c.key, value: raw[c.key] }))
+}
+
+// ---------------------------------------------------------------------- routes
+// The routes variant (D-28, P8.6): Running's routes Public and Cycling's in
+// A private space, and their newest rows before today imports, each from a
+// synthetic GPX track. A track is made here (routeLoop), written as a GPX
+// file (gpxText, the same writer the sample files under fixtures/ use), read
+// back through routeParse.js#parseGpx and keyed, dated and trimmed as the
+// import does (sourceIdOf, then route.js's importRkey, importTimes and
+// storedRoute), so a routed row is what Import from a file writes for that
+// file, and its route is only ever storedRoute's (never a polyline made by
+// hand). The full track never leaves this module: only the stored route
+// reaches a record.
+
+/** How far each end of a public route is cut (route.js ROUTE_TRIM_METRES; check-preview-social asserts they agree). */
+export const ROUTE_TRIM = 500
+
+/** The made-up door every one of Alex's tracks leaves from and comes back to: open sea in the North Atlantic, no address. */
+export const ROUTE_HOME = Object.freeze({ lat: 46.2, lon: -31.6 })
+
+const EARTH_M = 6371008.8
+const RAD = Math.PI / 180
+const isoSec = (ms) => new Date(ms).toISOString().replace('.000Z', 'Z')
+
+/**
+ * A deterministic closed loop of about `metres` (its pathDistance within 1
+ * %; in practice within 0.1 %) from rng(seed), out from and back to { lat,
+ * lon } (the door): a wobbly ellipse in a direction of its own, a point
+ * every 5 to 10 m, each { lat, lon, ele, time } (`time` ISO, whole seconds,
+ * from `startMs` to `startMs + movingS` s at an even pace, so no pause), and
+ * `hr` and `cad` when given (each point a beat or two either side). `ele`
+ * climbs one hill of `gain` metres and comes back down. Synthetic
+ * coordinates only: nowhere anyone lives.
+ */
+export function routeLoop(seed, metres, { lat, lon, startMs, movingS, gain = 0, hr = null, cad = null } = {}) {
+  const r = rng(seed)
+  // The shape: an ellipse (ratio 0.55 to 1) turned by `turn`, its radius
+  // wobbling with four harmonics, unit-sized.
+  const ratio = 0.55 + r() * 0.45
+  const turn = r() * 2 * Math.PI
+  const harmonics = [2, 3, 4, 5].map((k) => ({ k, a: (0.04 + r() * 0.12) / k, phi: r() * 2 * Math.PI }))
+  const N = 4096
+  const unit = []
+  for (let i = 0; i <= N; i++) {
+    const th = (i / N) * 2 * Math.PI
+    const rad = 1 + harmonics.reduce((sum, h) => sum + h.a * Math.cos(h.k * th + h.phi), 0)
+    const x0 = rad * Math.cos(th) * ratio
+    const y0 = rad * Math.sin(th)
+    unit.push([x0 * Math.cos(turn) - y0 * Math.sin(turn), x0 * Math.sin(turn) + y0 * Math.cos(turn)])
+  }
+  // Start at the door: every point relative to the first.
+  const [ox, oy] = unit[0]
+  for (const p of unit) {
+    p[0] -= ox
+    p[1] -= oy
+  }
+  const cum = [0]
+  for (let i = 1; i <= N; i++) cum.push(cum[i - 1] + Math.hypot(unit[i][0] - unit[i - 1][0], unit[i][1] - unit[i - 1][1]))
+  const unitLength = cum[N]
+  const lat0 = lat * RAD
+  const toLatLon = (x, y) => ({ lat: lat + (y / EARTH_M) / RAD, lon: lon + (x / (EARTH_M * Math.cos(lat0))) / RAD })
+  const build = (scale) => {
+    // The spacing draws come from their own stream, so a rescale walks the
+    // same steps; the beats from a third.
+    const step = rng(seed ^ 0x5bd1e995)
+    const beat = rng(seed ^ 0x27d4eb2f)
+    const total = unitLength * scale
+    const out = []
+    let s = 0
+    let j = 0
+    for (;;) {
+      const at = Math.min(s, total)
+      while (j < N - 1 && cum[j + 1] * scale < at) j++
+      const seg = (cum[j + 1] - cum[j]) * scale
+      const f = seg > 0 ? Math.min(1, Math.max(0, (at - cum[j] * scale) / seg)) : 0
+      const x = (unit[j][0] + (unit[j + 1][0] - unit[j][0]) * f) * scale
+      const y = (unit[j][1] + (unit[j + 1][1] - unit[j][1]) * f) * scale
+      const frac = total > 0 ? at / total : 0
+      const p = {
+        ...toLatLon(at >= total ? 0 : x, at >= total ? 0 : y),
+        ele: Math.round((20 + (gain * (1 - Math.cos(2 * Math.PI * frac))) / 2) * 10) / 10,
+        time: isoSec(startMs + Math.round(movingS * frac) * 1000),
+      }
+      const wobble = Math.round((beat() - 0.5) * 4)
+      if (hr != null) p.hr = Math.round(hr + wobble)
+      if (cad != null) p.cad = Math.round(cad + Math.round((beat() - 0.5) * 2))
+      out.push(p)
+      if (at >= total) break
+      s += 5 + step() * 5
+      // The last step lands on the door itself, however short it is.
+      if (s > total) s = total
+    }
+    return out
+  }
+  let scale = metres / unitLength
+  let points = build(scale)
+  for (let i = 0; i < 3; i++) {
+    const d = pathDistance(points)
+    if (Math.abs(d / metres - 1) < 0.0005) break
+    scale *= metres / d
+    points = build(scale)
+  }
+  return points
+}
+
+const xmlText = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+
+/**
+ * A GPX 1.1 file's text for one track: `{ name, time (ISO, the metadata's),
+ * type (the trk's, e.g. 'running'), points }`, each point { lat, lon, ele,
+ * time, hr?, cad? } (routeLoop's), hr and cad in Garmin's
+ * TrackPointExtension (cad as a watch writes a run's: strides a minute, half
+ * the steps). `segments` (optional): point indexes where a new trkseg
+ * starts. The writer the routes variant and fixtures/build.mjs share.
+ */
+export function gpxText({ name, time, type = null, points, segments = [] }) {
+  const out = [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<gpx version="1.1" creator="preview harness" xmlns="http://www.topografix.com/GPX/1/1" xmlns:gpxtpx="http://www.garmin.com/xmlschemas/TrackPointExtension/v1">',
+    '  <metadata>',
+    `    <name>${xmlText(name)}</name>`,
+    `    <time>${isoSec(Date.parse(time))}</time>`,
+    '  </metadata>',
+    '  <trk>',
+    `    <name>${xmlText(name)}</name>`,
+    ...(type ? [`    <type>${xmlText(type)}</type>`] : []),
+    '    <trkseg>',
+  ]
+  const cuts = new Set(segments)
+  points.forEach((p, i) => {
+    if (i > 0 && cuts.has(i)) out.push('    </trkseg>', '    <trkseg>')
+    const ext = p.hr != null || p.cad != null ? `<extensions><gpxtpx:TrackPointExtension>${p.hr != null ? `<gpxtpx:hr>${p.hr}</gpxtpx:hr>` : ''}${p.cad != null ? `<gpxtpx:cad>${p.cad}</gpxtpx:cad>` : ''}</gpxtpx:TrackPointExtension></extensions>` : ''
+    out.push(`      <trkpt lat="${p.lat.toFixed(7)}" lon="${p.lon.toFixed(7)}">${p.ele != null ? `<ele>${p.ele.toFixed(1)}</ele>` : ''}<time>${isoSec(Date.parse(p.time))}</time>${ext}</trkpt>`)
+  })
+  out.push('    </trkseg>', '  </trk>', '</gpx>', '')
+  return out.join('\n')
+}
+
+/** Each sport's routed rows, newest first: Running's five newest before today, Cycling's three; none for the rest. */
+const ROUTED = { run: 5, ride: 3 }
+/** Each sport's routes setting under the variant (absent: off). */
+const ROUTE_VISIBILITY = { run: 'public', ride: 'private' }
+/** Each sport's per-row seed base, and whether its GPX carries heart rate and a set cadence (a run's strides; a ride's from its row). */
+const ROUTE_SOURCE = { run: { seed: 1100, hr: true, cad: 84 }, ride: { seed: 2100, hr: true, cad: null } }
+/** The trk type a watch names each sport by, and the GPX's name's noun. */
+const GPX_SPORT = { run: ['running', 'run'], ride: ['cycling', 'ride'], swim: ['swimming', 'swim'], walk: ['walking', 'walk'], hike: ['hiking', 'hike'], row: ['rowing', 'row'] }
+
+function newestRows(sport, n) {
+  const w = WORKOUTS.find((x) => x[1] === sport)
+  if (!w || !n) return []
+  return w[6]
+    .filter(([off]) => off > 0)
+    .map((row, i) => [row, i])
+    .sort((a, b) => a[0][0] - b[0][0] || b[0][1] * 60 + b[0][2] - (a[0][1] * 60 + a[0][2]) || b[1] - a[1])
+    .slice(0, n)
+    .map(([row]) => row)
+}
+
+/** Running's routed rows (WORKOUTS' own, [off, hour, minute, km, moving s, …]), newest first: its five newest before today. */
+export const RUN_ROUTES = newestRows('run', ROUTED.run)
+/** Cycling's routed rows, newest first: its three newest before today. */
+export const RIDE_ROUTES = newestRows('ride', ROUTED.ride)
+
+// A track's import, worked out once per track (the track is long; the
+// fixture is built many times a run). Never the points.
+const ROUTE_CACHE = new Map()
+
+/**
+ * One synthetic workout imported as Import from a file would: the loop
+ * (routeLoop(seed, metres, …) from `home`), written as a GPX file (gpxText:
+ * a watch's name for it, its sport's trk type), read back with routeParse.js's
+ * parseGpx and summarised, keyed (sourceIdOf, importRkey) and dated
+ * (importTimes, imported `importedAfter` ms after it ended: 12 minutes, so
+ * no backfill), its route storedRoute's for `visibility` ('public': the
+ * ends cut; 'private': the whole line simplified). `{ rkey, times: { date,
+ * startedAt, endedAt, createdAt, backfill }, route, sourceId, visibility }`,
+ * frozen; never a point. For socialFixture.mjs too.
+ */
+export function trackImport({ seed, metres, home = ROUTE_HOME, startMs, movingS, gain = 0, hr = null, cad = null, sport, visibility, importedAfter = 12 * 60 * 1000 }) {
+  const key = JSON.stringify([seed, metres, home.lat, home.lon, startMs, movingS, gain, hr, cad, sport, visibility, importedAfter])
+  if (ROUTE_CACHE.has(key)) return ROUTE_CACHE.get(key)
+  const points = routeLoop(seed, metres, { ...home, startMs, movingS, gain, hr, cad })
+  const [type, noun] = GPX_SPORT[sport] || [null, 'workout']
+  const hour = new Date(startMs).getHours()
+  const name = `${hour < 12 ? 'Morning' : hour < 17 ? 'Afternoon' : 'Evening'} ${noun}`
+  const parsed = parseGpx(gpxText({ name, time: new Date(startMs).toISOString(), type, points }))
+  const track = parsed.workouts[0]
+  const summary = summarise(track, { sport })
+  const times = importTimes(summary, { now: Date.parse(summary.endedAt) + importedAfter })
+  const sourceId = sourceIdOf(parsed, track)
+  const route = storedRoute(track.points, visibility)
+  if (!route || !times || !sourceId) throw new Error(`routes: a ${metres} m ${sport} (seed ${seed}) would keep no import`)
+  const out = Object.freeze({ rkey: importRkey(sourceId, summary.startedAt), times: Object.freeze(times), route: Object.freeze(route), sourceId, visibility })
+  ROUTE_CACHE.set(key, out)
+  return out
+}
+
+// One of Alex's routed rows' import (trackImport, from the door).
+function routedImport(sport, row, index, now) {
+  const [off, h, m, km, moving, elevation, hr, cadence] = row
+  const src = ROUTE_SOURCE[sport]
+  const imp = trackImport({
+    seed: src.seed + index,
+    metres: km * 1000,
+    startMs: at(now, off, h, m).getTime(),
+    movingS: moving,
+    gain: elevation ?? 0,
+    hr: src.hr && hr != null ? hr : null,
+    cad: src.cad != null ? src.cad : cadence ?? null,
+    sport,
+    visibility: ROUTE_VISIBILITY[sport],
+  })
+  if (imp.times.backfill) throw new Error(`routes: ${sport} row ${index} would be backfill`)
+  return imp
+}
+
+/** A sport's routed rows' imports, keyed by the WORKOUTS row itself; empty for a sport without. */
+function routedImports(sport, now) {
+  const rows = sport === 'run' ? RUN_ROUTES : sport === 'ride' ? RIDE_ROUTES : []
+  return new Map(rows.map((row, i) => [row, routedImport(sport, row, i, now)]))
+}
+
+/** When Cycling was made: WORKOUTS' own days back, 09:00 (its URI's rkey). */
+const CYCLING_CREATED_OFF = WORKOUTS.find((w) => w[1] === 'ride')[4]
+
+/** Cycling's at:// URI for `did` at `now`: what buildFixture's tracker() gives it (workouts). */
+export function cyclingUri(did, now) {
+  return `at://${did}/${C.dataset}/${tidAt(at(now, CYCLING_CREATED_OFF, 9).getTime())}`
+}
+
+/**
+ * The private parts of Cycling's routed rows (routes only, else []), as the
+ * store keeps them once read from the personal space: `{ uri, cid, rkey,
+ * space, value }`, value fieldPrivacy.js#partFor's `{ $type, entry, tracker,
+ * fields: [], route, createdAt }` (a part holding only a route: the route
+ * storedRoute gives a private one, `{ polyline }`; createdAt the import's,
+ * its start), naming the PUBLIC entry, with its rkey, newest first (the
+ * order buildSpaceFixture puts them, after Ride's). `variant` is a variant
+ * string or parsed flags.
+ */
+export function cyclingRouteParts(did, now, variant) {
+  const { flags } = typeof variant === 'string' || variant == null ? parseVariant(variant) : variant
+  if (!flags.has('routes')) return []
+  const space = `at://${did}/space/${SPACE_NS.personal}/self`
+  const tracker = cyclingUri(did, now)
+  const out = []
+  for (const imp of routedImports('ride', now).values()) {
+    const uri = `${space}/${did}/${C.entryPart}/${imp.rkey}`
+    out.push({
+      uri,
+      cid: fakeCid(uri),
+      rkey: imp.rkey,
+      space,
+      value: { $type: C.entryPart, entry: `at://${did}/${C.entry}/${imp.rkey}`, tracker, fields: [], route: { ...imp.route }, createdAt: imp.times.createdAt },
+    })
+  }
+  return out
+}
+
+// ----------------------------------------------------------------------- areas
+// The areas variant (P8.4, D-27): Body's private part. Resting pulse, the
+// personal space's tracker (buildSpaceFixture), joins Body after Weight; the
+// public folder never names a space tracker (the leak rule), so the area's
+// whole order is a to.atpota.tracker.folderPart in the personal space with
+// Body's rkey, naming Body (never the reverse). Its URIs come from here
+// alone, for buildSpaceFixture (the part served) and buildFixture (the
+// owner's snapshot), so the two never drift.
+
+/** When Resting pulse was made: 26 days back, 08:00 (its URI's rkey). */
+const PULSE_CREATED_OFF = 26
+/** When Resting pulse joined Body: 25 days back, 19:00 (the part's createdAt and updatedAt). */
+const BODY_PART_OFF = 25
+
+/** Resting pulse's space URI for `did` at `now`: what buildSpaceFixture's put() gives it. */
+export function pulseUri(did, now) {
+  return `at://${did}/space/${SPACE_NS.personal}/self/${did}/${C.number}/${tidAt(at(now, PULSE_CREATED_OFF, 8).getTime())}`
+}
+
+// Body's part, in the store's shape, from the folders and trackers a
+// fixture holds: [] when there is no Body (first-run, no-trackers).
+function bodyParts(did, now, folders, trackers) {
+  const body = folders.find((f) => f.value?.name === 'Body')
+  if (!body) return []
+  const space = `at://${did}/space/${SPACE_NS.personal}/self`
+  const weight = trackers.find((t) => t.value?.name === 'Weight')
+  const members = [...body.value.members]
+  const after = weight ? members.indexOf(weight.uri) : -1
+  members.splice(after >= 0 ? after + 1 : members.length, 0, pulseUri(did, now))
+  const when = new Date(at(now, BODY_PART_OFF, 19)).toISOString()
+  const uri = `${space}/${did}/${C.folderPart}/${body.rkey}`
+  return [{ uri, cid: fakeCid(uri), rkey: body.rkey, space, value: { $type: C.folderPart, folder: body.uri, members, createdAt: when, updatedAt: when } }]
+}
+
+/**
+ * The private parts of the account's areas (areas only, else []), as the
+ * store keeps them once read from the personal space: `{ uri, cid, rkey,
+ * space, value }`, value `{ $type, folder, members, createdAt, updatedAt }`,
+ * `folder` the PUBLIC folder's at:// URI and `members` the area's whole
+ * order (Body's members, Resting pulse's space URI after Weight's), with the
+ * folder's rkey. Body is read from buildFixture(did, now, { variant }), so
+ * its rkey and URIs match exactly. `variant` is a variant string or parsed
+ * flags.
+ */
+export function areaParts(did, now, variant) {
+  const { flags } = typeof variant === 'string' || variant == null ? parseVariant(variant) : variant
+  if (!flags.has('areas')) return []
+  const { snapshot } = buildFixture(did, now, { variant: [...flags].join(',') })
+  return bodyParts(did, now, snapshot.folders, snapshot.trackers)
 }
 
 // -------------------------------------------------------------------- builders
@@ -247,8 +1100,17 @@ function parseVariant(variant) {
 export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
   // `theme` ('light' | 'dark' | 'system', default light) rides the preferences
   // record, so `shoot.mjs --theme dark` is not undone by PreferencesSync
-  // applying a light record to the page once the store loads.
+  // applying a light record to the page once the store loads. `units`
+  // ('metric' | 'imperial', shoot.mjs --units) rides it too, as
+  // preferences.units; absent (the default), the record has no `units` key
+  // and the app reads in the device's system. `spaces: false` is --spaces
+  // off (private-fields' snapshot without its parts). `spacesMode` is the
+  // run's --spaces word ('on' or 'off'; absent without the flag): with
+  // --variant areas it says whether the snapshot holds Body's part, since
+  // `spaces` is true on a run without the flag too, and with --variant
+  // routes ('on' alone) whether it holds Cycling's route parts.
   const themePref = ['light', 'dark', 'system'].includes(opts.theme) ? opts.theme : 'light'
+  const unitsPref = UNIT_SYSTEMS.includes(opts.units) ? opts.units : null
   const variant = parseVariant(opts.variant)
   const has = (f) => variant.flags.has(f)
   const nowMs = now.getTime()
@@ -256,8 +1118,10 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
   const uriOf = (collection, rkey) => `at://${did}/${collection}/${rkey}`
   const today = dateKey(dayOf(now, 0))
 
+  // The public repo. Never a part (an entry's or an area's): those live in
+  // the personal space.
   const records = {}
-  for (const nsid of Object.values(C)) records[nsid] = []
+  for (const nsid of Object.values(C)) if (nsid !== C.entryPart && nsid !== C.folderPart) records[nsid] = []
 
   const push = (collection, rkey, value) => {
     const row = { uri: uriOf(collection, rkey), cid: fakeCid(`${collection}/${rkey}`), value }
@@ -308,11 +1172,6 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
     })
   }
 
-  // Each many-per-day tracker gets its own microsecond lane inside the
-  // millisecond, so a reading session and a garden note logged at the same
-  // wall-clock minute can never collide on one rkey.
-  const LANE = { time: 0, list: 200, dataset: 400, game: 600 }
-
   // -- time: a session, value = whole seconds, category in `choice` ----------
   function session(t, start, minutes, category, seq = 0) {
     const end = plusMin(start, minutes)
@@ -341,7 +1200,9 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
   }
 
   // -- dataset: a row, NO `value`, data in `fields[]` ------------------------
-  // One lift per row: [exercise, sets, reps, kg]; kg null = bodyweight.
+  // One lift per row: [exercise, sets, reps, kg]; kg null = bodyweight. With
+  // private-fields every row carries its RPE (off your profile, in the entry).
+  const RPE = { Squat: 8, Bench: 7, Row: 7, Deadlift: 9, Press: 8, 'Chin-up': 8 }
   function lift(t, when, [ex, sets, reps, kg], seq = 0) {
     const fields = [
       { key: 'exercise', text: ex },
@@ -349,6 +1210,7 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
       { key: 'reps', value: reps },
     ]
     if (kg != null) fields.push({ key: 'weight', value: Math.round(kg * 10) })
+    if (has('private-fields')) fields.push({ key: 'rpe', value: RPE[ex] ?? 7 })
     return entry(t.uri, tidAt(when.getTime(), LANE.dataset + seq), {
       trackerKind: 'dataset',
       date: dateKey(when),
@@ -430,6 +1292,15 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
       scope: 'current',
       cadence: { frequency: 'weekly' },
     },
+    ...(has('metrics')
+      ? {
+          metrics: [
+            { key: 'this-month', label: 'This month', basis: 'value', aggregation: 'sum', period: 'month' },
+            // At least 10 km in a day: 100 at Run's scale 1.
+            { key: 'longest-day', label: 'Longest day', basis: 'value', aggregation: 'max', period: 'all', goal: { type: 'reach', targetValue: 100, direction: 'increase' } },
+          ],
+        }
+      : {}),
     visibility: 'public',
   })
 
@@ -445,10 +1316,20 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
       { key: 'sets', label: 'Sets', type: 'number', scale: 0 },
       { key: 'reps', label: 'Reps', type: 'number', scale: 0 },
       { key: 'weight', label: 'Weight', type: 'number', unit: 'kg', scale: 1 },
+      // private-fields (P8.3): how hard it felt, off your profile.
+      ...(has('private-fields') ? [{ key: 'rpe', label: 'RPE', type: 'number', scale: 0, visibility: 'unlisted' }] : []),
     ],
     rollups: [{ key: 'volume', label: 'Volume', expr: 'sets * reps * weight', unit: 'kg', scale: 0 }],
     // Three sessions a week ("2 of 3"): a weekly streak on days with rows.
     goal: { type: 'streak', basis: 'count', cadence: { frequency: 'weekly', timesPerPeriod: 3 } },
+    ...(has('metrics')
+      ? {
+          metrics: [
+            { key: 'this-weeks-volume', label: 'This week’s volume', basis: 'rollup', field: 'volume', aggregation: 'sum', period: 'week' },
+            { key: 'heaviest', label: 'Heaviest', basis: 'field', field: 'weight', aggregation: 'max', period: 'all' },
+          ],
+        }
+      : {}),
     visibility: 'public',
   })
 
@@ -490,6 +1371,7 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
     prompt: 'How long did you read?',
     inputMethod: 'clock',
     categories: ['Fiction', 'Non-fiction'],
+    ...(has('metrics') ? { metrics: [{ key: 'fiction-this-week', label: 'Fiction this week', basis: 'value', choice: 'Fiction', aggregation: 'sum', period: 'week' }] } : {}),
     color: 'mustard',
     icon: '📖',
     visibility: 'public',
@@ -1102,6 +1984,145 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
     }
   }
 
+  // ======================================================== metrics only
+  // P8.2 (D-26): "Ride", a dataset written in base units (distance in metres
+  // at scale 3, moving time in whole minutes), with the four metrics a ride
+  // reads: the week's distance (at least 60 km), Longest ride, an all-time
+  // Speed (at least 25 km/h: 6.944 m/s at scale 6) and this month's Pace (at
+  // most 2:30 /km: 0.15 s/m at scale 6). In no check-in, folder, board or
+  // challenge. Run, Strength and Reading carry theirs in their records above.
+  // private-fields (P8.3) adds Heart rate (private: the entries never carry
+  // it, its values are the parts buildSpaceFixture puts in the personal
+  // space) and Calories (off your profile, in the entries), a metric on each,
+  // the evening check-in, and Easy rides (below). The rows are rideRows's.
+  let ride = null
+  if (has('metrics')) {
+    const pf = has('private-fields')
+    ride = tracker('dataset', RIDE_CREATED_OFF, {
+      name: 'Ride',
+      description: 'Commutes and weekend loops.',
+      prompt: 'Did you ride today?',
+      inputMethod: 'form',
+      fields: rideFields(pf),
+      metrics: [
+        { key: 'this-weeks-distance', label: 'This week’s distance', basis: 'field', field: 'distance', aggregation: 'sum', period: 'week', goal: { type: 'reach', targetValue: 60000000, direction: 'increase' } },
+        { key: 'longest-ride', label: 'Longest ride', basis: 'field', field: 'distance', aggregation: 'max', period: 'all' },
+        { key: 'speed', label: 'Speed', basis: 'ratio', field: 'distance', over: 'moving', aggregation: 'sum', period: 'all', goal: { type: 'reach', targetValue: 6944444, direction: 'increase' } },
+        { key: 'pace', label: 'Pace', basis: 'ratio', field: 'moving', over: 'distance', aggregation: 'sum', period: 'month', goal: { type: 'reach', targetValue: 150000, direction: 'decrease' } },
+        // private-fields: one metric reading a private column, one an off-your-profile one.
+        ...(pf
+          ? [
+              { key: 'average-heart-rate', label: 'Average heart rate', basis: 'field', field: 'hr', aggregation: 'mean', period: 'week' },
+              { key: 'calories-this-week', label: 'Calories this week', basis: 'field', field: 'calories', aggregation: 'sum', period: 'week' },
+            ]
+          : []),
+      ],
+      color: 'slate',
+      icon: '🚴',
+      visibility: 'public',
+    })
+    // The PUBLIC entry of each row: every value but a private column's.
+    for (const row of rideRows(now, { privateFields: pf, evening: variant.evening })) {
+      const e = entry(ride.uri, row.rkey, {
+        trackerKind: 'dataset',
+        date: row.date,
+        fields: row.fields.filter((fv) => !RIDE_PRIVATE.includes(fv.key)),
+        visibility: ride.value.visibility,
+        createdAt: row.createdAt,
+      })
+      // evening:done answers Ride tonight (21:14), inside the occurrence.
+      if (row.date === today && variant.evening === 'done') {
+        const occ = occurrences.find((o) => o.value.checkin === 'evening' && o.value.date === today)
+        if (occ) {
+          occ.value.answered = [...(occ.value.answered || []), ride.uri]
+          occ.value.entries = [...(occ.value.entries || []), e.uri]
+        }
+      }
+    }
+  }
+
+  // ======================================================= workouts only
+  // P8.5 (D-28): Running, Cycling and Pool swims (WORKOUTS above), public
+  // and in base units. Running joins the evening check-in last (below);
+  // nothing is logged on it today, and evening:done answers it with a run
+  // at 21:14, inside the occurrence.
+  let running = null
+  if (has('workouts')) {
+    for (const [name, sport, color, icon, createdOff, lane, rows] of WORKOUTS) {
+      // routes (P8.6): Running's Public, Cycling's private, and their newest
+      // rows imports (routedImports; empty for Pool swims and without it).
+      const routesVis = has('routes') ? ROUTE_VISIBILITY[sport] || null : null
+      const imports = routesVis ? routedImports(sport, now) : new Map()
+      const t = tracker('dataset', createdOff, {
+        name,
+        inputMethod: 'form',
+        entryMode: 'workout',
+        sport,
+        fields: workoutColumns(sport),
+        metrics: defaultMetrics(sport),
+        ...(routesVis ? { routes: { visibility: routesVis } } : {}),
+        color,
+        icon,
+        visibility: 'public',
+      })
+      if (sport === 'run') running = t
+      const row = (when, figures) =>
+        entry(t.uri, tidAt(when.getTime(), LANE.dataset + lane), {
+          trackerKind: 'dataset',
+          date: dateKey(when),
+          fields: workoutFields(t.value.fields, figures),
+          visibility: t.value.visibility,
+          createdAt: iso(when),
+        })
+      // An import, key for key as the store's importWorkouts writes one: the
+      // public route in the entry when routes are Public; a private one is
+      // the row's part (cyclingRouteParts), never here.
+      const imported = (imp, figures) =>
+        entry(t.uri, imp.rkey, {
+          trackerKind: 'dataset',
+          date: imp.times.date,
+          startedAt: imp.times.startedAt,
+          endedAt: imp.times.endedAt,
+          fields: workoutFields(t.value.fields, figures),
+          ...(imp.visibility === 'public' ? { route: { ...imp.route } } : {}),
+          visibility: t.value.visibility,
+          auto: true,
+          createdAt: imp.times.createdAt,
+        })
+      // Logged as each one ended (its start plus its moving time, rounded to
+      // the minute); a routed row is imported instead.
+      for (const r of rows) {
+        const [off, h, m, ...figures] = r
+        if (imports.has(r)) {
+          const imp = imports.get(r)
+          const e = imported(imp, figures)
+          // routes: yesterday's evening check-in answers Running with that
+          // day's routed run, so its summary draws the route and its post's
+          // card carries the coarse line (done:evening). This is exactly the
+          // state the app writes: opening a check-in after importing that
+          // day's run links it (useCheckinFlow's D-19 effect: an `auto` row,
+          // never a backfill, that no other occurrence of the day lists).
+          if (t === running && imp.times.date === dateKey(dayOf(now, 1))) {
+            const occ = occurrences.find((o) => o.value.checkin === 'evening' && o.value.date === imp.times.date)
+            if (occ) {
+              occ.value.answered = [...(occ.value.answered || []), t.uri]
+              occ.value.entries = [...(occ.value.entries || []), e.uri]
+            }
+          }
+        } else row(plusMin(at(now, off, h, m), Math.round(figures[1] / 60)), figures)
+      }
+      // Tonight's answer is written at its artboard time whatever `now` says, as Ride's is.
+      if (t === running && variant.evening === 'done') {
+        const e = row(at(now, 0, 21, 14), RUN_TONIGHT)
+        const occ = occurrences.find((o) => o.value.checkin === 'evening' && o.value.date === today)
+        if (occ) {
+          occ.value.answered = [...(occ.value.answered || []), t.uri]
+          occ.value.entries = [...(occ.value.entries || []), e.uri]
+        }
+      }
+    }
+  }
+
   // ===================================================== dashboards only
   // P6.8 (D-4): custom boards beside "Your trackers", each an ordered list of
   // widget records that backlink to the board and the tracker they chart.
@@ -1171,7 +2192,9 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
   const setupCreated = at(now, HISTORY + 1, 21)
   const checkinList = [
     { id: 'morning', name: 'Morning', trackers: MORNING.map((t) => t.uri), schedule: { kind: 'times', count: 1 } },
-    { id: 'evening', name: 'Evening', trackers: EVENING.map((t) => t.uri), schedule: { kind: 'times', count: 1 } },
+    // private-fields: Ride asked last, added this evening before it asks;
+    // workouts: Running after it, added then too.
+    { id: 'evening', name: 'Evening', trackers: [...EVENING, ...(has('private-fields') && ride ? [ride] : []), ...(running ? [running] : [])].map((t) => t.uri), schedule: { kind: 'times', count: 1 } },
     // Paused: live, it would ask for Mood by day and contradict D4's "Not
     // rated yet". Mood stays in the evening too.
     {
@@ -1191,7 +2214,7 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
     $type: C.checkins,
     checkins: checkinList,
     createdAt: iso(setupCreated),
-    updatedAt: iso(has('count') ? at(now, 6, 9) : setupCreated),
+    updatedAt: iso((has('private-fields') && ride) || running ? at(now, 0, 18) : has('count') ? at(now, 6, 9) : setupCreated),
   }
   const checkinsRow = push(C.checkins, 'self', checkinsValue)
 
@@ -1213,6 +2236,7 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
     $type: C.preferences,
     hand: 'right',
     theme: themePref,
+    ...(unitsPref ? { units: unitsPref } : {}),
     scheme: 'sky',
     uiStyle: 'default',
     navOrder: ['insights', 'challenges', 'feed', 'profile', 'trackers'],
@@ -1300,6 +2324,24 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
     visibility: 'public',
   })
   join(readEveryDay, reading, 18)
+  // private-fields (P8.3): a challenge Ride joined while Heart rate was
+  // public; it reads Heart rate (the average at most 140), which is private
+  // now, so Ride has stopped counting there (utils/challenge.js's stopped
+  // state). Its template is Ride's columns without their visibility (a
+  // challenge's #field never carries it).
+  if (has('private-fields') && ride) {
+    const easyRides = challenge(16, {
+      name: 'Easy rides',
+      description: 'Keep the average heart rate under 140 through October.',
+      substrate: 'dataset',
+      goal: { type: 'reach', basis: 'field', key: 'hr', aggregation: 'mean', direction: 'decrease', targetValue: 140 },
+      template: { inputMethod: 'form', fields: ride.value.fields.map(({ visibility: _v, ...f }) => f) },
+      startDate: noonOff(17),
+      endDate: noonOff(-13),
+      visibility: 'public',
+    })
+    join(easyRides, ride, 15)
+  }
 
   // ----------------------------------------------------- follows and blocks
   // Deterministic rkeys, exactly as trackerStore.followUser / blockUser write.
@@ -1318,6 +2360,15 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
     const row = push(C.block, rkey, value)
     blocks.push({ uri: row.uri, cid: row.cid, rkey, value })
   })
+
+  // ======================================================= measured only
+  // P8.1: Run and Weight, Strength's weight column and volume rollup, and
+  // Autumn kilometres' template measured, every figure in base units (see
+  // toMeasured). After every builder, so tonight's answers, the variants'
+  // extra trackers and their entries are converted too; before the take-away
+  // variants, which may empty it all again. The record values are the
+  // snapshot's own, so both change.
+  if (has('measured')) toMeasured([records])
 
   // ---------------------------------------------------- variants: take away
   let checkins = { uri: checkinsRow.uri, cid: checkinsRow.cid, rkey: 'self', value: checkinsRow.value }
@@ -1393,11 +2444,45 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
   if (checkins) storage[CHECKIN_DEVICE_KEYS.settings(did)] = JSON.stringify(deviceSettings)
   if (Object.keys(later).length) storage[CHECKIN_DEVICE_KEYS.later(did)] = JSON.stringify(later)
 
+  // private-fields: the store, once it has read the personal space, holds
+  // Ride's parts and its rows joined with them, and so does what it saved;
+  // `spaces: false` (--spaces off) is a device where spaces don't work: no
+  // parts, the rows as the public entries alone.
+  let entryParts = []
+  if (has('private-fields') && opts.spaces !== false) {
+    entryParts = rideParts(did, now, variant)
+    const t = trackers.find((x) => x.uri === ride?.uri)
+    const byRkey = new Map(entryParts.map((p) => [p.rkey, p]))
+    if (t && entriesByTracker[t.uri]) entriesByTracker[t.uri] = entriesByTracker[t.uri].map((e) => joinedRow(e, byRkey.get(e.rkey), t.value.fields))
+  }
+  // routes: Cycling's routes are its imports' parts (each only a route), so
+  // the snapshot holds them, and the rows joined, only once the personal
+  // space was read this session (--spaces: `spacesMode: 'on'`). --spaces off
+  // or without the flag: a device where spaces don't work, where a private
+  // route was never written (no route anywhere), so none.
+  if (has('routes') && opts.spacesMode === 'on') {
+    const routeParts = cyclingRouteParts(did, now, variant)
+    entryParts = [...entryParts, ...routeParts]
+    const t = trackers.find((x) => x.uri === cyclingUri(did, now))
+    const byRkey = new Map(routeParts.map((p) => [p.rkey, p]))
+    if (t && entriesByTracker[t.uri]) entriesByTracker[t.uri] = entriesByTracker[t.uri].map((e) => joinedRow(e, byRkey.get(e.rkey), t.value.fields))
+  }
+
+  // areas: the store, once it has read the personal space, holds Body's
+  // part, and so does what it saved; with --spaces off (`spacesMode: 'off'`)
+  // it was saved on an earlier session and is held where it can't be read.
+  // Without the flag (`spacesMode` absent) the variant changes nothing, and
+  // without the variant (or with no Body: first-run, no-trackers) the
+  // snapshot has no `folderParts` key at all.
+  const folderParts = has('areas') && ['on', 'off'].includes(opts.spacesMode) ? bodyParts(did, now, folders, trackers) : []
+
   // The localStorage snapshot trackerStore paints from before its first read
   // (key `tracker-cache-v2-<did>`; exactly the keys of trackerStore.persist()).
   const snapshot = {
     trackers,
     entriesByTracker,
+    entryParts,
+    ...(folderParts.length ? { folderParts } : {}),
     folders,
     challenges,
     participations,
@@ -1465,8 +2550,24 @@ export const SPACE_MEMBERS = [
   { did: 'did:plc:preview7member7imani', handle: 'imani.tracker.test', displayName: 'Imani' },
 ]
 
-export function buildSpaceFixture(did = PREVIEW_DID, now = new Date()) {
+// `opts.variant` (shoot.mjs passes the run's --variant): with `measured` in
+// it, every member's Crew km and the league's template measure (distance,
+// metres at scale 3; toMeasured), so a group board reads in each viewer's
+// units. With `metrics` (P8.2) Rowan's Crew km carries "This month"
+// (space:Rowan/Crew km, read through RemoteTracker) and Alex's "Longest run"
+// (space:"Crew km"; not "This month", which would print the head's "So far"
+// again, every run of Alex's being this month); Imani's carries none. With
+// `private-fields` (P8.3, which brings metrics) the personal space also
+// holds the private parts of Ride's public rows: one
+// to.atpota.tracker.entryPart per row, with the entry's rkey, naming the
+// entry and Ride (rideParts, the same rows buildFixture writes). Without any
+// of them the output is what it always was. With `routes` (P8.6) it also
+// holds Cycling's private routes: one entryPart per routed ride, holding only
+// the route (cyclingRouteParts), after Ride's.
+export function buildSpaceFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
   const iso = (d) => new Date(d).toISOString()
+  const variant = parseVariant(opts.variant)
+  const flags = [...variant.flags]
   const groupSkey = tidAt(at(now, 30, 9).getTime())
   const personalUri = `at://${did}/space/${SPACE_NS.personal}/self`
   const groupUri = `at://${did}/space/${SPACE_NS.group}/${groupSkey}`
@@ -1483,7 +2584,7 @@ export function buildSpaceFixture(did = PREVIEW_DID, now = new Date()) {
 
   // ---- the private space: one number track, logged for the last few days.
   //      Not "Weight": the public account already has a Weight tracker.
-  const pulseRkey = tidAt(at(now, 26, 8).getTime())
+  const pulseRkey = tidAt(at(now, PULSE_CREATED_OFF, 8).getTime())
   const pulseUri = put(personalUri, did, C.number, pulseRkey, {
     $type: C.number,
     name: 'Resting pulse',
@@ -1493,7 +2594,7 @@ export function buildSpaceFixture(did = PREVIEW_DID, now = new Date()) {
     scale: 0,
     color: 'plum',
     visibility: 'unlisted',
-    createdAt: iso(at(now, 26, 8)),
+    createdAt: iso(at(now, PULSE_CREATED_OFF, 8)),
     updatedAt: iso(at(now, 1, 8)),
   })
   const PULSES = [
@@ -1516,6 +2617,21 @@ export function buildSpaceFixture(did = PREVIEW_DID, now = new Date()) {
     })
   }
 
+  // ---- private-fields: Ride's heart rates, each row's private part. Only
+  //      here, in Alex's own repo in the personal space: never in a group
+  //      space, never in the public repo.
+  for (const part of rideParts(did, now, variant)) put(personalUri, did, C.entryPart, part.rkey, part.value)
+
+  // ---- routes: Cycling's private routes, each import's part holding only
+  //      its route (fields: []), after Ride's. Only here, in Alex's own repo
+  //      in the personal space: the public entries carry none.
+  for (const part of cyclingRouteParts(did, now, variant)) put(personalUri, did, C.entryPart, part.rkey, part.value)
+
+  // ---- areas: Body's private part, Resting pulse in its order after
+  //      Weight. Only here, in Alex's own repo in the personal space: the
+  //      public folder never names it, nor Resting pulse.
+  for (const part of areaParts(did, now, variant)) put(personalUri, did, C.folderPart, part.rkey, part.value)
+
   // ---- the group space: its descriptor (the folder that names it) and a
   //      shared track the crew logs into
   put(groupUri, did, C.folder, tidAt(at(now, 30, 9.1).getTime()), {
@@ -1532,6 +2648,14 @@ export function buildSpaceFixture(did = PREVIEW_DID, now = new Date()) {
   //      member carries their own clone of the template plus their entries;
   //      that is what `POST /spaces/read` returns and what
   //      `useSpaceLeaderboard` ranks.
+  const crewMetrics = new Map(
+    flags.includes('metrics')
+      ? [
+          [did, [{ key: 'longest-run', label: 'Longest run', basis: 'value', aggregation: 'max', period: 'all' }]],
+          [SPACE_MEMBERS[0].did, [{ key: 'this-month', label: 'This month', basis: 'value', aggregation: 'sum', period: 'month' }]],
+        ]
+      : [],
+  )
   const crewTrack = (repo, off) =>
     put(groupUri, repo, C.number, tidAt(at(now, 30, 9.2 + off).getTime()), {
       $type: C.number,
@@ -1542,6 +2666,7 @@ export function buildSpaceFixture(did = PREVIEW_DID, now = new Date()) {
       color: 'moss',
       visibility: 'unlisted',
       goal: { type: 'reach', basis: 'value', aggregation: 'sum', direction: 'increase', targetValue: 4000 },
+      ...(crewMetrics.has(repo) ? { metrics: crewMetrics.get(repo) } : {}),
       createdAt: iso(at(now, 30, 9.2)),
       updatedAt: iso(at(now, 2, 9)),
     })
@@ -1592,6 +2717,21 @@ export function buildSpaceFixture(did = PREVIEW_DID, now = new Date()) {
         updatedAt: iso(when),
       })
     }
+  }
+
+  // ---- measured: the Crew km tracks, their entries and the league's
+  //      template in metres (a row here carries no uri: it is named by
+  //      where it sits, space/repo/collection/rkey, as `put` returned it)
+  if (flags.includes('measured')) {
+    const uris = new Map()
+    const all = []
+    for (const [space, byRepo] of Object.entries(repos)) {
+      for (const [repo, byCollection] of Object.entries(byRepo)) {
+        all.push(byCollection)
+        for (const [collection, rows] of Object.entries(byCollection)) for (const row of rows) uris.set(row, `${space}/${repo}/${collection}/${row.rkey}`)
+      }
+    }
+    toMeasured(all, { uriOf: (collection, row) => uris.get(row) })
   }
 
   return {

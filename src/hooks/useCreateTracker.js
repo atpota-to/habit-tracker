@@ -1,11 +1,16 @@
 import { useCallback, useMemo, useRef, useState } from 'react'
-import { createFolder, toggleCheckinTracker, toggleFolderMember, useCheckinConfig, useTrackers } from '../state/trackerStore.js'
+import { createFolder, privatePartSpace, toggleCheckinTracker, toggleFolderMember, useCheckinConfig, useTrackers } from '../state/trackerStore.js'
 import { ensurePersonalSpace, useSpaces } from '../state/spaceStore.js'
 import { useSync } from '../state/syncStore.js'
 import { pushToast } from '../state/toastStore.js'
 import { useCheckinDevice } from '../state/checkinDevice.js'
 import { useTrackerDraft } from './useTrackerDraft.js'
-import { createBlocker, folderChoices, kindOf } from '../utils/trackerForm.js'
+import { readyPrivateSpace } from './useTrackerSettings.js'
+import { createBlocker, folderChoices, kindOf, privateColumns } from '../utils/trackerForm.js'
+import { canJoinArea } from '../utils/areas.js'
+import { buildSpaceUri } from '../utils/spaceUri.js'
+import { PERSONAL_SKEY, SPACE_TYPES } from '../constants/spaces.js'
+import { useAuth } from './useAuth.js'
 import { clampText, withDefaultGoal } from '../utils/trackerDraft.js'
 
 /**
@@ -13,8 +18,10 @@ import { clampText, withDefaultGoal } from '../utils/trackerDraft.js'
  * plus what step 4 decides (which check-ins ask for it, who can see it, and
  * which space), and the one `create()` that writes it all.
  *
- *   form        { draft, setDraft, patch, patchConfig, locks: null, mode: 'create' }
- *               for the shared editors (screens/tracker/settings/*)
+ *   form        { draft, setDraft, patch, patchConfig, locks: null, mode: 'create',
+ *               privacy } for the shared editors (screens/tracker/settings/*);
+ *               `privacy` is what a form column's Who can see it reads
+ *               ({ visibility, inSpace, privateOffered: spaces work here }, P8.3)
  *   blocker     what stops Create, in words ('' when nothing)
  *   checkins, device, checkinIds, setCheckinIds
  *   checkinsBlocked  why no check-in can ask about it ('' when one can): a
@@ -24,15 +31,26 @@ import { clampText, withDefaultGoal } from '../utils/trackerDraft.js'
  *               default (D-6); setVisibility(v)
  *   defaultVisibility, defaultEngagement, spaces ([{ value, label }] when
  *               Spaces work, else null), spaceUri, setSpaceUri, online
- *   folders     the folders it can be filed in (none for a space tracker);
- *               folderIds, setFolderIds; newFolder, setNewFolder
+ *   folders     the areas it can be in (D-27; the records are folders):
+ *               none for one headed for a group's space, and for one headed
+ *               for your private space only where an area's private part
+ *               can be written (trackerForm#folderChoices); folderIds,
+ *               setFolderIds; newFolder, setNewFolder
+ *   spaceKind   where it is headed, for its areas: null (public), 'personal'
+ *               (A private space, Just you) or 'group'
+ *   partWritable  for one headed for your private space, whether an area's
+ *               private part can be written here (privatePartSpace(), or
+ *               the personal space Create will make, online where spaces work)
  *   seedGoal()  give a yes or no its habit goal once, as the goal step opens
  *   create()    a space destination first (the personal space is made on
- *               demand, NET), then useTrackerDraft.submit (buildFields →
+ *               demand, NET; also for a form outside a space with a column
+ *               kept in A private space, P8.3), then useTrackerDraft.submit (buildFields →
  *               createTracker, connection refresh or import; offline, the
- *               import waits for its settings), then the folders and the
- *               check-ins that hold it (never for a space tracker, never
- *               a check-in for one that logs itself). Resolves to
+ *               import waits for its settings), then the areas that hold it
+ *               (a public one, or one made in your private space where an
+ *               area's part can be written; never one in a group's space)
+ *               and the check-ins (never for a space tracker, never a
+ *               check-in for one that logs itself). Resolves to
  *               `{ tracker, deferredImport }`, or null (the store or this
  *               hook toasts why).
  */
@@ -44,6 +62,7 @@ export function useCreateTracker(initial) {
   const device = useCheckinDevice()
   const sp = useSpaces()
   const { online } = useSync()
+  const { session } = useAuth()
   const checkins = useMemo(() => (config?.value?.checkins || []).filter((c) => c && typeof c.id === 'string'), [config])
   const [checkinIds, setCheckinIds] = useState([])
   const [choice, setChoice] = useState(null)
@@ -70,7 +89,16 @@ export function useCreateTracker(initial) {
     : auto
       ? 'It logs itself from another app, so a check-in has nothing to ask.'
       : ''
-  const folders = useMemo(() => folderChoices(allFolders, { inSpace }), [allFolders, inSpace])
+  // Its areas (D-27): one headed for your private space (Just you) can be
+  // in an area where the area's private part can be written; one headed
+  // for a group's space never can. A private space not made yet is made by
+  // Create (where spaces work, online), so its areas are offered as for the
+  // space it will be: the account's one personal space (PERSONAL_SKEY).
+  const spaceKind = inSpace ? (spaceUri ? 'group' : 'personal') : null
+  const madeAtCreate = spaceKind === 'personal' && !!sp.supported && !sp.personal && online && session?.did
+  const partSpace = privatePartSpace() || (madeAtCreate ? buildSpaceUri(session.did, SPACE_TYPES.personal, PERSONAL_SKEY) : null)
+  const partWritable = spaceKind === 'personal' && !!partSpace
+  const folders = useMemo(() => folderChoices(allFolders, { inSpace: spaceKind || false, partSpace }), [allFolders, spaceKind, partSpace])
 
   // A yes or no starts on its habit goal (a daily streak, or a limit of 0 to
   // stop), once per kind: choosing "No goal" afterwards sticks.
@@ -82,9 +110,13 @@ export function useCreateTracker(initial) {
     setDraft((d) => withDefaultGoal(d))
   }, [setDraft])
 
+  // A form column's Who can see it (P8.3) reads the choice above, whether it
+  // goes to a space, and whether A private space can be offered here.
+  const privateOffered = !!sp.supported
+  const privacy = useMemo(() => ({ visibility, inSpace, privateOffered }), [visibility, inSpace, privateOffered])
   const form = useMemo(
-    () => ({ draft, setDraft, patch, patchConfig, locks: null, mode: 'create', storedKeys: new Set(), storedRollupKeys: new Set(), online }),
-    [draft, setDraft, patch, patchConfig, online],
+    () => ({ draft, setDraft, patch, patchConfig, locks: null, mode: 'create', storedKeys: new Set(), storedRollupKeys: new Set(), online, privacy }),
+    [draft, setDraft, patch, patchConfig, online, privacy],
   )
 
   const create = useCallback(async () => {
@@ -107,6 +139,10 @@ export function useCreateTracker(initial) {
           space = await ensurePersonalSpace()
           if (!space) return null
         }
+      } else if (privateColumns(draft).length && !sp.personal) {
+        // A private column's values go to your private space (P8.3): made
+        // on demand, as for a tracker in one, before anything is written.
+        if (!(await readyPrivateSpace(true, { online }))) return null
       }
       // An untouched choice leaves visibility to the account default (D-6).
       // Offline, the history import can't run: it waits for its settings.
@@ -114,8 +150,10 @@ export function useCreateTracker(initial) {
       const d = { ...draft, visibility: choice === 'public' || choice === 'unlisted' ? choice : undefined, space, connectionBackfill: deferredImport ? false : draft.connectionBackfill }
       const t = await submit(d)
       if (!t) return null
-      // Folders (same repo only: a public folder must never list a space tracker).
-      if (!space) {
+      // Its areas: a public one, or one made in your private space where an
+      // area's part can be written (the store keeps it in the part, never
+      // in the public folder); never one in a group's space.
+      if (canJoinArea(t, { partSpace: privatePartSpace() })) {
         for (const uri of folderIds) {
           const f = folders.find((x) => x.uri === uri)
           if (f) toggleFolderMember(f, t.uri)
@@ -152,6 +190,8 @@ export function useCreateTracker(initial) {
     setFolderIds,
     newFolder,
     setNewFolder,
+    spaceKind,
+    partWritable,
     seedGoal,
     visibility,
     setVisibility: setChoice,

@@ -16,6 +16,31 @@
 //   (`game.RESULT_WORD`), a row with no words reads "A row", likes are likes
 //   (the legacy word was "noted"), no em dashes.
 //
+// Private fields (P8.3, D-26): every item here is for a broadcast surface
+// (the Friends feeds and their cards, Activity, public profiles and their
+// tiles), so a form's `fields` are only its PUBLIC columns' values, read from
+// the public entry: `broadcastItemFields` over a record read off the AppView
+// or a PDS, `fieldPrivacy.broadcastValue` over your own store row (which is
+// joined with its private part, so `row.value` holds private values). Both
+// also drop a column whose current visibility isn't public, so a column made
+// private after rows were written prints nothing from the old public entries,
+// and one made public prints nothing from the parts. Your own item keeps the
+// store's `entry` (joined) for Edit, Delete and Undo; nothing prints from it.
+// A schema with no column visibility gives back the same fields (rule 1).
+//
+// A workout (P8.5, D-28) is a form whose item carries `entryMode` and `sport`
+// (only a workout's does), so its row reads in the sport's words over its
+// public columns (utils/workout.js#rowFigure: "10.2 km · 52:10 · 5:07 /km";
+// a pace only when distance and moving time are both public).
+//
+// Routes (P8.6, D-28): an item carries `route` (the encoded polyline) only
+// for a PUBLIC route, read through fieldPrivacy.js#broadcastRoute: the
+// public entry's own route (never the joined row's part), only while its
+// tracker's routes are Public in effect (a workout outside any space) and
+// the route says it was trimmed. A private route, a tracker in a space, or a
+// tracker whose routes went private or off since gives no `route` key at all,
+// so every other item is exactly as before.
+//
 // Nothing here reads a store, a service or the DOM, and nothing knows a pixel.
 
 import { fromStored } from './scale.js'
@@ -25,6 +50,10 @@ import { buildFeed } from './feed.js'
 import { spaceOfUri } from './spaceUri.js'
 import { substrateOf, inputMethodOf } from '../constants/kinds.js'
 import { RESULT_WORD } from './game.js'
+import { measuredFigureStored } from './figures.js'
+import { itemTracker } from './figureHelpers.js'
+import { broadcastFields, broadcastRoute, broadcastValue } from './fieldPrivacy.js'
+import { isWorkout, rowFigure, sportOf } from './workout.js'
 
 const DAY_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 const pad2 = (n) => String(n).padStart(2, '0')
@@ -57,32 +86,75 @@ export const isNotes = (item) =>
   item?.substrate === 'list' || item?.substrate === 'dataset' || item?.substrate === 'game' || item?.type === 'milestone'
 
 /**
+ * A form's row values for a broadcast surface (P8.3): `fields` (a record's
+ * `#fieldValue[]`) without the columns `schema` (the tracker's `#field[]`)
+ * keeps off them, an unlisted or a private column
+ * (fieldPrivacy.js#broadcastFields). Anything that isn't an array comes back
+ * as it came, and so does the same array when nothing drops (a schema with no
+ * column visibility, or none at all).
+ */
+export function broadcastItemFields(schema, fields) {
+  if (!Array.isArray(fields)) return fields
+  return broadcastFields({ value: { fields: Array.isArray(schema) ? schema : undefined } }, fields)
+}
+
+// An item's row values as a broadcast surface may print them: its schema's
+// public columns only (the item's `fieldSchema`, else its tracker's), and
+// nothing of a tracker in a space. Defence in depth: the items are built that
+// way already.
+function shownFields(item) {
+  const list = Array.isArray(item?.fields) ? item.fields : []
+  if (!list.length) return list
+  const holder = itemTracker(item)
+  const schema = Array.isArray(item?.fieldSchema) ? item.fieldSchema : holder?.value?.fields
+  return broadcastFields({ uri: holder?.uri || null, space: holder?.space || null, value: { fields: schema } }, list)
+}
+
+// A workout item's row in its sport's words, over its public columns only
+// ("10.2 km · 52:10 · 5:07 /km"); '' when none of them reads; null for an
+// item that isn't a workout's.
+function workoutItemFigure(item) {
+  const holder = itemTracker(item)
+  if (item?.substrate !== 'dataset' || !isWorkout(holder)) return null
+  return rowFigure(holder, { value: { fields: shownFields(item) } }) || ''
+}
+
+/**
  * What was logged, as a figure with its unit ("8.4 km") or the first words of
- * the note. Readings are never compacted.
+ * the note; a workout's row in its sport's words ("10.2 km · 52:10 · 5:07
+ * /km"), else "A run". Readings are never compacted.
  */
 export function feedEntryText(item) {
   if (!item) return ''
   if (item.type === 'milestone') return words(item.title || 'Step done', 26)
   if (item.substrate === 'time') return formatDurationPadded(item.value || 0)
   if (item.substrate === 'list') return words(item.choice || item.title || item.note || 'A note', 26)
+  const workout = workoutItemFigure(item)
+  if (workout != null) return workout || `A ${sportOf(itemTracker(item)).noun}`
   if (item.substrate === 'dataset') {
-    const f = (item.fields || []).find((x) => x && (x.text || x.choice))
+    const f = shownFields(item).find((x) => x && (x.text || x.choice))
     return words(f?.text || f?.choice || 'A row', 24)
   }
   if (item.substrate === 'game') return words(item.result ? RESULT_WORD[item.result] || item.result : 'A match', 20)
   if (item.substrate === 'project') return words(item.title || 'A step', 24)
   if (item.inputMethod === 'toggle') return (item.value || 0) >= 1 ? 'Done' : 'Not done'
+  // A measured amount reads in the reader's units ("3.25 mi", D-25).
+  const m = measuredFigureStored(itemTracker(item), item.value || 0)
+  if (m != null) return m
   const real = Math.round(fromStored(item.value || 0, item.scale || 0) * 1000) / 1000
   return formatReading(real, item.unit)
 }
 
-/** The quiet second line: the category, the note, a row's words. */
+/** The quiet second line: the category, the note, a row's words (a workout's in its sport's, "A run" with none public). */
 export function feedDetailText(item) {
   if (!item) return ''
   if (isTextPayload(item)) {
+    const workout = workoutItemFigure(item)
+    if (workout != null) return [item.note, workout || `A ${sportOf(itemTracker(item)).noun}`].filter(Boolean).join(' · ')
     if (item.substrate === 'dataset') {
-      const parts = (item.fields || [])
-        .map((f) => f?.text || f?.choice || (f?.value != null ? String(f.value) : ''))
+      const holder = itemTracker(item)
+      const parts = shownFields(item)
+        .map((f) => f?.text || f?.choice || (f?.value != null ? (measuredFigureStored(holder, f.value, { field: f.key }) ?? String(f.value)) : ''))
         .filter(Boolean)
       return [item.note, parts.join(' · ')].filter(Boolean).join(' · ')
     }
@@ -160,6 +232,20 @@ export function feedItemFor(tracker, entry) {
     images: ev.images || [],
     scale: tracker.value?.scale || 0,
     unit: tracker.value?.unit || '',
+    ...measureKeys(tracker.value),
+  }
+}
+
+/**
+ * A measured tracker's `dimension` and `unitOverride` for an item, only the
+ * ones it has (D-24); none for a connected tracker, which never measures
+ * (utils/units.js#measureOf).
+ */
+function measureKeys(v) {
+  if (!v || v.connection) return {}
+  return {
+    ...(v.dimension ? { dimension: v.dimension } : {}),
+    ...(v.unitOverride ? { unitOverride: v.unitOverride } : {}),
   }
 }
 
@@ -200,22 +286,40 @@ export function feedItemFromRecords(entry, tracker, profile, { did = null, rkey 
     color: tv.color || '',
     unit: tv.unit || '',
     scale: tv.scale || 0,
+    ...measureKeys(tv),
     goal: tv.goal || null,
     rating: tv.rating || null,
     fieldSchema: Array.isArray(tv.fields) ? tv.fields : null,
+    // A workout's mode and sport (P8.5), as feedService.enrichEntries carries them.
+    ...(tv.entryMode === 'workout' ? { entryMode: 'workout', ...(tv.sport ? { sport: tv.sport } : {}) } : {}),
     date: ev.date,
     value: ev.value,
     title: ev.title || '',
     note: ev.note || '',
     choice: ev.choice || '',
-    fields: ev.fields || null,
+    // Only the public columns' values (P8.3): this is Activity's head.
+    fields: broadcastItemFields(tv.fields, ev.fields) || null,
     startedAt: ev.startedAt || null,
     endedAt: ev.endedAt || null,
     images: ev.images || [],
     createdAt: ev.createdAt || null,
     type: 'entry',
     rkey: rkey || rkeyOfUri(entry.uri),
+    // A public route only (P8.6): this is Activity's head, a broadcast surface.
+    ...routeKey({ uri: tracker?.uri || ev.tracker || null, ...(tracker?.space ? { space: tracker.space } : {}), value: tv }, entry),
   }
+}
+
+/**
+ * `{ route: <polyline> }` for an item whose row carries a PUBLIC route a
+ * broadcast surface may draw (fieldPrivacy.js#broadcastRoute over the public
+ * entry), else `{}`. Never a part's route, never one in a space (the entry's
+ * own URI in a space says so too).
+ */
+function routeKey(tracker, entry) {
+  if (!entry || spaceOfUri(entry.uri)) return {}
+  const r = broadcastRoute(tracker, entry)
+  return r ? { route: r.polyline } : {}
 }
 
 const isPublic = (v) => v?.visibility === 'public'
@@ -229,7 +333,11 @@ const inSpace = (t) => !!(t?.space || spaceOfUri(t?.uri))
  *
  * By default only what the public feed could show: a public tracker outside
  * any space, and an entry whose own visibility (else its tracker's) is
- * public. `includeUnlisted: true` keeps everything.
+ * public. `includeUnlisted: true` keeps everything: unlisted ENTRIES and
+ * trackers, never an unlisted COLUMN. An item's `fields` are the row's
+ * public values (fieldPrivacy.js#broadcastValue: the stored public entry,
+ * without the columns that aren't public now), never the joined row's;
+ * `entry` stays the store's row for Edit, Delete and Undo.
  *
  * `totalOf(tracker, entries, date, now)` returns the running-total words for
  * an item's day (e.g. `readings.runningTotal(...).text`); without it `total`
@@ -256,6 +364,8 @@ export function myFeedItems(
       if (!t) continue
       const entry = it.rkey ? (entriesByTracker[it.uri] || []).find((e) => e.rkey === it.rkey) : null
       const ev = entry?.value || {}
+      // A form's row as anyone else may read it here: its public values only.
+      const rowFields = entry ? broadcastValue(t, entry)?.fields : undefined
       if (!includeUnlisted && entry && !isPublic(ev.visibility ? ev : t.value)) continue
       out.push({
         id: it.id,
@@ -271,6 +381,7 @@ export function myFeedItems(
         icon: it.icon || '',
         unit: it.unit || '',
         scale: it.scale || 0,
+        ...measureKeys(it),
         color: t.value?.color || null,
         date: it.date,
         createdAt: it.createdAt,
@@ -280,7 +391,7 @@ export function myFeedItems(
         title: it.title || '',
         note: it.note || '',
         choice: it.choice || '',
-        fields: ev.fields || null,
+        fields: rowFields || null,
         result: ev.result || '',
         images: it.images || [],
         type: it.type,
@@ -289,6 +400,9 @@ export function myFeedItems(
         mine: true,
         tracker: t,
         entry: entry || null,
+        // The row's PUBLIC route (P8.6): broadcastRoute reads the stored public
+        // entry (publicValueOf), never the joined row's part.
+        ...routeKey(t, entry),
       })
     }
   }

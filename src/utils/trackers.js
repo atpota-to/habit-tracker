@@ -1,11 +1,15 @@
-// The Trackers list's grouping and filtering (pure): folders as groups,
-// archived trackers, search, and the folder filter's words.
+// The Trackers list's grouping and filtering (pure): folders as groups (an
+// area in the UI, D-27; the code keeps `folder`), archived trackers, search,
+// and the folder filter's words.
 //
 // Salvaged from the legacy `homeView.js`. One change (data-map §1.2): a
 // group space's DESCRIPTOR folder (a folder record inside the space, written
 // by `spaceService.writeSpaceDescriptor`, whose name is the group's name) is
 // filtered out explicitly. The legacy code hid it only because such a folder
 // has no members.
+//
+// A nameless folder reads 'Area' (utils/areas.js#AREA_WORDS.one, written out
+// here because areas.js imports this file).
 
 import { isSpaceUri } from './spaceUri.js'
 
@@ -46,7 +50,7 @@ export function groupTracks(trackers, folders, folderUri = null) {
     const tracks = members.map((u) => live.find((t) => t.uri === u)).filter(Boolean)
     if (!tracks.length) continue
     for (const t of tracks) claimed.add(t.uri)
-    groups.push({ key: f.uri, name: f.value?.name || 'Folder', tracks })
+    groups.push({ key: f.uri, name: f.value?.name || 'Area', tracks })
   }
   const rest = live.filter((t) => !claimed.has(t.uri))
   if (rest.length) groups.push({ key: 'ungrouped', name: groups.length ? 'Everything else' : null, tracks: rest })
@@ -76,5 +80,5 @@ export function matchesQuery(tracker, query) {
 export function folderWords(folders) {
   const list = trackerFolders(folders)
   if (!list.length) return []
-  return [{ id: 'all', label: 'All' }, ...list.map((f) => ({ id: f.uri, label: f.value?.name || 'Folder' }))]
+  return [{ id: 'all', label: 'All' }, ...list.map((f) => ({ id: f.uri, label: f.value?.name || 'Area' }))]
 }

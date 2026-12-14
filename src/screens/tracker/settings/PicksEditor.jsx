@@ -1,10 +1,15 @@
 // Quick picks (D8, DD4): the amounts a check-in card and the log sheet offer
 // with one tap ("5 km", "10 km"). Chips with a remove button and "+ Add",
 // which opens a field for the figure. At most 12 (the lexicon's limit).
+// A measured amount (D-24) types and reads them in its owner's unit, at that
+// unit's places (the draft keeps them at full precision, so a change of unit
+// re-expresses them exactly).
 import { useId, useRef, useState } from 'react'
 import { Button, Chip, Field, FieldLabel, Icons } from '../../../ui'
 import { emptyPreset } from '../../../utils/trackerDraft.js'
 import { formatNum } from '../../../utils/format.js'
+import { draftMeasure } from '../../../utils/trackerForm.js'
+import { decimalsFor, formatNumberIn } from '../../../utils/units.js'
 import s from './Form.module.css'
 
 export const MAX_PICKS = 12
@@ -20,8 +25,13 @@ const figure = (v) => {
 export default function PicksEditor({ form }) {
   const { draft, patchConfig, surface } = form
   const rows = (draft.config?.presets || []).filter((p) => String(p.value).trim() !== '')
-  const unit = (draft.config?.unit || '').trim()
-  const scale = Number(draft.config?.scale) || 0
+  const dm = draftMeasure(draft)
+  const unit = dm ? dm.unit : (draft.config?.unit || '').trim()
+  // A measured pick is typed at its unit's places; a free-text one at the precision.
+  const scale = dm ? decimalsFor(dm.unit) : Number(draft.config?.scale) || 0
+  const round = (n) => Math.round(n * 10 ** scale) / 10 ** scale
+  // "5 km", "3.11 mi": a figure as its chip says it.
+  const say = (n) => (dm ? `${formatNumberIn(n, dm.unit, { trim: true })} ${dm.unit}` : `${formatNum(n)}${unit ? ` ${unit}` : ''}`)
   const [adding, setAdding] = useState(false)
   const [text, setText] = useState('')
   const [error, setError] = useState('')
@@ -29,7 +39,7 @@ export default function PicksEditor({ form }) {
   const fieldRef = useRef(null)
   const removeRefs = useRef([])
   const labelId = useId()
-  const words = (p) => `${formatNum(figure(p.value) ?? 0)}${unit ? ` ${unit}` : ''}`
+  const words = (p) => say(figure(p.value) ?? 0)
 
   const open = () => {
     setAdding(true)
@@ -47,9 +57,10 @@ export default function PicksEditor({ form }) {
       setError('Use a number, like 5.')
       return
     }
-    const rounded = Math.round(n * 10 ** scale) / 10 ** scale
-    if (rows.some((p) => figure(p.value) === rounded)) {
-      setError(`${formatNum(rounded)} is already a quick pick.`)
+    const rounded = round(n)
+    // A measured pick is kept at full precision (3.106… mi is 5 km): compared at the places shown.
+    if (rows.some((p) => (dm ? round(figure(p.value) ?? NaN) : figure(p.value)) === rounded)) {
+      setError(`${dm ? say(rounded) : formatNum(rounded)} is already a quick pick.`)
       return
     }
     const next = [...rows, { ...emptyPreset(), value: String(rounded) }].sort((a, b) => figure(a.value) - figure(b.value))

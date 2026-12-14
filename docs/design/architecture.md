@@ -31,9 +31,11 @@ src/
                         a phone, a banner with the brand on desktop
     FocusLayout.jsx     the layout for flows (check-in, create, first run), FocusScreen
     Screen.jsx          Screen (<main id="main" data-screen>), ScreenHeader, ScreenBody, Page
-    RecordRoute.jsx     the record permalinks: a tracker, a challenge or an entry
-    OverlayHost.jsx     draws app/overlays.js: the composer, the log sheet and
-                        the report sheet, each in an error boundary
+    RecordRoute.jsx     the record permalinks: a tracker, a challenge, an entry
+                        or an area (a folder)
+    OverlayHost.jsx     draws app/overlays.js: the composer, the log sheet,
+                        the report sheet and the import sheet, each in an
+                        error boundary
     Composer.jsx        the Bluesky composer, drawn by OverlayHost
     SyncStatus.jsx      the offline and syncing words; syncWords.js picks them, pure
     RunningClock.jsx    the strip for the one running clock
@@ -55,7 +57,8 @@ src/
                         open* movers that replaced uiStore's, goBack / useBack
                         (isPushed), and usePublicBack for a public page
     overlays.js         app-wide sheet and dialog state: the composer (held
-                        during a check-in), the log sheet, the report sheet
+                        during a check-in), the log sheet, the report sheet,
+                        the import sheet (openImportSheet, P8.6)
     keyboard.js         the shortcut layer (its on/off setting is state/checkinDevice.js)
     useRouteFocus.js    focus <main> after a route change; on a POP (Back, Esc
                         out of a flow) the control that opened the page left
@@ -72,28 +75,63 @@ src/
                         .sr-focusable utilities
     <Name>.jsx + <Name>.module.css
     icons.jsx  labels.js  useIsoLayoutEffect.js  useJustDone.js
-    charts/             the chart primitives (MiniBars, Ring, MonthGrid, ...)
+    charts/             the chart primitives (MiniBars, Ring, MonthGrid, ...;
+                        RouteLine, a workout's route as a line with no map,
+                        P8.6)
     shell/              TabBar, Sidebar, FocusBar, navIcons.jsx
     gallery/            the dev-only gallery behind ui-gallery.html
     index.js            barrel export
     README.md           the primitives' props, states and a11y notes
   screens/              one folder per place or flow, plus shared/
-    home/ checkin/ checkins/ trackers/ tracker/ boards/ create/ log/
+    home/ checkin/ checkins/ trackers/ tracker/ area/ boards/ create/ log/
     friends/ groups/ challenge/ profile/ you/ settings/ notifications/
     achievements/ leaderboard/ moderation/ onboarding/ auth/ landing/ notfound/
+    area/               an area's page (P8.4, D-27; a folder's permalink):
+                        Area.jsx and AreaSheets.jsx (Add, Edit details,
+                        Delete), over hooks/useArea.js
     tracker/            also game/ journal/ project/ time/ (the parts of a page
-                        that fit what it tracks) and settings/ (its rows)
-    shared/             pieces several areas draw: MissingRecord, LoadNotice, TrackerGlyph
+                        that fit what it tracks; workout/ is a workout's
+                        Import from a file, ImportSheet.jsx, P8.6),
+                        MetricTiles.jsx (its metrics
+                        as tiles, or rows in the inspector, P8.2) and
+                        settings/ (its rows; MetricsSection.jsx and
+                        MetricsEditor.jsx, the Metrics section)
+    shared/             pieces several areas draw: MissingRecord, LoadNotice,
+                        TrackerGlyph, RouteFigure (a stored route decoded and
+                        projected for RouteLine, in the tracker's colour)
   hooks/                kept hooks plus new view hooks (useHomeModel,
                         useCheckinFlow, useNextCheckin, useOwnRecords,
                         useLoadRetry, ...); useSignedOut (the one signed-out
                         flag) and useDocumentTitle (the browser tab's name:
                         useHeadingTitle, run by the three layouts, follows
                         the screen's h1; useDocumentTitle lets a screen name
-                        itself)
+                        itself); useRemoteEntries (someone else's entries
+                        for one tracker, for its metrics, P8.2);
+                        usePrivateInputLocks (a form row's private inputs
+                        locked with their reason, P8.3); useArea (an area's
+                        page: the join and its edits, P8.4)
   utils/                kept logic plus new pure models (checkin.js,
                         homeModel.js, trackerGlyph.js, trackerPage.js,
-                        ownRecords.js, ...); a few kept modules touch the
+                        ownRecords.js, ...); units.js, figures.js,
+                        trackerMetrics.js and fieldPrivacy.js (a form
+                        column's visibility, the row's private part and
+                        what each audience reads, P8.3) are frozen cores
+                        (rules 11 and 12), and so is areas.js (an area's
+                        join, its private part and its words, P8.4, rule
+                        13), and workout.js (a form's workout mode: the
+                        sports, the known columns, moving time, a row's
+                        figure and the default metrics, P8.5, rule 14),
+                        and route.js (a workout's route: the trim, the
+                        stored line, its projection and the import's keys,
+                        P8.6, rule 15) with routeParse.js (the GPX and FIT
+                        readers and a workout's summary, split out so only
+                        the import loads them);
+                        metricForm.js is the Metrics
+                        editor's model over trackerMetrics.js (and, like
+                        trackerForm.js, reads fieldPrivacy.js), and
+                        rowLocks.js applies a row's locked inputs (the
+                        required check and the write skip them) over
+                        fieldPrivacy.js; a few kept modules touch the
                         device or the network (images.js, versionService.js,
                         updateGate.js, didResolver.js, plcDirectoryService.js,
                         haptics.js, ...)
@@ -102,7 +140,11 @@ src/
                         celebrationStore, loadErrorStore, notificationStore,
                         onboardingStore, shareStore, spaceStore; router.js (the
                         navigate bridge) and uiStore.js (the composer hand-off)
-  services/             the PDS, AppView and backend calls (data-map §3)
+  services/             the PDS, AppView and backend calls (data-map §3);
+                        routeFiles.js (Import from a file's reader, P8.6)
+                        and routeParse.worker.js, the app's one Web Worker,
+                        here and not in utils/ since they touch File and
+                        Worker: the worker wraps the pure utils/routeParse.js
   constants/            the kept vocabulary and presets (kinds.js, schemes.js,
                         spaces.js, ...) and app.js: the app's name, short
                         name, tagline and description (D-14)
@@ -203,6 +245,127 @@ timeline engine) was deleted at the swap (plan P2.11). Nothing in `app/`,
     registers the handler with `setBskyComposeHandler`). Code outside a
     component navigates through `state/router.js`, which
     `app/effects/RouterBridge.jsx` fills.
+11. **Measured figures and metrics go through the adapter.** A tracker or column with a
+    `dimension` stores base units (D-24). Compute on the stored numbers as
+    they are; print and take typed figures only through `utils/figures.js`
+    and `utils/figureHelpers.js`, and keep the free-text path byte-identical
+    (`measuredFigure(...) ?? <the old code>`). Never write a display number
+    into a record. A tracker's metrics (D-26, P8.2) are worked out only by
+    `utils/trackerMetrics.js`, on the same record numbers, and printed and
+    typed through it. `units.js`, `figures.js` and `trackerMetrics.js` are
+    frozen: screens and models build on their exports, and a change to one
+    is a pass of its own with its check script (`check-units`,
+    `check-metrics`).
+12. **Every broadcast surface reads `publicValueOf` and `broadcastFields`.**
+    The owner's form rows are joined with their private parts (D-26, P8.3),
+    so `row.value` can hold private values. The Friends feeds and their
+    cards, Activity, public profiles and their tiles, Bluesky posts and OG
+    cards start from a row's public value (`utils/fieldPrivacy.js`
+    `publicValueOf`, `broadcastValue`, `broadcastRows`) and print only the
+    columns whose own visibility is public (`broadcastFields`,
+    `fieldOnBroadcast`; `metricOnBroadcast` and `goalOnBroadcast` for a
+    figure worked out from them); someone else's view of a tracker reads
+    `viewerRows` and `metricShownToOthers`. Every write that re-puts a row
+    starts from `publicValueOf` or `unjoinRow`, never `row.value`, and no
+    public record ever names a part. A private value is never lost to a
+    refusal of its public write, but for a second tab on the same outbox
+    whose pass took an op this page queued (whenever that pass ran), the
+    part's own write refused for good (dropped and said by the
+    dropped-write toast, as any refused put) and an outbox the browser
+    evicts (`docs/SPACES.md`); a stale part, a part
+    merged column by column (a value from a write that may not have
+    landed beside the host's entry) or an orphan can remain, and a part
+    op's `versions` have no hard cap (one more per round whose answer
+    never came, and per relaunch or sign-in with an edit while it is
+    queued), the accepted costs. A row's entry and its part (an area's
+    folder and its part) are queued in one outbox transaction
+    (`enqueueBatch`), the part op carrying `versions` tagged with the entry
+    op's `since`; the drain sends a part only after the public write it
+    follows; a refusal of that write takes only the versions that rode
+    with refused writes (never those of a write that may have landed: an
+    op this page didn't queue, or whose request got no answer) and sends
+    the newest one tagged 0 (the host's part, or one written alone) or
+    riding with a write that landed, merged with any later one whose
+    write's answer never came (`trackerStore#drainOrder`, `partDecision`,
+    `mayHaveLanded`; nothing is decided while a newer write is queued, and
+    always before the refused op leaves the outbox), and clears `partsAt`
+    (`folderPartsAt`), so no part is written blind until a whole read
+    (`holdSentPart`, `_partsDecidedAway`); a row's delete and an
+    import take only a part the store holds (never blind), and a part
+    whose entry is gone is kept, read by nothing (there is no sweep).
+    `fieldPrivacy.js` is frozen with the rule 11 cores
+    (`check-private-fields`).
+13. **An area's members are written through the store's split.** The UI
+    says Area; the record is a folder (D-27, P8.4). A public folder never
+    names a space tracker, so an area's whole ordered member list goes
+    through `trackerStore#setAreaMembers` (or `createFolder`, `createArea`,
+    `seedArea`, `updateFolder` and `toggleFolderMember`, which share its
+    split): the folder takes the public members, the private part in the
+    personal space the whole order. An edit starts from
+    `areaMembersOf(folder).order`, never `folder.value.members`, so the
+    members a screen doesn't draw keep their slots (the one exception is a
+    plain area, with no part held and no space URI in its members: the
+    store's own toggles and delete cascades keep its raw members and write
+    it exactly as a folder always was, so `updateFolder` and
+    `toggleFolderMember` reach the split only when a space member or a part
+    is involved); no edit writes a part
+    this session hasn't read (`areaGateFor`; deleting an area deletes its
+    part where the gate is `'ready'`, and a whole load's sweep deletes a
+    part whose folder is gone: not one whose folder's delete is still
+    queued, nor one of an area deleted this session), the drain sends a part only after its
+    folder's write (and drops it with a refused one), and the folder never
+    names its part. A
+    screen reads which folders are areas, the join and the words from
+    `utils/areas.js`, frozen with the rule 11 cores (`check-areas`); a
+    group's descriptor folder is never an area.
+14. **A workout is a form, read through `utils/workout.js`.** A workout
+    tracker is a dataset with `entryMode: 'workout'` and a `sport` (D-28,
+    P8.5): no new collection, and its entries are form rows, so every form
+    path (`addRow`, P8.3's split, metrics, challenges, XP) is its path too.
+    Ask `isWorkout` (never the preset it came from, nor a column's name),
+    take its words from `sportOf` (a sport the app doesn't know reads as a
+    workout), its columns from `workoutColumns` and `orderedColumns`, and
+    its row's line from `rowFigure`, which answers null for anything else so
+    the caller keeps its own line and a plain form draws exactly as before.
+    Moving time is typed and printed as a clock only through
+    `isMovingField` (in `utils/dataset.js`); a swim's or a row's distance
+    reads in m or yd through `units.js`, the sport's and not a pin (an
+    owner's own pin reads only for them, D-25). `entryMode` is fixed
+    at create; the sport is editable and never changes a stored figure.
+    `workout.js` imports only `scale.js`, `format.js`, `duration.js`,
+    `figures.js` and `units.js`; the models above it (`trackerMetrics.js`,
+    `dataset.js`, `trackerForm.js`, `constants/onboardingPresets.js` and the
+    screens' models) import it, never the reverse, and `units.js` keeps its
+    own copy of the sports' distance units (`SPORT_DISTANCE_UNITS`) rather
+    than import it. It is frozen with the rule 11 cores (`check-workouts`).
+15. **A route is written only as `utils/route.js` stores it** (D-28, P8.6).
+    A workout keeps no route until its owner turns routes on
+    (`routes.visibility`, `workout.js#routesOf`; `fieldPrivacy.js#routeVisibility`
+    is the effective setting, null in a space). The one producer of a
+    route a record holds is `route.js#storedRoute`: Public is `{ polyline,
+    trimmed: 500 }`, cut 500 m from each end along the path and as the
+    crow flies, and A private space is `{ polyline }`, only ever in the
+    row's part, never the entry (`fieldPrivacy.js#splitRow` places it,
+    `trackerStore#importWorkouts` writes it, `refusesEntryRoute` is the
+    backstop at enqueue). The full track (every point, its time, its heart
+    rate) lives only in memory while a file is read, in the worker
+    (`services/routeParse.worker.js`): never the store, the outbox, the
+    snapshot, localStorage, a URL, a toast or a post. Every broadcast
+    surface reads a route only through `broadcastRoute` (the public
+    entry's, routes Public in effect and trimmed), the OG card only through
+    `og.js#ogRouteParam`, and the owner's screens through `routeOf`. A
+    route is drawn only by `ui/charts/RouteLine` (through
+    `screens/shared/RouteFigure.jsx`): an SVG line, no map, nothing
+    fetched. `route.js` is pure (its only import is `tid.js`, so the edge's
+    `api/og.js` imports it too) and frozen with the rule 11 cores
+    (`check-routes`), and so is `routeParse.js`, the readers (`parseGpx`,
+    `parseFit`, `summarise`, `sourceIdOf`, `previewWorkouts`; its only import
+    `route.js`), which only the import imports (the worker, its fallback in
+    `services/routeFiles.js`, and `workoutImport.js` for a file's line,
+    `fileProblemLine`), so the app's first chunk never carries them. The public trim never trusts one fix
+    for the door: it drops the bad fixes at either end (`despike`), reads the
+    points in time order and cuts until the line is 500 m as the crow flies
+    from every point of the first and last 10 points and 30 s.
 
 ## Theme
 
@@ -235,7 +398,8 @@ timeline engine) was deleted at the swap (plan P2.11). Nothing in `app/`,
   its space form `/space/:authority/:type/:skey/:did/:nsid/:rkey[/…]`
   (`app/RecordRoute.jsx` sends a record to its screen through
   `nav.js#recordTarget`: a tracker, its history, its log sheet or its
-  settings, a challenge, an entry, and a folder to Trackers),
+  settings, a challenge, an entry, and a folder to its area page
+  (`screens/area/`; someone else's to their profile)),
   `/activity/:did/:rkey`, `/trackers/new`, `/settings` (Stripe's return),
   `/sign-in` and `/create-account` (signed in, both go to `/`), the `/s`
   share route (served by `api/share.js` before the app loads) and `?ref=`
@@ -332,14 +496,16 @@ Sheets (phone) and dialogs (desktop) are real overlays rendered in a portal
 page with the log sheet. App-wide ones are held in `app/overlays.js` and drawn
 by `app/OverlayHost.jsx`, which the root mounts above the gate: the log sheet
 (`openLogSheet`, `screens/log/LogSheet.jsx`), the report sheet (`openReport`,
-`screens/moderation/ReportSheet.jsx`) and the Bluesky composer
-(`app/Composer.jsx`). The store asks for the composer through
+`screens/moderation/ReportSheet.jsx`), a workout's import sheet
+(`openImportSheet`, `screens/tracker/workout/ImportSheet.jsx`, P8.6) and the
+Bluesky composer (`app/Composer.jsx`). The store asks for the composer through
 `state/uiStore.js#openBskyCompose` (rule 10); one that arrives during a
 check-in or over another overlay is held until nothing holds it
 (`holdsCompose`). Each overlay sits in an error boundary, so one that fails to
 load or draw closes with a toast instead of taking the page to its error. An
 overlay holding a draft calls `setOverlayBusy`, which defers a pending app
-update. Local sheets (adding people to a group, a screen's own confirm) are
+update (the import sheet too, while it holds workouts read from files).
+Local sheets (adding people to a group, a screen's own confirm) are
 local state in their screen; the double-stop resolver is not a sheet but a
 card on the tracker's page (`screens/tracker/time/ReconcileCard.jsx`). A
 sheet whose opener has gone when it closes gives focus to `<main>`
@@ -362,9 +528,12 @@ FocusLayout's end and scroll padding and a page's own foot
 (`app/useFocusClear.js`).
 
 Signed out (a public page) the kinds that need an account (`compose` posts,
-`log` logs, `report` is sent as you) never open: `OverlayHost` closes one at
+`log` logs, `report` is sent as you, `import` writes workouts;
+`app/overlays.js#OVERLAY_NEEDS_ACCOUNT`) never open: `OverlayHost` closes one at
 once, before it draws, so a stray control can't put a sheet over a page that
-writes nothing. Behind it the store refuses every mutation with no account
+writes nothing. A sheet drawn without its overlay's id finds its own by kind
+and payload (`findOverlay(kind, same, { taken })`, as the import sheet does
+to say when it is busy). Behind it the store refuses every mutation with no account
 (data-map §5.7).
 
 ## Verification

@@ -7,7 +7,7 @@
  * There is no test runner in this repo, so this is one. It covers:
  *
  *   - the pure modules: utils/challengeView, utils/challenge (template,
- *     metric, compatibleTrackers), utils/feedItem, utils/levelText,
+ *     metric, compatibleTrackers, private columns), utils/feedItem, utils/levelText,
  *     utils/notifications, utils/shareTriggers, utils/shareText (payloads),
  *     utils/richtext (budget, hostOf), utils/engagement (likeCountWithLocal),
  *     utils/connection (preview), utils/onboarding (suggestions),
@@ -17,7 +17,8 @@
  *     down here, with the spec §7 rewrites (challenge for league, no em
  *     dashes) and the named fixes;
  *   - the import rules (data-map §7): the pure modules reach only src/utils
- *     and src/constants, and nothing salvaged reaches src/ui or src/app;
+ *     and src/constants (and services/trackerService.js, the collections'
+ *     home, as a leaf), and nothing salvaged reaches src/ui or src/app;
  *   - a server render of every salvaged hook against a stubbed store, which
  *     pins what each one returns for the stubbed state (the build only proves
  *     they bundle), and of useThread with no viewer (signed out: nothing
@@ -43,6 +44,7 @@ import {
   readingText,
   paceLine,
   valueFormatter,
+  readingFormat,
   challengeCount,
   whenText,
 } from '../src/utils/challengeView.js'
@@ -56,7 +58,11 @@ import {
   goalAggregation,
   compatibleTrackers,
   rankDescriptor,
+  challengeProgressFor,
+  challengeStoppedWords,
 } from '../src/utils/challenge.js'
+import { deriveGoalStatus } from '../src/utils/goals.js'
+import { substrateOf } from '../src/constants/kinds.js'
 import {
   isTextPayload,
   isNotes,
@@ -112,6 +118,9 @@ import { pluralize } from '../src/utils/format.js'
 import { formatDuration, formatDurationPadded } from '../src/utils/duration.js'
 import { formatNum } from '../src/utils/format.js'
 import { ownRecordsState } from '../src/utils/ownRecords.js'
+import * as U from '../src/utils/units.js'
+import { figureUnit } from '../src/utils/figures.js'
+import { defaultMetrics, workoutColumns } from '../src/utils/workout.js'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -386,7 +395,7 @@ group('challengeView · pinned', () => {
    ========================================================================== */
 
 group('challenge · templates and the metric', () => {
-  ok(same(TEMPLATE_KEYS, ['inputMethod', 'unit', 'scale', 'rating', 'vocabulary', 'categories', 'fields', 'rollups', 'milestones']), 'the template keys')
+  ok(same(TEMPLATE_KEYS, ['inputMethod', 'unit', 'scale', 'dimension', 'rating', 'vocabulary', 'categories', 'fields', 'rollups', 'milestones']), 'the template keys')
   ok(same(CHALLENGE_SUBSTRATES, ['number', 'time', 'list', 'dataset', 'project']), `no game challenges ${show(CHALLENGE_SUBSTRATES)}`)
   ok(same(templateFromTracker(run), { inputMethod: 'value', unit: 'km', scale: 1 }), 'a tracker template keeps the metric only')
   ok(same(templateFromTracker(lifts), { inputMethod: 'form', fields: lifts.value.fields, rollups: lifts.value.rollups }), 'a dataset template')
@@ -521,6 +530,229 @@ group('challenge · compatibleTrackers compares the input', () => {
   const oldTpl = ch({ substrate: 'dataset', goal: { type: 'reach', basis: 'field', key: 'weight', aggregation: 'sum' }, template: { inputMethod: 'form' } })
   ok(compatibleTrackers(oldTpl, all).length === all.length, 'a template that does not define the field can only check the key')
   ok(compatibleTrackers(ch({ substrate: 'project', template: {} }), [shed]).length === 1, 'a project takes no input to compare')
+})
+
+group('challenge · measured templates (D-24, D-25)', () => {
+  // Pinned per block: the viewer's system decides the words.
+  U.setUnitsViewer({ system: 'metric', did: DID })
+  try {
+    const ch = (value) => ({ uri: `at://${MIRA}/${NS}.challenge/m1`, value: { name: 'Autumn kilometres', visibility: 'public', ...value } })
+    const ids = (list) => list.map((t) => t.rkey)
+    const measured = (rkey, extra = {}) => T('number', rkey, { name: rkey, inputMethod: 'value', dimension: 'distance', unit: 'm', scale: 3, ...extra })
+    const mrun = measured('mrun')
+    const pinned = measured('yards', { unitOverride: 'yd' })
+    const miles = measured('miles', { unitOverride: 'mi' })
+    const kms = measured('kms', { unit: 'km', scale: 1 }) // a hand-made record: the dimension's base decides
+    const lift = measured('lift', { dimension: 'mass', unit: 'g', scale: 1 })
+    // Templates: the dimension with the base unit and scale, never a pin.
+    const base = { inputMethod: 'value', dimension: 'distance', unit: 'm', scale: 3 }
+    ok(same(templateFromTracker(mrun), base), `a measured tracker's template ${show(templateFromTracker(mrun))}`)
+    ok(same(templateFromTracker(pinned), base), 'a pinned tracker’s template carries no pin')
+    ok(same(templateFromTracker(T('number', 'conn', { ...mrun.value, connection: { collection: 'app.bsky.feed.post', metric: 'count' } })), { inputMethod: 'value', unit: 'm', scale: 3 }), 'a connected tracker never measures, so no dimension')
+    ok(same(templateFromTracker(T('number', 'odd', { ...mrun.value, dimension: 'furlongs' })), { inputMethod: 'value', unit: 'm', scale: 3 }), 'an unknown dimension is left off')
+    const pinnedCols = T('dataset', 'pc', {
+      inputMethod: 'form',
+      fields: [{ key: 'weight', label: 'Weight', type: 'number', dimension: 'mass', unit: 'g', scale: 1, unitOverride: 'lb' }],
+      rollups: [{ key: 'vol', label: 'Volume', expr: 'weight * 2', dimension: 'mass', unit: 'g' }],
+    })
+    const pcTpl = templateFromTracker(pinnedCols)
+    ok(same(pcTpl.fields, [{ key: 'weight', label: 'Weight', type: 'number', dimension: 'mass', unit: 'g', scale: 1 }]) && pcTpl.rollups === pinnedCols.value.rollups, `a column's pin stays the owner's ${show(pcTpl)}`)
+    const fromDraft = templateFromDraft({ substrate: 'number', inputMethod: 'value' }, () => ({ inputMethod: 'value', ...U.measureFields('distance', 'yd', 'metric') }))
+    ok(same(fromDraft, base), `a measured draft's template names the dimension, not the pin ${show(fromDraft)}`)
+    // The metric.
+    const m = metricFor({ tracker: kms })
+    ok(m.dimension === 'distance' && m.unit === 'm' && m.scale === 3, `a measured tracker's metric is the base ${show(m)}`)
+    ok(metricFor({ tracker: run }).dimension === undefined, 'a free-text metric has no dimension key')
+    ok(metricFor({ challenge: ch({ substrate: 'number', template: base }) }).dimension === 'distance', 'a stored measured template')
+    const dm = metricFor({ draft: { substrate: 'number', inputMethod: 'value', config: { dimension: 'mass', unit: 'kg', scale: 1 } } })
+    ok(dm.dimension === 'mass' && dm.unit === 'g' && dm.scale === 1, `a measured draft ${show(dm)}`)
+    ok(metricFor({ draft: { substrate: 'number', inputMethod: 'counter', config: { dimension: 'mass' } } }).dimension === undefined, 'a counter never measures')
+    // Compatible: the same dimension, whatever unit each owner reads or pins.
+    const km = ch({ substrate: 'number', goal: { type: 'reach', aggregation: 'sum', targetValue: 100000000 }, template: base })
+    ok(same(ids(compatibleTrackers(km, [mrun, pinned, miles, kms, lift, run])), ['mrun', 'yards', 'miles', 'kms']), `measured fits measured, pins aside ${show(ids(compatibleTrackers(km, [mrun, pinned, miles, kms, lift, run])))}`)
+    const freeKm = ch({ substrate: 'number', goal: { type: 'reach', aggregation: 'sum', targetValue: 4000 }, template: { inputMethod: 'value', unit: 'km', scale: 1 } })
+    ok(same(ids(compatibleTrackers(freeKm, [mrun, kms, run])), ['run']), 'a free-text km template never takes a measured tracker')
+    ok(same(ids(compatibleTrackers(km, [run])), []), 'a measured template never takes a free-text km tracker')
+    // Dataset columns: two measured columns match on what they measure.
+    const col = (extra) => ({ key: 'weight', label: 'Weight', type: 'number', ...extra })
+    const fieldCh = ch({ substrate: 'dataset', goal: { type: 'reach', basis: 'field', key: 'weight', aggregation: 'sum' }, template: { inputMethod: 'form', fields: [col({ dimension: 'mass', unit: 'g', scale: 1 })] } })
+    const dsT = (rkey, c) => T('dataset', rkey, { name: rkey, inputMethod: 'form', fields: [c] })
+    const pool = [dsT('kg', col({ dimension: 'mass', unit: 'g', scale: 1 })), dsT('lbpin', col({ dimension: 'mass', unit: 'g', scale: 1, unitOverride: 'lb' })), dsT('free', col({ unit: 'g', scale: 1 })), dsT('dist', col({ dimension: 'distance', unit: 'm', scale: 3 }))]
+    ok(same(ids(compatibleTrackers(fieldCh, pool)), ['kg', 'lbpin']), `a measured column: the same dimension ${show(ids(compatibleTrackers(fieldCh, pool)))}`)
+    // The reading (challengeView): figures convert, the status stays the record's.
+    const st = { type: 'reach', current: 14100, target: 100000, unit: 'm' }
+    const f = readingFormat(km.value, st)
+    ok(readingText(st, f.fmt, f) === '14.10 of 100 km', `the reading in km (${readingText(st, f.fmt, f)})`)
+    ok(same(heroReading(st, f.fmt, f), { big: '14.10 of 100', unit: 'km', paired: true }), 'the hero: the target trimmed, the unit the reader’s')
+    ok(valueFormatter('number', st, km.value.template)(14100) === '14.10', 'valueFormatter given the template')
+    const free = { type: 'reach', current: 14.1, target: 400, unit: 'km' }
+    const ff = readingFormat(freeKm.value, free)
+    ok(ff.unit === undefined && ff.target === ff.fmt && readingText(free, ff.fmt, ff) === readingText(free, valueFormatter('number', free)), 'free text reads exactly as before')
+    ok(readingFormat(km.value, { type: 'streak', current: 5, unit: 'days' }).unit === undefined, 'a streak never converts')
+    ok(readingFormat({ ...km.value, goal: { type: 'limit', targetValue: 0 } }, { type: 'limit', current: 12, target: 0, unit: 'days' }).unit === undefined, 'nor days clean')
+    // The words: each reader's own system.
+    ok(rankDescriptor(km.value) === 'Most km' && rankDescriptor(freeKm.value) === 'Most km', 'Most km on metric')
+    U.setUnitsViewer({ system: 'imperial' })
+    ok(rankDescriptor(km.value) === 'Most mi', `Most mi on imperial (${rankDescriptor(km.value)})`)
+    ok(rankDescriptor(freeKm.value) === 'Most km', 'a free-text unit is never converted')
+    const fi = readingFormat(km.value, st)
+    ok(readingText(st, fi.fmt, fi) === '8.76 of 62.14 mi', `the reading in miles (${readingText(st, fi.fmt, fi)})`)
+    const p = challengeInvitePayload({ challenge: { uri: km.uri, value: { ...km.value, name: '100 mile November' } }, session: { did: DID, handle: 'alex.test' } })
+    ok(p.message === 'I started a challenge on [App name]: “100 mile November”. Come compete for the most mi.', `the invite is in the inviter's units, its name as written (${p.message})`)
+  } finally {
+    U.setUnitsViewer({ system: null, did: null })
+  }
+})
+
+group('challenge · private columns (P8.3, D-26)', () => {
+  // A form column's visibility is its owner's: a template never carries it,
+  // a challenge can't count a private column (or a total reading one), and a
+  // tracker whose counted column went private stops counting, with no figure.
+  const ch = (value, uri = `at://${MIRA}/${NS}.challenge/p1`, space = null) => ({ uri, ...(space ? { space } : {}), value: { name: 'Autumn rides', startDate: '2026-10-01', endDate: '2026-10-31', visibility: 'public', ...value } })
+  const ids = (list) => list.map((t) => t.rkey)
+  const cols = (hr = null, cal = null) => [
+    { key: 'distance', label: 'Distance', type: 'number', unit: 'km', scale: 1 },
+    { key: 'hr', label: 'Heart rate', type: 'number', scale: 0, ...(hr ? { visibility: hr } : {}) },
+    { key: 'cal', label: 'Calories', type: 'number', scale: 0, ...(cal ? { visibility: cal } : {}) },
+  ]
+  const rollups = [
+    { key: 'effort', label: 'Effort', expr: 'hr * 2' },
+    { key: 'burn', label: 'Burn', expr: 'cal + distance' },
+  ]
+  const ride = (rkey, hr = null, cal = null, extra = {}, opts) => T('dataset', rkey, { name: 'Ride', inputMethod: 'form', fields: cols(hr, cal), rollups, ...extra }, opts)
+  const noVis = (fields) => Array.isArray(fields) && fields.every((f) => !('visibility' in f))
+
+  // ---- templates
+  const priv = ride('priv', 'private', 'unlisted')
+  const tpl = templateFromTracker(priv)
+  ok(noVis(tpl.fields) && same(tpl.fields, cols()), `templateFromTracker carries no visibility ${show(tpl.fields)}`)
+  ok(priv.value.fields[1].visibility === 'private' && priv.value.fields[2].visibility === 'unlisted', 'the tracker keeps its own')
+  const plain = ride('plain')
+  ok(templateFromTracker(plain).fields === plain.value.fields, 'a form with no column visibility: the same columns')
+  const fromDraft = templateFromDraft({ substrate: 'dataset', inputMethod: 'form' }, () => ({ inputMethod: 'form', fields: cols('private', 'unlisted'), rollups }))
+  ok(noVis(fromDraft.fields) && same(fromDraft.fields, cols()), `templateFromDraft carries no visibility ${show(fromDraft.fields)}`)
+  ok(noVis(buildTemplate({ tracker: priv }).fields), 'buildTemplate from a tracker carries none')
+  const older = { value: { template: { inputMethod: 'form', fields: cols('private') } } }
+  const kept = buildTemplate({ challenge: older })
+  ok(noVis(kept.fields) && older.value.template.fields[1].visibility === 'private', 'an older stored template comes back without it (the record untouched)')
+  ok(buildTemplate({ challenge: { value: { template: { inputMethod: 'form', fields: cols() } } } }).fields.length === 3, '…and one without it as it is')
+
+  // ---- compatibleTrackers: a private bound column or total can't count; off your profile can
+  const goal = (basis, key) => ({ type: 'reach', basis, ...(key ? { key } : {}), aggregation: 'sum' })
+  const by = (g) => ch({ substrate: 'dataset', goal: g, template: { inputMethod: 'form', fields: cols(), rollups } })
+  const pool = [ride('pub'), ride('hrPriv', 'private'), ride('hrOff', 'unlisted'), ride('calPriv', null, 'private')]
+  ok(same(ids(compatibleTrackers(by(goal('field', 'hr')), pool)), ['pub', 'hrOff', 'calPriv']), `a private bound column doesn't count, an off-your-profile one does ${show(ids(compatibleTrackers(by(goal('field', 'hr')), pool)))}`)
+  ok(same(ids(compatibleTrackers(by(goal('rollup', 'effort')), pool)), ['pub', 'hrOff', 'calPriv']), 'a total reading a private column is as private')
+  ok(same(ids(compatibleTrackers(by(goal('rollup', 'burn')), pool)), ['pub', 'hrPriv', 'hrOff']), '…and a total reading only public ones counts')
+  ok(same(ids(compatibleTrackers(by(goal('field', 'distance')), pool)), ids(pool)), 'a public column counts whatever else is private')
+  ok(same(ids(compatibleTrackers(by({ type: 'reach', basis: 'count' }), pool)), ids(pool)), 'a row count reads no column')
+  // A group's space: its trackers have no private column of their own.
+  const inGroup = ch({ substrate: 'dataset', visibility: 'unlisted', goal: goal('field', 'hr'), template: { inputMethod: 'form', fields: cols(), rollups } }, `${GROUP}/${MIRA}/${NS}.challenge/p2`, GROUP)
+  const groupRide = ride('gride', 'private', null, { visibility: 'unlisted' }, { space: GROUP })
+  ok(same(ids(compatibleTrackers(inGroup, [groupRide])), ['gride']), 'a group challenge is unaffected')
+
+  // ---- challengeProgressFor: stopped, with no figure
+  const deps = { substrateOf, deriveGoalStatus }
+  const row = (t, rkey, date, hr) => E(t, rkey, { date, fields: [{ key: 'distance', value: 300 }, { key: 'hr', value: hr }, { key: 'cal', value: 400 }] })
+  const hrCh = by(goal('field', 'hr'))
+  const stopped = challengeProgressFor(hrCh.value, pool[1], [row(pool[1], 'e1', '2026-10-05', 150), row(pool[1], 'e2', '2026-10-06', 140)], deps)
+  ok(same(stopped.stopped, { code: 'private', key: 'hr', label: 'Heart rate' }), `the stopped status names the column ${show(stopped)}`)
+  ok(stopped.indeterminate === true && stopped.current === null && stopped.progress === null && stopped.met === null && stopped.target === null && stopped.label === '', 'no figure, no progress, nothing met')
+  ok(!JSON.stringify(stopped).includes('150') && !JSON.stringify(stopped).includes('290'), 'no private value is scored')
+  ok(readingText(stopped) === '' && heroReading(stopped).big === null && paceLine(stopped, 'active', challengeWindow(hrCh.value, NOW)) === null, 'challengeView reads nothing from it')
+  const eff = challengeProgressFor(by(goal('rollup', 'effort')).value, pool[1], [row(pool[1], 'e1', '2026-10-05', 150)], deps)
+  ok(same(eff.stopped, { code: 'private', key: 'effort', label: 'Effort' }), 'a total reading one stops by its own name')
+  const off = challengeProgressFor(hrCh.value, pool[2], [row(pool[2], 'e1', '2026-10-05', 150), row(pool[2], 'e2', '2026-10-06', 140)], deps)
+  ok(!off.stopped && off.current === 290 && off.indeterminate === false, `an off-your-profile column keeps counting ${show(off)}`)
+  const pubSt = challengeProgressFor(hrCh.value, pool[0], [row(pool[0], 'e1', '2026-10-05', 150)], deps)
+  ok(!pubSt.stopped && pubSt.current === 150, 'a public one counts')
+  ok(!challengeProgressFor(by(goal('field', 'distance')).value, pool[1], [row(pool[1], 'e1', '2026-10-05', 150)], deps).stopped, 'a public column on a tracker with a private one counts')
+  const gst = challengeProgressFor(inGroup.value, groupRide, [row(groupRide, 'e1', '2026-10-05', 150)], deps)
+  ok(!gst.stopped && gst.current === 150, 'a group-space tracker is scored as before')
+
+  // ---- the words
+  ok(challengeStoppedWords(stopped, 'Ride') === 'Heart rate is private now, so Ride doesn’t count here.', `the stopped words: ${challengeStoppedWords(stopped, 'Ride')}`)
+  ok(challengeStoppedWords(stopped, '') === 'Heart rate is private now, so your tracker doesn’t count here.', 'without a name')
+  ok(challengeStoppedWords(off, 'Ride') === '' && challengeStoppedWords(null, 'Ride') === '', 'any other status has none')
+  ok(!/—/.test(challengeStoppedWords(eff, 'Ride')), 'no em dash')
+})
+
+group('challenge · workouts (P8.5, D-28)', () => {
+  // A workout is a form with entryMode workout and a sport: a challenge made
+  // from one clones a workout, so its template carries both (after the input
+  // method, as the lexicon's #template declares them), and nothing else of
+  // the owner's: no column visibility (P8.3), no pin (D-25), no metrics
+  // (D-26). Nothing else's template changes, and TEMPLATE_KEYS stays as it is.
+  const ch = (value, uri = `at://${MIRA}/${NS}.challenge/w1`) => ({ uri, value: { name: 'Autumn miles', startDate: '2026-10-01', endDate: '2026-10-31', visibility: 'public', ...value } })
+  const ids = (list) => list.map((t) => t.rkey)
+  const noVis = (fields) => Array.isArray(fields) && fields.every((f) => !('visibility' in f))
+  const wk = (rkey, sport, extra = {}) => T('dataset', rkey, { name: 'Running', inputMethod: 'form', entryMode: 'workout', ...(sport ? { sport } : {}), fields: workoutColumns(sport || 'run'), metrics: defaultMetrics(sport), ...extra })
+  const owned = workoutColumns('run').map((f) => (f.key === 'hr' ? { ...f, visibility: 'private' } : f.key === 'distance' ? { ...f, unitOverride: 'mi' } : f))
+  const running = wk('running', 'run', { icon: '🏃', fields: owned })
+
+  // ---- the template
+  ok(same(TEMPLATE_KEYS, ['inputMethod', 'unit', 'scale', 'dimension', 'rating', 'vocabulary', 'categories', 'fields', 'rollups', 'milestones']) && !TEMPLATE_KEYS.includes('entryMode') && !TEMPLATE_KEYS.includes('sport'), 'TEMPLATE_KEYS unchanged: the mode and sport ride only on a workout')
+  const tpl = templateFromTracker(running)
+  ok(JSON.stringify(Object.keys(tpl)) === JSON.stringify(['inputMethod', 'entryMode', 'sport', 'fields']), `a workout's template: input, mode, sport, columns ${show(Object.keys(tpl))}`)
+  ok(tpl.inputMethod === 'form' && tpl.entryMode === 'workout' && tpl.sport === 'run', 'a run workout clones a run workout')
+  ok(!('metrics' in tpl) && !('visibility' in tpl) && !('icon' in tpl), 'no metrics, no visibility, no icon from templateFromTracker')
+  ok(noVis(tpl.fields) && tpl.fields.every((f) => !('unitOverride' in f)) && same(tpl.fields, workoutColumns('run')), `its columns without visibility or a pin ${show(tpl.fields)}`)
+  ok(running.value.fields[3].visibility === 'private' && running.value.fields[0].unitOverride === 'mi', 'the tracker keeps its own')
+  const built = buildTemplate({ tracker: running })
+  ok(JSON.stringify(Object.keys(built)) === JSON.stringify(['icon', 'inputMethod', 'entryMode', 'sport', 'fields']), `buildTemplate keeps the icon first ${show(Object.keys(built))}`)
+  ok(templateFromTracker(wk('kayak', 'kayak')).sport === 'kayak', 'another client’s sport rides as it is')
+  const noSport = templateFromTracker(wk('bare', null))
+  ok(noSport.entryMode === 'workout' && !('sport' in noSport), 'a workout without a sport: the mode alone')
+  const kept = { value: { template: tpl } }
+  ok(buildTemplate({ challenge: kept }) === tpl, 'editing keeps a stored workout template as it is')
+  const fromDraft = templateFromDraft({ substrate: 'dataset' }, () => ({ name: 'Swimming', inputMethod: 'form', entryMode: 'workout', sport: 'swim', fields: workoutColumns('swim'), metrics: defaultMetrics('swim') }))
+  ok(JSON.stringify(Object.keys(fromDraft)) === JSON.stringify(['inputMethod', 'entryMode', 'sport', 'fields']) && fromDraft.sport === 'swim', `templateFromDraft of a workout ${show(fromDraft)}`)
+  // Nothing else's template changes.
+  const form = T('dataset', 'lift', { name: 'Lift', inputMethod: 'form', fields: [{ key: 'reps', label: 'Reps', type: 'number' }] })
+  ok(same(templateFromTracker(form), { inputMethod: 'form', fields: form.value.fields }) && !('entryMode' in templateFromTracker(form)), 'a plain form: no mode, no sport')
+  ok(!('entryMode' in templateFromTracker(T('dataset', 'gen', { ...form.value, entryMode: 'generic', sport: 'run' }))), 'a generic form’s mode and a stray sport never ride')
+  const darts = T('game', 'darts', { name: 'Darts', inputMethod: 'scorecard', entryMode: 'cricket', format: 'versus', roundFields: [{ key: 'marks', label: 'Marks', type: 'number' }] })
+  const dartsTpl = templateFromTracker(darts)
+  ok(same(dartsTpl, { inputMethod: 'scorecard' }) && JSON.stringify(Object.keys(dartsTpl)) === JSON.stringify(['inputMethod']), `a cricket game's template unchanged ${show(dartsTpl)}`)
+
+  // ---- the metric: a swim reads its distance in metres or yards
+  const swim = wk('swim', 'swim', { name: 'Pool swims' })
+  const ms = metricFor({ tracker: swim })
+  ok(JSON.stringify(Object.keys(ms)) === JSON.stringify(['substrate', 'inputMethod', 'entryMode', 'sport', 'scale', 'unit', 'rating', 'fields', 'rollups']) && ms.entryMode === 'workout' && ms.sport === 'swim', `a workout's metric names its mode and sport ${show(Object.keys(ms))}`)
+  const fromTpl = metricFor({ challenge: ch({ substrate: 'dataset', template: templateFromTracker(swim) }) })
+  const fromWkDraft = metricFor({ draft: { substrate: 'dataset', inputMethod: 'form', config: { entryMode: 'workout', sport: 'swim', fields: workoutColumns('swim') } } })
+  ok(fromTpl.entryMode === 'workout' && fromTpl.sport === 'swim' && fromWkDraft.entryMode === 'workout' && fromWkDraft.sport === 'swim', 'from a stored template and a draft too')
+  const ride = wk('ride', 'ride', { name: 'Cycling' })
+  try {
+    U.setUnitsViewer({ system: 'metric' })
+    ok(figureUnit(ms, { field: 'distance' }) === 'm' && figureUnit(fromTpl, { field: 'distance' }) === 'm' && figureUnit(metricFor({ tracker: ride }), { field: 'distance' }) === 'km', 'metric: a swim in m, a ride in km')
+    U.setUnitsViewer({ system: 'imperial' })
+    ok(figureUnit(ms, { field: 'distance' }) === 'yd' && figureUnit(fromWkDraft, { field: 'distance' }) === 'yd' && figureUnit(metricFor({ tracker: ride }), { field: 'distance' }) === 'mi', 'imperial: a swim in yd, a ride in mi')
+  } finally {
+    U.setUnitsViewer({ system: null, did: null })
+  }
+  const formMetric = metricFor({ tracker: form })
+  ok(!('entryMode' in formMetric) && !('sport' in formMetric), 'a plain form’s metric has neither key')
+  ok(!('entryMode' in metricFor({ tracker: darts })) && !('entryMode' in metricFor({ challenge: ch({ substrate: 'number', template: { inputMethod: 'value', entryMode: 'workout' } }) })), 'nor a game’s, nor anything that isn’t a form')
+
+  // ---- compatibleTrackers: a workout of the template's sport, then a form's rules
+  const distGoal = { type: 'reach', basis: 'field', key: 'distance', aggregation: 'sum', targetValue: 100000000 }
+  const runCh = ch({ substrate: 'dataset', goal: distGoal, template: templateFromTracker(running) })
+  const freeKm = T('dataset', 'freeKm', { name: 'Log', inputMethod: 'form', fields: [{ key: 'distance', label: 'Distance', type: 'number', unit: 'km', scale: 1 }] })
+  const pool = [wk('mine', 'run'), ride, swim, freeKm, wk('pinned', 'run', { fields: owned.map((f) => (f.key === 'hr' ? { ...f, visibility: undefined } : f)) })]
+  ok(same(ids(compatibleTrackers(runCh, pool)), ['mine', 'pinned']), `a run's challenge takes the runs carrying a measured distance: no ride, no swim, no plain form ${show(ids(compatibleTrackers(runCh, pool)))}`)
+  ok(same(ids(compatibleTrackers(ch({ substrate: 'dataset', goal: { type: 'reach', basis: 'count' }, template: templateFromTracker(running) }), pool)), ['mine', 'pinned']), 'a count of runs reads no column, and counts only runs')
+  ok(same(ids(compatibleTrackers(ch({ substrate: 'dataset', goal: { type: 'reach', basis: 'count' }, template: { ...templateFromTracker(running), sport: undefined } }), pool)), ['mine', 'ride', 'swim', 'pinned']), 'a workout template naming no sport takes any workout')
+  ok(same(ids(compatibleTrackers(ch({ substrate: 'dataset', goal: { type: 'reach', basis: 'count' }, template: templateFromTracker(freeKm) }), pool)), ids(pool)), 'a plain form’s count takes every form, a workout too')
+  ok(same(ids(compatibleTrackers(ch({ substrate: 'dataset', goal: { type: 'reach', basis: 'field', key: 'cadence', aggregation: 'sum' }, template: templateFromTracker(ride) }), pool)), ['ride']), 'a bound column the tracker lacks never counts')
+
+  // ---- scoring: a workout's rows as a form's
+  const deps = { substrateOf, deriveGoalStatus }
+  const mine = pool[0]
+  const rows = [E(mine, 'a', { date: '2026-10-05', fields: [{ key: 'distance', value: 10200000 }, { key: 'moving', value: 3130 }] }), E(mine, 'b', { date: '2026-10-05', fields: [{ key: 'distance', value: 5000000 }] }), E(mine, 'c', { date: '2026-09-30', fields: [{ key: 'distance', value: 8000000 }] })]
+  const st = challengeProgressFor(runCh.value, mine, rows, deps)
+  ok(!st.stopped && st.current === 15200 && st.target === 100000, `the window's distance summed, in metres ${show({ current: st.current, target: st.target })}`)
+  ok(challengeProgressFor(runCh.value, wk('hrPriv', 'run', { fields: owned }), rows, deps).stopped === undefined, 'a private heart rate stops nothing bound to distance')
 })
 
 /* ==========================================================================
@@ -925,7 +1157,12 @@ if (esbuild) {
       const bad = [...seen].filter(forbidden)
       ok(bad.length === 0, `${rel} reaches nothing in src/ui or src/app${bad.length ? ` (${bad.join(', ')})` : ''}`)
       if (PURE.includes(rel)) {
-        const impure = inputs.filter((p) => !p.startsWith('src/utils/') && !p.startsWith('src/constants/'))
+        // services/trackerService.js is the collections' home (TRACKER_COLLECTIONS,
+        // buildAtUri), which utils/fieldPrivacy.js (P8.3) names; it is a leaf
+        // here: everything it imports must itself be in src/utils or
+        // src/constants, which this same filter checks.
+        const leaf = (p) => p === 'src/services/trackerService.js'
+        const impure = inputs.filter((p) => !p.startsWith('src/utils/') && !p.startsWith('src/constants/') && !leaf(p))
         ok(impure.length === 0, `${rel} is pure: only src/utils and src/constants${impure.length ? ` (${impure.join(', ')})` : ''}`)
       }
     }

@@ -15,6 +15,8 @@ import { formatDurationPadded } from './duration.js'
 import { substrateOf, inputMethodOf, goalOf } from '../constants/kinds.js'
 import { isoToDate, shortDate } from './dates.js'
 import { goalScaleOf, goalMeasure } from './trackerSettings.js'
+import { figureUnit, isMeasured, measuredFigure } from './figures.js'
+import { goalFigure, goalFigureOpts } from './figureHelpers.js'
 
 const num6 = (n) => {
   const x = Number(n)
@@ -116,7 +118,11 @@ export function goalClause(tracker) {
   const scale = substrate === 'number' ? tracker?.value?.scale || 0 : 0
   const unit = time ? '' : tracker?.value?.unit || ''
   const freq = g.cadence?.frequency || 'daily'
+  // A measured goal reads in the reader's units ("goal 20 km a week",
+  // "goal 12.43 mi a week").
+  const measured = !time && !!goalFigureOpts(tracker, g)
   const amount = (raw) => {
+    if (measured) return goalFigure(tracker, g, raw, { trim: true })
     const r = fromStored(Number(raw) || 0, scale)
     return time ? formatDurationPadded(r) : `${fmtShort(r, scale)}${unit ? ` ${unit}` : ''}`
   }
@@ -174,6 +180,8 @@ export function specLine(tracker, { goal = true, now = new Date() } = {}) {
       const min = Number.isFinite(Number(r.min)) ? Number(r.min) : 1
       const max = Number.isFinite(Number(r.max)) ? Number(r.max) : 5
       out.push(`${min} to ${max}`)
+    } else if (isMeasured(tracker)) {
+      out.push(figureUnit(tracker))
     } else if (v.unit) {
       out.push(v.unit)
     }
@@ -199,7 +207,9 @@ export function goalWords(tracker, goal) {
   const time = substrateOf(tracker) === 'time'
   const scale = goalScaleOf(v, g)
   const { unit } = goalMeasure(tracker, [], g)
+  const measured = !time && !!goalFigureOpts(tracker, g)
   const amount = (raw) => {
+    if (measured) return goalFigure(tracker, g, raw, { trim: true })
     const r = fromStored(Number(raw) || 0, scale)
     if (time) return formatDurationPadded(Math.round(r))
     const n = formatNum(Math.round(r * 100) / 100)
@@ -236,6 +246,8 @@ export function paceWords(tracker, goal) {
   const target = fromStored(Number(goal.targetValue) || 0, goalScaleOf(tracker?.value || {}, goal))
   const per = target / PER_DAY[goal.period]
   if (!Number.isFinite(per) || per <= 0) return ''
+  const o = goalFigureOpts(tracker, goal)
+  if (o) return `${measuredFigure(tracker, per, o)} a day`
   const { unit } = goalMeasure(tracker, [], goal)
   return `${formatNum(Math.round(per * 10) / 10)}${unit ? ` ${unit}` : ''} a day`
 }

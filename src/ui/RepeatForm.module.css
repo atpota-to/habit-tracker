@@ -33,9 +33,12 @@
   border-radius: var(--r-segment);
   background: color-mix(in srgb, var(--l-on-solid) 12%, transparent);
   display: flex;
+  /* A detail too long to sit beside its name goes under it, right-aligned,
+     rather than squeezing a short name ("Row 1") to a letter a line. */
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: var(--s-3);
+  gap: 2px var(--s-3);
   font-size: var(--fs-row-sm);
   line-height: var(--lh-row-sm);
   font-weight: var(--fw-bold);
@@ -51,6 +54,7 @@
 }
 
 .rowDetail {
+  margin-left: auto;
   text-align: right;
   white-space: nowrap;
 }

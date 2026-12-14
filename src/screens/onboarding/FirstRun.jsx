@@ -19,11 +19,15 @@
 // #profileWrite: nothing for "Use Bluesky", only what was typed for "Start
 // fresh"), the trackers (seedOnboarding, with the question and the
 // visibility chosen, through the New tracker producer: utils/firstRun.js
-// #seedItemsFor), the Morning and Evening `times` check-ins with their
-// trackers (createCheckin, or the existing one extended on a replay) and
-// this device's times (only for a new check-in, or a `times` one whose time
-// was changed: utils/firstRun.js#deviceTimesWrite, re-sending a reminder the
-// device has on), then completeOnboarding, and opens the check-in or Home.
+// #seedItemsFor), the areas (D-27: one per area template that two of the
+// picks come from, utils/areas.js#firstRunAreas, written through
+// utils/firstRun.js#areaWrites by createArea, quietly, or the area of that
+// name extended on a replay by setAreaMembers; SetupStep says so in one line),
+// then the Morning and Evening `times` check-ins with their trackers
+// (createCheckin, or the existing one extended on a replay) and this device's
+// times (only for a new check-in, or a `times` one whose time was changed:
+// utils/firstRun.js#deviceTimesWrite, re-sending a reminder the device has
+// on), then completeOnboarding, and opens the check-in or Home.
 // A first run that opened on a shared link (OAuth returns to it: SignIn,
 // Landing) ends on that link instead of Home, and "First check-in" opens the
 // check-in over it, so leaving the check-in lands there. A replay ends on
@@ -54,13 +58,25 @@ import { useAuth } from '../../hooks/useAuth.js'
 import { useIsMobile } from '../../hooks/useIsMobile.js'
 import { commitOnboardingProfile, useProfileDraft } from '../../hooks/useProfileDraft.js'
 import { syncReminders } from '../../hooks/useReminders.js'
-import { completeOnboarding, createCheckin, seedOnboarding, updateCheckin, useTrackers } from '../../state/trackerStore.js'
+import {
+  areaGateFor,
+  areaMembersOf,
+  completeOnboarding,
+  createArea,
+  createCheckin,
+  privatePartSpace,
+  seedOnboarding,
+  setAreaMembers,
+  updateCheckin,
+  useTrackers,
+} from '../../state/trackerStore.js'
 import { closeOnboarding, openOnboarding } from '../../state/onboardingStore.js'
 import { deviceSettingsFor, getCheckinDevice, setCheckinDevice } from '../../state/checkinDevice.js'
 import { useSync } from '../../state/syncStore.js'
 import { pushToast } from '../../state/toastStore.js'
 import {
   alreadyTracking,
+  areaWrites,
   checkinWrites,
   deviceTimesWrite,
   existingCheckin,
@@ -74,6 +90,8 @@ import {
   startVisibility,
 } from '../../utils/firstRun.js'
 import { customIdea, findIdea, ideaIndex } from '../../utils/firstRunIdeas.js'
+import { firstRunAreas, firstRunAreasLine } from '../../utils/areas.js'
+import { isSpaceUri } from '../../utils/spaceUri.js'
 import { looksFirstRun } from '../../utils/onboarding.js'
 import { probeBskyProfile, profileWrite } from '../../utils/firstRunProfile.js'
 import { returnPathFor } from '../auth/authWords.js'
@@ -129,8 +147,10 @@ export default function FirstRun() {
   const [busy, setBusy] = useState(null)
   const [tried, setTried] = useState(false)
   const [confirmSkip, setConfirmSkip] = useState(false)
-  // Survives a failed finish, so a retry never seeds a tracker twice.
+  // Survive a failed finish, so a retry never seeds a tracker twice, nor
+  // makes an area twice (template id → the area's folder URI).
   const seeded = useRef(new Map())
+  const madeAreas = useRef(new Map())
   // The name and bio the person typed themselves (not the prefill, not a
   // mode's reset): "Start fresh" writes only these.
   const typedProfile = useRef({ name: false, bio: false })
@@ -185,6 +205,7 @@ export default function FirstRun() {
   const defaultVis = store.preferences?.value?.defaultVisibility
   const visibilityOf = (i) => vis[i.id] || startVisibility(i, defaultVis)
   const plan = planCheckins(ideas, times)
+  const areas = useMemo(() => firstRunAreas(ideas), [ideas])
   const sentence = joinSentence(plan)
   const existingUris = useMemo(() => {
     const m = new Map()
@@ -289,7 +310,25 @@ export default function FirstRun() {
           seeded.current.set(it.id, t.uri)
         }
       }
-      // 3. The check-ins, and this device's times for them: a new one gets
+      // 3. The areas, each once: a new one made quietly (no toast, no icon,
+      // no description), or the one a replay already has under that name
+      // extended with the trackers it doesn't hold yet. A private tracker
+      // waits for that area's part to be read, so it is left out here rather
+      // than refused out loud.
+      for (const w of areaWrites(areas, uris, { folders: store.folders, partSpace: privatePartSpace() })) {
+        if (madeAreas.current.has(w.templateId)) continue
+        if (w.into) {
+          const { order } = areaMembersOf(w.into)
+          const ready = areaGateFor(w.into) === 'ready'
+          const add = w.members.filter((u) => !order.includes(u) && (ready || !isSpaceUri(u)))
+          if (add.length) await setAreaMembers(w.into, [...order, ...add])
+          madeAreas.current.set(w.templateId, w.into.uri)
+        } else {
+          const made = await createArea({ name: w.name, members: w.members }, { quiet: true })
+          if (made?.uri) madeAreas.current.set(w.templateId, made.uri)
+        }
+      }
+      // 4. The check-ins, and this device's times for them: a new one gets
       // its time; an existing one only a changed time, and only when its
       // schedule is `times`.
       const ids = {}
@@ -316,7 +355,7 @@ export default function FirstRun() {
       if (resend.length && did) {
         syncReminders({ oauthClient, did, checkins: resend, deviceSnap: getCheckinDevice(), pausedUntil: store.checkins?.value?.pausedUntil || null, known: false })
       }
-      // 4. Done: it never shows again, here or on another device.
+      // 5. Done: it never shows again, here or on another device.
       await completeOnboarding()
       const target = open && first ? ids[first.id] || null : null
       const landing = arrivedAt.current || '/'
@@ -417,6 +456,7 @@ export default function FirstRun() {
         times={times}
         onTimes={setTimes}
         sentence={sentence}
+        areaLine={firstRunAreasLine(areas, { kept: ideas })}
         visibilityOf={visibilityOf}
         onVisibility={(i, v) => setVis((x) => ({ ...x, [i.id]: v }))}
       />

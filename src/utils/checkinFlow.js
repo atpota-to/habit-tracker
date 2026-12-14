@@ -10,15 +10,47 @@
 //
 // Shapes: trackers and entries are the store's (data-map §1.4, §1.5); an
 // occurrence is a store Record `{ rkey, value }` (or a readOccurrence result).
+//
+// Units (D-24, D-25, P8.1): a measured amount (a km run, a kg weigh-in) reads
+// and is typed in the reader's own units through the figures adapter
+// (utils/figures.js), while every sum, target and comparison here stays on
+// record numbers (the base unit). Its picks and its start are DISPLAY
+// numbers at the unit's places, each carrying the stored integer it came
+// from (`stored`, amountSeed), so a figure logged as shown writes that
+// integer and the pick that reaches the goal meets it exactly. A free-text
+// amount reads as it always did.
+//
+// Workouts (D-28, P8.5): a form with `entryMode: 'workout'` is still a
+// 'workout' card (every form is), worded by its sport (utils/workout.js):
+// "Did you run today?", "No run today", "Each run is saved on its own",
+// its rows read as their one-line figure ("10.2 km · 52:10 · 5:07 /km")
+// and counted in its nouns ("2 runs"). A form of lifts keeps its own words
+// (isLiftForm: "No training today"), and every other form reads as before.
 
 import { substrateOf, inputMethodOf, goalOf, usesDayRkey } from '../constants/kinds.js'
+import { SPACE_COPY } from '../constants/spaces.js'
 import { fromStored } from './scale.js'
 import { formatNum } from './format.js'
 import { formatDurationPadded } from './duration.js'
 import { fmtReal, fmtShort } from './readings.js'
 import { fieldDisplay, newestFirst, namingField } from './dataset.js'
+import {
+  displayNumberText,
+  figureDecimals,
+  figureStep,
+  figureUnit,
+  isMeasured,
+  measuredFigure,
+  measuredFigureStored,
+  pickName,
+  recordToDisplay,
+  storedToDisplayNumber,
+} from './figures.js'
+import { measuredOf } from './figureHelpers.js'
 import { isSpaceUri } from './spaceUri.js'
+import { countWords, isWorkout, rowFigure, sportOf } from './workout.js'
 import { hasConnection } from './connection.js'
+import { fieldVisibility, hasFieldVisibility, trackerVisibility } from './fieldPrivacy.js'
 import {
   CATCH_UP_UNTIL,
   addDays,
@@ -102,8 +134,9 @@ export function ratingWord(tracker, value) {
   return opt ? opt.label : formatNum(Number(value))
 }
 
-/** A dataset that reads like a workout (it counts sets or reps). */
-export function isWorkout(tracker) {
+/** A form of lifts (it counts sets or reps): "No training today". Never a workout (utils/workout.js#isWorkout). */
+export function isLiftForm(tracker) {
+  if (isWorkout(tracker)) return false
   const keys = (tracker?.value?.fields || []).map((f) => String(f?.key || '').toLowerCase())
   return keys.includes('sets') || keys.includes('reps')
 }
@@ -127,8 +160,11 @@ export function questionFor(tracker, kind = cardKindFor(tracker), { day = null }
   const when = !day || day === 'today' ? 'today' : /^[a-z]/.test(day) ? day : `on ${day}`
   const own = String(tracker?.value?.prompt || '').trim()
   if (own) return when === 'today' ? own : own.replace(/\btoday\b/gi, (w) => (w[0] === 'T' ? cap(when) : when))
+  // A workout asks in its sport's words: "Did you run today?", "Did you swim on Thursday?".
+  if (kind === 'workout' && isWorkout(tracker)) return sportOf(tracker).question.replace(/\btoday\b/, when)
   const name = nameOf(tracker)
-  const unit = String(tracker?.value?.unit || '').trim()
+  // A measured amount asks in the reader's unit ("How many mi today?").
+  const unit = isMeasured(tracker) ? figureUnit(tracker) : String(tracker?.value?.unit || '').trim()
   switch (kind) {
     case 'rating':
       return `How was ${lower(name)} ${when}?`
@@ -161,7 +197,9 @@ export function noLabelFor(tracker, kind = cardKindFor(tracker), { day = null } 
     case 'time':
       return `No ${name} ${when}`
     case 'workout':
-      return isWorkout(tracker) ? `No training ${when}` : `No ${name} ${when}`
+      // A workout's real no is its sport's ("No run today", "No swim on Thursday").
+      if (isWorkout(tracker)) return `No ${sportOf(tracker).noun} ${when}`
+      return isLiftForm(tracker) ? `No training ${when}` : `No ${name} ${when}`
     case 'game':
       return `No game ${when}`
     case 'note':
@@ -211,7 +249,10 @@ export function keysLine({ rating = 0, note = true, reviewing = false, later = t
 /** The line under the card on a phone (D2b, D2c), or null. */
 export function footHintFor(kind, tracker, { rows = 0 } = {}) {
   if (kind === 'amount') return 'Drag the number, or tap it to type'
-  if (kind === 'workout' && rows > 1) return isWorkout(tracker) ? 'Each lift is saved as its own row' : 'Each row is saved on its own'
+  if (kind === 'workout' && rows > 1) {
+    if (isWorkout(tracker)) return `Each ${sportOf(tracker).noun} is saved on its own`
+    return isLiftForm(tracker) ? 'Each lift is saved as its own row' : 'Each row is saved on its own'
+  }
   return null
 }
 
@@ -340,6 +381,21 @@ export function gameSessionOn(entries, date, { exclude = [] } = {}) {
   return on.length ? on[on.length - 1] : null
 }
 
+/**
+ * The workouts imported from a file on `date` (P8.6, D-19), which answer
+ * that day's workout card when the check-in is opened: the rows with
+ * `auto: true`, never a `backfill` (an archive), on `date`, whose rkey isn't
+ * in `exclude` (rkeys an occurrence already lists: one import answers one
+ * check-in), oldest first by their start, as the card's own rows would be.
+ * A row logged by hand on the page is left to the card.
+ */
+export function importedRowsOn(entries, date, { exclude = [] } = {}) {
+  const skip = new Set(exclude)
+  return (entries || [])
+    .filter((e) => e?.rkey && e.value?.auto === true && e.value?.backfill !== true && e.value?.date === date && !skip.has(e.rkey))
+    .sort((a, b) => String(a.value?.startedAt || '').localeCompare(String(b.value?.startedAt || '')))
+}
+
 /** The entry rkeys the other occurrences of a check-in on `date` list (D-19). */
 export function claimedOn(records, checkinId, date, { except = null } = {}) {
   const out = []
@@ -382,8 +438,12 @@ const scaleOf = (t) => t?.value?.scale || 0
 const unitOf = (t) => String(t?.value?.unit || '').trim()
 const withUnit = (s, unit) => (unit ? `${s} ${unit}` : s)
 
-/** The step an amount moves by: one unit at the tracker's precision (scale 1 is 0.1). */
+/**
+ * The step an amount moves by: one unit at the tracker's precision (scale 1
+ * is 0.1); a measured amount's is its display unit's (0.1 km, 0.1 lb).
+ */
 export function stepFor(tracker) {
+  if (isMeasured(tracker)) return figureStep(tracker)
   const scale = Math.max(0, Math.min(6, scaleOf(tracker)))
   return Number((1 / 10 ** scale).toFixed(scale))
 }
@@ -421,13 +481,70 @@ export function weekSum(tracker, entries, date, { excludeDate = null } = {}) {
 
 const round = (n, scale) => Number(Number(n).toFixed(Math.max(0, Math.min(6, scale))))
 
+// The week's stored sum up to `date`, leaving out `excludeDate` (weekSum's
+// days, in stored integers, so what is left of a goal is exact).
+function weekSumStored(entries, date, { excludeDate = null } = {}) {
+  const from = weekStart(date)
+  if (!from) return 0
+  return (entries || []).reduce((n, e) => {
+    const d = e?.value?.date
+    if (!d || d < from || d > date || d === excludeDate) return n
+    const v = Number(e.value.value)
+    return Number.isFinite(v) ? n + v : n
+  }, 0)
+}
+
+// At most three picks, in order of value, keeping the reaching one.
+function threePicks(picks) {
+  picks.sort((a, b) => a.value - b.value)
+  if (picks.length <= 3) return picks
+  // Keep the reaching pick and the presets nearest it.
+  const reach = picks.findIndex((p) => p.sub)
+  if (reach < 0) return picks.slice(0, 3)
+  const start = Math.max(0, Math.min(picks.length - 3, reach - 1))
+  return picks.slice(start, start + 3)
+}
+
+// amountPicks for a measured amount: display numbers at the unit's places,
+// each with the stored integer it writes. A preset that reads the same as
+// what is left of the goal takes its sub and writes exactly what is left.
+function measuredPicks(tracker, entries, date) {
+  const d = figureDecimals(tracker)
+  const shown = (stored) => round(storedToDisplayNumber(tracker, stored), d)
+  const presets = (Array.isArray(tracker?.value?.presets) ? tracker.value.presets : [])
+    .filter((p) => p && p.op !== 'add' && Number.isFinite(Number(p.value)))
+    .map((p) => {
+      const stored = Number(p.value)
+      return { value: shown(stored), label: String(pickName(tracker, p) || measuredFigureStored(tracker, stored, { trim: true })), stored }
+    })
+  const picks = []
+  for (const p of presets) if (p.value > 0 && !picks.some((x) => x.stored === p.stored || x.value === p.value)) picks.push(p)
+  const goal = weeklySumGoal(tracker)
+  if (goal) {
+    // Whether anything is left is decided on record numbers; how much reads in display.
+    const sumRecord = weekSum(tracker, entries, date, { excludeDate: date })
+    const leftRecord = round(goal.target - sumRecord, 6)
+    const left = round(recordToDisplay(tracker, goal.target) - recordToDisplay(tracker, sumRecord), d)
+    if (leftRecord > 0 && left > 0) {
+      const stored = (Number(goalOf(tracker).targetValue) || 0) - weekSumStored(entries, date, { excludeDate: date })
+      const sub = `reaches ${measuredFigure(tracker, goal.target, { trim: true, bare: true })}`
+      const same = picks.find((p) => p.stored === stored || p.value === left)
+      if (same) Object.assign(same, { sub, stored })
+      else picks.push({ value: left, label: `${displayNumberText(tracker, left, { trim: true })} ${figureUnit(tracker)}`, sub, stored })
+    }
+  }
+  return threePicks(picks)
+}
+
 /**
  * An amount card's quick picks (D2b): the tracker's presets that set a value,
  * plus the one that reaches a weekly sum goal from what the week holds without
  * this day ("5.9 km", sub "reaches 20"). At most three, in order of value; a
  * preset equal to the reaching amount takes its sub. [{ value, label, sub? }]
+ * A measured amount's are display numbers, each with its `stored` integer.
  */
 export function amountPicks(tracker, entries, date) {
+  if (isMeasured(tracker)) return measuredPicks(tracker, entries, date)
   const scale = scaleOf(tracker)
   const unit = unitOf(tracker)
   const presets = (Array.isArray(tracker?.value?.presets) ? tracker.value.presets : [])
@@ -445,13 +562,7 @@ export function amountPicks(tracker, entries, date) {
       else picks.push({ value: left, label: withUnit(fmtReal(left, scale), unit), sub })
     }
   }
-  picks.sort((a, b) => a.value - b.value)
-  if (picks.length <= 3) return picks
-  // Keep the reaching pick and the presets nearest it.
-  const reach = picks.findIndex((p) => p.sub)
-  if (reach < 0) return picks.slice(0, 3)
-  const start = Math.max(0, Math.min(picks.length - 3, reach - 1))
-  return picks.slice(start, start + 3)
+  return threePicks(picks)
 }
 
 /**
@@ -491,6 +602,7 @@ export function countPicks(tracker) {
  * picks and no history: the card won't log a 0).
  */
 export function amountStart(tracker, entries, date) {
+  if (isMeasured(tracker)) return amountSeed(tracker, entries, date)?.display ?? 0
   const today = realValue(tracker, dayEntry(entries, date))
   if (today != null) return today
   const picks = amountPicks(tracker, entries, date)
@@ -503,6 +615,27 @@ export function amountStart(tracker, entries, date) {
   return picks.length ? picks[0].value : 0
 }
 
+/**
+ * Where a measured amount card starts, with the stored integer it came from:
+ * { display, stored } (the display number at the unit's places), the same
+ * candidates as amountStart; null for a free-text amount, or with nothing
+ * to start on (the card opens on 0).
+ */
+export function amountSeed(tracker, entries, date) {
+  if (!isMeasured(tracker)) return null
+  const d = figureDecimals(tracker)
+  const at = (stored) => ({ display: round(storedToDisplayNumber(tracker, stored), d), stored })
+  const today = Number(dayEntry(entries, date)?.value?.value)
+  if (dayEntry(entries, date) && Number.isFinite(today)) return at(today)
+  const picks = amountPicks(tracker, entries, date)
+  const reach = picks.find((p) => p.sub)
+  if (reach) return { display: reach.value, stored: reach.stored }
+  const before = (entries || []).filter((e) => e?.value?.date && e.value.date < date)
+  const last = Number(before[before.length - 1]?.value?.value)
+  if (Number.isFinite(last) && last > 0) return at(last)
+  return picks.length ? { display: picks[0].value, stored: picks[0].stored } : null
+}
+
 /* ==========================================================================
    Workouts (datasets)
    ========================================================================== */
@@ -510,9 +643,10 @@ export function amountStart(tracker, entries, date) {
 /**
  * One row's detail as D2c prints it: its words (the name, unless it is
  * `skipKey`), then unitless figures joined with × ("5 × 5"), then the rest
- * with · ("80 kg"). "5 × 5 · 80 kg" beside the name.
+ * with · ("80 kg"). "5 × 5 · 80 kg" beside the name. `tracker` (the
+ * dataset's record) reads a measured column in the reader's unit ("176.4 lb").
  */
-export function rowDetail(fields = [], entry, { skipKey = null } = {}) {
+export function rowDetail(fields = [], entry, { skipKey = null, tracker = null } = {}) {
   const byKey = {}
   for (const fv of entry?.value?.fields || []) byKey[fv.key] = fv
   const words = []
@@ -520,7 +654,7 @@ export function rowDetail(fields = [], entry, { skipKey = null } = {}) {
   const rest = []
   for (const f of fields || []) {
     if (f.key === skipKey) continue
-    const text = fieldDisplay(f, byKey[f.key])
+    const text = fieldDisplay(f, byKey[f.key], tracker)
     if (!text) continue
     if (f.type === 'text' || f.type === 'choice') words.push(text)
     else if (f.type === 'number' && !f.unit) plain.push(text)
@@ -529,14 +663,22 @@ export function rowDetail(fields = [], entry, { skipKey = null } = {}) {
   return [...words, plain.join(' × '), ...rest].filter(Boolean).join(' · ')
 }
 
-/** Rows for RepeatForm: [{ id, name, detail, entry }] in the order written. */
+/**
+ * Rows for RepeatForm: [{ id, name, detail, entry }] in the order written. A
+ * workout's rows are named by its sport ("Run", "Run 2") and read as their
+ * one-line figure ("10.2 km · 52:10 · 5:07 /km", workout.rowFigure).
+ */
 export function sessionRows(tracker, entries) {
+  if (isWorkout(tracker)) {
+    const label = sportOf(tracker).label
+    return (entries || []).map((e, i) => ({ id: e.rkey || `row-${i}`, name: i ? `${label} ${i + 1}` : label, detail: rowFigure(tracker, e) || '', entry: e }))
+  }
   const fields = tracker?.value?.fields || []
   const namer = namingField(fields)
   return (entries || []).map((e, i) => {
     const fv = (e?.value?.fields || []).find((x) => x.key === namer?.key)
     const name = String(fv?.text || fv?.choice || '').trim() || `Row ${i + 1}`
-    return { id: e.rkey || `row-${i}`, name, detail: rowDetail(fields, e, { skipKey: namer?.key }), entry: e }
+    return { id: e.rkey || `row-${i}`, name, detail: rowDetail(fields, e, { skipKey: namer?.key, tracker }), entry: e }
   })
 }
 
@@ -596,6 +738,13 @@ export function cardMeta(tracker, kind, entries, date, { locale } = {}) {
   const scale = scaleOf(tracker)
   const unit = unitOf(tracker)
   const g = goalOf(tracker)
+  if (kind === 'amount' && isMeasured(tracker)) {
+    const goal = weeklySumGoal(tracker)
+    if (goal) return `This week: ${measuredOf(tracker, weekSum(tracker, entries, date, { excludeDate: date }), goal.target)}`
+    const target = dailyTarget(tracker)
+    if (target != null) return `Goal ${measuredFigure(tracker, target, { trim: true })}`
+    return null
+  }
   if (kind === 'amount') {
     const goal = weeklySumGoal(tracker)
     if (goal) return `This week: ${withUnit(`${fmtReal(weekSum(tracker, entries, date, { excludeDate: date }), scale)} of ${fmtShort(goal.target, scale)}`, unit)}`
@@ -612,6 +761,8 @@ export function cardMeta(tracker, kind, entries, date, { locale } = {}) {
     return n > 1 ? `${n}-day streak` : null
   }
   if (kind === 'workout') {
+    const distance = workoutWeekDistance(tracker, entries, date)
+    if (distance) return `This week: ${distance}`
     const per = Number(g?.cadence?.timesPerPeriod)
     const from = weekStart(date)
     const days = new Set((entries || []).map((e) => e?.value?.date).filter((d) => d && d >= from && d < date))
@@ -632,6 +783,33 @@ export function cardMeta(tracker, kind, entries, date, { locale } = {}) {
     return `${ms.filter((m) => m?.done).length} of ${ms.length} steps`
   }
   return null
+}
+
+/**
+ * A workout's weekly distance goal (workout.weeklyDistanceGoal's reach: the
+ * distance column summed over the Monday-start week) as its card's header
+ * reads it, the week before the card's day as an amount's does: "17.3 of 40
+ * km", "3,500 of 5,000 m". null for anything else, and while the distance
+ * column is private (its values may sit in parts this device hasn't read).
+ */
+function workoutWeekDistance(tracker, entries, date) {
+  if (!isWorkout(tracker)) return null
+  const g = goalOf(tracker)
+  if (g?.type !== 'reach' || g.aggregation !== 'sum' || g.targetValue == null || (g.basis || 'field') !== 'field' || g.key !== 'distance') return null
+  if (!(g.period === 'week' || (!g.period && g.cadence?.frequency === 'weekly'))) return null
+  const col = (tracker.value?.fields || []).find((f) => f?.key === 'distance')
+  if (!col || !isMeasured(tracker, { field: 'distance' }) || fieldVisibility(tracker, col) === 'private') return null
+  const from = weekStart(date)
+  if (!from) return null
+  let sum = 0
+  for (const e of entries || []) {
+    const d = e?.value?.date
+    if (!d || d < from || d >= date) continue
+    const n = Number((e.value.fields || []).find((fv) => fv?.key === 'distance')?.value)
+    if (Number.isFinite(n)) sum += n
+  }
+  const scale = col.scale || 0
+  return measuredOf(tracker, fromStored(sum, scale), fromStored(Number(g.targetValue) || 0, scale), { field: 'distance' })
 }
 
 /** Days in a row kept (value above 0) up to the day before `date`, plus `date` when kept. */
@@ -752,6 +930,15 @@ export function answerReading(tracker, kind, answer = {}) {
     const text = withUnit(fmtReal(v, scale), unit)
     return { strip: text, value: text, extra: null }
   }
+  if (kind === 'amount' && isMeasured(tracker)) {
+    const v = realValue(tracker, e)
+    if (v == null) return blank()
+    const text = measuredFigure(tracker, v)
+    const goal = weeklySumGoal(tracker)
+    const extra =
+      goal && date ? `${measuredFigure(tracker, weekSum(tracker, allEntries, date), { bare: true })} of ${measuredFigure(tracker, goal.target, { trim: true, bare: true })} this week` : null
+    return { strip: text, value: text, extra }
+  }
   if (kind === 'amount') {
     const v = realValue(tracker, e)
     if (v == null) return blank()
@@ -766,6 +953,12 @@ export function answerReading(tracker, kind, answer = {}) {
       const w = dayWord(previous.date, today || date, locale)
       const text = w ? `same as ${w}` : 'same as last time'
       return { strip: text, value: cap(text), extra: null }
+    }
+    if (isWorkout(tracker)) {
+      // One row reads its figure ("10.2 km · 52:10 · 5:07 /km"), more are counted ("2 runs").
+      const sport = sportOf(tracker)
+      const text = entries.length === 1 ? rowFigure(tracker, entries[0]) || sport.label : countWords(entries.length, sport)
+      return { strip: text, value: text, extra: null }
     }
     const rows = sessionRows(tracker, entries)
     const text = rows.length === 1 ? rows[0].name : `${rows.length} rows`
@@ -1009,11 +1202,20 @@ const listWords = (names) => (names.length <= 1 ? names.join('') : `${names.slic
  *   all public       "Your answers are public."
  *   all off          "Your answers are off your profile."
  *   mixed            "Mood is off your profile. The rest is public."
- * null with no trackers.
+ * A form whose columns have a visibility of their own (P8.3, D-26) names
+ * them, as "<tracker>’s <column>": an off-your-profile column of a public
+ * tracker joins the off-your-profile names, and a private column says it is
+ * kept in your private space, and then the not-encrypted sentence follows
+ * (SPACE_COPY.notEncrypted, as the log sheet's line does):
+ *   "Mood and Ride’s Calories are off your profile, and Ride’s Heart rate is
+ *    kept in your private space. The rest is public. A space limits who can
+ *    ask for the data. It isn’t encrypted: …"
+ * A tracker with none reads as before. null with no trackers.
  */
 export function privacySentence(trackers = []) {
   const list = (trackers || []).filter(Boolean)
   if (!list.length) return null
+  if (list.some(hasFieldVisibility)) return columnPrivacySentence(list)
   const off = list.filter((t) => t.value?.visibility !== 'public')
   if (!off.length) return { kind: 'public', text: list.length === 1 ? `${nameOf(list[0])} is public.` : 'Your answers are public.' }
   if (off.length === list.length) {
@@ -1022,6 +1224,42 @@ export function privacySentence(trackers = []) {
   const names = off.map(nameOf)
   if (names.length > 3) return { kind: 'public', text: `${cap(numberWord(names.length))} of these are off your profile. The rest is public.` }
   return { kind: 'public', text: `${listWords(names)} ${names.length === 1 ? 'is' : 'are'} off your profile. The rest is public.` }
+}
+
+// privacySentence with a form's own column visibilities in it.
+function columnPrivacySentence(list) {
+  const off = []
+  const kept = []
+  let publicTrackers = 0
+  for (const t of list) {
+    const vis = trackerVisibility(t)
+    if (vis === 'public') publicTrackers++
+    else off.push(nameOf(t))
+    if (vis === 'private' || !hasFieldVisibility(t)) continue
+    for (const f of t.value?.fields || []) {
+      const col = `${nameOf(t)}’s ${String(f?.label || f?.key || '').trim() || 'column'}`
+      const v = fieldVisibility(t, f)
+      if (v === 'private') kept.push(col)
+      else if (v === 'unlisted' && vis === 'public') off.push(col)
+    }
+  }
+  const be = (n) => (n === 1 ? 'is' : 'are')
+  // Up to three by name, else counted ("four of these", "five columns").
+  const named = (names, many) => (names.length <= 3 ? listWords(names) : `${numberWord(names.length)} ${many}`)
+  const allOff = !publicTrackers
+  const offPart = allOff
+    ? list.length === 1
+      ? `${nameOf(list[0])} is off your profile`
+      : 'your answers are off your profile'
+    : off.length
+      ? `${named(off, 'of these')} ${be(off.length)} off your profile`
+      : ''
+  const keptPart = kept.length ? `${named(kept, 'columns')} ${be(kept.length)} kept in your private space` : ''
+  if (!offPart && !keptPart) return { kind: 'public', text: list.length === 1 ? `${nameOf(list[0])} is public.` : 'Your answers are public.' }
+  const head = cap([offPart, keptPart].filter(Boolean).join(', and '))
+  // A column kept in your private space: the not-encrypted sentence follows.
+  const notEncrypted = kept.length ? ` ${SPACE_COPY.notEncrypted}` : ''
+  return { kind: allOff ? 'off-profile' : 'public', text: `${head}.${allOff ? '' : ' The rest is public.'}${notEncrypted}` }
 }
 
 /**

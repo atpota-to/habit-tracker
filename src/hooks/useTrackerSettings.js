@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { createFolder, toggleCheckinTracker, toggleFolderMember, trackerByUri, updateTracker, useTrackers } from '../state/trackerStore.js'
+import { createFolder, privatePartSpace, toggleCheckinTracker, toggleFolderMember, trackerByUri, updateTracker, useTrackers } from '../state/trackerStore.js'
+import { ensurePersonalSpace, getSpaceState, useSpaces } from '../state/spaceStore.js'
+import { useSync } from '../state/syncStore.js'
 import { pushToast } from '../state/toastStore.js'
 import { goalEquals } from '../utils/trackerSettings.js'
 import {
+  areaSpaceKind,
   checkinsWith,
   draftFromTracker,
   folderChoices,
@@ -17,6 +20,37 @@ import {
 } from '../utils/trackerForm.js'
 import { clampText } from '../utils/trackerDraft.js'
 import { effectiveEngagement, engagementToSave } from '../utils/engagement.js'
+import { ownFieldVisibility, routeOf } from '../utils/fieldPrivacy.js'
+import { routesOf } from '../utils/workout.js'
+import { areasWith, canJoinArea } from '../utils/areas.js'
+
+const NO_METRICS = Object.freeze([])
+const NO_VISIBILITY = new Map()
+
+/** Said when a column is made private offline before the private space exists. */
+export const PRIVATE_SPACE_OFFLINE = "You're offline. A private space is made the first time you use one, so try again when you're back."
+/** Said when a column is made private where spaces can't be reached. */
+export const PRIVATE_SPACE_UNAVAILABLE = 'Private spaces aren’t available here, so no column can be made private.'
+
+/**
+ * Before a save that keeps a column's values in your private space for the
+ * first time (D-26, P8.3), that space must exist: it is made on demand,
+ * over the network (spaceStore.ensurePersonalSpace), never by the store.
+ * Resolves true to go on; false after saying why not. `newlyPrivate`:
+ * whether the write names a private column it didn't hold as private.
+ */
+export async function readyPrivateSpace(newlyPrivate, { online = true } = {}) {
+  if (!newlyPrivate || getSpaceState().personal) return true
+  if (!online) {
+    pushToast(PRIVATE_SPACE_OFFLINE, 'error')
+    return false
+  }
+  if (!getSpaceState().supported) {
+    pushToast(PRIVATE_SPACE_UNAVAILABLE, 'error')
+    return false
+  }
+  return !!(await ensurePersonalSpace())
+}
 
 const shareOf = (t) => {
   const sh = t?.value?.share || {}
@@ -36,24 +70,62 @@ const shareOf = (t) => {
  * `setGoal` / `clearGoal`), the visibility (`setVisibility`), who can like
  * and reply (a real mode, stamped: `utils/engagement.js#engagementToSave`), the share config (`saveShareConfig`'s
  * rule) and a project's steps (done steps stay done); then each check-in
- * whose membership flipped (`toggleCheckinTracker`).
+ * whose membership flipped (`toggleCheckinTracker`). A Save that makes a
+ * form's column private (P8.3), or a workout's routes (P8.6), first makes
+ * sure your private space exists (`readyPrivateSpace`: made on demand, never
+ * offline; nothing is written when it can't be).
  *
- *   form            { draft, setDraft, patch, patchConfig, locks, mode: 'settings', storedKeys }
+ *   form            { draft, setDraft, patch, patchConfig, locks, mode: 'settings', storedKeys,
+ *                   storedRollupKeys, storedVisibility, storedFields, privacy, storedRoutes,
+ *                   routedCount }: `storedVisibility`
+ *                   maps a form's stored columns to their own visibility, `storedFields` are
+ *                   its stored columns (a workout's column turned off and on again is its
+ *                   stored self, D-28), `privacy` is what a
+ *                   column's Who can see it reads ({ visibility: the draft's, inSpace,
+ *                   privateOffered: spaces work here }; D-26, P8.3), `storedRoutes` a
+ *                   workout's routes as stored ('public', 'private', or null for off)
+ *                   and `routedCount` how many of its rows hold one (P8.6)
  *   locks           `trackerForm.locksFor` (what is fixed once you log)
  *   goal, setGoal, normalizeGoal   the goal editor's value, edits and first read
  *   checkinIds, setCheckinIds
- *   folders         the folders it can be filed in (same repo, no group
- *                   descriptors); folderIds, setFolderIds; newFolder,
- *                   setNewFolder (a folder made on Save, with it inside)
+ *   folders         the areas it can be in (D-27; the records are folders:
+ *                   trackerForm#folderChoices, never a group's descriptor,
+ *                   and for one kept in the personal space only where its
+ *                   area's private part can be written); folderIds (the
+ *                   areas holding it as joined, so one kept in the personal
+ *                   space is found through its area's part), setFolderIds;
+ *                   newFolder, setNewFolder (an area made on Save, with it
+ *                   inside). Save toggles each changed area through the
+ *                   store (toggleFolderMember), which splits the members
+ *                   between the folder and its part.
+ *   spaceKind       the space it is in for its areas: null, 'personal' or
+ *                   'group' (trackerForm#areaSpaceKind)
+ *   partWritable    whether one kept in the personal space can join an area
+ *                   here (its part can be written: privatePartSpace())
  *   share, setShare
+ *   metrics, setMetrics   the tracker's metrics as the draft holds them
+ *                   (D-26, P8.2: `draft.metrics`, [] when none). Unlike the
+ *                   goal they are part of the settings patch: `buildFields`
+ *                   writes them (`trackerMetrics.cleanMetrics`, a blank name
+ *                   saved as the name it offered), so Save sends `metrics` in
+ *                   `changes.fields` only when they changed, and removing the
+ *                   last one sends it undefined. setMetrics takes the next
+ *                   list or a function of the current one (utils/metricForm.js
+ *                   makes each edit). Never fixed once you log.
  *   blocker         what stops Save, in words ('' when nothing)
- *   removed         { columns, totals }: stored parts Save would remove
+ *   removed         { columns, totals, metrics }: stored parts Save would
+ *                   remove, and the names of the metrics it would break (a
+ *                   column, a total or a category they read is going)
  *   goalKey         changes when a load replaces the goal under the goal
  *                   form (it keeps its own figures), so the form starts over
  *   dirty, saving, save(), reset()
  *   clearConnection()  forget the connection in the draft and its baseline
  *                      (after Disconnect wrote it), keeping other edits
- *   adoptConnection(c) the same for a connection just written (Connect)
+ *   adoptConnection(c, fields) the same for a connection just written
+ *                      (Connect); `fields` are what connecting wrote with it
+ *                      (input method, unit, precision, goal, and `metrics`
+ *                      when it re-wrote their targets out of base units),
+ *                      which the draft and its baseline both follow
  */
 export function useTrackerSettings(tracker, { entryCount = 0, checkins = [] } = {}) {
   const uri = tracker?.uri || null
@@ -66,7 +138,9 @@ export function useTrackerSettings(tracker, { entryCount = 0, checkins = [] } = 
   const [folderPick, setFolderPick] = useState(null) // null: as stored
   const [newFolder, setNewFolder] = useState('')
   const [saving, setSaving] = useState(false)
-  const { folders: allFolders } = useTrackers()
+  const { folders: allFolders, folderParts, entriesByTracker } = useTrackers()
+  const spaces = useSpaces()
+  const { online } = useSync()
   const openedFor = useRef(tracker ? uri : null)
   // The stored tracker the form was last loaded from, and the goal form's mount.
   const loadedFrom = useRef(tracker || null)
@@ -107,17 +181,41 @@ export function useTrackerSettings(tracker, { entryCount = 0, checkins = [] } = 
 
   const locks = useMemo(() => locksFor(tracker, entryCount), [tracker, entryCount])
   const storedKeys = useMemo(() => new Set(((tracker?.value?.fields || tracker?.value?.roundFields) || []).map((f) => f.key)), [tracker])
+  // A workout's stored columns (D-28): one turned off and on again is its stored self.
+  const storedFields = tracker?.substrate === 'dataset' ? tracker.value?.fields || null : null
   const storedRollupKeys = useMemo(() => new Set((tracker?.value?.rollups || []).map((r) => r.key)), [tracker])
+  // A form's stored columns' own visibility (P8.3): key → 'public' | 'unlisted' | 'private'.
+  const storedVisibility = useMemo(() => {
+    if (tracker?.substrate !== 'dataset') return NO_VISIBILITY
+    return new Map((tracker.value?.fields || []).filter((f) => f?.key).map((f) => [f.key, ownFieldVisibility(f)]))
+  }, [tracker])
+  // A workout's routes as stored (P8.6: 'public', 'private' or null, off),
+  // and how many of its rows hold one, read over the joined rows (a private
+  // route is in its part), so Routes can say where the saved ones stay.
+  const storedRoutes = routesOf(tracker)
+  const rowsHere = uri ? entriesByTracker?.[uri] : null
+  const routedCount = useMemo(() => (storedRoutes && Array.isArray(rowsHere) ? rowsHere.filter((r) => routeOf(r)).length : 0), [storedRoutes, rowsHere])
   const stored = useMemo(() => checkinsWith(checkins, uri), [checkins, uri])
   const checkinIds = ids ?? stored
-  const folders = useMemo(() => (tracker ? folderChoices(allFolders, { tracker }) : []), [allFolders, tracker])
-  const storedFolders = useMemo(() => folders.filter((f) => (f.value?.members || []).includes(uri)).map((f) => f.uri), [folders, uri])
+  // Its areas (D-27): where a part goes is read each render (the space
+  // state can change under it), and the areas holding it are read through
+  // their parts, so one kept in the personal space shows its areas ticked.
+  const partSpace = privatePartSpace()
+  const spaceKind = areaSpaceKind(tracker?.space)
+  const partWritable = !!tracker && canJoinArea(tracker, { partSpace })
+  const folders = useMemo(() => (tracker ? folderChoices(allFolders, { tracker, partSpace }) : []), [allFolders, tracker, partSpace])
+  const storedFolders = useMemo(() => {
+    const holding = new Set(areasWith(uri, allFolders, folderParts).map((f) => f.uri))
+    return folders.filter((f) => holding.has(f.uri)).map((f) => f.uri)
+  }, [folders, allFolders, folderParts, uri])
   const folderIds = folderPick ?? storedFolders
   const newFolderName = clampText(String(newFolder || '').trim(), 100, 200).trim()
 
   const patch = useCallback((p) => setDraft((d) => ({ ...d, ...p })), [])
   const patchConfig = useCallback((p) => setDraft((d) => ({ ...d, config: { ...d.config, ...p } })), [])
   const setGoal = useCallback((goal) => setDraft((d) => ({ ...d, goal: goal || null })), [])
+  // Metrics ride the settings patch (buildFields writes them), not a setter of their own.
+  const setMetrics = useCallback((m) => setDraft((d) => ({ ...d, metrics: typeof m === 'function' ? m(d.metrics || []) : m })), [])
   // The goal form reads a goal back in its own words as it mounts (a default
   // scope, an explicit direction). For the stored goal, untouched, that read
   // is the baseline, not an edit; after a change of kind it is an edit.
@@ -130,9 +228,15 @@ export function useTrackerSettings(tracker, { entryCount = 0, checkins = [] } = 
     setDraft((cur) => ({ ...cur, goal: goal || null }))
   }, [])
 
+  // A column's Who can see it reads the tracker's visibility as edited, its
+  // space, and whether A private space can be offered here (spaces work).
+  const draftVisibility = draft?.visibility
+  const inSpace = !!tracker?.space
+  const privateOffered = !!spaces.supported
+  const privacy = useMemo(() => ({ visibility: draftVisibility, inSpace, privateOffered }), [draftVisibility, inSpace, privateOffered])
   const form = useMemo(
-    () => ({ draft, setDraft, patch, patchConfig, locks, mode: 'settings', storedKeys, storedRollupKeys }),
-    [draft, patch, patchConfig, locks, storedKeys, storedRollupKeys],
+    () => ({ draft, setDraft, patch, patchConfig, locks, mode: 'settings', storedKeys, storedRollupKeys, storedVisibility, storedFields, privacy, storedRoutes, routedCount }),
+    [draft, patch, patchConfig, locks, storedKeys, storedRollupKeys, storedVisibility, storedFields, privacy, storedRoutes, routedCount],
   )
 
   const changes = useMemo(() => {
@@ -164,7 +268,7 @@ export function useTrackerSettings(tracker, { entryCount = 0, checkins = [] } = 
   }, [tracker, uri, clean, saving, load])
 
   const blocker = useMemo(() => (draft ? settingsBlocker(draft, { storedKeys }) : ''), [draft, storedKeys])
-  const removed = useMemo(() => (tracker && draft ? removedParts(tracker, draft) : { columns: [], totals: [] }), [tracker, draft])
+  const removed = useMemo(() => (tracker && draft ? removedParts(tracker, draft) : { columns: [], totals: [], metrics: [] }), [tracker, draft])
 
   const save = useCallback(async () => {
     if (!changes?.any || saving || !uri) return false
@@ -183,6 +287,12 @@ export function useTrackerSettings(tracker, { entryCount = 0, checkins = [] } = 
       if (changes.engChanged) p.engagement = engagementToSave(draft.engagement)
       if (changes.shareChanged) p.share = share.enabled ? share : { ...share, enabled: false }
       if (changes.stepsChanged) p.milestones = mergeMilestones(cur.value?.milestones, draft.config?.milestones)
+      // A column made private (P8.3) needs your private space first, made on demand.
+      const wasPrivate = new Set((cur.value?.fields || []).filter((f) => ownFieldVisibility(f) === 'private').map((f) => f.key))
+      const newlyPrivate = !cur.space && Array.isArray(p.fields) && p.fields.some((f) => f?.visibility === 'private' && !wasPrivate.has(f.key))
+      // So does a workout's routes moved there (P8.6), before any is written.
+      const routesNewlyPrivate = !cur.space && p.routes?.visibility === 'private' && routesOf(cur) !== 'private'
+      if (!(await readyPrivateSpace(newlyPrivate || routesNewlyPrivate, { online }))) return false
       if (Object.keys(p).length) await updateTracker(cur, p)
       for (const id of changes.toggles) await toggleCheckinTracker(id, uri)
       for (const f of changes.folderToggles) {
@@ -197,7 +307,7 @@ export function useTrackerSettings(tracker, { entryCount = 0, checkins = [] } = 
     } finally {
       setSaving(false)
     }
-  }, [changes, saving, uri, draft, tracker, share, load, blocker, folders, newFolderName])
+  }, [changes, saving, uri, draft, tracker, share, load, blocker, folders, newFolderName, online])
 
   const reset = useCallback(() => {
     const t = trackerByUri(uri) || tracker
@@ -209,26 +319,43 @@ export function useTrackerSettings(tracker, { entryCount = 0, checkins = [] } = 
   // anything else being edited.
   // Connecting from here can also set how it is counted (`fields`: the
   // input method, unit and precision written with it), which the form
-  // follows the same way.
+  // follows the same way. One that logs itself measures nothing (its
+  // figures are in the source's own units, D-24), and when connecting it
+  // re-wrote the goal (a measured one's target, out of the base unit), the
+  // goal form starts over on the goal written. Its metrics follow the same
+  // way when connecting re-wrote their targets (`fields.metrics`).
   const adoptConnection = useCallback((connection, fields = null) => {
     const c = connection && typeof connection === 'object' && connection.collection ? connection : null
+    const goal = fields && 'goal' in fields ? fields.goal || null : undefined
+    const metrics = Array.isArray(fields?.metrics) ? fields.metrics : undefined
     const follow = (d) => {
       if (!d) return d
       const next = { ...d, connection: c }
+      const config = { ...(d.config || {}) }
+      if (c) {
+        delete config.dimension
+        delete config.unitPick
+      }
       if (fields) {
         if (fields.inputMethod) next.inputMethod = fields.inputMethod
-        const config = { ...(d.config || {}) }
         if ('unit' in fields) {
           if (fields.unit) config.unit = fields.unit
           else delete config.unit
         }
         if (fields.scale != null) config.scale = fields.scale
-        next.config = config
       }
+      next.config = config
+      if (goal !== undefined) next.goal = goal
+      if (metrics !== undefined) next.metrics = metrics.filter((m) => m && typeof m === 'object').map((m) => ({ ...m, ...(m.goal ? { goal: { ...m.goal } } : {}) }))
       return next
     }
     setInitial(follow)
     setDraft(follow)
+    if (goal !== undefined) {
+      setGoalBase(goal)
+      pristineGoal.current = goal
+      setGoalKey((k) => k + 1)
+    }
   }, [])
   const clearConnection = useCallback(() => adoptConnection(null), [adoptConnection])
 
@@ -239,6 +366,8 @@ export function useTrackerSettings(tracker, { entryCount = 0, checkins = [] } = 
     goal: draft?.goal || null,
     setGoal,
     normalizeGoal,
+    metrics: draft?.metrics || NO_METRICS,
+    setMetrics,
     checkinIds,
     setCheckinIds: setIds,
     folders,
@@ -246,6 +375,8 @@ export function useTrackerSettings(tracker, { entryCount = 0, checkins = [] } = 
     setFolderIds: setFolderPick,
     newFolder,
     setNewFolder,
+    spaceKind,
+    partWritable,
     share,
     setShare,
     blocker,

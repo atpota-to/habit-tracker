@@ -53,6 +53,15 @@
             "ref": "#goal",
             "description": "optional objective; for a time tracker streak (log time on schedule), reach on summed or average daily duration (seconds, scale 0), or limit (cap per window) are meaningful. Absent = open tracker."
           },
+          "metrics": {
+            "type": "array",
+            "maxLength": 8,
+            "items": {
+              "type": "ref",
+              "ref": "#metric"
+            },
+            "description": "optional figures worked out from the sessions (#metric, decision D-26): the week's time, a category's time, the longest session, the number of sessions. Every figure is in seconds. Derived, never stored; each may carry a reach target. The tracker's own `goal` stays its main goal. Ordered as the owner arranged them; at most 8."
+          },
           "color": {
             "type": "string",
             "maxLength": 32,
@@ -236,6 +245,66 @@
           "minimum": 0,
           "maximum": 100,
           "description": "optional forgiving-streak target: percent of periods that must be met (e.g. 80 = 'hit 80% of days')"
+        }
+      }
+    },
+    "metric": {
+      "type": "object",
+      "description": "A figure worked out from the tracker's entries over a period (decision D-26): this week's distance, the longest run, a pace. Derived on every read and never stored. The tracker's own `goal` stays its main goal (the one check-ins, challenges and linked milestones read); a metric's goal is only a target on the metric's figure. Shared shape across number/time/dataset. Every figure is a record number: a measured tracker's or column's base unit, seconds for a time tracker and for a duration column whose unit is a time unit, else the record's own unit. `basis` is what each entry gives: value = the entry's value (a number tracker's figure for its day, a time session's seconds); field = the numeric dataset column named by `field`; rollup = the dataset total (#rollup) named by `field`; count = 1 per entry (days logged, sessions, rows); ratio = the total of column `field` over the total of column `over`, across the rows in the period that carry both (pace = time over distance, speed = distance over time), never a mean of per-row ratios. `choice` keeps only the entries whose `choice` is that word (a time tracker's category). `aggregation` folds the period's values and is ignored for count and ratio. `period` is today, the current Monday-start week, the current calendar month or year, or all time, in the reader's local days.",
+      "required": [
+        "key",
+        "label",
+        "basis",
+        "aggregation",
+        "period"
+      ],
+      "properties": {
+        "key": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "stable identifier, unique within the tracker; never changes when the label does"
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 640,
+          "maxGraphemes": 64,
+          "description": "the metric's name as its owner wrote it (e.g. 'This week's distance', 'Longest run')"
+        },
+        "basis": {
+          "type": "string",
+          "knownValues": ["value", "field", "rollup", "count", "ratio"],
+          "description": "what each entry gives (see the def's description); value and count on number and time, field, rollup, count and ratio on dataset"
+        },
+        "field": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "basis field: a #field key; basis rollup: a #rollup key; basis ratio: the numerator's #field key"
+        },
+        "over": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "basis ratio only: the denominator's #field key"
+        },
+        "choice": {
+          "type": "string",
+          "maxLength": 80,
+          "maxGraphemes": 40,
+          "description": "only the entries filed under this choice (a time tracker's category, one of its categories)"
+        },
+        "aggregation": {
+          "type": "string",
+          "knownValues": ["sum", "mean", "max", "min", "latest", "count"],
+          "description": "how the period's values fold into one: sum, mean, max, min, latest (the last by day, then by time), or count (how many entries carry a value). Ignored for basis count and ratio (writers put count and sum)."
+        },
+        "period": {
+          "type": "string",
+          "knownValues": ["day", "week", "month", "year", "all"],
+          "description": "the window: day = today, week = the current Monday-start week, month and year = the current calendar ones, all = every entry"
+        },
+        "goal": {
+          "type": "ref",
+          "ref": "#goal",
+          "description": "optional target on this metric's figure: only type reach, targetValue and direction (increase = at least, decrease = at most). targetValue is a scaled integer at the metric's own scale: the tracker's scale for value on a number tracker, the column's scale for field, 0 for count, rollup and anything in seconds (time, a duration column with a time unit), and 6 for ratio (record units over record units, so a pace is seconds per metre x 10^6 and a speed metres per second x 10^6)."
         }
       }
     },

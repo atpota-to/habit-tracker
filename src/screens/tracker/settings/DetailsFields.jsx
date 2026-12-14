@@ -1,12 +1,14 @@
 // A tracker's details: its name, the question a check-in asks, a
-// description, its emoji and its colour (D8, DD4; settings P4.5). Each piece
-// edits the shared draft through `form` (hooks/useCreateTracker.js or
-// hooks/useTrackerSettings.js): { draft, patch, patchConfig, setDraft, locks,
-// mode, surface }.
+// description, its emoji and its colour (D8, DD4; settings P4.5), and a
+// workout's sport in its settings (D-28; New tracker asks it in step 1).
+// Each piece edits the shared draft through `form` (hooks/useCreateTracker.js
+// or hooks/useTrackerSettings.js): { draft, patch, patchConfig, setDraft,
+// locks, mode, surface }.
 import { useId, useMemo } from 'react'
-import { Field, FieldLabel, PickGroup, Swatches, TextArea } from '../../../ui'
+import { Field, FieldLabel, PickGroup, Select, Swatches, TextArea } from '../../../ui'
 import { namePlaceholder } from '../../../utils/trackerDraft.js'
-import { kindOf, questionFor, shapeOf } from '../../../utils/trackerForm.js'
+import { kindOf, questionFor, setSport, shapeOf } from '../../../utils/trackerForm.js'
+import { SPORTS, getSport } from '../../../utils/workout.js'
 import { namePlaceholderFor } from '../../../utils/connectionForm.js'
 import { suggestEmojis } from '../../../utils/emojiSearch.js'
 import s from './Form.module.css'
@@ -14,6 +16,15 @@ import s from './Form.module.css'
 export const NAME_MAX = 100
 export const DESCRIPTION_MAX = 1000
 export const PROMPT_MAX = 120
+
+// The example a Name offers: what it counts from, a workout's template name
+// ("Running", "Swimming"), else the kind's.
+function nameExample(draft) {
+  const k = kindOf(draft)
+  if (k === 'auto') return namePlaceholderFor(draft.connection)
+  if (k === 'workout') return (getSport(draft.config?.sport) || SPORTS[0]).name
+  return namePlaceholder(draft.substrate, draft.inputMethod)
+}
 
 export function NameField({ form, autoFocus = false, inputRef }) {
   const { draft, patch } = form
@@ -23,12 +34,32 @@ export function NameField({ form, autoFocus = false, inputRef }) {
       label="Name"
       value={draft.name}
       maxLength={NAME_MAX}
-      placeholder={kindOf(draft) === 'auto' ? namePlaceholderFor(draft.connection) : namePlaceholder(draft.substrate, draft.inputMethod)}
+      placeholder={nameExample(draft)}
       autoComplete="off"
       autoFocus={autoFocus}
       onChange={(e) => patch({ name: e.target.value })}
     />
   )
+}
+
+const capFirst = (x) => (x ? x[0].toUpperCase() + x.slice(1) : x)
+
+/**
+ * A workout's sport (D-28, settings): it changes the words, the figure a row
+ * reads (a pace or a speed), what a cadence counts and the metrics' default
+ * words, never a stored figure (trackerForm.setSport). A sport another app
+ * wrote that this one doesn't know stays offered as it is.
+ */
+export function SportField({ form }) {
+  const { draft, setDraft, locks } = form
+  const stored = String(draft.config?.sport || '').trim()
+  const known = SPORTS.some((x) => x.id === stored)
+  const options = [
+    ...(!stored ? [{ value: '', label: 'Choose one', disabled: true }] : []),
+    ...(stored && !known ? [{ value: stored, label: capFirst(stored) }] : []),
+    ...SPORTS.map((x) => ({ value: x.id, label: x.label })),
+  ]
+  return <Select label="Sport" lead="Sport" look="outline" value={stored} options={options} onChange={(sport) => setDraft((d) => setSport(d, sport, { locks }))} />
 }
 
 export function PromptField({ form }) {

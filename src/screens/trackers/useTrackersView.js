@@ -1,6 +1,7 @@
-// The Trackers screens' shared state: how they group (`?group=folder`, D-13;
-// by check-in otherwise), what the search holds, and the query string the
-// List | Board switch carries so both views group the same way.
+// The Trackers screens' shared state: how they group (by area with
+// `?group=folder`, D-13, D-27; by check-in otherwise), what the search
+// holds, and the query string the List | Board switch carries so both views
+// group the same way.
 import { useCallback, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 

@@ -4,12 +4,22 @@
 // D1 and DD1 (Sunday 20:20), D1b (Monday 07:30 after a finished evening with
 // Garden log put off), and the states the artboards don't draw (nothing due,
 // a random moment waiting, a weekly count, no check-ins at all, done for the
-// day). Pure Node, no browser: `node scripts/check-home.mjs`.
+// day), and a measured Run and Weight in each viewer's units (P8.1, D-24,
+// D-25). A workout (P8.5, D-28) on Home and on the Trackers row and tile
+// (boardTiles.js, over trackerPage.js#workoutWeek): "27.5 km this week",
+// its goal's and its streak's words, its day's distance, "Done, 2 runs" in
+// the ledger. Pure Node, no browser: `node scripts/check-home.mjs`.
 import assert from 'node:assert/strict'
 import { buildFixture, PREVIEW_DID, CHECKIN_DEVICE_KEYS } from './preview/fixture.mjs'
 import * as H from '../src/utils/homeModel.js'
 import * as G from '../src/utils/trackerGlyph.js'
 import { fmtFor, rankRows } from '../src/utils/groups.js'
+import * as K from '../src/utils/kept.js'
+import * as U from '../src/utils/units.js'
+import { weekWindow } from '../src/utils/dates.js'
+import * as BT from '../src/utils/boardTiles.js'
+import * as W from '../src/utils/workout.js'
+import { figureSpec } from '../src/utils/trackerPage.js'
 
 let passed = 0
 let failed = 0
@@ -23,6 +33,7 @@ function check(name, fn) {
   }
 }
 const eq = (a, b, msg) => assert.deepEqual(a, b, msg)
+const ok = (v, msg) => assert.ok(v, msg)
 
 // The store slices Home reads, from a fixture built at `built` and read at `now`.
 function stateOf(variant, built, now) {
@@ -601,6 +612,134 @@ check('model is total on empty input', () => {
   eq(H.homeCheckins({ config: null, now: new Date('nope') }).hasCheckins, false)
 })
 
+/* ---- a measured amount in each viewer's units (P8.1) ---- */
+
+// The fixture's Run and Weight made measured (D-24): the record's unit and
+// scale become the dimension's base ones and every stored figure converts
+// with them (km at scale 1 → metres at scale 3, ×100000; kg at scale 1 →
+// grams at scale 1, ×1000). `patch` adds to a tracker's record.
+const MEASURE = { Run: { dimension: 'distance', factor: 1e5 }, Weight: { dimension: 'mass', factor: 1e3 } }
+function measuredState(st, patch = {}) {
+  const spec = (t) => MEASURE[t.value.name]
+  const trackers = st.trackers.map((t) => {
+    if (!spec(t)) return t
+    const g = t.value.goal
+    const goal = g?.targetValue != null ? { ...g, targetValue: g.targetValue * spec(t).factor } : g
+    return { ...t, value: { ...t.value, ...U.measureFields(spec(t).dimension, null, 'metric'), ...(goal ? { goal } : {}), ...(patch[t.value.name] || {}) } }
+  })
+  const entriesByTracker = { ...st.entriesByTracker }
+  for (const t of st.trackers) if (spec(t)) entriesByTracker[t.uri] = (st.entriesByTracker[t.uri] || []).map((e) => ({ ...e, value: { ...e.value, value: e.value.value * spec(t).factor } }))
+  return { ...st, trackers, entriesByTracker }
+}
+// Pin who reads (the Node default is this machine's region), then forget it.
+function asViewer(system, did, fn) {
+  U.setUnitsViewer({ system, did })
+  try {
+    fn()
+  } finally {
+    U.setUnitsViewer({ system: null, did: null })
+  }
+}
+
+check('a measured Run and Weight: So far today, the rows and the week in the viewer’s units', () => {
+  const read = (system) => {
+    let out
+    asViewer(system, PREVIEW_DID, () => {
+      const st = measuredState(stateOf('artboard', '2026-10-18T20:20', '2026-10-18T20:20'))
+      const t = (n) => st.trackers.find((x) => x.value.name === n)
+      const m = modelOf(st)
+      const ctx = { trackers: st.trackers, entriesByTracker: st.entriesByTracker }
+      const win = weekWindow(st.now, st.now)
+      out = {
+        day: H.dayWords(t('Weight'), st.entriesByTracker[t('Weight').uri], '2026-10-18').text,
+        soFar: m.soFar.find((x) => x.name === 'Weight').value,
+        run: [rowOf(m.ledger, 'Run').summary, rowOf(m.ledger, 'Run').cells.map((c) => c.text).filter(Boolean)],
+        weight: [rowOf(m.ledger, 'Weight').summary, rowOf(m.ledger, 'Weight').cells.map((c) => c.text).filter(Boolean).at(-1)],
+        cells: K.ledgerRows([t('Run')], st.entriesByTracker, { window: win, now: st.now })[0].cells.filter((c) => c.figure).map((c) => [c.figure, c.text]),
+        last: H.trackerSubtitle(t('Weight'), st.entriesByTracker[t('Weight').uri], new Date('2026-10-19T09:00'), ctx),
+        free: H.dayWords(t('Water'), st.entriesByTracker[t('Water').uri], '2026-10-18')?.text,
+      }
+    })
+    return out
+  }
+  const metric = read('metric')
+  eq(metric.day, '71.4 kg')
+  eq(metric.soFar, '71.4 kg · 07:05')
+  eq(metric.run, ['14.10 of 20 km', ['8.00', '6.10']], 'km at its two places')
+  eq(metric.weight, ['−0.4 kg', '71.4'])
+  eq(metric.cells, [['8.00', '8.00 km'], ['6.10', '6.10 km']], 'a cell’s figure and its words')
+  eq(metric.last, 'Last 71.4 kg yesterday')
+  const imperial = read('imperial')
+  eq(imperial.day, '157.4 lb')
+  eq(imperial.soFar, '157.4 lb · 07:05')
+  eq(imperial.run, ['8.76 of 12.43 mi', ['4.97', '3.79']])
+  eq(imperial.weight, ['−0.9 lb', '157.4'], 'the change its reader reads')
+  eq(imperial.cells, [['4.97', '4.97 mi'], ['3.79', '3.79 mi']])
+  eq(imperial.last, 'Last 157.4 lb yesterday')
+  eq(imperial.free, metric.free, 'a free-text unit never converts')
+})
+
+check('a measured week: "A new week", a daily target and no change', () => {
+  for (const [system, run, daily] of [
+    ['metric', '0 of 20 km · last week 20.00', '7 days at 70'],
+    ['imperial', '0 of 12.43 mi · last week 12.43', '7 days at 154.3'],
+  ]) {
+    asViewer(system, PREVIEW_DID, () => {
+      const d1b = measuredState(stateOf('evening:done', '2026-10-18T21:14', '2026-10-19T07:30'))
+      eq(H.newWeekReadings(d1b).map((x) => [x.name, x.value]), [['Run', run], ['Strength', '0 of 3 · last week 3']], `${system}: A new week`)
+      // 70 kg a day (a latest reading): the ledger drops the unit as for free text.
+      const st = measuredState(stateOf('artboard', '2026-10-18T20:20', '2026-10-18T20:20'), { Weight: { goal: { type: 'reach', aggregation: 'latest', targetValue: 700000, cadence: { frequency: 'daily' } } } })
+      eq(rowOf(modelOf(st).ledger, 'Weight').summary, daily, `${system}: a daily target`)
+      // A 20 g change prints as nothing at the unit's places.
+      const w = st.trackers.find((x) => x.value.name === 'Weight')
+      const two = [{ value: { date: '2026-10-17', value: 714000 } }, { value: { date: '2026-10-18', value: 714200 } }]
+      eq(K.weekSummary({ ...w, value: { ...w.value, goal: undefined } }, two, { window: weekWindow(st.now, st.now), now: st.now }), 'No change', `${system}: 20 g`)
+    })
+  }
+  // weekFigure strips the unit the summary printed, the reader's.
+  const st = measuredState(stateOf('artboard', '2026-10-18T20:20', '2026-10-18T20:20'), { Weight: { goal: { type: 'reach', aggregation: 'latest', targetValue: 700000, cadence: { frequency: 'daily' } } } })
+  const w = st.trackers.find((x) => x.value.name === 'Weight')
+  const win = weekWindow(st.now, st.now)
+  asViewer('imperial', PREVIEW_DID, () => {
+    eq(H.weekFigure(w, [], 'No days at 154.3 lb', win, st.now), '0 days at 154.3')
+    eq(H.weekFigure(w, [], 'No days at 70 kg', win, st.now), '0 days at 70 kg', 'another unit stays')
+  })
+})
+
+check('friends today: someone else’s measured run in your units, their pin as its counterpart', () => {
+  const now = new Date('2026-10-18T20:20')
+  const MIRA = 'did:plc:mirafriend'
+  const item = (extra = {}) => ({
+    actorDid: MIRA,
+    actorName: 'Mira',
+    createdAt: '2026-10-18T18:00',
+    trackerUri: `at://${MIRA}/to.atpota.tracker.number/run`,
+    name: 'Run',
+    substrate: 'number',
+    inputMethod: 'value',
+    value: 8400000, // 8.4 km: metres at scale 3
+    scale: 3,
+    unit: 'm',
+    dimension: 'distance',
+    ...extra,
+  })
+  const what = (extra) => H.friendsToday([item(extra)], now, PREVIEW_DID)[0].what
+  const free = { value: 84, scale: 1, unit: 'km', dimension: undefined }
+  asViewer('metric', PREVIEW_DID, () => {
+    eq(what(), 'Run 8.40 km')
+    eq(what({ unitOverride: 'yd' }), 'Run 8,400 m', 'yards read as metres on metric')
+    eq(what({ unitOverride: 'mi' }), 'Run 8.40 km', 'a mile pin reads as km')
+    eq(what(free), 'Run 8.4 km', 'free text as written')
+  })
+  asViewer('imperial', PREVIEW_DID, () => {
+    eq(what(), 'Run 5.22 mi')
+    eq(what({ unitOverride: 'yd' }), 'Run 9,186 yd')
+    eq(what(free), 'Run 8.4 km', 'free text never converts')
+  })
+  // Their own pin, read by them.
+  asViewer('metric', MIRA, () => eq(what({ unitOverride: 'yd' }), 'Run 9,186 yd', 'the owner reads the pin'))
+})
+
 /* ---- Let it go reaches the check-in route (D1b) ---- */
 
 const { resolveOccurrence } = await import('../src/utils/checkinFlow.js')
@@ -720,6 +859,197 @@ check('due soon: the sidebar’s chip and Home’s hero say the same inside the 
   eq(later.home.hero, null)
   eq(later.home.upcoming.headline, 'Next at 20:30')
   eq(H.dueSoon({ schedule: { kind: 'random', count: 2 } }, { state: 'upcoming', date: '2026-10-18', at: new Date('2026-10-18T20:30') }, new Date('2026-10-18T20:20')), false, 'a random moment never reads as due')
+})
+
+/* ---- a workout (P8.5, D-28) ---- */
+
+const WDID = PREVIEW_DID
+const NOW_W = new Date('2026-10-18T20:20')
+const workout = (sport, name, { keys = null, vis = {}, goal = null, visibility = 'public', rkey = sport } = {}) => ({
+  uri: `at://${WDID}/to.atpota.tracker.dataset/${rkey}`,
+  rkey,
+  substrate: 'dataset',
+  value: {
+    $type: 'to.atpota.tracker.dataset',
+    name,
+    inputMethod: 'form',
+    entryMode: 'workout',
+    sport,
+    visibility,
+    fields: W.workoutColumns(sport, keys).map((f) => (vis[f.key] ? { ...f, visibility: vis[f.key] } : f)),
+    metrics: W.defaultMetrics(sport),
+    ...(goal ? { goal } : {}),
+  },
+})
+let wseq = 0
+// One row: distance in km (stored as metres at scale 3), moving in seconds, at a local clock time.
+const wrow = (t, date, km, secs, { at = '07:40', hr = null } = {}) => {
+  const rkey = `3kwork${String(++wseq).padStart(7, '0')}`
+  const fields = []
+  if (km != null) fields.push({ key: 'distance', value: Math.round(km * 1e6) })
+  if (secs != null) fields.push({ key: 'moving', value: secs })
+  if (hr != null) fields.push({ key: 'hr', value: hr })
+  return { uri: `at://${WDID}/to.atpota.tracker.entry/${rkey}`, rkey, value: { $type: 'to.atpota.tracker.entry', tracker: t.uri, trackerKind: 'dataset', date, createdAt: `${date}T${at}:00`, fields } }
+}
+const RUN_W = workout('run', 'Running')
+// This week (Monday 12 to Sunday 18): Tuesday, Thursday and Saturday, 27.5 km; last week one 5 km.
+const runWeek = (t = RUN_W) => [
+  wrow(t, '2026-10-07', 5, 1600),
+  wrow(t, '2026-10-13', 10.2, 3130),
+  wrow(t, '2026-10-15', 7.1, 2220),
+  wrow(t, '2026-10-17', 10.2, 3130),
+]
+const WEEKLY_40 = { type: 'reach', basis: 'field', key: 'distance', aggregation: 'sum', direction: 'increase', period: 'week', scope: 'current', targetValue: 40000000 }
+const WEEKLY_3 = { type: 'streak', cadence: { frequency: 'weekly', timesPerPeriod: 3 } }
+
+check('workout row: the week as its page reads it (boardTiles#rowReading over trackerPage#workoutWeek)', () => {
+  asViewer('metric', WDID, () => {
+    eq(BT.rowReading(RUN_W, runWeek(), { now: NOW_W }), '27.5 km this week')
+    const reach = workout('run', 'Running', { goal: WEEKLY_40 })
+    eq(BT.rowReading(reach, runWeek(reach).slice(0, 3), { now: NOW_W }), '17.3 of 40 km this week', 'a weekly distance reach')
+    const streak = workout('run', 'Running', { goal: WEEKLY_3 })
+    eq(BT.rowReading(streak, runWeek(streak).slice(0, 3), { now: NOW_W }), '2 of 3 runs this week', 'a weekly streak counts its rows')
+    const off = workout('run', 'Running', { keys: ['moving', 'hr'] })
+    eq(BT.rowReading(off, runWeek(off), { now: NOW_W }), '3 runs this week', 'distance off: the count')
+    eq(BT.rowReading(RUN_W, [], { now: NOW_W }), 'No runs yet', 'never logged')
+    eq(BT.rowReading(workout('ride', 'Cycling'), [], { now: NOW_W }), 'No rides yet', 'in its sport’s nouns')
+    const held = workout('run', 'Running', { vis: { distance: 'private' } })
+    eq(BT.rowReading(held, runWeek(held), { now: NOW_W, ctx: { partsState: { read: false, reachable: true } } }), '', 'a private distance not read yet: no figure, never 0')
+    eq(BT.rowReading(held, runWeek(held), { now: NOW_W, ctx: { partsState: { read: true, reachable: true } } }), '27.5 km this week', 'read: the figure')
+    const unlisted = workout('run', 'Running', { visibility: 'unlisted' })
+    eq(BT.rowReading(unlisted, runWeek(unlisted), { now: NOW_W }), '27.5 km this week · off your profile')
+  })
+  asViewer('imperial', WDID, () => eq(BT.rowReading(RUN_W, runWeek(), { now: NOW_W }), '17.09 mi this week', 'in the reader’s units'))
+  const swim = workout('swim', 'Pool swims')
+  const swims = [wrow(swim, '2026-10-14', 1.5, 1680), wrow(swim, '2026-10-16', 1, 1150)]
+  asViewer('metric', WDID, () => eq(BT.rowReading(swim, swims, { now: NOW_W }), '2,500 m this week', 'a swim in metres'))
+  asViewer('imperial', WDID, () => eq(BT.rowReading(swim, swims, { now: NOW_W }), '2,734 yd this week', 'or yards'))
+})
+
+check('workout row: its figure is figureSpec "row", so the week’s distance line under it yields', () => {
+  asViewer('metric', WDID, () => {
+    const entries = runWeek()
+    eq(figureSpec(RUN_W, entries, { now: NOW_W, where: 'row' }), { basis: 'field', field: 'distance', aggregation: 'sum', period: 'week', choice: null })
+    const lines = BT.metricLines(RUN_W, entries, { now: NOW_W })
+    eq(lines.lines.map((l) => l.key), ['pace-this-month', 'longest-run', 'runs-this-week'], 'no "This week’s distance" line')
+    eq(lines.lines.map((l) => l.text), ['5:10 /km', '10.2 km', '3'], 'the month’s pace takes in last week’s run')
+    const off = workout('run', 'Running', { keys: ['moving', 'hr'] })
+    const offLines = BT.metricLines(off, runWeek(off), { now: NOW_W })
+    ok(!offLines || !offLines.lines.some((l) => l.key === 'runs-this-week'), 'distance off: the row is the count, so the count line yields')
+    // Under a weekly streak the row reads the count ("2 of 3 runs this week"),
+    // so the count line yields and the week's distance shows.
+    const streak = workout('run', 'Running', { goal: WEEKLY_3 })
+    const se = runWeek(streak).slice(0, 3)
+    eq(figureSpec(streak, se, { now: NOW_W, where: 'row' }), { basis: 'count', aggregation: 'count', period: 'week', choice: null }, 'a weekly streak: the row is the count')
+    const sl = BT.metricLines(streak, se, { now: NOW_W })
+    ok(sl && !sl.lines.some((l) => l.key === 'runs-this-week'), 'a weekly streak: no "Runs this week" line repeating the row')
+    ok(sl && sl.lines.some((l) => l.key === 'this-weeks-distance'), 'a weekly streak: the week’s distance line shows')
+  })
+})
+
+check('workout tile: the week’s distance over the last day’s rows, in the sport’s words', () => {
+  asViewer('metric', WDID, () => {
+    const entries = runWeek()
+    const m = BT.tileModel(RUN_W, entries, { now: NOW_W })
+    eq([m.kind, m.value, m.unit, m.meta], ['session', '27.5', 'km', '3 runs this week'])
+    eq(m.compact, { value: '27.5', unit: 'km this week', caption: 'Last run yesterday' })
+    eq(m.chart, { when: 'Yesterday', rows: ['10.2 km · 52:10 · 5:07 /km'] })
+    eq(m.summary, 'Running, 27.5 km this week, 3 runs. Last run yesterday: 10.2 km · 52:10 · 5:07 /km')
+    const last = BT.tileModel(RUN_W, entries, { now: NOW_W, weekOffset: -1 })
+    eq([last.value, last.unit, last.meta, last.compact.unit], ['5', 'km', '1 run last week', 'km last week'], 'last week, through workoutWeek')
+    eq(last.chart.rows, ['5 km · 26:40 · 5:20 /km'], 'its last run is last week’s')
+    ok(/^Last run /.test(last.compact.caption), last.compact.caption)
+    const reach = workout('run', 'Running', { goal: WEEKLY_40 })
+    const r = BT.tileModel(reach, runWeek(reach), { now: NOW_W })
+    eq([r.value, r.unit, r.compact.unit], ['27.5', 'of 40 km', 'of 40 km this week'])
+    const streak = workout('run', 'Running', { goal: WEEKLY_3 })
+    const st = BT.tileModel(streak, runWeek(streak).slice(0, 3), { now: NOW_W })
+    eq([st.value, st.meta, st.compact.value, st.compact.unit], ['', '2 of 3 runs this week', '2', 'of 3 runs this week'])
+    const held = workout('run', 'Running', { vis: { distance: 'private' } })
+    const h = BT.tileModel(held, runWeek(held), { now: NOW_W, ctx: { partsState: { read: false, reachable: true } } })
+    eq([h.value, h.meta, h.compact.value, h.compact.unit], ['', '3 runs this week', '3', 'runs this week'], 'held: the count, no distance')
+    const none = BT.tileModel(RUN_W, [], { now: NOW_W })
+    eq([none.kind, none.note, none.summary], ['text', 'No runs yet', 'Running, no runs yet'])
+  })
+  asViewer('imperial', WDID, () => {
+    const m = BT.tileModel(RUN_W, runWeek(), { now: NOW_W })
+    eq([m.value, m.unit, m.chart.rows], ['17.09', 'mi', ['6.34 mi · 52:10 · 8:14 /mi']])
+  })
+})
+
+check('workout on Home: its row, its day’s distance, So far today and A new week', () => {
+  asViewer('metric', WDID, () => {
+    const entries = runWeek()
+    eq(H.rowReading(RUN_W, entries, NOW_W, {}), '27.5 km this week', 'the Trackers row’s words')
+    eq(H.trackerSubtitle(RUN_W, entries, NOW_W, {}), '27.5 km this week')
+    eq(H.rowReading(RUN_W, [], NOW_W, {}), 'No runs yet')
+    eq(H.dayWords(RUN_W, entries, '2026-10-17'), { text: '10.2 km', clock: true }, 'the day’s distance')
+    eq(H.dayWords(RUN_W, [...entries, wrow(RUN_W, '2026-10-17', 5, 1500)], '2026-10-17'), { text: '15.2 km', clock: true }, 'two rows add up')
+    eq(H.dayWords(RUN_W, [wrow(RUN_W, '2026-10-17', null, 3130)], '2026-10-17').text, 'Done', 'no distance logged')
+    const off = workout('run', 'Running', { keys: ['moving'] })
+    eq(H.dayWords(off, runWeek(off), '2026-10-17').text, 'Done', 'distance off')
+    const held = workout('run', 'Running', { vis: { distance: 'private' } })
+    eq(H.dayWords(held, runWeek(held), '2026-10-17', { partsState: { read: false } }).text, 'Done', 'held: Done, never a figure short')
+    eq(H.dayWords(held, runWeek(held), '2026-10-17', { partsState: { read: true } }).text, '10.2 km')
+    const sat = new Date('2026-10-17T20:00')
+    eq(H.soFarToday({ trackers: [RUN_W], entriesByTracker: { [RUN_W.uri]: entries }, now: sat }).map((x) => x.value), ['10.2 km · 07:40'])
+    const reach = workout('run', 'Running', { goal: WEEKLY_40 })
+    const mon = new Date('2026-10-19T07:30')
+    eq(H.newWeekReadings({ trackers: [reach], entriesByTracker: { [reach.uri]: runWeek(reach) }, now: mon }).map((x) => x.value), ['0 of 40 km · last week 27.5'])
+    const streak = workout('run', 'Running', { goal: WEEKLY_3 })
+    const twoOnOne = [...runWeek(streak), wrow(streak, '2026-10-17', 3, 900, { at: '18:00' })]
+    eq(H.newWeekReadings({ trackers: [streak], entriesByTracker: { [streak.uri]: twoOnOne }, now: mon }).map((x) => x.value), ['0 of 3 · last week 4'], 'a weekly streak counts its rows')
+  })
+  asViewer('imperial', WDID, () => eq(H.dayWords(RUN_W, runWeek(), '2026-10-17').text, '6.34 mi'))
+})
+
+check('workout in the ledger: "Done, 2 runs" and the week in runs (kept.js)', () => {
+  asViewer('metric', WDID, () => {
+    const entries = [...runWeek(), wrow(RUN_W, '2026-10-15', 3, 900, { at: '18:00' })]
+    const win = weekWindow(NOW_W, NOW_W)
+    const [r] = K.ledgerRows([RUN_W], { [RUN_W.uri]: entries }, { window: win, now: NOW_W })
+    eq(r.cells.map((c) => c.text), ['', 'Done', '', 'Done, 2 runs', '', 'Done', ''])
+    eq(r.week, '4 runs', 'its rows in its sport’s nouns')
+    eq(K.weekSummary(RUN_W, runWeek().slice(0, 1), { window: win, now: NOW_W }), '', 'none this week: nothing')
+    const ride = workout('ride', 'Cycling')
+    eq(K.weekSummary(ride, [wrow(ride, '2026-10-14', 30, 4000)], { window: win, now: NOW_W }), '1 ride')
+    const count = workout('run', 'Running', { goal: { type: 'reach', basis: 'count', aggregation: 'count', cadence: { frequency: 'weekly' }, targetValue: 3 } })
+    eq(K.weekSummary(count, runWeek(count), { window: win, now: NOW_W }), '3 of 3', 'a count goal as a form’s')
+    const streak = workout('run', 'Running', { goal: WEEKLY_3 })
+    const two = [...runWeek(streak), wrow(streak, '2026-10-15', 3, 900, { at: '18:00' })]
+    const L = H.weekLedger({ trackers: [streak], entriesByTracker: { [streak.uri]: two }, now: NOW_W })
+    eq(rowOf(L, 'Running').summary, '4 of 3', 'a weekly streak counts its rows, as the row does')
+  })
+})
+
+check('a friend’s workout today: its public distance in your units', () => {
+  const MIRA = 'did:plc:mira'
+  const swimCols = W.workoutColumns('swim')
+  const item = (fields, schema = swimCols) => ({
+    id: 'at://did:plc:mira/to.atpota.tracker.entry/3kswim1',
+    uri: 'at://did:plc:mira/to.atpota.tracker.entry/3kswim1',
+    actorDid: MIRA,
+    actorName: 'Mira',
+    trackerUri: 'at://did:plc:mira/to.atpota.tracker.dataset/swim',
+    substrate: 'dataset',
+    inputMethod: 'form',
+    entryMode: 'workout',
+    sport: 'swim',
+    fieldSchema: schema,
+    fields,
+    name: 'Pool swims',
+    createdAt: '2026-10-18T08:00:00',
+  })
+  const one = [item([{ key: 'distance', value: 1500000 }, { key: 'moving', value: 1680 }])]
+  asViewer('metric', PREVIEW_DID, () => eq(H.friendsToday(one, NOW_W, PREVIEW_DID)[0].what, 'Pool swims 1,500 m'))
+  asViewer('imperial', PREVIEW_DID, () => eq(H.friendsToday(one, NOW_W, PREVIEW_DID)[0].what, 'Pool swims 1,640 yd'))
+  const priv = swimCols.map((f) => (f.key === 'distance' ? { ...f, visibility: 'unlisted' } : f))
+  asViewer('metric', PREVIEW_DID, () => eq(H.friendsToday([item([{ key: 'distance', value: 1500000 }], priv)], NOW_W, PREVIEW_DID)[0].what, 'Pool swims', 'a distance off their profile: the name only'))
+})
+
+check('the default fixture has no workout: Home reads exactly as before', () => {
+  const st = stateOf('artboard', '2026-10-18T14:00', '2026-10-18T20:20')
+  ok(st.trackers.every((t) => !W.isWorkout(t)), 'no workout, so no workout branch runs')
 })
 
 console.log(`check-home: ${passed} passed, ${failed} failed`)

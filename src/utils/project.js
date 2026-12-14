@@ -9,20 +9,57 @@
 // A linked step never carries `done`: its completion is the linked tracker's
 // goal, derived here and never stored. `linkedNote` and the span rule are
 // salvaged from the legacy `components/ProjectDetail.jsx`.
+//
+// Private fields (D-26, P8.3): a linked form's goal may read a column kept
+// in the owner's personal space. Until this session has read those parts
+// (or where they can't be read on this device) its rows hold only their
+// public values, and a goal worked out from them is a guess, never "done"
+// (architecture rule 9: values not read are never counted as none). Such a
+// step reads indeterminate with `held` ('loading' | 'unavailable'), through
+// `goalPartsHold`, the one rule every goal reader asks. Callers pass what
+// the store knows as `partsState` ({ read, reachable }: trackerStore
+// #getPartsState); without it the parts count as not read yet.
 
 import { deriveGoalStatus } from './goals.js'
+import { goalReadsPrivate, privatePartsHold } from './fieldPrivacy.js'
+
+/**
+ * Whether a tracker's goal must wait for its private parts (D-26, P8.3):
+ * null when it can be worked out from `entries` as they are (the goal reads
+ * no private column, nothing is logged, or the parts are read: whole this
+ * session, or joined into the rows as the snapshot's are); 'loading' while
+ * they may still be read; 'unavailable' where they can't be read on this
+ * device. A held goal is worked out from nothing (`deriveGoalStatus(tracker,
+ * null)`: indeterminate), never from the public values alone. `partsState`
+ * is `{ read, reachable }` (trackerStore#getPartsState); absent, the parts
+ * count as not read yet and reachable, so a caller that doesn't say waits
+ * rather than guesses.
+ *
+ * @param {object} tracker
+ * @param {Array} [entries]  the store's rows for it (joined with their parts)
+ * @param {{ read?: boolean, reachable?: boolean }} [partsState]
+ */
+export function goalPartsHold(tracker, entries, partsState = undefined) {
+  if (!Array.isArray(entries) || !entries.length) return null
+  if (!goalReadsPrivate(tracker)) return null
+  return privatePartsHold(tracker, entries, partsState || undefined)
+}
 
 /**
  * The project's steps, each with `{ done, linked, goalStatus, broken,
  * indeterminate }` resolved. A linked step is done when its tracker's goal is
  * met; broken when that tracker is missing or has no goal (with its data
- * loaded); indeterminate while the goal engine cannot tell yet.
+ * loaded); indeterminate while the goal engine cannot tell yet, and while
+ * its goal waits for private parts (`goalPartsHold`), when it also carries
+ * `held` ('loading' | 'unavailable'; absent otherwise).
  *
  * @param {object} project  a project tracker record
  * @param {Array} trackers  every tracker the linked steps may point at
  * @param {object} entriesByTracker  `{ [trackerUri]: Entry[] }`
+ * @param {Date} [now]
+ * @param {{ partsState?: { read?: boolean, reachable?: boolean } }} [opts]
  */
-export function resolveMilestones(project, trackers = [], entriesByTracker = {}, now = undefined) {
+export function resolveMilestones(project, trackers = [], entriesByTracker = {}, now = undefined, { partsState } = {}) {
   const ms = project?.value?.milestones || []
   // `now` (optional) is the moment a linked goal is judged at; absent, the goal engine's own clock.
   const opts = now ? { now } : undefined
@@ -34,11 +71,15 @@ export function resolveMilestones(project, trackers = [], entriesByTracker = {},
     if (!linkedTracker) {
       return { ...m, done: false, linked: true, goalStatus: null, broken: true, indeterminate: false }
     }
-    const goalStatus = deriveGoalStatus(linkedTracker, entriesByTracker?.[m.trackerUri], opts)
+    const entries = entriesByTracker?.[m.trackerUri]
+    const held = goalPartsHold(linkedTracker, entries, partsState)
+    const goalStatus = deriveGoalStatus(linkedTracker, held ? null : entries, opts)
     const indeterminate = !!goalStatus?.indeterminate
     const met = goalStatus?.met === true
     const broken = !indeterminate && goalStatus?.met == null
-    return { ...m, done: met, linked: true, goalStatus, broken, indeterminate }
+    const row = { ...m, done: met, linked: true, goalStatus, broken, indeterminate }
+    if (held) row.held = held
+    return row
   })
 }
 
@@ -87,28 +128,30 @@ export function missingLinkCtx(project, ctx, where = 'project') {
 
 /**
  * A project's steps counted `{ done, total }`, linked steps resolved through
- * `resolveMilestones` from `ctx = { trackers, entriesByTracker }`. Every
- * reader of a project's progress (the readings, the ledger, settings) counts
- * through here, so a head, a row and a "Project complete" agree. Without ctx
- * a linked step reads as not done, with a warning (`missingLinkCtx`).
+ * `resolveMilestones` from `ctx = { trackers, entriesByTracker, partsState? }`.
+ * Every reader of a project's progress (the readings, the ledger, settings)
+ * counts through here, so a head, a row and a "Project complete" agree.
+ * Without ctx a linked step reads as not done, with a warning
+ * (`missingLinkCtx`); a step whose goal waits for private parts is not done.
  *
  * @param {object} project
- * @param {{ trackers?: Array, entriesByTracker?: object }} ctx
+ * @param {{ trackers?: Array, entriesByTracker?: object, partsState?: object }} ctx
  * @param {string} [where]  the caller's name, for the warning
  */
 export function projectSteps(project, ctx, where = 'projectSteps') {
   missingLinkCtx(project, ctx, where)
-  const rows = resolveMilestones(project, ctx?.trackers || [], ctx?.entriesByTracker || {})
+  const rows = resolveMilestones(project, ctx?.trackers || [], ctx?.entriesByTracker || {}, undefined, { partsState: ctx?.partsState })
   return { done: rows.filter((m) => m.done).length, total: rows.length }
 }
 
 /**
  * Weighted completion `{ percent: 0..1, indeterminate, done, total }`. An
- * indeterminate step stays in the denominator and out of the numerator, and
- * makes the whole reading indeterminate (never a false 100%).
+ * indeterminate step (a held one too) stays in the denominator and out of
+ * the numerator, and makes the whole reading indeterminate (never a false
+ * 100%). `opts.partsState` as for `resolveMilestones`.
  */
-export function projectProgress(project, trackers = [], entriesByTracker = {}) {
-  const rows = resolveMilestones(project, trackers, entriesByTracker)
+export function projectProgress(project, trackers = [], entriesByTracker = {}, { partsState } = {}) {
+  const rows = resolveMilestones(project, trackers, entriesByTracker, undefined, { partsState })
   if (!rows.length) return { percent: 0, indeterminate: false, done: 0, total: 0 }
   let num = 0
   let den = 0
@@ -136,6 +179,8 @@ export function linkedNote(m, trackers = []) {
   if (!m?.linked) return ''
   const linked = (trackers || []).find((t) => t.uri === m.trackerUri)
   if (!linked) return 'Linked, but that tracker is gone'
+  // Its goal reads a column kept in your private space (goalPartsHold).
+  if (m.held === 'unavailable') return `Linked to ${linked.value?.name || 'a tracker'}, kept in your private space, which isn’t available here`
   if (m.indeterminate) return 'Linked, still loading'
   if (m.broken) return 'Linked, but that tracker has no goal'
   const label = m.goalStatus?.label

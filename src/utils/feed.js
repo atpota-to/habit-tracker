@@ -34,6 +34,11 @@ export function buildFeed(trackers, entriesByTracker) {
         images: ev.images || [],
         scale: t.value?.scale || 0,
         unit: t.value?.unit || '',
+        // A measured tracker's figures convert for each reader (D-24, D-25):
+        // the item carries what utils/figureHelpers.js#itemTracker reads. A
+        // connected tracker never measures (utils/units.js#measureOf).
+        ...(t.value?.dimension && !t.value.connection ? { dimension: t.value.dimension } : {}),
+        ...(t.value?.unitOverride && !t.value.connection ? { unitOverride: t.value.unitOverride } : {}),
       })
     }
   }

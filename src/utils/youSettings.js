@@ -12,6 +12,7 @@ import { ENGAGEMENT_OPTIONS, engagementLabel } from './engagement.js'
 import { BADGES, TITLES, XP } from './leveling.js'
 import { levelWords } from './levelText.js'
 import { VISIBILITY } from './trackerForm.js'
+import { SYSTEM_WORDS, systemFromPreference } from './units.js'
 
 const pad = (n) => String(n).padStart(2, '0')
 const validDate = (d) => d instanceof Date && !Number.isNaN(d.getTime())
@@ -125,6 +126,20 @@ export function themeChoices() {
     { value: 'system', title: 'System', description: 'Follows this device’s light or dark setting.' },
     { value: 'light', title: 'Light', description: 'Always light.' },
     { value: 'dark', title: 'Dark', description: 'Always dark.' },
+  ]
+}
+
+/**
+ * Units (D-24): Metric or Imperial, synced (preferences.units). Until the
+ * account chooses, the device's region decides, and that is what shows
+ * selected; nothing is written until a choice is made.
+ */
+export const unitsOf = (preferences) => systemFromPreference(preferences?.units)
+export const unitsWord = (system) => SYSTEM_WORDS[system] || SYSTEM_WORDS.metric
+export function unitsChoices() {
+  return [
+    { value: 'metric', title: 'Metric', description: 'km, kg, °C' },
+    { value: 'imperial', title: 'Imperial', description: 'mi, lb, °F' },
   ]
 }
 
@@ -386,7 +401,8 @@ const SOURCE_NOUNS = {
   activeDay: ['active day', 'active days'],
   milestone: ['step finished', 'steps finished'],
   tracker: ['tracker', 'trackers'],
-  folder: ['folder', 'folders'],
+  folder: ['area', 'areas'],
+  groupFolder: ['group named', 'groups named'],
   challengeCreated: ['challenge started', 'challenges started'],
   challengeJoined: ['challenge joined', 'challenges joined'],
   follow: ['person followed', 'people followed'],
@@ -399,7 +415,8 @@ const SOURCE_TITLES = {
   activeDay: 'Showing up',
   milestone: 'Projects',
   tracker: 'Trackers',
-  folder: 'Folders',
+  folder: 'Areas',
+  groupFolder: 'Groups you named',
   challengeCreated: 'Challenges you started',
   challengeJoined: 'Challenges you joined',
   follow: 'Following',
@@ -416,7 +433,8 @@ export function xpRows(sources = []) {
     .filter((r) => r && r.count > 0)
     .map((r) => {
       const [one, many] = SOURCE_NOUNS[r.key] || ['time', 'times']
-      const each = XP[r.key]
+      // A source whose key isn't in XP (groupFolder) carries its own weight.
+      const each = XP[r.key] ?? r.each
       return {
         key: r.key,
         title: SOURCE_TITLES[r.key] || r.label || 'Other',
@@ -532,7 +550,7 @@ export function blockedAccountWords(did, p) {
 
 /** What "Your data" saves, in plain words (exportData.js#exportDocument holds exactly these). */
 export const YOUR_DATA_WORDS =
-  'Your trackers and entries, check-ins, folders, challenges, boards, follows, likes, blocks, profile and settings as one file, saved to this device. Your replies aren’t in it yet. Your account keeps it all; this is a copy.'
+  'Your trackers and entries, check-ins, areas, challenges, boards, follows, likes, blocks, profile and settings as one file, saved to this device. Your replies aren’t in it yet. Your account keeps it all; this is a copy.'
 
 /** What "Agent access" hands over (utils/agentInstructions.js), in plain words. */
 export const AGENT_ACCESS_WORDS = 'Instructions for an AI agent, like Claude, to read your trackers and log to them in your own account. The app isn’t in between.'

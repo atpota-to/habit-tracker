@@ -17,10 +17,33 @@
 // This mirrors the app's own MCP server, whose tools are `log` (number, by
 // inputMethod), `log_session` (time session append), `log_note` (list append),
 // and `log_row` (dataset row append).
+//
+// Units (D-24): a measured tracker or column stores its dimension's base unit
+// at a fixed scale, whatever unit its owner reads it in, which is what the MCP
+// server enforces (mcp/src/units.js). Every unit, factor and scale printed
+// here comes from utils/units.js, the source of truth; nothing is a hand table.
+//
+// Private columns (D-26, P8.3): a form column whose `visibility` is `private`
+// keeps its values in my personal space, a record apart from the public
+// entry, which the recipe here never writes (what an agent logs is public).
+// So the doc tells the agent to leave such a column out, as the MCP server
+// refuses one (mcp/src/privacy.js). It never prints the personal space's URI,
+// a part's URI or the part's collection. An `unlisted` column is written as
+// usual: its values are in the public entry. Every line about it is gated, so
+// an account with no private column gets the document it always did.
+//
+// Workouts (D-28, P8.5): a workout is a dataset with `entryMode` workout and
+// a `sport`, its columns the known workout fields. Its row in the table names
+// both and says `moving` is whole seconds; nothing else in the document
+// changes, so an account without a workout gets the document it always did.
 
 import { NS, TRACKER_COLLECTIONS } from '../services/trackerService.js'
 import { substrateOf, inputMethodOf } from '../constants/kinds.js'
 import { isSpaceUri } from './spaceUri.js'
+import { DIMENSIONS, DIMENSION_ORDER, UNITS, displayToStored, measureOfSpec, unitWords } from './units.js'
+import { figureUnit, measureFor } from './figures.js'
+import { privateFieldKeys } from './fieldPrivacy.js'
+import { isWorkout, storedSportOf } from './workout.js'
 
 // Substrates that keep `entry` records: `number` (one per day, deterministic
 // rkey upsert), `time` (many clock sessions per day, TID rkey), `list` (many
@@ -49,6 +72,172 @@ export function spaceTrackersLeftOut(trackers = []) {
   return (trackers || []).filter((t) => loggable(t) && inSpace(t))
 }
 
+// ---- units (D-24) ----------------------------------------------------------
+// A figure with no float noise: 1609.344, 0.277777777778.
+const fig = (n) => String(Number(Number(n).toPrecision(12)))
+// "metres (`m`)", or the id alone where it has no words ("`m/s`").
+function baseWords(dim) {
+  const w = unitWords(dim.base)
+  return w && w !== dim.base ? `${w} (\`${dim.base}\`)` : `\`${dim.base}\``
+}
+// One unit to its base: "1 mi = 1609.344 m", or temperature's affine
+// "°C = (°F − 32) ÷ 1.8".
+function toBaseWords(unitId, base) {
+  const u = UNITS[unitId]
+  const zero = u.fromBase(0)
+  if (Math.abs(u.toBase(0)) > 1e-9) return `${base} = (${unitId} − ${fig(zero)}) ÷ ${fig(u.fromBase(1) - zero)}`
+  return `1 ${unitId} = ${fig(u.toBase(1))} ${base}`
+}
+// Every unit a dimension accepts, other than its base, to the base.
+const conversions = (dim) => dim.units.filter((u) => u !== dim.base).map((u) => toBaseWords(u, dim.base))
+// "2.5 mi → 4023360": an example in the unit the owner reads it in.
+function example(measure, unit) {
+  return `2.5 ${unit} → ${displayToStored(2.5, measure, { unit })}`
+}
+
+// What a measured number tracker stores, in one table cell.
+function measuredGuidance(t, m) {
+  const dim = DIMENSIONS[m.dimension]
+  const reading = figureUnit(t, { owner: true })
+  const pin = m.override ? ` \`unitOverride\` (${m.override}) is only how I read it, never what is stored.` : ''
+  return (
+    `measures ${dim.label.toLowerCase()}: \`value\` = round(${dim.base} × ${10 ** dim.scale}), ${baseWords(dim)} at scale ${dim.scale}, whatever unit I say it in. ` +
+    `Convert first: ${conversions(dim).join(', ')} (e.g. ${example(m, reading)}).${pin} ` +
+    'If a figure comes without a unit, ask which'
+  )
+}
+
+// A dataset's measured columns, named: "`weight` measures weight: grams (`g`) at scale 1, e.g. 2.5 kg → 25000".
+function measuredColumns(t) {
+  return (t.value?.fields || [])
+    .filter((f) => f && f.key && measureFor(t, { field: f.key }))
+    .map((f) => {
+      const m = measureFor(t, { field: f.key })
+      const dim = DIMENSIONS[m.dimension]
+      return `\`${f.key}\` measures ${dim.label.toLowerCase()}: ${baseWords(dim)} at scale ${dim.scale}, e.g. ${example(m, figureUnit(t, { field: f.key, owner: true }))}`
+    })
+}
+
+// The dataset section's note on measured columns, naming the account's own
+// first one ("On Strength, `weight` measures weight: …"). The section's
+// example row stays a free-text one, so an account with no measured column
+// reads exactly as before and nothing there claims a column measures.
+function measuredColumnNote(trackers) {
+  for (const t of loggableTrackers(trackers)) {
+    if (substrateOf(t) !== 'dataset') continue
+    const [col] = measuredColumns(t)
+    if (!col) continue
+    const name = String(t.value?.name || '').trim() || '(unnamed)'
+    return ` A \`number\` column with a \`dimension\` stores its
+  base unit instead (the example above has none). On ${name}, ${col}
+  (see Measured trackers and columns).`
+  }
+  return ''
+}
+
+// ---- private columns (D-26, P8.3) -----------------------------------------
+/** The keys of a form's private columns, in schema order ([] for any other tracker, or one in a space). */
+export function privateColumns(t) {
+  return [...privateFieldKeys(t)]
+}
+
+// "`hr`", "`hr` and `spo2`", "`a`, `b` and `c`".
+function keyList(keys) {
+  const k = keys.map((x) => `\`${x}\``)
+  return k.length <= 1 ? k.join('') : `${k.slice(0, -1).join(', ')} and ${k[k.length - 1]}`
+}
+
+// The table cell's clause for a form's private columns, or ''.
+function privateGuidance(t) {
+  const keys = privateColumns(t)
+  if (!keys.length) return ''
+  const one = keys.length === 1
+  return `; ${keyList(keys)} ${one ? 'is' : 'are'} private: leave ${one ? 'it' : 'them'} out (the app keeps ${one ? 'its' : 'their'} values in my private space)`
+}
+
+// The account's first form with a private column, and that column's key (or null).
+function firstPrivateColumn(trackers) {
+  for (const t of loggableTrackers(trackers)) {
+    if (substrateOf(t) !== 'dataset') continue
+    const [key] = privateColumns(t)
+    if (key) return { name: String(t.value?.name || '').trim() || '(unnamed)', key }
+  }
+  return null
+}
+
+// The dataset section's bullet on private columns, naming the account's
+// first one ("On Ride, `hr` is private."), or '' when it has none.
+function privateColumnNote(trackers) {
+  const first = firstPrivateColumn(trackers)
+  if (!first) return ''
+  return `
+- A column whose \`visibility\` is \`private\` keeps its values in my private
+  space, apart from the entry: **never write it into an entry** (entries are
+  public). Leave it out of \`fields\`. On ${first.name}, \`${first.key}\` is private.
+  An \`unlisted\` column is written as usual (its values are still public data).`
+}
+
+// Reading my data's bullet on private columns, or ''.
+function privateReadNote(trackers) {
+  const first = firstPrivateColumn(trackers)
+  if (!first) return ''
+  return `
+- **A private column** (one whose \`visibility\` is \`private\`, like
+  \`${first.key}\` on ${first.name}): its values aren't in \`value.fields\`. The app
+  keeps them in my private space, which these reads don't reach.`
+}
+
+// ---- workouts (D-28, P8.5) -------------------------------------------------
+// A sport id as the document may print it (another client's too), else null.
+const SPORT_ID_RE = /^[a-z][a-z0-9-]{0,31}$/
+
+// The table cell's clause for a workout, or '' for any other tracker: "; a
+// run workout (`entryMode` workout, `sport` run): `moving` is moving time in
+// whole seconds (scale 0)". The `moving` half only when it has that column
+// and it isn't private (privateGuidance names it then).
+function workoutGuidance(t) {
+  if (!isWorkout(t)) return ''
+  const stored = storedSportOf(t)
+  const sport = stored && SPORT_ID_RE.test(stored) ? stored : null
+  const what = sport ? `a ${sport} workout (\`entryMode\` workout, \`sport\` ${sport})` : 'a workout (`entryMode` workout)'
+  const moving = (t.value?.fields || []).find((f) => f && f.key === 'moving' && f.type === 'duration')
+  const said = moving && !privateColumns(t).includes('moving')
+  return `; ${what}${said ? ': `moving` is moving time in whole seconds (scale 0)' : ''}`
+}
+
+// The general paragraph: each dimension's base and scale, and every factor.
+function measuredSection() {
+  const groups = []
+  for (const id of DIMENSION_ORDER) {
+    const d = DIMENSIONS[id]
+    const g = groups.find((x) => x.base === d.base && x.scale === d.scale)
+    if (g) g.ids.push(id)
+    else groups.push({ base: d.base, scale: d.scale, ids: [id] })
+  }
+  const bases = groups.map((g) => `${g.ids.map((id) => `\`${id}\``).join(' and ')}: \`${g.base}\` at scale ${g.scale}`).join('; ')
+  const seen = new Set()
+  const factors = []
+  for (const id of DIMENSION_ORDER) {
+    const d = DIMENSIONS[id]
+    for (const u of d.units) {
+      if (u === d.base || seen.has(u)) continue
+      seen.add(u)
+      factors.push(toBaseWords(u, d.base))
+    }
+  }
+  const km = measureOfSpec({ dimension: 'distance' })
+  return `### Measured trackers and columns
+
+A number tracker with input \`value\`, or a dataset \`number\` column, can name
+a \`dimension\`. Its figures are then **always stored in that dimension's base
+unit at a fixed scale**, whatever unit I say them in, and the record's own
+\`unit\` and \`scale\` already hold that base: ${bases}. Convert a figure to the
+base first, then scale it (5 km is 5000 m → \`${displayToStored(5, km, { unit: 'km' })}\`): ${factors.join(', ')}.
+\`unitOverride\` is only the unit I read it in, never what is stored. If I give
+a figure without a unit, ask which.
+`
+}
+
 // One-line description of what to write for a tracker's entry, so the agent
 // knows what integer (or payload) to send. Branches on substrate, then — for
 // the `number` substrate — on the input method that flavors it.
@@ -65,7 +254,8 @@ function valueGuidance(t) {
     return `append a page (TID rkey); \`value\` is always \`1\` — the payload is \`note\`${choice ? ' / `choice`' : ' (+ optional `title`)'} (+ up to 4 images); see the list section`
   }
   if (substrate === 'dataset') {
-    return 'append a row (TID rkey); **omit `value`** — the data goes in `fields[]`; see the dataset section'
+    const measured = measuredColumns(t)
+    return `append a row (TID rkey); **omit \`value\`** — the data goes in \`fields[]\`; see the dataset section${measured.length ? `; ${measured.join('; ')}` : ''}${privateGuidance(t)}${workoutGuidance(t)}`
   }
 
   // number substrate — flavored by inputMethod
@@ -82,7 +272,9 @@ function valueGuidance(t) {
     const hi = r.max ?? 5
     return `a plain integer from ${lo} to ${hi} (rating)`
   }
-  // value → scaled integer
+  // value → scaled integer; a measured one in its dimension's base unit (D-24)
+  const m = measureFor(t)
+  if (m) return measuredGuidance(t, m)
   const scale = v.scale || 0
   const unit = v.unit ? ` ${v.unit}` : ''
   const factor = 10 ** scale
@@ -108,6 +300,9 @@ export function buildAgentInstructions(ctx = {}) {
   const did = ctx.did || 'did:plc:...'
   const pds = ctx.pdsEndpoint || null
   const rows = trackerRows(ctx.trackers || [])
+  const measuredNote = measuredColumnNote(ctx.trackers || [])
+  const privateNote = privateColumnNote(ctx.trackers || [])
+  const privateRead = privateReadNote(ctx.trackers || [])
   const entryCollection = TRACKER_COLLECTIONS.entry
 
   const pdsLine = pds
@@ -355,14 +550,15 @@ matching that column's \`type\` on the tracker record (\`fields[]\`):
 
 - \`number\` / \`duration\` / \`rating\` / \`toggle\` columns → \`value\` (a scaled
   integer: \`round(real × 10^scale)\` using **that field's own \`scale\`**;
-  toggle is 1/0).
+  toggle is 1/0).${measuredNote}
 - \`text\` columns → \`text\`.
-- \`choice\` columns → \`choice\` (one of the field's \`vocabulary\`).
+- \`choice\` columns → \`choice\` (one of the field's \`vocabulary\`).${privateNote}
 
 Read the tracker record's \`fields\` first to learn each column's \`key\`, \`type\`,
 \`scale\`, and \`vocabulary\`. Editing/deleting a row = \`putRecord\`/\`deleteRecord\`
 on its existing rkey (never the day rkey).
 
+${measuredSection()}
 ## Reading my data
 
 - **List trackers:** \`listRecords\` the \`${TRACKER_COLLECTIONS.number}\`,
@@ -375,7 +571,7 @@ on its existing rkey (never the day rkey).
 - **A dataset row's data** is in \`value.fields\`; **a list page's text** is in
   \`value.note\`/\`value.title\`/\`value.choice\`; **a time session's** duration is
   \`value.value\` (whole seconds) with \`value.startedAt\`/\`value.endedAt\` and an
-  optional \`value.choice\` category.
+  optional \`value.choice\` category.${privateRead}
 
 ## Logging a datapoint
 

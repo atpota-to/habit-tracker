@@ -13,6 +13,8 @@ import { getProfiles } from './bskyService.js'
 import { loadLevels } from './levelingService.js'
 import { primeUserLevels } from '../hooks/useUserLevel.js'
 import { TRACKER_COLLECTIONS } from './trackerService.js'
+import { broadcastItemFields } from '../utils/feedItem.js'
+import { broadcastRoute } from '../utils/fieldPrivacy.js'
 
 const ENTRY_TABLE = 'trackerapp_entry_records'
 const TRACKER_TABLE = 'trackerapp_tracker_records'
@@ -232,7 +234,19 @@ export async function loadSupporterSet(dids = []) {
 
 // Turn raw entry rows into feed items: attach the parent tracker's name/icon/
 // unit/scale, the actor's profile (avatar/name), engagement counts, and the
-// actor's supporter badge.
+// actor's supporter badge. A form's row carries only its PUBLIC columns'
+// values (P8.3, D-26): an off-your-profile value is in the public entry but
+// never on a broadcast surface, and a column made private after rows were
+// written drops its old public values too (feedItem.js#broadcastItemFields
+// over the tracker's #field[], which the AppView's row carries whole,
+// visibility included). These items feed Friends, Activity, a profile's
+// Check-ins tab and its tiles (feedItem.js#entriesFromItems). A workout's
+// row carries `route` (its encoded polyline) only for a PUBLIC route, read
+// from the entry's record through fieldPrivacy.js#broadcastRoute (P8.6,
+// D-28): only while the tracker's routes are Public in effect and the route
+// says it was trimmed. The AppView's `route` column (sql/026) is the
+// polyline's SQL copy; no query here names it, so a feed read never fails
+// (42703) on an AppView where 026 isn't applied yet.
 async function enrichEntries(entries, viewerDid, excludeDids = new Set()) {
   // Defense in depth: the feed queries already exclude blocked authors, but drop
   // any that slipped through (e.g. a stale cursor page) before enriching.
@@ -297,7 +311,8 @@ async function enrichEntries(entries, viewerDid, excludeDids = new Set()) {
       substrate: e.tracker_kind || t.kind || 'number',
       inputMethod: t.input_method || null,
       fieldSchema: t.fields || null, // dataset field definitions (labels/scale)
-      fields: e.fields || e.record?.fields || null, // this row's dataset field values
+      // This row's dataset field values, its public columns' only (P8.3).
+      fields: broadcastItemFields(t.fields || tr.fields, e.fields || e.record?.fields) || null,
       name: t.name || 'a tracker',
       icon: t.icon || '',
       // The tracker's colour (its label id, utils/labels.js). The column is
@@ -306,6 +321,16 @@ async function enrichEntries(entries, viewerDid, excludeDids = new Set()) {
       color: t.color || tr.color || '',
       unit: t.unit || tr.unit || '',
       scale: t.scale || tr.scale || 0,
+      // A measured amount converts for each reader (D-24, D-25), read from the
+      // record: a select naming a column sql/025 adds would fail (42703) until
+      // it deploys, and every card would lose its tracker's name and colour.
+      // A connected tracker never measures (utils/units.js#measureOf).
+      ...(tr.dimension && !tr.connection ? { dimension: tr.dimension } : {}),
+      ...(tr.unitOverride && !tr.connection ? { unitOverride: tr.unitOverride } : {}),
+      // A workout's mode and sport (P8.5, D-28), off the record (no column
+      // of their own): its row reads as the sport's ("10.2 km · 52:10 · 5:07
+      // /km", a swim's metres or yards). Nothing for any other tracker.
+      ...(tr.entryMode === 'workout' ? { entryMode: 'workout', ...(tr.sport ? { sport: tr.sport } : {}) } : {}),
       goal: tr.goal || null, // a counter's daily target ("Water 8 of 8")
       rating: tr.rating || null, // the rating's own words
       date: e.entry_date,
@@ -324,8 +349,19 @@ async function enrichEntries(entries, viewerDid, excludeDids = new Set()) {
       likeCount: likeCount[e.uri] || 0,
       likedByMe: !!likedByMe[e.uri],
       commentCount: commentCount[e.uri] || 0,
+      // A public route only (P8.6): from the whole record (its `trimmed`
+      // with it), never a part, which no AppView row can hold.
+      ...routeOfRow(t, tr, e),
     }
   })
+}
+
+// `{ route: <polyline> }` for an entry row whose record carries a public
+// route its tracker still shows, else `{}`.
+function routeOfRow(t, tr, e) {
+  if (!t?.uri || !e?.record?.route) return {}
+  const r = broadcastRoute({ uri: t.uri, value: tr }, { value: e.record })
+  return r ? { route: r.polyline } : {}
 }
 
 // ---- follow graph ---------------------------------------------------------

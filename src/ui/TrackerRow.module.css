@@ -148,6 +148,63 @@
   }
 }
 
+/* A tracker's metrics under its row (D-26 B): small read-only lines, the
+   label and the target dim, the figure in ink, starting under the name. */
+.row[data-details] {
+  flex-wrap: wrap;
+}
+
+/* A pointer's tap on the lines opens the row (TrackerRow's openFromLines). */
+.row[data-details] .details {
+  cursor: pointer;
+}
+
+.details {
+  flex: 1 0 100%;
+  margin: -4px 0 2px;
+  /* The icon's 36px and the gap after it, so the lines start under the name. */
+  padding-left: calc(36px + var(--s-3));
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  overflow-wrap: anywhere;
+}
+
+.lineLabel,
+.lineTarget,
+.lineMore {
+  color: var(--dim);
+  font-weight: var(--fw-medium);
+}
+
+.lineFigure {
+  color: var(--ink-2);
+  font-weight: var(--fw-bold);
+  /* A figure keeps its unit ("57.50 km" never leaves "km" alone). */
+  white-space: nowrap;
+}
+
+/* A line too long for a narrow phone breaks before its target, never inside
+   it: "This week’s distance 57.50 km", then "· at least 60 km" whole on the
+   next line. The target (" · at least 60 km") is an atomic inline, which
+   every engine may break before, and its leading space falls away at the
+   start of its own line box, so the figure's after-space stands for it: drawn
+   when the two share a line, dropped at the end of a line when they don't. */
+.lineFigure::after {
+  content: ' ';
+  white-space: normal;
+  /* The target's weight, so the space is as wide as the one it stands for. */
+  font-weight: var(--fw-medium);
+}
+
+.lineTarget {
+  display: inline-block;
+  max-width: 100%;
+}
+
 /* Just done (ui/useJustDone.js): the button gives a small pop and the check
    draws in from the left, once, as the press lands; a row drawn already done
    never moves. Under reduced motion there is no pop and the check fades in. */

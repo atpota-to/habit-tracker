@@ -8,9 +8,21 @@
 //   heroModel(...)         the head: "This week · 14.1 of 20 km", the bar, the note
 //   monthModel(...)        the month as MonthGrid's props, with its total
 //   weekStats(...)         a number tracker's week in figures
+//   figureSpec(...)        the head's or the row's figure, as a metric would say it
+//   metricTiles(...)       a tracker's metrics as tiles (D-26 A, P8.2)
+//   metricYields(...)      what the page's own parts leave to a tile
+//   formBests(...)         a form's Best, less a column's row a tile prints
 //   historyItems(...)      every entry, newest first, as lines
+//   dayWords(key, now)     a day as History names it ("Today", "Thu 15", "Tue 29 Sep")
 //   mainAction(...)        the foot: the main action and the quick pick
 //   missingState(...)      why one of your records isn't in the store yet
+//   workoutWeek(...)       a workout's week: its distance, its count, its goal
+//                          (P8.5, D-28; the head, the list row, the board's
+//                          tile and Home all read it)
+//   workoutRowWords(...)   that week as its list row and Home's row say it
+//   workoutBestRows(...)   a workout's Best: the longest and the fastest
+//   noWorkoutsYet(t, es)   a workout with nothing logged: no metric tile or line
+//   latestRoute(...)       a workout's newest route, for its page's head (P8.6, D-28)
 //
 // The glyph and colour a tracker wears are utils/trackerGlyph.js's, as on
 // every other screen.
@@ -33,8 +45,14 @@ import { fmtReal, fmtShort, figureFor, weekNumberFigures } from './readings.js'
 import { countsRecords, hasConnection, knownSource, unitFor } from './connection.js'
 import { isSpaceUri } from './spaceUri.js'
 import { resolveMilestones, stepsInOrder } from './project.js'
-import { lastSession, namingField, fieldDisplay } from './dataset.js'
+import { bestByName, bestPerField, lastSession, namingField, fieldDisplay } from './dataset.js'
 import { liveMatchRkey, matchReading, matchWho } from './game.js'
+import { figureUnit, isMeasured, measuredFigure, measuredFigureStored, pickName, recordScale } from './figures.js'
+import { measuredChange } from './figureHelpers.js'
+import { PERIOD_WORDS, deriveMetric, deriveMetrics, metricsOf } from './trackerMetrics.js'
+import { PRIVATE_LOCK_WORDS, privateFieldKeys, privatePartsHold, routeIsPrivate, routeOf, stripForTemplate } from './fieldPrivacy.js'
+import { countWords, isWorkout, routeLabel, routesOf, rowFigure, rowReading as workoutRowReading, sportOf, workoutBests } from './workout.js'
+import { routeDayWords } from './dates.js'
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`
 const withUnit = (s, unit) => `${s}${unit ? ` ${unit}` : ''}`
@@ -112,6 +130,28 @@ export function inSpace(tracker) {
   return !!tracker?.space || isSpaceUri(tracker?.uri)
 }
 
+const joinNames = (xs) => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`)
+const HOLD_WHY = { loading: 'which hasn’t loaded yet', unavailable: 'which isn’t available here' }
+
+/**
+ * The line under History's head while a form's private values aren't in its
+ * rows (D-26, P8.3; `hold`, usePrivatePartsHold's 'loading' or
+ * 'unavailable'): "Heart rate is kept in your private space, which isn’t
+ * available here." ("Heart rate and Power are kept …"), by the private
+ * columns' names. null when nothing waits (no hold, an unknown one, or no
+ * named private column).
+ */
+export function privateHistoryNote(tracker, hold) {
+  const why = HOLD_WHY[hold]
+  if (!why) return null
+  const fields = Array.isArray(tracker?.value?.fields) ? tracker.value.fields : []
+  const names = privateFieldKeys(tracker)
+    .map((k) => String(fields.find((f) => f?.key === k)?.label || '').trim())
+    .filter(Boolean)
+  if (!names.length) return null
+  return `${joinNames(names)} ${names.length === 1 ? 'is' : 'are'} kept in your private space, ${why}.`
+}
+
 /**
  * The three visibility words (spec §7): `{ kind: 'public' | 'off-profile' |
  * 'space', word }`. New trackers start off your profile, so anything not
@@ -185,9 +225,30 @@ function bareCheckinName(name) {
  * `engagement` is their choice of who may reply, and a step linked to one of
  * their trackers (`trackerUri`) could never be ticked here, so it becomes a
  * plain step. copyTracker then drops timestamps, visibility and done.
+ *
+ * A form column's own `visibility` (P8.3, D-26) goes too, as the tracker's
+ * does (D-20): the copy's columns start at the copier's defaults (public
+ * within the copy's own visibility), so a copier without spaces never gets
+ * a column locked to a private space it can't write. Duplicating your own
+ * tracker (copyTracker) keeps it.
+ *
+ * A workout's `routes` (P8.6, D-28) goes as well: where the owner's routes
+ * go is their choice, so the copy starts with routes off until the copier
+ * turns them on. Duplicate keeps it.
  */
 export function foreignCopy(record) {
-  const { share: _share, engagement: _engagement, ...rest } = record || {}
+  // `unitOverride` is the owner's own pin (a swimmer's yards, D-25): the copy
+  // reads in the copier's system, so it goes, here and on every column.
+  // Duplicating your own tracker (copyTracker) keeps it.
+  const { share: _share, engagement: _engagement, unitOverride: _pin, routes: _routes, ...rest } = record || {}
+  if (Array.isArray(rest.fields) && rest.fields.some((f) => f && f.unitOverride != null)) {
+    rest.fields = rest.fields.map((f) => {
+      if (!f || f.unitOverride == null) return f
+      const { unitOverride: _fieldPin, ...field } = f
+      return field
+    })
+  }
+  if (Array.isArray(rest.fields)) rest.fields = stripForTemplate(rest.fields)
   if (Array.isArray(rest.milestones)) {
     rest.milestones = rest.milestones.map((m) => {
       const { trackerUri: _link, done: _done, doneAt: _doneAt, ...step } = m || {}
@@ -278,6 +339,180 @@ function lastDayWord(key, now) {
   return days < 7 ? weekdayName(key) : shortDate(key)
 }
 
+/* ==========================================================================
+   A workout's week (P8.5, D-28)
+   ========================================================================== */
+
+// What a workout's head reads, as a metric would say it (figureSpec): this
+// week's distance, and this week's count of rows.
+const WORKOUT_DISTANCE = Object.freeze({ basis: 'field', field: 'distance', aggregation: 'sum', period: 'week', choice: null })
+const WORKOUT_COUNT = Object.freeze({ basis: 'count', aggregation: 'count', period: 'week', choice: null })
+const DISTANCE_FIG = Object.freeze({ field: 'distance' })
+
+// The same moment `weeks` weeks away (the wall clock kept, so a DST change
+// never moves it a day).
+function weeksFrom(now, weeks) {
+  if (!weeks) return now
+  const d = new Date(now)
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate() + 7 * weeks, d.getHours(), d.getMinutes(), d.getSeconds())
+}
+
+const columnOf = (tracker, key) => (Array.isArray(tracker?.value?.fields) ? tracker.value.fields : []).find((f) => f && f.key === key) || null
+
+/**
+ * Is a workout column's figure waiting on its private parts (P8.3)? True
+ * when the column is private and fieldPrivacy#privatePartsHold holds (none
+ * read this session and no row carrying one, or they can't be read here):
+ * its values aren't in the rows yet, so no figure over it is printed
+ * (architecture rule 9: a part not read is never read as none).
+ */
+function heldColumn(tracker, entries, key, ctx) {
+  if (!privateFieldKeys(tracker).includes(key)) return false
+  return !!privatePartsHold(tracker, Array.isArray(entries) ? entries : [], ctx?.partsState)
+}
+
+/**
+ * A workout's week, the one reading its head (heroModel), its list row and
+ * board tile (boardTiles) and Home print, so their words never disagree;
+ * null for any tracker that isn't a workout (workout.js#isWorkout):
+ *
+ *   hasDistance  the distance column is on
+ *   held         distance is a private column whose values aren't read yet
+ *                (privatePartsHold): no distance figure is printed
+ *   distance     { value: '27.5', unit: 'km', text: '27.5 km' }, the week's
+ *                total in the viewer's units (a swim's or a row's metres or
+ *                yards), '0' for a week with none; null when the column is
+ *                off or held
+ *   count        the week's rows; countText its words ("3 runs")
+ *   goal         a weekly distance reach (basis field, key distance, sum,
+ *                this week): { current: '17.3', target: '40 km', progress
+ *                (0 to 1), left: '22.7 km' ('' once met), met }; else null
+ *                (and null while held)
+ *   streak       a weekly streak goal: { done: the week's rows, of: its
+ *                times a week }; else null
+ *   lastDate     the latest row's day key, any week; null for none
+ *
+ * `weekOffset` reads another week (-1 last week). `ctx.partsState` is the
+ * store's { read, reachable } (trackerStore#getPartsState).
+ */
+export function workoutWeek(tracker, entries = [], { now = new Date(), weekOffset = 0, ctx } = {}) {
+  if (!isWorkout(tracker)) return null
+  const sport = sportOf(tracker)
+  const at = weeksFrom(now, Number(weekOffset) || 0)
+  const list = Array.isArray(entries) ? entries : []
+  const week = inWeek(list, at)
+  const count = week.length
+  const hasDistance = !!columnOf(tracker, 'distance')
+  const held = hasDistance && heldColumn(tracker, list, 'distance', ctx)
+  let distance = null
+  if (hasDistance && !held) {
+    const d = deriveMetric(tracker, list, WORKOUT_DISTANCE, { now: at })
+    if (!d.broken) {
+      distance =
+        d.value != null
+          ? { value: d.figure, unit: d.unit, text: d.text }
+          : {
+              value: measuredFigure(tracker, 0, { ...DISTANCE_FIG, bare: true }) ?? '0',
+              unit: figureUnit(tracker, DISTANCE_FIG),
+              text: measuredFigure(tracker, 0, DISTANCE_FIG) ?? '0',
+            }
+    }
+  }
+  const g = goalOf(tracker)
+  let goal = null
+  if (distance && g?.type === 'reach' && g.basis === 'field' && g.key === 'distance' && g.aggregation === 'sum' && goalScopeOf(g) === 'week') {
+    const status = deriveGoalStatus(tracker, list, { now: at })
+    const current = Number(status?.current) || 0
+    const target = Number(status?.target)
+    if (Number.isFinite(target) && target > 0) {
+      const met = current >= target
+      goal = {
+        current: measuredFigure(tracker, current, { ...DISTANCE_FIG, bare: true }) ?? formatNum(current),
+        target: measuredFigure(tracker, target, { ...DISTANCE_FIG, trim: true }) ?? formatNum(target),
+        progress: Math.max(0, Math.min(1, current / target)),
+        left: met ? '' : measuredChange(tracker, current, target, DISTANCE_FIG)?.text ?? '',
+        met,
+      }
+    }
+  }
+  const streak =
+    g?.type === 'streak' && (g.cadence?.frequency || 'daily') === 'weekly' ? { done: count, of: Math.max(1, Math.floor(Number(g.cadence?.timesPerPeriod)) || 1) } : null
+  const lastDate = list.reduce((m, e) => (e?.value?.date && e.value.date > m ? e.value.date : m), '') || null
+  return { hasDistance, held, distance, count, countText: countWords(count, sport), goal, streak, lastDate }
+}
+
+/**
+ * A workout's week as its list row says it, the same reading its page's head
+ * prints (workoutWeek, above), so figureSpec 'row' (the week's
+ * distance, else its count) describes it: "27.5 km this week"; under a
+ * weekly distance reach "17.3 of 40 km this week"; under a weekly streak "2
+ * of 3 runs this week"; with the distance column off "3 runs this week";
+ * never logged "No runs yet"; '' while a private distance waits for its
+ * parts (never a 0 that reads as none, architecture rule 9). null for any
+ * tracker that isn't a workout. Home's rows (homeModel.js#rowReading) and
+ * the log sheet's picker read it too.
+ *
+ * @param {{ now?: Date, ctx?: object }} [opts]  `ctx.partsState` is the store's
+ */
+export function workoutRowWords(tracker, entries = [], { now = new Date(), ctx } = {}) {
+  const w = workoutWeek(tracker, entries || [], { now, ctx })
+  if (!w) return null
+  const sport = sportOf(tracker)
+  if (w.streak) return `${w.streak.done} of ${countWords(w.streak.of, sport)} this week`
+  if (w.held) return ''
+  if (w.goal) return `${w.goal.current} of ${w.goal.target} this week`
+  if (!w.lastDate) return `No ${sport.plural} yet`
+  if (w.distance) return `${w.distance.text} this week`
+  return `${w.countText} this week`
+}
+
+// heroModel's workout branch: the week's distance (or the goal's, or the
+// streak's count), the count or the last one in words under it.
+function workoutHero(tracker, entries, now, ctx) {
+  const w = workoutWeek(tracker, entries, { now, ctx })
+  const sport = sportOf(tracker)
+  const label = 'This week'
+  const last = w.lastDate ? `Last ${sport.noun} ${lastDayWord(w.lastDate, now)}.` : `No ${sport.plural} yet.`
+  const countNote = w.count ? `${w.countText}.` : last
+  if (w.streak) {
+    const left = Math.max(0, w.streak.of - w.streak.done)
+    return {
+      label,
+      value: String(w.streak.done),
+      unit: `of ${countWords(w.streak.of, sport)}`,
+      progress: { value: Math.min(w.streak.done, w.streak.of), max: w.streak.of },
+      note: left ? `${countWords(left, sport)} to go this week.` : 'Done for this week.',
+    }
+  }
+  // Distance's values not read yet: no figure, never a 0 that would read as none.
+  if (w.held) return { label, value: null, unit: '', progress: null, note: countNote }
+  if (w.goal) {
+    return {
+      label,
+      value: w.goal.current,
+      unit: `of ${w.goal.target}`,
+      progress: { value: w.goal.progress, max: 1 },
+      note: w.goal.met ? 'Goal reached this week.' : `${w.goal.left} to go this week.`,
+    }
+  }
+  if (!w.lastDate) return { label, value: null, unit: '', progress: null, note: last }
+  if (w.distance) return { label, value: w.distance.value, unit: w.distance.unit, progress: null, note: countNote }
+  return { label, value: String(w.count), unit: w.count === 1 ? sport.noun : sport.plural, progress: null, note: last }
+}
+
+// figureSpec's workout branch, mirroring workoutHero and the row's words
+// (workoutRowWords, above): the head prints the week's distance and its
+// count (only the distance under a weekly distance reach, only the count
+// under a weekly streak or while the distance is held), the row the week's
+// distance (the count under a weekly streak or when the column is off).
+function workoutSpec(tracker, entries, where, now, ctx) {
+  const w = workoutWeek(tracker, entries, { now, ctx })
+  if (where === 'row') return w.streak ? WORKOUT_COUNT : w.hasDistance ? WORKOUT_DISTANCE : WORKOUT_COUNT
+  if (w.streak || w.held) return [WORKOUT_COUNT]
+  if (w.goal) return [WORKOUT_DISTANCE]
+  return w.hasDistance ? [WORKOUT_DISTANCE, WORKOUT_COUNT] : [WORKOUT_COUNT]
+}
+
 /**
  * The head of a tracker's page (D6): `{ label, value, unit, progress, note }`,
  * strings except `progress` (`{ value, max }` for the on-solid bar, or null).
@@ -295,7 +530,7 @@ export function heroModel(tracker, entries = [], { now = new Date(), ctx, liveSe
   const empty = { label: '', value: null, unit: '', progress: null, note: '' }
 
   if (substrate === 'project') {
-    const rows = resolveMilestones(tracker, ctx?.trackers || [], ctx?.entriesByTracker || {}, now)
+    const rows = resolveMilestones(tracker, ctx?.trackers || [], ctx?.entriesByTracker || {}, now, { partsState: ctx?.partsState })
     if (!rows.length) return { ...empty, label: 'Steps', note: 'No steps yet.' }
     const done = rows.filter((m) => m.done).length
     const sorted = stepsInOrder(rows)
@@ -341,6 +576,8 @@ export function heroModel(tracker, entries = [], { now = new Date(), ctx, liveSe
       note: last ? `Last ${w.one} ${lastDayWord(last, now)}.` : w.none,
     }
   }
+
+  if (isWorkout(tracker)) return workoutHero(tracker, entries, now, ctx)
 
   if (substrate === 'dataset') {
     const sessions = new Set(week.map((e) => e.value?.date)).size
@@ -396,13 +633,20 @@ export function heroModel(tracker, entries = [], { now = new Date(), ctx, liveSe
     const scopeWords = scope ? ` ${SCOPE_WORDS[scope]}` : ''
     const left = Math.max(0, Math.round((target - current) * 1000) / 1000)
     const down = g.direction === 'decrease'
+    // A measured amount reads in the reader's units; whether it is met or
+    // how far to go is still decided on the record's numbers.
+    const targetFig = measuredFigure(tracker, target, { trim: true })
     let note
-    if (down) note = current <= target ? `At or under ${withUnit(fmtShort(target, scale), unit)}.` : `${withUnit(fmtReal(current - target, scale), unit)} to lose.`
-    else note = left > 0 ? `${withUnit(fmtReal(left, scale), unit)} to go${scopeWords}.` : `Goal reached${scopeWords}.`
+    if (down) {
+      note =
+        current <= target
+          ? `At or under ${targetFig ?? withUnit(fmtShort(target, scale), unit)}.`
+          : `${measuredChange(tracker, target, current)?.text ?? withUnit(fmtReal(current - target, scale), unit)} to lose.`
+    } else note = left > 0 ? `${measuredChange(tracker, current, target)?.text ?? withUnit(fmtReal(left, scale), unit)} to go${scopeWords}.` : `Goal reached${scopeWords}.`
     return {
       label,
-      value: fmtReal(current, scale),
-      unit: withUnit(`of ${fmtShort(target, scale)}`, unit),
+      value: measuredFigure(tracker, current, { bare: true }) ?? fmtReal(current, scale),
+      unit: targetFig != null ? `of ${targetFig}` : withUnit(`of ${fmtShort(target, scale)}`, unit),
       progress: target > 0 && !down ? { value: Math.min(current, target), max: target } : null,
       note,
     }
@@ -415,7 +659,7 @@ export function heroModel(tracker, entries = [], { now = new Date(), ctx, liveSe
     const word = PERIOD_LABEL[freq] || 'day'
     let note
     if (input === 'toggle') note = (todayReal || 0) >= 1 ? 'Done today.' : 'Not done yet today.'
-    else note = todayReal != null ? `${withUnit(fmtReal(todayReal, scale), unit)} today.` : 'Nothing yet today.'
+    else note = todayReal != null ? `${measuredFigure(tracker, todayReal) ?? withUnit(fmtReal(todayReal, scale), unit)} today.` : 'Nothing yet today.'
     return { label: 'Streak', value: String(n), unit: `${n === 1 ? word : `${word}s`}`, progress: null, note }
   }
 
@@ -427,22 +671,27 @@ export function heroModel(tracker, entries = [], { now = new Date(), ctx, liveSe
     if (target === 0) {
       return { label: 'Clean for', value: status?.current == null ? '0' : String(status.current), unit: 'days', progress: null, note: '' }
     }
+    const targetFig = measuredFigure(tracker, target, { trim: true })
     return {
       label: SCOPE_LABEL[scope],
-      value: fmtReal(cur, scale),
-      unit: withUnit(`of ${fmtShort(target, scale)}`, unit),
+      value: measuredFigure(tracker, cur, { bare: true }) ?? fmtReal(cur, scale),
+      unit: targetFig != null ? `of ${targetFig}` : withUnit(`of ${fmtShort(target, scale)}`, unit),
       progress: { value: Math.min(cur, target), max: target },
-      note: cur <= target ? `${withUnit(fmtReal(target - cur, scale), unit)} left ${SCOPE_WORDS[scope]}.` : `Over by ${withUnit(fmtReal(cur - target, scale), unit)} ${SCOPE_WORDS[scope]}.`,
+      note:
+        cur <= target
+          ? `${measuredChange(tracker, cur, target)?.text ?? withUnit(fmtReal(target - cur, scale), unit)} left ${SCOPE_WORDS[scope]}.`
+          : `Over by ${measuredChange(tracker, target, cur)?.text ?? withUnit(fmtReal(cur - target, scale), unit)} ${SCOPE_WORDS[scope]}.`,
     }
   }
 
   if (g?.type === 'range') {
     const status = deriveGoalStatus(tracker, entries || [], { now })
     if (status?.current == null) return { ...empty, label: 'Latest', note: 'Nothing logged yet.' }
+    const fig = measuredFigure(tracker, status.current, { bare: true })
     return {
       label: 'Latest',
-      value: fmtReal(status.current, scale),
-      unit,
+      value: fig ?? fmtReal(status.current, scale),
+      unit: fig != null ? figureUnit(tracker) : unit,
       progress: null,
       note: status.met ? 'In your range.' : 'Outside your range.',
     }
@@ -497,11 +746,17 @@ export function heroModel(tracker, entries = [], { now = new Date(), ctx, liveSe
   const monthFrom = `${today.slice(0, 7)}-01`
   const month = sorted.filter((e) => e.value.date >= monthFrom)
   let note = last.value.date === today ? 'Logged today.' : `Logged ${lastDayWord(last.value.date, now)}.`
+  const lastFig = measuredFigure(tracker, lastReal, { bare: true })
   if (month.length >= 2) {
-    const delta = Math.round((lastReal - realOf(month[0], scale)) * 1000) / 1000
-    const sign = delta > 0 ? '+' : delta < 0 ? '−' : ''
-    note = delta ? `${sign}${withUnit(fmtReal(Math.abs(delta), scale), unit)} this month.` : 'No change this month.'
+    const change = measuredChange(tracker, realOf(month[0], scale), lastReal)
+    if (change) note = change.zero ? 'No change this month.' : `${change.sign}${change.text} this month.`
+    else {
+      const delta = Math.round((lastReal - realOf(month[0], scale)) * 1000) / 1000
+      const sign = delta > 0 ? '+' : delta < 0 ? '−' : ''
+      note = delta ? `${sign}${withUnit(fmtReal(Math.abs(delta), scale), unit)} this month.` : 'No change this month.'
+    }
   }
+  if (lastFig != null) return { label: 'Latest', value: lastFig, unit: figureUnit(tracker), progress: null, note }
   return { label: 'Latest', value: fmtReal(lastReal, scale), unit, progress: null, note }
 }
 
@@ -510,6 +765,17 @@ export function heroModel(tracker, entries = [], { now = new Date(), ctx, liveSe
    ========================================================================== */
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
+
+/**
+ * Does a number amount's figure add up: a count, one that counts records
+ * from another app, a summing goal (the month's total, the week's Total and
+ * Best day)? `limit`: a limit adds up too (the week's, not the month's).
+ */
+function addsUp(tracker, { limit = false } = {}) {
+  const input = inputMethodOf(tracker) || 'value'
+  const g = goalOf(tracker)
+  return input === 'counter' || countsRecords(tracker) || (g?.type === 'reach' && g.aggregation === 'sum') || (limit && g?.type === 'limit')
+}
 
 /** Did this entry count as a day logged (a yes/no's recorded miss does not)? */
 function counts(tracker, entry) {
@@ -524,8 +790,16 @@ function counts(tracker, entry) {
  * key). `today` is MonthGrid's: the day number in the current month, null
  * for a month wholly past, 0 for one ahead. `meta` is the month's total in
  * words (D6 "47.6 km · 7 days").
+ *
+ * `withoutTotal` (P8.2): the current month's heading leaves its total to a
+ * "this month" metric tile that prints it (metricYields' monthTotal): "7
+ * days". A past month keeps its total; the tile reads only this one.
+ *
+ * A workout's heading is its distance and its count ("63.2 km · 9 runs");
+ * the distance goes with `withoutTotal` and while a private distance's
+ * values aren't read (`ctx.partsState`, as heroModel's): "9 runs".
  */
-export function monthModel(tracker, entries = [], anchor = new Date(), now = new Date()) {
+export function monthModel(tracker, entries = [], anchor = new Date(), now = new Date(), { withoutTotal = false, ctx } = {}) {
   const a = anchor instanceof Date ? anchor : parseDayKey(String(anchor))
   const y = a.getFullYear()
   const m = a.getMonth()
@@ -547,16 +821,22 @@ export function monthModel(tracker, entries = [], anchor = new Date(), now = new
     done,
     today,
     // Nothing ever logged: the head and the history say so, so the month doesn't too (one fact, one place).
-    meta: (entries || []).some((e) => e?.value?.date) ? monthMeta(tracker, inMonth, logged, done.length) : '',
+    meta: (entries || []).some((e) => e?.value?.date)
+      ? isWorkout(tracker)
+        ? workoutMonthMeta(tracker, inMonth, (withoutTotal && key === nowKey) || heldColumn(tracker, entries, 'distance', ctx))
+        : monthMeta(tracker, inMonth, logged, done.length, withoutTotal && key === nowKey)
+      : '',
     hasPrev: earliest.slice(0, 7) < key,
     hasNext: key < nowKey,
   }
 }
 
-function monthMeta(tracker, inMonth, logged, dayCount) {
+// `bare`: the total goes, the day count stays (monthModel's withoutTotal).
+function monthMeta(tracker, inMonth, logged, dayCount, bare = false) {
   const substrate = substrateOf(tracker)
   if (substrate === 'time') {
     const secs = inMonth.reduce((n, e) => n + (Number(e.value?.value) || 0), 0)
+    if (dayCount && bare) return plural(dayCount, 'day', 'days')
     return dayCount ? `${formatDurationPadded(secs)} · ${plural(dayCount, 'day', 'days')}` : 'Nothing yet'
   }
   if (substrate === 'list') {
@@ -570,7 +850,6 @@ function monthMeta(tracker, inMonth, logged, dayCount) {
   const scale = scaleOf(tracker)
   const unit = unitOf(tracker)
   const input = inputMethodOf(tracker) || 'value'
-  const g = goalOf(tracker)
   if (input === 'toggle') return `${plural(dayCount, 'day', 'days')} done`
   const vals = logged.map((e) => realOf(e, scale)).filter((v) => v != null)
   if (input === 'rating') {
@@ -578,12 +857,38 @@ function monthMeta(tracker, inMonth, logged, dayCount) {
     return `Average ${formatNum(Math.round(mean * 10) / 10)} · ${plural(dayCount, 'day', 'days')}`
   }
   // A count (and one that counts records from another app) adds up, as a summing goal does.
-  if (input === 'counter' || countsRecords(tracker) || (g?.type === 'reach' && g.aggregation === 'sum')) {
+  if (addsUp(tracker)) {
+    if (bare) return plural(dayCount, 'day', 'days')
     const sum = vals.reduce((a, b) => a + b, 0)
-    return `${withUnit(fmtReal(sum, scale), unitFor(tracker, sum))} · ${plural(dayCount, 'day', 'days')}`
+    return `${measuredFigure(tracker, sum) ?? withUnit(fmtReal(sum, scale), unitFor(tracker, sum))} · ${plural(dayCount, 'day', 'days')}`
   }
   const mean = vals.reduce((a, b) => a + b, 0) / (vals.length || 1)
+  const meanFig = measuredFigure(tracker, mean)
+  if (meanFig != null) return `Average ${meanFig} · ${plural(dayCount, 'day', 'days')}`
   return `Average ${withUnit(fmtShort(Math.round(mean * 10 ** Math.max(scale, 1)) / 10 ** Math.max(scale, 1), Math.max(scale, 1)), unit)} · ${plural(dayCount, 'day', 'days')}`
+}
+
+// A workout's month heading: "63.2 km · 9 runs" (the distance summed on
+// its stored figures, read in the viewer's units), "9 runs" when `bare`,
+// the column is off or no row this month says a distance, "No runs yet"
+// for an empty month.
+function workoutMonthMeta(tracker, inMonth, bare) {
+  const sport = sportOf(tracker)
+  if (!inMonth.length) return `No ${sport.plural} yet`
+  const count = countWords(inMonth.length, sport)
+  if (bare || !columnOf(tracker, 'distance')) return count
+  let sum = 0
+  let any = false
+  for (const e of inMonth) {
+    const fv = (e?.value?.fields || []).find((x) => x && x.key === 'distance')
+    const n = fv?.value == null ? NaN : Number(fv.value)
+    if (Number.isFinite(n)) {
+      sum += n
+      any = true
+    }
+  }
+  const fig = any ? measuredFigureStored(tracker, sum, DISTANCE_FIG) : null
+  return fig ? `${fig} · ${count}` : count
 }
 
 /** The month before or after a month key ('YYYY-MM'), as a Date on its first day. */
@@ -621,17 +926,24 @@ export function weekStats(tracker, entries = [], now = new Date()) {
       { label: 'Days rated', value: `${logged} of ${f.days}` },
     ]
   }
-  const g = goalOf(tracker)
   // A count, one that counts records from another app ("2 posts", never a
   // measurement: data-map §2.13), a summing goal and a limit add up.
-  const sums = input === 'counter' || countsRecords(tracker) || (g?.type === 'reach' && g.aggregation === 'sum') || g?.type === 'limit'
+  const sums = addsUp(tracker, { limit: true })
   if (!sums) {
     // A measurement (a weight, a temperature): it does not add up.
     const scale = scaleOf(tracker)
     const unit = unitOf(tracker)
     const vals = week.map((e) => realOf(e, scale)).filter((x) => x != null)
     const rows = [{ label: 'Average', value: f.mean || 'Nothing yet' }]
-    if (vals.length > 1) rows.push({ label: 'Lowest to highest', value: `${fmtReal(Math.min(...vals), scale)} to ${withUnit(fmtReal(Math.max(...vals), scale), unit)}` })
+    if (vals.length > 1) {
+      const lo = Math.min(...vals)
+      const hi = Math.max(...vals)
+      const loFig = measuredFigure(tracker, lo, { bare: true })
+      rows.push({
+        label: 'Lowest to highest',
+        value: loFig != null ? `${loFig} to ${measuredFigure(tracker, hi)}` : `${fmtReal(lo, scale)} to ${withUnit(fmtReal(hi, scale), unit)}`,
+      })
+    }
     rows.push({ label: 'Days logged', value: `${logged} of ${f.days}` })
     return rows
   }
@@ -639,11 +951,304 @@ export function weekStats(tracker, entries = [], now = new Date()) {
   const scale = scaleOf(tracker)
   const vals = week.map((e) => realOf(e, scale)).filter((x) => x != null)
   const total = vals.reduce((a, b) => a + b, 0)
-  const amount = (n) => withUnit(fmtReal(n, scale), unitFor(tracker, n))
+  const amount = (n) => measuredFigure(tracker, n) ?? withUnit(fmtReal(n, scale), unitFor(tracker, n))
   const rows = [{ label: 'Total', value: amount(total) }]
   if (vals.length) rows.push({ label: 'Best day', value: amount(Math.max(...vals)) })
   rows.push({ label: 'Days logged', value: `${logged} of ${f.days}` })
   return rows
+}
+
+/* ==========================================================================
+   Metrics (P8.2, D-26)
+   ========================================================================== */
+
+const asSpec = (aggregation, period) => ({ basis: 'value', aggregation, period, choice: null })
+const hasChoice = (m) => m?.choice != null && String(m.choice).trim() !== ''
+
+/**
+ * The figure a tracker's head (`where: 'head'`: heroModel, which the page's
+ * SolidHero and the inspector's TrackerFigure print) or its list row (`where:
+ * 'row'`: boardTiles#rowReading's figure) prints, described as a metric would
+ * describe it: `{ basis: 'value', aggregation, period, choice: null }`, or
+ * null when it prints no such figure (a streak, a yes/no, a rating, steps, a
+ * dataset's sessions, a running clock). `aggregation` '*' is one value a day,
+ * which every aggregation reads alike (a count, a per-day benchmark). A metric
+ * that says the same (repeatsFigure) is left out where that figure shows: one
+ * fact, one place. It mirrors heroModel and rowFigure branch for branch, so
+ * change them together. `liveSeconds` is taken with the row's own options;
+ * the figure's shape doesn't depend on it.
+ *
+ * A workout (P8.5) prints two figures in its head, so its 'head' is an
+ * array: the week's distance (`{ basis: 'field', field: 'distance',
+ * aggregation: 'sum', period: 'week' }`, gone when the column is off or its
+ * values are held) and the week's count (`{ basis: 'count', aggregation:
+ * 'count', period: 'week' }`, gone under a weekly distance reach, whose note
+ * says what is left instead); its 'row' is the distance alone, else the
+ * count. `ctx` (heroModel's) says whether a private distance is held.
+ */
+export function figureSpec(tracker, entries, { now = new Date(), where = 'head', running = null, liveSeconds = 0, ctx } = {}) {
+  void liveSeconds
+  if (isWorkout(tracker)) return workoutSpec(tracker, entries, where, now, ctx)
+  const substrate = substrateOf(tracker)
+  if (substrate === 'time') {
+    if (where !== 'row') return asSpec('sum', 'week')
+    // rowFigure: "Running · 42m" while its own clock runs, else today's time, else the week's.
+    if (running && running.trackerUri === tracker?.uri) return null
+    const today = dayKey(now)
+    const secs = (entries || []).filter((e) => e?.value?.date === today).reduce((n, e) => n + (Number(e.value?.value) || 0), 0)
+    return secs ? asSpec('sum', 'day') : asSpec('sum', 'week')
+  }
+  if (substrate !== 'number') return null
+  const input = inputMethodOf(tracker) || 'value'
+  if (input === 'toggle' || input === 'rating') return null
+  const g = goalOf(tracker)
+  // A reach goal's figure: a per-day benchmark reads today, any other latest
+  // target the last reading, a sum or an average its goal's period.
+  const reach = () => {
+    if ((g.aggregation || 'latest') === 'latest') return latestPerDay(g) ? asSpec('*', 'day') : asSpec('latest', 'all')
+    return asSpec(g.aggregation, goalScopeOf(g) || 'all')
+  }
+  if (where === 'row') {
+    if (input === 'counter') return asSpec('*', 'day')
+    if (g?.type === 'reach' && g.targetValue != null) return reach()
+    if (countsRecords(tracker)) return asSpec('*', 'day')
+    return asSpec('latest', 'all')
+  }
+  if (g?.type === 'reach' && g.targetValue != null) return reach()
+  if (g?.type === 'streak') return null
+  if (g?.type === 'limit' && g.targetValue != null) {
+    // A limit of 0 reads "Clean for 12 days": a count of days, not an amount.
+    if ((Number(g.targetValue) || 0) === 0) return null
+    return asSpec('sum', FREQ_SCOPE[g.cadence?.frequency || 'daily'] || 'day')
+  }
+  if (g?.type === 'range') return asSpec('latest', 'all')
+  if (input === 'counter' || countsRecords(tracker)) return asSpec('*', 'day')
+  return asSpec('latest', 'all')
+}
+
+/**
+ * Does `metric` print the figure `spec` describes (figureSpec)? Only a plain
+ * reading of the same basis over the same period (no category), with the
+ * same aggregation or any for a one-a-day figure ('*'; a count of entries is
+ * another figure). A column's reading is that column's (`field`), and a
+ * count of entries is a count whatever it says it aggregates. `spec` may be
+ * an array (a workout's head): any of them.
+ */
+export function repeatsFigure(spec, metric) {
+  if (Array.isArray(spec)) return spec.some((one) => repeatsFigure(one, metric))
+  if (!spec || !metric) return false
+  if (metric.basis !== spec.basis || hasChoice(metric) || metric.period !== spec.period) return false
+  if (spec.basis === 'field' && metric.field !== spec.field) return false
+  if (spec.basis === 'count') return true
+  if (spec.aggregation === '*') return metric.aggregation !== 'count'
+  return metric.aggregation === spec.aggregation
+}
+
+/**
+ * What a metric with nothing in its window says: "Nothing this week",
+ * "Nothing today", or "Nothing yet" for all time and when its name already
+ * says the period ("This month", "This week’s volume").
+ */
+export function metricNothingWords(label, period) {
+  const words = PERIOD_WORDS[period]
+  if (!words || period === 'all' || String(label || '').toLowerCase().includes(words)) return 'Nothing yet'
+  return `Nothing ${words}`
+}
+
+const NO_TILES = Object.freeze([])
+
+/**
+ * A workout with nothing logged yet: its entries are loaded and there are
+ * none. Its metrics then show no tile (metricTiles) and no line under its
+ * row (boardTiles#metricLines), since the head and the row already say "No
+ * runs yet" (one fact, one place); they come with the first run. Entries not
+ * loaded (null) are not none (architecture rule 9), and any other tracker is
+ * false: a plain form's empty tiles read as P8.2 has them.
+ */
+export function noWorkoutsYet(tracker, entries) {
+  return Array.isArray(entries) && entries.length === 0 && isWorkout(tracker)
+}
+
+/**
+ * A tracker's metrics as tiles (D-26 A), in the record's order: `[{ key,
+ * label, metric, derived, figure, unit, text, valueSize, empty, pending,
+ * note, reading, subNote, bar }]`, one shared frozen [] when none shows.
+ *
+ *   metric    the record's #metric; derived its trackerMetrics#deriveMetric
+ *   figure, unit, text   "12.1" + "km", "12.1 km" ('' for an empty window)
+ *   valueSize 'sm' for a long figure, else 'md'
+ *   empty     nothing in its window; pending: the entries aren't loaded (null)
+ *   note      the line under the figure: the period when the name doesn't say
+ *             it, and the target ("All time · at least 10 km"); "Nothing this
+ *             week" in place of the period when empty
+ *   reading   the figure in words for a compact row ("12.1 km", "Nothing
+ *             this week"; '' while pending)
+ *   subNote   the note without the nothing words (for a row that prints
+ *             `reading` beside it)
+ *   bar       { value, max: 1 } toward an at-least target; null for at most
+ *             (a full bar would read as met) and without a target
+ *
+ * A metric that names something the tracker no longer has (broken) is left
+ * out, and so is one repeating `skip` (figureSpec: the head's own figure).
+ * A workout with nothing logged yet shows none (noWorkoutsYet).
+ *
+ * Private fields (P8.3, D-26): `hide(metric)` leaves a tile out (someone
+ * else's view, for a metric reading a private column: metricShownToOthers),
+ * and `wait(metric)` makes one pending as if its entries weren't loaded
+ * (the owner's, for a metric reading a private column whose parts haven't
+ * been read yet), so it never says "Nothing this week" meanwhile.
+ * `unavailable(metric)` is the same tile where the parts can't be read on
+ * this device (fieldPrivacy.js#privatePartsHold): no figure, and the input
+ * lock's words as its note ("Kept in your private space, which isn’t
+ * available here."), never a wait that can't end. Each is asked of each
+ * record metric in turn, beside its own derivation; none changes what the
+ * other tiles read.
+ *
+ * @param {{ now?: Date, live?: { seconds, category }|null, skip?: object|null,
+ *   hide?: ((metric: object) => boolean)|null, wait?: ((metric: object) => boolean)|null,
+ *   unavailable?: ((metric: object) => boolean)|null }} [opts]
+ */
+export function metricTiles(tracker, entries, { now = new Date(), live = null, skip = null, hide = null, wait = null, unavailable = null } = {}) {
+  const list = metricsOf(tracker)
+  if (!list.length || noWorkoutsYet(tracker, entries)) return NO_TILES
+  const derived = deriveMetrics(tracker, entries, { now, live })
+  const loading = entries == null
+  const seen = new Set()
+  const out = []
+  list.forEach((metric, i) => {
+    if (!derived[i] || derived[i].broken || repeatsFigure(skip, metric)) return
+    if (hide && hide(metric)) return
+    // A tile that waits reads exactly as one whose entries aren't loaded.
+    const held = !loading && !!wait && !!wait(metric)
+    const off = !loading && !held && !!unavailable && !!unavailable(metric)
+    const pending = loading || held
+    const d = held || off ? deriveMetric(tracker, null, metric, { now, live }) : derived[i]
+    const words = PERIOD_WORDS[d.period] || ''
+    const P = words && !d.label.toLowerCase().includes(words) ? cap(words) : ''
+    const N = metricNothingWords(d.label, d.period)
+    const T = d.targetWords || ''
+    const empty = d.value == null
+    const join = (...xs) => cap(xs.filter(Boolean).join(' · '))
+    const key = d.key && !seen.has(d.key) ? d.key : `${d.key || 'metric'}-${i}`
+    seen.add(key)
+    out.push({
+      key,
+      label: d.label,
+      metric,
+      derived: d,
+      figure: off ? '' : d.figure,
+      unit: off ? '' : d.unit,
+      text: off ? '' : d.text,
+      valueSize: d.figure.length > 6 ? 'sm' : 'md',
+      empty,
+      pending,
+      note: off ? PRIVATE_LOCK_WORDS.unavailable : join(empty && !pending ? N : P, T),
+      reading: pending || off ? '' : empty ? N : d.text,
+      subNote: off ? PRIVATE_LOCK_WORDS.unavailable : join(empty ? '' : P, T),
+      bar: d.direction === 'increase' && !pending && !off ? { value: d.status?.progress ?? 0, max: 1 } : null,
+      ...(off ? { unavailable: true } : null),
+    })
+  })
+  return out.length ? out : NO_TILES
+}
+
+/**
+ * What a tracker's page leaves out because a shown tile already prints it
+ * (one fact, one place): `{ monthTotal, weekRows }`. `monthTotal`: the month
+ * heading's total goes (monthModel's withoutTotal) for a "this month" total
+ * of the amount or the time, where the heading prints one. `weekRows`: the
+ * labels of a number tracker's week rows (weekStats) a tile prints: Total and
+ * Best day where the week adds up, Average where it doesn't, Days logged.
+ * Breakdowns stay whole (time's categories, a form's Best by name); a form's
+ * Best by column is formBests'. Only a tracker with tiles changes.
+ *
+ * @param {Array} tiles  what metricTiles gave, as shown
+ */
+export function metricYields(tracker, tiles) {
+  if (!Array.isArray(tiles) || !tiles.length) return { monthTotal: false, weekRows: [] }
+  const metrics = tiles.map((t) => t?.metric).filter((m) => m && !hasChoice(m))
+  const has = (test) => metrics.some(test)
+  const substrate = substrateOf(tracker)
+  const input = inputMethodOf(tracker) || 'value'
+  const amount = substrate === 'number' && input !== 'toggle' && input !== 'rating'
+  const monthAdds = substrate === 'time' || (amount && addsUp(tracker))
+  // A workout's heading totals its distance (monthModel), so a month's distance tile takes it.
+  const monthTotal = isWorkout(tracker)
+    ? has((m) => m.basis === 'field' && m.field === 'distance' && m.aggregation === 'sum' && m.period === 'month')
+    : monthAdds && has((m) => m.basis === 'value' && m.aggregation === 'sum' && m.period === 'month')
+  const weekRows = []
+  if (amount) {
+    const sums = addsUp(tracker, { limit: true })
+    const week = (agg) => has((m) => m.basis === 'value' && m.aggregation === agg && m.period === 'week')
+    if (sums && week('sum')) weekRows.push('Total')
+    if (sums && week('max')) weekRows.push('Best day')
+    if (!sums && week('mean')) weekRows.push('Average')
+    if (has((m) => (m.basis === 'count' || (m.basis === 'value' && m.aggregation === 'count')) && m.period === 'week')) weekRows.push('Days logged')
+  }
+  return { monthTotal, weekRows }
+}
+
+/**
+ * A form's Best section, as lines: the best each named row has reached
+ * ("Squat 85 kg (Aug 28)", dataset.js#bestByName), else the best each column
+ * has held ("Distance 44.30 km", bestPerField). A breakdown by name stays
+ * whole. A column's line goes when a shown tile prints the same figure, that
+ * column at its most over all time ("Longest ride 44.30 km": one fact, one
+ * place), and [] when every line has gone. Only a form with such a tile
+ * changes.
+ *
+ * @param {Array} tiles  what metricTiles gave, as shown
+ */
+export function formBests(tracker, entries = [], tiles = NO_TILES) {
+  // A workout's Best is its longest and fastest (workoutBestRows), never a column's.
+  if (isWorkout(tracker)) return []
+  const fields = tracker?.value?.fields || []
+  const byName = bestByName(fields, entries, { tracker })
+  if (byName.length) return byName
+  const all = bestPerField(fields, entries, tracker)
+  const shown = new Set(
+    (Array.isArray(tiles) ? tiles : [])
+      .map((t) => t?.metric)
+      .filter((m) => m && m.basis === 'field' && m.aggregation === 'max' && m.period === 'all' && !hasChoice(m))
+      .map((m) => m.field),
+  )
+  if (!shown.size || !all.length) return all
+  // The line bestPerField prints for each such column, worked out alone
+  // (a pool of one column is that column), so the same words drop out.
+  const gone = new Set(fields.filter((f) => shown.has(f.key)).flatMap((f) => bestPerField([f], entries, tracker)))
+  return all.filter((line) => !gone.has(line))
+}
+
+/**
+ * A workout's Best section (P8.5), as rows: `[{ key, label, value, date,
+ * meta }]`, "Longest" "21.1 km" and "Fastest" "4:52 /km" (a ride's speed,
+ * "31.2 km/h"), each with its day (`meta`, "Oct 5"), from
+ * workout.js#workoutBests; never a per-column best (formBests' lines are a
+ * plain form's). One fact, one place: Longest goes when a shown tile is the
+ * distance at its most over all time (the default "Longest run"), Fastest
+ * when a shown tile of a pace or a speed prints the same figure. A best
+ * over a private column whose values aren't read yet (heroModel's `ctx`)
+ * isn't worked out: an old row's public value would read as the best. []
+ * for a tracker that isn't a workout, or when nothing is left.
+ *
+ * @param {{ tiles?: Array, ctx?: object }} [opts]  tiles: what metricTiles gave, as shown
+ */
+export function workoutBestRows(tracker, entries = [], { tiles = NO_TILES, ctx } = {}) {
+  const b = workoutBests(tracker, entries || [])
+  if (!b) return []
+  const shown = (Array.isArray(tiles) ? tiles : []).filter((t) => t?.metric && !hasChoice(t.metric))
+  const distanceHeld = heldColumn(tracker, entries, 'distance', ctx)
+  const movingHeld = heldColumn(tracker, entries, 'moving', ctx)
+  const out = []
+  const longestTile = shown.some((t) => t.metric.basis === 'field' && t.metric.field === 'distance' && t.metric.aggregation === 'max' && t.metric.period === 'all')
+  if (b.longest && !distanceHeld && !longestTile) {
+    out.push({ key: 'longest', label: 'Longest', value: b.longest.text, date: b.longest.date, meta: b.longest.date ? shortDate(b.longest.date) : '' })
+  }
+  const fastestTile = !!b.fastest && shown.some((t) => t.metric.basis === 'ratio' && !!t.text && t.text === b.fastest.text)
+  if (b.fastest && !distanceHeld && !movingHeld && !fastestTile) {
+    out.push({ key: 'fastest', label: 'Fastest', value: b.fastest.text, date: b.fastest.date, meta: b.fastest.date ? shortDate(b.fastest.date) : '' })
+  }
+  return out
 }
 
 /* ==========================================================================
@@ -652,9 +1257,10 @@ export function weekStats(tracker, entries = [], now = new Date()) {
 
 /**
  * One dataset row in words: its name, sets and reps as a pair when the
- * schema has both, then the other fields ("Squat 5×5 · 80 kg").
+ * schema has both, then the other fields ("Squat 5×5 · 80 kg"). Pass the
+ * tracker record so a measured column reads in the reader's units.
  */
-export function rowWords(fields = [], entry) {
+export function rowWords(fields = [], entry, tracker = null) {
   const namer = namingField(fields)
   const byKey = {}
   for (const fv of entry?.value?.fields || []) byKey[fv.key] = fv
@@ -664,9 +1270,9 @@ export function rowWords(fields = [], entry) {
   const pair = sets && reps && byKey[sets.key]?.value != null && byKey[reps.key]?.value != null
   const rest = fields
     .filter((f) => f.key !== namer?.key && !(pair && (f.key === sets.key || f.key === reps.key)))
-    .map((f) => fieldDisplay(f, byKey[f.key]))
+    .map((f) => fieldDisplay(f, byKey[f.key], tracker))
     .filter(Boolean)
-  const head = [namer ? byKey[namer.key]?.text : '', pair ? `${fieldDisplay(sets, byKey[sets.key])}×${fieldDisplay(reps, byKey[reps.key])}` : '']
+  const head = [namer ? byKey[namer.key]?.text : '', pair ? `${fieldDisplay(sets, byKey[sets.key], tracker)}×${fieldDisplay(reps, byKey[reps.key], tracker)}` : '']
     .filter(Boolean)
     .join(' ')
   return [head, ...rest].filter(Boolean).join(' · ') || 'A row'
@@ -674,9 +1280,14 @@ export function rowWords(fields = [], entry) {
 
 const MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
-// "Today", "Yesterday", "Thu 15" this month, "Tue 29 Sep" before it (and the
-// year once it is not this year), so a list crossing a month says so.
-function dayWords(key, now) {
+/**
+ * A day as History names it: "Today", "Yesterday", "Thu 15" this month,
+ * "Tue 29 Sep" before it (and the year once it is not this year), so a list
+ * crossing a month says so; '' without a day. The import sheet's rows read
+ * it too (workoutImport.js).
+ */
+export function dayWords(key, now = new Date()) {
+  if (!key) return ''
   const today = dayKey(now)
   if (key === today) return 'Today'
   const y = new Date(now)
@@ -703,16 +1314,25 @@ function sortNewest(entries) {
  * text, flag, images }]`. `reading` is the figure or the summary ("6.1 km",
  * "Done", "45m · Fiction · 21:05 to 21:50", "Squat · 5 · 5 · 80 kg",
  * "Won · vs Sam"); `text` the note; `flag` "Imported" or "Automatic" for
- * entries the app did not get by hand. `time` is the clock time the line
+ * entries the app did not get by hand (a workout's `auto` rows came from a
+ * file: "Imported"). `time` is the clock time the line
  * shows (none where the reading carries it); `at` the one that tells two
  * entries of a day apart in a control's name ("Thu 15, 20:41"), none for a
  * number (one entry a day).
+ *
+ * A workout's row that carries a route (P8.6: the owner's reading,
+ * fieldPrivacy.js#routeOf, the part's first) also has `route: { polyline,
+ * label, private }`, its drawing's line and name, its day in a route's words
+ * wherever it is drawn ("Route of the run on Thursday, 10.2 km",
+ * dates.js#routeDayWords), not the line's "Thu 15"; every other line
+ * has no `route` key at all.
  */
 export function historyItems(tracker, entries = [], { now = new Date(), limit = Infinity } = {}) {
   const substrate = substrateOf(tracker)
   const fields = tracker?.value?.fields || []
   // The match in play reads "In play · 73–73", never like a finished one.
   const liveRkey = substrate === 'game' ? liveMatchRkey(entries) : null
+  const workout = isWorkout(tracker)
   const out = []
   for (const e of sortNewest(entries)) {
     if (out.length >= limit) break
@@ -731,30 +1351,76 @@ export function historyItems(tracker, entries = [], { now = new Date(), limit = 
     } else if (substrate === 'list') {
       reading = v.choice || ''
     } else if (substrate === 'dataset') {
-      reading = rowWords(fields, e)
+      // A workout's row is its one line ("10.2 km · 52:10 · 5:07 /km"); the time stays the start's.
+      reading = isWorkout(tracker) ? rowFigure(tracker, e) || '' : rowWords(fields, e, tracker)
     } else if (substrate === 'game') {
       reading = [matchReading(tracker, e, { liveRkey }), matchWho(tracker, e)].filter(Boolean).join(' · ')
     }
+    const day = dayWords(v.date, now)
+    const route = workout ? routeOf(e) : null
     out.push({
       id: e.rkey || `${v.date}`,
       entry: e,
       date: v.date,
-      day: dayWords(v.date, now),
+      day,
       time,
       at,
       reading,
       title: v.title || '',
       text: v.note || '',
-      flag: v.backfill ? 'Imported' : v.auto ? 'Automatic' : '',
+      flag: v.backfill || (v.auto && workout) ? 'Imported' : v.auto ? 'Automatic' : '',
       images: Array.isArray(v.images) ? v.images : [],
+      ...(route ? { route: routeItem(tracker, e, route, v.date, now) } : {}),
     })
   }
   return out
 }
 
+// A routed row's drawing: its line, its name and whether it is the private
+// one. The name says the day as every route's does (spec §7: "today",
+// "yesterday", the weekday within the week, else "2 Oct"), whatever the
+// line beside it prints.
+function routeItem(tracker, e, route, date, now) {
+  const distance = workoutRowReading(tracker, e)?.distanceText || ''
+  return { polyline: route.polyline, label: routeLabel(tracker, { day: routeDayWords(date, now), distance }), private: routeIsPrivate(e) }
+}
+
+/**
+ * A workout's newest route, for the head of its page (P8.6, D-28 decision
+ * 3): `{ entry, polyline, label, private }` from the newest row carrying the
+ * owner's route (fieldPrivacy.js#routeOf: a private one from its part), or
+ * null when routes are off (workout.js#routesOf), the tracker isn't a
+ * workout, or no row has one. The owner's reading: never for someone
+ * else's rows.
+ */
+export function latestRoute(tracker, entries = [], { now = new Date() } = {}) {
+  if (!isWorkout(tracker) || !routesOf(tracker)) return null
+  for (const e of sortNewest(entries)) {
+    const v = e?.value || {}
+    if (!v.date) continue
+    const route = routeOf(e)
+    if (!route) continue
+    const { polyline, label, private: priv } = routeItem(tracker, e, route, v.date, now)
+    return { entry: e, polyline, label, private: priv }
+  }
+  return null
+}
+
 /* ==========================================================================
    The foot
    ========================================================================== */
+
+// A measured pick with no name of its own (figures.js#pickName), in the reader's units ("5 km",
+// "+0.5 km"); null for free text. An 'add' pick stores a difference, so it
+// reads as one (°F-safe). The pick still writes its stored base figure
+// (trackerPageLog.js#presetWrite).
+function measuredPick(tracker, p) {
+  if (p.op === 'add') {
+    const c = measuredChange(tracker, 0, fromStored(Number(p.value) || 0, recordScale(tracker)), { trim: true })
+    return c ? `${c.sign}${c.text}` : null
+  }
+  return measuredFigureStored(tracker, p.value, { trim: true })
+}
 
 /**
  * What the page's foot offers (D6 "5 km · Log a run"): the main action, an
@@ -792,15 +1458,18 @@ export function mainAction(tracker, entries = [], running = null, { ctx, now = n
   if (substrate === 'dataset') {
     const last = lastSession(entries)
     const when = last.date ? weekdayName(last.date) : ''
+    // A workout's in its sport's noun: "Log a run", "Same again: Thursday’s run".
+    const noun = sportOf(tracker)?.noun || ''
+    const what = noun || 'session'
     return {
-      main: { kind: 'sheet', label: `Log ${name}` },
-      quick: last.rows.length ? { kind: 'repeat', label: 'Same again', ariaLabel: `Same again: ${when ? `${when}’s session` : 'the last session'}` } : null,
+      main: { kind: 'sheet', label: noun ? `Log a ${noun}` : `Log ${name}` },
+      quick: last.rows.length ? { kind: 'repeat', label: 'Same again', ariaLabel: `Same again: ${when ? `${when}’s ${what}` : `the last ${what}`}` } : null,
       reason: '',
     }
   }
   if (substrate === 'game') return { main: { kind: 'sheet', label: 'Log a match' }, quick: null, reason: '' }
   if (substrate === 'project') {
-    const rows = resolveMilestones(tracker, ctx?.trackers || [], ctx?.entriesByTracker || {}, now)
+    const rows = resolveMilestones(tracker, ctx?.trackers || [], ctx?.entriesByTracker || {}, now, { partsState: ctx?.partsState })
     const next = stepsInOrder(rows).find((m) => !m.done && !m.linked)
     // Every step done or linked, or none yet (the page's Steps section adds the first): no foot.
     return next ? { main: { kind: 'milestone', label: `Mark ${next.title || 'the next step'} done`, milestoneId: next.id }, quick: null, reason: '' } : none
@@ -824,7 +1493,7 @@ export function mainAction(tracker, entries = [], running = null, { ctx, now = n
   if (input === 'value' || input === 'timer') {
     const p = (v.presets || []).find((x) => x && x.value != null)
     if (p) {
-      const label = p.label || `${p.op === 'add' ? '+' : ''}${withUnit(fmtShort(fromStored(p.value, scaleOf(tracker)), scaleOf(tracker)), unitOf(tracker))}`
+      const label = (isMeasured(tracker) ? pickName(tracker, p) : p.label) || (measuredPick(tracker, p) ?? `${p.op === 'add' ? '+' : ''}${withUnit(fmtShort(fromStored(p.value, scaleOf(tracker)), scaleOf(tracker)), unitOf(tracker))}`)
       // A summing goal adds the pick to today (trackerPageLog.js#presetWrite), and its name says so.
       const g = goalOf(tracker)
       const adds = (g?.type === 'reach' && g.aggregation === 'sum') || p.op === 'add'

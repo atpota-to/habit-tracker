@@ -18,6 +18,7 @@ import { formatNum } from './format.js'
 import { fromStored, formatStored } from './scale.js'
 import { dayKey } from './dates.js'
 import { projectSteps } from './project.js'
+import { figureUnit, isMeasured, measuredFigure } from './figures.js'
 
 /** "2 entries" / "1 entry", the count grouped like every other figure. */
 export const plural = (n, one, many) => `${formatNum(n)} ${n === 1 ? one : many}`
@@ -50,7 +51,9 @@ export function settingsSummary(tracker, entries = []) {
   const out = []
   const meta = SUBSTRATE_META[substrateOf(tracker)]
   if (meta) out.push(meta.label)
-  if (v.unit) out.push(v.unit)
+  // A measured one (D-24) in the unit its reader reads, never its base unit.
+  if (isMeasured(tracker)) out.push(figureUnit(tracker))
+  else if (v.unit) out.push(v.unit)
   else if ((v.categories || []).length) out.push(plural(v.categories.length, 'category', 'categories'))
   else if ((v.fields || []).length) out.push(plural(v.fields.length, 'field', 'fields'))
   else if ((v.milestones || []).length) out.push(plural(v.milestones.length, 'step', 'steps'))
@@ -85,36 +88,46 @@ export function goalScaleOf(v, goal) {
  * (the same split `utils/goals.js#resolveSeries` makes; it never decides
  * whether a goal is met).
  *
- * @returns {{ points: Array, scale: number, unit: string, fmt: Function }}
+ * A measured amount, column or total (D-24) keeps its series and scale in
+ * record (base) units; `unit` and `fmt` read them as its reader does
+ * ("km", "5.23"), through `figure` (its utils/figures.js opts). `measured`
+ * says so; a free-text one is unchanged.
+ *
+ * @returns {{ points: Array, scale: number, unit: string, fmt: Function, figure: object|null, measured: boolean }}
  */
 export function goalMeasure(tracker, entries = [], goal = null) {
   const v = tracker?.value || {}
   const substrate = substrateOf(tracker)
   const num = (n) => formatNum(Math.round(n * 100) / 100)
+  // The measured reading of `base` for these figures opts, or `base` as it is.
+  const read = (base, figure) => {
+    if (!figure || !isMeasured(tracker, figure)) return { ...base, figure: null, measured: false }
+    return { ...base, unit: figureUnit(tracker, figure), fmt: (n) => measuredFigure(tracker, n, { ...figure, bare: true }), figure, measured: true }
+  }
   if (substrate === 'time') {
-    return { points: dailyDurationTotals(entries), scale: 0, unit: '', fmt: (s) => formatDurationPadded(Math.round(s)) }
+    return read({ points: dailyDurationTotals(entries), scale: 0, unit: '', fmt: (s) => formatDurationPadded(Math.round(s)) }, null)
   }
   if (substrate === 'list' || substrate === 'game') {
-    return { points: dailyItemCounts(entries), scale: 0, unit: substrate === 'game' ? 'games' : 'items', fmt: num }
+    return read({ points: dailyItemCounts(entries), scale: 0, unit: substrate === 'game' ? 'games' : 'items', fmt: num }, null)
   }
   if (substrate === 'dataset') {
     const basis = goal?.basis
     if (basis === 'field') {
       const f = (v.fields || []).find((x) => x.key === goal.key)
-      if (!f) return { points: [], scale: 0, unit: '', fmt: num }
-      return { points: fieldSeries(entries, goal.key, f.scale || 0), scale: 0, unit: f.unit || '', fmt: num }
+      if (!f) return read({ points: [], scale: 0, unit: '', fmt: num }, null)
+      return read({ points: fieldSeries(entries, goal.key, f.scale || 0), scale: 0, unit: f.unit || '', fmt: num }, { field: goal.key })
     }
     if (basis === 'rollup') {
       const r = (v.rollups || []).find((x) => x.key === goal.key)
-      if (!r) return { points: [], scale: 0, unit: '', fmt: num }
+      if (!r) return read({ points: [], scale: 0, unit: '', fmt: num }, null)
       const scales = {}
       for (const f of v.fields || []) scales[f.key] = f.scale || 0
-      return { points: rollupSeries(entries, r, scales), scale: 0, unit: '', fmt: num }
+      return read({ points: rollupSeries(entries, r, scales), scale: 0, unit: '', fmt: num }, { field: { rollup: goal.key } })
     }
-    return { points: dailyItemCounts(entries), scale: 0, unit: 'rows', fmt: num }
+    return read({ points: dailyItemCounts(entries), scale: 0, unit: 'rows', fmt: num }, null)
   }
   const s = v.scale || 0
-  return { points: entries || [], scale: s, unit: v.unit || '', fmt: (n) => formatStored(Math.round(n * 10 ** s), s) }
+  return read({ points: entries || [], scale: s, unit: v.unit || '', fmt: (n) => formatStored(Math.round(n * 10 ** s), s) }, {})
 }
 
 const PERIOD_OF = { daily: 'day', weekly: 'week', monthly: 'month', yearly: 'year' }
@@ -238,13 +251,19 @@ export const fieldTypeWord = (f) => FIELD_TYPE_WORD[f?.type] || 'Number'
 
 /**
  * The line under a field's name: "kg · step 0.5 · required". A field with
- * nothing else to say shows the key a rollup writes it as.
+ * nothing else to say shows the key a rollup writes it as. A measured
+ * column (D-24) names the unit its reader reads ("mi") and no step (its
+ * stored scale is the base unit's); `tracker`, when given, says whose pin
+ * it is.
  */
-export function fieldDetail(f) {
+export function fieldDetail(f, tracker = null) {
   if (!f) return ''
   const bits = []
-  if (f.unit) bits.push(f.unit)
-  if ((f.type === 'number' || f.type === 'duration') && f.scale) bits.push(`step ${1 / 10 ** f.scale}`)
+  const holder = tracker || { fields: [f] }
+  const measured = !!f.key && isMeasured(holder, { field: f.key })
+  if (measured) bits.push(figureUnit(holder, { field: f.key }))
+  else if (f.unit) bits.push(f.unit)
+  if (!measured && (f.type === 'number' || f.type === 'duration') && f.scale) bits.push(`step ${1 / 10 ** f.scale}`)
   if (f.type === 'rating') bits.push(`${f.min ?? 1} to ${f.max ?? 5}`)
   if (f.type === 'choice') bits.push((f.vocabulary || []).join(' · ') || 'no choices yet')
   if (f.required) bits.push('required')
@@ -354,7 +373,9 @@ export function configLine(tracker, entries, substrate, method, ctx = undefined)
     return { config, status }
   }
   const v = tracker.value || {}
-  if (v.unit) config.push(v.unit)
+  // A measured one (D-24) in the unit its reader reads, never its base unit.
+  if (isMeasured(tracker)) config.push(figureUnit(tracker))
+  else if (v.unit) config.push(v.unit)
   else if ((v.categories || []).length) config.push(plural(v.categories.length, 'category', 'categories'))
   return { config: config.slice(0, 3), status }
 }

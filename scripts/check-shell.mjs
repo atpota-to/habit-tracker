@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Checks the new shell's pure parts (plan P2.8 to P2.11):
 //   app/nav.js        recordKind, the path builders, recordTarget (the
-//                     record permalink dispatch), tabForPath, publicPageOf
+//                     record permalink dispatch: a folder is an area's page,
+//                     P8.4), openArea, tabForPath, publicPageOf
 //                     (the addresses a visitor reads signed out, P6.19, and
 //                     the crafted ones that aren't), isPushed / canGoBack /
 //                     goBack (a cold Back's parent is still the visit's first
@@ -11,7 +12,10 @@
 //                     push, back, another place, into or out of a flow, a
 //                     step), and the routes that are one screen
 //   app/overlays.js   the overlay store and holdsCompose (the composer never
-//                     interrupts a check-in)
+//                     interrupts a check-in); the import sheet's overlay
+//                     (openImportSheet, P8.6: it holds an app update while
+//                     busy, needs an account, and is found by kind and
+//                     tracker, findOverlay)
 //   app/keyboard.js   keyName, isTextTarget, the layer stack (newest wins,
 //                     `false` passes down, character keys off with the setting)
 //   app/syncWords.js  the sync status words, and when a page draws them
@@ -135,6 +139,28 @@ await group('nav · paths', () => {
   ok(nav.activityPath(null) === '/friends', 'no entry falls back to Friends')
   ok(nav.challengePath(CH) === '/challenge/did%3Aplc%3Ajonas/c1', 'a challenge')
   ok(nav.challengePath('x') === '/friends/groups', 'a bad challenge uri falls back to Groups')
+  ok(nav.AREAS_PATH === '/trackers?group=folder', 'AREAS_PATH is Trackers grouped by area')
+})
+
+await group('nav · openArea (an area’s page, P8.4)', () => {
+  const calls = []
+  routerBridge.setNavigator((to, o) => calls.push([to, o]))
+  try {
+    const F = `at://${ME}/${NS}.folder/f1`
+    ok(nav.openArea(F) === true && eq(calls.pop(), [`/profile/${ME}/${NS}.folder/f1`, { replace: false, state: undefined }]), 'from the at-uri: its permalink')
+    nav.openArea({ uri: F, rkey: 'f1', value: { name: 'Body', members: [] } }, { replace: true })
+    ok(eq(calls.pop(), [`/profile/${ME}/${NS}.folder/f1`, { replace: true, state: undefined }]), 'from the folder, replacing the page')
+    nav.openArea(`at://${ME}/space/${NS}.group/g1/${ME}/${NS}.folder/f2`)
+    ok(eq(calls.pop(), ['/trackers?group=folder', { replace: false, state: undefined }]), 'a folder in a space is no area: Trackers grouped by area')
+    nav.openArea(RUN)
+    ok(eq(calls.pop(), ['/trackers?group=folder', { replace: false, state: undefined }]), 'a tracker is no area: Trackers grouped by area')
+    nav.openArea(null)
+    ok(eq(calls.pop(), ['/trackers?group=folder', { replace: false, state: undefined }]), 'nothing: Trackers grouped by area')
+  } finally {
+    routerBridge.setNavigator(null)
+  }
+  routerBridge.setNavigator(null)
+  ok(nav.openArea(`at://${ME}/${NS}.folder/f1`) === false, 'before the router is up: false')
 })
 
 await group('nav · recordTarget (the kept permalinks)', () => {
@@ -150,7 +176,12 @@ await group('nav · recordTarget (the kept permalinks)', () => {
   ok(nav.recordTarget(`/profile/did:plc:jonas/${NS}.challenge/c1`).screen === 'Challenge', 'an old challenge link')
   ok(nav.recordTarget(`/profile/did:plc:jonas/${NS}.challenge/c1/edit`).screen === 'NotFound', 'a challenge has no settings page')
   ok(nav.recordTarget(`/profile/did:plc:mira/${NS}.entry/e1`).screen === 'Activity', 'an entry')
-  ok(nav.recordTarget(`/profile/${ME}/${NS}.folder/f1`).redirect === '/trackers?group=folder', 'a folder goes to Trackers by folder')
+  ok(eq(nav.recordTarget(`/profile/${ME}/${NS}.folder/f1`), { screen: 'Area' }), 'a folder is an area’s page (D-27)')
+  ok(eq(nav.recordTarget(`/profile/alice.bsky.social/${NS}.folder/f1`), { screen: 'Area' }), 'an area with a handle in the link (the screen sends someone else’s to their profile)')
+  for (const suffix of ['edit', 'edit/details', 'history', 'log', 'bogus'])
+    ok(eq(nav.recordTarget(`/profile/${ME}/${NS}.folder/f1/${suffix}`), { screen: 'NotFound' }), `a folder’s /${suffix} is not found`)
+  ok(eq(nav.recordTarget(`/space/${ME}/${NS}.group/g1/${ME}/${NS}.folder/f2`), { screen: 'NotFound' }), 'a folder in a group space (its descriptor) is never an area')
+  ok(eq(nav.recordTarget(`/space/${ME}/${NS}.personal/self/${ME}/${NS}.folder/f3`), { screen: 'NotFound' }), 'a folder kept in the personal space is never an area')
   ok(nav.recordTarget(`/profile/${ME}/app.bsky.feed.post/x`).screen === 'NotFound', 'another lexicon')
   ok(nav.recordTarget(`/profile/${ME}`).screen === 'NotFound', 'a profile is not a record')
 })
@@ -314,6 +345,7 @@ await group('pageTransition · which way a route change moves', async () => {
   const { transitionFor, sameScreen, NEW_TRACKER_STEPS } = await load('src/app/pageTransition.js')
   const run = nav.trackerPath(RUN)
   const mira = `/profile/did:plc:mira/${NS}.number/m1`
+  const area = `/profile/${ME}/${NS}.folder/f1`
   const cases = [
     // Another place: a crossfade, from its own page or from deep in another.
     ['/', '/trackers', 'PUSH', 'tab'],
@@ -354,6 +386,10 @@ await group('pageTransition · which way a route change moves', async () => {
     ['/profile/did:plc:mira', '/profile/did:plc:mira/badges', 'PUSH', null],
     ['/profile/did:plc:mira/check-ins', '/profile/did:plc:mira', 'POP', null],
     [`${run}/edit`, `${run}/edit/goal`, 'REPLACE', null],
+    // An area's page is a page further in from Trackers grouped by area (P8.4).
+    ['/trackers?group=folder', area, 'PUSH', 'forward'],
+    [area, '/trackers?group=folder', 'POP', 'back'],
+    [area, run, 'PUSH', 'forward'],
     // Nothing to go on.
     ['/trackers', null, 'PUSH', null],
   ]
@@ -514,6 +550,39 @@ await group('overlays · store and holdsCompose', () => {
   overlays.closeOverlay('nope')
   ok(overlays.getOverlays().open.length === 1, 'closing an unknown id is a no-op')
   overlays.closeAllOverlays()
+})
+
+await group('overlays · the import sheet (P8.6)', async () => {
+  overlays.closeAllOverlays()
+  const RUNS = `at://${ME}/${NS}.dataset/running`
+  const RIDES = `at://${ME}/${NS}.dataset/cycling`
+  const a = overlays.openImportSheet(RUNS)
+  const o = overlays.getOverlays().open.find((x) => x.id === a)
+  ok(o?.kind === 'import' && eq(o.payload, { trackerUri: RUNS }), 'openImportSheet opens an import overlay for the tracker')
+  ok(!overlays.overlaysBusy(), 'not busy while it holds nothing')
+  overlays.setOverlayBusy(a, true)
+  ok(overlays.overlaysBusy(), 'busy once it holds workouts read from files, so an app update waits')
+  ok(isFlowPath('/profile/did:plc:me/to.atpota.tracker.dataset/running', { busy: overlays.overlaysBusy() }), 'the updater reads it as a flow (isFlowPath with busy)')
+  overlays.setOverlayBusy(a, false)
+  ok(!overlays.overlaysBusy(), 'and lets it go')
+  ok(eq([...overlays.OVERLAY_NEEDS_ACCOUNT].sort(), ['compose', 'import', 'log', 'report']), 'every kind drawn needs an account, the import sheet too')
+  ok(Object.isFrozen(overlays.OVERLAY_NEEDS_ACCOUNT), 'the list is frozen')
+  // Found by kind and tracker (the sheet is drawn without its id), newest first, skipping claimed ones.
+  const b = overlays.openImportSheet(RIDES)
+  const c = overlays.openImportSheet(RUNS)
+  overlays.openLogSheet(RUNS)
+  const same = (uri) => (p) => p.trackerUri === uri
+  ok(overlays.findOverlay('import', same(RUNS)) === c, 'the newest for the tracker')
+  ok(overlays.findOverlay('import', same(RUNS), { taken: new Set([c]) }) === a, 'one already claimed is skipped')
+  ok(overlays.findOverlay('import', same(RIDES)) === b, 'another tracker’s')
+  ok(overlays.findOverlay('import', same('at://nope')) === null, 'none for a tracker with no sheet')
+  ok(overlays.findOverlay('log', same(RUNS)) !== c && overlays.findOverlay('log', same(RUNS)) !== null, 'a log sheet is never an import sheet')
+  ok(!overlays.holdsCompose('/', { open: [], held: [] }) && overlays.holdsCompose('/'), 'an open import sheet holds the composer, as any overlay does')
+  overlays.closeAllOverlays()
+  const { readFileSync } = await import('node:fs')
+  const host = readFileSync(path.join(ROOT, 'src/app/OverlayHost.jsx'), 'utf8')
+  ok(/lazy\(\(\) => import\('\.\.\/screens\/tracker\/workout\/ImportSheet\.jsx'\)\)/.test(host), 'OverlayHost draws it lazily')
+  ok(/new Set\(OVERLAY_NEEDS_ACCOUNT\)/.test(host), 'and closes it signed out (OVERLAY_NEEDS_ACCOUNT)')
 })
 
 await group('uiStore · the composer registry', () => {
@@ -1043,6 +1112,8 @@ else if (bundled) {
     const from = '2026-10-20T08:00:00.000Z'
     const to = '2026-10-20T08:30:00.000Z'
     const OK_NO = { ok: false }
+    // What the area actions (P8.4, the store's) hand back for a refusal.
+    const AREA_REFUSED = { setAreaMembers: { ok: false, refused: [] }, createArea: null, seedArea: { folder: null, created: [] }, restoreArea: null }
     const calls = [
       // The social controls a public page shows signed in.
       ['followUser', () => store.followUser(MIRA), undefined],
@@ -1068,6 +1139,11 @@ else if (bundled) {
       ['createFolder', () => store.createFolder({ name: 'Body' }), null],
       ['updateFolder', () => store.updateFolder(folder, { name: 'Legs' }), undefined],
       ['deleteFolder', () => store.deleteFolder(folder), undefined],
+      // An area's own actions (P8.4): its members, a new one, a template's, an Undo.
+      ['setAreaMembers', () => store.setAreaMembers(folder, [run.uri, reading.uri]), AREA_REFUSED.setAreaMembers],
+      ['createArea', () => store.createArea({ name: 'Body', members: [run.uri] }), AREA_REFUSED.createArea],
+      ['seedArea', () => store.seedArea({ name: 'Training', draft: [{ presetId: 'athlete-run', name: 'Run', substrate: 'number', existing: null, checked: true, description: null }] }), AREA_REFUSED.seedArea],
+      ['restoreArea', () => store.restoreArea({ folder, part: null }), AREA_REFUSED.restoreArea],
       ['createDashboard', () => store.createDashboard({ title: 'Running' }), null],
       ['updateDashboard', () => store.updateDashboard(dashboard, { title: 'Runs' }), undefined],
       ['deleteDashboard', () => store.deleteDashboard(dashboard), undefined],
@@ -1105,6 +1181,7 @@ else if (bundled) {
       ['addMilestone', () => store.addMilestone(reno, 'Tile'), OK_NO],
       // The singletons and the check-ins were already refused with no account.
       ['savePreferences', () => store.savePreferences({ theme: 'dark' }), undefined],
+      ['setUnits', () => store.setUnits('imperial'), undefined],
       ['saveProfile', () => store.saveProfile({ displayName: 'Alex' }), OK_NO],
       ['recordReferral', () => store.recordReferral(MIRA), { ok: false, reason: 'signedOut' }],
       ['createCheckin', () => store.createCheckin({ name: 'Evening' }), null],

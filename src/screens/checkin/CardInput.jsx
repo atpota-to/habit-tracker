@@ -29,6 +29,7 @@ import { hhmm } from '../../utils/checkin.js'
 import { trackerPath } from '../../app/nav.js'
 import {
   amountPicks,
+  amountSeed,
   amountStart,
   categoriesOf,
   clockOnCard,
@@ -45,6 +46,10 @@ import {
   vocabularyOf,
 } from '../../utils/checkinFlow.js'
 import { fmtShort } from '../../utils/readings.js'
+import { figureDecimals, figureUnit, isMeasured, storedToDisplayNumber } from '../../utils/figures.js'
+import { inputText, typedToStored } from '../../utils/figureHelpers.js'
+import { viewerSystem } from '../../utils/units.js'
+import { sportOf } from '../../utils/workout.js'
 import WorkoutForm from './WorkoutForm.jsx'
 import s from './Checkin.module.css'
 
@@ -90,7 +95,8 @@ const CardInput = forwardRef(function CardInput(
   const name = nameOf(t)
   const reviewing = item.status !== 'ask'
   const scale = t.value?.scale || 0
-  const unit = String(t.value?.unit || '').trim()
+  // A measured amount reads in the reader's unit ("km" or "mi").
+  const unit = isMeasured(t) ? figureUnit(t) : String(t.value?.unit || '').trim()
 
   if (kind === 'rating') {
     const v = realValue(t, dayEntry(entries, date))
@@ -225,11 +231,48 @@ const CountCard = forwardRef(function CountCard({ t, entries, date, name, unit, 
 })
 
 const AmountCard = forwardRef(function AmountCard({ t, entries, date, name, unit, scale, footHintId, busy, onAnswer }, ref) {
+  // A measured amount works in display numbers (km or miles) at its unit's
+  // places; what it starts on and its picks carry their stored integers, so
+  // a figure logged as it was offered is written exactly.
+  const measured = isMeasured(t)
   const [v, setV] = useState(() => amountStart(t, entries, date))
   const [zero, setZero] = useState(false)
   const cfg = t.value?.entry || {}
-  const lo = Number.isFinite(cfg.min) ? cfg.min / 10 ** scale : 0
-  const hi = Number.isFinite(cfg.max) ? cfg.max / 10 ** scale : undefined
+  const picks = amountPicks(t, entries, date)
+  // A change of system while the card is up (a resync bringing the account's
+  // Units choice) moves the held figure into it through its stored integer,
+  // as the log sheet does, rather than saving it as if typed in the new one.
+  // The seeds it may have come from are kept in the system they were read in.
+  const system = viewerSystem()
+  const held = useRef({ system, seeds: [] })
+  useEffect(() => {
+    const was = held.current
+    const seed = measured ? amountSeed(t, entries, date) : null
+    const seeds = [seed, ...picks.map((p) => ({ display: p.value, stored: p.stored }))].filter((x) => x && Number.isInteger(x.stored))
+    held.current = { system, seeds }
+    if (!measured || was.system === system) return
+    setV((cur) => {
+      const n = Number(cur)
+      if (!Number.isFinite(n)) return cur
+      const stored = typedToStored(t, n, { system: was.system, seeds: was.seeds })
+      if (stored == null) return cur
+      return Number(inputText(t, storedToDisplayNumber(t, stored, { system }), { system }))
+    })
+  })
+  let lo = Number.isFinite(cfg.min) ? cfg.min / 10 ** scale : 0
+  let hi = Number.isFinite(cfg.max) ? cfg.max / 10 ** scale : undefined
+  if (measured) {
+    lo = Number.isFinite(cfg.min) ? storedToDisplayNumber(t, cfg.min) : 0
+    hi = Number.isFinite(cfg.max) ? storedToDisplayNumber(t, cfg.max) : undefined
+  }
+  const storedFor = (val) => {
+    if (!measured) return undefined
+    const typed = inputText(t, val)
+    const seed = amountSeed(t, entries, date)
+    if (seed && Number.isInteger(seed.stored) && inputText(t, seed.display) === typed) return seed.stored
+    const pick = picks.find((p) => Number.isInteger(p.stored) && inputText(t, p.value) === typed)
+    return pick ? pick.stored : undefined
+  }
   return (
     <>
       <AmountInput
@@ -240,16 +283,18 @@ const AmountCard = forwardRef(function AmountCard({ t, entries, date, name, unit
           if (n > 0) setZero(false)
         }}
         step={stepFor(t)}
+        {...(measured ? { decimals: figureDecimals(t) } : {})}
         min={lo}
         max={hi}
         unit={unit || undefined}
         label={unit ? `${name}, in ${unit}` : name}
-        picks={amountPicks(t, entries, date)}
+        picks={picks}
         hintId={footHintId}
         onLog={(val) => {
           if (busy) return
           // A 0 is never logged: "no" on an amount is the real no (D-2).
           if (!(val > 0)) setZero(true)
+          else if (measured) onAnswer({ value: val, stored: storedFor(val) })
           else onAnswer({ value: val })
         }}
       />
@@ -285,13 +330,19 @@ const WorkoutCard = forwardRef(function WorkoutCard({ t, entries, answered, date
   const [editing, setEditing] = useState(!prev)
   const wrap = useRef(null)
   const focusAfter = useFocusAfter(editing)
-  const drafts = prev ? prev.rows.map((e) => rowToDraft(fields, e)) : []
+  // Each draft keeps the row it came from (`seeds`), so a measured cell left
+  // as it read writes its stored figure back unchanged. A workout's moving
+  // time drafts as its clock ("52:10"); Same again logs the stored seconds.
+  const drafts = prev ? prev.rows.map((e) => rowToDraft(fields, e, { tracker: t })) : []
+  const sport = sportOf(t)
   const log = (rows) => !busy && onAnswer({ rows })
   if (editing) {
     return (
       <WorkoutForm
+        tracker={t}
         fields={fields}
         drafts={drafts}
+        seeds={prev ? prev.rows : []}
         onLog={log}
         onCancel={
           prev
@@ -305,6 +356,7 @@ const WorkoutCard = forwardRef(function WorkoutCard({ t, entries, answered, date
         busy={busy}
         layout={layout}
         focusOnMount={!!prev}
+        sport={sport}
       />
     )
   }

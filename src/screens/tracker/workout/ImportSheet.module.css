@@ -1,0 +1,82 @@
+/* The import sheet (P8.6): Choose files, the workouts found as a checkbox
+   list, the files that couldn't be read, the one privacy sentence. Spaced as
+   the log sheet's stack. */
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+}
+
+.choose {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2) var(--s-3);
+}
+
+.fileInput {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.line {
+  font-size: var(--fs-secondary);
+  line-height: var(--lh-secondary);
+  font-weight: var(--fw-semibold);
+  color: var(--dim);
+}
+
+/* The rows sit on the list's sunken box, so a route's start ring is holed in it. */
+.list {
+  --route-hole: var(--sunken);
+}
+
+.row {
+  padding-top: var(--s-2);
+  padding-bottom: var(--s-2);
+}
+
+.figure,
+.note {
+  display: block;
+}
+
+.note {
+  color: var(--ink-2);
+  font-weight: var(--fw-semibold);
+}
+
+.problems {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.problem,
+.error {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 0;
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  font-weight: var(--fw-bold);
+  color: var(--ink);
+}
+
+.problem > svg,
+.error > svg {
+  flex: none;
+  margin-top: 1px;
+}
+
+.privacy {
+  margin: 0 2px;
+}

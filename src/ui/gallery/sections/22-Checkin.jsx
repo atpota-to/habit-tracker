@@ -394,6 +394,44 @@ function OnPage() {
   )
 }
 
+/** One long figure on a run card: the figure steps down to fit its slot. */
+function LongFigureCard({ start, step, decimals, unit, label, n }) {
+  const [v, setV] = useState(start)
+  return (
+    <Phone current={4} color="brick">
+      <CheckinCard
+        headingLevel={4}
+        color="brick"
+        icon={<Icon.run />}
+        name={n}
+        question="How far did you go?"
+        peekColor="kraft"
+        onBack={noop}
+        onLater={noop}
+      >
+        <AmountInput value={v} onChange={setV} step={step} decimals={decimals} unit={unit} label={label} onLog={noop} />
+      </CheckinCard>
+    </Phone>
+  )
+}
+
+/** The same long figures on a page. */
+function LongFigureOnPage({ start, step, decimals, unit, label, title: heading }) {
+  const [v, setV] = useState(start)
+  return (
+    <div className={s.light} data-label="brick">
+      <h4 className={s.lightTitle}>{heading}</h4>
+      <AmountInput value={v} onChange={setV} step={step} decimals={decimals} unit={unit} label={label} surface="page" showLog={false} />
+    </div>
+  )
+}
+
+const LONG_FIGURES = [
+  { caption: '157.4 lb on a card', start: 157.4, step: 0.1, unit: 'lb', label: 'Weight in lb', n: 'Weight', title: 'Log your weight' },
+  { caption: '10.00 km: a measured km keeps 2 places', start: 10, step: 0.1, decimals: 2, unit: 'km', label: 'Distance in km', n: 'Run', title: 'Log a run' },
+  { caption: '100.00 km', start: 100, step: 0.1, decimals: 2, unit: 'km', label: 'Distance in km', n: 'Ride', title: 'Log a ride' },
+]
+
 export function Section() {
   return (
     <>
@@ -601,6 +639,23 @@ export function Section() {
 
       <Group title="CheckinCard, desktop (DD2)" note="Wider type, key hints on the foot, the undo strip as a pill.">
         <DeskCheckin />
+      </Group>
+
+      <Group title="Long figures" note="A figure that would run under a nudge steps down to fit its slot, on a card and on a page; a short one keeps the full size.">
+        <div className={s.phones}>
+          {LONG_FIGURES.map((f) => (
+            <Spec key={f.caption} caption={f.caption}>
+              <LongFigureCard {...f} />
+            </Spec>
+          ))}
+        </div>
+        <div className={s.grid}>
+          {LONG_FIGURES.map((f) => (
+            <Spec key={f.caption} caption={`${f.caption.split(':')[0]}, on a page`}>
+              <LongFigureOnPage {...f} />
+            </Spec>
+          ))}
+        </div>
       </Group>
 
       <Group title="The inputs on a page" note="The same inputs outside a card: a log sheet, a tracker's page.">

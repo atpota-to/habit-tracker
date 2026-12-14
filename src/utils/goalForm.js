@@ -16,15 +16,27 @@
 //     rolling period a window of 1+ days (default 7);
 //   - a deadline is typed as year-month-day and stored as LOCAL midnight;
 //   - a streak's times per period (1+) and forgiving rate (0..100) are only
-//     written when they say something.
+//     written when they say something;
+//   - a measured amount or column (D-24, P8.1) is edited in its owner's unit
+//     (km or mi, their pin) and stored in the base unit at the goal's own
+//     scale (a rollup's is 0): the form's figures are DISPLAY numbers, at
+//     full precision (the stepper rounds on screen), and a figure left as it
+//     was read keeps its stored value, so opening and saving never rewrites
+//     a target. A free-text one is untouched.
+//   - a workout's goal (D-28, P8.5) binds as a form's does, but counts its
+//     sport's nouns ("Runs", "runs"), names its columns by their fixed
+//     words and offers no totals; its distance reads in the sport's units.
 //
 // Kind labels follow the new-tracker artboard (D9).
 
 import { toStored, fromStored } from './scale.js'
+import { displayToRecord, figureDecimals, figureStep, figureUnit, isMeasured, recordToDisplay } from './figures.js'
+import { formatNumberIn } from './units.js'
 import { hmsToSeconds, formatDurationPadded } from './duration.js'
 import { REACH_AGG_FOR_INPUT, goalsForInput } from '../constants/kinds.js'
 import { dateToIso, isoToDate } from './dates.js'
 import { formatNum } from './format.js'
+import { WORKOUT_FALLBACK, isWorkout, sportOf, storedSportOf } from './workout.js'
 
 /** Days in each period, for the per-day pace a sum goal implies. */
 export const PER_DAY = { day: 1, week: 7, month: 30.4, year: 365 }
@@ -87,18 +99,37 @@ export function defaultAgg(substrate, inputMethod, bounds = null) {
   return bounds && aggs.includes('mean') ? 'mean' : aggs[0] || 'latest'
 }
 
+// A binding to a column or a total that measures (D-24): its figures opts
+// (`figure`, utils/figures.js) and the unit its owner reads it in. A
+// free-text one is returned as it was. A workout's (`workout`, D-28) reads
+// its distance in its sport's units (a swim's metres).
+function measuredBinding(binding, fields, rollups, figure, workout = null) {
+  const spec = { fields: fields || [], rollups: rollups || [], ...(workout ? { entryMode: 'workout', sport: workout.sport } : {}) }
+  if (!isMeasured(spec, figure)) return binding
+  return { ...binding, unit: figureUnit(spec, { ...figure, owner: true }), figure }
+}
+
+// A workout's (D-28) count in its sport's nouns: "Runs" as an option, "runs" as a unit.
+const workoutOf = (tracker) => (isWorkout(tracker) ? { sport: storedSportOf(tracker), plural: (sportOf(tracker) || WORKOUT_FALLBACK).plural } : null)
+const capFirst = (s) => (s ? s[0].toUpperCase() + s.slice(1) : s)
+
 /**
  * A stored dataset goal's binding: `{ basis, key, scale, unit }` (the bound
- * field's own decimals and unit), or null when the goal binds nothing.
+ * field's own decimals and unit; a goal stores at that scale, a total's at
+ * 0), or null when the goal binds nothing. One that measures also carries
+ * `figure`, its figures opts, and reads in its owner's unit. `tracker` (a
+ * shape, a draft or a record) says when it is a workout's (D-28): its count
+ * is in the sport's nouns ("runs") and its distance in the sport's units.
  */
-export function resolveBinding(goal, fields = [], rollups = []) {
+export function resolveBinding(goal, fields = [], rollups = [], tracker = null) {
   if (!goal?.basis) return null
-  if (goal.basis === 'count') return { basis: 'count', key: null, scale: 0, unit: 'rows' }
+  const w = workoutOf(tracker)
+  if (goal.basis === 'count') return { basis: 'count', key: null, scale: 0, unit: w ? w.plural : 'rows' }
   if (goal.basis === 'field') {
     const f = (fields || []).find((x) => x.key === goal.key)
-    return { basis: 'field', key: goal.key, scale: f?.scale || 0, unit: f?.unit || '' }
+    return measuredBinding({ basis: 'field', key: goal.key, scale: f?.scale || 0, unit: f?.unit || '' }, fields, rollups, { field: goal.key }, w)
   }
-  if (goal.basis === 'rollup') return { basis: 'rollup', key: goal.key, scale: 0, unit: '' }
+  if (goal.basis === 'rollup') return measuredBinding({ basis: 'rollup', key: goal.key, scale: 0, unit: '' }, fields, rollups, { field: { rollup: goal.key } }, w)
   return null
 }
 
@@ -107,18 +138,22 @@ const BINDABLE = ['number', 'rating', 'duration', 'toggle']
 /**
  * What a dataset goal of `goalType` can measure: the row count (reach only),
  * each numeric field and each rollup. `[{ id, basis, key, label, scale, unit }]`;
- * the first is the default when nothing is chosen yet.
+ * the first is the default when nothing is chosen yet. A workout's
+ * (`tracker`, D-28) counts its sport's nouns ("Runs"), names its columns by
+ * their fixed words and has no totals.
  */
-export function bindingOptions(fields = [], rollups = [], goalType) {
+export function bindingOptions(fields = [], rollups = [], goalType, tracker = null) {
+  const w = workoutOf(tracker)
   const opts = []
-  if (goalType === 'reach') opts.push({ id: 'count::', basis: 'count', key: null, label: 'Row count', scale: 0, unit: 'rows' })
+  if (goalType === 'reach') opts.push({ id: 'count::', basis: 'count', key: null, label: w ? capFirst(w.plural) : 'Row count', scale: 0, unit: w ? w.plural : 'rows' })
   for (const f of fields || []) {
     if (BINDABLE.includes(f.type)) {
-      opts.push({ id: `field:${f.key}`, basis: 'field', key: f.key, label: f.label || f.key, scale: f.scale || 0, unit: f.unit || '' })
+      opts.push(measuredBinding({ id: `field:${f.key}`, basis: 'field', key: f.key, label: f.label || f.key, scale: f.scale || 0, unit: f.unit || '' }, fields, rollups, { field: f.key }, w))
     }
   }
+  if (w) return opts
   for (const r of rollups || []) {
-    opts.push({ id: `rollup:${r.key}`, basis: 'rollup', key: r.key, label: r.label || r.key, scale: 0, unit: '' })
+    opts.push(measuredBinding({ id: `rollup:${r.key}`, basis: 'rollup', key: r.key, label: r.label || r.key, scale: 0, unit: '' }, fields, rollups, { field: { rollup: r.key } }))
   }
   return opts
 }
@@ -135,32 +170,73 @@ export function bindingId(binding) {
  * and the basis it writes. A dataset goal other than a streak needs a
  * binding first (`needsBinding`).
  *
- * @returns {{ type, substrate, inputMethod, scale, unit, bounds, basis, bindKey, needsBinding }}
+ * `spec` is what the figures belong to (the draft's shape, `trackerForm.shapeOf`,
+ * or `{ fields, rollups }`): when the amount or the bound column measures
+ * (D-24), the form types in its owner's unit (`measured`, `unit`, `step`,
+ * `decimals`, all display), while `scale` stays the goal's stored scale.
+ *
+ * @returns {{ type, substrate, inputMethod, scale, unit, bounds, basis, bindKey, needsBinding,
+ *   spec, figure, measured, step?, decimals? }}
  */
-export function goalContext({ type, substrate, inputMethod, scale = 0, unit = '', rating = null, binding = null }) {
+export function goalContext({ type, substrate, inputMethod, scale = 0, unit = '', rating = null, binding = null, spec = null }) {
   const active = type && type !== 'none'
   const needsBinding = substrate === 'dataset' && active && type !== 'streak'
   const bounds =
     substrate === 'number' && inputMethod === 'rating' && rating && Number.isFinite(Number(rating.min)) && Number.isFinite(Number(rating.max))
       ? { min: Number(rating.min), max: Number(rating.max) }
       : null
-  return {
+  // What the goal's figures read through (utils/figures.js opts): the amount
+  // itself, or the column or total it is bound to; never a streak's or a count's.
+  let figure = null
+  if (active && type !== 'streak') {
+    if (substrate === 'number') figure = {}
+    else if (needsBinding && binding?.basis === 'field') figure = binding.figure || { field: binding.key }
+    else if (needsBinding && binding?.basis === 'rollup') figure = binding.figure || { field: { rollup: binding.key } }
+  }
+  const measured = !!spec && !!figure && isMeasured(spec, figure)
+  const own = measured ? { ...figure, owner: true } : null
+  const ctx = {
     type,
     substrate,
     inputMethod,
     scale: substrate === 'number' ? scale : needsBinding ? binding?.scale || 0 : 0,
-    unit: substrate === 'number' ? unit : needsBinding ? binding?.unit || '' : '',
+    unit: measured ? figureUnit(spec, own) : substrate === 'number' ? unit : needsBinding ? binding?.unit || '' : '',
     bounds,
     basis: needsBinding ? binding?.basis : undefined,
     bindKey: needsBinding ? binding?.key : undefined,
     needsBinding,
+    spec: spec || null,
+    figure: measured ? figure : null,
+    measured,
   }
+  if (measured) {
+    ctx.step = figureStep(spec, own)
+    ctx.decimals = figureDecimals(spec, own)
+  }
+  return ctx
 }
 
 // What a form reads: list and game reach goals count entries; time works in seconds.
 const isCountCtx = (ctx) => ctx.basis === 'count' || ctx.substrate === 'list' || ctx.substrate === 'game'
 const isTimeCtx = (ctx) => ctx.substrate === 'time'
 const numStr = (scaled, scale) => (scaled == null || scaled === '' ? '' : String(fromStored(Number(scaled), scale)))
+
+// A stored goal figure as the form's text: the record number for free text,
+// the owner's display number, at full precision, for a measured one.
+function figureText(scaled, ctx) {
+  const scale = ctx.scale || 0
+  if (!ctx.measured) return numStr(scaled, scale)
+  if (scaled == null || scaled === '' || !Number.isFinite(Number(scaled))) return ''
+  const d = recordToDisplay(ctx.spec, fromStored(Number(scaled), scale), { ...ctx.figure, owner: true })
+  return d == null ? '' : String(d)
+}
+
+// The form's text for a figure → the stored figure, at the goal's scale.
+function storedFigure(text, ctx) {
+  const scale = ctx.scale || 0
+  if (!ctx.measured) return toStored(Number(text) || 0, scale)
+  return toStored(displayToRecord(ctx.spec, Number(text) || 0, { ...ctx.figure, owner: true }) ?? 0, scale)
+}
 
 /**
  * A stored goal → the editable form (every figure a REAL-valued string). A
@@ -169,10 +245,10 @@ const numStr = (scaled, scale) => (scaled == null || scaled === '' ? '' : String
  * range. (Was `GoalParamsForm#initForm`.)
  *
  * @param {object|null} goal
- * @param {{ type, substrate, inputMethod, scale?, bounds? }} ctx
+ * @param {{ type, substrate, inputMethod, scale?, bounds?, measured?, spec?, figure? }} ctx
  */
 export function goalFormFrom(goal, ctx) {
-  const { type, scale = 0, bounds = null } = ctx
+  const { type, bounds = null } = ctx
   const isTime = isTimeCtx(ctx)
   const agg0 = defaultAgg(ctx.substrate, ctx.inputMethod, bounds)
   const g = goal && goal.type === type ? goal : {}
@@ -192,10 +268,10 @@ export function goalFormFrom(goal, ctx) {
         ? g.targetValue == null
           ? ''
           : String(g.targetValue)
-        : numStr(g.targetValue, scale) || reachDefault,
-    startValue: numStr(g.startValue, scale),
-    min: numStr(g.min, scale) || (bounds && type === 'range' ? String(bounds.min) : ''),
-    max: numStr(g.max, scale) || (bounds && type === 'range' ? String(bounds.max) : ''),
+        : figureText(g.targetValue, ctx) || reachDefault,
+    startValue: figureText(g.startValue, ctx),
+    min: figureText(g.min, ctx) || (bounds && type === 'range' ? String(bounds.min) : ''),
+    max: figureText(g.max, ctx) || (bounds && type === 'range' ? String(bounds.max) : ''),
     deadline: isoToDate(g.deadline),
     scope: g.scope || 'current',
     period: g.period || 'week',
@@ -210,13 +286,22 @@ export function goalFormFrom(goal, ctx) {
  * (Was the `build` closure inside `GoalParamsForm`.)
  *
  * @param {object} form  from `goalFormFrom`, edited
- * @param {{ type, substrate, inputMethod, scale?, bounds?, basis?, bindKey? }} ctx
+ * @param {{ type, substrate, inputMethod, scale?, bounds?, basis?, bindKey?, measured?, spec?, figure? }} ctx
+ * @param {object|null} [prev]  the goal the form was read from (or last
+ *   emitted): a measured figure whose text is still what `goalFormFrom`
+ *   read it as keeps its stored value, so a target is never rewritten by
+ *   being read in another unit and back
  */
-export function goalFromForm(form, ctx) {
-  const { type, scale = 0, basis, bindKey } = ctx
+export function goalFromForm(form, ctx, prev = null) {
+  const { type, basis, bindKey } = ctx
   const f = form || {}
   const isCount = isCountCtx(ctx)
   const isTime = isTimeCtx(ctx)
+  const seed = ctx.measured && prev?.type === type ? goalFormFrom(prev, ctx) : null
+  const stored = (k) => {
+    if (seed && prev[k] != null && Number.isFinite(Number(prev[k])) && String(f[k] ?? '') === seed[k]) return Number(prev[k])
+    return storedFigure(f[k], ctx)
+  }
   if (type === 'streak') {
     const cadence = { frequency: f.frequency || 'daily' }
     const times = Math.max(1, Math.floor(Number(f.timesPerPeriod) || 1))
@@ -234,8 +319,8 @@ export function goalFromForm(form, ctx) {
     } else {
       g.aggregation = f.aggregation || defaultAgg(ctx.substrate, ctx.inputMethod, ctx.bounds || null)
       g.direction = f.direction || 'increase'
-      g.targetValue = isTime ? hmsToSeconds({ hours: f.targetHours, minutes: f.targetMinutes }) : toStored(Number(f.targetValue) || 0, scale)
-      if (!isTime && String(f.startValue ?? '').trim() !== '') g.startValue = toStored(Number(f.startValue) || 0, scale)
+      g.targetValue = isTime ? hmsToSeconds({ hours: f.targetHours, minutes: f.targetMinutes }) : stored('targetValue')
+      if (!isTime && String(f.startValue ?? '').trim() !== '') g.startValue = stored('startValue')
       if (g.aggregation === 'mean') {
         g.scope = f.scope || 'current'
         g.period = f.period || 'week'
@@ -250,13 +335,13 @@ export function goalFromForm(form, ctx) {
     return g
   }
   if (type === 'range') {
-    return { type: 'range', ...bind, min: toStored(Number(f.min) || 0, scale), max: toStored(Number(f.max) || 0, scale) }
+    return { type: 'range', ...bind, min: stored('min'), max: stored('max') }
   }
   if (type === 'limit') {
     return {
       type: 'limit',
       ...bind,
-      targetValue: isTime ? hmsToSeconds({ hours: f.targetHours, minutes: f.targetMinutes }) : toStored(Number(f.targetValue) || 0, scale),
+      targetValue: isTime ? hmsToSeconds({ hours: f.targetHours, minutes: f.targetMinutes }) : stored('targetValue'),
       direction: 'decrease',
       cadence: { frequency: f.frequency || 'daily' },
     }
@@ -264,9 +349,14 @@ export function goalFromForm(form, ctx) {
   return { type }
 }
 
-/** The key whose change re-initialises a goal form: kind, binding and scale. */
+/**
+ * The key whose change re-initialises a goal form: kind, binding and scale,
+ * and a measured one's unit (a new pin reads the same target in other
+ * numbers; typing a free-text unit changes no figure, so it never re-inits).
+ */
 export function goalFormSignature(ctx) {
-  return `${ctx.type}|${ctx.basis || ''}|${ctx.bindKey || ''}|${ctx.scale || 0}`
+  const base = `${ctx.type}|${ctx.basis || ''}|${ctx.bindKey || ''}|${ctx.scale || 0}`
+  return ctx.measured ? `${base}|${ctx.unit}` : base
 }
 
 /**
@@ -294,6 +384,8 @@ export function goalFormPace(form, ctx) {
   if (isTimeCtx(ctx) || isCountCtx(ctx)) return ''
   const perDay = Number(form.targetValue) / (PER_DAY[form.sumPeriod] || 1)
   if (!Number.isFinite(perDay) || perDay <= 0) return ''
+  // A measured one at its unit's places ("That is 2.86 km a day.").
+  if (ctx.measured) return `That is ${formatNumberIn(perDay, ctx.unit)} ${ctx.unit} a day.`
   return `That is ${formatNum(Math.round(perDay * 10) / 10)}${ctx.unit ? ` ${ctx.unit}` : ''} a day.`
 }
 

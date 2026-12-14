@@ -1,13 +1,16 @@
 // A tracker's settings (P4.5; not drawn) at …/:rkey/edit and
 // …/:rkey/edit/:section: everything settable at create, as sections of rows
-// (Details · How you log it · Goal · Check-ins · Sharing · From another app ·
-// More). /edit shows them all; /edit/<section> shows one, with Settings as
+// (Details · How you log it · Goal · Metrics · Check-ins · Sharing · From
+// another app · More). Metrics (D-26, P8.2) is offered for an amount, a
+// count, time and a form (or any tracker already holding some).
+// /edit shows them all; /edit/<section> shows one, with Settings as
 // its way back. Edits wait for one Save (hooks/useTrackerSettings.js), which
 // writes only what changed; what is fixed once you log says why. While
 // something is unsaved, leaving the page (Back, a tab, a shortcut, a reload)
 // asks first: save, discard or keep editing. A Save that would remove a
-// column or a total says so first. Archive, export, duplicate and delete
-// act at once (More). On desktop the rail shows how it will look, live.
+// column or a total says so first, and names the metrics that stop counting.
+// Archive, export, duplicate and delete act at once (More). On desktop the
+// rail shows how it will look, live.
 // Shown from this device's copy after a refresh that failed, it says the
 // settings may be out of date, with Try again (shared/LoadNotice).
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
@@ -31,12 +34,14 @@ import { isConnectable } from '../../constants/kinds.js'
 import { hasConnection } from '../../utils/connection.js'
 import { formatDurationPadded } from '../../utils/duration.js'
 import { categoryRows, goalPeriods } from '../../utils/trackerSettings.js'
+import { metricsSectionOffered } from '../../utils/metricForm.js'
 import { missingState } from '../../utils/trackerPage.js'
 import MissingRecord, { useRefusedCard } from '../shared/MissingRecord.jsx'
 import LoadNotice, { loadNotice } from '../shared/LoadNotice.jsx'
 import Preview from '../create/Preview.jsx'
 import { CheckinsSection, DetailsSection, GoalSection, InputSection, SECTION_IDS, SECTION_TITLES } from './settings/Sections.jsx'
 import SharingSection from './settings/SharingSection.jsx'
+import MetricsSection from './settings/MetricsSection.jsx'
 import ConnectionSection from './settings/ConnectionSection.jsx'
 import MoreSection from './settings/MoreSection.jsx'
 import { useTrackerName } from './useTrackerName.js'
@@ -70,6 +75,12 @@ const listWords = (xs) => (xs.length <= 1 ? xs[0] || '' : `${xs.slice(0, -1).joi
 function removalWords(removed) {
   const parts = [...removed.columns, ...removed.totals.map((t) => `the ${t} total`)]
   return listWords(parts)
+}
+
+/** " Heaviest stops counting.": the metrics a removal breaks, after the sentence it follows ('' when none). */
+function stopsWords(removed) {
+  const names = (removed?.metrics || []).filter(Boolean)
+  return names.length ? ` ${listWords(names)} ${names.length === 1 ? 'stops' : 'stop'} counting.` : ''
 }
 
 // …/edit and …/edit/<section> of one tracker are one page (one draft).
@@ -143,6 +154,7 @@ function Settings({ tracker, entries, section }) {
   }, [dirty])
 
   const removal = removalWords(st.removed)
+  const stops = stopsWords(st.removed)
   const save = async () => {
     if (st.blocker) return st.save()
     if (removal && !confirmRemove) {
@@ -164,6 +176,9 @@ function Settings({ tracker, entries, section }) {
   const periods = storedGoal?.type && !allTime && entries.length && !st.changes?.goalChanged ? goalPeriods(tracker, entries, storedGoal, 4) : null
   const goalNote = periodsNote(periods)
   const blockedCheckins = checkinsBlocked(tracker)
+  // The tracker as Save would leave it (its uri kept, so the owner's pin reads as theirs).
+  const spec = live?.tracker || tracker
+  const offered = metricsSectionOffered(spec, st.metrics)
   const allowLeave = () => {
     bypass.current = true
   }
@@ -187,12 +202,14 @@ function Settings({ tracker, entries, section }) {
               form={form}
               withEmoji
               bare={!!section}
-              folders={{ folders: st.folders, value: st.folderIds, onChange: st.setFolderIds, newFolder: st.newFolder, onNewFolder: st.setNewFolder, inSpace: !!tracker.space }}
+              folders={{ folders: st.folders, value: st.folderIds, onChange: st.setFolderIds, newFolder: st.newFolder, onNewFolder: st.setNewFolder, spaceKind: st.spaceKind, partWritable: st.partWritable }}
             />
           )}
           {show('input') && <InputSection form={form} linkedName={linkedName} bare={!!section} />}
           {show('goal') && !project && <GoalSection key={st.goalKey} draft={st.draft} goal={st.goal} onChange={st.setGoal} onNormalize={st.normalizeGoal} note={goalNote} bare={!!section} />}
           {section === 'goal' && project && <p className={f.note}>A project's goal is to finish its steps, so it needs no other. Change them under Steps.</p>}
+          {show('metrics') && offered && <MetricsSection metrics={st.metrics} onChange={st.setMetrics} spec={spec} entries={entries} bare={!!section} />}
+          {section === 'metrics' && !offered && <p className={f.note}>Metrics are for amounts, counts, time and forms.</p>}
           {/* One that logs itself is never asked: on the whole page its From another app section says so, so no Check-ins section repeats it (its own address still answers). */}
           {show('checkins') && !(hasConnection(tracker) && !section) && (
             <CheckinsSection checkins={checkins} device={device} value={st.checkinIds} onChange={st.setCheckinIds} blocked={blockedCheckins} bare={!!section} />
@@ -241,7 +258,7 @@ function Settings({ tracker, entries, section }) {
         open={confirmRemove}
         onClose={() => !st.saving && setConfirmRemove(false)}
         title={`Remove ${removal}?`}
-        description="What was logged in them stays in your entries, but it won't show anywhere."
+        description={`What was logged in them stays in your entries, but it won't show anywhere.${stops}`}
         footer={
           <>
             <Button variant="secondary" onClick={() => setConfirmRemove(false)} disabled={st.saving}>
@@ -284,7 +301,7 @@ function Settings({ tracker, entries, section }) {
           st.blocker
             ? `Your changes to ${name} can't be saved as they are: ${st.blocker.charAt(0).toLowerCase()}${st.blocker.slice(1)}.`
             : removal
-              ? `Your changes to ${name} aren't saved yet. Saving removes ${removal}.`
+              ? `Your changes to ${name} aren't saved yet. Saving removes ${removal}.${stops}`
               : `Your changes to ${name} aren't saved yet.`
         }
         footer={

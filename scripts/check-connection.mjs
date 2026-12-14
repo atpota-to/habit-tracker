@@ -11,7 +11,7 @@ process.env.TZ = 'Europe/London'
 import * as C from '../src/utils/connectionForm.js'
 import { cleanConnection, countsRecords, deriveEntries, unitFor, usualDateField } from '../src/utils/connection.js'
 import { createBlocker, kindOf, pickKind } from '../src/utils/trackerForm.js'
-import { EMPTY_DRAFT } from '../src/utils/trackerDraft.js'
+import { EMPTY_DRAFT, buildFields, withConnection } from '../src/utils/trackerDraft.js'
 
 let failures = 0
 let checks = 0
@@ -182,6 +182,31 @@ group('what stops a save', () => {
   const teal = { ...auto, connection: { collection: 'fm.teal.alpha.feed.play', metric: 'distinct' } }
   ok(createBlocker(teal) === 'Choose the field it reads to continue', `create needs the field too: ${createBlocker(teal)}`)
   ok(createBlocker({ ...teal, connection: { ...teal.connection, field: 'artistName' } }) === '', 'and then it can be made')
+})
+
+// Units (P8.1, rule 3): a connected tracker never measures (its figures are
+// the source's own units), so connecting a measured amount draft drops its
+// dimension and its pick, and a free-text draft comes back untouched.
+group('connecting drops a measure', () => {
+  const measured = {
+    ...EMPTY_DRAFT,
+    substrate: 'number',
+    inputMethod: 'value',
+    presetId: 'measurement',
+    name: 'Run',
+    config: { dimension: 'distance', unitPick: 'mi', scale: 2, presets: [{ id: 'a', label: 'Easy', value: '3.1', op: 'set' }] },
+  }
+  const c = withConnection(measured)
+  ok(!('dimension' in c.config) && !('unitPick' in c.config), `withConnection drops dimension and unitPick: ${JSON.stringify(c.config)}`)
+  ok(c.config.scale === 2 && c.config.presets.length === 1 && c.name === 'Run' && c.connection?.metric === 'count', 'and keeps the rest')
+  ok(measured.config.dimension === 'distance', 'without touching the draft it was given')
+  const auto = pickKind(measured, 'auto')
+  ok(kindOf(auto) === 'auto' && !('dimension' in auto.config) && !('unitPick' in auto.config), `From another app reaches it too: ${JSON.stringify(auto.config)}`)
+  const rec = buildFields({ ...measured, connection: { collection: 'app.bsky.feed.post', metric: 'count' } }, { now: new Date(2026, 9, 1), system: 'metric' })
+  ok(!('dimension' in rec) && !('unitOverride' in rec) && rec.connection?.collection === 'app.bsky.feed.post', `a connected draft never writes a measure: ${JSON.stringify(rec)}`)
+  const plain = { ...EMPTY_DRAFT, substrate: 'number', inputMethod: 'value', presetId: 'measurement', name: 'Pages', config: { unit: 'pages', scale: 0 } }
+  const p2 = withConnection(plain)
+  ok(p2.config === plain.config && same(Object.keys(p2.config), ['unit', 'scale']), 'a free-text draft keeps its config as it was')
 })
 
 group('conditions and the disclosure meta in words', () => {

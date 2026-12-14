@@ -357,6 +357,41 @@
   grid-column: span 2;
 }
 
+/* A workout's row (P8.5): two columns to a line on a phone, so "Average
+   heart rate (bpm)" reads whole; a label that wraps keeps its input on the
+   line of its neighbours'. */
+.wForm[data-mode='workout'] .wGrid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.wForm[data-mode='workout'][data-layout='desktop'] .wGrid {
+  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+}
+
+.wForm[data-mode='workout'] .wField {
+  justify-content: flex-end;
+}
+
+/* "Run 2" sits under the line between two runs, not on it: a fieldset
+   draws its own top edge through the middle of its legend, so the legend
+   carries the line. */
+.wForm[data-mode='workout'] .wRow + .wRow {
+  padding-top: 0;
+  box-shadow: none;
+}
+
+.wForm[data-mode='workout'] .wRow + .wRow > .wLegend {
+  box-sizing: border-box;
+  width: 100%;
+  padding-top: 10px;
+  box-shadow: inset 0 1px 0 var(--l-on-solid-line);
+}
+
+/* A locked input takes the whole line on desktop too, so its reason reads. */
+.wForm[data-layout='desktop'] .wField[data-locked] {
+  grid-column: 1 / -1;
+}
+
 .wLabel {
   font-size: var(--fs-caption);
   line-height: var(--lh-caption);
@@ -380,6 +415,13 @@
   appearance: none;
 }
 
+/* Only a workout's moving time has one ("h:mm:ss"), as NoteInput's on the solid. */
+.wInput::placeholder {
+  color: var(--l-on-solid-dim);
+  opacity: 0.85;
+  font-weight: var(--fw-medium);
+}
+
 .wInput:focus-visible {
   outline: none;
   box-shadow: inset 0 0 0 2.5px var(--l-on-solid);
@@ -388,6 +430,26 @@
 select.wInput option {
   color: var(--ink);
   background: var(--surface);
+}
+
+/* A locked column (a private one that can't be written here): read only, on
+   a quieter outline, still focusable, with its reason under it. */
+.wInput[readonly] {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--l-on-solid-line);
+  cursor: default;
+}
+
+.wInput[readonly]:focus-visible {
+  box-shadow: inset 0 0 0 2.5px var(--l-on-solid);
+}
+
+.wLock {
+  margin: 0;
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  font-weight: var(--fw-bold);
+  color: var(--l-on-solid-dim);
 }
 
 .wCheck {

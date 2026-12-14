@@ -1,7 +1,7 @@
 // The log sheet's inputs, one per kind of tracker (D4b; spec §10.3 for the
 // kinds the artboards don't draw). Each is controlled: the sheet
 // (LogSheet.jsx) holds the state and writes through the store.
-import { useId, useRef } from 'react'
+import { useId, useRef, useState } from 'react'
 import {
   AmountInput,
   Button,
@@ -17,11 +17,13 @@ import {
   YesNoInput,
 } from '../../ui'
 import { ratingOptions, SELECT_AT } from '../../utils/dataset.js'
+import { isMovingField, orderedColumns, sportOf } from '../../utils/workout.js'
 import { paceFor } from '../../utils/kept.js'
 import { fmtShort } from '../../utils/readings.js'
 import { fmtMin, parseMin, spanMinutes, crossesMidnight, categoryOptions } from '../../utils/timeEntry.js'
 import { formatDurationPadded } from '../../utils/duration.js'
 import { resultModeOf } from '../../utils/game.js'
+import { figureUnit } from '../../utils/figures.js'
 import s from './LogSheet.module.css'
 
 const decimalsOf = (step) => {
@@ -31,7 +33,8 @@ const decimalsOf = (step) => {
 
 export function AmountBody({ tracker, plan, value, onChange, color, inputRef }) {
   const unit = plan.unit
-  const d = decimalsOf(plan.step)
+  // A measured amount keeps its unit's places (km: 2), more than its step's.
+  const d = plan.decimals ?? decimalsOf(plan.step)
   return (
     <div className={s.tight}>
       <AmountInput
@@ -39,6 +42,7 @@ export function AmountBody({ tracker, plan, value, onChange, color, inputRef }) 
         value={value}
         onChange={onChange}
         step={plan.step}
+        {...(plan.decimals != null ? { decimals: plan.decimals } : {})}
         min={plan.min}
         max={plan.max}
         unit={unit}
@@ -157,10 +161,32 @@ export function Photos({ images, noun = 'entry' }) {
   )
 }
 
-function FieldControl({ f, value, onChange }) {
+// What a locked column holds, as words in a read-only field: its value in the
+// row being edited ("Yes", a choice, a rating's word, a figure), nothing for
+// a new row (nothing of it will be logged here).
+function heldText(f, value, held) {
+  if (!held) return ''
+  if (f.type === 'toggle') return value ? 'Yes' : 'No'
+  if (f.type === 'rating') return ratingOptions(f).find((o) => o.id === value)?.label || String(value ?? '')
+  return String(value ?? '')
+}
+
+/**
+ * A private column whose value can't be written here (spec §8's lock: still
+ * focusable, aria-disabled, read only): the value it holds, and the reason as
+ * the one line under it. A measured column keeps its unit beside the figure.
+ */
+function LockedField({ f, value, tracker, lock, held }) {
+  const numeric = !['toggle', 'text', 'choice', 'rating'].includes(f.type)
+  const unit = numeric ? (tracker ? figureUnit(tracker, { field: f.key }) : f.unit) : undefined
+  return <Field label={f.label || f.key} type={numeric ? 'number' : 'text'} unit={unit || undefined} value={heldText(f, value, held)} readOnly aria-disabled="true" hint={lock} />
+}
+
+function FieldControl({ f, value, onChange, tracker, lock, held }) {
   const name = f.label || f.key
   const req = f.required && f.type !== 'toggle' ? 'required' : undefined
   const labelId = useId()
+  if (lock) return <LockedField f={f} value={value} tracker={tracker} lock={lock} held={held} />
   if (f.type === 'toggle') return <Checkbox label={name} checked={!!value} onChange={(e) => onChange(e.target.checked)} />
   if (f.type === 'text') return <Field label={name} note={req} value={value || ''} onChange={(e) => onChange(e.target.value)} required={!!req} />
   if (f.type === 'choice' || f.type === 'rating') {
@@ -177,10 +203,18 @@ function FieldControl({ f, value, onChange }) {
       </div>
     )
   }
-  return <Field label={name} note={req} type="number" unit={f.unit} value={value ?? ''} onChange={(e) => onChange(e.target.value)} required={!!req} />
+  // A measured column is typed in the reader's unit ("lb"); any other keeps its own.
+  const unit = tracker ? figureUnit(tracker, { field: f.key }) : f.unit
+  return <Field label={name} note={req} type="number" unit={unit || undefined} value={value ?? ''} onChange={(e) => onChange(e.target.value)} required={!!req} />
 }
 
-export function FormBody({ tracker, draft, setDraft, onRepeat, repeatLabel, images, edit, missing }) {
+/**
+ * A form's row: one input per column, Same as Thursday, the required line and
+ * photos. `locks` ({ [key]: words }, hooks/usePrivateInputLocks.js) locks a
+ * private column that can't be written here, with its reason; an edit shows
+ * the value it holds.
+ */
+export function FormBody({ tracker, draft, setDraft, onRepeat, repeatLabel, images, edit, missing, locks }) {
   const fields = tracker.value?.fields || []
   const errId = useId()
   return (
@@ -193,7 +227,7 @@ export function FormBody({ tracker, draft, setDraft, onRepeat, repeatLabel, imag
         </div>
       )}
       {fields.map((f) => (
-        <FieldControl key={f.key} f={f} value={draft[f.key]} onChange={(v) => setDraft({ ...draft, [f.key]: v })} />
+        <FieldControl key={f.key} f={f} tracker={tracker} value={draft[f.key]} onChange={(v) => setDraft({ ...draft, [f.key]: v })} lock={locks?.[f.key]} held={!!edit} />
       ))}
       {missing.length > 0 && (
         <p className={s.error} id={errId} role="alert">
@@ -202,6 +236,72 @@ export function FormBody({ tracker, draft, setDraft, onRepeat, repeatLabel, imag
         </p>
       )}
       {!edit && <Photos images={images} noun="row" />}
+    </div>
+  )
+}
+
+/**
+ * A workout's row (D-28, P8.5): its columns in the workout's order
+ * (workout.orderedColumns: Distance and Moving time first, then the others
+ * it has on), Same as Thursday, the required line and photos, as a form's.
+ * Distance is typed in the reader's unit (km or mi; a swim's or a row's m or
+ * yd); Moving time is one text field taking h:mm:ss, mm:ss or minutes, its
+ * `error` (dataset.js#movingError) shown once it is left or a save is tried
+ * (`tried`), and `movingRef` its input (a refused save focuses it). `locks`
+ * as FormBody's; a locked moving time shows its clock.
+ */
+export function WorkoutBody({ tracker, draft, setDraft, locks, edit, error = '', tried = false, movingRef, onRepeat, repeatLabel, images, missing = [] }) {
+  const sport = sportOf(tracker)
+  const columns = orderedColumns(tracker)
+  const errId = useId()
+  const [left, setLeft] = useState(false)
+  const set = (key) => (v) => setDraft({ ...draft, [key]: v })
+  return (
+    <div className={s.stack}>
+      {onRepeat && (
+        <div className={s.row}>
+          <Button variant="secondary" size="sm" onClick={onRepeat}>
+            {repeatLabel}
+          </Button>
+        </div>
+      )}
+      <div className={s.grid}>
+        {columns.map((f) => {
+          const lock = locks?.[f.key]
+          if (!isMovingField(tracker, f)) {
+            const control = <FieldControl f={f} tracker={tracker} value={draft[f.key]} onChange={set(f.key)} lock={lock} held={!!edit} />
+            // Another client's words, choices or yes/no take the whole line.
+            return ['number', 'duration', undefined].includes(f.type) ? (
+              <div key={f.key}>{control}</div>
+            ) : (
+              <div key={f.key} className={s.wide}>
+                {control}
+              </div>
+            )
+          }
+          if (lock) return <Field key={f.key} label="Moving time" value={edit ? draft[f.key] || '' : ''} readOnly aria-disabled="true" hint={lock} />
+          return (
+            <Field
+              key={f.key}
+              ref={movingRef}
+              label="Moving time"
+              placeholder="h:mm:ss"
+              autoComplete="off"
+              value={draft[f.key] ?? ''}
+              onChange={(e) => set(f.key)(e.target.value)}
+              onBlur={() => setLeft(true)}
+              error={error && (left || tried) ? error : undefined}
+            />
+          )
+        })}
+      </div>
+      {missing.length > 0 && (
+        <p className={s.error} id={errId} role="alert">
+          <Icons.alert size={16} />
+          {`Fill in ${missing.map((m) => m.label).join(' and ')} to log this ${sport?.noun || 'row'}.`}
+        </p>
+      )}
+      {!edit && images && <Photos images={images} noun={sport?.noun || 'row'} />}
     </div>
   )
 }

@@ -5,6 +5,7 @@
 //   tileModel(t, entries, opts)   the tile: its drawing kind, headline and the
 //                                 chart's props (plain numbers, no colour)
 //   rowReading(t, entries, opts)  the row's subtitle ("14.1 of 20 km this week")
+//   metricLines(t, entries, opts) the row's metrics, read only under it (P8.2)
 //
 // A tile is drawn to fit what it tracks (spec §5): bars for a weekly amount,
 // a ring for a daily count, day boxes for a yes/no streak, a line for a
@@ -12,7 +13,23 @@
 // for a measurement, steps for a project, time this week for a time tracker.
 // The screen maps `kind` to the chart primitive and spreads `chart` into it.
 //
-// Pure: `now` is always an argument (scripts/check-trackers.mjs).
+// A measured amount (D-24, P8.1: a dimension, km or miles) prints through
+// the figures adapter (utils/figures.js) in its reader's units; its numbers
+// (the bars, the trend, what is left) stay record numbers in the base unit.
+// A free-text unit keeps its own formatting, byte for byte.
+//
+// A workout (P8.5, D-28: a form with `entryMode: 'workout'`) reads its week
+// through trackerPage.js#workoutWeek and #workoutRowWords, the reading its
+// page's head prints:
+// the row "27.5 km this week" (its weekly distance goal "17.3 of 40 km this
+// week", its weekly streak "2 of 3 runs this week", "3 runs this week" with
+// distance off, nothing while a private distance waits for its parts), the
+// tile the week's distance over its last day's rows, each as
+// workout.js#rowFigure prints it ("10.2 km · 52:10 · 5:07 /km"). Every other
+// form reads as before.
+//
+// Pure: `now` is always an argument (scripts/check-trackers.mjs,
+// scripts/check-journalboard.mjs).
 
 import { substrateOf, inputMethodOf, goalOf } from '../constants/kinds.js'
 import { fromStored } from './scale.js'
@@ -28,7 +45,17 @@ import { countsRecords, hasConnection, unitFor } from './connection.js'
 import { resolveMilestones, stepsInOrder } from './project.js'
 import { lastSession } from './dataset.js'
 import { matchRecord, recordLine } from './game.js'
-import { visibilityOf, rowWords, goalScopeOf, latestPerDay, scopeWords, listWords } from './trackerPage.js'
+import { visibilityOf, rowWords, goalScopeOf, latestPerDay, scopeWords, listWords, figureSpec, repeatsFigure, metricNothingWords, workoutWeek, workoutRowWords, noWorkoutsYet } from './trackerPage.js'
+import { deriveMetrics, metricsOf } from './trackerMetrics.js'
+import { figureUnit, isMeasured, measuredFigure } from './figures.js'
+import { measuredChange, measuredOf } from './figureHelpers.js'
+import { countWords, isWorkout, routeLabel, routesOf, rowFigure as workoutRowFigure, rowReading as workoutRowReading, sportOf } from './workout.js'
+import { routeOf } from './fieldPrivacy.js'
+import { routeDayWords } from './dates.js'
+
+// Kept here for its callers; it lives beside workoutWeek (trackerPage.js), so
+// Home reads it without this module in the first chunk.
+export { workoutRowWords }
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`
 const withUnit = (s, unit) => `${s}${unit ? ` ${unit}` : ''}`
@@ -106,7 +133,7 @@ export function tileModel(tracker, entries = [], { now = new Date(), weekOffset 
   const todayKey = dayKey(now)
 
   if (substrate === 'project') {
-    const rows = stepsInOrder(resolveMilestones(tracker, ctx?.trackers || [], ctx?.entriesByTracker || {}, now))
+    const rows = stepsInOrder(resolveMilestones(tracker, ctx?.trackers || [], ctx?.entriesByTracker || {}, now, { partsState: ctx?.partsState }))
     if (!rows.length) return { ...base, note: 'No steps yet', summary: `${name}, no steps yet` }
     const done = rows.filter((m) => m.done).length
     const next = rows.find((m) => !m.done)
@@ -172,6 +199,8 @@ export function tileModel(tracker, entries = [], { now = new Date(), weekOffset 
     }
   }
 
+  if (isWorkout(tracker)) return workoutTile(tracker, entries, { name, now, weekOffset, ctx, scope, base, win })
+
   if (substrate === 'dataset') {
     const sessions = new Set(week.map((e) => e.value?.date)).size
     const g = goalOf(tracker)
@@ -180,7 +209,7 @@ export function tileModel(tracker, entries = [], { now = new Date(), weekOffset 
     const last = lastSession(entries)
     if (!last.rows.length) return { ...base, meta, note: 'No sessions yet', summary: `${name}, no sessions yet` }
     const fields = v.fields || []
-    const rows = last.rows.slice(0, 3).map((e) => rowWords(fields, e))
+    const rows = last.rows.slice(0, 3).map((e) => rowWords(fields, e, tracker))
     const when = capWord(dayWord(last.date, now))
     return {
       ...base,
@@ -298,9 +327,15 @@ export function tileModel(tracker, entries = [], { now = new Date(), weekOffset 
   // the goal's own period (goalScopeOf), so the tile, the row and the page agree.
   const values = win.cols.map((c) => (c.future ? null : dayReal(c.key)))
   const weekTotal = values.reduce((n, x) => n + (x || 0), 0)
+  // A record number with its unit ("14.1 km"); a measured one in its reader's units ("8.76 mi").
+  const fig = (x) => measuredFigure(tracker, x) ?? withUnit(fmtReal(x, scale), unit)
+  // The figure alone, for a tile's value ("14.1"; "8.76").
+  const bare = (x) => measuredFigure(tracker, x, { bare: true }) ?? fmtReal(x, scale)
+  // The unit beside a tile's value.
+  const unitWord = isMeasured(tracker) ? figureUnit(tracker) : unit
   const dayLabel = (vals) =>
     win.cols
-      .map((c, i) => (vals[i] != null ? `${LONG[c.short]} ${withUnit(fmtReal(vals[i], scale), unit)}` : null))
+      .map((c, i) => (vals[i] != null ? `${LONG[c.short]} ${fig(vals[i])}` : null))
       .filter(Boolean)
       .join(', ') || 'nothing yet'
   if (g?.type === 'reach' && g.aggregation === 'sum' && g.targetValue != null) {
@@ -311,34 +346,36 @@ export function tileModel(tracker, entries = [], { now = new Date(), weekOffset 
       return {
         ...base,
         kind: 'bars',
-        value: fmtReal(weekTotal, scale),
-        unit,
-        chart: { values, ...ax, pending: false, format: (x) => withUnit(fmtReal(x, scale), unit), label: `${name} ${scope}: ${dayLabel(values)}` },
-        summary: `${name}, ${withUnit(fmtReal(weekTotal, scale), unit)} ${scope}`,
+        value: bare(weekTotal),
+        unit: unitWord,
+        chart: { values, ...ax, pending: false, format: fig, label: `${name} ${scope}: ${dayLabel(values)}` },
+        summary: `${name}, ${fig(weekTotal)} ${scope}`,
       }
     }
     const current = period === 'week' ? weekTotal : Number(deriveGoalStatus(tracker, entries || [], { now })?.current) || 0
     const left = Math.max(0, round(target - current))
     const when = period === 'week' ? scope : period ? scopeWords(period) : 'so far'
     const togo = period === 'week' ? '' : period ? ` ${scopeWords(period)}` : ''
+    // What is left, in words: a measured one is the difference its reader reads.
+    const leftText = measuredChange(tracker, current, target)?.text ?? withUnit(fmtReal(left, scale), unit)
     // The dashed bar for what is left today makes sense only while the gap fits in a day's bar.
     const pendingBar = thisWeek && todayReal == null && left > 0 && (period === 'week' || period === 'day') ? left : false
     return {
       ...base,
       kind: 'bars',
-      value: fmtReal(current, scale),
-      unit: withUnit(`of ${fmtShort(target, scale)}`, unit),
-      note: left > 0 ? `${withUnit(fmtReal(left, scale), unit)} to go${togo}` : `Goal reached${togo}`,
+      value: bare(current),
+      unit: `of ${measuredFigure(tracker, target, { trim: true }) ?? withUnit(fmtShort(target, scale), unit)}`,
+      note: left > 0 ? `${leftText} to go${togo}` : `Goal reached${togo}`,
       // DD3's desktop tile is the figure and the bars: a week's sum needs no line (the board says the week).
       deskNote: period === 'week' ? '' : undefined,
       chart: {
         values,
         ...ax,
         pending: pendingBar,
-        format: (x) => withUnit(fmtReal(x, scale), unit),
-        label: `${name} ${scope}: ${dayLabel(values)}${left > 0 ? `. ${withUnit(fmtReal(left, scale), unit)} to go${togo}` : ''}`,
+        format: fig,
+        label: `${name} ${scope}: ${dayLabel(values)}${left > 0 ? `. ${leftText} to go${togo}` : ''}`,
       },
-      summary: `${name}, ${fmtReal(current, scale)} of ${withUnit(fmtShort(target, scale), unit)} ${when}${left > 0 ? `, ${withUnit(fmtReal(left, scale), unit)} to go` : ''}`,
+      summary: `${name}, ${measuredOf(tracker, current, target) ?? `${fmtReal(current, scale)} of ${withUnit(fmtShort(target, scale), unit)}`} ${when}${left > 0 ? `, ${leftText} to go` : ''}`,
     }
   }
   const agg = g?.aggregation || 'latest'
@@ -348,17 +385,24 @@ export function tileModel(tracker, entries = [], { now = new Date(), weekOffset 
     const mean = g.type === 'reach' && agg === 'mean'
     // Today's figure for a per-day goal; otherwise the engine's (an average, a weekly limit).
     const current = !thisWeek ? weekTotal : perDay && !mean ? todayReal ?? 0 : Number(deriveGoalStatus(tracker, entries || [], { now })?.current) || 0
-    const of = thisWeek && target != null ? withUnit(`of ${fmtShort(target, scale)}`, unit) : unit
+    const against = thisWeek && target != null
+    const of = against ? `of ${measuredFigure(tracker, target, { trim: true }) ?? withUnit(fmtShort(target, scale), unit)}` : unitWord
     const period = g.type === 'limit' ? { daily: 'day', weekly: 'week', monthly: 'month' }[g.cadence?.frequency || 'daily'] : goalScopeOf(g)
     const note = !thisWeek ? '' : mean ? (period ? `average ${scopeWords(period)}` : 'average') : perDay ? 'today' : scopeWords(period)
+    // "14.1 of 20 km", "71.5 kg"; a measured one in its reader's units.
+    const said = isMeasured(tracker)
+      ? against
+        ? measuredOf(tracker, current, target)
+        : fig(current)
+      : `${fmtReal(current, scale)}${against ? ` of ${fmtShort(target, scale)}` : ''}${unit ? ` ${unit}` : ''}`
     return {
       ...base,
       kind: 'bars',
-      value: fmtReal(current, scale),
+      value: bare(current),
       unit: of,
       note,
-      chart: { values, ...ax, format: (x) => withUnit(fmtReal(x, scale), unit), label: `${name} ${scope}: ${dayLabel(values)}` },
-      summary: `${name}, ${fmtReal(current, scale)}${thisWeek && target != null ? ` of ${fmtShort(target, scale)}` : ''}${unit ? ` ${unit}` : ''}${note ? ` ${note}` : ` ${scope}`}`,
+      chart: { values, ...ax, format: fig, label: `${name} ${scope}: ${dayLabel(values)}` },
+      summary: `${name}, ${said}${note ? ` ${note}` : ` ${scope}`}`,
     }
   }
   // Counting records from another app is a count (spec §5 Tile), not a
@@ -385,17 +429,82 @@ export function tileModel(tracker, entries = [], { now = new Date(), weekOffset 
   if (latest == null) return { ...base, note: 'Nothing logged yet', summary: `${name}, nothing logged yet` }
   let meta = ''
   if (readings.length >= 2) {
-    const d = round(readings[readings.length - 1] - readings[0])
-    meta = d ? `${d > 0 ? '+' : '−'}${withUnit(fmtReal(Math.abs(d), scale), unit)} this month` : 'No change this month'
+    // A measured change is the one its reader reads, nothing when it prints as nothing.
+    const ch = measuredChange(tracker, readings[0], readings[readings.length - 1])
+    if (ch) meta = ch.zero ? 'No change this month' : `${ch.sign}${ch.text} this month`
+    else {
+      const d = round(readings[readings.length - 1] - readings[0])
+      meta = d ? `${d > 0 ? '+' : '−'}${withUnit(fmtReal(Math.abs(d), scale), unit)} this month` : 'No change this month'
+    }
   }
   return {
     ...base,
     kind: readings.length >= 2 ? 'trend' : 'text',
-    value: fmtReal(latest, scale),
+    value: bare(latest),
+    unit: unitWord,
+    meta,
+    chart: readings.length >= 2 ? { values: readings, format: fig, label: `${name} this month, from ${fig(readings[0])} to ${fig(readings[readings.length - 1])}` } : null,
+    summary: `${name}, ${fig(latest)}${meta ? `, ${meta}` : ''}`,
+  }
+}
+
+/* ==========================================================================
+   A workout (P8.5, D-28)
+   ========================================================================== */
+
+// tileModel's workout branch: the week's figure over the last day's rows
+// up to the week shown, each in workout.js#rowFigure's words ("10.2 km ·
+// 52:10 · 5:07 /km"); the count in the sport's nouns as its meta ("3 runs
+// this week"). The form's 'session' drawing, so the tile keeps its footprint.
+function workoutTile(tracker, entries, { name, now, weekOffset, ctx, scope, base, win }) {
+  const sport = sportOf(tracker)
+  const w = workoutWeek(tracker, entries || [], { now, weekOffset, ctx })
+  const meta = w.streak ? `${w.streak.done} of ${countWords(w.streak.of, sport)} ${scope}` : `${w.countText} ${scope}`
+  const end = win.cols[6].key
+  const last = lastSession((entries || []).filter((e) => e?.value?.date && e.value.date <= end))
+  if (!last.rows.length) return { ...base, meta, note: `No ${sport.plural} yet`, summary: `${name}, no ${sport.plural} yet` }
+  // The figure: the week's distance, against its goal when it has one; none
+  // under a streak (the meta says it) or while a private distance waits.
+  let value = ''
+  let unit = ''
+  let said = meta
+  let compact
+  if (w.streak) {
+    compact = { value: String(w.streak.done), unit: `of ${countWords(w.streak.of, sport)} ${scope}` }
+  } else if (!w.held && w.goal) {
+    value = w.goal.current
+    unit = `of ${w.goal.target}`
+    said = `${w.goal.current} of ${w.goal.target} ${scope}, ${w.countText}`
+    compact = { value, unit: `${unit} ${scope}` }
+  } else if (!w.held && w.distance) {
+    value = w.distance.value
+    unit = w.distance.unit
+    said = `${w.distance.text} ${scope}, ${w.countText}`
+    compact = { value, unit: `${unit} ${scope}` }
+  } else {
+    compact = { value: String(w.count), unit: `${w.count === 1 ? sport.noun : sport.plural} ${scope}` }
+  }
+  const rows = last.rows.slice(0, 3).map((e) => workoutRowFigure(tracker, e) || `A ${sport.noun}`)
+  const day = dayWord(last.date, now)
+  // With routes on (P8.6), the newest row's route (the owner's, a private
+  // one from its part) is the tile's drawing in place of the rows; the
+  // summary's words stay the rows'. Its name says the day as every route's
+  // does (dates.js#routeDayWords: "on 9 Oct", never the locale's date).
+  const newest = last.rows[last.rows.length - 1]
+  const route = routesOf(tracker) ? routeOf(newest) : null
+  return {
+    ...base,
+    kind: 'session',
+    value,
     unit,
     meta,
-    chart: readings.length >= 2 ? { values: readings, format: (x) => withUnit(fmtReal(x, scale), unit), label: `${name} this month, from ${withUnit(fmtReal(readings[0], scale), unit)} to ${withUnit(fmtReal(readings[readings.length - 1], scale), unit)}` } : null,
-    summary: `${name}, ${withUnit(fmtReal(latest, scale), unit)}${meta ? `, ${meta}` : ''}`,
+    compact: { ...compact, caption: `Last ${sport.noun} ${day}` },
+    chart: {
+      when: capWord(day),
+      rows,
+      ...(route ? { route: { polyline: route.polyline, label: routeLabel(tracker, { day: routeDayWords(last.date, now), distance: workoutRowReading(tracker, newest)?.distanceText || '' }) } } : {}),
+    },
+    summary: `${name}, ${said}. Last ${sport.noun} ${day}: ${rows.join(', ')}`,
   }
 }
 
@@ -418,6 +527,51 @@ export function rowReading(tracker, entries = [], { now = new Date(), ctx, runni
   return bits.filter(Boolean).join(' · ')
 }
 
+/**
+ * A tracker's metrics as small read-only lines under its list row (D-26 B):
+ * `{ lines: [{ key, label, text, target }], more }`, or null when there are
+ * none to show (no metrics, every one broken or repeating the row's figure,
+ * an archived tracker, entries not loaded). `text` is the figure in the
+ * reader's units ("47.6 km", "nothing this week"), `target` the metric's own
+ * ("at least 10 km", or ''). No period words: the label and the figure, then
+ * the target. The first `max` lines; `more` says how many are folded ("and 2
+ * more", else ''). A line never repeats the row's own figure (figureSpec
+ * 'row': one fact, one place), and a running clock's session counts, as on
+ * the row. `wait(metric)` leaves a line out whose figure can't be worked out
+ * yet, or on this device: one reading a private column before the owner's
+ * private parts are read (P8.3, fieldPrivacy.js#privatePartsHold), never
+ * "nothing this week" meanwhile (architecture rule 9).
+ *
+ * @param {{ now?: Date, running?: object|null, liveSeconds?: number, max?: number,
+ *   wait?: ((metric: object) => boolean)|null }} [opts]
+ */
+export function metricLines(tracker, entries = [], { now = new Date(), running = null, liveSeconds = 0, max = 3, wait = null } = {}) {
+  // Not loaded yet (null) is not "nothing this week" (architecture rule 9).
+  if (entries == null || tracker?.value?.archivedAt) return null
+  const list = metricsOf(tracker)
+  if (!list.length) return null
+  if (noWorkoutsYet(tracker, entries)) return null
+  const mine = !!running && running.trackerUri === tracker?.uri
+  const live = mine ? { seconds: liveSeconds, category: running.category ?? null } : null
+  const derived = deriveMetrics(tracker, entries, { now, live })
+  const spec = figureSpec(tracker, entries, { now, where: 'row', running, liveSeconds })
+  const seen = new Set()
+  const lines = []
+  list.forEach((metric, i) => {
+    const d = derived[i]
+    if (!d || d.broken || repeatsFigure(spec, metric)) return
+    if (wait && wait(metric)) return
+    const key = d.key && !seen.has(d.key) ? d.key : `${d.key || 'metric'}-${i}`
+    seen.add(key)
+    const none = metricNothingWords(d.label, d.period)
+    lines.push({ key, label: d.label, text: d.text || none[0].toLowerCase() + none.slice(1), target: d.targetWords || '' })
+  })
+  if (!lines.length) return null
+  const shown = Math.max(0, Math.floor(Number(max) || 0))
+  const n = lines.length - shown
+  return { lines: lines.slice(0, shown), more: n > 0 ? `and ${n} more` : '' }
+}
+
 function rowFigure(tracker, entries, { now, ctx, running, liveSeconds }) {
   const v = tracker?.value || {}
   const substrate = substrateOf(tracker)
@@ -426,7 +580,7 @@ function rowFigure(tracker, entries, { now, ctx, running, liveSeconds }) {
   const week = weekEntries(entries, win)
 
   if (substrate === 'project') {
-    const rows = resolveMilestones(tracker, ctx?.trackers || [], ctx?.entriesByTracker || {}, now)
+    const rows = resolveMilestones(tracker, ctx?.trackers || [], ctx?.entriesByTracker || {}, now, { partsState: ctx?.partsState })
     return rows.length ? `${rows.filter((m) => m.done).length} of ${rows.length} steps` : 'No steps yet'
   }
   if (substrate === 'time') {
@@ -441,6 +595,7 @@ function rowFigure(tracker, entries, { now, ctx, running, liveSeconds }) {
     const w = listWords(tracker)
     return last ? `Last ${w.one} ${dayWord(last, now)}` : w.none.replace(/\.$/, '')
   }
+  if (isWorkout(tracker)) return workoutRowWords(tracker, entries, { now, ctx })
   if (substrate === 'dataset') {
     const sessions = new Set(week.map((e) => e.value?.date)).size
     const g = goalOf(tracker)
@@ -490,13 +645,15 @@ function rowFigure(tracker, entries, { now, ctx, running, liveSeconds }) {
     const period = goalScopeOf(g)
     const agg = g.aggregation || 'latest'
     const of = `of ${withUnit(fmtShort(target, scale), unit)}`
+    // "14.1 of 20 km"; a measured one in its reader's units ("8.76 of 12.43 mi").
+    const against = (cur) => measuredOf(tracker, cur, target) ?? `${fmtReal(cur, scale)} ${of}`
     // A per-day benchmark reads today; any other target reads what the goal
     // engine reads (the period's sum or average, the last reading).
-    if (agg === 'latest' && period === 'day') return `${fmtReal(todayReal ?? 0, scale)} ${of} today`
+    if (agg === 'latest' && period === 'day') return `${against(todayReal ?? 0)} today`
     if (agg === 'latest' && !(entries || []).some((e) => e?.value?.date && realOf(e, scale) != null)) return 'Nothing logged yet'
     const current = Number(deriveGoalStatus(tracker, entries || [], { now })?.current) || 0
     const tail = agg === 'mean' ? ` on average${period ? ` ${scopeWords(period)}` : ''}` : agg === 'sum' && period ? ` ${scopeWords(period)}` : ''
-    return `${fmtReal(current, scale)} ${of}${tail}`
+    return `${against(current)}${tail}`
   }
   // Counting records from another app reads as a count: today's figure.
   if (countsRecords(tracker)) return `${withUnit(fmtReal(todayReal ?? 0, scale), unitFor(tracker, todayReal ?? 0))} today`
@@ -504,6 +661,6 @@ function rowFigure(tracker, entries, { now, ctx, running, liveSeconds }) {
   const last = dated[dated.length - 1]
   if (!last) return 'Nothing logged yet'
   const when = dayWord(last.value.date, now)
-  const fig = withUnit(fmtReal(realOf(last, scale), scale), unit)
+  const fig = measuredFigure(tracker, realOf(last, scale)) ?? withUnit(fmtReal(realOf(last, scale), scale), unit)
   return when === 'today' || when === 'yesterday' ? `${fig} ${when}` : `${fig} on ${when}`
 }
