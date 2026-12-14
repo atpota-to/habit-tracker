@@ -27,7 +27,8 @@ deferred to the social phase) — plus **Supabase**.
 - ✅ **`sql/027_account_email.sql` is applied** (Dec 14, on
   `zdzjtziydmwkxbzlkwxv`), so sign-in keeps the account's email address and
   its two opt-ins (§9).
-- ▢ **Email through Resend** (optional): apply `sql/028_email_sending.sql`, set
+- ✅ **`sql/028_email_sending.sql` is applied** (Dec 14, on `zdzjtziydmwkxbzlkwxv`).
+- ▢ **Email through Resend** (optional): set
   `RESEND_API_KEY`, `EMAIL_FROM`, `EMAIL_UNSUBSCRIBE_SECRET`,
   `EMAIL_ADMIN_SECRET` and `CRON_SECRET` on the backend, redeploy (§9a).
 - ▢ **Private spaces** (optional): `ENABLE_SPACES` on the backend, and the
@@ -429,8 +430,9 @@ RFC 8058 one-click headers) and atpotato's postal address.
 1. **Resend.** Verify the sending domain in Resend (DNS records on the domain;
    the domain your PDS already sends from works) and create an API key with
    "Sending access" for that domain only.
-2. **Apply `sql/028_email_sending.sql`** (idempotent). Without it the digest
-   answers 503 and sends nothing; the newsletter doesn't need it.
+2. **`sql/028_email_sending.sql`** (idempotent) is applied on
+   `zdzjtziydmwkxbzlkwxv`. Without it the digest answers 503 and sends
+   nothing; the newsletter doesn't need it.
 3. **Backend env vars:**
 
    | Variable | What it is |
