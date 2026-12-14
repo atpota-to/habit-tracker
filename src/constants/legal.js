@@ -15,10 +15,9 @@
 // until D-14), **…** is bold, [[words|/path]] a link inside the app, and an
 // email address becomes a mailto: link.
 
-// The date the pages take effect, printed at the top of Privacy and Terms.
-// A placeholder until launch: set it on the day the pages go live, and move
-// it on with every change to their words.
-export const POLICY_DATE = '[Launch date]'
+// The date the pages take effect, printed at the top of Privacy and Terms:
+// the day they went live. Move it on with every change to their words.
+export const POLICY_DATE = 'December 14, 2026'
 
 export const CONTACT_EMAIL = 'contact@atpota.to'
 
