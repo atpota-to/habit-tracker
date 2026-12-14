@@ -32,10 +32,11 @@ export default function UndoStrip({
     <div className={[s.strip, className].filter(Boolean).join(' ')} data-layout={layout} data-surface="dark">
       <span className={s.status} role="status">
         {text && (
-          <>
+          // Keyed by the words, so each new answer settles in (UndoStrip.module.css).
+          <span key={text} className={s.say}>
             <Icons.check size={16} />
             <span className={s.text}>{text}</span>
-          </>
+          </span>
         )}
       </span>
       {text && onUndo && (

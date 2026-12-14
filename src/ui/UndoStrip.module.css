@@ -27,6 +27,16 @@
   gap: 8px;
 }
 
+/* The words of one answer: keyed by them (UndoStrip.jsx), so each new
+   answer fades and rises in; the buttons fade in when they first show. */
+.say {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: inherit;
+  animation: stripIn var(--dur-card) var(--ease-out) both;
+}
+
 .strip[data-layout='desktop'] .status {
   flex: none;
   gap: 10px;
@@ -63,6 +73,10 @@
   white-space: nowrap;
 }
 
+.btn {
+  animation: stripBtnIn var(--dur-card) var(--ease-out) both;
+}
+
 .btn::before {
   content: '';
   position: absolute;
@@ -87,5 +101,18 @@
 
   .strip[data-layout='desktop'] .btn:hover {
     background: var(--checkin-key);
+  }
+}
+
+@keyframes stripIn {
+  from {
+    opacity: 0;
+    transform: translateY(calc(var(--motion-slide) * 4px));
+  }
+}
+
+@keyframes stripBtnIn {
+  from {
+    opacity: 0;
   }
 }

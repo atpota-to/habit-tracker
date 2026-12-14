@@ -273,7 +273,9 @@ the solid alone to be found.
   moves. A one-tap action turning done (a row's or a tile's check) gives a
   small pop as its check draws in from the left, once, over 300ms; a
   progress bar's fill moves to a new value over 300ms (never on its first
-  draw); a toast rises 12px as it comes and fades as it goes (120ms). Under
+  draw); a toast rises 12px as it comes and fades as it goes (120ms); a
+  menu drops 4px as it opens and fades back as it closes (120ms); the undo
+  strip's words for each new answer fade and rise 4px into place (220ms). Under
   `prefers-reduced-motion` the slides become a 120ms fade, the pop is gone,
   the check fades in, a bar's fill jumps, and
   page and step transitions don't run (tokens `--dur-card`, `--dur-rise`,
