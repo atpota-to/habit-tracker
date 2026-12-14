@@ -71,7 +71,7 @@ src/
                         transitions' motion, reduced motion, the .sr and
                         .sr-focusable utilities
     <Name>.jsx + <Name>.module.css
-    icons.jsx  labels.js  useIsoLayoutEffect.js
+    icons.jsx  labels.js  useIsoLayoutEffect.js  useJustDone.js
     charts/             the chart primitives (MiniBars, Ring, MonthGrid, ...)
     shell/              TabBar, Sidebar, FocusBar, navIcons.jsx
     gallery/            the dev-only gallery behind ui-gallery.html

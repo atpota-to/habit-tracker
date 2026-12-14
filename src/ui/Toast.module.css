@@ -115,6 +115,14 @@
   animation: toastIn var(--dur-sheet) var(--ease-out) both;
 }
 
+/* On its way out (state/toastStore.js#dismissToast): it fades and sinks a
+   little over --dur-fade, then the store takes it out. Under reduced motion
+   it only fades (--motion-slide is 0). */
+.toast[data-leaving] {
+  pointer-events: none;
+  animation: toastOut var(--dur-fade) var(--ease-in-out) both;
+}
+
 .inline .toast {
   animation: none;
   box-shadow:
@@ -181,5 +189,12 @@
   from {
     opacity: 0;
     transform: translateY(calc(var(--motion-slide) * 12px));
+  }
+}
+
+@keyframes toastOut {
+  to {
+    opacity: 0;
+    transform: translateY(calc(var(--motion-slide) * 8px));
   }
 }

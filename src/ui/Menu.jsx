@@ -26,6 +26,10 @@
 //   placement   'below' (default) | 'above'
 //   defaultOpen show it open without moving focus (a static picture)
 //
+// Closing, the popup fades out over --dur-quick (LEAVE_MS) rather than
+// vanishing: it is inert and aria-expanded is false from the first moment,
+// so focus and assistive tech see it closed at once.
+//
 // The popup is kept inside the viewport sideways: one that would run off an
 // edge (a tile's menu in a phone's left column, aligned to the trigger's
 // right) slides back in by the overflow, 8px from the edge.
@@ -36,6 +40,8 @@ import useIsoLayoutEffect from './useIsoLayoutEffect.js'
 import s from './Menu.module.css'
 
 const cx = (...a) => a.filter(Boolean).join(' ')
+// How long a closing popup stays drawn (Menu.module.css, menuOut).
+const LEAVE_MS = 120
 
 export default function Menu({
   label,
@@ -51,6 +57,10 @@ export default function Menu({
   const menuId = `${uid}-menu`
   const triggerId = `${uid}-trigger`
   const [open, setOpen] = useState(defaultOpen)
+  // Drawn fading out for LEAVE_MS after it closes.
+  const [closing, setClosing] = useState(false)
+  const leaveTimer = useRef(0)
+  useEffect(() => () => clearTimeout(leaveTimer.current), [])
   // Which item to focus once the popup renders: 'first' | 'last' | null.
   const [pendingFocus, setPendingFocus] = useState(null)
   const wrapRef = useRef(null)
@@ -61,7 +71,7 @@ export default function Menu({
   const [shift, setShift] = useState(0)
   useIsoLayoutEffect(() => {
     if (!open) {
-      setShift(0)
+      if (!closing) setShift(0)
       return
     }
     const el = menuRef.current
@@ -73,7 +83,7 @@ export default function Menu({
     if (r.left < EDGE) dx = EDGE - r.left
     else if (r.right > vw - EDGE) dx = vw - EDGE - r.right
     setShift(Math.round(dx))
-  }, [open])
+  }, [open, closing])
 
   const enabled = items.map((it, i) => (it.disabled ? -1 : i)).filter((i) => i >= 0)
 
@@ -91,19 +101,29 @@ export default function Menu({
   useEffect(() => {
     if (!open) return
     function onPointerDown(e) {
-      if (!wrapRef.current?.contains(e.target)) setOpen(false)
+      if (!wrapRef.current?.contains(e.target)) hide()
     }
     document.addEventListener('pointerdown', onPointerDown, true)
     return () => document.removeEventListener('pointerdown', onPointerDown, true)
   }, [open])
 
   function openWith(which) {
+    clearTimeout(leaveTimer.current)
+    setClosing(false)
     setOpen(true)
     setPendingFocus(which)
   }
 
-  function close({ restore = true } = {}) {
+  // Closed now; drawn fading out for LEAVE_MS more.
+  function hide() {
     setOpen(false)
+    setClosing(true)
+    clearTimeout(leaveTimer.current)
+    leaveTimer.current = setTimeout(() => setClosing(false), LEAVE_MS)
+  }
+
+  function close({ restore = true } = {}) {
+    hide()
     if (restore) triggerRef.current?.focus()
   }
 
@@ -164,10 +184,13 @@ export default function Menu({
         onClick={() => (open ? close() : openWith('first'))}
         onKeyDown={onTriggerKeyDown}
       />
-      {open && (
+      {(open || closing) && (
         <ul
           ref={menuRef}
           id={menuId}
+          data-closing={open ? undefined : ''}
+          inert={open ? undefined : ''}
+          aria-hidden={open ? undefined : 'true'}
           role="menu"
           aria-labelledby={triggerId}
           className={cx(s.menu, align === 'start' ? s.start : s.end, placement === 'above' ? s.above : s.below)}

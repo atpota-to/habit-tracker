@@ -27,7 +27,7 @@ import Button from '../ui/Button.jsx'
 ```
 
 A few helpers are exported only from their file, not the barrel:
-`useIsoLayoutEffect`, `useLateWords` (Skeleton), `countShows` (TextArea), and
+`useIsoLayoutEffect`, `useJustDone`, `useLateWords` (Skeleton), `countShows` (TextArea), and
 `NavLink`, `badgeWords` and `badgeText` (`shell/navIcons.jsx`).
 
 The app's entry imports the global stylesheets once, before any component, in
@@ -263,6 +263,9 @@ The one decision between a link and a button: `href` renders `linkAs` (or `<a>`)
 
 #### useIsoLayoutEffect (`useIsoLayoutEffect.js`)
 `useLayoutEffect` in a browser, `useEffect` without a DOM; Sheet, Ledger and Menu use it, and so do `app/AppRoot` and `app/FocusLayout`. Import it from the file (it is not in the barrel).
+
+#### useJustDone (`useJustDone.js`)
+`useJustDone(done)` returns `[justDone, onAnimationEnd]`: true from the moment a one-tap action turns done (false to true) until its own animation ends, never on first draw. TrackerRow and Tile set it as `data-just-done` on the action for the pop and the check drawing in (spec §3.5). Import it from the file.
 
 ### Layout
 
