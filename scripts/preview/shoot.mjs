@@ -81,7 +81,7 @@ import {
 import { THEME_KEY } from '../../src/app/theme.js'
 // --social and the other run-wide flags (README.md): the fake AppView, the
 // social fixture, the other hosts, and the BFF answers and steps they add.
-import { APPVIEW_ANON_KEY, APPVIEW_MODES, APPVIEW_PATH, buildAppView } from './appview.mjs'
+import { APPVIEW_PUBLISHABLE_KEY, APPVIEW_MODES, APPVIEW_PATH, buildAppView } from './appview.mjs'
 import { SOCIAL_PDS, buildDirectory, buildSocialFixture, findPerson, referrerRef, socialNames, socialPath } from './socialFixture.mjs'
 import { makeSocialNet } from './socialNet.mjs'
 import {
@@ -377,7 +377,7 @@ Env
   AXE_CORE      axe.min.js (or the axe-core folder) for --axe, when it isn't in node_modules
   PREVIEW_URL   reuse an already-running dev server instead of spawning one. It MUST have
                 been started with VITE_BACKEND_URL=<that origin>/__bff (and, for --social,
-                VITE_SUPABASE_URL=<that origin>/__appview and any VITE_SUPABASE_ANON_KEY;
+                VITE_SUPABASE_URL=<that origin>/__appview and any VITE_SUPABASE_PUBLISHABLE_KEY;
                 without --social, not that one). The run reads them back and refuses a
                 server that doesn't match.
 `.trim()
@@ -668,7 +668,8 @@ async function startDevServer(port, { keep = false, social = false } = {}) {
       // are stubbed too, in case someone sets these.) --social points it at
       // the fake AppView on this same origin (appview.mjs).
       VITE_SUPABASE_URL: social ? `${origin}${APPVIEW_PATH}` : process.env.VITE_SUPABASE_URL || '',
-      VITE_SUPABASE_ANON_KEY: social ? APPVIEW_ANON_KEY : process.env.VITE_SUPABASE_ANON_KEY || '',
+      VITE_SUPABASE_PUBLISHABLE_KEY: social ? APPVIEW_PUBLISHABLE_KEY : process.env.VITE_SUPABASE_PUBLISHABLE_KEY || '',
+      VITE_SUPABASE_ANON_KEY: social ? '' : process.env.VITE_SUPABASE_ANON_KEY || '',
       VITE_PATREON_URL: '',
       BROWSER: 'none',
     },

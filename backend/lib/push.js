@@ -83,7 +83,7 @@ function pushConfig() {
   if (!subject) missing.push('VAPID_SUBJECT');
   else if (!/^(mailto:|https:\/\/)/i.test(subject)) missing.push('VAPID_SUBJECT (a mailto: or https: URL)');
   if (!cronSecret) missing.push('CRON_SECRET');
-  if (!isSupabaseAvailable()) missing.push('SUPABASE_URL / SUPABASE_SERVICE_KEY');
+  if (!isSupabaseAvailable()) missing.push('SUPABASE_URL / SUPABASE_SECRET_KEY');
   if (!loadWebPush()) missing.push('the web-push package (npm install in backend/)');
   return { configured: missing.length === 0, publicKey, privateKey, subject, cronSecret, missing };
 }

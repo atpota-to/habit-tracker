@@ -1684,7 +1684,7 @@ are the label ids every tracker's `color` field stores, resolved through
   degrades to empty: friends' activity, standings, cross-user notifications
   and follower counts are blank. That is the app's genuine state until the
   jetstream consumer is deployed. `--social` lights it up with the social
-  fixture (above). Set `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY` yourself
+  fixture (above). Set `VITE_SUPABASE_URL` / `VITE_SUPABASE_PUBLISHABLE_KEY` yourself
   if you want the client built against nothing; requests to `*.supabase.co`
   are stubbed to `[]` either way.
 - **The fake AppView is a snapshot.** It is indexed when the browser context

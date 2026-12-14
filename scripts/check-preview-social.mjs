@@ -207,7 +207,7 @@ async function bundled(rel) {
     jsx: 'automatic',
     logLevel: 'silent',
     define: {
-      'import.meta.env': JSON.stringify({ VITE_SUPABASE_URL: `${SERVICE_ORIGIN}${A.APPVIEW_PATH}`, VITE_SUPABASE_ANON_KEY: A.APPVIEW_ANON_KEY }),
+      'import.meta.env': JSON.stringify({ VITE_SUPABASE_URL: `${SERVICE_ORIGIN}${A.APPVIEW_PATH}`, VITE_SUPABASE_PUBLISHABLE_KEY: A.APPVIEW_PUBLISHABLE_KEY }),
       'process.env.NODE_ENV': '"production"',
     },
   })
@@ -2634,9 +2634,11 @@ body{background:var(--paper);color:var(--ink)} .dim{color:var(--dim)}</style></h
 
 await check('PREVIEW_URL: a reused server is refused when its VITE_* settings do not fit the run', () => {
   const o = { origin: 'http://127.0.0.1:3000', bffPath: '/__bff', appviewPath: A.APPVIEW_PATH }
-  const lit = { VITE_BACKEND_URL: 'http://127.0.0.1:3000/__bff', VITE_SUPABASE_URL: `http://127.0.0.1:3000${A.APPVIEW_PATH}`, VITE_SUPABASE_ANON_KEY: 'k' }
+  const lit = { VITE_BACKEND_URL: 'http://127.0.0.1:3000/__bff', VITE_SUPABASE_URL: `http://127.0.0.1:3000${A.APPVIEW_PATH}`, VITE_SUPABASE_PUBLISHABLE_KEY: 'k' }
+  const legacy = { ...lit, VITE_SUPABASE_PUBLISHABLE_KEY: undefined, VITE_SUPABASE_ANON_KEY: 'k' }
   const dark = { VITE_BACKEND_URL: 'http://127.0.0.1:3000/__bff' }
   eq([F.serverEnvProblems(lit, { ...o, social: true }).length, F.serverEnvProblems(dark, { ...o, social: false }).length], [0, 0], 'fits')
+  eq(F.serverEnvProblems(legacy, { ...o, social: true }).length, 0, 'the older VITE_SUPABASE_ANON_KEY still fits')
   eq([F.serverEnvProblems(dark, { ...o, social: true }).length, F.serverEnvProblems(lit, { ...o, social: false }).length], [1, 1], 'mismatches')
   eq(F.serverEnvProblems({ VITE_BACKEND_URL: 'http://elsewhere/__bff' }, { ...o, social: false }).length, 1, 'the BFF')
   eq(F.serverEnvProblems(null, { ...o, social: true }), [], 'unreadable: not checked')

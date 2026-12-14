@@ -123,7 +123,7 @@ Always do a **dry run first** to verify column mappings against live traffic
 without writing anything:
 
 ```bash
-cp .env.template .env   # fill in SUPABASE_URL / SUPABASE_KEY (service role)
+cp .env.template .env   # fill in SUPABASE_URL / SUPABASE_SECRET_KEY (sb_secret_...; SUPABASE_KEY still works)
 npm install
 npm run dry-run         # reads the firehose, logs, writes NOTHING
 npm start               # for real (after the SQL tables exist)
@@ -148,7 +148,7 @@ tracker dir + `.env`).
 # from repo root — note the DISTINCT target dir (not anisota's)
 rsync -av --exclude node_modules --exclude .env jetstream-consumer/ root@HOST:/root/tracker-jetstream-consumer/
 ssh root@HOST 'cd /root/tracker-jetstream-consumer && npm install --omit=dev'
-# create the env file: SUPABASE_URL + SUPABASE_KEY (service-role) for the atpota.to project
+# create the env file: SUPABASE_URL + SUPABASE_SECRET_KEY (a secret key) for the atpota.to project
 ssh root@HOST 'cp /root/tracker-jetstream-consumer/.env.template /root/tracker-jetstream-consumer/.env && nano /root/tracker-jetstream-consumer/.env'
 # install/enable the unit (separate from anisota-jetstream.service)
 ssh root@HOST 'cp /root/tracker-jetstream-consumer/tracker-jetstream.service /etc/systemd/system/tracker-jetstream.service && systemctl daemon-reload && systemctl enable --now tracker-jetstream'
@@ -170,4 +170,5 @@ ssh root@HOST 'systemctl restart tracker-jetstream && journalctl -u tracker-jets
 
 All knobs live in [`src/config.js`](src/config.js) and are overridable via env.
 See [`.env.template`](.env.template). The only required vars are `SUPABASE_URL`
-and `SUPABASE_KEY` (service-role key).
+and `SUPABASE_SECRET_KEY` (a secret key, `sb_secret_...`). The older
+`SUPABASE_KEY` (legacy service-role JWT) is still read when it is unset.

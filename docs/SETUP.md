@@ -106,13 +106,17 @@ schema is exposed. It can't be done in SQL. (Fine to leave until launch while th
 app is dormant.) The client code already targets the schema (see §3 / the
 `db: { schema: 'trackerapp' }` option in each `createClient`).
 
-### Connection values (from Project Settings → API)
+### Connection values (from Project Settings → API Keys)
 
 - `SUPABASE_URL` = `https://zdzjtziydmwkxbzlkwxv.supabase.co`
-- **anon key** (public) → frontend `VITE_SUPABASE_ANON_KEY`. Safe to expose; it's
+- **publishable key** (`sb_publishable_...`, public) → frontend
+  `VITE_SUPABASE_PUBLISHABLE_KEY` (the older `VITE_SUPABASE_ANON_KEY` with the
+  legacy anon JWT is still read when it is unset). Safe to expose; it's
   embedded in the frontend bundle. Only needed once the AppView/consumer is live
   (social phase) — the frontend reads personal data through the BFF, not Supabase.
-- **`service_role` key** (secret) → backend `SUPABASE_SERVICE_KEY`. Copy it from
+- **secret key** (`sb_secret_...`) → backend `SUPABASE_SECRET_KEY` (the older
+  `SUPABASE_SERVICE_KEY` with the legacy `service_role` JWT is still read when it
+  is unset). Create one for the backend and copy it from
   the dashboard; the backend uses it to read/write the session + lock tables
   (it bypasses RLS). **Never commit it or expose it client-side.**
 
@@ -144,7 +148,7 @@ import the same repo twice.
 | Var | Value |
 |-----|-------|
 | `SUPABASE_URL` | `https://zdzjtziydmwkxbzlkwxv.supabase.co` |
-| `SUPABASE_SERVICE_KEY` | `service_role` key (from §1) |
+| `SUPABASE_SECRET_KEY` | secret key, `sb_secret_...` (from §1; `SUPABASE_SERVICE_KEY` still works) |
 | `OAUTH_PRIVATE_KEY_1` | from `npm run keys` |
 | `BASE_URL` | `https://<backend-domain>` — your **stable** backend domain |
 | `OAUTH_CLIENT_ID` | `https://<backend-domain>/oauth-client-metadata.json` |
@@ -165,7 +169,7 @@ import the same repo twice.
 | `VITE_USE_BACKEND_OAUTH` | `true` |
 | `VITE_BACKEND_URL` | `https://<backend-domain>` |
 | `VITE_SUPABASE_URL` | `https://zdzjtziydmwkxbzlkwxv.supabase.co` (optional until social) |
-| `VITE_SUPABASE_ANON_KEY` | anon key (optional until social) |
+| `VITE_SUPABASE_PUBLISHABLE_KEY` | publishable key, `sb_publishable_...` (optional until social; `VITE_SUPABASE_ANON_KEY` still works) |
 
 **Order (resolves the chicken-and-egg):**
 
@@ -232,7 +236,8 @@ but not deployed. When social lands:
    polyline). `021` has the same rule for blocks and `engagement`
    (`docs/MODERATION.md`).
 2. On a long-running host (VPS/Fly/Railway — **not** Vercel serverless; it holds a
-   WebSocket), set `SUPABASE_URL` + `SUPABASE_KEY` (service role) and run it with
+   WebSocket), set `SUPABASE_URL` + `SUPABASE_SECRET_KEY` (a secret key; the older
+   `SUPABASE_KEY` with the service_role JWT still works) and run it with
    `DRY_RUN=true` first to validate column mappings, then for real.
 3. Sanity check native JSONB:
    `select record->>'name' from trackerapp.trackerapp_tracker_records` returns the

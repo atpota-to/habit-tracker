@@ -13,7 +13,7 @@ ExecStart=/usr/bin/node /root/tracker-jetstream-consumer/src/index.js
 Restart=always
 RestartSec=10
 
-# Secrets / config live in an env file (SUPABASE_URL, SUPABASE_KEY, etc.).
+# Secrets / config live in an env file (SUPABASE_URL, SUPABASE_SECRET_KEY, etc.).
 # Copy .env.template -> .env in WorkingDirectory and fill it in.
 EnvironmentFile=/root/tracker-jetstream-consumer/.env
 

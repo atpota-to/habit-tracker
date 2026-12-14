@@ -75,7 +75,9 @@ class Config {
 
     // Supabase configuration
     this.supabaseUrl = process.env.SUPABASE_URL;
-    this.supabaseServiceKey = process.env.SUPABASE_SERVICE_KEY;
+    // The secret key (sb_secret_...) in SUPABASE_SECRET_KEY; the legacy
+    // service_role JWT in SUPABASE_SERVICE_KEY still works until it is removed.
+    this.supabaseServiceKey = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_KEY;
 
     // Validate configuration
     this.validate();
