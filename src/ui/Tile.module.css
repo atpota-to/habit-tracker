@@ -381,3 +381,38 @@
   font-weight: var(--fw-bold);
   color: var(--l-ink);
 }
+
+/* Just done (ui/useJustDone.js): the button gives a small pop and the check
+   draws in from the left, once, as the press lands; a row drawn already done
+   never moves. Under reduced motion there is no pop and the check fades in. */
+.action[data-just-done] {
+  animation: donePop var(--dur-step) var(--ease-settle);
+}
+
+.action[data-just-done] .actionIcon {
+  animation: doneTick var(--dur-step) var(--ease-out);
+}
+
+@keyframes donePop {
+  40% {
+    transform: scale(calc(1 + var(--motion-slide) * 0.08));
+  }
+}
+
+@keyframes doneTick {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+}
+
+@keyframes doneFade {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .action[data-just-done] .actionIcon {
+    animation-name: doneFade;
+  }
+}

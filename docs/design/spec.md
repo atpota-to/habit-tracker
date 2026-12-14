@@ -270,7 +270,12 @@ the solid alone to be found.
   steps fade through with a 32px slide the way they go (300ms), the bar and
   the foot crossfading where they change. The same screen (a profile's
   views, Trackers and Board, a tracker's settings sections, a query) never
-  moves. Under `prefers-reduced-motion` the slides become a 120ms fade and
+  moves. A one-tap action turning done (a row's or a tile's check) gives a
+  small pop as its check draws in from the left, once, over 300ms; a
+  progress bar's fill moves to a new value over 300ms (never on its first
+  draw); a toast rises 12px as it comes and fades as it goes (120ms). Under
+  `prefers-reduced-motion` the slides become a 120ms fade, the pop is gone,
+  the check fades in, a bar's fill jumps, and
   page and step transitions don't run (tokens `--dur-card`, `--dur-rise`,
   `--dur-sink`, `--dur-push`, `--dur-step`, `--dur-tab`, `--dur-fade`).
 
