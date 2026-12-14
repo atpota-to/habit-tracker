@@ -11,7 +11,9 @@
 // /profile, /profile/:actor[/:tab], /profile/:actor/:nsid/:rkey[/…] and its
 // /space/… form (app/RecordRoute.jsx dispatches a tracker, a challenge, an
 // entry or an area), /activity/:did/:rkey, /trackers/new, /settings (Stripe's return),
-// /sign-in and /create-account (OAuth lands there; signed in they go to /).
+// /sign-in and /create-account (OAuth lands there; signed in they go to /),
+// and /privacy, /terms and /contact (the OAuth client metadata names the
+// first two, and the landing links all three).
 // The /s share route is served by api/share.js before the app loads.
 import { Navigate } from 'react-router-dom'
 import AppRoot from './AppRoot.jsx'
@@ -65,6 +67,10 @@ export const SHELL_ROUTES = [
   { path: 'notifications', element: page(S.Notifications) },
   { path: 'achievements', element: page(S.Achievements) },
   { path: 'leaderboard', element: page(S.Leaderboard) },
+  // The legal pages (constants/legal.js), public signed out too.
+  { path: 'privacy', element: page(S.Privacy) },
+  { path: 'terms', element: page(S.Terms) },
+  { path: 'contact', element: page(S.Contact) },
   ...REDIRECTS.map(([path, target]) => ({ path, element: to(target) })),
   { path: '*', element: page(S.NotFound) },
 ]

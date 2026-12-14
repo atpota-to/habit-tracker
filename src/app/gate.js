@@ -44,7 +44,8 @@ export function gatePhase({ auth, store, sync, onboardingOpen }) {
  *   'landing'         /, the landing (P6.1)
  *   'create-account'  /create-account
  *   'public'          a public page (nav.js#publicPageOf: a profile, a
- *                     tracker, a challenge, a check-in), read-only, through
+ *                     tracker, a challenge, a check-in, the legal pages),
+ *                     read-only, through
  *                     the routes in PublicLayout (P6.19)
  *   'sign-in'         any other address (a deep link, /sign-in), the sign-in,
  *                     which returns there after OAuth

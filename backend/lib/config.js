@@ -129,6 +129,23 @@ class Config {
       : `https://${this.vercelUrl}`;
   }
 
+  /**
+   * The frontend's legal pages (src/constants/legal.js), which an account's
+   * host may link at sign-in: policy_uri and tos_uri. Only for an https
+   * frontend on a public host, the one kind @atproto/oauth-types accepts
+   * besides loopback; a local or malformed FRONTEND_URL leaves both out
+   * rather than make the metadata invalid.
+   */
+  get legalUris() {
+    try {
+      const { origin, protocol, hostname } = new URL(withHttps(this.frontendUrl));
+      if (protocol !== 'https:' || !hostname.includes('.') || hostname.endsWith('.local')) return {};
+      return { policy_uri: `${origin}/privacy`, tos_uri: `${origin}/terms` };
+    } catch {
+      return {};
+    }
+  }
+
   get isDevelopment() {
     return this.nodeEnv === 'development';
   }
@@ -217,6 +234,7 @@ class Config {
       // project can't import, so name the app here too (spec §10.7).
       client_name: 'tracker',
       client_uri: this.baseUrl,
+      ...this.legalUris,
       redirect_uris: [this.oauthRedirectUri],
       grant_types: ['authorization_code', 'refresh_token'],
       scope: scopes.declaredScope({ registered, extraTokens: EXTRA_SCOPE_TOKENS }),

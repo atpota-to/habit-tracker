@@ -34,10 +34,15 @@ import { profileTab } from '../utils/friendsProfile.js'
 import { useIsMobile } from '../hooks/useIsMobile.js'
 import { APP_NAME, returnPathFor } from '../screens/auth/authWords.js'
 import { areaPath } from '../utils/areas.js'
+import { CONTACT_PATH, PRIVACY_PATH, TERMS_PATH } from '../constants/legal.js'
 
 /* ==========================================================================
    Paths
    ========================================================================== */
+
+// The legal pages' one segment each (/privacy, /terms, /contact); publicPageOf
+// compares them as the router does, in any case and escaped.
+const LEGAL_PAGES = new Set([PRIVACY_PATH, TERMS_PATH, CONTACT_PATH].map((p) => p.slice(1)))
 
 const TRACKER_NSIDS = new Set(SUBSTRATE_ORDER.map((s) => C[s]).filter(Boolean))
 
@@ -179,6 +184,7 @@ function decodeSeg(seg) {
  *   'tracker'    a tracker's permalink, plain or /history
  *   'challenge'  /challenge/:did/:rkey, or a challenge's record permalink
  *   'activity'   /activity/:did/:rkey, or an entry's record permalink
+ *   'legal'      /privacy, /terms and /contact (constants/legal.js)
  *   null         /profile and /profile/edit (in any case: the router's
  *                match is), a tracker's /log (it opens the log sheet) and
  *                /edit[/:section], an area (a folder: D-22, D-27 keep it
@@ -201,6 +207,7 @@ export function publicPageOf(pathname) {
   const words = segs.map(decodeSeg)
   if (words.includes(null)) return null
   const [first] = segs
+  if (segs.length === 1 && LEGAL_PAGES.has(words[0].toLowerCase())) return 'legal'
   if (first === 'challenge' || first === 'activity') return segs.length === 3 ? first : null
   if (first !== 'profile' || segs.length < 2) return null
   // The router matches `profile/edit` in any case, escaped or not (`/profile/%45dit`).

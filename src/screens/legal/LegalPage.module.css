@@ -1,0 +1,59 @@
+/*
+ * The legal pages (Privacy, Terms, Contact): running prose in Settings'
+ * 680px column, body type, a section heading for each h2, and the links to
+ * the other two at the foot.
+ */
+
+.column {
+  width: 100%;
+  max-width: calc(680px + 2 * var(--main-pad));
+  margin: 0 auto;
+}
+
+.prose {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  min-width: 0;
+  color: var(--ink);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  overflow-wrap: anywhere;
+}
+
+.h2 {
+  margin: var(--s-4) 0 0;
+  font-size: var(--fs-section);
+  line-height: var(--lh-section);
+  font-weight: var(--fw-bold);
+}
+
+.prose > .h2:first-child {
+  margin-top: 0;
+}
+
+.p {
+  margin: 0;
+}
+
+.list {
+  margin: 0;
+  padding-left: var(--s-5);
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+}
+
+.prose strong {
+  font-weight: var(--fw-bold);
+}
+
+.others {
+  margin-top: var(--s-8);
+  padding-top: var(--s-4);
+  box-shadow: var(--shadow-hairline-top);
+  font-size: var(--fs-secondary);
+  line-height: var(--lh-secondary);
+  font-weight: var(--fw-semibold);
+  color: var(--dim);
+}

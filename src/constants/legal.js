@@ -1,0 +1,177 @@
+// The words of the three public pages: Privacy (/privacy), Terms (/terms) and
+// Contact (/contact), drawn by screens/legal/LegalPage.jsx. Reachable signed
+// out (app/nav.js#publicPageOf: 'legal'), linked from the landing's foot,
+// Settings' About section, and the OAuth client metadata's policy_uri and
+// tos_uri (backend/lib/config.js), which an account's host may show at
+// sign-in.
+//
+// Written from what the code stores and sends (README "Privacy", sql/,
+// backend/api/), and reviewed by the owner before launch. A change to what
+// the app keeps, where it sends data or which services it uses should be
+// carried here, and POLICY_DATE moved on.
+//
+// The blocks: ['h', heading], ['p', paragraph] and ['ul', [items]]. In the
+// text, {app} is the app's name (constants/app.js#APP_NAME, a placeholder
+// until D-14), **…** is bold, [[words|/path]] a link inside the app, and an
+// email address becomes a mailto: link.
+
+// The date the pages take effect, printed at the top of Privacy and Terms:
+// the day they went live. Move it on with every change to their words.
+export const POLICY_DATE = 'December 14, 2026'
+
+export const CONTACT_EMAIL = 'contact@atpota.to'
+
+export const PRIVACY_PATH = '/privacy'
+export const TERMS_PATH = '/terms'
+export const CONTACT_PATH = '/contact'
+
+export const PRIVACY = [
+  ['h', 'The short version'],
+  ['ul', [
+    'What you track is saved in your own AT Protocol account (the network Bluesky runs on), not on our servers. **Those records are public.**',
+    '“Off your profile” keeps a tracker out of this app’s feeds and off your profile. It does not make it secret.',
+    'You can keep trackers, columns and routes in a private space instead. Workout routes are off unless you turn them on, and a public route stays public.',
+    'Our server keeps only what it needs to sign you in and run a few features: sign-in details, reports you send, reminder times if you turn reminders on, and supporter status if you choose to pay.',
+    'We don’t sell your data, show ads, or use analytics or advertising trackers.',
+  ]],
+  ['h', 'Who we are'],
+  ['p', '{app} is run by atpotato, LLC (“we” or “us”), a Delaware limited liability company based in the United States. You can reach us at contact@atpota.to, or by mail at 8595 Pelham Road, Suite 400 #747, Greenville, SC 29615, USA.'],
+  ['h', 'What you save in your account'],
+  ['p', '{app} is built on the AT Protocol, the open network behind Bluesky. You sign in with an account you already have with a provider such as Bluesky (your “account host”). Everything you make in {app} is saved as records in that account: your trackers, entries and notes, check-ins and what you skipped, goals, challenges, groups, comments, likes, follows, blocks, invites, your profile and your preferences.'],
+  ['p', 'What that means for you:'],
+  ['ul', [
+    '**Public:** anyone can read these records without signing in, and they’re broadcast across the network as soon as they’re saved. Other apps and services can copy them, and we can’t control those copies.',
+    '**Off your profile:** a tracker set this way stays out of {app}’s feeds and off your profile, but it’s still a public record that anyone reading your account’s data can see. Please don’t track anything you’d want kept secret.',
+    '**Deleting:** you can delete trackers and entries in {app}, which deletes them from your account. Copies other services already made may remain.',
+    '**Your account host’s policy:** your account host’s own privacy policy covers how it stores your account.',
+  ]],
+  ['h', 'Keeping data out of public view'],
+  ['p', 'You can keep some data off the public network by putting it in your personal private space, or in a private space you share with people you choose. Only a space’s members can read what’s in it. **It isn’t encrypted.** Your account host, each member’s account host, and any app a member signs in to can read it. To show you a shared space, our server reads it from each member’s account host on your behalf, and it doesn’t keep a copy.'],
+  ['ul', [
+    '**Trackers:** a whole tracker can live in a private space.',
+    '**Columns:** on a form or workout tracker, each column can be Public, Off your profile or A private space. A private column’s values are saved in a separate record in your personal space, and the public entry leaves them out. Off your profile values stay in the public record but are kept out of feeds, profiles, posts and share images.',
+    '**Totals and goals:** anything worked out from a private column is kept just as private.',
+    '**Areas:** if an Area includes trackers from your private space, that list is kept in your private space, not in the public Area.',
+  ]],
+  ['h', 'Location'],
+  ['p', 'Workout routes are off unless you turn them on for a tracker. When you do, you choose Public or A private space.'],
+  ['ul', [
+    '**Public:** a simplified line of the route is saved with the entry, with the first and last 500 metres cut off so it doesn’t show where you started and finished. **A public route is public for good once saved.** You can delete it from your account, but copies others already made may remain. Public routes show in feeds, on friends’ cards and in share images, and our index of public records includes them.',
+    '**A private space:** the route is saved only in your personal space and never reaches our index.',
+    '**Importing files:** when you import a GPX or FIT file, the app reads it on your device. The full track is never uploaded or kept.',
+  ]],
+  ['h', 'Health and fitness figures'],
+  ['p', 'Workout trackers can record heart rate, calories, cadence and similar figures, and you can track anything else you like, such as sleep or mood. These are saved like any other entry, so they’re public unless you put them in a private column or a private space. We use them only to run {app}, such as showing them to you and to people who can see them, and we never sell them.'],
+  ['h', 'What our server keeps'],
+  ['ul', [
+    '**Sign-in:** your account ID, the access tokens your account host gives us so we can save records on your behalf, and a session token for your browser that runs out after 30 days. Sign-in steps in progress are kept for up to an hour. Signing out deletes your sessions.',
+    '**Access to other apps’ data:** if you allow {app} to work with another app’s records in your account, we remember which kinds of records you allowed, so a later sign-in asks for them again. The kinds of records are listed publicly in the app’s sign-in details; who allowed them is not.',
+    '**Reports:** when you report an account or a post, we keep your account ID, what you reported, the reason you picked and any details you wrote. Only the people who moderate {app} see reports, and the person you report isn’t told who reported them. We keep a report as long as we need it to review and act on it, and you can ask us to delete one you sent.',
+    '**Reminders:** if you turn on reminders for a check-in, we keep that device’s push address and keys, and that check-in’s times or random window and time zone, so we know when to remind you. These are deleted when you turn the reminder off, when you sign out, or when your browser’s push service tells us the device is gone.',
+    '**Supporters:** if you choose to support {app}, Stripe handles the payment and we never see your card. We keep your account ID, your handle, your plan, whether your support is active, and Stripe’s customer and subscription IDs. Being a supporter shows as a public badge.',
+    '**Index of public records:** to show feeds, friends, challenges, levels and notifications, we keep a copy of the public {app} records published on the network, including ones set to “Off your profile”. Those are used only where you’ve opted in, such as challenges you join. When a record is deleted from an account, we remove our copy once the network tells us.',
+    '**Server logs:** our hosting provider keeps standard request logs (such as IP addresses and times) to run and secure the service, and our own logs may include your account ID.',
+  ]],
+  ['h', 'On your device'],
+  ['p', 'The app keeps a copy of your data, your session token and changes waiting to sync in your browser’s storage, so it opens quickly and works offline. Signing out removes the session token. Clearing your browser’s data for {app} removes the rest.'],
+  ['p', '**Check-in times stay on your device.** Your check-in setup and each check-in are public records, but the clock times, any random window and “later” stay on the device you set them on, unless you turn on reminders (see What our server keeps).'],
+  ['h', 'Services we rely on'],
+  ['ul', [
+    '**Your account host** (for example Bluesky) stores your records.',
+    '**Vercel** hosts the app and our server.',
+    '**Supabase** hosts our database.',
+    '**Stripe** handles payments, only if you support {app}.',
+    '**Your browser’s push service** (Google, Apple or Mozilla, depending on your browser) delivers reminders, only if you turn them on. The message is encrypted for your browser.',
+    '**Bluesky’s public services, the PLC directory and Google Public DNS:** the app looks up profiles and checks handles through these, which means they can see your IP address when it does.',
+    '**Bluesky posts:** when you share something to Bluesky, it becomes a public Bluesky post in your account.',
+  ]],
+  ['h', 'Your choices'],
+  ['ul', [
+    'Delete any tracker or entry in the app, or delete records with your account host.',
+    'Sign out to delete your sign-in sessions and reminder subscriptions from our server.',
+    'Turn reminders off for a check-in at any time.',
+    'Manage or cancel support from Settings.',
+    'Ask us to delete a report you sent or your supporter record, or ask what we hold about you, through the [[Contact page|/contact]].',
+  ]],
+  ['h', 'How long we keep data'],
+  ['ul', [
+    '**Your records:** they stay in your account until you delete them. We never remove records from your account on our own.',
+    '**Our index of public records:** we keep a copy only while the original exists. When you delete a record, we remove our copy once the network tells us.',
+    '**Sign-in sessions:** until you sign out, or 30 days for a browser session token.',
+    '**Reminders:** until you turn them off or sign out.',
+    '**Supporter records:** we keep the row after your support ends, marked inactive. Stripe keeps billing records as the law requires.',
+    '**Reports:** as long as we need them to review and act on them.',
+    '**Backups and logs:** copies in backups and server logs expire in the normal course of operations.',
+  ]],
+  ['h', 'Your rights'],
+  ['p', 'Depending on where you live, you may have the right to see the personal data we hold about you, correct it, delete it, get a copy of it, or object to or limit how we use it. Since most of your {app} data is in your own account, you can already see, export and delete it with any AT Protocol tool. To ask us about anything on our server, email contact@atpota.to. We’ll confirm the request comes from you, usually by checking that you control the account it’s about, and reply within 30 days or sooner if the law requires.'],
+  ['p', '**California and other US states:** we don’t sell your personal data, share it for targeted advertising, or use it for profiling, so there’s nothing to opt out of. We won’t treat you differently for using your rights. If we turn down a request, you can appeal by replying to our answer, and if we turn down the appeal, you can contact your state attorney general.'],
+  ['p', '**Europe, the UK and Switzerland:** atpotato, LLC is the data controller. We use your data to provide the service you ask for (signing you in, saving and showing your records), for our legitimate interest in running and securing {app}, and to meet legal duties such as tax records. Where we rely on your consent, such as reminders, you can withdraw it at any time. We haven’t appointed a representative in the EU or UK, so please contact us directly. You can also complain to your local data protection authority.'],
+  ['h', 'Data sent to the United States'],
+  ['p', 'We run {app} from the United States, and our service providers may process data in other countries. Where the law requires, we rely on safeguards such as Standard Contractual Clauses. Public records on the AT Protocol are copied across the network worldwide, independent of us.'],
+  ['h', 'If there’s a breach'],
+  ['p', 'If a breach affects data on our servers, we’ll look into it promptly, contain it, and tell affected people and the authorities as the law requires. We can’t monitor account hosts we don’t run.'],
+  ['h', 'Do Not Track'],
+  ['p', 'We don’t respond to Do Not Track signals, but we don’t track you across sites or sell your data to advertisers.'],
+  ['h', 'Children'],
+  ['p', 'You must be 18 or older to use {app}. If you believe someone under 18 is using it, please contact us at contact@atpota.to.'],
+  ['h', 'Changes'],
+  ['p', 'We’ll update the date at the top when this policy changes, and tell you in the app before a change that affects how we use your data.'],
+]
+
+export const TERMS = [
+  ['h', 'Agreement'],
+  ['p', '{app} is run by atpotato, LLC (“we” or “us”), a Delaware limited liability company. By using it, you agree to these terms and to our [[privacy policy|/privacy]], and you confirm you’re 18 or older. If you don’t agree, please don’t use the app.'],
+  ['h', 'The service'],
+  ['p', '{app} helps you track habits, goals and other data, and saves what you track in your own AT Protocol account. We may change, add or remove features, and the app may sometimes be unavailable.'],
+  ['h', 'Your account'],
+  ['p', 'You sign in with an account from another provider, such as Bluesky, so that provider’s terms apply to your account too. You’re responsible for keeping that account secure.'],
+  ['h', 'Your content'],
+  ['p', 'What you create belongs to you, and it’s stored in your account, not ours. You give us permission to read, display, index and process it to run {app}, including showing your public records to other people in the app. Most of what you save is public, as the [[privacy policy|/privacy]] explains.'],
+  ['h', 'Using {app} well'],
+  ['p', 'Please don’t:'],
+  ['ul', [
+    'harass, threaten or impersonate anyone',
+    'post spam or misleading content',
+    'post anything illegal or that breaks someone else’s rights',
+    'try to get into other people’s accounts or data, or interfere with the service, for example by overloading it',
+  ]],
+  ['h', 'Moderation'],
+  ['p', 'Anyone can report an account or post from inside the app. We may hide content or accounts from {app}’s feeds and stop serving an account that breaks these terms. We can’t delete records from your account, because your account host holds them, but we can stop showing them in {app}.'],
+  ['h', 'Supporting {app}'],
+  ['p', 'Support is optional, through a monthly or yearly subscription handled by Stripe. It renews until you cancel, which you can do at any time from Settings. Cancelling stops future charges. Supporters get a public badge.'],
+  ['p', '**Refunds:** payments are generally final, and cancelling doesn’t refund the current period. If a problem on our side keeps you from using what you paid for, contact us within 7 days and we’ll look at it case by case. Please contact us before disputing a charge with your bank. None of this limits refund rights the law gives you.'],
+  ['h', 'Not medical advice'],
+  ['p', '{app} is a personal tracking tool. Nothing in it is medical, health or professional advice.'],
+  ['h', 'Other services'],
+  ['p', '{app} works with services we don’t run, such as your account host and Bluesky. We aren’t responsible for them, and their own terms apply.'],
+  ['h', 'No guarantees'],
+  ['p', '{app} is provided as it is, without warranties. We work to keep your data safe, but your records live in your account, so please keep your own backups of anything important.'],
+  ['h', 'Limits on our liability'],
+  ['p', 'To the extent the law allows, we aren’t liable for indirect, incidental or consequential losses, including lost data, outages, or problems caused by your account host, Bluesky or other services. Our total liability for any claim is limited to the greater of what you paid us in the 12 months before the claim, or $50. Some places don’t allow these limits, so they may not all apply to you. Nothing here limits liability for fraud, gross negligence or anything else the law doesn’t allow us to limit.'],
+  ['h', 'Covering our costs'],
+  ['p', 'If someone makes a claim against us because of how you used {app}, content you created, or your breaking these terms or the law, you agree to cover our resulting costs, including reasonable legal fees.'],
+  ['h', 'Ending'],
+  ['p', 'You can stop using {app} at any time: sign out and delete your records if you wish. We may suspend or end the service, or your use of it, if you break these terms or if we shut {app} down.'],
+  ['h', 'Governing law'],
+  ['p', 'These terms are governed by the laws of the State of Delaware, except that the Federal Arbitration Act governs the arbitration section below. Where a court case is allowed, it goes to the state or federal courts in Delaware. Nothing here takes away the consumer protection laws of the place you live.'],
+  ['h', 'Settling disputes'],
+  ['ul', [
+    '**Talk to us first:** before any formal claim, email contact@atpota.to and give us 30 days to try to sort it out.',
+    '**Arbitration:** if we can’t, you and we agree to settle the dispute by binding individual arbitration with the American Arbitration Association under its Consumer Arbitration Rules, instead of in court. We pay the fees those rules require us to pay. It can be held by phone or video, or in the county where you live. Either of us can take a qualifying claim to small claims court instead, and either of us can go to court over intellectual property or unauthorized access.',
+    '**Opting out:** you can opt out of arbitration by emailing contact@atpota.to within 30 days of first accepting these terms, with your handle. The rest of these terms still apply.',
+    '**No class actions:** disputes are handled one person at a time, not as a class or group action.',
+  ]],
+  ['h', 'Changes'],
+  ['p', 'We may update these terms. We’ll change the date at the top and tell you in the app about important changes. Using {app} after a change means you accept the new terms.'],
+]
+
+export const CONTACT = [
+  ['p', 'Questions about {app}, your privacy or these terms? We’d like to hear from you.'],
+  ['ul', [
+    '**General questions and privacy requests:** contact@atpota.to',
+    '**Reporting an account or post:** use Report on that account or post in the app. It reaches the people who moderate {app} directly.',
+    '**Privacy requests:** include your handle so we can find your data. We’ll reply within 30 days.',
+  ]],
+  ['p', '{app} is run by atpotato, LLC, a Delaware limited liability company, at 8595 Pelham Road, Suite 400 #747, Greenville, SC 29615, USA.'],
+]
