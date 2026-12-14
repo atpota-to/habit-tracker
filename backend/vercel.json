@@ -130,6 +130,10 @@
       "destination": "/api/spaces/read"
     },
     {
+      "source": "/account/email",
+      "destination": "/api/account/email"
+    },
+    {
       "source": "/push/config",
       "destination": "/api/push/config"
     },

@@ -16,6 +16,10 @@
 //   Units · Metric                (D-24; synced; the device's region until chosen)
 //   Keyboard shortcuts · On       (spec §8, D-17; this device)
 //   Notifications · 2 new, Blocked accounts · 2
+//   Email newsletter · Off, Email notifications · Off   only once the
+//                                 backend says an address is kept (the
+//                                 account's host shares it at sign-in);
+//                                 both start off (hooks/useEmailChoices)
 //   Your data · Download          (P6.17: the account as one JSON file)
 //   Agent access                  (Settings only: the instructions for an AI
 //                                 agent and SKILL.md, AgentSheet)
@@ -50,6 +54,7 @@ import { useReferralInvite } from '../../hooks/useReferralInvite.js'
 import { FromSettingsLink, FromYouLink } from '../../hooks/useYouBack.js'
 import { useSettingsTheme } from '../../hooks/useSettingsTheme.js'
 import { useSupportInfo } from '../../hooks/useSupportInfo.js'
+import { useEmailChoices } from '../../hooks/useEmailChoices.js'
 import {
   applyEngagementToAll,
   setAutoShareEnabled,
@@ -84,6 +89,9 @@ import {
   autoShareChoices,
   blockedWord,
   checkinsWord,
+  emailNewsChoices,
+  emailNotificationChoices,
+  emailSheetWords,
   defaultVisibilityOf,
   engagementAppliedWords,
   engagementChoices,
@@ -129,7 +137,7 @@ function canVibrate() {
 }
 
 /** The rows as data: [{ id, group, title, subtitle?, value?, href?, onClick?, dialog? }]. */
-function useRows({ full, open, theme, referrerName, supporterInHead }) {
+function useRows({ full, open, theme, referrerName, supporterInHead, email }) {
   const { preferences, trackers, blocks, status, pendingReferrer } = useTrackers()
   const config = useCheckinConfig()
   const known = useCheckinsKnown()
@@ -185,6 +193,9 @@ function useRows({ full, open, theme, referrerName, supporterInHead }) {
     { id: 'keys', group: 'device', title: 'Keyboard shortcuts', value: onOffWord(keyboardShortcuts), ...opens('keys') },
     full && canVibrate() ? { id: 'haptics', group: 'device', title: 'Vibrate on a tap', value: when(onOffWord(p?.haptics !== false)), ...opens('haptics') } : null,
     { id: 'notifications', group: 'account', title: 'Notifications', value: notificationsWord(unreadCount(items, lastSeen)), href: '/notifications' },
+    // Only where an address is kept: with none there is nothing to choose.
+    email?.email ? { id: 'emailNews', group: 'account', title: 'Email newsletter', value: onOffWord(email.news), ...opens('emailNews') } : null,
+    email?.email ? { id: 'emailNotify', group: 'account', title: 'Email notifications', value: onOffWord(email.notifications), ...opens('emailNotify') } : null,
     // "None" only once the blocks are known to be all of them (hooks/useOwnRecords).
     { id: 'blocked', group: 'account', title: 'Blocked accounts', value: own === 'known' || blocks?.length ? blockedWord(blocks?.length) : '', href: '/settings/blocked' },
     { id: 'data', group: 'account', title: 'Your data', value: when('Download'), ...opens('data') },
@@ -337,7 +348,8 @@ export default function SettingsRows({ layout = 'list', full = false, labelledBy
   const store = useTrackers()
   // Who sent a pending invite, by the same lookup the prompt uses.
   const referrerName = useReferralInvite(store.pendingReferrer).name || ''
-  const { rows, pause, now, preferences: p, trackers, support, ready, pendingReferrer } = useRows({ full, open: setSheet, theme, referrerName, supporterInHead })
+  const email = useEmailChoices()
+  const { rows, pause, now, preferences: p, trackers, support, ready, pendingReferrer } = useRows({ full, open: setSheet, theme, referrerName, supporterInHead, email })
   const [applying, setApplying] = useState(false)
   const supportRef = useRef(null)
   // Your data's Try again (NotLoadedNote): once the trackers land, focus goes to Download.
@@ -460,6 +472,26 @@ export default function SettingsRows({ layout = 'list', full = false, labelledBy
         options={autoShareChoices()}
         value={p?.autoShareEnabled === false ? 'off' : 'on'}
         onChange={(v) => setAutoShareEnabled(v === 'on')}
+      />
+
+      <ChoiceSheet
+        open={sheet === 'emailNews'}
+        onClose={close}
+        title="Email newsletter"
+        description={emailSheetWords(email.email)}
+        options={emailNewsChoices()}
+        value={email.news ? 'on' : 'off'}
+        onChange={(v) => email.set('news', v === 'on')}
+      />
+
+      <ChoiceSheet
+        open={sheet === 'emailNotify'}
+        onClose={close}
+        title="Email notifications"
+        description={emailSheetWords(email.email)}
+        options={emailNotificationChoices()}
+        value={email.notifications ? 'on' : 'off'}
+        onChange={(v) => email.set('notifications', v === 'on')}
       />
 
       {full && <AgentSheet open={sheet === 'agent'} onClose={close} />}

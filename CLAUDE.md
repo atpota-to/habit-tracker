@@ -353,8 +353,10 @@ cover number, time, list and dataset, not game or project.
   lexicons, `blob:image/*`, `repo:app.bsky.feed.post?action=create&action=update`
   (sharing) and `account:email` (read only, never `?action=manage`: the callback
   keeps the address in `trackerapp_account_emails`, `sql/027_account_email.sql`,
-  `backend/lib/account-email.js`; the privacy policy in `src/constants/legal.js`
-  says what it's for, so change the two together); with `ENABLE_SPACES` two `space:` grants are added. Never a
+  `backend/lib/account-email.js`, beside two opt-ins, the newsletter and email
+  notifications, both off until chosen in Settings (`/account/email`,
+  `hooks/useEmailChoices.js`); the privacy policy in `src/constants/legal.js`
+  says what they're for, so change the two together); with `ENABLE_SPACES` two `space:` grants are added. Never a
   `repo:` grant for `…entryPart` or `…folderPart` (`SPACE_ONLY_COLLECTIONS`):
   they are written only into the personal space, under the `space:` grants. No
   `transition:generic`. Reading any repo needs no scope, so "From another app"

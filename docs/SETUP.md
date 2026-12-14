@@ -392,8 +392,15 @@ and the person signs in once more to allow it (`POST /oauth/step-up`).
    `trackerapp_account_emails` (`backend/lib/account-email.js`). Apply
    `sql/027_account_email.sql` (idempotent); without it sign-in still works
    and the address isn't kept. A session from before this change has no
-   address until its next sign-in. The privacy policy
-   (`src/constants/legal.js`) says what it's used for; change both together.
+   address until its next sign-in. The same row holds two opt-in choices,
+   the newsletter and email notifications, both off until the person turns
+   them on in Settings (`GET`/`POST /account/email`,
+   `backend/api/account/email.js`, `hooks/useEmailChoices.js`), with when each
+   was last set. Nothing sends email yet: when a sender is added, it must read
+   these choices, put an unsubscribe link in every newsletter, and be named in
+   the privacy policy's "Services we rely on". The privacy policy
+   (`src/constants/legal.js`) says what the address and choices are used
+   for; change both together.
 
 Optional backend env:
 

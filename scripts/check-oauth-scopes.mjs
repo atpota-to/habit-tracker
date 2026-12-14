@@ -142,6 +142,23 @@ await group('account email: what a sign-in keeps', async () => {
   ok((await E.fetchAccountEmail(reply(200, { did: 'did:plc:x' }))) === null, 'no address: null')
   ok((await E.recordAccountEmail('did:plc:x', reply(200, { email: 'a@b.co' }), { allowed: false })) === 'not-granted', 'without the grant it asks nothing')
   ok((await E.recordAccountEmail('did:plc:x', reply(500, {}), { allowed: true })) === 'failed', 'a failure never throws')
+  const none = E.rowToChoices(null)
+  ok(none.email === null && none.news === false && none.notifications === false, 'no row: no address, both choices off')
+  const row = E.rowToChoices({ email: 'a@b.co', email_confirmed: true, news_opt_in: true, notify_opt_in: false })
+  ok(row.email === 'a@b.co' && row.confirmed && row.news && !row.notifications, 'a row reads as its choices')
+  const sql = readFileSync(join(root, 'sql/027_account_email.sql'), 'utf8')
+  ok(/news_opt_in\s+BOOLEAN NOT NULL DEFAULT FALSE/.test(sql) && /notify_opt_in\s+BOOLEAN NOT NULL DEFAULT FALSE/.test(sql), 'both choices start off in the table')
+  ok(/ENABLE ROW LEVEL SECURITY/.test(sql) && /REVOKE ALL ON trackerapp\.trackerapp_account_emails FROM anon, authenticated/.test(sql), 'the table is private to the backend')
+})
+
+await group('frontend: email choices', async () => {
+  const { readChoices } = await import('../src/services/emailService.js')
+  ok(readChoices({ success: true, email: 'a@b.co', confirmed: true, news: true, notifications: false })?.news === true, 'reads an answer')
+  ok(readChoices({ success: true, email: null }).email === null && readChoices({ success: true }).news === false, 'no address, choices off')
+  ok(readChoices({ success: false }) === null && readChoices(null) === null && readChoices({ success: 'yes' }) === null, 'anything else is not an answer')
+  const Y = await import('../src/utils/youSettings.js')
+  ok(Y.emailNewsChoices().map((c) => c.value).join() === 'on,off' && Y.emailNotificationChoices().map((c) => c.value).join() === 'on,off', 'On and Off for each')
+  ok(Y.emailSheetWords('a@b.co').includes('a@b.co') && Y.emailSheetWords(null) === '', 'the sheet names the address')
 })
 
 await group('frontend: grantAllowsWrite', async () => {

@@ -108,6 +108,27 @@ export const onOffWord = (on) => (on ? 'On' : 'Off')
 export const STREAK_HONESTY = 'Check-in records stay public.'
 export const STREAK_HONESTY_FULL = 'Check-in records are public, so anyone can still work out your streak.'
 
+/**
+ * Settings → Email (backend/api/account/email.js): the newsletter and email
+ * notifications, each off until chosen. The sheet names the address, which
+ * comes from the account's host at sign-in.
+ */
+export function emailNewsChoices() {
+  return [
+    { value: 'on', title: 'On', description: 'Get our newsletter: what’s new in the app, now and then.' },
+    { value: 'off', title: 'Off', description: 'No newsletter. We’ll still email you about your account if we need to.' },
+  ]
+}
+export function emailNotificationChoices() {
+  return [
+    { value: 'on', title: 'On', description: 'Get notifications by email as well as in the app.' },
+    { value: 'off', title: 'Off', description: 'Notifications stay in the app.' },
+  ]
+}
+export function emailSheetWords(email) {
+  return email ? `Sent to ${email}, the address your account host shares with us. Change it with your account host.` : ''
+}
+
 /** Show my streak on my profile: On or Off, each with what it does here. */
 export function streakChoices() {
   return [
