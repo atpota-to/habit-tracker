@@ -39,6 +39,22 @@ export function parseSpaces(argv, i) {
 }
 
 /**
+ * --updating [reload]: `{ mode, next }`, `mode` 'hold' (the bare flag: a new
+ * build installing that never finishes, so the launch update gate holds the
+ * boot screen) or 'reload' (it takes control once the hold says "Updating
+ * the app": the gate reloads behind the boot screen, the build it loads
+ * carries the words and dissolves into the app), and `next` the index of the
+ * last word read. The word is the flag's only when it is exactly reload.
+ */
+export const UPDATING_MODES = ['reload']
+
+export function parseUpdating(argv, i) {
+  const word = argv[i + 1]
+  if (UPDATING_MODES.includes(word)) return { mode: word, next: i + 1 }
+  return { mode: 'hold', next: i }
+}
+
+/**
  * --variant private-fields keeps Ride's heart rates in the personal space,
  * so a run needs it served (--spaces) or said not to be (--spaces off):
  * the problem's words, or null. `variantFlags` is fixture.mjs's (what a
@@ -460,7 +476,7 @@ export function flagSuffix(sc = {}) {
     sc.stripe && `stripe-${sc.stripe}`,
     sc.bskyProfile && 'bsky-profile',
     sc.offline && 'offline',
-    sc.updating && 'updating',
+    sc.updating && (sc.updating === 'reload' ? 'updating-reload' : 'updating'),
     load,
     fail,
     report,

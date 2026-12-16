@@ -66,3 +66,28 @@
 .solid .dot {
   background: var(--l-on-solid-dim);
 }
+
+/* The boot screen about to dissolve into the app (app/useBootReveal.js,
+   html[data-reveal]): "Updating the app" fades and the line it took closes,
+   so the skeleton under it moves up to where the app's page will be (and
+   the sidebar's account down to its place) before the crossfade. */
+/* A flex box, not inline: in the sidebar's block line an inline box would
+   keep the line's height after it has gone. */
+:global(html[data-reveal]) .status[data-updating] {
+  display: flex;
+  overflow: hidden;
+  animation: words-go var(--dur-step) var(--ease-settle) both;
+}
+
+@keyframes words-go {
+  from {
+    max-height: var(--chip-h);
+  }
+
+  to {
+    opacity: 0;
+    max-height: 0;
+    min-height: 0;
+    margin-block: 0;
+  }
+}

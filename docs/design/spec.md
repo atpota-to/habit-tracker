@@ -275,11 +275,18 @@ the solid alone to be found.
   progress bar's fill moves to a new value over 300ms (never on its first
   draw); a toast rises 12px as it comes and fades as it goes (120ms); a
   menu drops 4px as it opens and fades back as it closes (120ms); the undo
-  strip's words for each new answer fade and rise 4px into place (220ms). Under
+  strip's words for each new answer fade and rise 4px into place (220ms).
+  The loading screen a new build held (the launch update gate, §10.5) gives
+  way to the app in two beats: "Updating the app" fades as the line it took
+  closes and what was under it moves up into place (300ms), then the loading
+  shapes crossfade into the app as it settles 8px up (480ms), the tab bar and
+  the sidebar holding still; the reload that brings the build in doesn't
+  show. Under
   `prefers-reduced-motion` the slides become a 120ms fade, the pop is gone,
   the check fades in, a bar's fill jumps, and
-  page and step transitions don't run (tokens `--dur-card`, `--dur-rise`,
-  `--dur-sink`, `--dur-push`, `--dur-step`, `--dur-tab`, `--dur-fade`).
+  page and step transitions and the loading screen's hand-off don't run
+  (tokens `--dur-card`, `--dur-rise`, `--dur-sink`, `--dur-push`,
+  `--dur-step`, `--dur-tab`, `--dur-reveal`, `--dur-fade`).
 
 **Deviations made in the tokens for contrast** (src/ui/tokens.css is the
 source of truth; `scripts/design/check-tokens.mjs` checks 520 pairs):
@@ -1721,7 +1728,13 @@ accessibility, product and privacy, a first-time user) led to:
      same places (the loading shapes draw it where their pages do: You under
      its head, a profile in its back row, a tracker's hero beside the back),
      signed out too, on the plain loading page centred; the loading screen's
-     status label says the same for a screen reader.
+     status label says the same for a screen reader. When the build has
+     installed the page reloads into it, and when the old one had said
+     "Updating the app" the new one's loading screen says it from its first
+     frame (until the app is drawn, 4s at most), so the reload doesn't show;
+     then the loading screen gives way to the app as §3.5 says (the words go,
+     then the shapes dissolve into the page). A hold that gives up draws the
+     old build the same way, its words gone at once.
    - **Loading** is a skeleton of the page's first shape, in its own layout
      at both sizes (`app/BootPlaces.jsx` for the boot screen): Home's date,
      greeting and head buttons over the ink hero (its blocks in the chip

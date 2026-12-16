@@ -7,7 +7,8 @@
 //                     the crafted ones that aren't), isPushed / canGoBack /
 //                     goBack (a cold Back's parent is still the visit's first
 //                     page; hooks/useYouBack.js#backParent reads the same)
-//   app/gate.js       gatePhase, flowBootShape, bootChrome, signedOutView
+//   app/gate.js       gatePhase, flowBootShape, bootChrome, signedOutView,
+//                     drawnPhase (the boot screen held for its reveal)
 //   app/pageTransition.js  transitionFor: which way a route change moves (a
 //                     push, back, another place, into or out of a flow, a
 //                     step), and the routes that are one screen
@@ -45,7 +46,9 @@
 //                     while a new build installs, reloads when that build
 //                     takes control, fails open on every budget (a download
 //                     it gave up on waits for a calm moment), and never
-//                     holds once sealed
+//                     holds once sealed; the reload's mark for the build it
+//                     loads (the words carried over, the reveal wanted, both
+//                     ending when the app is drawn)
 //   utils/versionService.js  deferNextUpdate: that update waits like a busy
 //                     one (pending, applied by applyPendingReload), over a
 //                     fake window and service worker
@@ -530,6 +533,13 @@ await group('gate · bootChrome', () => {
   // The rule bootChrome stands on: onboardedAt means first run never opens.
   const ready = { ...setUp, status: 'ready', trackers: [], folders: [], loadedAt: 1, settledAt: 1 }
   ok(gate.gatePhase({ auth: inn, store: ready, sync: { online: true }, onboardingOpen: false }) === 'ready', 'set up with no trackers: ready, not onboarding')
+})
+
+await group('gate · drawnPhase', () => {
+  ok(gate.drawnPhase('ready', true) === 'booting', 'a reveal wanted: the boot screen stays past the gate')
+  ok(gate.drawnPhase('signed-out', true) === 'booting' && gate.drawnPhase('onboarding', true) === 'booting', 'whatever comes next')
+  ok(gate.drawnPhase('booting', true) === 'booting', 'still booting: booting')
+  for (const p of gate.GATE_PHASES) ok(gate.drawnPhase(p, false) === p, `no reveal: the gate's own (${p})`)
 })
 
 await group('overlays · store and holdsCompose', () => {
@@ -1791,6 +1801,81 @@ await group('share · /s never forwards the OAuth trip’s params (A4)', async (
     r = begin({ sw })
     await wait(5)
     ok(st() === 'holding', 'a worker found without updatefound still holds')
+  })
+
+  await group('updateGate · the reload’s mark, and the build it loads', async () => {
+    const said = () => updateGate.isUpdateAnnounced()
+    const reveal = () => updateGate.wantsUpdateReveal()
+    const mark = (storage) => JSON.parse(storage.getItem('tracker-update-reveal') || 'null')
+    // A quick update: reloads before the words.
+    let sw = new Container()
+    let w = null
+    sw.reg.onUpdate = async () => void (w = sw.reg.arrive())
+    let r = begin({ sw })
+    await wait(5)
+    ok(reveal(), 'held for an update: the boot screen wants its reveal')
+    w.to('activated')
+    sw.emit('controllerchange')
+    ok(r.reloads === 1 && mark(r.storage)?.words === false && Number.isFinite(mark(r.storage)?.at), 'the reload leaves its mark, no words yet')
+    await wait(T.ANNOUNCE_MS + 10)
+    ok(said() && mark(r.storage)?.words === true, 'words that come while it waits on the worker are marked too')
+
+    // The build that reload loads, words and all.
+    const storage = r.storage
+    storage.setItem('tracker-update-reload', String(Date.now()))
+    sw = new Container()
+    r = begin({ sw, storage })
+    ok(!held() && st() === 'clear' && sw.asked === 0, 'the new build stands down (the loop guard)')
+    ok(said() && reveal(), 'its boot screen says "Updating the app" from the start, and wants its reveal')
+    ok(storage.getItem('tracker-update-reveal') == null, 'the mark is taken: read once')
+    const before = r.changes
+    updateGate.sealUpdateGate()
+    ok(!said() && !reveal() && r.changes > before, 'the app drawn (sealed): the words and the reveal end, and subscribers hear it')
+
+    // A mark without words: the reveal, no words.
+    storage.setItem('tracker-update-reveal', JSON.stringify({ at: Date.now(), words: false }))
+    begin({ sw: new Container(), storage })
+    ok(!said() && reveal(), 'a reload before the words: no words, still the reveal')
+
+    // The carried words last CARRY_MS at most.
+    const carry = T.CARRY_MS
+    T.CARRY_MS = 30
+    storage.setItem('tracker-update-reveal', JSON.stringify({ at: Date.now(), words: true }))
+    r = begin({ sw: new Container(), storage })
+    ok(said(), 'carried')
+    await wait(T.CARRY_MS + 20)
+    ok(!said() && reveal(), 'a boot that runs on past CARRY_MS stops saying so; the reveal stays')
+    T.CARRY_MS = carry
+
+    // Marks that don't count.
+    for (const [raw, why] of [
+      [JSON.stringify({ at: Date.now() - 120_000, words: true }), 'a stale mark'],
+      [JSON.stringify({ at: Date.now() + 120_000, words: true }), 'one from the future'],
+      ['not json', 'a garbled one'],
+      [String(Date.now()), 'a bare time'],
+    ]) {
+      storage.setItem('tracker-update-reveal', raw)
+      begin({ sw: new Container(), storage })
+      ok(!said() && !reveal(), `${why}: no words, no reveal`)
+    }
+    ok(storage.getItem('tracker-update-reveal') == null, 'and each is taken anyway')
+
+    // No update: nothing to reveal.
+    sw = new Container()
+    begin({ sw })
+    await wait(T.FOUND_GRACE_MS + 30)
+    ok(st() === 'clear' && !reveal(), 'a check that finds nothing wants no reveal')
+
+    // A hold that gives up draws the old build: its reveal, without the words.
+    sw = new Container()
+    sw.reg.onUpdate = async () => void (w = sw.reg.arrive())
+    r = begin({ sw })
+    await wait(T.ANNOUNCE_MS + 10)
+    w.to('redundant')
+    ok(st() === 'clear' && !said() && reveal(), 'a hold that gives up: the words go, the reveal stays for the old build')
+    ok(r.storage.getItem('tracker-update-reveal') == null, 'and leaves no mark')
+    updateGate.sealUpdateGate()
+    ok(!reveal(), 'until the app is drawn')
   })
 
   updateGate.__resetUpdateGate()

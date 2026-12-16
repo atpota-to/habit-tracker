@@ -223,7 +223,8 @@ table {
    and Back slides it away; a flow rises from the bottom and falls away. The
    pages are opaque and one covers the other, so neither fades. Desktop: the
    page shifts a little and crossfades. Another place: a quick crossfade at
-   both sizes. */
+   both sizes. The boot screen the launch update gate held dissolves into
+   the app (reveal, below). */
 
 html[data-vt]::view-transition-group(*) {
   animation-duration: var(--dur-push);
@@ -244,6 +245,34 @@ html[data-vt='none']::view-transition-new(*) {
 
 html[data-vt='none']::view-transition-old(*) {
   opacity: 0;
+}
+
+/* The boot screen the launch update gate held, dissolving into the app
+   (app/useBootReveal.js), at both sizes: the page (<main>) crossfades from
+   the skeleton to the screen as the screen settles 8px up into place; the
+   chrome around it holds still, crossfading only where it changes ("Updating
+   the app" under the account goes). */
+html[data-vt='reveal'] main#main {
+  view-transition-name: page;
+}
+
+html[data-vt='reveal']::view-transition-group(*) {
+  animation-duration: var(--dur-reveal);
+  animation-timing-function: var(--ease-settle);
+}
+
+/* plus-lighter, as the browser's own crossfade: a block the two share (the
+   hero's ink) stays solid through it. */
+html[data-vt='reveal']::view-transition-old(page) {
+  animation: vt-fade-out var(--dur-reveal) var(--ease-in-out) both;
+  mix-blend-mode: plus-lighter;
+}
+
+html[data-vt='reveal']::view-transition-new(page) {
+  animation:
+    vt-fade-in var(--dur-reveal) var(--ease-in-out) both,
+    vt-settle var(--dur-reveal) var(--ease-settle) both;
+  mix-blend-mode: plus-lighter;
 }
 
 /* A flow's step: the step slides and fades, the bar and the foot around it
@@ -485,6 +514,12 @@ html[data-vt='step-back']::view-transition-new(flow-step) {
 @keyframes vt-fade-in {
   from {
     opacity: 0;
+  }
+}
+
+@keyframes vt-settle {
+  from {
+    transform: translateY(8px);
   }
 }
 
