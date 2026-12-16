@@ -9,7 +9,7 @@
 //
 // Signed out (a public page, P6.19) the kinds that need an account (the
 // composer posts, the log sheet logs, a report is sent as you, an import
-// writes workouts: overlays.js#OVERLAY_NEEDS_ACCOUNT) never open:
+// writes workouts, Accounts switches: overlays.js#OVERLAY_NEEDS_ACCOUNT) never open:
 // one asked for is closed at once, before it draws, so a stray control can't
 // put a sheet over a page that writes nothing.
 import { Component, Suspense, lazy, useEffect, useState } from 'react'
@@ -23,6 +23,7 @@ import Composer from './Composer.jsx'
 const LogSheet = lazy(() => import('../screens/log/LogSheet.jsx'))
 const ReportSheet = lazy(() => import('../screens/moderation/ReportSheet.jsx'))
 const ImportSheet = lazy(() => import('../screens/tracker/workout/ImportSheet.jsx'))
+const AccountsSheet = lazy(() => import('../screens/accounts/AccountsSheet.jsx'))
 
 // Long enough for the sheet's exit (--dur-sink, 280ms) before it unmounts.
 const EXIT_MS = 320
@@ -62,6 +63,11 @@ const KINDS = {
   import: ({ open, payload, onClose }) => (
     <Suspense fallback={null}>
       <ImportSheet open={open} trackerUri={payload?.trackerUri ?? null} onClose={onClose} />
+    </Suspense>
+  ),
+  accounts: ({ open, payload, onClose }) => (
+    <Suspense fallback={null}>
+      <AccountsSheet open={open} intent={payload?.intent ?? null} onClose={onClose} />
     </Suspense>
   ),
 }

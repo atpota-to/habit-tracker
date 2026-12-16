@@ -10,6 +10,7 @@
 //     that person's repo: Alex follows Priya and Ben there under --social),
 //     com.atproto.identity.resolveHandle
 //   the PLC directory (utils/plcDirectoryService.js, plc.directory)
+//   the PDS's /.well-known/oauth-protected-resource (its sign-in host)
 //     GET /<did> -> a DID document whose #atproto_pds is the fake PDS
 //   that fake PDS (socialFixture.mjs#SOCIAL_PDS), everyone's public repo
 //     com.atproto.repo.getRecord, listRecords (newest first, as a PDS pages
@@ -193,6 +194,11 @@ export function makeSocialNet({ directory, repos = null, liveRepo = null, did = 
       return p && !id.includes('/') ? answer(didDoc(p)) : answer({ message: `DID not registered: ${id}` }, 404)
     }
     if (url.host === PDS_HOST && xrpc) return pds(xrpc, url.searchParams)
+    // Where its accounts sign in (services/identityService.js#resolveSignInHost):
+    // the sign-in page's "Continue at bsky.social", as a Bluesky-hosted PDS says.
+    if (url.host === PDS_HOST && url.pathname === '/.well-known/oauth-protected-resource') {
+      return answer({ resource: SOCIAL_PDS, authorization_servers: ['https://bsky.social'] })
+    }
     return null
   }
 

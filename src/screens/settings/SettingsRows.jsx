@@ -15,6 +15,8 @@
 //   Theme · System                (D-5; applies at once, synced)
 //   Units · Metric                (D-24; synced; the device's region until chosen)
 //   Keyboard shortcuts · On       (spec §8, D-17; this device)
+//   Accounts · 2 signed in        (P9.1: switch, add, sign out of another,
+//                                 forget; the value only once there are two)
 //   Notifications · 2 new, Blocked accounts · 2
 //   Email newsletter · Off, Email notifications · Off   only once the
 //                                 backend says an address is kept (the
@@ -55,6 +57,9 @@ import { FromSettingsLink, FromYouLink } from '../../hooks/useYouBack.js'
 import { useSettingsTheme } from '../../hooks/useSettingsTheme.js'
 import { useSupportInfo } from '../../hooks/useSupportInfo.js'
 import { useEmailChoices } from '../../hooks/useEmailChoices.js'
+import { useAuth } from '../../hooks/useAuth.js'
+import { openAccounts } from '../../app/overlays.js'
+import { accountsRowValue } from '../../utils/accounts.js'
 import {
   applyEngagementToAll,
   setAutoShareEnabled,
@@ -147,6 +152,7 @@ function useRows({ full, open, theme, referrerName, supporterInHead, email }) {
   const support = useSupportInfo()
   const now = useMinute()
   const own = useOwnRecords()
+  const { accounts } = useAuth()
   const p = preferences?.value
   // A first load with no snapshot: the account's own values aren't in yet.
   const ready = status === 'ready'
@@ -192,6 +198,7 @@ function useRows({ full, open, theme, referrerName, supporterInHead, email }) {
     { id: 'units', group: 'device', title: 'Units', value: when(unitsWord(unitsOf(p))), ...opens('units') },
     { id: 'keys', group: 'device', title: 'Keyboard shortcuts', value: onOffWord(keyboardShortcuts), ...opens('keys') },
     full && canVibrate() ? { id: 'haptics', group: 'device', title: 'Vibrate on a tap', value: when(onOffWord(p?.haptics !== false)), ...opens('haptics') } : null,
+    { id: 'accounts', group: 'account', title: 'Accounts', value: accountsRowValue((accounts || []).filter((a) => a.signedIn).length), onClick: () => openAccounts(), dialog: true },
     { id: 'notifications', group: 'account', title: 'Notifications', value: notificationsWord(unreadCount(items, lastSeen)), href: '/notifications' },
     // Only where an address is kept: with none there is nothing to choose.
     email?.email ? { id: 'emailNews', group: 'account', title: 'Email newsletter', value: onOffWord(email.news), ...opens('emailNews') } : null,

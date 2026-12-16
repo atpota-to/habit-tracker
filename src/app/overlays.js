@@ -8,10 +8,11 @@
 //   const { open, held } = useOverlays()
 //
 // Kinds: 'compose' (the Bluesky composer, app/Composer.jsx), 'log' (the log
-// sheet), 'report' (openReport) and 'import' (a workout's Import from a
-// file, openImportSheet, P8.6). All four act as the account
+// sheet), 'report' (openReport), 'import' (a workout's Import from a file,
+// openImportSheet, P8.6) and 'accounts' (switching and adding accounts,
+// openAccounts, P9.1). All five act as the account
 // (OVERLAY_NEEDS_ACCOUNT), so signed out (a public page, D-22) OverlayHost
-// closes one at once. A group's members
+// closes one at once: signed out, the sign-in page lists the accounts. A group's members
 // are a block on the group page (screens/groups/GroupPage.jsx, whose sheets
 // for adding people and naming the group are its own), and the double-stop
 // resolver is a card on the tracker's page
@@ -92,10 +93,20 @@ export function openReport(target) {
 }
 
 /**
- * The kinds that act as the account (they post, log, report or import as
- * you): signed out (a public page, D-22) OverlayHost closes one at once.
+ * The accounts this device has signed in with: switch to one, add one, sign
+ * out of another or forget one (P9.1). `intent` 'add' opens on Add an
+ * account. Drawn by screens/accounts/AccountsSheet.jsx.
  */
-export const OVERLAY_NEEDS_ACCOUNT = Object.freeze(['compose', 'log', 'report', 'import'])
+export function openAccounts(intent = null) {
+  return openOverlay('accounts', { intent })
+}
+
+/**
+ * The kinds that act as the account (they post, log, report, import or
+ * switch as you): signed out (a public page, D-22) OverlayHost closes one at
+ * once.
+ */
+export const OVERLAY_NEEDS_ACCOUNT = Object.freeze(['compose', 'log', 'report', 'import', 'accounts'])
 
 /**
  * The newest open overlay of `kind` whose payload `same(payload)` accepts

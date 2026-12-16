@@ -13,6 +13,7 @@ import { BADGES, TITLES, XP } from './leveling.js'
 import { levelWords } from './levelText.js'
 import { VISIBILITY } from './trackerForm.js'
 import { SYSTEM_WORDS, systemFromPreference } from './units.js'
+import { carryOnWords } from './accounts.js'
 
 const pad = (n) => String(n).padStart(2, '0')
 const validDate = (d) => d instanceof Date && !Number.isNaN(d.getTime())
@@ -516,11 +517,12 @@ export const SIGN_OUT_DEVICE_LINE = 'This device forgets your check-in times and
 
 /**
  * What the sign-out question says: the queued-changes sentence and the
- * device line, each when it applies, or '' when signing out loses nothing
- * (it then happens at once).
+ * device line, each when it applies, and who you carry on as when another
+ * account is signed in on this device (`next`, utils/accounts.js), or ''
+ * when signing out loses nothing and leaves no one (it then happens at once).
  */
-export function signOutMessage(pending, hasDevice) {
-  return [signOutWarning(pending), hasDevice ? SIGN_OUT_DEVICE_LINE : ''].filter(Boolean).join(' ')
+export function signOutMessage(pending, hasDevice, next = null) {
+  return [signOutWarning(pending), hasDevice ? SIGN_OUT_DEVICE_LINE : '', carryOnWords(next)].filter(Boolean).join(' ')
 }
 
 /* ==========================================================================

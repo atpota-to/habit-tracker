@@ -3108,8 +3108,8 @@ equal halves from 360 pt, stacked below that):
      (`--checkin`, the one dark surface, 22 pt side padding): `h1` `Check
      in once or twice a day. Track anything.` (the same words as
      `AppInfo.tagline`; the web types them in the screen, not from the
-     constant) and, under it, small `Sign in with Bluesky, or any account on
-     the AT Protocol.` (`--checkin-dim`).
+     constant) and, under it, small `Sign in with Bluesky, or any Atmosphere
+     account.` (`--checkin-dim`).
    - A hidden heading (level 2) `A sample week`, then the first six tiles:
      Run and Mood wide (both columns; Run in the tile's row layout with its
      bars), Water, Stretch, Reading and Kitchen reno half width; a half tile
@@ -3127,8 +3127,8 @@ equal halves from 360 pt, stacked below that):
    evening.`
 5. `How your data works` (h2): `Your account lives on a host you choose:
    Bluesky runs one, so do others, and you can run your own. Every tracker
-   and every entry is a record in that account, readable by any app on the AT
-   Protocol, and it moves with you if you change hosts.` + `DataLevelsView`.
+   and every entry is a record in that account, readable by any app in the
+   Atmosphere, and it moves with you if you change hosts.` + `DataLevelsView`.
 
 iPad (regular): the header holds the brand and the quieter pair (`Create an
 account` as a text button, `Sign in` outline, small); the headline cell
@@ -3197,8 +3197,8 @@ storing the BFF session token in the Keychain; `isReady`,
   small text button with no chevron → the landing, carrying `from:
   returnTo`, so the landing's Sign in and Create an account still return to
   the link: the p618 fix, shipped).
-- Title `Sign in`, lede `Use your Bluesky account, or any account on the AT
-  Protocol.`
+- Title `Sign in`, lede `Use your Bluesky account, or any Atmosphere
+  account.`
 - Errors (alert icon, announced): the OAuth error words; offline `You’re
   offline. Signing in needs a connection.` (re-announced on each press).
 - **HandleField**: label `Your handle`, placeholder `you.bsky.social`,
@@ -3226,10 +3226,41 @@ storing the BFF session token in the Keychain; `isReady`,
   announcement, keyed per press so the same words are said again). Typing
   clears them.
 - Offline: no redirect; the offline line again (above).
-- `Sign in` (primary; busy `Taking you to your account`) →
-  `auth.login(cleanHandle(handle), redirectPath: returnTo)` (lowercased, no
-  `@`); 03 keeps `returnTo` in the router across the web session (§2.15).
-- `New to the AT Protocol?` + `Create an account` (secondary), pushing
+- `Continue` (primary; busy `Looking up your account`) looks the account
+  up before it leaves (web P9.1, anisota's pattern; 03 §2.2a): the public
+  profile, its PDS and the authorization server that PDS names. A host's
+  address (`https://…`) skips the lookup and leaves at once. No such
+  account → under the field `No account has the handle @{h}. Check the
+  spelling, or use your full handle, like alex.bsky.social.`; a lookup that
+  couldn't ask → a notice `Couldn’t look up @{h} just now.` with `Continue
+  anyway` (busy `Taking you to your account`), straight to `auth.login`.
+- **Is this you?** (its own step; Back returns to the field; each step's
+  title takes the focus): the account's avatar, name and `@handle` on a
+  card, then `Continue at {host}` (an arrow after it; busy `Opening {host}`;
+  `Continue to your host` when no host was found; a `*.bsky.network` PDS
+  reads `bsky.social`) → `auth.login(did, redirectPath: returnTo)` (by the
+  DID, since a saved handle can be stale), with `You sign in on {host}’s own
+  page, then come straight back.` under it, and `Not you?` (a text button)
+  back to the field. An account still signed in on this device reads
+  `Continue` (busy `Signing in`) and switches to it without leaving. 03
+  keeps `returnTo` in the router across the web session (§2.15).
+- **Welcome back** opens first when this device has signed in before: `On
+  this device` with Edit / Done, each saved account a row (avatar, name,
+  `@handle · here yesterday`) that signs back in at its host (or switches,
+  when still signed in here), Edit's `Forget` on each (`Forget @{h} on this
+  device`), and `Use another account` to the field. The privacy line shows
+  only on the field's step; Create an account on every step but Is this
+  you?
+- Signed in, You's and Settings' `Accounts` row (`2 signed in` once there is
+  more than one) opens the Accounts sheet: the account you're in (a tick),
+  the others signed in here (a press switches; the web reloads, iOS swaps
+  stores), `Signed out` ones (a press signs back in), `Add an account`
+  through the same lookup and Is this you?, and Edit's `Sign out` (another
+  account) or `Forget` (a signed-out one). Leaving an account with changes
+  it couldn't send asks `Switch to @{h}?`: `One change hasn’t synced yet. It
+  stays on this device and syncs when you’re back as @{h}.`, Stay or
+  Switch. Spec §6 "Sign in and accounts" has the rest.
+- `New to the Atmosphere?` + `Create an account` (secondary), pushing
   `CreateAccountView` with `from: returnTo`.
 - Privacy line: `What you log is saved to your own account, where anyone can
   look it up. New trackers start off your profile.`
@@ -3306,7 +3337,7 @@ it keeps (form encoding), so compare the kept items, not only the string.
   `from` (a public page draws itself at its address, not the sign-in, so
   the deep link itself is no longer the way there).
 - `You choose a handle and a password on the host’s own page, then come back
-  here signed in. The same account works in Bluesky and other AT Protocol
+  here signed in. The same account works in Bluesky and other Atmosphere
   apps.`
 - `Already have an account?` + `Sign in`.
 

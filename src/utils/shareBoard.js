@@ -28,7 +28,7 @@ import { broadcastRows, fieldOnBroadcast, goalInputs, goalOnBroadcast, partKeysO
 import { externalEmbed } from './richtext.js'
 import { ogImageUrl, shareUrl } from './og.js'
 
-const TAGLINE = 'Track your habits and goals on the AT Protocol.'
+const TAGLINE = 'Track your habits and goals in the Atmosphere.'
 const clip = (s, n) => {
   const pts = Array.from(String(s || '').replace(/\s+/g, ' ').trim())
   return pts.length > n ? `${pts.slice(0, n - 1).join('').trimEnd()}…` : pts.join('')

@@ -58,6 +58,13 @@
   }
 }
 
+/* The h1 and what follows it: one step of a page in steps. */
+.step {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-5);
+}
+
 .head {
   display: flex;
   flex-direction: column;
@@ -70,6 +77,12 @@
   line-height: var(--lh-title);
   font-weight: var(--fw-heavy);
   letter-spacing: var(--ls-tight);
+}
+
+/* A step's h1 takes focus when the step changes (a heading, not a control:
+   no ring, as first run's). */
+.title:focus {
+  outline: none;
 }
 
 .lede {
@@ -127,5 +140,56 @@
   .inset,
   .small {
     padding: 0;
+  }
+}
+
+/* An alert with an action after its words ("Continue anyway"). */
+.alertBody {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--s-1);
+}
+
+.alertAction {
+  margin: calc(-1 * var(--s-2)) 0 calc(-1 * var(--s-3)) calc(-1 * var(--s-2));
+}
+
+/* The saved accounts: a small heading with Edit, then the rows. */
+.listHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-3);
+  margin-bottom: calc(-1 * var(--s-4));
+  padding-left: calc(var(--gutter-title) - var(--gutter));
+  margin-right: calc(-1 * var(--s-2));
+}
+
+.listTitle {
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  font-weight: var(--fw-bold);
+  color: var(--dim);
+}
+
+@media (min-width: 1000px) {
+  .listHead {
+    padding-left: 0;
+  }
+}
+
+/* A row of text buttons under a step's main action ("Not you?"). */
+.links {
+  margin-top: calc(-1 * var(--s-3));
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-1) var(--s-3);
+  margin-left: calc(var(--gutter-title) - var(--gutter) - var(--s-2));
+}
+
+@media (min-width: 1000px) {
+  .links {
+    margin-left: calc(-1 * var(--s-2));
   }
 }

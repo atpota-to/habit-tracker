@@ -4,9 +4,12 @@
 // here (hooks/useAuth.js#signOutEverywhere); this device's check-in times,
 // windows, reminders and Later are deleted (trackerStore.resetTrackers ->
 // checkinDevice.forgetCheckinDeviceAccount) and, being off the PDS (D-1),
-// don't come back. With neither it signs out at once. Signing out resets the
-// stores and reloads to the sign-in page. "Signed in as @handle" sits beside
-// it, except where the screen's head already prints the handle (You).
+// don't come back. With another account signed in on this device it asks
+// too, saying who you carry on as (the reload lands as that account,
+// useAuth's accounts). With none of these it signs out at once. Signing out
+// resets the stores and reloads to the sign-in page, or to Home as the next
+// account. "Signed in as @handle" sits beside it, except where the screen's
+// head already prints the handle (You).
 import { useState } from 'react'
 import { Button, ResponsiveSheet } from '../../ui'
 import { useAuth } from '../../hooks/useAuth.js'
@@ -16,12 +19,13 @@ import { hasDeviceCheckinSettings, signOutMessage } from '../../utils/youSetting
 import s from './Settings.module.css'
 
 export default function SignOut({ handleInHead = false }) {
-  const { session, logout } = useAuth()
+  const { session, logout, accounts } = useAuth()
   const { pending } = useSync()
   const device = useCheckinDevice()
   const [asking, setAsking] = useState(false)
   const [leaving, setLeaving] = useState(false)
-  const warning = signOutMessage(pending, hasDeviceCheckinSettings(device))
+  const next = (accounts || []).find((a) => a.signedIn && !a.active) || null
+  const warning = signOutMessage(pending, hasDeviceCheckinSettings(device), next)
 
   const signOut = async () => {
     setLeaving(true)
