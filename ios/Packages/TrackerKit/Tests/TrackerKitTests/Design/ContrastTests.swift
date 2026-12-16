@@ -325,7 +325,8 @@ import Testing
         let checkinText = pairs.filter { !$0.labels && $0.min == Contrast.text && $0.fg[0].hasPrefix("--checkin") }.count
         let neutralText = pairs.filter { !$0.labels && $0.min == Contrast.text }.count - checkinText
         let neutralUI = pairs.filter { !$0.labels && $0.min == Contrast.ui }.count
-        #expect([neutralText, labelText, checkinText, neutralUI, labelUI] == [51, 11, 27, 21, 12])
+        let counts: [Int] = [neutralText, labelText, checkinText, neutralUI, labelUI]
+        #expect(counts == [51, 11, 27, 21, 12])
         #expect(neutralText + labelText * 7 + checkinText + neutralUI + labelUI * 7 == 260)
     }
 
