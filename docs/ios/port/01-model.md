@@ -1,13 +1,19 @@
 # iOS port spec 01: the model (lexicons, records, keys, addressing)
 
-Scope of this file: every `lexicons/*.json` (23 record lexicons and the 2 space
-declarations), `src/constants/kinds.js`, `src/constants/spaces.js`,
+Scope of this file: every `lexicons/*.json` (25 record lexicons and the 2 space
+declarations; as of web `ddecb23`), `src/constants/kinds.js`, `src/constants/spaces.js`,
 `src/constants/features.js`, `src/constants/app.js` (the app's name, `AppInfo`),
 `src/utils/scale.js`, `src/utils/tid.js`,
 `src/utils/spaceUri.js`, the registry and record (de)serialisation helpers in
 `src/services/trackerService.js`, and the in-memory record shapes the store
 (`src/state/trackerStore.js`) builds from them. Also the resolved decisions
 R1-R16 of `docs/tracker-framework-build-spec.md` as they bear on the model.
+The record keys Phase 8 added (units, metrics, private columns and their
+parts, areas' parts, workouts and routes) are specified here as wire shapes
+and lenses only; what they mean is the new util specs' (07: `units.js`,
+`figures.js`, `measureRecord.js`, `trackerMetrics.js`; 08: `fieldPrivacy.js`,
+`areas.js`; 09: `workout.js`, `route.js`, `routeParse.js`), cited by spec and
+JS name.
 
 Everything below was read from the files in full. Where the lexicon JSON and
 the running code disagree, the code is what the web app actually writes, and
@@ -31,11 +37,14 @@ needs an Apple-only framework.
    preservation strategy; it is not optional, because the web app already
    writes fields no lexicon declares (section 2.10).
 2. **Collection registry** (verbatim, `trackerService.js`): namespace
-   `to.atpota.tracker`; keys `number time list dataset game project entry folder
-   challenge challengeParticipant comment follow like block dashboard
-   dashboardWidget(=dashboard.widget) preferences progress referral profile timer
-   checkins checkin`. `checkins` (setup singleton) and `checkin` (one occurrence)
-   differ by one letter; always go through the enum.
+   `to.atpota.tracker`; keys `number time list dataset game project entry
+   entryPart folder folderPart challenge challengeParticipant comment follow
+   like block dashboard dashboardWidget(=dashboard.widget) preferences progress
+   referral profile timer checkins checkin` (25). `checkins` (setup singleton)
+   and `checkin` (one occurrence) differ by one letter; always go through the
+   enum. `entryPart` and `folderPart` are **space-only**: written only into the
+   owner's personal space, never the public repo (and never a `repo:` OAuth
+   grant: `backend/lib/scopes.js#SPACE_ONLY_COLLECTIONS`).
 3. **Six substrates, in this order:** `['number','time','list','dataset','game','project']`
    (`TRACKER_SUBSTRATES` = `SUBSTRATE_ORDER`). Each has its own collection.
    In memory the tracker object carries `substrate` (never on the wire). The
@@ -49,11 +58,15 @@ needs an Apple-only framework.
    `deterministicRkey("<myDid>|<subjectUri>")`, challengeParticipant uses
    `deterministicRkey("<myDid>|<challengeUri>")`; the six singletons use the
    literal `self`; a check-in occurrence uses `<checkinId>-<YYYY-MM-DD>-<n>`.
-   The TID alphabet (`234567abcdefghijklmnopqrstuvwxyz`) and the hash alphabet
+   An imported workout's entry uses a TID **derived from its source**
+   (`tid.js#tidFrom` through 09 `route.importRkey`), so re-importing upserts.
+   An `entryPart` or `folderPart` uses the **same rkey as its entry or
+   folder**, in the personal space (skey `self`). The TID alphabet (`234567abcdefghijklmnopqrstuvwxyz`) and the hash alphabet
    (`abcdefghijklmnopqrstuvwxyz234567`) are **different**.
 5. **Entry `value` is substrate-conditional (R15):** number = scaled int (toggle
    1/0); time = whole seconds (scale 0); list = always `1`; **dataset = key
-   absent**; game = optional denormalized session total (absent when no
+   absent** (and its `fields` may be `[]` when every value of the row is
+   private, kept in its `entryPart`); game = optional denormalized session total (absent when no
    scoring/no data; a `cricket` game always writes its points). A Swift writer
    must be able to *omit* the key, not write 0 or null.
 6. **Scaled integers:** `stored = Math.round(real * 10^scale)`, `scale` clamped
@@ -92,25 +105,31 @@ needs an Apple-only framework.
     `at://{authority}/space/{spaceType}/{skey}/{authorDid}/{collection}/{rkey}`,
     told apart from a public URI only by the literal second path segment
     `space` (`isSpaceUri`). A public record may never store a space URI (the
-    leak rule). `SPACE_COPY.notEncrypted` is the one sentence every surface
-    offering a space must show, verbatim.
+    leak rule). A private part names its public record (`entryPart.entry`,
+    `folderPart.folder`), never the reverse; a public folder never lists a
+    space tracker, so an area holding personal-space trackers keeps its whole
+    order in its `folderPart`. `SPACE_COPY.notEncrypted` is the one sentence
+    every surface offering a space must show, verbatim: a space is access
+    control, not encryption.
 
 ---
 
 ## 1. Inventory
 
-### 1.1 Lexicon files (25)
+### 1.1 Lexicon files (27: 25 records, 2 spaces)
 
 | File (NSID) | Type | Key | Required | Purpose |
 |---|---|---|---|---|
-| `to.atpota.tracker.number` | record | `tid` | name, inputMethod, visibility, createdAt | Number tracker: one scaled int per local day. |
-| `to.atpota.tracker.time` | record | `tid` | name, visibility, createdAt | Time tracker: start/stop sessions, optional categories. |
+| `to.atpota.tracker.number` | record | `tid` | name, inputMethod, visibility, createdAt | Number tracker: one scaled int per local day; optional measure (`dimension`) and `metrics`. |
+| `to.atpota.tracker.time` | record | `tid` | name, visibility, createdAt | Time tracker: start/stop sessions, optional categories and `metrics`. |
 | `to.atpota.tracker.list` | record | `tid` | name, inputMethod, visibility, createdAt | List tracker: timestamped notes / composer pages / choice picks. |
-| `to.atpota.tracker.dataset` | record | `tid` | name, fields, visibility, createdAt | Dataset tracker: typed multi-field rows + rollups. |
+| `to.atpota.tracker.dataset` | record | `tid` | name, fields, visibility, createdAt | Dataset tracker (a "form"): typed multi-field rows + rollups, `metrics`, per-column visibility; a workout is a mode of it (`entryMode: workout`, `sport`, `routes`). |
 | `to.atpota.tracker.game` | record | `tid` | name, roundFields, visibility, createdAt | Game tracker: match sessions made of rounds, optional opponent/result. |
 | `to.atpota.tracker.project` | record | `tid` | name, milestones, visibility, createdAt | Project: manual and linked milestones, no goal. |
-| `to.atpota.tracker.entry` | record | `any` | tracker, date, visibility, createdAt | One datapoint/session/page/row/match for any non-project tracker. |
-| `to.atpota.tracker.folder` | record | `tid` | name, members, visibility, createdAt | Ordered group of tracker/challenge AT-URIs; also a group space's descriptor. |
+| `to.atpota.tracker.entry` | record | `any` | tracker, date, visibility, createdAt | One datapoint/session/page/row/match for any non-project tracker; a workout row may carry a public `route`. |
+| `to.atpota.tracker.entryPart` | record | `any` | entry, tracker, fields, createdAt | **Space-only.** The private part of a public dataset row (its private columns' values, a private route), same rkey as its entry, in the personal space. |
+| `to.atpota.tracker.folder` | record | `tid` | name, members, visibility, createdAt | Ordered group of tracker/challenge AT-URIs (an "area" in the UI); also a group space's descriptor. |
+| `to.atpota.tracker.folderPart` | record | `any` | folder, members, createdAt | **Space-only.** An area's whole member order when it holds personal-space trackers, same rkey as its folder, in the personal space. |
 | `to.atpota.tracker.challenge` | record | `tid` | name, substrate, startDate, endDate, createdAt | Goal-driven challenge with clonable template and advisory allowlist. |
 | `to.atpota.tracker.challengeParticipant` | record | `any` | challenge, tracker, createdAt | Joins a challenge, binds own tracker. |
 | `to.atpota.tracker.comment` | record | `tid` | subject, text, createdAt | Comment/reply on a tracker/entry/challenge. |
@@ -119,22 +138,32 @@ needs an Apple-only framework.
 | `to.atpota.tracker.block` | record | `any` | subject, createdAt | App-scoped block of a DID. |
 | `to.atpota.tracker.dashboard` | record | `tid` | title, widgets, createdAt | Report: ordered widget AT-URIs. |
 | `to.atpota.tracker.dashboard.widget` | record | `tid` | dashboard, type, createdAt | One chart/stat bound to a tracker. |
-| `to.atpota.tracker.preferences` | record | `literal:self` | createdAt | Synced UI preferences (+ Quick Log layout). |
+| `to.atpota.tracker.preferences` | record | `literal:self` | createdAt | Synced UI preferences (+ Quick Log layout, the units system). |
 | `to.atpota.tracker.progress` | record | `literal:self` | createdAt | Equipped badge + claimedLevel. |
 | `to.atpota.tracker.referral` | record | `literal:self` | referrer, createdAt | Who referred this account. |
 | `to.atpota.tracker.profile` | record | `literal:self` | createdAt | App profile (displayName, bio, avatar, banner). |
 | `to.atpota.tracker.timer` | record | `literal:self` | tracker, startedAt, createdAt | The one running clock; exists only while running. |
 | `to.atpota.tracker.checkins` | record | `literal:self` | checkins, createdAt | Check-in setup: ids, names, ordered trackers, schedule shape, pauses. |
 | `to.atpota.tracker.checkin` | record | `any` | checkin, date, n, startedAt, createdAt | One check-in occurrence: answered/skipped/entries. |
-| `to.atpota.tracker.personal` | **space** | `literal:self` | n/a | One private space per account; name "Private tracking". |
-| `to.atpota.tracker.group` | **space** | `tid` | n/a | Shared group/challenge space; name "Tracker group". |
+| `to.atpota.tracker.personal` | **space** | `literal:self` | n/a | One private space per account (10 collections, the two parts included); name "Private tracking". |
+| `to.atpota.tracker.group` | **space** | `tid` | n/a | Shared group/challenge space (11 collections, no parts); name "Tracker group". |
 
-`scripts/validate-lexicons.js` rules (port as a test over the bundled JSON if
-the iOS target ships them): `lexicon === 1`; id starts `to.atpota.tracker.`;
-filename equals `${id}.json`; `defs.main.type` is `record` or `space`; a record
-has `defs.main.key` and `record.required` includes `createdAt`; a space has
-`key`, a non-blank `name`, a non-empty `collections` array with no `*` and every
-item an NSID with at least 3 dot-separated segments.
+`scripts/validate-lexicons.js` rules (ported as `LexiconFixtureTests` over
+`<repo>/lexicons`, C-51; 6.14 lists them all): `lexicon === 1`; id starts
+`to.atpota.tracker.`; filename equals `${id}.json`; `defs.main.type` is
+`record` or `space`; a record has `defs.main.key` and `record.required`
+includes `createdAt`; a space has `key`, a non-blank `name`, a non-empty
+`collections` array with no `*` and every item an NSID with at least 3
+dot-separated segments. Since `ddecb23` it also asserts the cross-file
+invariants of Phase 8: `#goal`/`#cadence` byte-identical across the five
+tracker lexicons that declare them, `#metric` byte-identical across number,
+time and dataset (and absent elsewhere), the shapes and keys of `entryPart`,
+`folderPart`, `#route` and `#routeSettings`, the knownValues of
+`#field.visibility`, `entryMode` and `sport`, which lexicons may carry
+`metrics`, `sport`, `entryMode`, `routes` and `route`, and that each space's
+`collections` equals `src/constants/spaces.js#SPACE_COLLECTIONS` (the parts
+in personal only). `node scripts/validate-lexicons.js` at `ddecb23` prints
+`All 27 lexicons OK.`
 
 ### 1.2 Shared object defs (duplicated per lexicon; one Swift type each)
 
@@ -149,20 +178,30 @@ item an NSID with at least 3 dot-separated segments.
 | `#preset` | number | `Preset` |
 | `#entry` / `#entryOption` | number | `EntryConfig` / `EntryOption` |
 | `#connection` / `#connectionFilter` | number | `ConnectionConfig` / `ConnectionFilter` |
-| `#field` | dataset, game, challenge | `FieldDef` |
-| `#rollup` | dataset, game, challenge | `RollupDef` |
+| `#metric` | number, time, dataset (byte-identical) | `MetricDef` |
+| `#field` | dataset, game, challenge (the copies differ, 2.2) | `FieldDef` |
+| `#rollup` | dataset, game, challenge (the copies differ, 2.2) | `RollupDef` |
+| `#routeSettings` | dataset | `RouteSettings` |
 | `#milestone` | project, challenge | `Milestone` |
 | `#scoring` | game | `ScoringRule` |
 | `#template` | challenge | `ChallengeTemplate` |
-| `#fieldValue` / `#round` / `#image` | entry | `FieldValue` / `GameRound` / `EntryImage` |
+| `#fieldValue` / `#round` / `#image` | entry (`#fieldValue` also by ref from `entryPart.fields`) | `FieldValue` / `GameRound` / `EntryImage` |
+| `#route` | entry (also by ref from `entryPart.route`) | `RouteValue` |
 | `#config` | dashboard.widget | `WidgetConfig` |
 | `#quickLog` / `#trackerItem` / `#folderItem` | preferences | `QuickLogLayout` / `QuickLogTrackerItem` / `QuickLogFolderItem` (+ enum `QuickLogItem`) |
 | `#checkin` / `#pause` / `#schedule` | checkins | `CheckinDef` / `PauseStretch` / `CheckinSchedule` |
 | blob (inline type) | entry `#image.image`, profile `avatar`/`banner` | `BlobRef` |
 
 The `#goal` and `#cadence` *shapes* are identical everywhere (a parity
-contract: any edit lands in all six lexicons). Only the description strings
-differ in the challenge copy. One Swift type serves all.
+contract: any edit lands in all six lexicons). The five tracker copies
+(number, time, list, dataset, game) are byte-identical, descriptions included
+(`validate-lexicons.js` asserts it since `ddecb23`); only the challenge copy's
+description strings differ. `#metric` is byte-identical across number, time
+and dataset. One Swift type serves each. `#field` is not one shape: the
+dataset copy has `dimension`, `unitOverride` and `visibility`, the challenge
+copy `dimension` and `unitOverride` (never `visibility`), the game copy none
+of the three; `#rollup` has `dimension` in dataset and challenge, not game.
+One superset `FieldDef` / `RollupDef` reads them all.
 
 ### 1.3 JavaScript modules in scope (one line per export)
 
@@ -171,7 +210,7 @@ differ in the challenge copy. One Swift type serves all.
 | Name | Signature | Purpose |
 |---|---|---|
 | `NS` | `'to.atpota.tracker'` | Namespace, the only place to rename. |
-| `TRACKER_COLLECTIONS` | `{ key: nsid }` | Registry (section 3.1). |
+| `TRACKER_COLLECTIONS` | `{ key: nsid }` | Registry (section 3.1): 25 keys, `entryPart` and `folderPart` added at `ddecb23`. |
 | `TRACKER_SUBSTRATES` | `['number','time','list','dataset','game','project']` | Substrates with their own collection. |
 | `TRACKER_KINDS` | `= TRACKER_SUBSTRATES` | Deprecated alias. |
 | `nowIso` (private) | `() => new Date().toISOString()` | Timestamp stamp. |
@@ -217,7 +256,8 @@ differ in the challenge copy. One Swift type serves all.
 `goalsForInput(substrate, inputMethod) = GOALS_FOR_INPUT[substrate==='project' ? 'project' : substrate+':'+inputMethod] ?? ['none']`.
 
 **`src/constants/spaces.js`**: `SPACE_TYPES` (`personal`, `group` NSIDs),
-`PERSONAL_SKEY = 'self'`, `SPACE_COLLECTIONS`, `spaceAcceptsCollection(spaceType, collection)`,
+`PERSONAL_SKEY = 'self'`, `SPACE_COLLECTIONS` (personal gained `entryPart` and
+`folderPart` at `ddecb23`), `spaceAcceptsCollection(spaceType, collection)`,
 `POLICY` (`public`, `memberList`, `managingApp(app)`), `APP_ACCESS` (`open`,
 `allowList(allowed)`), `policyLabel(policy)`, `DESTINATION`, `SPACE_COPY` (values verbatim in 3.15).
 
@@ -230,10 +270,12 @@ values only.
 **`src/utils/scale.js`**: `clampScale` (private), `toStored(value, scale=0)`,
 `fromStored(stored, scale=0)`, `formatStored(stored, scale=0)`.
 
-**`src/utils/tid.js`**: `generateTid()`, `generateRkey` (alias),
-`deterministicEntryRkey(trackerUri, date)` (async in JS, WebCrypto),
-`deterministicRkey(input)` (async), private `base32FromBytes`, `B32_SORTABLE`,
-`B32_LOWER`, `_lastMicros`, `_clockId`.
+**`src/utils/tid.js`**: `tidFrom(micros, clockId = 0)` (pure, new at
+`ddecb23`: the TID of a given time and clock id, or null; its one caller is 09
+`route.importRkey`), `generateTid()` (now `tidFrom` over the monotonic clock),
+`generateRkey` (alias), `deterministicEntryRkey(trackerUri, date)` (async in
+JS, WebCrypto), `deterministicRkey(input)` (async), private
+`base32FromBytes`, `B32_SORTABLE`, `B32_LOWER`, `_lastMicros`, `_clockId`.
 
 **`src/utils/spaceUri.js`**: `buildSpaceUri(authority, type, skey)`,
 `buildSpaceRecordUri(spaceUri, authorDid, collection, rkey)`, `isSpaceUri(uri)`,
@@ -246,14 +288,41 @@ modules depend on them): `spaceOf(tracker)`, `canReference(dest, uri)`,
 `namesSpace(v, depth)`, `inferSpace(collection, record)`, `PARENT_URI_FIELDS`,
 `opKey(did, collection, rkey, space)`, store `stripLinkedDone`,
 `keepReachableLinks`, `clampText` (code points), `PROMPT_MAX = 120`,
-`occRkey`, `CHECKIN_ID_RE`, `ISO_DATE_RE`, `KNOWN_SCHEDULE_KINDS`.
+`occRkey`, `CHECKIN_ID_RE`, `ISO_DATE_RE`, `KNOWN_SCHEDULE_KINDS`. (00 C-28
+moved the leak helpers to 02's `Store/Pure/LeakRule.swift`; 00 §5 renames
+`opKey` to `OutboxOp.key`.)
+
+**Phase 8 readers of these records (not specified here).** The meaning of the
+keys 2.2 to 2.7 add is the new util specs': 07 (`units.js` dimensions and
+units, `measureRecord.cleanMeasure`, `trackerMetrics.js`), 08
+(`fieldPrivacy.js`: `ownFieldVisibility`, `splitRow`, `partFor`, `joinPart`,
+`publicValueOf`, `unjoinRow`, `cleanFieldPrivacy`, `partRecordUri`;
+`areas.js`: `splitMembers`, `folderPartFor`, `folderPartUri`, `areaMembers`)
+and 09 (`workout.js`: `isWorkout`, `sportOf`, `cleanRoutes`; `route.js`:
+`storedRoute`, `isRouteShape`, `importRkey`, `importTimes`). This file gives
+their wire shapes and lenses only.
+
+**Parity copies (cited, not ported).** `jetstream-consumer/src/collections.js`
+holds a `DIMENSIONS` set equal to `units.js#DIMENSIONS`'s ids (the seven of
+2.2), maps a number tracker's `dimension`/`unitOverride` only for an amount
+(`inputMethod` absent or `value`) that is not connected, a challenge's
+`template.dimension` (a known one, only when the template's `inputMethod` is
+absent or `value`, so a form's or a workout's template promotes none), and an
+entry's `route.polyline` (`sql/026`); it never
+sees a part (no firehose for spaces). `mcp/src/units.js` copies the unit
+factors (07's). `backend/lib/scopes.js` lists `APP_COLLECTIONS` (the 23
+non-space-only NSIDs of 3.1, sorted) and `SPACE_ONLY_COLLECTIONS =
+['to.atpota.tracker.entryPart', 'to.atpota.tracker.folderPart']`; never a
+`repo:` grant for those two (`scripts/check-oauth-scopes.mjs` fails on
+drift from `lexicons/`).
 
 ### 1.4 In-memory shapes (what the store holds; port these exactly)
 
 | Slice | Shape | Notes |
 |---|---|---|
 | `trackers` | `[{ substrate, uri, cid, rkey, space?, value }]` | `substrate` comes from the collection it was loaded from. `space` only for space records. Sorted `byNewest`. |
-| `entriesByTracker` | `{ [trackerUri]: [{ uri, cid, rkey, space?, value }] }` | Keyed by the exact string in `value.tracker` (space-form URIs included). Each list sorted `byEntryTime`. A load leaves **no key** for a tracker without entries, while local deletes can leave `[]` (and `overlayLocalWrites` deletes emptied keys); treat absent and empty alike. Optimistic entries are `{ rkey, value }` (no uri, no cid). |
+| `entriesByTracker` | `{ [trackerUri]: [{ uri, cid, rkey, space?, value, part? }] }` | Keyed by the exact string in `value.tracker` (space-form URIs included). Each list sorted `byEntryTime`. A load leaves **no key** for a tracker without entries, while local deletes can leave `[]` (and `overlayLocalWrites` deletes emptied keys); treat absent and empty alike. Optimistic entries are `{ rkey, value }` (no uri, no cid). On the owner's device a dataset row with a part is **joined** (08 `fieldPrivacy.joinPart`, below); the snapshot persists the joined rows as they are. |
+| `entryParts`, `folderParts` | `[{ uri, cid, rkey, space, value }]` | The owner's `entryPart` / `folderPart` rows (`space` = the personal space URI, `uri` its space-record form), persisted on the owner's device only. Slice semantics (`partsAt`, `folderPartsAt`, holds) are 02's. |
 | `folders`, `challenges`, `participations`, `follows`, `likes`, `blocks`, `dashboards`, `widgets`, `checkinRecords` | `[{ uri, cid, rkey, space?, value }]` | `checkinRecords` sorted `byOccurrence`; the rest newest first. |
 | `preferences`, `progress`, `referral`, `profile`, `checkins` | `{ uri, cid, rkey:'self', value } \| null` | Null = confirmed absent or never read (see store spec for `known`). |
 | `runningTimer` | `{ trackerUri, startedAt, category: string\|null, note: string\|null } \| null` | UI shape, NOT the record shape. Record is `{ tracker, startedAt, category?, note?, createdAt }`. |
@@ -262,6 +331,42 @@ modules depend on them): `spaceOf(tracker)`, `canReference(dest, uri)`,
 `cid` is `null` for anything created locally until the next load replaces it.
 `uri` for a public record is `at://<did>/<nsid>/<rkey>`; for a space record it
 is the space-record form and `space` holds the bare space URI.
+
+**A joined row** (08 `fieldPrivacy.joinPart(entry, partRow, tracker)`): the
+public entry row with `value.fields` replaced by the merge of its own fields
+and the part's (the part wins by key, in the tracker's column order), plus
+`part: { uri, cid, rkey, space, value, entryFields }`, where `value` is the
+`entryPart` record and `entryFields` is the public entry's own `fields`
+array as stored (`null` when the entry had no `fields` key). A part holding
+only a route leaves `value` unchanged and is attached the same way. The
+public record is recovered with 08 `fieldPrivacy.publicValueOf(row)` (restores
+`fields` from `entryFields`, or deletes it when `null`), both records with
+`unjoinRow(row)` → `{ entry, part }`. A route is read with 08
+`fieldPrivacy.routeOf(row)`: the part's `route` first, then the entry's. Produced by node
+from `fieldPrivacy.js` at `ddecb23` (`TZ=Europe/London`; the part was built
+with `now` 08:00, where the store's `importWorkouts` would date a new part as
+its workout, `createdAt` 07:00):
+
+```json
+{"uri":"at://did:plc:me/to.atpota.tracker.entry/3mycljfew222b","cid":"bafyx","rkey":"3mycljfew222b",
+ "value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:me/to.atpota.tracker.dataset/3kdat","trackerKind":"dataset","date":"2026-10-20","startedAt":"2026-10-20T07:00:00.000Z","endedAt":"2026-10-20T07:52:10.000Z","fields":[{"key":"distance","value":10200000},{"key":"moving","value":3130},{"key":"hr","value":152}],"visibility":"public","auto":true,"createdAt":"2026-10-20T07:00:00.000Z"},
+ "part":{"uri":"at://did:plc:me/space/to.atpota.tracker.personal/self/did:plc:me/to.atpota.tracker.entryPart/3mycljfew222b","cid":null,"rkey":"3mycljfew222b","space":"at://did:plc:me/space/to.atpota.tracker.personal/self",
+  "value":{"$type":"to.atpota.tracker.entryPart","entry":"at://did:plc:me/to.atpota.tracker.entry/3mycljfew222b","tracker":"at://did:plc:me/to.atpota.tracker.dataset/3kdat","fields":[{"key":"hr","value":152}],"route":{"polyline":"kviyHviWkCbkB{JkjC"},"createdAt":"2026-10-20T08:00:00.000Z"},
+  "entryFields":[{"key":"distance","value":10200000},{"key":"moving","value":3130}]}}
+```
+
+**The part records** (08's builders; shapes for the lenses of 4.7):
+`partFor` → `{ $type: entryPart, entry, tracker, fields, route?, createdAt, updatedAt? }`
+(`createdAt` = the prior part's or now; `updatedAt` only when re-put over a
+prior part; `fields: []` when it holds only a route; null, nothing written,
+when there is neither, or when the entry or tracker URI is missing or a space
+URI).
+`folderPartFor` → `{ $type: folderPart, folder, members, createdAt, updatedAt }`
+(`updatedAt` stamped on every write, the first included; `members` the
+whole order, public and personal-space URIs, deduplicated, any other space's
+URI dropped; null when no member is a
+personal-space tracker or the folder is not public). Folder parts are never
+joined into a folder row: 08 `areas.areaMembers` reads both at use.
 
 ---
 
@@ -341,16 +446,77 @@ enum[`count`,`distinct`,`sum`] default `count`; `field` string(128) dot-path;
 **`#connectionFilter`**: `path` (required) string(128); `op`
 enum[`eq`,`neq`,`contains`,`exists`,`absent`] default `eq`; `equals` string(256).
 
-**`#field`** (dataset `fields`, game `roundFields`, challenge template):
-`key` (required) string(64); `label` (required) string(80/40); `type`
-(required) enum[`number`,`text`,`choice`,`rating`,`duration`,`toggle`]; `unit`
-string(32); `scale` int[0..6] default 0; `min` integer; `max` integer (rating);
-`labels` array(16) of string(40/20); `vocabulary` array(64) of string(80/40);
-`required` boolean default false.
+**`#field`** (dataset `fields`, game `roundFields`, challenge template), in
+lexicon key order: `key` (required) string(64); `label` (required)
+string(80/40); `type` (required)
+enum[`number`,`text`,`choice`,`rating`,`duration`,`toggle`]; `unit`
+string(32); `scale` int[0..6] default 0; `dimension` (dataset, challenge)
+known[`distance`,`elevation`,`length`,`mass`,`volume`,`temperature`,`speed`];
+`unitOverride` (dataset, challenge) string(16)
+known[`km`,`m`,`cm`,`mm`,`mi`,`yd`,`ft`,`in`,`kg`,`g`,`lb`,`oz`,`ml`,`L`,`fl oz`,`°C`,`°F`,`km/h`,`mph`]
+(`°` is U+00B0); `min` integer; `max` integer (rating); `labels` array(16) of
+string(40/20); `vocabulary` array(64) of string(80/40); `required` boolean
+default false; `visibility` (dataset only, last)
+known[`public`,`unlisted`,`private`], **no default**, absent = public.
+
+- `dimension` present: `unit`/`scale` hold the dimension's base unit and fixed
+  scale (distance and elevation `m` at 3; length `m` at 4; mass `g` at 1;
+  volume `ml` at 1; temperature `°C` at 2; speed `m/s` at 3), so a reader
+  that ignores `dimension` still reads a true figure; absent: `unit` is free
+  text. The lexicon cannot enforce the pairing; 07
+  `measureRecord.cleanMeasure` does on every tracker write (it drops both
+  keys from anything but a number column, a game's `roundFields` included,
+  and from a column whose `dimension` it doesn't know; it forces the base
+  unit and scale, and drops a pin that is not a unit of the dimension, an
+  unknown string included). `unitOverride` is the owner's display
+  pin, meaningful only with `dimension`; it never changes a stored figure
+  (07).
+- `visibility` (D-26): `unlisted` keeps the value in the public entry but off
+  the app's broadcast surfaces; `private` keeps it out of the public entry,
+  in the row's `entryPart`. A column is never more visible than its tracker,
+  and the key means nothing on a tracker in a space. An unknown value reads
+  as public (08 `fieldPrivacy.ownFieldVisibility`). 08
+  `fieldPrivacy.cleanFieldPrivacy` drops it everywhere but a dataset outside
+  a space, and there keeps only `unlisted` and `private`: it never writes
+  `public` (absent means it) and drops an unknown value on the next write.
 
 **`#rollup`**: `key` (required) string(64); `label` string(80/40); `expr`
 (required) string(512) arithmetic over field keys (real values); `unit`
-string(32); `scale` int[0..6] default 0.
+string(32); `scale` int[0..6] default 0; `dimension` (dataset, challenge;
+not game) known[the seven above]: the expression scales one measured column,
+so its figure is in that dimension's base unit (04
+`dataset.inferRollupDimension` infers it; `cleanMeasure` drops an unknown
+dimension and any `unitOverride` on a rollup).
+
+**`#metric`** (number, time, dataset `metrics`; byte-identical; D-26):
+derived on every read, never stored, worked out by 07 `trackerMetrics.js`.
+
+| Key | Type | Notes |
+|---|---|---|
+| `key` | string(64) (R) | Stable id, unique within the tracker. |
+| `label` | string(640/64) (R) | The owner's name for it. |
+| `basis` | known[`value`,`field`,`rollup`,`count`,`ratio`] (R) | value/count on number and time; field, rollup, count, ratio on dataset. |
+| `field` | string(64) | basis field: a `#field` key; rollup: a `#rollup` key; ratio: the numerator's `#field` key. |
+| `over` | string(64) | basis ratio only: the denominator's `#field` key. |
+| `choice` | string(80/40) | Only entries filed under this choice (a time tracker's category). |
+| `aggregation` | known[`sum`,`mean`,`max`,`min`,`latest`,`count`] (R) | Ignored for basis count and ratio (writers put `count` and `sum`). |
+| `period` | known[`day`,`week`,`month`,`year`,`all`] (R) | Today, the Monday-start week, the calendar month or year, all time, in the reader's local days. |
+| `goal` | `#goal` | Only `type: reach`, `targetValue`, `direction` mean anything; `targetValue` at the metric's own scale (the tracker's or column's scale; 0 for count, rollup and seconds; 6 for ratio). |
+
+**`#routeSettings`** (dataset `routes`, D-28): `visibility` (R)
+known[`public`,`private`], no default. Present only when routes are on; the
+app writes exactly `{ visibility }` (09 `workout.cleanRoutes`, which drops
+`routes` whose visibility it doesn't know, and drops it from anything but a
+workout outside a space).
+
+**`#route`** (entry `route`; `entryPart.route` refs
+`to.atpota.tracker.entry#route`; D-28): `polyline` (R) string(7200), Google's
+encoded polyline at precision 5, latitude first (ASCII, so bytes = chars);
+`trimmed` int min 0, metres cut along the path from each end. A public route
+(in the entry) carries `trimmed` (500 as written by 09 `route.storedRoute`);
+a private route (in the part) is whole and carries none. No other key: the
+lexicon takes no times, heights or heart rates (09 `route.isRouteShape`
+refuses any other key).
 
 **`#milestone`** (project; challenge template copy has the same keys):
 `id` (required) string(64), stable TID-like; `title` (required)
@@ -402,20 +568,42 @@ it and the lexicon still accepts it); time `[clock]`; list
 
 Substrate-specific keys:
 
-- **number**: `unit` string(32); `scale` int[0..6] default 0; `rating`
+- **number**: `unit` string(32); `scale` int[0..6] default 0; `dimension`
+  and `unitOverride` (after `scale`; the same knownValues and rules as on
+  `#field`, 2.2; only an amount, `inputMethod` absent or `value` and not
+  connected, keeps them: 07 `measureRecord.cleanMeasure`); `rating`
   `#rating` (when inputMethod = rating); `presets` array(12) `#preset`;
-  `entry` `#entry`; `connection` `#connection` (number only, R7).
-- **time**: `categories` array(64) of string(80/40) (stored in entry `choice`).
-- **list**: `vocabulary` array(64) of string(80/40) (choice mode).
-- **dataset**: `fields` (required, min1) array(32) `#field`; `rollups` array(16) `#rollup`.
+  `entry` `#entry`; `metrics` array(8) `#metric` (after `goal`);
+  `connection` `#connection` (number only, R7).
+- **time**: `categories` array(64) of string(80/40) (stored in entry
+  `choice`); `metrics` array(8) `#metric` (after `goal`).
+- **list**: `vocabulary` array(64) of string(80/40) (choice mode). No `metrics`.
+- **dataset** (lexicon key order `name, description, prompt, inputMethod,
+  entryMode, sport, routes, fields, rollups, goal, metrics, color, icon,
+  source, engagement, visibility, archivedAt, createdAt, updatedAt`):
+  `entryMode` known[`generic`,`workout`] default `generic` (D-28; fixed at
+  create: the store's `updateTracker` keeps the stored one); `sport`
+  known[`run`,`ride`,`swim`,`walk`,`hike`,`row`], no default, workout only,
+  editable, never changes a stored figure; `routes` `#routeSettings` (workout
+  only; absent = off); `fields` (required, min1) array(32) `#field`;
+  `rollups` array(16) `#rollup` (a workout writes none); `metrics` array(8)
+  `#metric`. A workout's columns are the fixed workout fields (09
+  `workout.WORKOUT_KEYS`: `distance`, `moving`, `elevation`, `hr`, `hrMax`,
+  `cadence`, `calories`), each an ordinary `#field`.
 - **game**: `format` enum[`solo`,`versus`] default `versus`; `entryMode`
-  enum[`generic`,`cricket`] default `generic`; `roundFields` (required, min1)
-  array(32) `#field`; `scoring` `#scoring`; `resultMode`
+  enum[`generic`,`cricket`] default `generic` (a closed enum, unlike the
+  dataset's knownValues `entryMode` of the same name; 2.11 item 11);
+  `roundFields` (required, min1) array(32) `#field` (the game copy: no
+  `dimension`, `unitOverride` or `visibility`); no `metrics`; `scoring` `#scoring`; `resultMode`
   enum[`derived`,`manual`,`none`] (absent = `derived` for versus, `none` for
   solo: JS `resultMode || (format === 'solo' ? 'none' : 'derived')`, so an
   absent format reads as versus/derived); `rollups` array(16) `#rollup`.
 - **project**: `milestones` (required) array(256) `#milestone`; `startDate`
-  datetime; `targetDate` datetime.
+  datetime; `targetDate` datetime. No `metrics`.
+
+`sport` is declared only on dataset (and the challenge `#template`),
+`entryMode` only on dataset and game, `routes` only on dataset
+(`validate-lexicons.js` asserts all three).
 
 Note the time lexicon's description still says the running clock is
 device-local; that is stale. The running clock is the `timer` singleton
@@ -430,9 +618,10 @@ device-local; that is stale. The running clock is the `timer` singleton
 | `date` | string(10) (R) | all | Local civil day `YYYY-MM-DD`. Time session: local day of `startedAt` (no midnight split). |
 | `value` | integer | number, time, list, game(optional) | R15, section 3.7. **Absent for dataset.** |
 | `choice` | string(200/100) | list choice, time category | |
-| `startedAt` | datetime | time, game | |
-| `endedAt` | datetime | time, game (absent = match in progress) | time: `value` = round((endedAt-startedAt)/1000) clamped ≥ 0. |
-| `fields` | array(32) `#fieldValue` | dataset | Only written when non-empty. |
+| `startedAt` | datetime | time, game, dataset (an imported workout) | An imported row's is its source's start (09 `route.importTimes`). |
+| `endedAt` | datetime | time, game (absent = match in progress), dataset (an imported workout, when the file has an end) | time: `value` = round((endedAt-startedAt)/1000) clamped ≥ 0. A workout's moving time stays its own column. |
+| `fields` | array(32) `#fieldValue` | dataset | Store writers (`addRow`, `editRow`, `importWorkouts`) always write the key; it is `[]` when every value of the row is private (in its `entryPart`). The service's `appendEntry` writes it only when non-empty. A key in the part is never also in the entry. |
+| `route` | `#route` | dataset (a workout row whose tracker keeps routes Public, or a re-imported row that already stored one) | Lexicon key order: after `fields`. Only an import writes one (09); an edit and a re-import keep it as stored; a private route is in the part, never here. |
 | `rounds` | array(128) `#round` | game | Written as `[]` at match start. |
 | `opponent` | string(200/100) | game versus | Free text. |
 | `result` | enum[`win`,`loss`,`draw`] | game | Absent = in progress / open. |
@@ -440,9 +629,19 @@ device-local; that is stale. The running clock is the `timer` singleton
 | `note` | string(30000/3000) | number (opt), time, list, dataset | Bytes limit sized for 3000 multibyte graphemes. |
 | `images` | array(4) `#image` | list, dataset | Sliced to 4 by writers. |
 | `visibility` | enum[`public`,`unlisted`] default `unlisted` (R) | all | Copied from the tracker at write time (`tracker.value.visibility \|\| 'unlisted'`). Re-writes of an existing number day keep the held entry's: `editDay` uses `existing.visibility \|\| tracker.visibility \|\| 'unlisted'` and keeps `existing.createdAt`; `stepCounter` keeps `existing.createdAt`. |
-| `auto` | boolean | number (connected) | Derived by connection sync; `createdAt` of an auto entry is `${date}T12:00:00.000Z`. |
-| `backfill` | boolean | number (connected) | Imported history; written only when true; kept by `editDay`. |
+| `auto` | boolean | number (connected), dataset (an imported workout) | Derived by connection sync, or an import (always `true`); `createdAt` of a connected auto entry is `${date}T12:00:00.000Z`, of an imported row its `startedAt`. |
+| `backfill` | boolean | number (connected), dataset (an imported workout) | Imported history (before `connectedAt`), or an import that started more than 48 h before it was imported; written only when true; kept by `editDay`, and by a re-import of a held row. |
 | `createdAt` | datetime (R) | all | |
+
+**`to.atpota.tracker.entryPart`** (key `any`; space-only: written only into
+the owner's personal space, skey `self`; the rkey is its public entry's):
+`entry` (R) at-uri, the PUBLIC entry, same rkey; `tracker` (R) at-uri, the
+public dataset (denormalized); `fields` (R) array(32) of
+`to.atpota.tracker.entry#fieldValue`, the private columns' values (`[]` when
+the part holds only a route); `route` `to.atpota.tracker.entry#route`, a
+private route, whole (no `trimmed`); `createdAt` (R) datetime; `updatedAt`
+datetime. The public entry never names its part. A part whose entry is gone
+is ignored (kept, never joined, never swept: 08, 02).
 
 ### 2.5 Social and organising records
 
@@ -455,7 +654,21 @@ into the space: `{ name, description?, members: [], visibility: 'unlisted', crea
 where `name` is cut to its first 200 and `description` (only when non-empty)
 to its first 3000 **UTF-16 code units** (JS `String#slice`) (`spaceService.writeSpaceDescriptor`).
 If the cut splits a surrogate pair JS keeps a lone surrogate; Swift cannot
-hold one, so drop the dangling half (`Util/JSString.swift#jsSlice`).
+hold one, so drop the dangling half (`Util/JSString.swift#jsSlice`). The UI
+calls a public folder an **area** (D-27; 08 `areas.isAreaFolder`); a group's
+descriptor folder never is one. A public folder never lists a space URI;
+its writers split the order (08 `areas.splitMembers`) and put the whole
+order in a `folderPart` when any member is a personal-space tracker. The
+folder record itself gained no key at `ddecb23` (its description changed).
+
+**`to.atpota.tracker.folderPart`** (key `any`; space-only: the owner's
+personal space, skey `self`; the rkey is its folder's): `folder` (R) at-uri,
+the PUBLIC folder, same rkey; `members` (R) array(1000) at-uri, the area's
+whole order, public URIs and personal-space tracker URIs together, never a
+record in any other space; `createdAt` (R) datetime; `updatedAt` datetime.
+The folder never names its part. The join (08 `areas.areaMembers`): the
+part's order wins, a public member it lists counts only while the folder
+still lists it, then the folder's other members in the folder's order.
 
 **challenge** (`tid`): `name` (R) string(200/100); `description`
 string(3000/1500); `substrate` (R) enum[`number`,`time`,`list`,`dataset`,`project`]
@@ -465,13 +678,22 @@ string(3000/1500); `substrate` (R) enum[`number`,`time`,`list`,`dataset`,`projec
 (advisory); `icon` string(64); `visibility` enum default **`public`**;
 `createdAt` (R), `updatedAt`.
 
-**`#template`**: `inputMethod` enum[`toggle`,`counter`,`value`,`rating`,`timer`,`clock`,`note`,`composer`,`choice`,`form`];
-`unit` string(32); `scale` int[0..6] default 0; `rating` `#rating`;
+**`#template`** (lexicon key order): `inputMethod` enum[`toggle`,`counter`,`value`,`rating`,`timer`,`clock`,`note`,`composer`,`choice`,`form`];
+`entryMode` known[`generic`,`workout`], **no default** (a dataset form's mode,
+D-28; absent = generic); `sport` known[`run`,`ride`,`swim`,`walk`,`hike`,`row`];
+`unit` string(32); `scale` int[0..6] default 0; `dimension` known[the seven
+of 2.2] (the challenge's figure's measure, D-24); `rating` `#rating`;
 `vocabulary` array(64) string(80/40); `categories` array(64) string(80/40);
-`fields` array(**64**) `#field`; `rollups` array(**32**) `#rollup`;
-`milestones` array(**200**) `#milestone`. Off-lexicon: `icon` (written when the
-template is lifted off a tracker, read by `joinChallengeByClone`). The keys the
-app copies are exactly `TEMPLATE_KEYS = ['inputMethod','unit','scale','rating','vocabulary','categories','fields','rollups','milestones']` (+ `icon`).
+`fields` array(**64**) `#field` (the challenge copy: `dimension` and
+`unitOverride`, no `visibility`); `rollups` array(**32**) `#rollup`;
+`milestones` array(**200**) `#milestone`. Never `routes`, `route` or
+`metrics`. Off-lexicon: `icon` (written when the template is lifted off a
+tracker, read by `joinChallengeByClone`). The keys the app copies are
+exactly `TEMPLATE_KEYS = ['inputMethod','unit','scale','dimension','rating','vocabulary','categories','fields','rollups','milestones']`
+(+ `icon`; `dimension` added at `ddecb23`), and for a workout `entryMode:
+'workout'` and `sport` (06 `challenge.pickTemplate`, which also drops
+`dimension` unless the figure is measured and strips each column's
+`unitOverride` and `visibility`).
 
 **challengeParticipant** (`any`): `challenge` (R) at-uri; `tracker` (R)
 at-uri; `trackerKind` enum[`number`,`time`,`list`,`dataset`,`project`];
@@ -507,7 +729,9 @@ and `fieldKey` (dataset source).
 ### 2.7 Singletons (rkey `self`)
 
 **preferences**: `hand` enum[`right`,`left`] default `right`; `theme`
-enum[`system`,`light`,`dark`] default `system`; `scheme`
+enum[`system`,`light`,`dark`] default `system`; `units`
+known[`metric`,`imperial`], no default (added at `ddecb23`, D-24: absent = the
+device's region decides; the read is 07's); `scheme`
 enum[`sky`,`indigo`,`violet`,`ocean`,`emerald`,`rose`,`amber`,`slate`,`sunset`,`nebula`,`aurora`,`gold`]
 default `sky`; `uiStyle` enum[`default`,`anisota`] default `default`;
 `quickLog` `#quickLog`; `navOrder` array(8) of
@@ -571,7 +795,9 @@ datetime; `createdAt` (R), `updatedAt`. rkey = `<checkin>-<date>-<n>`. Empty
 ### 2.9 Space declarations
 
 **`to.atpota.tracker.personal`**: key `literal:self`; name `Private tracking`;
-collections (in order): number, time, list, dataset, game, project, entry, folder.
+collections (in order): number, time, list, dataset, game, project, entry,
+folder, entryPart, folderPart (the last two added at `ddecb23`; only this
+space declares them).
 
 **`to.atpota.tracker.group`**: key `tid`; name `Tracker group`; collections (in
 order): challenge, challengeParticipant, number, time, list, dataset, game,
@@ -579,7 +805,8 @@ project, entry, folder, comment.
 
 Neither declares `timer`, `preferences`, `like`, `dashboard`,
 `dashboard.widget`, `follow`, `block`, `checkins`, `checkin`, `progress`,
-`referral`, `profile`. A space is an access perimeter, not encryption.
+`referral`, `profile`; the group space declares neither part. A space is an
+access perimeter, not encryption (`SPACE_COPY.notEncrypted`, 3.15).
 
 ### 2.10 Fields the web app writes that no lexicon declares
 
@@ -595,6 +822,12 @@ The Swift model must read, write and preserve these exactly like the web app.
 | preferences | `autoShareEnabled` | boolean | Settings kill switch. |
 | preferences `quickLog.items[]` | `type` | `'tracker'` \| `'folder'` | `utils/quicklog.js#normalizeQuickLog`. |
 | preferences `quickLog.items[]` (legacy read) | `presetId` | string, read as `tap` | Older clients. |
+
+Rechecked at `ddecb23`: every row above is still undeclared (`share` is
+declared on time, game and project only; `trigger` nowhere;
+`autoShareEnabled` not on preferences). Phase 8 added no undeclared key:
+`preferences.units`, the measure keys, `metrics`, `#field.visibility`,
+`entryMode`/`sport`/`routes`, `route` and both parts are all declared.
 
 ### 2.11 Lexicon/code divergences to respect (do not "fix" by stripping)
 
@@ -614,11 +847,35 @@ The Swift model must read, write and preserve these exactly like the web app.
    `milestones` 200 versus dataset 32 / 16 and project 256.
 7. `#goal` description in challenge says "number/list/dataset"; shape identical.
 8. The build spec lists 4 substrates and 15 lexicons; the tree has 6
-   substrates (time, game added) and 25 files. The tree wins.
+   substrates (time, game added) and 27 files (25 records, 2 spaces). The
+   tree wins.
 9. The group descriptor folder (`spaceService.writeSpaceDescriptor`) cuts
    `description` to 3000 UTF-16 code units, more than the folder lexicon's
    `description` limit (2000 bytes / 1000 graphemes). Port the JS cut as is;
    a long description may be refused by a validating PDS (see 7).
+10. The challenge `#field` declares `unitOverride`, but no writer ever puts
+    one there (06 `challenge.pickTemplate` and `joinChallengeByClone` strip
+    it), and the build spec (§7) says the challenge copies carry `dimension`
+    alone. The lens reads it like any key; writers never set it.
+11. `entryMode` is two different enums under one key: the dataset's
+    known[`generic`,`workout`] (default `generic`, open) and the game's
+    enum[`generic`,`cricket`] (closed). One superset `TrackerValue` reads it
+    through two typed getters (4.7); an unknown dataset mode reads as generic
+    (JS `entryMode === 'workout'`).
+12. `#metric.goal` refs the full `#goal`, but only `type: reach`,
+    `targetValue` and `direction` mean anything there, and `targetValue` is at
+    the metric's own scale (6 for a ratio), not the tracker's. Read it with
+    `Goal`; never feed it to the main goal engine as a tracker goal.
+13. Nothing in the lexicons ties `unit`/`scale` to `dimension` (the base unit
+    and scale are in the descriptions only), and nothing stops a public
+    `#route` without `trimmed` or a private one with it. The writers enforce
+    both (07 `measureRecord.cleanMeasure`; 09 `route.storedRoute`, and 08
+    `fieldPrivacy.refusesEntryRoute`, the store's backstop at enqueue, 02);
+    a reader takes any lexicon-valid record.
+14. The dataset lexicon allows `rollups` on a workout and `routes` or `sport`
+    on a generic form; the app never writes them there (09
+    `workout.cleanRoutes`; a workout's figures are its `metrics`). Decode
+    whatever is there.
 
 ---
 
@@ -630,7 +887,14 @@ The Swift model must read, write and preserve these exactly like the web app.
 export const NS = 'to.atpota.tracker'
 export const TRACKER_COLLECTIONS = {
   number: `${NS}.number`, time: `${NS}.time`, list: `${NS}.list`, dataset: `${NS}.dataset`,
-  game: `${NS}.game`, project: `${NS}.project`, entry: `${NS}.entry`, folder: `${NS}.folder`,
+  game: `${NS}.game`, project: `${NS}.project`, entry: `${NS}.entry`,
+  // The private part of a public dataset row (D-26, P8.3): only ever in the
+  // owner's personal space, same rkey as its entry, never named by it.
+  entryPart: `${NS}.entryPart`,
+  folder: `${NS}.folder`,
+  // The private part of an area (D-27, P8.4): only ever in the owner's
+  // personal space, same rkey as its folder, never named by it.
+  folderPart: `${NS}.folderPart`,
   challenge: `${NS}.challenge`, challengeParticipant: `${NS}.challengeParticipant`,
   comment: `${NS}.comment`, follow: `${NS}.follow`, like: `${NS}.like`, block: `${NS}.block`,
   dashboard: `${NS}.dashboard`, dashboardWidget: `${NS}.dashboard.widget`,
@@ -646,9 +910,20 @@ export const TRACKER_SUBSTRATES = ['number', 'time', 'list', 'dataset', 'game', 
   (`mcp/src/rkey.js`) and SQL. In Swift it is one constant (`trackerNS`), and
   every NSID is derived from it (section 4.8). Never write an NSID literal
   elsewhere.
+- 25 keys, in this order (the Swift enum's case order, 4.8). Run with node at
+  `ddecb23`: `Object.keys(TRACKER_COLLECTIONS)` = `number, time, list,
+  dataset, game, project, entry, entryPart, folder, folderPart, challenge,
+  challengeParticipant, comment, follow, like, block, dashboard,
+  dashboardWidget, preferences, progress, referral, profile, timer, checkins,
+  checkin`, each `to.atpota.tracker.<key>` except `dashboardWidget` →
+  `to.atpota.tracker.dashboard.widget`.
+- Space-only collections: `entryPart`, `folderPart` (the backend's
+  `SPACE_ONLY_COLLECTIONS`). The other 23, sorted, are the backend's
+  `APP_COLLECTIONS` (one `repo:` OAuth scope each; checked with node: equal).
 - Singleton collections: `preferences`, `progress`, `referral`, `profile`,
   `timer`, `checkins`. The store's `SINGLETON_SLICE` covers all but `timer`
-  (resolved on its own).
+  (resolved on its own). The parts are not singletons (key `any`), though
+  each part's rkey is fixed by its public record.
 - `trackerService.js` itself touches one foreign collection:
   `app.bsky.actor.profile` (rkey `self`, `loadBskyProfileRecord`). Other
   foreign collections belong to the services spec: `app.bsky.feed.post`
@@ -676,7 +951,10 @@ number-only, R7).
 | number/time/list/dataset/game/project tracker | TID | `generateTid()` at create. |
 | entry, substrate number | day rkey | `deterministicEntryRkey(trackerUri, date)`; one per (tracker, day); re-log upserts. Auto (connected) entries use it too. |
 | entry, substrate time/list/dataset/game | TID | Append; many per day; game sessions keep their TID while rounds are edited. |
+| entry, an imported workout (dataset) | TID from its source | 09 `route.importRkey(sourceId, startedAt)` = `tidFrom(Math.trunc(ms) * 1000, hash32(sourceId) & 0x3ff)`, `ms` being `startedAt` as epoch ms (a Date, a number, or an ISO string through `Date.parse`; `hash32`: 09's FNV-1a); null for an empty or non-string id, a non-finite or negative time, or one past `Number.MAX_SAFE_INTEGER` µs (where `tidFrom` is null). The same workout always gets the same rkey, so a re-import upserts. Entry rkeys are repo-wide, so an rkey another tracker holds is skipped (02 `heldEntryRkeys`). The store accepts an import rkey only if it matches `^[234567abcdefghij][234567abcdefghijklmnopqrstuvwxyz]{12}$` (02's `TID_RE`). |
+| entryPart | its entry's rkey | Same rkey as the public entry (TID, import TID); in the personal space (skey `self`). |
 | folder, challenge, comment, dashboard, dashboard.widget | TID | |
+| folderPart | its folder's rkey | Same rkey as the public folder; in the personal space. |
 | follow, block | `deterministicRkey("${myDid}\|${subjectDid}")` | One per subject; unfollow/unblock uses the *existing record's* rkey when one is held (a record written by another client may have any rkey), else recomputes. |
 | like | `deterministicRkey("${myDid}\|${subjectUri}")` | Same unlike rule. |
 | challengeParticipant | `deterministicRkey("${myDid}\|${challengeUri}")` | Re-joining upserts. |
@@ -686,23 +964,43 @@ number-only, R7).
 | Ids inside records | TID | milestone `id`, preset `id`, quick-log folder `id`. |
 | check-in `id` (`newCheckinId(wanted)`) | slug, TID fallback | `wanted` lowercased, every run of `[^a-z0-9-]` → `-`, runs of `-` collapsed, cut to 28 chars, leading/trailing `-` trimmed. Empty → TID. Unused (by any check-in in the setup **and** any occurrence's `checkin`) → the slug; else the first free `${slug}-2` ... `${slug}-999`; else TID. Ids are never reused. |
 
-**TID algorithm** (`generateTid`, byte-for-byte):
+**TID algorithm** (`tidFrom` and `generateTid` at `ddecb23`, byte-for-byte):
 
 ```js
 const B32_SORTABLE = '234567abcdefghijklmnopqrstuvwxyz'
 let _lastMicros = 0
 const _clockId = Math.floor(Math.random() * 1024)      // per process, 0...1023
-let micros = Date.now() * 1000                          // ms precision * 1000
-if (micros <= _lastMicros) micros = _lastMicros + 1     // strictly monotonic
-_lastMicros = micros
-let n = (BigInt(micros) << 10n) | BigInt(_clockId & 0x3ff)
-// 13 chars, least significant 5 bits last:
-for (i = 0; i < 13; i++) { s = B32_SORTABLE[Number(n & 31n)] + s; n >>= 5n }
+
+// A TID from its two parts (pure): (micros << 10 | clockId & 0x3ff) as 13
+// base32-sortable chars. `micros` is a non-negative integer below 2^53, so
+// the 64-bit value's top bit stays clear and the first char is one of
+// 234567ab (inside a TID's 234567abcdefghij). null for anything else. TIDs
+// sort by `micros`, then by the clock id. utils/route.js#importRkey builds an
+// imported workout's rkey with it (...)
+export function tidFrom(micros, clockId = 0) {
+  if (!Number.isSafeInteger(micros) || micros < 0) return null
+  let n = (BigInt(micros) << 10n) | BigInt((Number(clockId) || 0) & 0x3ff)
+  let s = ''
+  for (let i = 0; i < 13; i++) { s = B32_SORTABLE[Number(n & 31n)] + s; n >>= 5n }
+  return s
+}
+
+export function generateTid() {
+  let micros = Date.now() * 1000                        // ms precision * 1000
+  if (micros <= _lastMicros) micros = _lastMicros + 1   // strictly monotonic
+  _lastMicros = micros
+  return tidFrom(micros, _clockId)
+}
 ```
 
-13 chars x 5 bits = 65 bits; `micros << 10` stays below 2^64 for any date this
-century, so a `UInt64` is exact. Output always matches `^[2-7a-z]{13}$` and,
-for current dates, starts with `3`.
+13 chars x 5 bits = 65 bits; with `micros <= 2^53 - 1`, `micros << 10` is
+below 2^63, so a `UInt64` is exact and the top 5-bit group is below 8: the
+first character is one of `234567ab`. Output always matches
+`^[2-7a-z]{13}$` and, for current dates, starts with `3`. The clock id is JS
+`(Number(clockId) || 0) & 0x3ff`: a non-number or NaN is 0, a fraction is
+truncated, and `&` takes the low 10 bits of the two's-complement 32-bit
+integer (`-1` → 1023, `1024` → 0, `4294967301` → 5). `generateTid`'s output
+is unchanged by the refactor (it was the same loop inline).
 
 **Deterministic rkeys** (`deterministicEntryRkey`, `deterministicRkey`):
 
@@ -776,6 +1074,45 @@ A tracker's destination is fixed at create. A tracker created in a space has
 visibility forced to `unlisted`; so does a challenge or comment in a space.
 A copy of a space tracker made elsewhere drops `source`; linked milestones that
 point into another space become plain not-done steps (`keepReachableLinks`).
+
+**The private parts** (D-26, D-27; since `ddecb23`):
+
+```
+entryPart:   at://{did}/space/to.atpota.tracker.personal/self/{did}/to.atpota.tracker.entryPart/{entry rkey}
+folderPart:  at://{did}/space/to.atpota.tracker.personal/self/{did}/to.atpota.tracker.folderPart/{folder rkey}
+```
+
+(08 `fieldPrivacy.partRecordUri(personal, did, rkey)` and
+`areas.folderPartUri(partSpace, folder)`: `buildSpaceRecordUri` over the
+owner's own personal space; null unless the space is that DID's personal
+space, and also null for an empty `rkey` or, for `folderPartUri`, a folder
+URI that is not a public folder's.)
+
+- **Direction of the leak rule.** A part names its public record
+  (`entryPart.entry` and `.tracker`, `folderPart.folder`); the public record
+  never names its part, and a part never names a record in any space but the
+  owner's personal one. A part is private and may name public URIs freely
+  (`canReference(personalSpace, publicUri)` is true).
+- **A public folder never names a space URI.** An area holding
+  personal-space trackers lists only its public members; its whole order is
+  in the `folderPart`, which therefore names space URIs:
+  `namesSpace(folderPart value)` is true, so it may only ever be written into
+  the personal space (the outbox's public-put backstop would drop it). An
+  `entryPart` names only public URIs (`namesSpace` false).
+- **Destination is explicit, never inferred.** A part's op carries its
+  `space` (the store's `privatePartSpace()`, 02); `inferSpace` does not route
+  parts. With the parts declared in personal, `inferSpace(entryPart, record)`
+  would return the personal space only if the record's `tracker` were a
+  personal-space URI, which `partFor` never writes (it returns null for a
+  space tracker); a `folderPart` has none of `tracker`/`challenge`/`subject`,
+  so `inferSpace` is null for it.
+- **Never the group space.** The group space declares neither part
+  (`spaceAcceptsCollection(group, entryPart) == false`); the store refuses at
+  enqueue a part bound anywhere but the personal space, and a folder naming
+  a space URI (02, 08).
+- A tracker in a space has no parts: its columns are already private, and
+  08 `fieldPrivacy.cleanFieldPrivacy` / 09 `workout.cleanRoutes` drop
+  `visibility` and `routes` there.
 
 ### 3.5 Scaled integers (`scale.js`, verbatim)
 
@@ -869,7 +1206,8 @@ export function formatStored(stored, scale = 0) { const s = clampScale(scale); r
 | number (connected) | derived scaled int | `auto: true`, `backfill: true` only if before `connectedAt` day, `createdAt = ${date}T12:00:00.000Z` | `syncConnectedTracker` |
 | time | `max(0, round(seconds))` | `startedAt`, `endedAt` (full ISO), `choice` (category, trimmed, if non-empty), `note` (trimmed, if non-empty) | `addTimeEntry`, `editTimeEntry` |
 | list | `1` always | `note` (text), `choice`, `title` (trimmed, only if non-empty), `images` (≤ 4) | `addListEntry`; svc `appendEntry` |
-| dataset | **key absent** | `fields` (keyless values dropped; required non-empty), `note`, `images` (≤ 4) | `addRow`, `editRow` (never introduces `value`); svc `appendEntry` |
+| dataset | **key absent** | `fields` (keyless values dropped; the input must hold at least one value; the entry gets the public and off-your-profile ones and may be `[]` when all went to the part), `note`, `images` (≤ 4); the private values in an `entryPart` at the same rkey, queued with it in one outbox batch | `addRow`, `editRow` (never introduces `value`; keeps a stored `route`, `auto`, `startedAt`, `endedAt` as they were); svc `appendEntry` |
+| dataset (an imported workout) | **key absent** | key order `$type, tracker, trackerKind: 'dataset', date, startedAt, endedAt?, fields, route?, visibility, auto: true, backfill?: true, createdAt (= startedAt), note?, title?, images?` (`note`/`title`/`images` only those a held row already had, never from the file); `route` when the tracker's routes are Public (a private route goes in the part), or when a re-imported held row already stores a public route, which is kept wherever the setting points now (a held row's stored route is never moved or replaced) | `importWorkouts` (02; rkey 3.3, times and route 09) |
 | game | `toStored(sessionTotal, scoringFieldScale)` or cricket points; **absent** when no scoring key or no data | `rounds` (each `{ index, fields, oppFields? }`), `startedAt`, `endedAt?`, `opponent?`, `result?` | `startGameSession` ... `logGameSession` |
 
 Service `logNumber` record (key order as written):
@@ -878,7 +1216,15 @@ plus `note` when truthy. Service `appendEntry`:
 `{ $type, tracker, trackerKind: substrate, date, visibility, createdAt }`, then
 `value: 1` iff substrate is `list`, then `title`, `note`, `choice` when truthy,
 `fields`/`images` when non-empty arrays. `appendEntry` has no time branch
-(`value` would be missing for `time`; the store writes time sessions itself).
+(`value` would be missing for `time`; the store writes time sessions itself),
+and no private-field split: a form with a private column is written only
+through the store.
+
+Store `addRow` record (key order as written): `{ $type: entry, tracker,
+trackerKind: 'dataset', date, fields, visibility, createdAt }`, then `note`
+(trimmed, if non-empty), `images` (≤ 4). Its part, when there are private
+values and a personal space: 1.4's `partFor` record with `createdAt` equal to
+the entry's.
 
 ### 3.8 Absent vs default; `undefined` vs `null`; stamping
 
@@ -893,7 +1239,13 @@ plus `note` when truthy. Service `appendEntry`:
   op `set`; `#entry.method` `manual`; reminder `enabled` true; share `enabled`
   false, `every` 1, `includeStreak` true, `trigger` `cadence`; connection
   metric `count`, dateField `createdAt`, filter op `eq`; preferences as in 2.7;
-  schedule `count` 1, `period` `day`; quick-log size `full`.
+  schedule `count` 1, `period` `day`; quick-log size `full`. Phase 8 keys
+  with a read-side meaning for absence: dataset `entryMode` `generic` (the
+  lexicon default; any value but `workout` reads generic); `#field.visibility`
+  public (no lexicon default; unknown reads public); `routes` absent = off;
+  `preferences.units` absent = the device's region (07); no `dimension` =
+  free-text unit, nothing converts. None of these is ever written as a
+  default (08's `cleanFieldPrivacy` never writes `visibility: 'public'`).
 - `undefined` in a JS patch **removes** the key (`JSON.stringify` drops it):
   `clearGoal` = `{ goal: undefined }`; `toggleArchive` = `{ archivedAt: undefined }`
   when unarchiving; `disconnectTracker` = `{ connection: undefined }`;
@@ -994,7 +1346,10 @@ plus `note` when truthy. Service `appendEntry`:
 
 ### 3.11 Visibility and engagement stamping (create paths)
 
-- Store `createTracker`: `record = { $type, ...fields, createdAt: t0, updatedAt: t0 }`;
+- Store `createTracker` (`ddecb23`): `record = cleanRoutes(substrate, { $type, ...cleanFieldPrivacy(substrate, cleanMeasure(substrate, fields), { inSpace }), createdAt: t0, updatedAt: t0 }, { inSpace })`
+  (07 `measureRecord.cleanMeasure`, 08 `fieldPrivacy.cleanFieldPrivacy`, 09
+  `workout.cleanRoutes`: deletes only, each returning the same object when
+  nothing changes);
   if `visibility` is undefined use `getDefaultVisibility()` =
   `preferences.defaultVisibility === 'public' ? 'public' : 'unlisted'` (D-6);
   then `cleanPrompt(record)` (trim + 120 code points, removed when empty);
@@ -1003,9 +1358,27 @@ plus `note` when truthy. Service `appendEntry`:
   `engagement` is undefined and `preferences.defaultEngagement` is set and not
   `everyone`, stamp it. The order matters only in that the space rule runs
   after the visibility default.
-- Store `createFolder`: `{ $type, visibility: 'unlisted', members: [], ...fields, createdAt: t0, updatedAt: t0 }`,
-  `members` then filtered by `reachableMembers(members, null)` (non-strings
-  and URIs the folder's repo cannot reference are dropped, with an error toast).
+- Store `updateTracker` (`ddecb23`, 02's): `cleanFieldPrivacy(substrate,
+  cleanMeasure(substrate, { ...cur.value, ...fields, $type, updatedAt }), { inSpace })`,
+  then `cleanPrompt` when the patch touches `prompt`; a dataset's `entryMode`
+  is fixed at create (a patch's `entryMode` is replaced by the stored one, or
+  removed when none is stored); then `cleanRoutes`; then the `source` and
+  milestone rules as before.
+- Store `createFolder`: `{ $type, visibility: 'unlisted', members: [], ...fields, createdAt: t0, updatedAt: t0 }`.
+  With no space URI among `members`, they are filtered by
+  `reachableMembers(members, null)` (non-strings and URIs the folder's repo
+  cannot reference are dropped, with an error toast). With one, 08
+  `areas.splitMembers` gives the folder the public members and, when a
+  personal space exists, a `folderPart`
+  (`folderPartFor(uri, partMembers, { now: t0 })`) at the same rkey, queued
+  with the folder in one outbox batch (02); a member of a group's space is
+  dropped with `A tracker in a group’s space can’t be in an area.`, and where
+  no part can be written (`privatePartSpace()` is nil) a personal-space
+  member is dropped too, said by 08 `areas.privateUnsavedWords(names,
+  'unavailable')` (`Resting pulse wasn’t saved in the area: it’s kept in your
+  private space, which isn’t available here.`). The leak rule's backstop
+  (`refusesPublicFolder`) is asked after the split and before any state
+  change; a refusal returns nil and keeps nothing.
   `createDashboard`: `{ $type, visibility: 'unlisted', widgets: [], ...fields, createdAt: t0, updatedAt: t0 }`.
   `createChallenge`: `{ $type, visibility: 'public', ...fields, createdAt: t0, updatedAt: t0 }`,
   template milestones through `keepReachableLinks`, `unlisted` in a space.
@@ -1020,9 +1393,20 @@ plus `note` when truthy. Service `appendEntry`:
   `visibility` from the source; visibility from `opts.visibility` or the
   default; manual milestones reset to `done: false` (doneAt removed), linked
   ones stripped; `connection.connectedAt = now`, `backfilledAt` removed;
-  `source = { uri, did?, handle? }`.
-- `joinChallengeByClone`: `{ name: v.name || 'Challenge', visibility: 'public', icon?, inputMethod?, unit/scale/rating/vocabulary/categories/fields/rollups from template, milestones (project; done:false), startDate (project), goal (only if goal.type) }`;
+  `source = { uri, did?, handle? }`; `routes` deleted when `source.did` is
+  someone else's (Track this too; Duplicate keeps it, `ddecb23`). Then
+  `createTracker`, so the measure, column-visibility and routes cleaners run.
+- `joinChallengeByClone`: `{ name: v.name || 'Challenge', visibility: 'public', icon?, inputMethod?, entryMode: 'workout' and sport (a known one) for a workout template, unit/scale/dimension/rating/vocabulary/categories/fields/rollups from template, milestones (project; done:false), startDate (project), goal (only if goal.type) }`;
+  a workout clone drops `rollups` and gets its sport's default `metrics`
+  (09 `workout.defaultMetrics`, less any broken over a column the template
+  has off); `fields` lose their `visibility` (08 `stripForTemplate`) and
+  `unitOverride`; a measured number (`inputMethod` `value` with a known
+  `dimension`) gets the dimension's base `unit` and `scale`, any other
+  record loses `dimension` (`ddecb23`);
   unlisted in a space; then `source: { uri: challengeUri }`.
+- Store `createChallenge`/`updateChallenge`: the template's milestones through
+  `keepReachableLinks` and, since `ddecb23`, its `fields` through 08
+  `stripForTemplate` (no column visibility in a template).
 - Entries copy the tracker's visibility at write time; changing a tracker's
   visibility does not rewrite its entries.
 - Challenge `visibility: 'public'`, comment `'public'`, folder and dashboard
@@ -1163,9 +1547,11 @@ Project is neither day-rkey nor TID-rkey (it has no entries).
 export const SPACE_TYPES = { personal: `${NS}.personal`, group: `${NS}.group` }
 export const PERSONAL_SKEY = 'self'
 export const SPACE_COLLECTIONS = {
-  [SPACE_TYPES.personal]: [number, time, list, dataset, game, project, entry, folder],
+  [SPACE_TYPES.personal]: [number, time, list, dataset, game, project, entry, folder,
+                           entryPart,    // a public form row's private part (D-26): personal only
+                           folderPart],  // an area's private part (D-27): personal only
   [SPACE_TYPES.group]:    [challenge, challengeParticipant, number, time, list, dataset, game, project, entry, folder, comment],
-}   // byte-identical to the lexicons' `collections`; the OAuth `space:` grant defaults to this set
+}   // byte-identical to the lexicons' `collections` (validate-lexicons.js asserts it); the OAuth `space:` grant defaults to this set
 spaceAcceptsCollection(spaceType, collection) = (SPACE_COLLECTIONS[spaceType] || []).includes(collection)
 export const POLICY = {
   public:     { $type: 'com.atproto.simplespace.defs#publicPolicy' },
@@ -1194,7 +1580,8 @@ export const SPACE_COPY = {
 
 `notEncrypted` is D-8's sentence (decided 2026-10-20; 00 I-1): no em dash,
 one U+2019 (right single quote, in `isn’t`); `unsupported` contains U+2019
-too. Copy them byte for byte; check-spaces asserts that no other copy it
+too. All nine `SPACE_COPY` values are unchanged at `ddecb23` (re-printed with
+node). Copy them byte for byte; check-spaces asserts that no other copy it
 collects rewords "not encryption".
 
 `features.js`: `SHOW_PROFILE_BANNER = false` (banner hidden in view and editor;
@@ -1245,16 +1632,18 @@ export const APP_DESCRIPTION = `${APP_TAGLINE} Your data lives in your own accou
 | `Model/Lens/LexiconObject.swift` | `LexiconObject`, `LexiconRecord`, `get`/`set`/`has`/`remove`, `merged(with:)`. |
 | `Model/Lens/RecordPatch.swift` | `RecordPatch` (JS `fields` object with explicit removal). |
 | `Model/Lens/RecordRef.swift` | `RecordRef<V>`, `TrackerRef`, typealiases, `FetchedRecord` mapping. |
-| `Model/Collections.swift` | `trackerNS`, `TrackerCollection`, `Substrate`, singleton list. |
-| `Model/Enums.swift` | Every string enum (section 4.5). |
+| `Model/Collections.swift` | `trackerNS`, `TrackerCollection` (25 cases; `isSingleton`, `isSpaceOnly`), `Substrate`, singleton list. |
+| `Model/Enums.swift` | Every string enum (section 4.5; ten added at `ddecb23`, `MeasureUnit` among them). |
 | `Model/Defs/Goal.swift` | `Goal`, `Cadence`. |
-| `Model/Defs/TrackerDefs.swift` | `TrackerSource`, `ShareConfig`, `Reminder`, `RatingDef`, `Preset`, `EntryConfig`, `EntryOption`. |
+| `Model/Defs/TrackerDefs.swift` | `TrackerSource`, `ShareConfig`, `Reminder`, `RatingDef`, `Preset`, `EntryConfig`, `EntryOption`, `RouteSettings` (`#routeSettings`, `ddecb23`). |
 | `Model/Defs/Connection.swift` | `ConnectionConfig`, `ConnectionFilter`. |
-| `Model/Defs/SchemaDefs.swift` | `FieldDef`, `RollupDef`, `ScoringRule`. |
+| `Model/Defs/SchemaDefs.swift` | `FieldDef` (+ `dimension`, `unitOverride`, `visibility`), `RollupDef` (+ `dimension`), `ScoringRule`. |
+| `Model/Defs/Metric.swift` (new, `ddecb23`) | `MetricDef` (`#metric`). |
 | `Model/Defs/Milestone.swift` | `Milestone`. |
-| `Model/Defs/EntryDefs.swift` | `FieldValue`, `GameRound`, `EntryImage`, `BlobRef`. |
+| `Model/Defs/EntryDefs.swift` | `FieldValue`, `GameRound`, `EntryImage`, `BlobRef`, `RouteValue` (`#route`, `ddecb23`). |
 | `Model/Records/TrackerValue.swift` | The one value type for all six tracker collections. |
-| `Model/Records/EntryValue.swift` | `EntryValue`. |
+| `Model/Records/EntryValue.swift` | `EntryValue` (+ `route`). |
+| `Model/Records/PartRecords.swift` (new, `ddecb23`) | `EntryPartValue`, `FolderPartValue` (the two space-only records). |
 | `Model/Records/SocialRecords.swift` | `FolderValue`, `ChallengeValue`, `ChallengeTemplate`, `ChallengeParticipantValue`, `CommentValue`, `FollowValue`, `LikeValue`, `BlockValue`. |
 | `Model/Records/ReportRecords.swift` | `DashboardValue`, `DashboardWidgetValue`, `WidgetConfig`. |
 | `Model/Records/Singletons.swift` | `PreferencesValue`, `QuickLogLayout`, `QuickLogItem`, `QuickLogTrackerItem`, `QuickLogFolderItem`, `ProgressValue`, `ReferralValue`, `ProfileValue`, `TimerValue`. |
@@ -1271,7 +1660,7 @@ export const APP_DESCRIPTION = `${APP_TAGLINE} Your data lives in your own accou
 | `Util/JSCollation.swift` | `jsLocaleCompare` (ICU root approximation for ASCII). |
 | `Util/SHA256.swift` | Pure-Swift SHA-256. |
 | `Util/Base32.swift` | RFC 4648 base32, lowercase, unpadded. |
-| `Util/TID.swift` | `TID.encode`, `TIDGenerator`, `generateTid()`. |
+| `Util/TID.swift` | `TID.encode`, `TID.from` (`tidFrom`, `ddecb23`), `TIDGenerator`, `generateTid()`, free `tidFrom(micros:clockId:)`. |
 | `Util/RecordKeys.swift` | `deterministicEntryRkey`, `deterministicRkey`, `followRkey`/`likeRkey`/`blockRkey`/`participantRkey`, `occurrenceRkey`, `isValidCheckinId`. |
 | `Util/AtURI.swift` | `buildAtUri`, `collectionOfPublicUri`. |
 | `Util/SpaceURI.swift` | `SpaceURI` helpers + `canReference`, `namesSpace`, `inferSpace`, `spaceOf`, `opKey`. |
@@ -1282,6 +1671,16 @@ export const APP_DESCRIPTION = `${APP_TAGLINE} Your data lives in your own accou
 Tests: `Tests/TrackerKitTests/{JSONValueTests, LensRoundTripTests, CollectionsTests, ScaleTests, JSNumberTests, SHA256Tests, Base32Tests, TIDTests, RecordKeyTests, SpaceURITests, KindsTests, SpacesTests, AppInfoTests, LocalDayTests, RecordOrderTests, RecordBuilderTests, TrackerServiceTests}.swift`
 (section 6 lists the vectors). `TrackerServiceTests` uses an in-memory
 `RepoClient` fake.
+
+**00 governs paths and names.** 00 §4.1 is the canonical file list
+(`Model/RepoRecord.swift` replaces `Model/Lens/RecordRef.swift`; the JS
+helpers live in `Util/Core/`; the leak helpers in 02's
+`Store/Pure/LeakRule.swift`, C-28), 00 §4.6 the test folders, and 00 §5's
+renames apply to every name in this file (`Visibility` →
+`TrackerVisibility`, `RepoClient` → `RepoAgent`, `opKey` →
+`OutboxOp.key`, …). The `ddecb23` additions above are written in 00's
+names; the two new files go to 00 §4.1 (Update log, "For 00 and the
+README").
 
 `Package.swift`: `swift-tools-version:6.0`, `swiftLanguageModes: [.v6]`,
 platforms `.iOS("18.0")`, `.macOS("15.0")` (the app sets iOS 27 itself;
@@ -1546,6 +1945,52 @@ Snapshot JSON (store persistence) uses exactly these keys: `substrate`, `uri`,
 `cid`, `rkey`, `space`, `value`. `cid: nil` is omitted on encode; decode
 accepts null or missing.
 
+**Since `ddecb23`, in 00 §3.3's `RepoRecord`** (which replaced the two
+envelopes above; owner 01). Three additions, all additive:
+
+```swift
+// Model/RepoRecord.swift
+public extension RepoRecord {
+    var entryPart: EntryPartValue { get set }     // named lens over `value`, for collection .entryPart
+    var folderPart: FolderPartValue { get set }   // named lens over `value`, for collection .folderPart
+}
+public typealias EntryPartRef = RepoRecord
+public typealias FolderPartRef = RepoRecord
+
+/// The private part joined into one of the owner's dataset rows: the JS `row.part`
+/// (1.4; built by 08 `fieldPrivacy.joinPart`, undone by `fieldPrivacy.publicValueOf` / `unjoinRow`).
+/// Flat, not a nested `RepoRecord`: a struct cannot store an optional of itself.
+public struct JoinedPart: Sendable, Hashable, Codable {
+    public var uri: String                 // the part's space-record URI
+    public var cid: String?
+    public var rkey: String                // = the entry's rkey
+    public var space: String?              // the personal space URI (always set by the store)
+    public var value: JSONObject           // the to.atpota.tracker.entryPart record
+    public var entryFields: [JSONValue]?   // the public entry's own `fields` as stored; nil = it had no `fields` key
+    public var lens: EntryPartValue { EntryPartValue(raw: value) }
+    public var record: RepoRecord { get }  // RepoRecord(uri:rkey:cid:collection: entryPart nsid, space:value:)
+    public init(uri: String, rkey: String, cid: String? = nil, space: String?, value: JSONObject, entryFields: [JSONValue]?)
+}
+// RepoRecord gains one stored property, set only on a joined row:
+//     public var part: JoinedPart?        // JSON key "part"; omitted when nil
+// and `init(uri:rkey:cid:collection:space:value:part: JoinedPart? = nil)`.
+```
+
+- `part` rides the snapshot, as the JS snapshot keeps joined rows
+  (`persist()` writes `entriesByTracker` as held), so 00 §3.3's
+  `init(persisted:defaultCollection:did:)` reads `persisted["part"]` too
+  (an object decodes as `JoinedPart`; null, missing or a non-object is
+  nil). Decoding accepts the JS shape of 1.4 exactly: `cid` and
+  `entryFields` null or missing read as nil;
+  an encode omits a nil `cid` (as `RepoRecord.cid`) and writes a nil
+  `entryFields` as JSON `null`, because 08's `publicValueOf` must tell "the
+  entry had no `fields` key" (null) from a missing part.
+- A joined row's `value` is the merged value (public and private fields
+  together): never send it to the PDS. Every writer that puts a row back
+  starts from 08 `publicValueOf(row)` (02).
+- The `entryParts` and `folderParts` slices hold plain `RepoRecord`s with
+  `collection` = the part's NSID and `space` = the personal space URI.
+
 ### 4.5 Enums (raw values are the wire strings)
 
 ```swift
@@ -1557,7 +2002,7 @@ public enum InputMethod: String, LexEnum {
     case form                                       // dataset
     case scorecard                                  // game
 }
-public enum Visibility: String, LexEnum { case `public`, unlisted }
+public enum TrackerVisibility: String, LexEnum { case `public`, unlisted }
 public enum Engagement: String, LexEnum { case everyone, followers, following, mutuals, nobody }
 public enum GoalType: String, LexEnum { case streak, reach, range, limit }          // wire; "none" is absence
 public enum GoalChoice: String, CaseIterable, Sendable { case none, streak, reach, range, limit }   // GOAL_TYPES (UI)
@@ -1597,7 +2042,51 @@ public enum ScheduleKind: String, LexEnum { case anytime, times, random, count }
 public enum SchedulePeriod: String, LexEnum { case day, week }                                // knownValues (open)
 public enum ShareTrigger: String, LexEnum { case cadence, goal, record, streak }               // off-lexicon share.trigger
 public enum TrackerDestination: String, CaseIterable, Sendable { case `public`, personal, group }
+
+// Since ddecb23 (Phase 8). Every one is a lexicon knownValues list (open): unknown strings stay in raw.
+public enum MeasureDimension: String, LexEnum {               // number.dimension, dataset/challenge #field.dimension,
+    case distance, elevation, length, mass, volume, temperature, speed   // #rollup.dimension, #template.dimension
+}                                                              // not "Dimension" (Foundation)
+public enum UnitSystem: String, LexEnum { case metric, imperial }                   // preferences.units
+public enum FieldVisibility: String, LexEnum { case `public`, unlisted, `private` }  // dataset #field.visibility
+public enum RouteVisibility: String, LexEnum { case `public`, `private` }           // #routeSettings.visibility
+public enum FormEntryMode: String, LexEnum { case generic, workout }                // dataset entryMode, #template.entryMode
+public enum SportID: String, LexEnum { case run, ride, swim, walk, hike, row }      // dataset sport, #template.sport (not "Sport": 09's model)
+public enum MetricBasis: String, LexEnum { case value, field, rollup, count, ratio }        // #metric.basis
+public enum MetricAggregation: String, LexEnum { case sum, mean, max, min, latest, count } // #metric.aggregation
+public enum MetricPeriod: String, LexEnum { case day, week, month, year, all }             // #metric.period (not "Period": 22)
+/// unitOverride's knownValues (number, dataset and challenge #field), in order; 07's UNITS keys.
+/// Case names are 07's (C-new-07-2); ° is U+00B0. The lenses still type `unitOverride` as `String?`
+/// (an unknown pin must survive; read it typed with `MeasureUnit(rawValue:)`). Not "Unit" (Foundation).
+public enum MeasureUnit: String, LexEnum {
+    case km, m, cm, mm, mi, yd, ft
+    case inch = "in"
+    case kg, g, lb, oz, ml
+    case litre = "L"
+    case flOz = "fl oz"
+    case celsius = "°C", fahrenheit = "°F"
+    case kmh = "km/h", mph
+}
+// MeasureDimension, UnitSystem and MeasureUnit are declared here once, cases and raw values only;
+// 07 adds their members (words, label, base, scale, pickerOrder, factor, ...) in extensions in
+// Util/Measure/Units.swift, never a second declaration (07's C-new-07-2).
 ```
+
+The order of each new enum's `allCases` is its lexicon's `knownValues`
+order (6.14 asserts it). Three wire facts the typed getters hide, so keep the
+raw getters of 4.6 and 4.7 beside them:
+
+- `entryMode` is one key with two lists: a game's closed `enum`
+  [generic, cricket] (`GameEntryMode`) and a dataset's `knownValues`
+  [generic, workout] (`FormEntryMode`). A tracker lens reads it through the
+  getter of its substrate (4.7); never decode one substrate's key with the
+  other's enum.
+- An absent `visibility` on a `#field` is public, and so is an unknown
+  string (08 `fieldPrivacy.ownFieldVisibility`); an absent `routes` is off.
+  Neither is ever written as a default (3.8).
+- `TrackerVisibility` stays two cases. "A private space" is a destination
+  (`TrackerDestination`), not a visibility value, and `FieldVisibility.private`
+  is a column's, never a tracker's or an entry's.
 
 Closed enums are safe here because unknown wire values are never lost (they
 stay in `raw`); the typed getter just returns nil for them, which matches how
@@ -1646,12 +2135,41 @@ struct ConnectionConfig {
     // read defaults: metric .count, dateField "createdAt"
 }
 struct ConnectionFilter { path: String?; op: ConnectionFilterOp?; equals: String? }   // op default .eq
-struct FieldDef {       // #field
+struct FieldDef {       // #field (dataset fields, game roundFields, challenge #template.fields: one lens, 2.2)
     key: String?; label: String?; type: FieldType?; unit: String?; scale: Int?
+    dimension: MeasureDimension?; unitOverride: String?          // ddecb23: dataset and challenge copies
     min: Int?; max: Int?; labels: [String]?; vocabulary: [String]?; required: Bool?
+    visibility: FieldVisibility?                                 // ddecb23: dataset copy only
+    var dimensionRaw: String? { read("dimension") }
+    var visibilityRaw: String? { read("visibility") }
     var effectiveType: FieldType { type ?? .number }           // JS `f.type || 'number'`
+    var ownVisibility: FieldVisibility { visibility ?? .public } // 08 fieldPrivacy.ownFieldVisibility: absent or unknown = public
 }
-struct RollupDef { key: String?; label: String?; expr: String?; unit: String?; scale: Int? }
+struct RollupDef {      // #rollup
+    key: String?; label: String?; expr: String?; unit: String?; scale: Int?
+    dimension: MeasureDimension?                                 // ddecb23: dataset and challenge copies
+}
+struct MetricDef {      // #metric (number, time, dataset; byte-identical), Model/Defs/Metric.swift
+    key: String?; label: String?
+    basis: MetricBasis?; field: String?; over: String?; choice: String?
+    aggregation: MetricAggregation?; period: MetricPeriod?
+    goal: Goal?             // a #goal; the app writes only type "reach", targetValue, direction (2.2)
+    var basisRaw: String? { read("basis") }
+    var aggregationRaw: String? { read("aggregation") }
+    var periodRaw: String? { read("period") }
+    // no read defaults here: what a missing or unknown basis, aggregation or period means is 07's
+    // (07 trackerMetrics.js: such a metric is broken, computes nothing, and a save keeps it)
+}
+struct RouteSettings {  // #routeSettings (dataset `routes`), Model/Defs/TrackerDefs.swift
+    visibility: RouteVisibility?
+    var visibilityRaw: String? { read("visibility") }
+    // the app writes exactly { visibility }; an absent `routes` key is off (09 workout.cleanRoutes)
+}
+struct RouteValue {     // #route (entry `route`, entryPart `route`), Model/Defs/EntryDefs.swift
+    polyline: String?       // Google encoded polyline, precision 5 (09 route.js decodes it)
+    trimmed: Int?           // metres cut from each end; 500 on a public route, absent on a private one
+    // not "Route": 23's navigation enum. 09 route.isRouteShape decides what a writer accepts.
+}
 struct ScoringRule { key: String?; aggregation: ScoringAggregation?; direction: ScoringDirection? }  // defaults .sum / .high
 struct Milestone {      // #milestone
     id: String?; title: String?; done: Bool?; trackerUri: String?; weight: Int?
@@ -1688,7 +2206,7 @@ public struct TrackerValue: LexiconObject {      // number, time, list, dataset,
     public var source: TrackerSource?      { get { read("source") }       set { write("source", newValue) } }
     public var share: ShareConfig?         { get { read("share") }        set { write("share", newValue) } }
     public var engagement: Engagement?     { get { read("engagement") }   set { write("engagement", newValue) } }
-    public var visibility: Visibility?     { get { read("visibility") }   set { write("visibility", newValue) } }
+    public var visibility: TrackerVisibility? { get { read("visibility") } set { write("visibility", newValue) } }
     public var archivedAt: String?         { get { read("archivedAt") }   set { write("archivedAt", newValue) } }
     public var createdAt: String?          { get { read("createdAt") }    set { write("createdAt", newValue) } }
     public var updatedAt: String?          { get { read("updatedAt") }    set { write("updatedAt", newValue) } }
@@ -1700,6 +2218,11 @@ public struct TrackerValue: LexiconObject {      // number, time, list, dataset,
     public var presets: [Preset]?          { get { read("presets") }      set { write("presets", newValue) } }
     public var entryConfig: EntryConfig?   { get { read("entry") }        set { write("entry", newValue) } }
     public var connection: ConnectionConfig? { get { read("connection") } set { write("connection", newValue) } }
+    public var dimension: MeasureDimension? { get { read("dimension") } set { write("dimension", newValue) } }   // ddecb23
+    public var dimensionRaw: String?       { read("dimension") }
+    public var unitOverride: String?       { get { read("unitOverride") } set { write("unitOverride", newValue) } }  // ddecb23; display only, owner's pin
+    // number, time, dataset (ddecb23)
+    public var metrics: [MetricDef]?       { get { read("metrics") }      set { write("metrics", newValue) } }      // at most 8
     // time
     public var categories: [String]?       { get { read("categories") }   set { write("categories", newValue) } }
     // list
@@ -1707,6 +2230,13 @@ public struct TrackerValue: LexiconObject {      // number, time, list, dataset,
     // dataset (rollups also game)
     public var fields: [FieldDef]?         { get { read("fields") }       set { write("fields", newValue) } }
     public var rollups: [RollupDef]?       { get { read("rollups") }      set { write("rollups", newValue) } }
+    // dataset only (ddecb23). `entryMode` is one key with two lists: formEntryMode is the dataset's
+    // reading of it, entryMode (below) the game's. Both read and write the same raw key.
+    public var formEntryMode: FormEntryMode? { get { read("entryMode") } set { write("entryMode", newValue) } }
+    public var entryModeRaw: String?       { read("entryMode") }
+    public var sport: SportID?             { get { read("sport") }        set { write("sport", newValue) } }
+    public var sportRaw: String?           { read("sport") }
+    public var routes: RouteSettings?      { get { read("routes") }       set { write("routes", newValue) } }
     // game
     public var format: GameFormat?         { get { read("format") }       set { write("format", newValue) } }
     public var entryMode: GameEntryMode?   { get { read("entryMode") }    set { write("entryMode", newValue) } }
@@ -1719,11 +2249,13 @@ public struct TrackerValue: LexiconObject {      // number, time, list, dataset,
     public var targetDate: String?         { get { read("targetDate") }   set { write("targetDate", newValue) } }
 
     // read-side defaults (never written)
-    public var effectiveVisibility: Visibility { visibility ?? .unlisted }
+    public var effectiveVisibility: TrackerVisibility { visibility ?? .unlisted }
     public var effectiveEngagement: Engagement { engagement ?? .everyone }
     public var effectiveScale: Int { Scale.clamp(raw["scale"]) }
     public var effectiveFormat: GameFormat { format ?? .versus }
-    public var effectiveEntryMode: GameEntryMode { entryMode ?? .generic }
+    public var effectiveEntryMode: GameEntryMode { entryMode ?? .generic }                // a game's
+    public var effectiveFormEntryMode: FormEntryMode { formEntryMode ?? .generic }        // a dataset's; unknown reads generic
+    // "is this a workout" is 09's (`workout.isWorkout` reads the row's substrate as well), never a lens property
     public var effectiveResultMode: GameResultMode { resultMode ?? (format == .solo ? .none : .derived) }
     public var isArchived: Bool { jsTruthy(raw["archivedAt"]) }
     public func effectiveInputMethod(_ s: Substrate) -> InputMethod? { inputMethod ?? s.lexiconDefaultInputMethod }
@@ -1744,10 +2276,11 @@ writers may consult it, readers never filter by it.
 public extension Kinds {
     /// Keys each tracker lexicon declares (plus `$type`). Informational / for tests; never used to strip.
     static let allowedKeys: [Substrate: Set<String>] = [
-      .number:  shared.union(["inputMethod", "unit", "scale", "rating", "presets", "entry", "reminders", "goal", "connection"]),
-      .time:    shared.union(["inputMethod", "categories", "goal", "reminders", "share"]),
+      .number:  shared.union(["inputMethod", "unit", "scale", "dimension", "unitOverride", "rating", "presets", "entry",
+                              "reminders", "goal", "metrics", "connection"]),
+      .time:    shared.union(["inputMethod", "categories", "goal", "metrics", "reminders", "share"]),
       .list:    shared.union(["inputMethod", "vocabulary", "goal"]),
-      .dataset: shared.union(["inputMethod", "fields", "rollups", "goal"]),
+      .dataset: shared.union(["inputMethod", "entryMode", "sport", "routes", "fields", "rollups", "goal", "metrics"]),
       .game:    shared.union(["inputMethod", "format", "entryMode", "roundFields", "scoring", "resultMode", "rollups", "goal", "reminders", "share"]),
       .project: shared.union(["milestones", "startDate", "targetDate", "share"]),
     ]
@@ -1761,40 +2294,65 @@ public struct EntryValue: LexiconRecord {        // collection .entry
     tracker: String?; trackerKind: Substrate?; date: String?; value: Int?
     choice: String?; startedAt: String?; endedAt: String?
     fields: [FieldValue]?; rounds: [GameRound]?; opponent: String?; result: GameResult?
+    route: RouteValue?                                          // ddecb23: an imported workout's public route
     title: String?; note: String?; images: [EntryImage]?
-    visibility: Visibility?; auto: Bool?; backfill: Bool?; createdAt: String?
+    visibility: TrackerVisibility?; auto: Bool?; backfill: Bool?; createdAt: String?
     var hasValueKey: Bool { raw["value"] != nil }
+    var hasFieldsKey: Bool { raw["fields"] != nil }            // a store-written row always has it, `[]` when every value is private
     var substrateOrNumber: Substrate { trackerKind ?? .number }      // utils/feedItem.js fallback
-    var effectiveVisibility: Visibility { visibility ?? .unlisted }
+    var effectiveVisibility: TrackerVisibility { visibility ?? .unlisted }
 }
-public struct FolderValue: LexiconRecord {       // .folder
+public struct FolderValue: LexiconRecord {       // .folder (an area in the UI, D-27; members: public URIs only, 3.4)
     name: String (""); descriptionText: String? ("description"); members: [String]?
-    color: String?; icon: String?; visibility: Visibility?; archivedAt: String?; createdAt: String?; updatedAt: String?
+    color: String?; icon: String?; visibility: TrackerVisibility?; archivedAt: String?; createdAt: String?; updatedAt: String?
+}
+// Model/Records/PartRecords.swift (ddecb23). Both live only in the personal space (TrackerCollection.isSpaceOnly);
+// each names its public record, never the reverse (3.4). Writers: 08's partFor / folderPartFor through 02.
+public struct EntryPartValue: LexiconRecord {    // .entryPart, rkey = its entry's rkey
+    entry: String?                  // the public entry's at:// URI
+    tracker: String?                // the public tracker's at:// URI
+    fields: [FieldValue]?           // the row's private values; `[]` when the part holds only a route
+    route: RouteValue?              // a workout's private route, whole (no `trimmed`)
+    createdAt: String?; updatedAt: String?
+}
+public struct FolderPartValue: LexiconRecord {   // .folderPart, rkey = its folder's rkey
+    folder: String?                 // the public folder's at:// URI
+    members: [String]?              // the area's WHOLE ordered member list, public and personal-space URIs
+    createdAt: String?; updatedAt: String?
 }
 public struct ChallengeValue: LexiconRecord {    // .challenge
     name: String (""); descriptionText: String?; substrate: Substrate?; goal: Goal?; template: ChallengeTemplate?
-    startDate: String?; endDate: String?; allowlist: [String]?; icon: String?; visibility: Visibility?
+    startDate: String?; endDate: String?; allowlist: [String]?; icon: String?; visibility: TrackerVisibility?
     createdAt: String?; updatedAt: String?
-    var effectiveVisibility: Visibility { visibility ?? .public }
+    var effectiveVisibility: TrackerVisibility { visibility ?? .public }
 }
 public struct ChallengeTemplate: LexiconObject { // #template (+ off-lexicon icon)
-    inputMethod: InputMethod?; unit: String?; scale: Int?; rating: RatingDef?; vocabulary: [String]?
+    inputMethod: InputMethod?
+    entryMode: FormEntryMode?; sport: SportID?            // ddecb23: a workout's template only (never a game's mode)
+    unit: String?; scale: Int?; dimension: MeasureDimension?   // ddecb23: dimension
+    rating: RatingDef?; vocabulary: [String]?
     categories: [String]?; fields: [FieldDef]?; rollups: [RollupDef]?; milestones: [Milestone]?; icon: String?
-    static let templateKeys = ["inputMethod","unit","scale","rating","vocabulary","categories","fields","rollups","milestones"]
+    var entryModeRaw: String? { read("entryMode") }
+    var sportRaw: String? { read("sport") }
+    var effectiveEntryMode: FormEntryMode { entryMode ?? .generic }
+    /// challenge.js TEMPLATE_KEYS (ddecb23), in order. A workout's template also carries entryMode
+    /// and sport right after inputMethod (06 `challenge.pickTemplate`); icon is added, first, only by
+    /// 06 `challenge.buildTemplate` when the template is lifted off a tracker that has one.
+    static let templateKeys = ["inputMethod","unit","scale","dimension","rating","vocabulary","categories","fields","rollups","milestones"]
 }
 public struct ChallengeParticipantValue: LexiconRecord {   // .challengeParticipant
     challenge: String?; tracker: String?; trackerKind: Substrate?; joinedVia: JoinedVia?; displayName: String?; createdAt: String?
 }
 public struct CommentValue: LexiconRecord {      // .comment
-    subject: String?; subjectDid: String?; subjectCollection: String?; text: String (""); visibility: Visibility?; createdAt: String?
-    var effectiveVisibility: Visibility { visibility ?? .public }
+    subject: String?; subjectDid: String?; subjectCollection: String?; text: String (""); visibility: TrackerVisibility?; createdAt: String?
+    var effectiveVisibility: TrackerVisibility { visibility ?? .public }
 }
 public struct FollowValue: LexiconRecord { subject: String?; createdAt: String? }     // .follow  (subject = DID)
 public struct BlockValue: LexiconRecord  { subject: String?; createdAt: String? }     // .block   (subject = DID)
 public struct LikeValue: LexiconRecord   { subject: String?; subjectDid: String?; subjectCollection: String?; createdAt: String? }  // .like (subject = AT-URI)
 public struct DashboardValue: LexiconRecord {    // .dashboard
     title: String (""); descriptionText: String?; widgets: [String]?; color: String?; icon: String?
-    visibility: Visibility?; archivedAt: String?; createdAt: String?; updatedAt: String?
+    visibility: TrackerVisibility?; archivedAt: String?; createdAt: String?; updatedAt: String?
 }
 public struct DashboardWidgetValue: LexiconRecord {   // .dashboardWidget
     dashboard: String?; tracker: String?; type: WidgetType?; title: String?; config: WidgetConfig?; createdAt: String?; updatedAt: String?
@@ -1804,13 +2362,15 @@ public struct WidgetConfig: LexiconObject {
     showGoal: Bool?; color: String?; basis: WidgetSourceBasis?; fieldKey: String?
 }
 public struct PreferencesValue: LexiconRecord {  // .preferences, rkey self
-    hand: Hand?; theme: ThemePreference?; scheme: PaletteScheme?; uiStyle: UIStyle?
+    hand: Hand?; theme: ThemePreference?; units: UnitSystem?; scheme: PaletteScheme?; uiStyle: UIStyle?   // units: ddecb23
     quickLog: QuickLogLayout?; navOrder: [NavTab]?; onboardedAt: String?
-    defaultEngagement: Engagement?; defaultVisibility: Visibility?; showStreak: Bool?; haptics: Bool?
+    defaultEngagement: Engagement?; defaultVisibility: TrackerVisibility?; showStreak: Bool?; haptics: Bool?
     autoShareEnabled: Bool?                     // off-lexicon
     createdAt: String?; updatedAt: String?
     // read defaults: .right, .system, .sky, .default, .everyone, .unlisted, false, true;
     // autoShareEnabled: true unless exactly false (JS `!== false`). See 2.7 for the exact JS reads.
+    // units: no default here; absent (or unknown) means the device's region: 07 `units.systemFromPreference` (05 `youSettings.unitsOf`).
+    var unitsRaw: String? { read("units") }
 }
 public struct QuickLogLayout: LexiconObject { items: [QuickLogItem]?; removed: [String]? }
 public enum QuickLogItem: JSONConvertible, Hashable, Sendable {
@@ -1855,8 +2415,12 @@ public struct CheckinOccurrenceValue: LexiconRecord {   // .checkin
 ```swift
 public let trackerNS = "to.atpota.tracker"   // the one place to rename
 
-public enum TrackerCollection: String, CaseIterable, Sendable {   // order = TRACKER_COLLECTIONS key order
-    case number, time, list, dataset, game, project, entry, folder, challenge, challengeParticipant
+public enum TrackerCollection: String, CaseIterable, Sendable {   // order = TRACKER_COLLECTIONS key order (25 at ddecb23)
+    case number, time, list, dataset, game, project, entry
+    case entryPart      // ddecb23: a form row's private part, personal space only
+    case folder
+    case folderPart     // ddecb23: an area's private part, personal space only
+    case challenge, challengeParticipant
     case comment, follow, like, block, dashboard
     case dashboardWidget = "dashboard.widget"
     case preferences, progress, referral, profile, timer
@@ -1865,6 +2429,9 @@ public enum TrackerCollection: String, CaseIterable, Sendable {   // order = TRA
     public var nsid: String { "\(trackerNS).\(rawValue)" }
     public init?(nsid: String)                // strips "\(trackerNS)." then init(rawValue:)
     public var isSingleton: Bool { [.preferences, .progress, .referral, .profile, .timer, .checkins].contains(self) }
+    /// Written only into the personal space, never to the public repo; never a `repo:` OAuth scope
+    /// (backend/lib/scopes.js SPACE_ONLY_COLLECTIONS). Parts are keyed by their record's rkey, not "self".
+    public var isSpaceOnly: Bool { self == .entryPart || self == .folderPart }
     public var substrate: Substrate? { Substrate(rawValue: rawValue) }   // the six tracker collections
 }
 
@@ -1928,7 +2495,8 @@ public enum SpaceType: String, CaseIterable, Sendable {
     public var displayName: String { self == .personal ? "Private tracking" : "Tracker group" }
     public var collections: [TrackerCollection] {
         switch self {
-        case .personal: [.number, .time, .list, .dataset, .game, .project, .entry, .folder]
+        case .personal: [.number, .time, .list, .dataset, .game, .project, .entry, .folder,
+                         .entryPart, .folderPart]          // ddecb23: the two parts, personal only
         case .group: [.challenge, .challengeParticipant, .number, .time, .list, .dataset, .game, .project, .entry, .folder, .comment]
         }
     }
@@ -2103,7 +2671,27 @@ public enum TID {
         for i in stride(from: 12, through: 0, by: -1) { chars[i] = sortable[Int(n & 31)]; n >>= 5 }
         return String(decoding: chars, as: UTF8.self)
     }
+
+    /// tid.js#tidFrom (ddecb23): a TID from its two parts, pure. nil unless
+    /// 0 <= micros <= 9_007_199_254_740_991 (Number.MAX_SAFE_INTEGER). The clock id keeps its
+    /// low 10 bits, two's complement (JS `(Number(clockId) || 0) & 0x3ff`): -1 → 1023, 1024 → 0,
+    /// 4_294_967_301 → 5. Caller: 09 `route.importRkey` (an imported workout's rkey).
+    public static func from(micros: Int, clockId: Int = 0) -> String? {
+        guard micros >= 0, micros <= 9_007_199_254_740_991 else { return nil }
+        return encode(micros: UInt64(micros), clockId: UInt16(clockId & 0x3ff))
+    }
+    /// The same for a JS number read off JSON: nil unless finite, integral and in range
+    /// (`Number.isSafeInteger`); -0 reads as 0. A non-integral clock id truncates toward zero
+    /// first (JS ToInt32), a non-finite one is 0.
+    public static func from(micros: Double, clockId: Double = 0) -> String? {
+        guard micros.isFinite, micros == micros.rounded(.towardZero),
+              micros >= 0, micros <= 9_007_199_254_740_991 else { return nil }
+        let c = clockId.isFinite ? Int(clockId.truncatingRemainder(dividingBy: 4_294_967_296)) : 0
+        return from(micros: Int(micros), clockId: c)
+    }
 }
+/// The free-function spelling of tid.js, for ports that read side by side with the JS.
+public func tidFrom(micros: Int, clockId: Int = 0) -> String? { TID.from(micros: micros, clockId: clockId) }
 import Synchronization
 /// Process-wide monotonic generator (tid.js module state: _lastMicros, _clockId).
 public final class TIDGenerator: Sendable {
@@ -2112,6 +2700,8 @@ public final class TIDGenerator: Sendable {
     private let last = Mutex<UInt64>(0)
     public init(clockId: UInt16 = .random(in: 0..<1024))
     /// micros = floor(now in ms) * 1000; bumped to last + 1 when not strictly greater.
+    /// Since ddecb23 the JS builds it with tidFrom(micros, _clockId); the output is unchanged,
+    /// so `next` may call `TID.from(micros:clockId:)!` (micros is always in range) or keep `encode`.
     public func next(now: Date = Date()) -> String
 }
 public func generateTid() -> String { TIDGenerator.shared.next() }
@@ -2193,15 +2783,15 @@ public enum RecordBuilders {
     /// svc updateTracker: { ...existing, ...fields, $type, updatedAt: now } (shallow).
     public static func updatedTracker(_ existing: TrackerValue, _ substrate: Substrate, fields: RecordPatch, now: String) -> TrackerValue
     /// svc logNumber record: $type, tracker, trackerKind "number", date, value, visibility, createdAt (+ note if non-empty).
-    public static func numberEntry(trackerUri: String, date: String, value: Int, note: String?, visibility: Visibility = .unlisted, now: String) -> EntryValue
+    public static func numberEntry(trackerUri: String, date: String, value: Int, note: String?, visibility: TrackerVisibility = .unlisted, now: String) -> EntryValue
     public struct AppendEntryInput: Sendable {
         public var trackerUri: String, substrate: Substrate, date: String
         public var note: String?, title: String?, choice: String?
         public var fields: [FieldValue]?, images: [EntryImage]?
-        public var visibility: Visibility = .unlisted
+        public var visibility: TrackerVisibility = .unlisted
         public init(trackerUri: String, substrate: Substrate, date: String, note: String? = nil, title: String? = nil,
                     choice: String? = nil, fields: [FieldValue]? = nil, images: [EntryImage]? = nil,
-                    visibility: Visibility = .unlisted)   // explicit: a public struct's memberwise init is internal
+                    visibility: TrackerVisibility = .unlisted)   // explicit: a public struct's memberwise init is internal
     }
     /// svc appendEntry: value 1 iff list; title/note/choice iff non-empty; fields/images iff non-empty.
     public static func appendedEntry(_ input: AppendEntryInput, now: String) -> EntryValue
@@ -2263,7 +2853,7 @@ public struct TrackerService: Sendable {
     public func loadBskyProfileRecord(did: String) async -> JSONObject?           // never throws
     public func updateTracker(did: String, substrate: Substrate, rkey: String, fields: RecordPatch) async throws -> TrackerRef
     public func deleteTracker(did: String, substrate: Substrate, rkey: String) async throws
-    public func logNumber(did: String, trackerUri: String, date: String, value: Int, note: String?, visibility: Visibility = .unlisted) async throws -> EntryRef
+    public func logNumber(did: String, trackerUri: String, date: String, value: Int, note: String?, visibility: TrackerVisibility = .unlisted) async throws -> EntryRef
     public func appendEntry(did: String, _ input: RecordBuilders.AppendEntryInput) async throws -> EntryRef
     public func loadEntries(did: String, trackerUri: String) async throws -> [EntryRef]
     public func loadEntriesByTracker(did: String) async throws -> [String: [EntryRef]]
@@ -2363,6 +2953,18 @@ public enum AppInfo: Sendable {
 Steps 1-4 are the gate: nothing else in TrackerKit can be written before the
 lens infrastructure exists. Steps 6, 7, 8, 9 are independent of each other.
 
+The `ddecb23` additions land in the same steps (00 §4.1's names; step 5 is
+00 §3.3's `RepoRecord`): step 3 gains the two part collections, `isSpaceOnly`
+and the ten enums of 4.5 (`MeasureUnit` among them); step 4 gains
+`Defs/Metric.swift` (`MetricDef`), `RouteSettings` in `TrackerDefs.swift`,
+`RouteValue` in `EntryDefs.swift`, the new keys on `FieldDef`, `RollupDef`,
+`TrackerValue`, `EntryValue`, `ChallengeTemplate` and `PreferencesValue`, and
+`Records/PartRecords.swift` (`EntryPartValue`, `FolderPartValue`); step 5 gains the
+`entryPart` and `folderPart` lenses and `JoinedPart` (4.4); step 7 gains
+`TID.from` (it needs nothing new); step 8's personal space lists the parts.
+None of it waits on 07, 08 or 09: those specs read these lenses, never the
+other way round.
+
 Downstream specs that consume this one: the store (offline outbox, snapshot,
 `load()`), the goal engine (`Goal`, `Cadence`, `EntryValue`), analytics
 (`FieldDef`, `RollupDef`, `FieldValue`, `GameRound`), connections
@@ -2455,6 +3057,63 @@ called again with the same `now` → `3mycljfew232b` (micros + 1); then with
 backwards never makes a smaller TID).
 `generateTid()` always matches `^[2-7a-z]{13}$`; 1000 consecutive calls are
 strictly increasing as strings.
+
+`TID.from(micros:clockId:)` (tid.js#tidFrom at `ddecb23`; every row from a
+node run of the file, `TZ=Europe/London`, scratch `tid.mjs`):
+
+| micros | clockId | tid |
+|---|---|---|
+| 0 | 0 | `2222222222222` |
+| 1 | 0 | `2222222222322` |
+| 0 | 1 | `2222222222223` |
+| 0 | 1023 | `22222222222zz` |
+| 0 | 1024 | `2222222222222` (low 10 bits) |
+| 0 | 1025 | `2222222222223` |
+| 0 | -1 | `22222222222zz` (two's complement: 1023) |
+| 0 | -1024 | `2222222222222` |
+| 0 | -1025 | `22222222222zz` |
+| 0 | 4294967301 | `2222222222227` (5) |
+| 1700000000000000 | 0 | `3ke6kg3wk2222` |
+| 1760000000000000 | 512 | `3m2qrrgw222k2` |
+| 1792497600000000 | 7 | `3mycljfew222b` |
+| 1792497600000001 | 7 | `3mycljfew232b` |
+| 1797233400000000 (2026-12-14T07:30:00.000Z) | 0 | `3n4mg3a7fk222` |
+| 1797233400000000 | 777 | `3n4mg3a7fk2sd` |
+| 1000000000000000 | 3 | `2whjumgh22225` |
+| 9007199254740991 (2^53 − 1) | 1023 | `bzzzzzzzzzzzz` |
+| 9007199254740991 | 0 | `bzzzzzzzzzz22` |
+| 9007199254740992 (2^53) | 0 | nil |
+| -1 | 0 | nil |
+
+The `Double` overload (a number read off JSON), same file: micros `-0.0` →
+`2222222222222`; micros `1.5`, `.nan`, `.infinity` → nil; clockId `1.7` →
+`2222222222223`; `2.9` → `2222222222224`; `-1.5` → `22222222222zz`; `-0.5`,
+`1e20`, `.infinity`, `-.infinity`, `.nan` → `2222222222222` (scratch
+`tid2.mjs` for the last row's fractional and huge values). The JS also
+coerces strings (`"5"` → clock 5) and returns nil for a string micros; Swift
+has no such input, so there is no row for it.
+
+For every non-nil row, `TID.from(micros: m, clockId: c) == TID.encode(micros: UInt64(m), clockId: UInt16(c & 0x3ff))`,
+and `TIDGenerator(clockId: 7).next(now:)` equals `TID.from(micros: ms * 1000, clockId: 7)`
+for a fresh generator. Ordering: `TID.from(micros: 1792497600000000, clockId: 1023)`
+= `3mycljfew22zz` sorts before `TID.from(micros: 1792497600000001, clockId: 0)`
+= `3mycljfew2322` (micros first, then the clock). The first character of any
+non-nil result is one of `234567ab`.
+
+Its one caller outside `tid.js`, 09 `route.importRkey(sourceId, startedAt)` =
+`tidFrom(Math.trunc(startedAtMs) * 1000, hash32(sourceId) & 0x3ff)` (`startedAt` a
+Date, epoch ms or an ISO string, read as `startedAtMs`; FNV-1a 32-bit over the
+UTF-16 code units), cross-checked here so 09's vectors and
+these agree (node, scratch `imp.mjs`; the hash and the null rules are 09's):
+
+| sourceId | startedAtMs | hash32 | clock | rkey |
+|---|---|---|---|---|
+| `gpx:run-morning.gpx:2026-10-20T07:00:00Z` | 1792479600000 (2026-10-20T07:00:00Z) | 122858431 | 959 | `3myc2qxaj22xz` |
+| `fit:123456789` | 1792479600000 | 3087981409 | 865 | `3myc2qxaj22v3` |
+| `x` | 1792479600000 | 4245442695 | 135 | `3myc2qxaj226b` |
+
+`TID.from(micros: 1792479600000000, clockId: 0)` = `3myc2qxaj2222`; with
+clock 959, 865 and 135 it gives the three rkeys above.
 
 ### 6.4 Scale (`ScaleTests`)
 
@@ -2588,6 +3247,32 @@ nil (stops at the first field that names a space).
 `opKey`: (did:plc:me, to.atpota.tracker.entry, r1) → `did:plc:me::to.atpota.tracker.entry::r1`;
 with space S → `did:plc:me::S::to.atpota.tracker.entry::r1`.
 
+**The private parts (`ddecb23`).** Node over `spaceUri.js` and the store's
+`namesSpace`, `canReference` and `inferSpace` copied out of `trackerStore.js`
+at HEAD (scratch `leak.mjs`). P = `at://did:plc:me/space/to.atpota.tracker.personal/self`,
+G = `at://did:plc:me/space/to.atpota.tracker.group/3kgrp`. The `SpaceURI`
+rows belong to `SpaceURITests`; the leak rows to 02's `LeakRuleTests` (the
+helpers moved to `Store/Pure/LeakRule.swift`, C-28), listed here because they
+pin the model's direction rule (3.4).
+
+- `buildRecord(P, did:plc:me, to.atpota.tracker.entryPart, 3kabc)` →
+  `at://did:plc:me/space/to.atpota.tracker.personal/self/did:plc:me/to.atpota.tracker.entryPart/3kabc`;
+  `rkeyOf` of it → `3kabc`.
+- `parse` of `buildRecord(P, did:plc:me, to.atpota.tracker.folderPart, 3kfol)` →
+  (did:plc:me, to.atpota.tracker.personal, self, P, did:plc:me,
+  to.atpota.tracker.folderPart, 3kfol).
+- `inferSpace(to.atpota.tracker.entryPart, {entry: <public entry>, tracker: <public dataset>, fields: []})`
+  → nil (a part's destination is never inferred: the store names it, 3.4);
+  with `tracker` a personal-space tracker → P; with `tracker` a tracker in G
+  → nil (G does not declare `entryPart`).
+- `inferSpace(to.atpota.tracker.folderPart, {folder: <public folder>, members: [<public>, <personal-space tracker>]})`
+  → nil (`members` is not a parent field); with `{tracker: <personal-space tracker>}` → P.
+- `namesSpace` of that folderPart value → true (so a `folderPart` must only
+  ever go to P); of `{entry: <public entry>, tracker: <public dataset>, fields: [{key: "hr", value: 150}]}` → false.
+- `canReference(P, <public entry>)` → true (a part may name its public
+  entry); `canReference(nil, <personal-space tracker>)` → false (a public
+  folder may not name it); `canReference(P, <personal-space tracker>)` → true.
+
 ### 6.8 Kinds (`KindsTests`)
 
 Predicates per substrate (`usesDayRkey`, `usesTidRkey`, `isConnectable`,
@@ -2615,11 +3300,23 @@ timer) `[none]`; (time, clock) `[none, streak, reach, limit]`; (list, choice)
 `Kinds.inputMethods[.number]` = `[toggle, counter, value, rating]`;
 `Kinds.substrateMeta[.game]?.label` = `Games`;
 `Kinds.inputMethodMeta[.rating]?.blurb` = `1–5 / mood` (U+2013).
-`TrackerCollection.allCases.map(\.nsid)` equals the 23 values of 3.1 in that
-order; `TrackerCollection.dashboardWidget.nsid` = `to.atpota.tracker.dashboard.widget`;
+`TrackerCollection.allCases.map(\.nsid)` equals the 25 values of 3.1 in that
+order (`ddecb23`; `entryPart` after `entry`, `folderPart` after `folder`);
+`TrackerCollection.dashboardWidget.nsid` = `to.atpota.tracker.dashboard.widget`;
 `TrackerCollection(nsid: "to.atpota.tracker.checkin")` = `.checkin` and
 `(nsid: "to.atpota.tracker.checkins")` = `.checkins`;
+`TrackerCollection(nsid: "to.atpota.tracker.entryPart")` = `.entryPart` and
+`(nsid: "to.atpota.tracker.folderPart")` = `.folderPart`;
 `Substrate.allCases.map(\.collection.nsid)` = the six tracker NSIDs in order.
+`allCases.filter(\.isSpaceOnly)` = `[.entryPart, .folderPart]`; neither is a
+singleton nor has a substrate. `allCases.filter { !$0.isSpaceOnly }.map(\.nsid).sorted()`
+(code-unit order) equals `backend/lib/scopes.js` `APP_COLLECTIONS`, 23 NSIDs,
+and the two space-only cases equal its `SPACE_ONLY_COLLECTIONS` (node over
+`git show HEAD:backend/lib/scopes.js`, scratch `appcol.mjs`): `to.atpota.tracker.block`, `…challenge`,
+`…challengeParticipant`, `…checkin`, `…checkins`, `…comment`, `…dashboard`,
+`…dashboard.widget`, `…dataset`, `…entry`, `…folder`, `…follow`, `…game`,
+`…like`, `…list`, `…number`, `…preferences`, `…profile`, `…progress`,
+`…project`, `…referral`, `…time`, `…timer`.
 
 ### 6.9 Spaces constants (`SpacesTests`)
 
@@ -2627,12 +3324,16 @@ order; `TrackerCollection.dashboardWidget.nsid` = `to.atpota.tracker.dashboard.w
 `.managingApp("did:web:x")` → `App-decided`; `{}` → `Unknown`; nil → `Unknown`;
 `{"$type":"x#publicPolicyX"}` → `Unknown`.
 `spaceAcceptsCollection`: (personal, comment) F; (group, comment) T; (personal,
-entry) T; ("nope", entry) F; (personal, timer) F.
+entry) T; ("nope", entry) F; (personal, timer) F; since `ddecb23` (node,
+scratch `reg.mjs`): (personal, entryPart) T; (personal, folderPart) T; (group,
+entryPart) F; (group, folderPart) F; (personal, challenge) F; ("nope",
+entryPart) F. `SpaceType.personal.collections.count` = 10, `.group` = 11.
 `SpaceType.personal.collections` / `.group.collections` equal the lexicon
 `collections` arrays byte for byte (if the lexicon JSON is bundled as a test
 resource, assert against it directly). `SpaceCopy.notEncrypted` equals the
 3.15 string exactly: 143 UTF-16 units, 145 UTF-8 bytes, one U+2019 and no
-U+2014 (computed with node from `src/constants/spaces.js` at `71efad6`).
+U+2014 (computed with node from `src/constants/spaces.js` at `71efad6`, and
+again at `ddecb23`: unchanged).
 
 ### 6.10 Ordering (`RecordOrderTests`)
 
@@ -2741,20 +3442,168 @@ with `fields.visibility = "public"` → `visibility: "public"` (fields win).
 13. **Defaults are not written.** A freshly built `TrackerValue()` with only
     `name` set encodes to `{"name": ...}`: no `visibility`, `scale`,
     `engagement`, etc.; `effectiveVisibility == .unlisted`.
-14. **Every lexicon example.** For each of the 23 record lexicons, build a
+14. **Every lexicon example.** For each of the 25 record lexicons (`ddecb23`:
+    `entryPart` and `folderPart` included), build a
     maximal record (every declared key set) from the field tables in section 2,
     decode it with the matching lens, re-encode, and assert byte equality with
     `.sortedKeys`; then assert each typed getter returns the value set.
 
-### 6.14 Lexicon fixtures (optional `LexiconFixtureTests`, if `lexicons/*.json` is copied into test resources)
+Since `ddecb23` (P = `at://did:plc:me/space/to.atpota.tracker.personal/self`;
+every JSON below is a node print of the HEAD function named, scratch
+`shapes.mjs`, `TZ=Europe/London`):
 
-Port `scripts/validate-lexicons.js`: 25 files; each `lexicon == 1`; id prefix
-`to.atpota.tracker.`; filename `== id + ".json"`; records have `key` and
-`required ∋ createdAt`; the 2 spaces have `key`, non-blank `name`, non-empty
-NSID `collections` without `*`. Plus: every record lexicon's `main.record.properties`
-keys ⊆ the matching lens's known keys (catches a lexicon field the Swift model
-forgot); `#goal`/`#cadence` property sets equal across number, time, list,
-dataset, game, challenge; `SpaceType.*.collections` equal the space files.
+15. **A workout tracker.** `TrackerValue` from
+    `{"$type":"to.atpota.tracker.dataset","name":"Running","inputMethod":"form","entryMode":"workout","sport":"run","routes":{"visibility":"public"},"fields":[{"key":"distance","label":"Distance","type":"number","unit":"m","scale":3,"dimension":"distance","unitOverride":"mi"},{"key":"moving","label":"Moving time","type":"duration","unit":"s","scale":0},{"key":"hr","label":"Heart rate","type":"number","unit":"bpm","scale":0,"visibility":"private"}],"metrics":[{"key":"week-distance","label":"This week","basis":"field","field":"distance","aggregation":"sum","period":"week","goal":{"type":"reach","targetValue":20000000,"direction":"increase"}},{"key":"pace","label":"Pace","basis":"ratio","field":"moving","over":"distance","aggregation":"mean","period":"month"}],"visibility":"public","createdAt":"2026-10-01T08:00:00.000Z"}`:
+    `formEntryMode == .workout`, `effectiveFormEntryMode == .workout`,
+    **`entryMode == nil`** (the game getter does not know "workout") while
+    `entryModeRaw == "workout"`; `sport == .run`; `routes?.visibility == .public`;
+    `fields?[0].dimension == .distance`, `fields?[0].unitOverride == "mi"`,
+    `fields?[0].ownVisibility == .public`, `fields?[2].visibility == .private`;
+    `metrics?.count == 2`, `metrics?[1].basis == .ratio`, `metrics?[1].over == "distance"`,
+    `metrics?[0].goal?.targetValue == 20000000`. Round-trips byte-identical
+    with `.sortedKeys`. Set `sport = .ride`: only `"sport"` changes.
+16. **Unknown Phase 8 strings stay.** The same with `"sport":"kayak"`,
+    `"entryMode":"relay"`, `"routes":{"visibility":"friends"}` and a field
+    `"visibility":"secret"`, `"dimension":"luminance"`: `sport == nil`,
+    `sportRaw == "kayak"`, `formEntryMode == nil`, `effectiveFormEntryMode == .generic`,
+    `routes?.visibility == nil`, `routes?.visibilityRaw == "friends"`,
+    `fields?[0].visibility == nil`, `ownVisibility == .public`,
+    `dimension == nil`, `dimensionRaw == "luminance"`; re-encode keeps every
+    raw string.
+17. **A measured number tracker.** `{"$type":"to.atpota.tracker.number","name":"Water","inputMethod":"value","unit":"ml","scale":1,"dimension":"volume","unitOverride":"fl oz","createdAt":"N"}`
+    → `dimension == .volume`, `unitOverride == "fl oz"`, and
+    `MeasureUnit(rawValue: unitOverride!) == .flOz`; with `"unitOverride":"°F"`
+    (U+00B0) → `"°F"` round-trips as the two characters, UTF-8 `C2 B0 46`.
+18. **An imported workout entry.** `EntryValue` from the `value` of the
+    joined row below with its `fields` set to the two public values and
+    `"route":{"polyline":"kviyHviWkCbkB{JkjC","trimmed":500}` added:
+    `route?.polyline == "kviyHviWkCbkB{JkjC"`, `route?.trimmed == 500`,
+    `auto == true`, `hasValueKey == false`, `hasFieldsKey == true`. With
+    `"fields":[]` → `fields == []` (not nil), `hasFieldsKey == true`, and it
+    re-encodes as `"fields":[]`.
+19. **The entry part.** `EntryPartValue` from
+    `{"$type":"to.atpota.tracker.entryPart","entry":"at://did:plc:me/to.atpota.tracker.entry/3mycljfew222b","tracker":"at://did:plc:me/to.atpota.tracker.dataset/3kdat","fields":[{"key":"hr","value":152}],"route":{"polyline":"kviyHviWkCbkB{JkjC"},"createdAt":"2026-10-20T08:00:00.000Z"}`
+    (08 `fieldPrivacy.partFor`, a new part): `entry`, `tracker` as written,
+    `fields?.first?.key == "hr"`, `fields?.first?.value == 152`,
+    `route?.trimmed == nil`, `updatedAt == nil`. The route-only part (same
+    with `"fields":[]`) gives `fields == []`. The edited part (`partFor` with
+    that part as prior, now `2026-10-21T09:00:00.000Z`, hr 150) is the same
+    with `"value":150` and `"updatedAt":"2026-10-21T09:00:00.000Z"` after
+    `createdAt`. Each round-trips byte-identical; the collection's NSID is
+    `TrackerCollection.entryPart.nsid`.
+20. **The folder part.** `FolderPartValue` from
+    `{"$type":"to.atpota.tracker.folderPart","folder":"at://did:plc:me/to.atpota.tracker.folder/3kfol","members":["at://did:plc:me/to.atpota.tracker.number/3kpub","at://did:plc:me/space/to.atpota.tracker.personal/self/did:plc:me/to.atpota.tracker.number/3knum","at://did:plc:me/to.atpota.tracker.challenge/3kch"],"createdAt":"2026-10-20T08:00:00.000Z","updatedAt":"2026-10-20T08:00:00.000Z"}`
+    (08 `areas.folderPartFor`): `members?.count == 3`, `members?[1]` is a
+    space URI (`SpaceURI.isSpace`), `createdAt == updatedAt`. Round-trips
+    byte-identical.
+21. **A joined row from the snapshot.** `RepoRecord(persisted:defaultCollection: "to.atpota.tracker.entry", did: "did:plc:me")` over
+    `{"uri":"at://did:plc:me/to.atpota.tracker.entry/3mycljfew222b","cid":"bafyx","rkey":"3mycljfew222b","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:me/to.atpota.tracker.dataset/3kdat","trackerKind":"dataset","date":"2026-10-20","startedAt":"2026-10-20T07:00:00.000Z","endedAt":"2026-10-20T07:52:10.000Z","fields":[{"key":"distance","value":10200000},{"key":"moving","value":3130},{"key":"hr","value":152}],"visibility":"public","auto":true,"createdAt":"2026-10-20T07:00:00.000Z"},"part":{"uri":"at://did:plc:me/space/to.atpota.tracker.personal/self/did:plc:me/to.atpota.tracker.entryPart/3mycljfew222b","cid":null,"rkey":"3mycljfew222b","space":"at://did:plc:me/space/to.atpota.tracker.personal/self","value":{"$type":"to.atpota.tracker.entryPart","entry":"at://did:plc:me/to.atpota.tracker.entry/3mycljfew222b","tracker":"at://did:plc:me/to.atpota.tracker.dataset/3kdat","fields":[{"key":"hr","value":152}],"route":{"polyline":"kviyHviWkCbkB{JkjC"},"createdAt":"2026-10-20T08:00:00.000Z"},"entryFields":[{"key":"distance","value":10200000},{"key":"moving","value":3130}]}}`
+    (08 `fieldPrivacy.joinPart`): `collection == "to.atpota.tracker.entry"`,
+    `entry.fields?.count == 3` (the merged row), `part?.rkey == rkey`,
+    `part?.cid == nil`, `part?.space == P`, `part?.entryFields?.count == 2`,
+    `part?.lens.route?.polyline == "kviyHviWkCbkB{JkjC"`. Encode then decode
+    gives an equal `RepoRecord`; the encoded `part` has no `cid` key and keeps
+    `entryFields`. The same row with `"entryFields":null` decodes
+    `part?.entryFields == nil` and encodes `"entryFields":null`. A row without
+    `part` decodes `part == nil` and encodes no `part` key. (Unjoining it, 08
+    `fieldPrivacy.unjoinRow`, gives the entry with the two public fields and
+    the part value above: 08's vector, not this suite's.)
+22. **Templates and preferences.** `ChallengeTemplate` from
+    `{"inputMethod":"form","entryMode":"workout","sport":"ride","dimension":"distance","fields":[{"key":"distance","label":"Distance","type":"number","unit":"m","scale":3,"dimension":"distance"}]}`
+    → `entryMode == .workout`, `sport == .ride`, `dimension == .distance`,
+    `fields?[0].dimension == .distance`; `templateKeys` equals `TEMPLATE_KEYS`
+    (`["inputMethod","unit","scale","dimension","rating","vocabulary","categories","fields","rollups","milestones"]`).
+    `PreferencesValue` with `"units":"imperial"` → `.imperial`;
+    `"metric"` → `.metric`; `"nautical"` → nil, `unitsRaw == "nautical"`,
+    kept on re-encode; absent → nil (never written by a default).
+
+### 6.14 Lexicon fixtures (`LexiconFixtureTests`, over `<repo>/lexicons`)
+
+The suite reads the repo's `lexicons/*.json` in place, found by walking up
+from `#filePath` (C-51), so it is no longer optional and needs no copied
+resources. It ports `scripts/validate-lexicons.js` at `ddecb23` (which
+prints `All 27 lexicons OK.`) check for check, then adds the Swift-side
+checks.
+
+The script's checks:
+
+1. **Every file:** 27 files; each `lexicon == 1`; id prefix
+   `to.atpota.tracker.`; filename `== id + ".json"`; `defs.main.type` is
+   `record` or `space`. A record has `key` and `required ∋ createdAt`; a space
+   has `key`, a non-blank `name`, and a non-empty `collections` of NSIDs (at
+   least three dot-separated parts) without `*`.
+2. **Parity:** `defs.goal` and `defs.cadence` are byte-identical
+   (`JSON.stringify` equal, none missing) across number, time, list, dataset,
+   game; `defs.metric` across number, time, dataset. In Swift compare the
+   decoded `JSONValue`s (key order is not significant to `JSONValue`
+   equality; the script's string compare also pins key order, so compare
+   the files' raw bytes of each def too, or the key arrays in file order).
+3. **Metrics:** number, time and dataset `record.properties.metrics` is
+   `{type: array, maxLength: 8, items.ref: "#metric"}`; list, game and
+   project have neither `defs.metric` nor `metrics`.
+4. **entryPart:** `defs.main.type == record`; `required` ⊇ [entry, tracker,
+   fields, createdAt]; `entry` and `tracker` are `string` with
+   `format: at-uri`; `fields` is an array whose `items.ref` is
+   `to.atpota.tracker.entry#fieldValue`, with `maxLength` equal to the
+   entry's `fields.maxLength` (32); `key` equals the entry's (`any`); the
+   entry defines `#fieldValue`.
+5. **The spaces:** personal's `collections` include `…entryPart` and
+   `…folderPart`; group's include neither.
+6. **Column visibility:** dataset `#field.visibility` is a `string` whose
+   `knownValues` is exactly [public, unlisted, private], with no `default`
+   and no `enum`; no def in challenge or game that has `key`, `label` and
+   `type` properties also has `visibility`.
+7. **Workouts:** dataset `entryMode` is a `string`, `knownValues` exactly
+   [generic, workout], no `enum`, `default: "generic"`; dataset `sport` is a
+   `string`, `knownValues` exactly [run, ride, swim, walk, hike, row], no
+   `enum`, no `default`; challenge `#template.entryMode` and `#template.sport`
+   the same lists with no `default`. number, time, list, game, project carry
+   no `sport`; number, time, list, project no `entryMode`; game's
+   `entryMode.enum` is exactly [generic, cricket].
+8. **Routes:** entry `#route` is an `object` requiring `polyline`;
+   `polyline` a `string` with `maxLength >= 7200`; `trimmed` an `integer`
+   with `minimum: 0`; its property keys are exactly {polyline, trimmed}.
+   Entry `route` is `{type: ref, ref: "#route"}`, not required. entryPart
+   `route` is `{type: ref, ref: "to.atpota.tracker.entry#route"}`, not
+   required, and `fields` stays required. Dataset `routes` is
+   `{type: ref, ref: "#routeSettings"}`, not required, and sits right after
+   `sport` in the property order; `#routeSettings` is an `object` requiring
+   `visibility`, a `string` with `knownValues` exactly [public, private], no
+   `enum`, no `default`. number, time, list, game, project carry neither
+   `routes` nor `defs.routeSettings`; none of number, time, list, dataset,
+   game, project, challenge defines `#route`; challenge `#template` has no
+   `routes` or `route`.
+9. **folderPart:** `defs.main.type == record`; `required` ⊇ [folder,
+   members, createdAt]; `folder` a `string` with `format: at-uri`; `members`
+   an array of at-uri strings with `maxLength` equal to the folder's (1000);
+   `createdAt` and `updatedAt` `datetime` strings; `key == "any"`. No folder
+   record property matches `/part/i` (a public folder never names its part).
+10. **The in-app copy:** each space's `collections`, in order, equals
+    `SpaceType.<type>.collections.map(\.nsid)` (the script reads
+    `SPACE_COLLECTIONS` out of `spaces.js` as text; Swift compares with its
+    own port, 4.10): personal 10, group 11.
+
+The Swift-side checks:
+
+11. Every record lexicon's `main.record.properties` keys ⊆ the matching
+    lens's known keys (for the six trackers, `Kinds.allowedKeys[substrate]`,
+    4.7, which must then equal the lexicon's keys plus `$type` exactly), so a
+    lexicon field the Swift model forgot fails here.
+12. The set of record lexicon ids equals `Set(TrackerCollection.allCases.map(\.nsid))`
+    (25), and the space ids equal `SpaceType.allCases.map(\.nsid)`.
+13. Each open enum's `allCases.map(\.rawValue)`, in order, equals its
+    lexicon `knownValues`: `MeasureDimension` (number `dimension`, dataset
+    and challenge `#field.dimension` and `#rollup.dimension`, challenge
+    `#template.dimension`: all seven lists equal), `FieldVisibility`,
+    `RouteVisibility`, `FormEntryMode` (dataset and template), `SportID`
+    (dataset and template), `MetricBasis`, `MetricAggregation`,
+    `MetricPeriod` (each from number's `#metric`, equal by item 2),
+    `UnitSystem` (preferences `units`); `MeasureUnit.allCases.map(\.rawValue)` equals
+    number's, dataset's `#field` and challenge's `#field` `unitOverride`
+    lists; `GameEntryMode.allCases` equals game's `enum`.
+14. `RouteValue`'s and `RouteSettings`'s properties are exactly the def's
+    keys (`polyline`, `trimmed`; `visibility`), so a new key is a test
+    failure, not a silent pass-through.
 
 ### 6.15 Service behaviour with a fake `RepoClient` (`TrackerServiceTests`)
 
@@ -2793,7 +3642,7 @@ dataset, game, challenge; `SpaceType.*.collections` equal the space files.
 
 ### 6.16 App name constants (`AppInfoTests`)
 
-Computed with node from `src/constants/app.js` at `71efad6`:
+Computed with node from `src/constants/app.js` at `71efad6` (the file is byte-identical at `ddecb23`):
 
 | Constant | Value | UTF-16 units |
 |---|---|---|
@@ -2833,7 +3682,8 @@ AppInfo.tagline + " Your data lives in your own account."`.
    without game). A lexicon change would be needed to enable them anywhere.
 7. **Bundling the lexicon JSON** into TrackerKit test resources (for 6.14)
    duplicates the files; alternatively the test reads `../../../lexicons` by
-   relative path from the package. Pick one.
+   relative path from the package. Pick one. *Settled by C-51 (00): the test
+   reads `<repo>/lexicons` by walking up from `#filePath`; 6.14 says so.*
 8. **`joinChallengeByClone` and linked template milestones.** It maps every
    template milestone to `{ ...m, done: false }` (dropping `done`/`doneAt`
    first), and the store's `createTracker` never calls `stripLinkedDone`, so a
@@ -2844,6 +3694,20 @@ AppInfo.tagline + " Your data lives in your own account."`.
 9. **Descriptor folder description length** (2.11 item 9): the web cuts to
    3000 code units, the lexicon allows 2000 bytes / 1000 graphemes. Mirror the
    web, or clamp to the lexicon on both sides?
+10. **`share` still undeclared at `ddecb23`** (item 1, 2.10; 00 I-40 (a),
+    default: mirror the web): Phase 8 declared every key it added, but not
+    `share` on number, list and dataset, nor `share.trigger` anywhere. The
+    port still mirrors the web.
+11. **The joined row on `RepoRecord`** (4.4, `ddecb23`). The JS keeps a
+    joined row's part on the row (`row.part`) and persists it. This spec
+    proposes one optional stored property, `RepoRecord.part: JoinedPart?`,
+    for 00 §3.3, rather than a parallel map in the store; 02 and 08 must
+    agree (the Update log's "For 00 and the README" carries it as a
+    proposed ruling).
+12. **`#field.unitOverride` on a challenge's `#field`** is declared but never
+    written: 06 `challenge.pickTemplate` strips it. Keep the declaration
+    (default, the web's), or drop it from the lexicon? No behaviour change
+    either way; 2.11 item 10. Proposed as a third part of 00 I-40.
 
 ---
 
@@ -3060,3 +3924,237 @@ encryption" (3.15's note).
 **Not verified.** No Swift toolchain was available for this pass, so 4.17's
 declaration was not compiled (it is plain `static let` strings on a caseless
 enum).
+
+## Update log (2026-12-16: web 71efad6 → ddecb23)
+
+Read against `git diff 71efad6 ddecb23` (38 commits) for every file in this
+spec's scope, each read with `git show HEAD:<path>`; the working tree's
+`src/`, `lexicons/` and `scripts/` equal HEAD, so the node runs below ran
+HEAD's code. In scope, 15 files changed: ten lexicons (`challenge`,
+`dataset`, `entry`, `folder` (its description only), `number`, `personal`,
+`preferences`, `time`, and the new `entryPart` and `folderPart`),
+`scripts/validate-lexicons.js` (+215 lines of invariants),
+`src/utils/tid.js` (`tidFrom`), `src/constants/spaces.js` and
+`src/services/trackerService.js` (the two part collections, with comments),
+and `src/state/outbox.js` (comments only; 02's). Phase 8 (units, metrics,
+private fields, areas, workouts, routes; D-24 to D-28) is specified here as
+wire shapes and lenses only; what the keys mean is 07's, 08's and 09's.
+Vectors come from node 22, `TZ=Europe/London`, `en-US`, over HEAD's files
+(scratch scripts named at each table; none is in the repo).
+
+| Section | Change | Web source at HEAD |
+|---|---|---|
+| Scope, 0 (facts 2, 4, 5, 10) | 25 record lexicons and 2 spaces; the two space-only parts, never a `repo:` grant; an imported workout's TID from its source; parts share their record's rkey in the personal space (skey `self`); a dataset entry's `fields` may be `[]`; a part names its public record, never the reverse; a space is access control, not encryption. | `lexicons/`, `src/utils/tid.js`, `backend/lib/scopes.js` |
+| 1.1 | 27 files; rows for `entryPart` and `folderPart`; the changed rows' purposes; personal 10 collections, group 11; the new validate-lexicons invariants in summary; `All 27 lexicons OK.` | `lexicons/*.json`, `scripts/validate-lexicons.js` |
+| 1.2 | `#metric` (byte-identical on number, time, dataset) → `MetricDef`; `#routeSettings` → `RouteSettings`; `#route` → `RouteValue`; `#fieldValue` also by ref from `entryPart`; the parity paragraph (five `#goal`/`#cadence` copies asserted byte-identical; which `#field` copies carry `dimension`, `unitOverride`, `visibility`). | the lexicons, `validate-lexicons.js` |
+| 1.3 | 25 registry keys; `SPACE_COLLECTIONS.personal` gains the parts; `tidFrom` and `generateTid` over it; the Phase 8 readers named by spec (07, 08, 09); the parity copies cited, not ported (consumer `DIMENSIONS` and `route.polyline`, `mcp/src/units.js`, `APP_COLLECTIONS` / `SPACE_ONLY_COLLECTIONS`). | `trackerService.js`, `spaces.js`, `tid.js`, `jetstream-consumer/src/collections.js`, `mcp/src/units.js`, `backend/lib/scopes.js` |
+| 1.4 | `entriesByTracker` rows may carry `part`, and are persisted joined; new slices `entryParts`, `folderParts`; the joined row's shape with a node-printed example; the part records `partFor` and `folderPartFor` write. | `src/state/trackerStore.js` (`persist`), `src/utils/fieldPrivacy.js`, `src/utils/areas.js` |
+| 2.2 | `#field` (+ `dimension`, `unitOverride`; dataset `visibility`), `#rollup` (+ `dimension`), new `#metric`, `#routeSettings`, `#route` tables. | the lexicons |
+| 2.3 | number (+ `dimension`, `unitOverride`, `metrics`), time (+ `metrics`), dataset (+ `entryMode`, `sport`, `routes`, `metrics`; key order); game's closed `entryMode`; which tracker takes which Phase 8 key. | the tracker lexicons |
+| 2.4 | entry `startedAt`/`endedAt` and `auto`/`backfill` on an imported workout; `fields` may be `[]`; new `route`; the `entryPart` paragraph. | `entry.json`, `entryPart.json`, `route.js#importTimes` |
+| 2.5 | folder as an area (no new key); `folderPart`; `#template` (+ `entryMode`, `sport`, `dimension`), `TEMPLATE_KEYS`. | `folder.json`, `folderPart.json`, `challenge.json`, `src/utils/challenge.js` |
+| 2.7, 2.9, 2.10 | `preferences.units`; personal declares the parts, group neither; the undeclared-keys table rechecked (Phase 8 added no undeclared key). | `preferences.json`, `personal.json`, `group.json` |
+| 2.11 | Item 8 → 27 files; new items 10 to 14 (challenge `#field.unitOverride` never written; one `entryMode` key, two lists; `#metric.goal`; what the writers enforce that the lexicons don't; workout-only keys on a generic form). | the lexicons, `docs/tracker-framework-build-spec.md` §7, §10 |
+| 3.1 | The registry block with the two part keys and their source comments; space-only collections and `APP_COLLECTIONS`. | `trackerService.js`, `backend/lib/scopes.js` |
+| 3.3 | Rows for an imported workout's rkey (`route.importRkey`), `entryPart`, `folderPart`; the TID block now `tidFrom` + `generateTid`, with the clock id's coercion. | `tid.js`, `route.js` |
+| 3.4 | "The private parts": their URIs, the leak direction, the destination named never inferred, never a group space. | `spaceUri.js`, `fieldPrivacy.js#partRecordUri`, `areas.js#folderPartUri`, the store |
+| 3.7, 3.8 | The imported workout entry's key order; `addRow`'s record; Phase 8 absences (never written as defaults). | `trackerStore.js`, `route.js` |
+| 3.11 | `createTracker`'s chain (`cleanMeasure`, `cleanFieldPrivacy`, `cleanRoutes`); `updateTracker`'s `entryMode` lock; `createFolder`'s split and its toast; `copyTracker` drops `routes` for someone else's; `joinChallengeByClone` and the template's `stripForTemplate`. | `trackerStore.js`, `measureRecord.js`, `fieldPrivacy.js`, `workout.js`, `areas.js` |
+| 3.15 | `SPACE_COLLECTIONS` with the parts; the nine `SPACE_COPY` values re-printed, unchanged. | `spaces.js` |
+| 4.1 | New files `Model/Defs/Metric.swift`, `Model/Records/PartRecords.swift`; additions to six rows; "00 governs paths and names". | |
+| 4.4 | 00 §3.3's `RepoRecord` gains the `entryPart` and `folderPart` lenses, `EntryPartRef`/`FolderPartRef`, and the proposed `part: JoinedPart?` with its Codable rules. | |
+| 4.5 | Ten enums (`MeasureUnit`, `unitOverride`'s list, in 07's case names); `Visibility` written as 00 §5's `TrackerVisibility` in 4.5 to 4.15's code. | |
+| 4.6, 4.7 | `FieldDef`, `RollupDef`, new `MetricDef`, `RouteSettings`, `RouteValue`; `TrackerValue` (+ `dimension`, `unitOverride`, `metrics`, `formEntryMode`, `entryModeRaw`, `sport`, `routes`), `Kinds.allowedKeys` (now equal to the lexicons, checked with node), `EntryValue` (+ `route`, `hasFieldsKey`), new `EntryPartValue`, `FolderPartValue`, `ChallengeTemplate` (+ `entryMode`, `sport`, `dimension`), `PreferencesValue` (+ `units`). | |
+| 4.8, 4.10, 4.12 | `TrackerCollection` 25 cases + `isSpaceOnly`; personal space 10 collections; `TID.from` (Int and Double), free `tidFrom`. | |
+| 5 | Where the additions land in the port order. | |
+| 6.3 | `TID.from` vectors (21 rows, the Double overload's, ordering) and the `importRkey` cross-check. | node: `tid.js`, `route.js` |
+| 6.7 | Part URIs and the leak rows for the parts. | node: `spaceUri.js`, the store's helpers |
+| 6.8, 6.9 | 25 `TrackerCollection` values, `isSpaceOnly`, `APP_COLLECTIONS`; `spaceAcceptsCollection` for the parts; `notEncrypted` unchanged. | node: `trackerService.js`, `spaces.js`, `backend/lib/scopes.js` |
+| 6.13 | Item 14 → 25 lexicons; new items 15 to 22 (workout tracker, unknown Phase 8 strings, measured number, imported entry, both parts, the joined row from the snapshot, template and preferences). | node: `fieldPrivacy.js`, `areas.js`, `route.js` |
+| 6.14 | No longer optional (C-51); the script's ten groups of checks at `ddecb23` and four Swift-side checks. | `scripts/validate-lexicons.js` |
+| 6.16 | `app.js` byte-identical at `ddecb23`. | |
+| 7 | Item 7 settled by C-51; new items 10 (`share`, 00 I-40), 11 (`JoinedPart`), 12 (challenge `#field.unitOverride`). | |
+
+**Checked and unchanged.** `src/utils/spaceUri.js`, `src/utils/scale.js`,
+`src/constants/kinds.js`, `src/constants/features.js` and
+`src/constants/app.js` are byte-identical (`git diff --quiet 71efad6 HEAD`),
+so 3.5, 3.14, 3.16, 4.9, 4.11, 4.13, 4.14, 4.17 and vectors 6.1, 6.2, 6.4 to
+6.6, 6.10 to 6.12 and 6.16 stand. `trackerService.js` changed only by the two
+registry keys and their comments: its functions, so 3.9, 3.10, 4.15 and 6.15,
+stand. `generateTid`'s output is unchanged (it now calls `tidFrom` with the
+same arguments), so 6.3's existing rows stand. The list, game, project,
+group, checkin, checkins, comment, follow, like, block, dashboard, widget,
+participant, progress, referral, profile and timer lexicons are unchanged;
+the folder lexicon changed only in its description. `#goal` and `#cadence`
+still have equal property sets across the five trackers and the challenge,
+and the challenge's copy still differs only in descriptions. All nine
+`SPACE_COPY` values are unchanged (re-printed with node). `node
+scripts/validate-lexicons.js` passes at HEAD.
+
+**Not verified.** No Swift toolchain was available for this pass: none of
+4.4 to 4.12's new declarations was compiled, `JoinedPart`'s Codable (a nil
+`cid` omitted, a nil `entryFields` written as `null`) is untested, and the
+`TID.from(micros: Double, …)` overload's vectors were computed from the JS
+only. 07 and 08 were drafts written alongside this pass and 09 did not
+exist yet, so every citation of them names the JS function (`07 units.systemFromPreference`, `08 fieldPrivacy.joinPart`,
+`09 route.importRkey`, …), not a Swift name or a section; when they land,
+their Swift names may need to replace these. The store behaviour 3.11 and
+1.4 describe (snapshot, `createFolder`'s split, the part writes) is 02's to
+specify; this pass read it only to pin record shapes.
+
+**Verification (adversarial), 2026-12-16.** A second pass checked about 170
+claims against HEAD (`ddecb23`): `git diff 71efad6 HEAD` for each scoped file
+(15 files, 38 commits, as the table says), the lexicons dumped with node,
+`validate-lexicons.js` read check by check against 6.14 (all ten groups
+match), and the vectors re-run with node 22 (`TZ=Europe/London`, `en-US`):
+every `TID.from` row, the Double and clock rows, the ordering row, the
+`importRkey` cross-check, the joined-row JSON of 1.4 and 6.13 items 19 to
+21, 6.7's part rows, 6.9 and all nine `SPACE_COPY` strings byte for byte.
+Corrections, one per line:
+
+- 2.2 `dimension`: `cleanMeasure` also drops both keys from a game column
+  and from an unknown dimension, and drops any pin that is not a unit of the
+  dimension (an unknown string too), not only another dimension's.
+- 2.2 `visibility`: `cleanFieldPrivacy` also drops an unknown value.
+- 2.2 `#routeSettings`: `cleanRoutes` drops an unknown visibility, and
+  `routes` on anything but a workout outside a space.
+- 2.3 number: the measure survives for `inputMethod` absent or `value`
+  (`measureRecord`'s `amount`), not only `value`.
+- 1.3 parity: the consumer promotes a challenge's `template.dimension` only
+  when the template's `inputMethod` is absent or `value`.
+- 1.4: the example part's 08:00 `createdAt` comes from an explicit `now`;
+  `partFor` is also null for a missing URI; `folderPartFor` dedupes members
+  and drops another space's URI.
+- 2.4 `route` row and 3.7's import row: a re-imported row keeps a public
+  route it already stores, whatever the routes setting now says.
+- 3.3 and 6.3: `importRkey`'s second argument is a Date, epoch ms or an ISO
+  string; it is also null past `Number.MAX_SAFE_INTEGER` µs; "its one
+  caller" is outside `tid.js` (`generateTid` calls `tidFrom` too).
+- 3.4: the part URI builders are also null for an empty rkey, and
+  `folderPartUri` for a folder URI that is not a public folder's.
+- 3.11 `createFolder`: with no part space a personal-space member is
+  dropped too, with `privateUnsavedWords`' toast (quoted, checked with
+  node); the leak backstop runs after the split and before any state change.
+- 4.7 `ChallengeTemplate`: `icon` is added by 06 `challenge.buildTemplate`
+  (first, from a tracker's icon), not by `createChallenge`.
+- 4.5 (and 4.1, 5, 6.13 item 17, 6.14 item 13, C-new-01-1, C-new-01-5,
+  K1.2): the caseless `UnitOverride.knownValues` became `MeasureUnit`, with
+  the case names of 07's draft, declared once here and extended by 07 (07's
+  C-new-07-2): 07 declared `MeasureDimension`, `UnitSystem` and its own
+  `MeasureUnit` as well, which would not compile beside 01's. C-new-01-5's
+  reason "no Swift identifiers" was wrong (raw values carry `fl oz` and
+  `°C`); the string lens stays for an unknown pin.
+- "Not verified" above: 07 and 08 exist as drafts; 09 does not.
+
+Unverified still: nothing was compiled (no Swift toolchain), so neither
+`MeasureUnit`, the 4.4 to 4.12 declarations nor `JoinedPart`'s Codable has
+run; 07 and 08 are unverified drafts, so the `MeasureUnit` alignment must be
+rechecked when 07 is verified, and every 09 citation (`workout.*`,
+`route.*`) names JS that no Swift spec yet ports; 6.13 item 14's maximal
+records were not generated; 3.11's and 1.4's store behaviour was read for
+record shapes only (02's outbox ordering, `partDecision` and the sweeps
+were not checked).
+
+### For 00 and the README
+
+**New Swift files for 00 §4.1** (all owner 01):
+
+| Path | Contents | Suite |
+|---|---|---|
+| `Model/Defs/Metric.swift` | `MetricDef` (`#metric`, number, time, dataset) | `LensRoundTripTests` (6.13 items 15, 16), `LexiconFixtureTests` (6.14 item 13) |
+| `Model/Records/PartRecords.swift` | `EntryPartValue`, `FolderPartValue` | `LensRoundTripTests` (6.13 items 14, 19, 20), `CollectionsTests` |
+
+**Additions to existing 00 §4.1 rows** (owner 01, no new file):
+`Model/Enums.swift` gains `MeasureDimension`, `UnitSystem`,
+`FieldVisibility`, `RouteVisibility`, `FormEntryMode`, `SportID`,
+`MetricBasis`, `MetricAggregation`, `MetricPeriod` and `MeasureUnit`
+(cases and raw values only; 07 extends `MeasureDimension`, `UnitSystem` and
+`MeasureUnit` in `Util/Measure/Units.swift`, 07's C-new-07-2);
+`Model/Defs/TrackerDefs.swift` gains
+`RouteSettings`; `Model/Defs/SchemaDefs.swift`'s `FieldDef` and `RollupDef`
+gain their keys; `Model/Defs/EntryDefs.swift` gains `RouteValue`;
+`Model/Records/TrackerValue.swift`, `EntryValue.swift`,
+`SocialRecords.swift` (`ChallengeTemplate`) and `Singletons.swift`
+(`PreferencesValue`) gain their keys; `Model/RepoRecord.swift` gains the
+`entryPart`/`folderPart` lenses, `EntryPartRef`/`FolderPartRef` and
+`JoinedPart` with `RepoRecord.part`; `Model/Collections.swift` gains the
+two cases and `isSpaceOnly`; `Model/Spaces.swift`'s personal space lists the
+parts; `Util/TID.swift` gains `TID.from` and `tidFrom` (suite `TIDTests`).
+00 §3.3's code block should show the two lenses, the two aliases and
+`part`.
+
+**Renames for 00 §5.** None new. 01's code now spells 00 §5's
+`TrackerVisibility` in 4.5 to 4.15.
+
+**Proposed rulings** (numbers are the coordinator's to assign):
+
+- **C-new-01-1 (Phase 8 wire enums).** The ten enums above (cases and raw
+  values) are declared once, by 01, in `Model/Enums.swift`; 07, 08 and 09
+  use them and declare no other enum for these keys. 07 adds its members
+  (`words`, `label`, `base`, `scale`, `pickerOrder`, `factor`, …) to
+  `MeasureDimension`, `UnitSystem` and `MeasureUnit` in extensions in its
+  `Util/Measure/Units.swift`, as 07's C-new-07-2 offers; `MeasureUnit`'s case
+  names are 07's (`inch`, `litre`, `flOz`, `celsius`, `fahrenheit`, `kmh`).
+  Names avoid Foundation (`Dimension`, `Unit`), 22's `Period`, 23's `Route`
+  and 04's `Metrics`. 00 §3.16 then lists the three as declared by 01 and
+  extended by 07 (07's draft names owner 07 for them; its C-new-07-2 allows
+  this split). Why: one wire enum per key, as for every other lexicon enum;
+  two declarations of one type do not compile.
+- **C-new-01-2 (`entryMode`, one key, two lists).**
+  `TrackerValue.entryMode: GameEntryMode?` stays the game's;
+  `TrackerValue.formEntryMode: FormEntryMode?` is the dataset's; both read the
+  raw `entryMode`, with `entryModeRaw` beside them. "Is a workout" is 09's
+  (`workout.isWorkout` reads the substrate too), never a lens property.
+  Why: the game's list is a closed `enum`, the dataset's open
+  `knownValues`; one Swift enum would misread one of them.
+- **C-new-01-3 (the joined row).** `RepoRecord` gains one stored optional,
+  `part: JoinedPart?` (JSON key `part`, omitted when nil, read by
+  `init(persisted:defaultCollection:did:)`), set only by 08's join and
+  cleared by its unjoin; 02 never writes a joined `value` to the PDS (it
+  starts from 08's `publicValueOf`). Why: the JS keeps and persists the part
+  on the row; a side map in the store would split one row in two.
+- **C-new-01-4 (space-only collections).** `TrackerCollection.isSpaceOnly`
+  is `backend/lib/scopes.js` `SPACE_ONLY_COLLECTIONS` (`entryPart`,
+  `folderPart`): the store writes them only into the personal space (02's
+  enqueue refuses otherwise), no public read or AppView path ever asks for
+  them, and `allCases.filter { !$0.isSpaceOnly }` sorted is
+  `APP_COLLECTIONS` (6.8). Why: a part on the firehose publishes the
+  private values it exists to keep.
+- **C-new-01-5 (`unitOverride` stays a string).** Every lens types
+  `unitOverride` as `String?` and reads it typed with
+  `MeasureUnit(rawValue:)`; `MeasureUnit.allCases`' raw values are exactly
+  the lexicons' `unitOverride` knownValues, in order (6.14 item 13 and 07's
+  own tests). Why: an unknown pin must survive a read and a re-encode, and
+  the pin is display only (07 drops one that is not a unit of the
+  dimension).
+- **C-new-01-6 (`TID.from`).** `TID.from(micros:clockId:)` is the one
+  parameterised TID encoder (09's `importRkey` calls it, with
+  `clockId = hash32(sourceId) & 0x3ff`); `TIDGenerator.next`'s output is
+  unchanged. Why: re-importing a file must give the same rkey on every
+  device and in the web app.
+
+**Owner questions.**
+
+- **I-new-01-1 (extend 00 I-40).** The challenge `#field` declares
+  `unitOverride`, which no writer puts there. Options: (a) keep the
+  declaration; (b) drop it from `challenge.json` (lexicon only, no
+  behaviour change). **Default (the web's): (a).** I-40 (a), `share` on
+  number, list and dataset, is still open at `ddecb23`: Phase 8 did not
+  declare it.
+
+**Build plan (README Phase 1).**
+
+- **K1.2** adds, from 01 at `ddecb23`: the ten enums, `MeasureUnit` among
+  them (4.5); `MetricDef`, `RouteSettings`,
+  `RouteValue` and the new `FieldDef`/`RollupDef` keys (4.6); the
+  `TrackerValue`, `EntryValue`, `ChallengeTemplate` and `PreferencesValue`
+  keys, `Kinds.allowedKeys`, `EntryPartValue`, `FolderPartValue` (4.7); the
+  two collections and `isSpaceOnly` (4.8); the personal space's parts
+  (4.10); `RepoRecord`'s lenses, aliases and `part` (4.4); tests 6.8, 6.9,
+  6.13 items 14 to 22 and 6.14 (27 files, items 1 to 14).
+- **K1.3** adds `TID.from` (both overloads) and `tidFrom` (4.12) with 6.3's
+  `TID.from` table, the Double rows, the ordering check and the
+  `importRkey` cross-check (whose `hash32` is 09's; K1.3 asserts only that
+  the clocks 959, 865 and 135 give the three rkeys), and 6.7's part URI
+  rows (`SpaceURITests`). The leak rows for the parts go to `LeakRuleTests`
+  in K3.3 (C-28).
