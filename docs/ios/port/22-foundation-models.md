@@ -956,7 +956,7 @@ t3 Coffee: count of cups
 t4 Reading: timer, categories Book, Article
 t5 Journal: notes
 t6 Lift: form with exercise (Squat, Bench, Deadlift), sets, reps, weight kg
-t7 Running: a run with distance km, moving time h:mm:ss, elevation m, heart rate bpm
+t7 Running: a run with distance km, moving time h:mm:ss, elevation gain m, average heart rate bpm
 ```
 
 Phase 8 (web `ddecb23`) fixes three things in these lines:
@@ -971,13 +971,17 @@ Phase 8 (web `ddecb23`) fixes three things in these lines:
   The model is never told the stored base unit.
 - **A workout** (09 `workout.isWorkout`) reads `a {noun} with {columns}`,
   the noun from 09 `SPORTS` (or `WORKOUT_FALLBACK`'s "workout") and the
-  columns in 09 `orderedColumns`' order, each in the reader's unit, its
-  moving time as `moving time h:mm:ss`.
-- **A private column that can't be kept here** (08
-  `fieldPrivacy.privateInputLocks(t, writable:, loaded:)` locks it: the
-  personal space isn't available, or hasn't loaded) is left out of the
-  line and the schema, so the model never proposes a value the row can't
-  hold. A private column that can be kept is asked for like any other; the
+  columns in 09 `orderedColumns`' order. Each column is named by its
+  label lower-cased, as t6's are (09 `WORKOUT_FIELDS`: "Elevation gain",
+  "Average heart rate"), followed by the reader's unit. Moving time reads
+  as `moving time h:mm:ss`.
+- **A private column that can't be kept here** is left out of the line
+  and the schema, so the model never proposes a value the row can't hold.
+  For a new row, 08 `fieldPrivacy.privateInputLocks(t, writable:)` locks
+  it only when the personal space isn't available here (`writable` is
+  `privatePartSpace() != nil`). The `loading` lock ("hasn’t loaded yet")
+  applies only to editing an existing row before the parts are read, and
+  Log in words never edits. A private column that can be kept is asked for like any other; the
   store's `addRow` puts its value in the row's part (08 `splitRow`).
 
 **One pass or two.** Build the union schema below and measure it with
@@ -1778,7 +1782,7 @@ UI (FocusLayout)  →  IntelligenceService.logInWords(text)          @MainActor
 | Unit mismatch (free text) | `Check the unit: you said {said}, {Tracker} counts {unit}.` |
 | Unit mismatch (measured, P8.1) | `Check the unit: you said {said}, {Tracker} takes {units}.` (07 `unitWords`, "a, b, c or d") |
 | Moving time unread (P8.5) | `Moving time needs h:mm:ss, mm:ss or minutes.` (`dataset.js#MOVING_ERROR`) |
-| Private column locked (P8.3) | 08's `PRIVATE_LOCK_WORDS` beside the locked input, as the log sheet |
+| Private column locked (P8.3) | `Kept in your private space, which isn’t available here.` (08's `PRIVATE_LOCK_WORDS.unavailable`) beside the locked input, as the log sheet; never `.loading`, which only an edit gets |
 | Commit button | `Log {n}` / disabled note `Switch one on to log it.` |
 | AI label (one per surface) | `Suggested by Apple Intelligence on this iPhone. Check it before you keep it.` (owner to confirm) |
 | Turned off | `Turn on Apple Intelligence in Settings to log in your own words.` |
@@ -2203,7 +2207,8 @@ need 07's `units`/`figures`, 08's `fieldPrivacy`/`rowLocks` and 09's
   reads goal figures in the base unit, so the model's `reach 20` (km)
   would store 20 m.
 - C-new-21-1 (21's update log: no figure converts through Foundation's
-  `Measurement`) binds Log in words too; this spec's old "converts …
+  `Measurement`) binds Log in words too, as 07's C-new-07-6 already does
+  (it names "the on-device parser (22)"); this spec's old "converts …
   through `Measurement`" bullet is gone.
 
 **Owner questions:**
@@ -2265,10 +2270,51 @@ instead. `analytics.js` changed only `findSessionConflicts` (an imported
 workout row is no double stop). `goals.js` changed only labels, so goal
 status, streaks and `REACH_AGG_FOR_INPUT` are as §11.2 reads them, and
 `kinds.js` did not change. The first-run catalog ideas Running, Weight and
-Strength's weight now measure (`firstRunIdeas.js`); a typed first-run idea
+Workouts' weight column now measure (`firstRunIdeas.js`); a typed first-run idea
 is still a yes/no on the web, and `findIdea` still picks a catalog idea
 before any shaping. Time, list and choice logging, note starters' rules,
 alt text and chart readings' guard are unchanged apart from the printed
 figures. No string here names the app or quotes `notEncrypted`. #166
 (granular scopes), #167 (motion), #168 (legal pages) and #169 (docs)
 touch nothing here.
+
+**Verification (adversarial), 2026-12-16.** A second agent checked 24
+claims against the web at `HEAD` (`ddecb23`, read with `git show`) and
+re-ran §11.1's and §11.2's vectors itself with Node 22 under
+`TZ=Europe/London`, over a `git archive` of `src/`
+(`spec21-23-verify/js/c.mjs`). Every vector matched, including:
+
+- the nine Validation rows (`Over the daily cap of 31.07 mi`, 96560640,
+  680389, the feet and mugs refusals);
+- the five `parseSpec` rows, with their errors verbatim;
+- `setMeasure`'s 20000000;
+- `recogniseUnit` on `kms`, `feet`, `lbs`, `l` and `in`;
+- `questionFor` measured (`How many mi today?`) and a workout's (`Did you
+  run today?`).
+
+These also held: `DIMENSIONS`' lower-cased labels (`weight` for mass);
+`measureOfferWords` (`Measure as distance`, mass `Measure as weight`);
+`rowLocks.withoutLocked`; `MOVING_ERROR`; `analytics.js`'s one change;
+`goals.js`'s label-only change; and Coffee as a counter with the
+free-text unit `cups` (the `coffee-cups` preset), so its rows stand. The
+diff covers every in-scope web change; `mcp/src/*` and
+`agentInstructions.js` reach 22 only as the refusal wording it mirrors.
+
+Corrections made:
+
+- t7's catalog line named two columns by shortened words. The rule now
+  names each column by its label lower-cased, as t6 does: `elevation gain
+  m, average heart rate bpm` (09 `WORKOUT_FIELDS`).
+- The catalog said a private column also locks when the personal space
+  "hasn't loaded". For a new row, 08 `privateInputLocks` locks only when
+  the space isn't writable; `loading` is an edit's lock, and Log in words
+  never edits. §14's copy row now names
+  `PRIVATE_LOCK_WORDS.unavailable` alone.
+- "Checked and unchanged" named a Strength idea. The first-run idea is
+  Workouts (`firstRunIdeas.js`, key `workouts`).
+- "For 00" now notes that 07's C-new-07-6 already binds this spec.
+
+Still unverified: §18 items 14 and 15 (a `.pattern` guide on a
+`DynamicGenerationSchema`; the model's reading of unit words), and 09's
+Swift names (09 is being written at the same time and is cited by JS
+name).

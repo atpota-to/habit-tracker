@@ -1420,10 +1420,22 @@ copy-past job runs. A `.hold` copy stays in the overlay. The `.publish(backfill:
 in one 02 `importWorkouts(tracker, copies, now:)` call, each with `backfill: b || importBackfill`,
 the batch's `visibility` `"unlisted"`, and `origin: "health"` on its ops (C-new-20-3). Those three
 are additions to 02's signature (C-new-20-4). The call's `written` rkeys go into `ledger.copied`.
-When it returns `routes: "loading"`, nothing was written, and the next pass tries again. A private
-route or private column where the personal space can't be written is saved nowhere, never
-public, as the store already rules (02 `routeWriteState`). Copies are queued oldest first, with
-one call per pass, so a burst of Health edits makes one batch.
+When it returns `routes: "loading"`, nothing was written, and the next pass tries again. The store
+waits that way only for a private route. A private column's cells in a new row are written when
+02's `privatePartSpace` is set and dropped otherwise, even while the personal space is still being
+looked up (the web's `importWorkouts`: `partWritable = !!privatePartSpace()`, then
+`sayUnsavedPrivate`). That copy is then in `ledger.copied` and never copied again, so its private
+cells would be lost although 25's copy confirmation said the private space holds them. So before
+the call the pass reads the part space the way 02 `routeWriteState` does, for a tracker with a
+private column (08 `fieldPrivacy.privateFieldKeys`) as for one with private routes:
+`privatePartSpace` set → the call as above; `partsState.reachable` false (unavailable) → each
+copy's private cells are removed first, as the copy confirmation said ("the app doesn’t copy
+its …", 25), so the store's unsaved-values toast never comes from a Health pass, and a copy left
+with no cell and no route isn't sent; otherwise (still loading) no call this pass, the copies stay
+overlay rows like `waiting`'s, and the next pass tries again. A private route or private column
+where the personal space can't be written is saved nowhere, never public (02 `routeWriteState`).
+Copies are queued oldest first, with one call per pass, so a burst of Health edits makes one
+batch.
 
 **The view** (C-new-20-2, replacing 25 §9.5 step 3 for workout trackers only). For a workout
 tracker this device reads, `effectiveEntriesByTracker` gives:
@@ -1991,6 +2003,38 @@ The Swift in §7.6 is a sketch at 00's conventions. It wasn't compiled, because 
 02's `importWorkouts` and 25's `HealthLink` aren't written in Swift yet. 09's real name for the
 summary type wins over `WorkoutSummary`.
 
+**Verification (adversarial), 2026-12-16.** A second reader checked about 110 of this update's
+claims against the web's JS at `HEAD` (read with `git show`; `src/` and `lexicons/` there equal
+`ddecb23` but for `legal.js`'s supporter lines and date, which this spec doesn't quote). Every §11
+vector was run again in fresh scripts (Node 22, `TZ=Europe/London`, `en-US`) and matched:
+`importRkey` (every key, sub-millisecond input truncated, null for an empty source id),
+`importTimes` (exactly 48 h is not backfill, 48 h plus 1 ms is, measured from the start; an end
+before the start drops `endedAt`; no `now` is backfill), `sameWorkout` (60 s in, 61 s out, the
+start alone without a distance) and `sameDistance`, `importFields` (all six cases, elevation 0
+kept, calories 0 dropped, moving outside 1 to 359999 dropped, an rpm cadence into a run dropped),
+`toStored`/`fromStored`, `recogniseUnit` (`mg`, `cup`, `%`, `bpm`, `kcal` null), `tidFrom`,
+`DIMENSIONS`, and `storedRoute` (public, private, off, short, indoor, a 0,0 first fix, out of
+order, a stale fix; `unlisted` gives null). Also checked: `importWorkouts`' order of refusals,
+`record.visibility`, a held row's kept note, title, photos, backfill and route; `routeWriteState`,
+`privatePartSpace`, `partsUnreachable` and `heldEntryRkeys`; `cleanMeasure`'s amount and
+number-column rule; `importedRowsOn`; `XP.autoEntry` 3 and `backfill` scoring nothing; the four
+connection functions byte-identical at `71efad6`; `tid.js` changed only by `tidFrom`; §8's quote
+of the privacy page. Corrections:
+- §7.6 "Copying": the store waits (`routes: "loading"`) only for a private route; a new row's
+  private column is dropped while the personal space is still being looked up, and a Health copy
+  is never made again, so the pass now waits for the part space (still loading: no call; known
+  unreachable: the private cells removed before the call). The `TrackerStore+HealthWorkouts.swift`
+  row below says so.
+- The app file `Tracker/Platform/Health/HealthWorkoutReads.swift` is now
+  `HealthSync+Workouts.swift` (the table below and N6.3c): 25's TrackerKit type
+  `HealthWorkoutReads` lives in `Util/Health/HealthCopyScope.swift`, and an app file of the same
+  name that doesn't declare it would mislead.
+
+Still unverified after this pass: every HealthKit name (no SDK), the Swift (not compiled), 09's
+and 02's Swift names (`WorkoutSummary`, `importWorkouts`' added arguments, C-new-20-4), and the
+plan's own design choices (step 9's keep order, the 15-minute `waiting` rule), which have no web
+counterpart to check against.
+
 ### For 00 and the README
 
 **New Swift files.**
@@ -2000,8 +2044,8 @@ summary type wins over `WorkoutSummary`.
 | `Util/Health/HealthWorkouts.swift` (TrackerKit) | `HealthWorkout`, `HealthWorkoutSkip`, `HealthWorkoutCopy`, `HealthWorkoutPlan`, `HealthWorkouts` (`sourcePrefix`, `sourceID`, `rkey`, `copySummary`, `reader`, `needsRoute`, `plan`) | 20 | `HealthWorkoutTests` |
 | `Util/Health/HealthWorkoutLedger.swift` (TrackerKit) | `HealthWorkoutLedger` and its `Entry` (`copied`, `sameAs`), lenient `decode`, sorted `encoded`, `removeAll(did:)` | 20 | `HealthWorkoutTests` |
 | `Store/HealthWorkoutLedgerStore.swift` (TrackerKit) | `@MainActor @Observable final class HealthWorkoutLedgerStore` over an injected 25 `HealthDeviceFile` (25's `HealthDeviceStore` pattern: a read that throws holds writes, another version is moved aside) | 20 | `HealthWorkoutTests` |
-| `Store/TrackerStore+HealthWorkouts.swift` (TrackerKit) | the workouts pass: window, `needsRoute`, routes, `plan`, `HealthGate.publish`, one `importWorkouts` call, the ledger; and the view rule of C-new-20-2 | 02 file, 20 behaviour | `HealthWorkoutTests` against a fake `HealthSource` |
-| `Tracker/Platform/Health/HealthWorkoutReads.swift` (app) | `HealthSync`'s `workouts(sport:since:until:cal:)` and `route(of:visibility:)`; the activity type ↔ sport map; the statistics; `CLLocation` → `{ lat, lon, t }` → 09 `route.storedRoute` inside the call; a workout tracker's read types (§4) | 20 | device checks (§12 items 16 to 19) |
+| `Store/TrackerStore+HealthWorkouts.swift` (TrackerKit) | the workouts pass: window, `needsRoute`, routes, `plan`, `HealthGate.publish`, the part space's wait and private-cell removal (§7.6 "Copying"), one `importWorkouts` call, the ledger; and the view rule of C-new-20-2 | 02 file, 20 behaviour | `HealthWorkoutTests` against a fake `HealthSource` |
+| `Tracker/Platform/Health/HealthSync+Workouts.swift` (app) | `HealthSync`'s `workouts(sport:since:until:cal:)` and `route(of:visibility:)`; the activity type ↔ sport map; the statistics; `CLLocation` → `{ lat, lon, t }` → 09 `route.storedRoute` inside the call; a workout tracker's read types (§4) | 20 | device checks (§12 items 16 to 19) |
 | `Tracker/Platform/Health/HealthWorkoutLedgerFileStore.swift` (app) | `nonisolated struct HealthWorkoutLedgerFileStore: HealthDeviceFile` over `Application Support/health-workouts.json` (atomic, protected, excluded from backup after each write; moved aside to `health-workouts.unreadable.json`) | 20 | none (as `HealthDeviceFileStore`) |
 | `Tests/TrackerKitTests/Health/HealthWorkoutTests.swift` | suites `HealthWorkoutKeyTests` (`importRkey` and `importTimes` through `HealthWorkouts`), `HealthWorkoutPlanTests` (steps 1 to 11, the waiting rule, `copySummary`), `HealthWorkoutLedgerTests`, `HealthWorkoutViewTests` (C-new-20-2) with §11's vectors | 20 | itself |
 
@@ -2083,7 +2127,7 @@ row adds `health-workouts.json`. `HealthLogicTests` gains §11's unit conversion
   `TrackerStore+HealthWorkouts` (the pass against a fake `HealthSource`), C-new-20-2's view,
   C-new-20-3's marked ops with the scoped re-check and purge, with `HealthWorkoutTests`. After
   K3.7 and the items that port 09's `workout` and `route` and 02's `importWorkouts`.
-- **N6.3c** "HealthKit workout import", after N6.3a and K3.7b: `HealthWorkoutReads`,
+- **N6.3c** "HealthKit workout import", after N6.3a and K3.7b: `HealthSync+Workouts`,
   `HealthWorkoutLedgerFileStore`, the workouts and route observers, the per-column read
   requests, and §12 items 16 to 19 checked on a device. A workout tracker's link sheet and
   words come with N6.3b (25).

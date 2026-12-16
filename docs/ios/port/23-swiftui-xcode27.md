@@ -2281,8 +2281,8 @@ and `init(request:scale:transaction:content:)` **[V27]**.
 
 The web's Import sheet (12 §7.13, over 09's reader) takes several GPX and
 FIT files at once through `<input type="file" multiple
-accept=".gpx,.fit,application/gpx+xml,application/vnd.ant.fit">` (09's
-`Route.IMPORT_ACCEPT`), reads them in a Web Worker
+accept=".gpx,.fit,application/gpx+xml,application/vnd.ant.fit">` (09
+`route.IMPORT_ACCEPT`), reads them in a Web Worker
 (`services/routeParse.worker.js`) and gets back previews only: never a
 point, a time or a name from the file. The native counterparts are below.
 Format detection, parsing and the previews are 09's (TrackerKit,
@@ -2446,9 +2446,13 @@ other than the main one and set its state back on the main actor **[L]**.
   the main actor, so there is no size cap and no "too big" line (12's
   I-new-12-2 is 09's to settle). A very large file is held in memory while
   it is parsed; how large a file an iPhone takes is **[?]**.
-- 12's `I-new-12-1` (where the declaration lives) is answered here: the
-  app target's Info.plist and `WorkoutFileTypes`, with `.data` as the
-  fallback.
+- 12's `I-new-12-1` (how the types are declared) is answered here, and
+  not with 12's default. 12 defaults to (a), types resolved from the
+  extensions at run time with a `.data` fallback. This section is (a)
+  plus (b)'s imported GPX declaration in the app target's Info.plist
+  (`WorkoutFileTypes.gpx`), with `.data` kept as I-new-23-2's fallback
+  if a Mac check finds files greyed out. Reconcile should make 12's
+  default point here (For 00, below).
 
 ### 6.19 Drawing a route without a map (P8.6)
 
@@ -2460,10 +2464,14 @@ these are the API facts they stand on.
 
 - **`Shape`** **[V doc]**: `nonisolated protocol Shape : Sendable,
   Animatable, View`, requirement `nonisolated func path(in rect: CGRect)
-  -> Path` (iOS 13). A route shape holds the points 09's
-  `Route.projectRoute` placed in its box and maps them into `rect` with one
-  aspect-fit scale, centred (the web's `preserveAspectRatio="xMidYMid
-  meet"`; trailing for `align: .end`, the web's `xMaxYMid`).
+  -> Path` (iOS 13). A route shape holds the points 09
+  `route.projectRoute` placed in its `width` × `height` viewBox (its
+  `viewBox`, `0 0 width height`; not its `box`, which is the drawing's own
+  bounds inside that) and maps them into `rect` with one aspect-fit scale,
+  centred (the web's `preserveAspectRatio="xMidYMid meet"`; trailing for
+  `align: .end`, the web's `xMaxYMid`). The fit and the marks' sizes are
+  10's `RouteLineLayout` (TrackerKit); the sketch below only shows the
+  shape.
   `Path.addLines(_ lines: [CGPoint])` and `Path(ellipseIn:)` are iOS 13
   **[V doc]**.
 - **The stroke stays the same width at every size.** The path is built in
@@ -2491,25 +2499,25 @@ these are the API facts they stand on.
 import SwiftUI
 
 nonisolated struct RoutePath: Shape {
-    let points: [CGPoint]                 // 09's Route.projectRoute, in a box of `box` (y down)
-    let box: CGSize
+    let points: [CGPoint]                 // 09 `route.projectRoute`'s points, in its viewBox (y down)
+    let viewBox: CGSize                   // projectRoute's `width` × `height` (10's `viewBox:`), NOT its `box`
     var alignEnd = false
 
     func path(in rect: CGRect) -> Path {
-        guard points.count > 1, box.width > 0, box.height > 0 else { return Path() }
-        let s = min(rect.width / box.width, rect.height / box.height)      // aspect fit ("meet")
-        let dx = alignEnd ? rect.maxX - box.width * s : rect.midX - box.width * s / 2
-        let dy = rect.midY - box.height * s / 2
+        guard points.count > 1, viewBox.width > 0, viewBox.height > 0 else { return Path() }
+        let s = min(rect.width / viewBox.width, rect.height / viewBox.height)      // aspect fit ("meet")
+        let dx = alignEnd ? rect.maxX - viewBox.width * s : rect.midX - viewBox.width * s / 2
+        let dy = rect.midY - viewBox.height * s / 2
         var p = Path()
         p.addLines(points.map { CGPoint(x: dx + $0.x * s, y: dy + $0.y * s) })
         return p
     }
 }
 
-// RoutePath(points: pts, box: box)
-//     .stroke(color, style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
+// RoutePath(points: pts, viewBox: CGSize(width: proj.width, height: proj.height))
+//     .stroke(color, style: StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))   // .md
 //     .overlay { /* start ring, end dot: Path(ellipseIn:) at the same mapping */ }
-//     .frame(height: 88)                                           // 10's sizes: 48, 88, 180
+//     .frame(height: 88)            // 10's sizes and strokes: .sm 48 (2), .md 88 (2.5), .lg 180 (3)
 //     .accessibilityElement(children: .ignore)
 //     .accessibilityAddTraits(.isImage)
 //     .accessibilityLabel(label)
@@ -2820,6 +2828,15 @@ the share sheet; I-new-23-3).
 
 10's `RouteLine` (`Tracker/DesignSystem/Charts/RouteLine.swift`) draws
 through a `Shape` as §6.19 sketches; the file and its name stay 10's.
+The sketch's frame is `viewBox` (09 `route.projectRoute`'s `width` ×
+`height`, 10's `RouteLine(…viewBox:…)`), not projectRoute's `box`, and
+its stroke follows 10's sizes (2, 2.5, 3).
+
+**Reconcile with 12:** 12's I-new-12-1 defaults to (a), types resolved
+from the extensions at run time with a `.data` fallback. §6.18 answers
+it with (a) plus (b)'s imported GPX declaration (edit 11). With both in
+the tree, 12's default should become "as 23 §6.18" and drop the
+competing (a), so 00 §1.3 edit 11 has one owner and one reason.
 
 **Renames for 00 §5:** none.
 
@@ -2886,3 +2903,57 @@ entitlement, capability or background mode. `src/ui/tokens.css` did not
 change. #166 (granular OAuth scopes) is the BFF's, #168's
 legal pages are web pages (24 carries the native links), and #167 (motion)
 is 10's. Nothing here quotes app copy, `notEncrypted` or the app's name.
+
+**Verification (adversarial), 2026-12-16.** A second agent checked 21
+claims against the web at `HEAD` (`ddecb23`, read with `git show`) and
+against Apple's DocC JSON, which it fetched again itself and parsed with
+`python3 -I`.
+
+What passed:
+
+- `IMPORT_ACCEPT` verbatim.
+- `sniffFormat`'s order: `.FIT` at offset 8, a BOM, whitespace, `<?xml`
+  or `<gpx`, then the extension.
+- `MAIN_THREAD_MAX_BYTES`: GPX 6 MB, FIT 1 MB.
+- `FILE_PROBLEMS`' `isn’t a GPX or FIT file`.
+- RouteLine's `xMidYMid`/`xMaxYMid meet`, `non-scaling-stroke`,
+  `role="img"`, and its heights of 48, 88 and 180.
+- `projectRoute`'s return.
+- `fileImporter`'s declaration and both quotes;
+  `startAccessingSecurityScopedResource` (iOS 8, "leaks kernel
+  resources").
+- `UTType(importedAs:conformingTo:)` (iOS 14), and
+  `UTType(filenameExtension:conformingTo:)`'s "may provide a dynamic
+  type".
+- `Shape`'s `nonisolated protocol Shape : Sendable, Animatable, View`
+  (iOS 13); `isImage` (iOS 13); `accessibilityAddTraits` (iOS 14).
+- 00 §1.3's numbering (edit 10 exists, edit 9 is "Not added").
+- 12's route and import-sheet sections as cited.
+- `tokens.css` unchanged since `71efad6`.
+
+The diff covers every in-scope web change that touches this file.
+
+Corrections made:
+
+- §6.19's `RoutePath` framed its points by a `box`, the name of
+  `projectRoute`'s drawn bounds. The points live in its `width` ×
+  `height` viewBox, so a caller passing `box` would misplace the line. It
+  is now `viewBox`, matching 10's `RouteLine(…viewBox:…)`, and the fit
+  is named as 10's `RouteLineLayout`. The corrected `path(in:)` was
+  compiled as a stub (`swiftc` 6.4.1, `-default-isolation MainActor`,
+  Foundation's `CGRect`; `spec21-23-verify/swift/route/`). It places a
+  0 0 100 100 viewBox in a 300 × 88 rect at x 106 to 194 centred and at
+  212 to 300 aligned to the end, as SVG's `meet` does **[L]**.
+- The sketch stroked a `.md` (88 pt) route at 2. RouteLine's CSS gives
+  `.sm` 2, `.md` 2.5 and `.lg` 3, and the comment now lists all three.
+- Two references named 09 by a Swift type (`Route.IMPORT_ACCEPT`,
+  `Route.projectRoute`). They now use JS names, as the brief requires (09
+  is being written at the same time).
+- "12's I-new-12-1 is answered here" hid that 23's answer is not 12's
+  default (a). The text now says so, and "For 00" asks reconcile to
+  point 12 here.
+
+Still unverified: the writer's [X] (XcodeGen 2.46.0) and [L] runs, not
+repeated. Also: the GPX declaration (a secondary forum source); whether
+a dynamic FIT type can be picked; which thread runs `onCompletion`; and
+whether a `.scaleEffect` scales a stroke.

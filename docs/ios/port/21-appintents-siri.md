@@ -474,6 +474,8 @@ public struct TrackerSnapshot: Sendable, Hashable, Identifiable {
                                        // base, "m"); the free-text unit ("glasses") for an unmeasured tracker
     public var dimension: String?      // 07 `units.measureOf`: distance | mass | volume | length | elevation |
                                        // temperature | speed; nil for a free-text unit (and for a counter or a connection)
+    public var scale: Int              // 07 `figures.recordScale`: the dimension's for a measured tracker, else the
+                                       // record's 0...6; what `IntentLogging.resolveNumber` stores at (§3.6)
     public var entryMode: String?      // dataset: generic | workout (09 `workout.isWorkout`); nil otherwise
     public var sport: String?          // a workout's stored sport id (09 `workout.storedSportOf`), nil otherwise
     public var ratingRange: ClosedRange<Int>?
@@ -637,9 +639,25 @@ sheet and the MCP server's `log`:
   refused before any write, as the MCP's `measuredUnit` refuses it; on a
   free-text tracker a `unit` other than its own (case-insensitive) is
   refused, as the MCP's `refuseOtherUnit` refuses it (`IntentFailure`,
-  §7). The units an intent accepts are the app's (07 `units.UNITS`, 19
-  ids); the MCP also accepts a dimension's base (`m/s`), which the app has
-  no unit for, so an intent never offers it.
+  §7). An intent's unit is an `IntentUnit` case, not the words said, so on
+  a free-text tracker it also matches when 07 `units.recogniseUnit(own)`
+  reads the tracker's own unit as that id ("litres" is `L`, so "2 litres"
+  to a free-text Water counting "litres" is stored as 2, unconverted, as
+  the MCP stores `unit: "litres"`); "glasses" reads as none, so any unit
+  said to Water is refused. The units an intent accepts are the app's (07
+  `units.UNITS`, 19 ids); the MCP also accepts a dimension's base (`m/s`),
+  which the app has no unit for, so an intent never offers it.
+- **The guardrail.** The store's `logNumber` runs 05
+  `EntryGuardrails.check` on the day's final value and refuses a breach
+  with a toast and `OkResult.refusal = .guardrail(message)` (00
+  `StoreRefusal`), writing nothing. The app's adapter turns that refusal
+  into `AppIntentError(description: refusal.message)`, so the dialog never
+  says "Logged" for a figure that wasn't: on Run with a daily cap of 50 km
+  (`entry.max` 50000000), "Log 60 to Run" read by an imperial reader
+  stores nothing and says `Over the daily cap of 31.07 mi` (the web's words,
+  no full stop, in the reader's unit since D-24). Out of the app's process
+  the request is queued, and the store refuses it with the same toast when
+  the app drains the inbox (00 C-16).
 - **No figure converts through Foundation.** `Measurement.converted(to:)`
   uses Foundation's coefficients (`UnitLength.miles` 1609.34 m,
   `UnitMass.pounds` 0.453592 kg, `UnitSpeed.kilometersPerHour` 0.277778
@@ -689,22 +707,36 @@ stays `FolderEntity`/`FolderSnapshot`, as the web keeps "folder" in code
 inbox (00 C-16): a row may hold a private value, and only the store's
 split may place it. `InboxIntentService.logWorkout` throws
 `IntentFailure.openApp`; no widget or control offers it, and
-`LogWorkoutIntent` runs `.main` (§3.4). `logNumber` keeps its inbox path
-with the unit resolved at intent time: the request carries the stored
-figure (C-new-21-2).
+`LogWorkoutIntent` runs `.main` (§3.4). This is the one mutating
+`TrackerIntentService` member with no `InboxRequest.Kind`, which amends
+00 §3.17 ("exactly the mutating TrackerIntentService methods") and C-16's
+list of kinds. `logNumber` keeps its inbox path with the unit resolved at
+intent time: the request carries the stored figure (C-new-21-2).
 
 **Where the rules live.** Every decision above is pure and Linux-safe, so
 it lives in TrackerKit's `IntentLogging` (`Intents/IntentLogging.swift`):
-`resolveNumber(tracker:value:unit:system:owner:)` →
-`Result<LoggedNumber, IntentLogRefusal>` and
-`resolveWorkout(tracker:distance:distanceUnit:moving:elevation:elevationUnit:locks:system:owner:)`
-→ `Result<(fields: [FieldValue], row: LoggedRow), IntentLogRefusal>`, over
-the 07 and 09 ports. `IntentLogRefusal` (`notItsUnit(name, units)`,
-`noUnits(name, own)`, `privateColumn(label)`, `notOn(name, column)`,
-`movingTime`, `nothingToLog`, `wrongKind`) carries its words, so the Linux
-suite asserts the copy; `IntentFailure` (§7) only wraps them in an
-`AppIntentError`. The app's store adapter and `InboxIntentService` both
-call `resolveNumber`, so the two processes can't disagree on a figure.
+
+- `resolveNumber(_ t: TrackerSnapshot, value: Double, unit: String?)` →
+  `Result<LoggedNumber, IntentLogRefusal>`. It reads only the snapshot
+  (`dimension`, `scale`, and `unit`, which is already the reader's: the
+  owner's pin, else the account's system), so the app and
+  `InboxIntentService` get the same integer from the same snapshot. A
+  measured figure is 07 `Units.displayToStored(value, measure, unit:)`
+  with the unit forced, which equals `figures.displayToStoredNumber` on
+  the record because a forced unit bypasses the pin and the system. A
+  free-text figure is 01 `toStored(value, scale:)`.
+- `resolveWorkout(_ t: FigureHolder, distance:distanceUnit:moving:elevation:elevationUnit:locks:viewer:)`
+  → `Result<(fields: [FieldValue], row: LoggedRow), IntentLogRefusal>`,
+  over the 07 and 09 ports, on the record itself. It runs only in the
+  app, since a workout is never queued.
+
+`IntentLogRefusal` (`notItsUnit(name, units)`, `noUnits(name, own)`,
+`privateColumn(label)`, `notOn(name, column)`, `movingTime`,
+`nothingToLog`, `wrongKind`) carries its words, so the Linux suite
+asserts the copy. `IntentFailure` (§7) only wraps them in an
+`AppIntentError`. The guardrail is the store's own refusal: the adapter
+speaks `OkResult.refusal.message`, and `IntentLogging` doesn't repeat
+the check.
 
 ---
 
@@ -838,6 +870,36 @@ public enum MoodLevel: Int, AppEnum {
 
 `AppEnum` requires `RawValue: LosslessStringConvertible`; `Int` and `String`
 both qualify.
+
+A spoken unit (§3.6, §7.1, §7.12) is `IntentUnit`, in the same file
+(`TrackerIntents/Entities/AppEnums.swift`, 00 §4). It is NOT named
+`MeasureUnit`, because TrackerKit already declares `public enum
+MeasureUnit: String` (07 `Util/Measure/Units.swift`), and a second
+`MeasureUnit` in a module that imports TrackerKit would shadow it, so
+every unqualified use there would mean the wrong type. The two enums
+have the same cases (07's names: `inch`, `litre`, `flOz`, `celsius`,
+`fahrenheit`, `kmh`) and the same raw values (07's unit ids), so the
+mapping is `MeasureUnit(rawValue: said.rawValue)!`, with no table.
+
+```swift
+public enum IntentUnit: String, AppEnum {
+    case km, m, cm, mm, mi, yd, ft
+    case inch = "in"
+    case kg, g, lb, oz, ml
+    case litre = "L"
+    case flOz = "fl oz"
+    case celsius = "°C", fahrenheit = "°F"
+    case kmh = "km/h", mph
+    public static let typeDisplayRepresentation: TypeDisplayRepresentation = "Unit"
+    public static let caseDisplayRepresentations: [IntentUnit: DisplayRepresentation] = [
+        .km: DisplayRepresentation(title: "kilometres", subtitle: nil, image: nil,
+                                   synonyms: ["km", "kms", "kilometre", "kilometer", "kilometers"]),
+        // … one per case: the title is 07 `units.unitWords(id)`, the synonyms are the words
+        // 07 `units.recogniseUnit` reads as that id (its UNIT_WORDS table)
+    ]
+    public var measureUnit: MeasureUnit { MeasureUnit(rawValue: rawValue)! }   // TrackerKit's, 07
+}
+```
 
 ---
 
@@ -1193,7 +1255,7 @@ refinement) in `TrackerIntents`.
 
 | # | Intent | Protocols | Params | Returns | App Shortcut | Process |
 |---|---|---|---|---|---|---|
-| 1 | `LogValueIntent` | `AppIntent` | `tracker: NumberTrackerEntity`, `value: Double`, `unit: MeasureUnit?`, `date: Date?` | `ReturnsValue<Double> & ProvidesDialog` | yes | `.main` |
+| 1 | `LogValueIntent` | `AppIntent` | `tracker: NumberTrackerEntity`, `value: Double`, `unit: IntentUnit?`, `date: Date?` | `ReturnsValue<Double> & ProvidesDialog` | yes | `.main` |
 | 2 | `MarkHabitDoneIntent` | `SetValueIntent` (Bool), `UndoableIntent` | `habit: HabitEntity`, `value: Bool = true` | `ProvidesDialog` | yes | `.main` |
 | 3 | `RateMoodIntent` | `AppIntent` | `level: MoodLevel`, `tracker: NumberTrackerEntity?` | `ReturnsValue<Int> & ProvidesDialog` | yes | `.main` |
 | 4 | `StartTimerIntent` | `LiveActivityIntent` | `tracker: TimeTrackerEntity`, `category: String?` | `ProvidesDialog` | yes | `.main` |
@@ -1209,7 +1271,7 @@ refinement) in `TrackerIntents`.
 | 14 | `TodaySnippetIntent` | `SnippetIntent` | none | `ShowsSnippetView` | n/a | any |
 | 15 | `TrackerFocusFilter` | `SetFocusFilterIntent` | `folder: FolderEntity?` (an area), `quietSocial: Bool` | `IntentResult` | n/a | any |
 | 16 | config intents | `WidgetConfigurationIntent`, `ControlConfigurationIntent` | tracker pickers; the Today widget's area | none | n/a | any |
-| 17 | `LogWorkoutIntent` | `AppIntent` | `tracker: WorkoutTrackerEntity`, `distance: Double?`, `distanceUnit: MeasureUnit?`, `moving: String?`, `elevation: Double?`, `elevationUnit: MeasureUnit?`, `date: Date?` | `ProvidesDialog` | no (I-new-21-4) | `.main` |
+| 17 | `LogWorkoutIntent` | `AppIntent` | `tracker: WorkoutTrackerEntity`, `distance: Double?`, `distanceUnit: IntentUnit?`, `moving: String?`, `elevation: Double?`, `elevationUnit: IntentUnit?`, `date: Date?` | `ProvidesDialog` | no (I-new-21-4) | `.main` |
 
 A shared helper for the honest failure lines:
 
@@ -1252,14 +1314,14 @@ enum IntentFailure {
 }
 ```
 
-`MeasureUnit` is an `AppEnum` (TrackerIntents) with one case per 07 unit
-id (`km`, `mi`, `m`, `yd`, `ft`, `cm`, `mm`, `in`, `kg`, `g`, `lb`, `oz`,
-`ml`, `L`, `fl oz`, `°C`, `°F`, `km/h`, `mph`), each case's
-`DisplayRepresentation` its 07 `units.unitWords` ("kilometres") with the
-synonyms 07 `units.recogniseUnit` accepts as `synonyms:` ("km", "kms",
-"kilometers", "kilometre"…), so "5 miles" and "5 mi" both resolve. The
-case's `rawValue` is the 07 id, so validation and conversion go through
-07 only. One enum spans every dimension (an `AppEnum`'s cases are static),
+`IntentUnit` (§5) is an `AppEnum` with one case per 07 unit id (`km`,
+`mi`, `m`, `yd`, `ft`, `cm`, `mm`, `in`, `kg`, `g`, `lb`, `oz`, `ml`, `L`,
+`fl oz`, `°C`, `°F`, `km/h`, `mph`). Each case's `DisplayRepresentation`
+is its 07 `units.unitWords` ("kilometres"), with the words 07
+`units.recogniseUnit` accepts as `synonyms:` ("km", "kms", "kilometers",
+"kilometre"…), so "5 miles" and "5 mi" both resolve. The case's
+`rawValue` is the 07 id, so validation and conversion go through 07
+only. One enum spans every dimension (an `AppEnum`'s cases are static),
 so a mass unit is offered for a distance tracker and refused in
 `perform()` with `notItsUnit` (I-new-21-1 has the alternative).
 
@@ -1284,7 +1346,7 @@ public struct LogValueIntent: AppIntent {
     public var value: Double
 
     @Parameter(title: "Unit", description: "Leave it out to log in the unit the tracker reads in.")
-    public var unit: MeasureUnit?
+    public var unit: IntentUnit?
 
     @Parameter(title: "Date", description: "Defaults to today.", kind: .date)
     public var date: Date?
@@ -1292,7 +1354,7 @@ public struct LogValueIntent: AppIntent {
     @Dependency private var backend: TrackerBackend
 
     public init() {}
-    public init(tracker: NumberTrackerEntity, value: Double, unit: MeasureUnit? = nil) {
+    public init(tracker: NumberTrackerEntity, value: Double, unit: IntentUnit? = nil) {
         self.tracker = tracker
         self.value = value
         self.unit = unit
@@ -1329,6 +1391,11 @@ distance, so its record holds metres at scale 3; the reader is the owner):
 | either, Water (`glasses`, free text) | `2` | 2 | `2 glasses` (the old path) |
 | either, Run | `5 ft` | nothing written | `Run takes kilometres, miles, metres or yards.` |
 | either, Water | `2 L` | nothing written | `Water counts glasses and doesn’t convert units.` |
+| either, a free-text amount counting `litres` | `2 L` (said "2 litres") | 2 | `2 litres` (07 `units.recogniseUnit("litres")` is `L`, §3.6) |
+| imperial, Run with `entry.max` 50000000 (50 km a day) | `60` (no unit: mi) | 96560640 refused, nothing written | `Over the daily cap of 31.07 mi` (the store's guardrail refusal, §3.6) |
+
+(The last two rows were added by the verification below, from
+`spec21-23-verify/js/c.mjs` and `e.mjs` on the same `ddecb23` tree.)
 
 The `text` of a measured figure is 07 `figures.measuredFigureStored(t,
 stored, unit: said ?? reader's, trim: true)`; a free-text one keeps the
@@ -1345,7 +1412,7 @@ the stored integer or metres, so a Shortcut chaining it reads what was said.
   `requestValueDialog: = nil`, `inputConnectionBehavior: = .default`), so the
   short form compiles. Argument **order** still matters: labels must follow
   the declaration order.
-- `Double` plus `MeasureUnit?`, not `Measurement`: one intent serves
+- `Double` plus `IntentUnit?`, not `Measurement`: one intent serves
   seven dimensions and free-text units, while a `Measurement` parameter
   fixes its unit class at compile time (`IntentParameter`'s Measurement
   initializers [18] each take one `Value.ValueType`, such as
@@ -1440,7 +1507,7 @@ public struct RateMoodIntent: AppIntent {
         } else { throw IntentFailure.noMoodTracker }
         let range = target.ratingRange ?? 1...5
         let rating = level.rating(in: range)
-        _ = try await backend.service.logNumber(trackerID: target.id, value: Double(rating), day: .now)
+        _ = try await backend.service.logNumber(trackerID: target.id, value: Double(rating), unit: nil, day: .now)
         return .result(value: rating, dialog: "Mood \(rating) of \(range.upperBound).")
     }
 }
@@ -1883,10 +1950,10 @@ public struct LogWorkoutIntent: AppIntent {
     @Parameter(title: "Workout", requestValueDialog: "Which workout?")
     public var tracker: WorkoutTrackerEntity
     @Parameter(title: "Distance") public var distance: Double?
-    @Parameter(title: "Distance unit") public var distanceUnit: MeasureUnit?
+    @Parameter(title: "Distance unit") public var distanceUnit: IntentUnit?
     @Parameter(title: "Moving time", description: "Like 52:10, 1:02:05 or 52 min.") public var moving: String?
     @Parameter(title: "Elevation gain") public var elevation: Double?
-    @Parameter(title: "Elevation unit") public var elevationUnit: MeasureUnit?
+    @Parameter(title: "Elevation unit") public var elevationUnit: IntentUnit?
     @Parameter(title: "Date", description: "Defaults to today.", kind: .date) public var date: Date?
 
     @Dependency private var backend: TrackerBackend
@@ -2349,6 +2416,7 @@ reader of every glance surface is the account's owner):
 "Done today" (`doneToday`, `DayProgressSnapshot`) is unchanged by Phase 8:
 a form or a workout is done on a day it has a row, whatever its columns'
 visibility, since the public `…entry` exists either way.
+
 ---
 
 ## 11. Live Activity for the running timer
@@ -2619,13 +2687,16 @@ Since P8.3, P8.4 and P8.6 the JSON holds the entries as their public
 records, the rows' private parts in `entryParts` and the areas' in
 `folderParts` (05's `exportData` port, the web's `exportData.js`). While
 the parts aren't read whole this session, the export waits inside
-`performBackgroundTask` for the store's parts state (08
-`fieldPrivacy.privatePartsHold`, the web's `exportData.js#accountPartsHold`),
-reporting progress so the system doesn't take it for stalled; where they
-can't be read here it exports without them and its dialog says what the
-file lacks in the web's words (`exportData.js#accountExportNote`: "The
-file won’t have Ride’s Heart rate: it’s kept in your private space, which
-isn’t available here."). A part not read is never exported as none.
+`performBackgroundTask` for the store's parts state (05
+`ExportData.accountPartsHold`, the web's `exportData.js#accountPartsHold`,
+which holds for each form's private columns through 08
+`fieldPrivacy.privatePartsHold` and for a workout's private routes through
+08 `fieldPrivacy.routeHold`, named "Cycling’s routes"), reporting progress
+so the system doesn't take it for stalled. Where they can't be read here
+it exports without them, and its dialog says what the file lacks in the
+web's words (05 `ExportData.accountExportNote`: "The file won’t have
+Ride’s Heart rate: it’s kept in your private space, which isn’t available
+here."). A part not read is never exported as none.
 
 ---
 
@@ -2736,9 +2807,12 @@ Then verify by hand:
   next snapshot.
 - Workouts (§7.12): "Log a Workout" on Running with `10.2` and `52:10`
   writes one row, dialog `Logged the run to Running: 10.2 km · 52:10 ·
-  5:07 /km.`; with spaces off and Heart rate private, a heart rate given
-  in a Shortcut is refused with `Heart rate is kept in your private space,
-  which isn’t available here.` and nothing is written.
+  5:07 /km.`; with spaces off and Distance made private, a distance
+  given in a Shortcut is refused with `Distance is kept in your private
+  space, which isn’t available here.` and nothing is written (the intent
+  has no heart-rate parameter, so Distance is the column to test); on
+  Swimming, an elevation given is refused with `Swimming doesn’t keep
+  elevation gain.`
 - Areas (§6.3, §12): the Focus filter and the Today widget offer areas
   only (no group's folder), and an area holding a personal-space tracker
   shows it.
@@ -2825,7 +2899,7 @@ Then verify by hand:
   synonyms let Siri resolve "5 kilometres" to `value` 5 and `unit .km` in
   one utterance, or only on a follow-up question; whether an `AppEnum`
   case may have a raw value with a space or a degree sign (`fl oz`, `°C`)
-  (if not, use plain case names and map them to 07 ids); whether a
+  (if not, give `IntentUnit` the case names as raw values and map each case to 07's `MeasureUnit` by a `switch`); whether a
   `String` parameter (`moving`) keeps "52:10" as typed from Siri's
   dictation; the SF Symbol names `figure.outdoor.cycle`,
   `figure.pool.swim`, `figure.hiking`, `figure.rower` and
@@ -3100,20 +3174,37 @@ unless they say otherwise):
 | Path | Contents | Owner | Suite |
 |---|---|---|---|
 | `TrackerKit/Intents/IntentLogging.swift` | `enum IntentLogging` (`resolveNumber`, `resolveWorkout`), `enum IntentLogRefusal` with its words (§3.6) | 21 | `TrackerKitTests/Intents/IntentLoggingTests.swift` (Linux): the §7.1 and §7.12 vectors |
-| `TrackerIntents/Shared/MeasureUnit.swift` | `MeasureUnit: AppEnum`, 19 cases, `rawValue` = 07 unit id, synonyms from 07 `units.recogniseUnit`'s words (§7) | 21 | App Intents tests (§15) |
-| `TrackerIntents/Entities/WorkoutTrackerEntity.swift` | `WorkoutTrackerEntity`, `WorkoutTrackerQuery` (§6.3) | 21 | App Intents tests |
+| `TrackerIntents/Entities/AppEnums.swift` (existing file) | adds `IntentUnit: AppEnum`, 19 cases with 07's case names, `rawValue` = 07 unit id, synonyms from 07 `units.recogniseUnit`'s words, `measureUnit` (§5). Not `MeasureUnit`: TrackerKit's 07 `MeasureUnit` has that name | 21 | App Intents tests (§15) |
+| `TrackerIntents/Entities/WorkoutTrackerEntity.swift` | `WorkoutTrackerEntity` (§6.3) | 21 | App Intents tests |
+| `TrackerIntents/Queries/WorkoutTrackerQuery.swift` | `WorkoutTrackerQuery: EntityStringQuery` (§6.1; queries live in `Queries/`, 00 §4) | 21 | App Intents tests |
 | `TrackerIntents/Intents/LogWorkoutIntent.swift` | `LogWorkoutIntent` (§7.12) | 21 | App Intents tests |
 
-Changed declarations in existing files: `Intents/IntentFacade.swift`
-(00 §3.17) gains `TrackerSnapshot.dimension`, `.entryMode`, `.sport`
-(and `unit` becomes the reader's unit), `FolderSnapshot.memberIDs`,
-`LoggedNumber`, `LoggedRow`, and the service members
-`logNumber(trackerID:value:unit:day:) -> LoggedNumber` and
-`logWorkout(trackerID:distance:distanceUnit:moving:elevation:elevationUnit:day:) -> LoggedRow`;
-`TrackerIntents/Shared/InboxIntentService.swift` implements `logWorkout`
-by throwing `IntentFailure.openApp`; `Store/IntentInbox.swift`'s
-`InboxRequest.Kind.logNumber` carries `stored: Int` (C-new-21-2). All of
-it needs 07's `units`/`figures` port and 09's `workout` port first.
+Changed declarations in existing files:
+
+- `Intents/IntentFacade.swift` (00 §3.17) gains
+  `TrackerSnapshot.dimension`, `.scale` (07 `figures.recordScale`),
+  `.entryMode` and `.sport`, and `unit` becomes the reader's unit. It
+  also gains `FolderSnapshot.memberIDs`, `LoggedNumber`, `LoggedRow`, and
+  the service members `logNumber(trackerID:value:unit:day:) ->
+  LoggedNumber` and
+  `logWorkout(trackerID:distance:distanceUnit:moving:elevation:elevationUnit:day:)
+  -> LoggedRow`.
+- `IntentLogging.resolveNumber(_ t: TrackerSnapshot, value:unit:)` reads
+  only the snapshot, so the inbox and the app compute one integer.
+  `resolveWorkout(_ t: FigureHolder, …, viewer:)` runs in the app only.
+- `TrackerIntents/Shared/InboxIntentService.swift` implements
+  `logWorkout` by throwing `IntentFailure.openApp`.
+- `Store/IntentInbox.swift`'s `InboxRequest.Kind.logNumber` carries
+  `stored: Int` (C-new-21-2), and `logWorkout` has no kind. That amends
+  00 §3.17's comment "exactly the mutating TrackerIntentService methods"
+  and C-16's one kind per mutating method: say "every mutating member but
+  `logWorkout`, which a non-app process refuses".
+- The app's store adapter turns a refused `OkResult` (00 `StoreRefusal`,
+  e.g. `.guardrail`) into `AppIntentError(description: refusal.message)`
+  before any dialog says "Logged" (§3.6).
+
+All of it needs 07's `units`/`figures` port and 09's `workout` port
+first.
 
 **Renames for 00 §5:**
 
@@ -3133,7 +3224,10 @@ it needs 07's `units`/`figures` port and 09's `workout` port first.
   `Measurement`, a spoken or typed unit is mapped to a 07 unit id and
   converted by 07 (`figures.displayToStoredNumber`) only. It binds 21, 22
   (Log in words) and any other native path that turns a figure into a
-  record.
+  record. It restates 07's C-new-07-6 ("No Foundation measurement types
+  for tracker figures") for intents and adds one thing: a `Measurement`
+  an intent receives is mapped to a 07 unit id by identity. Reconcile may
+  fold it into C-new-07-6.
 - **C-new-21-2.** An intent run outside the app resolves its unit at intent
   time: `InboxRequest.Kind.logNumber` carries the stored integer
   (`IntentLogging.resolveNumber`), so a replay hours later stores what was
@@ -3154,7 +3248,7 @@ it needs 07's `units`/`figures` port and 09's `workout` port first.
 
 - **I-new-21-1. A unit in a spoken log.** (a) Optional; with none the
   figure is read in the unit the reader reads (the web's log sheet, which
-  types in `figureUnit` with no picker); one 19-case `MeasureUnit` enum
+  types in `figureUnit` with no picker); one 19-case `IntentUnit` enum
   for every dimension, a wrong one refused in `perform()`. (b) Required on
   a measured tracker, as the MCP's `log` requires it. (c) As (a), but the
   unit parameter's options come from a `DynamicOptionsProvider` over the
@@ -3165,16 +3259,20 @@ it needs 07's `units`/`figures` port and 09's `workout` port first.
   doesn’t convert units.` / `{Tracker} has no unit and doesn’t convert
   units.`, `{Column} is kept in your private space, which isn’t available
   here.` (08's `PRIVATE_LOCK_WORDS.unavailable` with the column named),
-  `{Tracker} doesn’t keep elevation.`, `Say a distance or a time to log.`,
+  `{Tracker} doesn’t keep {column}.` (the column's label lower-cased, as
+  `IntentFailure.notOn` does: `Swimming doesn’t keep elevation gain.`),
+  `Say a distance or a time to log.`,
   `Open the app to log this.`, `Logged {figure} to {Tracker}.` (unchanged
   shape, now in the unit said), `Logged the {noun} to {Tracker}: {line}.`,
   the action `Log a Workout` and its description. Default: as written.
 - **I-new-21-3. A private column's value where the personal space can't
   take it.** (a) Refuse the whole request before any write, naming the
   column (the MCP's `log_row`). (b) Write the row without it and say so in
-  the dialog (the log sheet locks the input; the store's
-  `rowLocks.lockedOnce` toast). Default (a): a voice user can't see a lock,
-  and nothing half-written needs undoing.
+  the dialog (the log sheet locks the input; the store's `addRow` writes
+  the rest and toasts `{Column} wasn’t saved: it’s kept in your private
+  space, which isn’t available here.`, 02's port of `trackerStore.js#unsavedPrivateWords`).
+  Default (a): a voice user can't see a lock, and nothing half-written
+  needs undoing.
 - **I-new-21-4. A workout's App Shortcut.** (a) None in v1: `Log a
   Workout` is a Shortcuts action, which a person's own shortcut can give
   Siri. (b) Take the 10th App Shortcut ("Log \(\.$tracker) in …", one per
@@ -3188,11 +3286,11 @@ it needs 07's `units`/`figures` port and 09's `workout` port first.
   (D-26). (b) A metric as a widget figure, or a "What's my weekly
   distance" intent. Default (a).
 
-**Build plan (README Phase 6):** N6.2 adds `MeasureUnit`, the unit on
+**Build plan (README Phase 6):** N6.2 adds `IntentUnit`, the unit on
 `LogValueIntent`, `WorkoutTrackerEntity` and `LogWorkoutIntent`, areas in
 `FolderQuery`, the Focus filter and the Today widget's configuration, and
 the export's parts wait (21 §3.6, §6.3, §7.1, §7.12, §12, §13), after the
-K2 ports of 07 (`units`, `figures`), 08 (`fieldPrivacy`, `areas`) and 09
+K2 ports of 05 (`exportData`), 07 (`units`, `figures`), 08 (`fieldPrivacy`, `areas`) and 09
 (`workout`); `IntentLogging` and its Linux suite land with those K2 items.
 N6.1 follows §10.3 for every figure a widget prints.
 
@@ -3217,7 +3315,7 @@ Swift 6.4.1, Linux) for Foundation's integers.
 | §3.5 | `TrackerSnapshot.unit` is the reader's unit; `dimension`, `entryMode`, `sport`; `FolderSnapshot.memberIDs`; `LoggedNumber`, `LoggedRow`; `logNumber(…unit:…)`, `logWorkout` | `utils/figures.js#figureUnit`, `units.js#measureOf`, `workout.js#isWorkout`, `storedSportOf`, `areas.js#areaMembers` |
 | §3.6 (new) | units, workouts, private columns and areas in the facade; no Foundation conversion; the inbox; `IntentLogging` | `figures.js#displayToStoredNumber`, `measuredFigureStored`; `mcp/src/atproto.js#measuredUnit`, `refuseOtherUnit`; `fieldPrivacy.js#splitRow`, `privateInputLocks`, `PRIVATE_LOCK_WORDS`; `areas.js#isAreaFolder` |
 | §6.1, §6.2, §6.3 | `WorkoutTrackerEntity`; `FolderEntity` is an area; the reader's unit in subtitles; sport symbols | `workout.js#SPORTS`, `WORKOUT_FALLBACK`; `areas.js#areaReading` |
-| §7 | intent 17 `LogWorkoutIntent`; `unit` on intent 1; `IntentFailure`'s Phase 8 refusals; `MeasureUnit` | `units.js#UNITS`, `unitWords`, `recogniseUnit`; `dataset.js#MOVING_ERROR` |
+| §7 | intent 17 `LogWorkoutIntent`; `unit` on intent 1; `IntentFailure`'s Phase 8 refusals; `IntentUnit` | `units.js#UNITS`, `unitWords`, `recogniseUnit`; `dataset.js#MOVING_ERROR` |
 | §7.1 | the `unit` parameter, the dialog in the unit said, the vector table; the `Measurement` bullet rewritten | `figures.js`, `units.js`; `mcp/src/server.js` (`log`'s `unit`) |
 | §7.9 | `LogRowIntent` units, moving time and private columns | `mcp/src/atproto.js#logRow`, `mcp/src/privacy.js` |
 | §7.12 (new) | Log a workout: the intent, the service's order, the vector table | `workout.js#parseMoving`, `rowFigure`, `importFields`; `LogBodies.jsx#WorkoutBody`; `trackerPageLog.js` |
@@ -3247,3 +3345,64 @@ in one utterance, raw values with spaces or a degree sign, a `String`
 parameter's dictation of "52:10", and five SF Symbol names. Foundation's
 coefficients on iOS itself (checked in Apple's DocC tables and in
 swift-corelibs-foundation on Linux).
+
+**Verification (adversarial), 2026-12-16.** A second agent checked 52
+claims against the web at `HEAD` (`ddecb23`, read with `git show`) and
+re-ran every vector with Node 22 under `TZ=Europe/London`. The vectors
+came from its own scripts over a `git archive` of `src/`
+(`spec21-23-verify/js/a.mjs` to `f.mjs`), plus `swiftc` 6.4.1 on Linux
+for Foundation's integers.
+
+What passed:
+
+- All ten of §7.1's original rows and all six of §7.12's.
+- 15 `parseMoving` forms, including `5:75`, `99:59:59` and `52 minutes and
+  10 seconds`.
+- The six workout presets' names and their column labels.
+- `WORKOUT_FALLBACK`; `unitsForDimension("distance")`'s words;
+  `isUnitOf`; the 19 unit ids.
+- `MOVING_ERROR` and `PRIVATE_LOCK_WORDS`.
+- `privateInputLocks`' `writable` and `loaded` rules; `workoutDayText`'s
+  "Done"; `accountPartsHold` and `accountExportNote`.
+- C-new-21-1's 4828020 and 680388; the MCP's `measuredUnit`,
+  `refuseOtherUnit` and `refusePrivateColumn`.
+
+The diff covers every in-scope web change; `onboardingPresets.js`'s
+workout presets reach 21 only through §7.12's names.
+
+Corrections made:
+
+- The App Intents unit enum is `IntentUnit` in `Entities/AppEnums.swift`,
+  not `MeasureUnit` in a new `Shared/` file. The old name shadowed 07's
+  TrackerKit `MeasureUnit` in every file that imports TrackerKit.
+- `WorkoutTrackerQuery` gets its own file in `Queries/` (00 §4).
+- `TrackerSnapshot` gains `scale` (07 `figures.recordScale`).
+  `resolveNumber` now takes the snapshot alone, since the widget process
+  has no record to hand 07.
+- The guardrail: the store's `logNumber` refuses a breach with
+  `OkResult.refusal`. The adapter now speaks it (`Over the daily cap of
+  31.07 mi`) instead of a "Logged" dialog, and a §7.1 row was added.
+- A free-text tracker whose own unit 07 `recogniseUnit` reads as the said
+  `IntentUnit` (its "litres" against `L`) no longer refuses the very unit
+  it counts. A §7.1 row was added.
+- `RateMoodIntent` passed no `unit:` to the new protocol member, which
+  has no default, so it would not compile.
+- The §15 workout check gave a heart rate to an intent with no
+  heart-rate parameter. It now uses a private Distance, plus Swimming's
+  `Swimming doesn’t keep elevation gain.`
+- I-new-21-2's `{Tracker} doesn’t keep elevation.` is now `{Tracker}
+  doesn’t keep {column}.`: `notOn` lower-cases the label, "Elevation
+  gain".
+- I-new-21-3 (b) cited a `rowLocks.lockedOnce` toast. The store's words
+  are `trackerStore.js#unsavedPrivateWords`.
+- §13's wait now names 05 `ExportData.accountPartsHold` and the private
+  routes it also holds for (08 `fieldPrivacy.routeHold`).
+- "For 00" now states that `logWorkout`'s missing inbox kind amends 00
+  §3.17 and C-16, and that C-new-21-1 restates 07's C-new-07-6.
+- A `---` straight after §10.3's last paragraph made it a setext
+  heading. A blank line was added.
+
+Still unverified: everything in §17's Phase 8 bullet; `IntentUnit` raw
+values with a space, a slash or a degree sign as an `AppEnum`; and 09's
+Swift names, since 09 is being written at the same time and is cited
+here by JS name only.
