@@ -30,7 +30,7 @@ Trackers · Friends · You), specified in `docs/design/`:
 - `docs/design/plan.md`: the phased build plan with checkboxes. Read its
   "Next session: start here" section first (what's left and in what order),
   then pick the next unchecked item, tick it and log the session in the same PR.
-- `docs/design/decisions.md`: product decisions D-1 to D-28; all are decided
+- `docs/design/decisions.md`: product decisions D-1 to D-29; all are decided
   except D-14 (the app name), which is deferred.
   Ask the owner rather than guessing an undecided one.
 - `docs/design/artboards/*.dc.html` and `png/`: the reference artboards.
@@ -55,7 +55,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
     route table) and `screens.jsx` (every screen lazy), `Shell.jsx`,
     `FocusLayout.jsx` and `PublicLayout.jsx` (a public page signed out),
     `Screen.jsx` (`<main>`, the header), `RecordRoute.jsx` (the record
-    permalinks: a tracker, a challenge, an entry or an area), `overlays.js` + `OverlayHost.jsx` (app-wide sheets; `openImportSheet`, a workout's import, P8.6),
+    permalinks: a tracker, a challenge, an entry or an area), `overlays.js` + `OverlayHost.jsx` (app-wide sheets; `openImportSheet`, a workout's import, P8.6; `openAccounts`, the Accounts sheet, P9.1),
     `Composer.jsx` (the Bluesky composer), `BootScreen.jsx` + `BootPlaces.jsx` (the
     loading screen in each page's own shape), `RunningClock.jsx`, `SyncStatus.jsx`,
     `nav.js` (paths and the `open*` movers), `pageTransition.js` +
@@ -68,7 +68,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
     (the dev-only gallery may import `app/theme.js`).
   - `screens/<area>/`: one folder per place or flow (Status says which; `area/`
     is an area's page, P8.4; `tracker/workout/` a workout's Import from a
-    file, P8.6), and `shared/` for what several draw
+    file, P8.6; `accounts/` the accounts on this device, P9.1), and `shared/` for what several draw
     (`TrackerGlyph`, `MissingRecord`, `LoadNotice`, `RouteFigure`).
   - `hooks/` (view hooks over the store), `services/` (PDS, AppView, Bluesky and
     BFF calls; `routeFiles.js` and `routeParse.worker.js`, the one Web Worker,
@@ -78,7 +78,8 @@ removed at P7.1; nothing in the code follows them. The shell lives under
     stores), `constants/` (`app.js` the name, `kinds.js`, `spaces.js`, the
     presets, `areaTemplates.js`, `emojis.js`), `config/pdsHosts.js` (Create an
     account's hosts).
-- `oauth-client-backend.js`: the frontend's BFF OAuth client (routes XRPC through `backend/`).
+- `oauth-client-backend.js`: the frontend's BFF OAuth client (routes XRPC through `backend/`;
+  a session per DID and the accounts this device has signed in with, P9.1).
 - `api/`: the frontend project's own Vercel functions: `og.js` (the share card,
   Edge) and `share.js` (served at `/s` by `vercel.json`); `docs/OG.md`.
 - `public/`: the PWA PNGs (icons, maskable, apple-touch, the notification badge;
@@ -169,7 +170,8 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   settings, achievements; Your data's routes and the MCP's `get_entries`
   route),
   `check-social-models`; the shell `check-shell` (nav, gate, overlays, keyboard,
-  the update gate), `check-welcome` (landing, first run and its areas); units `check-units`
+  the update gate; the sign-in's identity lookup words, the accounts model and
+  the client's several accounts against a fake backend), `check-welcome` (landing, first run and its areas); units `check-units`
   (units, figures, and their MCP, consumer and SQL copies); metrics
   `check-metrics` (a tracker's metrics: windows, targets, pace and speed, the
   lexicon's `#metric`); private fields `check-private-fields` (a form
@@ -229,8 +231,10 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   `--units metric|imperial` (the account's system; `device:<s>` for the device
   alone),
   `--logged-out` (the landing, the sign-in, and the public pages read only as a
-  visitor: `public-<name>` shots, any write a failure; Sign in, a handle and
-  Enter as steps make the round trip), `--booting`, `--updating` (a new build
+  visitor: `public-<name>` shots, any write a failure; Sign in, a handle,
+  Enter and Continue at bsky.social as steps make the round trip), `--accounts`
+  (more accounts on this device: Mira signed in, Jonas signed out; the
+  Accounts sheet, Welcome back signed out, a switch), `--booting`, `--updating` (a new build
   installing behind the boot screen), `--spaces` (`--spaces off`: a device
   where spaces don't work, no parts in the snapshot), `--social` (a
   fake AppView; `--appview hold|error|empty`, `--unread`, `--referrals <n>`),
@@ -276,6 +280,10 @@ PDS; aggregated social reads come from the Supabase AppView.
   swappable. The sign-in's return address carries a one-time nonce
   (`?signin=`) the browser kept, and `initialize()` takes the `?session=&did=`
   only with it, so a shared link carrying someone's session signs nobody in.
+  Several accounts (P9.1, D-29): a token per DID with one active pointer
+  (`tracker-backend-did`), and the accounts this device has signed in with
+  (`utils/accounts.js`, `tracker-accounts`, public fields only); a switch moves
+  the pointer and reloads, since every per-account cache is keyed by DID.
 - **Identity** is user-configurable: never hardcode `plc.directory` or the AppView;
   go through `src/utils/plcDirectoryService.js` / `appViewService.js`.
 
@@ -546,7 +554,8 @@ last), and Phase 7 is the docs, the installed app and an accessibility pass.
 Phase 8 (units, metrics on a tracker, Areas, and workouts with routes; D-24
 to D-28) is built: units (P8.1), metrics on a tracker (P8.2), private
 fields (P8.3), Areas (P8.4), workouts with their templates (P8.5 and P8.7),
-and routes with GPX and FIT import (P8.6).
+and routes with GPX and FIT import (P8.6). Phase 9 is P9.1 (D-29): the
+sign-in and several accounts on one device, anisota's pattern.
 Underneath: the lexicons, BFF auth, the Supabase AppView schema, the Jetstream consumer
 (authored, not deployed) and the optimistic offline-first data layer. Each
 paragraph below gives the data-layer facts, then where the UI lives;
@@ -1289,7 +1298,20 @@ board, then how your data works in `DataLevels.jsx`), `/create-account` is Creat
 (`screens/auth/CreateAccount.jsx`: a host from `config/pdsHosts.js`, signed up
 through the same `login()`, since a PDS URL is a valid sign-in identifier), and
 the sign-in (`screens/auth/SignIn.jsx`) returns to the deep link it was opened on,
-through first run (P6.18). A shared link to a profile, a tracker, a challenge or
+through first run (P6.18). It is steps, anisota's pattern (P9.1, D-29): Welcome
+back (the accounts this device has signed in with, `useAuth().accounts`, a
+press signing back in at its host or switching), the handle, then Continue
+looks the account up before the trip (`services/identityService.js`: the
+public profile, the DID document's PDS and the authorization server it names;
+`utils/signInIdentity.js`'s words) and asks "Is this you?" with its face,
+"Continue at bsky.social", signing in by the DID. Signed in, the Accounts row
+in You and Settings opens the Accounts sheet (`screens/accounts/`,
+`app/overlays.js#openAccounts`): switch (`useAuth().switchAccount`, asking
+first when changes couldn't sync, `unsyncedChanges`), Add an account through
+the same lookup, sign out of another (`signOutAccount`) or forget a signed-out
+one (`forgetAccount`); signing out of the account you're in carries on as the
+next one signed in here. The backend is unchanged. What it leaves open is spec
+§10.32 (reminders reach one account per browser). A shared link to a profile, a tracker, a challenge or
 a check-in opens read only for a visitor (P6.19, D-22: spec §6 "Signed-out public
 pages", data-map §5.7): the owner's PDS and the public AppView, nothing that
 writes (each screen drops its controls on `hooks/useSignedOut.js`, and

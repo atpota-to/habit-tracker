@@ -17,7 +17,7 @@
 
 // The date the pages take effect, printed at the top of Privacy and Terms:
 // the day they went live. Move it on with every change to their words.
-export const POLICY_DATE = 'December 14, 2026'
+export const POLICY_DATE = 'December 16, 2026'
 
 export const CONTACT_EMAIL = 'contact@atpota.to'
 
@@ -74,6 +74,7 @@ export const PRIVACY = [
   ]],
   ['h', 'On your device'],
   ['p', 'The app keeps a copy of your data, your session token and changes waiting to sync in your browser’s storage, so it opens quickly and works offline. Signing out removes the session token. Clearing your browser’s data for {app} removes the rest.'],
+  ['p', '**Accounts on this device.** The browser also lists the accounts you’ve signed in with on it (each one’s handle, name and picture, all public, and when it was last used there), so you can switch between them or sign back in with one press. An account you sign out of stays listed until you forget it in Accounts.'],
   ['p', '**Check-in times stay on your device.** Your check-in setup and each check-in are public records, but the clock times, any random window and “later” stay on the device you set them on, unless you turn on reminders (see What our server keeps).'],
   ['h', 'Services we rely on'],
   ['ul', [

@@ -14,7 +14,8 @@ Where the build stands (2026-11-05). Phases 1 to 8 are done. **Phase 8**
 templates; D-24 to D-28, all decided) is built: P8.1 to P8.7, each verified,
 then a final review of the whole of it (the session log's 2026-11-05 row).
 Its open questions for the owner are spec §10.26 to §10.31 and the Known
-gaps below.
+gaps below. **Phase 9** (2026-12-16) is P9.1, the sign-in and several
+accounts on anisota's pattern (D-29); what it leaves open is spec §10.32.
 Besides Phase 8, what is left is not code
 the plan can schedule:
 
@@ -433,6 +434,16 @@ only), then `spec.md`'s screens and words, then builds;
 
 Not scheduled: the native companion app itself (D-28, decision 4); its design: `docs/design/companion-app.md`.
 
+## Phase 9 · Signing in and accounts (D-29)
+
+- [x] **P9.1** Sign in as anisota does (D-29): the handle looked up before
+  the trip ("Is this you?", "Continue at bsky.social"; `utils/signInIdentity.js`,
+  `services/identityService.js`), Welcome back with the accounts this device
+  has signed in with, and the Accounts sheet (switch, Add an account, sign out
+  of or forget another; `screens/accounts/`) over the BFF client's several
+  accounts (`oauth-client-backend.js`, `utils/accounts.js`, `useAuth`).
+  Spec §6 "Sign in and accounts", §10.32. Needs: nothing server side.
+
 ---
 
 ## Session log
@@ -442,6 +453,7 @@ session should know.
 
 | Date | PR | Items | Notes |
 |---|---|---|---|
+| 2026-12-16 | claude/nifty-goldberg-sf439k | P9.1, D-29 | Sign-in and accounts on anisota's pattern. **Sign in** is steps (`screens/auth/SignIn.jsx`, `AuthFrame`'s `step`: each step's h1 takes the focus, the steps slide): Welcome back (the device's accounts, a press signing back in at its host or switching to one still signed in here, Edit's Forget, Use another account), the handle (Continue looks it up: `services/identityService.js#resolveSignInIdentity` over the public AppView, the DID document and the PDS's protected-resource metadata; no such handle under the field; a failed lookup offers Continue anyway), Is this you? (the face, "Continue at bsky.social" with an arrow, "You sign in on bsky.social’s own page, then come straight back.", Not you?), signing in by the DID. **Accounts** sheet (`screens/accounts/`, `app/overlays.js#openAccounts`, the Accounts row in You and Settings, "2 signed in"): the account you're in, the others signed in here (a press switches and reloads; changes that couldn't sync ask first), Signed out (sign back in), Add an account (the same lookup; "Switch to @…" for one signed in here), Edit's Sign out (another account: its snapshot, check-in times and spaces cache go; a clock only this device has asks twice) and Forget. **Client**: a token per DID with the active pointer as before, plus the device's list (`utils/accounts.js`, `tracker-accounts`, public fields only, twelve kept), `accounts()`, `switchTo`, `checkAccounts`, `signOutAccount`, `forgetAccount`, `updateProfiles`, `nextAccount`; `signOut()` carries on as the next account signed in here (Sign out's question says "You’ll carry on as @…", and the push subscription stays); a session refused at launch stays listed, signed out, and isn't the current account. No backend change (the BFF already kept sessions per DID; its login takes a DID). The privacy page's On your device names the list (`POLICY_DATE` December 16, 2026); the iOS specs (03 §2.2a, 11 §11.1, 13 §11.2 and §12.10) carry the change. Harness: `--accounts` (Mira signed in, Jonas signed out; a switch's document stays hers), the round trip's Continue at bsky.social, `socialNet` answers the PDS's protected-resource metadata. Checks: check-shell 844 (the identity and accounts models, the client's several accounts against a fake backend, the Accounts overlay), check-you, check-welcome, check-preview-social (the fifth lazy module), check-controls 268, axe and the focus walk clean on every new step. check-tokens' two failures are older (a postal address's "#747" in `constants/legal.js`). Open: spec §10.32. |
 | 2026-12-14 | claude/vigilant-volta-dyvqc9 | SQL applied | The leaderboard's rebuild, section 3 of `sql/025_units.sql`, is applied on the shared project (migration `trackerapp_025_units_leaderboard`), so every AppView migration through `026` is in place. Checked live: the dimension rule, the newest-participant dedupe, the allowlist and `score`; the four indexes; SELECT for anon and authenticated; nothing depends on the matview. Docs only. |
 | 2026-12-14 | claude/completion-motion | Motion polish (spec §3.5) | A one-tap toggle on a row (`ui/TrackerRow`) or a tile (`ui/Tile`) turning done pops and draws its check in, once (`ui/useJustDone.js`; nothing on first draw, reload or undo). `ui/ProgressBar`'s fill moves to a new value. A dismissed toast fades out over `--dur-fade` before it is taken out (`toastStore.js#LEAVE_MS`, inert meanwhile; `toastShowing` is false at once). Reduced motion: no pop, the check fades, the fill jumps. `check-shell.mjs` covers the leaving toast. Not shot in the harness here (no browser in this environment): check on a device. A menu fades out as it closes (`ui/Menu.jsx` LEAVE_MS, inert and `aria-expanded` false at once), and the check-in's undo strip settles each new answer in (keyed by its words) with its buttons fading in. Open: a project step's native checkbox has no tick animation. |
 | 2026-12-13 | #163, claude/vigilant-volta-dyvqc9 | merge main; SQL applied | Merged main (#165's iOS specs, #166's granular scopes) into #163. `…entryPart` and `…folderPart` are record lexicons written only into the personal space, so the base scope never asks a `repo:` grant for them: `backend/lib/scopes.js#SPACE_ONLY_COLLECTIONS`, and `check-oauth-scopes` asserts the two lists cover the record lexicons between them, that the personal space declares both and no group space does, and that neither the base, the metadata nor a step-up grants them. Applied on the shared project: `025_units.sql`'s columns (`trackerapp_025_units_columns`) and `026_routes.sql`. The leaderboard's rebuild, section 3 of `025_units.sql`, is not: it was rewritten over the live board (`trackerapp_025_review_fixes`, from a branch never merged: the newest-participant dedupe, the allowlist and `score`) and passed a rolled-back dry run, but its DROP waits on an approval this session couldn't get, so it is run in the SQL editor. `026` re-creates `trackerapp_feed_entries` so it carries `route`; the harness's fake board carries `score`. `docs/SETUP.md` §1 says what is applied. |

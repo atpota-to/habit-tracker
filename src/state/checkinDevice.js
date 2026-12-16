@@ -126,7 +126,7 @@ export function initCheckinDevice(didArg) {
 // account's subscriptions on its side) couldn't be reached. That takes a few
 // round trips to the service worker: settleDeviceSignOut waits for it.
 let _dropping = null
-export function forgetCheckinDeviceAccount(didArg) {
+export function forgetCheckinDeviceAccount(didArg, { keepSubscription = false } = {}) {
   if (!didArg) return
   try {
     localStorage.removeItem(CHECKIN_DEVICE_KEYS.settings(didArg))
@@ -134,6 +134,13 @@ export function forgetCheckinDeviceAccount(didArg) {
     localStorage.removeItem(CHECKIN_DEVICE_KEYS.letGo(didArg))
   } catch {}
   forgetPushAccount(didArg)
+  // Another account still signed in here may be the one this browser's
+  // subscription reminds (the backend keeps one owner per endpoint), so it
+  // stays; the backend's logout deleted this account's own.
+  if (keepSubscription) {
+    if (didArg === did) emit(freshSnapshot(did))
+    return
+  }
   const p = dropDeviceSubscription().catch(() => {})
   _dropping = p
   p.finally(() => {

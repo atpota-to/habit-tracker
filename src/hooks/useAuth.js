@@ -11,15 +11,25 @@
 //     session is over, or its grant predates the app's current scope. Writes
 //     keep queuing; prompt `login(session.handle || session.did)`.
 //
+// Several accounts on one device (anisota's pattern; oauth-client-backend.js):
+// `accounts` lists the ones this device has signed in with (signed out ones
+// too), `switchAccount(did)` moves to another signed in here (the page
+// reloads as it), `signOutAccount(did)` ends another one's session here,
+// `forgetAccount(did)` takes a signed-out one off the list and
+// `checkAccounts()` asks the backend which saved sessions still stand.
+// Signing out of the account you're in carries on as the next one signed in
+// here, when there is one.
+//
 // Write access beyond the app's own lexicons is asked for when it's needed:
 // `hasWriteAccess(nsid)` (true / false / null when unknown) and
 // `requestAccess([nsid], { returnPath })`, which sends the account back
 // through OAuth to add it (oauth-client-backend.js#requestAccess).
 import { useEffect, useState } from 'react'
 import { BackendOAuthClient } from '../../oauth-client-backend.js'
-import { resetTrackers, settleLocalClock } from '../state/trackerStore.js'
-import { resetSpaces, refreshSpaces } from '../state/spaceStore.js'
+import { resetTrackers, settleLocalClock, flush, forgetAccountOnDevice, deviceClockOf } from '../state/trackerStore.js'
+import { resetSpaces, refreshSpaces, forgetSpacesCacheOf } from '../state/spaceStore.js'
 import { settleDeviceSignOut } from '../state/checkinDevice.js'
+import { countOps } from '../state/outbox.js'
 import { pushToast } from '../state/toastStore.js'
 
 const useBackend = import.meta.env.VITE_USE_BACKEND_OAUTH !== 'false'
@@ -53,6 +63,7 @@ let _state = {
   offline: false,
   needsSignIn: false,
   signInReason: null,
+  accounts: [],
 }
 let _initPromise = null
 let _watching = false
@@ -78,6 +89,7 @@ function getClient() {
 function watchClient(client) {
   if (_watching) return
   _watching = true
+  client.onAccountsChange((accounts) => setState({ accounts }))
   client.onChange((s) => {
     if (!_state.isAuthenticated) return
     const wasOffline = _state.offline
@@ -114,17 +126,19 @@ async function ensureInit() {
         offline: authenticated && client.offline,
         needsSignIn: authenticated && client.needsSignIn,
         signInReason: authenticated ? client.signInReason : null,
+        accounts: client.accounts(),
       })
     } catch (e) {
       rememberSession(false)
-      setState({ isReady: true, isAuthenticated: false, session: null, authError: e.message, offline: false, needsSignIn: false, signInReason: null })
+      setState({ isReady: true, isAuthenticated: false, session: null, authError: e.message, offline: false, needsSignIn: false, signInReason: null, accounts: client.accounts() })
     }
   })()
   return _initPromise
 }
 
 /**
- * Sign out, then leave nothing of the account behind in this tab: the tracker
+ * Sign out of the account you're in, then leave nothing of it behind in this
+ * tab: the tracker
  * store (and on this device its snapshot and the check-in times) and the
  * spaces store (and its cache) are reset, and the page reloads to '/', which
  * also clears every module cache that has no reset of its own (notifications,
@@ -137,7 +151,11 @@ async function ensureInit() {
  * loaded, or is archived), the first call refuses and says so, and a second
  * within a minute (or `{ discardClock: true }`) signs out and loses it.
  * `{ reload: false }` skips the reload (tests; nothing in the app needs it).
- * Resolves { ok }.
+ *
+ * When another account is signed in on this device the reload carries on as
+ * it (the client moved the active pointer), and the browser's push
+ * subscription stays, since it may be that account's reminders.
+ * Resolves { ok, next }: the DID carried on as, or null.
  */
 const DISCARD_CLOCK_WINDOW_MS = 60 * 1000
 let _clockWarnedAt = 0
@@ -152,17 +170,95 @@ async function signOutEverywhere(opts) {
     }
   }
   _clockWarnedAt = 0
-  await getClient().signOut()
-  resetTrackers({ forgetSnapshot: true })
+  const client = getClient()
+  const carryOn = !!client.nextAccount()
+  const { next } = await client.signOut()
+  resetTrackers({ forgetSnapshot: true, keepDeviceSubscription: carryOn })
   resetSpaces({ forgetCache: true })
-  rememberSession(false)
-  setState({ isAuthenticated: false, session: null, offline: false, needsSignIn: false, signInReason: null })
+  rememberSession(!!next)
+  setState({ isAuthenticated: false, session: null, offline: false, needsSignIn: false, signInReason: null, accounts: client.accounts() })
   // Reminders (P6.3): the browser's push subscription is dropped before the
   // reload can cut it off (offline, the backend's logout couldn't delete it).
   await settleDeviceSignOut()
   if (reload && typeof window !== 'undefined') window.location.replace('/')
+  return { ok: true, next: next || null }
+}
+
+const wait = (ms) => new Promise((r) => setTimeout(r, ms))
+// How long a switch waits for the account you're in to send what it queued.
+const SWITCH_FLUSH_MS = 4000
+
+/**
+ * How many changes the account you're in still has queued, after trying to
+ * send them (at most SWITCH_FLUSH_MS): what leaving it for another account
+ * would hold back until it is back. 0 signed out.
+ */
+async function unsyncedChanges() {
+  const from = getClient().userDid
+  if (!from) return 0
+  await Promise.race([flush().catch(() => {}), wait(SWITCH_FLUSH_MS)])
+  return countOps(from).catch(() => 0)
+}
+
+/**
+ * Move to another account signed in on this device: the page reloads as it
+ * (every per-account cache is keyed by DID, the snapshot and a clock running
+ * only here included, so nothing needs settling). What the account you're in
+ * still has queued is sent first; when some of it can't be, it resolves
+ * `{ ok: false, reason: 'pending', pending }` and `{ leavePending: true }`
+ * switches anyway (the ops stay in the outbox, keyed by DID, and drain when
+ * that account is back). Otherwise the client's answer (switchTo):
+ * `reason` 'signed-out' or 'reauth' when it didn't move. `{ to }` is where
+ * the reload lands (default Home).
+ */
+async function switchAccount(toDid, opts = {}) {
+  const client = getClient()
+  const from = client.userDid
+  if (!toDid || toDid === from) return { ok: true, same: true }
+  if (from && !opts.leavePending) {
+    const pending = await unsyncedChanges()
+    if (pending) return { ok: false, reason: 'pending', pending }
+  }
+  const r = await client.switchTo(toDid)
+  setState({ accounts: client.accounts() })
+  if (!r.ok) return r
+  rememberSession(true)
+  // `to`: a same-origin path to land on (the sign-in page's deep link), else Home.
+  const to = typeof opts.to === 'string' && /^\/(?!\/)/.test(opts.to) ? opts.to : '/'
+  if (opts.reload !== false && typeof window !== 'undefined') window.location.replace(to)
+  return r
+}
+
+/**
+ * Sign out of another account signed in on this device. Its snapshot, its
+ * check-in times and its spaces cache go, as signing out of the account
+ * you're in does; its queued writes stay. A clock running only on this
+ * device lives in that snapshot, so the first call refuses with `reason:
+ * 'clock'` and `{ discardClock: true }` goes ahead. Resolves { ok }.
+ */
+async function signOutAccount(otherDid, opts = {}) {
+  const client = getClient()
+  if (!otherDid || otherDid === client.userDid) return { ok: false }
+  if (!opts.discardClock && deviceClockOf(otherDid)) return { ok: false, reason: 'clock' }
+  await client.signOutAccount(otherDid)
+  forgetAccountOnDevice(otherDid, { keepDeviceSubscription: true })
+  forgetSpacesCacheOf(otherDid)
+  setState({ accounts: client.accounts() })
   return { ok: true }
 }
+
+/** Take a signed-out account off this device, with what it left here. */
+function forgetAccount(otherDid) {
+  const client = getClient()
+  if (!client.forgetAccount(otherDid)) return false
+  forgetAccountOnDevice(otherDid, { keepDeviceSubscription: true })
+  forgetSpacesCacheOf(otherDid)
+  setState({ accounts: client.accounts() })
+  return true
+}
+
+// Stable across renders, so an effect can depend on it.
+const checkAccounts = () => getClient().checkAccounts()
 
 export function useAuth() {
   const [, setLocal] = useState(_state)
@@ -192,5 +288,10 @@ export function useAuth() {
     revalidate,
     hasWriteAccess,
     requestAccess,
+    switchAccount,
+    unsyncedChanges,
+    signOutAccount,
+    forgetAccount,
+    checkAccounts,
   }
 }
