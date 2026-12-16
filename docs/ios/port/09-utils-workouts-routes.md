@@ -60,16 +60,16 @@ and takes `now` as a parameter.
    trimmed: 500 }`, A private space `{ polyline }` (whole), anything else
    none. `isRouteShape` refuses any other key, so times, elevation or heart
    rate can never ride along.
-3. **The public trim** cuts 505 m (500 plus a 5 m margin) along the path
-   from each end, on the path with GPS wander under 5 m filtered out, after
-   the bad fixes at either end are dropped (`despike`), then keeps cutting
-   until the line is 505 m as the crow flies from every point of the first
-   and last 10 points and 30 seconds (`endMarks`, `clearOfEnds`), reads the
-   points in time order (`inTimeOrder`), simplifies, encodes, and checks
-   the **decoded** ends again. A track of about 1 km or less, or a loop
+3. **The public trim** reads the points in time order (`inTimeOrder`),
+   drops the bad fixes at either end (`despike`), cuts 505 m (500 plus a
+   5 m margin) along the path from each end with GPS wander under 5 m
+   filtered out, then keeps cutting until the line is 505 m as the crow
+   flies from every point of the first and last 10 points and 30 seconds
+   (`endMarks`, `clearOfEnds`), simplifies, encodes, and checks the
+   **decoded** ends again. A track of about 1 km or less, or a loop
    that never goes 505 m from its start, keeps no public route. A loop that
-   passes the door again mid-way still shows that pass (an open owner
-   question on the web, D-28).
+   passes the door again mid-way still shows that pass (`route.js`'s
+   header calls it an open question for the owner).
 4. **The full track lives only in memory while a file is read.** Every
    point, its time, its heart rate and the file's and track's names stay
    inside the parse call; only previews come back (a workout's figures,
@@ -1668,11 +1668,14 @@ null; `<?xm` → null; `abc` named `ride.FIT` → fit, `ride.fit.gz`, `ride`,
 `a.`, `a.g px`, `a.gpx` + `é` → null; an empty head named `a.gpx` → gpx
 (the reader says `empty` before sniffing); no head named `a.fit` → fit.
 
-`readWorkoutFiles` on the bench's files, in order: `[{ name, workouts }]`
-for each readable one, `{ name: "broken.gpx", problem: "damaged" }`, a
-text file `unknown`, an empty file `empty`; previews carry exactly `index,
-summary, sourceId, rkey, problem, route` and the summary exactly
-`SUMMARY_KEYS`; nothing in what comes back holds a point, a time but
+`readWorkoutFiles` (`check-workout-import`'s group "readWorkoutFiles"),
+seven files in order: `run.gpx` (1 workout), `rides.fit` (2), `rides.fit`
+renamed `renamed.gpx` (read as FIT, the same rkeys), a text file named
+`notes.txt` with a GPX type (`unknown`), an empty `empty.gpx` (`empty`), a
+GPX cut short `broken.gpx` (`damaged`), a planned route `plan.gpx` (one
+workout, problem `no-start`): one answer per file, in order. Previews
+carry exactly `index, summary, sourceId, rkey, problem, route` and the
+summary exactly `SUMMARY_KEYS`; nothing in what comes back holds a point, a time but
 `startedAt` and `endedAt`, or a name (the bench's leak checks).
 `MAIN_THREAD_MAX_BYTES` = `{ gpx: 6291456, fit: 1048576 }` and the
 too-big cases are web only (C-new-09-1): the Swift suite asserts instead
@@ -1867,8 +1870,8 @@ found from 2015 to 2036; C-new-09-5).
 
 - **I-new-09-1 A size limit on iOS.** The web's worker reads any size, and
   so does iOS by C-new-09-1, holding the file and its points in memory
-  while one file is read (about three times a GPX file's size at its
-  peak). Options: (a) no limit, as the web's worker; (b) refuse a file
+  while one file is read (its bytes, its decoded text and its points;
+  not measured). Options: (a) no limit, as the web's worker; (b) refuse a file
   over 200 MB with `Couldn’t read {file}: it’s too big to read on this
   device.` Default: (a). 23 notes that how large a file an iPhone takes is
   unverified.

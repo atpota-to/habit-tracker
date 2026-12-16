@@ -112,10 +112,11 @@ This spec builds on:
   above; `partKeysOf` is `partKeys(of:)`), `ColumnRef`, `RollupRef`,
   `Reading`, `ChallengeCountProblem`, and 01's `RouteValue` and
   `RouteVisibility` as 08 uses them.
-- The workouts and routes spec (09, not written when this was updated): cited
-  here by JS name only, `workout.js` and `route.js` as listed above. Where a
-  Swift signature below needs one, it is written `Workout.<jsName>` or
-  `Route.<jsName>`; read those as whatever 09 names them.
+- `09-utils-workouts-routes.md`: `route.js` is `WorkoutRoute`
+  (`Util/Workouts/WorkoutRoute.swift`; not `Route`, which is 23's
+  navigation enum), so `coarseRoute` is `WorkoutRoute.coarseRoute`.
+  `workout.js` is 09's second pass and has no Swift names yet: it is cited
+  here by JS name only, as listed above, and read as whatever 09 names it.
 - `04-utils-core.md` and `05-utils-trackers.md` also own the new
   `routeDayWords`, `namesWords`, `namingField`, the holder argument of
   `fieldDisplay(field, fv, tracker)`, `leadStat`, `workoutWeek` and
@@ -511,8 +512,8 @@ no goal; 2.24),
 `challengeWindow(v, now)` → `{ totalDays, daysElapsed, daysLeft, startsInDays }`,
 `heroReading(status, fmt, { target, unit })`, `readingText(status, fmt, opts)`,
 `paceLine(status, lifecycle, win, fmt)`,
-`valueFormatter(substrate, status, template, goal)`, `AMOUNT_GOALS`,
-`readingFormat(v, status)` → `{ fmt, target, unit }` (new),
+`valueFormatter(substrate, status, template, goal)`,
+`readingFormat(v, status)` → `{ fmt, target, unit }` (new; `AMOUNT_GOALS` beside it is private, 2.25),
 `challengeCount(total, active, joined)`, `whenText(lifecycle, win)`.
 
 ### 1.15 `engagement.js`
@@ -1715,6 +1716,11 @@ fact 19).
   - substrate `number` → `scale = min(3, clamp6(tpl.scale))`; `Number(n)`
     finite → `toLocaleFixed(Number(n), scale)` else `''`;
   - else → `formatNum(Number(n) || 0)`.
+
+  JS `Number(null)` is 0 and `Number(undefined)` NaN, so `fmt(null)` reads
+  `0.00` where `fmt(undefined)` reads `''` on the measured and number
+  paths. Every caller here passes a finite number (`num(...)` is tested
+  first), so the Swift closure's nil is JS `undefined`.
 - `targetWords(v)` (private): `raw = Number(goal.targetValue)`; not finite or
   `<= 0` → `''`; countsEntries with a `workoutSport` →
   `countWords(trunc(raw), sport)` (`workout.js`: `"12 runs"`, `"1 swim"`);
@@ -1822,9 +1828,9 @@ board must never rely on it.
   distinct `date` with `start <= date <= last`, skipping (unless `misses`)
   entries whose `value != null && Number(value) <= 0`; `{ done, of: windowDays(v, now).elapsed ?? done }`.
 - `standingFor({ v, status, board, entries, now })` (first match):
+  0. (new, first of all) `status?.stopped` → null (fact 20), even with a board;
   1. you on `board` and `board.length > 1` → `{ strong: ordinal(you.rank), rest: `of ${board.length}`, kind: 'rank' }`;
   2. streak goal with `entries` → `{ strong: String(done), rest: `of ${plural(of, 'day')}`, kind: 'days' }`;
-  0. (new, first of all) `status?.stopped` → null (fact 20), even with a board;
   3. no status / indeterminate → null;
   4. project → `Number(current)` finite → `{ strong: String(current), rest: `of ${plural(Number(target) || 0, 'step')}`, kind: 'steps' }` else null;
   5. `cur = num(current)`; null → null; `o = measure(v)`;
@@ -2377,8 +2383,8 @@ value); og `[kind: 'challenge', title: v.name || 'Challenge', subtitle: v.descri
 `{ kind: 'challenge', message: challengeInviteMessage({ challengeName: v.name, unit: figureUnit(v.template || {}), goalType: v.goal?.type }), mentions: cleanMentions(mentions), embed: challengeInviteEmbed({ link, challengeName: v.name, description: v.description }), link, ogImageUrl: ogImageUrl(og), subject: challenge?.uri || nil }`.
 (changed: `unit` is `figureUnit(template)`, 07: composed once for everyone in
 the inviter's units, `"Come compete for the most mi."`; a free-text template
-reads its trimmed unit as before. `rankDescriptor` in the subtitle reads the
-same way, 2.23.)
+reads its unit as stored, untrimmed, as before (`' km '` → `Come compete for
+the most  km .`). `rankDescriptor` in the subtitle reads the same way, 2.23.)
 
 **`reportSharePayload({ title, widgetCount = 0, session, to, dashboard })`**:
 dashboard in a space → nil; `name = title || 'Untitled board'`;
@@ -2457,8 +2463,9 @@ workoutShareLine(tracker, list):
   a.route === 'string' && a.route && routeVisibility(a.tracker) === 'public')`
   (08: the tracker's routes still Public in effect); `routed.length !== 1` →
   `{}`; `route = ogRouteParam(routed[0].route)` (2.21); `route` → `{ route,
-  color: colorIdOf(routed[0].tracker) }` (05 `trackerGlyph.js`, a label id or
-  `grey`), else `{}`. No answer with a route, or more than one, and the
+  color: colorIdOf(routed[0].tracker) }` (`trackerGlyph.js`, specified by 05;
+  Swift 04's `TrackerLabels.colorIdOf`, a `String`: a label id or `grey`),
+  else `{}`. No answer with a route, or more than one, and the
   summary's params are exactly as before. The post's words never carry a
   route, and nor does any other payload here (`accountabilityPost` and
   auto-share, boards, charts, invites).
@@ -2675,7 +2682,9 @@ else streak / reach / number by goal. `triggerFor(t)`: the stored
   under 2 points before or after that cut, and then this is nil, so no
   `route` key is added). Pass only 08's `broadcastRoute` polyline, never a
   track or a private route: the param is world-readable in the link. Swift:
-  `OG.ogRouteParam(_ polyline: String?) -> String?`, nil for `''`.
+  `AppLinks.ogRouteParam(_ polyline: String?) -> String?` (3.10) =
+  `WorkoutRoute.coarseRoute(polyline, maxPoints: 80, precision: 4)` (09),
+  nil for nil, `''` or a malformed line.
 
 **What the web origin does with these URLs** (`api/og.js`, `api/share.js`;
 Vercel functions on the web app's origin, not ported: the iOS app only builds
@@ -2822,8 +2831,10 @@ else { kind: 'record', actor, nsid, rkey, space: null, suffix }       // any suf
 - **`rankDescriptor(value)`**: no value → `Shared`; project → `Most milestones`;
   `unit = figureUnit(value.template || {})` (07: a measured template's unit in
   the reader's system, "Most km" or "Most mi"; the template is a bare spec
-  with no uri, so nobody reads a pin; a free-text one is `trim(tpl.unit)` as
-  before, 07 `figureUnit`); no goal type → `Track together`; streak →
+  with no uri, so nobody reads a pin; a free-text one is `tpl.unit || ''`
+  as stored, untrimmed, as before: 07's `figureUnit` returns it raw, and only
+  the whole phrase below is trimmed, so `' km '` reads `Most  km`, two
+  spaces); no goal type → `Track together`; streak →
   `Longest streak`; reach → decrease `trim(`Lowest ${unit}`)` else
   `trim(`Most ${unit || 'progress'}`)`; range → `Best adherence`; limit →
   `trim(`Least ${unit || 'usage'}`)`; else `Ranked by goal`.
@@ -3000,6 +3011,14 @@ carriesBound(tv, tpl, bound):
   `goalTyped(tpl, goal, t)` : `displayToStoredNumber(tpl, t)` (07: typed in the
   viewer's unit, stored in the base: 50 mi → `80467200`, 50 lb → `226796`);
   counts → `trunc(t)`; else `toStored(t, clamp6(tpl.scale))`.
+
+  A form bound to a FREE-TEXT column or a total (`basis` field or rollup,
+  not measured, not the moving time) still takes the `count` branch in both
+  functions, as it did before `ddecb23`: a kcal column at scale 1 with
+  target 50005 edits as `{ count, 50005, rows, 1 }` and a typed 12.5 stores
+  12, while 2.8's `whatWords` reads the same challenge as `Reach 5,000.5
+  kcal`. Port it as the JS does (item 12 in section 6; I-new-06-2 asks
+  whether the web should change).
 - **`editModel(challenge, { now, others })`**:
 
 ```
@@ -3039,8 +3058,9 @@ target editable && !untouched && draft.target not undefined/null/'':
   `untouched` (new): a measured target left as it was shown writes nothing,
   because read back from the viewer's unit it would not be the stored figure
   (62.14 mi is not 100 km to the metre). `Number(draft.target)` is JS
-  `Number` (`jsNumber`, `" 62.14 "` → 62.14); a draft target of `''` or nil
-  is `0` there, which never equals a target above 0.
+  `Number` (`jsNumber`, `" 62.14 "` → 62.14); a draft target of `''` or
+  `null` is `0` there and `undefined` is NaN, and neither equals a target
+  above 0 (Swift's nil takes either reading: the outcome is the same).
 
   Swift: `ChallengeEditDraft.target` is the field's `String?` and
   `targetToStored` takes a `Double?`, so `editFields` converts with
@@ -3194,8 +3214,10 @@ words = parts.length > 1 ? `${parts[0..<last].join(', ')} and ${last}` : parts[0
   `columns` is a count of columns (the section lists them under their forms,
   `formsWithPrivateColumns`); `columns == null` is JS loose equality (nil or
   absent; `0` is not null, so `columns: 0` with `forms: 2` reads nothing for
-  forms). Swift: `columns: Double?`, `count`, `forms`, `routes` as `JSONValue?`
-  or `Double?` read through `jsNumber`.
+  forms). Swift (3.8): `count`, `forms` and `routes` are `Int` (0 or less
+  reads as none) and `columns` is `Int?` (nil = JS null or undefined); every
+  caller passes counts, so the JS reading of a string (`count: "2"` →
+  `2 trackers`, 5.16) is JS-only and has no Swift case.
 - `namesWords` (re-exported from 04's `format.js`): names in a list,
   `jsTrim` each, empty ones dropped; more than 3 → first three joined `, `
   + ` and ${n - 3} more`; 2 or 3 → `a, b and c`; one → it; none → `''`.
@@ -3363,8 +3385,9 @@ defaults where this update did not touch them, and the port drops them.
 
 No new file is needed for this update: every new export fits a file above.
 The new dependencies are 07's `Util/Measure/{Units,Figures,FigureHelpers}`,
-08's `Util/Privacy/FieldPrivacy.swift`, and the routes spec's (09)
-`workout.js` and `route.js` ports.
+08's `Util/Privacy/FieldPrivacy.swift`, and 09's
+`Util/Workouts/WorkoutRoute.swift` (`route.js`) and its second pass's
+`workout.js` port.
 
 ### 3.2 Core text, numbers, URL encoding
 
@@ -4424,7 +4447,7 @@ public enum ShareText {
     public static func datasetShareLine(_ tracker: TrackerRef?, rows: [EntryRef], locale: Locale = .current,
                                         viewer: UnitsViewer) -> String
     public static func fitPostLines(head: String = "", lines: [String], tail: String = "") -> String
-    /// og gains summaryRoute's `route` and `color` (TrackerLabels.colorIdOf(tracker).rawValue) when exactly
+    /// og gains summaryRoute's `route` and `color` (TrackerLabels.colorIdOf(tracker), a String) when exactly
     /// one shown answer has a route and FieldPrivacy.routeVisibility(tracker) == .public.
     public static func checkinSummaryPayload(name: String = "Check-in", dateLabel: String = "", answers: [SummaryAnswer],
                                              streak: String = "", session: ShareSession? = nil, to: String? = nil, links: AppLinks) -> SharePayload?
@@ -4515,8 +4538,8 @@ public struct AppLinks: Sendable, Hashable {
     /// Where api/share.js sends someone who opens a /s link (2.21): a path (and query) on this
     /// origin, CALLBACK_PARAMS dropped, `ref` set from the link's own `ref` minus one "@"; "/" for anything off-site.
     public func shareDestination(query: [(String, String)]) -> String
-    /// og.js#ogRouteParam (new): a stored public polyline made coarse for the card (route.js' coarseRoute
-    /// at 80 points, precision 4, OG_ROUTE_EXTRA_TRIM 25, at most OG_ROUTE_MAX_CHARS 600); nil = send no key.
+    /// og.js#ogRouteParam (new): a stored public polyline made coarse for the card (09's WorkoutRoute.coarseRoute
+    /// at 80 points, precision 4, ogExtraTrim 25, at most ogMaxChars 600); nil = send no key.
     public static func ogRouteParam(_ polyline: String?) -> String?
 }
 public enum OGKind: String, Sendable { case log, goal, record, streak, challenge, referral, profile }   // the kinds the app sends (api/og.js also labels `invite`)
@@ -4525,11 +4548,10 @@ public enum OGKind: String, Sendable { case log, goal, record, streak, challenge
 **Since `ddecb23`.** The iOS app builds the `/api/og` and `/s` URLs; it
 never draws the card. `api/og.js`' route drawing (2.21, the box, the stroke,
 the colours) and `api/share.js`' forwarding stay web functions, so nothing in
-Swift ports them (I-new-06-1). `ogRouteParam` needs `route.js`' `coarseRoute`
-from the workouts and routes spec (09), cited by its JS name: until that
-port lands, `ogRouteParam` cannot be written, and a summary with a route
-simply carries no `route` key (the card without a line, which is what the
-web sends whenever the coarse line comes back null).
+Swift ports them (I-new-06-1). `ogRouteParam` is one call to 09's
+`WorkoutRoute.coarseRoute` (`route.js`): until that port lands, a summary
+with a route simply carries no `route` key (the card without a line, which
+is what the web sends whenever the coarse line comes back null).
 
 ### 3.11 Permalinks
 
@@ -4569,7 +4591,7 @@ public enum Permalinks {
 | 8 | `FriendsOccurrences`, `FriendsFeed` | 5, 3, 04 `CheckinModel`, `DatasetSchema.fieldDisplay`, `TrackerLabels`, `Dates.routeDayWords`, 05 `OwnRecordsState`; 07 `Figures`; 08 `FieldPrivacy`; `workout.js` (`routeLabel`) | Friends feed, activity page |
 | 9 | `FriendsProfile`, `FriendsGroups`, `FriendsBluesky` | 5, 6, 7, 04 `Dates.weekWindow`, `Leveling`, `LevelWords`, `CheckinModel.streak`; 07 `Figures`; `workout.js` | profile, Discover, groups strip |
 | 10 | `SpacesCreate`, `SpacesView` | 7 (`fmtFor`, `rankOrder`, `togetherWords`, `boardNote`, `ordinal`), 04 `JSFormat.namesWords`, 08 `privateFieldKeys`, `hasPrivateRoutes`, 12 `TrackerDraft.clampText` | `SpaceStore.createGroupSteps` (02), Settings spaces, group board |
-| 11 | `ShareText`, `ShareCompose`, `ShareTriggers`, `ShareLog`, `ShareBoard` | 2, 6 (`rankDescriptor`), 01 `AppInfo`, 04 `GoalEngine`, `Metrics`, `Analytics`, `DatasetSchema.namingField`; 07 `Figures`; 08 `FieldPrivacy` (`broadcastValue`, `broadcastRows`, `routeVisibility`, `rollupInputs`, `goalInputs`); `workout.js`; `route.js` (`coarseRoute`, for `AppLinks.ogRouteParam`); 12 `Dashboard` | composer, auto-share (02 `maybeAutoShare`), invites, board share |
+| 11 | `ShareText`, `ShareCompose`, `ShareTriggers`, `ShareLog`, `ShareBoard` | 2, 6 (`rankDescriptor`), 01 `AppInfo`, 04 `GoalEngine`, `Metrics`, `Analytics`, `DatasetSchema.namingField`; 07 `Figures`; 08 `FieldPrivacy` (`broadcastValue`, `broadcastRows`, `routeVisibility`, `rollupInputs`, `goalInputs`); `workout.js`; 09 `WorkoutRoute.coarseRoute` (for `AppLinks.ogRouteParam`); 12 `Dashboard` | composer, auto-share (02 `maybeAutoShare`), invites, board share |
 | 12 | `Referrals` | 04 `Leveling.badges`, 03 `ReferralService.tiers`, 13 `YouSettings.badgeLook` | Invites page, referral prompt |
 
 Within a step the files are independent. Port each with its tests from section
@@ -4577,9 +4599,9 @@ Within a step the files are independent. Port each with its tests from section
 
 **Since `ddecb23`** every step from 5 on also needs 07 (units and figures)
 and 08 (field privacy) ported first, and the workout and route paths need
-the port of `workout.js` and `route.js` (09, cited here by JS name). A
-builder who reaches these steps before 09 exists ports the plain paths
-first and leaves the workout branches (`workoutItemFigure`, `workoutTile`,
+09's `WorkoutRoute` (`route.js`) and its second pass's `workout.js` (cited
+here by JS name). A builder who reaches these steps before those are
+ported does the plain paths first and leaves the workout branches (`workoutItemFigure`, `workoutTile`,
 `workoutShareLine`, a sport's words in `Groups`, `cardRoute`,
 `summaryRoute`, `ogRouteParam`) failing their 5.x cases, never stubbed to
 pass.
@@ -4805,8 +4827,8 @@ ride (stopped) = check-groups: a public form, columns distance (km, 1) and hr (H
   public (508 characters, 139 points, beginning `atjyHnvVaCjA_CrAyBzA` and ending `wBsB`, `trimmed 500`) → 174 characters, 71 points:
   `i~l^dkAYPURSTQTKVGTCLAT?N@LLj@BP@P@PAn@O`DE`B?p@?l@Bh@Bj@Dd@Fb@J^HVLTJLNJPBNAFAHELGXYVa@Vi@Rm@Pm@b@{AJ]LWLQDEHAPAPBn@RRDTBRAPENMFIBGHYB[@[A]C_@Ea@Ig@Kg@Oe@Ww@Qc@We@Ua@Yc@W]W[`
   (that exact string; it decodes at precision 4 to 2 to 80 points, re-encodes to itself, and every point is at least 500 m from the
-  original ends along the path and as the crow flies). The Swift test needs `route.js`' port (09) for the loop's
-  `storedRoute`; until then it reads the 508-character polyline from a resource.
+  original ends along the path and as the crow flies). The Swift test builds the loop's stored route with 09's
+  `WorkoutRoute.storedRoute(_:visibility: .public)` (or reads the 508-character polyline from a resource).
 - The `/s` page for `?kind=log&…&route=<p>&color=brick` keeps both in its `og:image`, which lists eight keys in the order
   `kind, title, subtitle, value, unit, handle, route, color` (check-sharing "routes: /s forwards route and color").
 
@@ -5433,6 +5455,8 @@ cards = clusterItems(miraEvening + jonasMorning + miraMorning)
   `targetToStored(…, 2.5)` → 9000; a distance goal metric → unit `km`.
 - Computed (scratch Node, en-US): a free km reach 1000 at scale 1 → `{amount, 100, km, 0.1}`; a form bound to a mass column
   (goal 1000000 at scale 1) metric → `{amount, 100, kg, 0.1}`, 50 → 500000; imperial → `{amount, 220.5, lb, 0.1}`, 50 lb → 226796.
+  A form bound to a free-text kcal column (`number`, unit `kcal`, scale 1; goal reach field kcal sum 50005) → `targetField`
+  `{count, 50005, rows, 1}`, `targetToStored(…, 12.5)` → 12, while `Groups.whatWords` reads `Reach 5,000.5 kcal` (2.24).
 
 ### 5.15 Challenge readings and model (`ChallengeReadingsTests`, `ChallengeTests`; check-social-models, NOW_SOCIAL)
 
@@ -5594,7 +5618,8 @@ cards = clusterItems(miraEvening + jonasMorning + miraMorning)
   `{1, columns 0}` → `1 tracker`; `{0, columns 0, forms 2}` → `Nothing in it yet` (columns wins); routes 1 → `Routes of 1 workout`;
   `{1, columns 0, routes 1}` → `1 tracker and routes of 1 workout`; `{0, 2, routes 1}` → `2 columns and routes of 1 workout`;
   `{1, 2, routes 3}` → `1 tracker, 2 columns and routes of 3 workouts`; all 0 → `Nothing in it yet`; not made → `Not made yet`.
-  Computed: forms 2 and routes 2 → `Private columns of 2 forms and routes of 2 workouts`; count `"2"` (JS string) → `2 trackers`.
+  Computed: forms 2 and routes 2 → `Private columns of 2 forms and routes of 2 workouts`; count `"2"` (JS string, JS-only: the
+  Swift signature takes `Int`) → `2 trackers`.
 - `namesWords` (04's vectors) through `SpacesView`: `[A]`, `[A, B]`, `[A, B, C]`, five → `A, B, C and 2 more`, `[]` → `""`;
   computed `[" A ", "", nil, "B"]` → `A and B`.
 - `formsWithPrivateColumns(ts, spaceOf: t.space)` over `[Zen (calm private), Space form (in the personal space), Plain, Unlisted
@@ -5922,14 +5947,22 @@ recomputed with the placeholder).
     bpm"), never "Reach 12 rows". A challenge made before the change reads
     differently on both platforms at once; nothing stored changes. Listed so
     the Swift port does not keep the old row count as a compatibility path.
-13. **The workout and route paths wait on 09.** This file cites `workout.js`
-    and `route.js` by JS name because their spec (09) is not written yet.
-    The signatures used here (`isWorkout`, `sportOf`, `storedSportOf`,
-    `countWords`, `rowFigure`, `rowReading`, `routeLabel`,
-    `isMovingField`, `coarseRoute`, `SPORTS`' `noun`, `plural` and `past`,
-    `WORKOUT_FALLBACK`) are the JS ones; when 09 names their Swift forms,
-    the call sites in 2.2, 2.3, 2.5, 2.8, 2.16, 2.21 and 2.23 take those
-    names with no change of behaviour.
+    The one place the web still counts rows for such a goal is the owner's
+    edit (2.24 `targetField`, `targetToStored`): a free-text column or total
+    edits as `{ count, …, rows }` and a typed figure is truncated, while
+    every reading above shows the column's figure. Port that as the JS does;
+    I-new-06-2 asks the owner whether the web should change it.
+13. **The workout paths wait on 09's second pass.** 09 now specifies
+    `route.js` as `WorkoutRoute` (`Util/Workouts/WorkoutRoute.swift`:
+    `coarseRoute(_:maxPoints:precision:maxChars:)`, `decodePolyline`,
+    `storedRoute`, `projectRoute`), so `coarseRoute` in 2.21 is
+    `WorkoutRoute.coarseRoute`. `workout.js` has no Swift names yet (09's
+    second pass, `Util/Workouts/Workout.swift`): the signatures used here
+    (`isWorkout`, `sportOf`, `storedSportOf`, `countWords`, `rowFigure`,
+    `rowReading`, `routeLabel`, `isMovingField`, `SPORTS`' `noun`, `plural`
+    and `past`, `WORKOUT_FALLBACK`) are the JS ones; when 09 names their
+    Swift forms, the call sites in 2.2, 2.3, 2.5, 2.8, 2.16 and 2.23 take
+    those names with no change of behaviour.
 14. **The OG card's route is drawn only by the web.** `api/og.js` decodes
     `route` and draws it (2.21); the iOS app only sends the parameter. A
     native share sheet that wanted its own card image would need that
@@ -6238,7 +6271,9 @@ at `ddecb23` with `git show`. Fourteen modules changed (`challenge.js`,
 plus `api/og.js`, `api/share.js`, `docs/OG.md` and `feedService.js`'s
 `enrichEntries`. Phase 8 reaches this file four ways: measured figures (07),
 private columns and routes (08), workouts and routes (`workout.js`,
-`route.js`; their spec, 09, is not written yet, so they are cited by JS name)
+`route.js`; their spec, 09, was not written when this update was made, so
+they were cited by JS name; 09 has since specified `route.js`, see the
+verification paragraph below)
 and a challenge that stops counting. The files in scope are identical at
 `ddecb23` and at the working tree's HEAD. Vectors are either asserted by the
 check scripts at HEAD (named with each row) or computed by importing the
@@ -6250,7 +6285,7 @@ file was edited.
 |---|---|---|
 | Header | "Read since `ddecb23`" list; builds on 07 (`Units`, `UnitsViewer`, `FigureHolder`, `FigureOpts`, `FieldRef`, `Figures`, `FigureHelpers`), 08 (`FieldPrivacy`, `ColumnRef`, `RollupRef`, `Reading`, `ChallengeCountProblem`, `RouteValue`, `RouteVisibility`), 09 by JS name, and the new 04, 05 and 03 names | `utils/units.js`, `figures.js`, `figureHelpers.js`, `fieldPrivacy.js`, `workout.js`, `route.js`, `dates.js#routeDayWords`, `format.js#namesWords`, `dataset.js#namingField`, `trackerGlyph.js#colorIdOf`, `docs/OG.md` |
 | 0 | Fact 16 notes C-31's override for the viewer; new facts 18 (a broadcast surface prints only what is public), 19 (measured figures read through the template, `viewer:` with no default), 20 (a stopped challenge has no figure), 21 (a workout reads in its sport's words) | as below |
-| 1 | Inventories of the fourteen modules: new exports `broadcastItemFields`, `routeDayWords` (re-export), `cardRoute`, `challengeMeasured`, `challengeUnit` (was the private `unitOf`), `metricTarget`, `challengeStoppedWords`, `readingFormat`, `AMOUNT_GOALS`, `formsWithPrivateColumns`, `namesWords` (re-export), `datasetShareLine`, `chartHeldBack`, `ogRouteParam`; new parameters on `heroReading`, `readingText`, `valueFormatter`, `personalWords`, `rowWords`; `TEMPLATE_KEYS` 10, `DISCOVER_KINDS` 11 | each module |
+| 1 | Inventories of the fourteen modules: new exports `broadcastItemFields`, `routeDayWords` (re-export), `cardRoute`, `challengeMeasured`, `challengeUnit` (was the private `unitOf`), `metricTarget`, `challengeStoppedWords`, `readingFormat`, `formsWithPrivateColumns`, `namesWords` (re-export), `datasetShareLine`, `chartHeldBack`, `ogRouteParam`; new parameters on `heroReading`, `readingText`, `valueFormatter`, `personalWords`, `rowWords`; `TEMPLATE_KEYS` 10, `DISCOVER_KINDS` 11 | each module |
 | 2.0.2 | Locale figures at or past 1e21 expand in full (`toLocaleString`, never `toFixed`'s `1e+21`) | `groups.js#fmtFor`, `figures.js` through `toLocaleString` |
 | 2.1 | `buildFeed` items carry `dimension` and `unitOverride` from a measured, unconnected tracker | `feed.js` |
 | 2.2 | `broadcastItemFields`, `shownFields`, `workoutItemFigure`; workout and measured rows of `feedEntryText` and `feedDetailText`; `measureKeys`, `routeKey`; `feedItemFromRecords` and `myFeedItems` keys | `feedItem.js`; `services/feedService.js#enrichEntries` |
@@ -6317,12 +6352,68 @@ untouched by Phase 8.
   section 3 additions are new stored properties with defaults, new
   parameters, two small structs and static functions.
 - No screen was shot; nothing here is drawn.
-- `ogRouteParam`'s Swift form cannot run until `route.js`' `coarseRoute` is
-  ported (09); its 5.3 rows are the JS answers it must give.
+- `ogRouteParam`'s Swift form cannot run until 09's `WorkoutRoute.coarseRoute`
+  is ported; its 5.3 rows are the JS answers it must give.
 - `holderRecord` (3.4) builds a `RepoRecord` with `collection: ""` for an
   item whose tracker record is absent; 08 reads such a holder by its fields,
   which is what the JS does with `{ uri, value }`, but no Swift test has
   exercised that path yet.
+
+**Verification (adversarial), 2026-12-16.** About 150 claims of this
+update were checked against the JS at `ddecb23` (the scoped files are
+unchanged at HEAD): 104 recomputed by importing the modules under Node
+22.23.5 with `TZ=Europe/London`, en-US (`ogRouteParam` on every 5.3 input
+and the loop's 174-character line, `routeDayWords` over the nine days,
+`personalWords`, `namesWords`, the stopped status, `readingFormat`,
+`heroReading`, `valueFormatter`, `rankDescriptor`, the invite message,
+`metricTarget`, `challengeMeasured`, `challengeUnit`, `qualifyWords`,
+`goalForWin`, `fmtFor`, `whatWords`, `targetField`, `targetToStored`,
+`feedEntryText` and `feedDetailText` on the private swim and the kayak,
+`broadcastItemFields`, `JSLocaleNumber` at 1e21); 17 quoted strings matched
+in check-sharing and check-friends; the rest read line by line (the
+feed, friends, groups, challenge, share, spaces and OG paths, `api/og.js`'
+route constants and colours, `/s`'s eight keys) and against the Swift names
+04, 05, 07, 08 and 09 give at HEAD. The benches pass at `ddecb23`:
+check-groups 52, check-friends 77, check-sharing 39, check-social-models
+434, check-spaces 357, and check-preview-social 94 with its one known gap
+(its README's "Known gaps"). Corrections made here:
+
+- 1.14 and the log's row 1 listed `AMOUNT_GOALS` as an export; it is
+  private to `challengeView.js` (2.25 already said so).
+- 2.23 `rankDescriptor` and 2.16 `challengeInvitePayload` said a free-text
+  unit is trimmed; it is used as stored (`Most  km`, `the most  km .`),
+  only the whole phrase is trimmed, as before `ddecb23`.
+- 2.8 `standingFor` listed the stopped test after steps 1 and 2; the JS
+  tests it first, and the list now reads in that order.
+- 2.24 did not say that a form bound to a free-text column still edits as
+  a row count (`{ count, 50005, rows, 1 }`, 12.5 stored as 12) while
+  `whatWords` reads `Reach 5,000.5 kcal`; added there, to 5.14 and to
+  section 6 item 12, and asked as I-new-06-2.
+- 2.24 `editFields`: `undefined` is NaN, not 0, in `Number(draft.target)`
+  (the outcome is unchanged).
+- 2.27 gave `personalWords` Swift parameters (`Double?`, `JSONValue?`) that
+  contradicted 3.8's `Int`s; it now follows 3.8, and 5.16's string count is
+  marked JS-only.
+- 2.21 named the Swift function `OG.ogRouteParam`; it is
+  `AppLinks.ogRouteParam` (3.1, 3.10).
+- 3.10 wrote `TrackerLabels.colorIdOf(tracker).rawValue`; 04's
+  `colorIdOf` returns a `String`, so there is no `rawValue` (2.16 now names
+  it too).
+- 09 has since specified `route.js` as `WorkoutRoute`: the header, 2.21,
+  3.1, 3.10, section 4, 5.3, section 6 item 13, the build plan's row 11 and
+  the build plan below now name `WorkoutRoute.coarseRoute` and say only
+  `workout.js` waits for 09's second pass.
+- 2.8 `fmtFor` gained a note: `fmt(null)` reads `0.00` and
+  `fmt(undefined)` `''` in JS; callers pass numbers, so Swift's nil is
+  `undefined`.
+
+Still unverified: no Swift was compiled or run; no screen was shot; the
+`holderRecord` path above; `workout.js`' Swift names (09's second pass) and
+every call site that will take them; the 5.3 straight and L-shape inputs are
+taken as given polylines (their stated construction was not rebuilt exactly,
+the outputs are nil either way); 12's own `Boards/Dashboard.swift` row,
+which overlaps 05's `Util/Boards/Dashboard.swift` (row 11 of the build plan
+still says 12 `Dashboard`, as before this update).
 
 ### For 00 and the README
 
@@ -6365,7 +6456,8 @@ had named in Swift is renamed. `FriendsFeed.routeDayWords` and
 - **C-new-06-5 01's `ChallengeTemplate.templateKeys` lists `dimension`.**
   Ten keys, `dimension` after `scale`, never `entryMode` or `sport` (they ride
   only on a workout's template, added by `pickTemplate`'s `withWorkout`).
-  01 owns the constant; 06 reads it.
+  01 owns the constant; 06 reads it. 01 already lists it at HEAD
+  (`ChallengeTemplate.templateKeys`), so this only confirms it.
 
 **Owner questions:**
 
@@ -6376,11 +6468,26 @@ had named in Swift is renamed. `FriendsFeed.routeDayWords` and
   nothing to port); (b) the app renders a card image itself for the share
   sheet (porting 2.21's drawing to SwiftUI's `ImageRenderer`, a second
   implementation to keep in step). Default: (a).
+- **I-new-06-2 Should editing a form challenge bound to a free-text column
+  edit that column's figure?** Since `ddecb23` every reading of such a
+  challenge shows the column (`Reach 5,000.5 kcal`), but the owner's edit
+  (`challengeEdit.js#targetField`, `targetToStored`) still offers a whole
+  count of rows (`50005 rows`) and truncates what is typed (2.24, section 6
+  item 12). Options: (a) port as the web does; (b) the web gives such a
+  column the amount branch at its scale (as a measured one has), and the
+  port follows. Default: (a) until the web changes.
+
+**Coordination (04 and 05):** `trackerGlyph.js#colorIdOf` has two Swift
+forms: 04's `TrackerLabels.colorIdOf(_:) -> String` and 05's
+`TrackerGlyph.colorId(of:) -> LabelID` ("04 LabelID incl. .grey", while 04's
+`LabelID` has six cases and no `grey`). 06 calls 04's (a `String`, a label
+id or `grey`); 00 should keep one.
 
 **Build plan (README Phase 2):** K2.8 (Social, 06) gains the cases of 5.0's
 new fixtures and the "Since `ddecb23`" rows of 5.1, 5.3, 5.7, 5.8, 5.10,
 5.11 and 5.13 to 5.17, and now comes after K2.1a (07's units and figures),
 08's field privacy item and 09's workouts and routes item. If K2.8 starts
 before 09 lands, port the plain paths first and leave the workout and route
-cases failing (4); `AppLinks.ogRouteParam` waits for `route.js`'
-`coarseRoute`.
+cases failing (4); `AppLinks.ogRouteParam` comes after 09's `WorkoutRoute`
+item (`coarseRoute`), and the workout branches after 09's second pass
+(`workout.js`).

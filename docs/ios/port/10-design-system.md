@@ -1089,13 +1089,17 @@ the same numbers as `Double` seconds: `card` 0.22, `sheet` 0.24, `rise`
 - Progress segment colour change: 120ms fade.
 
 Spec §3.5 at `ddecb23` says the motion above in one sentence; quoted, so a
-reviewer can hold the four new behaviours against it: "A one-tap action
-turning done (a row's or a tile's check) gives a small pop as its check
-draws in from the left, once, over 300ms; a progress bar's fill moves to a
-new value over 300ms (never on its first draw); a toast rises 12px as it
-comes and fades as it goes (120ms); a menu drops 4px as it opens and fades
-back as it closes (120ms); the undo strip's words for each new answer fade
-and rise 4px into place (220ms)."
+reviewer can hold the five new behaviours (the done mark, the bar's fill,
+a toast going, a menu closing, the strip's words) against it: "A one-tap
+action turning done (a row's or a tile's check) gives a small pop as its
+check draws in from the left, once, over 300ms; a progress bar's fill
+moves to a new value over 300ms (never on its first draw); a toast rises
+12px as it comes and fades as it goes (120ms); a menu drops 4px as it
+opens and fades back as it closes (120ms); the undo strip's words for each
+new answer fade and rise 4px into place (220ms)." Its reduced-motion
+sentence grew with them: "Under `prefers-reduced-motion` the slides
+become a 120ms fade, the pop is gone, the check fades in, a bar's fill
+jumps, and page and step transitions don't run".
 
 **Page and step transitions** (spec §3.5, P7.4). A route change moves by what
 it is. The web names the kind with the pure `app/pageTransition.js
@@ -1616,7 +1620,9 @@ hardware-keyboard arrows on custom radio groups (Segmented radio, PickGroup,
 Swatches, RatingInput), use `.focusable()` + `.onKeyPress(.leftArrow/.rightArrow
 /.upArrow/.downArrow/.home/.end)` (iOS 17) on the group: arrows move and choose
 with wrap, Home/End jump, skipping disabled items (RatingInput moves without
-choosing, §9.11).
+choosing, §9.11). `useJustDone` (web `ddecb23`, exported from its file
+only, like `useIsoLayoutEffect`) is not a hook here: it is the
+`.justDone(_:)` modifier of §5.5 (`Actions/JustDone.swift`).
 
 ### 9.2 Layout
 
@@ -2129,7 +2135,9 @@ A row in a list, 50 to 64pt. D1 ("So far today"), D12, D16 (settings), DD3.
   (`.standard` is the web's `density: 'default'`; `default` is a Swift
   keyword.)
 - `density: .tracker` (web `ddecb23`, P8.4: an area's challenges among its
-  TrackerRows): the row drawn to TrackerRow's measure, min 58, padding 7/6,
+  TrackerRows): the row drawn to TrackerRow's measure, min 58 whatever
+  `size` says (the web's `.trackerDensity .main` outranks the size
+  classes, so a row with a subtitle is 58, not 64), padding 7/6,
   the text column with no vertical padding (`.standard` has 6 above and
   below), the title at 700 with or without a subtitle (`.standard` is 800
   with one); lead it with `RowIcon(size: 36)`, TrackerRow's tile. Every
@@ -3311,7 +3319,8 @@ One big value you drag or type, with nudges, quick picks and a primary "Log
   5.33). The nudges' names keep the step's own places (**"0.1 km less"**,
   `StepValue.stepText`); the adjustable value is the display number.
   Gallery: "157.4" lb (step 0.1), "10.00" and "100.00" km (step 0.1,
-  `decimals: 2`), each on a card and on a page (`22-Checkin#LongFigures`).
+  `decimals: 2`), each on a card and on a page (`22-Checkin`'s "Long
+  figures" group, `LONG_FIGURES`).
 - Behaviour: drag the number sideways (one step per 8pt, after 4pt of movement)
   with `DragGesture(minimumDistance: 4)`: the value is `start +
   jsRound(dx / 8) × step` from the value at the drag's start, then rounded
@@ -3742,7 +3751,7 @@ equivalents:
 
 | Web | iOS |
 |---|---|
-| `ui-gallery.html` (sections 00-Tokens … 24-Shell) | `DesignGallery` (DEBUG builds only, reachable from a hidden row in You › Settings or a launch argument): one page per web section (Tokens with every token in the current theme and the text-on-surface contrast table; Actions; Choosing; Fields; Lists; Overlays; Data; Tiles; Check-in; Social; Shell), using Alex Rivera's sample week from `src/ui/gallery/alexWeek.jsx` as fixtures. Since `71efad6` the web's pages also show: ListRow with a long handle in a 300pt rail and PageHeader and SolidHero with a cold link's `back.link` (Lists); Tile actions held and busy (Tiles); CheckinCard with `position` and the panel column named "About Mood" (Check-in); FeedCard read only as a visitor sees it, the likes as a figure (phone) and both figures over a read-only thread (iPad) (Social). Since `ddecb23` (sections 20 to 23): RouteLine on a tile's tint (brick, `.md`, "Route of the run on Saturday, 10.2 km" with "Run" and "27.5 km this week"), on a page's surface (moss, `.lg`, "Route of the ride today, 24.3 km") and small in a History row (slate, `.sm`, beside "Sat 17" and "10.2 km · 52:10 · 5:07 /km"), the gallery's LOOP projected into 64×48 pad 5, 160×100 pad 7 and 320×180 pad 10; ProgressBar's `.tint` on a tile ("This month", 47.6 of 80, "At least 80 km") and on each label; metric tiles on a Board named "Metrics" ("This week’s distance" 42.3 km, "At least 60 km", with a bar; "Pace" 2:31 "/km", "This month · at most 2:30 /km"; and loading, `Loading` named "Loading the figures" round "Speed" with a pending figure and "All time · at least 25 km/h") (Data); TrackerRow with its metric lines (Run, Ride and a Weight row without) (Tiles); AmountInput's long figures, "157.4" lb, "10.00" and "100.00" km, on a card and on a page (Check-in); FeedCard with a public route as its `media`, "Route of the run today, 12 km" (Social). Mirror them, and add a page or a toggle that presses a toggle action so the done mark plays, and a ProgressBar whose value a button moves |
+| `ui-gallery.html` (sections 00-Tokens … 24-Shell) | `DesignGallery` (DEBUG builds only, reachable from a hidden row in You › Settings or a launch argument): one page per web section (Tokens with every token in the current theme and the text-on-surface contrast table; Actions; Choosing; Fields; Lists; Overlays; Data; Tiles; Check-in; Social; Shell), using Alex Rivera's sample week from `src/ui/gallery/alexWeek.jsx` as fixtures. Since `71efad6` the web's pages also show: ListRow with a long handle in a 300pt rail and PageHeader and SolidHero with a cold link's `back.link` (Lists); Tile actions held and busy (Tiles); CheckinCard with `position` and the panel column named "About Mood" (Check-in); FeedCard read only as a visitor sees it, the likes as a figure (phone) and both figures over a read-only thread (iPad) (Social). Since `ddecb23` (sections 20 to 23): RouteLine on a tile's tint (brick, `.md`, "Route of the run on Saturday, 10.2 km" with "Run" and "27.5 km this week"), on a page's surface (moss, `.lg`, "Route of the ride today, 24.3 km") and small in a History row (slate, `.sm`, beside "Sat 17" and "10.2 km · 52:10 · 5:07 /km"), the last two on a `surface` panel that sets `routeHole` `.surface`, the gallery's LOOP projected into 64×48 pad 5, 160×100 pad 7 and 320×180 pad 10; ProgressBar's `.tint` on a tile ("This month", 47.6 of 80, "At least 80 km") and on each label (30, 40 … 90 of 100); metric tiles on a Board named "Metrics" ("This week’s distance" 42.3 km, "At least 60 km", with a bar; "Pace" 2:31 "/km", "This month · at most 2:30 /km"; and loading, `Loading` named "Loading the figures" round "Speed" with a pending figure and "All time · at least 25 km/h") (Data); TrackerRow with its metric lines (Run, Ride and a Weight row without) (Tiles); AmountInput's long figures, "157.4" lb, "10.00" and "100.00" km, on a card and on a page (Check-in); FeedCard with a public route as its `media`, "Route of the run today, 12 km" (a second made-up line, an out-and-back of 140 points projected into 160×100 pad 7, brick, `.md`, `.surface`; on the phone and on the iPad card) (Social). Mirror them, and add a page or a toggle that presses a toggle action so the done mark plays, and a ProgressBar whose value a button moves |
 | per-primitive examples | `#Preview` for every primitive in light and dark, at `.large` and `.accessibility3` Dynamic Type, iPhone and iPad layout (`.environment(\.layoutMode, …)`) |
 | `scripts/design/check-tokens.mjs` | `swift test` in TrackerKit: `ContrastTests` (§3.7) and completeness; plus a lint (a build-phase script or CI grep) failing on `Color(red:`, `UIColor(red:`, `#colorLiteral`, `Color(hex:` outside `DesignSystem/Tokens/` |
 | `scripts/design/check-controls.mjs` (names, 44px targets, focus rings, modality, menus, radio groups, sliders) | an XCUITest per gallery page and per screen calling `XCUIApplication().performAccessibilityAudit()` (iOS 17+: contrast, hit region, element description, Dynamic Type, clipped text, traits), plus targeted UI tests for the adjustable number (AmountInput takes "5.9", "12", "7.35"), RatingInput (arrows never select), sheets (VoiceOver focus in, Esc closes) |
@@ -3968,12 +3977,13 @@ unit tests. Views call it; it never calls views.
 - `ledgerRowText(cells:, days:, summary:, words:)` and the `LedgerWords`
   defaults.
 - `TrackerRowDetails` (`lines: [Line(id:, label:, text:, target:)]`,
-  `more: String?`; web `ddecb23`, TrackerRow's `details`, the type 12's
-  `metricLines` returns), `detailLineText(_ line:)` (the drawn line:
+  `more: String?`; web `ddecb23`, TrackerRow's `details`, the type 05's
+  `boardTiles.metricLines` returns, C-new-10-6), `detailLineText(_ line:)` (the drawn line:
   `"\(label) \(text)"` + `" · \(target)"` when there is one) and
   `trackerRowSpokenName(name:, subtitle:, details:)` (§9.9): the name, the
   subtitle when non-empty, each line as `"\(label) \(text)"` + `", \(target)"`,
-  then `more`, joined with ", ". Vectors (node, `scratch/rowlines.mjs`, the
+  then `more` (only when there are lines, as the web draws it), joined
+  with ", ". Vectors (node, `scratch/rowlines.mjs`, the
   gallery's `21-Tiles#MetricRows`): Run → drawn "This month 47.6 km",
   "Longest day 12.1 km · at least 10 km", spoken "Run, 14.1 of 20 km this
   week, This month 47.6 km, Longest day 12.1 km, at least 10 km"; Ride →
@@ -3983,7 +3993,8 @@ unit tests. Views call it; it never calls views.
   km, Longest ride 52.4 km, Speed 24.6 km/h, at least 25 km/h, and 2 more";
   Weight (no details) → "Weight, 71.4 kg today"; no subtitle and `lines:
   []` → "Run" (empty lines are no details, as the web's `lines.length`
-  test).
+  test), and so is `lines: []` with `more: "and 2 more"` (no `more`
+  without lines).
 
 **Geometry and values**
 - `StepValue` (AmountInput, CountInput, Stepper; the three copy one
@@ -4006,7 +4017,12 @@ unit tests. Views call it; it never calls views.
     result printed at the step's places); given, `q = 10^−decimals` (the
     grid is the places, never the step) and the result is printed at
     `decimals` places (`AmountInput.jsx` and `Stepper.jsx#clamp`, one
-    algorithm). Vectors (node, `scratch/vectors.mjs` on verbatim copies of
+    algorithm). V8's `10 ** -4` and `10 ** -5` are not correctly rounded
+    (0.00009999999999999999) while Swift's `pow(10.0, -4.0)` is 0.0001
+    (run with Swift on Linux); the `toFixed(6)` and `toFixed(decimals)`
+    steps absorb it (400,000 random values at 4 and 5 places gave the same
+    result both ways, the adversarial pass's `v2.mjs`), so Swift uses
+    `pow` as it is. Vectors (node, `scratch/vectors.mjs` on verbatim copies of
     `clamp`): (5.23, 0.1, 2) → 5.23 but (5.23, 0.1, nil) → 5.2; (82.3, 0.5,
     1) → 82.3 but nil → 82.5; (333, 10, 0) → 333 but nil → 330; (5.876, 0.1,
     2) → 5.88; (7.35, 0.1, 2) → 7.35; (0.005, 0.1, 2) → 0.01; (1.005, 0.01,
@@ -4554,8 +4570,9 @@ parts of the `ddecb23` JSX, because the primitives are components.
   diff does not name (CountInput, Ledger, Standings, LevelCard, CheckinCard,
   CheckinPanel, the shell): no diff.
 - `check-tokens.mjs` at `ddecb23` reports 2 failures. Both are its hex lint
-  flagging a postal suite number in `src/constants/legal.js` (lines 38 and
-  176, from #168's legal pages), which is not a colour. The contrast checks
+  flagging a mailbox number in a postal address ("Suite 400 #747") in
+  `src/constants/legal.js` (lines 38 and 176, from #168's legal pages),
+  which is not a colour. The contrast checks
   all pass. iOS's colour lint greps Swift colour constructors, so it is not
   affected.
 - 12, 11 and 13 already cite what this update defines:
@@ -4576,8 +4593,10 @@ parts of the `ddecb23` JSX, because the primitives are components.
 - The SVG path string `d` (§9.8: points instead, C-new-10-1).
 - `vector-effect: non-scaling-stroke` (§9.8: the stroke is drawn after the
   transform).
-- `text-wrap` and `white-space: nowrap` inside a metric line's figure
-  (§9.9: U+00A0 and `ViewThatFits`).
+- A metric line's CSS breaking (`TrackerRow.module.css`: `white-space:
+  nowrap` on the figure, its `::after` space standing for the target's,
+  the target an `inline-block`, `overflow-wrap: anywhere` on the list):
+  §9.9 uses U+00A0 inside the figure and `ViewThatFits`.
 
 ### Not verified
 
@@ -4593,8 +4612,61 @@ parts of the `ddecb23` JSX, because the primitives are components.
   geometry is read from the CSS.
 - RouteLine's fit is the SVG `meet` rule written out, not web code, and its
   vectors are computed, not measured from a render.
-- 09's Swift `projectRoute` API is not written yet (09 is not in this
-  worktree). RouteLine's inputs assume C-new-10-1.
+- 09's Swift `RouteProjection` (written at the same time as this pass)
+  carries `d`, `start`, `end`, `box`, `width`, `height` and `viewBox`,
+  with no list of points; RouteLine's `points` wait on C-new-10-1.
+
+**Verification (adversarial), 2026-12-16.** Re-read `git diff 71efad6
+HEAD -- src/ui` (32 files; `src/ui` is byte-identical at `ddecb23` and
+HEAD, the later `src` changes all lying outside it, none touching a
+primitive or a gallery section) and checked about 120 of the
+update's claims against the JSX and CSS at HEAD and the callers
+(`RouteFigure.jsx`, `MetricTiles.jsx`, `BoardTile.jsx`, `FriendCard.jsx`,
+`CheckinDone.jsx`, `Groups.jsx`, `MetricsEditor.jsx`, `Tracker.module.css`,
+`ImportSheet.module.css`, `toastStore.js`, `Toaster.jsx`, `tokens.css`'s
+reduced-motion block, spec §3.5): every `clamp`, nudge and drag vector,
+every `stepText` name, every `fitLen` and size, the RouteLine `together`,
+projection and fit vectors, the two unasserted contrast rows, the 520
+checks and the two hex hits, the TrackerRow drawn and spoken lines, and
+the CSS numbers (the metric lines' 8 gap, 48 indent and 2 below, 1.08
+at 40%, the 4pt and 8pt moves, 55%, 58 and 7/6, 36/11/20, the 88pt
+block and its heights, `LEAVE_MS` 160 and 120). All were recomputed with Node
+v22.23.5 over the web code copied from HEAD, in a scratch folder of their
+own, and the float vectors and `pow` once more with Swift on Linux. Corrections:
+- RouteLine's input (§9.8, C-new-10-1, Not verified): 09's
+  `RouteProjection` exists now and has no list of points, only `d`;
+  the ruling now asks 09 for `points` beside `d` and names its fields.
+- The `AmountFit` vector "100.00" at 96 in 290.4 is 95.99999999999999,
+  not 96 (`5.5 × 0.55` is 3.0250000000000004; Node and Swift agree).
+- `metricLines` is 05's (`boardTiles.js`), not 12's (§9.9, §13); new
+  C-new-10-6 makes its Swift result `TrackerRowDetails`, with a K2.6
+  build-order note.
+- §5.5: spec §3.5's sentence lists five new behaviours, not four; its
+  reduced-motion sentence is quoted too.
+- §5.5: the done mark is on any button action whose `pressed` turns true
+  (TrackerRow without `href`, any Tile action), not only a toggle; the
+  "check" is the action's icon, a words-only action only pops, it replays
+  on each later false → true and an undo clears it.
+- Not ported: the metric line's mechanism is `nowrap`, an `::after` space
+  and an `inline-block` target; there is no `text-wrap` there.
+- The two `check-tokens` hex hits are the mailbox number "#747" in a
+  postal address, not a suite number.
+- The gallery's long figures are `22-Checkin`'s "Long figures"
+  (`LONG_FIGURES`); there is no `LongFigures` identifier.
+- ListRow `.tracker`: min 58 whatever `size` says (the web's rule
+  outranks the size classes, so a subtitle row is 58, not 64).
+- The iPad canvas hole covers History's thumbnails as well as the head
+  route (§9.8, C-new-10-5); the import sheet's hole is its list's.
+- `trackerRowSpokenName`: `more` only with lines, with a vector.
+- §11: the gallery's surface panel sets `routeHole` `.surface`, the
+  per-label bars are 30 to 90 of 100, and the card's route is a second
+  made-up line (out and back, 140 points).
+- §9.1 names `useJustDone` as §5.5's modifier; §13 notes V8's
+  `10 ** -4` (harmless here).
+Still unverified: all SwiftUI (none compiles on Linux), including whether
+`.minimumScaleFactor` applies to a `TextField` (§4.4 sizes the field
+itself either way); C-new-10-1 and C-new-10-6 need 09 and 05 to agree;
+no web screenshots were taken.
 
 ### For 00 and the README
 
@@ -4618,10 +4690,16 @@ existing file.
 
 **Proposed rulings**
 
-- **C-new-10-1.** 09's `route.projectRoute` in Swift returns the projected
-  points, start, end and viewBox; it may also return the path string.
-  `RouteLine` takes points and never parses an SVG path. 12's
-  `RouteFigureView` passes them through.
+- **C-new-10-1.** 09's `RouteProjection` (the Swift result of
+  `route.projectRoute`, which as 09 writes it holds `d`, `start`, `end`,
+  `box`, `width`, `height` and `viewBox`) gains `points: [Point]`: the
+  points `d` prints, in its order (rounded to the projection's places, a
+  point equal to the last one written left out), so `d` is exactly those
+  points as `M` and `L` commands. `RouteLine` takes `points`, `start`,
+  `end` and `viewBox` (`width` × `height`, never `box`) and never parses an
+  SVG path. 12's `RouteFigureView` passes them through (re-projecting for
+  `align: .end` as `RouteFigure.jsx` does), and 23 §6.19's
+  `RoutePath(points:viewBox:)` already assumes the list.
 - **C-new-10-2.** A pending metric figure is `Tile(valuePending: true)`,
   an 88pt skeleton in the figure's place. 12's `MetricTilesView` uses it
   rather than passing a view as the value.
@@ -4633,9 +4711,16 @@ existing file.
   more in both themes for all seven labels. The web asserts nothing there,
   so this pair sits outside the 520-check parity count.
 - **C-new-10-5.** RouteLine's start ring is filled from the environment's
-  `routeHole`. 12 sets `.canvas` on the iPad tracker page and `.sunken` in
-  the import sheet, and FeedCard's `media` sets `.surface`. Everywhere else
-  it defaults to `.page`.
+  `routeHole`. 12 sets `.canvas` on the iPad tracker page (its head route
+  and History's thumbnails) and `.sunken` in the import sheet's list, and
+  FeedCard's `media` sets `.surface`. Everywhere else it defaults to
+  `.page`.
+- **C-new-10-6.** 05's `boardTiles.metricLines` returns 10's
+  `TrackerRowDetails?` (TrackerKit `DesignTokens/A11yText.swift`: `lines`
+  of `Line(id:, label:, text:, target:)`, the web's `key` as `id`, and
+  `more`), so 12's rows hand it to `TrackerRow(details:)` unchanged. It is
+  a plain value type with no dependency: port it with K2.6 (05's
+  `metricLines`) or before, not with the rest of K2.9.
 
 **Owner question**
 
@@ -4663,8 +4748,10 @@ existing file.
 **Build plan**
 
 - **K2.9:** add `RouteLineLayout`, `AmountFit`, `StepValue`'s `decimals`
-  rounding and `stepText`, and `A11yText`'s TrackerRow words, with their
-  vectors.
+  rounding and `stepText`, and `A11yText`'s TrackerRow words
+  (`detailLineText`, `trackerRowSpokenName`), with their vectors.
+- **K2.6:** `TrackerRowDetails` itself lands with (or before) 05's
+  `metricLines`, which returns it (C-new-10-6).
 - **K1.4:** add the iOS-only sunken pair to the contrast tests.
 - **A4.2:**
   - add `RouteLine`, `.justDone`, ProgressBar's `.tint` tone and moving
