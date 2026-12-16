@@ -5127,10 +5127,12 @@ one has no `route` key, and the tile is otherwise identical to the
 routes-off tile. `chart.route` carries no `private` flag (the board is
 the owner's).
 
-`format` closures in `chart` are functions; Swift: a `ChartFormat` enum
-(`.duration(fromMinutes)`, `.real(scale:, unit:)`, and since `ddecb23`
-`.measured(Measure)`, the 07 measure whose `measuredFigure` prints a
-record number in the viewer's unit) the renderer applies,
+`format` closures in `chart` are functions; Swift: the `ChartFormat` enum
+of section 3.3 (`.minutesAsDuration` for `.duration(fromMinutes)`,
+`.unit(_, scale:)` for `.real(scale:, unit:)`, and since `ddecb23`
+`.measured(Measure, FigureOpts)`, the 07 measure and options whose
+`measuredFigure` prints a record number in the viewer's unit) the renderer
+applies,
 never a stored closure in a `Sendable` struct (or store `@Sendable` closures;
 prefer the enum). `'…'` is U+2026. Vectors (fixture) in section 5.9.
 
@@ -5337,10 +5339,13 @@ body:
 → { missing: false, heading, kindWord, scope, isTime, fmt: statFmt, headline, share, body }
 ```
 
-`fmt` and `format` are functions: Swift uses a `FigureFormat` enum
-(`.number` / `.duration`, and since `ddecb23` `.measured(FigureOpts)`,
-printing bare through 07 `measuredFigure`; the model's returned `fmt` is
-that one for a measured series). The headline's `unit` is the viewer's
+`fmt` and `format` are functions: Swift uses the `ChartFormat` enum of
+section 3.3 (one enum for tiles, widgets and models; the older name
+`FigureFormat` here means the same enum: `.plain(scale:)` for `.number`,
+`.secondsAsDuration` for `.duration`), and since `ddecb23`
+`.measured(Measure, FigureOpts)`, printing bare (`bare: true`) through 07
+`measuredFigure`; the model's returned `fmt` is that one for a measured
+series. The headline's `unit` is the viewer's
 (`'kg'`), so `share.valueText` reads `'71.5 kg'`. Vectors in section 5.10.
 
 ### 2.15 `dashboard.js`
@@ -8064,9 +8069,11 @@ public struct MetricLine: Sendable, Hashable { public var key: String; public va
 `.secondsAsDuration`, `.unit(String, scale:)`) with a `func text(_:)`, so
 the model stays `Sendable` and `Hashable`. Same for `WidgetModel.fmt` /
 `body.format` in `Charts` (bench: `m3.body.format(3960) === '1h 06m'`).
-Since `ddecb23` two more cases (C-new-05-7): `.measured(FigureOpts)` for a
-measured amount or column, whose closure is 07
-`figures.measuredFigure(t, real, opts)` over a REAL record number (the
+Since `ddecb23` two more cases (C-new-05-7): `.measured(Measure,
+FigureOpts)` for a measured amount or column (07's `Measure` of the
+tracker or the column, and the options the JS spreads: `bare`, `field`),
+whose closure is 07 `figures.measuredFigure(t, real, opts)` over a REAL
+record number (the
 chart's values and geometry stay record numbers; only the words convert,
 so `text(_:)` takes the `viewer` too: `func text(_ v: Double, viewer:
 UnitsViewer) -> String`, the other cases ignoring it), and
@@ -10203,7 +10210,7 @@ unless said):
 `kept.js`'s, part 1.) The artboard fixture holds no workout, so every
 vector above it reads as before.
 
-### 5.9 Board groups, tiles and rows (`check-trackers.mjs`, F-preview-utc)
+### 5.9 Board groups, tiles and rows (`check-trackers.mjs`, F-preview-utc; since `ddecb23` also `check-journalboard.mjs` and `check-home.mjs`)
 
 Rows (`rowReading(T, E, { now, ctx })`):
 
@@ -10236,14 +10243,87 @@ log's description). `folderGroups(trackers, folders)` →
 Folders on the list (`{ withEmpty: true }`, adding `Later` (empty) and
 `Old` (only an archived member)): board leaves both out; list keeps
 `Later` with `trackers []`, `empty 'Nothing in it yet.'`, `Old` with
-`empty 'Its trackers are archived.'`, order `Body,Home,Later,Old`; a loose
-tracker → last group `kind 'none'`, `title 'In no folder'`; no folders →
-one group `title null`; a tracker in two folders counts once.
+`empty 'Its trackers are archived.'`, order `Body,Home,Later,Old`;
+`Later`'s `meta ''` (no "Empty" since `ddecb23`); a loose tracker → last
+group `kind 'none'`, `title 'In no area'` (was `'In no folder'`); no
+folders → one group `title null`; a tracker in two folders counts once.
+An area holding only challenges (`Together`, members challenge URIs):
+one → `meta '1 challenge'`, `empty 'No trackers in it yet.'`, no
+trackers; two → `meta '2 challenges'`; a challenge and an archived
+tracker → `meta '1 challenge'`, `empty 'Its trackers are archived.'`;
+the board leaves a challenge-only area out. A nameless area → `title
+'Area'`.
 `folderPickList` drops space and archived trackers.
 `folderMembersToSave(['c1', 'a', 'chal', 'b'], ['b', 'a', 'n'], ['a', 'b', 'n'])`
 → `b,a,n,c1,chal`; `folderMembersToSave([], ['a', 'a', ''], ['a'])` →
 `a`; `moveMember(['a', 'b', 'c'], 'c', -1)` → `a,c,b`;
 `moveMember(['a', 'b'], 'a', -1)` → the same array.
+
+Areas' private parts (since `ddecb23`, group "areas: the private parts on
+the list and the board (D-27)"; `pulse` = a number tracker `Resting
+pulse` in the owner's personal space; `partFor(folder, members, { space,
+owner })` = a `…folderPart` record at `buildSpaceRecordUri(space, owner,
+folderPart, folder's rkey)` with `{ folder: folder.uri, members }`;
+`bodyPart` = Body's members with `pulse` second; `Vitals` a public area
+with no public members, `vitalsPart` = `[pulse]`; `words(groups)` =
+`title:trackers.length` joined by commas):
+
+| Call | Result |
+|---|---|
+| `folderGroups(S.trackers, S.folders, { withEmpty: true, parts: [] })` and `parts: null` | the same groups as without `parts`; `{ parts: [] }` reads `Body:7,Home:3` |
+| a part for an area not here (`Vitals`, not in `folders`) | the same groups as without it |
+| `withPulse` (the trackers and `pulse`), no parts | `Body:7,Home:3,In no area:1` |
+| …`parts: [bodyPart]` | `Body:8,Home:3`; Body's second tracker is `pulse`; Body's `meta '8 trackers'`; the board the same; `countTrackers` 11 |
+| `[...S.folders, Vitals]`, `parts: [vitalsPart]`, `withPulse` | Vitals: 1 tracker, no `empty`, `meta '1 tracker'`; the board keeps it; no `none` group |
+| …the trackers without `pulse` (`withEmpty`) | Vitals: no trackers, `empty '1 private tracker isn’t available here.'` (= 08 `areas.areaPrivateWords(1)`), `meta ''`; the board leaves it out |
+| …with `partsLoading: true` | `empty '1 private tracker hasn’t loaded yet.'` |
+| …with `privateRead: true` | `empty 'Nothing in it yet.'`, `meta ''` (read whole and not there: gone) |
+| …an archived `pulse` | `empty 'Its trackers are archived.'` |
+| a part in another account's personal space, or in a group's space | not joined: `Body:7,Home:3,In no area:1` |
+| a group space's descriptor folder naming Run and `pulse`, with no part, `bodyPart`, or a part of its own | never a group (no `Crew`, no group keyed by its URI) |
+| `folderPickList(withPulse)` | without `pulse` (public trackers only) |
+
+Measured tiles and rows (since `ddecb23`, `check-journalboard.mjs` "board
+tiles: a measured amount, a trend and a row in each viewer’s units"; `now
+= new Date(2026, 9, 18, 20, 20)` London; `runM` = `Run km`, `inputMethod
+'value'`, 07 `measureFields('distance', null, 'metric')`, a weekly sum
+reach of 20000000; `weightM` = `Weight kg`, `measureFields('mass', …)`;
+Run's week Oct 12 5500 m, Oct 14 8000 m, Oct 16 600 m; Weight Oct 1
+72000, Oct 10 71800, Oct 18 71400 (grams at scale 1, 07:00)):
+
+| Call | Metric | Imperial |
+|---|---|---|
+| `tileModel(runM, week)` `kind`, `value`, `unit`, `note` | `bars`, `14.10`, `of 20 km`, `5.90 km to go` | `8.76`, `of 12.43 mi`, `3.67 mi to go` |
+| …`summary` | `Run km, 14.10 of 20 km this week, 5.90 km to go` | |
+| …`chart.label` | `Run km this week: Monday 5.50 km, Wednesday 8.00 km, Friday 0.60 km. 5.90 km to go` | `Run km this week: Monday 3.42 mi, Wednesday 4.97 mi, Friday 0.37 mi. 3.67 mi to go` |
+| …`chart.format(5500)`; `chart.values`; `chart.pending` | `5.50 km`; `[5500, null, 8000, null, 600, null, null]`; `5900` (metres, the same in both) | the same chart less `format` and `label` |
+| `rowReading(runM public, week)` | `14.10 of 20 km this week` | `8.76 of 12.43 mi this week` |
+| `tileModel(weightM, weighIns)` `kind`, `value`, `unit`, `meta` | `trend`, `71.4`, `kg`, `−0.6 kg this month` | `157.4`, `lb`, `−1.3 lb this month` |
+| …`chart.label`; `chart.values` | `Weight kg this month, from 72.0 kg to 71.4 kg`; `[72000, 71800, 71400]` | |
+| Weight Oct 1 71400, Oct 18 71420: `meta` | `No change this month` | |
+| `rowReading(weightM public, weighIns)` | `71.4 kg today` | `157.4 lb today` |
+| `tileModel(runM, week, { now: 2026-10-25 20:00, weekOffset: -1 })` value; summary | `14.10`; `Run km, 14.10 of 20 km last week, 5.90 km to go` | |
+| the free-text Run (km at scale 1: 5.5, 8, 0.6) | | `14.1`, `of 20 km`, `5.9 km to go` (never converts) |
+
+A workout's tile and row (`check-home.mjs`): the vectors are in 5.8
+("Workouts"), not repeated here.
+
+A workout's route on its tile (since `ddecb23`, `check-journalboard.mjs`
+"board tiles: a workout with routes draws its newest route (P8.6)"; `now =
+new Date(2026, 9, 18, 20, 20)`; `pub`/`priv` = 09 `route.storedRoute`
+of a 400-point 10 km loop; `Running` a run workout, `brick`, public; rows
+Oct 13 10.2 km 3130 s `{ route: pub, auto }`, Oct 15 7.3 km 2190 s, Oct
+17 10 km 3000 s `{ route: pub, auto }`; metric):
+
+| Call | Result |
+|---|---|
+| routes `public`: `kind`; `chart.route` | `session`; `{ polyline: pub.polyline, label: 'Route of the run yesterday, 10 km' }` (no `private` key) |
+| routes on, less `chart.route` | the routes-off tile exactly |
+| routes off: `chart` has `route`?; the same rows without routes | no; the same tile |
+| routes off: `value`, `unit`, `meta`; `chart`; `summary` | `27.5`, `km`, `3 runs this week`; `{ when: 'Yesterday', rows: ['10 km · 50:00 · 5:00 /km'] }`; `Running, 27.5 km this week, 3 runs. Last run yesterday: 10 km · 50:00 · 5:00 /km` |
+| routes on, a newer Oct 18 row with no route | no `chart.route` (never an older route) |
+| routes `private`, Oct 17 `auto` row with a part carrying `priv` / the part not joined | `chart.route.polyline` = `priv.polyline` / no `chart.route` |
+| a plain form `Log` (the same columns), its rows with or without routes, with or without a stray `routes` setting | the same tile each |
 
 Tiles (`tileModel(T, E, { now, ctx })`):
 
