@@ -336,7 +336,9 @@ relies on the default.
     words are the sport's (09 `workout.sportOf`, `countWords`): "Log a run",
     "Log the run", "Same again: Saturday’s run", "3 runs"; a plain form
     keeps "Log Strength" and "Log the row". Its glyph is `run` for every
-    sport, whatever its name (`trackerGlyph.SPORT_GLYPH`).
+    sport (`trackerGlyph.SPORT_GLYPH`), but only after its emoji and its
+    name (step 2b of 2.7): a workout named "Morning workout" wears
+    `strength`, "Pool laps" `run`.
 30. **One fact, one place, computed** (D-26, P8.2). `figureSpec(t,
     entries, { where })` describes the figure the head (`'head'`) or the
     list row (`'row'`) prints, as a metric would (`{ basis, aggregation,
@@ -7992,18 +7994,19 @@ public struct ColumnPrivacyNote: Sendable, Hashable { public var kind: ColumnPri
 `note: String??` in `Write` encodes the JS rule exactly: `.none` = the key
 is absent (the stored note is kept), `.some("")` = clear it,
 `.some(text)` = set it (section 2.6, bench "an emptied note clears / an
-unseen note is kept"). `TrackerContext` is 04's `{ trackers,
-entriesByTracker }` (`ctx`), passed wherever the JS passes `ctx` (linked
-milestones read it). Since `ddecb23` the JS `ctx` also carries `partsState`
-(08 `fieldPrivacy.privatePartsHold`'s input: whether this session has read
-the personal space's parts), read by `heroModel`, `monthModel`,
-`mainAction`, `figureSpec`, `workoutWeek`, `workoutBestRows` (and, through
-04 `project.resolveMilestones`, a linked step's figure) and their callers
-on Home and the board, so `TrackerContext` gains `partsState: PartsState?`
-(08's `{ read, reachable }`, 02's `getPartsState()`; nil reads as the JS
-`undefined`, which 08 `privatePartsHold` treats as not read yet, so a
+unseen note is kept"). `TrackerContext` is 04's `ProjectContext` (00 §5's
+rename; `{ trackers, entriesByTracker, now, partsState }`, `ctx`), passed
+wherever the JS passes `ctx` (linked milestones read it). Since `ddecb23`
+the JS `ctx` also carries `partsState` (08 `fieldPrivacy.privatePartsHold`'s
+input: whether this session has read the personal space's parts), read by
+`heroModel`, `monthModel`, `mainAction`, `figureSpec`, `workoutWeek`,
+`workoutBestRows` (and, through 04 `project.resolveMilestones`, a linked
+step's figure) and their callers on Home and the board. 04's
+`ProjectContext.partsState: PartsState` already carries it (default
+`PartsState()`, 08's `{ read: false, reachable: true }`, which is what
+08 `privatePartsHold` makes of the JS `undefined`: not read yet, so a
 private column's figure is held until the caller passes the store's
-state) (C-new-05-4). A measured amount's plan carries display numbers and the
+`getPartsState()`); a nil `ctx` reads as `PartsState()` (C-new-05-4). A measured amount's plan carries display numbers and the
 stored integers they came from, and `numberWrite` writes the seed's stored
 integer when the figure still reads the same (section 2.6), so a figure
 saved as shown never drifts by a unit's rounding. `privacy(for:)`'s text
@@ -8982,7 +8985,7 @@ Measures (`km`, `mi` as in 5.2):
 | `setMeasure(mi, '')` | `config {"unit":"mi","scale":1,"presets":[a "3.1", b "6.2"]}`, goal `targetValue 124` |
 | `setMeasure(d, 'bogus')` | `d` itself |
 | `setPrecision(km, 2).config` | `scale 2`, the measure kept |
-| `locksFor(measured run, 3)` | `{"count":3,"entryMode":false,"inputMethod":true,"scale":true,"dimension":true,"ratingRange":false,"fieldKeys":[],"game":false}` |
+| `locksFor(measured run, 3)` | `{ count: 3, entryMode: false, inputMethod: true, scale: true, dimension: true, ratingRange: false, fieldKeys: <empty Set>, game: false }` (`fieldKeys` is a `Set`, `new Set()`, which `JSON.stringify` prints as `{}`) |
 | `locksFor(measured run, 0)` | every flag `false`, `count 0` |
 | `locksFor(a dataset, 0)` | `entryMode true`, the rest `false` (key order as above) |
 
@@ -9028,8 +9031,10 @@ Editing a row puts its Heart rate in the public record."; `('private',
 your private space. Editing it puts its value in the public record.";
 `('public', 'private')` → "Rows already logged keep their values in the
 public record. Editing a row moves its value to your private space.";
-`('public', 'unlisted')` → `COLUMN_MOVED_NOTE`; from `undefined` →
-`COLUMN_MOVED_UNKNOWN`. `columnChoiceWords`: `public` `''` / `''`;
+`('public', 'unlisted')` → `COLUMN_MOVED_NOTE`; `(undefined, 'unlisted')`,
+`(undefined, 'public')` and `('private', 'private')` →
+`COLUMN_MOVED_UNKNOWN` (`(undefined, 'private')` is a move into private:
+the "Rows already logged keep their values in the public record…" line). `columnChoiceWords`: `public` `''` / `''`;
 `unlisted` `''` / "Kept out of the feed, off your profile and out of
 posts. Its values are still in the public record."; `private` the
 not-encrypted sentence alone / "Kept in your private space. Its name and
@@ -10573,7 +10578,7 @@ state, `exportDocument({}, new Date('2026-10-18T19:20:00Z'))`:
 `{"exportedAt":"2026-10-18T19:20:00.000Z","trackers":[],"entriesByTracker":{},"entryParts":[],"folderParts":[],"folders":[],"challenges":[],"participations":[],"follows":[],"likes":[],"blocks":[],"dashboards":[],"widgets":[],"preferences":null,"profile":null,"progress":null,"referral":null,"runningTimer":null,"checkins":null,"checkinRecords":[]}`.
 `trackerJsonDocument({ uri: 'at://x/t/1', value: { name: 'W' } }, [{ rkey: 'a', value: { date: '2026-10-17', value: 3 } }], same now)`
 → `{"exportedAt":"2026-10-18T19:20:00.000Z","tracker":{"uri":"at://x/t/1","value":{"name":"W"}},"entries":[{"rkey":"a","value":{"date":"2026-10-17","value":3}}]}`
-(no parts, so no `entryParts` key).
+(no parts, so no `parts` key).
 
 Measured and workout CSVs (`ddecb23`; generated, `vec/misc.mjs`, viewer
 `{ system, did: 'did:plc:me' }`; `run` = a dataset workout `sport run`
@@ -10942,7 +10947,7 @@ a week later → 0, and the auth words (`signInErrorWords`, `returnPathFor`,
 | `unitsOf({ units: 'imperial' })` / `({ units: 'metric' })` (`ddecb23`) | `imperial` / `metric` |
 | `unitsOf({})`, `unitsOf(null)`, `unitsOf({ units: 'furlongs' })` | 07 `units.systemFromPreference(undefined)`: the device's region (`imperial` under Node's `en-US`; Swift passes the locale to 07 `Units.systemFromPreference(_:locale:)`, and a test pins it) |
 | `unitsWord('metric')` / `('imperial')` / `('nonsense')` | `Metric` / `Imperial` / `Metric` |
-| `unitsChoices()` | `[{ value: 'metric', title: 'Metric', description: 'km, kg, °C' }, { value: 'imperial', title: 'Imperial', description: 'mi, lb, °F' }]`, the values in 07 `SYSTEMS` order, each description the system's distance, mass and temperature units |
+| `unitsChoices()` | `[{ value: 'metric', title: 'Metric', description: 'km, kg, °C' }, { value: 'imperial', title: 'Imperial', description: 'mi, lb, °F' }]`, two literal rows (the JS hardcodes them: not built from 07's `SYSTEMS` or unit tables) |
 | `xpRows` for 2 areas (`ddecb23`) | `{ key: 'folder', title: 'Areas', detail: '2 areas × 8 XP', xp: 16, xpText: '16 XP' }`; one → `'1 area × 8 XP'`; `computeXp`'s own label `Areas` (04) |
 | `xpRows` with a group's descriptor folder | its own row `{ key: 'groupFolder', title: 'Groups you named', detail: '1 group named × 8 XP', xp: 8 }`; the Areas row counts the areas alone |
 | `YOUR_DATA_WORDS` | "Your trackers and entries, check-ins, areas, challenges, boards, follows, likes, blocks, profile and settings as one file, saved to this device. Your replies aren’t in it yet. Your account keeps it all; this is a copy." (never "folder") |
@@ -12009,7 +12014,7 @@ scope go in the same table.
 | 2.13 | `tileModel`: a workout's tile (`workoutTile`, with the newest row's route) and a measured amount's words over record-number geometry; `rowFigure`'s workout and measured branches; `metricLines` (new, 2.13.3). | `src/utils/boardTiles.js` |
 | 2.14 | `projectSeries`' `measure` (figure options or `null`) and the reader's unit; `widgetModel`'s `statFmt`; the format enum named once (`ChartFormat`, 3.3). | `src/utils/charts.js` |
 | 2.15 | `widgetTile`: a workout's moving time as a duration, a measured series' words and units; `widgetReadsPrivate` (new). | `src/utils/dashboard.js` |
-| 3.1, 3.3, 3.4 (part 2) | The pages', boards' and Home's signatures take `viewer: UnitsViewer`; `TrackerContext` gains `partsState` (C-new-05-4); `AmountPick.stored`, `AmountPlan.decimals`/`existingStored`/`initialStored`; `TrackerPageLog.columnPrivacyNote` with `ColumnPrivacyNote` and `ColumnPrivacyKind`; `TrackerGlyph.sportGlyphs`; `BoardTiles.metricLines` with `MetricLines` and `MetricLine`; `ChartFormat` gains `.measured(Measure, FigureOpts)` and `.durationSeconds(perSecond:)` (C-new-05-7); `TileChart.route`; new enums `FigureWhere`, `ValueSize`, `WeekRowLabel`, `WorkoutBestKey`, `HistoryFlag`, `ColumnPrivacyKind`; `running: TimerValue?` throughout. 2.13's and 2.14's older format-enum names now point at 3.3's `ChartFormat`. | the files above |
+| 3.1, 3.3, 3.4 (part 2) | The pages', boards' and Home's signatures take `viewer: UnitsViewer`; `TrackerContext` (04's `ProjectContext`) reads its existing `partsState` (C-new-05-4); `AmountPick.stored`, `AmountPlan.decimals`/`existingStored`/`initialStored`; `TrackerPageLog.columnPrivacyNote` with `ColumnPrivacyNote` and `ColumnPrivacyKind`; `TrackerGlyph.sportGlyphs`; `BoardTiles.metricLines` with `MetricLines` and `MetricLine`; `ChartFormat` gains `.measured(Measure, FigureOpts)` and `.durationSeconds(perSecond:)` (C-new-05-7); `TileChart.route`; new enums `FigureWhere`, `ValueSize`, `WeekRowLabel`, `WorkoutBestKey`, `HistoryFlag`, `ColumnPrivacyKind`; `running: TimerValue?` throughout. 2.13's and 2.14's older format-enum names now point at 3.3's `ChartFormat`. | the files above |
 | 4.1, 4.2 (part 2) | The pages, boards and Home import 07, 08 and 09 (and `trackerPageLog` 01's `SPACE_COPY`); new in-scope edges `homeModel → trackerPage` and `boardGroups → folders`, no cycle; step 2's `TrackerGlyph` needs 09's sport ids, step 3's `Charts` 07's figures, steps 5 and 6 wait on 07, 08 and 09; the fixture tool exports the `measured`, `metrics` and `metrics,measured` variants. | the imports at `ddecb23` |
 | 5.5, 5.7, 5.8, 5.9, 5.10 | New vectors (below); bench counts 810 (check-trackers), 32 (check-glyphs), 56 (check-home), 334 (check-journalboard); `'In no area'` and an empty area's `meta ''` corrected; check-journalboard's old count, given as 233, is 234 at `71efad6`. | the benches, and a scratch script for `dayWords`, `metricNothingWords` and `privateHistoryNote` |
 
@@ -12081,6 +12086,48 @@ names for the workout model, so this file calls `workout.rowFigure`,
 `figureHelpers` groups and the 04 calls inside its Phase 8 groups are
 07's and 04's to specify.
 
+**Verification (adversarial), 2026-12-16.** A second pass over both parts
+against a clean `git archive ddecb23` (Node 22.23.5, `TZ=Europe/London`,
+the root files included so the store bundle builds). The eight benches
+re-run at the counts above (check-tracker-form 1382, check-tracker-models
+1633, check-trackers 810, check-home 56, check-glyphs 32, check-welcome
+501, check-you 62, check-journalboard 334, all passing). Every export
+added between `71efad6` and `ddecb23` in the 22 in-scope modules (diffed
+by import) is in section 1 and section 2. About 140 claims were checked
+against the code or by re-running them: the 5.2 Phase 8 `buildFields`,
+`draftFromSpec` and `specReadBack` rows in both systems; the 5.3 measure,
+lock, sport, workout-column, column-visibility, routes and area rows and
+strings; every 5.4 row; the 5.5.1 generated tables and about 30 of its
+transcribed strings; about 30 of 5.8's; the 5.11 account note, CSVs,
+document key order and `trackerJsonDocument`; 5.13.2's `areaWrites`;
+5.14's Units rows; all five 5.16 hashes at `ddecb23` and the three at
+`71efad6`; all 77 lines of 2.33.4 in metric (imperial differs in
+`farmer-rain` alone) and the 70 `SEARCH_PRESETS`; and the pseudo-code of
+2.3.25 to 2.3.27, 2.5.9, 2.7, 2.23, `folderGroups`, `dayWords` and
+`columnPrivacyNote`. Corrections:
+
+- Fact 29: a workout's `run` glyph comes after its emoji and its name
+  (step 2b), not "whatever its name" ("Morning workout" wears `strength`).
+- 5.3 `locksFor`: `fieldKeys` is a `Set` (JSON `{}`), not `[]`.
+- 5.3 `columnMovedNote`: `(undefined, 'private')` is a move into private;
+  only `(undefined, 'unlisted' | 'public')` and `('private', 'private')`
+  give `COLUMN_MOVED_UNKNOWN`.
+- 5.11 `trackerJsonDocument`: the absent key is `parts`, not `entryParts`.
+- 5.14 `unitsChoices`: two literal rows, not built from 07's `SYSTEMS`.
+- 3.3 and C-new-05-4: 05's `TrackerContext` is 04's `ProjectContext`
+  (00 §5), which already has `partsState: PartsState = PartsState()`; no
+  field is added and no 04 change is needed.
+- For 00, part 2: the chart file is 00 §4's `Util/Boards/ChartModels.swift`
+  (suite `ChartModelsTests`), not `Charts.swift`.
+
+Not verified: no Swift was compiled; the bench-transcribed tables of 5.5
+to 5.10 were spot-checked by searching the benches for each string, not
+re-derived row by row (5.7, 5.9 and 5.10 least); 07's and 09's Swift
+names stay placeholders; the JSON resource's pretty-printing and key order
+against the JS output are untested; the old names 05 keeps (`Charts`,
+`TrackerContext`, `CatalogPreset` and the rest) are mapped by 00 §5, not
+rewritten here.
+
 ### For 00 and the README
 
 - **New Swift files (00 §4):** none. Existing files gain types:
@@ -12126,21 +12173,24 @@ names for the workout model, so this file calls `workout.rowFigure`,
   `Util/Trackers/TrackerGlyph.swift` (`sportGlyphs`; `TrackerGlyphTests`),
   `Util/Trackers/BoardTiles.swift` (`metricLines`, `MetricLines`,
   `MetricLine`, `TileChart.route`; `BoardTilesTests`),
-  `Util/Boards/Charts.swift` (`ProjectedSeries.measure`, `ChartFormat`'s
-  two cases; `ChartsTests`), `Util/Boards/Dashboard.swift`
+  `Util/Boards/ChartModels.swift` (05's `Charts.swift`, 00 §4 and §5:
+  `ProjectedSeries.measure`, `ChartFormat`'s two cases; `ChartModelsTests`),
+  `Util/Boards/Dashboard.swift`
   (`widgetReadsPrivate`; `DashboardTests`). `BoardGroups` and `HomeModel`
   gain parameters only (`BoardGroupsTests`, `HomeModelTests`). The test
   fixture export gains the `measured`, `metrics` and `metrics,measured`
   variants.
-- **C-new-05-4 (proposed).** `TrackerContext` (04's `{ trackers,
-  entriesByTracker }`) gains `partsState: PartsState?` (08's `{ read,
-  reachable }`, 02's `getPartsState()`), because the JS passes it inside
-  `ctx` to `heroModel`, `monthModel`, `mainAction`, `figureSpec`,
-  `workoutWeek`, `workoutBestRows`, `tileModel`, `rowReading` (and on to 04
-  `project.resolveMilestones` for a linked step) and Home's readers. nil is the JS `undefined`, which 08 `privatePartsHold` reads
-  as not read yet, so a private column's figure is held until the caller
-  passes the store's state. 04 owns `TrackerContext`; the reconcile pass
-  adds the field there.
+- **C-new-05-4 (proposed).** 05's `ctx: TrackerContext?` is 04's
+  `ProjectContext` (00 §5), which already carries `partsState: PartsState
+  = PartsState()` (08's `{ read, reachable }`, 02's `getPartsState()`); no
+  04 change is needed. The JS passes it inside `ctx` to `heroModel`,
+  `monthModel`, `mainAction`, `figureSpec`, `workoutWeek`,
+  `workoutBestRows`, `tileModel`, `rowReading` (and on to 04
+  `project.resolveMilestones` for a linked step) and Home's readers. The
+  default `PartsState()` (`read: false, reachable: true`) and a nil `ctx`
+  both stand for the JS `undefined`, which 08 `privatePartsHold` reads as
+  not read yet, so a private column's figure is held until the caller
+  passes the store's state.
 - **C-new-05-5 (proposed).** `TrackerPage.metricTiles` returns `[]` where
   the JS returns its one shared frozen empty array. check-trackers asserts
   the identity (`metricTiles(run3, …, { hide: () => true }) ===
@@ -12159,8 +12209,8 @@ names for the workout model, so this file calls `workout.rowFigure`,
   UnitsViewer` for the measured case. A `TileChart.route`'s `isPrivate` is
   always false (the JS object has no `private` key).
 - **Build plan (README), part 2.** `TrackerPage`, `TrackerPageLog`,
-  `BoardTiles`, `BoardGroups`, `HomeModel`, `Charts` and `Dashboard` wait
-  on 07 (`figures`, `figureHelpers`, `trackerMetrics`); `TrackerPage`,
+  `BoardTiles`, `BoardGroups`, `HomeModel`, `Charts` (00's `ChartModels`)
+  and `Dashboard` wait on 07 (`figures`, `figureHelpers`, `trackerMetrics`); `TrackerPage`,
   `TrackerPageLog`, `BoardTiles`, `HomeModel` and `Dashboard` on 08
   (`fieldPrivacy`) and `BoardGroups` on 08's areas model; `TrackerPage`,
   `TrackerPageLog`, `TrackerGlyph`, `BoardTiles`, `HomeModel` and
