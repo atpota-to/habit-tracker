@@ -5,7 +5,8 @@
  * a Patreon link handled entirely on the frontend). This module centralizes:
  *   - the Stripe client singleton,
  *   - the plan ⇄ Stripe price-id mapping (kept server-side so price ids never
- *     ship to the browser — the frontend posts a plan name like "monthly"),
+ *     ship to the browser — the frontend posts a plan name like "monthly";
+ *     a subscription on any other price never counts as support),
  *   - writing a Stripe subscription as a supporter entitlement and reading a
  *     DID's support, through lib/supporters.js (sql/027: one private row per
  *     subscription in trackerapp_supporter_entitlements; the public badge,
@@ -75,6 +76,16 @@ function planForPriceId(priceId) {
 const store = () => liveStore(getSupabaseClient);
 
 /**
+ * The ordering key for a Stripe event: its `created` (Unix SECONDS, as Stripe
+ * sends it) in ms, never later than now, so an event dated in the future
+ * can't outrank every real one that follows; null when it has none.
+ */
+function stripeSignedAt(eventCreated, nowMs = Date.now()) {
+  if (!Number.isFinite(eventCreated)) return null;
+  return Math.min(eventCreated * 1000, nowMs);
+}
+
+/**
  * Write one Stripe subscription as one entitlement row (replaces the 016
  * upsertSupporter): `active` from the subscription's status, the plan, and
  * the customer id for the billing portal. `eventCreated` is the Stripe
@@ -84,7 +95,7 @@ const store = () => liveStore(getSupabaseClient);
  * write, so the webhook answers 500 and Stripe retries; returns the stored
  * row, or null when the event was older than the stored one.
  */
-async function syncStripeEntitlement({ did, subscription, active, tier, eventCreated }) {
+async function syncStripeEntitlement({ did, subscription, active, tier, eventCreated }, { nowMs = Date.now() } = {}) {
   return store().apply({
     provider: 'stripe',
     externalId: subscription.id,
@@ -92,15 +103,16 @@ async function syncStripeEntitlement({ did, subscription, active, tier, eventCre
     state: active ? 'active' : 'inactive',
     tier: tier || null,
     customerRef: subscription.customer || null,
-    signedAt: Number.isFinite(eventCreated) ? eventCreated * 1000 : null,
+    signedAt: stripeSignedAt(eventCreated, nowMs),
   });
 }
 
 /**
  * A DID's support across every provider: null when it has no entitlement row,
  * else `{ active, tier, source, sources, status, stripe_customer }` (the union
- * rule, lib/supporters.js#supporterUnion; `stripe_customer` the newest Stripe
- * row's customer, kept after the plan ends so the portal still opens). Throws
+ * rule, lib/supporters.js#supporterUnion; `stripe_customer` the customer of
+ * the newest Stripe row that counts now, else of the newest Stripe row, kept
+ * after the plan ends so the portal still opens). Throws
  * (err.code === SUPPORTER_READ_FAILED) when the rows couldn't be read, because
  * Supabase is unavailable or the query errored: "couldn't ask" is not "not a
  * supporter", and a caller must never answer as if it were (status.js answers
@@ -122,7 +134,7 @@ async function getSupporter(did) {
   return {
     ...read.supporter,
     status: read.supporter.active ? 'active' : 'inactive',
-    stripe_customer: stripeCustomerOf(read.rows),
+    stripe_customer: stripeCustomerOf(read.rows, Date.now()),
   };
 }
 
@@ -162,6 +174,7 @@ module.exports = {
   priceIdForPlan,
   planForPriceId,
   syncStripeEntitlement,
+  stripeSignedAt,
   getSupporter,
   SUPPORTER_READ_FAILED,
   SUPPORTER_WRITE_FAILED,

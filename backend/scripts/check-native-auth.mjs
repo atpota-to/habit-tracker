@@ -3,14 +3,18 @@
  * check-native-auth — the native app's sign-in through the BFF
  * (docs/ios/port/03-services.md §2.5 and §5.15; README item S0.5).
  *
- * Asserts lib/config.js (NATIVE_REDIRECT_URIS, an exact-string allowlist, and
- * the opaque-origin guard on isAllowedFrontend), then drives the real
+ * Asserts lib/config.js (NATIVE_HTTPS_REDIRECTS and NATIVE_REDIRECT_URIS, two
+ * exact-string allowlists, and the opaque-origin guard on isAllowedFrontend),
+ * then drives the real
  * api/oauth/login.js, callback.js and step-up.js handlers end to end with fake
  * requests: login stores the sign-in's state the way the library does, the
  * callback reads it back through the REAL @atproto/oauth-client callback()
  * for every path that never reaches the account's server (a denial, an
  * unknown state), and a successful code exchange is simulated. Supabase, the
- * account's server and handle resolution are stubbed: no network.
+ * account's server (its metadata's prompt_values_supported included) and
+ * handle resolution are stubbed: no network. A custom-scheme sign-in forces
+ * the consent page and is refused when the account's server can't show one;
+ * a claimed https one needs neither.
  *
  * It pins the web's answers first (what the backend gave before native
  * sign-in), then the native ones, and checks that no session token ever
@@ -62,21 +66,28 @@ async function group(name, fn) {
 }
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
-// C-15: the app's callback. 03 writes it `tracker://oauth/callback`.
+// C-15: the app's callback. 03 writes it `tracker://oauth/callback`. The
+// custom scheme is the fallback (any app can claim it); the claimed https
+// address is the one to use, here on the frontend's own domain and on another.
 const NATIVE = 'to.atpota.tracker://oauth/callback';
 const WEB = 'https://app.example';
+const NATIVE_HTTPS = `${WEB}/oauth/native`;
+const NATIVE_HTTPS_OTHER = 'https://login.example/oauth/native';
+// What the reference authorization server lists (bsky.social, 2026-12).
+const REFERENCE_PROMPTS = ['none', 'login', 'consent', 'select_account', 'create'];
 const ISS = 'https://pds.example';
 const ALICE = 'did:plc:alice';
 const DID_Q = 'did%3Aplc%3Aalice'; // the DID as searchParams.set writes it
 const EXPIRED_Q = 'This+sign-in+link+has+expired+or+was+already+used.+Please+sign+in+again.';
 const INVALID_REDIRECT = 'Invalid redirect_uri. Must be an allowed frontend URL.';
+const NO_CONSENT = { success: false, code: 'NATIVE_CONSENT_UNSUPPORTED', error: "This account's server can't be asked to show its consent page, so the app can't sign in to it this way." };
 
 /* ==========================================================================
    The harness: load the backend fresh under an env, stub what reaches out
    ========================================================================== */
 
 const ENV_KEYS = [
-  'NODE_ENV', 'FRONTEND_URL', 'NATIVE_REDIRECT_URIS', 'OAUTH_CALLBACK_REPLAY_WAIT_MS',
+  'NODE_ENV', 'FRONTEND_URL', 'NATIVE_REDIRECT_URIS', 'NATIVE_HTTPS_REDIRECTS', 'OAUTH_CALLBACK_REPLAY_WAIT_MS',
   'OAUTH_CALLBACK_REPLAY_TTL_MS', 'SUPABASE_URL', 'SUPABASE_SERVICE_KEY', 'OAUTH_PRIVATE_KEY_1',
   'OAUTH_PRIVATE_KEY_2', 'OAUTH_PRIVATE_KEY_3', 'OAUTH_CLIENT_ID', 'OAUTH_REDIRECT_URI',
   'BASE_URL', 'ENABLE_SPACES', 'VERCEL_URL',
@@ -145,6 +156,9 @@ async function load(env = {}) {
     returnAs: null, // the account a simulated exchange comes back as
     failSessionCreate: false,
     keys: 0,
+    resolves: [], // every account whose server metadata was asked for
+    promptValues: REFERENCE_PROMPTS, // its prompt_values_supported; null: absent
+    resolveFails: false,
   };
 
   // What the wrapper wraps: the real library for every path that never
@@ -158,6 +172,17 @@ async function load(env = {}) {
       await mem.del(key);
       if (code === 'boom') throw new OAuthCallbackError(params, 'boom, a, b', row.appState);
       return { session: { did: h.returnAs || ALICE }, state: row.appState ?? null };
+    },
+    // The library's resolver (identity → PDS → its authorization server's
+    // metadata), which the wrapper's promptValuesFor reads.
+    oauthResolver: {
+      async resolve(input) {
+        h.resolves.push(input);
+        if (h.resolveFails) throw new Error(`Failed to resolve identity: ${input}`);
+        const metadata = { issuer: ISS, authorization_endpoint: `${ISS}/oauth/authorize` };
+        if (h.promptValues) metadata.prompt_values_supported = h.promptValues;
+        return { metadata };
+      },
     },
   };
   // Authorize: store the state row as the library does (our JSON as appState)
@@ -244,7 +269,8 @@ const sessionIn = (location) => {
   try { return new URL(location).searchParams.get('session'); } catch { return null; }
 };
 
-const native = await load({ NATIVE_REDIRECT_URIS: NATIVE });
+const NATIVE_ENV = { NATIVE_REDIRECT_URIS: NATIVE, NATIVE_HTTPS_REDIRECTS: `${NATIVE_HTTPS},${NATIVE_HTTPS_OTHER}` };
+const native = await load(NATIVE_ENV);
 
 /* ==========================================================================
    1. NATIVE_REDIRECT_URIS: exact strings, nothing else
@@ -252,7 +278,7 @@ const native = await load({ NATIVE_REDIRECT_URIS: NATIVE });
 
 await group('isAllowedNativeRedirect: the one listed URI, character for character (§5.15)', () => {
   const { config } = native;
-  ok(same(config.allowedNativeRedirects, [NATIVE]), 'the allowlist reads the env');
+  ok(same(config.allowedNativeRedirects, [NATIVE_HTTPS, NATIVE_HTTPS_OTHER, NATIVE]), 'the allowlist reads both lists');
   ok(config.isAllowedNativeRedirect(NATIVE) === true, NATIVE);
   for (const bad of [
     `${NATIVE}?x=1`,
@@ -309,6 +335,46 @@ await group('NATIVE_REDIRECT_URIS entries: only a canonical reverse-DNS private-
   ok(refused.length === 1 && /canonical form \(write it as to\.atpota\.tracker:\/\/oauth\/callback\)/.test(refused[0].problem), 'a non-canonical entry says how to write it');
 });
 
+await group('NATIVE_HTTPS_REDIRECTS entries: only a canonical https address on a public domain, with a path', () => {
+  const { parseNativeHttpsRedirects } = native.config;
+  const parse = (text) => parseNativeHttpsRedirects(text).uris;
+  ok(same(parse(undefined), []) && same(parse(''), []), 'unset or blank: none');
+  ok(same(parse(` ${NATIVE_HTTPS} , ${NATIVE_HTTPS_OTHER}, ${NATIVE_HTTPS}`), [NATIVE_HTTPS, NATIVE_HTTPS_OTHER]), 'trimmed, two entries, a repeat kept once');
+  ok(same(parse(`${NATIVE_HTTPS}/`), [`${NATIVE_HTTPS}/`]), 'a trailing slash is an address of its own');
+  for (const bad of [
+    NATIVE, 'http://app.example/oauth/native', `${WEB}`, `${WEB}/`, `${NATIVE_HTTPS}?x=1`, `${NATIVE_HTTPS}?`, `${NATIVE_HTTPS}#f`,
+    'https://u@app.example/oauth/native', 'https://u:p@app.example/oauth/native', 'https://app.example:8443/oauth/native',
+    'https://APP.example/oauth/native', 'https://app.example/oauth/./native', 'https://app.example/oauth/x/../native',
+    'https://localhost/oauth/native', 'https://dev.localhost/oauth/native', 'https://app.local/oauth/native',
+    'https://127.0.0.1/oauth/native', 'https://[::1]/oauth/native', 'https://intranet/oauth/native',
+    'javascript://app.example/x', 'data:text/html,x', `blob:${NATIVE_HTTPS}`, '*', 'not a url', `${WEB}/${'x'.repeat(520)}`,
+  ]) {
+    ok(same(parse(bad), []), `ignores ${JSON.stringify(bad.length > 60 ? `${bad.slice(0, 60)}…` : bad)}`);
+  }
+  ok(same(native.config.parseNativeRedirects(NATIVE_HTTPS).uris, []), 'an https address listed as a scheme entry is ignored');
+  const refused = parseNativeHttpsRedirects('https://APP.example/oauth/native').refused;
+  ok(refused.length === 1 && /canonical form \(write it as https:\/\/app\.example\/oauth\/native\)/.test(refused[0].problem), 'a non-canonical entry says how to write it');
+});
+
+await group('nativeRedirectKind: each list\'s own addresses, exactly', async () => {
+  const { config } = native;
+  ok(config.nativeRedirectKind(NATIVE_HTTPS) === 'https' && config.nativeRedirectKind(NATIVE_HTTPS_OTHER) === 'https', 'the https entries: https');
+  ok(config.nativeRedirectKind(NATIVE) === 'scheme', 'the scheme entry: scheme');
+  for (const bad of [`${NATIVE_HTTPS}/`, `${NATIVE_HTTPS}?x=1`, `${NATIVE_HTTPS}?signin=n1`, `${NATIVE_HTTPS}#f`, 'https://APP.example/oauth/native', 'http://app.example/oauth/native', 'https://app.example/oauth/Native', `${WEB}/`, `${WEB}/oauth/native2`, null, [NATIVE_HTTPS]]) {
+    ok(config.nativeRedirectKind(bad) === null && config.isAllowedNativeRedirect(bad) === false, `not native: ${inspect(bad)}`);
+  }
+  ok(config.isAllowedRedirect(NATIVE_HTTPS_OTHER) === true && config.isAllowedFrontend(NATIVE_HTTPS_OTHER) === false, 'an https entry on another host is a redirect, never a frontend');
+  ok(config.isAllowedRedirect(`${NATIVE_HTTPS_OTHER}?x=1`) === false, 'and nothing else on that host is');
+  const swapped = await load({ NATIVE_REDIRECT_URIS: NATIVE_HTTPS_OTHER, NATIVE_HTTPS_REDIRECTS: NATIVE });
+  ok(same(swapped.config.allowedNativeRedirects, []), 'each kind listed in the other\'s env: neither is used');
+  ok(logs.some((l) => l.includes('NATIVE_HTTPS_REDIRECTS: ignoring "to.atpota.tracker://oauth/callback"')) && logs.some((l) => l.includes(`NATIVE_REDIRECT_URIS: ignoring "${NATIVE_HTTPS_OTHER}"`)), 'and both are warned about, by their env');
+  const httpsOnly = await load({ NATIVE_HTTPS_REDIRECTS: NATIVE_HTTPS_OTHER });
+  ok(same(httpsOnly.config.allowedNativeRedirects, [NATIVE_HTTPS_OTHER]) && httpsOnly.config.isAllowedNativeRedirect(NATIVE) === false, 'the https kind alone: no custom scheme at all');
+  const before = logs.length;
+  await load({ NATIVE_REDIRECT_URIS: NATIVE });
+  ok(logs.slice(before).some((l) => l.includes('NATIVE_REDIRECT_URIS: any app on a device can claim a custom scheme')), 'a custom scheme set: warned at start');
+});
+
 await group('a misconfigured NATIVE_REDIRECT_URIS widens nothing', async () => {
   const h = await load({ NATIVE_REDIRECT_URIS: `${WEB}/,*,tracker://x,${NATIVE}?a=1,${NATIVE}` });
   ok(same(h.config.allowedNativeRedirects, [NATIVE]), 'only the well-formed entry is kept');
@@ -324,7 +390,7 @@ await group('the client metadata is unchanged: the account\'s server only ever r
   const m = native.config.clientMetadataWith([]);
   ok(same(m.redirect_uris, ['https://backend.example/oauth/callback']), 'redirect_uris is the https callback alone');
   ok(m.application_type === 'web', 'still a web (confidential) client');
-  ok(!JSON.stringify(m).includes('to.atpota.tracker://'), 'no native URI anywhere in it');
+  ok(!JSON.stringify(m).includes('to.atpota.tracker://') && !JSON.stringify(m).includes('/oauth/native'), 'no native address anywhere in it');
 });
 
 /* ==========================================================================
@@ -352,8 +418,8 @@ await group('isAllowedFrontend: an opaque origin never matches (§5.15)', async 
   ok(misset.config.isAllowedRedirect(NATIVE) === false, 'FRONTEND_URL set to the native URI does not make it a redirect');
 
   const web = await load({});
-  const sample = [`${WEB}/`, `${WEB}/s?x`, `${WEB}/profile/x?tab=1&signin=0123`, NATIVE, 'https://evil.test/', `blob:${WEB}/x`, 'nope'];
-  ok(sample.every((u) => web.config.isAllowedRedirect(u) === web.config.isAllowedFrontend(u)), 'NATIVE_REDIRECT_URIS unset: isAllowedRedirect is isAllowedFrontend');
+  const sample = [`${WEB}/`, `${WEB}/s?x`, `${WEB}/profile/x?tab=1&signin=0123`, NATIVE, NATIVE_HTTPS, NATIVE_HTTPS_OTHER, 'https://evil.test/', `blob:${WEB}/x`, 'nope'];
+  ok(sample.every((u) => web.config.isAllowedRedirect(u) === web.config.isAllowedFrontend(u)), 'both lists unset: isAllowedRedirect is isAllowedFrontend');
 });
 
 /* ==========================================================================
@@ -391,6 +457,62 @@ await group('login: the native redirect is carried through state, the web\'s as 
 
   res = await get(h.login, '/api/oauth/login?handle=alice.test', JSON_ACCEPT);
   ok(res.statusCode === 200 && JSON.parse(h.authorizeCalls.at(-1).options.state).redirect_uri === WEB, 'no redirect: FRONTEND_URL');
+});
+
+await group('login, a claimed https address: nothing else passed on, no consent asked for (SEC-1)', async () => {
+  const h = native;
+  const resolves = h.resolves.length;
+  for (const target of [NATIVE_HTTPS, NATIVE_HTTPS_OTHER]) {
+    const res = await get(h.login, `/api/oauth/login?handle=alice.test&redirect_uri=${enc(target)}&prompt=none&display=popup&login_hint=bob.test`, JSON_ACCEPT);
+    const call = h.authorizeCalls.at(-1);
+    ok(res.statusCode === 200 && res.body?.success === true, `redirect_uri=${target} → 200 (got ${res.statusCode})`);
+    ok(JSON.parse(call.options.state).redirect_uri === target, 'state names the exact address');
+    ok(same(Object.keys(call.options).sort(), ['scope', 'state']), `no param passed on, no prompt (${Object.keys(call.options)})`);
+  }
+  h.promptValues = ['none', 'login'];
+  const res = await get(h.login, `/api/oauth/login?handle=alice.test&redirect_uri=${enc(NATIVE_HTTPS)}`, JSON_ACCEPT);
+  h.promptValues = REFERENCE_PROMPTS;
+  ok(res.statusCode === 200, 'an account whose server lists no consent prompt still signs in this way');
+  ok(h.resolves.length === resolves, 'and its server\'s metadata is never asked for here');
+  const variant = `${NATIVE_HTTPS}?x=1`;
+  const web = await get(h.login, `/api/oauth/login?handle=alice.test&redirect_uri=${enc(variant)}&display=page`, JSON_ACCEPT);
+  const call = h.authorizeCalls.at(-1);
+  ok(web.statusCode === 200 && call.options.display === 'page' && !('prompt' in call.options), 'any other address on the frontend\'s origin is the web\'s, as before');
+});
+
+await group('login, a custom scheme: refused unless the account\'s server can show its consent page (SEC-1)', async () => {
+  const h = native;
+  let resolves = h.resolves.length;
+  let res = await get(h.login, `/api/oauth/login?handle=alice.test&redirect_uri=${enc(NATIVE)}`, JSON_ACCEPT);
+  ok(res.statusCode === 200 && h.authorizeCalls.at(-1).options.prompt === 'consent', 'the reference server\'s list → 200, prompt=consent');
+  ok(same(h.resolves.slice(resolves), ['alice.test']), 'its server\'s metadata was read for the handle');
+
+  for (const [values, what] of [[['none', 'login', 'select_account'], 'a list without consent'], [[], 'an empty list'], [null, 'no prompt_values_supported at all']]) {
+    const before = h.authorizeCalls.length;
+    const rows = h.mem.rows.size;
+    h.promptValues = values;
+    res = await get(h.login, `/api/oauth/login?handle=alice.test&redirect_uri=${enc(NATIVE)}`, JSON_ACCEPT);
+    h.promptValues = REFERENCE_PROMPTS;
+    ok(res.statusCode === 400 && same(res.body, NO_CONSENT), `${what} → 400 NATIVE_CONSENT_UNSUPPORTED (got ${res.statusCode} ${JSON.stringify(res.body)})`);
+    ok(h.authorizeCalls.length === before && h.mem.rows.size === rows, `${what}: no sign-in started, no state stored`);
+  }
+
+  h.promptValues = ['none', 'login'];
+  res = await get(h.login, `/api/oauth/login?handle=alice.test&redirect_uri=${enc(NATIVE)}`);
+  ok(res.statusCode === 400 && res.body?.code === 'NATIVE_CONSENT_UNSUPPORTED' && !res.headers.location, 'without Accept: application/json too: a 400, never a redirect');
+  resolves = h.resolves.length;
+  res = await get(h.login, `/api/oauth/login?handle=alice.test&redirect_uri=${enc(`${WEB}/profile/x?signin=n1`)}`, JSON_ACCEPT);
+  ok(res.statusCode === 200 && h.resolves.length === resolves, 'a web sign-in never asks, whatever the server lists');
+  h.promptValues = REFERENCE_PROMPTS;
+
+  const before = h.authorizeCalls.length;
+  h.resolveFails = true;
+  res = await get(h.login, `/api/oauth/login?handle=nobody.test&redirect_uri=${enc(NATIVE)}`, JSON_ACCEPT);
+  h.resolveFails = false;
+  ok(res.statusCode === 500 && res.body?.success === false && h.authorizeCalls.length === before, 'the server can\'t be resolved: a 500, no sign-in started (fails closed)');
+
+  const realWrapper = native.oauthClient.promptValuesFor.toString();
+  ok(/oauthResolver\.resolve\(handle\)/.test(realWrapper) && /prompt_values_supported/.test(realWrapper), 'the wrapper reads the library\'s resolved metadata (the authorize after it reuses its cache)');
 });
 
 await group('login: anything but an exact allowed address is a 400, before the account\'s server is asked', async () => {
@@ -515,6 +637,32 @@ await group('callback failures after the state was read: back to the app, never 
   ok(res.headers.location === `${WEB}/?error=${EXPIRED_Q}`, 'an unknown state → the expired-link error at the root (§5.15)');
 });
 
+await group('callback, a claimed https address: the session, a denial and a failure go there exactly', async () => {
+  const h = native;
+  let key = await startSignIn(h, NATIVE_HTTPS);
+  let res = await get(h.callback, callbackPath(key), UA);
+  const token = h.tokens.at(-1);
+  ok(res.statusCode === 307 && res.headers.location === `${NATIVE_HTTPS}?session=${token}&did=${DID_Q}`, `→ ${res.headers.location?.replace(token, '<token>')}`);
+  const again = await get(h.callback, callbackPath(key), UA);
+  ok(again.headers.location === res.headers.location, 'a repeat is replayed to the same address');
+
+  key = await startSignIn(h, NATIVE_HTTPS_OTHER);
+  res = await get(h.callback, callbackPath(key), UA);
+  ok(res.headers.location === `${NATIVE_HTTPS_OTHER}?session=${h.tokens.at(-1)}&did=${DID_Q}`, 'another host\'s entry: there');
+
+  key = await startSignIn(h, NATIVE_HTTPS);
+  res = await get(h.callback, callbackPath(key, 'error=access_denied&error_description=Denied'), UA);
+  ok(res.headers.location === `${NATIVE_HTTPS}?error=Denied`, `a denial → ${res.headers.location}`);
+  key = await startSignIn(h, NATIVE_HTTPS_OTHER);
+  res = await get(h.callback, callbackPath(key, 'code=boom'), UA);
+  ok(res.headers.location === `${NATIVE_HTTPS_OTHER}?error=Authentication+failed%3A+boom%2C+a%2C+b`, `a failed exchange → ${res.headers.location}`);
+
+  const httpsOnly = await load({ NATIVE_HTTPS_REDIRECTS: NATIVE_HTTPS_OTHER });
+  key = await startSignIn(httpsOnly, NATIVE_HTTPS_OTHER);
+  res = await get(httpsOnly.callback, callbackPath(key, 'error=access_denied&error_description=Denied'), UA);
+  ok(res.headers.location === `${NATIVE_HTTPS_OTHER}?error=Denied`, 'with the https kind alone, a denial still goes back to the app');
+});
+
 /* ==========================================================================
    6. POST /oauth/step-up
    ========================================================================== */
@@ -541,7 +689,11 @@ await group('step-up: the native app can ask for more, and the new session comes
   ok(back.headers.location === `${NATIVE}?error=You+signed+in+as+a+different+account.+Nothing+changed%3B+try+again+with+the+account+you+use+here.`, 'another account coming back → the app, with the error');
   ok(h.tokens.length === minted, 'and no session for it');
 
-  for (const bad of ['evil.app://oauth/callback', `${NATIVE}?x=1`, 'tracker://oauth/callback']) {
+  res = await post(h.stepUp, '/api/oauth/step-up', { collections: ['to.atpota.tracker.number'], redirect_uri: NATIVE_HTTPS_OTHER }, auth);
+  back = await get(h.callback, callbackPath(`state-${h.keys}`), UA);
+  ok(res.statusCode === 200 && back.headers.location === `${NATIVE_HTTPS_OTHER}?session=${h.tokens.at(-1)}&did=${DID_Q}`, 'a step-up to the claimed https address comes back there');
+
+  for (const bad of ['evil.app://oauth/callback', `${NATIVE}?x=1`, 'tracker://oauth/callback', `${NATIVE_HTTPS_OTHER}?x=1`]) {
     res = await post(h.stepUp, '/api/oauth/step-up', { collections: ['to.atpota.tracker.number'], redirect_uri: bad }, auth);
     ok(res.statusCode === 400 && res.body?.code === 'BAD_REDIRECT', `redirect_uri=${bad} → 400 BAD_REDIRECT`);
   }
@@ -580,7 +732,7 @@ await group('@atproto/oauth-client: a denial throws our state back, an unknown s
 // Every kind of answer once more, under one rule: a session only at an
 // allowed address and never beside an error; an error never with a session.
 await group('every Location: a session only at an allowed address, never beside an error', async () => {
-  const h = await load({ NATIVE_REDIRECT_URIS: NATIVE });
+  const h = await load(NATIVE_ENV);
   const answers = [];
   const k1 = await startSignIn(h, NATIVE);
   answers.push(await get(h.callback, callbackPath(k1), UA));
@@ -592,6 +744,13 @@ await group('every Location: a session only at an allowed address, never beside 
   answers.push(await get(h.callback, callbackPath('nope'), UA));
   const k4 = await startSignIn(h, `${WEB}/x?signin=n1`);
   answers.push(await get(h.callback, callbackPath(k4), UA));
+  for (const target of [NATIVE_HTTPS, NATIVE_HTTPS_OTHER]) {
+    const k = await startSignIn(h, target);
+    answers.push(await get(h.callback, callbackPath(k), UA));
+    answers.push(await get(h.callback, callbackPath(k), UA));
+    const d = await startSignIn(h, target);
+    answers.push(await get(h.callback, callbackPath(d, 'error=access_denied'), UA));
+  }
   for (const res of answers) {
     const loc = res.headers.location;
     const u = new URL(loc);
@@ -599,7 +758,8 @@ await group('every Location: a session only at an allowed address, never beside 
     const bare = `${u.protocol}//${u.host}${u.pathname}`;
     if (session) {
       ok(!u.searchParams.has('error'), `${bare}: a session never rides with an error`);
-      ok(bare === NATIVE || u.origin === WEB, `${bare}: a session only at the native URI or the frontend`);
+      ok(bare === NATIVE || bare === NATIVE_HTTPS_OTHER || u.origin === WEB, `${bare}: a session only at a native address or the frontend`);
+      ok(u.origin !== 'https://login.example' || loc.startsWith(`${NATIVE_HTTPS_OTHER}?`), `${bare}: on the https entry's host, only that address`);
     } else {
       ok(u.searchParams.has('error'), `${bare}: no session means an error`);
     }

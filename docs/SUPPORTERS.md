@@ -26,7 +26,7 @@ Nothing else in the app reads supporter status.
 ## How it fits together
 
 ```
- web ── form POST (plan, did, handle) ──► api/stripe/create-checkout-session ──► Stripe Checkout
+ web ── form POST (plan, session token) ──► api/stripe/create-checkout-session ──► Stripe Checkout
  Stripe ── webhook ──► api/stripe/webhooks ──┐
                                              │ trackerapp_apply_entitlement('stripe', …)
  iOS ── POST api/appstore/account-token ──►  │   trackerapp_appstore_accounts (did → random UUID)
@@ -36,7 +36,7 @@ Nothing else in the app reads supporter status.
                                              ▼
                       trackerapp_supporter_entitlements   (private: one row per subscription)
                                              │
-                      trackerapp_supporters  (public VIEW: did, status) ◄── the badge (anon reads)
+                      trackerapp_supporters  (public VIEW: did, status; current supporters only) ◄── the badge (anon reads)
  web + iOS ── GET api/stripe/status (Bearer) ◄── the union for the session's DID
 ```
 
@@ -54,12 +54,18 @@ Nothing else in the app reads supporter status.
   `trackerapp_apply_entitlement` (EXECUTE for `service_role` only), and an
   event older than the stored one (`signed_at`: Stripe's `event.created`,
   Apple's `signedDate`) is not applied, so a retried or out-of-order event
-  can't undo a refund or revive a lapsed subscription.
+  can't undo a refund or revive a lapsed subscription. A `signed_at` counts
+  as at most five minutes past the database's clock (and a Stripe event's
+  as at most now, `lib/stripe.js#stripeSignedAt`), so an event dated in the
+  future can't hold a row against every real one after it.
 - **The union.** A DID is a supporter while any of its rows counts and is
   `active` (and not more than a day past `expires_at`) or in `grace` (until
   `grace_expires_at`). `trackerapp_supporters` is now a **view** of exactly
-  that, `did` and `status` alone, so anyone can read who supports and nobody
-  can read how or how much. `backend/lib/supporters.js` has its JS twins
+  that: one row per DID that supports **now**, `did` and `status` (always
+  `active`, kept so the web's `status=eq.active` query is unchanged). A DID
+  whose support ended, was refunded or was only ever a Sandbox purchase
+  (TestFlight, App Review) is absent, not `inactive`, so anyone can read who
+  supports and nobody can read how, how much, or who stopped. `backend/lib/supporters.js` has its JS twins
   (`isActiveNow`, `mergeEntitlement`: a parity contract with the SQL) and
   `readSupport`, which `/api/stripe/status` answers from:
   `{ success, authenticated, stripeConfigured, appStoreConfigured, supporter:
@@ -76,13 +82,23 @@ Nothing else in the app reads supporter status.
 - Price ids live **only on the backend** (`STRIPE_PRICE_MONTHLY` /
   `_YEARLY`). The frontend posts a plan name (`"monthly"`/`"yearly"`); the
   backend maps it.
-- The user's DID/handle ride through Stripe metadata at checkout, so the
-  webhook can attribute the subscription back to the account. The handle is
-  no longer stored on our side.
-- The webhook writes one entitlement per subscription (`active` for
-  `active`/`trialing`/`past_due`, else `inactive`). A lapsed Stripe row keeps
-  its customer id, so **Manage your support** (the billing portal) still
-  opens for someone whose subscription ended.
+- **Checkout is session-bound.** The web posts the plan and its session
+  token (the `session_token` form field, or `Authorization: Bearer`); the
+  backend takes the DID from the session and stamps it into Stripe metadata,
+  so the webhook can attribute the subscription back to the account. A DID,
+  handle or price id in the form is ignored (401 without a live session, 400
+  for a plan it doesn't know), so no one can start a subscription in someone
+  else's name. The handle is no longer sent to Stripe or stored on our side.
+- **The webhook only takes signed events.** Without
+  `STRIPE_WEBHOOK_SECRET` it answers 503 and applies nothing, except under
+  `NODE_ENV=development` (vercel dev, the Stripe CLI).
+- The webhook writes one entitlement per subscription: `active` for
+  `active`/`trialing`/`past_due` on one of the supporter prices, else
+  `inactive` (a subscription to any other price the Stripe account sells
+  never lights the badge). A lapsed Stripe row keeps its customer id, so
+  **Manage your support** (the billing portal) still opens for someone whose
+  subscription ended; the portal opens the customer of the newest Stripe row
+  that counts now, and only with none, the newest one.
 
 ### App Store (iOS)
 
@@ -149,7 +165,7 @@ header ("BEFORE APPLYING"): it lists anything else built on
 table. Once 027 is applied, 016 can't be run again (it stops at its index on
 what is now a view).
 
-**Deploy order** (both the same day):
+**Deploy order** (all the same day):
 
 1. Deploy the backend (with the App Store env below, if wanted). Until 027
    is applied its Stripe and App Store writes fail with 500 (Stripe retries
@@ -158,6 +174,10 @@ what is now a view).
 2. Apply `sql/027`. Not the other way round: the old webhook only logs a
    failed write into the view and answers 200, so Stripe would never retry
    those events.
+3. The web (the same push is fine). Its checkout posts a session token,
+   which only this backend reads: against an older backend it would start a
+   subscription with no DID the webhook could attribute, while the old web
+   against this backend is refused (401) before any payment.
 
 ### 2. Stripe dashboard
 1. Create two **recurring** prices (monthly, yearly) under a "Supporter" product.
@@ -225,13 +245,15 @@ in the browser (Checkout is a hosted redirect).
 ## Notes
 
 - `backend/api/stripe/webhooks.js` disables Vercel's body parser
-  (`export const config = { api: { bodyParser: false } }`) so Stripe's signature
-  can be verified over the raw body, same pattern as anisota-cocoon. Apple's
+  (`module.exports.config = { api: { bodyParser: false } }`, CommonJS like
+  every other handler, so it loads in node) so Stripe's signature can be
+  verified over the raw body, same pattern as anisota-cocoon. Apple's
   notifications keep the default parser: the JWS verifies itself.
 - Apple's root certificate (Apple Root CA - G3) is embedded in
   `backend/lib/apple-roots.js` with its SHA-256, which `check-appstore.mjs`
   checks.
 - `cd backend && npm run check` runs `scripts/check-appstore.mjs` (the
   union, the merge, Apple's events, who owns a purchase, the three endpoints
-  over fakes, and the real library refusing forged payloads); the root
+  over fakes, Stripe's write path, webhook and checkout over a fake Stripe,
+  and the real library refusing forged payloads); the root
   `scripts/check-referrals.mjs` covers the status and the portal.

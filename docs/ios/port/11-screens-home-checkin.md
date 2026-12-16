@@ -134,8 +134,9 @@ the DesignSystem port file; this file only says how the screens use them.
 - `AppRoute: Hashable` cases used by this slice: `.checkins`,
   `.checkinSetup(id: String)` (`"new"` creates), `.tracker(uri:, suffix:)`,
   `.trackerSettings(uri:, section:)`, `.profile(actor:, tab:)`, `.activity(did:, rkey:)`,
-  `.challenge(uri:)`, `.area(uri:)` (your own folder's permalink, its
-  area's page, drawn by 12), `.notifications`, `.achievements`, `.leaderboard`,
+  `.challenge(uri:)`, `.area(uri:)` (a public folder's permalink, any
+  repo's; 12 draws your own as its area's page and sends someone else's on
+  to their profile), `.notifications`, `.achievements`, `.leaderboard`,
   `.settings`, `.notFound(path:)`. Other files add their own. The legal
   pages are no route: `/privacy`, `/terms` and `/contact` open the in-app
   Safari sheet (§10.3).
@@ -162,11 +163,13 @@ the DesignSystem port file; this file only says how the screens use them.
   `openChallengeDetail` = `openChallenge`, `openUserProfile(did, actor, tab)`
   = `openProfile(did, tab:, hint: actor)`, `closeSheet` = `goBack`).
   `openArea(_ folderOrUri:, replace: false)` (nav.js, P8.4) pushes
-  `.area(uri:)` for a folder record or its at:// URI in your own public repo
-  (08's `areaPath`, `areas.js`), and anything else (a folder in a space, a
-  tracker's URI, nil) opens Trackers grouped by area (`AREAS_PATH`,
-  `/trackers?group=folder`) instead, so it always lands somewhere (a
-  group's descriptor folder is never an area: `areaPath` is nil for it).
+  `.area(uri:)` for a folder record or its at:// URI in a public repo
+  (08's `areaPath`, `areas.js`: any public folder, yours or someone else's,
+  whose page 12 then opens or sends on to their profile), and anything else
+  (a folder in a space, a tracker's URI, nil) opens Trackers grouped by area
+  (`AREAS_PATH`, `/trackers?group=folder`) instead, so it always lands
+  somewhere (a group's descriptor folder passed as a record is never an
+  area: `areaPath` is nil for it).
   Vectors (check-shell at `ddecb23`): an at:// folder URI → its permalink,
   `replace` false · a folder record with `replace: true` → the same, replaced
   · a space folder, a tracker's URI, nil → `/trackers?group=folder` · before
@@ -1209,8 +1212,11 @@ started from `TrackerApp`) that:
   (04's `completions.js`, P8.3) against the previous (first snapshot
   silent). A goal reading a private column waits for the private parts
   (`partsState`, 02's `usePartsState`): until they are read this session the
-  snapshot keeps that tracker's last value from `prev`, so reading the parts
-  later never celebrates a goal met long ago, and never retracts one:
+  snapshot keeps that tracker's last value from `prev`, or leaves the tracker
+  out when `prev` has none (so the first snapshot after the parts arrive is
+  its baseline), and a project whose progress is undecided because a linked
+  step's goal waits the same way waits too; so reading the parts later never
+  celebrates a goal met long ago, and never retracts one:
   `completionEvents` → `celebrate(title:)` with `{completionTitle} · {name}`
   (`Goal reached`, `Project complete`, `{n}-day streak`), plus `, and {k}
   more` for several. While held, the baseline stays, so what the check-in
@@ -2108,9 +2114,12 @@ group's scored from its members' repos, a public one from the AppView.
   tracker counts went private (a column or total made private), 06's
   `challenge.js#challengeStoppedWords(status, trackerName)` is non-empty;
   then there is no `You` figure, and those words take the place of the
-  check-in line in the note: `What it counts is private now, so Ride doesn’t
-  count here.` (`…so your tracker doesn’t count here.` without a name;
-  `t4.mjs` at `ddecb23`).
+  check-in line in the note: `{Label} is private now, so {Ride} doesn’t
+  count here.`, naming the column or total that went private by its label
+  (else its key): `Heart rate is private now, so Ride doesn’t count here.`;
+  `…so your tracker doesn’t count here.` without a tracker name; `What it
+  counts is private now, …` only when the status carries neither a label
+  nor a key (check-groups and check-social-models at `ddecb23`).
 - Note line: the gap in ranks, else the waiting words, then the stopped
   words, else, when
   tonight's or today's check-in asks the counted tracker, `{Tonight|Today}’s
@@ -2334,10 +2343,10 @@ a vocabulary) | `note`; dataset → `workout`; game → `game`; project →
 | rating | `RatingInput` with `ratingOptions(t)`: `rating.min`..`rating.max` (each truncated; default 1..5; `max <= min` → `min + 4`), at most 10 options, each labelled with `rating.labels[v - min]`, **else the number itself** (the check-in never falls back to `Awful`…`Great`: those are the presets' words, and the primitive's default is overridden). Tap or digit (1–9, the option's value) logs and moves on. Reviewing shows the logged answer (rounded) selected. | `{ value }` → day entry: `editDay` if the day has one, else `logNumber(op: set)` (the day's total, never a delta) |
 | yesno | `YesNoInput`: `Yes` and `No, not today` (132 pt buttons, check and dash). Reviewing shows the pressed one. | `{ value: 1 or 0 }` (D-21: No is a recorded 0 and counts as answered) |
 | count | `CountInput` seeded with today's value or 0; `−`/`+` (`One less`, `One more`) by `entry.step`; unit; target suffix `of {8}`; quick picks `countPicks` (presets, the day's target with sub `your goal`, and a step either side when it has no picks of its own); label `{Name}, {unit} today` / `{Name} today`; its own Log | `{ value }` |
-| amount | `AmountInput` (drag sideways, arrows, tap to type) starting at `amountStart` (the answer being changed; on an empty day the pick that reaches a weekly sum goal; else the last value before this day; else the first pick; else 0); step one unit at the tracker's precision; min/max from `entry.min/max`; quick picks `amountPicks` (≤3: presets that set, plus the one that reaches the weekly sum goal with sub `reaches {20}`); label `{Name}, in {unit}`; primary `Log {5.9 km}` (white on the card). **Measured** (P8.1, 07's `isMeasured`): the card works in display numbers in the viewer's unit (`km` or `mi`, `figureUnit`) at its dimension's places (`decimals: figureDecimals(t)`, step `figureStep`); min/max are the stored bounds read through `storedToDisplayNumber`; the start is 04's `amountSeed` (`{ display, stored }`) and each pick carries its `stored` integer (`5 km`, `5.9 km` sub `reaches 20`, `10 km` → 5000000, 5900000, 10000000; imperial `3.11 mi`, `3.67 mi` sub `reaches 12.43`, `6.21 mi`), so a figure logged as it was offered writes that integer exactly. If the viewer's system changes while the card is up (a resync bringing the account's Units choice), the held figure moves into the new system through its stored integer (07's `typedToStored` with the old system and the seeds it was read in, then `storedToDisplayNumber` and `inputText` in the new one) rather than being read as typed in the new unit | `{ value }` with value > 0, and on a measured amount `{ value, stored }` where `stored` is the seed's or a pick's integer when the typed text (`inputText`) reads the same, else nil; a 0 shows `Set an amount above 0 first, or say no below.` (status line) and writes nothing |
+| amount | `AmountInput` (drag sideways, arrows, tap to type) starting at `amountStart` (the answer being changed; on an empty day the pick that reaches a weekly sum goal; else the last value before this day; else the first pick; else 0); step one unit at the tracker's precision; min/max from `entry.min/max`; quick picks `amountPicks` (≤3: presets that set, plus the one that reaches the weekly sum goal with sub `reaches {20}`); label `{Name}, in {unit}`; primary `Log {5.9 km}` (white on the card). **Measured** (P8.1, 07's `isMeasured`): the card works in display numbers in the viewer's unit (`km` or `mi`, `figureUnit`) at its dimension's places (`decimals: figureDecimals(t)`, step `figureStep`); min/max are the stored bounds read through `storedToDisplayNumber`; the start is still `amountStart`, which on a measured tracker is the display number of 04's `amountSeed` (`{ display, stored }`, the same candidates in stored integers; 0 when it is nil), the seed keeping the stored integer it came from, and each pick carries its `stored` integer (`5 km`, `5.9 km` sub `reaches 20`, `10 km` → 5000000, 5900000, 10000000; imperial `3.11 mi`, `3.67 mi` sub `reaches 12.43`, `6.21 mi`), so a figure logged as it was offered writes that integer exactly. If the viewer's system changes while the card is up (a resync bringing the account's Units choice), the held figure moves into the new system through its stored integer (07's `typedToStored` with the old system and the seeds it was read in, then `storedToDisplayNumber` and `inputText` in the new one) rather than being read as typed in the new unit | `{ value }` with value > 0, and on a measured amount `{ value, stored }` where `stored` is the seed's or a pick's integer when the typed text (`inputText`) reads the same, else nil; a 0 shows `Set an amount above 0 first, or say no below.` (status line) and writes nothing |
 | note | `NoteInput` (5 rows phone, 4 iPad; max 3000), placeholder `A line for {name lowercased}`, button `Log the note` / `Save the note` (changing) | `{ text }` → `addListEntry(t, { text, date })` or `editListEntry` |
 | choice | the vocabulary as `Pick`s on the card (group labelled by the question); reviewing marks the chosen one | `{ choice }` → `addListEntry(t, { choice, text: pendingNote, date })` or `editListEntry` |
-| workout | `RepeatForm`: title `Same as Thursday?` / `Same as yesterday?` / `Same as 12 October?` / `Same as last time?` / `Same as earlier today?` (`sameAsTitle`), last session's rows (`Squat · 5 × 5 · 80 kg`; a measured column in the viewer's unit, `176.4 lb`), `Log the same again` (white) and `Change it first` (outline). A workout (P8.5): the rows are named by its sport and read as their one-line figure (04's `sessionRows` over 09's `rowFigure`): `Run` `10.2 km · 52:10 · 5:07 /km`, `Run 2` `5 km · 25:00 · 5:00 /km`; a swim `1,500 m · 28:00 · 1:52 /100 m`; imperial `6.34 mi · 52:10 · 8:14 /mi`. Reviewing: `What you logged`, `Keep it` (→ next), `Change it`. No previous session: the form opens directly. | `{ rows: fields[][] }` → one `addRow` per row (note on the first); changing in place `rowChanges` (edit/add/remove). Same again on a workout logs the stored seconds and stored distance back unchanged (each draft keeps the row it came from, `seeds`) |
+| workout | `RepeatForm`: title `Same as Thursday?` / `Same as yesterday?` / `Same as 12 October?` / `Same as last time?` / `Same as earlier today?` (`sameAsTitle`), last session's rows (`Squat · 5 × 5 · 80 kg`; a measured column in the viewer's unit, `176.4 lb`), `Log the same again` (white) and `Change it first` (outline). A workout (P8.5): the rows are named by its sport and read as their one-line figure (04's `sessionRows` over 09's `rowFigure`): `Run` `10.2 km · 52:10 · 5:07 /km`, `Run 2` `5 km · 25:00 · 5:00 /km`; a swim `1,500 m · 28:00 · 1:52 /100 m`; imperial `6.34 mi · 52:10 · 8:14 /mi`. Reviewing: `What you logged`, `Keep it` (→ next), `Change it`. No previous session: the form opens directly. | `{ rows: fields[][] }` → one `addRow` per row (note on the first); changing in place `rowChanges` (edit/add/remove). Same again (any form, a workout included) logs the last session's stored `fields` as they are (`prev.rows`' values), so a workout's stored seconds and distance go back unchanged; Change it first opens the form on drafts of those rows, each keeping the row it came from (`seeds`), so a measured cell left as it read writes its stored figure back |
 | time | three modes (below) | `{ seconds, category }`, `{ start: true, category }` or `{ stop: true }` |
 | project | `Next step: {title}` + `Mark {title} done` (white); no manual step: `No step to tick off here. Its page has every step.` + `Open {Name}`; reviewing `A step is ticked off. Change steps on its page.` + `Keep it` | `{ milestoneId }` → `toggleMilestone` |
 | game | `Scores are kept on its page. A game you log there {today | for Sunday} counts here.` + `Open {Name}` (opens the tracker page over the flow); reviewing `Played {today|yesterday|on Thursday}. Scores are on its page.` + `Keep it` | none: a game played that day is linked automatically (§4.7) |
@@ -2372,7 +2381,8 @@ form that isn't a workout, which then draws exactly as before).
   (`52` is 52 minutes; `5:75` doesn't read; 04's `dataset.js` reads and
   writes it, so a row stores whole seconds). Marked invalid
   (`.accessibilityValue` with the error) on the row whose time didn't read
-  until it changes.
+  until any field in the form changes: every edit clears both the mark and
+  the error line (the web's `setValue`).
 - **A locked column** (P8.3, 08's `usePrivateInputLocks(tracker, edited)`;
   `edited` is nil for new answers, and when answering again (`Save`) the
   first seed without its part, else the first seed): a private column whose
@@ -2386,7 +2396,9 @@ form that isn't a workout, which then draws exactly as before).
   column is never written and never required (08's `rowLocks.js`:
   `unlockedDefs`, `heldDraft`). When the locks change while the form is up,
   a column that locks empties on every row and one that unlocks takes its
-  row's value back from its seed.
+  row's value back from its seed, as the store holds it now (the entry in
+  `seeds` with the seed's rkey, joined with its part once read, else the
+  seed it was read from), and the row's seed moves to that entry.
 - **Units while it is up** (P8.1): if the viewer's system changes, every
   measured cell moves into the new system through its stored integer (its
   seed's when the cell still reads as it did), never re-read as typed.
@@ -2717,8 +2729,13 @@ top padding, the foot at the column's bottom):
    row its figure (`10.2 km · 52:10 · 5:07 /km`, a ride `24.3 km · 1:00:00 ·
    24.3 km/h`), more counted (`2 runs`). **A workout's route** (P8.6): an
    answered (not asking) workout whose rows for this occurrence include one
-   with a route draws the newest such route small beside the value, at the
-   row's trailing end: 12's `RouteFigure` (over 10's `RouteLine`) with the
+   with a route draws the newest such route small as a thumbnail under the
+   reading, at the row's trailing end (a column aligned to the end, 4 pt
+   apart, so the value is never wider than its reading and the name keeps
+   its room); the row grows to hold it, while the tile, the name, the
+   reading's first line and the chevron stay centred on the row's first
+   52 pt line, as every other answer's are: 12's `RouteFigure` (over 10's
+   `RouteLine`) with the
    polyline of 08's `fieldPrivacy.js#routeOf(entry)` (the owner's own, so a
    route kept in the private space shows here too), in the tracker's
    colour, size small, tone surface, named by 09's `routeLabel(tracker,
@@ -2744,8 +2761,8 @@ top padding, the foot at the column's bottom):
    units through 06's `challengeView.js#readingFormat` (`14.10 of 20 km`).
    A tracker that stopped counting (P8.3: what it counts went private)
    has no figure: the subtitle is 06's `challengeStoppedWords(status,
-   trackerName)` (`What it counts is private now, so Ride doesn’t count
-   here.`). The challenge is
+   trackerName)` (`Heart rate is private now, so Ride doesn’t count
+   here.`, the words §3.8 gives). The challenge is
    `useJoinedChallenge(now, trackers: answeredURIs)` (§3.8): of the
    challenges the answered trackers are bound to, the active one ending
    soonest (`pickChallenge`), read as a challenge's page reads it, so an
@@ -2783,13 +2800,19 @@ top padding, the foot at the column's bottom):
    `checkinSummaryPayload`: only public, non-space answers; the streak only
    when `preferences.showStreak`) — and the primary `Done`. A dataset
    answer's line is 06's `shareText.js#datasetShareLine(tracker, rows)`
-   (P8.3, P8.5): the rows' names from a public naming column read from each
-   row's public value (`Squat, Bench press`), else the count (`3 rows`, `1
-   row`); a workout how far, from public columns only, in the composer's
-   units: `Ran 10.2 km in 52:10`, `Ran 15.2 km across 2 runs`, `Swam 1,500
-   m in 28:00`, `Rode 24.3 km in 1:00:00`, imperial `Ran 6.34 mi in 52:10`,
-   moving time not public `Ran 10.2 km`, distance not public or in a space
-   `2 runs` (check-sharing at `ddecb23`). The post's card carries a route
+   (P8.3, P8.5): the rows' names, read from each row's public value of the
+   naming column, each name once (`Squat, Bench press`; an empty cell, or no
+   naming column at all, reads `Row {i}`, counting from 1); the count (`3
+   rows`, `1 row`) only when the naming column is off your profile or
+   private, or the tracker is in a space; a workout how far, from public
+   columns only, in the composer's units: `Ran 10.2 km in 52:10`, `Ran
+   15.2 km across 2 runs` (the distances summed; a row saying no distance
+   still counts in `2 runs`), `Swam 1,500 m in 28:00`, `Rode 24.3 km in
+   1:00:00`, imperial `Ran 6.34 mi in 52:10`, moving time not public `Ran
+   10.2 km`, distance not public, in a space, no distance column or no row
+   saying how far `2 runs` (`1 run`); a sport the app doesn't know reads its
+   row's figure, or `15.2 km across 2 workouts` (check-sharing at
+   `ddecb23`). The post's card carries a route
    only when exactly one of a dataset answer's rows has a **public** route
    (08's `broadcastRoute`: the stored public entry's, never a part's), as
    the payload's `route`, drawn coarse on the OG card in the tracker's
@@ -3089,7 +3112,8 @@ Sheet on phone (`.medium`/`.large`), centred form sheet on iPad (520 pt).
 Head: leading RowIcon + glyph; title (`sheetHeading`): `Log {Run}`, `Rate
 {Mood}`, `Add a note to {Garden log}`, `Write in {Journal}`, `Pick one for
 {Word}`, `Add a session to {Reading}`, a workout (P8.5) `Log a {noun}` (`Log
-a run`, `Log a swim`; 05's `trackerPageLog.js#titleFor`), editing `Edit
+a run`, `Log a swim`; 05's `trackerPageLog.js#sheetHeading`, through its
+private `titleFor`), editing `Edit
 {Name}`; description the tracker's head figure (`This week: 14.1 of 20 km`).
 The sheet's model takes `partsState` (02) in its context, so a figure over
 a private column waits for the parts as the page's does.
@@ -3179,8 +3203,13 @@ Body, top to bottom:
      an edit, seeded from the joined row so you see your private values,
      passes it on whole for the store to keep where it already is. When the
      locks change while the sheet is open (the parts were read, spaces came
-     back), a column that locks empties and one that unlocks takes the row's
-     value (08's `heldDraft`, `seedWith`), so an edit never saves it blank.
+     back), or the edited row changes in the store (joined with its part), a
+     locked column shows what the row holds (the edited row's value as the
+     store holds it now; empty on a new row), and one that unlocks takes
+     the edited row's value, its seed moving to that row for those keys
+     (08's `heldDraft` with the keys that were locked, `seedWith`), so an
+     edit never saves it blank; on a new row it stays empty. The same
+     applies to a workout's body (§8.4), which shares the sheet's draft.
    - session (time): `Start` and `End` time pickers (minute steps), the
      duration line `{1h 06m}` (`0m`) + ` · past midnight, so it counts on the
      day it started`, category picks (tap again to clear). Seed: the session
@@ -3296,8 +3325,10 @@ bottom, under the day (§8.2 item 1):
    row, the locked columns staying empty.
 2. A grid of the workout's columns in its own order (09's
    `orderedColumns`: Distance and Moving time first, then the others it has
-   on). Number and duration columns take half the width on phone; text,
-   choice and yes/no columns (another client's) take the whole line.
+   on), two to a line at every size (phone and iPad alike: two equal
+   columns). Number and duration columns (and one with no type) take one
+   cell; any other type (text, choice, rating, yes/no: another client's)
+   takes the whole line.
    Distance and the other measured columns are typed in the viewer's unit
    (a swim's or a row's `m` or `yd`, 07's `SPORT_DISTANCE_UNITS`).
 3. **Moving time**: one text field labelled `Moving time`, placeholder
@@ -3308,8 +3339,10 @@ bottom, under the day (§8.2 item 1):
    under it once the field has been left or a save tried; a refused save
    focuses it. Locked: a read-only `Moving time` field showing the edited
    row's clock (empty for a new row), the reason as its hint.
-4. Missing required (alert): `Fill in {Distance and Moving time} to log this
-   {noun}.` (`… to log this run.`).
+4. Missing required (alert): `Fill in {Label} to log this {noun}.`, the
+   labels as written joined with ` and ` (`… to log this run.`). No workout
+   column this app makes is required, so the line shows only for a required
+   column another client added.
 5. Photos (new rows only), the noun the sport's: `Photos need a connection.
    You can save this run without them.`; over-picking toasts `Up to 4 images
    a run.`
@@ -3480,9 +3513,15 @@ tracker producer, `seedItemsFor`, with the question as `prompt` and the
 chosen visibility; never twice on a retry); **the areas** (P8.4; 05's
 `firstRun.js#areaWrites(areas, uris, folders:, partSpace:
 privatePartSpace())`, one write per area, each once: a retry skips a
-template already done, keyed by template id to the folder's URI): a new one
+template already done, keyed by template id to the folder's URI, a
+replay's area recorded as done even when it had nothing to add). Its
+members are the area's ideas' trackers in the template's order, a missing
+one dropped, and one no area may hold dropped silently (a tracker in a
+group's space, or one in the personal space unless `partSpace` is that
+space); an area left with fewer than two is not written at all. A new one
 through `createArea(name:, members:, quiet: true)` (no toast, no icon, no
-description), or on a replay the area of that name extended with the
+description), or on a replay the area of that name (case and spacing
+aside; `into`) extended with the
 trackers it doesn't hold yet, `setAreaMembers(area, order + added)` from
 `areaMembersOf(area).order`, where a tracker in the personal space is added
 only when that area's part gate (`areaGateFor`) is `ready` and is otherwise
@@ -3623,7 +3662,8 @@ use`) and `/contact` (`Contact`), public signed out (`publicPageOf` →
 `legal`, §2.15), linked from the landing's foot (§10.1) and Settings' About
 section (13), and named in the OAuth client metadata as `policy_uri` and
 `tos_uri` (03's `config.js#legalUris`). Their words are data in
-`constants/legal.js` (`POLICY_DATE` `December 14, 2026`, `CONTACT_EMAIL`,
+`constants/legal.js` (`POLICY_DATE`, `December 14, 2026` at `ddecb23` and
+moved on with every change to the words, `CONTACT_EMAIL`,
 the paths, and `PRIVACY`, `TERMS`, `CONTACT` as blocks `h` / `p` / `ul` with
 `{app}` for the app's name, `**bold**`, `[[words|/path]]` in-app links and
 bare emails as mailto links), drawn by `LegalPage.jsx`: a sub-page header
@@ -3643,7 +3683,7 @@ off, the app's tint, dismissed by its own Done) on the URL:
 |---|---|---|
 | Privacy policy | `AppConfig.privacyPolicyURL` | I-48: `{TRACKER_WEB_APP_URL}/privacy` once the page exists; the same URL App Store Connect is given (24 §9.2) |
 | Terms of use | `AppConfig.termsURL` | I-48: Apple's standard EULA by default, until the owner names terms of their own (I-new-11-2) |
-| Contact | `{AppConfig.webAppURL}/contact` | the web page; it holds only the contact address and the postal address |
+| Contact | `{AppConfig.webAppURL}/contact` | the web page: the contact email for questions and privacy requests, Report in the app for an account or a post, privacy requests answered within 30 days, and the company and its postal address; nothing in it is web-only, so it holds on iOS as it stands |
 
 Why not port `legal.js` and draw it natively: the policy is one live
 document, changed by the owner on the web with `POLICY_DATE` moved on, and a
@@ -3664,7 +3704,8 @@ app keeps the visitor in the app, and the web page needs no session.
   over the landing signed out or the current screen signed in.
 - `privacyPolicyURL` is optional in `AppConfig` (03's `Net/AppConfig.swift`;
   24 adds `termsURL` and `privacyPolicyURL` from `TrackerTermsURL` and
-  `TrackerPrivacyPolicyURL`): with none (a Debug
+  `TrackerPrivacyPolicyURL`; both fields, and `webAppURL`, are already in
+  00 §4's `Net/AppConfig.swift` row): with none (a Debug
   build before the page exists), the landing and Settings leave the Privacy
   policy link out rather than open a blank sheet. A Release build fails
   without it (24 §9.2), so a shipped app always has it.
@@ -3941,7 +3982,7 @@ overlay, toast and legal-link pieces.
 | `CheckinSetupDraft` (`draftFrom`, `scheduleFromDraft`, `deviceFromDraft`, `validateDraft`, `isDirty`, `promptChanges`, `addTimeSlot`, `removeTimeSlot`, `timesNote`, `trackerChoices`, `orderRows`, `toggleIn`, `moveIn`, `movedWords`, `scheduleWords`, `checkinRow`, `pauseState`, `untilWords`, `suggestName`, `suggestTime`, `SETUP_KINDS`, `PRIVACY_LINE`, limits) | `utils/checkinSetup.js`, `hooks/useCheckinSetup.js` (status logic) | Checkins, setup |
 | `CheckinDevice` (times, window, remind per check-in; Later; Let go; keyboard shortcuts; keyed by DID in UserDefaults) | `state/checkinDevice.js` | everywhere |
 | `ReminderRow`, `ReminderEligibility`, `LocalReminderPlanner` (moments for N days, identifiers, pause handling, 64-request budget) | `utils/reminders.js` (+ native) | setup, scheduler |
-| `TrackerPageLog` (`logKindOf`, `refusalFor`, `loggableTrackers`, `logDateFor`, `dayChoiceFor`, `amountPlan` with its measured plan, `numberWrite`, `presetWrite`, `logLabel(…, tracker:)`, `sheetHeading`/`titleFor`, `privacyFor` with column visibility, `columnPrivacyNote`, `longDay`; 05) | `utils/trackerPageLog.js` | log sheet |
+| `TrackerPageLog` (`logKindOf`, `refusalFor`, `loggableTrackers`, `logDateFor`, `dayChoiceFor`, `amountPlan` with its measured plan, `numberWrite`, `presetWrite`, `logLabel(…, tracker:)`, `sheetHeading` (its private `titleFor`), `privacyFor` with column visibility, `columnPrivacyNote`, `longDay`; 05) | `utils/trackerPageLog.js` | log sheet |
 | `Journal` (limits, `composerBlocker`, `choiceOptions`, `photoLabel`, `imagesForEdit`, `savedWords`, `SPACE_PHOTOS`), `TimeEntry` (`parseMin`, `fmtMin`, `seedFor`, `spanMinutes`, `crossesMidnight`, `timeLocked`, `sessionTimes`, `categoryOptions`), `ImagePrep` | `utils/journal.js`, `utils/timeEntry.js`, `utils/images.js` | log sheet |
 | `FirstRun` (`planCheckins`, `joinSentence`, `seedItemsFor`, `areaWrites` (05), `checkinWrites`, `firstCheckin`, `plannedCounts`, `startTimes`, `deviceTimesWrite`, `alreadyTracking`, `startVisibility`, `pickedWords`), `FirstRunIdeas` (`IDEAS`, `ideaGroups`, `customIdea`, `findIdea`, `ideaIndex`), `FirstRunProfile` (`probe` result type, `profileWrite`, `inviterName`); the areas' `firstRunAreas` and `firstRunAreasLine` are 08's `Areas` | `utils/firstRun*.js`, `utils/areas.js` | first run |
 | `LandingSample`, `LandingModel` (`model(now:cal:) -> LandingScreen { moment, sample, tiles, challenge }`, `LANDING_TILES`, `LANDING_CHALLENGE`; 05) | `utils/landingSample.js`, `utils/landingModel.js` | landing |
@@ -4159,7 +4200,7 @@ the repo but this file.
 | §4.6 | strip readings measured and workout; context MiniBars measured | `checkinFlow.js#answerReading`, `Checkin.jsx` |
 | §4.7 | the measured write; new rows through `lockedOnce`; linking an imported workout (`importedRowsOn`, one import answers one check-in); the strip never seeded from a linked `auto` answer | `useCheckinFlow.js`, `checkinFlow.js#importedRowsOn` |
 | §4.8 | WorkoutFormView accessibility | `WorkoutForm.jsx` |
-| §5 | answer values measured and workout; **a workout's route** beside its answer (`RouteFigure`, `routeLabel`, the owner's own); the race row measured or stopped; the privacy sentence naming a form's columns (+ vectors); the share line `datasetShareLine` (+ check-sharing vectors) and the post's public route | `CheckinDone.jsx`, `CheckinDone.module.css`, `checkinFlow.js#privacySentence`, `shareText.js`, `fieldPrivacy.js` |
+| §5 | answer values measured and workout; **a workout's route** under its answer's reading (`RouteFigure`, `routeLabel`, the owner's own); the race row measured or stopped; the privacy sentence naming a form's columns (+ vectors); the share line `datasetShareLine` (+ check-sharing vectors) and the post's public route | `CheckinDone.jsx`, `CheckinDone.module.css`, `checkinFlow.js#privacySentence`, `shareText.js`, `fieldPrivacy.js` |
 | §8.2 | title `Log a run`; `partsState`; measured amount plan and write (+ vectors); repeat words and the draft's seed; locked columns (`heldText`, `LockedField`); the column privacy line (+ check-trackers vectors); `logLabel` measured and workout; `canSave` and a refused moving time; form toasts by sport; units while the sheet is open | `LogSheet.jsx`, `LogBodies.jsx`, `trackerPageLog.js` |
 | §8.3 | photo nouns by sport | `LogBodies.jsx#Photos`, `LogSheet.jsx` |
 | §8.4 (new) | a workout's body | `LogBodies.jsx#WorkoutBody` |
@@ -4197,7 +4238,8 @@ without column visibility, `repeatWords` for plain forms.
   design, not run.
 - The legal text was read for what it says about the web; whether it is
   complete for the iOS app is the owner's (I-new-11-1 asks for the iOS
-  facts). `POLICY_DATE` is `December 14, 2026` at HEAD.
+  facts). `POLICY_DATE` is `December 14, 2026` at `ddecb23`; it moves with
+  every change to the words, so nothing in the app quotes it.
 - 12's import sheet, area page and `RouteFigure`, and the 07, 08 and 09
   functions cited here, are those specs' to define; this file names them by
   JS name and was not checked against their port text.
@@ -4211,10 +4253,10 @@ without column visibility, `repeatWords` for plain forms.
 
 **00 §3.14 (router names; 11's).**
 
-1. `AppRoute` gains `case area(uri: String)`: your own public folder's
-   permalink, the area's page (the screen is 12's; someone else's folder
-   opens their profile from inside it). `AppRoute.isPublic` is false for
-   it. `RouteParser.recordTarget` gains the `.area` target for a folder in
+1. `AppRoute` gains `case area(uri: String)`: a public folder's
+   permalink, any repo's (the screen is 12's: your own folder is its area's
+   page, someone else's opens their profile from inside it).
+   `AppRoute.isPublic` is false for it. `RouteParser.recordTarget` gains the `.area` target for a folder in
    a public repo with no suffix; a folder under `/space/…` or with any
    suffix is `.notFound`. The `/folder/*` legacy redirect still lands on
    Trackers.
@@ -4301,3 +4343,96 @@ records read for linking (§4.7).
   `TrackerTermsURL`/`TrackerPrivacyPolicyURL` keys and a published
   `/privacy` page with the iOS facts (I-48, I-new-11-1) before the first
   TestFlight build that shows them.
+
+**Verification (adversarial), 2026-12-16.** A second pass, by a reader who
+did not write the update, checked about 170 concrete claims in this file
+against the JS at `ddecb23`: every `git diff 71efad6 ddecb23` hunk in scope
+(`src/app/**`, `useCheckinFlow`, `useHomeModel`, `screens/{home,checkin,log,
+onboarding,landing,legal}/**`, `constants/legal.js`) was read and found in
+the spec; strings, constants and branches were read at that commit; and the
+vectors were re-run on a `git archive ddecb23` export (Node v22.23.5,
+`TZ=Europe/London`, en-US), so no working-tree edit could leak in:
+`check-home` 56/0, `check-checkin` 501, `check-checkin-flow` 374,
+`check-areas` 322, `check-trackers` 810, `check-workouts` 672,
+`check-welcome` 501, `check-shell` 591 with the same two esbuild failures,
+`check-sharing` 38 of 39 (the OG render), plus four benches over `nav.js`,
+`gate.js`, `overlays.js`, `areas.js`, `pageTransition.js`, `BootScreen.jsx`,
+`workout.js`, `challenge.js`, `trackerPageLog.js` and `challengeView.js`.
+The branch's head has since moved past `ddecb23`; within this file's scope
+only `constants/legal.js`'s words and date differ, and this file is pinned
+to `ddecb23`. Corrections made in place:
+
+- §3.8, §5: the stopped words name what went private, `{Label} is private
+  now, so {Ride} doesn’t count here.` (`Heart rate is private now, …`);
+  `What it counts is private now, …` only when the status has neither a
+  label nor a key.
+- §1.1, §1.2, For 00 item 1: `.area` and `openArea` cover any public
+  folder (`areaPath` is not limited to your own repo; 12's page sends
+  someone else's on to their profile); the descriptor is nil when passed as
+  a record.
+- §2.11: a held tracker with no value in `prev` is left out of the
+  snapshot, and a project whose linked step's goal waits for the parts
+  waits too.
+- §4.5 amount card: the start is `amountStart`, which on a measured tracker
+  is `amountSeed`'s display (0 when nil); the seed keeps the stored integer.
+- §4.5 workout row: Same again logs the last session's stored `fields` as
+  they are; `seeds` serve Change it first's form, not Same again.
+- §4.5 WorkoutFormView: any edit in the form clears the moving-time mark
+  and the error line; a column that unlocks reads the row as the store
+  holds it now (by rkey in `seeds`), and the row's seed moves to it.
+- §5: a workout's route is a thumbnail under the reading at the row's
+  trailing end, the row growing to hold it with its parts on the first
+  52 pt line; not beside the value.
+- §5 share line: the count (`3 rows`) only when the naming column is off
+  your profile or private, or the tracker is in a space; no naming column
+  or an empty cell reads `Row {i}`; a workout's distances are summed with
+  every row counted, no row saying how far is the count, and a sport the
+  app doesn't know reads its row or `… across 2 workouts`.
+- §8.2: when the locks change, or the edited row changes in the store, a
+  locked column shows what the row holds (the edited value, empty for a new
+  row) rather than always emptying; an unlocking one takes the edited row's
+  value; the workout body shares this.
+- §8.2, §16: `titleFor` is private in `trackerPageLog.js`; cited as
+  `sheetHeading` (its private `titleFor`).
+- §8.4: the workout grid is two to a line at every size (no phone-only
+  rule); every type but number, duration and none, rating included, takes
+  the whole line; the missing-required example is generic, since no workout
+  column this app makes is required.
+- §9.4: `areaWrites`' rules (a missing tracker dropped, a group-space one
+  or a personal-space one without the part space dropped silently, an area
+  under two members not written, the replay's area matched by name case
+  and spacing aside and recorded as done even with nothing to add).
+- §10.3: the Contact page holds the email, Report in the app, the 30-day
+  reply to privacy requests and the postal address; `POLICY_DATE`'s
+  `December 14, 2026` is pinned to `ddecb23`, not to "HEAD"; `termsURL`,
+  `privacyPolicyURL` and `webAppURL` are already in 00 §4's
+  `Net/AppConfig.swift` row.
+- Update log: the §5 row says the route is under the reading.
+
+Checked and right as written: the route table, `publicPageOf`,
+`signedOutView`, `tabForPath` and `recordTarget` vectors (legal paths in
+any case, encoded, with a trailing slash or a query; `/privacy/x`,
+`/legal`, `//privacy`, `/privacy-policy` to the sign-in); `AREAS_PATH`;
+`OVERLAY_NEEDS_ACCOUNT` and `findOverlay`; the `openArea` vectors;
+`transitionFor` and `shapeOf` for an area and `/privacy`; the toast's
+`LEAVE_MS` 160 and its fade; SignInPrompt's `scope` words; every sport's
+question, no, title, button and count words and the unknown sport's;
+`routeLabel` and `dayWord`; `logLabel` metric and imperial; `MOVING_ERROR`;
+`SPACE_COPY.notEncrypted`; the column labels and `orderedColumns`;
+WorkoutForm's props, legend, submit labels, validation order, locked field
+and layout; the measured picks, plan and writes; Home's, the cards' and
+the summary's measured and workout readings; the eight `privacySentence`
+and the `privacyFor` vectors; the challenge card's measured reading; the
+landing's `Legal` nav and its place; first run's areas order and its line.
+00 consistency: the new basenames (`SafariSheet`, `LegalLinks`,
+`WorkoutLogBody`) are unique across the specs, `LegalPage`'s conformances
+follow 00's `Place`, 07, 08 and 09 are cited by spec and JS name with no
+section numbers, and no final C or I number was invented.
+
+Still unverified: no Swift was compiled; the PNGs were not viewed;
+`check-shell`'s esbuild groups and `check-sharing`'s OG render did not run
+(neither esbuild nor `@vercel/og` is installed here); the React effects
+(the lock-change effects, `useCheckinFlow`'s linking, the toast's timer)
+were read, not run, since the benches stub React; and 07, 08, 09 and 12's
+port text was not cross-checked, only the JS they port. The "For 00 and the
+README" items stand, with item 1's wording corrected as above.

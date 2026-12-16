@@ -1359,7 +1359,8 @@ not a PDS record; the reported person is never told.
 ### 3.11 `services/supporterService.js` (BFF)
 
 `PATREON_URL`, `stripeEnabled`, `startCheckout(oauthClient, plan: 'monthly' | 'yearly')`
-(form POST, navigates away), `openBillingPortal(oauthClient)`,
+(form POST of the plan and the session token, navigates away; throws signed
+out), `openBillingPortal(oauthClient)` (form POST of the session token),
 `fetchSupportInfo(oauthClient)` → `{ ok, supporter: { active, tier, source, sources } | null,
 stripeConfigured: bool | null }` (never throws; `ok: false` with both unknown
 when it couldn't ask; `hooks/useSupportInfo.js`). `supporter` is the union of

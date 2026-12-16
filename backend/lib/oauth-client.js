@@ -250,6 +250,21 @@ class OAuthClientWrapper {
   }
 
   /**
+   * The prompt values the account's authorization server says it supports
+   * (`prompt_values_supported` in its metadata), [] when it names none.
+   * Resolved the way authorize() resolves it, and the library caches the
+   * metadata, so the authorize that follows fetches nothing again. Throws
+   * when the account or its server can't be resolved (the sign-in would
+   * fail there anyway).
+   */
+  async promptValuesFor(handle) {
+    const client = await this.ensureInitialized();
+    const { metadata } = await client.oauthResolver.resolve(handle);
+    const values = metadata && metadata.prompt_values_supported;
+    return Array.isArray(values) ? values.filter((v) => typeof v === 'string') : [];
+  }
+
+  /**
    * Handle OAuth callback
    */
   async handleCallback(params) {

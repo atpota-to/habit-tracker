@@ -286,12 +286,13 @@ Out-of-scope deps: `kinds.substrateOf/inputMethodOf/usesDayRkey` (01-model),
 
 Out-of-scope deps: `scale.fromStored`, `dataset.fieldDisplay/newestFirst/namingField` (in scope), `readings.fmtReal/fmtShort` (in scope), `kinds.goalOf`.
 Phase 8 deps (cited, never re-specified here): 07 `figures.isMeasured`,
-`figureUnit`, `figureStep`, `measuredFigure`, `measuredFigureStored`,
-`displayNumberText`, `pickName`, `recordToDisplay`, `displayToRecord`; 07
-`figureHelpers.measuredOf`; 09 `workout.isWorkout`, `sportOf`,
-`WORKOUT_FALLBACK`, `rowFigure`, `countWords`; 08
-`fieldPrivacy.fieldVisibility`, `hasFieldVisibility`, `trackerVisibility`;
-01 `SPACE_COPY.notEncrypted`.
+`figureUnit`, `figureStep`, `figureDecimals`, `measuredFigure`,
+`measuredFigureStored`, `displayNumberText`, `pickName`, `recordToDisplay`,
+`storedToDisplayNumber`; 07 `figureHelpers.measuredOf`; 09
+`workout.isWorkout`, `sportOf`, `rowFigure`, `countWords` (a workout the
+app doesn't know reads 09's `WORKOUT_FALLBACK` through `sportOf`, never
+by name here); 08 `fieldPrivacy.fieldVisibility`, `hasFieldVisibility`,
+`trackerVisibility`; 01 `SPACE_COPY.notEncrypted`.
 
 ### 1.3 `checkinFlowMerge.js`
 
@@ -434,7 +435,7 @@ Out-of-scope deps: `kinds.REACH_AGG_FOR_INPUT`, `kinds.goalsForInput` (01-model
 Out-of-scope deps: `trackerSettings.goalScaleOf(v, goal)` and
 `trackerSettings.goalMeasure(tracker, entries, goal).unit` (contracts in
 2.10.5). Phase 8: 07 `figureHelpers.goalFigureOpts`, `goalFigure`; 07
-`figures.figureUnit`, `measuredFigure` (2.10.4, 2.10.5).
+`figures.isMeasured`, `figureUnit`, `measuredFigure` (2.10.4, 2.10.5).
 
 ### 1.9 `metrics.js`
 
@@ -521,7 +522,7 @@ Out-of-scope deps: `trackerSettings.goalScaleOf(v, goal)` and
 Out-of-scope deps: `kept.paceFor(tracker)`, `kept.keptOnDate(...)` (contract
 2.11.6), `connection.unitFor(tracker, n)` (singular unit for a connected count
 of 1), `connection.hasConnection`, `format.formatReading` (in scope). Phase 8:
-07 `figures.measuredFigure`, `measuredFigureStored`, `figureUnit`; 07
+07 `figures.isMeasured`, `measuredFigure`, `measuredFigureStored`, `figureUnit`; 07
 `figureHelpers.measuredOf`, `itemTracker` (2.11.3 to 2.11.5). `project.projectSteps`
 reads `ctx.partsState` (2.18).
 
@@ -623,9 +624,9 @@ rollups)` (+ `opts`), `measureValue(measure, entry, fieldScales)`,
 `tid.generateRkey` (01-model `generateTid()`). Phase 8 deps: 07
 `units.DIMENSIONS`, `decimalsFor`, `isDimension`, `isUnitOf`, `measureFields`,
 `pickedUnit`, `viewerSystem`; 07 `figures.isMeasured`, `figureUnit`,
-`measuredFigure`, `recordToDisplay`; 07 `figureHelpers.inputText`,
-`typedToStored`; 09 `workout.isMovingField`, `movingText`,
-`movingUnitSeconds`, `parseMoving`, `isWorkout` (2.17).
+`measuredFigure`, `measuredFigureStored`, `storedToDisplayNumber`; 07
+`figureHelpers.inputText`, `typedToStored`; 09 `workout.isMovingField`,
+`movingText`, `movingUnitSeconds`, `parseMoving` (2.17).
 
 ### 1.16 `project.js`, `projectSteps.js`, `completions.js`
 
@@ -3034,9 +3035,11 @@ Note the `monthly: 30` here versus `PER_DAY.month = 30.4` in goal words.
 - `groupByDay(entries, now)`: in first-appearance order of `value.date`
   (entries without a date skipped): `{ date, label: dayName(parseDayKey(date)), sub: date === today ? 'today' : '', count, items }`.
 - `routeDayWords(date, now = new Date())` (P8.6: a route's day as its
-  accessible name says it, 09's `RouteFigure` callers and 05/06's tiles and
-  cards): `MONTH_SHORT = ['Jan', …, 'Dec']` (English, never the locale's,
-  like `dayName`).
+  accessible name says it; the callers are 05 `trackerPage`'s
+  `historyItems` and `latestRoute`, 05 `boardTiles`' workout tile
+  (`chart.route`), and 06 `friendsFeed`'s `cardRoute`, which also
+  re-exports `routeDayWords`): `MONTH_SHORT = ['Jan', …, 'Dec']` (English,
+  never the locale's, like `dayName`).
   ```
   ms = date ? Date.parse(`${date}T12:00:00`) : NaN          // local noon
   !finite(ms) → ''
@@ -3080,7 +3083,11 @@ parseClock(t):  x = String(t ?? '').trim(); '' → null
 ```
 
 Gotchas: `parseClock('0.004')` is `0`, not null (`0.004 > 0`, then
-`Math.round(0.24)` is 0); `'60:00'` is 3600 (minutes past 59 are fine without
+`Math.round(0.24)` is 0). Swift keeps that result; no caller writes it,
+since 09 `workout.parseMoving` refuses anything `<= 0` (a typed moving
+time of `'0.004'` is left out of `draftToFields`, and `movingError` gives
+`MOVING_ERROR`: 5.16) and 07 `trackerMetrics.metricTargetToStored`
+refuses a pace `<= 0`. `'60:00'` is 3600 (minutes past 59 are fine without
 hours) but `'100:00'` is null (two minute digits at most without hours);
 `'1:2'` is 62 and `'2:3:4'` 7384 (one-digit parts pass). It reads back both
 `clockText` and `formatClock` ('05:30'). `clockText` differs from
@@ -3269,13 +3276,15 @@ Phase 8 (web P8.4, P8.6), with no change to the weights or the SQL view:
   An area's private part (08, `…folderPart`) is never a folder in
   `state.folders` and never scores.
 - **Workouts and imports.** A workout is a dataset, so its rows score per
-  active `(tracker, date)`. An import (09 `trackerStore#importWorkouts`)
-  writes `auto: true`, so it scores the automatic weight (`XP.autoEntry`, 3,
-  against a hand-logged row's 12) once per tracker and day, and nothing
-  (not even an active day) when it is `backfill` (started more than 48 h
-  before it was imported). Four rows over two days, one a backfill, give
-  `entries: 2, activeDays: 2`: the same XP as a plain form's
-  (`check-tracker-models`).
+  active `(tracker, date)`: four hand-logged rows over two days, one a
+  backfill, give `entries: 2, activeDays: 2`, the same XP as a plain
+  form's (`check-tracker-models`). An import (02's store,
+  `trackerStore#importWorkouts`) writes `auto: true`, so it scores the
+  automatic weight (`XP.autoEntry`, 3, against a hand-logged row's 12)
+  once per tracker and day, and nothing (not even an active day) when it
+  is `backfill` (started more than 48 h before it was imported). A hand
+  log and an import on the same day score one of each (`seenManual` and
+  `seenAuto` are separate sets); 5.13 has the vector.
 
 `habitStreak` reads the streaks at `now` (at 80b1978 it took no `now` and
 read the real clock, so the streak badges depended on when it ran); Swift's
@@ -3612,7 +3621,7 @@ the key and name checks) reads and writes exactly what it did before:
   figure left as it read keeps its stored value), pushed when non-null;
   else `{ key, value: toStored(Number(val), f.scale || 0) }`. **Never a
   top-level `value`** (R15). ('52:10' → 3130, '1:02:05' → 3725, '52' → 3120,
-  '5:75' → left out; 3.3 mi → 5310835 and 3.25 mi unseeded → 5230368, metres at scale 3.)
+  '5:75' and '0.004' → left out; 3.3 mi → 5310835 and 3.25 mi unseeded → 5230368, metres at scale 3.)
 - `missingRequired(fields, draft, opts = {})`: `opts` as `draftToFields`;
   required, not toggle, key not written → `{ key, label: label || key }`.
 - `movingError(fields, draft, { tracker = null })` (P8.5): the first moving
@@ -4157,8 +4166,11 @@ Conventions for every file:
     completion models. Functions that were `static` and now read a figure
     become instance methods (marked below). The composition root builds them
     from the store's current viewer; a viewer change rebuilds them (they are
-    values). JS's "no viewer set: the device's region" is 07's
-    `UnitsViewer` default.
+    values). The viewer has no default anywhere (07's C-new-07-1): JS's
+    "no viewer set: the device's region" is the store's
+    `TrackerStore.unitsViewer` (02), whose system falls back to the
+    device's region and whose DID is nil signed out; a test builds its
+    own `UnitsViewer(system:did:)`.
   - *What the store knows of the private parts.* `partsState: PartsState`
     and the hold it gives, `PartsHold` (`loading`, `unavailable`). Both are
     08's types (`Util/Privacy/PrivateInputs.swift`); the store fills the
@@ -4177,14 +4189,21 @@ Conventions for every file:
     `FigureHelpers` (`measuredOf`, `goalFigureOpts`, `goalFigure`,
     `inputText`, `typedToStored`, `itemTracker`). What 07's figures read a
     measure from is a tracker or a bare shape (`{ fields, rollups,
-    entryMode?, sport? }`, a draft's or a binding's); Swift names that
-    `FigureSpec` (a protocol both `TrackerRef` and a shape conform to).
-  `UnitSystem` is 01-model's enum (`metric`, `imperial`); `PartsState`,
-  `PartsHold` and `FieldPrivacy` are 08's. `UnitsViewer`, `FigureOpts`,
-  `FigureSpec` and the `Figures`, `FigureHelpers`, `Workout` namespaces
-  are placeholder names for 07 and 09's types, which are not yet written;
-  the reconcile pass renames them here to what those specs settle
-  (C-new-04-1).
+    entryMode?, sport? }`, a draft's or a binding's); 07 names that
+    `FigureHolder`, a struct, not a protocol: a tracker passes
+    `FigureHolder(trackerRef)` (07's `init(_ record: RepoRecord)`), a bare
+    shape `FigureHolder(uri:did:value:)`. 04's signatures keep taking
+    `TrackerRef` and build the holder at the call; only `GoalContext.spec`
+    and `GoalFormModel.context(spec:)`, which take a draft's shape, hold a
+    `FigureHolder?` themselves.
+  `UnitSystem` is 01-model's enum (`metric`, `imperial`), which 07
+  extends; `UnitsViewer`, `FigureHolder`, `FigureOpts` (with 07's
+  `FieldRef` for `{ field: key }` and `{ field: { rollup: key } }`) and the
+  `Figures` and `FigureHelpers` namespaces are 07's
+  (`Util/Measure/Measure.swift`, `Figures.swift`, `FigureHelpers.swift`);
+  `PartsState`, `PartsHold` and `FieldPrivacy` are 08's. Only `Workout` is
+  a placeholder, for 09's type, which is not yet written; the reconcile
+  pass renames it here to what 09 settles (C-new-04-1).
 
 ### 3.2 Core
 
@@ -4463,7 +4482,7 @@ public struct GoalContext: Sendable, Hashable {
     public var scale: Int; public var unit: String; public var bounds: RatingBounds?
     public var basis: GoalBasis?; public var bindKey: String?; public var needsBinding: Bool
     // P8.1 (2.9): what the figures belong to and whether they convert; `unit`, `step`, `decimals` are display, `scale` stays the stored one
-    public var spec: FigureSpec?; public var figure: FigureOpts?; public var measured: Bool; public var step: Double?; public var decimals: Int?
+    public var spec: FigureHolder?; public var figure: FigureOpts?; public var measured: Bool; public var step: Double?; public var decimals: Int?
 }
 public struct GoalFormDraft: Sendable, Hashable {     // every figure a REAL-valued string, as the JS form
     public var targetHours: String, targetMinutes: String, frequency: String, timesPerPeriod: String, rate: String
@@ -4484,7 +4503,7 @@ public struct GoalFormModel: Sendable {
     public func resolveBinding(_ g: Goal?, fields: [FieldDef], rollups: [RollupDef], tracker: TrackerRef? = nil) -> GoalBinding?
     public func bindingOptions(fields: [FieldDef], rollups: [RollupDef], goalType: GoalChoice, tracker: TrackerRef? = nil) -> [GoalBindingOption]
     public static func bindingId(_ b: GoalBinding?) -> String
-    public func context(type: GoalChoice, substrate: Substrate, inputMethod: InputMethod?, scale: Int, unit: String, rating: RatingDef?, binding: GoalBinding?, spec: FigureSpec? = nil) -> GoalContext
+    public func context(type: GoalChoice, substrate: Substrate, inputMethod: InputMethod?, scale: Int, unit: String, rating: RatingDef?, binding: GoalBinding?, spec: FigureHolder? = nil) -> GoalContext
     public func formFrom(_ g: Goal?, _ ctx: GoalContext) -> GoalFormDraft
     public func goalFrom(_ f: GoalFormDraft, _ ctx: GoalContext, prev: Goal? = nil) -> Goal   // JS key order; an untouched measured figure keeps prev's stored number
     public static func signature(_ ctx: GoalContext) -> String                           // + "|unit" when measured
@@ -6225,7 +6244,8 @@ The free-text Run on imperial reads `14.1 of 20 km`.
 | `computeXp({folders 3, groupNames 1})` | total 24; sources `[{folder, 'Areas', 2, 16}, {groupFolder, 'Groups you named', 1, 8, each 8}]` |
 | `computeXp({folders 3, groupNames 9})`; `({folders 1, groupNames -2})` | `[{groupFolder, 'Groups you named', 3, 24, each 8}]` (clamped; no Areas row); `[{folder, 'Areas', 1, 8}]` |
 | check-you's fixture: `stats.groupNames` | 1 |
-| a workout: four rows over two days, one a backfill (`check-tracker-models.mjs`) | `entries 2, activeDays 2` |
+| a workout: four hand-logged rows over two days, one a backfill (`check-tracker-models.mjs`) | `entries 2, activeDays 2`; the same XP and sources as a plain form with those rows |
+| imports (P8.6; scratch, the verification's `vC.mjs`): a workout with `auto` rows `a`, `b` on 17 Oct and `c` on 18 Oct, an `auto` + `backfill` row `d` on 1 Aug, and a hand-logged `e` on 18 Oct | `entries 1, autoEntries 2, activeDays 2`, xp 46; sources `[{entry, 'Logs', 1, 12}, {autoEntry, 'Auto-tracked', 2, 6}, {activeDay, 'Active days', 2, 8}, {tracker, 'Trackers', 1, 20}]` |
 
 ### 5.14 Goal form and goal words (`GoalFormTests`, `GoalTextTests`)
 
@@ -6434,6 +6454,8 @@ and `fiveK` as in 5.4; metric viewer).
 | `draftToFields(cols, {distance '10.2', moving '52:10'}, tracker: wRun)` | `[{distance, 10200000}, {moving, 3130}]` |
 | moving 3725 drafted; moving typed `'1:02:05'`, `'52'`, `'5:75'` | `'1:02:05'`; 3725, 3120, left out |
 | `movingError(cols, {moving '5:75'}, tracker: wRun)` | `MOVING_ERROR` = `Moving time needs h:mm:ss, mm:ss or minutes.` |
+| moving typed `'0.004'`, `'0.008'`, `'0'`, `'0:00'` (each rounds to 0 s, or is 0; scratch, the verification's `vG.mjs`): `draftToFields(cols, {moving}, tracker: wRun)`; `movingError` | `[]` each; `MOVING_ERROR` each (09 `parseMoving` refuses `<= 0`, though `DurationText.parseClock('0.004')` is 0) |
+| moving typed `'0.01'` | `[{moving, 1}]`; `''` |
 | `movingError` with `''`, `'  '`, `'52:10'`, the key absent; `'5:75'` without the tracker | `''` each; `''` |
 | `missingRequired(cols, {moving '5:75'}, tracker: wRun)` | `[]` (no workout column is required) |
 | moving 3130: `fieldDisplay`, `fieldFigure`, `fieldHead`, `fieldKeyLine` (with `wRun`) | `52:10`, `52:10`, `Moving time`, `Moving time` |
@@ -6909,13 +6931,76 @@ The benches below ran at HEAD, all green:
   diff.
 - The esbuild-bundled groups of `check-tracker-models` and `check-spaces`
   were skipped.
-- 07 and 09 are not in the tree yet. `UnitsViewer`, `FigureOpts`,
-  `FigureSpec` and the `Figures`, `FigureHelpers` and `Workout` names are
-  placeholders, and 04's citations of 07 and 09 JS names were checked
-  against the JS only, not against those specs.
+- 07 and 09 were not in the tree when this update was written. 07 landed
+  before the verification below, which aligned 04's names to it
+  (`FigureSpec` became 07's `FigureHolder`). 09 is still missing, so
+  `Workout` stays a placeholder and 04's citations of 09 JS names were
+  checked against the JS only.
 - The measured fixtures of 5.8, 5.11 and 5.14 are scratch constructions:
   they are the JS's output, but no bench asserts them. The scripts stay in
   the session scratchpad, not the repo.
+
+**Verification (adversarial), 2026-12-16.** A second pass checked about
+270 claims against `ddecb23` (HEAD differs from it in `src/` only in
+`legal.js`, `useSupportInfo.js` and `SettingsRows.jsx`, out of scope). It
+diffed all 14 changed modules from 71efad6 and found every export in §1,
+including checkinFlow's 59 and all of dataset's. It compared each
+module's `import` lines with §1's Phase 8 deps. It re-ran the vectors with
+Node 22, `TZ=Europe/London` and `en-US`, from a `git archive` of
+`ddecb23`, in its own scratch scripts (`vA.mjs` to `vG.mjs`):
+- 5.8's measured goals and 5.11's measured readings, every row;
+- 5.12's `clockText`, `parseClock`, `routeDayWords` and `namesWords`;
+- 5.13's `groupNames` and `computeXp`;
+- 5.14's measured, Lifts and workout goal forms;
+- 5.16's and 5.17's Phase 8 rows;
+- 2.6.6's range strings and 2.12.2's gotchas.
+
+5.4's measured, workout, `importedRowsOn` and `privacySentence` rows and
+5.10's `findSessionConflicts` rows were read against the bench assertions
+they cite. 04's file paths, suites and the 07 and 08 type names were
+checked against 00 §4, 07 and 08.
+
+Corrections, one per line:
+
+- 1.2: checkinFlow's 07 deps add `figureDecimals` and
+  `storedToDisplayNumber`, and drop `displayToRecord`, which it does not
+  import. It does not import 09's `WORKOUT_FALLBACK` either; that reaches
+  it only through `sportOf`.
+- 1.8 and 1.11: goalText and readings also import 07 `figures.isMeasured`.
+- 1.15: dataset's 07 deps are `measuredFigureStored` and
+  `storedToDisplayNumber`, not `recordToDisplay`. It does not import 09's
+  `isWorkout`.
+- 2.12.1: `routeDayWords`' callers are 05 `trackerPage`
+  (`historyItems`, `latestRoute`), 05 `boardTiles`' workout tile and 06
+  `friendsFeed#cardRoute`, which re-exports it. The draft named "09's
+  `RouteFigure` callers".
+- 2.12.2, 2.17 and 5.16: a moving time of `'0.004'` is left out, and
+  `movingError` gives `MOVING_ERROR`, because 09 `parseMoving` refuses
+  anything `<= 0`. Nothing writes 0 seconds. Two rows were added to 5.16.
+  The owner question I-new-04-1, which said a 0 was written, is
+  withdrawn.
+- 2.14.4: the bench's four-rows workout vector is hand-logged, not an
+  import. `importWorkouts` is 02's store, not 09's. A real import vector
+  was added to 5.13: auto rows over two days, a backfill and a hand log
+  give `entries 1, autoEntries 2, activeDays 2`, xp 46.
+- 3.1 and 3.5: 07 now exists. `FigureSpec` became 07's `FigureHolder`, a
+  struct, not a protocol, in `GoalContext.spec` and
+  `GoalFormModel.context(spec:)`. The viewer has no default (C-new-07-1)
+  and comes from 02's `TrackerStore.unitsViewer`. The draft gave
+  `UnitsViewer` a default. Only `Workout` (09) is still a placeholder.
+- Update log: "Not verified" and C-new-04-1 now say the same.
+
+Still unverified:
+- No Swift was compiled.
+- 09 is not written, so `Workout` and the 09 names are checked against
+  `workout.js` only.
+- 02's `TrackerStore.unitsViewer` is cited as 07 names it; 02 was not
+  read.
+- The esbuild groups and `check-referrals` were not run.
+- §4's step numbers within the waves were not re-derived. The import
+  ring it names was confirmed.
+- 2.2.6's "17.3 of 20 km" agrees with the bench, whose goal is 20 km,
+  though a JS comment says 40. It was left as is.
 
 ### For 00 and the README
 
@@ -6955,17 +7040,22 @@ The suites are the same. `DurationTests`, `DatesTests`, `JSFormatTests`,
 
 **Proposed rulings.**
 
-- **C-new-04-1 (the units viewer is a value, passed in).** Every 04 type
-  that prints or types a measured figure holds `viewer: UnitsViewer`
-  (07's value: the system and the reader's DID). These are `CheckinFlow`,
-  `GoalEngine`, `GoalText`, `GoalFormModel`, `Readings` and
-  `DatasetSchema`.
-  - JS's module-level `setUnitsViewer` registry is not ported, as 05's
-    C-new-05-1 rules for 05.
+- **C-new-04-1 (the units viewer is a value, passed in; 04's part of
+  07's C-new-07-1).** Every 04 type that prints or types a measured
+  figure holds `viewer: UnitsViewer` (07's value: the system and the
+  reader's DID) as a stored property beside `cal` and `locale`, with no
+  default, and passes it as `viewer:` to each 07 call. These are
+  `CheckinFlow`, `GoalEngine`, `GoalText`, `GoalFormModel`, `Readings`
+  and `DatasetSchema`.
+  - JS's module-level `setUnitsViewer` registry is not ported (07's
+    C-new-07-1; 05's C-new-05-1 says the same for 05). The composition
+    root builds these models from 02's `TrackerStore.unitsViewer`.
   - A viewer change rebuilds these values; they are cheap structs.
-  - The placeholders `UnitsViewer`, `FigureOpts`, `FigureSpec`,
-    `Figures`, `FigureHelpers` and `Workout` are renamed here to what 07
-    and 09 settle.
+  - 07's names are used as 07 settles them: `UnitsViewer`, `FigureHolder`
+    (04's draft placeholder `FigureSpec`; a struct, so a `TrackerRef`
+    passes `FigureHolder(trackerRef)`), `FigureOpts`, `FieldRef`,
+    `Figures` and `FigureHelpers`. Only `Workout` is a placeholder,
+    renamed here to what 09 settles.
   - `serializeFields` and `fieldsToRows` take `system: UnitSystem` (01)
     explicitly, as 05's `buildFields` does.
 - **C-new-04-2 (the parts state defaults, never optional).** 04 takes 08's
@@ -6984,13 +7074,9 @@ The suites are the same. `DurationTests`, `DatesTests`, `JSFormatTests`,
   `DurationText.parseClock` (a typed duration → seconds) keep their
   types' names. Neither is exported as a top-level `parseClock`.
 
-**Owner questions.**
-
-- **I-new-04-1 (a moving time of `'0.004'` minutes).**
-  `duration.parseClock('0.004')` returns 0, while `'0'` and `'0:00'` return
-  null. `draftToFields` then writes a moving time of 0 seconds. Options:
-  (a) keep the web's result; (b) return nil for anything that rounds to 0
-  seconds. Default: (a), the web behaviour, until the web changes.
+**Owner questions.** None. (The draft's I-new-04-1, a moving time of
+`'0.004'` minutes written as 0 seconds, was withdrawn by the
+verification: 09 `workout.parseMoving` refuses it, so nothing writes 0.)
 
 **Build-plan items (README Phase 2).**
 

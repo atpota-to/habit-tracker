@@ -1,8 +1,9 @@
 // Dates to words (docs/ios/port/04-utils-core.md §2.0.3, §3.2; 06 §2.0.3;
 // 00-conventions §3.10). Each JS `toLocaleDateString(locale, options)` and
 // `toLocaleTimeString` option set the app uses is one `DateTemplate`, a
-// `DateFormatter` skeleton read with the injected locale and zone on the
-// Gregorian calendar (the web never prints another calendar). `DateFormatter`
+// `DateFormatter` skeleton read with the injected locale and zone, on the
+// calendar a browser would use for that locale (`webLocale`: the locale's
+// default, never a calendar the iOS Calendar setting adds). `DateFormatter`
 // is not `Sendable`, so formatters are cached per (locale, zone, template)
 // behind a `Mutex` (C-78) and used inside the lock (00 §6.4 pitfall 11).
 //
@@ -61,7 +62,7 @@ public struct DateWords: Sendable {
     /// the template's options.
     public func string(_ date: Date, _ template: DateTemplate) -> String {
         let key = "\(locale.identifier)|\(cal.timeZone.identifier)|\(template.rawValue)"
-        let locale = self.locale
+        let locale = DateWords.webLocale(self.locale)
         let zone = cal.timeZone
         return DateWords.formatters.withLock { cache in
             let formatter: DateFormatter
@@ -69,13 +70,16 @@ public struct DateWords: Sendable {
                 formatter = cached
             } else {
                 formatter = DateFormatter()
-                var gregorian = Calendar(identifier: .gregorian)
-                gregorian.timeZone = zone
-                gregorian.locale = locale
-                formatter.calendar = gregorian
+                var calendar = Calendar(identifier: locale.calendar.identifier)
+                calendar.timeZone = zone
+                calendar.locale = locale
+                formatter.calendar = calendar
                 formatter.locale = locale
                 formatter.timeZone = zone
                 formatter.setLocalizedDateFormatFromTemplate(template.rawValue)
+                if template.rawValue.contains("j") {
+                    formatter.dateFormat = DateWords.numericHour(formatter.dateFormat)
+                }
                 cache[key] = formatter
             }
             return formatter.string(from: date)
@@ -83,4 +87,50 @@ public struct DateWords: Sendable {
     }
 
     private static let formatters = Mutex<[String: DateFormatter]>([:])
+
+    /// The locale as a browser reports it: `navigator.language` carries no
+    /// calendar, so a calendar the locale names (the iOS Calendar setting,
+    /// `en_US@calendar=japanese`, or a `-u-ca-` key) is dropped and the
+    /// language and region's own default calendar is used, as JS does:
+    /// Gregorian for most, Buddhist for th-TH, Persian for fa-IR. Other
+    /// keywords (numbering system, hour cycle) stay.
+    static func webLocale(_ locale: Locale) -> Locale {
+        let id = locale.identifier
+        if let at = id.firstIndex(of: "@") {
+            let keywords = id[id.index(after: at)...].split(separator: ";").map(String.init)
+                .filter { !$0.lowercased().hasPrefix("calendar=") }
+            return Locale(identifier: keywords.isEmpty ? String(id[..<at]) : id[..<at] + "@" + keywords.joined(separator: ";"))
+        }
+        var tokens = id.split(separator: "-", omittingEmptySubsequences: false).map(String.init)
+        guard let u = tokens.firstIndex(where: { $0.lowercased() == "u" }) else { return locale }
+        var end = u + 1
+        while end < tokens.count, tokens[end].count != 1 { end += 1 }
+        var i = u + 1
+        while i < end {
+            guard tokens[i].lowercased() == "ca" else { i += 1; continue }
+            var j = i + 1
+            while j < end, tokens[j].count > 2 { j += 1 }
+            tokens.removeSubrange(i..<j)
+            end -= j - i
+        }
+        if end == u + 1 { tokens.remove(at: u) } // an emptied -u- extension
+        return Locale(identifier: tokens.joined(separator: "-"))
+    }
+
+    /// `hour: 'numeric'` is one hour letter: V8 asks ICU's pattern generator to
+    /// match the skeleton's hour length (`UDATPG_MATCH_HOUR_FIELD_LENGTH`), so
+    /// en-GB and de-DE print "8:25", not the locale pattern's "08:25". Runs of
+    /// H, h, k or K outside quoted literals shrink to one letter.
+    static func numericHour(_ pattern: String) -> String {
+        var out = ""
+        var quoted = false
+        var last: Character?
+        for ch in pattern {
+            if ch == "'" { quoted.toggle(); out.append(ch); last = nil; continue }
+            if !quoted, "HhkK".contains(ch), ch == last { continue }
+            out.append(ch)
+            last = quoted ? nil : ch
+        }
+        return out
+    }
 }

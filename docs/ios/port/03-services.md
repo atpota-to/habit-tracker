@@ -1131,8 +1131,9 @@ wider grant on `app.bsky.feed.post` (an earlier step-up's whole
 create and update (computed: grant `BASE + repo:app.bsky.feed.post`, asking
 `[fm]` → 200, scope ending `blob:image/*,
 repo:app.bsky.feed.post?action=create&action=update,
-repo:fm.teal.alpha.feed.play`). A wanted collection the metadata no longer
-declares (never registered, or refused) is dropped quietly. The authorization
+repo:fm.teal.alpha.feed.play`). A kept collection (granted or wanted) the
+metadata doesn't declare (never registered, or refused) is dropped quietly;
+a missing one that isn't declared yet answers `SCOPE_PENDING`. The authorization
 request is `generateLoginUrl(did, { scope, state })` with
 `state = JSON.stringify({ redirect_uri, timestamp: Date.now(), expect_did: did, add: missing })`;
 it comes back through `GET /oauth/callback` (§2.4.2), which refuses another
@@ -3559,7 +3560,7 @@ today → 400 `{ success:false, error:'Invalid redirect_uri. Must be an allowed 
 and `com.atproto.bad.one`; no private keys): keys in order `client_id, client_name,
 client_uri, policy_uri, tos_uri, redirect_uris, grant_types, scope,
 response_types, application_type, token_endpoint_auth_method,
-dpop_bound_access_tokens` (with `OAUTH_PRIVATE_KEYS`,
+dpop_bound_access_tokens` (with a private key, `OAUTH_PRIVATE_KEY_1` to `_3`,
 `token_endpoint_auth_method: 'private_key_jwt'` and then
 `token_endpoint_auth_signing_alg: 'ES256'`, `jwks_uri: <baseUrl>/jwks.json`
 after `dpop_bound_access_tokens`; without them `'none'`); the scope ends `blob:image/*`,
@@ -3975,6 +3976,67 @@ reconcile pass; what #166 changes under them is listed below.
 - `loadSpaceBundle`'s `failed` order for two failures is the fake's settle
   order (both reject at once); a real network decides it.
 
+**Verification (adversarial), 2026-12-16.** A second pass checked about 115
+claims against `ddecb23`: `git diff 71efad6 ddecb23` for each scoped file;
+every `backend/` and `sql/` file read from an archive of `ddecb23` (the WIP
+commits after it change `step-up.js`, `login.js`, `callback.js`,
+`config.js` and `oauth-client.js` for S0.5; nothing here describes them,
+and "at HEAD" in this spec means `ddecb23`); and the vectors re-run with
+node 22 on its own harness (the `ddecb23` handlers
+`require`d with the real `lib/config.js`, `scopes.js` and
+`scope-registry.js`, stubs for `lib/oauth-client`, `lib/oauth-storage`,
+`lib/supabase`, `@atproto/api` and `@atproto/identity`, the registry loaded
+fresh per case so its 30 s list cache can't carry over;
+`oauth-client-backend.js`, `feedService.js`, `spaceService.js` and
+`accessWords` bundled with esbuild over a fake `fetch` and Supabase): §5.2
+rows 22 to 30 and the `requestAccess` failures; every §5.17 step-up, proxy,
+upload, session, callback, login and metadata row; §5.10's enrichment table
+and key order; §5.6's part rows; the `accessWords` table;
+`check-oauth-scopes.mjs` (52 of 52); `retryable`'s order; 025's and 026's
+SQL text against §2.6; and `XRPCError` with its four members, compiled as
+`Hashable` with swiftc 6.4.1. Corrections, one per line:
+
+- §5.17 step-up 500 row: the body is `'Failed to initiate OAuth flow: Failed
+  to resolve identity: did:plc:me'` (the real `generateLoginUrl` prefixes
+  every authorize failure; the first pass's stub threw it bare); §2.4.13's
+  500 row now says so.
+- §5.17: the metadata is `GET /oauth-client-metadata.json` (`vercel.json`
+  rewrites it to `/api/client-metadata`), not `/client-metadata.json`; the
+  key order is the one without private keys (with them
+  `token_endpoint_auth_signing_alg` and `jwks_uri` follow); the space words
+  sit after the `?action=` post word.
+- §2.4.13: "a step-up never takes access away" was too strong: the kept list
+  is `beyondBase(grant.collections + wantedBy)`, so a wider
+  `repo:app.bsky.feed.post` grant falls back to the base's create and
+  update; a §5.17 row computes it.
+- §2.4.2: `rememberWanted` stores `beyondBase(describeGrant(granted).collections)`,
+  so `app.bsky.feed.post` is never remembered.
+- §2.4.13 and §5.17: `retryAfter` is also 600 for a collection with no
+  registration date (the integration `app.bsky.feed.post`); a row added.
+- §5.17 "kept" row: `org.example.kept` must be registered; a wanted
+  collection the metadata doesn't declare is dropped (computed both ways).
+- §2.4.5: the PDS-refusal row's generic body also covers a `space:` token
+  (computed) and a token `parseToken` can't read.
+- §2.8.7 `route`: `routeVisibility` is also null for a record saying
+  `visibility: 'space'` (`trackerVisibility` reads it as private).
+- §2.4.6 and §3.4's `uploadBlob` note: a picked image at most 950,000 bytes
+  and not HEIC/HEIF keeps its own `image/*` type (`prepareImage`); only a
+  re-encoded one is `image/jpeg`.
+- §3.3: `XRPCError` is `Hashable`, as 00 §3.5 (binding) has it, not
+  `Equatable`.
+- Added, verified (no earlier claim was wrong): §2.4.1's `undeclaredScope`
+  regex and `resolveDid`'s trim, `@` and lowercasing; §2.4.3's grant cache
+  (`OAUTH_SESSION_CACHE_TTL_MS`, what clears it, a null read not cached);
+  §2.4.14's env-tunable caps and the registry list's 30 s per-instance cache.
+
+Still unverified after this pass: the `BFFClient` actor and `AuthSession`
+changes (not compiled); §5.2 row 31 (a design, run nowhere); nothing ran
+against a real PDS or authorization server, so the real `SCOPE_PENDING`
+timing is untested; the SQL was read, not applied; `loadSpaceBundle`'s
+`failed` order for two failures follows the fake's settle order; row 22's
+"grants absent" case was confirmed by reading `data.grants || null`, not
+run (the harness's default argument masked it).
+
 ### For 00 and the README
 
 **New Swift files (00 §4)**
@@ -3999,7 +4061,7 @@ row gains `WriteAccessTests`.
 
 **Proposed rulings**
 
-- **C-new-03-1** `XRPCError` (00 §3.5) gains `collection: String?`,
+- **C-new-03-1** `XRPCError` (00 §3.5, still `Hashable`) gains `collection: String?`,
   `actions: [String]`, `base: Bool` and `retryAfter: Int?`, each defaulted, set
   only by the BFF client's failure mapping (a 403 `SCOPE_MISSING`: all three
   scope tags; a step-up failure: `retryAfter` and `collection`). 02's
@@ -4020,7 +4082,11 @@ row gains `WriteAccessTests`.
   only `error` (the callback's other-account sentence), `.cancelled` for a
   closed sheet. The web has no outcome (it navigates away and its
   `initialize` drops the `?error=` once the old session checks out); this is
-  an addition, not a change of behaviour.
+  an addition, not a change of behaviour. It takes no `returnPath` (the web's
+  `{ returnPath }` builds a page address; the native return is the bare
+  callback and the screen that asked stays put), so 11's line naming
+  `requestAccess([nsid], returnPath:)` (§11's opening paragraph) should
+  read `requestAccess([nsid])`.
 - **C-new-03-4** `SignInReason` (03 §3.4, read by 11's sign-in prompt) gains
   `.scope`: raised by a `SCOPE_MISSING` with `base`, never cleared by a
   successful call (`noteSuccess` clears `.reauth` only), cleared by any

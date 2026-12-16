@@ -34,9 +34,9 @@ All under the deployment origin (rewrites in `vercel.json`):
 | `/push/config` | GET | Check-in reminders: `{ configured, publicKey }` (the VAPID key browsers subscribe with; `configured: false` until the reminder env is set). |
 | `/push/subscription` | POST (`Authorization: Bearer`) | `{ action: 'put', subscription, schedule }` turns a check-in's reminder on for this browser; `'delete'` (`endpoint`, optional `checkinId`) turns it off; `'status'` (`endpoint`) lists what this browser is reminded about. |
 | `/push/send` (cron: `/api/push/send`) | GET or POST (`Authorization: Bearer <CRON_SECRET>`) | Sends the reminders that are due. `vercel.json` runs it every 5 minutes. |
-| `/api/stripe/create-checkout-session` | POST (form: `plan`, `user_did`, `user_handle`) | Supporters: a 303 to Stripe Checkout for the monthly or yearly price. |
-| `/api/stripe/create-portal-session` | POST (`Authorization: Bearer`) | A 303 to Stripe's billing portal for the session's Stripe customer (404 when there is none, 503 when it couldn't be read). |
-| `/api/stripe/webhooks` | POST (Stripe-signed, raw body) | Stripe's subscription events → one supporter entitlement per subscription. |
+| `/api/stripe/create-checkout-session` | POST (form: `plan`, `session_token`; or `Authorization: Bearer`) | Supporters: a 303 to Stripe Checkout for the monthly or yearly price, for the session's DID (a DID, handle or price id in the form is ignored; 401 without a live session, 400 for an unknown plan). |
+| `/api/stripe/create-portal-session` | POST (`Authorization: Bearer`, or the form field `session_token`) | A 303 to Stripe's billing portal for the session's Stripe customer (the newest Stripe subscription that counts now, else the newest; 404 when there is none, 503 when it couldn't be read). |
+| `/api/stripe/webhooks` | POST (Stripe-signed, raw body) | Stripe's subscription events → one supporter entitlement per subscription (only the supporter prices count). 503 and nothing applied without `STRIPE_WEBHOOK_SECRET`, unless `NODE_ENV=development`. |
 | `/api/stripe/status` | GET (`Authorization: Bearer`) | `{ success, authenticated, stripeConfigured, appStoreConfigured, supporter: { active, tier, source, sources } \| null }`: the union of every provider for the session's DID (503: unknown). |
 | `/api/appstore/account-token` | POST (`Authorization: Bearer`) | `{ appAccountToken }`: the session DID's random UUID for an App Store purchase (issued once, kept). |
 | `/api/appstore/verify` | POST (`Authorization: Bearer`) | `{ signedTransaction, signedRenewalInfo? }` from StoreKit → verified, bound to the session's DID, applied; answers `{ supporter }` as the status (400 invalid, 409 `other_account`, 422 not ours or family-shared). |
@@ -74,8 +74,9 @@ See `env.example`. Summary:
 | `OAUTH_CLIENT_ID` | `https://<backend-domain>/oauth-client-metadata.json`. |
 | `OAUTH_REDIRECT_URI` | `https://<backend-domain>/oauth/callback`. |
 | `FRONTEND_URL` | The frontend origin to redirect back to (the allowed web redirect target). |
-| `NATIVE_REDIRECT_URIS` | Optional: the native app's callback URI(s), comma-separated, e.g. `to.atpota.tracker://oauth/callback`. Leave unset until the iOS app ships. |
-| `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_MONTHLY`, `STRIPE_PRICE_YEARLY` | Optional: Stripe supporters (unset, the Stripe endpoints answer 503 and the web sheet offers Patreon only). |
+| `NATIVE_HTTPS_REDIRECTS` | Optional: the native app's claimed https callback(s), comma-separated, e.g. `https://<frontend-domain>/oauth/native` (an associated domain of the app). The one to use. Leave unset until the iOS app ships. |
+| `NATIVE_REDIRECT_URIS` | Optional fallback: a private-use scheme callback, e.g. `to.atpota.tracker://oauth/callback`. Any app on a device can claim a scheme: don't set it in production where the https kind works (below). |
+| `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_MONTHLY`, `STRIPE_PRICE_YEARLY` | Optional: Stripe supporters (unset, the Stripe endpoints answer 503 and the web sheet offers Patreon only). With Stripe on, the webhook secret is required: without it the webhook applies nothing. |
 | `APPSTORE_BUNDLE_ID`, `APPSTORE_APP_APPLE_ID` | Optional: App Store supporters (both needed; unset, `/api/appstore/*` answers `503 not_configured`). The bundle id is `to.atpota.tracker`; the Apple ID is the app's, from App Store Connect. |
 | `APPSTORE_ONLINE_CHECKS` | Optional: `false` turns off OCSP checks on Apple's signing certificates (default on). |
 | `APPSTORE_SANDBOX_BADGES` | Optional: `true` lets Sandbox purchases (TestFlight, sandbox testers) light the public badge. Keep it off in production. |
@@ -84,25 +85,49 @@ See `env.example`. Summary:
 ### Native app sign-in
 
 The iOS app (`../docs/ios/`) signs in through this same backend. It calls
-`/oauth/login?handle=<h>&redirect_uri=to.atpota.tracker://oauth/callback`
-with `Accept: application/json`, opens the `authUrl` it gets back in an
-`ASWebAuthenticationSession`, and the callback ends at
-`to.atpota.tracker://oauth/callback?session=<token>&did=<did>` (or
-`?error=<message>` for a denial, or a failure once the sign-in's state was
-read). The account's server still redirects only to this backend's https
-callback; the client metadata does not change.
+`/oauth/login?handle=<h>&redirect_uri=<its callback>` with
+`Accept: application/json`, opens the `authUrl` it gets back in an
+`ASWebAuthenticationSession`, and the callback ends at its callback with
+`?session=<token>&did=<did>` (or `?error=<message>` for a denial, or a
+failure once the sign-in's state was read). The account's server still
+redirects only to this backend's https callback; the client metadata does
+not change. The app's callback is one of two kinds, each listed exactly:
 
-- A native redirect must be one of `NATIVE_REDIRECT_URIS` character for
-  character; `isAllowedFrontend` never matches an opaque origin (every
-  custom-scheme, `data:` or `file:` URL has the origin `"null"`), and a web
-  redirect must be http or https on `FRONTEND_URL`'s origin.
-- A native sign-in passes no other query param on to the account's server
-  and asks it for its consent page (`prompt=consent`): a session that ends at
-  a custom scheme goes to whichever app claims the scheme, so a sign-in
-  nobody started on the device must never be approved silently.
-- `/oauth/step-up` takes the same native redirect.
-- With `NATIVE_REDIRECT_URIS` unset, the web flow is exactly as before.
-  `npm run check` runs `scripts/check-native-auth.mjs`, which pins both.
+- **A claimed https address** (`NATIVE_HTTPS_REDIRECTS`, the one to use),
+  e.g. `https://<frontend-domain>/oauth/native`: the app holds that host as
+  an associated domain (`webcredentials`, its `apple-app-site-association`
+  served there) and its session intercepts the address
+  (`ASWebAuthenticationSession.Callback.https(host:path:)`). No other app
+  can claim it, so a session sent there reaches the app's own sheet, or the
+  person's own browser when someone else started the sign-in from a link
+  (on the frontend's domain the web app drops a `?session=` it didn't ask
+  for; on another, nothing at that path may read the query). The entry must
+  be https, canonical, on a public domain, with a path and no port, query
+  or fragment. Don't list that path for universal links (`applinks`).
+- **A private-use scheme** (`NATIVE_REDIRECT_URIS`, the fallback, off unless
+  set), e.g. `to.atpota.tracker://oauth/callback`. Any app on a device can
+  register a scheme, and the session goes to whichever app claims it, so a
+  sign-in an attacker started (a link to `/oauth/login` naming the victim's
+  handle) could end in the attacker's app. So a scheme sign-in asks the
+  account's server for its consent page (`prompt=consent`), and is refused
+  (`400 { code: 'NATIVE_CONSENT_UNSUPPORTED' }`, before anything is sent to
+  the server) when the server's metadata doesn't list `consent` in
+  `prompt_values_supported`; one that ignored the prompt would bring back
+  the silent approval a returning account gets. Even then the person may
+  approve a consent page they didn't start: don't set it in production
+  where the https kind works. The backend warns at start when it is set.
+
+Both kinds:
+
+- A native redirect must be one of the entries character for character;
+  `isAllowedFrontend` never matches an opaque origin (every custom-scheme,
+  `data:` or `file:` URL has the origin `"null"`), and a web redirect must be
+  http or https on `FRONTEND_URL`'s origin. An entry in the wrong list, or
+  not in canonical form, is ignored with a warning naming its list.
+- A native sign-in passes no other query param on to the account's server.
+- `/oauth/step-up` takes the same native redirects.
+- With both unset, the web flow is exactly as before. `npm run check` runs
+  `scripts/check-native-auth.mjs`, which pins both.
 
 ### Supporters
 
@@ -110,8 +135,9 @@ Stripe, the App Store and Patreon all end in one private table,
 `trackerapp_supporter_entitlements` (`../sql/027_supporters_apple.sql`):
 one row per subscription, written only through
 `trackerapp_apply_entitlement`, which never lets an older event overwrite a
-newer one. The public badge reads the `trackerapp_supporters` view, `did`
-and `status` alone. `lib/supporters.js` (the union rule and the merge, the
+newer one. The public badge reads the `trackerapp_supporters` view: the DIDs
+that support now (`did`, and `status` always `active`), nobody who stopped,
+was refunded or only bought in Sandbox. `lib/supporters.js` (the union rule and the merge, the
 SQL's JS twins), `lib/stripe.js`, `lib/appstore.js` (Apple's events, who owns
 a purchase, verification: Production first, then Sandbox), `lib/apple-roots.js`
 (Apple Root CA - G3, embedded) and `lib/appstore-db.js` (the account tokens

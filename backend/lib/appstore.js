@@ -84,6 +84,9 @@ function entitlementFromApple({ type = null, subtype = null, status = null, tx, 
   if (tx.inAppOwnershipType && tx.inAppOwnershipType !== 'PURCHASED') {
     return { ignore: tx.inAppOwnershipType === 'FAMILY_SHARED' ? 'family_shared' : 'not_purchased' };
   }
+  // Load-bearing: the library's verifyAndDecodeRenewalInfo checks Apple's
+  // signature but not the bundle id, so renewal info is trusted only for the
+  // transaction it names (whose bundle id the verifier did check).
   if (renewal && renewal.originalTransactionId !== tx.originalTransactionId) renewal = null;
 
   let state;

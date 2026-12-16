@@ -6,9 +6,9 @@ Scope of this file, at web `ddecb23`:
   D-28), each file read in full: `src/utils/fieldPrivacy.js`,
   `src/utils/rowLocks.js`, `src/hooks/usePrivateInputLocks.js` (sections
   1.1 to 1.3, 2.1 to 2.3, 3.2 to 3.4, 5.1 to 5.3).
-- Areas (P8.4, D-27): `src/utils/areas.js`, `src/constants/areaTemplates.js`
-  (sections 1.4 to 1.5, 2.4 to 2.5, 3.5 to 3.6, 5.4 to 5.5, written in their
-  own pass).
+- Areas (P8.4, D-27; the templates of P8.7), each file read in full:
+  `src/utils/areas.js`, `src/constants/areaTemplates.js` (sections 0.2, 1.4
+  to 1.5, 2.4 to 2.5, 3.5 to 3.6, 5.4 to 5.5, written in a second pass).
 - Read for context, ported by other specs: in `src/state/trackerStore.js`,
   `privatePartSpace`, `partsUnreachable`, `getPartsState`, `goalHeld` and
   `routeWriteState` (02); the lexicons `to.atpota.tracker.entryPart`,
@@ -16,12 +16,23 @@ Scope of this file, at web `ddecb23`:
   `#routeSettings` (01); `docs/SPACES.md` "Private fields";
   `docs/design/decisions.md` D-26. Cited, not read in full: the store's
   `unsavedPrivateWords`, row writers, `enqueueBatch`, `drainOrder` and
-  `partDecision` (02).
+  `partDecision` (02). For areas: the store's area selectors and writers
+  (`getAreaPartsState`, `folderPartOf`, `areaGateFor`, `areaMembersOf`,
+  `areasContaining`, `createFolder`, `createArea`, `seedArea`, `writeArea`,
+  `setAreaMembers`, read at `HEAD`; `deleteFolder`, `restoreArea`,
+  `dropFromAreas` and the load's sweep cited, all 02's);
+  `lexicons/to.atpota.tracker.folderPart.json` (01); `docs/SPACES.md`
+  "Areas"; D-27; first run's `areaWrites` (05) and `FirstRun.jsx` (11).
 - Benches: `scripts/check-private-fields.mjs` (28 groups, 2938 checks), the
   `rowLocks` and workout-lock groups of `scripts/check-checkin-flow.mjs`, and
   the part groups of `scripts/check-spaces.mjs` (the space declarations, the
   bundle's part reads, and the store's split writes; the store groups are
-  02's suites, quoted in 5.3.2 as cross-checks).
+  02's suites, quoted in 5.3.2 as cross-checks). For areas:
+  `scripts/check-areas.mjs` (18 groups, 322 checks), the twelve area groups
+  of `check-spaces.mjs` (02's suites, quoted in 5.4.13), and the area checks
+  of `check-welcome.mjs` (first run's areas and line), `check-trackers.mjs`
+  (`areaPrivateWords`) and `check-workouts.mjs` (the Running and Cycling
+  templates).
 
 Target: `ios/Packages/TrackerKit`. **Everything in sections 1 to 3 belongs in
 TrackerKit** and builds on Linux (Foundation only). The one hook becomes a
@@ -44,9 +55,22 @@ and its `*Ref` aliases, `JoinedPart` and `RepoRecord.part`, `FieldDef` with
 `privatePartSpace`, `partsAt`, `partsState`). Other specs cite this one as
 "08 `fieldPrivacy.splitRow`" and so on.
 
+The areas sections add: 01 (`FolderPartValue` and `RepoRecord.folderPart`,
+`FolderRef`, `ChallengeRef`, `FolderPartRef`, `TrackerCollection.folder`,
+`.folderPart` and `.challenge`, `SpaceURI.isSpace`, `parse`, `spaceOf`,
+`rkeyOf`, `buildRecord`, `TrackerRef.substrate`, `jsTruthy`), 04
+(`JSFormat.namesWords`), 05 (`TrackerList.isSpaceDescriptor`,
+`TrackerList.matchesQuery`, `FolderMembers.isChallengeUri`,
+`OnboardingPresets.personas`, `.essentials`, `.preset(_:)`,
+`OnboardingPreset`, `Drafts.presetFields`), 06 (`Permalinks.splitAtUri`,
+`Permalinks.recordPath(forUri:)`, `JSText.collapseWS`) and 07
+(`UnitSystem`). Other specs cite them as "08 `areas.splitMembers`" and
+"08 `areaTemplates.getAreaTemplate`".
+
 Every expected value quoted in section 5 was produced by running the JS under
 `TZ=Europe/London` with Node 22 (default locale `en-US`); nothing here reads
-the clock, the zone or the locale except `partFor`'s `now`, which the caller
+the clock, the zone or the locale except `partFor`'s and `folderPartFor`'s
+`now` and `templateSeedItems`' `now` and units system, which the caller
 passes.
 
 ---
@@ -132,6 +156,76 @@ passes.
     same object" when nothing changes, and its callers memo on identity.
     Swift returns an equal value; tests assert `==`; a caller that must know
     whether anything changed compares (C-new-08-4).
+
+### 0.2 Areas and their parts (`areas.js`, `areaTemplates.js`)
+
+16. **An area is a public folder in your own repo, never a group's
+    descriptor.** `isAreaFolder`: a `…folder` record whose URI is a public
+    one (`at://did/to.atpota.tracker.folder/rkey`, no space form), whose
+    `space` is empty, and (when a DID is given) whose DID is that one. A
+    folder with `space` or a space-form `uri` is a group's descriptor
+    (05 `TrackerList.isSpaceDescriptor`): never listed, opened, offered or
+    given a page (`areaPath` is nil for it). The UI says Area; the record,
+    the collection and every code name keep `folder`.
+17. **The folder never names its part (the leak rule).** An area holding
+    trackers from the owner's personal space keeps its WHOLE ordered member
+    list in a `to.atpota.tracker.folderPart` in that space (skey `self`),
+    with the folder's rkey, `{ $type, folder, members, createdAt,
+    updatedAt }`. The part names the folder. The public folder lists only
+    the public members (`splitMembers`); a URI in any space is never in it.
+18. **The join: the part's order wins.** `joinedOrder`: the part's members
+    first, in its order, where a PUBLIC URI counts only while the folder
+    still lists it (a public member removed on a device that couldn't read
+    the part stays removed) and a personal-space URI counts while it is
+    listed at all; then the folder's other members in the folder's order.
+    A URI in any other space (a group's, someone else's personal space) is
+    never a member. With no part, or a part for another folder, the folder's
+    own order. A legacy folder (from before the leak rule) listing a
+    personal-space URI is read as if its part listed it.
+19. **Unavailable is not missing (architecture rule 9).** `areaMembers`
+    draws what is held; a personal-space tracker not held while the
+    personal space hasn't been read whole (`privateRead` false) keeps its
+    slot in `order` and goes in `unavailable`, never in `missing`; once
+    read whole it is `missing` like any tracker that's gone. A public
+    challenge keeps its slot whether held or not (the store holds only your own; one
+    you joined is read on its own), drawn with `record` nil.
+20. **An edit's order is cut by where the part can go.** `splitMembers`
+    with a part space (the account's personal space): the folder gets the
+    public subsequence; the part gets the whole order when any member is
+    private (`put`), else the part held is deleted (`delete`); a URI in any
+    other space is `dropped`. With no part space only the folder is written
+    and the part is kept (`keep`); every space URI is dropped from the
+    write. It never answers `PartAction.noPart`.
+21. **The gate on writing a part.** `areaPartGate`: `unavailable` with no
+    part space (spaces don't work here, or the personal space isn't made);
+    otherwise `ready` once a part is held for the folder or the parts were
+    read whole this session, else `loading`. No part write until `ready`,
+    except a new area's, put with its folder (02's).
+22. **No part without a private member.** `folderPartFor` returns nil when
+    the order holds no personal-space URI of the folder's owner; it keeps
+    the prior part's `createdAt` and stamps `updatedAt` = `now` every time.
+23. **The sweep runs only after a whole load** (`partsOfGoneFolders`, a
+    part whose folder is gone); 02 keeps a part whose folder's delete is
+    queued, or that this session's Undo may need (`_areasDeletedHere`).
+24. **What Add offers and who may join.** `canJoinArea`: any tracker
+    outside a space; a tracker in a space only when that space is the
+    account's personal space and a part can be written there. A group
+    space's tracker never joins. `areaCandidates` lists live trackers then
+    your public challenges, never a member already in the order.
+25. **The words are quoted verbatim in 2.4.1 and 2.4.7 to 2.4.10** (curly
+    U+2019).
+    None says encrypted. The lock line (`privateMembersLine`) is drawn with
+    `SPACE_COPY.notEncrypted` beside it, which is the screen's job (12).
+26. **Templates: one per persona, in the personas' order, then Running and
+    Cycling.** Each persona template keeps its persona's presets in order
+    (the area's member order); Essentials makes none. First run makes an
+    area only from a persona template two of whose OWN (non-`gen-`) presets
+    were kept, so it never makes Running or Cycling.
+27. **08 rules, 02 routes, 05 writes first run's.** Everything here is pure.
+    The members write (`setAreaMembers`), area creation (`createFolder`,
+    `createArea`, `seedArea`), delete and Undo, the sweep, the outbox's part
+    ordering and the gate's inputs (`getAreaPartsState`) are 02's; first
+    run's `areaWrites` is 05's; the screens are 11's and 12's.
 
 ---
 
@@ -273,6 +367,87 @@ Store reads (02): `privatePartSpace()`, `usePartsState()` (`getPartsState()`
 `useSpaces()` (re-render on the space state). Callers: 11 (`LogSheet`,
 `WorkoutForm`), 12 (`TrackerBody`, `TrackerListRow`, `History`,
 `settings/MoreSection`, `boards/WidgetTile`, `useTrackerSettingsPreview`).
+
+### 1.4 `areas.js` (an area's members, its part, its words, templates and first run)
+
+Constants (verbatim in 2.4.1): `AREA_WORDS`, `AREA_PRIVATE_WORDS`.
+
+| Export | Signature | Purpose |
+|---|---|---|
+| `isAreaFolder` | `(folder, { did=null }) → bool` | a public folder (of `did`'s, when given), never a descriptor (fact 16) |
+| `areaFolders` | `(folders, { did=null }) → folders` | the folders that are areas, order kept |
+| `areaPath` | `(folder \| uri) → path \| null` | an area's page (its permalink); nil for anything but a public folder |
+| `isFolderPartRow` | `(part, { did=null }) → bool` | a well-formed part: in its folder owner's personal space, naming that folder, with its rkey |
+| `folderPartOf` | `(parts, folder \| uri) → part \| null` | the well-formed part a list holds for a folder |
+| `folderPartUri` | `(partSpace, folder \| uri) → uri \| null` | a part's own URI in the personal space |
+| `joinedOrder` | `(folder, part=null) → uri[]` | the area's order (fact 18) |
+| `areaMembers` | `(folder, part=null, { trackers=[], challenges=[], privateRead=false }) → { members, order, missing, unavailable, partUnavailable, hasPart }` | the join, each member drawn or set aside (fact 19) |
+| `areasWith` | `(uri, folders, parts=[]) → folders` | the areas whose joined order holds `uri` |
+| `canJoinArea` | `(tracker, { partSpace=null }) → bool` | may a tracker be a member (fact 24) |
+| `areaCandidates` | `(order, { trackers=[], challenges=[], partSpace=null, query='' }) → [{ uri, kind, record, private }]` | what Add offers |
+| `splitMembers` | `(order, { partSpace=null }) → { folderMembers, partMembers, part, dropped }` | an edit's order cut in two (fact 20); `part` ∈ put, delete, keep |
+| `areaPartGate` | `({ partSpace=null, held=false, read=false }) → 'ready' \| 'loading' \| 'unavailable'` | may a part be written now (fact 21) |
+| `folderPartFor` | `(folder \| uri, members, { now=new Date(), prior=null }) → record \| null` | the part record for an order (fact 22) |
+| `partsOfGoneFolders` | `(parts, folders, { did=null }) → parts` | the parts whose folder is gone (the whole load's sweep) |
+| `areaReading` | `(model) → string` | the head's count, `5 trackers and 1 challenge` |
+| `areaPrivateWords` | `(count, reason='unavailable') → string` | `1 private tracker isn’t available here.` and its kin |
+| `privateMembersLine` | `(names, { description=false }) → string` | the lock line under the members |
+| `privateUnsavedWords` | `(names, reason='unavailable') → string` | a private member refused, in words |
+| `existingForPreset` | `(preset, trackers) → tracker \| null` | the live public tracker of the preset's kind and name |
+| `templateDraft` | `(template \| id, { trackers=[] }) → rows` | a template's checklist |
+| `templateSeedItems` | `(draft, { now=new Date(), system }) → [{ id, substrate, fields }]` | the checked new trackers to make (02's `seedOnboarding` items) |
+| `templateFolderMembers` | `(draft, created={}) → uri[]` | the made area's order, the template's |
+| `presetIdOfIdea` | `(idea \| id) → presetId \| null` | the catalogue preset a first-run idea stands for |
+| `firstRunAreas` | `(kept) → [{ templateId, name, presetIds, ideaIds }]` | the areas first run makes (fact 26) |
+| `firstRunAreasLine` | `(areas, { kept=null }) → string` | first run's one line about them |
+
+Private but load-bearing: `isObj`, `hasText` (a string with a
+non-whitespace character), `uriOf` (a string, or an object's `uri`), `norm`
+(trim, lower-case, collapse whitespace runs to one space), `live` (not
+archived), `inSpace` (`space` set or a space-form `uri`), `NUMBER_WORDS`
+and `numberWord`, `cap`, `plural`, `listWords`, `dedupe`, `isoOf`,
+`publicFolder` (the split of a public folder URI, else null), `ownerOf`,
+`inPersonalOf(uri, did)`, `templateOf`, `IDEA_PRESETS`, `isShared` (a
+`gen-` preset).
+
+Out-of-scope deps: `trackerService.TRACKER_COLLECTIONS` (`folder`,
+`folderPart`), `spaceUri.buildSpaceRecordUri`, `isSpaceUri`,
+`parseSpaceUri`, `rkeyOfUri`, `spaceOfUri`, `kinds.substrateOf` (01);
+`format.namesWords` (04); `trackers.isSpaceDescriptor`,
+`trackers.matchesQuery`, `folders.isChallengeUri`,
+`trackerDraft.presetFields`, `onboardingPresets.getPreset` (05);
+`permalinks.recordPathForUri`, `permalinks.splitAtUri` (06);
+`fieldPrivacy.isPersonalSpaceUri` (this file, 1.1); `areaTemplates`
+(1.5).
+
+Who calls it at `ddecb23`:
+
+| Owner spec | JS caller | Names |
+|---|---|---|
+| 02 | `state/trackerStore.js` | `areaMembers`, `areaPartGate`, `areasWith`, `canJoinArea`, `folderPartFor`, `folderPartOf`, `folderPartUri`, `isAreaFolder`, `joinedOrder`, `partsOfGoneFolders`, `privateUnsavedWords`, `splitMembers`, `templateFolderMembers`, `templateSeedItems` |
+| 05 | `utils/boardGroups.js`; `firstRun.js`; `trackerForm.js` | `AREA_WORDS`, `areaMembers`, `areaPrivateWords`, `folderPartOf`, `isAreaFolder`; `areaFolders`, `canJoinArea`; `areaFolders`, `canJoinArea` |
+| 11 | `app/nav.js`; `screens/onboarding/FirstRun.jsx` | `areaPath`; `firstRunAreas`, `firstRunAreasLine` |
+| 12 | `hooks/useArea.js`; `useCreateTracker.js`; `useTrackerSettings.js`; `screens/area/Area.jsx`; `trackers/FolderTools.jsx`; `trackers/NewArea.jsx`; `trackers/Trackers.jsx` | `AREA_WORDS`, `areaCandidates`, `areaMembers`, `isAreaFolder`, `joinedOrder`; `canJoinArea`; `areasWith`, `canJoinArea`; `AREA_WORDS`, `areaPrivateWords`, `areaReading`, `isAreaFolder`, `privateMembersLine`; `AREA_WORDS`; `AREA_WORDS`, `areaFolders`, `templateDraft` (and `AREA_TEMPLATES`, `getAreaTemplate`); `areaPath` |
+
+`utils/trackers.js` names areas in a comment only. Exported but read at
+`ddecb23` only by the bench: `AREA_PRIVATE_WORDS` (its words are the ones
+`areaPrivateWords` and the store's refusals print). Read only inside the
+file: `existingForPreset` (by `templateDraft`), `presetIdOfIdea` (by
+`firstRunAreas`), `isFolderPartRow` (by every part reader). Port them all:
+the bench asserts them.
+
+### 1.5 `areaTemplates.js` (the templates)
+
+| Export | Signature | Purpose |
+|---|---|---|
+| `AREA_TEMPLATES` | `[{ id, name, blurb, presetIds, persona }]`, frozen | 15 persona templates in the personas' order, then the 2 of `EXTRA` (2.5) |
+| `getAreaTemplate` | `(id) → template \| null` | a template by id (exact match) |
+
+Private: `AREAS` (each persona id's area `name` and `blurb`), `EXTRA` (the
+templates from no persona, P8.7), `freeze`. Out-of-scope dep:
+`onboardingPresets.PERSONAS` (05). Callers: 08 (`areas.js`), 12
+(`trackers/NewArea.jsx`), and the benches (`check-areas`,
+`check-workouts`).
 
 ---
 
@@ -760,6 +935,383 @@ until either changes.
 `private` when the part space is known; else `unavailable` when unreachable,
 `loading` otherwise.
 
+### 2.4 `areas.js`
+
+#### 2.4.1 The words (verbatim)
+
+`AREA_WORDS` (each a string; the comment is where it lands):
+
+| Key | Words | Where |
+|---|---|---|
+| `one` | `Area` | a heading, a legend's single, a name's fallback |
+| `many` | `Areas` | a legend, a section, the XP line's title |
+| `an` | `an area` | in a sentence ("Put it in an area") |
+| `noun` | `area` | "the Training area" |
+| `nouns` | `areas` | "two areas" |
+| `none` | `In no area` | the trackers no area holds, on Trackers grouped by area |
+| `newArea` | `New area` | the button that makes one |
+
+`AREA_PRIVATE_WORDS`: `unavailable` → `Its private trackers aren’t available here.`;
+`loading` → `Its private trackers haven’t loaded yet.`
+
+The counted and named forms are in 2.4.8. Every apostrophe is U+2019.
+
+#### 2.4.2 Which folders are areas
+
+- `uriOf(x)`: `x` when a string, else `x?.uri`. Every "folder or uri"
+  parameter goes through it.
+- `publicFolder(uri)`: not `hasText`, or a space URI (01
+  `SpaceURI.isSpace`) → null; `p = splitAtUri(uri)` (06: exactly
+  `at://<did>/<collection>/<rkey>`, three segments); `p && !p.space &&
+  p.collection === 'to.atpota.tracker.folder'` → `p` (`{ did, collection,
+  rkey }`), else null. `ownerOf(folder) = publicFolder(uriOf(folder))?.did ||
+  null`.
+- `isAreaFolder(folder, { did })`: not an object, or
+  `isSpaceDescriptor(folder)` (05: `!!folder.space ||
+  isSpaceUri(folder.uri)`; `space: ""` is falsy, so it doesn't count) →
+  false; `p = publicFolder(folder.uri)`; no `p` → false; `!did || p.did ===
+  did`. A folder with no `value` is still an area; a tracker record is not
+  (wrong collection).
+- `areaFolders(folders, { did })` = `(folders || []).filter(f =>
+  isAreaFolder(f, { did }))`, order kept. Without a DID someone else's
+  public folder passes too (the store passes its own folders only).
+- `areaPath(folder)`: `uri = uriOf(folder)`; `!publicFolder(uri)` → null;
+  an object that `isSpaceDescriptor` → null; else 06
+  `recordPathForUri(uri)` = `/profile/<did>/to.atpota.tracker.folder/<rkey>`.
+  It does not check the owner: someone else's folder has a path too (the
+  route opens their profile: 11 and 12).
+
+#### 2.4.3 The part
+
+- `inPersonalOf(uri, did)` = `!!did && isSpaceUri(uri) &&
+  isPersonalSpaceUri(spaceOfUri(uri), did)` (1.1's `isPersonalSpaceUri`).
+- `isFolderPartRow(part, { did })`, in order, each failing step false:
+  1. `v = part?.value` is an object and `Array.isArray(v.members)`;
+  2. `f = publicFolder(v.folder)` exists, and `!did || f.did === did`;
+  3. `rkey = part.rkey || rkeyOfUri(part.uri)` has text and equals `f.rkey`;
+  4. `own = parseSpaceUri(part.uri)`; a `part.uri` that is set but not a
+     space URI fails;
+  5. `own?.collection`, when set, is `to.atpota.tracker.folderPart`;
+  6. `own?.did`, when set, is `f.did` (a part of the folder's owner);
+  7. `isPersonalSpaceUri(part.space || own?.spaceUri, f.did)`: the part
+     lives in the folder owner's personal space.
+
+  So a part in a group space, in someone else's personal space, under
+  another rkey, in the public repo, of another collection, naming a
+  descriptor, or whose `members` is not an array, is never a part. A row
+  with no `uri` but `rkey` and `space` passes; one whose `uri` is the bare
+  personal space URI and whose `rkey` matches passes too (step 4 parses it,
+  `own.collection` and `own.did` are null).
+- `folderPartOf(parts, folder)`: `uri = uriOf(folder)`; not a public folder
+  URI → null; else the FIRST of `parts || []` whose `value.folder === uri`
+  and that `isFolderPartRow` (no DID: step 2 checks only the folder), or
+  null. A malformed part ahead of a good one is skipped.
+- `folderPartUri(partSpace, folder)`: `f = publicFolder(uriOf(folder))`;
+  none, or `!isPersonalSpaceUri(partSpace, f.did)` → null; else
+  `buildSpaceRecordUri(spaceOfUri(partSpace) || partSpace, f.did,
+  'to.atpota.tracker.folderPart', f.rkey)`. A record URI inside the
+  personal space works as `partSpace` (its space is taken).
+- `folderPartFor(folder, members, { now = new Date(), prior = null })`:
+  1. `uri = uriOf(folder)`; `did = publicFolder(uri)?.did`; none → null;
+  2. `list = dedupe(members).filter(u => !isSpaceUri(u) ||
+     inPersonalOf(u, did))` (public URIs and the owner's personal-space
+     ones, first occurrence kept);
+  3. no space URI left in `list` → null (fact 22);
+  4. `at = isoOf(now)` (`toISOString()`; `now` a Date or anything `new
+     Date()` takes);
+  5. `{ $type: 'to.atpota.tracker.folderPart', folder: uri, members: list,
+     createdAt: hasText(prior?.createdAt) ? prior.createdAt : at, updatedAt:
+     at }`, keys in that order. `prior.createdAt` is kept as given (not
+     parsed: `"yesterday"` stays).
+
+#### 2.4.4 The join
+
+- `dedupe(list)`: for each item of `list || []`, `u = uriOf(item)`; skip it
+  unless `hasText(u)`; first occurrence kept. Items may be URIs or objects
+  with a `uri`; `null`, `""` and `"  "` drop.
+- `joinedOrder(folder, part = null)`:
+  1. `did = ownerOf(folder)`; `listed = dedupe(folder?.value?.members)`;
+     `inFolder = new Set(listed)`;
+  2. `ok(u) = !isSpaceUri(u) || inPersonalOf(u, did)`;
+  3. `p = part` only when `isFolderPartRow(part)` and `part.value.folder ===
+     uriOf(folder)`, else null (another folder's part is ignored);
+  4. with `p`: for `u` of `dedupe(p.value.members)`, add it when
+     `isSpaceUri(u) ? inPersonalOf(u, did) : inFolder.has(u)`;
+  5. then for `u` of `listed`, add it when `ok(u)`;
+  6. "add" skips a URI already added. Returns the list.
+
+  Folder `[run, water, CH, plan]` with part `[pulse, water, run, CH]` →
+  `[pulse, water, run, CH, plan]`. The folder passed as a bare URI has no
+  members, so a part's public URIs all drop. A JS gotcha: `members` given
+  as a string is iterated character by character (`"x"` → `["x"]`); the
+  Swift port reads a non-array as none (C-new-08-6).
+- `areaMembers(folder, part = null, { trackers = [], challenges = [],
+  privateRead = false })`:
+  1. `byUri = new Map(trackers with a text uri → [uri, t])`, so of a
+     repeated URI the LAST wins (no store list repeats one; Swift builds
+     the dictionary with `uniquingKeysWith: { _, last in last }`); `chals`
+     the same for challenges;
+  2. `hasPart = !!(part && isFolderPartRow(part) && part.value.folder ===
+     uriOf(folder))`;
+  3. for `uri` of `joinedOrder(folder, hasPart ? part : null)`, with `priv =
+     inPersonalOf(uri, did)`:
+     - `isChallengeUri(uri) && !priv` → member `{ uri, kind: 'challenge',
+       record: chals.get(uri) || null, private: false }`, and `order` takes
+       it;
+     - else a held tracker `t` → `{ uri, kind: substrateOf(t) === 'project'
+       ? 'project' : 'tracker', record: t, private: priv }`, `order` takes
+       it;
+     - else `priv && !privateRead` → `unavailable` and `order` take it;
+     - else `missing` takes it (not in `order`).
+  4. returns `{ members, order, missing, unavailable, partUnavailable:
+     unavailable.length > 0, hasPart }`.
+
+  Archived trackers are members (the screen folds them). A personal-space
+  challenge goes through the tracker branch (not held → `unavailable` or
+  `missing`). A legacy folder listing a held personal tracker draws it
+  `private: true` with `hasPart` false.
+- `areasWith(uri, folders, parts = [])`: not `hasText(uri)` → `[]`; else
+  `areaFolders(folders)` (no DID) filtered to those whose
+  `joinedOrder(f, folderPartOf(parts, f))` includes `uri`. A
+  personal-space tracker is found only through a part.
+
+#### 2.4.5 Adding
+
+- `canJoinArea(tracker, { partSpace = null })`: no text `uri` → false; not
+  `inSpace(tracker)` → true; `space = tracker.space || spaceOfUri(tracker.uri)`;
+  true only when `partSpace` is set, `isPersonalSpaceUri(partSpace)` (any
+  account's: the store passes its own) and `space === (spaceOfUri(partSpace)
+  || partSpace)`. A bare `{ uri }` works.
+- `areaCandidates(order, { trackers = [], challenges = [], partSpace =
+  null, query = '' })`: `inArea = new Set(dedupe(order))`;
+  1. each tracker `t`, skipped unless `live(t)` (no truthy
+     `value.archivedAt`), not in `inArea`, `canJoinArea(t, { partSpace })`
+     and 05 `matchesQuery(t, query)` (every word of the query in the name
+     and description, case aside), and skipped when its URI was already
+     added: `{ uri, kind: 'project' | 'tracker', record: t, private:
+     inSpace(t) }`;
+  2. then each challenge `c` with a text `uri`, not a space URI,
+     `isChallengeUri`, not in `inArea`, matching the query (its name and
+     description), not already added: `{ uri, kind: 'challenge', record: c,
+     private: false }`.
+
+  Trackers first in the caller's order, then challenges; the record is the
+  caller's object.
+
+#### 2.4.6 Writing
+
+- `splitMembers(order, { partSpace = null })`:
+  1. `list = dedupe(order)`;
+  2. `space = partSpace && isPersonalSpaceUri(partSpace) ?
+     (spaceOfUri(partSpace) || partSpace) : null`;
+  3. `folderMembers = list.filter(u => !isSpaceUri(u))`;
+  4. `kept = space ? list.filter(u => !isSpaceUri(u) || spaceOfUri(u) ===
+     space) : folderMembers`; `dropped = list` minus `kept`, in order;
+  5. no `space` → `{ folderMembers, partMembers: null, part: 'keep',
+     dropped }`;
+  6. else `anyPrivate = kept.length > folderMembers.length` →
+     `{ folderMembers, partMembers: anyPrivate ? kept : null, part:
+     anyPrivate ? 'put' : 'delete', dropped }`.
+
+  Step 4 compares spaces, not DIDs: a record URI of someone else in THIS
+  personal space would be kept (no caller hands one over). Another
+  personal space's URIs drop, a group's drop. A bare space URI in the order
+  counts as private (`spaceOfUri` of it is itself); no caller hands one
+  over.
+- `areaPartGate({ partSpace = null, held = false, read = false })`: no
+  `partSpace`, or not a personal space URI → `unavailable`; `held || read`
+  → `ready`; else `loading`. It does not check the DID (02 passes
+  `privatePartSpace()`, always the account's own).
+- `partsOfGoneFolders(parts, folders, { did = null })`: `have = new
+  Set(folders' text uris)`; `(parts || []).filter(p => isFolderPartRow(p,
+  { did }) && !have.has(p.value.folder))`. A malformed part is never swept
+  (it is no part).
+
+The store's use, cited for 02 (not this file's to port):
+`areaGateFor(folder)` = `areaPartGate({ partSpace: privatePartSpace(),
+held: !!folderPartOf(folder), read: folderPartsAt != null })`;
+`areaMembersOf(folder, { challenges })` = `areaMembers(current folder,
+folderPartOf, { trackers, challenges ?? the store's, privateRead })`;
+`areasContaining(uri)` = `areasWith(uri, folders, folderParts)`;
+`writeArea` (under `setAreaMembers`, `updateFolder`, `toggleFolderMember`,
+`dropFromAreas`) refuses a stranded legacy personal member while the gate
+isn't `ready` (`privateUnsavedWords(names, gate)`, `{ ok: false, refused }`),
+leaves out (and says) a personal member added while not `ready`, writes the
+folder with `splitMembers(...).folderMembers` when they or the details
+changed, puts `folderPartFor(cur, partMembers, { prior })` when `put` and
+`ready`, deletes a held part on `delete`, and on `keep` updates only the
+copy this device holds. `createFolder` and `createArea` filter members with
+`canJoinArea` and put a new area's part with its folder; `seedArea` runs
+`templateSeedItems` then `createArea` with `templateFolderMembers`; a whole
+load sweeps `partsOfGoneFolders` less the parts named in
+`_areasDeletedHere`.
+
+#### 2.4.7 The head's reading
+
+`areaReading(model)`: `trackers` = members whose `kind` is `tracker` or
+`project`; `challenges` = members of kind `challenge`; `parts` =
+`plural(trackers, 'tracker')` when non-zero and `plural(challenges,
+'challenge')` when non-zero, joined with ` and `; non-empty → that string;
+else `(model?.unavailable || []).length ? '' : 'No trackers yet'`.
+`plural(n, one)` = `` `${n} ${n === 1 ? one : one + 's'}` ``. A member of
+any other kind counts for nothing. An area whose only members are
+unavailable reads `''` (the private words say the rest).
+
+#### 2.4.8 The counted and named words
+
+- `areaPrivateWords(count, reason = 'unavailable')`: `n = max(0,
+  floor(Number(count) || 0))`; `n === 0` → `''`; `what = plural(n,
+  'private tracker')`; `reason === 'loading'` → `` `${what} ${n === 1 ?
+  'hasn’t' : 'haven’t'} loaded yet.` ``; any other reason →
+  `` `${what} ${n === 1 ? 'isn’t' : 'aren’t'} available here.` ``.
+- `privateMembersLine(names, { description = false })`: `list = (names ||
+  []).map(n => String(n || '').trim()).filter(Boolean)`; empty → `''`;
+  `` `${namesWords(list)} ${list.length === 1 ? 'is' : 'are'} kept in your
+  private space. The area’s ${description ? 'name and description are' :
+  'name is'} in the public record.` `` (04 `namesWords`: `A`, `A and B`,
+  `A, B and C`, `A, B, C and 2 more`). The screen draws
+  `SPACE_COPY.notEncrypted` beside it (12).
+- `privateUnsavedWords(names, reason = 'unavailable')`: `list` as above;
+  `one = list.length <= 1`; `who = list.length ? namesWords(list) : 'A
+  private tracker'`; `why = reason === 'loading' ? 'hasn’t loaded yet' :
+  'isn’t available here'`; `` `${who} ${one ? 'wasn’t' : 'weren’t'} saved in
+  the area: ${one ? 'it’s' : 'they’re'} kept in your private space, which
+  ${why}.` `` (`why` is "the private space", always singular).
+
+#### 2.4.9 Templates
+
+- `templateOf(t)`: a string → `getAreaTemplate(t)`; an object → itself;
+  else null.
+- `existingForPreset(preset, trackers)`: `name = norm(preset?.name)`,
+  `substrate = preset?.substrate || null`; either missing → null; else the
+  first tracker that is `live`, not `inSpace`, of that `substrateOf` and
+  whose `norm(value.name) === name`, or null. `norm` = `String(s ||
+  '').trim().toLowerCase().replace(/\s+/g, ' ')`, so case and spacing
+  aside. An archived or space tracker never matches; a list "Harvest 500
+  kg" never matches the number preset of that name.
+- `templateDraft(template, { trackers = [] })`: for `presetId` of
+  `templateOf(template)?.presetIds || []`, skipping an unknown preset
+  (05 `getPreset` null) and a repeated id: `existing =
+  existingForPreset(preset, trackers)`; the row `{ presetId, name:
+  preset.name, substrate: preset.substrate, existing, checked: true,
+  description: existing ? `You have ${have}: it joins the area.` : null }`
+  where `have = String(existing.value?.name || '').trim() || preset.name`
+  (your own name for it, as typed: `You have water: it joins the area.`).
+  The `|| preset.name` fallback is unreachable (a tracker with a blank name
+  never matches). Rows in the template's order; every row starts checked.
+- `templateSeedItems(draft, { now = new Date(), system })`: for each row of
+  `draft || []` that is `checked`, has no `existing` and whose `presetId`
+  wasn't seen: `preset = getPreset(presetId)`; `fields = preset ?
+  presetFields(preset, system ? { now, system } : { now }) : null` (05: the
+  fields New tracker and first run write, in the viewer's units system);
+  push `{ id: presetId, substrate: preset.substrate, fields }` when
+  `fields`. An unchecked row, a row you already have, an unknown preset are
+  left out.
+- `templateFolderMembers(draft, created = {})`: `made(id)` reads `created`
+  as a `Map` (`get`) or a plain object (`[id]`); for each checked row, `uri
+  = row.existing?.uri || made(row.presetId)`; push it when it has text and
+  isn't already in. The made area's order is the template's, a tracker you
+  had in its preset's place; a row with nothing made is left out.
+
+#### 2.4.10 First run
+
+- `IDEA_PRESETS` (first run's chips that stand for a catalogue preset):
+  `idea:water` → `gen-water`, `idea:sleep` → `gen-sleep`, `idea:mood` →
+  `gen-mood`, `idea:meditation` → `gen-meditate`, `idea:steps` →
+  `gen-steps`, `idea:coffee` → `coffee-cups`. Every other chip
+  (`idea:running`, `idea:reading`, …) stands for none.
+- `presetIdOfIdea(idea)`: `id` = the string, or `idea?.id`; no text → null;
+  `IDEA_PRESETS[id]` when listed; `preset:<pid>` → `pid` when
+  `getPreset(pid)`, else null; anything else (`custom:…`, a bare preset id)
+  → null.
+- `firstRunAreas(kept)`:
+  1. `byPreset`: for each kept idea (strings or `{ id }`), `pid =
+     presetIdOfIdea(idea)`; the FIRST idea per preset id wins;
+  2. for `t` of `AREA_TEMPLATES`: skip one with no `persona` (Running,
+     Cycling); `own = t.presetIds.filter(p => !isShared(p) &&
+     byPreset.has(p))` (`isShared` = starts with `gen-`); `own.length < 2`
+     → skip;
+  3. `presetIds = t.presetIds.filter(p => byPreset.has(p))` (shared ones
+     join, template order); push `{ templateId: t.id, name: t.name,
+     presetIds, ideaIds: presetIds.map(p => byPreset.get(p)) }`.
+
+  A kept shared preset (Sleep) joins every area whose template lists it,
+  but never counts toward the two; Essentials alone make no area; one idea
+  twice is one.
+- `firstRunAreasLine(areas, { kept = null })`:
+  1. `list = (areas || []).filter(a => hasText(a?.name))`; empty → `''`;
+  2. `inAreas` = the number of distinct ids over `a.ideaIds || a.presetIds
+     || []` of every listed area;
+  3. `total` = kept as an array → the number of distinct ids (a string, or
+     an object's `id`); else `Number(kept) || 0`;
+  4. `who = total > inAreas && inAreas > 0 ?
+     `${cap(numberWord(inAreas))} of them` : 'They'`;
+  5. `` `${who} go in ${numberWord(n)} ${n === 1 ? 'area' : 'areas'}:
+     ${listWords(names)}.` `` with `n = list.length` and `names` the trimmed
+     names.
+
+  `numberWord(n)` = `['no', 'one', 'two', …, 'ten'][n] || String(n)` (so
+  11 and up are digits, and `cap` of a digit is the digit); `listWords` =
+  `a`, `a and b`, `a, b and c` (never truncated, unlike `namesWords`).
+
+### 2.5 `areaTemplates.js` (verbatim)
+
+`AREA_TEMPLATES` is built, not listed: `PERSONAS.filter(p =>
+AREAS[p.id]).map(p => ({ id: p.id, name: AREAS[p.id].name, blurb:
+AREAS[p.id].blurb, presetIds: p.presetIds, persona: p.id }))`, then
+`EXTRA.map(t => ({ ...t, persona: null }))`, every object and every
+`presetIds` frozen. The 17 rows at `ddecb23` (`presetIds` in order; the
+preset names are 05's catalogue, quoted so a test can name them):
+
+| # | `id` | `name` | `blurb` | `persona` | `presetIds` |
+|---|---|---|---|---|---|
+| 1 | `athlete` | `Training` | `Workouts, runs and recovery` | `athlete` | `athlete-workout`, `athlete-timer`, `athlete-run`, `athlete-strength`, `athlete-rhr`, `gen-sleep`, `athlete-race` |
+| 2 | `writer` | `Writing` | `Daily words and drafts` | `writer` | `writer-daily`, `writer-log`, `writer-wpd`, `writer-words`, `writer-draft` |
+| 3 | `artist` | `Art` | `Practice and finished work` | `artist` | `artist-sketch`, `artist-hours`, `artist-sketchbook`, `artist-series`, `gen-mood` |
+| 4 | `engineer` | `Engineering` | `Shipping and deep work` | `engineer` | `engineer-ship`, `engineer-log`, `engineer-focus-timer`, `engineer-problems`, `engineer-side` |
+| 5 | `parent` | `Family` | `Bedtime stories, dinners and outings` | `parent` | `parent-read`, `parent-dinner`, `parent-outings`, `gen-sleep`, `parent-party` |
+| 6 | `student` | `Study` | `Sessions, books and a term paper` | `student` | `student-study`, `student-hours`, `student-books`, `student-paper`, `gen-sleep` |
+| 7 | `gardener` | `Garden` | `Beds, seedlings and harvest` | `gardener` | `gardener-log`, `gardener-water`, `gardener-seedlings`, `gardener-harvest`, `gardener-beds` |
+| 8 | `farmer` | `Farm` | `Land, animals and seasons` | `farmer` | `farmer-chores`, `farmer-harvest`, `farmer-rain`, `farmer-planting`, `gen-water` |
+| 9 | `cook` | `Kitchen` | `Home cooking and putting food up` | `cook` | `cook-home`, `cook-recipes`, `cook-grocery`, `cook-preserve`, `gen-water` |
+| 10 | `musician` | `Music` | `Practice and recording` | `musician` | `musician-practice`, `musician-timer`, `musician-songs`, `musician-ep` |
+| 11 | `reader` | `Reading` | `Books, pages and progress` | `reader` | `reader-daily`, `reader-shelf`, `reader-progress`, `reader-books`, `reader-timer`, `reader-pages` |
+| 12 | `cinephile` | `Film and TV` | `Watch logs, ratings and a yearly goal` | `cinephile` | `film-log`, `film-count`, `tv-log`, `gen-mood` |
+| 13 | `musiclover` | `Listening` | `Songs, new artists and albums` | `musiclover` | `music-scrobbles`, `music-artists`, `music-albums`, `gen-mood` |
+| 14 | `taster` | `Tasting` | `Wine and coffee notes` | `taster` | `wine-journal`, `coffee-cups`, `coffee-log` |
+| 15 | `gamer` | `Games` | `Play, scores and backlog` | `gamer` | `games-backlog`, `games-score`, `games-playtime` |
+| 16 | `running` | `Running` | `Distance, recovery and race day` | null | `workout-run`, `athlete-rhr`, `gen-sleep`, `athlete-race` |
+| 17 | `cycling` | `Cycling` | `Rides, recovery and bike upkeep` | null | `workout-ride`, `athlete-rhr`, `gen-sleep`, `cycling-maintenance` |
+
+Rows 1 to 15 are `AREAS` (name and blurb per persona id) over the
+personas' own `presetIds` (05 `OnboardingPresets.personas`, so a persona's
+preset change moves its template with it); rows 16 and 17 are `EXTRA`
+(P8.7) verbatim. Essentials (`essentials`: `gen-water`, `gen-sleep`,
+`gen-mood`, `gen-meditate`, `gen-steps`) is no template. The rules the
+bench holds every row to: names unique; every preset exists; a blurb is a
+non-empty string with no `&` and no em dash, and repeats no word of its
+name longer than two letters other than `and` (spec §7, never restate the
+row); no two presets of a template share a kind and a lower-cased name.
+`getAreaTemplate(id)` = the first with `t.id === id`, else null (exact:
+`Reader`, `essentials`, nil → null).
+
+The preset each id stands for (05's catalogue at `ddecb23`,
+`substrate:name`): `athlete-workout` number:Workout, `athlete-timer`
+time:Workout timer, `athlete-run` number:Run 100 km this month,
+`athlete-strength` dataset:Strength log, `athlete-rhr` number:Resting
+heart rate, `gen-sleep` number:Sleep, `athlete-race` project:Race training
+plan, `gen-mood` number:Mood, `gen-water` number:Water, `farmer-chores`
+number:Morning livestock check, `farmer-harvest` number:Harvest 500 kg,
+`farmer-rain` number:Rainfall, `farmer-planting` project:Spring planting,
+`reader-daily` number:Read 20 minutes, `reader-shelf` dataset:Bookshelf,
+`reader-progress` dataset:Reading progress, `reader-books` number:Read 24
+books this year, `reader-timer` time:Reading time, `reader-pages`
+number:Pages per day, `wine-journal` dataset:Wine journal, `coffee-cups`
+number:Coffee, `coffee-log` dataset:Coffee log, `workout-run`
+dataset:Running (a workout, sport `run`), `workout-ride` dataset:Cycling
+(a workout, sport `ride`), `cycling-maintenance` list:Bike maintenance
+(input method `composer`). The rest are in 05's catalogue.
+
 ---
 
 ## 3. Swift mapping
@@ -773,16 +1325,31 @@ All under `ios/Packages/TrackerKit/Sources/TrackerKit/`. Foundation only.
 | `Util/Privacy/FieldPrivacy.swift` | `fieldPrivacy.js` | `FieldPrivacy`, `ColumnRef`, `RollupRef`, `VisibilityChoice`, `RowSplit`, `RouteDropped`, `Resplit`, `PartAction`, `PartRouteChoice`, `UnjoinedRow`, `Reading`, `ReadingInput`, `ChallengeCountProblem` |
 | `Util/Privacy/RowLocks.swift` | `rowLocks.js` | `RowLocks` |
 | `Util/Privacy/PrivateInputs.swift` | `usePrivateInputLocks.js` (the pure half, 2.3) | `PartsState`, `PartsHold`, `InputLock`, `InputLocks`, `PrivateInputs` |
+| `Util/Trackers/Areas.swift` | `areas.js` | `Areas`, `AreaWords`, `AreaMember`, `AreaMemberKind`, `AreaMembers`, `MembersSplit`, `AreaPartGate`, `AreaTemplateRow`, `TemplateSeedItem`, `FirstRunArea` |
+| `Model/AreaTemplates.swift` | `constants/areaTemplates.js` | `AreaTemplate`, `AreaTemplates` |
+
+`Areas.swift` sits beside 05's `BoardGroups.swift` and `FolderMembers.swift`
+(the folder rules it builds on); `AreaTemplates.swift` beside 05's
+`Model/OnboardingPresets.swift`, which it reads. Both basenames are new in
+the target.
 
 Types this spec needs from others, all declared by 01's update in this
 pass: `RepoRecord.part: JoinedPart?` and `JoinedPart` (C-new-08-1 asks 00
 §3.3 to list it); `FieldVisibility`, `RouteVisibility`; `FieldDef.visibility`
 and `ownVisibility`; `MetricDef`; `RouteValue`; `TrackerCollection.entryPart`.
 From 02: `privatePartSpace`, `partsAt`, `partsState`, and the three
-selectors of 3.4 (C-new-08-3).
+selectors of 3.4 (C-new-08-3). For areas: 01's `FolderPartValue`,
+`RepoRecord.folderPart`, `FolderPartRef`, `TrackerCollection.folderPart`;
+05's `TrackerList`, `FolderMembers`, `OnboardingPresets`, `OnboardingPreset`,
+`Persona`, `Drafts.presetFields`; 06's `Permalinks`; 04's `JSFormat`; 07's
+`UnitSystem`. 02 keeps `AreaPartsState` (`getAreaPartsState`'s `{
+partSpace, read, reachable, privateRead }`) in its store types and fills
+`AreaPartGate` from it.
 
 Tests: `Tests/TrackerKitTests/Util/Privacy/` with `FieldPrivacyTests`,
-`RowLocksTests`, `PrivateInputsTests` (5.1 to 5.3).
+`RowLocksTests`, `PrivateInputsTests` (5.1 to 5.3);
+`Tests/TrackerKitTests/Util/Trackers/AreasTests` (5.4) and
+`Tests/TrackerKitTests/Model/AreaTemplatesTests` (5.5).
 
 ### 3.2 `FieldPrivacy`
 
@@ -1030,6 +1597,214 @@ The words for a hold are `FieldPrivacy.lockWords[hold]` (a figure or an
 input over private columns) and `FieldPrivacy.routeHoldWords[hold]` (a
 route). Where each lands on screen is 11's and 12's.
 
+### 3.5 `Areas`
+
+Folders, parts, trackers and challenges are 00's `RepoRecord` (`FolderRef`,
+`FolderPartRef`, `TrackerRef`, `ChallengeRef`). Every member list a
+function READS from a record (`value["members"]`) is read raw as
+`[JSONValue]`; every list a caller HANDS in (an order, a split, a write) is
+`[String]`.
+
+```swift
+// Util/Trackers/Areas.swift
+public enum AreaWords {                                   // AREA_WORDS (2.4.1)
+    public static let one = "Area", many = "Areas", an = "an area", noun = "area",
+                      nouns = "areas", none = "In no area", newArea = "New area"
+}
+public enum AreaMemberKind: String, Sendable, Hashable, CaseIterable { case tracker, project, challenge }
+public struct AreaMember: Sendable, Hashable {            // a member drawn, or an Add candidate
+    public let uri: String
+    public let kind: AreaMemberKind
+    public let record: RepoRecord?                         // nil only for a challenge not held here
+    public let isPrivate: Bool                             // JS `private`: kept in the owner's personal space
+}
+public struct AreaMembers: Sendable, Hashable {
+    public var members: [AreaMember]
+    public var order: [String]                             // members and unavailable slots, in the joined order
+    public var missing: [String]
+    public var unavailable: [String]
+    public var hasPart: Bool
+    public var partUnavailable: Bool { !unavailable.isEmpty }
+    public static let empty: AreaMembers
+}
+public struct MembersSplit: Sendable, Hashable {
+    public var folderMembers: [String]
+    public var partMembers: [String]?                      // nil unless `part == .put`
+    public var part: PartAction                            // 08's .put, .delete or .keep; never .noPart
+    public var dropped: [String]
+}
+public enum AreaPartGate: String, Sendable, Hashable, CaseIterable {
+    case ready, loading, unavailable
+    public var hold: PartsHold? { get }                    // nil for .ready; else the PartsHold of the same name
+}
+public struct AreaTemplateRow: Sendable, Hashable, Identifiable {   // templateDraft's row
+    public var id: String { presetId }
+    public let presetId: String
+    public let name: String                                // the preset's name
+    public let substrate: Substrate
+    public let existing: TrackerRef?                       // your tracker that joins in its place
+    public var checked: Bool                               // the checklist's one editable field; starts true
+    public let description: String?                       // "You have {name}: it joins the area." when existing
+}
+public struct TemplateSeedItem: Sendable, Hashable {       // 02's seedOnboarding item
+    public let id: String                                  // the preset id
+    public let substrate: Substrate
+    public let fields: JSONObject                          // 05 Drafts.presetFields
+}
+public struct FirstRunArea: Sendable, Hashable {           // firstRunAreas' row; 05's areaWrites reads it
+    public let templateId: String
+    public let name: String
+    public let presetIds: [String]
+    public let ideaIds: [String]
+    public init(templateId: String, name: String, presetIds: [String], ideaIds: [String])
+}
+
+public enum Areas {
+    public static let privateWords: [PartsHold: String]    // AREA_PRIVATE_WORDS
+
+    // 2.4.2 which folders are areas
+    public static func isAreaFolder(_ folder: FolderRef?, did: String? = nil) -> Bool
+    public static func areaFolders(_ folders: [FolderRef]?, did: String? = nil) -> [FolderRef]
+    public static func areaPath(_ folder: FolderRef?) -> String?
+    public static func areaPath(uri: String?) -> String?
+
+    // 2.4.3 the part
+    public static func isFolderPartRow(_ part: FolderPartRef?, did: String? = nil) -> Bool
+    public static func folderPartOf(_ parts: [FolderPartRef]?, _ folder: FolderRef?) -> FolderPartRef?
+    public static func folderPartOf(_ parts: [FolderPartRef]?, folderURI: String?) -> FolderPartRef?
+    public static func folderPartURI(partSpace: String?, folderURI: String?) -> String?
+    public static func folderPartFor(folderURI: String?, members: [String]?, now: Date,
+                                     prior: JSONObject? = nil) -> JSONObject?          // prior: the held part's value
+
+    // 2.4.4 the join
+    public static func joinedOrder(_ folder: FolderRef?, part: FolderPartRef? = nil) -> [String]
+    public static func areaMembers(_ folder: FolderRef?, part: FolderPartRef? = nil, trackers: [TrackerRef] = [],
+                                   challenges: [ChallengeRef] = [], privateRead: Bool = false) -> AreaMembers
+    public static func areasWith(_ uri: String?, folders: [FolderRef]?, parts: [FolderPartRef] = []) -> [FolderRef]
+
+    // 2.4.5 adding
+    public static func canJoinArea(_ tracker: TrackerRef?, partSpace: String? = nil) -> Bool
+    public static func canJoinArea(uri: String?, partSpace: String? = nil) -> Bool     // JS canJoinArea({ uri })
+    public static func areaCandidates(order: [String], trackers: [TrackerRef] = [], challenges: [ChallengeRef] = [],
+                                      partSpace: String? = nil, query: String = "") -> [AreaMember]
+
+    // 2.4.6 writing
+    public static func splitMembers(_ order: [String], partSpace: String? = nil) -> MembersSplit
+    public static func areaPartGate(partSpace: String?, held: Bool = false, read: Bool = false) -> AreaPartGate
+    public static func partsOfGoneFolders(_ parts: [FolderPartRef]?, folders: [FolderRef]?, did: String? = nil) -> [FolderPartRef]
+
+    // 2.4.7, 2.4.8 words
+    public static func areaReading(_ model: AreaMembers?) -> String
+    public static func areaPrivateWords(_ count: Int, _ hold: PartsHold = .unavailable) -> String
+    public static func privateMembersLine(_ names: [String?], description: Bool = false) -> String
+    public static func privateUnsavedWords(_ names: [String?], _ hold: PartsHold = .unavailable) -> String
+
+    // 2.4.9 templates
+    public static func existingForPreset(name: String?, substrate: Substrate?, trackers: [TrackerRef]) -> TrackerRef?
+    public static func existingForPreset(_ preset: OnboardingPreset?, trackers: [TrackerRef]) -> TrackerRef?
+    public static func templateDraft(_ template: AreaTemplate?, trackers: [TrackerRef] = []) -> [AreaTemplateRow]
+    public static func templateDraft(id: String?, trackers: [TrackerRef] = []) -> [AreaTemplateRow]
+    public static func templateSeedItems(_ draft: [AreaTemplateRow], now: Date, system: UnitSystem) -> [TemplateSeedItem]
+    public static func templateFolderMembers(_ draft: [AreaTemplateRow], created: [String: String] = [:]) -> [String]
+
+    // 2.4.10 first run (ideas by id: a caller holding 05's ideas passes `.map(\.id)`)
+    public static func presetIdOfIdea(_ ideaID: String?) -> String?
+    public static func firstRunAreas(_ keptIdeaIDs: [String]) -> [FirstRunArea]
+    public static func firstRunAreasLine(_ areas: [FirstRunArea], kept: [String]? = nil) -> String
+    public static func firstRunAreasLine(_ areas: [FirstRunArea], keptCount: Int) -> String
+}
+```
+
+Porting notes:
+
+1. **Raw reads.** `value["members"]` (a folder's or a part's) is an array
+   of `.string` items or `.object`s with a `uri` string (`uriOf`); every
+   other item drops, as does a string that is empty after 06
+   `JSText.trim`. A `members` that is not an array reads as none
+   (C-new-08-6; the JS iterates a string's characters).
+   `value["folder"]`, a prior part's `createdAt` and a tracker's
+   `value["name"]` are read raw as strings. `isFolderPartRow` step 1 still
+   requires `members` to be an array (`.array`), so a part with a string
+   `members` is no part in both.
+2. **Text tests.** `hasText` is non-empty after `JSText.trim`; `space: ""`
+   is no space (01's `TrackerRef.spaceURI` already reads `""` as absent;
+   05 `TrackerList.isSpaceDescriptor` the same). `live` is
+   `!jsTruthy(value["archivedAt"])`. `norm(s)` =
+   `JSText.collapseWS(JSText.trim(s).lowercased())` (JS's `\s` is
+   JSText's whitespace set; `lowercased()` without a locale matches JS
+   `toLowerCase` for every name a preset carries).
+3. **The bare-URI forms.** Where the JS takes a folder or its URI
+   (`areaPath`, `folderPartOf`, `folderPartUri`, `folderPartFor`), Swift
+   has a URI form (a caller holding the record passes `folder.uri`), and
+   `areaPath` and `folderPartOf` also a record form, which for `areaPath`
+   adds the descriptor test on the record's `space`. `joinedOrder` and
+   `areaMembers` take the
+   record only: the JS's bare-URI call is the record with an empty value
+   (no folder members), which a test builds as `RepoRecord(uri:
+   FOLDER_URI, …, value: [:])`.
+4. **Order and keys.** Every list keeps the JS order. `folderPartFor`'s
+   key order (`$type, folder, members, createdAt, updatedAt`) is not
+   observable in a `JSONObject` (2.1's note 4); `now` is formatted with
+   01's `ISOTime.string(_:)` (milliseconds, `Z`) and is required (no clock
+   read in a util). `areaMembers` builds `byUri` keeping the LAST of a
+   repeated URI, `areaCandidates` lists the FIRST, as the JS does.
+5. **`PartAction` and holds.** `MembersSplit.part` reuses 3.2's
+   `PartAction` (never `.noPart`). The words take 08's `PartsHold`: the
+   JS's `'loading'` → `.loading`, any other reason (`'unavailable'`,
+   `'ready'`, anything) → `.unavailable`; the store passes
+   `gate.hold ?? .unavailable`, 12 passes `partsLoading ? .loading :
+   .unavailable`.
+6. **JS coercions with no Swift form.** `areaPrivateWords("3")`, `(2.7)`,
+   `(NaN)` (the count is an `Int`: `max(0, count)`); `firstRunAreasLine`'s
+   `kept` as a numeric string (`keptCount` is an `Int`) or a list of `{ id
+   }` objects (pass the ids); an area row with no `ideaIds` (the JS falls
+   back to `presetIds`; `FirstRunArea` always has both, so the fallback has
+   no Swift form); `created` as a `Map` (a `[String: String]` from preset id
+   to the created URI); a template as a hand-made object (an
+   `AreaTemplate` value; its init is public for tests). These vectors in
+   5.4 are marked "JS only".
+7. **Identity becomes equality** (C-new-08-4): `areaFolders`,
+   `areaMembers` and friends return fresh values; tests assert `==`;
+   12's view models compare before publishing.
+8. **Words.** `numberWord` (`no`, `one` … `ten`, then digits), `cap` (the
+   first character upper-cased: `prefix(1).uppercased() + dropFirst()`),
+   `plural`, `listWords` (`a`, `a and b`, `a, b and c`, never truncated)
+   are private; `namesWords` is 04's (truncates at three names plus `and N
+   more`). Every string is quoted in 2.4.1, 2.4.7, 2.4.8 and 2.4.9 with
+   U+2019.
+9. **`firstRunAreas` reads `AreaTemplates.all`** (3.6) and 05's
+   `OnboardingPresets.preset(_:)`; the `IDEA_PRESETS` table (2.4.10) is a
+   private `static let`. 05's `FirstRun.areaWrites` takes
+   `[FirstRunArea]` (C-new-08-8).
+
+### 3.6 `AreaTemplates`
+
+```swift
+// Model/AreaTemplates.swift
+public struct AreaTemplate: Sendable, Hashable, Identifiable {
+    public let id: String
+    public let name: String
+    public let blurb: String
+    public let presetIds: [String]
+    public let persona: String?                            // the persona's id; nil for Running and Cycling (P8.7)
+    public init(id: String, name: String, blurb: String, presetIds: [String], persona: String?)
+}
+public enum AreaTemplates {
+    public static let all: [AreaTemplate]                  // AREA_TEMPLATES: 17 (2.5), personas' order then EXTRA
+    public static func template(_ id: String?) -> AreaTemplate?   // getAreaTemplate: exact id, else nil
+    static let areas: [String: (name: String, blurb: String)]     // AREAS, internal
+    static let extra: [AreaTemplate]                               // EXTRA, internal (persona nil)
+}
+```
+
+`all` is computed once (a `static let`, so initialisation is lazy and
+thread-safe) as `OnboardingPresets.personas.compactMap { p in areas[p.id].map
+{ AreaTemplate(id: p.id, name: $0.name, blurb: $0.blurb, presetIds:
+p.presetIds, persona: p.id) } } + extra`, so a persona's preset list moves
+its template with it, as in the JS. `areas` and `extra` hold 2.5's strings
+verbatim. A `let` of value types is the JS's `Object.freeze`. Nothing here
+reads a clock, a store or the network.
+
 ---
 
 ## 4. Port order and dependencies
@@ -1045,6 +1820,11 @@ route). Where each lands on screen is 11's and 12's.
 | P7 | `RowLocks` | P2 | 04 `RowDraft` |
 | P8 | `PrivateInputs` (the pure half) | P2, P6 | |
 | (02) | the three selectors in `TrackerStore+Selectors` | P8 | 02 `privatePartSpace`, `partsAt`, `partsState` |
+| P9 | `AreaTemplates` (3.6) | | 05 `OnboardingPresets.personas` |
+| P10 | `Areas` vocabulary, folders, part, join, adding, writing (2.4.1 to 2.4.6; `AreaWords`, `AreaMember`, `AreaMembers`, `MembersSplit`, `AreaPartGate`) | P1 (`isPersonalSpaceURI`), P2 (`PartsHold`), P3 (`PartAction`) | 01 `RepoRecord`, `FolderPartValue`, `SpaceURI`, `TrackerCollection.folder` / `.folderPart`, `ISOTime`, `jsTruthy`; 05 `TrackerList.isSpaceDescriptor`, `TrackerList.matchesQuery`, `FolderMembers.isChallengeUri`; 06 `Permalinks.splitAtUri`, `Permalinks.recordPath(forUri:)`, `JSText` |
+| P11 | `Areas` words (2.4.7, 2.4.8) | P10 | 04 `JSFormat.namesWords` |
+| P12 | `Areas` templates and first run (2.4.9, 2.4.10; `AreaTemplateRow`, `TemplateSeedItem`, `FirstRunArea`) | P9, P10 | 05 `OnboardingPresets.preset(_:)`, `Drafts.presetFields`; 07 `UnitSystem` |
+| (02) | the area selectors and writers (`areaGateFor`, `areaMembersOf`, `areasContaining`, `setAreaMembers`, `createArea`, `seedArea`, the sweep) | P10 to P12 | 02's part store and outbox |
 
 Only `metricVisibilityWords` (in P5) needs 07 (`metricProblem`,
 `suggestedLabel`); if 07 lands later, port it last. Readers that need this spec first:
@@ -1054,6 +1834,15 @@ Only `metricVisibilityWords` (in P5) needs 07 (`metricProblem`,
 `FriendsFeed`, `FriendsProfile`, `ShareBoard`, `ShareText`, `Challenge`,
 `SpacesView`), 07 (`MetricForm`), 09 (`WorkoutImport`), and 02's row
 writers. The selectors come with 02's spaces step.
+
+The areas steps P9 to P12 need 05's `OnboardingPresets`, `TrackerList`,
+`FolderMembers` and `Drafts.presetFields` and 06's `Permalinks` first, so
+they land after those, not with P1 to P8. Their readers: 02's area
+selectors and writers (its spaces step), 05 (`BoardGroups.folderGroups`,
+`FirstRun.areaWrites`, `TrackerForm.folderChoices`), 11 (`nav`'s
+`openArea`, first run's setup line), 12 (the area page, New area, Trackers
+grouped by area, a tracker's area choice) and 21 (an area's members for
+App Intents).
 
 ---
 
@@ -1527,6 +2316,421 @@ and `SpaceStoreTests` must reproduce with this spec's functions underneath.
 - `getPartsState`: parts unread `{ read: false, reachable: true }`; spaces
   off `{ read: false, reachable: false }`; one object until it changes.
 
+### 5.4 `AreasTests` (from `check-areas.mjs` and the scratch harness)
+
+All from `check-areas.mjs` (322 passed, 0 failed) and two throwaway scripts
+(`v1` folders to the sweep, `v2` words, templates and first run) whose
+fixtures mirror the bench's. Fixtures (port as Swift builders in
+`AreasTests`):
+
+- `ME`, `THEM`, `PERSONAL`, `GROUP` as in 5's fixtures;
+  `THEIR_PERSONAL = "at://did:plc:them/space/to.atpota.tracker.personal/self"`.
+  `NOW = 2026-11-03T09:30:00Z`, `LATER = 2026-11-04T18:00:00Z`.
+- `pub(c, rkey, did = ME) = "at://<did>/<c>/<rkey>"`.
+  `tracker(substrate, rkey, name, extra)`: uri `pub(<collection>, rkey)`,
+  `space` nil, value `{ name, ...extra }`. `spaced(space, substrate, rkey,
+  name)`: uri `<space>/did:plc:me/<collection>/<rkey>`, `space` set.
+- `run` = tracker(number, `3krun`, `Run`, description `Morning miles`);
+  `water` (number, `3kwater`, `Water`); `plan` (project, `3kplan`, `Race
+  plan`); `old` (number, `3kold`, `Old shoes`, `archivedAt:
+  2026-10-01T00:00:00Z`); `gone` = `pub(number, 3kgone)` (no record);
+  `pulse` = spaced(PERSONAL, number, `3kpulse`, `Resting pulse`), uri
+  `at://did:plc:me/space/to.atpota.tracker.personal/self/did:plc:me/to.atpota.tracker.number/3kpulse`;
+  `vo2` = spaced(PERSONAL, number, `3kvo2`, `VO2 max`); `crew` =
+  spaced(GROUP, number, `3kcrew`, `Crew km`). `TRACKERS = [run, water,
+  plan, old, pulse, vo2, crew]`.
+- `CH = pub(challenge, 3kch)` (record `{ name: Easy rides }`, the one in
+  `CHALLENGES`); `JOINED = pub(challenge, 3kx, THEM)` (not held);
+  `GROUP_CH = <GROUP>/did:plc:me/to.atpota.tracker.challenge/3kgch`.
+- `FOLDER_URI = at://did:plc:me/to.atpota.tracker.folder/3kfold`;
+  `folder(members)`: uri `FOLDER_URI`, rkey `3kfold`, value `{ $type:
+  to.atpota.tracker.folder, name: Running, visibility: unlisted, members,
+  createdAt: NOW }`. `partRow(members, folderUri = FOLDER_URI, rkey =
+  3kfold, space = PERSONAL, did = ME)`: uri `<space>/<did>/to.atpota.tracker.folderPart/<rkey>`,
+  `space`, value `{ $type: to.atpota.tracker.folderPart, folder: folderUri,
+  members, createdAt: NOW, updatedAt: NOW }`. `descriptor`: uri
+  `<GROUP>/did:plc:me/to.atpota.tracker.folder/3kdesc`, `space: GROUP`,
+  value `{ name: Crew, members: [] }`. `f` below is `folder([run])` unless
+  given; `p` is `partRow(...)` of the case.
+- In the tables a fixture's name stands for its URI where a URI is meant.
+
+#### 5.4.1 Vocabulary
+
+| Input | Expected |
+|---|---|
+| `AreaWords` | `one` `Area`, `many` `Areas`, `an` `an area`, `noun` `area`, `nouns` `areas`, `none` `In no area`, `newArea` `New area` |
+| `Areas.privateWords` | `.unavailable` `Its private trackers aren’t available here.`; `.loading` `Its private trackers haven’t loaded yet.` |
+
+#### 5.4.2 Which folders are areas
+
+| Input | Expected |
+|---|---|
+| `isAreaFolder(f)`; `(f, did: ME)`; `(f, did: THEM)` | true; true; false |
+| `isAreaFolder(descriptor)`; `f` with `space: GROUP`; a folder record in PERSONAL; `run` | false each |
+| nil (JS `null`, `{}`, a string, an array: false) | false |
+| `f` with `space: ""` | true |
+| uri `FOLDER_URI + "/x"` (an extra segment) | false |
+| a record with `uri: FOLDER_URI` and an empty value | true |
+| `areaFolders([f, descriptor, THEM's folder 3kt], did: ME)` | `[FOLDER_URI]` |
+| the same without a DID | `[FOLDER_URI, at://did:plc:them/to.atpota.tracker.folder/3kt]` |
+| `areaFolders(nil)` | `[]` |
+| `areaPath(f)`; `areaPath(uri: FOLDER_URI)` | `/profile/did:plc:me/to.atpota.tracker.folder/3kfold` (both) |
+| `areaPath(descriptor)`; `(uri: descriptor.uri)`; `f` with `space: GROUP`; `(uri: run)`; `(uri: nil)` | nil each |
+| `areaPath(uri: THEM's folder 3kt)` | `/profile/did:plc:them/to.atpota.tracker.folder/3kt` |
+
+#### 5.4.3 The part row, its lookup and its URI
+
+`p = partRow([])` (uri `at://did:plc:me/space/to.atpota.tracker.personal/self/did:plc:me/to.atpota.tracker.folderPart/3kfold`):
+
+| Input | Expected |
+|---|---|
+| `isFolderPartRow(p)`; `(p, did: ME)`; `(p, did: THEM)` | true; true; false |
+| `p` built in GROUP; in THEIR_PERSONAL (uri by ME); in THEIR_PERSONAL with `did: THEM` | false each |
+| rkey `3kother`; uri `pub(folderPart, 3kfold)` with `space` nil or PERSONAL; uri of collection `entryPart` | false each |
+| naming `descriptor.uri`; `members: "x"` | false; false |
+| no uri, `rkey 3kfold`, `space PERSONAL` | true |
+| no uri, no rkey, `space PERSONAL` | false |
+| the uri alone (no rkey, no space) | true |
+| uri `<PERSONAL>/did:plc:them/…folderPart/3kfold` | false |
+| `uri: PERSONAL` (the bare space), rkey `3kfold` | true (an edge, 2.4.3) |
+| a PERSONAL record uri with `space: GROUP` | false |
+| THEM's folder `3kfold` with its part in THEIR_PERSONAL by THEM | true |
+| value nil; nil | false; false |
+| `folderPartOf([another folder's part, p], f)` | `p` |
+| `folderPartOf([another folder's part], f)`; `([p], descriptor)`; `(nil, f)` | nil each |
+| `folderPartOf([p], folderURI: FOLDER_URI)` | `p` |
+| `folderPartOf([p with space GROUP, p], f)` | `p` (the malformed one skipped) |
+| `folderPartURI(partSpace: PERSONAL, folderURI: FOLDER_URI)` | `at://did:plc:me/space/to.atpota.tracker.personal/self/did:plc:me/to.atpota.tracker.folderPart/3kfold` |
+| the same with `partSpace` a record URI inside PERSONAL | the same URI |
+| `partSpace` GROUP; THEIR_PERSONAL; nil; folder `descriptor.uri`; folder `run` | nil each |
+
+#### 5.4.4 The join's order
+
+`f = folder([run, water, CH, plan])`, `p = partRow([pulse, water, run, CH])`:
+
+| Input | Expected |
+|---|---|
+| `joinedOrder(f, part: p)` | `[pulse, water, run, CH, plan]` |
+| `joinedOrder(f)`; with another folder's part | `[run, water, CH, plan]` (both) |
+| `folder([water])`, `partRow([run, pulse, water])` | `[pulse, water]` (run left the folder, so it stays out) |
+| `folder([run])`, `partRow([crew, pulse, GROUP_CH, run])` | `[pulse, run]` |
+| `folder([run, run])`, `partRow([pulse, pulse])` | `[pulse, run]` |
+| `folder([run, <THEIR_PERSONAL record>])` | `[run]` |
+| legacy `folder([run, pulse])`, no part | `[run, pulse]` |
+| legacy `folder([run, pulse, water])`, `partRow([water, run])` | `[water, run, pulse]` |
+| `folder([run, crew, GROUP_CH])` | `[run]` |
+| `folder([run, "", null, "  ", { uri: water }])` | `[run, water]` |
+| `members: "x"` | Swift `[]` (C-new-08-6); JS `["x"]` |
+| `descriptor` listing `[run]`, with `p` | `[run]` |
+| a record with `uri: FOLDER_URI` and no value, with `partRow([pulse])` | `[pulse]` |
+| nil, nil | `[]` |
+| `folder([run])` with `partRow([pulse, run])` re-built in GROUP | `[run]` |
+
+#### 5.4.5 The join's members
+
+Bench case: `f = folder([run, gone, JOINED, old, CH, plan, water])`,
+`p = partRow([vo2, run, pulse, gone, JOINED])`, `trackers: TRACKERS`,
+`challenges: [CH's record]`:
+
+| Input | Expected |
+|---|---|
+| `privateRead: true`: `members` as `[uri, kind, isPrivate, record name]` | `[vo2, tracker, true, VO2 max]`, `[run, tracker, false, Run]`, `[pulse, tracker, true, Resting pulse]`, `[JOINED, challenge, false, nil]`, `[old, tracker, false, Old shoes]`, `[CH, challenge, false, Easy rides]`, `[plan, project, false, Race plan]`, `[water, tracker, false, Water]` |
+| its `order` | `[vo2, run, pulse, JOINED, old, CH, plan, water]` |
+| `missing`; `unavailable`; `partUnavailable`; `hasPart` | `[gone]`; `[]`; false; true |
+| the same with `privateRead: false` | the same (every private member is held) |
+| `folder([run])`, `partRow([<PERSONAL>/…number/3kdel, run])`, `privateRead: true` | `missing` `[3kdel's uri]` |
+| `folder([run])`, `partRow([pulse, run, vo2])`, `trackers: [run]` (blind) | `members` `[run]`; `unavailable` `[pulse, vo2]`; `order` `[pulse, run, vo2]`; `partUnavailable` true; `missing` `[]` |
+| `folder([run])`, `partRow([pulse, run])`, `trackers: [run, pulse]`, not read | `[[pulse, true], [run, false]]` |
+| `folder([water, run])`, no part | members `[water, run]`; `hasPart` false; `partUnavailable` false |
+| `folder([])`; a nil folder | `AreaMembers.empty` (all lists empty, both flags false) |
+| `folder([run, pub(dashboard, 3kdash)])`, `partRow([<PERSONAL>/…challenge/3kpch, run])`, not read | members `[[run, tracker]]`; `order` `[3kpch, run]`; `missing` `[3kdash]`; `unavailable` `[3kpch]` |
+| the same, `privateRead: true` | `missing` `[3kpch, 3kdash]`; `unavailable` `[]` |
+| legacy `folder([run, pulse])`, no part, `trackers: [run]` | members `[[run, false]]`; `order` `[run, pulse]`; `unavailable` `[pulse]`; `hasPart` false; `partUnavailable` true |
+| `trackers` holding one with `uri: ""` and `run`, `folder([run])` | members `[run]` |
+| `folder([crew, run])` | `order` `[run]` |
+
+#### 5.4.6 Which areas hold a tracker
+
+`a = folder([run])`, `b` = `folder([water])` at `pub(folder, 3kb)`,
+`parts = [partRow([pulse, run])]`:
+
+| Input | Expected |
+|---|---|
+| `areasWith(run, folders: [a, b, descriptor], parts:)` | `[a]` |
+| `areasWith(pulse, [a, b], parts)`; with `parts: []` | `[a]`; `[]` |
+| `areasWith(crew, [a, b, descriptor], parts)` | `[]` |
+| `areasWith(water, [a, b])` | `[b]` |
+| `areasWith("", [a])` | `[]` |
+| `areasWith(run, [THEM's folder 3kt listing run])` | `[THEM's folder]` (no DID filter) |
+
+#### 5.4.7 Joining and what Add offers
+
+| Input | Expected |
+|---|---|
+| `canJoinArea(run)`; with `partSpace: PERSONAL` | true; true |
+| `canJoinArea(pulse)`; with PERSONAL | false; true |
+| `canJoinArea(crew, partSpace: PERSONAL)`; with GROUP | false; false |
+| `canJoinArea(uri: pulse, partSpace: PERSONAL)`; `(uri: crew, …)` | true; false |
+| `canJoinArea(pulse, partSpace: THEIR_PERSONAL)` | false |
+| `canJoinArea(pulse, partSpace: <a record URI in PERSONAL>)` | true |
+| `canJoinArea(uri: <THEIR_PERSONAL>/did:plc:them/…number/z, partSpace: THEIR_PERSONAL)` | true (the store passes only its own) |
+| `canJoinArea(uri: "")`; nil | false; false |
+| `run` with `space: PERSONAL`, `partSpace: PERSONAL`; `run` with `space: GROUP` | true; false |
+
+`opts` = `trackers: TRACKERS`, `challenges: [CH's record, { uri: GROUP_CH,
+name: Crew ride }, { uri: JOINED, name: Hill month }]`; rows are `[uri,
+kind, isPrivate]`:
+
+| Input | Expected |
+|---|---|
+| `areaCandidates(order: [water], opts)` | `[run, tracker, false]`, `[plan, project, false]`, `[CH, challenge, false]`, `[JOINED, challenge, false]` |
+| the same with `partSpace: PERSONAL` | `[run…]`, `[plan…]`, `[pulse, tracker, true]`, `[vo2, tracker, true]`, `[CH…]`, `[JOINED…]` |
+| with `partSpace: GROUP` | as with none |
+| `order: []`, `query: "miles"` | `[run, tracker, false]` (its description) |
+| `query: "rides"` | `[CH, challenge, false]` |
+| PERSONAL, `query: "pulse"` | `[pulse, tracker, true]` |
+| PERSONAL, `query: "RACE PLAN"`; `"plan race"` | `[plan, project, false]` (both) |
+| no trackers, no challenges | `[]` |
+| `trackers: [run, run, water]` | `[run]`, `[water]` (listed once) |
+| a "challenge" whose URI is not a challenge collection | `[]` |
+| `areaCandidates(order: [], trackers: [run])[0].record` | `== run` |
+
+#### 5.4.8 The split
+
+`order = [pulse, run, CH, vo2, water]`:
+
+| Input | Expected `folderMembers`; `partMembers`; `part`; `dropped` |
+|---|---|
+| `splitMembers(order, partSpace: PERSONAL)` | `[run, CH, water]`; `[pulse, run, CH, vo2, water]`; `.put`; `[]` |
+| `splitMembers([run, CH], partSpace: PERSONAL)` | `[run, CH]`; nil; `.delete`; `[]` |
+| `splitMembers(order)` (no part space) | `[run, CH, water]`; nil; `.keep`; `[pulse, vo2]` |
+| `splitMembers(order, partSpace: GROUP)` | as with none |
+| `[crew, run, GROUP_CH]`, PERSONAL | `[run]`; nil; `.delete`; `[crew, GROUP_CH]` |
+| `[run, run, "", pulse]` (JS also `null`), PERSONAL | `partMembers` `[run, pulse]` |
+| `[]`, PERSONAL; `[]`, none | `[]`; nil; `.delete`; `[]` / `[]`; nil; `.keep`; `[]` |
+| `[run, <THEIR_PERSONAL>/…/z, pulse]`, PERSONAL | `[run]`; `[run, pulse]`; `.put`; `[their record]` |
+| `[run, pulse]`, `partSpace` a record URI in PERSONAL | `partMembers` `[run, pulse]`; `.put` |
+| `[run, pulse]`, `partSpace: THEIR_PERSONAL` | `[run]`; nil; `.delete`; `[pulse]` (no DID check: the store passes its own) |
+| `[run, PERSONAL]` (the bare space URI), PERSONAL | `[run]`; `[run, PERSONAL]`; `.put`; `[]` (an edge no caller hits) |
+
+#### 5.4.9 The gate
+
+| Input | Expected |
+|---|---|
+| `areaPartGate(partSpace: PERSONAL, held: true)`; `(PERSONAL, read: true)` | `.ready`; `.ready` |
+| `(PERSONAL)` | `.loading` |
+| `(nil, held: true, read: true)`; `(GROUP, read: true)` | `.unavailable`; `.unavailable` |
+| `(THEIR_PERSONAL, read: true)` | `.ready` (no DID check) |
+| `.ready.hold`; `.loading.hold`; `.unavailable.hold` | nil; `.loading`; `.unavailable` |
+
+#### 5.4.10 The part record and the sweep
+
+| Input | Expected |
+|---|---|
+| `folderPartFor(folderURI: FOLDER_URI, members: [pulse, run, crew, CH, pulse], now: NOW)` | `{ $type: to.atpota.tracker.folderPart, folder: FOLDER_URI, members: [pulse, run, CH], createdAt: 2026-11-03T09:30:00.000Z, updatedAt: 2026-11-03T09:30:00.000Z }` |
+| then `members: [run, pulse], now: LATER, prior:` that record | `members [run, pulse]`, `createdAt 2026-11-03T09:30:00.000Z`, `updatedAt 2026-11-04T18:00:00.000Z` |
+| `members: [run, CH]` | nil (no private member) |
+| folder `descriptor.uri`, `[pulse]` | nil |
+| `[<THEIR_PERSONAL>/did:plc:them/…number/3kz]` | nil |
+| `now` parsed from the string `2026-11-03T09:30:00Z` (JS takes the string) | `createdAt 2026-11-03T09:30:00.000Z` |
+| `[pulse]`, `prior` `{ createdAt: "" }`, `now: LATER` | both stamps `2026-11-04T18:00:00.000Z` |
+| `[pulse]`, `prior` `{ createdAt: "yesterday" }`, `now: LATER` | `createdAt "yesterday"`, `updatedAt 2026-11-04T18:00:00.000Z` |
+| `[pulse, "", run]` (JS also `null`) | `members [pulse, run]` |
+| `[crew]`; THEM's folder with `[pulse]` | nil; nil |
+
+Sweep: `a = folder([])`, `b` at `3kb`, `parts = [partRow([pulse]), partRow([vo2], folder 3kb), partRow([vo2], folder 3kgonef)]`:
+
+| Input | Expected (rkeys) |
+|---|---|
+| `partsOfGoneFolders(parts, folders: [a, b], did: ME)` | `[3kgonef]` |
+| `folders: [a]` | `[3kb, 3kgonef]` |
+| `folders: [a, b]`, `did: THEM` | `[]` |
+| `folders: []` | `[3kfold, 3kb, 3kgonef]` |
+| a malformed part (in GROUP), `folders: [a]` | `[]` |
+| nil, nil | `[]` |
+
+#### 5.4.11 Words
+
+`m(kinds…)` is an `AreaMembers` whose members have those kinds:
+
+| Input | Expected |
+|---|---|
+| `areaReading(m(tracker, tracker, project, tracker, tracker, challenge))` | `5 trackers and 1 challenge` |
+| `m(tracker)`; `m(project)`; `m(tracker, tracker)` | `1 tracker`; `1 tracker`; `2 trackers` |
+| `m(challenge, challenge)`; `m(tracker, challenge, challenge)` | `2 challenges`; `1 tracker and 2 challenges` |
+| `m()`; nil | `No trackers yet` (both) |
+| no members, `unavailable: [x]`; `m(tracker)` with `unavailable: [x]` | `""`; `1 tracker` |
+| `areaPrivateWords(0)`; `(1)`; `(2)` | `""`; `1 private tracker isn’t available here.`; `2 private trackers aren’t available here.` |
+| `(1, .loading)`; `(3, .loading)`; `(11, .loading)` | `1 private tracker hasn’t loaded yet.`; `3 private trackers haven’t loaded yet.`; `11 private trackers haven’t loaded yet.` |
+| `(-1)` | `""` |
+| JS only: `(2.7)` → 2; `("3")` → 3; `(null)`, `(NaN)` → `""`; reason `'ready'` or `'whatever'` → the unavailable words | (no Swift form; 3.5 note 6) |
+| `privateMembersLine(["Resting pulse"])` | `Resting pulse is kept in your private space. The area’s name is in the public record.` |
+| `(["Resting pulse", "VO2 max"])` | `Resting pulse and VO2 max are kept in your private space. The area’s name is in the public record.` |
+| `(["A", "B", "C", "D", "E"])`; four names | `A, B, C and 2 more are kept in your private space. The area’s name is in the public record.`; `A, B, C and 1 more are kept …` |
+| `(["Resting pulse"], description: true)` | `Resting pulse is kept in your private space. The area’s name and description are in the public record.` |
+| `(["A", "B"], description: true)` | `A and B are kept in your private space. The area’s name and description are in the public record.` |
+| `([])`; `(["", nil])` | `""` (both) |
+| `([" A ", "", nil, "B"])` | `A and B are kept in your private space. The area’s name is in the public record.` |
+| `privateUnsavedWords(["Resting pulse"], .loading)` | `Resting pulse wasn’t saved in the area: it’s kept in your private space, which hasn’t loaded yet.` |
+| `(["Resting pulse"])` | `Resting pulse wasn’t saved in the area: it’s kept in your private space, which isn’t available here.` |
+| `(["A", "B"])` | `A and B weren’t saved in the area: they’re kept in your private space, which isn’t available here.` |
+| `([], .loading)` | `A private tracker wasn’t saved in the area: it’s kept in your private space, which hasn’t loaded yet.` |
+| `([])`; `([""])` | `A private tracker wasn’t saved in the area: it’s kept in your private space, which isn’t available here.` (both) |
+| `(["A", "B", "C", "D", "E"], .loading)` | `A, B, C and 2 more weren’t saved in the area: they’re kept in your private space, which hasn’t loaded yet.` |
+| `([" A ", " "], .loading)` | `A wasn’t saved in the area: it’s kept in your private space, which hasn’t loaded yet.` |
+
+#### 5.4.12 Templates and first run
+
+`mine` = `[tracker(number, 3kw, "water"), tracker(list, 3kh, "Harvest 500
+kg"), tracker(number, 3kc, "Morning livestock check", archivedAt
+2026-10-01T00:00:00Z), spaced(PERSONAL, number, 3kr, "Rainfall")]`:
+
+| Input | Expected |
+|---|---|
+| `templateDraft(id: "farmer", trackers: mine)` as `[presetId, name, substrate, existing rkey, checked, description]` | `[farmer-chores, Morning livestock check, number, nil, true, nil]`, `[farmer-harvest, Harvest 500 kg, number, nil, true, nil]`, `[farmer-rain, Rainfall, number, nil, true, nil]`, `[farmer-planting, Spring planting, project, nil, true, nil]`, `[gen-water, Water, number, 3kw, true, "You have water: it joins the area."]` |
+| `templateDraft(AreaTemplates.template("farmer"), trackers: mine)` | the same rows |
+| `templateDraft(id: nil)`; `(id: "nope")` | `[]` (both) |
+| an `AreaTemplate` with `presetIds: [gen-water, gen-water, nope, gen-sleep]` | rows `[gen-water, gen-sleep]` |
+| `templateDraft(id: "reader")` | `[reader-daily, Read 20 minutes, number]`, `[reader-shelf, Bookshelf, dataset]`, `[reader-progress, Reading progress, dataset]`, `[reader-books, Read 24 books this year, number]`, `[reader-timer, Reading time, time]`, `[reader-pages, Pages per day, number]`, none existing |
+| `existingForPreset(name: "  WATER ", substrate: .number, trackers: mine)` | `3kw` |
+| `name: "Water", substrate: .time` | nil |
+| no name; no substrate | nil; nil |
+| `name: "Morning   livestock\tcheck", .number` over `mine` | nil (only the archived one matches) |
+| `name: "Rainfall", .number` over `mine` | nil (in a space) |
+| `name: "Morning  livestock   check"` over `[tracker(number, 3kz, " morning livestock\tCHECK ")]` | `3kz` |
+| `name: "Water"` over `[tracker(number, a, "Water"), tracker(number, b, "water")]` | `a` (the first) |
+| an `AreaTemplate` `[gen-water]` over `[tracker(number, b, "  ")]` | `existing` nil, `description` nil |
+| `templateDraft(id: "running", trackers: [tracker(dataset, 3krun, "Running"), tracker(number, 3kr2, "Run")])` | `[workout-run, 3krun, "You have Running: it joins the area."]`, then `athlete-rhr`, `gen-sleep`, `athlete-race` with nil |
+
+Seeding (`draft` = the farm rows with `farmer-planting` unchecked; `system:
+.metric`, `now: NOW`):
+
+| Input | Expected |
+|---|---|
+| `templateSeedItems(draft, …)` as `[id, substrate]` | `[farmer-chores, number]`, `[farmer-harvest, number]`, `[farmer-rain, number]` |
+| each item's `fields` | `== Drafts.presetFields(preset, now: NOW, system: .metric)` |
+| `farmer-rain`'s fields, metric | `{ name: Rainfall, icon: 🌧️, color: mustard, inputMethod: value, dimension: length, unit: m, scale: 4, unitOverride: mm }` |
+| the same, imperial | the same without `unitOverride` |
+| rows `gen-water` checked twice, `nope` checked, `gen-sleep` unchecked | `[gen-water]` |
+| `[]` | `[]` |
+| `templateSeedItems(templateDraft(id: "cycling"), …)` | `[workout-ride, dataset]`, `[athlete-rhr, number]`, `[gen-sleep, number]`, `[cycling-maintenance, list]`; the ride's fields `entryMode workout`, `sport ride`, `inputMethod form`, 4 `metrics`, `name Cycling` |
+| `templateFolderMembers(draft, created: [farmer-chores: pub(number, 3kfarmer-chores), farmer-harvest: …3kfarmer-harvest, farmer-rain: …3kfarmer-rain])` | `[…3kfarmer-chores, …3kfarmer-harvest, …3kfarmer-rain, pub(number, 3kw)]` (the template's order, your water in gen-water's place) |
+| `created: [:]` | `[pub(number, 3kw)]` |
+| `[]` | `[]` |
+| rows `a`, `b`, `c` checked and `d` unchecked, `created [a: at://x/c/1, b: at://x/c/1, c: "  ", d: at://x/c/2]` | `[at://x/c/1]` |
+
+First run (`presetIdOfIdea` and `firstRunAreas` take idea ids):
+
+| Input | Expected |
+|---|---|
+| `presetIdOfIdea`: `idea:water`, `idea:sleep`, `idea:mood`, `idea:meditation`, `idea:steps`, `idea:coffee` | `gen-water`, `gen-sleep`, `gen-mood`, `gen-meditate`, `gen-steps`, `coffee-cups` |
+| `idea:running`; `idea:reading`; and every other 05 `FirstRunIdeas.ideas` id but those six | nil |
+| `preset:athlete-run`; `preset:workout-run` | `athlete-run`; `workout-run` |
+| `preset:nope`; `preset:`; `custom:knitting`; `""`; nil; `gen-water` | nil each |
+| `firstRunAreas([])`; `([preset:athlete-run])` | `[]`; `[]` |
+| `([preset:athlete-run, idea:water, preset:athlete-rhr])` | `[{ templateId: athlete, name: Training, presetIds: [athlete-run, athlete-rhr], ideaIds: [preset:athlete-run, preset:athlete-rhr] }]` |
+| `([idea:sleep, preset:parent-read, preset:athlete-rhr, preset:parent-dinner, preset:athlete-run, idea:running, custom:knitting])` | Training `[athlete-run, athlete-rhr, gen-sleep]` with ideaIds `[preset:athlete-run, preset:athlete-rhr, idea:sleep]`; then Family `[parent-read, parent-dinner, gen-sleep]` with `[preset:parent-read, preset:parent-dinner, idea:sleep]` |
+| `([preset:student-study, idea:sleep, idea:water])` | `[]` (a shared preset never counts toward two) |
+| Essentials' five chips | `[]` |
+| `([idea:coffee, preset:wine-journal])` | Tasting `[wine-journal, coffee-cups]`, ideaIds `[preset:wine-journal, idea:coffee]` |
+| `([preset:athlete-run, preset:athlete-run])` | `[]` |
+| `([preset:reader-daily, preset:reader-pages, idea:mood])` | Reading `[reader-daily, reader-pages]` |
+| `([preset:artist-sketch, preset:artist-hours, idea:mood])` | Art `[artist-sketch, artist-hours, gen-mood]`, ideaIds `[…, idea:mood]` |
+| `([preset:gen-sleep, idea:sleep, preset:athlete-run, preset:athlete-rhr])` | Training ideaIds `[preset:athlete-run, preset:athlete-rhr, preset:gen-sleep]` (the first idea per preset) |
+| `([preset:workout-run, preset:athlete-rhr, idea:sleep, preset:athlete-race])` | Training `[athlete-rhr, gen-sleep, athlete-race]` |
+| every catalogue preset as `preset:<id>` | the 15 persona ids in order; never `running` or `cycling` |
+
+`training = FirstRunArea(name: Training, ideaIds: [a, b])`, `reading` with
+`[c, d]` (template and preset ids as any):
+
+| Input | Expected |
+|---|---|
+| `firstRunAreasLine([])` | `""` |
+| `([training, reading])`; with `kept: [a, b, c, d]` | `They go in two areas: Training and Reading.` (both) |
+| `([training])` | `They go in one area: Training.` |
+| `([training], kept: [a, b, x, y])`; `([training], keptCount: 5)` | `Two of them go in one area: Training.` (both) |
+| Training `[a, s]` and Family `[b, c, s]`, `keptCount: 4` | `They go in two areas: Training and Family.` |
+| three areas, Training, Family, Study | `They go in three areas: Training, Family and Study.` |
+| names `" Training "` and `"  "` | `They go in one area: Training.` |
+| `([training], keptCount: 2)`; `(keptCount: 1)`; `(kept: [a, a, b])` | `They go in one area: Training.` each |
+| `([training], kept: [a, b, z])` (JS: `{ id }` objects or `"3"`) | `Two of them go in one area: Training.` |
+| an area with `ideaIds: []`, `keptCount: 3` | `They go in one area: Training.` |
+| twelve areas `A0` to `A11`, one id each, `keptCount: 13` | `12 of them go in 12 areas: A0, A1, A2, A3, A4, A5, A6, A7, A8, A9, A10 and A11.` |
+| one area `T` with 11 ids, `keptCount: 12`; with 10 ids | `11 of them go in one area: T.`; `Ten of them go in one area: T.` |
+| JS only: an area with `presetIds` and no `ideaIds`, kept 3 | `Two of them go in one area: Training.` (3.5 note 6) |
+
+#### 5.4.13 Store cross-checks (02's suites; from `check-spaces.mjs`)
+
+Not this spec's tests: the outcomes 02's area suites must reproduce with
+this spec's functions underneath (check-spaces 357/357, its twelve area
+groups). Fixture: public numbers `RUN`, `WALK`, `SWIM`; `RESTING` and
+`PULSE` in the personal space `PERS`; `CREW` and the descriptor `d1` in a
+group space; area `BODY` (folder `[RUN, WALK]`, part `[RUN, RESTING,
+WALK, PULSE]`), `HOME` (`[SWIM]`), a `LEGACY` folder `[RUN, RESTING]`;
+`T0 = 2026-10-01T08:00:00.000Z`.
+
+- A space bundle reads `to.atpota.tracker.folderPart` once, from the
+  personal space only; a group space's never.
+- After a load: `areaMembersOf(BODY).order` = `[RUN, RESTING, WALK,
+  PULSE]`; both gates `ready`; `getAreaPartsState()` = `{ partSpace: PERS,
+  read: true, reachable: true, privateRead: true }`; the snapshot keeps
+  `folderParts`, never `folderPartsAt`; Your data's JSON lists
+  `folderParts` after `entryParts`; the sweep deletes only the orphan
+  part.
+- `createFolder` with `RESTING` among its members: the folder `[RUN]`, then
+  the part `[RUN, RESTING]`, queued together.
+- `setAreaMembers(BODY, [WALK, RESTING, RUN, PULSE])`: the folder `[WALK,
+  RUN]` and the part with the whole order; a move among private members
+  only writes the part alone; removing the last private member deletes the
+  part. `deleteFolder` deletes the part too; `restoreArea` puts both back.
+- `seedArea('taster')` with Coffee already tracked: `wine-journal` made,
+  `coffee-cups` your existing tracker, `coffee-log` made, in that order.
+- Parts not read yet (gate `loading`, a failed part read never marks the
+  load partial): `setAreaMembers(HOME, [SWIM, RESTING])` returns `{ ok:
+  true, refused: [RESTING] }`, queues nothing and says
+  `Resting wasn’t saved in the area: it’s kept in your private space, which hasn’t loaded yet.`
+  A NEW area never waits: `createFolder` with `RESTING` queues the folder
+  and its part.
+- Spaces off: `unavailable` `[RESTING, PULSE]`; the same add refuses
+  `RESTING`, queues nothing and says
+  `A private tracker wasn’t saved in the area: it’s kept in your private space, which isn’t available here.`
+  No personal space made: `read: true`, gate `unavailable`.
+- A tracker in a group space never joins: `A tracker in a group’s space can’t be in an area.`
+- The `LEGACY` folder (`[RUN, RESTING]`, from before the leak rule): gate
+  `ready`, a rename puts the folder `[RUN]` named `Older` and the part
+  `[RUN, RESTING]`, no space URI in a public write; gate `loading` or
+  `unavailable`, `toggleFolderMember(LEGACY, SWIM)` returns `{ ok: false,
+  refused: [RESTING] }`, queues nothing, and says the `loading` or the
+  `A private tracker …` words above.
+- A challenge deleted or left goes from every area through
+  `dropFromAreas` (its part too).
+- The backstops: a folder naming a space URI, or a part bound anywhere but
+  the personal space, is refused at enqueue:
+  `A change that would have made private space data public wasn’t saved.`
+- Signed out, every area action refuses and writes nothing.
+
+### 5.5 `AreaTemplatesTests` (from `check-areas.mjs`, `check-workouts.mjs` and the scratch harness)
+
+| Input | Expected |
+|---|---|
+| `AreaTemplates.all.count` | 17 |
+| each row | 2.5's table exactly: `id`, `name`, `blurb`, `persona` and `presetIds` in order |
+| `all.filter { $0.persona != nil }.map(\.id)` | `OnboardingPresets.personas.map(\.id)` (15, in order) |
+| each persona row's `presetIds` | its persona's `presetIds`; `persona == id` |
+| `all.filter { $0.persona == nil }.map(\.id)` | `[running, cycling]`, starting at index 15 (after every persona row) |
+| `template("running")?.presetIds` | `[workout-run, athlete-rhr, gen-sleep, athlete-race]` |
+| `template("cycling")?.presetIds` | `[workout-ride, athlete-rhr, gen-sleep, cycling-maintenance]` |
+| `template("reader")?.name` | `Reading` |
+| `template("essentials")`; `("nope")`; `(nil)`; `("Reader")` | nil each |
+| no persona id is `running` or `cycling`; Essentials is no template | true; true |
+| names | unique (17 distinct) |
+| every `presetIds` entry | `OnboardingPresets.preset(_:) != nil` |
+| each blurb | non-empty, no `&`, no em dash (U+2014), and no word of its name longer than two letters (but `and`) among its words (lower-cased, split on non-letters) |
+| within a template | no two presets share `substrate` and lower-cased `name` |
+| `preset("workout-run")` `entryMode`, `sport`; `preset("workout-ride")` `sport` | `workout`, `run`; `ride` |
+| `preset("cycling-maintenance")` substrate, input method, name | `list`, `composer`, `Bike maintenance` |
+| `Areas.firstRunAreas` of every preset | never `running` or `cycling` (5.4.12) |
+
 ---
 
 ## Verification log
@@ -1563,8 +2767,8 @@ repo's modules (`v1` vocabulary to joins, `v2` edits to holds, `v3` routes,
 | 5.1 to 5.3 | new: about 330 vectors | `check-private-fields.mjs`, `check-checkin-flow.mjs`, `check-spaces.mjs`, scratch scripts |
 
 **Checked and unchanged.** `src/utils/areas.js` imports only
-`isPersonalSpaceUri` from this file (its own sections are written
-separately). `src/utils/workout.js` mentions `fieldPrivacy.js` only in
+`isPersonalSpaceUri` from this file (its own sections came in the second
+pass, below). `src/utils/workout.js` mentions `fieldPrivacy.js` only in
 comments (no import). `ROUTE_HOLD_WORDS`, `goalVisibility`, `viewerRoute`,
 `fieldShownToOthers`, `canCountForChallenge` are exported but read only by
 the bench at `HEAD`; they are specified because the bench asserts them.
@@ -1586,6 +2790,63 @@ not against a Swift store. 07 and 09 did not exist when this was written,
 so `trackerMetrics.metricProblem`, `suggestedLabel`, `workout.routesOf`,
 `route.isRouteShape` and `route.isPublicRoute` are cited by JS name only.
 
+### Second pass (2026-12-16: web `ddecb23`, areas)
+
+Areas added to this spec. Read in full at `HEAD`: `src/utils/areas.js`
+(606 lines), `src/constants/areaTemplates.js`, `scripts/check-areas.mjs`;
+read for context: `docs/SPACES.md` "Areas", `docs/design/decisions.md`
+D-27, `lexicons/to.atpota.tracker.folderPart.json`, the store's area
+selectors and `createFolder`, `createArea`, `seedArea`, `writeArea` in
+`src/state/trackerStore.js`, the twelve area groups of
+`scripts/check-spaces.mjs` and its `runAreaCases` fixture, and every
+importer of the two files (`git grep` at `HEAD`) for 1.4's caller table.
+Benches run with Node 22 and `TZ=Europe/London` in a scratch copy of
+`HEAD` (with `react`, `react-dom` and `esbuild` linked): `check-areas`
+322/322, `check-spaces` 357/357 (all twelve area groups),
+`check-welcome` 501/501, `check-trackers` 810/810, `check-workouts`
+672/672. Every vector in 5.4 and 5.5 not quoted from a bench was produced
+by three throwaway scripts in the scratch directory importing the repo's
+modules (`t1` the templates and their presets, `v1` folders to the sweep,
+`v2` words, templates and first run), with fixtures mirroring
+`check-areas.mjs`'s.
+
+| Section | Change | Web source at HEAD |
+|---|---|---|
+| Header | areas in scope; their context, benches and dependencies | |
+| 0.2 | new: facts 16 to 27 | `areas.js` header comment, `docs/SPACES.md` "Areas", D-27 |
+| 1.4, 1.5 | new: every export, private helpers, out-of-scope deps, callers by owner spec | the two files; importers at `HEAD` |
+| 2.4 | new: words verbatim, every rule in evaluation order, the store's use cited to 02 | `areas.js`; `trackerStore.js` (cited only) |
+| 2.5 | new: the 17 templates verbatim, the bench's rules, the presets they name | `areaTemplates.js`; 05's catalogue (`onboardingPresets.js`) |
+| 3.1 | two files, their tests and the types they need | |
+| 3.5, 3.6 | new: `Areas` and `AreaTemplates`, their types and API, porting notes | |
+| 4 | new: steps P9 to P12 and 02's area step | |
+| 5.4, 5.5 | new: 214 table rows of vectors (many rows hold several cases), and 02's area store outcomes as cross-checks | `check-areas.mjs`, `check-spaces.mjs`, `check-workouts.mjs`, scratch scripts |
+| For 00 and the README | the two files, renames, C-new-08-6 to C-new-08-8, the build plan's areas step | |
+
+**Checked and unchanged.** `docs/SPACES.md` "Areas" agrees with 0.2 (the
+join rule, the split, the gate, the sweep after a whole load, the part's
+shape and rkey). 05's `FirstRun.areaWrites` assumed a row type
+`FirstRunArea { templateId, name, ideaIds }` from this spec; 3.5 declares
+it with `presetIds` too (the JS row carries all four), so 05's use stands
+(C-new-08-8). 12 calls `areaPrivateWords(n, partsLoading ? "loading" :
+"unavailable")`; with 3.5's `PartsHold` parameter that is `partsLoading ?
+.loading : .unavailable`. 21's `FolderSnapshot` reads `isAreaFolder` and
+`areaMembers(…).order` as 08's, which 3.5 provides. The store passes
+`privatePartSpace()` (always the account's own personal space) to
+`areaPartGate`, `canJoinArea`, `splitMembers` and `folderPartURI`, so
+their missing DID check (5.4.7 to 5.4.9's `THEIR_PERSONAL` rows) is never
+reached; recorded, not a question.
+
+**Not verified.** No Swift was compiled for 3.5 and 3.6; the API is a
+sketch. The store cross-checks in 5.4.13 ran only through the JS bench.
+02's part 2 (its area selectors and writers in Swift) was being written in
+parallel, so the names 08 gives `AreaPartGate` and `FirstRunArea` are
+proposed for its reconcile (C-new-08-7, C-new-08-8). 05's
+`OnboardingPresets.personas` and `Drafts.presetFields` are taken as 05
+declares them; `AreaTemplates.all`'s parity with the JS rests on 05's
+`Resources/onboarding-presets.json` carrying each persona's `presetIds` in
+order.
+
 ### For 00 and the README
 
 **New Swift files for 00 §4.1 (TrackerKit, owner 08):**
@@ -1595,10 +2856,14 @@ so `trackerMetrics.metricProblem`, `suggestedLabel`, `workout.routesOf`,
 | `Util/Privacy/FieldPrivacy.swift` | `FieldPrivacy`, `ColumnRef`, `RollupRef`, `VisibilityChoice`, `RowSplit`, `RouteDropped`, `Resplit`, `PartAction`, `PartRouteChoice`, `UnjoinedRow`, `Reading`, `ReadingInput`, `ChallengeCountProblem` (`fieldPrivacy.js`) | `Tests/TrackerKitTests/Util/Privacy/FieldPrivacyTests` |
 | `Util/Privacy/RowLocks.swift` | `RowLocks` (`rowLocks.js`) | `RowLocksTests` |
 | `Util/Privacy/PrivateInputs.swift` | `PartsState`, `PartsHold`, `InputLock`, `InputLocks`, `PrivateInputs` (`usePrivateInputLocks.js`: the pure half; the observing half is 02's selectors, C-new-08-3) | `PrivateInputsTests` |
+| `Util/Trackers/Areas.swift` | `Areas`, `AreaWords`, `AreaMember`, `AreaMemberKind`, `AreaMembers`, `MembersSplit`, `AreaPartGate`, `AreaTemplateRow`, `TemplateSeedItem`, `FirstRunArea` (`utils/areas.js`) | `Tests/TrackerKitTests/Util/Trackers/AreasTests` |
+| `Model/AreaTemplates.swift` | `AreaTemplate`, `AreaTemplates` (`constants/areaTemplates.js`) | `Tests/TrackerKitTests/Model/AreaTemplatesTests` |
 
 00 §4.6: add `FieldPrivacyTests`, `RowLocksTests`, `PrivateInputsTests`
-(owner 08) to the `Tests/TrackerKitTests/Util/` row. No app-target file
-(2.3: the hook has no app half).
+(owner 08) to the `Tests/TrackerKitTests/Util/` row, `AreasTests` (owner
+08) beside 05's tracker suites, and `AreaTemplatesTests` (owner 08) to the
+`Tests/TrackerKitTests/Model/` row. No app-target file (2.3: the hook has
+no app half; the area screens are 12's).
 
 **Renames for 00 §5:** none from an existing spec. JS → Swift names this
 spec introduces: `visibilityChoicesFor` → `FieldPrivacy.visibilityChoices`;
@@ -1612,6 +2877,14 @@ spec introduces: `visibilityChoicesFor` → `FieldPrivacy.visibilityChoices`;
 `usePrivatePartsHold`, `useRouteHold` → `store.privateInputLocks(for:row:)`,
 `store.privatePartsHold(for:entries:)`, `store.routeHold(for:entries:)`
 (over the pure `PrivateInputs.locks`, `.partsHold`, `.routeHold`).
+Areas: `AREA_WORDS` → `AreaWords`; `AREA_PRIVATE_WORDS` →
+`Areas.privateWords` (keyed by `PartsHold`); `folderPartUri` →
+`Areas.folderPartURI(partSpace:folderURI:)`; `areaPartGate`'s string →
+`AreaPartGate`; a member's `private` → `AreaMember.isPrivate`;
+`splitMembers`' `part` → 3.2's `PartAction`; `AREA_TEMPLATES` →
+`AreaTemplates.all`; `getAreaTemplate` → `AreaTemplates.template(_:)`; the
+reason strings of `areaPrivateWords` and `privateUnsavedWords` →
+`PartsHold`; `canJoinArea({ uri })` → `canJoinArea(uri:partSpace:)`.
 
 **Proposed cross-spec rulings:**
 
@@ -1650,6 +2923,33 @@ spec introduces: `visibilityChoicesFor` → `FieldPrivacy.visibilityChoices`;
   in Swift and is refused in the JS. It is the same stored route, so nothing
   can leak; `JSONObject` has no key order to compare. 02's update rules the
   same way for its `sameRecord`.
+- **C-new-08-6 A `members` that is not an array reads as none.** Where
+  `areas.js` reads a folder's `members` (`joinedOrder`, `areaMembers`,
+  `areasWith`) the JS iterates whatever is there, so a string `"x"` reads
+  as the member `"x"` (each character, deduplicated). Swift reads a
+  non-array `members` as `[]`. No writer stores a non-array (the folder
+  lexicon requires `members` and types it as an array; 02's writers always
+  write one), and a part with a
+  non-array `members` is no part in both (`isFolderPartRow`). 5.4.4 marks
+  the row.
+- **C-new-08-7 `AreaPartGate` is 08's; `AreaPartsState` stays 02's.**
+  `Util/Trackers/Areas.swift` declares `AreaPartGate` (`ready`, `loading`,
+  `unavailable`, with `hold: PartsHold?`), since `areaPartGate` is 08's
+  pure rule and 12's view models switch on it. 02's
+  `getAreaPartsState()` value (`{ partSpace, read, reachable, privateRead
+  }`) stays a store type, and 02's `areaGateFor(folder)` returns
+  `AreaPartGate`. `areaPrivateWords` and `privateUnsavedWords` take 08's
+  `PartsHold` (C-new-08-2), not a string: the JS's reason `'loading'` is
+  `.loading` and every other reason `.unavailable`, so the store passes
+  `gate.hold ?? .unavailable`.
+- **C-new-08-8 `FirstRunArea` is declared by 08.** 05's
+  `FirstRun.areaWrites(_ areas: [FirstRunArea]?, …)` assumed the name for
+  the rows of `areas.firstRunAreas`; 3.5 declares it in
+  `Util/Trackers/Areas.swift` as `{ templateId, name, presetIds, ideaIds
+  }` (the JS row's four keys; 05 reads `templateId`, `name` and `ideaIds`).
+  `Areas.firstRunAreas` takes the kept idea IDS (`[String]`); 11's first
+  run passes `ideas.map(\.id)`, avoiding a dependency on whichever type
+  ends up named `TrackerIdea` (05's first-run idea or 22's `@Generable`).
 
 **Owner questions:**
 
@@ -1658,6 +2958,9 @@ spec introduces: `visibilityChoicesFor` → `FieldPrivacy.visibilityChoices`;
   "the owner's open question"). Options: (a) count it, as the web does; (b)
   refuse it as a private one is refused, with its own words. **Default: (a),
   the web's behaviour.**
+
+Areas add no owner question: D-27 decides them, and every rule above is
+the web's at `ddecb23`.
 
 **Build plan (README):**
 
@@ -1672,3 +2975,17 @@ spec introduces: `visibilityChoicesFor` → `FieldPrivacy.visibilityChoices`;
 - K3.6 (spaces): add "the store's private parts: 02's row writers over 08's
   `FieldPrivacy`, and the three selectors of C-new-08-3"; it comes after the
   Phase 2 item above.
+- A second Phase 2 item, after 05's `OnboardingPresets`, `TrackerList`,
+  `FolderMembers` and `Drafts.presetFields` and 06's `Permalinks` have
+  landed (so after the item above, not beside it): **"08's areas:
+  `AreaTemplates` and `Areas`, with `AreaTemplatesTests` and `AreasTests`
+  (08 §5.4, §5.5)."** It needs K1.2 to carry 01's `FolderPartValue`,
+  `RepoRecord.folderPart` and `TrackerCollection.folderPart`, 04's
+  `JSFormat.namesWords` and 07's `UnitSystem`. 05's `BoardGroups`,
+  `FirstRun.areaWrites` and `TrackerForm.folderChoices` read it, so it
+  lands before those are finished.
+- K3.6 (spaces): also "an area's private part: 02's area selectors and
+  writers (`areaGateFor`, `areaMembersOf`, `areasContaining`,
+  `setAreaMembers`, `createArea`, `seedArea`, `deleteFolder` and
+  `restoreArea`, `dropFromAreas`, the whole load's sweep) over 08's
+  `Areas`, checked against 08 §5.4.13".

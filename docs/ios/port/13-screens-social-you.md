@@ -333,12 +333,17 @@ the web paths they serve:
 - **Units** (D-24, D-25; since `ddecb23`). Every figure this slice prints
   from a measured tracker, column or challenge template reads in the
   viewer's system: the account's `preferences.units`, else the device's
-  region (07 `units.systemFromPreference`; iOS reads
-  `Locale.current.region` through the web's `IMPERIAL_REGIONS`, proposed
-  C-new-13-2, §12.6). The store keeps the units viewer current (02 calls
-  07's `units.setUnitsViewer` inside `set()`); a view never converts by hand, it calls
-  07's `figures` (`measuredFigure`, `figureUnit`) or the 06 helpers that
-  wrap them (`Groups.challengeUnit`, `fmtFor`, …). A challenge's figures
+  region (07 `units.systemFromPreference`; on iOS 07's
+  `Units.deviceSystem(locale:)` reads the Region setting through
+  `IMPERIAL_REGIONS`, never `Locale.measurementSystem`: 07's C-new-07-3,
+  §12.6). The web keeps a units registry current (`trackerStore.set()`
+  calls 07's `units.setUnitsViewer`); Swift has none (07's C-new-07-1):
+  every figure call takes `viewer:`, and these screens pass 02's
+  `TrackerStore.unitsViewer`, an observed computed property, so a view
+  re-renders when Units, the account or the region changes. A view never
+  converts by hand, it calls 07's `figures` (`measuredFigure`,
+  `figureUnit`) or the 06 helpers that wrap them (`Groups.challengeUnit`,
+  `fmtFor`, …). A challenge's figures
   read through its **template**, a bare spec with no URI, so nobody ever
   reads a pin there; someone's tracker reads their pin only for them.
   Computation (ranks, gaps, bars, sums) stays on record numbers; only
@@ -880,7 +885,13 @@ cards apart).
   the lead first, then the newest item that has one; an item in a space
   never draws one; the item's `route` is only ever a public route's
   polyline, 03's `enrichEntries` reading it through 08
-  `fieldPrivacy.broadcastRoute`), the card draws it after the notes and
+  `fieldPrivacy.broadcastRoute`, and your own items from the store through
+  06's `FeedItem.myFeedItems`, which reads the same way: a route shows
+  only while its tracker's routes are Public now, so one whose tracker's
+  routes went private or off since draws no more, your own included, and
+  a part's route never does; `check-friends`, "routes: your own items
+  (All, Activity) carry a public route only, never a part's"), the card
+  draws it after the notes and
   before the actions, in `FeedCard`'s `media` slot (10's FeedCard, the
   web's new `media` prop): 12's `RouteFigureView(polyline:, color:
   route.color, label: route.label, size: .md, tone: .surface)`, a line in
@@ -1094,7 +1105,13 @@ Friends.
 **Model** (`ActivityModel`):
 
 - The item: the card the app opened it from (hint), else your own entry
-  from the store (offline, off-profile included: it is your thread), else
+  from the store (offline, off-profile included: it is your thread;
+  06's `FeedItem.myFeedItems(…, includeUnlisted: true)`, which keeps
+  unlisted entries and trackers but never an unlisted or private
+  COLUMN: the item's `fields` are the row's public values and its
+  `route` only a public route, 08's `fieldPrivacy.broadcastValue` and
+  `broadcastRoute`, while `entry` stays the store's row for Edit, Delete
+  and Undo), else
   someone else's read cold: `getRecordFromPds(did, entry, rkey)`, then its
   tracker (if its `tracker` is a public at-uri) and `getProfiles([did])`,
   built with `FeedItem.fromRecords(entry, tracker, profile, did:, rkey:)`.
@@ -1809,7 +1826,7 @@ runs again) → the page's retry, focus to the title when it brings content
   decimal) `of 5` "average this week"; yes/no `5` `days` (`1 day`; days
   with a value ≥ 1) "this week"; dataset `{n}` `rows`/`row` "this week";
   a workout (09's `workout.isWorkout`, D-28) reads the week's distance as
-  its page's head does (12's `TrackerPage.workoutWeek`), `27.5` `km` (`17.09`
+  its page's head does (05's `TrackerPage.workoutWeek`, which 12 draws as the head), `27.5` `km` (`17.09`
   `mi`; a swim `1,500` `m`, `1,640` `yd`) "this week", only when its
   `distance` column is on the broadcast surfaces (08's
   `fieldPrivacy.fieldOnBroadcast`: an unlisted or private column never
@@ -2088,8 +2105,9 @@ sizes 32 | 36 | 40 (`ui/ListRow.jsx` at `ddecb23`); this spec depends on
   (36 pt when `compact`);
 - value: joined and the board loading → a 56×14 skeleton; a standing →
   **strong** then rest (`3rd of 6`, `17 of 18 days`, `47.6 km`, `47.6 of
-  100 km`; measured, in the viewer's units at the target's places: `47.60`
-  `km`, `29.58` `of 62.14 mi`; a workout count `5` `of 12 runs`; moving
+  100 km`; measured, in the viewer's units at the unit's places (07's
+  figures: km and mi at 2; a workout's distance column drops trailing
+  zeros, `47.6`): `47.60` `km`, `29.58` `of 62.14 mi`; a workout count `5` `of 12 runs`; moving
   time `2h 30m` `of 5h`; 06's `Groups.standingFor`, §20.2); joined with
   nothing to read, or a challenge that stopped counting your tracker
   (`standingFor` is nil when the status is `stopped`, §7.6) → no value and
@@ -2446,14 +2464,15 @@ standings):
   engine over your tracker's entries inside the window). Since `ddecb23`
   it may come back **stopped**: when your tracker's bound column or total
   became private (08's `fieldPrivacy.challengeCountProblem`), 06's
-  `Challenge.progressFor` returns `{ indeterminate: true, stopped: { code:
+  `challenge.challengeProgressFor` (Swift `Challenge.progress(_:tracker:
+  entries:now:engine:)`) returns `{ indeterminate: true, stopped: { code:
   "private", key, label } }` and nothing is counted (§7.6, §7.7).
 - **A group's challenge** → `GroupBoardModel` (port of `useGroupBoard` over
   `useSpaceLeaderboard`): the field from the members' repos
   (`spaceService.loadSpaceChallengeField(oauthClient, space, substrate)`,
   BFF `/spaces/read`; boards of the same space and substrate that mount
   within 400 ms share one read, `useSpaceField`), each participant scored
-  by `Challenge.progressFor(v, tracker, entries)` (the same engine as
+  by 06's `challenge.challengeProgressFor(v, tracker, entries)` (the same engine as
   yours); **your own row comes from this device** once the store is ready
   (join, leave and log show at once, offline too); after your writes are up
   (online, outbox drained, 700 ms settle) the field is read again. Ranked by
@@ -2470,8 +2489,10 @@ standings):
   07's `figures.recordScale(template)` since `ddecb23`, so a measured
   template's value is a record number in its base unit, metres for a
   distance, converted only where it prints by `Groups.fmtFor`; the view
-  converts nothing and leaves out a participant whose tracker measures
-  another dimension, `sql/025`); blocked either way dropped. Your row
+  converts nothing; `sql/025` leaves out a participant whose tracker
+  measures another dimension, and also a free-text tracker on a measured
+  challenge and a measured one on a free-text challenge: `t.dimension IS
+  NOT DISTINCT FROM c.dimension`); blocked either way dropped. Your row
   is replaced by `boardSelfValue(v, status:, entries:, now:)` (fresh from
   this device, measured the board's way); you are added when the view hasn't
   caught up with your joining (unless it is invite only without you,
@@ -2546,8 +2567,9 @@ The page fills the screen; the tab bar is hidden when there is a foot.
      formats with `daysFmt` and no unit: **`5 days`** over `2 days to 1st`
      (vectors in §20.1); else `fmtFor(v, reach)` and the unit
      `Groups.challengeUnit(v)` (since `ddecb23`; it was the template's
-     `unit`): a measured template in the viewer's units at the target's
-     places, **`47.60 km`** over `4.40 km to 1st` (imperial **`29.58 mi`**
+     `unit`): a measured template in the viewer's units at the unit's
+     places (07's figures: km and mi at 2; a workout's distance column
+     drops trailing zeros, `47.6`), **`47.60 km`** over `4.40 km to 1st` (imperial **`29.58 mi`**
      over `2.73 mi to 1st`); a workout count's unit is empty, a moving-time
      goal reads `13h 13m` (§20.2). No figure at all while the challenge
      has stopped counting your tracker (every figure branch requires it
@@ -2631,7 +2653,8 @@ status, tracker.name)` (06; empty when not stopped): `Heart rate is
 private now, so Ride doesn’t count here.` (the label falls back to the
 column's key, then `What it counts`; the name to `your tracker`; §20.2).
 The page treats it as a tracker that is gone: no figure of yours (hero or
-own row), no failure line, no main action, and Join again in the foot. The
+own row), no standings failure line (the people-count line still
+applies), no main action, and Join again in the foot. The
 **stopped line** is `stopped`, plus ` Join again to count with another.`
 when the foot offers Join again (`join == .again`): `Heart rate is private
 now, so Ride doesn’t count here. Join again to count with another.`
@@ -2639,11 +2662,13 @@ now, so Ride doesn’t count here. Join again to count with another.`
 - loading with no rows and no error: `LoadingRegion` `Loading the
   standings` (three lines); a read that failed stays on screen while its
   Try again reads again;
-- rows: `Standings` (file 10; label `Standings`, colour, the unit unless
-  time or a board that counts days;
+- rows: `Standings` (file 10; label `Standings`, colour, the unit
+  `Groups.challengeUnit(v)` unless time or a board that counts days;
   rows from `boardRows(ranked, v, days:)`: name `You` for yours else the
   name (else `A member`), value formatted by `fmtFor` (time `1h 06m`,
-  numbers at the template's decimals, streak/days plain), the bar fraction
+  free-text numbers at the template's decimals, a measured template in the
+  viewer's unit at its places, `260.50` km, imperial `161.87` mi,
+  streak/days plain), the bar fraction
   of the leader (or leader/value for an `asc` board), a row → that person's
   profile), then the note `Groups.boardNote(v, days:)`: `Totals in km, from
   each person’s tracker for this challenge.` (`Days logged, …`, `Streaks in
@@ -2801,8 +2826,10 @@ challenge. No close button (Cancel is the way out; swipe down dismisses).
     dimension replaces the unit and scale test, so a km tracker and a mi
     tracker both count for a distance challenge and a pin never matters; a
     workout template takes only a workout, of its sport when it names one
-    (D-28); and a tracker whose bound column or total is private is left
-    out, 08's `fieldPrivacy.challengeCountProblem`): title `Your {Run} tracker`, description
+    (D-28), while a workout still counts for a plain form's challenge; and
+    a tracker whose bound column or total is private is left out, 08's
+    `fieldPrivacy.challengeCountProblem`, while one off your profile
+    (`unlisted`) still counts): title `Your {Run} tracker`, description
     `Groups.qualifyWords(challenge, tracker)`: `What you log in Run from 1
     November counts, so you log once. It’s public and uses km, so it
     qualifies.` (in a group: `It’s in this group`; no unit: ` and is set up
@@ -3135,8 +3162,11 @@ and has a handle or a display name, as `{ did, handle, displayName }`
   `ddecb23`, D-24) an outline `SelectMenu(label: "Measures", lead:
   "Measures")` over 12's `MEASURE_OPTIONS` (`Something else`, then
   `Distance`, `Weight`, `Volume`, `Length`, `Elevation`, `Temperature`,
-  `Speed`); choosing one sets `draft.dimension` and clears the target
-  (its unit moved). For an amount that measures nothing, or a count, a row:
+  `Speed`: `Something else`, then 07's `DIMENSION_ORDER` with each
+  `DIMENSIONS[id].label`, in Swift 07's `MeasureDimension.pickerOrder` and
+  `label`); choosing any option,
+  `Something else` included, sets `draft.dimension` (nil for `Something
+  else`) and clears the target (its unit moved). For an amount that measures nothing, or a count, a row:
   `Field` `Unit` (max 32; placeholder `km, pages, kg` for an amount,
   `glasses, push-ups` for a count) and, for an amount, `How precise` (a
   radio `Segmented`: `5`, `5.2`, `5.25`, fixed for everyone once made);
@@ -3146,7 +3176,9 @@ and has a handle or a display name, as `{ did, handle, displayName }`
   `miles`, `kg`, `lbs`, `°C`; never `10 km`, `pages`, `steps`), an outline
   sm button `Measure as {dimension, lowercased}` (`Measure as distance`,
   `Measure as weight`; 12's `measureOfferWords`) offers it, never applied
-  silently; taking it sets the dimension and moves focus to Measures
+  silently (`Measure as ` plus 07's dimension `label` lowercased, so mass
+  reads `Measure as weight`); taking it sets the
+  dimension and moves focus to Measures
   (the button is gone).
 
 **2. The rules** (`RulesStep`):
@@ -3523,9 +3555,12 @@ The legal rows are the web's in-app links to `/privacy`, `/terms` and
 `/contact` (`constants/legal.js`' paths; the same pages the landing's foot
 links). iOS draws no legal page (11's C-new-11-1): each row is a `Button`
 calling `openLegal(_:)` with the link trait (as 11's landing links), a
-chevron, no value; the sheet opens over Settings. A row whose URL is nil is
-left out rather than opening a blank sheet (11's rule; a Release build
-always has both URLs, 24 §9.2).
+chevron, no value; the sheet opens over Settings. These three are the one
+exception to §11.3's "never a link trait" for a row that opens a sheet:
+what opens is a web page, not a sheet of the app's own. A row whose URL is
+nil is left out rather than opening a blank sheet (11's rule; a Release
+build always has both URLs: 00 §1.3 edit 8's two Release checks,
+`TRACKER_WEB_APP_URL` and, from 24 §9.2, `TRACKER_PRIVACY_POLICY_URL`).
 
 ### 11.3 Row look
 
@@ -3656,15 +3691,18 @@ out your streak.` → `setShowStreak(v == "on")` (OFF).
   description, foot one full `Done` (closes); `ChoiceGroup` (legend
   `Units`, hidden) of `YouSettings.unitsChoices()`: `Metric` / `km, kg,
   °C`; `Imperial` / `mi, lb, °F`. Selected: `YouSettings.unitsOf(
-  preferences)`, the account's `units` when it has chosen, else the
-  device's region (07's `units.systemFromPreference` over `defaultSystem`:
-  the region in `IMPERIAL_REGIONS`, the US, Liberia, Myanmar and the US
-  territories, → `imperial`, every other region, Great Britain included,
-  → `metric`; on iOS the region is `Locale.current.region`, read through
-  the same set, not `Locale.measurementSystem`, whose `.uk` would need a
-  rule of its own). Choosing → `store.setUnits(v)`
-  (02: `savePreferences({ units })`, OFF, synced; the store keeps its units
-  viewer current, so every figure on every screen re-reads at once). The
+  preferences)` (05's Swift `YouSettings.unitsOf(_:locale:)`, the locale
+  from the store's clock), the account's `units` when it has chosen, else
+  the device's region (07's `units.systemFromPreference` over
+  `defaultSystem`: the region in `IMPERIAL_REGIONS`, the US, Liberia,
+  Myanmar and the US territories, → `imperial`, every other region, Great
+  Britain included, → `metric`; on iOS 07's `Units.deviceSystem(locale:)`
+  reads `locale.region` through the same set, never
+  `Locale.measurementSystem`, which is not one to one with it: 07's
+  C-new-07-3). Choosing → `store.setUnits(v)` (02's `setUnits(_ system:
+  UnitSystem)`: `savePreferences({ units })`, OFF, synced; 02's computed
+  `unitsViewer` reads `preferences.units`, so every figure on every screen
+  re-reads at once). The
   difference: until the account has chosen (`preferences.units` is neither
   value), the card shown selected is only the device's default, and
   tapping it (or Space on it with a hardware keyboard) is a choice too, so
@@ -4602,7 +4640,8 @@ Computed by running the JS at HEAD (`ddecb23`) with Node 22.23.5 and
 Node's default locale, `en-US` (so a date reads `October 1`); groups C and
 D with `LANG=en_GB.UTF-8`. "Metric" and "imperial" set the store's units
 viewer (07's `units.setUnitsViewer({ system, did })`, the viewer `did:plc:me`,
-never the owner of the records read). The bench rows come from
+never the owner of the records read); a Swift case passes the same as
+`viewer: UnitsViewer(system:, did:)` to each call (07's C-new-07-1). The bench rows come from
 `scripts/check-friends.mjs` at HEAD. Each is a Swift Testing case.
 
 **A. Spaces, challenges stopped, XP (en-US).**
@@ -4693,8 +4732,8 @@ workout counting rows (target 12); `moving` a run workout, reach on
 | `standingFor(kmTarget, current 47600)` | `47.60` + `of 100 km` | `29.58` + `of 62.14 mi` |
 | `standingFor(kmMost, 47600)` | `47.60` + `km` | `29.58` + `mi` |
 | `togetherWords(kmMost, 100000 and 260500)` | `361 km together` | `224 mi together` |
-| `gapWords(kmMost)`, you 2nd | `4.40 km to 1st` | `2.73 mi to 1st` |
-| `gapWords(kmMost)`, you 1st | `4.40 km ahead of 2nd` | `2.73 mi ahead of 2nd` |
+| `gapWords(kmMost)`, you 2nd (47600; 1st 52000) | `4.40 km to 1st` | `2.73 mi to 1st` |
+| `gapWords(kmMost)`, you 1st (52000; 2nd 47600) | `4.40 km ahead of 2nd` | `2.73 mi ahead of 2nd` |
 | `whatWords(distField)` | `Reach 400 km` | `Reach 248.55 mi` |
 | `fmtFor(distField, reach)(47600)` | `47.6` | `29.58` |
 
@@ -5018,7 +5057,7 @@ check-in summary, file 11).
 Brought up to date with the web at `ddecb23` (Phase 8: units D-24 and
 D-25, metrics D-26, private form columns P8.3, Areas P8.4 and D-27,
 workouts P8.5 and P8.7 and routes P8.6, D-28; the legal pages, #168) by
-reading `git diff 71efad6 HEAD` for this slice's screens (seven files
+reading `git diff 71efad6 ddecb23` (HEAD in this log means `ddecb23`) for this slice's screens (seven files
 changed: `friends/FriendCard.jsx`, `groups/Groups.jsx`,
 `groups/GroupPage.jsx`, `groups/NewChallenge.jsx`,
 `challenge/Challenge.jsx`, `settings/SettingsRows.jsx`,
@@ -5088,6 +5127,59 @@ vectors, not seen in the harness (`--variant metrics`, `workouts`,
 dates (`October 1`) are Node's default locale, not a claim about the
 port's formatting (§19.2 item 4).
 
+**Verification (adversarial), 2026-12-16.** Every in-scope web file was
+diffed `71efad6..ddecb23` (seven screens and three hooks changed, as
+listed above; the other files named as unchanged are unchanged), and about
+80 concrete claims were re-checked against `ddecb23` (not today's HEAD,
+a WIP snapshot whose `SettingsRows.jsx` App Store line, `useSupportInfo`
+`sources` and `legal.js` date are not web main and are rightly not
+described here): every row of §20.2's groups A to D re-run with Node 22,
+`TZ=Europe/London`, en-US or en-GB as each group says, all matching;
+`check-friends.mjs`' chip, note, route-label and route-colour cases; the
+group board's line and rows (`361 km together`, `260.50` / `161.87`);
+`MEASURE_OPTIONS`' order, `IMPERIAL_REGIONS`, `SHOWN = 5`, the measure
+handler, `compatibleTrackers`' workout and private-column branches, the
+stopped page's branches in `Challenge.jsx`, and the new files' basenames
+against 00 and the other specs. Corrections made in place:
+- §1.3, §12.6: the device default is 07's C-new-07-3
+  (`Units.deviceSystem(locale:)`), not a ruling of 13's, and Swift has no
+  units registry (07's C-new-07-1): figures take `viewer:` from 02's
+  `TrackerStore.unitsViewer`; `unitsOf` is 05's `unitsOf(_:locale:)`.
+- §5.5: `TrackerPage.workoutWeek` is 05's (12 draws the head), not 12's.
+- §7.3: there is no `Challenge.progressFor`; it is 06's
+  `challengeProgressFor` (Swift `Challenge.progress(_:tracker:entries:now:engine:)`).
+- §7.3: `sql/025` also leaves out a free-text tracker on a measured
+  challenge and the reverse (`IS NOT DISTINCT FROM`).
+- §6.4, §7.4: measured figures print at the unit's places (km and mi at
+  2; a workout's distance column drops trailing zeros, `47.6`), not the
+  target's.
+- §7.6: the rows' unit is `challengeUnit(v)` and measured values are in
+  the viewer's unit; a stop hides the standings failure line only, the
+  people-count line still applies.
+- §7.9: a workout still counts for a plain form's challenge, and a column
+  off your profile still counts (only a private one stops it).
+- §8.4: `Something else` clears the target too; the options and the offer
+  words spelled from 07's `DIMENSION_ORDER` and labels (`Measure as
+  weight` for mass).
+- §2.6: a route shows only while its tracker's routes are Public now,
+  your own items included; a part's route never.
+- §2.8: your own item (`myFeedItems(includeUnlisted: true)`) carries only
+  the row's public values and a public route, never an unlisted or private
+  column.
+- §11.2: the legal rows are the one exception to §11.3's no-link-trait
+  rule for a row that opens a sheet; the Release checks cited exactly.
+- §20.2: `gapWords`' inputs stated; the Swift `viewer:` form named.
+- This log: "HEAD" pinned to `ddecb23`; "For 00 and the README" below
+  updated (C-new-13-2 withdrawn; the dependencies, all now named by their
+  owners).
+Still unverified: no Swift compiled, no screen shot, and the measured,
+workout and stopped states not seen in the harness; the en-US dates are
+Node's default locale; 12's `UnreadRow(compact: true)` shorthand against
+the init this file gives; `personalWords`' older `forms` parameter
+(`Private columns of 1 form`), which no screen here uses (06's); and
+C-new-07-3's one difference from the web (a region extension, `rg`),
+which no vector here exercises.
+
 ### For 00 and the README
 
 - **New files** (app target, owner 13): `Tracker/Screens/Groups/ChallengeRow.swift`
@@ -5095,34 +5187,40 @@ port's formatting (§19.2 item 4).
   area page, whose spec already calls them by these names);
   `Tracker/Screens/Settings/UnitsSheet.swift` (`UnitsSheet`). Both basenames
   are new to the tree. No renames.
-- **Cross-spec dependencies this update adds** (to be carried by their
-  owners, not by 13): 10's `ListRow(density: .tracker)` and `RowIcon(size:
-  36)`, and `FeedCard`'s `media` slot (the web's `ui/ListRow.jsx` and
-  `FeedCard` at `ddecb23`); 12's `RouteFigureView`, `MEASURE_OPTIONS` and
-  `measureOfferWords` (the web's `screens/shared/RouteFigure.jsx` and
-  `settings/FieldsEditor.jsx`); 11's `openLegal(_:)` and `LegalPage.url`;
-  02's `setUnits(_:)`, the units viewer kept current (07's
-  `units.setUnitsViewer` called inside `set()`) and `partsState`; 05's `ExportData.accountPartsHold`,
-  `accountExportNote`, `exportDocument` and `YouSettings.unitsOf`,
-  `unitsWord`, `unitsChoices`; 06's `Groups.challengeUnit`,
-  `challengeMeasured`, `metricTarget`, `Challenge.challengeStoppedWords`,
-  `SpacesView.formsWithPrivateColumns`, `FriendsFeed.cardRoute`; 04's
-  `Leveling` `groupNames` split. At the time of writing 06 did not yet
-  name the 06 members above, 12 `MEASURE_OPTIONS`, nor 02 `setUnits`.
+- **Cross-spec dependencies this update adds** (carried by their owners,
+  not by 13): 10's `ListRow(density: .tracker)` and `RowIcon(size: 36)`,
+  and `FeedCard`'s `media` slot (the web's `ui/ListRow.jsx` and `FeedCard`
+  at `ddecb23`); 12's `RouteFigureView` (the web's
+  `screens/shared/RouteFigure.jsx`), `MEASURE_OPTIONS` and
+  `measureOfferWords` (the web's `settings/FieldsEditor.jsx`; in Swift over
+  07's `MeasureDimension.pickerOrder` and `label`); 11's `openLegal(_:)` and
+  `LegalPage.url(_:)`; 02's `setUnits(_:)`, `unitsViewer` (the computed
+  viewer every figure call here takes as `viewer:`, 07's C-new-07-1) and
+  `partsState`; 05's `ExportData.accountPartsHold`, `accountExportNote`,
+  `exportDocument` and `YouSettings.unitsOf(_:locale:)`, `unitsWord`,
+  `unitsChoices`; 06's `Groups.challengeUnit`, `challengeMeasured`,
+  `metricTarget`, `Challenge.challengeStoppedWords` (Swift
+  `stoppedWords(_:trackerName:)`) and `challengeProgressFor` (Swift
+  `progress(_:tracker:entries:now:engine:)`),
+  `SpacesView.formsWithPrivateColumns`, `FriendsFeed.cardRoute`,
+  `FeedItem.myFeedItems` (public values and a public route only); 04's
+  `Leveling` `groupNames` split; 07's `Units.deviceSystem(locale:)`
+  (C-new-07-3). At verification (2026-12-16) every one of these is named
+  in its owner's spec.
 - **Proposed ruling C-new-13-1**: the Settings page's `Privacy policy`,
   `Terms of use` and `Contact` rows open 11's `openLegal(_:)` (the Safari
   sheet of C-new-11-1), drawn as rows with the link trait and a chevron,
   Settings only (not You), each left out when its `LegalPage` URL is nil;
   iOS draws no legal page.
-- **Proposed ruling C-new-13-2**: the device's default unit system on iOS
-  is read from `Locale.current.region` through 07's `IMPERIAL_REGIONS` (the
-  web's `defaultSystem`), not from `Locale.measurementSystem`, so a device
-  in Great Britain reads metric as the web does.
+- **C-new-13-2 withdrawn**: the device's default unit system is 07's
+  C-new-07-3 (`Units.deviceSystem(locale:)`, the Region against
+  `IMPERIAL_REGIONS`, never `Locale.measurementSystem`); 13 proposes no
+  ruling of its own for it.
 - **Owner question I-new-13-1** (§19.2 item 12): a workout's count goal in
   Discover reads `A workout · 3 entries a week` (default, the web's) or
   the sport's nouns `A workout · 3 runs a week`.
 - **Build plan**: the Units row and sheet after 07's `figures`/`units` and
-  02's `setUnits`; the stopped challenge (§7.6) after 08's
+  02's `setUnits` and `unitsViewer`; the stopped challenge (§7.6) after 08's
   `challengeCountProblem` and 06's `challengeProgressFor`; the card's route
   after 12's `RouteFigureView` and 09's `route.js`; the compact rows before
   12's area page; Your data's parts hold after 05's `accountPartsHold`.

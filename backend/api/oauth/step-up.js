@@ -10,7 +10,8 @@
  *   - collections: what to add. The app's own lexicons are already in every
  *     sign-in; com.atproto.*, chat.bsky.* and tools.ozone.* are refused.
  *   - redirect_uri: where to land afterwards (an allowed frontend address, or
- *     the native app's exact NATIVE_REDIRECT_URIS entry: lib/config.js,
+ *     one of the native app's exact addresses (NATIVE_HTTPS_REDIRECTS or
+ *     NATIVE_REDIRECT_URIS): lib/config.js,
  *     docs/ios/port/03-services.md §2.5; the callback hands the new session
  *     back there as it does after a sign-in).
  *

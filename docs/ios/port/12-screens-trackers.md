@@ -13,8 +13,8 @@ Scope of this file (the "trackers" slice of the native port):
 | `src/screens/tracker/journal/*` | a list tracker's journal, the photo viewer, the delete-with-photos question | `ios/Tracker/Screens/Tracker/Journal/` |
 | `src/screens/tracker/project/*` | a project's steps, the steps editor, linking a step to a tracker | `ios/Tracker/Screens/Tracker/Project/` |
 | `src/screens/tracker/game/*` | a game's match in play, scorecard, cricket board, record, head to head, the match sheet | `ios/Tracker/Screens/Tracker/Game/` |
-| `src/screens/tracker/TrackerSettings.jsx`, `settings/*` | a tracker's settings (every section) and the shared field rows | `ios/Tracker/Screens/TrackerSettings/` |
-| `src/screens/create/*` | New tracker: four steps (D7 to D10, DD4) or one page, and the live preview | `ios/Tracker/Screens/Create/` |
+| `src/screens/tracker/TrackerSettings.jsx`, `settings/*` | a tracker's settings (every section: Metrics (P8.2), a workout's columns and Routes (P8.5, P8.6), Measures (P8.1), a column's Who can see it (P8.3), Areas (P8.4)) and the shared field rows | `ios/Tracker/Screens/TrackerSettings/` |
+| `src/screens/create/*` | New tracker: four steps (D7 to D10, DD4) or one page (A workout's sport since P8.5), and the live preview | `ios/Tracker/Screens/Create/` |
 | `src/screens/tracker/TrackerSkeleton.jsx`, `focusRow.js` | a tracker's page in its own shape while it loads; focus after "Show older" | `ios/Tracker/Screens/Tracker/` |
 | `src/screens/shared/LoadNotice.jsx`, `MissingRecord.jsx` | the line for a load that failed over what still shows (`loadNotice`), and the card for one of your records that isn't here (`TryAgainButton`, `useRefusedCard`, `madeState`, `FAILED_LINE`) (§1.5) | `ios/Tracker/Screens/Shared/` (`TrackerGlyph.jsx` there is 11's `TrackerGlyphView`, unchanged) |
 | `src/screens/shared/RouteFigure.jsx` | a workout's route drawn from its polyline (P8.6), over 10's `RouteLine` (§7.12) | `ios/Tracker/Screens/Shared/` |
@@ -31,8 +31,9 @@ check-in is optional, D-20 copies, D-22 read-only public pages signed out,
 D-24 and D-25 units, D-26 metrics and private fields, D-27 areas, D-28
 workouts and routes), spec.md §6 "Areas", "Metrics", "Private fields",
 "Workouts" and "Routes" and §10.29 to §10.31 (the Phase 8 screens have
-no artboard: §2.4, §3, §7.3, §7.11 to §7.13, §8.7 and §9.3 are specified
-from the JSX and spec.md, and say so),
+no artboard: §2.4, §3, §7.3, §7.11 to §7.13, §8.7, §9.3 and the Phase 8
+parts of §10 and §11 (§10.4 to §10.6.1, §10.8, §10.10, §10.11, §11.3 to
+§11.6) are specified from the JSX and spec.md, and say so),
 the artboards D4, D4b, D5, D6, D7, D8, D9, D10,
 DD3, DD3-phone, DD4, DD4-phone (`docs/design/artboards/png/`), and the two
 sibling port files: `10-design-system.md` (every primitive named below:
@@ -112,8 +113,10 @@ Conventions (as in file 11):
    workout
 9. Someone else's tracker (read only, Track this too), and any tracker
    signed out (D-22)
-10. A tracker's settings (every section and row)
-11. New tracker (D7 to D10, DD4, one page) and the live preview
+10. A tracker's settings (every section and row; Measures, Sport, Areas, a
+    column's Who can see it, a workout's columns and Routes, Metrics)
+11. New tracker (D7 to D10, DD4, one page; A workout and its sport) and
+    the live preview
 12. Native additions in this slice, and known issues
 13. Logic that belongs in TrackerKit (pure, unit-testable)
 
@@ -194,12 +197,20 @@ ios/Tracker/Screens/
     TrackerSettingsView.swift     route, states, sections, Save bar, leave guards (§10)
     SettingsSections.swift        DetailsSection, InputSection, GoalSection, CheckinsSection
     DetailsFields.swift  InputFields.swift  GoalFields.swift  WhoFields.swift
+                                  (ddecb23: SportField; MeasuresSelect, MeasuredUnit and
+                                  MeasureOffer in FieldsEditor; ColumnVisibility, RoutesChoice
+                                  and the Areas FolderChoice in WhoFields)
     SharingSection.swift  ConnectionSection.swift  ConnectionFields.swift  MoreSection.swift
     CategoryEditor.swift  WordsEditor.swift  PicksEditor.swift  StepsEditor.swift
     FieldsEditor.swift  GameEditor.swift
+    MetricsSection.swift          the Metrics section and its editor: rows, open row, target (§10.6.1)
+    WorkoutEditor.swift           a workout's columns, each column's Unit and Who can see it,
+                                  Routes (§10.5.6)
   Create/
     NewTrackerFlow.swift          the flow container (FocusScreen), steps, one page (§11)
     KindStepView.swift  DetailsStepView.swift  GoalStepView.swift  WhoStepView.swift
+                                  (ddecb23: SportGrid in KindStepView, shared with the one
+                                  page; ColumnsFollowNote in WhoStepView)
     OnePageView.swift   CreateStepList.swift (iPad left column)
     TrackerPreview.swift          "How it will look" (check-in card, list row, board tile)
 ```
@@ -234,7 +245,7 @@ File 11 §1.2 defines `AppRoute`; this file uses and adds:
 | `/profile/:actor/:nsid/:rkey` and `/space/:authority/:type/:skey/:did/:nsid/:rkey` | `.tracker(uri:, suffix: nil)` | a tracker's page, yours or someone else's (§7.1) |
 | `…/history` | `.tracker(uri:, suffix: .history)` | the whole history |
 | `…/log` | `.tracker(uri:, suffix: .log)` | the page with the log sheet opened once; the route then becomes the page's (replace) |
-| `…/edit`, `…/edit/:section` | `.trackerSettings(uri:, section:)` | sections `details`, `input`, `goal`, `checkins`, `sharing`, `connection`, `more` |
+| `…/edit`, `…/edit/:section` | `.trackerSettings(uri:, section:)` | sections `details`, `input`, `goal`, `metrics`, `checkins`, `sharing`, `connection`, `more` |
 | `/trackers/new`, `/trackers/new/details`, `/goal`, `/who`, `/all` | `FlowRoute.newTracker(step:)` | `step: .kind, .details, .goal, .who, .all` |
 
 Movers (keep the web names): `openTrackers()`, `openBoard()`,
@@ -2906,6 +2917,13 @@ at once if reached).
 Everything settable at create is editable here (P4.5), as sections of rows
 over **one draft with one Save** that writes only what changed. What is
 fixed once you log says why. Not drawn; built from D8 to D10 and the rows.
+Phase 8's parts have no artboard either (P8.1 to P8.7): Measures and a
+measured Unit (§10.5), Sport (§10.4), the Areas choice (§10.4), a form
+column's and a workout column's Who can see it (§10.5.3, §10.5.6), Routes
+(§10.5.6), the Metrics section (§10.6.1), the export's private notes
+(§10.10) and the stops-counting words (§10.11) are built from the JSX,
+spec.md §6 and this section, reusing the rows, cards and steppers around
+them (§12.3 item 14).
 
 ### 10.1 Entry, route, title
 
@@ -2913,13 +2931,26 @@ fixed once you log says why. Not drawn; built from D8 to D10 and the rows.
   `Edit`, the inspector's `Edit`, any about row (`Goal`, `Who can see it`,
   `Finish by`, `Counts`), a row's context menu, the deep links `…/edit` and
   `…/edit/:section`.
-- `section` ∈ `details`, `input`, `goal`, `checkins`, `sharing`,
-  `connection`, `more` (anything else = the whole page). The whole page is
+- `section` ∈ `details`, `input`, `goal`, `metrics`, `checkins`,
+  `sharing`, `connection`, `more` (anything else = the whole page; the
+  order is the page's). The whole page is
   titled `Settings`, back to the tracker (its name); one section is titled
   by its section (`Details`, `How you log it` (`Steps` for a project),
-  `Goal`, `Check-ins`, `Sharing`, `From another app`, `More`) with the
+  `Goal`, `Metrics`, `Check-ins`, `Sharing`, `From another app`, `More`) with the
   tracker's name as the kicker and `Settings` as the way back; a lone
   section draws no section heading of its own (the page title names it).
+  Metrics is offered (07 `metricForm.metricsSectionOffered(spec,
+  draftMetrics)`, `spec` the tracker as Save would leave it) for a number
+  amount or counter (connected ones too), a time tracker and a form
+  (a workout too), and for any other tracker only while it holds a metric
+  (so a hand-made record's metric on a yes or no can still be removed);
+  where it isn't offered the whole page has no Metrics section and
+  `…/edit/metrics` shows only the note `Metrics are for amounts, counts,
+  time and forms.` (the settings note: caption size, medium weight, `dim`). Vectors (node, `s1.mjs`, no metrics /
+  one metric): yes or no `false`/`true`, count `true`/`true`, amount
+  `true`/`true`, rating `false`/`true`, connected `true`/`true`, time
+  `true`/`true`, notes `false`/`true`, form `true`/`true`, game
+  `false`/`true`, project `false`/`true`.
   Once the tracker is known the title's accessibility label adds its name:
   `{title}, {name}` (`Settings, Run`, `Goal, Run`; the web draws the word
   and reads one hidden run, and its tab says `Goal, Run · [App name]`).
@@ -2978,7 +3009,16 @@ again) sits over the sections, at most 640 pt wide, computed only once
   The rail is not shown.
 - iPad: `PageColumns`: the sections (main) and a rail titled `How it will
   look` with the live preview (§11.6, `always`, `live`: the tracker as Save
-  would leave it, over its own entries).
+  would leave it, the draft's metrics too, over its own entries). At
+  `ddecb23` `live` also carries `details`: 05 `boardTiles.metricLines(t,
+  entries, now:, wait:)` over the entries already held (not the preview's
+  list, so entries not loaded draw no lines), `wait` leaving out a line
+  that reads a private column while 08's `privatePartsHold` is set (08
+  `fieldPrivacy.metricReadsPrivate`), nil when it has none; the row draws
+  them under it as Trackers does (§2.5). The board context carries
+  `partsState`, and the whole preview is computed again when the Units
+  setting changes. A measured amount's card opens at its unit's places
+  (`cardStart`, §13.1).
 - **The Save bar**, only while something is unsaved: pinned at the bottom
   (`.safeAreaInset(edge: .bottom)`, `page` background, hairline on top; on
   a phone above the tab bar and, while a clock runs, above the running
@@ -3002,7 +3042,23 @@ In order:
    (a line), `Journal` (a page), `Workout` (pick a word), `Strength` (form),
    `Darts` (game), `Kitchen reno` (project), else `Tracker`; from another
    app the source's name (`Bluesky posts`, the NSID's last part
-   capitalised, else `Posts`).
+   capitalised, else `Posts`); a workout its sport's name (09
+   `workout.SPORTS`: `Running`, `Cycling`, `Swimming`, `Walking`,
+   `Hiking`, `Rowing`), `Running` while none is chosen.
+   - **Sport** (settings only, a workout only, right after Name;
+     `SportField`): `SelectMenu(label: "Sport", lead: "Sport", look:
+     .outline)` of `Run`, `Ride`, `Swim`, `Walk`, `Hike`, `Row`; a stored
+     sport the app doesn't know is listed first, its id capitalised
+     (`ski` → `Ski`), and with none stored a disabled `Choose one` comes
+     first. Choosing one is 05 `trackerForm.setSport(draft, sport,
+     locks:)`: the metrics still exactly the old sport's defaults are
+     re-worded for the new one (one renamed, given a target or edited is
+     kept), a cadence column not logged yet takes the new sport's unit (a
+     ride's rpm; a logged one keeps its own), the goal is untouched and no
+     stored figure changes (vector, `s2.mjs`: Run → Ride re-words `This week’s distance`, `Pace
+     this month`, `Longest run`, `Runs this week` to `This week’s
+     distance`, `Speed this month`, `Longest ride`, `Rides this week`).
+     There is no artboard for it.
 2. `ConceptField(label: "What the check-in asks", maxLength: 120,
    placeholder: questionFor(shape))` (the question the check-in words from
    the name, file 11 §4.4). Absent for a tracker that logs itself.
@@ -3014,12 +3070,29 @@ In order:
    four columns: `None`, then up to seven emoji suggested from the name
    (`EmojiSearch.suggest(name, 7)`), the current one first if not
    suggested; hidden when nothing is suggested.
-6. `Folders` (`FolderChoice`): with folders (same repo, not group
-   descriptors), a checkbox list legend `Folders` (`A folder` when
-   nameless) and `ConceptField(label: "New folder", note: "optional",
-   maxLength: 100)` (Return never submits); with none, just the field
-   (placeholder `Body`); in a space: `Folders are public records, so a
-   tracker in a space isn't filed in one.`
+6. **Areas** (`FolderChoice`, D-27; the records are folders): the areas it
+   can be in are 05 `trackerForm.folderChoices(folders, tracker:,
+   partSpace:)` (08 `areas.areaFolders`: same repo, never a group's
+   descriptor; for a tracker in your private space only where an area's
+   private part can be written). With some, a checkbox list legend `Areas`
+   (each row the area's name, `An area` when nameless) then
+   `ConceptField(label: "New area", note: "optional", maxLength: 100)`
+   (Return never submits); with none, the label `Areas` over just the field
+   (placeholder `Body`). Where it can't be in one, the label `Areas` over
+   one note in place of the choices (05 `trackerForm.AREA_CHOICE_NOTES`):
+   a tracker in a group's space `A tracker in a group’s space can’t be in
+   an area.`; one in your private space where the area's part can't be
+   written (`partWritable` false) `Your private space isn’t available here,
+   so this tracker can’t join an area.` A tracker in your private space
+   that can be in one adds, under the field, `An area’s name is in the
+   public record. Which areas this tracker is in stays in your private
+   space.` (`AREA_NAME_PUBLIC_NOTE`), which also describes the New area
+   field (`.accessibilityHint`). The section takes `spaceKind`
+   (`.personal`, `.group`, nil; 05 `trackerForm.areaSpaceKind`) and
+   `partWritable` from the model (§13: `TrackerSettingsDraft`,
+   `CreateTrackerState`). The words were `Folders`, `New folder`, `A
+   folder` and `Folders are public records, so a tracker in a space isn't
+   filed in one.` before `ddecb23`.
 
 ### 10.5 How you log it (`InputSection`, `InputFields.jsx`, the editors)
 
@@ -3030,28 +3103,75 @@ In order:
      (its name is its visible lead) with `Yes or no`, `A count`, `An
      amount`, `A rating`;
      changing it drops the goal (rating seeds 1 to 5; anything but an amount
-     resets the precision to whole numbers);
+     resets the precision to whole numbers and drops what it measures,
+     `dimension` and `unitPick`: only an amount measures); a draft holding
+     metrics takes 07 `metricForm.metricsOnInputSwitch(metrics, from, to)`
+     (none on a yes or no or a rating; an amount's targets go when it
+     becomes a count, or back; vector `s4.mjs`: amount → count keeps both
+     sample metrics, amount → rating leaves `[]`);
    - otherwise a read-only row `How it's logged` · `{Yes or no|A count|An
-     amount|A rating|Time spent|A line|A page|Pick a word|A form|A game|
-     Counted from another app}` with, when connected, the lock line
+     amount|A rating|Time spent|A line|A page|Pick a word|A form|A workout|
+     A game|Counted from another app}` and, for a measured amount once
+     logged (`locks.dimension`), a second read row `Measures` ·
+     `{Distance}` (07 `units.DIMENSIONS[d].label`) over the same lock
+     line; with, when connected, the lock line
      `Disconnect it under From another app to log it by hand.`, or, when
      logged, `Fixed once you log: {n} entr{y|ies} already use it. Duplicate
      the tracker to start fresh.` (lock icon 14, 13/18 at 600 `ink3`).
 2. **Unit and precision** (`UnitPrecision`; amount, count, from another
-   app): `ConceptField(label: "Unit", maxLength: 16, placeholder: "km"
-   (amount) / "glasses" (count) / the source's plural (another app))`
-   beside, for an amount (or a connected total), `PrecisionField`:
-   `Segmented(kind: .radio)` labelled `How precise` with the note `fixed
-   once you log`, items `5` · `5.2` · `5.25` (a stored precision over 2
-   adds its own, e.g. `5.250`); once logged the other items are disabled.
-   Changing precision rescales a goal (`setPrecision`). For a count: `Each
-   tap adds`, a `ConceptStepper` 1 to 100.
+   app): an amount not yet logged (no `locks.dimension`) first has
+   **Measures** (`MeasuresSelect`, D-24): the label `Measures` over a
+   field-look `SelectMenu` of `Something else`, `Distance`, `Weight`,
+   `Volume`, `Length`, `Elevation`, `Temperature`, `Speed`
+   (`MEASURE_OPTIONS`); while one is chosen the label carries the note
+   `fixed once you log` (`MEASURE_FIXED_NOTE`, part of its name). It stays
+   in one place whatever it measures, so choosing keeps its focus.
+   Choosing is 05 `trackerForm.setMeasure(draft, dimension)` (`""` is
+   Something else; it moves the goal and the metric targets with it).
+   - **Measured** (05 `trackerForm.draftMeasure(draft)` non-nil): the free
+     text `Unit` and `How precise` are replaced by `MeasuredUnit`: the
+     label `Unit` over a field-look `SelectMenu` of that dimension's units,
+     each its own word (07 `units.unitsForDimension`: distance `km`, `mi`,
+     `m`, `yd`; weight `kg`, `lb`, `g`, `oz`; volume `ml`, `L`, `fl oz`;
+     length `cm`, `in`, `mm`, `m`, `ft`; elevation `m`, `ft`; temperature
+     `°C`, `°F`; speed `km/h`, `mph`; `s1.mjs`) →
+     `trackerForm.setMeasureUnit` (the owner's pin; it re-expresses the
+     picks and moves no stored figure). It has no precision of its own.
+     Once logged a measured amount keeps this Unit open (a pin never
+     changes a stored figure) and reads what it measures under How it's
+     logged.
+   - **Not measured**: `ConceptField(label: "Unit", maxLength: 16,
+     placeholder: "km" (amount) / "glasses" (count) / the source's plural
+     (another app))` beside, for an amount (or a connected total),
+     `PrecisionField`: `Segmented(kind: .radio)` labelled `How precise`
+     with the note `fixed once you log`, items `5` · `5.2` · `5.25` (a
+     stored precision over 2 adds its own, e.g. `5.250`); once logged the
+     other items are disabled. Changing precision rescales a goal and the
+     value metric targets (`setPrecision`). For a count: `Each tap adds`,
+     a `ConceptStepper` 1 to 100.
+   - **Measure as** (`MeasureOffer`): an unmeasured amount not yet logged
+     whose typed unit the app knows (07 `units.recogniseUnit`: `km` →
+     distance km, `kg` → weight kg, `lbs` → weight lb, `miles` → distance
+     mi, `°C` → temperature, `mph` → speed, `ml` → volume; `glasses` →
+     nothing; `s1.mjs`) gets an outline small button `Measure as
+     {distance|weight|volume|length|elevation|temperature|speed}` (the
+     dimension's label lower-cased, so mass reads `weight`) under the
+     unit. It is only offered, never applied by itself; taking it sets the
+     measure and unit, the button goes, and focus moves to Measures.
 3. **Quick picks** (`PicksEditor`; amount and count): label `Quick picks`;
    chips `{5 km}` each with a remove button `Remove {5 km}`; `+ Add` (outline
    sm, label `Add a quick pick`) opens `ConceptField(label: "New quick
    pick", .decimalPad, unit)` with trailing `Done` and `+ Add`; Return
    adds, Esc closes. Errors: `Use a number, like 5.`, `{5} is already a
    quick pick.` Sorted ascending, at most 12 (the add button goes at 12).
+   A measured amount's picks are typed and read in its owner's unit at
+   that unit's places (07 `units.decimalsFor(unit)`), the chip words
+   `formatNumberIn(n, unit, trim: true)` + ` {unit}`; the draft keeps them
+   at full precision, so a change of unit re-expresses them exactly, and a
+   duplicate is compared at the places shown (the error then reads
+   `{5 km} is already a quick pick.`). Vectors (`s1.mjs`): km at 2 places,
+   chips `5 km`, `10 km`; the same picks after switching to mi read
+   `3.11 mi`, `6.21 mi`.
 4. **The kind's own settings** (`KindConfig`):
    - yes or no, **New tracker only**: `Is it something to do, or to stop?`
      `Segmented` `To do` / `To stop` (seeds the default goal: a daily
@@ -3067,7 +3187,10 @@ In order:
      `Pick a word`; with Pick a word, `WordsEditor(label: "The words to pick
      from", addLabel: "Add a word", placeholder: first unused of Pasta,
      Curry, Salad, Soup)` (§10.5.2).
-   - form: `FieldsEditor` (§10.5.3).
+   - form: `FieldsEditor` (§10.5.3), with Measures on its number columns,
+     a duration column's Unit and each column's Who can see it.
+   - workout: `WorkoutEditor` (§10.5.6), never `FieldsEditor` (no
+     retyping, renaming, columns of its own or totals).
    - project: `StepsEditor` (§10.5.4) and `ConceptField(label: "Finish by",
      note: "optional", type: date)` → a native `DatePicker(…,
      displayedComponents: .date).datePickerStyle(.compact)` behind an
@@ -3130,16 +3253,74 @@ else the field.
     its name (`slug`), a stored one keeps its key;
   - `Type`: `SelectMenu(lead: "Type")` `Number`, `Text`, `Choice`,
     `Rating`, `Duration`, `Yes or no`; a stored column with data shows a
-    read row `Type` · `{Number}` and the lock `Type and precision are fixed
-    once you log` (`… once you play` for a score; `Fixed once you log` for
-    a type without precision);
+    read row `Type` · `{Number}` (and, for a measured one, a read row
+    `Measures` · `{Distance}`; for a form's duration column with a unit, a
+    read row `Unit` · `{min}`) over one lock line: `Type and what it
+    measures are fixed once you log` (measured), `Type, unit and precision
+    are fixed once you log` (a form's duration with a unit), else `Type
+    and precision are fixed once you log` (`… once you play` for a score;
+    `Fixed once you log` for a type without precision). Changing the type
+    drops what it measures (only a number measures), and a form's column
+    made a duration counts minutes (`min`) unless its unit already names a
+    time;
+  - a form's number column not locked (D-24): `Measures` as on an amount
+    (§10.5 step 2, the same options and note), then, measured, `Unit` as a
+    select of that dimension's units in place of the free-text unit and
+    `How precise`; not measured, `Measure as {distance}` under the unit
+    when it is one the app knows. Choosing is 05
+    `trackerForm.setColumnMeasure(draft, rowId, dimension, unit)`, which
+    moves a goal or metric bound to the column, or to a total over it. A
+    game's score columns never measure;
   - number: `Unit` (max 16; placeholder `kg` for weight/load/lift, `km` for
     distance, `kcal` for calories, `points` for a score) and `How precise`;
-    duration: `How precise`;
+    duration: on a form, `Unit` (a field-look `SelectMenu`, label `Unit`,
+    of `min`, `h`, `s`, `DURATION_UNITS`; a stored unit outside them, or
+    none, is listed first as itself, `None` when empty) beside `How
+    precise`; a game's duration has `How precise` only;
   - rating: `From` / `To` steppers (`Lowest` 0 to 9, `Highest` up to 10);
   - choice: `WordsEditor(label: "Choices", addLabel: "Add a choice",
     placeholder: Squat, Bench, Deadlift, Row)`;
-  - checkbox `Required` / `A row can't be logged without it.`
+  - checkbox `Required` / `A row can't be logged without it.`;
+  - last, a form's **Who can see it** (`ColumnWho` over
+    `ColumnVisibility`, P8.3, D-26), only when 05
+    `trackerForm.columnVisibilityChoice(row, privacy)` offers a choice
+    (none in a space, none on an unlisted tracker where spaces don't work;
+    vectors below): a radio `ChoiceGroup` legend `Who can see it` of
+    outlined `ChoiceCard`s (outlined because they sit in the column's
+    sunken card; a card with a title only centres it), titles from
+    `COLUMN_VISIBILITY`: `Public`, `Off your profile`, `A private space`;
+    the description is `trackerForm.columnChoiceWords(id, chosen)`: Public
+    none; Off your profile only while chosen `Kept out of the feed, off
+    your profile and out of posts. Its values are still in the public
+    record.`; A private space chosen `Kept in your private space. Its name
+    and goal stay in the public record. {notEncrypted}`, not chosen
+    `{notEncrypted}` alone (so the not-encrypted sentence is beside the
+    offer either way). A note under the group (which also describes it)
+    joins `Private spaces aren’t available here, so its values can’t be
+    logged on this device.` (`COLUMN_UNAVAILABLE_NOTE`, a stored private
+    column where spaces don't work) and, for a column holding rows whose
+    choice moved, `trackerForm.columnMovedNote(from, to, rows:, name:)`.
+    Choosing is `trackerForm.pickColumnVisibility(row, v, privacy)` (back
+    to the stored one leaves nothing to save). The `privacy` it reads is
+    the form's `{ visibility (the draft's), inSpace, privateOffered
+    (spaces work here) }` plus `stored` (the column's own visibility as
+    stored, settings only). Vectors (node, `s1.mjs`):
+    - public tracker, spaces work: `public`, options Public, Off your
+      profile, A private space; unlisted tracker: `unlisted`, options Off
+      your profile, A private space (never more visible than its tracker);
+      public, no spaces: Public, Off your profile; unlisted, no spaces: no
+      choice; stored private, no spaces: Public, Off your profile, A
+      private space marked unavailable; in a space: no choice.
+    - `columnMovedNote`: into private, 15 rows, Distance `The 15 rows
+      already logged keep their Distance in the public record. Editing a
+      row moves its Distance to your private space.`; out of private, 1
+      row, Heart rate `The row already logged keeps its Heart rate in your
+      private space. Editing it puts its Heart rate in the public record.`;
+      into private, no count, no name `Rows already logged keep their
+      values in the public record. Editing a row moves its value to your
+      private space.`; public → off your profile `Rows already logged keep
+      their values where they are.`; unknown `Rows already logged keep
+      their values where they are until you edit one.`
 - `+ Add a column` / `+ Add a score` (outline sm) while under 32.
 - **Totals** (forms only): label `Totals`; the note `Add a number column to
   work out a total, like sets times reps.` or `Worked out for each row from
@@ -3201,6 +3382,88 @@ relink drops done; nameless saved steps read `Milestone`).
    my own: `I pick it` / `No result`); with matches the note `Past results
    stay as they were recorded.`
 
+#### 10.5.6 `WorkoutEditor` (a workout's columns, their units and who sees them, and Routes; new at `ddecb23`)
+
+A workout (D-28, P8.5) is a form whose columns are the known workout fields
+(09 `workout.WORKOUT_FIELDS`), with fixed keys, types and words: each one
+its sport offers is turned on or off here, never retyped or renamed, and it
+takes no columns of its own and no totals (its figures are metrics). New
+tracker's Details, its one page and a tracker's settings share it. No
+artboard: built from `CheckboxList` and `Checkbox` (as the check-ins are)
+and §10.5.3's sunken cards.
+
+1. **Columns**: a checkbox list legend `Columns`, one row per column the
+   sport offers, plus one it doesn't that is on or stored (a swim's stored
+   cadence, so it can be turned off and stays listed once off; 05
+   `trackerForm.workoutColumnChoices(draft, storedKeys:)`, settings passing
+   the stored keys; another client's own columns are not listed and ride
+   through a Save), in the fixed order, the label the column's fixed word
+   and, trailing,
+   the unit its owner reads (none for Moving time, typed as a clock).
+   Toggling is `trackerForm.setWorkoutColumn(draft, key, on, create:,
+   storedVisibility:, storedFields:, locks:)`: in New tracker turning one
+   off takes the default metrics it breaks with it and on again brings
+   them back; in settings a stored column turned back on is its stored
+   self again (`storedFields`), and one turned off is removed on Save,
+   which asks first and says what stops counting (§10.11). Vectors (node,
+   `s2.mjs`, metric; `(off)` = offered but off when the sport is picked):
+   - Run: `Distance · km`, `Moving time`, `Elevation gain · m`, `Average
+     heart rate · bpm`, `Maximum heart rate (off) · bpm`, `Cadence (off) ·
+     spm`, `Calories (off) · kcal`;
+   - Ride: as Run but `Cadence · rpm` on;
+   - Swim: `Distance · m`, `Moving time`, `Elevation gain (off) · m`,
+     `Average heart rate (off)`, `Maximum heart rate (off)`, `Calories
+     (off)` (no cadence);
+   - Walk: Distance and Moving time on, the rest off (`Cadence (off) ·
+     spm`); Hike: Distance, Moving time and Elevation gain on; Row:
+     `Distance · m`, Moving time and Average heart rate on.
+   - Imperial: `mi` for Run, Ride, Walk, Hike; `yd` for Swim and Row;
+     elevation `ft`.
+   With every column off, Save and Next are held: `Pick a column to save` /
+   `Pick a column to continue` (`settingsBlocker`, `stepBlocker('details')`,
+   `createBlocker`).
+2. **Each column's card** (a list after the checkboxes, one sunken card per
+   column that is on and offers a Unit or a Who can see it, headed by its
+   word, h3): settings only, a measured column (Distance, Elevation gain)
+   first takes its owner's **Unit**: the label `Unit` over a field-look
+   `SelectMenu` of the sport's unit in each system (km and mi; a swim's or
+   a row's m and yd; m and ft), a pinned unit outside them listed first;
+   picking the unit the sport reads on the owner's system writes no pin
+   (`setColumnMeasure(draft, rowId, dimension, pick)`). It stays open once
+   logged (a pin reads only for its owner, D-25). Then the column's `Who
+   can see it`, as a form's (§10.5.3, `ColumnWho`). The list's
+   accessibility label names what the cards hold: `Each column’s unit and
+   who can see it`, `Each column’s unit` or `Who can see each column`. New
+   tracker has no Unit here (the units start on the owner's system,
+   `pickSport`).
+3. **Routes** (P8.6, settings only, never on a tracker in a space, never in
+   New tracker; `RoutesChoice` over 05 `trackerForm.routeChoice(draft,
+   privacy, stored:)`): a radio `ChoiceGroup` legend `Routes` of
+   `ChoiceCard`s (not outlined; a title-only card centres it): `Off`;
+   `Public` / `Routes are public for good once saved. The first and last
+   500 m are cut off before saving.` (`routePublicWords`, the trim in the
+   reader's units: `0.3 mi` on imperial); and, where spaces work (or when
+   stored private), `A private space` / `Kept in your private space.
+   {notEncrypted}` (`ROUTE_PRIVATE_WORDS` + `SpaceCopy.notEncrypted`).
+   Choosing is `trackerForm.setRoutes(draft, v)`. A note under it (which
+   also describes the group) joins `Private spaces aren’t available here,
+   so no route is saved on this device.` (`ROUTES_UNAVAILABLE_NOTE`, stored
+   private where spaces don't work) and `trackerForm.routesMovedNote(stored
+   ?? "off", value, routed: routedCount)`: once routes are saved, `Routes
+   already saved stay in the public record.` (from Public) or `Routes
+   already saved stay in your private space.` (from A private space),
+   nothing otherwise. A change applies to workouts written from then on,
+   so it is never fixed once you log. Vectors (`s2.mjs`): off with spaces →
+   value `off`, Off, Public, A private space; no spaces → Off, Public;
+   stored private, no spaces → value `private`, `unavailable`, the private
+   card still listed; in a space → no control; `routesMovedNote` public →
+   private with 5 routed `Routes already saved stay in the public
+   record.`, private → off with 2 `Routes already saved stay in your
+   private space.`, off → public with 3 `""`, public → off with 0 `""`.
+
+A Save that makes routes private where your private space isn't made yet
+makes it first (§10.11, `readyPrivateSpace`).
+
 ### 10.6 Goal (`GoalSection`, `GoalFields.jsx`, `useGoalForm`, `utils/goalForm.js`)
 
 `SectionBlock(title: "Goal", meta: "Optional")`; absent for a project (at
@@ -3225,36 +3488,187 @@ it needs no other. Change them under Steps.`).
   streak daily, weekly for a form or a game. A form's goal binds its first
   `bindingOptions` entry: a row count of 10, or a summed 10 a week on a
   field/total, a range 1 to 10, a limit of 10 a day (nothing when there is
-  nothing to bind).
+  nothing to bind); a measured column's 10 is 10 of its owner's unit (the
+  figure written through 07 `figures.displayToRecord`). A **workout's**
+  Reach starts on its sport's weekly distance (05
+  `trackerForm.defaultGoal("reach", shape)`; vectors `s2.mjs`, metric: Run,
+  Walk, Hike `20 km a week, in total`, Ride `100 km a week, in total`, Swim
+  `5,000 m a week, in total`, Row `20,000 m a week, in total`; imperial:
+  `12 mi`, `60 mi`, `5,000 yd`, `20,000 yd`); bound to its moving time
+  (`isMovingField`), Reach starts on 5 h a week summed (`5h a week, in
+  total`), Range on 30 min to 1 h (`30m to 1h`), Limit on 1 h a day
+  (`Under 1h a day`). Binding a workout's goal to a column that reads
+  another way (a time, another unit or scale, or the count) starts it over
+  on those figures (`startOn`), so no figure is re-read in the wrong unit.
 - **Streak**: `ConceptStepper(label: "How many times", 1…99, unit:
   "time"/"times", less: "1 time fewer", more: "1 time more")` and
   `Segmented(label: "Every")` `a day` · `a week` · `a month`.
-- **Reach**: a form's `SelectMenu(label: "What it measures", lead:
-  "Measures")` (`Row count`, each number column, each total; `Choose one`
-  while unbound); the amount: time as two steppers `Hours` (0 to 168, unit
+- **Reach**: a form's `SelectMenu(label: "Goal on", lead: "Goal on")`
+  (`Row count`, a workout's count in its sport's plural, capitalised:
+  `Runs`, `Rides`, …; each number column; each total; `Choose one`
+  while unbound; the words were `What it measures` / `Measures` before
+  `ddecb23`; vectors `s2.mjs`, Run: `Runs`, `Distance`, `Moving time`,
+  `Elevation gain`, `Average heart rate`; Ride adds `Cadence`; Swim
+  `Swims`, `Distance`, `Moving time`; Range and Limit have no count); the
+  amount: time as two steppers `Hours` (0 to 168, unit
   `h`, `1 hour less`/`1 hour more`) and `Minutes` (0 to 55 by 5, unit `m`,
-  `5 minutes less`/`5 minutes more`), else `ConceptStepper(label: "The amount
+  `5 minutes less`/`5 minutes more`); a workout's moving time the same
+  pair, labelled `{The amount to reach}, hours` / `…, minutes`, the hours
+  up to 999 (`MOVING_HOURS`); else `ConceptStepper(label: "The amount
   to reach", step: 1 or 0.5, unit, nudge labels "{1 km} less"/"{1 km} more"
-  with the unit singular for one)`; a count's unit is `entries`, `rows` or
-  `games`. Then for a sum `Segmented(label: "Over")` `a day` · `a week` · `a
-  month` · `in all` (time has no `in all`); for an average
+  with the unit singular for one)`; a measured figure (an amount, or a
+  measured column; 05 `goalForm.goalContext(…, spec:)` sets `measured`)
+  is typed in its owner's unit with that context's step and places and
+  printed `formatNumberIn(v, unit, trim: true)` (`measuredStepper`;
+  vector `s2.mjs`: a run's Distance and a measured amount both step 0.1 at
+  2 places, `km`, scale 3). A count's unit is `entries`, `rows` (a
+  workout's plural: `runs`) or `games`. Then for a sum `Segmented(label:
+  "Over")` `a day` · `a week` · `a month` · `in all` (only a time tracker
+  has no `in all`; a workout's moving time keeps it); for an average
   `Segmented(label: "Averaged over")` `each week` · `each month`; and, when
   the input allows several, `Segmented(label: "Counting")` `in total` · `on
   average` · `latest one`. The pace line `That is {2.9 km} a day.` under a
-  periodic sum.
+  periodic sum, never on a moving time. Count goal line: `10 runs in all`.
 - **Range**: binding; `From` (`The lowest`) and `To` (`The highest`)
-  steppers (step 0.5 with decimals, else 1; a rating's bounds).
-- **Limit**: binding; `The most` (as the amount); `Each`: `a day` · `a
-  week` · `a month`.
+  steppers (step 0.5 with decimals, else 1; a rating's bounds; a measured
+  figure at its context's step and places); a workout's moving time in
+  minutes (step 5, unit `min`, 0 to 59,940, `5 min less`/`5 min more`).
+- **Limit**: binding; `The most` (as the amount, a moving time as the
+  hours and minutes pair); `Each`: `a day` · `a week` · `a month`.
 - `GoalFormModel` (port of `useGoalForm`): every edit emits a **complete**
   `#goal`; the form re-initialises only when the kind, the binding or the
-  scale changes; its first emit after mount is a normalisation, not an edit
-  (settings take it as the baseline so opening the page is never "unsaved").
+  scale changes (or a measured goal's unit); its first emit after mount is
+  a normalisation, not an edit (settings take it as the baseline so opening
+  the page is never "unsaved"). A measured figure left as it was read keeps
+  its stored value (05 `goalForm.goalFromForm(form, ctx, goal)`, the goal
+  it was read from as the third argument), so a pin never nudges it.
 - Under the section in settings, how the stored goal has gone
   (`goalPeriods(t, entries, goal, 4)`), not after the goal changed and not
   for an all-time total: `Met {3} of the last {4} {weeks}.`, or `Met
   today.` / `Not met yesterday.` / `Met this week.` / `Not met last week.`
   (this/last day, week, month, year).
+
+#### 10.6.1 Metrics (`MetricsSection.jsx`, `MetricsEditor.jsx`; 07 `metricForm`, `trackerMetrics`; new at `ddecb23`)
+
+A tracker's metrics (D-26, P8.2): the figures it works out from its own
+entries, each with an optional target, at most 8. Settings only (New
+tracker has no Metrics section; a workout starts with its sport's default
+metrics, §11.3). No artboard: built from `ConceptDisclosure`, the fields,
+`SelectMenu`, `Segmented`, `ConceptStepper` and the neighbouring sections'
+patterns (a row per item with Move up and Move down and a spoken line
+saying where it went, as §10.5.1 and §10.5.4; Remove with Undo; the amount
+as §10.6 draws it).
+
+`SectionBlock(title: "Metrics", meta: "Optional")` after Goal, offered as
+§10.1 says, over `MetricsEditor(metrics: draft.metrics, spec: the tracker
+as Save would leave it (its columns, totals and categories as edited),
+entries: its own)`. The editor emits only the owner's edits, never on
+opening, so a page holding metrics opens clean; nothing unsaved lives in a
+row, the list and which rows are open live in the editor, the edits in the
+page's draft until its one Save (§10.11). The reading under a row uses a
+minute clock (`useMinute`).
+
+- **The list** (ordered, accessibility label `Metrics`), one row per metric:
+  a `ConceptDisclosure` whose title is its name (the label, else 07
+  `trackerMetrics.suggestedLabel(spec, metric)`) and whose meta is 07
+  `metricForm.metricRowMeta(spec, entries, metric, now:)`: its reading now,
+  the period left out when the name says it, `Nothing yet` with no
+  entries, or what is wrong with it (`metricProblemWords`); then two bare
+  icon buttons `Move {name} up` and `Move {name} down` (inert at the ends,
+  the web's `aria-disabled`, so they stay in the focus order). A move keeps
+  focus on the pressed
+  button and announces `{name} moved to {j+1} of {n}.` (a polite status).
+  The row's settings open **after** its two buttons (the web draws them
+  outside the disclosure's own slot so reading and Tab order is the row,
+  its buttons, its settings; the disclosure names them as its controls).
+  Vectors (node, `s3.mjs`, `--variant metrics`, 18 Oct 2026 20:20,
+  metric): Run `This month` · `47.6 km`, `Longest day` · `10.0 km all
+  time`; Strength `This week’s volume` · `6,625 kg`, `Heaviest` ·
+  `107.5 kg all time`; Reading `Fiction this week` · `2h 37m`; Ride `This
+  week’s distance` · `57.50 km`, `Longest ride` · `44.30 km all time`,
+  `Speed` · `22.5 km/h all time`, `Pace` · `2:35 /km this month`. The
+  problem words (`s1.mjs`): `Its column is gone`, `A column it reads is
+  gone`, `Its total is gone`, `Its category is gone`, `It counts something
+  this tracker doesn’t have`, `This tracker doesn’t take metrics`, `This
+  app can’t read it`, `A temperature doesn’t add up`.
+- **An open row** (a group named by the metric's name):
+  1. `ConceptField(label: "Name", placeholder: suggestedLabel)`
+     (07 `metricForm.METRIC_LABEL_MAX` 64; a name that follows its choices,
+     `labelFollows`, changes with them: `This month’s total` → `This
+     week’s total` when Over goes to a week, a typed `Mine` stays; `s4.mjs`).
+  2. Outline `SelectMenu`s, each named by its visible lead: `What it counts`
+     (07 `trackerMetrics.metricOptions(spec)`; `s3.mjs`: Run `The amount`,
+     `Days logged`; Strength `Sets`, `Reps`, `Weight`, `Volume`, `Rows`;
+     Reading `Time`, `Sessions`; Ride `Distance`, `Moving time`, `Rows`,
+     `Pace`, `Speed`); `Category` (a time tracker's that takes one, while
+     it has categories or one is chosen: `Any category` then each
+     category); `How` (`Total`, `Average`, `Most`, `Least`, `Latest`,
+     only those the figure takes; no How for a count or a ratio); `Over`
+     (`Today`, `This week`, `This month`, `This year`, `All time`). A
+     current value that isn't offered (a column that is gone, a period this
+     app can't read, a How the figure doesn't take) is listed first,
+     disabled, named by what is wrong (or `Choose one`, or the How's own
+     word, or `Count`), so choosing any other repairs it. Every change is
+     07 `metricForm.editMetric(spec, metric, change)` (`option:`,
+     `choice:`, `aggregation:`, `period:`, `label:`).
+  3. On a form whose columns say who sees them (P8.3), one reading line
+     (a note) after the selects: 07 `metricForm.metricPrivacyLine(spec,
+     metric, name)`; a metric is as private as its most private input and
+     is never hidden on its own. Vectors (`s3.mjs`, `--variant
+     private-fields`, spaces on): `This week’s volume uses Sets, Reps and
+     Weight, and all three are public.`, `Heaviest uses Weight, which is
+     public.`, `Speed uses Distance and Moving time, and both are
+     public.`, `Average heart rate uses Heart rate, which is private. Its
+     name and target stay in the public record.`, `Calories this week uses
+     Calories, which is off your profile.`
+  4. **Target** (only while the metric is not broken and its figure takes
+     one; 07 `metricForm.targetOf(spec, metric)`): the label `Target` over
+     a radio `Segmented` (sunken) `No target` · `At least` · `At most`.
+     From `No target`, picking a direction is `startTarget(spec, entries,
+     metric, direction, now:)` (it starts on a figure from the entries:
+     Ride's Longest ride `At least` starts on its best, 44.3 km, stored
+     44300000; `s4.mjs`); another direction or `No target` is `setMetricTarget`. Then
+     the amount, as the target's spec kind says:
+     - duration: a group labelled `Amount` of `Hours` (min 1 while the
+       minutes are 0, else 0; max 24 over a day, 168 over a week, else
+       9999; unit `h`; `1 hour less`/`1 hour more`) and `Minutes` (0 to 55
+       by 5, min 5 while the hours are 0; unit `m`; `5 minutes less`/`5
+       minutes more`), so a time target is never nothing;
+     - pace: a fieldset whose legend is `Pace per {km|mi|100 m|500 m…}`
+       with `Minutes` (min 1 while the seconds are 0; unit `m`; `1 minute
+       less`/`1 minute more`) and `Seconds` (0 to 55 by 5, min 5 while the
+       minutes are 0; unit `s`; `5 seconds less`/`5 seconds more`); Ride's
+       Pace target reads `2:30` (`s4.mjs`), and `5:00` stores 300000 at
+       scale 6;
+     - anything else (a count, a measured figure, a speed, a plain ratio,
+       the tracker's own number): one `ConceptStepper(label: "Amount")` at
+       the spec's step and places (a count step 1 at 0 places), a measured
+       figure or a speed printed `formatNumberIn(v, unit, trim: true)`
+       (`measuredStepper`), no floor for a signed figure (a temperature, an
+       elevation), else a floor of one step; the nudges as §10.6's (`{0.1
+       km} less`). Ride's `This week’s distance` reads `60` km (step 0.1, 2
+       places), `Speed` `25` km/h (step 0.1, 1 place; `s4.mjs`).
+  5. `Remove` (text small, close icon, label `Remove {name}`) →
+     `removeMetric`; focus goes to the row now at that index, else `+ Add
+     a metric`; toast `Removed {name}` (info, 6 s) with `Undo`
+     (`restoreMetric`, back at its place).
+- **Add**: at 8 the note `That’s 8, the most a tracker holds.`; otherwise,
+  while `metricOptions` has any, `+ Add a metric` (outline small, plus
+  icon) → 07 `metricForm.addMetric(spec, metrics, entries:, now:)`: the
+  first option, a total this week, its suggested name and a key unique
+  among the others, taking the next period (then the next option) when
+  that would repeat the head's or the row's figure or a metric already in
+  the list (one fact, one place). The new row opens and its first field
+  takes focus. Vectors (`s3.mjs`, `s4.mjs`): Run (holding This month and
+  Longest day) adds `This year’s total`; Strength adds `This week’s
+  sets`; Reading `This month’s time`; Ride `This month’s distance`; Water
+  `This week’s total`; eight presses on an empty Strength give `This
+  week’s sets`, `This month’s sets`, `This year’s sets`, `Total sets`,
+  `Today’s sets`, `This week’s reps`, `This month’s reps`, `This year’s
+  reps`, and the ninth is nil.
+- A metric that reads a column, total or category the draft removes stays
+  in the list (never dropped silently): its row says what is wrong, and
+  Save asks first, naming it (§10.11).
 
 ### 10.7 Check-ins (`CheckinsSection`, `WhoFields#CheckinChoice`)
 
@@ -3295,6 +3709,18 @@ Otherwise:
    post, anyone can read it.` and `Off your profile` / `Kept out of the feed
    and off your profile. Still public data, like an unlisted link.` The note
    `What you logged before keeps the visibility it was logged with.`
+   On a form (a workout too) whose named columns hold no choice of their
+   own and read Off your profile only because the stored tracker does (05
+   `trackerForm.columnsFollowingTracker(fields, visibility: stored public ?
+   "public" : "unlisted", inSpace: false, privateOffered: spaces work
+   here)`), a status line sits under the choice:
+   `trackerForm.columnsFollowWords(names, chosen)`, said only while Public
+   is chosen (`Calories will be public too.`, `Calories and Notes will be
+   public too.`, `A, B and C will be public too.`, `Four columns will be
+   public too.`; `""` while Off your profile; `s1.mjs`). It stays mounted
+   while such columns exist (hidden and empty otherwise), so choosing
+   Public announces it (natively an `AccessibilityNotification.Announcement`
+   when it changes, the text kept in the layout).
 2. **Who can like and reply** (`EngagementChoice`): the visible label `Who
    can like and reply` over a `SelectMenu(look: .outline)` of `Everyone`,
    `Followers`, `People you follow`, `Mutuals`, `No one`, the account
@@ -3331,6 +3757,24 @@ Number trackers only (`isConnectable`). Writes at once (not with the page's
 Save): connecting and disconnecting change how it is logged, so the page's
 draft follows (`adoptConnection`, `clearConnection`), and an open edit here
 counts as unsaved for the leave guard.
+
+**A measured amount** (D-24) connects from whole numbers: its stored scale
+is its base unit's, which means nothing for the source's records, so the
+editor's unit and precision start at scale 0. Connecting it stops it
+measuring: the same `updateTracker` patch clears `dimension` and
+`unitOverride` and re-writes every figure it stored in the base unit as the
+figure its owner read, at the new precision (`read(v) =
+toStored(storedToDisplayNumber(tracker, v, owner: true), newScale)`, 07
+`figures`): the goal's `targetValue`, `min`, `max` and `startValue` (not a
+count goal), each metric's target on the amount (`basis: "value"`, not
+How `count`; a count's target is whole days at scale 0 and stays), the
+quick picks (an add pick as a difference, `read(v) - read(0)`, so a °F step
+is right) and the entry bounds `min`, `max` (`20 km` a week becomes 20 a
+week). The re-written goal and metrics ride to the page as `fields.goal`
+and `fields.metrics` (neither key when nothing was re-written), and
+`adoptConnection(connection, fields)` takes them into the draft (§10.11).
+`useWriteAccess` is not called here (03's hook has no caller in the
+screens at `ddecb23`).
 
 **Not connected** (one read row `Count records from another app` ·
 `Not connected` / `Disconnected` (every day it holds was counted) / `Not
@@ -3495,7 +3939,36 @@ form keeps its draft only while on screen).
   nothing to export.` (project: `A file of its {n} step(s), saved to this
   device.` / `No steps yet, so nothing to export.`). Natively: build the
   file with TrackerKit `ExportData` and offer it through `ShareLink` /
-  `.fileExporter` (Save to Files, AirDrop).
+  `.fileExporter` (Save to Files, AirDrop). The CSV is built with the
+  store's `partsState` (05 `exportData.exportTrackerCsv(…, partsState:)`),
+  so a form's private columns are joined in.
+- **While private values aren't all here** (P8.3, P8.6; not a project, not
+  with nothing logged): `hold` is 08's `privatePartsHold(t, entries,
+  partsState)` (a form's private columns) and, only when an entry is
+  `auto` (only an import carries a route), `routeWait` is
+  `fieldPrivacy.routeHold(t, entries, partsState)` (a workout's private
+  routes); each is nil, `.loading` or `.unavailable`. The names are the
+  private columns' labels (trimmed, else the key) then, with a route
+  wait, `its routes`. The CSV carries no route, so only a column hold
+  makes `Export CSV` wait (disabled while `.loading` with private
+  columns); `Export JSON` waits (disabled) while either is `.loading`. The
+  note in place of the usual one (`privateExportNote`, module-private;
+  lead `Export` when the CSV waits, else `Export JSON`; `it’s` for one
+  name that isn't `its routes`, else `they’re`):
+  - loading: `{lead} waits for {names}: {it’s|they’re} kept in your
+    private space, which hasn’t loaded yet.`
+  - unavailable (exported without them): `A file of its {n} entr{y|ies},
+    saved to this device, without {names}: {it’s|they’re} kept in your
+    private space, which isn’t available here.`
+  Vectors (node, `s4.mjs`, a copy of the function): `Export waits for
+  Heart rate: it’s kept in your private space, which hasn’t loaded yet.`;
+  `Export waits for Heart rate and Calories: they’re kept …`; `A file of
+  its 15 entries, saved to this device, without Heart rate: it’s kept in
+  your private space, which isn’t available here.`; `Export JSON waits for
+  its routes: they’re kept in your private space, which hasn’t loaded
+  yet.`; `A file of its 5 entries, saved to this device, without its
+  routes: they’re kept in your private space, which isn’t available
+  here.`; `Export waits for Heart rate and its routes: they’re kept …`.
 - `Delete {name}` (secondary sm) → sheet `Delete {name}?`, description
   `This deletes {name} and its {n} entr{y|ies} from your account. It can't be
   undone.` / `This deletes {name} from your account. It can't be undone.`,
@@ -3509,13 +3982,55 @@ form keeps its draft only while on screen).
   blocker toasts `{blocker}.` and writes nothing. A save that would remove
   stored columns or totals first asks: sheet `Remove {Sets and the Volume
   total}?`, description `What was logged in them stays in your entries, but
-  it won't show anywhere.`, foot `Keep them` / `Remove and save`. Then, in
-  one go: one `updateTracker` with `settingsPatch` (only what changed;
-  locked keys held; a counter's guardrails kept; never a blank name) plus
+  it won't show anywhere.{stops}`, foot `Keep them` / `Remove and save`.
+  `removed` is 05 `trackerForm.removedParts(tracker, draft)` → `{ columns,
+  totals, metrics }` (a workout's column turned off counts as removed;
+  `metrics` are the names of the stored metrics the save would break, which
+  are saved as they are, never dropped); `{stops}` is ` {names} stops
+  counting.` for one, ` {A and B} stop counting.` for more, `""` for none
+  (`stopsWords`, module-private). Vectors (node, `s3.mjs`, `--variant
+  metrics`): Strength dropping Weight → title `Remove Weight and the
+  Volume total?`, description `… won't show anywhere. This week’s volume
+  and Heaviest stop counting.`; dropping only the Volume total → `Remove
+  the Volume total?`, ` This week’s volume stops counting.`; Ride dropping
+  Moving time → `Remove Moving time?`, ` Speed and Pace stop counting.`
+  Then, in
+  one go: first, a save that keeps a form column's values in your private
+  space for the first time (a column made private that the stored tracker
+  didn't hold as private) or moves a workout's routes there (`routes`
+  becomes private, not stored private), on a tracker outside a space,
+  needs your private space: `readyPrivateSpace(needed, online:)` passes
+  when it isn't needed or the space exists; offline it toasts (error)
+  `You're offline. A private space is made the first time you use one, so
+  try again when you're back.` (`PRIVATE_SPACE_OFFLINE`) and writes
+  nothing; where spaces don't work it toasts (error) `Private spaces aren’t
+  available here, so no column can be made private.`
+  (`PRIVATE_SPACE_UNAVAILABLE`) and writes nothing; else it makes it
+  (`SpaceStore.ensurePersonalSpace()`, NET, its own failure toast; a
+  failure writes nothing). Then one `updateTracker` with `settingsPatch`
+  (only what changed;
+  locked keys held; a counter's guardrails kept; never a blank name; at
+  `ddecb23` it carries the metrics, a column's visibility, a measure, the
+  sport and the routes as they changed) plus
   the goal, visibility, engagement (`engagementToSave`), share (off when
   disabled) and merged milestones; then each check-in membership flip, each
-  folder flip (`toggleFolderMember`) and a new folder (`createFolder(name:,
-  members: [uri])`); reload the draft from the store; toast `Saved`.
+  area flip (`toggleFolderMember(folder, uri)`, 02's: it goes through the
+  area's split, so a tracker in your private space is listed in the area's
+  private part, never the public folder) and a new area (`createFolder(name:,
+  members: [uri])`, likewise split); reload the draft from the store; toast
+  `Saved`.
+- The areas a tracker is in are read with their parts (08
+  `areas.areasWith(uri, folders, folderParts)`), so one in your private
+  space shows the areas whose part lists it; the choices are
+  `folderChoices(allFolders, tracker:, partSpace: store.privatePartSpace())`
+  (§10.4), with `spaceKind` from the tracker's space (05
+  `trackerForm.areaSpaceKind`) and `partWritable` 08
+  `areas.canJoinArea(tracker, partSpace:)`.
+- `adoptConnection(connection, fields)` (§10.9) drops `dimension` and
+  `unitPick` from the draft and, when the connect re-wrote them, takes
+  `fields.goal` (the goal form starts over: `goalKey` bumps and the goal
+  baseline moves) and `fields.metrics`, so the page doesn't read the old
+  measured figures as unsaved edits.
 - **The stored tracker changing under the page** (a write the server
   refused and the store reverted, another device's edit arriving with a
   resync): while nothing is unsaved and no save runs, the draft follows it.
@@ -3532,12 +4047,15 @@ form keeps its draft only while on screen).
   holds data`; `Name your column to save`, `Add a column to save`, `Name
   your score column to save`, `Add a score column to save`; `Make the top of
   the range higher than the bottom`; `Fix how {Volume|the total} is worked
-  out, or remove it`; `Choose what the goal measures`; a connection's reason
-  `… to save`.
+  out, or remove it`; `Choose what the goal measures`; a workout's `Pick a
+  sport to save` and `Pick a column to save` (after the two name rules,
+  before the rest: `settingsBlocker` is `createBlocker` with ` to continue`
+  made ` to save`); a connection's reason `… to save`.
 - **Leaving with unsaved changes** (back, a deep link, the app's movers;
   not a move between `…/edit` and `…/edit/<section>`): a sheet `Save your
   changes?`, description `Your changes to {name} aren't saved yet.`
-  (`… Saving removes {parts}.`; or, when Save is blocked, `Your changes to
+  (`… Saving removes {parts}.{stops}`, the same `{stops}` as the removal
+  sheet; or, when Save is blocked, `Your changes to
   {name} can't be saved as they are: {blocker, lower-cased first letter}.`),
   close label `Keep editing`, foot `Discard` (leave without saving) and
   `Save` (disabled when blocked; leaves once saved). Natively:
@@ -3615,7 +4133,9 @@ starts at the first step still to do (`reachableStep`).
 - A blocked press shows the reason and moves focus: with no kind chosen
   yet (step 1, or the one page), to the first kind card, and the reason
   describes the kind group (`.accessibilityHint` on it while held, the
-  web's `aria-describedby`); on details or the one page to the source group
+  web's `aria-describedby`); with A workout chosen and no sport yet (step 1,
+  or the one page), to the first sport card, the reason describing the
+  sport group the same way; on details or the one page to the source group
   (from another app, nothing chosen), to the invalid connection field, else
   to `Name`. The reason line is always mounted (empty until a blocked
   press) so its words are announced when they arrive.
@@ -3628,7 +4148,11 @@ starts at the first step still to do (`reachableStep`).
   starts the first idea. From two characters: an announced count `{n}
   idea(s)` / `No ideas match`, and a section headed `Ideas` (or `No ideas
   match. Pick a kind below.`) listing up to six presets (`searchIdeas` over
-  the onboarding presets: name starts with, a word starts with, contains,
+  `SEARCH_PRESETS`, the onboarding presets less the workout templates and
+  Bike maintenance, which A workout and New area reach, since `ddecb23`;
+  vectors `s2.mjs`: `run` → `Run 100 km this month (An amount · km)`,
+  `Build log (Notes)`, `Garden log (Notes)` (over all presets `Running`
+  would lead); `ride`, `swim`, `bike` → no ideas; name starts with, a word starts with, contains,
   then unit/blurb/description/categories/vocabulary; accents folded,
   case-insensitive; ties by shorter name, then alphabetical; each name
   once), each a row: a 40 pt `RowIcon` in the idea's
@@ -3640,14 +4164,36 @@ starts at the first step still to do (`reachableStep`).
   `Yes or no` / `Meditated, vitamins`; `A count` / `Glasses of water,
   pages`; `An amount` / `Km run, kg, money`; `A rating` / `Mood, energy,
   pain`; `Time spent` / `Sleep, practice, a clock`; `Notes` / `A garden log,
-  a journal`; `A form` / `Workouts, meals`; `A project` / `Steps to a finish
-  line`; `A game` / `Darts, tennis, golf`; then across the width, outlined,
+  a journal`; `A form` / `Lifts, meals`; `A workout` / `Runs, rides, swims`
+  (the run glyph; new at `ddecb23`, D-28); `A project` / `Steps to a finish
+  line`; `A game` / `Darts, tennis, golf` (ten, 05 `trackerForm.KINDS`;
+  `A form` read `Workouts, meals` before); then across the width, outlined,
   `From another app` / `Logs itself from Bluesky posts or teal.fm plays`
   (plug). Each with its kind icon (file 10 §7). The chosen card: 2 pt ink
   ring and a filled check badge. Picking the same kind keeps the draft;
   another kind re-seeds its settings and drops a goal or connection
-  (`pickKind`), keeping name, colour and question.
-- Blocker: `Pick a kind to continue`.
+  (`pickKind`), keeping name, colour and question; any kind change also
+  drops metrics and a measure.
+- **Sport** (`SportGrid`, only once `A workout` is chosen, under the kinds;
+  no artboard, built from `ChoiceGroup` and `ChoiceCard` as the kinds are):
+  a radio group, legend `Sport` (visible), a grid of tile cards in words
+  only, one row high (the row height, the word centred; the check badge
+  top right): `Run`, `Ride`, `Swim`, `Walk`, `Hike`, `Row`. As it appears
+  with none chosen it scrolls into view clear of the foot
+  (`ScrollViewReader.scrollTo`), never moving focus. Choosing one is 05
+  `trackerForm.pickSport(draft, sport, system:)`: the `workout-{sport}`
+  template's name (unless one was typed), colour (unless set), columns and
+  default metrics; choosing another later re-seeds them, keeping a typed
+  name. So there are still four steps. Vectors (`s2.mjs`, metric): Run →
+  `Running`, brick, metrics `This week’s distance`, `Pace this month`,
+  `Longest run`, `Runs this week`; Ride → `Cycling`, mustard, `This week’s
+  distance`, `Speed this month`, `Longest ride`, `Rides this week`; Swim
+  → `Swimming`, slate; Walk → `Walking`, moss; Hike → `Hiking`, kraft; Row
+  → `Rowing`, plum (each with `Pace this month`, `Longest {swim}`, `{Swims}
+  this week`). The step list's value reads `A workout · Run` (`A workout`
+  until a sport is chosen).
+- Blockers: `Pick a kind to continue`; a workout with no sport `Pick a
+  sport to continue`.
 
 ### 11.4 Step 2, The details (D8, DD4; `DetailsStep`)
 
@@ -3661,12 +4207,26 @@ starts at the first step still to do (`reachableStep`).
   words, categories, note style and words, columns and totals, steps and
   finish date, the game editor). On a phone the swatches wrap to two rows
   at narrow widths (DD4-phone); D8 puts `Unit` and `How precise` side by
-  side at 390 pt, DD4-phone stacks them: use `ViewThatFits`.
+  side at 390 pt, DD4-phone stacks them: use `ViewThatFits`. An amount has
+  `Measures` first (§10.5 step 2; a measured one's picks in its unit), and
+  a form's number columns their own Measures (§10.5.3).
+- A form's columns say who can see them here (§10.5.3's `Who can see it`),
+  drawn against the account default (the `privacy` the create state
+  carries: `{ visibility: the choice so far, inSpace, privateOffered:
+  spaces work here }`) before step 4 picks the tracker's own; a column
+  that reads Off your profile here only because of that default follows
+  the tracker (step 4 says so).
+- A workout: `Name` (its sport's name already in it), `What the check-in
+  asks` (`Did you run today?`), `Colour`, then `WorkoutEditor`'s columns
+  checklist and each column's `Who can see it` card (§10.5.6; no Unit, no
+  Routes in New tracker). With every column off: `Pick a column to
+  continue`.
 - From another app: the connection form first (§10.9, `ConnectionDraftFields`:
   choosing a source names the tracker and fills the unit until you type
   your own; `Bring in past history` is the draft's `connectionBackfill`),
   then `Name`, `Unit` (+ precision for a total), `Colour`.
-- Blockers (`createBlocker`): from another app the connection's reason + `
+- Blockers (`createBlocker`): a workout's `Pick a sport to continue` and
+  `Pick a column to continue` first; from another app the connection's reason + `
   to continue`; `Name it to continue`; `Name your column to continue` /
   `Add a column to continue`; `Name your score column to continue` / `Add a
   score column to continue`; `Make the top of the range higher than the
@@ -3695,17 +4255,35 @@ starts at the first step still to do (`reachableStep`).
      space limits who can ask for the data. It isn’t encrypted: the server
      that hosts your account, and any app you sign in to, can still read
      it.`
+     Under it, for a form or a workout whose columns follow the tracker
+     (`followingColumns`: 05 `trackerForm.columnsFollowingTracker(fields,
+     visibility: the account default, inSpace: false, privateOffered:)`,
+     the columns step 2 drew Off your profile only because of the
+     default), the status line `ColumnsFollowNote`:
+     `trackerForm.columnsFollowWords(names, visibility)` while Public is
+     chosen (`Calories will be public too.`), empty and hidden otherwise,
+     kept mounted so choosing Public announces it (as §10.8).
   3. `EngagementChoice` (default marked; in a space `A tracker in a space
      can't be liked or replied to.`).
-  4. `FolderChoice` (§10.4 step 6).
+  4. `FolderChoice` (§10.4 step 6, legend `Areas`): its `spaceKind` is
+     where it is headed (`.group` with a group chosen, `.personal` for A
+     private space, Just you, nil for public) and `partWritable` whether
+     an area's private part can be written: `store.privatePartSpace()`, or
+     the personal space Create will make (spaces work here, online, none
+     yet: 01 `spaceUri.buildSpaceUri(did, SPACE_TYPES.personal,
+     PERSONAL_SKEY)`, 02's `personalSpaceOf(did)`), so a
+     tracker headed for your private space can pick areas before the space
+     exists.
 - **One page** (`/trackers/new/all`, `OnePage`): title `Everything on one
-  page`; sections `What it tracks` (the kind grid), and once a kind is
-  chosen `Details` (with emoji and folders), `How you log it` (without "How
+  page`; sections `What it tracks` (the kind grid, and for A workout the
+  `Sport` grid under it), and once a kind is chosen (a workout: once its
+  sport is) `Details` (with emoji and areas), `How you log it` (without "How
   it's logged"), `Goal` (not a project), `Check-ins`, `Who can see it`
-  (visibility and who can like and reply). A yes or no gets its habit goal as
+  (visibility and who can like and reply; no `ColumnsFollowNote`: the
+  column cards are on the same page and read the choice as it changes). A yes or no gets its habit goal as
   soon as it is chosen here. Blocker with nothing chosen: `Pick what it
   tracks to continue` (it wins over any other blocker while no kind is
-  chosen).
+  chosen); a workout with no sport `Pick a sport to continue`.
 
 ### 11.6 How it will look (`Preview.jsx`; `previewModel`, `autoPreviewTile`, `useTrackerSettingsPreview`)
 
@@ -3717,7 +4295,13 @@ The iPad rail (and the settings rail): heading `How it will look`.
   your board`), drawn inert (`.allowsHitTesting(false)`,
   `.accessibilityHidden(true)`) and described by one sentence for VoiceOver:
   `{Name}. In the check-in it asks: {question} In your list: {subtitle}. On
-  your board: {board}.` (`Your tracker` when unnamed):
+  your board: {board}.` (`Your tracker` when unnamed); in settings, when the
+  row has metric lines (§10.3's `details`), `Under it: {lines}.` goes
+  between the list and the board, each line `{label} {text}` (+ `,
+  {target}`), joined with `; `, then the `and {n} more` words
+  (`detailWords`, module-private). Vector (node, `s3.mjs`, Ride, `--variant
+  metrics`): `Under it: This week’s distance 57.50 km, at least 60 km;
+  Longest ride 44.30 km; Speed 22.5 km/h, at least 25 km/h; and 1 more.`
   1. **The check-in card** (skipped when no check-in can ask): the label's
      solid, radius 28, padding 18/20: head (a 16 pt glyph in a circle, the
      name, `Preview` badge on D8), the question (the prompt or the worded
@@ -3728,12 +4312,19 @@ The iPad rail (and the settings rail): heading `How it will look`.
      a line `Write a line`; pick a word, a form, a game, a project their
      first items, else `Your words go here`, `Your columns go here`, `Your
      scores go here`, `Your steps go here`. In settings the card opens on
-     tonight's figure (`cardValue`).
+     tonight's figure (`cardValue`; a measured amount's at its unit's
+     places). A workout's card is a form's with its sport's question and
+     its columns that are on, in order (`s2.mjs`: Run `Did you run
+     today?`, `Distance`, `Moving time`, `Elevation gain`, `Average heart
+     rate`; Swim `Did you swim today?`, `Distance`, `Moving time`).
   2. **The list row** (`TrackerRow`): subtitle in settings the real
      `rowReading`; in New tracker from another app the preview's
      (`{2 posts} today · automatic`); else the goal line or `No goal yet` (a
      project: `{n} steps`, `{d} of {n} steps done`, `No steps yet`); the
-     action `Done` (a toggle), `+{step}`, `Log`, `Rate`, `Start`, `Open`.
+     action `Done` (a toggle), `+{step}`, `Log`, `Rate`, `Start`, `Open`
+     (a workout `Log`). In settings the row draws its metric lines under it
+     (`details`, §2.5's look; with them the row keeps 7 pt above and
+     below).
   3. **The board tile**: in settings the real `tileModel`; from another app
      `autoPreviewTile` (value today, note `Today. {12 posts} in the last 7
      days` or `Today, its first day`, bars); else placeholders: yes/no `0`
@@ -3742,7 +4333,12 @@ The iPad rail (and the settings rail): heading `How it will look`.
      (`0`, `0.0`, …) + `{km} this week`;
      from another app before a preview `Fills in once it’s made`; rating
      `–` `this week` (line); timer `0m` `this week`; notes `Nothing written
-     yet`; form `0` `this week` (`No rows yet`); game `0` `played`; project
+     yet`; form `0` `this week` (`No rows yet`); a workout `0` `{km} this
+     week` with bars (its sport's distance unit on the owner's system:
+     `km`, a swim's or a row's `m`; imperial `mi`, `yd`; `s2.mjs`); in
+     settings a workout whose routes are on draws its newest route in the
+     tile's session chart (`RouteFigureView(size: .md, tone: .tint)`, §4.4,
+     §7.12) in place of the rows; game `0` `played`; project
      `{d}` `of {n} steps` (step boxes), and with no steps yet the board's
      own empty tile: no figure, no boxes, the note `No steps yet` (vectors,
      node: Kitchen reno's draft → `{ value: "5", unit: "of 9 steps", chart:
@@ -3756,14 +4352,25 @@ The iPad rail (and the settings rail): heading `How it will look`.
    offline toasts (error) `You're offline. A private space is made the first
    time you use one, so try again when you're back.`, online
    `SpaceStore.ensurePersonalSpace()` (NET; its own failure toast).
+   Not in a space, a form with a column kept in A private space (05
+   `trackerForm.privateColumns(draft)` non-empty) and no personal space
+   yet: `readyPrivateSpace(true, online:)` (§10.11: the offline toast, the
+   `Private spaces aren’t available here, so no column can be made
+   private.` toast, or the space made), and nothing is written when it
+   can't be.
 3. Offline with `Bring in past history` ticked: the import is deferred.
 4. `store.createTracker(substrate, buildFields(draft), space:)` with
    `visibility` only when chosen (else the account default is stamped, D-6).
    A connection then runs `backfillWithFeedback` (toast `Bringing in past
    history…`) or `refreshConnection`.
-5. Not in a space: folder memberships and a new folder; check-ins that ask
-   for it (`toggleCheckinTracker`, fire and forget; never for one that logs
-   itself).
+5. Its areas when it can join one (08 `areas.canJoinArea(t, partSpace:
+   store.privatePartSpace())`: a public tracker, or one made in your
+   private space where an area's part can be written, never one in a
+   group's space): each picked area's `toggleFolderMember` and a new area
+   (`createFolder`), both through the area's split (a private member is
+   kept in the area's part, never the public folder); then, not in a
+   space, the check-ins that ask for it (`toggleCheckinTracker`, fire and
+   forget; never for one that logs itself).
 6. Toast `{name} is ready.` or `{name} is ready. Bring in the past from its
    settings once you're back online.` (`Your tracker` when nameless);
    dismiss the cover and open the new tracker's page on the Trackers tab
@@ -3783,7 +4390,9 @@ The iPad rail (and the settings rail): heading `How it will look`.
   said `{title}, {value}`), and a step's number reads `Step {n}` (`Step {n},
   done`) before its title.
 - Kind cards are radio buttons (`.isSelected`), labelled `{title},
-  {description}`.
+  {description}`; sport cards are radio buttons labelled by their word
+  (`Run`), in a group named `Sport`; a column's and Routes' choice cards
+  likewise, in groups named `Who can see it` and `Routes`.
 - Steppers are adjustable (`.accessibilityAdjustableAction`) with their
   nudge labels as hints; segmented radios are pickers.
 - Errors are announced; the foot's reason line is a status, always
@@ -3804,8 +4413,8 @@ The iPad rail (and the settings rail): heading `How it will look`.
 | Tracker page | the solid hero under a transparent navigation bar; the foot as a bottom safe-area bar with the tab bar hidden; history rows swipe to `Delete` / `Edit`; month grid swipe and adjustable action; photo viewer paging with pinch to zoom |
 | Timer | a Live Activity and Dynamic Island for the running clock, a Control Center control and a widget to Start / Stop (owned by the App Intents port file; they call `ClockActions`) |
 | Game | the idle timer disabled while scoring (the web's wake lock) |
-| Settings | ⌘S saves; `.navigationBarBackButtonHidden(dirty)` + the leave question; export through `ShareLink` / `.fileExporter` |
-| New tracker | `fullScreenCover` with `.interactiveDismissDisabled(hasDraft)`; Return submits the step; ⌘. / Esc cancels |
+| Settings | ⌘S saves; `.navigationBarBackButtonHidden(dirty)` + the leave question; export through `ShareLink` / `.fileExporter`; the Metrics list in `List` edit mode with drag to reorder, keeping Move up / Move down as accessibility actions with the same announcement (§10.6.1); the Measures, Unit and Sport selects as `Picker`s in a `Menu` |
+| New tracker | `fullScreenCover` with `.interactiveDismissDisabled(hasDraft)`; Return submits the step; ⌘. / Esc cancels; the Sport grid scrolled into view with `ScrollViewReader` as it appears (§11.3) |
 | Everywhere | `.sensoryFeedback` (`.success` when a toggle is done or a tracker is made, `.impact(.light)` on a step or quick pick, `.selection` on a cricket mark), honouring `preferences.haptics` |
 
 ### 12.2 Hook points for the three native-only features (proposals: the owning port files decide)
@@ -3919,7 +4528,13 @@ web copy.
     New area (§3), metric tiles (§7.11), a workout's head, Best and route
     (§7.6, §8.7, §7.12), History's route thumbnails and private-columns
     line (§7.5), the import sheet (§7.13) and someone else's metric tiles
-    (§9.3) are specified from the JSX and spec.md §6; shoot them against
+    (§9.3) are specified from the JSX and spec.md §6; so are the settings'
+    and New tracker's Phase 8 parts (part 2 of the 2026-12-16 update):
+    Measures and a measured Unit (§10.5, §10.5.3), Sport (§10.4, §11.3),
+    the Areas choice (§10.4), a column's Who can see it (§10.5.3), the
+    workout editor and Routes (§10.5.6), the Metrics section (§10.6.1),
+    the columns-follow line (§10.8, §11.5), the export's private notes
+    (§10.10) and the stops-counting words (§10.11); shoot them against
     the web build, not an artboard. Spec §10.29 leaves the area heading's
     resting underline open (the web shows it on hover only); §10.30 leaves
     heart rate starting Public open; §10.31 records that an imported
@@ -3934,6 +4549,25 @@ web copy.
     without private values (§9.3); the owner's own screens wait for the
     parts or say they aren't available here, never a figure of nothing
     (architecture rule 9).
+18. **Your private space is made on demand, never by the store** (P8.3,
+    P8.6): settings' Save (a column newly private, routes newly private)
+    and Create (a form with a private column) call `readyPrivateSpace`
+    first and write nothing when it can't be made (offline, or spaces not
+    working here), each with its own toast (§10.11, §11.7). Keep that
+    order: a private value must never be written public while the space is
+    missing. `PRIVATE_SPACE_OFFLINE` still has straight apostrophes
+    (`You're`, `you're`; item 2).
+19. **A metric is never dropped silently** (D-26): a Save that removes a
+    column, total or category a stored metric reads keeps the metric (its
+    row says what is wrong) and the removal sheet names it (`… stops
+    counting.`, §10.11); connecting a measured amount re-writes its value
+    metrics' targets with the goal (§10.9).
+20. **The not-encrypted sentence beside every private offer** (D-8): a
+    column's `A private space` card carries `SpaceCopy.notEncrypted`
+    chosen or not, Routes' `A private space` card always, and an area's
+    lock line on its page; the Areas note for a tracker in your private
+    space says the area's name is public (§10.4). Never call a space
+    encrypted.
 
 ### 12.4 Open questions for the coordinator
 
@@ -3982,17 +4616,18 @@ page models, `figureSpec`, `metricTiles`, `metricYields`, `formBests`,
 | `Games/Game.swift`, `Games/GameScorecard.swift`, `Games/Cricket.swift`, `Games/CricketTurn.swift` | `utils/game.js`, `utils/gameScorecard.js`, `utils/cricket.js`, `hooks/useCricketTurn.js` | `liveMatchRkey`, `RESULT_WORD`, `resultModeOf`, `scoreWord`, `recordLine`, `matchReading`, `matchWho`, `derivedResult`, `endButton`, `matchRecord`; `RESULTS`, `resultModes`, `isVersus`, `isCricket`, `roundFieldsOf`, `blankRound`, `parseNumber`, `roundFromDraft`, `roundErrors`, `roundToDraft`, `sideWords`, `roundRows`, `matchTotals`, `totalUnit`, `cricketTurnWords`, `marksWords`, `cricketGrid`, `pendingWords`, `recordRows`, `headToHeadRows`, `recentOpponents`, `matchHead`, `oppName`, `gameLocks`, `scoreFieldOptions`, `draftResultMode`, `restoreRoundOps`; `cricketState`, `deriveCricketResult`, `cricketDecided`, `markGlyph`; the turn as a value type (`bump`, `clear`, `commit` → field values and the thrower swap) |
 | `Datasets/Dataset.swift`, `Datasets/Rollup.swift` | `utils/dataset.js`, `analytics.parseRollupExpr/evalRollup` | `FIELD_TYPES`, `NUMERIC_FIELD_TYPES`, `MEASURE_FIELD_TYPES`, `lastSession`, `bestByName`, `bestPerField`, `namingField`, `fieldDisplay`, `fieldFigure`, `fieldHead`, `serializeFields`, `fieldsToRows`, `rollupsToRows`, `serializeRollups`, `numericFieldKeys`, `slug`, `isValidExpr`, the whitelisted shunting-yard parser (no `NSExpression`) |
 | `Boards/Dashboard.swift`, `Boards/Charts.swift`, `Boards/ShareBoard.swift` | `utils/dashboard.js`, `utils/charts.js`, `utils/shareBoard.js` | `liveBoards`, `boardName`, `boardOptions`, `boardForKey`, `boardNameError`, `boardCharts`, `deleteBoardWords`, `moveChart`, `phoneSpans`, `placeChart`, `chartPickList`, `chartRefusal`, `chartKinds`, `RANGES`, `PERIODS`, `AGGREGATIONS`, `STATS`, `ratePeriod`, `statOptions`, `goalRate`, `rateFigure`, `hasGoalLine`, `defaultDraft`, `draftFromWidget`, `draftFields`, `sourceOptions`, `leadStat`, `lineGoalTop`, `barGoalTop`, `heatmapColumns`, `widgetTile` (takes `now`), `archivedChartable`, `widgetReadsPrivate` (§5.4); `CHARTABLE`, `datasetSources`, `chartableTrackers`, the widget model; `boardSharePayload`, `chartSharePayload` (both take `now`) |
-| `Forms/TrackerForm.swift` | `utils/trackerForm.js` | `KINDS`, `AUTO_KIND`, `kindById`, `kindOf`, `pickKind`, `NOTE_STYLES`, `setNoteStyle`, `NUMBER_INPUTS`, `inputWords`, `precisionOptions`, `setPrecision`, `rescaleGoal`, `createBlocker`, `settingsBlocker`, `removedParts`, `setColumns`, `setTotals`, `setPolarity`, `copyName`, `folderChoices`, `STEPS`, `ONE_PAGE`, `stepForPath`, `pathForStep`, `stepBlocker`, `reachableStep`, `stepValue`, `searchIdeas`, `draftFromIdea`, `ideaWords`, `shapeOf`, `questionFor`, `previewModel`, `autoPreviewTile`, `projectStepsWords`, `goalLineFor`, `defaultGoal`, `VISIBILITY`, `checkinsWith`, `membershipToggles`, `checkinTitle`, `draftFromTracker`, `keepRowIds`, `locksFor`, `sameValue` (stable compare), `settingsPatch`, `previewTracker`, `draftChanged`, `checkinWhen`, `mergeMilestones` |
+| `Forms/TrackerForm.swift` | `utils/trackerForm.js` | `KINDS` (ten at `ddecb23`), `AUTO_KIND`, `kindById`, `kindOf`, `pickKind`, `pickSport`, `setSport`, `workoutColumnChoices`, `setWorkoutColumn`, `NOTE_STYLES`, `setNoteStyle`, `NUMBER_INPUTS`, `inputWords`, `precisionOptions`, `setPrecision`, `draftMeasure`, `columnMeasure`, `setMeasure`, `setMeasureUnit`, `setColumnMeasure`, `rescaleGoal`, `createBlocker`, `settingsBlocker`, `removedParts` (`{ columns, totals, metrics }`), `setColumns`, `setTotals`, `setPolarity`, `copyName`, `folderChoices`, `areaSpaceKind`, `AREA_CHOICE_NOTES`, `COLUMN_VISIBILITY`, `columnVisibilityChoice`, `pickColumnVisibility`, `COLUMN_UNAVAILABLE_NOTE`, `columnMovedNote`, `columnChoiceWords`, `privateColumns`, `columnsFollowingTracker`, `columnsFollowWords`, `ROUTE_CHOICES`, `ROUTE_PRIVATE_WORDS`, `ROUTES_UNAVAILABLE_NOTE`, `routePublicWords`, `routeChoice`, `setRoutes`, `routesMovedNote` (§10.4 to §10.11, §11.3 to §11.5), `STEPS`, `ONE_PAGE`, `stepForPath`, `pathForStep`, `stepBlocker`, `reachableStep`, `stepValue`, `searchIdeas`, `draftFromIdea`, `ideaWords`, `shapeOf`, `questionFor`, `previewModel`, `autoPreviewTile`, `projectStepsWords`, `goalLineFor`, `defaultGoal`, `VISIBILITY`, `checkinsWith`, `membershipToggles`, `checkinTitle`, `draftFromTracker`, `keepRowIds`, `locksFor`, `sameValue` (stable compare), `settingsPatch`, `previewTracker`, `draftChanged`, `checkinWhen`, `mergeMilestones` |
 | `Forms/TrackerDraft.swift` | `utils/trackerDraft.js` | `EMPTY_DRAFT`, `buildFields` (the one producer of record fields), `blockerFor`, `applyPreset`, `presetFor`, `draftFromPreset`, `withConnection`, `withDefaultGoal`, `clampText(_:graphemes:bytes:)`, `cleanRating`, `cleanCategories`, `addCategory`, `clampCategory`, `emptyPreset`, `serializePresets`/`deserializePresets`, `namePlaceholder`, the limits (`MAX_RATING_LABELS`, `CATEGORY_MAX_CHARS`, `MAX_CATEGORIES`, …) |
 | `Forms/TrackerSettings.swift` | `utils/trackerSettings.js` | `lockNote`, `goalScaleOf`, `goalPeriods` (→ the "Met 3 of the last 4 weeks." note), `categoryRows`, `goalEquals`, `plural` |
-| `Forms/GoalForm.swift` | `utils/goalForm.js`, `GoalFields.startGoal`, `nudges` | `GOAL_KIND_WORDS`, `goalKindsFor`, `reachAggFor`, `defaultAgg`, `resolveBinding`, `bindingOptions`, `bindingId`, `goalContext`, `goalFormFrom`, `goalFromForm`, `goalFormSignature`, `goalTargetSpan`, `goalFormPace`, `goalFormDuration`, `startGoal`, the stepper nudge labels with the singular unit |
+| `Forms/GoalForm.swift` | `utils/goalForm.js`, `GoalFields.startGoal`, `startOn`, `nudges`, `measuredStepper`, `fmt` | `GOAL_KIND_WORDS`, `goalKindsFor`, `reachAggFor`, `defaultAgg`, `resolveBinding` (`spec:` at `ddecb23`), `bindingOptions` (a workout's count `Runs`), `bindingId`, `goalContext` (`spec:`, `measured`), `goalFormFrom`, `goalFromForm` (the read goal as third argument: a measured figure left as read keeps its stored value), `goalFormSignature`, `goalTargetSpan`, `goalFormPace`, `goalFormDuration`, `startGoal` and `startOn` (a workout's weekly distance and moving-time starts, §10.6), `readsAs` (a workout's rebinding restarts), the stepper nudge labels with the singular unit, `measuredStepper(ctx)` (step, places, `formatNumberIn(v, unit, trim: true)`), `MOVING_HOURS` 999; the Metrics editor reuses `fmt`, `nudges` and `measuredStepper` |
 | `Connections/ConnectionForm.swift`, `Connections/Connection.swift` | `utils/connectionForm.js`, `utils/connection.js` (`knownSource`, `usualDateField`, `looksLikeNsid`, `countsRecords`, `unitFor`, `FILTER_OPS`, `deriveEntries`, `cleanConnection` live in `connection.js`), plus two exports of the screen file `ConnectionFields.jsx` (`autoUnitHint`, `CONNECTION_HONESTY`) | `KNOWN_SOURCES`, `knownSource`, `usualDateField`, `countsRecords`, `unitFor`, `FILTER_OPS`, `looksLikeNsid`, `sourceOf`, `sourceChoices`, `typedError`, `hiddenWhy`, `namePlaceholderFor`, `metricOptions`, `metricTitle`, `needsField`, `fieldChoices`, `dateChoices`, the condition editors, `conditionError`, `connectionBlocker`, `readyConnection`, `refineMeta`, `followUnit`, `withSource`, `withMetric`, `chooseSource`, `chooseMetric`, `editableConnection`, `previewFacts`, `previewWords`, `last7Label`, `connectOffer`, `sourceLocked`, `changesSource`, `definitionChanged`, `metricChanged`, `keptDays`, `shapeScale`, `recountWords`, `checkinStopWords`, `summaryRows`, `autoUnitHint`, `CONNECTION_HONESTY`, `deriveEntries`, `cleanConnection` |
 | `Sharing/ShareTriggers.swift`, `Sharing/ShareCompose.swift` | `utils/shareTriggers.js`, `utils/shareCompose.js` | `TRIGGERS`, `triggersFor`, `triggerFor`, `clampEvery`, `shareUnitWords`, `everyText`, `autoShareWords` |
 | `Social/Engagement.swift` | `utils/engagement.js` | `ENGAGEMENT_OPTIONS`, `engagementOptions(default)`, `effectiveEngagement`, `engagementToSave`, `engagementLabel` |
 | `Spaces/SpacesView.swift`, `Moderation/Moderation.swift` | `utils/spacesView.js`, `utils/moderation.js` | `remoteSpaceWhy` (now with `signedout`), `personWords` |
-| `Export/ExportData.swift` | `utils/exportData.js` | `trackerCsv(tracker, entries, ctx)` (a project writes its steps) as `Data` + `{slug(name)}.csv` (`text/csv;charset=utf-8`); the JSON file has **no** pure builder on the web (it is built inline in `exportTrackerJson`): `{ exportedAt: ISO now, tracker: { uri, value }, entries: [{ rkey, value }] }`, pretty-printed (2-space), `{slug(name)}.json`, `application/json`; port it as `trackerJson(tracker, entries, now:)` (05 already names it) taking `now` instead of `new Date()` |
+| `Export/ExportData.swift` | `utils/exportData.js` | `trackerCsv(tracker, entries, ctx)` (a project writes its steps; at `ddecb23` the context carries `partsState`, so a form's private columns are joined in, §10.10) as `Data` + `{slug(name)}.csv` (`text/csv;charset=utf-8`); the JSON file has **no** pure builder on the web (it is built inline in `exportTrackerJson`): `{ exportedAt: ISO now, tracker: { uri, value }, entries: [{ rkey, value }] }`, pretty-printed (2-space), `{slug(name)}.json`, `application/json`; port it as `trackerJson(tracker, entries, now:)` (05 already names it) taking `now` instead of `new Date()` |
 | `Emoji/EmojiSearch.swift` | `utils/emojiSearch.js` | `suggestEmojis(name, limit)` |
-| Phase 8, in other files (this file only calls them) | 07: `units.js`, `figures.js`, `figureHelpers.js`, `trackerMetrics.js` (`metricsOf`, `isBrokenMetric`); 08: `fieldPrivacy.js` (`metricReadsPrivate`, `metricShownToOthers`, `viewerRows`, `privatePartsHold`, `routeHold`, `privateInputLocks`, `PRIVATE_LOCK_WORDS`), `rowLocks.js` (`lockedOnce`), `areas.js` (`AREA_WORDS`, `areaPath`, `isAreaFolder`, `areaFolders`, `areaMembers`, `joinedOrder`, `areaCandidates`, `areaReading`, `areaPrivateWords`, `privateMembersLine`, `templateDraft`), `constants/areaTemplates.js`, `hooks/usePrivateInputLocks.js`; 09: `workout.js` (`isWorkout`, `sportOf`, `countWords`), `route.js` (`decodePolyline`, `projectRoute`, `IMPORT_ACCEPT`), `routeParse.js` (`fileProblemLine`), `workoutImport.js`, `services/routeFiles.js`, `hooks/useWorkoutImport.js` | the rules the area page, the tiles, the routes and the import sheet draw |
+| `Trackers/SettingsWords.swift` (12, `Util/Trackers/SettingsWords.swift`, proposed at `ddecb23`) | module-private helpers of `TrackerSettings.jsx` (`listWords`, `removalWords`, `stopsWords`), `MoreSection.jsx` (`joinNames`, `ROUTES`, `privateExportNote`), `create/Preview.jsx` (`detailWords`), `WorkoutEditor.jsx` (`unitsByKey`, `unitChoice`), `DetailsFields.jsx` (`nameExample`, `SportField`'s options) | `removalWords(removed)` (`Weight and the Volume total`), `stopsWords(removed)` (` This week’s volume and Heaviest stop counting.`, `""` for none), `privateExportNote(hold, names, files, lead)` (§10.10's two shapes; nil without a hold or names), `detailWords(lines, more)` (§11.6), `unitsByKey(draft)` (each workout column's unit as its owner reads it, none for moving time), `unitChoice(row, sport, current, system)` (`{ value, options, pick }`: the sport's metric and imperial unit, a pin outside them first; picking the system's own unit is no pin), `nameExample(draft)` and `sportOptions(stored)` (`Choose one` disabled when none, an unknown id capitalised first, then the six); suite `SettingsWordsTests` with §10's vectors |
+| Phase 8, in other files (this file only calls them) | 07: `units.js` (`DIMENSIONS`, `unitsForDimension`, `recogniseUnit`, `decimalsFor`, `formatNumberIn`), `figures.js` (`isMeasured`, `figureDecimals`, `figureUnit`, `displayToRecord`, `storedToDisplayNumber`), `figureHelpers.js`, `trackerMetrics.js` (`metricsOf`, `isBrokenMetric`, `AGGREGATION_OPTIONS`, `PERIOD_OPTIONS`, `MAX_METRICS`, `metricOptions`, `metricOptionId`, `metricCategories`, `metricProblem`, `suggestedLabel`), `metricForm.js` (`metricsSectionOffered`, `addMetric`, `moveMetric`, `removeMetric`, `restoreMetric`, `labelFollows`, `editMetric`, `targetOf`, `setMetricTarget`, `startTarget`, `metricProblemWords`, `metricRowMeta`, `metricPrivacyLine`, `metricsOnInputSwitch`, `METRIC_LABEL_MAX`; §10.6.1); 08: `fieldPrivacy.js#ownFieldVisibility`, `areas.js#areasWith` and `#canJoinArea` (§10.4, §10.11, §11.7); `fieldPrivacy.js` (`metricReadsPrivate`, `metricShownToOthers`, `viewerRows`, `privatePartsHold`, `routeHold`, `privateInputLocks`, `PRIVATE_LOCK_WORDS`), `rowLocks.js` (`lockedOnce`), `areas.js` (`AREA_WORDS`, `areaPath`, `isAreaFolder`, `areaFolders`, `areaMembers`, `joinedOrder`, `areaCandidates`, `areaReading`, `areaPrivateWords`, `privateMembersLine`, `templateDraft`), `constants/areaTemplates.js`, `hooks/usePrivateInputLocks.js`; 09: `workout.js` (`isWorkout`, `sportOf`, `countWords`), `route.js` (`decodePolyline`, `projectRoute`, `IMPORT_ACCEPT`), `routeParse.js` (`fileProblemLine`), `workoutImport.js`, `services/routeFiles.js`, `hooks/useWorkoutImport.js` | the rules the area page, the tiles, the routes and the import sheet draw |
 | shared, already in other files | `utils/goals.js`, `metrics.js`, `analytics.js`, `readings.js` (`fmtReal`, `fmtShort`, `figureFor`, `weekNumberFigures`), `kept.js` (`paceFor`), `dates.js`, `duration.js` (`formatDurationPadded`, `formatElapsed`), `format.js`, `scale.js`, `labels.js`, `trackerGlyph.js`, `constants/kinds.js`, `constants/gamePresets.js`, `constants/onboardingPresets.js`, `constants/spaces.js` | the engines the models above call |
 
 State machines that are pure enough for TrackerKit (value types with
@@ -4030,26 +4665,50 @@ reducers; the app-target view models only bind them to the store):
   widget, the fields to save).
 - `TrackerSettingsDraft` (port of `useTrackerSettings` minus the writes:
   initial, draft, goal baseline with the normalise-once rule, share, check-in
-  and folder picks, new folder name, `changes`, `dirty`, `blocker`,
-  `removed`, `adoptConnection`, `clearConnection`, `goalKey`, and the
+  and area picks (the stored ones read with the parts, `areasWith`), new
+  area name, `spaceKind`, `partWritable`, `metrics` and `setMetrics` (a
+  list or a function of it), the form's `privacy` (`{ visibility: the
+  draft's, inSpace, privateOffered }`), `storedVisibility` (a form's stored
+  columns' own visibility by key), `storedFields`, `storedRoutes`
+  (`public`, `private`, nil) and `routedCount`, `changes`, `dirty`,
+  `blocker`, `removed` (`{ columns, totals, metrics }`),
+  `adoptConnection(connection, fields)` (drops the measure; takes
+  `fields.goal`, bumping `goalKey` and the baseline, and `fields.metrics`),
+  `clearConnection`, `goalKey`, and the
   follow-the-store rule of §10.11 (`loadedFrom`, `keepRowIds`, a clean
   draft only); `save` becomes a list of store operations the view model
-  performs in order).
+  performs in order, led by `.readyPrivateSpace` when a column or the
+  routes become private (§10.11).
 - `CreateTrackerState` (port of `useCreateTracker` + `useTrackerDraft` minus
-  the writes: draft, step, `reachableStep`, visibility choice with the
-  account default, space choice, check-in and folder picks,
-  `checkinsBlocked`, `seedGoal` once, the create plan).
-- `GoalFormState` (port of `useGoalForm`: re-init on signature, first emit
-  is a normalisation, every edit emits a complete goal).
+  the writes: draft (with the sport, §11.3), step, `reachableStep`,
+  visibility choice with the account default, space choice, the form's
+  `privacy`, check-in and area picks, `spaceKind`, `partWritable` (the
+  personal space Create will make counts, §11.5), `followingColumns`,
+  `checkinsBlocked`, `seedGoal` once, the create plan: `.readyPrivateSpace`
+  first for a form with a private column and no personal space, the
+  areas only when `canJoinArea`, §11.7).
+- `GoalFormState` (port of `useGoalForm`: re-init on signature (a
+  measured goal's unit too), first emit is a normalisation, every edit
+  emits a complete goal, a measured figure left as read keeps its stored
+  value).
 - `ConnectionEditorState` (port of `useConnectionEditor` minus the writes:
-  begin, cancel, draft, offer, locked, shapes, unit/scale, kept days,
+  begin, cancel, draft, offer, locked, shapes, unit/scale (a measured
+  amount from scale 0), kept days,
   `scaleFixed`, `saveScale`, `changed`, `dirty`, `blocker`, import choice,
-  the save toast words).
+  the save toast words, and the measured amount's connect patch of §10.9:
+  `dimension` and `unitOverride` cleared, the goal, value metric targets,
+  quick picks and entry bounds re-written, `fields.goal` and
+  `fields.metrics` for the page).
 - `ConnectionFormState` (port of `useConnectionForm`'s state: repo status,
   sample per collection, preview keyed by the ready connection with a
   450 ms debounce and stale-answer dropping; the reads injected).
 - `ProjectStepsEditor` (the draft step edits with Undo positions) and
   `CategoryListEditor` (rows with stable ids, issues, Undo).
+- The Metrics editor needs no state machine of its own: its list edits are
+  07's `metricForm` (`addMetric`, `moveMetric`, `removeMetric` with
+  `restoreMetric`, `editMetric`, the targets); the view model holds only
+  which rows are open (by a key unique per row: a metric's key, `#{i}`
+  when it has none, `{key}#{i}` for a repeat) and the announcement.
 - `GameMatchState` (busy serialisation, the one held discard Undo per
   tracker, the end toast words) and `CricketTurn`.
 - `PhotoViewerState` (index, step, the announcement words).
@@ -4078,7 +4737,14 @@ read from the source:
 | `BOXES` (`shared/RouteFigure.jsx`, module-private) | `sm` 64×48 pad 5, `md` 160×100 pad 7, `lg` 320×180 pad 10 (§7.12) |
 | `MAX_PAGES` (`hooks/useRemoteEntries.js`, module-private) | 100 pages of 100 records; past it the read is `partial` (§9.1) |
 | `KIND_WORDS` (`tracker/RemoteTracker.jsx`, module-private) | `What it tracks` for a non-number: `a timer`, `notes`, `rows of fields`, `games and matches`, `steps` (capitalised when drawn); a workout its sport's plural (§9.3) |
-| `SECTION_IDS`, `SECTION_TITLES` (`settings/Sections.jsx`) | `details input goal checkins sharing connection more` → `Details`, `How you log it` (`Steps` for a project), `Goal`, `Check-ins`, `Sharing`, `From another app`, `More`; the Goal section's meta is `Optional` |
+| `SECTION_IDS`, `SECTION_TITLES` (`settings/Sections.jsx`) | `details input goal metrics checkins sharing connection more` → `Details`, `How you log it` (`Steps` for a project), `Goal`, `Metrics`, `Check-ins`, `Sharing`, `From another app`, `More`; the Goal and Metrics sections' meta is `Optional` (`metrics` new at `ddecb23`) |
+| `MEASURE_OPTIONS`, `MEASURE_FIXED_NOTE`, `measureOfferWords`, `unitOptions` (`settings/FieldsEditor.jsx`) | `Something else` (`""`) then `Distance`, `Weight`, `Volume`, `Length`, `Elevation`, `Temperature`, `Speed` (07 `DIMENSION_ORDER`); `fixed once you log`; `Measure as {label lower-cased}`; a dimension's units each its own word (§10.5) |
+| `DURATION_UNITS`, `DEFAULT_DURATION_UNIT` (`settings/FieldsEditor.jsx`) | `min`, `h`, `s`; `min` (a form's new duration column; a stored unit outside them listed first, `None` when empty; §10.5.3) |
+| `AREA_NAME_PUBLIC_NOTE` (`settings/WhoFields.jsx`) | `An area’s name is in the public record. Which areas this tracker is in stays in your private space.` (§10.4) |
+| `PRIVATE_SPACE_OFFLINE`, `PRIVATE_SPACE_UNAVAILABLE`, `readyPrivateSpace(newlyPrivate, online:)` (`hooks/useTrackerSettings.js`, exported; New tracker imports them) | `You're offline. A private space is made the first time you use one, so try again when you're back.`; `Private spaces aren’t available here, so no column can be made private.` (both error toasts); true when not needed or the space exists, false after a toast, else the result of `ensurePersonalSpace()` (§10.11, §11.7) |
+| `fmt`, `nudges`, `measuredStepper` (`settings/GoalFields.jsx`, exported at `ddecb23` for Metrics), `MOVING_HOURS` (module-private) | a stepper's figure at up to three places, grouped (`1,250`, `5.25`); `{step unit} less` / `… more` (singular for one); a measured context's `{ step, decimals, format: formatNumberIn(v, unit, trim: true) }`, nil when not measured; 999 (a moving time's hours, and 59,940 minutes for its range; §10.6) |
+| `TARGET_ITEMS`, `MAX_HOURS`, `IMPLIED` (`settings/MetricsEditor.jsx`, module-private) | `No target` (`none`), `At least` (`increase`), `At most` (`decrease`); a duration target's hours cap: day 24, week 168, else 9999; the bases with no How: `count`, `ratio` (§10.6.1) |
+| `ROUTES` (`settings/MoreSection.jsx`, module-private) | `its routes`, the name the export notes give a workout's private routes (§10.10) |
 | `SPACE_ONLY_YOU` (`settings/WhoFields.jsx`) | `Only you. It can't be moved out later.` (the space card's words when your own space is the only one) |
 | `ENGAGEMENT_SPACE_REASON` (`settings/WhoFields.jsx`) | `A tracker in a space can't be liked or replied to.` |
 | `NEW_AUTO_TRACKER_PATH` (`settings/ConnectionSection.jsx`) | `/trackers/new?kind=auto` → `FlowRoute.newTracker(step: .kind, kind: .auto)` |
@@ -4091,7 +4757,7 @@ read from the source:
 | `ARMED_MS` (`trackers/ViewSwitch.jsx`) | 5000 ms focus hand-off across the web's List/Board remount; **not ported** (one native screen, §1.3) |
 | `PREVIEW_DELAY` (`hooks/useConnectionForm.js`), `SHORT_LIST` (`settings/ConnectionFields.jsx`) | 450 ms preview debounce; 6 source choices before `Show all {n}` and the search field |
 | `segmentsFit` first paint (`hooks/useTimeCategoryFit.js`) | before the row is measured (or with no measurer) the answer is `labels.count <= 3`; measured with the display font at 700, 16 pt phone / 15 pt iPad |
-| `cardStart` (`hooks/useTrackerSettingsPreview.js`, module-private) | the settings preview card's opening figure: a count, today's value at the tracker's precision (`0` when none); an amount, `CheckinFlow.amountStart(t, entries, today)` at its precision; nil for every other kind |
+| `cardStart` (`hooks/useTrackerSettingsPreview.js`, module-private) | the settings preview card's opening figure: a count, today's value at the tracker's precision (`0` when none); an amount, `CheckinFlow.amountStart(t, entries, today)` at its precision (a measured amount: already a display number, at 07 `figures.figureDecimals(t)` places); nil for every other kind |
 | `FAILED_LINE` (`shared/MissingRecord.jsx`) | `The server didn’t answer. Check the connection and try again.` (a `.failed` card's message when the caller gives none) |
 | `TryAgainButton` (`shared/MissingRecord.jsx`) | label `Try again`, busy `Loading again`; §1.5 |
 | `useRefusedCard(uri, active)`, `madeState(toast)`, `LOADED_AT` (`shared/MissingRecord.jsx`) | `.refusedCard(uri:active:)` and the made-toast route hint (§1.2, §1.5); `LOADED_AT` (only a toast id from this page load) is web mechanism, replaced by a one-shot hint |
@@ -4548,6 +5214,27 @@ parts), `trackerPageLog.js#columnPrivacyNote`, `dashboard.js`
 `settings/*` are part 2's. None of the Phase 8 screens has an artboard;
 they are specified from the JSX and spec.md, and §12.3 item 14 says so.
 
+Part 2 of 2 (§10 a tracker's settings, §11 New tracker, their rows in the
+header, §1.1, §12 and §13) read `git diff 71efad6 HEAD` of its files:
+`screens/tracker/TrackerSettings.jsx`; `settings/Sections.jsx`,
+`DetailsFields.jsx`, `InputFields.jsx`, `FieldsEditor.jsx`,
+`GoalFields.jsx`, `WhoFields.jsx`, `MoreSection.jsx`, `PicksEditor.jsx`,
+`SharingSection.jsx`, `StepsEditor.jsx`, and the new
+`MetricsSection.jsx`, `MetricsEditor.jsx` (+ css) and `WorkoutEditor.jsx`
+(read whole); `screens/create/NewTracker.jsx`, `Steps.jsx`,
+`OnePage.jsx`, `Preview.jsx`, `Create.module.css`; the hooks
+`useTrackerSettings.js`, `useTrackerSettingsPreview.js`,
+`useCreateTracker.js`, `useTrackerDraft.js`, `useGoalForm.js`,
+`useConnectionEditor.js`; with the utils behind them read at HEAD: 05's
+`trackerForm.js` (the Phase 8 exports, `removedParts`, `settingsBlocker`,
+`previewModel`), `goalForm.js`, `trackerDraft.js`; 07's `metricForm.js`,
+`trackerMetrics.js`, `units.js`, `figures.js`; 08's `fieldPrivacy.js`
+(`routeHold`, `privatePartsHold`, `ownFieldVisibility`), `areas.js`
+(`areasWith`, `canJoinArea`), `hooks/usePrivateInputLocks.js`; 09's
+`workout.js`; `constants/onboardingPresets.js#SEARCH_PRESETS`; the bench
+`check-tracker-form` (run: 1382 of 1382 checks pass). Phase 8's settings
+and New tracker parts have no artboard either (§12.3 item 14, C-new-12-6).
+
 | Section | Change | Web source at HEAD |
 |---|---|---|
 | Header (scope, Read with, Contents) | Rows for the area page, the import sheet and `RouteFigure`; the hooks `useArea`, `useRemoteEntries` and the Phase 8 consumers; D-24 to D-28, spec §6's Phase 8 parts, §10.29 to §10.31, and the list of sections with no artboard; Contents items 3, 7 and 8 | `screens/area/*`, `screens/tracker/workout/*`, `screens/shared/RouteFigure.jsx`, `hooks/useArea.js`, `hooks/useRemoteEntries.js` |
@@ -4571,6 +5258,27 @@ they are specified from the JSX and spec.md, and §12.3 item 14 says so.
 | §9.1, §9.3 | `useRemoteEntries` (the owner's entries for the tiles, `MAX_PAGES`, `partial`); metric tiles on someone else's page (`metricShownToOthers`, `viewerRows`) with vectors; `What it tracks` for a workout; `foreignCopy` drops the pin, the column visibility and the routes | `hooks/useRemoteEntries.js`, `tracker/RemoteTracker.jsx` |
 | §12.1, §12.3 | Native additions (an area's Edit, Import from a file); item 10 extended; items 14 to 17 (no artboard, someone else's area, no map, a private value never on someone else's page) | the files above |
 | §13, §13.1 | The bench list; the `BoardGroups`, `BoardTiles`, `TrackerPage`, `TrackerPageLog`, `Dashboard` and Projects rows; the Phase 8 row; `LineBreaks` (proposed); `NewAreaDraft` and `AreaEdit` replace `FolderSheetDraft`; the new screen constants (`NAME_MAX`, `AREA_*`, `UNDO_TTL`, the area's `GONE_*` and `UNRESOLVED`, `HOLD_WORDS`, `PENDING_HEIGHT`, `keepUnit`, `keepParts`, `ROUTE_HEIGHT`, `BOXES`, `MAX_PAGES`, `KIND_WORDS`) | as above |
+| Header, Contents, §1.1 (part 2) | The settings and create rows name Metrics, a workout's columns and Routes, Measures, a column's Who can see it, Areas and the sport; Read with lists §10's and §11's Phase 8 parts as having no artboard; `MetricsSection.swift` and `WorkoutEditor.swift` in `TrackerSettings/`, the new views inside `DetailsFields`, `FieldsEditor`, `WhoFields`, `KindStepView` and `WhoStepView` | `tracker/TrackerSettings.jsx`, `settings/*`, `create/*` |
+| §10 intro, §10.1 | Phase 8's settings parts have no artboard; section `metrics` (`Metrics`) after Goal; `metricsSectionOffered` and the note `Metrics are for amounts, counts, time and forms.`, with vectors | `TrackerSettings.jsx`, `settings/Sections.jsx`, 07's `metricForm.js` |
+| §10.3 | The rail's row carries its metric lines (`details`, a private one left out while the parts load), `partsState` in the context, recomputed on the Units setting; a measured amount's card at its unit's places | `hooks/useTrackerSettingsPreview.js` |
+| §10.4 | A workout's name placeholder (its sport's name); Sport (`SportField`, settings only) with `setSport` and its vector; Folders become Areas (`Areas`, `New area`, `An area`, `AREA_CHOICE_NOTES`, `AREA_NAME_PUBLIC_NOTE`, `spaceKind`, `partWritable`) | `settings/Sections.jsx#DetailsSection`, `DetailsFields.jsx`, `WhoFields.jsx#FolderChoice`, 05's `trackerForm.js` |
+| §10.5 | How it's logged: a switch drops the measure and runs `metricsOnInputSwitch`; `A workout`; the `Measures` read row once logged. Unit and precision: `Measures` (`MEASURE_OPTIONS`, `fixed once you log`), `MeasuredUnit`, `Measure as {distance}` (never applied by itself), with the units and `recogniseUnit` vectors; quick picks in a measured unit with vectors; KindConfig's form props and `WorkoutEditor` | `settings/InputFields.jsx`, `FieldsEditor.jsx`, `PicksEditor.jsx` |
+| §10.5.3 | A form column's Measures and measured Unit, a duration column's Unit (`min`, `h`, `s`), the three lock lines and read rows, a type change dropping the measure, and `Who can see it` (`ColumnVisibility`, `columnChoiceWords`, `COLUMN_UNAVAILABLE_NOTE`, `columnMovedNote`) with vectors | `settings/FieldsEditor.jsx`, `WhoFields.jsx#ColumnVisibility`, 05's `trackerForm.js` |
+| §10.5.6 (new) | `WorkoutEditor`: the columns checklist with each sport's columns and units (metric and imperial vectors), each column's card (Unit pin in settings, Who can see it), the list's three names, Routes (`RoutesChoice`, `routeChoice`, `routesMovedNote`) with vectors | `settings/WorkoutEditor.jsx`, `WhoFields.jsx#RoutesChoice`, 05's `trackerForm.js` |
+| §10.6 | `Goal on` replaces `What it measures` / `Measures`; a workout's count (`Runs`), its weekly-distance Reach and moving-time starts with vectors; `measuredStepper`; the moving-time hours pair (999) and range in minutes; the pace line never on a moving time; only a time tracker loses `in all`; `goalFromForm`'s third argument | `settings/GoalFields.jsx`, `hooks/useGoalForm.js`, 05's `goalForm.js` |
+| §10.6.1 (new) | The Metrics section and editor: rows (name, reading, Move up and down, the announcement), the open row (Name, What it counts, Category, How, Over, the privacy line, Target and its three amount shapes, Remove with Undo), Add and its cap, with vectors over `--variant metrics` and `private-fields` | `settings/MetricsSection.jsx`, `MetricsEditor.jsx`, 07's `metricForm.js`, `trackerMetrics.js` |
+| §10.8 | The columns-follow status line (`columnsFollowingTracker`, `columnsFollowWords`) with vectors | `settings/SharingSection.jsx` |
+| §10.9 | A measured amount connects from scale 0 and stops measuring: the patch and the re-written goal, value metric targets, picks and bounds; `fields.goal` / `fields.metrics`; no `useWriteAccess` here | `hooks/useConnectionEditor.js` |
+| §10.10 | The CSV with `partsState`; the private-columns and routes holds, which export waits, and `privateExportNote`'s words with vectors | `settings/MoreSection.jsx`, 08's `fieldPrivacy.routeHold` |
+| §10.11 | `removedParts`' metrics and the `{stops}` words in the removal and leave sheets with vectors; `readyPrivateSpace` and its two toasts before the write; the areas' flips through the split, read with the parts; `adoptConnection(c, fields)`; the workout blockers | `TrackerSettings.jsx`, `hooks/useTrackerSettings.js`, 05's `trackerForm.js` |
+| §11.2, §11.8 | A blocked press with no sport focuses the first sport card; sport, column and Routes cards as radio groups | `create/NewTracker.jsx`, `Steps.jsx` |
+| §11.3 | Ten kinds (`A workout` / `Runs, rides, swims`; `A form` / `Lifts, meals`); `SportGrid` and `pickSport` with vectors; `A workout · Run`; `Pick a sport to continue`; ideas over `SEARCH_PRESETS` with vectors | `create/Steps.jsx`, `Create.module.css`, 05's `trackerForm.js`, `constants/onboardingPresets.js` |
+| §11.4 | Measures in step 2; a form's column Who can see it drawn against the default; a workout's details; `Pick a column to continue` | `create/Steps.jsx`, `hooks/useCreateTracker.js` |
+| §11.5 | `ColumnsFollowNote` under Who can see it; Areas' `spaceKind` and `partWritable` (the personal space Create will make); the one page's sport and its wait | `create/Steps.jsx`, `OnePage.jsx`, `hooks/useCreateTracker.js` |
+| §11.6 | `Under it: …` in the preview's sentence with a vector; a workout's card, row and tile; a workout's route in the settings tile; metric lines under the settings row | `create/Preview.jsx`, `Create.module.css`, 05's `trackerForm.previewModel` |
+| §11.7 | `readyPrivateSpace(true)` for a form with a private column; areas only through `canJoinArea` | `hooks/useCreateTracker.js` |
+| §12.1, §12.3 (part 2) | Settings and New tracker additions (Metrics in `List` edit mode, the selects as menus, the sport grid scrolled into view); item 14 extended to §10 and §11; items 18 (the private space made on demand), 19 (a metric never dropped silently) and 20 (the not-encrypted sentence beside every private offer) | the files above |
+| §13, §13.1 (part 2) | `TrackerForm` (the Phase 8 exports), `GoalForm` (`startOn`, `measuredStepper`, `MOVING_HOURS`), `ExportData` (`partsState`), the Phase 8 row (07's `metricForm` and `trackerMetrics`, 08's `areasWith`, `canJoinArea`); `SettingsWords` (proposed); `TrackerSettingsDraft`, `CreateTrackerState`, `GoalFormState`, `ConnectionEditorState` extended; the Metrics editor's state; constants `SECTION_IDS` (+ `metrics`), `MEASURE_*`, `DURATION_UNITS`, `AREA_NAME_PUBLIC_NOTE`, `PRIVATE_SPACE_*`, `readyPrivateSpace`, `fmt`, `nudges`, `measuredStepper`, `MOVING_HOURS`, `TARGET_ITEMS`, `MAX_HOURS`, `IMPLIED`, `ROUTES`, `cardStart` | as above |
 
 **Vectors (Node 22, `TZ=Europe/London`, the benches' clock pinned at
 18 Oct 2026 20:20, `units.setUnitsViewer({ system: 'metric' })` unless a
@@ -4590,6 +5298,28 @@ imperial and `fileProblemLine` (`v7.mjs`); someone else's tiles
 touched in §2.4, §2.5, §4.4, §7.3 to §7.6, §7.11 to §7.13, §8.3, §8.5,
 §8.7 and §9.3 was recomputed.
 
+**Vectors, part 2 (the same clock, zone, locale and Node; metric unless a
+row says imperial, `SYS=imperial`; throwaway scripts outside the repo,
+importing the HEAD utils):** `s1.mjs`: `metricsSectionOffered` per
+substrate and input method, the Metrics option lists and problem words,
+the dimensions' unit lists, `recogniseUnit` and `Measure as …`, quick
+picks in a measured unit, `columnVisibilityChoice`, `columnChoiceWords`,
+`columnMovedNote`, `columnsFollowWords` and `AREA_CHOICE_NOTES` (§10.1,
+§10.4, §10.5, §10.5.3, §10.8, §11.5); `s2.mjs`: `KINDS`, each sport's
+columns, units, default metrics, preview, goal bindings and weekly-distance
+Reach in metric and imperial, the moving-time starts, the goal contexts,
+`routeChoice` and `routesMovedNote`, the sport options, `setSport`,
+`pickSport` and the idea search over `SEARCH_PRESETS` (§10.4, §10.5.6,
+§10.6, §11.3, §11.6); `s3.mjs`, over the preview fixture's `--variant
+metrics` and `private-fields` with the spaces on: each metric row's
+meta and privacy line, the editor's options, `addMetric`, the rail's
+`metricLines`, `removedParts` with `removalWords` and `stopsWords`
+(§10.3, §10.6.1, §10.11); `s4.mjs`: `privateExportNote`'s six cases,
+`targetOf`, `startTarget`, `setMetricTarget`, `editMetric`'s
+`labelFollows`, `metricsOnInputSwitch` and the eighth `addMetric`
+(§10.5, §10.6.1, §10.10). The bench `check-tracker-form` passed 1382 of
+1382 at HEAD.
+
 **Checked and unchanged.** `screens/boards/ArrangeList.jsx`,
 `BoardSheets.jsx`, `ChartPicture.jsx`, `ChartSheet.jsx`,
 `DashboardView.jsx`, `undoToast.js`; `screens/shared/LoadNotice.jsx`,
@@ -4602,6 +5332,19 @@ hooks `useOneTap`, `useDashboardBoard`, `useRemoteRecord`,
 `useSpaceRecord`, `useTrackerClock`, `useProjectSteps`, `useGameMatch`,
 `useJournalPhotos`. §1.3 to §1.5, §5.1, §5.3, §5.5 to §5.7, §6, §7.1,
 §7.7, §7.10, §8.1, §8.2, §8.4, §9.2 and §9.4 needed no change.
+Part 2: `settings/CategoryEditor.jsx`, `WordsEditor.jsx`,
+`GameEditor.jsx`, `ConnectionFields.jsx`, `ConnectionSection.jsx`,
+`Connection.module.css`, `Form.module.css`, `Settings.module.css`
+(unchanged files); `hooks/useConnectionForm.js`,
+`useTrackerSettingsReveal.js` (unchanged); `useTrackerDraft.js` (one
+comment); `StepsEditor.jsx` (it only passes `partsState` to the linked
+step's hold, §8.3). `utils/trackerSettings.js` changed only in helpers no
+screen here calls (`settingsSummary`, `goalMeasure` through 05's
+`goalText`, `fieldDetail`, `configLine`: 05's to port). The new
+`hooks/useWriteAccess.js` has no caller in `src/screens` or the other
+hooks at HEAD (03's to port; §10.9 says the connection editor does not
+call it). §10.2, §10.5.1, §10.5.2, §10.5.4, §10.5.5 and §10.7 needed no
+change.
 
 **Not verified.** No Swift was compiled for this spec. No screen was shot
 for this update (the area page, the tiles, the route and the import sheet
@@ -4618,6 +5361,24 @@ specs land: 11's `.area(uri:)` route, `openArea(_:replace:)`,
 13's `ChallengeRow`, `UnreadRow`, `ChallengeIcon` and `useChallengeList`.
 How VoiceOver reads a metric line under a row (§2.5) and a tile's note
 with U+00A0 is reasoned from SwiftUI, not run.
+
+Part 2: no Swift compiled and no settings or New tracker screen shot; the
+harness's `--variant metrics`, `private-fields --spaces`, `workouts` and
+`routes --spaces` shots of `…/edit[/:section]` and `/trackers/new[/all]`
+are the visual reference (C-new-12-6). The Swift names this part takes
+from other specs are to be reconciled when they land: 07's ports of
+`metricForm` (`metricRowMeta`, `addMetric`, `editMetric`, `moveMetric`,
+`startTarget`, `setMetricTarget`, `metricsOnInputSwitch`,
+`metricPrivacyLine`), `trackerMetrics` (`metricOptions`,
+`metricOptionId`) and `units` (`recogniseUnit`, `unitsForDimension`); 08's `fieldPrivacy` (`ownFieldVisibility`, `routeHold`,
+`privatePartsHold`) and `areas` (`areasWith`, `canJoinArea`); 09's
+`workout` (`SPORTS`, `workoutColumns`, `defaultMetrics`,
+`weeklyDistanceGoal`); 02's `privatePartSpace`, `ensurePersonalSpace`,
+`partsState` and `toggleFolderMember`; 01's `spaceUri.buildSpaceUri`.
+`SettingsWords` (§13) is a proposed home for the screen copy helpers, not
+a port of one JS file (C-new-12-7). The Metrics list's drag to reorder
+(§12.1) and VoiceOver's reading of a Move announcement are reasoned from
+SwiftUI, not run.
 
 ### For 00 and the README
 
@@ -4640,6 +5401,8 @@ App target (`ios/Tracker/Screens/`, owner 12; view models end in
 | `Tracker/WorkoutPartsView.swift` | a workout's Best (§8.7) | app UI, none |
 | `Tracker/RemoteEntriesReader.swift` | port of `useRemoteEntries`: the owner's entries for the tiles, at most 100 pages (§9.1) | app tests, `RemoteEntriesReaderTests` (fake PDS: paging, `partial`, offline) |
 | `Tracker/Workout/ImportSheet.swift` | the import sheet over 09's import model (§7.13) | app UI, none |
+| `TrackerSettings/MetricsSection.swift` | Metrics in a tracker's settings: the rows, the open row's editor, Target, Remove with Undo, Add (§10.6.1) | app UI, none (its rules are 07's `MetricForm` and `TrackerMetrics` suites) |
+| `TrackerSettings/WorkoutEditor.swift` | a workout's columns checklist, each column's Unit and Who can see it, and Routes (§10.5.6) | app UI, none (its rules are `TrackerFormTests`) |
 
 TrackerKit (`Sources/TrackerKit/Util/Trackers/`, owner 12, tests in
 `Tests/TrackerKitTests/Util/Trackers/`):
@@ -4649,6 +5412,7 @@ TrackerKit (`Sources/TrackerKit/Util/Trackers/`, owner 12, tests in
 | `NewAreaDraft.swift` | New area's state: step, from, seeded, name, checklist, `blocker`, `goOn`, `back`, `tick`, `cleanName`, the make plan (§13) | `NewAreaDraftTests` |
 | `AreaEdit.swift` | the pure half of `useArea`: the starting order, `drawnOf`, `add`, `remove` with Undo's index, `move` with its announcement, the names, `cleanDetails`, the delete count and words, the focus after a remove (§13) | `AreaEditTests` |
 | `LineBreaks.swift` (proposed) | `keepUnit(_:)`, `keepParts(_:)` (§13) | `LineBreaksTests` |
+| `SettingsWords.swift` (proposed) | the settings and New tracker copy helpers that live in screen files on the web: `removalWords`, `stopsWords`, `privateExportNote`, `detailWords`, `unitsByKey`, `unitChoice`, `nameExample`, `sportOptions` (§13) | `SettingsWordsTests` |
 
 **Renames for 00 §5.**
 
@@ -4659,6 +5423,11 @@ TrackerKit (`Sources/TrackerKit/Util/Trackers/`, owner 12, tests in
   `AreaEdit.swift`; suite `FolderSheetDraftTests` → `NewAreaDraftTests` and
   `AreaEditTests` (00 §4's TrackerKit row and the test-suite row).
 - New app folder `Tracker/Screens/Area/` (owner 12).
+- Part 2 renames no file. The views gaining parts keep their names
+  (`DetailsFields`, `InputFields`, `FieldsEditor`, `GoalFields`,
+  `WhoFields`, `MoreSection`, `KindStepView`, `WhoStepView`); only a label
+  changes (the goal binding's `What it measures` / `Measures` becomes
+  `Goal on`, §10.6).
 
 **Proposed cross-spec rulings.**
 
@@ -4687,6 +5456,26 @@ TrackerKit (`Sources/TrackerKit/Util/Trackers/`, owner 12, tests in
   (`mobileAutofocus`) as for every sheet in this spec; the one field that
   does is New area's Name after `Next` on Start empty, because that tap
   brought it in (`data-tap-focus`, §3.2).
+- **C-new-12-6.** A tracker's settings and New tracker's Phase 8 parts
+  (Measures and a measured Unit, Sport, Areas, a column's Who can see it,
+  the workout editor and Routes, Metrics, the export notes, the sport grid)
+  have no artboard; the build follows the JSX, spec.md §6 and 12 §10 and
+  §11, and the harness's `--variant metrics`, `private-fields --spaces`,
+  `workouts` and `routes --spaces` shots of `…/edit[/:section]` and
+  `/trackers/new[/all]` stand in as the visual reference (extends
+  C-new-12-3; 12 §12.3 item 14).
+- **C-new-12-7.** The settings and New tracker copy helpers the web keeps
+  in screen files (`removalWords`, `stopsWords`, `privateExportNote`,
+  `detailWords`, `unitsByKey`, `unitChoice`, `nameExample`,
+  `sportOptions`) live in TrackerKit (`Util/Trackers/SettingsWords.swift`),
+  with vectors, so the views print them and never build the sentence.
+- **C-new-12-8.** The personal space is made on demand only by a Save or a
+  Create that needs it (a column or routes newly private, a new form with a
+  private column), through `readyPrivateSpace` before any write that names
+  it; where it can't be made nothing is written and a toast says why
+  (`PRIVATE_SPACE_OFFLINE`, `PRIVATE_SPACE_UNAVAILABLE`). The store never
+  makes it. Applies to 02 (`privatePartSpace`, `ensurePersonalSpace`), 03
+  and 12 (§10.11, §11.7, §12.3 item 18).
 
 **Owner questions.**
 
@@ -4702,6 +5491,14 @@ TrackerKit (`Sources/TrackerKit/Util/Trackers/`, owner 12, tests in
   Options: (a) drop it on iOS; (b) keep a size cap with words for a device
   (`…: it’s too big to read on this device.`). Default: (a), the web's
   behaviour where a worker exists.
+- **I-new-12-3.** Heart rate's starting visibility in a new workout's
+  columns (`hr`, `hrMax`; spec.md §10 item 30 leaves it open for the
+  owner). The web starts every column Public (no `visibility`), read never
+  more visible than its tracker, so heart rate on a public workout starts
+  Public (§10.5.6, §11.4). Options: (a) Public, as every column does, the
+  web's behaviour; (b) Off your profile; (c) A private space where spaces
+  work, else Off your profile. Default: (a). The answer is the web's too:
+  a change lands in 05's `pickSport` and `setWorkoutColumn` on both.
 
 **Build-plan items (README Phase 2 and 5).**
 
@@ -4720,3 +5517,15 @@ TrackerKit (`Sources/TrackerKit/Util/Trackers/`, owner 12, tests in
 - **New item after A5.8:** Import from a file (12 §7.13), after 09's
   readers and import model, 03's `routeFiles` port, 02's
   `importWorkouts` and 11's `.import` overlay.
+- **K2.9** also gains `SettingsWords` (12 §13, C-new-12-7) and the
+  Phase 8 exports of `TrackerForm` and `GoalForm` (12 §13's rows), after
+  07's `units`, `figures`, `trackerMetrics` and `metricForm`, 08's
+  `fieldPrivacy` and `areas` and 09's `workout` ports.
+- **A5.9** becomes "Tracker settings (12 §10), with Measures, Sport,
+  Areas, a column's Who can see it, the workout editor and Routes, Metrics
+  and the export notes": after 07's `metricForm` and `trackerMetrics`, 08's
+  `fieldPrivacy` and `areas`, 09's `workout`, and 02's `privatePartSpace`,
+  `ensurePersonalSpace`, `partsState` and `toggleFolderMember`.
+- **A5.10** becomes "New tracker: the four steps and the one page, with A
+  workout and its sport, Measures, a column's Who can see it and areas
+  (12 §11)": after A5.9's ports.

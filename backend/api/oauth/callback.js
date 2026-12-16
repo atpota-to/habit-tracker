@@ -14,15 +14,17 @@
  * see CallbackReplayStore in lib/oauth-storage.js.
  *
  * The native app (docs/ios/port/03-services.md §2.5) comes back here too: its
- * sign-in's state names one of NATIVE_REDIRECT_URIS exactly (lib/config.js),
- * and the session goes there, `to.atpota.tracker://oauth/callback?session=…
- * &did=…`, which only the ASWebAuthenticationSession that started the sign-in
- * intercepts. An error goes there as well whenever the sign-in's own state
+ * sign-in's state names one of its native addresses exactly (lib/config.js:
+ * NATIVE_HTTPS_REDIRECTS or NATIVE_REDIRECT_URIS), and the session goes there,
+ * e.g. `https://app.example/oauth/native?session=…&did=…`, which the app's
+ * ASWebAuthenticationSession intercepts (a custom scheme's, any app that
+ * claims the scheme: why login.js forces consent for that kind). An error
+ * goes there as well whenever the sign-in's own state
  * could still be read (a denial, a failed code exchange), so the app's sheet
  * closes on it; one whose state is gone (expired, already spent) can't say
  * where it came from and lands on the web as before. No error redirect ever
- * carries a session. With NATIVE_REDIRECT_URIS unset, every answer here is
- * what it was before native sign-in.
+ * carries a session. With neither list set, every answer here is what it
+ * was before native sign-in.
  */
 
 const oauthClient = require('../../lib/oauth-client');
@@ -40,7 +42,7 @@ function withError(base, message) {
 }
 
 // The native app's redirect a sign-in's own state (our JSON, as the library
-// hands it back) names, or null. Only an exact NATIVE_REDIRECT_URIS entry is
+// hands it back) names, or null. Only an exact native entry (either kind) is
 // ever returned, so with none set this is always null.
 function nativeRedirectIn(appState) {
   if (typeof appState !== 'string') return null;

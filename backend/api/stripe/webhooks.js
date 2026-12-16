@@ -4,8 +4,16 @@
  * Verifies the Stripe signature over the RAW request body, then writes the
  * subscription as the DID's Stripe entitlement (lib/stripe#syncStripeEntitlement,
  * one private row per subscription in trackerapp_supporter_entitlements, sql/027):
- *   - subscription active (active, trialing, past_due) → 'active', tier from the price
- *   - subscription lapsed/cancelled/deleted → 'inactive'
+ *   - subscription active (active, trialing, past_due) on one of the
+ *     supporter prices (STRIPE_PRICE_MONTHLY / _YEARLY) → 'active', its tier
+ *   - subscription lapsed/cancelled/deleted, or on any other price the Stripe
+ *     account sells → 'inactive' (only the supporter plans light the badge)
+ *
+ * Without STRIPE_WEBHOOK_SECRET nothing is processed (503), so no one can post
+ * an event Stripe didn't sign; only NODE_ENV=development (vercel dev, the
+ * Stripe CLI) skips the check. An event's `created` orders the writes, never
+ * later than now (lib/stripe.js), so an event dated in the future can't hold
+ * a row against the real ones.
  * The public badge is the union of every provider's rows, so an inactive
  * Stripe row never takes the badge from someone who also supports through the
  * App Store. Each write carries the event's `created`, so a retried or late
@@ -23,13 +31,6 @@ const {
   syncStripeEntitlement,
   resolveUserDid,
 } = require('../../lib/stripe');
-
-// Vercel: hand us the raw body so signature verification sees exact bytes.
-export const config = {
-  api: {
-    bodyParser: false,
-  },
-};
 
 async function getRawBody(req) {
   const chunks = [];
@@ -50,15 +51,22 @@ module.exports = async (req, res) => {
     return res.status(503).json({ success: false, error: 'Stripe is not configured.' });
   }
 
+  // Fail closed: an unsigned event is never applied in production.
+  const endpointSecret = process.env.STRIPE_WEBHOOK_SECRET;
+  const unsignedAllowed = !endpointSecret && process.env.NODE_ENV === 'development';
+  if (!endpointSecret && !unsignedAllowed) {
+    console.error('❌ STRIPE_WEBHOOK_SECRET not set: refusing the webhook (nothing applied).');
+    return res.status(503).json({ success: false, error: 'Webhook signing is not configured.' });
+  }
+
   let event;
   try {
     const rawBody = await getRawBody(req);
     const signature = req.headers['stripe-signature'];
-    const endpointSecret = process.env.STRIPE_WEBHOOK_SECRET;
     if (endpointSecret) {
       event = stripe.webhooks.constructEvent(rawBody, signature, endpointSecret);
     } else {
-      console.warn('⚠️ STRIPE_WEBHOOK_SECRET not set — skipping signature verification.');
+      console.warn('⚠️ STRIPE_WEBHOOK_SECRET not set (NODE_ENV=development): skipping signature verification.');
       event = JSON.parse(rawBody.toString());
     }
   } catch (err) {
@@ -98,12 +106,15 @@ async function syncSubscription(stripe, subscription, eventCreated) {
 
   const priceId = subscription.items?.data?.[0]?.price?.id;
   const tier = planForPriceId(priceId);
-  const active = ACTIVE_STATUSES.has(subscription.status);
+  // Only a supporter plan counts: a subscription to any other price the
+  // Stripe account sells is written, but never lights the badge.
+  const active = ACTIVE_STATUSES.has(subscription.status) && tier !== null;
+  if (!tier) console.warn('⚠️ Subscription', subscription.id, 'is not on a supporter price: written as not counting.');
 
   const row = await syncStripeEntitlement({ did, subscription, active, tier, eventCreated });
 
   console.log(row
-    ? `✅ Supporter ${did} → Stripe ${active ? 'active' : 'inactive'} (${tier || 'unknown tier'})`
+    ? `✅ Supporter ${did} → Stripe ${active ? 'active' : 'inactive'} (${tier || 'not a supporter price'})`
     : `ℹ️ Stripe event for ${did} older than the stored one: not applied`);
 }
 
@@ -118,3 +129,11 @@ async function deactivateSubscription(stripe, subscription, eventCreated) {
     ? `✅ Supporter ${did} → Stripe inactive (subscription deleted)`
     : `ℹ️ Stripe event for ${did} older than the stored one: not applied`);
 }
+
+// Vercel: hand us the raw body so signature verification sees exact bytes.
+// (CommonJS like every other handler here, so it loads in node as it is.)
+module.exports.config = {
+  api: {
+    bodyParser: false,
+  },
+};

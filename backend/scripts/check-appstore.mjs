@@ -9,7 +9,12 @@
  * verification order, the embedded Apple root, the live store's error codes
  * over a fake Supabase client, and the three handlers over an in-memory
  * database: idempotent and order-proof notifications, a refund a stale verify
- * can't undo, Stripe and Apple together. The last group builds the real
+ * can't undo, Stripe and Apple together. Then Stripe's own path, the real
+ * lib/stripe.js and api/stripe/* over a fake Stripe and a fake Supabase
+ * client: the write's exact arguments (signed_at in ms, never after now), the
+ * webhook (signed only, an unknown price never counts) and checkout (the
+ * session's DID, a plan name, never the body's DID or a price id). The
+ * future-dated signed_at bound is checked on the merge. The last group builds the real
  * verifiers from @apple/app-store-server-library when it is installed (npm
  * install) and shows they refuse a JWS Apple didn't sign; it is skipped, not
  * failed, without it.
@@ -17,10 +22,13 @@
  *   node scripts/check-appstore.mjs     → exits 0 when all pass
  */
 
-import { createRequire } from 'node:module';
+import Module, { createRequire } from 'node:module';
 import { generateKeyPairSync, createSign } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
 
 const require = createRequire(import.meta.url);
+const BACKEND = join(dirname(fileURLToPath(import.meta.url)), '..');
 const A = require('../lib/appstore.js');
 const S = require('../lib/supporters.js');
 const { handleNotification } = require('../api/appstore/notifications.js');
@@ -137,6 +145,11 @@ await group('the union rule (the view and isActiveNow agree on these vectors)', 
     { provider: 'stripe', customer_ref: 'cus_new', updated_at: '2026-06-01T00:00:00Z' },
   ]) === 'cus_new', "the portal opens the newest Stripe row's customer");
   ok(S.stripeCustomerOf([{ provider: 'apple', customer_ref: null }]) === null, 'an App Store-only supporter has no Stripe customer');
+  // SEC-3: someone else's newer subscription on this DID never takes Manage over.
+  const own = row({ provider: 'stripe', expires_at: null, customer_ref: 'cus_own', updated_at: '2026-06-01T00:00:00Z' });
+  const other = row({ provider: 'stripe', state: 'inactive', expires_at: null, customer_ref: 'cus_other', updated_at: '2026-10-01T00:00:00Z' });
+  ok(S.stripeCustomerOf([own, other], NOW) === 'cus_own', "the portal opens the newest active Stripe row's customer before a newer lapsed one");
+  ok(S.stripeCustomerOf([{ ...own, state: 'inactive' }, other], NOW) === 'cus_other', 'with none active, the newest one (a lapsed supporter still reaches the portal)');
 });
 
 await group('mergeEntitlement is order-proof', () => {
@@ -149,6 +162,14 @@ await group('mergeEntitlement is order-proof', () => {
   ok(same.applied && same.row.state === 'grace', 'an equal signed_at applies (a retry of the same event is harmless)');
   const unsigned = S.mergeEntitlement(a, { ...a, state: 'inactive', signed_at: null }, NOW);
   ok(unsigned.applied && unsigned.row.state === 'inactive' && unsigned.row.signed_at === a.signed_at, 'an unsigned event applies and keeps the stored signed_at');
+  // SEC-4: an event dated in the future counts as at most now + 5 minutes.
+  const live = { ...a, signed_at: new Date(NOW - DAY).toISOString() };
+  const forged = S.mergeEntitlement(live, { ...a, state: 'inactive', signed_at: '2100-01-01T00:00:00Z' }, NOW);
+  ok(forged.applied && forged.row.signed_at === new Date(NOW + S.SIGNED_AT_SLACK_MS).toISOString(), 'a future-dated event is stored as now + 5 minutes, never its own date');
+  const later = S.mergeEntitlement(forged.row, { ...a, state: 'active', signed_at: new Date(NOW + 6 * 60 * 1000).toISOString() }, NOW + 6 * 60 * 1000);
+  ok(later.applied && later.row.state === 'active', 'so a real event after that bound applies again (the row is never frozen)');
+  const fresh = S.mergeEntitlement(null, { ...a, signed_at: '2100-01-01T00:00:00Z' }, NOW);
+  ok(fresh.row.signed_at === new Date(NOW + S.SIGNED_AT_SLACK_MS).toISOString(), 'a new row is bounded too');
 });
 
 await group('claimFor and ownerFor', () => {
@@ -400,6 +421,189 @@ await group('account token', async () => {
   ok(r6.statusCode === 503 && r6.body.code === 'retry', 'the token table failing → 503 retry');
   const r7 = await call(handleAccountToken, { method: 'GET', headers: {} }, w.deps);
   ok(r7.statusCode === 405, 'GET → 405');
+});
+
+// ── Stripe's write path: the real lib/stripe.js and api/stripe/* ───────────
+// Fresh copies with `stubs` standing in for the modules named exactly
+// ('stripe', './supabase', '../../lib/oauth-storage', '../../lib/config').
+function loadWith(rel, stubs) {
+  for (const id of Object.keys(require.cache)) {
+    if (id.startsWith(join(BACKEND, 'lib')) || id.startsWith(join(BACKEND, 'api'))) delete require.cache[id];
+  }
+  const original = Module._load;
+  Module._load = function (request, ...rest) {
+    if (Object.prototype.hasOwnProperty.call(stubs, request)) return stubs[request];
+    return original.call(this, request, ...rest);
+  };
+  try {
+    return require(join(BACKEND, rel));
+  } finally {
+    Module._load = original;
+  }
+}
+async function withEnv(env, fn) {
+  const saved = {};
+  for (const k of Object.keys(env)) { saved[k] = process.env[k]; if (env[k] === undefined) delete process.env[k]; else process.env[k] = env[k]; }
+  try { return await fn(); } finally {
+    for (const [k, v] of Object.entries(saved)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
+  }
+}
+// A Supabase client whose rpc records each call and answers `answer()`.
+function rpcClient(calls, answer = () => ({ data: [{ ok: true }], error: null })) {
+  return { rpc: async (name, args) => { calls.push({ name, args }); return answer(); } };
+}
+// A fake `stripe` package: Stripe(key) → the client the handlers use.
+function fakeStripe(created = []) {
+  return () => ({
+    webhooks: {
+      constructEvent(raw, signature, secret) {
+        if (signature !== `t=1,v1=${secret}`) throw new Error('No signatures found matching the expected signature for payload');
+        return JSON.parse(raw.toString());
+      },
+    },
+    customers: { retrieve: async () => ({ deleted: false, metadata: {} }) },
+    checkout: { sessions: { list: async () => ({ data: [] }), create: async (args) => { created.push(args); return { url: 'https://checkout.stripe.test/c/1' }; } } },
+  });
+}
+function httpRes() {
+  const r = { statusCode: 200, body: null, location: null };
+  r.status = (c) => { r.statusCode = c; return r; };
+  r.json = (b) => { r.body = b; return r; };
+  r.end = () => r;
+  r.redirect = (c, url) => { r.statusCode = c; r.location = url; return r; };
+  r.setHeader = () => r;
+  return r;
+}
+const STRIPE_ENV = { STRIPE_SECRET_KEY: 'sk_test_check', STRIPE_WEBHOOK_SECRET: 'whsec_check', STRIPE_PRICE_MONTHLY: 'price_monthly', STRIPE_PRICE_YEARLY: 'price_yearly', NODE_ENV: 'production' };
+const CREATED = 1765000000; // 2025-12-06, in seconds as Stripe sends it
+
+await group("Stripe's write path: syncStripeEntitlement's exact arguments (R1)", async () => {
+  const calls = [];
+  const L = loadWith('lib/stripe.js', { stripe: fakeStripe(), './supabase': { getSupabaseClient: () => rpcClient(calls) } });
+  const sub = { id: 'sub_1', customer: 'cus_1' };
+  const row = await L.syncStripeEntitlement({ did: ALICE, subscription: sub, active: true, tier: 'monthly', eventCreated: CREATED }, { nowMs: NOW });
+  const a = calls[0] && calls[0].args;
+  ok(calls.length === 1 && calls[0].name === 'trackerapp_apply_entitlement', 'one call to trackerapp_apply_entitlement');
+  ok(row && row.ok === true, 'answers the stored row');
+  ok(a && a.p_provider === 'stripe' && a.p_external_id === 'sub_1' && a.p_did === ALICE && a.p_tier === 'monthly' && a.p_customer_ref === 'cus_1', 'provider, subscription id, DID, tier, customer');
+  ok(a && a.p_state === 'active' && a.p_counts === true && a.p_product_id === null && a.p_environment === null && a.p_expires_at === null, "state 'active', counts, no App Store fields");
+  ok(a && a.p_signed_at === new Date(CREATED * 1000).toISOString(), `signed_at is the event's created in ms (${a && a.p_signed_at}), never read as ms`);
+  ok(Object.keys(a || {}).length === 13, 'every one of the function\'s 13 parameters, named');
+  await L.syncStripeEntitlement({ did: ALICE, subscription: sub, active: false, tier: null, eventCreated: CREATED }, { nowMs: NOW });
+  ok(calls[1].args.p_state === 'inactive' && calls[1].args.p_tier === null, "inactive: state 'inactive', no tier");
+  await L.syncStripeEntitlement({ did: ALICE, subscription: sub, active: true, tier: 'yearly', eventCreated: undefined }, { nowMs: NOW });
+  ok(calls[2].args.p_signed_at === null, 'no created: signed_at null');
+  await L.syncStripeEntitlement({ did: ALICE, subscription: sub, active: false, tier: null, eventCreated: 4102444800 }, { nowMs: NOW });
+  ok(calls[3].args.p_signed_at === new Date(NOW).toISOString(), 'an event dated 2100 is ordered as now (SEC-4)');
+  ok(L.stripeSignedAt(CREATED, NOW) === CREATED * 1000 && L.stripeSignedAt('x', NOW) === null && L.stripeSignedAt(null, NOW) === null, 'stripeSignedAt: seconds → ms, nothing for no number');
+  let code = null;
+  const failing = loadWith('lib/stripe.js', { stripe: fakeStripe(), './supabase': { getSupabaseClient: () => rpcClient([], () => ({ data: null, error: { message: 'relation does not exist' } })) } });
+  try { await failing.syncStripeEntitlement({ did: ALICE, subscription: sub, active: true, tier: 'monthly', eventCreated: CREATED }); } catch (e) { code = e.code; }
+  ok(code === S.SUPPORTER_WRITE_FAILED, 'a failed write throws SUPPORTER_WRITE_FAILED');
+});
+
+await group('Stripe webhook: only signed events, and only the supporter prices count (SEC-3, SEC-4)', async () => {
+  const subscription = (over = {}) => ({
+    id: 'sub_1', customer: 'cus_1', status: 'active', metadata: { user_did: ALICE },
+    items: { data: [{ price: { id: 'price_monthly' } }] }, ...over,
+  });
+  const event = (type, sub, created = CREATED) => ({ id: 'evt_1', type, created, data: { object: sub } });
+  const request = (ev, signature = 't=1,v1=whsec_check') => ({
+    method: 'POST',
+    headers: { 'stripe-signature': signature },
+    async *[Symbol.asyncIterator]() { yield Buffer.from(JSON.stringify(ev)); },
+  });
+  const run = async (env, req, answer) => withEnv({ ...STRIPE_ENV, ...env }, async () => {
+    const calls = [];
+    const handler = loadWith('api/stripe/webhooks.js', { stripe: fakeStripe(), './supabase': { getSupabaseClient: () => rpcClient(calls, answer) } });
+    const r = httpRes();
+    await quiet(async () => { const { log } = console; console.log = () => {}; try { await handler(req, r); } finally { console.log = log; } });
+    return { r, calls, handler };
+  });
+
+  let { r, calls, handler } = await run({}, request(event('customer.subscription.updated', subscription())));
+  ok(r.statusCode === 200 && calls.length === 1, 'a signed update → 200, one write');
+  ok(calls[0].args.p_state === 'active' && calls[0].args.p_tier === 'monthly' && calls[0].args.p_signed_at === new Date(CREATED * 1000).toISOString() && calls[0].args.p_did === ALICE, "the write: 'active', 'monthly', the event's created in ms, the metadata's DID");
+  ok(handler.config && handler.config.api && handler.config.api.bodyParser === false, 'the handler still asks Vercel for the raw body (CommonJS, loads in node)');
+
+  ({ r, calls } = await run({}, request(event('customer.subscription.created', subscription({ items: { data: [{ price: { id: 'price_yearly' } }] } })))));
+  ok(calls[0] && calls[0].args.p_state === 'active' && calls[0].args.p_tier === 'yearly', 'a created yearly one: active, yearly');
+
+  ({ r, calls } = await run({}, request(event('customer.subscription.updated', subscription({ items: { data: [{ price: { id: 'price_other_product' } }] } })))));
+  ok(r.statusCode === 200 && calls[0] && calls[0].args.p_state === 'inactive' && calls[0].args.p_tier === null, 'an active subscription on another price: written, never counting');
+
+  ({ r, calls } = await run({}, request(event('customer.subscription.updated', subscription({ status: 'canceled' })))));
+  ok(calls[0] && calls[0].args.p_state === 'inactive' && calls[0].args.p_tier === 'monthly', 'a cancelled one: inactive, its tier kept');
+
+  ({ r, calls } = await run({}, request(event('customer.subscription.deleted', subscription()))));
+  ok(calls[0] && calls[0].args.p_state === 'inactive', 'a deleted one: inactive');
+
+  ({ r, calls } = await run({}, request(event('customer.subscription.updated', subscription({ metadata: {} })))));
+  ok(r.statusCode === 200 && calls.length === 0, 'no DID anywhere: skipped, nothing written');
+
+  ({ r, calls } = await run({}, request(event('customer.subscription.updated', subscription()), 't=1,v1=forged')));
+  ok(r.statusCode === 400 && calls.length === 0, 'a bad signature → 400, nothing written');
+
+  ({ r, calls } = await run({}, request(event('customer.subscription.updated', subscription(), 4102444800))));
+  ok(calls[0] && Date.parse(calls[0].args.p_signed_at) <= Date.now(), 'an event dated 2100 is ordered as now at the latest');
+
+  ({ r, calls } = await run({}, request(event('customer.subscription.updated', subscription())), () => ({ data: null, error: { message: 'boom' } })));
+  ok(r.statusCode === 500 && calls.length === 1, 'a failed write → 500, so Stripe retries');
+
+  ({ r, calls } = await run({}, request(event('customer.subscription.updated', subscription())), () => ({ data: [], error: null })));
+  ok(r.statusCode === 200, 'an event older than the stored one → 200 (applied nothing, nothing to retry)');
+
+  for (const nodeEnv of ['production', 'test', undefined]) {
+    ({ r, calls } = await run({ STRIPE_WEBHOOK_SECRET: undefined, NODE_ENV: nodeEnv }, request(event('customer.subscription.updated', subscription()), 'none')));
+    ok(r.statusCode === 503 && calls.length === 0, `no STRIPE_WEBHOOK_SECRET, NODE_ENV=${nodeEnv}: 503, nothing written (fails closed)`);
+  }
+  ({ r, calls } = await run({ STRIPE_WEBHOOK_SECRET: undefined, NODE_ENV: 'development' }, request(event('customer.subscription.updated', subscription()), 'none')));
+  ok(r.statusCode === 200 && calls.length === 1, 'NODE_ENV=development alone takes an unsigned event (vercel dev, the Stripe CLI)');
+
+  ({ r } = await run({ STRIPE_SECRET_KEY: undefined }, request(event('customer.subscription.updated', subscription()))));
+  ok(r.statusCode === 503, 'Stripe not configured → 503');
+});
+
+await group("Stripe checkout: the session's DID and a plan name, never the body's (SEC-3)", async () => {
+  const sessions = { good: { userDid: ALICE, error: null }, down: { userDid: null, error: 'SUPABASE_UNAVAILABLE' } };
+  const run = async (req, env = {}) => withEnv({ ...STRIPE_ENV, ...env }, async () => {
+    const created = [];
+    const handler = loadWith('api/stripe/create-checkout-session.js', {
+      stripe: fakeStripe(created),
+      './supabase': { getSupabaseClient: () => null },
+      '../../lib/config': { frontendUrl: 'https://app.example' },
+      '../../lib/oauth-storage': { frontendSessionStore: { validateWithDetails: async (t) => sessions[t] || { userDid: null, error: null } } },
+    });
+    const r = httpRes();
+    await quiet(() => handler(req, r));
+    return { r, created };
+  });
+  const form = (body, headers = {}) => ({ method: 'POST', headers, body });
+
+  let { r, created } = await run(form({ plan: 'monthly', session_token: 'good', user_did: BOB, user_handle: 'bob.test', price_id: 'price_attacker' }));
+  const c = created[0];
+  ok(r.statusCode === 303 && r.location === 'https://checkout.stripe.test/c/1', 'a live session → 303 to Checkout');
+  ok(c && c.line_items[0].price === 'price_monthly', "the plan's price, never the body's price_id");
+  ok(c && c.metadata.user_did === ALICE && c.subscription_data.metadata.user_did === ALICE, "the session's DID on the session and the subscription, never the body's");
+  ok(c && !('user_handle' in c.metadata) && !JSON.stringify(c).includes(BOB) && !JSON.stringify(c).includes('bob.test'), 'nothing of the body\'s account reaches Stripe');
+  ok(c && c.metadata.plan === 'monthly' && c.success_url.startsWith('https://app.example/settings?support=success'), 'the plan and the return addresses');
+
+  ({ r, created } = await run(form({ plan: 'yearly' }, { authorization: 'Bearer good' })));
+  ok(r.statusCode === 303 && created[0].line_items[0].price === 'price_yearly', 'a Bearer header works too');
+
+  for (const [body, headers, code, what] of [
+    [{ plan: 'monthly', user_did: ALICE }, {}, 401, 'no token (a DID in the body is not a session)'],
+    [{ plan: 'monthly', session_token: 'nope' }, {}, 401, 'a token that is no session'],
+    [{ plan: 'monthly', session_token: ['good'] }, {}, 401, 'a token that is not a string'],
+    [{ plan: 'monthly', session_token: 'down' }, {}, 503, "the session couldn't be checked"],
+    [{ plan: 'lifetime', session_token: 'good' }, {}, 400, 'an unknown plan'],
+    [{ price_id: 'price_monthly', session_token: 'good' }, {}, 400, 'a price id with no plan'],
+  ]) {
+    ({ r, created } = await run(form(body, headers)));
+    ok(r.statusCode === code && created.length === 0, `${what} → ${code}, no checkout (got ${r.statusCode})`);
+  }
+  ({ r, created } = await run(form({ plan: 'monthly', session_token: 'good' }), { STRIPE_SECRET_KEY: undefined }));
+  ok(r.statusCode === 503 && created.length === 0, 'Stripe not configured → 503');
 });
 
 // ── The real library, when installed ───────────────────────────────────────

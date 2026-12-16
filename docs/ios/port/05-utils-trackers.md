@@ -36,7 +36,21 @@ Scope of this file, every one read in full:
   columns, rollups, drafts and presets"; `check-you.mjs`'s Units row,
   guardrail, CSV, Your data and agent-access checks; `check-welcome.mjs`'s
   "plan · the ideas that measure" and `areas ·` groups; `check-trackers.mjs`'s
-  "a measured Run" (`readingOf`).
+  "a measured Run" (`readingOf`), and for this file's pages and boards its
+  "areas: the private parts on the list and the board (D-27)", "a measured
+  Run: readings, the page, goals and words", "a measured column and free
+  text untouched", "metrics on a page and in the list (P8.2)", "workouts:
+  the page, the week and the sheet (P8.5)", "workouts: nothing logged yet
+  shows no tiles and no lines (P8.5)" and "routes on a workout's page
+  (P8.6)" groups, plus the column-privacy checks in "the log sheet (D4b)"
+  (810 checks at `ddecb23`, 234 at `71efad6`); `check-home.mjs`'s units
+  and workout checks (56); `check-glyphs.mjs`'s measured and workout checks
+  (32); `check-journalboard.mjs`'s "charts: a measured series …", "charts:
+  a measured tile …", "charts: a workout’s moving time …", "board tiles: a
+  measured amount …", "board tiles: a workout with routes …" and "private
+  fields: a chart whose figure reads a private value" groups (334);
+  `check-checkin-flow.mjs`'s "units: the log sheet (P8.1)" (the measured
+  `amountPlan`, `numberWrite` and `logLabel`).
 
 The Phase 8 rules this file's modules call into are specified elsewhere and
 cited here by their JS names only: 07 (`units.js`, `figures.js`,
@@ -114,7 +128,7 @@ relies on the default.
 
 ---
 
-## 0. The twenty-eight facts a builder must not get wrong
+## 0. The thirty-four facts a builder must not get wrong
 
 1. **`buildFields(draft)` is the one producer of tracker record fields.** New
    tracker, the first run (`firstRun.seedItemsFor`, `onboarding.seedItemsFor`
@@ -309,6 +323,82 @@ relies on the default.
     tracker. New tracker passes `inSpace` as `false`, `'personal'` or
     `'group'` (`true`, a space of unknown kind, gives none). Before
     `ddecb23` every space tracker got none.
+29. **A workout's week is one reading** (D-28, P8.5).
+    `trackerPage.workoutWeek(t, entries, { now, weekOffset, ctx })` gives
+    `{ hasDistance, held, distance, count, countText, goal, streak,
+    lastDate }`, and the page's head (`heroModel`), its row
+    (`workoutRowWords`, which Trackers' row, Home's row and subtitle read),
+    the board tile (`tileModel`), Home's Monday line (`newWeekReadings`) and
+    the log sheet's description (through `heroModel`) all print from it, so
+    their words never disagree. The order is the same everywhere: a weekly
+    streak goal, then a held distance (fact 31), then a weekly distance
+    reach, then never logged, then the week's distance, then the count. Its
+    words are the sport's (09 `workout.sportOf`, `countWords`): "Log a run",
+    "Log the run", "Same again: Saturday’s run", "3 runs"; a plain form
+    keeps "Log Strength" and "Log the row". Its glyph is `run` for every
+    sport, whatever its name (`trackerGlyph.SPORT_GLYPH`).
+30. **One fact, one place, computed** (D-26, P8.2). `figureSpec(t,
+    entries, { where })` describes the figure the head (`'head'`) or the
+    list row (`'row'`) prints, as a metric would (`{ basis, aggregation,
+    period, choice: null }`; a workout's head is an array of two);
+    `repeatsFigure(spec, metric)` says whether a metric says the same.
+    `metricTiles(…, { skip: figureSpec(head) })` and `metricLines` (which
+    works out the row's spec itself) leave those metrics out.
+    `metricYields(t, tiles)` names what the page's other parts give up to a
+    tile: the current month heading's total (`monthModel(…, { withoutTotal
+    })`) and a number tracker's week rows (`Total`, `Best day`, `Average`,
+    `Days logged`). A form's Best drops a column's line that a "max, all
+    time" tile on it prints (`formBests`); a workout's Best drops Longest
+    under a longest tile and Fastest under a ratio tile printing the same
+    text (`workoutBestRows`). A workout with no rows at all
+    (`noWorkoutsYet`) shows no tiles and no lines. `figureSpec` mirrors
+    `heroModel` and `rowFigure` branch for branch: change them together.
+31. **A private value not read is never a figure** (architecture rule 9,
+    P8.3). A workout whose `distance` column is private and whose parts are
+    held (08 `fieldPrivacy.privatePartsHold(t, entries, ctx.partsState)`)
+    prints no distance: the head's `value` is null, the row reads `''`, the
+    month heading keeps only its count, Best shows neither Longest nor
+    Fastest (Fastest also waits on a held `moving`), Home's day reads
+    `'Done'`, a friend's unlisted or private distance is left out. A metric
+    tile told to `wait` reads exactly as one whose entries are not loaded;
+    one told `unavailable` says `PRIVATE_LOCK_WORDS.unavailable` ('Kept in
+    your private space, which isn’t available here.'), never a figure.
+    `ctx.partsState` is the store's `{ read, reachable }` (02
+    `getPartsState`); every reader here that takes `ctx` passes it on,
+    04 `project.resolveMilestones` included.
+32. **A measured figure prints through 07 and is decided on record
+    numbers** (D-24, P8.1). `heroModel`, `monthModel`, `weekStats`,
+    `mainAction`, the log sheet's plan and button, the board tile and row,
+    Home and the chart tiles print a measured tracker's figures through 07
+    `figures.measuredFigure` (a REAL record number), `measuredFigureStored`
+    (a stored integer) and `figureHelpers.measuredChange` (a difference,
+    its sign apart), each written `<measured> ?? <the old code>`: a
+    free-text tracker prints byte for byte as before, on either system.
+    Whether a goal is met, what is left, progress fractions and sums are
+    computed on record numbers (metres, grams), never on a display figure.
+    The measured log-sheet plan carries stored integers beside its display
+    numbers (`existingStored`, `initialStored`, each pick's `stored`), so a
+    figure saved as shown writes its stored integer back unchanged.
+33. **Routes are the owner's reading, the part's first** (P8.6). A
+    workout's History row carries `route: { polyline, label, private }`
+    only when it has a route (08 `fieldPrivacy.routeOf`: a joined part's
+    private route, else the entry's public one); a row without one has no
+    `route` key at all. History draws a stored route whatever the
+    tracker's routes setting; `latestRoute` (the head's drawing) and the
+    board tile's `chart.route` need the setting on (09
+    `workout.routesOf`). The name is 09 `workout.routeLabel` with 04
+    `dates.routeDayWords` ("Route of the run yesterday, 10 km"). A
+    workout's `auto` row, and any `backfill` row, is flagged
+    `'Imported'`.
+34. **An area's private part orders the grouped list** (D-27, P8.4).
+    `folderGroups(…, { parts, privateRead, partsLoading })` lists an area
+    holding personal-space trackers in its part's order (08
+    `areas.areaMembers`); a member not loaded is set aside, and an area
+    left with no trackers says why (08 `areas.areaPrivateWords(n,
+    'loading' | 'unavailable')`), never 'Nothing in it yet.'. With no parts
+    it is the pre-P8.4 grouping exactly. The words are Area (08
+    `AREA_WORDS.one`) and 'In no area' (`AREA_WORDS.none`); a nameless
+    folder reads `'Area'` in `trackers.js` too.
 
 ---
 
@@ -324,10 +414,10 @@ tracker `{ substrate, uri, rkey, space?, value }`; `e` = an entry
 |---|---|---|
 | `isSpaceDescriptor` | `(folder) → bool` | a folder with `space` or a space-form `uri` is a group space's name record, not a folder |
 | `trackerFolders` | `(folders) → folder[]` | descriptors and empty folders dropped |
-| `groupTracks` | `(trackers, folders, folderUri = null) → [{ key, name, tracks }]` | live trackers cut into folder groups, the rest as `ungrouped` |
+| `groupTracks` | `(trackers, folders, folderUri = null) → [{ key, name, tracks }]` | live trackers cut into folder groups, the rest as `ungrouped`; a nameless folder is `'Area'` (was `'Folder'`) |
 | `archivedTracks` | `(trackers) → tracker[]` | archived ones, newest `archivedAt` first |
 | `matchesQuery` | `(tracker, query) → bool` | every whitespace word of the query is in `name + ' ' + description`, lower-cased |
-| `folderWords` | `(folders) → [{ id, label }]` | the folder filter's words: `All`, then each folder; `[]` with none |
+| `folderWords` | `(folders) → [{ id, label }]` | the folder filter's words: `All`, then each folder (a nameless one `'Area'`); `[]` with none |
 
 ### 1.2 `trackerDraft.js` (the draft and THE field producer)
 
@@ -474,20 +564,33 @@ tracker `{ substrate, uri, rkey, space?, value }`; `e` = an entry
 |---|---|---|
 | `sourceName` | `(collection) → string` | "your Bluesky posts" / "another app" |
 | `inSpace` | `(tracker) → bool` | `space` or a space URI |
+| `privateHistoryNote` | `(tracker, hold) → string \| null` | History's line while a form's private values wait (`hold` `'loading'` or `'unavailable'`; new at `ddecb23`) |
 | `visibilityOf` | `(tracker) → { kind: 'public'\|'off-profile'\|'space', word }` | the three words |
 | `goalRowWords` | `(tracker) → string \| null` | the Goal row ("20 km a week"); null for a project |
 | `askedIn` | `(tracker, checkins = []) → { list, words, href, never }` | the check-ins that ask for it |
-| `foreignCopy` | `(record) → record` | someone else's tracker record ready to copy |
+| `foreignCopy` | `(record) → record` | someone else's tracker record ready to copy (since `ddecb23` without pins, routes or column visibility) |
 | `listWords` | `(tracker) → { one, many, none }` | note/entry/pick words for a list |
 | `latestPerDay` | `(goal) → bool` | a latest target that is a per-day benchmark |
 | `goalScopeOf` | `(goal) → 'day'\|'week'\|'month'\|null` | the period a reach figure counts over |
 | `scopeWords` | `(scope) → string` | 'today' / 'this week' / 'this month' / '' |
+| `workoutWeek` | `(tracker, entries = [], { now, weekOffset = 0, ctx }) → week \| null` | a workout's week, the one reading its head, row, tile and Home print (new) |
+| `workoutRowWords` | `(tracker, entries = [], { now, ctx }) → string \| null` | a workout's row line, "27.5 km this week" (new) |
 | `heroModel` | `(tracker, entries, { now, ctx, liveSeconds }) → { label, value, unit, progress, note }` | the page head |
-| `monthModel` | `(tracker, entries, anchor, now) → month` | one month for MonthGrid with its total |
+| `monthModel` | `(tracker, entries, anchor, now, { withoutTotal = false, ctx }) → month` | one month for MonthGrid with its total (the total yields to a tile with `withoutTotal`) |
 | `shiftMonth` | `(key, delta) → Date` | the first day of the month before/after |
 | `weekStats` | `(tracker, entries, now) → [{ label, value }]` | a number tracker's week in figures |
-| `rowWords` | `(fields = [], entry) → string` | one dataset row in words ("Squat 5×5 · 80 kg") |
-| `historyItems` | `(tracker, entries, { now, limit }) → item[]` | every entry as a line, newest first (each with `at`, the time that names it) |
+| `figureSpec` | `(tracker, entries, { now, where = 'head', running, liveSeconds, ctx }) → spec \| spec[] \| null` | the head's or row's figure, described as a metric (new) |
+| `repeatsFigure` | `(spec, metric) → bool` | does the metric say the figure already printed (new) |
+| `metricNothingWords` | `(label, period) → string` | "Nothing yet" / "Nothing this week" (new) |
+| `noWorkoutsYet` | `(tracker, entries) → bool` | a workout with an empty, loaded entry list (new) |
+| `metricTiles` | `(tracker, entries, { now, live, skip, hide, wait, unavailable }) → tile[]` | a tracker's metrics as tiles under its head (new) |
+| `metricYields` | `(tracker, tiles) → { monthTotal, weekRows }` | what the page's other parts leave to the tiles (new) |
+| `formBests` | `(tracker, entries = [], tiles = []) → string[]` | a form's Best lines, less a column a tile prints (new) |
+| `workoutBestRows` | `(tracker, entries = [], { tiles, ctx }) → row[]` | a workout's Longest and Fastest (new) |
+| `rowWords` | `(fields = [], entry, tracker = null) → string` | one dataset row in words ("Squat 5×5 · 80 kg"; a measured column in the reader's unit) |
+| `dayWords` | `(key, now) → string` | a History day: "Today", "Thu 15", "Tue 29 Sep" (exported at `ddecb23`) |
+| `historyItems` | `(tracker, entries, { now, limit }) → item[]` | every entry as a line, newest first (each with `at`, the time that names it; a workout's routed row with `route`) |
+| `latestRoute` | `(tracker, entries = [], { now }) → { entry, polyline, label, private } \| null` | the newest route to draw under a workout's head (new) |
 | `mainAction` | `(tracker, entries, running, { ctx, now }) → { main, quick, reason }` | the foot |
 | `missingState` | `({ status, loadedAt, settledAt } = {}, online = true) → 'wait'\|'offline'\|'failed'\|'gone'` | why one of your records isn't in the store yet (new) |
 | `remoteReadFailure` | `(e) → 'missing'\|'failed'` | someone else's record whose public read threw: an answer of no, or no answer (new) |
@@ -501,12 +604,13 @@ tracker `{ substrate, uri, rkey, space?, value }`; `e` = an entry
 | `loggableTrackers` | `(trackers) → tracker[]` | the picker's list |
 | `logDateFor` | `(day, picked, now) → 'YYYY-MM-DD' \| null` | today / yesterday / a picked past day |
 | `dayChoiceFor` | `(date, now) → 'today'\|'yesterday'\|'pick'` | a date back to its chip |
-| `amountPlan` | `(tracker, entries, date, { now, edit }) → plan` | the amount/count picker |
+| `amountPlan` | `(tracker, entries, date, { now, edit }) → plan` | the amount/count picker (a measured amount's carries stored integers too) |
 | `numberWrite` | `(tracker, plan, date, real, note = '', { seededNote }) → { call, value, date?, opts }` | the store call a save makes |
 | `presetWrite` | `(tracker, preset) → { value, opts: { op, note } }` | a quick pick's write |
-| `logLabel` | `(kind, { value, unit, scale, plan, word, yes, seconds, edit }) → string` | the primary button |
+| `logLabel` | `(kind, { value, unit, scale, plan, word, yes, seconds, edit, tracker }) → string` | the primary button (`tracker` new: a measured amount, a workout's noun) |
 | `sheetHeading` | `(tracker, entries, { now, edit, ctx }) → { title, description }` | title and the line under it |
-| `privacyFor` | `(tracker, what = 'entry and its note') → { kind, text }` | the one privacy sentence |
+| `privacyFor` | `(tracker, what = 'entry and its note') → { kind, text }` | the one privacy sentence (naming a form's own column visibilities) |
+| `columnPrivacyNote` | `(tracker) → { kind: 'space'\|'off-profile', text } \| null` | the page's line naming a form's private and off-profile columns (new) |
 | `longDay` | `(date, locale) → string` | "Saturday 17 October" |
 
 ### 1.7 `trackerGlyph.js`
@@ -517,14 +621,15 @@ tracker `{ substrate, uri, rkey, space?, value }`; `e` = an entry
 | `FALLBACK_GLYPH` | `'amount'` | |
 | `EMOJI_GLYPH` | const (frozen map emoji → glyph) | from `EMOJI_GROUPS` |
 | `NAME_GLYPH` | const (frozen `[RegExp, glyph][]`, 10) | words in a name |
+| `SPORT_GLYPH` | const (frozen, 6: every sport → `'run'`) | a workout's glyph (new) |
 | `INPUT_GLYPH` | const (frozen, 18 keys) | input methods and card kinds |
 | `SUBSTRATE_GLYPH` | const (frozen, 6) | |
 | `emojiParts` | `(icon) → string[]` | the first emoji's parts, modifiers dropped |
 | `glyphForEmoji` | `(icon) → glyph \| null` | |
 | `glyphForName` | `(name) → glyph \| null` | |
 | `glyphNameFor` | `(tracker, { kind }) → glyph` | the one glyph rule |
-| `draftAsTracker` | `(draft) → { substrate, value } \| null` | the tracker a draft would save as |
-| `challengeAsTracker` | `(challengeValue) → { substrate, value } \| null` | what a challenge's clone would be |
+| `draftAsTracker` | `(draft) → { substrate, value } \| null` | the tracker a draft would save as (a workout's mode and sport too) |
+| `challengeAsTracker` | `(challengeValue) → { substrate, value } \| null` | what a challenge's clone would be (a workout's mode and sport too) |
 | `colorIdOf` | `(trackerOrColor) → labelId` | `labelOf(x) \|\| 'grey'` |
 
 ### 1.8 `spec.js` (spec text)
@@ -566,17 +671,17 @@ tracker `{ substrate, uri, rkey, space?, value }`; `e` = an entry
 | `homeCheckins` | `({ config, deviceFor, records, trackers, entriesByTracker, laterFor, letGo, remindersLive = true, now }) → summary` | everything Home says about check-ins |
 | `lastFinishedRkey` | `(records, checkinId) → string \| null` | newest finished occurrence |
 | `whenAsked` | `(pendingAt, uri) → 'Tonight'\|'Today'\|''` | |
-| `dayWords` | `(tracker, entries, key) → { text, clock } \| null` | one tracker's day in words |
-| `soFarToday` | `({ trackers, entriesByTracker, config, pending, now }) → row[]` | "So far today" |
+| `dayWords` | `(tracker, entries, key, { partsState }) → { text, clock } \| null` | one tracker's day in words |
+| `soFarToday` | `({ trackers, entriesByTracker, config, pending, now, partsState }) → row[]` | "So far today" |
 | `todayTrackers` | `({ trackers, entriesByTracker, config, now }) → { todo, done, all }` | Home without a check-in due |
 | `steadySplit` | `(today, pins) → { todo, done }` | rows pressed stay put |
 | `rowReading` | `(tracker, entries, now, ctx) → string` | a Home row's reading |
 | `trackerSubtitle` | `(tracker, entries, now, ctx, { offProfile = true }) → string` | the line under a Home row |
-| `newWeekReadings` | `({ trackers, entriesByTracker, config, now }) → row[]` | Monday's "A new week" |
+| `newWeekReadings` | `({ trackers, entriesByTracker, config, now, partsState }) → row[]` | Monday's "A new week" |
 | `weekFigure` | `(tracker, entries, summary, win, now) → string` | the ledger's "This week" |
 | `spaceSentence` | `(names) → string` | |
 | `visibilitySentence` | `(rows) → string` | |
-| `weekLedger` | `({ trackers, entriesByTracker, config, order, pending, pendingWord, now, hrefFor }) → ledger` | the desktop week |
+| `weekLedger` | `({ trackers, entriesByTracker, config, order, pending, pendingWord, now, hrefFor, partsState }) → ledger` | the desktop week |
 | `friendsToday` | `(items, now, myDid = null) → person[]` | people you follow who logged today |
 | `FRIENDS_FAILED` | `'Friends’ check-ins didn’t load just now.'` | the strip's words when the AppView read failed (new) |
 | `friendsQuiet` | `({ configured, following, loading, people, online, live, failed }) → string \| null` | the empty-state words |
@@ -600,7 +705,7 @@ tracker `{ substrate, uri, rkey, space?, value }`; `e` = an entry
 | Export | Signature | Purpose |
 |---|---|---|
 | `checkinGroups` | `({ trackers, checkins, records, entriesByTracker, now, device, later }) → group[]` | live trackers grouped by check-in |
-| `folderGroups` | `(trackers, folders, { withEmpty = false }) → group[]` | by folder |
+| `folderGroups` | `(trackers, folders, { withEmpty = false, parts = null, privateRead = false, partsLoading = false }) → group[]` | by area, an area's private part ordering it (options new) |
 | `folderPickList` | `(trackers) → tracker[]` | live, public-repo trackers |
 | `folderMembersToSave` | `(before = [], chosen = [], listed = []) → uri[]` | chosen first, then unlisted old members |
 | `moveMember` | `(list = [], uri, dir) → list` | swap one place (same array at an end) |
@@ -611,9 +716,11 @@ tracker `{ substrate, uri, rkey, space?, value }`; `e` = an entry
 
 | Export | Signature | Purpose |
 |---|---|---|
+| `workoutRowWords` | re-export of `trackerPage.js`'s | |
 | `boardWeek` | `(now, weekOffset = 0) → window` | `weekWindow(now + 7·offset days, now)` |
 | `tileModel` | `(tracker, entries, { now, weekOffset, ctx, liveSeconds }) → tile` | one board tile |
 | `rowReading` | `(tracker, entries, { now, ctx, running, liveSeconds }) → string` | the Trackers list row's line |
+| `metricLines` | `(tracker, entries = [], { now, running, liveSeconds, max = 3, wait }) → { lines, more } \| null` | a tracker's metrics as lines under its list row (new) |
 
 ### 1.14 `charts.js` (widget models)
 
@@ -632,7 +739,7 @@ tracker `{ substrate, uri, rkey, space?, value }`; `e` = an entry
 | `rangeWord` | `(rangeDays) → string` | "30 days", "6 months", "1 year", "all time" |
 | `emptyDayValue` | `(tracker) → 0 \| null` | counter/toggle 0, else a gap |
 | `hasReading` | `(points) → bool` | any non-empty point |
-| `projectSeries` | `(substrate, rawEntries, tracker, cfg) → { entries, scale, unit }` | the numeric series a chart reads |
+| `projectSeries` | `(substrate, rawEntries, tracker, cfg) → { entries, scale, unit, measure }` | the numeric series a chart reads (`measure` new) |
 | `computeStat` | `(stat, entries, scale, unit, tracker, fmt, streakEntries, now) → { value, unit, sublabel }` | a figure |
 | `capBars` | `(bars, cap = 12) → { rows, of }` | |
 | `CELL_ROLES` | `['solid', 'mark', 'mid', 'soft']` | |
@@ -669,6 +776,7 @@ tracker `{ substrate, uri, rkey, space?, value }`; `e` = an entry
 | `draftFromWidget` | `(widget, tracker) → chartDraft` | |
 | `draftFields` | `(draft, tracker) → { tracker, type, title?, config }` | the widget record fields |
 | `sourceOptions` | `(tracker) → [{ value, label }]` | |
+| `widgetReadsPrivate` | `(widget, tracker) → bool` | the chart's figure reads a private column, total or goal (new) |
 | `leadStat` | `(tracker, type, cfg = {}) → stat` | the figure a chart leads with |
 | `lineGoalTop` | `(goal, lo, hi) → Double \| null` | |
 | `barGoalTop` | `(goal, top) → Double \| null` | |
@@ -1113,7 +1221,8 @@ ICU root collation. `[...].sort()` with no comparator (`Object.keys(perDay).sort
      (store order, NOT member order; an unknown folder gives `tracks: []`).
   4. Else for each folder in `list` order: `tracks = members.map(u => live.find(uri === u)).filter(Boolean)`
      (MEMBER order; a duplicate member uri appears twice); skip when empty;
-     add each to `claimed`; push `{ key: f.uri, name: f.value?.name || 'Folder', tracks }`.
+     add each to `claimed`; push `{ key: f.uri, name: f.value?.name || 'Area', tracks }`
+     (`'Folder'` before `ddecb23`: the UI says Area, D-27).
      A tracker in two folders is drawn in both, and `countTrackers` dedupes
      (the doc comment at HEAD says so too; at 80b1978 it said "under the
      first").
@@ -1128,7 +1237,9 @@ ICU root collation. `[...].sort()` with no comparator (`Object.keys(perDay).sort
   locale-independent full Unicode lowercasing (Swift `lowercased()` without a
   locale matches for practical input).
 - `folderWords(folders)`: `list = trackerFolders(folders)`; empty → `[]`;
-  else `[{ id: 'all', label: 'All' }, ...list.map(f => ({ id: f.uri, label: f.value?.name || 'Folder' }))]`.
+  else `[{ id: 'all', label: 'All' }, ...list.map(f => ({ id: f.uri, label: f.value?.name || 'Area' }))]`
+  (`'Folder'` before `ddecb23`). `groupTracks` never reads an area's
+  private part; `boardGroups.folderGroups` does (2.12).
 
 ### 2.2 `trackerDraft.js`
 
@@ -2808,13 +2919,41 @@ clock) and note the divergence for a pinned `now` (open question 5).
 
 Local helpers: `plural` raw, `withUnit`, `cap`, `scaleOf = t?.value?.scale || 0`,
 `unitOf = t?.value?.unit || ''`, `nameOf = t?.value?.name || 'This tracker'`,
-`realOf`.
+`realOf`. Since `ddecb23` also: `columnOf(t, key)` (the field with that
+key, or null), `heldColumn(t, entries, key, ctx)` (true when `key` is one
+of 08 `fieldPrivacy.privateFieldKeys(t)` and 08
+`privatePartsHold(t, entries, ctx?.partsState)` is truthy: its values are
+not in the rows yet), `weeksFrom(now, weeks)` (`weeks` falsy → `now`
+itself; else `new Date(y, m, d + 7 * weeks, h, mi, s)` from `now`'s local
+fields, so a DST change never moves it a day), the frozen
+`WORKOUT_DISTANCE = { basis: 'field', field: 'distance', aggregation:
+'sum', period: 'week', choice: null }`, `WORKOUT_COUNT = { basis: 'count',
+aggregation: 'count', period: 'week', choice: null }`, `DISTANCE_FIG = {
+field: 'distance' }` (07 figures' column option), `NO_TILES` (one frozen
+`[]`), `asSpec(aggregation, period) = { basis: 'value', aggregation,
+period, choice: null }` and `hasChoice(m) = m?.choice != null &&
+String(m.choice).trim() !== ''`.
 
 #### 2.5.1 Words
 
 - `sourceName(collection)`: `k = knownSource(collection)` → `` `your ${k.name}` ``
   (`'your Bluesky posts'`), else `'another app'` (never an NSID).
 - `inSpace(tracker) = !!tracker?.space || isSpaceUri(tracker?.uri)`.
+- `privateHistoryNote(tracker, hold)` (new at `ddecb23`; exact): History's
+  line while a form's private values aren't in its rows (`hold` is the
+  screen's `usePrivatePartsHold` answer):
+
+```
+why = { loading: 'which hasn’t loaded yet', unavailable: 'which isn’t available here' }[hold]; none → null
+names = privateFieldKeys(tracker)                                  // 08, in field order
+          .map(k => String(fields.find(f => f?.key === k)?.label || '').trim()).filter(Boolean)
+!names.length → null
+→ `${joinNames(names)} ${names.length === 1 ? 'is' : 'are'} kept in your private space, ${why}.`
+joinNames(xs) = xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`
+```
+
+  A private column with a blank label is left out (never its key); with
+  no named one the note is null. U+2019 in `hasn’t`, `isn’t`.
 - `visibilityOf(tracker)`: in a space → `{ kind: 'space', word: 'A private space' }`;
   `visibility === 'public'` → `{ kind: 'public', word: 'Public' }`; else
   `{ kind: 'off-profile', word: 'Off your profile' }` (absent reads off).
@@ -2842,9 +2981,16 @@ bareCheckinName(name) = String(name || '').trim().replace(/\s*check-?in$/i, '').
 `hasConnection` applies to ANY substrate here (a stray connection on a list
 also makes it `never`); `glyphNameFor` only honours it on a number tracker.
 
-- `foreignCopy(record)`: drop `share` and `engagement`; each milestone loses
+- `foreignCopy(record)`: drop `share`, `engagement`, `unitOverride` (the
+  owner's pin, D-25: the copy reads in the copier's system) and `routes`
+  (the copy starts with routes off, P8.6); when any field carries a
+  `unitOverride`, every field loses it (a field without one is kept as the
+  same object); then `fields = 08 fieldPrivacy.stripForTemplate(fields)`
+  (a column's `visibility` goes: the copier chooses); each milestone loses
   `trackerUri`, `done`, `doneAt` and gets `done: false`. Everything else is
-  copied (timestamps and visibility are dropped later by `copyTracker`).
+  copied, `entryMode`, `sport`, `dimension` and `metrics` included
+  (timestamps and visibility are dropped later by `copyTracker`).
+  Duplicating your own tracker never calls this and keeps all of them.
 - `listWords(tracker)`: input `inputMethodOf(t) || 'note'`; choice →
   `{ one: 'pick', many: 'picks', none: 'Nothing picked yet.' }`; composer →
   `{ one: 'entry', many: 'entries', none: 'No entries yet.' }`; else
@@ -2870,7 +3016,7 @@ compare); `empty = { label: '', value: null, unit: '', progress: null, note: '' 
 
 ```
 project:
-  rows = resolveMilestones(tracker, ctx?.trackers || [], ctx?.entriesByTracker || {}, now)
+  rows = resolveMilestones(tracker, ctx?.trackers || [], ctx?.entriesByTracker || {}, now, { partsState: ctx?.partsState })
   !rows.length → { ...empty, label: 'Steps', note: 'No steps yet.' }
   done = rows.filter(done).length; next = stepsInOrder(rows).find(!done)
   due = next?.dueDate ? `, due ${shortDate(isoToDate(next.dueDate))}` : ''
@@ -2889,6 +3035,7 @@ list:
   n = week.length; w = listWords; last = max date (string)
   → { label: 'This week', value: String(n), unit: n === 1 ? w.one : w.many, progress: null,
       note: last ? `Last ${w.one} ${lastDayWord(last, now)}.` : w.none }
+workout (isWorkout, 09; before dataset) → workoutHero(tracker, entries, now, ctx)     // 2.5.9
 dataset:
   sessions = distinct week dates; last = lastSession(entries).date
   lastWords = last ? `Last session ${lastDayWord(last, now)}.` : 'No sessions yet.'
@@ -2914,26 +3061,34 @@ number:
             // SCOPE_LABEL = { day: 'Today', week: 'This week', month: 'This month', year: 'This year' }
     scopeWords = scope ? ` ${SCOPE_WORDS[scope]}` : ''
     left = max(0, Math.round((target - current) * 1000) / 1000); down = direction === 'decrease'
-    note = down ? (current <= target ? `At or under ${withUnit(fmtShort(target, scale), unit)}.` : `${withUnit(fmtReal(current - target, scale), unit)} to lose.`)
-                : (left > 0 ? `${withUnit(fmtReal(left, scale), unit)} to go${scopeWords}.` : `Goal reached${scopeWords}.`)
-    → { label, value: fmtReal(current, scale), unit: withUnit(`of ${fmtShort(target, scale)}`, unit),
-        progress: target > 0 && !down ? { value: min(current, target), max: target } : null, note }
+    targetFig = measuredFigure(tracker, target, { trim: true })                          // 07; null for free text
+    note = down ? (current <= target ? `At or under ${targetFig ?? withUnit(fmtShort(target, scale), unit)}.`
+                                     : `${measuredChange(tracker, target, current)?.text ?? withUnit(fmtReal(current - target, scale), unit)} to lose.`)
+                : (left > 0 ? `${measuredChange(tracker, current, target)?.text ?? withUnit(fmtReal(left, scale), unit)} to go${scopeWords}.`
+                            : `Goal reached${scopeWords}.`)
+    → { label, value: measuredFigure(tracker, current, { bare: true }) ?? fmtReal(current, scale),
+        unit: targetFig != null ? `of ${targetFig}` : withUnit(`of ${fmtShort(target, scale)}`, unit),
+        progress: target > 0 && !down ? { value: min(current, target), max: target } : null, note }   // record numbers
   streak:
     n = Number(deriveGoalStatus(...)?.current) || 0; word = PERIOD_LABEL[freq || 'daily'] || 'day'   // 04 metrics: daily→day, weekly→week...
     note = toggle ? ((todayReal || 0) >= 1 ? 'Done today.' : 'Not done yet today.')
-                  : (todayReal != null ? `${withUnit(fmtReal(todayReal, scale), unit)} today.` : 'Nothing yet today.')
+                  : (todayReal != null ? `${measuredFigure(tracker, todayReal) ?? withUnit(fmtReal(todayReal, scale), unit)} today.` : 'Nothing yet today.')
     → { label: 'Streak', value: String(n), unit: n === 1 ? word : `${word}s`, progress: null, note }
   limit with targetValue != null:
     target = fromStored(...); status = deriveGoalStatus(...); cur = Number(status?.current) || 0
     scope = { daily: 'day', weekly: 'week', monthly: 'month', yearly: 'year' }[freq || 'daily'] || 'day'
     target === 0 → { label: 'Clean for', value: status?.current == null ? '0' : String(status.current), unit: 'days', progress: null, note: '' }
-    → { label: SCOPE_LABEL[scope], value: fmtReal(cur, scale), unit: withUnit(`of ${fmtShort(target, scale)}`, unit),
+    targetFig = measuredFigure(tracker, target, { trim: true })
+    → { label: SCOPE_LABEL[scope], value: measuredFigure(tracker, cur, { bare: true }) ?? fmtReal(cur, scale),
+        unit: targetFig != null ? `of ${targetFig}` : withUnit(`of ${fmtShort(target, scale)}`, unit),
         progress: { value: min(cur, target), max: target },
-        note: cur <= target ? `${withUnit(fmtReal(target - cur, scale), unit)} left ${SCOPE_WORDS[scope]}.`
-                            : `Over by ${withUnit(fmtReal(cur - target, scale), unit)} ${SCOPE_WORDS[scope]}.` }
+        note: cur <= target ? `${measuredChange(tracker, cur, target)?.text ?? withUnit(fmtReal(target - cur, scale), unit)} left ${SCOPE_WORDS[scope]}.`
+                            : `Over by ${measuredChange(tracker, target, cur)?.text ?? withUnit(fmtReal(cur - target, scale), unit)} ${SCOPE_WORDS[scope]}.` }
   range:
     status.current == null → { ...empty, label: 'Latest', note: 'Nothing logged yet.' }
-    → { label: 'Latest', value: fmtReal(current, scale), unit, progress: null, note: status.met ? 'In your range.' : 'Outside your range.' }
+    fig = measuredFigure(tracker, status.current, { bare: true })
+    → { label: 'Latest', value: fig ?? fmtReal(current, scale), unit: fig != null ? figureUnit(tracker) : unit, progress: null,
+        note: status.met ? 'In your range.' : 'Outside your range.' }
   no goal:
     rating → vals = week reals (non-null); mean = avg or null; labels/min from rating
              word = todayReal != null ? labels[Math.round(todayReal) - min] : ''
@@ -2949,14 +3104,21 @@ number:
              none → { ...empty, label: 'Latest', note: auto ? 'Nothing synced yet.' : 'Nothing logged yet.' }
              last = sorted.at(-1); lastReal; monthFrom = `${today.slice(0, 7)}-01`; month = sorted with date >= monthFrom
              note = last.date === today ? 'Logged today.' : `Logged ${lastDayWord(last.date, now)}.`
-             month.length >= 2 → delta = round((lastReal - realOf(month[0])) * 1000) / 1000
-                 sign = delta > 0 ? '+' : delta < 0 ? '−' (U+2212) : ''
-                 note = delta ? `${sign}${withUnit(fmtReal(abs(delta), scale), unit)} this month.` : 'No change this month.'
+             lastFig = measuredFigure(tracker, lastReal, { bare: true })
+             month.length >= 2 → change = measuredChange(tracker, realOf(month[0]), lastReal)       // 07: { sign, text, zero } or null
+                 change → note = change.zero ? 'No change this month.' : `${change.sign}${change.text} this month.`
+                 else   → delta = round((lastReal - realOf(month[0])) * 1000) / 1000
+                          sign = delta > 0 ? '+' : delta < 0 ? '−' (U+2212) : ''
+                          note = delta ? `${sign}${withUnit(fmtReal(abs(delta), scale), unit)} this month.` : 'No change this month.'
+             lastFig != null → { label: 'Latest', value: lastFig, unit: figureUnit(tracker), progress: null, note }
              → { label: 'Latest', value: fmtReal(lastReal, scale), unit, progress: null, note }
 ```
 
 Gotchas: "last" means the last in the store's array (entries are kept in
-date order by the store, 02); `−` is U+2212 MINUS SIGN; a weekly time goal
+date order by the store, 02); `−` is U+2212 MINUS SIGN (07
+`measuredChange`'s `sign` is the same character); a measured figure's
+`?? <old>` falls back only for a free-text tracker, so whether a goal is
+met, `left`, `down` and `progress` stay on record numbers; a weekly time goal
 needs `goalScopeOf === 'week'` (a `period: 'week', scope: 'current'` goal),
 a cadence-only weekly goal does not qualify.
 
@@ -2965,9 +3127,11 @@ Vectors (fixture, TZ=UTC, Sun 18 Oct 2026 20:20): Run →
 `{ 14.1, 20 }`; Water → `Today 5 of 8 glasses · 3 glasses to go today.`;
 Kitchen reno → `5 of 9 · Next: Splashback`; decreasing scale at 07:00 with
 `2026-10-17: 718` → `Latest|71.8|of 70 kg|1.8 kg to lose.`; with today 699 →
-`69.9|At or under 70 kg.`; no entries → `value: null`.
+`69.9|At or under 70 kg.`; no entries → `value: null`. Measured (the
+`measured` variant's Run, Weight and friends, metric and imperial; a pin
+read by its owner and by anyone else) and workout heads: section 5.5.
 
-#### 2.5.3 `monthModel(tracker, entries = [], anchor = new Date(), now = new Date())`
+#### 2.5.3 `monthModel(tracker, entries = [], anchor = new Date(), now = new Date(), { withoutTotal = false, ctx } = {})`
 
 ```
 a = anchor instanceof Date ? anchor : parseDayKey(String(anchor)); y, m = local year/month
@@ -2979,7 +3143,9 @@ inMonth = entries whose String(date).slice(0, 7) === key; logged = inMonth.filte
 done = [...new Set(logged.map(e => Number(date.slice(8, 10))))].sort((p, q) => p - q)
 earliest = entries' min date, starting from dayKey(now)
 return { key, name: MONTHS[m] (English), year: y, days, startWeekday: (first.getDay() + 6) % 7, done, today,
-         meta: (entries || []).some(e => e?.value?.date) ? monthMeta(tracker, inMonth, logged, done.length) : '',
+         meta: !(entries || []).some(e => e?.value?.date) ? ''
+               : isWorkout(tracker) ? workoutMonthMeta(tracker, inMonth, (withoutTotal && key === nowKey) || heldColumn(tracker, entries, 'distance', ctx))
+               : monthMeta(tracker, inMonth, logged, done.length, withoutTotal && key === nowKey),
          hasPrev: earliest.slice(0, 7) < key, hasNext: key < nowKey }
 ```
 
@@ -2988,11 +3154,16 @@ gets `meta: ''`: the head and the history already say so (one fact, one
 place). A tracker with history keeps `monthMeta`'s words for an empty month
 (`'Nothing yet'`, `'No sessions yet'`, ...).
 
-`monthMeta(tracker, inMonth, logged, dayCount)`:
+`withoutTotal` (P8.2) is the page's answer to `metricYields(...).monthTotal`
+(2.5.11): a "this month" tile prints the total, so the CURRENT month's
+heading drops it (`bare`) and keeps its day count; a past month keeps its
+total (the tile reads only this one).
+
+`monthMeta(tracker, inMonth, logged, dayCount, bare = false)`:
 
 | substrate / input | meta |
 |---|---|
-| time | `dayCount ? `${fmtDur(sum all inMonth)} · ${plural(dayCount, 'day', 'days')}` : 'Nothing yet'` |
+| time | `dayCount && bare` → `plural(dayCount, 'day', 'days')`; else `dayCount ? `${fmtDur(sum all inMonth)} · ${plural(dayCount, 'day', 'days')}` : 'Nothing yet'` |
 | list | `inMonth.length ? plural(inMonth.length, w.one, w.many) : w.none minus its final '.'` |
 | dataset | `dayCount ? plural(dayCount, 'session', 'sessions') : 'No sessions yet'` |
 | game | `inMonth.length ? `${n} played` : 'No matches yet'` |
@@ -3000,12 +3171,38 @@ place). A tracker with history keeps `monthMeta`'s words for an empty month
 | number, `!dayCount` | `'Nothing yet'` |
 | toggle | `${plural(dayCount, 'day', 'days')} done` |
 | rating | `Average ${formatNum(Math.round(mean * 10) / 10)} · ${plural(dayCount, 'day', 'days')}` (mean over logged reals, `/ (len \|\| 1)`) |
-| counter, countsRecords, or reach+sum | `${withUnit(fmtReal(sum, scale), unitFor(tracker, sum))} · ${plural(dayCount, 'day', 'days')}` |
-| other amount | `Average ${withUnit(fmtShort(Math.round(mean * 10 ** max(scale, 1)) / 10 ** max(scale, 1), max(scale, 1)), unit)} · ${plural(...)}` |
+| `addsUp(tracker)`: counter, countsRecords, or reach+sum | `bare` → `plural(dayCount, 'day', 'days')`; else `${measuredFigure(tracker, sum) ?? withUnit(fmtReal(sum, scale), unitFor(tracker, sum))} · ${plural(dayCount, 'day', 'days')}` |
+| other amount | `meanFig = measuredFigure(tracker, mean)`; non-null → `Average ${meanFig} · ${plural(...)}`; else `Average ${withUnit(fmtShort(Math.round(mean * 10 ** max(scale, 1)) / 10 ** max(scale, 1), max(scale, 1)), unit)} · ${plural(...)}` |
+
+`addsUp(tracker, { limit = false } = {})` (private, new name for the rule
+`monthMeta` and `weekStats` share) = `input === 'counter' ||
+countsRecords(tracker) || (reach && aggregation === 'sum') || (limit &&
+goal.type === 'limit')`. A measured mean prints at the unit's own
+precision through 07 (`'Average 71.9 kg · 18 days'`), not the old
+`max(scale, 1)` rounding.
+
+`workoutMonthMeta(tracker, inMonth, bare)` (private):
+
+```
+sport = sportOf(tracker)                                   // 09
+!inMonth.length → `No ${sport.plural} yet`
+count = countWords(inMonth.length, sport)                  // 09: "9 runs", "1 ride"
+bare || !columnOf(tracker, 'distance') → count
+sum = Σ finite Number(fields['distance'].value) over inMonth (non-null only); any = some counted
+fig = any ? measuredFigureStored(tracker, sum, { field: 'distance' }) : null
+→ fig ? `${fig} · ${count}` : count                        // "63.2 km · 9 runs"
+```
+
+A workout's heading counts rows, not days; `bare` is `withoutTotal` on the
+current month OR a held private distance (fact 31), whatever the month.
 
 Vectors: Run October → done `2,4,7,9,11,15,17`, meta `'47.6 km · 7 days'`,
 `startWeekday` 3, `today` 18, `hasPrev` true, `hasNext` false; connected Posts
-→ `'20 posts · 11 days'`, one post → `'1 post · 1 day'`.
+→ `'20 posts · 11 days'`, one post → `'1 post · 1 day'`; Run with
+`withoutTotal` → `'7 days'` (September keeps `'… km · … days'`); a time
+month with `withoutTotal` → only its days; a workout October →
+`'63.2 km · 9 runs'`, `withoutTotal` → `'9 runs'`, an empty month →
+`'No runs yet'` (section 5.5).
 
 `shiftMonth(key, delta)`: `[y, m] = key.split('-').map(Number)`;
 `new Date(y, m - 1 + delta, 1)` (local).
@@ -3020,13 +3217,16 @@ Not number → `[]`. `win = weekWindow(now, now)`; `f = weekNumberFigures(tracke
 | toggle | `Days done` = `${kept} of ${f.days}`; `Days missed` = `String(max(0, logged - kept))` |
 | rating | `Average` = `f.mean ? f.mean : 'Nothing yet'`; `Days rated` = `${logged} of ${f.days}` |
 | sums (counter, countsRecords, reach+sum, any limit) | `Total` = `amount(total)`; `Best day` = `amount(max)` when any; `Days logged` = `${logged} of ${f.days}` |
-| else (a measurement) | `Average` = `f.mean \|\| 'Nothing yet'`; `Lowest to highest` = `${fmtReal(min, scale)} to ${withUnit(fmtReal(max, scale), unit)}` when more than one value; `Days logged` |
+| else (a measurement) | `Average` = `f.mean \|\| 'Nothing yet'`; `Lowest to highest` when more than one value: `loFig = measuredFigure(tracker, lo, { bare: true })`; non-null → `${loFig} to ${measuredFigure(tracker, hi)}`, else `${fmtReal(min, scale)} to ${withUnit(fmtReal(max, scale), unit)}`; `Days logged` |
 
-`amount(n) = withUnit(fmtReal(n, scale), unitFor(tracker, n))`. Vectors: connected
+`amount(n) = measuredFigure(tracker, n) ?? withUnit(fmtReal(n, scale), unitFor(tracker, n))`
+("sums" is `addsUp(tracker, { limit: true })`, 2.5.3). `f.mean` is 04
+`weekNumberFigures`', measured there. Measured: Run `'14.10 km | 8.00 km |
+2 of 7'` (Total, Best day, Days logged), Weight `'71.4 to 71.9 kg'`. Vectors: connected
 Posts week → `Total,Best day,Days logged`, `'12 posts'`; one post →
 `'1 post'` (both Total and Best day); Weight → first label `Average`.
 
-#### 2.5.5 `rowWords(fields = [], entry)`
+#### 2.5.5 `rowWords(fields = [], entry, tracker = null)`
 
 ```
 namer = namingField(fields)                      // 04 dataset: the first text field, roughly
@@ -3034,12 +3234,15 @@ byKey = { [fv.key]: fv } over entry.value.fields
 find(word) = fields.find(f => f.type !== 'text' && (f.key === word || String(f.label || '').toLowerCase() === word))
 sets = find('sets'); reps = find('reps')
 pair = sets && reps && byKey[sets.key]?.value != null && byKey[reps.key]?.value != null
-rest = fields.filter(f => f.key !== namer?.key && !(pair && (f.key === sets.key || f.key === reps.key))).map(f => fieldDisplay(f, byKey[f.key])).filter(Boolean)
-head = [namer ? byKey[namer.key]?.text : '', pair ? `${fieldDisplay(sets, ...)}×${fieldDisplay(reps, ...)}` : ''].filter(Boolean).join(' ')
+rest = fields.filter(f => f.key !== namer?.key && !(pair && (f.key === sets.key || f.key === reps.key))).map(f => fieldDisplay(f, byKey[f.key], tracker)).filter(Boolean)
+head = [namer ? byKey[namer.key]?.text : '', pair ? `${fieldDisplay(sets, ..., tracker)}×${fieldDisplay(reps, ..., tracker)}` : ''].filter(Boolean).join(' ')
 return [head, ...rest].filter(Boolean).join(' · ') || 'A row'
 ```
 
-`×` is U+00D7. Vectors: `'Squat 5×5 · 80 kg'`, `'Bench 5×5 · 55 kg'`.
+`×` is U+00D7. `tracker` (new) is passed to 04 `dataset.fieldDisplay`, which
+prints a measured column in the reader's unit (07); without it, or for a
+free-text column, the words are as before. Vectors: `'Squat 5×5 · 80 kg'`,
+`'Bench 5×5 · 55 kg'`.
 
 #### 2.5.6 `historyItems(tracker, entries = [], { now, limit = Infinity })`
 
@@ -3053,14 +3256,34 @@ for e of sortNewest(entries) (stop when out.length >= limit):
   time    → span = startedAt && endedAt ? `${hhmm(startedAt)} to ${hhmm(endedAt)}` : ''
             reading = [fmtDur(Number(v.value) || 0), v.choice, span].filter(Boolean).join(' · '); time = ''
   list    → reading = v.choice || ''
-  dataset → reading = rowWords(fields, e)
+  dataset → reading = isWorkout(tracker) ? rowFigure(tracker, e) || '' : rowWords(fields, e, tracker)    // 09 workout.rowFigure
   game    → reading = [matchReading(tracker, e, { liveRkey }), matchWho(tracker, e)].filter(Boolean).join(' · ')
+  route = isWorkout(tracker) ? routeOf(e) : null                                 // 08: the joined part's, else the entry's
   push { id: e.rkey || `${v.date}`, entry: e, date: v.date, day: dayWords(v.date, now), time, at, reading,
-         title: v.title || '', text: v.note || '', flag: v.backfill ? 'Imported' : v.auto ? 'Automatic' : '', images: Array.isArray(v.images) ? v.images : [] }
+         title: v.title || '', text: v.note || '',
+         flag: v.backfill || (v.auto && isWorkout(tracker)) ? 'Imported' : v.auto ? 'Automatic' : '',
+         images: Array.isArray(v.images) ? v.images : [],
+         ...(route ? { route: routeItem(tracker, e, route, v.date, now) } : {}) }     // no key at all without one
 sortNewest: b.date.localeCompare(a.date) || at(b).localeCompare(at(a)), at(e) = String(startedAt || createdAt || rkey || '')
-dayWords(key, now): today → 'Today'; yesterday → 'Yesterday'; same month → dayName(key) ("Thu 15");
+routeItem(tracker, e, route, date, now) = { polyline: route.polyline,
+    label: routeLabel(tracker, { day: routeDayWords(date, now), distance: workoutRowReading(tracker, e)?.distanceText || '' }),   // 09, 04
+    private: routeIsPrivate(e) }                                                                                                    // 08
+dayWords(key, now = new Date()) (exported at ddecb23): '' for a falsy key; today → 'Today'; yesterday → 'Yesterday';
+                    same month → dayName(key) ("Thu 15");
                     else `${dayName(key)} ${MONTH_SHORT[month]}${year !== now's ? ` ${year}` : ''}` ("Tue 29 Sep")
 ```
+
+A workout's line is its one row figure ("10.2 km · 52:10 · 5:07 /km";
+09 `workout.rowFigure`, `''` when it has none) and keeps its clock time
+(the start's: `startedAt` before `createdAt`). An import is `auto` (and
+`backfill` when it started over 48 h before), so a workout's `auto` row
+reads `'Imported'`; a connected number tracker's `auto` row still reads
+`'Automatic'` and its `backfill` row `'Imported'`; a plain form's `auto` row
+reads `'Automatic'` and never gains a route. A routed row's `label` names
+the day in route words (04 `routeDayWords`: 'yesterday', 'Tuesday', '9
+Oct') whatever the line's own `day` says; `private` is true only when the
+route came from the joined part. History draws a stored route whatever
+the tracker's routes setting (fact 33).
 
 `time` is the clock time the line shows (none where the reading carries
 it: a number, a time session's `17:30 to 18:07`); `at` (new since 80b1978)
@@ -3073,7 +3296,11 @@ accessibility name, `[day, at].filter(Boolean).join(', ')` ("Thu 15,
 `"Thu 15"`. Vectors: Run limit 2 →
 `'Yesterday 6.1 km | Thu 15 8.0 km Hill repeats. Legs gone.'`;
 Strength limit 1 reading → `'Bench 5×5 · 55 kg'`; an October list crossing
-September carries `Sep`.
+September carries `Sep`. `dayWords` at Sun 18 Oct 2026 20:20 (London):
+`''` → `''`, `'2026-10-18'` → `'Today'`, `'2026-10-17'` → `'Yesterday'`,
+`'2026-10-15'` → `'Thu 15'`, `'2026-10-01'` → `'Thu 1'`, `'2026-09-29'` →
+`'Tue 29 Sep'`, `'2025-12-31'` → `'Wed 31 Dec 2025'`, `'2027-01-02'` →
+`'Sat 2 Jan 2027'` (generated). Workout and route rows: section 5.5.
 
 #### 2.5.7 `mainAction(tracker, entries = [], running = null, { ctx, now })` (exact)
 
@@ -3086,10 +3313,11 @@ time → mine = running && running.trackerUri === tracker.uri
          quick: { kind: 'sheet', label: 'Add past', ariaLabel: `Add past session for ${name}` }, reason: '' }
 list → { main: { kind: 'sheet', label: choice ? 'Pick one' : composer ? 'Write an entry' : 'Add a note' }, quick: null, reason: '' }
 dataset → last = lastSession(entries); when = last.date ? weekdayName(last.date) : ''
-          { main: { kind: 'sheet', label: `Log ${name}` },
-            quick: last.rows.length ? { kind: 'repeat', label: 'Same again', ariaLabel: `Same again: ${when ? `${when}’s session` : 'the last session'}` } : null, reason: '' }
+          noun = sportOf(tracker)?.noun || ''; what = noun || 'session'                       // 09: a workout's "run"
+          { main: { kind: 'sheet', label: noun ? `Log a ${noun}` : `Log ${name}` },
+            quick: last.rows.length ? { kind: 'repeat', label: 'Same again', ariaLabel: `Same again: ${when ? `${when}’s ${what}` : `the last ${what}`}` } : null, reason: '' }
 game → { main: { kind: 'sheet', label: 'Log a match' }, quick: null, reason: '' }
-project → rows = resolveMilestones(...); next = stepsInOrder(rows).find(m => !m.done && !m.linked)
+project → rows = resolveMilestones(tracker, ctx?.trackers || [], ctx?.entriesByTracker || {}, now, { partsState: ctx?.partsState }); next = stepsInOrder(rows).find(m => !m.done && !m.linked)
           next ? { main: { kind: 'milestone', label: `Mark ${next.title || 'the next step'} done`, milestoneId: next.id }, quick: null, reason: '' }
                : none                       // every step done or linked, or none yet (the page's Steps section adds the first): no foot
 number:
@@ -3099,11 +3327,22 @@ number:
   counter → stepReal = Number(entry?.step) > 0 ? Number(entry.step) : 1
            quick = { kind: 'step', label: `+${formatNum(stepReal)}`, ariaLabel: `Add ${formatNum(stepReal)} to ${name}`, step: stepReal }
   value|timer → p = presets.find(x => x && x.value != null)
-           p → label = p.label || `${p.op === 'add' ? '+' : ''}${withUnit(fmtShort(fromStored(p.value, scale), scale), unit)}`
+           p → label = (isMeasured(tracker) ? pickName(tracker, p) : p.label)                  // 07: a measured pick's own name, or none
+                       || (measuredPick(tracker, p) ?? `${p.op === 'add' ? '+' : ''}${withUnit(fmtShort(fromStored(p.value, scale), scale), unit)}`)
                adds = (reach && sum) || p.op === 'add'
                quick = { kind: 'preset', label, ariaLabel: adds ? `Add ${label} to ${name} today` : `Log ${label} for ${name} today`, preset: p }
   → { main, quick (or null), reason: '' }
 ```
+
+`measuredPick(tracker, p)` (private): `p.op === 'add'` → `c =
+measuredChange(tracker, 0, fromStored(Number(p.value) || 0,
+recordScale(tracker)), { trim: true })`; `c ? `${c.sign}${c.text}` : null`
+(an added pick stores a difference, so it reads as one, safe for °F);
+else `measuredFigureStored(tracker, p.value, { trim: true })`. Both are
+null for free text, so the old label stands. A measured pick still
+writes its stored base figure (`presetWrite`). Measured: `'5 km'`, an add
+pick `'+0.5 km'`; a pick named `'5 km loop'` keeps its name; imperial
+`'3.11 mi'`.
 
 `name` = `nameOf` (`'This tracker'` fallback). Every quick action's
 accessibility name starts with the words it shows (WCAG 2.5.3, the P7.3
@@ -3111,7 +3350,9 @@ pass): `Mark done: …`, `Done: … Undo`, `Add past session for …`,
 `Same again: …` (`’` U+2019 in `Thursday’s`). Vectors: Run → quick
 `'5 km'`, main `'Log Run'`, aria `'Add 5 km to Run today'`; Reading
 start/stop, quick aria `'Add past session for Reading'`; Strength quick
-aria `'Same again: Thursday’s session'`; Kitchen reno →
+aria `'Same again: Thursday’s session'`; a run workout → main `'Log a
+run'`, quick aria `'Same again: Saturday’s run'`, no rows → quick `null`;
+Kitchen reno →
 `'Mark Splashback done'`; a project with no steps, or every step done →
 `{ main: null, quick: null, reason: '' }`; Mood → `'Rate Mood'`; Stretch
 with no entries → `'Mark done'`, `pressed: false`, aria
@@ -3190,6 +3431,303 @@ extension TrackerPage {
 
 Vectors in section 5.5.
 
+#### 2.5.9 A workout's week (new at `ddecb23`; exact)
+
+`workoutWeek(tracker, entries = [], { now = new Date(), weekOffset = 0, ctx } = {})`
+is the one reading a workout's head, its list row, its board tile, Home's
+row and Monday line and the log sheet's description print (fact 29); null
+for any tracker 09 `workout.isWorkout` says is not one.
+
+```
+sport = sportOf(tracker); at = weeksFrom(now, Number(weekOffset) || 0)
+list = Array.isArray(entries) ? entries : []; week = inWeek(list, at); count = week.length    // rows, not days
+hasDistance = !!columnOf(tracker, 'distance')
+held = hasDistance && heldColumn(tracker, list, 'distance', ctx)
+distance = null
+hasDistance && !held:
+   d = deriveMetric(tracker, list, WORKOUT_DISTANCE, { now: at })                     // 07 trackerMetrics
+   !d.broken → distance = d.value != null ? { value: d.figure, unit: d.unit, text: d.text }
+                          : { value: measuredFigure(tracker, 0, { field: 'distance', bare: true }) ?? '0',
+                              unit: figureUnit(tracker, { field: 'distance' }),
+                              text: measuredFigure(tracker, 0, { field: 'distance' }) ?? '0' }
+g = goalOf(tracker); goal = null
+distance && g.type === 'reach' && g.basis === 'field' && g.key === 'distance' && g.aggregation === 'sum' && goalScopeOf(g) === 'week':
+   status = deriveGoalStatus(tracker, list, { now: at }); current = Number(status?.current) || 0; target = Number(status?.target)
+   finite target > 0 → met = current >= target
+       goal = { current: measuredFigure(tracker, current, { field: 'distance', bare: true }) ?? formatNum(current),
+                target:  measuredFigure(tracker, target, { field: 'distance', trim: true }) ?? formatNum(target),
+                progress: clamp(current / target, 0, 1),
+                left: met ? '' : measuredChange(tracker, current, target, { field: 'distance' })?.text ?? '',
+                met }
+streak = g.type === 'streak' && (g.cadence?.frequency || 'daily') === 'weekly'
+         ? { done: count, of: Math.max(1, Math.floor(Number(g.cadence?.timesPerPeriod)) || 1) } : null
+lastDate = the greatest `date` over ALL rows (any week), else null
+→ { hasDistance, held, distance, count, countText: countWords(count, sport), goal, streak, lastDate }
+```
+
+`status.current` and `target` are record numbers (metres), so `met` and
+`progress` never see a display figure; a week with no distance reads
+`{ value: '0', unit: 'km', text: '0 km' }` (the viewer's unit: a swim's
+`m` or `yd`), never null. The goal is null while the distance is held (no
+`distance`), so a held week falls back to its count. `weekOffset: -1` is
+last week; `lastDate` does not move with it.
+
+`workoutRowWords(tracker, entries = [], { now, ctx } = {})`: `w =
+workoutWeek(tracker, entries || [], { now, ctx })`; null → null; then in
+order: `w.streak` → `${w.streak.done} of ${countWords(w.streak.of, sport)}
+this week`; `w.held` → `''`; `w.goal` → `${w.goal.current} of
+${w.goal.target} this week`; `!w.lastDate` → `No ${sport.plural} yet`;
+`w.distance` → `${w.distance.text} this week`; else `${w.countText} this
+week`.
+
+`workoutHero(tracker, entries, now, ctx)` (private, heroModel's branch):
+
+```
+w = workoutWeek(tracker, entries, { now, ctx }); label = 'This week'
+last = w.lastDate ? `Last ${sport.noun} ${lastDayWord(w.lastDate, now)}.` : `No ${sport.plural} yet.`
+countNote = w.count ? `${w.countText}.` : last
+w.streak → left = max(0, of - done)
+           { label, value: String(done), unit: `of ${countWords(of, sport)}`, progress: { value: min(done, of), max: of },
+             note: left ? `${countWords(left, sport)} to go this week.` : 'Done for this week.' }
+w.held   → { label, value: null, unit: '', progress: null, note: countNote }         // never a 0 that reads as none
+w.goal   → { label, value: goal.current, unit: `of ${goal.target}`, progress: { value: goal.progress, max: 1 },
+             note: goal.met ? 'Goal reached this week.' : `${goal.left} to go this week.` }
+!w.lastDate → { label, value: null, unit: '', progress: null, note: last }
+w.distance  → { label, value: distance.value, unit: distance.unit, progress: null, note: countNote }
+→ { label, value: String(count), unit: count === 1 ? sport.noun : sport.plural, progress: null, note: last }
+```
+
+Under a reach the progress is a fraction (`max: 1`), not the record
+numbers the number tracker's reach uses. `sheetHeading` prints
+`${label}: ${value} ${unit}` from this head ("This week: 27.5 km", "This
+week: 17.3 of 40 km", "This week: 2 of 3 runs"); a held head prints no
+description.
+
+#### 2.5.10 `figureSpec` and `repeatsFigure` (new; exact)
+
+`figureSpec(tracker, entries, { now, where = 'head', running = null, liveSeconds = 0, ctx } = {})`
+describes the figure a head (`'head'`: `heroModel`, which the page's hero
+and the board's inspector print) or a list row (`'row'`: `boardTiles`'
+`rowFigure`) prints, as a metric would describe it, or null when it prints
+no such figure. `'*'` as the aggregation means one value a day, which
+every aggregation of that day reads alike. `liveSeconds` is accepted and
+ignored (the shape never depends on it).
+
+```
+workout → workoutSpec(tracker, entries, where, now, ctx):
+    w = workoutWeek(tracker, entries, { now, ctx })
+    'row' → w.streak ? WORKOUT_COUNT : w.hasDistance ? WORKOUT_DISTANCE : WORKOUT_COUNT
+    head  → w.streak || w.held ? [WORKOUT_COUNT] : w.goal ? [WORKOUT_DISTANCE] : w.hasDistance ? [WORKOUT_DISTANCE, WORKOUT_COUNT] : [WORKOUT_COUNT]
+time:
+    head → asSpec('sum', 'week')
+    row  → running?.trackerUri === tracker.uri → null                                // "Running · 42m"
+           secs = Σ today's values; secs ? asSpec('sum', 'day') : asSpec('sum', 'week')
+not number → null; input (|| 'value') toggle or rating → null
+reach() = (g.aggregation || 'latest') === 'latest' ? (latestPerDay(g) ? asSpec('*', 'day') : asSpec('latest', 'all'))
+                                                   : asSpec(g.aggregation, goalScopeOf(g) || 'all')
+row:  counter → ('*', 'day'); reach && targetValue != null → reach(); countsRecords → ('*', 'day'); else ('latest', 'all')
+head: reach && targetValue != null → reach(); streak → null
+      limit && targetValue != null → Number(targetValue) === 0 ? null : asSpec('sum', FREQ_SCOPE[freq || 'daily'] || 'day')
+      range → ('latest', 'all'); counter || countsRecords → ('*', 'day'); else ('latest', 'all')
+```
+
+A workout's head is an ARRAY (two figures); every other result is one
+spec or null. It mirrors `heroModel` and `rowFigure` branch for branch:
+a counter with a summed weekly goal reads the week in its head but today
+in its row; a streak's head counts days (null) while its row reads the
+latest; a limit of 0 ("Clean for") is null.
+
+`repeatsFigure(spec, metric)`:
+
+```
+Array.isArray(spec) → spec.some(one => repeatsFigure(one, metric))
+!spec || !metric → false
+metric.basis !== spec.basis || hasChoice(metric) || metric.period !== spec.period → false
+spec.basis === 'field' && metric.field !== spec.field → false
+spec.basis === 'count' → true
+spec.aggregation === '*' → metric.aggregation !== 'count'
+→ metric.aggregation === spec.aggregation
+```
+
+A category metric (`choice` set) never repeats the whole; a count of
+today's entries never repeats a per-day figure.
+
+#### 2.5.11 Metric tiles, what yields, Best (new; exact)
+
+`metricNothingWords(label, period)`: `words = PERIOD_WORDS[period]` (07
+`trackerMetrics`: `'today'`, `'this week'`, `'this month'`, `'this
+year'`); no words, `period === 'all'`, or the lower-cased label already
+containing them → `'Nothing yet'`; else `` `Nothing ${words}` ``.
+
+`noWorkoutsYet(tracker, entries) = Array.isArray(entries) && entries.length
+=== 0 && isWorkout(tracker)`: a loaded, empty workout. `null` entries (not
+loaded) is false.
+
+`metricTiles(tracker, entries, { now, live = null, skip = null, hide = null, wait = null, unavailable = null } = {})`:
+
+```
+list = metricsOf(tracker)                                        // 07; at most 8
+!list.length || noWorkoutsYet(tracker, entries) → NO_TILES        // the one frozen []
+derived = deriveMetrics(tracker, entries, { now, live }); loading = entries == null; seen = Set
+for (metric, i) of list:
+   !derived[i] || derived[i].broken || repeatsFigure(skip, metric) → skip         // skip: figureSpec(…, 'head')
+   hide && hide(metric) → skip                                                     // asked only of a metric that would show
+   held = !loading && !!wait && !!wait(metric)
+   off  = !loading && !held && !!unavailable && !!unavailable(metric)              // wait wins over unavailable
+   pending = loading || held
+   d = held || off ? deriveMetric(tracker, null, metric, { now, live }) : derived[i]
+   words = PERIOD_WORDS[d.period] || ''; P = words && !d.label.toLowerCase().includes(words) ? cap(words) : ''
+   N = metricNothingWords(d.label, d.period); T = d.targetWords || ''; empty = d.value == null
+   join(...xs) = cap(xs.filter(Boolean).join(' · '))
+   key = d.key && !seen.has(d.key) ? d.key : `${d.key || 'metric'}-${i}`; seen.add(key)
+   push { key, label: d.label, metric, derived: d,
+          figure: off ? '' : d.figure, unit: off ? '' : d.unit, text: off ? '' : d.text,
+          valueSize: d.figure.length > 6 ? 'sm' : 'md', empty, pending,
+          note:    off ? PRIVATE_LOCK_WORDS.unavailable : join(empty && !pending ? N : P, T),
+          reading: pending || off ? '' : empty ? N : d.text,
+          subNote: off ? PRIVATE_LOCK_WORDS.unavailable : join(empty ? '' : P, T),
+          bar: d.direction === 'increase' && !pending && !off ? { value: d.status?.progress ?? 0, max: 1 } : null,
+          ...(off ? { unavailable: true } : {}) }                   // no `unavailable` key otherwise
+→ out.length ? out : NO_TILES
+```
+
+Each tile keeps its own metric's derivation (`hide` never shifts the
+index). A tile that waits reads exactly as one whose entries are not
+loaded (no figure, no reading, no bar; its `note` the period and target
+words from the record). `valueSize` is measured on `d.figure` even when
+`off`. Every empty result is the same frozen object, so "no tiles" is an
+identity the web compares; Swift returns an empty array (C-new-05-5).
+
+`metricYields(tracker, tiles)`:
+
+```
+no tiles → { monthTotal: false, weekRows: [] }
+metrics = tiles' metrics without a choice; has(test) = metrics.some(test)
+amount = number && input not toggle or rating; monthAdds = time || (amount && addsUp(tracker))
+monthTotal = isWorkout(tracker) ? has(field 'distance', sum, month)
+                                : monthAdds && has(basis 'value', sum, month)
+weekRows = []; amount → sums = addsUp(tracker, { limit: true })
+   sums && has(value, sum, week)  → 'Total'
+   sums && has(value, max, week)  → 'Best day'
+   !sums && has(value, mean, week) → 'Average'
+   has((basis count || (value && aggregation count)) && period week) → 'Days logged'
+→ { monthTotal, weekRows }
+```
+
+The page passes `monthTotal` to `monthModel` as `withoutTotal` and drops
+the named rows from `weekStats` (one fact, one place). A form's month and
+week parts never yield; a category is a breakdown, never the total.
+
+`formBests(tracker, entries = [], tiles = NO_TILES)`: a workout → `[]`
+(its Best is `workoutBestRows`); `byName = 04 dataset.bestByName(fields,
+entries, { tracker })` non-empty → `byName` (Strength's Best by exercise
+stays whole beside a Heaviest tile); else `all = 04
+dataset.bestPerField(fields, entries, tracker)`; `shown` = the fields of
+tiles whose metric is `basis 'field'`, `max`, `all`, no choice; none →
+`all`; else drop from `all` every line `bestPerField([f], entries,
+tracker)` gives for a shown field `f` (the same words worked out alone).
+
+`workoutBestRows(tracker, entries = [], { tiles = NO_TILES, ctx } = {})`:
+
+```
+b = workoutBests(tracker, entries || [])                      // 09: { longest, fastest } or null
+!b → []
+shown = tiles with a metric and no choice
+distanceHeld = heldColumn(tracker, entries, 'distance', ctx); movingHeld = heldColumn(…, 'moving', ctx)
+longestTile = shown.some(field 'distance', max, all)
+b.longest && !distanceHeld && !longestTile → { key: 'longest', label: 'Longest', value: b.longest.text, date, meta: date ? shortDate(date) : '' }
+fastestTile = !!b.fastest && shown.some(t => t.metric.basis === 'ratio' && !!t.text && t.text === b.fastest.text)
+b.fastest && !distanceHeld && !movingHeld && !fastestTile → { key: 'fastest', label: 'Fastest', value: b.fastest.text, date, meta }
+```
+
+`shortDate` is 04's ("Oct 3"). Fastest yields only to a ratio tile
+printing the very same text (a pace tile over another window does not).
+
+#### 2.5.12 `latestRoute` (new; exact)
+
+`latestRoute(tracker, entries = [], { now = new Date() } = {})`: null
+unless `isWorkout(tracker) && routesOf(tracker)` (09: the routes setting
+on, Public or A private space); else the first row of
+`sortNewest(entries)` with a `date` and an 08 `routeOf(e)` →
+`{ entry: e, polyline, label, private }` (`routeItem`, 2.5.6); none →
+null. The head draws it. A private route lives only in the row's part,
+so until the parts are read and joined a ride whose routes are private
+has none to draw (null); an older row whose entry carries a public route
+still draws that one, `private: false`.
+
+#### 2.5.13 Swift shapes for 2.5.9 to 2.5.12
+
+```swift
+public struct WorkoutDistance: Sendable, Hashable { public var value: String; public var unit: String; public var text: String }
+public struct WorkoutGoal: Sendable, Hashable {
+    public var current: String; public var target: String
+    public var progress: Double            // 0...1
+    public var left: String                // "" once met
+    public var met: Bool
+}
+public struct WorkoutStreak: Sendable, Hashable { public var done: Int; public var of: Int }
+public struct WorkoutWeek: Sendable, Hashable {
+    public var hasDistance: Bool; public var held: Bool
+    public var distance: WorkoutDistance?
+    public var count: Int; public var countText: String
+    public var goal: WorkoutGoal?; public var streak: WorkoutStreak?
+    public var lastDate: String?           // a day key
+}
+public enum FigureAggregation: Hashable, Sendable { case perDay /* JS '*' */, metric(MetricAggregation) }   // 07's enum
+public struct FigureSpec: Sendable, Hashable {
+    public var basis: MetricBasis          // 07: .value, .field, .count used here
+    public var field: String?              // set only for .field
+    public var aggregation: FigureAggregation
+    public var period: MetricPeriod        // 07
+}                                           // choice is always nil and not stored
+public enum FigureWhere: String, Sendable { case head, row }
+public struct MetricTile: Sendable, Hashable {
+    public var key: String; public var label: String
+    public var metric: MetricDef; public var derived: DerivedMetric     // 07's names
+    public var figure: String; public var unit: String; public var text: String
+    public var valueSize: ValueSize        // .sm, .md
+    public var empty: Bool; public var pending: Bool
+    public var note: String; public var reading: String; public var subNote: String
+    public var bar: Progress?              // value 0...1, max 1
+    public var unavailable: Bool           // JS: the key present only when true
+}
+public struct MetricYields: Sendable, Hashable { public var monthTotal: Bool; public var weekRows: [WeekRowLabel] }   // "Total", "Best day", "Average", "Days logged"
+public struct WorkoutBestRow: Sendable, Hashable { public var key: WorkoutBestKey; public var label: String; public var value: String; public var date: String?; public var meta: String }
+public struct RouteDrawing: Sendable, Hashable { public var polyline: String; public var label: String; public var isPrivate: Bool }   // JS `private`
+public struct LatestRoute: Sendable, Hashable { public var entry: EntryRef; public var route: RouteDrawing }
+extension TrackerPage {
+    public static func privateHistoryNote(_ t: TrackerRef, hold: PartsHold?) -> String?           // 08's hold enum
+    public static func workoutWeek(_ t: TrackerRef, _ entries: [EntryRef], now: Date, weekOffset: Int = 0,
+                                   context: TrackerContext?, viewer: UnitsViewer) -> WorkoutWeek?
+    public static func workoutRowWords(_ t: TrackerRef, _ entries: [EntryRef], now: Date,
+                                       context: TrackerContext?, viewer: UnitsViewer) -> String?
+    public static func figureSpec(_ t: TrackerRef, _ entries: [EntryRef]?, now: Date, where: FigureWhere,
+                                  running: RunningClock?, context: TrackerContext?, viewer: UnitsViewer) -> [FigureSpec]?   // one element except a workout's head
+    public static func repeatsFigure(_ specs: [FigureSpec]?, _ metric: MetricDef) -> Bool
+    public static func metricNothingWords(_ label: String, _ period: MetricPeriod) -> String
+    public static func noWorkoutsYet(_ t: TrackerRef, _ entries: [EntryRef]?) -> Bool
+    public static func metricTiles(_ t: TrackerRef, _ entries: [EntryRef]?, now: Date, live: LiveSession?,
+                                   skip: [FigureSpec]?, hide: ((MetricDef) -> Bool)?, wait: ((MetricDef) -> Bool)?,
+                                   unavailable: ((MetricDef) -> Bool)?, viewer: UnitsViewer) -> [MetricTile]
+    public static func metricYields(_ t: TrackerRef, _ tiles: [MetricTile]) -> MetricYields
+    public static func formBests(_ t: TrackerRef, _ entries: [EntryRef], tiles: [MetricTile], viewer: UnitsViewer) -> [String]
+    public static func workoutBestRows(_ t: TrackerRef, _ entries: [EntryRef], tiles: [MetricTile],
+                                       context: TrackerContext?, viewer: UnitsViewer) -> [WorkoutBestRow]
+    public static func dayWords(_ key: String?, now: Date) -> String
+    public static func latestRoute(_ t: TrackerRef, _ entries: [EntryRef], now: Date, viewer: UnitsViewer) -> LatestRoute?
+}
+```
+
+`figureSpec` returns `nil` for "prints no such figure" and an array
+otherwise (one element except a workout's head), so `repeatsFigure` has
+one shape to read (C-new-05-6). `hide`, `wait` and `unavailable` are
+plain non-escaping predicates, never stored. `HistoryItem` gains `route:
+RouteDrawing?` (nil where JS has no key) and its `flag` stays the
+`HistoryFlag` raw enum (`''`, `Automatic`, `Imported`). `MetricDef`,
+`DerivedMetric`, `MetricBasis`, `MetricAggregation`, `MetricPeriod`,
+`LiveSession` are 07's names, `PartsHold` and `PartsState` 08's; where
+07 or 08 name them differently, theirs win.
+
 ### 2.6 `trackerPageLog.js`
 
 - `logKindOf(tracker)`: no tracker or substrate → null; time → `'session'`;
@@ -3226,6 +3764,7 @@ v = value; scale = v.scale || 0; unit = v.unit || ''; kind = logKindOf(tracker);
 sums = g?.type === 'reach' && g.aggregation === 'sum'
 mode = !edit && kind === 'amount' && sums ? 'add' : 'set'           // a COUNT never adds
 byDate = valuesByDate(entries); day = date || dayKey(now)
+kind === 'amount' && isMeasured(tracker) → measuredPlan(tracker, entries, day, { now, edit, mode, g, sums, byDate })   // 07; below
 existing = byDate[day] == null ? null : fromStored(Number(byDate[day]) || 0, scale)
 existingNote = entries.find(e => e?.value?.date === day)?.value?.note || ''
 cfg = v.entry || {}; counterStep = Number(cfg.step) > 0 ? Number(cfg.step) : 1
@@ -3261,14 +3800,81 @@ Vectors (fixture): Run today → mode `add`, initial `5.9`, picks
 hint matches `Saving changes it`; History edit of Run 2026-10-17 → `set`,
 initial `6.1`; Water today → initial `6`, step `1`.
 
+A measured amount (P8.1, new; exact) types in the reader's unit and
+carries the stored integers it was seeded from, so a figure saved as
+shown writes back exactly what it read:
+
+```
+measuredPlan(tracker, entries, day, { now, edit, mode, g, sums, byDate }):
+rs = recordScale(tracker); decimals = figureDecimals(tracker); step = figureStep(tracker); unit = figureUnit(tracker)   // 07 figures
+rec(stored) = fromStored(Number(stored) || 0, rs)
+shown(stored) = roundTo(storedToDisplayNumber(tracker, Number(stored) || 0), decimals)
+roundTo(n, d) = Number(Number(n).toFixed(clamp(d, 0, 6)))
+sameShown(a, b) = inputText(tracker, a) === inputText(tracker, b)                  // 07 figureHelpers
+existingStored = byDate[day] == null ? null : Number(byDate[day]) || 0
+existing = existingStored == null ? null : storedToDisplayNumber(tracker, existingStored)
+min = Number.isFinite(cfg.min) ? storedToDisplayNumber(tracker, cfg.min) : 0; max likewise or undefined
+target = left = leftRecord = targetRecord = reachStored = null
+sums && targetValue != null && day === dayKey(now):
+   targetRecord = rec(targetValue); sumStored = Σ Number(value) || 0 over periodEntries(entries, g, now)
+   leftRecord = round(targetRecord - rec(sumStored)); target = recordToDisplay(tracker, targetRecord)
+   left = roundTo(target - recordToDisplay(tracker, rec(sumStored)), decimals)
+   reachStored = (Number(targetValue) || 0) - sumStored                            // exact, in stored units
+picks = up to 3 presets with value != null:
+   { value: shown(stored), label: pickName(tracker, p) || measuredFigureStored(tracker, stored, { trim: true }), stored }
+mode === 'add' && leftRecord > 0 && left > 0:
+   same = picks.find(p => p.stored === reachStored || sameShown(p.value, left))
+   same → same.stored = reachStored                                                 // a pick reading as what is left writes exactly that
+   else push { value: left, label: `${displayNumberText(tracker, left, { trim: true })} ${unit}`,
+               sub: `reaches ${measuredFigure(tracker, targetRecord, { trim: true, bare: true })}`, stored: reachStored }
+picks.sort((a, b) => a.value - b.value)
+last = the last entry (array order) with a date and a value; lastStored, lastShown = storedToDisplayNumber(lastStored)
+initial, initialStored, in order:
+   add && leftRecord > 0 && left > 0 → (left, reachStored)
+   set && existing != null           → (existing, existingStored)
+   last                              → (lastShown, lastStored)
+   picks[0]                          → (picks[0].value, picks[0].stored)
+   else                              → (0, null)
+   initial < min → (min, finite cfg.min ? cfg.min : null); max != null && initial > max → (max, cfg.max)
+hint as before with fig = measuredFigure(tracker, rec(existingStored))
+→ { mode, existing, existingNote, initial: roundTo(initial, decimals), step, min, max, unit, scale: decimals, decimals,
+    picks, hint, target, left, existingStored, initialStored: Number.isInteger(initialStored) ? initialStored : null }
+```
+
+`scale` here is the number of decimals the field shows (the sheet's input
+reads it), not the record's scale. A count is never measured. Vectors in
+section 5.5 ("units: the log sheet"): metric Run →
+`['add', 5.9, 0.1, 2, 2, 'km', 20, 5.9, 5900000]` (mode, initial, step,
+scale, decimals, unit, target, left, initialStored), picks `'5 km, 5.9 km
+(reaches 20), 10 km'`; imperial → `['add', 3.67, 0.1, 2, 'mi', 3.67,
+5900000]`, picks `'3.11 mi, 3.67 mi (reaches 12.43), 6.21 mi'` stored
+`[5000000, 5900000, 10000000]`; a past day's hint `'Yesterday has 6.10 km
+already. This adds to it.'`.
+
 - `numberWrite(tracker, plan, date, real, note = '', { seededNote = false })`:
 
 ```
 scale = value.scale || 0; typed = String(note || '').trim()
-add  → { call: 'logNumber', value: toStored(real, scale), opts: { date, op: 'add', note: typed || plan.existingNote || undefined } }
+measured = logKindOf(tracker) === 'amount' && isMeasured(tracker)
+add  → { call: 'logNumber', value: measured ? addedStored(tracker, plan, real) : toStored(real, scale),
+         opts: { date, op: 'add', note: typed || plan.existingNote || undefined } }
+value = measured ? setStored(tracker, plan, real) : toStored(real, scale)
 set & existing != null → { call: 'editDay', date, value, opts: { note: seededNote ? typed : typed || undefined } }
 set → { call: 'logNumber', value, opts: { date, op: 'set', note: typed || undefined } }
+setStored(tracker, plan, real) = typedToStored(tracker, real, { seeds })              // 07 figureHelpers
+   seeds = [(plan.initial, plan.initialStored), ...picks' (value, stored), (plan.existing, plan.existingStored)]
+           filtered to display != null && Number.isInteger(stored)
+addedStored(tracker, plan, real):
+   typed = inputText(tracker, real)
+   hit = [(plan.initial, plan.initialStored), ...picks' (value, stored)].find(x => x.display != null && Number.isInteger(x.stored)
+                                                                              && inputText(tracker, x.display) === typed)
+   → hit ? hit.stored : storedDelta(tracker, real)                                   // 07: the typed amount as a stored delta
 ```
+
+A measured write is in the record's base unit whatever the reader typed
+in: imperial 3.11 → `5000000` (the 5 km pick), the reaching 3.67 →
+`5900000` (the week meets 20 km exactly), 1 → `1609344`, 3.3 → `5310835`;
+editing a 3.25 mi day saved unchanged → `5230000`.
 
 `note: undefined` = leave the day's note; `note: ''` (seeded and emptied) =
 clear it. Swift: 02's `editDay(... note: String??)` (`.none` leave,
@@ -3278,35 +3884,78 @@ Weight with a value today → `editDay`; seeded empty → `''`; unseen →
 
 - `presetWrite(tracker, preset)` →
   `{ value: Number(preset?.value) || 0, opts: { op: sums || preset?.op === 'add' ? 'add' : 'set', note: preset?.note || undefined } }`.
-- `logLabel(kind, { value, unit = '', scale = 0, plan = null, word = '', yes = null, seconds = null, edit = false })`:
+- `logLabel(kind, { value, unit = '', scale = 0, plan = null, word = '', yes = null, seconds = null, edit = false, tracker = null })`:
 
 ```
 verb = edit ? 'Save' : 'Log'
 amount|count: value == null or not finite → verb
-   fig = withUnit(count ? formatNum(Number(value)) : fmtReal(Number(value), scale), unit)
+   measured = amount && tracker && isMeasured(tracker)
+   fig = measured ? `${displayNumberText(tracker, Number(value))} ${figureUnit(tracker)}`       // 07; untrimmed: "5.90 km"
+                  : withUnit(count ? formatNum(Number(value)) : fmtReal(Number(value), scale), unit)
    !edit && plan?.mode === 'set' && plan?.existing != null → `Set to ${fig}`; else `${verb} ${fig}`
 rating  → word ? `${verb} ${word}` : verb
 yesno   → yes == null ? verb : `${verb} ${yes ? 'done' : 'not done'}`
 session → seconds ? `${verb} ${fmtDur(seconds)}` : verb
 match   → edit ? 'Save' : 'Log the match'
-form    → edit ? 'Save the row' : 'Log the row'
+form    → noun = sportOf(tracker)?.noun || 'row'; edit ? `Save the ${noun}` : `Log the ${noun}`      // 09
 else    → edit ? 'Save' : 'Log it'
 ```
 
-- `titleFor` (private): rating `Rate ${name}`, note `Add a note to ${name}`,
+Without `tracker` a measured amount prints the old way (`'Log 5.9 km'`
+from the free-text unit); with it `'Log 5.90 km'` (metric) or `'Log 3.67
+mi'` (imperial). A workout's form button reads `'Log the run'`, `'Save the
+ride'`; a plain form, or no tracker, `'Log the row'`.
+
+- `titleFor` (private): a form with a sport noun → `Log a ${noun}` (first);
+  rating `Rate ${name}`, note `Add a note to ${name}`,
   composer `Write in ${name}`, choice `Pick one for ${name}`, session
   `Add a session to ${name}`, else `Log ${name}`.
 - `sheetHeading(tracker, entries, { now, edit, ctx })`: `name = value.name || 'Tracker'`;
   `h = heroModel(tracker, entries, { now, ctx })`;
   `fig = h.value != null && h.value !== '' ? `${h.label}: ${h.value}${h.unit ? ` ${h.unit}` : ''}` : ''`;
   `{ title: edit ? `Edit ${name}` : titleFor(...), description: fig }`.
-  Vector: Run → `'This week: 14.1 of 20 km'`.
-- `privacyFor(tracker, what = 'entry and its note')`:
-  `first = what.split(' ')[0]`; public →
-  `${name} is public, so this ${what} will be too.`; space →
-  `${name} is in a private space, so only its members can ask for this ${first}.`;
-  off-profile → `${name} is off your profile, so this ${first} is too. It can still be looked up.`
-  (`name = value.name || 'This tracker'`).
+  Vector: Run → `'This week: 14.1 of 20 km'`; a run workout →
+  `{ title: 'Log a run', description: 'This week: 27.5 km' }` (a reach
+  `'This week: 17.3 of 40 km'`, a streak `'This week: 2 of 3 runs'`, a held
+  distance `''`), edit `'Edit Running'`; a swim `'This week: 2,500 m'`.
+- `privacyFor(tracker, what = 'entry and its note')` (exact):
+
+```
+name = value.name || 'This tracker'; noun = what.split(' ')[0]; vis = visibilityOf(tracker)
+space → { kind: 'space', text: `${name} is in a private space, so only its members can ask for this ${noun}.` }
+kind = vis.kind === 'public' ? 'public' : 'off-profile'
+cols = columnPrivacy(tracker)
+!cols → { kind, text: public ? `${name} is public, so this ${what} will be too.`
+                             : `${name} is off your profile, so this ${noun} is too. It can still be looked up.` }
+rest = public ? `The rest of this ${what} will be public.` : `The rest of this ${noun} is off your profile and can still be looked up.`
+→ { kind, text: [cols.said, rest, cols.kept ? SPACE_COPY.notEncrypted : ''].filter(Boolean).join(' ') }    // 01
+columnPrivacy(tracker) (private):
+   !hasFieldVisibility(tracker) → null                                                 // 08
+   vis = trackerVisibility(tracker); kept = []; off = []
+   for f of fields (objects only): label = String(f.label || f.key || '').trim() || 'A column'
+      v = fieldVisibility(tracker, f); v === 'private' → kept.push(label); v === 'unlisted' && vis === 'public' → off.push(label)
+   parts = [off.length ? `${namedColumns(off)} ${isAre(off)} off your profile but can still be looked up` : '',
+            kept.length ? `${namedColumns(kept)} ${isAre(kept)} kept in your private space` : ''].filter(Boolean)
+   !parts.length → null
+   words = parts.join(', and '); → { said: `${capitalise first char}${words.slice(1)}.`, kept: kept.length > 0 }
+namedColumns(names) = names.length <= 3 ? andList(names) : `${NUMBER_WORDS[names.length] || names.length} columns`
+NUMBER_WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten']
+andList(xs) = xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`; isAre = one ? 'is' : 'are'
+```
+
+  Since `ddecb23` a form whose own columns differ from the tracker names
+  them, and a sentence naming a column kept in the private space ends
+  with `SPACE_COPY.notEncrypted` (the one sentence every surface offering
+  a space shows; a space is never called encrypted). An unlisted column on
+  an unlisted tracker reads as the tracker does and is not named.
+- `columnPrivacyNote(tracker)` (new): a space → null; `cols =
+  columnPrivacy(tracker)`; `cols ? { kind: cols.kept ? 'space' :
+  'off-profile', text: cols.said } : null`. The tracker page's one line
+  under Who can see it. `text` is `said` alone: the screen draws it in a
+  privacy note and, when `kind` is `'space'`, passes
+  `SPACE_COPY.notEncrypted` beside it (12's `TrackerBody`). Null for a
+  game, a form whose columns all read as the tracker, and every
+  default-fixture tracker.
 - `longDay(date, locale)`: `''` for none;
   `parseDayKey(date).toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long' })`
   (`'2026-10-17'`, en-GB → `'Saturday 17 October'`).
@@ -3406,12 +4055,27 @@ non-string `icon` as nil).
 ```
 v = tracker?.value || {}
 glyphForEmoji(v.icon) || glyphForName(v.name)
+|| sportGlyph(tracker, v)                                                         // step 2b, new at ddecb23
 || (substrateOf(tracker) === 'number' && hasConnection(tracker) ? 'plug' : null)
 || own(INPUT_GLYPH, inputMethodOf(tracker)) || own(INPUT_GLYPH, kind) || own(SUBSTRATE_GLYPH, substrateOf(tracker))
 || 'amount'
 glyphForName(name): text = String(name ?? ''); blank (trim) → null; the first NAME_GLYPH regex that tests true
 own(table, key) = key != null && hasOwnProperty(table, key) ? table[key] : null
+sportGlyph(tracker, v) = v.entryMode !== 'workout' || (substrateOf(tracker) && substrateOf(tracker) !== 'dataset') ? null
+                         : own(SPORT_GLYPH, v.sport) || 'run'                         // WORKOUT_GLYPH
+SPORT_GLYPH = frozen { run: 'run', ride: 'run', swim: 'run', walk: 'run', hike: 'run', row: 'run' }   // 09 SPORT_IDS order
 ```
+
+A workout wears `run` for every sport, and for a sport the app doesn't
+know (`'ski'`) or none, but only after the emoji and the name: `'Pool
+laps'` → `run`, an icon 📖 → `book`, a workout named `'Strength'` →
+`strength`. Without `entryMode: 'workout'` a form stays `form`; a number
+tracker carrying a stray `entryMode` stays `amount`; a substrate-less
+value (a check-in card's) with `entryMode: 'workout'` wears `run`. The
+check-in card kind `workout` still maps to `form` in `INPUT_GLYPH` (a
+plain form's card). The bench asserts `Object.keys(SPORT_GLYPH)` equals
+09 `workout.SPORT_IDS`, so the table follows the sport list. A unit never
+picks a glyph (a measured Run is `run`, a measured rain gauge `amount`).
 
 `substrateOf(t) = t?.substrate ?? t?.kind` (legacy `kind` honoured).
 `inputMethodOf(t) = t?.value?.inputMethod ?? null`.
@@ -3422,11 +4086,13 @@ own(table, key) = key != null && hasOwnProperty(table, key) ? table[key] : null
 draftAsTracker(draft): !draft?.substrate → null
   value = { name: String(draft.name ?? '') }; icon if truthy; inputMethod if truthy
   c = draft.connection; if c → value.connection = { ...c, collection: c.collection || 'source.to.pick' }
+  dataset && draft.config?.entryMode === 'workout' → value.entryMode = 'workout'; draft.config.sport truthy → value.sport
   → { substrate: draft.substrate, value }
 challengeAsTracker(v): substrate = v?.substrate; none → null
   tpl = v.template is an object ? v.template : {}
   value = { name: v.name || 'Challenge' }; icon = v.icon || tpl.icon → value.icon
   substrate !== 'project' → value.inputMethod = tpl.inputMethod || (dataset ? 'form' : time ? 'clock' : 'value')
+  dataset && tpl.entryMode === 'workout' → value.entryMode = 'workout'; isSport(tpl.sport) → value.sport      // 09
   → { substrate, value }
 colorIdOf(tracker) = labelOf(tracker) || 'grey'       // labelOf takes a record or a raw color string (04)
 ```
@@ -3434,6 +4100,14 @@ colorIdOf(tracker) = labelOf(tracker) || 'grey'       // labelOf takes a record 
 `'source.to.pick'` is a sentinel collection only so `hasConnection` is true
 before a source is chosen. Bench: `challengeAsTracker({ name: 'Pages', substrate: 'number', icon: '📖', template: { icon: '🏃', inputMethod: 'counter', unit: 'pages' } })`
 = `{ substrate: 'number', value: { name: 'Pages', icon: '📖', inputMethod: 'counter' } }`.
+A workout template (`{ name: 'November', substrate: 'dataset', template:
+{ entryMode: 'workout', sport } }`) → `{ substrate: 'dataset', value: {
+name: 'November', inputMethod: 'form', entryMode: 'workout', sport } }`
+for each of the six sports; `sport: 'kayak'` keeps `entryMode` and drops
+the sport (as the clone does); a game template never gains `entryMode`.
+The draft's preview equals the tracker it saves (`pickKind('workout')`
+then `pickSport`, on either system), so New tracker's "How it will look"
+wears the saved glyph.
 
 ### 2.8 `spec.js`
 
@@ -3915,10 +4589,11 @@ empty, `lastNight` null, `pendingWord` `'tonight'`. Full list in section 5.8.
 
 #### 2.10.5 Today's trackers
 
-- `dayWords(tracker, entries, key)` (exact):
+- `dayWords(tracker, entries, key, { partsState } = {})` (exact):
 
 ```
 list = entries on key; none → null
+workout → { text: workoutDayText(tracker, list, entries, partsState), clock: true }     // before every other branch
 time    → { text: fmtDur(Σ value), clock: false }
 list    → { text: n === 1 ? 'A note' : plural(n, 'note', 'notes'), clock: true }
 dataset → { text: 'Done', clock: true }
@@ -3927,17 +4602,26 @@ non-number → null
 number: real = fromStored(Number(LAST entry's value) || 0, scale)
   toggle → { text: real > 0 ? 'Done' : 'Not done', clock: true }
   rating → { text: ratingWord(tracker, real) || figure(real, scale), clock: true }
-  else   → { text: `${figure(real, scale)}${unit ? ` ${unit}` : ''}`, clock: true }
+  else   → { text: measuredFigure(tracker, real) ?? `${figure(real, scale)}${unit ? ` ${unit}` : ''}`, clock: true }   // 07
 figure(n, scale) = !finite → '' : scale > 0 ? n.toFixed(min(scale, 3)) : formatReading(n, '', '')    // formatReading = formatNum when a number
 ratingWord(t, real) = labels[Math.round(real) - min] || ''   (min = finite Number(rating.min) else 1)
+workoutDayText(tracker, list, entries, partsState):
+  no column keyed 'distance' → 'Done'
+  privateFieldKeys(tracker) includes 'distance' && privatePartsHold(tracker, entries || [], partsState) → 'Done'   // 08; never a short figure
+  stored = Σ over list of Number(fields['distance'].value) where the value is non-null and finite; any = some counted
+  → (any && measuredFigureStored(tracker, stored, { field: 'distance' })) || 'Done'                           // "15.2 km" for two runs
 ```
+
+The day's distance is summed on the stored integers (metres at 3), then
+printed once in the reader's unit; a row with no distance adds nothing,
+and a day whose rows carry none reads `'Done'`.
 
 - `inCheckinOrder(trackers, config)` (private): trackers in check-in order
   (each once, by the check-ins' `trackers` arrays), then the rest in store
   order.
-- `soFarToday({ trackers, entriesByTracker, config, pending, now })`:
+- `soFarToday({ trackers, entriesByTracker, config, pending, now, partsState })`:
   invalid now → `[]`; for each tracker in check-in order: skip not live,
-  `pending.has(uri)`, project; `w = dayWords(...)`; none → skip;
+  `pending.has(uri)`, project; `w = dayWords(t, entries, key, { partsState })`; none → skip;
   `last = today's entries' stamps (updatedAt || createdAt || endedAt) with finite Date.parse, .sort().pop()`
   (string sort of ISO stamps); `clock = w.clock && last ? hhmm(new Date(Date.parse(last))) : null`;
   push `{ uri, name: name || 'Untitled', color: colorIdOf(t), glyph: glyphNameFor(t), value: clock ? `${w.text} · ${clock}` : w.text }`.
@@ -3954,7 +4638,9 @@ ratingWord(t, real) = labels[Math.round(real) - min] || ''   (min = finite Numbe
 #### 2.10.6 `rowReading(tracker, entries, now, ctx)` and `trackerSubtitle`
 
 ```
-rowReading: list = entries || []; key = dayKey(now); today = list on key
+rowReading: list = entries || []
+workout → zeroOf(workoutRowWords(tracker, list, { now, ctx }))       // trackerPage; first, before every branch below
+key = dayKey(now); today = list on key
 number toggle → week = weekSummary(tracker, list, { window: weekWindow(now, now), now, ctx })   // kept.js
      /-day streak$/.test(week) → week
      !today.length → 'Not done yet'; last today value > 0 ? 'Done today' : 'Not done today'
@@ -3980,8 +4666,13 @@ Reading `'1h 06m today'`, Mood `'Not rated yet · off your profile'`, Water
 `'Last 71.4 kg yesterday'`; Wednesday `'Last 71.4 kg on Sun 18'`; Stretch on
 Monday `'Not done yet'`; `offProfile: false` → `'Not rated yet'`; Weight in a
 space → `'71.4 kg today · private space'`; auto → ends `' · automatic'`.
+A workout reads its week, exactly as Trackers' row does ("27.5 km this
+week", "No runs yet", `''` while a private distance is held); its
+subtitle appends the usual bits (`'27.5 km this week · off your
+profile'`). `ctx` is the caller's (`{ trackers, entriesByTracker,
+partsState }`); the private distance's hold reads `ctx.partsState`.
 
-#### 2.10.7 `newWeekReadings({ trackers, entriesByTracker, config, now })`
+#### 2.10.7 `newWeekReadings({ trackers, entriesByTracker, config, now, partsState })`
 
 Only on an ISO Monday (`isoWeekday(dayKey(now)) === 1`, 04), else `[]`.
 `thisWeek = Set(weekWindow(now, now) keys)`; `lastWeek` = keys of
@@ -3989,6 +4680,11 @@ Only on an ISO Monday (`isoWeekday(dayKey(now)) === 1`, 04), else `[]`.
 active goal that is weekly (`cadence.frequency === 'weekly' || period === 'week'`):
 
 ```
+workout (first; whatever the goal):
+   ctx = { partsState }; w = workoutWeek(t, entries, { now, ctx }); lw = workoutWeek(t, entries, { now, weekOffset: -1, ctx })
+   w.streak                → value = `${w.streak.done} of ${w.streak.of} · last week ${lw.streak.done}`
+   w.goal && lw.distance   → value = zeroOf(`${w.goal.current} of ${w.goal.target}`) + ` · last week ${lw.distance.value}`
+   else no value (a held distance has neither goal nor distance); push when value; continue
 streak or (reach && basis === 'count'):
    target = streak ? Number(timesPerPeriod) || 1 : Number(targetValue) || 0; !target → skip
    days(set) = entries in set (number: value > 0); streak → distinct dates; else count
@@ -3996,9 +4692,17 @@ streak or (reach && basis === 'count'):
 reach && sum && targetValue != null:
    time   → `${fmtDur(Σ this)} of ${fmtDur(Number(targetValue) || 0)} · last week ${fmtDur(Σ last)}`
    number → target = fromStored(targetValue, scale); short(n) = figure(n) with trailing zeros after '.' stripped
-            zeroOf(`${figure(Σ this)} of ${short(target)}${unit ? ` ${unit}` : ''}`) + ` · last week ${figure(Σ last)}`
+            of = measuredFigure(t, target, { trim: true }); bare(n) = measuredFigure(t, n, { bare: true })     // 07
+            of != null → zeroOf(`${bare(Σ this)} of ${of}`) + ` · last week ${bare(Σ last)}`
+            else       → zeroOf(`${figure(Σ this)} of ${short(target)}${unit ? ` ${unit}` : ''}`) + ` · last week ${figure(Σ last)}`
 value → push { uri, name, color, glyph, value }
 ```
+
+A workout's weekly streak counts rows, not days (two runs on one day are
+two: "0 of 3 · last week 4"); its counts print as bare numbers here, not
+in the sport's words. `lw.streak` exists whenever `w.streak` does (the same
+goal). Measured, metric: `'Run: 0 of 20 km · last week 20.00'`; imperial
+`'0 of 12.43 mi · last week 12.43'` (section 5.8).
 
 D1b (Mon 07:30): `['Run: 0 of 20 km · last week 20.0', 'Strength: 0 of 3 · last week 3']`.
 
@@ -4015,7 +4719,10 @@ D1b (Mon 07:30): `['Run: 0 of 20 km · last week 20.0', 'Strength: 0 of 3 · las
 
 ```
 g = hasActiveGoal ? goal : null; per = Number(g?.cadence?.timesPerPeriod)
-streak && weekly && per > 0 → days = distinct dates in window keys <= today (number: value > 0); `${days} of ${per}`
+streak && weekly && per > 0 → kept = entries in window keys <= today (number: value > 0)
+                               workout → `${kept.length} of ${per}`            // rows, as its row and page count
+                               else    → `${distinct kept dates} of ${per}`
+unit = figureUnit(tracker)                                                    // 07: the reader's unit, else the free-text unit
 out = zeroOf(String(summary || '').replace(/^No days at /, '0 days at '))
 unit && /^\d+ days? at /.test(out) && out.endsWith(` ${unit}`) → out.slice(0, -unit.length - 1)
 → out
@@ -4027,7 +4734,7 @@ unit && /^\d+ days? at /.test(out) && out.endsWith(` ${unit}`) → out.slice(0, 
   `''`; none off → `'All of these are public.'`; all off → one row ?
   `${off[0]} is off your profile.` : `'All of these are off your profile.'`;
   else `${off.length <= 3 ? listWords(off) : `${off.length} of these`} ${off.length === 1 ? 'is' : 'are'} off your profile. The rest is public.`
-- `weekLedger({ trackers, entriesByTracker, config, order = [], pending = Set, pendingWord = 'tonight', now, hrefFor = () => undefined })`:
+- `weekLedger({ trackers, entriesByTracker, config, order = [], pending = Set, pendingWord = 'tonight', now, hrefFor = () => undefined, partsState })`:
 
 ```
 invalid now → { caption: '', days: [], groups: [], footnote: '', footnoteKind: 'public', words: {}, empty: true }
@@ -4037,7 +4744,7 @@ inSpace(t) = space URI || t.space; usable = live && !project && !inSpace
 byUri = Map of usable trackers; spacesLeftOut = some live non-project tracker in a space
 ids = [...order.filter(id in list), ...list ids not in order]
 pendingWords = `Still to come ${pendingWord}`
-rowsFor(ts) = ledgerRows(ts, entriesByTracker, { window: win, now, ctx: { trackers, entriesByTracker } }).map((r, i) => ({
+rowsFor(ts) = ledgerRows(ts, entriesByTracker, { window: win, now, ctx: { trackers, entriesByTracker, partsState } }).map((r, i) => ({
    id: r.id, name: r.name, color: colorIdOf(ts[i]), offProfile: ts[i].value?.visibility !== 'public', href: hrefFor(ts[i]),
    cells: r.cells.map(c => ledgerCell(c, pending.has(r.trackerUri), pendingWords)),
    summary: weekFigure(ts[i], entriesOf(entriesByTracker, ts[i].uri), r.week, win, now) }))
@@ -4066,14 +4773,27 @@ per person: sorted = items sorted by String(createdAt).localeCompare (ascending)
    tracks (Map by trackerUri || name, first-seen order): { name: it.name || 'a tracker', items }
    what = tracks.map(first = items[0]:
        time → `${name} ${fmtDur(Σ Number(x.value) || 0)}`
+       dataset && isWorkout(itemTracker(first)) → m = workoutDistanceOf(items); m ? `${name} ${m}` : name
        number && (inputMethod || 'value') === 'value' && first.value != null →
-           last = items.at(-1); real = fromStored(Number(last.value) || 0, last.scale || 0)
+           last = items.at(-1)
+           m = measuredFigureStored(itemTracker(last), last.value); m → `${name} ${m}`          // 07: the reader's units
+           real = fromStored(Number(last.value) || 0, last.scale || 0)
            `${name} ${(last.scale || 0) > 0 ? real.toFixed(min(scale, 3)) : formatReading(real, '', '')}${last.unit ? ` ${last.unit}` : ''}`
        else → name).join(', ')
    latest = sorted.at(-1); t = Date.parse(latest.createdAt)
    push { did, name, handle, avatar, what, time: finite ? hhmm(new Date(t)) : '', count: sorted.length, latest: finite ? t : 0 }
 sort by latest descending (b.latest - a.latest)
 ```
+
+`workoutDistanceOf(items)`: for each item, `fv = broadcastFields(itemTracker(it),
+it.fields || []).find(key === 'distance')` (08: the public columns only;
+an unlisted or private distance is not there); sum the finite non-null
+`Number(fv.value)`; none → `''`; else
+`measuredFigureStored(itemTracker(items.at(-1)), sum, { field: 'distance' }) || ''`.
+`itemTracker(it)` (07 `figureHelpers`) is the tracker-shaped view of a
+feed item (`dimension`, `unit`, `scale`, `unitOverride`, `fields`, the
+owner's DID), so a friend's pin is read as theirs: Mira's yd pin reads
+`'Run 8,400 m'` to a metric viewer, `'Run 9,186 yd'` to Mira herself.
 
 Vector: section 5.8 ("Run 8.4 km, Water" at 20:12; "Reading 1h 10m").
 
@@ -4192,24 +4912,58 @@ two Infinities falls through). Fixture: `'Evening check-in | Morning
 check-in | Not in a check-in'`, evening meta `'20:30 · 6 to go'`, morning
 `'Done 07:12 · 2'`.
 
-`folderGroups(trackers, folders, { withEmpty = false })`:
+`folderGroups(trackers, folders, { withEmpty = false, parts = null, privateRead = false, partsLoading = false })`
+(exact; the options are new at `ddecb23`, D-27):
 
 ```
+!Array.isArray(parts) || !parts.length → groupsByFolder(trackers, folders, { withEmpty })     // exactly the old grouping
+setAside = Map
+joined = folders.map(f => part = isAreaFolder(f) ? folderPartOf(parts, f) : null                  // 08 areas
+   !part → f
+   m = areaMembers(f, part, { trackers, privateRead })                                            // 08: { order, unavailable }
+   m.unavailable.length → setAside.set(f.uri, m.unavailable)
+   → { ...f, value: { ...f.value, members: m.order } })
+→ groupsByFolder(trackers, joined, { withEmpty, setAside, reason: partsLoading ? 'loading' : 'unavailable' })
+
+groupsByFolder(trackers, folders, { withEmpty = false, setAside = null, reason = 'unavailable' }):
 pool = live(trackers)
 groups = groupTracks(pool, folders).map(g => ({ key: g.key, kind: ungrouped ? 'none' : 'folder', checkinId: null,
-   title: ungrouped ? (g.name ? 'In no folder' : null) : g.name, state: ungrouped ? 'none' : 'folder',
+   title: ungrouped ? (g.name ? AREA_WORDS.none : null) : g.name, state: ungrouped ? 'none' : 'folder',
    meta: ungrouped ? '' : plural(tracks.length, 'tracker', 'trackers'), doneAt: '', toGo: 0, trackers: g.tracks }))
 !withEmpty → groups
 all = folders.filter(f => f?.uri && !isSpaceDescriptor(f)); shown = Set(group keys)
 no folder of `all` missing from shown → groups
-out = for f of all: shown → its group; else members = f.value.members || []
-   empty = members.some(u => allUris.has(u) && !liveUris.has(u)) ? 'Its trackers are archived.' : 'Nothing in it yet.'
-   push { key: f.uri, kind: 'folder', checkinId: null, title: f.value?.name || 'Folder', state: 'folder', meta: 'Empty', doneAt: '', toGo: 0, trackers: [], empty }
-rest = groups.find(kind === 'none') → push { ...rest, title: 'In no folder' }
+out = for f of all: shown → its group; else
+   members = f.value.members || []; away = setAside?.get(f.uri) || []
+   archived = members.some(u => allUris.has(u) && !liveUris.has(u))
+   challenges = new Set(members.filter(u => typeof u === 'string' && !isSpaceUri(u) && isChallengeUri(u))).size   // 05 folders.js
+   empty = archived ? 'Its trackers are archived.'
+         : away.length ? areaPrivateWords(away.length, reason)                                     // 08
+         : challenges ? 'No trackers in it yet.'
+         : 'Nothing in it yet.'
+   meta = challenges ? plural(challenges, 'challenge', 'challenges') : ''
+   push { key: f.uri, kind: 'folder', checkinId: null, title: f.value?.name || AREA_WORDS.one, state: 'folder', meta, doneAt: '', toGo: 0, trackers: [], empty }
+rest = groups.find(kind === 'none') → push { ...rest, title: AREA_WORDS.none }                   // 'In no area', always last
 ```
 
 `allUris` = every tracker uri passed (archived too); `liveUris` = pool's.
 Without folders and `withEmpty`, the one group's title stays `null`.
+`AREA_WORDS.one` is `'Area'`, `AREA_WORDS.none` `'In no area'` (08; the
+words were `'Folder'` and `'In no folder'` before `ddecb23`). An empty
+area's `meta` is now `''` (was `'Empty'`) or its challenge count (`'1
+challenge'`, `'2 challenges'`): an area holding only challenges is never
+called empty. A private tracker this device does not hold is set aside
+(never drawn, never called gone) and an area holding nothing else says
+`'1 private tracker isn’t available here.'` or, with `partsLoading`, `'1
+private tracker hasn’t loaded yet.'`; with `privateRead` (the personal
+space's trackers were read whole) a missing one is gone and the area reads
+`'Nothing in it yet.'`. An archived member wins over the private words.
+Another account's part, or a group space's, is ignored (`folderPartOf`
+matches the owner's personal space only); a group's descriptor folder is
+never a group. With a part, the area's trackers come in the part's order
+(the bench's Body draws Resting pulse second, where its part puts it), and a personal-space tracker draws
+under its area, not under `'In no area'`. The board (`withEmpty: false`)
+leaves a challenge-only area out.
 
 - `folderPickList(trackers)` = live trackers with no `space` and a non-space URI.
 - `folderMembersToSave(before = [], chosen = [], listed = [])`: chosen in
@@ -4242,7 +4996,8 @@ is in `cols[0].key ... cols[6].key`.
 `scope = thisWeek ? 'this week' : 'last week'`; `ax = axis(win)`.
 
 ```
-project: rows = stepsInOrder(resolveMilestones(...)); none → { ...base, note: 'No steps yet', summary: `${name}, no steps yet` }
+project: rows = stepsInOrder(resolveMilestones(tracker, ctx?.trackers || [], ctx?.entriesByTracker || {}, now, { partsState: ctx?.partsState }))
+   none → { ...base, note: 'No steps yet', summary: `${name}, no steps yet` }
    done; next = first !done; shown = rows.slice(0, 12)
    → { kind: 'steps', value: `${done} of ${rows.length}`, caption: next ? `Next: ${next.title || 'a step'}` : 'Every step is done',
        chart: { days: shown.map(done ? 'done' : 'todo'), columns: min(shown.length, 10), noun: 'steps' },
@@ -4260,15 +5015,19 @@ list: sorted = entries with date sorted by String(createdAt || date) ascending; 
    text = last.title || last.note || last.choice || `A ${w.one}`; when = capWord(dayWord(last.date, now))
    → { kind: 'quote', meta: week.length ? `${plural(week.length, w.one, w.many)} ${scope}` : '',
        chart: { text: text.length > 140 ? `${text.slice(0, 139)}…` : text, when }, summary: `${name}, last ${w.one} ${dayWord(...)}: ${text}` }
+workout (isWorkout; before dataset) → workoutTile(...)                                       // below
 dataset: sessions = distinct week dates; times = streak weekly ? max(1, timesPerPeriod || 1) : null
    meta = times ? `${sessions} of ${times} ${scope}` : `${plural(sessions, 'session', 'sessions')} ${scope}`
    last = lastSession(entries); no rows → { ...base, meta, note: 'No sessions yet', summary: `${name}, no sessions yet` }
-   rows = last.rows.slice(0, 3).map(e => rowWords(fields, e)); when = capWord(dayWord(last.date, now))
+   rows = last.rows.slice(0, 3).map(e => rowWords(fields, e, tracker)); when = capWord(dayWord(last.date, now))
    → { kind: 'session', meta, compact: { value: String(sessions), unit: times ? `of ${times} ${scope}` : scope, caption: `Last session ${dayWord(last.date, now)}` },
        chart: { when, rows }, summary: `${name}, ${meta}. Last session ${dayWord(...)}: ${rows.join(', ')}` }
 game: rec = matchRecord(tracker, entries); played = week.length
    → { ...base, value: String(played), unit: 'played', caption: rec.decisive || rec.draws ? `Record ${recordLine(rec.wins, rec.losses, rec.draws)}` : '', summary: `${name}, ${played} played ${scope}` }
 number: scale, unit, input, g; byDate = valuesByDate(week) (the WEEK's entries)
+   fig(x) = measuredFigure(tracker, x) ?? withUnit(fmtReal(x, scale), unit)                 // 07; the old words for free text
+   bare(x) = measuredFigure(tracker, x, { bare: true }) ?? fmtReal(x, scale)
+   unitWord = isMeasured(tracker) ? figureUnit(tracker) : unit
    dayReal(key) = byDate[key] == null ? null : fromStored(Number(byDate[key]) || 0, scale)
    todayReal = thisWeek ? dayReal(todayKey) : null; auto = hasConnection; stepReal = Number(entry?.step) > 0 ? Number(step) : 1
  counter: target = paceFor(tracker); action = !auto && thisWeek && !archivedAt ? { kind: 'step', step: stepReal, label: `Add ${formatNum(stepReal)} to ${name}` } : null
@@ -4290,45 +5049,88 @@ number: scale, unit, input, g; byDate = valuesByDate(week) (the WEEK's entries)
                 label: `${name} ${scope}: ${vals.length ? vals.map(formatNum).join(', ') : 'nothing rated'}.${pending ? ' Not rated today.' : ''}` },
        summary: `${name}, ${mean != null ? `average ${formatNum(mean)} ${scope}` : `nothing rated ${scope}`}${pending ? ', not rated today' : ''}` }
  amount: values = cols.map(future ? null : dayReal); weekTotal = Σ
-   dayLabel(vals) = cols.map((c, i) => vals[i] != null ? `${LONG[c.short]} ${withUnit(fmtReal(vals[i], scale), unit)}` : null).filter(Boolean).join(', ') || 'nothing yet'
+   dayLabel(vals) = cols.map((c, i) => vals[i] != null ? `${LONG[c.short]} ${fig(vals[i])}` : null).filter(Boolean).join(', ') || 'nothing yet'
    reach && sum && targetValue != null:
      target; period = goalScopeOf(g)
-     !thisWeek && period !== 'week' → { kind: 'bars', value: fmtReal(weekTotal, scale), unit, chart: { values, ...ax, pending: false, format, label: `${name} ${scope}: ${dayLabel(values)}` },
-                                       summary: `${name}, ${withUnit(fmtReal(weekTotal, scale), unit)} ${scope}` }
+     !thisWeek && period !== 'week' → { kind: 'bars', value: bare(weekTotal), unit: unitWord, chart: { values, ...ax, pending: false, format: fig, label: `${name} ${scope}: ${dayLabel(values)}` },
+                                       summary: `${name}, ${fig(weekTotal)} ${scope}` }
      current = period === 'week' ? weekTotal : Number(deriveGoalStatus(...)?.current) || 0
      left = max(0, round(target - current)); when = period === 'week' ? scope : period ? scopeWords(period) : 'so far'
      togo = period === 'week' ? '' : period ? ` ${scopeWords(period)}` : ''
-     pendingBar = thisWeek && todayReal == null && left > 0 && (period === 'week' || period === 'day') ? left : false
-     → { kind: 'bars', value: fmtReal(current, scale), unit: withUnit(`of ${fmtShort(target, scale)}`, unit),
-         note: left > 0 ? `${withUnit(fmtReal(left, scale), unit)} to go${togo}` : `Goal reached${togo}`,
+     pendingBar = thisWeek && todayReal == null && left > 0 && (period === 'week' || period === 'day') ? left : false   // record numbers
+     leftText = measuredChange(tracker, current, target)?.text ?? withUnit(fmtReal(left, scale), unit)
+     → { kind: 'bars', value: bare(current), unit: `of ${measuredFigure(tracker, target, { trim: true }) ?? withUnit(fmtShort(target, scale), unit)}`,
+         note: left > 0 ? `${leftText} to go${togo}` : `Goal reached${togo}`,
          deskNote: period === 'week' ? '' : undefined,
-         chart: { values, ...ax, pending: pendingBar, format: x => withUnit(fmtReal(x, scale), unit),
-                  label: `${name} ${scope}: ${dayLabel(values)}${left > 0 ? `. ${withUnit(fmtReal(left, scale), unit)} to go${togo}` : ''}` },
-         summary: `${name}, ${fmtReal(current, scale)} of ${withUnit(fmtShort(target, scale), unit)} ${when}${left > 0 ? `, ${withUnit(fmtReal(left, scale), unit)} to go` : ''}` }
+         chart: { values, ...ax, pending: pendingBar, format: fig,
+                  label: `${name} ${scope}: ${dayLabel(values)}${left > 0 ? `. ${leftText} to go${togo}` : ''}` },
+         summary: `${name}, ${measuredOf(tracker, current, target) ?? `${fmtReal(current, scale)} of ${withUnit(fmtShort(target, scale), unit)}`} ${when}${left > 0 ? `, ${leftText} to go` : ''}` }
    agg = g?.aggregation || 'latest'
    (reach && (agg !== 'latest' || latestPerDay(g))) || limit:
      target = targetValue != null ? fromStored(...) : null
      perDay = reach ? goalScopeOf(g) === 'day' : (freq || 'daily') === 'daily'; mean = reach && agg === 'mean'
      current = !thisWeek ? weekTotal : perDay && !mean ? todayReal ?? 0 : Number(deriveGoalStatus(...)?.current) || 0
-     of = thisWeek && target != null ? withUnit(`of ${fmtShort(target, scale)}`, unit) : unit
+     against = thisWeek && target != null
+     of = against ? `of ${measuredFigure(tracker, target, { trim: true }) ?? withUnit(fmtShort(target, scale), unit)}` : unitWord
+     said = isMeasured(tracker) ? (against ? measuredOf(tracker, current, target) : fig(current))           // 07 figureHelpers
+          : `${fmtReal(current, scale)}${against ? ` of ${fmtShort(target, scale)}` : ''}${unit ? ` ${unit}` : ''}`
      period = limit ? { daily: 'day', weekly: 'week', monthly: 'month' }[freq || 'daily'] : goalScopeOf(g)
      note = !thisWeek ? '' : mean ? (period ? `average ${scopeWords(period)}` : 'average') : perDay ? 'today' : scopeWords(period)
-     → { kind: 'bars', value: fmtReal(current, scale), unit: of, note, chart: { values, ...ax, format, label: `${name} ${scope}: ${dayLabel(values)}` },
-         summary: `${name}, ${fmtReal(current, scale)}${thisWeek && target != null ? ` of ${fmtShort(target, scale)}` : ''}${unit ? ` ${unit}` : ''}${note ? ` ${note}` : ` ${scope}`}` }
+     → { kind: 'bars', value: bare(current), unit: of, note, chart: { values, ...ax, format: fig, label: `${name} ${scope}: ${dayLabel(values)}` },
+         summary: `${name}, ${said}${note ? ` ${note}` : ` ${scope}`}` }
    countsRecords → { kind: 'bars', value: thisWeek ? fmtReal(todayReal ?? 0) : fmtReal(weekTotal), unit: unitFor(tracker, thisWeek ? todayReal ?? 0 : weekTotal),
          note: thisWeek ? `Today. ${withUnit(fmtReal(weekTotal, scale), unitFor(tracker, weekTotal))} this week` : '',
          chart: { values, ...ax, label: `${name}, ${withUnit(fmtReal(weekTotal), unitFor(..., weekTotal))} ${scope}` }, summary: same as label }
    measurement: monthFrom = `${cols[6].key.slice(0, 7)}-01`
      readings = reals of entries dated monthFrom ... cols[6].key (array order)
      all = entries dated <= cols[6].key with a real; latest = all.at(-1) real; none → { ...base, note: 'Nothing logged yet', summary: `${name}, nothing logged yet` }
-     readings.length >= 2 → d = round(last - first); meta = d ? `${d > 0 ? '+' : '−'}${withUnit(fmtReal(abs(d), scale), unit)} this month` : 'No change this month'
-     → { kind: readings.length >= 2 ? 'trend' : 'text', value: fmtReal(latest, scale), unit, meta,
-         chart: readings.length >= 2 ? { values: readings, format, label: `${name} this month, from ${withUnit(fmtReal(first))} to ${withUnit(fmtReal(last))}` } : null,
-         summary: `${name}, ${withUnit(fmtReal(latest, scale), unit)}${meta ? `, ${meta}` : ''}` }
+     readings.length >= 2 → ch = measuredChange(tracker, first, last)
+         ch → meta = ch.zero ? 'No change this month' : `${ch.sign}${ch.text} this month`
+         else d = round(last - first); meta = d ? `${d > 0 ? '+' : '−'}${withUnit(fmtReal(abs(d), scale), unit)} this month` : 'No change this month'
+     → { kind: readings.length >= 2 ? 'trend' : 'text', value: bare(latest), unit: unitWord, meta,
+         chart: readings.length >= 2 ? { values: readings, format: fig, label: `${name} this month, from ${fig(first)} to ${fig(last)}` } : null,
+         summary: `${name}, ${fig(latest)}${meta ? `, ${meta}` : ''}` }
 ```
 
+The counter, toggle and rating branches are unchanged (they never
+measure). A measured tile's `values`, `pending` and goal geometry stay
+record numbers (metres, grams); only the words and the `format` it hands
+the chart convert, so the chart draws the same on either system.
+
+`workoutTile(tracker, entries, { name, now, weekOffset, ctx, scope, base, win })` (private; exact):
+
+```
+sport = sportOf(tracker); w = workoutWeek(tracker, entries || [], { now, weekOffset, ctx })
+meta = w.streak ? `${w.streak.done} of ${countWords(w.streak.of, sport)} ${scope}` : `${w.countText} ${scope}`
+last = lastSession(entries dated <= win.cols[6].key)                           // 04; never a row after the shown week
+!last.rows.length → { ...base, meta, note: `No ${sport.plural} yet`, summary: `${name}, no ${sport.plural} yet` }
+value = ''; unit = ''; said = meta
+w.streak               → compact = { value: String(done), unit: `of ${countWords(of, sport)} ${scope}` }
+!w.held && w.goal      → value = goal.current; unit = `of ${goal.target}`; said = `${goal.current} of ${goal.target} ${scope}, ${w.countText}`
+                         compact = { value, unit: `${unit} ${scope}` }
+!w.held && w.distance  → value = distance.value; unit = distance.unit; said = `${distance.text} ${scope}, ${w.countText}`
+                         compact = { value, unit: `${unit} ${scope}` }
+else                   → compact = { value: String(w.count), unit: `${w.count === 1 ? sport.noun : sport.plural} ${scope}` }
+rows = last.rows.slice(0, 3).map(e => workoutRowFigure(tracker, e) || `A ${sport.noun}`)        // 09 rowFigure
+day = dayWord(last.date, now); newest = last.rows.at(-1)
+route = routesOf(tracker) ? routeOf(newest) : null                                               // 09, 08
+→ { ...base, kind: 'session', value, unit, meta, compact: { ...compact, caption: `Last ${sport.noun} ${day}` },
+    chart: { when: capWord(day), rows,
+             ...(route ? { route: { polyline: route.polyline,
+                                    label: routeLabel(tracker, { day: routeDayWords(last.date, now), distance: workoutRowReading(tracker, newest)?.distanceText || '' }) } } : {}) },
+    summary: `${name}, ${said}. Last ${sport.noun} ${day}: ${rows.join(', ')}` }
+```
+
+The tile draws only the NEWEST row's route (`last.rows.at(-1)`, the
+session's last row), and only with the routes setting on; a chart without
+one has no `route` key, and the tile is otherwise identical to the
+routes-off tile. `chart.route` carries no `private` flag (the board is
+the owner's).
+
 `format` closures in `chart` are functions; Swift: a `ChartFormat` enum
-(`.duration(fromMinutes)`, `.real(scale:, unit:)`) the renderer applies,
+(`.duration(fromMinutes)`, `.real(scale:, unit:)`, and since `ddecb23`
+`.measured(Measure)`, the 07 measure whose `measuredFigure` prints a
+record number in the viewer's unit) the renderer applies,
 never a stored closure in a `Sendable` struct (or store `@Sendable` closures;
 prefer the enum). `'…'` is U+2026. Vectors (fixture) in section 5.9.
 
@@ -4336,6 +5138,7 @@ prefer the enum). `'…'` is U+2026. Vectors (fixture) in section 5.9.
 
 ```
 base = rowFigure(...); bits = [base]; hasConnection → 'automatic'
+   (workoutRowWords is null only for a non-workout; a held workout's '' is dropped by filter(Boolean))
 vis = visibilityOf(tracker); off-profile → 'off your profile'; space → 'private space'
 archivedAt → `Archived ${shortDate(String(archivedAt).slice(0, 10)) || ''}`.trim()
 → bits.filter(Boolean).join(' · ')
@@ -4344,6 +5147,7 @@ rowFigure:
  time → running && running.trackerUri === uri → `Running · ${fmtDur(max(0, liveSeconds))}`
         today secs → `${fmtDur} today`; week secs → `${fmtDur} this week`; else 'Nothing this week'
  list → last date (max) → `Last ${w.one} ${dayWord(last, now)}` else w.none minus '.'
+ workout (before dataset) → workoutRowWords(tracker, entries, { now, ctx })        // trackerPage, 2.5.9
  dataset → weekly streak → `${sessions} of ${plural(times, 'session', 'sessions')} this week`; else `${plural(sessions, ...)} this week`
  game → `${week.length} played this week${week.length ? ` · ${wins} won` : ''}`
  number: byDate = valuesByDate(ALL entries); todayReal
@@ -4352,19 +5156,51 @@ rowFigure:
            done → 'Done today'; kept = week entries > 0 → kept ? `${kept} of ${cols <= today count} days this week` : 'Not done yet'
   rating → todayReal == null → 'Not rated yet'; word = labels[round(todayReal) - min] → `${word ? `${word} · ` : ''}${fmtShort(todayReal, scale)} today`
   reach with targetValue != null → target; period = goalScopeOf; agg; of = `of ${withUnit(fmtShort(target), unit)}`
-     latest && day → `${fmtReal(todayReal ?? 0)} ${of} today`
+     against(cur) = measuredOf(tracker, cur, target) ?? `${fmtReal(cur, scale)} ${of}`          // 07: "14.10 of 20 km"
+     latest && day → `${against(todayReal ?? 0)} today`
      latest && no dated real entry → 'Nothing logged yet'
      current = Number(deriveGoalStatus(...)?.current) || 0
      tail = mean ? ` on average${period ? ` ${scopeWords(period)}` : ''}` : sum && period ? ` ${scopeWords(period)}` : ''
-     → `${fmtReal(current)} ${of}${tail}`
+     → `${against(current)}${tail}`
   countsRecords → `${withUnit(fmtReal(todayReal ?? 0), unitFor(tracker, todayReal ?? 0))} today`
   else: last dated real entry (array order); none → 'Nothing logged yet'
-     when = dayWord(last.date, now); fig = withUnit(fmtReal(real), unit)
+     when = dayWord(last.date, now); fig = measuredFigure(tracker, real) ?? withUnit(fmtReal(real), unit)
      when today|yesterday → `${fig} ${when}`; else `${fig} on ${when}`
 ```
 
 Note the archived check comes AFTER the bits are built and replaces the
 whole line. Vectors in section 5.9.
+
+#### 2.13.3 `metricLines(tracker, entries = [], { now, running = null, liveSeconds = 0, max = 3, wait = null } = {})` (new; exact)
+
+A tracker's metrics as read-only lines under its Trackers row (D-26):
+
+```
+entries == null || tracker?.value?.archivedAt → null                     // nothing before the entries load; none when archived
+list = metricsOf(tracker); !list.length → null; noWorkoutsYet(tracker, entries) → null
+mine = !!running && running.trackerUri === tracker?.uri
+live = mine ? { seconds: liveSeconds, category: running.category ?? null } : null
+derived = deriveMetrics(tracker, entries, { now, live })
+spec = figureSpec(tracker, entries, { now, where: 'row', running, liveSeconds })     // no ctx
+for (metric, i): d = derived[i]; !d || d.broken || repeatsFigure(spec, metric) → skip; wait && wait(metric) → skip
+   key = d.key unseen ? d.key : `${d.key || 'metric'}-${i}`
+   none = metricNothingWords(d.label, d.period)
+   push { key, label: d.label, text: d.text || none[0].toLowerCase() + none.slice(1), target: d.targetWords || '' }
+!lines.length → null
+shown = max(0, floor(Number(max) || 0)); n = lines.length - shown
+→ { lines: lines.slice(0, shown), more: n > 0 ? `and ${n} more` : '' }
+```
+
+A line never repeats the row's own figure (fact 30); a waiting line is
+left out (never a placeholder); a running clock of this tracker counts
+toward its time metrics. `07 trackerMetrics.metricsOf` reads at most 8,
+so nine stored metrics show three lines and `'and 5 more'`. An empty
+window reads `'nothing today'` (lower-cased). Swift:
+`BoardTiles.metricLines(_ t: TrackerRef, _ entries: [EntryRef]?, now:
+Date, running: RunningClock?, liveSeconds: Int, max: Int = 3, wait:
+((MetricDef) -> Bool)?, viewer: UnitsViewer) -> MetricLines?` with
+`MetricLines { lines: [MetricLine], more: String }` and `MetricLine {
+key, label, text, target }`.
 
 ### 2.14 `charts.js`
 
@@ -7246,8 +8082,8 @@ which must keep their source key order (open question 8).
 public struct ExportFile: Sendable { public var name: String; public var mime: String; public var data: Data }
 public struct AccountPartsHold: Sendable, Hashable { public var hold: PartsHold; public var names: [String] }   // 08 PartsHold
 public enum ExportData {
-    public static func trackerCsv(_ t: TrackerRef, _ entries: [EntryRef], ctx: ExportContext? = nil) -> String
-    public static func trackerCsvFile(_ t: TrackerRef, _ entries: [EntryRef], ctx: ExportContext? = nil) -> ExportFile   // "<slug>.csv", text/csv;charset=utf-8
+    public static func trackerCsv(_ t: TrackerRef, _ entries: [EntryRef], ctx: ExportContext? = nil, viewer: UnitsViewer) -> String   // viewer since ddecb23 (a measured column in the exporter's units)
+    public static func trackerCsvFile(_ t: TrackerRef, _ entries: [EntryRef], ctx: ExportContext? = nil, viewer: UnitsViewer) -> ExportFile   // "<slug>.csv", text/csv;charset=utf-8
     public static func trackerJsonDocument(_ t: TrackerRef, _ entries: [EntryRef], now: Date = Date()) -> JSONObject     // ddecb23: the public entries, the parts apart
     public static func trackerJsonFile(_ t: TrackerRef, _ entries: [EntryRef], now: Date = Date()) -> ExportFile          // "<slug>.json" of trackerJsonDocument
     public static func exportDocument(_ state: StoreSnapshot, now: Date = Date()) -> JSONObject                          // key order of section 2.23 (entryParts, folderParts since ddecb23)
@@ -7256,6 +8092,25 @@ public enum ExportData {
     public static func exportAllFile(_ state: StoreSnapshot, now: Date = Date()) -> ExportFile                           // "tracker-data.json"
 }
 ```
+
+```swift
+// Util/FirstRun/FirstRun.swift (ddecb23 addition; the rest of the file as before)
+public struct AreaWrite: Sendable, Hashable {     // areaWrites' row, keys in JS order
+    public var templateId: String
+    public var name: String
+    public var members: [String]                  // tracker AT-URIs, at least two
+    public var into: FolderRef?                   // the area of the same name a replay extends; nil = a new one
+}
+extension FirstRun {
+    /// `areas` is 08 `areas.firstRunAreas`' list; `uris` maps an idea id to its created tracker URI.
+    public static func areaWrites(_ areas: [FirstRunArea]?, uris: [String: String], folders: [FolderRef] = [],
+                                  partSpace: String? = nil) -> [AreaWrite]
+}
+```
+
+`FirstRunArea` (`{ templateId, name, ideaIds }`, the rows of 08
+`areas.firstRunAreas`) is a name this file assumes; if 08 names that row,
+the reconcile pass uses 08's name.
 
 `exportDocument` must serialize with the JS key order (section 2.23 and
 vector 5.11; the top level gained `entryParts` and `folderParts` at
@@ -10475,7 +11330,7 @@ scope go in the same table.
 | 2.31 | The Units row; the XP rows say Areas and Groups you named; Your data's words. | `src/utils/youSettings.js` |
 | 2.33 | 77 presets (six workout templates and `cycling-maintenance`); the measuring presets; `presetPickedUnit`, `presetBaseStored`; `SEARCH_PRESETS` (70); `buildPresetFields(p, { system })`; 2.33.4 regenerated. | `src/constants/onboardingPresets.js` |
 | 2.34 | Measured, private-column and workout guidance; `privateColumns`; the template's new interpolations. | `src/utils/agentInstructions.js` |
-| 3.1, 3.3, 3.4 | Signatures take `system: UnitSystem` or `viewer: UnitsViewer` (C-new-05-1); 05's tracker-level choice is `TrackerVisibilityWords` (C-new-05-2); new types `DraftMeasureState`, `AreaSpaceKind`, `DraftSpace`, `ColumnChoice`, `RouteOption`, `RouteChoice`, `WorkoutColumnChoice`; `RemovedParts.metrics`; `KindID.workout`; `Locks.entryMode`, `Locks.dimension`; `DraftConfig` and `TrackerDraft` gain their Phase 8 keys; the 01, 07 and 08 type names are used as those specs give them. | the files above |
+| 3.1, 3.3, 3.4 | Signatures take `system: UnitSystem` or `viewer: UnitsViewer` (C-new-05-1); 05's tracker-level choice is `TrackerVisibilityWords` (C-new-05-2); new types `DraftMeasureState`, `AreaSpaceKind`, `DraftSpace`, `ColumnChoice`, `RouteOption`, `RouteChoice`, `WorkoutColumnChoice`, `AccountPartsHold`, `AreaWrite`; `RemovedParts.metrics`; `ExportData.trackerCsv` takes `viewer:`; `KindID.workout`; `Locks.entryMode`, `Locks.dimension`; `DraftConfig` and `TrackerDraft` gain their Phase 8 keys; the 01, 07 and 08 type names are used as those specs give them. | the files above |
 | 4.1, 4.2 | Import edges onto 07, 08, 09 and 01's `SPACE_COPY`; the port order holds these modules until 07, 08 and 09 land. | the imports at `ddecb23` |
 | 5.2, 5.3, 5.4, 5.6, 5.11, 5.13, 5.14, 5.16, 5.17 | New and recomputed vectors (below); bench counts 1382 (check-tracker-form), 501 (check-welcome), 62 (check-you). | the benches, and scratch scripts over the modules |
 
@@ -10506,8 +11361,9 @@ space's words in 2.3.26 and 2.3.27.
 not re-specified here. 09 had no spec when this was written, so this file
 calls its JS names (`workout.SPORTS`, `workout.WORKOUT_FIELDS`,
 `workout.defaultMetrics`) and gives no Swift names for them.
-`TrackerDraft.metrics` stays `[JSONObject]` until 07 names its draft row.
-The byte parity of the export JSON's pretty-print with Swift's encoder is
+`TrackerDraft.metrics` stays `[JSONObject]` until 07 names its draft row,
+and `FirstRunArea` (the rows of 08 `areas.firstRunAreas`) is a name this
+file assumes. The byte parity of the export JSON's pretty-print with Swift's encoder is
 the rule it was, not re-tested.
 
 ### For 00 and the README
@@ -10516,9 +11372,9 @@ the rule it was, not re-tested.
   `Util/Forms/TrackerForm.swift` (`DraftMeasureState`, `AreaSpaceKind`,
   `DraftSpace`, `ColumnChoice`, `RouteOption`, `RouteChoice`,
   `WorkoutColumnChoice`; owner 05; suite `TrackerFormTests`),
-  `Util/Export/ExportData.swift` (`AccountPartsHold`; 05;
-  `ExportDataTests`), `Util/FirstRun/FirstRun.swift` (`AreaWrite`; 05;
-  `FirstRunTests`). `Resources/onboarding-presets.json` grows to 77
+  `Util/Export/ExportData.swift` (`AccountPartsHold`; `trackerCsv` takes
+  `viewer:`; 05; `ExportDataTests`), `Util/FirstRun/FirstRun.swift`
+  (`AreaWrite`, `areaWrites`; 05; `FirstRunTests`). `Resources/onboarding-presets.json` grows to 77
   presets with `searchOrder` and a `presetFields` table per system.
 - **Renames (00 §5):** 05's tracker-level `VisibilityChoice` becomes
   `TrackerVisibilityWords`; 08 keeps `VisibilityChoice` for a column's

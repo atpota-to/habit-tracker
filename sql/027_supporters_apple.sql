@@ -11,21 +11,27 @@
 --      subscription (its originalTransactionId) or a hand-entered Patreon
 --      row. did is NULL for an App Store purchase nobody has claimed yet.
 --   2. trackerapp_supporters (PUBLIC VIEW, replaces the 016 table of that
---      name) — did, status ('active' | 'inactive'). The web reads it as
---      before (select=did&status=eq.active&did=in.(…)); it shows nothing
---      else: no provider, tier, customer or transaction id. The 016 table
---      let anon read stripe_customer and stripe_subscription; this closes it.
+--      name) — did, status: one row per DID that supports the app NOW,
+--      status always 'active'. The web reads it as before
+--      (select=did&status=eq.active&did=in.(…)); it shows nothing else: no
+--      provider, tier, customer or transaction id, and no DID whose support
+--      has ended, was refunded, or was only ever a Sandbox (TestFlight, App
+--      Review) purchase: those are absent, not 'inactive'. The 016 table let
+--      anon read stripe_customer and stripe_subscription, and every lapsed
+--      supporter; this closes both.
 --   3. trackerapp_appstore_accounts (PRIVATE) — the app account token the
 --      backend issued to each DID (Apple returns it in every transaction).
 --   4. trackerapp_appstore_notifications (PRIVATE) — App Store Server
 --      Notifications already handled, by notificationUUID (idempotency).
 --   5. trackerapp_apply_entitlement(...) — the one write path: an upsert
 --      that applies an event only when it is at least as new as the stored
---      one (signed_at), so retried and out-of-order events can't move a row
---      backwards. Service role only.
+--      one (signed_at, never more than 5 minutes ahead of the database's
+--      clock), so retried, out-of-order and future-dated events can't move
+--      a row backwards or hold it. Service role only.
 --
--- PARITY: the view's active rule is backend/lib/supporters.js#isActiveNow,
--- and the function's ON CONFLICT rule is backend/lib/supporters.js#
+-- PARITY: a DID is in the view exactly when one of its rows passes
+-- backend/lib/supporters.js#isActiveNow (absent = not a supporter now), and
+-- the function's ON CONFLICT rule is backend/lib/supporters.js#
 -- mergeEntitlement (backend/scripts/check-appstore.mjs holds the vectors).
 -- Change them together.
 --
@@ -128,18 +134,22 @@ END $$;
 -- Not security_invoker: the client roles have no privilege on the
 -- entitlements, so the view reads them as its owner and shows two columns.
 -- (Supabase's linter calls this a "security definer view"; that is the point.)
+-- Only the DIDs that support the app now: anyone else is absent, so the view
+-- never says who stopped, was refunded or only bought in Sandbox. `status`
+-- stays (always 'active') so the web's status=eq.active query is unchanged.
 CREATE OR REPLACE VIEW trackerapp.trackerapp_supporters AS
 SELECT
   e.did,
-  CASE WHEN bool_or(
-    e.counts AND (
-      (e.state = 'active' AND (e.expires_at IS NULL OR e.expires_at + INTERVAL '1 day' > NOW()))
-      OR (e.state = 'grace' AND COALESCE(e.grace_expires_at, e.expires_at + INTERVAL '1 day') > NOW())
-    )
-  ) THEN 'active' ELSE 'inactive' END AS status
+  'active'::text AS status
 FROM trackerapp.trackerapp_supporter_entitlements e
 WHERE e.did IS NOT NULL
-GROUP BY e.did;
+GROUP BY e.did
+HAVING bool_or(
+  e.counts AND (
+    (e.state = 'active' AND (e.expires_at IS NULL OR e.expires_at + INTERVAL '1 day' > NOW()))
+    OR (e.state = 'grace' AND COALESCE(e.grace_expires_at, e.expires_at + INTERVAL '1 day') > NOW())
+  )
+);
 
 -- Read only, whatever the schema's default privileges granted.
 REVOKE ALL ON trackerapp.trackerapp_supporters FROM anon, authenticated;
@@ -167,7 +177,11 @@ CREATE TABLE IF NOT EXISTS trackerapp.trackerapp_appstore_notifications (
 -- ── 6. The write path ──────────────────────────────────────────────────────
 -- Returns the stored row, or no row when the event is older than the stored
 -- one. did, tier, product_id, environment and customer_ref fill in or
--- change, never clear. JS twin: backend/lib/supporters.js#mergeEntitlement.
+-- change, never clear. An event's signed_at counts as at most NOW() + 5
+-- minutes (Apple's clock may run a little ahead; nothing real is dated
+-- later), so one dated in the future can't refuse every real event after
+-- it. (LEAST alone would turn a NULL into that bound: Postgres's LEAST skips
+-- NULLs.) JS twin: backend/lib/supporters.js#mergeEntitlement.
 CREATE OR REPLACE FUNCTION trackerapp.trackerapp_apply_entitlement(
   p_provider TEXT, p_external_id TEXT, p_did TEXT, p_state TEXT, p_tier TEXT,
   p_product_id TEXT, p_environment TEXT, p_counts BOOLEAN, p_expires_at TIMESTAMPTZ,
@@ -181,7 +195,8 @@ AS $$
      expires_at, grace_expires_at, will_renew, customer_ref, signed_at)
   VALUES
     (p_provider, p_external_id, p_did, p_state, p_tier, p_product_id, p_environment, COALESCE(p_counts, TRUE),
-     p_expires_at, p_grace_expires_at, p_will_renew, p_customer_ref, p_signed_at)
+     p_expires_at, p_grace_expires_at, p_will_renew, p_customer_ref,
+     CASE WHEN p_signed_at IS NULL THEN NULL ELSE LEAST(p_signed_at, NOW() + INTERVAL '5 minutes') END)
   ON CONFLICT (provider, external_id) DO UPDATE SET
     did              = COALESCE(EXCLUDED.did, e.did),
     state            = EXCLUDED.state,

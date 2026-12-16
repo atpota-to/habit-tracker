@@ -4,13 +4,13 @@ Scope: everything under `src/state/`:
 
 | JS file | Lines | What it is |
 |---|---|---|
-| `src/state/trackerStore.js` | 6129 | The optimistic, offline-first store: all records of the signed-in account, every mutation, load/flush lifecycle, connected-tracker sync, auto-share, the running clock, singletons, check-ins and occurrences, and the private parts of form rows and areas (P8.3, P8.4: §1.20, §2.26) |
+| `src/state/trackerStore.js` | 6129 | The optimistic, offline-first store: all records of the signed-in account, every mutation, load/flush lifecycle, connected-tracker sync, auto-share, the running clock, singletons, check-ins and occurrences, the private parts of form rows and areas (P8.3, P8.4: §1.20, §2.26), the area writers (§1.21, §2.28), imported workouts (§1.22, §2.29) and the units viewer (§2.27) |
 | `src/state/outbox.js` | 111 | Durable write queue (IndexedDB `tracker-outbox-v2`), keyed `did::collection::rkey` (+ space); stores whole ops, so the store's `since` and `versions` stamps ride in it |
 | `src/state/syncStore.js` | 55 | `{ online, pending, syncing, waited }` for the sync words; owns the online flag, signed in or out |
 | `src/state/spaceStore.js` | 390 | atproto Spaces capability + membership (one-directional, trackerStore imports it) |
 | `src/state/checkinDevice.js` | 338 | Device-local check-in settings (times, window, remind), Later, Let go, keyboard-shortcut flag |
 | `src/state/shareStore.js` | 63 | Device-local auto-share bookkeeping (cadence counters, first-post flag, milestone latches) |
-| `src/state/toastStore.js` | 83 | Toast queue; per-toast timers that hold while focused or pointed at; a toast with an action lives at least 8 s |
+| `src/state/toastStore.js` | 101 | Toast queue; per-toast timers that hold while focused or pointed at; a toast with an action lives at least 8 s; a dismissed toast is `leaving` for 160 ms (it fades out) before it is removed |
 | `src/state/celebrationStore.js` | 93 | One pending celebration + nested holds + retraction |
 | `src/state/loadErrorStore.js` | 41 | Counts the screens drawing their own failed-load card. Owned by 11 (`LoadErrorCenter`); this spec says only where the store meets it (§1.2) |
 | `src/state/notificationStore.js` | 83 | AppView notifications + last-seen read state |
@@ -114,6 +114,13 @@ restated here where the store's behaviour depends on their exact output.
     until a whole read. The split rules are 08's (`fieldPrivacy.splitRow`,
     `fieldPrivacy.resplitRow`, `fieldPrivacy.joinEntryParts`,
     `areas.splitMembers`); the store only routes.
+12. **Units, areas, imports** (P8.1, P8.4, P8.6): `set()` points the units
+    viewer at `preferences.units` and the DID before any listener runs
+    (Swift: the computed `unitsViewer`, §2.27); every write of an area's
+    members goes through one split, the folder and its part queued
+    together (`setAreaMembers`, §2.28); an import of workouts from files is
+    one state change, one snapshot and one batch, never a post, a haptic
+    or a toast per row (§2.29).
 
 ---
 
@@ -173,8 +180,10 @@ restated here where the store's behaviour depends on their exact output.
 | `_outboxLock` | `Promise.resolve()` | The one outbox lock per tab (`underOutboxLock`, §2.26) |
 | `_deletedRows` | `Map<"trackerUri::rkey", row>`, at most `DELETED_ROWS_MAX = 50` (oldest out first) | Form rows deleted this session as the store held them (joined), so an Undo puts back exactly what was stored, its part too |
 | `_partsState` | frozen `{ read: false, reachable: true }` | `getPartsState()`'s cached object (same object until a field changes) |
-| `_areaPartsState` | frozen `{ partSpace: null, read: false, reachable: true, privateRead: false }` | `getAreaPartsState()`'s cached object (areas: part 2 of this update, 08 `areas`) |
+| `_areaPartsState` | frozen `{ partSpace: null, read: false, reachable: true, privateRead: false }` | `getAreaPartsState()`'s cached object (§1.21) |
 | `_unsavedToast` | `{ id: null, words: '' }` | The unsaved-private toast on screen, said once while it shows (`sayUnsavedPrivate`) |
+| `unitsViewerSig` | `null` | `` `${preferences.value.units \|\| ''}\|${did \|\| ''}` `` as last handed to 07 `units.setUnitsViewer` (`syncUnitsViewer`, §2.27); never reset |
+| `_heldRkeys` | `{ source: null, map: new Map() }` | `heldEntryRkeys()`'s cache, keyed on the `entriesByTracker` object it was built from (§1.22) |
 
 Constants (verbatim):
 
@@ -200,6 +209,13 @@ const PARENT_COLLECTIONS = new Set([C_.entry, C_.folder])
 const SENT_MARKED = PARENT_COLLECTIONS
 const AT_URI_RE = /^at:\/\/([^/]+)\/([^/]+)\/([^/]+)$/
 const DELETED_ROWS_MAX = 50
+// P8.6: what an import rkey is (a TID: 13 base32-sortable chars, the top bit clear)
+const TID_RE = /^[234567abcdefghij][234567abcdefghijklmnopqrstuvwxyz]{12}$/
+// P8.4: an area's name and description held to the folder lexicon
+const AREA_NAME_MAX = 100 // graphemes
+const AREA_NAME_BYTES = 200
+const AREA_DESCRIPTION_MAX = 1000 // graphemes
+const AREA_DESCRIPTION_BYTES = 2000
 ```
 
 `PRIVATE_LEAK_WORDS` is the drain's leak toast (§2.4) and, since P8.3,
@@ -335,8 +351,10 @@ or, for an area, `folderPartUri(space, folderUri)`.
 
 | JS | Signature | Behaviour |
 |---|---|---|
-| `initTrackers` | `(agent, did, handle)` | No-op without agent/did. If `loadedFor` is another DID → `resetTrackers()`. Sets agent/did/handle (handle only if truthy). If `loadedFor === did` → return. `loadedFor = did`; `initCheckinDevice(did)`. Snapshot: if `cached && cached.trackers` (an empty array is truthy) → `known` = cached `known` filtered to the five singleton slice names; set `status: 'ready'`, every cached slice (missing arrays → `[]`, missing singletons/clock → `null`), `timerConflicts = findSessionConflicts(cached.entriesByTracker or {})`, `loadedAt: null, settledAt: null, error: null`; `entryParts` and `folderParts` from the snapshot when arrays (else `[]`), `partsAt: null` and `folderPartsAt: null` always (the joined rows paint as saved; the parts wait for this session's own read). No snapshot → `set({ ...INITIAL_STATE, status: 'loading' })`. Attach connectivity listeners once. `outbox.countOps(did).then(n => setSync({ pending: n, online: isOnline() }))`. `resync()` (not awaited) |
-| `resetTrackers` | `({ forgetSnapshot = false } = {})` | If `forgetSnapshot && did`: remove the snapshot, `forgetCheckinDeviceAccount(did)`. `sessionGen++`; clear agent/did/handle/loadedFor/stopping; clear flush timer + `_flushP`; clear `_counterState`, `_syncing`, `journal`, `activeLoads`; `_lastSpaceKey=null`; `_lastResyncAt=0`; `known=new Set()`; `_occSeen.clear()`; `_confirming.clear()`; `_spaceTrackerReads=new Map()`; `_spaceFailStreak=new Map()`; `_refused.clear()`; `_claimed.clear()`; `_deletedTrackers.clear()`; then the parts' bookkeeping `_deletedRows`, `_partsSwept`, `_folderPartsSwept`, `_areasDeletedHere`, `_partsDecidedAway`, `_partsDropped`, `_sent`, `_tried`, `_queuedHere`, `_ambiguous`, `_landed`, `_refusedSince` (all cleared; `_lastSince`, `_outboxLock` and `_unsavedToast` are NOT reset); `_dropped = { id: 0, count: 0, uris: [] }`; `retries = 0`; `initCheckinDevice(null)`; `set({...INITIAL_STATE})` (so `retrying: false`, `refused: []`); `setSync({pending:0, syncing:false})`. The outbox is KEPT (keyed by DID; drains next sign-in) |
+| `set` | private `(patch)` | `state = { ...state, ...patch }`; `syncUnitsViewer()`; then every listener. The units viewer is current BEFORE any screen re-renders (§2.27) |
+| `syncUnitsViewer` | private `()` | P8.1. `pref = state.preferences?.value?.units`; `` sig = `${pref \|\| ''}\|${did \|\| ''}` ``; same as `unitsViewerSig` → nothing; else remember it and `setUnitsViewer({ system: systemFromPreference(pref), did: did \|\| null })` (07 `units`) |
+| `initTrackers` | `(agent, did, handle)` | No-op without agent/did. If `loadedFor` is another DID → `resetTrackers()`. Sets agent/did, then `syncUnitsViewer()`, then the handle (only if truthy). If `loadedFor === did` → return. `loadedFor = did`; `initCheckinDevice(did)`. Snapshot: if `cached && cached.trackers` (an empty array is truthy) → `known` = cached `known` filtered to the five singleton slice names; set `status: 'ready'`, every cached slice (missing arrays → `[]`, missing singletons/clock → `null`), `timerConflicts = findSessionConflicts(cached.entriesByTracker or {})`, `loadedAt: null, settledAt: null, error: null`; `entryParts` and `folderParts` from the snapshot when arrays (else `[]`), `partsAt: null` and `folderPartsAt: null` always (the joined rows paint as saved; the parts wait for this session's own read). No snapshot → `set({ ...INITIAL_STATE, status: 'loading' })`. Attach connectivity listeners once. `outbox.countOps(did).then(n => setSync({ pending: n, online: isOnline() }))`. `resync()` (not awaited) |
+| `resetTrackers` | `({ forgetSnapshot = false } = {})` | If `forgetSnapshot && did`: remove the snapshot, `forgetCheckinDeviceAccount(did)`. `sessionGen++`; clear agent and did, `syncUnitsViewer()` (the viewer's DID null), then clear handle/loadedFor/stopping; clear flush timer + `_flushP`; clear `_counterState`, `_syncing`, `journal`, `activeLoads`; `_lastSpaceKey=null`; `_lastResyncAt=0`; `known=new Set()`; `_occSeen.clear()`; `_confirming.clear()`; `_spaceTrackerReads=new Map()`; `_spaceFailStreak=new Map()`; `_refused.clear()`; `_claimed.clear()`; `_deletedTrackers.clear()`; then the parts' bookkeeping `_deletedRows`, `_partsSwept`, `_folderPartsSwept`, `_areasDeletedHere`, `_partsDecidedAway`, `_partsDropped`, `_sent`, `_tried`, `_queuedHere`, `_ambiguous`, `_landed`, `_refusedSince` (all cleared; `_lastSince`, `_outboxLock` and `_unsavedToast` are NOT reset); `_dropped = { id: 0, count: 0, uris: [] }`; `retries = 0`; `initCheckinDevice(null)`; `set({...INITIAL_STATE})` (so `retrying: false`, `refused: []`); `setSync({pending:0, syncing:false})`. The outbox is KEPT (keyed by DID; drains next sign-in) |
 | `attachConnectivityListeners` | private | `online` → `if (agent && did) resync()`. Nothing else: the online flag itself is `syncStore.js`'s, whose own `online`/`offline` listeners attach at module load (signed in or out) and run first, so the flag is already true when the resync starts (§1.17) |
 | `resync` | `async ()` (private; exported as `refresh`) | `_lastResyncAt = Date.now(); await flush(); await load()` |
 | `startForegroundResync` | `({ minIntervalMs = 30000 } = {}) → stop()` | On `visibilitychange` to visible (or `pageshow` with `persisted`): if agent && did && online && `Date.now() - _lastResyncAt >= minIntervalMs` → `resync()` |
@@ -428,6 +446,7 @@ records `…/{skey}/{authorDid}/{collection}/{rkey}`; `isSpaceUri(u)` is
 | `setAutoShareEnabled` | `(enabled)` | `savePreferences({ autoShareEnabled: !!enabled })` |
 | `isAutoShareEnabled` | `()` | `preferences.value.autoShareEnabled !== false` |
 | `setHaptics` | `(enabled)` | `savePreferences({ haptics: !!enabled })` |
+| `setUnits` | `(system) → Promise` | P8.1, D-24. `system` not in 07 `SYSTEMS` (`'metric'`, `'imperial'`) → `Promise.resolve()`, nothing written; else `savePreferences({ units: system })`, whose `set()` re-points the units viewer (§2.27) |
 | `previewTrackerShare` | `(tracker, { share, visibility } = {})` | `content = logShareContent(tracker, { share })`; payload `{ kind:'log', subject: tracker?.uri, trackerUri: tracker?.uri, message, embed, link, ogImageUrl }`; `if (visibility === 'public' \|\| visibility === 'unlisted') payload.visibility = visibility`; `openBskyCompose(payload)`. No cadence/first-run bookkeeping |
 
 ### 1.8 Entry actions (one row per export)
@@ -445,10 +464,10 @@ columns below list what follows it.
 
 | Export | Signature | Guards | Optimistic set | Outbox | After |
 |---|---|---|---|---|---|
-| `logNumber` | `async (tracker, value, opts = { op?, date?, note? }) → {ok}` | `!usesDayRkey` → `{ok:false}` silently; `refuseArchived`; connected → toast "It logs itself…"; then (after computing the `op: 'add'` sum) `checkGuardrail` on the final value → toast its message, `{ok:false}`, nothing written | upsert by date (`upsertEntryByDate`) of `{rkey, value: record}` | put `entry/<deterministicEntryRkey(uri,date)>` | `maybeAutoShare(tracker, {isNew: no prior entry that date, note, valueScaled: next, prevMaxScaled: allTimeMaxScaled(priorList)})` |
+| `logNumber` | `async (tracker, value, opts = { op?, date?, note? }) → {ok}` | `!usesDayRkey` → `{ok:false}` silently; `refuseArchived`; connected → toast "It logs itself…"; then (after computing the `op: 'add'` sum) `checkGuardrail` on the final value (the passed tracker as its fifth argument since P8.1, §2.9) → toast its message, `{ok:false}`, nothing written | upsert by date (`upsertEntryByDate`) of `{rkey, value: record}` | put `entry/<deterministicEntryRkey(uri,date)>` | `maybeAutoShare(tracker, {isNew: no prior entry that date, note, valueScaled: next, prevMaxScaled: allTimeMaxScaled(priorList)})` |
 | `applyPreset` | `(tracker, preset, note) → Promise` | `!preset \|\| preset.value == null` → resolved | via `logNumber(tracker, preset.value, { op: preset.op === 'add' ? 'add' : 'set', note: trimmed note if non-blank else preset.note })` | | |
 | `clearDay` | `async (tracker, date?)` | `!usesDayRkey` → return; connected → return (silent) | remove the date's entry; `_counterState.delete(uri::d)` | delete `entry/<dayRkey>` (space = `spaceOf(tracker)`) | |
-| `editDay` | `async (tracker, date, value, opts = { note? }) → {ok}` | `!usesDayRkey` → `{ok:false}`; connected → toast + `{ok:false}`; guardrail. NO archived check | upsert | put day rkey | no auto-share |
+| `editDay` | `async (tracker, date, value, opts = { note? }) → {ok}` | `!usesDayRkey` → `{ok:false}`; connected → toast + `{ok:false}`; guardrail (with the tracker, as `logNumber`'s). NO archived check | upsert | put day rkey | no auto-share |
 | `tapToggle` | `(tracker, entries, opts = { note? })` | | `today = todayValueScaled(entries) \|\| 0`; `haptic(today >= 1 ? 'light' : 'medium')`; `today >= 1 ? clearDay(tracker) : logNumber(tracker, 1, { note })` | | |
 | `untapToggle` | `(tracker, entries)` | | `clearDay(tracker)` | | |
 | `stepCounter` | `(tracker, delta = 1, opts = { date?, note? }) → Promise<{ok, value?}>` | `!usesDayRkey`, archived, connected (toast) → `{ok:false}` | §2.13 | put day rkey (coalesced) | auto-share on a new day only |
@@ -514,9 +533,9 @@ columns below list what follows it.
 
 | Export | Signature | Behaviour |
 |---|---|---|
-| `createTracker` | `async (substrate, fields, opts = { space? }) → tracker` | §2.15 |
-| `copyTracker` | `async (substrate, record, source, opts = { visibility?, space? }) → tracker` | §2.15 |
-| `updateTracker` | `async (tracker, fields)` | §2.15 |
+| `createTracker` | `async (substrate, fields, opts = { space? }) → tracker` | §2.15 (P8.1, P8.3, P8.6: the record passes `cleanMeasure`, `cleanFieldPrivacy` and `cleanRoutes` first) |
+| `copyTracker` | `async (substrate, record, source, opts = { visibility?, space? }) → tracker` | §2.15 (P8.6: a copy of someone else's tracker, Track this too, drops `routes`) |
+| `updateTracker` | `async (tracker, fields)` | §2.15 (the same three backstops; a form's `entryMode` stays as created) |
 | `cleanPrompt` | private `(record)` | `text = record.prompt == null ? '' : clampText(record.prompt, 120)`; set or delete |
 | `setGoal` | `(tracker, goal)` | `updateTracker(tracker, { goal })` |
 | `clearGoal` | `(tracker)` | `updateTracker(tracker, { goal: undefined })` (key removed) |
@@ -532,16 +551,20 @@ columns below list what follows it.
 | Export | Signature | Behaviour |
 |---|---|---|
 | `reachableMembers` | private `(members, space)` | keep string members `canReference(space, u)`; any dropped → toast `LEAK_REFUSED.folder` (`'error'`) |
-| `createFolder` | `async (fields = {}) → folder` | public repo always. `record = { $type: folder, visibility: 'unlisted', members: [], ...fields, createdAt: t0, updatedAt: t0 }`; `members = reachableMembers(record.members, null)`; row `{ uri: at://did/folder/rkey, cid: null, rkey, value }` prepended; put |
-| `updateFolder` | `async (folder, fields = {})` | `record = { ...cur.value, ...fields, $type, updatedAt }`; if `'members' in fields` → reachableMembers(space of cur); replace; put with `spaceOf(cur)` |
-| `toggleFolderMember` | `(folder, memberUri)` | add or remove; `updateFolder(cur, { members })` |
-| `deleteFolder` | `async (folder)` | filter; delete with `spaceOf(folder)` |
+| `createFolder` | `async (fields = {}) → folder \| null` | public repo always. `record = { $type: folder, visibility: 'unlisted', members: [], ...fields, createdAt: t0, updatedAt: t0 }`. Members naming no space URI → `members = reachableMembers(record.members, null)`, as before. Else (P8.4) 08 `areas.splitMembers(uriList(members), { partSpace: privatePartSpace() })`: `members = folderMembers`, the ones it dropped said (`sayAreaLeftOut(group ones, personal ones, 'unavailable')`), and with `part === 'put'` a part row `{ uri: folderPartUri(partSpace, uri), cid: null, rkey, space: partSpace, value: folderPartFor(uri, partMembers, { now: t0 }) }`. `refusesPublicFolder(record, rkey)` → `null`, nothing changed. Row `{ uri: at://did/folder/rkey, cid: null, rkey, value }` prepended (and the part row into `folderParts`); persist; ONE `enqueueBatch`: put folder, then (with a part) put folderPart (`after: true`, `base: null`) |
+| `createArea` | `async ({ name, description, members = [] } = {}, { quiet = false } = {}) → folder \| null` | §2.28 |
+| `seedArea` | `async ({ name, description, draft, system } = {}) → { folder, created }` | §2.28 |
+| `setAreaMembers` | `async (folder, order) → { ok, refused }` | §2.28 (the ONE write of an area's whole ordered member list) |
+| `updateFolder` | `async (folder, fields = {}) → { ok, refused } \| undefined` | Not an area (a group's descriptor folder) → as before: `writeFolderRaw(cur, fields)`. An area: §2.28 |
+| `toggleFolderMember` | `(folder, memberUri) → Promise<{ ok, refused } \| undefined>` | §2.28 (an area's joined order, or a plain folder's raw members as before) |
+| `deleteFolder` | `async (folder) → { folder, part } \| undefined` | Not an area → as before (filter; delete with `spaceOf(folder)`; `undefined`). An area: §2.28 |
+| `restoreArea` | `async ({ folder, part } = {}) → folder \| null` | §2.28 (Undo of an area's delete) |
 | `createChallenge` | `async (fields = {}, opts = { space? }) → challenge` | `record = reachableTemplate({ $type, visibility: 'public', ...fields, createdAt, updatedAt }, space)`; space → `visibility = 'unlisted'`; uri space-form or public; prepend; put with space |
 | `updateChallenge` | `async (challenge, fields = {})` | merge, reachableTemplate(spaceOf(cur)), replace, put with spaceOf(cur) |
-| `deleteChallenge` | `async (challenge)` | filter; delete with spaceOf(challenge) |
+| `deleteChallenge` | `async (challenge)` | filter; delete with spaceOf(challenge); then `dropFromAreas(challenge.uri)` (P8.4, §1.21) |
 | `joinChallenge` | `async ({ challengeUri, trackerUri, substrate, joinedVia, displayName }) → participation \| null` | §2.16 |
 | `joinChallengeByClone` | `async (challenge, displayName) → tracker \| null` | §2.16 |
-| `leaveChallenge` | `async (challengeUri)` | find participation by `value.challenge`; none → return; filter; delete with spaceOf(mine) |
+| `leaveChallenge` | `async (challengeUri)` | find participation by `value.challenge`; none → return; filter; delete with spaceOf(mine); then, when `state.challenges` doesn't hold that challenge (someone else's), `dropFromAreas(challengeUri)` (P8.4: one of your own stays in your areas) |
 | `postComment` | `async ({ subjectUri, subjectDid, subjectCollection, text, visibility = 'public' }) → comment \| null` | §2.17. NOT kept in state |
 | `followUser` | `async (subjectDid)` | refuse if falsy, self, already following, or blocked. rkey `` deterministicRkey(`${did}\|${subjectDid}`) ``; record `{ $type, subject, createdAt }`; prepend (replacing any for that subject); put |
 | `unfollowUser` | `async (subjectDid)` | rkey = existing row's or recomputed; filter; delete (no space) |
@@ -581,7 +604,7 @@ columns below list what follows it.
 | `acceptReferral` | `async () → { ok, reason }` | §2.20 |
 | `declineReferral` | `()` | `clearPendingRef(); set({ pendingReferrer: null })` |
 | `completeOnboarding` | `async ()` | `savePreferences({ onboardedAt: nowIso() })` |
-| `seedOnboarding` | `async (items = [], groups = []) → tracker[]` | §2.20 |
+| `seedOnboarding` | `async (items = [], groups = []) → tracker[]` | §2.20 (each group an area since P8.4: `createArea`, quiet, no icon) |
 | `getQuickLog` | `()` | `normalizeQuickLog(state.preferences?.value?.quickLog)` |
 | `saveQuickLog` | `(next) → Promise` | not known → fire `singletonReady('preferences')` (toast) and resolve WITHOUT writing; else normalize, keep folder items and items whose uri is public, folder children likewise, `removed` filtered to public; `savePreferences({ quickLog: { items, removed } })` |
 | `quickLogMode` | `(uri)` | `modeFor(getQuickLog(), uri)` |
@@ -657,7 +680,7 @@ columns below list what follows it.
 | `useCheckinsKnown()` | `singletonKnown('checkins')` |
 | `useCheckinOccurrences()` | `state.checkinRecords` |
 | `useTrackers()` / `getTrackerState()` | whole state |
-| `foldersContaining(uri)` | folders whose members include uri |
+| `foldersContaining(uri)` | folders whose raw `members` include uri (nothing outside the store reads it at `ddecb23`: the screens use `areasContaining`) |
 | `participationForChallenge(uri)` | my participation or null |
 | `challengeSelfProgress(challenge)` | no uri/value, not joined, or bound tracker missing → null; else `challengeProgressFor(v, tracker, entriesFor(tracker.uri), { substrateOf, deriveGoalStatus })` |
 | `entriesFor(uri)` | entries or `[]` |
@@ -665,7 +688,8 @@ columns below list what follows it.
 | `trackersReady()` | `status === 'ready'` |
 | `canReference`, `spaceOf`, `isLocalClock`, `PROMPT_MAX` | see above |
 | `privatePartSpace()`, `getPartsState()`, `usePartsState()`, `goalHeld(tracker, entries?)` | §1.20 (P8.3) |
-| `getAreaPartsState()`, `useAreaPartsState()`, `folderPartOf(folder)`, `areaGateFor(folder)`, `areaMembersOf(folder, { challenges })`, `areasContaining(uri)` | areas (P8.4): part 2 of this update |
+| `getAreaPartsState()`, `useAreaPartsState()`, `folderPartOf(folder)`, `areaGateFor(folder)`, `areaMembersOf(folder, { challenges })`, `areasContaining(uri)` | §1.21 (P8.4) |
+| `routeWriteState(tracker)`, `useRouteWriteState(tracker)`, `heldEntryRkeys()` | §1.22 (P8.6) |
 
 ### 1.17 The other stores
 
@@ -766,7 +790,7 @@ Snapshot `{ did, checkins: { [id]: { times?, window?, remind? } }, later: { '<id
 | `hasSharedBefore` / `markSharedBefore` | `(did, uri)` | `posted[uri]` |
 | `hasFiredMilestone` / `markMilestone` | `(did, uri, event)` | `milestones['uri::event']` |
 
-**`toastStore.js`**: `pushToast(message, type = 'info', ttl = 3500, action = null, { dismissible = true } = {}) → id` (ids from 1); `dismissToast(id)`; `holdToast(id, held)`; `toastShowing(id) → bool`; `export const ACTION_TTL = 8000`; `useToasts()`. `type`: `'info' | 'success' | 'error'`; `action`: `{ label, onAction }`.
+**`toastStore.js`**: `pushToast(message, type = 'info', ttl = 3500, action = null, { dismissible = true } = {}) → id` (ids from 1); `dismissToast(id)`; `holdToast(id, held)`; `toastShowing(id) → bool`; `export const ACTION_TTL = 8000`; `export const LEAVE_MS = 160`; `useToasts()`. `type`: `'info' | 'success' | 'error'`; `action`: `{ label, onAction }`. A toast in the list is `{ id, message, type, action, dismissible }`, plus `leaving: true` once dismissed (PR #167).
 
 - A toast's life is `ttl && action ? Math.max(ttl, ACTION_TTL) : ttl`: a toast
   with an action (Undo, See it) and a timer lives at least 8 s, so there is
@@ -778,9 +802,21 @@ Snapshot `{ did, checkins: { [id]: { times?, window?, remind? } }, later: { '<id
   `left = max(0, left - (now - since))`; letting go starts it again for
   `left` (WCAG 2.2.1). The app holds a toast while focus or the pointer is
   inside it (`app/effects/Toaster.jsx`, 11).
-- `dismissToast(id)` clears the clock's timer and the clock, then removes the
-  toast. `toastShowing(id)`: the toast is still in the list (not timed out, not
-  closed). The store uses both for the one dropped-write toast (§1.18).
+- `dismissToast(id)` (the close button, the timer, the store) clears the
+  clock's timer and the clock. Then, when the id is already leaving
+  (`leaving`, a `Map<id, timer>`) or not in the list → nothing more (never
+  dismissed twice). Else the toast is replaced by `{ ...t, leaving: true }`
+  (a new list, listeners told) and a `LEAVE_MS` (160 ms) timer removes it
+  (a new list again). The timer, not the fade-out animation's end, takes
+  it out, so a tab in the background or reduced motion never leaves one
+  behind.
+- `toastShowing(id)`: the toast is in the list and not `leaving` (gone the
+  moment it is dismissed, timed out or closed). The store uses both for the
+  one dropped-write toast (§1.18): a toast on its way out counts as gone, so
+  the next drop starts a new count.
+- The app (11's Toaster) draws a leaving toast fading out (`toastOut` over
+  10's `--dur-fade`), inert and hidden from assistive tech, and leaves it
+  out of the band and the hold height.
 
 **`celebrationStore.js`**: state `{ pending: null | { ...payload, id }, held: false, retracted: null }`; `celebrate(payload) → id` (id = ++seq; while held → stored in `deferred`, replacing any earlier deferred; the id is returned either way); `retractCelebration(id)`; `clearCelebration()`; `holdCelebrations() → release` (nested counter; first hold sets `held`; release idempotent; last release → `held: false, pending: deferred || state.pending`, deferred cleared); `getCelebration()` (the state outside React); `useCelebration()`, `useCelebrationsHeld()`.
 
@@ -859,14 +895,19 @@ drop the op (no DID) after the optimistic `set()`, and a public page would
 show a follow, like, reply or log that never happened under an `at://null/…`
 URI. The public pages' controls are gone too (D-22); this is the backstop.
 
-Each of these 49 mutations returns before any `set()`, `persist()`,
+Each of these 55 mutations (49 at `71efad6`; the six areas and import
+ones are P8.4 and P8.6) returns before any `set()`, `persist()`,
 `enqueue`, haptic or toast, with what its callers already take for a refusal:
 
 | Returns | Mutations |
 |---|---|
 | `{ ok: false }` | `logNumber`, `editDay`, `addTimeEntry`, `editTimeEntry`, `restoreClock`, `addListEntry`, `editListEntry`, `addRow`, `editRow`, `startGameSession`, `logGameSession`, `setEntryVisibility`, `likeSubject` |
 | `Promise.resolve({ ok: false })` (the synchronous ones) | `tapToggle`, `stepCounter`, `toggleMilestone`, private `putProject` |
-| `null` | `startClock`, `createTracker`, `createFolder`, `createChallenge`, `joinChallenge`, `joinChallengeByClone`, `postComment`, `createDashboard`, `createWidget`, `updateWidget` |
+| `{ ok: false, refused: [] }` | `setAreaMembers` |
+| `Promise.resolve({ ok: false, refused: [] })` (synchronous) | `toggleFolderMember` |
+| `{ folder: null, created: [] }` | `seedArea` |
+| `{ ok: false, written: [], skipped: [], routes: 'none' }` | `importWorkouts` |
+| `null` | `startClock`, `createTracker`, `createFolder`, `createArea`, `restoreArea`, `createChallenge`, `joinChallenge`, `joinChallengeByClone`, `postComment`, `createDashboard`, `createWidget`, `updateWidget` |
 | `[]` | `seedOnboarding` |
 | `undefined` | `clearDay`, `deleteTimeEntry`, `deleteListEntry`, `deleteRow`, `deleteGameSession` (= `cancelGameSession`), `restoreEntry`, `updateTracker`, `deleteTracker`, `updateFolder`, `deleteFolder`, `updateChallenge`, `deleteChallenge`, `leaveChallenge`, `followUser`, `unfollowUser`, `unlikeSubject`, `blockUser`, `unblockUser`, `updateDashboard`, `deleteDashboard`, `deleteWidget` |
 
@@ -876,8 +917,7 @@ The rest refuse signed out without a guard of their own:
   (`clearDay`); `copyTracker` (`createTracker`, `null`); `setGoal`,
   `clearGoal`, `toggleArchive`, `setVisibility`, `setTrackerPrompt`,
   `setTrackerEngagement`, `saveShareConfig`, `connectTracker`,
-  `disconnectTracker` (`updateTracker`); `toggleFolderMember` (`updateFolder`);
-  `reorderWidgets` (`updateDashboard`); every milestone edit (`addMilestone`,
+  `disconnectTracker` (`updateTracker`); `reorderWidgets` (`updateDashboard`); every milestone edit (`addMilestone`,
   `addLinkedMilestone`, `relinkMilestone`, `removeMilestone`,
   `renameMilestone`, the moves, `reorderMilestones`) through `putProject`
   (`{ ok: false }`) once its own early returns have passed.
@@ -889,8 +929,8 @@ The rest refuse signed out without a guard of their own:
   no occurrence); `applyEngagementToAll` (`0`, no trackers).
 - **Their own no-DID checks, kept from before**: `savePreferences` and
   everything over it (`completeOnboarding`, `setAutoShareEnabled`,
-  `setHaptics`, `setDefaultEngagement`, `setDefaultVisibility`,
-  `setShowStreak`), `saveProgress` (`equipBadge`, `markLevelClaimed`),
+  `setHaptics`, `setUnits` (after its own system check), `setDefaultEngagement`,
+  `setDefaultVisibility`, `setShowStreak`), `saveProgress` (`equipBadge`, `markLevelClaimed`),
   `saveProfile` (`{ ok: false }`), `recordReferral`
   (`{ ok: false, reason: 'signedOut' }`), `createCheckin` (`null`),
   `startOccurrence` (`null`), `syncConnectedTracker` (`{ ok: false }`),
@@ -905,7 +945,9 @@ The rest refuse signed out without a guard of their own:
   sets `pendingReferrer: null` (a new state object, no write). §2.25 #18.
 
 check-shell's "trackerStore · signed out, every mutation refuses (P6.19)"
-calls 62 of them against the bundled store with no account and asserts each
+calls 67 of them (62 at `71efad6`, plus `setAreaMembers`, `createArea`,
+`seedArea`, `restoreArea` and `setUnits`; `toggleFolderMember` and
+`importWorkouts` are not in its list) against the bundled store with no account and asserts each
 return value, that the state object is unchanged, that the outbox is empty and
 that nothing was toasted (§5.25).
 
@@ -913,11 +955,8 @@ that nothing was toasted (§5.25).
 
 The rules of what is private live in 08 (`fieldPrivacy`, `areas`); this is
 every store function that routes, stamps, orders, decides or holds a part.
-Areas' own writers (`setAreaMembers`, `createArea`, `seedArea`, `updateFolder`,
-`deleteFolder`, `restoreArea`, `dropFromAreas`, the area gate and
-`areaMembersOf`) and the import (`importWorkouts`, `heldEntryRkeys`,
-`routeWriteState`) are covered by part 2 of this update; they call the
-functions below.
+Areas' own writers and selectors (§1.21, §2.28) and the import (§1.22,
+§2.29) call the functions below.
 
 **Where a part goes, and what the screens may assume**
 
@@ -940,7 +979,7 @@ functions below.
 | `partRowFor(space, rkey, value, cid = null)` | `{ uri: partRecordUri(space, did, rkey), cid, rkey, space, value }` |
 | `knownPart(trackerUri, row)` | `row.part`, else the `entryParts` row with `value.tracker === trackerUri` and that rkey, else null |
 | `storedPublicFields(stored, row = null)` | the backstop's `prior`: from `stored`, else from `row` when it carries `part`; `publicValueOf(from).fields` (`[]` when not an array); `undefined` when neither (a bare row the store doesn't hold proves nothing) |
-| `storedPublicRoute(stored, row = null)` | the twin for a workout's route: `publicValueOf(from)?.route ?? null`, `undefined` when neither (routes: part 2) |
+| `storedPublicRoute(stored, row = null)` | the twin for a workout's route: `publicValueOf(from)?.route ?? null`, `undefined` when neither (an edit's and the import's `priorRoute`, §2.29) |
 | `splitBaseRow(stored, entry)` | the row an edit starts from: `stored` when it carries `part`, else `entry` when it does, else `stored \|\| entry` |
 | `isRememberedVersion(remembered, entry)` | `entry.value` JSON-equal to `remembered.value` or to `publicValueOf(remembered)` |
 | `rememberDeletedRow(trackerUri, row)` | `_deletedRows` set (re-inserted at the end), oldest dropped past 50 |
@@ -982,9 +1021,9 @@ functions below.
 | `refusePrivateLeak(collection, record, space, dest, prior, rkey = null, priorRoute = null)` | entryPart: `!isPersonalSpaceUri(space, did)` (the EXPLICIT space, not the inferred one). folderPart: `!isFolderPartRecordFor(record, space, rkey)`. folder: `!dest && namesSpace(record)`. entry: `!dest && (carriesPrivateValue(record, prior) \|\| carriesRefusedRoute(record, priorRoute))`. Anything else: never |
 | `isFolderPartRecordFor(record, space, rkey)` | passes only when `did && rkey && isPersonalSpaceUri(space, did)`, `record.folder === at://did/to.atpota.tracker.folder/<rkey>`, `record.members` is an array, and every member is a string that is not a space URI or is in that same space |
 | `carriesPrivateValue(record, prior)` | `record.trackerKind === 'dataset'` with a `fields` array, its tracker in the store (`currentTracker(record.tracker)`), `privateFieldKeys(tracker)` non-empty, and some field with a private key that is not JSON-equal to a field of `prior` (`prior` not an array → `[]`). An unknown tracker never refuses |
-| `carriesRefusedRoute(record, priorRoute)` | `record.route === undefined` → false; else `refusesEntryRoute(currentTracker(record.tracker), record, { prior: priorRoute ?? null })` (08; routes: part 2) |
+| `carriesRefusedRoute(record, priorRoute)` | `record.route === undefined` → false; else `refusesEntryRoute(currentTracker(record.tracker), record, { prior: priorRoute ?? null })` (08 `fieldPrivacy.refusesEntryRoute`: a route only on a workout whose routes are Public, unless it is the prior one) |
 | `refusesPublicRow(record, prior, priorRoute = null)` | `refusePrivateLeak(entry, record, null, inferSpace(entry, record), prior, null, priorRoute)`: asked by every form-row writer BEFORE it changes state, so a refused write leaves the row and the snapshot as they were |
-| `refusesPublicFolder(record, rkey)` | the folder twin, asked by the area writers before they change state (part 2) |
+| `refusesPublicFolder(record, rkey)` | the folder twin, `refusePrivateLeak(folder, record, null, null, undefined, rkey)`: asked by `createFolder`, `writeFolderRaw` (a public folder only), `writeArea` and `restoreArea` before they change state (§1.21) |
 
 **Saying what wasn't saved**
 
@@ -993,6 +1032,59 @@ functions below.
 | `unsavedPrivateWords(tracker, keys, reason = 'unavailable')` | labels = each distinct key's column `label` (trimmed; the key when no column); `` `${joinNames(labels)} ${one ? 'wasn’t' : 'weren’t'} saved: ${one ? 'it’s' : 'they’re'} kept in your private space, which ${reason === 'loading' ? 'hasn’t loaded yet' : 'isn’t available here'}.` ``; `joinNames` is `a`, `a and b`, `a, b and c` |
 | `sayUnsavedPrivate(words)` | nothing when the same words are still showing (`_unsavedToast`); else `pushToast(words, 'error')` and remember its id |
 | `unsavedPrivateKeys(tracker, edited, record, part, row)` | the keys of the edited cells of a private column (or one `row`'s part holds) that neither `record.fields` nor `part.fields` holds with the same `cellOf` (`JSON.stringify([value ?? null, text ?? null, choice ?? null])`) |
+
+### 1.21 Areas: the store's writers and selectors (P8.4, D-27)
+
+The rules (which folder is an area, the join, the split, the gate, the
+words, the templates) are 08's `areas.js`; the store routes them. The public
+writers are §1.12's rows (`createFolder`, `createArea`, `seedArea`,
+`setAreaMembers`, `updateFolder`, `toggleFolderMember`, `deleteFolder`,
+`restoreArea`); their semantics are §2.28. These are the helpers and
+selectors they share.
+
+**Selectors (exported)**
+
+| JS | Behaviour |
+|---|---|
+| `privateTrackersRead()` (private) | with a part space: every `SPACE_TRACKER_COLLECTIONS` read whole in it this session (`_spaceTrackerReads.get(personal)`); without one: `state.folderPartsAt != null` and the space state `ready`, `supported`, no `personal`, no `error` (spaces work, there is no personal space, so none to read) |
+| `getAreaPartsState()` | `{ partSpace: privatePartSpace(), read: state.folderPartsAt != null, reachable: !!partSpace \|\| !partsUnreachable(getSpaceState()), privateRead: privateTrackersRead() }`, frozen; the SAME object until a field changes (`_areaPartsState`) |
+| `useAreaPartsState()` | `useSyncExternalStore(subscribePartsState, getAreaPartsState, getAreaPartsState)` |
+| `folderPartOf(folder)` | `partOfFolder(state.folderParts, folder)` (08 `areas.folderPartOf`, imported under that alias): the part row `{ uri, cid, rkey, space, value }`, or null |
+| `areaGateFor(folder)` | `areaPartGate({ partSpace: privatePartSpace(), held: !!folderPartOf(folder), read: state.folderPartsAt != null })` (08): `'ready'`, `'loading'` or `'unavailable'` |
+| `areaMembersOf(folder, { challenges } = {})` | `areaMembers(cur, folderPartOf(cur), { trackers: state.trackers, challenges: challenges ?? state.challenges, privateRead: privateTrackersRead() })` (08), `cur` = the store's copy of the folder, else the one given |
+| `areasContaining(uri)` | `areasWith(uri, state.folders, state.folderParts)` (08): a personal-space tracker is found through its area's part |
+
+**Helpers (module-private)**
+
+| JS | Behaviour |
+|---|---|
+| `isArea(folder)` | `!!folder && !spaceOf(folder) && isAreaFolder(folder, { did })` (08): never a group's descriptor or a folder in a space |
+| `folderRkeyOf(f)` | `f.rkey`, else the uri's rkey |
+| `uriList(list)` | the non-empty strings of an array, de-duplicated in first-seen order (`[]` for a non-array) |
+| `sameList(a, b)` | same length, `===` element by element |
+| `inPersonalSpace(uri)` | a space URI whose space is this account's personal space |
+| `trackerNamesOf(uris)` | each URI's tracker name from the store, trimmed (`''` when not held) |
+| `areaDetails(fields)` | a copy of `fields`; `name` (when present): trimmed, `clampToLexicon(…, 100, 200)` (05 `trackerDraft.clampText`, imported under that alias), trimmed again; kept when non-empty, else the key is DELETED (an edit keeps the folder's name); `description` (when present): the same at `(1000, 2000)`, `undefined` when empty (so the write drops it) |
+| `withoutUndefined(record)` | deletes every key whose value is `undefined`, in place |
+| `editableOrder(folder)` | before a whole load this session (`state.loadedAt == null`): `joinedOrder(folder, folderPartOf(folder))` (08; nothing dropped, rule 9); after: `areaMembersOf(folder).order` |
+| `rawMembersOf(f)` | `f.value.members` when an array, else `[]` |
+| `isPlainArea(f)` | no part held and the folder's raw members name no space URI: the store's own edits take the raw path, so it is written exactly as a folder always was |
+| `currentFolder(uri)` | the store's folder row with that uri |
+| `writeFolderRaw(cur, fields, { clean = false })` | `record = { ...cur.value, ...fields, $type, updatedAt: now }`; `'members' in fields` → `reachableMembers(record.members, spaceOf(cur))` (a refused member toasts `LEAK_REFUSED.folder`); `clean` → `withoutUndefined`; a public folder asks `refusesPublicFolder` first (refused → return, nothing changed); set, persist, `enqueuePut(folder, rkey, record, spaceOf(cur))`. Returns undefined |
+| `writeArea(cur, order, extra = {})` | the split write (§2.28, close to verbatim). → `{ ok, refused }` |
+| `sayAreaLeftOut(group = [], personal = [], reason = 'unavailable')` | `group` non-empty → `pushToast(LEAK_REFUSED.folder, 'error')`; `personal` non-empty → `pushToast(privateUnsavedWords(trackerNamesOf(personal), reason), 'error')` (08's words, §2.21). Never deduplicated |
+| `dropFromAreas(uri)` (async) | for each `areasContaining(uri)`, the store's copy: plain → `writeFolderRaw(cur, { members: raw minus uri })`; else `setAreaMembers(cur, editableOrder(cur) minus uri)`. Called by `deleteTracker`, `deleteChallenge` and `leaveChallenge` |
+
+### 1.22 Imported workouts and routes (P8.6, D-28)
+
+| JS | Behaviour |
+|---|---|
+| `TID_RE` | `/^[234567abcdefghij][234567abcdefghijklmnopqrstuvwxyz]{12}$/`: what an import rkey must be |
+| `routeWriteState(tracker)` | `cur` = the tracker as given when it carries `value` (a settings draft too), else the store's by uri, else as given; `routeVisibility(cur)` (08) null → null; `'public'` → `'public'`; a part space → `'private'`; else `partsUnreachable(getSpaceState()) ? 'unavailable' : 'loading'` |
+| `useRouteWriteState(tracker)` | `useSyncExternalStore(subscribePartsState, get, get)` over `routeWriteState(tracker)` |
+| `heldEntryRkeys()` | `Map<rkey, trackerUri>` over `Object.entries(state.entriesByTracker)` in insertion order, the FIRST tracker holding an rkey kept; cached on the identity of `entriesByTracker` (the same Map until the entries change) |
+| `importCell(fv, keys)` (private) | `{ key, value }` when `fv.key` is a string in `keys` (the tracker's ordered workout columns) and `Number.isSafeInteger(fv.value)`; else null (text, choice, a float, a column the tracker doesn't have) |
+| `importWorkouts(tracker, workouts, { now = new Date() })` (async) | §2.29. → `{ ok, written: [rkey], skipped: [{ rkey, reason: 'elsewhere' \| 'invalid', trackerUri? }], routes: 'kept' \| 'none' \| 'unavailable' \| 'loading' }` |
 
 ---
 
@@ -1706,8 +1798,9 @@ Rules:
 
 - **Number**: `value` for `op: 'add'` = `(Number(existing?.value?.value) || 0) +
   value`. The guardrail runs on the final value: `checkGuardrail(tracker.value?.entry,
-  next, tracker.value?.scale || 0, tracker.value?.unit)` → `{ ok, message }`;
-  refused → toast `message` (info). `logNumber` stamps a fresh `createdAt` each
+  next, tracker.value?.scale || 0, tracker.value?.unit, tracker)` → `{ ok, message }`
+  (the fifth argument since P8.1: a measured tracker's bound is printed in the
+  reader's unit, 05 `guardrails.checkGuardrail`); refused → toast `message` (info). `logNumber` stamps a fresh `createdAt` each
   re-log (the counter keeps the day's original). The visibility/scale/entry
   bounds are read from the PASSED `tracker.value`, not the current one.
 - **Time**: `value = Number.isFinite(durationSeconds) ? Math.max(0,
@@ -1777,7 +1870,7 @@ Rules:
     entry: 'at://<did>/to.atpota.tracker.entry/<rkey>',   // the public entry (never a space URI)
     tracker: '<the public tracker uri>',
     fields: [ { key, value? | text? | choice? } ],         // only the private columns' values
-    route?: { polyline },                                  // a workout's private route (P8.6, part 2)
+    route?: { polyline },                                  // a workout's private route (P8.6, only an import writes one: §2.29)
     createdAt,                                             // the prior part's when there is one
     updatedAt? }                                           // stamped only when re-written over a prior
   ```
@@ -1789,14 +1882,41 @@ Rules:
   when there are no private values and no route, or when the entry or
   tracker URI is missing or a space URI. A tracker in a space never splits:
   its one entry is already in its space with every value.
+- **An imported workout row** (P8.6, §2.29), key for key in this order (the
+  harness fixture's order; `importWorkouts` is the only writer of `route`,
+  `startedAt` and `endedAt` on a form row):
+
+  ```js
+  { $type: 'to.atpota.tracker.entry',
+    tracker: '<the workout tracker uri>',
+    trackerKind: 'dataset',
+    date: 'YYYY-MM-DD',             // startedAt's LOCAL day (09 route.importTimes)
+    startedAt: '<ISO>',
+    endedAt?: '<ISO>',              // only when finite and >= startedAt
+    fields: [ { key, value } ],     // the public cells: whole numbers, only columns the tracker has on
+    route?: { polyline, trimmed: 500 },   // a Public route, or the one the held row stored
+    visibility: cur.value.visibility || 'unlisted',
+    auto: true,
+    backfill?: true,                // started more than 48 h before `now` (a held row: its own flag)
+    createdAt: '<= startedAt>',
+    note?, title?, images? }        // only a held row's, kept as it had them (never from the file)
+  ```
+
+  An edit of an imported row (`editRow`, History's Edit) keeps `route`,
+  `auto`, `startedAt` and `endedAt` as stored (`{ ...stored }` over the
+  public record); only an import places a route.
 
 ### 2.10 Spaces in the store
 
 - **Destination inference** (`enqueuePut`): explicit `space` argument, else
   `inferSpace(collection, record)`. Explicit destinations: trackers
   (`createTracker`/`updateTracker`/`putProject` pass `spaceOf(tracker)`),
-  folders (`updateFolder` passes `spaceOf(cur)`; `createFolder` is always
-  public), challenges (`create`/`update` pass the space), participations
+  folders (`writeFolderRaw`, behind `updateFolder`, `setAreaMembers` and
+  `dropFromAreas`, passes `spaceOf(cur)`; `createFolder`, `writeArea` and
+  `restoreArea` write the public repo only), area parts (`writeArea`,
+  `createFolder` and `restoreArea` pass `privatePartSpace()`, a restore the
+  space its delete was queued in; `deleteFolder` the held part's space or
+  `privatePartSpace()`), challenges (`create`/`update` pass the space), participations
   (`joinChallenge` passes `spaceOfUri(challengeUri)`), comments (pass the
   subject's space). Deletes ALWAYS pass `spaceOf(...)` of the parent/record
   (entries: `spaceOf(tracker)`), or nothing for public-only collections
@@ -1888,7 +2008,9 @@ load()
 ```
 
 - **Leak-rule refusals** (toasts, `'error'`): `reachableMembers` (folder),
-  widget create/update, linked milestone (`refuseLink`), `joinChallenge` (tracker
+  `sayAreaLeftOut` (an area member in a group's space: the same
+  `LEAK_REFUSED.folder`; one in the personal space where no part can be
+  written: 08 `areas.privateUnsavedWords`), widget create/update, linked milestone (`refuseLink`), `joinChallenge` (tracker
   and challenge in different places), `likeSubject` (any space subject),
   `postComment` (space type without `comment`), check-in trackers ('Trackers in
   a private space can’t be in a check-in.'). Silent sanitizers: `createTracker`
@@ -2007,7 +2129,10 @@ await sendComposedPost(agent, did, { message, embed, ogImageUrl }); pushToast('S
   `markTrackerShared(uri)` only when the user actually posts.
 - `isNew` per writer: `logNumber` = no entry that date before; counter = first
   write of the day; time/list/dataset/game end/log = always true; `editDay`,
-  edits, restores never share. `prevMaxScaled` is only passed by number writers
+  edits, restores never share; nor does `importWorkouts` (P8.6: no
+  `maybeAutoShare`, no haptic and no toast per row, whatever the batch; its
+  rows are `auto`, so a connected-style guard would refuse them anyway, and a
+  backfilled row never counts). `prevMaxScaled` is only passed by number writers
   (`logNumber`: `allTimeMaxScaled(priorList)`; counter: max excluding today), so
   `'record'` can only fire for number trackers.
 - `maybeAutoShareMilestone(tracker)` (called from `toggleMilestone` when a
@@ -2069,8 +2194,13 @@ state AND exactly one coalesced outbox op whose record has `value: 10`.
 `createTracker(substrate, fields, opts)`:
 
 ```
+if noAccount(): return null
 collection = TRACKER_COLLECTIONS[substrate]; space = opts.space || null; rkey = TID; t0 = nowIso()
-record = { $type: collection, ...fields, createdAt: t0, updatedAt: t0 }
+record = cleanRoutes(substrate,                                     // 09 workout.cleanRoutes (deletes only)
+           { $type: collection,
+             ...cleanFieldPrivacy(substrate, cleanMeasure(substrate, fields), { inSpace: !!space }),   // 08, 07
+             createdAt: t0, updatedAt: t0 },
+           { inSpace: !!space })
 if record.visibility === undefined: record.visibility = getDefaultVisibility()      // 'public' only if preferences say so
 cleanPrompt(record)
 if space: record.visibility = 'unlisted'
@@ -2086,17 +2216,29 @@ return tracker
 updatedAt, archivedAt, visibility` from the source; `opts.visibility` → set
 `'public'` or `'unlisted'`; milestones: linked rows lose `done`/`doneAt`, manual
 rows get `done: false, doneAt: undefined`; connection re-stamped (§2.11);
-`source?.uri` → `fields.source = { uri, did?, handle? }`; `createTracker(substrate,
-fields, { space: opts.space })`.
+`source?.uri` → `fields.source = { uri, did?, handle? }`; then (P8.6) `if
+(source?.did && source.did !== did && 'routes' in fields) delete fields.routes`
+(Track this too starts with routes off; Duplicate, your own, keeps them; a
+copy with no `source.did` keeps them too); `createTracker(substrate, fields,
+{ space: opts.space })`. A measure, a column's visibility and routes are then
+cleaned by `createTracker`, whoever built the fields (a copy, a clone, a
+seed, an import of a template).
 
 `updateTracker(tracker, fields)`:
 
 ```
+if noAccount(): return
 collection = TRACKER_COLLECTIONS[substrateOf(tracker)]      // substrateOf = t.substrate ?? t.kind
 cur = currentTracker(tracker.uri) || tracker
-record = { ...cur.value, ...fields, $type: collection, updatedAt: nowIso() }
+substrate = substrateOf(cur) || substrateOf(tracker); space = spaceOf(cur)
+record = cleanFieldPrivacy(substrate,
+           cleanMeasure(substrate, { ...cur.value, ...fields, $type: collection, updatedAt: nowIso() }),
+           { inSpace: !!space })                            // connecting, or a counter/toggle/rating, drops the measure
 if 'prompt' in fields: cleanPrompt(record)
-space = spaceOf(cur)
+if substrate == 'dataset' && 'entryMode' in fields:         // fixed at create (D-28)
+  if cur.value.entryMode === undefined: delete record.entryMode   // a plain form never becomes a workout
+  else record.entryMode = cur.value.entryMode                     // a workout stays one (its sport is editable)
+record = cleanRoutes(substrate, record, { inSpace: !!space })     // after the lock; `routes: undefined` leaves no key
 if record.source?.uri && !canReference(space, record.source.uri): delete record.source
 if 'milestones' in fields && Array.isArray(record.milestones): record.milestones = stripLinkedDone(keepReachableLinks(record.milestones, space))
 replace the value of the tracker with that uri (keeping substrate/uri/cid/rkey/space); persist
@@ -2124,7 +2266,7 @@ items = entries' rkeys → { type: 'delete', collection: entry, rkey, space }
 for (sp, rkeys) in parts: for rkey: items += { type: 'delete', collection: entryPart, rkey, space: sp, after: true, base?: heldPart[sp::rkey] }
 await enqueueBatch(items)                            // ONE transaction: entry deletes, then their parts' (§2.26)
 for f in folders IN A SPACE whose members include uri: await updateFolder(f, { members: without uri })
-await dropFromAreas(uri)                             // every area whose joined order holds it, its part too (P8.4, part 2)
+await dropFromAreas(uri)                             // every area whose joined order holds it, its part too (§2.28)
 list = (await confirmSingleton('checkins')) ? checkinList() : []
 if any check-in lists uri: await putCheckins({ checkins: list.map(c => ({ ...c, trackers: c.trackers without uri })) })
 ```
@@ -2154,12 +2296,24 @@ without that challenge]`. Put with `space`.
 `joinChallengeByClone(challenge, displayName)`:
 
 ```
+if noAccount(): return null
 v = challenge.value || {}; substrate = v.substrate; none → null
 tpl = v.template || {}
 record = { name: v.name || 'Challenge', visibility: 'public' }
 if v.icon || tpl.icon: record.icon = v.icon || tpl.icon
 if substrate != 'project': record.inputMethod = tpl.inputMethod || (dataset ? 'form' : time ? 'clock' : 'value')
-for k in ['unit','scale','rating','vocabulary','categories','fields','rollups']: if tpl[k] !== undefined: record[k] = tpl[k]
+workout = substrate == 'dataset' && tpl.entryMode == 'workout'              // P8.5
+if workout: record.entryMode = 'workout'; if SPORT_IDS.includes(tpl.sport): record.sport = tpl.sport   // 09 workout.SPORT_IDS
+for k in ['unit','scale','dimension','rating','vocabulary','categories','fields','rollups']: if tpl[k] !== undefined: record[k] = tpl[k]
+if workout:                                                                 // no totals; its sport's default tiles
+  delete record.rollups
+  record.metrics = defaultMetrics(record.sport ?? null)                     // 09 workout.defaultMetrics
+                     .filter(m => !isBrokenMetric({ substrate: 'dataset', value: record }, m))   // 07: none over a column it has off
+if record.fields !== undefined: record.fields = stripForTemplate(record.fields)    // 08: columns start public (D-26)
+if substrate == 'number' && record.inputMethod == 'value' && isDimension(tpl.dimension):   // P8.1
+  record.unit = DIMENSIONS[tpl.dimension].base; record.scale = DIMENSIONS[tpl.dimension].scale
+else: delete record.dimension
+if record.fields is an array with any f.unitOverride !== undefined: each such field loses `unitOverride` (others kept by identity)
 if project: record.milestones = (tpl.milestones || []).map(({ done, doneAt, ...m }) => ({ ...m, done: false })); record.startDate = nowIso()
 if v.goal && v.goal.type: record.goal = v.goal
 space = spaceOf(challenge); if space: record.visibility = 'unlisted'
@@ -2175,7 +2329,16 @@ and get `done: false` (then `createTracker` only runs `keepReachableLinks`, so
 the stored linked row carries `done: false` until the next `putProject`).
 
 `reachableTemplate(record, space)`: when `record.template.milestones` is an
-array → `template = { ...template, milestones: keepReachableLinks(ms, space) }`.
+array → `template = { ...template, milestones: keepReachableLinks(ms, space) }`;
+then `bare = stripForTemplate(template.fields)` (08: no column's visibility in
+a template), and `template = { ...template, fields: bare }` only when `bare`
+is a different object (nothing to strip leaves the record as it was).
+
+A challenge clone's metrics are the only metric logic in the store (P8.2):
+a template never carries `metrics`, Duplicate and Track this too keep them
+through `copyTracker` as any field, and a connection's re-targeting lives in
+the connection editor (`hooks/useConnectionEditor.js`), not here. `connectTracker` and
+`disconnectTracker` are unchanged.
 
 ### 2.17 Comments and the social graph
 
@@ -2406,8 +2569,9 @@ set({ referral: { uri, cid: null, rkey: 'self', value: record } }); persist(); p
 - `seedOnboarding(items, groups)`: for each item with a substrate and an unseen
   `id` (no id is allowed and never de-duplicated): `createTracker(it.substrate,
   it.fields)`, remember `id → uri`; for each group: members = ids mapped to
-  uris (missing dropped); none → skip; `createFolder({ name, members, icon? })`;
-  then `refreshConnection` for every created connected tracker
+  uris (missing dropped); none → skip; `createArea({ name: g.name, members },
+  { quiet: true })` (P8.4: each group is an area, no icon, no description,
+  nothing said about a member left out; §2.28); then `refreshConnection` for every created connected tracker
   (fire-and-forget). Returns created trackers in order.
 - `saveQuickLog(next)`: `normalizeQuickLog(next)` (utils/quicklog.js) → `{ items,
   removed }`; keep `it.type === 'folder' || canReference(null, it.uri)`;
@@ -2420,7 +2584,9 @@ set({ referral: { uri, cid: null, rkey: 'self', value: record } }); persist(); p
 | drain drop of puts (one toast per pass, `droppedWords(count)`) | `A change couldn’t be saved and was reverted.` (count 1); `` `${count} changes couldn’t be saved and were reverted.` `` (count 2 or more; the count runs on across passes while the toast is up, and a claim takes one off, §1.18) | error |
 | drain leak backstop (once per pass, after the drop toast) | `A change that would have made private space data public wasn’t saved.` | error |
 | enqueue's private-part backstops (P8.3, P8.4; said at once by `refusePrivateLeak`, nothing queued) | `A change that would have made private space data public wasn’t saved.` (`PRIVATE_LEAK_WORDS`) | error |
-| a private value that couldn't be saved (`addRow`, `editSplitRow`; once while it shows) | `` `${names} wasn’t saved: it’s kept in your private space, which isn’t available here.` `` (one column) / `` `${names} weren’t saved: they’re kept in your private space, which isn’t available here.` `` (several, `a, b and c`); `which hasn’t loaded yet.` in place of `which isn’t available here.` for an edit before the parts are read (e.g. `Heart rate wasn’t saved: it’s kept in your private space, which hasn’t loaded yet.`) | error |
+| a private value that couldn't be saved (`addRow`, `editSplitRow`, `importWorkouts`; once while it shows) | `` `${names} wasn’t saved: it’s kept in your private space, which isn’t available here.` `` (one column) / `` `${names} weren’t saved: they’re kept in your private space, which isn’t available here.` `` (several, `a, b and c`); `which hasn’t loaded yet.` in place of `which isn’t available here.` for an edit before the parts are read (e.g. `Heart rate wasn’t saved: it’s kept in your private space, which hasn’t loaded yet.`) | error |
+| an area's private member that couldn't be saved (`sayAreaLeftOut`, `writeArea`'s stranded refusal; 08 `areas.privateUnsavedWords(names, reason)`, never deduplicated) | `` `${who} ${one ? 'wasn’t' : 'weren’t'} saved in the area: ${one ? 'it’s' : 'they’re'} kept in your private space, which ${reason === 'loading' ? 'hasn’t loaded yet' : 'isn’t available here'}.` ``; `who` the trimmed non-empty names joined `a`, `a and b`, `a, b and c`, else `A private tracker` (e.g. `Resting wasn’t saved in the area: it’s kept in your private space, which hasn’t loaded yet.`; `A private tracker wasn’t saved in the area: it’s kept in your private space, which isn’t available here.`) | error |
+| an import's private values with nowhere to go | the row words above, `which hasn’t loaded yet.` where a part can be written (a held row's part not read yet), else `which isn’t available here.` (e.g. `Average heart rate wasn’t saved: it’s kept in your private space, which isn’t available here.`) | error |
 | outbox write failed | `Couldn’t queue an offline change.` | error |
 | archived tracker | `This tracker is archived. Unarchive it to log.` | info |
 | auto-share posted | `Shared to Bluesky` | success, 2500 |
@@ -2430,7 +2596,7 @@ set({ referral: { uri, cid: null, rkey: 'self', value: record } }); persist(); p
 | stop, local clock not loaded | `This clock’s tracker hasn’t loaded yet. Try again in a moment.` | info, 4000 |
 | stop, archived | `Unarchive this tracker to save the running session` (no period) | info, 4000 |
 | linked milestone toggle | `This milestone completes automatically from its linked tracker.` | info |
-| leak refusals | `LEAK_REFUSED.*` (`folder` is now `A tracker in a group’s space can’t be in an area.`) | error |
+| leak refusals | `LEAK_REFUSED.*` (`folder` is now `A tracker in a group’s space can’t be in an area.`; also said by `sayAreaLeftOut` for an area member in a group's space) | error |
 | singleton not loaded | `NOT_LOADED.*` | info, 4000 |
 | check-in space tracker | `Trackers in a private space can’t be in a check-in.` | error |
 | check-in cap | `You can have up to 32 check-ins.` | info |
@@ -2523,7 +2689,13 @@ catch e: if g != gen: { false, false }
   stays until dismissed. `dismissible: false` draws no close button. A timed
   toast with an action lives at least `ACTION_TTL` (8000 ms); a held toast
   (focus or the pointer inside) does not time out and runs on with what it
-  had left when let go (§1.17).
+  had left when let go (§1.17). Since PR #167 a dismissed toast (by its ttl,
+  its close button or a caller) is first marked `leaving: true` and removed
+  `LEAVE_MS` (160 ms) later, so the Toaster can fade it out; a second
+  dismiss of a leaving toast, or of an unknown id, changes nothing (the same
+  list); `toastShowing(id)` is false from the moment it starts leaving, so
+  a caller that waits on "is it still up" (the unsaved-words dedupe, the
+  dropped-write count) sees it gone at once.
 - **Celebration**: see §1.17. A `celebrate` during a hold replaces any earlier
   deferred payload (only the last one is shown on release). `celebrate`
   returns its id; `retractCelebration(id)` drops one not yet said, or marks
@@ -2579,7 +2751,7 @@ catch e: if g != gen: { false, false }
 17. Optimistic entry deletes leave `entriesByTracker[uri] = []` rather than
     removing the key (§1.2); only a load, the overlay and `deleteTracker`
     remove keys.
-18. Signed out, the mutations outside the 49 guarded ones refuse through
+18. Signed out, the mutations outside the 55 guarded ones refuse through
     their callees or their own early returns, and a few of them toast
     (§1.19: the check-in setup actions and the quick log say `NOT_LOADED.*`,
     `backfillWithFeedback` says it couldn't bring in past history);
@@ -2612,6 +2784,43 @@ catch e: if g != gen: { false, false }
     deliberate (an area's page says its private trackers aren't available
     here and an edit there never touches its part; a row's private values
     simply aren't shown).
+28. An area's `heldCopy` (no part space here: the copy this device holds
+    takes the edit's order) is never queued and keeps its stamps; the next
+    load that reads the part replaces it, and there the part's own order
+    wins (§2.28).
+29. A plain area (no part held, no space named in its folder) is edited by
+    the store's own cascades (`dropFromAreas`, a tracker's areas through
+    `toggleFolderMember` with a public member) on the raw path, so a member
+    the store doesn't hold, or one that is neither a tracker nor a
+    challenge, keeps its place byte for byte (check-spaces "a plain area's
+    edit keeps GONE and DASH").
+30. `toggleFolderMember` is not `async`: it returns `setAreaMembers`' or
+    `updateFolder`'s promise, and signed out `Promise.resolve({ ok: false,
+    refused: [] })`. `updateFolder` and `setAreaMembers`' raw path resolve
+    `undefined` (`writeFolderRaw` returns nothing) while `writeArea` returns
+    `{ ok, refused }`; `deleteFolder` returns `undefined` for a folder that
+    is not an area and `{ folder, part }` for one that is.
+31. `areaDetails` deletes a `name` that trims to nothing (an edit keeps the
+    folder's name), but `createArea` passes `details.name || ''`, so an
+    area made with a blank name is written with `name: ''`.
+32. `privateUnsavedWords` names only the non-empty trimmed names, but counts
+    those for `wasn’t`/`weren’t`: two private trackers whose names are not
+    held (`trackerNamesOf` gives `''`) read `A private tracker wasn’t saved
+    in the area: …`.
+33. An import that started exactly 48 h before `now` is not `backfill`
+    (`now - start > 48 h`); a millisecond more is. A `now` that isn't a
+    finite time makes every row `backfill`.
+34. `heldEntryRkeys` keeps the FIRST tracker (in `entriesByTracker`'s key
+    order) holding an rkey. Two trackers can hold one rkey only across the
+    public repo and a space (rkeys are unique per repo).
+35. An import row whose cells are all private where no part can be written,
+    and with no route, is skipped as `'invalid'` (nothing left to write),
+    and its values are said as unsaved; a row is never written empty.
+36. The JS units viewer resolves the device's system once per change of
+    `preferences.units|did` (`systemFromPreference` returns a concrete
+    system, cached in `unitsViewerSig`), so a device-region change in a
+    running page is read only at the next sign-in or Units change. Swift
+    re-reads it on the locale notification (07 C-new-07-1; §2.27).
 
 ### 2.26 Private parts end to end (P8.3, P8.4)
 
@@ -2636,7 +2845,12 @@ host has as the store holds it: `null` for none):
 | `setEntryVisibility` (split row) | put `entry` only (`enqueuePut`, the part untouched) | |
 | `deleteTracker` | delete every `entry`, then delete every `entryPart` (held, orphans, and blind ones while `partsAt == null`) | the held part, when held |
 | `deleteParts` (load sweep) | `enqueueDeletes(entryPart, rkeys, space)` | none (no item `base`: the op rides alone, tag 0) |
-| `importWorkouts`, area writers, `deleteFolderParts` | part 2 of this update | |
+| `importWorkouts` (§2.29) | per row, in batch order: put `entry` (with `prior`, `priorRoute`); then put `entryPart` (a new part, or the known one re-put) or delete the known part it no longer needs; one `enqueueBatch` for the whole import | the known part (`kp.value`, or null) |
+| `createFolder` / `createArea` | put `folder` (public members); with a private member and a part space, put `folderPart` (the whole order) | `null` (a new rkey) |
+| `writeArea` (behind `setAreaMembers`, `updateFolder`, `toggleFolderMember`, `dropFromAreas`) | put `folder` when its public members changed or name/description given; then put `folderPart` when the whole order changed (or the rkey is in `_partsDecidedAway`) and the gate is `ready`, or delete it when no member is private; a part write with no folder write rides alone | the held part (`held.value`, or null) |
+| `deleteFolder` (an area) | delete `folder`; delete `folderPart` only when the gate is `ready` (the held one, or blind when the parts were read and none is held) | the held part, or null |
+| `restoreArea` | put `folder`; put `folderPart` (the deleted one's members) when a part was held and a part space exists | `null` (with the delete still queued the part op's versions go on from it) |
+| `deleteFolderParts` (load sweep) | `enqueueDelete(folderPart, rkey, space)` one by one, each once a session | none (rides alone, tag 0) |
 
 `editSplitRow(tracker, cur, entry, stored, row, { fields, note })` (the
 row `row = splitBaseRow(stored, entry)`):
@@ -2886,6 +3100,329 @@ is never noted in `refused`.
 it was (null from the snapshot), so every private input locks and a write
 never moves a private value (08 `fieldPrivacy.privateInputLocks`).
 
+### 2.27 Units and metrics in the store (P8.1, P8.2)
+
+**The units viewer.** Who reads the figures, and in which system (D-24,
+D-25). The JS keeps a module registry in `units.js` (07 `setUnitsViewer`),
+filled by the store:
+
+```
+set(patch): state = { ...state, ...patch }; syncUnitsViewer(); listeners.forEach(l => l())   // BEFORE listeners
+syncUnitsViewer():
+  pref = state.preferences?.value?.units
+  sig = `${pref || ''}|${did || ''}`
+  if sig == unitsViewerSig: return                    // unitsViewerSig starts null, never reset
+  unitsViewerSig = sig
+  setUnitsViewer({ system: systemFromPreference(pref), did: did || null })   // 07: the device's region when pref is absent
+```
+
+`initTrackers` calls it after setting the DID (so the owner's pin reads from
+the first paint), `resetTrackers` after clearing it (signed out the DID is
+null and the system is the device's). A screen re-rendering on a change of
+the Units setting already reads the new system.
+
+`setUnits(system)`: `!SYSTEMS.includes(system)` → `Promise.resolve()`
+(resolves `undefined`, nothing queued); else `savePreferences({ units:
+system })`, the ordinary merge-write (§2.7), whose `set()` re-points the
+viewer. Not in the no-account list: `savePreferences` refuses for it
+(§1.19).
+
+Swift (07 C-new-07-1): no registry. `TrackerStore.unitsViewer` is a
+computed, observation-tracked property: `UnitsViewer(system:
+Units.systemFromPreference(preferences?.value["units"]?.stringValue, locale:
+clock.locale), did: did)`. A view that reads it re-renders when the Units
+setting or the account changes. A device-region change is picked up by
+`localeChanged()`, which the app calls on
+`NSLocale.currentLocaleDidChangeNotification` (§3.9): it bumps an observed
+counter that `unitsViewer` reads, so the views re-read. That re-read is a
+difference from the JS (§2.25 quirk 36), which 07 accepts. `setUnits(_
+system: UnitSystem)` takes the enum, so the invalid case cannot be called;
+a raw string from an App Intent goes through `UnitSystem(rawValue:)` first
+and does nothing when it is nil.
+
+**The measure backstop.** Every create and update passes 07
+`MeasureRecord.cleanMeasure(substrate, value)` (§2.15): a `dimension` and a
+`unitOverride` are kept only where they measure (a number amount not
+connected, a dataset number column), with the dimension's base unit and
+scale forced. So connecting a tracker, or making an amount a counter,
+toggle or rating, drops its measure; a free-text record comes back as it
+was. A challenge clone takes the template's dimension's base unit and
+scale and never a pin (§2.16).
+
+**The guardrail** (`logNumber`, `editDay`) passes the tracker as
+`checkGuardrail`'s fifth argument, so a measured bound is said in the
+reader's unit (`Below the minimum of 2 km`), 05 `guardrails.checkGuardrail`.
+
+**Metrics** (P8.2) are derived, never stored by the store: a tracker's
+`metrics[]` is an ordinary field, written through `updateTracker` from
+settings, kept by `copyTracker` (Duplicate and Track this too), never on a
+challenge's template. The one place the store builds metrics is a workout
+clone in `joinChallengeByClone` (§2.16): its sport's default metrics (09
+`workout.defaultMetrics`), less any that would start broken over a column
+the template has off (07 `trackerMetrics.isBrokenMetric`).
+
+**Workouts** (P8.5). A form's `entryMode` is fixed at create:
+`updateTracker` keeps the stored one whatever `fields` says (a plain form
+never becomes a workout, a workout stays one); `sport` is an ordinary
+field. `cleanRoutes` (09) keeps `routes` only on a workout outside a space,
+as exactly `{ visibility }`, on create and update (after the entryMode
+lock), and `copyTracker` drops it for someone else's tracker.
+
+### 2.28 Areas end to end (P8.4, D-27)
+
+An area is a public folder of this account's (08 `areas.isAreaFolder`;
+never a group's descriptor or a folder in a space). Its members are the
+trackers and challenges in order; one kept in the personal space can't be
+named by the public folder (the leak rule), so an area holding one keeps its
+WHOLE order in a `to.atpota.tracker.folderPart` in the personal space, rkey
+= the folder's (08 `areas.folderPartFor`). The rules are 08's; the store:
+
+1. **The gate.** `areaGateFor(folder)`: `'ready'` when a part space exists
+   and the part is held or the parts were read whole this session;
+   `'loading'` when a part space exists but neither; `'unavailable'` with
+   no part space (08 `areas.areaPartGate`). No part is written until
+   `'ready'`, except a new area's (`createFolder`: a new rkey has no part
+   anywhere).
+2. **The split.** 08 `areas.splitMembers(order, { partSpace })` → `{
+   folderMembers, partMembers, part: 'put' | 'delete' | 'keep', dropped }`:
+   the folder takes the public subsequence; with a private member and a
+   part space the part takes the whole order (`'put'`); with none, a held
+   part is deleted (`'delete'`); with no part space only the folder is
+   written and the part is kept (`'keep'`). `dropped` holds members no
+   record may name here (a group's space tracker; a personal one where no
+   part can be written).
+3. **One writer of members.** `setAreaMembers(folder, order)`: signed out,
+   no uri, or not an area → `{ ok: false, refused: [] }`; a folder in a
+   space (a group's descriptor) → `writeFolderRaw(cur, { members: order or
+   [] })`, `{ ok: true, refused: [] }`; an area → `writeArea(cur, order)`.
+4. **`writeArea(cur, order, extra = {})`**, close to verbatim:
+
+```
+rkey = folderRkeyOf(cur); partSpace = privatePartSpace(); held = folderPartOf(cur); gate = areaGateFor(cur)
+list = uriList(order); curMembers = rawMembersOf(cur)
+if gate != 'ready':
+  inPart = Set(held ? uriList(held.value.members) : [])
+  stranded = curMembers.filter(u => inPersonalSpace(u) && list.includes(u) && !inPart.has(u))
+  if stranded.length:                                 // a pre-leak-rule folder naming a personal tracker: nowhere to keep it
+    pushToast(privateUnsavedWords(trackerNamesOf(stranded), gate), 'error'); return { ok: false, refused: stranded }
+before = gate == 'ready' ? null : editableOrder(cur)
+refused = before ? list.filter(u => inPersonalSpace(u) && !before.includes(u)) : []    // added while the part can't be written
+kept = refused.length ? list without refused : list
+split = splitMembers(kept, { partSpace })                                             // 08
+group = split.dropped.filter(u => !inPersonalSpace(u))
+record = (extra has keys || !sameList(split.folderMembers, curMembers))
+  ? withoutUndefined({ ...cur.value, ...extra, members: split.folderMembers, $type: folder, updatedAt: now })
+  : null
+if record && refusesPublicFolder(record, rkey): return { ok: false, refused: [] }       // nothing changed
+partRow = dropPart = heldCopy = null
+if split.part == 'put' && gate == 'ready':
+  if _partsDecidedAway.delete(`${folderPart}::${rkey}`) || !held || !sameList(uriList(held.value.members), split.partMembers):
+    value = folderPartFor(cur, split.partMembers, { prior: held?.value })           // 08: createdAt from prior, updatedAt now
+    if value: partRow = { uri: folderPartUri(partSpace, cur), cid: held?.cid ?? null, rkey, space: partSpace, value }
+elif split.part == 'delete' && held: dropPart = held
+elif split.part == 'keep' && held:                    // no part space: the host's part is never written, but the copy
+  members = kept.filter(u => !isSpaceUri(u) || inPersonalSpace(u))   // held here follows the edit (never queued, stamps kept)
+  if members.some(inPersonalSpace) && !sameList(uriList(held.value.members), members):
+    heldCopy = { ...held, rkey: partRkey(held), space: spaceOf(held), value: { ...held.value, members } }
+patch = {}
+if record: patch.folders = folders with cur's value = record
+if partRow: patch.folderParts = withPartRow(folderParts, partRow)
+elif dropPart: patch.folderParts = withoutPartRow(folderParts, partRkey(dropPart), spaceOf(dropPart))
+elif heldCopy: patch.folderParts = withPartRow(folderParts, heldCopy)
+if patch has keys: set(patch); persist()
+sayAreaLeftOut(group, refused, gate)
+items = record ? [{ put folder rkey record }] : []
+if partRow: items += { put folderPart rkey partRow.value, space: partRow.space, after: true, base: held?.value ?? null }
+elif dropPart: items += { delete folderPart rkey, space: spaceOf(dropPart), after: true, base: dropPart.value ?? null }
+if items.length: await enqueueBatch(items)
+return { ok: true, refused }
+```
+
+5. **`updateFolder(folder, fields = {})`**: signed out → nothing; not an
+   area → `writeFolderRaw(cur, fields)`. Else `extra = areaDetails(fields
+   without members)`; with `members` in `fields`: a plain area given no
+   space URI → `writeFolderRaw(cur, { ...extra, members }, { clean: true
+   })`, else `writeArea(cur, members, extra)`; without: a folder whose raw
+   members name a space (written before the leak rule) →
+   `writeArea(cur, editableOrder(cur), extra)` (the edit moves the private
+   tracker to the part, or is refused and said); else
+   `writeFolderRaw(cur, extra, { clean: true })` (the part left as it is).
+6. **`toggleFolderMember(folder, memberUri)`** (not async): signed out →
+   `Promise.resolve({ ok: false, refused: [] })`; an area that is not plain,
+   or a space `memberUri` → toggle in `editableOrder(cur)` (a new one
+   appended) → `setAreaMembers`; else the raw toggle → `updateFolder(cur, {
+   members })`.
+7. **`createFolder(fields = {})`**: `record = { $type, visibility:
+   'unlisted', members: [], ...fields, createdAt, updatedAt }`; members
+   naming no space URI → `reachableMembers(members, null)` (as always);
+   else `split = splitMembers(uriList(members), { partSpace })`, the folder
+   takes `folderMembers`, `sayAreaLeftOut(dropped non-personal, dropped
+   personal, 'unavailable')`, and `'put'` builds the part row (`now` = the
+   folder's `createdAt`). `refusesPublicFolder` → null, nothing changed.
+   Then the folder first in `folders`, the part with `withPartRow`, persist,
+   one `enqueueBatch` (put folder; put folderPart `after: true, base:
+   null`). → the folder row.
+8. **`createArea({ name, description, members = [] }, { quiet = false })`**:
+   signed out → null. Each of `uriList(members)` is kept when it is not a
+   space URI or 08 `areas.canJoinArea(currentTracker(u) || { uri: u }, {
+   partSpace })`; else it goes to `personal` or `group`, said by
+   `sayAreaLeftOut(group, personal, 'unavailable')` unless `quiet`. `details
+   = areaDetails({ name: String(name ?? ''), description })`;
+   `createFolder({ name: details.name || '', ...(details.description ? {
+   description } : {}), members: kept })`. No icon.
+9. **`seedArea({ name, description, draft, system })`**: signed out → `{
+   folder: null, created: [] }`; `items = templateSeedItems(draft, { now:
+   new Date(), system })` (08); `createTracker(it.substrate, it.fields)`
+   one at a time (a null result skipped), `made.set(it.id, uri)`; `folder =
+   createArea({ name, description, members: templateFolderMembers(draft,
+   made) })` (not quiet); then `refreshConnection` for each created
+   connected tracker, fire-and-forget. → `{ folder, created }`.
+10. **`deleteFolder(folder)`**: signed out → nothing; not an area → the old
+    path (filter, persist, `enqueueDelete(folder, rkey, spaceOf(folder))`,
+    returns `undefined`). An area: `partSpace = gate == 'ready' ?
+    (held?.space || privatePartSpace()) : null`; no `partSpace` →
+    `_areasDeletedHere.add(rkey)` (the load's sweep leaves its part for an
+    Undo); set without the folder and the held part, persist; one
+    `enqueueBatch` (delete folder in the public repo; delete folderPart in
+    `partSpace`, `after: true, base: held?.value ?? null`, when there is
+    one: blind when the parts were read and none is held). → `{ folder:
+    cur, part: held }` (held may be null).
+11. **`restoreArea({ folder, part })`** (Undo): signed out, no uri or value,
+    or not an area → null. The folder's members less any space URI,
+    `updatedAt` now (`createdAt` kept). A held `part` and a part space →
+    a part row in the space its delete was queued in (`part`'s own when it
+    is the personal space, else `partSpace`) via `folderPartFor(folder,
+    part.value.members, { prior: part.value })`, cid null; a `part` but no
+    part space → its copy back as it was (`partOfFolder([part], folder)`),
+    never queued. `refusesPublicFolder` → null. The folder row `{ uri, cid:
+    folder.cid ?? null, rkey, value }` first in `folders`, the part with
+    `withPartRow`; one `enqueueBatch` (put folder; put folderPart `after:
+    true, base: null`). → the folder row.
+12. **Cascades.** `deleteTracker` (after its entries and parts) updates the
+    folders IN A SPACE that list it through `updateFolder`, then
+    `dropFromAreas(uri)`; `deleteChallenge` and `leaveChallenge` (someone
+    else's challenge) call `dropFromAreas` too. `dropFromAreas` writes a
+    plain area raw and any other through `setAreaMembers(editableOrder
+    minus uri)`, so a personal tracker's removal rewrites only the part.
+13. **Reads** are §2.5 and §2.10 (the area parts held where spaces don't
+    work, the sweep of parts whose folder is gone, never one this session
+    deleted). XP counts folders, never a part (`utils/leveling.js`).
+
+The JS area writers are `async` only because the IndexedDB add is; none
+awaits the network. In Swift they are synchronous (§3.4), as is every
+writer that awaits only local work: `seedArea` too (`createTracker` and
+`createArea` are synchronous, and its `refreshConnection` calls are
+fire-and-forget `Task`s).
+
+### 2.29 Imported workouts (P8.6, D-28)
+
+`importWorkouts(tracker, workouts, { now = new Date() })`. `workouts`:
+`[{ rkey, startedAt, endedAt?, fields, route? }]` as 09
+`workoutImport`/`routeParse.previewWorkouts` gives them (`rkey` from 09
+`route.importRkey`, `fields` from 09 `workout.importFields`, `route` from
+09 `route.storedRoute`; never points). The whole of it:
+
+```
+refused(routes = 'none') = { ok: false, written: [], skipped: [], routes }
+if noAccount(): return refused()
+if !tracker?.uri || refuseArchived(tracker): return refused()        // archived: the usual info toast
+cur = currentTracker(tracker.uri) || tracker
+if !isWorkout(cur): return refused()                                 // 09
+rv = routeVisibility(cur)                                            // 08
+if rv == 'private' && routeWriteState(cur) == 'loading': return refused('loading')   // nothing written
+partSpace = privatePartSpace(); partWritable = !!partSpace
+keys = Set(orderedColumns(cur).map(f => f?.key).filter(Boolean))     // 09: the columns it has on
+holders = heldEntryRkeys(); own = entriesByTracker[cur.uri] || []
+writes = []; skipped = []; seen = Set(); lost = Set(); given = 0; kept = 0
+for w in (Array.isArray(workouts) ? workouts : []):
+  rkey = w?.rkey
+  if typeof rkey != 'string' || !TID_RE.test(rkey): skipped += { rkey: string ? rkey : null, reason: 'invalid' }; continue
+  if seen.has(rkey): continue                                        // the same workout twice in one batch: once
+  holder = holders.get(rkey)
+  if holder && holder != cur.uri: skipped += { rkey, reason: 'elsewhere', trackerUri: holder }; continue
+  times = importTimes({ startedAt: w.startedAt, endedAt: w.endedAt }, { now })   // 09
+  fields = the importCell(fv, keys) of each w.fields item, first per key
+  if !times || !fields.length: skipped += { rkey, reason: 'invalid' }; continue
+  held = own row with that rkey or null; heldValue = held ? (publicValueOf(held) || {}) : null
+  kp = knownPart(cur.uri, held || { rkey })
+  heldPublicRoute = held ? storedPublicRoute(held) : null
+  heldPartRoute = kp && isRouteShape(kp.value?.route) ? kp.value.route : null      // 09
+  partUnknown = !!held && !kp && partsAt == null && !partsUnreachable(spaceState)
+  route = heldPublicRoute || heldPartRoute || partUnknown ? null : (w.route ?? null)   // routes already written stay
+  split = splitRow(cur, fields, { route, partWritable })             // 08
+  record = { $type: entry, tracker: cur.uri, trackerKind: 'dataset', date: times.date, startedAt: times.startedAt }
+  if times.endedAt: record.endedAt = times.endedAt
+  record.fields = split.entryFields
+  if (heldPublicRoute || split.entryRoute): record.route = that
+  record.visibility = cur.value?.visibility || 'unlisted'
+  record.auto = true
+  if (held ? heldValue.backfill === true : times.backfill): record.backfill = true
+  record.createdAt = times.createdAt
+  if heldValue?.note: record.note = it; if heldValue?.title: record.title = it
+  if heldValue?.images is a non-empty array: record.images = it
+  part = null
+  if partWritable && !partUnknown && (split.partFields.length || split.partRoute || heldPartRoute):
+    routeOpt = heldPartRoute ? {} : { route: split.partRoute ?? null }      // a part holding a route keeps it
+    part = partFor({ rkey, value: record }, split.partFields,
+                   { did, trackerUri: cur.uri, now: kp ? now : record.createdAt, ...routeOpt, prior: kp?.value })
+  partRow = part ? partRowFor(partSpace, rkey, part, kp && spaceOf(kp) == partSpace ? kp.cid ?? null : null) : null
+  kpSpace = kp ? spaceOf(kp) : null
+  dropPart = partWritable && kp && (!partRow || kpSpace != partSpace) && isPersonalSpaceUri(kpSpace, did)
+             && !(heldPartRoute && !partRow?.value?.route) ? kpSpace : null
+  keepPart = !partRow && !dropPart && kp ? kp : null
+  if !record.fields.length && !partRow && !record.route && !keepPart: skipped += { rkey, reason: 'invalid' }; continue
+  prior = storedPublicFields(held); priorRoute = storedPublicRoute(held)
+  if refusesPublicRow(record, prior, priorRoute): skipped += { rkey, reason: 'invalid' }; continue
+  if !partRow: for fv in split.partFields: if keepPart doesn't hold fv.key with the same cellOf: lost.add(fv.key)
+  base = held ? { ...publicRow(held), value: record } : { rkey, value: record }
+  row = partRow ? joinPart(base, partRow, cur) : keepPart ? joinPart(base, keepPart, cur) : base
+  if w.route != null: given++; if record.route || part?.route: kept++
+  seen.add(rkey)
+  writes += { rkey, record, row, partRow, dropPart, prior, priorRoute, base: kp?.value ?? null }
+routes = rv == null ? 'none' : rv == 'private' && !partWritable ? 'unavailable' : given && kept == given ? 'kept' : 'none'
+if lost.size: sayUnsavedPrivate(unsavedPrivateWords(cur, [...lost], partWritable ? 'loading' : 'unavailable'))
+if !writes.length: return { ok: false, written: [], skipped, routes }
+list = [...own without the written rkeys, ...written rows].sort(byEntryTime)
+entryParts: for each write, without its dropPart's row, then withPartRow(partRow)
+set({ entriesByTracker: { ...entriesByTracker, [cur.uri]: list }, (entryParts changed ? entryParts) }); persist()
+items = for each write: { put entry rkey record, prior, priorRoute }
+                        then { put entryPart rkey partRow.value, space, after: true, base } or
+                             { delete entryPart rkey, space: dropPart, after: true, base }
+await enqueueBatch(items)                                            // ONE transaction for the whole import
+return { ok: true, written: writes.map(x => x.rkey), skipped, routes }
+```
+
+What the screen may assume (09 `workoutImport`, `useWorkoutImport`):
+
+- **Idempotent.** The rkey is the start and the source's hash, so the same
+  file again upserts the same rows (`createdAt = startedAt`, the same
+  record), never duplicates. A row this tracker holds keeps its hand-added
+  `note`, `title` and `images`, its own `backfill` flag, and the route it
+  has stored, where it is.
+- **Routes already written stay.** A stored route (the public entry's, or
+  the known part's) is never moved or deleted by a re-import, whatever the
+  routes setting says now; the file's route is placed by the setting only
+  for a row with none stored. A held row whose part may be on the host
+  unread (`partUnknown`) gets no route placed, and its part is neither put
+  nor deleted (its private values wait, said as not loaded yet).
+- **Never blind.** Only a part the store holds is ever deleted, as
+  `deleteRow`'s.
+- **One change.** One `set`, one snapshot and one outbox transaction for
+  the batch; no `maybeAutoShare`, no haptic, no toast per row (only the
+  unsaved-values words once, and the archived toast).
+- **`routes`**: `'kept'` when every route given was written (in the entry
+  or the part); `'none'` when none was given or routes are off;
+  `'unavailable'` when routes are private and no part can be written here
+  (no route anywhere, never a public one); `'loading'` when that isn't
+  known yet (the early refusal, nothing written).
+- **`routeWriteState(tracker)`** (§1.22) is what the import sheet reads
+  before it offers Import; `heldEntryRkeys()` is what it reads to say
+  "Already in Cycling."
+- **Swift.** `importWorkouts(_:_:now:)` is synchronous (it awaits only the
+  outbox add in the JS); `now: Date? = nil` reads `clock.now()` (a default
+  argument cannot read `self`). The one JS caller, `useWorkoutImport`,
+  passes `new Date()`.
+
 ---
 
 ## 3. Swift mapping
@@ -2940,7 +3477,7 @@ ios/Packages/TrackerKit/Sources/TrackerKit/Store/
                                   storedPublicRoute, splitBaseRow, rememberDeletedRow), holdSentPart,
                                   unholdDroppedPart, refusePrivateLeak, refusesPublicRow, sayUnsavedPrivate,
                                   partsOfGoneTrackers, deleteParts, deleteFolderParts, editSplitRow, restoreSplitRow
-                                  (§1.20, §2.26); the area writers join it in part 2 of this update
+                                  (§1.20, §2.26)
   TrackerStore+Connections.swift  syncConnectedTracker, backfill*, preview/fetch passthroughs, connect/disconnect
   TrackerStore+AutoShare.swift    logShareContent, autoShare decision + post, milestone share, share settings
   TrackerStore+Number.swift       logNumber, applyPreset, clearDay, editDay, tapToggle, untapToggle, stepCounter
@@ -2951,11 +3488,18 @@ ios/Packages/TrackerKit/Sources/TrackerKit/Store/
   TrackerStore+Entries.swift      restoreEntry, setEntryVisibility
   TrackerStore+Projects.swift     milestone actions, projectMilestoneStatus, projectPercent
   TrackerStore+Trackers.swift     create/copy/update/delete, goal, archive, visibility, prompt, engagement
-  TrackerStore+Folders.swift
+  TrackerStore+Folders.swift      reachableMembers, writeFolderRaw, the raw path of updateFolder/deleteFolder for a folder
+                                  that is not an area (a group's descriptor)
+  TrackerStore+Areas.swift        P8.4: areaPartsState, folderPart(of:), areaGate(for:), areaMembers(of:), areas(containing:),
+                                  createFolder, createArea, seedArea, setAreaMembers, writeArea, updateFolder,
+                                  toggleFolderMember, deleteFolder (an area), restoreArea, dropFromAreas, sayAreaLeftOut,
+                                  refusesPublicFolder and the helpers of §1.21 (§2.28)
+  TrackerStore+Import.swift       P8.6: routeWriteState, heldEntryRkeys (cached), importCell, importWorkouts (§1.22, §2.29)
   TrackerStore+Challenges.swift
   TrackerStore+Social.swift       comments, follows, likes, blocks, default engagement/visibility/streak
   TrackerStore+Dashboards.swift
-  TrackerStore+Singletons.swift   confirmSingleton, singletonReady, savePreferences, quick log
+  TrackerStore+Singletons.swift   confirmSingleton, singletonReady, savePreferences, setUnits, unitsViewer,
+                                  localeChanged (§2.27), quick log
   TrackerStore+Checkins.swift     setup actions
   TrackerStore+Occurrences.swift  occurrence actions + drain merge hooks
   TrackerStore+Identity.swift     profile, progress, referral, onboarding (complete + seed)
@@ -3071,10 +3615,65 @@ public enum RefusedPartOutcome: Sendable, Hashable {                         // 
 /// Absent (`nil` where it is an Optional) = the writer gave none; the JS tells `undefined` from `null` here.
 public enum PartStart: Sendable, Hashable { case hostHas(JSONObject), hostHasNone }
 
-// Store/Core/StoreTypes.swift
-public struct PartsState: Sendable, Hashable { public var read: Bool; public var reachable: Bool }   // getPartsState()
-public enum PartsHold: String, Sendable { case loading, unavailable }                                // goalHeld's non-null answer
 ```
+
+`PartsState` (`getPartsState()`'s `{ read, reachable }`) and `PartsHold`
+(`goalHeld`'s non-null answer, `.loading` / `.unavailable`) are 08's, in
+`Util/Privacy/PrivateInputs.swift` (08's C-new-08-2), not StoreTypes: the
+store, 04's and 05's goal readers and 08's selectors all take the one
+declaration.
+
+**Areas, imports and units (P8.1, P8.4, P8.6).** 08's `Areas` types
+(`AreaMembers`, `MembersSplit`, `AreaPartGate`, `TemplateSeedItem`,
+`AreaTemplateRow`) and 07's `UnitSystem`/`UnitsViewer` are used as they
+are; the store adds:
+
+```swift
+// Store/Core/StoreTypes.swift
+public struct AreaPartsState: Sendable, Hashable {            // getAreaPartsState(); 08 fills AreaPartGate from it
+  public var partSpace: String?   // privatePartSpace: where a part goes (nil where it can't)
+  public var read: Bool           // folderPartsAt != nil: the parts were read whole this session
+  public var reachable: Bool      // partSpace != nil || !partsUnreachable(spaces)
+  public var privateRead: Bool    // the personal space's trackers were read whole (areaMembers' privateRead)
+}
+public struct AreaWriteResult: Sendable, Equatable {          // setAreaMembers / writeArea: { ok, refused }
+  public var ok: Bool
+  public var refused: [String]    // the personal-space trackers it couldn't save, already said
+}
+public struct AreaDeletion: Sendable, Hashable {              // deleteFolder's answer for an area; restoreArea's input
+  public var folder: RepoRecord
+  public var part: RepoRecord?    // the part held when it was deleted
+}
+public struct AreaSeedResult: Sendable, Equatable {           // seedArea: { folder, created }
+  public var folder: RepoRecord?
+  public var created: [RepoRecord]
+}
+public enum RouteWriteState: String, Sendable, Hashable, CaseIterable { case `public`, `private`, unavailable, loading }
+public struct ImportWorkout: Sendable, Hashable {             // one workout the import sheet hands in (09)
+  public var rkey: String?        // 09 route.importRkey; a non-TID or nil is skipped as .invalid
+  public var startedAt: String?
+  public var endedAt: String?
+  public var fields: [JSONValue]  // 09 workout.importFields, read raw as `{ key, value }` items
+  public var route: JSONObject?   // 09 route.storedRoute: { polyline, trimmed? }; never points
+}
+public enum ImportSkipReason: String, Sendable, Hashable { case elsewhere, invalid }
+public struct ImportSkip: Sendable, Hashable { public var rkey: String?; public var reason: ImportSkipReason; public var trackerUri: String? }
+// `none` is NOT a case name (as ReferralReason): inside `ImportRoutes?` `.none` means nil.
+public enum ImportRoutes: String, Sendable, Hashable { case kept, notKept = "none", unavailable, loading }
+public struct ImportResult: Sendable, Equatable {
+  public var ok: Bool
+  public var written: [String]    // rkeys, in batch order
+  public var skipped: [ImportSkip]
+  public var routes: ImportRoutes
+}
+```
+
+`AreaPartsState` is a value: `areaPartsState` (§3.4) is computed from
+observed state, so the JS's "the same frozen object until a field changes"
+becomes `==` (08's C-new-08-4). `RouteWriteState`'s `public` and `private`
+are back-quoted keywords; a caller compares `.public`. `seedOnboarding`'s
+`SeedItem` stays 02's (its `id` is optional and never de-duplicated when
+absent); `seedArea` reads 08's `TemplateSeedItem` directly.
 
 `sameRecord` is value equality of `JSONValue` (`==`). The JS compares
 `JSON.stringify` texts, so two records with the same keys and values in a
@@ -3087,10 +3686,12 @@ same (ruling C-new-02-3 in the 2026-12-16 update log).
 ### 3.3 Dependencies the store needs (protocols)
 
 ```swift
-public protocol StoreClock: Sendable {
+public protocol StoreClock: Sendable {     // as 00 §3.8 declares it
   func now() -> Date
-  var calendar: Calendar { get }            // timeZone = local; used for local days and dateDaysAgo
+  var cal: JSCalendar { get }               // the device zone at the time of the call: local days, dateDaysAgo
+  var locale: Locale { get }                // the device locale: the units viewer's region (§2.27), formatting
 }
+// SystemStoreClock (Date(), TimeZone.current, Locale.current) and FixedStoreClock(now:timeZone:locale:) (00 §3.8)
 public protocol IDSource: Sendable {
   func tid() -> String                      // utils/tid.js#generateTid (monotonic)
   func opId() -> String                     // newOpId shape (§1.3); only uniqueness matters
@@ -3140,7 +3741,21 @@ matched to those specs): `todayLocalDate`, `localDateOf`, `deterministicEntryRke
 `normalizeQuickLog`, `quickLogApplyMode`, `quickLogModeFor`,
 `withoutDeviceFields`, `mergeOccurrenceValues`, `sameOccurrence`,
 `logShareFigure`, `accountabilityPost`, `challengeProgressFor`,
-`byEntryTime`, `byOccurrence`, `byNewest`. Since `deterministicEntryRkey` is
+`byEntryTime`, `byOccurrence`, `byNewest`; since P8.1 to P8.6, 07
+`Units.systemFromPreference(_:locale:)`, `Units.systems`,
+`MeasureDimension` (`isDimension`, `DIMENSIONS[d].base`/`.scale`),
+`MeasureRecord.cleanMeasure` and `TrackerMetrics.isBrokenMetric` (07's
+metrics half; provisional name); 08 `FieldPrivacy.*` (§1.20) and every
+`Areas.*` function the store imports (`areaMembers`, `areaPartGate`,
+`areasWith`, `canJoinArea`, `folderPartFor`, `folderPartOf`,
+`folderPartURI`, `isAreaFolder`, `joinedOrder`, `partsOfGoneFolders`,
+`privateUnsavedWords`, `splitMembers`, `templateFolderMembers`,
+`templateSeedItems`: 08 §3.5's names); 09's `workout` (`sportIds`,
+`cleanRoutes`, `defaultMetrics`, `isWorkout`, `orderedColumns`) and
+`route` (`importTimes`, `isRouteShape`) under provisional names until 09
+lands; 05 `Drafts.clampText` (`clampToLexicon`). 08's `Areas.folderPartFor`
+takes `now` with no default, so the store passes `clock.now()` where the JS
+let it default. Since `deterministicEntryRkey` is
 synchronous in Swift, the JS `await` before many optimistic `set()` calls
 disappears; that only removes interleaving points.
 
@@ -3301,11 +3916,35 @@ public final class TrackerStore {
   public func setTrackerEngagement(_ t: RepoRecord, _ mode: String?)
   @discardableResult public func applyEngagementToAll(_ mode: String?, include: ((RepoRecord) -> Bool)? = nil) -> Int
 
-  // ---- folders / challenges / social / dashboards ----
+  // ---- folders and areas (P8.4; §1.21, §2.28) ----
   @discardableResult public func createFolder(_ fields: JSONObject = [:]) -> RepoRecord?          // nil: no account
-  public func updateFolder(_ f: RepoRecord, _ patch: RecordPatch)
-  public func toggleFolderMember(_ f: RepoRecord, memberUri: String)
-  public func deleteFolder(_ f: RepoRecord)
+  @discardableResult public func createArea(name: String?, description: String? = nil, members: [String] = [],
+                                            quiet: Bool = false) -> RepoRecord?                    // nil: no account
+  @discardableResult public func seedArea(name: String?, description: String? = nil, draft: [AreaTemplateRow],
+                                          system: UnitSystem? = nil) -> AreaSeedResult           // system nil: unitsViewer.system
+  @discardableResult public func setAreaMembers(_ f: RepoRecord, _ order: [String]) -> AreaWriteResult
+  @discardableResult public func updateFolder(_ f: RepoRecord, _ patch: RecordPatch) -> AreaWriteResult?   // nil: the raw path (JS undefined)
+  @discardableResult public func toggleFolderMember(_ f: RepoRecord, memberUri: String) -> AreaWriteResult?
+  @discardableResult public func deleteFolder(_ f: RepoRecord) -> AreaDeletion?                   // nil: not an area, or no account
+  @discardableResult public func restoreArea(_ deletion: AreaDeletion) -> RepoRecord?             // Undo; nil: refused
+  public var areaPartsState: AreaPartsState { get }                // getAreaPartsState / useAreaPartsState (observed)
+  public func folderPart(of f: RepoRecord?) -> RepoRecord?         // folderPartOf
+  public func areaGate(for f: RepoRecord?) -> AreaPartGate         // areaGateFor (08's enum)
+  public func areaMembers(of f: RepoRecord?, challenges: [RepoRecord]? = nil) -> AreaMembers   // areaMembersOf (08's struct)
+  public func areas(containing uri: String) -> [RepoRecord]        // areasContaining
+
+  // ---- imported workouts (P8.6; §1.22, §2.29) ----
+  public func routeWriteState(_ t: RepoRecord?) -> RouteWriteState?   // nil: not a workout, routes off, or in a space
+  public func routeWriteState(uri: String) -> RouteWriteState?        // JS routeWriteState({ uri }): the store's copy
+  public var heldEntryRkeys: [String: String] { get }                // rkey → tracker uri; first holder in `trackers` order
+  @discardableResult public func importWorkouts(_ t: RepoRecord, _ workouts: [ImportWorkout], now: Date? = nil) -> ImportResult
+
+  // ---- units (P8.1; §2.27) ----
+  public var unitsViewer: UnitsViewer { get }                        // observed: preferences.units, did, the locale counter
+  public func setUnits(_ system: UnitSystem) async                   // savePreferences(["units": .set(.string(system.rawValue))])
+  public func localeChanged()                                         // NSLocale.currentLocaleDidChangeNotification (§3.9)
+
+  // ---- challenges / social / dashboards ----
   @discardableResult public func createChallenge(_ fields: JSONObject = [:], space: String? = nil) -> RepoRecord?   // nil: no account
   public func updateChallenge(_ c: RepoRecord, _ patch: RecordPatch)
   public func deleteChallenge(_ c: RepoRecord)
@@ -3373,6 +4012,13 @@ public final class TrackerStore {
   public var partsState: PartsState { get }                        // getPartsState() / usePartsState(): read through
                                                                    //   partsAt and SpaceStore, so a view re-renders on either
   public func goalHeld(_ tracker: RepoRecord, entries: [RepoRecord]? = nil) -> PartsHold?   // nil = not held
+  // 08's three selectors (C-new-08-3), in TrackerStore+Selectors; PartsState, PartsHold and InputLocks are 08's:
+  public func privateInputLocks(for tracker: RepoRecord?, row: RepoRecord? = nil) -> InputLocks
+      // PrivateInputs.locks(tracker, row: row, partSpace: privatePartSpace, partsRead: partsAt != nil)
+  public func privatePartsHold(for tracker: RepoRecord?, entries: [RepoRecord]?) -> PartsHold?
+      // PrivateInputs.partsHold(tracker, entries: entries, state: partsState)
+  public func routeHold(for tracker: RepoRecord?, entries: [RepoRecord]?) -> PartsHold?
+      // PrivateInputs.routeHold(tracker, entries: entries, state: partsState)
   // internal (TrackerStore+Drain / +Parts):
   //   func enqueueBatch(_ items: [BatchItem])                     // one outbox add, stamped; synchronous
   //   func refusesPublicRow(_ record: JSONObject, prior: [JSONValue]?, priorRoute: JSONValue? = nil) -> Bool
@@ -3411,9 +4057,16 @@ is synchronous in Swift, because the Swift outbox add is synchronous (§3.5).
 That keeps taps instant and makes App Intents simple. Actions that may wait on
 the network are `async`: `load`, `flush`, `refresh`, connection sync/backfill,
 everything gated by `confirmSingleton`/`singletonReady` (preferences, profile,
-progress, referral, check-in setup, `deleteTracker`), profile import. The
-async ones still do their state + outbox work atomically after their last
-suspension point, as the JS does.
+progress, referral, check-in setup, `deleteTracker`, `setUnits`), profile
+import. The area writers, `seedArea` and `importWorkouts` are synchronous
+(P8.4, P8.6). The async ones still do their state + outbox work atomically
+after their last suspension point, as the JS does.
+
+`heldEntryRkeys` has no JS key order to follow (`entriesByTracker` is a
+`Dictionary`): it walks `trackers` in order, then any other key of
+`entriesByTracker` in sorted order, and keeps the first holder of each rkey
+(C-new-02-6). It is cached on a revision counter that every write of
+`entriesByTracker` bumps (the JS caches on the object's identity).
 
 The stop single-flight (`stopping`) becomes unnecessary when `stopClock` is
 synchronous; keep a re-entrancy flag anyway because `addTimeEntry` triggers a
@@ -3432,7 +4085,10 @@ raw value is the toast text), so an intent can speak the same words.
 The no-account guard: `private var noAccount: Bool { did == nil }`. Each
 mutation of §1.19's table opens with it and returns its failure value before
 anything else: `OkResult(ok: false)` (refusal `nil`: the JS says nothing),
-`nil`, `[]` for `seedOnboarding`, or a plain `return`. The async ones return
+`nil`, `[]` for `seedOnboarding`, `AreaWriteResult(ok: false, refused: [])`
+for `setAreaMembers` and `toggleFolderMember`, `AreaSeedResult(folder: nil,
+created: [])` for `seedArea`, `ImportResult(ok: false, written: [],
+skipped: [], routes: .notKept)` for `importWorkouts`, or a plain `return`. The async ones return
 before their first `await`, so a signed-out call never suspends. The
 unguarded rest keep their JS paths (§1.19), so their Swift ports need no
 guard of their own.
@@ -3679,7 +4335,8 @@ an offline cold start can never show a pre-edit snapshot.
   `await` inside. The JS module state of §1.1 for parts becomes instance
   state of `TrackerStore`: `ledger: WriteLedger`, `partsDropped`,
   `partsDecidedAway`, `partsSwept`, `folderPartsSwept`, `areasDeletedHere`
-  (part 2), `deletedRows` (an insertion-ordered list, at most 50, as the JS
+  (§2.28: `deleteFolder` adds, the load's area-part sweep skips),
+  `deletedRows` (an insertion-ordered list, at most 50, as the JS
   `Map`), `unsavedToast: Int?`, and the cached `PartsState`. `reset`
   clears the sets and `deletedRows` and calls `ledger.resetForSignOut()`,
   which keeps `lastSince` (quirk 22); `unsavedToast` survives a reset as
@@ -3688,6 +4345,15 @@ an offline cold start can never show a pre-edit snapshot.
 - `deleteParts` and `deleteFolderParts` are fire-and-forget from `load`
   (`Task { await ... }` in the JS shape), but each is an `enqueueDeletes`,
   which is synchronous in Swift: call them inline after the `set`.
+- P8.1, P8.4, P8.6: `unitsViewerSig` has no Swift counterpart
+  (`unitsViewer` is computed, §2.27); a `localeRevision: Int` (observed)
+  is bumped by `localeChanged()` and read by `unitsViewer`, so the views
+  re-read on a region change. The cached `AreaPartsState` of the JS
+  (`_areaPartsState`) needs none (a value compared with `==`).
+  `heldEntryRkeys` keeps its cache (`(revision: Int, map: [String:
+  String])`, `@ObservationIgnored`) keyed on an `entriesRevision` counter
+  that every assignment of `entriesByTracker` bumps; `reset` clears the
+  cache. None of these survives a relaunch, as the JS module state.
 
 ### 3.8 The other stores in Swift
 
@@ -3709,16 +4375,21 @@ an offline cold start can never show a pre-edit snapshot.
 
 @MainActor @Observable public final class ToastCenter {
   public static let actionTTL: Duration = .milliseconds(8000)      // ACTION_TTL
+  public static let leaveInterval: Duration = .milliseconds(160)   // LEAVE_MS (PR #167)
   public struct Toast: Identifiable, Sendable { public let id: Int; public let message: String; public let kind: ToastKind
-    public let action: ToastAction?; public let dismissible: Bool }
+    public let action: ToastAction?; public let dismissible: Bool
+    public var leaving = false }                                    // dismissed: drawn fading out for leaveInterval, then removed
   public struct ToastAction: Sendable { public let label: String; public let perform: @MainActor @Sendable () -> Void }
   public private(set) var toasts: [Toast] = []
   @discardableResult public func push(_ message: String, _ kind: ToastKind = .info, ttl: Duration? = .milliseconds(3500),
                                       action: ToastAction? = nil, dismissible: Bool = true) -> Int
       // nil/zero ttl: no timer, stays (with or without an action); with an action: life = max(ttl, actionTTL)
-  public func dismiss(_ id: Int)                                    // cancels its timer too
+  public func dismiss(_ id: Int)
+      // cancels its timer; an unknown id, or one already leaving, changes nothing (the same array, no
+      // second removal). Else marks it `leaving` and starts a leave Task (sleep leaveInterval, then remove
+      // it). The Task, not the fade's end, removes it, so a background scene or Reduce Motion never leaves one.
   public func hold(_ id: Int, _ held: Bool)                         // holdToast: pause / resume with what was left
-  public func isShowing(_ id: Int) -> Bool                          // toastShowing
+  public func isShowing(_ id: Int) -> Bool                          // toastShowing: present AND not leaving
 }
 
 @MainActor @Observable public final class CelebrationCenter {
@@ -3856,7 +4527,15 @@ for this). `TrackerStore` registers in `init` (the JS registers at module load).
 - **Toasts**: 11's `ToastHost` calls `toasts.hold(id, true)` while a toast
   holds focus (the web: focus or the pointer inside it; 11 names the native
   trigger) and `hold(id, false)` after, so a toast never times out under the
-  reader (§1.17).
+  reader (§1.17). A toast with `leaving == true` is drawn fading out (10's
+  `--dur-fade`, none under Reduce Motion), takes no focus or touches
+  (`.allowsHitTesting(false)`, hidden from VoiceOver) and is never held.
+- **Locale** (P8.1): `StoreBootstrap` observes
+  `NSLocale.currentLocaleDidChangeNotification` (and the scene becoming
+  active) and calls `store.localeChanged()` on the main actor, so
+  `unitsViewer` re-reads the device's region when Units follows it (07
+  C-new-07-1). `SystemStoreClock.locale` reads `Locale.current` on each
+  call.
 - **Router** (`router.js`): an `@Observable Router` owning the `NavigationPath`
   and the selected tab; non-view code (toasts' "See it" action, deep links)
   calls it. Not in TrackerKit.
@@ -3877,7 +4556,8 @@ for this). `TrackerStore` registers in `init` (the JS registers at module load).
    calendar, `jsTrim`, TID + pure-Swift SHA-256 (`deterministicEntryRkey`,
    `deterministicRkey`), `spaceUri`, `constants/spaces`, kinds predicates,
    comparators (`byEntryTime`, `byNewest`, `byOccurrence`), `XRPCError`.
-2. **Leaf stores**: `KeyValueStore`, `ToastCenter`, `SyncStatus`,
+2. **Leaf stores**: `KeyValueStore`, `ToastCenter` (with `leaving`, §5.22),
+   `SyncStatus`,
    `ComposeRequests`, `OnboardingState`, `CelebrationCenter`, `ShareLedger`,
    `CheckinDeviceStore` (needs local-date arithmetic).
 3. **Outbox**: `OutboxOp`, `OutboxLog`, `Outbox` + tests (coalescing, deleteIf,
@@ -3893,13 +4573,21 @@ for this). `TrackerStore` registers in `init` (the JS registers at module load).
    `flush`/drain (with the one dropped-write toast and `refused`, §1.18),
    `load` (spaces stubbed as "unsupported"; `retrying` and the early
    preferences, §2.5), `refresh`, connectivity, foreground resync, and the
-   no-account guard on each mutation as it is written (§1.19). Integration
-   tests with a fake `StoreServices`.
+   no-account guard on each mutation as it is written (§1.19), and
+   `unitsViewer`/`localeChanged` (P8.1, needs 07's `Units`; §5.34).
+   Integration tests with a fake `StoreServices`.
 7. **Entry actions**: number + counter, list, dataset, time + clock (+ conflict
    resolution), game, restore/visibility.
-8. **Trackers, projects, folders, challenges, social, dashboards**.
-9. **Singletons**: `confirmSingleton`, preferences, quick log (needs
-   `utils/quicklog`), profile, progress, referral, onboarding seed.
+8. **Trackers, projects, folders, challenges, social, dashboards**:
+   `createTracker`/`updateTracker` with 07's `cleanMeasure`, 08's
+   `cleanFieldPrivacy` and 09's `cleanRoutes`, the `entryMode` lock and
+   `copyTracker`'s routes; `joinChallengeByClone`'s workout and units
+   (§5.33; needs 07's metrics half and 09 for the workout clone, else port
+   the rest and leave that branch for 11c).
+9. **Singletons**: `confirmSingleton`, preferences and `setUnits`, quick
+   log (needs `utils/quicklog`), profile, progress, referral, onboarding
+   seed (its groups through `createArea`, so after 11b, or with a plain
+   `createFolder` until then).
 10. **Check-in setup and occurrences**, incl. the drain's occurrence merge.
 11. **SpaceStore** + `mergeSpaceData` + device-local clocks + leak backstops.
 11a. **Private parts** (P8.3; needs 08's `FieldPrivacy` port and 03's
@@ -3910,8 +4598,18 @@ for this). `TrackerStore` registers in `init` (the JS registers at module load).
     filter, the sweeps, the join after the overlay, `partsDecidedAway`),
     then the row writers (`addRow`, `editRow` → `editSplitRow`, `deleteRow`,
     `restoreEntry` → `restoreSplitRow`, `setEntryVisibility`) and
-    `deleteTracker`'s parts. Tests: §5.31 and §5.32. The area writers and
-    the import come after it (part 2 of this update).
+    `deleteTracker`'s parts. Tests: §5.31 and §5.32 (its rows over rows).
+11b. **Areas** (P8.4; needs 08's `Areas` and `AreaTemplates`):
+    `TrackerStore+Areas` (§1.21, §2.28): the selectors and
+    `areaPartsState`, `writeFolderRaw`, `writeArea`, `setAreaMembers`,
+    `createFolder`'s split, `createArea`, `seedArea`, `updateFolder`,
+    `toggleFolderMember`, `deleteFolder`, `restoreArea`, `dropFromAreas`
+    and the three cascades (`deleteTracker`, `deleteChallenge`,
+    `leaveChallenge`). Tests: §5.35, and §5.32's area rows.
+11c. **Imported workouts** (P8.6; needs 09's `workout` and `route` and
+    08's `splitRow` with routes): `TrackerStore+Import` (§1.22, §2.29):
+    `routeWriteState`, `heldEntryRkeys`, `importWorkouts`. Tests: §5.36,
+    and §5.32's import rows.
 12. **Connections** (needs `utils/connection.deriveEntries`, connectionService)
     and **auto-share** (needs metrics, goals, shareLog, shareText, postService).
 13. **NotificationStore** (needs the Supabase notification service).
@@ -4398,7 +5096,17 @@ value 3.
 
 ### 5.22 Small stores
 
-- Toast ids 1, 2, 3…; `push(ttl: nil)` stays; dismiss removes.
+- Toast ids 1, 2, 3…; `push(ttl: nil)` stays; dismiss marks it leaving,
+  then removes it.
+- Toast leaving (PR #167; computed at `ddecb23` by driving the real
+  `toastStore.js`, fake timers): `leaveInterval == 160 ms`. `a = push("a")`,
+  `b = push("b", action: Undo)` → ids `[1, 2]`. `dismiss(a)` → `[1 leaving,
+  2]`, `isShowing(a) == false`, `isShowing(b) == true`. `dismiss(a)` again,
+  or `dismiss(999)` → the same array (`===` in the JS; no change published
+  in Swift). 120 ms after the dismiss → still `[1 leaving, 2]`; 200 ms after
+  → `[2]`. A 40 ms toast (`c`) 60 ms after its push → `[2, 3 leaving]`,
+  `isShowing(c) == false`; gone 180 ms after that. The next id after three
+  pushes is 4.
 - Toast holds (check-shell "toastStore · a toast waits while held, and an
   action buys time", run at `71efad6`): a 40 ms toast held at once is still
   showing after 90 ms; let go, it is gone 90 ms later. A 40 ms toast with an
@@ -4492,10 +5200,24 @@ nothing is toasted, and `status` stays `idle`.
 | `seedOnboarding([water])` | `[]` |
 | `clearDay(run)`, `updateTracker(run, name)`, `followUser("did:plc:mira")`, `savePreferences(theme)` | nothing (`Void`) |
 | `recordReferral("did:plc:mira")` | `{ ok: false, reason: .signedOut }` |
+| `setAreaMembers(body, [])`, `toggleFolderMember(body, x)` (P8.4) | `{ ok: false, refused: [] }` |
+| `createArea(name: "X")`, `restoreArea({ folder: body, part: nil })` | `nil` |
+| `seedArea(name: "X", draft: [])` | `{ folder: nil, created: [] }` |
+| `updateFolder(body, name)`, `deleteFolder(body)`, `setUnits(.imperial)` | nothing (`nil` / `Void`) |
+| `importWorkouts(running, [one workout])` (P8.6) | `{ ok: false, written: [], skipped: [], routes: .notKept }` |
 
-check-shell asserts the same for all 62 calls of its list (§1.19), including
-every logging path, the clock, games, the social graph, folders, dashboards,
-challenges and the singletons.
+Signed out with the spaces said unsupported, the selectors read:
+`routeWriteState(running)` (no `routes`) `nil`; `heldEntryRkeys` `[:]`;
+`areaGate(for: body)` `.unavailable`; `areaPartsState` `{ partSpace: nil,
+read: false, reachable: false, privateRead: false }` (computed at
+`ddecb23`, the bundled store).
+
+check-shell asserts the same for all 67 calls of its list (§1.19; 62 at
+`71efad6`, plus `setAreaMembers`, `createArea`, `seedArea`, `restoreArea`
+and `setUnits`), including every logging path, the clock, games, the social
+graph, folders, dashboards, challenges and the singletons;
+`toggleFolderMember` and `importWorkouts` are not in its list, and the rows
+above for them come from the bundled store.
 
 ### 5.26 Early preferences (computed)
 
@@ -4711,7 +5433,7 @@ then reloads, then reads the outcome. `kept150` = `{ sent [], host [hr
 | …superseded (edited again while the refused put is in flight) | that pass `{ sent [], left [entry, entryPart], host [hr 150] }`; the newer refused: `kept150`; or it lands: `{ sent [put entry, delete entryPart], host nil, hr 150, joined false, left 0, entry [km 10, hr 150], note "two" }` |
 | …a sign-out inside the refusal, before its parts are decided | for both follow-ups: `{ left [entry, entryPart], host [hr 150], sent [] }`; signed in, refused again: `kept150` with entry `[km 10]`; or the entry put lands: `{ sent [put entry, delete entryPart], host nil, hr 150, joined false, left 0, entry [km 10, hr 150] }` |
 | …a sign-out while the parts are dropped | `{ order [part, entry], left [], host [hr 150] }`; signed in: `kept150` |
-| …an import with the parts unread, its entry gone, its part on the host | `{ partsAt nil, held false, row false }`; queued `[put entry]` only; once read: `{ host [hr 152], entry true, joined true, hr 152 }` (the import's own rows: part 2) |
+| …an import with the parts unread, its entry gone, its part on the host | `{ partsAt nil, held false, row false }`; queued `[put entry]` only; once read: `{ host [hr 152], entry true, joined true, hr 152 }` (the import's own rows: §5.36) |
 
 ### 5.32 The probes that once lost a value (`check-spaces.mjs`; `PartsRefusalTests`)
 
@@ -4734,7 +5456,7 @@ state).
 | `cDel` | the row deleted, its entry's delete refused | `v150` and the entry on the host |
 | `cChain3` | edit 2 (hr 160) lands with the part still failing (`{ note "two", partOnHost false }`); edit 3 (a delete) refused | `{ host 160, row 160, joined true }` |
 | `cRelogin` | signed out and in between, the edit refused | `v150` |
-| `cImport` | an imported workout's entry landed, its part failing (`{ landed true, partOnHost false, left [entryPart] }`); the same file again (a delete) refused | `{ host 139, row 139, joined true }` (the import is part 2; this probe runs once it is ported) |
+| `cImport` | an imported workout's entry landed, its part failing (`{ landed true, partOnHost false, left [entryPart] }`); the same file again (a delete) refused | `{ host 139, row 139, joined true }` (runs once 11c's import is ported) |
 | `b2Two` | with Weight; the edit made while the first part put is in flight, refused | `{ hr v150, wt wt70 }` |
 | `b5Refuse2` | refused while a newer edit waits, then that one refused | `{ hr v150, wt wt70, partSent false }` |
 | `b3Direct` | a pass started inside the edit's enqueue, the edit refused | `v150` (in Swift the pass cannot start inside: assert the same outcome with the pass run right after) |
@@ -4747,8 +5469,8 @@ state).
 | `k2Add` | the same op sent again and refused, no edit between | `v150` |
 | `k2Relaunch` | the retry refused from a launch that didn't queue it | `v150` |
 | `k2Flip` | Heart rate Public in the entry (`{ entry [km 10, hr 150], partOnHost false }`), turned Private, a note edit moving it into the part, its entry put landed with the answer lost (`{ entry [km 10], note "moved", partOnHost false, left [entry, entryPart] }`); the retry refused | `v150` |
-| `k2Import` | three workouts in one batch: the first's entry landed, the second's landed with its answer lost, no part sent (`[[true, false], [true, false], [false, false]]`); the retry refused | each `{ entry true, host 140/141/142, row the same, joined true }` (part 2's import) |
-| `k3Lost` | an area Body (Run public, Resting pulse in PERS): its folder put landed with the answer lost | `{ folder [Run], partOnHost false, left [folder, folderPart] }` (area writers: part 2) |
+| `k2Import` | three workouts in one batch: the first's entry landed, the second's landed with its answer lost, no part sent (`[[true, false], [true, false], [false, false]]`); the retry refused | each `{ entry true, host 140/141/142, row the same, joined true }` (11c's import) |
+| `k3Lost` | an area Body (Run public, Resting pulse in PERS): its folder put landed with the answer lost | `{ folder [Run], partOnHost false, left [folder, folderPart] }` (11b's area writers) |
 | `k2Area` | the folder put's retry refused | `{ name Body, folder [Run], part [Run, Resting pulse], order [Run, Resting pulse] }` |
 | `k1Area` | relaunched offline, the area renamed, the rename refused | as `k2Area` |
 | `kSignOutLost` | a sign-out while a new row's entry put is out (it lands, its 502 after) | `{ landed true, partOnHost false, left [entry, entryPart] }` |
@@ -4756,18 +5478,192 @@ state).
 | `snapshotInside` | a pass started while an edit is being written | sends nothing until the write is done: `{ sent [] }` (Swift: by construction) |
 | `snapshotLock` | so it reads the two edits as one op; refused | `{ sent [], host [hr 150], hr 150, joined true, left 0, entry [km 10], note nil }` |
 | `r1Delete`, `r1Clear` | with Weight; a row's delete, or an edit clearing its private values, refused, the reload's part read failing | after: `{ partsAt nil, row true, joined false }`; Heart rate then typed: `{ hr v150, wt wt70 }` |
-| `r2` | an area's delete refused, the reload's part read failing; Sleep then added | after: `{ back true, gate loading }`; then `{ name Body, folder [Run, Walk], part [Run, Resting pulse, Walk], order the same, partOnHost true }` (part 2) |
+| `r2` | an area's delete refused, the reload's part read failing; Sleep then added | after: `{ back true, gate loading }`; then `{ name Body, folder [Run, Walk], part [Run, Resting pulse, Walk], order the same, partOnHost true }` (11b) |
 | `r3` | a new row's entry put refused, its part op dropped (mid-pass `{ joined true, left [] }`); its note edited before the reload | `{ note "windy", hr v150, wt wt70 }` |
 | `r4Checking`, `r4NoAnswer` | Heart rate cleared offline, relaunched (spaces checked, or no answer), the clear refused | the row reads 150; deleted and undone: `{ hr v150, wt wt70 }` |
 | `r5Note`, `r5Flip`, `r5Relaunch` | Heart rate edited, Weight turned Public and the row edited (queued: entry `[km, wt]`, part `[hr]`); that entry put refused, the reload's part read failing | after: `{ partsAt nil, joined false, keys [km] }`; then a note edited (or Weight private again; or, relaunched, Heart rate typed): `{ note "windy", hr v150, wt wt70 }` |
 | `r6` | the R5 refusal while a load is in flight (its reads back before the decision, holding hr 160) | it lands `{ during [hr], partsAt nil, joined false, keys [km] }`; a note edited: `{ note "windy", hr v150, wt wt70 }` |
-| `u1Checking`, `u1NoAnswer` | signed out and in, spaces checked or no answer | Body's gate `unavailable`; Body deleted, then a whole load: `{ folder false, partOnHost true }` (not swept); Undo: as `r2`'s end (part 2) |
-| `u2Relaunch`, `u2Signin`, `u2Later` | Body deleted with the spaces checked (no part delete), the delete failing; a whole load | queued `[delete folder]` only; the delete refused for good: as `r2`'s end (part 2) |
+| `u1Checking`, `u1NoAnswer` | signed out and in, spaces checked or no answer | Body's gate `unavailable`; Body deleted, then a whole load: `{ folder false, partOnHost true }` (not swept); Undo: as `r2`'s end (11b) |
+| `u2Relaunch`, `u2Signin`, `u2Later` | Body deleted with the spaces checked (no part delete), the delete failing; a whole load | queued `[delete folder]` only; the delete refused for good: as `r2`'s end (11b) |
 
 The area rows (`k3Lost`, `k2Area`, `k1Area`, `r2`, `u1*`, `u2*`) and the
 import rows (`cImport`, `k2Import`) exercise the drain and load paths of
-this part through writers that part 2 of this update specifies; port them
-with those writers.
+this part through the area writers (§2.28, step 11b) and the import (§2.29,
+step 11c); port each with its writers.
+
+### 5.33 Trackers: units, workouts and routes in create, copy, update and the clone (`check-you.mjs`, `check-tracker-models.mjs`; `TrackerWritesTests`)
+
+The store bundled with esbuild against an empty fake PDS, ME signed in;
+"sent" is the outbox op's record. Asserted at `ddecb23` by check-you's
+"store · …" steps (62 passed) and check-tracker-models' "workouts · the
+store keeps a workout a workout (D-28)" and "routes · the store keeps
+routes only on a workout (D-28)" groups (1633 passed).
+
+| Call | Expected |
+|---|---|
+| `createTracker(.number, { name: Run, inputMethod: value, dimension: distance, unit: km, scale: 2, unitOverride: yd, entry: { max: 50000000 } })` | sent `[dimension, unit, scale, unitOverride] == [distance, m, 3, yd]` (the base unit and scale; the owner's pin kept) |
+| `createTracker(.number, { name: Cups, inputMethod: counter, unit: cups, dimension: volume })` | no `dimension` key |
+| `createTracker(.number, { name: Water, inputMethod: value, unit: glasses, scale: 0 })` | sent keys (sorted) `[$type, createdAt, inputMethod, name, scale, unit, updatedAt, visibility]` |
+| `logNumber(run, 60000000)` (the pin `yd`) | `{ ok: false }`, toast `Over the daily cap of 54,681 yd` |
+| `updateTracker(run, { unitOverride: .remove })`, then `editDay(run, "2026-10-17", 60000000)` (the account Imperial) | toast `Over the daily cap of 31.07 mi` |
+| `updateTracker(run, { name: Long run })` | `dimension` and `unitOverride` kept |
+| `updateTracker(run, { connection: { collection: app.bsky.feed.post, metric: count } })` | sent has `connection`, no `dimension`, no `unitOverride` |
+| `updateTracker(ride, { inputMethod: counter })` (a measured value) | no `dimension` |
+| `updateTracker(water, { name: Water })` | the same record but `updatedAt` |
+| clone of a number template `{ inputMethod: value, dimension: distance, unit: km, scale: 1, unitOverride: mi }`, goal target `100000000` | `[dimension, unit, scale, unitOverride, goal.targetValue] == [distance, m, 3, absent, 100000000]` |
+| clone of `{ inputMethod: counter, dimension: distance, unit: laps, scale: 0 }` | `unit laps`, `scale 0`, no `dimension` |
+| clone of `{ inputMethod: value, unit: km, scale: 1 }` | `unit km`, `scale 1`, no `dimension` |
+| clone of a dataset template `{ inputMethod: form, dimension: mass, fields: [weight: number, mass, g, 1, unitOverride lb] }` | no top-level `dimension`; `fields[0].dimension == mass`, no `unitOverride` |
+| clone of a number template carrying `metrics` | no `metrics` key |
+| a run workout template (`buildTemplate` of a Running whose `distance` is pinned `mi` and `hr` private), challenge goal `reach field distance sum 100000000` | substrate dataset, `entryMode workout`, `sport run`, `metrics == defaultMetrics(run)`, `fields == workoutColumns(run)` (no pin, no visibility), no `rollups`; keys begin `[$type, name, visibility, icon, inputMethod, entryMode, sport, fields, metrics]`; `visibility public`, the challenge's goal, `source.uri` the challenge; joined with `joinedVia: clone` |
+| an older swim template with a pin, a visibility and `rollups` | `sport swim`, `defaultMetrics(swim)`, no `rollups`, `fields == workoutColumns(swim)` |
+| the same with `sport: kayak` | `entryMode workout`, no `sport`, `metrics == defaultMetrics(nil)` |
+| swim templates with only `distance` on | metric labels `[This week’s distance, Longest swim, Swims this week]` (no pace) |
+| a row template with `moving` and `hr`, no distance | `[Rows this week]` |
+| a plain form template with `rollups` | no `entryMode`, `sport` or `metrics`; `rollups` as given |
+| a number challenge whose template says `entryMode: workout, sport: run` | no `entryMode`, `sport` or `metrics` |
+| `createTracker(.dataset, buildPresetFields(workout-<sport>))` for each of the six sports | `entryMode`, `sport`, `metrics` and `fields` kept; sent as built |
+| `copyTracker(.dataset, { ...running, name: Running copy })` (Duplicate) | mode, sport, metrics and columns (the pin, the visibility) kept |
+| `updateTracker(running, { entryMode: generic, name: Runs })` | `entryMode workout`, `name Runs` |
+| `updateTracker(running, { entryMode: .remove })` | `entryMode workout`, also in the op |
+| `updateTracker(running, { sport: ride, metrics: defaultMetrics(ride) })` | `sport ride`, those metrics, still a workout |
+| `updateTracker(lifts, { entryMode: workout, sport: run })` (a plain form) | no `entryMode` in state or op |
+| `createTracker(.dataset, workout(routes: { visibility: public }))` | `routes == { visibility: public }` in state and op, right after `visibility` in key order |
+| `routes: { visibility: private }`; `{ visibility: public, trimmed: 900, points: [1, 2] }` | `{ visibility: private }`; `{ visibility: public }` |
+| routes on a plain form, a number, a time tracker, a workout in `PERS`, `{ visibility: friends }`, `routes: "public"`, `routes: undefined` | no `routes` key in state or op |
+| `createTracker(.dataset, { ...buildPresetFields(workout-run), visibility: public })` | the record exactly as built plus `$type`, `visibility`, `createdAt`, `updatedAt` |
+| `copyTracker` of a Public-routes workout, no source; of a private one; with `source { did: ME }` | routes kept (`public`; `private`; `public`) |
+| `copyTracker(…, source { uri: Mira's, did: did:plc:mira }, visibility: public)` (Track this too) | no `routes`, still a workout |
+| `copyTracker(private one, nil source, space: PERS)` | no `routes` |
+| a clone of a template built from a Public-routes workout; of one whose template says `routes: { visibility: public }` | no `routes` |
+| `updateTracker(walks, routes public)`, then `{ visibility: private, extra: 1 }`, then `routes: .remove`, then `{ visibility: secret }` | `{ visibility: public }`; `{ visibility: private }`; no `routes` key in state or op; no `routes` |
+| `updateTracker(walks, { name: Walking, entryMode: generic, routes: public })` | `entryMode workout`, `routes { visibility: public }` |
+| `updateTracker(lifts, { entryMode: workout, routes: public })` | neither key |
+
+### 5.34 The units viewer and `setUnits` (computed; `UnitsViewerTests`)
+
+The bundled store against a fake agent (every singleton `RecordNotFound`,
+spaces unsupported), `navigator.language` the device locale. `viewer` is
+`{ system, did }`; "ops" the outbox after the call.
+
+| Device | Signed out | After `initialize` | After the load | `setUnits("bogus")` | `setUnits(.imperial)` | then `setUnits(.metric)` | After `reset` |
+|---|---|---|---|---|---|---|---|
+| en-GB, no preferences | `{ metric, nil }` | `{ metric, did:plc:me }` | metric | resolves `undefined`, 0 ops | 1 op: put `to.atpota.tracker.preferences/self`, record keys `[units, $type, createdAt, updatedAt]`; viewer imperial | viewer metric, still one op (coalesced), `units: metric` | `{ metric, nil }` |
+| en-US, no preferences | imperial | imperial | imperial | as above | as above | as above | imperial |
+| en-GB, preferences `units: imperial` | metric | metric | imperial (the record wins) | as above | record keys `[$type, units, createdAt, updatedAt]` (the loaded record's order) | as above | metric |
+
+check-you "store · setUnits writes preferences.units, and only a system
+it knows" asserts the same write. Swift: `setUnits` takes the enum, so the
+`"bogus"` column is `UnitSystem(rawValue: "bogus") == nil` at the caller.
+Add: `FixedStoreClock(locale: en_US)`, no preferences → `unitsViewer ==
+UnitsViewer(system: .imperial, did: ME)`; swap the clock's locale to
+`en_GB` and call `localeChanged()` → `.metric` (Swift only; quirk 36).
+
+### 5.35 Areas in the store (`check-spaces.mjs` area groups; computed; `AreasStoreTests`)
+
+The world of check-spaces' area groups: ME's personal space `PERS`, a
+group space `GRP`; Run, Walk and Swim public number trackers; Resting
+(Resting pulse in some steps) and Pulse in `PERS`; a group tracker; Body
+(`rkey body`) an area whose folder lists `[RUN, WALK]` and whose part, in
+`PERS`, `[RUN, RESTING, WALK, PULSE]`, `createdAt T0`. `F` = the folder
+collection, `FP` = `to.atpota.tracker.folderPart`. Ops are `[type,
+collection, rkey, space]`. All in check-spaces at `ddecb23` (357 passed).
+
+| Step | Expected |
+|---|---|
+| `createFolder({ name, members: [RUN, RESTING] })` | ops `[put F <rkey> nil, put FP <rkey> PERS]`; folder members `[RUN]`; part `{ $type FP, folder at://ME/F/<rkey>, members [RUN, RESTING], createdAt = updatedAt = the folder's createdAt }`, its `ts` after the folder's; sent in that order |
+| an all-public `createFolder({ name: Legs, members: [RUN, WALK] })` | one op; keys `[$type, visibility, members, name, createdAt, updatedAt]`, `visibility unlisted`, `createdAt == updatedAt` |
+| `createFolder` with a group tracker | folder `[RUN]`, one op, said `A tracker in a group’s space can’t be in an area.` |
+| `setAreaMembers(body, [WALK, RESTING, RUN, PULSE])` | `{ ok: true, refused: [] }`; ops `[put F body nil, put FP body PERS]`; folder `[WALK, RUN]`, part `[WALK, RESTING, RUN, PULSE]`, the part's `createdAt T0` kept, `updatedAt` later |
+| only the private ones moved | ops `[put FP body PERS]`; part `[WALK, RUN, RESTING, PULSE]` |
+| the same order again | `{ ok: true, refused: [] }`, no ops |
+| `toggleFolderMember(body, SWIM)` | folder `[WALK, RUN, SWIM]`, part `[WALK, RUN, RESTING, PULSE, SWIM]` |
+| `updateFolder(body, { name: "  Body and mind  " })` | ops `[put F body nil]`, name `Body and mind`, members as they were |
+| `updateFolder(body, { name, members })` (New area's shape, nothing moved) | ops `[put F body nil]` |
+| a group's tracker added | `{ ok: true, refused: [] }`, no ops, said `A tracker in a group’s space can’t be in an area.` |
+| removing the last private tracker | ops `[delete FP body PERS]`; no part held |
+| a group's descriptor folder (`d1` in `GRP`) edited | ops `[put F d1 GRP]` |
+| `deleteFolder(body)` | ops `[delete F body nil, delete FP body PERS]`; returns `{ folder: body, part: (rkey body) }`; neither held after |
+| `deleteFolder(home)` (no part held, the parts read) | ops `[delete F home nil, delete FP home PERS]` (blind); `part == nil` |
+| `restoreArea` of body's deletion | ops `[put F body nil, put FP body PERS]` (the same keys as the deletes); folder members `[RUN, WALK]`, `createdAt T0`, name Body, `updatedAt` later; part `[RUN, RESTING, WALK, PULSE]`, `createdAt T0` |
+| `deleteTracker(Resting)` | of the folder ops only `[put FP body PERS]`, part `[RUN, WALK, PULSE]` |
+| `deleteTracker(Walk)` | `[put F body nil, put FP body PERS]`; folder `[RUN]`, part `[RUN, PULSE]` |
+| `createArea({ name: "  Mind ", members: [RUN, RESTING, group] })` | keys `[$type, visibility, members, name, createdAt, updatedAt]`, name `Mind`, folder `[RUN]`, part `[RUN, RESTING]`, said the group words |
+| the same, `quiet: true` | folder `[RUN]`, nothing said |
+| with a description `"Lengths "` | `description Lengths`, one op |
+| `seedArea` of a Tasting template draft whose Coffee cups you have | draft `[[wine-journal, nil], [coffee-cups, <yours>], [coffee-log, nil]]`; created names `[Wine journal, Coffee log]`; ops' collections `[dataset, dataset, F]`; folder members `[<wine>, <yours>, <coffee log>]`; folder name `Tasting` |
+| the parts not read (gate `loading`), Resting added | `{ ok: true, refused: [RESTING] }`, no ops, said `Resting wasn’t saved in the area: it’s kept in your private space, which hasn’t loaded yet.` |
+| spaces off (gate `unavailable`), an edit | the folder only |
+| a folder from before the leak rule naming Resting, gate `loading` or `unavailable` | `{ ok: false, refused: [RESTING] }`, nothing changed, said |
+| `deleteChallenge` of a challenge in two areas | delete the challenge; put F home `[SWIM, THEIRS]`; put F body `[RUN, WALK]`; put FP body `[RUN, RESTING, WALK, PULSE]` |
+| leaving your own challenge; leaving theirs | only the participant's delete; plus put F home `[SWIM, MINE]` |
+| a plain area's raw edit (68360fd) | members the store doesn't hold (`GONE`) and a non-tracker (`DASH`) kept in place byte for byte |
+| signed out | every area action refuses (§5.25) |
+
+Computed beside them (the bundled store, spaces unsupported, offline;
+`vec/area.mjs`):
+
+| Call | Expected |
+|---|---|
+| `createArea({ name: "  Body  ", description: "  " })` | keys `[$type, visibility, members, name, createdAt, updatedAt]`, `name Body`, no `description`, 1 op |
+| `createArea({ name: "   " })` | `name ""` |
+| a 130-`x` name, description `"Lengths "` | the name clamped to 100 graphemes; `description Lengths` |
+| members `[a, a, "", 7, b]` | `[a, b]` |
+| a `PERS` member, no part space | members `[]`, said `A private tracker wasn’t saved in the area: it’s kept in your private space, which isn’t available here.`; with `quiet` nothing said |
+| `updateFolder(body, { name: "   ", description: "New" })` | returns nil, name stays `Body`, `description New`, 1 op |
+| `updateFolder(body, { description: "" })` | the `description` key removed |
+| `toggleFolderMember(body, z)` on a plain area | raw members `[z]`, returns nil |
+| `deleteFolder(body)` (no part space) | `{ folder: body, part: nil }`, ops `[delete F body nil]` |
+| `restoreArea` of that | name `Body`, `createdAt` kept, ops `[put F body nil]` |
+
+`privateUnsavedWords` (08 `Areas.privateUnsavedWords`, through the store's
+toast): `([Resting, Pulse], .loading)` → `Resting and Pulse weren’t saved in
+the area: they’re kept in your private space, which hasn’t loaded yet.`;
+three names, `.unavailable` → `Resting, Pulse and Sleep weren’t saved in the
+area: they’re kept in your private space, which isn’t available here.`;
+`["", " "]` or `[]` → `A private tracker wasn’t saved in the area: it’s kept
+in your private space, which isn’t available here.`
+
+### 5.36 Imported workouts (`check-spaces.mjs` route groups; computed; `ImportStoreTests`)
+
+check-spaces' route world: Running (a run workout, routes Public), Cycling
+(a ride, routes in A private space, Heart rate private), a plain form
+(Lift); the parts read; `c1` a held Cycling row with a part holding
+`C1_ROUTE`. `E` = the entry collection, `PT` = entryPart.
+
+| Step | Expected |
+|---|---|
+| `routeWriteState` | `{ running: public, cycling: private, lift: nil, byUri (Cycling's uri): private, none (nil): nil }` |
+| `heldEntryRkeys` | the same Map on a second read; `c1` held by Cycling; size 3; after an import a new Map, `r2` held by Running |
+| a public import of `r2` (started 2 h before) | `{ ok: true, written: [r2], skipped: [], routes: kept }`; one op, the entry; keys `[$type, tracker, trackerKind, date, startedAt, endedAt, fields, route, visibility, auto, createdAt]`; `date 2026-10-10`, `startedAt 2026-10-10T07:00:00.000Z`, `endedAt 2026-10-10T08:00:00.000Z`, `visibility public`, `auto true`, `createdAt = startedAt`; no `backfill`, `value`, `note` or `images`; fields `[distance 10200000, moving 3130, hr 148]` (no cadence: Running hasn't it on); `route` exactly `{ polyline, trimmed: 500 }`, at most 500 points |
+| a private import of `c2`, `c3` (more than 48 h before) | `routes: kept`; four ops; entries with no `route` and no `hr`, `backfill true`; `c3` (no end in the file) keys `[$type, tracker, trackerKind, date, startedAt, fields, visibility, auto, backfill, createdAt]`; part keys `[$type, entry, tracker, fields, route, createdAt]` in `PERS`, `c2`'s fields `[hr 139]`, `c3`'s `[]` (a route-only part); each part's `ts` after its entry's and sent after it; the joined row reads the route through its part, never in `value`; the snapshot holds the route only in a part |
+| any import | no post, no composer, no haptic, no toast |
+| skips: an rkey Running holds, `not-a-tid`, a bad day, bad fields | `ok: false`, `written: []`, skipped `[[elsewhere, RUNNING], [invalid, nil] ×3]`, the first's `rkey` the held one, the second's `not-a-tid`; nothing queued |
+| a route of the wrong shape (a full track) | `{ ok: true, routes: none }`; no part; no `route` or `points` in the entry |
+| re-import of `c2` | `{ ok: true, written: [c2], routes: kept }`; one row; the part put again, `createdAt 2026-10-12T07:00:00.000Z` kept, `updatedAt 2026-10-21T09:00:00.000Z` (the import's `now`); the entry's `backfill true` (the held row's own flag) |
+| private to Public, `c1` with a hand note | `routes: kept`; keys `[$type, tracker, trackerKind, date, startedAt, fields, visibility, auto, backfill, createdAt, note]`, `note Felt strong`, `backfill true`, no `route`; fields `[distance, moving, hr]` (hr public now); no delete; the part put in `PERS` with `fields: []`, its route, `updatedAt 2026-10-05T08:00:00.000Z`; the private route in no public op; the file's route nowhere |
+| private to Off, `c2` and `c3` again | `routes: none`; no deletes; each part put again with its route (`c2`'s `[hr 139]`), `updatedAt 2026-10-22T09:00:00.000Z` |
+| Public to private, `r2` again | `routes: kept`; one op, the entry with its stored public route; nothing said; no part; the file's route nowhere |
+| spaces off, a private column | said `Average heart rate wasn’t saved: it’s kept in your private space, which isn’t available here.` |
+| the space check not settled, private routes | `{ ok: false, written: [], skipped: [], routes: loading }` |
+
+Computed beside them (the bundled store, spaces unsupported; RUN a public
+run workout, columns distance and moving, routes off; LIFT a plain form
+holding `3m2abcdefghij`; `vec/imp.mjs`):
+
+| Call | Expected |
+|---|---|
+| `heldEntryRkeys` | `[3m2abcdefghij: LIFT]`; the same Map on a second read |
+| `routeWriteState(RUN)`, `(LIFT)`, `(uri: RUN's)` | nil, nil, nil (routes off) |
+| a workout started exactly 48 h before `now` | no `backfill`; keys `[$type, tracker, trackerKind, date, startedAt, endedAt, fields, visibility, auto, createdAt]`; `date 2026-10-10`, `createdAt == startedAt == 2026-10-10T07:00:00.000Z`; fields `[distance 5000000, moving 1500]` (its `hr` dropped: no column); `visibility public` |
+| the same workout twice in one batch | written once |
+| 48 h and 1 ms before | `backfill true` |
+| `startedAt 2026-10-10T23:30:00.000Z` | `date 2026-10-11` (BST); an `endedAt` before the start dropped |
+| the held rkey, rkey `42`, fields of other columns, a value `1.5`, `startedAt "nope"` | skipped `[elsewhere (LIFT), {rkey: nil, invalid}, invalid, invalid, invalid]`, `ok: false`, no ops |
+| `importWorkouts(LIFT, …)` (not a workout) | `{ ok: false, written: [], skipped: [], routes: none }` |
+| a route given, routes off | written, no `route`, `routes: none` |
+| `heldEntryRkeys` after those imports | a new Map, size 5 |
+| any of them | no toast |
 
 ---
 
@@ -4836,6 +5732,30 @@ with those writers.
     locked, so a background refresh or an intent run then has no cold
     paint and no widget data). Either way no copy calls this encryption of
     the data (CLAUDE.md "Privacy").
+14. **Who declares an import's input** (I-new-02-4): `importWorkouts`
+    takes `[ImportWorkout]` (`rkey`, `startedAt`, `endedAt`, `fields`,
+    `route`), the rows 09's preview (`routeParse.previewWorkouts`,
+    `workoutImport`) builds. 09 is not written yet, so the store's calls
+    into it (`Workout.cleanRoutes`, `defaultMetrics`, `isWorkout`,
+    `orderedColumns`, `sportIds`; `Route.importTimes`, `isRouteShape`) use
+    provisional names. Options: (a) 02 declares `ImportWorkout` in
+    StoreTypes and 09's preview maps its rows to it (default: the store's
+    contract is the narrower one, and the full track never reaches a type
+    the store holds); (b) 09 declares the row type and the store takes it
+    as is. Either way 09's names replace the provisional ones when it
+    lands.
+15. **The device's region in a running session** (I-new-02-5): the JS
+    store resolves the viewer's system once per change of
+    `preferences.units|did` (quirk 36), so with Units following the
+    device a region change is read at the next Units change or sign-in;
+    07's C-new-07-1 has Swift re-read it on
+    `NSLocale.currentLocaleDidChangeNotification` (its note that "the JS
+    reads the device locale on every call" holds for `units.js` alone, not
+    for the store's cached viewer). Options: (a) keep 07's re-read
+    (default: an iPhone's region changes in Settings while the app lives
+    on, and a stale system would print wrong figures until a relaunch);
+    (b) parity, resolving only on a Units or account change. Either way no
+    stored figure changes: only printing and typing convert (D-24).
 
 ---
 
@@ -5061,17 +5981,20 @@ Read against `git diff 71efad6 HEAD -- src/state` and the code at
 `ddecb23`. Three of the files this spec covers changed: `trackerStore.js`
 (4261 → 6129 lines; two PRs, #163, Phase 8 with D-24 to D-28, and #166,
 the narrowed sign-in scopes), `outbox.js` (its header comment only:
-behaviour unchanged) and `toastStore.js` (83 → 101 lines). This update is in two
-parts. Part 1 (this table) covers the outbox and the private parts of P8.3:
-the op's `since` and `versions`, `enqueueBatch` and its stamping, the
-drain's order and refusal decisions, the lock, the load's parts and
-sweeps, `mergeSpaceData`, the row writers and `deleteTracker`'s parts, and
-`retryable`'s `SCOPE_MISSING`. Part 2 covers the area writers and the area
-gate (P8.4), the import, routes and `heldEntryRkeys` (P8.6), units (P8.1)
-and `toastStore.js`; it adds its rows to this table and continues the
-numbering below. The split rules themselves are 08's (`fieldPrivacy`,
-`areas`) and 04's (`project.goalPartsHold`); this spec cites them by JS
-name. docs/SPACES.md "Private fields" → "Writes" was read at `ddecb23` for
+behaviour unchanged) and `toastStore.js` (83 → 101 lines). This update was made in two
+parts. Part 1 (the table's first rows, up to `6`) covers the outbox and
+the private parts of P8.3: the op's `since` and `versions`, `enqueueBatch`
+and its stamping, the drain's order and refusal decisions, the lock, the
+load's parts and sweeps, `mergeSpaceData`, the row writers and
+`deleteTracker`'s parts, and `retryable`'s `SCOPE_MISSING`. Part 2 (the
+rows after it, each marked "part 2") covers the rest of the diff: the
+area writers, selectors and gate (P8.4), the import, routes,
+`routeWriteState` and `heldEntryRkeys` (P8.6), units and the measure
+backstop (P8.1), the workout lock and clone (P8.5), metrics' one store
+path (P8.2), and `toastStore.js` (PR #167, toasts fade out). The split
+rules themselves are 08's (`fieldPrivacy`, `areas`) and 04's
+(`project.goalPartsHold`); this spec cites them by JS name, and by 08
+§3.5's Swift names for `Areas`. docs/SPACES.md "Private fields" → "Writes" was read at `ddecb23` for
 the accepted costs (§2.26 quotes them verbatim).
 
 | Section | Change | Web source at HEAD |
@@ -5084,7 +6007,7 @@ the accepted costs (§2.26 quotes them verbatim).
 | 1.4 | `mergeSpaceData`'s return shape; `withHeldSpaceRecords` holds parts; `heldInSpaces`, `partsOfGoneTrackers`, `deleteParts`, `deleteFolderParts`, `partRkey`. | `trackerStore.js` |
 | 1.5 | The personal space accepts `entryPart` and `folderPart`; part writers pass the space explicitly. | `trackerStore.js#inferSpace`, `constants/spaces.js` |
 | 1.8 | `addRow`, `editRow`, `deleteRow`, `restoreEntry`, `setEntryVisibility` route the part. | `trackerStore.js` |
-| 1.16 | `privatePartSpace`, `getPartsState`, `usePartsState`, `goalHeld`; the area selectors named for part 2. | `trackerStore.js` |
+| 1.16 | `privatePartSpace`, `getPartsState`, `usePartsState`, `goalHeld`; the area selectors (§1.21). | `trackerStore.js` |
 | 1.17 | `outbox.js`: the header comment only. | `src/state/outbox.js` |
 | 1.20 (new) | The store's private-part plumbing: where a part goes, part rows, stamps, versions and the decision, the enqueue backstops, the unsaved words. | `trackerStore.js` |
 | 2.3 | Op shape: `since`, `versions`; a part item's `base` turned into the first version and never stored. | `trackerStore.js#stampOps`, `#enqueueBatch` |
@@ -5111,6 +6034,41 @@ the accepted costs (§2.26 quotes them verbatim).
 | 5.27 to 5.30 (new) | `drainOrder`, `partDecision`, `mergePart`, `pruneVersions`, stamping and `refusedPartOp`: computed. | bundled store |
 | 5.31, 5.32 (new) | `check-spaces.mjs`'s store probes as named Swift tests, each "probe that once lost a value" by name, with the JS outcomes. | `scripts/check-spaces.mjs` |
 | 6 | Q11 to Q13 (new): the ledger across a relaunch, a part's own put refused, file protection. | |
+| Scope table (part 2) | The trackerStore row names the area writers, imports and the units viewer; `toastStore.js` 101 lines, a dismissed toast `leaving` for 160 ms. | `src/state/toastStore.js` |
+| 0 (part 2) | Item 12 (new): units, areas, imports in one paragraph. | |
+| 1.1 (part 2) | `unitsViewerSig`, `_heldRkeys`; `TID_RE`, `AREA_NAME_MAX`/`_BYTES`, `AREA_DESCRIPTION_MAX`/`_BYTES`; `_areaPartsState` → §1.21. | `trackerStore.js` |
+| 1.3 (part 2) | `set` calls `syncUnitsViewer` before listeners; `syncUnitsViewer` (new); `initTrackers` and `resetTrackers` call it. | `trackerStore.js#set`, `#syncUnitsViewer` |
+| 1.7 (part 2) | `setUnits` (new). | `trackerStore.js#setUnits` |
+| 1.8 (part 2) | `logNumber` and `editDay` pass the tracker to the guardrail. | `utils/guardrails.js#checkGuardrail` |
+| 1.11 (part 2) | `createTracker`, `copyTracker`, `updateTracker`: the measure, privacy and routes backstops, the `entryMode` lock, Track this too drops routes. | `trackerStore.js` |
+| 1.12 (part 2) | `createFolder`'s split; `createArea`, `seedArea`, `setAreaMembers`, `restoreArea` (new); `updateFolder`, `toggleFolderMember`, `deleteFolder` return what the area path returns; `deleteChallenge`, `leaveChallenge` call `dropFromAreas`. | `trackerStore.js` |
+| 1.13 (part 2) | `seedOnboarding`'s groups through `createArea`, quietly. | `trackerStore.js#seedOnboarding` |
+| 1.16 (part 2) | `foldersContaining` read by nothing outside the store; `routeWriteState`, `useRouteWriteState`, `heldEntryRkeys`. | `trackerStore.js` |
+| 1.17 (part 2) | `toastStore.js`: `LEAVE_MS`, `leaving`, the idempotent dismiss, `toastShowing` false while leaving. | `src/state/toastStore.js` (PR #167) |
+| 1.19 (part 2) | 55 guarded mutations (49 at `71efad6`); the new failure values; check-shell's list 67 (62). | `trackerStore.js#noAccount`, `scripts/check-shell.mjs` |
+| 1.20 (part 2) | The part 2 pointers resolved; `refusesPublicFolder`'s callers. | `trackerStore.js` |
+| 1.21, 1.22 (new) | Areas' selectors and helpers; the import's functions. | `trackerStore.js` |
+| 2.9 (part 2) | The guardrail's fifth argument; an imported row's shape, key for key; an edit keeps a stored route. | `trackerStore.js#importWorkouts`, `#editRow` |
+| 2.10 (part 2) | The area writers' destinations; `sayAreaLeftOut` among the leak refusals. | `trackerStore.js` |
+| 2.12 (part 2) | An import never shares. | `trackerStore.js#importWorkouts` |
+| 2.15 (part 2) | `createTracker` and `updateTracker` pseudocode with the backstops and the lock; `copyTracker`'s routes. | `trackerStore.js` |
+| 2.16 (part 2) | `joinChallengeByClone`: the workout's mode, sport and default metrics, `dimension` and the base unit, no pins, `stripForTemplate`; `reachableTemplate` strips the template's columns; the store's only metric logic. | `trackerStore.js#joinChallengeByClone`, `#reachableTemplate` |
+| 2.20 (part 2) | `seedOnboarding` through `createArea`. | |
+| 2.21 (part 2) | The area's unsaved words (08 `areas.privateUnsavedWords`), the import's unsaved words, `LEAK_REFUSED.folder` from `sayAreaLeftOut`. | `utils/areas.js#privateUnsavedWords` |
+| 2.24 (part 2) | Toasts: `leaving`. | `src/state/toastStore.js` |
+| 2.25 (part 2) | Quirk 18's count; quirks 28 to 36 (new). | `trackerStore.js` |
+| 2.26 (part 2) | The writer table's import and area rows. | `trackerStore.js` |
+| 2.27, 2.28, 2.29 (new) | Units and metrics in the store; areas end to end with `writeArea` close to verbatim; the import, whole. | `trackerStore.js` |
+| 3.1 (part 2) | `TrackerStore+Areas.swift`, `TrackerStore+Import.swift` (new); `+Folders`, `+Singletons` rows. | |
+| 3.2 (part 2) | `PartsState` and `PartsHold` leave StoreTypes for 08's `PrivateInputs.swift` (08's C-new-08-2); `AreaPartsState`, `AreaWriteResult`, `AreaDeletion`, `AreaSeedResult`, `RouteWriteState`, `ImportWorkout`, `ImportSkip`, `ImportSkipReason`, `ImportRoutes`, `ImportResult` (new). | |
+| 3.3 (part 2) | `StoreClock` as 00 §3.8 declares it (`cal: JSCalendar`, `locale`); the new utilities the store calls. | |
+| 3.4 (part 2) | The area, import and units API; 08's three selectors (C-new-08-3); sync vs async; `heldEntryRkeys`' order; the new no-account values. | |
+| 3.7, 3.8, 3.9 (part 2) | `localeRevision`, the `heldEntryRkeys` cache; `ToastCenter.leaveInterval`, `Toast.leaving`, the idempotent `dismiss`; the toast host and the locale glue. | |
+| 4 (part 2) | Steps 2, 6, 8, 9 name the new pieces; steps 11b (areas) and 11c (imports) (new). | |
+| 5.22, 5.25 (part 2) | Toast leaving (computed); the signed-out area, import and units rows (check-shell's 67, and computed). | bundled `toastStore.js`, bundled store |
+| 5.31, 5.32 (part 2) | The part 2 pointers resolved to steps 11b and 11c. | |
+| 5.33 to 5.36 (new) | Trackers' backstops, workouts and routes; the units viewer and `setUnits`; areas in the store; imported workouts. | `scripts/check-you.mjs`, `check-tracker-models.mjs`, `check-spaces.mjs`, bundled store |
+| 6 (part 2) | Q14 and Q15 (new): who declares an import's input; the device's region in a running session. | |
 
 **How the new vectors were computed.** In the scratchpad (outside the
 repo): `git archive ddecb23` unpacked with its npm dependencies installed
@@ -5126,6 +6084,24 @@ rows and §5.27 to §5.30. `scripts/check-spaces.mjs` ran in the same copy
 at `ddecb23`: 357 passed, 0 failed, every store group of §5.31 and §5.32
 among them (re-run at the end of this update with the same result).
 
+Part 2 used the same bundle (rebuilt from the absolute path of the copy,
+so its outbox, toast and space stubs applied) and six more scripts: the
+units viewer and `setUnits` under three devices (§5.34; the fake agent's
+missing singleton answers `RecordNotFound`, and the space stub says
+unsupported), the real `toastStore.js` bundled on its own with
+`useSyncExternalStore` stubbed to read the state, under fake timers
+(§5.22), the import (§5.36's computed table), the area writers (§5.35's
+computed table), `privateUnsavedWords` (§5.35), and the signed-out calls
+(§5.25's new rows). The check scripts ran in the same copy at `ddecb23`
+(Node v22.23.5, `TZ=Europe/London`), every one passing:
+`check-tracker-models` 1633 of 1633 (its "workouts · the store …" and
+"routes · the store …" groups are §5.33), `check-you` 62 passed (its
+"store · …" steps are §5.33's units rows and §5.34's write),
+`check-spaces` 357 (its area and route groups are §5.35 and §5.36),
+`check-shell` 763 (the signed-out list of 67), `check-areas` 322,
+`check-workout-import` 168 of 168, `check-routes` 817, `check-workouts`
+672 of 672, `check-units` 719 of 719 and `check-metrics` 1061.
+
 **Checked and unchanged.** The clock and `resolveClock` (2.8), the counter
 (2.13), comments and the social graph (2.17), check-in setup and
 occurrences (2.18, 2.19), the singletons' confirm path (2.7), the journal
@@ -5139,15 +6115,30 @@ stand. The drain's other rules (the leak backstop on public puts,
 `deleteOpIf`, the one dropped-write toast, `refused`, the occurrence merge,
 the reload on a drop) are as 2.4 had them, with the part steps added
 between. Vectors 5.1, 5.4 to 5.17, 5.19, 5.20, 5.22 to 5.26 stand.
+Part 2: auto-share (`maybeAutoShare`, `maybeAutoShareMilestone`,
+`logShareContent`, `previewTrackerShare`), the refused writes (§1.18:
+`refused`, `wasRefused`, `claimRefused`, the dropped-write toast),
+`connectTracker`, `disconnectTracker` and the connection sync (2.11) are
+unchanged by the diff; a connection's metric targets are re-written by
+`hooks/useConnectionEditor.js`, not the store. `toastStore.js`'s `push`,
+`hold`, `ACTION_TTL` and the id counter are as they were; only `dismiss`
+and `toastShowing` changed. Vectors 5.22's old rows (holds, ids) stand.
 
 **Not verified.** No Swift toolchain was available, so the §3 Swift was
 not type-checked. The `{"puts"}` log line and the synchronous lock are
 design choices here, not ports of a JS line; their tests (§5.3 #7, §5.32
 `b3Direct`, `v8`, `snapshotInside`, `snapshotLock`) describe the outcome
 the JS gives, not a run in Swift. The area rows and the import rows of
-§5.32 were confirmed only in JS: their writers are part 2's. 08's split
-rules were taken from their JS names at `ddecb23`, not from 08's Swift
-(being written alongside).
+§5.32, and §5.33 to §5.36, were confirmed only in JS. 08's split rules
+were taken from their JS names at `ddecb23`; part 2 then took `Areas`'
+Swift names and types from 08 §3.5 as it stood while this was written.
+09 (workouts and routes) and 07's metrics half were not yet written, so
+`Workout.sportIds`, `Workout.cleanRoutes`, `Workout.defaultMetrics`,
+`Workout.isWorkout`, `Workout.orderedColumns`, `Route.importTimes`,
+`Route.isRouteShape` and `TrackerMetrics.isBrokenMetric` are provisional
+names (Q14). The units viewer's Swift form is 07's C-new-07-1 as written
+there; `localeChanged()` and `localeRevision` are this spec's glue for
+it.
 
 ### For 00 and the README
 
@@ -5160,15 +6151,41 @@ New Swift files for 00 §4.1 (`Store/`, owner 02) and §4.6:
 | `Store/Pure/PartVersions.swift` | `TagStatus`, `PartVersion`, `PartTarget`, `RefusedPartOutcome`, `PartStart`; `PartVersions.versionsOf`, `hostVersion`, `versionOf`, `prune`, `mergePart`, `decision`, `sameRecord` | `PartVersionsTests` (02 §5.28) |
 | `Store/Pure/PartBackstop.swift` | `isFolderPartRecordFor`, `carriesPrivateValue`, `unsavedPrivateWords`, `unsavedPrivateKeys`, `joinNames` (the rules over 08's `FieldPrivacy`) | `PartsStoreTests` |
 | `Store/TrackerStore+Parts.swift` | the store's part plumbing (02 §1.20, §2.26) | `PartsStoreTests`, `PartsRefusalTests` (02 §5.31, §5.32) |
+| `Store/TrackerStore+Areas.swift` (part 2) | the area selectors (`areaPartsState`, `folderPart(of:)`, `areaGate(for:)`, `areaMembers(of:challenges:)`, `areas(containing:)`) and writers (`createFolder`'s split, `createArea`, `seedArea`, `setAreaMembers`, `writeArea`, `updateFolder`, `toggleFolderMember`, `deleteFolder`, `restoreArea`, `dropFromAreas`, `sayAreaLeftOut`, `refusesPublicFolder`) over 08's `Areas` (02 §1.21, §2.28) | `AreasStoreTests` (02 §5.35) |
+| `Store/TrackerStore+Import.swift` (part 2) | `routeWriteState(_:)`, `routeWriteState(uri:)`, `heldEntryRkeys` (cached), `importCell`, `importWorkouts(_:_:now:)` (02 §1.22, §2.29) | `ImportStoreTests` (02 §5.36) |
 
-Changed rows: `Store/Core/StoreTypes.swift` adds `PartsState`, `PartsHold`,
-and `SpaceBundle` gains `parts` and `folderParts` (with 03);
+Test suites without a file of their own (part 2), in §4.6's `Store/` list:
+`TrackerWritesTests` (02 §5.33: create, copy, update and the clone with
+the measure, privacy and routes backstops and the workout lock) and
+`UnitsViewerTests` (02 §5.34: `unitsViewer`, `setUnits`,
+`localeChanged`). Every basename above is new in the target (08's
+`Areas.swift` and `AreasTests` are `Util/Trackers/`; these are
+`TrackerStore+Areas.swift` and `AreasStoreTests`).
+
+Changed rows: `Store/Core/StoreTypes.swift` adds `SpaceBundle`'s `parts`
+and `folderParts` (with 03); part 2: `PartsState` and `PartsHold` are not
+in StoreTypes but in 08's `Util/Privacy/PrivateInputs.swift` (08's
+C-new-08-2; the row in 00 that named them here moves to 08's), and
+StoreTypes adds `AreaPartsState`, `AreaWriteResult`, `AreaDeletion`,
+`AreaSeedResult`, `RouteWriteState`, `ImportWorkout`, `ImportSkip`,
+`ImportSkipReason`, `ImportRoutes` and `ImportResult` (02 §3.2); 00 §3.12
+`ToastCenter` adds `static let leaveInterval: Duration =
+.milliseconds(160)`, `Toast.leaving: Bool` (default false), `dismiss`
+marking a toast leaving and a Task removing it after `leaveInterval` (a
+second dismiss, or an unknown id, changes nothing) and `isShowing` false
+while it leaves (C-new-02-8); 00 §3.8's `StoreClock` (`cal`, `locale`)
+already matches 02 §3.3; the `TrackerStore+Folders` row narrows to the
+raw folder path and `+Singletons` adds `setUnits`, `unitsViewer`,
+`localeChanged`;
 `Store/Outbox/OutboxOp.swift` adds `since: Int64?` and `versions:
 [PartVersion]?`; `OutboxLog` adds the `{"puts": [...]}` line (one line per
 `add(_ ops:)`); the `+Drain` row adds `enqueueBatch`, `addStamped`,
 `decideRefused`; §4.6's `Store/` list adds `DrainOrderTests`,
 `PartVersionsTests`, `WriteLedgerTests`, `PartsStoreTests`,
-`PartsRefusalTests`. Renames for §5: none.
+`PartsRefusalTests`, and (part 2) `AreasStoreTests`, `ImportStoreTests`,
+`TrackerWritesTests`, `UnitsViewerTests`. Renames for §5: none (part 2:
+none either; 00's rename table already has 02's `StoreClock.calendar` →
+`cal` + `locale`).
 
 Rulings:
 
@@ -5201,6 +6218,40 @@ Rulings:
   private space can only be in a folder in the same space.`). A row write
   that saves its public values and toasts the unsaved words returns `ok:
   true` with no refusal, as the JS.
+- **C-new-02-5** (part 2) The units viewer is a computed, observed
+  property: `TrackerStore.unitsViewer = UnitsViewer(system:
+  Units.systemFromPreference(preferences units, locale: clock.locale),
+  did: did)`, reading an observed `localeRevision` that `localeChanged()`
+  bumps; `StoreBootstrap` calls `localeChanged()` on
+  `NSLocale.currentLocaleDidChangeNotification` (02 §2.27, §3.9).
+  `setUnits(_:)` takes `UnitSystem`. Why: 07's C-new-07-1 removes the JS
+  registry; this is the store half of it, with no stored copy to go stale
+  (the JS caches by `pref|did`, quirk 36, Q15).
+- **C-new-02-6** (part 2) `heldEntryRkeys` walks `trackers` in order,
+  then any other key of `entriesByTracker` sorted, keeping the first
+  holder of each rkey, cached on an `entriesRevision` counter. Why: the
+  JS follows `entriesByTracker`'s insertion order and caches on its
+  identity; a Swift `Dictionary` has neither. The two can differ only when
+  two trackers hold one rkey, which needs the public repo and a space.
+- **C-new-02-7** (part 2) No result enum has a case spelled `none`:
+  `ImportRoutes.notKept = "none"` (the JS `routes: 'none'`), as
+  `ReferralReason.noPending`; `RouteWriteState` spells its cases
+  `` `public` `` and `` `private` ``. Why: inside an Optional `.none` is
+  nil, so `result.routes == .none` would compile and test the wrong
+  thing.
+- **C-new-02-8** (part 2) A dismissed toast leaves for
+  `ToastCenter.leaveInterval` (160 ms) before it is removed, by a Task,
+  never the fade's end; `isShowing` is false from the dismiss; a second
+  dismiss changes nothing. Under Reduce Motion it still leaves for 160 ms,
+  drawn without the fade. Why: parity with PR #167 (`LEAVE_MS`), and the
+  store's callers that ask "is it still up" (the dropped-write count, the
+  unsaved words) see it gone at once.
+- **C-new-02-9** (part 2) The area writers, `seedArea` and
+  `importWorkouts` are synchronous; `importWorkouts` takes `now: Date? =
+  nil` (the store's clock), and every `Areas.folderPartFor` call passes
+  `clock.now()` where the JS let it default. `seedArea`'s `system: nil`
+  is `unitsViewer.system`. Why: they await only the outbox add in the JS
+  (02 §3.4), and 08's `folderPartFor` reads no clock (00 C-31).
 
 Owner questions (02 §6):
 
@@ -5212,6 +6263,14 @@ Owner questions (02 §6):
 - **I-new-02-3** File protection for the snapshot and the outbox, which now
   hold private-space values: (a) `.completeUntilFirstUserAuthentication`
   stated explicitly on both (default); (b) `.complete` for the snapshot.
+- **I-new-02-4** (part 2) Who declares an import's input: (a) 02's
+  `ImportWorkout` in StoreTypes, 09's preview mapping its rows to it
+  (default); (b) 09's row type taken as is. 09's Swift names replace 02's
+  provisional `Workout.*` and `Route.*` calls when it lands.
+- **I-new-02-5** (part 2) The device's region in a running session: (a)
+  re-read on the locale notification, as 07's C-new-07-1 says (default);
+  (b) parity with the web store, resolved only on a Units or account
+  change.
 
 Build plan (README):
 
@@ -5220,8 +6279,16 @@ Build plan (README):
   to §5.30 (02 §4 steps 3 and 5).
 - **K3.6** also, after 08's `FieldPrivacy` port and 03's `loadSpaceBundle`
   parts (K3.2): the private parts in the store (02 §4 step 11a) with 02
-  §5.31 and §5.32; the area and import rows of §5.32 with part 2's
-  writers.
-
-Part 2 of this update continues the table above and these lists (next
-numbers C-new-02-5 and I-new-02-4).
+  §5.31 and §5.32; then, after 08's `Areas` (P8.4), the area writers and
+  selectors (step 11b) with §5.35 and §5.32's area rows; then, after 09's
+  `workout` and `route`, the import (step 11c) with §5.36 and §5.32's
+  import rows.
+- **K3.3** also (part 2): `ToastCenter`'s `leaving` and `leaveInterval`
+  with 02 §5.22's leaving rows.
+- **K3.4** also (part 2), after 07's `Units`: `unitsViewer`,
+  `localeChanged` and the app's locale glue (02 §4 step 6, §3.9) with
+  §5.34.
+- **K3.5** also (part 2): the create, update, copy and clone backstops
+  (07's `cleanMeasure`, 08's `cleanFieldPrivacy`, 09's `cleanRoutes`),
+  the `entryMode` lock and the workout clone (02 §4 step 8) with §5.33;
+  `setUnits` with the singletons (step 9).

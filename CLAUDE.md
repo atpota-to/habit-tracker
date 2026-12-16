@@ -278,6 +278,17 @@ PDS; aggregated social reads come from the Supabase AppView.
   swappable. The sign-in's return address carries a one-time nonce
   (`?signin=`) the browser kept, and `initialize()` takes the `?session=&did=`
   only with it, so a shared link carrying someone's session signs nobody in.
+  The iOS app signs in through the same BFF: the callback may hand the
+  session to an address listed exactly (`backend/lib/config.js`,
+  `nativeRedirectKind`), a claimed https one (`NATIVE_HTTPS_REDIRECTS`, an
+  associated domain of the app; the one to use) or a private-use scheme
+  (`NATIVE_REDIRECT_URIS`, `to.atpota.tracker://oauth/callback`, the
+  fallback: any app can claim a scheme, so a scheme sign-in asks the
+  account's server for its consent page, `prompt=consent`, and is refused,
+  `NATIVE_CONSENT_UNSUPPORTED`, when its metadata's `prompt_values_supported`
+  lacks `consent`). A native login passes nothing else on, and
+  `isAllowedFrontend` never matches an opaque origin. Both unset, the web
+  flow is unchanged (`backend/scripts/check-native-auth.mjs`).
 - **Identity** is user-configurable: never hardcode `plc.directory` or the AppView;
   go through `src/utils/plcDirectoryService.js` / `appViewService.js`.
 
@@ -1379,8 +1390,10 @@ first run's profile step and the You were invited row.
 **Supporters** (`docs/SUPPORTERS.md`). Three ways in, one badge. A recurring
 **Stripe** subscription (monthly/yearly, run through the BFF:
 `backend/api/stripe/{create-checkout-session,create-portal-session,webhooks,status}.js`;
-the price ids live only on the backend as `STRIPE_PRICE_MONTHLY`/`_YEARLY`, and the
-user's DID/handle ride Stripe metadata); an **App Store** subscription from the
+the price ids live only on the backend as `STRIPE_PRICE_MONTHLY`/`_YEARLY`, and only
+those prices count; checkout takes the session token and stamps the session's
+DID into Stripe metadata, never a DID from the form; the webhook applies nothing
+without `STRIPE_WEBHOOK_SECRET`); an **App Store** subscription from the
 iOS app (the app is planned, `docs/ios/port/24-supporters-storekit.md`; its
 backend is built: `backend/api/appstore/{account-token,verify,notifications}.js`
 over `lib/appstore.js`, `lib/appstore-db.js` and Apple's root certificate
@@ -1391,8 +1404,9 @@ backend issues per DID, it carries; off, 503 `not_configured`, until
 link (`VITE_PATREON_URL`). `sql/027` keeps every subscription as one private
 row of `trackerapp_supporter_entitlements` (provider, its id, state, expiry;
 written only through `trackerapp_apply_entitlement`, which never lets an older
-event overwrite a newer one) and makes `trackerapp_supporters` a public view of
-`did` and `status` alone, the union of every provider (`lib/supporters.js`:
+event overwrite a newer one, nor a future-dated one hold a row) and makes
+`trackerapp_supporters` a public view of `did` and `status` alone, listing only
+the DIDs that support now, the union of every provider (`lib/supporters.js`:
 `isActiveNow` and `mergeEntitlement` are the SQL's JS twins, a parity contract;
 016's table, with its Stripe ids, kept private as `trackerapp_supporters_016`).
 The authenticated `status` endpoint answers `{ active, tier, source, sources }`
