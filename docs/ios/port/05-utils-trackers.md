@@ -8085,7 +8085,10 @@ minutes: the value times `perSecond`, rounded, printed by 04
 form's duration column keeps `.plain`, `'14,355'` `'s'`). The payload is the tracker's measure,
 not the tracker, so the enum stays `Hashable`. A `TileChart.route` is the
 newest workout row's `RouteDrawing` (section 2.13's `workoutTile`), nil
-unless the tracker's routes are on.
+unless the tracker's routes are on and that row carries one; its
+`isPrivate` is always false, since the JS object has no `private` key
+(the board is the owner's and draws a part's route as it draws a public
+one).
 
 ```swift
 // Util/Trackers/EntryActions.swift
