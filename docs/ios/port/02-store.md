@@ -170,10 +170,10 @@ restated here where the store's behaviour depends on their exact output.
 | `_areasDeletedHere` | `Set<rkey>` | Areas deleted this session: the load's area-part sweep never deletes their part (an Undo may still come) |
 | `_partsDecidedAway` | `Set<"partCollection::rkey">` | Parts whose live op a refusal dropped or rewrote: until a load reads the parts again, an edit that leaves that part as it is still queues it (§2.26) |
 | `_partsDropped` | `Set<rkey>` | Rows whose part op a refusal dropped, no part op queued since: a load that couldn't read the parts leaves the held part out (§2.5) |
-| `_sent` | `Map<opKey, opId>` | Entry and folder ops (public) the last drain pass took for each key, marked in its snapshot; unmarked for the ops after a retry stop |
-| `_tried` | `Map<opKey, opId>` | Entry and folder ops whose request has left (kept until sign-out) |
-| `_queuedHere` | `Set<opId>` | Entry and folder ops this page queued (a relaunch or a sign-out empties it) |
-| `_ambiguous` | `Set<opId>` | Entry and folder ops whose request left and got a retryable failure (no answer that can be trusted) |
+| `_sent` | `Map<opKey, opId>` | Entry and folder ops (by collection, in any repo or space: `SENT_MARKED`) the last drain pass took for each key, marked in its snapshot; unmarked for the ops after a retry stop. Only a public one is ever read (`sinceFor`) |
+| `_tried` | `Map<opKey, opId>` | Entry and folder ops (any repo or space, as `_sent`) whose request has left (kept until sign-out) |
+| `_queuedHere` | `Set<opId>` | Public entry and folder ops this page queued (`stampOps`; a space op is never added; a relaunch or a sign-out empties it) |
+| `_ambiguous` | `Set<opId>` | Entry and folder ops (any repo or space, as `_sent`) whose request left and got a retryable failure (no answer that can be trusted) |
 | `_landed` | `Set<tagKey>` | `"<entry or folder opKey>#<since>"` of public writes this tab saw land |
 | `_refusedSince` | `Set<tagKey>` | The same for writes this tab saw refused for good (and that cannot have landed) |
 | `_lastSince` | `0` | The last `since` this page stamped (strictly increasing; never reset, not even by `resetTrackers`) |
@@ -489,8 +489,8 @@ columns below list what follows it.
 | `setGameOpponent` | `async (tracker, session, opponent) → {ok}` | idem | opponent only | | |
 | `deleteGameSession` / `cancelGameSession` | `async (tracker, session)` | no rkey → return | filter | delete | |
 | `logGameSession` | `async (tracker, { rounds, opponent, result, date }) → {ok, rkey}` | archived | upsert | put TID | `maybeAutoShare(tracker, { isNew: true })` |
-| `restoreEntry` | `async (tracker, entry)` | no rkey/value, or rkey already present → return. `entry.part`, a remembered row with a part, or a dataset entry of a form with a private column → `restoreSplitRow` (§2.26). Else a record with `route` asks `refusesPublicRow(entry.value, undefined, priorRoute)` → return | append, sort by `createdAt \|\| rkey` (NOT byEntryTime); recompute conflicts only when `entry.value.trackerKind === 'time'` | put `entry.rkey` with `entry.value` (`priorRoute`) | |
-| `setEntryVisibility` | `async (tracker, entry, visibility) → {ok}` | no rkey/value → `{ok:false}`; already that visibility → `{ok:true}` no write. A row with a part or a form with a private column: compares and puts the STORED public record (`publicValueOf(splitBaseRow(...))`) with the new visibility, after `refusesPublicRow(record, prior, priorRoute)` → `{ok:false}`; the part is untouched and the store keeps the joined row with the new visibility | `vis = visibility === 'public' ? 'public' : 'unlisted'` | put same rkey (`prior`, `priorRoute`); never a part op | |
+| `restoreEntry` | `async (tracker, entry)` → `undefined`, or `restoreSplitRow`'s `{ ok }` on the split path (no caller reads it; Swift returns `Void`) | no rkey/value, or rkey already present → return. `entry.part`, a remembered row with a part, or a dataset entry of a form with a private column → `return restoreSplitRow(...)` (§2.26). Else a record with `route` asks `refusesPublicRow(entry.value, undefined, priorRoute)` → return | append, sort by `createdAt \|\| rkey` (NOT byEntryTime); recompute conflicts only when `entry.value.trackerKind === 'time'` | put `entry.rkey` with `entry.value` (`priorRoute`) | |
+| `setEntryVisibility` | `async (tracker, entry, visibility) → {ok}` | no rkey/value → `{ok:false}`; already that visibility → `{ok:true}` no write. A row with a part or a form with a private column: compares and puts the STORED public record (`publicValueOf(splitBaseRow(...))`) with the new visibility, after `refusesPublicRow(record, prior, priorRoute)` → `{ok:false}`; the part is untouched and the store keeps the joined row with the new visibility. Any other row: already that visibility → `{ok:true}`; a record with `route` asks `refusesPublicRow(record, undefined, priorRoute)` → `{ok:false}` (asked before anything changes) | `vis = visibility === 'public' ? 'public' : 'unlisted'` | put same rkey (`prior`, `priorRoute` on a split row; `priorRoute` alone on any other); never a part op | |
 
 ### 1.9 Running clock
 
@@ -2815,7 +2815,10 @@ catch e: if g != gen: { false, false }
     public repo and a space (rkeys are unique per repo).
 35. An import row whose cells are all private where no part can be written,
     and with no route, is skipped as `'invalid'` (nothing left to write),
-    and its values are said as unsaved; a row is never written empty.
+    and nothing is said: the skip comes before the unsaved values are
+    gathered, so the words name only rows that are written (a row with
+    one public cell is written and its private cells said). A row is
+    never written empty.
 36. The JS units viewer resolves the device's system once per change of
     `preferences.units|did` (`systemFromPreference` returns a concrete
     system, cached in `unitsViewerSig`), so a device-region change in a
@@ -2903,6 +2906,7 @@ partRow = part && isPersonalSpaceUri(partSpace, did) ? partRowFor(partSpace, rke
 append row, sort by createdAt || rkey; entryParts = withPartRow(partRow) when there is one; persist()
 await enqueueBatch([put entry publicRecord (prior, priorRoute),
                     ...(part ? [put entryPart part (space partSpace, after, base: null)] : [])])
+return { ok: true }
 ```
 
 The part goes back exactly where it was stored, never re-split. A
@@ -3248,10 +3252,12 @@ return { ok: true, refused }
    tracker to the part, or is refused and said); else
    `writeFolderRaw(cur, extra, { clean: true })` (the part left as it is).
 6. **`toggleFolderMember(folder, memberUri)`** (not async): signed out →
-   `Promise.resolve({ ok: false, refused: [] })`; an area that is not plain,
-   or a space `memberUri` → toggle in `editableOrder(cur)` (a new one
-   appended) → `setAreaMembers`; else the raw toggle → `updateFolder(cur, {
-   members })`.
+   `Promise.resolve({ ok: false, refused: [] })`; an area (`isArea(cur)`)
+   that is not plain or is given a space `memberUri` (`isArea(cur) &&
+   (!isPlainArea(cur) || isSpaceUri(memberUri))`) → toggle in
+   `editableOrder(cur)` (a new one appended) → `setAreaMembers`; else (a
+   plain area given a public member, or a folder that is not an area) the
+   raw toggle of `cur.value.members` → `updateFolder(cur, { members })`.
 7. **`createFolder(fields = {})`**: `record = { $type, visibility:
    'unlisted', members: [], ...fields, createdAt, updatedAt }`; members
    naming no space URI → `reachableMembers(members, null)` (as always);
@@ -3269,7 +3275,8 @@ return { ok: true, refused }
    `sayAreaLeftOut(group, personal, 'unavailable')` unless `quiet`. `details
    = areaDetails({ name: String(name ?? ''), description })`;
    `createFolder({ name: details.name || '', ...(details.description ? {
-   description } : {}), members: kept })`. No icon.
+   description: details.description } : {}), members: kept })` (the
+   trimmed, clamped description, never the one passed). No icon.
 9. **`seedArea({ name, description, draft, system })`**: signed out → `{
    folder: null, created: [] }`; `items = templateSeedItems(draft, { now:
    new Date(), system })` (08); `createTracker(it.substrate, it.fields)`
@@ -3411,7 +3418,10 @@ What the screen may assume (09 `workoutImport`, `useWorkoutImport`):
   the batch; no `maybeAutoShare`, no haptic, no toast per row (only the
   unsaved-values words once, and the archived toast).
 - **`routes`**: `'kept'` when every route given was written (in the entry
-  or the part); `'none'` when none was given or routes are off;
+  or the part); `'none'` when none was given, routes are off, or a route
+  given was not written (`given && kept < given`: a route of the wrong
+  shape, or a held row whose part may be unread, `partUnknown`; the JS
+  doc comment names only "none given" and "routes off");
   `'unavailable'` when routes are private and no part can be written here
   (no route anywhere, never a public one); `'loading'` when that isn't
   known yet (the early refusal, nothing written).
@@ -3750,7 +3760,7 @@ metrics half; provisional name); 08 `FieldPrivacy.*` (§1.20) and every
 `areasWith`, `canJoinArea`, `folderPartFor`, `folderPartOf`,
 `folderPartURI`, `isAreaFolder`, `joinedOrder`, `partsOfGoneFolders`,
 `privateUnsavedWords`, `splitMembers`, `templateFolderMembers`,
-`templateSeedItems`: 08 §3.5's names); 09's `workout` (`sportIds`,
+`templateSeedItems`: 08's `Areas` Swift names); 09's `workout` (`sportIds`,
 `cleanRoutes`, `defaultMetrics`, `isWorkout`, `orderedColumns`) and
 `route` (`importTimes`, `isRouteShape`) under provisional names until 09
 lands; 05 `Drafts.clampText` (`clampToLexicon`). 08's `Areas.folderPartFor`
@@ -4200,7 +4210,7 @@ struct BatchItem: Sendable {
 public struct WriteLedger: Sendable {
   public var sent: [String: String] = [:]      // _sent: op key → id of the op a pass took (entry, folder)
   public var tried: [String: String] = [:]     // _tried: op key → id of the op whose request last left
-  public var queuedHere: Set<String> = []      // _queuedHere: ids of entry and folder ops this session queued
+  public var queuedHere: Set<String> = []      // _queuedHere: ids of PUBLIC entry and folder ops this session queued
   public var ambiguous: Set<String> = []       // _ambiguous: ids whose request left and got no answer
   public var landed: Set<String> = []          // _landed: tagKeys of writes this session saw land
   public var refusedSince: Set<String> = []    // _refusedSince: tagKeys of writes this session saw refused for good
@@ -5288,8 +5298,9 @@ any other → `unsure`. `since` = 5 and `collection` = entryPart unless said.
 
 `pruneVersions`, parent key `did:plc:me::to.atpota.tracker.entry::h`,
 `refusedSince` ∋ `…entry::h#7`: input `0 put P(150) host`, `7 put P(160)`,
-`8 put P(170)`, `8 put P(171)`, `9 delete` → `0 put P(150)`, `8 put
-P(171)`, `9 delete`. Then `landed` ∋ `…entry::h#8`, the same input →
+`8 put P(170)`, `8 put P(171)`, `9 delete` → `0 put P(150) host`, `8 put
+P(171)`, `9 delete` (the version is kept whole, its `host` flag with
+it). Then `landed` ∋ `…entry::h#8`, the same input →
 `8 put P(171)`, `9 delete`.
 
 ### 5.29 `WriteLedger` stamping (computed; `WriteLedgerTests`)
@@ -5735,7 +5746,8 @@ holding `3m2abcdefghij`; `vec/imp.mjs`):
 14. **Who declares an import's input** (I-new-02-4): `importWorkouts`
     takes `[ImportWorkout]` (`rkey`, `startedAt`, `endedAt`, `fields`,
     `route`), the rows 09's preview (`routeParse.previewWorkouts`,
-    `workoutImport`) builds. 09 is not written yet, so the store's calls
+    `workoutImport`) builds. 09's Swift names were not settled when this
+    was written, so the store's calls
     into it (`Workout.cleanRoutes`, `defaultMetrics`, `isWorkout`,
     `orderedColumns`, `sportIds`; `Route.importTimes`, `isRouteShape`) use
     provisional names. Options: (a) 02 declares `ImportWorkout` in
@@ -5993,8 +6005,8 @@ area writers, selectors and gate (P8.4), the import, routes,
 backstop (P8.1), the workout lock and clone (P8.5), metrics' one store
 path (P8.2), and `toastStore.js` (PR #167, toasts fade out). The split
 rules themselves are 08's (`fieldPrivacy`, `areas`) and 04's
-(`project.goalPartsHold`); this spec cites them by JS name, and by 08
-§3.5's Swift names for `Areas`. docs/SPACES.md "Private fields" → "Writes" was read at `ddecb23` for
+(`project.goalPartsHold`); this spec cites them by JS name, and by 08's
+`Areas` Swift names. docs/SPACES.md "Private fields" → "Writes" was read at `ddecb23` for
 the accepted costs (§2.26 quotes them verbatim).
 
 | Section | Change | Web source at HEAD |
@@ -6131,7 +6143,8 @@ design choices here, not ports of a JS line; their tests (§5.3 #7, §5.32
 the JS gives, not a run in Swift. The area rows and the import rows of
 §5.32, and §5.33 to §5.36, were confirmed only in JS. 08's split rules
 were taken from their JS names at `ddecb23`; part 2 then took `Areas`'
-Swift names and types from 08 §3.5 as it stood while this was written.
+Swift names and types from 08's `Areas` declaration as it stood while
+this was written.
 09 (workouts and routes) and 07's metrics half were not yet written, so
 `Workout.sportIds`, `Workout.cleanRoutes`, `Workout.defaultMetrics`,
 `Workout.isWorkout`, `Workout.orderedColumns`, `Route.importTimes`,
@@ -6139,6 +6152,61 @@ Swift names and types from 08 §3.5 as it stood while this was written.
 names (Q14). The units viewer's Swift form is 07's C-new-07-1 as written
 there; `localeChanged()` and `localeRevision` are this spec's glue for
 it.
+
+**Verification (adversarial), 2026-12-16.** About 250 claims were checked
+against `src/state/*.js` at `ddecb23` (byte-identical at this branch's
+HEAD), 08's `areas.js`, 07's `units.js`, `docs/SPACES.md` "Writes" and 00.
+In a separate scratch copy (`git archive ddecb23`, Node v22.23.5,
+`TZ=Europe/London`), a separate esbuild bundle of the store (outbox,
+toast and space stubs; the private helpers exported from the bundled copy
+only) re-ran every new or recomputed vector: §5.2; §5.22's leaving rows
+(the real `toastStore.js`, fake timers); §5.25's signed-out area, import
+and units rows and its selectors; §5.27 to §5.30; §5.34 under three
+devices; §5.35's computed table and `privateUnsavedWords`; §5.36's
+computed table. All matched except one `pruneVersions` output (below).
+The check scripts at `ddecb23` all pass as cited: check-spaces 357/0,
+check-areas 322, check-workout-import 168/168, check-private-fields
+2938/0, check-tracker-models 1633/1633, check-shell 763, check-you 62/0,
+check-routes 817, check-workouts 672, check-units 719 and check-metrics
+1061. Also confirmed: the 19 new exports, the 55 guarded mutations, the
+line counts, every verbatim JS block from §2.4 on, and the docs/SPACES.md
+quote in §2.26. Corrections:
+- §1.1: `_sent`, `_tried` and `_ambiguous` mark entry and folder ops in
+  any repo or space (`SENT_MARKED` matches by collection only). Only
+  `_queuedHere` is public-only, and `WriteLedger.queuedHere`'s comment
+  now says so.
+- §1.8 `restoreEntry`: the split path returns `restoreSplitRow`'s `{ ok }`.
+  No caller reads it, and Swift stays `Void`. §2.26's `restoreSplitRow`
+  now ends `return { ok: true }`.
+- §1.8 `setEntryVisibility`: the plain path's route backstop was missing.
+  `refusesPublicRow(record, undefined, priorRoute)` gives `{ ok: false }`,
+  and the put carries `priorRoute` alone.
+- §2.25 quirk 35: an import row whose cells are all private, skipped as
+  `'invalid'`, says nothing, because the skip comes before the unsaved
+  values are gathered. The quirk had said the values were spoken.
+- §2.28 item 6: `toggleFolderMember`'s condition is now written out in
+  full. The old wording could be read as sending any folder with a space
+  member down the area path.
+- §2.28 item 8: `createArea` passes `description: details.description`
+  (trimmed and clamped), not the raw `description` that the shorthand
+  named.
+- §2.29 `routes`: the value is also `'none'` when a route given was not
+  written (`given && kept < given`), as §5.36's wrong-shape row shows.
+- §5.28: `pruneVersions`' first output keeps its `host` flag.
+- 08 was cited by § number in three places (§3.3, this log's intro, "Not
+  verified"). All three now use 08's `Areas` Swift names. Q14's "09 is
+  not written yet" now reads as a fact about when this was written.
+- "For 00 and the README": it spoke of a 00 row naming `PartsState` and
+  `PartsHold` that would move. 00 names neither, so the item now says to
+  list them in 08's row.
+
+Not verified: no Swift was compiled or run. §5.31 to §5.33 and the
+check-spaces rows of §5.35 and §5.36 were confirmed only through their
+passing scripts, not re-derived row by row, and §5.32's area and import
+probes are JS only. The provisional 09 names (`Workout.*`, `Route.*`) and
+07's `TrackerMetrics.isBrokenMetric` were not checked against 07 or 09.
+08's `Areas` signatures were checked only against 08 as committed at
+HEAD.
 
 ### For 00 and the README
 
@@ -6165,7 +6233,7 @@ the measure, privacy and routes backstops and the workout lock) and
 Changed rows: `Store/Core/StoreTypes.swift` adds `SpaceBundle`'s `parts`
 and `folderParts` (with 03); part 2: `PartsState` and `PartsHold` are not
 in StoreTypes but in 08's `Util/Privacy/PrivateInputs.swift` (08's
-C-new-08-2; the row in 00 that named them here moves to 08's), and
+C-new-08-2; 00 names neither yet: list them in 08's row, not StoreTypes'), and
 StoreTypes adds `AreaPartsState`, `AreaWriteResult`, `AreaDeletion`,
 `AreaSeedResult`, `RouteWriteState`, `ImportWorkout`, `ImportSkip`,
 `ImportSkipReason`, `ImportRoutes` and `ImportResult` (02 §3.2); 00 §3.12
