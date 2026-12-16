@@ -35,6 +35,17 @@
  *     collections: the session was granted before the app's scope changed.
  * `onChange(fn)` reports either flipping.
  *
+ * Several accounts (anisota's pattern): a token is kept per DID with one
+ * active pointer, and the accounts this device has signed in with are listed
+ * (src/utils/accounts.js, `tracker-accounts`), signed out ones too, so
+ * signing back in is one press. `accounts()` lists them, `switchTo(did)`
+ * moves the pointer after asking the backend about that token (the caller
+ * reloads), `signOut()` hands the pointer to the next account signed in
+ * here, `signOutAccount(did)` ends another one's session, `forgetAccount(did)`
+ * takes a signed-out one off the list and `checkAccounts()` asks about every
+ * other saved token. Nothing on the backend changes: its sessions are per
+ * DID already, and logout ends only the one it names.
+ *
  * Sign-in asks only for the app's own lexicons (backend/lib/scopes.js).
  * `grants` says what the session may write beyond that, and
  * `requestAccess(collections)` sends the account back through OAuth to add
@@ -42,6 +53,7 @@
  */
 
 import { getAppViewProxyHeader } from './src/utils/appViewService.js'
+import { readAccounts, writeAccounts, rememberAccount, markSignedOut, forgetAccountEntry, nextAccountAfter, refreshAccounts, sortAccounts } from './src/utils/accounts.js'
 
 const SESSION_PREFIX = 'tracker-backend-session-'
 const ACTIVE_DID_KEY = 'tracker-backend-did'
@@ -178,7 +190,9 @@ export class BackendOAuthClient {
     this.needsSignIn = false
     this.signInReason = null // 'expired' | 'reauth' | 'scope' | null
     this._listeners = new Set()
+    this._accountListeners = new Set()
     this._revalidating = null
+    this._checkingAccounts = null
   }
 
   // ---- status listeners (offline / needs sign-in) ----
@@ -273,6 +287,7 @@ export class BackendOAuthClient {
     this.grants = cached?.grants || null
     this.offline = true
     this.agent = this._buildAgent()
+    this._writeAccounts(rememberAccount(this._readAccounts(), this.session))
     return { authenticated: true, session: this.session, offline: true }
   }
 
@@ -298,17 +313,18 @@ export class BackendOAuthClient {
     this.needsSignIn = !!data.oauthSessionMissing
     this.signInReason = data.oauthSessionMissing ? 'reauth' : null
     this._writeProfile(u.did)
+    this._writeAccounts(rememberAccount(this._readAccounts(), this.session))
     if (!this.agent) this.agent = this._buildAgent()
   }
 
-  // GET /oauth/session with a timeout. Resolves { res, data } or throws (network
-  // error, timeout).
-  async _checkSession() {
+  // GET /oauth/session with a timeout, for this session or another saved
+  // `token`. Resolves { res, data } or throws (network error, timeout).
+  async _checkSession(token = this.sessionToken) {
     const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null
     const timer = ctrl ? setTimeout(() => ctrl.abort(), SESSION_CHECK_TIMEOUT_MS) : null
     try {
       const res = await fetch(`${this.backendUrl}/oauth/session`, {
-        headers: { Authorization: `Bearer ${this.sessionToken}` },
+        headers: { Authorization: `Bearer ${token}` },
         ...(ctrl ? { signal: ctrl.signal } : {}),
       })
       const data = await res.json().catch(() => ({}))
@@ -337,6 +353,220 @@ export class BackendOAuthClient {
       if (did) localStorage.removeItem(SESSION_PREFIX + did)
       localStorage.removeItem(ACTIVE_DID_KEY)
     } catch {}
+  }
+  // Another account's token only: the active pointer stays where it is.
+  _dropToken(did) {
+    try {
+      if (did) localStorage.removeItem(SESSION_PREFIX + did)
+    } catch {}
+  }
+  _setActive(did) {
+    try {
+      if (did) localStorage.setItem(ACTIVE_DID_KEY, did)
+      else localStorage.removeItem(ACTIVE_DID_KEY)
+    } catch {}
+  }
+  // The DIDs this browser holds a token for: the listed accounts', and any
+  // stored before the list existed (a second sign-in used to leave the first
+  // token behind), found by key.
+  _tokenDids(list = this._readAccounts()) {
+    const out = new Set()
+    for (const e of list) if (this._tokenFor(e.did)) out.add(e.did)
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i)
+        if (k && k.startsWith(SESSION_PREFIX) && localStorage.getItem(k)) out.add(k.slice(SESSION_PREFIX.length))
+      }
+    } catch {}
+    if (this.userDid && this.sessionToken) out.add(this.userDid)
+    return out
+  }
+
+  // ---- the accounts this device has signed in with ----
+  // Is `did` the account the app is in? A session the backend refused at
+  // launch keeps userDid (initialize, for its queued writes) but no token:
+  // that one is signed out, not current.
+  _inSession(did) {
+    return !!did && did === this.userDid && !!this.sessionToken
+  }
+  _readAccounts() {
+    try {
+      return readAccounts(localStorage)
+    } catch {
+      return []
+    }
+  }
+  _writeAccounts(list) {
+    try {
+      writeAccounts(localStorage, list)
+    } catch {}
+    this._emitAccounts()
+  }
+  _emitAccounts() {
+    const list = this.accounts()
+    this._accountListeners.forEach((fn) => {
+      try {
+        fn(list)
+      } catch {}
+    })
+  }
+  /** Subscribe to the account list changing. Returns an unsubscribe. */
+  onAccountsChange(fn) {
+    this._accountListeners.add(fn)
+    return () => this._accountListeners.delete(fn)
+  }
+
+  /**
+   * The accounts this device has signed in with, newest first:
+   * `{ did, handle, displayName, avatar, lastUsed, signedOut?, signedIn,
+   * active }`. `signedIn` is whether this browser holds its token (and it
+   * wasn't marked signed out); `active` is the one the app is in. A token
+   * found with no entry (from before the list) is listed with what its
+   * cached profile knows, until checkAccounts() asks about it.
+   */
+  accounts() {
+    let list = this._readAccounts()
+    const tokens = this._tokenDids(list)
+    const listed = new Set(list.map((e) => e.did))
+    const found = [...tokens].filter((d) => !listed.has(d)).map((d) => ({ ...(this._readProfile(d)?.session || {}), did: d, lastUsed: 0 }))
+    if (found.length) list = sortAccounts([...list, ...found])
+    return list.map((e) => ({
+      ...e,
+      signedIn: tokens.has(e.did) && !e.signedOut,
+      active: this._inSession(e.did),
+    }))
+  }
+
+  /**
+   * Move the app to another account signed in on this device. Asks the
+   * backend about its token first: `{ ok: true }` (the pointer moved; the
+   * caller reloads), `{ ok: true, offline: true }` (no answer: it moved, and
+   * the app launches offline on that account's snapshot, as a cold offline
+   * launch does), `{ ok: false, reason: 'signed-out' }` (the session ended:
+   * it is marked signed out) or `{ ok: false, reason: 'reauth' }` (the token
+   * is good but the PDS grant behind it is gone: sign in at its host).
+   */
+  async switchTo(did) {
+    if (!did) return { ok: false, reason: 'signed-out' }
+    if (did === this.userDid && this.sessionToken) return { ok: true, same: true }
+    const token = this._tokenFor(did)
+    if (!token) {
+      this._writeAccounts(markSignedOut(this._readAccounts(), did))
+      return { ok: false, reason: 'signed-out' }
+    }
+    let res
+    let data
+    try {
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) throw new Error('offline')
+      ;({ res, data } = await this._checkSession(token))
+    } catch {
+      this._setActive(did)
+      return { ok: true, offline: true }
+    }
+    if (isTransientStatus(res.status)) {
+      this._setActive(did)
+      return { ok: true, offline: true }
+    }
+    if (!res.ok || !data.authenticated) {
+      this._dropToken(did)
+      this._clearProfile(did)
+      this._writeAccounts(markSignedOut(this._readAccounts(), did))
+      return { ok: false, reason: 'signed-out' }
+    }
+    if (data.user?.did && data.user.did !== did) return { ok: false, reason: 'signed-out' }
+    this._writeAccounts(rememberAccount(this._readAccounts(), data.user || { did }))
+    if (data.oauthSessionMissing) return { ok: false, reason: 'reauth' }
+    this._setActive(did)
+    return { ok: true }
+  }
+
+  /**
+   * Ask the backend about every other token this browser holds, so the
+   * list says which are still signed in. A refused one is dropped and marked
+   * signed out; an answer refreshes its name and face; no answer leaves it as
+   * it was. Resolves the list.
+   */
+  checkAccounts() {
+    if (!this.backendUrl) return Promise.resolve(this.accounts())
+    if (this._checkingAccounts) return this._checkingAccounts
+    this._checkingAccounts = (async () => {
+      try {
+        const list = this._readAccounts()
+        const others = [...this._tokenDids(list)].filter((d) => d !== this.userDid)
+        const answers = await Promise.all(
+          others.map(async (d) => {
+            try {
+              const { res, data } = await this._checkSession(this._tokenFor(d))
+              if (isTransientStatus(res.status)) return null
+              return { did: d, ok: res.ok && !!data.authenticated && (!data.user?.did || data.user.did === d), user: data.user }
+            } catch {
+              return null
+            }
+          }),
+        )
+        let next = this._readAccounts()
+        let changed = false
+        for (const a of answers) {
+          if (!a) continue
+          const old = next.find((e) => e.did === a.did)
+          if (a.ok) {
+            // Keep when it was last used: a check is not a visit.
+            next = rememberAccount(next, { ...(a.user || {}), did: a.did }, old?.lastUsed || 0)
+          } else {
+            this._dropToken(a.did)
+            this._clearProfile(a.did)
+            next = old ? markSignedOut(next, a.did) : next
+          }
+          changed = true
+        }
+        if (changed) this._writeAccounts(next)
+      } finally {
+        this._checkingAccounts = null
+      }
+      return this.accounts()
+    })()
+    return this._checkingAccounts
+  }
+
+  /**
+   * End another account's session on this device (not the one the app is
+   * in: signOut() is for that). Best effort on the backend, then its token
+   * and cached profile go and it stays listed as signed out.
+   */
+  async signOutAccount(did) {
+    if (!did || this._inSession(did)) return
+    const token = this._tokenFor(did)
+    if (token && this.backendUrl) {
+      try {
+        await fetch(`${this.backendUrl}/oauth/logout`, { method: 'POST', headers: { Authorization: `Bearer ${token}` } })
+      } catch {}
+    }
+    this._dropToken(did)
+    this._clearProfile(did)
+    this._writeAccounts(markSignedOut(this._readAccounts(), did))
+  }
+
+  /**
+   * Fresher public faces for listed accounts (`profiles`: `{ [did]: {
+   * handle, displayName, avatar } }`, from the public AppView).
+   */
+  updateProfiles(profiles) {
+    if (!profiles || !Object.keys(profiles).length) return
+    this._writeAccounts(refreshAccounts(this._readAccounts(), profiles))
+  }
+
+  /** Take a signed-out account off this device's list. One still signed in is kept. */
+  forgetAccount(did) {
+    if (!did || this._inSession(did) || this._tokenFor(did)) return false
+    this._clearProfile(did)
+    this._writeAccounts(forgetAccountEntry(this._readAccounts(), did))
+    return true
+  }
+
+  /** Who signing out of the account you're in carries on as: another signed in here, or null. */
+  nextAccount() {
+    const list = this.accounts()
+    return nextAccountAfter(list, this.userDid, this._tokenDids(list))
   }
 
   // ---- the sign-in trip's nonce ----
@@ -428,8 +658,11 @@ export class BackendOAuthClient {
     if (!res.ok || !data.authenticated) {
       // The backend doesn't know this token (401), or said plainly that it's
       // not signed in: the session is over. Queued writes stay in the outbox,
-      // keyed by DID, and drain when this account signs in again.
+      // keyed by DID, and drain when this account signs in again. It stays
+      // on the device's list, signed out, so signing back in is one press.
       this._clearToken(this.userDid)
+      this._clearProfile(this.userDid)
+      this._writeAccounts(markSignedOut(this._readAccounts(), this.userDid))
       this.sessionToken = null
       this.session = null
       return { authenticated: false, session: null }
@@ -496,7 +729,12 @@ export class BackendOAuthClient {
     window.location.href = u.toString()
   }
 
-  /** Revoke on the backend (best effort) and clear local state. */
+  /**
+   * Revoke on the backend (best effort) and clear local state. The account
+   * stays listed, signed out; when another is signed in on this device the
+   * active pointer moves to it, so the reload carries on as that account.
+   * Resolves `{ next }`: its DID, or null.
+   */
   async signOut() {
     const did = this.userDid
     const token = this.sessionToken
@@ -508,8 +746,11 @@ export class BackendOAuthClient {
         })
       } catch {}
     }
+    const next = this.nextAccount()
+    const session = this.session
     this._clearToken(did)
     this._clearProfile(did)
+    this._setActive(next?.did || null)
     this.sessionToken = null
     this.userDid = null
     this.session = null
@@ -519,7 +760,13 @@ export class BackendOAuthClient {
     this.offline = false
     this.needsSignIn = false
     this.signInReason = null
+    if (did) {
+      const list = this._readAccounts()
+      const listed = list.some((e) => e.did === did) || !session ? list : rememberAccount(list, session)
+      this._writeAccounts(markSignedOut(listed, did))
+    }
     this._emit()
+    return { next: next?.did || null }
   }
 
   /**

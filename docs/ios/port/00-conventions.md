@@ -2532,7 +2532,7 @@ for iOS.
   check-in ink because a manifest takes one colour. **Default: the page
   colour in each appearance (iOS can follow light and dark).** Touches 10, 23.
 - **I-51 Two taglines on the web.** `utils/shareBoard.js` still says "Track
-  your habits and goals on the AT Protocol." where every other surface reads
+  your habits and goals in the Atmosphere." where every other surface reads
   `APP_TAGLINE` ("Check in once or twice a day. Track anything."); it looks
   like a step P7.2 missed. **Default: mirror the web as it is (06's
   `ShareBoard.tagline`); if the web switches to `APP_TAGLINE`, both apps

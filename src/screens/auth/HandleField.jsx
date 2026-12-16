@@ -5,7 +5,7 @@
 // suggestions are a listbox under it; ↓ and ↑ move through them (focus stays
 // in the field, aria-activedescendant follows), Enter or a press picks one,
 // Esc closes the list (a second Esc is the field's own), Tab leaves. Picking
-// fills the handle and keeps focus in the field, so Enter then signs in.
+// fills the handle and keeps focus in the field, so Enter then looks it up.
 // How many suggestions there are is said once, politely, after they land.
 import { forwardRef, useEffect, useId, useRef, useState } from 'react'
 import { Avatar, Field } from '../../ui'

@@ -3279,6 +3279,7 @@ first load (`store.status != .ready`), account rows print **no value**
 | `theme` | Appearance and keys | `Theme` | | `System`, `Light`, `Dark` | choice sheet | always |
 | `keys` | Appearance and keys | `Keyboard shortcuts` | | `On` / `Off` | choice sheet | iOS: only when a hardware keyboard is attached (`GCKeyboard.coalesced`) or on iPad |
 | `haptics` | Appearance and keys | `Vibrate on a tap` | | `On` / `Off` | choice sheet | Settings only, and only on a device with a haptic engine (`CHHapticEngine.capabilitiesForHardware().supportsHaptics`: iPhone yes, iPad no) |
+| `accounts` | Your account | `Accounts` | | `{2} signed in` once more than one is signed in here, else nothing | Accounts sheet (11 §11.1, web P9.1) | always |
 | `notifications` | Your account | `Notifications` | | `{2} new` or nothing | `.notifications` | always |
 | `blocked` | Your account | `Blocked accounts` | | the count; `None` only once `ownRecordsState == .known` (else nothing while there are none) | `.blockedAccounts` | always |
 | `data` | Your account | `Your data` | | `Download` (nothing before the first load) | data sheet | always |
@@ -3514,7 +3515,9 @@ prints the handle: the web shipped §19.1 item 11).
   They stay on this device and sync the next time you sign in here.`; this
   device's check-in settings → `This device forgets your check-in times and
   anything saved for later. Signing back in won’t bring them back.` (both
-  when both apply).
+  when both apply); another account signed in on this device (web P9.1,
+  `signOutMessage(pending, hasDevice, next)`) adds `You’ll carry on as
+  @{handle}.` last, and the app carries on as that account.
 - With a warning: `ConfirmSheet` title `Sign out?`, message the warning
   (else `Everything has synced now.`), buttons `Stay signed in` / `Sign out`
   (busy `Signing out`). Without: sign out at once.
@@ -3670,8 +3673,8 @@ Settings. Native back names the screen underneath.
    title `Track with me`, text the payload message; copy fallback `Invite
    link`); a secondary sm `Post the invite on Bluesky` → the composer with
    `ShareText.referralInvitePayload(session:)` (kind `invite`, message `I’m
-   tracking my habits and goals on [App name], an open app on the AT
-   Protocol where your data stays yours.`, the invite link card `Join
+   tracking my habits and goals on [App name], an open app in the
+   Atmosphere where your data stays yours.`, the invite link card `Join
    @{handle} on [App name]` (no handle: `Join on [App name]`) / `Check in
    once or twice a day. Track anything. Your records stay in your own
    account, not in the app.`, the OG image; disabled without a session).
@@ -3930,7 +3933,7 @@ swap between Off and Ready under it).
      member`; leading a neutral lock `RowIcon`; → `.group(uri:)`. None: `No
      groups yet.` Then `New group` (secondary sm, plus) → New group cover.
   3. **On this account**: `Private spaces work here. {SPACE_COPY.alpha}`
-     (`Spaces are alpha software on the AT Protocol side. Treat anything you
+     (`Spaces are still alpha across the Atmosphere. Treat anything you
      put in one as testable, not durable.`) and `Check again` with its
      result line.
   4. `PrivacyNote(.space(notEncrypted:))` `Only a space’s members can ask for

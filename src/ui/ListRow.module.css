@@ -1,6 +1,7 @@
 /*
  * D16 settings rows: 50px, 0 6px, gap 10, title 16 / 700, value 15 / 600
- * --dim, a 16px chevron in --icon-dim, a --rule below each row but the last.
+ * --dim, a 16px chevron in --icon-dim, a --rule below each row but the last;
+ * the rules either side of a lit row (current, hovered, focused) give way.
  * D12 rows: 64px with a 40px icon, title 16 / 800, subtitle 13 / 500 --dim.
  * D1 and D16 card rows: 56 to 60px, 20px radius, a 1.5px --line outline.
  * A title or subtitle too long for its line (a handle in a 300px rail)
@@ -19,12 +20,31 @@
   min-width: 0;
 }
 
+.list > .row {
+  transition: box-shadow var(--dur-quick) var(--ease-out);
+}
+
 .list > .row:not(:last-child) {
   box-shadow: 0 1px 0 var(--rule);
 }
 
 .list.plain > .row {
   box-shadow: none;
+}
+
+/* A lit row (the current one, or the one under the pointer or the focus) is
+   a rounded block, so the rules either side of it give way: its corners
+   never meet a straight line. */
+.list > .row:has(> .main:is([aria-current], :focus-visible)),
+.list > .row:has(+ .row > .main:is([aria-current], :focus-visible)) {
+  box-shadow: none;
+}
+
+@media (hover: hover) {
+  .list > .interactive:has(> .main:hover),
+  .list > .row:has(+ .interactive > .main:hover) {
+    box-shadow: none;
+  }
 }
 
 .main {

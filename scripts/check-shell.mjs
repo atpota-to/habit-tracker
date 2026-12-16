@@ -12,7 +12,8 @@
 //                     push, back, another place, into or out of a flow, a
 //                     step), and the routes that are one screen
 //   app/overlays.js   the overlay store and holdsCompose (the composer never
-//                     interrupts a check-in); the import sheet's overlay
+//                     interrupts a check-in); Accounts (openAccounts, P9.1,
+//                     needs an account); the import sheet's overlay
 //                     (openImportSheet, P8.6: it holds an app update while
 //                     busy, needs an account, and is found by kind and
 //                     tracker, findOverlay)
@@ -39,6 +40,16 @@
 //                     addPendingSignIn, claimPendingSignIn), and initialize()
 //                     against a fake window and backend: a `?session=&did=`
 //                     is taken only back from a sign-in this browser started
+//                     Several accounts (P9.1): accounts(), switchTo(),
+//                     checkAccounts(), signOutAccount(), forgetAccount(),
+//                     updateProfiles() and signOut() carrying on as the next
+//                     one, against a fake backend; never a token in the list
+//   utils/signInIdentity.js  what a typed handle is, the host a PDS signs in
+//                     at, an identity from a profile, and their words
+//                     ("Continue at bsky.social", "Is this you?")
+//   utils/accounts.js  the accounts on this device: the list (newest first,
+//                     public fields only, twelve kept), who is current,
+//                     signed in or out, and their words
 //   api/share.js      /s never forwards the OAuth trip's params
 //   utils/updateGate.js  the launch update gate over a fake service worker:
 //                     when it stands down at once, holds while it asks and
@@ -100,6 +111,8 @@ const celebrations = await load('src/state/celebrationStore.js')
 const routerBridge = await load('src/state/router.js')
 const youBack = await load('src/hooks/useYouBack.js')
 const oauth = await load('oauth-client-backend.js')
+const signInId = await load('src/utils/signInIdentity.js')
+const accountsModel = await load('src/utils/accounts.js')
 const share = await load('api/share.js')
 const updateGate = await load('src/utils/updateGate.js')
 
@@ -576,7 +589,10 @@ await group('overlays · the import sheet (P8.6)', async () => {
   ok(isFlowPath('/profile/did:plc:me/to.atpota.tracker.dataset/running', { busy: overlays.overlaysBusy() }), 'the updater reads it as a flow (isFlowPath with busy)')
   overlays.setOverlayBusy(a, false)
   ok(!overlays.overlaysBusy(), 'and lets it go')
-  ok(eq([...overlays.OVERLAY_NEEDS_ACCOUNT].sort(), ['compose', 'import', 'log', 'report']), 'every kind drawn needs an account, the import sheet too')
+  ok(eq([...overlays.OVERLAY_NEEDS_ACCOUNT].sort(), ['accounts', 'compose', 'import', 'log', 'report']), 'every kind drawn needs an account, the import sheet and Accounts too')
+  const acc = overlays.openAccounts('add')
+  ok(overlays.findOverlay('accounts', (p) => p.intent === 'add') === acc, 'Accounts opens as an overlay, with its intent (Add an account)')
+  overlays.closeOverlay(acc)
   ok(Object.isFrozen(overlays.OVERLAY_NEEDS_ACCOUNT), 'the list is frozen')
   // Found by kind and tracker (the sheet is drawn without its id), newest first, skipping claimed ones.
   const b = overlays.openImportSheet(RIDES)
@@ -1323,6 +1339,80 @@ else if (bundled) {
   })
 }
 
+await group('auth · who a sign-in handle names (P9.1)', () => {
+  const N = signInId.normalizeSignInInput
+  ok(N('@Alex.bsky.social ') === 'alex.bsky.social', 'an @, spaces and capitals come off')
+  ok(N('\u200Balex.bsky.social\u202E') === 'alex.bsky.social', 'invisible characters from a paste come off')
+  ok(N('https://bsky.app/profile/alex.bsky.social/post/3k') === 'alex.bsky.social', 'a pasted profile link reads as its handle')
+  ok(N('https://bsky.app/profile/did%3Aplc%3Aabc') === 'did:plc:abc', 'a profile link by DID, decoded')
+  ok(N('https://pds.example.com') === 'https://pds.example.com', 'a host’s address passes as it is')
+  ok(N(null) === '' && N('  ') === '', 'nothing is empty')
+  const C = signInId.classifySignInInput
+  ok(C('') === 'empty' && C('https://x.test') === 'url' && C('did:web:x.test') === 'did' && C('alex.bsky.social') === 'handle', 'empty, url, did, handle')
+  ok(signInId.hostLabelForPds('https://morel.us-east.host.bsky.network') === 'bsky.social', 'a Bluesky PDS signs in at bsky.social')
+  ok(signInId.hostLabelForPds('https://pds.example.com:8443/x') === 'pds.example.com' && signInId.hostLabelForPds('nope') === null, 'another host is its hostname; no URL, none')
+  ok(signInId.hostFromResourceMeta({ authorization_servers: ['junk', 'https://bsky.social'] }) === 'bsky.social', 'the first authorization server that is a URL')
+  ok(signInId.hostFromResourceMeta({}) === null && signInId.hostFromResourceMeta(null) === null, 'metadata naming none: null')
+  const P = signInId.identityFromProfile
+  ok(eq(P({ did: 'did:plc:a', handle: 'a.test', displayName: ' A ', avatar: 'https://cdn/a' }, 'a.test'), { did: 'did:plc:a', handle: 'a.test', displayName: 'A', avatar: 'https://cdn/a' }), 'a profile’s public fields')
+  ok(P({ did: 'did:plc:a', handle: 'handle.invalid' }, 'typed.test').handle === 'typed.test', 'an invalid handle stands in as what was typed')
+  ok(P({ did: 'did:plc:a', handle: 'handle.invalid' }, 'did:plc:a').handle === null, 'not when what was typed is the DID')
+  ok(P({ handle: 'x' }, 'x') === null && P(null, 'x') === null, 'no DID, no account')
+  ok(signInId.identityName({ did: 'did:plc:a', handle: 'a.test' }) === 'a.test' && signInId.identityName({ did: 'did:plc:a' }) === 'did:plc:a', 'a name falls back to the handle, then the DID')
+  ok(signInId.identityHandle({ did: 'did:plc:a', handle: 'a.test' }) === '@a.test' && signInId.identityHandle({ did: 'did:plc:a', handle: 'did:plc:a' }) === 'did:plc:a', '@handle, else the DID')
+  ok(signInId.signInIdOf({ did: 'did:plc:a', handle: 'a.test' }) === 'did:plc:a' && signInId.signInIdOf({ handle: 'a.test' }) === 'a.test' && signInId.signInIdOf({}) === null, 'signs in by the DID first (a saved handle can be stale)')
+  ok(signInId.continueWords('bsky.social') === 'Continue at bsky.social' && signInId.continueWords(null) === 'Continue to your host', 'Continue at the host')
+  ok(signInId.openingWords('bsky.social') === 'Opening bsky.social', 'its busy words')
+  ok(signInId.hostPageWords('bsky.social') === 'You sign in on bsky.social’s own page, then come straight back.', 'the line under it')
+  ok(signInId.notFoundWords('@nope.test').startsWith('No account has the handle @nope.test.'), 'no such handle')
+  ok(signInId.lookupFailedWords('a.test') === 'Couldn’t look up @a.test just now.', 'a lookup that failed')
+  for (const w of [signInId.hostPageWords('x'), signInId.notFoundWords('x'), signInId.lookupFailedWords('x')]) ok(!/['—]/.test(w), `curly apostrophes, no dashes: ${w}`)
+})
+
+await group('auth · the accounts on this device, pure (P9.1)', () => {
+  const A = accountsModel
+  const t0 = new Date(2026, 9, 18, 20, 0).getTime()
+  const DAY = 86400000
+  const a = { did: 'did:plc:a', handle: 'a.test', displayName: 'Alex', avatar: 'https://cdn/a', lastUsed: t0 }
+  const b = { did: 'did:plc:b', handle: 'b.test', lastUsed: t0 - DAY }
+  const c = { did: 'did:plc:c', handle: 'c.test', lastUsed: t0 - 9 * DAY, signedOut: true }
+  ok(eq(A.sortAccounts([c, a, b, { did: 'x' }, null, { ...a, lastUsed: 1 }]).map((e) => e.did), ['did:plc:a', 'did:plc:b', 'did:plc:c']), 'newest first, one per DID, the malformed dropped')
+  ok(A.sortAccounts([{ did: 'did:plc:z', handle: 'handle.invalid', token: 'SECRET' }])[0].handle === null && !('token' in A.sortAccounts([{ did: 'did:plc:z', token: 'S' }])[0]), 'only public fields are kept')
+  const m = new Map()
+  const st = { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v), removeItem: (k) => m.delete(k) }
+  A.writeAccounts(st, [b, a])
+  ok(eq(A.readAccounts(st).map((e) => e.did), ['did:plc:a', 'did:plc:b']), 'written and read back')
+  A.writeAccounts(st, [])
+  ok(!m.has(A.ACCOUNTS_KEY), 'an empty list removes the key')
+  m.set(A.ACCOUNTS_KEY, '{nope')
+  ok(eq(A.readAccounts(st), []), 'a broken list reads as none')
+  let list = A.rememberAccount([b, c], { did: 'did:plc:c', handle: 'c2.test' }, t0 + 1)
+  ok(list[0].did === 'did:plc:c' && list[0].handle === 'c2.test' && !list[0].signedOut && list[0].lastUsed === t0 + 1, 'signing in again: first, refreshed, no longer signed out')
+  list = A.rememberAccount([a], { did: 'did:plc:a', handle: null, displayName: '' }, t0 + 2)
+  ok(list[0].handle === 'a.test' && list[0].displayName === 'Alex' && list[0].avatar === 'https://cdn/a', 'a field the session lacks keeps what was saved')
+  const crowd = Array.from({ length: 12 }, (_, i) => ({ did: `did:plc:n${i}`, lastUsed: t0 - i * DAY, ...(i === 3 ? { signedOut: true } : {}) }))
+  list = A.rememberAccount(crowd, { did: 'did:plc:new' }, t0 + 5)
+  ok(list.length === 12 && !list.some((e) => e.did === 'did:plc:n3'), 'past twelve, the oldest signed-out one goes first')
+  ok(A.markSignedOut([a, b], 'did:plc:b').find((e) => e.did === 'did:plc:b').signedOut === true, 'signed out, still listed')
+  ok(eq(A.forgetAccountEntry([a, b], 'did:plc:b').map((e) => e.did), ['did:plc:a']), 'forgotten')
+  list = A.refreshAccounts([b, c], { 'did:plc:c': { handle: 'c3.test', avatar: 'https://cdn/c' } })
+  const c3 = list.find((e) => e.did === 'did:plc:c')
+  ok(c3.handle === 'c3.test' && c3.avatar === 'https://cdn/c' && c3.signedOut && c3.lastUsed === c.lastUsed, 'a fresher face, keeping when it was used and that it is signed out')
+  ok(A.needsRefresh(b) && !A.needsRefresh(a), 'one with no face is worth a read')
+  const parts = A.partitionAccounts([a, b, c], { activeDid: 'did:plc:a', tokens: new Set(['did:plc:a', 'did:plc:b', 'did:plc:c']) })
+  ok(parts.current?.did === 'did:plc:a' && eq(parts.others.map((e) => e.did), ['did:plc:b']) && eq(parts.signedOut.map((e) => e.did), ['did:plc:c']), 'current, the others signed in, the signed out (a flag beats a token)')
+  ok(A.partitionAccounts([a, b], { activeDid: 'did:plc:a', tokens: new Set(['did:plc:b']), refused: new Set(['did:plc:b']) }).signedOut.length === 1, 'a refused token is signed out')
+  ok(A.nextAccountAfter([a, b, c], 'did:plc:a', new Set(['did:plc:b', 'did:plc:c']))?.did === 'did:plc:b' && A.nextAccountAfter([a, c], 'did:plc:a', new Set(['did:plc:c'])) === null, 'who you carry on as: the newest other signed in')
+  ok(A.lastHereWords(t0, t0) === 'here today' && A.lastHereWords(t0 - DAY, t0) === 'here yesterday' && A.lastHereWords(t0 - 3 * DAY, t0) === 'here 3 days ago', 'today, yesterday, days')
+  ok(A.lastHereWords(t0 - 8 * DAY, t0) === 'here a week ago' && A.lastHereWords(t0 - 40 * DAY, t0) === 'here a month ago' && A.lastHereWords(0, t0) === '', 'a week, a month; unknown says nothing')
+  ok(A.accountMeta(b, t0) === '@b.test · here yesterday' && A.accountMeta({ did: 'did:plc:z' }, t0) === 'did:plc:z', 'a row’s line')
+  ok(A.accountLabel(a) === '@a.test' && A.accountLabel({ did: 'did:plc:z', displayName: 'Zed' }) === 'Zed', 'a sentence names the handle, else the name')
+  ok(A.accountsRowValue(1) === '' && A.accountsRowValue(2) === '2 signed in', 'the Accounts row counts only when there is more than one')
+  ok(A.switchPendingWords(0, a) === '' && A.switchPendingWords(1, a) === 'One change hasn’t synced yet. It stays on this device and syncs when you’re back as @a.test.', 'one change left behind')
+  ok(A.switchPendingWords(3, a) === '3 changes haven’t synced yet. They stay on this device and sync when you’re back as @a.test.', 'several')
+  ok(A.carryOnWords(b) === 'You’ll carry on as @b.test.' && A.carryOnWords(null) === '', 'signing out with another here')
+})
+
 await group('auth · the sign-in nonce, pure (A4)', () => {
   const R = oauth.readCallbackQuery
   ok(eq(R('?x=1&signin=n1&session=T&did=D'), { found: true, session: 'T', did: 'D', signin: 'n1', error: '', search: '?x=1' }), 'the callback’s params, and the query without them')
@@ -1473,6 +1563,178 @@ if (esbuild) {
       r = await c.initialize()
       ok(!r.authenticated && c.authError === 'access_denied', `the host’s error is still read (${c.authError})`)
       ok(eq(replaced, ['/profile/did:plc:mira']) && local.getItem('tracker-backend-signin') == null, 'its nonce is spent and the address clean')
+    } finally {
+      for (const [k, d] of Object.entries(saved)) {
+        if (d) Object.defineProperty(globalThis, k, d)
+        else delete globalThis[k]
+      }
+    }
+  })
+
+  await group('auth · several accounts on one device (P9.1)', async () => {
+    const { BackendOAuthClient } = await bundleOAuthClient()
+    // A storage that walks like localStorage: _tokenDids reads key(i) and length.
+    const m = new Map()
+    const local = {
+      getItem: (k) => (m.has(k) ? m.get(k) : null),
+      setItem: (k, v) => m.set(k, String(v)),
+      removeItem: (k) => m.delete(k),
+      key: (i) => [...m.keys()][i] ?? null,
+      get length() {
+        return m.size
+      },
+    }
+    const saved = {}
+    for (const k of ['window', 'localStorage', 'sessionStorage', 'fetch']) saved[k] = Object.getOwnPropertyDescriptor(globalThis, k)
+    const put = (k, v) => Object.defineProperty(globalThis, k, { value: v, configurable: true, writable: true })
+    put('window', { location: { origin: 'https://app.test', href: 'https://app.test/settings', pathname: '/settings' }, history: { replaceState: () => {} } })
+    put('localStorage', local)
+    put('sessionStorage', { getItem: () => null, setItem: () => {}, removeItem: () => {} })
+    // The backend's answer per token; a function throws (no network).
+    const people = { TA: 'did:plc:a', TB: 'did:plc:b', TD: 'did:plc:d', TR: 'did:plc:r' }
+    let answer = (token) => {
+      const did = people[token]
+      if (token === 'TR') return { status: 200, body: { authenticated: true, oauthSessionMissing: true, user: { did, handle: 'r.test' } } }
+      return did && token !== 'TD' ? { status: 200, body: { authenticated: true, user: { did, handle: `${did.slice(8)}.test`, displayName: did.slice(8).toUpperCase() } } } : { status: 401, body: { authenticated: false } }
+    }
+    const asked = []
+    put('fetch', async (url, init) => {
+      const bearer = String(init?.headers?.Authorization || '').replace(/^Bearer /, '')
+      asked.push({ path: new URL(String(url)).pathname, bearer, method: init?.method || 'GET' })
+      const a = answer(bearer)
+      if (a instanceof Error) throw a
+      return { ok: a.status < 400, status: a.status, json: async () => a.body }
+    })
+    const ACCOUNTS = 'tracker-accounts'
+    const list = () => JSON.parse(local.getItem(ACCOUNTS) || '[]')
+    const entry = (did) => list().find((e) => e.did === did)
+    const tok = (did, t) => local.setItem(`tracker-backend-session-${did}`, t)
+    const has = (did) => local.getItem(`tracker-backend-session-${did}`) != null
+    const active = () => local.getItem('tracker-backend-did')
+    const day = 86400000
+    const reset = () => {
+      m.clear()
+      asked.length = 0
+      // A, signed in and the app's; B, signed in here too; C, signed out.
+      local.setItem('tracker-backend-did', 'did:plc:a')
+      tok('did:plc:a', 'TA')
+      tok('did:plc:b', 'TB')
+      local.setItem(ACCOUNTS, JSON.stringify([
+        { did: 'did:plc:a', handle: 'a.test', lastUsed: Date.now() - day },
+        { did: 'did:plc:b', handle: 'b.test', lastUsed: Date.now() - 2 * day },
+        { did: 'did:plc:c', handle: 'c.test', lastUsed: Date.now() - 9 * day, signedOut: true },
+      ]))
+    }
+    const boot = async () => {
+      const c = new BackendOAuthClient()
+      await c.initialize()
+      asked.length = 0
+      return c
+    }
+    try {
+      reset()
+      let c = await boot()
+      ok(c.isAuthenticated?.() !== false && c.userDid === 'did:plc:a', 'the app is in A')
+      ok(entry('did:plc:a').lastUsed > Date.now() - 5000 && entry('did:plc:a').displayName === 'A', 'signing in remembers it, now, with its name')
+      let accs = c.accounts()
+      const flags = Object.fromEntries(accs.map((e) => [e.did.slice(8), `${e.active ? 'active' : ''}${e.signedIn ? 'in' : 'out'}`]))
+      ok(eq(flags, { a: 'activein', b: 'in', c: 'out' }), `A the app’s, B signed in here, C signed out (${JSON.stringify(flags)})`)
+      ok(accs.every((e) => !('token' in e)) && !local.getItem(ACCOUNTS).includes('TB'), 'the list never holds a token')
+      ok(c.nextAccount()?.did === 'did:plc:b', 'signing out of A would carry on as B')
+
+      // A token from before the list (a second sign-in used to leave it): listed.
+      tok('did:plc:old', 'TOLD')
+      local.setItem('tracker-backend-profile-did:plc:old', JSON.stringify({ session: { did: 'did:plc:old', handle: 'old.test' } }))
+      const old = c.accounts().find((e) => e.did === 'did:plc:old')
+      ok(old?.signedIn && old.handle === 'old.test', 'a token with no entry is listed, from its cached profile')
+      local.removeItem('tracker-backend-session-did:plc:old')
+      local.removeItem('tracker-backend-profile-did:plc:old')
+
+      // Switching asks the backend about that token, then moves the pointer.
+      let seen = 0
+      const off = c.onAccountsChange(() => seen++)
+      let r = await c.switchTo('did:plc:b')
+      ok(r.ok && !r.offline && active() === 'did:plc:b' && asked[0]?.bearer === 'TB', 'a switch asks about B’s token and moves the pointer')
+      ok(entry('did:plc:b').lastUsed > Date.now() - 5000 && seen > 0, 'B is used now, and the list says so')
+      off()
+      local.setItem('tracker-backend-did', 'did:plc:a')
+
+      // No answer: it moves anyway, to launch offline on B's snapshot.
+      const real = answer
+      answer = () => new Error('offline')
+      r = await c.switchTo('did:plc:b')
+      ok(r.ok && r.offline && active() === 'did:plc:b' && has('did:plc:b'), 'no network: it moves, offline, the token kept')
+      local.setItem('tracker-backend-did', 'did:plc:a')
+      answer = () => ({ status: 503, body: {} })
+      r = await c.switchTo('did:plc:b')
+      ok(r.ok && r.offline && active() === 'did:plc:b', 'a backend that is down reads as no answer')
+      local.setItem('tracker-backend-did', 'did:plc:a')
+      answer = (t) => (t === 'TB' ? { status: 401, body: { authenticated: false } } : { status: 200, body: { authenticated: true, user: { did: 'did:plc:a' } } })
+      r = await c.switchTo('did:plc:b')
+      ok(!r.ok && r.reason === 'signed-out' && active() === 'did:plc:a' && !has('did:plc:b') && entry('did:plc:b').signedOut, 'a session that ended: it stays, the token goes, B is signed out')
+
+      // The grant behind a good token is gone: sign in at its host.
+      reset()
+      c = await boot()
+      tok('did:plc:r', 'TR')
+      answer = (t) => (t === 'TR' ? { status: 200, body: { authenticated: true, oauthSessionMissing: true, user: { did: 'did:plc:r', handle: 'r.test' } } } : { status: 200, body: { authenticated: true, user: { did: people[t] } } })
+      r = await c.switchTo('did:plc:r')
+      ok(!r.ok && r.reason === 'reauth' && active() === 'did:plc:a' && has('did:plc:r'), 'a grant that’s gone: reauth, the pointer stays')
+      r = await c.switchTo('did:plc:nobody')
+      ok(!r.ok && r.reason === 'signed-out', 'no token for it: signed out')
+
+      // checkAccounts asks about every other token.
+      reset()
+      answer = real
+      c = await boot()
+      tok('did:plc:d', 'TD')
+      local.setItem(ACCOUNTS, JSON.stringify([...list(), { did: 'did:plc:d', handle: 'd.test', lastUsed: 5 }]))
+      const bUsed = entry('did:plc:b').lastUsed
+      accs = await c.checkAccounts()
+      ok(eq(asked.map((x) => x.bearer).sort(), ['TB', 'TD']), `it asks about B and D, never A’s own (${asked.map((x) => x.bearer)})`)
+      ok(!has('did:plc:d') && entry('did:plc:d')?.signedOut && accs.find((e) => e.did === 'did:plc:d').signedIn === false, 'D, refused: its token goes, it stays listed signed out')
+      ok(has('did:plc:b') && entry('did:plc:b').displayName === 'B' && entry('did:plc:b').lastUsed === bUsed, 'B, still good: a fresher name, its last use unchanged')
+
+      // Signing out of another account: its token, not the pointer.
+      asked.length = 0
+      await c.signOutAccount('did:plc:b')
+      ok(asked[0]?.path === '/oauth/logout' && asked[0].bearer === 'TB', 'B’s session ends on the backend with B’s own token')
+      ok(!has('did:plc:b') && entry('did:plc:b').signedOut && active() === 'did:plc:a' && has('did:plc:a'), 'B is signed out and listed; the app stays in A')
+      await c.signOutAccount('did:plc:a')
+      ok(has('did:plc:a') && active() === 'did:plc:a', 'the account you’re in never signs out here')
+
+      // Forget: only one that is signed out.
+      ok(c.forgetAccount('did:plc:b') === true && !entry('did:plc:b'), 'a signed-out one is forgotten')
+      ok(c.forgetAccount('did:plc:a') === false && entry('did:plc:a'), 'the account you’re in is kept')
+      tok('did:plc:e', 'TE')
+      local.setItem(ACCOUNTS, JSON.stringify([...list(), { did: 'did:plc:e', lastUsed: 1 }]))
+      ok(c.forgetAccount('did:plc:e') === false && entry('did:plc:e'), 'one still signed in is kept')
+      local.removeItem('tracker-backend-session-did:plc:e')
+
+      // updateProfiles: fresher faces, kept signed out.
+      c.updateProfiles({ 'did:plc:c': { handle: 'c2.test', avatar: 'https://cdn/c' } })
+      ok(entry('did:plc:c').handle === 'c2.test' && entry('did:plc:c').avatar === 'https://cdn/c' && entry('did:plc:c').signedOut, 'a signed-out face refreshed')
+
+      // Signing out of the app's account carries on as another signed in here.
+      reset()
+      c = await boot()
+      r = await c.signOut()
+      ok(r.next === 'did:plc:b' && active() === 'did:plc:b' && !has('did:plc:a') && has('did:plc:b'), 'sign out of A: the pointer moves to B, A’s token goes')
+      ok(entry('did:plc:a')?.signedOut === true, 'A stays listed, signed out, a press from signing back in')
+      c = await boot()
+      ok(c.userDid === 'did:plc:b', 'the reload is in B')
+      r = await c.signOut()
+      ok(r.next === null && active() === null && entry('did:plc:b')?.signedOut, 'the last one out: no pointer, still listed')
+      ok(c.accounts().every((e) => !e.signedIn), 'nobody is signed in here')
+
+      // A launch whose token the backend refuses: listed as signed out.
+      reset()
+      answer = (t) => (t === 'TA' ? { status: 401, body: { authenticated: false } } : real(t))
+      c = new BackendOAuthClient()
+      r = await c.initialize()
+      ok(!r.authenticated && entry('did:plc:a')?.signedOut && !has('did:plc:a'), 'a refused session at launch stays listed, signed out')
+      ok(c.accounts().find((e) => e.did === 'did:plc:a')?.active === false, 'and is not the account you’re in (the client keeps its DID, not its session)')
+      ok(c.forgetAccount('did:plc:a') === true && !entry('did:plc:a'), 'so Welcome back can forget it')
     } finally {
       for (const [k, d] of Object.entries(saved)) {
         if (d) Object.defineProperty(globalThis, k, d)

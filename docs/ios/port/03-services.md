@@ -69,7 +69,8 @@ Instance state: `backendUrl` (`VITE_BACKEND_URL` with trailing `/` stripped),
 `sessionToken`, `userDid`, `session` (`{ did, sub, handle, displayName, avatar }`),
 `agent`, `authError`, `capabilities` (`{ spaces: false }` default), `offline`,
 `needsSignIn`, `signInReason` (`'expired' | 'reauth' | null`), `_listeners`
-(Set), `_revalidating` (single-flight promise).
+(Set), `_accountListeners` (Set), `_revalidating` and `_checkingAccounts`
+(single-flight promises).
 
 | Member | Signature | Purpose |
 |---|---|---|
@@ -82,14 +83,24 @@ Instance state: `backendUrl` (`VITE_BACKEND_URL` with trailing `/` stripped),
 | `_readProfile` / `_writeProfile` / `_clearProfile` | `(did)` | the per-DID profile cache |
 | `_enterOffline` | `() => { authenticated: true, session, offline: true }` | sign in on the saved token without the backend's word |
 | `_applySession` | `(data) => void` | apply a confirmed `/oauth/session` answer |
-| `_checkSession` | `() => Promise<{ res, data }>` | `GET /oauth/session` with the 8 s abort timeout; throws on network error/abort |
+| `_checkSession` | `(token = sessionToken) => Promise<{ res, data }>` | `GET /oauth/session` for this session or another saved token, with the 8 s abort timeout; throws on network error/abort |
 | `_tokenFor` / `_setToken` / `_clearToken` | `(did[, token])` | token storage with the active pointer |
+| `_dropToken` / `_setActive` | `(did)` | another account's token only (the pointer stays) / move the pointer (null removes it) |
+| `_tokenDids` | `(list?) => Set<did>` | the DIDs this device holds a token for: the listed accounts' and any found by key |
+| `accounts` | `() => [{ did, handle, displayName, avatar, lastUsed, signedOut?, signedIn, active }]` | the accounts this device has signed in with (§2.2a) |
+| `onAccountsChange` | `(fn) => unsubscribe` | the list changing |
+| `switchTo` | `(did) => Promise<{ ok, offline?, reason? }>` | ask about that account's token, then move the pointer (the caller reloads) |
+| `checkAccounts` | `() => Promise<accounts>` | ask about every other saved token; a refused one is signed out |
+| `signOutAccount` | `(did) => Promise<void>` | end another account's session here (never the active one) |
+| `forgetAccount` | `(did) => bool` | take a signed-out account off the list |
+| `updateProfiles` | `(profiles) => void` | fresher public faces for listed accounts |
+| `nextAccount` | `() => entry \| null` | who signing out would carry on as |
 | `_startSignIn` | `() => nonce` | a fresh nonce added (`addPendingSignIn`) to the first store that takes the write; the nonce is returned even when none does |
 | `_claimSignIn` | `(nonce) => bool` | `claimPendingSignIn` against every store, each store's list rewritten; true when any held it |
 | `initialize` | `() => Promise<{ authenticated, session, offline? }>` | consume a callback redirect this browser started (its `?signin=` nonce) or restore the saved token, then validate |
 | `revalidate` | `() => Promise<status>` | ask the backend about the saved session again; never signs out |
 | `signIn` | `(handle, { redirectPath }?) => void` | note a nonce, then navigate to `${backend}/oauth/login?handle&redirect_uri` with the nonce on the return address |
-| `signOut` | `() => Promise<void>` | best-effort `POST /oauth/logout`, then clear all local auth state and emit |
+| `signOut` | `() => Promise<{ next }>` | best-effort `POST /oauth/logout`, then clear local auth state, move the pointer to the next account signed in here, list this one signed out, and emit |
 | `proxyCall` | `(httpMethod, xrpcMethod, params = {}, body = null, { atprotoProxy }?) => Promise<data>` | one XRPC call through `/oauth/proxy` |
 | `readSpace` | `(space, collections, { dids }?) => Promise<{ records, members, partial, failures }>` | `POST /spaces/read` |
 | `_buildAgent` | `() => agent` | an object shaped like `@atproto/api`'s Agent (below) |
@@ -497,9 +508,9 @@ server (fixed, not sliding; §2.4.12).
 6. `_checkSession()` throws (network/timeout 8 s) → `_enterOffline()`.
 7. `isTransientStatus(res.status)` → `_enterOffline()`.
 8. `!res.ok || !data.authenticated` → the session is over: `_clearToken(userDid)`,
+   `_clearProfile(userDid)`, the account listed signed out (§2.2a),
    `sessionToken = null`, `session = null`, return `{ authenticated: false, session: null }`.
-   (`userDid` is NOT cleared; the profile cache is NOT cleared; queued outbox
-   ops stay keyed by DID.)
+   (`userDid` is NOT cleared; queued outbox ops stay keyed by DID.)
 9. Else `_applySession(data)`; then `authError = null` (a stale `?error=` is
    dropped when signed in anyway); return `{ authenticated: true, session, offline: false }`.
 
@@ -539,11 +550,63 @@ backend keeps that query and adds `session` and `did` (§2.4.2). Throws
 written). iOS: §2.5 (no nonce, no query on the native redirect).
 
 **`signOut()`**: if a token, `POST /oauth/logout` with Bearer (errors
-swallowed); then `_clearToken(did)`, `_clearProfile(did)`, null token/did/
+swallowed); `next = nextAccount()`; then `_clearToken(did)`,
+`_clearProfile(did)`, `_setActive(next?.did)`, null token/did/
 session/agent, `capabilities = { spaces: false }`, `offline = false`,
-`needsSignIn = false`, `signInReason = null`, `_emit()`. The full sign-out
-sequence (store resets, the running clock guard, reminder removal) is the
-store/screens spec's `AuthSession.logout()`; it calls this.
+`needsSignIn = false`, `signInReason = null`, the account listed signed out
+(added from the session first when it isn't listed), `_emit()`; resolves
+`{ next: next?.did || null }`. The full sign-out sequence (store resets, the
+running clock guard, reminder removal; the browser's push subscription kept
+when `next`, since it may be that account's reminders) is the store/screens
+spec's `AuthSession.logout()`; it calls this.
+
+### 2.2a Several accounts on one device (P9.1)
+
+The web keeps a token per DID with one active pointer, and lists the accounts
+this device has signed in with (`src/utils/accounts.js`, localStorage
+`tracker-accounts`): `{ did, handle, displayName, avatar, lastUsed,
+signedOut? }`, public fields only, newest first, one per DID, twelve kept
+(past that the oldest signed-out one goes). `_applySession` and
+`_enterOffline` remember the account (`rememberAccount`: added or refreshed,
+`lastUsed` now, no longer signed out); a session that ends (initialize's
+step 8, a refused switch or check, `signOut`, `signOutAccount`) keeps it
+listed with `signedOut: true`, so signing back in is one press, until
+`forgetAccount`. `accounts()` adds `signedIn` (a token is held and it isn't
+marked signed out) and `active` (`did === userDid`), and lists a token found
+with no entry from its cached profile.
+
+**`switchTo(did)`**: the active account → `{ ok: true, same: true }`; no
+token → listed signed out, `{ ok: false, reason: 'signed-out' }`; known
+offline, a network error, a timeout or a transient status → `_setActive(did)`,
+`{ ok: true, offline: true }` (the app launches offline on that account's
+snapshot); refused or `!authenticated` → `_dropToken`, `_clearProfile`,
+listed signed out, `{ ok: false, reason: 'signed-out' }`; a user DID that
+isn't `did` → `signed-out`; else `rememberAccount`, then
+`oauthSessionMissing` → `{ ok: false, reason: 'reauth' }` (the pointer stays:
+sign in at its host), else `_setActive(did)`, `{ ok: true }`. The caller
+(`useAuth.switchAccount`) first sends what the active account queued (at
+most 4 s) and, when some is left, asks before leaving it; the ops stay keyed
+to that DID. Then it reloads: every per-account cache is keyed by DID.
+
+**`checkAccounts()`**: single-flight; `_checkSession(token)` for every token
+but the active one; a transient answer or no answer leaves it; a good one
+refreshes its fields keeping `lastUsed`; a refused one is dropped and listed
+signed out. **`signOutAccount(did)`** (never the active one): `POST
+/oauth/logout` with that account's token, then `_dropToken`, `_clearProfile`,
+listed signed out; the caller also drops its snapshot, check-in device keys
+and spaces cache, and refuses the first time when its snapshot holds a clock
+running only on this device. **`forgetAccount(did)`** refuses the active
+account and one whose token is still held.
+
+The sign-in looks the account up before it leaves (the web's
+`services/identityService.js`): the public `getProfile`, then the DID
+document's PDS, then its `/.well-known/oauth-protected-resource`'s first
+authorization server, named on the button ("Continue at bsky.social"; a
+`*.bsky.network` PDS reads bsky.social), and signs in by the DID.
+
+iOS: the same model fits the Keychain (a token per DID) and a plain list in
+the app's defaults (public fields only); the switch is an in-process store
+swap rather than a reload. 11 §11.1 has the screens.
 
 **`hadSession`** (`useAuth.js`): `localStorage['tracker-had-session'] === '1'`,
 written `'1'` after an authenticated initialize and removed otherwise; a

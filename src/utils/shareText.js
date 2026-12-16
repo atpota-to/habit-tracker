@@ -128,7 +128,7 @@ export function accountabilityPost({ name, substrate, event = 'log', figure = {}
   const nameOnly = share?.includeStreak === false
   const title = String(name || '').trim() || 'My tracker'
   const { valueText = '', period = '', total = false, streak = 0 } = figure || {}
-  const og = { kind: event, title, handle: handle || undefined, subtitle: 'Public accountability on the AT Protocol' }
+  const og = { kind: event, title, handle: handle || undefined, subtitle: 'Public accountability in the Atmosphere' }
   if (!nameOnly) {
     if (event === 'streak' && streak) {
       og.value = String(streak)
@@ -168,13 +168,13 @@ export function challengeCardEmbed({ link, challengeName, description }) {
   return externalEmbed({
     uri: link,
     title: `${challengeName || 'League'} · ${APP_NAME}`,
-    description: description || `Join this league and track together on the AT Protocol.`,
+    description: description || `Join this league and track together in the Atmosphere.`,
   })
 }
 
 // Default editable body for a plain "join the app" referral invite.
 export function referralInviteText() {
-  return `I’m tracking my habits and goals on ${APP_NAME}, an open app on the AT Protocol where your data stays yours.`
+  return `I’m tracking my habits and goals on ${APP_NAME}, an open app in the Atmosphere where your data stays yours.`
 }
 
 export function inviteCardEmbed({ link, handle }) {
@@ -272,7 +272,7 @@ function challengeInviteEmbed({ link, challengeName, description }) {
   return externalEmbed({
     uri: link,
     title: `${challengeName || 'Challenge'} · ${APP_NAME}`,
-    description: description || 'Join this challenge and track together on the AT Protocol.',
+    description: description || 'Join this challenge and track together in the Atmosphere.',
   })
 }
 
