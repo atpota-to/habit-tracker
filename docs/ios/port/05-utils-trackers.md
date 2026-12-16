@@ -5254,14 +5254,28 @@ The JS returns keys with `undefined` values (`{ rangeDays: undefined }`);
 - `projectSeries(substrate, rawEntries, tracker, cfg = NO_CONFIG)`:
 
 ```
-time    → { entries: dailyDurationTotals(raw), scale: 0, unit: '' }
-list    → { entries: dailyItemCounts(raw), scale: 0, unit: 'entries' }
+measureOpts(tracker, opts) = isMeasured(tracker, opts) ? opts : null                      // 07 figures
+time    → { entries: dailyDurationTotals(raw), scale: 0, unit: '', measure: null }
+list    → { entries: dailyItemCounts(raw), scale: 0, unit: 'entries', measure: null }
 dataset → basis = cfg.basis || 'count'
-          field && fieldKey → f = field; { entries: fieldSeries(raw, fieldKey, f?.scale || 0), scale: 0, unit: f?.unit || '' }
-          rollup && fieldKey → r; scales map; { entries: r ? rollupSeries(raw, r, scales) : [], scale: 0, unit: r?.unit || '' }
-          else { entries: dailyItemCounts(raw), scale: 0, unit: 'rows' }
-else    → { entries: raw, scale: v.scale || 0, unit: v.unit || '' }
+          field && fieldKey → f = field; measure = measureOpts(tracker, { field: fieldKey })
+              { entries: fieldSeries(raw, fieldKey, f?.scale || 0), scale: 0, unit: measure ? figureUnit(tracker, measure) : f?.unit || '', measure }
+          rollup && fieldKey → r; scales map; measure = measureOpts(tracker, { field: { rollup: fieldKey } })
+              { entries: r ? rollupSeries(raw, r, scales) : [], scale: 0, unit: measure ? figureUnit(tracker, measure) : r?.unit || '', measure }
+          else { entries: dailyItemCounts(raw), scale: 0, unit: 'rows', measure: null }
+else    → measure = measureOpts(tracker, {})
+          { entries: raw, scale: v.scale || 0, unit: measure ? figureUnit(tracker) : v.unit || '', measure }
 ```
+
+`measure` (new at `ddecb23`) names what 07 figures print the series'
+record numbers with: `{}` for a measured amount, `{ field: key }` for a
+measured column, `{ field: { rollup: key } }` for a measured total, null
+for free text, a count, a time series, a counter or a rating. The series
+itself is untouched (record numbers: metres at the tracker's scale for a
+number tracker, a column's REAL record values); only `unit` becomes the
+viewer's unit word (`'km'` or `'mi'`, a mass total `'lb'` on imperial).
+In Swift `measure` is 07's figure options (`FigureOpts` with its
+`FieldRef`) or nil.
 
 - `computeStat(stat, entries, scale, unit, tracker, fmt = formatNum, streakEntries = entries, now = new Date())`:
 
@@ -5306,7 +5320,8 @@ streakEntries = isTime ? dailyItemCounts(raw) : points
 isCount = list || (dataset && (cfg.basis || 'count') === 'count'); emptyDay = isCount || isTime ? 0 : emptyDayValue(tracker)
 status = deriveGoalStatus(tracker, raw, { now }); goalLine = goalLineOf(status)
 statKind = stat ? cfg.stat || 'total' : goal streak ? 'streak' : 'total'
-headline = computeStat(statKind, points, scale, projected.unit, tracker, fmt, streakEntries, now)
+statFmt = projected.measure ? x => measuredFigure(tracker, x, { ...projected.measure, bare: true }) : fmt     // 07
+headline = computeStat(statKind, points, scale, projected.unit, tracker, statFmt, streakEntries, now)
 share = { valueText: `${headline.value}${headline.unit ? ` ${headline.unit}` : ''}`.trim(), sublabel: headline.sublabel || '' }
 body:
   distribution → time ? { kind: 'distribution', data: durationByCategory(raw, { now }), valueKey: 'seconds', format: formatDurationPadded }
@@ -5319,11 +5334,14 @@ body:
   not stat → pts = series(points, { rangeDays: cfg.rangeDays || 0, scale, fill: true, empty: emptyDay, now })
         hasReading(pts) ? { kind: 'days', points: pts, area: type === 'area', goal: cfg.showGoal ? goalLine : null } : { kind: 'empty', text: 'Nothing logged yet.' }
   stat → null
-→ { missing: false, heading, kindWord, scope, isTime, fmt, headline, share, body }
+→ { missing: false, heading, kindWord, scope, isTime, fmt: statFmt, headline, share, body }
 ```
 
 `fmt` and `format` are functions: Swift uses a `FigureFormat` enum
-(`.number` / `.duration`). Vectors in section 5.10.
+(`.number` / `.duration`, and since `ddecb23` `.measured(FigureOpts)`,
+printing bare through 07 `measuredFigure`; the model's returned `fmt` is
+that one for a measured series). The headline's `unit` is the viewer's
+(`'kg'`), so `share.valueText` reads `'71.5 kg'`. Vectors in section 5.10.
 
 ### 2.15 `dashboard.js`
 
@@ -5467,6 +5485,12 @@ RANGE_WORD(n) = 0 → 'all time'; 365 → 'the last year'; 180 → 'the last 6 m
 EACH = { day: 'Each day', week: 'Each week', month: 'Each month', year: 'Each year' }
 KIND_WORD = { line: 'Line, each day', area: 'Line, each day', heatmap: 'Calendar', stat: 'Figure', distribution: 'Split', bar: 'Bars' }
 NOTE = { total: 'total', average: 'average', current: 'latest', best: 'best day', days: 'days logged' }
+widgetReadsPrivate(widget, tracker) (new, P8.3):
+  !widget || !tracker → false
+  type = widget.value?.type || 'line'; cfg = widget.value?.config || {}; basis = cfg.basis || 'count'
+  basis === 'field' && cfg.fieldKey && fieldVisibility(tracker, cfg.fieldKey) === 'private' → true                 // 08
+  basis === 'rollup' && cfg.fieldKey && rollupVisibility(tracker, cfg.fieldKey).visibility === 'private' → true   // 08: its most private input
+  → leadStat(tracker, type, cfg) === 'rate' && goalReadsPrivate(tracker)                                           // 08
 leadStat(tracker, type, cfg = {}): stat → cfg.stat || 'total'
   dataset && basis !== count → 'total'; goal streak → 'streak'; number rating → 'average'
   number value → reach+sum ? 'total' : 'current'; else 'total'
@@ -5486,15 +5510,20 @@ heatmapColumns(cells = []): top = maxValue(cells not future) (04); cols = []
 m = widgetModel(...); type = widget.value.type || 'line'; cfg = widget.value.config || {}
 m.missing → { missing: true, heading, meta: '', kindWord: KIND_WORD[type] || '', value: '', unit: '',
               note: 'Its tracker was deleted. Edit the chart to pick another, or remove it.', chart: null, alt: '', wide: false, deskWide: false }
-isTime; fmt = isTime ? fmtDur : formatNum; unitOf(u) = isTime ? '' : u || ''
-projected = projectSeries(...); range = stat|distribution ? 0 : Number(cfg.rangeDays) || 0
+isTime; perSecond = movingSeconds(tracker, cfg); asDuration = perSecond != null ? v => fmtDur(Math.round(v * perSecond)) : null
+unitOf(u) = isTime || asDuration ? '' : u || ''
+projected = projectSeries(...); measure = projected.measure; range = stat|distribution ? 0 : Number(cfg.rangeDays) || 0
+fmt = measure ? v => measuredFigure(tracker, v, { ...measure, bare: true }) : isTime ? fmtDur : asDuration || formatNum
 pts = withinRange(projected.entries, range, now); streakEntries = isTime ? dailyItemCounts(raw) : projected.entries
 stat = leadStat(tracker, type, cfg)
-statFmt = stat === 'average' && !isTime ? v => formatNum(Math.round(v * 10) / 10) : fmt
+statFmt = stat === 'average' && !isTime && !measure && !asDuration ? v => formatNum(Math.round(v * 10) / 10) : fmt
+movingSeconds(tracker, cfg) = dataset && (cfg.basis || 'count') === 'field' && cfg.fieldKey
+                              && isMovingField(tracker, field) ? movingUnitSeconds(field) : null         // 09: a workout's moving column
 head = stat === 'rate' ? rateFigure(tracker, raw, now) : computeStat(stat, pts, projected.scale, unitOf(projected.unit), tracker, statFmt, streakEntries, now)
 scope = RANGE_WORD(range)
 note = streak|rate ? head.sublabel : current ? 'latest' : `${NOTE[stat] || 'total'}, ${scope}`
-b = m.body; unit = rate ? head.unit : unitOf(head.unit); withUnit(v) = `${fmt(v)}${unit ? ` ${unit}` : ''}`
+b = m.body; unit = rate ? head.unit : unitOf(head.unit)
+withUnit = measure ? v => measuredFigure(tracker, v, measure) : v => `${fmt(v)}${unit ? ` ${unit}` : ''}`
 stat type → meta = ''
 days → values = points' value (null stays null); real = non-null
        lo/hi = min/max of real (else 0/1); number rating → lo/hi = rating min/max (finite else 1/5); else stat === 'total' → lo = min(0, lo)
@@ -5505,7 +5534,8 @@ days → values = points' value (null stays null); real = non-null
 bars → { rows } = capBars(b.bars, 12); values = rows.map(x => x.empty || !(x.value > 0) ? null : x.value)
        top = max(b.goal || 0, ...values (null as 0), 1e-9)
        chart = { kind: 'bars', values, max: top, goalTop: b.goal != null ? barGoalTop(b.goal, top) : null, labels: rows.map(x => x.label) }
-       alt = `${EACH[b.period] || 'Each week'}, ${AGGREGATIONS label lower-cased || 'total'}: ${rows.map((x, i) => `${x.label} ${values[i] == null ? 'nothing' : withUnit(values[i])}`).join(', ')}${goal ? `. Goal ${withUnit(goal)}` : ''}`
+       barWords = (measure || asDuration) && cfg.aggregation === 'count' ? formatNum : withUnit     // a count of days is never a distance or a time
+       alt = `${EACH[b.period] || 'Each week'}, ${AGGREGATIONS label lower-cased || 'total'}: ${rows.map((x, i) => `${x.label} ${values[i] == null ? 'nothing' : barWords(values[i])}`).join(', ')}${goal ? `. Goal ${withUnit(goal)}` : ''}`
        meta = EACH[b.period] || 'Each week'; wide = true
 heatmap → { cols, top } = heatmapColumns(b.cells); chart = { kind: 'heatmap', cols, weeks: cols.length }
        past = non-future cells; logged = past with value > 0
@@ -5539,6 +5569,18 @@ does a counter logged 1 on three days; two notes on one day keep
 `''`, note `'total, all time'`; Strength rollup bars `sets * reps` = 25 ×2 →
 `'50'`; empty list → chart null, note `'Nothing logged yet.'`; deleted
 tracker → missing.
+
+A measured chart prints in the viewer's unit (`'300.00'` `'km'`, alt
+`'… Goal 20.00 km'`; imperial `'186.41'` `'mi'`, `'Goal 12.43 mi'`) while
+its `values`, `min`, `max`, `goalTop` stay record numbers, so the drawing
+is the same on both systems. A workout's moving-time column charts as a
+duration, never seconds: value `'3h 59m'`, unit `''`, a line's alt `'…
+from 52m to 45m'`; a minutes column converts by its unit
+(`movingUnitSeconds`, 60), a plain form's seconds column stays `'14,355'`
+`'s'`. A count of days over either stays a bare number (`'Oct 5 1, Oct
+12 3'`). The board's tile hides or locks a chart
+`widgetReadsPrivate` says reads a private value (12's board, P8.3).
+Vectors in section 5.10.
 
 ### 2.16 `kept.js`
 

@@ -989,10 +989,10 @@ Porting notes:
   `cal.dayKey(_:)` (00 §3.10) of the instant (a whole second at
   midnight, so the `Date` it goes through is exact there). A `Date` caller
   (20's `HKWorkout.startDate`) converts once with
-  `(date.timeIntervalSince1970 * 1000).rounded(.towardZero)` when the
-  value is whole milliseconds (HealthKit's are); the round trip is exact
-  for 2004 to 2039 (section 5.1.11) but not for every millisecond outside
-  it.
+  `(date.timeIntervalSince1970 * 1000).rounded(.towardZero)` (the web's
+  `Math.trunc`); a whole millisecond came back exactly for every value
+  tried from 2015 to 2036, not for every one from 1970 to 2100 (section
+  5.1.11).
 - **`sameWorkout`** takes the four values the JS reads, not a struct.
 
 ### 3.3 `GpxReader`, `FitDecoder` and the parse types
@@ -1845,7 +1845,8 @@ already exist in 00's terms).
   `JSDate.parseMs(_:cal:) -> Double?` and `ISOTime.string(ms:)` beside the
   `Date` forms (or makes the `Date` forms go through them), because
   `Date(timeIntervalSince1970: ms / 1000)` and back does not return every
-  millisecond outside 2004 to 2039 (5.1.11), and an import's rkey must
+  millisecond (exact for every value tried from 2015 to 2036, about 4 %
+  wrong across 1970 to 2100: 5.1.11), and an import's rkey must
   match the web's.
 - **C-new-09-6 `jsNumber`'s string grammar.** 01's `jsNumber(.string(s))`
   is JS `StringNumericLiteral` after `JSText.trim`: decimal (sign,
@@ -1859,7 +1860,8 @@ already exist in 00's terms).
 rounded for doubles (47,347 of 108,986 17-digit values off in the last
 bit; `JSONDecoder` exact), so fixtures and anything comparing numbers
 decode with `JSONDecoder`. Epoch milliseconds through `Date` and back are
-not exact for every value outside 2004 to 2039 (C-new-09-5).
+not exact for every value (about 4 % wrong across 1970 to 2100, none
+found from 2015 to 2036; C-new-09-5).
 
 **Owner questions:**
 
