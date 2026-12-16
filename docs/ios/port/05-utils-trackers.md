@@ -7997,7 +7997,8 @@ entriesByTracker }` (`ctx`), passed wherever the JS passes `ctx` (linked
 milestones read it). Since `ddecb23` the JS `ctx` also carries `partsState`
 (08 `fieldPrivacy.privatePartsHold`'s input: whether this session has read
 the personal space's parts), read by `heroModel`, `monthModel`,
-`historyItems`, `mainAction`, `figureSpec`, `workoutWeek` and their callers
+`mainAction`, `figureSpec`, `workoutWeek`, `workoutBestRows` (and, through
+04 `project.resolveMilestones`, a linked step's figure) and their callers
 on Home and the board, so `TrackerContext` gains `partsState: PartsState?`
 (08's `{ read, reachable }`, 02's `getPartsState()`; nil reads as the JS
 `undefined`, which 08 `privatePartsHold` treats as not read yet, so a
@@ -9596,7 +9597,7 @@ label: 'A metric', basis, aggregation, period, ...extra }`; `fs(a, p)` =
 | `unavailable` answering false; a tile with no options | the same tiles; no `unavailable` key |
 | `wait` and `unavailable` both true | every tile `pending`, none `unavailable` (wait wins) |
 | `metricLines(run3, E, { wait: week })` | the lines less `week`; `wait` false → the same lines; `wait` true → `null` |
-| `metricLines(run3, E)` `label: text (target)` | `This month: 47.6 km | Longest day: 10.0 km (at least 10 km)`; `more ''` |
+| `metricLines(run3, E)` `label: text (target)` | `This month: 47.6 km \| Longest day: 10.0 km (at least 10 km)`; `more ''` |
 | archived run3; Run with only `weekM` | `null`; `null` |
 | nine `value sum month` metrics: lines, `more` | 3 lines, `and 5 more` (`metricsOf` reads 8); with `max: 8`, 8 lines |
 | `value sum day` labelled `Distance` | `lines[0].text` `nothing today` |
@@ -9610,11 +9611,11 @@ or `-`; line `label: text · target`):
 
 | Tracker | Tiles (`said`, metric unless said) |
 |---|---|
-| Run | `This month: 47.6|km||47.6 km||-`, `Longest day: 10.0|km|All time · at least 10 km|10.0 km|All time · at least 10 km|1` |
-| Strength | `This week’s volume: 6,625|kg||6,625 kg||-`, `Heaviest: 107.5|kg|All time|107.5 kg|All time|-` |
-| Reading | `Fiction this week: 2h 37m|||2h 37m||-` |
-| Ride | `This week’s distance: 57.50|km|At least 60 km|57.50 km|At least 60 km|0.958`, `Longest ride: 44.30|km|All time|44.30 km|All time|-`, `Speed: 22.5|km/h|All time · at least 25 km/h|22.5 km/h|All time · at least 25 km/h|0.901`, `Pace: 2:35|/km|This month · at most 2:30 /km|2:35 /km|This month · at most 2:30 /km|-` |
-| Ride, imperial | `This week’s distance: 35.73|mi|At least 37.28 mi|35.73 mi|At least 37.28 mi|0.958`, `Longest ride: 27.53|mi|All time|27.53 mi|All time|-`, `Speed: 14.0|mph|All time · at least 15.5 mph|14.0 mph|All time · at least 15.5 mph|0.901`, `Pace: 4:10|/mi|This month · at most 4:01 /mi|4:10 /mi|This month · at most 4:01 /mi|-` |
+| Run | `This month: 47.6\|km\|\|47.6 km\|\|-`, `Longest day: 10.0\|km\|All time · at least 10 km\|10.0 km\|All time · at least 10 km\|1` |
+| Strength | `This week’s volume: 6,625\|kg\|\|6,625 kg\|\|-`, `Heaviest: 107.5\|kg\|All time\|107.5 kg\|All time\|-` |
+| Reading | `Fiction this week: 2h 37m\|\|\|2h 37m\|\|-` |
+| Ride | `This week’s distance: 57.50\|km\|At least 60 km\|57.50 km\|At least 60 km\|0.958`, `Longest ride: 44.30\|km\|All time\|44.30 km\|All time\|-`, `Speed: 22.5\|km/h\|All time · at least 25 km/h\|22.5 km/h\|All time · at least 25 km/h\|0.901`, `Pace: 2:35\|/km\|This month · at most 2:30 /km\|2:35 /km\|This month · at most 2:30 /km\|-` |
+| Ride, imperial | `This week’s distance: 35.73\|mi\|At least 37.28 mi\|35.73 mi\|At least 37.28 mi\|0.958`, `Longest ride: 27.53\|mi\|All time\|27.53 mi\|All time\|-`, `Speed: 14.0\|mph\|All time · at least 15.5 mph\|14.0 mph\|All time · at least 15.5 mph\|0.901`, `Pace: 4:10\|/mi\|This month · at most 4:01 /mi\|4:10 /mi\|This month · at most 4:01 /mi\|-` |
 
 Lines: Run `This month: 47.6 km | Longest day: 10.0 km · at least 10 km`
 (`more ''`); Strength 2, Reading 1; Ride `This week’s distance: 57.50 km ·
@@ -9724,7 +9725,7 @@ with `startedAt` and `createdAt` `'<date>T07:00:00.000Z'`; metric):
 | `historyItems(run, rows)` which carry `route` (newest first) | `-R-R`; every other key as without routes; a line with no route has no `route` key |
 | `[1].route` | `{ polyline: pub.polyline, label: 'Route of the run yesterday, 10 km', private: false }` |
 | `[3].route.label`; a backfilled row of Oct 9 | `Route of the run on Tuesday, 10.2 km`; `Route of the run on 9 Oct, 10.2 km` |
-| the flags | `|Imported||Imported` (an `auto` row on a workout, or a backfill) |
+| the flags | `\|Imported\|\|Imported` (an `auto` row on a workout, or a backfill) |
 | `historyItems(off, rows)` routes | `-R-R` (routes turned off later: written routes still draw) |
 | Strength's `auto` row flag; with a `route` | `Automatic`; no `route` (a plain form never gains one) |
 | Water's `auto` day / `backfill` day | `Automatic` / `Imported` |
@@ -10336,7 +10337,7 @@ Tiles (`tileModel(T, E, { now, ctx })`):
 | Water | `ring`, `chart 5/8`, `action.kind 'step'` |
 | Stretch | `boxes`, `5 days running`, days `missed,done,done,done,done,done,pending` |
 | Mood | `line`, `meta 'Average 3.3 · not rated today'`, `metaShort 'Average 3.3'` |
-| Strength | `session`, rows `Squat 5×5 · 80 kg | Bench 5×5 · 55 kg`, `meta '2 of 3 this week'` |
+| Strength | `session`, rows `Squat 5×5 · 80 kg \| Bench 5×5 · 55 kg`, `meta '2 of 3 this week'` |
 | Garden log | `quote`, `chart.when 'Thursday'` |
 | Weight | `trend`, `meta '−0.6 kg this month'` |
 | Reading | `split`, `value '4h 31m'` |
@@ -10388,7 +10389,7 @@ Tiles (`tileModel(T, E, { now, ctx })`):
   `emptyDayValue` counter 0, toggle 0, value null, time null;
   `splitWord('time')` `Categories`, `splitWord('list')` `Choices`.
 
-`dashboard.js` (`check-journalboard.mjs`, 233 checks; `list` = boards
+`dashboard.js` (`check-journalboard.mjs`, 334 checks at `ddecb23`, 234 at `71efad6`, which this section once gave as 233; `list` = boards
 `b1` (oldest), `b2` "Garden", `b3` archived "Old"):
 
 - `liveBoards(list)` rkeys `b1, b2`; `boardOptions` first
@@ -10465,6 +10466,53 @@ Tiles (`tileModel(T, E, { now, ctx })`):
   each of the 5 days up to NOW, stat `streak`): at NOW `'5'`; a week later
   (`+7` days, 12:00) `'0'`; two days back (21:00) `'3'`; a 7-day line a
   week later reads `Nothing logged yet.`
+
+Measured and moving charts (since `ddecb23`, `check-journalboard.mjs`;
+`runM`, `weightM` as in 5.9; `strengthM` = `Lifts`, columns `sets`,
+`reps` (scale 0) and `weight` (07 `measureFields('mass', …)`), rollup
+`volume` = `sets * reps * weight` with `dimension 'mass'`; `MEASURED_AT =
+new Date(2026, 9, 20, 21)`; `numEntries(vals, scale, at)` one entry a day
+ending at `at`, `null` skipped; `asViewer(system)` with the board owner's
+DID):
+
+| Call | Result |
+|---|---|
+| `projectSeries('number', [], runM).measure`; free-text Run; a counter or a rating | `{}`; `null`; `null` |
+| `projectSeries('dataset', [], strengthM, { basis: 'field', fieldKey: 'weight' }).measure`; `rollup volume`; `field sets`; no config (rows); the free-text Strength's `rollup volume` | `{ field: 'weight' }`; `{ field: { rollup: 'volume' } }`; `null`; `null`; `null` |
+| time and list series | `measure null` |
+| `projectSeries('number', [], runM).unit` metric / imperial; `strengthM` `rollup volume` imperial | `km` / `mi`; `lb` |
+| `projectSeries('number', numEntries([5000], 3), runM)` | `scale 3`, `entries[0].value.value 5000000` (record numbers untouched) |
+| Run, 10 km every other day for 60 days: `widgetTile` bars 90 days week sum showGoal, metric `value`, `unit`, `note`; alt | `300.00`, `km`, `total, the last 90 days`; includes `Goal 20.00 km` and ` 10.00 km` |
+| …imperial | `186.41`, `mi`; alt includes `Goal 12.43 mi` and ` 6.21 mi`; `chart` identical to the metric one |
+| Weight 72000, 71800, (none), 71500 (scale 1), line 30 days: metric `value`, `unit`, `note`; alt; `chart.min`, `chart.max` | `71.5`, `kg`, `latest`; `Line of each day over the last 30 days: from 72.0 kg to 71.5 kg`; `71500`, `72000` (grams) |
+| …imperial | `157.6`, `lb`; `Line of each day over the last 30 days: from 158.7 lb to 157.6 lb` |
+| Weight `stat average` (metric) | `71.8`, `kg` |
+| Lifts, two rows of 5 × 5 × 100 kg (`weight 1000000`): bars `rollup volume` week sum; `stat best field weight` | metric `5,000.0` `kg`, alt ends `2,500.0 kg`; `100.0` `kg`; imperial `11,023.1` `lb`; `220.5` `lb` |
+| `widgetModel(stat current, weightM)` headline; `share.valueText` | `71.5` `kg`; `71.5 kg` |
+| Run bars week `aggregation 'count'` alt | starts `Each week, days logged:`, no ` km`, the counts plain |
+| the free-text Weight line on imperial | `71.5`, `kg` |
+| a workout `Running` (`distance` measured, `moving` duration `unit 's'`), rows Oct 6 4800 s, Oct 13 3130, Oct 15 3725, Oct 17 2700 (10 km each), `now = new Date(2026, 9, 18, 20, 20)`: bars `field moving` 30 days week sum | `value '3h 59m'`, `unit ''`; alt ends `Oct 5 1h 20m, Oct 12 2h 39m` (never `<n> s`) |
+| …`stat best`; `stat average` | `1h 20m`; `59m` (both `unit ''`) |
+| …bars `aggregation 'count'` alt | ends `Oct 5 1, Oct 12 3` (a count stays a count) |
+| …line 7 days alt | `Line of each day over the last 7 days: from 52m to 45m` |
+| …`moving` in `min` (another client), Oct 13 52 and Oct 15 62, `stat total` | `1h 54m` |
+| a plain form `Log` with the same columns, bars `field moving` week sum | `14,355`, `s` (a plain form's duration column keeps its seconds) |
+| the workout's `stat total field distance` (metric) | `40`, `km` |
+
+`widgetReadsPrivate(widget, tracker)` (since `ddecb23`; `ride` = a public
+form, Distance `km`, Heart rate `hr` `private`, Calories `kcal`
+`unlisted`, rollups `beats = km * hr` and `load = km * kcal`, a weekly
+streak goal; `rideHrGoal` the same with a mean reach on `hr`; `w(type,
+config)` = `{ value: { type, config } }`):
+
+| Widget | Result |
+|---|---|
+| `line field hr`; `bar rollup beats` | true; true |
+| `line field km`; `line field kcal` (off your profile is still the owner's); `bar rollup load`; `heatmap` | false each |
+| `stat rate` over `rideHrGoal` / over `ride` | true / false |
+| `stat total` over `rideHrGoal` | false (a count's figure) |
+| `null` widget; `w('line')` over `null` | false; false |
+| every chart type over each default tracker (no column visibility) | false |
 
 `check-sharing.mjs`: `chartSharePayload(runChart).message` starts with
 `${widgetTile(runChart, run, entries).heading}: ${...value}` (the tile's
@@ -11948,6 +11996,22 @@ scope go in the same table.
 | 3.1, 3.3, 3.4 | Signatures take `system: UnitSystem` or `viewer: UnitsViewer` (C-new-05-1); 05's tracker-level choice is `TrackerVisibilityWords` (C-new-05-2); new types `DraftMeasureState`, `AreaSpaceKind`, `DraftSpace`, `ColumnChoice`, `RouteOption`, `RouteChoice`, `WorkoutColumnChoice`, `AccountPartsHold`, `AreaWrite`; `RemovedParts.metrics`; `ExportData.trackerCsv` takes `viewer:`; `KindID.workout`; `Locks.entryMode`, `Locks.dimension`; `DraftConfig` and `TrackerDraft` gain their Phase 8 keys; the 01, 07 and 08 type names are used as those specs give them. | the files above |
 | 4.1, 4.2 | Import edges onto 07, 08, 09 and 01's `SPACE_COPY`; the port order holds these modules until 07, 08 and 09 land. | the imports at `ddecb23` |
 | 5.2, 5.3, 5.4, 5.6, 5.11, 5.13, 5.14, 5.16, 5.17 | New and recomputed vectors (below); bench counts 1382 (check-tracker-form), 501 (check-welcome), 62 (check-you). | the benches, and scratch scripts over the modules |
+| Front matter (part 2) | check-trackers (810 checks at `ddecb23`, 234 at `71efad6`), check-home (56; 46), check-glyphs (32; 29), check-journalboard (334; 234) and check-checkin-flow's "units: the log sheet (P8.1)" join the scope by their Phase 8 groups, named exactly. | `scripts/check-trackers.mjs`, `check-home.mjs`, `check-glyphs.mjs`, `check-journalboard.mjs`, `check-checkin-flow.mjs` |
+| 0 (part 2) | Facts 29 to 34, the heading now "The thirty-four facts": a workout's week is one reading; one fact, one place, computed (`figureSpec`, `repeatsFigure`, `metricYields`, `formBests`, `workoutBestRows`, `metricLines`); a private value not read is never a figure; a measured figure prints through 07's figures, decided on record numbers, free text untouched; routes are the owner's reading, the part's first, an import reads `Imported`; an area's private part orders the grouped list, in Area words. | `src/utils/trackerPage.js`, `trackerPageLog.js`, `boardTiles.js`, `boardGroups.js`, `homeModel.js` |
+| 1.1, 1.5, 1.6, 1.7, 1.10, 1.12, 1.13, 1.14, 1.15 | New exports: `trackerPage.js`'s `privateHistoryNote`, `workoutWeek`, `workoutRowWords`, `figureSpec`, `repeatsFigure`, `metricNothingWords`, `noWorkoutsYet`, `metricTiles`, `metricYields`, `formBests`, `workoutBestRows`, `dayWords`, `latestRoute`; `trackerPageLog.js`'s `columnPrivacyNote`; `trackerGlyph.js`'s `SPORT_GLYPH`; `boardTiles.js`'s `metricLines` and its `workoutRowWords` re-export; `dashboard.js`'s `widgetReadsPrivate`. Changed: `monthModel(…, { withoutTotal })`, `rowWords(…, tracker)`, `logLabel`'s `tracker`, `folderGroups`' `{ parts, privateRead, partsLoading }`, `projectSeries`' `measure`, `partsState` in Home's `dayWords`, `soFarToday`, `newWeekReadings` and `weekLedger`; a nameless area reads `Area`. | the files named |
+| 2.1 | `groupTracks` and `folderWords` name a nameless area `'Area'` (was `'Folder'`). | `src/utils/trackers.js` |
+| 2.5.1 to 2.5.8 | `privateHistoryNote`; `foreignCopy` drops the owner's pins (record and columns), `routes` and each column's visibility (08 `fieldPrivacy.stripForTemplate`); `heroModel`'s measured branches and a workout's head; `monthModel`'s `withoutTotal` and a workout's month; `weekStats` measured; `rowWords` with the tracker; `historyItems`' workout line, `Imported` flag and `route`, `dayWords` exported; `mainAction`'s sport noun and measured picks; `partsState` read through `ctx`. | `src/utils/trackerPage.js` |
+| 2.5.9 to 2.5.13 (new) | `workoutWeek`, `workoutRowWords` and `workoutHero`; `figureSpec`, `repeatsFigure`; `metricNothingWords`, `noWorkoutsYet`, `metricTiles`, `metricYields`, `formBests`, `workoutBestRows`; `latestRoute`; their Swift shapes. | `src/utils/trackerPage.js` |
+| 2.6 | `amountPlan`'s measured plan (display numbers with the stored integers they came from) and `numberWrite`'s `setStored`/`addedStored`; `logLabel` reads the tracker (a measured figure, a workout's noun); a workout's sheet title; `privacyFor` names a form's own column visibility, with `SPACE_COPY.notEncrypted` when a column is kept in the personal space; `columnPrivacyNote` (new). | `src/utils/trackerPageLog.js` |
+| 2.7 | A workout wears its sport's glyph after its emoji and its name (`SPORT_GLYPH`, step 2b); `draftAsTracker` and `challengeAsTracker` carry `entryMode` and `sport`. | `src/utils/trackerGlyph.js` |
+| 2.10 | Home: a workout's day (the summed distance, `'Done'` when held or none), So far today's and a row's reading through `workoutRowWords`, A new week's workout rows and a measured sum, `weekFigure` for workout rows and the reader's unit, the ledger's `partsState`, `friendsToday`'s measured and workout lines (public columns only). | `src/utils/homeModel.js` |
+| 2.12 | `folderGroups` joins the areas' private parts (08 `areas.areaMembers`), sets aside members this device can't draw and says why an area is empty; `groupsByFolder` exact; `'In no area'`; an empty area's meta `''` or its challenge count. | `src/utils/boardGroups.js` |
+| 2.13 | `tileModel`: a workout's tile (`workoutTile`, with the newest row's route) and a measured amount's words over record-number geometry; `rowFigure`'s workout and measured branches; `metricLines` (new, 2.13.3). | `src/utils/boardTiles.js` |
+| 2.14 | `projectSeries`' `measure` (figure options or `null`) and the reader's unit; `widgetModel`'s `statFmt`; the format enum named once (`ChartFormat`, 3.3). | `src/utils/charts.js` |
+| 2.15 | `widgetTile`: a workout's moving time as a duration, a measured series' words and units; `widgetReadsPrivate` (new). | `src/utils/dashboard.js` |
+| 3.1, 3.3, 3.4 (part 2) | The pages', boards' and Home's signatures take `viewer: UnitsViewer`; `TrackerContext` gains `partsState` (C-new-05-4); `AmountPick.stored`, `AmountPlan.decimals`/`existingStored`/`initialStored`; `TrackerPageLog.columnPrivacyNote` with `ColumnPrivacyNote` and `ColumnPrivacyKind`; `TrackerGlyph.sportGlyphs`; `BoardTiles.metricLines` with `MetricLines` and `MetricLine`; `ChartFormat` gains `.measured(Measure, FigureOpts)` and `.durationSeconds(perSecond:)` (C-new-05-7); `TileChart.route`; new enums `FigureWhere`, `ValueSize`, `WeekRowLabel`, `WorkoutBestKey`, `HistoryFlag`, `ColumnPrivacyKind`; `running: TimerValue?` throughout. 2.13's and 2.14's older format-enum names now point at 3.3's `ChartFormat`. | the files above |
+| 4.1, 4.2 (part 2) | The pages, boards and Home import 07, 08 and 09 (and `trackerPageLog` 01's `SPACE_COPY`); new in-scope edges `homeModel → trackerPage` and `boardGroups → folders`, no cycle; step 2's `TrackerGlyph` needs 09's sport ids, step 3's `Charts` 07's figures, steps 5 and 6 wait on 07, 08 and 09; the fixture tool exports the `measured`, `metrics` and `metrics,measured` variants. | the imports at `ddecb23` |
+| 5.5, 5.7, 5.8, 5.9, 5.10 | New vectors (below); bench counts 810 (check-trackers), 32 (check-glyphs), 56 (check-home), 334 (check-journalboard); `'In no area'` and an empty area's `meta ''` corrected; check-journalboard's old count, given as 233, is 234 at `71efad6`. | the benches, and a scratch script for `dayWords`, `metricNothingWords` and `privateHistoryNote` |
 
 **Vectors.** New tables in 5.2 (measured `buildFields` in km and mi,
 `summaryLine`, `previewReading`, `withConnection`, measured presets, the
@@ -11980,6 +12044,42 @@ calls its JS names (`workout.SPORTS`, `workout.WORKOUT_FIELDS`,
 and `FirstRunArea` (the rows of 08 `areas.firstRunAreas`) is a name this
 file assumes. The byte parity of the export JSON's pretty-print with Swift's encoder is
 the rule it was, not re-tested.
+
+**Part 2 (pages, boards and Home).** A second pass covers the rest of
+this file's scope: `trackerPage.js`, `trackerPageLog.js`,
+`trackerGlyph.js`, `homeModel.js`, `boardGroups.js`, `boardTiles.js`,
+`charts.js`, `dashboard.js` and `trackers.js`, read the same way (each
+diffed `71efad6` to `ddecb23` and read whole at `ddecb23`, the 07, 08 and
+09 functions they call read for the calls made, cited by JS name).
+
+**Vectors (part 2).** Every vector added to 5.5, 5.7, 5.8, 5.9 and 5.10
+is one the benches assert at `ddecb23`, run in the clean extract under
+Node 22.23.5 and `TZ=Europe/London` (check-trackers under its own
+F-preview-utc fixture), all passing: check-trackers 810/810, check-home
+56/56, check-glyphs 32/32, check-journalboard 334/334, and
+check-checkin-flow's units group. The three generated tables (`dayWords`,
+four more `metricNothingWords` rows, and `privateHistoryNote` with a
+blank-labelled private column) come from one throwaway script over the
+module at `ddecb23`, `now = new Date(2026, 9, 18, 20, 20)` London. Each
+Phase 8 vector names its system (`metric` or `imperial`) and its viewer.
+
+**Checked and unchanged (part 2).** The 5.5 to 5.10 vectors that were
+there before hold at `ddecb23` (the default fixture holds no measured
+tracker, no metrics, no workout and no part, and each Phase 8 branch is
+gated on those, so the benches' older groups pass unchanged), except the
+two corrected in 5.9 (`'In no area'`, an empty area's meta). `trackers.js`
+changed only in its nameless area's word. No string added here names the
+app; the only space sentence is `SPACE_COPY.notEncrypted`, which
+`privacyFor` appends when a column is kept in the personal space and 12's
+page adds beside `columnPrivacyNote`'s `.space` note.
+
+**Not verified (part 2).** 07's metric types (`MetricDef`,
+`DerivedMetric`, `MetricBasis`, `MetricAggregation`, `MetricPeriod`) and
+`LiveSession` are placeholders here until 07 names them; 09 has no Swift
+names for the workout model, so this file calls `workout.rowFigure`,
+`workout.workoutBests` and the rest by JS name. check-trackers' two
+`figureHelpers` groups and the 04 calls inside its Phase 8 groups are
+07's and 04's to specify.
 
 ### For 00 and the README
 
@@ -12014,3 +12114,60 @@ the rule it was, not re-tested.
   `FirstRun.areaWrites` waits on 08; `YouSettings`' Units row waits on 07;
   `OnboardingPresets` (with its regenerated resource) can land after 07,
   before the screens that read it.
+- **Part 2, new Swift files (00 §4):** none. Existing files gain types:
+  `Util/Trackers/TrackerPage.swift` (`WorkoutWeek`, `WorkoutDistance`,
+  `WorkoutGoal`, `WorkoutStreak`, `FigureSpec`, `FigureAggregation`,
+  `FigureWhere`, `MetricTile`, `ValueSize`, `MetricYields`, `WeekRowLabel`,
+  `WorkoutBestRow`, `WorkoutBestKey`, `RouteDrawing`, `LatestRoute`,
+  `HistoryFlag`; `HistoryItem.route`; owner 05; suite `TrackerPageTests`),
+  `Util/Trackers/TrackerPageLog.swift` (`ColumnPrivacyNote`,
+  `ColumnPrivacyKind`; `AmountPick.stored`, `AmountPlan.decimals`,
+  `existingStored`, `initialStored`; `TrackerPageLogTests`),
+  `Util/Trackers/TrackerGlyph.swift` (`sportGlyphs`; `TrackerGlyphTests`),
+  `Util/Trackers/BoardTiles.swift` (`metricLines`, `MetricLines`,
+  `MetricLine`, `TileChart.route`; `BoardTilesTests`),
+  `Util/Boards/Charts.swift` (`ProjectedSeries.measure`, `ChartFormat`'s
+  two cases; `ChartsTests`), `Util/Boards/Dashboard.swift`
+  (`widgetReadsPrivate`; `DashboardTests`). `BoardGroups` and `HomeModel`
+  gain parameters only (`BoardGroupsTests`, `HomeModelTests`). The test
+  fixture export gains the `measured`, `metrics` and `metrics,measured`
+  variants.
+- **C-new-05-4 (proposed).** `TrackerContext` (04's `{ trackers,
+  entriesByTracker }`) gains `partsState: PartsState?` (08's `{ read,
+  reachable }`, 02's `getPartsState()`), because the JS passes it inside
+  `ctx` to `heroModel`, `monthModel`, `mainAction`, `figureSpec`,
+  `workoutWeek`, `workoutBestRows`, `tileModel`, `rowReading` (and on to 04
+  `project.resolveMilestones` for a linked step) and Home's readers. nil is the JS `undefined`, which 08 `privatePartsHold` reads
+  as not read yet, so a private column's figure is held until the caller
+  passes the store's state. 04 owns `TrackerContext`; the reconcile pass
+  adds the field there.
+- **C-new-05-5 (proposed).** `TrackerPage.metricTiles` returns `[]` where
+  the JS returns its one shared frozen empty array. check-trackers asserts
+  the identity (`metricTiles(run3, …, { hide: () => true }) ===
+  metricTiles(T('Run'), …)`, "one shared empty list"); Swift arrays are
+  values, so the Swift test asserts `isEmpty` instead.
+- **C-new-05-6 (proposed).** `TrackerPage.figureSpec` returns
+  `[FigureSpec]?`, where the JS returns `null`, one spec, or, for a
+  workout's head, an array (the distance and the count, or the one the
+  head prints); one element stands for the JS lone object, so
+  `repeatsFigure` reads one shape.
+- **C-new-05-7 (proposed).** `ChartFormat` (3.3) is the one format enum
+  for tiles, widgets and models (2.13 and 2.14 had used `.duration`,
+  `.real`, `.number` and `FigureFormat`; those names now point at it), and
+  gains `.measured(Measure, FigureOpts)` (07's types) and
+  `.durationSeconds(perSecond: Double)`; `text(_:)` takes `viewer:
+  UnitsViewer` for the measured case. A `TileChart.route`'s `isPrivate` is
+  always false (the JS object has no `private` key).
+- **Build plan (README), part 2.** `TrackerPage`, `TrackerPageLog`,
+  `BoardTiles`, `BoardGroups`, `HomeModel`, `Charts` and `Dashboard` wait
+  on 07 (`figures`, `figureHelpers`, `trackerMetrics`); `TrackerPage`,
+  `TrackerPageLog`, `BoardTiles`, `HomeModel` and `Dashboard` on 08
+  (`fieldPrivacy`) and `BoardGroups` on 08's areas model; `TrackerPage`,
+  `TrackerPageLog`, `TrackerGlyph`, `BoardTiles`, `HomeModel` and
+  `Dashboard` on 09 (`workout`). Land `TrackerPage`'s Phase 8 functions
+  before `BoardTiles.metricLines` and `HomeModel` (which read
+  `figureSpec`, `repeatsFigure`, `workoutWeek` and `workoutRowWords`).
+- **Doubts for the owner or the reconcile pass.** 07's metric type names
+  and 09's workout Swift names are placeholders or JS names here (see Not
+  verified, part 2). check-journalboard's count at `71efad6` is 234, not
+  the 233 this file gave.

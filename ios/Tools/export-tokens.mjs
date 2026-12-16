@@ -105,7 +105,7 @@ function evaluate(T, p, theme, label) {
   const where = `${theme}${label ? ' ' + label : ''}`
   const ok = r >= p.min
   const line = `${ok ? 'ok  ' : 'FAIL'} ${r.toFixed(2).padStart(5)}:1 (min ${p.min}) ${where.padEnd(14)} ${name}  ${fgHex} / ${T.hex(bg)}${p.note ? '  · ' + p.note : ''}`
-  return { fg: [].concat(p.fg), bg: [].concat(p.bg), theme, label: label ?? null, min: p.min, ratio: r, fgHex, bgHex: T.hex(bg), line }
+  return { fg: [].concat(p.fg), bg: [].concat(p.bg), theme, label: label ?? null, min: p.min, note: p.note ?? null, ratio: r, fgHex, bgHex: T.hex(bg), line }
 }
 
 /** Every check in the script's order: theme, then pair, then label. */
@@ -258,7 +258,12 @@ function swiftDouble(x) {
   return String(x)
 }
 
-const swiftString = (s) => (s == null ? 'nil' : JSON.stringify(s))
+function swiftString(s) {
+  if (s == null) return 'nil'
+  const text = JSON.stringify(s)
+  if (/\\u/.test(text)) fail(`a string Swift cannot read as written: ${text}`)
+  return text
+}
 
 function rgbaLiteral(c) {
   if (c.r === 0 && c.g === 0 && c.b === 0 && c.a === 0) return '.clear'
@@ -442,7 +447,7 @@ function oracleSwift(T, checks, decorative, sunken, composites, pageColors, summ
   const list = (xs) => `[${xs.map(swiftString).join(', ')}]`
   const check = (c) =>
     `        Check(fg: ${list(c.fg)}, bg: ${list(c.bg)}, theme: ${swiftString(c.theme)}, label: ${swiftString(c.label)}, ` +
-    `min: ${swiftDouble(c.min)}, ratio: ${swiftDouble(c.ratio)}, fgHex: ${swiftString(c.fgHex)}, bgHex: ${swiftString(c.bgHex)}),`
+    `min: ${swiftDouble(c.min)}, note: ${swiftString(c.note)}, ratio: ${swiftDouble(c.ratio)}, fgHex: ${swiftString(c.fgHex)}, bgHex: ${swiftString(c.bgHex)}),`
   const lines = [
     GENERATED(`${CHECK} (its pairs and maths on ${TOKENS_CSS}), ${THEME_JS} and the composites of 10 §3.4`),
     '// What ContrastTests checks the Swift port against (docs/ios/port/10-design-system.md',
@@ -457,6 +462,7 @@ function oracleSwift(T, checks, decorative, sunken, composites, pageColors, summ
     '        let theme: String',
     '        let label: String?',
     '        let min: Double',
+    '        let note: String?',
     '        let ratio: Double',
     '        let fgHex: String',
     '        let bgHex: String',
@@ -527,7 +533,7 @@ const css = readFileSync(join(ROOT, TOKENS_CSS), 'utf8')
 const checks = expand(T, T.pairs)
 const decorative = decorativeRows(T)
 const summary = crossCheck(checks, decorative)
-const sunken = expand(T, [{ fg: '--l-mark', bg: '--sunken', min: 3, labels: true, note: 'iOS only' }])
+const sunken = expand(T, [{ fg: '--l-mark', bg: '--sunken', min: 3, labels: true, note: "a route in the import sheet's rows" }])
 const composites = compositeRows(T)
 const theme = await import(pathToFileURL(join(ROOT, THEME_JS)).href)
 const pageColors = Object.fromEntries(

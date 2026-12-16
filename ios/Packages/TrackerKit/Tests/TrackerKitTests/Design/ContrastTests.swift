@@ -338,6 +338,7 @@ import Testing
         for (check, want) in zip(checks, TokenOracle.checks) {
             let name = "\(want.theme) \(want.label ?? "") \(want.fg) on \(want.bg)"
             #expect(check.pair.fg == want.fg && check.pair.bg == want.bg && check.pair.min == want.min, "\(name)")
+            #expect(check.pair.note == want.note && check.pair.swatch == (want.fg == ["swatch"]), "\(name)")
             #expect(check.theme.rawValue == want.theme && check.label?.rawValue == want.label, "\(name)")
             // The same maths in the same order; only `pow` may differ by an ulp between libms.
             #expect(abs(check.ratio - want.ratio) <= want.ratio * 1e-12, "\(name): \(check.ratio) vs \(want.ratio)")
@@ -395,6 +396,7 @@ import Testing
         for ((check, want), printed) in zip(zip(checks, TokenOracle.markOnSunken), spec) {
             #expect(check.passes)
             #expect(check.label?.rawValue == want.label && check.theme.rawValue == want.theme)
+            #expect(check.pair.fg == want.fg && check.pair.bg == want.bg && check.pair.note == want.note)
             #expect(abs(check.ratio - want.ratio) <= want.ratio * 1e-12)
             #expect(Self.printed(check.ratio) == printed, "\(check.theme) \(check.label?.rawValue ?? "")")
         }

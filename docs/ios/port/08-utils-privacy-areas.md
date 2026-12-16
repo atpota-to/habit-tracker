@@ -71,7 +71,8 @@ Every expected value quoted in section 5 was produced by running the JS under
 `TZ=Europe/London` with Node 22 (default locale `en-US`); nothing here reads
 the clock, the zone or the locale except `partFor`'s and `folderPartFor`'s
 `now` and `templateSeedItems`' `now` and units system, which the caller
-passes.
+passes (in the JS an absent `system` falls to 07 `units.viewerSystem()`,
+which reads the device's region; 2.4.9).
 
 ---
 
@@ -1206,7 +1207,11 @@ unavailable reads `''` (the private words say the rest).
   fields New tracker and first run write, in the viewer's units system);
   push `{ id: presetId, substrate: preset.substrate, fields }` when
   `fields`. An unchecked row, a row you already have, an unknown preset are
-  left out.
+  left out. With `system` absent (New area's `seedArea({ name, draft })`
+  passes none at `ddecb23`) `presetFields` takes its own default, 07
+  `units.viewerSystem()` (the registry's system, else the device's). The
+  Swift signature takes `system` explicitly, and 02's `seedArea` passes
+  `unitsViewer.system` when given nil (02's C-new-02-9), the same system.
 - `templateFolderMembers(draft, created = {})`: `made(id)` reads `created`
   as a `Map` (`get`) or a plain object (`[id]`); for each checked row, `uri
   = row.existing?.uri || made(row.presetId)`; push it when it has text and
@@ -1517,7 +1522,10 @@ Porting notes:
    (private columns in schema order, then the part's keys).
 6. **Routes.** What goes in is any `JSONValue` (a writer may hand over a
    full track by mistake: `splitRow` must say `invalid`), validated with 09
-   `route.isRouteShape` and `route.isPublicRoute` on the raw value; what
+   `route.isRouteShape` and `route.isPublicRoute` on the raw value (09's
+   first pass declares them on its `WorkoutRoute`, `isPublicRoute` taking a
+   `RouteValue`: pass 01's lens over the raw object, whose `raw` keeps the
+   extra keys `isRouteShape` must see); what
    comes out is 01's `RouteValue` lens over a fresh `{ polyline, trimmed? }`
    object (`routeCopy`), never the caller's object with its extra keys.
    A metric is 01's `MetricDef`; this file reads its `basis`, `field`,
@@ -2018,7 +2026,8 @@ Fixtures (port as Swift builders in `FieldPrivacyTests`):
 | `joinPart(w3.entry, w3.part)` (no tracker): field keys | `[distance, moving, kcal, note, hr]` |
 | entry `3kbbb` fields `[{distance, 1}, {hr, 120}]` joined with part `[{hr, 150}]` | fields `[{distance, 1}, {hr, 150}]`; `publicValue` fields `[{distance, 1}, {hr, 120}]` |
 | entry `3kccc` with no `fields` key, part `[{hr, 99}]` | fields `[{hr, 99}]`, `part.entryFields` nil; `publicValue` has no `fields` key |
-| entry `3kodd` fields `[null, {distance, 1}]`, part `[{hr, 9}]` | fields `[{distance, 1}, {hr, 9}, null]` |
+| entry `3kodd` fields `[null, {distance, 1}]`, part `[{hr, 9}]`, `tracker: ride` | fields `[{distance, 1}, {hr, 9}, null]` (the null after the columns) |
+| the same, no tracker | fields `[null, {distance, 1}, {hr, 9}]` (the entry's fields less the part's keys, in their order, then the part's) |
 | `joinPart(w3.entry, part with fields "nope")` | `w3.entry` |
 | `unjoinRow(w3.entry)`; `unjoinRow(nil)` | `{ entry: w3.entry.value, part: nil }`; `{ entry: nil, part: nil }` |
 | `joinPart(joined, w3.part, tracker: ride)` | equal to `joined` |
@@ -2086,11 +2095,14 @@ before the column turned private).
 #### 5.1.11 Totals, metrics and goals
 
 `m(over)` = `{ key: m, label: "", basis: field, field: distance,
-aggregation: sum, period: week }` merged with `over`. `pace` = `{ key: pace,
-label: Pace, basis: ratio, field: moving, over: distance }`; `ahr` = `{ key:
-ahr, label: Average heart rate, field: hr, aggregation: mean }`; `kcalWeek` =
-`{ key: kcal, label: Calories this week, field: kcal }`; `rides` = `{ key:
-rows, label: Rides, basis: count, aggregation: count }`.
+aggregation: sum, period: week }` merged with `over`, and every metric below
+is an `m(…)`, so it keeps `m`'s keys it doesn't override (`ahr` reads
+`basis: field`, `kcalWeek` `aggregation: sum` and `period: week`): `pace` =
+`m({ key: pace, label: Pace, basis: ratio, field: moving, over: distance })`;
+`ahr` = `m({ key: ahr, label: Average heart rate, field: hr, aggregation:
+mean })`; `kcalWeek` = `m({ key: kcal, label: Calories this week, field:
+kcal })`; `rides` = `m({ key: rows, label: Rides, basis: count, aggregation:
+count })`.
 
 | Input | Expected |
 |---|---|
@@ -2847,6 +2859,58 @@ declares them; `AreaTemplates.all`'s parity with the JS rests on 05's
 `Resources/onboarding-presets.json` carrying each persona's `presetIds` in
 order.
 
+### Adversarial pass (2026-12-16: web `ddecb23`, checked at `HEAD` `1ddb399`)
+
+**Verification (adversarial), 2026-12-16.** The whole spec was re-read
+against the five in-scope files, `scripts/check-private-fields.mjs`,
+`scripts/check-areas.mjs`, `scripts/check-spaces.mjs` and `docs/SPACES.md`
+("Private fields" with its "Writes", and "Areas"); `git diff ddecb23 HEAD`
+is empty for all of them, so every vector still stands. Completeness: every
+export has a row in 1.1 or 1.4 and its rule in section 2
+(`fieldPrivacy.js` 60: 7 constants and 53 functions; `areas.js` 28: 2
+constants and 26 functions; `rowLocks.js` 6; `usePrivateInputLocks.js` 3
+and its default; `areaTemplates.js` 2). Correctness: 345 concrete claims
+re-run by nine throwaway scripts in the scratch directory with Node
+22.23.5 and `TZ=Europe/London` (5.1.2 to 5.1.15, 5.2, 5.3.1, 5.4.2 to
+5.4.12, the 17 templates of 2.5 and the presets they name, every word
+string of 2.1 and 2.4 verbatim), 0 mismatches after the corrections below;
+the benches again: `check-private-fields` 2938, `check-areas` 322,
+`check-checkin-flow` 374, `check-spaces` 357, `check-welcome` 501,
+`check-trackers` 810, `check-workouts` 672, none failing. Consistency with
+00: the five Swift basenames and the 31 types 3.2 to 3.6 declare are
+declared by no other spec; `Util/Privacy/`, `Util/Trackers/Areas.swift`
+and `Model/AreaTemplates.swift` are new to 00 §4.1 (owner 08); the README's
+K1.2, K2.2, K2.3 and K3.6 exist as the build plan below cites them; 07 and
+09 are cited by JS name; 02's `PartsState` and `PartsHold` note, its three
+selectors and its `seedArea(system:)` agree with this spec. Corrections:
+
+- 5.1.11: `pace`, `ahr`, `kcalWeek` and `rides` were bare objects; they are
+  `m(…)` merges, as the bench's `metric(…)` (a bare `ahr` has no `basis`,
+  so `metricInputs` reads `[]`, not `[hr]`).
+- 5.1.7: the `3kodd` row's order holds only with `tracker: ride`; the
+  condition is added, with the no-tracker result `[null, {distance, 1},
+  {hr, 9}]`.
+- 2.4.9 and the header's clock note: `templateSeedItems` with `system`
+  absent (New area's `seedArea({ name, draft })` passes none) falls to 07
+  `units.viewerSystem()`, so `farmer-rain` gets `unitOverride: mm` under
+  `en-GB` and none under `en-US`; stated, with Swift's explicit `system`
+  and 02's nil default (C-new-02-9).
+- C-new-08-2: its rationale said 02 still listed `PartsState` and
+  `PartsHold` in `StoreTypes.swift`; 02 now names them 08's, so the ruling
+  asks only 00 §3 to list them.
+- I-new-08-1: the bench's words quoted with its U+2019 apostrophe, and
+  D-26's scope (a private field only) named.
+- 3.2's porting note 6: 09's first pass declares `isRouteShape` and
+  `isPublicRoute` on `WorkoutRoute`, the second taking a `RouteValue`; the
+  note now says to pass 01's lens over the raw object.
+
+Still unverified: no Swift was compiled, so the API in section 3 is a
+sketch to be type-checked at K2; the store cross-checks (5.3.2, 5.4.13)
+ran only through the JS benches; 07's `trackerMetrics` half and 09's
+`routesOf` (its second pass) are not written yet, so `metricProblem`,
+`suggestedLabel` and `routesOf` stay cited by JS name with no Swift name
+to match.
+
 ### For 00 and the README
 
 **New Swift files for 00 §4.1 (TrackerKit, owner 08):**
@@ -2900,10 +2964,11 @@ reason strings of `areaPrivateWords` and `privateUnsavedWords` →
 - **C-new-08-2 One owner for `PartsState` and `PartsHold`.** 08's
   `Util/Privacy/PrivateInputs.swift` declares both (`PartsState(read:
   false, reachable: true)` is the default every 04, 05 and 08 parameter
-  takes; `PartsHold` is `String, Sendable, Hashable, CaseIterable`). 02's
-  update also lists them in `Store/Core/StoreTypes.swift`; that copy goes,
-  since 04's `Project`, 05's `ExportData` and this file are pure `Util/`
-  code that must not depend on a `Store/` file. 02 fills the state.
+  takes; `PartsHold` is `String, Sendable, Hashable, CaseIterable`). 02
+  agrees: its types section names them 08's, in this file, not
+  `Store/Core/StoreTypes.swift`, since 04's `Project`, 05's `ExportData`
+  and this file are pure `Util/` code that must not depend on a `Store/`
+  file. 02 fills the state. Only 00 §3 has still to list them.
 - **C-new-08-3 Three store selectors.** `TrackerStore+Selectors` (owner 02)
   gains `privateInputLocks(for:row:) -> InputLocks`,
   `privatePartsHold(for:entries:) -> PartsHold?` and
@@ -2955,7 +3020,8 @@ reason strings of `areaPrivateWords` and `privateUnsavedWords` →
 
 - **I-new-08-1 Can a challenge count an off-your-profile column?** The web
   counts it (its values are in the public record anyway; the bench calls it
-  "the owner's open question"). Options: (a) count it, as the web does; (b)
+  "the owner’s open question"; D-26 says only that a challenge can't count a
+  private field). Options: (a) count it, as the web does; (b)
   refuse it as a private one is refused, with its own words. **Default: (a),
   the web's behaviour.**
 
