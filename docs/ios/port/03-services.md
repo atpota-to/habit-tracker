@@ -2261,7 +2261,7 @@ public protocol HTTPTransport: Sendable {
 public final class URLSessionTransport: HTTPTransport, @unchecked Sendable  // URLSession + a delegate for followRedirects=false
 
 // XRPCError.swift  (the shape 02-store §3.3 expects)
-public struct XRPCError: Error, Sendable, Equatable, CustomStringConvertible {
+public struct XRPCError: Error, Sendable, Hashable, CustomStringConvertible {   // Hashable as 00 §3.5
   public var status: Int?      // nil = no response, or "Not authenticated"
   public var code: String?     // backend code verbatim
   public var message: String
@@ -2279,7 +2279,7 @@ public struct XRPCError: Error, Sendable, Equatable, CustomStringConvertible {
 public func isTransientStatus(_ s: Int) -> Bool   // s >= 500 || s == 408 || s == 429
 // The four new members change 00 §3.5's XRPCError (C-new-03-1): 02's `retryable` keeps an op
 // on `code == "SCOPE_MISSING" && base` (web trackerStore.js#retryable), so it reads `code` and
-// `base` as well as `status`. Equality compares all seven.
+// `base` as well as `status`. Equality and hashing (synthesized) cover all seven.
 /// A read's `onError` (the JS `{ onError }` option): called at most once, before the read returns its empty
 /// answer, so a caller can tell "didn't load" from "none". (Not `ReadFailed`: that name is 13's view.)
 public typealias ReadErrorHandler = @Sendable (any Error) -> Void

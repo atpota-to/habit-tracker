@@ -10437,3 +10437,109 @@ not re-run one by one (their benches pass). The heatmap alt figures that
 depend on the real clock (`20 of 91 days logged`) are quoted for a Sunday
 `now`; the bench asserts only their start, end or pattern, and so should
 the Swift tests.
+
+## Update log (2026-12-16: web 71efad6 → ddecb23)
+
+Web `ddecb23` is Phase 8 (units, metrics on a tracker, private form
+columns, Areas, workouts, routes; D-24 to D-28). This pass covers the
+forms and onboarding share of this file's scope: `trackerDraft.js`,
+`trackerForm.js`, `trackerSettings.js`, `spec.js`, `kept.js`,
+`entryActions.js`, `guardrails.js`, `exportData.js`, `firstRun.js`,
+`firstRunIdeas.js`, `youSettings.js`, `agentInstructions.js` and
+`constants/onboardingPresets.js`. Each was diffed (`git diff 71efad6
+ddecb23 -- <path>`) and read whole at `ddecb23`; the 07, 08 and 09
+modules they now import were read for the calls they make, and are cited
+here by JS name. Vectors were re-run with Node 22.23.5 under
+`TZ=Europe/London` and `en-US` with throwaway scripts in the session
+scratchpad; since `en-US` reads as imperial (07 `units.viewerSystem()`),
+every Phase 8 vector names its system. Bench counts were taken in a clean
+extract of `ddecb23` (`git archive`). Rows for the rest of this file's
+scope go in the same table.
+
+| Section | Change | Web source at HEAD |
+|---|---|---|
+| Front matter | The Phase 8 bench groups join the scope; 07, 08 and 09 are cited by JS name; the locale note says `en-US` is imperial and every Phase 8 vector names its system. | `scripts/check-tracker-form.mjs`, `check-tracker-models.mjs`, `check-you.mjs`, `check-welcome.mjs` |
+| 0 | Facts 22 to 28: a measured figure is stored in its dimension's base unit and typed in a pick; the system is a parameter; metrics ride the settings draft, not New tracker's kinds; a workout is a mode of a form; routes are a workout's last key; a form column's Who can see it; areas are public folders in your own repo. | `src/utils/trackerDraft.js`, `trackerForm.js`, `constants/onboardingPresets.js` |
+| 1.2, 1.3, 1.4, 1.19, 1.20, 1.23, 1.27, 1.32, 1.33, 1.35 | New exports: `trackerForm.js`'s 32 (`draftMeasure`, `columnMeasure`, `setMeasure`, `setMeasureUnit`, `setColumnMeasure`, `pickSport`, `setSport`, `workoutColumnChoices`, `setWorkoutColumn`, `COLUMN_VISIBILITY`, `columnVisibilityChoice`, `withColumnVisibility`, `pickColumnVisibility`, `COLUMN_MOVED_NOTE`, `COLUMN_MOVED_UNKNOWN`, `COLUMN_UNAVAILABLE_NOTE`, `columnMovedNote`, `columnChoiceWords`, `columnsFollowWords`, `columnsFollowingTracker`, `privateColumns`, `ROUTE_CHOICES`, `ROUTE_PRIVATE_WORDS`, `ROUTES_UNAVAILABLE_NOTE`, `ROUTES_MOVED_NOTES`, `routeChoice`, `setRoutes`, `routePublicWords`, `routeTrimWords`, `routesMovedNote`, `areaSpaceKind`, `AREA_CHOICE_NOTES`); `exportData.js`'s `trackerJsonDocument`, `accountPartsHold`, `accountExportNote`; `firstRun.js`'s `areaWrites`; `youSettings.js`'s `unitsOf`, `unitsWord`, `unitsChoices` (58 exports); `agentInstructions.js`'s `privateColumns`; `onboardingPresets.js`'s `SEARCH_PRESETS`, `presetPickedUnit`, `presetBaseStored`. Changed signatures: `buildFields` and `draftFromSpec` take `{ system }`; `deserializePresets` and `serializePresets` take `measured`; `fieldDetail(f, tracker)`; `checkGuardrail(…, tracker)`. | the files named |
+| 2.2.1 to 2.2.13 | The draft's Phase 8 keys (`config.dimension`, `unitPick`, `entryMode`, `sport`, `routes`; a column row's `dimension`, `unitPick`, `visibility`; top-level `metrics`); `buildFields` exact with its measured, metrics, workout, routes and column-visibility branches and the new key order; quick picks through 07 `units.storedToDisplay` / `displayToStored`; `withConnection` un-measures and re-scales the goal; `draftFromSpec` and `specReadBack` measured; the workout kind. | `src/utils/trackerDraft.js` |
+| 2.3.1 to 2.3.22 | Ten kinds (A workout, "Runs, rides, swims"; A form now "Lifts, meals"); a measured amount's precision; `'Pick a sport to save'`; `removedParts` gains `metrics`; `setColumns` and `setTotals` take `{ system }`; `folderChoices` space-aware and `areaSpaceKind`; ideas search over `SEARCH_PRESETS`; the preview, goal line and default goal in the pick's unit; `draftFromTracker` reads the measure, metrics, sport and routes; `locksFor` gains `entryMode` and `dimension`; `settingsPatch` writes metrics, the sport and routes. | `src/utils/trackerForm.js` |
+| 2.3.23 to 2.3.27 (new) | Measures; metric targets in the draft; workouts (the sport and the known columns, and a swim's or a row's Distance pick); a form column's Who can see it (its words and `SPACE_COPY.notEncrypted` on A private space); a workout's routes (Off, Public, A private space, the moved notes). | `src/utils/trackerForm.js` |
+| 2.4 | `settingsSummary`, `configLine`, `goalMeasure` and `fieldDetail(f, tracker)` print a measured figure in the reader's unit. | `src/utils/trackerSettings.js` |
+| 2.8 | The spec text's `measures:` and `unit pin:` lines and a column's `measures X pin Y`; `parseSpec`'s new errors; the measured round trip. | `src/utils/spec.js` |
+| 2.16 | `keptOnDate`, `weekSummary` and `ledgerRows` print a measured figure through 07 figures; a workout's row reads its sport's line. | `src/utils/kept.js` |
+| 2.19 | `entryLabel` reads 07 `figures.measuredFigureStored` first. | `src/utils/entryActions.js` |
+| 2.20 | A measured bound is said in the reader's unit; the bound stays a stored base integer. | `src/utils/guardrails.js` |
+| 2.23 | `exportDocument` gains `entryParts` and `folderParts`; `trackerJsonDocument`; a measured or workout CSV in the exporter's units (`distance (km)`, `moving (seconds)`); `accountPartsHold` and `accountExportNote`. | `src/utils/exportData.js` |
+| 2.27 | `areaWrites`: one area per template two picks come from; a replay extends the area of the same name. | `src/utils/firstRun.js` |
+| 2.28 | The running, weight and workouts ideas measure (a distance in km, the Weight column and the Volume total in mass). | `src/utils/firstRunIdeas.js` |
+| 2.31 | The Units row; the XP rows say Areas and Groups you named; Your data's words. | `src/utils/youSettings.js` |
+| 2.33 | 77 presets (six workout templates and `cycling-maintenance`); the measuring presets; `presetPickedUnit`, `presetBaseStored`; `SEARCH_PRESETS` (70); `buildPresetFields(p, { system })`; 2.33.4 regenerated. | `src/constants/onboardingPresets.js` |
+| 2.34 | Measured, private-column and workout guidance; `privateColumns`; the template's new interpolations. | `src/utils/agentInstructions.js` |
+| 3.1, 3.3, 3.4 | Signatures take `system: UnitSystem` or `viewer: UnitsViewer` (C-new-05-1); 05's tracker-level choice is `TrackerVisibilityWords` (C-new-05-2); new types `DraftMeasureState`, `AreaSpaceKind`, `DraftSpace`, `ColumnChoice`, `RouteOption`, `RouteChoice`, `WorkoutColumnChoice`; `RemovedParts.metrics`; `KindID.workout`; `Locks.entryMode`, `Locks.dimension`; `DraftConfig` and `TrackerDraft` gain their Phase 8 keys; the 01, 07 and 08 type names are used as those specs give them. | the files above |
+| 4.1, 4.2 | Import edges onto 07, 08, 09 and 01's `SPACE_COPY`; the port order holds these modules until 07, 08 and 09 land. | the imports at `ddecb23` |
+| 5.2, 5.3, 5.4, 5.6, 5.11, 5.13, 5.14, 5.16, 5.17 | New and recomputed vectors (below); bench counts 1382 (check-tracker-form), 501 (check-welcome), 62 (check-you). | the benches, and scratch scripts over the modules |
+
+**Vectors.** New tables in 5.2 (measured `buildFields` in km and mi,
+`summaryLine`, `previewReading`, `withConnection`, measured presets, the
+`athlete-strength` and workout presets), 5.3 (Measures, Workouts, a
+column's Who can see it, routes, `folderChoices`, `areaSpaceKind`), 5.4
+(measured spec text and 15 parse errors), 5.6 (measured settings readers),
+5.11 (`exportDocument`'s key order, `trackerJsonDocument`, a workout's CSV
+on both systems, `accountExportNote`), 5.13.2 (`areaWrites`) and 5.14 (the
+Units row, the XP rows, Your data). Recomputed: 2.33.4 (all 77
+`presetFields` lines at 2026-10-18T20:20 London on metric; imperial differs
+in `farmer-rain` only), 5.13.1 (the running, workouts and weight ideas'
+seeds; imperial byte-identical), and the 5.16 hashes (alice, `{}` and the
+skill file, each 970 UTF-16 units longer, and the new measured fixture on
+both systems).
+
+**Checked and unchanged.** The 15 personas and `ESSENTIALS` (2.33.3); 65
+of the 70 earlier lines of 2.33.4; 12 of the 15 first-run idea rows
+(5.13.1); `kept.js`, `guardrails.js` and `entryActions.js` on a tracker
+with a free-text unit (their earlier vectors); `spec.js` on an unmeasured
+tracker; `firstRunIdeas.js` apart from three ideas; `youSettings.js`'s 55
+earlier exports. No string in this share names the app; the only space
+sentence it adds is `SPACE_COPY.notEncrypted`, quoted after A private
+space's words in 2.3.26 and 2.3.27.
+
+**Not verified.** check-tracker-form's `metricForm` group is 07's and was
+not re-specified here. 09 had no spec when this was written, so this file
+calls its JS names (`workout.SPORTS`, `workout.WORKOUT_FIELDS`,
+`workout.defaultMetrics`) and gives no Swift names for them.
+`TrackerDraft.metrics` stays `[JSONObject]` until 07 names its draft row.
+The byte parity of the export JSON's pretty-print with Swift's encoder is
+the rule it was, not re-tested.
+
+### For 00 and the README
+
+- **New Swift files (00 §4):** none. Existing files gain types:
+  `Util/Forms/TrackerForm.swift` (`DraftMeasureState`, `AreaSpaceKind`,
+  `DraftSpace`, `ColumnChoice`, `RouteOption`, `RouteChoice`,
+  `WorkoutColumnChoice`; owner 05; suite `TrackerFormTests`),
+  `Util/Export/ExportData.swift` (`AccountPartsHold`; 05;
+  `ExportDataTests`), `Util/FirstRun/FirstRun.swift` (`AreaWrite`; 05;
+  `FirstRunTests`). `Resources/onboarding-presets.json` grows to 77
+  presets with `searchOrder` and a `presetFields` table per system.
+- **Renames (00 §5):** 05's tracker-level `VisibilityChoice` becomes
+  `TrackerVisibilityWords`; 08 keeps `VisibilityChoice` for a column's
+  choice.
+- **C-new-05-1 (proposed).** A function whose JS takes `{ system }`
+  (defaulting to 07 `units.viewerSystem()`) takes `system: UnitSystem` in
+  Swift; one whose JS reads the module's viewer inside, directly or through
+  07's figures, takes `viewer: UnitsViewer`. Neither has a default, and the
+  web's process-wide holder is not ported. This is 07's C-new-07-1 applied
+  to this file; the reconcile pass may keep one ruling.
+- **C-new-05-2 (proposed).** Rename as above: two public types named
+  `VisibilityChoice` in TrackerKit would not compile.
+- **C-new-05-3 (proposed).** The presets resource carries the six workout
+  templates' `fields` and `metrics` as the JS builds them (09
+  `workout.workoutColumns`, `workout.defaultMetrics`), not rebuilt in Swift
+  at load; a test asserts they equal what 09's Swift builds, so a drift
+  between the catalogue and the workout model fails a test.
+- **Build plan (README).** `TrackerDraft`, `TrackerForm`, `Spec`,
+  `TrackerSettings`, `Kept`, `EntryGuardrails`, `EntryActions`,
+  `ExportData` and `AgentInstructions` wait on 07 (`units`, `figures`,
+  `trackerMetrics`), 08 (`fieldPrivacy`, `areas`) and 09 (`workout`);
+  `FirstRun.areaWrites` waits on 08; `YouSettings`' Units row waits on 07;
+  `OnboardingPresets` (with its regenerated resource) can land after 07,
+  before the screens that read it.

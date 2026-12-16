@@ -30,6 +30,26 @@ Scope of this file, every one read in full:
   receive what `og.js` builds: `api/og.js` (the card image) and `api/share.js`
   (`/s`, the share page). Neither function is ported; 2.21 says what they do
   with the parameters, and what the app does with a `/s` link it receives.
+- Read since web `ddecb23` (units, private fields, workouts and routes reach
+  these modules; each is ported by its own spec and only called here):
+  `utils/units.js` (`isDimension`, `measureFields`, `DIMENSIONS`),
+  `utils/figures.js` (`measureFor`, `isMeasured`, `figureUnit`,
+  `figureDecimals`, `figureStep`, `recordToDisplay`, `storedToDisplayNumber`,
+  `displayToStoredNumber`, `measuredFigure`, `measuredFigureStored`,
+  `displayNumberText`), `utils/figureHelpers.js` (`itemTracker`,
+  `goalFigureOpts`, `statusFigureOpts`, `goalStoredScale`, `goalFigure`,
+  `goalTyped`), `utils/fieldPrivacy.js` (`fieldOnBroadcast`,
+  `broadcastFields`, `broadcastValue`, `broadcastRows`, `broadcastRoute`,
+  `routeVisibility`, `hasPrivateRoutes`, `privateFieldKeys`, `partKeysOf`,
+  `rollupInputs`, `rollupVisibility`, `goalInputs`, `goalOnBroadcast`,
+  `challengeCountProblem`, `stripForTemplate`), `utils/workout.js`
+  (`isWorkout`, `sportOf`, `storedSportOf`, `countWords`, `rowFigure`,
+  `rowReading`, `routeLabel`, `isMovingField`), `utils/route.js`
+  (`coarseRoute`, and through `api/og.js` `decodePolyline` and
+  `projectRoute`), `utils/dates.js#routeDayWords`,
+  `utils/format.js#namesWords`, `utils/dataset.js#namingField`,
+  `utils/dashboard.js#leadStat`, `utils/trackerPage.js#workoutWeek`,
+  `utils/trackerGlyph.js#colorIdOf`, and `docs/OG.md` "The route".
 
 Target: `ios/Packages/TrackerKit` (SwiftPM, Swift 6 language mode, strict
 concurrency; must build and test on Linux with Foundation /
