@@ -3108,8 +3108,8 @@ equal halves from 360 pt, stacked below that):
      (`--checkin`, the one dark surface, 22 pt side padding): `h1` `Check
      in once or twice a day. Track anything.` (the same words as
      `AppInfo.tagline`; the web types them in the screen, not from the
-     constant) and, under it, small `Sign in with Bluesky, or any account on
-     the AT Protocol.` (`--checkin-dim`).
+     constant) and, under it, small `Sign in with Bluesky, or any Atmosphere
+     account.` (`--checkin-dim`).
    - A hidden heading (level 2) `A sample week`, then the first six tiles:
      Run and Mood wide (both columns; Run in the tile's row layout with its
      bars), Water, Stretch, Reading and Kitchen reno half width; a half tile
@@ -3127,8 +3127,8 @@ equal halves from 360 pt, stacked below that):
    evening.`
 5. `How your data works` (h2): `Your account lives on a host you choose:
    Bluesky runs one, so do others, and you can run your own. Every tracker
-   and every entry is a record in that account, readable by any app on the AT
-   Protocol, and it moves with you if you change hosts.` + `DataLevelsView`.
+   and every entry is a record in that account, readable by any app in the
+   Atmosphere, and it moves with you if you change hosts.` + `DataLevelsView`.
 
 iPad (regular): the header holds the brand and the quieter pair (`Create an
 account` as a text button, `Sign in` outline, small); the headline cell
@@ -3197,8 +3197,8 @@ storing the BFF session token in the Keychain; `isReady`,
   small text button with no chevron → the landing, carrying `from:
   returnTo`, so the landing's Sign in and Create an account still return to
   the link: the p618 fix, shipped).
-- Title `Sign in`, lede `Use your Bluesky account, or any account on the AT
-  Protocol.`
+- Title `Sign in`, lede `Use your Bluesky account, or any Atmosphere
+  account.`
 - Errors (alert icon, announced): the OAuth error words; offline `You’re
   offline. Signing in needs a connection.` (re-announced on each press).
 - **HandleField**: label `Your handle`, placeholder `you.bsky.social`,
@@ -3260,7 +3260,7 @@ storing the BFF session token in the Keychain; `isReady`,
   it couldn't send asks `Switch to @{h}?`: `One change hasn’t synced yet. It
   stays on this device and syncs when you’re back as @{h}.`, Stay or
   Switch. Spec §6 "Sign in and accounts" has the rest.
-- `New to the AT Protocol?` + `Create an account` (secondary), pushing
+- `New to the Atmosphere?` + `Create an account` (secondary), pushing
   `CreateAccountView` with `from: returnTo`.
 - Privacy line: `What you log is saved to your own account, where anyone can
   look it up. New trackers start off your profile.`
@@ -3337,7 +3337,7 @@ it keeps (form encoding), so compare the kept items, not only the string.
   `from` (a public page draws itself at its address, not the sign-in, so
   the deep link itself is no longer the way there).
 - `You choose a handle and a password on the host’s own page, then come back
-  here signed in. The same account works in Bluesky and other AT Protocol
+  here signed in. The same account works in Bluesky and other Atmosphere
   apps.`
 - `Already have an account?` + `Sign in`.
 

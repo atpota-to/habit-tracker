@@ -1545,7 +1545,7 @@ hidden rather than claim nobody you follow is here. Through
 |---|---|
 | `utils/shareText.js` | exports `APP_NAME` (re-exported from `constants/app.js`), `logPostText`, `logCardEmbed`, `accountabilityPost` (the store's auto-share), `challengeInviteText`, `challengeCardEmbed`, `challengeInvitePayload`, `referralInviteText`, `inviteCardEmbed`, `referralInvitePayload`, `widgetPostText`, `widgetCardEmbed`, `widgetSharePayload`, `reportSharePayload`, `checkinSummaryPayload`, `shareableTracker`, `shareableAnswer`, `fitPostLines`, `cleanMentions`, `recordSharePath`, `challengeSharePath`, `profileSharePath`, `inSpace`. `challengeInviteText` and `challengeCardEmbed` say "league"; spec says "challenge" |
 | `utils/quicklog.js` | the store imports it; Mark is gone (§2.22) |
-| `utils/shareBoard.js` | a board's link card ends on its own `TAGLINE` ("Track your habits and goals on the AT Protocol."), not `constants/app.js#APP_TAGLINE` |
+| `utils/shareBoard.js` | a board's link card ends on its own `TAGLINE` ("Track your habits and goals in the Atmosphere."), not `constants/app.js#APP_TAGLINE` |
 
 ### 4.3 Deleted at the swap
 
@@ -2631,7 +2631,7 @@ never lose an answer):
 | Accounts (signed in, from You's and Settings' Accounts row, "2 signed in"): switch, Add an account (the same lookup), Edit's Sign out or Forget, the confirm before leaving unsynced changes | `app/overlays.js#openAccounts`, `screens/accounts/AccountsSheet.jsx`; `useAuth()` as above plus `unsyncedChanges`, `checkAccounts`; signed-out faces refreshed through `identityService.loadAccountProfiles` and `oauthClient.updateProfiles` | NET |
 | Create an account: pick a host | `PDS_HOSTS`, `login(host.host, { redirectPath })` | NET |
 | Sample week (P6.1), drawn at the Sunday evening on or before the visit, as a board (P7.5): the headline's tile, the tiles in `LANDING_TILES` order (`utils/boardTiles.js#tileModel`) and the challenge's standings (`LANDING_CHALLENGE`) | `landingModel(now)` over `buildLandingWeek(landingMoment(now))` → `{ moment, sample, tiles, challenge }` | |
-| Landing words: the headline, "Sign in with Bluesky, or any account on the AT Protocol.", the Sample line, How your data works (`screens/landing/DataLevels`) | copy, typed in `screens/landing/Landing.jsx`: the headline is the same words as `constants/app.js#APP_TAGLINE`, but it isn't imported, so a new tagline is two edits | |
+| Landing words: the headline, "Sign in with Bluesky, or any Atmosphere account.", the Sample line, How your data works (`screens/landing/DataLevels`) | copy, typed in `screens/landing/Landing.jsx`: the headline is the same words as `constants/app.js#APP_TAGLINE`, but it isn't imported, so a new tagline is two edits | |
 | The public pages' bar (P6.19): Create an account and Sign in, links carrying the page (`state.from`), the foot on a phone and a banner with the brand on desktop | `app/PublicBar.jsx` in `app/PublicLayout.jsx` (§5.7); `returnPathFor` | |
 | What a signed-out address draws: the landing, Create an account, a public page, else the sign-in at that address, which returns there | `app/gate.js#signedOutView`, `app/nav.js#publicPageOf` (§5.2, §5.6) | |
 | Create an account's own Sign in: always `/sign-in`, carrying `from` (a public page draws itself at its address, not the sign-in) | `screens/auth/CreateAccount.jsx` | |

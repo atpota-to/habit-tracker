@@ -927,7 +927,7 @@ group('shareText · compose payloads', () => {
   ok(!/to=%2Fchallenges|to=%2Finsights/.test(p.link), `no legacy route in a new link: ${p.link}`)
   ok(p.ogImageUrl === ogImageUrl({ kind: 'challenge', title: 'Autumn kilometres', subtitle: 'Most km in October.', handle: 'alex.test' }), 'the OG image')
   const bare = challengeInvitePayload({ challenge: { substrate: 'number', goal: { type: 'streak' } } })
-  ok(bare.message.includes('“a challenge”') && bare.message.includes('the longest streak') && bare.embed.external.title === 'Challenge · [App name]' && bare.embed.external.description === 'Join this challenge and track together on the AT Protocol.', 'a bare value, with no session')
+  ok(bare.message.includes('“a challenge”') && bare.message.includes('the longest streak') && bare.embed.external.title === 'Challenge · [App name]' && bare.embed.external.description === 'Join this challenge and track together in the Atmosphere.', 'a bare value, with no session')
   ok(!/league/i.test(JSON.stringify([p, bare])), 'no "league" anywhere')
   // Same link, card and image the legacy invite built; only the noun moved.
   const legacyMessage = challengeInviteText({ challengeName: value.name, unit: value.template.unit, goalType: value.goal.type })

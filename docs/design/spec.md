@@ -1388,7 +1388,7 @@ Just you).
   tiles, the headline its first cell: a tile on the check-in ink
   (`--checkin`, `data-surface="dark"`) holding the h1, the way in on desktop
   (Create an account on the queue chip's fill, Sign in white) and "Sign in
-  with Bluesky, or any account on the AT Protocol." On desktop the board is
+  with Bluesky, or any Atmosphere account." On desktop the board is
   four across at DD3's 14px, rows at least a large tile tall (164px): the
   headline two by two at the top left with Run, Water, Stretch and Mood
   beside it, Reading and Kitchen reno under it, the challenge's standings two
@@ -1519,6 +1519,14 @@ Just you).
 
 - Plain sentences in sentence case. Friendly, never cute. No exclamation marks.
   No em dashes in UI copy.
+- **The network is the Atmosphere** (only the A capitalised, never
+  "ATmosphere"), and an account on it an **Atmosphere account**: "Use your
+  Bluesky account, or any Atmosphere account.", "New to the Atmosphere?",
+  "other Atmosphere apps", "readable by any app in the Atmosphere". The
+  interface never says atproto or AT Protocol. Two places keep the
+  protocol's name: the legal pages name it once, where they say what the
+  Atmosphere runs on, and Agent access's instructions, which are written
+  for an agent that has to find the repo, not for a person.
 - **Visibility words.** Use exactly these three:
   - **Public**: on your profile and in friends' feeds.
   - **Off your profile** (`visibility: unlisted`): kept off feeds and your

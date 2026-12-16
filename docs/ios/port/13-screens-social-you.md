@@ -3673,8 +3673,8 @@ Settings. Native back names the screen underneath.
    title `Track with me`, text the payload message; copy fallback `Invite
    link`); a secondary sm `Post the invite on Bluesky` → the composer with
    `ShareText.referralInvitePayload(session:)` (kind `invite`, message `I’m
-   tracking my habits and goals on [App name], an open app on the AT
-   Protocol where your data stays yours.`, the invite link card `Join
+   tracking my habits and goals on [App name], an open app in the
+   Atmosphere where your data stays yours.`, the invite link card `Join
    @{handle} on [App name]` (no handle: `Join on [App name]`) / `Check in
    once or twice a day. Track anything. Your records stay in your own
    account, not in the app.`, the OG image; disabled without a session).
@@ -3933,7 +3933,7 @@ swap between Off and Ready under it).
      member`; leading a neutral lock `RowIcon`; → `.group(uri:)`. None: `No
      groups yet.` Then `New group` (secondary sm, plus) → New group cover.
   3. **On this account**: `Private spaces work here. {SPACE_COPY.alpha}`
-     (`Spaces are alpha software on the AT Protocol side. Treat anything you
+     (`Spaces are still alpha across the Atmosphere. Treat anything you
      put in one as testable, not durable.`) and `Check again` with its
      result line.
   4. `PrivacyNote(.space(notEncrypted:))` `Only a space’s members can ask for

@@ -261,7 +261,7 @@ export default function SignIn() {
       name="sign-in"
       step={step}
       title={TITLES[step]}
-      lede={step === 'handle' ? 'Use your Bluesky account, or any account on the AT Protocol.' : undefined}
+      lede={step === 'handle' ? 'Use your Bluesky account, or any Atmosphere account.' : undefined}
       top={top}
     >
       {shown && (
@@ -375,7 +375,7 @@ export default function SignIn() {
 
       {step !== 'found' && (
         <div className={s.or}>
-          <p className={s.small}>New to the AT Protocol?</p>
+          <p className={s.small}>New to the Atmosphere?</p>
           <Button variant="secondary" href="/create-account" linkAs={Link} state={{ from: returnTo }}>
             Create an account
           </Button>

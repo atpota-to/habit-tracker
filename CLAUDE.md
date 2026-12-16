@@ -545,6 +545,10 @@ into those pages, with `POLICY_DATE` moved on.
   the row, reassure about internals, or cross-reference another screen. And
   **one fact, one place**: a figure the head carries is never repeated by a
   row, a note, the spec line or a percentage elsewhere on the screen.
+- **The Atmosphere** (spec §7): the interface calls the network the
+  Atmosphere and an account on it an Atmosphere account, never atproto or
+  AT Protocol (the legal pages name the protocol once; Agent access's
+  instructions, written for an agent, keep its words).
 
 ## Status
 

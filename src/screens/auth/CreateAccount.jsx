@@ -99,7 +99,7 @@ export default function CreateAccount() {
           )
         })}
       </List>
-      <p className={s.small}>You choose a handle and a password on the host’s own page, then come back here signed in. The same account works in Bluesky and other AT Protocol apps.</p>
+      <p className={s.small}>You choose a handle and a password on the host’s own page, then come back here signed in. The same account works in Bluesky and other Atmosphere apps.</p>
       <div className={s.or}>
         <p className={s.small}>Already have an account?</p>
         <Button variant="secondary" href="/sign-in" linkAs={Link} state={{ from }}>
