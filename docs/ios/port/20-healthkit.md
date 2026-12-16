@@ -45,6 +45,17 @@ Tags used throughout:
    device** as an overlay, and they are published to the PDS only after explicit per-tracker consent.
    Sensitive types get a space or stay on the device. See §8. The owner has since decided it (I-12,
    specified in 25, which supersedes this default).
+7. **A workout from Apple Health becomes one row of a workout tracker, built the way a file
+   import builds it** (web Phase 8, D-28; §7.6). The tracker is a form with `entryMode: 'workout'`.
+   The `HKWorkout`, its statistics and its route are passed to the same pure functions the web's
+   GPX and FIT import uses: 09 `route.importRkey`, `route.importTimes`, `route.sameWorkout`,
+   `route.storedRoute` and `workout.importFields`. Copies are written through 02
+   `importWorkouts`. They stay on the device until the person copies them (25). The route is read
+   only while the tracker's routes are on, and the full track is never kept. Heart rate read from
+   Apple Health never leaves the device by default (I-new-20-1).
+8. **Measured trackers store base units** (D-24, D-25; §5.2). A distance, weight or water figure
+   read from Health is read in its dimension's base unit and stored at the fixed scale. The viewer's
+   system and the owner's pin decide only how it prints. No unit is chosen at link time.
 
 ---
 
@@ -59,7 +70,7 @@ Tags used throughout:
 | `HKQuantityTypeIdentifier.heartRateVariabilityRMSSD` | A new HRV measure. It isn't interchangeable with `heartRateVariabilitySDNN`. The doc page has no unit text yet. Presumably it takes time units (ms) **[unverified]**. |
 | `HKCategoryTypeIdentifier.menopausalState` with `HKCategoryValueMenopausalState` (`.menopause`, `.perimenopause`, `.none`) | A point-in-time sample: **start date must equal end date** or the save fails. `.none` is a confirmed "neither", not missing data. Read/write. |
 | `HKCategoryTypeIdentifier.bleedingAfterMenopause` | Interval samples valued by `HKCategoryValueVaginalBleeding`. Read/write. |
-| Workout zones: `HKWorkoutZoneGroup`, `HKWorkoutZoneConfiguration`, `HKWorkout.zoneGroupsByType`, `HKHealthStore.preferredWorkoutZoneConfiguration(for:)`, `HKWorkoutBuilder.setCustomZoneConfiguration(_:for:)`/`zoneConfiguration(for:)`/`zoneGroup(for:)`, live updates through `HKLiveWorkoutBuilderDelegate` (`didUpdateWorkoutZone`) | Heart-rate and cycling-power zones, with time in zone computed by HealthKit (WWDC26 "Deliver workout insights with HealthKit workout zones"). These are optional extra dataset fields for imported workouts. |
+| Workout zones: `HKWorkoutZoneGroup`, `HKWorkoutZoneConfiguration`, `HKWorkout.zoneGroupsByType`, `HKHealthStore.preferredWorkoutZoneConfiguration(for:)`, `HKWorkoutBuilder.setCustomZoneConfiguration(_:for:)`/`zoneConfiguration(for:)`/`zoneGroup(for:)`, live updates through `HKLiveWorkoutBuilderDelegate` (`didUpdateWorkoutZone`) | Heart-rate and cycling-power zones, with time in zone computed by HealthKit (WWDC26 "Deliver workout insights with HealthKit workout zones"). Not stored: a workout tracker's columns are fixed (D-28, 09 `workout.WORKOUT_FIELDS`), with no columns of its own, so time in zone can't go on a row. At most a reading on this device; out of v1 (§7.6). |
 
 **A regression report to plan around [unverified, open].** A developer forum thread
 (838450) reports that on iOS 27 `HKStatisticsCollectionQueryDescriptor` returns empty buckets
@@ -277,6 +288,25 @@ nonisolated enum HealthMetric: String, CaseIterable, Codable, Sendable {
 }
 ```
 
+**`workout` on a workout tracker** (§7.6) is a link with direction `read` only: a row logged by
+hand has no start time, so writing it to Health would mean making up times (5.1.3(ii)). The
+`.workout` share type is used only by a time tracker's mapped categories (§6.5). A workout
+tracker reads more than `workoutType()`, and what it reads depends on the tracker:
+
+| Read type | Asked for when |
+|---|---|
+| `HKObjectType.workoutType()` | always |
+| the sport's distance type (§7.6's sport table) | `distance` is on |
+| `HKQuantityType(.activeEnergyBurned)` | `calories` is on |
+| `HKQuantityType(.cyclingCadence)` **[unverified]** | a ride with `cadence` on |
+| `HKQuantityType(.heartRate)` **[unverified]** | `hr` or `hrMax` is on (I-new-20-1: still device only) |
+| `HKSeriesType.workoutRoute()` **[unverified]** | the tracker's routes are on (`routes.visibility` set) |
+
+Whether `HKWorkout.statistics(for:)` returns figures for a type the app has no read permission
+for is **[unverified]**, so the request names each type a turned-on column needs. Turning a
+column or routes on later asks again for that type alone, at that moment (the HIG's "only when
+you need it").
+
 ### Requesting: async API
 
 ```swift
@@ -480,10 +510,41 @@ extension HealthSync {
 }
 ```
 
-Converting to a tracker value: `scaled = Int((value * pow(10, Double(scale))).rounded())`.
-For body fat, multiply by 100 first: `HKUnit.percent()` is a 0–1 fraction. Choose the tracker's unit once,
-at link time, from `preferredUnits(for:) async throws -> [HKQuantityType: HKUnit]` (kg/lb, km/mi). Changing
-it later would re-interpret stored scaled integers, which is the same reason `scale` locks once entries exist.
+**Converting to a tracker value (units, D-24 and D-25).** Store with 01 `toStored(_:scale:)` (JS
+`scale.toStored`, `Math.round(value * 10^scale)`, ties toward +∞), never with Swift's
+`.rounded()`, which rounds ties away from zero (−2.5 → −3; JS gives −2). How the value is read
+depends on whether the tracker measures:
+
+- **A tracker that measures** (07: a number amount, `inputMethod: 'value'`, or a form's number
+  column, with a `dimension`) stores its dimension's base unit at the fixed scale (07
+  `units.DIMENSIONS`). Read HealthKit in that base unit and store the result. No unit is chosen at
+  link time, and `preferredUnits(for:)` is no longer read for storage. How a figure prints is the
+  viewer's system (`preferences.units`, else the device's region) and the owner's pin
+  (`unitOverride`, display only, read only by the owner), through 07's figures. A Health figure
+  prints exactly as a hand-logged one does. 07 `measureRecord.cleanMeasure` keeps a number
+  tracker's measure only while it's an amount (`inputMethod` `value` or absent) with no
+  `connection`, and a form's only on its number columns. A `health` key doesn't count as a
+  connection, so a Health-linked tracker keeps its measure.
+- **A type with no dimension** (steps, kcal, minutes, %, bpm, ms, mmHg, drinks, hours, mg) keeps a
+  free-text unit and the scale in §9's table, and never gets a `dimension`.
+
+| HealthKit type | Dimension | Read in | Stored (unit @ scale) | Example (JS `toStored`) |
+|---|---|---|---|---|
+| `.distanceWalkingRunning`, a workout's distance | distance | `meter()` | m @ 3 | 5230.4567 m → 5230457 |
+| a workout's elevation (§7.6) | elevation | `meter()` | m @ 3 | 84.25 m → 84250 |
+| `.bodyMass` | mass | `gramUnit(with: .kilo)`, then × 1000 | g @ 1 | 71.4 kg → 71400 g → 714000; 71.43 kg → 714300 |
+| `.dietaryWater` | volume | `literUnit(with: .milli)` | ml @ 1 | 250 mL → 2500 |
+| `.dietaryCaffeine` | none: free-text `mg` | `gramUnit(with: .milli)` | mg @ 0 | 95 mg → 95 |
+| `.bodyFatPercentage` | none: free-text `%` | `percent()`, then × 100 | % @ 1 | 0.234 → 23.4 → 234 |
+
+Mass is read in kilograms and multiplied by 1000 because `gramUnit(with: .kilo)` is in the
+verified list (§6.2) and a plain gram unit isn't checked here. Caffeine is never measured as a
+mass. Mass's base is g @ 1, so 95 mg would store as 1 (0.1 g) and print as 0.1 g. 07
+`units.recogniseUnit('mg')` returns null, so New tracker never offers it. A tracker set up before
+units (a free-text `kg` with no `dimension`) still reads in the unit its `unit` names, at its own
+scale. Its `scale` and unit lock once entries exist, because changing them would re-read the
+stored integers. A measured tracker's `dimension` locks too (05 `trackerForm.locksFor`), but the
+pin stays open. For body fat, multiply by 100 first: `HKUnit.percent()` is a 0–1 fraction.
 
 `HKStatisticsCollectionQueryDescriptor.results(for:)` (the long-running form) is useful for a live
 "today" readout while a screen is open. Cancel its `Task` to stop it.
@@ -551,6 +612,10 @@ For a day: take the latest `dailyMood`, or the mean valence of `momentaryEmotion
 **Blood pressure.** Query `.correlation(type: HKCorrelationType(.bloodPressure), predicate:)`, then read
 `correlation.objects(for: HKQuantityType(.bloodPressureSystolic))` and the diastolic set. Use mmHg
 (`HKUnit.millimeterOfMercury()`).
+
+**Workouts.** `.workout(_:)` with `HKQuery.predicateForWorkouts(with: activityType)`
+**[unverified]**, one query per sport a workout tracker reads. Its statistics, route and
+the row they make are in §7.6.
 
 **Activity rings.** If a tracker mirrors a ring, `HKActivitySummaryQueryDescriptor` returns per-day
 `appleExerciseTime`, `appleStandHours` and `activeEnergyBurned` together with their goals. Read authorization:
@@ -872,6 +937,14 @@ Units (`HKUnit` class funcs, verified): `count()`, `meter()`, `meterUnit(with: .
 `fluidOunceUS()`, `cupUS()`, `millimeterOfMercury()`, `count().unitDivided(by: .minute())` (bpm), and
 `HKUnit(from: "count/min")` for strings.
 
+**Writes from a tracker that measures** (§5.2) start from the stored integer. Convert it to the
+base unit with 01 `fromStored(_:scale:)` (2500 at ml @ 1 → 250.0) and save it in the base unit's
+`HKUnit`: `literUnit(with: .milli)` for volume, `meter()` for distance, and kilograms for mass
+(grams ÷ 1000: 714000 at g @ 1 → 71400 g → 71.4 kg). Never convert through the display unit or the
+owner's pin. A preset tap is stored like any figure and saved from the stored figure. An imperial
+viewer's typed `8 fl oz` is converted to millilitres when it's typed (07), so Health always gets
+millilitres from us. `cupUS()` stays a valid unit, but no tracker unit maps to it: 07 has no cup.
+
 ### 6.3 Category: mindful sessions, events, menstrual, menopause
 
 ```swift
@@ -970,6 +1043,11 @@ Whether `finishWorkout()` honors sync-id replacement is **[unverified]**. If it 
 edit is delete-then-save. `HKLiveWorkoutBuilder` on iPhone **[26.0]** is an optional upgrade for a running
 clock that should collect live heart rate and energy. It's out of scope for v1.
 
+A workout saved here comes back through the workouts observer. A workout tracker of the same sport
+must never take it as a row: that would turn a time tracker's "Run" session into a second record
+of the same run. §7.6 drops every workout this app wrote, by source and by sync id. A workout
+tracker's own rows are never written to Health (§4: `read` only).
+
 ### 6.6 Blood pressure (dataset row → correlation)
 
 ```swift
@@ -1057,7 +1135,8 @@ permission off: show the reason on the link row, LOCKED style, and stop writing)
    session tagged `to.atpota.tracker.tracker = <its URI>`. When the observer fires, samples with that tag
    are skipped, because the manual entry already exists. Everything else becomes an `auto` entry. Filter in
    memory after an `HKSampleQueryDescriptor`/anchored query:
-   `sample.metadata?[HealthMetadata.trackerKey] as? String != trackerURI`.
+   `sample.metadata?[HealthMetadata.trackerKey] as? String != trackerURI`. A workout tracker
+   goes further: it skips **every** workout this app wrote, whichever tracker wrote it (§7.6).
 5. **Number substrate in `both` mode derives the day from the ledger.** For cumulative types:
    `day = statistics(all sources)`. Our contribution sample is part of it. When the person types a new day
    total `T`, read the day total over all sources `D` (`dailyValues`/`dayValue`) and our current contribution
@@ -1066,13 +1145,19 @@ permission off: show the reason on the link row, LOCKED style, and stop writing)
    also drops our own preset-tap event samples (the water "+250 mL" taps), and the day would end up at `T` plus
    those taps. If `c + (T − D)` is negative, Health already holds more than `T` from other apps or earlier
    taps. Say so, and change nothing. For discrete types (weight), upsert our day sample and derive the day
-   as `latest`/`mean` over all sources.
+   as `latest`/`mean` over all sources. On a tracker that measures, `T`, `D` and `c` are all in the
+   dimension's base unit (§5.2): the typed figure is converted when it's typed, and Health is read
+   and saved in the base unit, so no display unit enters the sum.
 6. **Everything is idempotent.** Derived rkeys are deterministic. Number entries use
    `deterministicEntryRkey(trackerUri, date)`, as on the web. Event entries use
    `deterministicRkey("\(trackerUri)|hk|\(sample.uuid)")`. A deleted Health sample then maps straight to its
    entry from `HKDeletedObject.uuid`, with no local lookup table. Sample sync ids come from the entry URI or
    the tracker-day. Their versions are the save time, and a sample is re-saved only when its record's content
-   changed (the device-local hash map, §6.1). Running any sync twice changes nothing.
+   changed (the device-local hash map, §6.1). Running any sync twice changes nothing. A workout
+   tracker's rows are the exception (§7.6). They use the file import's key, 09
+   `route.importRkey("healthkit:" + uuid, startedAt)`, so a re-read upserts the same record.
+   That key needs the start, which `HKDeletedObject` doesn't carry, so a deleted workout can't be
+   mapped back to its row without a lookup. §7.6 is additive only.
 
 Number entries have one datapoint per day, and Health can't represent "a day total" without a
 synthetic sample. That's why number `both` is derived (invariant 5), while event substrates in `both`
@@ -1157,6 +1242,230 @@ Health sync could still flap today's value. Recommended: a **per-device** settin
 this iPhone", on by default for the device that created the link and off on the others. Another device can
 take over with one tap. Keep this device-local (UserDefaults), not in the record.
 
+### 7.6 Workouts into a workout tracker (web Phase 8, D-28)
+
+A workout tracker is a form (`to.atpota.tracker.dataset`) with `entryMode: 'workout'` and a
+`sport`. Its columns are fixed (09 `workout.WORKOUT_FIELDS`). The web fills one from GPX and FIT
+files (02 `importWorkouts`, 09 `workoutImport`). The web's `docs/design/companion-app.md` designs a
+native companion that does the same from Apple Health. It's planned, not built: `plan.md` lists
+it as not scheduled. This section is that design in the iOS app, behind 25's gate. The link uses
+the everyday metric `workout`, direction `read` (§4). Nothing here applies to a time tracker's
+workouts (§6.5, §9), which stay sessions.
+
+**The row is the one a file import writes, key for key.** It goes through the same pure functions
+and the same store action, so a Health workout, a GPX and a FIT of one run are compared and
+stored alike:
+
+| Record key | From |
+|---|---|
+| rkey | 09 `route.importRkey(sourceID, startedAt)`, with `sourceID = "healthkit:" + workout.uuid.uuidString`. The uuid is passed exactly as `uuidString` gives it (upper case): a lower-case uuid gives another rkey. `startedAt` is the string written to the record, never the raw `Date` |
+| `date`, `startedAt`, `endedAt`, `createdAt` | 09 `route.importTimes`: `startedAt` and `endedAt` are `ISOTime.string` of the workout's dates (milliseconds, `Z`), `date` is the start's local day (a run from 23:30 to 00:20 local time belongs to the day it started), and `createdAt` is `startedAt`, so writing it again writes the same record |
+| `fields` | 09 `workout.importFields(tracker, summary)`: only the columns the tracker has on, at their stored scales, a figure Health doesn't give left out, never a `value` |
+| `route` | 09 `route.storedRoute(points, tracker.routes.visibility)`, placed by 08 `fieldPrivacy.splitRow`: Public in the entry, A private space only in the row's part, off nowhere |
+| `visibility` | `"unlisted"` (I-44), not the tracker's (I-new-20-2) |
+| `auto: true` | always |
+| `backfill: true` | when `importTimes` says so (it started more than 48 h before `now`) or the gate's decision is `.publish(backfill: true)` |
+| private columns | the row's `…entryPart` in the personal space, by 08 `fieldPrivacy.splitRow`, as any form row |
+
+**The sports.** The app maps the activity type, and TrackerKit sees only 09's sport ids. The
+HealthKit names in this table weren't in 20's verification pass **[unverified]**:
+
+| Sport (09 `workout.SPORTS`) | `HKWorkoutActivityType` | Distance type | Cadence |
+|---|---|---|---|
+| run | `.running` | `.distanceWalkingRunning` | none in v1: no cadence statistic is read (spm worked out from step counts is left out) |
+| ride | `.cycling` | `.distanceCycling` | `.cyclingCadence` average, `cadenceUnit` `"rpm"` |
+| swim | `.swimming` | `.distanceSwimming` | none: a swim has no cadence column |
+| walk | `.walking` | `.distanceWalkingRunning` | none in v1 |
+| hike | `.hiking` | `.distanceWalkingRunning` | none in v1 |
+| row | `.rowing` | `.distanceRowing` | none in v1 |
+
+Every other activity type is ignored in v1 (I-new-20-4).
+
+**The figures** are 09's summary (the shape of JS `routeParse.summarise`'s output) in base units,
+unrounded. `importFields` rounds them into the record:
+
+| Summary key | From the `HKWorkout` |
+|---|---|
+| `distance` (m) | `workout.statistics(for: <the sport's distance type>)?.sumQuantity()` in `meter()` |
+| `moving` (s) | `workout.duration`, which excludes pauses (§9). Over 09's `MAX_MOVING`, `importFields` drops it |
+| `elevation` (m) | `workout.metadata?[HKMetadataKeyElevationAscended]` as an `HKQuantity` in `meter()` **[unverified]** |
+| `hr`, `hrMax` (bpm) | `statistics(for: HKQuantityType(.heartRate))`: `averageQuantity()` and `maximumQuantity()` in `count().unitDivided(by: .minute())`. On this device only (I-new-20-1) |
+| `cadence`, `cadenceUnit` | a ride's `.cyclingCadence` average in `count().unitDivided(by: .minute())`, `"rpm"`. Nil for the rest |
+| `calories` (kcal) | `statistics(for: HKQuantityType(.activeEnergyBurned))?.sumQuantity()` in `kilocalorie()` |
+
+**The route** is read only while the tracker's routes are on, and only for a workout new to this
+device's overlay. Read it with `HKWorkoutRouteQuery` or its descriptor **[unverified]**. Map each
+`CLLocation` to `{ lat: coordinate.latitude, lon: coordinate.longitude, t: timestamp in ms }`. Drop
+a location whose `horizontalAccuracy` is negative, Core Location's mark of an invalid fix
+**[unverified]**. Then hand the points to 09 `route.storedRoute(points, visibility)` in the same
+function. Only its output (`{ polyline, trimmed: 500 }`, `{ polyline }` or nil) leaves that
+function. The points are never stored, logged, cached or put in the overlay (D-28: the full track
+is never kept). `storedRoute` already drops the bad fixes at either end, reads the points in time
+order and takes 0,0 as no position, so the app adds no trim of its own. A route can be saved after
+its workout **[unverified]**, so a copy with routes on, no route, and an end under 15 minutes
+before `now` waits one pass. Changing the routes setting re-reads routes for the overlay's rows
+only. A row already copied keeps the route it has, where it is, as 02 `importWorkouts` keeps it.
+
+**The seam.** Two more requirements on 00's `HealthSource`, and two pure TrackerKit files:
+
+```swift
+// Util/Health/HealthSource.swift (TrackerKit, owner 20): added to 00 §3.17's protocol
+public protocol HealthSource: Sendable {
+    // … dailyValues, events, save, delete …
+    /// Workouts of one sport that started in [since, until), oldest first, without routes.
+    func workouts(sport: String, since: Date, until: Date, cal: JSCalendar) async throws -> [HealthWorkout]
+    /// One workout's route as 09 route.storedRoute(points, visibility) gives it; nil for none.
+    /// Never a location: the points live only inside the call.
+    func route(of uuid: String, visibility: String) async throws -> JSONObject?
+}
+
+// Util/Health/HealthWorkouts.swift (TrackerKit, owner 20). Pure, no HealthKit, Linux-tested.
+public struct HealthWorkout: Sendable, Hashable, Codable {
+    public var uuid: String                // HKWorkout.uuid.uuidString, as given
+    public var sport: String               // a 09 workout.SPORTS id; the app maps the activity type
+    public var startedAt: String           // ISOTime.string(workout.startDate)
+    public var endedAt: String?            // ISOTime.string(workout.endDate)
+    public var summary: WorkoutSummary     // 09's type for routeParse.summarise's figures
+    public var route: JSONObject?          // filled from HealthSource.route, or nil
+    public var fromThisApp: Bool           // its source is this app, or its sync id starts with HealthSyncID.prefix
+}
+public enum HealthWorkoutSkip: String, Sendable, Hashable, Codable {
+    case ownWrite, otherSport, noKey, beforeWindow, elsewhere, deletedHere, sameAs, matched, duplicate, noFigures }
+public struct HealthWorkoutCopy: Sendable, Hashable {     // one row 02 importWorkouts may write
+    public var rkey: String; public var date: String; public var startedAt: String; public var endedAt: String?
+    public var fields: [JSONObject]        // 09 workout.importFields(tracker, copySummary(summary))
+    public var route: JSONObject?
+    public var importBackfill: Bool        // 09 route.importTimes(…, now).backfill
+}
+public struct HealthWorkoutPlan: Sendable, Hashable {
+    public var overlay: [EntryRef]         // rows for HealthOverlay: this device only, hr and hrMax kept
+    public var copies: [HealthWorkoutCopy] // each still checked with HealthGate.publish before it's queued
+    public var waiting: [String]           // rkeys whose route may still be on its way: overlay only this pass
+    public var sameAs: [String: String]    // new pairs, Health rkey → the stored row's rkey
+    public var heartRate: [String: [JSONObject]]  // a stored row's rkey → the hr and hrMax cells Health has for it (steps 5, 7, 8)
+    public var skipped: [String: HealthWorkoutSkip]
+}
+public enum HealthWorkouts {
+    public static let sourcePrefix = "healthkit:"
+    public static func sourceID(_ uuid: String) -> String                       // sourcePrefix + uuid
+    public static func rkey(_ w: HealthWorkout) -> String?                      // 09 route.importRkey(sourceID, startedAt)
+    public static func copySummary(_ s: WorkoutSummary) -> WorkoutSummary       // hr and hrMax removed (I-new-20-1)
+    /// The workout tracker that reads Health for `sport` on this device: earliest linkedAt, then URI order.
+    public static func reader(sport: String, trackers: [TrackerRef], links: [String: HealthLink]) -> String?
+    /// The uuids whose route to read this pass (routes on, the rkey new to the overlay, not skipped).
+    public static func needsRoute(_ ws: [HealthWorkout], tracker: TrackerRef, rows: [EntryRef], held: [String: String],
+                                  ledger: HealthWorkoutLedger.Entry, overlay: Set<String>, windowStart: String,
+                                  cal: JSCalendar) -> [String]
+    public static func plan(_ ws: [HealthWorkout], tracker: TrackerRef, rows: [EntryRef], held: [String: String],
+                            ledger: HealthWorkoutLedger.Entry, windowStart: String, now: Date, cal: JSCalendar) -> HealthWorkoutPlan
+}
+
+// Util/Health/HealthWorkoutLedger.swift (TrackerKit, owner 20): what this device copied or paired.
+public struct HealthWorkoutLedger: Sendable, Hashable, Codable {
+    public static let currentVersion = 1
+    public struct Entry: Sendable, Hashable, Codable {
+        public var copied: [String]            // rkeys this device queued as copies, sorted
+        public var sameAs: [String: String]    // Health rkey → the row's rkey it matched
+    }
+    public var version: Int
+    public var trackers: [String: Entry]       // tracker URI → its entry
+    public static func decode(_ data: Data?) -> HealthWorkoutLedger      // lenient, as 25's HealthDeviceState
+    public func encoded() -> Data                                         // sorted keys
+    public mutating func removeAll(did: String)                          // sign-out, by each key's record DID
+}
+```
+
+The app keeps the ledger in `Application Support/health-workouts.json`, written atomically with
+`.completeFileProtectionUntilFirstUserAuthentication` and `isExcludedFromBackup = true` after
+each write (25's `HealthDeviceFile` pattern). It holds rkeys only, never a uuid or a figure. A
+tracker's entry is removed when it's unlinked, deleted, or stops reading on this device.
+
+**The plan**, for one workout tracker this device reads (`HealthGate.read` gives `.read`), each
+workout in start order:
+
+1. `fromThisApp`: skipped `.ownWrite`. This is the echo rule. A workout §6.5 saved from a time
+   session carries `HealthSyncID.prefix` and this app as its source (`HKSource.default()`, the
+   filter §5.2 already uses).
+2. Not the tracker's sport: `.otherSport`. No rkey (09 `importRkey` gives null): `.noKey`.
+3. Its `date` before `windowStart`: `.beforeWindow`. The window starts on the link's day
+   (`linkedAt`'s local day), or on the consent's `pastFrom` when the person chose to copy earlier
+   days (25), and never before `limitedFrom` (§4, 25 §9.7).
+4. Its rkey held by another tracker (`held`, 02 `heldEntryRkeys`; rkeys are repo-wide):
+   `.elsewhere`, neither shown nor copied.
+5. Its rkey held by this tracker: no copy. Its `hr` and `hrMax` go into `heartRate` under that
+   rkey (the view, below). Steps 7 and 8 do the same under the paired row's rkey.
+6. Its rkey in `ledger.copied` but not held: the person deleted the copy, here or elsewhere, so
+   `.deletedHere`, neither shown nor copied. A copy the server refused for good reads the same
+   way and isn't tried again, since a 4xx would refuse it again.
+7. Its rkey in `ledger.sameAs`: `.sameAs`.
+8. It matches a row of this tracker: `.matched`, and the pair goes into `sameAs`. The match is
+   09's row match (the JS `workoutImport.js#rowIsWorkout`, private there): for a row with a start,
+   `route.sameWorkout` (starts within 60 s, distances within 2 %, the start alone when either
+   has no distance); for a row logged by hand, the same local day and `route.sameDistance` (a hand
+   row with no distance never matches). This is how a FIT file's run and the Watch's record of the
+   same run end up as one row.
+9. It matches an earlier workout of this pass (`route.sameWorkout`), for example the Watch's run
+   and another app's copy of it in Health: one is kept and the other is `.duplicate`. Keep the one
+   with a route, then the one with more fields, then the earlier start, then the lower rkey.
+10. `importFields(tracker, summary)` is empty: `.noFigures` (02 `importWorkouts` would skip it as
+    `invalid`).
+11. Otherwise it's an overlay row (`auto: true`, all its fields, hr included, and its route) and a
+    copy. With routes on, no route, and an end under 15 minutes before `now`, it's `waiting`.
+
+**Copying.** Copies run only after a whole load this session (rule 9, `state.loadedAt`), because
+`rows`, `held` and the parts must be complete. Before that, a row already on the PDS would look
+absent, and the copy would overwrite its hand-edited fields. For each copy, the engine calls
+`HealthGate.publish(…, day: copy.date, mode:)`: mode `.forward`, or `.copyPast` while 25's
+copy-past job runs. A `.hold` copy stays in the overlay. The `.publish(backfill: b)` copies go out
+in one 02 `importWorkouts(tracker, copies, now:)` call, each with `backfill: b || importBackfill`,
+the batch's `visibility` `"unlisted"`, and `origin: "health"` on its ops (C-new-20-3). Those three
+are additions to 02's signature (C-new-20-4). The call's `written` rkeys go into `ledger.copied`.
+When it returns `routes: "loading"`, nothing was written, and the next pass tries again. A private
+route or private column where the personal space can't be written is saved nowhere, never
+public, as the store already rules (02 `routeWriteState`). Copies are queued oldest first, with
+one call per pass, so a burst of Health edits makes one batch.
+
+**The view** (C-new-20-2, replacing 25 §9.5 step 3 for workout trackers only). For a workout
+tracker this device reads, `effectiveEntriesByTracker` gives:
+
+- the stored rows as stored. A stored row is never replaced by its overlay row: it may carry a
+  note, a title, photos, an edit or a part;
+- on this device only, a stored row named in the plan's `heartRate` (by its own rkey or as a
+  `sameAs` pair) gains the `hr` and `hrMax` cells it lacks. It never gains another key, and never
+  loses one;
+- the overlay rows that match no stored rkey, are not in `copied`, and have no `sameAs` pair.
+
+**Deletion goes one way.** A workout deleted in Apple Health leaves the overlay on the next pass;
+a row already copied stays (I-new-20-5), since `HKDeletedObject` can't name its row (invariant 6).
+A copied row the person deletes in the app stays deleted on this device (`ledger.copied`). 25's
+stop choices remove a workout tracker's copies by `ledger.copied`, so rows another device copied
+before a take-over stay. The confirmation's count says so (an item for 25).
+
+**Check-ins** (I-new-20-3). A workout tracker stays loggable by hand and is asked in check-ins.
+Only a copied, stored row answers that day's card, as on the web (D-19, `importedRowsOn`: an
+`auto`, non-`backfill` row of that date that no other occurrence claims). An overlay row never
+answers. The occurrence is a public record, and naming a device-only row in it would publish
+the workout's start. A run answered by hand and the Health run of it then pair by step 8.
+
+**Waking.** Observe `workoutType()` (an object type, so `.immediate`, as §5.4 picks), and
+`HKSeriesType.workoutRoute()` while a reader's routes are on **[unverified]**. A wake re-reads the
+reader's window rather than only the anchored adds, because the plan needs the whole window for
+steps 6 to 9. Workouts are few, and routes are read once per new rkey. The anchored drain only says
+that something changed. A window longer than 30 days (copying history) runs in the foreground
+after 25's question, never in a background wake. companion-app.md's Wi-Fi-only and charging-only
+preferences (both off by default) are not carried over: a pass reads only this device, and the
+outbox sends when it can.
+
+**One reader per sport.** Two workout trackers of one sport would each show the same Health
+workouts. Link flows offer the link only to a sport with no reader (25). When records from
+another device show two, `HealthWorkouts.reader` picks the earliest `linkedAt`, then URI order,
+and the other reads nothing here.
+
+**Also.** A copied row is `auto`, so it scores `XP.autoEntry` per active day, and nothing when it's
+`backfill` (spec §10.31, I-43's parity). It prints in each viewer's units, as any measured column
+does. Time in zone (§1) isn't stored. A workout tracker in a space copies into that space, with
+no route: routes aren't offered there (09 `workout.cleanRoutes`).
+
 ---
 
 ## 8. Privacy and App Review: decide before building
@@ -1203,6 +1512,18 @@ Consequences and a recommended design. This was **for the owner to decide**; I-1
 6. **Copy rules** (HIG): call it "Apple Health" or "the Apple Health app", never "HealthKit". Use the
    Apple-provided icon only, never as a button. Never redraw Activity rings for anything else. Data we
    save can surface in the Journal app's suggestions.
+7. **Workouts, routes and heart rate** (web Phase 8, §7.6). A copied workout is an entry like any
+   other: public data, off feeds as `unlisted` (I-44). Its route is HealthKit data too. A Public
+   route (`{ polyline, trimmed: 500 }`, the first and last 500 m cut off) is on the firehose for good
+   once written. The web's privacy page says so ("A public route is public for good once saved."),
+   so the copy's consent words must name the route whenever routes are Public (25). A route kept
+   in A private space goes only into the row's part in the personal space, which is access control,
+   not encryption (`SPACE_COPY.notEncrypted` beside it). Where the personal space can't be written,
+   the route is saved nowhere, never public. Heart rate read from Apple Health is a sensitive type
+   in 25's terms (25 names `restingHeartRate` sensitive), while a workout's `hr` column starts
+   Public on the web (spec §10.30 is open). Until the owner rules (I-new-20-1), Health heart rate
+   stays on this device. The full GPS track is never kept anywhere, in memory only while
+   `route.storedRoute` runs.
 
 ---
 
@@ -1210,32 +1531,35 @@ Consequences and a recommended design. This was **for the owner to decide**; I-1
 
 Columns: what the tracker is, which HealthKit type backs it, the HK aggregation style (from each type's doc
 page), the unit, the daily value for a local day, and the directions that make sense.
-R = Health → tracker, W = tracker → Health, B = both (ledger).
+R = Health → tracker, W = tracker → Health, B = both (ledger). Since I-12 (C-94), 25's sensitive
+rows are direction R only, whatever the Dir column says HealthKit would allow. A row that names a
+**dimension** stores that dimension's base unit at its fixed scale, and each viewer reads it in
+their own units (§5.2). The other rows keep a free-text unit.
 
 | Tracker | HealthKit type | HK style | HKUnit → tracker unit (scale) | Substrate / input | Daily value (local day) | Dir | Notes |
 |---|---|---|---|---|---|---|---|
 | Steps | `HKQuantityType(.stepCount)` | cumulative | `count()` → steps (0) | number / counter | `.cumulativeSum` | R | Devices record it. Writing it would duplicate. Background delivery is hourly at most. |
-| Walk + run distance | `.distanceWalkingRunning` | cumulative | `meterUnit(with: .kilo)` or `mile()` → km/mi (2) | number / value | sum | R | Pick the unit from `preferredUnits(for:)` at link time. |
+| Walk + run distance | `.distanceWalkingRunning` | cumulative | `meter()` → dimension distance, m (3) | number / value | sum | R | Each viewer reads km or mi (07). No unit is picked at link time. |
 | Active energy | `.activeEnergyBurned` | cumulative | `kilocalorie()` → kcal (0) | number / value | sum | R | Watch-recorded. |
 | Exercise minutes | `.appleExerciseTime` | cumulative | `minute()` → min (0) | number / value | sum | R | Apple-computed ring metric. Share auth is believed disallowed **[unverified]**. Alternative: `HKActivitySummaryQueryDescriptor`. |
 | Stand hours | `HKCategoryType(.appleStandHour)` | category (`.stood`/`.idle`) | count → hours (0) | number / counter | count of `.stood` samples whose start is that day | R | Or `HKActivitySummary.appleStandHours`. The unit reads as roll hours when `try store.wheelchairUse().wheelchairUse == .yes` (`wheelchairUse()` throws and returns an `HKWheelchairUseObject`). |
 | Flights climbed | `.flightsClimbed` | cumulative | `count()` → flights (0) | number / counter | sum | R | |
 | Time in daylight | `.timeInDaylight` (iOS 17) | cumulative | `minute()` → min (0) | number / value | sum | R | Watch-recorded. |
-| Weight | `.bodyMass` | discrete arithmetic | `gramUnit(with: .kilo)` or `pound()` → kg/lb (1) | number / value; goal `reach` with `latest` | `.mostRecent` (or `.discreteAverage` for a mean goal) | B | Write: one instant sample per day, sync id `tracker\|day`. Smart scales stay the authority. |
+| Weight | `.bodyMass` | discrete arithmetic | `gramUnit(with: .kilo)` × 1000 → dimension mass, g (1) | number / value; goal `reach` with `latest` | `.mostRecent` (or `.discreteAverage` for a mean goal) | B | Write: one instant sample per day, sync id `tracker\|day`, saved in kilograms from the stored grams (§6.2). Each viewer reads kg or lb, or the owner's pin. Smart scales stay the authority. |
 | Body fat | `.bodyFatPercentage` | discrete | `percent()` (0–1) ×100 → % (1) | number / value | latest | B | Convert 0.234 ↔ 23.4 %. |
 | Resting heart rate | `.restingHeartRate` | discrete | `count().unitDivided(by: .minute())` → bpm (0) | number / value | latest (Apple re-estimates during the day) | R | The system "may delete earlier samples and replace them with better estimates". Recompute the last 2 days. |
 | Walking heart rate | `.walkingHeartRateAverage` | discrete | bpm (0) | number / value | latest | R | Doc: "You cannot save your own walking heart rate samples." |
 | HRV (SDNN) | `.heartRateVariabilitySDNN` | discrete | `secondUnit(with: .milli)` → ms (0) | number / value | `.discreteAverage` | R | Apple Watch measures it. |
 | HRV (RMSSD) **[27]** | `.heartRateVariabilityRMSSD` | discrete **[unverified]** | ms **[unverified]** | number / value | mean | R | A different statistic from SDNN, so never mix them in one tracker. With an iOS 27 deployment target the type always exists. Offer it only once it has data. |
 | Blood pressure | `HKCorrelationType(.bloodPressure)` = `.bloodPressureSystolic` + `.bloodPressureDiastolic` | discrete (each) | `millimeterOfMercury()` → mmHg (0) | **dataset** with fields `systolic`, `diastolic` (number) | one row per reading (no daily aggregate) | B | Row ↔ correlation, sync id = entry URI. A number tracker can read only systolic (`.discreteAverage`). |
-| Water | `.dietaryWater` | cumulative | `literUnit(with: .milli)` / `fluidOunceUS()` / `cupUS()` → mL, fl oz or cups (0–1) | number / value with presets ("+250 mL") | sum | B | A preset tap = one event sample. A typed total = our day contribution re-set to `c + (T − D)` (invariant 5). Avoid a scale-0 counter in "cups" when reading other apps' mL. |
-| Caffeine | `.dietaryCaffeine` | cumulative | `gramUnit(with: .milli)` → mg (0) | number / value with presets ("+95 mg espresso") | sum | B | Same as water. |
+| Water | `.dietaryWater` | cumulative | `literUnit(with: .milli)` → dimension volume, ml (1) | number / value with presets ("+250 mL", stored 2500) | sum | B | A preset tap = one event sample. A typed total = our day contribution re-set to `c + (T − D)` (invariant 5), all in millilitres. Each viewer reads ml or fl oz. There's no cup unit (07), so no tracker reads or writes cups. |
+| Caffeine | `.dietaryCaffeine` | cumulative | `gramUnit(with: .milli)` → mg (0), free text | number / value with presets ("+95 mg espresso") | sum | B | Same as water, but never the mass dimension: mass is g @ 1, so 95 mg would store as 1 (§5.2). |
 | Alcoholic drinks | `.numberOfAlcoholicBeverages` (iOS 15) | cumulative | `count()` → drinks (0) | number / counter | sum | B | A counter works here because the unit is a count. One tap = one sample. A limit goal fits. |
 | Calories eaten | `.dietaryEnergyConsumed` (+ protein etc.) | cumulative | `kilocalorie()` → kcal (0) | dataset "Food log" (item, kcal) → number rollup | sum of rows | W (rows → samples) / R into a number tracker | Each row writes a sample at its `createdAt` (sync id = entry URI). |
 | Mindful minutes | `HKCategoryType(.mindfulSession)` | category (`notApplicable`) | seconds | **time** (clock) | each sample ↔ session. The day = sum of session seconds. | B | Time sessions with the mapped category write mindful samples. Others' sessions import as `auto` sessions. A number tracker can read "minutes per day" (sum of durations, R). |
 | Meditated today? | `.mindfulSession` | category | — | number / toggle | 1 if any session started that day | R | Feeds streak goals. |
 | Workouts | `HKObjectType.workoutType()` (`HKWorkout`) | sample | duration in seconds | **time**: category ↔ `HKWorkoutActivityType` | each workout ↔ session, `value = endedAt − startedAt` (the lexicon invariant; `workout.duration`, which excludes pauses, can go in a note) | B, **only for mapped categories** | Writing counts toward rings. Use `HKWorkoutBuilder`. |
-| Workout log | `HKWorkout` + `statistics(for:)` + **[27]** `zoneGroupsByType` | sample | per field | **dataset**: activity (choice), duration, distance, energy, avg HR, time in zones | one row per workout | R | No dataset → Health path: rows have no start time, and HealthKit has no sets/reps/weight model. Strength sets stay app-only. |
+| Workout tracker (web Phase 8) | `HKWorkout` of the sport's activity type, `statistics(for:)` (distance, active energy, heart rate, a ride's cadence), `HKMetadataKeyElevationAscended`, `HKWorkoutRoute` | sample | the columns' fixed units: `distance` and `elevation` m (3), `moving` s (0), `hr`/`hrMax` bpm (0), `cadence` spm or rpm (0), `calories` kcal (0) | **dataset** with `entryMode: 'workout'` and a `sport` | one row per workout, keyed by 09 `route.importRkey` | R | §7.6: built like a file import and written through 02 `importWorkouts`. hr and hrMax stay on this device (I-new-20-1). The route is read only while routes are on. Time in zone isn't stored. No dataset → Health path: rows logged by hand have no start time, and HealthKit has no sets/reps/weight model. Strength sets stay app-only. |
 | Worked out today? | `HKWorkout` filtered by activity types | sample | — | number / toggle | 1 if any workout started that day | R | |
 | Sleep | `HKCategoryType(.sleepAnalysis)` | category (stages) | minutes → hours (1) | number / value | union of `allAsleepValues` in the 18:00 → 18:00 night window ending on the wake day | R | Never write sleep from a typed number: that would fabricate intervals. An optional time "Bedtime" clock could write `.inBed` for the measured interval (W). |
 | Daily mood | `HKObjectType.stateOfMindType()` | sample (`.dailyMood`) | valence −1…1 | number / rating (e.g. 1–5) | latest `dailyMood` that day → `MoodMapping.rating` | B | One `dailyMood` per tracker-day, upserted by sync id. Sensitive (§8.3). |
@@ -1251,12 +1575,17 @@ R = Health → tracker, W = tracker → Health, B = both (ledger).
 Per substrate:
 
 - **number**: every R/B row above. The `inputMethod` locks with entries, so the Health link and its unit
-  lock too once derived entries exist.
+  lock too once derived entries exist. On a measured tracker, the `dimension` locks and the owner's
+  display pin stays open (05 `trackerForm.locksFor`).
 - **time**: mindful sessions and workouts. A category is mapped, each mapping is an explicit choice, and the
   session's local day is its `startedAt` day.
 - **list**: choice-mode logs for categorical Health data (flow, menopausal state, emotions).
-- **dataset**: one row per multi-value Health record (BP readings, workouts, food). Number fields carry the
-  dataset field's own `scale`.
+- **dataset**: one row per multi-value Health record (BP readings, food). Number fields carry the
+  dataset field's own `scale`, and a measured column (07) its dimension's base unit. A **workout
+  tracker** (`entryMode: 'workout'`) is the exception. Its rows come from §7.6's plan through 02
+  `importWorkouts`, not from `AutoEntryDiff`. Its keys are `importRkey`s, not
+  `deterministicRkey`s, and it's additive only. Blood pressure is sensitive (25), so its rows stay
+  on the device.
 - **project**: none.
 
 ---
@@ -1291,6 +1620,11 @@ disable manual logging); whether `auto` Health entries should be kept off the ac
 records already do). With it, `HKMetadataKeySyncVersion` could be derived from the record and be identical
 on every device (§6.1).
 
+Since web `ddecb23`: workouts need nothing more from the lexicons. The entry already has `route`,
+`startedAt`, `endedAt`, `auto` and `backfill`, and the dataset has `entryMode`, `sport` and
+`routes`. The `unit` property above is moot on a tracker that measures: its `dimension` and the
+record's own `unit` and `scale` fix what's stored (§5.2), so the link never names a unit for it.
+
 ---
 
 ## 11. Testing
@@ -1310,6 +1644,60 @@ on every device (§6.1).
 - **iOS 27 checks on a device:** limited history (pick "recent window" and confirm the backfill clamps and
   the copy), whether collection buckets go empty (forum 838450: compare with per-day queries), and
   sync-id replacement for `HKWorkout` and `HKStateOfMind`.
+- **Workouts (§7.6), pure, on Linux** (`HealthWorkoutTests`). The values below are the web's own,
+  from running the JS at `ddecb23` (Node 22, `TZ=Europe/London`, `en-US`), so the Swift must give
+  the same:
+
+  | Call | Result |
+  |---|---|
+  | `importRkey("healthkit:8F4A2C1E-3B5D-4E6F-9A0B-1C2D3E4F5A6B", "2026-12-12T08:30:00.000Z")` | `"3n4hiioj6k23w"` (hash `& 0x3ff` = 60) |
+  | the same uuid, `"2026-12-13T17:05:30.250Z"` | `"3n4kvrfeask3w"` |
+  | the same uuid in lower case, `08:30:00.000Z` | `"3n4hiioj6k2dw"`: case changes the key |
+  | the same uuid, `08:30:00.123Z` | `"3n4hiiomwns3w"` |
+  | `"healthkit:C0FFEE00-1111-2222-3333-444455556666"`, `08:30:00.000Z` / `2026-12-13T17:05:30.250Z` | `"3n4hiioj6k2mg"` / `"3n4kvrfeaskmg"` |
+  | `"healthkit:00000000-0000-0000-0000-000000000000"`, `08:30:00.000Z` | `"3n4hiioj6k22x"` |
+  | `importRkey("", start)`, `importRkey(id, nil)` | nil, nil |
+  | `importTimes` start `2026-12-12T08:30:00.000Z`, end `09:22:10.000Z`, now `10:00Z` | date `2026-12-12`, `createdAt` = start, backfill false |
+  | the same, now `2026-12-14T08:30:00.000Z` (exactly 48 h) / `…08:30:00.001Z` | backfill false / true |
+  | the same, now `2026-12-15T09:00Z` (a phone off for three days) | backfill true |
+  | start `2026-06-30T23:30Z`, end `2026-07-01T00:20Z`, now `2026-07-01T01:00Z` | date `2026-07-01` (00:30 BST), backfill false |
+  | end before start; no `now` | `endedAt` nil; backfill true |
+  | `sameWorkout` FIT `{08:30:02Z, 10200.4 m}` with Health `{08:30:00Z, 10180 m}` / `9900 m` / `{08:31:03Z, 10200.4 m}` (61 s after the FIT) / no distance | true / false / false / true |
+  | `sameWorkout` Watch `{08:30:00Z, 10200.4}` with another app `{08:30:41Z, 10105}` / `{08:31:01Z, 10200}` | true (`.duplicate`) / false |
+  | `sameDistance(10000, 10180)` / `(10000, 10200)` / `(10000, 10205)` / `(10000, 10250)` / `(0, 10000)` | true / true / false / false / false |
+  | `importFields`, a run with every column, `{ distance 10200.4, moving 3130.4, elevation 84.25, hr 151.6, hrMax 178, cadence nil, calories 712.3 }` | `distance 10200400, moving 3130, elevation 84250, hr 152, hrMax 178, calories 712` |
+  | the same through `copySummary` (hr and hrMax removed) | `distance 10200400, moving 3130, elevation 84250, calories 712` |
+  | a run's default columns (distance, moving, elevation, hr), `copySummary` | `distance 10200400, moving 3130, elevation 84250` |
+  | a ride's default columns, `{ 40500 m, 5400.2 s, 312.7 m, cadence 86.4 "rpm", 980 kcal }` | `distance 40500000, moving 5400, elevation 312700, cadence 86` |
+  | a swim's default columns, `{ 1500 m, 1925.6 s, 400 kcal }` | `distance 1500000, moving 1926` |
+  | a run's default columns, indoors (no distance), `moving 1800` | `moving 1800` only |
+  | elevation 0 and calories 0 | elevation 0 kept, calories left out |
+  | moving 360000 s | moving left out (over `MAX_MOVING`) |
+  | a run's columns with a cadence in `"rpm"` | cadence left out (a ride's rpm never goes into a run's spm) |
+  | a tracker with only `distance` on, no distance in the summary | `[]`, so `.noFigures` |
+
+  `storedRoute` on a straight 3 km line north from 51.5, −0.12 (301 points, one every 10 m and 3 s,
+  as `{ lat, lon, t }`): Public gives `{"polyline":"itjyH~lV_cB?","trimmed":500}`, 2 points from
+  51.50549 to 51.52149, each 610 m as the crow flies from its end of the line. A private space
+  gives `{"polyline":"_riyH~lVsgD?"}`, whole. Off gives nil. A 0.9 km line gives nil for Public and
+  2 points for a private space. A workout that never moved (every point in one place) gives nil.
+  A 0,0 first fix, points out of time order, or a stale first fix 5 km away and 2 minutes earlier
+  give the same Public route as the clean line.
+
+  Units (§5.2, JS `toStored`): 71.4 kg × 1000 → 714000 at g @ 1; 71.43 kg → 714300; 250 mL → 2500
+  at ml @ 1, and `fromStored(2500, 1)` = 250; 0.234 × 100 → 234 at % @ 1; 0.095 g → 1 at g @ 1
+  (why caffeine is never mass); −2.5 → −2 at scale 0. 07 `recogniseUnit`: `kg` → mass, `mL` and
+  `ml` → volume, `km` → distance; `mg`, `steps`, `%`, `bpm`, `kcal` and `h` → nil. 07
+  `cleanMeasure` keeps `dimension: mass` on a number `value` tracker with a `health` key, and drops
+  it with a `connection` or on a counter.
+
+  The plan's own cases (no JS counterpart; assert them in Swift): a `fromThisApp` workout is
+  `.ownWrite` even when its sport matches; an rkey another tracker holds is `.elsewhere` and isn't
+  in `overlay`; an rkey in `ledger.copied` that isn't stored is `.deletedHere`; a hand-logged 10 km
+  row on the day pairs with a 10.18 km Health run (`.matched`, `sameAs` gains the pair); with
+  routes on, a workout with no route that ended 10 minutes before `now` is in `waiting` and not in
+  `copies`, and one that ended 20 minutes before is in `copies` with no route; the overlay keeps
+  `hr` and `hrMax`, and `copies` never has them.
 
 ---
 
@@ -1338,6 +1726,19 @@ on every device (§6.1).
 14. Whether custom metadata keys starting with `HK` are rejected (believed reserved, not stated on the current pages).
 15. Whether the 26.1 blood-pressure fix lets a `.bloodPressure` correlation with other than one systolic and one
     diastolic sample save (the note reads as a bug fix; we always write exactly one of each).
+16. Workouts (§7.6), none of which were in the 2026-10-20 pass: the `HKWorkoutActivityType` cases
+    and distance types in §7.6's sport table (`.distanceRowing` above all); `.cyclingCadence` and its
+    unit; `HKQuery.predicateForWorkouts(with:)`; `HKMetadataKeyElevationAscended` and its value
+    type; whether `workout.statistics(for:)` needs read permission for each quantity type.
+17. Routes: `HKSeriesType.workoutRoute()` as a read type and as an observer type; reading the
+    locations through `HKWorkoutRouteQuery` or a descriptor; whether a route sample can be saved
+    after its workout (the 15-minute wait); that a negative `horizontalAccuracy` marks an invalid
+    fix; that reading a route's locations needs no Core Location permission or purpose string.
+18. That a workout another device of this app saved has `HKSource.default()` as its source here.
+    The sync-id prefix check covers it either way.
+19. Whether `HKWorkout.uuid` is stable across a person's devices once Health syncs it. If it isn't,
+    two devices key one workout two ways, and §7.6's step 8 (the 60 s and 2 % match) is what keeps
+    one row.
 
 ---
 
@@ -1526,3 +1927,172 @@ Nothing here names the app. I-13 to I-16 are untouched by D-8, D-22 and
 D-23: signed out (D-22) a tracker page shows the record's setup and no
 entries (`RemoteTracker.jsx`), so a Health figure reaches a visitor only as
 25 §7 says.
+
+## Update log (2026-12-16: web 71efad6 → ddecb23)
+
+Read against the web at `ddecb23` (Phase 8: units P8.1, metrics P8.2, private fields P8.3, areas
+P8.4, workouts P8.5 and P8.7, routes P8.6; D-24 to D-28) with `git diff 71efad6 ddecb23` on every
+web file this spec cites, and the new files read whole at `HEAD`: `src/utils/route.js`,
+`workout.js`, `routeParse.js` (`summarise`, `sourceIdOf`, `sportFromFit`), `workoutImport.js`,
+`units.js`, `measureRecord.js`, `fieldPrivacy.js` (`splitRow`), `tid.js` (`tidFrom`),
+`trackerStore.js` (`importWorkouts`, `heldEntryRkeys`, `routeWriteState`), `checkinFlow.js`
+(`importedRowsOn`) with `hooks/useCheckinFlow.js`, the entry and dataset lexicons,
+`docs/design/companion-app.md`, `decisions.md` D-24, D-25 and D-28, `spec.md` §10.30 and §10.31,
+`plan.md` and `src/constants/legal.js`. 25 was read for its rules only; its own update goes to a
+second writer, who gets this log's items for 25 in the report. Every vector in §11 comes from
+running the web's JS at `ddecb23` (Node 22, `TZ=Europe/London`, `en-US`).
+
+| Section | Change | Web source at HEAD |
+|---|---|---|
+| §0 | Items 7 (workouts into a workout tracker, built as a file import builds them) and 8 (base units) added | `docs/design/companion-app.md`; D-24, D-25, D-28 |
+| §1 | Workout zones: not stored, because a workout tracker's columns are fixed; at most a reading on the device, out of v1 | `src/utils/workout.js` (`WORKOUT_FIELDS`) |
+| §4 | A workout tracker's link is `read` only; its read types follow its columns and routes (the new table) | `workout.js` (`WORKOUT_FIELDS`, `SPORTS[].cadenceUnit`, `routesOf`); `companion-app.md` "Background sync and battery" |
+| §5.2 | Units: measured trackers are read in the base unit and stored at the fixed scale with 01 `toStored`; `preferredUnits(for:)` is no longer read for storage; the conversion table; caffeine is never a mass; a `health` key keeps the measure | `src/utils/units.js` (`DIMENSIONS`, `recogniseUnit`), `scale.js` (`toStored`), `measureRecord.js` (`cleanMeasure`); D-24, D-25 |
+| §5.3 | A workouts paragraph pointing to §7.6 | (none) |
+| §6.2 | Writes start from the stored figure: `fromStored`, then the base `HKUnit`, never the display unit or the pin; no cups | `units.js`, `scale.js` (`fromStored`) |
+| §6.5 | A workout this app saves never comes back as a workout tracker's row | `companion-app.md` |
+| §7.2 | Invariant 4: a workout tracker skips every workout this app wrote. Invariant 5: `T`, `D` and `c` in base units. Invariant 6: workout rows key by `importRkey` and are additive only | `route.js` (`importRkey`), `tid.js` (`tidFrom`) |
+| §7.6 | New: the row, the sports, the figures, the route, the seam (`HealthSource.workouts`, `route`), `HealthWorkouts`, `HealthWorkoutLedger`, the plan, copying, the view, deletion, check-ins, waking, one reader per sport | `trackerStore.js` (`importWorkouts`, `heldEntryRkeys`, `routeWriteState`); `route.js` (`importRkey`, `importTimes`, `sameWorkout`, `sameDistance`, `storedRoute`); `workout.js` (`importFields`, `SPORTS`, `cleanRoutes`, `MAX_MOVING`); `workoutImport.js` (`rowIsWorkout`); `routeParse.js` (`summarise`); `fieldPrivacy.js` (`splitRow`); `checkinFlow.js` (`importedRowsOn`); `leveling.js` (`XP.autoEntry`); `companion-app.md`; spec.md §10.31 |
+| §8 | Item 7: workouts, routes and heart rate (a Public route is on the firehose for good; a private one is access control, not encryption; Health heart rate stays on the device) | `src/constants/legal.js` ("A public route is public for good once saved."); spec.md §10.30 |
+| §9 | The intro (25's sensitive rows are R only, C-94; dimensions); distance, weight, water and caffeine rows in base units; the Workout log row replaced by the workout tracker row; the number and dataset bullets | `units.js`, `workout.js` |
+| §10 | No lexicon change needed for workouts; the link's `unit` is moot on a measured tracker | `lexicons/to.atpota.tracker.entry.json` (`route`, `startedAt`, `endedAt`), `…dataset.json` (`entryMode`, `sport`, `routes`) |
+| §11 | Workout, route and unit vectors from the JS, and the plan's own cases | the scripts below |
+| §12 | Items 16 to 19 (workout and route HealthKit names, the source of another device's saves, the uuid across devices) | (none) |
+
+The vectors came from five throwaway scripts in the session's scratch directory (not in the
+repo). Three import `route.js`, `workout.js`, `units.js`, `scale.js` and `tid.js` from `src/`
+(`importRkey`, `importTimes`, `sameWorkout`, `sameDistance`, `workoutColumns`, `importFields`,
+`SPORTS`, `DIMENSIONS`, `toStored`, `fromStored`, `recogniseUnit`, `tidFrom`), one builds a
+straight 3 km line of `{ lat, lon, t }` points for `storedRoute`, and one runs `measureRecord.js`'s
+`cleanMeasure`. `git diff --stat HEAD -- src lexicons` was empty, so the
+working tree they imported is `ddecb23`.
+
+**Checked and unchanged.** `syncConnectedTracker`, `refreshConnection`, `backfillConnectedTracker`
+and `backfillWithFeedback` are byte-identical at `71efad6` and `ddecb23`, so §7.3's diff, its modes
+and §7.4 still mirror them (and `AutoEntryDiff` still serves every substrate but a workout
+tracker). `tid.js`'s `deterministicEntryRkey` and `deterministicRkey` are unchanged; the file only
+gained `tidFrom`, which `importRkey` uses. The number lexicon gained measures and `metrics`, and the time
+lexicon `metrics` (P8.1, P8.2), none of which a Health link reads or writes: a metric is derived, never
+stored (07), so Health-filled entries feed metrics as any entry does. §6.1's metadata contract, §6.3,
+§6.4, §6.6 and §6.7, §7.1's directions, §5.4's observer code (an object type already gets
+`.immediate`), §5.5 and §2's setup need no change: no new entitlement, purpose string or
+background mode. The purpose strings (§2) already say "such as steps or sleep", which covers
+workouts. Areas (P8.4) and private columns (P8.3) change no Health path: a part is written by the
+store's split, never by the engine. §8's "access control, not encryption" still paraphrases
+CLAUDE.md. Nothing here names the app.
+
+**Not verified.** No iOS SDK here, so every HealthKit name §7.6 adds is **[unverified]** (§12
+items 16 to 19): the activity types and distance types per sport, `.distanceRowing`,
+`.cyclingCadence`, `predicateForWorkouts(with:)`, `HKMetadataKeyElevationAscended`, the route
+query and `HKSeriesType.workoutRoute()`, whether a route sample can land after its workout, the
+`horizontalAccuracy` rule, whether reading a route needs a Core Location permission, and whether
+`HKWorkout.uuid` is the same on each of a person's devices.
+The Swift in §7.6 is a sketch at 00's conventions. It wasn't compiled, because 09's `WorkoutSummary`,
+02's `importWorkouts` and 25's `HealthLink` aren't written in Swift yet. 09's real name for the
+summary type wins over `WorkoutSummary`.
+
+### For 00 and the README
+
+**New Swift files.**
+
+| Canonical path | Contents | Owner | Suite |
+|---|---|---|---|
+| `Util/Health/HealthWorkouts.swift` (TrackerKit) | `HealthWorkout`, `HealthWorkoutSkip`, `HealthWorkoutCopy`, `HealthWorkoutPlan`, `HealthWorkouts` (`sourcePrefix`, `sourceID`, `rkey`, `copySummary`, `reader`, `needsRoute`, `plan`) | 20 | `HealthWorkoutTests` |
+| `Util/Health/HealthWorkoutLedger.swift` (TrackerKit) | `HealthWorkoutLedger` and its `Entry` (`copied`, `sameAs`), lenient `decode`, sorted `encoded`, `removeAll(did:)` | 20 | `HealthWorkoutTests` |
+| `Store/HealthWorkoutLedgerStore.swift` (TrackerKit) | `@MainActor @Observable final class HealthWorkoutLedgerStore` over an injected 25 `HealthDeviceFile` (25's `HealthDeviceStore` pattern: a read that throws holds writes, another version is moved aside) | 20 | `HealthWorkoutTests` |
+| `Store/TrackerStore+HealthWorkouts.swift` (TrackerKit) | the workouts pass: window, `needsRoute`, routes, `plan`, `HealthGate.publish`, one `importWorkouts` call, the ledger; and the view rule of C-new-20-2 | 02 file, 20 behaviour | `HealthWorkoutTests` against a fake `HealthSource` |
+| `Tracker/Platform/Health/HealthWorkoutReads.swift` (app) | `HealthSync`'s `workouts(sport:since:until:cal:)` and `route(of:visibility:)`; the activity type ↔ sport map; the statistics; `CLLocation` → `{ lat, lon, t }` → 09 `route.storedRoute` inside the call; a workout tracker's read types (§4) | 20 | device checks (§12 items 16 to 19) |
+| `Tracker/Platform/Health/HealthWorkoutLedgerFileStore.swift` (app) | `nonisolated struct HealthWorkoutLedgerFileStore: HealthDeviceFile` over `Application Support/health-workouts.json` (atomic, protected, excluded from backup after each write; moved aside to `health-workouts.unreadable.json`) | 20 | none (as `HealthDeviceFileStore`) |
+| `Tests/TrackerKitTests/Health/HealthWorkoutTests.swift` | suites `HealthWorkoutKeyTests` (`importRkey` and `importTimes` through `HealthWorkouts`), `HealthWorkoutPlanTests` (steps 1 to 11, the waiting rule, `copySummary`), `HealthWorkoutLedgerTests`, `HealthWorkoutViewTests` (C-new-20-2) with §11's vectors | 20 | itself |
+
+Changed: `Util/Health/HealthSource.swift` gains `workouts(sport:since:until:cal:)` and
+`route(of:visibility:)` (00 §3.17's protocol text). `Util/Health/HealthMetric.swift`'s
+`HealthMapping` gives distance, weight and water a `dimension` in place of unit choices, keeps
+caffeine and the rest free text, and gains a workout-tracker row per sport. 00 §2's *Health files*
+row adds `health-workouts.json`. `HealthLogicTests` gains §11's unit conversions. No renames.
+
+**Proposed rulings.**
+
+- **C-new-20-1 Workout source id and key.** `sourceID = "healthkit:" + HKWorkout.uuid.uuidString`,
+  passed as given (upper case). A workout row's rkey is 09 `route.importRkey(sourceID, startedAt)`,
+  with `startedAt` the record's ISO string. That is invariant 6's one exception (it amends C-8's
+  `deterministicRkey` rule for workout trackers), and workout rows are additive only. `companion-app.md` says "prefixed by the platform" without spelling the prefix,
+  so a web companion, if one is ever built, should use the same string. That's a web docs note, not
+  this port's change. Owner 20.
+- **C-new-20-2 The view for a workout tracker** replaces 25 §9.5 step 3 for workout trackers only.
+  A stored row is never replaced by its overlay row. On this device it gains only the `hr` and
+  `hrMax` cells it lacks, from the plan's `heartRate` (by rkey or `sameAs` pair). The overlay rows that match no stored
+  rkey, aren't in `copied` and have no `sameAs` pair are added. Reason: an imported row edited by
+  hand keeps `auto` since P8.6, so 25's replace-by-rkey would hide the edit, the note and the
+  photos. Owners 25 (rule text), 02 (`effectiveEntriesByTracker`).
+- **C-new-20-3 Health ops are marked.** The ops the Health pass queues carry `origin: "health"`, a
+  new optional op field (02). 25 §9.5's drain re-check (step 4) and purge on stop (step 5) apply
+  only to ops with it, never to a row edit or a file import, which are both `auto` on a workout
+  tracker. Dropping or purging an entry put also removes the part op queued with it (same rkey,
+  personal space), so no private part lands for an entry that didn't. Owners 02, 25.
+- **C-new-20-4 `importWorkouts` for Health.** 02's Swift `importWorkouts` takes, besides the web's
+  arguments, a per-workout `backfill: Bool?` (true forces it, nil keeps the 48 h rule, and a held
+  row still keeps its own), a batch `visibility: String?` (nil is the tracker's, as on the web) and
+  an `origin`. Called without them it behaves as the web. Owner 02.
+- **C-new-20-5 Health units.** A measured tracker linked to Health is read and saved in its
+  dimension's base unit, stored with 01 `toStored` at 07's fixed scale (mass read in kilograms ×
+  1000, volume in millilitres, distance in metres). `preferredUnits(for:)` no longer picks a stored
+  unit, so 25 §3.2's Unit `Segmented` and its lock become the owner's pin (open) over a locked
+  dimension. Caffeine stays free-text `mg`, never mass. Owners 20, 25.
+- **C-new-20-6 A workout tracker's read types** follow its columns and routes (§4's table): the
+  heart rate type only while `hr` or `hrMax` is on, the route type only while routes are on, each
+  asked for when it's turned on. `HealthLinkRegistry.linkedSampleTypes()` adds
+  `HKSeriesType.workoutRoute()` while a reader's routes are on. Owner 20 (25 for the words).
+- **C-new-20-7 Check-ins read stored rows.** 11's port of D-19's linking (`importedRowsOn`) reads
+  the store's rows, never `HealthOverlay`, and a workout tracker's Health link doesn't make 05's
+  `Connections.logsItself` (C-8) true (I-new-20-3's default). Owners 11, 05, 25.
+- **C-new-20-8 09 exposes the row match.** The JS `workoutImport.js#rowIsWorkout` is private; 09
+  should expose its Swift port (a row with a start: `sameWorkout`; a hand-logged row: the same day
+  and `sameDistance`) for §7.6's step 8, rather than 20 copying it. Owner 09.
+
+**Owner questions** (each has a default; none blocks).
+
+- **I-new-20-1 Heart rate from Apple Health on workout rows.** 25 treats heart rate as sensitive
+  (device only, never saved); the web's `hr` column starts Public (spec §10.30, open). Options:
+  (a) Health heart rate never leaves the device, whatever the column's visibility, and shows on
+  this device through the overlay; (b) it goes only into the row's part when the column is A
+  private space (25's I-42 lists that option for sensitive types and defaults to device only); (c) it follows the
+  column's visibility, as a file import does. **Default (a).** A heart rate typed by hand into a
+  copied row is the person's input and is stored as the column says.
+- **I-new-20-2 Visibility of a copied workout.** (a) `"unlisted"`, as every Health copy (I-44);
+  (b) the tracker's, as `companion-app.md` and the web's file import write it. **Default (a).**
+- **I-new-20-3 A workout tracker linked to Health, in check-ins and by hand.** (a) It stays
+  loggable by hand and is asked in check-ins; only a copied, stored row answers a card, and a hand
+  answer pairs with the Health run by the 2 % rule; (b) I-16's rule, never asked and hand logs
+  refused. **Default (a)**, since rows are events and a run without a watch is still a run.
+- **I-new-20-4 Other activity types** (elliptical, wheelchair, strength, HIIT and the rest).
+  (a) Ignored in v1; (b) "place or skip" per type in the link's settings, as `companion-app.md`
+  has it. **Default (a).**
+- **I-new-20-5 A workout deleted in Apple Health after it was copied.** (a) The row stays; it may
+  carry a note or photos, and the tracker's page deletes it; (b) the row is deleted too, which
+  needs a device-local uuid → rkey map. **Default (a).**
+- **I-new-20-6 A Public route from Apple Health.** (a) It follows the tracker's routes setting, with
+  the copy's consent words naming the route when routes are Public; (b) a route read from Health
+  is only ever kept in A private space. **Default (a)**, since the trim is the file import's and the
+  person chose Public in the routes setting (App Review 5.1.3: disclosure with express permission).
+
+**Build-plan items.**
+
+- A new TrackerKit item after K3.7 (proposed **K3.7b**, "the Health workouts core"):
+  `HealthWorkouts`, `HealthWorkoutLedger`, `HealthWorkoutLedgerStore`,
+  `TrackerStore+HealthWorkouts` (the pass against a fake `HealthSource`), C-new-20-2's view,
+  C-new-20-3's marked ops with the scoped re-check and purge, with `HealthWorkoutTests`. After
+  K3.7 and the items that port 09's `workout` and `route` and 02's `importWorkouts`.
+- **N6.3c** "HealthKit workout import", after N6.3a and K3.7b: `HealthWorkoutReads`,
+  `HealthWorkoutLedgerFileStore`, the workouts and route observers, the per-column read
+  requests, and §12 items 16 to 19 checked on a device. A workout tracker's link sheet and
+  words come with N6.3b (25).
+
+**For 25's writer** (the report repeats these). Per-sport presets for workout trackers; the copy
+confirmation's words for a route (Public: trimmed, public for good; A private space: the personal
+space, with `notEncrypted`) and for private columns going to the personal space; the line saying
+Health heart rate stays on the iPhone (I-new-20-1); §3.2's Unit row as the pin (C-new-20-5); the
+`logsItself` exception and check-in behaviour (I-new-20-3, C-new-20-7); the stop choices' count by
+`ledger.copied`; one reader per sport in the link flow; the review notes (§10.3) and the privacy
+label naming workouts and routes; and the `workout` metric now reading the heart rate and route
+types (C-new-20-6).

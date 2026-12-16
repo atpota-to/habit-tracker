@@ -1360,15 +1360,21 @@ not a PDS record; the reported person is never told.
 
 `PATREON_URL`, `stripeEnabled`, `startCheckout(oauthClient, plan: 'monthly' | 'yearly')`
 (form POST, navigates away), `openBillingPortal(oauthClient)`,
-`fetchSupportInfo(oauthClient)` → `{ ok, supporter: { active, tier, source } | null,
+`fetchSupportInfo(oauthClient)` → `{ ok, supporter: { active, tier, source, sources } | null,
 stripeConfigured: bool | null }` (never throws; `ok: false` with both unknown
-when it couldn't ask; `hooks/useSupportInfo.js`).
-Show Stripe when `stripeEnabled && stripeConfigured !== false`. Stripe returns
+when it couldn't ask; `hooks/useSupportInfo.js`). `supporter` is the union of
+every provider (`sql/027`, `docs/SUPPORTERS.md`): `source` the newest that
+counts (`stripe`, `apple` or `patreon`), `sources` all that count now.
+Show Stripe when `stripeEnabled && stripeConfigured !== false`. A supporter
+whose `sources` has `apple` and not `stripe` gets no Manage your support (what
+counts is changed with Apple, not in Stripe's portal) but "You support the app through the App Store.
+You can change it in your Apple Account settings." (`SettingsRows.jsx#appStoreOnly`). Stripe returns
 to `/settings?support=success&session_id=…` or `?support=cancelled`:
 `hooks/useSupportReturn.js`, mounted by `screens/settings/Settings.jsx`,
 toasts it, strips the params and, after a success, reads your status again a
 few times (the webhook can land after the first read).
-`readSupporterSet(dids)` → `Set<did>` \| null (null: couldn't ask; the badge
+`readSupporterSet(dids)` → `Set<did>` \| null (from the public
+`trackerapp_supporters` view, `did` and `status` only; null: couldn't ask; the badge
 beside names reads it through `hooks/useSupporters.js`;
 `feedService.loadSupporterSet` is the lenient twin feed enrichment uses).
 

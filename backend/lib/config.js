@@ -41,6 +41,58 @@ const EXTRA_SCOPE_TOKENS = SPACES_ENABLED ? SPACE_SCOPES.split(' ') : [];
 // The base scope: what an ordinary sign-in asks for.
 const OAUTH_SCOPE = scopes.baseScopeTokens({ extraTokens: EXTRA_SCOPE_TOKENS }).join(' ');
 
+// ─── Native app redirects (the iOS app; docs/ios/port/03-services.md §2.5) ──
+// The native app signs in through this same BFF: the account's server still
+// redirects to the https /oauth/callback (the client's only registered
+// redirect_uri), and the callback then hands the session to the app at a
+// private-use URI such as `to.atpota.tracker://oauth/callback`, which only
+// the ASWebAuthenticationSession that started the sign-in intercepts.
+//
+// NATIVE_REDIRECT_URIS lists those URIs, comma-separated, and a redirect is
+// allowed only when it is one of them character for character: no prefix,
+// host or path matching, no normalising of the caller's string. Every
+// custom-scheme URL has the opaque origin "null", so an origin comparison
+// (isAllowedFrontend) would admit every scheme at once; it never sees these.
+//
+// An entry is used only when it is a private-use scheme in reverse-DNS form
+// (RFC 8252 §7.1: a dot in the scheme, which also rules out http, https,
+// javascript, data, file, blob and every other web scheme), written in its
+// canonical form (what `new URL(entry).href` gives back, so the Location the
+// callback builds from it starts with exactly that text), with no user, query
+// or fragment (the callback adds its own query), at most 512 characters.
+// Anything else is ignored with a warning, never widened into a match.
+// Unset or empty (the default): no native redirect, the web flow as before.
+const NATIVE_REDIRECT_MAX = 512;
+
+function nativeRedirectProblem(entry) {
+  if (entry.length > NATIVE_REDIRECT_MAX) return `longer than ${NATIVE_REDIRECT_MAX} characters`;
+  let u;
+  try {
+    u = new URL(entry);
+  } catch {
+    return 'not a URL';
+  }
+  const scheme = u.protocol.slice(0, -1);
+  if (!scheme.includes('.')) return 'not a private-use scheme in reverse-DNS form (e.g. to.atpota.tracker://oauth/callback)';
+  if (u.username || u.password) return 'carries a user or password';
+  if (u.search || u.hash || entry.includes('?') || entry.includes('#')) return 'carries a query or fragment';
+  if (u.href !== entry) return `not in canonical form (write it as ${u.href})`;
+  return null;
+}
+
+function parseNativeRedirects(text) {
+  const uris = [];
+  const refused = [];
+  for (const raw of String(text || '').split(',')) {
+    const entry = raw.trim();
+    if (!entry) continue;
+    const problem = nativeRedirectProblem(entry);
+    if (problem) refused.push({ entry, problem });
+    else if (!uris.includes(entry)) uris.push(entry);
+  }
+  return { uris: Object.freeze(uris), refused };
+}
+
 // Env URLs are easy to paste without a scheme (e.g. "example.com/x"). OAuth
 // requires ABSOLUTE https URLs for client_id / redirect_uri / client_uri /
 // jwks_uri — a missing scheme makes @atproto/oauth-client reject the client
@@ -61,6 +113,11 @@ class Config {
     // is reported to the frontend by /oauth/session so the UI can show the
     // Spaces surfaces only where they can actually work.
     this.spacesEnabled = SPACES_ENABLED;
+    // The native app's exact redirect URIs (above); refused entries are
+    // reported by validate().
+    const native = parseNativeRedirects(process.env.NATIVE_REDIRECT_URIS);
+    this.nativeRedirectUris = native.uris;
+    this.refusedNativeRedirects = native.refused;
 
     // OAuth configuration (default a missing scheme to https://)
     this.oauthClientId = process.env.OAUTH_CLIENT_ID
@@ -95,6 +152,12 @@ class Config {
     console.log(`🌐 Vercel URL: ${this.vercelUrl}`);
     console.log(`🔧 Environment: ${this.nodeEnv}`);
     console.log(`🛰️  atproto Spaces: ${this.spacesEnabled ? 'enabled (alpha)' : 'disabled'}`);
+    if (this.nativeRedirectUris.length) {
+      console.log(`📱 Native app redirects: ${this.nativeRedirectUris.join(', ')}`);
+    }
+    for (const { entry, problem } of this.refusedNativeRedirects) {
+      console.warn(`⚠️ NATIVE_REDIRECT_URIS: ignoring ${JSON.stringify(entry)}: ${problem}.`);
+    }
 
     // Warn if Supabase is not configured
     if (!this.supabaseUrl || !this.supabaseServiceKey) {
@@ -195,7 +258,16 @@ class Config {
   }
 
   /**
-   * Check if a URL is an allowed frontend
+   * Check if a URL is an allowed frontend: a web page (http or https) on
+   * FRONTEND_URL's origin.
+   *
+   * The opaque-origin guard: every custom-scheme, data:, file: or
+   * javascript: URL has the origin "null", so they would all match each
+   * other (and a FRONTEND_URL that was ever one of them) by origin. An
+   * opaque origin never matches here, on either side; a native app's
+   * redirect goes through isAllowedNativeRedirect, exact strings only. A
+   * blob: URL carries its creator's origin (blob:https://app/…), so the
+   * scheme must be http or https as well.
    * @param {string} url - URL to check
    * @returns {boolean}
    */
@@ -204,13 +276,41 @@ class Config {
     try {
       const parsed = new URL(url);
       const origin = parsed.origin;
+      if (origin === 'null') return false;
+      if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return false;
       return this.allowedFrontendUrls.some(allowed => {
         const allowedOrigin = new URL(allowed).origin;
-        return origin === allowedOrigin;
+        return allowedOrigin !== 'null' && origin === allowedOrigin;
       });
     } catch {
       return false;
     }
+  }
+
+  /** The native app's exact redirect URIs (NATIVE_REDIRECT_URIS, checked above). */
+  get allowedNativeRedirects() {
+    return this.nativeRedirectUris;
+  }
+
+  /**
+   * Check if a URL is one of the native app's redirect URIs, character for
+   * character. Only a string is ever compared: no parsing, so no form of
+   * the URI that a parser would normalise (a case, a dot segment, a space)
+   * can stand in for it, and no query can ride it.
+   * @param {string} url - URL to check
+   * @returns {boolean}
+   */
+  isAllowedNativeRedirect(url) {
+    return typeof url === 'string' && this.nativeRedirectUris.includes(url);
+  }
+
+  /**
+   * Where a sign-in may send its session: the web frontend, or the native app.
+   * @param {string} url - URL to check
+   * @returns {boolean}
+   */
+  isAllowedRedirect(url) {
+    return this.isAllowedFrontend(url) || this.isAllowedNativeRedirect(url);
   }
 
   get clientMetadata() {
@@ -261,3 +361,4 @@ module.exports = config;
 module.exports.OAUTH_SCOPE = OAUTH_SCOPE;
 module.exports.EXTRA_SCOPE_TOKENS = EXTRA_SCOPE_TOKENS;
 module.exports.SPACES_ENABLED = SPACES_ENABLED;
+module.exports.parseNativeRedirects = parseNativeRedirects;

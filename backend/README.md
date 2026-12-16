@@ -22,8 +22,9 @@ All under the deployment origin (rewrites in `vercel.json`):
 
 | Route | Method | Purpose |
 |---|---|---|
-| `/oauth/login?handle=<h>&redirect_uri=<frontend>` | GET | Start the flow; redirects to the PDS authorize URL. Round-trips `redirect_uri` via `state`. |
-| `/oauth/callback` | GET | PDS redirects here; exchanges the code, stores the session, mints a frontend token, redirects to the frontend with `?session=<token>&did=<did>`. |
+| `/oauth/login?handle=<h>&redirect_uri=<frontend>` | GET | Start the flow; redirects to the PDS authorize URL (or answers `{ authUrl }` for `Accept: application/json`). Round-trips `redirect_uri` via `state`. |
+| `/oauth/callback` | GET | PDS redirects here; exchanges the code, stores the session, mints a frontend token, redirects to the frontend (or the native app) with `?session=<token>&did=<did>`. |
+| `/oauth/step-up` | POST (`Authorization: Bearer`) | `{ collections, redirect_uri }` → `{ authUrl }`: sign in again with write access to more collections. |
 | `/oauth/session` | GET (`Authorization: Bearer <token>`) | `{ success, authenticated, oauthSessionMissing, user:{ did, handle, ... } }`. |
 | `/oauth/proxy` | POST (`Authorization: Bearer`, `X-XRPC-Method: <nsid>`, optional `X-Atproto-Proxy`) | Executes the XRPC method against the user's PDS; `{ success, data }`. |
 | `/oauth/upload-blob` | POST (`Authorization: Bearer`) | `{ blob:<base64>, encoding }` → uploads, returns the blob ref. |
@@ -33,6 +34,13 @@ All under the deployment origin (rewrites in `vercel.json`):
 | `/push/config` | GET | Check-in reminders: `{ configured, publicKey }` (the VAPID key browsers subscribe with; `configured: false` until the reminder env is set). |
 | `/push/subscription` | POST (`Authorization: Bearer`) | `{ action: 'put', subscription, schedule }` turns a check-in's reminder on for this browser; `'delete'` (`endpoint`, optional `checkinId`) turns it off; `'status'` (`endpoint`) lists what this browser is reminded about. |
 | `/push/send` (cron: `/api/push/send`) | GET or POST (`Authorization: Bearer <CRON_SECRET>`) | Sends the reminders that are due. `vercel.json` runs it every 5 minutes. |
+| `/api/stripe/create-checkout-session` | POST (form: `plan`, `user_did`, `user_handle`) | Supporters: a 303 to Stripe Checkout for the monthly or yearly price. |
+| `/api/stripe/create-portal-session` | POST (`Authorization: Bearer`) | A 303 to Stripe's billing portal for the session's Stripe customer (404 when there is none, 503 when it couldn't be read). |
+| `/api/stripe/webhooks` | POST (Stripe-signed, raw body) | Stripe's subscription events → one supporter entitlement per subscription. |
+| `/api/stripe/status` | GET (`Authorization: Bearer`) | `{ success, authenticated, stripeConfigured, appStoreConfigured, supporter: { active, tier, source, sources } \| null }`: the union of every provider for the session's DID (503: unknown). |
+| `/api/appstore/account-token` | POST (`Authorization: Bearer`) | `{ appAccountToken }`: the session DID's random UUID for an App Store purchase (issued once, kept). |
+| `/api/appstore/verify` | POST (`Authorization: Bearer`) | `{ signedTransaction, signedRenewalInfo? }` from StoreKit → verified, bound to the session's DID, applied; answers `{ supporter }` as the status (400 invalid, 409 `other_account`, 422 not ours or family-shared). |
+| `/api/appstore/notifications` | POST (Apple) | App Store Server Notifications V2 (Production and Sandbox): verified, logged by `notificationUUID`, applied once. |
 
 Reminders are optional and env-gated (`VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`,
 `VAPID_SUBJECT`, `CRON_SECRET`, plus `sql/024_push_reminders.sql`); `npm run
@@ -65,7 +73,51 @@ See `env.example`. Summary:
 | `OAUTH_PRIVATE_KEY_1` | Private ES256 JWK (from `npm run keys`). `_2`/`_3` optional. |
 | `OAUTH_CLIENT_ID` | `https://<backend-domain>/oauth-client-metadata.json`. |
 | `OAUTH_REDIRECT_URI` | `https://<backend-domain>/oauth/callback`. |
-| `FRONTEND_URL` | The frontend origin to redirect back to (also the only allowed redirect target). |
+| `FRONTEND_URL` | The frontend origin to redirect back to (the allowed web redirect target). |
+| `NATIVE_REDIRECT_URIS` | Optional: the native app's callback URI(s), comma-separated, e.g. `to.atpota.tracker://oauth/callback`. Leave unset until the iOS app ships. |
+| `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_MONTHLY`, `STRIPE_PRICE_YEARLY` | Optional: Stripe supporters (unset, the Stripe endpoints answer 503 and the web sheet offers Patreon only). |
+| `APPSTORE_BUNDLE_ID`, `APPSTORE_APP_APPLE_ID` | Optional: App Store supporters (both needed; unset, `/api/appstore/*` answers `503 not_configured`). The bundle id is `to.atpota.tracker`; the Apple ID is the app's, from App Store Connect. |
+| `APPSTORE_ONLINE_CHECKS` | Optional: `false` turns off OCSP checks on Apple's signing certificates (default on). |
+| `APPSTORE_SANDBOX_BADGES` | Optional: `true` lets Sandbox purchases (TestFlight, sandbox testers) light the public badge. Keep it off in production. |
+| `APPSTORE_ISSUER_ID`, `APPSTORE_KEY_ID`, `APPSTORE_PRIVATE_KEY` | Optional: the In-App Purchase key (the `.p8` on one line, `\n` for newlines; a secret). Lets the backend stamp an account on a purchase made outside the app, and read Apple's notification history. |
+
+### Native app sign-in
+
+The iOS app (`../docs/ios/`) signs in through this same backend. It calls
+`/oauth/login?handle=<h>&redirect_uri=to.atpota.tracker://oauth/callback`
+with `Accept: application/json`, opens the `authUrl` it gets back in an
+`ASWebAuthenticationSession`, and the callback ends at
+`to.atpota.tracker://oauth/callback?session=<token>&did=<did>` (or
+`?error=<message>` for a denial, or a failure once the sign-in's state was
+read). The account's server still redirects only to this backend's https
+callback; the client metadata does not change.
+
+- A native redirect must be one of `NATIVE_REDIRECT_URIS` character for
+  character; `isAllowedFrontend` never matches an opaque origin (every
+  custom-scheme, `data:` or `file:` URL has the origin `"null"`), and a web
+  redirect must be http or https on `FRONTEND_URL`'s origin.
+- A native sign-in passes no other query param on to the account's server
+  and asks it for its consent page (`prompt=consent`): a session that ends at
+  a custom scheme goes to whichever app claims the scheme, so a sign-in
+  nobody started on the device must never be approved silently.
+- `/oauth/step-up` takes the same native redirect.
+- With `NATIVE_REDIRECT_URIS` unset, the web flow is exactly as before.
+  `npm run check` runs `scripts/check-native-auth.mjs`, which pins both.
+
+### Supporters
+
+Stripe, the App Store and Patreon all end in one private table,
+`trackerapp_supporter_entitlements` (`../sql/027_supporters_apple.sql`):
+one row per subscription, written only through
+`trackerapp_apply_entitlement`, which never lets an older event overwrite a
+newer one. The public badge reads the `trackerapp_supporters` view, `did`
+and `status` alone. `lib/supporters.js` (the union rule and the merge, the
+SQL's JS twins), `lib/stripe.js`, `lib/appstore.js` (Apple's events, who owns
+a purchase, verification: Production first, then Sandbox), `lib/apple-roots.js`
+(Apple Root CA - G3, embedded) and `lib/appstore-db.js` (the account tokens
+and the notification log). `npm run check` runs `scripts/check-appstore.mjs`
+(also `npm run check:appstore`). The flow, setup and deploy order:
+`../docs/SUPPORTERS.md`.
 
 ## Database
 
@@ -74,6 +126,11 @@ Apply these SQL files (in `../sql/`) to your Supabase project before logging in:
 - `001_oauth_tables.sql` — `oauth_sessions`, `oauth_state`, `frontend_sessions`.
 - `002_oauth_locks.sql` — `oauth_locks` + `acquire_oauth_lock` / `release_oauth_lock`
   RPCs (the cross-instance refresh lock).
+
+The optional features need their own: `024_push_reminders.sql` (reminders),
+`016_supporters.sql` then `027_supporters_apple.sql` (supporters; deploy this
+backend first, then apply 027 the same day), `021_moderation.sql` (reports).
+`../docs/SETUP.md` has the full list and what is applied where.
 
 ## Deploy
 

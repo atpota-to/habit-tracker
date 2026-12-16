@@ -350,8 +350,15 @@ export default function SettingsRows({ layout = 'list', full = false, labelledBy
   const dataWaits = dataHeld?.hold === 'loading'
   // Support that came through Patreon is changed there, not in Stripe's portal.
   const manageOnPatreon = support.isSupporter && support.supporter?.source === 'patreon' && !!support.patreonUrl
-  // Whether the sheet has anything to press (a supporter with Stripe off has only Done).
-  const supportActions = support.isSupporter ? manageOnPatreon || support.showStripe : support.showStripe || !!support.patreonUrl
+  // Support bought in the iOS app (and none through Stripe) is changed in the
+  // Apple Account's settings: Stripe's portal would have nothing to show.
+  const supportSources = support.supporter?.sources || []
+  const appStoreOnly = support.isSupporter && supportSources.includes('apple') && !supportSources.includes('stripe')
+  // Whether the sheet has anything to press (a supporter with Stripe off, or
+  // one through the App Store, has only Done).
+  const supportActions = support.isSupporter
+    ? manageOnPatreon || (support.showStripe && !appStoreOnly)
+    : support.showStripe || !!support.patreonUrl
 
   const grouped = useMemo(
     () => GROUPS.map((g) => ({ ...g, rows: rows.filter((r) => r.group === g.id) })).filter((g) => g.rows.length),
@@ -540,6 +547,8 @@ export default function SettingsRows({ layout = 'list', full = false, labelledBy
                   Manage on Patreon
                 </Button>
               </div>
+            ) : appStoreOnly ? (
+              <p className={s.sheetNote}>You support the app through the App Store. You can change it in your Apple Account settings.</p>
             ) : (
               support.showStripe && (
                 <div className={s.actions}>

@@ -5,14 +5,14 @@ backend contract it relies on.
 
 | Area | Files read in full |
 |---|---|
-| BFF auth client | `oauth-client-backend.js` (and its caller `src/hooks/useAuth.js` for the singleton rules) |
+| BFF auth client | `oauth-client-backend.js` (and its caller `src/hooks/useAuth.js` for the singleton rules); `src/hooks/useWriteAccess.js` (the step-up hook, no caller yet) and `src/app/effects/SignInPrompt.jsx` (the `scope` reason's words, owner 11) |
 | Services | `src/services/{bskyService,challengeService,connectionService,discoveryService,feedService,friendsService,levelingService,notificationService,postService,pushService,referralService,reportService,spaceService,supabase,supporterService,trackerService}.js` |
 | Identity / hosts | `src/utils/{appViewService,plcDirectoryService,didResolver,versionService,updateGate}.js` |
 | Web share page | `api/share.js` (the `/s` page's destination: which params it keeps) |
-| Backend HTTP | `backend/api/oauth/{login,callback,session,logout,proxy,upload-blob}.js`, `backend/api/spaces/read.js`, `backend/api/moderation/report.js`, `backend/api/push/{config,send,subscription}.js`, `backend/api/stripe/{create-checkout-session,create-portal-session,status,webhooks}.js`, `backend/api/{client-metadata,jwks}.js`, `backend/vercel.json` |
-| Backend libs the contract depends on | `backend/lib/{config,oauth-storage,oauth-client,spaces,stripe,push,push-schedule,push-store,supabase,ttl-cache}.js` |
-| SQL the frontend reads | `sql/001`…`sql/024` (every table, view and RPC named below) |
-| Check scripts | `scripts/check-moderation.mjs`, `scripts/check-referrals.mjs`, `scripts/check-sharing.mjs` (postService part), `scripts/check-reminders.mjs`, `scripts/check-social-models.mjs` (reportService part), `scripts/check-preview-social.mjs` (PostgREST + hosts parts), `scripts/check-shell.mjs` (the sign-in nonce groups and `/s`), `backend/scripts/check-push.mjs` |
+| Backend HTTP | `backend/api/oauth/{login,callback,session,logout,proxy,upload-blob,step-up}.js`, `backend/api/spaces/read.js`, `backend/api/moderation/report.js`, `backend/api/push/{config,send,subscription}.js`, `backend/api/stripe/{create-checkout-session,create-portal-session,status,webhooks}.js`, `backend/api/{client-metadata,jwks}.js`, `backend/vercel.json` |
+| Backend libs the contract depends on | `backend/lib/{config,oauth-storage,oauth-client,scopes,scope-registry,spaces,stripe,push,push-schedule,push-store,supabase,ttl-cache}.js` |
+| SQL the frontend reads | `sql/001`…`sql/026` (every table, view and RPC named below; two files carry 025: `025_oauth_scopes.sql`, backend only, and `025_units.sql`) |
+| Check scripts | `scripts/check-moderation.mjs`, `scripts/check-referrals.mjs`, `scripts/check-sharing.mjs` (postService part), `scripts/check-reminders.mjs`, `scripts/check-social-models.mjs` (reportService part), `scripts/check-preview-social.mjs` (PostgREST + hosts parts), `scripts/check-shell.mjs` (the sign-in nonce groups and `/s`), `scripts/check-oauth-scopes.mjs` (the scope model and the client's `grantAllowsWrite`), `backend/scripts/check-push.mjs` |
 | Library behaviour verified at source | `@supabase/postgrest-js@2.108.2` and `@supabase/supabase-js@2.108.2` (the lockfile's resolved versions), `@atproto/oauth-client@0.6.1` (callback/appState) |
 
 Dependencies owned by other specs (named here with the signatures this layer
@@ -38,9 +38,9 @@ Constants:
 |---|---|---|
 | `SESSION_PREFIX` | `'tracker-backend-session-'` | localStorage key prefix: one BFF token per DID |
 | `ACTIVE_DID_KEY` | `'tracker-backend-did'` | the active account pointer |
-| `PROFILE_PREFIX` | `'tracker-backend-profile-'` | last confirmed `{ session, capabilities }` per DID, for an offline cold launch |
+| `PROFILE_PREFIX` | `'tracker-backend-profile-'` | last confirmed `{ session, capabilities, grants }` per DID, for an offline cold launch (`grants` since #166) |
 | `SESSION_CHECK_TIMEOUT_MS` | `8000` | `/oauth/session` timeout before launching offline |
-| `SIGN_IN_CODES` | `{ FRONTEND_SESSION_INVALID: 'expired', OAUTH_SESSION_MISSING: 'reauth' }` | the two 401 codes that mean "sign in again" |
+| `SIGN_IN_CODES` | `{ FRONTEND_SESSION_INVALID: 'expired', OAUTH_SESSION_MISSING: 'reauth' }` | the two 401 codes that mean "sign in again" (the third reason, `'scope'`, comes from a 403, §2.3) |
 | `isTransientStatus(s)` | `s >= 500 \|\| s === 408 \|\| s === 429` | a session-check status that is not an answer |
 | `SIGN_IN_KEY` | `'tracker-backend-signin'` | the pending sign-ins `[{ nonce, at }]`, newest last (localStorage, else this tab's sessionStorage) |
 | `SIGN_IN_KEEP` | `5` | pending sign-ins kept (two tabs signing in at once both land) |
@@ -55,6 +55,7 @@ Pure functions (exported; `scripts/check-shell.mjs` asserts them):
 | `addPendingSignIn` | `(pending, nonce, now) => [{ nonce, at }]` | drop stale entries and any with the same nonce, append `{ nonce, at: now }`, keep the last 5; a non-array reads as `[]` |
 | `claimPendingSignIn` | `(pending, nonce, now) => { ok, pending }` | `ok` when a live entry names `nonce` (a non-empty string); `pending` is the live list without it when ok, else the live list (stale entries always dropped) |
 | `readCallbackQuery` | `(search) => { found, session, did, signin, error, search }` | the trip's params on a query string and the query without them (§2.2 step 2) |
+| `grantAllowsWrite` | `(grants, collection) => true \| false \| null` | whether a session grant covers writing `collection` (§2.2 "Grants"); null when either is missing |
 
 Private helpers: `newNonce()` (16 bytes from `crypto.getRandomValues`, lowercase
 hex, 32 chars); `signInStores()` (`[localStorage, sessionStorage]`, each only
@@ -67,17 +68,19 @@ other URL the app receives.
 
 Instance state: `backendUrl` (`VITE_BACKEND_URL` with trailing `/` stripped),
 `sessionToken`, `userDid`, `session` (`{ did, sub, handle, displayName, avatar }`),
-`agent`, `authError`, `capabilities` (`{ spaces: false }` default), `offline`,
-`needsSignIn`, `signInReason` (`'expired' | 'reauth' | null`), `_listeners`
-(Set), `_revalidating` (single-flight promise).
+`agent`, `authError`, `capabilities` (`{ spaces: false }` default), `grants`
+(`{ scope, generic, anyCollection, collections, missingAppCollections, images }`
+or null = unknown), `offline`, `needsSignIn`, `signInReason`
+(`'expired' | 'reauth' | 'scope' | null`), `_listeners` (Set),
+`_revalidating` (single-flight promise).
 
 | Member | Signature | Purpose |
 |---|---|---|
 | `onChange` | `(fn) => unsubscribe` | subscribe to status changes |
 | `_emit` | `() => void` | call every listener with `getStatus()`, swallowing listener errors |
 | `getStatus` | `() => { offline, needsSignIn, signInReason, session }` | current status snapshot |
-| `_setSignIn` | `(reason: 'expired'\|'reauth'\|null) => void` | set needsSignIn/signInReason; emits only on a change |
-| `_failure` | `(res, data, fallback) => Error{code,status}` | turn a failed backend response into an Error; raises needsSignIn on the two session 401s |
+| `_setSignIn` | `(reason: 'expired'\|'reauth'\|'scope'\|null) => void` | set needsSignIn/signInReason; emits only on a change |
+| `_failure` | `(res, data, fallback) => Error{code,status[,collection,actions,base]}` | turn a failed backend response into an Error; raises needsSignIn on the two session 401s and on a 403 `SCOPE_MISSING` with `base: true` (§2.3) |
 | `_noteSuccess` | `() => void` | after a successful proxy call: clear `'reauth'`; if offline, `revalidate()` (fire and forget) |
 | `_readProfile` / `_writeProfile` / `_clearProfile` | `(did)` | the per-DID profile cache |
 | `_enterOffline` | `() => { authenticated: true, session, offline: true }` | sign in on the saved token without the backend's word |
@@ -89,7 +92,9 @@ Instance state: `backendUrl` (`VITE_BACKEND_URL` with trailing `/` stripped),
 | `initialize` | `() => Promise<{ authenticated, session, offline? }>` | consume a callback redirect this browser started (its `?signin=` nonce) or restore the saved token, then validate |
 | `revalidate` | `() => Promise<status>` | ask the backend about the saved session again; never signs out |
 | `signIn` | `(handle, { redirectPath }?) => void` | note a nonce, then navigate to `${backend}/oauth/login?handle&redirect_uri` with the nonce on the return address |
-| `signOut` | `() => Promise<void>` | best-effort `POST /oauth/logout`, then clear all local auth state and emit |
+| `signOut` | `() => Promise<void>` | best-effort `POST /oauth/logout`, then clear all local auth state (`grants` too) and emit |
+| `hasWriteAccess` | `(collection) => true \| false \| null` | `grantAllowsWrite(this.grants, collection)` |
+| `requestAccess` | `(collections, { returnPath }?) => Promise<{ already: true } \| { redirecting: true }>` | `POST /oauth/step-up`, then the browser goes to the returned `authUrl` (§2.2 "Step-up"); rejects with `code` (+ `retryAfter`, `collection`) |
 | `proxyCall` | `(httpMethod, xrpcMethod, params = {}, body = null, { atprotoProxy }?) => Promise<data>` | one XRPC call through `/oauth/proxy` |
 | `readSpace` | `(space, collections, { dids }?) => Promise<{ records, members, partial, failures }>` | `POST /spaces/read` |
 | `_buildAgent` | `() => agent` | an object shaped like `@atproto/api`'s Agent (below) |
@@ -108,7 +113,7 @@ The agent (`_buildAgent`), every method resolves `{ data }`:
 | `com.atproto.space.{getRecord,listRecords,listSpaces}` | GET | `com.atproto.space.*` |
 | `com.atproto.simplespace.{createSpace,updateSpace,deleteSpace,putMember,removeMember}` | POST | `com.atproto.simplespace.*` |
 | `com.atproto.simplespace.{getSpace,listMembers}` | GET | `com.atproto.simplespace.*` |
-| `app.bsky.actor.getProfile(params)` | GET + `X-Atproto-Proxy: did:web:api.bsky.app#bsky_appview` | `app.bsky.actor.getProfile` (unused today, kept) |
+| `app.bsky.actor.getProfile(params)` | GET + `X-Atproto-Proxy: did:web:api.bsky.app#bsky_appview` | `app.bsky.actor.getProfile`: unused, and since #166 it cannot work (an authenticated AppView call needs an `rpc:` grant sign-in never asks for); not ported (§3.5) |
 | `uploadBlob(bytes, { encoding })` | `POST /oauth/upload-blob` JSON `{ blob: base64, encoding }` | returns `{ data: { blob } }` |
 
 ### 1.2 `src/utils/appViewService.js`
@@ -226,7 +231,7 @@ query lives in a service.
 | `readAcrossMembers` | `(oauthClient, space, collections, opts) => oauthClient.readSpace(...)` | throws `'Space reads are not available'` without `readSpace` |
 | `isOwnSpace` | `(spaceUri, did) => bool` | authority === did |
 | `loadSpaceTrackers` / `loadSpaceEntriesByTracker` / `loadSpaceFolders` / `loadOwnSpaceCollection` | | the app's data out of one space |
-| `loadSpaceBundle` | `(agent, did, space) => { space, trackers, entriesByTracker, folders, challenges, participations, failed }` | never throws |
+| `loadSpaceBundle` | `(agent, did, space) => { space, trackers, entriesByTracker, folders, challenges, participations, parts, folderParts, failed }` | never throws; `parts`/`folderParts` (P8.3, P8.4) only from a space whose type declares them, the personal one (§2.8.2) |
 | `loadSpaceChallengeField` | `(oauthClient, space, substrate) => { participants, trackers, entriesByTracker, partial, members }` | the private league's data |
 
 ### 1.9 `src/services/connectionService.js`
@@ -235,6 +240,8 @@ query lives in a service.
 `listRepoCollections(agent, did) => string[] | null` (never throws; null = couldn't list);
 `previewConnection(agent, did, connection, scale = 0) => { records: count, entries, capped }`;
 `fetchSampleFields(agent, did, collection) => { sample, fields: [{ path, preview }], count }` (never throws; on error `{ sample: null, fields: [] }` WITHOUT `count`).
+Every read here is a world-readable `listRecords`/`describeRepo`: it needs no
+OAuth scope, so connecting another app's collection never asks for one (#166).
 
 ### 1.10 `src/services/postService.js`
 
@@ -242,6 +249,9 @@ query lives in a service.
 `THUMB_WAIT_MS = 5000`. `uploadImageFromUrl(agent, url) => blob|null` (private,
 never throws); `createBskyPost(agent, did, { text, facets, embed, langs }) => { uri, cid, rkey }`;
 `sendComposedPost(agent, did, { message, mentions, embed, ogImageUrl, langs }) => { uri, cid, rkey }`.
+Since #166 the base scope grants `repo:app.bsky.feed.post?action=create&action=update`
+(a `putRecord` needs both); the app never deletes a post, and a delete would
+answer 403 `SCOPE_MISSING` (§2.4.5).
 
 ### 1.11 `src/services/bskyService.js`
 
@@ -274,7 +284,8 @@ failure; `onError` hears it, so a screen can say "didn't load" instead of
 | `loadFollowingFeed` | `({ did, followees, blockedDids, localOutgoing = false, limit = 40, before, onError }) => { items, followingCount }` | |
 | `loadUserFeed` | `({ did, viewerDid, blockedDids, localOutgoing = false, limit = 30, before, onError }) => item[]` | one actor's public activity |
 | `loadSupporterSet` | `(dids) => Set<did>` | lenient (empty Set on any failure) |
-| `enrichEntries` (private) | `(rows, viewerDid, excludeSet) => item[]` | rows → feed items |
+| `enrichEntries` (private) | `(rows, viewerDid, excludeSet) => item[]` | rows → feed items; since Phase 8 a row's public columns only, the record's `dimension`/`unitOverride`, a workout's `entryMode`/`sport` and a public `route` (§2.8.7) |
+| `routeOfRow` (private) | `(t, tr, e) => { route } \| {}` | the polyline when 08 `fieldPrivacy.broadcastRoute` passes |
 | `loadFollowingDids` | `(did, { onError }) => did[]` | |
 | `loadFollowerDids` | `(did, limit = 200, { onError }) => did[]` | newest first |
 | `loadPublicTrackers` | `(did, limit = 30, { onError }) => discoveryRow[]` | |
@@ -289,7 +300,7 @@ failure; `onError` hears it, so a screen can say "didn't load" instead of
 `CHALLENGE_COLUMNS='uri,did,handle,name,start_date,end_date,visibility,record'`,
 `MAX_IN_LIST = 100`. `challengeReadsConfigured() => !!supabase`; `dark(uri)`
 (private) `= !supabase || !uri || isSpaceUri(uri)`;
-`loadChallengeStandings(uri, { limit = 200 }) => { rows, answered, failed }`;
+`loadChallengeStandings(uri, { limit = 200 }) => { rows, answered, failed }` (for a measured template, `total` is a base-unit integer at the dimension's scale, and a participant whose tracker measures another dimension is left out by the view, `sql/025_units.sql`, §2.6);
 `countChallengePeople(uri) => { count, answered, failed }`;
 `loadOpenChallenges({ exclude, blocked, viewerDid, limit = 6, page = 24, now }) => { items, answered, failed }`;
 `firstFollowedIn(uri, dids) => did|null`.
@@ -366,7 +377,8 @@ Ledger: `sentEndpoint(did)`, `sentFingerprint(did, checkinId, endpoint)`,
 | `GET /oauth/session` | Bearer | `initialize`, `revalidate` | yes |
 | `POST /oauth/logout` | Bearer | `signOut` | yes |
 | `GET\|POST /oauth/proxy` | Bearer | every XRPC call | yes |
-| `POST /oauth/upload-blob` | Bearer | `agent.uploadBlob` | yes |
+| `POST /oauth/upload-blob` | Bearer | `agent.uploadBlob` | yes (an image MIME only, §2.4.6) |
+| `POST /oauth/step-up` | Bearer | `requestAccess` (no screen calls it yet) | yes, once the native redirect covers it (§2.4.13) |
 | `POST /spaces/read` | Bearer | `readSpace` | yes |
 | `POST /moderation/report` | Bearer | `submitReport` | yes |
 | `GET /push/config` | none | `getPushConfig` | no (local notifications) |
@@ -376,7 +388,7 @@ Ledger: `sentEndpoint(did)`, `sentFingerprint(did, checkinId, endpoint)`,
 | `POST /api/stripe/create-portal-session` | Bearer or form `session_token` | `openBillingPortal` | owner decision |
 | `GET /api/stripe/status` | Bearer | `fetchSupportInfo` | yes (read-only) |
 | `POST /api/stripe/webhooks` | Stripe signature | Stripe | n/a |
-| `GET /oauth-client-metadata.json`, `GET /jwks.json` | none | the AS | n/a |
+| `GET /oauth-client-metadata.json` (built per request since #166: §2.4.11), `GET /jwks.json` | none | the AS | n/a |
 
 Note the Stripe routes are NOT rewritten: the client calls `${BACKEND_URL}/api/stripe/...`.
 
@@ -451,7 +463,8 @@ Note the Stripe routes are NOT rewritten: the client calls `${BACKEND_URL}/api/s
 plus the active pointer `tracker-backend-did`. `_setToken(did, token)` writes
 both. `_clearToken(did)` removes that DID's token (when `did`) AND the active
 pointer. The per-DID profile cache `tracker-backend-profile-<did>` holds
-`{ session, capabilities }` as last confirmed. On iOS: tokens in the Keychain
+`{ session, capabilities, grants }` as last confirmed (`grants` since #166;
+an older cache without it reads as `grants: null`). On iOS: tokens in the Keychain
 (§3.4), the pointer and profile cache in `KeyValueStore`. Tokens are 64
 lowercase hex chars (32 random bytes) and live 30 days from creation on the
 server (fixed, not sliding; §2.4.12).
@@ -505,16 +518,18 @@ server (fixed, not sliding; §2.4.12).
 
 **`_enterOffline()`**: profile from cache; `session = cached.session` only if
 `cached.session.did === userDid`, else `{ did: userDid, sub: userDid }`;
-`capabilities = cached.capabilities || { spaces: false }`; `offline = true`;
+`capabilities = cached.capabilities || { spaces: false }`;
+`grants = cached.grants || null`; `offline = true`;
 `agent` built; returns `{ authenticated: true, session, offline: true }`.
 `needsSignIn`/`signInReason` are not touched.
 
 **`_applySession(data)`**: `u = data.user || { did: userDid }`; `userDid = u.did`;
-`capabilities = data.capabilities || { spaces: false }`;
+`capabilities = data.capabilities || { spaces: false }`; `grants = data.grants || null`;
 `session = { did: u.did, sub: u.did, handle: u.handle, displayName: u.displayName, avatar: u.avatar }`
 (the extra profile fields the endpoint returns are dropped); `offline = false`;
 `needsSignIn = !!data.oauthSessionMissing`; `signInReason = oauthSessionMissing ? 'reauth' : null`
-(set directly, NO emit); `_writeProfile(u.did)`; build the agent if absent.
+(set directly, NO emit; so any confirmed answer also clears `'scope'`);
+`_writeProfile(u.did)`; build the agent if absent.
 
 **`revalidate()`** (after an offline launch, on reconnect, on foreground, the
 shell's Retry): no token or no backend → resolve `getStatus()`. Single-flight:
@@ -543,7 +558,8 @@ swallowed); then `_clearToken(did)`, `_clearProfile(did)`, null token/did/
 session/agent, `capabilities = { spaces: false }`, `offline = false`,
 `needsSignIn = false`, `signInReason = null`, `_emit()`. The full sign-out
 sequence (store resets, the running clock guard, reminder removal) is the
-store/screens spec's `AuthSession.logout()`; it calls this.
+store/screens spec's `AuthSession.logout()`; it calls this. `grants` is
+nulled with `capabilities`.
 
 **`hadSession`** (`useAuth.js`): `localStorage['tracker-had-session'] === '1'`,
 written `'1'` after an authenticated initialize and removed otherwise; a
@@ -552,6 +568,65 @@ paint hint only.
 **Status emission rules**: `_setSignIn` emits only when `needsSignIn` or
 `signInReason` actually changes. `_applySession` does not emit (initialize's
 caller reads the result; revalidate emits after it). `signOut` always emits.
+
+**Grants (#166).** Sign-in no longer asks for `transition:generic`: it asks
+for write access to the app's own collections, image uploads and creating or
+updating Bluesky posts (the base scope, §2.4.14). `GET /oauth/session` says
+what the session was actually granted (`grants`, §2.4.3), read from the
+stored token without a refresh, or `null` when the backend could not read it.
+The client keeps it in `grants` (and the profile cache) and answers
+`hasWriteAccess(collection)` = `grantAllowsWrite(grants, collection)`:
+
+```js
+export function grantAllowsWrite(grants, collection) {
+  if (!grants || !collection) return null
+  if (grants.generic || grants.anyCollection) return true
+  if (String(collection).startsWith('to.atpota.tracker.')) {
+    return !(grants.missingAppCollections || []).includes(collection)
+  }
+  return (grants.collections || []).includes(collection)
+}
+```
+
+`null` means unknown (an older backend, an offline launch with nothing
+cached, a token the backend could not read): try the write and handle
+`SCOPE_MISSING`. Every `to.atpota.tracker.*` NSID reads as covered unless the
+grant names it missing, so `…entryPart` and `…folderPart` (written only
+through the `space:` grants, never a `repo:` one) read `true`. A refused
+outside collection is taken out of `grants.collections` until the next
+confirmed session answer (§2.3).
+
+**Step-up (#166).** `requestAccess(collections, { returnPath })` (web) asks
+for write access to another app's collections by sending the account back
+through OAuth with a wider scope:
+
+1. No backend → throws `'VITE_BACKEND_URL is not set.'`; no token → throws
+   `'Not authenticated'` (no request).
+2. The return address is built as `signIn` builds it (`returnPath` when it
+   matches `/^\/(?!\/)/`, else `pathname + search`; the trip's params
+   deleted; a fresh `?signin=` nonce set).
+3. `POST ${backend}/oauth/step-up` with `Authorization: Bearer <token>`,
+   `Content-Type: application/json`, body `{ collections, redirect_uri }`
+   (§2.4.13). A body that isn't JSON reads as `{}`.
+4. `!res.ok || data.success === false` → `_failure(res, data, 'Couldn’t ask
+   for access (<status>)')` (so a 401 session code raises needsSignIn as
+   anywhere else), plus `err.retryAfter = data.retryAfter` and
+   `err.collection = data.collection` when present; thrown.
+5. `data.already` or no `authUrl` → `{ already: true }` (nothing to add).
+6. Else `window.location.href = authUrl` and `{ redirecting: true }`. The
+   account's server shows what is being added and comes back through the
+   ordinary callback (§2.4.2) to the return address with a NEW `session`
+   token for the same DID (the callback refuses another account,
+   `expect_did`), which `initialize()` takes with the nonce (step 2).
+
+No web screen calls it yet: `hooks/useWriteAccess.js` (`{ allowed, asking,
+error, retryAfter, ask }`) wraps it with the person's words (`accessWords`,
+§5.17) and has no caller at `ddecb23`. iOS: `AuthSession.requestAccess`
+(§3.4) is the same trip through the web auth sheet, which needs the native
+return the sign-in needs (§2.5) on `step-up.js` too: at HEAD `step-up.js`
+accepts only `isAllowedFrontend` and answers `to.atpota.tracker://oauth/callback`
+with 400 `BAD_REDIRECT` (§5.17). No nonce (as for sign-in); the redirect is
+the bare `AppConfig.oauthCallbackURL`.
 
 ### 2.3 The error model
 
@@ -562,7 +637,27 @@ let code = data?.code
 if (res.status === 401 && !SIGN_IN_CODES[code] && data?.authenticated === false) code = 'FRONTEND_SESSION_INVALID'
 if (res.status === 401 && SIGN_IN_CODES[code]) this._setSignIn(SIGN_IN_CODES[code])
 const err = new Error(data?.error || fallback); err.code = code; err.status = res.status
+if (code === 'SCOPE_MISSING') {                       // #166
+  err.collection = data?.collection || null
+  err.actions = data?.actions || []
+  err.base = data?.base === true
+  if (err.base) this._setSignIn('scope')
+  else if (err.collection && this.grants)
+    this.grants = { ...this.grants, collections: (this.grants.collections || []).filter((n) => n !== err.collection) }
+}
 ```
+
+`SCOPE_MISSING` (403, §2.4.5, §2.4.6) has two kinds. `base: true`: the
+session's grant predates the app's current scope and lacks one of its own
+collections; an ordinary sign-in of the same account fixes it, so the client
+raises `needsSignIn` with `'scope'` (11's SignInPrompt words) and the store
+keeps the op (below). `base: false`: an outside collection the session was
+never granted (a step-up, §2.2, would add it), or a refusal with no
+collection (the PDS's own `rpc:` refusal, an upload of a non-image MIME): the
+call fails, nothing about the session changes, and a refused collection is
+taken out of `grants.collections`. `_noteSuccess` clears only `'reauth'`, so
+`'scope'` stays up through later successful calls until a confirmed session
+answer (`initialize`, `revalidate`) or a sign-in replaces it (§5.2 row 23).
 
 So: only a 401 that names one of the two session codes, or a 401 body with
 `authenticated: false` (e.g. `/spaces/read`'s session check, which has no
@@ -571,7 +666,8 @@ upload endpoint's `SESSION_EXPIRED`, the upload endpoint's code-less
 `Invalid or expired session`) is about that call only.
 
 Fallback messages: proxy `Proxy call failed (${status})`, space read
-`Space read failed (${status})`, upload `'uploadBlob failed'`. A body that
+`Space read failed (${status})`, upload `'uploadBlob failed'`, step-up
+`Couldn’t ask for access (${status})` (U+2019). A body that
 isn't JSON reads as `{}` (status still set). A thrown fetch propagates as is
 (no `status`). `proxyCall`/`readSpace` without a token throw
 `new Error('Not authenticated')` (no status, no code). `uploadBlob` does not
@@ -583,12 +679,15 @@ outcome for every caller: uploads are not outbox ops).
 On success it calls `_noteSuccess()` (only proxyCall does; `readSpace` and
 `uploadBlob` don't) and resolves `data.data`.
 
-**What the store depends on** (`trackerStore.js#retryable`, spec 02): an op
-stays queued when offline, when `code ∈ {FRONTEND_SESSION_INVALID,
-OAUTH_SESSION_MISSING, VALIDATION_TRANSIENT_ERROR}`, when `status == null`,
-or when `status >= 500 || 408 || 429`; any other error drops the op. So the
-Swift error MUST carry the backend `code` verbatim and the HTTP status, and
-transport failures MUST have `status == nil`.
+**What the store depends on** (`trackerStore.js#retryable`, 02 `retryable`):
+an op stays queued when offline, when `code ∈ {FRONTEND_SESSION_INVALID,
+OAUTH_SESSION_MISSING, VALIDATION_TRANSIENT_ERROR}`, when `code ==
+'SCOPE_MISSING' && base` (#166: the drain stops with every op kept, and
+signing in again drains them), when `status == null`, or when
+`status >= 500 || 408 || 429`; any other error drops the op, so a
+`SCOPE_MISSING` with `base: false` (an outside collection) is dropped like
+any 403. So the Swift error MUST carry the backend `code` verbatim, the HTTP
+status and `base`, and transport failures MUST have `status == nil`.
 
 **Record-not-found** (`trackerService#isRecordNotFound`, and the store's copy):
 `e.code === 'RecordNotFound' || e.status === 404 || /could not locate record/i.test(e.message)`.
@@ -633,9 +732,26 @@ the AS may honour e.g. `prompt`). Do not send stray params.
   keys) the init error's message is sent UNprefixed (`ensureInitialized`
   throws before the try).
 
-OAuth scope requested: `atproto transition:generic`, plus (only when
-`ENABLE_SPACES === 'true'`)
+OAuth scope requested (#166; `transition:generic` is gone): the backend
+decides it, and a caller's `scope` param is dropped. `signInScope(handle)`:
+resolve the handle to a DID (`oauthClient.resolveDid`: trimmed, a leading
+`@` dropped; a DID as is, else the handle resolver on the lowercased handle;
+a PDS URL or any failure resolves to nothing), read the outside collections
+that account connected before (`wantedBy`, §2.4.14), and when there are any,
+ask for the base scope plus those of them the published metadata declares
+(`requestScope` over `declaredScope`); with none, or any lookup failing, the
+base scope `config.OAUTH_SCOPE` alone. The base scope is §2.4.14's 26 words
+(`atproto`, 23 `repo:to.atpota.tracker.*`, `blob:image/*`,
+`repo:app.bsky.feed.post?action=create&action=update`), plus (only when
+`ENABLE_SPACES === 'true'`, appended last)
 `space:to.atpota.tracker.personal?manage=create&manage=update&manage=delete space:to.atpota.tracker.group?authority=*&manage=create&manage=update&manage=delete`.
+When `generateLoginUrl` fails with `undeclaredScope` (set when the
+library's message matches `/not declared in the client metadata/i`: the
+account's server still holds metadata that doesn't name a wanted collection) and the scope was
+not already the base, it is called once more with the base scope: a sign-in
+never fails on an outside collection. The redirect check is still
+`isAllowedFrontend` at HEAD (§2.5 changes it). The native app sends nothing
+new: the scope is the backend's choice (§5.17).
 
 #### 2.4.2 `GET /oauth/callback` (the AS redirects the browser here)
 
@@ -656,7 +772,18 @@ The old `${frontendUrl}?error=<encodeURIComponent(…)>` string join is gone.
 - success: `handleCallback(params)` (the library consumes and deletes the
   state row, exchanges the code); `appState` parsed;
   redirect = `stateData.redirect_uri` when `isAllowedFrontend`, else
-  `frontendUrl`; `sessionToken = frontendSessionStore.create(did)` (30 days);
+  `frontendUrl`; (#166) a step-up's `stateData.expect_did` (§2.4.13) that is
+  not the DID that came back → `302 withError(redirect, 'You signed in as a
+  different account. Nothing changed; try again with the account you use
+  here.')` with no session minted and nothing recorded or remembered (the
+  signed-in account's own token stands), e.g.
+  `https://app.example/trackers/x/edit?signin=abc&error=You+signed+in+as+a+different+account.+Nothing+changed%3B+try+again+with+the+account+you+use+here.`;
+  then (#166) the DID's cached grant is dropped (`forgetGrant`), the new
+  grant read (`grantedScope`) and the outside collections it covers added to
+  what the account connected (`rememberWanted(did,
+  beyondBase(describeGrant(granted).collections))`, add only, so
+  `app.bsky.feed.post`, which the base covers for create, is never
+  remembered; any failure swallowed); `sessionToken = frontendSessionStore.create(did)` (30 days);
   the outcome is recorded for replay (`done:<stateKey>`, TTL
   `OAUTH_CALLBACK_REPLAY_TTL_MS` default 5 min, with a SHA-256 user-agent
   fingerprint); `302 <redirect with searchParams.set('session', token) and
@@ -683,18 +810,26 @@ Header `Authorization: Bearer <token>`. Only GET (else `405 { success:false, err
 | 401 | `{ success:false, error:'Missing or invalid authorization header', authenticated:false }` (no code) |
 | 503 | `{ success:false, error:'Session validation temporarily unavailable, please retry', authenticated:false, code:'VALIDATION_TRANSIENT_ERROR' }` |
 | 401 | `{ success:false, error:'Invalid or expired session', authenticated:false, code:'FRONTEND_SESSION_INVALID' }` |
-| 200 | `{ success:true, authenticated:true, oauthSessionMissing: bool, capabilities: { spaces: bool }, user: { did, handle?, displayName?, avatar?, description?, followersCount?, followsCount?, postsCount?, banner? } }` |
+| 200 | `{ success:true, authenticated:true, oauthSessionMissing: bool, capabilities: { spaces: bool }, grants: { scope, generic, anyCollection, collections, missingAppCollections, images } \| null, user: { did, handle?, displayName?, avatar?, description?, followersCount?, followsCount?, postsCount?, banner? } }` |
 | 500 | `{ success:false, error, authenticated:false }` |
 
 `oauthSessionMissing: true` (with 200) means the token is good but the PDS
 grant behind it could not be restored after 3 attempts (delays 800 ms, 1600 ms):
-the client sets `needsSignIn` with `'reauth'`. The profile comes from
-`agent.getProfile` (retried once after 1.2 s on an "Invalid token" race);
-missing profile → `user` is `{ did }` only. The fixed waits alone add up to
-4.5 s in the worst case (token validation 300 + 600 ms, restore 800 + 1600 ms,
-profile retry 1200 ms) before any I/O, and each restore can also wait up to
-6 s on the cross-instance refresh lock (§2.4.12), so a slow answer CAN
-exceed the client's 8 s timeout; the client then launches offline and
+the client sets `needsSignIn` with `'reauth'`. Since #166 the profile comes
+from the public AppView (`${PUBLIC_APPVIEW_URL || 'https://public.api.bsky.app'}/xrpc/app.bsky.actor.getProfile?actor=<encodeURIComponent(did)>`,
+5 s timeout, no retry), fetched even when the OAuth session is missing (a
+sign-in no longer carries the `rpc:` grant an authenticated `getProfile`
+needs); `!ok` or a throw → `user` is `{ did }` only. `grants` (#166) is
+`{ scope: <the granted scope string>, ...describeGrant(scope) }` (§2.4.14)
+read from the stored token without a refresh (`grantedScope`, cached per
+instance for `OAUTH_SESSION_CACHE_TTL_MS`, default 60 s, and dropped by
+`forgetGrant`, `evictSession` and `revokeSession`; a null read is not
+cached), and `null` when there is no OAuth session or the token can't
+be read (treat as unknown). The fixed waits alone add up to 3.3 s in the
+worst case (token validation 300 + 600 ms, restore 800 + 1600 ms) before any
+I/O, then the profile read may take its whole 5 s, and each restore can also
+wait up to 6 s on the cross-instance refresh lock (§2.4.12), so a slow answer
+CAN exceed the client's 8 s timeout; the client then launches offline and
 `revalidate()` asks again (harmless, by design).
 
 #### 2.4.4 `POST /oauth/logout`
@@ -731,7 +866,9 @@ Steps and answers:
 | token unknown/expired | 401 | `{ success:false, error:'Invalid or expired session', code:'FRONTEND_SESSION_INVALID' }` |
 | no method | 400 | `{ success:false, error:'Missing X-XRPC-Method header or method query parameter' }` |
 | OAuth session not restorable (3 tries: 800/1600 ms) | 401 | `{ success:false, error:'OAuth session missing. Automatic re-authentication required.', code:'OAUTH_SESSION_MISSING' }` |
+| (#166) a POST whose body is a repo write (`repoWritesOf`: `createRecord` → create, `putRecord` → create + update, `deleteRecord` → delete, each `applyWrites` op by its `$type`) that the session's grant does not cover (`firstMissingWrite`; skipped when the grant can't be read) | 403 | `{ success:false, error:"This sign-in can't write <collection> records yet.", code:'SCOPE_MISSING', collection, actions, base }`, `base` = one of the app's 23 own collections (`isAppCollection`); nothing reaches the PDS |
 | upstream "Invalid token" twice (1.2 s re-restore between) | 401 | `{ success:false, error:'OAuth session expired. Automatic re-authentication required.', code:'OAUTH_SESSION_MISSING' }` |
+| (#166) upstream error whose message matches `Missing required scope "<token>"` | 403 | a `repo:` token → the same `SCOPE_MISSING` body with the token's collection (positional, else its `collection` param) and `action`s; any other token (`rpc:`, `blob:`, `space:`, or one `parseToken` can't read) → `{ success:false, error: <the PDS message>, code:'SCOPE_MISSING' }` (no collection); the DID's cached grant is forgotten either way |
 | upstream XRPC error | upstream status, or 500 | `{ success:false, error: message, code: <upstream error name, e.g. RecordNotFound, InvalidRequest, InvalidSwap, MethodNotImplemented> }` |
 | method not on the pinned Agent | 500 | `{ success:false, error:'Unknown XRPC method: <nsid>' }` (no code) |
 | success | 200 | `{ success:true, data: <the XRPC output> }` |
@@ -742,7 +879,10 @@ Agent and go out raw through the OAuth session's fetch handler (GET params:
 array values are appended as repeated params there). A GET with a custom,
 non-Bluesky `X-Atproto-Proxy` that fails with a 5xx or a network error is
 retried once against `did:web:api.bsky.app#bsky_appview`. Writes are never
-retried by the proxy except on the "Invalid token" race.
+retried by the proxy except on the "Invalid token" race. Space calls are
+never scope-checked by the proxy (they ride the `space:` grants, and a write
+there is a `com.atproto.space.*` call, which `repoWritesOf` reads as no repo
+write).
 
 Outputs the app reads (`data`):
 - `putRecord` / `createRecord` → `{ uri, cid, commit?, validationStatus? }`
@@ -753,12 +893,18 @@ Outputs the app reads (`data`):
 - `com.atproto.space.listRecords` → `{ records: [{ collection?, rkey, cid, value }], cursor? }`
 - `com.atproto.space.listSpaces` → `{ spaces: [{ uri, … }], cursor? }`
 - `com.atproto.simplespace.createSpace` → `{ uri }`; `getSpace` → `{ uri, readPolicy, writePolicy, appAccess }`; `listMembers` → `{ members: [{ did, read, write }], cursor? }`
-- `app.bsky.actor.getProfile` → the profile view.
+- `app.bsky.actor.getProfile` → the profile view (no caller; it needs an `rpc:` grant the base scope lacks, §1.1).
 
 #### 2.4.6 `POST /oauth/upload-blob`
 
 Header Bearer. Body JSON `{ blob: <standard base64 with padding>, encoding: <mime> }`
-(the client sends `opts.encoding || 'application/octet-stream'`). Vercel's
+(the client sends `opts.encoding || 'application/octet-stream'`; since #166
+the grant covers `image/*` only, so every caller passes an image MIME:
+`utils/images.js#prepareImage`'s type (a picked file at most 950,000 bytes
+and not HEIC/HEIF passes through with its own `image/*` type, so a GIF or
+PNG stays one; anything else is re-encoded `image/jpeg`; an empty type
+sends `image/jpeg`), an OG card's own `image/*` type).
+Vercel's
 request-body limit (4.5 MB) caps the raw blob at ~3.3 MB; the app sends at
 most 976 KB (post thumbs) / 950 KB (entry images).
 
@@ -769,6 +915,8 @@ most 976 KB (post thumbs) / 950 KB (entry images).
 | invalid token, OR a transient session-store failure (this endpoint uses `validate()`, which collapses `validateWithDetails`' transient errors into "no DID") | 401 | `{ success:false, error:'Invalid or expired session' }` (NO code: does not raise needsSignIn) |
 | missing blob / encoding | 400 | `'Missing blob data'` / `'Missing encoding/content-type'` |
 | OAuth session not restorable (single try, no retry loop) | 401 | `{ success:false, error:'OAuth session not found or expired. Please re-authenticate.', code:'OAUTH_SESSION_MISSING' }` |
+| (#166) the grant can be read and does not allow `encoding` (`allowsBlob`: the base grants `image/*`) | 403 | `{ success:false, error:"This sign-in can't upload <encoding> files.", code:'SCOPE_MISSING', blob: <encoding> }` (no `collection`, so `base` reads false) |
+| (#166) upload error message matching `Missing required scope` (checked before the next row) | 403 | `{ success:false, error: <message>, code:'SCOPE_MISSING' }` |
 | upload error message containing `expired`/`invalid`/`unauthorized` (lowercased) | 401 | `{ success:false, error:'Session expired. Please re-authenticate.', code:'SESSION_EXPIRED' }` |
 | other upload error | error.status or 500 | `{ success:false, error }` |
 | success | 200 | `{ success:true, data: { blob: { $type:'blob', ref: { $link: <cid> }, mimeType, size } } }` |
@@ -906,6 +1054,29 @@ must be https on `fcm.googleapis.com`, `android.googleapis.com`,
   `token_endpoint_auth_method 'private_key_jwt'` (ES256, `jwks_uri ${baseUrl}/jwks.json`)
   when keys exist, else `'none'`. The AS only ever redirects to the BFF's https
   callback, so a native app needs NO change here (§2.5).
+- (#166) The metadata is `clientMetadataWith(registered)`, built PER REQUEST
+  by `api/client-metadata.js` from the scope registry (§2.4.14; fails soft
+  to `[]`), served with `Cache-Control: no-store, no-cache, must-revalidate`.
+  Its `scope` is `declaredScope`: the base scope's words, then
+  `repo:app.bsky.feed.post` (the Bluesky integration, declared whole so a
+  step-up may widen it), then `repo:<nsid>` for each registered outside
+  collection (a refused one, e.g. `com.atproto.*`, never). An authorization
+  server accepts only words this published document lists, and the
+  reference PDS caches it for 10 minutes (hence `SCOPE_PENDING`). The OAuth
+  client itself is built with `clientMetadata` (= `clientMetadataWith([])`).
+  `OAUTH_SCOPE` (the base) and `EXTRA_SCOPE_TOKENS` (the two `space:` words
+  when `ENABLE_SPACES === 'true'`, else none) are exported beside the config.
+- (#168) `legalUris`: `{ policy_uri: <origin>/privacy, tos_uri: <origin>/terms }`
+  from `FRONTEND_URL` (a scheme-less value read as https) only when it is
+  https, its hostname contains a dot and does not end `.local`; else `{}`, so
+  a local frontend never makes the metadata invalid. They sit after
+  `client_uri`. An account's host may link them on its sign-in page, the
+  sheet the native app shows too; they are the web's legal pages
+  (`src/constants/legal.js`); the app's own links are 24's
+  `AppConfig.termsURL`/`privacyPolicyURL`, unchanged by this. Computed: `https://app.example`
+  and `app.example.com` → both set; `http://app.example`,
+  `https://localhost:5173`, `https://tracker.local`, `not a url`, unset →
+  neither (§5.17).
 
 #### 2.4.12 `backend/lib/oauth-storage.js` (frontend sessions)
 
@@ -926,6 +1097,101 @@ must be https on `fcm.googleapis.com`, `android.googleapis.com`,
 - `CallbackReplayStore` (§2.4.2) and the two-tier refresh lock
   (`requestLock` = in-memory + `trackerapp_acquire_oauth_lock` RPC, TTL 20 s,
   wait ≤ 6 s, fail-open).
+
+#### 2.4.13 `POST /oauth/step-up` (#166)
+
+Header Bearer. Body JSON (a string body is parsed; unparsable reads `{}`)
+`{ collections: [nsid], redirect_uri | redirect_url }`. Answers `OPTIONS`
+with 200; any other non-POST → `405 { success:false, error:'Method not allowed' }`.
+Checks, in order:
+
+| Condition | Status | Body |
+|---|---|---|
+| no/invalid Authorization header | 401 | `{ success:false, error:'Missing or invalid authorization header' }` (no code) |
+| session store transient failure | 503 | `{ success:false, error:'Session validation temporarily unavailable, please retry', code:'VALIDATION_TRANSIENT_ERROR' }` |
+| token unknown/expired | 401 | `{ success:false, error:'Invalid or expired session', code:'FRONTEND_SESSION_INVALID' }` |
+| no redirect, or `!config.isAllowedFrontend(redirect)` (a native callback included, at HEAD) | 400 | `{ success:false, error:'Invalid redirect_uri. Must be an allowed frontend URL.', code:'BAD_REDIRECT' }` |
+| `collections` empty after de-duplication (a non-array reads as empty) | 400 | `{ success:false, error:'Name at least one collection.', code:'NO_COLLECTIONS' }` |
+| more than 10 (`MAX_PER_REQUEST`) | 400 | `{ success:false, error:'Ask for at most 10 collections at a time.', code:'TOO_MANY' }` |
+| an outside NSID `connectRefusal` refuses (the app's 23 own collections are dropped quietly first) | 400 | `{ success:false, error:"Can't connect <nsid>.", code:'COLLECTION_REFUSED', collection, reason: 'not-an-nsid' \| 'app-namespace' \| 'reserved' }` |
+| the grant can be read, covers every asked outside collection (`allowsRepo`, every action) and misses none of the app's own | 200 | `{ success:true, already:true, collections:[] }` |
+| registering a new one fails (`ensureRegistered`) | 429 / 503 / 503 | `{ success:false, error, code:'TOO_MANY_NEW' \| 'REGISTRY_FULL' \| 'REGISTRY_UNAVAILABLE' }` (words in §2.4.14) |
+| a newly asked collection not yet readable back as declared, or `generateLoginUrl` failing with `undeclaredScope` | 409 + `Retry-After: <s>` | `{ success:false, code:'SCOPE_PENDING', error:'Your account’s server hasn’t picked up this connection yet. Try again in a few minutes.', collections, retryAfter }`, `retryAfter = max(30, pendingFor(created_at) of each)` seconds (600 for one registered just now, and 600 for one with no registration date, such as the integration `app.bsky.feed.post`: `pendingFor` waits the whole window for an unknown date) |
+| success | 200 | `{ success:true, authUrl, collections: <the missing outside ones> }` |
+| anything else thrown | 500 | `{ success:false, error }` (a `generateLoginUrl` failure other than `undeclaredScope` carries its `Failed to initiate OAuth flow: ` prefix, §2.4.1) |
+
+The scope asked for is the base, plus every outside collection the account's
+grant already covers or the account connected before (`wantedBy`), plus the
+missing ones, each only where the published metadata declares it
+(`requestScope`). The kept ones are `beyondBase([...grant.collections,
+...wantedBy])`: a collection the base already lets the session create is
+dropped from that list, so the step-up keeps every outside grant except a
+wider grant on `app.bsky.feed.post` (an earlier step-up's whole
+`repo:app.bsky.feed.post`, delete included), which falls back to the base's
+create and update (computed: grant `BASE + repo:app.bsky.feed.post`, asking
+`[fm]` → 200, scope ending `blob:image/*,
+repo:app.bsky.feed.post?action=create&action=update,
+repo:fm.teal.alpha.feed.play`). A wanted collection the metadata no longer
+declares (never registered, or refused) is dropped quietly. The authorization
+request is `generateLoginUrl(did, { scope, state })` with
+`state = JSON.stringify({ redirect_uri, timestamp: Date.now(), expect_did: did, add: missing })`;
+it comes back through `GET /oauth/callback` (§2.4.2), which refuses another
+account (`expect_did`) and records the new grant. A grant that couldn't be
+read (`null`) never answers `already`: the account is sent through again with
+whatever it asked (an app-only ask re-asks for the base scope, `collections: []`).
+Asking for `app.bsky.feed.post` on the base grant is not `already` (the base
+grants create and update; `allowsRepo` with no actions checks all three), so
+it re-asks with the integration's whole `repo:app.bsky.feed.post`. Computed
+answers: §5.17.
+
+#### 2.4.14 The scope model (`backend/lib/scopes.js`, `scope-registry.js`, `sql/025_oauth_scopes.sql`; #166)
+
+Backend only; the app reads none of it directly, only its outputs (`grants`,
+`SCOPE_MISSING`, the step-up answers). `scripts/check-oauth-scopes.mjs` (9
+groups, 52 checks, all passing at `ddecb23`) asserts it, and fails when
+`APP_COLLECTIONS` drifts from `lexicons/`.
+
+- `APP_COLLECTIONS`: the 23 record lexicons the app writes in the public repo
+  (`block, challenge, challengeParticipant, checkin, checkins, comment,
+  dashboard, dashboard.widget, dataset, entry, folder, follow, game, like,
+  list, number, preferences, profile, progress, project, referral, time,
+  timer`, each under `to.atpota.tracker.`, in that order).
+  `SPACE_ONLY_COLLECTIONS`: `entryPart`, `folderPart` (never a `repo:` word:
+  they are written only into the personal space under the `space:` grants).
+- The base scope (`baseScopeTokens`), word order exact: `atproto`, then
+  `repo:<nsid>` for each of `APP_COLLECTIONS`, `blob:image/*`,
+  `repo:app.bsky.feed.post?action=create&action=update`, then
+  `EXTRA_SCOPE_TOKENS`. 26 words without spaces.
+- `describeGrant(scope)` → `{ generic, anyCollection, collections,
+  missingAppCollections, images }`: `generic` = `transition:generic` present
+  (it allows every write and every blob); `anyCollection` = generic or a
+  `repo:*`; `collections` = the sorted outside NSIDs the grant lets the
+  session create; `missingAppCollections` = the app's own it can't write;
+  `images` = `image/*` uploads allowed. Computed: the base →
+  `{ false, false, ['app.bsky.feed.post'], [], true }`; `atproto
+  transition:generic` → `{ true, true, [], [], true }`; `atproto
+  repo:to.atpota.tracker.entry` (an old narrow grant) → 22 missing, no
+  images; `atproto` → all 23 missing.
+- `connectRefusal(nsid)`: `'not-an-nsid'` (fails the NSID shape, or longer
+  than 317), `'app-namespace'` (`to.atpota.tracker` or under it),
+  `'reserved'` (`com.atproto.`, `chat.bsky.`, `tools.ozone.`), else null.
+- The registry (fails soft to "none" when the tables are missing or
+  Supabase is down): `trackerapp_oauth_collections` (every outside NSID
+  anyone asked for; it becomes a `repo:<nsid>` word in the metadata) and
+  `trackerapp_oauth_wanted` (per DID, the outside NSIDs it connected; only
+  ever added to). The list of registered NSIDs is read ordered by `nsid`, at
+most 400 rows, and cached 30 s per instance (a registration clears that
+instance's copy; another instance, the metadata's included, can serve the
+old list for up to 30 s more, inside `pendingFor`'s 600 s; a failed read is
+`[]` and not cached).
+Caps (env-tunable: `OAUTH_MAX_NEW_COLLECTIONS_PER_DAY`,
+`OAUTH_MAX_REGISTERED_COLLECTIONS`): 10 new per account per day (`TOO_MANY_NEW`, 'You’ve
+  connected a lot of new kinds of records today. Try again tomorrow.'), 400
+  in all (`REGISTRY_FULL`, 'The app can’t connect any more kinds of records
+  right now.'); no Supabase or a write error → `REGISTRY_UNAVAILABLE` ('The
+  app can’t record new connections right now.'). `pendingFor(createdAt)` =
+  seconds until `createdAt + 600 s` (`OAUTH_METADATA_CACHE_MS`), at least 0.
+  Both tables are private (RLS on, revoked from anon and authenticated).
 
 ### 2.5 Native sign-in: the backend change it needs
 
@@ -1134,8 +1400,8 @@ called by the frontend):
 
 | Object | Kind (sql) | Columns read | Filters / order / limit | Service |
 |---|---|---|---|---|
-| `trackerapp_entry_records` | table (010, +015 `auto`,`backfill`, +017 `title`, +019 `choice`,`fields`, +022 `started_at`,`ended_at`, +023 `rounds`,`opponent`,`result`) | `*` | `visibility=eq.public`, `or=(backfill.is.null,backfill.eq.false)`, `did=not.in.(…)` / `did=in.(…)` / `did=eq.`, `indexed_at=lt.<cursor>`, `order=indexed_at.desc`, `limit=40` (user feed `30`) | feed |
-| `trackerapp_tracker_records` | table (010, +014 `source_uri`,`source_did`, +019 `input_method`,`goal`,`rating`,`vocabulary`,`fields`,`rollups`, +021 `engagement`, +022 `categories`, +023 `format`,`round_fields`,`scoring`) | enrich: `uri,name,icon,kind,input_method,unit,scale,color,fields,engagement,record`; savers: `did,handle,created_at` | enrich: `uri=in.(…)`; savers: `source_uri=eq.`, `order=created_at.desc`, `limit=12` | feed, discovery |
+| `trackerapp_entry_records` | table (010, +015 `auto`,`backfill`, +017 `title`, +019 `choice`,`fields`, +022 `started_at`,`ended_at`, +023 `rounds`,`opponent`,`result`, +026 `route`) | `*` (so `route` arrives too; the app reads the route from `record.route` instead, §2.8.7) | `visibility=eq.public`, `or=(backfill.is.null,backfill.eq.false)`, `did=not.in.(…)` / `did=in.(…)` / `did=eq.`, `indexed_at=lt.<cursor>`, `order=indexed_at.desc`, `limit=40` (user feed `30`) | feed |
+| `trackerapp_tracker_records` | table (010, +014 `source_uri`,`source_did`, +019 `input_method`,`goal`,`rating`,`vocabulary`,`fields`,`rollups`, +021 `engagement`, +022 `categories`, +023 `format`,`round_fields`,`scoring`, +025 `dimension`,`unit_override`) | enrich: `uri,name,icon,kind,input_method,unit,scale,color,fields,engagement,record` (unchanged: never names 025's columns, which would fail `42703` where 025 isn't applied; `dimension`, `unitOverride`, `entryMode`, `sport`, `routes` are read from `record`); savers: `did,handle,created_at` | enrich: `uri=in.(…)`; savers: `source_uri=eq.`, `order=created_at.desc`, `limit=12` | feed, discovery |
 | `trackerapp_like_records` | table (014) | `subject,did` / `did` | `subject=in.(…)` / `subject=eq.` | feed |
 | `trackerapp_comment_records` | table (013) | `subject,did` / `uri,did,handle,text,created_at,indexed_at` | `visibility=eq.public`, `subject=in.(…)` / `subject=eq.`, `order=indexed_at.asc` | feed |
 | `trackerapp_follow_records` | table (014) | `subject_did` / `did` / HEAD count | `did=eq.` / `subject_did=eq.`, `order=indexed_at.desc`, `limit=200`; counts: `did=eq.&subject_did=eq.` | feed |
@@ -1145,20 +1411,33 @@ called by the frontend):
 | `trackerapp_levels` | view (017→018→019→022→023) | `did,handle,xp,equipped_badge` | `did=eq.` (maybeSingle) / `did=in.(…)` / `order=xp.desc&limit=50` | leveling |
 | `trackerapp_notifications` | table (013) | `*` (`id,key,recipient_did,type,actor_did,actor_handle,subject_uri,subject_collection,reason_uri,created_at,indexed_at,record`) | `recipient_did=eq.`, `order=indexed_at.desc`, `limit=50` | notifications |
 | `trackerapp_referrals` | view (018): `referrer_did, handle, referrals` | `referrals` / `referrer_did,handle,referrals` | `referrer_did=eq.` (maybeSingle) / `order=referrals.desc&limit=25` | referral |
-| `trackerapp_challenge_leaderboard` | MATERIALIZED view (022): `challenge_uri, participant_did, participant_handle, total, days_logged, rank_by` | `participant_did,participant_handle,total,days_logged,rank_by` | `challenge_uri=eq.`, `limit=200` (no order) | challenge |
-| `trackerapp_challenge_records` | table (010, +012 `visibility`,`allowlist`, +020 `substrate`,`goal`,`template`) | `uri,did,handle,name,start_date,end_date,visibility,record` | upcoming: `visibility=eq.public&start_date=gt.<now>&order=start_date.asc&limit=24`; running: `…&start_date=lte.<now>&end_date=gte.<now>&order=start_date.desc&limit=24` | challenge |
+| `trackerapp_challenge_leaderboard` | MATERIALIZED view (022, rebuilt by `025_units.sql`): `challenge_uri, participant_did, participant_handle, total, days_logged, rank_by, score` | `participant_did,participant_handle,total,days_logged,rank_by` (not `score`) | `challenge_uri=eq.`, `limit=200` (no order) | challenge |
+| `trackerapp_challenge_records` | table (010, +012 `visibility`,`allowlist`, +020 `substrate`,`goal`,`template`, +025 `dimension`) | `uri,did,handle,name,start_date,end_date,visibility,record` | upcoming: `visibility=eq.public&start_date=gt.<now>&order=start_date.asc&limit=24`; running: `…&start_date=lte.<now>&end_date=gte.<now>&order=start_date.desc&limit=24` | challenge |
 | `trackerapp_challenge_participant_records` | table (010) | HEAD count / `did,created_at` | `challenge_uri=eq.`; `did=in.(…)`, `order=created_at.asc`, `limit=1` | challenge |
 
 Notification `type` values: `challenge_invite | challenge_join | comment | follow | like | referral`.
 `rank_by` is `'days_logged'` when the challenge goal type is `streak`, else
 `'total'`; SUM-scorable substrates on the board: `number`, `time`, `list`.
+Since `025_units.sql` (D-25): one row per (challenge, DID) from the newest
+participant record only; a non-array `allowlist` reads as no list; a
+participant counts only when its tracker's `dimension` IS NOT DISTINCT FROM
+the challenge's (NULL on both sides for free text, time and list), so a
+measured board sums base-unit integers of one dimension (metres at scale 3
+for a distance) and the app converts them for each reader (07 `figures`);
+`score` = `days_logged` or `total` by `rank_by`, which the app doesn't read
+(it still ranks by `rank_by` itself). Apply `025_units.sql` before the
+consumer (CLAUDE.md "Units"; `docs/SETUP.md`).
 The materialized view is stale until refreshed (`REFRESH MATERIALIZED VIEW CONCURRENTLY`).
 
 Backend-only (service role; never from the app): `trackerapp_oauth_sessions`,
 `trackerapp_oauth_state`, `trackerapp_frontend_sessions`, `trackerapp_oauth_locks`
 + RPCs `trackerapp_acquire_oauth_lock(p_key, p_holder, p_ttl_seconds) → bool`,
 `trackerapp_release_oauth_lock(p_key, p_holder)`, `trackerapp_reports`,
-`trackerapp_push_subscriptions`, `trackerapp_push_schedules`, supporter writes.
+`trackerapp_push_subscriptions`, `trackerapp_push_schedules`, supporter writes,
+and (#166, `025_oauth_scopes.sql`) `trackerapp_oauth_collections`,
+`trackerapp_oauth_wanted` (§2.4.14). `026_routes.sql` also re-creates the
+view `trackerapp_feed_entries` where a project has it; the app reads no such
+view.
 
 ### 2.7 Public hosts (no auth)
 
@@ -1200,7 +1479,8 @@ with `/xrpc/...`.
 number: to.atpota.tracker.number        time: to.atpota.tracker.time
 list: to.atpota.tracker.list            dataset: to.atpota.tracker.dataset
 game: to.atpota.tracker.game            project: to.atpota.tracker.project
-entry: to.atpota.tracker.entry          folder: to.atpota.tracker.folder
+entry: to.atpota.tracker.entry          entryPart: to.atpota.tracker.entryPart
+folder: to.atpota.tracker.folder        folderPart: to.atpota.tracker.folderPart
 challenge: to.atpota.tracker.challenge  challengeParticipant: to.atpota.tracker.challengeParticipant
 comment: to.atpota.tracker.comment      follow: to.atpota.tracker.follow
 like: to.atpota.tracker.like            block: to.atpota.tracker.block
@@ -1212,7 +1492,13 @@ checkin: to.atpota.tracker.checkin
 ```
 
 (`checkins` is the setup singleton, rkey `self`; `checkin` is one record per
-occurrence. They differ by one letter: always use the keys.)
+occurrence. They differ by one letter: always use the keys.) `entryPart` and
+`folderPart` (P8.3, P8.4; in the JS object right after `entry` and `folder`)
+are the private parts of a public form row and of an area, only ever written
+into the owner's personal space with the SAME rkey as their entry or folder,
+which never names them (08 `fieldPrivacy`, `areas`). The Swift registry is
+01's `TrackerCollection` (`Model/Collections.swift`, 00 §5), which carries
+both cases.
 
 - `todayLocalDate(d)`: the device's LOCAL year/month/day of `d`, zero-padded
   (`2026-03-07`). Never UTC.
@@ -1301,8 +1587,20 @@ occurrence. They differ by one letter: always use the keys.)
   NOT sorted (unlike the public loader); a failed substrate → `onError(substrate, e)` or `[]`.
 - `loadSpaceEntriesByTracker`: group by `value.tracker`, each `byEntryTime`.
 - `loadSpaceBundle`: never throws; `failed` = NSIDs whose read failed
-  (de-duplicated, insertion order); a failed tracker substrate adds that
-  substrate's NSID.
+  (de-duplicated, in the order the reads failed); a failed tracker substrate
+  adds that substrate's NSID. All its reads run in parallel: the six
+  substrates, `entry`, `folder`, `challenge`, `challengeParticipant` and,
+  since P8.3/P8.4, `entryPart` and `folderPart` as `parts` and `folderParts`
+  (rows `{ uri, cid, rkey, space, value }`, the `loadOwnSpaceCollection`
+  shape, page order). Those two are read only when the space's type declares
+  them (`spaceAcceptsCollection(parseSpaceUri(space)?.type, …)`: the personal
+  type only, `constants/spaces.js#SPACE_COLLECTIONS`); a group space, or a
+  URI that doesn't parse, makes no request for them and answers `[]` for
+  both, never naming them in `failed`. A failed part read answers `[]` and
+  names its NSID in `failed`, so the store keeps the parts it already holds
+  rather than read the gap as "no private values" (02; 08 `fieldPrivacy`,
+  `areas`). The bundle type is 02's `SpaceBundle`, which gains `parts` and
+  `folderParts`, both `[RepoRecord]` like `folders` (C-new-03-2). Computed: §5.6.
 - `loadSpaceChallengeField(oauthClient, space, substrate)`: reads
   `[challengeParticipant, entry, trackerCollection?]` (the tracker collection
   only for a known substrate); participants / trackers by `collection`;
@@ -1461,18 +1759,51 @@ occurrence. They differ by one letter: always use the keys.)
   actorSupporter: supporters.has(e.did),
   trackerUri: e.tracker_uri, engagement: t.engagement || null,
   substrate: e.tracker_kind || t.kind || 'number', inputMethod: t.input_method || null,
-  fieldSchema: t.fields || null, fields: e.fields || e.record?.fields || null,
+  fieldSchema: t.fields || null,
+  fields: broadcastItemFields(t.fields || tr.fields, e.fields || e.record?.fields) || null,
   name: t.name || 'a tracker', icon: t.icon || '', color: t.color || tr.color || '',
   unit: t.unit || tr.unit || '', scale: t.scale || tr.scale || 0,
+  ...(tr.dimension && !tr.connection ? { dimension: tr.dimension } : {}),
+  ...(tr.unitOverride && !tr.connection ? { unitOverride: tr.unitOverride } : {}),
+  ...(tr.entryMode === 'workout' ? { entryMode: 'workout', ...(tr.sport ? { sport: tr.sport } : {}) } : {}),
   goal: tr.goal || null, rating: tr.rating || null,
   date: e.entry_date, value: e.value, title: e.title || '', note: e.note || '', choice: e.choice || '',
   startedAt: e.started_at || e.record?.startedAt || null, endedAt: e.ended_at || e.record?.endedAt || null,
   images: e.record?.images || [], createdAt: e.created_at || e.indexed_at, indexedAt: e.indexed_at,
-  likeCount: likeCount[e.uri] || 0, likedByMe: !!likedByMe[e.uri], commentCount: commentCount[e.uri] || 0
+  likeCount: likeCount[e.uri] || 0, likedByMe: !!likedByMe[e.uri], commentCount: commentCount[e.uri] || 0,
+  ...(t.uri && e.record?.route && broadcastRoute({ uri: t.uri, value: tr }, { value: e.record }) ? { route: <its polyline> } : {})
   ```
-  Order = the query's order (newest `indexed_at` first). `||` is JS
-  truthiness: `0`, `''`, `false`, `null` all fall through (so a stored
-  `scale: 0` falls to `tr.scale`).
+  Order = the query's order (newest `indexed_at` first); the three spread
+  keys sit after `scale` and `route` comes last (they are absent, not null,
+  when they don't apply). `||` is JS truthiness: `0`, `''`, `false`, `null`
+  all fall through (so a stored `scale: 0` falls to `tr.scale`). Since Phase 8:
+  - `fields` (P8.3): 06 `feedItem.broadcastItemFields(schema, fields)` over
+    08 `fieldPrivacy.broadcastFields`: the row's values less every column the
+    schema (`t.fields`, else the record's `fields`) marks `unlisted` or
+    `private`; a key the schema doesn't know is kept; a non-array passes
+    through. A missing tracker row (no schema) keeps every value: the
+    AppView only ever holds public entries, so a private value can't be
+    there, but an off-your-profile one can.
+  - `dimension`, `unitOverride` (P8.1, D-24): from the tracker RECORD, never
+    a column (`025_units.sql` adds `dimension`/`unit_override`, but a select
+    naming them fails `42703` until it is applied, which would cost every
+    card its tracker's name and colour); dropped for a connected tracker
+    (`tr.connection`), which never measures. A form's columns carry their
+    own dimensions in `fieldSchema`/the record, not here.
+  - `entryMode`, `sport` (P8.5, D-28): only for a workout
+    (`entryMode === 'workout'`; `sport` only when set), so its card reads in
+    its sport's words (06, 09 `workout.rowFigure`).
+  - `route` (P8.6, D-28): the PUBLIC polyline, from the entry's whole record
+    (never the `route` column, and never a part, which no AppView row can
+    hold), only when 08 `fieldPrivacy.broadcastRoute` passes: the tracker's
+    routes are Public in effect (08 `fieldPrivacy.routeVisibility`: null for
+    a tracker whose `t.uri` is in a space or whose record says
+    `visibility: 'space'`, both read as private by
+    `fieldPrivacy.trackerVisibility`, else 09 `workout.routesOf`, which
+    is null for anything but a workout) and the route is a trimmed public route (09
+    `route.isPublicRoute`: `trimmed >= 500`). A route kept after routes went
+    private or off, an untrimmed one, one on a form that is not a workout,
+    or a row whose tracker row is missing → no `route` key.
 - Pagination: the next page passes the last item's `indexedAt` as `before`.
 - The profile reads below take `{ onError }`; no AppView or no did → their
   empty value with no request and no `onError`
@@ -1821,8 +2152,9 @@ ios/Packages/TrackerKit/Sources/TrackerKit/
     BFF/
       BFFClient.swift            actor: token, session, status, initialize/revalidate/signIn/signOut,
                                  proxyCall, readSpace, uploadBlob, status stream
-      BFFModels.swift            BFFSessionInfo, BFFCapabilities, AuthStatus, SignInReason, InitializeResult,
-                                 SessionResponse (Decodable), SpaceReadResult, SpaceReadRecord
+      BFFModels.swift            BFFSessionInfo, BFFCapabilities, BFFGrants, AuthStatus, SignInReason, InitializeResult,
+                                 SessionResponse (Decodable), StepUpAnswer, SpaceReadResult, SpaceReadRecord
+      WriteAccess.swift          grantAllowsWrite, RequestAccessOutcome, AccessWords (#166; useWriteAccess.js)
       SessionTokenStore.swift    protocol + InMemorySessionTokenStore
       CallbackQuery.swift        readCallbackQuery port: the callback URL's params; strips them from every other URL
       WebAuthenticator.swift     protocol (implemented in the app with ASWebAuthenticationSession)
@@ -1933,12 +2265,21 @@ public struct XRPCError: Error, Sendable, Equatable, CustomStringConvertible {
   public var status: Int?      // nil = no response, or "Not authenticated"
   public var code: String?     // backend code verbatim
   public var message: String
-  public init(status: Int?, code: String?, message: String)
+  // #166 (§2.3): a 403 SCOPE_MISSING's tags, and step-up's (§2.4.13). Defaults on every other error.
+  public var collection: String? = nil  // SCOPE_MISSING: data.collection || nil; any step-up failure: data.collection when set
+  public var actions: [String] = []     // SCOPE_MISSING: data.actions || [] ("create" | "update" | "delete")
+  public var base: Bool = false         // SCOPE_MISSING: data.base == true (one of the app's own collections)
+  public var retryAfter: Int? = nil     // step-up only: data.retryAfter when non-zero (SCOPE_PENDING's seconds)
+  public init(status: Int?, code: String?, message: String,
+              collection: String? = nil, actions: [String] = [], base: Bool = false, retryAfter: Int? = nil)
   public static let notAuthenticated = XRPCError(status: nil, code: nil, message: "Not authenticated")
   public var isRecordNotFound: Bool   // code == "RecordNotFound" || status == 404 || message ~ /could not locate record/i
   public var description: String { message }
 }
 public func isTransientStatus(_ s: Int) -> Bool   // s >= 500 || s == 408 || s == 429
+// The four new members change 00 §3.5's XRPCError (C-new-03-1): 02's `retryable` keeps an op
+// on `code == "SCOPE_MISSING" && base` (web trackerStore.js#retryable), so it reads `code` and
+// `base` as well as `status`. Equality compares all seven.
 /// A read's `onError` (the JS `{ onError }` option): called at most once, before the read returns its empty
 /// answer, so a caller can tell "didn't load" from "none". (Not `ReadFailed`: that name is 13's view.)
 public typealias ReadErrorHandler = @Sendable (any Error) -> Void
@@ -1947,8 +2288,19 @@ public typealias ReadErrorHandler = @Sendable (any Error) -> Void
 ### 3.4 The BFF client and auth
 
 ```swift
-public enum SignInReason: String, Sendable, Codable { case expired, reauth }
+public enum SignInReason: String, Sendable, Codable { case expired, reauth, scope }   // scope: #166, §2.3
 public struct BFFCapabilities: Codable, Sendable, Equatable { public var spaces: Bool = false }
+/// GET /oauth/session's `grants` (§2.4.3, #166): what the session may write. `nil` wherever the JS has
+/// `null` (an older backend, a token the backend couldn't read, an offline launch with nothing cached).
+/// Decoded leniently: a missing or wrong-typed member reads false / [] / nil, never a decode failure.
+public struct BFFGrants: Codable, Sendable, Hashable {
+  public var scope: String?                 // the granted scope string as stored
+  public var generic: Bool                  // transition:generic (a session from before #166)
+  public var anyCollection: Bool            // generic, or a repo: grant on "*"
+  public var collections: [String]          // outside NSIDs it may create, sorted (base: ["app.bsky.feed.post"])
+  public var missingAppCollections: [String]// APP_COLLECTIONS not covered for all three actions (an older grant)
+  public var images: Bool                   // allows an image/jpeg upload
+}
 public struct BFFSessionInfo: Codable, Sendable, Equatable {
   public var did: String; public var sub: String
   public var handle: String?; public var displayName: String?; public var avatar: String?
@@ -1961,6 +2313,7 @@ public struct InitializeResult: Sendable, Equatable { public var authenticated: 
 struct SessionResponse: Decodable {
   var success: Bool?; var authenticated: Bool?; var oauthSessionMissing: Bool?; var code: String?; var error: String?
   var capabilities: BFFCapabilities?
+  var grants: BFFGrants?                  // #166; a JSON null or a non-object → nil
   var user: User?; struct User: Decodable { var did: String; var handle: String?; var displayName: String?; var avatar: String? }
 }
 
@@ -1984,6 +2337,7 @@ public actor BFFClient {
   public private(set) var offline: Bool
   public private(set) var needsSignIn: Bool
   public private(set) var signInReason: SignInReason?
+  public private(set) var grants: BFFGrants?                      // #166: from the session answer or the profile cache; nil = unknown
 
   public nonisolated let statusUpdates: AsyncStream<AuthStatus>   // onChange / _emit
   public func status() -> AuthStatus                              // getStatus
@@ -2001,7 +2355,18 @@ public actor BFFClient {
   public func readSpace(space: String, collections: [String], dids: [String]? = nil) async throws -> SpaceReadResult
   public func uploadBlob(_ bytes: Data, encoding: String?) async throws -> JSONValue   // returns data (`{ blob }`)
 
+  // #166 (§2.2 "Grants", "Step-up"; §2.4.13)
+  public func hasWriteAccess(_ collection: String) -> Bool?                // grantAllowsWrite(grants, collection)
+  /// POST /oauth/step-up with redirect_uri = AppConfig.oauthCallbackURL (bare, no nonce, as sign-in).
+  /// No backend → throws XRPCError(status: nil, code: nil, message: "VITE_BACKEND_URL is not set.");
+  /// no token → .notAuthenticated (no request). Failure → the failure mapping + retryAfter/collection.
+  public func requestAccess(collections: [String]) async throws -> StepUpAnswer
+
   public nonisolated var agent: XRPCAgent { get }
+}
+public enum StepUpAnswer: Sendable, Hashable {
+  case already            // data.already, or a success without authUrl
+  case authURL(URL)       // open it in the web auth sheet (AuthSession.requestAccess)
 }
 ```
 
@@ -2015,6 +2380,34 @@ Implementation notes (all §2.2/§2.3 rules hold verbatim):
   failure; else `noteSuccess()` (clears `.reauth`; when offline, starts a
   detached `revalidate()`), return `data["data"] ?? .null`.
 - `uploadBlob`: `{ blob: bytes.base64EncodedString(), encoding: encoding ?? "application/octet-stream" }`.
+  The base grant covers `image/*` uploads only (§2.4.6): every caller passes
+  the image's MIME, never nil (`image/jpeg` when the picker re-encoded it,
+  else the small file's own `image/*` type, as the web's `prepareImage`).
+- `failure` also tags `SCOPE_MISSING` exactly as §2.3's JS does: `collection`
+  (`data.collection` when a non-empty string, else nil), `actions`
+  (`data.actions` when an array of strings, else []), `base`
+  (`data.base == true`); `base` → `setSignIn(.scope)`; else, with a
+  collection and `grants != nil`, that NSID is removed from
+  `grants.collections` (no yield). `noteSuccess` clears `.reauth` only, so
+  `.scope` stays until `applySession` (any confirmed session answer resets
+  the reason from `oauthSessionMissing`) or `signOut`.
+- `grants` follows the JS field for field: `applySession` sets it from the
+  answer (nil when absent or null), `enterOffline` from the profile cache
+  (nil when the cache predates #166), `signOut` sets nil. The profile cache
+  is `{ session, capabilities, grants }` as JSON under
+  `tracker-backend-profile-<did>` (the web's keys, so §5.2's cache vector
+  reads the same).
+- `requestAccess`: `POST <backend>/oauth/step-up`, headers
+  `Authorization: Bearer <token>` and `Content-Type: application/json`,
+  body `{"collections":[…],"redirect_uri":"<oauthCallbackURL>"}` (keys in
+  that order). Non-JSON reads as `[:]`. `!(200..<300) || success == false`
+  → `failure(status:body:fallback: "Couldn’t ask for access (<status>)")`,
+  then `retryAfter = data.retryAfter` when a non-zero number and
+  `collection = data.collection` when a non-empty string (for any code, so a
+  `COLLECTION_REFUSED` carries it); thrown. Else `already == true` or no
+  `authUrl` → `.already`; else `.authURL`. Never `noteSuccess`. Until the
+  backend accepts the native return on step-up (§2.5's change, carried to
+  `step-up.js`; §5.17) every call answers 400 `BAD_REDIRECT`.
 - `signOut`: best-effort POST `/oauth/logout`, then local clears and yield.
 - The 8 s timeout applies only to `/oauth/session`.
 - No nonce: `BFFClient` has no `_startSignIn`/`_claimSignIn`, no
@@ -2079,6 +2472,9 @@ public final class AuthSession {     // hooks/useAuth.js
   public func login(handle: String) async                   // resolveAuthURL → web.authenticate → client.completeSignIn; cancel → authError = "access_denied"
   public func logout(discardClock: Bool = false) async -> SignOutResult   // signOutEverywhere (store spec owns the coordinator steps)
   public func revalidate() async
+  /// #166, web requestAccess's whole trip (§2.2 "Step-up"). No screen calls it yet (as on the web).
+  public func requestAccess(_ collections: [String]) async -> RequestAccessOutcome
+  public func hasWriteAccess(_ collection: String?) async -> Bool?   // useWriteAccess's `allowed`: isAuthenticated && collection → client.hasWriteAccess, else false
   public func connectivityRestored()                        // window 'online' → revalidate when offline
   public func didBecomeActive()                             // visibilitychange 'visible' → revalidate when offline
 }
@@ -2093,6 +2489,45 @@ public struct SignOutResult: Sendable, Equatable { public var ok: Bool; public v
 The 60 s discard-clock confirmation window and its toast text are the
 store/screens spec's (`useAuth.js#signOutEverywhere`); `AuthSession.logout`
 follows it exactly.
+
+```swift
+// Net/BFF/WriteAccess.swift (#166): oauth-client-backend.js#grantAllowsWrite and
+// hooks/useWriteAccess.js#accessWords, plus the outcome of AuthSession.requestAccess.
+/// true / false, or nil when the grant is unknown or the collection empty (JS `null`).
+public func grantAllowsWrite(_ grants: BFFGrants?, _ collection: String?) -> Bool?
+public enum RequestAccessOutcome: Sendable, Hashable {
+  case already                // nothing needed adding (no sheet shown)
+  case granted                // the sheet came back with a new session for the same DID (grants re-read)
+  case refused(String)        // the sheet came back with `error` and no session (another account: §2.4.2)
+  case cancelled              // the person closed the sheet (nothing changes)
+  case failed(XRPCError)      // step-up refused or unreachable; show AccessWords.words(for:)
+}
+public enum AccessWords {
+  /// accessWords(e) by e.code, verbatim (U+2019). SCOPE_PENDING: min = max(1, ceil((retryAfter ?? 60) / 60)),
+  /// "minute" when min == 1, else "minutes". Any other error (or none) → the default sentence.
+  public static func words(for error: (any Error)?) -> String
+}
+```
+
+`AuthSession.requestAccess(collections)`: `client.requestAccess` (a thrown
+error → `.failed`, the non-`XRPCError` ones wrapped with `status: nil`);
+`.already` → `.already`; `.authURL(url)` → `web.authenticate(url:
+callbackScheme:)` (`WebAuthError.cancelled` → `.cancelled`; another throw →
+`.failed(XRPCError(status: nil, code: nil, message: <its text>))`); then
+`trip = CallbackQuery.read(url: callbackURL)` and ALWAYS
+`client.completeSignIn(callbackURL:)` (it stores the new token, or re-checks
+the old one, and re-reads `grants`); the outcome is `.granted` when
+`trip.session` and `trip.did` are both non-empty, else `.refused(trip.error)`
+when `trip.error` is non-empty, else `.failed(XRPCError(status: nil, code:
+nil, message: ""))`. The web has no outcome to match (the page leaves and
+comes back, and `initialize` step 9 drops the `?error=` once the old session
+checks out, so the web never shows the other-account sentence); the session
+state after the trip is the web's exactly (C-new-03-3). The sheet is the
+sign-in's (`prefersEphemeralWebBrowserSession = false`), so the account's
+server usually skips the password and shows only what is being added.
+`AuthSession.hasWriteAccess` is `useWriteAccess`'s `allowed`:
+`isAuthenticated && collection non-empty ? client.hasWriteAccess(collection)
+: false`. No screen calls either yet (I-new-03-1).
 
 App target:
 
@@ -2151,8 +2586,9 @@ public extension RepoAgent {
   func putMember(space: String, did: String, read: Bool, write: Bool) async throws
   func removeMember(space: String, did: String) async throws
   func listMembers(space: String, limit: Int = 100, cursor: String? = nil) async throws -> (members: [SpaceMember], cursor: String?)
-  // app.bsky (through the proxy, X-Atproto-Proxy did:web:api.bsky.app#bsky_appview)
-  func getProfileViaProxy(actor: String) async throws -> JSONObject
+  // No app.bsky reads through the proxy: the web agent's `app.bsky.actor.getProfile` has no caller
+  // and would need an `rpc:` grant the base scope doesn't ask for (#166, §1.1); profiles come from
+  // PublicAppView (§3.7). The old getProfileViaProxy is removed.
 }
 public struct SpaceMember: Sendable, Equatable, Codable { public var did: String; public var read: Bool; public var write: Bool }
 ```
@@ -2344,7 +2780,8 @@ public struct SpaceService: Sendable {
   public func loadSpaceTrackers(did: String, space: String, onError: (@Sendable (Substrate, Error) -> [RepoRecord])? = nil) async -> [RepoRecord]
   public func loadSpaceEntriesByTracker(did: String, space: String) async throws -> [String: [RepoRecord]]
   public func loadSpaceFolders(did: String, space: String) async throws -> [RepoRecord]
-  public func loadSpaceBundle(did: String, space: String) async -> SpaceBundle   // 02-store's type; failed as an ordered, de-duplicated [String]
+  public func loadSpaceBundle(did: String, space: String) async -> SpaceBundle   // 02-store's type; failed as an ordered, de-duplicated [String];
+                                                                                  // + parts, folderParts (P8.3, P8.4; personal space only, §2.8.2; C-new-03-2)
   public func loadSpaceChallengeField(space: String, substrate: String) async throws -> SpaceChallengeField
 }
 public struct SpaceRecord: Sendable, Equatable, Codable { public var uri: String; public var cid: String?; public var rkey: String; public var did: String; public var space: String; public var collection: String; public var value: JSONValue? }
@@ -2396,6 +2833,9 @@ public struct FriendsService: Sendable {
 
 // FeedService.swift
 public struct FeedItem: Sendable, Hashable, Codable, Identifiable { /* every key of §2.8.7, JS names; value/goal/rating/fields/fieldSchema/images as JSONValue */ }
+// 06 owns FeedItem (00 §5). Since Phase 8 enrichEntries also sets the optional dimension, unitOverride,
+// entryMode, sport and route (String? each, absent → nil; §2.8.7), and `fields` is already the
+// broadcast subset (06 feedItem.broadcastItemFields), so 06's FeedItem must carry all five.
 public struct Relationship: Sendable, Equatable { public var viewerFollowsOwner: Bool?; public var ownerFollowsViewer: Bool? }
 public struct ThreadComment: Sendable, Equatable, Codable { public var uri: String; public var did: String; public var handle: String?; public var text: String?; public var createdAt: String? }
 public struct Engagement: Sendable, Equatable { public var likeCount: Int; public var likedByMe: Bool; public var comments: [ThreadComment] }
@@ -2430,9 +2870,11 @@ public actor UserLevelCache {          // hooks/useUserLevel.js module cache
   public func cached(_ did: String) -> UserLevel?? // .none = unknown, .some(nil) = known none
   public func level(for did: String, loader: LevelingService) async -> UserLevel?
   // JS parity (hooks/useUserLevel.js): prime() sets only the DIDs present in the map (a DID with
-  // no level row stays unknown); level(for:) caches whatever loadLevel answered, INCLUDING nil
-  // from a failed or dark read, for the process lifetime (no expiry, no retry). Not loaded at all
-  // when the AppView is dark (returns nil without caching).
+  // no level row stays unknown); level(for:) caches what loadLevel answered (a level, or nil for
+  // no indexed activity) for the process lifetime, but NEVER a failed read (loadLevel's onError
+  // fired): that DID stays unknown, so the chip's Try again, its next appearance and coming back
+  // online read it again. Not loaded at all when the AppView is dark (returns nil without caching).
+  // (Corrected 2026-12-16: the earlier text said a failed read was cached; the JS never did.)
 }
 
 // ChallengeService.swift
@@ -2626,10 +3068,14 @@ public struct AppVersion: Sendable, Equatable { public var version: String; publ
 2. **Net primitives**: `JSEncoding`, `HTTPTransport` + `MockTransport`,
    `XRPCError`, `AppConfig`. (Unit-test the encoders first: §5.1.)
 3. **BFF**: `SessionTokenStore` (in-memory), `CallbackQuery` (§5.16),
-   `BFFClient`, `RepoAgent` + `XRPCAgent`, `AuthSession`. Test the state
-   machine against `MockTransport` (§5.2).
+   `BFFClient` (with `grants`, the `SCOPE_MISSING` tagging and
+   `requestAccess`), `WriteAccess` (`grantAllowsWrite`, `AccessWords`),
+   `RepoAgent` + `XRPCAgent`, `AuthSession`. Test the state machine against
+   `MockTransport` (§5.2, §5.17).
 4. **Backend native-redirect change** (§2.5) — needed before an end-to-end
-   sign-in on a device; can land in parallel with 2–3.
+   sign-in on a device; can land in parallel with 2–3. It must cover
+   `step-up.js` as well as `login.js` (§2.2 "Step-up", §5.17), or
+   `requestAccess` answers 400 `BAD_REDIRECT` from the app.
 5. **Public hosts**: `HostSettings`, `PublicAppView`, `IdentityResolver`.
 6. **AppView**: `PostgRESTQuery`, `AppViewClient` (§5.4).
 7. **TrackerService** + `LiveStoreServices` → unblocks the store spec.
@@ -2701,12 +3147,40 @@ Each row: stored state → scripted `/oauth/session` → expected result and sta
 20. `signOut()` → one `POST <backend>/oauth/logout` with the Bearer; then token, pointer and profile cache removed, session nil, capabilities `{ spaces: false }`, all flags false, one yield. A thrown logout request still clears everything.
 21. `resolveAuthURL` with `Accept: application/json` → `200 { authUrl }` → that URL; `400 { error: "Invalid redirect_uri. Must be an allowed frontend URL." }` → throws with that message (native redirect missing from `NATIVE_REDIRECT_URIS`).
 
+Rows 22 to 31 (#166) are the web client's answers, computed by driving
+`oauth-client-backend.js` at HEAD (esbuild bundle, a fake `fetch` and
+storage; scratch `bff-vectors.mjs`); `BASE` is the base grant
+`{ scope: <the 26 base words, §2.4.14>, generic: false, anyCollection: false, collections: ["app.bsky.feed.post"], missingAppCollections: [], images: true }`.
+Each row starts signed in on a 200 session answer carrying `grants`.
+
+22. Session 200 with `grants: BASE` → `client.grants == BASE`; the profile cache's JSON keys are `session, capabilities, grants`. `hasWriteAccess`: `to.atpota.tracker.entry` → true, `app.bsky.feed.post` → true, `fm.teal.alpha.feed.play` → false, `to.atpota.tracker.entryPart` → true, `""` → nil. Session 200 with `grants: null` (or absent) → `grants == nil`, `hasWriteAccess("to.atpota.tracker.entry") == nil`.
+23. `proxyCall(.POST, "com.atproto.repo.putRecord", …)` answered 403 `{ success: false, error: "This sign-in can't write to.atpota.tracker.number records yet.", code: "SCOPE_MISSING", collection: "to.atpota.tracker.number", actions: ["create","update"], base: true }` → throws `XRPCError(status: 403, code: "SCOPE_MISSING", message: "This sign-in can't write to.atpota.tracker.number records yet.", collection: "to.atpota.tracker.number", actions: ["create","update"], base: true)`; `needsSignIn == true`, `signInReason == .scope`; one yield. A second base 403 → no yield. A later 200 `proxyCall` → still `.scope` (no yield). `revalidate()` 200 authenticated → `needsSignIn == false`, reason nil, one yield (yields so far: `.scope`, nil).
+24. With `grants.collections == ["app.bsky.feed.post","fm.teal.alpha.feed.play"]` (`hasWriteAccess(fm) == true`), a 403 `{ …, code: "SCOPE_MISSING", collection: "fm.teal.alpha.feed.play", actions: ["create","update"], base: false }` → thrown with `base: false`; afterwards `hasWriteAccess(fm) == false`, `grants.collections == ["app.bsky.feed.post"]`, `needsSignIn == false`, no yield.
+25. 403 `{ success: false, error: "Missing required scope \"blob:video/*\"", code: "SCOPE_MISSING" }` → `XRPCError(403, "SCOPE_MISSING", "Missing required scope \"blob:video/*\"", collection: nil, actions: [], base: false)`; nothing else changes.
+26. `uploadBlob([1,2,3], encoding: nil)` sends `{"blob":"AQID","encoding":"application/octet-stream"}`; answered 403 `{ success: false, error: "This sign-in can't upload application/octet-stream files.", code: "SCOPE_MISSING", blob: "application/octet-stream" }` → `XRPCError(403, "SCOPE_MISSING", "This sign-in can't upload application/octet-stream files.", collection: nil, actions: [], base: false)`. (The app never sends a nil encoding, §3.4.)
+27. Offline launch (`isKnownOffline`) after row 22 cached the profile → `offline == true`, `grants.collections == ["app.bsky.feed.post"]` from the cache. `signOut()` → `grants == nil`.
+28. `requestAccess(collections: ["fm.teal.alpha.feed.play"])` sends ONE `POST <backend>/oauth/step-up`, headers `Authorization: Bearer <token>`, `Content-Type: application/json`, body `{"collections":["fm.teal.alpha.feed.play"],"redirect_uri":"to.atpota.tracker://oauth/callback"}` (the web sends its page with a 32-hex `signin`; iOS sends the bare callback, §2.2). 200 `{ success: true, already: true, collections: [] }` → `.already`. 200 `{ success: true, authUrl: "https://pds.test/oauth/authorize?request_uri=urn%3Ax", collections: [fm] }` → `.authURL(that)`. 200 `{ success: true }` → `.already`.
+29. `requestAccess` failures (signInReason before: nil):
+    | Answer | Thrown `XRPCError` | `signInReason` after |
+    |---|---|---|
+    | 409 `{ success: false, code: "SCOPE_PENDING", error: "Your account’s server hasn’t picked up this connection yet. Try again in a few minutes.", collections: ["xyz.new.thing"], retryAfter: 600 }` | `(409, "SCOPE_PENDING", <that error>, retryAfter: 600)` | nil |
+    | 400 `{ success: false, error: "Can't connect com.atproto.x.y.", code: "COLLECTION_REFUSED", collection: "com.atproto.x.y", reason: "reserved" }` | `(400, "COLLECTION_REFUSED", "Can't connect com.atproto.x.y.", collection: "com.atproto.x.y")` | nil |
+    | 429 `{ success: false, error: "You’ve connected a lot of new kinds of records today. Try again tomorrow.", code: "TOO_MANY_NEW" }` | `(429, "TOO_MANY_NEW", <that error>)` | nil |
+    | 401 `{ success: false, error: "Invalid or expired session", code: "FRONTEND_SESSION_INVALID" }` | `(401, "FRONTEND_SESSION_INVALID", "Invalid or expired session")` | `.expired` (one yield) |
+    | 503, body not JSON | `(503, nil, "Couldn’t ask for access (503)")` | unchanged |
+    | no token | `.notAuthenticated`, no request | unchanged |
+30. `grantAllowsWrite` (the web's `describeGrant` of each scope, §2.4.14): `atproto transition:generic` → `fm.teal.alpha.feed.play` true; `atproto repo:*` → `x.y.z` true; `atproto repo:to.atpota.tracker.entry` → `to.atpota.tracker.entry` true, `to.atpota.tracker.number` false; `BASE` → `to.atpota.tracker.entryPart` true, `to.atpota.trackerx.y` false; `{ collections: [] }` (the rest defaulted) → `to.atpota.tracker.anything` true; nil grants → nil.
+31. `AuthSession.requestAccess` over a fake `WebAuthenticator` (design rows, no JS counterpart; C-new-03-3): step-up `.already` → `.already`, no sheet; `.authURL` + the sheet returning `to.atpota.tracker://oauth/callback?session=tok-new&did=did%3Aplc%3Ame` → `completeSignIn` stores `tok-new`, re-reads the session (its `grants`), `.granted`; the sheet returning `…/oauth/callback?error=You+signed+in+as+a+different+account.+Nothing+changed%3B+try+again+with+the+account+you+use+here.` → `completeSignIn` re-checks the stored token (`authError` nil once it checks out, as the web's step 9), `.refused("You signed in as a different account. Nothing changed; try again with the account you use here.")`; the sheet cancelled → `.cancelled`, no session request; step-up 409 → `.failed` with `retryAfter == 600`.
+
 ### 5.3 Store contract (`RetryableTests`, shared with 02-store)
 
 `XRPCError` cases the store must classify (online): `(nil, nil, "x")` → retry;
 `(401, "FRONTEND_SESSION_INVALID")`, `(401, "OAUTH_SESSION_MISSING")`,
 `(503, "VALIDATION_TRANSIENT_ERROR")`, `(500, nil)`, `(429, nil)`, `(408, nil)` → retry;
 `(400, "InvalidRequest")`, `(401, "SESSION_EXPIRED")`, `(403, nil)`, `(404, nil)` → drop.
+#166 (web `trackerStore.js#retryable` at HEAD): `(403, "SCOPE_MISSING", base: true)` → retry (the
+drain stops, every op kept; signing in again drains them); `(403, "SCOPE_MISSING", base: false)` →
+drop; `(403, "SCOPE_MISSING", base: true)` while offline → retry (offline wins first).
 
 ### 5.4 PostgREST requests (`PostgRESTQueryTests`)
 
@@ -2765,6 +3239,11 @@ Responses (`AppViewClientTests`):
 - `loadSpaceLabel`: records `[challenge {name:"League"}, folder {name:""}, folder {name:"Family"}]` → `"Family"`; `[challenge {name:"League"}]` → `"League"`; `[]` → `nil`.
 - `writeSpaceDescriptor(name: 250 × "a")` → `name` has 200 UTF-16 units; record has `members: []`, `visibility: "unlisted"`.
 - `loadSpaceBundle` with the entry read failing and the `time` tracker read failing → `failed == ["to.atpota.tracker.time", "to.atpota.tracker.entry"]` order of failure, de-duplicated; `entriesByTracker == [:]`.
+- `loadSpaceBundle`'s parts (P8.3, P8.4; web `spaceService.js` at HEAD bundled with esbuild over a fake agent whose `com.atproto.space.listRecords` logs the collection asked and answers one page; scratch `fv/space-vectors.mjs`). D = `did:plc:alex`, P = `at://did:plc:alex/space/to.atpota.tracker.personal/self`:
+  - P, with `entryPart` answering `[{ rkey: "3lrow1", cid: "c1", value: { entry: "at://did:plc:alex/to.atpota.tracker.entry/3lrow1", tracker: "at://did:plc:alex/to.atpota.tracker.dataset/run", fields: [{ key: "hr", value: 152 }], createdAt: "2026-12-12T09:00:00.000Z" } }]` and `folderPart` answering `[{ rkey: "3lbody", cid: "c2", value: { folder: "at://did:plc:alex/to.atpota.tracker.folder/3lbody", members: ["at://did:plc:alex/to.atpota.tracker.number/water", "<P>/did:plc:alex/to.atpota.tracker.number/pulse"], createdAt: "2026-12-01T09:00:00.000Z" } }]`, every other collection `[]` → the bundle's keys in order `space, trackers, entriesByTracker, folders, challenges, participations, parts, folderParts, failed`; collections asked: `number, time, list, dataset, game, project, entry, folder, challenge, challengeParticipant, entryPart, folderPart` (each `to.atpota.tracker.*`); `parts == [{ uri: "<P>/did:plc:alex/to.atpota.tracker.entryPart/3lrow1", cid: "c1", rkey: "3lrow1", space: "<P>", value: <as stored> }]`; `folderParts == [{ uri: "<P>/did:plc:alex/to.atpota.tracker.folderPart/3lbody", cid: "c2", rkey: "3lbody", space: "<P>", value: <as stored> }]`; `failed == []`.
+  - A group space `at://did:plc:alex/space/to.atpota.tracker.group/3lgroupskey22` → the first ten collections asked (no `entryPart`, no `folderPart` request); `parts == []`, `folderParts == []`, `failed == []`.
+  - P with `entryPart` and `time` failing (502) → `parts == []`, `folderParts.count == 1`, `failed == ["to.atpota.tracker.time", "to.atpota.tracker.entryPart"]` (the order the reads settled in the fake; compare as a set unless the mock scripts the order).
+  - `space: "not a space uri"` → ten collections asked, `parts == []`, `folderParts == []`, `failed == []`.
 
 ### 5.7 `ConnectionService`
 
@@ -2815,6 +3294,20 @@ Responses (`AppViewClientTests`):
 - Enrichment of entry row `{uri:U, did:"did:plc:m", handle:"m.test", tracker_uri:"T", tracker_kind:null, entry_date:"2026-10-18", value:5, created_at:null, indexed_at:"2026-10-18T19:00:00+00:00", record:{images:[{alt:"a"}]}}` with tracker row `{uri:"T", name:"Run", kind:"number", scale:0, unit:null, record:{scale:1, unit:"km", color:"moss", goal:{type:"reach"}}}`, no profile, no level, likes `[{subject:U, did:V}, {subject:U, did:BLOCKED}]`, comments `[{subject:U, did:"did:plc:s"}]`, exclusion `{BLOCKED}` →
   `actorHandle "m.test"`, `actorName "m.test"`, `actorAvatar ""`, `actorXp nil`, `actorFlair ""`, `actorSupporter false`, `substrate "number"`, `inputMethod nil`, `name "Run"`, `color "moss"`, `unit "km"`, `scale 1`, `goal {type:"reach"}`, `date "2026-10-18"`, `value 5`, `createdAt "2026-10-18T19:00:00+00:00"`, `images [{alt:"a"}]`, `likeCount 1`, `likedByMe true`, `commentCount 1`, `engagement nil`, `fields nil`.
 - A tracker row missing → `name "a tracker"`, `substrate` from the entry or `"number"`.
+- Phase 8 keys (web `feedService.js` at HEAD bundled with esbuild over a fake Supabase, driven through `loadGlobalFeed(viewerDid: "did:plc:me")` with no blocks; scratch `fv/feed-vectors.mjs`, `feed-vectors2.mjs`). `PL` = ``_p~iF~ps|U_ulLnnqC_mqNvxq`@``; trackers (tracker rows with `fields: null` and the record below):
+  Running `{ entryMode: "workout", sport: "run", routes: { visibility: "public" }, fields: [distance (dimension "distance", unit "m", scale 3), moving (duration, "s"), hr ("bpm", visibility "private"), cadence ("spm", visibility "unlisted")] }`; Cycling `{ entryMode: "workout", sport: "ride", routes: { visibility: "private" }, fields: [distance] }`; Walks `{ entryMode: "workout", fields: [] }` (no sport); Lifts `{ entryMode: "generic", routes: { visibility: "public" }, fields: [w (dimension "mass", "g", 1)] }`; Swim (number, row `unit "m"`, `scale 3`) `{ dimension: "distance", unitOverride: "yd" }`; Posts (number) `{ dimension: "distance", unitOverride: "km", connection: { collection: "app.bsky.feed.post", metric: "count" } }`. The six-key projection (`fields`, `dimension`, `unitOverride`, `entryMode`, `sport`, `route`; a key absent from the item is left out):
+
+  | Entry (its `record`) | Item |
+  |---|---|
+  | e1 Running `{ fields: [distance 10200000, moving 3130, hr 152, cadence 172, extra 1], route: { polyline: PL, trimmed: 500 } }` | `fields [distance 10200000, moving 3130, extra 1]`, `entryMode "workout"`, `sport "run"`, `route PL` |
+  | e2 Running `{ fields: [distance 5000000], route: { polyline: PL } }` (no `trimmed`) | `fields [distance 5000000]`, `entryMode "workout"`, `sport "run"`; no `route` |
+  | e3 Cycling, `route { PL, trimmed 500 }` | `fields [distance 40000000]`, `entryMode "workout"`, `sport "ride"`; no `route` (routes private) |
+  | e4 Walks, `fields []`, `route { PL, trimmed 500 }` | `fields []`, `entryMode "workout"`; no `sport`, no `route` (routes off: no `routes` on the record) |
+  | e5 Lifts, `route { PL, trimmed 500 }` | `fields [w 600000]`; no `entryMode`, no `route` (not a workout, so its `routes` count for nothing) |
+  | e6 Swim, `record {}` | `fields nil`, `dimension "distance"`, `unitOverride "yd"` |
+  | e7 Posts, `record {}` | `fields nil` only (connected: no measure) |
+
+  (Each `fields` entry is `{ key, value }` as stored.) e1's keys in order: `id, uri, actorDid, actorHandle, actorName, actorAvatar, actorXp, actorFlair, actorSupporter, trackerUri, engagement, substrate, inputMethod, fieldSchema, fields, name, icon, color, unit, scale, entryMode, sport, goal, rating, date, value, title, note, choice, startedAt, endedAt, images, createdAt, indexedAt, likeCount, likedByMe, commentCount, route` (`dimension`, `unitOverride` sit after `scale` when present). The tracker select is unchanged: `uri,name,icon,kind,input_method,unit,scale,color,fields,engagement,record`. A row whose tracker row is missing, `record { fields: [hr 150], route { PL, trimmed 500 } }` → `fields [hr 150]` (no schema: nothing dropped), no `route`, `name "a tracker"`, `fieldSchema nil`.
 - `loadEngagement` drops an excluded liker and commenter; `comments[i].createdAt` falls back to `indexed_at`.
 
 ### 5.11 `ChallengeService`
@@ -2954,6 +3447,140 @@ Web-only (not ported; the reference behaviour of `addPendingSignIn` and
   ahead: `{n7, t0+600000}` at `t0` → `{ ok: false, pending: [] }`;
   `{n7, t0+60000}` → ok; `{n7, t0+60001}` → not. A non-array → `{ ok: false, pending: [] }`.
 
+### 5.17 Scopes and step-up (#166)
+
+**`WriteAccessTests`** (`Tests/TrackerKitTests/Net/`). `AccessWords.words(for:)`,
+from `hooks/useWriteAccess.js#accessWords` at HEAD (esbuild bundle; scratch
+`fv/wa-run.mjs`), the error given by its `code` and `retryAfter`:
+
+| Error | Words |
+|---|---|
+| `SCOPE_PENDING`, `retryAfter` 600 | `Your account’s server needs a moment to see this connection. Try again in about 10 minutes.` |
+| `SCOPE_PENDING`, 360 | `… Try again in about 6 minutes.` (the same first sentence) |
+| `SCOPE_PENDING`, 61 | `… Try again in about 2 minutes.` |
+| `SCOPE_PENDING`, 60; 30; none | `… Try again in about 1 minute.` |
+| `TOO_MANY_NEW` | `You’ve connected a lot of new kinds of records today. Try again tomorrow.` |
+| `REGISTRY_FULL`, `REGISTRY_UNAVAILABLE` | `The app can’t connect new kinds of records right now. Try again later.` |
+| `COLLECTION_REFUSED` | `That kind of record can’t be connected.` |
+| `FRONTEND_SESSION_INVALID`, `OAUTH_SESSION_MISSING` | `Sign in again first, then try once more.` |
+| `BAD_REDIRECT`, no code, nil | `That didn’t start. Check your connection and try again.` |
+
+`grantAllowsWrite` and the client rows: §5.2 rows 22 to 31.
+
+**Backend reference vectors** (web-only, Node; not ported). They pin the
+answers the client above reads, and they are what S0.5's native-return
+change (§2.5) must keep for the web while it adds the app's return to
+`login.js` and `step-up.js`. Computed by `require`-ing the HEAD copies of
+`backend/api/oauth/{step-up,proxy,upload-blob,session,callback,login}.js`
+and `backend/api/client-metadata.js` with the real `lib/config.js`,
+`lib/scopes.js` and `lib/scope-registry.js`, and stubs for
+`lib/oauth-client` (`validate`, `restoreSession`, `grantedScope`,
+`forgetGrant`, `generateLoginUrl`), `lib/oauth-storage`, `lib/supabase` (the
+registry tables) and `@atproto/api` (scratch `be/harness.cjs`, `stepup.cjs`,
+`stepup2.cjs`, `others.cjs`, `meta.cjs`, `login.cjs`), with
+`FRONTEND_URL=https://app.example`; `BASE` = the 26 base words.
+
+`POST /oauth/step-up` (`ok` = `redirect_uri: "https://app.example/trackers/x/edit?signin=abc"`):
+
+| Request | Status | Body |
+|---|---|---|
+| no `Authorization` | 401 | `{ success:false, error:'Missing or invalid authorization header' }` |
+| session store transient | 503 | `{ success:false, error:'Session validation temporarily unavailable, please retry', code:'VALIDATION_TRANSIENT_ERROR' }` |
+| token unknown | 401 | `{ success:false, error:'Invalid or expired session', code:'FRONTEND_SESSION_INVALID' }` |
+| GET | 405 | `{ success:false, error:'Method not allowed' }` |
+| `redirect_uri: "to.atpota.tracker://oauth/callback"` (today) | 400 | `{ success:false, error:'Invalid redirect_uri. Must be an allowed frontend URL.', code:'BAD_REDIRECT' }` |
+| `redirect_uri: "https://evil.example/"` | 400 | the same |
+| `ok` as `redirect_url` (the alias), `collections: []` | 400 | `{ success:false, error:'Name at least one collection.', code:'NO_COLLECTIONS' }` |
+| 11 collections | 400 | `{ success:false, error:'Ask for at most 10 collections at a time.', code:'TOO_MANY' }` |
+| `["com.atproto.x.y"]` | 400 | `{ success:false, error:"Can't connect com.atproto.x.y.", code:'COLLECTION_REFUSED', collection:'com.atproto.x.y', reason:'reserved' }` |
+| `["to.atpota.tracker.newthing"]` | 400 | the same shape, `reason:'app-namespace'` |
+| `["nope"]` | 400 | the same shape, `reason:'not-an-nsid'` |
+| grant `BASE`, `["to.atpota.tracker.entry"]` | 200 | `{ success:true, already:true, collections:[] }` |
+| grant `BASE + repo:fm.teal.alpha.feed.play`, `[fm, "to.atpota.tracker.entry"]`; or `[fm]` sent as a JSON string body | 200 | `{ success:true, already:true, collections:[] }` |
+| grant `BASE`, `["app.bsky.feed.post"]` | 200 | `{ success:true, authUrl, collections:['app.bsky.feed.post'] }`; scope ends `blob:image/*`, `repo:app.bsky.feed.post?action=create&action=update`, `repo:app.bsky.feed.post` (the base grant can't delete a post) |
+| grant `BASE`, `[fm]`, registered 20 min ago | 200 | `{ success:true, authUrl:'https://pds.example/oauth/authorize?request_uri=urn%3Aietf%3Aparams%3Aoauth%3Arequest_uri%3Areq-1', collections:['fm.teal.alpha.feed.play'] }`; `generateLoginUrl("did:plc:me", …)`, scope ends `…, repo:fm.teal.alpha.feed.play`; state keys `redirect_uri, timestamp, expect_did, add` with `expect_did: "did:plc:me"`, `add: [fm]` |
+| a new NSID `xyz.statusphere.status`, the AS answering `undeclaredScope` | 409, `Retry-After: 600` | `{ success:false, code:'SCOPE_PENDING', error:'Your account’s server hasn’t picked up this connection yet. Try again in a few minutes.', collections:['xyz.statusphere.status'], retryAfter:600 }`; the registry now lists it |
+| `[fm]` registered 20 min ago, `undeclaredScope` | 409, `Retry-After: 30` | the same, `collections:[fm]`, `retryAfter:30` |
+| `[fm]` registered 4 min ago, `undeclaredScope` | 409, `Retry-After: 360` | `retryAfter:360` |
+| a new NSID, 10 already registered today | 429 | `{ success:false, error:'You’ve connected a lot of new kinds of records today. Try again tomorrow.', code:'TOO_MANY_NEW' }` |
+| a new NSID, the registry unreachable | 503 | `{ success:false, error:'The app can’t record new connections right now.', code:'REGISTRY_UNAVAILABLE' }` |
+| grant unreadable, `["to.atpota.tracker.entry"]` | 200 | `authUrl`, `collections:[]`, scope = `BASE` (an unknown grant is never `already`) |
+| old grant `atproto repo:to.atpota.tracker.entry repo:fm`, `[fm]` | 200 | `authUrl`, `collections:[]`, scope `BASE … repo:fm.teal.alpha.feed.play` (the base is missing, so it signs in again keeping fm) |
+| grant `BASE + repo:fm`, `org.example.kept` wanted earlier and registered, `["xyz.statusphere.status"]` | 200 | `collections:['xyz.statusphere.status']`, scope ends `…, repo:fm.teal.alpha.feed.play, repo:org.example.kept, repo:xyz.statusphere.status`; with `org.example.kept` wanted but not registered, the same minus `repo:org.example.kept` (`requestScope` drops a word the metadata doesn't declare) |
+| grant `BASE + repo:app.bsky.feed.post`, `[fm]` registered 20 min ago | 200 | `collections:[fm]`, scope ends `blob:image/*, repo:app.bsky.feed.post?action=create&action=update, repo:fm.teal.alpha.feed.play` (the earlier whole `repo:app.bsky.feed.post` is not kept: `beyondBase`, §2.4.13) |
+| grant `BASE`, `["app.bsky.feed.post"]`, the AS answering `undeclaredScope` | 409, `Retry-After: 600` | `collections:['app.bsky.feed.post']`, `retryAfter:600` (no registration date: the whole window) |
+| `generateLoginUrl` fails another way (the resolver throwing `Failed to resolve identity: did:plc:me`) | 500 | `{ success:false, error:'Failed to initiate OAuth flow: Failed to resolve identity: did:plc:me' }` (the real `generateLoginUrl` prefixes every authorize failure, §2.4.1) |
+
+`/oauth/proxy` and `/oauth/upload-blob`:
+
+| Request | Status | Body |
+|---|---|---|
+| `createRecord` fm, grant `BASE` | 403 | `{ success:false, error:"This sign-in can't write fm.teal.alpha.feed.play records yet.", code:'SCOPE_MISSING', collection:'fm.teal.alpha.feed.play', actions:['create'], base:false }`; the PDS is not called |
+| `putRecord` number, grant `atproto repo:to.atpota.tracker.entry` | 403 | `{ …, error:"This sign-in can't write to.atpota.tracker.number records yet.", collection:'to.atpota.tracker.number', actions:['create','update'], base:true }` |
+| `applyWrites` with a `#delete` of `app.bsky.feed.post`, grant `BASE` | 403 | `{ …, collection:'app.bsky.feed.post', actions:['delete'], base:false }` |
+| `putRecord` entry, grant `BASE`; or grant unreadable | 200 | `{ success:true, data:{ uri, cid } }` (unknown grant: sent to the PDS) |
+| the PDS answers `Missing required scope "repo:to.atpota.tracker.entry?action=delete"` | 403 | `{ …, error:"This sign-in can't write to.atpota.tracker.entry records yet.", collection:'to.atpota.tracker.entry', actions:['delete'], base:true }`; `forgetGrant("did:plc:me")` |
+| the PDS answers `Missing required scope "rpc:app.bsky.actor.getProfile?aud=*"` | 403 | `{ success:false, error:'Missing required scope "rpc:app.bsky.actor.getProfile?aud=*"', code:'SCOPE_MISSING' }` |
+| the PDS answers `Missing required scope "repo?collection=fm.teal.alpha.feed.play&action=create"` | 403 | `{ …, collection:'fm.teal.alpha.feed.play', actions:['create'], base:false }` |
+| upload `application/octet-stream`, grant `BASE` | 403 | `{ success:false, error:"This sign-in can't upload application/octet-stream files.", code:'SCOPE_MISSING', blob:'application/octet-stream' }` |
+| upload `video/mp4`, grant `BASE` | 403 | the same with `video/mp4` |
+| upload `image/jpeg`, grant `BASE`; or octet-stream with the grant unreadable | 200 | `{ success:true, data:{ blob:{ $type:'blob', ref:{ $link }, mimeType, size } } }` |
+| the PDS answers `Missing required scope "blob:image/*"` | 403 | `{ success:false, error:'Missing required scope "blob:image/*"', code:'SCOPE_MISSING' }` |
+| the PDS answers `Token is invalid` | 401 | `{ success:false, error:'Session expired. Please re-authenticate.', code:'SESSION_EXPIRED' }` |
+
+`GET /oauth/session`: the 200 body's keys in order `success, authenticated,
+oauthSessionMissing, capabilities, grants, user`; grant `BASE` →
+`grants: { scope: BASE, generic: false, anyCollection: false, collections: ['app.bsky.feed.post'], missingAppCollections: [], images: true }`;
+`BASE + repo:fm` → `collections: ['app.bsky.feed.post', 'fm.teal.alpha.feed.play']`;
+the profile read is `GET https://public.api.bsky.app/xrpc/app.bsky.actor.getProfile?actor=did%3Aplc%3Ame`
+with a timeout signal, its fields spread into `user`; a grant that can't be
+read → `grants: null`, `oauthSessionMissing: false`; no OAuth session after
+three tries → 200, `oauthSessionMissing: true`, `grants: null`, `user: { did }`
+when the profile read fails too (2400 ms of restore waits).
+
+`GET /oauth/callback` (state from step-up: `redirect_uri` `ok`, `expect_did: "did:plc:me"`, `add: [fm]`):
+the account that came back is `did:plc:other` → 302
+`https://app.example/trackers/x/edit?signin=abc&error=You+signed+in+as+a+different+account.+Nothing+changed%3B+try+again+with+the+account+you+use+here.`
+(no session made); it is `did:plc:me` → 302
+`https://app.example/trackers/x/edit?signin=abc&session=tok-new&did=did%3Aplc%3Ame`,
+after `forgetGrant("did:plc:me")` and `rememberWanted` of `[fm]`. A native
+redirect in the state today → `https://app.example/?session=tok-new&did=did%3Aplc%3Ame`
+(the web fallback; §2.5 changes this).
+
+`GET /oauth/login`: no wanted collections → the scope is `BASE` (a caller's
+`scope=atproto transition:generic` is ignored); `fm` and an undeclared
+`org.example.undeclared` wanted → the scope ends `…, repo:fm.teal.alpha.feed.play`
+(the undeclared one dropped); the AS answering `undeclaredScope` → a second
+`generateLoginUrl` with `BASE`, 200; `redirect_uri=to.atpota.tracker://oauth/callback`
+today → 400 `{ success:false, error:'Invalid redirect_uri. Must be an allowed frontend URL.' }` (no code).
+
+`GET /oauth-client-metadata.json` (`vercel.json` rewrites it to
+`/api/client-metadata`; two registered NSIDs, `fm.teal.alpha.feed.play`
+and `com.atproto.bad.one`; no private keys): keys in order `client_id, client_name,
+client_uri, policy_uri, tos_uri, redirect_uris, grant_types, scope,
+response_types, application_type, token_endpoint_auth_method,
+dpop_bound_access_tokens` (with `OAUTH_PRIVATE_KEYS`,
+`token_endpoint_auth_method: 'private_key_jwt'` and then
+`token_endpoint_auth_signing_alg: 'ES256'`, `jwks_uri: <baseUrl>/jwks.json`
+after `dpop_bound_access_tokens`; without them `'none'`); the scope ends `blob:image/*`,
+`repo:app.bsky.feed.post?action=create&action=update`,
+`repo:app.bsky.feed.post`, `repo:fm.teal.alpha.feed.play` (the bad one
+dropped); with `ENABLE_SPACES=true` the two `space:` words
+(`space:to.atpota.tracker.personal?manage=create&manage=update&manage=delete`,
+`space:to.atpota.tracker.group?authority=*&manage=create&manage=update&manage=delete`)
+come after `repo:app.bsky.feed.post?action=create&action=update` and before
+the bare `repo:app.bsky.feed.post`; headers `Content-Type: application/json`,
+`Cache-Control: no-store, no-cache, must-revalidate`. `policy_uri` / `tos_uri`
+(#168) by `FRONTEND_URL`:
+
+| `FRONTEND_URL` | `policy_uri` | `tos_uri` |
+|---|---|---|
+| `https://app.example`, `https://app.example/some/path` | `https://app.example/privacy` | `https://app.example/terms` |
+| `app.example.com` | `https://app.example.com/privacy` | `https://app.example.com/terms` |
+| `http://app.example`, `https://localhost:5173`, `https://tracker.local`, `http://localhost:5173`, `not a url`, unset | absent | absent |
+
+`scripts/check-oauth-scopes.mjs` at HEAD: 52 checks in 9 groups, all pass.
+
 ---
 
 ## 6. Open questions (for the owner)
@@ -2966,6 +3593,7 @@ Web-only (not ported; the reference behaviour of `addPendingSignIn` and
 6. **Web origin on iOS**: invite links, `/s` share URLs and OG image URLs need the web app's public origin (`VITE_APP_URL`); confirm the production URL and whether those links should open the iOS app as universal links.
 7. **AppView/PLC overrides**: expose the custom AppView and PLC directory settings in iOS Settings (the web reads them from localStorage only)?
 8. **`or` filter quoting**: block exclusion embeds the viewer DID unquoted in `or=(did.eq.<did>,…)`; a `did:web` with dots may parse differently in PostgREST. Keep parity or quote?
+9. **Write access to another app's records on iOS** (#166, I-new-03-1): the web has `requestAccess` and `useWriteAccess` with no caller. Port the API only (the default), or also a screen that asks? Either way the backend's native return must cover `step-up.js` (§2.2 "Step-up").
 
 ---
 
@@ -3236,3 +3864,231 @@ environment): the new Swift declarations are unchecked by a compiler.
   `@atproto/oauth-client@0.6.1` (the stub reproduces that reading).
 - The §5.16 design check (a received URL never writes a token) is a rule
   for the port, not a JS vector.
+
+## Update log (2026-12-16: web 71efad6 → ddecb23)
+
+Scope re-read at `ddecb23`: `git diff 71efad6 HEAD` over
+`oauth-client-backend.js`, `src/hooks/{useAuth,useWriteAccess}.js`,
+`src/services/` (feedService, spaceService, challengeService,
+connectionService, postService, trackerService's two new keys), `backend/`
+(`api/oauth/*`, `api/client-metadata.js`, `lib/{config,oauth-client,scopes,scope-registry}.js`,
+`vercel.json`), `sql/025_oauth_scopes.sql`, `sql/025_units.sql`,
+`sql/026_routes.sql`, `api/share.js`, and the callers that decide the new
+behaviour (`state/trackerStore.js#retryable`, `#mergeSpaceData`, the drain;
+`app/effects/SignInPrompt.jsx`; `utils/feedItem.js#broadcastItemFields`;
+`utils/fieldPrivacy.js#broadcastRoute`, `routeVisibility`;
+`utils/workout.js#routesOf`; `utils/route.js#isPublicRoute`), plus
+`scripts/check-oauth-scopes.mjs` (run: 52 of 52 pass). Every `backend/` and
+`sql/` file was read from a `git archive HEAD` copy in scratch, never the
+working tree (another agent is editing both). Vectors were computed with
+node 22, `TZ=Europe/London`, against those HEAD copies (scratch scripts
+only, outside the repo): the backend handlers `require`d with the real
+`lib/config.js`, `lib/scopes.js` and `lib/scope-registry.js` and stubs for
+`lib/oauth-client`, `lib/oauth-storage`, `lib/supabase` and `@atproto/api`,
+driven with fake `req`/`res` objects; `oauth-client-backend.js`,
+`feedService.js`, `spaceService.js` and `useWriteAccess.js#accessWords`
+bundled with esbuild 0.25 (`import.meta.env` defined; postgrest-js 2.108.2
+from a scratch install) over a fake `fetch`, storage and Supabase. The new
+Swift value types (`XRPCError`'s members, `BFFGrants` with its lenient
+decoding, `StepUpAnswer`, `RequestAccessOutcome`, `grantAllowsWrite`,
+`AccessWords`) were compiled with swiftc 6.4.1 (Linux, Swift 6 mode) in a
+scratch file and checked against the JS vectors (§5.2 row 30, §5.17's
+words table); the actor and `@MainActor` members were not compiled.
+
+### Changed, per section
+
+| Section | Change | Web source at HEAD |
+|---|---|---|
+| Header table | adds `useWriteAccess.js`, `SignInPrompt.jsx` (the `scope` words, owner 11), `step-up.js`, `lib/scopes.js`, `lib/scope-registry.js`, `sql/…026` (two 025 files), `check-oauth-scopes.mjs` | |
+| §1.1 | `PROFILE_PREFIX` holds `grants`; the `'scope'` reason; `grantAllowsWrite`, `hasWriteAccess`, `requestAccess`; instance `grants`; `_failure`'s tagging; the agent's `app.bsky.actor.getProfile` marked unusable (needs an `rpc:` grant) and not ported | `oauth-client-backend.js` (+97), `useAuth.js` (+14) |
+| §1.8, §2.8.2 | `loadSpaceBundle` adds `parts` and `folderParts`, read only from a space whose type declares them (the personal one); a failed part read is named in `failed` and the store keeps what it holds | `spaceService.js` (+34), `trackerStore.js#mergeSpaceData` |
+| §1.9, §1.10 | reads need no OAuth scope; posting rides the base scope's `repo:app.bsky.feed.post` create + update (a delete would be refused) | `connectionService.js`, `postService.js` (comments) |
+| §1.13, §2.8.7 | `enrichEntries`: `fields` through `broadcastItemFields`; `dimension`/`unitOverride` from the record unless connected; a workout's `entryMode`/`sport`; a public `route` through `routeOfRow` → `broadcastRoute`; the key order; the select unchanged (never names 025's or 026's columns) | `feedService.js` (+40) |
+| §1.14 | a measured template's `total` is a base-unit integer; the view leaves out other dimensions | `challengeService.js` (comment), `sql/025_units.sql` |
+| §1.22 | `POST /oauth/step-up`; upload-blob's image-only grant; the metadata built per request | `backend/vercel.json`, `step-up.js`, `client-metadata.js` |
+| §2.2 | the profile cache's `grants`; `_enterOffline`/`_applySession`/`signOut` and `grants`; new paragraphs **Grants** and **Step-up** (the trip, no web caller, the native return it needs) | `oauth-client-backend.js` |
+| §2.3 | `_failure`'s `SCOPE_MISSING` tagging; base versus outside; `'scope'` survives later successes until a confirmed session answer; the step-up fallback message; what the store keeps (`SCOPE_MISSING && base`) | `oauth-client-backend.js`, `trackerStore.js#retryable` |
+| §2.4.1 | sign-in's scope is `signInScope` (base plus the account's wanted collections), the base retry on `undeclaredScope`; the caller's `scope` ignored | `login.js` (+54) |
+| §2.4.2 | the step-up's `expect_did` refusal (`withError`); `forgetGrant`, `grantedScope`, `rememberWanted` before the session is made | `callback.js` (+29) |
+| §2.4.3 | `grants` in the 200 body; the profile from the public AppView (5 s, no retry, also when the OAuth session is missing); the waits | `session.js` (+73/−) |
+| §2.4.5, §2.4.6 | the pre-check 403 `SCOPE_MISSING` (`repoWritesOf`, `firstMissingWrite`); a PDS `Missing required scope` mapped; space calls never checked; upload's 403 for a non-image MIME | `proxy.js` (+46), `upload-blob.js` (+17) |
+| §2.4.11 | `clientMetadataWith(registered)`, no-store, `declaredScope`'s order; `legalUris` (#168) and its rule | `config.js` (+57), `client-metadata.js` |
+| §2.4.13 (new) | `POST /oauth/step-up`: every check in order, the scope it asks for, the state it sends | `step-up.js` (new, 183) |
+| §2.4.14 (new) | the scope model: `APP_COLLECTIONS`, `SPACE_ONLY_COLLECTIONS`, the 26 base words, `describeGrant`, `connectRefusal`, the registry, caps and words, `pendingFor` | `lib/scopes.js` (new, 339), `lib/scope-registry.js` (new, 186), `sql/025_oauth_scopes.sql` |
+| §2.6 | entry_records + `route` (026); tracker_records + `dimension`, `unit_override`, challenge_records + `dimension` (025); the leaderboard rebuilt with `score` and the dimension match (apply 025 before the consumer); the two private OAuth tables | `sql/025_units.sql`, `sql/026_routes.sql`, `sql/025_oauth_scopes.sql` |
+| §2.8.1 | `TRACKER_COLLECTIONS.entryPart`, `.folderPart` (the Swift registry is 01's `TrackerCollection`) | `trackerService.js` (+6) |
+| §3.1 | `Net/BFF/WriteAccess.swift`; `BFFModels.swift` gains `BFFGrants`, `StepUpAnswer` | |
+| §3.3 | `XRPCError` gains `collection`, `actions`, `base`, `retryAfter` (defaults; C-new-03-1) | |
+| §3.4 | `SignInReason.scope`; `BFFGrants`; `SessionResponse.grants`; `BFFClient.grants`, `hasWriteAccess`, `requestAccess`; the failure tagging and the image-MIME rule in the notes; `grantAllowsWrite`, `RequestAccessOutcome`, `AccessWords`; `AuthSession.requestAccess` and `hasWriteAccess` (C-new-03-3) | `oauth-client-backend.js`, `useWriteAccess.js` (new, 77), `useAuth.js` |
+| §3.5 | `getProfileViaProxy` removed | |
+| §3.8 | `loadSpaceBundle`'s parts (C-new-03-2); 06's `FeedItem` must carry the five new keys; `UserLevelCache` corrected: a failed level read is never cached (the earlier text said it was; `useUserLevel.js` has no diff since `71efad6`, so this was wrong before) | `useUserLevel.js` |
+| §4 | step 3 names the grants, the tagging, `requestAccess` and `WriteAccess`; step 4 says the native return must cover `step-up.js` too | |
+| §5.2 | rows 22 to 31: grants, `hasWriteAccess`, base and outside `SCOPE_MISSING`, a code-only refusal, the upload 403, offline grants, `requestAccess` (the request, its answers, its failures), `grantAllowsWrite`, `AuthSession.requestAccess` (design rows) | computed |
+| §5.3 | `SCOPE_MISSING` with `base` → retry, without → drop | `trackerStore.js#retryable` |
+| §5.6 | `loadSpaceBundle`'s parts: the personal space, a group space, a failed part read, an unparsable URI | computed |
+| §5.10 | the Phase 8 enrichment table, the key order, a missing tracker row | computed |
+| §5.17 (new) | `WriteAccessTests` (the `accessWords` table); backend reference vectors for step-up, proxy, upload-blob, session, callback, login and the client metadata (#168's URIs) | computed |
+| §6 | question 9 (I-new-03-1) | |
+
+§2.5 and §5.15 (the native redirect) were left as they were for the
+reconcile pass; what #166 changes under them is listed below.
+
+### Checked and unchanged
+
+- `oauth-client-backend.js` apart from #166: the nonce helpers,
+  `readCallbackQuery`, `initialize`'s steps, `revalidate`, `proxyCall`,
+  `readSpace`, `_buildAgent`, `SESSION_CHECK_TIMEOUT_MS`: unchanged, so §2.2's
+  steps, §5.2 rows 1 to 21 and §5.16 stand.
+- No diff: `src/utils/{appViewService,plcDirectoryService,didResolver,versionService,updateGate,appLink}.js`;
+  `bskyService`, `friendsService`, `discoveryService`, `levelingService`,
+  `notificationService`, `referralService`, `reportService`,
+  `supporterService`, `pushService`, `supabase`; `backend/api/oauth/logout.js`,
+  `api/spaces/read.js`, `api/moderation/report.js`, `api/push/*`,
+  `api/stripe/*`, `api/jwks.js`; `lib/oauth-storage.js`, `lib/spaces.js`,
+  `lib/push*.js`, `lib/stripe.js`, `lib/supabase.js`, `lib/ttl-cache.js`.
+- Every PostgREST select string in §5.4 and §5.10 reproduces at HEAD:
+  `enrichEntries`' tracker select is still
+  `uri,name,icon,kind,input_method,unit,scale,color,fields,engagement,record`
+  (025's and 026's columns are read from `record`, so a feed never fails
+  `42703` where those files aren't applied).
+- `loadChallengeStandings` reads the same columns; 025's new `score` column
+  is not read.
+- `api/share.js`: the `/s` page also keeps `route` and `color` for the OG
+  card (06 owns the params; the stripped trip params in §2.8.12 are unchanged).
+- `src/services/routeFiles.js` and `routeParse.worker.js` are new services
+  but belong to 09 (the import's file reading), not to this spec.
+- `SPACE_COPY.notEncrypted` and the privacy wording: nothing here offers a
+  space; `loadSpaceBundle`'s parts are described as kept in the personal
+  space (access control, never encryption).
+
+### Not verified
+
+- The actor (`BFFClient`) and `@MainActor` (`AuthSession`) changes were not
+  compiled; only the value types and the two pure functions were.
+- `AuthSession.requestAccess`'s outcome (§5.2 row 31) is a design with no JS
+  counterpart (the web page leaves and reloads); it has not run anywhere.
+- The step-up trip end to end against a real PDS (the `SCOPE_PENDING`
+  timing, the reference PDS's 10-minute metadata cache) was not exercised;
+  the backend vectors stub `generateLoginUrl` and the token reads.
+- `sql/025_units.sql` and `026_routes.sql` were read, not applied to a
+  database; the leaderboard's new rules are described from the SQL text.
+- `loadSpaceBundle`'s `failed` order for two failures is the fake's settle
+  order (both reject at once); a real network decides it.
+
+### For 00 and the README
+
+**New Swift files (00 §4)**
+
+| Canonical path | Contents | Owner | Suite |
+|---|---|---|---|
+| `Net/BFF/WriteAccess.swift` | `grantAllowsWrite(_:_:)`, `RequestAccessOutcome`, `AccessWords.words(for:)` (#166; `oauth-client-backend.js#grantAllowsWrite`, `useWriteAccess.js#accessWords`) | 03 | `Tests/TrackerKitTests/Net/WriteAccessTests` (new; §5.17), plus `BFFClientTests` rows 22 to 31 (§5.2) |
+
+Existing files that gain declarations: `Net/BFF/BFFModels.swift`
+(`BFFGrants`, `StepUpAnswer`, `SignInReason.scope`, `SessionResponse.grants`),
+`Net/BFF/BFFClient.swift` (`grants`, `hasWriteAccess(_:)`,
+`requestAccess(collections:)`; 00 §3.6's "03 §3.4 verbatim" list should name
+them), `Net/BFF/AuthSession.swift` (`requestAccess(_:)`, `hasWriteAccess(_:)`),
+`Net/XRPCError.swift` (C-new-03-1). 00 §4.6's `Tests/TrackerKitTests/Net/`
+row gains `WriteAccessTests`.
+
+**Renames and removals (00 §5)**
+
+| Spec | Old | New |
+|---|---|---|
+| 03 | `RepoAgent.getProfileViaProxy(actor:)` (§3.5) | removed: no caller, and since #166 it would need an `rpc:` grant sign-in never asks for |
+
+**Proposed rulings**
+
+- **C-new-03-1** `XRPCError` (00 §3.5) gains `collection: String?`,
+  `actions: [String]`, `base: Bool` and `retryAfter: Int?`, each defaulted, set
+  only by the BFF client's failure mapping (a 403 `SCOPE_MISSING`: all three
+  scope tags; a step-up failure: `retryAfter` and `collection`). 02's
+  `retryable` keeps an op on `code == "SCOPE_MISSING" && base` (web
+  `trackerStore.js#retryable`), so 00 §3.5's sentence "`retryable` reads
+  `XRPCError.status` only" becomes "reads `status`, `code` and `base`" (it
+  already reads `code` for the three session codes).
+- **C-new-03-2** `SpaceBundle` (00 §3.7, owner 02) gains
+  `parts: [RepoRecord]` and `folderParts: [RepoRecord]` (rows
+  `{ uri, cid, rkey, space, value }`, as `folders`); `SpaceService` fills
+  them only for a space whose type declares `entryPart`/`folderPart` (the
+  personal one), never names them in `failed` otherwise, and names a failed
+  part read in `failed` so 02's merge keeps the parts it holds.
+- **C-new-03-3** `AuthSession.requestAccess` returns `RequestAccessOutcome`:
+  it always runs `completeSignIn(callbackURL:)` on the sheet's return (the
+  session state is then the web's exactly), and reports `.granted` only when
+  the return carries `session` and `did`, `.refused(<error>)` when it carries
+  only `error` (the callback's other-account sentence), `.cancelled` for a
+  closed sheet. The web has no outcome (it navigates away and its
+  `initialize` drops the `?error=` once the old session checks out); this is
+  an addition, not a change of behaviour.
+- **C-new-03-4** `SignInReason` (03 §3.4, read by 11's sign-in prompt) gains
+  `.scope`: raised by a `SCOPE_MISSING` with `base`, never cleared by a
+  successful call (`noteSuccess` clears `.reauth` only), cleared by any
+  confirmed session answer and by sign-out. 11 already quotes its words.
+- **C-new-03-5** 06's `FeedItem` carries `dimension`, `unitOverride`,
+  `entryMode`, `sport` and `route` (`String?` each, absent when they don't
+  apply) and treats `fields` as already the broadcast subset; 01's
+  `TrackerCollection` has `.entryPart` and `.folderPart` (no `repo:` grant is
+  ever asked for either).
+
+**Owner questions**
+
+- **I-new-03-1** Write access to another app's records on iOS (#166). The web
+  ships `requestAccess` and `useWriteAccess` with no caller. Options: (a) port
+  the API and its tests only, no screen asks (default: the web's behaviour);
+  (b) also a screen that asks when a tracker writes another app's lexicon;
+  (c) leave it out of the app. Under (a) and (b) the backend's native return
+  must cover `step-up.js`; under (c) it need not, but (a) costs little once
+  S0.5 is in.
+
+**Build plan (README)**
+
+- **S0.5 (native sign-in redirect)** must also cover `backend/api/oauth/step-up.js`:
+  accept the native callback through the same `isAllowedRedirect` (today it
+  answers 400 `BAD_REDIRECT` for `to.atpota.tracker://oauth/callback`), with
+  no nonce, so `AuthSession.requestAccess` can work. Its Node checks
+  (`check-native-auth.mjs`, §5.15) should add a step-up row (native
+  `redirect_uri` → not 400; the callback's state carrying `expect_did` and the
+  native redirect → `Location: to.atpota.tracker://oauth/callback?…`).
+- **S0.5 against #166, for the reconcile pass over §2.5 and §5.15.** What
+  #166 changed under what those sections assumed:
+  - `login.js`: the scope is now `signInScope(handle)` (`resolveDid`,
+    `wantedBy`, `registeredNsids`, `requestScope`), with one retry on the base
+    scope when the AS answers `undeclaredScope`; the caller's `scope` is
+    ignored; the redirect check is still `isAllowedFrontend` and its 400 still
+    has no code. §2.5's change to `isAllowedRedirect` sits beside this, and
+    `stateData` is unchanged.
+  - `callback.js`: `stateData` is now parsed into an outer `let stateData = {}`;
+    a step-up's `expect_did` mismatch redirects with
+    `withError(frontendRedirectUrl, 'You signed in as a different account. Nothing changed; try again with the account you use here.')`
+    BEFORE a session is made (with S0.5's change that goes to the native
+    callback, which `CallbackQuery` reads as `error`: C-new-03-3); then
+    `oauthClient.forgetGrant(did)`, `grantedScope(did, session)` and
+    `rememberWanted(did, outside)` run before `frontendSessionStore.create`.
+    §5.15's stubs must add `grantedScope`, `forgetGrant` and a
+    `scope-registry`/`supabase` stand-in for `rememberWanted`; the computed
+    Locations keep their form (`…?session=<64 hex>&did=did%3Aplc%3Aalice`).
+  - `session.js`: answers `grants` and reads the profile from the public
+    AppView (no `rpc:` grant); nothing in §2.5 depends on it.
+  - `config.js`: `OAUTH_SCOPE` is the granular base (§2.4.1's old
+    `atproto transition:generic` is gone), plus `EXTRA_SCOPE_TOKENS`,
+    `legalUris`, `clientMetadataWith`; `NATIVE_REDIRECT_URIS`,
+    `isAllowedNativeRedirect` and `isAllowedRedirect` sit beside them.
+  - `lib/oauth-client.js#generateLoginUrl` now tags its wrapped error with
+    `undeclaredScope` and `cause`; §2.5's `handleCallback` change sits beside it.
+  - §5.15's callback examples use `tracker://oauth/callback`; 00 §5 renamed
+    the default to `to.atpota.tracker://oauth/callback`.
+- **S0.7 (App Store supporters)**: its migration must take the next free
+  number, `sql/027_supporters_apple.sql`: `025` is taken twice
+  (`025_oauth_scopes.sql`, `025_units.sql`) and `026` by `026_routes.sql`.
+  The README's `sql/025_supporters_apple.sql` (S0.7, and its 24 row) is stale.
+- **K3.1 (Net)**: add `grants`, the `SCOPE_MISSING` tagging, `requestAccess`
+  and `WriteAccess` (§3.4) to the `BFFClient`/`AuthSession` work, tested by
+  §5.2 rows 22 to 31 and §5.17's `WriteAccessTests`; `WriteAccess` and the
+  value types first, then `BFFClient`, then `AuthSession`.
+- **K3.2 (Services)**: `SpaceService.loadSpaceBundle`'s parts (§5.6) and
+  `FeedService.enrichEntries`' Phase 8 keys (§5.10), after 06's `FeedItem`
+  carries them and 02's `SpaceBundle` has the two fields.
+- **02 (store) items this spec feeds**: `retryable` and `SCOPE_MISSING`
+  (C-new-03-1); the space merge's parts (C-new-03-2). **06**: `FeedItem`'s
+  five keys (C-new-03-5).

@@ -19,3 +19,11 @@ scripts/preview/out/
 
 # reference artboard renders (scripts/design/shoot-artboards.mjs); the committed set lives in docs/design/artboards/png/
 scripts/design/out/
+
+# the native iOS app (docs/ios/port/00-conventions.md §1.1)
+ios/**/xcuserdata/
+ios/**/*.xcuserstate
+ios/Packages/*/.build/
+ios/Packages/*/.swiftpm/
+DerivedData/
+ios/Config/Local.xcconfig

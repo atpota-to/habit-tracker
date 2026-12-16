@@ -89,8 +89,9 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   Vercel project: `api/oauth/*`, `api/client-metadata.js`, `api/jwks.js`,
   `api/spaces/read.js` (another member's space records), `api/push/*` (check-in
   reminders), `api/moderation/report.js` (private reports), `api/stripe/*`
-  (supporters); `lib/`; `scripts/` (the OAuth and VAPID key generators,
-  `check-push.mjs`).
+  and `api/appstore/*` (supporters through Stripe and the App Store); `lib/`;
+  `scripts/` (the OAuth and VAPID key generators, `check-push.mjs`,
+  `check-native-auth.mjs`, `check-appstore.mjs`).
 - `jetstream-consumer/`: the firehose → Supabase worker (registry-driven,
   `src/collections.js`). Not Vercel: a long-running host, deployed in the social phase.
 - `mcp/`: an MCP server that reads and logs to your own repo directly (`whoami`,
@@ -108,12 +109,12 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   and `elevation` with a `unit`; `get_entries` returns a workout row's public
   route as `route`, its polyline as stored, never a route kept in the
   private space, P8.6).
-- `sql/`: Supabase migrations `001` to `026`: `001`/`002` the BFF session tables
+- `sql/`: Supabase migrations `001` to `027`: `001`/`002` the BFF session tables
   (required for auth), `010` onwards the AppView's tables and views (`016`
   supporters, `021` moderation, `022` time, `023` game, `025` units, `026`
-  routes) and the
-  private tables only the backend touches (`021`'s reports, `024`'s push
-  reminders). All objects live in a dedicated **`trackerapp` Postgres schema**
+  routes, `027` App Store supporters: `trackerapp_supporters` becomes a view)
+  and the private tables only the backend touches (`021`'s reports, `024`'s
+  push reminders, `027`'s supporter entitlements and App Store tables). All objects live in a dedicated **`trackerapp` Postgres schema**
   (see Conventions); what is applied where: `docs/SETUP.md`.
 - `scripts/`: `validate-lexicons.js`; the check scripts (`check-*.mjs`, under
   Commands); `build-emojis.js`; `icons/` (the SVG masters, `render-icons.mjs`);
@@ -197,7 +198,8 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   Plus `scripts/design/check-tokens.mjs` (contrast in both themes, no hex outside
   `src/ui/tokens.css`, no legacy imports), `scripts/design/check-controls.mjs`
   (keyboard, focus and targets in the gallery) and `cd backend && npm run check`
-  (the reminder schedule).
+  (the reminder schedule, the native app's sign-in redirect and App Store
+  supporters: `check-push`, `check-native-auth`, `check-appstore`).
 - `node scripts/preview/shoot.mjs / /friends --size both --theme both`: screenshot
   routes with fixture data. `--all` shoots every route and checks each lands on
   its screen key (with a `--variant` that adds records, every row with it;
@@ -1225,8 +1227,8 @@ invite to a challenge, open on Bluesky), then Trackers | Check-ins | Badges
 (`feedService.loadUserFeed`, `loadPublicTrackers`, the follow lists from
 `trackerapp_follow_records` resolved through `getProfiles`) or straight off their
 PDS, and each part says it is coming online while the AppView is dark. The
-**supporter badge** reads the public `trackerapp_supporters` table
-(`feedService.loadSupporterSet`, `hooks/useSupporters.js`) and shows beside names
+**supporter badge** reads the public `trackerapp_supporters` view (`did` and
+`status` only, `sql/027`; `feedService.loadSupporterSet`, `hooks/useSupporters.js`) and shows beside names
 on feed cards, replies, the leaderboard, You and the profile head
 (`screens/you/SupporterBadge.jsx`).
 
@@ -1374,14 +1376,30 @@ link, post the invite on Bluesky, the count and the ladder) and the invite promp
 (`settings/ReferralSheet.jsx#ReferralPrompt` over `hooks/useReferralInvite.js`) in
 first run's profile step and the You were invited row.
 
-**Supporters** (`docs/SUPPORTERS.md`). A recurring **Stripe** subscription
-(monthly/yearly, run through the BFF: `backend/api/stripe/{create-checkout-session,create-portal-session,webhooks,status}.js`;
+**Supporters** (`docs/SUPPORTERS.md`). Three ways in, one badge. A recurring
+**Stripe** subscription (monthly/yearly, run through the BFF:
+`backend/api/stripe/{create-checkout-session,create-portal-session,webhooks,status}.js`;
 the price ids live only on the backend as `STRIPE_PRICE_MONTHLY`/`_YEARLY`, and the
-user's DID/handle ride Stripe metadata) and a **Patreon** link (`VITE_PATREON_URL`).
-The webhook upserts `trackerapp_supporters` (`sql/016`, public-readable since it is
-a badge), read back through the authenticated `status` endpoint. UI: the Support
-the app row on You and Settings opens a sheet (Monthly, Yearly, Patreon, Manage
-once you are one; hidden when none is set up and you aren't one); Stripe returns to
+user's DID/handle ride Stripe metadata); an **App Store** subscription from the
+iOS app (the app is planned, `docs/ios/port/24-supporters-storekit.md`; its
+backend is built: `backend/api/appstore/{account-token,verify,notifications}.js`
+over `lib/appstore.js`, `lib/appstore-db.js` and Apple's root certificate
+embedded in `lib/apple-roots.js`, through `@apple/app-store-server-library`; a
+purchase belongs to the account whose app account token, a random UUID the
+backend issues per DID, it carries; off, 503 `not_configured`, until
+`APPSTORE_BUNDLE_ID` and `APPSTORE_APP_APPLE_ID` are set); and a **Patreon**
+link (`VITE_PATREON_URL`). `sql/027` keeps every subscription as one private
+row of `trackerapp_supporter_entitlements` (provider, its id, state, expiry;
+written only through `trackerapp_apply_entitlement`, which never lets an older
+event overwrite a newer one) and makes `trackerapp_supporters` a public view of
+`did` and `status` alone, the union of every provider (`lib/supporters.js`:
+`isActiveNow` and `mergeEntitlement` are the SQL's JS twins, a parity contract;
+016's table, with its Stripe ids, kept private as `trackerapp_supporters_016`).
+The authenticated `status` endpoint answers `{ active, tier, source, sources }`
+and `appStoreConfigured`. UI: the Support the app row on You and Settings opens
+a sheet (Monthly, Yearly, Patreon, Manage once you are one; one who supports
+only through the App Store is told to change it in their Apple Account's
+settings; hidden when none is set up and you aren't one); Stripe returns to
 `/settings?support=…` (`hooks/useSupportReturn.js`); the badge is under Public
 profiles.
 
@@ -1503,7 +1521,9 @@ and `hooks/`. The
 theme is System, Light or Dark (`app/theme.js`, `preferences.theme`).
 
 **Deferred.** The deploy steps nothing in the code can do (`plan.md`; the SQL
-through `sql/026` is applied, `docs/SETUP.md`): the VAPID keys,
+through `sql/026` is applied, `docs/SETUP.md`): `sql/027` (deploy the backend
+first, then apply 027 the same day, never the other way round: the old
+webhook would drop Stripe's events unretried; `docs/SUPPORTERS.md`), the `APPSTORE_*` settings for App Store supporters, the VAPID keys,
 `CRON_SECRET` and a scheduler for reminders, `ENABLE_SPACES` for spaces, and
 the consumer (now covering
 `…follow`/`…like`/`…progress`/`…referral`/`…block`/`…time`/`…game` and the

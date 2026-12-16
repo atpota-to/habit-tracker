@@ -32,7 +32,9 @@ import {
  *
  * Returns `{ supporter, isSupporter, stripeConfigured, showStripe,
  * patreonUrl, starting, support, manage }`. `supporter` is `{ active, tier,
- * source }` or null.
+ * source, sources }` or null: `source` the provider of the newest support
+ * counted ('stripe', 'apple' or 'patreon'), `sources` every provider whose
+ * support counts now (docs/SUPPORTERS.md).
  */
 
 let shared = { did: null, supporter: null, stripeConfigured: null }

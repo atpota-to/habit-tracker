@@ -4,9 +4,11 @@ Scope of this file (the "trackers" slice of the native port):
 
 | Web source | What it is | iOS home |
 |---|---|---|
-| `src/screens/trackers/*` | Trackers list (D4), board (D5, DD3), folders, the List / Board switch, the board inspector | `ios/Tracker/Screens/Trackers/` |
+| `src/screens/trackers/*` | Trackers list (D4), board (D5, DD3), grouped by area with New area (D-27), the List / Board switch, the board inspector | `ios/Tracker/Screens/Trackers/` |
+| `src/screens/area/*` | an area's page (P8.4, D-27): its trackers and challenges, Edit, Add, Edit details, Delete area | `ios/Tracker/Screens/Area/` |
 | `src/screens/boards/*` | custom boards (dashboards, D-4): the board picker, New board, Rename, Delete, charts on a board, Arrange, the chart sheet | `ios/Tracker/Screens/Boards/` |
-| `src/screens/tracker/*.jsx` | a tracker's page (D6), its body (shared with the inspector), the foot, history, photos, someone else's tracker | `ios/Tracker/Screens/Tracker/` |
+| `src/screens/tracker/*.jsx` | a tracker's page (D6), its body (shared with the inspector), its metric tiles (P8.2), a workout's parts (P8.5), the foot, history, photos, someone else's tracker | `ios/Tracker/Screens/Tracker/` |
+| `src/screens/tracker/workout/*` | a workout's Import from a file (P8.6): the import sheet | `ios/Tracker/Screens/Tracker/Workout/` |
 | `src/screens/tracker/time/*` | a timer's page parts: the running clock, double stops, the week by category, today's sessions, the foot | `ios/Tracker/Screens/Tracker/Time/` |
 | `src/screens/tracker/journal/*` | a list tracker's journal, the photo viewer, the delete-with-photos question | `ios/Tracker/Screens/Tracker/Journal/` |
 | `src/screens/tracker/project/*` | a project's steps, the steps editor, linking a step to a tracker | `ios/Tracker/Screens/Tracker/Project/` |
@@ -15,8 +17,9 @@ Scope of this file (the "trackers" slice of the native port):
 | `src/screens/create/*` | New tracker: four steps (D7 to D10, DD4) or one page, and the live preview | `ios/Tracker/Screens/Create/` |
 | `src/screens/tracker/TrackerSkeleton.jsx`, `focusRow.js` | a tracker's page in its own shape while it loads; focus after "Show older" | `ios/Tracker/Screens/Tracker/` |
 | `src/screens/shared/LoadNotice.jsx`, `MissingRecord.jsx` | the line for a load that failed over what still shows (`loadNotice`), and the card for one of your records that isn't here (`TryAgainButton`, `useRefusedCard`, `madeState`, `FAILED_LINE`) (§1.5) | `ios/Tracker/Screens/Shared/` (`TrackerGlyph.jsx` there is 11's `TrackerGlyphView`, unchanged) |
+| `src/screens/shared/RouteFigure.jsx` | a workout's route drawn from its polyline (P8.6), over 10's `RouteLine` (§7.12) | `ios/Tracker/Screens/Shared/` |
 | `src/ui/charts/*` | the chart primitives (screen-level contract only; the primitive spec is `10-design-system.md` §9.8) | `ios/Tracker/DesignSystem/Charts/` |
-| hooks | `useTrackersView`, `useTrackerGroups`, `useOneTap`, `useTrackerClock`, `useArmedClock`, `useMinute`, `useDashboardBoard`, `useTrackerDraft`, `useCreateTracker`, `useTrackerSettings`, `useTrackerSettingsPreview`, `useTrackerSettingsReveal`, `useGoalForm`, `useConnectionForm`, `useConnectionEditor`, `useProjectSteps`, `useGameMatch`, `useCricketTurn`, `useJournalPhotos` (`usePhotoUrl`), `useImageDrafts`, `useTimeCategoryFit`, `useStableRowIds`, `useRemoteRecord`, `useSpaceRecord`, `useWakeLock`; as consumers: `useRecordUriState` (11), `useOwnRecords` (05's `ownRecordsState`), `useSignedOut` (11's `isSignedOut`), `useBlockedBy` (13), `useLoadErrorCard` (11's `LoadErrorCenter`), `useDocumentTitle` (the navigation title, not ported as a tab title) | view models in the app target; every pure rule in TrackerKit (§13) |
+| hooks | `useTrackersView`, `useTrackerGroups`, `useArea`, `useRemoteEntries`, `useOneTap`, `useTrackerClock`, `useArmedClock`, `useMinute`, `useDashboardBoard`, `useTrackerDraft`, `useCreateTracker`, `useTrackerSettings`, `useTrackerSettingsPreview`, `useTrackerSettingsReveal`, `useGoalForm`, `useConnectionForm`, `useConnectionEditor`, `useProjectSteps`, `useGameMatch`, `useCricketTurn`, `useJournalPhotos` (`usePhotoUrl`), `useImageDrafts`, `useTimeCategoryFit`, `useStableRowIds`, `useRemoteRecord`, `useSpaceRecord`, `useWakeLock`; as consumers: `useRecordUriState` (11), `useOwnRecords` (05's `ownRecordsState`), `useSignedOut` (11's `isSignedOut`), `useBlockedBy` (13), `useLoadErrorCard` (11's `LoadErrorCenter`), `useDocumentTitle` (the navigation title, not ported as a tab title), `usePrivatePartsHold`, `useRouteHold` and `usePrivateInputLocks` (08), `useWorkoutImport` (09), `useAreaPartsState` and `usePartsState` (02), `useChallengeList` (13) | view models in the app target; every pure rule in TrackerKit (§13) |
 
 Read with: `docs/design/spec.md` (binding: §2, §4, §5 Tile/TrackerRow/
 Inspector, §6 the Trackers and New tracker rows and "Signed-out public
@@ -24,7 +27,12 @@ pages", §7 copy, §8, §10, in particular §10 item 5 "States not drawn"),
 `docs/design/data-map.md` (§1.4 tracker shape, §2.2 to §2.13, §2.19 to §2.21,
 §6.5 to §6.8), `docs/design/decisions.md` (D-4 boards, D-6 default
 visibility, D-8 the not-encrypted sentence (decided), D-13 folders, D-15 the
-check-in is optional, D-20 copies, D-22 read-only public pages signed out),
+check-in is optional, D-20 copies, D-22 read-only public pages signed out,
+D-24 and D-25 units, D-26 metrics and private fields, D-27 areas, D-28
+workouts and routes), spec.md §6 "Areas", "Metrics", "Private fields",
+"Workouts" and "Routes" and §10.29 to §10.31 (the Phase 8 screens have
+no artboard: §2.4, §3, §7.3, §7.11 to §7.13, §8.7 and §9.3 are specified
+from the JSX and spec.md, and say so),
 the artboards D4, D4b, D5, D6, D7, D8, D9, D10,
 DD3, DD3-phone, DD4, DD4-phone (`docs/design/artboards/png/`), and the two
 sibling port files: `10-design-system.md` (every primitive named below:
@@ -94,12 +102,14 @@ Conventions (as in file 11):
 1. Native architecture for this slice (files, routes, state, deep links,
    the shared state cards)
 2. Trackers, the list (D4)
-3. Folders on the list (D-13)
+3. Areas: on the list, New area, and an area's page (D-13, D-27, P8.4)
 4. Trackers, the board (D5, DD3) and the iPad inspector
 5. Custom boards and their charts (D-4, P6.8)
 6. The chart primitives at screen level (`src/ui/charts`)
-7. A tracker's page (D6): head, body, foot, history, states
-8. The substrates' page parts: time, list (journal), project, game, dataset, number
+7. A tracker's page (D6): head, body, foot, history, states, metric tiles,
+   a workout's route, Import from a file
+8. The substrates' page parts: time, list (journal), project, game, dataset, number,
+   workout
 9. Someone else's tracker (read only, Track this too), and any tracker
    signed out (D-22)
 10. A tracker's settings (every section and row)
@@ -124,9 +134,11 @@ ios/Tracker/Screens/
     TrackersListView.swift        groups, folds, rows, archived, states (§2)
     TrackerListRow.swift          one TrackerRow bound to OneTapModel (§2.5)
     TrackersStateViews.swift      ListStateView: loading, error, empty, no match (§2.7)
-    GroupSelect.swift             "Grouped by check-in ⌄" / "Group by Check-in ⌄"
-    FolderSheet.swift             New folder / Edit {name} (§3)
-    FolderMenu.swift              the ⋯ on a folder heading + DeleteFolderSheet
+    GroupSelect.swift             "Grouped by check-in ⌄" / "Group by Check-in ⌄" (and "… area")
+    NewAreaSheet.swift            New area: Start from, then the area (§3.2); replaces
+                                  FolderSheet.swift and FolderMenu.swift (gone at ddecb23)
+    NewAreaViewModel.swift        binds TrackerKit's NewAreaDraft to the store: seedArea / createArea,
+                                  then openArea (§3.2)
     BoardView.swift               the default board ("Your trackers") (§4)
     BoardTileView.swift           TileModel → Tile + chart (§4.4)
     BoardInspector.swift          iPad .inspector content (§4.6)
@@ -140,15 +152,24 @@ ios/Tracker/Screens/
     ArrangeList.swift             Move up / Move down / Edit (§5.5)
     ChartSheet.swift              Add a chart / Change the chart (§5.6)
     BoardUndo.swift               the one held "Removed {chart} · Undo" toast (undoToast.js)
+  Area/
+    AreaRouteView.swift           resolves the uri: Waiting / NotHere / someone else's → profile / the page (§3.3)
+    AreaView.swift                the page: head, reading, members, Edit, lock lines (§3.4, §3.5)
+    AreaViewModel.swift           port of useArea over the store and 08's rules (§3.4)
+    AreaSheets.swift              AddToAreaSheet, AreaDetailsSheet, DeleteAreaSheet (§3.6)
   Shared/                         (11 owns TrackerGlyphView.swift and NotFoundView.swift here)
     LoadNoticeView.swift          the one line for a load that failed over what still shows (§1.5)
     MissingRecordView.swift       MissingRecordView, TryAgainButton, .refusedCard(uri:active:) (§1.5)
+    RouteFigureView.swift         a workout's route: decode, project, RouteLine (§7.12)
   Tracker/
     TrackerRouteView.swift        resolves uri + suffix, signed in or out: Skeleton / Unresolved /
                                   Missing (failed, offline, gone, refused) / Remote / History / Page (§7.1)
     TrackerSkeleton.swift         the page's own shape while it loads (§7.10)
     TrackerPageView.swift         SolidHero + SolidPanel + body + foot (§7.2)
     TrackerBodyView.swift         the shared body (page and inspector, `compact`) (§7.3)
+    RouteHeadView.swift           a workout's newest route under the head, or its placeholder (§7.12)
+    MetricTilesView.swift         a tracker's metric tiles, or rows in the inspector (§7.11)
+    WorkoutPartsView.swift        a workout's Best (§8.7)
     TrackerFigure.swift           the inspector's figure (DD3)
     MonthSection.swift            MonthGrid + month navigation
     AboutRows.swift               Asked in · Goal · Finish by · Counts · Who can see it
@@ -157,7 +178,9 @@ ios/Tracker/Screens/
     EntryImagesView.swift         photo thumbnails with alt text standing in
     RemoteTrackerView.swift       someone else's tracker (§9), and any tracker signed out (§9.4)
     RemoteTrackerViewModel.swift  the public read (useRemoteRecord), the space read (useSpaceRecord),
-                                  the block read and the copy state (§9.1, §9.3)
+                                  the block read, the copy state, and its entries for the metric
+                                  tiles (useRemoteEntries) (§9.1, §9.3)
+    RemoteEntriesReader.swift     port of useRemoteEntries (§9.1)
     Time/       TimeTopView.swift (RunningHere, elsewhere line), TimeConflicts.swift,
                 ReconcileCard.swift, TimePartsView.swift, TimeFootView.swift
     Journal/    JournalView.swift, JournalEntryRow.swift, PhotoViewerSheet.swift,
@@ -166,6 +189,7 @@ ios/Tracker/Screens/
     Game/       GameTopView.swift, GamePartsView.swift, GameFootView.swift (+ WhoSheet, EndSheet),
                 ScorecardView.swift (Totals, RoundsTable, RoundForm, RoundSheet),
                 CricketBoardView.swift, MatchSheet.swift
+    Workout/    ImportSheet.swift (the view over 09's WorkoutImportModel; §7.13)
   TrackerSettings/
     TrackerSettingsView.swift     route, states, sections, Save bar, leave guards (§10)
     SettingsSections.swift        DetailsSection, InputSection, GoalSection, CheckinsSection
@@ -191,7 +215,10 @@ wrappers that read `TrackerStore` and call TrackerKit's pure models):
 (`useGoalForm`), `TrackerDraftModel` (`useTrackerDraft` +
 `useCreateTracker`), `PreviewModel` (`useTrackerSettingsPreview`),
 `RemoteTrackerViewModel` (`useRemoteRecord` + `useSpaceRecord`, the block
-read and the copy state of §9). 00 §5 maps these to their canonical
+read and the copy state of §9, and `useRemoteEntries`), and at web
+`ddecb23` `AreaViewModel` (`useArea`) and `NewAreaViewModel` (binding
+TrackerKit's `NewAreaDraft`); the import sheet binds 09's
+`WorkoutImportModel` (`useWorkoutImport`). 00 §5 maps these to their canonical
 `…ViewModel` names (`TrackersListViewModel`, `ChartSheetViewModel`,
 `GoalFormViewModel`, `SettingsPreviewViewModel`, …).
 
@@ -201,7 +228,8 @@ File 11 §1.2 defines `AppRoute`; this file uses and adds:
 
 | Web path | `AppRoute` / `FlowRoute` | Notes |
 |---|---|---|
-| `/trackers`, `/trackers?group=folder` | the Trackers tab root, `TrackersViewState(view: .list, group:)` | `?group=folder` sets `group = .folder` |
+| `/trackers`, `/trackers?group=folder` | the Trackers tab root, `TrackersViewState(view: .list, group:)` | `?group=folder` sets `group = .folder` (grouped by area; `AREAS_PATH`); arriving from an area's `Open on Trackers` carries the area's folder URI as a one-shot hint (§2.8) |
+| `/profile/:actor/to.atpota.tracker.folder/:rkey` | `.area(uri:)` (11's `RecordRoute`) | your own area's page (§3.3); someone else's opens their profile; `openArea(folderOrUri, replace:)` (11) pushes it, and anything that isn't an area opens Trackers grouped by area |
 | `/trackers/board`, `?board=<rkey>`, `?group=folder` | the Trackers tab root with `view: .board`, `boardKey`, `group` | `/insights`, `/insights/*` redirect here; `/folder/*` to `/trackers` (`routes.jsx`) |
 | `/profile/:actor/:nsid/:rkey` and `/space/:authority/:type/:skey/:did/:nsid/:rkey` | `.tracker(uri:, suffix: nil)` | a tracker's page, yours or someone else's (§7.1) |
 | `…/history` | `.tracker(uri:, suffix: .history)` | the whole history |
@@ -211,7 +239,9 @@ File 11 §1.2 defines `AppRoute`; this file uses and adds:
 
 Movers (keep the web names): `openTrackers()`, `openBoard()`,
 `openCreate()`, `openTracker(uri, suffix:)`, `openTrackerSettings(uri,
-section:)`. A deep link builds the full stack: `[.tracker(uri)]` under the
+section:)`, and (11's, P8.4 and P8.6) `openArea(_:replace:)` and the
+overlay `OverlayCenter.openImportSheet(trackerUri:)` (not a route: the
+`.import` overlay, which needs an account). A deep link builds the full stack: `[.tracker(uri)]` under the
 Trackers tab for a settings link (`[.tracker(uri), .trackerSettings(uri,
 section)]`), so the system back button leads to the page, then to Trackers
 (the web's `useBack(trackerPath(uri), name)`).
@@ -237,8 +267,8 @@ native equivalent.
 `.tracker(uri:, suffix: .history)` are public pages (11's `publicPageOf` /
 `Route.isPublic`): both draw the read-only page of §9.4, the owner's own
 tracker included. `…/log`, `…/edit[/:section]`, the Trackers list and board
-(any `?board=`), a folder's link, `/trackers/new` and the `/space/…` form
-show the sign-in, which returns to the link. On iOS a signed-out tracker
+(any `?board=`), a folder's link (an area's page), `/trackers/new` and the
+`/space/…` form show the sign-in, which returns to the link. On iOS a signed-out tracker
 page is reached only by a link the app receives (universal links, I-7), so
 it is built after the signed-in screens.
 
@@ -379,7 +409,9 @@ The Trackers tab root (`/trackers`). The direct way to use the app (D-15):
 every tracker grouped by the check-in that asks for it, each row with its
 reading and its one-tap action; the row opens the tracker's page. Search
 matches names and descriptions; archived trackers wait folded at the foot.
-Grouped by folder, it is also where folders are made and changed (§3).
+Grouped by area (D-13, D-27: a folder is an area in the UI), it is where
+areas are made (`New area`), and each area's heading opens the area's page,
+where it is changed (§3).
 Reached from the tab bar / sidebar "Trackers", `openTrackers()`, and the
 inspector's and page's back.
 
@@ -408,7 +440,7 @@ Top to bottom, 16 pt gutters:
    `{n} matches` (the count of matching trackers plus matching archived
    ones). Right: the group select, `SelectMenu(look: .bare, size: .sm,
    label: "Group trackers")` with options `Grouped by check-in` and
-   `Grouped by folder`.
+   `Grouped by area` (the value stays `folder`: `?group=folder`).
 5. **Groups** (10 pt apart):
    - **A finished check-in folds** into one `ConceptDisclosure` at the top
      (D4 "✓ Morning check-in · Done 07:12 · 2"): icon a check (stroke 2.8),
@@ -421,14 +453,23 @@ Top to bottom, 16 pt gutters:
      `20:30 · 6 to go`; `Not in a check-in` (no meta).
    - With **no check-ins at all**, one group with no heading
      (accessibility label `Your trackers`).
-   - Grouped by **folder**: each folder's heading is its name with meta
-     `{n} tracker(s)` and a `MoreMenu` at the heading's end (§3); an empty
-     folder keeps its place with meta `Empty` and a line `Nothing in it
-     yet.` or `Its trackers are archived.`; trackers in no folder come last
-     under `In no folder` (no heading at all when there are no folders); a
-     tracker in two folders shows in both.
-   - Grouped by folder on a phone, a text button `+ New folder` sits at the
-     list's end (not while searching).
+   - Grouped by **area** (no artboard: spec §6 "Areas", "Grouped by
+     area"): each area's heading is its name **as a link to the area's
+     page** (`openArea(folder.uri)`, §3.3), with meta `{n} tracker(s)`
+     beside it; there is no `⋯` on a heading any more (the area's page
+     holds Edit, Edit details and Delete). An area with no live tracker
+     keeps its place with meta `{n} challenge(s)` when it holds challenges
+     (else no meta) and one line under the heading, first match:
+     `Its trackers are archived.`; `{n} private tracker(s) isn’t / aren’t
+     available here.` or `… hasn’t / haven’t loaded yet.` when its only
+     trackers are personal-space ones this device can't draw (08's
+     `areaPrivateWords`); `No trackers in it yet.` when it holds only
+     challenges; else `Nothing in it yet.`. Trackers no area holds come
+     last under `In no area` (no heading at all when there are no areas);
+     a tracker in two areas shows in both. An area holding personal-space
+     trackers draws them in the order its private part keeps (§2.4).
+   - Grouped by area on a phone, a text button `+ New area` sits at the
+     list's end (not while searching); it opens the New area sheet (§3.2).
 6. **Archived** (only when there are archived trackers matching the query):
    a `ConceptDisclosure` titled `Archived`, meta `{n} tracker(s)`, 24 pt
    above; open by default while searching, when every tracker is archived
@@ -449,9 +490,9 @@ Content scrolls under the large title; pull to refresh runs
   button here: New tracker is the sidebar's (`N`).
 - The list column keeps a 760 pt measure; the groups sit on one `surface`
   card (radius 24 = `--r-card`, padding 12/20/12, a 1 pt `fill2` ring).
-- Tools row: the count at the left; at the right, grouped by folder, a text
-  button `+ New folder` first, then `SelectMenu(look: .outline, label:
-  "Group by", lead: "Group by")` with options `Check-in` and `Folder`.
+- Tools row: the count at the left; at the right, grouped by area, a text
+  button `+ New area` first, then `SelectMenu(look: .outline, label:
+  "Group by", lead: "Group by")` with options `Check-in` and `Area`.
 - `/` focuses the search field (hardware keyboard; file 11 §2.12): on a
   phone it opens the field first.
 
@@ -476,9 +517,27 @@ the minute change. Pure (port `utils/boardGroups.js` exactly):
     `when` is `20:30` today, `Tomorrow 07:00`, `{Weekday} 07:00`, else the
     schedule words: `Any time`; `Once a day` / `Twice a day` / `{n} times a
     day`; `{Once|Twice|n times} a week`; `{…} a day, at random`.
-- `folderGroups(trackers, folders, withEmpty:)` as described in §2.2 step 5
-  (group-space descriptor folders, i.e. folders in a space, are never
-  shown).
+- `folderGroups(trackers, folders, withEmpty:, parts:, privateRead:,
+  partsLoading:)` as described in §2.2 step 5 (group-space descriptor
+  folders, i.e. folders in a space, are never shown). The model passes
+  `parts: store.folderParts`, `privateRead` = the personal space was read
+  whole this session, and `partsLoading` = it can be read here but hasn't
+  been yet (`useAreaPartsState()`: `reachable && !privateRead`, 02). With
+  no parts it groups by the public folders alone, as before; with parts,
+  each area that has one groups by 08's `areaMembers` joined order (the
+  part's order, a public member only while the folder still lists it),
+  and the personal-space trackers it can't draw are set aside, so the
+  area is never called empty or archived for them (their line is
+  `areaPrivateWords(n, partsLoading ? "loading" : "unavailable")`).
+  Vectors (node, the snapshot of fixture `--variant areas` at 18 Oct 2026
+  20:20, without the space fixture's trackers; scratch `v5.mjs`): Body's
+  part lists 8 members; with `privateRead` true Body groups `Run`,
+  `Strength`, `Stretch`, `Water`, `Meditate`, `Weight`, `Mood` (`7
+  trackers`) and nothing is set aside (a personal-space tracker not loaded
+  after a whole read is gone); with `privateRead` false the same 7 and 1
+  set aside (Resting pulse), whose line, were it the area's only tracker,
+  would be `1 private tracker isn’t available here.`; Home groups `Garden
+  log`, `Kitchen reno`, `Reading` (`3 trackers`).
 - `filterGroups(groups, query)`: a tracker matches when its name plus
   description contains **every** word of the query (case-insensitive);
   empty groups drop. `countTrackers` counts each tracker once.
@@ -506,6 +565,7 @@ figure with its unit and scope, then ` · automatic` when connected, then
 | time | `{1h 06m} today`, else `{1h 06m} this week`, else `Nothing this week` |
 | list | `Last {note|entry|pick} {today|yesterday|Thursday|12 Oct}`, else `No notes yet` / `No entries yet` / `Nothing picked yet` |
 | dataset | `{n} of {t} session(s) this week` (weekly streak goal), else `{n} session(s) this week` |
+| dataset · workout (P8.5; `workoutRowWords`, 05) | in its sport's words: `{n} of {t} {runs} this week` (weekly streak goal); `{x} of {target} this week` (a weekly distance reach); `No {runs} yet` (never logged); `{27.5 km} this week` (the distance column on); else `{n} {runs} this week`; `''` (no reading) while a private distance waits for the private parts |
 | game | `{n} played this week` + ` · {w} won` when any |
 | number · counter | `{n} of {target} {unit}` (a pace target), else `{n} {unit} today` |
 | number · toggle | `{n}-day streak` / `{n}-week streak` (streak goal, n > 0), else `Done today`, else `{k} of {d} days this week`, else `Not done yet` |
@@ -526,6 +586,45 @@ connected (auto-tracked) number tracker. Otherwise:
 | `stop` | `■ Stop` (wide, `kind: .solid`) | `Stop the clock on {name}` | `ClockActions.stop()` |
 | `open` | `Open` | none: it opens the row's own page, so it is a second way in for a pointer only (`.accessibilityHidden(true)`, out of the keyboard order); the row is one stop (`oneTapFor` still names it `Open {name}`) | `openTracker(uri)` (games and projects) |
 | `sheet` | `Pick` (choice list), `Note` (other lists), `Rate` (rating), else `Log` | `Pick one for {name}` / `Add a note to {name}` / `Rate {name}` / `Log {name}` | `OverlayCenter.openLogSheet(trackerUri:)` |
+
+Every measured figure in a reading (a number amount or a form column with
+a `dimension`, P8.1) prints in the viewer's system through 07's
+`figures.js` (`measuredFigure`), never the stored base unit; computation
+stays on the stored numbers. Workout readings (node, fixture `--variant
+workouts` at 18 Oct 2026 20:20, `setUnitsViewer(system: "metric")`;
+scratch `v1.mjs`, `v6.mjs`): Running `27.5 km this week`, Cycling `83.6 km
+this week`, Pool swims `2,200 m this week`; imperial Running `17.09 mi
+this week`, Pool swims `2,406 yd this week`; with a 40 km weekly reach
+`27.5 of 40 km this week`; with a weekly streak of 6 `4 of 6 runs this
+week`; with the distance column off `4 runs this week`; no entries `No
+runs yet`; none this week `0 km this week`.
+
+**Metric lines under a row** (P8.2, D-26 B; `TrackerListRow.jsx`,
+`boardTiles.metricLines`, 05): a tracker with `metrics[]` passes
+`details = metricLines(tracker, entries, now:, running:, liveSeconds:,
+wait:)` to 10's `TrackerRow(details:)`: at most 3 read-only lines under
+the reading, each `{label} {text}` then ` · {target}` when it has one
+(`Longest day 10.0 km · at least 10 km`), and a last line `and {n} more`
+when more are folded. A
+line that repeats the row's own figure is left out (`figureSpec` `row`:
+one fact, one place), a broken metric is left out, and none for an
+archived tracker, a workout never logged, or entries not loaded. While
+this device hasn't read the owner's private parts
+(`usePrivatePartsHold(tracker, entries)` is `loading` or `unavailable`,
+08), a line reading a private column is **left out**, never shown as
+none (`wait: { metricReadsPrivate(tracker, $0) }`). Vectors (node,
+`--variant metrics`, metric): Run `This month 47.6 km`, `Longest day
+10.0 km` + `at least 10 km`; Ride `This week’s distance 57.50 km` + `at
+least 60 km`, `Longest ride 44.30 km`, `Speed 22.5 km/h` + `at least 25
+km/h`, then `and 1 more`; Running (`--variant workouts`) `Pace this month
+5:30 /km`, `Longest run 21.1 km`, `Runs this week 4`; Ride under
+`--variant private-fields` with the parts not read: 3 lines and `and 2
+more` (the heart-rate line left out; scratch `v4.mjs`). The lines are a
+static list outside the row's link and its action (10's
+`TrackerRow(details:)`): no new control, and a tap on them opens the page
+as a tap on the name does (the web's `openFromLines`). Natively they join
+the row's open element, read after the reading (`"{name}, {reading},
+{line}, {line}"`), so the row stays two elements (§2.8).
 
 Vectors (node, the fixture's Stretch): not done → `{ label: "Done",
 ariaLabel: "Stretch done today", pressed: false }`; done today →
@@ -552,7 +651,8 @@ label is `"{name}, {reading}"`; the action is a separate element.
 | Search | `TrackersViewState.query`; clear with the field's clear button |
 | Group select | `TrackersViewState.group` (shared with Board) |
 | List / Board | `TrackersViewState.view` |
-| Folder heading ⋯, New folder | §3 |
+| Area heading (grouped by area) | `openArea(folder.uri)` (push the area's page, §3.3) |
+| `+ New area` | the New area sheet (§3.2) |
 | Pull to refresh | `await store.refresh()` |
 
 ### 2.7 States (`ListState`)
@@ -586,8 +686,10 @@ When none of those applies:
 - **Every tracker archived** (not searching, no live tracker, at least one
   archived): no tools row; `EmptyState(title: "Your tracker is archived"`
   (one) / `"Every tracker is archived"`, message `Unarchive one to log it
-  again, or make a new one.`), then the `Archived` disclosure, open (§2.2
-  item 6).
+  again, or make a new one.`), then, grouped by area, every area as its
+  section (heading link, meta and its line, e.g. `Its trackers are
+  archived.`: an area may hold challenges, and its page is still the way
+  in), then the `Archived` disclosure, open (§2.2 item 6).
 - **The load line** (§2.2 item 3): `Your other trackers didn’t load.` with
   Try again after a failed first load when trackers were made since
   (offline `Your other trackers load once you’re back online.`), or
@@ -602,6 +704,19 @@ status (file 11 §2.6) says so in the header area.
 - One `h1` (`Trackers`); group titles are `.isHeader` (h2); the count is
   announced when it changes during a search (debounced 500 ms, polite).
 - A folded check-in is a header button with value Expanded/Collapsed.
+- An area's heading is one element, `.isHeader` **and** `.isLink` (its
+  words, the area's name), opening the area's page; its hit area is the
+  row's height (the web's 44 px `--target` overlay on the words), the
+  underline shown on hover only (spec §10.29 leaves a resting underline
+  open: keep the web's look). The meta beside it is read after it.
+- **Arriving from an area's `Open on Trackers`** (§3.6): the navigation
+  carries the area's folder URI (the web's `state.area`); grouped by area,
+  once the groups are drawn (or a load has settled without that area),
+  scroll its heading to the middle (`ScrollViewReader.scrollTo(_, anchor:
+  .center)`, animated unless Reduce Motion) and move VoiceOver and
+  keyboard focus to the heading link (`@AccessibilityFocusState`,
+  `@FocusState`), then clear the hint so Back or a relaunch doesn't repeat
+  it (the web replaces the history entry without the state).
 - Rows: two elements each (§2.5), one for a game or project (its `Open`
   is hidden). A toggle action is `.isToggle` with `.isSelected` when done
   and keeps one label. Haptics only where the store calls them
@@ -613,71 +728,294 @@ status (file 11 §2.6) says so in the header area.
 
 ---
 
-## 3. Folders on the list (D-13; `FolderTools.jsx`, `utils/boardGroups.js`)
+## 3. Areas: on the list, New area, and an area's page (D-13, D-27, P8.4; `FolderTools.jsx`, `NewArea.jsx`, `screens/area/*`, `hooks/useArea.js`, `utils/boardGroups.js`, 08's `areas.js`)
 
-Folders have no screen of their own: grouped by folder, the list makes and
-changes them. A folder is a public record (`to.atpota.tracker.folder` in the
-public repo), so only live trackers in the public repo are offered
-(`folderPickList`); whatever else it holds (a challenge, an archived
-tracker, one this device doesn't know) is kept on save
-(`folderMembersToSave`). All writes are OFF.
+An area is a public folder in your repo (`to.atpota.tracker.folder`; the UI
+says Area and Areas wherever it said folder, the record, the collection,
+the code names and `?group=folder` keep "folder"). Grouped by area, the
+list makes them (`+ New area`) and each heading opens the area's page,
+where its trackers, their order, its name, its description and Delete are
+changed. There is no `⋯` on a heading and no folder sheet any more (the
+web removed `FolderSheet` and `FolderMenu` with `FolderTools.jsx`'s −248
+lines). An area holding trackers from the personal space keeps its whole
+order in a private part there (`…folderPart`, 08's `areas.js`, 02's
+`setAreaMembers`), so every members write goes through the store's one
+chokepoint, `store.setAreaMembers(folder, order)`, which splits the order
+(the leak rule); this file never writes `members` itself. A group's
+descriptor folder is never an area: never listed, opened or offered. All
+writes are OFF (the outbox); none toasts success except Remove and Delete,
+which carry Undo.
 
-### 3.1 `New folder` button
+None of this has an artboard: it is specified from the JSX and spec.md §6
+"Areas" (built from the primitives the Trackers list and a tracker's page
+use); spec §10.29 leaves the area heading's resting underline open.
 
-`Button(variant: .text, size: .sm, icon: .plus) "New folder"`: in the
-tools row on iPad (before the group select), at the list's end on a phone.
-Opens `FolderSheet(folder: nil)`.
+### 3.1 On the list
 
-### 3.2 `FolderSheet` (new or edit)
+§2.2 item 5, §2.4 and §2.8 have the groups, their words, the heading link
+and the arrival from `Open on Trackers`. `+ New area`
+(`FolderTools.jsx#NewFolderButton`: `Button(variant: .text, size: .sm,
+icon: .plus) "New area"`, `AREA_WORDS.newArea`) sits in the tools row on
+iPad (before the group select) and at the list's end on a phone (not while
+searching); it opens the New area sheet.
 
-A sheet (`SheetScaffold`; centred form on iPad):
+### 3.2 New area (`NewArea.jsx#NewAreaSheet`)
 
-- Title: `New folder`, or `Edit {name}` (`Edit the folder` when nameless).
-- Body (20 pt gaps):
-  1. `ConceptField(label: "Name", placeholder: "Body", maxLength: 64)`.
-     The web asks for it to be focused on open (`initialFocus`) but carries
-     no `data-tap-focus`, so on a touch device `mobileAutofocus` blurs it:
-     on iOS it does not take focus on open and VoiceOver starts at the
-     sheet's title. Pressing save with a blank name shows the field error
-     `Give the folder a name` and focuses the field.
-  2. With trackers to offer: a checkbox list, legend `Trackers in it`, one
-     `Toggle(.checkbox)` row per tracker **sorted by name**; else the note
-     `No trackers to put in it yet. Make one, then file it here or from its
-     settings.`
-  3. With two or more chosen: a section `The order they show in` (13/18 at
-     700 `dim`, `.isHeader` h3), an ordered list of the chosen trackers in
-     folder order, each row (min 52 pt): a 32 pt `RowIcon`, the name (16/22 at 700), and two
-     bare 44 pt buttons `Move {name} up` / `Move {name} down` (chevrons; the
-     first/last stays focusable but inert at its end). A move announces
-     `{name} moved to {i} of {n}.` (polite) and keeps focus on the pressed
-     button.
-- Foot: `Cancel` (secondary; inert while saving) and the primary, `full`:
-  `Make the folder` (new) / `Save` (edit), busy label `Saving`.
-- Save: `members = folderMembersToSave(before, chosen, listed)`; new →
-  `store.createFolder(name:, members:)`, toast `Made the {name} folder`
-  (success, 2.5 s); edit → `store.updateFolder(folder, name:, members:)`,
-  toast `Saved the {name} folder` (success, 2.5 s). Each opening starts from
-  the folder as it is now (members filtered to the listed ones).
-- Native: replace the Move up/down buttons with an `EditButton`-driven
-  `List` in `.editMode(.active)` with `.onMove` **and** keep the two
-  buttons as `accessibilityActions` ("Move up", "Move down") on each row, so
-  VoiceOver and Switch Control users get the same one-step moves and the
-  same announcement.
+A `ResponsiveSheet` (`SheetScaffold`: a sheet on a phone, a centred form
+on iPad) titled `New area`, in two steps; each opening starts afresh at
+step one with `Start empty` chosen. It opens with VoiceOver on its title.
 
-### 3.3 `FolderMenu` (⋯ on a folder heading) and delete
+**Step 1, Start from.** `ChoiceGroup(legend: "Start from")` of
+`ChoiceCard`s, a single choice: `Start empty` (centred, no description),
+then one card per area template (08's `constants/areaTemplates.js`,
+`AREA_TEMPLATES`, in order: title the template's name, description its
+blurb, aligned to the start): `Training` `Workouts, runs and recovery`,
+`Writing` `Daily words and drafts`, `Art` `Practice and finished work`,
+`Engineering` `Shipping and deep work`, `Family` `Bedtime stories, dinners
+and outings`, `Study` `Sessions, books and a term paper`, `Garden` `Beds,
+seedlings and harvest`, `Farm` `Land, animals and seasons`, `Kitchen`
+`Home cooking and putting food up`, `Music` `Practice and recording`,
+`Reading` `Books, pages and progress`, `Film and TV` `Watch logs, ratings
+and a yearly goal`, `Listening` `Songs, new artists and albums`, `Tasting`
+`Wine and coffee notes`, `Games` `Play, scores and backlog`, `Running`
+`Distance, recovery and race day`, `Cycling` `Rides, recovery and bike
+upkeep` (node, `AREA_TEMPLATES` at HEAD; scratch `v2.mjs`). A choice only
+chooses (by tap, or the arrow keys with a hardware keyboard); `Next`
+(primary, full; Return submits) goes on, as New tracker's What kind does.
+Foot: `Cancel` (secondary) and `Next`.
 
-- `MoreMenu(label: "More for the {name} folder")` with `Edit folder` (edit
-  icon) and, separated, `Delete folder` (close icon, `.destructive`).
-- Edit opens `FolderSheet(folder:)`.
-- Delete opens a confirm sheet: title `Delete the {name} folder?`,
-  description `Its tracker stays, with everything logged. Only the folder
-  goes.` (one tracker) / `Its {n} trackers stay, with everything logged.
-  Only the folder goes.` / `Only the folder goes.` (empty); foot `Keep it`
-  (secondary) and `Delete folder` (primary full, busy `Deleting`). On
-  delete: `store.deleteFolder(folder)`, toast `Deleted the {name} folder.
-  Its trackers are still here.` (info, 3.5 s); the heading went with it,
-  so move VoiceOver focus to the screen title.
-- Folder name fallback: `Folder`.
+**Step 2, the area.**
+
+1. `ConceptField(label: "Name", maxLength: 100)`, prefilled with the
+   template's name (empty for Start empty); placeholder `Body` only while
+   you have no area yet; no autocomplete. The web marks it
+   `data-tap-focus` (Next's press brought it in), so it takes focus on
+   arriving here, **except** on a touch device from a template (the name
+   is already there, so the keyboard stays down): there focus goes to
+   `Back`. On iOS every device is a touch device, so: Start empty → focus
+   the Name field (keyboard up); a template → focus `Back`. Pressing
+   `Make the area` with a blank name shows the field error `Give the area
+   a name` and focuses the field. The name is trimmed and clamped to 100
+   graphemes and 200 UTF-8 bytes (`cleanName`, over 05's `clampText`).
+2. For a template with any rows: `CheckboxList(legend: "Its trackers")`,
+   one checkbox row per preset in the template's order (label the
+   preset's name), every row ticked; a preset you already have (a live,
+   non-space tracker of the same substrate and name, 08's
+   `existingForPreset`) joins the area instead of a second one being made,
+   and its row's description says so: `You have {name}: it joins the
+   area.` (08's `templateDraft`). Rows are inert while busy. Vectors (node,
+   the default fixture; scratch `v3.mjs`): Farm and Kitchen `You have
+   Water: it joins the area.`, Garden `You have Garden log: it joins the
+   area.`, Art, Film and TV and Listening `You have Mood: it joins the
+   area.`; with `--variant workouts`, Running `You have Running: it joins
+   the area.` and Cycling `You have Cycling: it joins the area.`.
+
+Foot: `Back` (secondary, inert while busy; returns to step 1 with focus on
+the chosen card, keeping the name and ticks if the same choice goes on
+again) and `Make the area` (primary, full, busy `Making the area`).
+Choosing a different card and `Next` re-seeds the name and the checklist.
+
+**Make the area**: a template → `store.seedArea(name:, draft:)` (the new
+trackers one at a time, then the area in the template's order; a template
+with nothing ticked is an empty area with its name); Start empty →
+`store.createArea(name:)`. Both are offline-first and return the folder
+(nil without an account: then nothing more happens). On a folder: dismiss
+the sheet and `openArea(folder)`: **no toast**, the area's page is the
+confirmation.
+
+### 3.3 An area's page: entry and route resolution (`Area.jsx`)
+
+Your own folder's permalink, `/profile/:actor/to.atpota.tracker.folder/:rkey`,
+reaches 11's `RecordRoute` as `.area(uri:)`; this file draws it
+(`AreaRouteView`). Reached from an area's heading on Trackers grouped by
+area, from New area, and from a link. It is a page further in from
+Trackers: the back button reads `Trackers` and leads to Trackers grouped by
+area (`useBack(AREAS_PATH, "Trackers")`, `AREAS_PATH` =
+`/trackers?group=folder`). Signed out the address is the sign-in (D-22),
+so this screen never draws without an account. Resolution, first match:
+
+| Condition | Draws |
+|---|---|
+| no URI yet (a handle in the link): `.resolving`, `.ready` or none | **Waiting** |
+| the handle didn't resolve: `.missing` | NotHere: `No account has that handle`, `The link may be mistyped, or the handle may have changed.`, why `gone` (with `All trackers`) |
+| `.offline` | NotHere: `This area needs a connection`, `It opens once you’re back online.`, why `offline` |
+| `.failed` | NotHere: `This area didn’t load`, why `failed`, Try again → 11's `RecordUriState.retry()` |
+| the folder is someone else's | no page: replace with their profile (`.profile(actor: actor ?? did)`; D-27 has no page for others' areas yet) |
+| yours, not held: `missingState(store, online)` (05) `.wait` | **Waiting** |
+| `.offline` | NotHere: `This area isn’t on this device yet`, `It needs a connection to load. It will open once you are back online.` |
+| `.failed` | NotHere: `This area didn’t load`, with `TryAgainButton` (§1.5) |
+| `.gone` | NotHere: `This area is gone`, `It may have been deleted, here or on another device.`, and `All trackers` (secondary, `sm`, to Trackers grouped by area) |
+| held | the page (§3.4) |
+
+"Held" means a folder in `store.folders` with that URI that is one of your
+areas (08's `isAreaFolder(f, did:)`). **Waiting**: the header with Back,
+its title a 180×26 skeleton (radius 10) whose accessibility label is
+`Area`, over a `Loading(label: "Loading the area")` of three
+`SkeletonRow`s. **NotHere** (`MissingRecordView`, §1.5): the title `Area`
+in the header, the card's title and line as above, announced when it
+replaces Waiting. While yours isn't held and `store.status == .error`, the
+screen registers with `LoadErrorCenter` (§1.5).
+
+### 3.4 Layout (`AreaPage`)
+
+Top to bottom, the Trackers list's measure (760 pt on iPad):
+
+1. **Header** (`ScreenHeader`, no sync words in it): Back (`Trackers`);
+   the back row's end holds `Edit` / `Done` (text, `sm`; shown when the
+   area draws anything or while editing) and a `MoreMenu(label: "More for
+   {name}")` with `Edit details` (edit icon), `Open on Trackers` (arrow
+   right) and, separated, `Delete area` (close icon, `.destructive`). The
+   title is the area's name (fallback `Area`), the screen's one `h1`;
+   under it its description when it has one.
+2. **Phone only: the sync words** on their own line under the head (11's
+   `SyncStatus(layout: .phone)`), since beside Back, Edit and More they
+   would run off a 390 pt screen; on iPad they are in the sidebar.
+3. **The load line** (`LoadNoticeView`, §1.5): `This area may be out of
+   date.` with Try again after a refresh that failed (only when
+   `status == .ready`; a failed first load is the app's toast).
+4. **The reading** (one line, 13/18 `dim`): 08's `areaReading` over what
+   the page draws plus the private trackers set aside: `5 trackers and 1
+   challenge`, `1 tracker`, `2 challenges` (a project counts as a
+   tracker); nothing for an empty area, and nothing when only private
+   trackers are set aside (their line says it) (node vectors, scratch
+   `v2.mjs`).
+5. **The members**, in the area's order (`useArea().drawn`, below), on one
+   `surface` card, as a list labelled by the title: each tracker or
+   project as the Trackers list draws it (`TrackerListRow`, §2.5: its
+   reading, its one-tap action, its metric lines; an archived one its
+   date), each challenge as Groups and challenges does (13's
+   `ChallengeRow(item:, now:, myDid:, compact: true)`, drawn to
+   `TrackerRow`'s measure so the rows line up; a challenge row still
+   loading is a `SkeletonRow`; one that can't be read is 13's
+   `UnreadRow(compact: true)`). A challenge `useChallengeList` doesn't
+   hold is neither drawn nor counted, but keeps its slot on every save.
+6. **Empty** (nothing drawn and nothing set aside): `EmptyState(title:
+   "Add trackers to this area")` with a secondary `Add` (plus icon)
+   opening the Add sheet; no `Edit` in the header then.
+7. **The lock line**, when any drawn tracker is in the personal space:
+   `PrivacyNote(kind: .space, notEncrypted: SPACE_COPY.notEncrypted)` with
+   08's `privateMembersLine(names, description: hasDescription)`:
+   `Resting pulse is kept in your private space. The area’s name is in the
+   public record.`; two or more `Resting pulse and Sleep are kept …`; with
+   a description `The area’s name and description are in the public
+   record.` (names in drawn order, `Untitled` for a nameless one; 06's
+   `namesWords`: `Water, Sleep and Run`, five names `a, b, c and 2 more`).
+8. **Set aside**, when private trackers can't be drawn here: one line,
+   08's `areaPrivateWords(n, partsLoading ? "loading" : "unavailable")`:
+   `1 private tracker isn’t available here.`, `2 private trackers aren’t
+   available here.`, `1 private tracker hasn’t loaded yet.`, `2 private
+   trackers haven’t loaded yet.` (`partsLoading` = 02's
+   `areaPartsState.reachable && !privateRead`).
+9. A polite status (announced, not drawn) for moves and adds (§3.5).
+
+`useArea(uri, now:, did:)` (port: `AreaViewModel`, app target, over 02's
+store and 08's pure rules; 13's `ChallengeListModel` for the challenge
+rows) gives `folder`, `part` (02's `folderPartOf`), `gate` (02's
+`areaGateFor`: `.ready`, `.loading`, `.unavailable`), `model` (08's
+`areaMembers(folder, part, trackers:, challenges:, privateRead:)`),
+`drawn`, `items`, `candidates(query)`, `add(uris)`, `remove(uri)`,
+`move(uri, ±1)`, `saveDetails(name:, description:)` and `deleteArea(leave:)`.
+Every edit reads the area as it is at that moment (the store's folder, its
+part, the challenge rows), so two quick edits never undo each other; it
+starts from 02's `areaMembersOf(folder).order`, or, before a whole load
+this session (`loadedAt == nil`), from 08's `joinedOrder(folder, part)`
+alone, since a member the store doesn't hold yet may only be unread
+(architecture rule 9).
+
+### 3.5 Edit (the page's own mode)
+
+`Edit` turns the member list into an ordered list (accessibility label
+`{name}, in order`); `Done` turns it back. Each row (min 52 pt): a 32 pt
+`RowIcon` (a tracker's colour and glyph; a challenge's colour and 13's
+`ChallengeIcon`, or a neutral trophy when the challenge isn't read), the
+name (16/22 at 700), and three bare 44 pt buttons: `Move {name} up`
+(chevron up), `Move {name} down` (chevron down), `Remove {name}` (close).
+At the ends Move up / Move down stay focusable but inert (the web's
+`aria-disabled`; §Conventions). Under the list, a text `sm` button `Add
+trackers and challenges` (plus icon) opens the Add sheet. A member's name:
+a tracker's name or `Untitled`; a challenge's title or `Challenge`, `A
+challenge that’s gone` when its record is missing, else `A challenge you
+joined`.
+
+- **Move** (`useArea.move`): among the drawn members only (the members not
+  drawn keep their slots; 05's `moveMember`), written at once through
+  `setAreaMembers`. Announces `{name} moved to {i} of {n}.` (polite, `n`
+  the drawn count) and keeps focus on the pressed button (at an end it
+  stays, inert). Native: also offer `.onMove` in an `EditButton`-driven
+  `List`, and keep the two buttons as `accessibilityActions` ("Move up",
+  "Move down") on each row so VoiceOver and Switch Control get the same
+  one-step moves and the same announcement.
+- **Remove** (`useArea.remove`): written at once; toast `Removed {name}
+  from {area}.` (info, 6 s, `Undo` puts it back in its old slot, unless it
+  is already back). The member's toast name falls back to the challenge's
+  title, `The challenge`, or `It`. Focus then goes to the next row's
+  `Remove`, else the previous row's, else `Add trackers and challenges`.
+- A members write the store refuses (02's `setAreaMembers` returning `ok:
+  false`) changes nothing here: the store says why (08's
+  `privateUnsavedWords`).
+
+### 3.6 More, and the three sheets (`AreaSheets.jsx`)
+
+**Add to {area}** (`AddSheet`, from Edit's `Add trackers and challenges`
+or the empty state's `Add`): title `Add to {area}`. A
+`SearchField(size: .sm, label: "Search trackers", placeholder: "Search
+trackers")` (the web focuses it on open except on a touch device or with
+nothing to add: on iOS it never takes focus on open, VoiceOver starts at
+the title); then a `CheckboxList` whose legend is hidden but read,
+`Trackers and challenges to add to {area}`: one row per candidate (08's
+`areaCandidates(order, trackers:, challenges:, partSpace:, query:)`: your
+live trackers that may join, then the public challenges, your own and
+those you joined, not in the area yet, matching as Trackers' search does);
+a tracker in your personal space is offered only while the gate is
+`.ready` (`partSpace` is nil otherwise). Row label the name, `A challenge`
+or `Untitled`; description `Private space` for a personal-space tracker,
+`Challenge` for a challenge. A search with no match: `Nothing matches
+“{query}”.` (a polite status); nothing to add at all: `Everything you have
+is in this area.`. Foot: `Cancel` and the primary, full, `Add {n}` (`Add`
+and inert with none ticked; busy `Adding`). Each opening starts afresh.
+Adding appends the ticked ones in the order offered (`useArea.add`), then
+announces `Added {names} to {area}.` (06's `namesWords` over the names, read
+before the store changes: `Added Run, Swim, Ride and 2 more to Body.`) or,
+when any is nameless, `Added {n} to {area}.`; no toast.
+
+**Edit details** (`DetailsSheet`): title `Edit details`; `ConceptField(label:
+"Name", maxLength: 100)` (the web focuses it on open except on a touch
+device: on iOS it doesn't), `ConceptTextArea(label: "Description", note:
+"optional", maxLength: 1000, rows: 3)`; a blank name shows `Give the area a
+name` and focuses the field. Foot `Cancel` and `Save` (busy `Saving`). Save
+trims and clamps both (`cleanDetails`: name 100 graphemes and 200 bytes,
+description 1000 and 2000) and calls `store.updateFolder(folder, name:,
+description:)` (an emptied description is taken off the record); the sheet
+closes only when the write is accepted (a refusal leaves it open, the
+store having said why). No toast: the head shows the new words.
+
+**Open on Trackers**: switch to the Trackers tab grouped by area with the
+area's folder URI as a one-shot hint (§2.8: scroll to its heading and focus
+it).
+
+**Delete the {area} area?** (`DeleteSheet`): description `Its tracker
+stays, with everything logged. Only the area goes.` (one tracker) / `Its
+{n} trackers stay, with everything logged. Only the area goes.` / `Only the
+area goes.` (none), counting the drawn trackers and projects plus the
+private ones set aside. Foot `Keep it` (secondary) and `Delete area`
+(primary, full, busy `Deleting`). Delete (`useArea.deleteArea`) **leaves
+the page first** (replace it with Trackers grouped by area, so it never
+draws the area as gone), then `store.deleteFolder(folder)` (the folder and,
+where the gate is `.ready`, its part), then toasts `Deleted the {name}
+area. Its trackers are still here.` (info, 6 s, `Undo` →
+`store.restoreArea(snapshot)`).
+
+### 3.7 States and accessibility
+
+- The page's states are §3.3's; a refresh that failed is the load line
+  (§3.4 item 3); offline the page works as normal (every edit is OFF).
+- One `h1` (the name); the member list is labelled by it; Edit's list by
+  `{name}, in order`. The reading, the lock line and the set-aside line are
+  plain text after the list.
+- `Edit` / `Done` is a plain button (the web gives it no pressed state);
+  after `Done`, keep focus on it.
+- Every announcement (`{name} moved to {i} of {n}.`, `Added … to {area}.`)
+  is an `AccessibilityNotification.Announcement` (polite).
 
 ---
 
@@ -710,9 +1048,12 @@ iPad selecting a tile opens the inspector beside the board.
    10 pt apart) of tiles (§4.4).
 4. With **no custom boards yet**, `+ New board` sits at the end of the
    board instead of in the tools.
-5. Grouped by folder, the board calls `useTrackerGroups(group)` **without**
-   `withEmpty`: an empty folder is not drawn, and there is no folder `⋯`
-   and no `New folder` here (folders are made and changed on the list, §3).
+5. Grouped by area, the board calls `useTrackerGroups(group)` **without**
+   `withEmpty`: an empty area is not drawn; its headings are plain text
+   (only the list's link to the area's page), and there is no `New area`
+   here (areas are made on the list and changed on their page, §3). An
+   area's personal-space trackers group by its private part as on the list
+   (§2.4).
 6. The load line (`LoadNoticeView`) sits above the tools exactly as on the
    list (§2.2 item 3), except while a linked board is pending (§4.5).
 7. **Every tracker archived** (no live tracker, at least one archived, no
@@ -754,7 +1095,7 @@ chart:
 | `line` | `MiniLine(values, labels: phone only, min, max, pending, baseline, height: 56 phone / 70 iPad)` | wide: `span 2`, `size .auto` | tile |
 | `trend` | `TrendLine(values, format, label)` | half | tile |
 | `split` | `HBar(segments, label)` stacked | half | tile |
-| `session` | `TileSession(when, rows)` | half (compact figure instead, below) | tile |
+| `session` | `TileSession(when, rows)`; a workout with routes on whose newest row carries a route (`chart.route`): `RouteFigureView(polyline, label, size: .md, tone: .tint)` (§7.12) in place of the rows | half (compact figure instead, below) | tile |
 | `quote` | `TileQuote(text, when)` | half | tile |
 | `text` | none | half | tile |
 
@@ -808,6 +1149,27 @@ from `boardTiles.js#tileModel`):
   rows (`rowWords`, e.g. `Squat 5×5 · 80 kg`); compact `{n}` + `of {t} this
   week` / `this week` + caption `Last session {yesterday}`; nothing yet:
   note `No sessions yet`.
+- dataset · workout (P8.5, `workoutTile`, 05): in its sport's words. Meta
+  `{n} {runs} this week` (or `{n} of {t} {runs} this week` under a weekly
+  streak goal; `last week` for an earlier week); value and unit the week's
+  distance (`27.5` `km`), or under a weekly distance reach `{x}` `of
+  {target}`, none under a streak or while a private distance waits; the
+  `session` chart is the newest session's rows in the row's line (05's
+  `rowFigure`: `6.1 km · 31:47 · 5:13 /km`; `A {run}` when a row has no
+  figure), or its route when routes are on (`chart.route.label`: `Route of
+  the run yesterday, 6.1 km`, `Route of the ride on Friday, 55.6 km`, a
+  private one from its part); compact `{27.5}` + `km this week` (or `of
+  {t} {runs} this week`, `{n} {runs} this week`) with caption `Last {run}
+  {yesterday}`; nothing yet: note `No {runs} yet`. Vectors (node, metric,
+  `--variant workouts` and `routes` with the personal space read, 18 Oct
+  2026 20:20; scratch `v1.mjs`): Running value `27.5` unit `km` meta `4
+  runs this week` compact `27.5` `km this week` caption `Last run
+  yesterday`; Cycling `83.6` `km`, `2 rides this week`, `Last ride Friday`;
+  Pool swims `2,200` `m`, `1 swim this week`, `Last swim Wednesday`; with
+  `--variant routes --spaces off` Cycling's chart is the rows again (no
+  route anywhere).
+- Every measured figure on a tile prints in the viewer's system (07's
+  `figures.js`), as on a row (§2.5).
 - game: value `{n}`, unit `played`, caption `Record {3–1}` (`recordLine`).
 - number · counter: with a pace target this week, a `ring` labelled `{n}
   of {target} {unit} today`; else `bars`, value today's (`{n}`) with note
@@ -873,8 +1235,9 @@ from `boardTiles.js#tileModel`):
   when it opens), actions: `Edit` (secondary `sm`, label `Edit {name}`) →
   `openTrackerSettings(uri)`; a close button (`Close panel`).
 - body: `TrackerBodyView(tracker, compact: true, headingLevel: 3)` (§7.3:
-  the figure, the month small, the about rows, `Recent`), then a text
-  button `Open {name}’s page` → `openTracker(uri)`.
+  the figure, the metric rows (§7.11, compact), the month small, the about
+  rows, `Recent`; never a workout's route, its Best or a form's last
+  session), then a text button `Open {name}’s page` → `openTracker(uri)`.
 - foot (pinned): `TrackerFootView(size: .md)` (§7.4): DD3 "5 km" + "Log a
   run".
 - Behaviour: selecting the selected tile again moves VoiceOver focus to the
@@ -935,6 +1298,10 @@ labelled by its heading. Charts carry their text alternatives (§6).
   board` (destructive).
 - Opening any of these sheets first drops a pending chart Undo toast
   (`BoardUndo.drop()`).
+- `Share to Bluesky`'s payload is composed in the viewer's units (D-25),
+  so it is recomputed when the Units setting or the signed-in account
+  changes (the web keys its memo on `viewerSystem()` and `viewerDid()`, 07;
+  natively, observe the store's units viewer).
 
 `BoardNameSheet`:
 
@@ -1007,6 +1374,19 @@ iPad)`.
   (the title names it). The figures are left to the tile's own words.
 - A chart whose tracker was deleted: grey, no target, note `Its tracker was
   deleted. Edit the chart to pick another, or remove it.`
+- **A chart that reads a private value** (P8.3, D-26; 05's
+  `Dashboard.widgetReadsPrivate(widget, tracker)`: a form's private column
+  or a total over one, or a goal-rate figure whose goal reads one; a count
+  of rows and the goal line read none) while this device hasn't read the
+  owner's private parts (08's `usePrivatePartsHold(tracker, entries)`):
+  `.loading` → the value is an 88×28 `Skeleton` with the accessibility
+  label `Loading`, and no meta, unit, note or picture; `.unavailable` → no
+  figure, no meta, no unit, no picture, and the note `Kept in your private
+  space, which isn’t available here.` (08's
+  `PRIVATE_LOCK_WORDS.unavailable`), never `Nothing logged yet.`
+  (architecture rule 9). The chart sheet's live picture is this tile, so
+  it says the same. Space trackers still have no charts (`createWidget`
+  refuses, §5.6); this is a public form's private column.
 - `widgetTile` words: meta `Each day` (line) / `Each day|week|month|year`
   (bars) / `Categories` / `Choices` (split) / none (calendar, figure); note
   `latest`, `{total|average|best day|days logged}, {the last 30 days|the
@@ -1162,9 +1542,11 @@ Swift Charts.
 ## 7. A tracker's page (D6, the DD3 inspector; `Tracker.jsx`, `TrackerBody.jsx`, `TrackerFoot.jsx`, `History.jsx`, `EntryImages.jsx`, `utils/trackerPage.js`)
 
 The place for full control (D-15): the head in its colour with this week's
-figure, the month, where it is asked and who can see it, the part that fits
-what it tracks, its history (edit and delete any entry), and at the foot the
-main action with a quick pick.
+figure, a workout's newest route (P8.6), its metric tiles (P8.2), the
+month, where it is asked and who can see it, the part that fits what it
+tracks, its history (edit and delete any entry), and at the foot the main
+action with a quick pick. A workout of yours also has `Import` in the
+head's back row (P8.6, §7.13).
 
 ### 7.1 Entry and route resolution (`TrackerRouteView`)
 
@@ -1218,8 +1600,13 @@ scroll it into view, once per arrival.
 
 1. **`SolidHero`** in the tracker's label (file 10 §9.6): the back row
    (`‹ Trackers`; on the right the sync words on the solid, file 11 §2.6,
-   and an `Edit` text button labelled `Edit {name}` → `openTrackerSettings
-   (uri)`); the title row (a 44 pt circle with the glyph at 24, the name as
+   then, for a workout that isn't archived (a workout in a space too: its
+   figures, no route), an `Import` text button (`sm`) labelled `Import
+   {runs} from a file` (the sport's plural, 09's `sportOf`; `workouts` for
+   a sport the app doesn't know) → `OverlayCenter.openImportSheet(trackerUri:)`
+   (11's `.import` overlay, §7.13), then an `Edit` text button labelled
+   `Edit {name}` → `openTrackerSettings(uri)`; someone else's tracker
+   never has Import); the title row (a 44 pt circle with the glyph at 24, the name as
    the `h1`); `Archived` as the description when archived; the figure
    block from `heroModel` (§7.6): label (`This week`), value (`14.1`), unit
    (`of 20 km`), the on-solid progress bar, the note (`5.9 km to go this
@@ -1241,7 +1628,8 @@ scroll it into view, once per arrival.
    (`scrollPadding`), and toasts sit above it (file 11 §2.10).
 
 Native chrome: keep the system navigation bar for the back button
-(`‹ Trackers`) and put `Edit` and the sync words in its trailing items,
+(`‹ Trackers`) and put `Import` (a workout's), `Edit` and the sync words
+in its trailing items,
 with `.toolbarBackground(.hidden, for: .navigationBar)` and
 `.toolbarColorScheme(.dark)` (`.light` for mustard, whose on-solid is ink)
 so the items read on the solid; the hero then omits its own back row. The
@@ -1269,14 +1657,51 @@ section titles become 14/20 at 700 `dim` and lose their 44 pt head):
    clock running here, or the line about one running elsewhere.
 3. game: **`GameTopView`** (§8.4): the match in play.
 4. project: **`ProjectStepsView`** (§8.3) instead of the month.
-5. not a project: **`MonthSection`** (§7.3.1).
-6. **`AboutRows`** (§7.3.2).
-7. number, not compact: **This week** figures (§8.6).
-8. time: **`TimePartsView`** (§8.1).
-9. dataset, not compact: **Last session** and **Best** (§8.5).
-10. game: **`GamePartsView`** (§8.4).
-11. `history` and not a project: **`HistorySection`** (§7.5); a list
+5. a workout, not compact: **its newest route** (`RouteHead`, §7.12), with
+   no heading of its own; the inspector draws none (P8.6).
+6. **`MetricTilesView`** (§7.11; P8.2), tiles on the page and rows in the
+   inspector; nothing for a tracker with no metrics.
+7. not a project: **`MonthSection`** (§7.3.1), whose meta leaves its total
+   to a tile that prints it (`withoutTotal`, this month only).
+8. **`AboutRows`** (§7.3.2), then a form's column privacy line.
+9. number, not compact: **This week** figures (§8.6), less the rows a tile
+   prints (`yields.weekRows`).
+10. time: **`TimePartsView`** (§8.1).
+11. dataset, not compact: a workout's **Best** (`WorkoutPartsView`, §8.7;
+    P8.5); any other form's **Last session** and **Best** (§8.5), Best less
+    a column's line a tile prints.
+12. game: **`GamePartsView`** (§8.4).
+13. `history` and not a project: **`HistorySection`** (§7.5); a list
     tracker's non-compact history is its **Journal** (§8.2).
+
+Items 5 and 6 are new at web `ddecb23` and 7, 9 and 11 changed; no artboard
+draws them (spec §6 "Metrics", "Workouts" and "Routes").
+
+The tiles are worked out once per render of the body, only when the
+tracker has metrics (`metricsOf(tracker)`, 07): TrackerKit
+`TrackerPage.metricTiles(tracker, entries, now:, live:, skip:, wait:,
+unavailable:)` (05) with `live` the running clock's `{seconds, category}`
+when it runs on this tracker, `skip = figureSpec(tracker, entries, now:,
+where: .head, liveSeconds:, ctx:)` (a tile that prints what the head
+prints is left out: one fact, one place), and, while
+`usePrivatePartsHold(tracker, entries)` (08) is `.loading`, `wait` = 08's
+`metricReadsPrivate(tracker, _:)` (that tile waits), or while it is
+`.unavailable`, `unavailable` = the same (that tile says why); then
+`yields = metricYields(tracker, tiles)` (`monthTotal`, `weekRows`). The
+view model recomputes when the tracker, its entries, the minute, the
+running seconds or category, or the hold change. Vectors (node, metric,
+18 Oct 2026 20:20; scratch `v1.mjs`): `--variant metrics` Run → tiles
+`This month` `47.6 km` and `Longest day` `10.0 km` (note `All time · at
+least 10 km`, bar full), yields `monthTotal: true` (the month meta reads
+`7 days`, not `47.6 km · 7 days`); Ride → `This week’s distance` `57.50
+km` (`At least 60 km`, bar 0.958), `Longest ride` `44.30 km` (`All
+time`), `Speed` `22.5 km/h` (`All time · at least 25 km/h`, bar 0.901),
+`Pace` `2:35 /km` (`This month · at most 2:30 /km`, no bar); Reading (time)
+→ `Fiction this week` `2h 37m`; `--variant workouts` Running → `Pace this
+month` `5:30 /km` and `Longest run` `21.1 km` (`All time`): the week's
+distance and the count are the head's, so they are left out; Cycling →
+`Speed this month` `26.3 km/h`, `Longest ride` `80.2 km`; Pool swims →
+`Pace this month` `1:54 /100 m`, `Longest swim` `2,500 m`.
 
 #### 7.3.1 The month (`MonthSection`, `monthModel`, `shiftMonth`)
 
@@ -1306,6 +1731,14 @@ section titles become 14/20 at 700 `dim` and lose their 44 pt head):
   empty words. Vectors (node, fixture Run at 18 Oct 2026): no entries →
   `""`; one entry on 2 Sep → `Nothing yet`; the fixture's entries →
   `47.6 km · 7 days`.
+- **A tile's total wins** (P8.2): when a metric tile prints this month's
+  total (`metricYields(…).monthTotal`), the meta of the **current** month
+  drops its total (`monthModel(…, withoutTotal: true)`): `7 days`, `8
+  runs`; an earlier month keeps it (node, `--variant metrics` Run and
+  `--variant workouts` Running).
+- A workout's meta is in its sport's words (05's `monthModel`): `67.4 km ·
+  8 runs`, `220 km · 5 rides`, `7,500 m · 4 swims` (metric; imperial
+  `41.88 mi · 8 runs`).
 
 #### 7.3.2 About rows (`AboutRows`; D6 "Asked in · Goal · Who can see it")
 
@@ -1324,6 +1757,15 @@ In a space, a `PrivacyNote(kind: .space(notEncrypted: SPACE_COPY.notEncrypted))`
 under the rows: `Only the space's members can ask for {name}.` followed by
 the not-encrypted sentence (D-8 wording, one constant).
 
+A form whose columns aren't all as visible as the tracker (P8.3) adds one
+more `PrivacyNote` after that, from 05's `TrackerPageLog.columnPrivacyNote
+(tracker)` (`{kind, text}`, nil for every other tracker), with
+`SPACE_COPY.notEncrypted` when its kind is `.space`: `RPE is off your
+profile but can still be looked up.` (kind off-profile); `Calories is off
+your profile but can still be looked up, and Heart rate is kept in your
+private space.` (kind space, so the not-encrypted sentence follows) (node,
+`--variant private-fields`, Strength and Ride; scratch `v2.mjs`).
+
 ### 7.4 The foot (`TrackerFootView`; `mainAction`, `presetWrite`)
 
 A row (8 apart): the quick pick at its natural width, then the main action
@@ -1339,6 +1781,7 @@ A row (8 apart): the quick pick at its natural width, then the main action
 | time | `Start` / `Stop` | `Add past` (secondary, label `Add past session for {name}`) | |
 | list | `Pick one` (choice) / `Write an entry` (composer) / `Add a note` (note) → log sheet | none | |
 | dataset | `Log {name}` → log sheet | `Same again` (label `Same again: {Thursday}’s session` / `Same again: the last session` when the last session has no date) when there is a last session | |
+| dataset · workout (P8.5) | `Log a {run}` (the sport's noun) → log sheet | `Same again` (label `Same again: {Saturday}’s {run}` / `Same again: the last {run}`) | |
 | game | `Log a match` (only when archived falls through; otherwise GameFoot) | | |
 | project | `Mark {next step} done` (`Mark the next step done`) → `store.toggleMilestone(t, id)`; the next is the first undone **manual** step | none | none: with no steps, or every step done or linked, there is no foot (the page's Steps section, with its Add a step field, is the way on) |
 | number · rating | `Rate {name}` → log sheet | none | |
@@ -1364,7 +1807,15 @@ with no steps, or with every step done → `{ main: nil, quick: nil, reason:
 After a preset: toast `Added {5 km} to {name}` / `Logged {5 km} for
 {name}` (success, 2.5 s). After `Same again`: `addRow(t, fields:)` for each
 of the last session's rows, then toast `Logged the same row again` /
-`Logged the same {n} rows again` (success, 2.5 s). Name fallback `Tracker`
+`Logged the same {n} rows again` (success, 2.5 s); a workout's in its
+sport's nouns, `Logged the same run again` / `Logged the same {n} runs
+again`. The owner's rows are whole (joined with their private parts), and
+`addRow` splits each by its columns' visibility; where a private column
+can't be written on this device (no personal space: 08's
+`privateInputLocks(tracker, writable: store.privatePartSpace() != nil)`),
+the rows go through 08's `RowLocks.lockedOnce(rows, locks)` first, so the
+locked values stay only in the first row that holds any and the store
+keeps them out and says so in one toast, not once a row. Name fallback `Tracker`
 in the foot, `This tracker` in the model.
 
 Rendering: a `sheet` quick pick is a secondary `Button`; every other quick
@@ -1392,7 +1843,9 @@ milestone (file 10 §5.7).
   Fiction · 21:05 to 21:50`, `Squat 5×5 · 80 kg`, `Won · vs Sam · 6 rounds`,
   `In play · 73–73`), the note (15/21 regular `ink2`, keeps line breaks; cut
   at 120 with `…` in the inspector), a flag (`Imported` / `Automatic`, 12 at
-  700 `dim`) and the photos (not in the inspector; §7.7); then, on the page,
+  700 `dim`; a workout's `auto` row, one imported from a file, reads
+  `Imported`, as a backfilled one does) and the photos (not in the
+  inspector; §7.7); then, on the page,
   a `MoreMenu(label: "Change the entry from {day}{, at}")` with `Edit` and
   `Delete`. `at` (`historyItems`' new field) is the `HH:MM` that tells two
   entries of a day apart (`startedAt`, else `createdAt`), empty for a
@@ -1401,6 +1854,37 @@ milestone (file 10 §5.7).
   `at` are `""` (`Yesterday`, `Thu 15`, `Sun 11`); Reading `Today` `17:30`
   and `12:35` (its line shows no `time`, the reading carries it); Strength
   `Thu 15` `20:41` and `20:40`, whose `time` equals `at`.
+- **A workout's row** (P8.5, P8.6): its reading is one line in the
+  sport's figures (05's `historyItems` over 09's `rowFigure`: `10.2 km ·
+  52:10 · 5:07 /km`, `55.6 km · 2:03:33 · 27.0 km/h`, `2,200 m · 38:30 ·
+  1:45 /100 m`), which breaks only between its parts, never inside one, so
+  a pace's `/km` never stands alone (`keepParts`: every space inside a
+  part becomes a no-break space, U+00A0, and the parts join with ` · `;
+  natively the same string in one `Text`). A row that carries a route (`it.route`, the owner's: a private
+  one from its part) draws it small under the line, not in the inspector:
+  `RouteFigureView(polyline, label, size: .sm, tone: .surface)` (§7.12),
+  4 pt above and 2 below, its start ring holed in the page colour (the
+  canvas on iPad; the web's `--route-hole`). Vectors (node, metric,
+  `--variant routes` with the personal space read; scratch `v1.mjs`):
+  Running's first row `Yesterday` `09:00` `6.1 km · 31:47 · 5:13 /km`
+  flag `Imported`, route `Route of the run yesterday, 6.1 km`; `Thu 15`
+  `Route of the run on Thursday, 6 km`; `Tue 13` `Route of the run on
+  Tuesday, 10.2 km`; Cycling (private routes) `Route of the ride on
+  Friday, 55.6 km`, `Route of the ride on Monday, 28 km`, `Route of the
+  ride on 9 Oct, 80.2 km` (a date past the week, 04's
+  `dates.js#routeDayWords`, never the locale's date),
+  and a hand-logged `Tue 6` row with no flag and no route; with `--spaces
+  off` the same rows with no route anywhere.
+- **A form's private columns** (P8.3): until this device has read the
+  owner's private parts (`usePrivatePartsHold`, 08), or where it can't, one
+  line under the section head says which columns are kept in your private
+  space and why they aren't shown (05's `privateHistoryNote(tracker,
+  hold)`): `Heart rate is kept in your private space, which hasn’t loaded
+  yet.` / `… which isn’t available here.` (nil once read, or for a form
+  with no private column; node, `--variant private-fields` Ride). On the
+  page it is left out while a metric tile that reads a private column (and
+  isn't broken) says it already, and when there are no items; the full
+  history always draws it over its list.
 - `Edit` is offered only when the tracker takes hand logs
   (`refusalFor(t) == ""`: not archived, not connected, not a project) and
   opens the log sheet on that entry (`openLogSheet(trackerUri:, date:,
@@ -1423,7 +1907,8 @@ milestone (file 10 §5.7).
   to the menu of the row now in its place, else the one before, else the
   section heading.
 - **Full history** (`…/history`): section title `{n} entry` / `{n}
-  entries`, 50 at a time, then `Show older entries` (secondary sm, +50).
+  entries` (a workout's in its sport's nouns, 09's `countWords`: `12
+  runs`, `8 rides`, `1 swim`), 50 at a time, then `Show older entries` (secondary sm, +50).
   After `Show older entries` focus moves to the first newly shown row: its
   menu, else the row itself (the web's `focusRow.js#focusRowAt`; the last
   page takes the button away, so focus would otherwise fall to nothing):
@@ -1453,6 +1938,9 @@ print yet (never a false 0 for an open tracker).
 | list | `This week` | `{n}` · `note(s)` / `entry(ies)` / `pick(s)` | | `Last {note} {today|yesterday|Thursday|12 Oct}.` / `No notes yet.` |
 | dataset, weekly streak | `This week` | `{n}` · `of {t} session(s)` | n / t | `{k} session(s) to go this week.` / `Done for this week.` |
 | dataset | `This week` | `{n}` · `session(s)` | | `Last session {yesterday}.` / `No sessions yet.` |
+| dataset · workout, weekly streak (P8.5) | `This week` | `{n}` · `of {t} {runs}` | n / t | `{k} {runs} to go this week.` / `Done for this week.` |
+| dataset · workout, weekly distance reach | `This week` | `{27.5}` · `of {40 km}` | the goal's progress | `{12.5 km} to go this week.` / `Goal reached this week.` |
+| dataset · workout | `This week` | the week's distance `{27.5}` · `{km}` (the distance column on), else `{n}` · `{run(s)}` | | with a distance: `{4 runs}.` when any this week, else `Last {run} {yesterday|Oct 10}.`; without: `Last {run} {…}.`; never logged: no value, `No {runs} yet.`; while a private distance waits for the parts: no value, the count's note |
 | game | `This week` | `{n}` · `played` | | `{w} win(s) this week.` / `No matches this week.` |
 | number, reach | `Today` / `This week` / `This month` (by scope), else `Latest`, `Average` or `So far` | `{x}` · `of {target} {unit}` | x / target (not for a decrease) | `{5.9 km} to go{ this week}.` / `Goal reached{ this week}.`; decrease: `At or under {70 kg}.` / `{1.4 kg} to lose.`; latest with nothing: label `Latest`, note `Nothing logged yet.` (`Nothing synced yet.` when connected) |
 | number, streak | `Streak` | `{n}` · `day(s)` / `week(s)` / `month(s)` | | toggle `Done today.` / `Not done yet today.`; else `{2 km} today.` / `Nothing yet today.` |
@@ -1466,6 +1954,17 @@ print yet (never a false 0 for an open tracker).
 VoiceOver: the figure block reads as one element, `"{label}, {value}
 {unit}. {note}"` (e.g. "This week, 14.1 of 20 km. 5.9 km to go this
 week."); the bar is hidden.
+
+Workout vectors (node, metric, `--variant workouts` at 18 Oct 2026 20:20;
+scratch `v1.mjs`, `v6.mjs`): Running `This week` `27.5` `km` `4 runs.`;
+Cycling `83.6` `km` `2 rides.`; Pool swims `2,200` `m` `1 swim.`
+(imperial Running `17.09` `mi`, Pool swims `2,406` `yd`); Running with a
+40 km weekly reach `27.5` `of 40 km` `12.5 km to go this week.` (progress
+0.6875); with a weekly streak of 6 `4` `of 6 runs` `2 runs to go this
+week.`; with nothing this week `0` `km` `Last run Oct 10.`; with the
+distance column off `4` `runs` `Last run yesterday.`; no entries, no value
+and `No runs yet.`. A measured number amount's figure prints in the
+viewer's system (07's `figures.js`).
 
 ### 7.7 Photos on an entry (`EntryImagesView`)
 
@@ -1493,7 +1992,12 @@ The image's accessibility label is its alt text (empty alt → hidden).
 - **Connected (auto-tracked) number**: no foot action (the reason line),
   no history menu, `Counts` row, no `Asked in` row.
 - **In a space**: `Who can see it` = `A private space` with the
-  not-encrypted note; no `Asked in` row.
+  not-encrypted note; no `Asked in` row. A workout in a space keeps
+  `Import` (its figures; never a route).
+- **A form's private values not read yet, or not readable here** (P8.3):
+  a metric tile reading one waits or says so (§7.11); History says which
+  columns are kept in your private space (§7.5); a workout's route waits
+  as a block while it loads (§7.12).
 
 ### 7.9 Accessibility
 
@@ -1504,6 +2008,9 @@ The image's accessibility label is its alt text (empty alt → hidden).
   whose label says what a press does (§7.4), not a toggle.
 - Running time is a timer (`.updatesFrequently`) whose label is spoken in
   words (§8.1).
+- `Import`'s label starts with its word: `Import {runs} from a file`.
+  Metric tiles read as tiles do (10's `Tile`); their bars are hidden. A
+  route is one image named `Route of the run on Saturday, 10.2 km`.
 - The state cards and the load line are announced when they arrive; a Try
   again replaced by what its retry brought hands VoiceOver focus to the
   title (§1.5).
@@ -1522,6 +2029,198 @@ value as a 120 × 48 pt block (radius 12). Someone else's (`remote: true`,
 the `SolidPanel` holds a `Loading` container labelled `label` with three
 `SkeletonRow`s. Used by §7.1 (the skeleton states), §9.2 (loading, and while
 the block read is out) and §9.4 (signed out, while the handle resolves).
+
+### 7.11 Metric tiles (`MetricTiles.jsx`; P8.2, D-26)
+
+No artboard: built from 10's `Board`, `Tile`, `ProgressBar` (tint tone),
+`List`, `ListRow`, `Skeleton` and `Loading`, as spec §6 "Metrics" says.
+`MetricTilesView(tiles:, tracker:, compact: false, hold: nil, busy: false,
+onRetry:)` draws the tiles 05's `metricTiles` made (§7.3); it converts no
+figure and invents no word. Read only: no link, no action.
+
+- **Nothing at all** (no wrapper, no space) when there are no tiles or
+  `hold == .idle`, so a tracker without metrics is untouched.
+- **Page** (`compact: false`): a `Board(label: "Metrics")`, two across on
+  a phone and a grid on iPad (10's `Board`), one `Tile` per metric
+  (`color` the tracker's, `size .auto`, title the metric's `label`, value
+  `figure`, unit `unit`, `valueSize` the tile's, note `note`); a tile with
+  `bar` adds `ProgressBar(tone: .tint, value:, max:)` under it (an at-least
+  target; decorative, since the figure and the target are printed: hidden
+  from VoiceOver). A tile that waits (`hold == .loading`, or the tile's
+  `pending`: a private column before the parts are read) draws an 88 pt
+  `Skeleton` at the value line's height (36 at `.xl`, 32 `.lg`, 28 `.md`,
+  24 `.sm`; 4 pt above and below) and no unit; its title and note stay
+  (the period and the target are the record's). A tile whose private
+  column can't be read here has no figure and the note `Kept in your
+  private space, which isn’t available here.` (05's tile; 08's
+  `PRIVATE_LOCK_WORDS.unavailable`). Node vectors: §7.3; private-fields
+  Ride with the parts not read: `Average heart rate` pending with note
+  `This week`, or, unavailable, no figure and the note above (scratch
+  `v4.mjs`).
+- **Inspector** (`compact: true`): a `List(label: "Metrics")` of `ListRow`s,
+  title the label, value the `reading` (`5:30 /km`), subtitle the `subNote`
+  (`All time · at least 10 km`), no bar; a row with a subtitle is `size
+  .auto` and reads as **one run** in a tile's order, `"{label}, {reading},
+  {subNote}"` (`This week’s distance, 57.50 km, At least 60 km`), the
+  drawn parts hidden; a waiting row's value is a 56×14 `Skeleton`.
+- Anything waiting wraps the whole board or list in `Loading(label:
+  "Loading the figures")`.
+- **A note keeps its unit** (`keepUnit`): the space before a note's last
+  word becomes a no-break space (U+00A0), so `at least 25 km/h` never
+  leaves `km/h` alone on a line at phone width (`Target 20 km` →
+  `Target 20\u{a0}km`; `All time` → `All\u{a0}time`).
+- **Someone else's** (§9.3): `hold` is the remote read's status
+  (`useRemoteEntries`): `.loading` draws the tiles with every figure
+  waiting; `.failed` and `.partial` draw, instead of the tiles, one line
+  with the alert icon (18 pt), `These figures didn’t load.` and a text
+  `sm` `TryAgainButton` (busy while `busy`, §1.5); `.offline` the offline
+  icon and `These figures load once you’re back online.` with no button.
+  The line is a polite status filled after it is mounted (the web's
+  `useLateWords`), so it is announced when it replaces the tiles.
+
+### 7.12 A workout's route (`RouteHead` in `TrackerBody.jsx`; `screens/shared/RouteFigure.jsx`; P8.6, D-28)
+
+No artboard: spec §6 "Routes", decided by D-28 decisions 2 to 4: an SVG
+line in the tracker's colour, a ring at the start and a dot at the end,
+**no basemap, no tiles, nothing fetched**.
+
+**`RouteFigureView(polyline:, tracker: nil, color: nil, label:, size:
+.md, tone: .surface, align: .center)`** (port of `RouteFigure.jsx`, app
+target): decode the stored polyline (09's `Route.decodePolyline`; a bad
+string draws nothing), and with fewer than two points draw nothing (the
+caller then draws nothing in its place); project it into the size's box
+(09's `Route.projectRoute`: equirectangular, aspect kept, north up) and
+hand the path, start and end to 10's `RouteLine`. Boxes (the viewBox, near
+the box `RouteLine` gives it, so a mark's radius reads close to its
+points): `.sm` 64×48 pad 5, `.md` 160×100 pad 7, `.lg` 320×180 pad 10;
+`RouteLine`'s heights are 48, 88 and 180 pt and its marks 3, 4 and 5.5.
+`align: .end` re-projects into a box exactly as wide as the drawing (the
+summary's thumbnail, 11's), at the same scale. The colour is `color` (a
+label id), else the tracker's (`colorIdOf`), else the nearest label
+environment (a tile's). It is one image element (`.accessibilityElement(
+children: .ignore)`, `.accessibilityAddTraits(.isImage)`) named by
+`label`, else `Route`. Which route a viewer may see is the caller's (08's
+`routeOf` for the owner, `broadcastRoute` for anyone else); this view only
+draws what it is given. Natively a `Canvas` or `Path` in the same box; no
+MapKit (a map would fetch tiles, which D-28 rules out).
+
+**On the page** (`RouteHead`, a workout, not compact): the newest route,
+first under the head with no heading of its own (05's
+`latestRoute(tracker, entries, now:)`: the owner's, a private one from its
+part), as `RouteFigureView(size: .lg, tone: .surface)` across the body's
+width, its start ring holed in the page colour (the canvas on iPad).
+While the private parts load (08's `useRouteHold(tracker, entries) ==
+.loading`) **and** the tracker has an `auto` row (imports are the only
+rows that carry a route), a `Skeleton` 180 pt tall with the card radius
+holds its place inside `Loading(label: "Loading the route")` (rule 9);
+where the parts can't be read here, or the tracker has no route, nothing
+is drawn (settings and the import sheet say why). Vectors (node, metric,
+`--variant routes` at 18 Oct 2026 20:20; scratch `v1.mjs`): Running
+(public routes) `Route of the run yesterday, 6.1 km`; Cycling (private
+routes, the personal space read) `Route of the ride on Friday, 55.6 km`;
+Cycling with `--spaces off`: none; `--variant workouts` (routes off):
+none.
+
+**Elsewhere in this file:** History's rows (`.sm`, §7.5), the board tile
+(`.md`, `.tint`, §4.4) and the import sheet's rows (`.sm`, §7.13). Someone
+else's tracker page draws none (§9.3).
+
+### 7.13 Import from a file (`workout/ImportSheet.jsx`, 09's `hooks/useWorkoutImport.js`; P8.6, D-28 decision 4)
+
+No artboard: spec §6 "Routes" ("Import from a file"). Opened by the page's
+`Import` (§7.2) through 11's `OverlayCenter.openImportSheet(trackerUri:)`
+(the `.import` overlay, which needs an account, `OVERLAY_NEEDS_ACCOUNT`);
+11's `OverlayHost` draws it as a sheet on a phone and a centred dialog on
+iPad, as the log sheet is. Its state is 09's `WorkoutImportModel` (port of
+`useWorkoutImport`); this section is the view.
+
+**Not a workout any more.** When the tracker is gone (deleted on another
+device), archived since the sheet opened, or not a workout: a sheet titled
+`Import` with one line, `This tracker is gone.` / `This tracker is
+archived.` / `Only a workout takes files.`, and a `Close` button
+(secondary).
+
+**The sheet.** Title `Import {runs}` (09's `importTitle`: `Import runs`;
+`Import workouts` for a sport the app doesn't know), description `GPX or
+FIT files, several at once.` (`IMPORT_DESCRIPTION`), leading a `RowIcon`
+in the tracker's colour with its glyph at 22. Top to bottom, 16 pt apart
+(the log sheet's stack):
+
+1. **Choose files**: a secondary `sm` button with a plus icon, `Choose
+   files`, then `Choose more files` once any are read (09's
+   `chooseWords`); inert while importing; its accessibility hint is the
+   privacy sentence (item 5) when there is one (the web's
+   `aria-describedby`). Natively it presents `.fileImporter(isPresented:,
+   allowedContentTypes: [gpx, fit], allowsMultipleSelection: true)`: the
+   web's `accept` is `.gpx,.fit,application/gpx+xml,application/vnd.ant.fit`
+   (09's `Route.IMPORT_ACCEPT`), so the port needs a `UTType` for each
+   (I-new-12-1: 09 and 23 hold the declaration question; by default
+   `UTType(filenameExtension: "gpx")` and `"fit"`, falling back to
+   `.data` filtered by extension). Each URL is read under
+   `startAccessingSecurityScopedResource()` into memory and released; the
+   same file may be chosen again. Reading runs off the main actor (09's
+   reader in a detached `Task`, the web's Web Worker), and only previews
+   come back: never the full track.
+2. **The status** beside it: while reading, visibly, `Reading 1 file` /
+   `Reading 3 files` (09's `readingWords`), the sheet's body marked busy
+   (`.accessibilityElement` busy; controls inert); after, hidden but
+   announced (polite): the found line, then every file problem, as one
+   string (`4 runs found. Couldn’t read broken.gpx: …`; just the found
+   line when every file read).
+3. **The workouts found**: a `CheckboxList` whose legend is 09's
+   `foundWords(found, tracker)` (`2 runs found`, `1 run found`; `3 workouts
+   found` when any is another sport). One checkbox row per candidate
+   (09's `importCandidates`), newest first: label the day (`Today`, `Thu
+   15, 07:30` when two share a day), description the row's figure (`10.2
+   km · 52:10 · 5:07 /km`) and, when it has one, its note on its own line
+   (`This is a ride.`, `Already here.`, `Already in Cycling.`, `Also in
+   pauses.gpx.`; 600 `ink2`); a row with a note starts unticked, and one
+   already in another tracker can't be ticked; every row is inert while
+   importing. With the tracker's routes on (`routesShown`), a row that
+   has a route draws it at its end, `RouteFigureView(size: .sm)` (`Route
+   of the run today, 10.2 km`), its start ring holed in the list's sunken
+   colour.
+4. **Files that couldn't be read**: one line each with an alert icon (16
+   pt, 12/16 at 700): 09's file problem lines (`routeParse.fileProblemLine`
+   and `workoutImport.workoutProblemLine`; node, scratch `v7.mjs`, `v2.mjs`):
+   `Couldn’t read broken.gpx: it isn’t a GPX or FIT file.`, `… it’s damaged
+   or incomplete.`, `… it holds no workouts.`, `… it’s too big to read in
+   this browser.`, `Couldn’t import a workout in plan.gpx: it has no start
+   time.`, `Couldn’t import 2 workouts in rides.fit: they have no distance
+   or time.`. Natively the too-big line has no cause (the reader never runs
+   on the main thread, so there is no main-thread fallback with a size
+   cap); 09 keeps or drops it, and if kept its words need "on this device",
+   not "in this browser" (I-new-12-2).
+5. **At most one privacy sentence**, 09's `importPrivacyNote(writeState)`
+   over 02's `routeWriteState(tracker)`: public → `PrivacyNote(kind:
+   .public)` `Routes are public for good once saved. The first and last
+   500 m are cut off before saving.` (05's `trackerForm.routePublicWords`,
+   in the viewer's units: imperial `The first and last 0.3 mi are cut off
+   before saving.`); private → `PrivacyNote(kind: .space, notEncrypted:
+   SPACE_COPY.notEncrypted)` `Routes are kept in your private space.`;
+   private where the part can't be written → a plain line `Private spaces
+   aren’t available here, so no route is saved on this device.`; waiting
+   for the personal space → `Waiting for your private space.`; routes off,
+   or a tracker in a space → nothing.
+6. **An error** (an alert line with its icon): `Nothing was imported. Try
+   again.` when the store wrote nothing, or the store's own message.
+
+Foot: `Cancel` (secondary) and the primary in the tracker's colour
+(`Button(.label)`, full): `Import 2 runs` / `Import 1 run` (09's
+`commitWords`), `Import runs` and inert with nothing ticked; busy
+`Importing`; inert while reading or while the private space is still
+loading. Import writes the ticked rows through `store.importWorkouts
+(tracker, workouts, now:)` (02, offline first, one outbox transaction),
+then toasts `Imported 2 runs` (success, 2.5 s; 09's `importedWords`) and
+closes. While it holds anything read from files, the sheet's overlay is
+busy (11's `setOverlayBusy`), so nothing replaces it. Nothing read from a
+file outlives the sheet: never the snapshot, `UserDefaults`, the outbox, a
+URL or a toast (D-28; 09).
+
+Accessibility: the title and description are the sheet's; the checkbox
+rows are toggles whose label is the day and whose value reads the figure
+and the note; the route thumbnail is its own image element after them.
+Focus on open goes to the title (nothing takes focus on open, §Conventions).
 
 ---
 
@@ -1703,6 +2402,22 @@ repeats no count.
     {Meditate} · {13-day streak}`; `Linked, but that tracker is gone`;
     `Linked, still loading`; `Linked, but that tracker has no goal`;
     `Done {15 Oct}`; `Due {27 Oct}`.
+  - A linked step whose tracker's goal reads a private column (P8.3) waits
+    for the parts: every reader of a project (this page, its head, its foot,
+    its row on Trackers and its tile on the board) builds its context with
+    `partsState: store.partsState` (02's `usePartsState`), and
+    `resolveMilestones` (05's `project.js`, over 08's
+    `goalPartsHold`) judges the goal on no entries while they are held, so
+    the step is never ticked or counted from the public values alone. While
+    loading it carries `held: .loading` and reads `Linked, still loading`;
+    where they can't be read, `held: .unavailable` and `Linked to
+    {Weigh-in}, kept in your private space, which isn’t available here`.
+    Vectors (scratch `v10.mjs`, `stepsModel` with a private-column reach
+    goal): `{read: false, reachable: true}` → state `linked`, `held:
+    loading`, `Linked, still loading`; `{read: false, reachable: false}` →
+    `held: unavailable`, the line above; `{read: true, reachable: true}` →
+    no `held`, the goal's own line. The pace line is left out while a step is
+    indeterminate (`paceLine` passes the same `partsState`).
 - **Pace** (`paceLine`, needs a start and a finish date): `On pace for {28
   Nov}.` / `Behind the pace for {28 Nov}.` / `Past {28 Nov}, with steps to
   go.`
@@ -1888,6 +2603,17 @@ Page only (not the inspector), when there is a last session:
 - `Best` (list `Best so far`): `bestByName` (`Squat 85 kg (28 Aug)`, the
   best three named rows on the first measured field with a unit), else
   `bestPerField` (`Weight 120 kg`).
+- At web `ddecb23` the lines come from 05's `TrackerPage.formBests(tracker,
+  entries, tiles)`: `bestByName` as before; else `bestPerField` **less**
+  the line of any column a shown metric tile already prints (a tile whose
+  metric reads that column's all-time max: one fact, one place); the
+  section goes when nothing is left; a workout never draws this section
+  (§8.7). Each `ListRow(size: .sm, title: line)`. Measured columns read in
+  the viewer's units (07). Vectors (node, metric, `--variant metrics`;
+  scratch `v1.mjs`, `v8.mjs`): Strength `Deadlift 107.5 kg (Oct 3)`, `Squat
+  80 kg (Oct 15)`, `Row 57.5 kg (Oct 1)` (by name, tiles or not); Ride
+  `Moving time 128 min` (its distance's line left to the `Longest ride`
+  tile).
 
 The foot's `Same again` repeats the last session (§7.4).
 
@@ -1906,6 +2632,37 @@ Page only: `This week`, a list labelled `This week in figures` of
   `Best day` `{8 km}` (when any); `Days logged` `{n} of {d}`.
 
 `{d}` is the days of this Monday week up to today.
+
+A row a metric tile already prints is left out (`metricYields(…).weekRows`,
+§7.3), and the section goes when no row is left.
+
+### 8.7 Workout (`WorkoutParts.jsx`; `trackerPage.workoutBestRows`; P8.5, D-28)
+
+No artboard: a workout's page is the form's drawn with the same
+primitives (spec §6 "Workouts"). Page only (not the inspector). A workout
+has **no Last session** section: History's first rows say it, each one
+line (§7.5).
+
+`Best` (`SectionBlock(title: "Best")`, a list labelled `Best so far`):
+`ListRow(size: .md, title: label, subtitle: meta, value:)` per row of 05's
+`workoutBestRows(tracker, entries, tiles:, ctx:)`: `Longest` (the longest
+distance, with its day) and `Fastest` (the best pace, a ride's speed;
+09's `workoutBests`). `Longest` goes when a shown tile is the all-time
+longest distance (`Longest run`), `Fastest` when a shown ratio tile prints
+the same figure, and both while a private distance (or, for Fastest, a
+private moving time) waits for the parts; the section goes when no row is
+left. Vectors (node, metric, `--variant workouts`; scratch `v1.mjs`,
+`v8.mjs`): with the default metrics shown, Running `Fastest` `4:45 /km`
+meta `Oct 15` (Longest left to the `Longest run` tile), Cycling `Fastest`
+`29.5 km/h` `Oct 12`, Pool swims `Fastest` `1:45 /100 m` `Oct 14`; with no
+tiles, Running `Longest` `21.1 km` `Oct 5` and `Fastest` `4:45 /km` `Oct
+15`, Cycling `Longest` `80.2 km` `Oct 9`, Pool swims `Longest` `2,500 m`
+`Oct 7`. Imperial Running `Fastest` `7:39 /mi`.
+
+The rest of a workout's page: the head (§7.6), the route (§7.12), the
+default metric tiles less what the head says (§7.3, §7.11), the month in
+its sport's words (§7.3.1), History's one-line rows (§7.5), the foot's
+`Log a {run}` and `Same again` (§7.4), and `Import` (§7.2, §7.13).
 
 ---
 
@@ -1955,6 +2712,30 @@ only, with **Track this too** (D15) to make your own copy.
   could be shown waits for the
   block read, so a blocked pair never sees it meanwhile. Still out, the
   page stays loading; failed, it says it didn't load (§9.2).
+- **Its entries, for its metric tiles** (P8.2; `useRemoteEntries`, ported
+  inside `RemoteTrackerViewModel` or as `RemoteEntriesReader`, app target):
+  read **only** for a record carrying a metric it may show (08's
+  `metricShownToOthers(tracker, metric)`: none reading a private column),
+  and only once the block read has answered with no block (`known`, not
+  `blocked`, not `blockedBy`). `{ entries, status, busy, retry }`, status
+  `idle | loading | ready | offline | failed | partial`, entries in
+  `byEntryTime` order (03), empty until ready:
+  - public: the owner's PDS, unauthenticated (03's
+    `IdentityResolver.resolvePdsEndpoint` and `listRecordsFromPds` over
+    the `…entry` collection, `limit: 100`, every page, since a number
+    entry's rkey is a hash and the rest are TIDs, so no page order is date
+    order), keeping the records whose `value.tracker` is this URI; past
+    100 pages it stops and says `partial` (never a figure from part of the
+    history);
+  - in a space: 03's `SpaceService.readAcrossMembers(space:, collections:
+    [entry], dids: [did])` (NET, the backend's credential), the member's
+    rows for this tracker; a member's server that didn't answer is
+    `partial`; signed out it stays `idle`;
+  - `idle` and no read without the did and URI, or when not enabled;
+    offline it starts no read (`offline` until it has one); coming back
+    online reads again without blanking; a failed or partial re-read keeps
+    the entries shown; `retry()` keeps the failed state on screen with
+    `busy` set; entries read for another address are never shown.
 - The way back: in one of your groups, the group (by its name, else
   `Group`); else the owner's profile (`Profile`); else Friends (`Friends`).
   Signed out: §9.4.
@@ -2008,9 +2789,28 @@ only, with **Track this too** (D15) to make your own copy.
   {name} or block {person}")` (`More: block {person}` when it can't be
   reported) with `Report this tracker` (the report sheet, moderation port
   file) and `Block {person}` (block icon; the block flow with Undo).
-- Panel: a list `About this tracker`: `What it tracks` (`Yes or no`, `A
+- Panel, first: **its metric tiles** (§7.11; no artboard, spec §6
+  "Metrics"), read only, signed in and out: 05's `metricTiles(tracker,
+  ready ? viewerRows(tracker, entries) : nil, now:, hide: { !metricShownToOthers
+  (tracker, $0) })` (08's `viewerRows`: never a private column's value,
+  even an old row's), with no `skip` (there is no head here, so a workout
+  shows all its metrics, a new one's four defaults), each figure in the
+  viewer's units (the owner's pinned unit applies only to the owner, never
+  signed out); `hold` = the read's status (nil when `ready` or `idle`),
+  `busy` and `retry` from it. Until ready, every tile waits (nil entries:
+  `pending`). An off-your-profile column shows here (this page is not a
+  broadcast surface); a private one never does, the owner's own public
+  page included; in a group's space every column shows. Vectors (node,
+  metric, viewer another DID; scratch `v9.mjs`): Running `This week’s
+  distance 27.5 km`, `Pace this month 5:30 /km`, `Longest run 21.1 km`
+  (`All time`), `Runs this week 4`; private-fields Ride `This week’s
+  distance 27.50 km` (`At least 60 km`), `Longest ride 44.30 km`, `Speed
+  22.4 km/h`, `Pace 2:37 /km`, `Calories this week 613 kcal` (off your
+  profile: shown) and no heart-rate tile (private).
+- Then a list `About this tracker`: `What it tracks` (`Yes or no`, `A
   count`, `An amount`, `A rating`, `A timer`, `Notes`, `Rows of fields`,
-  `Games and matches`, `Steps`); `Goal` (`goalRowWords`); in a space `Who
+  `Games and matches`, `Steps`; a workout its sport's plural, capitalised:
+  `Runs`, `Rides`, `Swims`, 09's `sportOf`); `Goal` (`goalRowWords`); in a space `Who
   can see it` `A private space` with the group's name as subtitle (opens the
   group when you are in it); `Whose it is` `See their profile` → their
   profile.
@@ -2040,7 +2840,9 @@ only, with **Track this too** (D15) to make your own copy.
     button (busy `Copying`): `store.copyTracker(substrate,
     foreignCopy(value), source: {uri, did}, space: space ?? nil,
     visibility: space ? nil : defaultVisibility)` (`foreignCopy` drops
-    `share`, `engagement`, step links and done); toast `{name} is in your
+    `share`, `engagement`, step links and done, and, at `ddecb23`, a
+    unit pin, a column's visibility and `routes`; it keeps metrics, a
+    workout's `entryMode` and `sport`: 05); toast `{name} is in your
     trackers now.` (success, 3 s); then open the copy with the made toast
     (`openTracker(uri, madeToast:)`, §1.2), so a copy the server refuses
     says so on its page and this toast goes.
@@ -2997,7 +3799,8 @@ The iPad rail (and the settings rail): heading `How it will look`.
 |---|---|
 | Trackers list | `.refreshable` (`store.refresh()`); `.searchable(text:isPresented:)` driven by the search button; row `.swipeActions` (the one-tap action; `Log` for toggles and counters) and `.contextMenu` (`Open {name}`, `Log`, `Edit`) with a tile preview |
 | Board | tiles get `.contextMenu` (`Open {name}`, `Log`, `Edit`) and `.hoverEffect(.lift)` on iPad; the inspector is the native `.inspector` (a trailing column on iPad); Command-click a tile opens its page |
-| Folders, Arrange, categories, steps | `List` edit mode with drag to reorder and swipe to delete, keeping the Move up / Move down buttons as accessibility actions with the same announcements |
+| An area's Edit, Arrange, categories, steps | `List` edit mode with drag to reorder and swipe to delete, keeping the Move up / Move down buttons as accessibility actions with the same announcements |
+| Import from a file | `.fileImporter` with GPX and FIT types and multiple selection (§7.13); the reading off the main actor; Files, iCloud Drive and other providers come for free |
 | Tracker page | the solid hero under a transparent navigation bar; the foot as a bottom safe-area bar with the tab bar hidden; history rows swipe to `Delete` / `Edit`; month grid swipe and adjustable action; photo viewer paging with pinch to zoom |
 | Timer | a Live Activity and Dynamic Island for the running clock, a Control Center control and a widget to Start / Stop (owned by the App Intents port file; they call `ClockActions`) |
 | Game | the idle timer disabled while scoring (the web's wake lock) |
@@ -3096,7 +3899,8 @@ web copy.
 9. **Unsaved settings on a tab switch**: the web asks; natively the page
    stays alive in its tab, so it does not (documented in §10.11).
 10. **Folders in a space**: never offered; a group descriptor folder is never
-    drawn as a folder.
+    drawn as a folder or an area (08's `isAreaFolder`), never opened or
+    offered.
 11. **D-22, signed out** (ruling for iOS: the port follows D-22): a
     tracker's page and its `/history` render read only (§9.4); a board, a
     folder, `…/log`, `…/edit`, New tracker and the `/space/…` form stay
@@ -3111,6 +3915,25 @@ web copy.
     `…/edit` and `…/edit/<section>` (one screen, spec §3.5); natively a
     section is its own stack entry (§10.1), so the system push stands. The
     List | Board switch never moves (§1.3), as on the web.
+14. **Phase 8 screens have no artboard** (P8.1 to P8.7): the area page and
+    New area (§3), metric tiles (§7.11), a workout's head, Best and route
+    (§7.6, §8.7, §7.12), History's route thumbnails and private-columns
+    line (§7.5), the import sheet (§7.13) and someone else's metric tiles
+    (§9.3) are specified from the JSX and spec.md §6; shoot them against
+    the web build, not an artboard. Spec §10.29 leaves the area heading's
+    resting underline open (the web shows it on hover only); §10.30 leaves
+    heart rate starting Public open; §10.31 records that an imported
+    workout scores the automatic XP weight (no screen here reads it).
+15. **Someone else's area has no page** (D-27): its permalink opens their
+    profile (§3.3). Signed out, the area link is the sign-in (D-22).
+16. **No map under a route** (D-28 decision 3): the route is a line in the
+    tracker's colour on the page's surface; MapKit is not used, since a
+    map fetches tiles and names places.
+17. **A private value never on someone else's page** (P8.3): a metric
+    reading a private column has no tile there, and its rows are read
+    without private values (§9.3); the owner's own screens wait for the
+    parts or say they aren't available here, never a figure of nothing
+    (architecture rule 9).
 
 ### 12.4 Open questions for the coordinator
 
@@ -3135,24 +3958,30 @@ models), `check-tracker-form.mjs` (the form, steps, settings patch, locks,
 preview), `check-tracker-models.mjs`, `check-timeprojgame.mjs` (time,
 projects, games), `check-journalboard.mjs` (journal, dashboards),
 `check-connection.mjs`, `check-sharing.mjs`, `check-spaces.mjs`,
-`check-glyphs.mjs`.
+`check-glyphs.mjs`; and, for Phase 8, the suites the util specs own:
+`check-areas` (08), `check-metrics` and `check-units` (07),
+`check-private-fields` (08), `check-workouts`, `check-routes` and
+`check-workout-import` (09); `check-trackers` now also pins the workout
+page models, `figureSpec`, `metricTiles`, `metricYields`, `formBests`,
+`workoutBestRows`, `privateHistoryNote` and `metricLines`.
 
 | TrackerKit module | Port of | What it gives the views |
 |---|---|---|
-| `Trackers/BoardGroups.swift` | `utils/boardGroups.js`, `utils/trackers.js` | `checkinGroups`, `folderGroups`, `filterGroups`, `countTrackers`, `folderPickList`, `folderMembersToSave`, `moveMember`, `isSpaceDescriptor`, `trackerFolders`, `groupTracks`, `archivedTracks`, `matchesQuery`; the group titles and metas |
+| `Trackers/BoardGroups.swift` | `utils/boardGroups.js`, `utils/trackers.js` | `checkinGroups`, `folderGroups` (at `ddecb23` with `parts:`, `privateRead:`, `partsLoading:` and the area words, §2.4), `filterGroups`, `countTrackers`, `folderPickList`, `folderMembersToSave`, `moveMember`, `isSpaceDescriptor`, `trackerFolders`, `groupTracks`, `archivedTracks`, `matchesQuery`; the group titles and metas |
 | `Trackers/OneTap.swift` | `utils/oneTap.js` (+ `TrackerListRow.sheetWord`) | `oneTapFor(tracker, entries, running)` → action, label, accessibility label, done, pressed, step; the sheet word (`Pick`, `Note`, `Rate`, `Log`) |
-| `Trackers/BoardTiles.swift` | `utils/boardTiles.js` | `boardWeek`, `tileModel` (kind, value, unit, meta, metaShort, note, deskNote, caption, chart props, action, summary, compact), `rowReading`; the day letters and long names |
-| `Trackers/TrackerPage.swift` | `utils/trackerPage.js` | `visibilityOf`, `inSpace`, `sourceName`, `goalRowWords`, `askedIn`, `foreignCopy`, `listWords`, `latestPerDay`, `goalScopeOf`, `scopeWords`, `heroModel`, `monthModel` (+ `monthMeta`; `""` when nothing was ever logged), `shiftMonth`, `weekStats`, `rowWords`, `historyItems` (each item now also carries `at`), `mainAction`; and, at HEAD, `missingState` (`MissingState`: `.wait`, `.offline`, `.failed`, `.gone`) and `remoteReadFailure` (`.missing` / `.failed`), both 05's |
+| `Trackers/BoardTiles.swift` | `utils/boardTiles.js` | `boardWeek`, `tileModel` (kind, value, unit, meta, metaShort, note, deskNote, caption, chart props, action, summary, compact; a workout's `session` tile with `chart.route`, §4.4), `rowReading` (a workout's `workoutRowWords`), `metricLines` (§2.5); the day letters and long names |
+| `Trackers/TrackerPage.swift` | `utils/trackerPage.js` | `visibilityOf`, `inSpace`, `sourceName`, `goalRowWords`, `askedIn`, `foreignCopy`, `listWords`, `latestPerDay`, `goalScopeOf`, `scopeWords`, `heroModel`, `monthModel` (+ `monthMeta`; `""` when nothing was ever logged), `shiftMonth`, `weekStats`, `rowWords`, `historyItems` (each item now also carries `at`; at `ddecb23` a workout's one-line reading, `Imported` for an `auto` workout row, and `route`), `mainAction` (a workout's `Log a {run}`, `Same again: {day}’s {run}`); and, at HEAD, `missingState` (`MissingState`: `.wait`, `.offline`, `.failed`, `.gone`) and `remoteReadFailure` (`.missing` / `.failed`), both 05's; at `ddecb23` (all 05's): `figureSpec`, `metricTiles`, `metricYields`, `formBests`, `workoutWeek`, `workoutRowWords`, `workoutBestRows`, `latestRoute`, `privateHistoryNote` |
 | `Trackers/OwnRecords.swift` (05, `Util/Trackers/OwnRecords.swift`) | `utils/ownRecords.js` | `ownRecordsState(store, online:)` → `.known`, `.wait`, `.offline`, `.failed` (§9.3's Track this too) |
 | `Trackers/LoadNotice.swift` (12, `Util/Trackers/LoadNotice.swift`) | `screens/shared/LoadNotice.jsx#loadNotice` | `LoadNotice.make(_:total:online:stale:) -> LoadNotice?` over 05's `LoadFacts` (§1.5, with its vectors) |
-| `Trackers/TrackerPageLog.swift` | `utils/trackerPageLog.js` (shared with the log sheet, file 11) | `refusalFor`, `loggableTrackers`, `logDateFor`, `presetWrite`, `logLabel`, `privacyFor`, `longDay` |
+| `Trackers/LineBreaks.swift` (12, `Util/Trackers/LineBreaks.swift`, proposed at `ddecb23`) | `tracker/MetricTiles.jsx#keepUnit`, `tracker/History.jsx#keepParts` (both module-private) | `keepUnit(_:)` (the last space before the last word becomes U+00A0, so a unit never wraps alone: `All time · at least 10 km` → `All time · at least 10\u{a0}km`) and `keepParts(_:)` (every space inside each ` · `-separated part becomes U+00A0: `10.2 km · 52:10 · 5:07 /km` → `10.2\u{a0}km · 52:10 · 5:07\u{a0}/km`); `keepUnit` passes nil and `""` through, `keepParts` is only called on a non-empty reading; suite `LineBreaksTests` (§7.5, §7.11) |
+| `Trackers/TrackerPageLog.swift` | `utils/trackerPageLog.js` (shared with the log sheet, file 11) | `refusalFor`, `loggableTrackers`, `logDateFor`, `presetWrite`, `logLabel`, `privacyFor`, `longDay`, `columnPrivacyNote` (§7.3.2) |
 | `Trackers/EntryActions.swift` | `utils/entryActions.js` | `editTargetFor`, `deleteActionFor`, `photoCount`, `deletedWords`, `deleteEntry` (an entry with photos is refused, `false` and nothing written, unless a confirm is passed and answers true; store calls injected as a `@MainActor protocol EntryDeleteActions` (05's name; `TrackerStore` is `@MainActor`, so a nonisolated protocol would not let it conform under Swift 6 strict concurrency); the photo confirm as a `@MainActor (Int) async -> Bool` closure; the toast as `(String, ToastKind, ttl, ToastAction?) -> Void`; it toasts `Entry deleted` (info, 6 s, `Undo` → `restoreEntry`) or, with photos and no Undo, `Entry and its photo deleted` / `Entry and its {n} photos deleted` (info, default ttl); a number entry is cleared by date (`clearDay(t, date)`), every other by rkey), `liveEntryFor`, `readingOf` |
 | `Time/TimeTracking.swift`, `Time/Clock.swift` | `utils/timeTracking.js`, `utils/clock.js`, the clock toasts of `useTrackerClock`/`useArmedClock` | `weekEntries`, `weekByCategory`, `todaySessions`, `clockModel`, `stopWords`, `categoryChoices`, `startCategory`, `segmentsFit`, `liveConflicts`, `conflictChoice`, `categoryIssues`, `renameCategory`, `removeCategory`, `restoreCategory`, `moveCategory`, `canAddCategory`, `NO_CATEGORY`; `elapsedSeconds`, `timeTrackers`, `armedClockTracker`, `LastClockStore` (per DID), `lastCategoryFor`, `ClockWords.stopped/startedOver` |
 | `Lists/Journal.swift` | `utils/journal.js` | `JOURNAL_LIMITS`, `JOURNAL_PAGE`, `newestEntries`, `dayHeading(date, now, locale)`, `photosOf`, `entryName`, `journalItem`, `journalDays`, `photoLabel`, `photoName`, `stepPhoto`, `keptPhotos`, `photoRoom`, `imagesForEdit`, `composerBlocker`, `choiceOptions`, `SPACE_PHOTOS`, `deleteEntryWords`, `savedWords` |
-| `Projects/ProjectSteps.swift`, `Projects/Project.swift`, `Pace.swift` | `utils/projectSteps.js`, `utils/project.js`, `utils/pace.js` | `resolveMilestones`, `stepsInOrder`, `linkedNote`, `projectProgress`, `clampStepTitle` (graphemes and UTF-8 bytes), `canLinkFrom`, `linkCandidates`, `linkedLine`, `stepNote`, `stepsModel`, `stepsMeta`, `finishByWords`, `paceLine`, the draft edits (`addStep`, `renameStep`, `removeStep`, `restoreStep`, `moveStep`, `linkStep`, `linkedTitle`, `untitled`), `projectPace` |
+| `Projects/ProjectSteps.swift`, `Projects/Project.swift`, `Pace.swift` | `utils/projectSteps.js`, `utils/project.js`, `utils/pace.js` | `resolveMilestones` (at `ddecb23` with `partsState:`: a step whose goal reads a private column carries `held`, §8.3), `stepsInOrder`, `linkedNote` (the `held: .unavailable` line), `projectProgress` (`partsState:` too), `clampStepTitle` (graphemes and UTF-8 bytes), `canLinkFrom`, `linkCandidates`, `linkedLine`, `stepNote`, `stepsModel`, `stepsMeta`, `finishByWords`, `paceLine`, the draft edits (`addStep`, `renameStep`, `removeStep`, `restoreStep`, `moveStep`, `linkStep`, `linkedTitle`, `untitled`), `projectPace` |
 | `Games/Game.swift`, `Games/GameScorecard.swift`, `Games/Cricket.swift`, `Games/CricketTurn.swift` | `utils/game.js`, `utils/gameScorecard.js`, `utils/cricket.js`, `hooks/useCricketTurn.js` | `liveMatchRkey`, `RESULT_WORD`, `resultModeOf`, `scoreWord`, `recordLine`, `matchReading`, `matchWho`, `derivedResult`, `endButton`, `matchRecord`; `RESULTS`, `resultModes`, `isVersus`, `isCricket`, `roundFieldsOf`, `blankRound`, `parseNumber`, `roundFromDraft`, `roundErrors`, `roundToDraft`, `sideWords`, `roundRows`, `matchTotals`, `totalUnit`, `cricketTurnWords`, `marksWords`, `cricketGrid`, `pendingWords`, `recordRows`, `headToHeadRows`, `recentOpponents`, `matchHead`, `oppName`, `gameLocks`, `scoreFieldOptions`, `draftResultMode`, `restoreRoundOps`; `cricketState`, `deriveCricketResult`, `cricketDecided`, `markGlyph`; the turn as a value type (`bump`, `clear`, `commit` → field values and the thrower swap) |
 | `Datasets/Dataset.swift`, `Datasets/Rollup.swift` | `utils/dataset.js`, `analytics.parseRollupExpr/evalRollup` | `FIELD_TYPES`, `NUMERIC_FIELD_TYPES`, `MEASURE_FIELD_TYPES`, `lastSession`, `bestByName`, `bestPerField`, `namingField`, `fieldDisplay`, `fieldFigure`, `fieldHead`, `serializeFields`, `fieldsToRows`, `rollupsToRows`, `serializeRollups`, `numericFieldKeys`, `slug`, `isValidExpr`, the whitelisted shunting-yard parser (no `NSExpression`) |
-| `Boards/Dashboard.swift`, `Boards/Charts.swift`, `Boards/ShareBoard.swift` | `utils/dashboard.js`, `utils/charts.js`, `utils/shareBoard.js` | `liveBoards`, `boardName`, `boardOptions`, `boardForKey`, `boardNameError`, `boardCharts`, `deleteBoardWords`, `moveChart`, `phoneSpans`, `placeChart`, `chartPickList`, `chartRefusal`, `chartKinds`, `RANGES`, `PERIODS`, `AGGREGATIONS`, `STATS`, `ratePeriod`, `statOptions`, `goalRate`, `rateFigure`, `hasGoalLine`, `defaultDraft`, `draftFromWidget`, `draftFields`, `sourceOptions`, `leadStat`, `lineGoalTop`, `barGoalTop`, `heatmapColumns`, `widgetTile` (takes `now`), `archivedChartable`; `CHARTABLE`, `datasetSources`, `chartableTrackers`, the widget model; `boardSharePayload`, `chartSharePayload` (both take `now`) |
+| `Boards/Dashboard.swift`, `Boards/Charts.swift`, `Boards/ShareBoard.swift` | `utils/dashboard.js`, `utils/charts.js`, `utils/shareBoard.js` | `liveBoards`, `boardName`, `boardOptions`, `boardForKey`, `boardNameError`, `boardCharts`, `deleteBoardWords`, `moveChart`, `phoneSpans`, `placeChart`, `chartPickList`, `chartRefusal`, `chartKinds`, `RANGES`, `PERIODS`, `AGGREGATIONS`, `STATS`, `ratePeriod`, `statOptions`, `goalRate`, `rateFigure`, `hasGoalLine`, `defaultDraft`, `draftFromWidget`, `draftFields`, `sourceOptions`, `leadStat`, `lineGoalTop`, `barGoalTop`, `heatmapColumns`, `widgetTile` (takes `now`), `archivedChartable`, `widgetReadsPrivate` (§5.4); `CHARTABLE`, `datasetSources`, `chartableTrackers`, the widget model; `boardSharePayload`, `chartSharePayload` (both take `now`) |
 | `Forms/TrackerForm.swift` | `utils/trackerForm.js` | `KINDS`, `AUTO_KIND`, `kindById`, `kindOf`, `pickKind`, `NOTE_STYLES`, `setNoteStyle`, `NUMBER_INPUTS`, `inputWords`, `precisionOptions`, `setPrecision`, `rescaleGoal`, `createBlocker`, `settingsBlocker`, `removedParts`, `setColumns`, `setTotals`, `setPolarity`, `copyName`, `folderChoices`, `STEPS`, `ONE_PAGE`, `stepForPath`, `pathForStep`, `stepBlocker`, `reachableStep`, `stepValue`, `searchIdeas`, `draftFromIdea`, `ideaWords`, `shapeOf`, `questionFor`, `previewModel`, `autoPreviewTile`, `projectStepsWords`, `goalLineFor`, `defaultGoal`, `VISIBILITY`, `checkinsWith`, `membershipToggles`, `checkinTitle`, `draftFromTracker`, `keepRowIds`, `locksFor`, `sameValue` (stable compare), `settingsPatch`, `previewTracker`, `draftChanged`, `checkinWhen`, `mergeMilestones` |
 | `Forms/TrackerDraft.swift` | `utils/trackerDraft.js` | `EMPTY_DRAFT`, `buildFields` (the one producer of record fields), `blockerFor`, `applyPreset`, `presetFor`, `draftFromPreset`, `withConnection`, `withDefaultGoal`, `clampText(_:graphemes:bytes:)`, `cleanRating`, `cleanCategories`, `addCategory`, `clampCategory`, `emptyPreset`, `serializePresets`/`deserializePresets`, `namePlaceholder`, the limits (`MAX_RATING_LABELS`, `CATEGORY_MAX_CHARS`, `MAX_CATEGORIES`, …) |
 | `Forms/TrackerSettings.swift` | `utils/trackerSettings.js` | `lockNote`, `goalScaleOf`, `goalPeriods` (→ the "Met 3 of the last 4 weeks." note), `categoryRows`, `goalEquals`, `plural` |
@@ -3163,6 +3992,7 @@ projects, games), `check-journalboard.mjs` (journal, dashboards),
 | `Spaces/SpacesView.swift`, `Moderation/Moderation.swift` | `utils/spacesView.js`, `utils/moderation.js` | `remoteSpaceWhy` (now with `signedout`), `personWords` |
 | `Export/ExportData.swift` | `utils/exportData.js` | `trackerCsv(tracker, entries, ctx)` (a project writes its steps) as `Data` + `{slug(name)}.csv` (`text/csv;charset=utf-8`); the JSON file has **no** pure builder on the web (it is built inline in `exportTrackerJson`): `{ exportedAt: ISO now, tracker: { uri, value }, entries: [{ rkey, value }] }`, pretty-printed (2-space), `{slug(name)}.json`, `application/json`; port it as `trackerJson(tracker, entries, now:)` (05 already names it) taking `now` instead of `new Date()` |
 | `Emoji/EmojiSearch.swift` | `utils/emojiSearch.js` | `suggestEmojis(name, limit)` |
+| Phase 8, in other files (this file only calls them) | 07: `units.js`, `figures.js`, `figureHelpers.js`, `trackerMetrics.js` (`metricsOf`, `isBrokenMetric`); 08: `fieldPrivacy.js` (`metricReadsPrivate`, `metricShownToOthers`, `viewerRows`, `privatePartsHold`, `routeHold`, `privateInputLocks`, `PRIVATE_LOCK_WORDS`), `rowLocks.js` (`lockedOnce`), `areas.js` (`AREA_WORDS`, `areaPath`, `isAreaFolder`, `areaFolders`, `areaMembers`, `joinedOrder`, `areaCandidates`, `areaReading`, `areaPrivateWords`, `privateMembersLine`, `templateDraft`), `constants/areaTemplates.js`, `hooks/usePrivateInputLocks.js`; 09: `workout.js` (`isWorkout`, `sportOf`, `countWords`), `route.js` (`decodePolyline`, `projectRoute`, `IMPORT_ACCEPT`), `routeParse.js` (`fileProblemLine`), `workoutImport.js`, `services/routeFiles.js`, `hooks/useWorkoutImport.js` | the rules the area page, the tiles, the routes and the import sheet draw |
 | shared, already in other files | `utils/goals.js`, `metrics.js`, `analytics.js`, `readings.js` (`fmtReal`, `fmtShort`, `figureFor`, `weekNumberFigures`), `kept.js` (`paceFor`), `dates.js`, `duration.js` (`formatDurationPadded`, `formatElapsed`), `format.js`, `scale.js`, `labels.js`, `trackerGlyph.js`, `constants/kinds.js`, `constants/gamePresets.js`, `constants/onboardingPresets.js`, `constants/spaces.js` | the engines the models above call |
 
 State machines that are pure enough for TrackerKit (value types with
@@ -3171,7 +4001,31 @@ reducers; the app-target view models only bind them to the store):
 - `TrackersViewState` (view, group, query, boardKey, weekOffset, selection;
   selection dropped when the selected tracker leaves the shown groups).
 - `FolderSheetDraft` (name, chosen order, moves with the announcement words,
-  `blocker`, the members to save).
+  `blocker`, the members to save). **Obsolete at web `ddecb23`**: the folder
+  sheet is gone (§3); replaced by the two below.
+- `NewAreaDraft` (§3.2; port of `NewArea.jsx`'s state): `step`
+  (`.from`, `.area`), `from` (`.empty` or a template id), `seeded` (the
+  choice the name and checklist were made from), `name`, the checklist rows
+  (`templateDraft`'s, with `checked`), `tried`; `blocker` (`Give the area a
+  name` when the cleaned name is empty), `goOn()` (re-seeds the name and
+  rows unless the same choice, and says where focus goes: `.name` for Start
+  empty, `.back` for a template on a touch device, which iOS always is),
+  `back()` (focus `.choice`), `tick(presetId, on)`, `cleanName` (trim,
+  clamp to 100 graphemes and 200 bytes, trim), and the make plan
+  (`.seed(name, draft)` or `.create(name)`); the view model performs it and
+  opens the area.
+- `AreaEdit` (§3.4 to §3.6; the pure half of `useArea`): the order an edit
+  starts from (`areaMembersOf(folder).order`, or `joinedOrder(folder,
+  part)` before a whole load), `drawnOf(model, items)` (a challenge with no
+  row is not drawn), `add(order, uris)` (appended once each, in the order
+  given; nil when nothing new), `remove(order, uri)` (with the index, and
+  the Undo re-insertion clamped to the order's end, skipped when it is back
+  already), `move(order, drawn, uri, ±1)` (among the drawn only, 05's
+  `moveMember`; `(index, count)` for `{name} moved to {i} of {n}.`), the
+  names (`nameOf` for rows, `memberName` for the toast: `The challenge`,
+  `It`), `cleanDetails`, the delete count (drawn non-challenges plus the set
+  aside), the delete sheet's words, and the focus after a remove (next
+  row's Remove, else the previous, else Add).
 - `ChartDraft` (the chart sheet: draft, refusal, `changed` vs the saved
   widget, the fields to save).
 - `TrackerSettingsDraft` (port of `useTrackerSettings` minus the writes:
@@ -3213,7 +4067,17 @@ read from the source:
 | `MAX_FIELDS`, `MAX_ROLLUPS` (`settings/FieldsEditor.jsx`, module-private) | 32 columns, 16 totals |
 | `blankColumn()` (`settings/FieldsEditor.jsx`) | `{ id: TID, key: "", label: "", type: "number", unit: "", scale: 0, rating: { min: 1, max: 5, labels: [] }, vocabulary: [], required: false }` |
 | `MAX_STEPS` (re-exported by `settings/StepsEditor.jsx` from `utils/projectSteps.js`) | 100 steps; titles 200 graphemes / 400 UTF-8 bytes |
-| Folder name (`trackers/FolderTools.jsx`, module-private `MAX_NAME`) | 64 (trimmed, then cut to 64); a folder made from a tracker's settings or New tracker is clamped to 100 graphemes / 200 bytes instead |
+| Folder name (`trackers/FolderTools.jsx`, module-private `MAX_NAME`) | **gone at `ddecb23`** (the folder sheet was removed); every area name is now 100 graphemes / 200 bytes (below) |
+| `NAME_MAX`, `NAME_BYTES`, `cleanName` (`trackers/NewArea.jsx`, module-private) | 100, 200; trim, `clampText(_, 100, 200)`, trim (§3.2) |
+| `AREA_NAME_MAX`, `AREA_NAME_BYTES`, `AREA_DESCRIPTION_MAX`, `AREA_DESCRIPTION_BYTES`, `cleanDetails` (`hooks/useArea.js`) | 100, 200, 1000, 2000; both trimmed and clamped (§3.6) |
+| `UNDO_TTL` (`hooks/useArea.js`, module-private) | 6000 ms: the Remove and Delete toasts' ttl (6 s) |
+| `GONE_TITLE`, `GONE_LINE`, `UNRESOLVED` (`area/Area.jsx`, module-private) | §3.3's words: `This area didn’t load` / `This area isn’t on this device yet` / `This area is gone`; `It needs a connection to load. It will open once you are back online.`, `It may have been deleted, here or on another device.`; unresolved `No account has that handle` + `The link may be mistyped, or the handle may have changed.`, `This area needs a connection` + `It opens once you’re back online.`, `This area didn’t load` |
+| `HOLD_WORDS`, `PENDING_HEIGHT`, `keepUnit` (`tracker/MetricTiles.jsx`, module-private) | `failed`/`partial` `These figures didn’t load.`, `offline` `These figures load once you’re back online.`; pending block heights `xl` 36, `lg` 32, `md` 28, `sm` 24 (width 88; 56×14 in a row); the note's last space becomes U+00A0 (§7.11) |
+| `keepParts` (`tracker/History.jsx`, module-private) | a workout line's spaces inside each ` · `-separated part become U+00A0 (§7.5): `10.2 km · 52:10 · 5:07 /km` → `10.2\u{a0}km · 52:10 · 5:07\u{a0}/km` |
+| `ROUTE_HEIGHT` (`tracker/TrackerBody.jsx`, module-private) | 180: the route head's placeholder height, `RouteLine`'s `.lg` height (§7.12) |
+| `BOXES` (`shared/RouteFigure.jsx`, module-private) | `sm` 64×48 pad 5, `md` 160×100 pad 7, `lg` 320×180 pad 10 (§7.12) |
+| `MAX_PAGES` (`hooks/useRemoteEntries.js`, module-private) | 100 pages of 100 records; past it the read is `partial` (§9.1) |
+| `KIND_WORDS` (`tracker/RemoteTracker.jsx`, module-private) | `What it tracks` for a non-number: `a timer`, `notes`, `rows of fields`, `games and matches`, `steps` (capitalised when drawn); a workout its sport's plural (§9.3) |
 | `SECTION_IDS`, `SECTION_TITLES` (`settings/Sections.jsx`) | `details input goal checkins sharing connection more` → `Details`, `How you log it` (`Steps` for a project), `Goal`, `Check-ins`, `Sharing`, `From another app`, `More`; the Goal section's meta is `Optional` |
 | `SPACE_ONLY_YOU` (`settings/WhoFields.jsx`) | `Only you. It can't be moved out later.` (the space card's words when your own space is the only one) |
 | `ENGAGEMENT_SPACE_REASON` (`settings/WhoFields.jsx`) | `A tracker in a space can't be liked or replied to.` |
@@ -3648,3 +4512,211 @@ during this update, which were being edited at the same time. 02's
 `hold(_:_:)` / `isShowing(_:)`, the create and copy actions returning
 `RepoRecord?`) and 01's `AppInfo` were confirmed by the coordinator once
 those specs finished, and are used as such.
+
+## Update log (2026-12-16: web 71efad6 → ddecb23)
+
+Part 1 of 2 (the list, the board, the areas, a tracker's page, the boards,
+someone else's tracker, §1 to §9 and the TrackerKit half in §13); part 2
+(§10 settings, §11 New tracker) extends the table and the "For 00"
+subsection below. Read against `git diff 71efad6 HEAD` of this part's 29
+web files: `hooks/useArea.js` and `hooks/useRemoteEntries.js` (new),
+`hooks/useTrackerGroups.js`; `screens/area/Area.jsx`, `AreaSheets.jsx`,
+`Area.module.css` (new); `screens/trackers/Trackers.jsx` (+ css),
+`TrackerListRow.jsx`, `FolderTools.jsx` (−248 lines: the folder sheet and
+its menu gone), `NewArea.jsx` (new), `Board.jsx`, `BoardTile.jsx`,
+`useTrackersView.js`; `screens/tracker/Tracker.jsx` (+ css),
+`TrackerBody.jsx`, `TrackerFoot.jsx`, `History.jsx`, `RemoteTracker.jsx`,
+`MetricTiles.jsx` (+ css) and `WorkoutParts.jsx` (new),
+`workout/ImportSheet.jsx` (+ css, new); `screens/shared/RouteFigure.jsx`
+(new); `screens/boards/BoardControls.jsx`, `WidgetTile.jsx`. New and
+heavily changed files were read whole at HEAD, with the utils, hooks and
+benches behind them: 05's `trackerPage.js` (`figureSpec`, `metricTiles`,
+`metricYields`, `formBests`, `workoutWeek`, `workoutRowWords`,
+`workoutBestRows`, `latestRoute`, `privateHistoryNote`), `boardTiles.js`
+(`metricLines`, `chart.route`), `boardGroups.js` (`folderGroups` with
+parts), `trackerPageLog.js#columnPrivacyNote`, `dashboard.js`
+(`widgetReadsPrivate`), `project.js` and `projectSteps.js` (`partsState`);
+08's `areas.js`, `fieldPrivacy.js`, `rowLocks.js`, `constants/areaTemplates.js`,
+`hooks/usePrivateInputLocks.js`; 09's `workout.js`, `route.js`,
+`routeParse.js`, `workoutImport.js`, `services/routeFiles.js`,
+`hooks/useWorkoutImport.js`; 07's `figures.js` and `trackerMetrics.js`;
+`app/nav.js#openArea`, `AREAS_PATH`, `app/overlays.js#openImportSheet`;
+`check-trackers`, `check-areas`, `check-metrics`, `check-private-fields`,
+`check-workouts`, `check-routes`, `check-workout-import`; and
+`docs/design/spec.md` §6 ("Areas", "Metrics", "Private fields",
+"Workouts", "Routes") and §10.29 to §10.31. `TrackerSettings.jsx` and
+`settings/*` are part 2's. None of the Phase 8 screens has an artboard;
+they are specified from the JSX and spec.md, and §12.3 item 14 says so.
+
+| Section | Change | Web source at HEAD |
+|---|---|---|
+| Header (scope, Read with, Contents) | Rows for the area page, the import sheet and `RouteFigure`; the hooks `useArea`, `useRemoteEntries` and the Phase 8 consumers; D-24 to D-28, spec §6's Phase 8 parts, §10.29 to §10.31, and the list of sections with no artboard; Contents items 3, 7 and 8 | `screens/area/*`, `screens/tracker/workout/*`, `screens/shared/RouteFigure.jsx`, `hooks/useArea.js`, `hooks/useRemoteEntries.js` |
+| §1.1 | `NewAreaSheet.swift` and `NewAreaViewModel.swift` replace `FolderSheet.swift` and `FolderMenu.swift`; new `Area/` folder (`AreaRouteView`, `AreaView`, `AreaViewModel`, `AreaSheets`); `Shared/RouteFigureView.swift`; `Tracker/RouteHeadView.swift`, `MetricTilesView.swift`, `WorkoutPartsView.swift`, `RemoteEntriesReader.swift`; `Tracker/Workout/ImportSheet.swift`; the view model list gains `AreaViewModel`, `NewAreaViewModel` and 09's import model | `trackers/FolderTools.jsx`, `trackers/NewArea.jsx`, `area/*`, `tracker/*` |
+| §1.2 | `/trackers?group=folder` is Grouped by area and may arrive with an area to show (Open on Trackers); your own folder's permalink opens the area's page (`.area(uri:)`), someone else's their profile, signed out the sign-in; the movers `openArea(_:replace:)` and `OverlayCenter.openImportSheet(trackerUri:)` | `app/nav.js#openArea`, `AREAS_PATH`, `app/RecordRoute.jsx`, `app/overlays.js#openImportSheet`, `area/Area.jsx` |
+| §2.1 to §2.8 | Grouped by area: each heading a link to its page, the area metas and empty lines (`areaPrivateWords`), `In no area`, `+ New area`, the `Area` option; `folderGroups` over the parts (`parts:`, `privateRead:`, `partsLoading:`) with vectors; a workout row's reading (`27.5 km this week`), the viewer's units, metric lines under a row (`metricLines`, a private one left out while the parts load) with vectors; the heading's accessibility and the arrival from Open on Trackers | `trackers/Trackers.jsx`, `TrackerListRow.jsx`, `FolderTools.jsx`, `useTrackersView.js`, `hooks/useTrackerGroups.js`, `utils/boardGroups.js`, `utils/boardTiles.js#metricLines` |
+| §3 (rewritten) | Was the folder sheet and its menu; now Areas: on the list (§3.1), New area in two steps over the 17 templates with `templateDraft`'s checklist and `You have {name}: it joins the area.` (§3.2), the area page's route resolution (§3.3), layout (§3.4), Edit with Move and Remove and Undo (§3.5), More and its three sheets with Delete's Undo through `restoreArea` (§3.6), states and accessibility (§3.7); every members write through 02's `setAreaMembers`; the lock line with `SPACE_COPY.notEncrypted` | `trackers/NewArea.jsx`, `area/Area.jsx`, `area/AreaSheets.jsx`, `hooks/useArea.js`, 08's `utils/areas.js`, `constants/areaTemplates.js` |
+| §4.2, §4.4, §4.6 | The board grouped by area; a workout's `session` tile draws its newest route (`chart.route`, `RouteFigureView(size: .md, tone: .tint)`) in place of the rows; a form's and a workout's tile words with vectors; units; the board's context carries `partsState`; the inspector's metric rows (no route, no Best there) | `trackers/Board.jsx`, `BoardTile.jsx`, `utils/boardTiles.js` |
+| §5.2, §5.4 | The board's share payload is composed again when the Units setting changes (the memo keyed on `viewerSystem()` and `viewerDid()`); a chart reading a private column waits (a `Loading` skeleton, 88×28) or says `Kept in your private space, which isn’t available here.` (`widgetReadsPrivate`) | `boards/BoardControls.jsx`, `boards/WidgetTile.jsx`, `utils/dashboard.js` |
+| §7 intro, §7.2 | `Import` beside `Edit` on your own workout that isn't archived (label `Import {runs} from a file`), a workout in a space too; never on someone else's | `tracker/Tracker.jsx` |
+| §7.3, §7.3.1, §7.3.2 | The body's order (13 items: the route head, the metric tiles, a workout's parts); how the tiles are computed and what yields to them; a tile's total wins over the month heading's; a workout's month metas; the column privacy line; vectors | `TrackerBody.jsx`, `utils/trackerPage.js`, `utils/trackerPageLog.js#columnPrivacyNote` |
+| §7.4 | A workout's foot: `Log a {run}`, Same again in its sport's nouns, a private input `lockedOnce` | `TrackerFoot.jsx`, `utils/trackerPage.js#mainAction`, 08's `rowLocks.js` |
+| §7.5 | The `Imported` flag; a workout's one-line row (`keepParts`) and its route thumbnail; the private-columns line (`privateHistoryNote`); the full history's title in a workout's count; vectors | `History.jsx`, `utils/trackerPage.js#historyItems` |
+| §7.6 | A workout's head (`This week`, the distance, `{n} runs.`; a weekly reach and a streak) with vectors | `utils/trackerPage.js#heroModel`, `workoutWeek` |
+| §7.8, §7.9 | States and accessibility for the tiles, the route and Import | `TrackerBody.jsx`, `MetricTiles.jsx`, `shared/RouteFigure.jsx` |
+| §7.11 (new) | Metric tiles: the tiles under the head, rows in the inspector, the wait for private parts, `HOLD_WORDS`, `keepUnit` | `MetricTiles.jsx`, `MetricTiles.module.css`, 08's `usePrivatePartsHold` |
+| §7.12 (new) | A workout's route: `RouteFigureView` (its boxes, tone, label), `RouteHead` and its placeholder, `latestRoute`, `useRouteHold`; no basemap | `shared/RouteFigure.jsx`, `TrackerBody.jsx#RouteHead` |
+| §7.13 (new) | Import from a file: the sheet, `.fileImporter` for the web's file input, the status, the candidates, the problem lines, the one privacy sentence, the foot, the overlay held busy; I-new-12-1, I-new-12-2 | `tracker/workout/ImportSheet.jsx`, 09's `hooks/useWorkoutImport.js` |
+| §8.3 | A linked step whose tracker's goal reads a private column waits for the parts (`held`): `Linked, still loading` or `Linked to {name}, kept in your private space, which isn’t available here`; every reader of a project passes `partsState`; vectors | `utils/project.js`, `utils/projectSteps.js`; the contexts in `Trackers.jsx`, `Board.jsx`, `Tracker.jsx`, `TrackerBody.jsx`, `TrackerFoot.jsx` |
+| §8.5, §8.6, §8.7 (new) | `formBests` with vectors; the yields note; a workout's Best (`workoutBestRows`) with vectors | `TrackerBody.jsx#DatasetParts`, `WorkoutParts.jsx`, `utils/trackerPage.js` |
+| §9.1, §9.3 | `useRemoteEntries` (the owner's entries for the tiles, `MAX_PAGES`, `partial`); metric tiles on someone else's page (`metricShownToOthers`, `viewerRows`) with vectors; `What it tracks` for a workout; `foreignCopy` drops the pin, the column visibility and the routes | `hooks/useRemoteEntries.js`, `tracker/RemoteTracker.jsx` |
+| §12.1, §12.3 | Native additions (an area's Edit, Import from a file); item 10 extended; items 14 to 17 (no artboard, someone else's area, no map, a private value never on someone else's page) | the files above |
+| §13, §13.1 | The bench list; the `BoardGroups`, `BoardTiles`, `TrackerPage`, `TrackerPageLog`, `Dashboard` and Projects rows; the Phase 8 row; `LineBreaks` (proposed); `NewAreaDraft` and `AreaEdit` replace `FolderSheetDraft`; the new screen constants (`NAME_MAX`, `AREA_*`, `UNDO_TTL`, the area's `GONE_*` and `UNRESOLVED`, `HOLD_WORDS`, `PENDING_HEIGHT`, `keepUnit`, `keepParts`, `ROUTE_HEIGHT`, `BOXES`, `MAX_PAGES`, `KIND_WORDS`) | as above |
+
+**Vectors (Node 22, `TZ=Europe/London`, the benches' clock pinned at
+18 Oct 2026 20:20, `units.setUnitsViewer({ system: 'metric' })` unless a
+row says imperial; throwaway scripts outside the repo over the preview
+fixture's variants):** the workout head, main action, tiles, yields,
+Best, month meta, history rows, row reading and tile words for Running,
+Cycling and Pool swims (`--variant workouts` / `routes`), and Run, Ride
+and Strength (`--variant metrics`), in metric and imperial (`v1.mjs`,
+`v8.mjs`); the head's reach and streak shapes (`v6.mjs`); the import
+sheet's words and the area words, templates, privacy lines, `keepUnit`
+and `keepParts` (`v2.mjs`, `v3.mjs`, recomputed in a one-liner for the
+U+00A0 escapes); private-field tiles while the parts wait or can't be read
+and the row lines (`v4.mjs`); grouped by area with Body's part, the
+private read on and off (`v5.mjs`); `routePublicWords` metric and
+imperial and `fileProblemLine` (`v7.mjs`); someone else's tiles
+(`v9.mjs`); a linked step's hold (`v10.mjs`). Every vector the window
+touched in §2.4, §2.5, §4.4, §7.3 to §7.6, §7.11 to §7.13, §8.3, §8.5,
+§8.7 and §9.3 was recomputed.
+
+**Checked and unchanged.** `screens/boards/ArrangeList.jsx`,
+`BoardSheets.jsx`, `ChartPicture.jsx`, `ChartSheet.jsx`,
+`DashboardView.jsx`, `undoToast.js`; `screens/shared/LoadNotice.jsx`,
+`MissingRecord.jsx`, `TrackerGlyph.jsx`; `screens/tracker/EntryImages.jsx`,
+`TrackerSkeleton.jsx`, `focusRow.js`, `useTrackerName.js`, `game/*`,
+`journal/*`, `project/*`, `time/*` (unchanged files; a project's steps
+change only through `projectSteps.js`, §8.3); `screens/trackers/TrackersTop.jsx`,
+`ViewSwitch.jsx`; `useTrackersView.js` (its header comment only); the
+hooks `useOneTap`, `useDashboardBoard`, `useRemoteRecord`,
+`useSpaceRecord`, `useTrackerClock`, `useProjectSteps`, `useGameMatch`,
+`useJournalPhotos`. §1.3 to §1.5, §5.1, §5.3, §5.5 to §5.7, §6, §7.1,
+§7.7, §7.10, §8.1, §8.2, §8.4, §9.2 and §9.4 needed no change.
+
+**Not verified.** No Swift was compiled for this spec. No screen was shot
+for this update (the area page, the tiles, the route and the import sheet
+have no artboard, so the harness's `--variant areas`, `metrics`,
+`private-fields`, `workouts` and `routes` shots are the reference when the
+screens are built). The names this part takes from other specs follow the
+brief's list of owners and the JS, and are to be reconciled when those
+specs land: 11's `.area(uri:)` route, `openArea(_:replace:)`,
+`OverlayCenter.openImportSheet(trackerUri:)`, the `.import` overlay and
+`setOverlayBusy`; 02's `setAreaMembers`, `restoreArea`, `seedArea`,
+`createArea`, `importWorkouts`, `routeWriteState`, `partsState`,
+`useAreaPartsState`'s port; 07's, 08's and 09's ports of the utils named in
+§13's Phase 8 row; 09's import model (called `WorkoutImportModel` here);
+13's `ChallengeRow`, `UnreadRow`, `ChallengeIcon` and `useChallengeList`.
+How VoiceOver reads a metric line under a row (§2.5) and a tile's note
+with U+00A0 is reasoned from SwiftUI, not run.
+
+### For 00 and the README
+
+**New Swift files for 00 §4.**
+
+App target (`ios/Tracker/Screens/`, owner 12; view models end in
+`ViewModel`, C-25; app tests where a view model has logic of its own):
+
+| Path | Contents | Suite |
+|---|---|---|
+| `Trackers/NewAreaSheet.swift` | New area: Start from, then the area (§3.2) | app UI, none |
+| `Trackers/NewAreaViewModel.swift` | binds TrackerKit's `NewAreaDraft` to the store: `seedArea` or `createArea`, then `openArea` (§3.2) | covered by `NewAreaDraftTests` |
+| `Area/AreaRouteView.swift` | resolves the URI: Waiting, NotHere, someone else's to their profile, the page (§3.3) | app UI, none |
+| `Area/AreaView.swift` | the page: head, reading, members, Edit, the lock and set-aside lines (§3.4, §3.5) | app UI, none |
+| `Area/AreaViewModel.swift` | port of `useArea` over the store and 08's rules (§3.4) | covered by `AreaEditTests` |
+| `Area/AreaSheets.swift` | `AddToAreaSheet`, `AreaDetailsSheet`, `DeleteAreaSheet` (§3.6) | app UI, none |
+| `Shared/RouteFigureView.swift` | a workout's route: decode, project, 10's `RouteLine` (§7.12) | app UI, none |
+| `Tracker/RouteHeadView.swift` | the newest route under a workout's head, or its placeholder (§7.12) | app UI, none |
+| `Tracker/MetricTilesView.swift` | a tracker's metric tiles, or rows in the inspector (§7.11) | app UI, none |
+| `Tracker/WorkoutPartsView.swift` | a workout's Best (§8.7) | app UI, none |
+| `Tracker/RemoteEntriesReader.swift` | port of `useRemoteEntries`: the owner's entries for the tiles, at most 100 pages (§9.1) | app tests, `RemoteEntriesReaderTests` (fake PDS: paging, `partial`, offline) |
+| `Tracker/Workout/ImportSheet.swift` | the import sheet over 09's import model (§7.13) | app UI, none |
+
+TrackerKit (`Sources/TrackerKit/Util/Trackers/`, owner 12, tests in
+`Tests/TrackerKitTests/Util/Trackers/`):
+
+| Path | Contents | Suite |
+|---|---|---|
+| `NewAreaDraft.swift` | New area's state: step, from, seeded, name, checklist, `blocker`, `goOn`, `back`, `tick`, `cleanName`, the make plan (§13) | `NewAreaDraftTests` |
+| `AreaEdit.swift` | the pure half of `useArea`: the starting order, `drawnOf`, `add`, `remove` with Undo's index, `move` with its announcement, the names, `cleanDetails`, the delete count and words, the focus after a remove (§13) | `AreaEditTests` |
+| `LineBreaks.swift` (proposed) | `keepUnit(_:)`, `keepParts(_:)` (§13) | `LineBreaksTests` |
+
+**Renames for 00 §5.**
+
+- `Tracker/Screens/Trackers/FolderSheet.swift` and `FolderMenu.swift` →
+  gone; `NewAreaSheet.swift` and `NewAreaViewModel.swift` in their place
+  (00 §4's `Tracker/Screens/Trackers/` row).
+- `Util/Trackers/FolderSheetDraft.swift` → `NewAreaDraft.swift` and
+  `AreaEdit.swift`; suite `FolderSheetDraftTests` → `NewAreaDraftTests` and
+  `AreaEditTests` (00 §4's TrackerKit row and the test-suite row).
+- New app folder `Tracker/Screens/Area/` (owner 12).
+
+**Proposed cross-spec rulings.**
+
+- **C-new-12-1.** A route is drawn with no basemap on iOS: no MapKit, no
+  tiles, nothing fetched; a line in the tracker's colour with a start ring
+  and an end dot, through 10's `RouteLine` (D-28 decision 3; the web's
+  `RouteFigure`). Applies to 09, 10, 12 and 13's Friends card.
+- **C-new-12-2.** Workout files are read off the main actor (a detached
+  `Task` in place of the web's Web Worker) and only previews cross back to
+  the main actor; nothing read from a file outlives the sheet (never the
+  snapshot, `UserDefaults`, the outbox, a URL or a toast). The picker is
+  `.fileImporter(allowsMultipleSelection: true)`, each URL read under
+  `startAccessingSecurityScopedResource()` and released. Applies to 03's
+  `routeFiles` port, 09 and 12.
+- **C-new-12-3.** The area page, the metric tiles, a workout's route and
+  the import sheet have no artboard; the build follows the JSX, spec.md §6
+  and this spec, and the web harness's `--variant areas`, `metrics`,
+  `private-fields`, `workouts` and `routes` shots stand in as the visual
+  reference (12 §12.3 item 14).
+- **C-new-12-4.** `keepUnit` and `keepParts` live in TrackerKit
+  (`Util/Trackers/LineBreaks.swift`), so any screen that prints a figure
+  with its unit keeps the unit on the figure's line with U+00A0; the views
+  never insert the no-break space themselves.
+- **C-new-12-5.** No field in an area's sheets takes focus on open on iOS
+  (Edit details' Name, Add to {area}'s search), the web's touch rule
+  (`mobileAutofocus`) as for every sheet in this spec; the one field that
+  does is New area's Name after `Next` on Start empty, because that tap
+  brought it in (`data-tap-focus`, §3.2).
+
+**Owner questions.**
+
+- **I-new-12-1.** How the import's file types are declared. Options: (a)
+  `UTType(filenameExtension: "gpx")` and `"fit"` at run time, falling back
+  to `.data` filtered by extension; (b) exported or imported type
+  declarations in the app's Info.plist (`com.topografix.gpx`, a FIT
+  identifier); (c) accept `.data` and `.xml` and let the reader refuse.
+  Default: (a), which reads the same files the web's `accept` does.
+- **I-new-12-2.** The too-big line (`…: it’s too big to read in this
+  browser.`). The web prints it only where there is no worker and the file
+  is over `MAIN_THREAD_MAX_BYTES`; iOS always reads off the main actor.
+  Options: (a) drop it on iOS; (b) keep a size cap with words for a device
+  (`…: it’s too big to read on this device.`). Default: (a), the web's
+  behaviour where a worker exists.
+
+**Build-plan items (README Phase 2 and 5).**
+
+- **K2.9** (the screen specs' TrackerKit halves): 12 §13 now has
+  `NewAreaDraft`, `AreaEdit` and `LineBreaks`, and drops `FolderSheetDraft`.
+  `AreaEdit` needs 08's `areas.js` port first.
+- **A5.6** becomes "Trackers list, areas on the list, New area, board (12
+  §2 to §4, §3.1 and §3.2, without §4.6)": after 08's areas port and 02's
+  `setAreaMembers`, `seedArea` and `createArea`.
+- **New item after A5.6, A5.8 and A5.13:** an area's page (12 §3.3 to
+  §3.7), which draws A5.6's tracker rows and A5.13's `ChallengeRow`.
+- **A5.8** adds the metric tiles (§7.11), a workout's route head and parts
+  (§7.12, §8.7), the private holds (§7.3, §8.3) and someone else's tiles
+  (§9.1, §9.3): after 07's `TrackerMetrics`, 08's `fieldPrivacy` and 09's
+  `workout` and `route` ports.
+- **New item after A5.8:** Import from a file (12 §7.13), after 09's
+  readers and import model, 03's `routeFiles` port, 02's
+  `importWorkouts` and 11's `.import` overlay.

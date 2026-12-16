@@ -150,6 +150,7 @@ import the same repo twice.
 | `OAUTH_CLIENT_ID` | `https://<backend-domain>/oauth-client-metadata.json` |
 | `OAUTH_REDIRECT_URI` | `https://<backend-domain>/oauth/callback` |
 | `FRONTEND_URL` | `https://<frontend-domain>` (allowed redirect target) |
+| `NATIVE_REDIRECT_URIS` | optional, the iOS app's sign-in: `to.atpota.tracker://oauth/callback` (exact; leave unset until the app ships) |
 
 > **Set `BASE_URL`, `OAUTH_CLIENT_ID`, and `OAUTH_REDIRECT_URI` explicitly** to your
 > stable backend domain. If you don't, they fall back to Vercel's per-deployment
@@ -258,7 +259,9 @@ See `jetstream-consumer/README.md` for the systemd unit and details.
   (e.g. `https://<frontend>.vercel.app`). The frontend sends the page's own
   address as the redirect target (its path and a one-time `?signin=` nonce
   on its origin); the backend only allows `FRONTEND_URL`'s origin. Update it
-  and redeploy the backend.
+  and redeploy the backend. From the iOS app, the same answer means
+  `NATIVE_REDIRECT_URIS` doesn't list the app's callback character for
+  character (the backend's logs name any entry it ignored, and why).
 - **Sign-in comes back, but the app is still signed out** (the address loses
   its `?session=&did=` and nothing else happens). The app takes a session only
   from a sign-in this browser started in the last 15 minutes: `signIn()` keeps

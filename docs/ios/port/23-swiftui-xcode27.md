@@ -1277,6 +1277,8 @@ Info.plist keys this app needs, and where each lives:
 | `NSUserActivityTypes` | **file** | doc 21 §3.2: `to.atpota.tracker.viewTracker`, `to.atpota.tracker.checkIn`; set in §4.3 |
 | `ITSAppUsesNonExemptEncryption` | `INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO` **[V doc]**, or the file (§4.3 uses the file) | |
 | `NSExtension` (widget) | **file** | |
+| `UTImportedTypeDeclarations` | **file** | P8.6: `com.topografix.gpx` for the workout import (§6.18; 00 §1.3 edit 11); FIT is not declared |
+| `CFBundleDocumentTypes`, `LSSupportsOpeningDocumentsInPlace` | do not add | the app opens no file from Files or the share sheet (§6.18, I-new-23-3) |
 | `UIDesignRequiresCompatibility` | do not add | ignored with the iOS 27 SDK **[V doc]** |
 
 ### 4.8 The local package and the Linux build
@@ -2275,6 +2277,244 @@ and `init(request:scale:transaction:content:)` **[V27]**.
   inside one **[V27.1]**. The solo view sits in a `NavigationStack` inside the `TabView`, so
   whether that counts is **[unverified]**: test it in the iPhone Duo Simulator.
 
+### 6.18 Importing GPX and FIT files (P8.6)
+
+The web's Import sheet (12 §7.13, over 09's reader) takes several GPX and
+FIT files at once through `<input type="file" multiple
+accept=".gpx,.fit,application/gpx+xml,application/vnd.ant.fit">` (09's
+`Route.IMPORT_ACCEPT`), reads them in a Web Worker
+(`services/routeParse.worker.js`) and gets back previews only: never a
+point, a time or a name from the file. The native counterparts are below.
+Format detection, parsing and the previews are 09's (TrackerKit,
+Linux-safe, `Data` in); this section is the Apple half.
+
+**The picker** **[Vold]**, presented by 12's `ImportSheet`:
+
+```swift
+// Tracker/Screens/Tracker/Workout/ImportSheet.swift (12), the picker only
+.fileImporter(isPresented: $choosing,
+              allowedContentTypes: WorkoutFileTypes.allowed,
+              allowsMultipleSelection: true) { result in
+    model.picked(result)                  // hand the URLs over and return
+}
+```
+
+- `nonisolated func fileImporter(isPresented: Binding<Bool>,
+  allowedContentTypes: [UTType], allowsMultipleSelection: Bool,
+  onCompletion: @escaping (Result<[URL], any Error>) -> Void) -> some View`,
+  iOS 14; an `onCancellation: @escaping () -> Void` variant is iOS 17
+  **[V doc]**. "When the operation is finished, `isPresented` will be set to
+  `false` before `onCompletion` is called. If the user cancels the
+  operation, `isPresented` will be set to `false` and `onCompletion` will
+  not be called." Changing `allowedContentTypes` while it is presented
+  applies only the next time **[V doc]**.
+- `onCompletion` is not `@Sendable`, so in the MainActor-default app target
+  the closure is inferred `@MainActor` (§5.3 pitfall 2). That SwiftUI calls
+  it on the main thread is **[?]**; keep the closure to handing the URLs to
+  the model, which starts the read in a `Task`.
+- "This dialog provides security-scoped URLs. Call the
+  `startAccessingSecurityScopedResource` method to access or bookmark the
+  URLs, and the `stopAccessingSecurityScopedResource` method to release
+  the access." **[V doc]**. `func startAccessingSecurityScopedResource() ->
+  Bool` (iOS 8): each `true` must be balanced by a stop; an unreleased one
+  "leaks kernel resources", and enough of them stop the app adding
+  locations to its sandbox until it is relaunched **[V doc]**. swift-corelibs-foundation has no such member (`value
+  of type 'URL' has no member 'startAccessingSecurityScopedResource'`
+  **[L]**), so the read lives in the app target, not in TrackerKit.
+- No `CFBundleDocumentTypes`, no `LSSupportsOpeningDocumentsInPlace`: those
+  make the app an opener of GPX and FIT files from Files and the share
+  sheet, and the web has no such door (import starts on the tracker's page).
+  I-new-23-3.
+
+**The types.** UniformTypeIdentifiers has no GPX or FIT constant (the
+`UTType` page lists `geoJSON` and `xml`, nothing for either) **[V doc]**.
+
+- **GPX** is another organisation's format, so the app declares it as an
+  *imported* type: "Define an imported type if your app uses a type that
+  another app defines, or if it’s a proprietary file format the system
+  doesn’t declare. When importing a type from another app, don’t declare
+  your own identifier; instead, use the same type identifier as the
+  original." Conform to `public.data` so the Files app can represent it;
+  if an exported and an imported declaration of one identifier both exist,
+  the exported one wins **[V doc]** ("Defining file and data types for your
+  app"). The declaration below is the one a developer-forums post quotes
+  as given by Apple DTS in 2019 (`com.topografix.gpx`, reference URL
+  `https://www.topografix.com/gpx.asp`, `public.data`, extension `gpx`;
+  a MIME type "would not affect the comparison of the two types")
+  **[?: secondary]**.
+- **Declarations collide.** In that thread (iOS 17.5.1) GPX files were
+  greyed out in the picker on an iPhone but not on an iPad; the reply
+  guesses that another installed app declared GPX slightly differently,
+  and the poster's change to the DTS shape didn't help
+  **[?: secondary]**. So `allowed` also carries the type the system
+  resolves for each extension, whichever declaration won.
+- **FIT** has no identifier this research found published (a web search
+  on 2026-12-16 found none; Garmin's protocol pages render by script and
+  were not read), and Apple says not to invent one for another party's
+  format. So it gets no declaration: `UTType(filenameExtension:
+  "fit")`, which is failable and, when no declaration matches, "may
+  provide a dynamic type" **[V doc]**. That a dynamic type lets a `.fit`
+  file be picked is **[?]** (I-new-23-1).
+- **The type never decides the format.** 09's sniff reads the bytes
+  (`routeFiles.sniffFormat`: `.FIT` at offset 8, `<?xml` or `<gpx` after a
+  BOM or whitespace, else the extension; never the MIME type), so a
+  wrongly typed file still reads, or gets 09's `Couldn’t read {file}: it
+  isn’t a GPX or FIT file.` If the first Mac check finds files greyed out,
+  `allowed` becomes `[.data]` and the sniff refuses the rest (I-new-23-2).
+
+```swift
+// Tracker/Platform/WorkoutFileTypes.swift (app target; owner 23)
+import UniformTypeIdentifiers
+
+enum WorkoutFileTypes {
+    /// Declared in Info.plist's UTImportedTypeDeclarations (00 §1.3 edit 11).
+    static let gpx = UTType(importedAs: "com.topografix.gpx")      // init(importedAs:conformingTo:) iOS 14 [V doc]
+    /// The declared GPX type, then whatever the system resolves for each
+    /// extension: another app's declaration, or a dynamic type.
+    static let allowed: [UTType] = {
+        var types = [gpx]
+        for ext in ["gpx", "fit"] {
+            if let t = UTType(filenameExtension: ext), !types.contains(t) { types.append(t) }
+        }
+        return types
+    }()
+}
+```
+
+The Info.plist declaration is a file key (no `INFOPLIST_KEY_` setting
+writes it), so it goes in `targets.Tracker.info.properties` (00 §1.3 edit
+11; keys from the `UTImportedTypeDeclarations` page and its
+`UTTypeIdentifier`, `UTTypeConformsTo` (array of strings) and
+`UTTypeTagSpecification` (dictionary) subpages **[V doc]**):
+
+```yaml
+UTImportedTypeDeclarations:            # 23 §6.18: GPX as Apple DTS gave it, plus the MIME type
+  - UTTypeIdentifier: com.topografix.gpx
+    UTTypeReferenceURL: https://www.topografix.com/gpx.asp
+    UTTypeConformsTo: [public.data]
+    UTTypeTagSpecification:
+      public.filename-extension: [gpx]
+      public.mime-type: [application/gpx+xml]
+```
+
+XcodeGen 2.46.0 (built here from its tag) wrote it into
+`Config/Tracker-Info.plist` as an array holding one dictionary with
+exactly those keys, and the app target's `INFOPLIST_FILE` names that file
+**[X]**. No `INFOPLIST_KEY_` setting generates the key, so §8 item 4's
+merge question doesn't arise for it.
+
+**Reading off the main actor** **[L]**. One `@concurrent` function reads
+every picked file into memory under its security scope, then 09's parser
+(TrackerKit) turns the bytes into previews; nothing from a file outlives
+the sheet, and nothing is written to disk, the snapshot, the outbox or a
+URL (09's rule: the full track lives only in memory while it is read).
+
+```swift
+// Tracker/Platform/PickedFiles.swift (app target; owner 23): the Apple-only half of 09's reader
+import Foundation
+
+nonisolated struct PickedFile: Sendable {
+    let name: String
+    let bytes: Data?                      // nil: it couldn't be read (09's unreadable line)
+}
+
+nonisolated enum PickedFiles {
+    @concurrent static func read(_ urls: [URL]) async -> [PickedFile] {
+        var out: [PickedFile] = []
+        for url in urls {
+            if Task.isCancelled { break }     // the sheet closed
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            out.append(PickedFile(name: url.lastPathComponent, bytes: try? Data(contentsOf: url)))
+        }
+        return out
+    }
+}
+```
+
+Compiled and run here with the app target's flags (`-default-isolation
+MainActor`, `NonisolatedNonsendingByDefault`, `InferIsolatedConformances`;
+the scope calls commented out): an `@Observable` model's `picked(_:)`
+starting `Task { files = await PickedFiles.read(urls) }` read on a thread
+other than the main one and set its state back on the main actor **[L]**.
+
+- The bytes are read whole, without `.mappedIfSafe`: whether a mapped file
+  stays readable after its scope is released is **[?]**, and a plain read
+  avoids the question.
+- The web's `MAIN_THREAD_MAX_BYTES` (6 MB for GPX, 1 MB for FIT) applies
+  only where a browser has no Web Worker. Natively the read never runs on
+  the main actor, so there is no size cap and no "too big" line (12's
+  I-new-12-2 is 09's to settle). A very large file is held in memory while
+  it is parsed; how large a file an iPhone takes is **[?]**.
+- 12's `I-new-12-1` (where the declaration lives) is answered here: the
+  app target's Info.plist and `WorkoutFileTypes`, with `.data` as the
+  fallback.
+
+### 6.19 Drawing a route without a map (P8.6)
+
+D-28: a route is a line in the tracker's colour, a ring at the start and a
+dot at the end, with no basemap, no tiles and nothing fetched. So no
+MapKit (a `Map` loads tiles), only SwiftUI's own drawing. 10 owns
+`RouteLine` (`Tracker/DesignSystem/Charts/`) and 12 `RouteFigureView`;
+these are the API facts they stand on.
+
+- **`Shape`** **[V doc]**: `nonisolated protocol Shape : Sendable,
+  Animatable, View`, requirement `nonisolated func path(in rect: CGRect)
+  -> Path` (iOS 13). A route shape holds the points 09's
+  `Route.projectRoute` placed in its box and maps them into `rect` with one
+  aspect-fit scale, centred (the web's `preserveAspectRatio="xMidYMid
+  meet"`; trailing for `align: .end`, the web's `xMaxYMid`).
+  `Path.addLines(_ lines: [CGPoint])` and `Path(ellipseIn:)` are iOS 13
+  **[V doc]**.
+- **The stroke stays the same width at every size.** The path is built in
+  the view's own points, then `.stroke(_:style:)` with `StrokeStyle(lineWidth:
+  …, lineCap: .round, lineJoin: .round)` draws it at that width, which is
+  what the web's `vector-effect: non-scaling-stroke` gives. Scaling a path
+  built in box units with `.scaleEffect` would scale its stroke too **[?]**.
+- **`Canvas`** (iOS 15) is the other way: "A canvas doesn’t offer
+  interactivity or accessibility for individual elements" **[V doc]**. A
+  route is one image to VoiceOver either way, and at most 500 points (09's
+  cap) is light work, so a `Shape` is enough: it strokes and fills like
+  any shape, and its `path(in:)` is nonisolated. A Sendable-protocol stub
+  with a nonisolated `path(in:)` requirement, conformed to by a plain
+  struct in a `-default-isolation MainActor` module, was called from
+  `Task.detached` and returned the right path, with and without
+  `nonisolated` on the struct **[L]** (a stub, not SwiftUI).
+- **One image to VoiceOver** **[V doc]**: `.accessibilityElement(children:
+  .ignore)` (iOS 13), `.accessibilityAddTraits(.isImage)` (iOS 14;
+  `AccessibilityTraits.isImage` iOS 13) and `.accessibilityLabel(_:)`,
+  the web's `role="img"` with its `aria-label` (`Route of the run on
+  Saturday, 10.2 km`, 12 §7.12).
+
+```swift
+// The shape of 10's RouteLine path (Tracker/DesignSystem/Charts/RouteLine.swift; 10 owns the file)
+import SwiftUI
+
+nonisolated struct RoutePath: Shape {
+    let points: [CGPoint]                 // 09's Route.projectRoute, in a box of `box` (y down)
+    let box: CGSize
+    var alignEnd = false
+
+    func path(in rect: CGRect) -> Path {
+        guard points.count > 1, box.width > 0, box.height > 0 else { return Path() }
+        let s = min(rect.width / box.width, rect.height / box.height)      // aspect fit ("meet")
+        let dx = alignEnd ? rect.maxX - box.width * s : rect.midX - box.width * s / 2
+        let dy = rect.midY - box.height * s / 2
+        var p = Path()
+        p.addLines(points.map { CGPoint(x: dx + $0.x * s, y: dy + $0.y * s) })
+        return p
+    }
+}
+
+// RoutePath(points: pts, box: box)
+//     .stroke(color, style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
+//     .overlay { /* start ring, end dot: Path(ellipseIn:) at the same mapping */ }
+//     .frame(height: 88)                                           // 10's sizes: 48, 88, 180
+//     .accessibilityElement(children: .ignore)
+//     .accessibilityAddTraits(.isImage)
+//     .accessibilityLabel(label)
+```
+
 ---
 
 ## 7. Catalogue: SwiftUI changes in the iOS 27 SDK a new app should know
@@ -2344,6 +2584,18 @@ for new adoption" rather than deprecated (use the Swift `MetricManager`, iOS 27)
 9. All SwiftUI snippets are signature-checked against DocC, but not compiled. The first
    Mac build is the real check. Snippets that use `.capsule` / `.ratio(_:)` / chart
    modifiers are standard, but were not re-fetched one by one.
+10. Whether `UTType(filenameExtension: "fit")`'s dynamic type lets a `.fit` file be
+    picked in `.fileImporter` on an iPhone with no FIT-declaring app installed, and with
+    one (Garmin Connect, say) installed (§6.18, I-new-23-1).
+11. Whether `.gpx` files are greyed out on an iPhone that has another app declaring
+    `com.topografix.gpx` differently, as a 2024 forum thread reports, and whether the
+    extension-resolved type in `WorkoutFileTypes.allowed` avoids it; else `[.data]`
+    (I-new-23-2).
+12. On which thread SwiftUI calls `.fileImporter`'s `onCompletion` (§6.18; §5.3
+    pitfall 2), and whether a `Data(contentsOf:options: .mappedIfSafe)` read stays valid
+    after `stopAccessingSecurityScopedResource()` (§6.18 avoids mapping).
+13. The largest GPX and FIT files an iPhone reads in memory without trouble (§6.18: no
+    cap, as the web's worker has none).
 
 ---
 
@@ -2360,6 +2612,7 @@ Primary (Apple, fetched as DocC JSON or HTML on 2026-10-20):
 - WWDC26 "What's new in SwiftUI" (269): https://developer.apple.com/videos/play/wwdc2026/269/ ; SwiftUI guide: https://developer.apple.com/wwdc26/guides/swiftui/
 - WWDC26 "What's new in Swift" (262): https://developer.apple.com/videos/play/wwdc2026/262 ; "Modernize your UIKit app" (278): https://developer.apple.com/videos/play/wwdc2026/278/ ; "Dive into lazy stacks and scrolling" (321): https://developer.apple.com/videos/play/wwdc2026/321/ ; iOS guide: https://developer.apple.com/wwdc26/guides/ios/
 - Symbol pages (all under https://developer.apple.com/documentation/): `swiftui/state()`, `swiftui/contentbuilder`, `swiftui/view/glasseffect(_:in:)`, `swiftui/glasseffectcontainer`, `swiftui/glass`, `swiftui/glasseffecttransition`, `swiftui/primitivebuttonstyle/glass(_:)`, `swiftui/view/tabbarminimizebehavior(_:)`, `swiftui/tabrole/prominent`, `swiftui/toolbars`, `swiftui/view/toolbarminimizationbehavior(_:for:)`, `swiftui/toolbarcontent/visibilitypriority(_:)`, `swiftui/toolbaroverflowmenu`, `swiftui/toolbaritemplacement/topbarpinnedtrailing`, `swiftui/view/toolbarverticalbehavior(_:)`, `swiftui/dynamicviewcontent/reorderable()`, `swiftui/view/reordercontainer(for:isenabled:move:)`, `swiftui/reorderdifference`, `swiftui/reordering-items-in-lists-stacks-grids-and-custom-layouts`, `swiftui/view/swipeactionscontainer()`, `swiftui/view/alert(error:actions:)`, `swiftui/view/confirmationdialog(_:item:titlevisibility:actions:)`, `swiftui/navigationtransition/crossfade`, `swiftui/view/asyncimageurlsession(_:)`, `swiftui/arrangementview`, `swiftui/preview(_:traits:arguments:body:)`, `swiftui/tab`, `swiftui/presentationdetent`, `photosui/photospicker`, `authenticationservices/webauthenticationsession`, `authenticationservices/aswebauthenticationsession/callback`, `bundleresources/information-property-list/uidesignrequirescompatibility`, `bundleresources/information-property-list/uiappfonts`, `packagedescription/swiftsetting/defaultisolation(_:_:)`
+- Added 2026-12-16 for §6.18 and §6.19 (DocC JSON under https://developer.apple.com/tutorials/data/documentation/): `swiftui/view/fileimporter(ispresented:allowedcontenttypes:allowsmultipleselection:oncompletion:)`, `…:oncompletion:oncancellation:)`, `foundation/url/startaccessingsecurityscopedresource()`, `uniformtypeidentifiers/uttype-swift.struct`, `…/init(importedas:conformingto:)`, `…/init(exportedas:conformingto:)`, `…/init(filenameextension:conformingto:)`, `…/xml`, `uniformtypeidentifiers/defining-file-and-data-types-for-your-app`, `bundleresources/information-property-list/utimportedtypedeclarations` (and its `uttypeidentifier`, `uttypeconformsto`, `uttypetagspecification` subpages), `…/cfbundledocumenttypes`, `…/lssupportsopeningdocumentsinplace`, `swiftui/shape`, `swiftui/shape/path(in:)`, `swiftui/path`, `swiftui/path/addlines(_:)`, `swiftui/path/init(ellipsein:)`, `swiftui/strokestyle`, `swiftui/canvas`, `swiftui/view/accessibilityelement(children:)`, `swiftui/view/accessibilityaddtraits(_:)`, `swiftui/accessibilitytraits/isimage`
 - apple/xcode-project-format (0.1.0): https://github.com/apple/xcode-project-format , docs: https://swiftpackageindex.com/apple/xcode-project-format/0.1.0/documentation/xcodeprojectformat
 
 Swift project:
@@ -2377,6 +2630,7 @@ Secondary (used only where marked):
 - Michael Tsai, "Xcode's new .xcproj files are JSON": https://mjtsai.com/blog/2026/09/17/xcodes-new-xcproj-files-are-json ; "Swift 6.4": https://mjtsai.com/blog/2026/06/24/swift-6-4/
 - Donny Wals, "Setting default actor isolation in Xcode 26": https://www.donnywals.com/setting-default-actor-isolation-in-xcode-26/
 - Apple Developer Forums on UIDesignRequiresCompatibility removal: https://developer.apple.com/forums/thread/832543
+- Apple Developer Forums, "Import GPX File Works on iPad but not on iPhone" (Aug 2024; the DTS-supplied GPX declaration is quoted by a forum user, not Apple staff): https://developer.apple.com/forums/thread/761431
 - GitHub runner images (xcode-27 image notes): https://newreleases.io/project/github/actions/runner-images/release/xcode-27-arm64%2F20260805.0079
 
 ---
@@ -2533,3 +2787,102 @@ and 1 MB (§6.10). The web's launch update gate and "Updating the app"
 counterpart here (the App Store updates the app; the native tab bar is
 system chrome). Nothing in this file quotes app copy, `notEncrypted` or
 the app's name.
+
+## Update log (2026-12-16: web 71efad6 → ddecb23)
+
+### For 00 and the README
+
+**`project.yml`, 00 §1.3 edit 11 (new).** App Info.plist file key
+(`targets.Tracker.info.properties`), add:
+
+```yaml
+UTImportedTypeDeclarations:            # 23 §6.18: GPX as Apple DTS gave it, plus the MIME type
+  - UTTypeIdentifier: com.topografix.gpx
+    UTTypeReferenceURL: https://www.topografix.com/gpx.asp
+    UTTypeConformsTo: [public.data]
+    UTTypeTagSpecification:
+      public.filename-extension: [gpx]
+      public.mime-type: [application/gpx+xml]
+```
+
+XcodeGen 2.46.0 writes it into `Config/Tracker-Info.plist` as given
+**[X]**. Add to edit 9 (not added, deliberately): a FIT declaration (no
+published identifier; I-new-23-1), `CFBundleDocumentTypes` and
+`LSSupportsOpeningDocumentsInPlace` (the app opens no file from Files or
+the share sheet; I-new-23-3).
+
+**New Swift files for 00 §4** (app target, synchronized folder):
+
+| Path | Contents | Owner | Check |
+|---|---|---|---|
+| `Tracker/Platform/WorkoutFileTypes.swift` | `WorkoutFileTypes` (`gpx`, `allowed`) | 23 | first Mac build: §8 items 10 and 11 |
+| `Tracker/Platform/PickedFiles.swift` | `PickedFile`, `PickedFiles.read(_:)` (`@concurrent`; the security-scoped read, Apple-only) | 23 (12's import sheet and 09's model call it) | the §6.18 pattern **[L]**; on device, a picked iCloud Drive file reads |
+
+10's `RouteLine` (`Tracker/DesignSystem/Charts/RouteLine.swift`) draws
+through a `Shape` as §6.19 sketches; the file and its name stay 10's.
+
+**Renames for 00 §5:** none.
+
+**Proposed rulings:**
+
+- **C-new-23-1.** The picked file's type never decides its format: the
+  picker's allowed types only filter what can be chosen, and 09's byte
+  sniff (`routeFiles.sniffFormat`) reads every file. A file's bytes are
+  read off the main actor (`@concurrent`), each URL under a balanced
+  security scope, held only in memory while 09 parses them, and never
+  written anywhere (09's rule on the full track).
+- **C-new-23-2.** No MapKit for a route: a route is drawn with SwiftUI's
+  `Shape` and `Path` from 09's projection, with no basemap and nothing
+  fetched (D-28); it is one image element to VoiceOver.
+
+**Owner questions:**
+
+- **I-new-23-1. FIT's type.** (a) No declaration; `UTType(filenameExtension:
+  "fit")` (a dynamic type when nothing declares FIT). (b) An imported
+  declaration under an identifier some other app may use (none was found
+  published). Default (a): Apple says to use the original identifier, and
+  there is none to use.
+- **I-new-23-2. If files are greyed out in the picker.** (a) Keep the
+  declared and extension-resolved types. (b) Accept any file (`.data`)
+  and let 09's sniff refuse the rest with its `isn’t a GPX or FIT file`
+  line. Default (a), switching to (b) if the first Mac check (§8 items 10
+  and 11) fails. This answers 12's I-new-12-1 from this side.
+- **I-new-23-3. Opening a GPX or FIT file from Files or the share sheet.**
+  (a) No: import starts on a workout's page, as on the web. (b) Register
+  the types (`CFBundleDocumentTypes`) and route an opened file to a
+  workout picker, then the import sheet. Default (a).
+
+**Build plan (README):** the P8.6 import item (12's import sheet, 09's
+reader) needs 00 §1.3 edit 11 and the two `Platform/` files above; the
+first Mac build checks §8 items 10 to 13.
+
+Read against the web at `ddecb23` (PRs #163, #166 to #169) where this file
+leans on it: `src/services/routeFiles.js` (`sniffFormat`,
+`MAIN_THREAD_MAX_BYTES`, `readWorkoutFiles`), `routeParse.worker.js`,
+`src/utils/route.js` (`IMPORT_ACCEPT`, `projectRoute`),
+`src/ui/charts/RouteLine.jsx`, `src/screens/shared/RouteFigure.jsx`,
+`src/screens/tracker/workout/ImportSheet.jsx`, and D-28 in
+`docs/design/decisions.md`. Apple's APIs for the new sections were
+fetched as DocC JSON on 2026-12-16 (§9's added line); the GPX declaration
+is from a forum post (secondary, marked). XcodeGen 2.46.0 was built here
+from its tag to render edit 11 **[X]**; the read pattern and the `Shape`
+isolation stub were compiled with Swift 6.4.1 **[L]** (scratch
+`/tmp/claude-0/s/917178381920/scratchpad/spec21-23-write/swift/picked/`,
+`swift/shape/`, `swift/scoped/`, `xg/`).
+
+| Section | Change | Source |
+|---|---|---|
+| §4.7 | `UTImportedTypeDeclarations` (file key); document types not added | §6.18 |
+| §6.18 (new) | `.fileImporter`, security-scoped URLs (not in corelibs Foundation), the GPX imported type, no FIT declaration, the allowed types, reading off the main actor, no size cap | DocC; forum 761431; `routeFiles.js`, `route.js#IMPORT_ACCEPT` |
+| §6.19 (new) | a route with `Shape` and `Path`, a constant stroke, `Canvas` compared, one image to VoiceOver, no MapKit | DocC; `RouteLine.jsx`, `route.js#projectRoute`; D-28 |
+| §8 | items 10 to 13 | — |
+| §9 | the symbol pages and the forum thread | — |
+
+**Checked and unchanged.** No Apple API this file already cites was
+re-researched, and no tag changed. Phase 8's other web changes (units,
+metrics, private columns, areas, workouts) are data and screens, none of
+which needs a project, toolchain or Info.plist change: no new target,
+entitlement, capability or background mode. `src/ui/tokens.css` did not
+change. #166 (granular OAuth scopes) is the BFF's, #168's
+legal pages are web pages (24 carries the native links), and #167 (motion)
+is 10's. Nothing here quotes app copy, `notEncrypted` or the app's name.

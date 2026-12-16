@@ -4,8 +4,8 @@ Scope: everything under `src/state/`:
 
 | JS file | Lines | What it is |
 |---|---|---|
-| `src/state/trackerStore.js` | 4261 | The optimistic, offline-first store: all records of the signed-in account, every mutation, load/flush lifecycle, connected-tracker sync, auto-share, the running clock, singletons, check-ins and occurrences |
-| `src/state/outbox.js` | 107 | Durable write queue (IndexedDB `tracker-outbox-v2`), keyed `did::collection::rkey` (+ space) |
+| `src/state/trackerStore.js` | 6129 | The optimistic, offline-first store: all records of the signed-in account, every mutation, load/flush lifecycle, connected-tracker sync, auto-share, the running clock, singletons, check-ins and occurrences, and the private parts of form rows and areas (P8.3, P8.4: §1.20, §2.26) |
+| `src/state/outbox.js` | 111 | Durable write queue (IndexedDB `tracker-outbox-v2`), keyed `did::collection::rkey` (+ space); stores whole ops, so the store's `since` and `versions` stamps ride in it |
 | `src/state/syncStore.js` | 55 | `{ online, pending, syncing, waited }` for the sync words; owns the online flag, signed in or out |
 | `src/state/spaceStore.js` | 390 | atproto Spaces capability + membership (one-directional, trackerStore imports it) |
 | `src/state/checkinDevice.js` | 338 | Device-local check-in settings (times, window, remind), Later, Let go, keyboard-shortcut flag |
@@ -47,10 +47,15 @@ restated here where the store's behaviour depends on their exact output.
    `did::space::collection::rkey` for a permissioned-space record): a newer op on
    the same record replaces the older one (last write wins). Each op has a
    unique `id` so the drain only deletes the exact op it wrote (`deleteOpIf`).
-4. **Drain rules**: ops are written oldest `ts` first, one at a time. A
+4. **Drain rules**: ops are written oldest `ts` first, one at a time, except
+   that a private part never goes ahead of the public write it follows
+   (`drainOrder`, §2.4). A
    *retryable* error (offline, no status, 5xx, 408, 429, the two session-401
-   codes, `VALIDATION_TRANSIENT_ERROR`) stops the drain with that op and the rest
-   still queued. Any other error is *permanent*: the op is dropped. The puts a
+   codes, `VALIDATION_TRANSIENT_ERROR`, a `SCOPE_MISSING` with `base: true`)
+   stops the drain with that op and the rest
+   still queued, except a space write answered 501 (`MethodNotImplemented`),
+   which is dropped like a 4xx. Any other error is *permanent*: the op is
+   dropped. The puts a
    pass drops are said in ONE toast ("A change couldn’t be saved and was
    reverted." or "{n} changes couldn’t be saved and were reverted.", its count
    running on while that toast is up), a dropped put of a tracker record is
@@ -91,6 +96,24 @@ restated here where the store's behaviour depends on their exact output.
     BEFORE any optimistic change (`noAccount`, §1.19), so a visitor never sees
     a follow, like, reply or log that never happened. Nothing is queued,
     toasted or persisted.
+11. **Private parts** (P8.3 D-26, P8.4 D-27; §1.20, §2.26): a form row with
+    a private value is two records, the public `…entry` and its
+    `…entryPart` in the account's personal space with the same rkey; an
+    area holding personal-space trackers is the public `…folder` and its
+    `…folderPart` there. The part names its public record, never the
+    reverse. Both records of one write are queued in ONE outbox
+    transaction (`enqueueBatch`), the part's op stamped a millisecond
+    later; the drain never sends a part before the public write it follows,
+    and a public write refused for good *decides* its live part op from the
+    `versions` it carries (each tagged with the `since` of the public op it
+    was queued with) so a private value is never lost. One outbox lock per
+    tab makes an enqueue's read-stamp-write, a pass's snapshot and a
+    refusal's decision each whole. `entryParts` and `folderParts` are kept
+    in the snapshot on the owner's device; `partsAt` and `folderPartsAt`
+    (read whole this session) never are, so nothing moves a private value
+    until a whole read. The split rules are 08's (`fieldPrivacy.splitRow`,
+    `fieldPrivacy.resplitRow`, `fieldPrivacy.joinEntryParts`,
+    `areas.splitMembers`); the store only routes.
 
 ---
 
@@ -133,8 +156,25 @@ restated here where the store's behaviour depends on their exact output.
 | `_refused` | `Map<opKey, trackerUri>` | Tracker puts the server refused for good this session (§1.18) |
 | `_deletedTrackers` | `Set<trackerUri>` | Trackers deleted this session; a late refusal of one stands for nothing (§1.18) |
 | `_claimed` | `Set<trackerUri>` | Refusals a screen has claimed; the drain leaves them out of the dropped-write toast (§1.18) |
-| `TRACKER_RECORD_COLLECTIONS` | `Set` of the six tracker NSIDs | Which dropped puts count as a refused tracker |
+| `TRACKER_RECORD_COLLECTIONS` | `Set` of the six tracker NSIDs | Which dropped puts count as a refused tracker; also which collections a row part's `tracker` may name for `partFollows` (§2.4) |
 | `noAccount` | `() => !did` | The no-account guard (§1.19) |
+| `_partsSwept` | `Set<opKey>` | Row parts of gone trackers this session already queued for deletion (`deleteParts`, once a session each) |
+| `_folderPartsSwept` | `Set<opKey>` | The same for area parts of gone folders (`deleteFolderParts`) |
+| `_areasDeletedHere` | `Set<rkey>` | Areas deleted this session: the load's area-part sweep never deletes their part (an Undo may still come) |
+| `_partsDecidedAway` | `Set<"partCollection::rkey">` | Parts whose live op a refusal dropped or rewrote: until a load reads the parts again, an edit that leaves that part as it is still queues it (§2.26) |
+| `_partsDropped` | `Set<rkey>` | Rows whose part op a refusal dropped, no part op queued since: a load that couldn't read the parts leaves the held part out (§2.5) |
+| `_sent` | `Map<opKey, opId>` | Entry and folder ops (public) the last drain pass took for each key, marked in its snapshot; unmarked for the ops after a retry stop |
+| `_tried` | `Map<opKey, opId>` | Entry and folder ops whose request has left (kept until sign-out) |
+| `_queuedHere` | `Set<opId>` | Entry and folder ops this page queued (a relaunch or a sign-out empties it) |
+| `_ambiguous` | `Set<opId>` | Entry and folder ops whose request left and got a retryable failure (no answer that can be trusted) |
+| `_landed` | `Set<tagKey>` | `"<entry or folder opKey>#<since>"` of public writes this tab saw land |
+| `_refusedSince` | `Set<tagKey>` | The same for writes this tab saw refused for good (and that cannot have landed) |
+| `_lastSince` | `0` | The last `since` this page stamped (strictly increasing; never reset, not even by `resetTrackers`) |
+| `_outboxLock` | `Promise.resolve()` | The one outbox lock per tab (`underOutboxLock`, §2.26) |
+| `_deletedRows` | `Map<"trackerUri::rkey", row>`, at most `DELETED_ROWS_MAX = 50` (oldest out first) | Form rows deleted this session as the store held them (joined), so an Undo puts back exactly what was stored, its part too |
+| `_partsState` | frozen `{ read: false, reachable: true }` | `getPartsState()`'s cached object (same object until a field changes) |
+| `_areaPartsState` | frozen `{ partSpace: null, read: false, reachable: true, privateRead: false }` | `getAreaPartsState()`'s cached object (areas: part 2 of this update, 08 `areas`) |
+| `_unsavedToast` | `{ id: null, words: '' }` | The unsaved-private toast on screen, said once while it shows (`sayUnsavedPrivate`) |
 
 Constants (verbatim):
 
@@ -154,13 +194,23 @@ const PARENT_URI_FIELDS = ['tracker', 'challenge', 'subject']
 const cacheKey = (d) => `tracker-cache-v2-${d}`
 // flush debounce: setTimeout(..., 200)
 const droppedWords = (count) => (count === 1 ? 'A change couldn’t be saved and was reverted.' : `${count} changes couldn’t be saved and were reverted.`)
+const PRIVATE_LEAK_WORDS = 'A change that would have made private space data public wasn’t saved.'
+const PARENT_OF_PART = { [C_.entryPart]: C_.entry, [C_.folderPart]: C_.folder }
+const PARENT_COLLECTIONS = new Set([C_.entry, C_.folder])
+const SENT_MARKED = PARENT_COLLECTIONS
+const AT_URI_RE = /^at:\/\/([^/]+)\/([^/]+)\/([^/]+)$/
+const DELETED_ROWS_MAX = 50
 ```
 
-`LEAK_REFUSED` (verbatim, curly apostrophes):
+`PRIVATE_LEAK_WORDS` is the drain's leak toast (§2.4) and, since P8.3,
+also said at once by every enqueue backstop that refuses a private value
+or a part outside the personal space (§2.26).
+
+`LEAK_REFUSED` (verbatim, curly apostrophes; `folder` changed at P8.4):
 
 ```js
 const LEAK_REFUSED = {
-  folder: 'A tracker in a private space can only be in a folder in the same space.',
+  folder: 'A tracker in a group’s space can’t be in an area.',
   widget: 'Trackers in a private space can’t be added to a dashboard yet.',
   milestone: 'A project can only link to a private tracker kept in the same space.',
   challenge: 'Only a tracker kept in the same place as the challenge can join it.',
@@ -194,6 +244,8 @@ const LIST_SLICE = {
   [C_.dashboard]: 'dashboards',
   [C_.dashboardWidget]: 'widgets',
   [C_.checkin]: 'checkinRecords',
+  [C_.entryPart]: 'entryParts',      // P8.3: a queued part put or delete survives a load, so the join after the overlay sees it
+  [C_.folderPart]: 'folderParts',    // P8.4: every part write stamps updatedAt, so another device's newer copy wins once this one's op landed
 }
 const SINGLETON_SLICE = {
   [C_.preferences]: 'preferences',
@@ -209,13 +261,15 @@ const SINGLETON_LOADERS = { preferences, progress, referral, profile, checkins }
 `number, time, list, dataset, game, project, entry, folder, challenge,
 challengeParticipant, comment, follow, like, block, dashboard,
 dashboardWidget = to.atpota.tracker.dashboard.widget, preferences, progress,
-referral, profile, timer, checkins (setup singleton), checkin (one occurrence)`.
+referral, profile, timer, checkins (setup singleton), checkin (one occurrence),
+entryPart, folderPart` (the last two only ever in the personal space).
 The two check-in NSIDs differ by one letter: always go through the constants.
 
 ### 1.2 The state shape (`INITIAL_STATE`, verbatim)
 
 ```js
-{ status: 'idle', trackers: [], entriesByTracker: {}, folders: [], challenges: [],
+{ status: 'idle', trackers: [], entriesByTracker: {}, entryParts: [], partsAt: null,
+  folderParts: [], folderPartsAt: null, folders: [], challenges: [],
   participations: [], follows: [], likes: [], blocks: [], dashboards: [], widgets: [],
   preferences: null, progress: null, referral: null, profile: null,
   runningTimer: null, timerConflicts: [], pendingReferrer: null,
@@ -223,11 +277,17 @@ The two check-in NSIDs differ by one letter: always go through the constants.
   retrying: false, refused: [] }
 ```
 
+(The JS writes it on one line; the key order above is the source's.)
+
 | Key | Type | Notes |
 |---|---|---|
 | `status` | `'idle'\|'loading'\|'ready'\|'error'` | `ready` from a snapshot paint OR a landed load. `error` only from a failed load with nothing painted (no snapshot); it stays `error` through every retry until one lands |
 | `trackers` | `TrackerRow[]` | `{ substrate, uri, cid, rkey, space?, value }`, sorted newest first (`byNewest`) |
 | `entriesByTracker` | `{ [trackerUri]: EntryRow[] }` | Each list sorted `byEntryTime`. After a load a tracker with no entries has NO key (the overlay also deletes a key its deletes empty, and `deleteTracker` deletes the key), but the optimistic deletes (`clearDay`, `deleteTimeEntry`, `deleteListEntry`, `deleteRow`, `deleteGameSession`, a connected sync that removes every auto day) leave an empty array `[]` under the key until the next load. Readers must treat a missing key and `[]` alike. Optimistic rows are `{ rkey, value }` (no `uri`, no `cid`); loaded rows `{ uri, cid, rkey, value }` |
+| `entryParts` | `PartRow[]` | P8.3. The private parts of this account's form rows, read from its personal space: `{ uri, cid, rkey, space, value }`, `value` a `to.atpota.tracker.entryPart` (§2.9). Joined into `entriesByTracker` by rkey on every load (08 `fieldPrivacy.joinEntryParts`); a joined row carries `part` (below). Includes orphans (a part whose entry is gone: kept, never joined, never deleted). Persisted in the snapshot on this device; dropped by a load where spaces are known not to work here (§2.10). Order: a part written here goes first (`withPartRow`), a load's are in bundle order |
+| `partsAt` | `ms \| null` | When this session last read the personal space's row parts whole. Never from the snapshot (`initTrackers` sets `null`), and cleared by a refused public entry write (§2.4), so a cold start or a refusal never takes the held parts for the whole list |
+| `folderParts` | `PartRow[]` | P8.4. The private parts of this account's areas (`value` a `to.atpota.tracker.folderPart`: `{ $type, folder, members, createdAt, updatedAt? }`, the area's whole order). Never joined into `folders` (leveling, the gate and the export read those); 08 `areas.areaMembers` joins on demand (`areaMembersOf`). Persisted on this device; held (not dropped) where spaces are known not to work |
+| `folderPartsAt` | `ms \| null` | When this session last read the area parts whole (or learned there can be none: spaces work and no personal space). Never from the snapshot; cleared by a refused public folder write |
 | `folders`, `challenges`, `participations` | `Row[]` | `{ uri, cid, rkey, space?, value }`, newest first |
 | `follows`, `likes`, `blocks`, `dashboards`, `widgets` | `Row[]` | `{ uri, cid, rkey, value }`, newest first (public repo only) |
 | `preferences`, `progress`, `referral`, `profile`, `checkins` | `Row \| null` | rkey `'self'`; `null` = absent OR not read (see `known`) |
@@ -258,12 +318,25 @@ is busy while its own press runs OR `retrying` is true. A tracker's page and
 its settings read `refused` to say "This tracker wasn’t saved" instead of
 "gone" (12; `screens/tracker/Tracker.jsx`, `TrackerSettings.jsx`).
 
+A **joined row** (P8.3) is an `entriesByTracker` row of a form whose part
+the store holds: `value` is the whole row (public and private fields
+merged, 08 `fieldPrivacy.joinPart`) and `part` is `{ uri, cid, rkey, space,
+value, entryFields }` (the part row plus the public entry's own `fields`,
+so `fieldPrivacy.publicValueOf(row)` and `fieldPrivacy.unjoinRow(row)` give
+the two stored records back). A row with no part has no `part` key. Every
+writer that re-puts a row starts from `publicValueOf`, never the joined
+`value`, and the enqueue backstop refuses a public entry that gains a
+private value (§2.26). `PartRow` is `{ uri, cid, rkey, space, value }` with
+`uri` the space-record form `partRecordUri(space, did, rkey)`
+(`at://did/space/to.atpota.tracker.personal/self/did/to.atpota.tracker.entryPart/<rkey>`)
+or, for an area, `folderPartUri(space, folderUri)`.
+
 ### 1.3 Lifecycle and sync
 
 | JS | Signature | Behaviour |
 |---|---|---|
-| `initTrackers` | `(agent, did, handle)` | No-op without agent/did. If `loadedFor` is another DID → `resetTrackers()`. Sets agent/did/handle (handle only if truthy). If `loadedFor === did` → return. `loadedFor = did`; `initCheckinDevice(did)`. Snapshot: if `cached && cached.trackers` (an empty array is truthy) → `known` = cached `known` filtered to the five singleton slice names; set `status: 'ready'`, every cached slice (missing arrays → `[]`, missing singletons/clock → `null`), `timerConflicts = findSessionConflicts(cached.entriesByTracker or {})`, `loadedAt: null, settledAt: null, error: null`. No snapshot → `set({ ...INITIAL_STATE, status: 'loading' })`. Attach connectivity listeners once. `outbox.countOps(did).then(n => setSync({ pending: n, online: isOnline() }))`. `resync()` (not awaited) |
-| `resetTrackers` | `({ forgetSnapshot = false } = {})` | If `forgetSnapshot && did`: remove the snapshot, `forgetCheckinDeviceAccount(did)`. `sessionGen++`; clear agent/did/handle/loadedFor/stopping; clear flush timer + `_flushP`; clear `_counterState`, `_syncing`, `journal`, `activeLoads`; `_lastSpaceKey=null`; `_lastResyncAt=0`; `known=new Set()`; `_occSeen.clear()`; `_confirming.clear()`; `_spaceTrackerReads=new Map()`; `_spaceFailStreak=new Map()`; `_refused.clear()`; `_claimed.clear()`; `_deletedTrackers.clear()`; `_dropped = { id: 0, count: 0, uris: [] }`; `retries = 0`; `initCheckinDevice(null)`; `set({...INITIAL_STATE})` (so `retrying: false`, `refused: []`); `setSync({pending:0, syncing:false})`. The outbox is KEPT (keyed by DID; drains next sign-in) |
+| `initTrackers` | `(agent, did, handle)` | No-op without agent/did. If `loadedFor` is another DID → `resetTrackers()`. Sets agent/did/handle (handle only if truthy). If `loadedFor === did` → return. `loadedFor = did`; `initCheckinDevice(did)`. Snapshot: if `cached && cached.trackers` (an empty array is truthy) → `known` = cached `known` filtered to the five singleton slice names; set `status: 'ready'`, every cached slice (missing arrays → `[]`, missing singletons/clock → `null`), `timerConflicts = findSessionConflicts(cached.entriesByTracker or {})`, `loadedAt: null, settledAt: null, error: null`; `entryParts` and `folderParts` from the snapshot when arrays (else `[]`), `partsAt: null` and `folderPartsAt: null` always (the joined rows paint as saved; the parts wait for this session's own read). No snapshot → `set({ ...INITIAL_STATE, status: 'loading' })`. Attach connectivity listeners once. `outbox.countOps(did).then(n => setSync({ pending: n, online: isOnline() }))`. `resync()` (not awaited) |
+| `resetTrackers` | `({ forgetSnapshot = false } = {})` | If `forgetSnapshot && did`: remove the snapshot, `forgetCheckinDeviceAccount(did)`. `sessionGen++`; clear agent/did/handle/loadedFor/stopping; clear flush timer + `_flushP`; clear `_counterState`, `_syncing`, `journal`, `activeLoads`; `_lastSpaceKey=null`; `_lastResyncAt=0`; `known=new Set()`; `_occSeen.clear()`; `_confirming.clear()`; `_spaceTrackerReads=new Map()`; `_spaceFailStreak=new Map()`; `_refused.clear()`; `_claimed.clear()`; `_deletedTrackers.clear()`; then the parts' bookkeeping `_deletedRows`, `_partsSwept`, `_folderPartsSwept`, `_areasDeletedHere`, `_partsDecidedAway`, `_partsDropped`, `_sent`, `_tried`, `_queuedHere`, `_ambiguous`, `_landed`, `_refusedSince` (all cleared; `_lastSince`, `_outboxLock` and `_unsavedToast` are NOT reset); `_dropped = { id: 0, count: 0, uris: [] }`; `retries = 0`; `initCheckinDevice(null)`; `set({...INITIAL_STATE})` (so `retrying: false`, `refused: []`); `setSync({pending:0, syncing:false})`. The outbox is KEPT (keyed by DID; drains next sign-in) |
 | `attachConnectivityListeners` | private | `online` → `if (agent && did) resync()`. Nothing else: the online flag itself is `syncStore.js`'s, whose own `online`/`offline` listeners attach at module load (signed in or out) and run first, so the flag is already true when the resync starts (§1.17) |
 | `resync` | `async ()` (private; exported as `refresh`) | `_lastResyncAt = Date.now(); await flush(); await load()` |
 | `startForegroundResync` | `({ minIntervalMs = 30000 } = {}) → stop()` | On `visibilitychange` to visible (or `pageshow` with `persisted`): if agent && did && online && `Date.now() - _lastResyncAt >= minIntervalMs` → `resync()` |
@@ -274,11 +347,13 @@ its settings read `refused` to say "This tracker wasn’t saved" instead of
 | `_drainOutbox` | private async | §2.4 |
 | `bumpPending` | private | `setSync({pending: await countOps(did)})`, on error `setSync({pending: getSync().pending})` |
 | `newOpId` | private | `${Date.now().toString(36)}-${(++_opSeq).toString(36)}-${Math.random().toString(36).slice(2, 8)}` |
-| `enqueue` | `async (op)` | No `op.did` → return (signed out). Assign id. `journalWrite(op)` BEFORE the first await. `await outbox.addOp(op)`; on failure `journalForget(op)`, toast `'Couldn’t queue an offline change.'` (`'error'`), return. `await bumpPending(); scheduleFlush()` |
-| `enqueuePut` | `(collection, rkey, record, space = null)` | `dest = space \|\| inferSpace(collection, record)`; op `{ key: opKey(did, collection, rkey, dest), did, type:'put', collection, rkey, record, space: dest, ts: Date.now() }` |
+| `enqueue` | `async (op)` | No `op.did` → return (signed out). Assign id. `journalWrite(op)` BEFORE the first await. `await addStamped([op])` (§2.26: under the outbox lock when the op is a part op or a public entry/folder op, which it stamps); on failure `journalForget(op)`, toast `'Couldn’t queue an offline change.'` (`'error'`), return. `await bumpPending(); scheduleFlush()` |
+| `enqueuePut` | `(collection, rkey, record, space = null, { prior, priorRoute, after = false } = {})` | `dest = space \|\| inferSpace(collection, record)`; `refusePrivateLeak(collection, record, space, dest, prior, rkey, priorRoute)` → refused: its toast, resolved, NOTHING queued (§2.26); else op `{ key: opKey(did, collection, rkey, dest), did, type:'put', collection, rkey, record, space: dest, ts: Date.now() + (after ? 1 : 0) }` |
+| `enqueueBatch` | `async (items)` | P8.3. One write's ops in ONE outbox transaction (a row and its part, an area and its part, an import's rows, a tracker's entry and part deletes). §2.26 has the exact steps |
+| `addStamped` | private `(list) → Promise` | No op in `list` is stamped (`isPartOp`, or an entry/folder op with no space) → plain `addOp`/`addOps`. Else under the outbox lock: read what is queued (one `getOp(key)` for a single op, else `getOps(did)` by key), `stampOps(list, queued)`, then `addOp`/`addOps`. A read that fails queues nothing |
 | `enqueueDelete` | `(collection, rkey, space = null)` | op `{ key: opKey(did, collection, rkey, space), did, type:'delete', collection, rkey, space, ts }` (no inference) |
-| `enqueueDeletes` | `async (collection, rkeys, space = null)` | Empty or no did → return. Builds all ops (ids now), journals all, ONE `outbox.addOps(ops)`; failure → forget all + same toast. Then `bumpPending`, `scheduleFlush` |
-| `persist` | private | No did → nothing. `localStorage[tracker-cache-v2-<did>] = JSON.stringify({trackers, entriesByTracker, folders, challenges, participations, follows, likes, blocks, dashboards, widgets, preferences, progress, referral, profile, runningTimer, checkins, checkinRecords, known: [...known]})`; errors swallowed |
+| `enqueueDeletes` | `async (collection, rkeys, space = null)` | Empty or no did → return. Builds all ops (ids now), journals all, ONE `addStamped(ops)` (one transaction); failure → forget all + same toast. Then `bumpPending`, `scheduleFlush` |
+| `persist` | private | No did → nothing. `localStorage[tracker-cache-v2-<did>] = JSON.stringify({trackers, entriesByTracker, entryParts, folderParts, folders, challenges, participations, follows, likes, blocks, dashboards, widgets, preferences, progress, referral, profile, runningTimer, checkins, checkinRecords, known: [...known]})`; errors swallowed (a quota overflow keeps the LAST snapshot that fit: never strip parts or routes to make it fit, an edit from a cold paint re-puts the row it holds). `partsAt`/`folderPartsAt` are never written |
 | `readCache` | private | parse or null |
 
 ### 1.4 Load internals
@@ -298,8 +373,13 @@ its settings read `refused` to say "This tracker wasn’t saved" instead of
 | `resolveClock(timerRec, timerLocal, epochAtStart)` | `→ { running, handoff?, dropSingleton? }` | §2.8 |
 | `settleClock({handoff, dropSingleton})` | | `dropSingleton` → `enqueueDelete(timer,'self')`; `handoff` → `commitClockAt(handoff.running, handoff.endedAt)` (both fire-and-forget) |
 | `commitClockAt(running, endedAt)` | async | tracker = current(running.trackerUri); none or archived → return; `Date.parse(endedAt) - Date.parse(startedAt) >= 1000` else return; `addTimeEntry(tracker, {startedAt, endedAt, category, note})` |
-| `mergeSpaceData(base, read)` | async `→ {trackers, entriesByTracker, folders, challenges, participations, partial}` | §2.10 |
-| `withHeldSpaceRecords(base)` | | base + every space record already in state (trackers re-sorted byNewest; entries for space-URI trackers copied over) |
+| `mergeSpaceData(base, read)` | async `→ {trackers, entriesByTracker, folders, challenges, participations, entryParts, folderParts, partial, partsRead?, folderPartsRead?}` | §2.10 |
+| `withHeldSpaceRecords(base)` | | base + every space record already in state (trackers re-sorted byNewest; entries for space-URI trackers copied over; `entryParts` and `folderParts` the held ones in a space) |
+| `heldInSpaces(list)` | | `list.filter(r => spaceOf(r))` |
+| `partsOfGoneTrackers(parts, trackers)` | `→ PartRow[]` | Well-formed parts of this account (08 `fieldPrivacy.isPartRow`) in its personal space whose `value.tracker` is `at://did/to.atpota.tracker.dataset/<rkey>` and not among `trackers`' URIs. A part whose tracker stands but whose entry is gone is NOT one (kept) |
+| `deleteParts(parts)` | async | Row parts of gone trackers: grouped by space, each `opKey(did, entryPart, rkey, space)` once a session (`_partsSwept`), one `enqueueDeletes(entryPart, rkeys, space)` per space |
+| `deleteFolderParts(parts)` | async | Area parts of gone folders: each once a session (`_folderPartsSwept`), `enqueueDelete(folderPart, rkey, space)` one by one |
+| `partRkey(p)` | | `p?.rkey \|\| rkeyOfUri(p?.uri)` |
 | `subscribeSpaces(...)` handler | module top level | §2.10 |
 
 ### 1.5 Spaces and the leak rule
@@ -313,7 +393,9 @@ its settings read `refused` to say "This tracker wasn’t saved" instead of
 
 `spaceAcceptsCollection(type, collection)` (constants/spaces.js):
 personal (`to.atpota.tracker.personal`) accepts `number, time, list, dataset,
-game, project, entry, folder`; group (`to.atpota.tracker.group`) accepts
+game, project, entry, folder, entryPart, folderPart` (the last two since P8.3
+and P8.4, personal only; `inferSpace` never routes them: their writers pass
+`privatePartSpace()` explicitly); group (`to.atpota.tracker.group`) accepts
 `challenge, challengeParticipant, number, time, list, dataset, game, project,
 entry, folder, comment`. Space URIs: `at://{authority}/space/{type}/{skey}` and
 records `…/{skey}/{authorDid}/{collection}/{rkey}`; `isSpaceUri(u)` is
@@ -376,9 +458,9 @@ columns below list what follows it.
 | `addListEntry` | `async (tracker, { text, title, choice, date, images }) → {ok, rkey}` | trimmed text and choice both empty → `{ok:false}`; archived | append + sort | put TID | `maybeAutoShare(tracker, { isNew: true, note: body })` |
 | `editListEntry` | `async (tracker, entry, { text, title, choice, images }) → {ok}` | no rkey; resulting body and pick both empty → `{ok:false}` | replace by rkey | put same rkey | |
 | `deleteListEntry` | `async (tracker, entry)` | no rkey → return | filter | delete rkey | |
-| `addRow` | `async (tracker, { fields, date, note, images }) → {ok, rkey}` | archived; no field with `key != null` → `{ok:false}` | append + sort | put TID | `maybeAutoShare(tracker, { isNew: true, note: body })` |
-| `editRow` | `async (tracker, entry, { fields, note }) → {ok}` | no rkey | replace | put same rkey | |
-| `deleteRow` | `async (tracker, entry)` | no rkey | filter | delete | |
+| `addRow` | `async (tracker, { fields, date, note, images }) → {ok, rkey}` | archived; no field with `key != null` → `{ok:false}`; 08 `fieldPrivacy.splitRow(cur, rows)` → `{ entryFields, partFields }`; private values with no part space (or `partFor` null) → `sayUnsavedPrivate(unsavedPrivateWords(cur, keys))` and, with no public field left, `{ok:false}`; `refusesPublicRow(record, undefined)` → `{ok:false}` | append the row (joined with its part row when there is one) + sort; `entryParts = withPartRow(...)` | ONE `enqueueBatch`: put `entry/<TID>` (`fields: entryFields`), then (with a part) put `entryPart/<same TID>` in `privatePartSpace()`, `after: true`, `base: null` | `maybeAutoShare(tracker, { isNew: true, note: body })`. Returns `{ ok, rkey }`, never the part |
+| `editRow` | `async (tracker, entry, { fields, note }) → {ok}` | no rkey. A row with a part (`splitBaseRow(stored, entry).part`) or a form with a private column → `editSplitRow` (§2.26). Else as before, plus: a record carrying `route` asks `refusesPublicRow(record, undefined, priorRoute)` first | replace | put same rkey (`priorRoute` passed) | |
+| `deleteRow` | `async (tracker, entry)` | no rkey | filter; `part = knownPart(...)` (from the stored row, else the passed one); a held row with a part, a private column, private routes or a public route is remembered (`rememberDeletedRow`, joined with its part); with a part, `entryParts = withoutPartRow(...)` | ONE `enqueueBatch`: delete `entry` (space of tracker), then, ONLY when the store holds the part in the personal space, delete `entryPart` (`after: true`, `base: part.value ?? null`). Never a blind part delete | |
 | `startGameSession` | `async (tracker, { opponent, date }) → {ok, rkey}` | archived | upsert by rkey (`putGameSession`) | put TID | |
 | `addGameRound` | `async (tracker, session, round) → {ok}` | session not in state → `{ok:false}` | rounds + total | put same rkey | |
 | `editGameRound` | `async (tracker, session, index, round) → {ok}` | idem | | | |
@@ -388,8 +470,8 @@ columns below list what follows it.
 | `setGameOpponent` | `async (tracker, session, opponent) → {ok}` | idem | opponent only | | |
 | `deleteGameSession` / `cancelGameSession` | `async (tracker, session)` | no rkey → return | filter | delete | |
 | `logGameSession` | `async (tracker, { rounds, opponent, result, date }) → {ok, rkey}` | archived | upsert | put TID | `maybeAutoShare(tracker, { isNew: true })` |
-| `restoreEntry` | `async (tracker, entry)` | no rkey/value, or rkey already present → return | append, sort by `createdAt \|\| rkey` (NOT byEntryTime); recompute conflicts only when `entry.value.trackerKind === 'time'` | put `entry.rkey` with `entry.value` | |
-| `setEntryVisibility` | `async (tracker, entry, visibility) → {ok}` | no rkey/value → `{ok:false}`; already that visibility → `{ok:true}` no write | `vis = visibility === 'public' ? 'public' : 'unlisted'` | put same rkey | |
+| `restoreEntry` | `async (tracker, entry)` | no rkey/value, or rkey already present → return. `entry.part`, a remembered row with a part, or a dataset entry of a form with a private column → `restoreSplitRow` (§2.26). Else a record with `route` asks `refusesPublicRow(entry.value, undefined, priorRoute)` → return | append, sort by `createdAt \|\| rkey` (NOT byEntryTime); recompute conflicts only when `entry.value.trackerKind === 'time'` | put `entry.rkey` with `entry.value` (`priorRoute`) | |
+| `setEntryVisibility` | `async (tracker, entry, visibility) → {ok}` | no rkey/value → `{ok:false}`; already that visibility → `{ok:true}` no write. A row with a part or a form with a private column: compares and puts the STORED public record (`publicValueOf(splitBaseRow(...))`) with the new visibility, after `refusesPublicRow(record, prior, priorRoute)` → `{ok:false}`; the part is untouched and the store keeps the joined row with the new visibility | `vis = visibility === 'public' ? 'public' : 'unlisted'` | put same rkey (`prior`, `priorRoute`); never a part op | |
 
 ### 1.9 Running clock
 
@@ -582,10 +664,17 @@ columns below list what follows it.
 | `trackerByUri(uri)` | current tracker or undefined |
 | `trackersReady()` | `status === 'ready'` |
 | `canReference`, `spaceOf`, `isLocalClock`, `PROMPT_MAX` | see above |
+| `privatePartSpace()`, `getPartsState()`, `usePartsState()`, `goalHeld(tracker, entries?)` | §1.20 (P8.3) |
+| `getAreaPartsState()`, `useAreaPartsState()`, `folderPartOf(folder)`, `areaGateFor(folder)`, `areaMembersOf(folder, { challenges })`, `areasContaining(uri)` | areas (P8.4): part 2 of this update |
 
 ### 1.17 The other stores
 
 **`outbox.js`** (IndexedDB `tracker-outbox-v2`, store `ops`, keyPath `key`, version 1):
+
+Unchanged in behaviour since `71efad6`: only its header comment grew (the
+store stamps `since` and `versions` on its ops before `addOp`/`addOps`, and
+one write's ops go in one `addOps` transaction). It stores whole op objects,
+so every field the store adds rides in it opaquely.
 
 | Export | Signature | Behaviour |
 |---|---|---|
@@ -820,6 +909,91 @@ calls 62 of them against the bundled store with no account and asserts each
 return value, that the state object is unchanged, that the outbox is empty and
 that nothing was toasted (§5.25).
 
+### 1.20 Private parts: the store's plumbing (P8.3, P8.4)
+
+The rules of what is private live in 08 (`fieldPrivacy`, `areas`); this is
+every store function that routes, stamps, orders, decides or holds a part.
+Areas' own writers (`setAreaMembers`, `createArea`, `seedArea`, `updateFolder`,
+`deleteFolder`, `restoreArea`, `dropFromAreas`, the area gate and
+`areaMembersOf`) and the import (`importWorkouts`, `heldEntryRkeys`,
+`routeWriteState`) are covered by part 2 of this update; they call the
+functions below.
+
+**Where a part goes, and what the screens may assume**
+
+| JS | Signature | Behaviour |
+|---|---|---|
+| `privatePartSpace()` | exported `→ spaceUri \| null` | No account → null. `sp = getSpaceState()`; `!sp.supported` → null; `p = parseSpaceUri(sp.personal)`; null unless `p.type === to.atpota.tracker.personal`, `p.authority === did` and `!p.collection`; then `isPersonalSpaceUri(p.spaceUri, did) ? p.spaceUri : null`. The store never makes the space (settings' Save and New tracker call `ensurePersonalSpace`) |
+| `partsUnreachable(sp)` | private `→ bool` | `!sp` → false; `status === 'unsupported'` → `reason != null` (a probe with no answer is not a "no"); else `status === 'ready' && supported && !personal && !error` |
+| `getPartsState()` | exported `→ frozen { read, reachable }` | `read = partsAt != null`; `reachable = !!privatePartSpace() \|\| !partsUnreachable(getSpaceState())`; the same frozen object until a field changes (`_partsState`). The options of 08 `fieldPrivacy.privatePartsHold` and of 04 `project.goalPartsHold` |
+| `usePartsState()` | hook | `useSyncExternalStore` over the store AND the space store (`subscribePartsState`) |
+| `goalHeld(tracker, entries = entriesByTracker[uri])` | exported `→ null \| 'loading' \| 'unavailable'` | 04 `project.goalPartsHold(tracker, entries, getPartsState())` |
+| `projectMilestoneStatus` (changed) | | a linked step: `held = goalHeld(linked, entries)`; `goalStatus = deriveGoalStatus(linked, held ? null : entries)`; the row gains `held` when non-null (so it reads indeterminate, never done, while the parts wait) |
+
+**Part rows the store holds**
+
+| JS | Behaviour |
+|---|---|
+| `isPartOf(p, rkey, space)` | `partRkey(p) === rkey && (spaceOf(p) \|\| null) === (space \|\| null)` |
+| `withPartRow(list, row)` | `[row, ...list without isPartOf(row.rkey, row.space)]` (the new one first) |
+| `withoutPartRow(list, rkey, space)` | list without that part |
+| `partRowFor(space, rkey, value, cid = null)` | `{ uri: partRecordUri(space, did, rkey), cid, rkey, space, value }` |
+| `knownPart(trackerUri, row)` | `row.part`, else the `entryParts` row with `value.tracker === trackerUri` and that rkey, else null |
+| `storedPublicFields(stored, row = null)` | the backstop's `prior`: from `stored`, else from `row` when it carries `part`; `publicValueOf(from).fields` (`[]` when not an array); `undefined` when neither (a bare row the store doesn't hold proves nothing) |
+| `storedPublicRoute(stored, row = null)` | the twin for a workout's route: `publicValueOf(from)?.route ?? null`, `undefined` when neither (routes: part 2) |
+| `splitBaseRow(stored, entry)` | the row an edit starts from: `stored` when it carries `part`, else `entry` when it does, else `stored \|\| entry` |
+| `isRememberedVersion(remembered, entry)` | `entry.value` JSON-equal to `remembered.value` or to `publicValueOf(remembered)` |
+| `rememberDeletedRow(trackerUri, row)` | `_deletedRows` set (re-inserted at the end), oldest dropped past 50 |
+| `holdSentPart(live, record)` | a refusal rewrote a part op to `record`: entryPart → `row = partRowFor(live.space, live.rkey, record)`, every `entriesByTracker` row with that rkey rejoined (`joinPart(e, row, currentTracker(uri))`), `entryParts = withPartRow(...)`; folderPart → when a folder with that rkey is held, `folderParts = withPartRow(..., { uri: folderPartUri(space, folder.uri), cid: null, rkey, space, value: record })`; `persist()` |
+| `unholdDroppedPart(live)` | a refusal dropped a row's part op: entryPart only; `_partsDropped.add(rkey)`; when a held part matches, `entryParts = withoutPartRow(...)` and `persist()`. The painted row keeps its joined part until the reload (an edit before it sends both, `_partsDecidedAway`). An area's part stays held |
+
+**Stamps, versions and the decision** (§2.26 has the semantics)
+
+| JS | Behaviour |
+|---|---|
+| `isPartOp(op)` | `collection` is entryPart or folderPart |
+| `stamped(op)` | `isPartOp(op) \|\| (PARENT_COLLECTIONS.has(op.collection) && !op.space)` |
+| `partCollectionOf(op)` | `op.space` → null; entry → entryPart; folder → folderPart; else null |
+| `personalSpaceOf(d)` | `buildSpaceUri(d, 'to.atpota.tracker.personal', 'self')` |
+| `partOpsOf(op, ops)` | the ops of `ops` that are `op`'s part op: collection `partCollectionOf(op)`, same did and rkey, `isPersonalSpaceUri(o.space, o.did)` |
+| `sinceOf(op)` | `op.since ?? op.ts ?? 0` |
+| `tagKey(parentKey, tag)` | `` `${parentKey}#${tag}` `` |
+| `mayHaveLanded(op)` | `_ambiguous.has(op.id) \|\| !_queuedHere.has(op.id)` |
+| `ownSince(op)` | `_lastSince = max(op.ts \|\| 0, _lastSince + 1)`; returns it |
+| `sinceFor(op, prev)` | no `prev` or another did → `ownSince(op)`; `_sent.get(op.key) === prev.id \|\| _tried.get(op.key) === prev.id \|\| !_queuedHere.has(prev.id)` → `ownSince(op)`; else `sinceOf(prev)` |
+| `versionOf(tag, { type, record }, extra = {})` | `{ tag, type, ...(type === 'put' ? { record } : {}), ...extra }` |
+| `hostVersion(base)` | `base` → `versionOf(0, put base, { host: true })`; else `versionOf(0, delete, { host: true })` |
+| `versionsOf(op)` | `op.versions` when a non-empty array; else `[versionOf(op.since ?? op.ts ?? 0, op)]` (an op from before versions) |
+| `tagStatus(parentKey, tag)` | `!tag` → `'known'`; `_landed` has the tagKey → `'known'`; `_refusedSince` has it → `'refused'`; else `'unsure'` |
+| `pruneVersions(versions, parentKey)` | drop `'refused'`; keep from the LAST `'known'` one on; then of each non-zero tag keep only its newest (tag 0 entries all kept), order kept |
+| `mergePart(collection, older, newer)` | either missing → the other. folderPart: `{ ...older, ...newer, members: [...newer.members, ...older.members not in newer] }`. entryPart: `{ ...older, ...newer, fields: [...newer.fields, ...older.fields whose key newer doesn't name] }`, and `route` taken from `older` when `newer.route === undefined` and `older.route !== undefined` (an explicit `null` in newer stays null) |
+| `sameRecord(a, b)` | `JSON.stringify(a ?? null) === JSON.stringify(b ?? null)` (key order matters) |
+| `partDecision(versions, since, status, collection = entryPart)` | §2.26 (verbatim code) |
+| `refusedPartOp(live, op)` | §2.26 (verbatim code) |
+| `stampOps(list, queued)` | §2.26 (verbatim code) |
+| `decideRefused(op, gen)` | async, under the lock: §2.4 |
+| `underOutboxLock(fn)` | `run = _outboxLock.then(() => fn()); _outboxLock = run.then(noop, noop); return run` (a FIFO promise chain; a throwing `fn` rejects `run` only) |
+| `partFollows(op)`, `drainOrder(ops)` | §2.4 (verbatim code) |
+
+**The enqueue backstops** (each pushes `PRIVATE_LEAK_WORDS`, `'error'`, when it refuses)
+
+| JS | Refuses |
+|---|---|
+| `refusePrivateLeak(collection, record, space, dest, prior, rkey = null, priorRoute = null)` | entryPart: `!isPersonalSpaceUri(space, did)` (the EXPLICIT space, not the inferred one). folderPart: `!isFolderPartRecordFor(record, space, rkey)`. folder: `!dest && namesSpace(record)`. entry: `!dest && (carriesPrivateValue(record, prior) \|\| carriesRefusedRoute(record, priorRoute))`. Anything else: never |
+| `isFolderPartRecordFor(record, space, rkey)` | passes only when `did && rkey && isPersonalSpaceUri(space, did)`, `record.folder === at://did/to.atpota.tracker.folder/<rkey>`, `record.members` is an array, and every member is a string that is not a space URI or is in that same space |
+| `carriesPrivateValue(record, prior)` | `record.trackerKind === 'dataset'` with a `fields` array, its tracker in the store (`currentTracker(record.tracker)`), `privateFieldKeys(tracker)` non-empty, and some field with a private key that is not JSON-equal to a field of `prior` (`prior` not an array → `[]`). An unknown tracker never refuses |
+| `carriesRefusedRoute(record, priorRoute)` | `record.route === undefined` → false; else `refusesEntryRoute(currentTracker(record.tracker), record, { prior: priorRoute ?? null })` (08; routes: part 2) |
+| `refusesPublicRow(record, prior, priorRoute = null)` | `refusePrivateLeak(entry, record, null, inferSpace(entry, record), prior, null, priorRoute)`: asked by every form-row writer BEFORE it changes state, so a refused write leaves the row and the snapshot as they were |
+| `refusesPublicFolder(record, rkey)` | the folder twin, asked by the area writers before they change state (part 2) |
+
+**Saying what wasn't saved**
+
+| JS | Behaviour |
+|---|---|
+| `unsavedPrivateWords(tracker, keys, reason = 'unavailable')` | labels = each distinct key's column `label` (trimmed; the key when no column); `` `${joinNames(labels)} ${one ? 'wasn’t' : 'weren’t'} saved: ${one ? 'it’s' : 'they’re'} kept in your private space, which ${reason === 'loading' ? 'hasn’t loaded yet' : 'isn’t available here'}.` ``; `joinNames` is `a`, `a and b`, `a, b and c` |
+| `sayUnsavedPrivate(words)` | nothing when the same words are still showing (`_unsavedToast`); else `pushToast(words, 'error')` and remember its id |
+| `unsavedPrivateKeys(tracker, edited, record, part, row)` | the keys of the edited cells of a private column (or one `row`'s part holds) that neither `record.fields` nor `part.fields` holds with the same `cellOf` (`JSON.stringify([value ?? null, text ?? null, choice ?? null])`) |
+
 ---
 
 ## 2. Semantics and gotchas the port must preserve
@@ -922,10 +1096,27 @@ then sorted `byOccurrence` (an update keeps its position).
 
 ```js
 // put
-{ key, id, did, type: 'put', collection, rkey, record, space /* string|null */, ts /* Date.now() */, base? /* occurrence puts only */ }
+{ key, id, did, type: 'put', collection, rkey, record, space /* string|null */, ts /* Date.now() (+1 for an `after` op) */,
+  base? /* occurrence puts only: the merge base */,
+  since? /* public entry and folder ops (P8.3): a ms stamp, §2.26 */,
+  versions? /* entryPart and folderPart ops (P8.3, P8.4): [{ tag, type, record?, host? }], oldest first */ }
 // delete
-{ key, id, did, type: 'delete', collection, rkey, space, ts }
+{ key, id, did, type: 'delete', collection, rkey, space, ts, since?, versions? }
 ```
+
+- `since` is set by `stampOps` on every op of collection `entry` or
+  `folder` with no `space` (a space entry or folder is never stamped).
+  `versions` is set on every `entryPart`/`folderPart` op. Both are written
+  to the outbox with the op, so they outlive a reload; ops queued before
+  P8.3 have neither (`sinceOf` falls back to `ts`, `versionsOf` to one
+  version tagged `since ?? ts`).
+- A part ITEM handed to `enqueueBatch` may carry `base` (the part the host
+  has: a record, or `null` for none); it is copied onto the op and
+  `stampOps` turns it into the first version and DELETES it before the op
+  is stored. So a stored op's `base` is only ever an occurrence's merge base
+  (§2.19); the two never meet (an occurrence is never a part). Swift keeps
+  them apart: `OutboxOp.base` stays the occurrence's, and the part's start
+  is a separate transient argument (§3.5).
 
 - `key = opKey(did, collection, rkey, space)`: `did::collection::rkey`, or
   `did::space::collection::rkey` when `space` is set. Public and space copies of
@@ -949,7 +1140,12 @@ then sorted `byOccurrence` (an update keeps its position).
 ```
 if !isOnline(): setSync({online:false}); return
 gen = sessionGen
-ops = await outbox.getOps(did)                  // a snapshot; later ops wait
+// the snapshot, under the outbox lock (§2.26): drainOrder, and the public
+// entry/folder ops it takes marked in _sent
+ops = await underOutboxLock(async () => {
+  list = drainOrder(await outbox.getOps(did))
+  if gen == sessionGen: for op in list: if op.collection in {entry, folder}: _sent.set(op.key, op.id)
+  return list })                                 // a snapshot; later ops wait
 if gen changed: return
 setSync({ pending: ops.length, syncing: ops.length > 0, online: true })
 reload = false; leaked = false
@@ -957,14 +1153,23 @@ dropped = []                                    // per dropped put: a refused tr
 settle = () =>                                  // what this pass threw away, then the reload
   said = dropped.filter(uri => !uri || !_claimed.has(uri))     // less what a screen claimed meanwhile
   sayDropped(said.length, said.filter(Boolean))                // ONE toast (§1.18)
-  if leaked: pushToast('A change that would have made private space data public wasn’t saved.', 'error')
+  if leaked: pushToast(PRIVATE_LEAK_WORDS, 'error')
   if reload: load()                             // not resync
-for op in ops:
+skip = Set()                                    // part ops this pass won't send (decided, or held behind a newer write)
+for i in 0..<ops.length:
+  op = ops[i]                                   // may have been replaced in place by a decision (below)
   if gen changed: return
+  if skip.has(op): continue
   // leak backstop
   if op.type == 'put' && !op.space && namesSpace(op.record):
      await outbox.deleteOpIf(op.key, op) (errors ignored); journalFlushed(op, true)
      reload = leaked = true; continue
+  // a part outside the personal space: dropped, never sent (P8.3, P8.4)
+  if op.collection in {entryPart, folderPart} && !isPersonalSpaceUri(op.space, op.did):
+     await outbox.deleteOpIf(op.key, op) (errors ignored); journalFlushed(op, true)
+     reload = true; if op.type == 'put': leaked = true
+     continue
+  if op.collection in {entry, folder}: _tried.set(op.key, op.id)   // its request leaves: may land whatever the answer
   try:
     occurrence = isOccurrencePut(op)
     record = occurrence ? await mergedOccurrence(op) : op.record   // may throw (retryable)
@@ -973,6 +1178,7 @@ for op in ops:
     put           → agent.com.atproto.repo.putRecord({ repo: did, collection, rkey, record })
     delete + space→ agent.com.atproto.space.deleteRecord({ space, repo: did, collection, rkey })
     delete        → agent.com.atproto.repo.deleteRecord({ repo: did, collection, rkey })
+    if partCollectionOf(op): _landed.add(tagKey(op.key, sinceOf(op)))   // public entry/folder only
     await outbox.deleteOpIf(op.key, op)
     journalFlushed(op)
     if op.type == 'put': clearRefused(op)        // a refusal noted for this record no longer stands
@@ -980,8 +1186,30 @@ for op in ops:
     setSync({ pending: await outbox.countOps(did) })
   catch e:
     if gen changed: return
-    if retryable(e): setSync({ online: isOnline(), syncing: false }); settle(); return   // this op and the rest stay
-    await outbox.deleteOpIf(op.key, op)          // permanent: drop
+    stop(from) =                                 // the pass stops; ops from `from` on were not sent by it
+      for o in ops[from...]: if _sent.get(o.key) == o.id: _sent.delete(o.key)
+      setSync({ online: isOnline(), syncing: false }); settle()
+    if retryable(e) && !(op.space && notImplemented(e)):
+      if op.collection in {entry, folder}: _ambiguous.add(op.id)
+      stop(i + 1); return                        // this op (still taken) and the rest stay queued
+    // permanent (a 4xx, or a space write a host without spaces answers 501)
+    if partCollectionOf(op) && !mayHaveLanded(op): _refusedSince.add(tagKey(op.key, sinceOf(op)))
+    if partCollectionOf(op): set(op.collection == folder ? { folderPartsAt: null } : { partsAt: null })
+    decided = try await underOutboxLock(() => decideRefused(op, gen))
+              catch: if gen changed: return; stop(i); return      // the outbox can't be read or written
+    if !decided || gen changed: return
+    parts = partOpsOf(op, ops).filter(p => !skip.has(p))
+    if decided.superseded: parts.forEach(p => skip.add(p))      // left for the pass after the newer write
+    else if decided.live && decided.next !== undefined:
+      reload = true
+      _partsDecidedAway.add(`${decided.live.collection}::${decided.live.rkey}`)
+      if decided.next?.type == 'put': holdSentPart(decided.live, decided.next.record)
+      else if decided.next === null: unholdDroppedPart(decided.live)
+      if decided.next === null:
+        parts.forEach(p => skip.add(p)); journalFlushed(decided.live, true)
+      else:                                      // the decision goes in this pass, in the part op's place
+        journalWrite(decided.next)
+        for j in i+1..<ops.length: if ops[j].key == decided.next.key && !skip.has(ops[j]): ops[j] = decided.next
     journalFlushed(op, true)
     if op.type == 'put': reload = true; dropped.push(noteRefused(op))
 left = await outbox.countOps(did)
@@ -991,6 +1219,73 @@ settle()
 if left > 0: scheduleFlush()
 ```
 
+`decideRefused(op, gen)` (runs under the outbox lock; `op` is the refused
+public entry or folder op, or any other refused op, for which it only deletes):
+
+```
+coll = partCollectionOf(op)
+live = coll ? await outbox.getOp(opKey(op.did, coll, op.rkey, personalSpaceOf(op.did))) : null
+if gen != sessionGen: return null
+decided = { live: null, next: undefined }
+if live && isPersonalSpaceUri(live.space, live.did):
+  cur = await outbox.getOp(op.key)
+  if gen != sessionGen: return null
+  if cur && cur.id != op.id: return { superseded: true }     // a newer write of the record is queued: op itself stays (the newer one replaced it)
+  next = refusedPartOp(live, op)                              // §2.26
+  if next === null: await outbox.deleteOpIf(live.key, live)
+  else if next: await outbox.addOp(next)                      // a NEW id, so a pass holding `live` won't delete it
+  decided = { live, next }
+await outbox.deleteOpIf(op.key, op)                           // only now is the refused op deleted
+return decided
+```
+
+Nothing returns between the decision and the refused op's delete, so a run
+stopped part-way (a sign-out, a closed tab) leaves `op` queued: it is sent
+again, refused again and decided again, which changes nothing already
+decided (check-spaces' "a sign-out inside the refusal" and "a sign-out
+while the parts are dropped": the parts go first, the refused op after them,
+§5.31).
+
+`partFollows` and `drainOrder` (verbatim):
+
+```js
+const AT_URI_RE = /^at:\/\/([^/]+)\/([^/]+)\/([^/]+)$/
+function partFollows(op) {
+  if (op.collection === C_.folderPart) return [outbox.opKey(op.did, C_.folder, op.rkey)]
+  if (op.collection !== C_.entryPart) return []
+  const keys = [outbox.opKey(op.did, C_.entry, op.rkey)]
+  const t = op.type === 'put' && typeof op.record?.tracker === 'string' ? AT_URI_RE.exec(op.record.tracker) : null
+  if (t && t[1] === op.did && TRACKER_RECORD_COLLECTIONS.has(t[2])) keys.push(outbox.opKey(op.did, t[2], t[3]))
+  return keys
+}
+function drainOrder(ops) {
+  const at = new Map(ops.map((op, i) => [op.key, i]))
+  const waiting = new Map() // index of the last op a part follows -> the parts held for it
+  const out = []
+  ops.forEach((op, i) => {
+    const last = Math.max(-1, ...partFollows(op).map((k) => at.get(k) ?? -1))
+    if (last > i) {
+      if (!waiting.has(last)) waiting.set(last, [])
+      waiting.get(last).push(op)
+      return
+    }
+    out.push(op)
+    if (waiting.has(i)) out.push(...waiting.get(i))
+  })
+  return out
+}
+```
+
+A row's part (put or delete) follows every queued op on its public entry
+(same did and rkey, no space) and, for a put, on the tracker record its
+`tracker` names (same repo, one of the six tracker collections); an area's
+part follows its folder. Everything else keeps its `ts` place (a stable
+reorder: a part waiting on a later op goes right after it, several parts
+waiting on one op in their own order). `at` maps a key to its index in the
+`ts`-sorted list, and keys are unique there. The drain stops at a retried
+failure, so a part is never sent while the write it follows is unsent
+(§5.27 has the vectors).
+
 Since `80b1978` the drop toast is said once per pass (it used to be one toast
 per dropped put), a pass that a retryable error stops still says what it
 dropped, says the leak toast and reloads (it used to return with neither),
@@ -998,22 +1293,41 @@ and the leak toast now comes after `setSync` on a full pass. A pass whose
 session changed (`gen`) still returns without settling. `sayDropped` folds a
 second pass's drops into the toast still up from the first (§1.18).
 
+Since `71efad6` (P8.3, P8.4): the snapshot is taken under the outbox lock
+in `drainOrder`'s order with `_sent` marked; a part outside the personal
+space is dropped unsent; `_tried`, `_ambiguous`, `_landed` and
+`_refusedSince` are kept for public entry and folder ops; a retry stop
+unmarks `_sent` for the ops after the failed one; a permanent refusal of a
+public entry or folder op clears `partsAt`/`folderPartsAt` and decides its
+part op before the op is deleted; a space write answered 501 is dropped;
+`SCOPE_MISSING` with `base` is retried.
+
 `retryable(e)` (verbatim logic):
 
 ```js
+const notImplemented = (e) => e?.status === 501 || e?.error === 'MethodNotImplemented' || e?.code === 'MethodNotImplemented'
 function retryable(e) {
   if (!isOnline()) return true
   if (!e) return true
   if (e.code === 'FRONTEND_SESSION_INVALID' || e.code === 'OAUTH_SESSION_MISSING' || e.code === 'VALIDATION_TRANSIENT_ERROR') return true
+  // The session's grant doesn't cover one of the app's own collections (it was
+  // granted before a scope change): signing in again fixes it, so keep the op.
+  if (e.code === 'SCOPE_MISSING' && e.base) return true
   if (e.status == null) return true // fetch threw (offline / network)
   if (e.status >= 500 || e.status === 429 || e.status === 408) return true
   return false
 }
 ```
 
+`retryable` still says 501 is retryable (it is a 5xx); only the drain's
+`op.space && notImplemented(e)` turns a 501 on a SPACE write into a drop. A
+public write answered 501 is retried. A `SCOPE_MISSING` without `base` (a
+collection that isn't the app's) and `SCOPE_PENDING` are permanent.
+
 So every 4xx other than 408/429 (400, 401 without a session code, 403, 404,
 409, 413, …) is permanent and dropped. A dropped DELETE is silent and does not
-reload. There is no retry timer or backoff: a stopped drain resumes on the next
+reload, unless its refusal decided a live part op (then it reloads, still with
+no toast). There is no retry timer or backoff: a stopped drain resumes on the next
 `online` event, foreground resync, enqueue (debounced flush) or pull to refresh.
 The BFF client raises its own `needsSignIn` flag on the session 401s (outside the
 store). Errors carry `status` and `code` (`oauth-client-backend.js#_failure`:
@@ -1061,7 +1375,9 @@ try:
     keep(loadCheckinRecords.then(l => { occurrencesRead = true; l }), state.checkinRecords || []))
   if gen changed: return
   spaceReads = Map()
-  { partial: spacePartial, ...merged } = await mergeSpaceData({ trackers, entriesByTracker, folders, challenges, participations }, spaceReads)
+  // the parts live only in the personal space: they start empty here and the merge brings them (or holds the store's)
+  { partial: spacePartial, partsRead, folderPartsRead, ...merged } =
+      await mergeSpaceData({ trackers, entriesByTracker, folders, challenges, participations, entryParts: [], folderParts: [] }, spaceReads)
   if spacePartial: partial = true
   queuedOps = await outbox.getOps(did) (errors → [])
   if gen changed || seq < appliedLoadSeq: return         // a newer load already landed
@@ -1070,14 +1386,32 @@ try:
   if occurrencesRead: noteOccurrencesSeen(checkinRecords, local)
   held(slice, v) = confirmed.has(slice) ? v : (state[slice] || null)   // read when the load LANDS
   singletons = { preferences: held(...), progress, referral, profile, checkins }
+  // a row part a refusal dropped stays out of a load that couldn't read the parts (R6)
+  if !partsRead && _partsDropped.size: merged.entryParts = merged.entryParts.filter(p => !_partsDropped.has(partRkey(p)))
   slices = overlayLocalWrites({ ...merged, follows, likes, blocks, dashboards, widgets, ...singletons, checkinRecords }, local)
+  // parts of gone trackers: only after a load that read everything whole (the parts AND every tracker)
+  goneParts = partsRead && !partial ? partsOfGoneTrackers(slices.entryParts, [...slices.trackers, ...merged.trackers]) : []
+  if goneParts.length: slices.entryParts = slices.entryParts without goneParts
+  // the join, AFTER the overlay (the overlay rebuilds a queued row from its public record alone)
+  slices.entriesByTracker = joinEntryParts(slices.entriesByTracker, slices.entryParts, { did, trackers: slices.trackers })   // 08 fieldPrivacy
+  // area parts of gone folders, the same way, never one this session deleted (its Undo may come)
+  goneFolderParts = folderPartsRead && !partial
+      ? partsOfGoneFolders(slices.folderParts, [...slices.folders, ...merged.folders], { did }).filter(p => !_areasDeletedHere.has(partRkey(p)))   // 08 areas
+      : []
+  if goneFolderParts.length: slices.folderParts = slices.folderParts without goneFolderParts
   clock = resolveClock(timerRec, local.get(opKey(did, timer, 'self')), epoch0)
   timerConflicts = findSessionConflicts(slices.entriesByTracker)
   known ∪= confirmed
   _spaceTrackerReads = spaceReads
+  if partsRead: remove every "entryPart::…" key from _partsDecidedAway; _partsDropped.clear()
+  if folderPartsRead: remove every "folderPart::…" key from _partsDecidedAway
   set({ status: 'ready', ...slices, runningTimer: clock.running, timerConflicts,
+        partsAt: partsRead ? Date.now() : state.partsAt,
+        folderPartsAt: folderPartsRead ? Date.now() : state.folderPartsAt,
         loadedAt: partial ? state.loadedAt : Date.now(), settledAt: Date.now(), error: null })
   persist()
+  if goneParts.length: deleteParts(goneParts)                 (fire-and-forget)
+  if goneFolderParts.length: deleteFolderParts(goneFolderParts) (fire-and-forget)
   settleClock(clock)
   resolvePendingReferrer()   (fire-and-forget)
   syncAllConnections(slices.trackers)   (fire-and-forget)
@@ -1143,6 +1477,26 @@ Gotchas:
   without one; each list sorted `byEntryTime`.
 - `subscribeSpaces` can trigger a second `load()` while one is in flight; the
   sequence numbers make the newest win.
+- **Parts (P8.3, P8.4).** The sweeps of gone trackers' and gone folders'
+  parts pass BOTH the overlaid list and the host's (`merged.trackers`,
+  `merged.folders`) as present, so a tracker or folder whose delete is only
+  queued still counts as present: its parts are not swept by the load (the
+  delete's own writer deletes them). Only a load with `partsRead` (the
+  personal space's part read came back whole) and no partial read sweeps;
+  each part is queued for deletion once a session. A part whose tracker
+  stands but whose entry is gone is never swept, never joined and never
+  deleted (another device's entry or Undo may still be on its way).
+- `partsAt`/`folderPartsAt` move only with a whole part read; a load that
+  couldn't read the parts keeps the old stamp (which a refusal may have
+  cleared to `null`).
+- `_partsDropped` filters the merged parts BEFORE the overlay, so a part op
+  queued for that rkey since (which deletes it from `_partsDropped` anyway)
+  is still laid over. R6 (§5.32): a load whose reads came back before a
+  refusal's decision, holding the refused write's part, lands with no part
+  joined for that row.
+- The join runs after the overlay: an entry put still queued is rebuilt
+  from its public record alone and joined again with the part the overlay
+  left (a queued part put, or the host's).
 
 ### 2.6 The journal and the overlay
 
@@ -1198,6 +1552,16 @@ A queued op always wins (the drain will write it anyway). An op that already
 reached the PDS after the load began yields only to a strictly newer
 `updatedAt` on the PDS copy (another device edited later). Records without
 `updatedAt` (entries, follows, likes, referral) never yield.
+
+Since P8.3 and P8.4 `LIST_SLICE` also maps `entryPart` → `entryParts` and
+`folderPart` → `folderParts`, so a part put or delete still queued (or
+flushed after the load began) is laid over the merged parts like any list
+record: a put replaces the part of that rkey and space in place or
+prepends `{ uri: at://did/space/…/self/did/<collection>/<rkey>, cid, rkey,
+space, value }`; a delete removes it. A part edited again carries
+`updatedAt` (08 `fieldPrivacy.partFor` stamps it whenever it has a prior;
+every area part write stamps it), so a flushed one yields to a newer copy
+from another device. The overlay does not join; `load()` joins after it.
 
 `journalFlushed` keeps the entry (stamped `done = ++writeClock`) only while a
 load is active; `endLoad` prunes entries every remaining load has seen
@@ -1398,7 +1762,33 @@ Rules:
 - **All edits by rkey** (`editTimeEntry`, `editListEntry`, `editRow`,
   `setEntryVisibility`) start from the PASSED `entry.value` (`{ ...entry.value }`),
   not the current state copy, and replace the state row as `{ ...e, value }`
-  (keeping its uri/cid).
+  (keeping its uri/cid). Exception since P8.3: a form row with a part, or of
+  a form with a private column, starts from the STORED public record
+  (`publicValueOf(splitBaseRow(stored, entry))`: the store's row when it
+  carries its part, else the passed one when it does, else the store's),
+  never the joined value, so a screen's stale copy never decides what a
+  private column holds.
+- **A row's private part** (P8.3; `to.atpota.tracker.entryPart`, in the
+  personal space, rkey = the entry's), as 08 `fieldPrivacy.partFor` builds
+  it:
+
+  ```js
+  { $type: 'to.atpota.tracker.entryPart',
+    entry: 'at://<did>/to.atpota.tracker.entry/<rkey>',   // the public entry (never a space URI)
+    tracker: '<the public tracker uri>',
+    fields: [ { key, value? | text? | choice? } ],         // only the private columns' values
+    route?: { polyline },                                  // a workout's private route (P8.6, part 2)
+    createdAt,                                             // the prior part's when there is one
+    updatedAt? }                                           // stamped only when re-written over a prior
+  ```
+
+  The public entry is the row as always, its `fields` only the public and
+  off-your-profile values (08 `fieldPrivacy.splitRow` by each column's
+  CURRENT visibility; rows already written keep where their values are
+  until edited, `fieldPrivacy.resplitRow`). `partFor` returns null (no part)
+  when there are no private values and no route, or when the entry or
+  tracker URI is missing or a space URI. A tracker in a space never splits:
+  its one entry is already in its space with every value.
 
 ### 2.10 Spaces in the store
 
@@ -1416,21 +1806,31 @@ Rules:
   widgets.
 - **Visibility in a space** is always `'unlisted'`: `createTracker` (after the
   default), `createChallenge`, `joinChallengeByClone`, `postComment`.
-- **`mergeSpaceData(base, read)`**:
+- **`mergeSpaceData(base, read)`** (`base` now carries `entryParts: []` and
+  `folderParts: []`; P8.3, P8.4):
 
 ```
 st = getSpaceState()
 unknown = st.status in ('idle','checking') || (!st.supported && st.reason == null)
-if unknown: return withHeldSpaceRecords(base)           // keep what we have; partial NOT set
-if !st.supported: return base                           // definitely no spaces: drop space records
-uris = allSpaceUris(); if none: return base
+if unknown: return withHeldSpaceRecords(base)           // keep what we have (parts too); partial NOT set
+heldFolderParts() = [...base.folderParts, ...heldInSpaces(state.folderParts)]
+if !st.supported: return { ...base, folderParts: heldFolderParts() }   // definitely no spaces: drop space records
+                                                        // AND the row parts (base's []), but HOLD the area parts
+uris = allSpaceUris()
+noPersonal = !uris.some(u => isPersonalSpaceUri(u, did))
+if !uris.length: return st.error ? { ...base, folderParts: heldFolderParts() }   // a failed listing proves nothing
+                                 : { ...base, folderPartsRead: true }            // spaces work, none: no area part can exist
 try bundles = await all(uris.map(u => loadSpaceBundle(agent, did, u))); streak['*'] = 0 (delete)
-catch: s = streak['*'] + 1; if s >= 3: return { ...base, partial: false }
+catch: s = streak['*'] + 1; if s >= 3: return { ...base, folderParts: heldFolderParts(), partial: false }
        return { ...withHeldSpaceRecords(base), partial: true }
+partsRead = false; folderPartsRead = false
 for b in bundles:
-  failed = Set(b.failed)            // NSIDs whose read failed in that space
-  s = failed.size ? streak[b.space] + 1 : 0 (0 → delete)
-  accepted = s >= 3; holding = accepted ? ∅ : failed
+  failed = Set(b.failed)                                // NSIDs whose read failed in that space
+  partCols = [entryPart, folderPart].filter(c => failed.has(c))
+  counted = failed.size - partCols.length               // a part read failing never counts toward the streak
+  s = counted ? streak[b.space] + 1 : 0 (0 → delete)
+  accepted = s >= 3
+  holding = accepted ? Set(partCols) : failed           // accepted: still hold the PARTS whose read failed
   held(list, collectionOf) = list.filter(r => spaceOf(r) == b.space && holding.has(collectionOf(r)))
   read?.set(b.space, Set(SPACE_TRACKER_COLLECTIONS − failed))
   if !accepted && (failed has folder || any tracker collection): partial = true
@@ -1438,11 +1838,30 @@ for b in bundles:
   folders += b.folders + held(state.folders, folder)
   challenges += b.challenges + held(state.challenges, challenge)
   participations += b.participations + held(state.participations, challengeParticipant)
+  entryParts += (b.parts || []) + held(state.entryParts, entryPart)
+  if !failed.has(entryPart) && isPersonalSpaceUri(b.space, did): partsRead = true
+  folderParts += (b.folderParts || []) + held(state.folderParts, folderPart)
+  if !failed.has(folderPart) && isPersonalSpaceUri(b.space, did): folderPartsRead = true
   if holding.has(entry): copy every state entry list whose tracker URI is in b.space
   copy every b.entriesByTracker list (overwrites)
 trackers.sort(byNewest)
-return { trackers, entriesByTracker, folders, challenges, participations, partial }
+if noPersonal: st.error ? folderParts += heldInSpaces(state.folderParts) : folderPartsRead = true
+return { trackers, entriesByTracker, folders, challenges, participations, entryParts, folderParts,
+         partial, partsRead, folderPartsRead }
 ```
+
+A part read never marks the load partial and never stamps `partsAt`/
+`folderPartsAt` when it fails; it holds the parts the store has until one
+succeeds, and it never turns a one-off tracker, entry or folder failure into
+an accepted absence (check-spaces "a part read that keeps failing never
+accepts a tracker failure": four loads whose parts failed, then one failed
+space tracker read, still hold the tracker and `loadedAt` doesn't move).
+`spaceService.loadSpaceBundle` (03) now returns `{ space, trackers,
+entriesByTracker, folders, challenges, participations, parts, folderParts,
+failed }`, `parts`/`folderParts` read only from a space whose type declares
+them (the personal one), rows `{ uri, cid, rkey, space, value }`.
+`partsRead`/`folderPartsRead` are absent (falsy) on the early returns except
+the "spaces work, none" one (`folderPartsRead: true`).
 
 A failing challenge/participant/entry read does not mark the load partial (only
 folder and tracker collections do), but still holds the old records.
@@ -1479,6 +1898,16 @@ load()
   refuse a space tracker (`{ok:false}`) and never list a space entry URI,
   `mergedOccurrence` falls back to the local copy if the merge names a space,
   and the drain's backstop drops any public put that names a space.
+- **The private-part backstops** (P8.3, P8.4; §1.20): `enqueuePut` and
+  `enqueueBatch` refuse, with `PRIVATE_LEAK_WORDS` and nothing queued, a
+  part put anywhere but this account's personal space, an area part not
+  shaped as its folder's (`isFolderPartRecordFor`), a public folder naming
+  a space URI, and a public entry that gains a private column's value (or
+  a route it may not carry). The form-row writers ask the same question
+  first (`refusesPublicRow`) so a refusal changes nothing on the device.
+  The drain drops a part op found outside the personal space unsent.
+  A part's destination is never inferred: its writer passes
+  `privatePartSpace()` (or the held part's own space for a delete).
 - **Auto-share is a hard stop for space trackers** (both share paths return
   before any bookkeeping).
 
@@ -1679,15 +2108,34 @@ enqueuePut(collection, tracker.rkey, record, space)
 ```
 if noAccount(): return
 collection = by substrate; space = spaceOf(tracker); entries = state.entriesByTracker[uri] || []
-set({ trackers without it, entriesByTracker without its key }); persist()
+cur = currentTracker(uri) || tracker
+// its rows' private parts (P8.3), orphans included: personal-space rkeys by space
+parts = Map<space, Set<rkey>>; addPart(sp, rkey) only when rkey && isPersonalSpaceUri(sp, did)
+ownParts = state.entryParts.filter(p => p.value?.tracker == uri);  for p: addPart(spaceOf(p), partRkey(p))
+for e in entries with e.part: addPart(spaceOf(e.part), e.rkey)
+blind = !space && writesParts(cur) && partsAt == null ? privatePartSpace() : null   // 08 fieldPrivacy.writesParts
+if blind: for e in entries without e.part: addPart(blind, e.rkey)                    // a part that isn't there is no failure
+set({ trackers without it, entriesByTracker without its key, (ownParts.length ? entryParts without ownParts) }); persist()
 forgetRefused(uri)                                  // its page then says it is gone, not unsaved (§1.18)
 if runningTimer?.trackerUri == uri: await clearRunningTimer()
 await enqueueDelete(collection, tracker.rkey, space)
-await enqueueDeletes(entry, entries.map(e => e.rkey).filter(Boolean), space)     // one bulk transaction
-for f in folders whose members include uri: await updateFolder(f, { members: without uri })
+heldPart = "space::rkey" → part value, from ownParts and from each e.part
+items = entries' rkeys → { type: 'delete', collection: entry, rkey, space }
+for (sp, rkeys) in parts: for rkey: items += { type: 'delete', collection: entryPart, rkey, space: sp, after: true, base?: heldPart[sp::rkey] }
+await enqueueBatch(items)                            // ONE transaction: entry deletes, then their parts' (§2.26)
+for f in folders IN A SPACE whose members include uri: await updateFolder(f, { members: without uri })
+await dropFromAreas(uri)                             // every area whose joined order holds it, its part too (P8.4, part 2)
 list = (await confirmSingleton('checkins')) ? checkinList() : []
 if any check-in lists uri: await putCheckins({ checkins: list.map(c => ({ ...c, trackers: c.trackers without uri })) })
 ```
+
+`writesParts(tracker)` (08) is true for a form that has, or may have,
+parts (a private column, or private routes). The blind deletes are the one
+place a part is deleted without the store holding it: deleting the tracker
+means every row goes, so a part the host has for one of its rows can only be
+an orphan. A tracker whose routes are Public writes no part, so it gets none
+(check-spaces "deleteTracker's blind deletes, never for Public routes").
+`deleteRow` and an import are never blind (§2.26).
 
 Past occurrences keep the URI (history). Dashboards/widgets/linked milestones/
 participations pointing at the tracker are NOT cleaned (widgets resolve
@@ -1971,6 +2419,8 @@ set({ referral: { uri, cid: null, rkey: 'self', value: record } }); persist(); p
 |---|---|---|
 | drain drop of puts (one toast per pass, `droppedWords(count)`) | `A change couldn’t be saved and was reverted.` (count 1); `` `${count} changes couldn’t be saved and were reverted.` `` (count 2 or more; the count runs on across passes while the toast is up, and a claim takes one off, §1.18) | error |
 | drain leak backstop (once per pass, after the drop toast) | `A change that would have made private space data public wasn’t saved.` | error |
+| enqueue's private-part backstops (P8.3, P8.4; said at once by `refusePrivateLeak`, nothing queued) | `A change that would have made private space data public wasn’t saved.` (`PRIVATE_LEAK_WORDS`) | error |
+| a private value that couldn't be saved (`addRow`, `editSplitRow`; once while it shows) | `` `${names} wasn’t saved: it’s kept in your private space, which isn’t available here.` `` (one column) / `` `${names} weren’t saved: they’re kept in your private space, which isn’t available here.` `` (several, `a, b and c`); `which hasn’t loaded yet.` in place of `which isn’t available here.` for an edit before the parts are read (e.g. `Heart rate wasn’t saved: it’s kept in your private space, which hasn’t loaded yet.`) | error |
 | outbox write failed | `Couldn’t queue an offline change.` | error |
 | archived tracker | `This tracker is archived. Unarchive it to log.` | info |
 | auto-share posted | `Shared to Bluesky` | success, 2500 |
@@ -1980,7 +2430,7 @@ set({ referral: { uri, cid: null, rkey: 'self', value: record } }); persist(); p
 | stop, local clock not loaded | `This clock’s tracker hasn’t loaded yet. Try again in a moment.` | info, 4000 |
 | stop, archived | `Unarchive this tracker to save the running session` (no period) | info, 4000 |
 | linked milestone toggle | `This milestone completes automatically from its linked tracker.` | info |
-| leak refusals | `LEAK_REFUSED.*` | error |
+| leak refusals | `LEAK_REFUSED.*` (`folder` is now `A tracker in a group’s space can’t be in an area.`) | error |
 | singleton not loaded | `NOT_LOADED.*` | info, 4000 |
 | check-in space tracker | `Trackers in a private space can’t be in a check-in.` | error |
 | check-in cap | `You can have up to 32 check-ins.` | info |
@@ -2142,6 +2592,299 @@ catch e: if g != gen: { false, false }
     toast counted, not only the claimed one (`_dropped` is reset whole).
 21. A failed first load can leave the early-published preferences row in
     state (§2.5).
+22. `_lastSince` is never reset (not by `resetTrackers` either), so a
+    `since` stamped after a sign-in in the same tab is still later than any
+    stamped before it. The JS module state dies with the page; a relaunch
+    starts it at 0, and the ops it reads were not queued here
+    (`mayHaveLanded`), which is what keeps that safe.
+23. `_outboxLock` and `_unsavedToast` survive `resetTrackers`. A decision
+    still running under the lock for the old account returns null when
+    `sessionGen` moved and writes nothing more.
+24. `retryable` says 501 is retryable; only a SPACE write answered 501 (or
+    `MethodNotImplemented`) is dropped. A public write answered 501 waits.
+25. A part op's own put refused for good is counted by the dropped-write
+    toast like any dropped put (it is not a tracker, so `refused` never
+    names it). Its delete refused is silent.
+26. `withPartRow` puts the new part first; a load's parts are in bundle
+    order. Nothing reads `entryParts` by position.
+27. Where spaces are known not to work, a load drops the row parts but holds
+    the area parts (`mergeSpaceData`'s `!supported` branch): the asymmetry is
+    deliberate (an area's page says its private trackers aren't available
+    here and an edit there never touches its part; a row's private values
+    simply aren't shown).
+
+### 2.26 Private parts end to end (P8.3, P8.4)
+
+The rule is never to lose a private value. A stale part (an old value kept
+beside the entry the host has), a merged one and an orphan (a part whose
+entry never landed, or whose entry is gone) are the accepted costs. The
+split itself is 08's (`fieldPrivacy.splitRow`, `fieldPrivacy.resplitRow`,
+`fieldPrivacy.partFor`, `fieldPrivacy.joinEntryParts`,
+`areas.splitMembers`); everything here is the store routing it.
+
+**1. What each writer queues.** Every write of a row (or an area) queues its
+public op and its part op in ONE `enqueueBatch`, the part item last with
+`after: true` (its op `ts` one millisecond later) and a `base` (the part the
+host has as the store holds it: `null` for none):
+
+| Writer | Items (in order) | Part `base` |
+|---|---|---|
+| `addRow` | put `entry` (public fields); with private values and a part space, put `entryPart` | `null` (a new rkey has no part on the host) |
+| `editRow` → `editSplitRow` | put `entry` (the stored public record re-split, `prior`, `priorRoute`); then put `entryPart` when its values changed (or the rkey is in `_partsDecidedAway`), or delete it when the edit leaves none, or nothing | the part the row carried (`row.part.value`, or null) |
+| `deleteRow` | delete `entry`; delete `entryPart` only when the store holds the part in the personal space | `part.value ?? null` |
+| `restoreEntry` → `restoreSplitRow` | put `entry` (the stored public record), then put `entryPart` (the stored part) when there is one | `null` (with the delete still queued the part op's versions go on from that op; else the host has none) |
+| `setEntryVisibility` (split row) | put `entry` only (`enqueuePut`, the part untouched) | |
+| `deleteTracker` | delete every `entry`, then delete every `entryPart` (held, orphans, and blind ones while `partsAt == null`) | the held part, when held |
+| `deleteParts` (load sweep) | `enqueueDeletes(entryPart, rkeys, space)` | none (no item `base`: the op rides alone, tag 0) |
+| `importWorkouts`, area writers, `deleteFolderParts` | part 2 of this update | |
+
+`editSplitRow(tracker, cur, entry, stored, row, { fields, note })` (the
+row `row = splitBaseRow(stored, entry)`):
+
+```
+edited = fields === undefined ? undefined : fields with key != null
+space = privatePartSpace()
+writable = !!space && (row.part != null || partsAt != null)
+priorPart = row.part?.value || null
+split = resplitRow(cur, edited, row, { writable })                    // 08
+nextPart = split.part in ('delete', 'none') ? null : row.part || null
+put = null
+decidedAway = _partsDecidedAway.delete(`entryPart::${rkey}`)          // consumed by this edit
+if split.part == 'put' && (decidedAway || !(priorPart && sameFieldValue(priorPart.fields, split.partFields))):
+  put = partFor({ rkey, uri: row.uri, value: publicValueOf(row) }, split.partFields, { did, trackerUri, prior: priorPart })
+  if put: nextPart = partRowFor(space, rkey, put, row.part?.cid ?? null)
+  else: split = resplitRow(cur, edited, row, { writable: false }); nextPart = row.part || null   // nothing private moves
+record = { ...publicValueOf(row) }; if edited !== undefined: record.fields = split.entryFields; note as usual
+prior = storedPublicFields(stored, row); priorRoute = storedPublicRoute(stored, row)
+if refusesPublicRow(record, prior, priorRoute): return { ok: false }  // nothing changed on the device
+lost = unsavedPrivateKeys(cur, edited, record, nextPart?.value, row)
+if lost.length: sayUnsavedPrivate(unsavedPrivateWords(cur, lost, space ? 'loading' : 'unavailable'))
+dropSpace = split.part == 'delete' ? spaceOf(row.part) : null
+rows with rkey → { ...publicRow(e), value: record } joined with nextPart when there is one
+entryParts: put → withPartRow(nextPart); dropSpace → withoutPartRow(rkey, dropSpace); else unchanged
+set(...); persist()
+partItem = put ? put entryPart (space, after, base: priorPart)
+         : dropSpace && isPersonalSpaceUri(dropSpace, did) ? delete entryPart (dropSpace, after, base: priorPart)
+         : null
+await enqueueBatch([put entry (record, prior, priorRoute), ...(partItem ? [partItem] : [])])
+return { ok: true }
+```
+
+An edit that leaves the part as it was queues no part op: a part put still
+queued from before stays as it is, and the drain sends it after this entry
+put however old it is (`drainOrder`). The words are `'loading'` when a part
+space exists (the parts aren't read yet), `'unavailable'` when it doesn't.
+
+`restoreSplitRow(tracker, entry, remembered, list)`:
+
+```
+row = entry.part ? entry : isRememberedVersion(remembered, entry) ? remembered : entry
+prior = storedPublicFields(row.part ? row : remembered, row); priorRoute likewise
+if refusesPublicRow(publicValueOf(row), prior, priorRoute):
+  if !remembered || row === remembered: return { ok: false }
+  row = remembered; prior/priorRoute from remembered          // the row as last stored comes back instead
+{ entry: publicRecord, part } = unjoinRow(row)                // 08
+partSpace = part ? spaceOf(row.part) : null
+partRow = part && isPersonalSpaceUri(partSpace, did) ? partRowFor(partSpace, rkey, part, row.part.cid ?? null) : null
+append row, sort by createdAt || rkey; entryParts = withPartRow(partRow) when there is one; persist()
+await enqueueBatch([put entry publicRecord (prior, priorRoute),
+                    ...(part ? [put entryPart part (space partSpace, after, base: null)] : [])])
+```
+
+The part goes back exactly where it was stored, never re-split. A
+check-in's revert (deleteRow then restoreEntry of the version before an
+edit) puts the earlier fields back and leaves the part the edit added
+deleted (check-spaces "a check-in’s revert").
+
+**2. `enqueueBatch(items)`** (verbatim):
+
+```js
+async function enqueueBatch(items) {
+  if (!did || !items?.length) return
+  const t = Date.now()
+  const ops = []
+  const refused = new Set()
+  for (const it of items) {
+    const ts = t + (it.after ? 1 : 0)
+    const parent = PARENT_OF_PART[it.collection]
+    if (parent && refused.has(`${parent}::${it.rkey}`)) continue
+    const extra = parent && it.base !== undefined ? { base: it.base } : {}
+    if (it.type === 'delete') {
+      const space = it.space || null
+      ops.push({ key: outbox.opKey(did, it.collection, it.rkey, space), id: newOpId(), did, type: 'delete', collection: it.collection, rkey: it.rkey, space, ts, ...extra })
+      continue
+    }
+    const dest = it.space || inferSpace(it.collection, it.record)
+    if (refusePrivateLeak(it.collection, it.record, it.space || null, dest, it.prior, it.rkey, it.priorRoute)) {
+      refused.add(`${it.collection}::${it.rkey}`)
+      continue
+    }
+    ops.push({ key: outbox.opKey(did, it.collection, it.rkey, dest), id: newOpId(), did, type: 'put', collection: it.collection, rkey: it.rkey, record: it.record, space: dest, ts, ...extra })
+  }
+  if (!ops.length) return
+  ops.forEach(journalWrite)
+  try {
+    await addStamped(ops)
+  } catch {
+    ops.forEach(journalForget)
+    pushToast('Couldn’t queue an offline change.', 'error')
+    return
+  }
+  await bumpPending()
+  scheduleFlush()
+}
+```
+
+A part whose entry (or folder) put the backstop refuses is left out with
+it. Deletes pass no backstop. One pending-count refresh for the batch.
+
+**3. `since` and `stampOps`** (verbatim):
+
+```js
+function sinceFor(op, prev) {
+  if (!prev || prev.did !== op.did) return ownSince(op)
+  if (_sent.get(op.key) === prev.id || _tried.get(op.key) === prev.id || !_queuedHere.has(prev.id)) return ownSince(op)
+  return sinceOf(prev)
+}
+function stampOps(list, queued) {
+  const parents = new Map()
+  for (const op of list) {
+    if (!PARENT_COLLECTIONS.has(op.collection) || op.space) continue
+    op.since = sinceFor(op, queued.get(op.key) || null)
+    _queuedHere.add(op.id)
+    queued.set(op.key, op)
+    parents.set(op.key, op)
+  }
+  for (const op of list) {
+    if (!isPartOp(op)) continue
+    if (op.collection === C_.entryPart) _partsDropped.delete(op.rkey)
+    const parentKey = outbox.opKey(op.did, PARENT_OF_PART[op.collection], op.rkey)
+    const parent = parents.get(parentKey) || null
+    const prev = queued.get(op.key)
+    const older = prev && prev.did === op.did ? versionsOf(prev) : op.base !== undefined ? [hostVersion(op.base)] : []
+    op.versions = pruneVersions([...older, versionOf(parent ? sinceOf(parent) : 0, op)], parentKey)
+    delete op.base
+    queued.set(op.key, op)
+  }
+}
+```
+
+A public entry or folder op stands for the oldest write no pass has sent:
+its own `since` (its `ts`, made strictly later than the last stamped here,
+since an entry and the next edit can share a millisecond), or the `since`
+of the op it replaces when that op is still queued, was queued by this
+page, and no pass in this tab has taken it (`_sent`) or sent it (`_tried`).
+A part op's versions are the ones of the part op it replaces (or, for the
+first, the host's part from `base`), plus its own, tagged with the `since`
+of the public op of its rkey IN THE SAME BATCH (0 when there is none: it
+rides alone), pruned.
+
+**4. The decision.** `partDecision` and `refusedPartOp` (verbatim):
+
+```js
+function partDecision(versions, since, status, collection = C_.entryPart) {
+  const left = (versions || []).filter((v) => (v.tag || 0) < since && status(v.tag || 0) !== 'refused')
+  let k = -1
+  for (let i = left.length - 1; i >= 0; i--) {
+    if (status(left[i].tag || 0) === 'known') {
+      k = i
+      break
+    }
+  }
+  const known = k >= 0 ? left[k] : null
+  let record = known?.type === 'put' ? known.record : null
+  let merged = false
+  for (const v of left.slice(k + 1)) {
+    if (v.type !== 'put' || !v.record) continue
+    record = mergePart(collection, record, v.record)
+    merged = true
+  }
+  if (!merged) return known && !known.host ? { type: known.type, ...(known.type === 'put' ? { record: known.record } : {}) } : null
+  if (known?.host && known.type === 'put' && sameRecord(record, known.record)) return null
+  return { type: 'put', record }
+}
+function refusedPartOp(live, op) {
+  const versions = versionsOf(live)
+  const status = (tag) => tagStatus(op.key, tag)
+  const since = sinceOf(op) + (mayHaveLanded(op) ? 1 : 0)
+  const target = partDecision(versions, since, status, live.collection)
+  const removed = versions.some((v) => (v.tag || 0) >= since || status(v.tag || 0) === 'refused')
+  if (!target) return null
+  if (!removed && target.type === live.type && (target.type === 'delete' || sameRecord(target.record, live.record))) return undefined
+  const next = { ...live, id: newOpId(), type: target.type, versions: [versionOf(0, target)] }
+  if (target.type === 'put') next.record = target.record
+  else delete next.record
+  return next
+}
+```
+
+In words: the versions tagged at or after the refused op's `since` rode
+with refused writes and go (unless the op may have landed, `+1`: then its
+own tag stays, as unsure); so do those of a write this tab saw refused.
+Of the rest, the newest *known* one (tagged 0, or of a write this tab saw
+land) is what the host's part should be; later puts (writes whose answer
+never came) are merged over it column by column (an area's members the
+same), later deletes skipped. `null` = nothing to send (the host's part
+stays as it is, the live op is deleted); `undefined` = leave the live op as
+it is; else a NEW op (new id, one version tagged 0) replaces it. While a
+newer write of the record is queued (`decideRefused` sees another id at
+`op.key`), nothing is decided: the next pass sends the part after that
+write.
+
+**5. The lock.** `underOutboxLock` (a promise chain per tab) runs three
+critical sections whole, never interleaved: an enqueue's read of what is
+queued + its stamping + its write (`addStamped`), a pass's snapshot + its
+`_sent` marks, and a refusal's decision (`decideRefused`). So no pass takes
+an op between the read that stamped a write and the write (check-spaces
+"b3 direct", "v8", "the snapshot lock"), and no edit lands between a
+decision's read and its write. Another tab draining the same outbox is not
+covered.
+
+**6. After a refusal.** A refused public entry op clears `partsAt` (a
+folder op `folderPartsAt`): until a whole read, a row that doesn't carry its
+part can't move a private value and an area whose part isn't held can't
+write one. A decision that rewrites the part op to a put holds that record
+as the store's part (`holdSentPart`); one that drops or rewrites it marks
+the rkey in `_partsDecidedAway` (so an edit leaving the part as the store
+holds it still queues it, until a load reads the parts); one that drops a
+row's part op lets go of the held part (`unholdDroppedPart`, `_partsDropped`)
+so the reload never joins the refused write's part to the host's entry.
+
+**7. What can still lose a value, and the accepted costs** (docs/SPACES.md
+"Private fields" → "Writes", verbatim):
+
+> The accepted costs: a stale
+> part (a value moved public or cleared by a write whose answer never
+> came, kept in the part too); a merged one, column by column (a value
+> from a write that may not have landed can stand in the part beside the
+> host's entry); an orphan (a part whose entry never landed); and no hard
+> cap on a part op's `versions` (one more for each round whose answer
+> never came: a write sent with no answer, then an edit over it; and one
+> more for each relaunch or sign-in followed by an edit while the part op
+> is still queued, since the op that edit replaces wasn't queued by this
+> page). Three things can still lose a value: a second tab on the same
+> outbox whose pass took an op this page queued, whenever that pass ran
+> (its sends aren't in this page's `_sent`, `_tried` or `_ambiguous`, nor
+> under this page's lock, so this page reads that op as never sent: an
+> edit here over it carries its `since`, and its refusal here takes the
+> versions that rode with it); the part's own write refused for good (a
+> 4xx on the space write, dropped as any 4xx is, and a put said by the
+> dropped-write toast); and an outbox the browser evicts (IndexedDB
+> cleared, storage pressure), which loses every write not yet sent,
+> private or not.
+
+On iOS the first does not arise (one process owns the outbox; App Intents
+run in the app's process, 00 §3.17), the third becomes "the outbox file is
+lost" (it lives in the App Group container, excluded from backup, 00 C-18),
+and the second is unchanged. A part op's own put refused for good is said
+by the dropped-write toast as any dropped put; it is not a tracker, so it
+is never noted in `refused`.
+
+**8. Reads.** §2.5 (the join after the overlay, the sweeps) and §2.10
+(`mergeSpaceData`). Where spaces are known not to work here a load drops
+`entryParts` (the base's `[]`) but holds `folderParts`; `partsAt` stays as
+it was (null from the snapshot), so every private input locks and a write
+never moves a private value (08 `fieldPrivacy.privateInputLocks`).
 
 ---
 
@@ -2163,6 +2906,9 @@ ios/Packages/TrackerKit/Sources/TrackerKit/Store/
     OutboxOp.swift                OutboxOp (+ key(did:collection:rkey:space:))
     Outbox.swift                  @MainActor in-memory queue over OutboxLog
     OutboxLog.swift               append-only JSONL file + replay + compaction
+    WriteLedger.swift             P8.3: the session's write bookkeeping (§2.26): sent, tried, queuedHere, ambiguous,
+                                  landed, refusedSince, lastSince; tagStatus, mayHaveLanded, sinceFor, stamp,
+                                  refusedPartOp (a value type; tested without a store)
   Persistence/
     StoreSnapshot.swift           Codable mirror of persist()'s JSON
     SnapshotCache.swift           per-DID snapshot file, debounced writes, flushNow()
@@ -2179,11 +2925,22 @@ ios/Packages/TrackerKit/Sources/TrackerKit/Store/
     GameScoring.swift             scoringScale, normalizeRound, withGameTotal, resultMode, stampResult, withRounds
     SpaceMerge.swift              mergeSpaceData core (pure over inputs + fail-streak struct)
     ConnectionDiff.swift          the puts/deletes diff of syncConnectedTracker (pure)
+    DrainOrder.swift              P8.3: partFollows, drainOrder (a pure reorder of a pass's snapshot)
+    PartVersions.swift            P8.3: PartVersion, TagStatus, versionsOf, hostVersion, versionOf, pruneVersions,
+                                  mergePart, partDecision, sameRecord
+    PartBackstop.swift            P8.3: isFolderPartRecordFor, carriesPrivateValue (over the tracker passed in),
+                                  unsavedPrivateWords, unsavedPrivateKeys, joinNames
   TrackerStore.swift              the @Observable class: state, init, reset, set/persist helpers
   TrackerStore+Lifecycle.swift    initialize(...), reset(...), resync, refresh, foregroundResync, connectivityChanged
   TrackerStore+Load.swift         load(), settleClock, commitClockAt, spaces observer
-  TrackerStore+Drain.swift        flush(), scheduleFlush, drain, enqueue*, bumpPending, sayDropped,
-                                  the refused bookkeeping + wasRefused/claimRefused (§1.18)
+  TrackerStore+Drain.swift        flush(), scheduleFlush, drain, enqueue*, enqueueBatch, addStamped, decideRefused,
+                                  bumpPending, sayDropped, the refused bookkeeping + wasRefused/claimRefused (§1.18)
+  TrackerStore+Parts.swift        P8.3: privatePartSpace, partsUnreachable, partsState, goalHeld, the part rows
+                                  (withPartRow, withoutPartRow, partRowFor, knownPart, storedPublicFields,
+                                  storedPublicRoute, splitBaseRow, rememberDeletedRow), holdSentPart,
+                                  unholdDroppedPart, refusePrivateLeak, refusesPublicRow, sayUnsavedPrivate,
+                                  partsOfGoneTrackers, deleteParts, deleteFolderParts, editSplitRow, restoreSplitRow
+                                  (§1.20, §2.26); the area writers join it in part 2 of this update
   TrackerStore+Connections.swift  syncConnectedTracker, backfill*, preview/fetch passthroughs, connect/disconnect
   TrackerStore+AutoShare.swift    logShareContent, autoShare decision + post, milestone share, share settings
   TrackerStore+Number.swift       logNumber, applyPreset, clearDay, editDay, tapToggle, untapToggle, stepCounter
@@ -2287,6 +3044,46 @@ overloads (`updateTracker(_:mutate:)` taking `(inout TrackerDraft) -> Void`) are
 fine as long as they reduce to the same patch, and the `'prompt' in fields` /
 `'milestones' in fields` / `'members' in fields` checks look at the patch keys.
 
+**Private parts (P8.3, P8.4).** The records are 00 §3.3's `RepoRecord`
+with 01's additions: a joined row (§1.2) carries `part: JoinedPart?` (JSON
+key `part`, omitted when nil; `entryFields` written as `null` when the
+entry had no `fields` key), and the `entryParts` and `folderParts` slices
+hold plain `RepoRecord`s whose `collection` is the part's NSID and whose
+`space` is the personal space URI. The store adds these value types:
+
+```swift
+// Store/Pure/PartVersions.swift
+public enum TagStatus: String, Sendable { case known, unsure, refused }
+public struct PartVersion: Codable, Sendable, Hashable {     // one element of an outbox op's `versions`
+  public var tag: Int64           // 0 = the host's part, or a part op that rode alone; else the `since` of the
+                                  // public entry or folder op it was queued with. Decode: missing → 0 (JS `v.tag || 0`)
+  public var type: OutboxOp.Kind
+  public var record: JSONObject?  // put only; omitted for a delete
+  public var host: Bool?          // true only on the version built from the writer's start (hostVersion); omitted otherwise
+}
+public enum PartTarget: Sendable, Hashable { case put(JSONObject), delete }   // partDecision's non-null answer
+public enum RefusedPartOutcome: Sendable, Hashable {                         // refusedPartOp's three answers
+  case dropLive            // JS null: nothing to send; delete the live part op (deleteIf by id)
+  case leave               // JS undefined: leave the live part op as it is
+  case replace(OutboxOp)   // a NEW op (new id) with one version tagged 0
+}
+/// The writer's `base` on a part item (§2.3): what the host's part is when this write is queued.
+/// Absent (`nil` where it is an Optional) = the writer gave none; the JS tells `undefined` from `null` here.
+public enum PartStart: Sendable, Hashable { case hostHas(JSONObject), hostHasNone }
+
+// Store/Core/StoreTypes.swift
+public struct PartsState: Sendable, Hashable { public var read: Bool; public var reachable: Bool }   // getPartsState()
+public enum PartsHold: String, Sendable { case loading, unavailable }                                // goalHeld's non-null answer
+```
+
+`sameRecord` is value equality of `JSONValue` (`==`). The JS compares
+`JSON.stringify` texts, so two records with the same keys and values in a
+different key order are "different" in JS and "the same" in Swift; a
+`JSONObject` has no key order (01). Where they differ, the JS re-sends a
+record the host already has, or replaces a live op with an equal one;
+Swift sends nothing more and leaves the op. What the host ends with is the
+same (ruling C-new-02-3 in the 2026-12-16 update log).
+
 ### 3.3 Dependencies the store needs (protocols)
 
 ```swift
@@ -2321,7 +3118,8 @@ public protocol StoreServices: Sendable {
   func listRepoCollections(did: String) async -> [String]?
   func fetchSampleFields(did: String, collection: String) async -> (sample: JSONObject?, fields: [String])
   // services/spaceService.js
-  func loadSpaceBundle(did: String, space: String) async throws -> SpaceBundle   // { space, trackers, entriesByTracker, folders, challenges, participations, failed: Set<String> }
+  func loadSpaceBundle(did: String, space: String) async throws -> SpaceBundle   // { space, trackers, entriesByTracker, folders, challenges, participations,
+                                                                                 //   parts, folderParts (P8.3, P8.4; 03), failed: Set<String> }
   // services/postService.js
   func sendComposedPost(did: String, post: ComposedPost) async throws
   // utils/didResolver.js
@@ -2354,7 +3152,11 @@ public final class TrackerStore {
   // ---- observed state (§1.2) ----
   public private(set) var status: LoadStatus = .idle
   public private(set) var trackers: [RepoRecord] = []
-  public private(set) var entriesByTracker: [String: [RepoRecord]] = [:]
+  public private(set) var entriesByTracker: [String: [RepoRecord]] = [:]   // a form's rows joined with their parts (§1.2)
+  public private(set) var entryParts: [RepoRecord] = []         // P8.3; in the snapshot
+  public private(set) var partsAt: Date?                        // P8.3; never stored: this session read the parts whole
+  public private(set) var folderParts: [RepoRecord] = []        // P8.4; in the snapshot
+  public private(set) var folderPartsAt: Date?                  // P8.4; never stored
   public private(set) var folders: [RepoRecord] = []
   public private(set) var challenges: [RepoRecord] = []
   public private(set) var participations: [RepoRecord] = []
@@ -2566,6 +3368,19 @@ public final class TrackerStore {
   @discardableResult public func unanswerOccurrence(_ rkey: String, trackerUri: String, entryRkey: String? = nil, entryUri: String? = nil, reopen: Bool = false) -> OkResult
   @discardableResult public func finishOccurrence(_ rkey: String) -> OkResult
 
+  // ---- private parts (P8.3; §1.20, §2.26) ----
+  public var privatePartSpace: String? { get }                     // privatePartSpace(); observes SpaceStore too
+  public var partsState: PartsState { get }                        // getPartsState() / usePartsState(): read through
+                                                                   //   partsAt and SpaceStore, so a view re-renders on either
+  public func goalHeld(_ tracker: RepoRecord, entries: [RepoRecord]? = nil) -> PartsHold?   // nil = not held
+  // internal (TrackerStore+Drain / +Parts):
+  //   func enqueueBatch(_ items: [BatchItem])                     // one outbox add, stamped; synchronous
+  //   func refusesPublicRow(_ record: JSONObject, prior: [JSONValue]?, priorRoute: JSONValue? = nil) -> Bool
+  //   func holdSentPart(_ live: OutboxOp, record: JSONObject), func unholdDroppedPart(_ live: OutboxOp)
+  // addRow / editRow / deleteRow / restoreEntry / setEntryVisibility keep their signatures above;
+  // their part routing is §1.8 and §2.26. A refused write returns OkResult(ok: false, refusal: .privateLeak)
+  // or .unsavedPrivate(words) (C-new-02-4).
+
   // ---- selectors ----
   public func isFollowing(_ did: String) -> Bool
   public func isLiked(_ uri: String) -> Bool
@@ -2652,6 +3467,8 @@ public struct OutboxOp: Codable, Sendable, Hashable {
   public var space: String?           // encoded as null when absent (JS writes null)
   public var ts: Int64                // ms since epoch
   public var base: JSONObject?        // occurrence puts only; absent ≠ present (encodeIfPresent)
+  public var since: Int64?            // P8.3: public entry and folder ops (§2.3, §2.26); encodeIfPresent
+  public var versions: [PartVersion]? // P8.3, P8.4: entryPart and folderPart ops, oldest first; encodeIfPresent
   public static func key(did: String, collection: String, rkey: String, space: String? = nil) -> String {
     if let space { return "\(did)::\(space)::\(collection)::\(rkey)" }
     return "\(did)::\(collection)::\(rkey)"
@@ -2672,7 +3489,9 @@ public struct OutboxOp: Codable, Sendable, Hashable {
 
 public final class OutboxLog: @unchecked Sendable {   // only touched from the main actor
   // File: <root>/outbox/outbox.jsonl. One JSON object per line:
-  //   {"put": <OutboxOp>}   |   {"del": "<key>"}
+  //   {"put": <OutboxOp>}   |   {"puts": [<OutboxOp>, ...]}   |   {"del": "<key>"}
+  // `puts` is add(_ ops:): one line, so a batch is replayed whole or (torn) not at all, as
+  // IndexedDB's one transaction (P8.3: a row's entry and its part, a folder and its part).
   // Replay in order; an unparsable trailing line (torn write) is ignored.
   // Compaction: when lineCount > 2 * live + 64, write live ops to outbox.jsonl.tmp and rename over.
 }
@@ -2689,6 +3508,88 @@ behaviour.
 
 `journal` (§2.6) stores the same `OutboxOp` values; `localWrites(for:queued:)`
 uses `op.ts` comparisons exactly as the JS.
+
+**Since P8.3: the batch, the stamps and the lock.** `outbox.js` is
+unchanged (it stores whole ops, so `since` and `versions` ride opaquely);
+the store's side changes, and the Swift mapping is:
+
+- `Outbox.add(_ ops: [OutboxOp])` is `addOps`: every op replaces its key,
+  then ONE log append holds them all, so a crash or a pass sees all of a
+  batch or none (a row's entry and its part, a folder and its part). An
+  op whose `since` or `versions` is set keeps them through replay and
+  compaction (they are ordinary `Codable` fields). An op queued by an
+  older build has neither (`sinceOf` falls back to `ts`, `versionsOf` to
+  one version tagged `since ?? ts`).
+- A part item's start (the JS `base`, §2.3) is a transient argument:
+  `BatchItem.start: PartStart?` goes to `WriteLedger.stamp`, which turns it
+  into the first version, and is never stored on the op. `OutboxOp.base`
+  stays the occurrence's merge base (§2.19); the two never meet (ruling
+  C-new-02-2).
+
+```swift
+// Store/TrackerStore+Drain.swift (internal)
+struct BatchItem: Sendable {
+  var type: OutboxOp.Kind
+  var collection: String
+  var rkey: String
+  var record: JSONObject? = nil       // put only
+  var space: String? = nil            // explicit; a put with nil infers (LeakRule.inferSpace); a part names the personal space
+  var prior: [JSONValue]? = nil       // the backstop's `prior` (JS undefined and non-arrays read as [])
+  var priorRoute: JSONValue? = nil    // the route backstop's prior (JS undefined = null)
+  var after: Bool = false             // ts + 1 ms (the part after its entry)
+  var start: PartStart? = nil         // part items only: the JS `base`; nil = not given
+}
+
+// Store/Outbox/WriteLedger.swift: the JS module sets of §1.1, as one value the store owns
+public struct WriteLedger: Sendable {
+  public var sent: [String: String] = [:]      // _sent: op key → id of the op a pass took (entry, folder)
+  public var tried: [String: String] = [:]     // _tried: op key → id of the op whose request last left
+  public var queuedHere: Set<String> = []      // _queuedHere: ids of entry and folder ops this session queued
+  public var ambiguous: Set<String> = []       // _ambiguous: ids whose request left and got no answer
+  public var landed: Set<String> = []          // _landed: tagKeys of writes this session saw land
+  public var refusedSince: Set<String> = []    // _refusedSince: tagKeys of writes this session saw refused for good
+  public private(set) var lastSince: Int64 = 0 // _lastSince: NEVER reset (§2.25 quirk 22)
+  public static func tagKey(_ parentKey: String, _ tag: Int64) -> String     // "\(parentKey)#\(tag)"
+  public func tagStatus(parentKey: String, tag: Int64) -> TagStatus
+  public func mayHaveLanded(_ op: OutboxOp) -> Bool                          // ambiguous ∋ id || queuedHere ∌ id
+  public mutating func ownSince(_ op: OutboxOp) -> Int64                     // lastSince = max(ts, lastSince + 1)
+  public mutating func sinceFor(_ op: OutboxOp, prev: OutboxOp?) -> Int64
+  /// stampOps: stamps `list` in place from `queued` (the ops queued now, by key; copied and updated as
+  /// the JS map is) and `starts` (by op id). Returns the rkeys of the entryPart ops it stamped, which the
+  /// store removes from `partsDropped` in the same synchronous section.
+  public mutating func stamp(_ list: inout [OutboxOp], queued: [String: OutboxOp], starts: [String: PartStart]) -> Set<String>
+  public func refusedPartOp(live: OutboxOp, refused op: OutboxOp, newId: String) -> RefusedPartOutcome
+  public mutating func resetForSignOut()                                     // clears every set; keeps lastSince
+}
+```
+
+**The lock.** The JS needs `underOutboxLock` because every outbox call
+awaits IndexedDB, so an enqueue's read, stamp and write, a pass's snapshot
+and `_sent` marks, and a refusal's decision could interleave. In Swift the
+`Outbox` is `@MainActor` and synchronous (above), and the three critical
+sections contain no `await`, so each runs whole on the main actor with no
+lock object (ruling C-new-02-1):
+
+1. `addStamped(_ list:)`: `queued` = `outbox.op(forKey:)` for a single op,
+   else `outbox.ops(for: did)` by key; `ledger.stamp(&list, ...)`;
+   `try outbox.add(list)`. A list with no stamped op skips the stamp (the
+   JS skips the lock).
+2. The pass's snapshot: `let ops = DrainOrder.order(outbox.ops(for: did))`,
+   then `ledger.sent[op.key] = op.id` for every entry and folder op
+   (`SENT_MARKED`), before the first `await`.
+3. `decideRefused(_ op:)` is synchronous: it reads the live part op (in
+   the personal space of `op.did`) and `op.key`'s op; a newer op there
+   (another id) → superseded, nothing decided or deleted; else
+   `ledger.refusedPartOp` → `deleteIf` the live op (`.dropLive`), `add`
+   the new one (`.replace`) or nothing (`.leave`), then `deleteIf(op.key,
+   op)`. No live part op → only that last delete. The drain checks
+   `sessionGen` after the write's `await` and before calling it; nothing
+   inside can change the account.
+
+Never put an `await` inside one of these three (a `Task.yield()`, a
+network call or an async log write would reopen the races check-spaces
+names "b3 direct", "v8" and "the snapshot lock"; §5.32). `OutboxLog`'s
+append stays synchronous for this reason too.
 
 ### 3.6 Persistence
 
@@ -2714,7 +3615,8 @@ decodes as a test resource:
 
 ```swift
 struct StoreSnapshot: Codable {
-  var trackers: [RepoRecord]?; var entriesByTracker: [String: [RepoRecord]]?
+  var trackers: [RepoRecord]?; var entriesByTracker: [String: [RepoRecord]]?   // rows as held: joined rows keep `part`
+  var entryParts: [RepoRecord]?; var folderParts: [RepoRecord]?                   // P8.3, P8.4
   var folders: [RepoRecord]?; var challenges: [RepoRecord]?; var participations: [RepoRecord]?
   var follows: [RepoRecord]?; var likes: [RepoRecord]?; var blocks: [RepoRecord]?
   var dashboards: [RepoRecord]?; var widgets: [RepoRecord]?
@@ -2728,6 +3630,17 @@ Paint rule: `trackers != nil` (an empty array paints `ready`). `known` is
 filtered to `SingletonSlice` raw values. `timerConflicts` is recomputed, never
 stored; `status`, `loadedAt`, `settledAt`, `pendingReferrer`, `retrying` and
 `refused` are never stored (a refusal is a fact of this session only).
+`entryParts` and `folderParts` decode to `[]` when missing or not arrays;
+`partsAt` and `folderPartsAt` are never stored and start `nil` on every
+launch (a joined row paints as saved; a private input stays locked until
+this session reads the parts, §1.3 `initTrackers`). Private values sit in
+this file in clear twice over (the joined rows and `entryParts`), as they do
+in the web's `localStorage`: the file is the account's own copy on its own
+device, in the App Group container, excluded from backup (00 C-18). The
+JS `persist()` swallows a quota error; the Swift write has no quota, and a
+failed write keeps the previous file (the outbox is the durability
+boundary). The `WriteLedger`, `partsDropped`, `partsDecidedAway`, the sweep
+sets and `deletedRows` are never stored (§3.7).
 
 Write policy: JS writes the snapshot synchronously after every mutation. Swift
 encodes on the main actor and writes on a background `actor SnapshotWriter`
@@ -2761,6 +3674,20 @@ an offline cold start can never show a pre-edit snapshot.
 - Swift 6 strict concurrency: closures stored on the main actor are
   `@MainActor`; `StoreServices` closures `@Sendable`; no global mutable state
   (the JS module globals become instance properties).
+- P8.3: the outbox lock is the main actor (§3.5): `addStamped`, the pass's
+  snapshot and `decideRefused` are synchronous `@MainActor` code with no
+  `await` inside. The JS module state of §1.1 for parts becomes instance
+  state of `TrackerStore`: `ledger: WriteLedger`, `partsDropped`,
+  `partsDecidedAway`, `partsSwept`, `folderPartsSwept`, `areasDeletedHere`
+  (part 2), `deletedRows` (an insertion-ordered list, at most 50, as the JS
+  `Map`), `unsavedToast: Int?`, and the cached `PartsState`. `reset`
+  clears the sets and `deletedRows` and calls `ledger.resetForSignOut()`,
+  which keeps `lastSince` (quirk 22); `unsavedToast` survives a reset as
+  the JS `_unsavedToast` does (quirk 23: a toast still showing is not said
+  twice), and Swift has no lock object to keep.
+- `deleteParts` and `deleteFolderParts` are fire-and-forget from `load`
+  (`Task { await ... }` in the JS shape), but each is an `enqueueDeletes`,
+  which is synchronous in Swift: call them inline after the `set`.
 
 ### 3.8 The other stores in Swift
 
@@ -2954,12 +3881,14 @@ for this). `TrackerStore` registers in `init` (the JS registers at module load).
    `ComposeRequests`, `OnboardingState`, `CelebrationCenter`, `ShareLedger`,
    `CheckinDeviceStore` (needs local-date arithmetic).
 3. **Outbox**: `OutboxOp`, `OutboxLog`, `Outbox` + tests (coalescing, deleteIf,
-   ordering, replay, torn line, compaction).
+   ordering, replay, torn line, compaction, the one-append batch, `since`
+   and `versions` round-tripping and absent on an old op).
 4. **Snapshot**: `StoreSnapshot`, `SnapshotCache` + decode the fixture snapshot.
 5. **Pure store logic** with the vectors in §5: `Retryable`, `LeakRule`,
    `LoadJournal`, `LocalOverlay`, `ClockResolution`, `MilestoneOps`,
    `CheckinSetupNormalize`, `GameScoring` (needs analytics/cricket utils),
-   `ConnectionDiff`, `SpaceMerge`, `checkinFlowMerge`.
+   `ConnectionDiff`, `SpaceMerge`, `checkinFlowMerge`; P8.3: `DrainOrder`,
+   `PartVersions`, `WriteLedger` (§5.27 to §5.30; no store needed).
 6. **TrackerStore core**: state, `initialize`/`reset`, `persist`, `enqueue*`,
    `flush`/drain (with the one dropped-write toast and `refused`, §1.18),
    `load` (spaces stubbed as "unsupported"; `retrying` and the early
@@ -2973,6 +3902,16 @@ for this). `TrackerStore` registers in `init` (the JS registers at module load).
    `utils/quicklog`), profile, progress, referral, onboarding seed.
 10. **Check-in setup and occurrences**, incl. the drain's occurrence merge.
 11. **SpaceStore** + `mergeSpaceData` + device-local clocks + leak backstops.
+11a. **Private parts** (P8.3; needs 08's `FieldPrivacy` port and 03's
+    `loadSpaceBundle` parts): `TrackerStore+Parts`, `enqueueBatch` and
+    `addStamped`, the drain's part handling (`drainOrder`, the 501 space
+    drop, `decideRefused`, `holdSentPart`, `unholdDroppedPart`, clearing
+    `partsAt`/`folderPartsAt`), the load's parts (the `partsDropped`
+    filter, the sweeps, the join after the overlay, `partsDecidedAway`),
+    then the row writers (`addRow`, `editRow` → `editSplitRow`, `deleteRow`,
+    `restoreEntry` → `restoreSplitRow`, `setEntryVisibility`) and
+    `deleteTracker`'s parts. Tests: §5.31 and §5.32. The area writers and
+    the import come after it (part 2 of this update).
 12. **Connections** (needs `utils/connection.deriveEntries`, connectionService)
     and **auto-share** (needs metrics, goals, shareLog, shareText, postService).
 13. **NotificationStore** (needs the Supabase notification service).
@@ -3016,7 +3955,17 @@ Values marked "computed" were produced by running the JS functions in Node.
 | 401 + code `FRONTEND_SESSION_INVALID` | true |
 | 401 + code `OAUTH_SESSION_MISSING` | true |
 | 400 + code `VALIDATION_TRANSIENT_ERROR` | true |
+| 501 | true (the drain drops a SPACE write answered 501 or `MethodNotImplemented`, §2.4; a public one waits) |
+| 403 + code `SCOPE_MISSING` + `base: true` (03 `XRPCError.base`) | true (since 71efad6) |
+| 403 + code `SCOPE_MISSING`, no `base` | false |
+| 403 + code `SCOPE_PENDING` | false |
 | anything while offline | true |
+
+The rows from 501 down were computed at `ddecb23` from the bundled store's
+`retryable` (Node v22.23.5, online): `{"none":true,"noStatus":true,
+"s500":true,"s501":true,"s400":false,"s403":false,"s408":true,"s429":true,
+"scopeMissingBase":true,"scopeMissing":false,"scopePending":false,
+"session":true}`.
 
 ### 5.3 Outbox
 
@@ -3031,6 +3980,15 @@ Values marked "computed" were produced by running the JS functions in Node.
 5. put `timer/self` then delete `timer/self` → one op, type `delete`.
 6. Log replay: lines `put K1`, `put K2`, `del K1`, then a torn half line → live
    `[K2]`. Compaction keeps exactly the live ops.
+7. P8.3: `add([e, p])` (an entry op and its part op) is ONE log line
+   `{"puts": [e, p]}`: a replay of a log whose last line is that batch cut
+   short holds neither op (a torn trailing line is ignored), and a whole
+   one holds both. Never only the part. Assert by truncating the file
+   mid-line.
+8. P8.3: an op with `since: 1000` and `versions: [{tag: 0, type: put,
+   record: {...}, host: true}, {tag: 1000, type: put, record: {...}}]`
+   round-trips through the log and compaction byte for byte in its fields;
+   an op without them decodes with both `nil` and encodes without the keys.
 
 ### 5.4 Journal and `localWritesFor` (computed)
 
@@ -3367,7 +4325,9 @@ a named DID; `space.putRecord` records descriptor writes. Client capability
 2. **Permanent 400 on a put** (a folder) → op removed, ONE toast `A change
    couldn’t be saved and was reverted.` (error), a load is triggered,
    `refused == []` (not a tracker). On a delete → removed, no toast, no load.
-   (Re-run at `71efad6`, §5.23 for trackers.)
+   (Re-run at `71efad6`, §5.23 for trackers.) Since P8.3 a refused public
+   folder op also sets `folderPartsAt = nil`, and a refused public entry op
+   of any substrate `partsAt = nil` (§2.4; the decision itself is §5.31).
 3. **503** → op kept, the drain stops (later ops not attempted), `sync.syncing
    == false`.
 4. **Session 401** (`FRONTEND_SESSION_INVALID`) → op kept.
@@ -3432,7 +4392,9 @@ value 3.
   `status ready` with the fixture's trackers, `loadedAt == nil`.
 - A snapshot with `trackers: []` paints `ready` (not `loading`).
 - `known: ["preferences", "bogus"]` restores `[.preferences]`.
-- Re-encoding the painted state produces the same keys as `persist()`.
+- Re-encoding the painted state produces the same keys as `persist()`
+  (since P8.3 `entryParts` and `folderParts` among them, never `partsAt`;
+  §5.31 world P "snapshot" and "cold start").
 
 ### 5.22 Small stores
 
@@ -3550,6 +4512,263 @@ theme "dark" } }`.
 | then a retry in flight | `status == .error`, `retrying == true`, `preferences == P` (from the first load; a retry publishes nothing early) |
 | that retry lands | `status == .ready`, `preferences.value.theme == "dark"` |
 
+### 5.27 `DrainOrder` (computed; `DrainOrderTests`)
+
+Computed at `ddecb23` from the bundled store ("How the new vectors were
+computed" in the 2026-12-16 update log). `ME = did:plc:me`, `PERS =
+at://did:plc:me/space/to.atpota.tracker.personal/self`, `RIDE =
+at://did:plc:me/to.atpota.tracker.dataset/ride`; collections are written
+without the `to.atpota.tracker.` prefix; every op is a put unless said.
+
+The pass's raw order (by `ts`): `entryPart q1` (ts 1000, space PERS,
+record `{ entry: at://ME/…entry/q1, tracker: RIDE, fields: [] }`),
+`folderPart home` (1001, PERS), `entry q1` (1002, `{ tracker: RIDE }`),
+`dataset ride` (1003), `folder home` (1004), `entry q2` (1005).
+
+| Test | Expected |
+|---|---|
+| `drainOrder(raw)` | `entry q1`, `dataset ride`, `entryPart q1`, `folder home`, `folderPart home`, `entry q2` |
+| `partFollows(entryPart q1)` | `["did:plc:me::to.atpota.tracker.entry::q1", "did:plc:me::to.atpota.tracker.dataset::ride"]` (its entry, then its tracker) |
+| `partFollows(folderPart home)` | `["did:plc:me::to.atpota.tracker.folder::home"]` |
+| `partFollows(delete entryPart q1)` (no record) | `["did:plc:me::to.atpota.tracker.entry::q1"]` |
+| `partFollows(entry q1)` | `[]` (not a part op) |
+| `partFollows(entryPart c)` whose record names `at://did:plc:other/…dataset/x` | `["did:plc:me::to.atpota.tracker.entry::c"]` (a tracker in another repo is not followed) |
+| `drainOrder([entryPart q1, entry q2])` | unchanged: a part with nothing of its own queued keeps its place |
+| `drainOrder([entryPart a (ts 10), entryPart b (11), dataset ride (12), entry a (13)])`, both parts naming RIDE | `dataset ride`, `entryPart b`, `entry a`, `entryPart a` (each part right after the last write it follows; two parts waiting on one op keep their order) |
+
+### 5.28 `PartVersions` (computed; `PartVersionsTests`)
+
+`P(n)` = `{ $type: to.atpota.tracker.entryPart, fields: [{ key: "hr", value: n }] }`.
+A version is written `tag type record [host]`. The status function of the
+`partDecision` rows is: tag 0 → `known`; the tags listed → as listed;
+any other → `unsure`. `since` = 5 and `collection` = entryPart unless said.
+
+| `partDecision` versions | Expected |
+|---|---|
+| `0 put P(150) host`, `5 put P(160)` | `nil` (the refused write's own version goes; the host's part stays as it is) |
+| `0 delete host`, `5 put P(160)` | `nil` (a new row: the host has no part, and none is written) |
+| `0 delete host`, `3 put P(177)` (3 known), `5 put P(188)` | `.put(P(177))` (as it rode with the write that landed) |
+| `0 put P(150) host`, `3 put P(199)`, `5 delete` | `.put(P(199))` (a write whose answer never came may have landed: its put is kept) |
+| `0 put {fields [hr 150, wt 70]} host`, `3 put P(160)`, `5 delete` | `.put({ $type: entryPart, fields: [{hr, 160}, {wt, 70}] })` (merged column by column over the host's) |
+| `0 put P(150) host`, `3 put P(160)` (3 refused), `5 put P(170)` | `nil` |
+| collection folderPart: `0 put {members [a]}` (not host), `5 put {members [b]}` | `.put({ $type: folderPart, members: ["a"] })` (a part written alone is sent) |
+| `0 put P(150) host`, `3 put P(150)` | `nil` (the merge equals the host's part) |
+| `0 put P(150) host`, `3 delete` | `nil` (an unsure delete is skipped) |
+| `3 put P(160)` alone | `.put(P(160))` (no known version) |
+| `[]` | `nil` |
+
+| `mergePart` | Expected |
+|---|---|
+| entryPart, older `{ fields [hr 150, wt 70], route { polyline "abc" }, createdAt "T0" }`, newer `{ fields [hr 160], createdAt "T0", updatedAt "T1" }` | `{ fields [hr 160, wt 70], route { polyline "abc" }, createdAt "T0", updatedAt "T1" }` (newer's columns first, then older's it doesn't name; a route newer doesn't carry is kept) |
+| folderPart, older `{ members [a, b, c], createdAt "T0" }`, newer `{ members [c, d], createdAt "T0", updatedAt "T1" }` | `{ members [c, d, a, b], createdAt "T0", updatedAt "T1" }` |
+| newer `nil` | older |
+| entryPart, older `{ fields [], route { polyline "abc" } }`, newer `{ fields [], route: null }` | `{ fields [], route: null }` (an explicit null stays) |
+
+`pruneVersions`, parent key `did:plc:me::to.atpota.tracker.entry::h`,
+`refusedSince` ∋ `…entry::h#7`: input `0 put P(150) host`, `7 put P(160)`,
+`8 put P(170)`, `8 put P(171)`, `9 delete` → `0 put P(150)`, `8 put
+P(171)`, `9 delete`. Then `landed` ∋ `…entry::h#8`, the same input →
+`8 put P(171)`, `9 delete`.
+
+### 5.29 `WriteLedger` stamping (computed; `WriteLedgerTests`)
+
+One rkey `r1`. `e(id, ts)` = put entry r1; `p(id, ts, type, record,
+start)` = an entryPart r1 op in PERS. `queued` is the outbox after the
+previous steps (the JS test keeps one map that `stampOps` updates).
+
+| Step | Stamp | Expected |
+|---|---|---|
+| 1 | `[e1 ts 1000, p1 ts 1001 put P(160) start .hostHas(P(150))]`, nothing queued | `e1.since 1000`; `p1.versions`: `0 put P(150) host`, `1000 put P(160)` |
+| 2 | `[e2 ts 1000, p2 ts 1001 put P(170) start .hostHas(P(160))]` | `e2.since 1000` (carried: e1 queued here, never taken); `p2.versions`: `0 put P(150) host`, `1000 put P(170)` (the start ignored: a part op is queued; tag 1000 kept once, newest) |
+| 3 | `ledger.sent[entry key] = "e2"`; `[e3 ts 1000, p3 ts 1001 delete start .hostHas(P(170))]` | `e3.since 1001` (own: strictly after `lastSince`); `p3.versions`: `0 put P(150) host`, `1000 put P(170)`, `1001 delete` |
+| 4 | `ledger.landed` ∋ `…entry::r1#1000`; `[e4 ts 1002, p4 ts 1003 put P(180) start .hostHasNone]` | `e4.since 1001` (carried from e3); `p4.versions`: `1000 put P(170)`, `1001 put P(180)` (pruned before the newest known) |
+| 5 | queued holds entry r2 (id `old`, ts 500, since 400, NOT queued here); `[e5 ts 2000 on r2]` | `e5.since 2000` |
+| 6 | nothing queued; a folderPart op `fp1` alone, record `{ members [x] }`, start `.hostHas({ members [] })` | `fp1.versions`: `0 put {members [x]}` (not host: written alone) |
+
+Also: `versionsOf({ type put, record P(150), ts 900 })` → `900 put`;
+`versionsOf({ type delete, since 850, ts 900 })` → `850 delete`;
+`hostVersion(nil)` → `{ tag 0, type delete, host true }`;
+`mayHaveLanded` of an op whose id is not in `queuedHere` → true, of `e4`
+(queued here, not ambiguous) → false.
+
+### 5.30 `refusedPartOp` (computed; `WriteLedgerTests`)
+
+`live(rkey, type, record, versions)` = the entryPart op of that rkey in
+PERS (id `live-<rkey>`, ts 5); the refused op is a put of entry `<rkey>`
+with the id and `since` given (`ts` = `since`).
+
+| Case | Ledger | Live versions | Refused op | Expected |
+|---|---|---|---|---|
+| A new row refused | `queuedHere` ∋ eA | `0 delete host`, `1000 put P(160)` | eA, since 1000 | `.dropLive` |
+| B edit refused, host 150 | `queuedHere` ∋ eB | `0 put P(150) host`, `1000 put P(160)` | eB, 1000 | `.dropLive` |
+| C landed then refused | `queuedHere` ∋ eC, `landed` ∋ `…entry::c#1000` | live delete: `1000 put P(150)`, `1001 delete` | eC, 1001 | `.replace`: a put of `P(150)`, versions `0 put P(150)` (not host), a new id |
+| D may have landed | (eD not queued here) | `0 put P(150) host`, `1000 put P(160)` | `notHere`, 1000 | `.leave` |
+| E ambiguous | `queuedHere` and `ambiguous` ∋ eE | as D | eE, 1000 | `.leave` |
+| F older part only | `queuedHere` ∋ eF | live put P(165): `0 put P(165)` | eF, 2000 | `.leave` |
+| G older delete | `queuedHere` ∋ eG | live delete: `0 put P(165) host`, `900 delete` | eG, 1000 | `.dropLive` (the host's part stays) |
+
+### 5.31 Private parts in the store (`check-spaces.mjs`; `PartsStoreTests`)
+
+Integration tests over a fake `StoreServices` that holds a public repo and
+the personal space, as `check-spaces.mjs`'s worlds do. Each row is a
+`check` of that script (passing at `ddecb23`: 357 passed, 0 failed);
+the Swift test asserts the same values. `SpaceStore` is ready: `{ status
+ready, supported true, reason nil, personal PERS, groups [] }` unless
+said.
+
+**World P** ("a load joins each part to its entry by rkey", "writing a
+row splits it", "deleting a tracker deletes its parts", "where the part
+can’t be written"). Ride (`RIDE`): columns `km` Distance, `hr` Heart rate
+(private), `kcal` Calories (unlisted); Lift: `reps`. Host entries: r1
+`{km 100, kcal 300}`, r2 `{km 50}`, r3 `{km 70, hr 120}` (written before
+Heart rate turned private), l1 (Lift) `{reps 5}`. Parts in PERS: r1 `{hr
+150}`, r9 `{hr 99}` (an orphan). A space tracker `secret` in PERS.
+
+| Test | Expected (JS) |
+|---|---|
+| load: r1 joined | `value.fields` `[km 100, hr 150, kcal 300]`; `part.entryFields` `[km 100, kcal 300]`; `part.space` PERS, `part.rkey` r1 |
+| load: no part | r2 and l1 have no `part` |
+| load: the orphan | r9 is no row; `entryParts` rkeys `[r1, r9]`; nothing swept |
+| load: read whole | `partsAt` set |
+| snapshot | `entryParts` `[r1, r9]`; r1's row in `entriesByTracker` reads `[km, hr, kcal]`; no `partsAt` key |
+| a failed part read | the parts `[r1, r9]` and the join held; `partsAt` unchanged; the load lands (`loadedAt` moves) |
+| cold start | joined rows `[km, hr, kcal]`, 2 parts, `partsAt` nil |
+| `addRow(ride, [km 120, hr 160, kcal 410])` | queued: put entry (no space) with fields `[km, kcal]`, then put entryPart, same rkey, space PERS, record `{ $type: entryPart, entry: at://ME/…entry/<rkey>, tracker: RIDE, fields: [{hr, 160}], createdAt: <the entry's> }`; two ops; sent in that order; returns `{ ok, rkey }` only; the row kept is joined `[km, hr, kcal]` |
+| a form with no private column (Lift) | one op, record keys `$type tracker trackerKind date fields visibility createdAt`, the row `{ rkey, value }` only |
+| note-only edit of r1 | one op: fields `[km, kcal]`, note "Windy"; the row still `[km, hr, kcal]` |
+| changed private value (hr 155) | entry `[km, kcal]`, then put entryPart PERS `[hr 155]`, `createdAt` T0 kept, `updatedAt` set |
+| private values unchanged | entry only |
+| a copy of the row without its `part` key | entry only, `[km, kcal]` |
+| no private value left | put entry, delete entryPart PERS; the row has no `part`; not in `entryParts` |
+| a row gaining a private value | entry `[km]`, put entryPart `[hr 140]` with no `updatedAt` |
+| r3 (written before private) edited | entry `[km]`, part `[hr 121]` |
+| `setEntryVisibility(r1, "unlisted")` | one op: `[km, kcal]`, visibility unlisted; the row still whole, visibility unlisted |
+| `deleteRow(r1)` | delete entry, delete entryPart PERS |
+| `restoreEntry` | put entry `[km, kcal]` (visibility unlisted), then put entryPart PERS `[hr 160]`; the row whole again |
+| a part put outside the personal space | only the entry queued; said `A change that would have made private space data public wasn’t saved.` |
+| a tracker in a space | one entry op in PERS with `[hr]` |
+| the drain meets a part op with no space | nothing sent, nothing left, the leak words said |
+| `deleteTracker(ride)` | part deletes r1 and r9 in PERS (the orphan too), entry deletes r1 r2 r3; no `entryParts` row names RIDE after |
+| parts not read (`partsAt` nil) | nothing joined; an edit queues the entry alone `[km]`; a delete queues the entry delete alone; its Undo the entry put alone, and a whole load joins the host's part (hr 140) |
+| parts not read, typed hr over a public value | entry `[km 72, hr 120]` as stored; said `Heart rate wasn’t saved: it’s kept in your private space, which hasn’t loaded yet.` |
+| spaces off | no part space; `addRow` queues the entry `[km, kcal]` only; said `Heart rate wasn’t saved: it’s kept in your private space, which isn’t available here.`; with only a private value `{ ok: false }`, nothing queued |
+| someone else's personal space | never a destination (`privatePartSpace` nil) |
+
+**World Q** (the second world's groups). Outcomes:
+
+| Group / test | Expected (JS) |
+|---|---|
+| sweep: a partial load, or a failed part read | no part delete |
+| sweep: a whole load | delete g1 in PERS (its tracker gone), never r9; held and host parts `[r1, r2, r9]` |
+| queued after its entry | the part op's `ts` > the entry's; sent entry, then part; an edit or a visibility flip keeping the private values leaves the part op as it was (older); sent entry then part, the host's part still hr 142 |
+| an edit that can't keep a typed private value | unread: the loading words, entry `[km 9, hr 120]`; a held value sent back as it was, or a locked input left out: nothing said; spaces off: the unavailable words, only `put entry r2`, `[km 13]`; parts read: the part takes `[hr 171]`, nothing said |
+| `projectMilestoneStatus` | unread: `done false, indeterminate true, held loading`, `partsState { read false, reachable true }`; spaces off: `held unavailable`, `{ read false, reachable false }`; read: not indeterminate, no `held`, `goalStatus.current` 145.5; `partsState` is the same value until it changes |
+| a part read that keeps failing | after four loads whose parts failed, one failed space tracker read still holds the tracker; `loadedAt` doesn't move |
+| a refused write changes nothing | spaces off, an edit from a stale joined copy whose public fields held hr: the leak words, `{ ok: false }`, nothing queued, the row and snapshot as they were; `setEntryVisibility` the same; a stale bare copy: `{ ok: true }`, entry `[km 72]`, no leak words |
+| a check-in's revert (`deleteRow`, then `restoreEntry`) | the fields before the edit, no `part`; queued `put entry r5`, `delete entryPart r5 PERS`; to a version whose hr was public after an edit moved it: the leak words, entry `[km 75]`, part `[hr 120]`, the row's part `[hr 120]` with `entryFields [km 75]`, hr in no public write |
+
+**World SW** (every group below and §5.32). Ride: `km` Distance, `hr`
+Heart rate (private); "with Weight" adds `wt` Weight (private). Cycling
+(`cyc`): a ride workout with routes in A private space. Host entries r1
+`{km 10}` (2026-10-01), r2 `{km 12}` (2026-10-02), c1 (Cycling); parts in
+PERS: r1 `{hr 150}`, r2 `{hr 160}`, c1 a route only (`fields: []`). The
+fake PDS can fail a public write by collection (502 retried, 400 refused
+for good), fail every space write (502), run code while a put is in
+flight (`onPut`), after the host applied it (`afterPut`, which may throw:
+an answer lost), or while a space put is in flight, fail the part reads,
+and hide entries from `listRecords`. In the outcomes: "sent" is every
+write the fake PDS applied for that rkey during the pass under test (public
+and space, `[kind, collection]`, in order); "host" the host's part fields
+(nil when it has none); "hr" the store's row's Heart rate; "joined" whether
+that row carries `part`; "left" the outbox after (a count, or the
+collections left). A refusal case drains with the entry write answered 400,
+then reloads, then reads the outcome. `kept150` = `{ sent [], host [hr
+150], hr 150, joined true, left 0 }`.
+
+| Group / test | Expected (JS) |
+|---|---|
+| no sweep: an entry not listed yet | nothing asked or written; part on the host and held, not joined |
+| no sweep: entries gone on the host | `{ asked [], writes [], onHost [true, true], held [true, true], rows [false, false], partsAt true }`; the same after more loads, in the next session and on a cold sign-in |
+| …the entry back (another device's Undo) | joined, hr 160 |
+| a row deleted with the parts unread | `{ partsAt nil, joined false }`, then no part delete, the part on the host; its Undo: joined, hr 150 |
+| `deleteRow` of a row whose part isn't held | queued `[delete entry r7]` only; host part `[hr 171]`; Undo `[put entry r7]`; a whole load: joined, hr 171 |
+| a part held only in the parts list | `{ joined false, held true, fields [km] }`; delete entry r2 and entryPart r2 PERS; Undo puts both; joined hr 160 |
+| the drain: a note-only edit | the part op as it was, older than the entry's |
+| …the entry's put keeps failing | `{ sent [], tried true, left [entry, entryPart], onHost false }` |
+| …then it lands | sent `put entry`, `put entryPart`; host hr 177, note "Windy", left 0 |
+| ops queued in any order | as §5.27's `drainOrder(raw)` |
+| an area's part while its folder's put fails, then lands | `{ sent [], left [folder, folderPart] }`, then `{ sent [folder home, folderPart home], left 0 }` |
+| never half: a new row's entry put refused | `{ sent [], left 0, onHost [false, false], row false, held false }` |
+| …an edit refused | `{ sent [], left 0, host [hr 150], hr 150 }` |
+| …a delete refused | `{ sent [], left 0, onHost [true, true], joined true, hr 150 }` |
+| …a part op queued before the refused entry put | `{ sent [put entryPart], host [hr 165] }` |
+| …a refused folder put | `{ sent [], left 0, onHost false }` |
+| …a part DELETE queued before the refused entry put | `{ sent [], left 0, host [hr 165] }` |
+| write by write: two edits offline | `{ part delete, sameOp true, older true, since true }`; refused: `kept150`; the same through a 502, an edit, then a 400: `kept150` |
+| …a part put riding with a 502'd write, the next edit refused | `{ sent [put entryPart], host [hr 199], hr 199, joined true, left 0 }` |
+| …a new row's entry landed, its part retried | `{ entry true, part false, left [entryPart] }`; an edit coalescing into it, refused: `{ sent [put entryPart], host [hr 177], hr 177, joined true, left 0 }` |
+| …the edit made while the entry put is in flight | `{ entry [km 43], part nil, left [entry, entryPart] }`; refused: as the row above |
+| …superseded (edited again while the refused put is in flight) | that pass `{ sent [], left [entry, entryPart], host [hr 150] }`; the newer refused: `kept150`; or it lands: `{ sent [put entry, delete entryPart], host nil, hr 150, joined false, left 0, entry [km 10, hr 150], note "two" }` |
+| …a sign-out inside the refusal, before its parts are decided | for both follow-ups: `{ left [entry, entryPart], host [hr 150], sent [] }`; signed in, refused again: `kept150` with entry `[km 10]`; or the entry put lands: `{ sent [put entry, delete entryPart], host nil, hr 150, joined false, left 0, entry [km 10, hr 150] }` |
+| …a sign-out while the parts are dropped | `{ order [part, entry], left [], host [hr 150] }`; signed in: `kept150` |
+| …an import with the parts unread, its entry gone, its part on the host | `{ partsAt nil, held false, row false }`; queued `[put entry]` only; once read: `{ host [hr 152], entry true, joined true, hr 152 }` (the import's own rows: part 2) |
+
+### 5.32 The probes that once lost a value (`check-spaces.mjs`; `PartsRefusalTests`)
+
+Each is named as in `check-spaces.mjs` and was a lost private value before
+its fix; each now keeps it. World SW (§5.31). `v150` = `{ host 150, row
+150, joined true }`: the host holds Heart rate 150 (in its entry's fields
+or its part's, whichever has the column), the store's row reads 150, and
+the row carries `part`; `wt70` the same for Weight 70. A
+"relaunch" is `reset` and `initialize` offline with the outbox file and
+the snapshot kept (a new `WriteLedger`, as a reloaded page has new module
+state).
+
+| Swift test | Steps | Expected (JS) |
+|---|---|---|
+| `versionsLanded` | a new row offline; spaces fail (503); its entry lands, its part's put retried | `{ landed true, partOnHost false, left [entryPart] }` |
+| `deleteOverPut` | then Heart rate turned Public and the row edited | the part op a delete, versions `[put (not host), delete (not host)]` (the host's none pruned: the write it rode with landed) |
+| `b1Vis` | that edit refused | `v150` |
+| `b1Clear` | the edit clears Heart rate instead, refused | `v150` |
+| `b1Wt` | with Weight; Heart rate turned Public (a smaller put over the put), refused | `{ hr v150, wt wt70 }` |
+| `cDel` | the row deleted, its entry's delete refused | `v150` and the entry on the host |
+| `cChain3` | edit 2 (hr 160) lands with the part still failing (`{ note "two", partOnHost false }`); edit 3 (a delete) refused | `{ host 160, row 160, joined true }` |
+| `cRelogin` | signed out and in between, the edit refused | `v150` |
+| `cImport` | an imported workout's entry landed, its part failing (`{ landed true, partOnHost false, left [entryPart] }`); the same file again (a delete) refused | `{ host 139, row 139, joined true }` (the import is part 2; this probe runs once it is ported) |
+| `b2Two` | with Weight; the edit made while the first part put is in flight, refused | `{ hr v150, wt wt70 }` |
+| `b5Refuse2` | refused while a newer edit waits, then that one refused | `{ hr v150, wt wt70, partSent false }` |
+| `b3Direct` | a pass started inside the edit's enqueue, the edit refused | `v150` (in Swift the pass cannot start inside: assert the same outcome with the pass run right after) |
+| `v8` | a pass snapshotting the moment the entry op is in the outbox | that pass `{ left [], partOnHost true }`; refused: `v150` |
+| `v9Note` | an entry put that landed with its answer lost (502): `{ landed true, partOnHost false, left [entry, entryPart] }`; a note edited and refused | `v150` |
+| `kLost` | a new row's entry put landed with its answer lost | `{ landed true, partOnHost false, left [entry, entryPart] }` (also as the start of `k2Add`) |
+| `k1Note` | relaunched offline, the note edited | the edit starts its own `since` (true); refused: `v150` |
+| `k1Hr` | relaunched, Heart rate edited to 160, refused | `v150` |
+| `k1bChecking`, `k1bNoAnswer` | relaunched while the spaces are still checked, or with no answer | `v150` each |
+| `k2Add` | the same op sent again and refused, no edit between | `v150` |
+| `k2Relaunch` | the retry refused from a launch that didn't queue it | `v150` |
+| `k2Flip` | Heart rate Public in the entry (`{ entry [km 10, hr 150], partOnHost false }`), turned Private, a note edit moving it into the part, its entry put landed with the answer lost (`{ entry [km 10], note "moved", partOnHost false, left [entry, entryPart] }`); the retry refused | `v150` |
+| `k2Import` | three workouts in one batch: the first's entry landed, the second's landed with its answer lost, no part sent (`[[true, false], [true, false], [false, false]]`); the retry refused | each `{ entry true, host 140/141/142, row the same, joined true }` (part 2's import) |
+| `k3Lost` | an area Body (Run public, Resting pulse in PERS): its folder put landed with the answer lost | `{ folder [Run], partOnHost false, left [folder, folderPart] }` (area writers: part 2) |
+| `k2Area` | the folder put's retry refused | `{ name Body, folder [Run], part [Run, Resting pulse], order [Run, Resting pulse] }` |
+| `k1Area` | relaunched offline, the area renamed, the rename refused | as `k2Area` |
+| `kSignOutLost` | a sign-out while a new row's entry put is out (it lands, its 502 after) | `{ landed true, partOnHost false, left [entry, entryPart] }` |
+| `kSignOut` | signed in again in the same session, a note edited and refused | `v150` |
+| `snapshotInside` | a pass started while an edit is being written | sends nothing until the write is done: `{ sent [] }` (Swift: by construction) |
+| `snapshotLock` | so it reads the two edits as one op; refused | `{ sent [], host [hr 150], hr 150, joined true, left 0, entry [km 10], note nil }` |
+| `r1Delete`, `r1Clear` | with Weight; a row's delete, or an edit clearing its private values, refused, the reload's part read failing | after: `{ partsAt nil, row true, joined false }`; Heart rate then typed: `{ hr v150, wt wt70 }` |
+| `r2` | an area's delete refused, the reload's part read failing; Sleep then added | after: `{ back true, gate loading }`; then `{ name Body, folder [Run, Walk], part [Run, Resting pulse, Walk], order the same, partOnHost true }` (part 2) |
+| `r3` | a new row's entry put refused, its part op dropped (mid-pass `{ joined true, left [] }`); its note edited before the reload | `{ note "windy", hr v150, wt wt70 }` |
+| `r4Checking`, `r4NoAnswer` | Heart rate cleared offline, relaunched (spaces checked, or no answer), the clear refused | the row reads 150; deleted and undone: `{ hr v150, wt wt70 }` |
+| `r5Note`, `r5Flip`, `r5Relaunch` | Heart rate edited, Weight turned Public and the row edited (queued: entry `[km, wt]`, part `[hr]`); that entry put refused, the reload's part read failing | after: `{ partsAt nil, joined false, keys [km] }`; then a note edited (or Weight private again; or, relaunched, Heart rate typed): `{ note "windy", hr v150, wt wt70 }` |
+| `r6` | the R5 refusal while a load is in flight (its reads back before the decision, holding hr 160) | it lands `{ during [hr], partsAt nil, joined false, keys [km] }`; a note edited: `{ note "windy", hr v150, wt wt70 }` |
+| `u1Checking`, `u1NoAnswer` | signed out and in, spaces checked or no answer | Body's gate `unavailable`; Body deleted, then a whole load: `{ folder false, partOnHost true }` (not swept); Undo: as `r2`'s end (part 2) |
+| `u2Relaunch`, `u2Signin`, `u2Later` | Body deleted with the spaces checked (no part delete), the delete failing; a whole load | queued `[delete folder]` only; the delete refused for good: as `r2`'s end (part 2) |
+
+The area rows (`k3Lost`, `k2Area`, `k1Area`, `r2`, `u1*`, `u2*`) and the
+import rows (`cImport`, `k2Import`) exercise the drain and load paths of
+this part through writers that part 2 of this update specifies; port them
+with those writers.
+
 ---
 
 ## 6. Open questions for the coordinator
@@ -3591,6 +4810,32 @@ theme "dark" } }`.
     therefore has no words to speak. Either 21 checks the session before it
     calls the store (default), or 00 §3.16's `StoreRefusal` gains a
     `signedOut` case with words of its own (no web string exists to quote).
+11. **The write ledger across a relaunch** (added 2026-12-16, I-new-02-1):
+    the JS keeps `_sent`, `_tried`, `_queuedHere`, `_ambiguous`, `_landed`
+    and `_refusedSince` per page, so after a reload every queued op reads as
+    "may have landed" and a refusal keeps more versions (the accepted cost
+    of §2.26 point 7). Options: (a) keep the `WriteLedger` in memory only,
+    as the JS (default; every probe of §5.32 then holds as computed); (b)
+    persist it beside the outbox so a relaunch knows what this device sent.
+    (b) would change outcomes the web never produces, and its file could
+    outlive the outbox it describes.
+12. **A part's own put refused for good** (I-new-02-2): docs/SPACES.md
+    names it as one of the three ways a value can still be lost (the space
+    write answered 4xx is dropped like any 4xx, said by the dropped-write
+    toast). Options: (a) parity (default); (b) on iOS keep a refused part
+    put in a local file and offer it again after the next whole read. (b)
+    has no web counterpart and no copy.
+13. **File protection for the store's files** (I-new-02-3): since P8.3 the
+    snapshot (joined rows and `entryParts`) and the outbox (part ops'
+    records and `versions`) hold private-space values in clear on the
+    device, as the web's `localStorage` and IndexedDB do. Options: (a) set
+    `.completeUntilFirstUserAuthentication` explicitly on both (the system
+    default, stated so a later change is deliberate; a background drain
+    can still read the outbox while the phone is locked) (default); (b)
+    `.complete` for the snapshot only (it can't be read while the phone is
+    locked, so a background refresh or an intent run then has no cold
+    paint and no widget data). Either way no copy calls this encryption of
+    the data (CLAUDE.md "Privacy").
 
 ---
 
@@ -3809,3 +5054,174 @@ were checked through check-shell's timed groups, not re-derived at other
 durations. The early-preferences "a retry publishes nothing early" row of
 5.26 follows from the code's `status === 'loading'` test; the vector cannot
 tell an early row from the first load's.
+
+## Update log (2026-12-16: web 71efad6 → ddecb23)
+
+Read against `git diff 71efad6 HEAD -- src/state` and the code at
+`ddecb23`. Three of the files this spec covers changed: `trackerStore.js`
+(4261 → 6129 lines; two PRs, #163, Phase 8 with D-24 to D-28, and #166,
+the narrowed sign-in scopes), `outbox.js` (its header comment only:
+behaviour unchanged) and `toastStore.js` (83 → 101 lines). This update is in two
+parts. Part 1 (this table) covers the outbox and the private parts of P8.3:
+the op's `since` and `versions`, `enqueueBatch` and its stamping, the
+drain's order and refusal decisions, the lock, the load's parts and
+sweeps, `mergeSpaceData`, the row writers and `deleteTracker`'s parts, and
+`retryable`'s `SCOPE_MISSING`. Part 2 covers the area writers and the area
+gate (P8.4), the import, routes and `heldEntryRkeys` (P8.6), units (P8.1)
+and `toastStore.js`; it adds its rows to this table and continues the
+numbering below. The split rules themselves are 08's (`fieldPrivacy`,
+`areas`) and 04's (`project.goalPartsHold`); this spec cites them by JS
+name. docs/SPACES.md "Private fields" → "Writes" was read at `ddecb23` for
+the accepted costs (§2.26 quotes them verbatim).
+
+| Section | Change | Web source at HEAD |
+|---|---|---|
+| Scope table | `trackerStore.js` 4261 → 6129 lines and its private-parts note; `outbox.js` 111 lines, ops stored whole (`since`, `versions` ride opaquely). | `src/state/trackerStore.js`, `src/state/outbox.js` |
+| 0 | Item 4: `drainOrder` (a part after the write it follows), `SCOPE_MISSING` with `base: true` retryable, a space write answered 501 dropped. Item 11 (new): private parts in one paragraph. | `trackerStore.js#_drainOutbox`, `#retryable`, `#drainOrder` |
+| 1.1 | Module state for parts (`_partsSwept`, `_folderPartsSwept`, `_areasDeletedHere`, `_partsDecidedAway`, `_partsDropped`, `_sent`, `_tried`, `_queuedHere`, `_ambiguous`, `_landed`, `_refusedSince`, `_lastSince`, `_outboxLock`, `_deletedRows`, `_partsState`, `_areaPartsState`, `_unsavedToast`); constants `PRIVATE_LEAK_WORDS`, `PARENT_OF_PART`, `PARENT_COLLECTIONS`, `SENT_MARKED`, `AT_URI_RE`, `DELETED_ROWS_MAX`; `LEAK_REFUSED.folder` now `A tracker in a group’s space can’t be in an area.`; `LIST_SLICE` and `TRACKER_COLLECTIONS` gain `entryPart` and `folderPart`. | `trackerStore.js`, `services/trackerService.js#TRACKER_COLLECTIONS` |
+| 1.2 | `INITIAL_STATE` verbatim (`entryParts`, `partsAt`, `folderParts`, `folderPartsAt`); their rows; the joined row and `PartRow`. | `trackerStore.js#INITIAL_STATE` |
+| 1.3 | `initTrackers` (parts from the snapshot, the two stamps null), `resetTrackers` (what it clears and what it keeps), `enqueue` (through `addStamped`), `enqueuePut`'s new options (`prior`, `priorRoute`, `after`), `enqueueBatch` and `addStamped` (new), `enqueueDeletes`, `persist` (two new keys). | `trackerStore.js` |
+| 1.4 | `mergeSpaceData`'s return shape; `withHeldSpaceRecords` holds parts; `heldInSpaces`, `partsOfGoneTrackers`, `deleteParts`, `deleteFolderParts`, `partRkey`. | `trackerStore.js` |
+| 1.5 | The personal space accepts `entryPart` and `folderPart`; part writers pass the space explicitly. | `trackerStore.js#inferSpace`, `constants/spaces.js` |
+| 1.8 | `addRow`, `editRow`, `deleteRow`, `restoreEntry`, `setEntryVisibility` route the part. | `trackerStore.js` |
+| 1.16 | `privatePartSpace`, `getPartsState`, `usePartsState`, `goalHeld`; the area selectors named for part 2. | `trackerStore.js` |
+| 1.17 | `outbox.js`: the header comment only. | `src/state/outbox.js` |
+| 1.20 (new) | The store's private-part plumbing: where a part goes, part rows, stamps, versions and the decision, the enqueue backstops, the unsaved words. | `trackerStore.js` |
+| 2.3 | Op shape: `since`, `versions`; a part item's `base` turned into the first version and never stored. | `trackerStore.js#stampOps`, `#enqueueBatch` |
+| 2.4 | The drain rewritten: the snapshot under the lock, `drainOrder`, the per-tab bookkeeping, the 501 space drop, clearing `partsAt`/`folderPartsAt`, `decideRefused`; `partFollows`, `drainOrder` and `retryable` verbatim. | `trackerStore.js#_drainOutbox`, `#decideRefused`, `#retryable` |
+| 2.5 | The load from `mergeSpaceData` on: the parts, the `_partsDropped` filter, the sweeps, the join after the overlay, `_partsDecidedAway`, the two stamps. | `trackerStore.js#load` |
+| 2.6 | Part ops are overlaid like any `LIST_SLICE` op. | `trackerStore.js#LIST_SLICE`, `#overlayLocalWrites` |
+| 2.9 | Edits by rkey: split rows; the part record's shape. | `trackerStore.js#editSplitRow`, `utils/fieldPrivacy.js#partFor` |
+| 2.10 | `mergeSpaceData` rewritten (row parts dropped and area parts held where spaces don't work, `partsRead`/`folderPartsRead`); `loadSpaceBundle` returns `parts` and `folderParts` (03); the private-part backstops. | `trackerStore.js#mergeSpaceData`, `services/spaceService.js#loadSpaceBundle` |
+| 2.15 | `deleteTracker` deletes its parts (blind only where the parts weren't read and the form writes parts) in one batch. | `trackerStore.js#deleteTracker` |
+| 2.21 | The backstop's leak words, the unsaved-private words in both forms, `LEAK_REFUSED.folder`'s new words. | `trackerStore.js#unsavedPrivateWords`, `#LEAK_REFUSED` |
+| 2.25 | Quirks 22 to 27. | `trackerStore.js` |
+| 2.26 (new) | Private parts end to end: the writers, `editSplitRow` and `restoreSplitRow`, `enqueueBatch`, the stamps, the decision, the lock, after a refusal, the accepted costs (docs/SPACES.md verbatim) and what iOS changes. | `trackerStore.js`, `docs/SPACES.md` "Writes" |
+| 3.1 | New files: `WriteLedger`, `DrainOrder`, `PartVersions`, `PartBackstop`, `TrackerStore+Parts`; `+Drain` holds `enqueueBatch`, `addStamped`, `decideRefused`. | |
+| 3.2 | The part value types (`TagStatus`, `PartVersion`, `PartTarget`, `RefusedPartOutcome`, `PartStart`, `PartsState`, `PartsHold`), 01's `RepoRecord.part`, `sameRecord` by value. | |
+| 3.3 | `SpaceBundle` gains `parts` and `folderParts`. | `services/spaceService.js#loadSpaceBundle` |
+| 3.4 | The observed part state; `privatePartSpace`, `partsState`, `goalHeld`; the internal batch and backstop calls. | |
+| 3.5 | `OutboxOp.since`, `versions`; the `{"puts": [...]}` log line; `BatchItem`; `WriteLedger`; the lock as three synchronous main-actor sections. | |
+| 3.6 | The snapshot's two new keys; the stamps and the ledger never stored; private values in the file. | `trackerStore.js#persist`, `#initTrackers` |
+| 3.7 | The lock is the main actor; the part bookkeeping as instance state; what `reset` keeps. | |
+| 4 | Steps 3 and 5 name the new pieces; step 11a (new): private parts. | |
+| 5.2 | Rows for 501, `SCOPE_MISSING` with and without `base`, `SCOPE_PENDING`; computed. | bundled `retryable` |
+| 5.3 | #7 the batch line, #8 `since` and `versions` round-trip. | |
+| 5.18, 5.21 | A refusal clears `partsAt`/`folderPartsAt`; the snapshot's keys. | `trackerStore.js#_drainOutbox`, `#persist` |
+| 5.27 to 5.30 (new) | `drainOrder`, `partDecision`, `mergePart`, `pruneVersions`, stamping and `refusedPartOp`: computed. | bundled store |
+| 5.31, 5.32 (new) | `check-spaces.mjs`'s store probes as named Swift tests, each "probe that once lost a value" by name, with the JS outcomes. | `scripts/check-spaces.mjs` |
+| 6 | Q11 to Q13 (new): the ledger across a relaunch, a part's own put refused, file protection. | |
+
+**How the new vectors were computed.** In the scratchpad (outside the
+repo): `git archive ddecb23` unpacked with its npm dependencies installed
+there. A script bundled `src/state/trackerStore.js` with esbuild as
+`scripts/check-shell.mjs#bundleStore` does (an in-memory outbox stub, the
+toast stub, a space-state stub), plus an export block appended to the
+bundled copy only (never to the repo) exposing `drainOrder`,
+`partFollows`, `partDecision`, `mergePart`, `pruneVersions`, `versionsOf`,
+`hostVersion`, `refusedPartOp`, `stampOps`, `retryable`, `mayHaveLanded`,
+`tagKey` and setters for the per-tab sets. Three scripts drove it (Node
+v22.23.5, `TZ=Europe/London`, `navigator.onLine = true`) for §5.2's new
+rows and §5.27 to §5.30. `scripts/check-spaces.mjs` ran in the same copy
+at `ddecb23`: 357 passed, 0 failed, every store group of §5.31 and §5.32
+among them (re-run at the end of this update with the same result).
+
+**Checked and unchanged.** The clock and `resolveClock` (2.8), the counter
+(2.13), comments and the social graph (2.17), check-in setup and
+occurrences (2.18, 2.19), the singletons' confirm path (2.7), the journal
+and `localWritesFor` (2.6, apart from the two `LIST_SLICE` rows): no hunk
+of the diff touches them. `outbox.js`'s functions (`opKey`, `addOp`,
+`addOps`, `deleteOp`, `deleteOpIf`, `getOps`, `getOp`, `countOps`) are
+byte-identical. A form with no private column writes exactly the record
+and the one op it wrote before (check-spaces "a form with no private
+column: exactly today’s record and op, no part"), so §5.16's dataset rows
+stand. The drain's other rules (the leak backstop on public puts,
+`deleteOpIf`, the one dropped-write toast, `refused`, the occurrence merge,
+the reload on a drop) are as 2.4 had them, with the part steps added
+between. Vectors 5.1, 5.4 to 5.17, 5.19, 5.20, 5.22 to 5.26 stand.
+
+**Not verified.** No Swift toolchain was available, so the §3 Swift was
+not type-checked. The `{"puts"}` log line and the synchronous lock are
+design choices here, not ports of a JS line; their tests (§5.3 #7, §5.32
+`b3Direct`, `v8`, `snapshotInside`, `snapshotLock`) describe the outcome
+the JS gives, not a run in Swift. The area rows and the import rows of
+§5.32 were confirmed only in JS: their writers are part 2's. 08's split
+rules were taken from their JS names at `ddecb23`, not from 08's Swift
+(being written alongside).
+
+### For 00 and the README
+
+New Swift files for 00 §4.1 (`Store/`, owner 02) and §4.6:
+
+| Path | Contents | Suite |
+|---|---|---|
+| `Store/Outbox/WriteLedger.swift` | `WriteLedger` (the per-session write bookkeeping: `sent`, `tried`, `queuedHere`, `ambiguous`, `landed`, `refusedSince`, `lastSince`; `tagStatus`, `mayHaveLanded`, `ownSince`, `sinceFor`, `stamp`, `refusedPartOp`, `resetForSignOut`) | `WriteLedgerTests` (02 §5.29, §5.30) |
+| `Store/Pure/DrainOrder.swift` | `DrainOrder.partFollows(_:)`, `DrainOrder.order(_:)` | `DrainOrderTests` (02 §5.27) |
+| `Store/Pure/PartVersions.swift` | `TagStatus`, `PartVersion`, `PartTarget`, `RefusedPartOutcome`, `PartStart`; `PartVersions.versionsOf`, `hostVersion`, `versionOf`, `prune`, `mergePart`, `decision`, `sameRecord` | `PartVersionsTests` (02 §5.28) |
+| `Store/Pure/PartBackstop.swift` | `isFolderPartRecordFor`, `carriesPrivateValue`, `unsavedPrivateWords`, `unsavedPrivateKeys`, `joinNames` (the rules over 08's `FieldPrivacy`) | `PartsStoreTests` |
+| `Store/TrackerStore+Parts.swift` | the store's part plumbing (02 §1.20, §2.26) | `PartsStoreTests`, `PartsRefusalTests` (02 §5.31, §5.32) |
+
+Changed rows: `Store/Core/StoreTypes.swift` adds `PartsState`, `PartsHold`,
+and `SpaceBundle` gains `parts` and `folderParts` (with 03);
+`Store/Outbox/OutboxOp.swift` adds `since: Int64?` and `versions:
+[PartVersion]?`; `OutboxLog` adds the `{"puts": [...]}` line (one line per
+`add(_ ops:)`); the `+Drain` row adds `enqueueBatch`, `addStamped`,
+`decideRefused`; §4.6's `Store/` list adds `DrainOrderTests`,
+`PartVersionsTests`, `WriteLedgerTests`, `PartsStoreTests`,
+`PartsRefusalTests`. Renames for §5: none.
+
+Rulings:
+
+- **C-new-02-1** The outbox lock is the main actor. `addStamped`, the
+  drain's snapshot with its `sent` marks, and `decideRefused` are
+  synchronous `@MainActor` sections with no `await` inside; no lock type
+  and no actor. Why: the JS lock (`underOutboxLock`) exists only because
+  every IndexedDB call awaits; the Swift outbox is synchronous (02 §3.5),
+  so a section with no suspension point runs whole. 00 §6.1's isolation
+  table already has `TrackerStore` and `Outbox` on the main actor; add the
+  rule "never `await` inside these three" to 00 §6.4's pitfalls.
+- **C-new-02-2** A part item's start (the JS `base` on a part item) is a
+  transient `BatchItem.start: PartStart?`, turned into the first version by
+  `WriteLedger.stamp` and never stored. `OutboxOp.base` stays the
+  occurrence's merge base only (02 §2.19). Why: the JS deletes `base` from
+  a part op before storing it, and the two uses never meet; one field for
+  both would invite a stored part `base`.
+- **C-new-02-3** `sameRecord` compares `JSONValue`s by value. The JS
+  compares `JSON.stringify` texts, so a different key order reads as
+  "different" there; where that happens the JS re-sends a record the host
+  already has (or replaces a live op with an equal one), Swift sends
+  nothing more. The host ends with the same record. Why: a `JSONObject`
+  has no key order (01).
+- **C-new-02-4** `StoreRefusal` gains `privateLeak` (`message` =
+  `A change that would have made private space data public wasn’t saved.`)
+  and `unsavedPrivate(String)` (the words `unsavedPrivateWords` composes,
+  02 §1.20), returned with `ok: false` by the row writers when the JS
+  toasts them and refuses; and `LeakRefusal.folder`'s `message` becomes
+  `A tracker in a group’s space can’t be in an area.` (was `A tracker in a
+  private space can only be in a folder in the same space.`). A row write
+  that saves its public values and toasts the unsaved words returns `ok:
+  true` with no refusal, as the JS.
+
+Owner questions (02 §6):
+
+- **I-new-02-1** The write ledger across a relaunch: (a) in memory only, as
+  the JS (default); (b) persisted beside the outbox.
+- **I-new-02-2** A part's own put refused for good: (a) dropped as the web
+  drops it (default); (b) kept in a local file and offered again after the
+  next whole read.
+- **I-new-02-3** File protection for the snapshot and the outbox, which now
+  hold private-space values: (a) `.completeUntilFirstUserAuthentication`
+  stated explicitly on both (default); (b) `.complete` for the snapshot.
+
+Build plan (README):
+
+- **K3.3** also: `OutboxOp.since`/`versions`, the `{"puts"}` batch line,
+  and the pure `DrainOrder`, `PartVersions` and `WriteLedger` with 02 §5.27
+  to §5.30 (02 §4 steps 3 and 5).
+- **K3.6** also, after 08's `FieldPrivacy` port and 03's `loadSpaceBundle`
+  parts (K3.2): the private parts in the store (02 §4 step 11a) with 02
+  §5.31 and §5.32; the area and import rows of §5.32 with part 2's
+  writers.
+
+Part 2 of this update continues the table above and these lists (next
+numbers C-new-02-5 and I-new-02-4).

@@ -427,12 +427,36 @@ function fakeRes() {
 
 await check('backend status: a supporter row it couldn’t read is a 503, never “not a supporter”', async () => {
   let client = null
+  // The entitlement rows (sql/027): lib/supporters.js#liveStore reads a DID's
+  // rows as a list (the query awaited), one row through maybeSingle.
   const supabaseClient = (answer) => ({
     from: () => {
-      const q = { select: () => q, eq: () => q, maybeSingle: async () => answer() }
+      const q = {
+        select: () => q,
+        eq: () => q,
+        maybeSingle: async () => answer(),
+        then: (resolve, reject) => Promise.resolve().then(answer).then(resolve, reject),
+      }
       return q
     },
   })
+  const day = 864e5
+  const entitlement = (o) => ({
+    did: 'did:plc:alex',
+    state: 'active',
+    tier: 'monthly',
+    counts: true,
+    expires_at: null,
+    grace_expires_at: null,
+    environment: null,
+    customer_ref: null,
+    signed_at: new Date(Date.now() - day).toISOString(),
+    updated_at: new Date(Date.now() - day).toISOString(),
+    ...o,
+  })
+  const stripeRow = entitlement({ provider: 'stripe', external_id: 'sub_1', customer_ref: 'cus_1' })
+  const lapsedStripe = entitlement({ provider: 'stripe', external_id: 'sub_0', state: 'inactive', customer_ref: 'cus_1', signed_at: new Date(Date.now() - 90 * day).toISOString(), updated_at: new Date(Date.now() - 90 * day).toISOString() })
+  const appleRow = entitlement({ provider: 'apple', external_id: '2000000999', tier: 'yearly', environment: 'Production', expires_at: new Date(Date.now() + 300 * day).toISOString() })
   const stubs = {
     './supabase': { getSupabaseClient: () => client },
     stripe: () => ({ billingPortal: { sessions: { create: async () => ({ url: 'https://billing.example/portal' }) } } }),
@@ -466,13 +490,27 @@ await check('backend status: a supporter row it couldn’t read is a 503, never 
     res = await ask()
     eq([res.code, res.body?.success], [503, false], 'no Supabase')
 
-    client = supabaseClient(() => ({ data: null, error: null }))
+    client = supabaseClient(() => ({ data: [], error: null }))
     res = await ask()
     eq([res.code, res.body?.success, res.body?.supporter], [200, true, null], 'no row: answered, not a supporter')
+    eq(res.body?.appStoreConfigured, false, 'the App Store unset: appStoreConfigured false')
 
-    client = supabaseClient(() => ({ data: { did: 'did:plc:alex', status: 'active', tier: 'monthly', source: 'stripe', stripe_customer: 'cus_1' }, error: null }))
+    client = supabaseClient(() => ({ data: [stripeRow], error: null }))
     res = await ask()
-    eq([res.code, res.body?.supporter], [200, { active: true, tier: 'monthly', source: 'stripe' }], 'a row')
+    eq([res.code, res.body?.supporter], [200, { active: true, tier: 'monthly', source: 'stripe', sources: ['stripe'] }], 'a row')
+
+    // The union (docs/SUPPORTERS.md): an App Store subscription beside a lapsed Stripe one.
+    client = supabaseClient(() => ({ data: [lapsedStripe, appleRow], error: null }))
+    res = await ask()
+    eq([res.code, res.body?.supporter], [200, { active: true, tier: 'yearly', source: 'apple', sources: ['apple'] }], 'Apple active, Stripe lapsed')
+
+    client = supabaseClient(() => ({ data: [stripeRow, appleRow], error: null }))
+    res = await ask()
+    eq(res.body?.supporter?.sources, ['apple', 'stripe'], 'both counting: both sources (PROVIDERS order)')
+
+    client = supabaseClient(() => ({ data: [lapsedStripe], error: null }))
+    res = await ask()
+    eq([res.code, res.body?.supporter], [200, { active: false, tier: 'monthly', source: 'stripe', sources: [] }], 'only a lapsed row: not active')
 
     // The billing portal: a failed read is never "no Stripe customer on file".
     const key = process.env.STRIPE_SECRET_KEY
@@ -486,11 +524,16 @@ await check('backend status: a supporter row it couldn’t read is a 503, never 
       }
       client = supabaseClient(() => ({ data: null, error: { message: 'timeout' } }))
       eq((await open()).code, 503, 'portal: a read error')
-      client = supabaseClient(() => ({ data: null, error: null }))
+      client = supabaseClient(() => ({ data: [], error: null }))
       eq((await open()).code, 404, 'portal: no row')
-      client = supabaseClient(() => ({ data: { did: 'did:plc:alex', status: 'active', stripe_customer: 'cus_1' }, error: null }))
+      client = supabaseClient(() => ({ data: [appleRow], error: null }))
+      eq((await open()).code, 404, 'portal: an App Store supporter has no Stripe customer')
+      client = supabaseClient(() => ({ data: [stripeRow], error: null }))
       const r = await open()
       eq([r.code, r.location], [303, 'https://billing.example/portal'], 'portal: a customer')
+      client = supabaseClient(() => ({ data: [lapsedStripe, appleRow], error: null }))
+      const lapsed = await open()
+      eq([lapsed.code, lapsed.location], [303, 'https://billing.example/portal'], 'portal: a lapsed Stripe supporter still reaches it')
     } finally {
       if (key === undefined) delete process.env.STRIPE_SECRET_KEY
       else process.env.STRIPE_SECRET_KEY = key

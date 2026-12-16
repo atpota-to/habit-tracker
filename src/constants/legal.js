@@ -17,7 +17,7 @@
 
 // The date the pages take effect, printed at the top of Privacy and Terms:
 // the day they went live. Move it on with every change to their words.
-export const POLICY_DATE = 'December 14, 2026'
+export const POLICY_DATE = 'December 16, 2026'
 
 export const CONTACT_EMAIL = 'contact@atpota.to'
 
@@ -68,7 +68,7 @@ export const PRIVACY = [
     '**Access to other apps’ data:** if you allow {app} to work with another app’s records in your account, we remember which kinds of records you allowed, so a later sign-in asks for them again. The kinds of records are listed publicly in the app’s sign-in details; who allowed them is not.',
     '**Reports:** when you report an account or a post, we keep your account ID, what you reported, the reason you picked and any details you wrote. Only the people who moderate {app} see reports, and the person you report isn’t told who reported them. We keep a report as long as we need it to review and act on it, and you can ask us to delete one you sent.',
     '**Reminders:** if you turn on reminders for a check-in, we keep that device’s push address and keys, and that check-in’s times or random window and time zone, so we know when to remind you. These are deleted when you turn the reminder off, when you sign out, or when your browser’s push service tells us the device is gone.',
-    '**Supporters:** if you choose to support {app}, Stripe handles the payment and we never see your card. We keep your account ID, your handle, your plan, whether your support is active, and Stripe’s customer and subscription IDs. Being a supporter shows as a public badge.',
+    '**Supporters:** if you choose to support {app}, Stripe or Apple’s App Store handles the payment, and we never see your card or your Apple Account. We keep your account ID, your plan, whether your support is active, when it renews or ends, and the payment service’s IDs for it: Stripe’s customer and subscription IDs, or the App Store’s transaction ID and whether it was a test purchase. For the App Store, we also give your account a random ID when you open its support options, so we can match Apple’s updates to your account, and we keep a log of those updates. Supporter records from before December 2026 also keep your handle. Being a supporter shows as a public badge, but not your plan or how you pay.',
     '**Index of public records:** to show feeds, friends, challenges, levels and notifications, we keep a copy of the public {app} records published on the network, including ones set to “Off your profile”. Those are used only where you’ve opted in, such as challenges you join. When a record is deleted from an account, we remove our copy once the network tells us.',
     '**Server logs:** our hosting provider keeps standard request logs (such as IP addresses and times) to run and secure the service, and our own logs may include your account ID.',
   ]],
@@ -99,7 +99,7 @@ export const PRIVACY = [
     '**Our index of public records:** we keep a copy only while the original exists. When you delete a record, we remove our copy once the network tells us.',
     '**Sign-in sessions:** until you sign out, or 30 days for a browser session token.',
     '**Reminders:** until you turn them off or sign out.',
-    '**Supporter records:** we keep the row after your support ends, marked inactive. Stripe keeps billing records as the law requires.',
+    '**Supporter records:** we keep them after your support ends, marked as ended, along with the random ID and the log of updates for App Store support. Stripe and Apple keep their own billing records.',
     '**Reports:** as long as we need them to review and act on them.',
     '**Backups and logs:** copies in backups and server logs expire in the normal course of operations.',
   ]],

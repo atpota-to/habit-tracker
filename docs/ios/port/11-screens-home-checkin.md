@@ -14,8 +14,9 @@ Scope of this file (the "home-checkin" slice of the native port):
 | `src/screens/onboarding` | first run (D0a, D0b) | `ios/Tracker/Screens/Onboarding/` |
 | `src/screens/landing` | signed-out landing | `ios/Tracker/Screens/Landing/` |
 | `src/screens/auth` | sign in, create an account | `ios/Tracker/Screens/Auth/` |
-| `src/screens/notfound`, `src/screens/shared` | not found; the tracker glyph | `ios/Tracker/Screens/Shared/` |
-| hooks used by these | `useHomeModel`, `useNextCheckin`, `useCheckinFlow`, `useCheckinSetup`, `useReminders`, `useRemindersLive`, `useOneTap`, `useTrackerClock`, `useLogSheetBusy`, `useMinute`, `useAuth`, `useSignedOut`, `useDocumentTitle` (`useHeadingTitle`), `useLoadRetry`, `useRetryFocus`, `useAppUpdater`, `useBoot`, `useStateToast`, `useHomeFriends`, `useFriendsAppView`, `useJoinedChallenge` (Home's rail and the summary's race row; `useHomeChallenges` now serves only Friends' groups, 13), `useChallengeBoard`, `useChallengeRecord`, `useYouBack`, `useBskyCompose`, `useProfileDraft`, `useReferralInvite`, `useImageDrafts`, `useJournalPhotos`, `useActorSearch`, `useAvatarUrl`, `useLeveling`, `useRecordUri`, … (`useNumberEntry` and `useArmedClock` exist in `src/hooks/` but nothing in the app imports them: dead code, no port needed) | view models in the app target; the pure logic in TrackerKit (§16) |
+| `src/screens/notfound`, `src/screens/shared` | not found; the tracker glyph (12 owns the rest of `shared/`: `RouteFigure`, `MissingRecord`, `LoadNotice`) | `ios/Tracker/Screens/Shared/` |
+| `src/screens/legal`, `src/constants/legal.js` | the privacy policy, terms of use and contact pages (#168: public signed out) | not ported as screens: the web pages in an in-app Safari sheet (§10.3, C-new-11-1) |
+| hooks used by these | `useHomeModel`, `usePartsState` (02), `usePrivateInputLocks` (08), `useNextCheckin`, `useCheckinFlow`, `useCheckinSetup`, `useReminders`, `useRemindersLive`, `useOneTap`, `useTrackerClock`, `useLogSheetBusy`, `useMinute`, `useAuth`, `useSignedOut`, `useDocumentTitle` (`useHeadingTitle`), `useLoadRetry`, `useRetryFocus`, `useAppUpdater`, `useBoot`, `useStateToast`, `useHomeFriends`, `useFriendsAppView`, `useJoinedChallenge` (Home's rail and the summary's race row; `useHomeChallenges` now serves only Friends' groups, 13), `useChallengeBoard`, `useChallengeRecord`, `useYouBack`, `useBskyCompose`, `useProfileDraft`, `useReferralInvite`, `useImageDrafts`, `useJournalPhotos`, `useActorSearch`, `useAvatarUrl`, `useLeveling`, `useRecordUri`, … (`useNumberEntry` and `useArmedClock` exist in `src/hooks/` but nothing in the app imports them: dead code, no port needed) | view models in the app target; the pure logic in TrackerKit (§16) |
 
 Read with: `docs/design/spec.md` (binding), `architecture.md`, `data-map.md`
 (§2.2 logging calls, §2.7 check-ins, §2.8 clock, §5 gate and effects, §6.1–6.4,
@@ -86,7 +87,7 @@ ios/Tracker/
     ScreenErrorView.swift       "Something went wrong" (§2.14)
     Overlays/
       OverlayCenter.swift       @Observable open/held queue (port of overlays.js)
-      OverlayHost.swift         .sheet(item:) for log, compose, report
+      OverlayHost.swift         .sheet(item:) for log, compose, report, import (12's ImportSheet)
       ComposerSheet.swift       + ComposerModel.swift (port of Composer.jsx + useBskyCompose)
     Toasts/
       ToastHost.swift           draws TrackerKit.ToastCenter
@@ -98,15 +99,16 @@ ios/Tracker/
     Keyboard/
       ShortcutLayer.swift       hardware-keyboard shortcuts (§2.12)
     ThemeController.swift       System / Light / Dark (§2.13)
+    SafariSheet.swift           SFSafariViewController in a sheet: the legal pages (§10.3)
   Screens/
     Home/        HomeView, HomeHeader, HomeEmptyStates, HomeCheckinsSection, CatchUpCard,
                  HomeTodaySections, HomeFriends, HomeChallengeCard, WeekLedgerCard, HomeViewModel
     Checkin/     CheckinFlowView, CheckinNotAskingView, CheckinCardInput (+ one file per kind),
                  WorkoutFormView, CheckinContextColumn, NoteSheet, CheckinSummaryView, CheckinSession
     Checkins/    CheckinsListView, PauseAllSection, CheckinSetupView (+ sections), RemindersSection
-    Log/         LogSheet, LogTrackerPicker, LogBodies, JournalBody, JournalPhotos
+    Log/         LogSheet, LogTrackerPicker, LogBodies, WorkoutLogBody, JournalBody, JournalPhotos
     Onboarding/  FirstRunView, IdeasStepView, ProfileStepView, SetupStepView, FirstRunModel
-    Landing/     LandingView, LandingSampleTile, DataLevelsView   (SampleMoodCard is gone: §10)
+    Landing/     LandingView, LandingSampleTile, DataLevelsView, LegalLinks   (SampleMoodCard is gone: §10)
     Auth/        AuthFrame, BrandMark, SignInView, CreateAccountView, HandleField
     Shared/      TrackerGlyph, NotFoundView
 ```
@@ -132,8 +134,11 @@ the DesignSystem port file; this file only says how the screens use them.
 - `AppRoute: Hashable` cases used by this slice: `.checkins`,
   `.checkinSetup(id: String)` (`"new"` creates), `.tracker(uri:, suffix:)`,
   `.trackerSettings(uri:, section:)`, `.profile(actor:, tab:)`, `.activity(did:, rkey:)`,
-  `.challenge(uri:)`, `.notifications`, `.achievements`, `.leaderboard`,
-  `.settings`, `.notFound(path:)`. Other files add their own.
+  `.challenge(uri:)`, `.area(uri:)` (your own folder's permalink, its
+  area's page, drawn by 12), `.notifications`, `.achievements`, `.leaderboard`,
+  `.settings`, `.notFound(path:)`. Other files add their own. The legal
+  pages are no route: `/privacy`, `/terms` and `/contact` open the in-app
+  Safari sheet (§10.3).
 - `FlowRoute` cases: `.checkin(id:, start: CheckinStart)` where
   `CheckinStart` carries the web's `location.state` (`rkey`, `card`, `from:
   .summary`, `undo: UndoPlan`); `.checkinDone(id:, rkey:, last: CarriedUndo?)`;
@@ -156,6 +161,19 @@ the DesignSystem port file; this file only says how the screens use them.
   keeps (`openDetail` = `openTracker`, `openHistory` = `openTrackerHistory`,
   `openChallengeDetail` = `openChallenge`, `openUserProfile(did, actor, tab)`
   = `openProfile(did, tab:, hint: actor)`, `closeSheet` = `goBack`).
+  `openArea(_ folderOrUri:, replace: false)` (nav.js, P8.4) pushes
+  `.area(uri:)` for a folder record or its at:// URI in your own public repo
+  (08's `areaPath`, `areas.js`), and anything else (a folder in a space, a
+  tracker's URI, nil) opens Trackers grouped by area (`AREAS_PATH`,
+  `/trackers?group=folder`) instead, so it always lands somewhere (a
+  group's descriptor folder is never an area: `areaPath` is nil for it).
+  Vectors (check-shell at `ddecb23`): an at:// folder URI → its permalink,
+  `replace` false · a folder record with `replace: true` → the same, replaced
+  · a space folder, a tracker's URI, nil → `/trackers?group=folder` · before
+  the router exists → `false`. Two
+  hand-offs that are not routes: `openImportSheet(trackerUri)`
+  (overlays.js, P8.6) opens the `.import` overlay (§2.8), and
+  `openLegal(_ page: LegalPage)` presents the Safari sheet (§10.3).
   `openCheckinDone` replaces by default (`replace: true`); `openProfile`'s
   `hint` (`{ handle, displayName, avatar }`) and `openActivity`'s `item` ride
   along so the header paints at once. `openTracker(uri, replace:, suffix:,
@@ -339,7 +357,10 @@ sizes below are the web's, 1 px = 1 pt), not the CSS:
   form · `/profile/mira.test` and `/profile/mira.test/badges` profile ·
   `/profile/mira.test/followers` sub · a tracker's permalink record · its
   `/history` sub · `/challenge/did:plc:a/r1` record · `/activity/did:plc:a/r1`
-  sub · `/settings`, `/check-ins`, `/notifications` sub.
+  sub · `/settings`, `/check-ins`, `/notifications` sub. At `ddecb23`
+  (`t1.mjs`; `shapeOf` unchanged): an area's permalink sub (`publicPageOf`
+  is nil for a folder) · `/privacy` sub (`publicPageOf` says `legal`, which
+  falls to "anything else"; on iOS no boot shape is drawn for it, §10.3).
 - **Home**: the real header (kicker `dateLine(now)`, title
   `greetingFor(now)`, the Log pill 73 pt wide on phone / 150 on iPad and a
   44 pt bell circle as blocks). Phone: the ink hero (`--checkin`, its blocks
@@ -427,13 +448,14 @@ logo animation, so the boot view follows seamlessly.
 | `/profile` | You | You tab root (other file) |
 | `/profile/edit` | EditProfile | You tab (other file) |
 | `/profile/:actor`, `/profile/:actor/:tab` | Profile | Friends tab, or You when `:actor` is you (`isMe` by DID or handle) |
-| `/profile/:actor/:nsid/:rkey[/…]` and `/space/:authority/:type/:skey/:did/:nsid/:rkey[/…]` | RecordRoute | `RouteParser.recordTarget`: a tracker → `.tracker(uri, suffix: nil/history/log)`; `…/edit[/:section]` → `.trackerSettings`; a challenge → `.challenge`; an entry → `.activity`; a folder → Trackers grouped by folder; anything else → `.notFound`. `…/log` opens the tracker page **and** the log sheet over it. |
+| `/profile/:actor/:nsid/:rkey[/…]` and `/space/:authority/:type/:skey/:did/:nsid/:rkey[/…]` | RecordRoute | `RouteParser.recordTarget`: a tracker → `.tracker(uri, suffix: nil/history/log)`; `…/edit[/:section]` → `.trackerSettings`; a challenge → `.challenge`; an entry → `.activity`; a folder in a public repo, with no suffix → `.area(uri)` (12 draws your own as its area's page and opens someone else's profile in its place; P8.4); a folder under `/space/…` or with any suffix → `.notFound`; anything else → `.notFound`. `…/log` opens the tracker page **and** the log sheet over it. |
 | `/settings`, `/settings/blocked`, `/settings/spaces`, `/settings/invites`, `/notifications`, `/achievements`, `/leaderboard` | You's sub-pages | You tab (other file) |
+| `/privacy`, `/terms`, `/contact` (any case, a trailing slash, any query) | Privacy, Terms, Contact (`screens/legal/`, #168) | not a route: the Safari sheet over whatever is showing, the web page at `AppConfig.privacyPolicyURL`, `termsURL` or `{webAppURL}/contact` (§10.3) |
 | `/feed`, `/feed/*` | redirect | Friends |
 | `/challenges`, `/challenges/*` | redirect | Friends › Groups |
 | `/challenges/new` | redirect | new challenge cover |
 | `/insights`, `/insights/*` | redirect | Trackers › Board |
-| `/folder/*` | redirect | Trackers |
+| `/folder/*` | redirect | Trackers (the area pages live at the folder's permalink; this old path still lands on the list) |
 | `/log`, `/log/*`, `/quick-log`, `/quick-log/*`, `/record` | redirect | Home |
 | `/sign-in`, `/create-account` while signed in | redirect | Home |
 | anything else | NotFound | `.notFound(path)` |
@@ -450,8 +472,10 @@ doesn't parse), friends when another member's;
 `/profile/:actor/:tab` you when it is you (`isMe`: the DID, or the handle
 compared lower-cased with a leading `@` stripped), else friends; a tracker or
 folder under `/profile/:actor/…` trackers when yours or when no DID is known,
-else friends; a challenge or entry friends; any other collection nil; an
-unknown first segment nil; `/profile/:actor` whose actor doesn't
+else friends (a folder is an area's page, P8.4: yours under Trackers); a
+challenge or entry friends; any other collection nil; an
+unknown first segment nil (`/privacy`, `/terms` and `/contact` among them:
+the legal pages belong to no tab); `/profile/:actor` whose actor doesn't
 percent-decode is friends (someone's profile that can't be found), and
 `/profile/edit` in any case or escape is you. Leading and trailing slashes
 are stripped first (`/trackers/` = `/trackers`). Verified vectors (node at
@@ -459,7 +483,12 @@ HEAD, me = `did:plc:me` / `me.test`): `/` home · `/trackers/new/x` nil ·
 `/check-in/ev` nil · `/check-ins/x` you · `/profile/@ME.test` you ·
 `/profile/other.test` friends · `/profile/me.test/to.atpota.tracker.number/abc`
 trackers · the same under `other.test` friends · `/zzz` nil ·
-`/profile/%E0%A4%A` friends · `/profile/Edit`, `/profile/%45dit` you.
+`/profile/%E0%A4%A` friends · `/profile/Edit`, `/profile/%45dit` you ·
+`/privacy`, `/terms`, `/contact` nil · `/profile/me.test/to.atpota.tracker.folder/abc`
+trackers · the same under `other.test` friends ·
+`/space/did:plc:a/to.atpota.tracker.group/x/did:plc:a/to.atpota.tracker.folder/abc`
+friends (another member's; web `ddecb23`, the scratch bench `t1.mjs` over
+`nav.js` at HEAD).
 
 `RouteParser.flowOf(path) -> FlowKind?` (`nav.js#flowOf`; `.checkin`,
 `.summary`, `.form`), the flows FocusLayout draws, read by the gate and
@@ -473,14 +502,23 @@ Signed out, `RouteParser.publicPageOf(path)` (§2.15) names the read-only
 public screen at an address, mirroring this table and `recordTarget`.
 `recordTarget` vectors: `…/number/abc` → tracker (suffix nil) ·
 `…/abc/history` · `…/abc/log` → tracker with that suffix · `…/abc/edit/goal`
-→ settings, section `goal` · `…/abc/zzz` → not found · a folder → redirect
-`/trackers?group=folder` · `…/entry/abc` → activity · `…/challenge/abc/x` (a
-suffix on a challenge) → not found (unchanged at HEAD).
+→ settings, section `goal` · `…/abc/zzz` → not found · `…/entry/abc` →
+activity · `…/challenge/abc/x` (a suffix on a challenge) → not found
+(unchanged). A folder (P8.4; the web's redirect to `/trackers?group=folder`
+is gone): `/profile/me.test/to.atpota.tracker.folder/abc` → area ·
+`/profile/other.test/to.atpota.tracker.folder/abc` → area (the screen opens
+their profile, 12) · `…folder/abc/edit`, `…/abc/edit/details`,
+`…/abc/history`, `…/abc/log`, `…/abc/bogus` → not found · the same folder
+under `/space/…` (a personal-space or group-space folder) → not found
+(check-shell at `ddecb23` and `t1.mjs`). The rule, verbatim from
+`recordTarget`: `kind == folder` → `plain && !rr.space ? .area : .notFound`,
+where `plain` is "no suffix".
 
 **`RecordUriState`** (owner 11; port of `hooks/useRecordUri.js#useRecordUriState`
 over `useResolvedDid.js#useResolvedActor`, P6.18). The record route hands
-every record screen (a tracker and its settings, 12; a challenge and an
-activity, 13) the record's at:// URI and why there is none yet, so a handle
+every record screen (a tracker and its settings, and an area's page, 12; a
+challenge and an activity, 13) the record's at:// URI and why there is none
+yet, so a handle
 that doesn't resolve is said instead of loading for ever:
 
 ```swift
@@ -520,6 +558,16 @@ Path builders (`trackerPath`, `checkinPath`, `checkinDonePath`,
 `/trackers/new`, `FRIENDS_PATH`, `GROUPS_PATH`, `YOU_PATH` `/profile`,
 `CHECKINS_PATH` `/check-ins`, `SETTINGS_PATH`) are ported to TrackerKit
 `Paths` because share links, OG URLs and App Intents need the web form.
+New at `ddecb23`: `AREAS_PATH` `/trackers?group=folder` (nav.js; where
+`openArea` falls back), `areaPath(folderOrUri)` (08 owns it, `areas.js`:
+`/profile/{did}/to.atpota.tracker.folder/{rkey}` for a folder in a public
+repo, the DID not percent-encoded since it is 06's `recordPathForUri`, as
+`trackerPath` is; nil for a space folder, a tracker's URI or nil; vectors
+`areaPath("at://did:plc:me/to.atpota.tracker.folder/3kabc")` →
+`/profile/did:plc:me/to.atpota.tracker.folder/3kabc`, from `t3.mjs`), and
+the three legal paths `PRIVACY_PATH` `/privacy`, `TERMS_PATH` `/terms`,
+`CONTACT_PATH` `/contact` (`constants/legal.js`; iOS uses them only to
+recognise a received link, §10.3).
 Also port `trackerSettingsPath(uri, section)` (`…/edit` or
 `…/edit/{section}`), `trackerHistoryPath(uri)`, `NEW_CHALLENGE_PATH`
 `/friends/groups/new`, `NEW_GROUP_PATH` `/friends/groups/new-group`,
@@ -860,7 +908,7 @@ so a focused control is never under them and nothing is ported.
 TrackerKit `OverlayQueue.holdsCompose(route:, openCount:)`):
 
 - `open: [Overlay]`, `held: [Overlay]`, where `Overlay = { id, kind: .compose
-  | .log | .report, payload, busy }`.
+  | .log | .report | .import, payload, busy }`.
 - `openLogSheet(trackerUri: String? = nil, date: String? = nil, rkey: String?
   = nil, edit: Bool = false)` → kind `.log`. (On the web `openLogSheet` takes
   only `trackerUri` and `date`; History's Edit calls `openOverlay('log', {
@@ -869,6 +917,22 @@ TrackerKit `OverlayQueue.holdsCompose(route:, openCount:)`):
 - `openReport(target)` → kind `.report` (moderation file draws it); `target`
   is `{ type: account|tracker|entry|comment|challenge, did, uri?,
   collection?, handle?, name?, trackerName? }`.
+- `openImportSheet(trackerUri)` (P8.6) → kind `.import`, payload `{
+  trackerUri }`: a workout's Import from a file, the sheet 12 draws
+  (`screens/tracker/workout/ImportSheet.jsx` over 09's
+  `useWorkoutImport.js`), opened from Import beside Edit on your own
+  workout's page. It is an overlay rather than a sheet the page owns so
+  that, like the log sheet, it outlives the page under it and (web only)
+  holds an app update while it has workouts read.
+- `findOverlay(kind, same, taken:)` (web, new): the newest open overlay of a
+  kind whose payload `same` accepts and whose id is not in `taken`, else
+  nil; the web's import sheet uses it to find its own id for
+  `setOverlayBusy`. Vectors (`t3.mjs`): over `[ov1 log a, ov2 import w,
+  ov3 import w]`, `findOverlay('import', trackerUri == 'w')` → `ov3`; with
+  `taken: [ov3]` → `ov2`; another tracker → nil; `findOverlay('log')` →
+  `ov1`. Natively the presented sheet is handed its `Overlay` (and so its
+  id) when `OverlayHost` builds it, so port `findOverlay` only if
+  something else needs it (nothing in this slice does).
 - `composeHandler(payload)` is registered at launch with the composer
   registry (web `state/uiStore.js#setBskyComposeHandler`; 02-store's
   `ComposeRequests.setHandler`), which drains anything queued before it
@@ -882,14 +946,17 @@ TrackerKit `OverlayQueue.holdsCompose(route:, openCount:)`):
   change and overlay change; release the oldest held one. A kind nothing
   draws closes itself at once so it never blocks the queue.
 - `closeAllOverlays()` on sign-out.
-- **Signed out** (D-22, `OverlayHost.jsx#NEEDS_ACCOUNT`): every kind drawn
-  today acts as the account (the composer posts, the log sheet logs, a
-  report is sent as you), so while `isSignedOut` none is presented: one asked
+- **Signed out** (D-22, `overlays.js#OVERLAY_NEEDS_ACCOUNT`, now
+  exported: `compose`, `log`, `report`, `import`, in that order, read by
+  `OverlayHost.jsx#NEEDS_ACCOUNT`): every kind drawn today acts as the
+  account (the composer posts, the log sheet logs, a report is sent as you,
+  an import writes rows), so while `isSignedOut` none is presented: one asked
   for is closed at once, before it draws, and the held ones are released
   into `open` first and closed there too, so nothing holds the queue back.
 - Busy flags exist on the web only to defer a PWA reload; there is no
   equivalent on iOS. Keep `setOverlayBusy` as a no-op hook so state
-  restoration could use it later; drop the update deferral.
+  restoration could use it later; drop the update deferral (the import
+  sheet's hold included: an App Store update never reloads a running app).
 
 `OverlayHost` presents the topmost open overlay with
 `.sheet(item: $center.presented)` (the web draws every open overlay at once,
@@ -902,6 +969,8 @@ wait in `open` order):
   spec §10.4).
 - `.compose` → `ComposerSheet` (§2.9), detent `.large`.
 - `.report` → `ReportSheet` (moderation file).
+- `.import` → 12's import sheet, detent `.large` (a list of files and their
+  workouts; on iPad the same centred form-sheet as the log sheet).
 - A sheet that fails to load data (offline before its tracker exists) closes
   and toasts: offline `That needs a connection the first time. Try again
   when you’re back online.`, else `Couldn’t open that. Try again.` (error,
@@ -1004,6 +1073,16 @@ when let go (WCAG 2.2.1), and a toast with an action lives at least 8 s,
 whatever ttl it was pushed with. `isShowing(_ id:)` (`toastShowing`) says
 whether one is still up.
 
+**Leaving** (#167, `toastStore.js#LEAVE_MS` = 160 ms): `dismiss(id)` no
+longer drops the toast at once. It marks it `leaving` (its clock stopped),
+and a timer, never the animation's end, removes it 160 ms later, so a
+backgrounded app or Reduce Motion never leaves one behind. A toast already
+leaving, or not there, is never dismissed twice (a second `dismiss` is a
+no-op). `isShowing` is false from the moment it starts to leave, so a
+caller that takes its toast down (the "made" toast, a retracted
+celebration) reads it as gone at once. 02 owns `ToastCenter`; the toast
+carries `leaving: Bool`.
+
 `ToastHost`:
 
 - Position: phone, above the tab bar and the clock accessory (bottom, 16 pt
@@ -1054,6 +1133,17 @@ whether one is still up.
   announced (`AccessibilityNotification.Announcement`). The web's toast
   region is one polite live region for every type (errors included); a
   native `.high` priority for errors is an addition, not parity.
+- **Going** (#167, `Toaster.jsx`, `ui/Toast.module.css#toastOut`): a
+  leaving toast stays drawn for its 160 ms as a removal transition, fading
+  out and sinking 8 pt over `--dur-fade` (120 ms, `--ease-in-out`; 10's
+  motion tokens; under Reduce Motion `--motion-slide` is 0, so it only
+  fades). While leaving it takes no touch
+  (`.allowsHitTesting(false)`), is hidden from VoiceOver
+  (`.accessibilityHidden(true)`, the web's `inert` and `aria-hidden`), and
+  VoiceOver focus moves on at once rather than after the fade (the
+  focus-when-it-goes rule above runs on `dismiss`, not on removal). The
+  staying-room measurement and the band ignore a leaving toast, so the page
+  never waits on one that is going.
 - Haptics: none for toasts (celebrations have their own).
 
 `StateToast(show:, message:, type:, action:)` (port of `useStateToast`):
@@ -1065,7 +1155,12 @@ state still holds, it comes back. Used by:
   online, `You’ve been signed out. Your changes are kept on this device until
   you sign in again.` (reason `expired`, and any unknown reason) or `Sign in
   again so your changes can sync. They are kept on this device until then.`
-  (reason `reauth`), action `Sign in` →
+  (reason `reauth`) or `Sign in once more so the app can save your changes.
+  They are kept on this device until then.` (reason `scope`, new with #166's
+  granular scopes: the proxy refused a write to one of the app's own
+  collections with 403 `SCOPE_MISSING` and `base: true`, so the grant is
+  older than the app's scopes; 03 owns the reason, `signInReason`
+  `expired | reauth | scope`), action `Sign in` →
   `auth.login(session.handle ?? session.did)`; if that throws, toast the
   error or `Couldn’t start signing in.` (error). Offline (whatever the
   reason) `You’ve been signed out. Sign in again once you’re back online.
@@ -1110,7 +1205,12 @@ started from `TrackerApp`) that:
   with `See it` → `openAchievements()`, then `markLevelClaimed(level)`.
   Never lowers. Waits while celebrations are held (§4.1) unless adopting.
 - **GoalWatcher**: on every store change while ready and not held, diff
-  `completionSnapshot` against the previous (first snapshot silent):
+  `completionSnapshot(trackers, entriesByTracker, partsState:, prev:)`
+  (04's `completions.js`, P8.3) against the previous (first snapshot
+  silent). A goal reading a private column waits for the private parts
+  (`partsState`, 02's `usePartsState`): until they are read this session the
+  snapshot keeps that tracker's last value from `prev`, so reading the parts
+  later never celebrates a goal met long ago, and never retracts one:
   `completionEvents` → `celebrate(title:)` with `{completionTitle} · {name}`
   (`Goal reached`, `Project complete`, `{n}-day streak`), plus `, and {k}
   more` for several. While held, the baseline stays, so what the check-in
@@ -1229,7 +1329,7 @@ and `Util/Routing/Paths.swift`):
 
 ```swift
 public enum SignedOutView: Sendable, Equatable { case landing, createAccount, publicPage, signIn }
-public enum PublicPage: String, Sendable, Equatable { case profile, tracker, challenge, activity }
+public enum PublicPage: String, Sendable, Equatable { case profile, tracker, challenge, activity, legal }
 extension GatePhase { public static func signedOutView(_ path: String) -> SignedOutView }
 extension RouteParser { public static func publicPageOf(_ path: String) -> PublicPage? }
 ```
@@ -1243,16 +1343,20 @@ is refused, as the router refuses it) non-nil → `.publicPage`; else
 `publicPageOf`: drop the query and the hash; strip one leading slash and any
 trailing ones; split on `/`. Any empty segment, or any segment that doesn't
 percent-decode, → nil (06's `parseRecordRoute` and `profileTab` do the
-decoding and the tab rule). `challenge` or `activity` with exactly three segments
+decoding and the tab rule). One segment whose decoded form, lower-cased, is
+`privacy`, `terms` or `contact` → `.legal` (#168, `nav.js#LEGAL_PAGES`; this
+test comes first). `challenge` or `activity` with exactly three segments
 → that page. `profile` with two segments → `.profile` unless the decoded
 actor, lower-cased, is `edit`; with three → `.profile` when 06's
 `profileTab(decoded)` knows the tab (`trackers`, `check-ins`, `badges`,
 `followers`, `following`, the older `activity`, `checkins`, `people`; any
 case), else nil; longer → `recordTarget`: a tracker → `.tracker` unless its
 suffix is `log` (it opens the log sheet); a challenge → `.challenge`; an
-entry → `.activity`; settings, a folder or not found → nil. The `/space/…`
+entry → `.activity`; settings, a folder (an area's page stays behind the
+sign-in, P8.4) or not found → nil. The `/space/…`
 form is never public (a space read needs a session). Vectors (node at HEAD;
-`signedOutView` beside each):
+`signedOutView` beside each; the legal and area rows at `ddecb23`, from
+`t1.mjs` and check-shell):
 
 | Path | `publicPageOf` | `signedOutView` |
 |---|---|---|
@@ -1267,10 +1371,18 @@ form is never public (a space read needs a session). Vectors (node at HEAD;
 | `/profile/mira.test/to.atpota.tracker.challenge/abc`, `/challenge/did:plc:a/r1` | challenge | publicPage |
 | `/profile/mira.test/to.atpota.tracker.entry/abc`, `/activity/did:plc:a/r1` | activity | publicPage |
 | `/challenge/did:plc:a`, `/check-in/ev`, `/check-ins`, `/trackers`, `/friends/groups?group=x`, `/space/did:plc:a/to.atpota.tracker.group/x/did:plc:a/to.atpota.tracker.number/abc` | nil | signIn |
+| `/privacy`, `/terms`, `/contact`, `/Privacy`, `/TERMS`, `/%70rivacy`, `/privacy/`, `/contact/`, `/privacy?ref=x#y`, `/terms?ref=…` | legal | publicPage |
+| `/privacy/x`, `/legal`, `//privacy`, `/privacy-policy` | nil | signIn |
+| `/profile/me.test/to.atpota.tracker.folder/abc` (an area's page, anyone's) | nil | signIn |
 
 `AppRoute.isPublic` (app, `App/AppRoute.swift`) is the route-level form the
 router asks: true for `.profile` (any tab), `.tracker(uri:, suffix: nil |
-.history)` and `.challenge`/`.activity` of a public (non-space) URI. Signed
+.history)` and `.challenge`/`.activity` of a public (non-space) URI; false
+for `.area`. `.legal` has no `AppRoute`: the app never draws the legal pages
+itself (§10.3), so a `.legal` address, signed in or out, presents the
+Safari sheet over whatever the gate shows (signed out, the landing), and
+`RouteParser.publicPageOf` keeps the case only so that a received link is
+told apart from the sign-in's addresses. Signed
 out, a mover asked for a route that isn't public (none should be: nothing
 on a public page links to one, spec §6) pushes `SignInView` returning to
 that route's path instead, as the web's gate shows the sign-in there.
@@ -1476,7 +1588,15 @@ back by pop · `/` → `/trackers` tab · your tracker's `/history` →
 → `/trackers/new/details` (pop) stepBack · `/trackers` → `/trackers/board`
 nil · `/profile/mira.test` → `…/badges` (replace) nil · → `…/followers`
 forward · a tracker's `/history` → the tracker (push) back · a tracker's
-`/edit` → `/edit/goal` nil · `/settings` → `/profile` back.
+`/edit` → `/edit/goal` nil · `/settings` → `/profile` back. At `ddecb23`
+(`t2.mjs`, the function unchanged; the area page and the legal paths are
+ordinary paths to it): `/trackers?group=folder` → an area's permalink (push)
+forward · the area → `/trackers?group=folder` (pop) back, and (push) back
+too, since Trackers is the place's own page in the same tab · the area →
+`/trackers` (replace) back · the area → a tracker (push) forward ·
+`/settings` → `/privacy` forward · `/privacy` → `/terms` forward ·
+`/privacy` → `/settings` (pop) back · `/` → `/privacy` forward. On iOS the
+legal paths never navigate (§10.3), so only the area rows apply.
 
 The tab bar, sidebar, running clock and toasts hold still (they sit outside
 the stacks, toasts in their own window). Reduce Motion: the native push,
@@ -1496,9 +1616,17 @@ the store, this device's check-in settings (times, windows, Later, Let go)
 and a minute clock. `HomeViewModel` (app) only binds: it reads
 `store.checkins`, `store.checkinRecords`, `store.trackers`,
 `store.entriesByTracker`, `store.status`, `store.loadedAt`, `CheckinDevice`
-snapshot, and a `now` that updates once a minute (`TimelineView(.everyMinute)`
+snapshot, `store.partsState` (02's `usePartsState`, P8.3: whether this
+session has read the private parts, so a workout's private distance or a
+goal over a private column waits rather than reads short), and a `now` that
+updates once a minute (`TimelineView(.everyMinute)`
 or a minute timer; also recompute on `scenePhase` active and on
-`NSCalendarDayChanged`).
+`NSCalendarDayChanged`). `partsState` rides in the model's base inputs to
+`homeCheckins`, `soFarToday`, `newWeekReadings`, `todayTrackers` and
+`weekLedger`, and the today rows' `trackerSubtitle` context. The model also
+recomputes when the viewer's units change (P8.1: the web keys its memo on
+`viewerSystem()|viewerDid()`; natively observe 07's units viewer, which the
+store keeps current), so switching the Units setting redraws every figure.
 
 ```
 home.now
@@ -1754,6 +1882,17 @@ start early).
   `Nothing logged yet`; else the shared `trackerReading` (`0 of 20 km`
   zero-normalised: a leading `0.0… of ` becomes `0 of `). A connected
   tracker's reading drops a trailing ` · auto` before `automatic` is added.
+  A measured amount (P8.1) prints in the viewer's units through 07's
+  `figures.js` (`Last 71.4 kg yesterday`, imperial `Last 157.4 lb
+  yesterday`). A workout (P8.5) reads its Trackers row's week, 05's
+  `trackerPage.js#workoutRowWords` (zero-normalised as above): `27.5 km this
+  week` (imperial `17.09 mi this week`; a swim `2,500 m` or `2,734 yd this
+  week`), `17.3 of 40 km this week` under a weekly distance reach, `2 of 3
+  runs this week` under a weekly streak, `3 runs this week` with the
+  distance column off, `No runs yet` / `No rides yet` never logged, `27.5 km
+  this week · off your profile` on an unlisted one, and `''` (no figure,
+  never 0) while a private distance waits for the parts (check-home at
+  `ddecb23`).
 - The one-tap action (`oneTapFor`, TrackerKit; binding `OneTapAction` app):
 
 | Tracker | Visible | Accessibility | Does |
@@ -1780,16 +1919,28 @@ start early).
 Section `So far today`, rows (32 pt RowIcon + name + value at the right):
 what was logged today, in check-in order then the rest, leaving out what a
 check-in still asks (`pending`), projects and archived trackers. Value
-(`dayWords` + time of the last stamp): `Done · 07:12`, `71.4 kg · 07:05`,
+(`dayWords` + time of the last stamp): `Done · 07:12`, `71.4 kg · 07:05`
+(a measured amount in the viewer's units: imperial `157.4 lb · 07:05`),
 `1h 06m` (time: no clock), `A note` / `3 notes · 18:40`, `Done · 07:00`
 (dataset), `{n} played · …` (game), a rating's word (`Good · 21:02`),
-`Not done · 08:10`. Rows are static (no tap) as D1 draws.
+`Not done · 08:10`. A workout (P8.5) reads the distance its rows that day
+carry, summed, in the viewer's units: `10.2 km · 07:40`, two rows `15.2 km`,
+imperial `6.34 mi`; `Done` when no row carries one, the column is off, or
+the distance is private and the parts aren't read yet (`dayWords(…,
+partsState:)`: never a figure short of what was logged; check-home at
+`ddecb23`). Rows are static (no tap) as D1 draws.
 
 #### `NewWeek` (Mondays, D1b)
 
 Section `A new week`, same row style: trackers with a weekly goal, value
 `0 of 20 km · last week 20.0`, `0 of 3 · last week 3`, `0m of 2h · last
-week 1h 30m`.
+week 1h 30m`. A measured amount reads in the viewer's units at its
+dimension's places: `0 of 20 km · last week 20.00`, imperial `0 of 12.43
+mi · last week 12.43`. A workout (P8.5) reads its row's week (05's
+`trackerPage.js#workoutWeek` for this week and last): a weekly distance
+reach `0 of 40 km · last week 27.5`, a weekly streak counts its rows `0 of 3
+· last week 4`; nothing while a private distance waits for the parts
+(check-home at `ddecb23`).
 
 #### `LastNight` (before noon, D1b)
 
@@ -1815,7 +1966,12 @@ Data: the Following feed (AppView, `FeedService.loadFollowingFeed`, only when
 Supabase is configured and you follow someone), filtered to today
 (`friendsToday`: people you follow who logged today, latest first; your own
 and backfilled items left out; `what` = each tracker once with its figure for
-an amount or a time: `Run 8.4 km, Water, Meditate`; never a score).
+an amount or a time: `Run 8.4 km, Water, Meditate`; never a score). A
+friend's measured amount prints in your units, whatever theirs (D-25); a
+friend's workout prints the distance its public columns carry, summed, in
+your units (`Pool swims 1,500 m`, imperial `Pool swims 1,640 yd`; a distance
+off their profile or private: the name only, `Pool swims`; 08's
+`fieldPrivacy.js#broadcastFields`; check-home at `ddecb23`).
 `useHomeFriends` returns `{ people, configured, following, loading, online,
 live, failed, retry }`: `configured` and `live` now come from the app's one
 AppView signal (`hooks/useFriendsAppView`; 13's `AppViewTrust`): `live`
@@ -1891,7 +2047,13 @@ scrolls sideways` on the scroller when it overflows).
 - Row heads: the label dot + name (an off-profile eye-slash after it) as a
   button to the tracker page.
 - This week column (`weekFigure`): `4 days at 8`, `5-day streak`, `Average
-  3.3`, `14.1 of 20 km`, `2 of 3`, `2 notes`, `−0.4 kg`, `4h 31m`.
+  3.3`, `14.1 of 20 km`, `2 of 3`, `2 notes`, `−0.4 kg`, `4h 31m`. A
+  measured amount in the viewer's units (`14.10 of 20 km`, imperial `8.76 of
+  12.43 mi`; a daily target drops the unit the summary printed, `7 days at
+  70`, imperial `7 days at 154.3`). A workout (05's `kept.js`): its cells
+  `Done` and `Done, 2 runs`, the column `4 runs` (`1 ride`) or, under a
+  weekly streak, its rows counted `4 of 3`, as its row counts them
+  (check-home at `ddecb23`).
 - Footnote (`PrivacyNote` eye-slash or globe): `{visibilitySentence}
   {Dashed days are still to come tonight.}` e.g. `Mood is off your profile.
   The rest is public. Dashed days are still to come tonight.`; `All of these
@@ -1926,7 +2088,12 @@ group's scored from its members' repos, a public one from the AppView.
   `groups.fmtFor`; a board of days (a streak, or `measure == days`) reads
   each figure with a hidden ` day` / ` days` after it and no unit; bars by
   fraction of the best (inverted for lower-is-better). Shown when there is
-  more than one row (a space board: any row).
+  more than one row (a space board: any row). A measured challenge (P8.1)
+  reads in the viewer's units: `fmt` and `unit` come from 06's
+  `challengeView.js#readingFormat(challenge, status)` (replacing
+  `valueFormatter`); the unit is nil on a streak, else `readingFormat`'s, else
+  06's `groups.js#challengeUnit` when `challengeMeasured`, else the status's
+  or the template's free-text unit.
 - **Nothing ranked yet** on a board that is read (a group's; a public one
   when the AppView can measure it): while it is read, two skeleton rows
   labelled `Loading the standings` and no note yet; offline, the note `The
@@ -1937,8 +2104,15 @@ group's scored from its members' repos, a public one from the AppView.
   to Try again if the read fails again. Coming back online with nothing
   ranked reads the board again (one already showing stays).
 - Otherwise, when you have a figure: `You {47.6 km}` on the label tint (a
-  streak reads days: `You {5 days}`).
-- Note line: the gap in ranks, else the waiting words, then, when
+  streak reads days: `You {5 days}`). **Stopped** (P8.3): when what your
+  tracker counts went private (a column or total made private), 06's
+  `challenge.js#challengeStoppedWords(status, trackerName)` is non-empty;
+  then there is no `You` figure, and those words take the place of the
+  check-in line in the note: `What it counts is private now, so Ride doesn’t
+  count here.` (`…so your tracker doesn’t count here.` without a name;
+  `t4.mjs` at `ddecb23`).
+- Note line: the gap in ranks, else the waiting words, then the stopped
+  words, else, when
   tonight's or today's check-in asks the counted tracker, `{Tonight|Today}’s
   check-in asks for {Run}, and it counts.` (the tracker's name as typed,
   `it` without one). The gap is `HomeModel.rankLine(_:_:fmt:unit:)` (05)
@@ -2054,13 +2228,17 @@ unknown).
    something to show, but keep the status announcer mounted); 48 pt strip on
    `--checkin-strip`: a check, `{Name}: {words}` (`Mood: Good`, `Run: 5.9
    km`, `Strength: same as Thursday`, `Run: no run today`, `Garden log: saved
-   for later`), then `Undo` and `Add a note` text buttons (accessibility
+   for later`, a workout `Running: 10.2 km · 52:10 · 5:07 /km` or `Running: 2
+   runs`), then `Undo` and `Add a note` text buttons (accessibility
    `Undo Mood`, `Add a note to Mood`). Long readings wrap.
 4. **The card** filling the remaining height, the next card's colour peeking
    16 pt behind it at the bottom (`peekColor` = next asked tracker's label).
 5. The foot hint under the card (phone only): amount `Drag the number, or tap
-   it to type`; workout with more than one row `Each lift is saved as its own
-   row` (a workout: has sets or reps) / `Each row is saved on its own`.
+   it to type`; a form card with more than one row: a workout (P8.5) `Each
+   {noun} is saved on its own` (`Each run is saved on its own`), a form of
+   lifts (04's `isLiftForm`: its fields include a `sets` or `reps` key, and
+   it is not a workout) `Each lift is saved as its own row`, any other form
+   `Each row is saved on its own`.
 
 **iPad (DD2):** the FocusBar with `Leave` + `Esc`, the progress (6 pt) and
 `3 of 6` centred, the check-in's name on the right; the undo strip as a 44 pt
@@ -2087,13 +2265,26 @@ text; `data-surface=solid`):
   **Off your profile** pill (eye-slash + `Off your profile`) when
   `visibility != public`, or the **meta** (`cardMeta`), e.g. `This week:
   14.1 of 20 km`, `Goal 8 km`, `Goal 8 a day`, `5-day streak` (yes/no, >1),
-  `2 of 3 this week` (workout with a weekly streak goal), `Last note
+  `2 of 3 this week` (a form with a weekly streak goal), `Last note
   yesterday` / `Last note Thursday` (note/choice), `3 of 7 steps` (project).
+  A measured amount (P8.1) reads in the viewer's units at its dimension's
+  places: `This week: 14.10 of 20 km` (imperial `This week: 8.76 of 12.43
+  mi`), `Goal 5 km`. A workout with a weekly distance reach (P8.5; 09's
+  `weeklyDistanceGoal`) reads the week before the card's day: `This week:
+  17.3 of 20 km` (a swim `This week: 3,500 of 5,000 m`, imperial `This
+  week: 10.75 of 12.43 mi`); none while the distance column is private (its
+  values may sit in parts not read yet). Vectors: check-checkin-flow at
+  `ddecb23`.
 - **Question** (the screen's `h1`, Gabarito 800, 40/44 phone, 48/52 iPad):
   `questionFor(t, kind, day:)`: the tracker's own `prompt` (D-1), with
   `today` replaced by `yesterday` / `on Thursday` on another day's card;
   else by kind: rating `How was {name} today?`; amount/count `How
-  many {unit} today?` or `{Name} today?`; time `How long for {name} today?`;
+  many {unit} today?` or `{Name} today?` (a measured amount's unit is the
+  viewer's: `How many km today?`, imperial `How many mi today?`); a workout
+  (P8.5) its sport's question, 09's `SPORTS[sport].question` with `today`
+  replaced as below (`Did you run today?`, `Did you run yesterday?`, `Did
+  you swim on Thursday?`; an unknown sport `Did you work out today?`); time
+  `How long for {name} today?`;
   note/choice `Anything for {name} today?`; project `Any progress on
   {name}?`; else `{Name} today?`. Here `{name}` is `lower(name)`: only the
   first letter is lowered, and only when the name starts with an upper-case
@@ -2122,8 +2313,10 @@ text; `data-surface=solid`):
   `N`, `L` beside them while asking.
 
 The real no (`noLabelFor`, D-2, D-21; `{name}` is `lower(name)` as above):
-amount/time `No {name} today` (`No run today`); workout `No training today`
-(a workout: its fields include a `sets` or `reps` key) / `No {name} today`;
+amount/time `No {name} today` (`No run today`); a form card: a workout
+(P8.5) its sport's noun, `No {noun} today` (`No run today`, `No swim on
+Thursday`, `No ride yesterday`; an unknown sport `No workout today`), a form
+of lifts (`isLiftForm`) `No training today`, any other form `No {name} today`;
 game `No game today`; note/choice/project `Nothing today`; on another day's
 card `yesterday` / `on Thursday`. Rating, yes/no and count have none. It is
 not offered on a card logged outside the check-in, nor while this card's
@@ -2141,32 +2334,86 @@ a vocabulary) | `note`; dataset → `workout`; game → `game`; project →
 | rating | `RatingInput` with `ratingOptions(t)`: `rating.min`..`rating.max` (each truncated; default 1..5; `max <= min` → `min + 4`), at most 10 options, each labelled with `rating.labels[v - min]`, **else the number itself** (the check-in never falls back to `Awful`…`Great`: those are the presets' words, and the primitive's default is overridden). Tap or digit (1–9, the option's value) logs and moves on. Reviewing shows the logged answer (rounded) selected. | `{ value }` → day entry: `editDay` if the day has one, else `logNumber(op: set)` (the day's total, never a delta) |
 | yesno | `YesNoInput`: `Yes` and `No, not today` (132 pt buttons, check and dash). Reviewing shows the pressed one. | `{ value: 1 or 0 }` (D-21: No is a recorded 0 and counts as answered) |
 | count | `CountInput` seeded with today's value or 0; `−`/`+` (`One less`, `One more`) by `entry.step`; unit; target suffix `of {8}`; quick picks `countPicks` (presets, the day's target with sub `your goal`, and a step either side when it has no picks of its own); label `{Name}, {unit} today` / `{Name} today`; its own Log | `{ value }` |
-| amount | `AmountInput` (drag sideways, arrows, tap to type) starting at `amountStart` (the answer being changed; on an empty day the pick that reaches a weekly sum goal; else the last value before this day; else the first pick; else 0); step one unit at the tracker's precision; min/max from `entry.min/max`; quick picks `amountPicks` (≤3: presets that set, plus the one that reaches the weekly sum goal with sub `reaches {20}`); label `{Name}, in {unit}`; primary `Log {5.9 km}` (white on the card) | `{ value }` with value > 0; a 0 shows `Set an amount above 0 first, or say no below.` (status line) and writes nothing |
+| amount | `AmountInput` (drag sideways, arrows, tap to type) starting at `amountStart` (the answer being changed; on an empty day the pick that reaches a weekly sum goal; else the last value before this day; else the first pick; else 0); step one unit at the tracker's precision; min/max from `entry.min/max`; quick picks `amountPicks` (≤3: presets that set, plus the one that reaches the weekly sum goal with sub `reaches {20}`); label `{Name}, in {unit}`; primary `Log {5.9 km}` (white on the card). **Measured** (P8.1, 07's `isMeasured`): the card works in display numbers in the viewer's unit (`km` or `mi`, `figureUnit`) at its dimension's places (`decimals: figureDecimals(t)`, step `figureStep`); min/max are the stored bounds read through `storedToDisplayNumber`; the start is 04's `amountSeed` (`{ display, stored }`) and each pick carries its `stored` integer (`5 km`, `5.9 km` sub `reaches 20`, `10 km` → 5000000, 5900000, 10000000; imperial `3.11 mi`, `3.67 mi` sub `reaches 12.43`, `6.21 mi`), so a figure logged as it was offered writes that integer exactly. If the viewer's system changes while the card is up (a resync bringing the account's Units choice), the held figure moves into the new system through its stored integer (07's `typedToStored` with the old system and the seeds it was read in, then `storedToDisplayNumber` and `inputText` in the new one) rather than being read as typed in the new unit | `{ value }` with value > 0, and on a measured amount `{ value, stored }` where `stored` is the seed's or a pick's integer when the typed text (`inputText`) reads the same, else nil; a 0 shows `Set an amount above 0 first, or say no below.` (status line) and writes nothing |
 | note | `NoteInput` (5 rows phone, 4 iPad; max 3000), placeholder `A line for {name lowercased}`, button `Log the note` / `Save the note` (changing) | `{ text }` → `addListEntry(t, { text, date })` or `editListEntry` |
 | choice | the vocabulary as `Pick`s on the card (group labelled by the question); reviewing marks the chosen one | `{ choice }` → `addListEntry(t, { choice, text: pendingNote, date })` or `editListEntry` |
-| workout | `RepeatForm`: title `Same as Thursday?` / `Same as yesterday?` / `Same as 12 October?` / `Same as last time?` / `Same as earlier today?` (`sameAsTitle`), last session's rows (`Squat · 5 × 5 · 80 kg`), `Log the same again` (white) and `Change it first` (outline). Reviewing: `What you logged`, `Keep it` (→ next), `Change it`. No previous session: the form opens directly. | `{ rows: fields[][] }` → one `addRow` per row (note on the first); changing in place `rowChanges` (edit/add/remove) |
+| workout | `RepeatForm`: title `Same as Thursday?` / `Same as yesterday?` / `Same as 12 October?` / `Same as last time?` / `Same as earlier today?` (`sameAsTitle`), last session's rows (`Squat · 5 × 5 · 80 kg`; a measured column in the viewer's unit, `176.4 lb`), `Log the same again` (white) and `Change it first` (outline). A workout (P8.5): the rows are named by its sport and read as their one-line figure (04's `sessionRows` over 09's `rowFigure`): `Run` `10.2 km · 52:10 · 5:07 /km`, `Run 2` `5 km · 25:00 · 5:00 /km`; a swim `1,500 m · 28:00 · 1:52 /100 m`; imperial `6.34 mi · 52:10 · 8:14 /mi`. Reviewing: `What you logged`, `Keep it` (→ next), `Change it`. No previous session: the form opens directly. | `{ rows: fields[][] }` → one `addRow` per row (note on the first); changing in place `rowChanges` (edit/add/remove). Same again on a workout logs the stored seconds and stored distance back unchanged (each draft keeps the row it came from, `seeds`) |
 | time | three modes (below) | `{ seconds, category }`, `{ start: true, category }` or `{ stop: true }` |
 | project | `Next step: {title}` + `Mark {title} done` (white); no manual step: `No step to tick off here. Its page has every step.` + `Open {Name}`; reviewing `A step is ticked off. Change steps on its page.` + `Keep it` | `{ milestoneId }` → `toggleMilestone` |
 | game | `Scores are kept on its page. A game you log there {today | for Sunday} counts here.` + `Open {Name}` (opens the tracker page over the flow); reviewing `Played {today|yesterday|on Thursday}. Scores are on its page.` + `Keep it` | none: a game played that day is linked automatically (§4.7) |
 
 **WorkoutFormView** ("Change it first", inline on the card; port of
-`WorkoutForm.jsx`):
+`WorkoutForm.jsx`). Props: `tracker`, `fields`, `drafts` (dataset drafts,
+04's `rowToDraft(fields, entry, tracker:)`), `seeds` (the entries those
+drafts were read from, row for row: a measured cell left as it read writes
+its stored figure back, and a workout's moving time drafts as its clock
+`52:10`), `onLog`, `onCancel`, `logWord` (`Log` | `Save`), `busy`,
+`focusOnMount`, `layout`, and `sport` (09's `sportOf(tracker)`: nil for any
+form that isn't a workout, which then draws exactly as before).
 
-- Rows from the previous session (or one blank row); each row a group
-  (accessibility label the row's name: its naming field's value, else `Row
-  {i}`) with one control per field: `toggle` → a checkbox; `choice`/`rating`
-  → a menu `Picker` with `Not set` first; others → a text field (decimal
-  keypad for numbers). Field label `{Label}` or `{Label} ({unit})`; required
-  ones say so to VoiceOver (`required`). On iPad a row is one line.
+- Rows from the previous session (or one blank row); each row a group with
+  one control per field: `toggle` → a checkbox; `choice`/`rating` → a menu
+  `Picker` with `Not set` first; others → a text field (decimal keypad for
+  numbers). Its name (`rowName`): the naming field's value, else on a
+  workout the sport's label (`Run`, then `Run 2`, `Run 3`), else `Row {i}`.
+  The name is drawn as the row's heading only when there is no naming field
+  and it is not a workout's single row (the card's question is its heading
+  then); it is always the group's accessibility label. On a workout the
+  `Run 2` heading carries the line between runs.
+- **Columns**: a workout's in its own order, 09's `orderedColumns(tracker)`
+  (Distance and Moving time first); any other form's in the record's.
+  Field label `{Label}` or `{Label} ({unit})`, the unit the viewer's for a
+  measured column (07's `figureUnit(tracker, field:)`: `Weight (lb)`,
+  `Distance (km)`); a workout's moving time (`isMovingField`) is labelled
+  `Moving time` with no unit. Required ones say so to VoiceOver
+  (`required`).
+- **Moving time** (P8.5): one text field, placeholder `h:mm:ss`, no
+  autocorrection, taking `h:mm:ss`, `mm:ss` or a bare number of minutes
+  (`52` is 52 minutes; `5:75` doesn't read; 04's `dataset.js` reads and
+  writes it, so a row stores whole seconds). Marked invalid
+  (`.accessibilityValue` with the error) on the row whose time didn't read
+  until it changes.
+- **A locked column** (P8.3, 08's `usePrivateInputLocks(tracker, edited)`;
+  `edited` is nil for new answers, and when answering again (`Save`) the
+  first seed without its part, else the first seed): a private column whose
+  value can't be written here is locked on every row: a read-only, empty
+  text field that stays focusable (read as dimmed, the web's
+  `aria-disabled`), with its reason as a full-width line under it, which is
+  also its accessibility hint (08's `fieldPrivacy.js#PRIVATE_LOCK_WORDS`:
+  `Kept in your private space, which isn’t available here.` where the part
+  can't be written, `Kept in your private space, which hasn’t loaded yet.`
+  when changing stored rows before this session has read the parts). A locked
+  column is never written and never required (08's `rowLocks.js`:
+  `unlockedDefs`, `heldDraft`). When the locks change while the form is up,
+  a column that locks empties on every row and one that unlocks takes its
+  row's value back from its seed.
+- **Units while it is up** (P8.1): if the viewer's system changes, every
+  measured cell moves into the new system through its stored integer (its
+  seed's when the cell still reads as it did), never re-read as typed.
 - `Remove {row name}` (×) per row when there is more than one; focus moves to
-  the next row, else `Add a row`.
-- `Add a row` (outline, plus) adds a blank row and focuses its first field.
-- Validation on submit: the first filled row missing a required field →
-  `{Squat} needs {weight and reps}.` (alert, focus to the field); nothing
-  filled → `Fill in at least one row.`
+  the next row, else the add button.
+- The add button (outline, plus): `Add another {noun}` on a workout (`Add
+  another run`), else `Add a row`; adds a blank row and focuses its first
+  field.
+- Validation on submit, in order: on a workout, the first row whose moving
+  time doesn't read → 04's `MOVING_ERROR` `Moving time needs h:mm:ss, mm:ss
+  or minutes.`, prefixed `{row name}: ` when there is more than one row
+  (`Run 2: Moving time needs …`), focus to that field; then the first filled
+  row missing a required field → `{Squat} needs {weight and reps}.` (alert,
+  focus to the field); then nothing filled → `Fill in at least one row.`
+  Each row's fields are written through 04's `draftToFields(openDefs, draft,
+  tracker:, seed:)`.
 - Foot: `Cancel` (back to the repeat view; only when there was one) and the
-  primary `Log` / `Log 1 row` / `Log {n} rows` (or `Save …` when changing),
-  busy while writing.
+  primary, busy while writing: a workout `Log the run` (none or one filled
+  row), `Log 2 runs`, `Save the run`, `Save 2 runs` (09's `countWords`); any
+  other form `Log` / `Log 1 row` / `Log {n} rows` (or `Save …`). Vectors:
+  `t4.mjs` at `ddecb23`.
+- The form's accessibility label: `Change the {plural}` on a workout
+  (`Change the runs`), else `Change the rows`.
+- Layout: on phone a workout's fields sit two to a line; on iPad a workout's
+  fields flow in columns at least 132 pt wide
+  (`LazyVGrid(columns: [GridItem(.adaptive(minimum: 132))])`), any other
+  form's row is one line. A locked field's reason takes the whole line.
 - On phone the form takes focus (not a field, so the keyboard doesn't cover
   the rows); on iPad the first field.
 
@@ -2210,7 +2457,9 @@ new view, and back to the switch when it closes.
   Strip words by action: an answer → `answerReading(…).strip` (`Good`,
   `done`, `not today`, `5.9 km`, `8 of 8`, `same as Thursday`, `2 rows`,
   `noted`, the choice, `1h 06m`, `clock started`, `clock stopped`, `a step
-  done`, `played`); a no → the no lower-firsted (`no run today`, or `not
+  done`, `played`; a measured amount in the viewer's units, `5.90 km`; a
+  workout's one row its figure `10.2 km · 52:10 · 5:07 /km` (the sport's
+  label when the row has none), more than one counted `2 runs`); a no → the no lower-firsted (`no run today`, or `not
   today`); Later → `saved for later`.
 - **Later**: puts the card at the end of this visit's queue and in this
   device's Later list for the occurrence (never stored on the PDS).
@@ -2226,7 +2475,8 @@ new view, and back to the switch when it closes.
   with the dark `MiniLine` and the note `Average 3.3. Yesterday: Good.`
   (`Saturday: Good.` on a catch-up); amount/count/time with any value this
   week → `{Name}, this week` with `MiniBars` (time in minutes, `{v}m`;
-  amounts `{v} {unit}`); yes/no with past days → text `Done {k} of {n}
+  a measured amount in the viewer's units through 07's `measuredFigure`;
+  other amounts `{v} {unit}`); yes/no with past days → text `Done {k} of {n}
   day(s) so far.`; any kind but workout with an earlier note → `Your note
   yesterday` / `Your note on Thursday` / `Your last note` with the note's
   text.
@@ -2287,9 +2537,20 @@ store's own action for the kind (data-map §2.2; spec §5 "the day's total,
 never a delta"):
 
 - number kinds: `editDay(t, date, scaled, note?)` when the day has an entry,
-  else `logNumber(t, scaled, op: .set, date:, note:)`.
+  else `logNumber(t, scaled, op: .set, date:, note:)`. `scaled` is the
+  payload's `stored` when it carries an integer (a measured amount's figure
+  offered as it was: the start or a pick); else, on a measured amount, 07's
+  `typedToStored(t, value, seeds: [the day's stored value, when it has
+  one])` (so the day's own value saved as it read keeps its integer); else
+  `toStored(value, scale)` as before.
 - note/choice: `addListEntry` / `editListEntry`; workout: `addRow` ×n /
-  `rowChanges` edit-add-remove; time: `addTimeEntry` with
+  `rowChanges` edit-add-remove. The rows are whole (the form's, or the last
+  session's joined with their parts); `addRow` and `editRow` split them by
+  each column's visibility (02, 08). New rows go through 08's
+  `rowLocks.js#lockedOnce(rows, privateInputLocks(t, writable:
+  privatePartSpace() != nil))`: where a private column can't be written
+  here, the first row holding a locked value goes whole (so the store says
+  once that it kept it out) and later rows drop it; time: `addTimeEntry` with
   `sessionTimesFor(date, secs, now, startedAt)` (ends now today; on another
   day ends at the occurrence's start that day, else 21:00) / `editTimeEntry`
   (+ delete extra sessions) / `startClock` / `stopClock`; project:
@@ -2317,12 +2578,26 @@ state back as it was. Shows that card again.
 Linking (D-19): while ready and not busy, a time card answered with the
 clock gets its session linked when it appears (stopped anywhere), and a game
 card still asking is answered by a game played that day on its page that no
-other occurrence of this check-in claimed.
+other occurrence of this check-in claimed. **An imported workout** (P8.6):
+a workout card (`isWorkout`) still asking is answered by the workouts
+imported from a file that day, 04's `importedRowsOn(entries, date,
+exclude:)`: rows with `auto == true`, never a `backfill` (an archive), on
+the card's date, oldest first by `startedAt`, leaving out every rkey this
+check-in already claimed or lists and every rkey any other occurrence that
+day lists (`readOccurrence(r).entries` of each record whose rkey isn't this
+one: one import answers one check-in, so a second check-in asking the same
+tracker keeps asking). Each found row is linked with
+`answerOccurrence(rkey, uri, entryRkey:)`, once per `{uri}|{rkey}` for the
+cover's life. A workout logged by hand on its page is left to the card, as
+before. So the summary draws the import's route (§5) and the card never
+invites the run twice.
 
 Seeding the strip on resume: the newest answer written after the
 occurrence started (by entry `createdAt`) becomes `last` (not for an
 already-finished occurrence, a card reopened from the summary, or when an
-undo was carried in).
+undo was carried in). A non-number answer whose entries include an `auto`
+row is never the one seeded (it was linked, not written here: its Undo
+would delete the import).
 
 Finishing: when nothing is left but cards put off this visit, and the
 occurrence has at least one done item (and, for an anytime or count
@@ -2361,6 +2636,10 @@ latches).
   up/down to choose and double-tap to log).
 - AmountInput: an adjustable element (`.accessibilityAdjustableAction`) with
   value `5.9 km`; double-tap opens the text field.
+- WorkoutFormView: each row a container labelled with its name (`Run 2`);
+  a locked field is focusable, read as dimmed with its reason as its hint;
+  a moving time that didn't read carries the error as its value until it
+  changes, and the error line is announced when it appears.
 - Every foot button ≥ 44 pt; Back says `Back` (disabled reads dimmed).
 - Custom actions on the card (rotor): `Back`, `Add a note`, `Later`, and the
   no, so VoiceOver users needn't swipe to the foot.
@@ -2433,6 +2712,21 @@ top padding, the foot at the column's bottom):
    noon` (times) / `Later, open this week` (weekly count) / `Later, open
    today`; not asked dim `Not asked yet`. An off-profile answer (not skipped)
    is preceded by the eye-slash and the hidden words `Off your profile, `.
+   A measured amount reads in the viewer's units (`5.90 km` + ` · 20.00 of
+   20 this week`, check-checkin-flow at `ddecb23`). A workout (P8.5): one
+   row its figure (`10.2 km · 52:10 · 5:07 /km`, a ride `24.3 km · 1:00:00 ·
+   24.3 km/h`), more counted (`2 runs`). **A workout's route** (P8.6): an
+   answered (not asking) workout whose rows for this occurrence include one
+   with a route draws the newest such route small beside the value, at the
+   row's trailing end: 12's `RouteFigure` (over 10's `RouteLine`) with the
+   polyline of 08's `fieldPrivacy.js#routeOf(entry)` (the owner's own, so a
+   route kept in the private space shows here too), in the tracker's
+   colour, size small, tone surface, named by 09's `routeLabel(tracker,
+   day: dayWord(date, today))`: `Route of the run today`, `Route of the run
+   yesterday`, `Route of the run on Thursday`, `Route of the swim today`
+   (`t4.mjs` at `ddecb23`). The reading keeps the distance; the figure's
+   name leaves it out. A workout imported from a file answers the card
+   (§4.7), so this is where an import's route first shows.
 4. **Streak card** (`--fill`, **24 pt radius** `--r-card`, 16×20 padding,
    value 28 pt): `Check-in streak`, the value
    (`24 days`, `1 day`, `6 weeks`, `1 week`), the rule (`Days you checked in.
@@ -2446,7 +2740,12 @@ top padding, the foot at the column's bottom):
    the board has someone else on it; else just the name, `A challenge` when
    unnamed; ordinals `1st 2nd 3rd 4th … 11th 12th 13th … 21st`), subtitle
    `53.5 km in October` (start and end in the same calendar month, month in
-   the user's locale) / `… so far`. The challenge is
+   the user's locale) / `… so far`; a measured challenge in the viewer's
+   units through 06's `challengeView.js#readingFormat` (`14.10 of 20 km`).
+   A tracker that stopped counting (P8.3: what it counts went private)
+   has no figure: the subtitle is 06's `challengeStoppedWords(status,
+   trackerName)` (`What it counts is private now, so Ride doesn’t count
+   here.`). The challenge is
    `useJoinedChallenge(now, trackers: answeredURIs)` (§3.8): of the
    challenges the answered trackers are bound to, the active one ending
    soonest (`pickChallenge`), read as a challenge's page reads it, so an
@@ -2456,16 +2755,45 @@ top padding, the foot at the column's bottom):
    `Your answers are public.` / `{Name} is public.` / `Your answers are off
    your profile.` / `{Name} is off your profile.` / `Mood is off your
    profile. The rest is public.` / `{Four} of these are off your profile.
-   The rest is public.`
+   The rest is public.` A form whose columns have a visibility of their own
+   (P8.3) names them as `{tracker}’s {column}`, an off-your-profile column of
+   a public tracker joining the off-your-profile names, a private one said
+   to be kept in your private space, then `SpaceCopy.notEncrypted` once,
+   last (04's `checkinFlow.js#privacySentence`; check-checkin-flow at
+   `ddecb23`): `Ride’s Calories is off your profile, and Ride’s Heart rate
+   is kept in your private space. The rest is public. {notEncrypted}` ·
+   `Mood and Ride’s Calories are off your profile, and Ride’s Heart rate is
+   kept in your private space. The rest is public. {notEncrypted}` · `Ride’s
+   Heart rate is kept in your private space. The rest is public.
+   {notEncrypted}` · every tracker off your profile: `Your answers are off
+   your profile, and Ride’s Heart rate is kept in your private space.
+   {notEncrypted}` · an unlisted form: `Ride is off your profile, and Ride’s
+   Heart rate is kept in your private space. {notEncrypted}` · four or more
+   kept: `Four columns are kept in your private space. The rest is public.
+   {notEncrypted}` · off your profile alone, no sentence after it: `Ride’s
+   Calories is off your profile. The rest is public.` · every column public
+   reads as before. The sentence is a space surface, so the not-encrypted
+   words are never left out when a column is kept in the private space.
 7. Foot (bottom bar, rule on top): the carried undo strip (`{Run}: {5.9 km}`
    + `Undo` → reopen the flow on that card and revert it there; shown only
    when the carried plan's occurrence is the one on screen and its tracker is
    in this check-in); then a
    secondary — `Carry on` while questions are still to ask (resume the flow),
    else `Share to Bluesky` when something was answered (composer with
-   `checkinSummaryPayload`: only public, non-space answers; dataset as row
-   names; the streak only when `preferences.showStreak`) — and the primary
-   `Done`.
+   `checkinSummaryPayload`: only public, non-space answers; the streak only
+   when `preferences.showStreak`) — and the primary `Done`. A dataset
+   answer's line is 06's `shareText.js#datasetShareLine(tracker, rows)`
+   (P8.3, P8.5): the rows' names from a public naming column read from each
+   row's public value (`Squat, Bench press`), else the count (`3 rows`, `1
+   row`); a workout how far, from public columns only, in the composer's
+   units: `Ran 10.2 km in 52:10`, `Ran 15.2 km across 2 runs`, `Swam 1,500
+   m in 28:00`, `Rode 24.3 km in 1:00:00`, imperial `Ran 6.34 mi in 52:10`,
+   moving time not public `Ran 10.2 km`, distance not public or in a space
+   `2 runs` (check-sharing at `ddecb23`). The post's card carries a route
+   only when exactly one of a dataset answer's rows has a **public** route
+   (08's `broadcastRoute`: the stored public entry's, never a part's), as
+   the payload's `route`, drawn coarse on the OG card in the tracker's
+   colour (06's `og.js`).
 
 ---
 
@@ -2760,8 +3088,11 @@ Sheet on phone (`.medium`/`.large`), centred form sheet on iPad (520 pt).
 
 Head: leading RowIcon + glyph; title (`sheetHeading`): `Log {Run}`, `Rate
 {Mood}`, `Add a note to {Garden log}`, `Write in {Journal}`, `Pick one for
-{Word}`, `Add a session to {Reading}`, editing `Edit {Name}`; description the
-tracker's head figure (`This week: 14.1 of 20 km`).
+{Word}`, `Add a session to {Reading}`, a workout (P8.5) `Log a {noun}` (`Log
+a run`, `Log a swim`; 05's `trackerPageLog.js#titleFor`), editing `Edit
+{Name}`; description the tracker's head figure (`This week: 14.1 of 20 km`).
+The sheet's model takes `partsState` (02) in its context, so a figure over
+a private column waits for the parts as the page's does.
 
 Refusals (`refusalFor`): archived `{Name} is archived. Unarchive it to log
 again.` (foot `Close` + `Unarchive` in the label solid → `toggleArchive`);
@@ -2789,6 +3120,23 @@ Body, top to bottom:
      left of the goal this period (when > 0), else the last logged value,
      else the first pick, else 0; SET → the day's value, else the last
      logged value, else the first pick, else 0; clamped to `entry.min/max`.
+     **Measured** (P8.1; 05's `amountPlan` → `measuredPlan`): the same plan
+     in display numbers in the viewer's unit at the dimension's places
+     (`decimals`: km keeps 2, so `5.23` stays `5.23` though the picker steps
+     by 0.1); whether a goal is left is decided on record numbers; each
+     pick, the day's value and the start carry the stored integer they came
+     from (`stored`, `existingStored`, `initialStored`), and the reaching
+     pick writes exactly the target less what the period holds. Vectors
+     (check-checkin-flow at `ddecb23`, a 20 km weekly sum with 14.1 km
+     logged): plan `add`, start `5.9`, step `0.1`, 2 places, unit `km`,
+     target `20`, left `5.9`, start stored `5900000`; the label `Log 5.90
+     km`; another day's hint `Yesterday has 6.10 km already. This adds to
+     it.`; imperial `Log 3.67 mi`. The write (`numberWrite`): ADD writes the
+     pick's or the start's stored integer when the typed text reads the
+     same, else 07's `storedDelta` (typed `1` mi adds `1609344`); SET goes
+     through 07's `typedToStored` with the plan's seeds (a stored `5230000`
+     opens on `3.25 mi` imperial and, saved as shown, stays `5230000`;
+     typed `3.3` mi writes `5310835`).
    - count: `CountInput` with `of {8} {glasses}` target, picks; always SET,
      so its hint is `… Saving changes it.`; it starts at the day's value
      **plus one step** when the day already has one (so a tap on Log counts
@@ -2800,21 +3148,39 @@ Body, top to bottom:
    - yes/no: `YesNoInput` with `Done` / `Not done`, labelled `Did you do
      {name}?`; hint `{Today|That day} is logged already. Saving changes it.`
    - note/composer/choice: `JournalBody` (§8.3).
-   - form (dataset): the repeat button (secondary, new rows only, when the
+   - form (dataset; a workout's body is §8.4): the repeat button
+     (secondary, new rows only, when the
      tracker has a last session) fills the form from the last session's
      first row and names it (`repeatWords`, the p618 fix as shipped): `Same
      as {Thursday}` for a one-row session; with several rows `Same as
      {Thursday}’s {Squat}` (the first row's naming field: its text or
-     choice), else `Same as {Thursday}’s first row`. Vectors (node, the
+     choice), else `Same as {Thursday}’s first row` (a workout's `Same as
+     Thursday’s first run`). The row it filled from is kept as the draft's
+     seed (`draftSeed`, also History's edited entry), so a measured cell left
+     as it read writes its stored figure back. Vectors (node, the
      helper run as written, last session on Thursday): one row → `Same as
      Thursday`; two rows starting with Squat → `Same as Thursday’s Squat`;
      two rows, the first unnamed → `Same as Thursday’s first row`. One
      control per field
      (toggle → checkbox; text → field with `required` note; choice/rating →
      segmented picks ≤6, else a menu with `Not set`; numbers → decimal field
-     with unit), missing required → `Fill in {Reps and Weight} to log this
+     with unit, a measured column's the viewer's, 07's `figureUnit(tracker,
+     field:)`), missing required → `Fill in {Reps and Weight} to log this
      row.`, photos (new rows only; §8.3) or, in a space, `Photos can’t go in
      a private space yet.`
+     **A locked column** (P8.3; 08's `usePrivateInputLocks(tracker, entry)`):
+     a private column whose value can't be written here is a read-only
+     field, still focusable, read as dimmed, its reason as its one hint line
+     (08's `PRIVATE_LOCK_WORDS`, as §4.5), a measured one keeping its unit.
+     It shows what the row holds (`heldText`): editing, the stored value
+     (`Yes` / `No` for a toggle, a rating's word, else the value as text);
+     a new row, nothing. The required check and "anything to save" skip it
+     (08's `unlockedDefs`); a new row logs nothing of it (`withoutLocked`);
+     an edit, seeded from the joined row so you see your private values,
+     passes it on whole for the store to keep where it already is. When the
+     locks change while the sheet is open (the parts were read, spaces came
+     back), a column that locks empties and one that unlocks takes the row's
+     value (08's `heldDraft`, `seedWith`), so an edit never saves it blank.
    - session (time): `Start` and `End` time pickers (minute steps), the
      duration line `{1h 06m}` (`0m`) + ` · past midnight, so it counts on the
      day it started`, category picks (tap again to clear). Seed: the session
@@ -2822,23 +3188,42 @@ Body, top to bottom:
    - match (game): `Result` picks `Won` / `Lost` / `Drew` (when the game has
      a result), `Against` (optional; versus), `Your score` / `Their score`.
 3. `Note` field (not for journals or matches), placeholder by kind: session
-   `What was it?`, amount/form `How did it go?`, else `Anything to add?`, max
-   3000; described by the privacy line.
+   `What was it?`, amount/form (a workout's too) `How did it go?`, else
+   `Anything to add?`, max 3000; described by the privacy line.
 4. The one privacy line (`privacyFor`): `{Run} is public, so this {entry and
    its note | entry | entry and its photos | match} will be too.` / `{Name} is
    off your profile, so this {entry} is too. It can still be looked up.` /
    `{Name} is in a private space, so only its members can ask for this
-   {entry}.` + not-encrypted sentence.
+   {entry}.` + not-encrypted sentence. A form whose columns have a
+   visibility of their own (P8.3) names them first and the tracker's word
+   goes to the rest, then the not-encrypted sentence when a column is kept
+   in the private space (05's `trackerPageLog.js#privacyFor`; check-trackers
+   at `ddecb23`, 810 of 810): `Calories is off your profile but can still be
+   looked up, and Heart rate is kept in your private space. The rest of this
+   entry and its note will be public. {notEncrypted}` · an unlisted form
+   `Heart rate is kept in your private space. The rest of this entry is off
+   your profile and can still be looked up. {notEncrypted}` · only an
+   off-your-profile column `Calories is off your profile but can still be
+   looked up. The rest of this entry and its note will be public.` · four or
+   more `Four columns are kept in your private space. …` · no column
+   visibility, or an unlisted form whose only choice is unlisted: the
+   tracker's sentence as before.
 5. Error line (alert icon): the thrown message or `That did not save. Try
    again.`
 
-Foot: `Cancel` and the primary in the label solid (`logLabel`): `Log {5.9
-km}`, `Set to {6 glasses}` (a set over an existing day), `Log {Good}`, `Log
-done` / `Log not done`, `Log {45m}`, `Log the match`, `Log the row` / `Save
-the row`, `Log it`; `Save …` when editing; busy `Saving`; disabled until it
+Foot: `Cancel` and the primary in the label solid (`logLabel(…, tracker:)`):
+`Log {5.9 km}` (a measured amount at its unit's places, `Log 5.23 km`, `Log
+3.25 mi`), `Set to {6 glasses}` (a set over an existing day), `Log {Good}`,
+`Log done` / `Log not done`, `Log {45m}`, `Log the match`, `Log the row` /
+`Save the row` (a workout `Log the run` / `Save the run`), `Log it`; `Save …`
+when editing; busy `Saving`; disabled until it
 can save (`canSave` rules: a rating or yes/no picked; an amount finite (ADD
-needs > 0); a journal under four photos; a form with a field; a match with a
-result or a score; a session with a span or an untouched edit).
+needs > 0); a journal under four photos; a form with a field outside the
+locked columns, or a workout's moving time typed so it doesn't read (the
+button stays live so pressing it says why); a match with a
+result or a score; a session with a span or an untouched edit). A
+workout's save refused for its moving time focuses that field and writes
+nothing.
 
 Writes and their toasts (success, 2.5 s, then close):
 
@@ -2849,7 +3234,7 @@ Writes and their toasts (success, 2.5 s, then close):
 | yes/no | same (set 1/0) | `{Name} done` / `{Name} logged as not done` |
 | (all four number kinds) | | plus `, {Saturday 17 October}` (`longDay`) when the day isn't today |
 | journal | photos up first (NET), then `addListEntry` / `editListEntry` (images kept/removed/added) | `Added to {Name}` / `Saved the entry` |
-| form | `images.upload()` then `addRow` / `editRow` | `Logged {Name}` / `Saved the row` |
+| form | `images.upload()` then `addRow` (the locked columns dropped) / `editRow` (whole), each through `draftToFields(defs, draft, tracker:, seed: draftSeed)` | `Logged {Name}` / `Saved the row`; a workout `Logged a {noun}` / `Saved the {noun}` (`Logged a run`, `Saved the run`) |
 | session | `addTimeEntry(sessionTimes(date, start, end))` / `editTimeEntry` (times only when touched) | `Logged {45m} of {Name}` / `Saved the session` |
 | match | `logGameSession(t, { rounds, opponent, result, date })` | `Logged a match of {Name}` |
 
@@ -2860,6 +3245,16 @@ adds to it.`); every other number SETS the day (`Saving changes it.`);
 editing a day from History always sets; the check-in's amount card asks
 about the day, so it always writes the day's total. Port both as they are;
 the rule stays in one TrackerKit function (`AmountPlan`).
+
+**Units while the sheet is open** (P8.1): the plan is read in the viewer's
+system and recomputed when it changes. If the system changes while the
+sheet is open (another device's choice brought in by a resync), a held
+measured figure moves into the new system through its stored integer, never
+re-read as typed: an amount through the old plan's seeds (ADD: a delta, the
+difference from zero, so an affine unit such as °F moves a true step; SET:
+`typedToStored`), a form's measured cells through the draft's seed
+(`amountInSystem`, `draftInSystem`, private helpers in `LogSheet.jsx`; port
+them beside the sheet). The note and everything else stay as typed.
 
 ### 8.3 The journal composer (`JournalBody.jsx`)
 
@@ -2882,10 +3277,44 @@ the rule stays in one TrackerKit function (`AmountPlan`).
   `{n} of 4. That is the most an entry holds.` / `{n} of 4. Remove one to
   save.` / offline `New photos need a connection. You can save without
   them.` / space `Photos can’t go in a private space yet.` Over-picking toasts
-  `Up to 4 images {an entry|a row}.`; an upload attempted offline throws
+  `Up to 4 images {an entry|a row|a run}.` (a form's noun, a workout's its
+  sport's: `a {noun}`); a form's offline line under its photos is `Photos
+  need a connection. You can save this {row|run} without them.`; an upload attempted offline throws
   `Images need a connection. Remove them or reconnect.`
 - Images are resized on device (long edge ≤ 2048, ≤ 950 KB JPEG) by
   TrackerKit `ImagePrep` before `uploadBlob` (NET).
+
+### 8.4 A workout's body (`LogBodies.jsx#WorkoutBody`, P8.5)
+
+A workout (`sportOf(tracker) != nil`) is a form logged in its sport's words;
+its row is a form row (`addRow`): it asks no start time, and the log sheet
+never carries a route (only an import writes one, 09). Body, top to
+bottom, under the day (§8.2 item 1):
+
+1. The repeat button (as a form's, §8.2), `Same as Thursday` /
+   `Same as Thursday’s first run`; it fills from the last session's first
+   row, the locked columns staying empty.
+2. A grid of the workout's columns in its own order (09's
+   `orderedColumns`: Distance and Moving time first, then the others it has
+   on). Number and duration columns take half the width on phone; text,
+   choice and yes/no columns (another client's) take the whole line.
+   Distance and the other measured columns are typed in the viewer's unit
+   (a swim's or a row's `m` or `yd`, 07's `SPORT_DISTANCE_UNITS`).
+3. **Moving time**: one text field labelled `Moving time`, placeholder
+   `h:mm:ss`, no autocorrection, taking `h:mm:ss`, `mm:ss` or minutes (04's
+   `dataset.js` reads and writes it, so the row stores whole seconds; an
+   edit opens on its clock, `52:10`, `1:02:05`). Its error (04's
+   `movingError` → `Moving time needs h:mm:ss, mm:ss or minutes.`) shows
+   under it once the field has been left or a save tried; a refused save
+   focuses it. Locked: a read-only `Moving time` field showing the edited
+   row's clock (empty for a new row), the reason as its hint.
+4. Missing required (alert): `Fill in {Distance and Moving time} to log this
+   {noun}.` (`… to log this run.`).
+5. Photos (new rows only), the noun the sport's: `Photos need a connection.
+   You can save this run without them.`; over-picking toasts `Up to 4 images
+   a run.`
+6. Then the sheet's note (`How did it go?`), privacy line and foot as §8.2:
+   `Log the run` / `Save the run`, toasts `Logged a run` / `Saved the run`.
 
 ---
 
@@ -3014,6 +3443,15 @@ Chrome:
   four join the evening one. You can move any of them later.` / `No check-in
   for now. Each one logs in one tap from Trackers.` / `… {Bluesky posts}
   stays on Trackers.`
+- **The areas line** (P8.4, D-27), directly under the times and before the
+  privacy sentence, only when the picks make areas: 08's
+  `areas.js#firstRunAreasLine(firstRunAreas(ideas), kept: ideas)` (one area
+  per area template two of the picks come from; Essentials alone, or one
+  pick of a template, make none; a shared preset never counts toward two;
+  Running and Cycling are never made here). Words (check-areas at
+  `ddecb23`): `They go in two areas: Training and Reading.` · `They go in one
+  area: Training.` · some picks in none: `Two of them go in one area:
+  Training.` · no area, no line. Nothing else on this step names an area.
 - When either is on: `Anyone can look up when you checked in and what you
   said no to, but the times stay on this device.`
 - With picks: `Who can see each one` (h2), `Public puts it on your profile,
@@ -3039,7 +3477,16 @@ Finish (`First check-in`, `Not now`, `Done`), in order: the profile
 Start fresh; avatar upload NET best-effort; Import copies the Bluesky avatar
 and banner refs); the trackers (`seedOnboarding` one at a time through the New
 tracker producer, `seedItemsFor`, with the question as `prompt` and the
-chosen visibility; never twice on a retry); the check-ins (`checkinWrites`:
+chosen visibility; never twice on a retry); **the areas** (P8.4; 05's
+`firstRun.js#areaWrites(areas, uris, folders:, partSpace:
+privatePartSpace())`, one write per area, each once: a retry skips a
+template already done, keyed by template id to the folder's URI): a new one
+through `createArea(name:, members:, quiet: true)` (no toast, no icon, no
+description), or on a replay the area of that name extended with the
+trackers it doesn't hold yet, `setAreaMembers(area, order + added)` from
+`areaMembersOf(area).order`, where a tracker in the personal space is added
+only when that area's part gate (`areaGateFor`) is `ready` and is otherwise
+left out quietly rather than refused out loud (02, 08); the check-ins (`checkinWrites`:
 create Evening/Morning `times` check-ins with `count: 1`, or extend an
 existing one with the new trackers) and this device's times
 (`deviceTimesWrite`), rescheduling an existing reminder; then
@@ -3129,6 +3576,11 @@ equal halves from 360 pt, stacked below that):
    Bluesky runs one, so do others, and you can run your own. Every tracker
    and every entry is a record in that account, readable by any app on the AT
    Protocol, and it moves with you if you change hosts.` + `DataLevelsView`.
+6. **The legal links** (#168), quietly at the end of the page, above the
+   foot: a container labelled `Legal` holding three text links, `Privacy
+   policy` · `Terms of use` · `Contact` (the dots decorative, hidden from
+   VoiceOver), caption size, semibold, `--dim`, wrapping. Each opens the
+   Safari sheet (§10.3) over the landing; none pushes a screen.
 
 iPad (regular): the header holds the brand and the quieter pair (`Create an
 account` as a text button, `Sign in` outline, small); the headline cell
@@ -3164,6 +3616,78 @@ signed-out page can't know whether the visitor's host serves spaces, the
 space card always shows and says they may not be able to make one yet,
 rather than asking `SpaceStore`.
 
+### 10.3 The legal pages (`screens/legal/*`, `constants/legal.js`, #168)
+
+The web: three pages, `/privacy` (`Privacy policy`), `/terms` (`Terms of
+use`) and `/contact` (`Contact`), public signed out (`publicPageOf` →
+`legal`, §2.15), linked from the landing's foot (§10.1) and Settings' About
+section (13), and named in the OAuth client metadata as `policy_uri` and
+`tos_uri` (03's `config.js#legalUris`). Their words are data in
+`constants/legal.js` (`POLICY_DATE` `December 14, 2026`, `CONTACT_EMAIL`,
+the paths, and `PRIVACY`, `TERMS`, `CONTACT` as blocks `h` / `p` / `ul` with
+`{app}` for the app's name, `**bold**`, `[[words|/path]]` in-app links and
+bare emails as mailto links), drawn by `LegalPage.jsx`: a sub-page header
+with the title and, for the first two, `Effective {POLICY_DATE}`; Back to
+Settings signed in, the public Back signed out (§2.15); the scene title
+`{title} · [App name]`; the blocks in a 680 pt prose column; a foot `nav`
+labelled `Legal` linking the other two pages, joined by ` · `.
+
+**Proposed ruling for iOS (C-new-11-1): the app does not draw the legal
+pages; it opens the web's in an in-app Safari sheet.** `openLegal(_ page:
+LegalPage)` (`LegalPage` = `.privacy`, `.terms`, `.contact`) presents
+`SafariSheet` (`App/SafariSheet.swift`: `SFSafariViewController` wrapped in
+a `UIViewControllerRepresentable`, presented as a full-height sheet, Reader
+off, the app's tint, dismissed by its own Done) on the URL:
+
+| Page | URL | Source |
+|---|---|---|
+| Privacy policy | `AppConfig.privacyPolicyURL` | I-48: `{TRACKER_WEB_APP_URL}/privacy` once the page exists; the same URL App Store Connect is given (24 §9.2) |
+| Terms of use | `AppConfig.termsURL` | I-48: Apple's standard EULA by default, until the owner names terms of their own (I-new-11-2) |
+| Contact | `{AppConfig.webAppURL}/contact` | the web page; it holds only the contact address and the postal address |
+
+Why not port `legal.js` and draw it natively: the policy is one live
+document, changed by the owner on the web with `POLICY_DATE` moved on, and a
+copy in the binary would be out of date until the next App Store release;
+and the web text is the web's (`your browser’s storage`, `your browser’s
+push service`, `a session token for your browser`, Stripe), which is false
+on iOS. I-48 already puts the iOS facts (25's Health opt-in, 24's App Store
+supporters) on that one web page, so the policy the app links and the one
+App Store Connect links are the same page. A sheet rather than the Safari
+app keeps the visitor in the app, and the web page needs no session.
+
+- Signed in or out, the sheet opens over whatever is showing; it is no
+  route (no `AppRoute`, no stack push, no boot shape). Offline the page
+  doesn't load and Safari says so; the app adds nothing.
+- A received link to a legal path (only if the site's
+  `apple-app-site-association` claims it, which it should not: C-new-11-2)
+  opens the same sheet, `RouteParser.publicPageOf(path) == .legal` deciding,
+  over the landing signed out or the current screen signed in.
+- `privacyPolicyURL` is optional in `AppConfig` (03's `Net/AppConfig.swift`;
+  24 adds `termsURL` and `privacyPolicyURL` from `TrackerTermsURL` and
+  `TrackerPrivacyPolicyURL`): with none (a Debug
+  build before the page exists), the landing and Settings leave the Privacy
+  policy link out rather than open a blank sheet. A Release build fails
+  without it (24 §9.2), so a shipped app always has it.
+- Accessibility: each link is a `Link`-styled button with the link trait;
+  the sheet is Safari's own.
+
+**Owner question (I-new-11-1): how should iOS show the legal pages?**
+(a) the web pages in an in-app Safari sheet (default; above); (b) a native
+rendering of `legal.js` ported as TrackerKit data (the block types and the
+inline rules above; works offline, but needs an App Store release for every
+policy change and its own iOS-true text); (c) open them in the Safari app
+(leaves the app). Either way, before submission the web policy must say
+what the iOS app keeps and where (the HealthKit opt-in, local reminders
+rather than push, the session in the Keychain, App Store purchases), with
+`POLICY_DATE` moved on (I-48).
+
+**Owner question (I-new-11-2): which Terms of use does the iOS app link?**
+The web now has its own `/terms` (#168), which describes supporters through
+Stripe. (a) Apple's standard EULA (default, I-48's terms half, `TRACKER_TERMS_URL`'s
+default), until the web terms cover the App Store; (b) `{webAppURL}/terms`
+once they do, set through `TRACKER_TERMS_URL`, with the App Store Connect
+"License Agreement" set to match.
+
 ---
 
 ## 11. Sign in and create an account (`screens/auth/*`)
@@ -3181,7 +3705,10 @@ OAuth with `ASWebAuthenticationSession` on the callback
 `to.atpota.tracker://oauth/callback` (A1; no URL type is registered, C-15),
 storing the BFF session token in the Keychain; `isReady`,
 `isAuthenticated`, `session`, `authError`, `offline`, `needsSignIn`,
-`signInReason` as in data-map §1.1. A cancelled web session maps to
+`signInReason` (`expired`, `reauth` or, with #166's granular scopes,
+`scope`: §2.10) as in data-map §1.1; `hasWriteAccess(nsid)` and
+`requestAccess([nsid], returnPath:)` (another app's collection, asked for
+when needed) are 03's and 12's, not this file's. A cancelled web session maps to
 `access_denied` → `Sign-in was cancelled. Try again when you’re ready.`
 `hadSession` is a UserDefaults flag.
 
@@ -3342,6 +3869,7 @@ every row, card and sheet in this slice.
 | HealthKit hooks | check-in amount card and log sheet | a Health-linked tracker reads like a connected one (`automatic`, not asked); an amount card may show a pick `From Health: {71.4 kg}`; owned by the HealthKit file |
 | Haptics | one-tap writes, celebration | `sensoryFeedback`, respects `preferences.haptics` |
 | `PhotosPicker` | journal, profile picture | |
+| `SFSafariViewController` sheet for the legal pages | landing foot, Settings' About (13) | §10.3, C-new-11-1; no native rendering of `legal.js` |
 
 ---
 
@@ -3385,31 +3913,37 @@ arguments, no UI, no store access (the store passes its slices). Mirror the
 web's check scripts as XCTest/Swift Testing suites (`check-home`,
 `check-checkin`, `check-checkin-flow`, `check-checkin-setup`,
 `check-reminders`, `check-welcome`, `check-shell`, `check-sharing`).
+Phase 8 adds no TrackerKit module of this file's own: the units, private
+fields, areas and workouts logic these screens call is 07's, 08's and 09's,
+and 04's and 05's files grew the branches (cited by spec and JS name in the
+sections above). This file's rows below gain only the shell's routing,
+overlay, toast and legal-link pieces.
 
 | TrackerKit type | Ports | Used by |
 |---|---|---|
 | `GatePhase` (`of`, `awaitingFirstLoad`, `signedOutView`, `bootChrome`, `flowBootShape`, `bootShape(path:)`; `SignedOutView`, `BootChrome`, `FlowBootShape`, `BootShape`), `Onboarding.needsOnboarding/looksFirstRun` | `app/gate.js`, `app/BootScreen.jsx#shapeOf`, `utils/onboarding.js` | AppRootView, BootView |
 | `SyncWords` (`text`, `connection`, `shown`) | `app/syncWords.js` (`UPDATING_WORDS` not ported) | SyncStatusView |
-| `Paths` (+ `groupPagePath`), `RouteParser` (`recordTarget`, `tabForPath`, `isMe`, `Me`, `recordKind`, `flowOf`, `publicPageOf`, `PublicPage`, legacy redirects), `PageTransition` (`kind`, `sameScreen`), `Permalinks` (06) | `app/nav.js`, `app/pageTransition.js`, `utils/permalinks.js` | AppRouter, deep links, share links, the signed-out gate |
-| `OverlayQueue` (`holdsCompose`, open/held/release) | `app/overlays.js` | OverlayCenter |
-| `ToastCenter`, `CelebrationCenter` (hold counter, pending) | `state/toastStore.js`, `state/celebrationStore.js` | everywhere |
+| `Paths` (+ `groupPagePath`, `AREAS_PATH`; `areaPath` is 08's), `RouteParser` (`recordTarget` with `.area` for a plain public folder, `tabForPath`, `isMe`, `Me`, `recordKind`, `flowOf`, `publicPageOf` with `LEGAL_PAGES`, `PublicPage` with `.legal`, legacy redirects), `PageTransition` (`kind`, `sameScreen`), `Permalinks` (06) | `app/nav.js`, `app/pageTransition.js`, `utils/permalinks.js` | AppRouter, deep links, share links, the signed-out gate |
+| `LegalPage` in `Util/Routing/Paths.swift` (`.privacy`, `.terms`, `.contact`; `path` `/privacy` `/terms` `/contact`, `title` `Privacy policy` `Terms of use` `Contact`, `of(path:)` with `publicPageOf`'s rule, `url(_ config: AppConfig) -> URL?` per §10.3's table, nil for privacy without `privacyPolicyURL` and for contact without `webAppURL`) | `constants/legal.js` (paths, titles; the text is not ported), `screens/legal/LegalPage.jsx#LEGAL_PAGES` | landing, Settings' About (13), deep links |
+| `OverlayQueue` (`holdsCompose`, open/held/release; kinds `.compose`, `.log`, `.report`, `.import`; `needsAccount` = all four, `OVERLAY_NEEDS_ACCOUNT`) | `app/overlays.js` | OverlayCenter |
+| `ToastCenter` (02; `leaving`, `leaveDuration` 160 ms, `isShowing` false once leaving, `dismiss` once), `CelebrationCenter` (hold counter, pending) | `state/toastStore.js`, `state/celebrationStore.js` | everywhere |
 | `StateToastRule` | `effects/useStateToast.js` | prompts |
-| `Completions` (`snapshot`, `events`, `title`), `LevelClaim` (adopt/raise rule) | `utils/completions.js`, `effects/LevelWatcher.jsx` | effects |
+| `Completions` (`snapshot(…, partsState:, prev:)`, `events`, `title`; 04), `LevelClaim` (adopt/raise rule) | `utils/completions.js`, `effects/LevelWatcher.jsx` | effects |
 | `KeyboardRules` (`isCharacterKey`, gating) | `app/keyboard.js` | ShortcutLayer |
 | `Theme` (`resolve`, choices) | `app/theme.js` | ThemeController |
-| `HomeModel` (`homeCheckins` with `remindersLive`, `describe`, `dueSoon`, `soFarToday`, `todayTrackers`, `steadySplit`, `rowReading`, `trackerSubtitle`, `newWeekReadings`, `weekLedger`, `weekFigure`, `visibilitySentence`, `spaceSentence`, `friendsToday`, `friendsQuiet` with `failed`, `FRIENDS_FAILED`, `friendsCountText`, `pickChallenge`, `rankLine` over `Groups.gapWords`, `daysFmt`, `whenAsked`, `greetingFor`, `dateLine`, `partOfDay`, `timeWords`, `streakText`, `randomStretch`, `remindsHere(_:_:live:)`, `listWords`, `lastFinishedRkey`) | `utils/homeModel.js`, `utils/homeLetGo.js` | Home, sidebar |
+| `HomeModel` (`homeCheckins` with `remindersLive`, `describe`, `dueSoon`, `soFarToday`, `todayTrackers`, `steadySplit`, `rowReading`, `trackerSubtitle`, `newWeekReadings`, `weekLedger`, `weekFigure`, `visibilitySentence`, `spaceSentence`, `friendsToday`, `friendsQuiet` with `failed`, `FRIENDS_FAILED`, `friendsCountText`, `pickChallenge`, `rankLine` over `Groups.gapWords`, `daysFmt`, `whenAsked`, `greetingFor`, `dateLine`, `partOfDay`, `timeWords`, `streakText`, `randomStretch`, `remindsHere(_:_:live:)`, `listWords`, `lastFinishedRkey`; `dayWords(…, partsState:)`; `partsState` into `soFarToday`, `newWeekReadings`, `weekLedger`; a workout's branches over 05's `trackerPage.js#workoutRowWords`, `workoutWeek` and 08's `broadcastFields`) | `utils/homeModel.js`, `utils/homeLetGo.js` | Home, sidebar |
 | `NextCheckin.summary` (asks `HomeModel.dueSoon`) | `hooks/useNextCheckin.js#nextCheckinSummary` | sidebar, widget, Siri |
 | `OneTap.action(for:entries:running:)` | `utils/oneTap.js` | Home, Trackers |
 | `ClockWords` (`elapsedSeconds`, `formatElapsed` (`m:ss`, `h:mm:ss` from an hour; floors, negatives → 0; lives in `ui/ClockFace.jsx`), `formatDuration` (`42m`), `formatDurationPadded` (`1h 06m`, `42m`, `1h`, `0m` for 0, `42s` under a minute; verified with node)) | `utils/clock.js`, `utils/duration.js`, `ui/ClockFace.jsx` | clock strip, cards (`useArmedClock` is unused on the web: no port) |
 | `CheckinModel` (occurrences, states, queue, progress, streak, catch-up, rank, slot progress, start target, seeded random) | `utils/checkin.js` | all check-in UI, reminders |
-| `CheckinFlow` words and decisions (`cardKindFor`, `questionFor`, `noLabelFor`, `hintFor`, `keysLine`, `footHintFor`, `dayWord`, `sameAsTitle`, `queueTitle`, `occurrenceEntries`, `clockOnCard`, `sessionTimesFor`, `amountPicks`, `countPicks`, `amountStart`, `cardMeta`, `weekSeries`, `ratingWeekNote`, `lastNoteBefore`, `noteTitle`, `answerReading`, `sequenceFor`, `resolveOccurrence`, `summaryOccurrence`, `summaryLine`, `streakWords`, `privacySentence`, `laterWords`, `raceRank`, `raceTitle`, `challengePeriodWords`, `rowChanges`, `sessionRows`, `rowDetail`, `lastSessionBefore`) | `utils/checkinFlow.js`, `utils/checkinFlowMerge.js` | check-in, summary |
-| `CheckinFlowEngine` (the state machine of `useCheckinFlow`: phases, sequence/head/current, answer/skip/later/undo/back/next/show, undo plans, linking, finishing) with an effects protocol the app implements against the store | `hooks/useCheckinFlow.js` | CheckinSession |
+| `CheckinFlow` words and decisions (`cardKindFor`, `questionFor`, `noLabelFor`, `hintFor`, `keysLine`, `footHintFor`, `dayWord`, `sameAsTitle`, `queueTitle`, `occurrenceEntries`, `clockOnCard`, `sessionTimesFor`, `amountPicks`, `countPicks`, `amountStart`, `cardMeta`, `weekSeries`, `ratingWeekNote`, `lastNoteBefore`, `noteTitle`, `answerReading`, `sequenceFor`, `resolveOccurrence`, `summaryOccurrence`, `summaryLine`, `streakWords`, `privacySentence`, `laterWords`, `raceRank`, `raceTitle`, `challengePeriodWords`, `rowChanges`, `sessionRows`, `rowDetail`, `lastSessionBefore`; new at `ddecb23`: `isLiftForm`, `importedRowsOn`, `amountSeed`, the measured and workout branches; 04 owns them) | `utils/checkinFlow.js`, `utils/checkinFlowMerge.js` | check-in, summary |
+| `CheckinFlowEngine` (the state machine of `useCheckinFlow`: phases, sequence/head/current, answer/skip/later/undo/back/next/show, undo plans, linking (an imported workout too, §4.7), finishing; the measured write and `lockedOnce` on new rows) with an effects protocol the app implements against the store (which gains `privatePartSpace()` and the `checkinRecords` read for linking) | `hooks/useCheckinFlow.js` | CheckinSession |
 | `CheckinSetupDraft` (`draftFrom`, `scheduleFromDraft`, `deviceFromDraft`, `validateDraft`, `isDirty`, `promptChanges`, `addTimeSlot`, `removeTimeSlot`, `timesNote`, `trackerChoices`, `orderRows`, `toggleIn`, `moveIn`, `movedWords`, `scheduleWords`, `checkinRow`, `pauseState`, `untilWords`, `suggestName`, `suggestTime`, `SETUP_KINDS`, `PRIVACY_LINE`, limits) | `utils/checkinSetup.js`, `hooks/useCheckinSetup.js` (status logic) | Checkins, setup |
 | `CheckinDevice` (times, window, remind per check-in; Later; Let go; keyboard shortcuts; keyed by DID in UserDefaults) | `state/checkinDevice.js` | everywhere |
 | `ReminderRow`, `ReminderEligibility`, `LocalReminderPlanner` (moments for N days, identifiers, pause handling, 64-request budget) | `utils/reminders.js` (+ native) | setup, scheduler |
-| `TrackerPageLog` (`logKindOf`, `refusalFor`, `loggableTrackers`, `logDateFor`, `dayChoiceFor`, `amountPlan`, `numberWrite`, `presetWrite`, `logLabel`, `sheetHeading`, `privacyFor`, `longDay`) | `utils/trackerPageLog.js` | log sheet |
+| `TrackerPageLog` (`logKindOf`, `refusalFor`, `loggableTrackers`, `logDateFor`, `dayChoiceFor`, `amountPlan` with its measured plan, `numberWrite`, `presetWrite`, `logLabel(…, tracker:)`, `sheetHeading`/`titleFor`, `privacyFor` with column visibility, `columnPrivacyNote`, `longDay`; 05) | `utils/trackerPageLog.js` | log sheet |
 | `Journal` (limits, `composerBlocker`, `choiceOptions`, `photoLabel`, `imagesForEdit`, `savedWords`, `SPACE_PHOTOS`), `TimeEntry` (`parseMin`, `fmtMin`, `seedFor`, `spanMinutes`, `crossesMidnight`, `timeLocked`, `sessionTimes`, `categoryOptions`), `ImagePrep` | `utils/journal.js`, `utils/timeEntry.js`, `utils/images.js` | log sheet |
-| `FirstRun` (`planCheckins`, `joinSentence`, `seedItemsFor`, `checkinWrites`, `firstCheckin`, `plannedCounts`, `startTimes`, `deviceTimesWrite`, `alreadyTracking`, `startVisibility`, `pickedWords`), `FirstRunIdeas` (`IDEAS`, `ideaGroups`, `customIdea`, `findIdea`, `ideaIndex`), `FirstRunProfile` (`probe` result type, `profileWrite`, `inviterName`) | `utils/firstRun*.js` | first run |
+| `FirstRun` (`planCheckins`, `joinSentence`, `seedItemsFor`, `areaWrites` (05), `checkinWrites`, `firstCheckin`, `plannedCounts`, `startTimes`, `deviceTimesWrite`, `alreadyTracking`, `startVisibility`, `pickedWords`), `FirstRunIdeas` (`IDEAS`, `ideaGroups`, `customIdea`, `findIdea`, `ideaIndex`), `FirstRunProfile` (`probe` result type, `profileWrite`, `inviterName`); the areas' `firstRunAreas` and `firstRunAreasLine` are 08's `Areas` | `utils/firstRun*.js`, `utils/areas.js` | first run |
 | `LandingSample`, `LandingModel` (`model(now:cal:) -> LandingScreen { moment, sample, tiles, challenge }`, `LANDING_TILES`, `LANDING_CHALLENGE`; 05) | `utils/landingSample.js`, `utils/landingModel.js` | landing |
 | `AuthWords` (`signInErrorWords`, `returnPathFor` with its query rules, `cleanHandle`, `handleProblem`, `noHandle`), `PDSHosts` | `screens/auth/authWords.js`, `config/pdsHosts.js` | auth, `PublicBar`, first run |
 | `ShareCompose` (`isComposable`, `namesSpace`, `draftBudget`, `budgetWords`, `mentionWords`, `overWords`, `composeBlocker`, `blockerAnnouncement`, `offProfileName`, `composerPrivacy`, `firstRunLine`, `notNowWords`, `copiedWords`, `draftChanged`, `bskyPostUrl`), `RichText.postBudget` | `utils/shareCompose.js`, `utils/richtext.js` | composer |
@@ -3571,3 +4105,199 @@ only: `LevelWatcher.jsx`, `PreferencesSync.jsx`, `duration.js`.
   web re-serialises the query it keeps through `URLSearchParams`.
 - Shape sizes in §2.1 are the web's pixel values read from `BootPlaces.jsx`;
   the PNGs of the boot shapes were not viewed.
+
+## Update log (2026-12-16: web 71efad6 → ddecb23)
+
+Brought up to date with the web at `ddecb23` (Phase 8: units P8.1, metrics
+P8.2, private fields P8.3, Areas P8.4, workouts P8.5 and P8.7, routes and
+the GPX and FIT import P8.6; then #166 granular OAuth scopes, #167 the toast
+fade-out, #168 the legal pages) for everything this file covers. Diffed with
+`git diff 71efad6 HEAD` over `src/app/**`, `src/screens/{home,checkin,checkins,log,onboarding,landing,auth,notfound}/**`,
+`src/screens/shared/TrackerGlyph.jsx`, `src/state/toastStore.js` and the
+hooks this file ports (`useHomeModel`, `useCheckinFlow`, `useAuth`,
+`useImageDrafts`, `useOneTap`, `useJoinedChallenge`, `useHomeFriends`), with
+the 04 and 05 utils they call read at HEAD for the words (`checkinFlow.js`,
+`homeModel.js`, `trackerPageLog.js`, `kept.js`, `completions.js`,
+`dataset.js`); read in full at HEAD: `screens/legal/LegalPage.jsx`,
+`Privacy.jsx`, `Terms.jsx`, `Contact.jsx`, `constants/legal.js`,
+`screens/checkin/WorkoutForm.jsx`, `screens/log/LogBodies.jsx#WorkoutBody`.
+Vectors come from the web's own check scripts run at HEAD (Node v22.23.5,
+`TZ=Europe/London`, en-US): `check-checkin-flow` 374 of 374,
+`check-checkin` 501, `check-welcome` 501, `check-areas` 322 of 322,
+`check-trackers` 810 of 810, `check-home` 56 passed 0 failed (under the
+scratch stub loader for React), `check-shell` 591 passed and 2 failed
+(both `esbuild.build is not a function`: esbuild is not installed here,
+nothing to do with the code), `check-sharing` 38 of 39 (the one failure
+needs `@vercel/og`, not installed); and from four scratch benches
+(`t1.mjs` nav and gate, `t2.mjs` `transitionFor`, `t3.mjs` `areaPath` and
+`findOverlay`, `t4.mjs` the sports' words, WorkoutForm's labels,
+`routeLabel`, `dayWord`, `challengeStoppedWords`, `SPACE_COPY.notEncrypted`)
+that import the real modules at HEAD through a resolve hook stubbing
+`react`, `react-router-dom` and `import.meta.env`. Nothing was written to
+the repo but this file.
+
+### Sections changed
+
+| Section | Change | Web source at HEAD |
+|---|---|---|
+| Header, §1.1 | scope rows for `screens/legal` and `constants/legal.js` (not ported as screens), 12's share of `shared/`; hooks `usePartsState`, `usePrivateInputLocks`; files `SafariSheet.swift`, `LegalLinks`, `WorkoutLogBody`; `OverlayHost` draws `.import` | `screens/legal/*`, `constants/legal.js`, `OverlayHost.jsx` |
+| §1.2 | `AppRoute.area(uri:)`; movers `openArea(_:replace:)` (+ check-shell vectors), `openImportSheet(_:)`, `openLegal(_:)`; the legal pages are no route | `nav.js#openArea`, `overlays.js#openImportSheet` |
+| §2.1 | boot shape vectors for an area's permalink and `/privacy` (`sub`) | `BootScreen.jsx#shapeOf` (unchanged) |
+| §2.2 | route table: a plain public folder → `.area` (the redirect to `/trackers?group=folder` is gone), `/space/…` folder or any suffix → not found; `/privacy`, `/terms`, `/contact` → the Safari sheet; `/folder/*` still Trackers; `tabForPath` legal → nil, folder vectors; `recordTarget` folder vectors; `RecordUriState` serves the area too; `AREAS_PATH`, `areaPath` (08), the legal paths | `nav.js`, `RecordRoute.jsx`, `routes.jsx`, `screens.jsx`, `constants/legal.js` |
+| §2.8 | `.import` kind and `openImportSheet`; `findOverlay` (+ vectors; no native port needed); `OVERLAY_NEEDS_ACCOUNT` exported and includes `import`; the import's update hold dropped with the other busy flags | `overlays.js`, `OverlayHost.jsx` |
+| §2.10 | toast leaving (`LEAVE_MS` 160, timer not animation, `isShowing` false at once, dismissed once); the going transition, not hittable, hidden from VoiceOver, focus moves on at once, room and band ignore it; SignInPrompt's `scope` words | `toastStore.js`, `Toaster.jsx`, `ui/Toast.module.css`, `SignInPrompt.jsx`, `useAuth.js` |
+| §2.11 | GoalWatcher's `completionSnapshot(…, partsState:, prev:)`: a goal over a private column waits for the parts | `effects/GoalWatcher.jsx`, `completions.js` |
+| §2.15 | `PublicPage.legal`, the `LEGAL_PAGES` rule first; a folder stays behind the sign-in; vectors for the legal paths and an area; `AppRoute.isPublic` false for `.area`; a `.legal` address opens the sheet | `nav.js#publicPageOf`, `gate.js` (comment) |
+| §2.18 | transition vectors for the area page and the legal paths (the function unchanged) | `pageTransition.js` |
+| §3.1 | `partsState` into the model; recompute on a units change | `useHomeModel.js` |
+| §3.5 | today rows: measured readings, a workout's week (`27.5 km this week`, …); So far today: a measured figure, a workout's day distance or `Done`; A new week: measured and workout readings (check-home vectors) | `homeModel.js`, `HomeToday.jsx` |
+| §3.6 | a friend's measured amount and workout distance in your units, public columns only | `homeModel.js#friendsToday` |
+| §3.7 | the week column measured and a workout's (`Done, 2 runs`, `4 runs`, `4 of 3`) | `homeModel.js#weekFigure`, `kept.js` |
+| §3.8 | `readingFormat` and the measured unit; the stopped words (no figure, the note says why) | `HomeChallenge.jsx`, `challengeView.js`, `challenge.js`, `groups.js` |
+| §4.3, §4.4 | strip words of a workout; foot hint by sport, `isLiftForm`; card meta measured and a workout's weekly distance; questions and the real no by sport; measured question unit | `checkinFlow.js`, `CardInput.jsx` |
+| §4.5 | the measured amount card (display numbers, stored seeds, a units change while up); the workout row (sport-named rows and their figures, Same again keeps stored values); **WorkoutFormView rewritten**: props, columns in the workout's order, Moving time, locked columns, units while up, `Add another run`, validation order with `MOVING_ERROR`, `Log the run` / `Log 2 runs`, `Change the runs`, layouts | `CardInput.jsx`, `WorkoutForm.jsx`, `Checkin.module.css`, `dataset.js`, `workout.js`, `rowLocks.js` |
+| §4.6 | strip readings measured and workout; context MiniBars measured | `checkinFlow.js#answerReading`, `Checkin.jsx` |
+| §4.7 | the measured write; new rows through `lockedOnce`; linking an imported workout (`importedRowsOn`, one import answers one check-in); the strip never seeded from a linked `auto` answer | `useCheckinFlow.js`, `checkinFlow.js#importedRowsOn` |
+| §4.8 | WorkoutFormView accessibility | `WorkoutForm.jsx` |
+| §5 | answer values measured and workout; **a workout's route** beside its answer (`RouteFigure`, `routeLabel`, the owner's own); the race row measured or stopped; the privacy sentence naming a form's columns (+ vectors); the share line `datasetShareLine` (+ check-sharing vectors) and the post's public route | `CheckinDone.jsx`, `CheckinDone.module.css`, `checkinFlow.js#privacySentence`, `shareText.js`, `fieldPrivacy.js` |
+| §8.2 | title `Log a run`; `partsState`; measured amount plan and write (+ vectors); repeat words and the draft's seed; locked columns (`heldText`, `LockedField`); the column privacy line (+ check-trackers vectors); `logLabel` measured and workout; `canSave` and a refused moving time; form toasts by sport; units while the sheet is open | `LogSheet.jsx`, `LogBodies.jsx`, `trackerPageLog.js` |
+| §8.3 | photo nouns by sport | `LogBodies.jsx#Photos`, `LogSheet.jsx` |
+| §8.4 (new) | a workout's body | `LogBodies.jsx#WorkoutBody` |
+| §9.3, §9.4 | the areas line under the times (+ check-areas vectors); the areas written after the trackers (new quietly, a replay's extended, a private tracker left out until its gate is ready, never twice on a retry) | `FirstRun.jsx`, `SetupStep.jsx`, `areas.js`, `firstRun.js#areaWrites` |
+| §10.1 | the legal links at the end of the landing | `Landing.jsx`, `Landing.module.css` |
+| §10.3 (new) | the legal pages: what the web draws; C-new-11-1 (the web pages in an in-app Safari sheet), the URL table, I-new-11-1, I-new-11-2 | `screens/legal/*`, `constants/legal.js`, 00 I-48, 24 §9.2 |
+| §11 | `signInReason` gains `scope`; `hasWriteAccess`/`requestAccess` named as 03's and 12's | `useAuth.js` |
+| §14 | the Safari sheet row | as §10.3 |
+| §16 | rows: `RouteParser` (`.area`, `.legal`, `LEGAL_PAGES`), `LegalPage`, `OverlayQueue` (`.import`), `ToastCenter` leaving, `Completions` `partsState`, `HomeModel`, `CheckinFlow`, `CheckinFlowEngine`, `TrackerPageLog`, `FirstRun` additions, with the owners (04, 05, 07, 08, 09) named | as above |
+
+**Checked and unchanged.** `app/Shell.jsx`, `Screen.jsx`, `FocusLayout.jsx`,
+`PublicLayout.jsx`, `PublicBar.jsx`, `BootScreen.jsx`, `BootPlaces.jsx`,
+`Composer.jsx`, `SyncStatus.jsx`, `RunningClock.jsx`, `keyboard.js`,
+`theme.js`, `pageTransition.js`, `viewTransitions.js`; the other effects
+(`LevelWatcher`, `Celebration`, `LoadErrorPrompt`, `ReconcileTimerWatcher`,
+`PreferencesSync`, `useStateToast`); `gate.js` (a comment only: "public"
+now includes the legal pages); `screens/home/*` but `HomeChallenge.jsx` and
+`HomeToday.jsx`; `screens/checkin/NoteSheet.jsx`; `screens/checkins/*`;
+`screens/log/JournalBody.jsx`; `screens/onboarding/IdeasStep.jsx`,
+`ProfileStep.jsx`; `screens/auth/*`; `screens/notfound/*`;
+`screens/shared/TrackerGlyph.jsx`; `hooks/useImageDrafts.js` (the noun is
+the caller's), `useOneTap.js`, `useJoinedChallenge.js`, `useHomeFriends.js`;
+`utils/landingModel.js`, `landingSample.js`. Re-run and unchanged:
+`tabForPath`'s earlier vectors, `recordTarget` for trackers, entries and
+challenges, `flowOf`, `publicPageOf` and `signedOutView` for every earlier
+row, `transitionFor`'s earlier cases, `bootShape`'s earlier cases,
+`questionFor` and `noLabelFor` for non-workout kinds, `privacySentence`
+without column visibility, `repeatWords` for plain forms.
+
+**Not verified.**
+
+- No Swift was compiled for this update: the native mappings (the Safari
+  sheet, the toast's removal transition and its focus hand-off, the
+  workout grid's `LazyVGrid`, the locked field's VoiceOver reading) are
+  design, not run.
+- The legal text was read for what it says about the web; whether it is
+  complete for the iOS app is the owner's (I-new-11-1 asks for the iOS
+  facts). `POLICY_DATE` is `December 14, 2026` at HEAD.
+- 12's import sheet, area page and `RouteFigure`, and the 07, 08 and 09
+  functions cited here, are those specs' to define; this file names them by
+  JS name and was not checked against their port text.
+- The CSS of the workout card (`Checkin.module.css`, `CheckinDone.module.css`)
+  was read for layout only; the PNGs were not viewed (there is no artboard
+  for workouts, spec §6 "Workouts").
+- `check-shell`'s two esbuild groups (the store bundle, auth `initialize`)
+  and `check-sharing`'s OG render did not run here.
+
+### For 00 and the README
+
+**00 §3.14 (router names; 11's).**
+
+1. `AppRoute` gains `case area(uri: String)`: your own public folder's
+   permalink, the area's page (the screen is 12's; someone else's folder
+   opens their profile from inside it). `AppRoute.isPublic` is false for
+   it. `RouteParser.recordTarget` gains the `.area` target for a folder in
+   a public repo with no suffix; a folder under `/space/…` or with any
+   suffix is `.notFound`. The `/folder/*` legacy redirect still lands on
+   Trackers.
+2. `PublicPage` gains `.legal`; `publicPageOf` tests one segment against
+   `privacy`, `terms`, `contact` (decoded, lower-cased) first. `.legal` has
+   no `AppRoute`: a received legal link presents the Safari sheet (§10.3).
+3. `Util/Routing/Paths.swift` gains `Paths.areasPath` (`AREAS_PATH`,
+   `/trackers?group=folder`), the legal paths, and `public enum LegalPage:
+   String, Sendable, Hashable, Codable, CaseIterable { case privacy, terms,
+   contact }` with `path`, `title`, `of(path:)` and `url(_ config:
+   AppConfig) -> URL?`. `areaPath` stays 08's.
+4. Movers (§1.2): `openArea(_ folderOrUri:, replace: Bool = false) -> Bool`
+   (falls back to Trackers grouped by area), `openImportSheet(_ trackerUri:
+   String)` (on `OverlayCenter`), `openLegal(_ page: LegalPage)`.
+5. `OverlayQueue`/`OverlayCenter`: kind `.import` (payload `trackerUri`),
+   `needsAccount` = `compose`, `log`, `report`, `import`.
+
+**00 §4 (files).**
+
+| Path | Contents | Owner | Suite |
+|---|---|---|---|
+| `Tracker/App/SafariSheet.swift` (app) | `SafariSheet` (`UIViewControllerRepresentable` over `SFSafariViewController`), presented by `openLegal` | 11 | none (UI); a preview |
+| `Tracker/Screens/Landing/LegalLinks.swift` (app) | the `Legal` container with `Privacy policy` · `Terms of use` · `Contact`, used by the landing and 13's About section | 11 | none (UI); a preview |
+| `Tracker/Screens/Log/WorkoutLogBody.swift` (app) | the port of `LogBodies.jsx#WorkoutBody` (§8.4) | 11 | none (UI); a preview with a Running workout |
+| `Util/Routing/Paths.swift` (TrackerKit, existing) | contents add `LegalPage`, `PublicPage.legal`, `areasPath`, the `.area` record target | 11 | `PathsTests` gains the §2.2 and §2.15 legal and folder vectors |
+| `Util/Shell/OverlayQueue.swift` (TrackerKit, existing) | `.import`, `needsAccount` | 11 | `OverlayQueueTests` |
+| `Tracker/Screens/Log/` row | add `WorkoutLogBody.swift` | 11 | |
+| `Tracker/Screens/Landing/` row | add `LegalLinks.swift` | 11 | |
+| `Tracker/App/` rows | add `SafariSheet.swift` | 11 | |
+
+No renames for 00 §5. 02 is asked for `ToastCenter`'s `leaving` (a toast
+field), the 160 ms removal and `isShowing` false while leaving (#167), and
+the engine's effects protocol gains `privatePartSpace()` and the check-in
+records read for linking (§4.7).
+
+**Proposed rulings.**
+
+- **C-new-11-1 The legal pages are the web's, in an in-app Safari sheet.**
+  The app does not port `legal.js` or draw `LegalPage.jsx`. `openLegal`
+  presents `SFSafariViewController` on `AppConfig.privacyPolicyURL`
+  (Privacy policy), `AppConfig.termsURL` (Terms of use) or
+  `{webAppURL}/contact` (Contact), from the landing's foot and Settings'
+  About section (13). With no `privacyPolicyURL` (Debug only; Release fails
+  without it, 24 §9.2) the Privacy policy link is left out. Reasons: one
+  live policy, changed on the web with `POLICY_DATE`, never stale in a
+  binary; the web text is browser-specific and false on iOS; I-48 already
+  puts the iOS sections on that one page, which App Store Connect also
+  links.
+- **C-new-11-2 A received legal link opens the sheet; the site's
+  association file should not claim the legal paths.** When I-7 adds
+  `apple-app-site-association`, it leaves out `/privacy`, `/terms` and
+  `/contact` so Safari keeps them; a link that reaches the app anyway
+  (`publicPageOf == .legal`) presents the sheet over the current screen,
+  or over the landing signed out.
+
+**Owner questions.**
+
+- **I-new-11-1 How iOS shows the legal pages.** (a) the web pages in an
+  in-app Safari sheet; (b) a native rendering of `legal.js` ported as
+  TrackerKit data (offline, but a release per policy change and its own
+  iOS text); (c) the Safari app. **Default (a).** Either way the web
+  policy must add the iOS facts (the HealthKit opt-in, local reminders
+  rather than push, the session in the Keychain, App Store purchases) and
+  move `POLICY_DATE` before submission. Touches 11, 13, 24, 25.
+- **I-new-11-2 Which Terms of use iOS links** (refines I-48's terms half
+  now that the web has its own `/terms`, #168, written for Stripe
+  supporters). (a) Apple's standard EULA, `TRACKER_TERMS_URL`'s default;
+  (b) `{webAppURL}/terms` once it covers App Store purchases, set through
+  `TRACKER_TERMS_URL`, with App Store Connect's License Agreement to match.
+  **Default (a).** Touches 11, 13, 24.
+
+**Build-plan items.**
+
+- The `.area` route lands with 12's area page (P8.4 port); until then
+  `recordTarget`'s `.area` may push `.notFound`, never the old redirect.
+- WorkoutFormView's rewrite, `WorkoutLogBody` and the measured amount card
+  come after 07's figures, 08's locks (`usePrivateInputLocks`,
+  `rowLocks`) and 09's workout model; the check-in's imported-workout
+  linking after 09's import writes `auto` rows (and, if 20's HealthKit
+  workouts are written as `auto` non-backfill rows, they link the same
+  way: 20 to confirm).
+- The `.import` overlay after 12's import sheet and 09's readers.
+- The landing's legal links and Settings' About need 24 §9.2's
+  `TrackerTermsURL`/`TrackerPrivacyPolicyURL` keys and a published
+  `/privacy` page with the iOS facts (I-48, I-new-11-1) before the first
+  TestFlight build that shows them.

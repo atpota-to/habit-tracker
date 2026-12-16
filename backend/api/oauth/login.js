@@ -5,6 +5,19 @@
  * Accepts the frontend's redirect target (redirect_uri / redirect_url), validates
  * it against the allowed frontend, and round-trips it through `state` so the
  * callback can send the user back to the right place.
+ *
+ * The native app (docs/ios/port/03-services.md §2.5) signs in the same way,
+ * with redirect_uri set to one of NATIVE_REDIRECT_URIS exactly (lib/config.js)
+ * and `Accept: application/json`, and opens the `authUrl` it gets back in an
+ * ASWebAuthenticationSession. Its sign-in differs in two ways only:
+ *   - no other query param is passed on to the account's server (the web's
+ *     are, as before), and
+ *   - the account's server is asked to show its consent page
+ *     (`prompt=consent`). A session that ends at a custom scheme is handed to
+ *     whichever app on the device claims that scheme, so a native sign-in
+ *     nobody started on the device (a link to this endpoint) must never be
+ *     approved without the person seeing it; without a prompt, the reference
+ *     server approves a returning account silently.
  */
 
 const oauthClient = require('../../lib/oauth-client');
@@ -66,8 +79,9 @@ module.exports = async (req, res) => {
       });
     }
 
-    // Validate redirect URI if provided
-    if (frontendRedirect && !config.isAllowedFrontend(frontendRedirect)) {
+    // Validate redirect URI if provided: the web frontend, or the native app's
+    // exact URI.
+    if (frontendRedirect && !config.isAllowedRedirect(frontendRedirect)) {
       console.warn(`⚠️ [Login] Rejected redirect to non-allowed frontend: ${frontendRedirect}`);
       return res.status(400).json({
         success: false,
@@ -85,12 +99,18 @@ module.exports = async (req, res) => {
     console.log(`🔐 [Login] Attempting OAuth login for handle: ${handle}`);
     console.log(`📋 [Login] Redirect URI: ${stateData.redirect_uri}`);
 
+    // What else goes to the account's server: the web's other query params as
+    // before; for the native app, only the consent prompt (above).
+    const authOptions = config.isAllowedNativeRedirect(frontendRedirect)
+      ? { prompt: 'consent' }
+      : otherOptions;
+
     // The caller's own `scope` is ignored: the backend decides what to ask for.
     const scope = await signInScope(handle);
     let authUrl;
     try {
       authUrl = await oauthClient.generateLoginUrl(handle, {
-        ...otherOptions,
+        ...authOptions,
         scope,
         state: JSON.stringify(stateData),
       });
@@ -99,7 +119,7 @@ module.exports = async (req, res) => {
       // never block signing in: retry with the base scope alone.
       if (!error.undeclaredScope || scope === config.OAUTH_SCOPE) throw error;
       authUrl = await oauthClient.generateLoginUrl(handle, {
-        ...otherOptions,
+        ...authOptions,
         scope: config.OAUTH_SCOPE,
         state: JSON.stringify(stateData),
       });

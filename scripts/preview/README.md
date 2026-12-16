@@ -333,7 +333,8 @@ accessibility tree).
                      the device's language, en-GB or en-US, the account's left unset). The
                      file name ends -units-<s> (-units-imperial, -units-device-imperial)
 --stripe <mode>      what the fake BFF's /api/stripe/status says: off (not configured),
-                     configured (no subscription) or supporter (an active one)
+                     configured (no subscription), supporter (an active one) or appstore
+                     (an active one through the App Store only)
 --report <mode>      what the fake BFF's /moderation/report answers (below): sent (default) |
                      not-set-up | signed-out | rate-limited | error | hold
 --bsky-profile       an app.bsky.actor.profile record in the account's own repo
@@ -876,7 +877,7 @@ follows, the invite, the joins. The leaderboard: Jonas, Mira, Priya, Ana, then
 Alex (4,160). Discovery: everyone's public trackers, most saved first (Jonas's
 Run, 31). Alex has no referrals and is no supporter, so D16's level card reads as
 drawn (Level 9, 340 XP to 10; its other figures and rows differ, see "Known
-gaps"); `--stripe supporter` adds Alex to the supporters too.
+gaps"); `--stripe supporter` (or `appstore`) adds Alex to the supporters too.
 `scripts/check-preview-social.mjs` drives the app's own feed and notification
 services over this fixture, so a regression in any of the read rules above
 (visibility, blocks both ways, the reply gates, enrolment counting) fails
@@ -1073,17 +1074,20 @@ its 4 seconds and then presses the card's label, as `--click "A workout"`
 and `--click Run` do. After a `--type` the harness waits two frames, so what
 the typing shows (the offer) is in the shot.
 
-## `--stripe <off|configured|supporter>`
+## `--stripe <off|configured|supporter|appstore>`
 
 What `/api/stripe/status` says (without the flag it answers an empty success,
 which the app reads as "unknown", as before): `off` (Stripe isn't set up: the
 Support row goes), `configured` (no subscription: Monthly and Yearly),
-`supporter` (an active monthly one: "Supporter", Manage). Checkout and the
+`supporter` (an active monthly one: "Supporter", Manage), `appstore` (an
+active yearly one bought in the iOS app and none through Stripe: no Manage,
+the line that says it is changed in the Apple Account's settings). Checkout and the
 billing portal are form POSTs; the fake BFF answers them 204, so the page
 stays put, and `--verbose` prints the Stripe URL it would have opened.
 
 ```
 node scripts/preview/shoot.mjs --stripe supporter /settings --full
+node scripts/preview/shoot.mjs --stripe appstore /settings --click "Support the app" --tag sheet
 node scripts/preview/shoot.mjs --stripe configured --verbose /settings --click "Support the app" --click Monthly --tag checkout
 ```
 

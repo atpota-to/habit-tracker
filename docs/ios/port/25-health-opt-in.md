@@ -6,7 +6,9 @@ needs a clear opt-in flow, so people understand what is happening.** Checked
 against Apple's DocC JSON, the HIG (Privacy, HealthKit), the App Review
 Guidelines (last updated 16 October 2026), the iOS 27 release notes and the
 iPhone User Guide for iOS 27. Sources and the verification log are at the
-end.
+end. Updated 2026-12-16 for the web at `ddecb23` (Phase 8: units, private
+form columns, workouts and routes, and the web's privacy page); the
+update log at the end lists what changed.
 
 Tags: **[27]** new in the iOS 27 SDK; **[unverified]** not confirmed in a
 primary source, check on a device.
@@ -29,7 +31,10 @@ proposals in 12 §12.2 (Health), 13 §7.9 (Apple Health) and 13 §18
    (b) For each tracker, **where its figures from Apple Health go**: *Only on
    this iPhone* (the default), or *Copied into the tracker*, which makes
    them entries in the person's account: public data, or entries in a private
-   space with the not-encrypted sentence.
+   space with the not-encrypted sentence. A copied workout's private
+   columns and a private route go into the row's part in the personal
+   space beside its entry (08 `fieldPrivacy.splitRow`), never into the
+   entry (§2.2).
    (c) Whether **what the person logs** in that tracker is also saved into
    Apple Health.
 2. **Sensitive types never leave the device.** Reproductive health
@@ -76,7 +81,24 @@ proposals in 12 §12.2 (Health), 13 §7.9 (Apple Health) and 13 §18
    network; a single flag (`FeatureFlags.healthCopying`) removes copying
    everywhere if review objects. The privacy label must declare Health and
    Fitness as soon as copying ships, and probably already does for what
-   people type by hand (C-80 is understated).
+   people type by hand (C-80 is understated). Copied routes add Precise
+   Location (I-new-25-6), and the web's privacy page (`/privacy`, #168)
+   needs an Apple Health section before Health ships (§10.5).
+8. **Workouts and routes** (web Phase 8, D-28; 20 §7.6). A workout tracker
+   (a form with `entryMode: 'workout'` and a `sport`) can fill in from
+   Apple Health, one row per workout, through the same gate. Copying
+   writes each workout as the web's file import does (02 `importWorkouts`),
+   entries Off your profile, private columns and a private route in the
+   personal space. The route is read only while the tracker's routes are
+   on, and only a simplified line is ever kept. The copy confirmation says
+   what goes where, and its receipt records it: a later setting that puts
+   more into the account (a column turned on or made public, routes turned
+   on) holds copying on this device until the person agrees again
+   (`widened`, §2.6, I-new-25-1). A workout tracker stays loggable by hand
+   and asked in check-ins (C-new-20-7).
+9. **Units** (D-24, D-25; C-new-20-5). Weight, distance and water trackers
+   measure their dimension and store its base unit; no unit is chosen at
+   link time, and the Unit row is the owner's pin (§3.2).
 
 ---
 

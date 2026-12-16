@@ -266,8 +266,16 @@ class OAuthClientWrapper {
         state
       };
     } catch (error) {
-      console.error('❌ OAuth callback error:', error);
-      throw new Error(`Authentication failed: ${error.message}`);
+      // The message only: the library's error also carries the callback's
+      // params (the authorization code among them).
+      console.error('❌ OAuth callback error:', error && error.message);
+      const wrapped = new Error(`Authentication failed: ${error.message}`);
+      // Keep the sign-in's own state (ours, as JSON) when the library could
+      // read it: an OAuthCallbackError carries it as `state` once the state
+      // row was found, so a denied or failed native sign-in can be sent
+      // back to the app rather than to the web (api/oauth/callback.js).
+      wrapped.appState = error && typeof error.state === 'string' ? error.state : null;
+      throw wrapped;
     }
   }
 
