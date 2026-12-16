@@ -122,6 +122,14 @@ export async function initSpaces(client, didArg) {
 // when it lands (see `gen`). `forgetCache: true` also deletes this device's
 // cache of the account's spaces: their URIs, and group names read from inside
 // them.
+/** Another account signed out on this device: forget its spaces cache. */
+export function forgetSpacesCacheOf(didArg) {
+  if (!didArg || didArg === did) return
+  try {
+    localStorage.removeItem(CACHE_PREFIX + didArg)
+  } catch {}
+}
+
 export function resetSpaces({ forgetCache = false } = {}) {
   if (forgetCache && did) {
     try {

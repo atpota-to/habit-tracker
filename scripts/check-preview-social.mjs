@@ -2204,8 +2204,8 @@ await check('--first-load, --cold, --preload: each collection’s first read fai
   const root = fileURLToPath(new URL('..', import.meta.url))
   const urls = F.lazyModuleUrls(root)
   const loaders = (readFileSync(`${root}/src/app/screens.jsx`, 'utf8').match(/import\('\.\.\/screens\//g) || []).length
-  ok(loaders > 20 && urls.length === loaders + 4, `every LOADERS screen and the four other lazies (${urls.length} of ${loaders} + 4)`)
-  ok(['/src/screens/create/NewTracker.jsx', '/src/screens/log/LogSheet.jsx', '/src/screens/moderation/ReportSheet.jsx', '/src/screens/tracker/workout/ImportSheet.jsx', '/src/screens/landing/Landing.jsx'].every((u) => urls.includes(u)), 'NewTracker, the log sheet, the report sheet, the import sheet (P8.6), the landing')
+  ok(loaders > 20 && urls.length === loaders + 5, `every LOADERS screen and the five other lazies (${urls.length} of ${loaders} + 5)`)
+  ok(['/src/screens/create/NewTracker.jsx', '/src/screens/log/LogSheet.jsx', '/src/screens/moderation/ReportSheet.jsx', '/src/screens/tracker/workout/ImportSheet.jsx', '/src/screens/accounts/AccountsSheet.jsx', '/src/screens/landing/Landing.jsx'].every((u) => urls.includes(u)), 'NewTracker, the log sheet, the report sheet, the import sheet (P8.6), Accounts (P9.1), the landing')
   ok(urls.every((u) => existsSync(`${root}${u}`)), 'each one exists')
 })
 

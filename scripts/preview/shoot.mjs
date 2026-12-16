@@ -135,6 +135,20 @@ const ROOT = resolve(HERE, '../..')
 const OUT_DIR = process.env.PREVIEW_OUT || join(HERE, 'out')
 const BFF_PATH = '/__bff'
 const SESSION_TOKEN = 'preview-harness-session-token'
+// --accounts: the other accounts this device has signed in with. Mira is
+// still signed in here (her own token); Jonas signed out (none).
+const ACCOUNT_TOKENS = { 'preview-account-mira': FRIENDS[0] }
+function deviceAccounts(fixture, now, signedIn) {
+  const t = now.getTime()
+  const day = 86400000
+  const [mira, jonas] = FRIENDS
+  const list = [
+    { did: fixture.did, handle: fixture.handle, displayName: fixture.displayName, lastUsed: t, ...(signedIn ? {} : { signedOut: true }) },
+    { did: mira.did, handle: mira.handle, displayName: mira.displayName, lastUsed: t - day },
+    { did: jonas.did, handle: jonas.handle, displayName: jonas.displayName, lastUsed: t - 9 * day, signedOut: true },
+  ]
+  return { list: JSON.stringify(list), tokens: signedIn ? { [mira.did]: 'preview-account-mira' } : {} }
+}
 
 const SIZES = {
   phone: { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true },
@@ -321,6 +335,10 @@ Flags
   --fail-writes <k>    PDS writes through the fake BFF fail: 5xx (transient: they stay queued)
                        | 4xx (permanent: dropped, then a reload); :<collection> narrows it
                        (4xx:app.bsky.feed.post fails the composer's post alone)
+  --accounts           this device has signed in with more accounts (P9.1): Mira Okafor, still
+                       signed in here (a switch away), and Jonas Berg, signed out; signed out,
+                       the sign-in page opens on Welcome back with all three. The file name
+                       says -accounts
   --referral <who>     a pending referral from one of the fixture people (key, name, handle or
                        DID), as if the app was opened with ?ref=<handle>
   --referrals <n>      n people joined through the account's link (rows in trackerapp_referrals;
@@ -448,6 +466,7 @@ function parseArgs(argv) {
     stripe: null,
     report: null,
     bskyProfile: false,
+    accounts: false,
     offline: false,
     preload: null, // null: as --offline says
     cold: null, // null: as --first-load says
@@ -541,6 +560,7 @@ function parseArgs(argv) {
     } else if (a === '--pds') o.pds = parsePds(val())
     else if (a === '--fail-writes') o.failWrites = parseFailWrites(val())
     else if (a === '--unread') o.unread = true
+    else if (a === '--accounts') o.accounts = true
     else if (a === '--referral') o.referral = val()
     else if (a === '--referrals') {
       o.referrals = parseReferrals(val())
@@ -966,6 +986,10 @@ function handleBff(repo, fixture, pathname, searchParams, method, postData, spac
     // --logged-out: nobody has a session until the fake /oauth/login hands
     // its token back (the sign-in round trip); without it, what the real BFF
     // says to a browser with no session (the app never asks before a token).
+    // --accounts: another account's own token answers as it (a switch, or
+    // the Accounts sheet asking which sessions still stand).
+    const other = ACCOUNT_TOKENS[method.bearer]
+    if (other) return json({ authenticated: true, user: { did: other.did, handle: other.handle, displayName: other.displayName, avatar: null }, capabilities: { spaces: !!spaces } })
     if (loggedOut && method.bearer !== SESSION_TOKEN) return json({ success: false, error: 'Missing or invalid authorization header', authenticated: false }, 401)
     return json({
       authenticated: true,
@@ -1569,7 +1593,7 @@ async function main() {
   // --pds <mode>:<who>: whose repo fails, as a DID (and their key, for the
   // file name); said now if the fixtures name nobody so.
   const pds = opts.pds && { ...opts.pds, ...pdsWho(opts.pds.who, baseSocial) }
-  const runFlags = { social: opts.social, appview: opts.appview, pds, unread: opts.social && opts.unread, referral: !!referrer, referrals: opts.referrals, stripe: opts.stripe, bskyProfile: opts.bskyProfile, offline: opts.offline, updating: opts.updating, cold: opts.cold, firstLoad: opts.firstLoad, failWrites: opts.failWrites, report: opts.report, share: opts.share, units: opts.units }
+  const runFlags = { accounts: opts.accounts, social: opts.social, appview: opts.appview, pds, unread: opts.social && opts.unread, referral: !!referrer, referrals: opts.referrals, stripe: opts.stripe, bskyProfile: opts.bskyProfile, offline: opts.offline, updating: opts.updating, cold: opts.cold, firstLoad: opts.firstLoad, failWrites: opts.failWrites, report: opts.report, share: opts.share, units: opts.units }
   // --goto: a path or a shortcut (checkin:evening), looked up as a target is.
   for (const step of opts.steps) if (step.kind === 'goto') step.path = resolvePath(step.arg, targetFixture, opts.spaces ? baseSpaces : null, baseSocial)
   // --upload fixture:<name>: the sample built for this run's moment (and zone).
@@ -1757,7 +1781,7 @@ async function main() {
     // it. Signed out, only the device keys a stranger's browser could hold
     // land: the theme choice and the shortcuts setting.
     await context.addInitScript(
-      ({ did, token, snapshot, storage, themeKey, theme, signedIn, seen, seenNotifications, unread, shortcutsKey, shortcutsOff, always, deviceLanguage }) => {
+      ({ did, token, snapshot, storage, themeKey, theme, signedIn, seen, seenNotifications, unread, shortcutsKey, shortcutsOff, always, deviceLanguage, accounts }) => {
         // --units: the device's language, before the app reads it.
         if (deviceLanguage) {
           try {
@@ -1769,7 +1793,11 @@ async function main() {
           const q = new URLSearchParams(location.search)
           // Device keys any browser could hold (--referral's pending invite).
           for (const [k, v] of Object.entries(always || {})) localStorage.setItem(k, v)
-          if (signedIn) {
+          // --accounts: a switch moved the pointer to another account's
+          // token and reloaded; that document is the other account's, so the
+          // fixture account isn't seeded over it.
+          const switched = !!accounts && Object.keys(accounts.tokens).includes(localStorage.getItem('tracker-backend-did'))
+          if (signedIn && !switched) {
             localStorage.setItem('tracker-had-session', '1')
             localStorage.setItem('tracker-backend-did', did)
             localStorage.setItem('tracker-backend-session-' + did, token)
@@ -1781,7 +1809,7 @@ async function main() {
             const notif = seenNotifications != null && (unread || location.pathname.startsWith('/notifications')) ? seenNotifications : seen
             localStorage.setItem('tracker-notif-seen-' + did, String(notif))
             for (const [k, v] of Object.entries(storage)) localStorage.setItem(k, v)
-          } else if (!(q.has('session') && q.has('signin'))) {
+          } else if (!signedIn && !(q.has('session') && q.has('signin'))) {
             // Signed out, every target starts as a stranger's browser: a
             // session an earlier target's sign-in round trip left (its token,
             // the hint, the snapshot its load wrote), a sign-in it started
@@ -1795,6 +1823,12 @@ async function main() {
               if (k === 'tracker-pending-ref' && !(always || {})[k]) localStorage.removeItem(k)
             }
           }
+          // --accounts: the other accounts after the wipe above, so a
+          // stranger's browser keeps none from an earlier target.
+          if (accounts) {
+            localStorage.setItem('tracker-accounts', accounts.list)
+            for (const [d, tok] of Object.entries(accounts.tokens)) localStorage.setItem('tracker-backend-session-' + d, tok)
+          } else if (!signedIn && !(q.has('session') && q.has('signin'))) localStorage.removeItem('tracker-accounts')
           localStorage.setItem(themeKey, theme)
           if (shortcutsOff) localStorage.setItem(shortcutsKey, '0')
         } catch {}
@@ -1815,6 +1849,7 @@ async function main() {
         shortcutsOff: !opts.shortcuts,
         always: referrer ? { 'tracker-pending-ref': referrer } : {},
         deviceLanguage,
+        accounts: opts.accounts ? deviceAccounts(fixture, clock || now, !scenario.loggedOut) : null,
       },
     )
 

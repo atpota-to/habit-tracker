@@ -1531,7 +1531,7 @@ and written without reading its timestamps.
 It must say, in the policy linked from App Store Connect and from Settings
 (13): which Apple Health types the app can read and save; that figures stay
 on the device unless the person copies a tracker's figures into their
-account, and that copied figures are public data on the AT Protocol (or in a
+account, and that copied figures are public data in the Atmosphere (or in a
 space the host and members' apps can read, not encrypted); that some types
 never leave the device; that nothing from Apple Health is used for ads,
 marketing or data mining, sold, or stored in iCloud; how to stop (a tracker's
