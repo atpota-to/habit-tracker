@@ -25,6 +25,16 @@
 // the app" (isUpdateAnnounced, app/syncWords.js), and a quick one says
 // nothing, as the sync words wait before they move a page.
 //
+// The hand-off to the app. A reload this gate makes leaves a mark for the
+// build it loads (REVEAL_KEY: when, and whether the words were up), read at
+// start: that build's boot screen says "Updating the app" from its first
+// frame when the old one said it (isUpdateAnnounced, until the app is drawn
+// or CARRY_MS), so the reload itself doesn't show, and wantsUpdateReveal()
+// asks AppRoot to dissolve the boot screen into the app rather than swap it
+// (app/useBootReveal.js). A hold that gives up wants the same for the old
+// build it draws. The first build to carry this reads a mark from one that
+// didn't write it: no words, no reveal, as before.
+//
 // Sealed once the app is drawn (AppRoot, the first phase past booting): a
 // worker that turns up after that never brings the boot screen back over the
 // page. Until then a late one (the browser's own check on navigation can
@@ -49,9 +59,14 @@ export const UPDATE_GATE_TIMINGS = {
   LOOP_MS: 60000,
   // A hold this long gets its words.
   ANNOUNCE_MS: 1500,
+  // The words carried over a reload last until the app is drawn, this long
+  // at most (a boot that runs on is loading, not updating).
+  CARRY_MS: 4000,
 }
 
 const RELOAD_KEY = 'tracker-update-reload'
+// The reload's mark for the build it loads: { at, words }.
+const REVEAL_KEY = 'tracker-update-reveal'
 
 let state = 'idle'
 let sealed = false
@@ -59,6 +74,12 @@ let lateDetach = null
 let stopHold = null
 let announced = false
 let announceTimer = null
+// This document's boot screen was held for an update; this document is the
+// reload of one that was; the words that reload carried, and their clock.
+let heldHere = false
+let arrived = false
+let carried = false
+let carryTimer = null
 let env = null
 const listeners = new Set()
 
@@ -89,9 +110,22 @@ export function updateGateState() {
   return state
 }
 
-/** A new build has been installing for ANNOUNCE_MS: the boot screen says it is updating. */
+/**
+ * A new build has been installing for ANNOUNCE_MS, or this is the build it
+ * reloaded into while the words were up and the app isn't drawn yet: the
+ * boot screen says it is updating.
+ */
 export function isUpdateAnnounced() {
-  return announced
+  return announced || carried
+}
+
+/**
+ * The boot screen was held for an update (here, or before the reload that
+ * loaded this build) and the app isn't drawn yet: it should dissolve into
+ * the app (app/useBootReveal.js).
+ */
+export function wantsUpdateReveal() {
+  return !sealed && (heldHere || arrived)
 }
 
 /** For useSyncExternalStore. Returns the unsubscribe. */
@@ -117,6 +151,30 @@ function writeMark(on) {
     else env.storage?.removeItem(RELOAD_KEY)
   } catch {
     /* sessionStorage can throw in a private window */
+  }
+}
+
+// The reload's mark for the build it loads (again when the words come while
+// it waits on the worker).
+function writeReveal() {
+  try {
+    env.storage?.setItem(REVEAL_KEY, JSON.stringify({ at: env.now(), words: announced }))
+  } catch {
+    /* as writeMark */
+  }
+}
+
+// Read once, and taken: { words } from a reload under a minute ago, else null.
+function takeReveal() {
+  try {
+    const raw = env.storage?.getItem(REVEAL_KEY)
+    if (raw == null) return null
+    env.storage.removeItem(REVEAL_KEY)
+    const mark = JSON.parse(raw)
+    const age = env.now() - Number(mark?.at)
+    return age >= 0 && age < UPDATE_GATE_TIMINGS.LOOP_MS ? { words: mark.words === true } : null
+  } catch {
+    return null
   }
 }
 
@@ -153,6 +211,7 @@ async function detectUpdate(reg) {
 // (clear). Two budgets: INSTALL_MS while it downloads, then FINISH_MS.
 function hold(sw, reg) {
   if (state === 'holding' || state === 'reloading') return Promise.resolve()
+  heldHere = true
   setState('holding')
   clearTimeout(announceTimer)
   // The clock runs on through 'reloading': the reload waits on the new
@@ -160,6 +219,7 @@ function hold(sw, reg) {
   announceTimer = setTimeout(() => {
     if ((state !== 'holding' && state !== 'reloading') || announced) return
     announced = true
+    if (state === 'reloading') writeReveal()
     emit()
   }, UPDATE_GATE_TIMINGS.ANNOUNCE_MS)
   // Stamped before the reload, which versionService may make first; taken
@@ -192,6 +252,7 @@ function hold(sw, reg) {
       if (!stop()) return
       if (reload) {
         setState('reloading')
+        writeReveal()
         env.reload()
       } else {
         clearTimeout(announceTimer)
@@ -277,6 +338,20 @@ export function startUpdateGate(opts = {}) {
     defer: opts.defer || deferNextUpdate,
     now: opts.now || (() => Date.now()),
   }
+  // The reload of a build this gate held: its words, if they were up, and
+  // its reveal (whatever this launch then decides).
+  const reveal = takeReveal()
+  if (reveal) {
+    arrived = true
+    if (reveal.words) {
+      carried = true
+      carryTimer = setTimeout(() => {
+        if (!carried) return
+        carried = false
+        emit()
+      }, UPDATE_GATE_TIMINGS.CARRY_MS)
+    }
+  }
   const sw = 'sw' in opts ? opts.sw : nav && 'serviceWorker' in nav ? nav.serviceWorker : null
   const search = 'search' in opts ? opts.search : win?.location?.search || ''
   const online = 'online' in opts ? opts.online : nav?.onLine !== false
@@ -290,11 +365,18 @@ export function startUpdateGate(opts = {}) {
   run(sw)
 }
 
-/** The app is drawn: nothing here holds the page from now on. Idempotent. */
+/**
+ * The app is drawn: nothing here holds the page from now on, and the words
+ * a reload carried go with the boot screen. Idempotent.
+ */
 export function sealUpdateGate() {
   if (sealed) return
   sealed = true
   if (lateDetach) lateDetach()
+  clearTimeout(carryTimer)
+  const said = carried
+  carried = false
+  if (said || heldHere || arrived) emit()
 }
 
 /** For the check script: back to a fresh module. */
@@ -302,9 +384,13 @@ export function __resetUpdateGate() {
   if (stopHold) stopHold()
   if (lateDetach) lateDetach()
   clearTimeout(announceTimer)
+  clearTimeout(carryTimer)
   state = 'idle'
   sealed = false
   announced = false
+  heldHere = false
+  arrived = false
+  carried = false
   lateDetach = null
   env = null
   listeners.clear()

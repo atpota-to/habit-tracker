@@ -213,6 +213,7 @@
   --dur-push: 380ms;        /* the next page slides in over the last (phone) */
   --dur-step: 300ms;        /* a wizard's next step; a page shifts (desktop) */
   --dur-tab: 160ms;         /* another place: a crossfade */
+  --dur-reveal: 480ms;      /* the boot screen an update held dissolves into the app */
   --dur-fade: 120ms;        /* the reduced-motion replacement for the slides */
   --dur-quick: 120ms;       /* press and hover feedback */
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);

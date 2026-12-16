@@ -1526,7 +1526,7 @@ hidden rather than claim nobody you follow is here. Through
 | `utils/feed.js` | `buildFeed(trackers, entriesByTracker)` → `[{ date, items }]` | excludes backfill but not unlisted |
 | `utils/haptics.js` (`haptic(kind)`, `setHapticsEnabled`, `isHapticsSupported`), `utils/geom.js` (`prefersReducedMotion`; `haptics.js` imports it), `utils/device.js` (`isTouchDevice`, `isWakeLockSupported`), `utils/mobileAutofocus.js` (`initMobileAutofocusGuard`, `autoFocusedField(node, active)`, `opensKeyboard(el)`) | | haptics exist only where the Vibration API does (not iOS). The guard (`main.jsx`, touch devices only) blurs a field that arrives on the page already focused and would open the on-screen keyboard (a text input, a textarea, a contenteditable), so the keyboard opens only on a tap. It leaves alone a field a tap brought into being, which carries `data-tap-focus` or sits in a wrapper that does (AmountInput's typing field, the check-in's note sheet, the log sheet's journal field, New board and Rename, Find people's search, a condition Add a condition just made), and an input that opens no keyboard (radio, checkbox, button-like, range, colour, file, hidden) or a picker (time, date, datetime-local, month, week). The decision is pure over fake elements, asserted by check-shell |
 | `utils/versionService.js` | `init`, `onUpdate`, `getVersionInfo`, `checkForUpdates`, `setBusy`, `hasPendingReload`, `reloadForUpdate`, `applyPendingReload`, `deferNextUpdate` | busy flag: §5.5 |
-| `utils/updateGate.js` | `startUpdateGate`, `isUpdateHeld`, `isUpdateAnnounced`, `updateGateState`, `subscribeUpdateGate`, `sealUpdateGate`, `UPDATE_GATE_TIMINGS` | the launch update gate: §5.5 |
+| `utils/updateGate.js` | `startUpdateGate`, `isUpdateHeld`, `isUpdateAnnounced`, `wantsUpdateReveal`, `updateGateState`, `subscribeUpdateGate`, `sealUpdateGate`, `UPDATE_GATE_TIMINGS` | the launch update gate and its hand-off to the app: §5.5 |
 | `utils/agentInstructions.js` | `loggableTrackers`, `spaceTrackersLeftOut`, `buildAgentInstructions`, `buildSkillFile` | excludes game, archived and connected trackers, and any in a space (the leak rule: an agent writes public entries) |
 | `utils/didResolver.js`, `plcDirectoryService.js` (`getPlcDirectoryUrl`, `setPlcDirectoryUrl`, `buildPlcDirectoryUrl`, `fetchFromPlcDirectory`), `appViewService.js` (`getAppViewUrl`, `setAppViewUrl`, `buildXrpcUrl`, `getAppViewProxyHeader`) | §3.8 | `getAppViewProxyHeader()` is hardcoded to Bluesky; the two setters write `tracker-appview-url` / `tracker-plc-directory-url` and no screen calls them (no settings row exists) |
 | `utils/landingSample.js`, `utils/landingModel.js` | `buildLandingWeek(now)`, `landingMoment(now)`, `LANDING_WEEK_DID`, `LANDING_TIME`; `landingModel(now)` (`LANDING_TILES`, `LANDING_CHALLENGE`) | `dayKey` comes from `dates.js` |
@@ -1891,7 +1891,10 @@ itself, signed in or out (§5.7).
   no tabs show before first run. The loading screen itself is the page's
   own shape (`app/BootPlaces.jsx`, spec §10.5). AppRoot also holds booting
   while the launch update gate does (`utils/updateGate.js`, §5.5), whatever
-  `gatePhase` says.
+  `gatePhase` says, and a moment past it while the boot screen the gate held
+  gives way to the app (`app/useBootReveal.js` over `gate.js#drawnPhase`,
+  §5.5): the phase drawn, and on `<html data-app>`, stays booting until the
+  app is.
 - **signed-out**: nobody is signed in; `gate.js#signedOutView(pathname)` says
   what the address draws: `'landing'` at `/`, `'create-account'` at
   `/create-account`, `'public'` for a public page (`nav.js#publicPageOf`,
@@ -2046,7 +2049,22 @@ with the legacy CSS.
   worker activating) `isUpdateAnnounced()` is true: the sync words read
   "Updating the app" (`app/syncWords.js`, `SyncStatus`, signed out too) and
   BootScreen's status label says it. Signed out, a held boot is the neutral
-  page (AppRoot's Gate), with the words centred. Harness: `--updating`.
+  page (AppRoot's Gate), with the words centred. The reload it makes leaves
+  a mark for the build it loads (sessionStorage `tracker-update-reveal`:
+  when, and whether the words were up), taken at start: that build's boot
+  screen says the words from its first frame (`isUpdateAnnounced`, until
+  sealed or `CARRY_MS`, 4s) and `wantsUpdateReveal()` holds until the app is
+  drawn. Then `app/useBootReveal.js` keeps the boot screen while the words go
+  (`html[data-reveal]`, SyncStatus.module.css: they fade and their line
+  closes) and the next screen's code comes (`screens.jsx#whenScreenReady`,
+  `viewTransitions.js#screenAtPath`; 2s at most), and
+  `viewTransitions.js#revealTransition` crossfades the boot screen into the
+  app (kind `reveal`, `base.css`: `<main>` named `page`, `--dur-reveal`),
+  its state change `sealUpdateGate()` inside `flushSync`, so the app never
+  draws the words. A hold that gave up wants the same for the old build.
+  Without the View Transitions API or under reduced motion the app is drawn
+  at once; AppRoot seals in a layout effect then, so carried words never
+  paint in it. Harness: `--updating` and `--updating reload`.
 - `versionService` reloads on a new worker unless busy. Busy
   (`hooks/useAppUpdater.js`): auth not ready, a flow path
   (`utils/permalinks.js#isFlowPath`: New tracker, a check-in and its summary,

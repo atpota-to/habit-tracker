@@ -69,6 +69,21 @@ export function screenReady(screen) {
 }
 
 /**
+ * Resolves once a screen's code is here, so it draws at once (the boot
+ * screen's reveal waits on it: app/useBootReveal.js); at once for anything
+ * that isn't one of S. Never rejects: the screen meets its own error when it
+ * draws.
+ */
+export function whenScreenReady(screen) {
+  const name = NAMES.get(screen)
+  if (!name || modules[name]) return Promise.resolve()
+  return loadScreen(name).then(
+    () => {},
+    () => {},
+  )
+}
+
+/**
  * Start fetching a screen's chunk now, so a flow's next step is on hand when
  * it is needed (Checkin warms CheckinDone): after a deploy the old chunk
  * would be gone from the precache by the time the step opens. The module
