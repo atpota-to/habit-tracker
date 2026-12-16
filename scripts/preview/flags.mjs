@@ -434,7 +434,7 @@ export function absentName(arg) {
 
 /**
  * What a run-wide flag appends to a file name, so shots with and without it
- * never overwrite each other: -social, -appview-<mode>, -pds-<mode>[-<who>],
+ * never overwrite each other: -accounts, -social, -appview-<mode>, -pds-<mode>[-<who>],
  * -unread, -referral, -referrals-<n>, -stripe-<mode>, -bsky-profile,
  * -offline, -cold (alone) or -first-load-<mode>[-warm] (-warm with
  * --no-cold), -fail-writes-<kind>[-<collection>], -report-<mode> (any but
@@ -451,6 +451,7 @@ export function flagSuffix(sc = {}) {
   const load = sc.firstLoad ? `first-load-${sc.firstLoad}${sc.cold ? '' : '-warm'}` : sc.cold && 'cold'
   const units = sc.units && ['units', sc.units.device && 'device', sc.units.system].filter(Boolean).join('-')
   return [
+    sc.accounts && 'accounts',
     sc.social && 'social',
     sc.appview && `appview-${sc.appview}`,
     pds,

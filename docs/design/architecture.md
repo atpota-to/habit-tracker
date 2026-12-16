@@ -34,8 +34,8 @@ src/
     RecordRoute.jsx     the record permalinks: a tracker, a challenge, an entry
                         or an area (a folder)
     OverlayHost.jsx     draws app/overlays.js: the composer, the log sheet,
-                        the report sheet and the import sheet, each in an
-                        error boundary
+                        the report sheet, the import sheet and Accounts,
+                        each in an error boundary
     Composer.jsx        the Bluesky composer, drawn by OverlayHost
     SyncStatus.jsx      the offline and syncing words; syncWords.js picks them, pure
     RunningClock.jsx    the strip for the one running clock
@@ -58,7 +58,8 @@ src/
                         (isPushed), and usePublicBack for a public page
     overlays.js         app-wide sheet and dialog state: the composer (held
                         during a check-in), the log sheet, the report sheet,
-                        the import sheet (openImportSheet, P8.6)
+                        the import sheet (openImportSheet, P8.6), Accounts
+                        (openAccounts, P9.1)
     keyboard.js         the shortcut layer (its on/off setting is state/checkinDevice.js)
     useRouteFocus.js    focus <main> after a route change; on a POP (Back, Esc
                         out of a flow) the control that opened the page left
@@ -85,7 +86,10 @@ src/
   screens/              one folder per place or flow, plus shared/
     home/ checkin/ checkins/ trackers/ tracker/ area/ boards/ create/ log/
     friends/ groups/ challenge/ profile/ you/ settings/ notifications/
-    achievements/ leaderboard/ moderation/ onboarding/ auth/ landing/ notfound/
+    achievements/ leaderboard/ moderation/ onboarding/ auth/ accounts/ landing/ notfound/
+    accounts/           the accounts on this device (P9.1): AccountsSheet.jsx,
+                        AccountFace.jsx (an account's face and its row) and
+                        useIdentityLookup.js, which auth/SignIn.jsx shares
     area/               an area's page (P8.4, D-27; a folder's permalink):
                         Area.jsx and AreaSheets.jsx (Add, Edit details,
                         Delete), over hooks/useArea.js
@@ -497,8 +501,9 @@ page with the log sheet. App-wide ones are held in `app/overlays.js` and drawn
 by `app/OverlayHost.jsx`, which the root mounts above the gate: the log sheet
 (`openLogSheet`, `screens/log/LogSheet.jsx`), the report sheet (`openReport`,
 `screens/moderation/ReportSheet.jsx`), a workout's import sheet
-(`openImportSheet`, `screens/tracker/workout/ImportSheet.jsx`, P8.6) and the
-Bluesky composer (`app/Composer.jsx`). The store asks for the composer through
+(`openImportSheet`, `screens/tracker/workout/ImportSheet.jsx`, P8.6), the
+Accounts sheet (`openAccounts`, `screens/accounts/AccountsSheet.jsx`, P9.1)
+and the Bluesky composer (`app/Composer.jsx`). The store asks for the composer through
 `state/uiStore.js#openBskyCompose` (rule 10); one that arrives during a
 check-in or over another overlay is held until nothing holds it
 (`holdsCompose`). Each overlay sits in an error boundary, so one that fails to
@@ -528,7 +533,8 @@ FocusLayout's end and scroll padding and a page's own foot
 (`app/useFocusClear.js`).
 
 Signed out (a public page) the kinds that need an account (`compose` posts,
-`log` logs, `report` is sent as you, `import` writes workouts;
+`log` logs, `report` is sent as you, `import` writes workouts, `accounts`
+switches from the account you're in;
 `app/overlays.js#OVERLAY_NEEDS_ACCOUNT`) never open: `OverlayHost` closes one at
 once, before it draws, so a stray control can't put a sheet over a page that
 writes nothing. A sheet drawn without its overlay's id finds its own by kind

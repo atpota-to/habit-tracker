@@ -172,7 +172,7 @@ export default function Landing() {
                 </h1>
                 <div className={s.heroFoot}>
                   {!phone && <WayIn onDark from={from} />}
-                  <p className={s.small}>Sign in with Bluesky, or any account on the AT Protocol.</p>
+                  <p className={s.small}>Sign in with Bluesky, or any Atmosphere account.</p>
                 </div>
               </div>
               <h2 className="sr">A sample week</h2>
@@ -198,7 +198,7 @@ export default function Landing() {
             </h2>
             <p className={s.dataLede}>
               Your account lives on a host you choose: Bluesky runs one, so do others, and you can run your own. Every tracker and every entry is a
-              record in that account, readable by any app on the AT Protocol, and it moves with you if you change hosts.
+              record in that account, readable by any app in the Atmosphere, and it moves with you if you change hosts.
             </p>
             <DataLevels layout="landing" />
           </section>

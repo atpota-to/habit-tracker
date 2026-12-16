@@ -39,12 +39,14 @@ Status key: `open` · `decided` · `deferred`.
 | D-26 | Many figures on one tracker, and showing some but not others | P8.2, P8.3 | decided |
 | D-27 | Areas: a folder with a page of its own | P8.4 | decided |
 | D-28 | Workouts: runs, rides and swims with routes | P8.5 to P8.7 | decided |
+| D-29 | Signing in: look the account up first, and several accounts on one device | P9.1 | decided |
 
 The owner accepted the recommendations on 2026-10-19, with the changes noted
 under D-7, D-11 and D-15, and decided D-8, D-22 and D-23 on 2026-10-20 (each
 to its recommendation). On 2026-11-02 the owner decided D-24 to D-28: D-24,
 D-25 and D-26 to their recommendations, D-27 named Areas, and D-28 with the
-four answers recorded there; D-27 supersedes part of D-13.
+four answers recorded there; D-27 supersedes part of D-13. On 2026-12-16 the
+owner asked for D-29 (anisota's sign-in and account switching).
 
 ---
 
@@ -661,3 +663,34 @@ whether a native companion app (HealthKit, Health Connect) is part of it.
 
 Templates: Running, Cycling, Swimming, Walking and Hiking workouts, and
 Running and Cycling areas (D-27).
+
+---
+
+## D-29 · Signing in: look the account up first, and several accounts on one device
+
+**Question.** The sign-in sent a typed handle straight to the backend, which
+redirected to whatever host the handle resolved to: nobody saw whose account
+it was or where they were going until the host's page loaded. And a device
+held one account: signing in as a second replaced the first.
+
+**Decision (2026-12-16, asked for by the owner: "more like the pattern we use
+in Anisota").**
+
+1. **Look the account up, then go.** Continue resolves the handle (the public
+   profile, the DID document's PDS, and the authorization server the PDS
+   names) and asks "Is this you?" with the account's face, name and handle,
+   then "Continue at bsky.social": the host's own name on the button. It signs
+   in by the DID. A host's address skips the lookup; a lookup that can't ask
+   offers Continue anyway.
+2. **Several accounts on one device.** The BFF already kept a session per DID;
+   the device now lists the accounts it has signed in with (public fields
+   only), keeps a token for each signed in, and moves one active pointer.
+   Welcome back opens the sign-in when the list isn't empty. Signed in, the
+   Accounts sheet (from You's and Settings' Accounts row) switches (a reload
+   into the other account), adds one through the same lookup, and signs out
+   of or forgets another. Signing out of the account you're in carries on as
+   the next one signed in here. No backend change.
+
+What it leaves open is spec §10.32 (reminders reach one account per browser,
+another account's queued writes kept on sign-out, a switch reloads). Built as
+P9.1.

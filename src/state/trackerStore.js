@@ -275,12 +275,12 @@ export function initTrackers(agentArg, didArg, handleArg) {
  * The outbox is kept, space ops included: its ops are keyed by DID and are the
  * user's unsynced work, so they drain the next time this account signs in.
  */
-export function resetTrackers({ forgetSnapshot = false } = {}) {
+export function resetTrackers({ forgetSnapshot = false, keepDeviceSubscription = false } = {}) {
   if (forgetSnapshot && did) {
     try {
       localStorage.removeItem(cacheKey(did))
     } catch {}
-    forgetCheckinDeviceAccount(did)
+    forgetCheckinDeviceAccount(did, { keepSubscription: keepDeviceSubscription })
   }
   sessionGen++
   agent = null
@@ -323,6 +323,36 @@ export function resetTrackers({ forgetSnapshot = false } = {}) {
   initCheckinDevice(null)
   set({ ...INITIAL_STATE })
   setSync({ pending: 0, syncing: false })
+}
+
+/**
+ * Signing out of another account signed in on this device (not the one
+ * loaded): forget its snapshot and its check-in times, as resetTrackers'
+ * forgetSnapshot does for the account you're in. Its outbox stays, keyed by
+ * DID, as it does there. `keepDeviceSubscription` as resetTrackers'.
+ */
+export function forgetAccountOnDevice(didArg, { keepDeviceSubscription = true } = {}) {
+  if (!didArg || didArg === did) return
+  try {
+    localStorage.removeItem(cacheKey(didArg))
+  } catch {}
+  forgetCheckinDeviceAccount(didArg, { keepSubscription: keepDeviceSubscription })
+}
+
+/**
+ * Does another account's snapshot on this device hold a clock running only
+ * here (a space tracker's)? Signing out of that account forgets the snapshot,
+ * and the clock with it, so the Accounts sheet asks first.
+ */
+export function deviceClockOf(didArg) {
+  if (!didArg) return false
+  if (didArg === did) return isLocalClock(state.runningTimer)
+  try {
+    const cached = JSON.parse(localStorage.getItem(cacheKey(didArg)) || 'null')
+    return isLocalClock(cached?.runningTimer || null)
+  } catch {
+    return false
+  }
 }
 
 // Back online, a signed-in account flushes and reloads. syncStore flips the

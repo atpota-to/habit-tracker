@@ -1,0 +1,111 @@
+/* "Is this you?": the account found for a handle, on its own card. */
+.face {
+  display: flex;
+  align-items: center;
+  gap: var(--s-4);
+  padding: var(--s-4);
+  border-radius: var(--r-card);
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--fill-2);
+  min-width: 0;
+}
+
+.faceText {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.faceName {
+  font-size: var(--fs-row);
+  line-height: var(--lh-row);
+  font-weight: var(--fw-bold);
+  overflow-wrap: anywhere;
+}
+
+.faceHandle {
+  font-size: var(--fs-secondary);
+  line-height: var(--lh-secondary);
+  color: var(--dim);
+  overflow-wrap: anywhere;
+}
+
+/* The sheet's body: a column of the step's parts. */
+.sheet {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+}
+
+/* A list of accounts in the sheet: rows run to its edges' padding. */
+.list {
+  margin: 0;
+}
+
+/* Inset 6px, as Section's heading is, to the rows' own edge. */
+.listTitle {
+  margin-bottom: calc(-1 * var(--s-3));
+  padding-left: 6px;
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  font-weight: var(--fw-bold);
+  color: var(--dim);
+}
+
+/* The account found, focusable so a step lands on it (not a control: no
+   ring, as a step's heading). */
+.faceWrap {
+  border-radius: var(--r-card);
+}
+
+.faceWrap:focus {
+  outline: none;
+}
+
+/* Not you?, a text button whose words start on the note's edge. */
+.links {
+  margin: calc(-1 * var(--s-3)) 0 0 calc(-1 * var(--s-2));
+}
+
+.note {
+  font-size: var(--fs-secondary);
+  line-height: var(--lh-secondary);
+  color: var(--dim);
+}
+
+/* An error: ink words with the alert icon, never red (spec 10.5). */
+.alert {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s-2);
+  padding: var(--s-3) var(--s-4);
+  border-radius: var(--r-field);
+  background: var(--sunken);
+  box-shadow: inset 0 0 0 1.5px var(--ink);
+  font-size: var(--fs-secondary);
+  line-height: var(--lh-secondary);
+  font-weight: var(--fw-semibold);
+  overflow-wrap: anywhere;
+}
+
+.alert svg {
+  margin-top: 2px;
+}
+
+.alertBody {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--s-1);
+}
+
+.alertAction {
+  margin: calc(-1 * var(--s-2)) 0 calc(-1 * var(--s-3)) calc(-1 * var(--s-2));
+}

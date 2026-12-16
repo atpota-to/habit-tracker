@@ -2329,7 +2329,7 @@ Note: the list snippet is `.slice(0, 140)` (UTF-16) without an ellipsis.
 nameOnly = share?.includeStreak === false
 title = jsTrim(String(name || '')) || 'My tracker'
 { valueText = '', period = '', total = false, streak = 0 } = figure || {}
-og = [kind: event, title, handle: handle || nil, subtitle: 'Public accountability on the AT Protocol']
+og = [kind: event, title, handle: handle || nil, subtitle: 'Public accountability in the Atmosphere']
 if !nameOnly: event streak && streak → value String(streak), unit 'days'; else valueText → value period ? `${valueText} ${period}` : valueText
 link = shareUrl(og + [ref: ref || nil, to])         // ref last after stripping (2.0.5)
 message = logPostText({ trackerName: name, kind: substrate, valueText, period, total, streak, note, event, custom: share?.message, includeStreak: !nameOnly })
@@ -2345,13 +2345,13 @@ the message and the card title; only the OG title falls back to `My tracker`).
 `how` = streak `the longest streak`, limit `staying under the cap`, unit
 `the most ${unit}`, else `the top spot`; `challengeCardEmbed({ link, challengeName, description })`
 = title `${challengeName || 'League'} · ${APP_NAME}`, description
-`description || 'Join this league and track together on the AT Protocol.'`.
+`description || 'Join this league and track together in the Atmosphere.'`.
 The new UI uses the private `challengeInviteMessage` / `challengeInviteEmbed`,
 identical with `challenge` for `league` (`“a challenge”`, `Challenge · ${APP_NAME}`,
-`Join this challenge and track together on the AT Protocol.`).
+`Join this challenge and track together in the Atmosphere.`).
 
-- `referralInviteText()` = `I’m tracking my habits and goals on ${APP_NAME}, an open app on the AT Protocol where your data stays yours.`
-  (with the placeholder: `I’m tracking my habits and goals on [App name], an open app on the AT Protocol where your data stays yours.`).
+- `referralInviteText()` = `I’m tracking my habits and goals on ${APP_NAME}, an open app in the Atmosphere where your data stays yours.`
+  (with the placeholder: `I’m tracking my habits and goals on [App name], an open app in the Atmosphere where your data stays yours.`).
 - `inviteCardEmbed({ link, handle })`: `who = handle ? '@' + handle minus leading @ : ''`;
   title `collapseWS(`Join ${who} on ${APP_NAME}`)` trimmed (`Join on [App name]` without a handle);
   description `${TAGLINE} ${TAIL}`.
@@ -2528,7 +2528,7 @@ workoutShareLine(tracker, list):
 ### 2.18 `shareBoard.js`
 
 - `clip` as 2.16. **`TAGLINE` is not 2.16's**: `shareBoard.js` keeps its own
-  literal, `const TAGLINE = 'Track your habits and goals on the AT Protocol.'`,
+  literal, `const TAGLINE = 'Track your habits and goals in the Atmosphere.'`,
   which #159 did not move to `constants/app.js`. So a board's card ends with
   the old sentence while a chart's card (built by `widgetCardEmbed`, 2.16)
   ends with `APP_TAGLINE`. The port follows the web as it is (`ShareBoard.tagline`,
@@ -4486,7 +4486,7 @@ public enum ShareCompose {
 // Util/Social/Share/ShareBoard.swift
 public enum ShareBoard {
     /// shareBoard.js's own TAGLINE (not APP_TAGLINE; 2.18, section 6 item 11).
-    public static let tagline = "Track your habits and goals on the AT Protocol."
+    public static let tagline = "Track your habits and goals in the Atmosphere."
     // `dashboard` / `board` is constructed with the `now` the tiles drew with (2.18).
     /// chartHeldBack (new): the chart reads a column, total or count whose input isn't public (2.18).
     public static func chartHeldBack(_ w: WidgetRef?, tracker: TrackerRef?, entries: [EntryRef]) -> Bool
@@ -5656,7 +5656,7 @@ recomputed with the placeholder).
 - Invite: `referralInvitePayload(session)` → kind invite, message `referralInviteText()` (no em dash), params ref, `to /`, `kind referral`;
   link equals `shareURL([kind referral, title Join @alexrivera.bsky.social on [App name], subtitle <TAGLINE>, handle], ref)`
   (`/s?kind=referral&title=Join+%40alexrivera.bsky.social+on+%5BApp+name%5D&subtitle=Check+in+once+or+twice+a+day.+Track+anything.&handle=alexrivera.bsky.social&to=%2F&ref=alexrivera.bsky.social`);
-  message `I’m tracking my habits and goals on [App name], an open app on the AT Protocol where your data stays yours.`;
+  message `I’m tracking my habits and goals on [App name], an open app in the Atmosphere where your data stays yours.`;
   embed `inviteCardEmbed(link, handle)`, title `Join @alexrivera.bsky.social on [App name]`, description
   `<TAGLINE> Your records stay in your own account, not in the app.`; no handle → `Join on [App name]` and ref the DID;
   handle `@alex.test` → ref `alex.test`; no session → nil.
@@ -5668,10 +5668,10 @@ recomputed with the placeholder).
   `challengeSharePath(CH)` → `/profile/did:plc:mira/to.atpota.tracker.challenge/c1`; no uri → `/friends/groups`; a space URI →
   `/friends/groups`; a legacy `to: "/challenges"` lands in the link as `to=%2Fchallenges`; no `to=%2Fchallenges|%2Finsights` otherwise;
   OG image `ogImageURL([kind challenge, title, subtitle, handle alex.test])`. A bare value `{number, streak}` with no session →
-  message contains `“a challenge”` and `the longest streak`, card `Challenge · [App name]` / `Join this challenge and track together on the AT Protocol.`;
+  message contains `“a challenge”` and `the longest streak`, card `Challenge · [App name]` / `Join this challenge and track together in the Atmosphere.`;
   nothing contains `league`. The legacy `challengeInviteText` equals the new message with `a league` for `a challenge`; the legacy card
   equals the new one when there is a description; `challengeInviteText({})` → `I started a league on [App name]: “a league”. Come compete for the top spot.`;
-  the legacy bare card → `{League · [App name], Join this league and track together on the AT Protocol.}`.
+  the legacy bare card → `{League · [App name], Join this league and track together in the Atmosphere.}`.
   Mentions `[{MIRA, @mira.test}, {MIRA, mira.test}, {did:plc:x, ""}, nil]` → `[{MIRA, mira.test}]`; `subject == autumn.uri`; a space-form
   uri or a record with `space` → nil. `cleanMentions` computed: `[{a, " @x "}, {a, y}, {b, "@"}, {c, z}]` → `[{a, "@x"}, {c, z}]`
   (one leading `@` then trim: `" @x "` keeps its `@`).
@@ -5693,7 +5693,7 @@ recomputed with the placeholder).
   no board → nil; only Mood's chart → nil; a board in a space → nil. Computed with the tiles' `now` = `NOW_FRIENDS`:
   Run's `chartLine` → `Run: 163.4 km (total, the last 90 days)`; the board's message →
   `"Weekly review:\nRun: 163.4 km (total, the last 90 days)\nWater: 393 glasses (total, the last 90 days)\nReading time: 28h 28m (total, all time)\nStrength volume: 47,287.5 kg (total, the last 90 days)"`;
-  the board's card → `{Weekly review · [App name], Run, Water, Reading time, Strength volume. Track your habits and goals on the AT Protocol.}`
+  the board's card → `{Weekly review · [App name], Run, Water, Reading time, Strength volume. Track your habits and goals in the Atmosphere.}`
   (`ShareBoard.tagline`, not `<TAGLINE>`); Run's chart card → `{Run · [App name], 163.4 km · <TAGLINE>}`.
 - Accountability: `logShareFigure(Run, entries, now)` → `{14.1 of 20 km, this week, false, 0}`; `accountabilityPost(Run, number, f, handle, ref)` →
   message `Run this week: 14.1 of 20 km` (no `163`), card title `Run · [App name]`, description `14.1 of 20 km this week · Check in once or twice a day. Track anything.`,
@@ -5935,8 +5935,8 @@ recomputed with the placeholder).
     tracker in a space or off the profile must be refused by the same gates.
 11. **Two taglines in the share cards.** `shareText.js` now reads
     `APP_TAGLINE` ("Check in once or twice a day. Track anything."), but
-    `shareBoard.js` kept its own literal ("Track your habits and goals on the
-    AT Protocol."), so a board's link card ends with the old sentence and a
+    `shareBoard.js` kept its own literal ("Track your habits and goals in the
+    Atmosphere."), so a board's link card ends with the old sentence and a
     chart's card with the new one. It looks like a step #159 missed. **Default:
     the port matches the web (`ShareBoard.tagline`, 2.18) and changes when the
     web does.** If the owner wants one sentence, the change is one line in

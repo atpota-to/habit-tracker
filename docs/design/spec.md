@@ -491,10 +491,11 @@ the comment at the head of its file names any artboard it borrows from.
 | Achievements | not drawn | `/achievements` | |
 | Leaderboard | not drawn | `/leaderboard` | |
 | Landing | not drawn (a board, P7.5) | `/` signed out | |
-| Sign in | not drawn | `/sign-in` (keep) | Returns to the address it was opened at; at `/sign-in`, to the page that sent it there (`/` with none) |
+| Sign in | not drawn | `/sign-in` (keep) | Welcome back, the handle, Is this you? (below); returns to the address it was opened at; at `/sign-in`, to the page that sent it there (`/` with none) |
 | Create an account | not drawn | `/create-account` (keep) | |
 | Share to Bluesky | not drawn | sheet over the current route | The composer (`app/Composer.jsx`) |
 | Report | not drawn | sheet over the current route | `screens/moderation/ReportSheet.jsx` |
+| Accounts | not drawn | sheet over the current route | `screens/accounts/AccountsSheet.jsx`: switch, add, sign out of or forget an account on this device |
 | Not found | not drawn | any other address | |
 
 Signed out (`app/gate.js#signedOutView`), `/` is the landing and
@@ -1387,7 +1388,7 @@ Just you).
   tiles, the headline its first cell: a tile on the check-in ink
   (`--checkin`, `data-surface="dark"`) holding the h1, the way in on desktop
   (Create an account on the queue chip's fill, Sign in white) and "Sign in
-  with Bluesky, or any account on the AT Protocol." On desktop the board is
+  with Bluesky, or any Atmosphere account." On desktop the board is
   four across at DD3's 14px, rows at least a large tile tall (164px): the
   headline two by two at the top left with Run, Water, Stretch and Mood
   beside it, Reading and Kitchen reno under it, the challenge's standings two
@@ -1405,6 +1406,47 @@ Just you).
   can't know whether the visitor's host serves them. A shared link, its
   query included, survives the landing, sign-in and first run, and first run
   ends on it.
+- **Sign in and accounts** (P9.1, anisota's pattern; not drawn). The sign-in
+  is steps in one frame (`screens/auth/SignIn.jsx`, each step's h1 takes the
+  focus, the steps slide as first run's do), with Back to the step before:
+  - **Welcome back**, when this device has signed in before: "On this
+    device", each saved account as a row (its face, name, "@handle · here
+    yesterday"), a press signing back in (at its host; straight in when it is
+    still signed in here), Edit to forget one (Forget, after signing it out;
+    a clock running only on this device asks a second press), and "Use
+    another account".
+  - **Sign in**: the handle (Bluesky's suggestions under it), then Continue,
+    which looks the account up before going anywhere: its public profile,
+    its PDS and the authorization server the PDS names
+    (`services/identityService.js`, `utils/signInIdentity.js`). A handle no
+    account has is said under the field ("No account has the handle @…");
+    a lookup that failed says "Couldn’t look up @… just now." with Continue
+    anyway, straight to the host. A host's address (`https://…`) skips the
+    lookup.
+  - **Is this you?**: the account's face, name and handle on a card,
+    "Continue at bsky.social" (the host's name on the button, an arrow after
+    it; "Opening bsky.social" while it goes), "You sign in on bsky.social’s
+    own page, then come straight back.", and "Not you?" back to the field.
+    An account already signed in here reads Continue and switches without
+    leaving. It signs in by the DID, since a saved handle can be stale.
+  Create an account stays under every step but Is this you?, and the privacy
+  note only under the field. The **Accounts** sheet (`screens/accounts/`,
+  `app/overlays.js#openAccounts`), from the Accounts row in You and Settings
+  ("2 signed in" once there is more than one), lists the account you're in
+  (a tick), the others signed in on this device, each a press away (the page
+  reloads as it, on Home), and under "Signed out" the rest, each signing back
+  in at its host. Add an account is the same lookup and Is this you?
+  ("Switch to @…" for one signed in here, "You’re signed in as @… now." for
+  the one you're in). Edit signs another one out ("Sign out", its snapshot
+  and check-in times going as a sign-out's do) or forgets a signed-out one;
+  the account you're in signs out from Settings' Sign out, whose question
+  adds "You’ll carry on as @…" when another is signed in here. Leaving an
+  account with changes it couldn't send asks first ("Switch to @…?", "One
+  change hasn’t synced yet. It stays on this device and syncs when you’re
+  back as @…", Stay or Switch); they stay in this device's outbox, keyed to
+  that account. Offline, signing in says "You’re offline. Signing in needs a
+  connection." The list (`tracker-accounts`) keeps only public fields: the
+  DID, handle, name and avatar, and when the account was last used here.
 
 - **Signed-out public pages** (D-22, P6.19). A shared link to a profile, a
   tracker, a challenge or a check-in opens read only for someone who isn't
@@ -1477,6 +1519,14 @@ Just you).
 
 - Plain sentences in sentence case. Friendly, never cute. No exclamation marks.
   No em dashes in UI copy.
+- **The network is the Atmosphere** (only the A capitalised, never
+  "ATmosphere"), and an account on it an **Atmosphere account**: "Use your
+  Bluesky account, or any Atmosphere account.", "New to the Atmosphere?",
+  "other Atmosphere apps", "readable by any app in the Atmosphere". The
+  interface never says atproto or AT Protocol. Two places keep the
+  protocol's name: the legal pages name it once, where they say what the
+  Atmosphere runs on, and Agent access's instructions, which are written
+  for an agent that has to find the repo, not for a person.
 - **Visibility words.** Use exactly these three:
   - **Public**: on your profile and in friends' feeds.
   - **Off your profile** (`visibility: unlisted`): kept off feeds and your
@@ -2263,3 +2313,26 @@ accessibility, product and privacy, a first-time user) led to:
       The page's route waits with a skeleton only while the private parts
       load and the tracker has an imported row; any other wait draws
       nothing in its place.
+32. **Sign in and accounts** (P9.1; §6 "Sign in and accounts"). What it
+    leaves open:
+    - **Reminders reach one account per browser.** The backend keeps one
+      owner per push endpoint (`sql/024`), so with two accounts signed in
+      here only the one that last turned a reminder on gets them; turning
+      one on as the other moves the subscription. A reminder opens its
+      check-in in whichever account the app is in. Per-account endpoints
+      would need the backend to key a subscription by endpoint and DID.
+    - **Signing out of another account keeps its queued writes.** Its
+      snapshot, check-in times and spaces cache go, but a change it couldn't
+      send stays in this device's outbox, keyed to it, and drains when it
+      signs in here again. Forgetting it doesn't drop them either.
+    - **A switch reloads.** Every per-account cache is keyed by DID, so the
+      page reloads into the other account rather than swapping stores in
+      place; a switch lands on Home (the sign-in page's Welcome back lands
+      on the page it was opened from).
+    - **No account limit is said.** The device keeps twelve; past that the
+      oldest signed-out one is dropped without a word.
+    - **The host's name is a lookup.** "Continue at …" names the
+      authorization server the account's PDS points to
+      (`/.well-known/oauth-protected-resource`), Bluesky's PDSes as
+      bsky.social; when that read fails it names the PDS's own host, and
+      with neither it reads "Continue to your host".

@@ -304,6 +304,7 @@ accessibility tree).
                      an iPhone 15 Pro; src/ui/tokens.css feeds both from env()) and tints the
                      two bands iOS would cover
 --logged-out         nobody signed in: the landing, the public pages, the sign-in (below)
+--accounts           more accounts on this device: Mira signed in, Jonas signed out (below)
 --booting            the boot screen (below)
 --updating           a new build installing behind the boot screen (below)
 --spaces [off]       serve atproto Spaces (below); `--spaces off` serves none, as a plain
@@ -596,7 +597,10 @@ page reads the owner's PDS and the AppView directly, and has nothing to send.
 
 **The sign-in round trip.** Signing in from a step comes straight back. The
 bar's Sign in leads to `/sign-in` carrying the page (router state `from`); a
-handle typed there and Enter call `login()`, whose `signIn()` keeps a
+handle typed there and Enter look the account up (the public AppView's
+`getProfile` and the PDS's `/.well-known/oauth-protected-resource`, which
+`socialNet.mjs` answers with `bsky.social`), then "Is this you?"'s Continue at
+bsky.social calls `login()` (by the account's DID), whose `signIn()` keeps a
 one-time nonce on the device and sends the browser to the fake
 `/oauth/login` with a `redirect_uri` carrying it (`?signin=<nonce>`); that
 answers 302 to the `redirect_uri`, its query kept, with
@@ -633,7 +637,37 @@ node scripts/preview/shoot.mjs --logged-out --social person:Mira activity:Mira -
   --absent "~Like" --absent "~Reply to" --absent ~More:                                   # nothing that writes
 node scripts/preview/shoot.mjs --logged-out detail:Mira/Run activity:Mira --pds error --size both   # her server didn't answer
 node scripts/preview/shoot.mjs --logged-out --social person:Mira --click "Sign in" --click "Your handle" \
-  --type alexrivera.bsky.social --press Enter --expect profile --tag signin              # the round trip
+  --type alexrivera.bsky.social --press Enter --click "Continue at bsky.social" --expect profile --tag signin   # the round trip
+node scripts/preview/shoot.mjs --logged-out --accounts --social person:Mira --click "Sign in" --click "Alex Rivera" \
+  --expect profile --tag welcome-back                                                      # back in from Welcome back
+```
+
+## `--accounts` (more accounts on this device)
+
+The accounts this browser has signed in with (P9.1, `tracker-accounts`,
+`src/utils/accounts.js`), seeded after the signed-out wipe so a stranger's
+browser keeps none from an earlier target: Alex (the fixture account, used
+now), Mira Okafor (yesterday, still signed in here: her own token,
+`preview-account-mira`, which the fake `/oauth/session` answers as her) and
+Jonas Berg (nine days ago, signed out). Signed in, Settings' and You's
+Accounts row reads "2 signed in" and opens the sheet; signed out, the sign-in
+page opens on Welcome back with all three. The file name says `-accounts`.
+
+A press on Mira switches: the app moves the pointer to her token and reloads,
+and that document is hers (the init script leaves a pointer it didn't set).
+The fake PDS keeps one repo, so her session reads the fixture's records: her
+handle and DID are right, the name and trackers are Alex's. A switch with
+changes still queued (`--fail-writes 5xx` and a write first) asks first.
+
+```bash
+node scripts/preview/shoot.mjs /settings --accounts --social --click "Accounts 2 signed in" --size both --theme both
+node scripts/preview/shoot.mjs /settings --accounts --social --click "Accounts 2 signed in" --click "Add an account" \
+  --type samlee.bsky.social --press Enter --tag found                                     # Is this you?
+node scripts/preview/shoot.mjs /trackers --accounts --social --fail-writes 5xx --click "Stretch done today" \
+  --goto /settings --click "Accounts 2 signed in" --click Mira --tag pending               # one change left behind
+node scripts/preview/shoot.mjs /settings --accounts --social --click "Accounts 2 signed in" --click Mira \
+  --expect-path / --tag switched                                                           # the switch
+node scripts/preview/shoot.mjs /sign-in --logged-out --accounts --size both --theme both   # Welcome back
 ```
 
 ## `--booting` (the boot screen)

@@ -428,6 +428,8 @@ check('sign-out asks when it would lose this device\'s check-in settings', () =>
   eq(Y.signOutMessage(0, true), Y.SIGN_OUT_DEVICE_LINE)
   eq(Y.signOutMessage(1, true), `${Y.signOutWarning(1)} ${Y.SIGN_OUT_DEVICE_LINE}`)
   eq(Y.signOutMessage(2, false), Y.signOutWarning(2))
+  eq(Y.signOutMessage(0, false, { did: 'did:plc:b', handle: 'mira.test' }), 'You’ll carry on as @mira.test.', 'another account signed in here: you carry on as it (P9.1)')
+  eq(Y.signOutMessage(1, true, { did: 'did:plc:b', handle: 'mira.test' }), `${Y.signOutWarning(1)} ${Y.SIGN_OUT_DEVICE_LINE} You’ll carry on as @mira.test.`, 'after the rest')
 })
 
 // ---------------------------------------------------------------- names
