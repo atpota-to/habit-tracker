@@ -381,6 +381,44 @@ await check('useSupportInfo: a failed status read keeps a known supporter', asyn
   ok((svc.match(/return unknown/g) || []).length >= 4 && /ok: true/.test(svc), 'fetchSupportInfo says ok only for an answered read')
 })
 
+await check('the Support sheet: a Stripe plan that counts keeps Manage your support (supportSheetChoice)', async () => {
+  const H = await load('src/hooks/useSupportInfo.js', {
+    'services/supporterService.js': `export const PATREON_URL = ''; export const stripeEnabled = true; export function startCheckout() {} export function openBillingPortal() {} export async function fetchSupportInfo() { return { ok: false } }`,
+    'hooks/useAuth.js': 'export function useAuth() { return {} }',
+    'state/toastStore.js': 'export function pushToast() {}',
+  })
+  const pick = (supporter, { showStripe = true, patreonUrl = 'https://patreon.example/app' } = {}) =>
+    H.supportSheetChoice({ isSupporter: !!supporter?.active, supporter, showStripe, patreonUrl })
+  // The sheet's own order: Patreon, the Apple line, the portal, else nothing to press.
+  const sheet = (c) => (c.manageOnPatreon ? 'patreon' : c.appStoreOnly ? 'apple-note' : c.manageStripe ? 'stripe' : 'none')
+  // Patreon entered by hand after a Stripe plan: the newest row is Patreon's.
+  const both = { active: true, tier: 'monthly', source: 'patreon', sources: ['patreon', 'stripe'] }
+  eq(sheet(pick(both)), 'stripe', 'Patreon newest with a Stripe plan: Manage your support, so the plan can be cancelled from Settings')
+  ok(pick(both).actions, 'and the sheet has something to press')
+  eq(sheet(pick(both, { showStripe: false })), 'patreon', 'with Stripe off, Manage on Patreon (never no button at all)')
+  ok(pick(both, { showStripe: false }).actions, 'which is something to press')
+  eq(sheet(pick({ active: true, source: 'patreon', sources: ['patreon'] })), 'patreon', 'Patreon only: Manage on Patreon')
+  const noLink = pick({ active: true, source: 'patreon', sources: ['patreon'] }, { patreonUrl: '' })
+  ok(sheet(noLink) === 'none' && !noLink.actions, 'Patreon only, no Patreon link: nothing to press (never the portal, which has no customer to open)')
+  const stripeOff = pick({ active: true, source: 'stripe', sources: ['stripe'] }, { showStripe: false })
+  ok(sheet(stripeOff) === 'none' && !stripeOff.actions, 'Stripe only with Stripe off: nothing to press')
+  eq(sheet(pick({ active: true, source: 'stripe', sources: ['patreon', 'stripe'] })), 'stripe', 'Stripe newest: Manage your support')
+  eq(sheet(pick({ active: true, source: 'apple', sources: ['apple'] })), 'apple-note', 'App Store only: the Apple Account line')
+  ok(!pick({ active: true, source: 'apple', sources: ['apple'] }).actions, 'with nothing to press')
+  eq(sheet(pick({ active: true, source: 'apple', sources: ['apple', 'stripe'] })), 'stripe', 'App Store and Stripe: Manage your support')
+  eq(sheet(pick({ active: true, source: 'patreon', sources: ['apple', 'patreon'] })), 'patreon', 'App Store and Patreon, Patreon newest: Manage on Patreon')
+  eq(sheet(pick({ active: true, source: 'apple', sources: ['apple', 'patreon'] })), 'apple-note', 'App Store and Patreon, App Store newest: the Apple Account line')
+  // An older backend sends `source` and no `sources`.
+  eq(sheet(pick({ active: true, tier: 'monthly', source: 'stripe' })), 'stripe', 'no sources, Stripe: Manage your support')
+  eq(sheet(pick({ active: true, source: 'patreon' })), 'patreon', 'no sources, Patreon: Manage on Patreon')
+  const none = pick(null)
+  ok(!none.manageOnPatreon && !none.appStoreOnly && none.actions, 'not a supporter: checkout and Patreon to press')
+  ok(!pick(null, { showStripe: false, patreonUrl: '' }).actions, 'nothing set up: nothing to press')
+  const rows = code('src/screens/settings/SettingsRows.jsx')
+  ok(/supportSheetChoice\(support\)/.test(rows) && !/source === 'patreon'/.test(rows) && /\bmanageStripe && \(/.test(rows) && !/support\.showStripe && \(\s*<div className=\{s\.actions\}>\s*<Button ref=\{supportRef\} variant="secondary" size="sm" onClick=\{support\.manage\}/.test(rows),
+    'the sheet reads the choice, not its own copy of the rule (Manage your support on manageStripe)')
+})
+
 /**
  * Require a backend (CommonJS) file fresh, with `stubs` mapping a require
  * specifier exactly ('./supabase', 'stripe') to the module it returns.

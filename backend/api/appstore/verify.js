@@ -6,12 +6,14 @@
  * POST, Bearer session token, JSON { signedTransaction, signedRenewalInfo? }
  * (StoreKit's VerificationResult.jwsRepresentation). The DID is the
  * session's, never the body's. Answers:
- *   200 { success:true, supporter }             applied (or older than what is stored);
+ *   200 { success:true, supporter }             applied (or older than what is stored: then
+ *                                               only an unclaimed purchase's did is filled);
  *                                               supporter is the union, as /api/stripe/status
  *   400 { success:false, code:'invalid' }       didn't verify, or isn't a JWS
  *   401 { success:false, authenticated:false }  no or invalid session (503 when the
  *                                               session store failed: retry)
- *   409 { success:false, code:'other_account' } the subscription belongs to another DID
+ *   409 { success:false, code:'other_account' } the subscription belongs to another DID (also
+ *                                               one that claimed it after this read it)
  *   422 { success:false, code:'not_ours'|'family_shared'|'not_purchased'|'no_transaction' }
  *   503 { success:false, code:'not_configured'|'retry' }
  *   500 { success:false }                       a database error
@@ -60,10 +62,25 @@ async function handleVerify(req, res, deps) {
     const claim = claimFor({ sessionDid: did, tokenDid, existingDid: existing && existing.did });
     if (claim.conflict) return res.status(409).json({ success: false, code: claim.conflict });
 
-    await deps.entitlements.apply({ ...e, did: claim.did });
+    // A purchase nobody held when it was read is applied without a did, then
+    // claimed on its own (the claim fills only an empty did, atomically): an
+    // event older than the stored one (the device's JWS can be signed before
+    // the notification that stored the row), which apply skips whole, still
+    // claims it, and a claim another account won in between is a conflict,
+    // never a move. An event whose token names this DID fills it through
+    // apply, or through the claim when apply skipped it.
+    const held = !!(existing && existing.did);
+    let landed = await deps.entitlements.apply({ ...e, did: claim.claimed ? null : claim.did });
+    if (claim.claimed || (!landed && !held)) {
+      landed = await deps.entitlements.claim('apple', e.externalId, did);
+      if (!landed && claim.claimed) {
+        const stored = await deps.entitlements.byExternalId('apple', e.externalId);
+        if (stored && stored.did && stored.did !== did) return res.status(409).json({ success: false, code: 'other_account' });
+      }
+    }
     // Bought outside the app (an offer code in the App Store) or before tokens:
     // stamp this DID's token on it so later notifications name the DID too.
-    if (!e.token && claim.claimed && deps.setAppAccountToken) {
+    if (!e.token && claim.claimed && landed && deps.setAppAccountToken) {
       try {
         await deps.setAppAccountToken(environment, e.externalId, await deps.appleDb.tokenFor(did));
       } catch (err) {

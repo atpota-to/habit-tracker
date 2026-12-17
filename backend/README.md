@@ -79,7 +79,7 @@ See `env.example`. Summary:
 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_MONTHLY`, `STRIPE_PRICE_YEARLY` | Optional: Stripe supporters (unset, the Stripe endpoints answer 503 and the web sheet offers Patreon only). With Stripe on, the webhook secret is required: without it the webhook applies nothing. |
 | `APPSTORE_BUNDLE_ID`, `APPSTORE_APP_APPLE_ID` | Optional: App Store supporters (both needed; unset, `/api/appstore/*` answers `503 not_configured`). The bundle id is `to.atpota.tracker`; the Apple ID is the app's, from App Store Connect. |
 | `APPSTORE_ONLINE_CHECKS` | Optional: `false` turns off OCSP checks on Apple's signing certificates (default on). |
-| `APPSTORE_SANDBOX_BADGES` | Optional: `true` lets Sandbox purchases (TestFlight, sandbox testers) light the public badge. Keep it off in production. |
+| `APPSTORE_SANDBOX_BADGES` | Optional: `true` lets Sandbox purchases (TestFlight, sandbox testers) light the public badge. Keep it off in production, and set it only on a backend with its own Supabase project, never one sharing production's database: the public view reads each row's `counts` alone, so its Sandbox rows would light production's badge (and production's session tokens work there too). |
 | `APPSTORE_ISSUER_ID`, `APPSTORE_KEY_ID`, `APPSTORE_PRIVATE_KEY` | Optional: the In-App Purchase key (the `.p8` on one line, `\n` for newlines; a secret). Lets the backend stamp an account on a purchase made outside the app, and read Apple's notification history. |
 
 ### Native app sign-in
@@ -133,11 +133,12 @@ Both kinds:
 
 Stripe, the App Store and Patreon all end in one private table,
 `trackerapp_supporter_entitlements` (`../sql/027_supporters_apple.sql`):
-one row per subscription, written only through
-`trackerapp_apply_entitlement`, which never lets an older event overwrite a
-newer one. The public badge reads the `trackerapp_supporters` view: the DIDs
+one row per subscription, written through `trackerapp_apply_entitlement`,
+which never lets an older event overwrite a newer one, and
+`trackerapp_claim_entitlement`, which only fills the DID of a purchase nobody
+holds (a verify's claim). The public badge reads the `trackerapp_supporters` view: the DIDs
 that support now (`did`, and `status` always `active`), nobody who stopped,
-was refunded or only bought in Sandbox. `lib/supporters.js` (the union rule and the merge, the
+was refunded or only bought in Sandbox. `lib/supporters.js` (the union rule, the merge and the claim, the
 SQL's JS twins), `lib/stripe.js`, `lib/appstore.js` (Apple's events, who owns
 a purchase, verification: Production first, then Sandbox), `lib/apple-roots.js`
 (Apple Root CA - G3, embedded) and `lib/appstore-db.js` (the account tokens
@@ -155,7 +156,9 @@ Apply these SQL files (in `../sql/`) to your Supabase project before logging in:
 
 The optional features need their own: `024_push_reminders.sql` (reminders),
 `016_supporters.sql` then `027_supporters_apple.sql` (supporters; deploy this
-backend first, then apply 027 the same day), `021_moderation.sql` (reports).
+backend first, then apply 027 right after it is live, and never run a backend
+from before 027 again once it is in: `../docs/SUPPORTERS.md`),
+`021_moderation.sql` (reports).
 `../docs/SETUP.md` has the full list and what is applied where.
 
 ## Deploy

@@ -10,7 +10,8 @@ financial support. Three paths, one badge:
 - **The App Store**: the same two subscriptions bought in the iOS app with
   StoreKit (the app is planned: `docs/ios/port/24-supporters-storekit.md`;
   the backend side below is built).
-- **Patreon**: a plain outbound link (no tracking).
+- **Patreon**: a plain outbound link (no tracking); a Patreon supporter's
+  badge is entered by hand (Patreon, below).
 
 All are optional. If neither Stripe nor Patreon is configured (no
 `VITE_BACKEND_URL`, or the backend's status says Stripe isn't set up, and
@@ -31,7 +32,7 @@ Nothing else in the app reads supporter status.
                                              │ trackerapp_apply_entitlement('stripe', …)
  iOS ── POST api/appstore/account-token ──►  │   trackerapp_appstore_accounts (did → random UUID)
  iOS ── purchase(.appAccountToken(uuid)) ──► App Store
- iOS ── POST api/appstore/verify (JWS) ──────┤ trackerapp_apply_entitlement('apple', …)
+ iOS ── POST api/appstore/verify (JWS) ──────┤ trackerapp_apply_entitlement('apple', …) + trackerapp_claim_entitlement
  App Store ── api/appstore/notifications ────┤   (+ trackerapp_appstore_notifications, the log)
                                              ▼
                       trackerapp_supporter_entitlements   (private: one row per subscription)
@@ -50,14 +51,17 @@ Nothing else in the app reads supporter status.
   `APPSTORE_SANDBOX_BADGES`), the expiry and grace dates, `will_renew`, the
   Stripe customer id (`customer_ref`) and `signed_at`. Private: RLS on, no
   policy, revoked from `anon` and `authenticated`.
-- **Ordered writes.** Every write goes through
+- **Ordered writes.** Every event goes through
   `trackerapp_apply_entitlement` (EXECUTE for `service_role` only), and an
   event older than the stored one (`signed_at`: Stripe's `event.created`,
   Apple's `signedDate`) is not applied, so a retried or out-of-order event
   can't undo a refund or revive a lapsed subscription. A `signed_at` counts
   as at most five minutes past the database's clock (and a Stripe event's
   as at most now, `lib/stripe.js#stripeSignedAt`), so an event dated in the
-  future can't hold a row against every real one after it.
+  future can't hold a row against every real one after it. The one other
+  write is a verify's claim of a purchase nobody holds:
+  `trackerapp_claim_entitlement` (EXECUTE for `service_role` only) fills
+  the empty DID and changes nothing else.
 - **The union.** A DID is a supporter while any of its rows counts and is
   `active` (and not more than a day past `expires_at`) or in `grace` (until
   `grace_expires_at`). `trackerapp_supporters` is now a **view** of exactly
@@ -72,10 +76,15 @@ Nothing else in the app reads supporter status.
   { active, tier, source, sources } | null }` (`source` the provider of the
   newest support that counts, `sources` every provider that counts now:
   `apple`, `patreon`, `stripe`). 200 with `supporter: null` means not a
-  supporter; 503 means unknown (the clients keep what they knew).
+  supporter; 503 means unknown: a web page already open keeps what it knew,
+  but one loaded while the status answers 503 can't tell a supporter, and
+  its sheet still offers checkout.
 - `sql/016`'s table is kept, private, as `trackerapp_supporters_016` (its
-  rows, with their handles and Stripe ids, were copied into entitlements);
-  it is dropped by a later migration once no rollback is wanted.
+  rows, with their handles and Stripe ids, were copied into entitlements),
+  a record of 016's rows until a later migration drops it. It is not a
+  rollback path: the backend from before 027 still runs, but its webhook
+  writes into what is now a view, fails, and answers Stripe 200, so those
+  events are lost (Deploy order, below).
 
 ### Stripe
 
@@ -96,9 +105,10 @@ Nothing else in the app reads supporter status.
   `active`/`trialing`/`past_due` on one of the supporter prices, else
   `inactive` (a subscription to any other price the Stripe account sells
   never lights the badge). A lapsed Stripe row keeps its customer id, so
-  **Manage your support** (the billing portal) still opens for someone whose
-  subscription ended; the portal opens the customer of the newest Stripe row
-  that counts now, and only with none, the newest one.
+  the billing-portal endpoint still finds the customer (it opens the
+  customer of the newest Stripe row that counts now, and only with none,
+  the newest one); the web sheet offers **Manage your support** only while
+  one of the account's Stripe plans counts (and Stripe is offered).
 
 ### App Store (iOS)
 
@@ -111,13 +121,20 @@ Nothing else in the app reads supporter status.
 - **`POST /api/appstore/verify`** (Bearer, `{ signedTransaction,
   signedRenewalInfo? }`): the app posts what it bought or found so the badge
   shows at once. It verifies the JWS against Apple's root (Production, else
-  Sandbox), refuses another app's or a family-shared one (422), and binds
-  the subscription to the session's DID only: a token issued to another DID,
-  or a row another DID holds, is `409 other_account`. A purchase with no
-  token (bought outside the app, an offer code) is claimed by the first
-  account that verifies it, and with the In-App Purchase key set the backend
-  stamps that DID's token on it with **Set App Account Token**. Answers the
-  same `supporter` as the status.
+  Sandbox); another app's transaction fails verification (`400 invalid`),
+  and it refuses another of this app's products (`422 not_ours`) or a
+  family-shared one (`422 family_shared`). It binds the subscription to the
+  session's DID only: a token issued to another DID, or a row another DID
+  holds, is `409 other_account`. A purchase with no token (bought outside
+  the app, an offer code) is claimed by the first account that verifies it:
+  its event is applied without a DID, then claimed on its own
+  (`trackerapp_claim_entitlement`, which fills an empty DID and nothing
+  else, in one statement), so another account verifying it at the same
+  moment gets `409 other_account`, never the purchase, and a JWS signed
+  before the notification that stored the purchase (an older event, which
+  changes no state) still claims it. With the In-App Purchase key set the
+  backend then stamps that DID's token on it with **Set App Account
+  Token**. Answers the same `supporter` as the status.
 - **`POST /api/appstore/notifications`**: App Store Server Notifications V2,
   Production and Sandbox. Verified, logged by `notificationUUID` in
   `trackerapp_appstore_notifications` (type, subtype, environment, the
@@ -133,8 +150,12 @@ Nothing else in the app reads supporter status.
   Spec 24 §4.4 has the whole table.
 - **Environments.** Production purchases light the badge; Sandbox ones
   (TestFlight, sandbox testers, App Review) only with
-  `APPSTORE_SANDBOX_BADGES=true`. Xcode's StoreKit Testing is never
-  verified.
+  `APPSTORE_SANDBOX_BADGES=true`, which only a backend with its own Supabase
+  project may set, never one sharing production's database: whichever
+  backend writes a row decides its `counts`, and the public view reads
+  `counts` alone, so that backend's Sandbox rows would light production's
+  badge (and production's session tokens work there too, since the sessions
+  live in the same tables). Xcode's StoreKit Testing is never verified.
 - **Manage.** An App Store subscription is changed in the Apple Account's
   settings, not Stripe's portal: the web sheet tells someone who supports
   only through the App Store so, with no Manage button.
@@ -145,7 +166,11 @@ Nothing else in the app reads supporter status.
 ### Patreon
 
 A link only (`VITE_PATREON_URL`); the sheet offers **Manage on Patreon** to
-a supporter whose source is Patreon. Rows carried over from `sql/016` with
+a supporter whose newest support is Patreon, unless a Stripe plan counts too
+and Stripe is offered (then **Manage your support**, so that plan can be
+cancelled from Settings, as the Terms say). With no link set, a supporter
+only through Patreon has nothing to press: the sheet offers Stripe's portal
+only while a Stripe plan counts. Rows carried over from `sql/016` with
 `source = 'patreon'` became `provider = 'patreon'`, `external_id =
 'legacy:<did>'`. A new one is entered by hand through the function, e.g.
 `select * from trackerapp.trackerapp_apply_entitlement('patreon',
@@ -165,19 +190,33 @@ header ("BEFORE APPLYING"): it lists anything else built on
 table. Once 027 is applied, 016 can't be run again (it stops at its index on
 what is now a view).
 
-**Deploy order** (all the same day):
+**Deploy order** (minutes apart, not hours):
 
 1. Deploy the backend (with the App Store env below, if wanted). Until 027
    is applied its Stripe and App Store writes fail with 500 (Stripe retries
    for up to three days, Apple as above) and `/api/stripe/status` answers
-   503 (the clients keep what they knew).
-2. Apply `sql/027`. Not the other way round: the old webhook only logs a
-   failed write into the view and answers 200, so Stripe would never retry
-   those events.
-3. The web (the same push is fine). Its checkout posts a session token,
-   which only this backend reads: against an older backend it would start a
-   subscription with no DID the webhook could attribute, while the old web
-   against this backend is refused (401) before any payment.
+   503 for everyone: a web page already open keeps what it knew, but one
+   loaded in the gap can't tell a supporter, so its sheet offers checkout
+   even to someone already paying. Keep the gap short.
+2. Apply `sql/027` as soon as the backend is live. Not the other way round:
+   the old webhook only logs a failed write into the view and answers 200,
+   so Stripe would never retry those events. For the same reason, once 027
+   is applied with Stripe on, **never run the backend from before it
+   again**: no rollback or revert past this release (fix forward). If it
+   ran anyway, resend that window's `customer.subscription.*` events once
+   the new backend is back (Stripe Dashboard: the webhook's events, Resend;
+   or `stripe events resend <id>`).
+3. The web. Its checkout posts only a session token, which only this
+   backend reads: against an older backend it would start a subscription
+   with no DID the webhook could attribute, ever (and, with no row naming
+   the payer, Manage your support finds nothing), while the old web against
+   this backend is refused (401) before any payment. Both Vercel projects
+   build from `main` (`docs/SETUP.md` §3), so a merge starts both builds at
+   once and either can go live first. So where an older backend is live
+   with Stripe on, deploy this backend ahead of the merge (promote its
+   preview of the release, or `vercel deploy --prod` in `backend/`), apply
+   027, then merge. Where none is live yet, merge, then apply 027 once the
+   backend is up.
 
 ### 2. Stripe dashboard
 1. Create two **recurring** prices (monthly, yearly) under a "Supporter" product.
@@ -188,8 +227,8 @@ what is now a view).
    - `customer.subscription.deleted`
 3. Enable the **Customer Billing Portal** (Settings → Billing → Customer portal)
    so supporters can manage/cancel: the sheet's **Manage your support** button
-   uses it (a Patreon supporter gets **Manage on Patreon** instead, and an App
-   Store one the line about the Apple Account's settings).
+   uses it (a Patreon supporter with no Stripe plan gets **Manage on Patreon**
+   instead, and an App Store one the line about the Apple Account's settings).
 
 ### 3. App Store Connect (for the iOS app)
 Spec 24 §9.1 has every step. For the backend:
@@ -213,7 +252,7 @@ STRIPE_PRICE_YEARLY=price_...
 APPSTORE_BUNDLE_ID=to.atpota.tracker
 APPSTORE_APP_APPLE_ID=<the app's Apple ID>
 # APPSTORE_ONLINE_CHECKS=false      (OCSP checks on Apple's certificates; default on)
-APPSTORE_SANDBOX_BADGES=false       (true only on a staging backend)
+APPSTORE_SANDBOX_BADGES=false       (true only on a backend with its own Supabase project)
 APPSTORE_ISSUER_ID=                 (optional, the In-App Purchase key)
 APPSTORE_KEY_ID=
 APPSTORE_PRIVATE_KEY=               (one line, \n for newlines; a secret)
@@ -253,7 +292,8 @@ in the browser (Checkout is a hosted redirect).
   `backend/lib/apple-roots.js` with its SHA-256, which `check-appstore.mjs`
   checks.
 - `cd backend && npm run check` runs `scripts/check-appstore.mjs` (the
-  union, the merge, Apple's events, who owns a purchase, the three endpoints
+  union, the merge and the claim, with `sql/027`'s rules read against them
+  as text, Apple's events, who owns a purchase, the three endpoints
   over fakes, Stripe's write path, webhook and checkout over a fake Stripe,
   and the real library refusing forged payloads); the root
   `scripts/check-referrals.mjs` covers the status and the portal.

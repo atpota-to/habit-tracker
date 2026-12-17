@@ -9,7 +9,9 @@
  *                             (required: the Production verifier checks it)
  *   APPSTORE_ONLINE_CHECKS    'false' turns off OCSP revocation checks (default on)
  *   APPSTORE_SANDBOX_BADGES   'true' lets Sandbox purchases light the public badge
- *                             (TestFlight, App Review). Default off in production.
+ *                             (TestFlight, App Review). Default off. Only on a backend
+ *                             with its own Supabase project: the writer decides a
+ *                             row's `counts`, and the public view reads it alone.
  *   APPSTORE_ISSUER_ID, APPSTORE_KEY_ID, APPSTORE_PRIVATE_KEY
  *                             optional In-App Purchase key (App Store Server API):
  *                             Set App Account Token, test notifications, recovery.

@@ -1457,16 +1457,22 @@ backend issues per DID, it carries; off, 503 `not_configured`, until
 link (`VITE_PATREON_URL`). `sql/027` keeps every subscription as one private
 row of `trackerapp_supporter_entitlements` (provider, its id, state, expiry;
 written only through `trackerapp_apply_entitlement`, which never lets an older
-event overwrite a newer one, nor a future-dated one hold a row) and makes
+event overwrite a newer one, nor a future-dated one hold a row, and
+`trackerapp_claim_entitlement`, which only fills an unclaimed App Store
+purchase's DID, so a stale verify still claims it and a second account gets
+409) and makes
 `trackerapp_supporters` a public view of `did` and `status` alone, listing only
 the DIDs that support now, the union of every provider (`lib/supporters.js`:
-`isActiveNow` and `mergeEntitlement` are the SQL's JS twins, a parity contract;
+`isActiveNow`, `mergeEntitlement` and `claimEntitlement` are the SQL's JS
+twins, a parity contract;
 016's table, with its Stripe ids, kept private as `trackerapp_supporters_016`).
 The authenticated `status` endpoint answers `{ active, tier, source, sources }`
 and `appStoreConfigured`. UI: the Support the app row on You and Settings opens
-a sheet (Monthly, Yearly, Patreon, Manage once you are one; one who supports
-only through the App Store is told to change it in their Apple Account's
-settings; hidden when none is set up and you aren't one); Stripe returns to
+a sheet (Monthly, Yearly, Patreon; once you are one, Manage your support while
+a Stripe plan counts and Stripe is offered, or Manage on Patreon for a Patreon supporter:
+`useSupportInfo.js#supportSheetChoice`; one who supports only through the App
+Store is told to change it in their Apple Account's settings; hidden when none
+is set up and you aren't one); Stripe returns to
 `/settings?support=…` (`hooks/useSupportReturn.js`); the badge is under Public
 profiles.
 
@@ -1589,8 +1595,11 @@ theme is System, Light or Dark (`app/theme.js`, `preferences.theme`).
 
 **Deferred.** The deploy steps nothing in the code can do (`plan.md`; the SQL
 through `sql/026` is applied, `docs/SETUP.md`): `sql/027` (deploy the backend
-first, then apply 027 the same day, never the other way round: the old
-webhook would drop Stripe's events unretried; `docs/SUPPORTERS.md`), the `APPSTORE_*` settings for App Store supporters, the VAPID keys,
+first, then apply 027 right after it is live, never the other way round: the
+old webhook would drop Stripe's events unretried, so once 027 is in never run
+the pre-027 backend again; where an older backend is live with Stripe on,
+deploy the backend ahead of the merge, since both projects build from `main`;
+`docs/SUPPORTERS.md`), the `APPSTORE_*` settings for App Store supporters, the VAPID keys,
 `CRON_SECRET` and a scheduler for reminders, `ENABLE_SPACES` for spaces, and
 the consumer (now covering
 `…follow`/`…like`/`…progress`/`…referral`/`…block`/`…time`/`…game` and the

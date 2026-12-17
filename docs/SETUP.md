@@ -25,9 +25,13 @@ deferred to the social phase) — plus **Supabase**.
 - ✅ **`sql/025_oauth_scopes.sql` is applied**, so people can connect other apps'
   lexicons for writing (§9).
 - ▢ **`sql/027_supporters_apple.sql`** (supporters through Stripe and the App
-  Store): deploy the backend that needs it first, then apply 027 the same day,
-  never the other way round (§1, `docs/SUPPORTERS.md`). The `APPSTORE_*` env is
-  optional (§3).
+  Store): deploy the backend that needs it first, then apply 027 right after
+  it is live, never the other way round, and never run the backend from
+  before 027 again once it is in (§1, `docs/SUPPORTERS.md`). Where an older
+  backend is live with Stripe on, deploy the new one ahead of the merge (both
+  projects build from `main`, §3, so a merge can put the new web live first,
+  and its checkout would take payments the old backend can't attribute). The
+  `APPSTORE_*` env is optional (§3).
 - ▢ **Private spaces** (optional): `ENABLE_SPACES` on the backend, and the
   personal declaration with `entryPart` and `folderPart` published before
   private fields or private routes are used, or an area holds a private
@@ -67,7 +71,7 @@ matching the `aturi.aturi_*` convention); RLS verified on every table.
 | `sql/025_oauth_scopes.sql` | `trackerapp_oauth_collections`, `trackerapp_oauth_wanted` (granular OAuth scopes, §9) | on, **no policies**, revoked from anon/authenticated → service-role only |
 | `sql/025_units.sql` | adds `dimension`/`unit_override` to `…_tracker_records` and `dimension` to `…_challenge_records`; rebuilds `…_challenge_leaderboard` so a participant whose tracker measures something else, or free text against a measured challenge, isn't scored (units, D-24 and D-25) | (alters existing) |
 | `sql/026_routes.sql` | adds `route` to `…_entry_records`: a workout entry's public route, its encoded polyline only, the ends already cut off (routes, D-28). A private route is never in an entry, so never here; also re-creates `trackerapp_feed_entries` so it carries `route` | (alters existing) |
-| `sql/027_supporters_apple.sql` (▢ not applied) | `trackerapp_supporter_entitlements` (one row per subscription: Stripe, the App Store, Patreon; 016's rows copied in), `trackerapp_appstore_accounts` (each DID's app account token), `trackerapp_appstore_notifications` (Apple's notification log), the `trackerapp_apply_entitlement` function (the only write path); 016's table becomes the private `trackerapp_supporters_016` and `trackerapp_supporters` a **view** of `did` and `status` of current supporters only (the badge; nobody who stopped, was refunded or only bought in Sandbox) | the three tables on, **no policies**, revoked from anon/authenticated → service-role only; the view SELECT for anon/authenticated; the function EXECUTE for service_role only |
+| `sql/027_supporters_apple.sql` (▢ not applied) | `trackerapp_supporter_entitlements` (one row per subscription: Stripe, the App Store, Patreon; 016's rows copied in), `trackerapp_appstore_accounts` (each DID's app account token), `trackerapp_appstore_notifications` (Apple's notification log), the `trackerapp_apply_entitlement` function (the ordered write path) and `trackerapp_claim_entitlement` (the only other write: fills an unclaimed purchase's DID, nothing else); 016's table becomes the private `trackerapp_supporters_016` and `trackerapp_supporters` a **view** of `did` and `status` of current supporters only (the badge; nobody who stopped, was refunded or only bought in Sandbox) | the three tables on, **no policies**, revoked from anon/authenticated → service-role only; the view SELECT for anon/authenticated; both functions EXECUTE for service_role only |
 
 > **`011`–`014` are ✅ applied** to the shared `atpota.to` project (idempotent, so
 > safe to re-run; run in order if applying to a fresh project — `010` first). `014`
@@ -94,9 +98,17 @@ matching the `aturi.aturi_*` convention); RLS verified on every table.
 > **`027_supporters_apple.sql` is ▢ not applied yet.** Deploy the backend
 > first (its Stripe and App Store writes go through 027's function, so they
 > fail with 500 and are retried until it lands, and `/api/stripe/status`
-> answers 503), then apply 027 the same day; never the other way round,
-> since the old webhook answers Stripe 200 on a failed write, so those
-> events would never be retried. First run the query in its header
+> answers 503 for everyone), then apply 027 right after it is live, minutes
+> not hours: a web page loaded in the gap can't tell a supporter, so it
+> offers checkout even to someone already paying (a page already open keeps
+> what it knew). Never the other way round, since the old webhook answers
+> Stripe 200 on a failed write, so those events would never be retried; and
+> for the same reason, once 027 is in with Stripe on, never run the backend
+> from before it again (no rollback or revert past this release: fix
+> forward; if it ran, resend that window's `customer.subscription.*` events
+> from the Stripe Dashboard once the new backend is back). 016's table is
+> kept as `trackerapp_supporters_016`, a record of its rows, not a rollback
+> path. First run the query in its header
 > ("BEFORE APPLYING"): it lists any view or function built on
 > `trackerapp_supporters`, which the rename would carry along to the
 > private table (none in the repo). 027 takes back the column grants
@@ -176,7 +188,7 @@ import the same repo twice.
 | `NATIVE_REDIRECT_URIS` | optional fallback for the iOS app's sign-in: `to.atpota.tracker://oauth/callback` (exact). Any app can claim a scheme, so a scheme sign-in forces the account's consent page and is refused where the server can't show one; don't set it in production where the https kind works |
 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_MONTHLY`, `STRIPE_PRICE_YEARLY` | optional, Stripe supporters (`docs/SUPPORTERS.md`; needs `sql/016` and `sql/027`). The webhook secret is required with Stripe on: without it the webhook applies nothing |
 | `APPSTORE_BUNDLE_ID`, `APPSTORE_APP_APPLE_ID` | optional, App Store supporters from the iOS app: `to.atpota.tracker` and the app's Apple ID (App Store Connect → App Information); both, or the `/api/appstore/*` endpoints answer `503 not_configured` |
-| `APPSTORE_SANDBOX_BADGES` | `false` in production (`true` lets TestFlight and sandbox purchases light the badge, for a staging backend) |
+| `APPSTORE_SANDBOX_BADGES` | `false` in production (`true` lets TestFlight and sandbox purchases light the badge, only on a backend with its own Supabase project, never one sharing production's `SUPABASE_URL`: the public view reads each row's `counts` alone, so its Sandbox rows would light production's badge, and production's session tokens work there too) |
 | `APPSTORE_ONLINE_CHECKS` | optional, `false` turns off OCSP checks on Apple's certificates (default on) |
 | `APPSTORE_ISSUER_ID`, `APPSTORE_KEY_ID`, `APPSTORE_PRIVATE_KEY` | optional, the In-App Purchase key (secret; the `.p8` on one line, `\n` for newlines) |
 

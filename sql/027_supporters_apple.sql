@@ -23,24 +23,38 @@
 --      backend issued to each DID (Apple returns it in every transaction).
 --   4. trackerapp_appstore_notifications (PRIVATE) — App Store Server
 --      Notifications already handled, by notificationUUID (idempotency).
---   5. trackerapp_apply_entitlement(...) — the one write path: an upsert
---      that applies an event only when it is at least as new as the stored
---      one (signed_at, never more than 5 minutes ahead of the database's
---      clock), so retried, out-of-order and future-dated events can't move
---      a row backwards or hold it. Service role only.
+--   5. trackerapp_apply_entitlement(...) — the ordered write path (the
+--      claim, 6, is the only other write): an upsert that applies an event
+--      only when it is at least as new as the stored one (signed_at, never
+--      more than 5 minutes ahead of the database's clock), so retried,
+--      out-of-order and future-dated events can't move a row backwards or
+--      hold it. Service role only.
+--   6. trackerapp_claim_entitlement(...) — fills the did of an App Store
+--      purchase stored unclaimed, and nothing else: a verify applies such a
+--      purchase's event without a did, then claims it here, so the first
+--      account to verify it keeps it, and an event older than the stored
+--      one (which apply skips whole) still claims it. Service role only.
 --
 -- PARITY: a DID is in the view exactly when one of its rows passes
--- backend/lib/supporters.js#isActiveNow (absent = not a supporter now), and
--- the function's ON CONFLICT rule is backend/lib/supporters.js#
--- mergeEntitlement (backend/scripts/check-appstore.mjs holds the vectors).
--- Change them together.
+-- backend/lib/supporters.js#isActiveNow (absent = not a supporter now), the
+-- apply function's ON CONFLICT rule is backend/lib/supporters.js#
+-- mergeEntitlement, and the claim is claimEntitlement. Change them
+-- together: backend/scripts/check-appstore.mjs runs the vectors through
+-- the JS twins and compares this file's view, apply and claim, as whole
+-- statements, and its grants with the text they stand for; it runs no SQL.
 --
 -- DEPLOY ORDER: the backend that writes entitlements FIRST, then this
--- migration the same day. Until it lands, the new backend's writes fail with
--- 500 (Stripe and Apple retry them) and its status reads answer 503
--- (unknown). Not the other way round: the old Stripe webhook only logs a
--- failed upsert into the view and still answers 200, so Stripe never
--- retries those events.
+-- migration right after it is live (minutes, not hours). Until it lands,
+-- the new backend's writes fail with 500 (Stripe and Apple retry them) and
+-- its status reads answer 503 for everyone: a web page already open keeps
+-- what it knew, but one loaded in the gap can't tell a supporter and still
+-- offers checkout. Not the other way round: the old Stripe webhook only
+-- logs a failed upsert into the view and still answers 200, so Stripe
+-- never retries those events. For the same reason, once this has run with
+-- Stripe on, never run the pre-027 backend again (no rollback or revert
+-- past it: fix forward). If it ran anyway, resend that window's
+-- customer.subscription.* events once the new backend is back (the Stripe
+-- Dashboard: the webhook's events, Resend; or `stripe events resend <id>`).
 --
 -- BEFORE APPLYING to a project that has more than this repo's files: nothing
 -- else may read or write trackerapp_supporters as a table. A view built on it
@@ -68,7 +82,9 @@ CREATE SCHEMA IF NOT EXISTS trackerapp;
 -- product_id        the App Store product id (NULL for Stripe)
 -- environment       'Production' | 'Sandbox' (App Store), NULL for Stripe
 -- counts            whether the row may light the public badge (false for Sandbox
---                   unless the backend runs with APPSTORE_SANDBOX_BADGES=true)
+--                   unless the backend runs with APPSTORE_SANDBOX_BADGES=true,
+--                   which only a backend with its own Supabase project may: the
+--                   view reads counts alone, whichever backend wrote the row)
 -- expires_at        end of the paid period (App Store); NULL for Stripe
 -- grace_expires_at  end of the billing grace period while state = 'grace'
 -- will_renew        auto-renew on (App Store renewal info)
@@ -123,7 +139,10 @@ BEGIN
     FROM trackerapp.trackerapp_supporters_016 s
     ON CONFLICT (provider, external_id) DO NOTHING;
 
-    -- The old table stays one release for rollback, readable by nobody. A
+    -- The old table is kept, readable by nobody, as a record of 016's rows
+    -- until a later migration drops it. It is not a rollback path: the
+    -- pre-027 backend's webhook writes into what is now a view, fails, and
+    -- still answers Stripe 200 (DEPLOY ORDER above). A
     -- table-level REVOKE also takes back any column-level grant.
     EXECUTE 'DROP POLICY IF EXISTS "Public read access" ON trackerapp.trackerapp_supporters_016';
     EXECUTE 'REVOKE ALL ON trackerapp.trackerapp_supporters_016 FROM anon, authenticated';
@@ -214,13 +233,35 @@ AS $$
   RETURNING e.*;
 $$;
 
+-- The claim: a verify (backend/api/appstore/verify.js) applies the event of
+-- a purchase nobody holds without a did, then claims it here. Only a NULL
+-- did is filled, in one statement, so of two accounts verifying the same
+-- purchase at once the second gets no row (verify answers it 409), never a
+-- move; and it claims even when the device's JWS was signed before the
+-- notification that stored the row, which apply's guard skips whole.
+-- Nothing else changes, and signed_at stays the stored event's. Returns the
+-- row, or no row when it was already claimed.
+-- JS twin: backend/lib/supporters.js#claimEntitlement.
+CREATE OR REPLACE FUNCTION trackerapp.trackerapp_claim_entitlement(
+  p_provider TEXT, p_external_id TEXT, p_did TEXT
+) RETURNS SETOF trackerapp.trackerapp_supporter_entitlements
+LANGUAGE sql
+SET search_path = trackerapp, pg_temp
+AS $$
+  UPDATE trackerapp.trackerapp_supporter_entitlements AS e
+  SET did = p_did, updated_at = NOW()
+  WHERE e.provider = p_provider AND e.external_id = p_external_id
+    AND e.did IS NULL AND p_did IS NOT NULL
+  RETURNING e.*;
+$$;
+
 -- ── 7. Lock the private objects down ───────────────────────────────────────
 -- RLS on with NO permissive policy and client privileges revoked (as 021, 024
 -- and 025_oauth_scopes): PostgREST never serves these rows to a client. The
 -- service-role key the backend uses (BYPASSRLS) is granted what it needs. A
 -- function in an exposed schema is callable through PostgREST by anyone with
--- EXECUTE (PUBLIC has it by default), so the write path is revoked from the
--- client roles too.
+-- EXECUTE (PUBLIC has it by default), so both write functions (apply and
+-- claim) are revoked from the client roles too.
 ALTER TABLE trackerapp.trackerapp_supporter_entitlements ENABLE ROW LEVEL SECURITY;
 ALTER TABLE trackerapp.trackerapp_appstore_accounts ENABLE ROW LEVEL SECURITY;
 ALTER TABLE trackerapp.trackerapp_appstore_notifications ENABLE ROW LEVEL SECURITY;
@@ -232,6 +273,8 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON trackerapp.trackerapp_appstore_accounts 
 GRANT SELECT, INSERT, UPDATE, DELETE ON trackerapp.trackerapp_appstore_notifications TO service_role;
 REVOKE ALL ON FUNCTION trackerapp.trackerapp_apply_entitlement(TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, BOOLEAN, TIMESTAMPTZ, TIMESTAMPTZ, BOOLEAN, TEXT, TIMESTAMPTZ) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION trackerapp.trackerapp_apply_entitlement(TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, BOOLEAN, TIMESTAMPTZ, TIMESTAMPTZ, BOOLEAN, TEXT, TIMESTAMPTZ) TO service_role;
+REVOKE ALL ON FUNCTION trackerapp.trackerapp_claim_entitlement(TEXT, TEXT, TEXT) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION trackerapp.trackerapp_claim_entitlement(TEXT, TEXT, TEXT) TO service_role;
 
--- PostgREST: pick up the view and the function.
+-- PostgREST: pick up the view and the functions.
 NOTIFY pgrst, 'reload schema';

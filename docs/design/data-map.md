@@ -1372,10 +1372,18 @@ stripeConfigured: bool | null }` (never throws; `ok: false` with both unknown
 when it couldn't ask; `hooks/useSupportInfo.js`). `supporter` is the union of
 every provider (`sql/027`, `docs/SUPPORTERS.md`): `source` the newest that
 counts (`stripe`, `apple` or `patreon`), `sources` all that count now.
-Show Stripe when `stripeEnabled && stripeConfigured !== false`. A supporter
-whose `sources` has `apple` and not `stripe` gets no Manage your support (what
-counts is changed with Apple, not in Stripe's portal) but "You support the app through the App Store.
-You can change it in your Apple Account settings." (`SettingsRows.jsx#appStoreOnly`). Stripe returns
+Show Stripe when `stripeEnabled && stripeConfigured !== false`. What the
+Support sheet offers a supporter is `hooks/useSupportInfo.js#supportSheetChoice`,
+checked in this order: one whose newest support is Patreon gets Manage on
+Patreon when `PATREON_URL` is set, unless a Stripe plan counts too and Stripe
+is offered (then Manage your support, so the plan can be cancelled from
+Settings); else one whose `sources` has `apple` and not `stripe` gets no Manage
+your support (what counts is changed with Apple, not in Stripe's portal) but
+"You support the app through the App Store. You can change it in your Apple
+Account settings."; else one whose `sources` has `stripe`, while Stripe is
+offered, gets Manage your support; anyone else only Done (the portal is
+offered only while a Stripe plan counts and Stripe is offered). With no `sources` (an older backend), `source`
+alone says what counts. Stripe returns
 to `/settings?support=success&session_id=…` or `?support=cancelled`:
 `hooks/useSupportReturn.js`, mounted by `screens/settings/Settings.jsx`,
 toasts it, strips the params and, after a success, reads your status again a

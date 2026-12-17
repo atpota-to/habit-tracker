@@ -90,6 +90,32 @@ function readStatus(oauthClient, { force = false } = {}) {
 export const readSupportStatus = readStatus
 export const getSupportSnapshot = snapshot
 
+/**
+ * What the Support sheet offers a reading of this hook (pure, asserted by
+ * scripts/check-referrals.mjs). The sheet checks them in this order:
+ *   manageOnPatreon  support came through Patreon last, a Patreon link is
+ *                    set, and no Stripe plan counts that Settings must still
+ *                    let you cancel while Stripe is offered (the Terms
+ *                    promise it): Manage on Patreon
+ *   appStoreOnly     support through the App Store and none through Stripe:
+ *                    it's changed in the Apple Account's settings, so no
+ *                    button, a line saying so
+ *   manageStripe     a Stripe plan counts and Stripe is offered: Manage your
+ *                    support (Stripe's portal, which has nothing to open for
+ *                    support through Patreon or the App Store alone)
+ *   actions          whether the sheet has anything to press (otherwise a
+ *                    supporter has only Done)
+ * An older backend sends no `sources`: then `source` alone says what counts.
+ */
+export function supportSheetChoice({ isSupporter, supporter, showStripe, patreonUrl }) {
+  const sources = Array.isArray(supporter?.sources) ? supporter.sources : supporter?.source ? [supporter.source] : []
+  const manageStripe = isSupporter && showStripe && sources.includes('stripe')
+  const manageOnPatreon = isSupporter && supporter?.source === 'patreon' && !!patreonUrl && !manageStripe
+  const appStoreOnly = isSupporter && sources.includes('apple') && !sources.includes('stripe')
+  const actions = isSupporter ? manageOnPatreon || manageStripe : showStripe || !!patreonUrl
+  return { manageOnPatreon, appStoreOnly, manageStripe, actions }
+}
+
 /** After a successful checkout: read again at 3, 8 and 15 s, stopping once active. */
 export function recheckSupportAfterCheckout(delays = [3000, 8000, 15000]) {
   const timers = []
