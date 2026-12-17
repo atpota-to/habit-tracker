@@ -2783,7 +2783,7 @@ public enum SupportVerifyAnswer: Sendable, Equatable {
     case supporter(SupporterInfo?)   // 200: the union after this purchase
     case otherAccount                // 409 other_account
     case rejected(String)            // 400 invalid, 422 not_ours / family_shared / not_purchased / no_transaction
-    case unavailable                 // no backend or token, offline, 401, 5xx, a body that isn't JSON: try later
+    case unavailable                 // no backend or token, offline, 401, 405, 5xx, a body that isn't JSON: try later (§5.7)
 }
 
 public struct SupporterService: Sendable {
@@ -2882,14 +2882,14 @@ Rules:
 **Several accounts on one device** (P9.1, D-29). On the web a switch
 reloads the page, which drops `useSupportInfo`'s shared reading. On iOS a
 switch is an in-process store swap (03 §2.2a, 02 §3.10
-`switchStores(to:)`, 11 C-new-11-4), so the model starts over itself, by
+`switchStores(to:)`, 11 C-197), so the model starts over itself, by
 these rules (13 §1.3 and 02 §3.10 point here):
 
 - **When.** The active DID changes when you switch (Welcome back or the
   Accounts sheet), when a sign-in adds an account, and when you sign out
   of the account you're in and another is still signed in here (03
   `logout` → `SignOutResult.next`). `SupportModel`'s row of 02's
-  account-change hub (02 §3.10, C-new-02-12, row 7) carries both calls:
+  account-change hub (02 §3.10, C-129, row 7) carries both calls:
   at `arrived(did)`, once `switchStores(to:)` has bound the stores, it
   calls `support.accountChanged(to: did)` and then starts
   `appStore.refresh()` in a `Task`; at `leaving(did, why)` it calls
@@ -2921,7 +2921,7 @@ these rules (13 §1.3 and 02 §3.10 point here):
   account left's, so switching back asks nothing; `forgetToken(of:)`
   drops one account's and `signedOut()` drops them all. Nothing of support is kept
   on disk per account, so the swap has nothing else to rebind: the
-  container keeps its `support` and `appStore` instances (02 C-new-02-10),
+  container keeps its `support` and `appStore` instances (02 C-127),
   and `AppStoreSupport`'s listeners keep running.
 
 ### 6.8 Tests (`SupportSheetModelTests`, 16 cases, all passing on Linux)
@@ -3126,7 +3126,7 @@ appStore: AppStoreSupport`; `AppContainer.live()` builds them and calls
 `appStore.start()` (so `Transaction.updates` is listened to before launch
 finishes, the same moment C-41 sets the notification delegate). Both go into
 the environment in `AppRootView`. Its row of the account-change hub (02
-§3.10, C-new-02-12) calls `support.forgetToken(of: did)` at `leaving` for
+§3.10, C-129) calls `support.forgetToken(of: did)` at `leaving` for
 `.signedOut` and `.forgotten`, and `support.accountChanged(to:)` then
 `appStore.refresh()` at `arrived` (§6.7); a switch keeps both
 instances.
@@ -3431,7 +3431,7 @@ dropped its `Close` foot for the same reason (`SettingsRows.jsx`, `support.isSup
    `Privacy policy` · `Restore purchases` (`text`-variant `sm` buttons of
    10's `ConceptButtonStyle`, 44 pt high, wrapping). Terms and Privacy
    open 11's in-app Safari sheet over this one (`openLegal(.terms)`,
-   `openLegal(.privacy)`; C-new-11-1, as the landing and Settings do;
+   `openLegal(.privacy)`; C-194, as the landing and Settings do;
    was `openURL`); a missing
    privacy URL fails the Release build (§9.2), so the row never has a dead
    link (a Debug build without one leaves `Privacy policy` out, as 11
@@ -3975,9 +3975,9 @@ session adds items first). The build proceeds on each default.
   moved `POLICY_DATE` from December 14 to that date itself), waiting for
   the owner's review; the default is unchanged and the question stays
   open. 11 refines it with two owner questions, each touching 11, 13 and
-  24 (and the first 25): I-new-11-1, how iOS shows the
+  24 (and the first 25): I-74, how iOS shows the
   pages (default: the web pages in an in-app Safari sheet, which §8.2's
-  link row uses), and I-new-11-2, which Terms iOS links (default: Apple's
+  link row uses), and I-75, which Terms iOS links (default: Apple's
   standard EULA, as here; `{webAppURL}/terms` through `TRACKER_TERMS_URL`
   becomes possible once S0.7's App Store terms are live on the web). Both
   defaults agree with this one. For that review: the
@@ -4285,7 +4285,7 @@ on every file this spec cites, and against S0.7 as built on this branch
 `docs/SETUP.md`, `docs/SUPPORTERS.md`) with the build report's decisions 2
 to 5 and its thirteen deviations from §5. Every §5 code block was diffed
 against its built file. For P9.1: 03 §2.2a and §3.4, 02 §3.10, 11 §2.1,
-§2.11 and C-new-11-4, and 13 §1.3 and §12.7 as they stand at this
+§2.11 and C-197, and 13 §1.3 and §12.7 as they stand at this
 reconcile. Run: `cd backend && node scripts/check-appstore.mjs` →
 `184/184 checks passed` (with `node_modules`, so the real-library group
 ran; per-group counts from a scratch copy that prints them), `node
@@ -4318,10 +4318,10 @@ script (all there, one reworded).
 | §5.11 | state: nothing deployed, 027 not applied; the backend before or with the web; the BEFORE APPLYING query; 016 not re-runnable | `docs/SETUP.md`, `docs/SUPPORTERS.md`, `sql/027` |
 | §6.1 | `SupportModel` row: `accountChanged(to:)`, `forgetToken(of:)` | §6.7 |
 | §6.6 | `sources` always sent as built; `appStoreConfigured` not read (one gate: the token call's 503 `not_configured` → `tokenFailed`), agreeing with 03 §2.8.14; verify's 401, 500 and 503 → `.unavailable` | `status.js`, `account-token.js`, 03 §2.8.14 and §3.8 |
-| §6.7 | API: `accountChanged(to:)`, `forgetToken(of:)`, `signedOut()` drops every cached token; new **Several accounts on one device**: when (11 §2.11's boot effect, the `leaving` sink), what clears (also `activity` and the re-checks), what is kept (`offers`, `store`, `canMakePayments`; the token cache across a switch), answers for the account left dropped, a pending Ask to Buy | 03 §2.2a, §3.4; 02 §3.10; 11 §2.1, §2.11, C-new-11-4; 13 §1.3 |
+| §6.7 | API: `accountChanged(to:)`, `forgetToken(of:)`, `signedOut()` drops every cached token; new **Several accounts on one device**: when (11 §2.11's boot effect, the `leaving` sink), what clears (also `activity` and the re-checks), what is kept (`offers`, `store`, `canMakePayments`; the token cache across a switch), answers for the account left dropped, a pending Ask to Buy | 03 §2.2a, §3.4; 02 §3.10; 11 §2.1, §2.11, C-197; 13 §1.3 |
 | §7.1 | the account-change wiring | §6.7 |
 | §7.4 | the active DID changes; signed out of or forgot an account; sign-out with no account left | §6.7 |
-| §8.2 | the link row's Terms and Privacy open 11's in-app Safari sheet (`openLegal`), not `openURL`; a Debug build without the privacy URL leaves that link out | 11 §10.3, C-new-11-1 |
+| §8.2 | the link row's Terms and Privacy open 11's in-app Safari sheet (`openLegal`), not `openURL`; a Debug build without the privacy URL leaves that link out | 11 §10.3, C-194 |
 | §8.5 | "the public table" → "the public view" (027) | `sql/027` |
 | §9.4 | P9.1 changes nothing outside the app | as above |
 | §9.5 | public only for a DID that supports now; the App Store lines S0.7 wrote into `legal.js`, and its move of `POLICY_DATE` to December 16 | `sql/027`, `src/constants/legal.js`, `git diff 84e31c2 f4de974` |
@@ -4330,7 +4330,7 @@ script (all there, one reworded).
 | §10.4 | step 1 and 3: present in or absent from the view (never `inactive`); step 5: a switch both ways | `sql/027`, §6.7 |
 | §11.1 | S0.7: 027, built 2026-12-16, not deployed | build report |
 | §11.3 | 03's and the docs' items marked done | 03 §2.4.10, §2.6; `docs/*` |
-| §12 | I-48: the page exists on the web, pending review; S0.7 moved `POLICY_DATE`; 11's I-new-11-1 and I-new-11-2 refine it; the "when you open its support options" sentence against §6.7's token load | `src/constants/legal.js`, 11 §10.3 |
+| §12 | I-48: the page exists on the web, pending review; S0.7 moved `POLICY_DATE`; 11's I-74 and I-75 refine it; the "when you open its support options" sentence against §6.7's token load | `src/constants/legal.js`, 11 §10.3 |
 
 **Checked and unchanged.** §2 (StoreKit), §3.1 to §3.6, §6.2 to §6.5,
 §6.8 (16 cases), §7.2, §7.3, §7.5 and §8: the web strings §8.3 and §8.4
@@ -4367,7 +4367,7 @@ header's; §5.4's `environment` change is the doc comment's only;
 §5.8's exports also drop `upsertSupporter` and checkout also answers 405
 and 500; §5.7's verify also answers 405; §5.1's harness row names its
 README; §8.5 reads "view". Added: the build's PGlite runs (§5.3); 11's
-I-new-11-1 and I-new-11-2 (§12, For 00); the README's file list, check
+I-74 and I-75 (§12, For 00); the README's file list, check
 line and view wording, and 00 §4.7's harness files (For 00).
 
 ### For 00 and the README
@@ -4401,9 +4401,9 @@ Added by the reconcile:
   lists only DIDs that support now, `status` always `'active'`: absent
   means not a supporter, and no reader may expect or filter for
   `'inactive'` (24 §4.3)."
-- **C-new-24-1 (proposed; owners 24, 02, 11, 13)**: `SupportModel` on an
+- **C-229 (proposed; owners 24, 02, 11, 13)**: `SupportModel` on an
   account change (P9.1) follows 24 §6.7: its row of 02's account-change
-  hub (02 C-new-02-12) calls `support.accountChanged(to:)` then
+  hub (02 C-129) calls `support.accountChanged(to:)` then
   `appStore.refresh()` at `arrived`, once `switchStores(to:)` has bound
   the stores, and `support.forgetToken(of:)` at `leaving` for
   `.signedOut` and `.forgotten`, never for `.switched`; `server`, `token`, `linkedElsewhere` and `activity` start
@@ -4414,11 +4414,11 @@ Added by the reconcile:
   is verified as that account (409 → finished). Reason: one rule for the
   one per-account object 02 §3.10 leaves to its owner, and 13 §1.3 and 02
   §3.10 already point here.
-- **C-new-11-1 (11's, applied)**: 24 §8.2's link row now opens the legal
+- **C-194 (11's, applied)**: 24 §8.2's link row now opens the legal
   pages through `openLegal` too, so the ruling's surfaces are the
   landing's foot, Settings' About and the Support sheet; add 24 to its
-  owners. No other C-new names 24. 11's owner questions I-new-11-1 (how
-  iOS shows the legal pages) and I-new-11-2 (which Terms iOS links) touch
+  owners. No other C-new names 24. 11's owner questions I-74 (how
+  iOS shows the legal pages) and I-75 (which Terms iOS links) touch
   24 and refine I-48; their defaults (the in-app Safari sheet; Apple's
   standard EULA) agree with 24 §8.2 and §12, which now name them.
 - **C-92 (unchanged; a note)**: "an unreachable backend" covers the
@@ -4427,8 +4427,8 @@ Added by the reconcile:
 - **I-48 (still open; a note)**: the privacy page exists in the web app
   (`/privacy`, `src/constants/legal.js`, `POLICY_DATE` December 16, 2026,
   which S0.7 moved from December 14 with its App Store lines and main's
-  P9.1 set too), waiting for the owner's review; 11's I-new-11-1 and
-  I-new-11-2 refine it; its "a random ID when
+  P9.1 set too), waiting for the owner's review; 11's I-74 and
+  I-75 refine it; its "a random ID when
   you open its support options" is narrower than 24 §6.7, which also asks
   for the token when StoreKit reports a tokened subscription (24 §12).
 - **README build plan**: tick **S0.7** (built 2026-12-16: 027, 184 checks,
@@ -4446,5 +4446,5 @@ Added by the reconcile:
   current supporters only (`did`, `status`)", and the docs table's row for
   24 reads `sql/027`. N6.5 gains 24 §6.7's account-change wiring (its row
   of 02's account-change hub: `accountChanged(to:)` at `arrived`,
-  `forgetToken(of:)` at `leaving`; 02 C-new-02-12) and K3.8 the §10.1 P9.1 vectors; F7.4 keeps "needs S0.7
+  `forgetToken(of:)` at `leaving`; 02 C-129) and K3.8 the §10.1 P9.1 vectors; F7.4 keeps "needs S0.7
   deployed".

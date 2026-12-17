@@ -100,13 +100,14 @@ adapter-toolkit page. Sources are in §19.
 11. **Phase 8 (web `ddecb23`).** A measured tracker (07 `units.measureOf`)
     takes figures through 07 only: the unit said, else the one its owner
     reads, converted by `figures.displayToStoredNumber`, never through
-    Foundation's `Measurement` (C-new-21-1). A free-text unit converts
+    Foundation's `Measurement` (07's C-161, which took in 21's
+    C-218). A free-text unit converts
     nothing. A workout's moving time is read by 09 `workout.parseMoving`,
     and a private column that can't be kept here is never asked for (08
     `fieldPrivacy.privateInputLocks`). Idea shaping (§11.2), the part of
     I-17's default set Phase 8 touches, keeps a unit as free text and
     leaves the "Measure as distance" offer to New tracker; it proposes no
-    workout, no metrics, no column visibility and no areas (C-new-22-1).
+    workout, no metrics, no column visibility and no areas (C-225).
 
 ---
 
@@ -916,18 +917,18 @@ the on-device unavailable states. That the same items remain in 27 is
    active one (03 §2.2a), over the store bound to it, and reads only its
    records. An account change (a switch, an account added, a sign-out
    that carries on) is an in-process swap that closes every sheet (02
-   §3.10, 11 C-new-11-4): a generation in flight is cancelled and a
+   §3.10, 11 C-197): a generation in flight is cancelled and a
    proposal not yet applied is dropped, so nothing made from one
    account's records is written as the next. A proposal applied as the
    swap begins goes out as the account it was made for, or not at all
-   (02 C-new-02-11, `noAccount`). The device caches are kept apart by
+   (02 C-128, `noAccount`). The device caches are kept apart by
    account: a reflection by `(did, ISO week)`, a chart reading by its
    tracker URI (which names its account), a tag by its entry URI. A
    switch keeps them (the account is still signed in here). Signing out
    of an account, or forgetting one on the Accounts sheet, removes its
    cached text through its row of 02's account-change hub, at
    `StoreSignOut.leaving` (`.signedOut`, `.forgotten`; 02 §3.10,
-   C-new-02-12, row 6; nothing at `arrived`), as C-103's clean-up does
+   C-129, row 6; nothing at `arrived`), as C-103's clean-up does
    for Spotlight. A generation is cancelled and a proposal dropped by the
    shell's row before it (row 2: every overlay closes).
 
@@ -1224,7 +1225,8 @@ catalog, clock)` produces `[ValidatedLog]`, each with a store action or a
 refusal line:
 
 - **A measured amount or column** (07 `units.measureOf`,
-  `figures.measureFor`) converts through 07 and nothing else (C-new-21-1:
+  `figures.measureFor`) converts through 07 and nothing else (C-161,
+  which took in C-218:
   never `Measurement`, whose miles and pounds differ from the web's in the
   stored integer). The unit said is read by
   `units.recogniseUnit(said, dimension)` ("miles" → `mi`, "kms" → `km`,
@@ -1433,7 +1435,7 @@ stay at the account defaults (D-6) and are the person's choice in the flow.
 `question` fills the draft's `prompt` (max 120 graphemes, sentence case,
 must end with "?", else dropped).
 
-**Phase 8** (web `ddecb23`; C-new-22-1). `spec.js` gained a `measures:`
+**Phase 8** (web `ddecb23`; C-225). `spec.js` gained a `measures:`
 line and a `unit pin:` line, and New tracker gained A workout, metrics in
 settings, a column's Who can see it, areas and a workout's routes.
 `IdeaSpec` writes none of them:
@@ -1452,13 +1454,13 @@ settings, a column's Who can see it, areas and a workout's routes.
   so "km" was left out.`). First run has no How you log it, so a shaped
   first-run idea keeps its free-text unit; the tracker's settings offer
   the measure until its first entry, after which 05 `locksFor` fixes it
-  (I-new-22-1).
+  (I-94).
 - **No workout.** `Kind` has no workout case: the spec grammar has no
   `entryMode` or `sport`, and the web's typed idea search leaves the
   workout templates and Bike maintenance out too (05
   `onboardingPresets.SEARCH_PRESETS`). A workout is New tracker's tenth
   kind, chosen on step 1 with its sport (05 `trackerForm.pickSport`)
-  (I-new-22-2).
+  (I-95).
 - **No metrics, column visibility, areas or routes.** New tracker has no
   Metrics section (a workout starts with its sport's, 09
   `defaultMetrics`); who sees a column, which areas hold the tracker and a
@@ -1925,9 +1927,9 @@ All use `’` (doc 12 §12.3 item 2), no exclamation marks and no em dashes.
 7. **Languages.** The app's UI languages decide where the model works.
    Ship the English prompts first, and only offer features where
    `supportsLocale()` is true.
-8. **Phase 8 (web `ddecb23`).** A shaped idea's unit (I-new-22-1), a
-   workout from a sentence (I-new-22-2) and another unit said for a
-   free-text tracker in Log in words (I-new-22-3) are in the 2026-12-16
+8. **Phase 8 (web `ddecb23`).** A shaped idea's unit (I-94), a
+   workout from a sentence (I-95) and another unit said for a
+   free-text tracker in Log in words (I-96) are in the 2026-12-16
    update log, each with its default.
 
 ---
@@ -2222,9 +2224,9 @@ screens); 11 §7.1's "never auto-writes" still stands.
 
 | Section | Change | Rests on |
 |---|---|---|
-| §11.0 | Rule 9, one account at a time: the active account only, a swap cancels a generation and drops unapplied proposals, caches kept apart by account, removed on sign-out or forget through `StoreSignOut.leaving` | 03 §2.2a; 02 §3.10, C-new-02-11; 11 C-new-11-4; 00 C-103 |
+| §11.0 | Rule 9, one account at a time: the active account only, a swap cancels a generation and drops unapplied proposals, caches kept apart by account, removed on sign-out or forget through `StoreSignOut.leaving` | 03 §2.2a; 02 §3.10, C-128; 11 C-197; 00 C-103 |
 | §11.3 | The reflection's cache is per account and ISO week | §11.0 rule 9 |
-| §11.9 | `LogInWordsIntent` acts as the active account; a swap under its confirmation is refused by 21's facade (`otherAccount`) | 21 §3.5 (C-new-21-5) |
+| §11.9 | `LogInWordsIntent` acts as the active account; a swap under its confirmation is refused by 21's facade (`otherAccount`) | 21 §3.5 (C-222) |
 | For 00 | Second check: the README line says what rule 9 asks of N6.4's default set (no cache, only the swap's cancel and drop) and that the cache clean-up waits with I-17's features | README N6.4; I-17 |
 
 No build report named this spec.
@@ -2244,7 +2246,7 @@ need 07's `units`/`figures`, 08's `fieldPrivacy`/`rowLocks` and 09's
 
 **Proposed rulings:**
 
-- **C-new-22-1.** `IdeaSpec` (the `TrackerIdea` → spec text mapping)
+- **C-225.** `IdeaSpec` (the `TrackerIdea` → spec text mapping)
   writes a unit as free text and never a `measures:` or `unit pin:` line,
   and nothing for `entryMode`, `sport`, metrics, a column's visibility,
   areas or routes. A unit 07 recognises is offered in New tracker's How
@@ -2252,25 +2254,25 @@ need 07's `units`/`figures`, 08's `fieldPrivacy`/`rowLocks` and 09's
   web offers a typed unit and never applies it. Reason: a measured spec
   reads goal figures in the base unit, so the model's `reach 20` (km)
   would store 20 m.
-- C-new-21-1 (21's update log: no figure converts through Foundation's
-  `Measurement`) binds Log in words too, as 07's C-new-07-6 already does
+- C-218 (21's update log: no figure converts through Foundation's
+  `Measurement`) binds Log in words too, as 07's C-161 already does
   (it names "the on-device parser (22)"); this spec's old "converts …
   through `Measurement`" bullet is gone.
 
 **Owner questions:**
 
-- **I-new-22-1. A shaped idea's unit.** (a) Free text, with New tracker's
+- **I-94. A shaped idea's unit.** (a) Free text, with New tracker's
   offer; first run keeps it free, measurable from the tracker's settings
   until the first entry. (b) When 07 `recogniseUnit` names a dimension,
   `IdeaSpec` writes `measures:` and converts the goal's figures to the
   base unit in code (07 conversions), in first run and New tracker alike.
   Default (a): the web never measures a typed unit silently.
-- **I-new-22-2. A workout from a sentence.** (a) Not in v1: `Kind` has no
+- **I-95. A workout from a sentence.** (a) Not in v1: `Kind` has no
   workout, the typed idea search leaves the workout templates out, and A
   workout is chosen on step 1. (b) A `workout(sport)` kind that opens
   New tracker through 05 `trackerForm.pickSport` instead of spec text.
   Default (a).
-- **I-new-22-3. Another unit said for a free-text tracker** (Log in
+- **I-96. Another unit said for a free-text tracker** (Log in
   words, not in v1). (a) Refused with the switch off, as the MCP's `log`
   refuses (`Check the unit: you said mugs, Coffee counts cups.`). (b) When
   both words are units 07 knows in one dimension (a free `km` tracker,
@@ -2279,7 +2281,7 @@ need 07's `units`/`figures`, 08's `fieldPrivacy`/`rowLocks` and 09's
   `Measurement`.
 
 **Build plan (README N6.4):** no new item. Idea shaping (§11.2) follows
-C-new-22-1, and `Suggest` for the check-in question takes the reader's
+C-225, and `Suggest` for the check-in question takes the reader's
 unit and a workout's sport (§11.4). Both wait for the K2 ports of 05
 (`spec.js`, `trackerDraft.js`, `trackerForm.js`) and 07.
 
@@ -2287,18 +2289,18 @@ unit and a workout's sport (§11.4). Both wait for the K2 ports of 05
 
 - **New files (00 §4):** none. The device cache of reflections (§11.3)
   keys by `(did, ISO week)`; its clean-up is 22's row of the app's
-  account-change hub (02 §3.10, C-new-02-12, row 6), at
+  account-change hub (02 §3.10, C-129, row 6), at
   `StoreSignOut.leaving` beside C-103's.
 - **Renames (00 §5):** none.
 - **Pitfalls (00 §6.4):** a proposal sheet or a Siri confirmation can
   outlive an account change; it must never write as the next account
   (§11.0 rule 9; 21's facade refuses another account's tracker id).
-- **C-new-22-2 Foundation Models caches are per account.** Every cache
+- **C-226 Foundation Models caches are per account.** Every cache
   of generated text keys by the account (a reflection by `(did, ISO
   week)`, a reading by tracker URI, a tag by entry URI); a switch keeps
   them; signing out of an account or forgetting it removes its entries at
   `StoreSignOut.leaving` (`.signedOut`, `.forgotten`), its row of 02's
-  account-change hub (C-new-02-12). Owners 22, 02 (the hub).
+  account-change hub (C-129). Owners 22, 02 (the hub).
 - **README build plan:** N6.4 also needs K3.6's several-accounts step (02
   §4 step 14a: `StoreSignOut.leaving`) for rule 9: its default set
   (idea shaping, `Suggest`) caches nothing, so there it is the swap's
@@ -2380,7 +2382,7 @@ Corrections made:
   `PRIVATE_LOCK_WORDS.unavailable` alone.
 - "Checked and unchanged" named a Strength idea. The first-run idea is
   Workouts (`firstRunIdeas.js`, key `workouts`).
-- "For 00" now notes that 07's C-new-07-6 already binds this spec.
+- "For 00" now notes that 07's C-161 already binds this spec.
 
 Still unverified: §18 items 14 and 15 (a `.pattern` guide on a
 `DynamicGenerationSchema`; the model's reading of unit words), and 09's

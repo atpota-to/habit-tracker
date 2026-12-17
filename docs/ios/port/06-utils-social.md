@@ -120,7 +120,7 @@ This spec builds on:
   `MeasureDimension.label`), `UnitsViewer`, `FigureHolder`, `FigureOpts`,
   `FieldRef`, `Figures` (the `figures.js` names above) and `FigureHelpers`
   (the `figureHelpers.js` names, `FigureItemFields`). Every 07 function that
-  converts takes `viewer: UnitsViewer` with no default (C-new-07-1), so every
+  converts takes `viewer: UnitsViewer` with no default (C-156), so every
   function here that reaches one takes `viewer:` too (fact 19).
 - `08-utils-privacy-areas.md`: `FieldPrivacy` (the `fieldPrivacy.js` names
   above; `partKeysOf` is `partKeys(of:)`), `ColumnRef`, `RollupRef`,
@@ -134,7 +134,7 @@ This spec builds on:
   tracker as 09's `WorkoutSubject` or through its `TrackerRef?` overload,
   and a sport resolved once to a `Workout.Sport` (`sportEntry(of:)`;
   unknown or absent is `Workout.fallback`) that every words function takes
-  (C-new-09-7). The pseudocode keeps the JS names; 3.4 to 3.10 say which
+  (C-183). The pseudocode keeps the JS names; 3.4 to 3.10 say which
   holder each call passes.
 - `04-utils-core.md` and `05-utils-trackers.md` also own the new
   `routeDayWords`, `namesWords`, `namingField`, the holder argument of
@@ -264,8 +264,8 @@ unmarked rows ran with the default `en-US` locale. Swift tests pin
     (`now = new Date()`, `undefined` locale) become Swift defaults so call sites
     stay short, and tests pass them explicitly. (00's C-31 overrides this: in
     TrackerKit they are parameters without defaults, as `viewer:` is, fact 19;
-    the `= Date()` and `= .current` defaults written in section 3 are dropped
-    in the port.) `notifications.groupByDay`'s
+    the `= Date()` and `= .current` defaults once written in section 3 were
+    dropped by the fold.) `notifications.groupByDay`'s
     "Today/Yesterday", `friendsFeed.whenWords`, `feedItem.stampOf` and `clockOf`
     use English month/weekday tables, not the locale (2.0.3).
 17. **Origins are injected.** `appOrigin()` is `window.location.origin` on the
@@ -299,7 +299,7 @@ unmarked rows ran with the default `en-US` locale. Swift tests pin
     in their own system; a tracker's own figures (a feed item, a tile, a post)
     read its owner's pin only for its owner (07). Every Swift function here
     that converts (or calls one that does) takes `viewer: UnitsViewer` with no
-    default (C-new-07-1); a free-text tracker keeps its old path
+    default (C-156); a free-text tracker keeps its old path
     (`measuredFigure(...) ?? <the old code>`). Whether two people are level is
     decided on record numbers, never on printed ones.
 20. **A stopped challenge has no figure.** When a joined tracker's goal input
@@ -322,11 +322,11 @@ unmarked rows ran with the default `en-US` locale. Swift tests pin
     `SpaceGateInput`. On iOS the active account is `tokens.activeDid()` (03
     §2.2a). A switch, an added account or a sign-out that carries on as the
     next account is an in-process store swap, not the web's reload
-    (C-new-11-4). After it the screens call these functions again with the
+    (C-197). After it the screens call these functions again with the
     new account's values. Nothing computed for one account is kept, posted
     or shown under the next: a card's gate, a like count, a share payload,
     a `/s` link's `ref`. The composer closes with every other overlay
-    (C-new-11-4). A share link's `ref` is the handle (else the DID) of the
+    (C-197). A share link's `ref` is the handle (else the DID) of the
     account that built it, at the moment it was built.
 
 ---
@@ -746,7 +746,7 @@ Where each length is used (exhaustive for this scope):
   prints every digit: `(1e21).toLocaleString('en-US', { 0, 0 })` is
   `"1,000,000,000,000,000,000,000"` and `1.5e21` at 2 places
   `"1,500,000,000,000,000,000,000.00"`, so `fixed` expands the exponent form
-  before rounding (07's C-new-07-4 reads the same function through
+  before rounding (07's C-159 reads the same function through
   `formatNumberIn`; one implementation serves both).
   Used by `friendsFeed.amountText`, `groups.fmtFor(number)`, and (after a
   pre-round) `friendsProfile.fmt`.
@@ -2512,7 +2512,7 @@ workoutShareLine(tracker, list):
   owner, so the post is composed once in the owner's units with their pin
   (D-25). `isWorkout`, `sportOf`, `countWords`, `rowReading` (`{ distance,
   distanceText, movingText, text }`) are `workout.js`'. Swift (09's
-  `Workout`, C-new-09-7): `Workout.isWorkout(tracker)` and
+  `Workout`, C-183): `Workout.isWorkout(tracker)` and
   `Workout.rowReading(tracker, fields:viewer:)` through the `TrackerRef?`
   overloads; the sport is resolved once, `let sport =
   Workout.sportEntry(of: tracker)` (the fallback has no `past`), and the
@@ -2743,7 +2743,11 @@ else streak / reach / number by goal. `triggerFor(t)`: the stored
 - `buildAppLink({ ref, path = '/', params = {} })`: `usp` with `ref` first
   (minus `@`) when truthy, then `params` (skipping null and `''`); `p = path`
   with a leading `/` added when missing; `${origin}${p}${qs ? '?' + qs : ''}`.
-  Used by `referralService.inviteLink`.
+  Used by `referralService.inviteLink`. `usp.set` replaces a repeated key
+  (a `ref` in `params` would win over the referrer); no caller passes one
+  (`buildInviteLink` is its one caller, with Friends' and Invites' params),
+  so the port's ordered list gives the JS's output for every call (settled
+  by the fold).
 - The display fields are `kind, title, subtitle, value, unit, handle`, and
   (new, P8.6) `route` and `color`, which only the check-in summary sends
   (2.16's `summaryRoute`). `hue` is gone: nothing here sends it, and both web
@@ -2944,7 +2948,7 @@ stoppedStatus(goal, problem) = {
 ```
 
   Swift: 04's `GoalStatus` gains `stopped: ChallengeCountProblem?` (nil
-  everywhere else; C-new-06-4), so the stopped status is `GoalStatus(type:
+  everywhere else; C-153), so the stopped status is `GoalStatus(type:
   goal?.type.raw ?? "none", met: nil, …, unit: "", direction:
   goal?.direction?.raw, label: "", indeterminate: true, stopped: problem)`.
   Otherwise `start = startDate ? String(startDate).slice(0, 10) : '0000-00-00'`,
@@ -3106,7 +3110,7 @@ carriesBound(tv, tpl, bound):
   functions, as it did before `ddecb23`: a kcal column at scale 1 with
   target 50005 edits as `{ count, 50005, rows, 1 }` and a typed 12.5 stores
   12, while 2.8's `whatWords` reads the same challenge as `Reach 5,000.5
-  kcal`. Port it as the JS does (item 12 in section 6; I-new-06-2 asks
+  kcal`. Port it as the JS does (item 12 in section 6; I-64 asks
   whether the web should change).
 - **`editModel(challenge, { now, others })`**:
 
@@ -3472,8 +3476,9 @@ Conventions (as 04): value types, `Sendable`, no global mutable state, `now`
 `nil` for JS `null`/`undefined`, `String` raw values equal to the JS strings,
 copy strings as `static let` with the exact characters. 00's C-31 overrides
 the defaults: in TrackerKit `now`, `cal` and `locale` have none, and nor does
-`viewer: UnitsViewer` (C-new-07-1); the signatures below still show the old
-defaults where this update did not touch them, and the port drops them.
+`viewer: UnitsViewer` (C-156); the fold dropped the 51 old defaults
+the signatures below still showed (`now: Date = Date()`, `cal: JSCalendar
+= .current`, `locale: Locale = .current`), so none is left.
 No account is held anywhere either: every DID, handle, session and own-records
 reading is an argument, the active account's (fact 22).
 
@@ -3520,7 +3525,7 @@ public enum JSText {
 public enum JSLocaleNumber {
     /// toLocaleString(locale, { minimumFractionDigits: d, maximumFractionDigits: d }) (2.0.2):
     /// shortest decimal, half away from zero in decimal, zero padded, grouped, keeps "-" on a negative that rounds to 0.
-    /// At or past 1e21 every digit is printed (no exponent): C-new-07-4, shared with 07's formatNumberIn.
+    /// At or past 1e21 every digit is printed (no exponent): C-159, shared with 07's formatNumberIn.
     /// NaN prints "NaN", ±∞ "∞" / "-∞"; `digits` is held to 0…100. The locale's symbols are read from its
     /// identifier alone and cached per identifier behind a Mutex (C-78).
     public static func fixed(_ n: Double, digits: Int, locale: Locale) -> String
@@ -3581,7 +3586,7 @@ public struct FeedItem: Sendable, Hashable, Codable, Identifiable {
     public var goal: Goal?
     public var rating: RatingDef?
     public var fieldSchema: [FieldDef]?
-    // since ddecb23 (C-new-07-5): what FigureHelpers.itemTracker reads; each key only when the JS sets it
+    // since ddecb23 (C-160): what FigureHelpers.itemTracker reads; each key only when the JS sets it
     public var dimension: String?            // raw; never on a connected tracker's item
     public var unitOverride: String?         // the owner's pin, raw; read only for the owner (07)
     public var entryMode: String?            // "workout" only (a cricket game's never rides)
@@ -3614,7 +3619,7 @@ public struct FeedItem: Sendable, Hashable, Codable, Identifiable {
     public var tracker: TrackerRef?
     public var entry: EntryRef?
 
-    /// The figures holder's input (07 FigureItemFields, C-new-07-5): tracker, trackerUri, uri,
+    /// The figures holder's input (07 FigureItemFields, C-160): tracker, trackerUri, uri,
     /// inputMethod, unit, scale, dimension, unitOverride, fieldSchema (raw: `fieldSchema?.map(\.json)`),
     /// entryMode, sport. `FigureHelpers.itemTracker(item.figureFields)` is the JS `itemTracker(item)`.
     public var figureFields: FigureItemFields { get }
@@ -3635,11 +3640,11 @@ public extension FeedItem {
     /// myFeedItems
     static func mine(trackers: [TrackerRef], entriesByTracker: [String: [EntryRef]],
                      did: String? = nil, handle: String? = nil, from: String? = nil, to: String? = nil,
-                     now: Date = Date(), includeUnlisted: Bool = false,
+                     now: Date, includeUnlisted: Bool = false,
                      totalOf: ((TrackerRef, [EntryRef], String, Date) -> String?)? = nil) -> [FeedItem]
     /// runningItem
-    static func running(_ clock: RunningClock?, trackers: [TrackerRef], now: Date = Date(), did: String? = nil,
-                        cal: JSCalendar = .current) -> FeedItem?
+    static func running(_ clock: RunningClock?, trackers: [TrackerRef], now: Date, did: String? = nil,
+                        cal: JSCalendar) -> FeedItem?
     /// entriesFromItems
     static func entries(from items: [FeedItem]) -> [String: [EntryRef]]
     /// trackerFromRow
@@ -3653,13 +3658,13 @@ public enum FeedWords {
     public static func words(_ s: String?, max: Int = 22) -> String
     public static func isTextPayload(_ item: FeedItem?) -> Bool
     public static func isNotes(_ item: FeedItem?) -> Bool
-    public static func entryText(_ item: FeedItem?, locale: Locale = .current,
+    public static func entryText(_ item: FeedItem?, locale: Locale,
                                  viewer: UnitsViewer) -> String                               // feedEntryText
     public static func detailText(_ item: FeedItem?, viewer: UnitsViewer) -> String          // feedDetailText
     public static func who(_ item: FeedItem?, myDid: String?) -> String                        // whoOf
     public static func track(_ item: FeedItem?) -> String                                      // trackOf
-    public static func clock(_ item: FeedItem?, cal: JSCalendar = .current) -> String          // clockOf
-    public static func stamp(_ iso: String?, cal: JSCalendar = .current) -> String             // stampOf
+    public static func clock(_ item: FeedItem?, cal: JSCalendar) -> String          // clockOf
+    public static func stamp(_ iso: String?, cal: JSCalendar) -> String             // stampOf
     public static func engagementWord(_ item: FeedItem?) -> String
 }
 ```
@@ -3730,15 +3735,15 @@ public enum FriendsFeed {
     public static let limitedReason = "Responses are limited here."
 
     public static func itemTime(_ item: FeedItem?) -> Double?
-    public static func whenWords(_ ms: Double?, now: Date, cal: JSCalendar = .current) -> String
+    public static func whenWords(_ ms: Double?, now: Date, cal: JSCalendar) -> String
     public static func checkinWords(_ name: String?) -> String
-    public static func amountText(_ stored: Double?, scale: Double? = 0, unit: String = "", locale: Locale = .current) -> String
+    public static func amountText(_ stored: Double?, scale: Double? = 0, unit: String = "", locale: Locale) -> String
     /// nil = do not show the item (a recorded miss on a yes/no).
-    public static func itemReading(_ item: FeedItem?, locale: Locale = .current, viewer: UnitsViewer) -> String?
-    public static func itemNote(_ item: FeedItem?, locale: Locale = .current, viewer: UnitsViewer) -> String
+    public static func itemReading(_ item: FeedItem?, locale: Locale, viewer: UnitsViewer) -> String?
+    public static func itemNote(_ item: FeedItem?, locale: Locale, viewer: UnitsViewer) -> String
     /// `holder`: the item's tracker for 07's units and 08's fieldOnBroadcast (nil: each column's own visibility).
     public static func rowWords(_ schema: [FieldDef], _ fields: [FieldValue], holder: TrackerRef? = nil,
-                                locale: Locale = .current, viewer: UnitsViewer) -> String
+                                locale: Locale, viewer: UnitsViewer) -> String
     /// dates.js#routeDayWords, re-exported: forwards to 04's `Dates(cal:words:).routeDayWords(day, now:)`.
     public static func routeDayWords(_ day: String?, now: Date, dates: Dates) -> String
     /// cardRoute (new): the newest public route on a card, the lead first.
@@ -3757,7 +3762,7 @@ public enum FriendsFeed {
                                    unliked: Set<String>? = nil, thread: ThreadReading? = nil,
                                    needThread: Bool = false, countsReady: Bool = true, threadCount: Int = 0) -> CardFigures
     public static func listWords(_ names: [String]) -> String
-    public static func entryNames(_ items: [FeedItem], locale: Locale = .current, viewer: UnitsViewer) -> [EntryName]
+    public static func entryNames(_ items: [FeedItem], locale: Locale, viewer: UnitsViewer) -> [EntryName]
     public static func offProfileWords(_ off: [String], total: Int) -> String?
     public static func cardWords(_ card: FeedCardModel?, now: Date, cal: JSCalendar, locale: Locale,
                                  viewer: UnitsViewer) -> CardWords
@@ -3787,7 +3792,7 @@ carries no `substrate`: 08's `FieldPrivacy` then reads it by its fields and
 `isWorkout` by its `entryMode`, as the JS does. One computed property on
 `FeedItem`, next to `figureFields`.
 
-The workout calls (09's `Workout`, C-new-09-7) take that same holder through
+The workout calls (09's `Workout`, C-183) take that same holder through
 their `TrackerRef?` overloads, which is `WorkoutSubject(item.holderRecord)`:
 `Workout.isWorkout(item.holderRecord)`, `Workout.rowFigure(item.holderRecord,
 fields: shown, viewer:)`, `Workout.rowReading(…)?.distanceText`, and the
@@ -3796,9 +3801,9 @@ sport resolved once, `Workout.sportEntry(of: item.holderRecord)`, for
 subject keeps the holder's `uri` (`collection: ""` gives no substrate, so
 `isWorkout` reads `entryMode`, as the JS's `{ uri, value }` does). That
 `uri` is how `rowReading`'s 07 holder knows the owner, who reads their pin
-on their own item. 09 §3.6 writes a feed item's subject
-`WorkoutSubject(holder: value)`, which drops the `uri`; use the record form
-(section 6 item 13).
+on their own item. 09 §3.6 first wrote a feed item's subject
+`WorkoutSubject(holder: value)`, which drops the `uri`; it now names the
+record form too (section 6 item 13; settled by the fold).
 
 `entryNames` reads `itemReading` and `itemNote`, so it takes `viewer:` too.
 `itemNote` passes `holder: item.holderRecord` to `rowWords`.
@@ -3809,14 +3814,14 @@ on their own item. 09 §3.6 writes a feed item's subject
 ```swift
 // Util/Social/Feed/FriendsOccurrences.swift
 public enum FriendsOccurrences {
-    public static func localDay(_ ms: Double, cal: JSCalendar = .current) -> String
+    public static func localDay(_ ms: Double, cal: JSCalendar) -> String
     public static func dayAfter(_ day: String?) -> String
     public static func occurrenceCursor(id: String?, latest: String?) -> String
     public static func isOccurrenceOf(_ rkey: String?, id: String?) -> Bool
     public static func checkinIds(_ config: CheckinsValue?, max: Int = 8) -> [String]
     /// Ordered (first-seen DID order): [(did, newestDay)].
     public static func authorsToRead(_ items: [FeedItem], viewerDid: String?, timeOf: ((FeedItem) -> Double?)? = nil,
-                                     cal: JSCalendar = .current) -> [(did: String, day: String)]
+                                     cal: JSCalendar) -> [(did: String, day: String)]
     public static func pageFor(id: String, records: [OccurrenceRecord]) -> [OccurrenceRecord]
 }
 
@@ -3836,17 +3841,17 @@ public enum FriendsProfile {
     public static let discoverKinds: [DiscoverKind]                         // DISCOVER_KINDS (11), order kept
     public static func profileTab(_ param: String?) -> ProfileTab?
     public static func isPeopleTab(_ tab: ProfileTab?) -> Bool
-    public static func countWords(_ n: Double?, known: Bool, noun: String, locale: Locale = .current) -> CountWords
+    public static func countWords(_ n: Double?, known: Bool, noun: String, locale: Locale) -> CountWords
     public static func levelChip(xp: Double?) -> String
     public static func streakWords(_ s: StreakResult?) -> String             // or (length, unit)
     public static func bestStreak(showStreak: Bool?, config: CheckinsValue?, records: [OccurrenceRecord], now: Date,
                                   model: CheckinModel) -> (length: Int, unit: SchedulePeriod)?
     public static func latestEntry(_ entries: [EntryRef]) -> EntryRef?
     public static func trackerTile(_ row: DiscoveryRow, entries: [EntryRef], now: Date, partial: Bool = false,
-                                   dates: Dates, locale: Locale = .current, viewer: UnitsViewer) -> TrackerTile
+                                   dates: Dates, locale: Locale, viewer: UnitsViewer) -> TrackerTile
     public static func kindWords(_ row: DiscoveryRow) -> String
-    public static func goalPhrase(_ row: DiscoveryRow, locale: Locale = .current, viewer: UnitsViewer) -> String
-    public static func discoverLine(_ row: DiscoveryRow, locale: Locale = .current, viewer: UnitsViewer) -> String
+    public static func goalPhrase(_ row: DiscoveryRow, locale: Locale, viewer: UnitsViewer) -> String
+    public static func discoverLine(_ row: DiscoveryRow, locale: Locale, viewer: UnitsViewer) -> String
     public static func matchesKind(_ row: DiscoveryRow, kind: String) -> Bool
     public static func tileLabel(_ tile: TrackerTile?) -> String
     public static func tileNames(_ rows: [DiscoveryRow], titleOf: ((DiscoveryRow) -> String?)? = nil,
@@ -3862,9 +3867,12 @@ Since `ddecb23`: the measured tile and goal read through 07 with
 `FigureHolder(uri: row.uri, value: record)` (the row's `uri` names the owner,
 so the owner reads their pin); the workout tile, `kindWords` and
 `matchesKind` hand 09's `Workout` (through its `TrackerRef?` overloads,
-C-new-09-7) and 08's `fieldOnBroadcast` a
+C-183) and 08's `fieldOnBroadcast` a
 `RepoRecord(uri: row.uri ?? "", rkey: "", collection: <dataset nsid>, value:
-record)`, the JS `{ uri, substrate: 'dataset', value }`; the tile's
+record)`, the JS `{ uri, substrate: 'dataset', value }` (for
+`matchesKind` always a dataset collection: only the two `mode` kinds,
+both `substrate: 'dataset'`, reach `isWorkout`, after the substrate
+check; settled by the fold); the tile's
 `sportOf(t)` is `Workout.sportEntry(of:)` on it, resolved once.
 `workoutWeek` is
 05's (`trackerPage.js`), passed the same holder, `entries` and `now`.
@@ -3887,14 +3895,14 @@ public enum FriendsGroups {
     public static let endedKeepDays = 7
     public static func ordinal(_ n: Double?) -> String
     public static func challengeEntries(challenges: [ChallengeRef], participations: [ParticipantRef], now: Date,
-                                        cal: JSCalendar = .current) -> [ChallengeEntry]
+                                        cal: JSCalendar) -> [ChallengeEntry]
     public static func featuredChallenge(_ entries: [ChallengeEntry]) -> ChallengeEntry?
-    public static func featuredFromDiscovery(_ items: [OpenChallenge], now: Date, cal: JSCalendar = .current) -> ChallengeEntry?
-    public static func featuredLine(_ entry: ChallengeEntry?, locale: Locale = .current) -> String
+    public static func featuredFromDiscovery(_ items: [OpenChallenge], now: Date, cal: JSCalendar) -> ChallengeEntry?
+    public static func featuredLine(_ entry: ChallengeEntry?, locale: Locale) -> String
     public static func firstName(displayName: String?, handle: String?) -> String
-    public static func featuredKicker(_ entry: ChallengeEntry?, locale: Locale, cal: JSCalendar = .current) -> String
+    public static func featuredKicker(_ entry: ChallengeEntry?, locale: Locale, cal: JSCalendar) -> String
     /// nil for a stopped status (indeterminate); a measured template in the viewer's units (fact 19).
-    public static func challengeFigure(_ entry: ChallengeEntry?, status: GoalStatus?, rank: Rank? = nil, locale: Locale = .current,
+    public static func challengeFigure(_ entry: ChallengeEntry?, status: GoalStatus?, rank: Rank? = nil, locale: Locale,
                                        viewer: UnitsViewer) -> ChallengeFigure?
     public static func figureText(_ fig: ChallengeFigure?) -> String
     public static func membersText(_ n: Double?) -> String
@@ -3964,7 +3972,7 @@ types. `templateFromTracker` copies raw JSON (a stored `null` stays `null`).
 Since `ddecb23`:
 - 04's `GoalStatus` gains `public var stopped: ChallengeCountProblem? = nil`
   (08's type: `code` `"private"`, `key`, `label`), set only by
-  `Challenge.progress` (C-new-06-4); every reader of a challenge status
+  `Challenge.progress` (C-153); every reader of a challenge status
   tests it first (`standingFor`, `boardSelfValue`, `heroReading`; and
   `challengeFigure` through `indeterminate`).
 - `templateKeys` is 01's `ChallengeTemplate.templateKeys`, which now lists
@@ -4017,14 +4025,14 @@ public enum ChallengeEdit {
     public static func othersJoined(_ count: Double?, ownerIn: Bool = false) -> Int?
     public static func targetField(_ v: ChallengeValue, viewer: UnitsViewer) -> TargetField?
     public static func targetToStored(_ v: ChallengeValue, _ real: Double?, viewer: UnitsViewer) -> Int?
-    public static func editModel(_ c: ChallengeRef, now: Date = Date(), others: Int? = nil, cal: JSCalendar = .current,
+    public static func editModel(_ c: ChallengeRef, now: Date, others: Int? = nil, cal: JSCalendar,
                                  viewer: UnitsViewer) -> EditModel
     /// A measured target typed back as shown writes no goal (2.24 `untouched`).
     public static func editFields(_ c: ChallengeRef, draft: ChallengeEditDraft, model: EditModel,
                                   viewer: UnitsViewer) -> (fields: ChallengeEditFields?, problem: EditProblem?)
     public static func leaveModel(challenge: ChallengeRef?, participation: ParticipantRef?, tracker: TrackerRef?, entries: Int,
                                   participations: [ParticipantRef] = [], nameOf: ((String) -> String?)? = nil,
-                                  locale: Locale = .current) -> LeaveModel
+                                  locale: Locale) -> LeaveModel
 }
 
 // Util/Social/Challenges/ChallengeReadings.swift
@@ -4040,7 +4048,7 @@ public enum ChallengeReadings {
     public static func clamp01(_ n: Double) -> Double
     public static func fmtDate(_ iso: String?, withYear: Bool = false, words: DateWords) -> String
     public static func windowText(_ v: ChallengeValue?, withYear: Bool = false, words: DateWords) -> String
-    public static func challengeWindow(_ v: ChallengeValue?, now: Date, cal: JSCalendar = .current) -> ChallengeWindow
+    public static func challengeWindow(_ v: ChallengeValue?, now: Date, cal: JSCalendar) -> ChallengeWindow
     /// `target` nil = `fmt`; `unit` nil = the status's (`??`: "" stays ""). Stopped → big nil.
     public static func heroReading(_ s: GoalStatus?, fmt: (Double) -> String, target: ((Double) -> String)? = nil,
                                    unit: String? = nil) -> HeroReading
@@ -4050,8 +4058,8 @@ public enum ChallengeReadings {
     public static func readingText(_ s: GoalStatus?, format: ReadingFormat) -> String
     public static func paceLine(_ s: GoalStatus?, lifecycle: ChallengeLifecycle, window: ChallengeWindow?, fmt: (Double) -> String) -> String?
     public static func valueFormatter(substrate: String?, status: GoalStatus?, template: JSONObject? = nil, goal: Goal? = nil,
-                                      locale: Locale = .current, viewer: UnitsViewer) -> @Sendable (Double) -> String
-    public static func readingFormat(_ v: ChallengeValue?, status: GoalStatus?, locale: Locale = .current,
+                                      locale: Locale, viewer: UnitsViewer) -> @Sendable (Double) -> String
+    public static func readingFormat(_ v: ChallengeValue?, status: GoalStatus?, locale: Locale,
                                      viewer: UnitsViewer) -> ReadingFormat
     public static func challengeCount(total: Int, active: Int, joined: Int) -> String
     public static func whenText(_ lifecycle: ChallengeLifecycle, _ w: ChallengeWindow?) -> String?
@@ -4081,23 +4089,23 @@ public enum Groups {
     // window
     public static func dayOf(_ iso: String?) -> String
     public static func dayIso(_ key: String?) -> String?
-    public static func phaseOf(_ v: ChallengeValue?, now: Date, cal: JSCalendar = .current) -> Phase
-    public static func windowDays(_ v: ChallengeValue?, now: Date, cal: JSCalendar = .current) -> WindowDays
-    public static func whenWords(_ v: ChallengeValue?, now: Date, cal: JSCalendar = .current) -> String
+    public static func phaseOf(_ v: ChallengeValue?, now: Date, cal: JSCalendar) -> Phase
+    public static func windowDays(_ v: ChallengeValue?, now: Date, cal: JSCalendar) -> WindowDays
+    public static func whenWords(_ v: ChallengeValue?, now: Date, cal: JSCalendar) -> String
     public static func longDay(_ key: String, words: DateWords, cal: JSCalendar) -> String
     public static func dayMonth(_ key: String, words: DateWords, cal: JSCalendar) -> String
     public static func monthOf(_ key: String, words: DateWords, cal: JSCalendar) -> String
-    public static func wholeMonth(_ v: ChallengeValue?, cal: JSCalendar = .current) -> Bool
+    public static func wholeMonth(_ v: ChallengeValue?, cal: JSCalendar) -> Bool
     // measure (new: 2.8 "What a challenge measures")
     /// challengeMeasured: a measured amount, not a count of days. No viewer: it reads what the template measures.
     public static func challengeMeasured(_ v: ChallengeValue?) -> Bool
     /// challengeUnit: the viewer's unit when measured ("km" / "mi"), else the template's (or bound column's) words; "" for time or a moving goal.
     public static func challengeUnit(_ v: ChallengeValue?, viewer: UnitsViewer) -> String
     // rule
-    public static func fmtFor(_ v: ChallengeValue?, kind: String? = nil, locale: Locale = .current,
+    public static func fmtFor(_ v: ChallengeValue?, kind: String? = nil, locale: Locale,
                               viewer: UnitsViewer) -> (Double?) -> String
     public static func hasTarget(_ v: ChallengeValue?) -> Bool
-    public static func whatWords(_ v: ChallengeValue?, locale: Locale = .current, viewer: UnitsViewer) -> String
+    public static func whatWords(_ v: ChallengeValue?, locale: Locale, viewer: UnitsViewer) -> String
     public static func ruleLine(_ v: ChallengeValue?, words: DateWords, cal: JSCalendar, viewer: UnitsViewer) -> String
     public static func ruleSentence(_ v: ChallengeValue?, now: Date, words: DateWords, cal: JSCalendar, viewer: UnitsViewer) -> String
     public static func rowLine(_ v: ChallengeValue?, now: Date, words: DateWords, cal: JSCalendar,
@@ -4117,19 +4125,19 @@ public enum Groups {
                                 viewer: UnitsViewer) -> String
     // standing
     public static func daysLogged(_ entries: [EntryRef], _ v: ChallengeValue?, now: Date, misses: Bool = false,
-                                  cal: JSCalendar = .current) -> (done: Int, of: Int)
+                                  cal: JSCalendar) -> (done: Int, of: Int)
     /// nil when status.stopped (step 0).
     public static func standingFor(v: ChallengeValue?, status: GoalStatus? = nil, board: [RankedRow]? = nil,
-                                   entries: [EntryRef]? = nil, now: Date, cal: JSCalendar = .current, locale: Locale = .current,
+                                   entries: [EntryRef]? = nil, now: Date, cal: JSCalendar, locale: Locale,
                                    viewer: UnitsViewer) -> Standing?
     public static func boardMeasure(_ v: ChallengeValue?) -> BoardMeasure?
     /// Record numbers only, so no viewer; nil when status.stopped.
     public static func boardSelfValue(_ v: ChallengeValue?, status: GoalStatus? = nil, entries: [EntryRef]? = nil, now: Date,
-                                      cal: JSCalendar = .current) -> Double?
-    public static func boardValue(_ v: ChallengeValue?, status: GoalStatus?, locale: Locale = .current, viewer: UnitsViewer) -> String
+                                      cal: JSCalendar) -> Double?
+    public static func boardValue(_ v: ChallengeValue?, status: GoalStatus?, locale: Locale, viewer: UnitsViewer) -> String
     public static func eyebrowFor(space: Bool = false, visibility: String?, count: Int? = nil) -> String
     public static func boardNote(_ v: ChallengeValue?, days: Bool = false, viewer: UnitsViewer) -> String
-    public static func togetherWords(_ rows: [RankedRow], _ v: ChallengeValue?, locale: Locale = .current, viewer: UnitsViewer) -> String
+    public static func togetherWords(_ rows: [RankedRow], _ v: ChallengeValue?, locale: Locale, viewer: UnitsViewer) -> String
     // groups
     public static func tidTime(_ key: String?) -> Double?
     public static func groupChoices(_ groups: [(uri: String, name: String?, skey: String?)], words: DateWords) -> [GroupChoice]
@@ -4156,7 +4164,7 @@ public struct JoinModel: Sendable, Hashable {
 }
 public struct ActionMain: Sendable, Hashable { public var kind: String?; public var label: String? }
 public extension Groups {
-    static func joinable(_ v: ChallengeValue?, now: Date, cal: JSCalendar = .current) -> Bool
+    static func joinable(_ v: ChallengeValue?, now: Date, cal: JSCalendar) -> Bool
     static func notInvited(_ c: ChallengeRef?, viewerDid: String?) -> Bool
     static func actionWords(_ main: ActionMain?, name: String?) -> String
     /// No viewer: a measured challenge names its dimension ("measures distance"), any other its template's own unit.
@@ -4210,11 +4218,11 @@ public extension Groups {
     /// A measured reach target is typed in the viewer's unit and stored in the base (Figures.displayToStoredNumber).
     static func goalForWin(_ win: String?, _ m: DraftMetric?, target: String? = nil, viewer: UnitsViewer) -> JSONObject?   // key order kept
     static func scratchTemplate(_ m: DraftMetric?) -> JSONObject                             // + dimension when it measures
-    static func defaultDates(now: Date, cal: JSCalendar = .current) -> (start: String, end: String)
-    static func emptyDraft(now: Date, cal: JSCalendar = .current) -> ChallengeDraft
+    static func defaultDates(now: Date, cal: JSCalendar) -> (start: String, end: String)
+    static func emptyDraft(now: Date, cal: JSCalendar) -> ChallengeDraft
     /// Reads only winOptions' ids, which no viewer changes, so it takes none (a private winIDs(m)).
     static func draftProblem(_ d: ChallengeDraft?, trackers: [TrackerRef] = [], now: Date, step: DraftStep? = nil,
-                             cal: JSCalendar = .current) -> DraftProblem?                   // step nil = 'all'
+                             cal: JSCalendar) -> DraftProblem?                   // step nil = 'all'
     static func draftBlocker(_ d: ChallengeDraft?, trackers: [TrackerRef] = [], now: Date, step: DraftStep? = nil) -> String
     static func bindsAsIs(_ t: TrackerRef?, _ d: ChallengeDraft?, spaceOf: (TrackerRef) -> String?) -> Bool
     static func takePartWords(_ t: TrackerRef?, _ d: ChallengeDraft?, spaceOf: (TrackerRef) -> String?) -> TakePart
@@ -4243,8 +4251,8 @@ Sendable, Hashable, Codable`, so `ChallengeDraft: Hashable` (here,
 file that declares the type, which is why the fix was 03's.
 
 **The viewer (since `ddecb23`).** Every function above that prints or reads
-a measured figure takes `viewer: UnitsViewer` with no default (C-new-06-1;
-07's C-new-07-1): `challengeUnit`, `fmtFor`, `whatWords`, `ruleLine`,
+a measured figure takes `viewer: UnitsViewer` with no default (C-150;
+07's C-156): `challengeUnit`, `fmtFor`, `whatWords`, `ruleLine`,
 `ruleSentence`, `rowLine`, `gapWords`, `standingFor`, `boardValue`,
 `boardNote`, `togetherWords`, `joinSentence`, `winOptions`, `metricTarget`,
 `goalForWin`, `challengeFields` and `draftRule`. The JS reads the store's
@@ -4258,7 +4266,7 @@ template)`), so a pin never applies (07's `Figures` with `owner: nil`).
 which is why `challengeMeasured`, `qualifyWords`, `metricOf`,
 `boardSelfValue` and `draftProblem` take none. `movingGoal` and
 `workoutSport` read 09's `Workout.isMovingField` and `Workout.sportOf` on
-the bare template, `WorkoutSubject(jsObject: template)` (C-new-09-7).
+the bare template, `WorkoutSubject(jsObject: template)` (C-183).
 `workoutSport` keeps `sportOf`'s `Sport?` (nil when the template is not a
 workout, the fallback for an unknown sport), and that `Sport` is what
 `Workout.countWords` and the "Most runs" words take.
@@ -4338,9 +4346,9 @@ public enum SpacesView {
     public static func halfMadeWords(failed: GroupStepFailure?, pending: [String], owner: String?, picked: Int) -> String
     public static func deleteGroupWords(trackers: [(name: String?, entries: Int)]) -> DeleteGroupWords
     public static func groupBoardRows(_ ranked: [RankedRow], _ v: ChallengeValue?, hrefFor: ((String, RankedRow) -> String?)? = nil,
-                                      locale: Locale = .current, viewer: UnitsViewer) -> [GroupBoardRow]
+                                      locale: Locale, viewer: UnitsViewer) -> [GroupBoardRow]
     public static func groupPlace(_ ranked: [RankedRow]) -> Groups.Standing?          // kind unused ("")
-    public static func boardLine(_ ranked: [RankedRow], _ v: ChallengeValue?, locale: Locale = .current, viewer: UnitsViewer) -> String
+    public static func boardLine(_ ranked: [RankedRow], _ v: ChallengeValue?, locale: Locale, viewer: UnitsViewer) -> String
     public static func remoteSpaceWhy(_ reason: RemoteSpaceReason?) -> String
     public static func spaceReadReason(status: Int?, code: String?, message: String?) -> RemoteSpaceReason   // nil error → .error
 }
@@ -4423,8 +4431,8 @@ public enum Notifications {
     public static func time(_ n: NotificationRow?) -> Double          // ms; 0 when both fields empty; NaN when unparseable
     public static func text(_ n: NotificationRow?) -> String
     public static func target(_ n: NotificationRow?) -> NotificationTarget?
-    public static func clock(_ n: NotificationRow?, cal: JSCalendar = .current) -> String
-    public static func groupByDay(_ rows: [NotificationRow], now: Date, cal: JSCalendar = .current, words: DateWords) -> [NotificationDay]
+    public static func clock(_ n: NotificationRow?, cal: JSCalendar) -> String
+    public static func groupByDay(_ rows: [NotificationRow], now: Date, cal: JSCalendar, words: DateWords) -> [NotificationDay]
 }
 ```
 
@@ -4470,10 +4478,10 @@ public enum Referrals {
     public static func nextStep(_ count: Double?, steps: [ReferralStep]) -> NextStep?
     /// The figure is formatNum(c) in `locale` (no longer pinned to en-GB).
     public static func countWords(count: Double? = 0, state: AppViewState = .dark, online: Bool = true, loading: Bool = false, failed: Bool = false,
-                                  locale: Locale = .current) -> ReferralCount
+                                  locale: Locale) -> ReferralCount
     public static func invitesModel(count: Double? = 0, state: AppViewState = .dark, online: Bool = true, loading: Bool = false, failed: Bool = false,
                                     badges: [Badge] = Leveling.badges, tiers: [(min: Int, name: String)] = ReferralService.tiers,
-                                    locale: Locale = .current) -> InvitesModel
+                                    locale: Locale) -> InvitesModel
     public static func answerWords(_ a: InviteAnswer?, name: String?, offline: Bool = false, followed: Bool = false) -> String
     public static func inviteQuestion(_ name: String?) -> String
 }
@@ -4581,7 +4589,7 @@ public enum ShareText {
     public static func shareableAnswer(_ a: SummaryAnswer?) -> Bool
     /// datasetShareLine (new): a form's answer line from each row's PUBLIC value (FieldPrivacy.broadcastValue),
     /// a workout's in its sport's words ("Ran 10.2 km in 52:10"); "" with no rows.
-    public static func datasetShareLine(_ tracker: TrackerRef?, rows: [EntryRef], locale: Locale = .current,
+    public static func datasetShareLine(_ tracker: TrackerRef?, rows: [EntryRef], locale: Locale,
                                         viewer: UnitsViewer) -> String
     public static func fitPostLines(head: String = "", lines: [String], tail: String = "") -> String
     /// og gains summaryRoute's `route` and `color` (TrackerLabels.colorIdOf(tracker).rawValue, C-23) when exactly
@@ -4654,7 +4662,7 @@ public enum ShareLog {
     public static func goalPeriodWords(_ g: Goal?) -> String
     /// A measured tracker's valueText is Figures.measuredFigure in the composer's units (2.19).
     public static func logShareFigure(_ t: TrackerRef?, entries: [EntryRef], valueScaled: Int? = nil, now: Date,
-                                      engine: GoalEngine, metrics: Metrics, locale: Locale = .current, cal: JSCalendar = .current,
+                                      engine: GoalEngine, metrics: Metrics, locale: Locale, cal: JSCalendar,
                                       viewer: UnitsViewer) -> ShareFigure
 }
 
@@ -4691,7 +4699,7 @@ public enum OGKind: String, Sendable { case log, goal, record, streak, challenge
 **Since `ddecb23`.** The iOS app builds the `/api/og` and `/s` URLs; it
 never draws the card. `api/og.js`' route drawing (2.21, the box, the stroke,
 the colours) and `api/share.js`' forwarding stay web functions, so nothing in
-Swift ports them (I-new-06-1). `ogRouteParam` is one call to 09's
+Swift ports them (I-63). `ogRouteParam` is one call to 09's
 `WorkoutRoute.coarseRoute` (`route.js`): until that port lands, a summary
 with a route simply carries no `route` key (the card without a line, which
 is what the web sends whenever the coarse line comes back null).
@@ -4918,7 +4926,7 @@ ride (stopped) = check-groups: a public form, columns distance (km, 1) and hr (H
 - `URIComponent.encode("did:plc:preview7harness7fixturez")` → `"did%3Aplc%3Apreview7harness7fixturez"`;
   `URIComponent.decode("a%3Ab")` → `"a:b"`; `decode("%E0%A4%A")` → nil.
 
-- Since `ddecb23` (C-new-06-3; scratch Node 22 `toLocaleString`): `JSLocaleNumber.fixed(1e21, digits: 0, en_US)` →
+- Since `ddecb23` (C-152; scratch Node 22 `toLocaleString`): `JSLocaleNumber.fixed(1e21, digits: 0, en_US)` →
   `"1,000,000,000,000,000,000,000"` and `fixed(1.5e21, digits: 2)` → `"1,500,000,000,000,000,000,000.00"` (never `"1e+21"`,
   which is what `toFixed` gives); the same one implementation 07 uses.
 
@@ -6140,7 +6148,7 @@ recomputed with the placeholder).
     edit (2.24 `targetField`, `targetToStored`): a free-text column or total
     edits as `{ count, …, rows }` and a typed figure is truncated, while
     every reading above shows the column's figure. Port that as the JS does;
-    I-new-06-2 asks the owner whether the web should change it.
+    I-64 asks the owner whether the web should change it.
 13. **The workout paths take 09's names.** 09 specifies
     `route.js` as `WorkoutRoute` (`Util/Workouts/WorkoutRoute.swift`:
     `coarseRoute(_:maxPoints:precision:maxChars:)`, `decodePolyline`,
@@ -6149,22 +6157,23 @@ recomputed with the placeholder).
     (`Util/Workouts/Workout.swift`, 09 §3.6): `isWorkout`, `sportOf`,
     `storedSportOf`, `countWords(_:_:)`, `rowFigure`, `rowReading`,
     `routeLabel(_:day:distance:)`, `isMovingField`, `Sport`'s `noun`,
-    `plural` and `past`, and `Workout.fallback`. Under C-new-09-7 each takes
+    `plural` and `past`, and `Workout.fallback`. Under C-183 each takes
     a `WorkoutSubject` or a `TrackerRef?`, and every words function takes a
     `Sport` resolved once (`sportEntry(of:)`). The call sites in 2.2, 2.3,
     2.5, 2.8, 2.16 and 2.23 take those names with no change of behaviour.
     Which holder each call passes is in 3.4 (a feed item's
     `holderRecord`), 3.5 (a profile row's record), 3.6 (a tracker, or
     `WorkoutSubject(jsObject:)` on a bare template), 3.7 (the template) and
-    2.16 (the tracker). One difference with 09: 09 §3.6 writes a feed item's
-    subject `WorkoutSubject(holder: value)`. That drops the holder's `uri`,
-    which 07 reads to know the owner, so the owner's pin would be lost on
-    their own AppView items. This file uses `WorkoutSubject(item.holderRecord)`
-    (the JS `itemTracker(item)` keeps `uri: trackerUri || uri`).
+    2.16 (the tracker). 09 §3.6 first wrote a feed item's subject
+    `WorkoutSubject(holder: value)`. That drops the holder's `uri`, which
+    07 reads to know the owner, so the owner's pin would be lost on their
+    own AppView items. Both files now use `WorkoutSubject(item.holderRecord)`
+    (the JS `itemTracker(item)` keeps `uri: trackerUri || uri`; settled by
+    the fold).
 14. **The OG card's route is drawn only by the web.** `api/og.js` decodes
     `route` and draws it (2.21); the iOS app only sends the parameter. A
     native share sheet that wanted its own card image would need that
-    drawing ported, which is not planned (I-new-06-1).
+    drawing ported, which is not planned (I-63).
 
 ---
 
@@ -6586,7 +6595,7 @@ check-groups 52, check-friends 77, check-sharing 39, check-social-models
 - 2.24 did not say that a form bound to a free-text column still edits as
   a row count (`{ count, 50005, rows, 1 }`, 12.5 stored as 12) while
   `whatWords` reads `Reach 5,000.5 kcal`; added there, to 5.14 and to
-  section 6 item 12, and asked as I-new-06-2.
+  section 6 item 12, and asked as I-64.
 - 2.24 `editFields`: `undefined` is NaN, not 0, in `Number(draft.target)`
   (the outcome is unchanged).
 - 2.27 gave `personalWords` Swift parameters (`Double?`, `JSONValue?`) that
@@ -6633,31 +6642,31 @@ and its Coordination paragraph), this table and C-23 win.
 
 | Section | Change | Rests on |
 |---|---|---|
-| Header | a "Read since web `2ac5180`" bullet; the 01, 04, 05 and 09 bullets name the Swift as built or renamed (`TrackerVisibility`, `jsString`, `TrackerLabels.labelOf`/`colorIdOf` over `TrackerLabel`, `DatasetSchema.rollupAsts`, `Rollup.vars`, `Drafts.buildFields(_:now:system:)`, `JSText.clampText`, 09's `Workout`) | `git diff ddecb23 2ac5180`; 00 §5; C-23, C-25; C-new-09-7; K1.1, K1.4 |
+| Header | a "Read since web `2ac5180`" bullet; the 01, 04, 05 and 09 bullets name the Swift as built or renamed (`TrackerVisibility`, `jsString`, `TrackerLabels.labelOf`/`colorIdOf` over `TrackerLabel`, `DatasetSchema.rollupAsts`, `Rollup.vars`, `Drafts.buildFields(_:now:system:)`, `JSText.clampText`, 09's `Workout`) | `git diff ddecb23 2ac5180`; 00 §5; C-23, C-25; C-183; K1.1, K1.4 |
 | 0, facts 2 and 16 | cross-references fixed: the call sites are in 2.0.1 and the English tables in 2.0.3 (they said 2.0.2 and 2.0.4) | read |
 | 0, fact 17 | the origin is `AppConfig.webAppURL` (`URL?`), its absolute string without trailing slashes; empty is a configuration error | 00 §5; C-35 |
-| 0, fact 22 (new) | the account is an argument, never state: every input that names an account is the active one's (`tokens.activeDid()`); a switch is an in-process store swap; nothing computed for one account is kept, posted or shown under the next; a `/s` link's `ref` is the handle (else the DID) of the account that built it | P9.1, D-29; 03 §2.2a; C-new-11-4; 12 §1.6; 13 §1.3 |
+| 0, fact 22 (new) | the account is an argument, never state: every input that names an account is the active one's (`tokens.activeDid()`); a switch is an in-process store swap; nothing computed for one account is kept, posted or shown under the next; a `/s` link's `ref` is the handle (else the DID) of the account that built it | P9.1, D-29; 03 §2.2a; C-197; 12 §1.6; 13 §1.3 |
 | 2.0.1 | the built names: `JSText.trim`/`trimEnd`, `JSText.clampText` (moved from 05), `JSText.utf8Count` takes a `String` (`RichText.utf8Len(nil)` is 0 through `?? ""`), `utf8Equal`, `jsString` | K1.1 `JSText.swift`; 00 §5; r-tk-verify §4 |
 | 2.0.4 | every `localeCompare` is `jsLocaleCompare`, `buildFeed`'s too, with the two Node 22 orders that differ from `<` | C-19; Node 22 |
 | 2.0.5 | `og.js`'s and `appLink.js`'s `qs` is `queryDroppingEmpty`; `query(items:)` keeps `key=` and is 03's and `shareDestination`'s; `decodeForm` is the WHATWG parser, which Node's `new URLSearchParams(string)` is not where a name or value mixes a raw non-ASCII character with escapes `decodeURIComponent` refuses | K1.1 `FormURLEncoding.swift` and its tests; r-tk-verify §4; Node 22 |
 | 2.1 | the gotcha names `jsLocaleCompare` | C-19 |
-| 2.16 | `workoutShareLine` in Swift (09's `Workout` through its `TrackerRef?` overloads, the sport resolved once); `summaryRoute`'s colour is `colorIdOf(tracker).rawValue` | C-new-09-7; C-23 |
+| 2.16 | `workoutShareLine` in Swift (09's `Workout` through its `TrackerRef?` overloads, the sport resolved once); `summaryRoute`'s colour is `colorIdOf(tracker).rawValue` | C-183; C-23 |
 | 2.18 | the Swift note: every `ShareBoard` function that draws a tile takes that `now`, with `cal`, `locale` and `viewer` (it said a `Dashboard` instance was built with it) | 00 §5; 3.10 |
 | 2.21 | the origin as fact 17; C-96's order (the sentence that had `ref` captured after the destination now leaves the order to it); the query read from `percentEncodedQuery` with `decodeForm` (the first pair wins) and `dest`'s query written back with `query(items:)` (`/x?a=&b` → `/x?a=&b=`) | C-35, C-96; `api/share.js`; Node 22 |
 | 3.1 | tests under `Tests/TrackerKitTests/`, each in its source's folder; the table's renames (`FeedCardModel`, `TileQuoteModel`, `ChallengeNoteInput`, `ProfileTab: Codable`), the K1.1 rows as built, `AppViewState` in its own file; the conventions add fact 22 | 00 §4, §4.6, §5; C-70; K1.1 |
 | 3.2 | rewritten to the built API (`JSText`, `JSLocaleNumber.fixed` alone, `FormURLEncoding.encode`, `query(items:)`, `queryDroppingEmpty`, `decodeForm`, `URIComponent`) | K1.1 sources; 00 §3.10 |
-| 3.4 | `FeedCardModel` (`clusterItems` and `cardWords`, renamed, lose their `cal` and `locale` defaults); the workout calls take `item.holderRecord`, whose `uri` tells 07 the owner (their pin) | 00 §5; C-31; C-new-06-2; C-new-09-7; `units.js` (owner by `didOfUri`) |
-| 3.5 | `ProfileTab: Codable`; `TileQuoteModel`; the tile's sport is `Workout.sportEntry(of:)` on the record | 00 §5; C-new-09-7 |
-| 3.6 | `templateFromDraft` and `buildTemplate` take `buildFields: (TrackerDraft) -> JSONObject` (05's `Drafts.buildFields(_:now:system:)`); `compatibleTrackers` reads 09's `isWorkout` and `storedSportOf` | 00 §5; 05; C-new-09-7 |
-| 3.7 | `hashLabel -> TrackerLabel`; `Mention` is `Hashable`; `measure(v)` is 07's `FigureHelpers.goalFigureOpts` on the template's holder, else `FigureOpts()` (the JS's `{}`, not `[:]`); `movingGoal` and `workoutSport` read 09 on `WorkoutSubject(jsObject: template)`; `goalForWin` compares JSON by meaning; `ChallengeNoteInput` | C-23, C-33, C-69; 00 §5; 07; r-spec07-verify; C-new-09-7 |
-| 3.8 | `SpaceGateInput` gets a memberwise init; the store side is 02's `SpaceStore.gateInput`, which 02 has yet to declare (For 00) | 00 §5; 02 §3.8 |
+| 3.4 | `FeedCardModel` (`clusterItems` and `cardWords`, renamed, lose their `cal` and `locale` defaults); the workout calls take `item.holderRecord`, whose `uri` tells 07 the owner (their pin) | 00 §5; C-31; C-151; C-183; `units.js` (owner by `didOfUri`) |
+| 3.5 | `ProfileTab: Codable`; `TileQuoteModel`; the tile's sport is `Workout.sportEntry(of:)` on the record | 00 §5; C-183 |
+| 3.6 | `templateFromDraft` and `buildTemplate` take `buildFields: (TrackerDraft) -> JSONObject` (05's `Drafts.buildFields(_:now:system:)`); `compatibleTrackers` reads 09's `isWorkout` and `storedSportOf` | 00 §5; 05; C-183 |
+| 3.7 | `hashLabel -> TrackerLabel`; `Mention` is `Hashable`; `measure(v)` is 07's `FigureHelpers.goalFigureOpts` on the template's holder, else `FigureOpts()` (the JS's `{}`, not `[:]`); `movingGoal` and `workoutSport` read 09 on `WorkoutSubject(jsObject: template)`; `goalForWin` compares JSON by meaning; `ChallengeNoteInput` | C-23, C-33, C-69; 00 §5; 07; r-spec07-verify; C-183 |
+| 3.8 | `SpaceGateInput` gets a memberwise init; the store side is 02's `SpaceStore.gateInput`, which 02 now declares (the fold) | 00 §5; 02 §3.8 |
 | 3.9 | `PersonRef` gains `did` and `avatar`; `AppViewState` gains `offline`, in its own file, and `Referrals.countWords` reads it as live | C-70; 00 §4, §5; `referrals.js` |
 | 3.10 | `colorIdOf(…).rawValue`; `AppLinks.origin` from `webAppURL`; `ShareBoard` as static functions taking `board: DashboardRef`, and all but `chartHeldBack` `now`, `cal`, `locale` and `viewer`, over 05's `Dashboard` namespace | C-23, C-35; 00 §5 |
 | 4 | row 1 built; rows 5 to 11 name 09's `Workout`, 05's `Drafts.buildFields` and `Dashboard`, `JSText.clampText`; the wait names 09's R1, R2, W1 and W2; the link handler follows C-96; the model's gates follow C-61 | K1.1; 00 §5; 09 §4; C-61, C-96 |
 | 5.0 | London is pinned in Swift, not by `check-friends` (under Pacific/Chatham it fails one case); the platform data on Linux (U+202F, en-GB's comma and "Sept", no lakh, de-CH's U+2019, `fixed`'s NaN) | the runs above; 00 §6.4 pitfall 12; r-tk-verify §4 |
 | 5.1 | `JSText.utf8Count` takes a `String`; `JSFormat.formatNum` for the old `plain` rows; `queryDroppingEmpty` for the old `query` row; two `decodeForm` rows | K1.1 tests; r-tk-verify §4; Node 22 |
 | 5.2 | `RichText.utf8Len` rows, `nil` → 0 | 2.0.1 |
-| 6 | items 1, 2, 3, 6, 7 and 10 say what settled them; item 13 rewritten to 09's names (`countWords(_:_:)`, `routeLabel(_:day:distance:)`), with the feed item's holder | 00 §3.16, §4, §5; C-19, C-35, C-60, C-61; C-new-09-7 |
+| 6 | items 1, 2, 3, 6, 7 and 10 say what settled them; item 13 rewritten to 09's names (`countWords(_:_:)`, `routeLabel(_:day:distance:)`), with the feed item's holder | 00 §3.16, §4, §5; C-19, C-35, C-60, C-61; C-183 |
 
 Checked: the full TrackerKit suite passes (`swift test`, 251 tests in 29
 suites), the K1.1 suites 5.1 quotes among them (`JSTextTests`,
@@ -6685,28 +6694,28 @@ had named in Swift is renamed. `FriendsFeed.routeDayWords` and
 
 **Proposed rulings:**
 
-- **C-new-06-1 The viewer threads through the social utils.** Every 06
+- **C-150 The viewer threads through the social utils.** Every 06
   function whose JS reads the units registry (directly or through
-  `figures.js`) takes `viewer: UnitsViewer` with no default (C-new-07-1):
+  `figures.js`) takes `viewer: UnitsViewer` with no default (C-156):
   the lists in 3.3 to 3.10. Functions that read only what a record measures
   (`challengeMeasured`, `qualifyWords`, `metricOf`, `boardSelfValue`,
   `draftProblem`, `compatibleTrackers`) take none. Screens and intents pass
   `store.unitsViewer`; a post, invite or OG card is composed once in the
   composer's viewer.
-- **C-new-06-2 `FeedItem` adopts C-new-07-5 and adds `holderRecord`.** The
+- **C-151 `FeedItem` adopts C-160 and adds `holderRecord`.** The
   four fields and `route` are stored; `figureFields` feeds 07's
   `FigureHelpers.itemTracker`, and `holderRecord: TrackerRef` feeds 08's
   `FieldPrivacy` (item.tracker, else a `RepoRecord` of the tracker's uri with
   the item's figure fields as its value). This settles 07's `FigureHolder`
   against 08's `TrackerRef` for feed items without either spec importing 06.
-- **C-new-06-3 One `JSLocaleNumber.fixed`, expanding at or past 1e21.** The
-  same implementation C-new-07-4 asks for; 06 owns it (3.2), 07 calls it.
-- **C-new-06-4 04's `GoalStatus` gains `stopped: ChallengeCountProblem?`.**
+- **C-152 One `JSLocaleNumber.fixed`, expanding at or past 1e21.** The
+  same implementation C-159 asks for; 06 owns it (3.2), 07 calls it.
+- **C-153 04's `GoalStatus` gains `stopped: ChallengeCountProblem?`.**
   Default nil; set only by `Challenge.progress` when 08's
   `challengeCountProblem` answers. Every reader of a challenge status tests
   it before reading a figure (3.6). Owner of the type: 04; of
   `ChallengeCountProblem`: 08.
-- **C-new-06-5 01's `ChallengeTemplate.templateKeys` lists `dimension`.**
+- **C-154 01's `ChallengeTemplate.templateKeys` lists `dimension`.**
   Ten keys, `dimension` after `scale`, never `entryMode` or `sport` (they ride
   only on a workout's template, added by `pickTemplate`'s `withWorkout`).
   01 owns the constant; 06 reads it. 01 already lists it at HEAD
@@ -6714,14 +6723,14 @@ had named in Swift is renamed. `FriendsFeed.routeDayWords` and
 
 **Owner questions:**
 
-- **I-new-06-1 Should the iOS app draw its own share card?** The web's
+- **I-63 Should the iOS app draw its own share card?** The web's
   `api/og.js` draws the summary's route on the OG card (2.21); the iOS app
   sends `route` and `color` in the URL and the web draws it. Options: (a)
   the web draws every card, the app only builds URLs (the web's behaviour,
   nothing to port); (b) the app renders a card image itself for the share
   sheet (porting 2.21's drawing to SwiftUI's `ImageRenderer`, a second
   implementation to keep in step). Default: (a).
-- **I-new-06-2 Should editing a form challenge bound to a free-text column
+- **I-64 Should editing a form challenge bound to a free-text column
   edit that column's figure?** Since `ddecb23` every reading of such a
   challenge shows the column (`Reach 5,000.5 kcal`), but the owner's edit
   (`challengeEdit.js#targetField`, `targetToStored`) still offers a whole
@@ -6775,27 +6784,31 @@ item (`coarseRoute`), and the workout branches after 09's second pass
   - `check-friends` does not pin its zone (it builds
     `new Date('2026-10-18T20:20:00')` in the machine's): take its vectors
     under `TZ=Europe/London`, as the other benches pin themselves.
-- **C-new and I-new:** none added (the next would be C-new-06-6 and
-  I-new-06-3). Fact 22 follows 03 §2.2a and C-new-11-4 and binds no one
+- **C-new and I-new:** none added (the next would be C-155 and
+  I-65). Fact 22 follows 03 §2.2a and C-197 and binds no one
   further: 12 §1.6 and 13 §1.3 already rebuild their view models on an
-  account change. C-new-06-1 to 06-5 and I-new-06-1 and 06-2 stand.
+  account change. C-150 to 06-5 and I-63 and 06-2 stand.
 - **Conflicts for 00:**
   - 09 §3.6's porting note gives a feed item's holder as
     `WorkoutSubject(holder: value)`. 06 uses `WorkoutSubject(item.holderRecord)`
     (the `TrackerRef?` overloads), which keeps the `uri`: `units.js` finds
     the owner by `didOfUri(tracker.uri)` and `workout.js#holderOf` keeps
     `t.uri`, so without it the owner loses their pin on their own items
-    (section 6 item 13). 09's line should name the record form.
+    (section 6 item 13). 09's line should name the record form (done by
+    the fold: 09 §3.6 names `WorkoutSubject(item.holderRecord)`).
   - 13 still names `ChallengeView` and `Profile.effective` in its tables,
-    which 00 §5 renames `ChallengeReadings` and `EffectiveProfile.resolve`.
+    which 00 §5 renames `ChallengeReadings` and `EffectiveProfile.resolve`
+    (fixed by the fold; 13's app screen keeps `ChallengeView.swift`).
   - 02's `SpaceStore` (§3.8) declares no `gateInput`, though 00 §5's 06
     row says 02 adds it and 3.8 reads it; 13 passes the store itself
     (§16.2, `SpacesView.spaceGate(spaceStore, online:)`; §6.7's `spaces`),
     where `spaceGate` takes a `SpaceGateInput`. 02 should add
-    `gateInput: SpaceGateInput` and 13 pass it.
+    `gateInput: SpaceGateInput` and 13 pass it (done by the fold: 02 §3.8
+    declares it, 13 passes `spaceStore.gateInput`).
   - 12 §13 still lists `Boards/ShareBoard.swift` with `boardSharePayload`
     and `chartSharePayload`, which 00 §4 gives to 06's
-    `Util/Social/Share/ShareBoard.swift` (section 6 item 2).
+    `Util/Social/Share/ShareBoard.swift` (section 6 item 2). Fixed by the
+    fold: 12 §13 calls 06's file and ports no second one.
 - **Settled:** the 2026-12-16 Coordination paragraph (two `colorIdOf`
   forms), by C-23: one `TrackerLabels.colorIdOf -> TrackerLabel` (K1.4).
   05's own `Drafts.clampText`: 05's reconcile now calls 06's built

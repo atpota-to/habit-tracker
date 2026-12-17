@@ -136,7 +136,7 @@ which reads the device's region; 2.4.9).
    session is the store bound to one account (P9.1). On an account change
    the web reloads, and the next account's `initTrackers` starts `partsAt`
    and `folderPartsAt` at nil; iOS rebinds in process (03 §2.2a, 02
-   C-new-02-10), and 02's `reset()` (`resetTrackers`) sets them nil with
+   C-127), and 02's `reset()` (`resetTrackers`) sets them nil with
    the parts' bookkeeping and the space reads behind `privateRead`. The
    next account paints from its own snapshot (keyed by DID), so every hold
    and gate here (facts 10, 19, 21, 23) reads as at a cold start of that
@@ -153,7 +153,7 @@ which reads the device's region; 2.4.9).
     input's OWN visibility is private; a broadcast surface only when every
     input's own visibility is public, and never in a space.
 12. **A challenge can't count a private column** or a total that reads one
-    (`challengeCountProblem`); an off-your-profile column counts (I-new-08-1).
+    (`challengeCountProblem`); an off-your-profile column counts (I-68).
     A challenge's template never carries column visibility
     (`stripForTemplate`). `cleanFieldPrivacy` only ever deletes.
 13. **Routes go where the tracker's routes say, in effect.**
@@ -171,7 +171,7 @@ which reads the device's region; 2.4.9).
 15. **Identity becomes equality.** The JS returns "the same array" or "the
     same object" when nothing changes, and its callers memo on identity.
     Swift returns an equal value; tests assert `==`; a caller that must know
-    whether anything changed compares (C-new-08-4).
+    whether anything changed compares (C-171).
 
 ### 0.2 Areas and their parts (`areas.js`, `areaTemplates.js`)
 
@@ -753,7 +753,7 @@ no marker.
   record.route)`. So a public entry gaining a route is refused on private
   routes, routes off, not a workout, a tracker in a space, an unknown
   tracker, an untrimmed route, or `route: null`. Swift compares `prior` and
-  the route by `JSONValue` equality (C-new-08-5).
+  the route by `JSONValue` equality (C-172).
 
 #### 2.1.11 Totals, metrics and goals
 
@@ -817,7 +817,7 @@ The line only describes; nothing here changes a metric.
   `label` = `labelOf(column)` for a field, `String(rollup.label || key ||
   '').trim()` for a rollup, falling back to `String(key || '')`. An
   off-your-profile column counts (the bench calls it "the owner's open
-  question": I-new-08-1).
+  question": I-68).
 - `canCountForChallenge = !challengeCountProblem`.
 - `stripForTemplate(fields)`: not an array, or no object item with a
   `visibility` key (any value, `null` included) → the input as it is; else
@@ -920,12 +920,12 @@ when it changes. So:
   row)`; `PrivateInputs.partsHold` and `routeHold` = the FieldPrivacy
   functions over a `PartsState`. No store, no clock; asserted by
   `PrivateInputsTests`. The file also declares `PartsState`, `PartsHold`
-  and `InputLocks` (C-new-08-2).
+  and `InputLocks` (C-169).
 - **Observing half (TrackerKit, `TrackerStore+Selectors`, owner 02):**
   three selectors beside 02's `goalHeld`, as 00 §3.18's `ownRecords` is a
   store property over 05's pure `OwnRecords.ownRecordsState`:
   `store.privateInputLocks(for:row:)`, `store.privatePartsHold(for:entries:)`
-  and `store.routeHold(for:entries:)` (3.4, C-new-08-3). Each reads 02's
+  and `store.routeHold(for:entries:)` (3.4, C-170). Each reads 02's
   `privatePartSpace`, `partsAt` and `partsState`, which observe the space
   store too, and calls the pure half.
 - **App side: no file.** The views that called the hooks (11: the log sheet,
@@ -1060,7 +1060,7 @@ The counted and named forms are in 2.4.8. Every apostrophe is U+2019.
   `[pulse, water, run, CH, plan]`. The folder passed as a bare URI has no
   members, so a part's public URIs all drop. A JS gotcha: `members` given
   as a string is iterated character by character (`"x"` → `["x"]`); the
-  Swift port reads a non-array as none (C-new-08-6).
+  Swift port reads a non-array as none (C-173).
 - `areaMembers(folder, part = null, { trackers = [], challenges = [],
   privateRead = false })`:
   1. `byUri = new Map(trackers with a text uri → [uri, t])`, so of a
@@ -1226,7 +1226,7 @@ unavailable reads `''` (the private words say the rest).
   passes none at `ddecb23`) `presetFields` takes its own default, 07
   `units.viewerSystem()` (the registry's system, else the device's). The
   Swift signature takes `system` explicitly, and 02's `seedArea` passes
-  `unitsViewer.system` when given nil (02's C-new-02-9), the same system.
+  `unitsViewer.system` when given nil (02's C-126), the same system.
 - `templateFolderMembers(draft, created = {})`: `made(id)` reads `created`
   as a `Map` (`get`) or a plain object (`[id]`); for each checked row, `uri
   = row.existing?.uri || made(row.presetId)`; push it when it has text and
@@ -1354,11 +1354,11 @@ All under `ios/Packages/TrackerKit/Sources/TrackerKit/`. Foundation only.
 the target.
 
 Types this spec needs from others, all declared by 01's update in this
-pass: `RepoRecord.part: JoinedPart?` and `JoinedPart` (C-new-08-1 asks 00
+pass: `RepoRecord.part: JoinedPart?` and `JoinedPart` (C-168 asks 00
 §3.3 to list it); `FieldVisibility`, `RouteVisibility`; `FieldDef.visibility`
 and `ownVisibility`; `MetricDef`; `RouteValue`; `TrackerCollection.entryPart`.
 From 02: `privatePartSpace`, `partsAt`, `partsState`, and the three
-selectors of 3.4 (C-new-08-3). For areas: 01's `FolderPartValue`,
+selectors of 3.4 (C-170). For areas: 01's `FolderPartValue`,
 `RepoRecord.folderPart`, `FolderPartRef`, `TrackerCollection.folderPart`;
 05's `TrackerList`, `FolderMembers`, `OnboardingPresets`, `OnboardingPreset`,
 `Persona`, `Drafts.presetFields`; 06's `Permalinks`; 04's `JSFormat`; 01's
@@ -1602,7 +1602,7 @@ public enum PrivateInputs {
     public static func routeHold(_ t: TrackerRef?, entries: [EntryRef]?, state: PartsState) -> PartsHold?
 }
 
-// TrackerStore+Selectors (owner 02; proposed here, C-new-08-3): the observing half (2.3)
+// TrackerStore+Selectors (owner 02; proposed here, C-170): the observing half (2.3)
 public extension TrackerStore {
     func privateInputLocks(for tracker: TrackerRef?, row: EntryRef? = nil) -> InputLocks
         // PrivateInputs.locks(tracker, row: row, partSpace: privatePartSpace, partsRead: partsAt != nil)
@@ -1745,7 +1745,7 @@ Porting notes:
    of `.string` items or `.object`s with a `uri` string (`uriOf`); every
    other item drops, as does a string that is empty after 06
    `JSText.trim`. A `members` that is not an array reads as none
-   (C-new-08-6; the JS iterates a string's characters).
+   (C-173; the JS iterates a string's characters).
    `value["folder"]`, a prior part's `createdAt` and a tracker's
    `value["name"]` are read raw as strings. `isFolderPartRow` step 1 still
    requires `members` to be an array (`.array`), so a part with a string
@@ -1787,7 +1787,7 @@ Porting notes:
    to the created URI); a template as a hand-made object (an
    `AreaTemplate` value; its init is public for tests). These vectors in
    5.4 are marked "JS only".
-7. **Identity becomes equality** (C-new-08-4): `areaFolders`,
+7. **Identity becomes equality** (C-171): `areaFolders`,
    `areaMembers` and friends return fresh values; tests assert `==`;
    12's view models compare before publishing.
 8. **Words.** `numberWord` (`no`, `one` … `ten`, then digits), `cap` (the
@@ -1799,7 +1799,7 @@ Porting notes:
 9. **`firstRunAreas` reads `AreaTemplates.all`** (3.6) and 05's
    `OnboardingPresets.preset(_:)`; the `IDEA_PRESETS` table (2.4.10) is a
    private `static let`. 05's `FirstRun.areaWrites` takes
-   `[FirstRunArea]` (C-new-08-8).
+   `[FirstRunArea]` (C-175).
 
 ### 3.6 `AreaTemplates`
 
@@ -2237,7 +2237,7 @@ order.
 | `viewerRows(privHrRun, [jh])` | one row, no `part`, field keys `[distance, moving]`, no `route` |
 | `refusesEntryRoute`: (pubRun, `{route: PUB}`), (pubRun, `{route: PRIV}`), (privRun, `{route: PUB}`) | `false`, `true`, `true` |
 | (privRun, `{route: PUB}`, prior: PUB) | `false` |
-| (privRun, `{route: PUB}`, prior: `{ trimmed: 500, polyline: LINE }`) | JS `true` (stringify order); **Swift `false`** (C-new-08-5) |
+| (privRun, `{route: PUB}`, prior: `{ trimmed: 500, polyline: LINE }`) | JS `true` (stringify order); **Swift `false`** (C-172) |
 | (offRun, `{route: PUB}`), (spaceRun, …), (ride, …), (nil tracker, …) | `true` each |
 | (privRun, `{fields: []}`), (privRun, nil record), (pubRun, `{route: null}`) | `false`, `false`, `true` |
 | `routeHold(privRun, [entry 3kr1])`; `read: true`; `reachable: false`; `[j1]` | `loading`; nil; `unavailable`; nil |
@@ -2448,7 +2448,7 @@ fixtures mirror the bench's. Fixtures (port as Swift builders in
 | legacy `folder([run, pulse, water])`, `partRow([water, run])` | `[water, run, pulse]` |
 | `folder([run, crew, GROUP_CH])` | `[run]` |
 | `folder([run, "", null, "  ", { uri: water }])` | `[run, water]` |
-| `members: "x"` | Swift `[]` (C-new-08-6); JS `["x"]` |
+| `members: "x"` | Swift `[]` (C-173); JS `["x"]` |
 | `descriptor` listing `[run]`, with `p` | `[run]` |
 | a record with `uri: FOLDER_URI` and no value, with `partRow([pulse])` | `[pulse]` |
 | nil, nil | `[]` |
@@ -2849,14 +2849,14 @@ modules (`t1` the templates and their presets, `v1` folders to the sweep,
 | 3.5, 3.6 | new: `Areas` and `AreaTemplates`, their types and API, porting notes | |
 | 4 | new: steps P9 to P12 and 02's area step | |
 | 5.4, 5.5 | new: 214 table rows of vectors (many rows hold several cases), and 02's area store outcomes as cross-checks | `check-areas.mjs`, `check-spaces.mjs`, `check-workouts.mjs`, scratch scripts |
-| For 00 and the README | the two files, renames, C-new-08-6 to C-new-08-8, the build plan's areas step | |
+| For 00 and the README | the two files, renames, C-173 to C-175, the build plan's areas step | |
 
 **Checked and unchanged.** `docs/SPACES.md` "Areas" agrees with 0.2 (the
 join rule, the split, the gate, the sweep after a whole load, the part's
 shape and rkey). 05's `FirstRun.areaWrites` assumed a row type
 `FirstRunArea { templateId, name, ideaIds }` from this spec; 3.5 declares
 it with `presetIds` too (the JS row carries all four), so 05's use stands
-(C-new-08-8). 12 calls `areaPrivateWords(n, partsLoading ? "loading" :
+(C-175). 12 calls `areaPrivateWords(n, partsLoading ? "loading" :
 "unavailable")`; with 3.5's `PartsHold` parameter that is `partsLoading ?
 .loading : .unavailable`. 21's `FolderSnapshot` reads `isAreaFolder` and
 `areaMembers(…).order` as 08's, which 3.5 provides. The store passes
@@ -2869,7 +2869,7 @@ reached; recorded, not a question.
 sketch. The store cross-checks in 5.4.13 ran only through the JS bench.
 02's part 2 (its area selectors and writers in Swift) was being written in
 parallel, so the names 08 gives `AreaPartGate` and `FirstRunArea` are
-proposed for its reconcile (C-new-08-7, C-new-08-8). 05's
+proposed for its reconcile (C-174, C-175). 05's
 `OnboardingPresets.personas` and `Drafts.presetFields` are taken as 05
 declares them; `AreaTemplates.all`'s parity with the JS rests on 05's
 `Resources/onboarding-presets.json` carrying each persona's `presetIds` in
@@ -2910,11 +2910,11 @@ selectors and its `seedArea(system:)` agree with this spec. Corrections:
   absent (New area's `seedArea({ name, draft })` passes none) falls to 07
   `units.viewerSystem()`, so `farmer-rain` gets `unitOverride: mm` under
   `en-GB` and none under `en-US`; stated, with Swift's explicit `system`
-  and 02's nil default (C-new-02-9).
-- C-new-08-2: its rationale said 02 still listed `PartsState` and
+  and 02's nil default (C-126).
+- C-169: its rationale said 02 still listed `PartsState` and
   `PartsHold` in `StoreTypes.swift`; 02 now names them 08's, so the ruling
   asks only 00 §3 to list them.
-- I-new-08-1: the bench's words quoted with its U+2019 apostrophe, and
+- I-68: the bench's words quoted with its U+2019 apostrophe, and
   D-26's scope (a private field only) named.
 - 3.2's porting note 6: 09's first pass declares `isRouteShape` and
   `isPublicRoute` on `WorkoutRoute`, the second taking a `RouteValue`; the
@@ -2944,9 +2944,9 @@ build's reports is addressed to 08.
 
 | Section | Change | Rests on |
 |---|---|---|
-| Header | carried to `2ac5180`; 07's and 09's functions named in Swift too; `UnitSystem` is 01's (07 extends it) | 07 §3.6; 09 §3.2, §3.6; C-new-07-2 |
-| 0.1 fact 9 | a session is the store bound to one account: the web reloads and `initTrackers` starts `partsAt` and `folderPartsAt` at nil, iOS's `reset()` (`resetTrackers`) clears them, the parts' bookkeeping and the space reads behind `privateRead`, so facts 10, 19, 21 and 23's holds and gates read as at that account's cold start until its personal space is read whole; signing out forgets the snapshot's parts | `trackerStore.js#initTrackers`, `#resetTrackers`, `forgetAccountOnDevice`, `useAuth.js#switchAccount` at `2ac5180`; 02 §1.3, §3.10, C-new-02-10; 03 §2.2a |
-| 3.1 | `UnitSystem` is 01's | C-new-07-2 |
+| Header | carried to `2ac5180`; 07's and 09's functions named in Swift too; `UnitSystem` is 01's (07 extends it) | 07 §3.6; 09 §3.2, §3.6; C-157 |
+| 0.1 fact 9 | a session is the store bound to one account: the web reloads and `initTrackers` starts `partsAt` and `folderPartsAt` at nil, iOS's `reset()` (`resetTrackers`) clears them, the parts' bookkeeping and the space reads behind `privateRead`, so facts 10, 19, 21 and 23's holds and gates read as at that account's cold start until its personal space is read whole; signing out forgets the snapshot's parts | `trackerStore.js#initTrackers`, `#resetTrackers`, `forgetAccountOnDevice`, `useAuth.js#switchAccount` at `2ac5180`; 02 §1.3, §3.10, C-127; 03 §2.2a |
+| 3.1 | `UnitSystem` is 01's | C-157 |
 | 3.2 note 6 | 09's declarations as written: `isRouteShape(_: JSONValue?)` with a `RouteValue?` overload, `isPublicRoute(_: RouteValue?)` | 09 §3.2 |
 | 4 P1, P3, P5, P12 | the Swift names (`Workout.routesOf`, `WorkoutRoute.isRouteShape`, `.isPublicRoute`, `TrackerMetrics.metricProblem`, `.suggestedLabel`; 01's `UnitSystem`) | 07 §3.6; 09 §3.2, §3.6 |
 
@@ -2959,7 +2959,7 @@ RouteVisibility?` with its `TrackerRef?` overload.
 
 Checked, unchanged: K1.2 builds what 08 names. `JoinedPart` has `uri`,
 `cid`, `rkey`, `space`, `value`, `entryFields` (nil = the entry had no
-`fields` key), `lens` and `record` (C-new-01-3, which C-new-08-1 asked
+`fields` key), `lens` and `record` (C-111, which C-168 asked
 for); `RepoRecord.part`, `.entryPart`, `.folderPart`; `EntryPartValue`
 (`entry`, `tracker`, `fields`, `route`, `createdAt`, `updatedAt`) and
 `FolderPartValue` (`folder`, `members`, `createdAt`, `updatedAt`);
@@ -2973,8 +2973,8 @@ unknown is public, as `ownFieldVisibility`); `FieldVisibility`,
 `compactMap` (`FolderPartValue.members: [String]?` drops a `{ uri }`
 item, `EntryPartValue.fields: [FieldValue]?` a non-object), so 08 keeps
 reading `value["members"]` and `value["fields"]` raw, as 3.2 and 3.5
-say. 11 calls `Areas.firstRunAreas(ideas.map(\.id))` (C-new-08-8) and
-12 `areaPrivateWords(n, .loading or .unavailable)` (C-new-08-7) as
+say. 11 calls `Areas.firstRunAreas(ideas.map(\.id))` (C-175) and
+12 `areaPrivateWords(n, .loading or .unavailable)` (C-174) as
 declared. Still not verified: no Swift of 08's own API (its K2 items are
 not built).
 
@@ -2986,7 +2986,7 @@ not built).
 |---|---|---|
 | `Util/Privacy/FieldPrivacy.swift` | `FieldPrivacy`, `ColumnRef`, `RollupRef`, `VisibilityChoice`, `RowSplit`, `RouteDropped`, `Resplit`, `PartAction`, `PartRouteChoice`, `UnjoinedRow`, `Reading`, `ReadingInput`, `ChallengeCountProblem` (`fieldPrivacy.js`) | `Tests/TrackerKitTests/Util/Privacy/FieldPrivacyTests` |
 | `Util/Privacy/RowLocks.swift` | `RowLocks` (`rowLocks.js`) | `RowLocksTests` |
-| `Util/Privacy/PrivateInputs.swift` | `PartsState`, `PartsHold`, `InputLock`, `InputLocks`, `PrivateInputs` (`usePrivateInputLocks.js`: the pure half; the observing half is 02's selectors, C-new-08-3) | `PrivateInputsTests` |
+| `Util/Privacy/PrivateInputs.swift` | `PartsState`, `PartsHold`, `InputLock`, `InputLocks`, `PrivateInputs` (`usePrivateInputLocks.js`: the pure half; the observing half is 02's selectors, C-170) | `PrivateInputsTests` |
 | `Util/Trackers/Areas.swift` | `Areas`, `AreaWords`, `AreaMember`, `AreaMemberKind`, `AreaMembers`, `MembersSplit`, `AreaPartGate`, `AreaTemplateRow`, `TemplateSeedItem`, `FirstRunArea` (`utils/areas.js`) | `Tests/TrackerKitTests/Util/Trackers/AreasTests` |
 | `Model/AreaTemplates.swift` | `AreaTemplate`, `AreaTemplates` (`constants/areaTemplates.js`) | `Tests/TrackerKitTests/Model/AreaTemplatesTests` |
 
@@ -3019,7 +3019,7 @@ reason strings of `areaPrivateWords` and `privateUnsavedWords` →
 
 **Proposed cross-spec rulings:**
 
-- **C-new-08-1 `RepoRecord.part` in 00 §3.3.** 01's update in this pass
+- **C-168 `RepoRecord.part` in 00 §3.3.** 01's update in this pass
   declares `JoinedPart` (`uri: String`, `cid: String?`, `rkey: String`,
   `space: String?`, `value: JSONObject`, `entryFields: [JSONValue]?`,
   `lens`, `record`) and the stored property `RepoRecord.part: JoinedPart?`
@@ -3028,15 +3028,15 @@ reason strings of `areaPrivateWords` and `privateUnsavedWords` →
   parameter, since every reader of rows must see whether a row is joined
   (fact 8) and the snapshot persists joined rows (fact 9). Two rows are
   equal only when their parts are.
-- **C-new-08-2 One owner for `PartsState` and `PartsHold`.** 08's
+- **C-169 One owner for `PartsState` and `PartsHold`.** 08's
   `Util/Privacy/PrivateInputs.swift` declares both (`PartsState(read:
   false, reachable: true)` is the default every 04, 05 and 08 parameter
   takes; `PartsHold` is `String, Sendable, Hashable, CaseIterable`). 02
   agrees: its types section names them 08's, in this file, not
   `Store/Core/StoreTypes.swift`, since 04's `Project`, 05's `ExportData`
   and this file are pure `Util/` code that must not depend on a `Store/`
-  file. 02 fills the state. Only 00 §3 has still to list them.
-- **C-new-08-3 Three store selectors.** `TrackerStore+Selectors` (owner 02)
+  file. 02 fills the state. 00 §3.16 and §4.1 list them.
+- **C-170 Three store selectors.** `TrackerStore+Selectors` (owner 02)
   gains `privateInputLocks(for:row:) -> InputLocks`,
   `privatePartsHold(for:entries:) -> PartsHold?` and
   `routeHold(for:entries:) -> PartsHold?` beside `goalHeld` (3.4), each
@@ -3044,18 +3044,18 @@ reason strings of `areaPrivateWords` and `privateUnsavedWords` →
   and `partsState`. They replace the web's three hooks; the app adds no
   file. Precedent: 00 §3.18's `ownRecords` over 05's
   `OwnRecords.ownRecordsState`.
-- **C-new-08-4 Identity becomes equality.** Wherever a JS util of 07, 08 or
+- **C-171 Identity becomes equality.** Wherever a JS util of 07, 08 or
   09 returns "the same array" or "the same object" when nothing changes,
   Swift returns an equal value and tests assert `==`; a store that must not
   publish an unchanged value compares before assigning.
-- **C-new-08-5 `refusesEntryRoute`'s prior route.** Swift compares the
+- **C-172 `refusesEntryRoute`'s prior route.** Swift compares the
   stored route and the record's by `JSONValue` equality (order-insensitive)
   where the JS compares `JSON.stringify` strings. The only difference: a
   route equal by value but serialised with its keys in another order passes
   in Swift and is refused in the JS. It is the same stored route, so nothing
   can leak; `JSONObject` has no key order to compare. 02's update rules the
   same way for its `sameRecord`.
-- **C-new-08-6 A `members` that is not an array reads as none.** Where
+- **C-173 A `members` that is not an array reads as none.** Where
   `areas.js` reads a folder's `members` (`joinedOrder`, `areaMembers`,
   `areasWith`) the JS iterates whatever is there, so a string `"x"` reads
   as the member `"x"` (each character, deduplicated). Swift reads a
@@ -3064,17 +3064,17 @@ reason strings of `areaPrivateWords` and `privateUnsavedWords` →
   write one), and a part with a
   non-array `members` is no part in both (`isFolderPartRow`). 5.4.4 marks
   the row.
-- **C-new-08-7 `AreaPartGate` is 08's; `AreaPartsState` stays 02's.**
+- **C-174 `AreaPartGate` is 08's; `AreaPartsState` stays 02's.**
   `Util/Trackers/Areas.swift` declares `AreaPartGate` (`ready`, `loading`,
   `unavailable`, with `hold: PartsHold?`), since `areaPartGate` is 08's
   pure rule and 12's view models switch on it. 02's
   `getAreaPartsState()` value (`{ partSpace, read, reachable, privateRead
   }`) stays a store type, and 02's `areaGateFor(folder)` returns
   `AreaPartGate`. `areaPrivateWords` and `privateUnsavedWords` take 08's
-  `PartsHold` (C-new-08-2), not a string: the JS's reason `'loading'` is
+  `PartsHold` (C-169), not a string: the JS's reason `'loading'` is
   `.loading` and every other reason `.unavailable`, so the store passes
   `gate.hold ?? .unavailable`.
-- **C-new-08-8 `FirstRunArea` is declared by 08.** 05's
+- **C-175 `FirstRunArea` is declared by 08.** 05's
   `FirstRun.areaWrites(_ areas: [FirstRunArea]?, …)` assumed the name for
   the rows of `areas.firstRunAreas`; 3.5 declares it in
   `Util/Trackers/Areas.swift` as `{ templateId, name, presetIds, ideaIds
@@ -3085,7 +3085,7 @@ reason strings of `areaPrivateWords` and `privateUnsavedWords` →
 
 **Owner questions:**
 
-- **I-new-08-1 Can a challenge count an off-your-profile column?** The web
+- **I-68 Can a challenge count an off-your-profile column?** The web
   counts it (its values are in the public record anyway; the bench calls it
   "the owner’s open question"; D-26 says only that a challenge can't count a
   private field). Options: (a) count it, as the web does; (b)
@@ -3106,7 +3106,7 @@ the web's at `ddecb23`.
   `isPublicRoute`, and 07's `TrackerMetrics` for `metricVisibilityWords`
   only (port that one function last if 07 lands later).
 - K3.6 (spaces): add "the store's private parts: 02's row writers over 08's
-  `FieldPrivacy`, and the three selectors of C-new-08-3"; it comes after the
+  `FieldPrivacy`, and the three selectors of C-170"; it comes after the
   Phase 2 item above.
 - A second Phase 2 item, after 05's `OnboardingPresets`, `TrackerList`,
   `FolderMembers` and `Drafts.presetFields` and 06's `Permalinks` have
@@ -3131,11 +3131,11 @@ the web's at `ddecb23`.
   is a `{ uri }` object, `EntryPartValue.fields: [FieldValue]?` a
   non-object), so a rule that must see what the JS iterates reads
   `value["members"]` or `value["fields"]` raw, as 08 does (3.2, 3.5).
-- **C-new / I-new:** none new or changed (the next stay C-new-08-9 and
-  I-new-08-2). C-new-08-1 is built (01's C-new-01-3, K1.2); 11 uses
-  C-new-08-8 and 12 C-new-08-7 as written.
+- **C-new / I-new:** none new or changed (the next stay C-176 and
+  I-69). C-168 is built (01's C-111, K1.2); 11 uses
+  C-175 and 12 C-174 as written.
 - **P9.1 for 02 (no ruling):** fact 9's "this session" is the store's
-  binding to one account. 02's rebind (C-new-02-10) must leave `partsAt`
+  binding to one account. 02's rebind (C-127) must leave `partsAt`
   and `folderPartsAt` nil and the parts' bookkeeping and space reads
   cleared, as the web's reload does, so no hold or gate of one account
   reads "read whole" for the next. 02 already says so: §3.10's

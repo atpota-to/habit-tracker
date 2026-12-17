@@ -70,10 +70,10 @@ Target: `ios/Packages/TrackerKit` (SwiftPM, Swift 6 language mode, strict
 concurrency; builds and tests on Linux with Foundation / FoundationNetworking /
 Observation only). **Everything in this file belongs in TrackerKit.** Nothing
 here needs SwiftUI, UIKit or HealthKit, and nothing uses Foundation's
-`Measurement`, `UnitLength` or `MeasurementFormatter` (C-new-07-6). All of it
+`Measurement`, `UnitLength` or `MeasurementFormatter` (C-161). All of it
 is pure: no store, no network, no clock. The one piece of JS module state, the
 units viewer registry, becomes an explicit `UnitsViewer` parameter
-(C-new-07-1).
+(C-156).
 
 This spec builds on:
 
@@ -82,7 +82,7 @@ This spec builds on:
   defaults).
 - `01-model.md`: `JSONValue`, `RepoRecord` (`TrackerRef`), `LexEnum`,
   `UnitSystem`, `MeasureDimension` and `MeasureUnit` (declared in
-  `Model/Enums.swift`, extended here: C-new-07-2), `Substrate`, `Scale.clamp` / `Scale.pow10`, `toStored`, `fromStored`,
+  `Model/Enums.swift`, extended here: C-157), `Substrate`, `Scale.clamp` / `Scale.pow10`, `toStored`, `fromStored`,
   `jsRound`, `jsNumberString`, `jsToFixed`, `jsNumber`, `jsTruthy`, `jsString`,
   `SpaceURI.isSpace` / `SpaceURI.parse`. 01 owns the lexicons and the parity
   copies' collection names; this spec cites them only.
@@ -109,7 +109,7 @@ This spec builds on:
   (`hasFieldVisibility`, `metricInputs`, `metricReadsPrivate`,
   `metricVisibilityWords`, `partKeysOf`); 09 `workout` (`isMovingField`,
   `isWorkout`, `movingUnitSeconds`, `paceDistanceFor`, `sportOf`,
-  `timeUnitSeconds`; in Swift 09's `Workout`, C-new-09-7: 3.6's last
+  `timeUnitSeconds`; in Swift 09's `Workout`, C-183: 3.6's last
   note).
 
 Every expected value quoted in section 5 was produced by running the JS under
@@ -139,14 +139,14 @@ facts 13 to 25 cover metrics on a tracker.
    `10^scale`; real to stored multiplies by `10^scale` and rounds with
    `jsRound`. Foundation's `Measurement` must not be used: its factors differ
    (a mile is 1609.34 m, a pound 453.592 g, 100 °C reads 211.99999999999454
-   °F), so stored integers would drift from the web's (C-new-07-6).
+   °F), so stored integers would drift from the web's (C-161).
 3. **Figures print in en-US, whatever the device locale.** Every number in
    this scope goes through `toLocaleString('en-US', { minimumFractionDigits:
    d, maximumFractionDigits: d })`: thousands grouped with `,`, the shortest
    decimal rounded half away from zero (1005 m reads "1.01 km", although
    `(1.005).toFixed(2)` is "1.00"). Use 06 `JSLocaleNumber.fixed` with a
    fixed `Locale(identifier: "en_US")`, never `locale:` from the clock
-   (C-new-07-4). A negative that rounds to zero loses its sign in
+   (C-159). A negative that rounds to zero loses its sign in
    `formatNumberIn` ("0.0 °C") but keeps it in `displayNumberText`'s
    free-text path ("-0.0").
 4. **Whose unit (D-25).** The owner reads and types in their pin
@@ -158,11 +158,11 @@ facts 13 to 25 cover metrics on a tracker.
    swim or row distance reads metres or yards by the reader's system (D-28).
 5. **The viewer is a parameter.** The JS keeps a module registry
    (`setUnitsViewer`, filled by the store's `set()` before listeners run);
-   Swift passes `viewer: UnitsViewer` with no default (C-new-07-1), from 02's
+   Swift passes `viewer: UnitsViewer` with no default (C-156), from 02's
    `TrackerStore.unitsViewer`. Its system is `preferences.units` when it is
    `metric` or `imperial`, else the device's region: imperial for US, LR, MM,
    PR, GU, VI, AS, MP and UM, metric everywhere else. iOS reads the region
-   from `Locale.region` (C-new-07-3), never `Locale.measurementSystem`, which
+   from `Locale.region` (C-158), never `Locale.measurementSystem`, which
    is not one to one with that table (Myanmar reads the UK system and Puerto
    Rico, Guam, the Virgin Islands, American Samoa, the Northern Marianas and
    the Minor Outlying Islands read metric).
@@ -288,7 +288,7 @@ facts 13 to 25 cover metrics on a tracker.
     km prints "1234.5 km", ungrouped); a duration through 04
     `DurationText.formatDurationPadded`; the series' labels through 04
     `Analytics.bucketLabel` and `DateWords` (device locale). So
-    `TrackerMetrics` takes `locale:` as well as `viewer:` (C-new-07-8). The
+    `TrackerMetrics` takes `locale:` as well as `viewer:` (C-163). The
     vectors in section 5 are en-US.
 22. **A running clock counts.** A time tracker's `value` metric with
     aggregation `sum` adds the running clock's whole seconds (floored, at
@@ -693,7 +693,7 @@ systemFromPreference(pref)  = resolveSystem(pref, deviceLocale())
   systemFromPreference(preferences.units), did: did || null }` when
   `pref|did` changed. Signed out (a public page) the DID is null and the
   system is the device's. `PreferencesSync.jsx` does not touch units.
-- **Swift (C-new-07-1).** No registry. `UnitsViewer { system: UnitSystem; did:
+- **Swift (C-156).** No registry. `UnitsViewer { system: UnitSystem; did:
   String? }` is a value; 02's `TrackerStore` exposes `var unitsViewer:
   UnitsViewer { UnitsViewer(system: Units.systemFromPreference(preferences
   units raw, locale: clock.locale), did: did) }`, an `@Observable`-tracked
@@ -701,14 +701,14 @@ systemFromPreference(pref)  = resolveSystem(pref, deviceLocale())
   or the account changes. The store also re-reads it when
   `NSLocale.currentLocaleDidChangeNotification` fires (the JS reads the
   device locale on every call; 02's `localeChanged()` bumps the observed
-  `localeRevision`, C-new-02-5). Every function that falls back to the
+  `localeRevision`, C-122). Every function that falls back to the
   registry takes `viewer:` (or `system:`) without a default. An account
   change (P9.1, 03 §2.2a) rebinds the same store in process (02
-  C-new-02-10): its `did` and `preferences` become the next account's, so
+  C-127): its `did` and `preferences` become the next account's, so
   the computed viewer follows with nothing to reset, and an owner's pin
   (2.1.6) reads only while its owner is the account bound. Nothing in
   this spec holds a viewer across calls.
-- **The device's region on iOS (C-new-07-3).** The web reads
+- **The device's region on iOS (C-158).** The web reads
   `navigator.language`; iOS reads the Region setting:
   `deviceSystem(locale:)` = `locale.region?.identifier` in the table, else
   `defaultSystem(identifier: locale.identifier)`. `Locale.region` honours the
@@ -717,7 +717,7 @@ systemFromPreference(pref)  = resolveSystem(pref, deviceLocale())
   `defaultSystem`). Never `Locale.measurementSystem`: on Linux Foundation
   `my_MM` reports `uksystem` and `es_PR`, `en_GU`, `en_VI`, `en_AS`, `en_MP`
   and `en_UM` report `metric` (all imperial in the table), and it also follows
-  the iOS Measurement System setting, which the web cannot see (I-new-07-1).
+  the iOS Measurement System setting, which the web cannot see (I-66).
 - **`defaultSystem(identifier:)` in Swift.** `tag` = 06 `JSText.trim`; empty →
   metric. Region: `Locale.Language(identifier: tag).region`, else the region
   of `Locale.Language(identifier: tag).maximalIdentifier` (likely subtags:
@@ -831,7 +831,7 @@ decimalsFor(u) = UNITS[u]?.decimals ?? 0;  stepFor(u) = UNITS[u]?.step ?? 1;  un
 ```
 
 - `groupNumber` is 06 `JSLocaleNumber.fixed(n, digits: d, locale: enUS)`
-  with `enUS = Locale(identifier: "en_US")` (C-new-07-4). It must expand
+  with `enUS = Locale(identifier: "en_US")` (C-159). It must expand
   numbers at or past 1e21 as V8's ICU does: `formatNumberIn(1e21, 'm')` is
   `"1,000,000,000,000,000,000,000"`, not an exponent.
 - An unknown unit (a free-text id such as `glasses`) prints at 0 places,
@@ -1092,7 +1092,7 @@ storedDelta(t, display, opts): !finite(display) → null
   empty (an empty array is truthy); `entryMode` and `sport` appear only for a
   workout. Never pass the item itself to the figures adapter: its `value` is
   the entry's figure. In Swift the item's fields come from 06's `FeedItem`
-  through `FigureItemFields` (C-new-07-5).
+  through `FigureItemFields` (C-160).
 - **`goalFigureOpts`** reads the goal's raw `type`, `basis` and `key` (JS
   presence semantics; 00 §3.2): a range with no basis on a dataset is a
   tracker-level check and does not measure.
@@ -1108,7 +1108,7 @@ storedDelta(t, display, opts): !finite(display) → null
   `"1.00"`) where `displayNumberText` prints `"1.01"`. Then `Number` then
   `String` (01 `jsNumberString`): `-0.001` is `"0"`, and `1e21` is `"1e+21"`
   because `toFixed` returns the exponent form at or past 1e21 (01 `jsToFixed`
-  must do the same; C-new-07-4).
+  must do the same; C-159).
 - **`typedToStored`'s seeds** are `{ stored, display? }`; a seed is skipped
   unless `stored` is a JS integer (`.int`, or a finite `.double` with no
   fraction); `display` defaults when `null` or absent. The first match wins.
@@ -1564,7 +1564,7 @@ window's):
   `Dates.weekdayName` is English; `shortDate` and the month words follow
   the device locale, so the day label can mix languages on a non-English
   device, as the web does. The month and year words are K1.1's
-  `DateTemplate.monthLongYear` (C-new-07-9).
+  `DateTemplate.monthLongYear` (C-164).
 
 #### 2.5.13 What it counts: options
 
@@ -1749,7 +1749,7 @@ unknown basis rides through only with `keepUnknown` (05
 follows columns, totals and categories edited but not yet saved. Every
 figure is the owner's: the core is called with `{ system, owner: true }`
 (`viewer(system)`; without a `system` the JS falls back to the registry,
-Swift takes `system:` with no default, C-new-07-10). Metrics live in the
+Swift takes `system:` with no default, C-165). Metrics live in the
 settings draft as `draft.metrics` (05 `trackerForm.draftFromTracker`) and
 ride the one Save through 05 `trackerDraft.buildFields` (2.5.17).
 
@@ -1934,7 +1934,7 @@ target's `TrackerFigure.swift` is another target).
 
 | Path | Ports | Main types |
 |---|---|---|
-| `Util/Measure/Units.swift` | `units.js`: tables, systems, conversions, printing, pace and speed, record fields, `recogniseUnit` | `extension UnitSystem`, `extension MeasureDimension`, `extension MeasureUnit` (01 declares the three, C-new-07-2), `SportUnits`, `RecognisedUnit`, `UnitsViewer`, `Units` |
+| `Util/Measure/Units.swift` | `units.js`: tables, systems, conversions, printing, pace and speed, record fields, `recogniseUnit` | `extension UnitSystem`, `extension MeasureDimension`, `extension MeasureUnit` (01 declares the three, C-157), `SportUnits`, `RecognisedUnit`, `UnitsViewer`, `Units` |
 | `Util/Measure/Measure.swift` | `units.js`: `measureOf`, `measureOfSpec`, `displayUnit`, stored and display, `formatMeasure` | `Measure`, `FigureHolder`, `FieldRef`, `FigureOpts`, `extension Units` |
 | `Util/Measure/Figures.swift` | `figures.js` | `Figures` |
 | `Util/Measure/FigureHelpers.swift` | `figureHelpers.js` | `FigureHelpers`, `MeasuredChange`, `FigureSeed`, `FigureItemFields` |
@@ -1961,9 +1961,9 @@ Conventions for every file:
   `static let` literals; `WORD_TO_UNIT` is a `static let` dictionary built
   from the word table.
 - Enum names avoid Foundation's classes: `MeasureDimension`, never
-  `Dimension`; `MeasureUnit`, never `Unit` (C-new-07-2). 01 declares the
+  `Dimension`; `MeasureUnit`, never `Unit` (C-157). 01 declares the
   three enums (cases and raw values) in `Model/Enums.swift` (01's
-  C-new-01-1); this spec only extends them. Raw values are the JS ids
+  C-109); this spec only extends them. Raw values are the JS ids
   exactly; `allCases` is the JS key order (01's cases match `UNITS` and
   `DIMENSIONS` key for key, checked 2026-12-16).
 - Where JS falls back to the registry, Swift takes `viewer: UnitsViewer` (for
@@ -1978,7 +1978,7 @@ Conventions for every file:
 // Util/Measure/Units.swift
 
 // UnitSystem, MeasureDimension and MeasureUnit are declared once, cases and raw values only,
-// by 01 in Model/Enums.swift (01's C-new-01-1, this spec's C-new-07-2). This file adds their
+// by 01 in Model/Enums.swift (01's C-109, this spec's C-157). This file adds their
 // members in extensions and never declares them again. 01's cases, for reference:
 //   UnitSystem: metric, imperial (SYSTEMS, in order; preferences.units' knownValues)
 //   MeasureDimension: distance, elevation, length, mass, volume, temperature, speed
@@ -2024,7 +2024,7 @@ public struct RecognisedUnit: Sendable, Hashable {
     public let unit: MeasureUnit
 }
 
-/// Who is reading, and in which system (C-new-07-1): the JS registry as a value. Built by
+/// Who is reading, and in which system (C-156): the JS registry as a value. Built by
 /// TrackerStore.unitsViewer (02); tests build their own.
 public struct UnitsViewer: Sendable, Hashable {
     public var system: UnitSystem      // resolved: preferences.units, else the device's region
@@ -2045,7 +2045,7 @@ public enum Units {
 
     // Systems (2.1.4)
     public static func defaultSystem(identifier: String?) -> UnitSystem
-    /// Swift only (C-new-07-3): the Region setting, else defaultSystem(identifier:).
+    /// Swift only (C-158): the Region setting, else defaultSystem(identifier:).
     public static func deviceSystem(locale: Locale) -> UnitSystem
     public static func resolveSystem(_ pref: String?, identifier: String?) -> UnitSystem
     public static func systemFromPreference(_ pref: String?, locale: Locale) -> UnitSystem
@@ -2141,7 +2141,7 @@ extension Units {
                                            viewer: UnitsViewer) -> String
     /// Swift only, no JS twin: a REAL base figure (metres, grams, ml, °C, m/s) → the stored integer,
     /// jsRound(realBase * 10^scale); nil when not finite or past Int. For 20/25's Health copies and
-    /// 09's import, which hold base figures (C-new-07-6). Equal to displayToStored(.double(x), m,
+    /// 09's import, which hold base figures (C-161). Equal to displayToStored(.double(x), m,
     /// FigureOpts(unit: base), viewer: any) wherever the base is a MeasureUnit (a forced unit reads
     /// no viewer); speed's m/s has none, hence this.
     public static func baseToStored(_ realBase: Double, _ m: Measure) -> Int?
@@ -2194,7 +2194,7 @@ public struct FigureSeed: Sendable, Hashable {
     public init(stored: JSONValue?, display: JSONValue? = nil)
 }
 
-/// The feed item's denormalised tracker fields (06 FeedItem.figureFields, C-new-07-5).
+/// The feed item's denormalised tracker fields (06 FeedItem.figureFields, C-160).
 public struct FigureItemFields: Sendable, Hashable {
     public var tracker: RepoRecord?
     public var trackerUri: String?
@@ -2430,7 +2430,7 @@ public struct TrackerMetrics: Sendable {
 ```
 
 - `TrackerMetrics` holds the calendar, the locale and the date words as 04
-  `Readings` does, and takes the units viewer per call (C-new-07-8): the
+  `Readings` does, and takes the units viewer per call (C-163): the
   measured figures print en-US through 07's first half, everything else in
   `locale`. Its printers build 04's helpers from those three
   (`Analytics(cal:words:)`, `Dates(cal:words:)`, `JSFormat.formatNum(_:locale:)`,
@@ -2459,7 +2459,7 @@ public struct TrackerMetrics: Sendable {
 - `metricKeyFrom` uses `decomposedStringWithCompatibilityMapping`
   (Foundation, present on Linux) and works on Unicode scalars; everything
   that survives is ASCII, so the 64 cut is plain.
-- 09's workout calls in their Swift form (09 §3.6, C-new-09-7; each takes
+- 09's workout calls in their Swift form (09 §3.6, C-183; each takes
   the `TrackerRef?` overload): `isWorkout(t)` and `sportOf(t)` are
   `Workout.isWorkout(t)` and `Workout.sportOf(t)` (a `Workout.Sport?`);
   `isMovingField(t, field)` and `movingUnitSeconds(field)` are
@@ -2543,7 +2543,7 @@ public struct MetricForm: Sendable {
 }
 ```
 
-- `system:` has no default (C-new-07-10). Inside, the owner's options are
+- `system:` has no default (C-165). Inside, the owner's options are
   `FigureOpts(system: system, owner: true)` and the viewer the core needs
   is `UnitsViewer(system: system, did: nil)`: with `owner` set, the DID is
   never read.
@@ -2551,7 +2551,7 @@ public struct MetricForm: Sendable {
   returns the same object; 12's editor compares with `==` before it marks
   the draft changed.
 - A non-object metric is not representable: 05's draft holds `MetricDef`s
-  (C-new-07-11), so the JS branches that hand a non-object back have no
+  (C-166), so the JS branches that hand a non-object back have no
   Swift twin. A bogus direction string is not representable either: the
   enum has three cases.
 - `restoreMetric`'s index is an `Int`, so the JS "not an integer → the
@@ -2572,7 +2572,7 @@ public struct MetricForm: Sendable {
 | 3 | `Figures.swift` | 1, 2 | 01 `toStored`, `fromStored`, `jsTruthy`, `jsString`; 06 `JSText` (`isWhitespace`, `trim`) |
 | 4 | `FigureHelpers.swift` | 3 | 01 `jsToFixed`, `jsNumberString`, `Scale.clamp`; 04 `GoalStatus` (a type only) |
 | 5 | `MeasureRecord.swift` | 1 | 01 `Substrate` |
-| 6 | `TrackerMetrics.swift` | 1 to 4 | 01 `MetricDef`, `TrackerRef`, `EntryRef`, `FieldDef`, `jsNumber`, `jsString`, `jsRound`, `jsLocaleCompare`, `Array.stableSorted(by:)` (00 C-19); 04 `Analytics`, `Dates`, `DateWords` (with C-new-07-9's `monthLongYear`), `Readings`, `DatasetSchema`, `JSFormat.formatNum`, `DurationText`, `GoalStatus`; 05 `Connections.unitFor`; 06 `JSText`; 09 `Workout` (`isMovingField`, `movingUnitSeconds`, `timeUnitSeconds`, `paceDistance` with `sportEntry(of:)`, `isWorkout`, `sportOf`: 3.6's last note) |
+| 6 | `TrackerMetrics.swift` | 1 to 4 | 01 `MetricDef`, `TrackerRef`, `EntryRef`, `FieldDef`, `jsNumber`, `jsString`, `jsRound`, `jsLocaleCompare`, `Array.stableSorted(by:)` (00 C-19); 04 `Analytics`, `Dates`, `DateWords` (with C-164's `monthLongYear`), `Readings`, `DatasetSchema`, `JSFormat.formatNum`, `DurationText`, `GoalStatus`; 05 `Connections.unitFor`; 06 `JSText`; 09 `Workout` (`isMovingField`, `movingUnitSeconds`, `timeUnitSeconds`, `paceDistance` with `sportEntry(of:)`, `isWorkout`, `sportOf`: 3.6's last note) |
 | 7 | `MetricForm.swift` | 6 | 01 `toStored`; 05 `TrackerPage.figureSpec`, `TrackerPage.repeatsFigure`; 06 `JSText.clampText`; 08 `FieldPrivacy` (`hasFieldVisibility`, `metricInputs`, `metricReadsPrivate`, `metricVisibilityWords`, `partKeysOf`) |
 
 Steps 1 and 2 need only the K1 foundation plus 04's `clockText` and 06's
@@ -2966,7 +2966,7 @@ forces `unit`.
   `(nil, "en-GB")` → metric.
 - JS registry rules (Swift: `UnitsViewer.init`): `did: ""` → nil.
 - `deviceSystem(locale:)` (Swift only; expected values are the ruling
-  C-new-07-3 applied to the region Foundation reports, checked with swiftc
+  C-158 applied to the region Foundation reports, checked with swiftc
   6.4.1 on Linux): `en_US` imperial, `en_GB` metric, `en_GB@rg=uszzzz`
   imperial, `en_US@rg=gbzzzz` metric, `my_MM` imperial, `es_PR` imperial,
   `en` imperial (no region: the maximal `en-Latn-US`), `fr_FR` metric,
@@ -3962,9 +3962,9 @@ probed with swiftc 6.4.1 on Linux: `Locale.measurementSystem` per region,
 |---|---|---|
 | Header, 0 | new: scope, target, the twelve units facts | `units.js`, `figures.js`, `figureHelpers.js`, `measureRecord.js` |
 | 1.1 to 1.4 | new: every export (35 + 14 + 11 + 1) and the private helpers that carry rules | the same |
-| 2.1 | new: coercions, the two tables, the arithmetic, systems and the device default (C-new-07-1, C-new-07-3), `measureOf`, `displayUnit`, printing (C-new-07-4), pace and speed, record fields, `recogniseUnit` and its word table, the parity contracts | `units.js`, `mcp/src/units.js`, `jetstream-consumer/src/collections.js`, `sql/025_units.sql`, lexicons, `trackerStore.js#syncUnitsViewer` |
+| 2.1 | new: coercions, the two tables, the arithmetic, systems and the device default (C-156, C-158), `measureOf`, `displayUnit`, printing (C-159), pace and speed, record fields, `recogniseUnit` and its word table, the parity contracts | `units.js`, `mcp/src/units.js`, `jetstream-consumer/src/collections.js`, `sql/025_units.sql`, lexicons, `trackerStore.js#syncUnitsViewer` |
 | 2.2 | new: the adapter, `recordScale`'s `Number`, the `opts.unit` asymmetry, `FIGURE_TEXT` | `figures.js` |
-| 2.3 | new: the helpers, `itemTracker`'s shape (C-new-07-5), `goalStoredScale`, `inputText`'s `toFixed`, seeds | `figureHelpers.js` |
+| 2.3 | new: the helpers, `itemTracker`'s shape (C-160), `goalStoredScale`, `inputText`'s `toFixed`, seeds | `figureHelpers.js` |
 | 2.4 | new: `cleanMeasure`'s presence and equality rules, where it runs | `measureRecord.js`, `trackerStore.js` |
 | 3.1 to 3.5 | new: `Util/Measure/` and its five files, the Swift API | |
 | 4 | new: port order, who waits | import lists of every importer |
@@ -4009,10 +4009,10 @@ source.
 | 0 | new: facts 13 to 25 (derived never stored, record numbers per basis, a duration column's time units, `metricTargetScale`, pace and speed, windows, broken metrics, temperature, the two locales, the running clock, what the rest of the app does, privacy, names and keys) | the same, the lexicons' `#metric` |
 | 1.5, 1.6 | new: every export (44 + 16), the private helpers that carry rules, dependencies and callers | the same, the importers' lists |
 | 2.1.8 | the callers line names `trackerMetrics`' pace and speed metrics | `trackerMetrics.js` |
-| 2.5 | new: inputs and coercions, which trackers carry metrics, problems in order, kinds and the target scale, windows, the points, the fold, the printers (C-new-07-8; a plain ratio's double rounding), targets and `parsePace`, the status, `deriveMetric` and the running clock, the series (C-new-07-9), options, names, keys, a fresh metric, `cleanMetrics` | `trackerMetrics.js`, `workout.js`, `readings.js`, `analytics.js`, `dataset.js` |
+| 2.5 | new: inputs and coercions, which trackers carry metrics, problems in order, kinds and the target scale, windows, the points, the fold, the printers (C-163; a plain ratio's double rounding), targets and `parsePace`, the status, `deriveMetric` and the running clock, the series (C-164), options, names, keys, a fresh metric, `cleanMetrics` | `trackerMetrics.js`, `workout.js`, `readings.js`, `analytics.js`, `dataset.js` |
 | 2.6 | new: the section and the list, editing, the target row (`startTarget` never seeds from a private value), row words, the privacy line, `metricsOnInputSwitch` | `metricForm.js`, `fieldPrivacy.js`, `trackerPage.js` |
 | 3.1 | two rows and two test suites | |
-| 3.6, 3.7 | new: `TrackerMetrics.swift`, `MetricForm.swift` (C-new-07-7, C-new-07-8, C-new-07-10, C-new-07-11) | |
+| 3.6, 3.7 | new: `TrackerMetrics.swift`, `MetricForm.swift` (C-162, C-163, C-165, C-166) | |
 | 4 | steps 6 and 7; who waits for the second half | the importers' lists |
 | 5.5, 5.6 | new: vectors | `check-metrics.mjs`, `check-tracker-form.mjs`, `check-workouts.mjs`, throwaway scripts |
 
@@ -4040,7 +4040,7 @@ compared with Foundation's. `Intl.Segmenter`'s grapheme cut in
 `JSText.clampText`, owner 06). The private-fields vectors of
 5.6.3 and 5.6.4 are quoted from `check-tracker-form.mjs` (which ran green),
 not re-run separately. 05's static `TrackerPage` functions take no calendar
-or locale today; how they reach a `TrackerMetrics` (C-new-07-8) was not
+or locale today; how they reach a `TrackerMetrics` (C-163) was not
 checked against 05's current draft, which another pass is editing.
 
 **Verification (adversarial), 2026-12-17.** A third pass, against a clean
@@ -4092,8 +4092,8 @@ is null or `""`; a one-off migration, already applied, that the port never
 runs. Still not verified: no Swift was compiled for the API of section 3;
 the private-fields rows of 5.6.3 are quoted from `check-tracker-form`
 (green), not re-run; outputs in a locale other than `en-US`;
-C-new-07-3's `Locale.measurementSystem` probes were not repeated; 05's
-`TrackerPage` still builds no `TrackerMetrics` (C-new-07-8's ripple).
+C-158's `Locale.measurementSystem` probes were not repeated; 05's
+`TrackerPage` still builds no `TrackerMetrics` (C-163's ripple).
 
 ### Reconcile (2026-12-17: web ddecb23 → 2ac5180, and what the build found)
 
@@ -4114,22 +4114,22 @@ reports is addressed to 07.
 |---|---|---|
 | Header | carried to `2ac5180` | `git diff` |
 | 2.1.4, the web | P9.1: a switch reloads, and the next account's `initTrackers` sets its DID | `trackerStore.js` at `2ac5180` |
-| 2.1.4, Swift | the locale re-read is 02's `localeChanged()` and `localeRevision`; an account change rebinds the store, so the computed viewer follows with nothing to reset, and a pin reads only for the account bound | 02 C-new-02-5, C-new-02-10, §2.27; 03 §2.2a |
-| Builds on (second half) | 09's calls named in Swift | 09 §3.6, C-new-09-7 |
+| 2.1.4, Swift | the locale re-read is 02's `localeChanged()` and `localeRevision`; an account change rebinds the store, so the computed viewer follows with nothing to reset, and a pin reads only for the account bound | 02 C-122, C-127, §2.27; 03 §2.2a |
+| Builds on (second half) | 09's calls named in Swift | 09 §3.6, C-183 |
 | 3.3 `baseToStored` | its comment writes the real `displayToStored` call (`FigureOpts(unit:)`, a `viewer:` that a forced unit never reads) | `units.js#displayToStored` (`opts.unit \|\| displayUnit(…)`) |
-| 3.6 | new note: 09's workout calls in Swift (`Workout.isWorkout`, `sportOf`, `isMovingField(t, field?.raw)`, `movingUnitSeconds(field?.raw)`, `timeUnitSeconds`, `paceDistance(sportEntry(of:), system:)`) | 09 §3.6, C-new-09-7 |
+| 3.6 | new note: 09's workout calls in Swift (`Workout.isWorkout`, `sportOf`, `isMovingField(t, field?.raw)`, `movingUnitSeconds(field?.raw)`, `timeUnitSeconds`, `paceDistance(sportEntry(of:), system:)`) | 09 §3.6, C-183 |
 | 4 step 6 | the same names | as 3.6 |
 | 5.5.6 | the `defaultMetrics` cross-check in Swift, read through `MetricDef(raw:)` | 09 §3.6; K1.2's `MetricDef` |
-| 2.5.12, 4 step 6, C-new-07-9, the second pass's build plan | the month and year words are the built `DateTemplate.monthLongYear = "MMMMy"`, not `monthYearLong = "yMMMM"`; the ruling keeps its id and is now built (K1.1), not left for K2.1 | `Util/Core/DateWords.swift`, `JSFormatTests` ("October 2026"); 04's reconcile ("07 and 00 should take the built name") |
+| 2.5.12, 4 step 6, C-164, the second pass's build plan | the month and year words are the built `DateTemplate.monthLongYear = "MMMMy"`, not `monthYearLong = "yMMMM"`; the ruling keeps its id and is now built (K1.1), not left for K2.1 | `Util/Core/DateWords.swift`, `JSFormatTests` ("October 2026"); 04's reconcile ("07 and 00 should take the built name") |
 | For 00, "Still pending" | brought up to date: 06 writes `FigureHelpers.goalFigureOpts`, 05 builds `TrackerMetrics`, 04 needs nothing more; 00 §3.16 and 05's `FigureSpec` comments remain | 06 §3.7 and its table; 05 2.13 and its reconcile (`TrackerMetrics(cal:locale:words:)`); K1.1 |
 
 Checked, unchanged: K1.2 builds what 07 names. `UnitSystem`,
 `MeasureDimension` (seven cases) and `MeasureUnit` (19 cases, `inch` "in",
 `litre` "L", `flOz` "fl oz", `celsius` "°C", `fahrenheit` "°F", `kmh`
-"km/h") are in `Model/Enums.swift` (C-new-07-2); `MetricDef` has
+"km/h") are in `Model/Enums.swift` (C-157); `MetricDef` has
 `basisRaw`, `aggregationRaw` and `periodRaw`; `MetricBasis`,
 `MetricAggregation` and `MetricPeriod` are 01's; `FieldDef.dimension`,
-`.dimensionRaw` and `unitOverride: String?` (C-new-01-5);
+`.dimensionRaw` and `unitOverride: String?` (C-113);
 `RollupDef.dimension`; `TrackerValue.dimension`, `unitOverride`,
 `metrics`; `ChallengeTemplate.dimension`. `Scale.pow10` is internal to
 TrackerKit, which 07's files are in. 21's `IntentUnit` has `MeasureUnit`'s
@@ -4144,7 +4144,7 @@ verified: no Swift of 07's own API (K2.1a and K2.4a are not built).
 
 | Canonical path | Contents | Owner | Suite |
 |---|---|---|---|
-| `Util/Measure/Units.swift` | extensions of 01's `UnitSystem`, `MeasureDimension` and `MeasureUnit` (their members, C-new-07-2), `SportUnits`, `RecognisedUnit`, `UnitsViewer`, `Units` (tables, systems, `deviceSystem`, conversions, printing, pace and speed, `measureFields`, `pickedUnit`, `recogniseUnit`) | 07 | `UnitsTests`, `UnitsParityTests` |
+| `Util/Measure/Units.swift` | extensions of 01's `UnitSystem`, `MeasureDimension` and `MeasureUnit` (their members, C-157), `SportUnits`, `RecognisedUnit`, `UnitsViewer`, `Units` (tables, systems, `deviceSystem`, conversions, printing, pace and speed, `measureFields`, `pickedUnit`, `recogniseUnit`) | 07 | `UnitsTests`, `UnitsParityTests` |
 | `Util/Measure/Measure.swift` | `Measure`, `FigureHolder`, `FieldRef`, `FigureOpts`, `extension Units` (`measureOf`, `measureOfSpec`, `displayUnit`, `storedToDisplay`, `displayToStored`, `storedToBase`, `formatMeasure`, `formatStoredMeasure`, `baseToStored`) | 07 | `UnitsTests` |
 | `Util/Measure/Figures.swift` | `Figures` | 07 | `FiguresTests` |
 | `Util/Measure/FigureHelpers.swift` | `FigureHelpers`, `MeasuredChange`, `FigureSeed`, `FigureItemFields` | 07 | `FigureHelpersTests` |
@@ -4154,7 +4154,7 @@ Tests in `Tests/TrackerKitTests/Util/Measure/`. 00 §3.16 gains the
 single-owner types `UnitsViewer`, `Measure`, `FigureHolder`, `FigureOpts`
 (owner 07), and lists `MeasureDimension`, `MeasureUnit` and `UnitSystem` as
 declared by 01 (`Model/Enums.swift`) and extended by 07
-(`Util/Measure/Units.swift`), as 01's C-new-01-1 and C-new-07-2 say.
+(`Util/Measure/Units.swift`), as 01's C-109 and C-157 say.
 
 **Renames (00 §5):** none (a new spec). Name map for readers of the JS:
 `DIMENSIONS` → `MeasureDimension`, `UNITS` → `MeasureUnit` (`in` → `.inch`,
@@ -4166,7 +4166,7 @@ viewer registry → `UnitsViewer`, the `opts` bag → `FigureOpts`, a figures
 
 **Proposed rulings:**
 
-- **C-new-07-1 The units viewer is a parameter, owned by the store.** The JS
+- **C-156 The units viewer is a parameter, owned by the store.** The JS
   registry (`setUnitsViewer`, filled by `trackerStore.set()` before listeners)
   becomes `UnitsViewer { system, did }`, passed as `viewer:` with no default
   to every Swift function whose JS falls back to the registry, like `locale:`
@@ -4181,15 +4181,15 @@ viewer registry → `UnitsViewer`, the `opts` bag → `FigureOpts`, a figures
   rewritten when `unitsViewer` changes. Reason: a module-level `Mutex`
   would be legal under §6.2 but shared across parallel Swift Testing suites,
   and the JS itself treats the registry as only a default.
-- **C-new-07-2 Enum names and homes.** `MeasureDimension`, `MeasureUnit`,
+- **C-157 Enum names and homes.** `MeasureDimension`, `MeasureUnit`,
   `UnitSystem` (never `Dimension`/`Unit`, Foundation classes). 01 declares
   them once, cases and raw values only, in `Model/Enums.swift` (01's
-  C-new-01-1, with this spec's case names: `inch`, `litre`, `flOz`,
+  C-109, with this spec's case names: `inch`, `litre`, `flOz`,
   `celsius`, `fahrenheit`, `kmh`); 07 adds every member (`words`, `label`,
   `base`, `scale`, `pickerOrder`, `unit(_:)`, `units`, `counterpart`,
   `system`, `decimals`, `step`, `factor`, `toBase`, `fromBase`) in
   extensions in `Util/Measure/Units.swift` and never declares them again.
-- **C-new-07-3 The device default reads the Region setting.**
+- **C-158 The device default reads the Region setting.**
   `Units.deviceSystem(locale:)`: `locale.region?.identifier` against
   `IMPERIAL_REGIONS` (US, LR, MM, PR, GU, VI, AS, MP, UM), else
   `defaultSystem(identifier: locale.identifier)` (the JS algorithm on the
@@ -4197,18 +4197,18 @@ viewer registry → `UnitsViewer`, the `opts` bag → `FigureOpts`, a figures
   `Locale.measurementSystem` (not one to one with the table: MM, PR, GU, VI,
   AS, MP and UM differ). Differs from the web only where a region extension
   (`rg`) is set: iOS follows the Region, the web the language tag.
-- **C-new-07-4 Figures print in en-US with JS rounding.** Every figure in 07
+- **C-159 Figures print in en-US with JS rounding.** Every figure in 07
   goes through 06 `JSLocaleNumber.fixed(_:digits:locale: Units.enUS)`, never
   the device locale; 06's implementation must expand values at or past 1e21
   (`"1,000,000,000,000,000,000,000"`), and 01's `jsToFixed` must return
   `jsNumberString(x)` for |x| ≥ 1e21 as JS `toFixed` does (`"1e+21"`).
-- **C-new-07-5 Feed items carry the figure fields.** 06's `FeedItem` gains
+- **C-160 Feed items carry the figure fields.** 06's `FeedItem` gains
   `dimension`, `unitOverride`, `entryMode`, `sport` (when 06 lacks them) and a
   computed `figureFields: FigureItemFields` (`tracker`, `trackerUri`, `uri`,
   `inputMethod`, `unit`, `scale`, `dimension`, `unitOverride`, `fieldSchema`
   as raw field objects, `entryMode`, `sport`) for
   `FigureHelpers.itemTracker`, so 07 does not import 06.
-- **C-new-07-6 No Foundation measurement types for tracker figures.**
+- **C-161 No Foundation measurement types for tracker figures.**
   `Measurement`, `UnitLength`/`UnitMass`/…, `MeasurementFormatter` and
   `NumberFormatter` are not used for stored or printed figures (their factors
   and rounding differ from the web's). Health (20, 25) reads a quantity in the
@@ -4222,10 +4222,10 @@ viewer registry → `UnitsViewer`, the `opts` bag → `FigureOpts`, a figures
 
 **Owner question:**
 
-- **I-new-07-1 Honour iOS's Measurement System setting?** iOS has a
+- **I-66 Honour iOS's Measurement System setting?** iOS has a
   Measurement System setting (Metric, US, UK) separate from the Region. The
   web cannot see it and reads the region table. Options: (a) the region table
-  only (C-new-07-3), the web's behaviour; (b) `Locale.measurementSystem`,
+  only (C-158), the web's behaviour; (b) `Locale.measurementSystem`,
   `.us` → imperial, else metric (follows the setting, but Myanmar and the US
   territories then read differently from the web); (c) the setting when it
   differs from the region's default, else the table. Default: (a). The
@@ -4269,7 +4269,7 @@ object → `MetricChange`.
 
 **Second pass: proposed rulings:**
 
-- **C-new-07-7 Metrics files and type names.** The two files are
+- **C-162 Metrics files and type names.** The two files are
   `Util/Measure/TrackerMetrics.swift` and `Util/Measure/MetricForm.swift`,
   beside the first half (frozen together, rule 11). A metric is 01's
   `MetricDef` everywhere (the record, 05's draft, every argument and
@@ -4282,7 +4282,7 @@ object → `MetricChange`.
   `MetricWindow`, `MetricBar`, `MetricTargetSpec`, `MetricGoal`,
   `MetricChoice`, `MetricTargetDirection`, `AddedMetric`,
   `RemovedMetric`, `MetricRemoval`, `MetricChange`) appear in no other spec.
-- **C-new-07-8 `TrackerMetrics` holds a calendar, a locale and date words;
+- **C-163 `TrackerMetrics` holds a calendar, a locale and date words;
   the units viewer is per call.** Like 04 `Readings`, `TrackerMetrics(cal:
   locale: words:)` is built from the store's `StoreClock` (calendar,
   locale) and 04 `DateWords`, because counts, plain ratios, free-text
@@ -4290,17 +4290,17 @@ object → `MetricChange`.
   (fact 21). The statics (vocabulary, offers, problems, kinds, scales,
   target conversions, options, names, keys, `cleanMetrics`) need neither.
   Every function that reaches 07's first half takes `viewer: UnitsViewer`
-  with no default (C-new-07-1), and `now:` has no default (C-31). Ripple:
+  with no default (C-156), and `now:` has no default (C-31). Ripple:
   05 `TrackerPage.metricTiles`, `BoardTiles.metricLines` and whatever else
   calls `deriveMetric(s)` take or build a `TrackerMetrics` from the same
   clock and words they use for 04's `Readings`.
-- **C-new-07-9 04 adds a month-and-year template.** The series' `long`
+- **C-164 04 adds a month-and-year template.** The series' `long`
   for a month or all time is JS `toLocaleDateString(undefined, { month:
   'long', year: 'numeric' })` ("October 2026"). 04's `DateTemplate` gains
   `monthLongYear = "MMMMy"` (built in K1.1, pinned "October 2026" by
   `JSFormatTests`; this ruling first named it `monthYearLong = "yMMMM"`);
   `TrackerMetrics` prints it through `DateWords.string(_:_:)`.
-- **C-new-07-10 `MetricForm` takes `system:`, not a viewer.** Every figure
+- **C-165 `MetricForm` takes `system:`, not a viewer.** Every figure
   in the editor is the owner's, so the JS calls the core with `{ system,
   owner: true }`. Swift: each `MetricForm` function that prints or converts
   takes `system: UnitSystem` with no default, builds `FigureOpts(system:
@@ -4308,14 +4308,14 @@ object → `MetricChange`.
   `owner` set the DID is never read). `addMetric` alone takes `viewer:`, for
   05 `TrackerPage.figureSpec`. 12's Metrics editor passes
   `store.unitsViewer.system`.
-- **C-new-07-11 05's draft holds `MetricDef`s.** 05 `TrackerDraft.metrics`
+- **C-166 05's draft holds `MetricDef`s.** 05 `TrackerDraft.metrics`
   becomes `[MetricDef]?` (nil = the key absent, as now), replacing
   `[JSONObject]?` ("typed once 07 names its row type"). The JS identity
   checks (`editMetric` returning the same object) become `==` in 12's
   editor.
 
-**Second pass: owner questions:** none new (I-new-07-1 stands; the next
-number is I-new-07-2).
+**Second pass: owner questions:** none new (I-66 stands; the next
+number is I-67).
 
 **Second pass: build plan (README Phase 2):** a new item **K2.4a Metrics on
 a tracker (07, second half)**: `Util/Measure/TrackerMetrics.swift` with 07
@@ -4327,12 +4327,12 @@ a tracker (07, second half)**: `Util/Measure/TrackerMetrics.swift` with 07
 calls `cleanMetrics`. Then `Util/Measure/MetricForm.swift` with 07 §5.6
 (`MetricFormTests`), after `TrackerMetrics.swift`, 08's `FieldPrivacy`, 06's
 `JSText.clampText` and 05's `TrackerPage.figureSpec` and `repeatsFigure`;
-12's Metrics editor is its only screen. C-new-07-9's template is built
+12's Metrics editor is its only screen. C-164's template is built
 (K1.1).
 
 **Adversarial pass (2026-12-17): cross-spec names for reconciliation.**
-No new ruling (the next is C-new-07-12) and no new owner question (the
-next is I-new-07-2).
+No new ruling (the next is C-167) and no new owner question (the
+next is I-67).
 
 - 06's challenge paragraph (`groups.js`' private `measure(v)`) calls
   `Figures.goalFigureOpts`; it is `FigureHelpers.goalFigureOpts` (JS
@@ -4345,8 +4345,8 @@ next is I-new-07-2).
 - 02's `TrackerMetrics.isBrokenMetric` ("provisional name") is the name 07
   declares.
 - Pending, not drift: 04's `DateTemplate` has no `monthYearLong` yet
-  (C-new-07-9); 00 §3.16 lists none of 07's types yet; 05's
-  `TrackerPage.metricTiles` builds no `TrackerMetrics` yet (C-new-07-8).
+  (C-164); 00 §3.16 lists none of 07's types yet; 05's
+  `TrackerPage.metricTiles` builds no `TrackerMetrics` yet (C-163).
 - Basenames: the seven files under `Util/Measure/` collide with no
   basename in 00 §4.1 or in any path specs 01 to 25 propose (08 and 09
   included), and no type 07 declares is declared by another spec.
@@ -4355,25 +4355,25 @@ next is I-new-07-2).
 
 - **New files for 00 §4:** none. **Renames for 00 §5:** none. **Pitfalls
   for 00 §6.4:** none new.
-- **C-new-07-6 (changed: it takes in 21's C-new-21-1).** Add to it: a
+- **C-161 (changed: it takes in 21's C-218).** Add to it: a
   unit an intent or the on-device parser receives (21's `IntentUnit`, a
   `Measurement`'s unit, a word said or typed) is mapped to a 07 unit id
   by identity (`MeasureUnit(rawValue:)`, `Units.recogniseUnit`), and the
   figure is converted by 07 alone (`Figures.displayToStoredNumber`, or
   `Units.displayToStored(.double(x), measure, FigureOpts(unit: u),
-  viewer:)` with the unit forced). 21's C-new-21-1 then cites this one.
-- **C-new-07-1** stands: its refresh on the locale notification is 02's
-  `localeChanged()` (C-new-02-5), and an account change needs nothing of
+  viewer:)` with the unit forced). 21's C-218 then cites this one.
+- **C-156** stands: its refresh on the locale notification is 02's
+  `localeChanged()` (C-122), and an account change needs nothing of
   07, since 02's rebind changes the computed viewer's inputs (2.1.4).
-- **C-new-07-9 (changed: the built name).** 04's template is
+- **C-164 (changed: the built name).** 04's template is
   `DateTemplate.monthLongYear = "MMMMy"`, built in K1.1 and pinned
   "October 2026" by `JSFormatTests`, not `monthYearLong = "yMMMM"`; 04
   follows the build, and 00 takes the built name.
-- No new C-new-07 or I-new-07 (the next stay C-new-07-12 and I-new-07-2).
+- No new C-new or I-new (the next stay C-167 and I-67).
 - **Still pending in other specs.** Of the adversarial pass's list, 06
   now writes `FigureHelpers.goalFigureOpts`, 05's `TrackerPage` and
-  `BoardTiles` build `TrackerMetrics(cal:locale:words:)` (C-new-07-8),
-  and 04's template is built (C-new-07-9), so these remain: 00 §3.16's
+  `BoardTiles` build `TrackerMetrics(cal:locale:words:)` (C-163),
+  and 04's template is built (C-164), so these remain: 00 §3.16's
   rows for `UnitsViewer`, `Measure`, `FigureHolder` and `FigureOpts`
   and for `DerivedMetric`, `LiveSession`, `MetricKind`,
   `MetricBasisOption` and `MetricTargetSpec` (the two passes' For 00).
@@ -4387,5 +4387,5 @@ next is I-new-07-2).
   measure, FigureOpts(unit: unit.flatMap(MeasureUnit.init(rawValue:))),
   viewer:)`).
 - **Build plan (README):** K2.1a and K2.4a as the passes above give them,
-  but for K2.4a's last sentence: C-new-07-9's template is built (K1.1),
+  but for K2.4a's last sentence: C-164's template is built (K1.1),
   not left for K2.1.

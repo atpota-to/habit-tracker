@@ -133,14 +133,27 @@ removed at P7.1; nothing in the code follows them. The shell lives under
 - `docs/`: `SETUP.md` deploy and config; `SPACES.md` atproto Spaces (private data);
   `MODERATION.md` reports, who can like and reply, blocks; `SUPPORTERS.md`;
   `OG.md` share cards; `tracker-framework*.md` the data model.
-- `docs/ios/`: the native iOS app (SwiftUI, iOS 27), specs only so far; the
-  code will live in `ios/`. `README.md` (start here: Mac setup, the build plan,
-  owner decisions), `port/00-conventions.md` (binding over the other specs) and
-  `port/01` to `25` (the data layer, design system, screens, HealthKit, App
-  Intents and Siri, Foundation Models, Xcode, StoreKit supporters, the Health
-  opt-in). It reuses the BFF, lexicons and AppView except two server changes
-  (the native sign-in redirect, App Store supporters). A web change that
-  alters behaviour or copy a spec quotes should be carried into that spec.
+- `docs/ios/`: the native iOS app (SwiftUI, iOS 27): its specs, which follow
+  the web at `2ac5180`; the code lives in `ios/`. `README.md` (start here:
+  the status, Mac setup, TrackerKit on Linux, the build plan, owner
+  decisions), `port/00-conventions.md` (binding over the other specs) and
+  `port/01` to `25` (the data layer, with Phase 8's units and metrics,
+  private fields and areas, and workouts and routes in `07` to `09`; design
+  system, screens, HealthKit, App Intents and Siri, Foundation Models,
+  Xcode, StoreKit supporters, the Health opt-in). It reuses the BFF,
+  lexicons and AppView except two server changes, both built (the native
+  sign-in redirect, App Store supporters). A web change that alters
+  behaviour or copy a spec quotes should be carried into that spec.
+- `ios/`: the native app's code, begun (the build plan's Phase 1; no app
+  target or Xcode project yet): `Packages/TrackerKit` (the SwiftPM core:
+  the model, ids and scale, the JS-semantics helpers and the design
+  tokens so far, its `TrackerIntents` and `TrackerIntelligence` targets
+  still stubs; Swift 6.4.1, built and tested on Linux), `Tools/` (the
+  Node exporters `export-trackerkit-data.mjs`, `export-tokens.mjs` and
+  `export-collation.mjs`, whose outputs are committed; `models-fixture.mjs`,
+  a verbatim copy of `check-tracker-models.mjs`' fixture, 00's C-57;
+  `README.md`) and `Tracker/Resources/Preview/` (the exporter's preview
+  snapshot).
 
 ## Commands
 
@@ -268,8 +281,14 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   or a local `playwright-core`).
 - Backend: `cd backend && npm install`; `npm run keys` (OAuth keys), `npm run vapid`
   (VAPID keys); deploy as a separate Vercel project (Root Directory = `backend/`).
+- iOS core (Swift 6.4.1; installing it on Linux: `docs/ios/README.md`,
+  "TrackerKit on Linux"): `swift test --package-path ios/Packages/TrackerKit`.
+  After a change to a JS module an exporter reads (`ios/Tools/README.md`),
+  run it with Node 22 and commit what it writes: `node
+  ios/Tools/export-trackerkit-data.mjs`, `export-tokens.mjs`,
+  `export-collation.mjs`.
 
-There is no test suite beyond those scripts; a screen is checked by shooting it in both themes and sizes and reading the PNGs against its artboard.
+The web has no test suite beyond those scripts; a screen is checked by shooting it in both themes and sizes and reading the PNGs against its artboard.
 
 ## AT Protocol model (read before touching auth/data code)
 

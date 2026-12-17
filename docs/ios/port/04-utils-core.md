@@ -1433,7 +1433,7 @@ capital letter keeps the word.)
   swim on Thursday?"; an unknown sport or none reads 09's
   `WORKOUT_FALLBACK` ("Did you work out today?"). Swift resolves the sport
   once, `Workout.sportEntry(of: t)` (09's `sportOf ?? Workout.fallback`,
-  C-new-09-7), and reads its `question`, `noun` and `label` here, in
+  C-183), and reads its `question`, `noun` and `label` here, in
   `noLabelFor`, `footHintFor`, `sessionRows` and `answerReading` (which
   hands it to 09's `countWords`); never a sport id string.
 - else by kind: rating `How was ${lower(name)} ${when}?`; amount/count `How
@@ -2235,7 +2235,7 @@ leaves out moments for which `isPausedAt` is true at planning time and
 re-plans whenever `paused`, `pausedUntil`, the schedule, the device
 times/window or the zone change (and at launch and midnight, within iOS's 64
 pending requests; 3.11). An account change (P9.1: a switch, an added
-account, a sign-out that carries on; C-new-11-4) removes every `checkin.*`
+account, a sign-out that carries on; C-197) removes every `checkin.*`
 request and plans the new account's: only the active account's check-ins
 are planned, from its own device settings (keyed by its DID, 02).
 
@@ -2646,7 +2646,7 @@ const BINDABLE = ['number', 'rating', 'duration', 'toggle']
   workoutOf(tracker) = isWorkout(tracker)                                      // 09
       ? { sport: storedSportOf(tracker), plural: (sportOf(tracker) || WORKOUT_FALLBACK).plural } : null
       // Swift: Workout.isWorkout(s) ? (sport: Workout.storedSportOf(s), plural: Workout.sportEntry(of: s).plural) : nil,
-      // s = the TrackerRef, or WorkoutSubject(substrate:holder:) for a draft's shape (C-new-09-7)
+      // s = the TrackerRef, or WorkoutSubject(substrate:holder:) for a draft's shape (C-183)
   capFirst(s) = s ? s[0].toUpperCase() + s.slice(1) : s
   measuredBinding(binding, fields, rollups, figure, workout = null):
       spec = { fields: fields || [], rollups: rollups || [], ...(workout ? { entryMode: 'workout', sport: workout.sport } : {}) }
@@ -3919,7 +3919,7 @@ step's project is left out the same way. The watcher (11's
 `prev`.
 
 An account change (P9.1) starts the watcher over (11's `GoalWatcher`
-baseline is reset per account, C-new-11-4): its first snapshot of the new
+baseline is reset per account, C-197): its first snapshot of the new
 account has no `prev`, so it fires nothing. Even a stale `prev` could not
 fire across accounts: an event needs the URI in both snapshots, and a URI
 carries its DID.
@@ -4258,7 +4258,7 @@ Conventions for every file:
     completion models. Functions that were `static` and now read a figure
     become instance methods (marked below). The composition root builds them
     from the store's current viewer; a viewer change rebuilds them (they are
-    values). The viewer has no default anywhere (07's C-new-07-1): JS's
+    values). The viewer has no default anywhere (07's C-156): JS's
     "no viewer set: the device's region" is the store's
     `TrackerStore.unitsViewer` (02), whose system falls back to the
     device's region and whose DID is nil signed out; a test builds its
@@ -4270,7 +4270,7 @@ Conventions for every file:
     decides the hold. Its default, `PartsState()` (`read: false,
     reachable: true`), is what JS's absent argument means (`partsState ||
     undefined` reaches 08's defaults), so every 04 parameter defaults to it.
-  - *09's workout words* (`Util/Workouts/Workout.swift`, C-new-09-7).
+  - *09's workout words* (`Util/Workouts/Workout.swift`, C-183).
     `Workout.isWorkout`, `sportOf` (`-> Workout.Sport?`, nil for anything
     not a workout), `storedSportOf` (`-> String?`), `sportEntry(of:)`
     (`sportOf ?? Workout.fallback`: its `question`, `noun`, `label`,
@@ -4311,11 +4311,11 @@ Conventions for every file:
   `Figures` and `FigureHelpers` namespaces are 07's
   (`Util/Measure/Measure.swift`, `Figures.swift`, `FigureHelpers.swift`);
   `PartsState`, `PartsHold` and `FieldPrivacy` are 08's; `Workout`,
-  `WorkoutSubject` and `Workout.Sport` are 09's (C-new-04-1).
+  `WorkoutSubject` and `Workout.Sport` are 09's (C-138).
 - **The account (P9.1).** An account switch (03 §2.2a: the same stores
-  rebound in process, not a reload; 02 C-new-02-10) is a viewer change:
+  rebound in process, not a reload; 02 C-127) is a viewer change:
   the DID changes, so the composition root rebuilds every 04 value from
-  the rebound store (C-new-11-4), and no 04 type keeps an account across
+  the rebound store (C-197), and no 04 type keeps an account across
   it. Each per-account input (the device settings of 2.1, the clock
   memory of 2.16.1, the viewer, the parts state) comes from the active
   account's store.
@@ -4393,6 +4393,7 @@ public struct WeekWindow: Sendable, Hashable { public var start: Date, end: Date
 public struct DayBlock: Sendable { public var date: String, label: String, sub: String; public var count: Int; public var items: [EntryRef] }
 public struct Dates: Sendable {
     public let cal: JSCalendar; public let words: DateWords
+    public init(cal: JSCalendar, words: DateWords)   // public, as 05 and 07 build it per call (C-31; settled by the fold)
     public static let dayShort = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"]
     public static let dayLong = ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"]
     public func dayKey(_ d: Date) -> String
@@ -4514,6 +4515,7 @@ public enum BucketPeriod: String, Sendable { case day, week, month, year }
 public enum BucketAggregation: String, Sendable { case sum, mean, max, min, last, count }
 public struct Analytics: Sendable {
     public let cal: JSCalendar; public let words: DateWords
+    public init(cal: JSCalendar, words: DateWords)   // public (settled by the fold)
     public func localKey(_ d: Date) -> String
     public func parseDay(_ key: String) -> Date?
     public static func dailyItemCounts(_ e: [EntryRef]) -> [DayValue]
@@ -4589,7 +4591,7 @@ public struct GoalStatus: Sendable, Hashable {
     public var direction: String?         // raw: "increase" | "decrease" | unknown
     public var label: String?             // a measured goal's in the viewer's units (2.6); the numbers above stay the record's
     public var indeterminate: Bool
-    public var stopped: ChallengeCountProblem? = nil   // C-new-06-4: set only by 06's Challenge.progress (08's type);
+    public var stopped: ChallengeCountProblem? = nil   // C-153: set only by 06's Challenge.progress (08's type);
                                                        // a challenge status's reader tests it before any figure
     public static func shape(type: String = "none", indeterminate: Bool = false) -> GoalStatus
 }
@@ -4685,6 +4687,7 @@ public struct ProjectContext: Sendable { public var trackers: [TrackerRef]; publ
 public struct Readings: Sendable {
     public let cal: JSCalendar; public let locale: Locale; public let words: DateWords
     public let viewer: UnitsViewer        // P8.1: a measured tracker's figures (2.11)
+    public init(cal: JSCalendar, locale: Locale, words: DateWords, viewer: UnitsViewer)   // public (settled by the fold)
     public func fmtReal(_ n: Double?, scale: Int = 0) -> String
     public func fmtShort(_ n: Double?, scale: Int = 0) -> String
     public func trackerReading(_ t: TrackerRef, entries: [EntryRef], now: Date, ctx: ProjectContext?) -> String
@@ -5427,7 +5430,7 @@ TrackerKit.
 |---|---|---|---|
 | 1 | `JSCalendar`, `DayValue` | | 01-model `LocalDay`, `JSDate`, lenses |
 | 2 | `JSFormat`, `DateWords` | 1 | 01-model `jsNumberString`, `jsToFixed`, `jsRound` |
-| 3 | `Duration`, `NumMath`, `Labels`, `Schemes` | 2 | 01-model `PaletteScheme` (`DurationText.clockText`/`parseClock` are read by 07 and 09) |
+| 3 | `Duration`, `NumMath`, `Labels`, `Schemes` | 2 | 01-model `PaletteScheme`, K1.2's `TrackerRef` (`Labels`' overloads), 06's `JSText.utf8Equal` (`Labels`, built K1.1) (`DurationText.clockText`/`parseClock` are read by 07 and 09) |
 | 4 | `Dates` | 1, 2 | |
 | 5 | `Metrics` | 1 | 01-model `Goal`, `Cadence`, `TrackerRef` |
 | 6 | `Rollup` | | |
@@ -7127,7 +7130,7 @@ Corrections, one per line:
 - 2.12.2, 2.17 and 5.16: a moving time of `'0.004'` is left out, and
   `movingError` gives `MOVING_ERROR`, because 09 `parseMoving` refuses
   anything `<= 0`. Nothing writes 0 seconds. Two rows were added to 5.16.
-  The owner question I-new-04-1, which said a 0 was written, is
+  The owner question I-62, which said a 0 was written, is
   withdrawn.
 - 2.14.4: the bench's four-rows workout vector is hand-logged, not an
   import. `importWorkouts` is 02's store, not 09's. A real import vector
@@ -7135,10 +7138,10 @@ Corrections, one per line:
   give `entries 1, autoEntries 2, activeDays 2`, xp 46.
 - 3.1 and 3.5: 07 now exists. `FigureSpec` became 07's `FigureHolder`, a
   struct, not a protocol, in `GoalContext.spec` and
-  `GoalFormModel.context(spec:)`. The viewer has no default (C-new-07-1)
+  `GoalFormModel.context(spec:)`. The viewer has no default (C-156)
   and comes from 02's `TrackerStore.unitsViewer`. The draft gave
   `UnitsViewer` a default. Only `Workout` (09) is still a placeholder.
-- Update log: "Not verified" and C-new-04-1 now say the same.
+- Update log: "Not verified" and C-138 now say the same.
 
 Still unverified:
 - No Swift was compiled.
@@ -7178,25 +7181,25 @@ passed (43 tests).
 | 2.1.2 | `ymd` reads back through `make`, so years 0000 to 0099 are not days | `checkin.js`; Node |
 | 2.1.4 | `CheckinLCG` → `CheckinPRNG.LCG`, `seed` inside `CheckinPRNG` | 00 §5 |
 | 2.1.5 | `occurrenceRkey(checkinId:date:n:)` and `isValidCheckinId` are 01's free functions; `n: Int?`; a real day of a year 100 or later | `RecordKeys.swift`, `RecordKeyTests`; 00 §5 |
-| 2.2.2 | A workout's words through `Workout.sportEntry(of:)`, read in `noLabelFor`, `footHintFor`, `sessionRows` and `answerReading` | C-new-09-7; `checkinFlow.js` |
-| 2.5.1 | Native mapping defers to 03 §2.9: `Reminders.notificationTitle` and `notificationThread`; identifier `checkin.<id>.<date>.<n>`; the finished lookup by `occurrenceRkey`; an account change re-plans | 03 §2.9; 00 §5; C-new-11-4 |
-| 2.9 | `workoutOf`'s Swift form | C-new-09-7 |
+| 2.2.2 | A workout's words through `Workout.sportEntry(of:)`, read in `noLabelFor`, `footHintFor`, `sessionRows` and `answerReading` | C-183; `checkinFlow.js` |
+| 2.5.1 | Native mapping defers to 03 §2.9: `Reminders.notificationTitle` and `notificationThread`; identifier `checkin.<id>.<date>.<n>`; the finished lookup by `occurrenceRkey`; an account change re-plans | 03 §2.9; 00 §5; C-197 |
+| 2.9 | `workoutOf`'s Swift form | C-183 |
 | 2.12.3 | `"Invalid Date"` in `relativeTime`, `timeLabel`, `dayLabel`; `now` with no default | `format.js`, `JSFormat.swift`; Node |
 | 2.13 | The Swift note: `TrackerLabel`, `colorIdOf` homed here, the `TrackerRef` overloads | C-23; `Labels.swift` (K1.4, K1.2) |
 | 2.16.1 | The clock memory across a switch and a sign-out | `clock.js`; 12 §1.6; 03 §2.2a |
-| 2.18.3 | Completions across an account change | 11 §2.11; C-new-11-4 |
-| 3.1 | The DateWords and Labels rows; the test paths; 09's names in the Phase 8 inputs (which take a `WorkoutSubject`); the account, a convention of its own; the placeholder sentence dropped | 00 §4.6; C-new-09-7; C-new-02-10; C-new-11-4 |
+| 2.18.3 | Completions across an account change | 11 §2.11; C-197 |
+| 3.1 | The DateWords and Labels rows; the test paths; 09's names in the Phase 8 inputs (which take a `WorkoutSubject`); the account, a convention of its own; the placeholder sentence dropped | 00 §4.6; C-183; C-127; C-197 |
 | 3.2 | `JSCalendar` (no default, `makeRaw`, `gregorian`), `JSFormat` (`cal:`, `invalidDate`), `DateTemplate` (14), `DateWords` (`cal:`) as built | K1.1; 00 §5; C-31 |
 | 3.3 | Labels as built | C-23; K1.4 |
 | 3.4 | `Metrics`' `now: Date = Date()` defaults removed | C-31 |
-| 3.5 | `GoalStatus.stopped` | C-new-06-4 |
+| 3.5 | `GoalStatus.stopped` | C-153 |
 | 3.6 | The `FeedItem` placeholder → 06's `FeedItem` | 00 §5 |
 | 3.11 | The two statics → 01's free functions; `TrackerChoice.color` and `OrderRow.color` are `TrackerLabel` | 00 §5; C-23 |
-| 4 | Rows 10, 15, 18, 20 name 09's and 01's functions; row 12 06's `FeedItem`; row 11 08's `PartsState`; row 21 step 3's `colorIdOf`; what is built | the build; C-new-08-2; C-23 |
+| 4 | Rows 10, 15, 18, 20 name 09's and 01's functions; row 12 06's `FeedItem`; row 11 08's `PartsState`; row 21 step 3's `colorIdOf`; what is built | the build; C-169; C-23 |
 | 5.1 | Two-digit years, `makeRaw` | `JSCalendarTests` |
 | 5.2 | `occurrenceRkey` rows in `RecordKeyTests`; years under 100; `n` 1.5 and `'1'` JS only; `isDay` of years under 100 | `RecordKeyTests`; Node |
 | 5.12 | `timeLabel`'s one hour letter; `Invalid Date`; empty input | `JSFormatTests`; Node |
-| Update log | C-new-04-1 now names 09's types and the account switch | C-new-09-7; C-new-02-10; C-new-11-4 |
+| Update log | C-138 now names 09's types and the account switch | C-183; C-127; C-197 |
 
 ### For 00 and the README
 
@@ -7236,48 +7239,48 @@ The suites are the same. `DurationTests`, `DatesTests`, `JSFormatTests`,
 
 **Proposed rulings.**
 
-- **C-new-04-1 (the units viewer is a value, passed in; 04's part of
-  07's C-new-07-1).** Every 04 type that prints or types a measured
+- **C-138 (the units viewer is a value, passed in; 04's part of
+  07's C-156).** Every 04 type that prints or types a measured
   figure holds `viewer: UnitsViewer` (07's value: the system and the
   reader's DID) as a stored property beside `cal` and `locale`, with no
   default, and passes it as `viewer:` to each 07 call. These are
   `CheckinFlow`, `GoalEngine`, `GoalText`, `GoalFormModel`, `Readings`
   and `DatasetSchema`.
   - JS's module-level `setUnitsViewer` registry is not ported (07's
-    C-new-07-1; 05's C-new-05-1 says the same for 05). The composition
+    C-156; 05's C-142 says the same for 05). The composition
     root builds these models from 02's `TrackerStore.unitsViewer`.
   - A viewer change rebuilds these values; they are cheap structs.
   - 07's names are used as 07 settles them: `UnitsViewer`, `FigureHolder`
     (04's draft placeholder `FigureSpec`; a struct, so a `TrackerRef`
     passes `FigureHolder(trackerRef)`), `FigureOpts`, `FieldRef`,
     `Figures` and `FigureHelpers`. 09's are used as 09 settles them
-    (C-new-09-7): `Workout`, whose functions that read a tracker take a
+    (C-183): `Workout`, whose functions that read a tracker take a
     `WorkoutSubject` and have a `TrackerRef?` overload, and a resolved
     `Workout.Sport` (`sportEntry(of:)`).
   - An account switch (P9.1, 03 §2.2a: the same stores rebound in
-    process, 02's C-new-02-10) is a viewer change, since the DID changes:
+    process, 02's C-127) is a viewer change, since the DID changes:
     the composition root rebuilds these values from the rebound store
-    (C-new-11-4), and every per-account input (the device settings, the
+    (C-197), and every per-account input (the device settings, the
     clock memory, the parts state) is the active account's.
   - `serializeFields` and `fieldsToRows` take `system: UnitSystem` (01)
     explicitly, as 05's `buildFields` does.
-- **C-new-04-2 (the parts state defaults, never optional).** 04 takes 08's
+- **C-139 (the parts state defaults, never optional).** 04 takes 08's
   `PartsState` and `PartsHold` as they are. Every 04 parameter is
   `partsState: PartsState = PartsState()`, not an optional: JS's absent
   argument reaches 08's defaults (`read: false, reachable: true`), so
   "not passed" and "not read yet" are one state. A caller that knows
   nothing waits (`'loading'`).
-- **C-new-04-3 (leveling reads the folder records).**
+- **C-140 (leveling reads the folder records).**
   `LevelingInput.folders` is `[FolderRef]`, the store's `state.folders`
   (never a folder part, which is not in it). `groupNames` is counted with
   05's `TrackerList.isSpaceDescriptor`. 13's `LevelingModel` passes the
   records.
-- **C-new-04-4 (two `parseClock`s, never a free function).**
+- **C-141 (two `parseClock`s, never a free function).**
   `CheckinModel.parseClock` (`'HH:MM'` → minutes of the day) and
   `DurationText.parseClock` (a typed duration → seconds) keep their
   types' names. Neither is exported as a top-level `parseClock`.
 
-**Owner questions.** None. (The draft's I-new-04-1, a moving time of
+**Owner questions.** None. (The draft's I-62, a moving time of
 `'0.004'` minutes written as 0 seconds, was withdrawn by the
 verification: 09 `workout.parseMoving` refuses it, so nothing writes 0.)
 
@@ -7322,14 +7325,14 @@ Added by the reconcile:
     calendar (Buddhist years for th-TH).
   - An Invalid Date prints `"Invalid Date"` where the JS calls
     `toLocale*String` on it (`JSFormat.invalidDate`).
-- **Rulings.** C-new-04-1 changed: 09's names are settled (C-new-09-7),
+- **Rulings.** C-138 changed: 09's names are settled (C-183),
   and an account switch (the same stores rebound in process, 02's
-  C-new-02-10) is a viewer change that rebuilds 04's values
-  (C-new-11-4). No new `C-new` or `I-new`.
-- **Conflict for 00.** C-new-07-9 first named `DateTemplate.monthYearLong
+  C-127) is a viewer change that rebuilds 04's values
+  (C-197). No new `C-new` or `I-new`.
+- **Conflict for 00.** C-164 first named `DateTemplate.monthYearLong
   = "yMMMM"`; the build has `monthLongYear = "MMMMy"` (K1.1, 07
   `trackerMetrics`' case). This file and 07's reconcile follow the build;
-  00 should take the built name (settled by the fold: C-new-07-9 now
+  00 should take the built name (settled by the fold: C-164 now
   names `monthLongYear`). Related, not a conflict: 05 §2.0.5
   writes the skeletons `yEEEEdMMMM`, `EEEdMMM` and `yEEEdMMM` where the
   built cases are `weekdayDayMonthYear`, `weekdayMonthDayShort` and

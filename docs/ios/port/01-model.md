@@ -25,8 +25,9 @@ concurrency, builds and tests on Linux with Foundation/FoundationNetworking/
 Observation only, plus Synchronization for `Mutex`, C-78). Everything in this
 file belongs in TrackerKit; nothing here needs an Apple-only framework. K1.2
 built it: `Model/`, `Util/AtURI.swift` and `Util/Core/JSCoercion.swift` (4.1),
-251 tests in 29 suites with K1.1's, K1.3's, K1.4's and the package's
-(section 6).
+259 tests in 30 suites with K1.1's, K1.3's, K1.4's, the package's and the
+2026-12-17 follow-ups (`SourceLintTests`, the JSDate millisecond rows;
+section 6).
 
 ---
 
@@ -1208,13 +1209,13 @@ export function formatStored(stored, scale = 0) { const s = clampScale(scale); r
   digits, or V8's extended form: a sign and six digits (`+002026-10-20`,
   `-000001-01-01T00:00:00.000Z`), `-000000` refused, and a result outside
   ±8.64e15 ms is nil (V8's NaN), so whatever `ISOTime` prints reads back
-  (C-new-01-7; K1.1's built parser refuses the extended form today, a build
-  item). Anything else → nil. That last rule is a Swift choice, not JS: V8's
+  (C-115; built in K1.1's 2026-12-17 follow-up). Anything else → nil.
+  That last rule is a Swift choice, not JS: V8's
   legacy fallback parser also accepts e.g. `2026-10-20 12:00:00` (space,
   local), `+0200` offsets, RFC 1123 (`Tue, 20 Oct 2026 07:00:00 GMT`) and
   `2026-10`; none is ever written by this app (writers emit `toISOString()`),
   so nil is safe for the model. GPX files do carry the first and third, so
-  09's GPX reader asks for them by name (`forms: .gpx`, C-new-01-8, 4.13);
+  09's GPX reader asks for them by name (`forms: .gpx`, C-116, 4.13);
   no record read does. An impossible calendar date
   (`2026-02-30`) rolls over to `2026-03-02` in V8 (Node, Chrome); engines
   differ here and no code path relies on it; Swift returns nil. Example
@@ -1684,7 +1685,7 @@ export const APP_DESCRIPTION = `${APP_TAGLINE} Your data lives in your own accou
 | `Model/Records/Checkins.swift` | `CheckinsValue`, `CheckinDef`, `PauseStretch`, `CheckinSchedule`, `CheckinOccurrenceValue`. |
 | `Model/Kinds.swift` | `kinds.js` constants and predicates. |
 | `Model/Spaces.swift` | `SpaceType` (with `collections`, the JS `SPACE_COLLECTIONS`), `personalSkey` (`"self"`), `spaceAcceptsCollection`, `SpacePolicy`, `AppAccess`, `policyLabel`, `SpaceCopy` (`TrackerDestination` is in `Enums.swift`). |
-| `Model/Features.swift` | `FeatureFlags.showProfileBanner = false`, `FeatureFlags.healthCopying = true` (20's flag). |
+| `Model/Features.swift` | `FeatureFlags.showProfileBanner = false`, `FeatureFlags.healthCopying = true` (25's flag, the App Review fallback of 25 §10.2). |
 | `Model/AppInfo.swift` | `AppInfo` (`app.js`, section 4.17): `name`, `shortName`, `tagline`, `description`. |
 | `Model/RecordOrder.swift` | `byEntryTime`, `byOccurrence`, `byNewest`, `stableSorted(by:)`. |
 | `Model/RecordBuilders.swift` | Pure halves of `trackerService.js` (record shapes, `stripLinkedDone`, `toggledMilestones`, `projectPercent`, tracker create/update merges). |
@@ -1699,7 +1700,7 @@ export const APP_DESCRIPTION = `${APP_TAGLINE} Your data lives in your own accou
 | `Util/RecordKeys.swift` | `deterministicEntryRkey`, `deterministicRkey`, `followRkey`/`likeRkey`/`blockRkey`/`participantRkey`, `occurrenceRkey`, `isValidCheckinId`. |
 | `Util/AtURI.swift` | `buildAtUri`, `collectionOfPublicUri`. |
 | `Util/SpaceURI.swift` | `SpaceURI` helpers and `ParsedSpaceURI` only. The leak helpers (`canReference`, `namesSpace`, `inferSpace`, `spaceOf`) are 02's `Store/Pure/LeakRule.swift` (C-28); `opKey` is 02's `OutboxOp.key`. |
-| `Util/Core/JSDate.swift` | `LocalDay.string(from:cal:)`, `LocalDay.isValid`, `ISOTime.string(_:)`, `JSDate.parse(_:cal:)` (K1.1); `JSDate.parseMs`, `JSDate.Forms` and `ISOTime.string(ms:)` to add (C-new-01-7, C-new-01-8). No `ISOTime.now` (C-31: callers pass `now`). |
+| `Util/Core/JSDate.swift` | `LocalDay.string(from:cal:)`, `LocalDay.isValid`, `ISOTime.string(_:)`, `JSDate.parse(_:cal:)` (K1.1); `JSDate.parseMs`, `JSDate.Forms` and `ISOTime.string(ms:)` (K1.1's 2026-12-17 follow-up, C-115, C-116). No `ISOTime.now` (C-31: callers pass `now`). |
 
 The network halves (`TrackerService`, the FIFO behind `mutateProject`) are
 03's (C-29: `TrackerService(agent:ids:clock:)` over `RepoAgent`,
@@ -1853,7 +1854,7 @@ public func jsNumber(string s: String) -> Double
 public func jsString(_ v: JSONValue?) -> String
 ```
 
-09's C-new-09-6 rows are pinned by `JSCoercionTests` and match Node 22
+09's C-182 rows are pinned by `JSCoercionTests` and match Node 22
 (`"-Infinity"` → −∞ and `"+Infinity"` → ∞ among them). The probe also
 checked four rows the suite doesn't hold: `" 5 "` → 5, `"91"` → 91,
 `"0B11"` → 3, `"0O7"` → 7.
@@ -2171,7 +2172,7 @@ public enum MetricBasis: String, LexEnum { case value, field, rollup, count, rat
 public enum MetricAggregation: String, LexEnum { case sum, mean, max, min, latest, count } // #metric.aggregation
 public enum MetricPeriod: String, LexEnum { case day, week, month, year, all }             // #metric.period (not "Period": 22)
 /// unitOverride's knownValues (number, dataset and challenge #field), in order; 07's UNITS keys.
-/// Case names are 07's (C-new-07-2); ° is U+00B0. The lenses still type `unitOverride` as `String?`
+/// Case names are 07's (C-157); ° is U+00B0. The lenses still type `unitOverride` as `String?`
 /// (an unknown pin must survive; read it typed with `MeasureUnit(rawValue:)`). Not "Unit" (Foundation).
 public enum MeasureUnit: String, LexEnum {
     case km, m, cm, mm, mi, yd, ft
@@ -2184,7 +2185,7 @@ public enum MeasureUnit: String, LexEnum {
 }
 // MeasureDimension, UnitSystem and MeasureUnit are declared here once, cases and raw values only;
 // 07 adds their members (words, label, base, scale, pickerOrder, factor, ...) in extensions in
-// Util/Measure/Units.swift, never a second declaration (07's C-new-07-2).
+// Util/Measure/Units.swift, never a second declaration (07's C-157).
 ```
 
 The order of each new enum's `allCases` is its lexicon's `knownValues`
@@ -2215,7 +2216,7 @@ absent key, not for `"none"`. Always compare the non-optional
 error in the package (`-warnings-as-errors` is not needed, a lint grep is).
 The grep is `[!=]= \.none|case \.none?` over code, not comments; at K1.2 its
 one hit is the comment in `Enums.swift` that states this rule. No script ran
-it at K1.2. C-new-01-9: 01 owns it inside TrackerKit as a test (a
+it at K1.2. C-117: 01 owns it inside TrackerKit as a test (a
 `SourceLintTests` suite reading `Sources/` through the C-51 walk-up from
 `#filePath`, gated `.enabled(if: insideRepo)` like `LexiconFixtureTests`,
 failing on a hit outside a `//` comment), and 23 runs the same grep over the
@@ -2895,21 +2896,21 @@ public enum LocalDay {
 public enum ISOTime {
     /// Date#toISOString(): cut to whole ms toward zero, UTC; a year outside 0…9999 as ±YYYYYY.
     public static func string(_ date: Date) -> String
-    /// To add (C-new-01-7): `new Date(ms).toISOString()` whole. ms truncated toward zero
+    /// Built (C-115): `new Date(ms).toISOString()` whole. ms truncated toward zero
     /// (1.9 → …00.001Z, -1.9 → 1969-12-31T23:59:59.999Z, -0 → 1970-01-01T00:00:00.000Z); a year
     /// outside 0…9999 as ±YYYYYY; nil for NaN, ±∞ or |ms| > 8.64e15 (where the JS throws a RangeError).
-    /// `string(_ date:)` becomes `string(ms: JSEpoch.ms(date))!` (JSEpoch.ms clamps, so never nil).
+    /// `string(_ date:)` is `string(ms: JSEpoch.ms(date))!` (JSEpoch.ms clamps, so never nil).
     public static func string(ms: Double) -> String?
 }
 public enum JSDate {
-    /// To add (C-new-01-8): which strings a parse takes. `.model` is the record subset (3.6);
+    /// Built (C-116): which strings a parse takes. `.model` is the record subset (3.6);
     /// `.gpx` adds the two forms GPX writers emit (below). No record read passes `.gpx`.
     public enum Forms: Sendable { case model, gpx }
-    /// To add (C-new-01-7): Date.parse(s) as epoch ms (a whole number), nil where the JS gives NaN or
+    /// Built (C-115): Date.parse(s) as epoch ms (a whole number), nil where the JS gives NaN or
     /// the form is refused. Keeps every millisecond, which Date(timeIntervalSince1970: ms / 1000)
     /// and back does not (09 §5.1.11), so 09's import rkeys and times go through it.
     public static func parseMs(_ s: String?, cal: JSCalendar, forms: Forms = .model) -> Double?
-    /// Built: the `.model` subset as a Date. Becomes `parseMs(s, cal:, forms:)` as a Date.
+    /// Built: `parseMs(s, cal:, forms:)` as a Date.
     public static func parse(_ s: String?, cal: JSCalendar, forms: Forms = .model) -> Date?
 }
 ```
@@ -2918,14 +2919,14 @@ No `ISOTime.now` and no defaulted `now:` or zone (C-31): the caller passes
 `now` and `cal`; the store passes its clock (`TIDGenerator` is the one
 exception, 4.12). Never `Calendar.current`.
 
-**`.model`** (3.6; built, with the extended year to add): `YYYY-MM-DD` (UTC
+**`.model`** (3.6; built): `YYYY-MM-DD` (UTC
 midnight); `YYYY-MM-DDTHH:mm[:ss[.fraction]]`, `T` or `t`, with no offset
 (local, in `cal`'s zone; a wall time the clocks skip reads as V8 reads it,
 London `2026-03-29T01:30:00` → `01:30:00.000Z`, and a repeated one as its
 first, `2026-10-25T01:30:00` → `00:30:00.000Z`), `Z`/`z`, or `±HH:MM` (hours
 to 23, minutes to 59); a fraction of any length cut to milliseconds; `24:00`
 only with zero seconds and milliseconds, as the next midnight. The year is
-four ASCII digits or, to add, the extended `±YYYYYY` (six digits, `-000000`
+four ASCII digits or the extended `±YYYYYY` (six digits, `-000000`
 refused) in both the date-only and the date-time form. A real day only
 (`2026-02-30` is nil; V8 rolls it). A result outside ±8.64e15 ms is nil.
 
@@ -2933,7 +2934,10 @@ refused) in both the date-only and the date-time form. A real day only
 
 1. The date-time form above with one space (U+0020) in place of the `T`
    (`2026-10-20 07:00:00`, `…07:00:00.123456`, `…07:00:00Z`,
-   `…07:00:00+02:00`, `2026-10-20 24:00:00`), read exactly as with the `T`.
+   `…07:00:00+02:00`, `2026-10-20 24:00:00`), read exactly as with the `T`
+   for a four-digit year from 0100. A year 0000 to 0099 in the space form is
+   nil (V8's legacy parser reads it as 1950 to 2049: `0049-10-20 07:00:00Z`
+   → 2049-10-20T07:00:00.000Z), so it is refused rather than misread.
 2. RFC 1123: `[Www, ]D[D] Mmm YYYY HH:MM[:SS] zone`: an optional English
    three-letter weekday, a comma and one space (the name is not checked
    against the date, as V8 does not); a day of one or two digits; an English
@@ -2958,7 +2962,7 @@ Vectors (`cal` = Europe/London; each checked with Node 22 at `2ac5180`, `TZ=Euro
 | `Tue, 5 Oct 2026 07:00:00 GMT` | `.gpx` | `2026-10-05T07:00:00.000Z` |
 | `Tue, 20 Oct 2026 07:00:00 GMT` | `.model` | nil |
 | `20/10/2026`, `nope` | either | nil (NaN in the JS too) |
-| `+002026-10-20` | either | `2026-10-20T00:00:00.000Z` (to add; K1.1's row says nil) |
+| `+002026-10-20` | either | `2026-10-20T00:00:00.000Z` (C-115; K1.1's row said nil) |
 | `+002026-10-20T07:00:00` | either | `2026-10-20T06:00:00.000Z` |
 | `+011496-08-14T05:20:00.000Z` | either | 300631065600000 |
 | `-001143-12-04T21:13:20.000Z` | either | -98207520400000 |
@@ -2974,6 +2978,17 @@ a two-digit or pre-0100 year (V8 reads `26` and `0026` as 2026), a fraction
 in RFC 1123, an RFC 1123 offset past 23 hours or 59 minutes (V8 reads
 `+2400` as a day back, `07:00:00 +0260` as 04:00Z), and every impossible day (`2026-02-30 07:00:00`, `Tue, 31 Sep
 2026 07:00:00 GMT`, `+002026-02-30T07:00:00Z`, which V8 rolls forward).
+The list is not exhaustive: the grammar above is the reference, and it also
+refuses, where V8 reads them, a space-form year 0000 to 0099 (item 1), an
+RFC 1123 weekday other than the seven three-letter names (`Xyz,`,
+`Tuesday,`) or with no comma (`Tue 20 Oct …`), more than one space anywhere
+in RFC 1123, a month spelled out (`October`), the zones `UT`, `EST`,
+`GMT+0200` and `+02:00` (or a zone with a trailing space), RFC 1123
+`07:60` and `07:00:60` (V8 reads both as 07:00), `±HHMM` after the space
+form (`2026-10-20 07:00:00 +0200`), a one-digit offset hour (`+2:00`), and
+the date-only `-000000-01-01` (V8: 2001-01-01). Each was checked with Node
+22, `TZ=Europe/London`; a GPX point carrying one has a time on the web and
+none on iOS.
 
 `ISOTime.string(ms:)` rows: 300631065600000 → `+011496-08-14T05:20:00.000Z`;
 -98207520400000 → `-001143-12-04T21:13:20.000Z`; -62198755200000 →
@@ -3019,11 +3034,12 @@ the tool after a Node or ICU upgrade (a second run prints "unchanged").
   ICU's order; native digits equal to their ASCII digit.
 - Where it may differ: Han sorts by code point (ICU orders it by radical and
   stroke; about 0.3 % of common pairs); other scripts sort by code point
-  within ICU's script order; a few tertiary-only cases; a character that is
-  neither in the generated tables nor known to the Swift runtime's Unicode
-  data sorts as unassigned. Swift 6.4.1's data is Unicode 17.0, as Node 22's
-  ICU 78.3 is, and ꟱ (U+A7F1, added in 17) is in the generated tables, so it
-  sorts as Node sorts it.
+  within ICU's script order; a few tertiary-only cases (a 12,752-character
+  sample found 31, all combining marks such as U+1ACC and U+1DCA); a
+  character that is neither in the generated tables nor known to the Swift
+  runtime's Unicode data sorts as unassigned. Swift 6.4.1's data is Unicode
+  17.0, as Node 22's ICU 78.3 is, and ꟱ (U+A7F1, added in 17) is in the
+  generated tables, so it sorts as Node sorts it.
 - Measured (r-tk-fix2): 202 of 16,886,030 exhaustive pairs differ from Node,
   62 of them not Han, every one an approximation named in the file's header.
 
@@ -3160,9 +3176,9 @@ lens infrastructure exists. Steps 6, 7, 8, 9 are independent of each other.
 As built: K1.1 wrote step 6's `JSNumber` and `JSText`, step 9 and step
 11's `JSCollation` (`Util/Core/`); K1.3 wrote step 6's `Scale`, step 7 and
 step 8's `SpaceURI`; K1.2 wrote steps 1 to 5, step 8's `Spaces`, step 10,
-step 11's `RecordOrder` and step 12. Step 9 still owes `JSDate.parseMs`, `JSDate.Forms` and
-`ISOTime.string(ms:)` (C-new-01-7, C-new-01-8), before 09's R3 and R4; step
-13 is 03's.
+step 11's `RecordOrder` and step 12. Step 9's `JSDate.parseMs`, `JSDate.Forms` and
+`ISOTime.string(ms:)` (C-115, C-116) were built in K1.1's 2026-12-17
+follow-up, before 09's R3 and R4; step 13 is 03's.
 
 The `ddecb23` additions land in the same steps (00 §4.1's names; step 5 is
 00 §3.3's `RepoRecord`): step 3 gains the two part collections, `isSpaceOnly`
@@ -3192,8 +3208,8 @@ Run date/time tests with an explicit `JSCalendar`; the JS values below come from
 
 Swift Testing (`import Testing`, `@Suite`, `@Test`, `#expect`), not XCTest
 (00 §4.6). As built and run at this reconcile (`swift test` on Swift 6.4.1,
-Linux: 251 tests in 29 suites, all passing), 01's vectors live in 20 suites,
-170 tests:
+Linux: 259 tests in 30 suites, all passing, with the 2026-12-17 follow-ups),
+01's vectors live in 21 suites, 178 tests:
 
 | Suite | Tests | Folder | Sections |
 |---|---|---|---|
@@ -3207,21 +3223,22 @@ Linux: 251 tests in 29 suites, all passing), 01's vectors live in 20 suites,
 | `AppInfoTests` | 2 | `Model/` | 6.16 |
 | `RecordOrderTests` | 5 | `Model/` | 6.10 (the comparators) |
 | `RecordBuilderTests` | 9 | `Model/` | 6.11, 6.12 |
+| `SourceLintTests` | 2 | `Model/` | 4.5 (C-117) |
 | `ScaleTests` | 7 | `Util/` | 6.4 |
 | `SHA256Tests`, `Base32Tests` | 2, 3 | `Util/` | 6.1 |
 | `TIDTests` | 12 | `Util/` | 6.3 |
 | `RecordKeyTests` | 5 | `Util/` | 6.2 |
 | `SpaceURITests` | 8 | `Util/` | 6.7 |
-| `JSCoercionTests` | 4 | `Util/Core/` | 4.2, C-new-09-6 |
+| `JSCoercionTests` | 4 | `Util/Core/` | 4.2, C-182 |
 | `JSNumberTests` | 3 | `Util/Core/` | 6.5 |
-| `JSDateTests` | 8 | `Util/Core/` | 6.6 |
+| `JSDateTests` | 14 | `Util/Core/` | 6.6, 4.13 (C-115, C-116) |
 | `JSCollationTests` | 8 | `Util/Core/` | 4.14, 6.10 (the collation rows) |
 
 The other nine suites (`JSCalendarTests`, `JSFormatTests`, `JSTextTests`,
 `JSLocaleNumberTests`, `FormURLEncodingTests`, `LogSinkTests`, `LabelsTests`,
 `ContrastTests`, `PackageTests`, 81 tests) are 04's, 06's, 10's and 00's.
-`TrackerServiceTests` (6.15) is 03's (C-29). C-new-01-7 and C-new-01-8 add
-rows to `JSDateTests` (4.13's tables); C-new-01-9 adds `SourceLintTests`.
+`TrackerServiceTests` (6.15) is 03's (C-29). C-115 and C-116 added
+rows to `JSDateTests` (4.13's tables); C-117 added `SourceLintTests`.
 
 ### 6.1 SHA-256 and base32 (`SHA256Tests`, `Base32Tests`)
 
@@ -3451,10 +3468,10 @@ choice). As built also: `2026-10-20t12:00:00Z` → 12:00:00.000Z; `T24:00:00`
 `T24:00:01Z`, `12:00:00.Z` and `+24:00` → nil, `-23:59` accepted; the spring
 gap `2026-03-29T01:30:00` → 01:30:00.000Z and the repeated hour
 `2026-10-25T01:30:00` → 00:30:00.000Z; `2026-10-20T12:00:00+0200`,
-`2026-10-20 12:00:00`, `2026-10`, `999-01-01T00:00:00Z` → nil. K1.1 pins
-`+002026-10-20` → nil; C-new-01-7 turns that row into 2026-10-20T00:00:00.000Z,
-and C-new-01-7 and C-new-01-8 add 4.13's tables (`parseMs`, `.gpx`,
-`ISOTime.string(ms:)`). `ISOTime.string` extended rows (built):
+`2026-10-20 12:00:00`, `2026-10`, `999-01-01T00:00:00Z` → nil. K1.1 pinned
+`+002026-10-20` → nil; C-115 turned that row into 2026-10-20T00:00:00.000Z,
+and C-115 and C-116 added 4.13's tables (`parseMs`, `.gpx`,
+`ISOTime.string(ms:)`; built 2026-12-17). `ISOTime.string` extended rows (built):
 -62198755200000 ms → `-000001-01-01T00:00:00.000Z`, 253402300800000 ms →
 `+010000-01-01T00:00:00.000Z`.
 
@@ -4001,8 +4018,8 @@ AppInfo.tagline + " Your data lives in your own account."`.
     proposes one optional stored property, `RepoRecord.part: JoinedPart?`,
     for 00 §3.3, rather than a parallel map in the store; 02 and 08 must
     agree (the Update log's "For 00 and the README" carries it as a
-    proposed ruling). *Built by K1.2 as proposed (C-new-01-3; 08's
-    C-new-08-1 agrees); still a C-new until 00 adopts it.*
+    proposed ruling). *Built by K1.2 as proposed (C-111; 08's
+    C-168 agrees); still a C-new until 00 adopts it.*
 12. **`#field.unitOverride` on a challenge's `#field`** is declared but never
     written: 06 `challenge.pickTemplate` strips it. Keep the declaration
     (default, the web's), or drop it from the lexicon? No behaviour change
@@ -4336,11 +4353,11 @@ Corrections, one per line:
   node); the leak backstop runs after the split and before any state change.
 - 4.7 `ChallengeTemplate`: `icon` is added by 06 `challenge.buildTemplate`
   (first, from a tracker's icon), not by `createChallenge`.
-- 4.5 (and 4.1, 5, 6.13 item 17, 6.14 item 13, C-new-01-1, C-new-01-5,
+- 4.5 (and 4.1, 5, 6.13 item 17, 6.14 item 13, C-109, C-113,
   K1.2): the caseless `UnitOverride.knownValues` became `MeasureUnit`, with
   the case names of 07's draft, declared once here and extended by 07 (07's
-  C-new-07-2): 07 declared `MeasureDimension`, `UnitSystem` and its own
-  `MeasureUnit` as well, which would not compile beside 01's. C-new-01-5's
+  C-157): 07 declared `MeasureDimension`, `UnitSystem` and its own
+  `MeasureUnit` as well, which would not compile beside 01's. C-113's
   reason "no Swift identifiers" was wrong (raw values carry `fl oz` and
   `°C`); the string lens stays for an unknown pin.
 - "Not verified" above: 07 and 08 exist as drafts; 09 does not.
@@ -4361,7 +4378,8 @@ spec cites only `src/constants/spaces.js` changed (`SPACE_COPY.alpha`, #173's
 one edit to this spec, already merged at 3.15). P9.1 (#173) adds no record,
 key or lexicon; #172 (the boot reveal) touches nothing here. The build: K1.2
 (`373e2af`), checked against r-tk-k12-verify, r-tk-verify §4 and r-tk-fix2;
-`swift test` at this pass: 251 tests in 29 suites, all passing.
+`swift test` at this pass: 251 tests in 29 suites, all passing (259 in 30
+after the 2026-12-17 follow-ups).
 
 - Header: as of web `2ac5180`; K1.2 named, with its files and test count;
   Synchronization in the import list (C-78).
@@ -4380,8 +4398,8 @@ key or lexicon; #172 (the boot reveal) touches nothing here. The build: K1.2
   Node and Swift; 0 differences in a million or more samples per scale
   below 2^52, Swift equal to Node on 2,000 rows above it).
 - 3.6: `JSCalendar` (C-31) for the local day; the parse rules as built (`t`,
-  `24:00`, offsets to 23:59) plus the extended year (C-new-01-7) and the GPX
-  forms by name (C-new-01-8).
+  `24:00`, offsets to 23:59) plus the extended year (C-115) and the GPX
+  forms by name (C-116).
 - 3.15: `alpha` changed at `2ac5180` (the Atmosphere wording); the other
   eight unchanged, all nine re-printed with node.
 - 4.1: the file table as built (`OrderedJSON.swift`, `RepoRecord.swift`,
@@ -4394,7 +4412,7 @@ key or lexicon; #172 (the boot reveal) touches nothing here. The build: K1.2
   encoder's null and integer rules, the literals); `TrackerJSON.encode` and
   `decode` through `OrderedJSON`; never `JSONSerialization` (U+FEFF and
   doubles, probed on Linux, two samples); `JSCoercion.swift` in `Util/Core` with
-  `jsNumber(string:)` and `jsString`; C-new-09-6 confirmed (`±Infinity`
+  `jsNumber(string:)` and `jsString`; C-182 confirmed (`±Infinity`
   pinned by the suite, four more rows probed).
 - 4.3: `RecordPatch` as built (00 §3.4's `changes` and `PatchValue`, plus
   the `values: JSONObject = [:]` default, `remove`, `applied(to:)`, the
@@ -4404,7 +4422,7 @@ key or lexicon; #172 (the boot reveal) touches nothing here. The build: K1.2
   `RunningClock` is 02's; a store swap between accounts (P9.1) decodes with
   the new account's DID.
 - 4.5: `TrackerDestination` is `Codable`; the `.none` lint grep's owner
-  (C-new-01-9).
+  (C-117).
 - 4.6, 4.7: the built read-default getters (`ShareConfig`,
   `ConnectionConfig`, `ConnectionFilter`, `ScoringRule`, `PreferencesValue`),
   `RollupDef.dimensionRaw`, `ChallengeTemplate.dimensionRaw`,
@@ -4422,7 +4440,7 @@ key or lexicon; #172 (the boot reveal) touches nothing here. The build: K1.2
   `isValidCheckinId` take optionals, the real-day rule; one generator for
   every account.
 - 4.13: rewritten to the built `Util/Core/JSDate.swift`, with
-  C-new-01-7's `parseMs`/`string(ms:)` and C-new-01-8's `Forms` and their
+  C-115's `parseMs`/`string(ms:)` and C-116's `Forms` and their
   vectors (Node 22, `TZ=Europe/London`); the refused list names RFC 1123
   offsets past 23 hours or 59 minutes, which V8 reads.
 - 4.14: the comparators take `RepoRecord`, no `HasRecordValue`,
@@ -4437,7 +4455,7 @@ key or lexicon; #172 (the boot reveal) touches nothing here. The build: K1.2
 - 5: the steps as built (K1.1, K1.2, K1.3) and what step 9 still owes.
 - 6: Swift Testing; the built suites and counts (20 suites, 170 tests of
   01's), each with the sections its tests cover (read from the suites).
-- 6.2: the real-day rows. 6.6: `JSDateTests`, the built rows, C-new-01-7's
+- 6.2: the real-day rows. 6.6: `JSDateTests`, the built rows, C-115's
   changed row. 6.7: the code-unit rows. 6.8: the collection rows are
   `CollectionsTests`'. 6.9: `alpha` at `2ac5180`, `policyLabel`'s non-string
   `$type`. 6.11: the five edge rows.
@@ -4462,7 +4480,7 @@ key or lexicon; #172 (the boot reveal) touches nothing here. The build: K1.2
 `FieldVisibility`, `RouteVisibility`, `FormEntryMode`, `SportID`,
 `MetricBasis`, `MetricAggregation`, `MetricPeriod` and `MeasureUnit`
 (cases and raw values only; 07 extends `MeasureDimension`, `UnitSystem` and
-`MeasureUnit` in `Util/Measure/Units.swift`, 07's C-new-07-2);
+`MeasureUnit` in `Util/Measure/Units.swift`, 07's C-157);
 `Model/Defs/TrackerDefs.swift` gains
 `RouteSettings`; `Model/Defs/SchemaDefs.swift`'s `FieldDef` and `RollupDef`
 gain their keys; `Model/Defs/EntryDefs.swift` gains `RouteValue`;
@@ -4481,46 +4499,46 @@ parts; `Util/TID.swift` gains `TID.from` and `tidFrom` (suite `TIDTests`).
 
 **Proposed rulings** (numbers are the coordinator's to assign):
 
-- **C-new-01-1 (Phase 8 wire enums).** The ten enums above (cases and raw
+- **C-109 (Phase 8 wire enums).** The ten enums above (cases and raw
   values) are declared once, by 01, in `Model/Enums.swift`; 07, 08 and 09
   use them and declare no other enum for these keys. 07 adds its members
   (`words`, `label`, `base`, `scale`, `pickerOrder`, `factor`, …) to
   `MeasureDimension`, `UnitSystem` and `MeasureUnit` in extensions in its
-  `Util/Measure/Units.swift`, as 07's C-new-07-2 offers; `MeasureUnit`'s case
+  `Util/Measure/Units.swift`, as 07's C-157 offers; `MeasureUnit`'s case
   names are 07's (`inch`, `litre`, `flOz`, `celsius`, `fahrenheit`, `kmh`).
   Names avoid Foundation (`Dimension`, `Unit`), 22's `Period`, 23's `Route`
   and 04's `Metrics`. 00 §3.16 then lists the three as declared by 01 and
-  extended by 07 (07's draft names owner 07 for them; its C-new-07-2 allows
+  extended by 07 (07's draft names owner 07 for them; its C-157 allows
   this split). Why: one wire enum per key, as for every other lexicon enum;
   two declarations of one type do not compile.
-- **C-new-01-2 (`entryMode`, one key, two lists).**
+- **C-110 (`entryMode`, one key, two lists).**
   `TrackerValue.entryMode: GameEntryMode?` stays the game's;
   `TrackerValue.formEntryMode: FormEntryMode?` is the dataset's; both read the
   raw `entryMode`, with `entryModeRaw` beside them. "Is a workout" is 09's
   (`workout.isWorkout` reads the substrate too), never a lens property.
   Why: the game's list is a closed `enum`, the dataset's open
   `knownValues`; one Swift enum would misread one of them.
-- **C-new-01-3 (the joined row).** `RepoRecord` gains one stored optional,
+- **C-111 (the joined row).** `RepoRecord` gains one stored optional,
   `part: JoinedPart?` (JSON key `part`, omitted when nil, read by
   `init(persisted:defaultCollection:did:)`), set only by 08's join and
   cleared by its unjoin; 02 never writes a joined `value` to the PDS (it
   starts from 08's `publicValueOf`). Why: the JS keeps and persists the part
   on the row; a side map in the store would split one row in two.
-- **C-new-01-4 (space-only collections).** `TrackerCollection.isSpaceOnly`
+- **C-112 (space-only collections).** `TrackerCollection.isSpaceOnly`
   is `backend/lib/scopes.js` `SPACE_ONLY_COLLECTIONS` (`entryPart`,
   `folderPart`): the store writes them only into the personal space (02's
   enqueue refuses otherwise), no public read or AppView path ever asks for
   them, and `allCases.filter { !$0.isSpaceOnly }` sorted is
   `APP_COLLECTIONS` (6.8). Why: a part on the firehose publishes the
   private values it exists to keep.
-- **C-new-01-5 (`unitOverride` stays a string).** Every lens types
+- **C-113 (`unitOverride` stays a string).** Every lens types
   `unitOverride` as `String?` and reads it typed with
   `MeasureUnit(rawValue:)`; `MeasureUnit.allCases`' raw values are exactly
   the lexicons' `unitOverride` knownValues, in order (6.14 item 13 and 07's
   own tests). Why: an unknown pin must survive a read and a re-encode, and
   the pin is display only (07 drops one that is not a unit of the
   dimension).
-- **C-new-01-6 (`TID.from`).** `TID.from(micros:clockId:)` is the one
+- **C-114 (`TID.from`).** `TID.from(micros:clockId:)` is the one
   parameterised TID encoder (09's `importRkey` calls it, with
   `clockId = hash32(sourceId) & 0x3ff`); `TIDGenerator.next`'s output is
   unchanged. Why: re-importing a file must give the same rkey on every
@@ -4528,7 +4546,7 @@ parts; `Util/TID.swift` gains `TID.from` and `tidFrom` (suite `TIDTests`).
 
 **Owner questions.**
 
-- **I-new-01-1 (extend 00 I-40).** The challenge `#field` declares
+- **I-54 (extend 00 I-40).** The challenge `#field` declares
   `unitOverride`, which no writer puts there. Options: (a) keep the
   declaration; (b) drop it from `challenge.json` (lexicon only, no
   behaviour change). **Default (the web's): (a).** I-40 (a), `share` on
@@ -4556,11 +4574,11 @@ parts; `Util/TID.swift` gains `TID.from` and `tidFrom` (suite `TIDTests`).
 
 - **New files for 00 §4.1.** One test file:
   `Tests/TrackerKitTests/Model/SourceLintTests.swift` (owner 01,
-  C-new-01-9; 00 §4.6). 00 §4.1 already lists `Model/JSON/OrderedJSON.swift`
+  C-117; 00 §4.6). 00 §4.1 already lists `Model/JSON/OrderedJSON.swift`
   and `Util/AtURI.swift` (01) and `Model/Defs/HealthLink.swift` (20; K1.2
   wrote its lens half). The `Util/Core/JSDate.swift` row gains
-  `JSDate.Forms` and the `parseMs` / `string(ms:)` members (C-new-01-7,
-  C-new-01-8); 00 §3.10's `JSDate` and `ISOTime` signatures gain them too.
+  `JSDate.Forms` and the `parseMs` / `string(ms:)` members (C-115,
+  C-116); 00 §3.10's `JSDate` and `ISOTime` signatures gain them too.
 - **Renames for 00 §5.** None new. Recorded as applied: `RecordRef<V>` and
   `TrackerRef` (struct) → `RepoRecord` and its aliases; `HasRecordValue` →
   gone (the comparators take `RepoRecord`); `JSONCoercion.swift` →
@@ -4583,8 +4601,8 @@ parts; `Util/TID.swift` gains `TID.from` and `tidFrom` (suite `TIDTests`).
     integer's own digits only below 2^52 (2^53 at scale 0); past it the
     last digit can differ, in both (3.5).
 - **New or changed C-new / I-new.**
-  - **C-new-01-7 (import instants in milliseconds; answers 09's
-    C-new-09-5).** `Util/Core/JSDate.swift` adds
+  - **C-115 (import instants in milliseconds; answers 09's
+    C-181).** `Util/Core/JSDate.swift` adds
     `JSDate.parseMs(_:cal:forms:) -> Double?` (epoch ms, nil for NaN) and
     `ISOTime.string(ms:) -> String?` (`toISOString` whole: truncated toward
     zero, ±YYYYYY outside 0…9999, nil past ±8.64e15 ms); `JSDate.parse` and
@@ -4598,25 +4616,25 @@ parts; `Util/TID.swift` gains `TID.from` and `tidFrom` (suite `TIDTests`).
     so `JSEpoch` stays internal (02 §2.29, settled by the fold). Why: an import's
     rkey must match the web's to the millisecond, and a `Date` round trip
     does not keep every millisecond.
-  - **C-new-01-8 (the GPX date forms; answers 09's C-new-09-4).**
+  - **C-116 (the GPX date forms; answers 09's C-180).**
     `JSDate.Forms { model, gpx }`: `.model` (the default) is 3.6's record
     subset; `.gpx` adds the date-time form with one space for the `T` and
     RFC 1123 (`[Www, ]D[D] Mmm YYYY HH:MM[:SS] GMT|UTC|Z|±HHMM`), as 4.13
     pins with its vectors. 09's `GpxReader.timeOf` passes `.gpx`; nothing
     else does. Why: one date parser, in 01, with one set of vectors, and no
     record read accepts a form the web's writers never emit.
-  - **C-new-01-9 (the `.none` lint).** 01 owns the 4.5 grep inside
+  - **C-117 (the `.none` lint).** 01 owns the 4.5 grep inside
     TrackerKit as `SourceLintTests` (reads `Sources/` through the C-51
     walk-up, gated `.enabled(if: insideRepo)`, fails on a hit outside a
     comment); 23 runs the same grep over the app targets. Why: 4.5 requires
     it and nothing ran it at K1.2.
-  - **C-new-09-6** (`jsNumber`'s string grammar): already true. K1.2's
+  - **C-182** (`jsNumber`'s string grammar): already true. K1.2's
     `jsNumber(string:)` is the full StringToNumber grammar; every row of
-    09's C-new-09-6 is pinned by `JSCoercionTests` (`"-Infinity"` and
+    09's C-182 is pinned by `JSCoercionTests` (`"-Infinity"` and
     `"+Infinity"` among them) and matched Node 22 in this pass's probe,
     which also checked `" 5 "`, `"91"`, `"0B11"` and `"0O7"`.
-  - C-new-01-3 (the joined row) is built; 08's C-new-08-1 agrees. C-new-06-5
-    (`templateKeys` lists `dimension`) and C-new-07-2 (the three unit enums
+  - C-111 (the joined row) is built; 08's C-168 agrees. C-154
+    (`templateKeys` lists `dimension`) and C-157 (the three unit enums
     declared here, extended by 07) are already true in 4.5, 4.7 and
     `Model/Enums.swift`.
 - **README build plan.**
@@ -4625,8 +4643,8 @@ parts; `Util/TID.swift` gains `TID.from` and `tidFrom` (suite `TIDTests`).
     29 suites with K1.4's, all passing at this pass.
   - New item before 09's R3 and R4 (a K1.1 follow-up, owner 01):
     `JSDate.parseMs`, `JSDate.Forms`, `ISOTime.string(ms:)` and 4.13's
-    vectors in `JSDateTests`, the `+002026-10-20` row changed (C-new-01-7,
-    C-new-01-8).
-  - New item with it (owner 01): `SourceLintTests` (C-new-01-9).
+    vectors in `JSDateTests`, the `+002026-10-20` row changed (C-115,
+    C-116).
+  - New item with it (owner 01): `SourceLintTests` (C-117).
   - `TrackerService`, `ProjectWriteChain` and 6.15's `TrackerServiceTests`
     are 03's items (C-29), not K1.2's.

@@ -14,9 +14,9 @@ Scope of this file (the "home-checkin" slice of the native port):
 | `src/screens/onboarding` | first run (D0a, D0b) | `ios/Tracker/Screens/Onboarding/` |
 | `src/screens/landing` | signed-out landing | `ios/Tracker/Screens/Landing/` |
 | `src/screens/auth` | sign in, create an account | `ios/Tracker/Screens/Auth/` |
-| `src/screens/accounts`, `src/utils/signInIdentity.js`, `src/utils/accounts.js` (words) | the Accounts sheet, the account face and row, the identity lookup the sign-in shares (P9.1, D-29); `accounts.js` and `signInIdentity.js` are ported by 03 (`AccountList`, `SignInIdentity`, C-new-11-3), drawn here | `ios/Tracker/Screens/Accounts/` (§11.3) |
+| `src/screens/accounts`, `src/utils/signInIdentity.js`, `src/utils/accounts.js` (words) | the Accounts sheet, the account face and row, the identity lookup the sign-in shares (P9.1, D-29); `accounts.js` and `signInIdentity.js` are ported by 03 (`AccountList`, `SignInIdentity`, C-196), drawn here | `ios/Tracker/Screens/Accounts/` (§11.3) |
 | `src/screens/notfound`, `src/screens/shared` | not found; the tracker glyph (12 owns the rest of `shared/`: `RouteFigure`, `MissingRecord`, `LoadNotice`) | `ios/Tracker/Screens/Shared/` |
-| `src/screens/legal`, `src/constants/legal.js` | the privacy policy, terms of use and contact pages (#168: public signed out) | not ported as screens: the web pages in an in-app Safari sheet (§10.3, C-new-11-1) |
+| `src/screens/legal`, `src/constants/legal.js` | the privacy policy, terms of use and contact pages (#168: public signed out) | not ported as screens: the web pages in an in-app Safari sheet (§10.3, C-194) |
 | hooks used by these | `useHomeModel`, `usePartsState` (02), `usePrivateInputLocks` (08), `useNextCheckin`, `useCheckinFlow`, `useCheckinSetup`, `useReminders`, `useRemindersLive`, `useOneTap`, `useTrackerClock`, `useLogSheetBusy`, `useMinute`, `useAuth`, `useSignedOut`, `useDocumentTitle` (`useHeadingTitle`), `useLoadRetry`, `useRetryFocus`, `useAppUpdater`, `useBoot`, `useStateToast`, `useHomeFriends`, `useFriendsAppView`, `useJoinedChallenge` (Home's rail and the summary's race row; `useHomeChallenges` now serves only Friends' groups, 13), `useChallengeBoard`, `useChallengeRecord`, `useYouBack`, `useBskyCompose`, `useProfileDraft`, `useReferralInvite`, `useImageDrafts`, `useJournalPhotos`, `useActorSearch`, `useAvatarUrl`, `useLeveling`, `useRecordUri`, … (`useNumberEntry` and `useArmedClock` exist in `src/hooks/` but nothing in the app imports them: dead code, no port needed) | view models in the app target; the pure logic in TrackerKit (§16) |
 
 Read with: `docs/design/spec.md` (binding), `architecture.md`, `data-map.md`
@@ -318,7 +318,8 @@ no animation, which is what the web does on every launch its gate did not
 hold. Not ported: `drawnPhase`, `useBootReveal`, `revealTransition`,
 `canTransition`, `screenAtPath`, `whenScreenReady`, `wantsUpdateReveal`,
 `REVEAL_KEY`, `CARRY_MS`, `html[data-reveal]`; 10 needs no `--dur-reveal`
-token for this slice.
+token for this slice. 10 §5.5 rests on this decision: a launch hold added
+here brings back its `--dur-reveal` row (settled by the fold).
 
 **An account change** (P9.1, D-29; 03 §2.2a: a switch is an in-process store
 swap, not a reload, the same stores rebound by 03's
@@ -326,7 +327,7 @@ swap, not a reload, the same stores rebound by 03's
 changes (a switch from Welcome back or the Accounts sheet, a sign-in that
 adds an account, a sign-out that carries on as the next account), the
 shell starts over as the web's reload does, at its row of 02's
-account-change hub (02 §3.10, C-new-02-12: row 2, `leaving` with
+account-change hub (02 §3.10, C-129: row 2, `leaving` with
 `.switched` or `.signedOut`, after the intent inbox has drained as the
 account left): `closeAllOverlays()` (§2.8) drops every
 overlay, open and held (so a held composer request never posts as the next
@@ -343,7 +344,7 @@ Home. A sign-out with no next account goes to `.signedOut` (the landing), as
 before. No reveal and no transition: the new account's first screen is drawn
 at once.
 
-Unsaved changes first (I-new-12-4, its default (b)): before a switch, a trip
+Unsaved changes first (I-79, its default (b)): before a switch, a trip
 to a host or a sign-out runs (the Accounts sheet's, §11.3, and 13 §12.10's
 Sign out), `AppRouter` asks each tab's top screen `canLeave()`. A
 screen with unsaved changes (12 §10.11's tracker settings, alive in its tab
@@ -992,7 +993,7 @@ TrackerKit `OverlayQueue.holdsCompose(route:, openCount:)`):
   that, like the log sheet, it outlives the page under it and (web only)
   holds an app update while it has workouts read. Natively the sheet's
   model (09's `WorkoutImportState` in the app's `WorkoutImportViewModel`,
-  C-new-09-10) claims no overlay and is dropped with the sheet, so the
+  C-186) claims no overlay and is dropped with the sheet, so the
   bytes read never outlive it.
 - `openAccounts(intent: AccountsIntent? = nil)` (P9.1, overlays.js
   `openAccounts(intent = null)`) → kind `.accounts`, payload `{ intent }`:
@@ -1005,7 +1006,7 @@ TrackerKit `OverlayQueue.holdsCompose(route:, openCount:)`):
   `setOverlayBusy`. Vectors (`t3.mjs`): over `[ov1 log a, ov2 import w,
   ov3 import w]`, `findOverlay('import', trackerUri == 'w')` → `ov3`; with
   `taken: [ov3]` → `ov2`; another tracker → nil; `findOverlay('log')` →
-  `ov1`. **Not ported** (C-new-09-10): natively the presented sheet is
+  `ov1`. **Not ported** (C-186): natively the presented sheet is
   handed its `Overlay` (and so its id) when `OverlayHost` builds it, and
   nothing on iOS calls `setOverlayBusy` with an id.
 - `composeHandler(payload)` is registered at launch with the composer
@@ -1033,7 +1034,7 @@ TrackerKit `OverlayQueue.holdsCompose(route:, openCount:)`):
   into `open` first and closed there too, so nothing holds the queue back.
   Signed out, the accounts on this device are Welcome back's (§11.1).
 - Busy flags exist on the web only to defer a PWA reload; there is no
-  equivalent on iOS. `setOverlayBusy` is a no-op (C-new-09-10; kept as a
+  equivalent on iOS. `setOverlayBusy` is a no-op (C-186; kept as a
   name so a later state restoration could use it, called by nothing in
   this slice); drop the update deferral (the import sheet's hold included:
   an App Store update never reloads a running app).
@@ -1246,7 +1247,7 @@ state still holds, it comes back. Used by:
   older than the app's scopes; 03 owns the reason, `signInReason`
   `expired | reauth | scope`), action `Sign in` →
   `auth.login(session.handle ?? session.did)`, which never throws (03
-  §3.4, C-new-03-8): once it returns, an `authError` that isn't nil and
+  §3.4, C-137): once it returns, an `authError` that isn't nil and
   doesn't read as cancelled toasts `signInErrorWords(authError)` (error;
   §11.1; the web toasts a throw's message, or `Couldn’t start signing
   in.`, which has no iOS case). Offline (whatever the
@@ -1332,7 +1333,7 @@ started from `TrackerApp`) that:
   (`NSSystemTimeZoneDidChange`), and route a tapped reminder in-app.
 - **An account change** (P9.1, §2.1): the web reloads, so every effect
   starts from nothing; natively the shell's row of 02's account-change hub
-  (02 §3.10, C-new-02-12, row 2) drops each effect's per-account state at
+  (02 §3.10, C-129, row 2) drops each effect's per-account state at
   `leaving` (`.switched`, `.signedOut`), and none watches `store.did` to
   do it. Boot does not run again: `switchStores(to:)` has initialized the
   next DID's stores; the GoalWatcher's baseline and last
@@ -2450,7 +2451,7 @@ a vocabulary) | `note`; dataset → `workout`; game → `game`; project →
 | amount | `AmountInput` (drag sideways, arrows, tap to type) starting at `amountStart` (the answer being changed; on an empty day the pick that reaches a weekly sum goal; else the last value before this day; else the first pick; else 0); step one unit at the tracker's precision; min/max from `entry.min/max`; quick picks `amountPicks` (≤3: presets that set, plus the one that reaches the weekly sum goal with sub `reaches {20}`); label `{Name}, in {unit}`; primary `Log {5.9 km}` (white on the card). **Measured** (P8.1, 07's `isMeasured`): the card works in display numbers in the viewer's unit (`km` or `mi`, `figureUnit`) at its dimension's places (`decimals: figureDecimals(t)`, step `figureStep`); min/max are the stored bounds read through `storedToDisplayNumber`; the start is still `amountStart`, which on a measured tracker is the display number of 04's `amountSeed` (`{ display, stored }`, the same candidates in stored integers; 0 when it is nil), the seed keeping the stored integer it came from, and each pick carries its `stored` integer (`5 km`, `5.9 km` sub `reaches 20`, `10 km` → 5000000, 5900000, 10000000; imperial `3.11 mi`, `3.67 mi` sub `reaches 12.43`, `6.21 mi`), so a figure logged as it was offered writes that integer exactly. If the viewer's system changes while the card is up (a resync bringing the account's Units choice), the held figure moves into the new system through its stored integer (07's `typedToStored` with the old system and the seeds it was read in, then `storedToDisplayNumber` and `inputText` in the new one) rather than being read as typed in the new unit | `{ value }` with value > 0, and on a measured amount `{ value, stored }` where `stored` is the seed's or a pick's integer when the typed text (`inputText`) reads the same, else nil; a 0 shows `Set an amount above 0 first, or say no below.` (status line) and writes nothing |
 | note | `NoteInput` (5 rows phone, 4 iPad; max 3000), placeholder `A line for {name lowercased}`, button `Log the note` / `Save the note` (changing) | `{ text }` → `addListEntry(t, { text, date })` or `editListEntry` |
 | choice | the vocabulary as `Pick`s on the card (group labelled by the question); reviewing marks the chosen one | `{ choice }` → `addListEntry(t, { choice, text: pendingNote, date })` or `editListEntry` |
-| workout | `RepeatForm`: title `Same as Thursday?` / `Same as yesterday?` / `Same as 12 October?` / `Same as last time?` / `Same as earlier today?` (`sameAsTitle`), last session's rows (`Squat · 5 × 5 · 80 kg`; a measured column in the viewer's unit, `176.4 lb`), `Log the same again` (white) and `Change it first` (outline). A workout (P8.5): the rows are named by its sport and read as their one-line figure (04's `sessionRows` over 09's `rowFigure`): `Run` `10.2 km · 52:10 · 5:07 /km`, `Run 2` `5 km · 25:00 · 5:00 /km`; a swim `1,500 m · 28:00 · 1:52 /100 m`; imperial `6.34 mi · 52:10 · 8:14 /mi`. Reviewing: `What you logged`, `Keep it` (→ next), `Change it`. No previous session: the form opens directly. | `{ rows: fields[][] }` → one `addRow` per row (note on the first); changing in place `rowChanges` (edit/add/remove). Same again (any form, a workout included) logs the last session's stored `fields` as they are (`prev.rows`' values), so a workout's stored seconds and distance go back unchanged (natively from the stored row, never the heart rate 20's overlay shows on this device, C-new-25-2); Change it first opens the form on drafts of those rows, each keeping the row it came from (`seeds`), so a measured cell left as it read writes its stored figure back |
+| workout | `RepeatForm`: title `Same as Thursday?` / `Same as yesterday?` / `Same as 12 October?` / `Same as last time?` / `Same as earlier today?` (`sameAsTitle`), last session's rows (`Squat · 5 × 5 · 80 kg`; a measured column in the viewer's unit, `176.4 lb`), `Log the same again` (white) and `Change it first` (outline). A workout (P8.5): the rows are named by its sport and read as their one-line figure (04's `sessionRows` over 09's `rowFigure`): `Run` `10.2 km · 52:10 · 5:07 /km`, `Run 2` `5 km · 25:00 · 5:00 /km`; a swim `1,500 m · 28:00 · 1:52 /100 m`; imperial `6.34 mi · 52:10 · 8:14 /mi`. Reviewing: `What you logged`, `Keep it` (→ next), `Change it`. No previous session: the form opens directly. | `{ rows: fields[][] }` → one `addRow` per row (note on the first); changing in place `rowChanges` (edit/add/remove). Same again (any form, a workout included) logs the last session's stored `fields` as they are (`prev.rows`' values), so a workout's stored seconds and distance go back unchanged (natively from the stored row, never the heart rate 20's overlay shows on this device, C-231); Change it first opens the form on drafts of those rows, each keeping the row it came from (`seeds`), so a measured cell left as it read writes its stored figure back |
 | time | three modes (below) | `{ seconds, category }`, `{ start: true, category }` or `{ stop: true }` |
 | project | `Next step: {title}` + `Mark {title} done` (white); no manual step: `No step to tick off here. Its page has every step.` + `Open {Name}`; reviewing `A step is ticked off. Change steps on its page.` + `Keep it` | `{ milestoneId }` → `toggleMilestone` |
 | game | `Scores are kept on its page. A game you log there {today | for Sunday} counts here.` + `Open {Name}` (opens the tracker page over the flow); reviewing `Played {today|yesterday|on Thursday}. Scores are on its page.` + `Keep it` | none: a game played that day is linked automatically (§4.7) |
@@ -2708,7 +2709,7 @@ cover's life. A workout logged by hand on its page is left to the card, as
 before. So the summary draws the import's route (§5) and the card never
 invites the run twice. Natively `importedRowsOn` reads the store's stored
 rows, never 20's `HealthOverlay`, and a workout tracker's Health link does
-not make it `logsItself`, so its card still asks (C-new-20-7).
+not make it `logsItself`, so its card still asks (C-214).
 
 Seeding the strip on resume: the newest answer written after the
 occurrence started (by entry `createdAt`) becomes `last` (not for an
@@ -3182,7 +3183,7 @@ the copy:
   remove. A tapped reminder therefore always opens a check-in of the
   account you're in. This differs from the web, where one browser's push
   reaches only the account that last turned a reminder on (spec §10.32):
-  local notifications have no per-endpoint owner to move. C-new-11-4.
+  local notifications have no per-endpoint owner to move. C-197.
 
 ---
 
@@ -3610,7 +3611,7 @@ Chrome:
   privacy sentence, only when the picks make areas: 08's
   `areas.js#firstRunAreasLine(firstRunAreas(ideas), kept: ideas)`
   (natively `Areas.firstRunAreas(ideas.map(\.id))`, the kept idea ids,
-  C-new-08-8; one area per area template two of the picks come from;
+  C-175; one area per area template two of the picks come from;
   Essentials alone, or one pick of a template, make none; a shared preset
   never counts toward two; Running and Cycling are never made here).
   Words (check-areas at `ddecb23`): `They go in two areas: Training and
@@ -3805,7 +3806,7 @@ Settings signed in, the public Back signed out (§2.15); the scene title
 `{title} · [App name]`; the blocks in a 680 pt prose column; a foot `nav`
 labelled `Legal` linking the other two pages, joined by ` · `.
 
-**Proposed ruling for iOS (C-new-11-1): the app does not draw the legal
+**Proposed ruling for iOS (C-194): the app does not draw the legal
 pages; it opens the web's in an in-app Safari sheet.** `openLegal(_ page:
 LegalPage)` (`LegalPage` = `.privacy`, `.terms`, `.contact`) presents
 `SafariSheet` (`App/SafariSheet.swift`: `SFSafariViewController` wrapped in
@@ -3815,7 +3816,7 @@ off, the app's tint, dismissed by its own Done) on the URL:
 | Page | URL | Source |
 |---|---|---|
 | Privacy policy | `AppConfig.privacyPolicyURL` | I-48: `{TRACKER_WEB_APP_URL}/privacy` once the page exists; the same URL App Store Connect is given (24 §9.2) |
-| Terms of use | `AppConfig.termsURL` | I-48: Apple's standard EULA by default, until the owner names terms of their own (I-new-11-2) |
+| Terms of use | `AppConfig.termsURL` | I-48: Apple's standard EULA by default, until the owner names terms of their own (I-75) |
 | Contact | `{AppConfig.webAppURL}/contact` | the web page: the contact email for questions and privacy requests, Report in the app for an account or a post, privacy requests answered within 30 days, and the company and its postal address; nothing in it is web-only, so it holds on iOS as it stands |
 
 Why not port `legal.js` and draw it natively: the policy is one live
@@ -3835,7 +3836,7 @@ page needs no session.
   route (no `AppRoute`, no stack push, no boot shape). Offline the page
   doesn't load and Safari says so; the app adds nothing.
 - A received link to a legal path (only if the site's
-  `apple-app-site-association` claims it, which it should not: C-new-11-2)
+  `apple-app-site-association` claims it, which it should not: C-195)
   opens the same sheet, `RouteParser.publicPageOf(path) == .legal` deciding,
   over the landing signed out or the current screen signed in.
 - `privacyPolicyURL` is optional in `AppConfig` (03's `Net/AppConfig.swift`;
@@ -3848,7 +3849,7 @@ page needs no session.
 - Accessibility: each link is a `Link`-styled button with the link trait;
   the sheet is Safari's own.
 
-**Owner question (I-new-11-1): how should iOS show the legal pages?**
+**Owner question (I-74): how should iOS show the legal pages?**
 (a) the web pages in an in-app Safari sheet (default; above); (b) a native
 rendering of `legal.js` ported as TrackerKit data (the block types and the
 inline rules above; works offline, but needs an App Store release for every
@@ -3862,7 +3863,7 @@ keeping the same public fields in its own storage, a token for each
 account in the Keychain, until one is forgotten in Accounts), with
 `POLICY_DATE` moved on (I-48).
 
-**Owner question (I-new-11-2): which Terms of use does the iOS app link?**
+**Owner question (I-75): which Terms of use does the iOS app link?**
 The web now has its own `/terms` (#168), which describes supporters through
 Stripe. (a) Apple's standard EULA (default, I-48's terms half, `TRACKER_TERMS_URL`'s
 default), until the web terms cover the App Store; (b) `{webAppURL}/terms`
@@ -3897,13 +3898,13 @@ DID in the Keychain (03 §2.2a); `isReady`,
 `isAuthenticated`, `session`, `authError`, `offline`, `needsSignIn`,
 `signInReason` (`expired`, `reauth` or, with #166's granular scopes,
 `scope`: §2.10) as in data-map §1.1; `hasWriteAccess(nsid)` and
-`requestAccess([nsid])` (C-new-03-3; another app's collection, asked for
+`requestAccess([nsid])` (C-132; another app's collection, asked for
 when needed) are 03's and 12's, not this file's. The screens below also
 read P9.1's accounts from it (web `useAuth`): `accounts` (the list this
 device has signed in with, each with `signedIn` and `active`),
 `switchAccount(did, leavePending:, to:)`, `unsyncedChanges()`,
 `signOutAccount(did, discardClock:)`, `forgetAccount(did)` and
-`checkAccounts()`; 03 names them in Swift (C-new-11-3). A cancelled web
+`checkAccounts()`; 03 names them in Swift (C-196). A cancelled web
 session maps to `access_denied` → `Sign-in was cancelled. Try again when
 you’re ready.` `hadSession` is a UserDefaults flag.
 
@@ -4030,7 +4031,7 @@ Error words (`signInErrorWords`): `Sign-in was cancelled. Try again when
 you’re ready.` · `That sign-in link has expired or was already used. Sign in
 again.` · `Your account’s host isn’t answering right now. Try again in a
 moment.` · `Sign-in isn’t set up on this copy of the app yet.` · `Couldn’t
-sign you in. Try again.` · native only (C-new-03-8): `Your account’s host
+sign you in. Try again.` · native only (C-137): `Your account’s host
 can’t show its consent page, so the app can’t sign in to it this way.`
 
 The mapping (first rule that matches the trimmed raw error; empty → no
@@ -4043,7 +4044,7 @@ case-insensitive except `VITE_BACKEND_URL`:
 | `expired\|already used\|unknown authorization session\|invalid_grant` (i) | expired |
 | `temporarily_unavailable\|unavailable\|timed? ?out\|timeout\|ECONN\|fetch failed\|network` (i) | host not answering |
 | `VITE_BACKEND_URL` (case-sensitive; natively: the BFF base URL is missing from Info.plist) | not set up |
-| `NATIVE_CONSENT_UNSUPPORTED\|consent page` (i; native only, C-new-03-8: a scheme sign-in whose account's server lacks `prompt=consent`, 03 §2.5; `AuthSession.login` sets `authError` to the backend's sentence) | no consent page |
+| `NATIVE_CONSENT_UNSUPPORTED\|consent page` (i; native only, C-137: a scheme sign-in whose account's server lacks `prompt=consent`, 03 §2.5; `AuthSession.login` sets `authError` to the backend's sentence) | no consent page |
 
 Verified vectors (node): `access_denied` → cancelled · `invalid_grant` →
 expired · `fetch failed` → host not answering · `boom` → generic. The
@@ -4193,7 +4194,7 @@ load is cancelled with the sheet.
   settings and spaces cache go, its queued writes stay; 02, 03 §2.2a; the
   rows of 02's account-change hub run with `.forgotten`, 02 §3.10, so its
   Apple Health links on this iPhone are forgotten too, with no question,
-  25 I-new-25-7's default (a)): when
+  25 I-107's default (a)): when
   its snapshot holds a clock running only on this device the first press
   refuses with the notice `{@handle} has a clock running only on this
   device. Sign out again to discard it.`, and a second press on it within
@@ -4223,7 +4224,7 @@ load is cancelled with the sheet.
   natively the session's completion stands for the web's back/forward
   restore, `useRestored`).
 - **Leaving the account you're in** (`leaveCurrent`): first the
-  unsaved-changes ask of §2.1 (I-new-12-4); then the row or button is
+  unsaved-changes ask of §2.1 (I-79); then the row or button is
   busy while `auth.unsyncedChanges()` sends what it queued (at most 4 s,
   `SWITCH_FLUSH_MS`) and counts what is left; none → on; some → the sheet
   hands off to a `ConfirmSheet` (13 §1.4, C-39): the title above, the
@@ -4293,10 +4294,10 @@ every row, card and sheet in this slice.
 | `NextCheckinWidget`, Control Center "Start check-in" control | §3.9 | App Group snapshot |
 | `StartCheckinIntent` (Siri: "Start my evening check-in"), `LogTrackerIntent` handing off to the log sheet, `OpenHomeIntent` | App Intents file | intents route through `AppRouter` |
 | Foundation Models: suggest a check-in question; shape a typed first-run idea | §7.1, §9.1 | only when available; never auto-writes |
-| HealthKit hooks | first run, check-in and log sheet | first run's conditional `health` step and its `joinSentence` words (§9, §9.3; 25 §3.1); a Health-linked tracker that fills itself in reads like a connected one (C-8's `logsItself`: never asked, a hand log refused); a workout tracker linked to Health is still asked and answered only by stored rows (C-new-20-7), and Same again starts from the stored row (C-new-25-2); no `From Health` pick on an amount card (C-95: it would publish a Health figure as a hand entry); owned by 20 and 25 |
+| HealthKit hooks | first run, check-in and log sheet | first run's conditional `health` step and its `joinSentence` words (§9, §9.3; 25 §3.1); a Health-linked tracker that fills itself in reads like a connected one (C-8's `logsItself`: never asked, a hand log refused); a workout tracker linked to Health is still asked and answered only by stored rows (C-214), and Same again starts from the stored row (C-231); no `From Health` pick on an amount card (C-95: it would publish a Health figure as a hand entry); owned by 20 and 25 |
 | Haptics | one-tap writes, celebration | `sensoryFeedback`, respects `preferences.haptics` |
 | `PhotosPicker` | journal, profile picture | |
-| `SFSafariViewController` sheet for the legal pages | landing foot, Settings' About (13) | §10.3, C-new-11-1; no native rendering of `legal.js` |
+| `SFSafariViewController` sheet for the legal pages | landing foot, Settings' About (13) | §10.3, C-194; no native rendering of `legal.js` |
 
 ---
 
@@ -4352,7 +4353,7 @@ overlay, toast and legal-link pieces.
 | `SyncWords` (`text`, `connection`, `shown`) | `app/syncWords.js` (`UPDATING_WORDS` not ported) | SyncStatusView |
 | `Paths` (+ `groupPagePath`, `AREAS_PATH`; `areaPath` is 08's), `RouteParser` (`recordTarget` with `.area` for a plain public folder, `tabForPath`, `isMe`, `Me`, `recordKind`, `flowOf`, `publicPageOf` with `LEGAL_PAGES`, `PublicPage` with `.legal`, legacy redirects), `PageTransition` (`kind`, `sameScreen`), `Permalinks` (06) | `app/nav.js`, `app/pageTransition.js`, `utils/permalinks.js` | AppRouter, deep links, share links, the signed-out gate |
 | `LegalPage` in `Util/Routing/Paths.swift` (`.privacy`, `.terms`, `.contact`; `path` `/privacy` `/terms` `/contact`, `title` `Privacy policy` `Terms of use` `Contact`, `of(path:)` with `publicPageOf`'s rule, `url(_ config: AppConfig) -> URL?` per §10.3's table, nil for privacy without `privacyPolicyURL` and for contact without `webAppURL`) | `constants/legal.js` (paths, titles; the text is not ported), `screens/legal/LegalPage.jsx#LEGAL_PAGES` | landing, Settings' About (13), deep links |
-| `OverlayQueue` (`holdsCompose`, open/held/release; kinds `.compose`, `.log`, `.report`, `.import`, `.accounts`; `needsAccount` = all five, `OVERLAY_NEEDS_ACCOUNT`; no `findOverlay`, C-new-09-10) | `app/overlays.js` | OverlayCenter |
+| `OverlayQueue` (`holdsCompose`, open/held/release; kinds `.compose`, `.log`, `.report`, `.import`, `.accounts`; `needsAccount` = all five, `OVERLAY_NEEDS_ACCOUNT`; no `findOverlay`, C-186) | `app/overlays.js` | OverlayCenter |
 | `ToastCenter` (02; `leaving`, `leaveDuration` 160 ms, `isShowing` false once leaving, `dismiss` once), `CelebrationCenter` (hold counter, pending) | `state/toastStore.js`, `state/celebrationStore.js` | everywhere |
 | `StateToastRule` | `effects/useStateToast.js` | prompts |
 | `Completions` (`snapshot(…, partsState:, prev:)`, `events`, `title`; 04), `LevelClaim` (adopt/raise rule) | `utils/completions.js`, `effects/LevelWatcher.jsx` | effects |
@@ -4374,9 +4375,9 @@ overlay, toast and legal-link pieces.
 | `LandingSample`, `LandingModel` (`model(now:cal:) -> LandingScreen { moment, sample, tiles, challenge }`, `LANDING_TILES`, `LANDING_CHALLENGE`; 05) | `utils/landingSample.js`, `utils/landingModel.js` | landing |
 | `AuthWords` (`signInErrorWords`, `returnPathFor` with its query rules, `cleanHandle`, `handleProblem`, `noHandle`), `PDSHosts` | `screens/auth/authWords.js`, `config/pdsHosts.js` | auth, `PublicBar`, first run |
 | `SignInIdentity` (P9.1: `normalize`, `classify`, `hostnameOf`, `hostLabelForPds`, `hostFromResourceMeta`, `identityFromProfile`, `identityHandle`, `identityName`, `signInIdOf`; the words `continueWords`, `openingWords`, `hostPageWords`, `notFoundWords`, `lookupFailedWords`; `IdentityNotFound` and `IdentityLookupFailed` errors; the value `SignInIdentity` itself, `{ did, handle?, displayName?, avatar?, host? }`), `Util/Auth/SignInIdentity.swift` | `utils/signInIdentity.js` | the sign-in, the Accounts sheet, 03's `IdentityService` (03 §3.7) |
-| The accounts list and its words (P9.1: `sortAccounts`, `rememberAccount`, `markSignedOut`, `forgetAccountEntry`, `refreshAccounts`, `needsRefresh`, `partitionAccounts`, `nextAccountAfter`, twelve kept; `accountName`, `accountHandle`, `accountLabel`, `lastHereWords`, `accountMeta`, `accountsRowValue`, `switchPendingWords`, `carryOnWords`): 03's `enum AccountList` with `AccountEntry` and `DeviceAccount`, `Util/Auth/AccountList.swift` (03 §3.4; its `AuthSession` keeps the list), C-new-11-3 | `utils/accounts.js` | `AuthSession`, the sign-in, the Accounts sheet, 13's Accounts row and Sign out |
+| The accounts list and its words (P9.1: `sortAccounts`, `rememberAccount`, `markSignedOut`, `forgetAccountEntry`, `refreshAccounts`, `needsRefresh`, `partitionAccounts`, `nextAccountAfter`, twelve kept; `accountName`, `accountHandle`, `accountLabel`, `lastHereWords`, `accountMeta`, `accountsRowValue`, `switchPendingWords`, `carryOnWords`): 03's `enum AccountList` with `AccountEntry` and `DeviceAccount`, `Util/Auth/AccountList.swift` (03 §3.4; its `AuthSession` keeps the list), C-196 | `utils/accounts.js` | `AuthSession`, the sign-in, the Accounts sheet, 13's Accounts row and Sign out |
 | `ShareCompose` (`isComposable`, `namesSpace`, `draftBudget`, `budgetWords`, `mentionWords`, `overWords`, `composeBlocker`, `blockerAnnouncement`, `offProfileName`, `composerPrivacy`, `firstRunLine`, `notNowWords`, `copiedWords`, `draftChanged`, `bskyPostUrl`), `RichText.postBudget` | `utils/shareCompose.js`, `utils/richtext.js` | composer |
-| `TrackerGlyph.name(for:kind:)`, `Labels.colorId(of:)` | `utils/trackerGlyph.js`, `utils/labels.js` | every row |
+| `TrackerGlyph.name(for:kind:)`, `TrackerLabels.colorIdOf(_:)` (04, built K1.4) | `utils/trackerGlyph.js`, `utils/labels.js` | every row |
 
 View models in the app target stay thin: they observe the store, call these
 functions with `now`, and perform effects (store actions, navigation, toasts,
@@ -4594,7 +4595,7 @@ the repo but this file.
 | §8.4 (new) | a workout's body | `LogBodies.jsx#WorkoutBody` |
 | §9.3, §9.4 | the areas line under the times (+ check-areas vectors); the areas written after the trackers (new quietly, a replay's extended, a private tracker left out until its gate is ready, never twice on a retry) | `FirstRun.jsx`, `SetupStep.jsx`, `areas.js`, `firstRun.js#areaWrites` |
 | §10.1 | the legal links at the end of the landing | `Landing.jsx`, `Landing.module.css` |
-| §10.3 (new) | the legal pages: what the web draws; C-new-11-1 (the web pages in an in-app Safari sheet), the URL table, I-new-11-1, I-new-11-2 | `screens/legal/*`, `constants/legal.js`, 00 I-48, 24 §9.2 |
+| §10.3 (new) | the legal pages: what the web draws; C-194 (the web pages in an in-app Safari sheet), the URL table, I-74, I-75 | `screens/legal/*`, `constants/legal.js`, 00 I-48, 24 §9.2 |
 | §11 | `signInReason` gains `scope`; `hasWriteAccess`/`requestAccess` named as 03's and 12's | `useAuth.js` |
 | §14 | the Safari sheet row | as §10.3 |
 | §16 | rows: `RouteParser` (`.area`, `.legal`, `LEGAL_PAGES`), `LegalPage`, `OverlayQueue` (`.import`), `ToastCenter` leaving, `Completions` `partsState`, `HomeModel`, `CheckinFlow`, `CheckinFlowEngine`, `TrackerPageLog`, `FirstRun` additions, with the owners (04, 05, 07, 08, 09) named | as above |
@@ -4625,7 +4626,7 @@ without column visibility, `repeatWords` for plain forms.
   workout grid's `LazyVGrid`, the locked field's VoiceOver reading) are
   design, not run.
 - The legal text was read for what it says about the web; whether it is
-  complete for the iOS app is the owner's (I-new-11-1 asks for the iOS
+  complete for the iOS app is the owner's (I-74 asks for the iOS
   facts). `POLICY_DATE` is `December 14, 2026` at `ddecb23`; it moves with
   every change to the words, so nothing in the app quotes it.
 - 12's import sheet, area page and `RouteFigure`, and the 07, 08 and 09
@@ -4646,8 +4647,8 @@ useBootReveal.js,viewTransitions.js,SyncStatus.module.css}`,
 `src/screens/{auth,accounts,landing}/**`, `src/hooks/useAuth.js`,
 `src/utils/{signInIdentity,accounts,updateGate}.js`,
 `src/services/identityService.js`, `src/constants/legal.js`; and the
-rulings 00 §7 and the other specs now hold (C-12, I-5, C-95, C-new-03-3,
-C-new-03-8, C-new-09-10, C-new-20-7, C-new-25-2, I-new-12-4, 03 §2.2a,
+rulings 00 §7 and the other specs now hold (C-12, I-5, C-95, C-132,
+C-137, C-186, C-214, C-231, I-79, 03 §2.2a,
 13 §11.2 and §12.10).
 
 | Section | Change | Rests on |
@@ -4656,23 +4657,23 @@ C-new-03-8, C-new-09-10, C-new-20-7, C-new-25-2, I-new-12-4, 03 §2.2a,
 | §1.1 | `Screens/Accounts/` (AccountsSheet, AccountFace, IdentityLookup); OverlayHost draws `accounts` | #173 |
 | §1.2 | a third hand-off, `openAccounts(intent:)` | `overlays.js#openAccounts` |
 | §1.3 | a reminder carries `userInfo["url"]`, not `"path"` | C-12 |
-| §2.1 | `.signIn` opens on Welcome back; #172's reveal has no iOS counterpart (no update gate), with what is not ported, and the launch line says the boot view gives way at once; an account change restarts the shell in process; before it, each tab's top screen is asked `canLeave()` | `gate.js#drawnPhase`, `useBootReveal.js`, spec §3.5 and §10.5; 03 §2.2a; C-new-11-4; I-new-12-4 (b), 12 §10.11 |
+| §2.1 | `.signIn` opens on Welcome back; #172's reveal has no iOS counterpart (no update gate), with what is not ported, and the launch line says the boot view gives way at once; an account change restarts the shell in process; before it, each tab's top screen is asked `canLeave()` | `gate.js#drawnPhase`, `useBootReveal.js`, spec §3.5 and §10.5; 03 §2.2a; C-197; I-79 (b), 12 §10.11 |
 | §2.6 | the pill's source reads `AuthSession.offline` | 00 §5 |
-| §2.7 | the Live Activity ends on an account change | C-new-11-4 |
-| §2.8 | kind `.accounts` (payload `intent`), `openAccounts`, five kinds need an account; `closeAllOverlays` on an account change; `findOverlay` not ported, `setOverlayBusy` a no-op, the import sheet's model claims no overlay; `.accounts`' presentation | `overlays.js`, `OverlayHost.jsx` at `2ac5180`; C-new-09-10 |
+| §2.7 | the Live Activity ends on an account change | C-197 |
+| §2.8 | kind `.accounts` (payload `intent`), `openAccounts`, five kinds need an account; `closeAllOverlays` on an account change; `findOverlay` not ported, `setOverlayBusy` a no-op, the import sheet's model claims no overlay; `.accounts`' presentation | `overlays.js`, `OverlayHost.jsx` at `2ac5180`; C-186 |
 | §2.11 | each effect's per-account state starts over on an account change; the dropped list names the reveal | #173, #172 |
 | §2.18 | `revealTransition` not ported | #172 |
-| §4.5 | Same again starts from the stored row | C-new-25-2 |
-| §4.7 | `importedRowsOn` reads stored rows; a Health-linked workout is still asked | C-new-20-7 |
-| §7.4 | `ReminderCenter` (00 §5); the plan is C-12's (one-shot triggers, 7 days, 60 kept) and the copy I-5's (`Time for your evening check-in`, empty body); reminders follow the account you're in | C-12, I-5, 00 §5; C-new-11-4 |
-| §9, §9.3, §9.4 | the conditional `health` step, its `joinSentence` words, its seeding; `firstRunAreas` takes the kept idea ids | C-95, 25 §3.1; C-new-08-8 |
-| §10.3 | `POLICY_DATE` `December 16, 2026` at `2ac5180`; the browser's accounts paragraph joins the web-only phrases (Stripe leaves them: the branch's policy names the App Store too); I-new-11-2 notes S0.7's terms; I-48's privacy half still missing | `legal.js` at `2ac5180` and in the working tree |
-| §11 | `AuthSession` (00 §5); the native callback is 03 §2.5's (S0.5: https first, the scheme as fallback); `requestAccess([nsid])`; the accounts API the screens read | 00 §5, S0.5, C-new-03-3; C-new-11-3 |
+| §4.5 | Same again starts from the stored row | C-231 |
+| §4.7 | `importedRowsOn` reads stored rows; a Health-linked workout is still asked | C-214 |
+| §7.4 | `ReminderCenter` (00 §5); the plan is C-12's (one-shot triggers, 7 days, 60 kept) and the copy I-5's (`Time for your evening check-in`, empty body); reminders follow the account you're in | C-12, I-5, 00 §5; C-197 |
+| §9, §9.3, §9.4 | the conditional `health` step, its `joinSentence` words, its seeding; `firstRunAreas` takes the kept idea ids | C-95, 25 §3.1; C-175 |
+| §10.3 | `POLICY_DATE` `December 16, 2026` at `2ac5180`; the browser's accounts paragraph joins the web-only phrases (Stripe leaves them: the branch's policy names the App Store too); I-75 notes S0.7's terms; I-48's privacy half still missing | `legal.js` at `2ac5180` and in the working tree |
+| §11 | `AuthSession` (00 §5); the native callback is 03 §2.5's (S0.5: https first, the scheme as fallback); `requestAccess([nsid])`; the accounts API the screens read | 00 §5, S0.5, C-132; C-196 |
 | §11.1 | rewritten against `SignIn.jsx` at `2ac5180`: the three steps and titles, Top's step Back, Welcome back (busy words, Forget and its clock refusal, the last one forgotten), validation on `normalize` and `classify`, each action's busy words, `Opening your host` and `your host`, an account signed in here at `found`; #173's text corrected: the pending words name the account being left, the sheet's switch reads `Switching`, Add an account's busy words say `the account`; the Accounts bullet now points to §11.3; `SignInIdentity`'s vectors; `cleanHandle` only in `handleProblem` | `SignIn.jsx`, `signInIdentity.js`, `accounts.js`, check-shell at `2ac5180` |
-| §11.1 (checked) | `normalize`: a profile link's handle is also stripped of `@` and lower-cased; `signInErrorWords` gains a native-only fifth row, `NATIVE_CONSENT_UNSUPPORTED` or `consent page` → `Your account’s host can’t show its consent page, so the app can’t sign in to it this way.`, with its vector | `signInIdentity.js#normalizeSignInInput`; C-new-03-8, `backend/api/oauth/login.js`, node over `authWords.js` |
+| §11.1 (checked) | `normalize`: a profile link's handle is also stripped of `@` and lower-cased; `signInErrorWords` gains a native-only fifth row, `NATIVE_CONSENT_UNSUPPORTED` or `consent page` → `Your account’s host can’t show its consent page, so the app can’t sign in to it this way.`, with its vector | `signInIdentity.js#normalizeSignInInput`; C-137, `backend/api/oauth/login.js`, node over `authWords.js` |
 | §11.3 | new: the Accounts sheet, `AccountFace` and `AccountRow`, `IdentityLookup` | `AccountsSheet.jsx`, `AccountFace.jsx`, `useIdentityLookup.js` |
-| §11.3 (checked) | 03's names (`IdentityService`, 03 §3.7; `AccountList`, 03 §3.4); only the profile load is cancelled with the sheet (`checkAccounts()` runs on); `needsRefresh` is no face or no handle; a switch refused while the device isn't offline goes straight to its host (`doSwitch`: no second ask, no host lookup, `Opening your host`; `found` keeps `Switching`), and one answered `offline` moved; the lookup's errors map as `useIdentityLookup.js` does; `leaveCurrent` asks about unsaved changes first | `AccountsSheet.jsx`, `useIdentityLookup.js`, `accounts.js#needsRefresh`, `oauth-client-backend.js#switchTo` at `2ac5180`; 03 §3.4, §3.7; I-new-12-4 |
-| §14 | the HealthKit row: no `From Health` pick; first run's step; a Health-linked workout still asked | C-95, C-new-20-7, C-new-25-2 |
+| §11.3 (checked) | 03's names (`IdentityService`, 03 §3.7; `AccountList`, 03 §3.4); only the profile load is cancelled with the sheet (`checkAccounts()` runs on); `needsRefresh` is no face or no handle; a switch refused while the device isn't offline goes straight to its host (`doSwitch`: no second ask, no host lookup, `Opening your host`; `found` keeps `Switching`), and one answered `offline` moved; the lookup's errors map as `useIdentityLookup.js` does; `leaveCurrent` asks about unsaved changes first | `AccountsSheet.jsx`, `useIdentityLookup.js`, `accounts.js#needsRefresh`, `oauth-client-backend.js#switchTo` at `2ac5180`; 03 §3.4, §3.7; I-79 |
+| §14 | the HealthKit row: no `From Health` pick; first run's step; a Health-linked workout still asked | C-95, C-214, C-231 |
 | §16 | `OverlayQueue` five kinds, no `findOverlay`; `SignInIdentity` with its value's fields; the accounts list is 03's `AccountList`, `AccountEntry`, `DeviceAccount` (03 §3.4); `LocalReminderPlanner` is 03's, at most 60 kept; `GatePhase` without `drawnPhase` | as above; 03 §3.4, C-12 |
 
 Verified at the working tree, whose `src/` matches `2ac5180` for every file
@@ -4734,18 +4735,19 @@ records read for linking (§4.7).
 
 **Proposed rulings.**
 
-- **C-new-11-1 The legal pages are the web's, in an in-app Safari sheet.**
+- **C-194 The legal pages are the web's, in an in-app Safari sheet.**
   The app does not port `legal.js` or draw `LegalPage.jsx`. `openLegal`
   presents `SFSafariViewController` on `AppConfig.privacyPolicyURL`
   (Privacy policy), `AppConfig.termsURL` (Terms of use) or
-  `{webAppURL}/contact` (Contact), from the landing's foot and Settings'
-  About section (13). With no `privacyPolicyURL` (Debug only; Release fails
+  `{webAppURL}/contact` (Contact), from the landing's foot, Settings'
+  About section (13) and the Support sheet's link row (24 §8.2; owners
+  11, 13, 24, settled by the fold). With no `privacyPolicyURL` (Debug only; Release fails
   without it, 24 §9.2) the Privacy policy link is left out. Reasons: one
   live policy, changed on the web with `POLICY_DATE`, never stale in a
   binary; the web text is browser-specific and false on iOS; I-48 already
   puts the iOS sections on that one page, which App Store Connect also
   links.
-- **C-new-11-2 A received legal link opens the sheet; the site's
+- **C-195 A received legal link opens the sheet; the site's
   association file should not claim the legal paths.** When I-7 adds
   `apple-app-site-association`, it leaves out `/privacy`, `/terms` and
   `/contact` so Safari keeps them; a link that reaches the app anyway
@@ -4754,7 +4756,7 @@ records read for linking (§4.7).
 
 **Owner questions.**
 
-- **I-new-11-1 How iOS shows the legal pages.** (a) the web pages in an
+- **I-74 How iOS shows the legal pages.** (a) the web pages in an
   in-app Safari sheet; (b) a native rendering of `legal.js` ported as
   TrackerKit data (offline, but a release per policy change and its own
   iOS text); (c) the Safari app. **Default (a).** Either way the web
@@ -4764,7 +4766,7 @@ records read for linking (§4.7).
   same public fields in the app's storage, a token per account in the
   Keychain, until forgotten in Accounts) and move `POLICY_DATE` before
   submission. Touches 11, 13, 24, 25.
-- **I-new-11-2 Which Terms of use iOS links** (refines I-48's terms half
+- **I-75 Which Terms of use iOS links** (refines I-48's terms half
   now that the web has its own `/terms`, #168, written for Stripe
   supporters). (a) Apple's standard EULA, `TRACKER_TERMS_URL`'s default;
   (b) `{webAppURL}/terms` once it covers App Store purchases, set through
@@ -4784,7 +4786,7 @@ records read for linking (§4.7).
 - The `.import` overlay after 12's import sheet and 09's readers.
 - The landing's legal links and Settings' About need 24 §9.2's
   `TrackerTermsURL`/`TrackerPrivacyPolicyURL` keys and a published
-  `/privacy` page with the iOS facts (I-48, I-new-11-1) before the first
+  `/privacy` page with the iOS facts (I-48, I-74) before the first
   TestFlight build that shows them.
 
 **Verification (adversarial), 2026-12-16.** A second pass, by a reader who
@@ -4886,7 +4888,7 @@ README" items stand, with item 1's wording corrected as above.
 `.accounts` (payload `intent: AccountsIntent?`, one case `.add`) and the
 mover `openAccounts(intent:)`; `needsAccount` = `compose`, `log`,
 `report`, `import`, `accounts`. `findOverlay` is not ported and
-`setOverlayBusy` is a no-op (C-new-09-10).
+`setOverlayBusy` is a no-op (C-186).
 
 *00 §4 (files).*
 
@@ -4896,7 +4898,7 @@ mover `openAccounts(intent:)`; `needsAccount` = `compose`, `log`,
 | `Tracker/Screens/Accounts/AccountFace.swift` (app) | `AccountFace` and `AccountRow` (§11.3) | 11 | none (UI); a preview |
 | `Tracker/Screens/Accounts/IdentityLookup.swift` (app) | the port of `useIdentityLookup.js` (one at a time, 450 ms at least) | 11 | none (UI) |
 | `Util/Auth/SignInIdentity.swift` (TrackerKit) | the port of `utils/signInIdentity.js` (§16) | 11 | `SignInIdentityTests` (§11.1's vectors) |
-| `Util/Auth/AccountList.swift` (TrackerKit) | the port of `utils/accounts.js`, the list and its words (§16): `enum AccountList`, `AccountEntry`, `DeviceAccount` | 03 (C-new-11-3; 03 §3.4 and its own §4 row agree) | `AccountListTests` (check-shell's "auth · the accounts on this device, pure" group) |
+| `Util/Auth/AccountList.swift` (TrackerKit) | the port of `utils/accounts.js`, the list and its words (§16): `enum AccountList`, `AccountEntry`, `DeviceAccount` | 03 (C-196; 03 §3.4 and its own §4 row agree) | `AccountListTests` (check-shell's "auth · the accounts on this device, pure" group) |
 | `Util/Shell/OverlayQueue.swift` (TrackerKit, existing) | `.accounts`, `needsAccount` five kinds | 11 | `OverlayQueueTests` |
 | `Tracker/App/Overlays/OverlayHost.swift` row | presents `.accounts` | 11 | |
 
@@ -4912,7 +4914,7 @@ posted or scheduled under the next.
 
 *Proposed rulings.*
 
-- **C-new-11-3 P9.1's layers on iOS.** 03 owns the accounts in
+- **C-196 P9.1's layers on iOS.** 03 owns the accounts in
   `AuthSession` (a token per DID in the Keychain, the list in the app's
   defaults, public fields only, twelve kept; `accounts`,
   `switchAccount(_:leavePending:to:)`, `unsyncedChanges()`,
@@ -4927,7 +4929,7 @@ posted or scheduled under the next.
   Accounts row and Sign out's `carryOnWords` line, and points at 11 §11.3.
   Reason: the list is `AuthSession`'s state, and the screens only read it;
   one sheet, drawn where the overlays are. Owners 03, 11, 13.
-- **C-new-11-4 An account change starts the app over in process, and
+- **C-197 An account change starts the app over in process, and
   reminders follow the account you're in.** When the active DID changes (a
   switch, an added account, a sign-out that carries on), the shell does
   what the web's reload does (§2.1): every overlay closes, held ones too;
@@ -4935,7 +4937,7 @@ posted or scheduled under the next.
   `to` excepted); the effects' per-account state starts over (§2.11); the
   running clock's Live Activity ends (§2.7). Before it runs, each tab's top
   screen is asked `canLeave()`, and one with unsaved changes asks its own
-  leave question (I-new-12-4 at its default (b), the web's
+  leave question (I-79 at its default (b), the web's
   `beforeunload`). Reminders (§7.4): only the active account's check-ins
   are planned; a change removes every `checkin.*` request, pending and
   delivered, and plans the new account's;
@@ -4945,22 +4947,22 @@ posted or scheduled under the next.
   browser (spec §10.32) need not carry over, and a tap always opens a
   check-in of the account you're in. The shell's start-over, the
   reminders and the Live Activity are each a row of 02's account-change
-  hub (02 §3.10, C-new-02-12), run at its `leaving` and `arrived`, never
+  hub (02 §3.10, C-129), run at its `leaving` and `arrived`, never
   by watching `store.did`. Owners 02 (the store's rebind, the hub), 03
   (`AuthSession`, `ReminderCenter`), 11, 21 (the Live Activity).
 
-*Taken from others.* C-new-03-8: `signInErrorWords` gains a native-only
+*Taken from others.* C-137: `signInErrorWords` gains a native-only
 row, `NATIVE_CONSENT_UNSUPPORTED|consent page` (i) → `Your account’s host
 can’t show its consent page, so the app can’t sign in to it this way.`
 (§11.1; 11's call, as 03 asks); as the fold amended it, `login` never
 throws, so SignInPrompt (§2.10) reads `authError` once it returns and
 toasts `signInErrorWords(authError)`, not the web's `Couldn’t start
-signing in.` I-new-12-4 at its default (b): before an
+signing in.` I-79 at its default (b): before an
 account change, each tab's top screen is asked `canLeave()` (§2.1, §11.3).
 
-*Owner questions, changed.* I-new-11-1 and I-new-11-2 keep their
+*Owner questions, changed.* I-74 and I-75 keep their
 defaults. The branch's `legal.js` (S0.7) now covers App Store support in
-the policy and the terms, so I-new-11-2's (b) is open once that text is
+the policy and the terms, so I-75's (b) is open once that text is
 live on the web; the policy still lacks the HealthKit opt-in, local
 reminders and the Keychain, and since `2ac5180` its accounts paragraph is
 worded for a browser (§10.3).
@@ -4969,19 +4971,19 @@ worded for a browser (§10.3).
 carries a sign-out on as `next` (13 §11.2, §12.10, as reconciled). 03
 names `SignOutCoordinator.switchStores(to:)` for the swap, and its Swift
 `AuthSession` now has the accounts API the screens read (03 §3.4,
-C-new-03-7); its §2.2a still says 11 §11.1 has the screens, where the
+C-136); its §2.2a still says 11 §11.1 has the screens, where the
 sheet is §11.3. 03's switch and sign-out wait for 11's `canLeave()` ask
-(I-new-12-4). 12's I-new-12-4 says 11's check-in setup draft "is in the
+(I-79). 12's I-79 says 11's check-in setup draft "is in the
 same place": it is not, since §7.1 asks on a tab switch. 10 lists
 `--dur-reveal` as not ported (10 §5.5), as 11 needs (#172, §2.1).
 
 *Build-plan items.*
 
 - The sign-in's steps and the Accounts sheet after 03's accounts API and
-  identity service (C-new-11-3); Welcome back can ship with the sign-in
+  identity service (C-196); Welcome back can ship with the sign-in
   before the sheet.
-- The in-process swap (C-new-11-4) after 02's store rebind and 03's
+- The in-process swap (C-197) after 02's store rebind and 03's
   per-account reminder plan; its test drives a switch with a held composer
   request, a check-in cover open, a Live Activity running and reminders
   planned, and checks none survives into the next account; and that a
-  tracker's settings with unsaved changes asks first (I-new-12-4).
+  tracker's settings with unsaved changes asks first (I-79).

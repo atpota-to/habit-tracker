@@ -346,7 +346,7 @@ moves into the package, delete the app-target one: there must be exactly one.
 | App + extensions that must call the BFF | Keychain access group | none of its own: `kSecAttrAccessGroup = "group.to.atpota.tracker"`, the App Group, with only the application-groups entitlement (00 C-17). It holds a token per account and the active pointer (03 §2.2a, P9.1); v1's extensions send no network writes (§3.4) |
 | App Info.plist | `NSSupportsLiveActivities` | `YES` (needed to start the timer Live Activity) |
 | App Info.plist | `NSSupportsLiveActivitiesFrequentUpdates` | not needed; the timer counts locally |
-| App Info.plist | `NSUserActivityTypes` | `["to.atpota.tracker.viewTracker", "to.atpota.tracker.checkIn"]` for the onscreen `userActivity` types |
+| App Info.plist | `NSUserActivityTypes` | `["to.atpota.tracker.viewTracker", "to.atpota.tracker.checkin"]` for the onscreen `userActivity` types |
 | App Info.plist (optional) | `CFBundleIcons › CFBundlePrimaryIcon › NSAppIconActionTintColorName`, `NSAppIconComplementingColorNames` | Colours of the App Shortcuts platter (asset-catalog colour names) |
 | App Info.plist | `CFBundleDisplayName` | The spoken `\(.applicationName)`: `$(TRACKER_DISPLAY_NAME)`, "Tracker" until D-14 names the app (00 I-2; the in-app name is `AppInfo.name`, the web's `[App name]`) |
 | Siri capability (`com.apple.developer.siri`) | **not needed** for App Intents / App Shortcuts. The entitlement page says the App Store requires it "for iOS or watchOS apps containing Intents app extensions that handle any Siri requests other than shortcut requests", i.e. SiriKit `INIntent` handlers. No page says in so many words that App Intents never need it [unverified for that negative] |
@@ -488,9 +488,11 @@ public struct TrackerSnapshot: Sendable, Hashable, Identifiable {
     public var isConnected: Bool       // auto-tracked: manual logs refused
     public var isArchived: Bool
     public var isMood: Bool            // the account's mood tracker (preset id), see RateMoodIntent
+    public var figuresInApp: Bool      // its Apple Health link is sensitive or device-held here (25
+                                       // `HealthGate.onGlanceSurfaces` false): no intent speaks its figures (C-224)
 }
 
-public struct CheckInSnapshot: Sendable, Hashable { public var id: String; public var name: String; public var trackerCount: Int }
+public struct CheckinSnapshot: Sendable, Hashable { public var id: String; public var name: String; public var trackerCount: Int }
 public struct FolderSnapshot: Sendable, Hashable {   // an AREA only (08 `areas.isAreaFolder`), §3.6
     public var id: String; public var name: String
     public var memberIDs: [String]     // 08 `areas.areaMembers(…).order`, trackers only, an `unavailable` slot dropped
@@ -516,8 +518,8 @@ public protocol TrackerIntentService: Sendable {
     func trackers() async throws -> [TrackerSnapshot]                 // not archived
     func trackers(ids: [String]) async throws -> [TrackerSnapshot]
     func folders() async throws -> [FolderSnapshot]
-    func checkIns() async throws -> [CheckInSnapshot]
-    func nextCheckIn(now: Date) async throws -> CheckInSnapshot?       // utils/checkin.js port
+    func checkins() async throws -> [CheckinSnapshot]
+    func nextCheckin(now: Date) async throws -> CheckinSnapshot?       // utils/checkin.js port
     func logNumber(trackerID: String, value: Double, unit: String?, day: Date) async throws -> LoggedNumber   // §3.6
     func logWorkout(trackerID: String, distance: Double?, distanceUnit: String?, moving: String?,
                     elevation: Double?, elevationUnit: String?, day: Date) async throws -> LoggedRow        // §3.6, §7.12
@@ -541,7 +543,7 @@ to speak, 02 §6 Q10), and a
 refusal is not a write, so the service checks the session before it calls
 the store and speaks its own words: with no signed-in DID (the
 store's, or in a process outside the app the widget snapshot's `did`),
-`trackers()`, `trackers(ids:)`, `folders()` and `checkIns()` answer `[]`, so
+`trackers()`, `trackers(ids:)`, `folders()` and `checkins()` answer `[]`, so
 Siri, Shortcuts and every picker offer nothing, and every other member
 throws before it touches the store, which the intents surface as
 `IntentFailure.signedOut` (§7). Sign-out
@@ -555,7 +557,7 @@ store action that refuses it (00 C-16), so it writes nothing. With another
 account signed in here, a sign-out carries on as it instead (next
 paragraph), and the snapshot, the mirror and the index follow that account.
 
-**One account at a time** (P9.1, D-29; reconcile 2026-12-17; C-new-21-5).
+**One account at a time** (P9.1, D-29; reconcile 2026-12-17; C-222).
 Several accounts can be signed in on the device, and one is active:
 `tokens.activeDid()`, the pointer in the Keychain shared through the App
 Group (03 §2.2a, 00 C-17). Every intent, entity query, widget, control,
@@ -577,7 +579,7 @@ can't land in the account it wasn't made for (22's Log in words, whose
 confirmation can outlive a swap, relies on it). A switch,
 an account added at sign-in and a sign-out that carries on are one
 in-process swap (02 §3.10, `switchStores(to:)`). What this layer does is
-its two rows of 02's account-change hub (02 §3.10, C-new-02-12: row 1
+its two rows of 02's account-change hub (02 §3.10, C-129: row 1
 the inbox, row 3 the glance surfaces), each an `AccountChangeHandler`
 called at `leaving(did, why)` with the account left before anything of
 it is reset, then at `arrived(did)` with the next. At `leaving`, for
@@ -586,9 +588,9 @@ it is reset, then at `arrived(did)` with the next. At `leaving`, for
 1. The intent inbox is drained into the
    store still bound to `did` (`IntentInbox.drain()`, C-16), so a tap
    made as the account left is written as it; its ops stay keyed to that
-   DID and go out with its token (02 C-new-02-11). A request drained
+   DID and go out with its token (02 C-128). A request drained
    later whose `did` isn't the bound account's is dropped and logged
-   without its contents (C-new-21-6), as one drained signed out is
+   without its contents (C-223), as one drained signed out is
    (C-103).
 2. The Spotlight items of `did`'s trackers are removed (§6.4).
 3. The donations are deleted (§9).
@@ -606,7 +608,7 @@ reloads every timeline and
 control (`WidgetCenter.shared.reloadAllTimelines()`,
 `ControlCenter.shared.reloadAllControls()`), the clock mirror takes its
 running clock or nil, `reconcile(with:accountDID:)` starts its own Live
-Activity when its clock runs (11 §2.7, C-new-11-4), its trackers are
+Activity when its clock runs (11 §2.7, C-197), its trackers are
 indexed (§6.4), and `TrackerShortcuts.updateAppShortcutParameters()`
 runs (below). A Focus filter or a configured widget naming an area of the
 account left reads as no area (§10.1, §12).
@@ -730,7 +732,7 @@ sheet and the MCP server's `log`:
   `Measurement` an intent receives is read in its own unit, the unit is
   mapped to a 07 unit id by identity (`.kilometers` → `km`, `.miles` →
   `mi`, `.meters` → `m`, `.yards` → `yd`, `.feet` → `ft`), and only then
-  converted by 07 (C-new-21-1, folded into 07's C-new-07-6).
+  converted by 07 (C-218, folded into 07's C-161).
 - The dialog prints what was stored in the unit it was given in, trimmed
   (07 `figures.measuredFigureStored(t, stored, unit:, trim: true)`); a
   free-text tracker prints as before (`LoggedNumber.text`).
@@ -747,7 +749,7 @@ don't work here: `privatePartSpace()` is nil, so 08
 `fieldPrivacy.privateInputLocks(t, writable: false)` locks every private
 column with `Kept in your private space, which isn’t available here.`),
 an intent that carries a value for a locked column is refused before any
-write and says which column (I-new-21-3; the MCP's `log_row` refuses a
+write and says which column (I-89; the MCP's `log_row` refuses a
 private column the same way, before writing anything). A value for a
 column the tracker doesn't have on is refused too (MCP `log_row`: only
 the tracker's own fields). No intent writes a route: only an import
@@ -773,7 +775,7 @@ split may place it. `InboxIntentService.logWorkout` throws
 `TrackerIntentService` member with no `InboxRequest.Kind`, which amends
 00 §3.17 ("exactly the mutating TrackerIntentService methods") and C-16's
 list of kinds. `logNumber` keeps its inbox path with the unit resolved at
-intent time: the request carries the stored figure (C-new-21-2).
+intent time: the request carries the stored figure (C-219).
 
 **Where the rules live.** Every decision above is pure and Linux-safe, so
 it lives in TrackerKit's `IntentLogging` (`Intents/IntentLogging.swift`):
@@ -979,7 +981,7 @@ public enum IntentUnit: String, AppEnum {
 | `TimeTrackerEntity` | time substrate | `TimeTrackerQuery` | no | Start timer, control |
 | `ListTrackerEntity` | list substrate | `ListTrackerQuery` | no | Add a note |
 | `WorkoutTrackerEntity` | a dataset with `entryMode: 'workout'` (09 `workout.isWorkout`), not archived | `WorkoutTrackerQuery`: `EntityStringQuery` | no | Log a workout (§7.12) |
-| `CheckInEntity` | a check-in in the `…checkins` singleton | `CheckInQuery`: `EnumerableEntityQuery` | no | Start check-in |
+| `CheckinEntity` | a check-in in the `…checkins` singleton | `CheckinQuery`: `EnumerableEntityQuery` | no | Start check-in |
 | `FolderEntity` | an **area**: a public `…folder` the account owns (08 `areas.isAreaFolder`), never a group's descriptor folder; reads "Area" | `FolderQuery`: `EnumerableEntityQuery` | no | Focus filter, Today widget configuration |
 | `DayProgressEntity` | today's result | `TransientAppEntity` (no query) | no | Today's progress result |
 
@@ -1205,7 +1207,7 @@ public struct NumberTrackerQuery: EntityStringQuery {
 Every query resolves the active account's ids only (§3.5, "One account at
 a time"): `trackers(ids:)` drops an id of another account on this device,
 and `entities(for:)` throws `IntentFailure.otherAccount` when every id it
-was asked for was dropped that way. `CheckInQuery` and `FolderQuery` read
+was asked for was dropped that way. `CheckinQuery` and `FolderQuery` read
 the active account's singleton and folders, so another account's ids never
 match there either.
 
@@ -1228,13 +1230,13 @@ The others use the same shape:
   (§6.2). Its `typeDisplayRepresentation` is `"Workout"`.
 
 ```swift
-public struct CheckInEntity: AppEntity, SyncableEntity {
+public struct CheckinEntity: AppEntity, SyncableEntity {
     public static let typeDisplayRepresentation: TypeDisplayRepresentation = "Check-in"
-    public static let defaultQuery = CheckInQuery()
+    public static let defaultQuery = CheckinQuery()
     public let id: String                         // check-in id inside the …checkins singleton (synced)
     @Property(title: "Name") public var name: String
     public let trackerCount: Int
-    public init(_ c: CheckInSnapshot) { id = c.id; trackerCount = c.trackerCount; name = c.name }
+    public init(_ c: CheckinSnapshot) { id = c.id; trackerCount = c.trackerCount; name = c.name }
     public var displayRepresentation: DisplayRepresentation {
         DisplayRepresentation(title: "\(name)", subtitle: "\(trackerCount) trackers",
                               image: .init(systemName: "sun.horizon"))
@@ -1243,16 +1245,16 @@ public struct CheckInEntity: AppEntity, SyncableEntity {
 
 /// A short list (Morning, Evening, …): EnumerableEntityQuery lets the system offer them all
 /// and auto-generates a "Find Check-ins" Shortcuts action.
-public struct CheckInQuery: EnumerableEntityQuery {
+public struct CheckinQuery: EnumerableEntityQuery {
     @Dependency private var backend: TrackerBackend
     public init() {}
-    public func allEntities() async throws -> [CheckInEntity] {
-        try await backend.service.checkIns().map(CheckInEntity.init)
+    public func allEntities() async throws -> [CheckinEntity] {
+        try await backend.service.checkins().map(CheckinEntity.init)
     }
-    public func entities(for ids: [String]) async throws -> [CheckInEntity] {
+    public func entities(for ids: [String]) async throws -> [CheckinEntity] {
         try await allEntities().filter { ids.contains($0.id) }
     }
-    public func suggestedEntities() async throws -> [CheckInEntity] { try await allEntities() }
+    public func suggestedEntities() async throws -> [CheckinEntity] { try await allEntities() }
 }
 ```
 
@@ -1264,7 +1266,7 @@ P8.4 a folder is an **Area** in every word a person reads (D-27), so its
 symbol is `square.grid.2x2` [unverified name], and `FolderQuery` lists only
 what `TrackerIntentService.folders()` returns: areas (08
 `areas.isAreaFolder`), never a group's descriptor folder (§3.6). Areas are
-not indexed in Spotlight and have no `OpenIntent` in v1 (I-new-21-5).
+not indexed in Spotlight and have no `OpenIntent` in v1 (I-91).
 
 ```swift
 /// Result of "today's progress": a transient entity so Shortcuts can chain its properties.
@@ -1311,7 +1313,7 @@ When to call it:
   `reindexAllEntities` would index nothing);
 - on every account change (P9.1): `remove` with the account left's ids at
   the hub's `leaving`, then `index` the next account's at its `arrived`
-  (§3.5; 02 §3.10, C-new-02-12). The named index only ever holds the active
+  (§3.5; 02 §3.10, C-129). The named index only ever holds the active
   account's trackers, so a result never opens another account's.
 
 Validate on a **physical device**. Apple: "Spotlight indexing depends on device
@@ -1337,7 +1339,7 @@ refinement) in `TrackerIntents`.
 | 5 | `StopTimerIntent` | `LiveActivityIntent` | none | `ReturnsValue<Int> & ProvidesDialog` (seconds) | yes | `.main` |
 | 6 | `ToggleTimerIntent` | `SetValueIntent`, `LiveActivityIntent` | `tracker: TimeTrackerEntity?`, `value: Bool` | `IntentResult` | no (Control) | `.main` |
 | 7 | `AddNoteIntent` | `AppIntent` | `tracker: ListTrackerEntity`, `text: String`, `title: String?`, `choice: String?` | `ProvidesDialog` | yes | `.main` |
-| 8 | `StartCheckInIntent` | `AppIntent`, `TargetContentProvidingIntent` | `checkIn: CheckInEntity?` | `IntentResult` | yes | `.main`, foreground |
+| 8 | `StartCheckinIntent` | `AppIntent`, `TargetContentProvidingIntent` | `checkin: CheckinEntity?` | `IntentResult` | yes | `.main`, foreground |
 | 9 | `GetTodayProgressIntent` | `AppIntent` | none | `ReturnsValue<DayProgressEntity> & ProvidesDialog & ShowsSnippetIntent` | yes | any |
 | 10 | `GetStreakIntent` | `AppIntent` | `tracker: TrackerEntity` | `ReturnsValue<Int> & ProvidesDialog` | yes | any |
 | 11 | `OpenTrackerIntent` | `@AppIntent(schema: .system.open)` `OpenIntent`, `TargetContentProvidingIntent` | `target: TrackerEntity` | `IntentResult` | no (schema + Spotlight) | `.main` |
@@ -1346,7 +1348,7 @@ refinement) in `TrackerIntents`.
 | 14 | `TodaySnippetIntent` | `SnippetIntent` | none | `ShowsSnippetView` | n/a | any |
 | 15 | `TrackerFocusFilter` | `SetFocusFilterIntent` | `folder: FolderEntity?` (an area), `quietSocial: Bool` | `IntentResult` | n/a | any |
 | 16 | config intents | `WidgetConfigurationIntent`, `ControlConfigurationIntent` | tracker pickers; the Today widget's area | none | n/a | any |
-| 17 | `LogWorkoutIntent` | `AppIntent` | `tracker: WorkoutTrackerEntity`, `distance: Double?`, `distanceUnit: IntentUnit?`, `moving: String?`, `elevation: Double?`, `elevationUnit: IntentUnit?`, `date: Date?` | `ProvidesDialog` | no (I-new-21-4) | `.main` |
+| 17 | `LogWorkoutIntent` | `AppIntent` | `tracker: WorkoutTrackerEntity`, `distance: Double?`, `distanceUnit: IntentUnit?`, `moving: String?`, `elevation: Double?`, `elevationUnit: IntentUnit?`, `date: Date?` | `ProvidesDialog` | no (I-90) | `.main` |
 
 A shared helper for the honest failure lines:
 
@@ -1363,11 +1365,11 @@ enum IntentFailure {
     static let noMoodTracker = AppIntentError(description: "There's no mood tracker yet.")
     static let noClock = AppIntentError(description: "No timer is running.")
     static let signedOut = AppIntentError(description: "Open the app and sign in first.")   // §3.5 "Signed out"
-    /// P9.1 (§3.5, I-new-21-7): an id of another account on this device. It names no account: it can
+    /// P9.1 (§3.5, I-93): an id of another account on this device. It names no account: it can
     /// speak on the Lock Screen.
     static let otherAccount = AppIntentError(description: "That’s in another account on this device. Switch to it in the app first.")
 
-    // Phase 8 (§3.6). New iOS copy (the web has no intents), each mirroring an MCP refusal; I-new-21-2.
+    // Phase 8 (§3.6). New iOS copy (the web has no intents), each mirroring an MCP refusal; I-88.
     // `units` is 07 `units.unitsForDimension(dimension)` read as 07 `units.unitWords`, joined as the web
     // joins a list ("kilometres, miles, metres or yards": no comma before "or", as spec.js's MEASURE_WORDS;
     // not `.formatted(.list(type: .or))`, whose en_US output has one [unverified]).
@@ -1389,6 +1391,10 @@ enum IntentFailure {
     static let movingTime = AppIntentError(description: "Moving time needs h:mm:ss, mm:ss or minutes.")  // dataset.js MOVING_ERROR
     static let nothingToLog = AppIntentError(description: "Say a distance or a time to log.")
     static let openApp = AppIntentError(description: "Open the app to log this.")                       // inbox, §3.6
+    /// 00 C-85 (C-224): a tracker whose figures stay off glance surfaces; `streak` throws it.
+    static func figuresInApp(_ name: String) -> AppIntentError {
+        AppIntentError(description: "\(name) shows its figures only in the app.")
+    }
 }
 ```
 
@@ -1401,7 +1407,7 @@ is its 07 `units.unitWords` ("kilometres"), with the words 07
 `rawValue` is the 07 id, so validation and conversion go through 07
 only. One enum spans every dimension (an `AppEnum`'s cases are static),
 so a mass unit is offered for a distance tracker and refused in
-`perform()` with `notItsUnit` (I-new-21-1 has the alternative).
+`perform()` with `notItsUnit` (I-87 has the alternative).
 
 ### 7.1 Log a value (number: counter, value or rating)
 
@@ -1498,7 +1504,7 @@ the stored integer or metres, so a Shortcut chaining it reads what was said.
   different integer (§3.6). The value is read in the unit said, else in
   the reader's unit (the web's log sheet types in `figureUnit` with no
   picker); the MCP's `log` instead REQUIRES a unit on a measured tracker
-  (I-new-21-1).
+  (I-87).
 - "How much?" names no unit (a `requestValueDialog` is a static literal);
   the dialog names the unit the figure was read in, so a wrong guess is
   heard at once.
@@ -1776,17 +1782,17 @@ Defer to phase 2.
 ### 7.6 Start a check-in (foreground flow)
 
 ```swift
-public struct StartCheckInIntent: AppIntent, TargetContentProvidingIntent {
+public struct StartCheckinIntent: AppIntent, TargetContentProvidingIntent {
     public static let title: LocalizedStringResource = "Start Check-in"
     public static let description = IntentDescription("Opens a check-in and walks through its trackers one card at a time.")
     public static let supportedModes: IntentModes = .foreground(.immediate)    // [26]
     public static var allowedExecutionTargets: IntentExecutionTargets { .main }
 
     @Parameter(title: "Check-in", description: "Defaults to the one that's due.")
-    public var checkIn: CheckInEntity?
+    public var checkin: CheckinEntity?
 
     public init() {}
-    public init(checkIn: CheckInEntity?) { self.checkIn = checkIn }
+    public init(checkin: CheckinEntity?) { self.checkin = checkin }
 
     public func perform() async throws -> some IntentResult {
         // Navigation happens in .onAppIntentExecution (below), which runs just before foregrounding.
@@ -1799,8 +1805,8 @@ In the app's root view:
 
 ```swift
 RootView()
-    .onAppIntentExecution(StartCheckInIntent.self) { intent in      // [26]
-        router.startCheckIn(id: intent.checkIn?.id)                  // nil → checkin.js "due" logic
+    .onAppIntentExecution(StartCheckinIntent.self) { intent in      // [26]
+        router.startCheckin(id: intent.checkin?.id)                  // nil → checkin.js "due" logic
     }
     .onAppIntentExecution(OpenTrackerIntent.self) { intent in
         router.open(trackerURI: intent.target.id)
@@ -1820,9 +1826,9 @@ one" works from the notification:
 
 ```swift
 let content = UNMutableNotificationContent()
-content.title = checkIn.name
+content.title = checkin.name
 content.filterCriteria = "checkin"                                     // Focus filter, §12
-content.appEntityIdentifiers = [EntityIdentifier(for: CheckInEntity.self, identifier: checkIn.id)]
+content.appEntityIdentifiers = [EntityIdentifier(for: CheckinEntity.self, identifier: checkin.id)]
 ```
 
 ### 7.7 Today's progress (dialog + interactive snippet)
@@ -1944,7 +1950,7 @@ Since P8.1 and P8.3 (the MCP's `log_row` did the same at `ddecb23`):
   the store's split into the row's part when the personal space can take
   it; where it can't (08 `fieldPrivacy.privateInputLocks`), the whole
   request is refused before any write with `IntentFailure.privateColumn`
-  (I-new-21-3), as the MCP refuses it. A dataset in a space has no private
+  (I-89), as the MCP refuses it. A dataset in a space has no private
   column (every column is the space's), so nothing locks there.
 
 ### 7.10 Open and search (schemas, [27])
@@ -2076,7 +2082,7 @@ What the service does, in order, before any write:
    import writes only them (09 `workout.importFields`).
 5. A column whose input is locked (08 `fieldPrivacy.privateInputLocks`,
    no personal space here) is refused with `privateColumn(label)`
-   (I-new-21-3).
+   (I-89).
 6. The row goes through the store's `addRow` (08 `fieldPrivacy.splitRow`
    places private values in its part), with no `startedAt`/`endedAt`
    (a manual log carries neither), no route (§3.6) and no `auto`.
@@ -2106,7 +2112,7 @@ mi in 52:10 is 5:07 a mile. `parseMoving` vectors: `52` → 3120, `52.5` →
 - **Donation:** after an in-app workout log, donate `LogWorkoutIntent`
   with the tracker only, never its figures (a private column's value
   never enters a donation, §9).
-- **No App Shortcut in v1** (I-new-21-4); the action is in Shortcuts and
+- **No App Shortcut in v1** (I-90); the action is in Shortcuts and
   Siri can run it from a person's own shortcut.
 - The row is an ordinary hand-logged row, as one from the log sheet:
   whatever the check-in does with such a row (11) it does with this one.
@@ -2146,11 +2152,11 @@ nonisolated struct TrackerShortcuts: AppShortcutsProvider {
     @AppShortcutsBuilder
     static var appShortcuts: [AppShortcut] {
         AppShortcut(
-            intent: StartCheckInIntent(),
+            intent: StartCheckinIntent(),
             phrases: [
                 "Check in with \(.applicationName)",
                 "Start my check-in in \(.applicationName)",
-                "Start my \(\.$checkIn) check-in in \(.applicationName)",
+                "Start my \(\.$checkin) check-in in \(.applicationName)",
             ],
             shortTitle: "Check In",
             systemImageName: "sun.horizon"
@@ -2236,7 +2242,7 @@ nonisolated struct TrackerShortcuts: AppShortcutsProvider {
         )
         // 9 of 10. Keep the 10th free (e.g. a later "Log a Session" for past time). It is contested:
         // 13 proposes three more (rank, friends, notifications) and a workout could take it
-        // ("Log a run in …"); 21 picks (C-67), and LogWorkoutIntent ships without one (I-new-21-4).
+        // ("Log a run in …"); 21 picks (C-67), and LogWorkoutIntent ships without one (I-90).
     }
 }
 ```
@@ -2497,14 +2503,19 @@ reader of every glance surface is the account's owner):
 - A change of the Units row or a pin rewrites the snapshot (the writer's
   debounce, 00 C-16) and reloads the timelines, as any store change does.
 - No metric (D-26, P8.2) reaches a glance surface in v1: the web's Home,
-  check-ins and challenges read only a tracker's main goal (I-new-21-6).
+  check-ins and challenges read only a tracker's main goal (I-92).
 - Every glance surface and every intent reads the store's
   `glanceEntriesByTracker` (00 C-85, §3.17), never
   `effectiveEntriesByTracker`: it drops the overlay entries of a sensitive
   or device-held Apple Health link, and a workout row's Health `hr` and
-  `hrMax` cells and overlay routes (25 C-new-25-2), so they never reach a
+  `hrMax` cells and overlay routes (25 C-231), so they never reach a
   widget, the Lock Screen or Siri. An intent's dialog for such a tracker
-  is C-85's `{name} shows its figures only in the app.`
+  is C-85's `{name} shows its figures only in the app.`: the facade's
+  `streak` throws `IntentFailure.figuresInApp` for a tracker whose
+  `figuresInApp` is true, so `GetStreakIntent` and `currentStreak` give no
+  figure. `GetTodayProgressIntent` and its snippet count it by its glance
+  entries, as the Today widget does, and name it without a figure; the
+  logging intents speak only what was said (C-224).
 
 "Done today" (`doneToday`, `DayProgressSnapshot`) is unchanged by Phase 8:
 a form or a workout is done on a day it has a row, whatever its columns'
@@ -2606,7 +2617,7 @@ public final class TimerActivityController {
 }
 ```
 
-**Several accounts** (P9.1, C-new-11-4, 11 §2.7). The account left's activity
+**Several accounts** (P9.1, C-197, 11 §2.7). The account left's activity
 ends at the hub's `leaving` (§3.5 step 4; 02 §3.10), before the swap, so
 its Stop button can't reach the next account's clock; the next account's
 own running clock starts its own at the `reconcile` its `arrived` runs.
@@ -2967,7 +2978,7 @@ Then verify by hand:
    I-2's three edits. No dialog here names the app (§2's copy rules).
 5. **Phase 8 (web `ddecb23`).** Units in a spoken log, the private-column
    refusal, a workout's App Shortcut, areas in Spotlight and metrics on
-   glance surfaces are I-new-21-1 to I-new-21-6 in the 2026-12-16 update
+   glance surfaces are I-87 to I-92 in the 2026-12-16 update
    log, each with its default.
 
 ---
@@ -3301,25 +3312,25 @@ changed: CLAUDE.md (P9.1, the Atmosphere wording) and `trackerStore.js`
 byte-identical, and `noAccount()` still guards 55 mutations). No copy here
 says atproto. P9.1 (D-29, `oauth-client-backend.js`, `utils/accounts.js`)
 has no intents on the web; what it means here rests on 03 §2.2a, 02 §3.10
-(`StoreSignOut.leaving`, C-new-02-10, C-new-02-11) and 11 C-new-11-4.
+(`StoreSignOut.leaving`, C-127, C-128) and 11 C-197.
 Built TrackerKit read: `Model/Enums.swift`'s `MeasureUnit`.
 
 | Section | Change | Rests on |
 |---|---|---|
 | §3.2 | The Keychain row is the App Group access group, no `keychain-access-groups` entitlement; it holds a token per account and the active pointer | 00 C-17, §5; 03 §2.2a |
-| §3.5 | 49 → 55 guarded mutations; `ClockChange.accountDID`; "One account at a time": everything acts as `tokens.activeDid()`, another account's ids don't resolve, and what `StoreSignOut.leaving` does in five steps, then after the next account's paint (C-new-21-5, C-new-21-6) | `trackerStore.js` at `2ac5180`; 03 §2.2a; 02 §3.10; 00 C-16, C-103 |
+| §3.5 | 49 → 55 guarded mutations; `ClockChange.accountDID`; "One account at a time": everything acts as `tokens.activeDid()`, another account's ids don't resolve, and what `StoreSignOut.leaving` does in five steps, then after the next account's paint (C-222, C-223) | `trackerStore.js` at `2ac5180`; 03 §2.2a; 02 §3.10; 00 C-16, C-103 |
 | §6.3 | Queries resolve the active account's ids only; `otherAccount` when every id was another account's | §3.5 |
 | §6.4 | Spotlight follows the account: `remove` at `leaving`, `index` after the paint | §3.5 |
-| §7 | `IntentFailure.otherAccount` (I-new-21-7) | §3.5 |
+| §7 | `IntentFailure.otherAccount` (I-93) | §3.5 |
 | §7.4 | `StartTimerIntent` and `ToggleTimerIntent` pass `change.accountDID`; a control with no tracker starts nothing and no longer stops the clock | 00 §5 (`show(_:accountDID:)`), C-73; P9.1 makes the nil tracker reachable |
 | §9 | Donations deleted on every account change | §3.5 |
-| §10.1 | Widgets show the active account; another account's area reads as nil | §3.5; C-new-21-4 |
-| §10.3 | Glance surfaces and intents read `glanceEntriesByTracker`, so Health `hr`/`hrMax` cells and overlay routes never reach them; C-85's dialog | 00 C-85; 25 C-new-25-2 (names 21; not carried here before) |
-| §11.2 | `show(_:accountDID:)`, `end(accountDID:)`, `reconcile(with:accountDID:)`: another account's activity ends, never retargets; `AccountState.currentDID` gone | 00 §4.1, §5, C-73; 11 §2.7, C-new-11-4 |
+| §10.1 | Widgets show the active account; another account's area reads as nil | §3.5; C-221 |
+| §10.3 | Glance surfaces and intents read `glanceEntriesByTracker`, so Health `hr`/`hrMax` cells and overlay routes never reach them; C-85's dialog | 00 C-85; 25 C-231 (names 21; not carried here before) |
+| §11.2 | `show(_:accountDID:)`, `end(accountDID:)`, `reconcile(with:accountDID:)`: another account's activity ends, never retargets; `AccountState.currentDID` gone | 00 §4.1, §5, C-73; 11 §2.7, C-197 |
 | §12 | The Focus filter's area of another account reads as no area | §3.5 |
 | §17 | A throwing query in a widget or control configuration; `reloadAllControls` | (none) |
-| §11.2 | Second check: `show` updates only the activity of `accountDID` (`first(where:)`, was `.first`), so one `end(except:)` just ended, if still listed, is never retargeted; `end(except:)` rewrapped | C-73; 11 §2.7, C-new-11-4 |
-| §5, C-new-21-1 | C-new-21-1 folded into 07's C-new-07-6, as 07's reconcile did | 07's "Added by the reconcile" |
+| §11.2 | Second check: `show` updates only the activity of `accountDID` (`first(where:)`, was `.first`), so one `end(except:)` just ended, if still listed, is never retargeted; `end(except:)` rewrapped | C-73; 11 §2.7, C-197 |
+| §5, C-218 | C-218 folded into 07's C-161, as 07's reconcile did | 07's "Added by the reconcile" |
 
 Checked: `IntentUnit`'s 19 cases have `MeasureUnit`'s case names, raw values
 and order exactly (the built `Model/Enums.swift`, compared by script), so
@@ -3355,7 +3366,7 @@ Changed declarations in existing files:
 - `TrackerIntents/Shared/InboxIntentService.swift` implements
   `logWorkout` by throwing `IntentFailure.openApp`.
 - `Store/IntentInbox.swift`'s `InboxRequest.Kind.logNumber` carries
-  `stored: Int` (C-new-21-2), and `logWorkout` has no kind. That amends
+  `stored: Int` (C-219), and `logWorkout` has no kind. That amends
   00 §3.17's comment "exactly the mutating TrackerIntentService methods"
   and C-16's one kind per mutating method: say "every mutating member but
   `logWorkout`, which a non-app process refuses".
@@ -3376,7 +3387,7 @@ first.
 
 **Proposed rulings:**
 
-- **C-new-21-1.** No figure enters a record through Foundation's
+- **C-218.** No figure enters a record through Foundation's
   `Measurement.converted(to:)` or `UnitConverter`: Foundation's
   coefficients differ from the web's (miles 1609.34 against 1609.344,
   pounds 0.453592 kg against 453.59237 g, km/h 0.277778 against 1/3.6), so
@@ -3384,30 +3395,30 @@ first.
   `Measurement`, a spoken or typed unit is mapped to a 07 unit id and
   converted by 07 (`figures.displayToStoredNumber`) only. It binds 21, 22
   (Log in words) and any other native path that turns a figure into a
-  record. It restates 07's C-new-07-6 ("No Foundation measurement types
+  record. It restates 07's C-161 ("No Foundation measurement types
   for tracker figures") for intents and adds one thing: a `Measurement`
   an intent receives is mapped to a 07 unit id by identity. Folded into
-  C-new-07-6 at the reconcile (2026-12-17, 07's "Added by the
+  C-161 at the reconcile (2026-12-17, 07's "Added by the
   reconcile"); it stays here as that ruling's reasons for intents.
-- **C-new-21-2.** An intent run outside the app resolves its unit at intent
+- **C-219.** An intent run outside the app resolves its unit at intent
   time: `InboxRequest.Kind.logNumber` carries the stored integer
   (`IntentLogging.resolveNumber`), so a replay hours later stores what was
   said even if the account's units changed in between. `logWorkout` is
   never queued (a row may hold a private value, which only the store's
   split may place).
-- **C-new-21-3.** Glance surfaces (widgets, controls, snippets, entity
+- **C-220.** Glance surfaces (widgets, controls, snippets, entity
   subtitles, Spotlight) never convert a figure. The app works each one out
   through 07's figures in the account's units with the owner's pin when it
   writes the widget snapshot or builds an entity, and rewrites the
   snapshot when the Units row or a pin changes (§10.3).
-- **C-new-21-4.** Every folder picker the system shows (the Focus filter,
+- **C-221.** Every folder picker the system shows (the Focus filter,
   the Today widget's configuration) lists areas only (08
   `areas.isAreaFolder`), never a group's descriptor folder, and filters by
   08 `areas.areaMembers`' joined order (§3.6, §12).
 
 **Owner questions:**
 
-- **I-new-21-1. A unit in a spoken log.** (a) Optional; with none the
+- **I-87. A unit in a spoken log.** (a) Optional; with none the
   figure is read in the unit the reader reads (the web's log sheet, which
   types in `figureUnit` with no picker); one 19-case `IntentUnit` enum
   for every dimension, a wrong one refused in `perform()`. (b) Required on
@@ -3415,7 +3426,7 @@ first.
   unit parameter's options come from a `DynamicOptionsProvider` over the
   chosen tracker's dimension (a tighter picker; whether Siri resolves a
   dynamic option in one utterance is [unverified]). Default (a).
-- **I-new-21-2. New copy** (the web has no intents): `{Tracker} takes
+- **I-88. New copy** (the web has no intents): `{Tracker} takes
   kilometres, miles, metres or yards.`, `{Tracker} counts glasses and
   doesn’t convert units.` / `{Tracker} has no unit and doesn’t convert
   units.`, `{Column} is kept in your private space, which isn’t available
@@ -3426,7 +3437,7 @@ first.
   `Open the app to log this.`, `Logged {figure} to {Tracker}.` (unchanged
   shape, now in the unit said), `Logged the {noun} to {Tracker}: {line}.`,
   the action `Log a Workout` and its description. Default: as written.
-- **I-new-21-3. A private column's value where the personal space can't
+- **I-89. A private column's value where the personal space can't
   take it.** (a) Refuse the whole request before any write, naming the
   column (the MCP's `log_row`). (b) Write the row without it and say so in
   the dialog (the log sheet locks the input; the store's `addRow` writes
@@ -3434,15 +3445,15 @@ first.
   space, which isn’t available here.`, 02's port of `trackerStore.js#unsavedPrivateWords`).
   Default (a): a voice user can't see a lock, and nothing half-written
   needs undoing.
-- **I-new-21-4. A workout's App Shortcut.** (a) None in v1: `Log a
+- **I-90. A workout's App Shortcut.** (a) None in v1: `Log a
   Workout` is a Shortcuts action, which a person's own shortcut can give
   Siri. (b) Take the 10th App Shortcut ("Log \(\.$tracker) in …", one per
   workout tracker). Default (a): the 10th slot is contested (13 proposes
   three), and the action works without it.
-- **I-new-21-5. Areas in Spotlight.** (a) No: only trackers are indexed,
+- **I-91. Areas in Spotlight.** (a) No: only trackers are indexed,
   as the web's search covers trackers only. (b) Index areas too, with an
   `OpenAreaIntent` (`.system.open`) to the area's page. Default (a).
-- **I-new-21-6. Metrics on glance surfaces or in Siri.** (a) None: the
+- **I-92. Metrics on glance surfaces or in Siri.** (a) None: the
   web's Home, check-ins, challenges and auto-share read only the main goal
   (D-26). (b) A metric as a widget figure, or a "What's my weekly
   distance" intent. Default (a).
@@ -3464,7 +3475,7 @@ N6.1 follows §10.3 for every figure a widget prints.
   00 §4.1's `TimerActivityController` row reads `show(_:accountDID:)`,
   `end(accountDID: String? = nil)`, `reconcile(with:accountDID: String?)`.
   `IntentFailure.otherAccount` joins `IntentFailure.swift`. 21's rows of
-  the app's account-change hub (02 §3.10, C-new-02-12, built by
+  the app's account-change hub (02 §3.10, C-129, built by
   `AppContainer.live()`) carry §3.5's five steps at `leaving` and the
   next account's at `arrived`; `App/Effects/WidgetSnapshotWriter.swift`
   reloads every timeline and control on an account change.
@@ -3475,14 +3486,14 @@ N6.1 follows §10.3 for every figure a widget prints.
   `StopTimerIntent` already; the activity's name is missing there).
 - **Pitfalls (00 §6.4):** a widget or control can run while the app swaps
   accounts: the snapshot is emptied (`did: nil`) at `leaving` and written
-  for the next account at `arrived` (02 C-new-02-12), so nothing acts as the account
+  for the next account at `arrived` (02 C-129), so nothing acts as the account
   left; a `ControlWidgetToggle` whose configured entity no longer resolves
   hands `ToggleTimerIntent` a nil tracker with `value` true, which must
   start nothing.
-- **C-new-21-5 Intents, widgets and Siri act as the active account
+- **C-222 Intents, widgets and Siri act as the active account
   only** (P9.1). One widget snapshot, holding the active account, its
   `did` naming it; rewritten with `did: nil` at the hub's `leaving` and
-  for the next account at its `arrived` (02 C-new-02-12), then every timeline and control
+  for the next account at its `arrived` (02 C-129), then every timeline and control
   reloaded. Entity queries resolve only the active account's ids (another
   account's: `IntentFailure.otherAccount`); the clock mirror, the
   Spotlight index, donations, App Shortcut parameters and the Live
@@ -3492,7 +3503,7 @@ N6.1 follows §10.3 for every figure a widget prints.
   inactive account's file would go stale with no one writing it, and an
   action from it would reach a store that isn't bound. Owners 21, 02 (the
   hub, the writer), 03 (the pointer).
-- **C-new-21-6 The intent inbox names its account.** `InboxRequest.did`
+- **C-223 The intent inbox names its account.** `InboxRequest.did`
   is stamped when queued; `IntentInbox.drain()` runs at the hub's
   `leaving`, first (row 1; `.switched`, `.signedOut`) into the store still
   bound, and a request drained later whose `did` isn't the bound DID is
@@ -3502,7 +3513,7 @@ N6.1 follows §10.3 for every figure a widget prints.
   at `leaving` for every account change; the snapshot then follows the
   next account when a sign-out carries on (03 §2.2a). The sink's work for
   `.switched` and `.forgotten` is §3.5's. Owner 00.
-- **I-new-21-7 New copy:** `That’s in another account on this device.
+- **I-93 New copy:** `That’s in another account on this device.
   Switch to it in the app first.` (an id of another account; it names no
   account because it can speak on the Lock Screen). Default: as written.
 - **README build plan:** N6.1 (widgets, controls, the Live Activity) and
@@ -3511,16 +3522,28 @@ N6.1 follows §10.3 for every figure a widget prints.
   account-change hub) and
   K3.7's `IntentInbox` with `InboxRequest.did`; N6.2's line "the sign-out
   clean-up (C-103)" becomes "the account-change clean-up (C-103,
-  C-new-21-5, C-new-21-6)", and N6.1's Live Activity follows 21 §11.2's
+  C-222, C-223)", and N6.1's Live Activity follows 21 §11.2's
   account rule.
-- **C-new-21-1** is folded into 07's C-new-07-6, which 07's reconcile
+- **C-218** is folded into 07's C-161, which 07's reconcile
   widened with this ruling's one addition (a unit an intent or the parser
-  receives maps to a 07 unit id by identity). 00 records C-new-07-6 only;
+  receives maps to a 07 unit id by identity). 00 records C-161 only;
   21 cites it.
 - **§11.2 `show(_:accountDID:)`** updates only an activity whose
   `accountDID` is the one passed (`first(where:)`), never `.first`: an
   activity `end(except:)` just ended may still be listed, and another
   account's must end, never be retargeted.
+- **C-224 Which intents speak C-85's line** (settled by the fold;
+  00 C-85 named the dialog but no intent). `TrackerSnapshot.figuresInApp`
+  is true when 25's `HealthGate.onGlanceSurfaces` is false for the
+  tracker's link on this device; the snapshot writer sets it, and the
+  facade reads it in or out of the app. The facade's `streak` then throws
+  `IntentFailure.figuresInApp(name)`: `{name} shows its figures only in
+  the app.`, so `GetStreakIntent` and `currentStreak` return no figure.
+  `GetTodayProgressIntent` and `TodaySnippetIntent` count such a tracker
+  by `glanceEntriesByTracker`, as the Today widget does, naming it without
+  a figure. The logging intents (`LogValueIntent`, `MarkHabitDoneIntent`,
+  `RateMoodIntent`, `LogWorkoutIntent`) speak only the value said, never a
+  figure read back, so none speaks the line. Owners 21, 25.
 
 Read against the web at `ddecb23` (PRs #163, #166 to #169): what a log is
 after Phase 8 (`src/utils/units.js`, `figures.js`, `figureHelpers.js`,
@@ -3592,7 +3615,7 @@ What passed:
 - `MOVING_ERROR` and `PRIVATE_LOCK_WORDS`.
 - `privateInputLocks`' `writable` and `loaded` rules; `workoutDayText`'s
   "Done"; `accountPartsHold` and `accountExportNote`.
-- C-new-21-1's 4828020 and 680388; the MCP's `measuredUnit`,
+- C-218's 4828020 and 680388; the MCP's `measuredUnit`,
   `refuseOtherUnit` and `refusePrivateColumn`.
 
 The diff covers every in-scope web change; `onboardingPresets.js`'s
@@ -3618,15 +3641,15 @@ Corrections made:
 - The §15 workout check gave a heart rate to an intent with no
   heart-rate parameter. It now uses a private Distance, plus Swimming's
   `Swimming doesn’t keep elevation gain.`
-- I-new-21-2's `{Tracker} doesn’t keep elevation.` is now `{Tracker}
+- I-88's `{Tracker} doesn’t keep elevation.` is now `{Tracker}
   doesn’t keep {column}.`: `notOn` lower-cases the label, "Elevation
   gain".
-- I-new-21-3 (b) cited a `rowLocks.lockedOnce` toast. The store's words
+- I-89 (b) cited a `rowLocks.lockedOnce` toast. The store's words
   are `trackerStore.js#unsavedPrivateWords`.
 - §13's wait now names 05 `ExportData.accountPartsHold` and the private
   routes it also holds for (08 `fieldPrivacy.routeHold`).
 - "For 00" now states that `logWorkout`'s missing inbox kind amends 00
-  §3.17 and C-16, and that C-new-21-1 restates 07's C-new-07-6.
+  §3.17 and C-16, and that C-218 restates 07's C-161.
 - A `---` straight after §10.3's last paragraph made it a setext
   heading. A blank line was added.
 

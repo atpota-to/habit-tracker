@@ -340,9 +340,9 @@ the web paths they serve:
   viewer's system: the account's `preferences.units`, else the device's
   region (07 `units.systemFromPreference`; on iOS 07's
   `Units.deviceSystem(locale:)` reads the Region setting through
-  `IMPERIAL_REGIONS`, never `Locale.measurementSystem`: 07's C-new-07-3,
+  `IMPERIAL_REGIONS`, never `Locale.measurementSystem`: 07's C-158,
   §12.6). The web keeps a units registry current (`trackerStore.set()`
-  calls 07's `units.setUnitsViewer`); Swift has none (07's C-new-07-1):
+  calls 07's `units.setUnitsViewer`); Swift has none (07's C-156):
   every figure call takes `viewer:`, and these screens pass 02's
   `TrackerStore.unitsViewer`, an observed computed property, so a view
   re-renders when Units, the account or the region changes. A view never
@@ -363,7 +363,7 @@ the web paths they serve:
   Discover) prints only public columns and only a public route (06
   `friendsFeed.rowWords`, `cardRoute`; `friendsProfile.trackerTile`).
 - **An account change** (P9.1, D-29; since `2ac5180`; 03 §2.2a, 02
-  C-new-02-10, 11 §2.1 and C-new-11-4). The web reloads into the other
+  C-127, 11 §2.1 and C-197). The web reloads into the other
   account, so every module here starts empty; iOS swaps the stores in
   process (a switch from the Accounts sheet or Welcome back, a sign-in
   that adds an account, a sign-out that carries on as the next one,
@@ -374,7 +374,7 @@ the web paths they serve:
     account it was drawn for, and `RouteHints` are cleared;
   - `SocialCaches` is cleared and `AppViewTrust` reset (the next account
     hedges until its own first non-empty read), at their row of 02's
-    account-change hub (02 §3.10, C-new-02-12, row 8: `leaving` with
+    account-change hub (02 §3.10, C-129, row 8: `leaving` with
     `.switched` or `.signedOut`), never by watching `store.did`;
   - `NotificationStore` (§4.2) reads `lastSeen` for the new DID and drops
     `items` (the web's `initNotifications(did)` keeps them, which only the
@@ -643,7 +643,7 @@ padding top 32, bottom 48.
   `Groups.phaseOf`/`whenWords` (local calendar days). `lifecycle` is
   `Challenge.challengeLifecycle` (instants: `now < Date(startDate)`, `now >
   Date(endDate)`, and a challenge stores noon UTC), and `when` is
-  `ChallengeView.whenText(lifecycle, challengeWindow(v, now))` (`Starts in
+  `ChallengeReadings.whenText(lifecycle, challengeWindow(v, now:, cal:))` (`Starts in
   {ceil((start − now)/day)} day(s)` with the start parsed as local noon of
   its date part, `{round((end − now)/day)} day(s) left`, `Ends today` at 0,
   never `Starts tomorrow`), falling back to `Ended` for an ended one. An
@@ -1475,7 +1475,7 @@ it is still one of `REPORT_REASONS` and its note clipped to 1000) → a
 per-launch store, the web's
 sessionStorage; on iOS keep it in memory plus `UserDefaults` keyed by the
 draft key and cleared once sent or closed). `login` never throws (03
-§3.4, C-new-03-8): once it returns, an `authError` that isn't nil and
+§3.4, C-137): once it returns, an `authError` that isn't nil and
 doesn't read as cancelled toasts `signInErrorWords(authError)` (error;
 11 §11.1). The web toasts a throw's message, or `Couldn’t start signing
 in.`, which has no iOS case.
@@ -1689,7 +1689,7 @@ subject → `.activity(uri:)`; anything else → the record's permalink route
   `loadFollowingDids(did, onError:)` (all AV, never throw), plus their
   custom profile record `getRecordFromPds(did, TRACKER_COLLECTIONS.profile,
   "self")` (PDS; yours comes from the store). `effective =
-  Profile.effective(custom, bsky)` (field by field: the custom record wins;
+  EffectiveProfile.resolve(custom, session: bsky)` (06; field by field: the custom record wins;
   avatar blob → URL with the owner's PDS `getBlob`, else the Bluesky avatar
   URL).
 - `failed: { counts, feed, trackers, people }` says which AppView reads came
@@ -2351,7 +2351,7 @@ exit `Cancel` (accessible `Cancel the new group`) or, on the state pages,
 cold.
 
 **Model** (`NewGroupModel`): draft `{ name, members: [person] }`;
-`SpacesView.spaceGate(spaces, online:)`; `newGroupProblem`, `newGroupWhy`,
+`SpacesView.spaceGate(spaceStore.gateInput, online:)`; `newGroupProblem`, `newGroupWhy`,
 `cleanGroupDraft`; create = `spaceStore.createGroupSteps(clean, resume)`
 (NET: the space, each person (you first), then its name); outcomes per
 `SpacesView.afterFailedCreate` and `halfMadeWords`.
@@ -2927,7 +2927,7 @@ challenge. No close button (Cancel is the way out; swipe down dismisses).
   it is ticked (a hint says why); ticking it turns publishing on for the
   tracker (file 20's reconciler then writes `auto` entries) before
   `joinChallenge`. The copy card needs no consent (it is logged by hand).
-  Only where a board reads stored entries (25 C-new-25-5): a public
+  Only where a board reads stored entries (25 C-234): a public
   number, time or list challenge, or any group challenge. A public form,
   game or project challenge (workouts included) is on-device
   self-progress, so its cards are this section's as they are, with no
@@ -3594,7 +3594,7 @@ first load (`store.status != .ready`), account rows print **no value**
 | `referral` | Support | `You were invited` | | the inviter's name | referral sheet (§14.4) | while a `?ref=` invite is unanswered |
 | `invite` | Support | `Invite friends` | | | `.invites` | always |
 | `replay` | About | `Replay first run` | | | `OnboardingStore.open()` | Settings only |
-| `privacy` (`ddecb23`, #168) | About | `Privacy policy` | | | 11's `openLegal(.privacy)` (the Safari sheet, C-new-11-1) | Settings only; left out when `LegalPage.privacy.url(config)` is nil (no `AppConfig.privacyPolicyURL`, a Debug build) |
+| `privacy` (`ddecb23`, #168) | About | `Privacy policy` | | | 11's `openLegal(.privacy)` (the Safari sheet, C-194) | Settings only; left out when `LegalPage.privacy.url(config)` is nil (no `AppConfig.privacyPolicyURL`, a Debug build) |
 | `terms` (`ddecb23`) | About | `Terms of use` | | | `openLegal(.terms)` | Settings only |
 | `contact` (`ddecb23`) | About | `Contact` | | | `openLegal(.contact)` | Settings only; left out when its URL is nil (no `webAppURL`) |
 
@@ -3603,7 +3603,7 @@ Groups (Settings page headings, in order): `When you’re asked`, `Sharing`,
 
 The legal rows are the web's in-app links to `/privacy`, `/terms` and
 `/contact` (`constants/legal.js`' paths; the same pages the landing's foot
-links). iOS draws no legal page (11's C-new-11-1): each row is a `Button`
+links). iOS draws no legal page (11's C-194): each row is a `Button`
 calling `openLegal(_:)` with the link trait (as 11's landing links), a
 chevron, no value; the sheet opens over Settings. These three are the one
 exception to §11.3's "never a link trait" for a row that opens a sheet:
@@ -3750,7 +3750,7 @@ out your streak.` → `setShowStreak(v == "on")` (OFF).
   Britain included, → `metric`; on iOS 07's `Units.deviceSystem(locale:)`
   reads `locale.region` through the same set, never
   `Locale.measurementSystem`, which is not one to one with it: 07's
-  C-new-07-3). Choosing → `store.setUnits(v)` (02's `setUnits(_ system:
+  C-158). Choosing → `store.setUnits(v)` (02's `setUnits(_ system:
   UnitSystem)`: `savePreferences({ units })`, OFF, synced; 02's computed
   `unitsViewer` reads `preferences.units`, so every figure on every screen
   re-reads at once). The
@@ -3891,13 +3891,13 @@ prints the handle: the web shipped §19.1 item 11).
   the first of 03 §2.2a's `accounts` with `signedIn` and not `active`,
   the one `logout()` carries on as, else nil; `hasHealth`
   `healthDevice.state.hasLinks(did:)` for the account signing out, 25
-  §9.4, C-new-25-7): queued
+  §9.4, C-236): queued
   changes → `One change hasn’t synced yet. It stays on this device and
   syncs the next time you sign in here.` / `{n} changes haven’t synced yet.
   They stay on this device and sync the next time you sign in here.`; this
   device's check-in settings → `This device forgets your check-in times and
   anything saved for later. Signing back in won’t bring them back.` (both
-  when both apply); with `hasHealth` (iOS only, C-new-25-7) `This iPhone
+  when both apply); with `hasHealth` (iOS only, C-236) `This iPhone
   stops reading Apple Health for this account and forgets which trackers
   use it here.` after the device line; with `next` (since `2ac5180`,
   P9.1) `carryOnWords(next)` last: `You’ll carry on as @{handle}.` (`accountLabel`: `@handle`, else
@@ -4274,7 +4274,7 @@ always; You only where spaces work), New group's `See why`.
 
 ### 16.2 Model (`SpaceSettingsModel`, port of `useSpaceSettings`)
 
-`gate = SpacesView.spaceGate(spaceStore, online:)`; `personal` (`{ uri,
+`gate = SpacesView.spaceGate(spaceStore.gateInput, online:)`; `personal` (`{ uri,
 exists, trackers (yours in it, by name), forms, words }`: since `ddecb23`
 `forms = SpacesView.formsWithPrivateColumns(trackers, spaceOf:)` (06), the
 trackers outside the space whose private columns it keeps (D-26) or whose
@@ -4419,7 +4419,7 @@ whole of them (`ownRecordsState == .known`):
 | HealthKit | File 20 keeps Health-derived values on the device by default and makes publishing them an explicit per-tracker consent; a challenge's board needs published entries, so "the challenge join flow asks at join time". The join sheet adds that ask for a compatible tracker linked to Apple Health but not published (§7.9). Otherwise a Health-filled tracker qualifies by `compatibleTrackers` like any other | `JoinChallengeSheet`, file 20 |
 
 With several accounts on the device (P9.1), each addition acts as the
-account you're in and only it (21 §3.5, C-new-21-5): the badge is that
+account you're in and only it (21 §3.5, C-222): the badge is that
 account's `unreadCount` (an account change recomputes it, §1.3), and the
 challenge widget, the entities and the intents follow 21's snapshot and
 never resolve another account's ids.
@@ -4504,7 +4504,7 @@ shipped words are in the section and the difference is said here.
     `Sat`, `12 Oct`): see open question 4.
 22. **Open.** Friends' strip and Groups disagree at a day's edge (found in
     this verification; unchanged at HEAD): `FriendsGroups.challengeEntries`
-    uses the instant-based `challengeLifecycle` and `ChallengeView.whenText`,
+    uses the instant-based `challengeLifecycle` and `ChallengeReadings.whenText`,
     while Groups' rows and the challenge page use `Groups.phaseOf`/`whenWords`
     (local calendar days). On a challenge's last day after noon UTC the strip
     reads `Ended` (it stays listed for 7 more days) while Groups reads `Ends
@@ -4529,7 +4529,7 @@ shipped words are in the section and the difference is said here.
     goal phrase counts a dataset's rows as entries), while the same
     workout's profile tile reads `3 runs` and its challenge `Reach 12
     runs` (node, scratch `v4.mjs`). The port follows the web until the
-    owner answers I-new-13-1 (§19.2 item 12).
+    owner answers I-80 (§19.2 item 12).
 
 ### 19.2 Open questions for the owner
 
@@ -4561,7 +4561,7 @@ shipped words are in the section and the difference is said here.
     **This spec's default: build it in v1** (one sheet over 05's tested
     `AgentInstructions`, the pasteboard and a file export; nothing is sent,
     so no new privacy surface).
-12. **I-new-13-1: a workout's count goal in Discover** (§19.1 item 27).
+12. **I-80: a workout's count goal in Discover** (§19.1 item 27).
     Options: (a) keep the web's `A workout · 3 entries a week` (default:
     the web's behaviour, and the port reads what the web reads); (b) the
     sport's nouns, `A workout · 3 runs a week`, as the tile and the
@@ -4590,7 +4590,7 @@ groups and friends checks in `check-tracker-models`).
 | `Groups` (`ordinal`, `peopleWords`, `memberWords`, `joinedCount`, `dayOf`, `dayIso`, `phaseOf`, `windowDays`, `whenWords`, `longDay`, `dayMonth`, `monthOf`, `wholeMonth`, `fmtFor`, `hasTarget`, `whatWords`, `ruleLine`, `ruleSentence`, `rowLine` (replaces `rowSubtitle`), `challengeColor`, `colorTrackerFor`, `challengeGlyph`, `rankOrder`, `rankRows`, `gapWords` (`Level with 1st`), `daysLogged`, `standingFor`, `boardMeasure`, `boardSelfValue`, `boardValue`, `eyebrowFor`, `boardNote`, `togetherWords`, `tidTime`, `groupChoices`, `groupLine`, `joinable`, `notInvited`, `actionWords`, `qualifyWords`, `copyWords`, `joinSentence`, `joinModel`, `checkinWords`, `SCRATCH_KINDS`, `sourceTrackers`, `metricOf`, `winOptions`, `targetKind`, `goalForWin`, `scratchTemplate`, `defaultDates`, `emptyDraft`, `draftProblem`, `bindsAsIs`, `takePartWords`, `setupLeaves`, `challengeFields`, `draftRule`, `NAME_MAX`; since `ddecb23` `challengeUnit`, `challengeMeasured`, `metricTarget`, and the measured, workout and moving-time readings of `fmtFor`, `whatWords`, `standingFor` (nil when stopped), `gapWords`, `togetherWords`, `boardNote`, `qualifyWords`, `joinSentence`, `winOptions`, `goalForWin`, `metricOf`, `scratchTemplate`, `emptyDraft` (`dimension`)) | `utils/groups.js` | Groups, challenge, join, New challenge, Home rail, intents, widget |
 | `Challenge` (`rankDescriptor`, `challengeLifecycle`, `LIFECYCLE_LABEL`, `challengeProgressFor`, `rankParticipants`, `TEMPLATE_KEYS`, `CHALLENGE_SUBSTRATES`, `templateFromTracker`, `templateFromDraft`, `buildTemplate`, `metricFor`, `goalAggregation`, `compatibleTrackers`; since `ddecb23` `challengeStoppedWords`, the `stopped` status, `TEMPLATE_KEYS` with `dimension`, and `compatibleTrackers`' dimension, workout and private-column rules) | `utils/challenge.js` | store, boards, join |
 | `ChallengeEdit` (`EditLock` (web `LOCK`) with `laterUnknown`, `othersJoined`, `targetField`, `targetToStored` (measured, moving time and workout counts since `ddecb23`), `editModel`, `editFields` (an untouched measured target writes nothing), `leaveModel` (`participations`, `nameOf` → `LeaveModel.also`, `.note`)) | `utils/challengeEdit.js` | edit and leave sheets |
-| `ChallengeView` (`fmtDate`, `windowText`, `challengeWindow`, `heroReading`, `readingText`, `paceLine`, `valueFormatter`, `challengeCount`, `whenText`; `readingFormat` since `ddecb23`) | `utils/challengeView.js` | entries, Home |
+| `ChallengeReadings` (06; `fmtDate`, `windowText`, `challengeWindow`, `heroReading`, `readingText`, `paceLine`, `valueFormatter`, `challengeCount`, `whenText`; `readingFormat` since `ddecb23`) | `utils/challengeView.js` | entries, Home |
 | `GroupsNotes` (`NOTE_MAX`, `mergeNotes`, `noteAuthor`, `notesPrivacy`) | `utils/groupsNotes.js` | notes |
 | `SpacesView` (`spaceGate`, `recheckWords`, `spacesRowValue`, `trackersInSpace`, `personalWords` (`columns:`, `routes:` since `ddecb23`), `formsWithPrivateColumns` (its subtitles over 04's `JSFormat.namesWords`, which the web re-exports here), `groupRowWords`, `GROUP_NAME_MAX`, `GROUP_ABOUT_MAX`, `groupDraftHasContent`, `newGroupProblem`, `cleanGroupDraft`, `newGroupWhy`, `afterFailedCreate`, `halfMadeGroup`, `halfMadeWords`, `deleteGroupWords`, `groupBoardRows`, `groupPlace`, `boardLine`, `remoteSpaceWhy`, `spaceReadReason`) | `utils/spacesView.js` | spaces, groups, New group |
 | `SpacesCreate` (`groupMembersToAdd`, `runGroupSteps`) | `utils/spacesCreate.js` | `spaceStore.createGroupSteps` |
@@ -4604,7 +4604,7 @@ groups and friends checks in `check-tracker-models`).
 | `SettingsRowsModel.rows(...)` (the row table of §11.2 as data, with the shown conditions; `units`, `privacy`, `terms`, `contact` since `ddecb23`, the legal rows given the `LegalPage` URLs so a nil one is left out; `accounts` since `2ac5180`, given the count signed in here, its value not held for the first load) | `settings/SettingsRows.jsx#useRows` | You, Settings |
 | `Referrals` (`REFERRAL_BADGE_IDS`, `OMITTED_REWARDS`, `badgeThreshold`, `referralSteps`, `stepWords`, `peopleWords`, `nextStep`, `countWords`, `invitesModel`, `answerWords`, `inviteQuestion`, `INVITE_PUBLIC`, `INVITES_PUBLIC`) and `ReferralService` (`REFERRAL_XP`, `REFERRAL_TIERS`, `referralTier`, `referralPerks`, `captureRef`, pending ref) | `utils/referrals.js`, `services/referralService.js` | Invites, referral sheet, first run |
 | `FirstRunProfile.inviterName/inviterHandle` | `utils/firstRunProfile.js` | referral model |
-| `Profile.effective` (`DISPLAY_NAME_MAX`, `BIO_MAX`, `effectiveProfile`) | `utils/profile.js` | You, profile, edit, sidebar |
+| `EffectiveProfile` (06; `displayNameMax`, `bioMax`, `resolve`) | `utils/profile.js` | You, profile, edit, sidebar |
 | `ShareText` (`challengeInvitePayload`, `referralInvitePayload`, `cleanMentions`, `challengeSharePath`, `recordSharePath`, `profileSharePath`, `inSpace`; its `APP_NAME` now re-exports `constants/app.js`, so Swift reads `AppInfo.name`, owner 01) and `OG` (`ogImageUrl`, `shareUrl`) | `utils/shareText.js`, `utils/og.js` | share, invites, composer |
 | `TrackerPage.foreignCopy` and `mainAction` (the latter specified by the tracker page file) | `utils/trackerPage.js` | Track this too, challenge foot |
 | `EntryActions` (`editTargetFor`, `deleteActionFor`, `photoCount`, `deletedWords`, `delete`, `liveEntryFor`, `readingOf`) | `utils/entryActions.js` | card menus |
@@ -4733,7 +4733,7 @@ Node's default locale, `en-US` (so a date reads `October 1`); groups C and
 D with `LANG=en_GB.UTF-8`. "Metric" and "imperial" set the store's units
 viewer (07's `units.setUnitsViewer({ system, did })`, the viewer `did:plc:me`,
 never the owner of the records read); a Swift case passes the same as
-`viewer: UnitsViewer(system:, did:)` to each call (07's C-new-07-1). The bench rows come from
+`viewer: UnitsViewer(system:, did:)` to each call (07's C-156). The bench rows come from
 `scripts/check-friends.mjs` at HEAD. Each is a Swift Testing case.
 
 **A. Spaces, challenges stopped, XP (en-US).**
@@ -5237,7 +5237,7 @@ cited by JS name (07 `units.js`, `figures.js`; 08 `fieldPrivacy.js`; 09
 | §12.6 | the Units sheet (its own view: the device default selected until chosen, a tap on it is a choice) | `settings/SettingsRows.jsx#UnitsSheet`, `youSettings.js#unitsChoices`, `units.js#defaultSystem` |
 | §12.9 | `areas` in the words; the parts' note and the download held while `loading`; `entryParts`, `folderParts` in the file | `settings/SettingsRows.jsx`, `exportData.js#accountPartsHold`, `accountExportNote`, `exportDocument` |
 | §16.2, §16.3 | `personal.forms` and the words counting columns and routes; the forms list (`Columns only you can open`, `Columns and routes only you can open`) | `useSpaceSettings.js`, `settings/Spaces.jsx#FormColumns`, `spacesView.js#formsWithPrivateColumns`, `personalWords` |
-| §19.1, §19.2 | item 27 (Discover's `3 entries a week` for a workout); question 12, I-new-13-1 | `friendsProfile.js#discoverLine` |
+| §19.1, §19.2 | item 27 (Discover's `3 entries a week` for a workout); question 12, I-80 | `friendsProfile.js#discoverLine` |
 | §20 | the table's new members (see the rows); **§20.2 (new)** test vectors | the utils above |
 
 **Checked and unchanged.** `Discover.jsx`, `Profile.jsx`,
@@ -5276,9 +5276,9 @@ group board's line and rows (`361 km together`, `260.50` / `161.87`);
 handler, `compatibleTrackers`' workout and private-column branches, the
 stopped page's branches in `Challenge.jsx`, and the new files' basenames
 against 00 and the other specs. Corrections made in place:
-- §1.3, §12.6: the device default is 07's C-new-07-3
+- §1.3, §12.6: the device default is 07's C-158
   (`Units.deviceSystem(locale:)`), not a ruling of 13's, and Swift has no
-  units registry (07's C-new-07-1): figures take `viewer:` from 02's
+  units registry (07's C-156): figures take `viewer:` from 02's
   `TrackerStore.unitsViewer`; `unitsOf` is 05's `unitsOf(_:locale:)`.
 - §5.5: `TrackerPage.workoutWeek` is 05's (12 draws the head), not 12's.
 - §7.3: there is no `Challenge.progressFor`; it is 06's
@@ -5305,14 +5305,14 @@ against 00 and the other specs. Corrections made in place:
   rule for a row that opens a sheet; the Release checks cited exactly.
 - §20.2: `gapWords`' inputs stated; the Swift `viewer:` form named.
 - This log: "HEAD" pinned to `ddecb23`; "For 00 and the README" below
-  updated (C-new-13-2 withdrawn; the dependencies, all now named by their
+  updated (C-207 withdrawn; the dependencies, all now named by their
   owners).
 Still unverified: no Swift compiled, no screen shot, and the measured,
 workout and stopped states not seen in the harness; the en-US dates are
 Node's default locale; 12's `UnreadRow(compact: true)` shorthand against
 the init this file gives; `personalWords`' older `forms` parameter
 (`Private columns of 1 form`), which no screen here uses (06's); and
-C-new-07-3's one difference from the web (a region extension, `rg`),
+C-158's one difference from the web (a region extension, `rg`),
 which no vector here exercises.
 
 ### Reconcile (2026-12-17: web ddecb23 → 2ac5180, and what the build found)
@@ -5325,7 +5325,7 @@ branch's S0.7 web side (`SettingsRows.jsx`' `appStoreOnly` and
 `backend/api/stripe/status.js`), with `utils/accounts.js`, `useAuth.js`,
 `screens/accounts/*` and `notificationStore.js` for what an account
 change means here. 03 §2.2a and §3.4, 05 §2.31.4, 11 §2.1, §2.8, §7.4,
-§11.1 and §11.3 (C-new-11-3, C-new-11-4), 24 §6.6 to §8.3 and §11.3, and
+§11.1 and §11.3 (C-196, C-197), 24 §6.6 to §8.3 and §11.3, and
 25 §3.5 as they stand at this reconcile. Vectors (§20.3) re-run with Node
 22.23.5; `check-you` (62), `check-shell` (870), `check-referrals` (21),
 `check-social-models` (434) and `check-friends` (77) pass; TrackerKit's
@@ -5336,7 +5336,7 @@ change means here. 03 §2.2a and §3.4, 05 §2.31.4, 11 §2.1, §2.8, §7.4,
 | Header, Read with | `2ac5180` and D-29, spec §6 "Sign in and accounts" and §10.32, 03 §2.2a, 11 §11.3; the Accounts row's sheet is 11's | `docs/design/decisions.md`, `spec.md` |
 | §1.3 | Session caches clear on an account change too; new **An account change** rule: view models rebuilt (Home, or the sign-in's return address), `SocialCaches` and `AppViewTrust` reset, `NotificationStore` per DID with `items` dropped, the per-DID device keys kept, `SupportModel` per 24 §6.7, overlays closed and the report sheet's kept draft with them | `hooks/useAuth.js`, `state/notificationStore.js#initNotifications`, `moderation/ReportSheet.jsx` |
 | §4.2 | an answer for an account switched away from is dropped too | `state/notificationStore.js#refreshNotifications` |
-| §7.9 | the Health consent box only where a board reads stored entries (25 C-new-25-5) | 25 §3.5 |
+| §7.9 | the Health consent box only where a board reads stored entries (25 C-234) | 25 §3.5 |
 | §8.5 | step 3 binds on `Groups.bindsAsIs` alone; the web's `sameRepo(tracker.uri, challenge.uri)` is always true (build report: TrackerKit's `SpaceURI.sameRepo` compares two space URIs) | `groups/NewChallenge.jsx`, `utils/spaceUri.js#sameRepo` |
 | §11.2 | the `accounts` row: `accountsRowValue` over the accounts signed in here, not held for the first load, opens 11's `.accounts` overlay; the `support` row's Shown, web and iOS (24 §8.1) | `settings/SettingsRows.jsx`, `utils/accounts.js` |
 | §11.3 | `accounts` opens a sheet (11's) | `settings/SettingsRows.jsx` |
@@ -5344,14 +5344,14 @@ change means here. 03 §2.2a and §3.4, 05 §2.31.4, 11 §2.1, §2.8, §7.4,
 | §12.8 | the web's return kept (only a success re-reads), "On iOS" none (24 §11.3) | `hooks/useSupportReturn.js` |
 | §12.10 | `signOutMessage(pending, hasDevice, next)`, who `next` is, the confirm shown for the carry-on alone; `logout()` → `{ ok, reason?, next }`, carrying on in process to Home, else the landing; this account's device settings and reminders go either way, the next account's are planned (11 §7.4); the clock toast and its 60 s window | `settings/SignOut.jsx`, `utils/youSettings.js`, `hooks/useAuth.js#signOutEverywhere`, `state/trackerStore.js#resetTrackers` |
 | §13.2 | the public supporters read is a view since `sql/027` | `services/supporterService.js#readSupporterSet` |
-| §18 | each native addition acts as the account you're in (21 §3.5, C-new-21-5) | `hooks/useAuth.js` |
+| §18 | each native addition acts as the account you're in (21 §3.5, C-222) | `hooks/useAuth.js` |
 | §20 | `YouSettings.signOutMessage`'s `next`; `SettingsRowsModel`'s `accounts`; `NotificationStore` per DID; `SupportStatus` names 24's `SupportSheetModel`, `recheckAfterPurchase` (00 §5) and `sources` | as above |
 | §20.3 | new: groups F (sign out), G (the row value, the carry-on, `nextAccountAfter`), H (the web's support sheet); F and G's suites named, H has none | `utils/youSettings.js`, `utils/accounts.js`, `settings/SettingsRows.jsx` |
 
 Not changed: 13 draws no part of the Accounts sheet (11 §11.3 draws it,
 from `screens/accounts/*`; 03 §1.24 ports `accounts.js` and 11
-`signInIdentity.js`, C-new-11-3); the legal pages are not quoted here
-(the rows open the web's own pages, C-new-11-1), so their App Store lines
+`signInIdentity.js`, C-196); the legal pages are not quoted here
+(the rows open the web's own pages, C-194), so their App Store lines
 and `POLICY_DATE` change nothing in this file; §14.2's and §16.3's
 Atmosphere wording was already `2ac5180`'s (#173 edited them); #172 (the
 launch reveal) touches nothing here. Still unverified: no Swift of this
@@ -5372,7 +5372,7 @@ file's compiled and no screen shot.
   `measureOfferWords` (the web's `settings/FieldsEditor.jsx`; in Swift over
   07's `MeasureDimension.pickerOrder` and `label`); 11's `openLegal(_:)` and
   `LegalPage.url(_:)`; 02's `setUnits(_:)`, `unitsViewer` (the computed
-  viewer every figure call here takes as `viewer:`, 07's C-new-07-1) and
+  viewer every figure call here takes as `viewer:`, 07's C-156) and
   `partsState`; 05's `ExportData.accountPartsHold`, `accountExportNote`,
   `exportDocument` and `YouSettings.unitsOf(_:locale:)`, `unitsWord`,
   `unitsChoices`; 06's `Groups.challengeUnit`, `challengeMeasured`,
@@ -5382,18 +5382,18 @@ file's compiled and no screen shot.
   `SpacesView.formsWithPrivateColumns`, `FriendsFeed.cardRoute`,
   `FeedItem.myFeedItems` (public values and a public route only); 04's
   `Leveling` `groupNames` split; 07's `Units.deviceSystem(locale:)`
-  (C-new-07-3). At verification (2026-12-16) every one of these is named
+  (C-158). At verification (2026-12-16) every one of these is named
   in its owner's spec.
-- **Proposed ruling C-new-13-1**: the Settings page's `Privacy policy`,
+- **Proposed ruling C-206**: the Settings page's `Privacy policy`,
   `Terms of use` and `Contact` rows open 11's `openLegal(_:)` (the Safari
-  sheet of C-new-11-1), drawn as rows with the link trait and a chevron,
+  sheet of C-194), drawn as rows with the link trait and a chevron,
   Settings only (not You), each left out when its `LegalPage` URL is nil;
   iOS draws no legal page.
-- **C-new-13-2 withdrawn**: the device's default unit system is 07's
-  C-new-07-3 (`Units.deviceSystem(locale:)`, the Region against
+- **C-207 withdrawn**: the device's default unit system is 07's
+  C-158 (`Units.deviceSystem(locale:)`, the Region against
   `IMPERIAL_REGIONS`, never `Locale.measurementSystem`); 13 proposes no
   ruling of its own for it.
-- **Owner question I-new-13-1** (§19.2 item 12): a workout's count goal in
+- **Owner question I-80** (§19.2 item 12): a workout's count goal in
   Discover reads `A workout · 3 entries a week` (default, the web's) or
   the sport's nouns `A workout · 3 runs a week`.
 - **Build plan**: the Units row and sheet after 07's `figures`/`units` and
@@ -5413,19 +5413,19 @@ Added by the reconcile:
   what it means (`SpaceURI.sameRepo(SpaceURI.spaceOf(a), SpaceURI.spaceOf(b))`)
   or drop it where another check already holds (13 §8.5 drops it), never
   the call as written.
-- **C-new and I-new**: none new or changed (C-new-13-1 and I-new-13-1
-  stand; C-new-13-2 stays withdrawn). Applied from other specs: 11's
-  C-new-11-3 (owners 03, 11, 13: 13 keeps the Accounts row and Sign
-  out's carry-on line and points at 11 §11.3), C-new-11-4 and 02's
-  C-new-02-10 (§1.3's account change, §12.10's reminders), 21's
-  C-new-21-5 (§18) and 25's C-new-25-5 (owners 13, 25: §7.9). No
+- **C-new and I-new**: none new or changed (C-206 and I-80
+  stand; C-207 stays withdrawn). Applied from other specs: 11's
+  C-196 (owners 03, 11, 13: 13 keeps the Accounts row and Sign
+  out's carry-on line and points at 11 §11.3), C-197 and 02's
+  C-127 (§1.3's account change, §12.10's reminders), 21's
+  C-222 (§18) and 25's C-234 (owners 13, 25: §7.9). No
   conflict.
 - **Dependencies this adds** (carried by their owners, each already named
   in its owner's spec at this reconcile): 03's `AuthSession.accounts`,
   `SignOutResult.next` (§3.4) and `AccountList`'s `accountsRowValue`,
   `carryOnWords`, `accountLabel` and `nextAccountAfter` (§1.24, tested in
   §5.2a's `AccountListTests`); 05's `YouSettings.signOutMessage(_:_:hasHealth:next:)`
-  (§2.31.4, `next: AccountEntry?`; `hasHealth` 25's, C-new-25-7); 11's `openAccounts()`, the
+  (§2.31.4, `next: AccountEntry?`; `hasHealth` 25's, C-236); 11's `openAccounts()`, the
   `.accounts` overlay (§2.8) and the Accounts sheet (§11.3), §2.1's
   start-over on an account change and §7.4's reminders; 24 §6.7's
   account-change rule for `SupportModel`.
@@ -5434,4 +5434,4 @@ Added by the reconcile:
   `SignOutResult.next` and 05's `signOutMessage(_:_:hasHealth:next:)`;
   §1.3's account-change resets with 03's
   `SignOutCoordinator.switchStores(to:)` (02's `StoreSignOut`,
-  C-new-02-10) and their rows of 02's account-change hub (C-new-02-12).
+  C-127) and their rows of 02's account-change hub (C-129).

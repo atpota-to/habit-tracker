@@ -193,7 +193,7 @@ ios/Tracker/Screens/
                 ScorecardView.swift (Totals, RoundsTable, RoundForm, RoundSheet),
                 CricketBoardView.swift, MatchSheet.swift
     Workout/    ImportSheet.swift (the view, §7.13), beside 09's WorkoutImportViewModel.swift
-                (its state, C-new-09-10)
+                (its state, C-186)
   TrackerSettings/
     TrackerSettingsView.swift     route, states, sections, Save bar, leave guards (§10)
     SettingsSections.swift        DetailsSection, InputSection, GoalSection, CheckinsSection
@@ -231,7 +231,7 @@ read and the copy state of §9, and `useRemoteEntries`), and at web
 `ddecb23` `AreaViewModel` (`useArea`) and `NewAreaViewModel` (binding
 TrackerKit's `NewAreaDraft`); the import sheet binds 09's
 `WorkoutImportViewModel` (`useWorkoutImport`: an app-target file of 09's
-over TrackerKit's `WorkoutImportState`, C-new-09-10). 00 §5 maps these to their canonical
+over TrackerKit's `WorkoutImportState`, C-186). 00 §5 maps these to their canonical
 `…ViewModel` names (`TrackersListViewModel`, `ChartSheetViewModel`,
 `GoalFormViewModel`, `SettingsPreviewViewModel`, …).
 
@@ -420,7 +420,7 @@ The web reloads into the other account (`useAuth.switchAccount`'s
 switch carries, from Welcome back or Is this you?; a sign-out that
 carries on as `next` reloads to `/`), so nothing here outlives it. iOS
 rebinds the same stores to the next account in process (03 §2.2a; 02's
-C-new-02-10, no reload and no rebuilt view tree, 23 §6.1), and 11 §2.1
+C-127, no reload and no rebuilt view tree, 23 §6.1), and 11 §2.1
 starts the shell over: every overlay closes (the import sheet with its
 bytes and previews, §7.13), the flow cover goes (New tracker and its
 draft), every tab's path empties (a tracker's page and its settings, an
@@ -437,7 +437,7 @@ What this slice holds itself starts over with it:
   `BoardModel` and `DashboardModel` stay, read the rebound store, and
   drop what they hold for the account left as the next two items say;
 - `TrackersViewState` (§1.3) starts over with the shell, at its row of
-  02's account-change hub (02 §3.10, C-new-02-12, row 2: `leaving` with
+  02's account-change hub (02 §3.10, C-129, row 2: `leaving` with
   `.switched` or `.signedOut`), never by watching the DID
   (`view: .list`, `group: .checkin`, `query` empty,
   `boardKey` nil, `weekOffset` 0, no `selection`), and its three
@@ -451,7 +451,7 @@ What this slice holds itself starts over with it:
   DID, as on the web (signing out of an account doesn't clear it there
   either), so switching back finds it;
 - a tracker's settings left with unsaved changes in another tab: §10.11
-  and I-new-12-4.
+  and I-79.
 
 ---
 
@@ -584,7 +584,7 @@ the minute change. Pure (port `utils/boardGroups.js` exactly):
   and the personal-space trackers it can't draw are set aside, so the
   area is never called empty or archived for them (their line is
   `areaPrivateWords(n, partsLoading ? .loading : .unavailable)`, 08's
-  `PartsHold`, C-new-08-7).
+  `PartsHold`, C-174).
   Vectors (node, the snapshot of fixture `--variant areas` at 18 Oct 2026
   20:20, without the space fixture's trackers; scratch `v5.mjs`): Body's
   part lists 8 members; with `privateRead` true Body groups `Run`,
@@ -660,7 +660,7 @@ runs yet`; none this week `0 km this week`.
 **Metric lines under a row** (P8.2, D-26 B; `TrackerListRow.jsx`,
 `boardTiles.metricLines`, 05): a tracker with `metrics[]` passes
 `details = metricLines(tracker, entries, now:, running:, liveSeconds:,
-wait:)` (10's `TrackerRowDetails?`, handed on unchanged; C-new-10-6) to
+wait:)` (10's `TrackerRowDetails?`, handed on unchanged; C-193) to
 10's `TrackerRow(details:)`: at most 3 read-only lines under
 the reading, each `{label} {text}` then ` · {target}` when it has one
 (`Longest day 10.0 km · at least 10 km`), and a last line `and {n} more`
@@ -684,7 +684,7 @@ static list outside the row's link and its action (10's
 as a tap on the name does (the web's `openFromLines`). Natively they join
 the row's open element, read after the reading (`"{name}, {reading},
 {line}, {line}"`, each line `{label} {text}, {target}`, then `and {n}
-more`; C-new-10-3), so the row stays two elements (§2.8).
+more`; C-190), so the row stays two elements (§2.8).
 
 Vectors (node, the fixture's Stretch): not done → `{ label: "Done",
 ariaLabel: "Stretch done today", pressed: false }`; done today →
@@ -963,7 +963,7 @@ Top to bottom, the Trackers list's measure (760 pt on iPad):
    `namesWords`: `Water, Sleep and Run`, five names `a, b, c and 2 more`).
 8. **Set aside**, when private trackers can't be drawn here: one line,
    08's `areaPrivateWords(n, partsLoading ? .loading : .unavailable)`
-   (its `PartsHold`, C-new-08-7):
+   (its `PartsHold`, C-174):
    `1 private tracker isn’t available here.`, `2 private trackers aren’t
    available here.`, `1 private tracker hasn’t loaded yet.`, `2 private
    trackers haven’t loaded yet.` (`partsLoading` = 02's
@@ -1669,7 +1669,7 @@ scroll it into view, once per arrival.
    then, for a workout that isn't archived (a workout in a space too: its
    figures, no route), an `Import` text button (`sm`) labelled `Import
    {runs} from a file` (the sport's plural, 09's `sportOf`, in Swift
-   `Workout.sportEntry(of:)` resolved once, C-new-09-7; `workouts` for
+   `Workout.sportEntry(of:)` resolved once, C-183; `workouts` for
    a sport the app doesn't know) → `OverlayCenter.openImportSheet(_:)`
    (11's `.import` overlay, §7.13), then an `Edit` text button labelled
    `Edit {name}` → `openTrackerSettings(uri)`; someone else's tracker
@@ -1931,7 +1931,7 @@ milestone (file 10 §5.7).
   one from its part) draws it small under the line, not in the inspector:
   `RouteFigureView(polyline, label, size: .sm, tone: .surface)` (§7.12),
   4 pt above and 2 below, its start ring holed in the page colour (the
-  canvas on iPad: 10's `routeHole` environment `.canvas`, C-new-10-5; the
+  canvas on iPad: 10's `routeHole` environment `.canvas`, C-192; the
   web's `--route-hole`). Vectors (node, metric,
   `--variant routes` with the personal space read; scratch `v1.mjs`):
   Running's first row `Yesterday` `09:00` `6.1 km · 31:47 · 5:13 /km`
@@ -1962,7 +1962,7 @@ milestone (file 10 §5.7).
   `MatchSheet` (§8.4). The whole menu is absent for a connected number
   tracker (its entries follow their source). The edit starts from the
   stored row (02's `entriesByTracker`), never from a row 20's Apple
-  Health view drew with heart rate added on this device (C-new-25-2).
+  Health view drew with heart rate added on this device (C-231).
 - `Delete` (`EntryActions.deleteEntry` with the store calls injected):
   number `clearDay(t, date)`, time `deleteTimeEntry`, list
   `deleteListEntry`, dataset `deleteRow`, game `deleteGameSession`. An
@@ -2120,7 +2120,7 @@ figure and invents no word. Read only: no link, no action.
   target; decorative, since the figure and the target are printed: hidden
   from VoiceOver). A tile that waits (`hold == .loading`, or the tile's
   `pending`: a private column before the parts are read) is
-  `Tile(valuePending: true)` (10's, C-new-10-2; never a view passed as the
+  `Tile(valuePending: true)` (10's, C-189; never a view passed as the
   value): an 88 pt `Skeleton` at the value line's height (36 at `.xl`, 32
   `.lg`, 28 `.md`, 24 `.sm`; 4 pt above and below) and no unit; its title
   and note stay (the period and the target are the record's). A tile whose private
@@ -2166,7 +2166,7 @@ it into the size's box (09's `WorkoutRoute.projectRoute`, over the decoded
 points or `projectRoute(polyline:…)` from the string: equirectangular,
 aspect kept, north up) and hand its `points`, `start`, `end` and
 `viewBox` (`width` × `height`, never `box`) to 10's `RouteLine`
-(C-new-10-1: the projection carries the points its `d` prints, and
+(C-188: the projection carries the points its `d` prints, and
 `RouteLine` never parses a path). Boxes (the viewBox, near
 the box `RouteLine` gives it, so a mark's radius reads close to its
 points): `.sm` 64×48 pad 5, `.md` 160×100 pad 7, `.lg` 320×180 pad 10;
@@ -2186,7 +2186,7 @@ first under the head with no heading of its own (05's
 `latestRoute(tracker, entries, now:)`: the owner's, a private one from its
 part), as `RouteFigureView(size: .lg, tone: .surface)` across the body's
 width, its start ring holed in the page colour (the canvas on iPad:
-`routeHole` `.canvas`, C-new-10-5).
+`routeHole` `.canvas`, C-192).
 While the private parts load (08's `useRouteHold(tracker, entries) ==
 .loading`) **and** the tracker has an `auto` row (imports are the only
 rows that carry a route), a `Skeleton` 180 pt tall with the card radius
@@ -2211,7 +2211,7 @@ No artboard: spec §6 "Routes" ("Import from a file"). Opened by the page's
 11's `OverlayHost` draws it as a sheet on a phone and a centred dialog on
 iPad, as the log sheet is. Its state is 09's `WorkoutImportViewModel`
 (app target, beside this sheet; the port of `useWorkoutImport` over
-TrackerKit's `WorkoutImportState`, C-new-09-10); this section is the view.
+TrackerKit's `WorkoutImportState`, C-186); this section is the view.
 
 **Not a workout any more.** When the tracker is gone (deleted on another
 device), archived since the sheet opened, or not a workout: a sheet titled
@@ -2243,7 +2243,7 @@ in the tracker's colour with its glyph at 22. Top to bottom, 16 pt apart
    returning 09's `[WorkoutFileBytes]`) and hands the bytes to 09's
    `WorkoutFileReader.read` (the `routeFiles.readWorkoutFiles` port): 09
    starts at the bytes. The same file may be chosen again. Both run off
-   the main actor in `@concurrent` functions (00 §6.1, C-new-12-2; the
+   the main actor in `@concurrent` functions (00 §6.1, C-199; the
    web's Web Worker), and only previews come back: never the full track.
 2. **The status** beside it: while reading, visibly, `Reading 1 file` /
    `Reading 3 files` (09's `readingWords`), the sheet's body marked busy
@@ -2263,7 +2263,7 @@ in the tracker's colour with its glyph at 22. Top to bottom, 16 pt apart
    importing. With the tracker's routes on (`routesShown`), a row that
    has a route draws it at its end, `RouteFigureView(size: .sm)` (`Route
    of the run today, 10.2 km`), its start ring holed in the list's sunken
-   colour (10's `routeHole` `.sunken`, C-new-10-5).
+   colour (10's `routeHole` `.sunken`, C-192).
 4. **Files that couldn't be read**: one line each with an alert icon (16
    pt, 12/16 at 700): 09's file problem lines (`routeParse.fileProblemLine`
    and `workoutImport.workoutProblemLine`; node, scratch `v7.mjs`, `v2.mjs`):
@@ -2273,9 +2273,9 @@ in the tracker's colour with its glyph at 22. Top to bottom, 16 pt apart
    time.`, `Couldn’t import 2 workouts in rides.fit: they have no distance
    or time.`. Natively the too-big line is never produced: the reader
    never runs on the main thread, so there is no main-thread fallback and
-   no size cap (09's C-new-09-1, which settles I-new-12-2 at its default;
+   no size cap (09's C-177, which settles I-77 at its default;
    whether iOS should refuse a very large file at all is 09's
-   I-new-09-1).
+   I-70).
 5. **At most one privacy sentence**, 09's `importPrivacyNote(writeState)`
    over 02's `routeWriteState(tracker)`: public → `PrivacyNote(kind:
    .public)` `Routes are public for good once saved. The first and last
@@ -2299,7 +2299,7 @@ loading. Import writes the ticked rows through `store.importWorkouts
 then toasts `Imported 2 runs` (success, 2.5 s; 09's `importedWords`) and
 closes. Nothing read from a file outlives the sheet: never the disk, the
 snapshot, `UserDefaults`, the outbox, a URL, a toast or a log line (D-28;
-C-new-09-10). The sheet claims no overlay (the web's busy hold defers a
+C-186). The sheet claims no overlay (the web's busy hold defers a
 PWA reload; 11 §2.8's `setOverlayBusy` is a no-op on iOS), and an
 account change closes it with every other overlay, its view model and
 what it read dropped with it (§1.6).
@@ -3650,8 +3650,8 @@ row, the list and which rows are open live in the editor, the edits in the
 page's draft until its one Save (§10.11). The reading under a row uses a
 minute clock (`useMinute`). Every figure here is the owner's: each 07
 `MetricForm` call that prints or converts takes `system:
-store.unitsViewer.system` (C-new-07-10; `addMetric` alone takes
-`viewer:`), and the rows are 01's `MetricDef`s (C-new-07-11), so an edit
+store.unitsViewer.system` (C-165; `addMetric` alone takes
+`viewer:`), and the rows are 01's `MetricDef`s (C-166), so an edit
 that changes nothing (the web's `next === cur[i]` after `editMetric`) is
 `==` natively and emits nothing.
 
@@ -4037,7 +4037,7 @@ form keeps its draft only while on screen).
   store's `partsState` (05 `exportData.exportTrackerCsv(…, partsState:)`),
   so a form's private columns are joined in. Both files are built from
   the stored rows (02's `entriesByTracker`), never from the heart rate
-  20's Apple Health view adds to a row on this device (C-new-25-2; 25 §7's
+  20's Apple Health view adds to a row on this device (C-231; 25 §7's
   Export row adds a line for a tracker whose figures stay on this device).
 - **While private values aren't all here** (P8.3, P8.6; not a project, not
   with nothing logged): `hold` is 08's `privatePartsHold(t, entries,
@@ -4118,7 +4118,7 @@ form keeps its draft only while on screen).
   `Saved`. Then, natively, on a workout tracker this device reads from
   Apple Health, a Save that turns a column or routes on, makes a column
   more visible or adds a read type opens 25's link sheet on the saved page
-  (origin `.scope`, 25 §3.3; C-new-25-4: this Save is its hook); nothing
+  (origin `.scope`, 25 §3.3; C-233: this Save is its hook); nothing
   opens when neither of its steps applies, and the Save is never undone.
 - The areas a tracker is in are read with their parts (08
   `areas.areasWith(uri, folders, folderParts)`), so one in your private
@@ -4173,14 +4173,14 @@ form keeps its draft only while on screen).
   this page open behind its Accounts row (You and Settings only), and its
   `beforeunload` guard (`TrackerSettings.jsx`, while dirty) asks before
   any reload over unsaved changes, which is what a switch is there.
-  I-new-12-4: (a) the change drops the draft unasked; (b) before 03's
+  I-79: (a) the change drops the draft unasked; (b) before 03's
   switch or sign-out runs, 11 asks every tab's top screen `canLeave()`
   and, for this page, selects its tab and runs the question above: `Keep
   editing` stops the change, `Discard` or a Save lets it go on. Default
   (b), the web's `beforeunload` rule and this page's own `canLeave()`
   rule. 11's check-in setup asks already on a tab switch (11 §7.1), so
   it is never left unsaved behind the Accounts row: this page is the one
-  case. 11 has taken (b) (11 §2.1, C-new-11-4) and 03's switch and
+  case. 11 has taken (b) (11 §2.1, C-197) and 03's switch and
   sign-out wait for it (03 §3.4).
 
 ---
@@ -4391,7 +4391,9 @@ starts at the first step still to do (`reachableStep`).
      yet: 01 `spaceUri.buildSpaceUri(did, SPACE_TYPES.personal,
      PERSONAL_SKEY)`, built as `SpaceURI.build(authority: did, type:
      SpaceType.personal.nsid, skey: personalSkey)`; 02's
-     `personalSpaceOf(did)`), so a
+     `personalSpaceOf(did)`; nil, as the JS's null for a missing DID,
+     when the DID doesn't validate: then `partWritable` is false, settled
+     by the fold), so a
      tracker headed for your private space can pick areas before the space
      exists.
 - **One page** (`/trackers/new/all`, `OnePage`): title `Everything on one
@@ -4568,10 +4570,10 @@ web copy.
     no Health access (it must not delete the auto entries the first device
     wrote)?
   - 25 §7 lists every hook into these screens; this file carries its
-    C-new-25-2 (History's Edit and the export start from the stored row,
-    §7.5, §10.10) and C-new-25-4 (a workout's settings Save opens the link
+    C-231 (History's Edit and the export start from the stored row,
+    §7.5, §10.10) and C-233 (a workout's settings Save opens the link
     sheet, §10.11). Only the active account reads, saves and copies
-    (25's C-new-25-7, P9.1).
+    (25's C-236, P9.1).
 - **App Intents, Shortcuts and Siri**: entity `TrackerEntity` (from
   `store.trackers`, live only) with queries by name; intents that mirror
   this slice's one-tap actions and use the same store calls and toast words
@@ -4582,7 +4584,7 @@ web copy.
   (`ClockActions.stop`: `Logged 1h 06m of Reading`), "Add a note to
   {tracker}" (`addListEntry`), "Open {tracker}" (`openTracker`), "New
   tracker" (`openCreate`), all acting as the account the app is in (03
-  §2.2a's active pointer; 21's C-new-21-5: an id of another account's
+  §2.2a's active pointer; 21's C-222: an id of another account's
   tracker is refused, `IntentFailure.otherAccount`).
   Refusals reuse `refusalFor` (`{name} is
   archived. Unarchive it to log again.`, `{name} logs itself from {source},
@@ -4635,8 +4637,8 @@ web copy.
    inspector always shows this week.
 9. **Unsaved settings on a tab switch**: the web asks; natively the page
    stays alive in its tab, so it does not (documented in §10.11). An
-   account change empties that tab too (P9.1, §1.6): whether it asks
-   first is I-new-12-4 (§10.11).
+   account change empties that tab too (P9.1, §1.6): it asks first
+   (I-79, settled at (b), §10.11).
 10. **Folders in a space**: never offered; a group descriptor folder is never
     drawn as a folder or an area (08's `isAreaFolder`), never opened or
     offered.
@@ -4745,9 +4747,9 @@ page models, `figureSpec`, `metricTiles`, `metricYields`, `formBests`,
 | `Projects/ProjectSteps.swift`, `Projects/Project.swift`, `Pace.swift` | `utils/projectSteps.js`, `utils/project.js`, `utils/pace.js` | `resolveMilestones` (at `ddecb23` with `partsState:`: a step whose goal reads a private column carries `held`, §8.3), `stepsInOrder`, `linkedNote` (the `held: .unavailable` line), `projectProgress` (`partsState:` too), `clampStepTitle` (graphemes and UTF-8 bytes), `canLinkFrom`, `linkCandidates`, `linkedLine`, `stepNote`, `stepsModel`, `stepsMeta`, `finishByWords`, `paceLine`, the draft edits (`addStep`, `renameStep`, `removeStep`, `restoreStep`, `moveStep`, `linkStep`, `linkedTitle`, `untitled`), `projectPace` |
 | `Games/Game.swift`, `Games/GameScorecard.swift`, `Games/Cricket.swift`, `Games/CricketTurn.swift` | `utils/game.js`, `utils/gameScorecard.js`, `utils/cricket.js`, `hooks/useCricketTurn.js` | `liveMatchRkey`, `RESULT_WORD`, `resultModeOf`, `scoreWord`, `recordLine`, `matchReading`, `matchWho`, `derivedResult`, `endButton`, `matchRecord`; `RESULTS`, `resultModes`, `isVersus`, `isCricket`, `roundFieldsOf`, `blankRound`, `parseNumber`, `roundFromDraft`, `roundErrors`, `roundToDraft`, `sideWords`, `roundRows`, `matchTotals`, `totalUnit`, `cricketTurnWords`, `marksWords`, `cricketGrid`, `pendingWords`, `recordRows`, `headToHeadRows`, `recentOpponents`, `matchHead`, `oppName`, `gameLocks`, `scoreFieldOptions`, `draftResultMode`, `restoreRoundOps`; `cricketState`, `deriveCricketResult`, `cricketDecided`, `markGlyph`; the turn as a value type (`bump`, `clear`, `commit` → field values and the thrower swap) |
 | `Datasets/Dataset.swift`, `Datasets/Rollup.swift` | `utils/dataset.js`, `analytics.parseRollupExpr/evalRollup` | `FIELD_TYPES`, `NUMERIC_FIELD_TYPES`, `MEASURE_FIELD_TYPES`, `lastSession`, `bestByName`, `bestPerField`, `namingField`, `fieldDisplay`, `fieldFigure`, `fieldHead`, `serializeFields`, `fieldsToRows`, `rollupsToRows`, `serializeRollups`, `numericFieldKeys`, `slug`, `isValidExpr`, the whitelisted shunting-yard parser (no `NSExpression`) |
-| `Boards/Dashboard.swift`, `Boards/Charts.swift`, `Boards/ShareBoard.swift` | `utils/dashboard.js`, `utils/charts.js`, `utils/shareBoard.js` | `liveBoards`, `boardName`, `boardOptions`, `boardForKey`, `boardNameError`, `boardCharts`, `deleteBoardWords`, `moveChart`, `phoneSpans`, `placeChart`, `chartPickList`, `chartRefusal`, `chartKinds`, `RANGES`, `PERIODS`, `AGGREGATIONS`, `STATS`, `ratePeriod`, `statOptions`, `goalRate`, `rateFigure`, `hasGoalLine`, `defaultDraft`, `draftFromWidget`, `draftFields`, `sourceOptions`, `leadStat`, `lineGoalTop`, `barGoalTop`, `heatmapColumns`, `widgetTile` (takes `now`), `archivedChartable`, `widgetReadsPrivate` (§5.4); `CHARTABLE`, `datasetSources`, `chartableTrackers`, the widget model; `boardSharePayload`, `chartSharePayload` (both take `now`) |
+| `Boards/Dashboard.swift`, `Boards/Charts.swift` (`shareBoard.js` is 06's `Util/Social/Share/ShareBoard.swift`, one file, 00 §4.1; settled by the fold) | `utils/dashboard.js`, `utils/charts.js`, and 06's `ShareBoard` | `liveBoards`, `boardName`, `boardOptions`, `boardForKey`, `boardNameError`, `boardCharts`, `deleteBoardWords`, `moveChart`, `phoneSpans`, `placeChart`, `chartPickList`, `chartRefusal`, `chartKinds`, `RANGES`, `PERIODS`, `AGGREGATIONS`, `STATS`, `ratePeriod`, `statOptions`, `goalRate`, `rateFigure`, `hasGoalLine`, `defaultDraft`, `draftFromWidget`, `draftFields`, `sourceOptions`, `leadStat`, `lineGoalTop`, `barGoalTop`, `heatmapColumns`, `widgetTile` (takes `now`), `archivedChartable`, `widgetReadsPrivate` (§5.4); `CHARTABLE`, `datasetSources`, `chartableTrackers`, the widget model; 06's `ShareBoard.boardSharePayload`, `chartSharePayload` (both take `now`), called, not ported here |
 | `Forms/TrackerForm.swift` | `utils/trackerForm.js` | `KINDS` (ten at `ddecb23`), `AUTO_KIND`, `kindById`, `kindOf`, `pickKind`, `pickSport`, `setSport`, `workoutColumnChoices`, `setWorkoutColumn`, `NOTE_STYLES`, `setNoteStyle`, `NUMBER_INPUTS`, `inputWords`, `precisionOptions`, `setPrecision`, `draftMeasure`, `columnMeasure`, `setMeasure`, `setMeasureUnit`, `setColumnMeasure`, `rescaleGoal`, `createBlocker`, `settingsBlocker`, `removedParts` (`{ columns, totals, metrics }`), `setColumns`, `setTotals`, `setPolarity`, `copyName`, `folderChoices`, `areaSpaceKind`, `AREA_CHOICE_NOTES`, `COLUMN_VISIBILITY`, `columnVisibilityChoice`, `pickColumnVisibility`, `COLUMN_UNAVAILABLE_NOTE`, `columnMovedNote`, `columnChoiceWords`, `privateColumns`, `columnsFollowingTracker`, `columnsFollowWords`, `ROUTE_CHOICES`, `ROUTE_PRIVATE_WORDS`, `ROUTES_UNAVAILABLE_NOTE`, `routePublicWords`, `routeChoice`, `setRoutes`, `routesMovedNote` (§10.4 to §10.11, §11.3 to §11.5), `STEPS`, `ONE_PAGE`, `stepForPath`, `pathForStep`, `stepBlocker`, `reachableStep`, `stepValue`, `searchIdeas`, `draftFromIdea`, `ideaWords`, `shapeOf`, `questionFor`, `previewModel`, `autoPreviewTile`, `projectStepsWords`, `goalLineFor`, `defaultGoal`, `VISIBILITY`, `checkinsWith`, `membershipToggles`, `checkinTitle`, `draftFromTracker`, `keepRowIds`, `locksFor`, `sameValue` (stable compare), `settingsPatch`, `previewTracker`, `draftChanged`, `checkinWhen`, `mergeMilestones` |
-| `Forms/TrackerDraft.swift` | `utils/trackerDraft.js` | `EMPTY_DRAFT`, `buildFields` (the one producer of record fields), `blockerFor`, `applyPreset`, `presetFor`, `draftFromPreset`, `withConnection`, `withDefaultGoal`, `clampText(_:graphemes:bytes:)`, `cleanRating`, `cleanCategories`, `addCategory`, `clampCategory`, `emptyPreset`, `serializePresets`/`deserializePresets`, `namePlaceholder`, the limits (`MAX_RATING_LABELS`, `CATEGORY_MAX_CHARS`, `MAX_CATEGORIES`, …) |
+| `Forms/TrackerDraft.swift` | `utils/trackerDraft.js` | `EMPTY_DRAFT`, `buildFields` (the one producer of record fields), `blockerFor`, `applyPreset`, `presetFor`, `draftFromPreset`, `withConnection`, `withDefaultGoal`, `clampText` (06's `JSText.clampText(_:graphemes:bytes:)`, 00 §5), `cleanRating`, `cleanCategories`, `addCategory`, `clampCategory`, `emptyPreset`, `serializePresets`/`deserializePresets`, `namePlaceholder`, the limits (`MAX_RATING_LABELS`, `CATEGORY_MAX_CHARS`, `MAX_CATEGORIES`, …) |
 | `Forms/TrackerSettings.swift` | `utils/trackerSettings.js` | `lockNote`, `goalScaleOf`, `goalPeriods` (→ the "Met 3 of the last 4 weeks." note), `categoryRows`, `goalEquals`, `plural` |
 | `Forms/GoalForm.swift` | `utils/goalForm.js`, `GoalFields.startGoal`, `startOn`, `nudges`, `measuredStepper`, `fmt` | `GOAL_KIND_WORDS`, `goalKindsFor`, `reachAggFor`, `defaultAgg`, `resolveBinding` (`spec:` at `ddecb23`), `bindingOptions` (a workout's count `Runs`), `bindingId`, `goalContext` (`spec:`, `measured`), `goalFormFrom`, `goalFromForm` (the read goal as third argument: a measured figure left as read keeps its stored value), `goalFormSignature`, `goalTargetSpan`, `goalFormPace`, `goalFormDuration`, `startGoal` and `startOn` (a workout's weekly distance and moving-time starts, §10.6), `readsAs` (a workout's rebinding restarts), the stepper nudge labels with the singular unit, `measuredStepper(ctx)` (step, places, `formatNumberIn(v, unit, trim: true)`), `MOVING_HOURS` 999; the Metrics editor reuses `fmt`, `nudges` and `measuredStepper` |
 | `Connections/ConnectionForm.swift`, `Connections/Connection.swift` | `utils/connectionForm.js`, `utils/connection.js` (`knownSource`, `usualDateField`, `looksLikeNsid`, `countsRecords`, `unitFor`, `FILTER_OPS`, `deriveEntries`, `cleanConnection` live in `connection.js`), plus two exports of the screen file `ConnectionFields.jsx` (`autoUnitHint`, `CONNECTION_HONESTY`) | `KNOWN_SOURCES`, `knownSource`, `usualDateField`, `countsRecords`, `unitFor`, `FILTER_OPS`, `looksLikeNsid`, `sourceOf`, `sourceChoices`, `typedError`, `hiddenWhy`, `namePlaceholderFor`, `metricOptions`, `metricTitle`, `needsField`, `fieldChoices`, `dateChoices`, the condition editors, `conditionError`, `connectionBlocker`, `readyConnection`, `refineMeta`, `followUnit`, `withSource`, `withMetric`, `chooseSource`, `chooseMetric`, `editableConnection`, `previewFacts`, `previewWords`, `last7Label`, `connectOffer`, `sourceLocked`, `changesSource`, `definitionChanged`, `metricChanged`, `keptDays`, `shapeScale`, `recountWords`, `checkinStopWords`, `summaryRows`, `autoUnitHint`, `CONNECTION_HONESTY`, `deriveEntries`, `cleanConnection` |
@@ -4757,7 +4759,7 @@ page models, `figureSpec`, `metricTiles`, `metricYields`, `formBests`,
 | `Export/ExportData.swift` | `utils/exportData.js` | `trackerCsv(tracker, entries, ctx)` (a project writes its steps; at `ddecb23` the context carries `partsState`, so a form's private columns are joined in, §10.10) as `Data` + `{slug(name)}.csv` (`text/csv;charset=utf-8`); the JSON file has **no** pure builder on the web (it is built inline in `exportTrackerJson`): `{ exportedAt: ISO now, tracker: { uri, value }, entries: [{ rkey, value }] }`, pretty-printed (2-space), `{slug(name)}.json`, `application/json`; port it as `trackerJson(tracker, entries, now:)` (05 already names it) taking `now` instead of `new Date()` |
 | `Emoji/EmojiSearch.swift` | `utils/emojiSearch.js` | `suggestEmojis(name, limit)` |
 | `Trackers/SettingsWords.swift` (12, `Util/Trackers/SettingsWords.swift`, proposed at `ddecb23`) | module-private helpers of `TrackerSettings.jsx` (`listWords`, `removalWords`, `stopsWords`), `MoreSection.jsx` (`joinNames`, `ROUTES`, `privateExportNote`), `create/Preview.jsx` (`detailWords`), `WorkoutEditor.jsx` (`unitsByKey`, `unitChoice`), `DetailsFields.jsx` (`nameExample`, `SportField`'s options) | `removalWords(removed)` (`Weight and the Volume total`), `stopsWords(removed)` (` This week’s volume and Heaviest stop counting.`, `""` for none), `privateExportNote(hold, names, files, lead)` (§10.10's two shapes; nil without a hold or names), `detailWords(lines, more)` (§11.6), `unitsByKey(draft)` (each workout column's unit as its owner reads it, none for moving time), `unitChoice(row, sport, current, system)` (`{ value, options, pick }`: the sport's metric and imperial unit, a pin outside them first; picking the system's own unit is no pin), `nameExample(draft)` and `sportOptions(stored)` (`Choose one` disabled when none, an unknown id capitalised first, then the six); suite `SettingsWordsTests` with §10's vectors |
-| Phase 8, in other files (this file only calls them) | 07: `units.js` (`DIMENSIONS`, `unitsForDimension`, `recogniseUnit`, `decimalsFor`, `formatNumberIn`), `figures.js` (`isMeasured`, `figureDecimals`, `figureUnit`, `displayToRecord`, `storedToDisplayNumber`), `figureHelpers.js`, `trackerMetrics.js` (`metricsOf`, `isBrokenMetric`, `AGGREGATION_OPTIONS`, `PERIOD_OPTIONS`, `MAX_METRICS`, `metricOptions`, `metricOptionId`, `metricCategories`, `metricProblem`, `suggestedLabel`), `metricForm.js` (`metricsSectionOffered`, `addMetric`, `moveMetric`, `removeMetric`, `restoreMetric`, `labelFollows`, `editMetric`, `targetOf`, `setMetricTarget`, `startTarget`, `metricProblemWords`, `metricRowMeta`, `metricPrivacyLine`, `metricsOnInputSwitch`, `METRIC_LABEL_MAX`; §10.6.1); 08: `fieldPrivacy.js#ownFieldVisibility`, `areas.js#areasWith` and `#canJoinArea` (§10.4, §10.11, §11.7); `fieldPrivacy.js` (`metricReadsPrivate`, `metricShownToOthers`, `viewerRows`, `privatePartsHold`, `routeHold`, `privateInputLocks`, `PRIVATE_LOCK_WORDS`), `rowLocks.js` (`lockedOnce`), `areas.js` (`AREA_WORDS`, `areaPath`, `isAreaFolder`, `areaFolders`, `areaMembers`, `joinedOrder`, `areaCandidates`, `areaReading`, `areaPrivateWords`, `privateMembersLine`, `templateDraft`), `constants/areaTemplates.js`, `hooks/usePrivateInputLocks.js`; 09: `workout.js` (`isWorkout`, `sportOf`, `countWords`; in Swift over one `WorkoutSubject`, the sport resolved once to a `Workout.Sport` with `Workout.sportEntry(of:)`, an unknown or absent one `Workout.fallback`, and every words, metrics and goal function taking that `Sport`, never a string: C-new-09-7), `route.js` (`decodePolyline`, `projectRoute`, `IMPORT_ACCEPT`: `WorkoutRoute.decodePolyline`, `.projectRoute(polyline:…)`, `.importAccept`), `routeParse.js` (`fileProblemLine`), `workoutImport.js`, `services/routeFiles.js` (`WorkoutFileReader.read`), `hooks/useWorkoutImport.js` (`WorkoutImportState` and the app's `WorkoutImportViewModel`, C-new-09-10) | the rules the area page, the tiles, the routes and the import sheet draw |
+| Phase 8, in other files (this file only calls them) | 07: `units.js` (`DIMENSIONS`, `unitsForDimension`, `recogniseUnit`, `decimalsFor`, `formatNumberIn`), `figures.js` (`isMeasured`, `figureDecimals`, `figureUnit`, `displayToRecord`, `storedToDisplayNumber`), `figureHelpers.js`, `trackerMetrics.js` (`metricsOf`, `isBrokenMetric`, `AGGREGATION_OPTIONS`, `PERIOD_OPTIONS`, `MAX_METRICS`, `metricOptions`, `metricOptionId`, `metricCategories`, `metricProblem`, `suggestedLabel`), `metricForm.js` (`metricsSectionOffered`, `addMetric`, `moveMetric`, `removeMetric`, `restoreMetric`, `labelFollows`, `editMetric`, `targetOf`, `setMetricTarget`, `startTarget`, `metricProblemWords`, `metricRowMeta`, `metricPrivacyLine`, `metricsOnInputSwitch`, `METRIC_LABEL_MAX`; §10.6.1); 08: `fieldPrivacy.js#ownFieldVisibility`, `areas.js#areasWith` and `#canJoinArea` (§10.4, §10.11, §11.7); `fieldPrivacy.js` (`metricReadsPrivate`, `metricShownToOthers`, `viewerRows`, `privatePartsHold`, `routeHold`, `privateInputLocks`, `PRIVATE_LOCK_WORDS`), `rowLocks.js` (`lockedOnce`), `areas.js` (`AREA_WORDS`, `areaPath`, `isAreaFolder`, `areaFolders`, `areaMembers`, `joinedOrder`, `areaCandidates`, `areaReading`, `areaPrivateWords`, `privateMembersLine`, `templateDraft`), `constants/areaTemplates.js`, `hooks/usePrivateInputLocks.js`; 09: `workout.js` (`isWorkout`, `sportOf`, `countWords`; in Swift over one `WorkoutSubject`, the sport resolved once to a `Workout.Sport` with `Workout.sportEntry(of:)`, an unknown or absent one `Workout.fallback`, and every words, metrics and goal function taking that `Sport`, never a string: C-183), `route.js` (`decodePolyline`, `projectRoute`, `IMPORT_ACCEPT`: `WorkoutRoute.decodePolyline`, `.projectRoute(polyline:…)`, `.importAccept`), `routeParse.js` (`fileProblemLine`), `workoutImport.js`, `services/routeFiles.js` (`WorkoutFileReader.read`), `hooks/useWorkoutImport.js` (`WorkoutImportState` and the app's `WorkoutImportViewModel`, C-186) | the rules the area page, the tiles, the routes and the import sheet draw |
 | shared, already in other files | `utils/goals.js`, `metrics.js`, `analytics.js`, `readings.js` (`fmtReal`, `fmtShort`, `figureFor`, `weekNumberFigures`), `kept.js` (`paceFor`), `dates.js`, `duration.js` (`formatDurationPadded`, `formatElapsed`), `format.js`, `scale.js`, `labels.js`, `trackerGlyph.js`, `constants/kinds.js`, `constants/gamePresets.js`, `constants/onboardingPresets.js`, `constants/spaces.js` | the engines the models above call |
 
 State machines that are pure enough for TrackerKit (value types with
@@ -5364,7 +5366,7 @@ header, §1.1, §12 and §13) read `git diff 71efad6 HEAD` of its files:
 (`areasWith`, `canJoinArea`), `hooks/usePrivateInputLocks.js`; 09's
 `workout.js`; `constants/onboardingPresets.js#SEARCH_PRESETS`; the bench
 `check-tracker-form` (run: 1382 of 1382 checks pass). Phase 8's settings
-and New tracker parts have no artboard either (§12.3 item 14, C-new-12-6).
+and New tracker parts have no artboard either (§12.3 item 14, C-203).
 
 | Section | Change | Web source at HEAD |
 |---|---|---|
@@ -5383,7 +5385,7 @@ and New tracker parts have no artboard either (§12.3 item 14, C-new-12-6).
 | §7.8, §7.9 | States and accessibility for the tiles, the route and Import | `TrackerBody.jsx`, `MetricTiles.jsx`, `shared/RouteFigure.jsx` |
 | §7.11 (new) | Metric tiles: the tiles under the head, rows in the inspector, the wait for private parts, `HOLD_WORDS`, `keepUnit` | `MetricTiles.jsx`, `MetricTiles.module.css`, 08's `usePrivatePartsHold` |
 | §7.12 (new) | A workout's route: `RouteFigureView` (its boxes, tone, label), `RouteHead` and its placeholder, `latestRoute`, `useRouteHold`; no basemap | `shared/RouteFigure.jsx`, `TrackerBody.jsx#RouteHead` |
-| §7.13 (new) | Import from a file: the sheet, `.fileImporter` for the web's file input, the status, the candidates, the problem lines, the one privacy sentence, the foot, the overlay held busy; I-new-12-1, I-new-12-2 | `tracker/workout/ImportSheet.jsx`, 09's `hooks/useWorkoutImport.js` |
+| §7.13 (new) | Import from a file: the sheet, `.fileImporter` for the web's file input, the status, the candidates, the problem lines, the one privacy sentence, the foot, the overlay held busy; I-76, I-77 | `tracker/workout/ImportSheet.jsx`, 09's `hooks/useWorkoutImport.js` |
 | §8.3 | A linked step whose tracker's goal reads a private column waits for the parts (`held`): `Linked, still loading` or `Linked to {name}, kept in your private space, which isn’t available here`; every reader of a project passes `partsState`; vectors | `utils/project.js`, `utils/projectSteps.js`; the contexts in `Trackers.jsx`, `Board.jsx`, `Tracker.jsx`, `TrackerBody.jsx`, `TrackerFoot.jsx` |
 | §8.5, §8.6, §8.7 (new) | `formBests` with vectors; the yields note; a workout's Best (`workoutBestRows`) with vectors | `TrackerBody.jsx#DatasetParts`, `WorkoutParts.jsx`, `utils/trackerPage.js` |
 | §9.1, §9.3 | `useRemoteEntries` (the owner's entries for the tiles, `MAX_PAGES`, `partial`); metric tiles on someone else's page (`metricShownToOthers`, `viewerRows`) with vectors; `What it tracks` for a workout; `foreignCopy` drops the pin, the column visibility and the routes | `hooks/useRemoteEntries.js`, `tracker/RemoteTracker.jsx` |
@@ -5496,7 +5498,7 @@ with U+00A0 is reasoned from SwiftUI, not run.
 Part 2: no Swift compiled and no settings or New tracker screen shot; the
 harness's `--variant metrics`, `private-fields --spaces`, `workouts` and
 `routes --spaces` shots of `…/edit[/:section]` and `/trackers/new[/all]`
-are the visual reference (C-new-12-6). The Swift names this part takes
+are the visual reference (C-203). The Swift names this part takes
 from other specs are to be reconciled when they land: 07's ports of
 `metricForm` (`metricRowMeta`, `addMetric`, `editMetric`, `moveMetric`,
 `startTarget`, `setMetricTarget`, `metricsOnInputSwitch`,
@@ -5507,7 +5509,7 @@ from other specs are to be reconciled when they land: 07's ports of
 `weeklyDistanceGoal`); 02's `privatePartSpace`, `ensurePersonalSpace`,
 `partsState` and `toggleFolderMember`; 01's `spaceUri.buildSpaceUri`.
 `SettingsWords` (§13) is a proposed home for the screen copy helpers, not
-a port of one JS file (C-new-12-7). The Metrics list's drag to reorder
+a port of one JS file (C-204). The Metrics list's drag to reorder
 (§12.1) and VoiceOver's reading of a Move announcement are reasoned from
 SwiftUI, not run.
 
@@ -5545,7 +5547,7 @@ byte for byte, U+2019 included. Corrected in place:
   `PickedFiles.read` and 09's reader in `@concurrent` functions (00 §6.1);
   the type never decides the format (09's sniff).
 - §7.13 item 4: the too-big line is never produced natively (09's
-  C-new-09-1).
+  C-177).
 - Every `OverlayCenter.openImportSheet(trackerUri:)` is 11's
   `openImportSheet(_:)` (five places).
 - §9.1: someone else's entries page until a page comes back with no cursor
@@ -5561,17 +5563,17 @@ byte for byte, U+2019 included. Corrected in place:
   totals make Save ask); a metric on it is broken afterwards.
 - §10.11: `adoptConnection` drops `dimension` and the unit pick only when
   a connection is written; `adoptConnection(nil)` leaves them.
-- C-new-12-2 reworded: `@concurrent` functions (00 §6.1; 23's
+- C-199 reworded: `@concurrent` functions (00 §6.1; 23's
   `PickedFiles.read`, 09's `WorkoutFileReader.read`), never a detached
   `Task`; applies to 09, 12 and 23.
-- I-new-12-1 marked answered by 23 §6.18 (with the imported GPX
-  declaration, not this file's first default) and I-new-12-2 settled by
-  09's C-new-09-1; the import build-plan item now names 09's
+- I-76 marked answered by 23 §6.18 (with the imported GPX
+  declaration, not this file's first default) and I-77 settled by
+  09's C-177; the import build-plan item now names 09's
   `WorkoutFileReader`, 23's `PickedFiles` and `WorkoutFileTypes`, not 03.
 
 Still unverified: no Swift compiled and no screen shot on either side;
 how 23's `WorkoutFileTypes` behaves in the Files picker on a device
-(23's I-new-23-1, I-new-23-2) and whether the system resolves a type for
+(23's I-97, I-98) and whether the system resolves a type for
 `fit` at all; the Swift names taken from 02, 07, 08, 09, 11 and 13, to
 reconcile when those specs land; VoiceOver readings, reasoned from
 SwiftUI. §10.6.1's category removal ports the web as it is: Save warns
@@ -5600,33 +5602,33 @@ None of 12's screens reads `localStorage` or `sessionStorage`;
 slice is the account change (§1.6, §10.11). The build: K1.3's `SpaceURI`,
 K1.2's `SpaceType` and `personalSkey`, K1.4's `TrackerLabels` (its
 `TrackerRef?` overloads K1.2's), and the rulings the other specs now hold
-(09's renames, C-new-09-1, -7, -10; C-new-10-1, -2, -3, -5, -6;
-C-new-08-7; C-new-07-10, -11; C-new-25-2, -4, -7; C-new-02-10;
-C-new-11-4; C-new-21-5).
+(09's renames, C-177, -7, -10; C-188, -2, -3, -5, -6;
+C-174; C-165, -11; C-231, -4, -7; C-127;
+C-197; C-222).
 
 | Section | Change | Rests on |
 |---|---|---|
 | Contents | item 1 names the account change | P9.1 |
-| §1.1 | `ImportSheet.swift` sits beside 09's `WorkoutImportViewModel.swift`; the view model list binds it (was `WorkoutImportModel`) | 09's For 00 renames, C-new-09-10 |
+| §1.1 | `ImportSheet.swift` sits beside 09's `WorkoutImportViewModel.swift`; the view model list binds it (was `WorkoutImportModel`) | 09's For 00 renames, C-186 |
 | §1.3 | the three `@SceneStorage` values go back to their defaults on an account change | 03 §2.2a, 11 §2.1 |
-| §1.6 (new) | An account change: the web's reload, the same stores rebound in process and 11's restart of the shell, and what starts over here (the view models read the rebound store, the Trackers root's kept, not rebuilt; `TrackersViewState` and its scene storage, `BoardUndo`, the import sheet); the last clock kept by DID | `hooks/useAuth.js` and `SignIn.jsx` at `2ac5180`; 03 §2.2a; 02's C-new-02-10, 23 §6.1; 11 §2.1, C-new-11-4 |
-| §2.4, §3.4 item 8 | `areaPrivateWords(n, partsLoading ? .loading : .unavailable)` | 08's `PartsHold`, C-new-08-7 |
-| §2.5 | `TrackerLabels.colorIdOf(tracker)` is a `TrackerLabel` (`.grey` when none); a row's `details` is 10's `TrackerRowDetails?`; its spoken form | K1.4 (`Util/Labels.swift`; the `TrackerRef?` overload K1.2's); C-new-10-3, C-new-10-6 |
-| §7.2 | Import's label resolves the sport once (`Workout.sportEntry(of:)`) | C-new-09-7 |
-| §7.5 | Edit starts from the stored row, never Health's heart rate; the thumbnail's ring on iPad is `routeHole` `.canvas` | C-new-25-2; C-new-10-5 |
-| §7.11 | the waiting tile is `Tile(valuePending: true)` | C-new-10-2 |
-| §7.12 | `WorkoutRoute.decodePolyline` and `.projectRoute`; `RouteLine` takes `points`, `start`, `end` and `viewBox`; RouteHead's ring | 09 §3.2; C-new-10-1, C-new-10-5 |
-| §7.13 | 09's `WorkoutImportViewModel`; `.fileImporter` over 23's `WorkoutFileTypes.allowed` (`WorkoutRoute.importAccept`), 23's `PickedFiles.read` to 09's `[WorkoutFileBytes]`, then `WorkoutFileReader.read`; the overlay-busy sentence gone; an account change closes the sheet; a row's route ring is `routeHole` `.sunken` | 09's For 00, C-new-09-10; 23 §6.18; 11 §2.8; C-new-10-5 |
-| §10.6.1 | `MetricForm` calls take `system: store.unitsViewer.system` (`addMetric` `viewer:`); the rows are `MetricDef`s, compared with `==` | C-new-07-10, C-new-07-11 |
-| §10.10 | both export files from stored rows, never Health's heart rate | C-new-25-2, 25 §7 |
-| §10.11 | a Save on a workout read from Apple Health may go on to 25's link sheet (origin `.scope`); an account change over unsaved changes, I-new-12-4 | C-new-25-4, 25 §3.3; `TrackerSettings.jsx`'s `beforeunload`, `SettingsRows.jsx` (Accounts on You and Settings only); 11 §2.1 |
+| §1.6 (new) | An account change: the web's reload, the same stores rebound in process and 11's restart of the shell, and what starts over here (the view models read the rebound store, the Trackers root's kept, not rebuilt; `TrackersViewState` and its scene storage, `BoardUndo`, the import sheet); the last clock kept by DID | `hooks/useAuth.js` and `SignIn.jsx` at `2ac5180`; 03 §2.2a; 02's C-127, 23 §6.1; 11 §2.1, C-197 |
+| §2.4, §3.4 item 8 | `areaPrivateWords(n, partsLoading ? .loading : .unavailable)` | 08's `PartsHold`, C-174 |
+| §2.5 | `TrackerLabels.colorIdOf(tracker)` is a `TrackerLabel` (`.grey` when none); a row's `details` is 10's `TrackerRowDetails?`; its spoken form | K1.4 (`Util/Labels.swift`; the `TrackerRef?` overload K1.2's); C-190, C-193 |
+| §7.2 | Import's label resolves the sport once (`Workout.sportEntry(of:)`) | C-183 |
+| §7.5 | Edit starts from the stored row, never Health's heart rate; the thumbnail's ring on iPad is `routeHole` `.canvas` | C-231; C-192 |
+| §7.11 | the waiting tile is `Tile(valuePending: true)` | C-189 |
+| §7.12 | `WorkoutRoute.decodePolyline` and `.projectRoute`; `RouteLine` takes `points`, `start`, `end` and `viewBox`; RouteHead's ring | 09 §3.2; C-188, C-192 |
+| §7.13 | 09's `WorkoutImportViewModel`; `.fileImporter` over 23's `WorkoutFileTypes.allowed` (`WorkoutRoute.importAccept`), 23's `PickedFiles.read` to 09's `[WorkoutFileBytes]`, then `WorkoutFileReader.read`; the overlay-busy sentence gone; an account change closes the sheet; a row's route ring is `routeHole` `.sunken` | 09's For 00, C-186; 23 §6.18; 11 §2.8; C-192 |
+| §10.6.1 | `MetricForm` calls take `system: store.unitsViewer.system` (`addMetric` `viewer:`); the rows are `MetricDef`s, compared with `==` | C-165, C-166 |
+| §10.10 | both export files from stored rows, never Health's heart rate | C-231, 25 §7 |
+| §10.11 | a Save on a workout read from Apple Health may go on to 25's link sheet (origin `.scope`); an account change over unsaved changes, I-79 | C-233, 25 §3.3; `TrackerSettings.jsx`'s `beforeunload`, `SettingsRows.jsx` (Accounts on You and Settings only); 11 §2.1 |
 | §11.5 | the personal space's URI is `SpaceURI.build(authority:type:skey:)` | K1.3 (`Util/SpaceURI.swift`), K1.2 (`Model/Spaces.swift`) |
-| §12.2 | Health points to 25 §7 and names its two hooks here, acting as the active account only; App Intents act as the account the app is in, another account's tracker refused | 25 §7, C-new-25-7; 03 §2.2a; C-new-21-5 |
-| §12.3 item 9 | an account change empties the settings tab too (I-new-12-4) | P9.1 |
-| §13 Phase 8 row | 09's Swift names: `WorkoutSubject` and `Sport` (C-new-09-7), `WorkoutRoute.*`, `WorkoutFileReader.read`, `WorkoutImportState` and `WorkoutImportViewModel` | 09 §3.2, C-new-09-7, C-new-09-10 |
-| For 00 (above) | the `ImportSheet.swift` row; the import joins A5.8 at 09's placement; I-new-12-1 and I-new-12-2 closed | 09's build plan; 23 §6.18; C-new-09-1 |
+| §12.2 | Health points to 25 §7 and names its two hooks here, acting as the active account only; App Intents act as the account the app is in, another account's tracker refused | 25 §7, C-236; 03 §2.2a; C-222 |
+| §12.3 item 9 | an account change empties the settings tab too (I-79) | P9.1 |
+| §13 Phase 8 row | 09's Swift names: `WorkoutSubject` and `Sport` (C-183), `WorkoutRoute.*`, `WorkoutFileReader.read`, `WorkoutImportState` and `WorkoutImportViewModel` | 09 §3.2, C-183, C-186 |
+| For 00 (above) | the `ImportSheet.swift` row; the import joins A5.8 at 09's placement; I-76 and I-77 closed | 09's build plan; 23 §6.18; C-177 |
 
-Checked and already true: C-new-12-2 already says `@concurrent` functions,
+Checked and already true: C-199 already says `@concurrent` functions,
 never a detached `Task` (the 2026-12-16 verification). Historical lines in
 the two logs above keep the names they used then (`WorkoutImportModel`,
 `route.decodePolyline`, the overlay held busy).
@@ -5640,8 +5642,8 @@ TrackerKit (Swift 6.4.1) runs §11.5's call, `SpaceURI.build(authority:
 Not verified: no other Swift was compiled, no Node vector re-run (no
 figure or string this spec quotes changed at `2ac5180`) and no screen
 shot. The account change (§1.6) is reasoned from 03 §2.2a, 02's
-C-new-02-10, 23 §6.1 and 11 §2.1, not run: how `@SceneStorage` is reset,
-and whether 11 takes I-new-12-4's default, are for the build. 25's
+C-127, 23 §6.1 and 11 §2.1, not run: how `@SceneStorage` is reset,
+and whether 11 takes I-79's default, are for the build. 25's
 link-sheet hook is taken from 25 §3.3 and §7 as written.
 
 ### For 00 and the README
@@ -5704,11 +5706,11 @@ TrackerKit (`Sources/TrackerKit/Util/Trackers/`, owner 12, tests in
 
 **Proposed cross-spec rulings.**
 
-- **C-new-12-1.** A route is drawn with no basemap on iOS: no MapKit, no
+- **C-198.** A route is drawn with no basemap on iOS: no MapKit, no
   tiles, nothing fetched; a line in the tracker's colour with a start ring
   and an end dot, through 10's `RouteLine` (D-28 decision 3; the web's
   `RouteFigure`). Applies to 09, 10, 12 and 13's Friends card.
-- **C-new-12-2.** Workout files are read off the main actor in
+- **C-199.** Workout files are read off the main actor in
   `@concurrent` functions (00 §6.1; 23's `PickedFiles.read`, then 09's
   `WorkoutFileReader.read`, in place of the web's Web Worker; never a
   detached `Task`) and only previews cross back to the main actor;
@@ -5720,34 +5722,34 @@ TrackerKit (`Sources/TrackerKit/Util/Trackers/`, owner 12, tests in
   (its `routeFiles.js` port; 03 leaves that service to 09), 12 and 23.
   09 asks for this wording in its "For 00" renames; 23 §6.18 already
   says it.
-- **C-new-12-3.** The area page, the metric tiles, a workout's route and
+- **C-200.** The area page, the metric tiles, a workout's route and
   the import sheet have no artboard; the build follows the JSX, spec.md §6
   and this spec, and the web harness's `--variant areas`, `metrics`,
   `private-fields`, `workouts` and `routes` shots stand in as the visual
   reference (12 §12.3 item 14).
-- **C-new-12-4.** `keepUnit` and `keepParts` live in TrackerKit
+- **C-201.** `keepUnit` and `keepParts` live in TrackerKit
   (`Util/Trackers/LineBreaks.swift`), so any screen that prints a figure
   with its unit keeps the unit on the figure's line with U+00A0; the views
   never insert the no-break space themselves.
-- **C-new-12-5.** No field in an area's sheets takes focus on open on iOS
+- **C-202.** No field in an area's sheets takes focus on open on iOS
   (Edit details' Name, Add to {area}'s search), the web's touch rule
   (`mobileAutofocus`) as for every sheet in this spec; the one field that
   does is New area's Name after `Next` on Start empty, because that tap
   brought it in (`data-tap-focus`, §3.2).
-- **C-new-12-6.** A tracker's settings and New tracker's Phase 8 parts
+- **C-203.** A tracker's settings and New tracker's Phase 8 parts
   (Measures and a measured Unit, Sport, Areas, a column's Who can see it,
   the workout editor and Routes, Metrics, the export notes, the sport grid)
   have no artboard; the build follows the JSX, spec.md §6 and 12 §10 and
   §11, and the harness's `--variant metrics`, `private-fields --spaces`,
   `workouts` and `routes --spaces` shots of `…/edit[/:section]` and
   `/trackers/new[/all]` stand in as the visual reference (extends
-  C-new-12-3; 12 §12.3 item 14).
-- **C-new-12-7.** The settings and New tracker copy helpers the web keeps
+  C-200; 12 §12.3 item 14).
+- **C-204.** The settings and New tracker copy helpers the web keeps
   in screen files (`removalWords`, `stopsWords`, `privateExportNote`,
   `detailWords`, `unitsByKey`, `unitChoice`, `nameExample`,
   `sportOptions`) live in TrackerKit (`Util/Trackers/SettingsWords.swift`),
   with vectors, so the views print them and never build the sentence.
-- **C-new-12-8.** The personal space is made on demand only by a Save or a
+- **C-205.** The personal space is made on demand only by a Save or a
   Create that needs it (a column or routes newly private, a new form with a
   private column), through `readyPrivateSpace` before any write that names
   it; where it can't be made nothing is written and a toast says why
@@ -5757,24 +5759,24 @@ TrackerKit (`Sources/TrackerKit/Util/Trackers/`, owner 12, tests in
 
 **Owner questions.**
 
-- **I-new-12-1.** How the import's file types are declared. **Answered by
+- **I-76.** How the import's file types are declared. **Answered by
   23 §6.18, not with this file's first default**: (a) plus (b)'s imported
   GPX declaration, `WorkoutFileTypes.allowed` (`UTType(importedAs:
   "com.topografix.gpx")` declared in the app's Info.plist, the 00 §1.3
   edit 11 that 23 proposes, then the types the system resolves for `gpx`
   and `fit`; FIT
   gets no declaration of its own), with `[.data]` as 23's fallback if a
-  Mac check finds files greyed out (I-new-23-1, I-new-23-2). Closed by
+  Mac check finds files greyed out (I-97, I-98). Closed by
   the reconcile (2026-12-17); nothing is left for the owner here.
   (This file's first options were (a) extensions at run time with a
   `.data` fallback, (b) Info.plist declarations, (c) `.data` and `.xml`;
   default (a).)
-- **I-new-12-2.** The too-big line (`…: it’s too big to read in this
-  browser.`). **Settled by 09's C-new-09-1 at this file's default (a)**:
+- **I-77.** The too-big line (`…: it’s too big to read in this
+  browser.`). **Settled by 09's C-177 at this file's default (a)**:
   iOS never reads on the main actor, so it never prints the line and
   has no size cap. Whether to refuse a very large file anyway is 09's
-  owner question I-new-09-1. Closed by the reconcile (2026-12-17).
-- **I-new-12-3.** Heart rate's starting visibility in a new workout's
+  owner question I-70. Closed by the reconcile (2026-12-17).
+- **I-78.** Heart rate's starting visibility in a new workout's
   columns (`hr`, `hrMax`; spec.md §10 item 30 leaves it open for the
   owner). The web starts every column Public (no `visibility`), read never
   more visible than its tracker, so heart rate on a public workout starts
@@ -5802,7 +5804,7 @@ TrackerKit (`Sources/TrackerKit/Util/Trackers/`, owner 12, tests in
   new item after A5.8): after K3.6 (02's `importWorkouts`), 09's readers,
   import model and `WorkoutFileReader` (its `routeFiles.js` port), 23's
   `PickedFiles` and `WorkoutFileTypes`, and 11's `.import` overlay.
-- **K2.9** also gains `SettingsWords` (12 §13, C-new-12-7) and the
+- **K2.9** also gains `SettingsWords` (12 §13, C-204) and the
   Phase 8 exports of `TrackerForm` and `GoalForm` (12 §13's rows), after
   07's `units`, `figures`, `trackerMetrics` and `metricForm`, 08's
   `fieldPrivacy` and `areas` and 09's `workout` ports.
@@ -5832,37 +5834,38 @@ Added by the reconcile:
   `colorIdOf` → `TrackerLabels.colorIdOf(_:)`, a `TrackerLabel`, `.grey`
   when none.
 - **Pitfall for 00 §6.4**: `@SceneStorage` belongs to the scene, not the
-  account, and a switch rebuilds no view (02's C-new-02-10, 23 §6.1). An
+  account, and a switch rebuilds no view (02's C-127, 23 §6.1). An
   in-process account change (03 §2.2a) puts a screen's scene-stored
   values, and the state a tab's root holds (the root is not a path, so
   11 §2.1 doesn't empty it), back to their defaults (or keys them by
   DID), or the next account opens on the last one's board, grouping or
   inspector selection (12 §1.6). It adds to 11's "an account change is not
   a relaunch".
-- **I-new-12-4 (new). An account change over a tracker's settings with
-  unsaved changes.** On iOS the page stays alive in its tab while the
-  Accounts sheet (from You or Settings) switches, adds or signs out, and
-  11 §2.1 empties every tab's path, so the draft would go unasked. The web
+- **I-79 (new; SETTLED at (b), C-197, 2026-12-17). An account change
+  over a tracker's settings with unsaved changes.** On iOS the page
+  stays alive in its tab while the Accounts sheet (from You or Settings)
+  switches, adds or signs out, and 11 §2.1 empties every tab's path, so
+  the draft would go unasked. The web
   never has the page open behind its Accounts row, and its `beforeunload`
   guard asks before any reload over unsaved changes. Options: (a) the
-  change drops the draft unasked (C-new-11-4 as written); (b) before 03's
+  change drops the draft unasked (C-197 as written); (b) before 03's
   switch or sign-out runs, 11 asks each tab's top screen `canLeave()` and,
   for a settings page with unsaved changes, selects its tab and runs its
   leave question: `Keep editing` stops the change, `Discard` or a Save
   lets it go on. **Default (b).** Applies to 03 (the switch waits for the
-  answer), 11 (C-new-11-4; its check-in setup asks on a tab switch, 11
+  answer), 11 (C-197; its check-in setup asks on a tab switch, 11
   §7.1, so it is not in the same place) and 12 (§10.11). 11 and 03 have
   taken (b).
-- **Changed**: I-new-12-1 and I-new-12-2 closed (23 §6.18; C-new-09-1).
-  C-new-12-2 unchanged: 09's wording ("`@concurrent` functions", not "a
+- **Changed**: I-76 and I-77 closed (23 §6.18; C-177).
+  C-199 unchanged: 09's wording ("`@concurrent` functions", not "a
   detached `Task`") was already its text. No other C-new or I-new of 12's
-  changed. Taken from others at this pass: C-new-07-10, -11; C-new-08-7;
-  C-new-09-1, -7, -10; C-new-10-1, -2, -3, -5, -6; C-new-25-2, -4;
-  C-new-02-10 (§1.6: the same stores rebound, the Trackers root kept);
-  C-new-11-4 (§1.6); C-new-21-5 and C-new-25-7 (§12.2).
+  changed. Taken from others at this pass: C-165, -11; C-174;
+  C-177, -7, -10; C-188, -2, -3, -5, -6; C-231, -4;
+  C-127 (§1.6: the same stores rebound, the Trackers root kept);
+  C-197 (§1.6); C-222 and C-236 (§12.2).
 - **README build plan**: the import sheet joins A5.8 at 09's placement,
   and the "new item after A5.8" this file first proposed is withdrawn
-  (the row above). 11's in-process swap item (C-new-11-4) also checks
+  (the row above). 11's in-process swap item (C-197) also checks
   12 §1.6: after a switch the Trackers tab is the list grouped by
-  check-in with no board or selection, and, at I-new-12-4's default, a
+  check-in with no board or selection, and, at I-79's default, a
   settings page with unsaved changes asks first.
