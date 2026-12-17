@@ -250,6 +250,21 @@ class OAuthClientWrapper {
   }
 
   /**
+   * The prompt values the account's authorization server says it supports
+   * (`prompt_values_supported` in its metadata), [] when it names none.
+   * Resolved the way authorize() resolves it, and the library caches the
+   * metadata, so the authorize that follows fetches nothing again. Throws
+   * when the account or its server can't be resolved (the sign-in would
+   * fail there anyway).
+   */
+  async promptValuesFor(handle) {
+    const client = await this.ensureInitialized();
+    const { metadata } = await client.oauthResolver.resolve(handle);
+    const values = metadata && metadata.prompt_values_supported;
+    return Array.isArray(values) ? values.filter((v) => typeof v === 'string') : [];
+  }
+
+  /**
    * Handle OAuth callback
    */
   async handleCallback(params) {
@@ -266,8 +281,16 @@ class OAuthClientWrapper {
         state
       };
     } catch (error) {
-      console.error('❌ OAuth callback error:', error);
-      throw new Error(`Authentication failed: ${error.message}`);
+      // The message only: the library's error also carries the callback's
+      // params (the authorization code among them).
+      console.error('❌ OAuth callback error:', error && error.message);
+      const wrapped = new Error(`Authentication failed: ${error.message}`);
+      // Keep the sign-in's own state (ours, as JSON) when the library could
+      // read it: an OAuthCallbackError carries it as `state` once the state
+      // row was found, so a denied or failed native sign-in can be sent
+      // back to the app rather than to the web (api/oauth/callback.js).
+      wrapped.appState = error && typeof error.state === 'string' ? error.state : null;
+      throw wrapped;
     }
   }
 

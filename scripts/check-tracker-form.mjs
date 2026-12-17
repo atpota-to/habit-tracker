@@ -163,7 +163,9 @@ group('goal lines', () => {
   ok(F.goalLineFor({ type: 'reach', aggregation: 'latest', targetValue: 8, cadence: { frequency: 'daily' } }, { substrate: 'number', inputMethod: 'value', unit: 'glasses' }) === '8 glasses a day', 'a latest goal with a cadence reads it')
   ok(F.goalLineFor({ type: 'range', min: 70, max: 90 }, { ...run, unit: 'hrs' }) === '7 to 9 hrs', 'range')
   ok(F.goalLineFor({ type: 'limit', targetValue: 20, cadence: { frequency: 'daily' } }, { ...run, unit: 'coffees' }) === 'Under 2 coffees a day', 'limit')
-  ok(F.goalLineFor({ type: 'reach', basis: 'count', targetValue: 10 }, { substrate: 'list' }) === '10 entries in all', 'a list counts entries')
+  ok(F.goalLineFor({ type: 'reach', basis: 'count', targetValue: 10 }, { substrate: 'list' }) === '10 notes in all', 'a journal counts notes')
+  ok(F.goalLineFor({ type: 'reach', basis: 'count', targetValue: 10 }, { substrate: 'list', inputMethod: 'choice' }) === '10 picks in all', 'a choice list counts picks')
+  ok(F.goalLineFor({ type: 'reach', basis: 'count', targetValue: 1 }, { substrate: 'game' }) === '1 match in all', 'a game counts matches')
   ok(F.goalLineFor({ type: 'limit', targetValue: 0, cadence: { frequency: 'daily' } }, { substrate: 'number', inputMethod: 'toggle' }) === 'Not once a day', 'a cap of 0 reads as not once')
   ok(F.goalLineFor({ type: 'reach', aggregation: 'sum', targetValue: 18000, period: 'week' }, { substrate: 'time' }) === '5h a week, in total', 'time')
   const ds = { substrate: 'dataset', fields: [{ key: 'weight', label: 'Weight', type: 'number', unit: 'kg', scale: 1 }] }
@@ -1984,6 +1986,126 @@ group('routes: the words, metric and imperial, and the moved note (P8.6)', () =>
   ok(!/\boutline\b(?!\s*:)/.test(rc.replace(/\/\/.*|\/\*[\s\S]*?\*\//g, '').replace(/Not outlined/g, '')), 'its cards are not outlined')
   const we = readFileSync(new URL('../src/screens/tracker/settings/WorkoutEditor.jsx', import.meta.url), 'utf8')
   ok(/const routes = settings \? routeChoice\(/.test(we), 'WorkoutEditor offers Routes in settings only')
+})
+
+/* ---- the goal form: what it keeps, a time tracker's hours, counting from the start (D-30) ---- */
+
+const { goalEquals } = await import('../src/utils/trackerSettings.js')
+const { dayStamp } = await import('../src/utils/dates.js')
+const NOW_P = new Date('2026-12-17T12:00:00Z') // Thursday 17 December 2026
+// The same goal whatever its keys' order (a save writes its own order).
+const canon = (v) => (Array.isArray(v) ? v.map(canon) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, canon(v[k])])) : v)
+const sameGoal = (a, b) => same(canon(a), canon(b))
+
+group('goal form: a reach keeps its cadence while it reads the same (goalFormFrom → goalFromForm)', () => {
+  // A counter's "8 glasses a day": a latest reading with a daily cadence.
+  const cctx = G.goalContext({ type: 'reach', substrate: 'number', inputMethod: 'counter', scale: 0, unit: 'glasses' })
+  const water = { type: 'reach', aggregation: 'latest', direction: 'increase', targetValue: 8, cadence: { frequency: 'daily' } }
+  const wf = G.goalFormFrom(water, cctx)
+  ok(same(wf.reachKept?.cadence, { frequency: 'daily' }) && wf.reachKept.aggregation === 'latest', `the form keeps what it doesn't edit: ${JSON.stringify(wf.reachKept)}`)
+  ok(same(G.goalFromForm(wf, cctx, water), water), `saved unchanged: the cadence stays (${JSON.stringify(G.goalFromForm(wf, cctx, water))})`)
+  ok(goalEquals(water, G.goalFromForm(wf, cctx, water)), 'so Save isn’t offered for nothing')
+  const ten = G.goalFromForm({ ...wf, targetValue: '10' }, cctx, water)
+  ok(ten.targetValue === 10 && same(ten.cadence, { frequency: 'daily' }), 'a new target keeps the cadence')
+  ok(same(Object.keys(ten), ['type', 'aggregation', 'direction', 'targetValue', 'cadence']), `its keys in their place: ${JSON.stringify(Object.keys(ten))}`)
+  const toSum = G.goalFromForm({ ...wf, aggregation: 'sum' }, cctx, water)
+  ok(toSum.aggregation === 'sum' && !('cadence' in toSum), 'a total instead: the cadence goes')
+  ok(!G.formBuilds(wf, cctx), 'a per-day reading doesn’t build: no date')
+  const typed = G.goalFromForm({ ...wf, deadline: '2026-12-31', checkpoints: [{ value: '4' }] }, cctx, water)
+  ok(!('deadline' in typed) && !('checkpoints' in typed) && same(typed.cadence, { frequency: 'daily' }), 'nor keeps one typed, the cadence still kept')
+  ok(!goalEquals(water, { ...water, cadence: undefined }), 'a latest reading’s cadence is part of the goal (goalEquals)')
+
+  // A total with a weekly cadence: kept while it is a total in all.
+  const vctx = G.goalContext({ type: 'reach', substrate: 'number', inputMethod: 'value', scale: 1, unit: 'km' })
+  const run = { type: 'reach', aggregation: 'sum', direction: 'increase', targetValue: 200, cadence: { frequency: 'weekly' } }
+  const rf = G.goalFormFrom(run, vctx)
+  ok(rf.sumPeriod === 'all' && rf.targetValue === '20', 'read as a total in all, 20 km')
+  ok(same(G.goalFromForm(rf, vctx, run), run), `saved unchanged: the weekly cadence stays (${JSON.stringify(G.goalFromForm(rf, vctx, run))})`)
+  const week = G.goalFromForm({ ...rf, sumPeriod: 'week' }, vctx, run)
+  ok(week.period === 'week' && week.scope === 'current' && !('cadence' in week), 'a week’s total instead: the period, no cadence')
+  const latest = G.goalFromForm({ ...rf, aggregation: 'latest' }, vctx, run)
+  ok(latest.aggregation === 'latest' && !('cadence' in latest), 'a latest reading instead: no cadence')
+  const mean = G.goalFromForm({ ...rf, aggregation: 'mean' }, vctx, run)
+  ok(mean.aggregation === 'mean' && !('cadence' in mean) && mean.period === 'week', 'an average instead: its own period, no cadence')
+  ok(goalEquals(run, { ...run, cadence: undefined }), 'a total’s cadence is no difference to Save (the engine doesn’t read it)')
+
+  // A latest reading's period ("80 kg a day") is kept the same way.
+  const kg = G.goalContext({ type: 'reach', substrate: 'number', inputMethod: 'value', scale: 1, unit: 'kg' })
+  const daily = { type: 'reach', aggregation: 'latest', direction: 'increase', targetValue: 800, period: 'day' }
+  const df = G.goalFormFrom(daily, kg)
+  ok(same(G.goalFromForm(df, kg, daily), daily), `a latest reading’s day period round trips (${JSON.stringify(G.goalFromForm(df, kg, daily))})`)
+  ok(!('period' in G.goalFromForm({ ...df, aggregation: 'sum' }, kg, daily)), 'a total in all instead: no period')
+  // Nothing to keep: none.
+  ok(G.goalFormFrom({ type: 'reach', aggregation: 'sum', targetValue: 200 }, vctx).reachKept === null, 'no cadence, no period: nothing kept')
+  const lctx = G.goalContext({ type: 'reach', substrate: 'list', inputMethod: 'note' })
+  ok(same(G.goalFromForm(G.goalFormFrom({ type: 'reach', basis: 'count', targetValue: 30, cadence: { frequency: 'weekly' } }, lctx), lctx), { type: 'reach', basis: 'count', targetValue: 30 }), 'a count keeps none (it never read one)')
+})
+
+group('goal form: a time tracker’s checkpoints in hours (D-30)', () => {
+  const tctx = G.goalContext({ type: 'reach', substrate: 'time', inputMethod: 'clock' })
+  const goal = { type: 'reach', aggregation: 'sum', direction: 'increase', targetValue: 360000, deadline: dayStamp('2026-12-31'), startDate: dayStamp('2026-01-01'), checkpoints: [{ value: 90000, date: dayStamp('2026-03-31') }, { value: 180000, name: 'Halfway' }] }
+  const f = G.goalFormFrom(goal, tctx)
+  ok(f.targetHours === '100' && f.targetMinutes === '0' && f.sumPeriod === 'all', '100h in all')
+  ok(same(f.checkpoints.map((c) => [c.value, c.date, c.name]), [['25', '2026-03-31', ''], ['50', '', 'Halfway']]), `read in hours: ${JSON.stringify(f.checkpoints.map((c) => [c.value, c.date, c.name]))}`)
+  ok(G.formBuilds(f, tctx), 'hours in all build over time')
+  ok(sameGoal(G.goalFromForm(f, tctx, goal), goal), `saved unchanged: the same goal (${JSON.stringify(G.goalFromForm(f, tctx, goal))})`)
+  const typed = G.goalFromForm({ ...f, checkpoints: [{ ...f.checkpoints[0], value: '37.5' }, f.checkpoints[1], { value: '' }, { value: 'x' }] }, tctx, goal)
+  ok(same(typed.checkpoints, [{ value: 135000, date: dayStamp('2026-03-31') }, { value: 180000, name: 'Halfway' }]), `typed 37.5 hours, stored in seconds; blanks dropped (${JSON.stringify(typed.checkpoints)})`)
+  ok(same(G.checkpointIssues({ ...f, checkpoints: [{ value: '100' }, { value: '50' }] }, tctx, { now: NOW_P }), ['past', '']), 'at the target in hours: past')
+  ok(same(G.checkpointIssues({ targetHours: '100', targetMinutes: '30', aggregation: 'sum', checkpoints: [{ value: '100.25' }, { value: '100.5' }] }, tctx, { now: NOW_P }), ['', 'past']), 'the target’s minutes count')
+  ok(G.nextCheckpoint({ ...f, checkpoints: [{ value: '50' }] }, tctx).value === '75', 'Add: halfway on from the last, in hours')
+  ok(G.nextCheckpoint({ ...f, checkpoints: [] }, tctx, { current: 84 }).value === '92', 'Add: halfway on from where it stands now (84h), whole hours')
+  ok(!G.formBuilds(G.goalFormFrom({ type: 'reach', aggregation: 'sum', targetValue: 36000, period: 'week', scope: 'current' }, tctx), tctx), 'a week’s hours: no date')
+  const fresh = G.goalFormFrom(null, tctx)
+  ok(fresh.sumPeriod === 'week' && !G.formBuilds(fresh, tctx), 'a new time goal starts weekly, so no date until it is in all')
+})
+
+group('goal form: counting from the start (countFrom, D-30)', () => {
+  const bctx = G.goalContext({ type: 'reach', substrate: 'number', inputMethod: 'value', scale: 0, unit: 'books' })
+  const books = { type: 'reach', aggregation: 'sum', direction: 'increase', targetValue: 24, deadline: dayStamp('2026-12-31'), startDate: dayStamp('2026-01-01'), countFrom: 'start' }
+  const f = G.goalFormFrom(books, bctx)
+  ok(f.countFrom === 'start' && G.formCanCountFrom(f, bctx) && G.formCountsFrom(f, bctx), 'read: counts from its start')
+  ok(sameGoal(G.goalFromForm(f, bctx, books), books), `saved unchanged: the same goal (${JSON.stringify(G.goalFromForm(f, bctx, books))})`)
+  const all = G.goalFromForm({ ...f, countFrom: 'all' }, bctx, books)
+  ok(!('countFrom' in all) && all.startDate === books.startDate && all.deadline === books.deadline, 'counting everything: no countFrom, the plan’s start kept')
+  ok(G.goalFormFrom({ ...books, countFrom: undefined }, bctx).countFrom === 'all', 'absent reads as all')
+  const weekly = { ...f, sumPeriod: 'week' }
+  ok(!G.formCanCountFrom(weekly, bctx) && !G.formCountsFrom(weekly, bctx), 'a week’s total can’t: its week windows it')
+  const wg = G.goalFromForm(weekly, bctx, books)
+  ok(!('countFrom' in wg) && !('startDate' in wg) && !('deadline' in wg), 'and keeps none of it')
+  const latest = { ...f, aggregation: 'latest' }
+  ok(G.formBuilds(latest, bctx) && !G.formCanCountFrom(latest, bctx) && !G.formCountsFrom(latest, bctx), 'a latest reading builds, but counts nothing to start from')
+  const lg = G.goalFromForm(latest, bctx, books)
+  ok(!('countFrom' in lg) && lg.deadline === books.deadline && lg.startDate === books.startDate, 'its date and start stay, countFrom goes')
+  const kg = G.goalContext({ type: 'reach', substrate: 'number', inputMethod: 'value', scale: 1, unit: 'kg' })
+  const wf = G.goalFormFrom({ type: 'reach', aggregation: 'latest', direction: 'decrease', targetValue: 700, countFrom: 'start' }, kg)
+  ok(wf.countFrom === 'start' && !G.formCountsFrom(wf, kg) && !('countFrom' in G.goalFromForm(wf, kg)), 'a stray countFrom on a reading is dropped on save')
+  // A count: from its start, with no date, keeps that start.
+  const lctx = G.goalContext({ type: 'reach', substrate: 'list', inputMethod: 'note' })
+  const notes = { type: 'reach', basis: 'count', targetValue: 30, countFrom: 'start', startDate: dayStamp('2026-11-01') }
+  const nf = G.goalFormFrom(notes, lctx)
+  ok(G.formCanCountFrom(nf, lctx) && G.formCountsFrom(nf, lctx), 'a count can count from its start')
+  ok(sameGoal(G.goalFromForm(nf, lctx, notes), notes), `a count from its start alone (no date) round trips, its start kept (${JSON.stringify(G.goalFromForm(nf, lctx, notes))})`)
+  ok(!('startDate' in G.goalFromForm({ ...nf, countFrom: 'all' }, lctx, notes)), 'counting everything with no date or checkpoint: no start')
+  // A new total from a date: the day typed, stored as its noon.
+  const fresh = { ...G.goalFormFrom(null, bctx), aggregation: 'sum', targetValue: '12', countFrom: 'start', startDate: '2026-12-17' }
+  ok(G.formCanCountFrom(fresh, bctx), 'a new total in all can')
+  ok(same(G.goalFromForm(fresh, bctx), { type: 'reach', aggregation: 'sum', direction: 'increase', targetValue: 12, countFrom: 'start', startDate: dayStamp('2026-12-17') }), `stored with its start: ${JSON.stringify(G.goalFromForm(fresh, bctx))}`)
+  // A time tracker's hours in all can count from the start too.
+  const tctx = G.goalContext({ type: 'reach', substrate: 'time', inputMethod: 'clock' })
+  ok(G.formCanCountFrom({ ...G.goalFormFrom(null, tctx), sumPeriod: 'all', aggregation: 'sum' }, tctx), 'hours in all can')
+  // The plan's first day as the form knows it.
+  ok(G.formStartDay({ startDate: '2026-03-01', planned: true }, NOW_P) === '2026-03-01', 'its start when it has one')
+  ok(G.formStartDay({ planned: true }, NOW_P) === '', 'a plan from before starts were stamped: the tracker’s own')
+  ok(G.formStartDay({}, NOW_P) === '2026-12-17', 'a new plan starts today')
+})
+
+group('Save’s blocker counts the marked checkpoints (checkpointBlocker)', () => {
+  const g = (cps) => ({ type: 'reach', aggregation: 'sum', targetValue: 24, checkpoints: cps })
+  ok(F.checkpointBlocker(g([{ value: 30 }])) === F.CHECKPOINT_BLOCKER, 'one: the blocker as it was')
+  ok(F.checkpointBlocker(g([{ value: 30 }, { value: 40 }])) === 'Fix the 2 marked checkpoints to continue', 'two: says how many')
+  ok(F.checkpointBlocker(g([{ value: 3 }])) === '' && F.checkpointBlocker(null) === '', 'none: nothing')
+  ok(F.stepBlocker('goal', { goal: g([{ value: 30 }, { value: 40 }]) }) === 'Fix the 2 marked checkpoints to continue', 'the goal step says it')
 })
 
 console.log(`\n${checks - failures} of ${checks} checks passed`)

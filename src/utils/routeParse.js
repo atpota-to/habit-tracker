@@ -43,15 +43,21 @@ export const FILE_PROBLEMS = Object.freeze({
   'too-big': 'it’s too big to read in this browser',
 })
 
+// A code is one of FILE_PROBLEMS' own keys, never an inherited name
+// ("constructor", "__proto__"): the word tables here are read by own key only.
+const hasOwn = (table, key) => Object.prototype.hasOwnProperty.call(table, key)
+export const isFileProblem = (code) => typeof code === 'string' && hasOwn(FILE_PROBLEMS, code)
+
 function fileError(code) {
-  const e = new Error(FILE_PROBLEMS[code] || FILE_PROBLEMS.unknown)
-  e.code = FILE_PROBLEMS[code] ? code : 'unknown'
+  const known = isFileProblem(code)
+  const e = new Error(known ? FILE_PROBLEMS[code] : FILE_PROBLEMS.unknown)
+  e.code = known ? code : 'unknown'
   return e
 }
 
 /** The line that says a file couldn't be read, naming it: "Couldn’t read morning.fit: it’s damaged or incomplete." */
 export function fileProblemLine(name, code) {
-  const why = FILE_PROBLEMS[code] || FILE_PROBLEMS.unknown
+  const why = isFileProblem(code) ? FILE_PROBLEMS[code] : FILE_PROBLEMS.unknown
   const who = String(name || '').trim() || 'this file'
   return `Couldn’t read ${who}: ${why}.`
 }
@@ -78,7 +84,8 @@ function decodeEntities(s) {
       const n = e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10)
       return Number.isFinite(n) && n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : m
     }
-    return ENTITIES[e.toLowerCase()] ?? m
+    const name = e.toLowerCase()
+    return hasOwn(ENTITIES, name) ? ENTITIES[name] : m
   })
 }
 
@@ -591,7 +598,7 @@ const SPORT_NAMES = Object.freeze({
  * anything else null (generic, training, a sport the app has no words for).
  */
 export function sportFromFit(code) {
-  if (typeof code === 'number') return SPORT_CODES[code] || null
+  if (typeof code === 'number') return hasOwn(SPORT_CODES, code) ? SPORT_CODES[code] : null
   if (typeof code !== 'string') return null
   const word = code
     .trim()
@@ -599,7 +606,7 @@ export function sportFromFit(code) {
     .replace(/^E([A-Z])/, 'E_$1')
     .toLowerCase()
     .replace(/[\s-]+/g, '_')
-  return SPORT_NAMES[word] || null
+  return hasOwn(SPORT_NAMES, word) ? SPORT_NAMES[word] : null
 }
 
 // Cadence a minute in the file → the sport's: a run's, walk's and hike's is

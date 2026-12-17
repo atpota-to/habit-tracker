@@ -39,6 +39,22 @@ export function parseSpaces(argv, i) {
 }
 
 /**
+ * --updating [reload]: `{ mode, next }`, `mode` 'hold' (the bare flag: a new
+ * build installing that never finishes, so the launch update gate holds the
+ * boot screen) or 'reload' (it takes control once the hold says "Updating
+ * the app": the gate reloads behind the boot screen, the build it loads
+ * carries the words and dissolves into the app), and `next` the index of the
+ * last word read. The word is the flag's only when it is exactly reload.
+ */
+export const UPDATING_MODES = ['reload']
+
+export function parseUpdating(argv, i) {
+  const word = argv[i + 1]
+  if (UPDATING_MODES.includes(word)) return { mode: word, next: i + 1 }
+  return { mode: 'hold', next: i }
+}
+
+/**
  * --variant private-fields keeps Ride's heart rates in the personal space,
  * so a run needs it served (--spaces) or said not to be (--spaces off):
  * the problem's words, or null. `variantFlags` is fixture.mjs's (what a
@@ -60,7 +76,7 @@ export function privateFieldsProblem({ variant, spaces, spacesOff, variantFlags 
 }
 
 /** --stripe <mode>: what the fake BFF's /api/stripe/status says. */
-export const STRIPE_MODES = ['off', 'configured', 'supporter']
+export const STRIPE_MODES = ['off', 'configured', 'supporter', 'appstore']
 
 /**
  * --report <mode>: what the fake BFF's /moderation/report answers, so every
@@ -461,7 +477,7 @@ export function flagSuffix(sc = {}) {
     sc.stripe && `stripe-${sc.stripe}`,
     sc.bskyProfile && 'bsky-profile',
     sc.offline && 'offline',
-    sc.updating && 'updating',
+    sc.updating && (sc.updating === 'reload' ? 'updating-reload' : 'updating'),
     load,
     fail,
     report,
@@ -516,8 +532,10 @@ const json = (body, status = 200, headers = {}) => ({
 /**
  * The BFF routes these flags own, or null for shoot.mjs#handleBff's own:
  *   /api/stripe/status                with --stripe: off (not configured),
- *                                     configured (no subscription) or
- *                                     supporter (an active monthly one)
+ *                                     configured (no subscription),
+ *                                     supporter (an active monthly one) or
+ *                                     appstore (an active yearly one bought
+ *                                     in the iOS app, none through Stripe)
  *   /api/stripe/create-checkout-session, /api/stripe/create-portal-session
  *                                     a form POST the app navigates with:
  *                                     answered 204, so the page stays put
@@ -542,7 +560,13 @@ export function bffExtra(route, { http, xrpc = '', postData, stripe, failWrites 
       success: true,
       authenticated: true,
       stripeConfigured: stripe !== 'off',
-      supporter: stripe === 'supporter' ? { active: true, tier: 'monthly', source: 'stripe' } : null,
+      appStoreConfigured: stripe === 'appstore',
+      supporter:
+        stripe === 'supporter'
+          ? { active: true, tier: 'monthly', source: 'stripe', sources: ['stripe'] }
+          : stripe === 'appstore'
+            ? { active: true, tier: 'yearly', source: 'apple', sources: ['apple'] }
+            : null,
     })
   }
   if ((route === '/api/stripe/create-checkout-session' || route === '/api/stripe/create-portal-session') && http === 'POST') {

@@ -55,7 +55,7 @@ import { useOwnRecords } from '../../hooks/useOwnRecords.js'
 import { useReferralInvite } from '../../hooks/useReferralInvite.js'
 import { FromSettingsLink, FromYouLink } from '../../hooks/useYouBack.js'
 import { useSettingsTheme } from '../../hooks/useSettingsTheme.js'
-import { useSupportInfo } from '../../hooks/useSupportInfo.js'
+import { useSupportInfo, supportSheetChoice } from '../../hooks/useSupportInfo.js'
 import { useEmailChoices } from '../../hooks/useEmailChoices.js'
 import { useAuth } from '../../hooks/useAuth.js'
 import { openAccounts } from '../../app/overlays.js'
@@ -367,10 +367,9 @@ export default function SettingsRows({ layout = 'list', full = false, labelledBy
   const partsState = usePartsState()
   const dataHeld = useMemo(() => accountPartsHold(store, partsState), [store.trackers, store.entriesByTracker, partsState]) // eslint-disable-line react-hooks/exhaustive-deps
   const dataWaits = dataHeld?.hold === 'loading'
-  // Support that came through Patreon is changed there, not in Stripe's portal.
-  const manageOnPatreon = support.isSupporter && support.supporter?.source === 'patreon' && !!support.patreonUrl
-  // Whether the sheet has anything to press (a supporter with Stripe off has only Done).
-  const supportActions = support.isSupporter ? manageOnPatreon || support.showStripe : support.showStripe || !!support.patreonUrl
+  // Patreon's own page, the Apple Account line, or Stripe's portal (a Stripe
+  // plan that counts keeps Manage your support while Stripe is offered).
+  const { manageOnPatreon, appStoreOnly, manageStripe, actions: supportActions } = supportSheetChoice(support)
 
   const grouped = useMemo(
     () => GROUPS.map((g) => ({ ...g, rows: rows.filter((r) => r.group === g.id) })).filter((g) => g.rows.length),
@@ -579,8 +578,10 @@ export default function SettingsRows({ layout = 'list', full = false, labelledBy
                   Manage on Patreon
                 </Button>
               </div>
+            ) : appStoreOnly ? (
+              <p className={s.sheetNote}>You support the app through the App Store. You can change it in your Apple Account settings.</p>
             ) : (
-              support.showStripe && (
+              manageStripe && (
                 <div className={s.actions}>
                   <Button ref={supportRef} variant="secondary" size="sm" onClick={support.manage} disabled={!online}>
                     Manage your support

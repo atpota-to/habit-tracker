@@ -6,17 +6,59 @@
 // (`specLine`, `goalClause`, `runOut`) and `trackSettingsView.js`
 // (`goalWords`, `paceWords`, `readTarget`). Copy follows
 // docs/design/spec.md §7: durations as "1h 06m", "3 times a week" rather than
-// "3×", plain words for input methods, no em dashes. A deadline is read as
-// the LOCAL day it was written for (data-map §4.4), in every reader.
+// "3×", plain words for input methods, no em dashes. A goal's day (its
+// deadline, its start) is read by dates.js#stampDay: a day stamp's date
+// part, an older instant's LOCAL day (data-map §4.4), in every reader.
 
 import { fromStored } from './scale.js'
 import { formatNum } from './format.js'
 import { formatDurationPadded } from './duration.js'
 import { substrateOf, inputMethodOf, goalOf } from '../constants/kinds.js'
-import { isoToDate, shortDate } from './dates.js'
+import { stampDay } from './dates.js'
 import { goalScaleOf, goalMeasure } from './trackerSettings.js'
 import { figureUnit, isMeasured, measuredFigure } from './figures.js'
 import { goalFigure, goalFigureOpts } from './figureHelpers.js'
+import { buildsOverTime, dayText } from './goalPace.js'
+import { countFromDay } from './goals.js'
+import { sportOf } from './workout.js'
+
+/**
+ * What a count goal counts, in the tracker's own nouns: a journal's notes
+ * (picks, or entries for a page), a game's matches, a workout's runs, a
+ * form's rows, anything else's entries. `t` a tracker or a shape.
+ */
+export function countNouns(t) {
+  const sub = substrateOf(t)
+  const input = t?.value?.inputMethod ?? t?.inputMethod
+  if (sub === 'list') return input === 'choice' ? { one: 'pick', many: 'picks' } : input === 'composer' ? { one: 'entry', many: 'entries' } : { one: 'note', many: 'notes' }
+  if (sub === 'game') return { one: 'match', many: 'matches' }
+  if (sub === 'dataset') {
+    const sp = sportOf(t)
+    return sp ? { one: sp.noun, many: sp.plural } : { one: 'row', many: 'rows' }
+  }
+  return { one: 'entry', many: 'entries' }
+}
+
+/** "24 notes", "1 match": a count in the tracker's nouns. */
+export function countText(n, t) {
+  const k = Math.max(0, Math.floor(Number(n) || 0))
+  const w = countNouns(t)
+  return `${formatNum(k)} ${k === 1 ? w.one : w.many}`
+}
+
+/**
+ * When a goal that builds over time runs (D-30), as its words end: "by 31
+ * Dec", "from 1 Jan to 31 Dec" (one counting from its start), "since 1 Jan";
+ * '' for neither. `agg` how it adds up (a count sums).
+ */
+export function goalSpan(tracker, g, agg, now = new Date()) {
+  if (!g || !buildsOverTime(tracker, g)) return ''
+  const by = stampDay(g.deadline)
+  const from = countFromDay(g, agg, tracker)
+  if (from && by) return `from ${dayText(from, now)} to ${dayText(by, now)}`
+  if (from) return `since ${dayText(from, now)}`
+  return by ? `by ${dayText(by, now)}` : ''
+}
 
 const num6 = (n) => {
   const x = Number(n)
@@ -63,7 +105,7 @@ export function goalLine(goal, scale = 0, substrate = '') {
   if (goal.aggregation) bits.push(goal.aggregation)
   if (goal.direction === 'decrease') bits.push('down')
   if (goal.startValue != null) bits.push(`from ${fig(goal.startValue)}`)
-  if (goal.deadline) bits.push(`by ${isoToDate(goal.deadline) || String(goal.deadline).slice(0, 10)}`)
+  if (goal.deadline) bits.push(`by ${stampDay(goal.deadline) || String(goal.deadline).slice(0, 10)}`)
   if (goal.period) bits.push(`per ${goal.period === 'rolling' ? `${goal.rollingWindowDays || 7}d` : goal.period}`)
   if (goal.scope === 'overall') bits.push('overall')
   return bits.join(' ')
@@ -137,15 +179,22 @@ export function goalClause(tracker) {
   // engine counts, `scope: 'current'` + `period`), else its cadence; only
   // `latest` stands alone. With neither, a sum is a total over all time
   // ("400 km in all", a challenge's cloned goal) and a mean an average.
-  const head = `goal ${amount(g.targetValue ?? 0)}`
   // As the engine reads it (goals.js#deriveReach): a count sums, and no
   // aggregation is a latest reading.
-  const agg = g.basis === 'count' ? 'sum' : g.aggregation || 'latest'
-  if (agg === 'latest') return head
+  const count = g.basis === 'count' || substrate === 'list' || substrate === 'game'
+  const agg = count ? 'sum' : g.aggregation || 'latest'
+  const head = `goal ${count ? countText(g.targetValue, tracker) : amount(g.targetValue ?? 0)}`
+  // A goal that builds over time may name a date to reach it by, and count
+  // from its start (D-30): "goal 24 books in all by 31 Dec", "goal 24
+  // books from 1 Jan to 31 Dec".
+  const span = goalSpan(tracker, g, agg)
+  const dated = (words) => (span ? `${words} ${span}` : words)
+  if (agg === 'latest') return dated(head)
   const scoped = g.scope === 'current' ? SCOPE_WORD[g.period] : ''
   if (scoped) return `${head} ${scoped}`
   if (g.cadence?.frequency) return `${head} ${CADENCE_WORD[freq] || 'a day'}`
-  return `${head} ${agg === 'mean' ? 'on average' : 'in all'}`
+  if (countFromDay(g, agg, tracker)) return dated(head)
+  return dated(`${head} ${agg === 'mean' ? 'on average' : 'in all'}`)
 }
 
 /**
@@ -228,7 +277,9 @@ export function goalWords(tracker, goal) {
   const bits = [`${g.direction === 'decrease' ? 'Down to' : 'Reach'} ${amount(g.targetValue ?? 0)}`]
   if (g.aggregation && AGG_WORD[g.aggregation]) bits.push(AGG_WORD[g.aggregation])
   if (g.period && PERIOD_EVERY[g.period]) bits.push(PERIOD_EVERY[g.period])
-  if (g.deadline) bits.push(`by ${shortDate(isoToDate(g.deadline)) || String(g.deadline).slice(0, 10)}`)
+  const from = countFromDay(g, g.basis === 'count' || ['list', 'game'].includes(substrateOf(tracker)) ? 'sum' : g.aggregation || 'latest', tracker)
+  if (from) bits.push(`from ${dayText(from)}`)
+  if (stampDay(g.deadline)) bits.push(`by ${dayText(stampDay(g.deadline))}`)
   return bits.join(' · ')
 }
 

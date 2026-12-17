@@ -88,8 +88,16 @@ export function challengeProgressFor(challengeValue, tracker, entries, { substra
   })
   // The challenge's goal overrides the tracker's own, so everyone is measured
   // against the same objective even if they bound a tracker with a different one.
+  // With none of its own, the tracker's goal counts, over the challenge's
+  // days alone: never from the goal's own start (D-30's countFrom).
   const goal = challengeValue.goal
-  const shim = goal && goal.type ? { ...tracker, value: { ...tracker.value, goal } } : tracker
+  const own = tracker.value?.goal
+  let shim = tracker
+  if (goal && goal.type) shim = { ...tracker, value: { ...tracker.value, goal } }
+  else if (own && (own.countFrom || own.startDate)) {
+    const { countFrom: _from, startDate: _start, ...rest } = own
+    shim = { ...tracker, value: { ...tracker.value, goal: rest } }
+  }
   return deriveGoalStatus(shim, within)
 }
 

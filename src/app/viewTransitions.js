@@ -22,6 +22,9 @@
 // stepTransition does the same for a flow whose steps live in state (first
 // run, Start something together): the step ([data-step]) slides, the rest
 // of the screen crossfades.
+//
+// revealTransition draws the boot screen dissolving into the app after the
+// launch update gate held it (app/useBootReveal.js): kind 'reveal'.
 import { flushSync } from 'react-dom'
 import { matchRoutes } from 'react-router-dom'
 import { parseRecordRoute } from '../utils/permalinks.js'
@@ -35,9 +38,19 @@ let running = false
 let generation = 0
 let started = 0
 let fallback = null
+let appRouter = null
+
+// How long a reveal's new frame may wait on a screen past its loading frame
+// (the page is still while it waits).
+const REVEAL_SETTLE_MS = 400
 
 const supported = () => typeof document !== 'undefined' && typeof document.startViewTransition === 'function'
 const reduced = () => typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+
+/** Can a transition be drawn here: the API, and motion not reduced? */
+export function canTransition() {
+  return supported() && !reduced()
+}
 
 /** Your DID and handle, so your own profile and trackers count as You and Trackers. */
 export function setTransitionIdentity(next) {
@@ -97,6 +110,11 @@ function drawsAtOnce(routes, path) {
   return !screen || screenReady(screen)
 }
 
+/** The lazy screen the route table draws at `path` (one of screens.jsx#S), or null. */
+export function screenAtPath(path) {
+  return appRouter && typeof path === 'string' ? screenAt(appRouter.routes, path) : null
+}
+
 /**
  * Make the router and give it page transitions: `create` makes the router
  * (createBrowserRouter). Back and Forward are heard first, so the kind is on
@@ -118,6 +136,7 @@ export function withPageTransitions(create) {
     )
   }
   router = create()
+  appRouter = router
   if (!supported()) return router
   const navigate = router.navigate
   router.navigate = (to, opts) => {
@@ -153,5 +172,52 @@ export function stepTransition(direction, update) {
   } catch {
     done()
     update()
+  }
+}
+
+// Resolves once no loading frame is drawn (a lazy screen whose code came, a
+// Suspense boundary that resolved), or after `ms`. Polled: the page doesn't
+// render while a transition's update runs, so there are no frames to wait on.
+function untilDrawn(ms) {
+  const end = Date.now() + ms
+  return new Promise((resolve) => {
+    const check = () => {
+      if (Date.now() >= end || !document.querySelector('main[data-screen="loading"], main[data-screen="booting"]')) resolve()
+      else setTimeout(check, 16)
+    }
+    check()
+  })
+}
+
+/**
+ * The boot screen dissolving into the app: `update` draws the app at once
+ * (flushSync); the new frame is taken once its screen is past any loading
+ * frame (REVEAL_SETTLE_MS at most). Without the API, under reduced motion or
+ * while another transition runs, it draws the app at once. Resolves when it
+ * is over.
+ */
+export function revealTransition(update) {
+  if (!canTransition() || running) {
+    update()
+    return Promise.resolve()
+  }
+  mark('reveal')
+  const gen = generation
+  running = true
+  const done = () => {
+    running = false
+    unmark(gen)
+  }
+  try {
+    return document
+      .startViewTransition(async () => {
+        update()
+        await untilDrawn(REVEAL_SETTLE_MS)
+      })
+      .finished.then(done, done)
+  } catch {
+    done()
+    update()
+    return Promise.resolve()
   }
 }

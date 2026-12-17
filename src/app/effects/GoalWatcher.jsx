@@ -1,5 +1,6 @@
 // GoalWatcher: celebrates a goal first met, a project reaching all its
-// steps, or a daily yes-or-no passing a streak milestone, only on a real
+// steps, a daily yes-or-no passing a streak milestone, or a goal's
+// checkpoint first reached (D-30), only on a real
 // false-to-true change (utils/completions.js: the first observation is
 // silent, so nothing already complete is celebrated again). Works off the
 // store's derived state, so a completion from any source counts (a log, a
@@ -24,9 +25,11 @@ import { celebrate, retractCelebration, useCelebrationsHeld } from '../../state/
 import { completionEvents, completionSnapshot, completionTitle } from '../../utils/completions.js'
 
 // Is a celebrated completion no longer true in `snap` (a completionSnapshot)?
-// A goal or project no longer met (or its tracker gone), a streak back under its milestone.
+// A goal or project no longer met (or its tracker gone), a streak back under
+// its milestone, a checkpoint no longer reached.
 function completionUndone(event, snap) {
   if (event.kind === 'streak') return (snap.streaks.get(event.uri) || 0) < event.milestone
+  if (event.kind === 'checkpoint') return snap.checkpoints?.get(event.uri)?.get(event.key)?.reached !== true
   return snap.met.get(event.uri) !== true
 }
 
@@ -39,7 +42,7 @@ export default function GoalWatcher() {
 
   useEffect(() => {
     if (status !== 'ready' || (held && prev.current)) return
-    const next = completionSnapshot(trackers, entriesByTracker, { partsState, prev: prev.current })
+    const next = completionSnapshot(trackers, entriesByTracker, { partsState, prev: prev.current, now: new Date() })
     if (said.current && said.current.events.some((ev) => completionUndone(ev, next))) {
       retractCelebration(said.current.id)
       said.current = null

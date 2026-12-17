@@ -17,6 +17,10 @@
 // (`auth.offline`), where first run never opens.
 //
 // Signed out, `signedOutView(pathname)` says what the address draws.
+//
+// After the launch update gate held the boot screen, the phase drawn stays
+// 'booting' a moment past the gate's (`drawnPhase`) while the boot screen
+// waits to dissolve into the app (app/useBootReveal.js).
 import { looksFirstRun, needsOnboarding } from '../utils/onboarding.js'
 import { publicPageOf } from './nav.js'
 
@@ -92,4 +96,14 @@ export function bootChrome({ auth, store, offline, hadSession }) {
   if (!auth?.isReady) return hadSession ? 'shell' : 'bare'
   if (offline) return 'bare'
   return store?.preferences?.value?.onboardedAt ? 'shell' : 'bare'
+}
+
+/**
+ * The phase drawn: the gate's, or 'booting' while `reveal` holds the boot
+ * screen to dissolve it into the app (app/useBootReveal.js: the launch update
+ * gate held it, and the browser can draw the transition). A phase that is
+ * still booting is drawn as it is.
+ */
+export function drawnPhase(phase, reveal) {
+  return reveal && phase !== 'booting' ? 'booting' : phase
 }

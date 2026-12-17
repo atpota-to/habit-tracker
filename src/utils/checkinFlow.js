@@ -68,6 +68,14 @@ import {
   catchUpFor,
   weekStart,
 } from './checkin.js'
+import { paceClause, paceReading } from './trackerPage.js'
+
+// Noon on a day key, local: "now" for a card's day.
+const dayNoon = (key) => {
+  const d = parseDay(key)
+  d.setHours(12, 0, 0, 0)
+  return d
+}
 
 /* ==========================================================================
    What kind of card a tracker gets
@@ -462,6 +470,9 @@ export function dailyTarget(tracker) {
   const g = goalOf(tracker)
   if (g?.type !== 'reach' || g.targetValue == null) return null
   if (g.aggregation === 'sum' && (g.period === 'week' || g.cadence?.frequency === 'weekly')) return null
+  // A total in all, or over a month or a year, is no day's target: it builds
+  // over time (D-30), and the card's meta says its pace instead.
+  if (g.aggregation === 'sum' && !(g.period === 'day' || g.cadence?.frequency === 'daily')) return null
   if (g.aggregation === 'mean') return null
   return fromStored(Number(g.targetValue) || 0, scaleOf(tracker))
 }
@@ -734,10 +745,18 @@ export function rowChanges(entries = [], rows = []) {
  * D2c "2 of 3 this week"), or null. An off-profile tracker shows its pill
  * instead (the card decides).
  */
-export function cardMeta(tracker, kind, entries, date, { locale } = {}) {
+export function cardMeta(tracker, kind, entries, date, { locale, partsState } = {}) {
   const scale = scaleOf(tracker)
   const unit = unitOf(tracker)
   const g = goalOf(tracker)
+  // A goal with a date or checkpoints (D-30) says where it stands and its
+  // pace, as of the day before the card's (answering doesn't move it):
+  // "15 of 24 books, on pace", "12 of 40 notes, 3 notes behind the pace".
+  if (isDay(date) && kind !== 'project') {
+    const before = (entries || []).filter((e) => e?.value?.date && e.value.date < date)
+    const r = paceReading(tracker, before, { now: dayNoon(date), partsState, carriesFigure: true })
+    if (r?.figure) return r.pace ? `${r.figure}, ${r.pace}` : r.figure
+  }
   if (kind === 'amount' && isMeasured(tracker)) {
     const goal = weeklySumGoal(tracker)
     if (goal) return `This week: ${measuredOf(tracker, weekSum(tracker, entries, date, { excludeDate: date }), goal.target)}`
@@ -894,8 +913,23 @@ export function ratingWeekNote(tracker, series) {
  * `answer` is { status: 'answered'|'skipped'|'logged'|'later'|'ask', entries
  * (what this occurrence wrote, or the day's entry), previous (the session
  * before, for a workout), running (a clock on it), date, today }.
+ *
+ * With `pace: true` (the summary's rows), an answer to a goal with a date
+ * or checkpoints (D-30) whose `extra` would be empty says its pace after
+ * it, over `allEntries` ("on pace", "3 books behind the pace"; `now`, else
+ * noon today, and `partsState` for a goal over a private column). Its
+ * `value` and `strip` never carry it, so a post never says it.
  */
 export function answerReading(tracker, kind, answer = {}) {
+  const r = baseReading(tracker, kind, answer)
+  const { status = 'answered', pace = false, allEntries, now, today, date, partsState } = answer
+  if (!pace || r.extra || status !== 'answered' || kind === 'project' || !Array.isArray(allEntries) || !allEntries.length) return r
+  const day = isDay(today) ? today : date
+  const words = paceClause(tracker, allEntries, { now: now || (isDay(day) ? dayNoon(day) : new Date()), partsState })
+  return words ? { ...r, extra: words } : r
+}
+
+function baseReading(tracker, kind, answer = {}) {
   const { status = 'answered', entries = [], allEntries = [], previous = null, running = false, date, today, locale } = answer
   const scale = scaleOf(tracker)
   const unit = unitOf(tracker)

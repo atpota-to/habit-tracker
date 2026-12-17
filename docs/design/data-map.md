@@ -1365,16 +1365,31 @@ not a PDS record; the reported person is never told.
 ### 3.11 `services/supporterService.js` (BFF)
 
 `PATREON_URL`, `stripeEnabled`, `startCheckout(oauthClient, plan: 'monthly' | 'yearly')`
-(form POST, navigates away), `openBillingPortal(oauthClient)`,
-`fetchSupportInfo(oauthClient)` → `{ ok, supporter: { active, tier, source } | null,
+(form POST of the plan and the session token, navigates away; throws signed
+out), `openBillingPortal(oauthClient)` (form POST of the session token),
+`fetchSupportInfo(oauthClient)` → `{ ok, supporter: { active, tier, source, sources } | null,
 stripeConfigured: bool | null }` (never throws; `ok: false` with both unknown
-when it couldn't ask; `hooks/useSupportInfo.js`).
-Show Stripe when `stripeEnabled && stripeConfigured !== false`. Stripe returns
+when it couldn't ask; `hooks/useSupportInfo.js`). `supporter` is the union of
+every provider (`sql/027`, `docs/SUPPORTERS.md`): `source` the newest that
+counts (`stripe`, `apple` or `patreon`), `sources` all that count now.
+Show Stripe when `stripeEnabled && stripeConfigured !== false`. What the
+Support sheet offers a supporter is `hooks/useSupportInfo.js#supportSheetChoice`,
+checked in this order: one whose newest support is Patreon gets Manage on
+Patreon when `PATREON_URL` is set, unless a Stripe plan counts too and Stripe
+is offered (then Manage your support, so the plan can be cancelled from
+Settings); else one whose `sources` has `apple` and not `stripe` gets no Manage
+your support (what counts is changed with Apple, not in Stripe's portal) but
+"You support the app through the App Store. You can change it in your Apple
+Account settings."; else one whose `sources` has `stripe`, while Stripe is
+offered, gets Manage your support; anyone else only Done (the portal is
+offered only while a Stripe plan counts and Stripe is offered). With no `sources` (an older backend), `source`
+alone says what counts. Stripe returns
 to `/settings?support=success&session_id=…` or `?support=cancelled`:
 `hooks/useSupportReturn.js`, mounted by `screens/settings/Settings.jsx`,
 toasts it, strips the params and, after a success, reads your status again a
 few times (the webhook can land after the first read).
-`readSupporterSet(dids)` → `Set<did>` \| null (null: couldn't ask; the badge
+`readSupporterSet(dids)` → `Set<did>` \| null (from the public
+`trackerapp_supporters` view, `did` and `status` only; null: couldn't ask; the badge
 beside names reads it through `hooks/useSupporters.js`;
 `feedService.loadSupporterSet` is the lenient twin feed enrichment uses).
 
@@ -1502,10 +1517,10 @@ hidden rather than claim nobody you follow is here. Through
 | `utils/scale.js` | `toStored`, `fromStored`, `formatStored` | scale clamped 0..6 |
 | `utils/duration.js` | `formatDuration`, `formatDurationPadded` (`1h 06m`, §2.8), `formatClock`, `hoursMins` (`0:42`), `hoursSpaced` (the legacy goal voice), `hmsToSeconds` | nothing outside the file calls `hoursMins` or `hoursSpaced` |
 | `utils/format.js` | `relativeTime`, `timeLabel`, `dayLabel`, `formatNum`, `formatCompact`, `formatReading(real, unit)`, `pluralize`, `namesWords(names)` ("A, B and C", "A, B, C and 2 more"; `spacesView.js` re-exports it) | a tracker's reading is `utils/readings.js#trackerReading` |
-| `utils/dates.js` | `dayKey`, `parseDayKey`, `dayName`, `weekdayName`, `isoWeek`, `weekWindow`, `shiftWeek`, `weekDays`, `dateToIso`, `isoToDate`, `plusDays`, `hhmm`, `shortDate`, `groupByDay`, `routeDayWords(date, now)` (a route's day in its name: "today", "Saturday", "12 Oct"; `friendsFeed.js` re-exports it) | local days, Monday weeks (D-18) |
+| `utils/dates.js` | `dayKey`, `parseDayKey`, `dayName`, `weekdayName`, `isoWeek`, `weekWindow`, `shiftWeek`, `weekDays`, `dateToIso`, `isoToDate`, `plusDays`, `hhmm`, `shortDate`, `groupByDay`, `routeDayWords(date, now)` (a route's day in its name: "today", "Saturday", "12 Oct"; `friendsFeed.js` re-exports it), `dayStamp(day)` and `stampDay(iso)` (a goal's day stored as its noon UTC, the same day in every zone, and read back; an older local-midnight stamp reads as its day) | local days, Monday weeks (D-18) |
 | `utils/labels.js` | `LABELS`, `LABEL_IDS`, `labelOf`, `labelName` | screens go through `utils/trackerGlyph.js#colorIdOf` (§1.4); the UI applies `data-label="<id>"` and `tokens.css` maps it to the `--l-*` roles (architecture rule 3) |
 | `utils/exportData.js` | `downloadFile`, `trackerCsv`, `exportTrackerCsv`, `exportTrackerJson`, `exportDocument(state)`, `exportAllJson(state)` | a game's rows are scored with `gameSessionTotal`; `exportDocument` covers every record kind, check-ins included |
-| `utils/goals.js` | `deriveGoalStatus` | the one goal engine |
+| `utils/goals.js` | `deriveGoalStatus`, `goalSeriesDays`, `countFromDay(goal, agg, tracker)` | the one goal engine; a total or a count counting from its start (`goal.countFrom: 'start'`, D-30 §8) leaves out what was logged before the start day |
 | `utils/metrics.js` | `habitStreak`, `forgivingStreak`, `successCount`, `loggedPeriodCount`, `periodData`, `periodProgress`, `lastNPeriods` (streak boxes), `lastNDays`, `heatmapDays`, `todayState`, `todayValueScaled`, `valuesByDate`, `recentValues`, `targetCurrentScaled`, `meanScaled`, `habitPeriod`, `habitTarget`, `habitRate`, `habitMultiPerDay`, `habitPerDayMax`, `PERIOD_LABEL`, `PERIOD_THIS`, `goalReached`, `allTimeMaxScaled`, `streakMilestone`, `STREAK_MILESTONES` (3, 7, 14, 30, 60, 100, 150, 200, 365, 500, 1000), `entriesInScope` | Monday weeks; real clock (§4.4); no imports |
 | `utils/analytics.js` | `localKey`, `parseDay`, `dailyItemCounts` (alias `dailyCountEntries`), `dailyDurationTotals`, `withinRange`, `series`, `fillDays`, `buckets`, `fillBuckets`, `bucketLabel`, `calendarCells`, `maxValue`, `distributionByChoice`, `durationByCategory`, `sessionsForDay` (→ `[{ rkey, startedAt, endedAt, seconds, category, note, entry }]`), `findSessionConflicts`, `fieldSeries`, `rollupSeries`, `parseRollupExpr`, `evalRollup`, game helpers (§2.11) | real numbers out, local-day buckets |
 | `utils/leveling.js` | `XP`, `cumulativeXpForLevel`, `levelForXp`, `levelProgress`, `TITLES`, `titleForLevel`, `titleUnlockedBetween`, `schemesUnlockedBetween`, `nextSchemeUnlock`, `BADGES`, `BADGES_BY_ID`, `deriveStats`, `computeXp`, `levelingFromXp`, `deriveLeveling` | XP weights are a parity contract with `trackerapp_levels` SQL; check-in records must not score (D-2); imports `constants/schemes.js` for the scheme unlocks |
@@ -1520,13 +1535,14 @@ hidden rather than claim nobody you follow is here. Through
 | `utils/richtext.js` | `utf8Len`, `buildRichText`, `externalEmbed`, `clampPostText`, `POST_MAX_GRAPHEMES`, `postBudget`, `hostOf` | the composer's budget (300 graphemes less the mention line) |
 | `utils/og.js` | `ogImageUrl(params)`, `shareUrl({ ref, to, ... })` | URL builders; the functions may not be deployed; `hue` is accepted from older links and ignored |
 | `utils/appLink.js` | `appOrigin`, `buildAppLink` | |
-| `utils/pace.js` | `daysBetween`, `targetPace`, `targetPaceForTracker`, `projectPace` | `targetPaceForTracker` needs a `reach` goal and `value.startDate`; only projects carry `startDate` and projects have no goal, so today it never returns a pace (use `targetPace` with explicit dates) |
+| `utils/pace.js` | `daysBetween`, `projectPace` | a project's pace (its steps against the finish-by date); a goal's pace is `goalPace.js` (P9.2) |
+| `utils/goalPace.js` | `buildsOverTime`, `hasPlan`, `goalPlan(tracker, entries, { now })`, `paceNote`, `paceLine`, `paceShort`, `paceRows`, `checkpointRow`, `paceMark`, `endText`, `dayText`, `challengePaceWords`, `restartedGoal`, `startAgainGoal`, `startAgainWords`, `canStartAgain`, `mapGoalFigures`, `checkpointIssuesFor`, `checkpointProblem`, `MAX_CHECKPOINTS` | pure (P9.2, D-30; `check-goal-pace`): a reach goal's plan from `goal.startDate` through its dated checkpoints (a missed one through where the goal stood) to `goal.deadline`, or to the last dated checkpoint, over `goals.js#goalSeriesDays`; Start again's goal and words; the words take the page's figure formatter (`trackerPage.js#goalFigureWords`) |
 | `utils/cricket.js` | §2.11, plus `CRICKET_TARGETS`, `faceValue`, `cricketDecided` | |
 | `utils/emojiSearch.js` | `searchEmojis`, `suggestEmojis` | |
 | `utils/feed.js` | `buildFeed(trackers, entriesByTracker)` → `[{ date, items }]` | excludes backfill but not unlisted |
 | `utils/haptics.js` (`haptic(kind)`, `setHapticsEnabled`, `isHapticsSupported`), `utils/geom.js` (`prefersReducedMotion`; `haptics.js` imports it), `utils/device.js` (`isTouchDevice`, `isWakeLockSupported`), `utils/mobileAutofocus.js` (`initMobileAutofocusGuard`, `autoFocusedField(node, active)`, `opensKeyboard(el)`) | | haptics exist only where the Vibration API does (not iOS). The guard (`main.jsx`, touch devices only) blurs a field that arrives on the page already focused and would open the on-screen keyboard (a text input, a textarea, a contenteditable), so the keyboard opens only on a tap. It leaves alone a field a tap brought into being, which carries `data-tap-focus` or sits in a wrapper that does (AmountInput's typing field, the check-in's note sheet, the log sheet's journal field, New board and Rename, Find people's search, a condition Add a condition just made), and an input that opens no keyboard (radio, checkbox, button-like, range, colour, file, hidden) or a picker (time, date, datetime-local, month, week). The decision is pure over fake elements, asserted by check-shell |
 | `utils/versionService.js` | `init`, `onUpdate`, `getVersionInfo`, `checkForUpdates`, `setBusy`, `hasPendingReload`, `reloadForUpdate`, `applyPendingReload`, `deferNextUpdate` | busy flag: §5.5 |
-| `utils/updateGate.js` | `startUpdateGate`, `isUpdateHeld`, `isUpdateAnnounced`, `updateGateState`, `subscribeUpdateGate`, `sealUpdateGate`, `UPDATE_GATE_TIMINGS` | the launch update gate: §5.5 |
+| `utils/updateGate.js` | `startUpdateGate`, `isUpdateHeld`, `isUpdateAnnounced`, `wantsUpdateReveal`, `updateGateState`, `subscribeUpdateGate`, `sealUpdateGate`, `UPDATE_GATE_TIMINGS` | the launch update gate and its hand-off to the app: §5.5 |
 | `utils/agentInstructions.js` | `loggableTrackers`, `spaceTrackersLeftOut`, `buildAgentInstructions`, `buildSkillFile` | excludes game, archived and connected trackers, and any in a space (the leak rule: an agent writes public entries) |
 | `utils/didResolver.js`, `plcDirectoryService.js` (`getPlcDirectoryUrl`, `setPlcDirectoryUrl`, `buildPlcDirectoryUrl`, `fetchFromPlcDirectory`), `appViewService.js` (`getAppViewUrl`, `setAppViewUrl`, `buildXrpcUrl`, `getAppViewProxyHeader`) | §3.8 | `getAppViewProxyHeader()` is hardcoded to Bluesky; the two setters write `tracker-appview-url` / `tracker-plc-directory-url` and no screen calls them (no settings row exists) |
 | `utils/landingSample.js`, `utils/landingModel.js` | `buildLandingWeek(now)`, `landingMoment(now)`, `LANDING_WEEK_DID`, `LANDING_TIME`; `landingModel(now)` (`LANDING_TILES`, `LANDING_CHALLENGE`) | `dayKey` comes from `dates.js` |
@@ -1891,7 +1907,10 @@ itself, signed in or out (§5.7).
   no tabs show before first run. The loading screen itself is the page's
   own shape (`app/BootPlaces.jsx`, spec §10.5). AppRoot also holds booting
   while the launch update gate does (`utils/updateGate.js`, §5.5), whatever
-  `gatePhase` says.
+  `gatePhase` says, and a moment past it while the boot screen the gate held
+  gives way to the app (`app/useBootReveal.js` over `gate.js#drawnPhase`,
+  §5.5): the phase drawn, and on `<html data-app>`, stays booting until the
+  app is.
 - **signed-out**: nobody is signed in; `gate.js#signedOutView(pathname)` says
   what the address draws: `'landing'` at `/`, `'create-account'` at
   `/create-account`, `'public'` for a public page (`nav.js#publicPageOf`,
@@ -1951,7 +1970,7 @@ signed out and during first run included; homes follow `architecture.md`
 | `app/effects/Toaster.jsx` + `ui/Toast` | `role="status" aria-live="polite"` in a region named "Messages", a close button, one action button (it runs, then the toast goes), error tone with an icon and words; a toast that goes with focus in it puts focus on `<main>` (an open sheet keeps it). Its timer waits while focus or the pointer is in it (`toastStore.holdToast`); one with an action lives at least 8s (`ACTION_TTL`). Above the tab bar on a phone (above a page's own foot, `--tabbar-h`, and a sticky Save), bottom right on desktop, in the band right of a column marked `data-column="main"` (`--toast-band`, at least 280px); at the top while a sheet is open on a phone; on the check-in's page, under its bar on a phone and top right beside its column on desktop. A toast pushed with `{ dismissible: false }` (`effects/useStateToast.js`: `SignInPrompt`, `LoadErrorPrompt`) has no close button and stays; while one is up the Toaster publishes their height plus the region's gap on `<html>` as `--toast-hold`, which moves the check-in's page (its sync line, then the card) down on a phone, and elsewhere `--toast-room` (from the window's bottom edge to its top, and a 16px gap; on desktop only while it reaches over the main column), which the shell's and FocusLayout's end and scroll padding take and a phone foot grows by (`--toast-foot-room`); a control focused under it is scrolled clear (`app/useFocusClear.js`) (spec §10.5) |
 | `app/OverlayHost.jsx` | draws the app-wide overlays (`app/overlays.js` kinds `compose`, `log`, `report`, `import`, a workout's Import from a file, P8.6: `openImportSheet(trackerUri)`, `screens/tracker/workout/ImportSheet.jsx`, and `accounts`, P9.1: `openAccounts(intent?)`, `screens/accounts/AccountsSheet.jsx`) and registers the composer hand-off with `state/uiStore.js`; a held one (asked for during a check-in, or over another overlay) opens at the first moment nothing holds it. An error boundary (`OverlayBoundary`) closes a sheet that fails to load (its chunk not cached, offline) or throws while drawing, with a toast ("That needs a connection the first time. Try again when you're back online." offline, else "Couldn't open that. Try again."), rather than taking the screen under it to the route's error page. Signed out (`useSignedOut`) all five kinds need an account (`NEEDS_ACCOUNT`, from `overlays.js#OVERLAY_NEEDS_ACCOUNT`): one asked for is never drawn and is closed at once (held ones are released first, then closed), so it holds nothing else back |
 | `app/effects/LevelWatcher.jsx` | waits 1500 ms for the level to settle and adopts silently (`markLevelClaimed`) only after a complete load (`loadedAt`); a rise toasts `Level N · <title>` with "See it" → achievements, then `markLevelClaimed`; never lowers `claimedLevel` |
-| `app/effects/GoalWatcher.jsx` | celebrates goal met, project 100%, toggle streak milestones, only on a real false-to-true change (first observation is silent); the pure diff is `utils/completions.js`; waits while celebrations are held |
+| `app/effects/GoalWatcher.jsx` | celebrates goal met, project 100%, toggle streak milestones and a goal's checkpoint first reached (D-30 §11: "Halfway reached · Books"), only on a real false-to-true change (first observation is silent; a goal edited since the snapshot before, `goalSignature`, takes where it stands as its baseline, so a lower target or Start again's Undo celebrates nothing); the pure diff is `utils/completions.js` (`checkpointKey`, the `checkpoint` event); waits while celebrations are held |
 | `app/effects/ReconcileTimerWatcher.jsx` | one toast per conflict key `trackerUri::startedAt` ("A timer was stopped on two devices", 8 s), action Resolve opens the tracker's page with `state.focus = 'reconcile'` (the "Stopped on two devices" card); held back while that page is open, which shows the card itself |
 | `app/effects/Celebration.jsx` | `haptic('celebrate')` and a success toast (4 s), no overlay; a retracted completion takes its toast down |
 | `app/effects/SignInPrompt.jsx` | a toast that stays while `needsSignIn` |
@@ -2046,7 +2065,22 @@ with the legacy CSS.
   worker activating) `isUpdateAnnounced()` is true: the sync words read
   "Updating the app" (`app/syncWords.js`, `SyncStatus`, signed out too) and
   BootScreen's status label says it. Signed out, a held boot is the neutral
-  page (AppRoot's Gate), with the words centred. Harness: `--updating`.
+  page (AppRoot's Gate), with the words centred. The reload it makes leaves
+  a mark for the build it loads (sessionStorage `tracker-update-reveal`:
+  when, and whether the words were up), taken at start: that build's boot
+  screen says the words from its first frame (`isUpdateAnnounced`, until
+  sealed or `CARRY_MS`, 4s) and `wantsUpdateReveal()` holds until the app is
+  drawn. Then `app/useBootReveal.js` keeps the boot screen while the words go
+  (`html[data-reveal]`, SyncStatus.module.css: they fade and their line
+  closes) and the next screen's code comes (`screens.jsx#whenScreenReady`,
+  `viewTransitions.js#screenAtPath`; 2s at most), and
+  `viewTransitions.js#revealTransition` crossfades the boot screen into the
+  app (kind `reveal`, `base.css`: `<main>` named `page`, `--dur-reveal`),
+  its state change `sealUpdateGate()` inside `flushSync`, so the app never
+  draws the words. A hold that gave up wants the same for the old build.
+  Without the View Transitions API or under reduced motion the app is drawn
+  at once; AppRoot seals in a layout effect then, so carried words never
+  paint in it. Harness: `--updating` and `--updating reload`.
 - `versionService` reloads on a new worker unless busy. Busy
   (`hooks/useAppUpdater.js`): auth not ready, a flow path
   (`utils/permalinks.js#isFlowPath`: New tracker, a check-in and its summary,
@@ -2309,7 +2343,7 @@ viewer makes too, with no viewer DID.
 | Next morning: last night's check-in open until noon (D1b), or Let it go | `utils/checkin.js#catchUpFor`, `utils/homeLetGo.js`, `checkinDevice.setLetGo` | OFF |
 | Week ledger (desktop): one row per tracker grouped by check-in, days across, This week column | `homeModel.weekLedger` over `kept.js#ledgerRows`, `weekSummary`; `dates.weekWindow` | OFF |
 | Friends rail (desktop) | `hooks/useHomeFriends.js` (`useFeed('following')`, `homeModel.friendsToday`) | AV |
-| Challenge rail (desktop): the public board's top three and the gap ("4.4 km to 2nd.", "Level with 1st") | `screens/home/HomeChallenge.jsx`: `useJoinedChallenge`, `useChallengeBoard`, `challengeSelfProgress`, `homeModel.rankLine` (over `groups.js#gapWords`) | OFF, AV, NET |
+| Challenge rail (desktop): the public board's top three and the gap ("4.4 km to 2nd.", "Level with 1st"), then your pace on a challenge counting up to a target ("Behind the pace, 3.7 km a day reaches 100 km.", P9.2) | `screens/home/HomeChallenge.jsx`: `useJoinedChallenge`, `useChallengeBoard`, `challengeSelfProgress`, `homeModel.rankLine` (over `groups.js#gapWords`), `challengeView.js#paceLine(v, status, phase, now)` | OFF, AV, NET |
 | Challenge rail: your tracker stopped counting (its column or total went private, P8.3): no figure, the note says why ("Heart rate is private now, so Ride doesn’t count here.") | `HomeChallenge.jsx`: `utils/challenge.js#challengeStoppedWords(status, name)` over `challengeSelfProgress`'s stopped status (`challengeProgressFor`, `stopped: { code, key, label }`, indeterminate) | OFF |
 | Space press to start (`Space` key) | `app/keyboard.js` | |
 
@@ -2415,6 +2449,8 @@ call is §2.6's.
 | List: entries newest first by day, paged, photos with a viewer | `screens/tracker/journal/Journal.jsx` over `utils/journal.js` (`journalDays`, `JOURNAL_PAGE`, `photoLabel`), `hooks/useJournalPhotos.js`, `resolveImageUrl` (NET) | OFF |
 | Dataset: this week's volume vs last week, last session, best, rows by day | `dataset.js` (`lastSession`, `bestByName`, `bestPerField`, `weeklyVolume`, `rowRollup`, `namingField`) | OFF |
 | Game: record (played, W-L-D, % won, best), head to head, results, new or resume match, scorecard (opponent, rounds per side, cricket grid, result, discard), wake lock | §2.11; `utils/game.js`, `utils/gameScorecard.js`, `hooks/useGameMatch.js`, `hooks/useCricketTurn.js`; `useWakeLock` | OFF |
+| Pace toward a goal (P9.2, D-30): a number tracker's head says the pace in its note ("Since 9 Oct" as its label for a goal counting from a date) and marks the bar where the pace line stands today; after the metric tiles, Pace (At this rate where it agrees with the pace, To get there, Reached; Start again with what it would do, its Undo toast; Add a checkpoint when there are none) and Checkpoints (Reached, to go, Missed by; Add once none is ahead, to `…/edit/goal?add=checkpoint`), each with the goal's figure as its meta where the head doesn't print it (a metric tile printing it left out); the inspector compact; nothing on someone else's tracker or while the private parts are held | `trackerPage.js#heroModel` (`paceNote`, `paceMark`), `goalPlanSections(t, entries, { now })` (`{ pace: { meta, line, rows, again? }, checkpoints, restart, addNext }`), `planFigureSpec`, `goalFigureWords`, `headCarriesGoal`; `TrackerBody.jsx#GoalPlan` (skipped on `project.js#goalPartsHold`; `goalPace.js#startAgainGoal`, `trackerStore#setGoal`, `pushToast` with Undo); `ui/SolidHero`'s `progress.mark`, `ProgressBar`'s `mark`, `Section`, `List`, `ListRow` | OFF |
+| The pace in a few words (D-30 §10): Trackers' rows, the board's tiles this week, Home's tracker rows, the check-in's card (as before its day) and its summary's answer rows: "on pace", "3 books behind the pace", "past 31 Dec" | `goalPace.js#paceShort`; `trackerPage.js#paceClause`, `paceReading(t, entries, { now, partsState, carriesFigure })`; `boardTiles.js#rowReading`, `tileModel`; `homeModel.js#trackerSubtitle`; `checkinFlow.js#cardMeta`, `answerReading(…, { pace: true })` (`CheckinDone.jsx`) | OFF |
 | Project: pace, steps (manual toggle, linked status line), add, rename, unlink, remove, reorder, link a step to a tracker | §2.12; `utils/projectSteps.js` (`stepsModel`, `paceLine`, `linkCandidates`, `linkedTitle`, `finishByWords`), `hooks/useProjectSteps.js` | OFF |
 | Running clock: start, stop, category, discard, "running on another tracker: start here" | §2.8; `startClockWithToast`, `stopClockWithToast`, `timeTracking.js#clockModel` | OFF |
 | Connected: "Tracked automatically from …", no log actions | `hasConnection` | |
@@ -2434,6 +2470,7 @@ form's, through the §4.9 models. Spec §6 "Workouts" has the words.
 |---|---|---|
 | New tracker's tenth kind, A workout ("Runs, rides, swims"), then Sport in step 1 (the six; Next waits: "Pick a sport to continue"), seeding the sport's template (name, default columns, default metrics); the one page the same | `trackerForm.js#KINDS`, `kindOf`, `pickKind`, `pickSport`, `stepBlocker` over `constants/onboardingPresets.js` (`workout-<sport>`) and `trackerDraft.js#draftFromPreset`; `create/Steps.jsx#SportGrid`, `OnePage.jsx`; the typed ideas are `searchIdeas` over `onboardingPresets.js#SEARCH_PRESETS`, which leaves the six templates and `cycling-maintenance` out | |
 | Columns: the known ones the sport offers, on and off, fixed words, a unit beside each, each one's Who can see it; no totals, no columns of its own; turning one off in New tracker takes the default metrics it breaks | `trackerForm.js#workoutColumnChoices`, `setWorkoutColumn`; `settings/WorkoutEditor.jsx` (`FieldsEditor.jsx#ColumnWho`) | |
+| Counts, By when and Checkpoints under a reach goal that builds over time (P9.2, D-30): Counts (Everything or From a date, a total in all or a count; From's date), the date (clearing it keeps the checkpoints' dates), a card per checkpoint (its figure, a date with or without By when, a name with a suggested one, Remove with Undo), Add a checkpoint from where the goal stands now (at most 12; added on open with `?add=checkpoint`), a checkpoint at or past the goal, dated after By when or before the plan's start, or not past one dated before it marked and blocking Save; an edit keeps the cadence and period it doesn't show | `settings/GoalPlanFields.jsx` (in `GoalFields.jsx`, also New tracker's goal step; `TrackerSettings.jsx` reads `?add=checkpoint`); `goalForm.js#formBuilds`, `formCanCountFrom`, `formStartDay`, `checkpointIssues`, `nextCheckpoint`, `goalFromForm` (`keptShape`); `trackerForm.js#createBlocker`'s `CHECKPOINT_BLOCKER`, `stepBlocker`; `goalText.js#goalClause`, `goalSpan` and `trackerForm.js#goalLineFor` end with "by 31 Dec" or "from 1 Jan to 31 Dec" | OFF |
 | Goal: none by default; Reach starts on a weekly distance; a count in the sport's nouns | `trackerForm.js#defaultGoal`, `workout.js#weeklyDistanceGoal`; `GoalFields.jsx#startGoal` | |
 | Settings: Sport in Details (re-words untouched default metrics and a cadence not yet logged), "How it's logged" "A workout" (the mode fixed at create), the columns with the form's removal confirm | `trackerForm.js#setSport` (`workout.js#metricsForSport`), `locksFor`, `settingsPatch`; `DetailsFields.jsx#SportField`; `TrackerSettings.jsx`'s confirm over `removedParts`; `updateTracker` | OFF |
 | The page: the week's distance and count in the head, the default tiles less those the head says, the month heading's distance and count, Best (Fastest; Longest when no tile shows it), History's one-line rows, "Log a run" and Same again | `trackerPage.js#heroModel`, `figureSpec`, `workoutWeek`, `metricTiles`, `monthModel`, `workoutBestRows`, `historyItems`, `mainAction`; `WorkoutParts.jsx`, `TrackerBody.jsx`, `TrackerFoot.jsx`, `History.jsx` | OFF |
@@ -2684,7 +2721,7 @@ check scripts (`check-tracker-models.mjs`, `check-social-models.mjs`).
 | `clock.js` | `LAST_CLOCK_KEY`, `readLastClock`, `writeLastClock`, `elapsedSeconds` | `homeView.js` |
 | `charts.js` | `projectSeries`, `computeStat`, `rangeWord`, `capBars`, `emptyDayValue`, `hasReading`, `goalLineOf`, `cellTint` (re-tint for the new labels), `TYPE_WORD`, `STAT_WORD`, `PERIOD_WORD`, `splitWord`, `NO_ENTRIES`, `NO_CONFIG`, `CHARTABLE`, `TYPE_WORDS`, `datasetSources`, the widget config builder, `widgetModel(widget, tracker, entries)` | `insightsView.js`, `WidgetSheet.jsx`, `DashboardWidget.jsx` |
 | `trackerSettings.js` | `goalEquals` (decides whether Save is offered), `goalScaleOf`, `goalMeasure`, `goalPeriod`, `goalPeriods`, `settingsSummary`, `firstEntryDay`, `plural`, `lockNote`, `fieldTypeWord`, `fieldDetail`, `rollupDetail`, `categoryRows` (counts, not tints), `configLine` | `trackSettingsView.js`, `TrackerSettings.jsx` |
-| `challengeView.js` | `clamp01`, `fmtDate`, `windowText`, `challengeWindow`, `heroReading`, `readingText`, `paceLine`, `valueFormatter`, `challengeCount` (was `leagueCount`; copy says league) | `leaguesView.js` |
+| `challengeView.js` | `clamp01`, `fmtDate`, `windowText`, `challengeWindow`, `heroReading`, `readingText`, `paceLine` (P9.2: `(v, status, lifecycle, now)`, drawn under your figure on the challenge and on Home's card), `valueFormatter`, `challengeCount` (was `leagueCount`; copy says league) | `leaguesView.js` |
 | `challenge.js` (existing) | `templateFromDraft`, `templateFromTracker`, template keys, `metricFor` (scale clamped 0..6), `compatibleTrackers` (new for D-3) | `CreateChallengeSheet.jsx`, `ChallengeDetailSheet.jsx` |
 | `feedItem.js` | `myFeedItems` (exclude unlisted), `runningItem`, `feedEntryText`, `feedDetailText`, `whoOf`, `trackOf`, `clockOf`, `isTextPayload`, `isNotes`, `feedItemFromRecords(entry, tracker, profile)`, one `feedItemFor` (drop the duplicate `logItemFor`), `stampOf`, `engagementWord` (says "noted"), the AppView-item-to-entry reshape from `publicTracks` | `feedTimeline.js`, `ActivityDetailSheet.jsx`, `homeView.js`, `soloBodyView.js`, `profileView.js`, `FeedView.jsx` |
 | `levelText.js` | `levelWords({ level, title, progress })` → `{ head, xp, pct, into, span }` | `profileView.js` |
@@ -2696,7 +2733,7 @@ check scripts (`check-tracker-models.mjs`, `check-social-models.mjs`).
 | `connection.js` (existing) | `summarizePreview` (past days before `connectedAt` or today), `looksLikeNsid` | `ConnectionForm.jsx`, `LexiconPicker.jsx` |
 | `onboarding.js` | `buildGroups(selectedIds, essentials)`, folder defs (2+ enabled), `needsOnboarding(state, sync)` | `Onboarding.jsx`, `Layout.jsx` |
 | `folders.js` (imported since P8.4, §7.4) | member reorder that keeps hidden (archived) slots; keep challenge URIs | `FolderSheet.jsx` |
-| `completions.js` | the goal-met, project-complete and streak-milestone diff | `GoalWatcher.jsx` |
+| `completions.js` | the goal-met, project-complete, streak-milestone and checkpoint-reached diff (an edited goal is a new baseline, `goalSignature`) | `GoalWatcher.jsx` |
 | `num.js` (unreferenced, §7.4) | `clamp`, `snapToStep`, `ratio`, `pct`, `pctStr`, `initials` | `components/mt/num.js` |
 | `permalinks.js` | `splitAtUri`, `recordUri`, `recordPathForUri`, `parseRecordRoute`, `composerForCollection`, `isFlowPath` (rewritten for the new flows) | `sheetRoutes.js` |
 | `presetShape.js` (unreferenced, §7.4) | `shapeOf(preset)`, `personaShape(persona)` | `onboarding/MiniLane.jsx` |

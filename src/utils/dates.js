@@ -130,6 +130,32 @@ export function isoToDate(iso) {
 }
 
 /**
+ * A calendar day as a goal stores it (D-30: By when, a checkpoint's date,
+ * the day a goal counts from): noon UTC of that date, so its date part is
+ * the same day for every reader in every zone, as a challenge's dates are
+ * (groups.js#dayIso). undefined for anything but a real 'YYYY-MM-DD'.
+ */
+export function dayStamp(key) {
+  const s = String(key || '').trim()
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return undefined
+  const d = new Date(`${s}T12:00:00.000Z`)
+  return Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== s ? undefined : d.toISOString()
+}
+
+/**
+ * The day a goal's stored date names ('' when none): the date part of a
+ * day stamp (noon UTC, `dayStamp`'s), else the reader's local day of an
+ * older full instant (local midnight, as goals were written before; a
+ * preset's "in 365 days"; a startDate stamped as the moment it was set).
+ */
+export function stampDay(iso) {
+  if (!iso) return ''
+  const s = String(iso)
+  if (/^\d{4}-\d{2}-\d{2}T12:00:00(\.000)?Z$/.test(s)) return s.slice(0, 10)
+  return isoToDate(s)
+}
+
+/**
  * The local day key `n` days after `from` (a Date or a day key; default now).
  * Negative `n` goes back.
  */

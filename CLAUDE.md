@@ -30,7 +30,7 @@ Trackers · Friends · You), specified in `docs/design/`:
 - `docs/design/plan.md`: the phased build plan with checkboxes. Read its
   "Next session: start here" section first (what's left and in what order),
   then pick the next unchecked item, tick it and log the session in the same PR.
-- `docs/design/decisions.md`: product decisions D-1 to D-29; all are decided
+- `docs/design/decisions.md`: product decisions D-1 to D-30; all are decided
   except D-14 (the app name), which is deferred.
   Ask the owner rather than guessing an undecided one.
 - `docs/design/artboards/*.dc.html` and `png/`: the reference artboards.
@@ -57,7 +57,8 @@ removed at P7.1; nothing in the code follows them. The shell lives under
     `Screen.jsx` (`<main>`, the header), `RecordRoute.jsx` (the record
     permalinks: a tracker, a challenge, an entry or an area), `overlays.js` + `OverlayHost.jsx` (app-wide sheets; `openImportSheet`, a workout's import, P8.6; `openAccounts`, the Accounts sheet, P9.1),
     `Composer.jsx` (the Bluesky composer), `BootScreen.jsx` + `BootPlaces.jsx` (the
-    loading screen in each page's own shape), `RunningClock.jsx`, `SyncStatus.jsx`,
+    loading screen in each page's own shape; `useBootReveal.js` its hand-off
+    to the app after an update), `RunningClock.jsx`, `SyncStatus.jsx`,
     `nav.js` (paths and the `open*` movers), `pageTransition.js` +
     `viewTransitions.js` (page and step transitions), `keyboard.js`, `theme.js`,
     `effects/` (one global effect per file).
@@ -90,8 +91,9 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   Vercel project: `api/oauth/*`, `api/client-metadata.js`, `api/jwks.js`,
   `api/spaces/read.js` (another member's space records), `api/push/*` (check-in
   reminders), `api/moderation/report.js` (private reports), `api/stripe/*`
-  (supporters); `lib/`; `scripts/` (the OAuth and VAPID key generators,
-  `check-push.mjs`).
+  and `api/appstore/*` (supporters through Stripe and the App Store); `lib/`;
+  `scripts/` (the OAuth and VAPID key generators, `check-push.mjs`,
+  `check-native-auth.mjs`, `check-appstore.mjs`).
 - `jetstream-consumer/`: the firehose → Supabase worker (registry-driven,
   `src/collections.js`). Not Vercel: a long-running host, deployed in the social phase.
 - `mcp/`: an MCP server that reads and logs to your own repo directly (`whoami`,
@@ -109,12 +111,12 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   and `elevation` with a `unit`; `get_entries` returns a workout row's public
   route as `route`, its polyline as stored, never a route kept in the
   private space, P8.6).
-- `sql/`: Supabase migrations `001` to `026`: `001`/`002` the BFF session tables
+- `sql/`: Supabase migrations `001` to `027`: `001`/`002` the BFF session tables
   (required for auth), `010` onwards the AppView's tables and views (`016`
   supporters, `021` moderation, `022` time, `023` game, `025` units, `026`
-  routes) and the
-  private tables only the backend touches (`021`'s reports, `024`'s push
-  reminders). All objects live in a dedicated **`trackerapp` Postgres schema**
+  routes, `027` App Store supporters: `trackerapp_supporters` becomes a view)
+  and the private tables only the backend touches (`021`'s reports, `024`'s
+  push reminders, `027`'s supporter entitlements and App Store tables). All objects live in a dedicated **`trackerapp` Postgres schema**
   (see Conventions); what is applied where: `docs/SETUP.md`.
 - `scripts/`: `validate-lexicons.js`; the check scripts (`check-*.mjs`, under
   Commands); `build-emojis.js`; `icons/` (the SVG masters, `render-icons.mjs`);
@@ -131,14 +133,32 @@ removed at P7.1; nothing in the code follows them. The shell lives under
 - `docs/`: `SETUP.md` deploy and config; `SPACES.md` atproto Spaces (private data);
   `MODERATION.md` reports, who can like and reply, blocks; `SUPPORTERS.md`;
   `OG.md` share cards; `tracker-framework*.md` the data model.
-- `docs/ios/`: the native iOS app (SwiftUI, iOS 27), specs only so far; the
-  code will live in `ios/`. `README.md` (start here: Mac setup, the build plan,
-  owner decisions), `port/00-conventions.md` (binding over the other specs) and
-  `port/01` to `25` (the data layer, design system, screens, HealthKit, App
-  Intents and Siri, Foundation Models, Xcode, StoreKit supporters, the Health
-  opt-in). It reuses the BFF, lexicons and AppView except two server changes
-  (the native sign-in redirect, App Store supporters). A web change that
-  alters behaviour or copy a spec quotes should be carried into that spec.
+- `docs/ios/`: the native iOS app (SwiftUI, iOS 27): its specs, which follow
+  the web at `2ac5180` plus #177's own edits (the rest of P9.2 and P9.3 is
+  the README's S0.9); the code lives in `ios/`. `README.md` (start here:
+  the status, Mac setup, TrackerKit on Linux, the build plan, owner
+  decisions), `port/00-conventions.md` (binding over the other specs) and
+  `port/01` to `25` (the data layer, with Phase 8's units and metrics,
+  private fields and areas, and workouts and routes in `07` to `09`; design
+  system, screens, HealthKit, App Intents and Siri, Foundation Models,
+  Xcode, StoreKit supporters, the Health opt-in). It reuses the BFF,
+  lexicons and AppView except two server changes, both built (the native
+  sign-in redirect, App Store supporters). A web change that alters
+  behaviour or copy a spec quotes should be carried into that spec.
+- `ios/`: the native app's code, begun (the build plan's Phases 1 and 2;
+  no app target or Xcode project yet): `Packages/TrackerKit` (the SwiftPM
+  core: the model, ids and scale, the JS-semantics helpers, the design
+  tokens, and Phase 2's first utils so far: dates and durations, units
+  and figures, workouts and routes, the GPX and FIT readers; its
+  `TrackerIntents` and `TrackerIntelligence` targets still stubs; Swift
+  6.4.1, built and tested on Linux), `Tools/` (the Node exporters
+  `export-trackerkit-data.mjs`, `export-tokens.mjs` and
+  `export-collation.mjs`, whose outputs are committed; `models-fixture.mjs`,
+  a verbatim copy of `check-tracker-models.mjs`' fixture, 00's C-57;
+  `routes-fixture.mjs` and `workout-import-fixture.mjs`, verbatim copies
+  of the route benches' builders, and `route-walks.mjs`, for the
+  exporter's routes part, C-149; `README.md`) and
+  `Tracker/Resources/Preview/` (the exporter's preview snapshot).
 
 ## Commands
 
@@ -154,7 +174,13 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   `check-trackers`, `check-tracker-form`, `check-tracker-models` (also the
   store bundled for a workout's clone, Duplicate, create and its `entryMode`
   lock, and a workout's XP; a workout's routes setting through create,
-  update, Duplicate, Track this too and a clone), `check-timeprojgame` (time, projects, games),
+  update, Duplicate, Track this too and a clone), `check-goal-pace` (pace
+  toward a goal: which goals take a date, the plan, behind and At this
+  rate, the rate words, checkpoints (missed, undated goals, their marks),
+  counting from the start, Start again, the head and the page's sections,
+  the few words on other surfaces, the form's Counts, By when and
+  checkpoints, their blockers, the goal words, the challenge's pace, the
+  lexicon's `#checkpoint` and `countFrom`), `check-timeprojgame` (time, projects, games),
   `check-journalboard` (journals, boards), `check-connection`,
   `check-glyphs`; people `check-friends`,
   `check-groups`, `check-spaces` (also the space declarations' parity with
@@ -199,7 +225,8 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   Plus `scripts/design/check-tokens.mjs` (contrast in both themes, no hex outside
   `src/ui/tokens.css`, no legacy imports), `scripts/design/check-controls.mjs`
   (keyboard, focus and targets in the gallery) and `cd backend && npm run check`
-  (the reminder schedule).
+  (the reminder schedule, the native app's sign-in redirect and App Store
+  supporters: `check-push`, `check-native-auth`, `check-appstore`).
 - `node scripts/preview/shoot.mjs / /friends --size both --theme both`: screenshot
   routes with fixture data. `--all` shoots every route and checks each lands on
   its screen key (with a `--variant` that adds records, every row with it;
@@ -227,7 +254,10 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   routes Public, five imported runs with their trimmed routes; Cycling's in
   A private space, three imported rides whose routes are only in their
   parts with `--spaces`, and nowhere with `--spaces off` or neither; with
-  `--social` Mira's public Running route on the Friends feed), …),
+  `--social` Mira's public Running route on the Friends feed), `pace`
+  (Books and Sketchbook, goals with a date and checkpoints, `detail:Books`,
+  `settings:Books/goal`; Autumn kilometres counting up to 100 km, its pace
+  on the challenge and Home), …),
   `--units metric|imperial` (the account's system; `device:<s>` for the device
   alone),
   `--logged-out` (the landing, the sign-in, and the public pages read only as a
@@ -235,7 +265,9 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   Enter and Continue at bsky.social as steps make the round trip), `--accounts`
   (more accounts on this device: Mira signed in, Jonas signed out; the
   Accounts sheet, Welcome back signed out, a switch), `--booting`, `--updating` (a new build
-  installing behind the boot screen), `--spaces` (`--spaces off`: a device
+  installing behind the boot screen; `--updating reload` lets it take
+  control: the reload and the boot screen giving way to the app, with
+  `--motion` the reveal's frames), `--spaces` (`--spaces off`: a device
   where spaces don't work, no parts in the snapshot), `--social` (a
   fake AppView; `--appview hold|error|empty`, `--unread`, `--referrals <n>`),
   `--pds error|hold[:<who>|:<method>|:<who>/<method>]` (someone's PDS failing,
@@ -263,8 +295,14 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   or a local `playwright-core`).
 - Backend: `cd backend && npm install`; `npm run keys` (OAuth keys), `npm run vapid`
   (VAPID keys); deploy as a separate Vercel project (Root Directory = `backend/`).
+- iOS core (Swift 6.4.1; installing it on Linux: `docs/ios/README.md`,
+  "TrackerKit on Linux"): `swift test --package-path ios/Packages/TrackerKit`.
+  After a change to a JS module an exporter reads (`ios/Tools/README.md`),
+  run it with Node 22 and commit what it writes: `node
+  ios/Tools/export-trackerkit-data.mjs`, `export-tokens.mjs`,
+  `export-collation.mjs`.
 
-There is no test suite beyond those scripts; a screen is checked by shooting it in both themes and sizes and reading the PNGs against its artboard.
+The web has no test suite beyond those scripts; a screen is checked by shooting it in both themes and sizes and reading the PNGs against its artboard.
 
 ## AT Protocol model (read before touching auth/data code)
 
@@ -284,6 +322,17 @@ PDS; aggregated social reads come from the Supabase AppView.
   (`tracker-backend-did`), and the accounts this device has signed in with
   (`utils/accounts.js`, `tracker-accounts`, public fields only); a switch moves
   the pointer and reloads, since every per-account cache is keyed by DID.
+  The iOS app signs in through the same BFF: the callback may hand the
+  session to an address listed exactly (`backend/lib/config.js`,
+  `nativeRedirectKind`), a claimed https one (`NATIVE_HTTPS_REDIRECTS`, an
+  associated domain of the app; the one to use) or a private-use scheme
+  (`NATIVE_REDIRECT_URIS`, `to.atpota.tracker://oauth/callback`, the
+  fallback: any app can claim a scheme, so a scheme sign-in asks the
+  account's server for its consent page, `prompt=consent`, and is refused,
+  `NATIVE_CONSENT_UNSUPPORTED`, when its metadata's `prompt_values_supported`
+  lacks `consent`). A native login passes nothing else on, and
+  `isAllowedFrontend` never matches an opaque origin. Both unset, the web
+  flow is unchanged (`backend/scripts/check-native-auth.mjs`).
 - **Identity** is user-configurable: never hardcode `plc.directory` or the AppView;
   go through `src/utils/plcDirectoryService.js` / `appViewService.js`.
 
@@ -322,7 +371,10 @@ tracker/entry/goal code.
   and Average are all `reach` with a different `aggregation` (latest/sum/mean). Goal
   status is **derived, never stored** via the pure `src/utils/goals.js#deriveGoalStatus`;
   the no-goal sentinel returns `met:null` (never `true`), so open and linked trackers
-  never read as complete.
+  never read as complete. A reach goal that builds over time may carry a
+  `deadline`, a `startDate`, up to 12 `checkpoints` and, on a total or a
+  count, `countFrom: 'start'` (counting only from the start day) (P9.2 and
+  P9.3, D-30: Status, "Pace toward a goal").
 
 The old habit/target/average/logbook lexicons are **deleted** (`sql/019_substrate_recut.sql`).
 The consumer registry indexes all six tracker collections. The MCP server (`log`,
@@ -530,7 +582,12 @@ into those pages, with `POLICY_DATE` moved on.
   holds the boot screen and reloads behind it, so a stale cache never draws the
   old build first (a hold past 1.5s reads "Updating the app" where the sync
   words go); it fails open (offline, a first visit, the OAuth return, a
-  budget run out) and is sealed once the app is drawn. After that a new
+  budget run out) and is sealed once the app is drawn. Its reload leaves a
+  mark (`tracker-update-reveal`), so the new build's boot screen says the
+  words from its first frame, then gives way to the app in two beats
+  (`app/useBootReveal.js`: the words go and their line closes, then
+  `viewTransitions.js#revealTransition` crossfades it into the app,
+  `--dur-reveal`; none under reduced motion). After that a new
   version waits while a flow or an editor (a check-in's setup, Edit profile, a
   tracker's settings), first run or an overlay holding a draft is open
   (`hooks/useAppUpdater.js`, `utils/permalinks.js#isFlowPath`). On an
@@ -567,7 +624,9 @@ Phase 8 (units, metrics on a tracker, Areas, and workouts with routes; D-24
 to D-28) is built: units (P8.1), metrics on a tracker (P8.2), private
 fields (P8.3), Areas (P8.4), workouts with their templates (P8.5 and P8.7),
 and routes with GPX and FIT import (P8.6). Phase 9 is P9.1 (D-29): the
-sign-in and several accounts on one device, anisota's pattern.
+sign-in and several accounts on one device, anisota's pattern; and P9.2
+(D-30) and P9.3, its follow-up: pace toward a goal, a date to reach it by,
+checkpoints, counting from a date and Start again.
 Underneath: the lexicons, BFF auth, the Supabase AppView schema, the Jetstream consumer
 (authored, not deployed) and the optimistic offline-first data layer. Each
 paragraph below gives the data-layer facts, then where the UI lives;
@@ -578,8 +637,9 @@ a TabBar under 1000px, a Sidebar from 1000px (`app/Shell.jsx`: the places, New
 tracker with `N`, the next check-in on pages other than Home, your account, the
 sync words). The app-wide effects mount in `AppRoot`, above the gate
 (`app/effects/`, `app/OverlayHost.jsx` and a few hooks): the router bridge,
-preferences, toasts, the overlay host, the level, goal and double-stop watchers,
-the celebration, the sign-in and failed-load prompts, the foreground resync,
+preferences, toasts, the overlay host, the level, goal (and a checkpoint
+reached) and double-stop watchers, the celebration, the sign-in and
+failed-load prompts, the foreground resync,
 reminders, the updater and the keyboard layer (`N`, `/` search, `Space` on Home,
 the check-in's keys; single-character keys only
 while this device's Keyboard shortcuts setting is on, D-17). App-wide sheets open
@@ -856,6 +916,72 @@ re-writes their targets on the amount. New tracker has no Metrics section;
 a workout starts with its sport's default metrics (Workouts, below). Nothing
 server side (the consumer, SQL, AppView and MCP are unchanged). Preview:
 `--variant metrics` (Run, Strength, Reading, and a new form, Ride).
+
+**Pace toward a goal** (P9.2 and P9.3, D-30). A reach goal that
+builds over time (a total in all, a count of entries, rows or matches, a
+latest reading; not an average, a total per period, a per-day reading
+such as a counter's or a daily cadence's unless it comes down, nor a
+workout's moving time: `utils/goalPace.js#buildsOverTime`) may carry By
+when (`goal.deadline`) and checkpoints (`goal.checkpoints[]`, at most 12,
+the `#checkpoint` def `{ value, date?, name? }`), and a total or a count
+may count only from its start (`goal.countFrom: 'start'`, knownValues
+`all`, `start`, absent = all), all three byte-identical on the five
+`#goal` copies (the challenge's `#goal` carries none), with
+`goal.startDate`, the plan's start, stamped when the first is set and
+re-stamped by a copy or Start again. Days are stored as the day's noon UTC
+(`dates.js#dayStamp`, read by `stampDay`). The goal engine reads
+`countFrom` itself (`goals.js#countFromDay`: entries before the start
+day's are left out of `deriveReach` and `goalSeriesDays`, the tracker's
+`createdAt` when there is no `startDate`), so every reader of the goal's
+status agrees. `utils/goalPace.js` holds every pace rule (pure;
+`check-goal-pace`): the plan (`goalPlan`) runs from where the goal stood
+on its start day (0 counting from it) through each dated checkpoint (one
+missed bends the line through where the goal stood on its day) to the
+target at the deadline, or with no deadline to the last dated checkpoint
+(`plan.end`), a dated point at the end of its day; on pace or behind by
+how much (a count in whole numbers), At this rate once a tenth of the
+plan has gone (3 to 14 days) and only where it agrees with the pace,
+To get there (`rateWords`), each checkpoint Reached, next, or Missed by,
+Start again (`canStartAgain`, `restartedGoal`, `startAgainGoal`,
+`startAgainWords`: the same plan from today or the day after a date gone
+by within the month, whole months kept, counting from the new start), and
+the words (`paceNote`, `paceLine`, `paceShort`, `paceRows`,
+`checkpointRow`, `paceMark`, `challengePaceWords`); the figure formatter
+is passed in (`trackerPage.js#goalFigureWords`), so it imports no page
+words. The goal's figures move together (`mapGoalFigures`), and a
+checkpoint at or past the target, dated after By when or before the
+plan's start, or not past one dated before it, blocks Save
+(`checkpointIssuesFor`, `checkpointProblem`,
+`trackerForm.js#CHECKPOINT_BLOCKER`). The goal form keeps a reach's
+cadence and a reading's period it doesn't show (`goalForm.js#keptShape`).
+Derived, never stored; nothing server side (the consumer, SQL, AppView
+and MCP are unchanged). UI (no artboard; spec §6 "Pace toward a goal"):
+Counts (Everything or From a date), By when and Checkpoints under the
+goal's amount in a tracker's Goal section and New tracker's goal step
+(`settings/GoalPlanFields.jsx` in `GoalFields.jsx`, over
+`goalForm.js#formBuilds`, `formCanCountFrom`, `checkpointIssues`,
+`nextCheckpoint`; `?add=checkpoint` opens it with one added); the goal's
+words end "by 31 Dec" or "from 1 Jan to 31 Dec" (`goalText.js#goalSpan`,
+`trackerForm.js#goalLineFor`); a number tracker's head says "Since 9 Oct"
+for a goal counting from a date, the pace in its note and marks the bar
+(`trackerPage.js#heroModel`, `ui/ProgressBar`'s `mark`); Pace and
+Checkpoints after the metric tiles, with Start again (Undo) and Add
+(`trackerPage.js#goalPlanSections`, `TrackerBody.jsx#GoalPlan`; a metric
+tile repeating the plan's figure left out, `planFigureSpec`); the pace in
+a few words (`goalPace.js#paceShort`, `trackerPage.js#paceClause`,
+`paceReading`) on Trackers' rows and board tiles (`boardTiles.js`), Home's
+rows (`homeModel.js#trackerSubtitle`), the check-in's card and summary
+(`checkinFlow.js#cardMeta`, `answerReading`; "past 31 Dec" alone only
+after a line printing "of 24 books", `paceReading`'s `line`); a
+checkpoint reached toasts (`completions.js`' `checkpoint` events,
+`app/effects/GoalWatcher.jsx`; an edit to the goal is never a completion,
+`goalSignature`); a
+challenge counting up to a target says your pace under your figure and on
+Home's card (`challengeView.js#paceLine(v, status, lifecycle, now, {
+withTarget })`, `groups.js#challengeFigure`, `Challenge.jsx`,
+`HomeChallenge.jsx`). Someone else's tracker doesn't say it (spec
+§10.33). Preview: `--variant pace` (`detail:Books`, `detail:Sketchbook`,
+`detail:Films`, `settings:Books/goal`, `checkin:evening`).
 
 **Private fields** (P8.3, D-26). A form (dataset) column's `#field` may carry
 `visibility` (`public`, `unlisted`, `private`: knownValues, absent = public),
@@ -1246,8 +1372,8 @@ invite to a challenge, open on Bluesky), then Trackers | Check-ins | Badges
 (`feedService.loadUserFeed`, `loadPublicTrackers`, the follow lists from
 `trackerapp_follow_records` resolved through `getProfiles`) or straight off their
 PDS, and each part says it is coming online while the AppView is dark. The
-**supporter badge** reads the public `trackerapp_supporters` table
-(`feedService.loadSupporterSet`, `hooks/useSupporters.js`) and shows beside names
+**supporter badge** reads the public `trackerapp_supporters` view (`did` and
+`status` only, `sql/027`; `feedService.loadSupporterSet`, `hooks/useSupporters.js`) and shows beside names
 on feed cards, replies, the leaderboard, You and the profile head
 (`screens/you/SupporterBadge.jsx`).
 
@@ -1408,14 +1534,39 @@ link, post the invite on Bluesky, the count and the ladder) and the invite promp
 (`settings/ReferralSheet.jsx#ReferralPrompt` over `hooks/useReferralInvite.js`) in
 first run's profile step and the You were invited row.
 
-**Supporters** (`docs/SUPPORTERS.md`). A recurring **Stripe** subscription
-(monthly/yearly, run through the BFF: `backend/api/stripe/{create-checkout-session,create-portal-session,webhooks,status}.js`;
-the price ids live only on the backend as `STRIPE_PRICE_MONTHLY`/`_YEARLY`, and the
-user's DID/handle ride Stripe metadata) and a **Patreon** link (`VITE_PATREON_URL`).
-The webhook upserts `trackerapp_supporters` (`sql/016`, public-readable since it is
-a badge), read back through the authenticated `status` endpoint. UI: the Support
-the app row on You and Settings opens a sheet (Monthly, Yearly, Patreon, Manage
-once you are one; hidden when none is set up and you aren't one); Stripe returns to
+**Supporters** (`docs/SUPPORTERS.md`). Three ways in, one badge. A recurring
+**Stripe** subscription (monthly/yearly, run through the BFF:
+`backend/api/stripe/{create-checkout-session,create-portal-session,webhooks,status}.js`;
+the price ids live only on the backend as `STRIPE_PRICE_MONTHLY`/`_YEARLY`, and only
+those prices count; checkout takes the session token and stamps the session's
+DID into Stripe metadata, never a DID from the form; the webhook applies nothing
+without `STRIPE_WEBHOOK_SECRET`); an **App Store** subscription from the
+iOS app (the app is planned, `docs/ios/port/24-supporters-storekit.md`; its
+backend is built: `backend/api/appstore/{account-token,verify,notifications}.js`
+over `lib/appstore.js`, `lib/appstore-db.js` and Apple's root certificate
+embedded in `lib/apple-roots.js`, through `@apple/app-store-server-library`; a
+purchase belongs to the account whose app account token, a random UUID the
+backend issues per DID, it carries; off, 503 `not_configured`, until
+`APPSTORE_BUNDLE_ID` and `APPSTORE_APP_APPLE_ID` are set); and a **Patreon**
+link (`VITE_PATREON_URL`). `sql/027` keeps every subscription as one private
+row of `trackerapp_supporter_entitlements` (provider, its id, state, expiry;
+written only through `trackerapp_apply_entitlement`, which never lets an older
+event overwrite a newer one, nor a future-dated one hold a row, and
+`trackerapp_claim_entitlement`, which only fills an unclaimed App Store
+purchase's DID, so a stale verify still claims it and a second account gets
+409) and makes
+`trackerapp_supporters` a public view of `did` and `status` alone, listing only
+the DIDs that support now, the union of every provider (`lib/supporters.js`:
+`isActiveNow`, `mergeEntitlement` and `claimEntitlement` are the SQL's JS
+twins, a parity contract;
+016's table, with its Stripe ids, kept private as `trackerapp_supporters_016`).
+The authenticated `status` endpoint answers `{ active, tier, source, sources }`
+and `appStoreConfigured`. UI: the Support the app row on You and Settings opens
+a sheet (Monthly, Yearly, Patreon; once you are one, Manage your support while
+a Stripe plan counts and Stripe is offered, or Manage on Patreon for a Patreon supporter:
+`useSupportInfo.js#supportSheetChoice`; one who supports only through the App
+Store is told to change it in their Apple Account's settings; hidden when none
+is set up and you aren't one); Stripe returns to
 `/settings?support=…` (`hooks/useSupportReturn.js`); the badge is under Public
 profiles.
 
@@ -1537,7 +1688,12 @@ and `hooks/`. The
 theme is System, Light or Dark (`app/theme.js`, `preferences.theme`).
 
 **Deferred.** The deploy steps nothing in the code can do (`plan.md`; the SQL
-through `sql/026` is applied, `docs/SETUP.md`): the VAPID keys,
+through `sql/026` is applied, `docs/SETUP.md`): `sql/027` (deploy the backend
+first, then apply 027 right after it is live, never the other way round: the
+old webhook would drop Stripe's events unretried, so once 027 is in never run
+the pre-027 backend again; where an older backend is live with Stripe on,
+deploy the backend ahead of the merge, since both projects build from `main`;
+`docs/SUPPORTERS.md`), the `APPSTORE_*` settings for App Store supporters, the VAPID keys,
 `CRON_SECRET` and a scheduler for reminders, `ENABLE_SPACES` for spaces, and
 the consumer (now covering
 `…follow`/`…like`/`…progress`/`…referral`/`…block`/`…time`/`…game` and the

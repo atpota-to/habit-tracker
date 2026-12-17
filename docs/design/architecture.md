@@ -46,7 +46,10 @@ src/
     RouteError.jsx  SkipLink.jsx
     pageTransition.js   transitionFor: which way a route change moves, pure
     viewTransitions.js  withPageTransitions (the router's navigate, Back and
-                        Forward drawn as view transitions) and stepTransition
+                        Forward drawn as view transitions), stepTransition and
+                        revealTransition (the boot screen into the app)
+    useBootReveal.js    the gate's phase as drawn: the boot screen the update
+                        gate held gives way to the app, the words first
     effects/            the root's global effects, one file each: RouterBridge,
                         PageTransitions, PreferencesSync, Toaster, LevelWatcher, GoalWatcher,
                         ReconcileTimerWatcher, Celebration, SignInPrompt,
@@ -484,7 +487,11 @@ timeline engine) was deleted at the swap (plan P2.11). Nothing in `app/`,
   after boot, and a loaded screen's `lazy()` draws in the same render
   (`screenReady`). A flow whose steps live in state (first run, Start
   something together) moves them with `stepTransition(direction, update)`;
-  the step's container carries `data-step`. Nothing runs under reduced
+  the step's container carries `data-step`. The boot screen the launch
+  update gate held gives way to the app through `revealTransition` (kind
+  `reveal`), driven by `app/useBootReveal.js`, which keeps the drawn phase
+  booting until the words have gone and the next screen's code is loaded
+  (`gate.js#drawnPhase`; data-map §5.5). Nothing runs under reduced
   motion or where the browser has no view transitions.
 - Each screen is its own lazy chunk under a per-layout `errorElement`
   (`ScreenError`), so one broken screen shows an error inside the layout and

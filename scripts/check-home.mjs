@@ -1052,5 +1052,129 @@ check('the default fixture has no workout: Home reads exactly as before', () => 
   ok(st.trackers.every((t) => !W.isWorkout(t)), 'no workout, so no workout branch runs')
 })
 
+/* ---- pace toward a goal on Home (D-30): the rows, kept.js and the challenge card ---- */
+
+// Thursday 17 December 2026, local noon; a goal's dates as day stamps (noon
+// UTC), read by their date part, so these hold in any zone. A date's words
+// come from goalPace.js#dayText, the lines' own call.
+const PACE = await import('../src/utils/goalPace.js')
+const { dayStamp: stampOf } = await import('../src/utils/dates.js')
+const { paceLine: challengePace } = await import('../src/utils/challengeView.js')
+const { dayIso, phaseOf } = await import('../src/utils/groups.js')
+const { challengeLifecycle } = await import('../src/utils/challenge.js')
+const NOW_P = new Date(2026, 11, 17, 12)
+const LATER_P = new Date(2027, 0, 5, 12)
+const pday = (date, value) => ({ uri: `at://${PREVIEW_DID}/to.atpota.tracker.entry/${date}`, value: { date, value } })
+// Books: 3 before the plan, then 2 a month to August and 1 a month after: 23 by 10 Dec.
+const BOOKS_P = [pday('2025-09-01', 3)]
+for (let m = 1; m <= 12; m++) BOOKS_P.push(pday(`2026-${String(m).padStart(2, '0')}-10`, m <= 8 ? 2 : 1))
+const booksGoalP = (over = {}) => ({
+  type: 'reach',
+  aggregation: 'sum',
+  direction: 'increase',
+  targetValue: 24,
+  deadline: stampOf('2026-12-31'),
+  startDate: stampOf('2026-01-01'),
+  checkpoints: [{ value: 10, date: stampOf('2026-06-30') }, { value: 20, name: 'Almost there' }],
+  ...over,
+})
+const booksP = (goal, over = {}) => ({
+  uri: `at://${PREVIEW_DID}/to.atpota.tracker.number/books`,
+  substrate: 'number',
+  value: { name: 'Books', inputMethod: 'value', unit: 'books', scale: 0, visibility: 'public', createdAt: '2025-06-01T10:00:00Z', goal, ...over },
+})
+// A journal: 8 notes in November, 4 in December, the last on the 16th.
+const NOTES_P = []
+for (let i = 1; i <= 8; i++) NOTES_P.push({ value: { date: `2026-11-${String(i * 3).padStart(2, '0')}`, value: 1 } })
+for (const d of ['2026-12-02', '2026-12-04', '2026-12-08', '2026-12-16']) NOTES_P.push({ value: { date: d, value: 1 } })
+const sketchesP = {
+  uri: `at://${PREVIEW_DID}/to.atpota.tracker.list/sketches`,
+  substrate: 'list',
+  value: {
+    name: 'Sketches',
+    inputMethod: 'note',
+    visibility: 'public',
+    createdAt: '2026-10-20T10:00:00Z',
+    goal: { type: 'reach', basis: 'count', targetValue: 30, deadline: stampOf('2026-12-31'), startDate: stampOf('2026-11-01'), checkpoints: [{ value: 25 }, { value: 20, date: stampOf('2026-12-15') }, { value: 10, date: stampOf('2026-11-30') }] },
+  },
+}
+
+check('pace on Home’s rows: after the reading, as Trackers’ row says it (trackerSubtitle)', () => {
+  const t = booksP(booksGoalP())
+  eq(H.trackerSubtitle(t, BOOKS_P, NOW_P, {}), '23 of 24 books · on pace', 'on pace, after the figure')
+  eq(H.trackerSubtitle(t, BOOKS_P.slice(0, 9), NOW_P, {}), '19 of 24 books · 3 books behind the pace', 'behind, by a whole count')
+  eq(H.trackerSubtitle(t, BOOKS_P, LATER_P, {}), `23 of 24 books · past ${PACE.dayText('2026-12-31', LATER_P)}`, 'past its date: the date alone, the row already prints the figure')
+  eq(H.trackerSubtitle(t, [...BOOKS_P, pday('2026-12-14', 2)], NOW_P, {}), '25 of 24 books', 'met: no pace')
+  eq(H.trackerSubtitle(booksP(booksGoalP({ deadline: undefined, checkpoints: undefined })), BOOKS_P, NOW_P, {}), '23 of 24 books', 'no date and no checkpoint: no plan, no pace')
+  eq(H.trackerSubtitle(booksP(booksGoalP({ startDate: stampOf('2026-12-17'), checkpoints: undefined })), BOOKS_P, NOW_P, {}), '23 of 24 books', 'the plan’s first day says nothing (every plan is on pace then)')
+  eq(H.trackerSubtitle(booksP(booksGoalP(), { visibility: 'unlisted' }), BOOKS_P, NOW_P, {}), '23 of 24 books · on pace · off your profile', 'the pace before who can see it')
+  eq(H.trackerSubtitle(booksP(booksGoalP(), { visibility: 'unlisted' }), BOOKS_P, NOW_P, {}, { offProfile: false }), '23 of 24 books · on pace', 'the ledger’s footnote says the rest')
+  // A journal's row is its week, so the pace names what is left when the date goes by.
+  eq(H.trackerSubtitle(sketchesP, NOTES_P, NOW_P, {}), '1 note this week · on pace', 'a journal: its week, then the pace')
+  eq(H.trackerSubtitle(sketchesP, NOTES_P.filter((n) => n.value.date !== '2026-12-16'), NOW_P, {}), '0 notes this week · 1 note behind the pace', 'one behind, in its own noun')
+  eq(H.trackerSubtitle(sketchesP, NOTES_P, LATER_P, {}), `0 notes this week · 18 notes to go, past ${PACE.dayText('2026-12-31', LATER_P)}`, 'past: what is left, since the row doesn’t print the goal')
+})
+
+check('pace on Home’s rows waits for a private column’s parts', () => {
+  const form = {
+    uri: `at://${PREVIEW_DID}/to.atpota.tracker.dataset/pushups`,
+    substrate: 'dataset',
+    value: {
+      name: 'Push-ups',
+      inputMethod: 'form',
+      visibility: 'public',
+      createdAt: '2026-01-01T10:00:00Z',
+      fields: [{ key: 'reps', label: 'Reps', type: 'number', scale: 0, unit: 'reps', visibility: 'private' }],
+      goal: { type: 'reach', basis: 'field', key: 'reps', aggregation: 'sum', targetValue: 3000, deadline: stampOf('2026-12-31'), startDate: stampOf('2026-01-01') },
+    },
+  }
+  const rows = []
+  for (let m = 1; m <= 12; m++) rows.push({ uri: `at://${PREVIEW_DID}/to.atpota.tracker.entry/r${m}`, rkey: `r${m}`, value: { date: `2026-${String(m).padStart(2, '0')}-05`, trackerKind: 'dataset', fields: [{ key: 'reps', value: 200 }] } })
+  eq(H.trackerSubtitle(form, rows, NOW_P, {}), '0 sessions this week', 'the parts not said read: no pace, never a figure short')
+  eq(H.trackerSubtitle(form, rows, NOW_P, { partsState: { read: false, reachable: false } }), '0 sessions this week', 'unavailable here: no pace')
+  eq(H.trackerSubtitle(form, rows, NOW_P, { partsState: { read: true, reachable: true } }), '0 sessions this week · 476 reps behind the pace', 'read whole: the pace')
+})
+
+check('kept.js#paceFor: a total in all sets no day’s benchmark (D-30)', () => {
+  const km = (goal, over = {}) => ({ uri: 'at://x/n', substrate: 'number', value: { name: 'Run', inputMethod: 'value', unit: 'km', scale: 1, goal, ...over } })
+  eq(K.paceFor(km({ type: 'reach', aggregation: 'sum', targetValue: 240 })), null, 'a total in all: none')
+  eq(K.paceFor(km({ type: 'reach', aggregation: 'sum', targetValue: 240, deadline: stampOf('2026-12-31') })), null, 'nor with a date to reach it by')
+  eq(K.paceFor(km({ type: 'reach', aggregation: 'sum', targetValue: 3000 }, { inputMethod: 'counter', unit: 'push-ups', scale: 0 })), null, '“3,000 push-ups” in all: none')
+  eq(K.paceFor({ substrate: 'time', value: { goal: { type: 'reach', aggregation: 'sum', targetValue: 360000 } } }), null, 'a time tracker’s hours in all: none')
+  eq(K.paceFor(km({ type: 'reach', aggregation: 'sum', targetValue: 140, period: 'week', scope: 'current' })), 2, 'a weekly 14 km total: 2 a day (the week over 7)')
+  eq(K.paceFor(km({ type: 'reach', aggregation: 'sum', targetValue: 140, cadence: { frequency: 'weekly' } })), 2, 'a weekly cadence spreads the same')
+  eq(K.paceFor({ substrate: 'time', value: { goal: { type: 'reach', aggregation: 'sum', targetValue: 25200, period: 'week', scope: 'current' } } }), 3600, 'a time tracker’s 7h a week: an hour a day')
+  eq(K.paceFor(km({ type: 'reach', aggregation: 'sum', targetValue: 300, period: 'month', scope: 'current' })), 1, 'a monthly 30 km: over 30 days')
+  eq(K.paceFor(km({ type: 'reach', aggregation: 'sum', targetValue: 3650, period: 'year', scope: 'current' })), 1, 'a yearly 365 km: over 365 days')
+  const journal = (goal) => ({ substrate: 'list', value: { inputMethod: 'note', goal } })
+  eq(K.paceFor(journal({ type: 'reach', basis: 'count', targetValue: 30, deadline: stampOf('2027-01-31') })), null, 'a count in all ("30 notes by 31 Jan"): none, never 30 in a day')
+  eq(K.paceFor(journal({ type: 'reach', basis: 'count', targetValue: 7, cadence: { frequency: 'weekly' } })), 1, 'a count spreads over its cadence as a total does: 7 notes a week is one a day')
+  eq(K.paceFor({ substrate: 'game', value: { goal: { type: 'reach', basis: 'count', targetValue: 50 } } }), null, 'a game’s count of matches in all: none')
+  eq(K.paceFor(km({ type: 'reach', aggregation: 'sum', targetValue: 55, period: 'day', scope: 'current' })), 5.5, 'a day’s total is the day’s')
+  eq(K.paceFor(km({ type: 'reach', aggregation: 'latest', targetValue: 715 })), 71.5, 'a latest reading is its target')
+  eq(K.paceFor(km({ type: 'limit', targetValue: 20, cadence: { frequency: 'daily' } })), 2, 'a limit’s cap, as before')
+  eq(K.paceFor(km(undefined)), null, 'no goal')
+})
+
+check('the challenge card: its last day runs all day, and its pace names the target', () => {
+  // Stored as local noon (groups.js#dayIso), its last evening is still running
+  // by its days (phaseOf, the card's), where an instant compare had ended it.
+  const runs = { name: 'December runs', substrate: 'dataset', goal: { type: 'reach', basis: 'count', targetValue: 20 }, template: { name: 'Running', inputMethod: 'form', entryMode: 'workout', sport: 'run', fields: W.workoutColumns('run') } }
+  const last = { ...runs, startDate: dayIso('2026-12-01'), endDate: dayIso('2026-12-17') }
+  const whole = { ...runs, startDate: dayIso('2026-12-01'), endDate: dayIso('2026-12-31') }
+  const eve = new Date(2026, 11, 17, 20, 30)
+  eq([phaseOf(last, eve), challengeLifecycle(last, eve)], ['active', 'ended'], 'by its days, still active on its last evening')
+  const byUri = { a: { uri: 'a', value: last }, b: { uri: 'b', value: whole } }
+  const p = (uri, createdAt) => ({ rkey: uri, value: { challenge: uri, createdAt } })
+  eq(H.pickChallenge([p('a', '1'), p('b', '2')], (u) => byUri[u], (v) => phaseOf(v, eve))?.challenge.uri, 'a', 'the rail shows the one ending today, the soonest')
+  const st = (current, target = 20) => ({ type: 'reach', direction: 'increase', current, target, met: current >= target })
+  eq(challengePace(last, st(15), phaseOf(last, eve), eve, { withTarget: true }), 'Behind the pace, 5 runs today reaches 20 runs.', 'its last day: what is left today, the target named in its sport’s nouns')
+  eq(challengePace(last, st(15), challengeLifecycle(last, eve), eve, { withTarget: true }), '', 'read as ended, it would have said nothing')
+  eq(challengePace(whole, st(5), phaseOf(whole, NOW_P), NOW_P, { withTarget: true }), 'Behind the pace, 1 run a day reaches 20 runs.', 'behind: the rate, the target named')
+  eq(challengePace(whole, st(5), phaseOf(whole, NOW_P), NOW_P), 'Behind the pace, 1 run a day gets you there.', 'the page’s own line leaves the target to the head')
+  eq(challengePace(whole, st(12), phaseOf(whole, NOW_P), NOW_P, { withTarget: true }), 'On pace, 21 runs at this rate.', 'on pace: the projection, floored to whole runs')
+  eq(challengePace(whole, st(20), phaseOf(whole, NOW_P), NOW_P, { withTarget: true }), '', 'met: nothing')
+})
+
 console.log(`check-home: ${passed} passed, ${failed} failed`)
 if (failed) process.exit(1)

@@ -112,6 +112,7 @@ import {
   parseShare,
   parseSpaces,
   parseUnits,
+  parseUpdating,
   parseUpload,
   privateFieldsProblem,
   preloadModules,
@@ -255,7 +256,11 @@ Flags
                        trimmed route; Cycling's in A private space, its three newest imports
                        whose routes are parts in the personal space with --spaces, nowhere with
                        --spaces off or without it; with --social Mira's Running, her public
-                       routes on the Friends feed);
+                       routes on the Friends feed), pace (Books and Sketchbook, goals with a
+                       date and checkpoints, asked last in the evening check-in:
+                       detail:Books, settings:Books/goal; Films, counting from its start,
+                       its date gone by, Start again: detail:Films; Autumn kilometres
+                       counting up to 100 km: its pace on the challenge and Home);
                        comma-separate to combine. first-run expects data-app="onboarding"
   --now <iso>          the fixture's moment AND the browser clock (default: the artboards'
                        ${ARTBOARD_NOW}; \`now\` is the real time; a bare date means local noon)
@@ -303,11 +308,16 @@ Flags
                        repos answer; the AppView stays dark unless --social. Signing in from a
                        step comes straight back signed in (the fake /oauth/login)
   --booting            hold /oauth/session open and shoot the boot screen in the shell
-  --updating           a new build installing at launch: a fake service worker controls the page
+  --updating [reload]  a new build installing at launch: a fake service worker controls the page
                        and its update never finishes, so the launch update gate
                        (src/utils/updateGate.js) holds the boot screen; the shot waits until it
                        says "Updating the app". Signed in the shell's shape, with --logged-out the
-                       plain page
+                       plain page. \`--updating reload\`: once it says so the new build takes
+                       control, the gate reloads behind the boot screen, and the build it loads
+                       says it from its first frame and dissolves into the app (the shot is the
+                       app; <name>-carried-… the reloaded boot screen when the harness catches it;
+                       with --motion, <name>-reveal-<ms>ms-… frames from the reveal's start: the
+                       words going, then the crossfade)
   --spaces [off]       serve atproto Spaces (the space: grant, two spaces, /spaces/read);
                        \`--spaces off\` serves none, as plain runs do (no grant, no space XRPC), and
                        says so: a device where spaces don't work (ENABLE_SPACES off, another
@@ -344,7 +354,7 @@ Flags
                        preferences.units; signed out the device's language instead) |
                        device:metric | device:imperial (only the device's language, en-GB or en-US,
                        leaving the account's unset). The file name says -units-<s>
-  --stripe <mode>      the fake BFF's /api/stripe/status: off | configured | supporter
+  --stripe <mode>      the fake BFF's /api/stripe/status: off | configured | supporter | appstore
   --report <mode>      the fake BFF's /moderation/report: sent (default) | not-set-up | signed-out
                        | rate-limited | error | hold (no answer before the shot: Send stays busy)
   --bsky-profile       an app.bsky.actor.profile record in the account's own repo
@@ -576,7 +586,12 @@ function parseArgs(argv) {
     else if (a === '--first-load') o.firstLoad = parseFirstLoad(val())
     else if (a === '--logged-out') o.loggedOut = true
     else if (a === '--booting') o.booting = true
-    else if (a === '--updating') o.updating = true
+    else if (a === '--updating') {
+      // `--updating reload`: the word is the flag's, never a target.
+      const { mode, next } = parseUpdating(argv, i)
+      i = next
+      o.updating = mode
+    }
     else if (a === '--no-shortcuts') o.shortcuts = false
     else if (a === '--axe' || a === '--focus-walk') {
       const { value, next } = parseA11yFlag(argv, i)
@@ -1334,8 +1349,9 @@ function resolvePath(raw, fixture, spaceFixture, social = null) {
 // What the gate must settle on for a scenario (src/app/gate.js): a phase, or
 // the phases it may settle on.
 function phaseFor(sc) {
-  // The update gate holds booting whoever is signed in (signed out too).
-  if (sc.updating) return 'booting'
+  // The update gate holds booting whoever is signed in (signed out too);
+  // --updating reload settles on the scenario's phase once it has reloaded.
+  if (sc.updating && sc.updating !== 'reload') return 'booting'
   if (sc.loggedOut) return 'signed-out'
   if (sc.booting) return 'booting'
   if (String(sc.variant || '').split(',').includes('first-run')) return 'onboarding'
@@ -1557,8 +1573,9 @@ async function main() {
   // which brings workouts, tracker-running-routes-…). Only those: a tracker
   // an older variant adds (journal's Sky, connected's Posts) keeps its
   // <collection>-<rkey> name, as before P8.2, so shots pair across it.
-  // private-fields brings metrics (fixture.mjs#variantFlags).
-  const NAMED_VARIANTS = ['metrics', 'private-fields', 'workouts', 'routes']
+  // private-fields brings metrics (fixture.mjs#variantFlags). The pace
+  // variant's two (Books, Sketchbook) are named too: tracker-books-pace-…
+  const NAMED_VARIANTS = ['metrics', 'private-fields', 'workouts', 'routes', 'pace']
   const variantFlags = [...fixtureVariantFlags(opts.variant || 'artboard')]
   if (variantFlags.some((f) => NAMED_VARIANTS.includes(f))) {
     const rest = variantFlags.filter((f) => !NAMED_VARIANTS.includes(f)).join(',') || 'artboard'
@@ -1846,10 +1863,17 @@ async function main() {
     // holds the boot screen (its 10s install budget is the window for the
     // shot). Its loop guard is cleared per document, or the next target in
     // this tab would skip the hold. Push stays unsubscribed.
+    // --updating reload: window.__previewUpdate.takeOver() finishes the
+    // install and takes control (the gate reloads); the document that reload
+    // loads is controlled by the new worker with nothing to install, and
+    // keeps the loop guard and the gate's mark for it.
     if (opts.updating) {
       await context.addInitScript(() => {
+        let tookOver = false
         try {
-          sessionStorage.removeItem('tracker-update-reload')
+          tookOver = sessionStorage.getItem('preview-update-took-over') === '1'
+          sessionStorage.removeItem('preview-update-took-over')
+          if (!tookOver) sessionStorage.removeItem('tracker-update-reload')
         } catch {}
         const target = () => {
           const l = {}
@@ -1874,7 +1898,7 @@ async function main() {
           active: { state: 'activated', scriptURL: url, postMessage() {} },
           pushManager: { getSubscription: async () => null, permissionState: async () => 'prompt' },
           update() {
-            if (!this.installing) {
+            if (!this.installing && !tookOver) {
               this.installing = worker
               this.dispatch('updatefound')
             }
@@ -1892,6 +1916,21 @@ async function main() {
           startMessages() {},
         })
         Object.defineProperty(Navigator.prototype, 'serviceWorker', { get: () => container, configurable: true })
+        window.__previewUpdate = {
+          takeOver() {
+            try {
+              sessionStorage.setItem('preview-update-took-over', '1')
+            } catch {}
+            for (const state of ['installed', 'activating', 'activated']) {
+              worker.state = state
+              worker.dispatch('statechange')
+            }
+            reg.installing = null
+            reg.active = worker
+            container.controller = worker
+            container.dispatch('controllerchange')
+          },
+        }
       })
     }
 
@@ -2072,7 +2111,8 @@ async function main() {
           // longer to settle (not what --appview or --pds hold holds on
           // purpose).
           const busyMs = scenario.loggedOut && isPublicPath(job.path) && !holding ? 6000 : 3000
-          await waitForApp(page, phase, activity, { quiet: !scenario.booting, busyMs })
+          // --updating reload holds the boot screen first, as --updating does.
+          await waitForApp(page, opts.updating === 'reload' ? 'booting' : phase, activity, { quiet: !scenario.booting, busyMs })
           // A record permalink's /log opens the log sheet over the tracker's
           // page, outside <main> and from a lazy chunk, so the screen can
           // settle first under load: wait for the sheet (a tracker that
@@ -2086,6 +2126,11 @@ async function main() {
               timeout: 7000,
             })
             await page.waitForTimeout(150)
+          }
+          // --updating reload: the new build takes control now.
+          if (opts.updating === 'reload') {
+            const shotOf = (part) => join(outDir, `${job.name}-${part}-${sizeName}-${themeLabel}.png`)
+            for (const n of await updateReload(page, { phase, activity, busyMs, documents: () => documents, motion: opts.motion, motionRate: opts.motionRate, shotOf })) notes.push(tag(n))
           }
           // --social on Notifications: it marks what it read as read 800 ms
           // after the read, so let that land before the shot.
@@ -2485,6 +2530,51 @@ async function runStep(page, step, log = null) {
     }
   }
   await page.waitForTimeout(350)
+}
+
+// --updating reload: the new build takes control (the fake worker's
+// takeOver), the launch update gate reloads behind the boot screen, and the
+// build that loads says "Updating the app" from its first frame, then
+// dissolves into the app (app/useBootReveal.js). Shoots the reloaded boot
+// screen when it can catch it (`carried`) and, with --motion, the reveal's
+// frames from its start (html[data-reveal]: the words going, then the
+// crossfade); waits for the app on the scenario's phase. Returns its notes.
+async function updateReload(page, { phase, activity, busyMs, documents, motion, motionRate, shotOf }) {
+  const notes = []
+  const before = documents()
+  // The reloaded document's own DOMContentLoaded (the old one's has fired).
+  const loaded = page.waitForEvent('domcontentloaded', { timeout: 10_000 }).catch(() => null)
+  await page.evaluate(() => window.__previewUpdate.takeOver())
+  for (const end = Date.now() + 5000; documents() === before && Date.now() < end; ) await page.waitForTimeout(10)
+  if (documents() === before) throw new Error('--updating reload: the gate did not reload when the new build took control')
+  await loaded
+  if (motion && motionRate !== 1) await slowMotion(page, motionRate)
+  const saying = () => [...document.querySelectorAll('[role="status"]')].some((e) => e.textContent.includes('Updating the app'))
+  if (motion) {
+    // The reveal's frames, from the moment it starts: the words going
+    // (html[data-reveal]), then the crossfade (html[data-vt="reveal"]).
+    const started = await page
+      .waitForFunction(() => document.documentElement.hasAttribute('data-reveal'), null, { polling: 5, timeout: 15_000 })
+      .then(() => true)
+      .catch(() => false)
+    if (started) notes.push(...(await shootFrames(page, motion, (ms) => shotOf(`reveal-${ms}ms`))).map((f) => `--motion: ${f}`))
+    else notes.push('--updating reload: no reveal ran (is motion reduced, or the View Transitions API missing?)')
+  } else {
+    // The reloaded boot screen, still saying it, before the app is drawn.
+    const caught = await page
+      .waitForFunction(
+        () => !!document.querySelector('main#main[data-screen="booting"]') && [...document.querySelectorAll('[role="status"]')].some((e) => e.textContent.includes('Updating the app')),
+        null,
+        { polling: 5, timeout: 3000 },
+      )
+      .then(() => true)
+      .catch(() => false)
+    if (caught) await page.screenshot({ path: shotOf('carried') }).catch((e) => notes.push(`the carried shot failed: ${String(e.message || e).split('\n')[0]}`))
+    else notes.push('--updating reload: the reloaded boot screen was gone before the harness caught it (no carried shot)')
+  }
+  await waitForApp(page, phase, activity, { busyMs })
+  if (await page.evaluate(saying)) throw new Error('--updating reload: the app still says "Updating the app" once drawn')
+  return notes
 }
 
 // --motion-rate: every --dur-* token (src/ui/tokens.css: the app's motion

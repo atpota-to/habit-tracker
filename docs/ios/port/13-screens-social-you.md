@@ -13,7 +13,7 @@ Scope of this file (the "social-you" slice of the native port):
 | `src/screens/moderation` | The one report sheet, report menu items, block with Undo | `ios/Tracker/Screens/Moderation/` |
 | `src/screens/achievements` | Achievements | `ios/Tracker/Screens/Achievements/` |
 | `src/screens/you` | You (D16), Edit profile, `BadgeIcon`, `SupporterBadge` | `ios/Tracker/Screens/You/` |
-| `src/screens/settings` | Settings and its rows (shared with You), the choice and pause sheets, Sign out, Blocked accounts, Private spaces, Invite friends, the referral sheet | `ios/Tracker/Screens/Settings/` |
+| `src/screens/settings` | Settings and its rows (shared with You; the Accounts row's sheet, `src/screens/accounts`, is 11 §11.3's), the choice and pause sheets, Sign out, Blocked accounts, Private spaces, Invite friends, the referral sheet | `ios/Tracker/Screens/Settings/` |
 | hooks used by these | `useFriendsFeed`, `useFeed`, `useFriendsAppView`, `useFriendsPull`, `useFriendsGroups`, `useFriendsOccurrences`, `useFriendsCounts`, `useFriendsDiscover`, `useFriendsBluesky`, `useThread`, `useUnliked`, `useActivityItem`, `useActorSearch`, `useProfiles`, `useSupporters`, `useFeaturedChallenge`, `useHomeChallenges`, `useChallengeBoard`, `useChallengeBlocks` (with `useBlockedBy`, `unblockAccount`), `useChallengeDiscovery`, `useChallengeList`, `useChallengeNotes`, `useChallengePeople`, `useChallengeRecord`, `useChallengeStandings`, `useGroups` (`useGroupRows`, `useGroupBoard`, `useGroup`), `useGroupsChallenges`, `useSpaceLeaderboard`, `useSpaceField`, `useSpaceSettings`, `useSpaceRecord`, `useLeaderboard`, `useLeveling`, `useUserLevel`, `useUserProfile`, `usePeopleActor`, `usePeopleWeek`, `usePeopleStreak`, `useResolvedDid` (`useResolvedActor`, read through 11's record route), `useAvatarUrl`, `useProfileDraft`, `useReferralInvite`, `useReferralStats`, `useSupportInfo`, `useSupportReturn`, `useYouBack`, `useYouRail`, `useYouStreak`, `useYouFollows`, `useSettingsTheme`; the shared state hooks `useOwnRecords` (`ownBlockRead`), `useLoadRetry`, `useRetryFocus`, `useSignedOut`; and the screen helpers `friends/useOlder.js`, `groups/OwnUnknown.jsx#useStoreRetry` | view models in the app target; the pure logic and the session caches in TrackerKit (§20) |
 
 Read with: `docs/design/spec.md` (binding: §4 layout, §5 components, §6
@@ -23,8 +23,18 @@ known gaps, §10.5 states, §10.24 the public pages' open ends),
 (challenges), §2.15 (social), §2.16 (preferences, profile, progress), §2.18
 (referral), §2.20 (spaces), §3.1 to §3.11 (services and their dark states),
 §6.9 to §6.12 and §6.15 (feature inventory), `decisions.md` (D-3, D-8, D-9,
-D-10, D-12, D-16, D-17, D-20, D-22, D-23 matter most here),
-`docs/ios/port/02-store.md` (every store action this file names),
+D-10, D-12, D-16, D-17, D-20, D-22, D-23 matter most here, and since
+`ddecb23` D-24 to D-28: units, metrics, private columns, areas, workouts
+and routes, and since `2ac5180` D-29: several accounts on one device),
+spec §6 "Workouts", "Routes" and "Sign in and accounts", §10.32 (what
+several accounts leave open), 03 §2.2a (the accounts, iOS's in-process
+switch),
+`docs/ios/port/02-store.md` (every store action this file names), the
+three Phase 8 util specs `07-utils-units-metrics.md` (units, figures),
+`08-utils-privacy-areas.md` (private columns, areas) and
+`09-utils-workouts-routes.md` (workouts, routes), cited here by JS name,
+`docs/ios/port/12-screens-trackers.md` (`RouteFigureView`, the area page
+that reuses this file's challenge rows, `MEASURE_OPTIONS`),
 `docs/ios/port/10-design-system.md` (the primitives: `FeedCard`,
 `FeedRepliesView`, `Standings`, `LevelCard`, `SolidHero`/`SolidPanel`, `Tile`,
 `Board`, `PrivacyNote`, `EmptyState`, `Skeleton*`, `MoreMenu`, `SheetScaffold`,
@@ -32,7 +42,8 @@ D-10, D-12, D-16, D-17, D-20, D-22, D-23 matter most here),
 `ProgressBar`, `Field`, `TextArea`, `SearchField`, `Checkbox`, `StepList`,
 `Card`, `Section`) and `docs/ios/port/11-screens-home-checkin.md` (§1.2
 `AppRouter`, §2.4 screen chrome, §2.5 flows, §2.6 sync status, §2.8
-overlays, §2.9 the Bluesky composer, §2.10 toasts). Artboards D11, D12, D13,
+overlays, §2.9 the Bluesky composer, §2.10 toasts, §11.3 the Accounts
+sheet this file's Accounts row opens). Artboards D11, D12, D13,
 D14, D15, D16, DD5, DD5-phone in `docs/design/artboards/png/`; the rest of
 this slice is not drawn and is built from those artboards' rows, cards and
 sheets.
@@ -111,6 +122,7 @@ ios/Tracker/Screens/
     PeoplePicker.swift
     ChallengeIcon.swift
     ChallengeLine.swift            a challenge row's line, the time kept whole (§6.4)
+    ChallengeRow.swift             ChallengeRow and UnreadRow (§6.4), `compact` for 12's area page (ddecb23)
     OwnUnknown.swift               your own challenges not known yet (+ StoreRetry, §1.4)
   Challenge/
     ChallengeView.swift            D13 (+ ChallengePageModel.swift)
@@ -131,11 +143,16 @@ ios/Tracker/Screens/
                  PauseCheckinsSheet.swift, SupportSheet.swift, YourDataSheet.swift, SignOutSection.swift,
                  BlockedAccountsView.swift, PrivateSpacesView.swift, SpaceSettingsModel.swift,
                  InvitesView.swift, ReferralStatsModel.swift, ReferralSheet.swift, ReferralInviteModel.swift,
-                 AgentSheet.swift (+ AgentSheetViewModel, §12.11), NotLoadedNote.swift (§1.4)
+                 AgentSheet.swift (+ AgentSheetViewModel, §12.11), NotLoadedNote.swift (§1.4),
+                 UnitsSheet.swift (the Units row's sheet, §12.6; ddecb23)
 ```
 
 `ReferralPromptCard` (the first-run card form of the referral question) lives
 in `Settings/ReferralSheet.swift` and is used by first run (file 11 §9.2).
+Settings' legal rows (§11.2) open file 11's `SafariSheet` through
+`openLegal(_:)`; this slice adds no view for them. A feed card's route
+(§2.6) is 12's `RouteFigureView` (`Screens/Shared/`); the Private spaces
+page's forms list (§16.3) lives in `PrivateSpacesView.swift`.
 
 ### 1.2 Routes in this slice
 
@@ -221,9 +238,10 @@ the web paths they serve:
   reset on sign-out; resetting it with the store is harmless (it only makes
   the next account hedge until its first non-empty read).
 - **Session caches** (`SocialCaches`; cleared on sign-out with the store
-  reset). An `actor` cannot be observed by SwiftUI (its state can't be read
-  synchronously from a view), so either make the caches a `@MainActor
-  @Observable final class` (they are small; the reads run in `Task`s), or
+  reset, and on an account change, below). An `actor` cannot be observed
+  by SwiftUI (its state can't be read synchronously from a view), so
+  either make the caches a `@MainActor @Observable final class` (they
+  are small; the reads run in `Task`s), or
   keep the data in an `actor` and publish each cache's version counter
   through a `@MainActor @Observable` mirror the views observe. Contents:
   owner→viewer follow edges (`readEdge`, an unknown edge is
@@ -317,6 +335,63 @@ the web paths they serve:
   beside it (Edit profile's picture buttons and Import, §15.2), port that
   as it is: the line is the reason. Never a disabled control with no
   reason. "Needs a connection" is said only offline.
+- **Units** (D-24, D-25; since `ddecb23`). Every figure this slice prints
+  from a measured tracker, column or challenge template reads in the
+  viewer's system: the account's `preferences.units`, else the device's
+  region (07 `units.systemFromPreference`; on iOS 07's
+  `Units.deviceSystem(locale:)` reads the Region setting through
+  `IMPERIAL_REGIONS`, never `Locale.measurementSystem`: 07's C-158,
+  §12.6). The web keeps a units registry current (`trackerStore.set()`
+  calls 07's `units.setUnitsViewer`); Swift has none (07's C-156):
+  every figure call takes `viewer:`, and these screens pass 02's
+  `TrackerStore.unitsViewer`, an observed computed property, so a view
+  re-renders when Units, the account or the region changes. A view never
+  converts by hand, it calls 07's `figures` (`measuredFigure`,
+  `figureUnit`) or the 06 helpers that wrap them (`Groups.challengeUnit`,
+  `fmtFor`, …). A challenge's figures
+  read through its **template**, a bare spec with no URI, so nobody ever
+  reads a pin there; someone's tracker reads their pin only for them.
+  Computation (ranks, gaps, bars, sums) stays on record numbers; only
+  printing converts. Free-text units print as before.
+- **Private parts** (D-26, D-28; since `ddecb23`). A form's private
+  column and a workout's private route live in the owner's personal space
+  (08). Nothing in this slice reads someone else's parts; your own screens
+  here that depend on them take the store's `partsState` (02:
+  `PartsState { read, reachable }`, the web's `usePartsState`): the
+  challenge foot's main action (§7.7), Your data's hold (§12.9). A
+  broadcast surface here (feed cards, the activity page, profile tiles,
+  Discover) prints only public columns and only a public route (06
+  `friendsFeed.rowWords`, `cardRoute`; `friendsProfile.trackerTile`).
+- **An account change** (P9.1, D-29; since `2ac5180`; 03 §2.2a, 02
+  C-127, 11 §2.1 and C-197). The web reloads into the other
+  account, so every module here starts empty; iOS swaps the stores in
+  process (a switch from the Accounts sheet or Welcome back, a sign-in
+  that adds an account, a sign-out that carries on as the next one,
+  §12.10). What this slice holds starts over with it, as on sign-out:
+  - every view model here is rebuilt for the new DID: 11 §2.1 empties
+    every tab's path and starts over (on Home, or the return address the
+    sign-in's switch carries), so no screen of this slice outlives the
+    account it was drawn for, and `RouteHints` are cleared;
+  - `SocialCaches` is cleared and `AppViewTrust` reset (the next account
+    hedges until its own first non-empty read), at their row of 02's
+    account-change hub (02 §3.10, C-129, row 8: `leaving` with
+    `.switched` or `.signedOut`), never by watching `store.did`;
+  - `NotificationStore` (§4.2) reads `lastSeen` for the new DID and drops
+    `items` (the web's `initNotifications(did)` keeps them, which only the
+    reload makes safe); an answer for the account left is dropped;
+  - the device keys kept per DID (`tracker-challenges-read-<did>`,
+    `tracker-challenge-notes-<did>`, `tracker-notif-seen-<did>`) stay, as
+    on the web, so switching back finds them;
+  - `SupportModel` follows 24 §6.7 through its row of the hub (row 7: a
+    different DID clears its token, `linkedElsewhere` and `server` at
+    `arrived`, and `AppStoreSupport.refresh()` runs; a signed-out or
+    forgotten DID's token goes at `leaving`);
+  - an overlay this slice opened (the report sheet) closes with the others
+    (11 §2.8 `closeAllOverlays()`), dropping any draft it kept for a
+    sign-in (§3.2: cleared once closed), so a report drafted as one
+    account is never restored or sent as the next (a sign-in from the
+    sheet that comes back as another DID is such a change, 03
+    `AuthSession.login`); a sheet a screen owns closes with its screen.
 - **Now.** A minute clock (`MinuteClock`, the port of `useMinute`) drives
   "13 days left", "Yesterday 20:12", phase changes at midnight.
 
@@ -568,7 +643,7 @@ padding top 32, bottom 48.
   `Groups.phaseOf`/`whenWords` (local calendar days). `lifecycle` is
   `Challenge.challengeLifecycle` (instants: `now < Date(startDate)`, `now >
   Date(endDate)`, and a challenge stores noon UTC), and `when` is
-  `ChallengeView.whenText(lifecycle, challengeWindow(v, now))` (`Starts in
+  `ChallengeReadings.whenText(lifecycle, challengeWindow(v, now:, cal:))` (`Starts in
   {ceil((start − now)/day)} day(s)` with the start parsed as local noon of
   its date part, `{round((end − now)/day)} day(s) left`, `Ends today` at 0,
   never `Starts tomorrow`), falling back to `Ended` for an ended one. An
@@ -586,7 +661,8 @@ padding top 32, bottom 48.
 - `featured`: the next upcoming challenge of yours you haven't joined, else
   the soonest public one from the AppView you could join
   (`challengeService.loadOpenChallenges(exclude: entries' URIs, blocked:,
-  viewerDid:, limit: 3)`, AV), with `people` (how many are in) and
+  viewerDid:, limit: 3, now: storeClock.now())`, AV; 00 §3.8's
+  environment clock, C-31), with `people` (how many are in) and
   `including` (the first name of the first person you follow who is in it,
   `challengeService.firstFollowedIn` then `getProfiles`, `firstName`: the
   display name's first word, else `@handle`). Nil while dark: never sample
@@ -600,9 +676,13 @@ padding top 32, bottom 48.
 challenge page: `ChallengeBoardModel`, port of `useChallengeBoard`, §7.3):
 only when joined; while the board is still being read, a skeleton (72×28,
 radius 8, hidden from VoiceOver) rather than your own figure that turns
-into a rank a moment later; then `FriendsGroups.standingFor(v:, status:,
-board: ranked.count > 1 ? ranked : nil, entries:, now:)` → `{ strong, rest
-}` ("3rd" "of 6", "17" "of 18 days", "47.6" "km"); nil prints nothing.
+into a rank a moment later; then `Groups.standingFor(v:, status:,
+board: ranked.count > 1 ? ranked : nil, entries:, now:)` (06; the web's
+`GroupsStrip.jsx` imports it from `groups.js`) → `{ strong, rest
+}` ("3rd" "of 6", "17" "of 18 days", "47.6" "km"; since `ddecb23` a
+measured template in the viewer's units, "29.58" "of 62.14 mi", a workout
+count "5" "of 12 runs", §6.4, §20.2); nil prints nothing, as it is for a
+challenge that stopped counting your tracker (§7.6).
 
 **Each challenge's colour**: `Groups.challengeColor(challenge, colorTracker)`
 where `colorTracker` is the tracker you count it with, else the first of
@@ -821,9 +901,44 @@ cards apart).
   tracker's timed sessions summed): `Run 8.4 km`, `Water 8 of 8`,
   `Meditate`, `Reading 40m`, a rating's word (`Good`), a list's choice; on
   the tracker's tint (`labelOf(color) ?? grey`). List labelled `Logged`.
+  A measured amount reads in the viewer's units (§1.3; 06
+  `friendsFeed.itemReading`): Mira's 5.23 km run is `Run 3.25 mi` to a
+  reader on imperial, `Run 5.23 km` on metric; her pin reads only for her
+  (`check-friends`). A workout's chip stays its name.
 - **Notes** (`cardWords.notes`): each attached to its tracker, prefix `On`
   + tracker name in the label's ink ("On Run Canal loop, finally dry."); a
-  list's `{title} · {note}`; a dataset row's words (`Squat · 5 × 5 · 80 kg`).
+  list's `{title} · {note}`; a dataset row's words (`Squat · 5 × 5 · 80 kg`;
+  a measured column in the viewer's units, `Squat · 5 × 5 · 176.4 lb`),
+  **public columns only**: a card is a broadcast surface, so a column off
+  your profile or in a private space is simply absent, with no sentence of
+  its own, whatever the item holds (06 `friendsFeed.rowWords` over 08
+  `fieldPrivacy.fieldOnBroadcast`; D-26). A workout's note is its row in
+  its sport's words from its public columns (09 `workout.rowFigure`: `10.2
+  km · 52:10 · 5:07 /km`, a pace only when distance and moving time are
+  both public), then the note.
+- **Route** (P8.6, D-28; new at `ddecb23`): when an item on the card
+  carries a public route (`cardWords.route`, 06 `friendsFeed.cardRoute`:
+  the lead first, then the newest item that has one; an item in a space
+  never draws one; the item's `route` is only ever a public route's
+  polyline, 03's `enrichEntries` reading it through 08
+  `fieldPrivacy.broadcastRoute`, and your own items from the store through
+  06's `FeedItem.myFeedItems`, which reads the same way: a route shows
+  only while its tracker's routes are Public now, so one whose tracker's
+  routes went private or off since draws no more, your own included, and
+  a part's route never does; `check-friends`, "routes: your own items
+  (All, Activity) carry a public route only, never a part's"), the card
+  draws it after the notes and
+  before the actions, in `FeedCard`'s `media` slot (10's FeedCard, the
+  web's new `media` prop): 12's `RouteFigureView(polyline:, color:
+  route.color, label: route.label, size: .md, tone: .surface)`, a line in
+  the item's tracker colour, no map, nothing fetched. Its name is
+  `Route of the run today, 10.2 km` (`Route of the run yesterday, …`, `on
+  Thursday`, `on 2 Oct`; 09 `workout.routeLabel` over `routeDayWords`),
+  the distance only from a public distance column (else `Route of the run
+  today`) (`check-friends`, "routes: a card draws the first routed item").
+  A private route never draws here, yours included. A card with no routed
+  item is exactly as before. The same card draws it on the activity page
+  and a profile's Check-ins.
 - **Answerable**: the lead has a URI, isn't a running clock (`live`) and
   isn't a project step. Only an answerable, allowed card shows Like and
   Replies. The gate (`allowed`, `reason`) is the card's `gate`, or, while a
@@ -1026,7 +1141,13 @@ Friends.
 **Model** (`ActivityModel`):
 
 - The item: the card the app opened it from (hint), else your own entry
-  from the store (offline, off-profile included: it is your thread), else
+  from the store (offline, off-profile included: it is your thread;
+  06's `FeedItem.myFeedItems(…, includeUnlisted: true)`, which keeps
+  unlisted entries and trackers but never an unlisted or private
+  COLUMN: the item's `fields` are the row's public values and its
+  `route` only a public route, 08's `fieldPrivacy.broadcastValue` and
+  `broadcastRoute`, while `entry` stays the store's row for Edit, Delete
+  and Undo), else
   someone else's read cold: `getRecordFromPds(did, entry, rkey)`, then its
   tracker (if its `tracker` is a public at-uri) and `getProfiles([did])`,
   built with `FeedItem.fromRecords(entry, tracker, profile, did:, rkey:)`.
@@ -1174,7 +1295,11 @@ hidden status says nothing then).
 - Items drop your own, anyone either side of a block (`BlockSet.both`), and
   rows not matching the kind (`FriendsProfile.matchesKind`: the four number
   kinds told apart by input method; an amount also takes the retired
-  `timer`).
+  `timer`; since `ddecb23` a form and a workout told apart by the record's
+  `entryMode`: `A form` lists only what isn't a workout, `A workout` only
+  workouts, D-28). The service is asked by substrate (`DISCOVER_KINDS`'
+  `substrate`: `workout` asks for `dataset`), so the narrowing is done
+  here.
 - `savedCopy(uri)`: your tracker whose `source.uri` is that row, from the
   store (so a remount can't offer the same save twice).
 
@@ -1184,8 +1309,9 @@ hidden status says nothing then).
    trackers`: `SearchField(size: .sm)` labelled `Search public trackers`,
    placeholder `Search by name`; then two outline `SelectMenu`s: `Kind`
    (lead word `Kind`; options `Any kind`, `Yes or no`, `A count`, `An
-   amount`, `A rating`, `Time spent`, `Notes`, `A form`, `A project`, `A
-   game`) and `Sort by` (lead `Sort`; `Most saved`, `Newest`). Native: a
+   amount`, `A rating`, `Time spent`, `Notes`, `A form`, `A workout`, `A
+   project`, `A game`: `A workout` after `A form`, as in New tracker, since
+   `ddecb23`) and `Sort by` (lead `Sort`; `Most saved`, `Newest`). Native: a
    `Menu` with a `Picker` inside each.
 2. Content:
 
@@ -1201,7 +1327,9 @@ hidden status says nothing then).
 
 3. Items: `PublicTilesGrid` (§5.6) where each tile's note is three lines:
    `discoverLine(row)` ("An amount · 20 km a week", "Yes or no · every day",
-   "A project · 9 steps", "Notes"), the description when it has one, and
+   "A project · 9 steps", "Notes"; a measured goal in the viewer's units,
+   "An amount · 12.43 mi a week" on imperial; a workout "A workout · 3
+   entries a week", §20.2), the description when it has one, and
    `@{handle}`; each tile's More menu `More: report {name}` with `Report
    this tracker` (target `{ type: tracker, uri, did, collection, handle,
    label: title }`). Names tell same-named tiles apart (`tileNames(rows,
@@ -1346,8 +1474,11 @@ type or DID, which keeps nothing; a kept draft restores its reason only if
 it is still one of `REPORT_REASONS` and its note clipped to 1000) → a
 per-launch store, the web's
 sessionStorage; on iOS keep it in memory plus `UserDefaults` keyed by the
-draft key and cleared once sent or closed). A throw starting sign-in toasts
-the error message or `Couldn’t start signing in.`
+draft key and cleared once sent or closed). `login` never throws (03
+§3.4, C-137): once it returns, an `authError` that isn't nil and
+doesn't read as cancelled toasts `signInErrorWords(authError)` (error;
+11 §11.1). The web toasts a throw's message, or `Couldn’t start signing
+in.`, which has no iOS case.
 
 **Send**: `ReportService.submit(oauthClient, Moderation.reportSubject(target),
 reason, details.trimmed)` (BFF, NET): POST `{BACKEND_URL}/moderation/report`
@@ -1424,8 +1555,9 @@ Settings).
   read didn't answer; `items` are from earlier).
 - `refresh()`: offline → `failed = true`, items kept; else read; a failed
   read keeps the items; an answer for an account that has since signed out
-  is dropped. A row's time (`tsOf`/`notificationTime`) is `indexed_at`,
-  else `created_at`, in ms (0 when neither: such rows group as `Earlier`).
+  or been switched away from is dropped (§1.3). A row's time
+  (`tsOf`/`notificationTime`) is `indexed_at`, else `created_at`, in ms
+  (0 when neither: such rows group as `Earlier`).
   `markAllRead()` stores `max(lastSeen, newest item's time)`.
   `unreadCount(items, lastSeen)` = rows with time > `lastSeen`; it feeds the
   tab badge and the settings row. The read is `trackerapp_notifications`
@@ -1557,7 +1689,7 @@ subject → `.activity(uri:)`; anything else → the record's permalink route
   `loadFollowingDids(did, onError:)` (all AV, never throw), plus their
   custom profile record `getRecordFromPds(did, TRACKER_COLLECTIONS.profile,
   "self")` (PDS; yours comes from the store). `effective =
-  Profile.effective(custom, bsky)` (field by field: the custom record wins;
+  EffectiveProfile.resolve(custom, session: bsky)` (06; field by field: the custom record wins;
   avatar blob → URL with the owner's PDS `getBlob`, else the Bluesky avatar
   URL).
 - `failed: { counts, feed, trackers, people }` says which AppView reads came
@@ -1726,9 +1858,21 @@ runs again) → the page's retry, focus to the title when it brings content
   dividing by the distinct days logged); a number reach with `aggregation:
   sum` `32.1 km` "this week"; `mean` `…` "average this week"; else the
   latest (by day, then by when written) `today` (its day is today) / `last
-  logged`; rating `3.4` (one decimal) `of 5` "average this week"; yes/no
-  `5` `days` (`1 day`; days with a value ≥ 1) "this week"; dataset `{n}`
-  `rows`/`row` "this week"; game `{n}` `matches`/`match` "this week";
+  logged`; a measured amount (one with a `dimension`, D-24) reads every
+  one of those in the reader's units through 07's `figures.measuredFigure`
+  (`bare`) and `figureUnit`, the row's `uri` naming its owner so only the
+  owner reads their pin (`15.23` `km` metric, `9.46` `mi` imperial, §20.2);
+  a free-text amount prints its stored unit as before; rating `3.4` (one
+  decimal) `of 5` "average this week"; yes/no `5` `days` (`1 day`; days
+  with a value ≥ 1) "this week"; dataset `{n}` `rows`/`row` "this week";
+  a workout (09's `workout.isWorkout`, D-28) reads the week's distance as
+  its page's head does (05's `TrackerPage.workoutWeek`, which 12 draws as the head), `27.5` `km` (`17.09`
+  `mi`; a swim `1,500` `m`, `1,640` `yd`) "this week", only when its
+  `distance` column is on the broadcast surfaces (08's
+  `fieldPrivacy.fieldOnBroadcast`: an unlisted or private column never
+  reads on a profile) and some row this week says how far; else the week's
+  rows in its sport's nouns, `3` `runs`, `1` `run` "this week"; game `{n}`
+  `matches`/`match` "this week";
   project `{done}` `of {n} steps` (linked steps, those with a
   `trackerUri`, never count as done; no steps → the description); a list
   quotes its latest note or title, this week or not, else the description;
@@ -1912,8 +2056,8 @@ the profile head.
   folded in so a fresh one shows before the read.
 - **`ChallengeDiscoveryModel`** (port of `useChallengeDiscovery`):
   `challengeService.loadOpenChallenges(exclude: listed URIs, blocked:
-  BlockSet.both, viewerDid:, limit: 6)` (AV): upcoming public challenges
-  soonest first, then running ones, each with `joined` (an exact count);
+  BlockSet.both, viewerDid:, limit: 6, now: storeClock.now())` (AV):
+  upcoming public challenges soonest first, then running ones, each with `joined` (an exact count);
   invite-only ones without you, games and blocked owners left out; empty
   while dark (the section hides: never sample data). `enabled` false reads
   nothing: Groups passes `ownRecordsState == .known` (until your own list
@@ -1965,29 +2109,55 @@ the tab bar is hidden on this page (`.toolbarVisibility(.hidden, for:
 
 ### 6.4 The rows
 
-**Challenge row** (`ListRow`, 64 pt):
+`ChallengeRow.swift` holds `ChallengeRow(item:, now:, myDid:, compact:
+Bool = false)` and `UnreadRow(item:, online:, compact: Bool = false)`, used
+here and by 12's area page (`ddecb23`: the web exports both from
+`Groups.jsx` for `screens/area/Area.jsx`). `compact` draws the row to
+`TrackerRow`'s measure so it lines up among an area's tracker rows: a 36 pt
+`RowIcon` (the web's `RowIcon size={36}`, TrackerRow's tile) and the
+web's `ListRow density="tracker"` (58 pt minimum, padding 7/6, the title
+at 700 with or without a subtitle, `ListRow.module.css`
+`.trackerDensity`). In Swift these are 10's `ListRow(density: .tracker)`
+and `RowIcon(size: 36)`, the web's `ListRow` `density` prop and `RowIcon`
+sizes 32 | 36 | 40 (`ui/ListRow.jsx` at `ddecb23`); this spec depends on
+10 carrying both (the update log's "For 00 and the README"). Default
+(`compact: false`) is unchanged: 40 pt icon, 64 pt row.
+
+**Challenge row** (`ListRow`, 64 pt; `compact` 58):
 
 - title the name (else `Challenge`); subtitle `ChallengeLine` (§1.4) over
   `Groups.rowLine(v, now)` → `RowLine { rule, when, words }` (`words` = rule and
   when joined by ` · `): `Most km in October · 13 days left`, `Every day in
   October · 13 days left`, `Under 20m a day between 1 and 31 October · 13
-  days left` (the rule `ruleLine` then `whenWords`; verified with node). A
+  days left` (the rule `ruleLine` then `whenWords`; verified with node);
+  since `ddecb23` a measured template reads in the viewer's units (`Most mi
+  in October · 13 days left` on imperial; 06's `Groups.challengeUnit`,
+  never a pin), a workout count in its sport's plural (`Most runs in
+  October`, `Reach 12 runs`), a goal on a workout's moving time as hours
+  (`Reach 5h`) (§20.2). A
   rule too long for one line wraps rather than cutting off the time, and
   the time stays whole on whichever line it lands (`13 days left`, never
   `13 days…`; WCAG 1.4.10): draw `when` as one unbreakable run (a `Text`
   with `.lineLimit(1)` inside a wrapping layout, or non-breaking spaces).
   VoiceOver reads `words`. The web's `rowSubtitle` is gone (`rowLine`
   replaces it);
-- leading `RowIcon(color:)` with `ChallengeIcon(challenge, tracker)`;
+- leading `RowIcon(color:)` with `ChallengeIcon(challenge, tracker)`
+  (36 pt when `compact`);
 - value: joined and the board loading → a 56×14 skeleton; a standing →
   **strong** then rest (`3rd of 6`, `17 of 18 days`, `47.6 km`, `47.6 of
-  100 km`); joined with nothing to read → no value and a chevron; not
-  joined → `Not joined`;
+  100 km`; measured, in the viewer's units at the unit's places (07's
+  figures: km and mi at 2; a workout's distance column drops trailing
+  zeros, `47.6`): `47.60` `km`, `29.58` `of 62.14 mi`; a workout count `5` `of 12 runs`; moving
+  time `2h 30m` `of 5h`; 06's `Groups.standingFor`, §20.2); joined with
+  nothing to read, or a challenge that stopped counting your tracker
+  (`standingFor` is nil when the status is `stopped`, §7.6) → no value and
+  a chevron; not joined → `Not joined`;
 - the board is the challenge page's (`ChallengeBoardModel`, active only
   when joined), so the row and the page agree; → `.challenge(uri:)`.
 
 **Unread row** (a joined challenge whose record isn't here): leading a
-neutral trophy `RowIcon`; missing → title `A challenge that’s gone`,
+neutral trophy `RowIcon` (36 pt when `compact`, the row at the tracker
+measure); missing → title `A challenge that’s gone`,
 subtitle `It was deleted. Open it to take it off your list.`; unreachable →
 title `A challenge you joined`, subtitle online `Its host didn’t answer.
 Open it to try again or remove it.`, offline `It needs a connection to
@@ -2001,7 +2171,8 @@ offers the removal, §7.13).
 || running`, joined by ` · `, e.g. `4 members · 268 km together`
 (decision D-9: a combined total with no target; `togetherWords` sums the
 board when the goal adds up: never for a streak, a range, a mean or a
-project), `4 members · {the row challenge's name}` (`running` is the name
+project; measured, in the viewer's units, `361 km together` / `224 mi
+together`; a workout count `8 runs together`, §20.2), `4 members · {the row challenge's name}` (`running` is the name
 only while that challenge hasn't ended), or just `4 members`. Only when
 that line is empty, there is no row challenge and `challengesState !=
 loading` does it read `Nothing running yet`; empty → no subtitle. Leading a
@@ -2075,10 +2246,14 @@ reason beside it or in a toast, never a bare disabled button.
       offline `Its standings need a connection.`; else `Nobody in the group
       has joined it yet.`
     - rows: when 2+ rows and any has a figure, compact `Standings` (label
-      `Standings, {name}`, colour, unit unless time; a member's row links
+      `Standings, {name}`, colour, unit unless time: since `ddecb23`
+      `Groups.challengeUnit(v)`, the viewer's unit for a measured template
+      (`km`, `mi`), else the template's own words; a member's row links
       their tracker in the group, else their profile) and the line
       `SpacesView.boardLine(ranked, v)` (`103 km together. Totals in km, from
-      each person’s tracker for this challenge.`); one row → yours `Only you
+      each person’s tracker for this challenge.`; measured, in the viewer's
+      units through 06's `togetherWords` and `boardNote`: `224 mi
+      together. Totals in mi, …` on imperial, §20.2); one row → yours `Only you
       so far. The standings show once someone else joins.`, else `One
       member has joined so far.`; several without figures → `Nobody has
       logged anything for it yet.`; `partial` adds `Some members’ servers
@@ -2176,7 +2351,7 @@ exit `Cancel` (accessible `Cancel the new group`) or, on the state pages,
 cold.
 
 **Model** (`NewGroupModel`): draft `{ name, members: [person] }`;
-`SpacesView.spaceGate(spaces, online:)`; `newGroupProblem`, `newGroupWhy`,
+`SpacesView.spaceGate(spaceStore.gateInput, online:)`; `newGroupProblem`, `newGroupWhy`,
 `cleanGroupDraft`; create = `spaceStore.createGroupSteps(clean, resume)`
 (NET: the space, each person (you first), then its name); outcomes per
 `SpacesView.afterFailedCreate` and `halfMadeWords`.
@@ -2326,13 +2501,18 @@ none, ranked, loading, partial, error, measure, status, answered, retry }`
 standings):
 
 - `status` (joined): `store.challengeSelfProgress(challenge)` (the goal
-  engine over your tracker's entries inside the window).
+  engine over your tracker's entries inside the window). Since `ddecb23`
+  it may come back **stopped**: when your tracker's bound column or total
+  became private (08's `fieldPrivacy.challengeCountProblem`), 06's
+  `challenge.challengeProgressFor` (Swift `Challenge.progress(_:tracker:
+  entries:now:engine:)`) returns `{ indeterminate: true, stopped: { code:
+  "private", key, label } }` and nothing is counted (§7.6, §7.7).
 - **A group's challenge** → `GroupBoardModel` (port of `useGroupBoard` over
   `useSpaceLeaderboard`): the field from the members' repos
   (`spaceService.loadSpaceChallengeField(oauthClient, space, substrate)`,
   BFF `/spaces/read`; boards of the same space and substrate that mount
   within 400 ms share one read, `useSpaceField`), each participant scored
-  by `Challenge.progressFor(v, tracker, entries)` (the same engine as
+  by 06's `challenge.challengeProgressFor(v, tracker, entries)` (the same engine as
   yours); **your own row comes from this device** once the store is ready
   (join, leave and log show at once, offline too); after your writes are up
   (online, outbox drained, 700 ms settle) the field is read again. Ranked by
@@ -2345,7 +2525,14 @@ standings):
   (a reach that adds up: number sum, list entries) or `days` (a streak, read
   as days logged); `challengeService.loadChallengeStandings(uri)` (AV,
   `trackerapp_challenge_leaderboard`), names from `getProfiles`, values
-  `standingValue(row, v)` (unscaled); blocked either way dropped. Your row
+  `standingValue(row, v)` (unscaled: a number challenge's `total` through
+  07's `figures.recordScale(template)` since `ddecb23`, so a measured
+  template's value is a record number in its base unit, metres for a
+  distance, converted only where it prints by `Groups.fmtFor`; the view
+  converts nothing; `sql/025` leaves out a participant whose tracker
+  measures another dimension, and also a free-text tracker on a measured
+  challenge and a measured one on a free-text challenge: `t.dimension IS
+  NOT DISTINCT FROM c.dimension`); blocked either way dropped. Your row
   is replaced by `boardSelfValue(v, status:, entries:, now:)` (fresh from
   this device, measured the board's way); you are added when the view hasn't
   caught up with your joining (unless it is invite only without you,
@@ -2418,7 +2605,15 @@ The page fills the screen; the tab bar is hidden when there is a foot.
      names).
      A board that counts days (`board.measure == days`, or a streak goal)
      formats with `daysFmt` and no unit: **`5 days`** over `2 days to 1st`
-     (vectors in §20.1); else `fmtFor(v, reach)` and the template's unit.
+     (vectors in §20.1); else `fmtFor(v, reach)` and the unit
+     `Groups.challengeUnit(v)` (since `ddecb23`; it was the template's
+     `unit`): a measured template in the viewer's units at the unit's
+     places (07's figures: km and mi at 2; a workout's distance column
+     drops trailing zeros, `47.6`), **`47.60 km`** over `4.40 km to 1st` (imperial **`29.58 mi`**
+     over `2.73 mi to 1st`); a workout count's unit is empty, a moving-time
+     goal reads `13h 13m` (§20.2). No figure at all while the challenge
+     has stopped counting your tracker (every figure branch requires it
+     not stopped; §7.6).
      Else, joined, tracker present, not upcoming, and the board still
      loading with no rows: no figure yet (rather than your own figure that
      turns into a rank a moment later, as the Friends card does): the
@@ -2426,7 +2621,9 @@ The page fills the screen; the tab bar is hidden when there is a foot.
      with the hidden words `Loading your place`, and two aside skeletons
      (72×16, 112×12), so nothing moves when it lands. Else (joined, tracker
      present, not upcoming) your own reading `standingFor(...)`: value `17`
-     unit `of 18 days`, `47.6` `of 100 km`, `47.6` `km`; else none.
+     unit `of 18 days`, `47.6` `of 100 km`, `47.6` `km` (measured `47.60`
+     `of 100 km`, `29.58` `of 62.14 mi`; `5` `of 12 runs`; `2h 30m` `of
+     5h`); else none.
 2. **The panel** (`SolidPanel`, rising over the band, padding 20/16):
    1. the reason line (secondary 600 `ink2`) when there is one. Signed
       out only the invite-only line (`This challenge is invite only. Its
@@ -2448,7 +2645,10 @@ The page fills the screen; the tab bar is hidden when there is a foot.
       log again.`; the tracker page's own reason
       (`TrackerPage.mainAction(...).reason`, e.g. "It logs itself from
       another app"); not joined, joinable, invite only → `This challenge is
-      invite only. Its board counts only the people it invites.`
+      invite only. Its board counts only the people it invites.` A
+      tracker that stopped counting has no reason line (no main action is
+      worked out for it, §7.7): the stopped line in Standings says why
+      (§7.6).
    2. **Standings** (§7.6).
    3. **Invited** (§7.6).
    4. **Notes** (§7.12).
@@ -2470,7 +2670,9 @@ card's heading (that card alone, a visitor's case: one landmark, not
 - **Counted with** (`Card`): one row (not a list of one) titled your
   tracker's name (else `Your tracker`), subtitle `A private space` /
   `Public` / `Off your profile`, leading the tracker's `RowIcon` and glyph,
-  → the tracker page.
+  → the tracker page. Titled **`Joined with`** instead while the challenge
+  has stopped counting it (since `ddecb23`: it is only what you joined
+  with).
 - **Invited** (as a card). A handle too long for the rail breaks before a
   dot (`@samlee.bsky` / `.social`), never mid-word, and reads whole (the
   web's `<wbr>`; port: `Text` with `.lineBreakStrategy` or a zero-width
@@ -2485,28 +2687,42 @@ straight under):
 too when it failed. A failure line is `ReadFailed` (§1.4): its Try again
 reads again (busy while the board loads), offline its offline words.
 
+**Stopped** (since `ddecb23`, P8.3): joined with a tracker whose counted
+column or total went private, `stopped = Challenge.challengeStoppedWords(
+status, tracker.name)` (06; empty when not stopped): `Heart rate is
+private now, so Ride doesn’t count here.` (the label falls back to the
+column's key, then `What it counts`; the name to `your tracker`; §20.2).
+The page treats it as a tracker that is gone: no figure of yours (hero or
+own row), no standings failure line (the people-count line still
+applies), no main action, and Join again in the foot. The
+**stopped line** is `stopped`, plus ` Join again to count with another.`
+when the foot offers Join again (`join == .again`): `Heart rate is private
+now, so Ride doesn’t count here. Join again to count with another.`
+
 - loading with no rows and no error: `LoadingRegion` `Loading the
   standings` (three lines); a read that failed stays on screen while its
   Try again reads again;
-- rows: `Standings` (file 10; label `Standings`, colour, the unit unless
-  time or a board that counts days;
+- rows: `Standings` (file 10; label `Standings`, colour, the unit
+  `Groups.challengeUnit(v)` unless time or a board that counts days;
   rows from `boardRows(ranked, v, days:)`: name `You` for yours else the
   name (else `A member`), value formatted by `fmtFor` (time `1h 06m`,
-  numbers at the template's decimals, streak/days plain), the bar fraction
+  free-text numbers at the template's decimals, a measured template in the
+  viewer's unit at its places, `260.50` km, imperial `161.87` mi,
+  streak/days plain), the bar fraction
   of the leader (or leader/value for an `asc` board), a row → that person's
   profile), then the note `Groups.boardNote(v, days:)`: `Totals in km, from
   each person’s tracker for this challenge.` (`Days logged, …`, `Streaks in
   days, …`, `Totals in hours and minutes, …`, `Entries, …`, `Steps done,
   …`, `Totals, …`); `partial` → `Some members’ hosts didn’t answer, so
   someone may be missing.`; joined but not counted → `It counts only the
-  people it invites, so the board leaves you out.`; then the people-count
-  line (below) when it applies.
+  people it invites, so the board leaves you out.`; stopped → the stopped
+  line; then the people-count line (below) when it applies.
 - no rows: your own row (joined, a standing, not upcoming, tracker
-  present): a one-row list labelled `Your standing`, title `You`, leading the
+  present, not stopped): a one-row list labelled `Your standing`, title `You`, leading the
   ink `You` avatar (32), value **strong** rest, on the label's tint (56 pt,
   radius 16, `.isSelected`); then, first that applies, a failure line in
   place of the note:
-  - tracker gone: none (the note below says it);
+  - tracker gone or stopped: none (the note below says it);
   - a group's, an error, not upcoming: `Couldn’t load the group’s
     standings.` (offline `The group’s standings need a connection.`);
   - joined but not counted: none;
@@ -2519,6 +2735,7 @@ reads again (busy while the board loads), offline its offline words.
   else the note, first that applies:
   - tracker gone: `The tracker you counted it with is gone, so nothing
     counts for you now. Join again to count with another.`
+  - stopped: the stopped line.
   - a group's: upcoming → `The standings start when the challenge does.`;
     else `Nobody in the group has joined yet.`
   - joined, not counted: `It counts only the people it invites, so its
@@ -2565,8 +2782,11 @@ Try again applies; never signed out.
 - **Invite** (secondary; full when it is the only button) → the invite
   sheet.
 - **Main action** (`label` variant in the challenge's colour, full):
-  joined, the tracker present and not ended → `TrackerPage.mainAction(tracker,
-  entries, running, ctx, now)` worded by `Groups.actionWords(main, name)`:
+  joined, the tracker present, not stopped (§7.6) and not ended →
+  `TrackerPage.mainAction(tracker, entries, running, ctx, now)` (its `ctx`
+  carries the store's `partsState` since `ddecb23`, 02's `PartsState`, which
+  a project's linked steps read through `resolveMilestones` so the next
+  step to mark agrees with its own page) worded by `Groups.actionWords(main, name)`:
   `Log a run` / `Log Run` (already names it), `Start Reading`, `Stop
   Reading`, `Add a note to Garden log`, `Pick one for Mood`, `Write in
   Journal`, `Unarchive Run`, `{label}: {name}`. Tap: `sheet` → log sheet
@@ -2576,7 +2796,8 @@ Try again applies; never signed out.
 - **Join** (`label`, full): signed in, your place known (not
   `placeUnknown`), joinable (has a substrate, not ended, not a game) and
   counted → not joined: `Join`; joined but the tracker is gone (`trackerGone`
-  now needs `ownRecordsState == .known`, not just a ready store): `Join
+  now needs `ownRecordsState == .known`, not just a ready store) or the
+  challenge stopped counting it (§7.6, since `ddecb23`): `Join
   again` → the join sheet (dismissing a "You left" toast first).
 - After a join, focus moves to the foot's new main action (`Log Run`) once
   it is there, unless something else has taken it (the sheet's Join went
@@ -2640,11 +2861,22 @@ challenge. No close button (Cancel is the way out; swipe down dismisses).
     not archived, same substrate, same input family, same rating span, same
     unit (case-insensitive) and scale, same aggregation when both have reach
     goals, the bound dataset field or rollup meaning the same, same repo, and
-    public for a public challenge): title `Your {Run} tracker`, description
+    public for a public challenge; since `ddecb23` (06): when either the
+    template or the tracker measures (a `dimension`, D-24), the same
+    dimension replaces the unit and scale test, so a km tracker and a mi
+    tracker both count for a distance challenge and a pin never matters; a
+    workout template takes only a workout, of its sport when it names one
+    (D-28), while a workout still counts for a plain form's challenge; and
+    a tracker whose bound column or total is private is left out, 08's
+    `fieldPrivacy.challengeCountProblem`, while one off your profile
+    (`unlisted`) still counts): title `Your {Run} tracker`, description
     `Groups.qualifyWords(challenge, tracker)`: `What you log in Run from 1
     November counts, so you log once. It’s public and uses km, so it
     qualifies.` (in a group: `It’s in this group`; no unit: ` and is set up
-    the same way`), the tracker's colour and glyph;
+    the same way`; a measured template names its dimension, not a unit:
+    `What you log in Run from October 1 counts, so you log once. It’s
+    public and measures distance, so it qualifies.`, en-US, §20.2), the
+    tracker's colour and glyph;
   - the copy card: title `A new tracker for this`, description `Starts
     empty, set up exactly like everyone else’s.` plus, when a check-in
     already asks for a compatible tracker, ` Your check-in would ask for it
@@ -2663,7 +2895,8 @@ challenge. No close button (Cancel is the way out; swipe down dismisses).
   public (globe) `Groups.joinSentence(challenge)`: `Joining is public: your
   name and {November km | your km | October time | your time | your days |
   your progress} show on the board. Leave any time; what you log stays
-  yours.`; in a space (lock, + not-encrypted) `Joining shows your name and
+  yours.` (a measured template's unit is the viewer's, `October mi` on
+  imperial; a workout count reads `your progress`); in a space (lock, + not-encrypted) `Joining shows your name and
   {…} to the group’s members. Leave any time; what you log stays yours.`
 - Foot `Cancel` / `Join` (busy `Joining`).
 - Join with a tracker: `joinChallenge({ challengeUri, trackerUri,
@@ -2671,7 +2904,10 @@ challenge. No close button (Cancel is the way out; swipe down dismisses).
   the participant rkey is deterministic, so joining again upserts); toast
   `You joined {name}. {tracker} counts for it.`
 - Join with a copy: `joinChallengeByClone(challenge, displayName)` (OFF; nil
-  → toast `This challenge can’t be joined with a copy.` error); the copy
+  → toast `This challenge can’t be joined with a copy.` error; since
+  `ddecb23` the copy keeps the template's `dimension`, `entryMode` and
+  `sport`, and a workout's copy gets its sport's default metrics, 02 and
+  06); the copy
   takes the challenge's colour (the page's resolved `color`) when that
   colour is not `grey` and the copy has none (`updateTracker(copy, {
   color })`); ticked and not in a space → `toggleCheckinTracker(checkin.id,
@@ -2691,6 +2927,11 @@ challenge. No close button (Cancel is the way out; swipe down dismisses).
   it is ticked (a hint says why); ticking it turns publishing on for the
   tracker (file 20's reconciler then writes `auto` entries) before
   `joinChallenge`. The copy card needs no consent (it is logged by hand).
+  Only where a board reads stored entries (25 C-234): a public
+  number, time or list challenge, or any group challenge. A public form,
+  game or project challenge (workouts included) is on-device
+  self-progress, so its cards are this section's as they are, with no
+  checkbox and no Health sentence.
 
 ### 7.10 Invite (`InviteSheet.jsx`)
 
@@ -2717,7 +2958,9 @@ challenge. No close button (Cancel is the way out; swipe down dismisses).
   it is invite only, add them to the allowlist (`updateChallenge(challenge,
   { allowlist })`, OFF); then close and open the composer with
   `challengeInvitePayload(challenge:, mentions: people, session:)` (the
-  invitees @-mentioned, the link card, the OG image). The payload is nil
+  invitees @-mentioned, the link card, the OG image; since `ddecb23` 06's
+  words name a measured template's unit in the composer's units, `the
+  most mi` on imperial, text composed once and never rewritten, D-25). The payload is nil
   for a space challenge (never posted).
 
 ### 7.11 The owner's edit (`EditSheet`, `utils/challengeEdit.js`)
@@ -2758,7 +3001,16 @@ challenge. No close button (Cancel is the way out; swipe down dismisses).
     `basis: count` goal (whole, saved truncated); editable while `others ==
     0` and not ended; hint the lock reason, else, when your copy was made
     for it, `Your copy takes the new target too.`). A target is saved only
-    when it changed, as `goal: { ...goal, targetValue }`.
+    when it changed, as `goal: { ...goal, targetValue }`. Since `ddecb23`
+    (06's `ChallengeEdit.targetField`/`targetToStored`): a measured target
+    (a number template with a `dimension`, or a dataset goal on a measured
+    column or total) shows in the viewer's unit at its places, never a
+    pin (100 km reads `62.14` `mi` on imperial, step 0.1), and is typed
+    there and stored in the base unit; a target left exactly as shown
+    writes nothing (62.14 mi read back is not 100 km to the metre); a
+    goal on a workout's moving time is `hours` like a time challenge's,
+    stored in whole seconds (`5` hours for 18000 s); a workout's count
+    unit is its sport's plural (`12` `runs`), a form's `rows` (§20.2).
   Native: `DatePicker` (`.compact`) with `in:` ranges from the model; a
   read-only field shows the date as text with the hint.
 - Foot `Cancel` / `Save` (busy `Saving`). `ChallengeEdit.editFields(challenge,
@@ -2880,9 +3132,18 @@ and has a handle or a display name, as `{ did, handle, displayName }`
 ### 8.2 Model (`NewChallengeModel`)
 
 - Draft (`Groups.emptyDraft(now)`): `{ source: nil, trackerUri, kind, unit:
-  "", scale: 0, win, target: "", name: "", start: today, end: today + 29
-  days, where: "public", group: nil, groupName: "", invitees: [], takePart:
-  true }`.
+  "", scale: 0, dimension: nil, win, target: "", name: "", start: today,
+  end: today + 29 days, where: "public", group: nil, groupName: "",
+  invitees: [], takePart: true }` (`dimension` since `ddecb23`: what a
+  scratch amount measures, D-24).
+- Since `ddecb23` (06's `Groups`): `metricOf` carries a source tracker's or
+  a scratch amount's `dimension` (its template then names the base unit
+  and scale, never a pin: `{ inputMethod: value, unit: m, scale: 3,
+  dimension: distance }` for a distance) and a workout's `entryMode` and
+  `sport`; `metricTarget(metric)` is the unit, step and places the target
+  is typed in (the viewer's unit for a measured one: `{ km, 0.1, 2 }`, `{
+  mi, 0.1, 2 }`); `goalForWin` stores a typed measured target in the base
+  unit (10 km → 10000000, 10 mi → 16093440) (§20.2).
 - Steps `what`, `rules`, `who` on one cover. `Groups.metricOf(draft,
   trackers)`; `winOptions(metric)`; `targetKind`; `draftProblem(draft,
   trackers:, now:, step:)` (the last step checks every step);
@@ -2931,15 +3192,39 @@ and has a handle or a display name, as `{ did, handle, displayName }`
 - Trackers: `ChoiceGroup` legend `Which tracker`, a card per source tracker:
   title its name (else `Untitled`), description `sourceWords(t)`: the kind's
   title, its unit, and `A private space` when in one (`An amount · km`,
-  `Yes or no · A private space`), its colour and a 13 pt glyph.
+  `Yes or no · A private space`), its colour and a 13 pt glyph. Since
+  `ddecb23`: the kind is read with the record's `entryMode`, so a workout
+  is `A workout` (05's `TrackerForm.kindOf`); a measured tracker's unit is
+  the one you read it in (07's `figures.figureUnit`: `An amount · mi` on
+  imperial, your own pin when you set one), a workout's is its distance
+  column's (`A workout · km`, a swim's `A workout · m` / `yd`; none
+  without a distance column, `A workout`) (§20.2).
 - Something new: `ChoiceGroup` legend `It counts`, a grid (two columns
   phone, three iPad) of tile cards with a 22 pt glyph:
   `An amount` / `Km run, pages read`; `A count` / `Glasses, push-ups`; `Yes
   or no` / `Meditated, no sugar`; `Time spent` / `Reading, practice`;
-  `Entries` / `Books finished, walks`. For an amount or a count, a row:
+  `Entries` / `Books finished, walks`. For an amount, first (since
+  `ddecb23`, D-24) an outline `SelectMenu(label: "Measures", lead:
+  "Measures")` over 12's `MEASURE_OPTIONS` (`Something else`, then
+  `Distance`, `Weight`, `Volume`, `Length`, `Elevation`, `Temperature`,
+  `Speed`: `Something else`, then 07's `DIMENSION_ORDER` with each
+  `DIMENSIONS[id].label`, in Swift 07's `MeasureDimension.pickerOrder` and
+  `label`); choosing any option,
+  `Something else` included, sets `draft.dimension` (nil for `Something
+  else`) and clears the target (its unit moved). For an amount that measures nothing, or a count, a row:
   `Field` `Unit` (max 32; placeholder `km, pages, kg` for an amount,
   `glasses, push-ups` for a count) and, for an amount, `How precise` (a
-  radio `Segmented`: `5`, `5.2`, `5.25`, fixed for everyone once made).
+  radio `Segmented`: `5`, `5.2`, `5.25`, fixed for everyone once made);
+  both are hidden while it measures (the template names the base unit,
+  everyone reads their own). When an amount measures nothing and its
+  typed unit is one the app knows (07's `units.recogniseUnit`: `km`,
+  `miles`, `kg`, `lbs`, `°C`; never `10 km`, `pages`, `steps`), an outline
+  sm button `Measure as {dimension, lowercased}` (`Measure as distance`,
+  `Measure as weight`; 12's `measureOfferWords`) offers it, never applied
+  silently (`Measure as ` plus 07's dimension `label` lowercased, so mass
+  reads `Measure as weight`); taking it sets the
+  dimension and moves focus to Measures
+  (the button is gone).
 
 **2. The rules** (`RulesStep`):
 
@@ -2952,10 +3237,16 @@ and has a handle or a display name, as `{ did, handle, displayName }`
   - otherwise: `{Most km | Most time | Most entries | Most rows | Most in
     total}` / `The biggest total wins.`; `Reach a target` / `Everyone aims
     for the same figure; the board shows who is closest.`; `Every day`.
+    Since `ddecb23` a measured metric's is in the viewer's unit (`Most mi`
+    on imperial, `Most lb` for a weight) and a workout's in its sport's
+    plural (`Most runs`).
   - a project: no choice; the lede `The most steps done wins.`
   - When `Reach a target` is chosen, a `Field` inside its card: `Target`
-    (`Target, in hours` for time), decimal keyboard, the unit (`h`, `rows`,
-    `entries`, or the metric's unit), error `Set a target above 0.`
+    (`Target, in hours` for time), decimal keyboard, the unit (`h`;
+    `entries`; a dataset's count `rows`, a workout's its sport's plural,
+    `runs`, since `ddecb23`; else `Groups.metricTarget(metric).unit`, the
+    viewer's unit for a measured one, `km` or `mi`, typed there and stored
+    in the base unit), error `Set a target above 0.`
 - `Field` `Name`, placeholder `Autumn kilometres`, max 200 (saved trimmed
   and clipped to 100 Unicode scalars: `challengeFields` names its helper
   `graphemes` but it is `Array.from`, code points; file 06 §2.0.1 agrees);
@@ -3002,8 +3293,12 @@ and has a handle or a display name, as `{ did, handle, displayName }`
 2. `createChallenge(challengeFields(...), space:)` (OFF; a public one
    carries the invitees plus you as its `allowlist`; a group's members are
    its list).
-3. Take part (`draft.takePart`): binds as it is and same repo
-   (`SpaceURI.sameRepo(tracker.uri, challenge.uri)`) → `joinChallenge({
+3. Take part (`draft.takePart`): binds as it is (`Groups.bindsAsIs(tracker,
+   draft, spaceOf:)`, which already holds the tracker to the challenge's
+   space: the group's, or public; the web's extra `sameRepo(tracker.uri,
+   challenge.uri)` hands two URI strings to a test of their `.space`, so
+   it is always true, and the port drops it, since TrackerKit's
+   `SpaceURI.sameRepo` compares two space URIs) → `joinChallenge({
    challengeUri, trackerUri, substrate, joinedVia: "bind", displayName
    })`; else `joinChallengeByClone(challenge, displayName)` and give the
    copy `challengeColor(challenge, colorTrackerFor(challenge, nil,
@@ -3135,7 +3430,10 @@ link builds `[.achievements]`.
   autoEntry 3, activeDay 4, milestone 30, tracker 20, folder 8,
   challengeCreated 50, challengeJoined 30, follow 6, like 2, referral 100;
   many-per-day substrates score per active day; backfill excluded; streaks
-  and dashboards feed badges only). The derivation takes `now` (the app's
+  and dashboards feed badges only; every folder record scores 8 as before,
+  and since `ddecb23` the stats also count `groupNames`, the folders that
+  are a group's descriptor, so the breakdown splits Areas from Groups you
+  named, §10.3; the total is unchanged). The derivation takes `now` (the app's
   minute clock): streak badges are read at it, and it recomputes when the
   day changes as well as when the records do. The curve `50·L·(L−1)`; titles
   `Sprout` 1, `Habitual` 3, `Committed` 6, `Dedicated` 10, `Relentless` 15,
@@ -3193,12 +3491,19 @@ main column and a rail.
 - **How you earned XP** (`Section` in the rail on iPad, last on phone):
   a list labelled `XP by where it came from` of `YouSettings.xpRows(sources)`
   (sources with `count > 0` only) as rows (lg): title (`Logging`, `From other
-  apps`, `Showing up`, `Projects`, `Trackers`, `Folders`, `Challenges you
-  started`, `Challenges you joined`, `Following`, `Likes`, `Invites`),
+  apps`, `Showing up`, `Projects`, `Trackers`, `Areas`, `Groups you named`,
+  `Challenges you started`, `Challenges you joined`, `Following`, `Likes`,
+  `Invites`),
   subtitle `{142} logs × 12 XP` (nouns: logs, days logged for you, active
-  days, steps finished, trackers, folders, challenges started, challenges
-  joined, people followed, likes given, friends brought in; singular for
-  one; the `× {w} XP` part only when the key has a weight), value
+  days, steps finished, trackers, areas, groups named, challenges started,
+  challenges joined, people followed, likes given, friends brought in;
+  singular for one; the `× {w} XP` part only when the key has a weight,
+  from `XP`, else the source's own `each`). Since `ddecb23` (P8.4) the old
+  `Folders` row is two: 04's `Leveling.computeXp` counts a group's
+  descriptor folder apart from your areas, both at the folder weight 8,
+  so `Areas` / `2 areas × 8 XP` and `Groups you named` / `1 group named ×
+  8 XP` (the `groupFolder` source carries `each: 8`; a folder's private
+  part never counts) (§20.2). Value
   **`{1,704} XP`**; biggest first, ties by title. Under it: when the source
   is the AppView (`source == appview`, i.e. `loadLevel` answered with an
   `xp`), `YouSettings.xpDifferenceWords(xpRowsTotal(rows), xp)`, the reason
@@ -3277,20 +3582,35 @@ first load (`store.status != .ready`), account rows print **no value**
 | `spaces` | Sharing | `Private spaces` | | `SpacesView.spacesRowValue`: nothing (checking or no answer), `Not available`, `Just you`, `{2} groups` | `.spaces` (§16) | Settings always; You only where spaces work |
 | `autoShare` | Sharing | `Post to Bluesky as you log` | | `On` / `Paused` | choice sheet | Settings only |
 | `theme` | Appearance and keys | `Theme` | | `System`, `Light`, `Dark` | choice sheet | always |
+| `units` (`ddecb23`, D-24) | Appearance and keys | `Units` | | `YouSettings.unitsWord(unitsOf(preferences))`: `Metric` / `Imperial`, the device's region until the account chooses (nothing before the first load) | units sheet (§12.6) | always (You and Settings) |
 | `keys` | Appearance and keys | `Keyboard shortcuts` | | `On` / `Off` | choice sheet | iOS: only when a hardware keyboard is attached (`GCKeyboard.coalesced`) or on iPad |
 | `haptics` | Appearance and keys | `Vibrate on a tap` | | `On` / `Off` | choice sheet | Settings only, and only on a device with a haptic engine (`CHHapticEngine.capabilitiesForHardware().supportsHaptics`: iPhone yes, iPad no) |
-| `accounts` | Your account | `Accounts` | | `{2} signed in` once more than one is signed in here, else nothing | Accounts sheet (11 §11.1, web P9.1) | always |
+| `accounts` (`2ac5180`, P9.1) | Your account | `Accounts` | | `accountsRowValue(n)` (`utils/accounts.js`, 03 §1.24), `n` the accounts signed in here (03 §2.2a's `accounts`, `signedIn`): `{2} signed in` once `n > 1`, else nothing; read from this device's list, so not held for the first load | the Accounts sheet: 11's `openAccounts()`, the `.accounts` overlay (11 §2.8), drawn by 11 §11.3 | always (You and Settings) |
 | `notifications` | Your account | `Notifications` | | `{2} new` or nothing | `.notifications` | always |
 | `blocked` | Your account | `Blocked accounts` | | the count; `None` only once `ownRecordsState == .known` (else nothing while there are none) | `.blockedAccounts` | always |
 | `data` | Your account | `Your data` | | `Download` (nothing before the first load) | data sheet | always |
 | `agent` | Your account | `Agent access` | | | agent sheet (§12.11) | Settings only |
-| `support` | Support | `Support the app` | | `Supporter` (not on You, whose head wears the badge) | support sheet | when a way to support exists or you are a supporter (iOS: see §12.7) |
+| `support` | Support | `Support the app` | | `Supporter` (not on You, whose head wears the badge) | support sheet | web: Stripe on, a Patreon URL, or you are a supporter; iOS: 24 §8.1's `SupportSheetModel.rowShown` (§12.7) |
 | `referral` | Support | `You were invited` | | the inviter's name | referral sheet (§14.4) | while a `?ref=` invite is unanswered |
 | `invite` | Support | `Invite friends` | | | `.invites` | always |
 | `replay` | About | `Replay first run` | | | `OnboardingStore.open()` | Settings only |
+| `privacy` (`ddecb23`, #168) | About | `Privacy policy` | | | 11's `openLegal(.privacy)` (the Safari sheet, C-194) | Settings only; left out when `LegalPage.privacy.url(config)` is nil (no `AppConfig.privacyPolicyURL`, a Debug build) |
+| `terms` (`ddecb23`) | About | `Terms of use` | | | `openLegal(.terms)` | Settings only |
+| `contact` (`ddecb23`) | About | `Contact` | | | `openLegal(.contact)` | Settings only; left out when its URL is nil (no `webAppURL`) |
 
 Groups (Settings page headings, in order): `When you’re asked`, `Sharing`,
 `Appearance and keys`, `Your account`, `Support`, `About`.
+
+The legal rows are the web's in-app links to `/privacy`, `/terms` and
+`/contact` (`constants/legal.js`' paths; the same pages the landing's foot
+links). iOS draws no legal page (11's C-194): each row is a `Button`
+calling `openLegal(_:)` with the link trait (as 11's landing links), a
+chevron, no value; the sheet opens over Settings. These three are the one
+exception to §11.3's "never a link trait" for a row that opens a sheet:
+what opens is a web page, not a sheet of the app's own. A row whose URL is
+nil is left out rather than opening a blank sheet (11's rule; a Release
+build always has both URLs: 00 §1.3 edit 8's two Release checks,
+`TRACKER_WEB_APP_URL` and, from 24 §9.2, `TRACKER_PRIVACY_POLICY_URL`).
 
 ### 11.3 Row look
 
@@ -3299,8 +3619,9 @@ D16's row: 50 pt, the title 16/700 (stays 700 with a subtitle), the value
 destination is a `NavigationLink(value:)`; an action row a `Button`. The row
 is one element: "{title}, {value}" with the subtitle as the hint; a
 pressed-state highlight. Every row that opens a sheet (pause, visibility,
-engagement, streak, autoShare, theme, keys, haptics, data, agent, support,
-referral) is marked as opening one on the web (`aria-haspopup="dialog"`):
+engagement, streak, autoShare, theme, units, keys, haptics, data, agent, support,
+referral) is marked as opening one on the web (`aria-haspopup="dialog"`; since
+`2ac5180` `accounts` too, whose sheet is 11's overlay):
 SwiftUI has no pop-up trait, so it is a `Button` (never a link trait) and
 VoiceOver hears the sheet's title once it opens. Use a plain `LazyVStack` of `ListRow`s (not a
 system `List`/`Form`, whose look is iOS grouped-insets, not D16).
@@ -3314,7 +3635,8 @@ system `List`/`Form`, whose look is iOS grouped-insets, not D16).
   Sign out (§12.10).
 - iPad: a 680 pt column; each section a surface panel (radius
   `--r-card-lg`, a 1 pt `fill2` ring, padding 12/20/8).
-- **About** (after `Replay first run`): iOS: `Version {1.0} ({42})` from the
+- **About** (after `Replay first run` and, since `ddecb23`, the rows
+  `Privacy policy`, `Terms of use` and `Contact`, §11.2): iOS: `Version {1.0} ({42})` from the
   bundle (`CFBundleShortVersionString`, `CFBundleVersion`), secondary 600
   `dim`. The web's `Check for a new version` button (and its toasts `A new
   version is ready. It opens the next time you come back to the app.`,
@@ -3403,7 +3725,7 @@ shows on your profile in this app.` and `Off` / `This app keeps it off your
 profile.`; the note `Check-in records are public, so anyone can still work
 out your streak.` → `setShowStreak(v == "on")` (OFF).
 
-### 12.6 Post to Bluesky as you log, Theme, Keyboard shortcuts, Vibrate on a tap
+### 12.6 Post to Bluesky as you log, Theme, Units, Keyboard shortcuts, Vibrate on a tap
 
 - `Post to Bluesky as you log`: description `For every tracker at once.
   Each one chooses whether and when it posts.`; `On` / `Trackers set to post
@@ -3415,6 +3737,29 @@ out your streak.` → `setShowStreak(v == "on")` (OFF).
   `.preferredColorScheme`) and `savePreferences({ theme })` (OFF, synced;
   another device's change arrives through the preferences sync, file 11
   §2.13).
+- `Units` (since `ddecb23`, D-24, D-25; `UnitsSheet.swift`): `ChoiceSheet`'s
+  look with one difference, so its own view: title `Units`, no
+  description, foot one full `Done` (closes); `ChoiceGroup` (legend
+  `Units`, hidden) of `YouSettings.unitsChoices()`: `Metric` / `km, kg,
+  °C`; `Imperial` / `mi, lb, °F`. Selected: `YouSettings.unitsOf(
+  preferences)` (05's Swift `YouSettings.unitsOf(_:locale:)`, the locale
+  from the store's clock), the account's `units` when it has chosen, else
+  the device's region (07's `units.systemFromPreference` over
+  `defaultSystem`: the region in `IMPERIAL_REGIONS`, the US, Liberia,
+  Myanmar and the US territories, → `imperial`, every other region, Great
+  Britain included, → `metric`; on iOS 07's `Units.deviceSystem(locale:)`
+  reads `locale.region` through the same set, never
+  `Locale.measurementSystem`, which is not one to one with it: 07's
+  C-158). Choosing → `store.setUnits(v)` (02's `setUnits(_ system:
+  UnitSystem)`: `savePreferences({ units })`, OFF, synced; 02's computed
+  `unitsViewer` reads `preferences.units`, so every figure on every screen
+  re-reads at once). The
+  difference: until the account has chosen (`preferences.units` is neither
+  value), the card shown selected is only the device's default, and
+  tapping it (or Space on it with a hardware keyboard) is a choice too, so
+  that default becomes every device's; a radio already selected fires no
+  change, so the card needs its own tap action. Opening and closing write
+  nothing. No toast (the row's value changes under the sheet).
 - `Keyboard shortcuts`: description `On this device only. They never fire
   while you type.`; `On` / `Space starts a check-in on Home, N makes a
   tracker, / searches, and a check-in answers to 1 to 5, N and L.`; `Off` /
@@ -3430,73 +3775,109 @@ out your streak.` → `setShowStreak(v == "on")` (OFF).
 `supporterService.fetchSupportInfo(oauthClient)` when signed in and again 3 s
 later (one read in flight at a time; a read within 1.5 s of the last,
 `RECENT_MS`, returns the shared reading unless forced); `{ supporter: {
-active, tier, source } | nil, stripeConfigured }`; a failed read (`ok:
+active, tier, source, sources } | nil, stripeConfigured }` (S0.7,
+`backend/api/stripe/status.js`: `source` the provider of the most
+recently updated active support, else of the latest; `sources` every
+provider active now, in the order `apple`, `patreon`, `stripe`, empty when
+none is; the backend also answers `appStoreConfigured`, which the web
+doesn't read); a failed read (`ok:
 false`) keeps what this account knew (a supporter is never offered checkout
 again on a flaky connection); signing out clears it; another account's
-reading never shows. `isSupporter` (`supporter.active`), `showStripe`
-(`stripeEnabled && stripeConfigured != false`), `patreonUrl`.
-`recheckSupportAfterCheckout()` forces reads at 3, 8 and 15 s, stopping once
-`active`.
+reading never shows (an account change, §1.3). `isSupporter`
+(`supporter.active`), `showStripe` (`stripeEnabled && stripeConfigured !=
+false`), `patreonUrl`. `recheckSupportAfterCheckout()` forces reads at 3, 8
+and 15 s, stopping once `active`. `startCheckout(oauthClient, plan)` posts
+the form `{ plan, session_token }` (the backend takes the account from the
+session, never a DID from the form) and throws `Not signed in.` with no
+session; `openBillingPortal` posts `{ session_token }`. On iOS the file
+`Store/Social/SupportModel.swift` is this file's and its behaviour 24
+§6.7's (00 C-93): the server rules above plus the App Store's reading.
 
 **The sheet** (the web's; on iOS 24 §8 owns the row and the sheet, C-93)
 (title `Support the app`; foot secondary full: `Done` for a supporter, else
 `Not now`, never `Close` again, since the sheet's × already has that name):
 
-- supporter: description `You’re a supporter. Thank you.`; Patreon-sourced
-  with a Patreon URL → `Manage on Patreon` (opens Safari); else, with
-  Stripe → `Manage your support` (disabled offline) →
-  `openBillingPortal(oauthClient)`.
+- supporter: description `You’re a supporter. Thank you.`; then, in this
+  order (`useSupportInfo.js#supportSheetChoice`, since PR #174's review):
+  Patreon-sourced (`source == patreon`, the newest support) with a Patreon
+  URL and no Stripe plan to manage (`manageStripe` false) → `Manage on
+  Patreon` (opens Safari); else support through the App Store and none
+  through Stripe (`appStoreOnly`: `sources` holds `apple` and not
+  `stripe`) → the note `You support the app through the App Store. You
+  can change it in your Apple Account settings.` and no button (Stripe's
+  portal would have nothing to show); else a Stripe plan counts (`sources`
+  holds `stripe`; with no `sources`, an older backend, `source` alone)
+  and Stripe is on (`manageStripe`) → `Manage your support` (disabled
+  offline) → `openBillingPortal(oauthClient)`; else nothing to press.
 - not a supporter: description `Support pays for running the app, and a
   supporter badge shows beside your name. Nothing you track depends on it.`;
   Stripe → `Monthly` (primary sm; busy `Opening checkout`) and `Yearly`
   (secondary sm) → `startCheckout(oauthClient, plan)`; Patreon → `On
   Patreon`; with Stripe the note `Checkout shows the price before you pay,
   and you can stop any time.`
-- offline with something to press: `You’re offline. Supporting needs a
-  connection.`
+- offline with something to press (`supportActions`: a supporter →
+  `Manage on Patreon` or `Manage your support` shows; else Stripe on or a
+  Patreon URL): `You’re offline. Supporting needs a connection.`
 - Errors toast the thrown message, else `Couldn’t start checkout. Try
   again.` / `Couldn’t open billing. Try again.` (error); signed out `Sign in
   first to become a supporter.` (info, 3 s). `Yearly` is also disabled while
   a checkout is starting; on a supporter, `Manage on Patreon` shows only
-  when the support came through Patreon (`source == patreon`) and a Patreon
-  URL exists, else `Manage your support` only with Stripe on; a supporter
-  with neither has only `Done` (focus then starts on the sheet).
+  when the newest support came through Patreon (`source == patreon`), a
+  Patreon URL exists and `manageStripe` is false, and `Manage your
+  support` only when a Stripe plan counts and Stripe is on; a supporter
+  with neither has only `Done` and no offline line (focus then starts on
+  the sheet).
 
-**iOS: App Review** (superseded: the owner decided I-6, and 24 §8 owns the
-row and sheet on iOS, 00 C-93; until StoreKit lands the row shows only to
-existing supporters, read-only, as below). A paid subscription whose benefit is in-app (the
-supporter badge, "feed prominence") is a digital purchase: guideline 3.1.1
-expects In-App Purchase, and pointing to an outside purchase is limited by
-storefront. Until the owner decides (open question 1), the iOS build shows
-the row **only to existing supporters** (status and `Manage …` in Safari),
-and hides `Monthly`, `Yearly` and `On Patreon`. The StoreKit 2 path (two
-auto-renewable products, App Store Server Notifications into
-`trackerapp_supporters`) is the proposed long-term answer.
+**iOS** (00 C-93): 24 §8 owns the row and the sheet: the row's Shown is
+24 §8.1's `SupportSheetModel.rowShown`, and the sheet sells the two App
+Store plans, with no Stripe, Patreon or outside link (C-91). The web's
+`appStoreOnly` note has no iOS twin: a supporter through this Apple
+Account reads 24 §8.3's `active`, `ending`, `grace` or `billingRetry`
+words and `Manage your support` (the system's manage sheet), one through
+another Apple Account `otherAppleAccount`, one through Stripe or Patreon
+24's `web` or `patreon` words. Until StoreKit is attached (README N6.5),
+`offers` stays `.unavailable`, so the row shows only to existing
+supporters, read-only (C-93). What stays this file's is the row's place
+(§11.2) and `SupportModel`'s file.
 
 ### 12.8 Stripe's return (`useSupportReturn`)
 
-On the web, `/settings?support=success|cancelled` toasts and re-reads the
-status at 3, 8 and 15 s. (00 C-93: there is no Stripe return on iOS; what
-follows is kept for reference.) On iOS the checkout opens in Safari (or an
-`ASWebAuthenticationSession` with the app's callback scheme); when it comes
-back with `support=success`: toast `Thank you for supporting the app. Your
-badge shows once the payment is confirmed.` (info, 6 s) and
-`recheckSupportAfterCheckout()`; `cancelled`: `Checkout cancelled. Nothing
-was charged.` (4 s). Strip the query from the restored route.
+On the web, `/settings?support=success|cancelled` toasts: `success`
+`Thank you for supporting the app. Your badge shows once the payment is
+confirmed.` (info, 6 s), then re-reads the status at 3, 8 and 15 s
+(`recheckSupportAfterCheckout()`); `cancelled` `Checkout cancelled.
+Nothing was charged.` (info, 4 s); the query is stripped. On iOS: none
+(00 C-93, 24 §11.3; a purchase the backend can't verify yet re-reads
+through 24 §6.7's `recheckAfterPurchase`).
 
 ### 12.9 Your data (P6.17)
 
 Title `Your data`; description `Your trackers and entries, check-ins,
-folders, challenges, boards, follows, likes, blocks, profile and settings
+areas, challenges, boards, follows, likes, blocks, profile and settings
 as one file, saved to this device. Your replies aren’t in it yet. Your
-account keeps it all; this is a copy.`; body: when the account's first load
+account keeps it all; this is a copy.` (`YouSettings.YOUR_DATA_WORDS`;
+`areas` replaced `folders` in `ddecb23`); body: when the account's first load
 failed with nothing on this device (inside the shell a store that isn't
 ready has failed: the boot screen covers idle and loading),
 `NotLoadedNote(what: "the file", again:)` (§1.4; the old `Your account is
-still loading. The file is ready once it has.` is gone), and `For one
+still loading. The file is ready once it has.` is gone); since `ddecb23`,
+once ready, the private parts' line when any apply: `held =
+ExportData.accountPartsHold(store, partsState:)` (05, over 08's
+`privatePartsHold` and `routeHold`; `partsState` the store's, 02), and
+when it is non-nil `ExportData.accountExportNote(held)` as a sheet note:
+while the parts may still be read (`hold == "loading"`) `The file waits
+for Ride’s Heart rate: it’s kept in your private space, which hasn’t
+loaded yet.`; where they can't be (`unavailable`) `The file won’t have
+Ride’s Heart rate and Running’s routes: they’re kept in your private
+space, which isn’t available here.` (§20.2; 05 has the rest); then `For one
 tracker as a spreadsheet, export it from that tracker’s settings.`; foot
-`Cancel` / `Download` (disabled until ready; once a Try again lands, focus
-goes to Download).
+`Cancel` / `Download` (disabled until ready, and while `hold ==
+"loading"`, so the file never leaves out a value that is only still
+loading; once a Try again lands, focus goes to Download). The file holds
+the entries as their public records, then each row's private part in
+`entryParts` and each area's in `folderParts` (05's
+`ExportData.exportDocument`, its key order), so the whole account is in
+it and nothing private is merged into a public record.
 iOS: `ExportData.allJson(store)` (TrackerKit) written to a temporary
 `tracker-data.json`, then `.fileExporter` (Save to Files) or a `ShareLink`;
 on success toast `Saved tracker-data.json to this device.` and close; a
@@ -3509,22 +3890,37 @@ Under the rows on You and on Settings: a secondary sm `Sign out` (busy
 (caption 600 `dim`; You leaves it out, `handleInHead`, since its head
 prints the handle: the web shipped §19.1 item 11).
 
-- The warning (`YouSettings.signOutMessage(pending, hasDevice)`): queued
+- The warning (`YouSettings.signOutMessage(pending, hasDevice, hasHealth:,
+  next:)`; `next` the `entry` of the newest other account signed in here,
+  the first of 03 §2.2a's `accounts` with `signedIn` and not `active`,
+  the one `logout()` carries on as, else nil; `hasHealth`
+  `healthDevice.state.hasLinks(did:)` for the account signing out, 25
+  §9.4, C-236): queued
   changes → `One change hasn’t synced yet. It stays on this device and
   syncs the next time you sign in here.` / `{n} changes haven’t synced yet.
   They stay on this device and sync the next time you sign in here.`; this
   device's check-in settings → `This device forgets your check-in times and
   anything saved for later. Signing back in won’t bring them back.` (both
-  when both apply); another account signed in on this device (web P9.1,
-  `signOutMessage(pending, hasDevice, next)`) adds `You’ll carry on as
-  @{handle}.` last, and the app carries on as that account.
+  when both apply); with `hasHealth` (iOS only, C-236) `This iPhone
+  stops reading Apple Health for this account and forgets which trackers
+  use it here.` after the device line; with `next` (since `2ac5180`,
+  P9.1) `carryOnWords(next)` last: `You’ll carry on as @{handle}.` (`accountLabel`: `@handle`, else
+  the display name, else the DID), so a sign-out with nothing queued and
+  no device settings still asks when another account is signed in here.
 - With a warning: `ConfirmSheet` title `Sign out?`, message the warning
   (else `Everything has synced now.`), buttons `Stay signed in` / `Sign out`
   (busy `Signing out`). Without: sign out at once.
-- `AuthSession.logout()` (resets the stores, the space store and the
-  caches, removes local check-in reminders, returns to the landing); a
-  refused sign-out (a clock only this device holds) says why in a toast and
-  closes the confirm.
+- `AuthSession.logout()` → `{ ok, reason?, next }` (03 §3.4; resets the
+  stores, the space store and the caches, forgets this device's check-in
+  settings for the account and removes its reminders, either way, and
+  keeps its queued ops keyed by its DID). With `next`, the app carries on
+  as that account: the stores swap to it in process and the shell starts
+  over on Home (§1.3, 11 §2.1; the web reloads to `/` as it), and that
+  account's reminders are planned (11 §7.4). With none, it returns to the
+  landing. A refused sign-out (a clock only this device holds) toasts `The
+  running clock is only on this device and can’t be saved yet. Sign out
+  again to discard it.` (info, 6 s) and closes the confirm; a second press
+  within 60 s (`DISCARD_CLOCK_WINDOW_MS`) discards the clock.
 
 ### 12.11 Agent access (`AgentSheet.jsx`, `utils/agentInstructions.js`; Settings only)
 
@@ -3591,7 +3987,8 @@ badge (file 11 §2.3).
    meta row: on a phone the supporter badge (`SupporterBadge`, `.sm`), so
    the name and handle stay a pair, then the counts (item 3). Supporter = the
    backend's status (`SupportModel.isSupporter`) or the public supporters
-   table (`SupporterCache.isSupporter(did)`), whichever knows first.
+   view (`trackerapp_supporters`, a view of `did` and `status` since S0.7's
+   `sql/027`; `SupporterCache.isSupporter(did)`), whichever knows first.
 2. **The sync line** (the sync pill on its own line, nothing while synced).
 3. **Followers and following** (`YouFollowsViewModel`, port of
    `useYouFollows`; the web shipped them, §19.1 item 10, spec §10.13): two
@@ -3881,8 +4278,16 @@ always; You only where spaces work), New group's `See why`.
 
 ### 16.2 Model (`SpaceSettingsModel`, port of `useSpaceSettings`)
 
-`gate = SpacesView.spaceGate(spaceStore, online:)`; `personal` (`{ uri,
-exists, trackers (yours in it, by name), words }`); `groups` (the group rows,
+`gate = SpacesView.spaceGate(spaceStore.gateInput, online:)`; `personal` (`{ uri,
+exists, trackers (yours in it, by name), forms, words }`: since `ddecb23`
+`forms = SpacesView.formsWithPrivateColumns(trackers, spaceOf:)` (06), the
+trackers outside the space whose private columns it keeps (D-26) or whose
+workout routes it keeps (a workout with routes A private space, D-28),
+archived ones too, by name, each `{ uri, name (else Untitled), columns
+(labels, else keys), routes: Bool, subtitle, tracker }`; and `words =
+SpacesView.personalWords(exists:, count:, columns: Σ columns, routes:
+forms with routes)`, so the head never reads empty while the space keeps
+a column or a route); `groups` (the group rows,
 yours first); `recheck()` (`refreshSpaces(force: true)`, NET) which sets
 `said` = `SpacesView.recheckWords(before, after, online:, answered:)`;
 `makePersonal()` (`ensurePersonalSpace()`, NET; `spaceStore` toasts its own
@@ -3917,16 +4322,28 @@ swap between Off and Ready under it).
     announced only. Off offers no space, so no privacy sentence.
 - **Ready**, sections:
   1. **Just you** (meta `SpacesView.personalWords`: `Not made yet`,
-     `Nothing in it yet`, `1 tracker`, `{n} trackers`): not made → `It’s made
+     `Nothing in it yet`, `1 tracker`, `{n} trackers`; since `ddecb23` also
+     counting columns and routes, `1 column`, `2 trackers and 3 columns`,
+     `Routes of 1 workout`, `1 tracker, 1 column and routes of 1 workout`,
+     §20.2): not made → `It’s made
      the first time you keep a tracker in it, or now.` and `Make it now`
      (secondary sm, busy `Making it`, disabled offline; offline `You’re
-     offline. Making it needs a connection.`); made and empty → `New
+     offline. Making it needs a connection.`); made with no trackers in it → `New
      tracker` (secondary sm, plus) → the New tracker cover with the personal
      space chosen (`?in=personal`); with trackers → a list labelled
      `Trackers only you can open`, the first 5: title the name (else
      `Untitled`), subtitle `Archived` when archived, leading the tracker's
      `RowIcon` and glyph, → the tracker; more → a row `{n} more` / `In
-     Trackers` → Trackers.
+     Trackers` → Trackers. Then, once made and with any (since `ddecb23`),
+     **the forms whose private parts it keeps** (`FormColumns`, after the
+     `New tracker` button or after the trackers list): a list labelled
+     `Columns and routes only you can open` when any form keeps routes
+     there, else `Columns only you can open`; the first 5 forms: title the
+     name, subtitle `subtitle` (`Heart rate`, `Heart rate and Power`,
+     `Routes`, `Heart rate and routes`, `Heart rate, Calories, 2 more and
+     routes`; 06's `formsWithPrivateColumns` over 04's `JSFormat.namesWords`, §20.2), leading the
+     tracker's `RowIcon` and glyph (20 pt), → the tracker's page; more → a
+     row `{n} more` / `In Trackers` → Trackers. Nothing when there are none.
   2. **Groups** (meta `{n} group(s)`): a list labelled `Your groups`: title
      the name (else `A private group`), subtitle `groupRowWords`: `Yours ·
      {3} members`, `You’re a member · {3} members`, `Yours`, `You’re a
@@ -4004,6 +4421,12 @@ whole of them (`ownRecordsState == .known`):
 | Haptics (`.sensoryFeedback`) | like (light impact), follow (selection), join (success), copy link (success), block (warning) | gated by `preferences.haptics` (`setHaptics`) |
 | Foundation Models (on-device) | `Suggest` names in Start something together (§8.8), and optionally a group name in New group; only when `SystemLanguageModel.default.availability == .available`; always a suggestion the user taps, never auto-filled | open question 7 |
 | HealthKit | File 20 keeps Health-derived values on the device by default and makes publishing them an explicit per-tracker consent; a challenge's board needs published entries, so "the challenge join flow asks at join time". The join sheet adds that ask for a compatible tracker linked to Apple Health but not published (§7.9). Otherwise a Health-filled tracker qualifies by `compatibleTrackers` like any other | `JoinChallengeSheet`, file 20 |
+
+With several accounts on the device (P9.1), each addition acts as the
+account you're in and only it (21 §3.5, C-222): the badge is that
+account's `unreadCount` (an account change recomputes it, §1.3), and the
+challenge widget, the entities and the intents follow 21's snapshot and
+never resolve another account's ids.
 
 ---
 
@@ -4085,7 +4508,7 @@ shipped words are in the section and the difference is said here.
     `Sat`, `12 Oct`): see open question 4.
 22. **Open.** Friends' strip and Groups disagree at a day's edge (found in
     this verification; unchanged at HEAD): `FriendsGroups.challengeEntries`
-    uses the instant-based `challengeLifecycle` and `ChallengeView.whenText`,
+    uses the instant-based `challengeLifecycle` and `ChallengeReadings.whenText`,
     while Groups' rows and the challenge page use `Groups.phaseOf`/`whenWords`
     (local calendar days). On a challenge's last day after noon UTC the strip
     reads `Ended` (it stays listed for 7 more days) while Groups reads `Ends
@@ -4105,6 +4528,12 @@ shipped words are in the section and the difference is said here.
 26. **Open.** The group page's add toast names the first picked person even
     when a different one was the one added (`GroupPage.jsx` `AddSheet`,
     unchanged): name the one added.
+27. **Open, new in `ddecb23`.** Discover's line for a workout with a count
+    goal reads `A workout · 3 entries a week` (`friendsProfile.js`'
+    goal phrase counts a dataset's rows as entries), while the same
+    workout's profile tile reads `3 runs` and its challenge `Reach 12
+    runs` (node, scratch `v4.mjs`). The port follows the web until the
+    owner answers I-80 (§19.2 item 12).
 
 ### 19.2 Open questions for the owner
 
@@ -4136,6 +4565,12 @@ shipped words are in the section and the difference is said here.
     **This spec's default: build it in v1** (one sheet over 05's tested
     `AgentInstructions`, the pasteboard and a file export; nothing is sent,
     so no new privacy surface).
+12. **I-80: a workout's count goal in Discover** (§19.1 item 27).
+    Options: (a) keep the web's `A workout · 3 entries a week` (default:
+    the web's behaviour, and the port reads what the web reads); (b) the
+    sport's nouns, `A workout · 3 runs a week`, as the tile and the
+    challenge say, a change to 06's `FriendsProfile` and the web's
+    `friendsProfile.js` together.
 
 ---
 
@@ -4148,42 +4583,42 @@ groups and friends checks in `check-tracker-models`).
 
 | TrackerKit type | Ports | Used by |
 |---|---|---|
-| `FriendsFeed` (`itemTime`, `whenWords`, `checkinWords`, `amountText`, `itemReading`, `itemNote`, `rowWords`, `occurrenceIndex`, `clusterItems` (with `leads`), `cardLikes` (`known`, `unliked`), `answerableItem`, `hasCounts`, `withCounts`, `cardFigures` (`likesKnown`, `unliked`; a landed thread's own like of the lead), `listWords`, `entryNames`, `offProfileWords`, `cardWords`, `cardGate` (`own`; no viewer allows nothing), `mergeOwnItems`, `dailyTarget`, `decorateOwnItem`, `decorateAppItem`, `SESSION_GAP_MIN`) | `utils/friendsFeed.js` | Friends, activity, profile check-ins, Home friends |
+| `FriendsFeed` (`itemTime`, `whenWords`, `checkinWords`, `amountText`, `itemReading`, `itemNote`, `rowWords`, `occurrenceIndex`, `clusterItems` (with `leads`), `cardLikes` (`known`, `unliked`), `answerableItem`, `hasCounts`, `withCounts`, `cardFigures` (`likesKnown`, `unliked`; a landed thread's own like of the lead), `listWords`, `entryNames`, `offProfileWords`, `cardWords`, `cardGate` (`own`; no viewer allows nothing), `mergeOwnItems`, `dailyTarget`, `decorateOwnItem`, `decorateAppItem`, `SESSION_GAP_MIN`; since `ddecb23` `rowWords(schema, fields, holder)` (a measured column in the reader's units, the holder's pin only for its owner), `cardRoute`; the web also re-exports `dates.js#routeDayWords` here, which Swift reads from 04's `Dates`) | `utils/friendsFeed.js` | Friends, activity, profile check-ins, Home friends |
 | `FriendsOccurrences` (`localDay`, `dayAfter`, `occurrenceCursor`, `isOccurrenceOf`, `checkinIds`, `authorsToRead`, `pageFor`) + `AuthorOccurrences` cache | `utils/friendsOccurrences.js`, `hooks/useFriendsOccurrences.js` | feed, profile |
 | `FriendsGroups` (`ordinal`, `challengeEntries`, `ENDED_KEEP_DAYS`, `featuredChallenge`, `featuredFromDiscovery`, `featuredLine`, `firstName`, `featuredKicker`, `challengeFigure`, `figureText`, `membersText`, `rankOf`) | `utils/friendsGroups.js` | Friends strip, rail |
 | `FriendsBluesky` (`midSentence`, `tracksLine`, `blueskySuggestions`, `SUGGEST_MAX`) | `utils/friendsBluesky.js` | Bluesky card |
-| `FriendsProfile` (`PROFILE_TABS`, `PEOPLE_TABS`, `profileTab`, `isPeopleTab`, `countWords`, `levelChip`, `streakWords`, `bestStreak`, `latestEntry`, `trackerTile`, `kindWords`, `goalPhrase`, `discoverLine`, `DISCOVER_KINDS`, `matchesKind`, `tileLabel`, `tileNames`) | `utils/friendsProfile.js` | profile, Discover |
+| `FriendsProfile` (`PROFILE_TABS`, `PEOPLE_TABS`, `profileTab`, `isPeopleTab`, `countWords`, `levelChip`, `streakWords`, `bestStreak`, `latestEntry`, `trackerTile`, `kindWords`, `goalPhrase`, `discoverLine`, `DISCOVER_KINDS`, `matchesKind`, `tileLabel`, `tileNames`; since `ddecb23` the workout kind (`A workout`, `mode: workout`), the workout tile and measured amounts in the reader's units) | `utils/friendsProfile.js` | profile, Discover |
 | `FeedItem` (`myFeedItems`, `feedItemFromRecords`, `entriesFromItems`, `runningItem`, `trackerFromRow`) | `utils/feedItem.js` | feed, activity, profile week |
 | `Engagement` (`ENGAGEMENT_MODES`, `ENGAGEMENT_OPTIONS`, `engagementLabel`, `effectiveEngagement`, `engagementToSave`, `engagementOptions`, `canEngage` (no viewer: false), `needsOwnerEdge`, `needsViewerEdge`, `followsUnknown` (web `FOLLOWS_UNKNOWN`), `followWaits` (web `FOLLOW_WAITS`), `engagementBlockedReason`, `likeCountWithLocal` (`known`, `unliked`)) | `utils/engagement.js` | cards, thread, Follow, settings |
 | `ThreadGate` (the reason rules and constants of `useThread`: no viewer, running, in a space, blocked, follows unknown, limited) | `hooks/useThread.js` | `ThreadModel` |
-| `Groups` (`ordinal`, `peopleWords`, `memberWords`, `joinedCount`, `dayOf`, `dayIso`, `phaseOf`, `windowDays`, `whenWords`, `longDay`, `dayMonth`, `monthOf`, `wholeMonth`, `fmtFor`, `hasTarget`, `whatWords`, `ruleLine`, `ruleSentence`, `rowLine` (replaces `rowSubtitle`), `challengeColor`, `colorTrackerFor`, `challengeGlyph`, `rankOrder`, `rankRows`, `gapWords` (`Level with 1st`), `daysLogged`, `standingFor`, `boardMeasure`, `boardSelfValue`, `boardValue`, `eyebrowFor`, `boardNote`, `togetherWords`, `tidTime`, `groupChoices`, `groupLine`, `joinable`, `notInvited`, `actionWords`, `qualifyWords`, `copyWords`, `joinSentence`, `joinModel`, `checkinWords`, `SCRATCH_KINDS`, `sourceTrackers`, `metricOf`, `winOptions`, `targetKind`, `goalForWin`, `scratchTemplate`, `defaultDates`, `emptyDraft`, `draftProblem`, `bindsAsIs`, `takePartWords`, `setupLeaves`, `challengeFields`, `draftRule`, `NAME_MAX`) | `utils/groups.js` | Groups, challenge, join, New challenge, Home rail, intents, widget |
-| `Challenge` (`rankDescriptor`, `challengeLifecycle`, `LIFECYCLE_LABEL`, `challengeProgressFor`, `rankParticipants`, `TEMPLATE_KEYS`, `CHALLENGE_SUBSTRATES`, `templateFromTracker`, `templateFromDraft`, `buildTemplate`, `metricFor`, `goalAggregation`, `compatibleTrackers`) | `utils/challenge.js` | store, boards, join |
-| `ChallengeEdit` (`EditLock` (web `LOCK`) with `laterUnknown`, `othersJoined`, `targetField`, `targetToStored`, `editModel`, `editFields`, `leaveModel` (`participations`, `nameOf` → `LeaveModel.also`, `.note`)) | `utils/challengeEdit.js` | edit and leave sheets |
-| `ChallengeView` (`fmtDate`, `windowText`, `challengeWindow`, `heroReading`, `readingText`, `paceLine`, `valueFormatter`, `challengeCount`, `whenText`) | `utils/challengeView.js` | entries, Home |
+| `Groups` (`ordinal`, `peopleWords`, `memberWords`, `joinedCount`, `dayOf`, `dayIso`, `phaseOf`, `windowDays`, `whenWords`, `longDay`, `dayMonth`, `monthOf`, `wholeMonth`, `fmtFor`, `hasTarget`, `whatWords`, `ruleLine`, `ruleSentence`, `rowLine` (replaces `rowSubtitle`), `challengeColor`, `colorTrackerFor`, `challengeGlyph`, `rankOrder`, `rankRows`, `gapWords` (`Level with 1st`), `daysLogged`, `standingFor`, `boardMeasure`, `boardSelfValue`, `boardValue`, `eyebrowFor`, `boardNote`, `togetherWords`, `tidTime`, `groupChoices`, `groupLine`, `joinable`, `notInvited`, `actionWords`, `qualifyWords`, `copyWords`, `joinSentence`, `joinModel`, `checkinWords`, `SCRATCH_KINDS`, `sourceTrackers`, `metricOf`, `winOptions`, `targetKind`, `goalForWin`, `scratchTemplate`, `defaultDates`, `emptyDraft`, `draftProblem`, `bindsAsIs`, `takePartWords`, `setupLeaves`, `challengeFields`, `draftRule`, `NAME_MAX`; since `ddecb23` `challengeUnit`, `challengeMeasured`, `metricTarget`, and the measured, workout and moving-time readings of `fmtFor`, `whatWords`, `standingFor` (nil when stopped), `gapWords`, `togetherWords`, `boardNote`, `qualifyWords`, `joinSentence`, `winOptions`, `goalForWin`, `metricOf`, `scratchTemplate`, `emptyDraft` (`dimension`)) | `utils/groups.js` | Groups, challenge, join, New challenge, Home rail, intents, widget |
+| `Challenge` (`rankDescriptor`, `challengeLifecycle`, `LIFECYCLE_LABEL`, `challengeProgressFor`, `rankParticipants`, `TEMPLATE_KEYS`, `CHALLENGE_SUBSTRATES`, `templateFromTracker`, `templateFromDraft`, `buildTemplate`, `metricFor`, `goalAggregation`, `compatibleTrackers`; since `ddecb23` `challengeStoppedWords`, the `stopped` status, `TEMPLATE_KEYS` with `dimension`, and `compatibleTrackers`' dimension, workout and private-column rules) | `utils/challenge.js` | store, boards, join |
+| `ChallengeEdit` (`EditLock` (web `LOCK`) with `laterUnknown`, `othersJoined`, `targetField`, `targetToStored` (measured, moving time and workout counts since `ddecb23`), `editModel`, `editFields` (an untouched measured target writes nothing), `leaveModel` (`participations`, `nameOf` → `LeaveModel.also`, `.note`)) | `utils/challengeEdit.js` | edit and leave sheets |
+| `ChallengeReadings` (06; `fmtDate`, `windowText`, `challengeWindow`, `heroReading`, `readingText`, `paceLine`, `valueFormatter`, `challengeCount`, `whenText`; `readingFormat` since `ddecb23`) | `utils/challengeView.js` | entries, Home |
 | `GroupsNotes` (`NOTE_MAX`, `mergeNotes`, `noteAuthor`, `notesPrivacy`) | `utils/groupsNotes.js` | notes |
-| `SpacesView` (`spaceGate`, `recheckWords`, `spacesRowValue`, `trackersInSpace`, `personalWords`, `groupRowWords`, `GROUP_NAME_MAX`, `GROUP_ABOUT_MAX`, `groupDraftHasContent`, `newGroupProblem`, `cleanGroupDraft`, `newGroupWhy`, `afterFailedCreate`, `halfMadeGroup`, `halfMadeWords`, `deleteGroupWords`, `groupBoardRows`, `groupPlace`, `boardLine`, `remoteSpaceWhy`, `spaceReadReason`) | `utils/spacesView.js` | spaces, groups, New group |
+| `SpacesView` (`spaceGate`, `recheckWords`, `spacesRowValue`, `trackersInSpace`, `personalWords` (`columns:`, `routes:` since `ddecb23`), `formsWithPrivateColumns` (its subtitles over 04's `JSFormat.namesWords`, which the web re-exports here), `groupRowWords`, `GROUP_NAME_MAX`, `GROUP_ABOUT_MAX`, `groupDraftHasContent`, `newGroupProblem`, `cleanGroupDraft`, `newGroupWhy`, `afterFailedCreate`, `halfMadeGroup`, `halfMadeWords`, `deleteGroupWords`, `groupBoardRows`, `groupPlace`, `boardLine`, `remoteSpaceWhy`, `spaceReadReason`) | `utils/spacesView.js` | spaces, groups, New group |
 | `SpacesCreate` (`groupMembersToAdd`, `runGroupSteps`) | `utils/spacesCreate.js` | `spaceStore.createGroupSteps` |
 | `Notifications` (`TYPE_WORD`, `notificationTime`, `textFor`, `targetFor`, `clockFor`, `groupByDay`) and `YouNotifications` (`notificationTitle`, `notificationQuote`, `notificationMeta`, `actorInitials`) | `utils/notifications.js`, `utils/youNotifications.js` | notifications, intents |
-| `NotificationStore` (items, `lastSeen` per device, `refresh`, `markAllRead`, `unreadCount`) | `state/notificationStore.js` | You badge, settings row, notifications |
+| `NotificationStore` (items, `lastSeen` per device, `refresh`, `markAllRead`, `unreadCount`; an account change reads `lastSeen` for the new DID and drops `items`, §1.3) | `state/notificationStore.js` | You badge, settings row, notifications |
 | `Moderation` (`REPORT_TYPES`, `whoWords`, `personWords`, `blockWords`, `ownerWords`, `snippet`, `canReportTarget`, `reportSubject`, `reportTitle`, `reportDetail`, `reportFailure`, `FAILURE_WORDS`, `reportDraftKey`) and `ReportService` (`REPORT_REASONS`, `REPORT_DETAILS_MAX`, `submit`) | `utils/moderation.js`, `services/reportService.js` | report sheet, menus, block |
-| `Leveling` (`XP`, `cumulativeXpForLevel`, `levelForXp`, `levelProgress`, `TITLES`, `titleForLevel`, `BADGES` with tests, `deriveStats`, `computeXp`, `levelingFromXp`, `deriveLeveling`) and `LevelText.levelWords` | `utils/leveling.js`, `utils/levelText.js` | You, Achievements, profile, leaderboard, level-up effect |
-| `YouSettings` (`checkinsWord`, `defaultVisibilityOf`, `visibilityWord`, `visibilityChoices`, `engagementOf`, `engagementWord`, `engagementChoices`, `ENGAGEMENT_SCOPE`, `ENGAGEMENT_SHEET_WORDS`, `engagementAppliedWords`, `showStreakOf`, `onOffWord`, `STREAK_HONESTY`, `STREAK_HONESTY_FULL`, `streakChoices`, `THEME_WORDS`, `themeWord`, `themeChoices`, `shortcutChoices`, `autoShareChoices`, `notificationsWord`, `blockedWord`, `dayAfterKey`, `startOfDayKey`, `longDay`, `shortDay`, `pauseOf`, `pauseWord`, `pauseChoices`, `pauseEnd`, `yourStreak`, `streakNote`, `levelCardProps`, `nextTitle`, `levelNote`, `badgeLook`, `badgeGallery`, `stackOrder`, `badgesWord`, `xpRows`, `xpRowsTotal`, `xpDifferenceWords`, `signOutWarning`, `hasDeviceCheckinSettings`, `SIGN_OUT_DEVICE_LINE`, `signOutMessage`, `youName`, `shortDid`, `blockedAccountWords`, `YOUR_DATA_WORDS`, `AGENT_ACCESS_WORDS`, `agentTrackersWords`, `agentSpaceWords`, `updateCheckWords`, `engagementTargets`) (owner 05, 00 §4.1) | `utils/youSettings.js` | You, Settings, Achievements, Blocked, Agent access |
+| `Leveling` (`XP`, `cumulativeXpForLevel`, `levelForXp`, `levelProgress`, `TITLES`, `titleForLevel`, `BADGES` with tests, `deriveStats` (`groupNames` since `ddecb23`), `computeXp` (the `Areas` and `Groups you named` sources), `levelingFromXp`, `deriveLeveling`) and `LevelText.levelWords` | `utils/leveling.js`, `utils/levelText.js` | You, Achievements, profile, leaderboard, level-up effect |
+| `YouSettings` (`checkinsWord`, `defaultVisibilityOf`, `visibilityWord`, `visibilityChoices`, `engagementOf`, `engagementWord`, `engagementChoices`, `ENGAGEMENT_SCOPE`, `ENGAGEMENT_SHEET_WORDS`, `engagementAppliedWords`, `showStreakOf`, `onOffWord`, `STREAK_HONESTY`, `STREAK_HONESTY_FULL`, `streakChoices`, `THEME_WORDS`, `themeWord`, `themeChoices`, `unitsOf`, `unitsWord`, `unitsChoices` (since `ddecb23`), `shortcutChoices`, `autoShareChoices`, `notificationsWord`, `blockedWord`, `dayAfterKey`, `startOfDayKey`, `longDay`, `shortDay`, `pauseOf`, `pauseWord`, `pauseChoices`, `pauseEnd`, `yourStreak`, `streakNote`, `levelCardProps`, `nextTitle`, `levelNote`, `badgeLook`, `badgeGallery`, `stackOrder`, `badgesWord`, `xpRows`, `xpRowsTotal`, `xpDifferenceWords`, `signOutWarning`, `hasDeviceCheckinSettings`, `SIGN_OUT_DEVICE_LINE`, `signOutMessage` (its third argument `next` since `2ac5180`, over 03 §1.24's `carryOnWords`), `youName`, `shortDid`, `blockedAccountWords`, `YOUR_DATA_WORDS`, `AGENT_ACCESS_WORDS`, `agentTrackersWords`, `agentSpaceWords`, `updateCheckWords`, `engagementTargets`) (owner 05, 00 §4.1) | `utils/youSettings.js` | You, Settings, Achievements, Blocked, Agent access |
 | `AgentInstructions` (`loggableTrackers`, `spaceTrackersLeftOut`, `build`, `skillFile`, `AgentContext`; owner 05) | `utils/agentInstructions.js` | Agent access |
 | `OwnRecords.ownRecordsState(_:online:)` (owner 05) and the store helper `ownBlockRead() -> (blockedDids, localOutgoing)` (owner 02) | `utils/ownRecords.js`, `hooks/useOwnRecords.js` | every wait in §1.3 |
-| `SettingsRowsModel.rows(...)` (the row table of §11.2 as data, with the shown conditions) | `settings/SettingsRows.jsx#useRows` | You, Settings |
+| `SettingsRowsModel.rows(...)` (the row table of §11.2 as data, with the shown conditions; `units`, `privacy`, `terms`, `contact` since `ddecb23`, the legal rows given the `LegalPage` URLs so a nil one is left out; `accounts` since `2ac5180`, given the count signed in here, its value not held for the first load) | `settings/SettingsRows.jsx#useRows` | You, Settings |
 | `Referrals` (`REFERRAL_BADGE_IDS`, `OMITTED_REWARDS`, `badgeThreshold`, `referralSteps`, `stepWords`, `peopleWords`, `nextStep`, `countWords`, `invitesModel`, `answerWords`, `inviteQuestion`, `INVITE_PUBLIC`, `INVITES_PUBLIC`) and `ReferralService` (`REFERRAL_XP`, `REFERRAL_TIERS`, `referralTier`, `referralPerks`, `captureRef`, pending ref) | `utils/referrals.js`, `services/referralService.js` | Invites, referral sheet, first run |
 | `FirstRunProfile.inviterName/inviterHandle` | `utils/firstRunProfile.js` | referral model |
-| `Profile.effective` (`DISPLAY_NAME_MAX`, `BIO_MAX`, `effectiveProfile`) | `utils/profile.js` | You, profile, edit, sidebar |
+| `EffectiveProfile` (06; `displayNameMax`, `bioMax`, `resolve`) | `utils/profile.js` | You, profile, edit, sidebar |
 | `ShareText` (`challengeInvitePayload`, `referralInvitePayload`, `cleanMentions`, `challengeSharePath`, `recordSharePath`, `profileSharePath`, `inSpace`; its `APP_NAME` now re-exports `constants/app.js`, so Swift reads `AppInfo.name`, owner 01) and `OG` (`ogImageUrl`, `shareUrl`) | `utils/shareText.js`, `utils/og.js` | share, invites, composer |
 | `TrackerPage.foreignCopy` and `mainAction` (the latter specified by the tracker page file) | `utils/trackerPage.js` | Track this too, challenge foot |
 | `EntryActions` (`editTargetFor`, `deleteActionFor`, `photoCount`, `deletedWords`, `delete`, `liveEntryFor`, `readingOf`) | `utils/entryActions.js` | card menus |
-| `ExportData.allJson` | `utils/exportData.js` | Your data |
+| `ExportData.allJson`, `exportDocument` (`entryParts`, `folderParts`), `accountPartsHold`, `accountExportNote` (owner 05) | `utils/exportData.js` | Your data |
 | `TrackThisToo.waits` (`TRACK_TOO_WAITS`) | `screens/friends/trackToo.js` | Track this too, tiles |
 | `AppViewTrust` (configured, live, state, `markLive`) | `hooks/useFriendsAppView.js` | every social screen |
 | `SocialCaches` (actor): `edges`, `supporters` (`prime`, `request`, TTL 5 min), `userLevels`, `handleToDid`, `peopleStreaks`, `remoteChallenges` (`readChallenge`, `readState`, `cachedChallenge`, persisted public copies), `groupChallenges` (`load`, `of`, `byUri`, `forget`, version), `blockEdges` (`{ outgoing, incoming }` per viewer, kept only when answered, in-flight shared; replaces `blockedBy`), `unliked` (subject URIs, the session), `blueskySuggestions`, `referralInvites`, `challengeNotesKept`, `spaceFieldShare` (400 ms) | the module caches in `useSupporters`, `useUserLevel`, `usePeopleActor`, `usePeopleStreak`, `useChallengeRecord`, `useGroupsChallenges`, `useChallengeBlocks`, `useUnliked`, `useFriendsBluesky`, `useReferralInvite`, `useChallengeNotes`, `useSpaceField`, `useFriendsFeed`'s edge map | view models |
 | `ActorSearch` (debounce 220 ms, min length, exclude, stale-drop, `failed`, `retry()`) | `hooks/useActorSearch.js` | search, picker, sign-in |
-| Board readers: `ChallengeStandings.load(uri, v)` (+ `standingValue`; `failed`, `retry`, reconnect re-read), `ChallengePeople.count` (`failed`, `retry`), `ChallengeDiscovery.open(...)` (`enabled`), `GroupBoard.score(field, challenge, mine)` (the scoring of `useSpaceLeaderboard`, with your own row from the store; `retry`) | `hooks/useChallengeStandings.js`, `useChallengePeople.js`, `useChallengeDiscovery.js`, `useSpaceLeaderboard.js` | boards |
-| `SupportStatus` (shared reading, `readStatus`, `recheckAfterCheckout` 3/8/15 s) | `hooks/useSupportInfo.js`, `useSupportReturn.js` | You, Settings |
+| Board readers: `ChallengeStandings.load(uri, v)` (+ `standingValue`, a record number through 07's `figures.recordScale` since `ddecb23`; `failed`, `retry`, reconnect re-read), `ChallengePeople.count` (`failed`, `retry`), `ChallengeDiscovery.open(...)` (`enabled`), `GroupBoard.score(field, challenge, mine)` (the scoring of `useSpaceLeaderboard`, with your own row from the store; `retry`) | `hooks/useChallengeStandings.js`, `useChallengePeople.js`, `useChallengeDiscovery.js`, `useSpaceLeaderboard.js` | boards |
+| `SupportStatus` (shared reading, `readStatus`; its `isSupporter` reads 24's `SupportSheetModel.isSupporter`, 24 §6.1; the re-check at 3/8/15 s is `SupportModel.recheckAfterPurchase`, 00 §5, 24 §6.7; `supporter.sources`, since S0.7, is 03's `SupporterInfo`, 24 §6.6; the web sheet's `appStoreOnly` and `supportActions` (§12.7) have no port, since 24 §8 draws the iOS sheet) | `hooks/useSupportInfo.js`, `useSupportReturn.js` | You, Settings |
 
 View models in the app target stay thin: they observe the store and these
 caches, call these functions with `now`, and perform the effects (store
@@ -4291,6 +4726,233 @@ Bluesky] → `report, block, invite to a challenge or open on Bluesky`;
 [unblock, open on Bluesky] → `unblock or open on Bluesky`; [block, invite to
 a challenge, open on Bluesky] → `block, invite to a challenge or open on
 Bluesky`; [open on Bluesky] → `open on Bluesky`.
+
+
+### 20.2 Test vectors for the web code added since 71efad6
+
+Computed by running the JS at HEAD (`ddecb23`) with Node 22.23.5 and
+`TZ=Europe/London`; the scripts import `src/utils/*.js` unchanged (scratch
+`v1.mjs` to `v5.mjs` and `t0.mjs` for this update). Groups A and B ran in
+Node's default locale, `en-US` (so a date reads `October 1`); groups C and
+D with `LANG=en_GB.UTF-8`. "Metric" and "imperial" set the store's units
+viewer (07's `units.setUnitsViewer({ system, did })`, the viewer `did:plc:me`,
+never the owner of the records read); a Swift case passes the same as
+`viewer: UnitsViewer(system:, did:)` to each call (07's C-156). The bench rows come from
+`scripts/check-friends.mjs` at HEAD. Each is a Swift Testing case.
+
+**A. Spaces, challenges stopped, XP (en-US).**
+
+`SpacesView.personalWords`:
+
+| input | words |
+|---|---|
+| `{ exists: false }` | `Not made yet` |
+| `{ exists: true }` | `Nothing in it yet` |
+| `{ exists: true, count: 1 }` | `1 tracker` |
+| `{ exists: true, count: 0, columns: 1 }` | `1 column` |
+| `{ exists: true, count: 2, columns: 3 }` | `2 trackers and 3 columns` |
+| `{ exists: true, routes: 1 }` | `Routes of 1 workout` |
+| `{ exists: true, count: 1, routes: 1 }` | `1 tracker and routes of 1 workout` |
+| `{ exists: true, columns: 2, routes: 1 }` | `2 columns and routes of 1 workout` |
+| `{ exists: true, count: 1, columns: 1, routes: 1 }` | `1 tracker, 1 column and routes of 1 workout` |
+| `{ exists: true, count: 4, columns: 0, routes: 0 }` | `4 trackers` |
+
+`SpacesView.formsWithPrivateColumns(trackers, spaceOf:)` over six public
+forms and one in the personal space (left out), one with an unlisted column
+(not counted), sorted by name: `Cycling` (routes private, no private
+column) → columns `[]`, subtitle `Routes`; `Lifts` → `Heart rate and
+Power`; `Ride` → `Heart rate`; `Running` (routes private) → `Heart rate
+and routes`; `Swims` (four private columns, the fourth with no label, key
+`b`; routes private) → columns `["Heart rate", "Calories", "A", "b"]`,
+subtitle `Heart rate, Calories, 2 more and routes`; `Three` (routes
+private) → `Heart rate, Calories and routes`.
+
+`Challenge.challengeStoppedWords(status, name)`: `stopped: { key: "hr",
+label: "Heart rate" }`, `Ride` → `Heart rate is private now, so Ride
+doesn’t count here.`; label `""`, name `""` → `hr is private now, so your
+tracker doesn’t count here.`; no label nor key, name blank → `What it
+counts is private now, so your tracker doesn’t count here.`; a status with
+no `stopped` → `""`. `Challenge.challengeProgressFor` for a joined form
+whose bound column `hr` went private → `{ type: "reach", met: nil,
+progress: nil, current: nil, target: nil, min: nil, max: nil, unit: "",
+direction: nil, label: "", indeterminate: true, stopped: { code:
+"private", key: "hr", label: "Heart rate" } }`; `Groups.standingFor` on it
+→ nil.
+
+`Leveling.computeXp` with 3 logs, 2 active days, 2 trackers and 3 folders,
+one a group's descriptor (`groupNames: 1`) → sources `Logs` 3 / 36, `Active
+days` 2 / 8, `Trackers` 2 / 40, `Areas` 2 / 16, `Groups you named` 1 / 8
+(`each: 8`). `YouSettings.xpRows` of those, in order: `Trackers` / `2
+trackers × 20 XP` / `40 XP`; `Logging` / `3 logs × 12 XP` / `36 XP`;
+`Areas` / `2 areas × 8 XP` / `16 XP`; `Groups you named` / `1 group named ×
+8 XP` / `8 XP`; `Showing up` / `2 active days × 4 XP` / `8 XP` (the tie at
+8 by title).
+
+`YouSettings`: `unitsChoices()` → `Metric` / `km, kg, °C`, `Imperial` /
+`mi, lb, °F`; `unitsWord("metric")` → `Metric`, `("imperial")` →
+`Imperial`, an unknown value → `Metric`; `unitsOf({})` on an `en-US`
+device → `imperial` (the region decides until the account chooses);
+`YOUR_DATA_WORDS` → `Your trackers and entries, check-ins, areas,
+challenges, boards, follows, likes, blocks, profile and settings as one
+file, saved to this device. Your replies aren’t in it yet. Your account
+keeps it all; this is a copy.` 07's `units` dimension labels in
+`MEASURE_OPTIONS`' order: `Distance`, `Weight` (mass), `Volume`, `Length`,
+`Elevation`, `Temperature`, `Speed`.
+
+`ExportData.accountExportNote`: `{ hold: "loading", names: ["Ride’s Heart
+rate"] }` → `The file waits for Ride’s Heart rate: it’s kept in your
+private space, which hasn’t loaded yet.`; `{ hold: "unavailable", names:
+["Ride’s Heart rate", "Running’s routes"] }` → `The file won’t have Ride’s
+Heart rate and Running’s routes: they’re kept in your private space, which
+isn’t available here.`; nil → `""` (05 has the rest).
+
+**B. Challenge figures by units (en-US; `now` 18 October 2026 12:00, the
+window 1 to 31 October).** Templates: `kmTarget` a number amount measuring
+distance (`unit: m, scale: 3`), reach 100 km (`targetValue: 100000000`);
+`kmMost` the same, a race to the most; `runsMost` / `runsTarget` a run
+workout counting rows (target 12); `moving` a run workout, reach on
+`moving` 18000 s; `distField` a ride workout, reach 400 km on `distance`;
+`freeKm` a free-text amount, `unit: km, scale: 1`, target 1000.
+
+| `Groups.` | metric | imperial |
+|---|---|---|
+| `challengeUnit(kmTarget)` | `km` | `mi` |
+| `whatWords(kmTarget)` | `Reach 100 km` | `Reach 62.14 mi` |
+| `whatWords(kmMost)` | `Most km` | `Most mi` |
+| `rowLine(kmMost, now).words` | `Most km in October · 13 days left` | `Most mi in October · 13 days left` |
+| `boardNote(kmTarget)` | `Totals in km, from each person’s tracker for this challenge.` | `Totals in mi, from each person’s tracker for this challenge.` |
+| `fmtFor(kmTarget, reach)(47600)` | `47.60` | `29.58` |
+| `ChallengeEdit.targetField(kmTarget)` | `{ amount, 100, km, step 0.1 }` | `{ amount, 62.14, mi, step 0.1 }` |
+| `joinSentence(kmTarget)` | `Joining is public: your name and October km show on the board. Leave any time; what you log stays yours.` | the same with `October mi` |
+| `qualifyWords(kmTarget, Run)` | `What you log in Run from October 1 counts, so you log once. It’s public and measures distance, so it qualifies.` | the same |
+| `standingFor(kmTarget, current 47600)` | `47.60` + `of 100 km` | `29.58` + `of 62.14 mi` |
+| `standingFor(kmMost, 47600)` | `47.60` + `km` | `29.58` + `mi` |
+| `togetherWords(kmMost, 100000 and 260500)` | `361 km together` | `224 mi together` |
+| `gapWords(kmMost)`, you 2nd (47600; 1st 52000) | `4.40 km to 1st` | `2.73 mi to 1st` |
+| `gapWords(kmMost)`, you 1st (52000; 2nd 47600) | `4.40 km ahead of 2nd` | `2.73 mi ahead of 2nd` |
+| `whatWords(distField)` | `Reach 400 km` | `Reach 248.55 mi` |
+| `fmtFor(distField, reach)(47600)` | `47.6` | `29.58` |
+
+The same in either system: `runsMost` → unit `""`, `Most runs`, `Most
+runs in October · 13 days left`, `Entries, from each person’s tracker for
+this challenge.`, join `your progress`, qualify `… and is set up the same
+way, so it qualifies.`, standing `5` + `runs`, `8 runs together`;
+`runsTarget` → `Reach 12 runs`, `targetField` `{ count, 12, runs, step 1
+}`, standing `5` + `of 12 runs`; `moving` → `Reach 5h`, `Totals in hours
+and minutes, from each person’s tracker for this challenge.`,
+`fmtFor(47600)` `13h 13m`, `targetField` `{ hours, 5, hours, step 0.5 }`,
+join `October time`, standing (current 9000) `2h 30m` + `of 5h`; `freeKm`
+→ `Reach 100 km`, qualify `… It’s public and uses km, so it qualifies.`,
+`fmtFor(47600)` `47,600.0` (a free-text figure is a real number already).
+
+**C. New challenge (en-GB).**
+
+`sourceWords(t)` (the screen's helper over 05's `kindOf`, 07's
+`figureUnit`): metric / imperial: `Running` (run workout) `A workout · km`
+/ `A workout · mi`; `Pool swims` `A workout · m` / `A workout · yd`;
+`Rowing` (no distance column) `A workout`; `Run` (measured km) `An amount ·
+km` / `An amount · mi`; `Run2` (your own, pinned `mi`) `An amount · mi` in
+both; `Reading` `An amount · pages`; `Meditate` (a toggle in your space)
+`Yes or no · A private space`; `Strength` (a form) `A form`.
+
+`Groups.metricOf` and what follows from it:
+
+| draft | metric | `winOptions` (metric; imperial) | rules unit | `metricTarget` | `goalForWin(reach, 10)` `targetValue` |
+|---|---|---|---|---|---|
+| your run workout | `{ dataset, form, unit "", scale 0, entryMode workout, sport run }` | `Most runs`, `Reach a target`, `Every day` | `runs` | `{ "", 1, nil }` | `10` (`basis: count`) |
+| your measured km tracker | `{ number, value, unit m, scale 3, dimension distance }` | `Most km`; `Most mi` | `km`; `mi` | `{ km, 0.1, 2 }`; `{ mi, 0.1, 2 }` | `10000000`; `16093440` |
+| your form | `{ dataset, form }` | `Most rows`, … | `rows` | `{ "", 1, nil }` | `10` (`basis: count`) |
+| scratch amount, Distance | as the km tracker; `scratchTemplate` `{ value, unit m, scale 3, dimension distance }` | `Most km`; `Most mi` | `km`; `mi` | as above | as above |
+| scratch amount, `pages`, scale 1 | `{ number, value, unit pages, scale 1 }` | `Most pages`, … | `pages` | `{ pages, 0.1, nil }` | `100` |
+| scratch amount, Weight | `{ number, value, unit g, scale 1, dimension mass }` | `Most kg`; `Most lb` | `kg`; `lb` | `{ kg, 0.1, 1 }`; `{ lb, 0.1, 1 }` | `100000`; `45359` |
+
+`Groups.SCRATCH_KINDS`: `amount` `An amount` (`value`), `count` `A count`
+(`counter`), `yesno` `Yes or no` (`toggle`), `time` `Time spent`
+(`clock`), `notes` `Entries` (`note`). 07's `units.recogniseUnit` (the
+offer under Unit): `km` → distance/km, `mi` and `miles` → distance/mi, `m`
+→ distance/m, `kg` → mass/kg, `lbs` → mass/lb, `°C` → temperature/°C;
+`10 km`, `pages`, `steps` → nil (no offer).
+
+**D. Profile tiles and Discover (en-GB; `now` 18 October 2026).** Mira's
+records read by you (`did:plc:me`), so no pin applies:
+
+| `FriendsProfile.` | metric | imperial |
+|---|---|---|
+| `trackerTile` run workout, public distance, 27.5 km this week | `27.5` `km` `this week` | `17.09` `mi` `this week` |
+| the same, `partial` | `27.5` `km` `lately` | `17.09` `mi` `lately` |
+| the distance column unlisted, 3 runs | `3` `runs` `this week` | the same |
+| no row this week says how far, 1 run | `1` `run` `this week` | the same |
+| a swim workout, 1500 m | `1,500` `m` | `1,640` `yd` |
+| a measured km amount, 5.23 + 10 km, sum goal | `15.23` `km` `this week` | `9.46` `mi` `this week` |
+| `discoverLine` measured amount, goal 20 km a week | `An amount · 20 km a week` | `An amount · 12.43 mi a week` |
+| `discoverLine` run workout, count goal 3 a week | `A workout · 3 entries a week` (§19.1 item 27) | the same |
+
+`kindWords` of a workout → `A workout`. `DISCOVER_KINDS` labels: `Any
+kind`, `Yes or no`, `A count`, `An amount`, `A rating`, `Time spent`,
+`Notes`, `A form`, `A workout`, `A project`, `A game`. `matchesKind`: a
+workout under `workout` true, under `dataset` false; a plain form under
+`dataset` true, under `workout` false.
+
+**E. The bench (`scripts/check-friends.mjs` at HEAD).** Mira's run of
+5.23 km (metres at scale 3): `itemReading` `3.25 mi` for an imperial
+viewer, `5.23 km` for a metric one, the card's chip `Run 3.25 mi`; her pin
+on `mi` reads `3.25 mi` for her on metric and `5.23 km` for a friend on
+metric; your own pinned run reads your pin. A lift's note on imperial
+`Squat · 5 × 5 · 176.4 lb`. A card's route (`cardWords(...).route`):
+`{ polyline, color: brick, label: Route of the run today, 10.2 km }`, then
+`Route of the run yesterday, 10.2 km`, `Route of the run on Thursday, 10.2
+km`, `Route of the run on 2 Oct, 10.2 km`; another person's public route
+in their colour (`slate`); an item in a space draws none; with no public
+distance column the label has no distance.
+
+### 20.3 Test vectors for the web code added since ddecb23
+
+Computed by running the JS at `2ac5180` (this branch adds S0.7's
+`sources`) with Node 22.23.5 and `TZ=Europe/London` (scratch `so.mjs`,
+`acc.mjs` and `supp.mjs` for this reconcile). F and G are Swift Testing
+cases: F in 05's `YouSettingsTests`, G in 03 §5.2a's `AccountListTests`.
+H reads the web's inline expressions and has no Swift case (no Swift
+port, §20).
+
+**F. Sign out with another account signed in** (`signOutMessage(pending,
+hasDevice, next)`, §12.10; `next = { did: 'did:plc:b', handle:
+'mira.test' }`):
+
+| pending, hasDevice, next | warning |
+|---|---|
+| 0, false, `next` | `You’ll carry on as @mira.test.` |
+| 1, true, `next` | `One change hasn’t synced yet. It stays on this device and syncs the next time you sign in here. This device forgets your check-in times and anything saved for later. Signing back in won’t bring them back. You’ll carry on as @mira.test.` |
+| 2, false, nil | `2 changes haven’t synced yet. They stay on this device and sync the next time you sign in here.` |
+| 0, false, (absent) | `''` (signs out at once) |
+| 0, true, `{ did, displayName: 'Zed' }` | the device line, then `You’ll carry on as Zed.` |
+
+**G. The Accounts row and the carry-on words** (`utils/accounts.js`, 03
+§1.24): `accountsRowValue` 0 → `''`, 1 → `''`, 2 → `2 signed in`, 3 → `3
+signed in`, `'x'` → `''`, -1 → `''`. `carryOnWords`: `{ handle: 'b.test' }`
+→ `You’ll carry on as @b.test.`; nil → `''`; `{ displayName: 'Zed' }` (no
+handle) → `You’ll carry on as Zed.`; a DID alone → `You’ll carry on as
+did:plc:z.` `nextAccountAfter` over `[a (active), b (signed in), c
+(signed out)]` → `b`; over `[a, c]` → nil, so signing out of `a` there
+returns to the landing.
+
+**H. The web's support sheet** (§12.7; `isSupporter` true unless said):
+
+| supporter | Stripe on | Patreon URL | `appStoreOnly` | `supportActions` | the sheet shows |
+|---|---|---|---|---|---|
+| `sources: [stripe]` | yes | | false | true | `Manage your support` |
+| `sources: [apple]` | yes | | true | false | the App Store note, only `Done` |
+| `sources: [apple, stripe]` | yes | | false | true | `Manage your support` |
+| `sources: [apple]` | no | | true | false | the App Store note |
+| `source: patreon`, `sources: [patreon]` | yes | yes | false | true | `Manage on Patreon` |
+| `source: patreon`, `sources: [apple, patreon]` | yes | yes | true | true | `Manage on Patreon` (checked first) |
+| `source: stripe`, no `sources` (an older backend) | yes | | false | true | `Manage your support` |
+| `source: patreon`, `sources: [patreon, stripe]` | yes | yes | false | true | `Manage your support` (a Stripe plan counts) |
+| `source: patreon`, `sources: [patreon, stripe]` | no | yes | false | true | `Manage on Patreon` |
+| `source: patreon`, `sources: [patreon]` | yes | no | false | false | only `Done` |
+| `source: apple`, `sources: [apple, patreon]` | yes | yes | true | false | the App Store note |
+| `source: stripe`, `sources: [stripe]` | no | | false | false | only `Done` |
+| `source: patreon`, no `sources` (an older backend) | yes | yes | false | true | `Manage on Patreon` |
+| not a supporter | yes | | false | true | `Monthly`, `Yearly` |
 
 ---
 
@@ -4534,3 +5196,261 @@ behaviour, the tabs' replace-not-push, `<wbr>` handle breaks (ported as a
 line-break rule), the view transitions (mapped to native motion). Not
 used by this slice's screens: `useJoinedChallenge` (Home's rail and the
 check-in summary, file 11).
+
+## Update log (2026-12-16: web 71efad6 → ddecb23)
+
+Brought up to date with the web at `ddecb23` (Phase 8: units D-24 and
+D-25, metrics D-26, private form columns P8.3, Areas P8.4 and D-27,
+workouts P8.5 and P8.7 and routes P8.6, D-28; the legal pages, #168) by
+reading `git diff 71efad6 ddecb23` (HEAD in this log means `ddecb23`) for this slice's screens (seven files
+changed: `friends/FriendCard.jsx`, `groups/Groups.jsx`,
+`groups/GroupPage.jsx`, `groups/NewChallenge.jsx`,
+`challenge/Challenge.jsx`, `settings/SettingsRows.jsx`,
+`settings/Spaces.jsx`), the hooks they call that changed
+(`useChallengeStandings`, `useFriendsDiscover`, `useSpaceSettings`), and
+the utils and services they reach (`groups.js`, `challenge.js`,
+`challengeEdit.js`, `friendsFeed.js`, `friendsProfile.js`,
+`friendsGroups.js`, `spacesView.js`, `youSettings.js`, `leveling.js`,
+`exportData.js`, `shareText.js`, `feedItem.js`, `feedService.js`,
+`challengeService.js`), with `ui/ListRow.jsx` for the compact rows and
+`screens/tracker/settings/FieldsEditor.jsx` for `MEASURE_OPTIONS` and
+`measureOfferWords`. Every string added was copied from the JSX or util at
+HEAD; the vectors in §20.2 were computed by running that code with Node
+22.23.5 (`TZ=Europe/London`; the locale named per group), the rest quoted
+from `scripts/check-friends.mjs` at HEAD. Phase 8's own util specs are
+cited by JS name (07 `units.js`, `figures.js`; 08 `fieldPrivacy.js`; 09
+`workout.js`, `route.js`), never re-specified here.
+
+| Section | Change | Web source at HEAD |
+|---|---|---|
+| Read with | D-24 to D-28, spec §6 "Workouts" and "Routes", 07, 08, 09, 12's `RouteFigureView` and area page | `docs/design/decisions.md`, `spec.md` |
+| §1.1 | new files `Groups/ChallengeRow.swift` (`ChallengeRow`, `UnreadRow`, `compact`) and `Settings/UnitsSheet.swift`; the legal rows open 11's Safari sheet; the card's route is 12's view | `groups/Groups.jsx`, `settings/SettingsRows.jsx` |
+| §1.3 | two runtime rules: Units (the viewer's system, templates never read a pin, compute on record numbers) and Private parts (`partsState`; broadcast surfaces print public columns and routes only) | `units.js`, `figures.js`, `trackerStore.js#usePartsState`, `feedService.js`, `feedItem.js` |
+| §2.4 | the strip's and rail's figure is `Groups.standingFor` (was misnamed `FriendsGroups.`), measured in the viewer's units, nil when stopped | `friends/GroupsStrip.jsx`, `groups.js#standingFor` |
+| §2.6 | chips and notes in the reader's units (a pin only for its owner), public columns only, a workout's row figure; the **Route** bullet (`cardWords.route`, `FeedCard`'s `media`, the label words) | `friends/FriendCard.jsx`, `friendsFeed.js#cardRoute`, `rowWords`, `feedService.js#routeOfRow` |
+| §2.10 | Kind `A workout` after `A form`; `matchesKind` by `entryMode`; measured and workout `discoverLine` | `friendsProfile.js#DISCOVER_KINDS`, `matchesKind`, `useFriendsDiscover.js` |
+| §5.5 | measured amounts in the reader's units; the workout tile (public distance, else rows in sport nouns; a swim in m or yd) | `friendsProfile.js#weekTile`, `workoutTile` |
+| §6.4 | `ChallengeRow`/`UnreadRow` exported with `compact` (36 pt tile, tracker density); measured, workout and moving-time lines and values; `togetherWords` in the viewer's units; no value when stopped | `groups/Groups.jsx`, `ui/ListRow.jsx`, `groups.js` |
+| §6.6 | the group board's unit is `Groups.challengeUnit(v)`; its line measured | `groups/GroupPage.jsx`, `spacesView.js#boardLine` |
+| §7.3 | the `stopped` status; `standingValue` a record number through `figures.recordScale`; the view leaves out other dimensions | `challenge.js#challengeProgressFor`, `useChallengeStandings.js`, `challengeService.js` |
+| §7.4 | the hero's unit `challengeUnit`, measured figures and gaps, no figure when stopped; no reason line when stopped | `challenge/Challenge.jsx` |
+| §7.5 | `Joined with` in place of `Counted with` when stopped | `challenge/Challenge.jsx#CountedWith` |
+| §7.6 | the stopped line (`challengeStoppedWords`, ` Join again to count with another.`), where it sits in both branches | `challenge/Challenge.jsx#StandingsBlock`, `challenge.js#challengeStoppedWords` |
+| §7.7 | no main action when stopped; `ctx.partsState`; `Join again` when stopped | `challenge/Challenge.jsx` |
+| §7.9 | `compatibleTrackers`' dimension, workout and private-column rules; `qualifyWords`' `measures distance`; `joinSentence` in the viewer's unit; a copy keeps `dimension`, `entryMode`, `sport` | `challenge.js#compatibleTrackers`, `groups.js` |
+| §7.10 | the invite post's unit in the composer's units | `shareText.js#challengeInvitePayload` |
+| §7.11 | measured targets in the viewer's unit, an untouched one writes nothing; moving time in hours; workout counts | `challengeEdit.js#targetField`, `targetToStored`, `editFields` |
+| §8.2 | `dimension` in the draft; `metricOf`, `metricTarget`, `goalForWin` measured and workout | `groups.js#emptyDraft`, `metricOf`, `metricTarget`, `goalForWin` |
+| §8.4 | `sourceWords` (workout kind, measured and workout units); Measures, the hidden Unit and How precise, the `Measure as …` offer; win options and target unit | `groups/NewChallenge.jsx#sourceWords`, `WhatStep`, `RulesStep` |
+| §10.2, §10.3 | `groupNames`; the XP rows `Areas` and `Groups you named` (`each`) | `leveling.js#deriveStats`, `computeXp`, `youSettings.js#xpRows` |
+| §11.2–§11.4 | the `units` row; `Privacy policy`, `Terms of use`, `Contact` (Settings only, 11's `openLegal`, left out without a URL); units among the sheet rows | `settings/SettingsRows.jsx#useRows`, `constants/legal.js` |
+| §12.6 | the Units sheet (its own view: the device default selected until chosen, a tap on it is a choice) | `settings/SettingsRows.jsx#UnitsSheet`, `youSettings.js#unitsChoices`, `units.js#defaultSystem` |
+| §12.9 | `areas` in the words; the parts' note and the download held while `loading`; `entryParts`, `folderParts` in the file | `settings/SettingsRows.jsx`, `exportData.js#accountPartsHold`, `accountExportNote`, `exportDocument` |
+| §16.2, §16.3 | `personal.forms` and the words counting columns and routes; the forms list (`Columns only you can open`, `Columns and routes only you can open`) | `useSpaceSettings.js`, `settings/Spaces.jsx#FormColumns`, `spacesView.js#formsWithPrivateColumns`, `personalWords` |
+| §19.1, §19.2 | item 27 (Discover's `3 entries a week` for a workout); question 12, I-80 | `friendsProfile.js#discoverLine` |
+| §20 | the table's new members (see the rows); **§20.2 (new)** test vectors | the utils above |
+
+**Checked and unchanged.** `Discover.jsx`, `Profile.jsx`,
+`PublicTiles.jsx`, `Activity.jsx`, `FeedThread.jsx`,
+`GroupsStrip.jsx` (its figure changed only through `standingFor`),
+`notifications/Notifications.jsx`, `leaderboard/Leaderboard.jsx`,
+`you/You.jsx`, `you/EditProfile.jsx`, `achievements/Achievements.jsx`,
+`settings/AgentSheet.jsx` (what the instructions say about private columns
+and a workout's sport is 05's `AgentInstructions`), `settings/Invites.jsx`,
+`settings/Blocked.jsx`, `ChoiceSheet.jsx`, `PauseSheet.jsx`,
+`moderation/*`, `groups/NewGroup.jsx`, `challenge/JoinSheet.jsx`,
+`InviteSheet.jsx`, `Notes.jsx`; the notification, leaderboard, level,
+referral and support hooks. `friendsGroups.js#challengeFigure` is
+measured now and still unused by any screen (§2.4's rail reads
+`standingFor`); §19.1 items 18, 21, 22, 23, 25 and 26 re-checked and
+still open.
+
+**Not verified.** No Swift was compiled and no screen was shot. The
+measured, workout and stopped states were read from the code and the
+vectors, not seen in the harness (`--variant metrics`, `workouts`,
+`routes`, `private-fields`, `--units imperial`). The `en-US` vectors'
+dates (`October 1`) are Node's default locale, not a claim about the
+port's formatting (§19.2 item 4).
+
+**Verification (adversarial), 2026-12-16.** Every in-scope web file was
+diffed `71efad6..ddecb23` (seven screens and three hooks changed, as
+listed above; the other files named as unchanged are unchanged), and about
+80 concrete claims were re-checked against `ddecb23` (not today's HEAD,
+a WIP snapshot whose `SettingsRows.jsx` App Store line, `useSupportInfo`
+`sources` and `legal.js` date are not web main and are rightly not
+described here): every row of §20.2's groups A to D re-run with Node 22,
+`TZ=Europe/London`, en-US or en-GB as each group says, all matching;
+`check-friends.mjs`' chip, note, route-label and route-colour cases; the
+group board's line and rows (`361 km together`, `260.50` / `161.87`);
+`MEASURE_OPTIONS`' order, `IMPERIAL_REGIONS`, `SHOWN = 5`, the measure
+handler, `compatibleTrackers`' workout and private-column branches, the
+stopped page's branches in `Challenge.jsx`, and the new files' basenames
+against 00 and the other specs. Corrections made in place:
+- §1.3, §12.6: the device default is 07's C-158
+  (`Units.deviceSystem(locale:)`), not a ruling of 13's, and Swift has no
+  units registry (07's C-156): figures take `viewer:` from 02's
+  `TrackerStore.unitsViewer`; `unitsOf` is 05's `unitsOf(_:locale:)`.
+- §5.5: `TrackerPage.workoutWeek` is 05's (12 draws the head), not 12's.
+- §7.3: there is no `Challenge.progressFor`; it is 06's
+  `challengeProgressFor` (Swift `Challenge.progress(_:tracker:entries:now:engine:)`).
+- §7.3: `sql/025` also leaves out a free-text tracker on a measured
+  challenge and the reverse (`IS NOT DISTINCT FROM`).
+- §6.4, §7.4: measured figures print at the unit's places (km and mi at
+  2; a workout's distance column drops trailing zeros, `47.6`), not the
+  target's.
+- §7.6: the rows' unit is `challengeUnit(v)` and measured values are in
+  the viewer's unit; a stop hides the standings failure line only, the
+  people-count line still applies.
+- §7.9: a workout still counts for a plain form's challenge, and a column
+  off your profile still counts (only a private one stops it).
+- §8.4: `Something else` clears the target too; the options and the offer
+  words spelled from 07's `DIMENSION_ORDER` and labels (`Measure as
+  weight` for mass).
+- §2.6: a route shows only while its tracker's routes are Public now,
+  your own items included; a part's route never.
+- §2.8: your own item (`myFeedItems(includeUnlisted: true)`) carries only
+  the row's public values and a public route, never an unlisted or private
+  column.
+- §11.2: the legal rows are the one exception to §11.3's no-link-trait
+  rule for a row that opens a sheet; the Release checks cited exactly.
+- §20.2: `gapWords`' inputs stated; the Swift `viewer:` form named.
+- This log: "HEAD" pinned to `ddecb23`; "For 00 and the README" below
+  updated (C-207 withdrawn; the dependencies, all now named by their
+  owners).
+Still unverified: no Swift compiled, no screen shot, and the measured,
+workout and stopped states not seen in the harness; the en-US dates are
+Node's default locale; 12's `UnreadRow(compact: true)` shorthand against
+the init this file gives; `personalWords`' older `forms` parameter
+(`Private columns of 1 form`), which no screen here uses (06's); and
+C-158's one difference from the web (a region extension, `rg`),
+which no vector here exercises.
+
+### Reconcile (2026-12-17: web ddecb23 → 2ac5180, and what the build found)
+
+Read `git diff ddecb23 2ac5180` for this slice (P9.1, D-29: several
+accounts on one device; `SettingsRows.jsx` gained the `accounts` row,
+`SignOut.jsx` and `youSettings.js#signOutMessage` the carry-on) and this
+branch's S0.7 web side (`SettingsRows.jsx`' `appStoreOnly` and
+`supportActions`, `useSupportInfo`'s `sources`, `supporterService.js`,
+`backend/api/stripe/status.js`), with `utils/accounts.js`, `useAuth.js`,
+`screens/accounts/*` and `notificationStore.js` for what an account
+change means here. 03 §2.2a and §3.4, 05 §2.31.4, 11 §2.1, §2.8, §7.4,
+§11.1 and §11.3 (C-196, C-197), 24 §6.6 to §8.3 and §11.3, and
+25 §3.5 as they stand at this reconcile. Vectors (§20.3) re-run with Node
+22.23.5; `check-you` (62), `check-shell` (870), `check-referrals` (21),
+`check-social-models` (434) and `check-friends` (77) pass; TrackerKit's
+`SpaceURITests` (8, `sameRepo` among them) pass with Swift 6.4.1.
+
+| Section | Change | Web source at HEAD |
+|---|---|---|
+| Header, Read with | `2ac5180` and D-29, spec §6 "Sign in and accounts" and §10.32, 03 §2.2a, 11 §11.3; the Accounts row's sheet is 11's | `docs/design/decisions.md`, `spec.md` |
+| §1.3 | Session caches clear on an account change too; new **An account change** rule: view models rebuilt (Home, or the sign-in's return address), `SocialCaches` and `AppViewTrust` reset, `NotificationStore` per DID with `items` dropped, the per-DID device keys kept, `SupportModel` per 24 §6.7, overlays closed and the report sheet's kept draft with them | `hooks/useAuth.js`, `state/notificationStore.js#initNotifications`, `moderation/ReportSheet.jsx` |
+| §4.2 | an answer for an account switched away from is dropped too | `state/notificationStore.js#refreshNotifications` |
+| §7.9 | the Health consent box only where a board reads stored entries (25 C-234) | 25 §3.5 |
+| §8.5 | step 3 binds on `Groups.bindsAsIs` alone; the web's `sameRepo(tracker.uri, challenge.uri)` is always true (build report: TrackerKit's `SpaceURI.sameRepo` compares two space URIs) | `groups/NewChallenge.jsx`, `utils/spaceUri.js#sameRepo` |
+| §11.2 | the `accounts` row: `accountsRowValue` over the accounts signed in here, not held for the first load, opens 11's `.accounts` overlay; the `support` row's Shown, web and iOS (24 §8.1) | `settings/SettingsRows.jsx`, `utils/accounts.js` |
+| §11.3 | `accounts` opens a sheet (11's) | `settings/SettingsRows.jsx` |
+| §12.7 | the reading's `sources` and the backend's `appStoreConfigured`; `appStoreOnly`'s note and `supportActions`; `startCheckout` posts `{ plan, session_token }`; the iOS paragraph now points at 24 §8 (24 §11.3), keeping C-93's row for existing supporters until StoreKit is attached | `settings/SettingsRows.jsx`, `hooks/useSupportInfo.js`, `services/supporterService.js`, `backend/api/stripe/status.js` |
+| §12.8 | the web's return kept (only a success re-reads), "On iOS" none (24 §11.3) | `hooks/useSupportReturn.js` |
+| §12.10 | `signOutMessage(pending, hasDevice, next)`, who `next` is, the confirm shown for the carry-on alone; `logout()` → `{ ok, reason?, next }`, carrying on in process to Home, else the landing; this account's device settings and reminders go either way, the next account's are planned (11 §7.4); the clock toast and its 60 s window | `settings/SignOut.jsx`, `utils/youSettings.js`, `hooks/useAuth.js#signOutEverywhere`, `state/trackerStore.js#resetTrackers` |
+| §13.2 | the public supporters read is a view since `sql/027` | `services/supporterService.js#readSupporterSet` |
+| §18 | each native addition acts as the account you're in (21 §3.5, C-222) | `hooks/useAuth.js` |
+| §20 | `YouSettings.signOutMessage`'s `next`; `SettingsRowsModel`'s `accounts`; `NotificationStore` per DID; `SupportStatus` names 24's `SupportSheetModel`, `recheckAfterPurchase` (00 §5) and `sources` | as above |
+| §20.3 | new: groups F (sign out), G (the row value, the carry-on, `nextAccountAfter`), H (the web's support sheet); F and G's suites named, H has none | `utils/youSettings.js`, `utils/accounts.js`, `settings/SettingsRows.jsx` |
+
+Not changed: 13 draws no part of the Accounts sheet (11 §11.3 draws it,
+from `screens/accounts/*`; 03 §1.24 ports `accounts.js` and 11
+`signInIdentity.js`, C-196); the legal pages are not quoted here
+(the rows open the web's own pages, C-194), so their App Store lines
+and `POLICY_DATE` change nothing in this file; §14.2's and §16.3's
+Atmosphere wording was already `2ac5180`'s (#173 edited them); #172 (the
+launch reveal) touches nothing here. Still unverified: no Swift of this
+file's compiled and no screen shot.
+
+### For 00 and the README
+
+- **New files** (app target, owner 13): `Tracker/Screens/Groups/ChallengeRow.swift`
+  (`ChallengeRow`, `UnreadRow`, each with `compact:`; also used by 12's
+  area page, whose spec already calls them by these names);
+  `Tracker/Screens/Settings/UnitsSheet.swift` (`UnitsSheet`). Both basenames
+  are new to the tree. No renames.
+- **Cross-spec dependencies this update adds** (carried by their owners,
+  not by 13): 10's `ListRow(density: .tracker)` and `RowIcon(size: 36)`,
+  and `FeedCard`'s `media` slot (the web's `ui/ListRow.jsx` and `FeedCard`
+  at `ddecb23`); 12's `RouteFigureView` (the web's
+  `screens/shared/RouteFigure.jsx`), `MEASURE_OPTIONS` and
+  `measureOfferWords` (the web's `settings/FieldsEditor.jsx`; in Swift over
+  07's `MeasureDimension.pickerOrder` and `label`); 11's `openLegal(_:)` and
+  `LegalPage.url(_:)`; 02's `setUnits(_:)`, `unitsViewer` (the computed
+  viewer every figure call here takes as `viewer:`, 07's C-156) and
+  `partsState`; 05's `ExportData.accountPartsHold`, `accountExportNote`,
+  `exportDocument` and `YouSettings.unitsOf(_:locale:)`, `unitsWord`,
+  `unitsChoices`; 06's `Groups.challengeUnit`, `challengeMeasured`,
+  `metricTarget`, `Challenge.challengeStoppedWords` (Swift
+  `stoppedWords(_:trackerName:)`) and `challengeProgressFor` (Swift
+  `progress(_:tracker:entries:now:engine:)`),
+  `SpacesView.formsWithPrivateColumns`, `FriendsFeed.cardRoute`,
+  `FeedItem.myFeedItems` (public values and a public route only); 04's
+  `Leveling` `groupNames` split; 07's `Units.deviceSystem(locale:)`
+  (C-158). At verification (2026-12-16) every one of these is named
+  in its owner's spec.
+- **Proposed ruling C-206**: the Settings page's `Privacy policy`,
+  `Terms of use` and `Contact` rows open 11's `openLegal(_:)` (the Safari
+  sheet of C-194), drawn as rows with the link trait and a chevron,
+  Settings only (not You), each left out when its `LegalPage` URL is nil;
+  iOS draws no legal page.
+- **C-207 withdrawn**: the device's default unit system is 07's
+  C-158 (`Units.deviceSystem(locale:)`, the Region against
+  `IMPERIAL_REGIONS`, never `Locale.measurementSystem`); 13 proposes no
+  ruling of its own for it.
+- **Owner question I-80** (§19.2 item 12): a workout's count goal in
+  Discover reads `A workout · 3 entries a week` (default, the web's) or
+  the sport's nouns `A workout · 3 runs a week`.
+- **Build plan**: the Units row and sheet after 07's `figures`/`units` and
+  02's `setUnits` and `unitsViewer`; the stopped challenge (§7.6) after 08's
+  `challengeCountProblem` and 06's `challengeProgressFor`; the card's route
+  after 12's `RouteFigureView` and 09's `route.js`; the compact rows before
+  12's area page; Your data's parts hold after 05's `accountPartsHold`.
+
+Added by the reconcile:
+
+- **New files**: none. The Accounts sheet's files
+  (`Tracker/Screens/Accounts/`) are 11's (11 §11.3); 13 only opens it.
+- **Renames**: none new. §20's `SupportStatus` row now uses 00 §5's
+  `recheckAfterPurchase` (was `recheckAfterCheckout`).
+- **Pitfall for §6.4**: a web check that hands two URI strings to
+  `sameRepo` (which compares their `.space` fields) is always true; port
+  what it means (`SpaceURI.sameRepo(SpaceURI.spaceOf(a), SpaceURI.spaceOf(b))`)
+  or drop it where another check already holds (13 §8.5 drops it), never
+  the call as written.
+- **C-new and I-new**: none new or changed (C-206 and I-80
+  stand; C-207 stays withdrawn). Applied from other specs: 11's
+  C-196 (owners 03, 11, 13: 13 keeps the Accounts row and Sign
+  out's carry-on line and points at 11 §11.3), C-197 and 02's
+  C-127 (§1.3's account change, §12.10's reminders), 21's
+  C-222 (§18) and 25's C-234 (owners 13, 25: §7.9). No
+  conflict.
+- **Dependencies this adds** (carried by their owners, each already named
+  in its owner's spec at this reconcile): 03's `AuthSession.accounts`,
+  `SignOutResult.next` (§3.4) and `AccountList`'s `accountsRowValue`,
+  `carryOnWords`, `accountLabel` and `nextAccountAfter` (§1.24, tested in
+  §5.2a's `AccountListTests`); 05's `YouSettings.signOutMessage(_:_:hasHealth:next:)`
+  (§2.31.4, `next: AccountEntry?`; `hasHealth` 25's, C-236); 11's `openAccounts()`, the
+  `.accounts` overlay (§2.8) and the Accounts sheet (§11.3), §2.1's
+  start-over on an account change and §7.4's reminders; 24 §6.7's
+  account-change rule for `SupportModel`.
+- **Build plan**: the `accounts` row after 03's `AuthSession` accounts and
+  11's `.accounts` overlay and sheet; §12.10's carry-on after 03's
+  `SignOutResult.next` and 05's `signOutMessage(_:_:hasHealth:next:)`;
+  §1.3's account-change resets with 03's
+  `SignOutCoordinator.switchStores(to:)` (02's `StoreSignOut`,
+  C-127) and their rows of 02's account-change hub (C-129).
+
+**Update (2026-12-17, PR #174's review).** §12.7 and table H follow the
+web's `supportSheetChoice` (`hooks/useSupportInfo.js`): `Manage on
+Patreon` yields to `Manage your support` while a Stripe plan counts and
+Stripe is on (a supporter through both, Patreon newest, could not cancel
+the Stripe plan from the sheet before), and `Manage your support` shows
+only while a Stripe plan counts (a Patreon supporter with no Patreon link
+now has nothing to press, where the portal answered 404). Table H gains
+six rows. iOS is unaffected: 24 §8 draws its own sheet.

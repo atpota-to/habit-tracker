@@ -136,6 +136,7 @@ import { forgetGroupChallenge } from '../../hooks/useGroups.js'
 import { startClockWithToast, stopClockWithToast, useTrackerClock } from '../../hooks/useTrackerClock.js'
 import { mainAction } from '../../utils/trackerPage.js'
 import { challengeStoppedWords } from '../../utils/challenge.js'
+import { paceLine } from '../../utils/challengeView.js'
 import { splitAtUri } from '../../utils/permalinks.js'
 import { challengeInvitePayload } from '../../utils/shareText.js'
 import { levelingFromXp } from '../../utils/leveling.js'
@@ -749,6 +750,10 @@ function Page({ challenge }) {
     }
   }
 
+  // Your pace toward its target (D-30 §6): while it runs, with you in it and
+  // counting, for a total counting up ('' for anything else).
+  const pace = joined && !trackerGone && !stopped && !inDays ? paceLine(v, status, phase, now) : ''
+
   const share = () => openBskyCompose(challengeInvitePayload({ challenge, session }))
   // You don't report your own; someone else's, where there is a backend to report to.
   const report = owner
@@ -879,6 +884,7 @@ function Page({ challenge }) {
           value={value}
           unit={unitText}
           aside={aside}
+          note={pace || undefined}
           className={s.hero}
         />
         <SolidPanel className={s.panel}>

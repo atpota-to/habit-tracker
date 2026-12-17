@@ -39,16 +39,17 @@ import { formatNum } from './format.js'
 import { formatDurationPadded } from './duration.js'
 import { dayKey, parseDayKey, weekWindow, weekdayName, dayName, hhmm, shortDate, isoToDate } from './dates.js'
 import { valuesByDate, PERIOD_LABEL } from './metrics.js'
-import { deriveGoalStatus } from './goals.js'
-import { goalClause } from './goalText.js'
+import { countFromDay, deriveGoalStatus } from './goals.js'
+import { countNouns, goalClause } from './goalText.js'
 import { fmtReal, fmtShort, figureFor, weekNumberFigures } from './readings.js'
 import { countsRecords, hasConnection, knownSource, unitFor } from './connection.js'
 import { isSpaceUri } from './spaceUri.js'
-import { resolveMilestones, stepsInOrder } from './project.js'
+import { goalPartsHold, resolveMilestones, stepsInOrder } from './project.js'
 import { bestByName, bestPerField, lastSession, namingField, fieldDisplay } from './dataset.js'
 import { liveMatchRkey, matchReading, matchWho } from './game.js'
-import { figureUnit, isMeasured, measuredFigure, measuredFigureStored, pickName, recordScale } from './figures.js'
-import { measuredChange } from './figureHelpers.js'
+import { figureUnit, isMeasured, measuredFigure, measuredFigureStored, pickName, recordScale, recordToDisplay } from './figures.js'
+import { goalFigureOpts, measuredChange } from './figureHelpers.js'
+import { MAX_CHECKPOINTS, canStartAgain, checkpointRow, checkpointsOf, countsWhole, dayText, goalPlan, hasPlan, paceLine, paceMark, paceNote, paceRows, paceShort, reachAggOf, startAgainWords } from './goalPace.js'
 import { PERIOD_WORDS, deriveMetric, deriveMetrics, metricsOf } from './trackerMetrics.js'
 import { PRIVATE_LOCK_WORDS, privateFieldKeys, privatePartsHold, routeIsPrivate, routeOf, stripForTemplate } from './fieldPrivacy.js'
 import { countWords, isWorkout, routeLabel, routesOf, rowFigure, rowReading as workoutRowReading, sportOf, workoutBests } from './workout.js'
@@ -629,7 +630,9 @@ export function heroModel(tracker, entries = [], { now = new Date(), ctx, liveSe
     else if (latest && !(entries || []).some((e) => e?.value?.date && Number.isFinite(Number(e.value.value)))) {
       return { ...empty, label: 'Latest', note: auto ? 'Nothing synced yet.' : 'Nothing logged yet.' }
     } else current = deriveGoalStatus(tracker, entries || [], { now })?.current ?? 0
-    const label = scope ? SCOPE_LABEL[scope] : latest ? 'Latest' : g.aggregation === 'mean' ? 'Average' : 'So far'
+    // A total counting from its start (D-30) says from when: "Since 1 Jan".
+    const from = latest ? '' : countFromDay(g, g.aggregation, tracker)
+    const label = scope ? SCOPE_LABEL[scope] : latest ? 'Latest' : g.aggregation === 'mean' ? 'Average' : from ? `Since ${dayText(from, now)}` : 'So far'
     const scopeWords = scope ? ` ${SCOPE_WORDS[scope]}` : ''
     const left = Math.max(0, Math.round((target - current) * 1000) / 1000)
     const down = g.direction === 'decrease'
@@ -643,12 +646,17 @@ export function heroModel(tracker, entries = [], { now = new Date(), ctx, liveSe
           ? `At or under ${targetFig ?? withUnit(fmtShort(target, scale), unit)}.`
           : `${measuredChange(tracker, target, current)?.text ?? withUnit(fmtReal(current - target, scale), unit)} to lose.`
     } else note = left > 0 ? `${measuredChange(tracker, current, target)?.text ?? withUnit(fmtReal(left, scale), unit)} to go${scopeWords}.` : `Goal reached${scopeWords}.`
+    // A goal with a date (D-30): the note says the pace and the bar marks
+    // where the line stands today; a goal without one reads as before.
+    const plan = hasPlan(tracker, g) ? goalPlan(tracker, entries || [], { now }) : null
+    const paced = plan ? paceNote(plan, goalFigureWords(tracker, g), note.replace(/\.$/, ''), now) : null
+    const mark = plan ? paceMark(plan) : null
     return {
       label,
       value: measuredFigure(tracker, current, { bare: true }) ?? fmtReal(current, scale),
       unit: targetFig != null ? `of ${targetFig}` : withUnit(`of ${fmtShort(target, scale)}`, unit),
-      progress: target > 0 && !down ? { value: Math.min(current, target), max: target } : null,
-      note,
+      progress: target > 0 && !down ? { value: Math.min(current, target), max: target, ...(mark != null ? { mark } : {}) } : null,
+      note: paced || note,
     }
   }
 
@@ -758,6 +766,191 @@ export function heroModel(tracker, entries = [], { now = new Date(), ctx, liveSe
   }
   if (lastFig != null) return { label: 'Latest', value: lastFig, unit: figureUnit(tracker), progress: null, note }
   return { label: 'Latest', value: fmtReal(lastReal, scale), unit, progress: null, note }
+}
+
+/* ==========================================================================
+   Pace toward a goal (D-30, P9.2)
+   ========================================================================== */
+
+/**
+ * The figure formatter a goal's pace and checkpoints read in (D-30,
+ * goalPace.js's words): `fig(real, { places, bare, trim })` → "3 books",
+ * "2.4 km", "12h 30m". A measured goal reads in the reader's units at
+ * their places (`trim`: a goal's own figure, "500 km"; `places`: a rate's
+ * one place at most past the unit's); a time tracker's seconds read as a
+ * duration; a count in the tracker's nouns, whole ("3 notes", "1 match");
+ * a free-text figure at the tracker's places, as the head prints it ("10.0
+ * km"), `trim` dropping trailing zeros and `places` widening it (a rate,
+ * "2.1 books a month"). `bare` drops the unit ("7" of "7 of 24 books").
+ * `fig.amount(real)` is the number it prints, in the reader's unit (a
+ * time's in hours), so a rate's period is picked by what the reader reads.
+ */
+export function goalFigureWords(tracker, goal = goalOf(tracker)) {
+  const sub = substrateOf(tracker)
+  const v = tracker?.value || {}
+  const abs = (n) => Math.abs(Number(n) || 0)
+  if (sub === 'time') {
+    const fig = (n) => formatDurationPadded(Math.round(abs(n)))
+    fig.amount = (n) => abs(n) / 3600
+    return fig
+  }
+  const opts = goalFigureOpts(tracker, goal)
+  if (opts) {
+    const fig = (n, o = {}) => {
+      const real = abs(n)
+      if (o.bare) return measuredFigure(tracker, real, { ...opts, bare: true, ...(o.trim ? { trim: true } : {}) }) ?? formatNum(real)
+      if (o.trim) return measuredFigure(tracker, real, { ...opts, trim: true }) ?? formatNum(real)
+      return measuredChange(tracker, 0, real, opts)?.text ?? formatNum(real)
+    }
+    fig.amount = (n) => recordToDisplay(tracker, abs(n), opts) ?? abs(n)
+    return fig
+  }
+  const whole = countsWhole(tracker, goal)
+  let one = ''
+  let many = ''
+  let places = 0
+  const counted = goal?.basis === 'count' || sub === 'list' || sub === 'game'
+  if (counted) ({ one, many } = countNouns(tracker))
+  else if (sub === 'dataset') {
+    const f = goal?.basis === 'field' ? (v.fields || []).find((x) => x && x.key === goal.key) : null
+    one = many = f?.unit || ''
+    places = f ? Number(f.scale) || 0 : 2
+  } else {
+    one = many = v.unit || ''
+    places = whole ? 0 : Number(v.scale) || 0
+  }
+  const roundTo = (n, p) => {
+    const k = 10 ** Math.max(0, Math.min(3, p))
+    return Math.round(Number(n) * k) / k
+  }
+  const fig = (n, o = {}) => {
+    const p = o.places != null ? Math.max(o.places, whole ? 0 : places) : places
+    const real = roundTo(abs(n), p)
+    const text = o.places != null || counted ? formatNum(real) : o.trim ? fmtShort(real, places) : fmtReal(real, places)
+    if (o.bare) return text
+    // An amount's unit is its owner's word, singular for one only where the
+    // app wrote it ("1 post", connection.js#unitFor); a count's noun is the
+    // tracker's own ("1 note", "3 matches").
+    // A yes/no's total counts the days it was done ("80 days to go").
+    const days = sub === 'number' && (inputMethodOf(tracker) || 'value') === 'toggle' ? (real === 1 ? 'day' : 'days') : ''
+    const noun = sub === 'number' ? unitFor(tracker, real) || days : real === 1 ? one : many
+    return noun ? `${text} ${noun}` : text
+  }
+  fig.amount = (n) => abs(n)
+  return fig
+}
+
+/**
+ * Does a tracker's head print its goal's figure? A number tracker's reach
+ * does ("7 of 24 books"); a journal's, a form's and a game's head is the
+ * week, so their Pace or Checkpoints section carries the figure instead.
+ */
+export function headCarriesGoal(tracker) {
+  const g = goalOf(tracker)
+  return substrateOf(tracker) === 'number' && g?.type === 'reach' && g.targetValue != null
+}
+
+/**
+ * The goal's figure where Pace or Checkpoints prints it as their meta (a
+ * journal's, a form's, a game's or a time tracker's goal with a plan: "15 of
+ * 24 books"), described as a metric would describe it (figureSpec), so a
+ * metric tile saying the same is left out (one fact, one place); null where
+ * the head prints it or there is no plan. A goal counting from its start
+ * reads over its own days ('since'), which no metric's period matches.
+ */
+export function planFigureSpec(tracker) {
+  const g = goalOf(tracker)
+  if (headCarriesGoal(tracker) || !hasPlan(tracker, g)) return null
+  const agg = reachAggOf(tracker, g)
+  const period = countFromDay(g, agg, tracker) ? 'since' : 'all'
+  const sub = substrateOf(tracker)
+  if (g.basis === 'count' || sub === 'list' || sub === 'game') return { basis: 'count', aggregation: 'count', period, choice: null }
+  if (sub === 'dataset') return { basis: g.basis === 'rollup' ? 'rollup' : 'field', field: g.key, aggregation: agg, period, choice: null }
+  return asSpec(agg, period)
+}
+
+/**
+ * The pace in a few words for a line that names the tracker elsewhere
+ * (D-30): Trackers' row and the board's tile (boardTiles.js), Home's rows
+ * (homeModel.js), a check-in's card and summary (checkinFlow.js): "on
+ * pace", "3 books behind the pace", "9 books to go, past 31 Dec" ("past 31
+ * Dec" where the line prints the goal's figure: `line`, the line it goes
+ * after, holding "of 24 books", or `carriesFigure`). '' with
+ * no plan, entries not loaded, a goal waiting for private parts not read
+ * here (project.js#goalPartsHold, as the page's own GoalPlan), and
+ * whenever paceShort says nothing (met, the first day).
+ */
+export function paceClause(tracker, entries, opts = {}) {
+  return paceReading(tracker, entries, opts)?.pace || ''
+}
+
+/**
+ * The goal's figure and its pace for a line that doesn't otherwise print
+ * the goal (a check-in card's meta, D-30): `{ figure, pace }`, "15 of 24
+ * books" and paceClause's words (the figure carried, so a date gone by is
+ * "past 31 Dec"); null where paceClause says nothing for want of a plan,
+ * and while a reading goal has no reading.
+ */
+export function paceReading(tracker, entries, { now = new Date(), partsState = undefined, carriesFigure = false, line = null } = {}) {
+  const g = goalOf(tracker)
+  if (entries == null || !hasPlan(tracker, g)) return null
+  if (goalPartsHold(tracker, entries, partsState)) return null
+  const plan = goalPlan(tracker, entries, { now })
+  if (!plan || plan.noReading) return null
+  const fig = goalFigureWords(tracker, g)
+  const target = fig(plan.target, { trim: true })
+  // The line it follows carries the goal's figure only where it prints
+  // "of 24 books" (a value's "15 of 24 books"; not a toggle's "Done today",
+  // a counter's "37 today", a week's "3 of 4 days").
+  const carries = carriesFigure || (line != null && String(line).includes(`of ${target}`))
+  return {
+    figure: plan.current == null ? '' : `${fig(plan.current, { bare: true })} of ${target}`,
+    pace: paceShort(plan, fig, now, { carriesFigure: carries }),
+  }
+}
+
+/**
+ * The Pace and Checkpoints sections of a tracker's page (D-30), each null
+ * when it has nothing to say, and what the owner can do there:
+ *   pace         `{ meta, line, rows, again? }` while the line runs to a
+ *                date: the goal's figure as its meta and the pace as its
+ *                line where the head doesn't print them; At this rate, To
+ *                get there, Reached; and whenever the plan can start again,
+ *                `again`, the dates it would run between
+ *                (goalPace#startAgainWords), so Start again has a place
+ *   checkpoints  `{ meta, rows }`: a row per checkpoint (checkpointRow),
+ *                and the goal's figure as its meta when neither the head
+ *                nor Pace prints it
+ *   restart      the plan can start again (its date gone by, or a total
+ *                met early): the same plan from today (goalPace#restartedGoal)
+ *   addNext      a checkpoint can be added: the goal isn't met, there is
+ *                room, and none is still ahead (every one reached or gone)
+ * null while the entries aren't loaded, or with no plan.
+ */
+export function goalPlanSections(tracker, entries, { now = new Date() } = {}) {
+  const g = goalOf(tracker)
+  if (!hasPlan(tracker, g)) return null
+  const plan = goalPlan(tracker, entries, { now })
+  if (!plan) return null
+  const fig = goalFigureWords(tracker, g)
+  const head = headCarriesGoal(tracker)
+  const soFar = head || plan.current == null ? '' : `${fig(plan.current, { bare: true })} of ${fig(plan.target, { trim: true })}`
+  let pace = null
+  if (plan.end) {
+    const line = head ? '' : paceLine(plan, fig, now)
+    const rows = paceRows(plan, fig, now)
+    if (line || rows.length) pace = { meta: soFar, line, rows }
+  }
+  // Start again stands on Pace, with what it would do: there is always a
+  // Pace section to hold it, even where the head says the rest.
+  const restart = canStartAgain(plan)
+  const again = restart ? startAgainWords(tracker, now) : ''
+  if (again) pace = { ...(pace || { meta: soFar, line: '', rows: [] }), again }
+  const checkpoints = plan.checkpoints.length ? { meta: pace ? '' : soFar, rows: plan.checkpoints.map((c) => checkpointRow(plan, c, fig, now)) } : null
+  const ahead = plan.checkpoints.some((c) => c.state === 'next' || c.state === 'later')
+  const addNext = !plan.met && !restart && !ahead && checkpointsOf(g).length < MAX_CHECKPOINTS
+  if (!pace && !checkpoints && !restart && !addNext) return null
+  return { pace, checkpoints, restart, addNext }
 }
 
 /* ==========================================================================
@@ -1038,7 +1231,7 @@ export function repeatsFigure(spec, metric) {
   if (Array.isArray(spec)) return spec.some((one) => repeatsFigure(one, metric))
   if (!spec || !metric) return false
   if (metric.basis !== spec.basis || hasChoice(metric) || metric.period !== spec.period) return false
-  if (spec.basis === 'field' && metric.field !== spec.field) return false
+  if ((spec.basis === 'field' || spec.basis === 'rollup') && metric.field !== spec.field) return false
   if (spec.basis === 'count') return true
   if (spec.aggregation === '*') return metric.aggregation !== 'count'
   return metric.aggregation === spec.aggregation

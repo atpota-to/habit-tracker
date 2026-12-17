@@ -331,7 +331,8 @@ const stable = (o) => {
 /**
  * Are these two goals the same goal? Decides whether Save is offered, and
  * nothing else. Key order does not matter, and keys the goal engine ignores
- * for that kind of goal (`basis: 'value'`, a cadence on reach or range) or
+ * for that kind of goal (`basis: 'value'`, a cadence on a range, a total
+ * or an average) or
  * treats as absent (`direction: 'increase'`, a scope without a period) are
  * not differences.
  */
@@ -342,7 +343,10 @@ export function goalEquals(a, b) {
     if (out.direction === 'increase') delete out.direction
     if (out.scope && !out.period) delete out.scope
     if (out.basis === 'value') delete out.basis
-    if (out.cadence && (out.type === 'reach' || out.type === 'range')) delete out.cadence
+    // A range has no cadence, nor does the engine read a total's or an
+    // average's; a latest reading's ("8 glasses a day") is what it is, kept
+    // by the goal form while it still reads the same.
+    if (out.cadence && (out.type === 'range' || (out.type === 'reach' && (out.basis === 'count' || (out.aggregation && out.aggregation !== 'latest'))))) delete out.cadence
     for (const k of Object.keys(out)) if (out[k] === undefined) delete out[k]
     return out
   }

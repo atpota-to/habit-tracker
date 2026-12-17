@@ -32,6 +32,10 @@
 //                   (utils/onboarding.js: only after a complete online load)
 //                   or a replay is open
 //      ready        the routes: <Outlet/>, inside Shell or FocusLayout
+//
+//    When the launch update gate held the boot screen, it stays a moment past
+//    the gate's phase and dissolves into the app (app/useBootReveal.js); the
+//    phase drawn, and on <html data-app>, is booting until then.
 import { lazy, useEffect, useSyncExternalStore } from 'react'
 import { Outlet, ScrollRestoration, useLocation } from 'react-router-dom'
 import { hadSession, useAuth } from '../hooks/useAuth.js'
@@ -59,12 +63,28 @@ import OverlayHost from './OverlayHost.jsx'
 import Shell from './Shell.jsx'
 import FocusLayout from './FocusLayout.jsx'
 import BootScreen from './BootScreen.jsx'
-import { Lazy, S, preloadScreens } from './screens.jsx'
+import { Lazy, S, preloadScreens, whenScreenReady } from './screens.jsx'
 import { bootChrome, flowBootShape, gatePhase, signedOutView } from './gate.js'
 import { flowOf } from './nav.js'
+import { screenAtPath } from './viewTransitions.js'
+import { useBootReveal } from './useBootReveal.js'
 
 // The signed-out landing at / (P6.1): drawn by the gate, not a route.
-const Landing = lazy(() => import('../screens/landing/Landing.jsx'))
+const loadLanding = () => import('../screens/landing/Landing.jsx')
+const Landing = lazy(loadLanding)
+
+// The code of the screen a phase draws first at this address, for the boot
+// screen's reveal to wait on (so it dissolves into the screen, not its
+// loading frame).
+function screenCode(phase, pathname) {
+  if (phase === 'onboarding') return whenScreenReady(S.FirstRun)
+  if (phase === 'signed-out') {
+    const view = signedOutView(pathname)
+    if (view === 'landing') return loadLanding()
+    if (view !== 'public') return whenScreenReady(view === 'create-account' ? S.CreateAccount : S.SignIn)
+  }
+  return whenScreenReady(screenAtPath(pathname))
+}
 
 function Gate({ phase, auth, store, sync }) {
   const { pathname } = useLocation()
@@ -125,8 +145,10 @@ export default function AppRoot() {
   const sync = useSync()
   const { open: onboardingOpen } = useOnboarding()
   const overlays = useOverlays()
+  const { pathname } = useLocation()
   const updateHeld = useSyncExternalStore(subscribeUpdateGate, isUpdateHeld, isUpdateHeld)
-  const phase = updateHeld ? 'booting' : gatePhase({ auth, store, sync, onboardingOpen })
+  const gate = updateHeld ? 'booting' : gatePhase({ auth, store, sync, onboardingOpen })
+  const phase = useBootReveal(gate, (next) => screenCode(next, pathname))
 
   useBoot()
   useForegroundResync()
@@ -140,8 +162,10 @@ export default function AppRoot() {
     if (booted) preloadScreens()
   }, [booted])
   // Once the app is drawn a late update waits for versionService, which
-  // never reloads over a flow, first run or a draft.
-  useEffect(() => {
+  // never reloads over a flow, first run or a draft. Before the paint, so
+  // words a reload carried (updateGate.js) never show in the app (a reveal
+  // has sealed it already).
+  useIsoLayoutEffect(() => {
     if (booted) sealUpdateGate()
   }, [booted])
   useAppUpdater({ firstRun: phase === 'onboarding', busy: overlaysBusy(overlays) })

@@ -1,0 +1,93 @@
+{
+  "generator": "ios/Tools/export-trackerkit-data.mjs",
+  "source": "scripts/check-workout-import.mjs lines 64–161 (copied verbatim to ios/Tools/workout-import-fixture.mjs): its files, and its read (routeParse.worker.js#previewFile) for each sport and routes setting; filesFor is the first three of each",
+  "zone": "Europe/London",
+  "now": "2026-10-17T18:00:00.000Z",
+  "files": {
+    "run.gpx": {
+      "path": "import/run.gpx",
+      "bytes": 148952,
+      "sha256": "228288b0ebe758c7bfdea8bafc367b33e17d91d95dcf97c84a5600d98e7d167b"
+    },
+    "rides.fit": {
+      "path": "import/rides.fit",
+      "bytes": 17533,
+      "sha256": "4c6de76661eea68c0d5989a4da55151ac62d33a690a45c89639656358adf2c6a"
+    },
+    "broken.gpx": {
+      "path": "import/broken.gpx",
+      "bytes": 68,
+      "sha256": "6627b291985081ec7f281471defcbf8b56586c3798d784d9ae7ff41f4d7a4711"
+    },
+    "plan.gpx": {
+      "path": "import/plan.gpx",
+      "bytes": 152,
+      "sha256": "b9f56230b012ba21acc884c37e88fad7cba76608de6176f77e5f5f8853337a11"
+    }
+  },
+  "results": {
+    "run": {
+      "off": [
+        {"name":"run.gpx","workouts":[{"index":0,"summary":{"sport":"run","sportNamed":true,"startedAt":"2026-10-17T07:00:00.000Z","endedAt":"2026-10-17T07:52:10.000Z","distance":10199.95741026328,"moving":3130,"elevation":28.599999999999998,"hr":149.4274322169059,"hrMax":159,"cadence":170,"cadenceUnit":"spm","calories":null,"points":627},"sourceId":"gpx:aba02873","rkey":"3my2je6ub22oy","problem":null,"route":null}]},
+        {"name":"rides.fit","workouts":[{"index":0,"summary":{"sport":"run","sportNamed":true,"startedAt":"2026-10-15T06:30:00.000Z","endedAt":"2026-10-15T07:00:00.000Z","distance":5012.34,"moving":1795.5,"elevation":42,"hr":151,"hrMax":178,"cadence":169,"cadenceUnit":"spm","calories":412,"points":361},"sourceId":"fit:c4ef3342","rkey":"3mxvgqpd4k2pe","problem":null,"route":null},{"index":1,"summary":{"sport":"ride","sportNamed":true,"startedAt":"2026-10-15T07:05:00.000Z","endedAt":"2026-10-15T08:05:00.000Z","distance":25123.45,"moving":3540,"elevation":210,"hr":132,"hrMax":160,"cadence":88,"cadenceUnit":"rpm","calories":650,"points":361},"sourceId":"fit:c4ef3342","rkey":"3mxvipbzzs2pe","problem":null,"route":null}]},
+        {"name":"broken.gpx","problem":"damaged"},
+        {"name":"plan.gpx","workouts":[{"index":0,"summary":{"sport":null,"sportNamed":false,"startedAt":null,"endedAt":null,"distance":2421.633152426575,"moving":null,"elevation":null,"hr":null,"hrMax":null,"cadence":null,"cadenceUnit":null,"calories":null,"points":3},"sourceId":"gpx:9fd81138","rkey":null,"problem":"no-start","route":null}]}
+      ],
+      "public": [
+        {"name":"run.gpx","workouts":[{"index":0,"summary":{"sport":"run","sportNamed":true,"startedAt":"2026-10-17T07:00:00.000Z","endedAt":"2026-10-17T07:52:10.000Z","distance":10199.95741026328,"moving":3130,"elevation":28.599999999999998,"hr":149.4274322169059,"hrMax":159,"cadence":170,"cadenceUnit":"spm","calories":null,"points":627},"sourceId":"gpx:aba02873","rkey":"3my2je6ub22oy","problem":null,"route":{"polyline":"{zjyHn}ViBmAgBuA_CsBaBcBaBiB}AqBoBsCwA}BsAcCoAgCmAmCyAwDeAyC_A{CkAiEw@eDs@gDm@kDk@oDo@}E_@uD]uDWwDUgFM{DIiFC{D@}DD{DNiFNyDTyDXuD^uDj@_Fh@qDj@kDp@kDbAoEx@aD~@_DrA_EfAuChAoCnAkCpAeCjB_DxAyBzAqB|AmB`BgB|BwBfByAhBqAhBiAhCuAlBy@pBs@lCw@rBc@nCa@rBQtBKrBCtBBpCNrBTrBZrBb@lCt@nBr@nBz@lB`AjBhAhBnA`ClBbB~A`BdBvBfCzArBnBxCtA~BpAdClAjCjAnCvAxDbAzC|@|Cz@bDt@dDp@hDx@vEp@zEb@rD\\tDXvDZdFLzDJxDDzD@jFCzDGzDMxDQxDWxDYtDi@`Fc@pDi@nDo@lD_ArEw@bDy@`D_A|CuA~DgArC_BpDqAfCsAbCuA|ByAvBuBlC_BhBaBdBeBzAgBvAeCbB","trimmed":500}}]},
+        {"name":"rides.fit","workouts":[{"index":0,"summary":{"sport":"run","sportNamed":true,"startedAt":"2026-10-15T06:30:00.000Z","endedAt":"2026-10-15T07:00:00.000Z","distance":5012.34,"moving":1795.5,"elevation":42,"hr":151,"hrMax":178,"cadence":169,"cadenceUnit":"spm","calories":412,"points":361},"sourceId":"fit:c4ef3342","rkey":"3mxvgqpd4k2pe","problem":null,"route":{"polyline":"evjyH~lV{qE?","trimmed":500}},{"index":1,"summary":{"sport":"ride","sportNamed":true,"startedAt":"2026-10-15T07:05:00.000Z","endedAt":"2026-10-15T08:05:00.000Z","distance":25123.45,"moving":3540,"elevation":210,"hr":132,"hrMax":160,"cadence":88,"cadenceUnit":"rpm","calories":650,"points":361},"sourceId":"fit:c4ef3342","rkey":"3mxvipbzzs2pe","problem":null,"route":{"polyline":"imryHhfR@om_A","trimmed":500}}]},
+        {"name":"broken.gpx","problem":"damaged"},
+        {"name":"plan.gpx","workouts":[{"index":0,"summary":{"sport":null,"sportNamed":false,"startedAt":null,"endedAt":null,"distance":2421.633152426575,"moving":null,"elevation":null,"hr":null,"hrMax":null,"cadence":null,"cadenceUnit":null,"calories":null,"points":3},"sourceId":"gpx:9fd81138","rkey":null,"problem":"no-start","route":null}]}
+      ],
+      "private": [
+        {"name":"run.gpx","workouts":[{"index":0,"summary":{"sport":"run","sportNamed":true,"startedAt":"2026-10-17T07:00:00.000Z","endedAt":"2026-10-17T07:52:10.000Z","distance":10199.95741026328,"moving":3130,"elevation":28.599999999999998,"hr":149.4274322169059,"hrMax":159,"cadence":170,"cadenceUnit":"spm","calories":null,"points":627},"sourceId":"gpx:aba02873","rkey":"3my2je6ub22oy","problem":null,"route":{"polyline":"kviyHviWqCEqCQqC[oCi@mCs@mC_AiCkAgCuAeCaBaCkB}BuB{B_C}AmBsBqCmByCiBcDoAgC_BsDyAwDsAaEmAeEgAmEaAqEy@wEs@{Ek@_Fe@cF_@eFQyDQiFIiFCkFDkFHiFRiFXgF`@cFf@aFn@_Fj@mDz@wE`AoEfAkE~@_DrA_ExAyD~AqDdBiDhBaDnByCrBmCvBgCzB{BdB{A`CiBdC}AhCuAhCgAlC}@pBi@nCg@pC]pCQpCErCDpCPnC\\pCh@lCr@jC~@nBz@fCrAdC~AbChB~BrBxB|BvBfCzArBnBxChB`DdBhD~ApDxAvDrA`ElAdEfAlE~@pEz@vEp@zEl@~E\\tD^dFXfFPhFHhF@hFCjFKhFQhF[fF_@bFi@`Fo@~Ei@lD{@tEaApEiAjEmAdEuA~DgArC_BpDeBhDiB`DoBvC{ArBwBfCyB~B_CrBcChBeC|AgCtAkCfAkC|@oCp@oCf@qCXqCNuBB"}}]},
+        {"name":"rides.fit","workouts":[{"index":0,"summary":{"sport":"run","sportNamed":true,"startedAt":"2026-10-15T06:30:00.000Z","endedAt":"2026-10-15T07:00:00.000Z","distance":5012.34,"moving":1795.5,"elevation":42,"hr":151,"hrMax":178,"cadence":169,"cadenceUnit":"spm","calories":412,"points":361},"sourceId":"fit:c4ef3342","rkey":"3mxvgqpd4k2pe","problem":null,"route":{"polyline":"_riyH~lVizG?"}},{"index":1,"summary":{"sport":"ride","sportNamed":true,"startedAt":"2026-10-15T07:05:00.000Z","endedAt":"2026-10-15T08:05:00.000Z","distance":25123.45,"moving":3540,"elevation":210,"hr":132,"hrMax":160,"cadence":88,"cadenceUnit":"rpm","calories":650,"points":361},"sourceId":"fit:c4ef3342","rkey":"3mxvipbzzs2pe","problem":null,"route":{"polyline":"imryHzqU@qdfA"}}]},
+        {"name":"broken.gpx","problem":"damaged"},
+        {"name":"plan.gpx","workouts":[{"index":0,"summary":{"sport":null,"sportNamed":false,"startedAt":null,"endedAt":null,"distance":2421.633152426575,"moving":null,"elevation":null,"hr":null,"hrMax":null,"cadence":null,"cadenceUnit":null,"calories":null,"points":3},"sourceId":"gpx:9fd81138","rkey":null,"problem":"no-start","route":{"polyline":"_riyH~lVo}@?o}@o}@"}}]}
+      ]
+    },
+    "ride": {
+      "off": [
+        {"name":"run.gpx","workouts":[{"index":0,"summary":{"sport":"run","sportNamed":true,"startedAt":"2026-10-17T07:00:00.000Z","endedAt":"2026-10-17T07:52:10.000Z","distance":10199.95741026328,"moving":3130,"elevation":28.599999999999998,"hr":149.4274322169059,"hrMax":159,"cadence":170,"cadenceUnit":"spm","calories":null,"points":627},"sourceId":"gpx:aba02873","rkey":"3my2je6ub22oy","problem":null,"route":null}]},
+        {"name":"rides.fit","workouts":[{"index":0,"summary":{"sport":"run","sportNamed":true,"startedAt":"2026-10-15T06:30:00.000Z","endedAt":"2026-10-15T07:00:00.000Z","distance":5012.34,"moving":1795.5,"elevation":42,"hr":151,"hrMax":178,"cadence":169,"cadenceUnit":"spm","calories":412,"points":361},"sourceId":"fit:c4ef3342","rkey":"3mxvgqpd4k2pe","problem":null,"route":null},{"index":1,"summary":{"sport":"ride","sportNamed":true,"startedAt":"2026-10-15T07:05:00.000Z","endedAt":"2026-10-15T08:05:00.000Z","distance":25123.45,"moving":3540,"elevation":210,"hr":132,"hrMax":160,"cadence":88,"cadenceUnit":"rpm","calories":650,"points":361},"sourceId":"fit:c4ef3342","rkey":"3mxvipbzzs2pe","problem":null,"route":null}]},
+        {"name":"broken.gpx","problem":"damaged"},
+        {"name":"plan.gpx","workouts":[{"index":0,"summary":{"sport":null,"sportNamed":false,"startedAt":null,"endedAt":null,"distance":2421.633152426575,"moving":null,"elevation":null,"hr":null,"hrMax":null,"cadence":null,"cadenceUnit":null,"calories":null,"points":3},"sourceId":"gpx:9fd81138","rkey":null,"problem":"no-start","route":null}]}
+      ],
+      "public": [
+        {"name":"run.gpx","workouts":[{"index":0,"summary":{"sport":"run","sportNamed":true,"startedAt":"2026-10-17T07:00:00.000Z","endedAt":"2026-10-17T07:52:10.000Z","distance":10199.95741026328,"moving":3130,"elevation":28.599999999999998,"hr":149.4274322169059,"hrMax":159,"cadence":170,"cadenceUnit":"spm","calories":null,"points":627},"sourceId":"gpx:aba02873","rkey":"3my2je6ub22oy","problem":null,"route":{"polyline":"{zjyHn}ViBmAgBuA_CsBaBcBaBiB}AqBoBsCwA}BsAcCoAgCmAmCyAwDeAyC_A{CkAiEw@eDs@gDm@kDk@oDo@}E_@uD]uDWwDUgFM{DIiFC{D@}DD{DNiFNyDTyDXuD^uDj@_Fh@qDj@kDp@kDbAoEx@aD~@_DrA_EfAuChAoCnAkCpAeCjB_DxAyBzAqB|AmB`BgB|BwBfByAhBqAhBiAhCuAlBy@pBs@lCw@rBc@nCa@rBQtBKrBCtBBpCNrBTrBZrBb@lCt@nBr@nBz@lB`AjBhAhBnA`ClBbB~A`BdBvBfCzArBnBxCtA~BpAdClAjCjAnCvAxDbAzC|@|Cz@bDt@dDp@hDx@vEp@zEb@rD\\tDXvDZdFLzDJxDDzD@jFCzDGzDMxDQxDWxDYtDi@`Fc@pDi@nDo@lD_ArEw@bDy@`D_A|CuA~DgArC_BpDqAfCsAbCuA|ByAvBuBlC_BhBaBdBeBzAgBvAeCbB","trimmed":500}}]},
+        {"name":"rides.fit","workouts":[{"index":0,"summary":{"sport":"run","sportNamed":true,"startedAt":"2026-10-15T06:30:00.000Z","endedAt":"2026-10-15T07:00:00.000Z","distance":5012.34,"moving":1795.5,"elevation":42,"hr":151,"hrMax":178,"cadence":169,"cadenceUnit":"spm","calories":412,"points":361},"sourceId":"fit:c4ef3342","rkey":"3mxvgqpd4k2pe","problem":null,"route":{"polyline":"evjyH~lV{qE?","trimmed":500}},{"index":1,"summary":{"sport":"ride","sportNamed":true,"startedAt":"2026-10-15T07:05:00.000Z","endedAt":"2026-10-15T08:05:00.000Z","distance":25123.45,"moving":3540,"elevation":210,"hr":132,"hrMax":160,"cadence":88,"cadenceUnit":"rpm","calories":650,"points":361},"sourceId":"fit:c4ef3342","rkey":"3mxvipbzzs2pe","problem":null,"route":{"polyline":"imryHhfR@om_A","trimmed":500}}]},
+        {"name":"broken.gpx","problem":"damaged"},
+        {"name":"plan.gpx","workouts":[{"index":0,"summary":{"sport":null,"sportNamed":false,"startedAt":null,"endedAt":null,"distance":2421.633152426575,"moving":null,"elevation":null,"hr":null,"hrMax":null,"cadence":null,"cadenceUnit":null,"calories":null,"points":3},"sourceId":"gpx:9fd81138","rkey":null,"problem":"no-start","route":null}]}
+      ],
+      "private": [
+        {"name":"run.gpx","workouts":[{"index":0,"summary":{"sport":"run","sportNamed":true,"startedAt":"2026-10-17T07:00:00.000Z","endedAt":"2026-10-17T07:52:10.000Z","distance":10199.95741026328,"moving":3130,"elevation":28.599999999999998,"hr":149.4274322169059,"hrMax":159,"cadence":170,"cadenceUnit":"spm","calories":null,"points":627},"sourceId":"gpx:aba02873","rkey":"3my2je6ub22oy","problem":null,"route":{"polyline":"kviyHviWqCEqCQqC[oCi@mCs@mC_AiCkAgCuAeCaBaCkB}BuB{B_C}AmBsBqCmByCiBcDoAgC_BsDyAwDsAaEmAeEgAmEaAqEy@wEs@{Ek@_Fe@cF_@eFQyDQiFIiFCkFDkFHiFRiFXgF`@cFf@aFn@_Fj@mDz@wE`AoEfAkE~@_DrA_ExAyD~AqDdBiDhBaDnByCrBmCvBgCzB{BdB{A`CiBdC}AhCuAhCgAlC}@pBi@nCg@pC]pCQpCErCDpCPnC\\pCh@lCr@jC~@nBz@fCrAdC~AbChB~BrBxB|BvBfCzArBnBxChB`DdBhD~ApDxAvDrA`ElAdEfAlE~@pEz@vEp@zEl@~E\\tD^dFXfFPhFHhF@hFCjFKhFQhF[fF_@bFi@`Fo@~Ei@lD{@tEaApEiAjEmAdEuA~DgArC_BpDeBhDiB`DoBvC{ArBwBfCyB~B_CrBcChBeC|AgCtAkCfAkC|@oCp@oCf@qCXqCNuBB"}}]},
+        {"name":"rides.fit","workouts":[{"index":0,"summary":{"sport":"run","sportNamed":true,"startedAt":"2026-10-15T06:30:00.000Z","endedAt":"2026-10-15T07:00:00.000Z","distance":5012.34,"moving":1795.5,"elevation":42,"hr":151,"hrMax":178,"cadence":169,"cadenceUnit":"spm","calories":412,"points":361},"sourceId":"fit:c4ef3342","rkey":"3mxvgqpd4k2pe","problem":null,"route":{"polyline":"_riyH~lVizG?"}},{"index":1,"summary":{"sport":"ride","sportNamed":true,"startedAt":"2026-10-15T07:05:00.000Z","endedAt":"2026-10-15T08:05:00.000Z","distance":25123.45,"moving":3540,"elevation":210,"hr":132,"hrMax":160,"cadence":88,"cadenceUnit":"rpm","calories":650,"points":361},"sourceId":"fit:c4ef3342","rkey":"3mxvipbzzs2pe","problem":null,"route":{"polyline":"imryHzqU@qdfA"}}]},
+        {"name":"broken.gpx","problem":"damaged"},
+        {"name":"plan.gpx","workouts":[{"index":0,"summary":{"sport":null,"sportNamed":false,"startedAt":null,"endedAt":null,"distance":2421.633152426575,"moving":null,"elevation":null,"hr":null,"hrMax":null,"cadence":null,"cadenceUnit":null,"calories":null,"points":3},"sourceId":"gpx:9fd81138","rkey":null,"problem":"no-start","route":{"polyline":"_riyH~lVo}@?o}@o}@"}}]}
+      ]
+    }
+  },
+  "reader": {
+    "source": "scripts/check-workout-import.mjs, the group \"readWorkoutFiles (the main-thread path)\": readWorkoutFiles([mk(RUN_GPX, 'run.gpx', 'application/gpx+xml'), mk(FIT, 'rides.fit', ''), mk(FIT, 'renamed.gpx', 'text/xml'), mk('not a workout', 'notes.txt', 'application/gpx+xml'), mk('', 'empty.gpx'), mk('<?xml version=\"1.0\"?><gpx><trk><trkseg><trkpt lat=\"5', 'broken.gpx'), mk(PLAN_GPX, 'plan.gpx')], { sport: 'run', routes: 'public' })",
+    "sport": "run",
+    "routes": "public",
+    "files": [
+      {"name":"run.gpx","type":"application/gpx+xml","from":"import/run.gpx"},
+      {"name":"rides.fit","type":"","from":"import/rides.fit"},
+      {"name":"renamed.gpx","type":"text/xml","from":"import/rides.fit"},
+      {"name":"notes.txt","type":"application/gpx+xml","text":"not a workout"},
+      {"name":"empty.gpx","type":"","text":""},
+      {"name":"broken.gpx","type":"","text":"<?xml version=\"1.0\"?><gpx><trk><trkseg><trkpt lat=\"5"},
+      {"name":"plan.gpx","type":"","from":"import/plan.gpx"}
+    ],
+    "result": [
+      {"name":"run.gpx","workouts":[{"index":0,"summary":{"sport":"run","sportNamed":true,"startedAt":"2026-10-17T07:00:00.000Z","endedAt":"2026-10-17T07:52:10.000Z","distance":10199.95741026328,"moving":3130,"elevation":28.599999999999998,"hr":149.4274322169059,"hrMax":159,"cadence":170,"cadenceUnit":"spm","calories":null,"points":627},"sourceId":"gpx:aba02873","rkey":"3my2je6ub22oy","problem":null,"route":{"polyline":"{zjyHn}ViBmAgBuA_CsBaBcBaBiB}AqBoBsCwA}BsAcCoAgCmAmCyAwDeAyC_A{CkAiEw@eDs@gDm@kDk@oDo@}E_@uD]uDWwDUgFM{DIiFC{D@}DD{DNiFNyDTyDXuD^uDj@_Fh@qDj@kDp@kDbAoEx@aD~@_DrA_EfAuChAoCnAkCpAeCjB_DxAyBzAqB|AmB`BgB|BwBfByAhBqAhBiAhCuAlBy@pBs@lCw@rBc@nCa@rBQtBKrBCtBBpCNrBTrBZrBb@lCt@nBr@nBz@lB`AjBhAhBnA`ClBbB~A`BdBvBfCzArBnBxCtA~BpAdClAjCjAnCvAxDbAzC|@|Cz@bDt@dDp@hDx@vEp@zEb@rD\\tDXvDZdFLzDJxDDzD@jFCzDGzDMxDQxDWxDYtDi@`Fc@pDi@nDo@lD_ArEw@bDy@`D_A|CuA~DgArC_BpDqAfCsAbCuA|ByAvBuBlC_BhBaBdBeBzAgBvAeCbB","trimmed":500}}]},
+      {"name":"rides.fit","workouts":[{"index":0,"summary":{"sport":"run","sportNamed":true,"startedAt":"2026-10-15T06:30:00.000Z","endedAt":"2026-10-15T07:00:00.000Z","distance":5012.34,"moving":1795.5,"elevation":42,"hr":151,"hrMax":178,"cadence":169,"cadenceUnit":"spm","calories":412,"points":361},"sourceId":"fit:c4ef3342","rkey":"3mxvgqpd4k2pe","problem":null,"route":{"polyline":"evjyH~lV{qE?","trimmed":500}},{"index":1,"summary":{"sport":"ride","sportNamed":true,"startedAt":"2026-10-15T07:05:00.000Z","endedAt":"2026-10-15T08:05:00.000Z","distance":25123.45,"moving":3540,"elevation":210,"hr":132,"hrMax":160,"cadence":88,"cadenceUnit":"rpm","calories":650,"points":361},"sourceId":"fit:c4ef3342","rkey":"3mxvipbzzs2pe","problem":null,"route":{"polyline":"imryHhfR@om_A","trimmed":500}}]},
+      {"name":"renamed.gpx","workouts":[{"index":0,"summary":{"sport":"run","sportNamed":true,"startedAt":"2026-10-15T06:30:00.000Z","endedAt":"2026-10-15T07:00:00.000Z","distance":5012.34,"moving":1795.5,"elevation":42,"hr":151,"hrMax":178,"cadence":169,"cadenceUnit":"spm","calories":412,"points":361},"sourceId":"fit:c4ef3342","rkey":"3mxvgqpd4k2pe","problem":null,"route":{"polyline":"evjyH~lV{qE?","trimmed":500}},{"index":1,"summary":{"sport":"ride","sportNamed":true,"startedAt":"2026-10-15T07:05:00.000Z","endedAt":"2026-10-15T08:05:00.000Z","distance":25123.45,"moving":3540,"elevation":210,"hr":132,"hrMax":160,"cadence":88,"cadenceUnit":"rpm","calories":650,"points":361},"sourceId":"fit:c4ef3342","rkey":"3mxvipbzzs2pe","problem":null,"route":{"polyline":"imryHhfR@om_A","trimmed":500}}]},
+      {"name":"notes.txt","problem":"unknown"},
+      {"name":"empty.gpx","problem":"empty"},
+      {"name":"broken.gpx","problem":"damaged"},
+      {"name":"plan.gpx","workouts":[{"index":0,"summary":{"sport":null,"sportNamed":false,"startedAt":null,"endedAt":null,"distance":2421.633152426575,"moving":null,"elevation":null,"hr":null,"hrMax":null,"cadence":null,"cadenceUnit":null,"calories":null,"points":3},"sourceId":"gpx:9fd81138","rkey":null,"problem":"no-start","route":null}]}
+    ]
+  }
+}

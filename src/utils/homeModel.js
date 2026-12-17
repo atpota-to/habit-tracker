@@ -64,7 +64,7 @@ import { colorIdOf, glyphNameFor } from './trackerGlyph.js'
 import { reminderEligibility } from './reminders.js'
 import { figureUnit, measuredFigure, measuredFigureStored } from './figures.js'
 import { itemTracker } from './figureHelpers.js'
-import { workoutRowWords, workoutWeek } from './trackerPage.js'
+import { paceClause, workoutRowWords, workoutWeek } from './trackerPage.js'
 import { isWorkout } from './workout.js'
 import { broadcastFields, privateFieldKeys, privatePartsHold } from './fieldPrivacy.js'
 
@@ -769,7 +769,9 @@ export function trackerSubtitle(tracker, entries, now, ctx, { offProfile = true 
   const auto = hasConnection(tracker)
   let reading = rowReading(tracker, entries, now, ctx)
   if (auto) reading = String(reading || '').replace(/ · auto$/, '')
-  const bits = [reading]
+  // A goal with a date or checkpoints says its pace after it (D-30), as
+  // Trackers' row does: "15 of 24 books · on pace".
+  const bits = [reading, paceClause(tracker, entries, { now, partsState: ctx?.partsState, line: reading })]
   if (auto) bits.push('automatic')
   if (isSpaceUri(tracker?.uri) || tracker?.space) bits.push('private space')
   else if (offProfile && tracker?.value?.visibility !== 'public') bits.push('off your profile')
