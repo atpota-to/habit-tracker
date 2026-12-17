@@ -2,8 +2,7 @@
 // C-23; `src/utils/labels.js`, `src/ui/labels.js`,
 // `src/utils/trackerGlyph.js#colorIdOf`; check-checkin.mjs and
 // check-glyphs.mjs). The rows marked Node were computed by Node 22 at web
-// ddecb23. The record forms (`labelOf({ value: { color } })`, `{}`) join with
-// K1.2's `TrackerRef`.
+// ddecb23, the record forms (`labelOf({ value: { color } })`, `{}`) too.
 
 import Foundation
 import Testing
@@ -68,6 +67,31 @@ import Testing
         ]
         for (raw, want) in rows {
             #expect(TrackerLabels.labelOf(raw) == want, "labelOf(\(raw.unicodeScalars.map { String($0.value, radix: 16) }))")
+        }
+    }
+
+    @Test func recordFormsNodeRows() {
+        // Node 22: labelOf(tracker) and colorIdOf(tracker) read value.color
+        // through String(raw); 123 is "123", the hex #112233.
+        func record(_ value: JSONObject) -> TrackerRef {
+            RepoRecord(uri: "at://did:plc:x/to.atpota.tracker.number/3k", rkey: "3k",
+                       collection: "to.atpota.tracker.number", value: value)
+        }
+        let rows: [(TrackerRef?, TrackerLabel?, TrackerLabel)] = [
+            (record(["color": "brick"]), .brick, .brick),
+            (record([:]), nil, .grey),
+            (record(["color": .null]), nil, .grey),
+            (record(["color": "  MOSS "]), .moss, .moss),
+            (record(["color": ["plum"]]), .plum, .plum),
+            (record(["color": 123]), .slate, .slate),
+            (record(["color": "#c0392b"]), .brick, .brick),
+            (record(["color": true]), nil, .grey),
+            (record(["color": [:]]), nil, .grey),
+            (nil, nil, .grey),
+        ]
+        for (tracker, label, color) in rows {
+            #expect(TrackerLabels.labelOf(tracker) == label, "labelOf(\(String(describing: tracker?.value)))")
+            #expect(TrackerLabels.colorIdOf(tracker) == color, "colorIdOf(\(String(describing: tracker?.value)))")
         }
     }
 

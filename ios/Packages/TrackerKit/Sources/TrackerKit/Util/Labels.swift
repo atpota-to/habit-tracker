@@ -9,9 +9,8 @@
 // `color`) map onto the nearest label by hue. The views never turn an id into
 // a colour themselves: `LabelTokens` (DesignTokens/) holds each label's roles.
 //
-// The `TrackerRef` overloads of `labelOf` and `colorIdOf` (the JS also takes a
-// record and reads `value.color`) join with K1.2's model; these take the raw
-// field, which the JS takes too.
+// `labelOf` and `colorIdOf` take the raw field or, as the JS does too, the
+// tracker record (`value.color`, any JSON value: `String(raw)` first).
 
 import Foundation
 
@@ -107,6 +106,18 @@ public enum TrackerLabels {
     /// the label a view paints with.
     public static func colorIdOf(_ raw: String?) -> TrackerLabel {
         labelOf(raw) ?? .grey
+    }
+
+    /// `labelOf(tracker)`: the record's `value.color`; absent or `null` is no
+    /// label, any other value is read through JS `String(raw)` (`jsString`).
+    public static func labelOf(_ tracker: TrackerRef?) -> TrackerLabel? {
+        guard let raw = tracker?.value["color"], raw != .null else { return nil }
+        return labelOf(jsString(raw))
+    }
+
+    /// `colorIdOf(tracker)`: `labelOf(tracker) ?? .grey`.
+    public static func colorIdOf(_ tracker: TrackerRef?) -> TrackerLabel {
+        labelOf(tracker) ?? .grey
     }
 
     /// labels.js `hexToHsl`: `#` optional (one is stripped), 3 or 6 hex

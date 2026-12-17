@@ -1,7 +1,7 @@
 // Scaled integers (docs/ios/port/01-model.md §3.5, §4.11, vectors §6.4;
-// `src/utils/scale.js`). The rows marked Node were computed by Node 22. The
-// `Scale.clamp(JSONValue)` rows (`.string("2")`, `.null`, `.bool(true)`) and
-// the `jsNumber` rows join with K1.2's `JSONValue` and `JSCoercion`.
+// `src/utils/scale.js`). The rows marked Node were computed by Node 22,
+// the `Scale.clamp(JSONValue)` rows (`.string("2")`, `.null`, `.bool(true)`)
+// and the `jsNumber` rows (a caller's coercion) included.
 
 import Foundation
 import Testing
@@ -62,6 +62,29 @@ import Testing
         for (stored, scale, want) in doubles {
             #expect(formatStored(stored, scale: scale) == want, "formatStored(\(stored), \(String(describing: scale)))")
         }
+    }
+
+    @Test func clampJSONValue() {
+        let rows: [(JSONValue?, Int)] = [
+            (.int(2), 2), (.double(2.9), 2), (.string("2"), 0), (.null, 0), (nil, 0), (.int(-3), 0),
+            (.int(9), 6), (.bool(true), 0), (.double(.nan), 0), (.double(.infinity), 0), (.array([.int(2)]), 0),
+            (.object(["a": 1]), 0),
+        ]
+        for (scale, want) in rows {
+            #expect(Scale.clamp(scale) == want, "clamp(\(String(describing: scale)))")
+        }
+        // A string scale is 0, so 3.7 rounds to 4 (`Number.isFinite("2")` is false).
+        #expect(toStored(3.7, scale: Scale.clamp(JSONValue.string("2"))) == 4)
+    }
+
+    @Test func coercedValues() {
+        // 01 §6.4: the caller coerces with jsNumber before toStored.
+        #expect(toStored(jsNumber("4.2"), scale: 1) == 42)
+        #expect(toStored(jsNumber(.null), scale: 1) == 0)
+        #expect(toStored(jsNumber(.string("")), scale: 2) == 0)
+        #expect(toStored(jsNumber(nil), scale: 1) == nil)
+        #expect(toStored(jsNumber("abc"), scale: 1) == nil)
+        #expect(fromStored(jsNumber("42"), scale: 1) == 4.2)
     }
 
     @Test func clamp() {

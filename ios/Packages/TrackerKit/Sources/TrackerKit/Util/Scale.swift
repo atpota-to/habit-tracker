@@ -4,10 +4,9 @@
 // The arithmetic is IEEE double exactly as the JS does it (`2.675 * 100` is
 // 267.5, a tie, so 268; `1.005 * 100` is 100.49999999999999, so 100).
 //
-// The `JSONValue` overload of `Scale.clamp` (a scale read off a record, where a
-// string `"2"` clamps to 0) joins with `JSONValue` in K1.2, and string
-// coercion before `toStored` is the caller's, through `jsNumber` (K1.2's
-// `JSCoercion`).
+// `Scale.clamp(JSONValue?)` reads a scale off a record (a string `"2"` clamps
+// to 0), and string coercion before `toStored` is the caller's, through
+// `jsNumber` (Util/Core/JSCoercion.swift).
 
 import Foundation
 
@@ -26,6 +25,17 @@ public enum Scale {
     public static func clamp(_ scale: Int?) -> Int {
         guard let scale else { return 0 }
         return max(0, min(6, scale))
+    }
+
+    /// The same for a scale read off a record: a number of either kind as
+    /// above; anything else (nil, `null`, a string such as `"2"`, a boolean)
+    /// is 0, as JS `Number.isFinite` rejects it.
+    public static func clamp(_ scale: JSONValue?) -> Int {
+        switch scale {
+        case .int(let i)?: clamp(i)
+        case .double(let d)?: clamp(d)
+        default: 0
+        }
     }
 }
 

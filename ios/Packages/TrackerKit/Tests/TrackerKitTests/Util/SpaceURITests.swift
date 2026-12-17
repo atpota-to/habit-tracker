@@ -1,7 +1,9 @@
 // Space URIs (docs/ios/port/01-model.md §3.4, §4.10, vectors §6.7;
 // `src/utils/spaceUri.js`). The leak-rule rows of §6.7 (`canReference`,
 // `namesSpace`, `inferSpace`) belong to K3.3's `LeakRuleTests`; `opKey` to
-// 02's outbox. The rows marked Node were computed by Node 22.
+// 02's outbox. The rows marked Node were computed by Node 22. The public
+// forms (Util/AtURI.swift: `buildAtUri`, 03 §5.5's vector, and folders.js's
+// `collectionOf` regex) are at the end.
 
 import Foundation
 import Testing
@@ -150,5 +152,21 @@ import Testing
                                                           Self.personal, "did:plc:me", "to.atpota.tracker.folderPart",
                                                           "3kfol"))
         #expect(SpaceURI.spaceOf(folderPart) == Self.personal)
+    }
+
+    @Test func publicURIs() {
+        // 03 §5.5.
+        #expect(buildAtUri(did: "did:plc:x", collection: "to.atpota.tracker.number", rkey: "3k")
+            == "at://did:plc:x/to.atpota.tracker.number/3k")
+        // Node: /^at:\/\/[^/]+\/([^/]+)\/[^/]+$/ (folders.js collectionOf, its public branch).
+        let rows: [(String?, String?)] = [
+            ("at://did:plc:x/to.atpota.tracker.number/3k", "to.atpota.tracker.number"),
+            ("at://did/c/", nil), ("at://did//r", nil), ("at:///c/r", nil), ("at://did/c/r/x", nil),
+            ("http://did/c/r", nil), ("at://did/c", nil), ("", nil), (nil, nil),
+            (Self.personal, nil), ("at://d/c/r\n", "c"),
+        ]
+        for (uri, want) in rows {
+            #expect(collectionOfPublicUri(uri) == want, "\(uri.debugDescription)")
+        }
     }
 }
