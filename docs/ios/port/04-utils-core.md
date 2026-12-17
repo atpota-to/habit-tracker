@@ -363,6 +363,15 @@ Private: `clamp01`, `startOfDay`, `targetFraction`, `latestReading`,
 | `goalTargetSpan` | `(form, ctx) → {min, max}` | picker span (scaled) |
 | `goalFormPace` | `(form, ctx) → string` | "That is 2.9 km a day." |
 | `goalFormDuration` | `(form) → string` | "That is 2h 15m." |
+| `formBuilds`, `checkpointIssues`, `nextCheckpoint`, `CHECKPOINT_NAME_MAX` | P9.2 | By when and checkpoints in the form (not yet ported: `goalPace.js` below) |
+
+**`goalPace.js`** (P9.2, D-30; web only so far, asserted by
+`scripts/check-goal-pace.mjs`): which reach goals build over time, the plan
+from `startDate` through the dated checkpoints to the deadline, behind or on
+pace, At this rate, To get there, each checkpoint's state, the bar's mark
+and the challenge's pace words. Port it with `goals.js#goalSeriesDays`; the
+words are `docs/design/spec.md` §6 "Pace toward a goal" and §7 "Pace words",
+the model `docs/tracker-framework-build-spec.md` §11.
 
 Out-of-scope deps: `kinds.REACH_AGG_FOR_INPUT`, `kinds.goalsForInput` (01-model
 3.14), `dates.dateToIso/isoToDate` (in scope).
@@ -509,8 +518,9 @@ or ''), `plusDays(n, from)`, `hhmm(x)` ('' when none), `shortDate(iso)` ("Aug
 
 ### 1.14 `pace.js`, `clock.js`, `timeTracking.js`, `timeEntry.js`
 
-`pace.js`: `daysBetween(a, b)`, `targetPace({...})`,
-`targetPaceForTracker(tracker, {current, today})`, `projectPace({...})`.
+`pace.js`: `daysBetween(a, b)`, `projectPace({...})` (P9.2 removed the
+unused `targetPace` and `targetPaceForTracker`; a goal's pace is
+`goalPace.js`, §1.7).
 
 `clock.js`: `LAST_CLOCK_KEY = 'tracker-last-clock'`, `readLastClock(did)`,
 `writeLastClock(did, uri)`, `elapsedSeconds(startedAt, nowMs)`,
@@ -2392,6 +2402,7 @@ const BINDABLE = ['number', 'rating', 'duration', 'toggle']
   startValue = numStr(g.startValue, scale)
   min = numStr(g.min, scale) || (bounds && type === 'range' ? String(bounds.min) : ''); max likewise with bounds.max
   deadline = isoToDate(g.deadline)                 // local day or ''
+  startDate = g.startDate || ''; checkpoints = checkpointForms(g.checkpoints, ctx)   // P9.2
   scope = g.scope || 'current'; period = g.period || 'week'
   sumPeriod = g.aggregation === 'sum' && g.period ? g.period : 'all'
   rollingWindowDays = g.rollingWindowDays ? String(it) : '7'
@@ -2413,7 +2424,10 @@ const BINDABLE = ['number', 'rating', 'duration', 'toggle']
                   mean → g.scope = f.scope || 'current'; g.period = f.period || 'week'
                          rolling → g.rollingWindowDays = max(1, floor(Number(f.rollingWindowDays) || 7))
                   sum && f.sumPeriod && f.sumPeriod !== 'all' → g.period = f.sumPeriod; g.scope = 'current'
-           deadline = dateToIso(f.deadline); if deadline → g.deadline
+           formBuilds(f, ctx) →                                 // P9.2 (D-30): a count, a latest reading, a sum in all
+             deadline = dateToIso(f.deadline); if deadline → g.deadline
+             cps = checkpointsFromForm(f.checkpoints, ctx, !!deadline, g.direction); cps.length → g.checkpoints = cps
+             (deadline || cps.length) && f.startDate → g.startDate = f.startDate
   range  → { type: 'range', ...bind, min: toStored(Number(f.min) || 0, scale), max: toStored(Number(f.max) || 0, scale) }
   limit  → { type: 'limit', ...bind, targetValue: time ? hms : toStored(...), direction: 'decrease', cadence: { frequency: f.frequency || 'daily' } }
   other  → { type }
@@ -2970,22 +2984,6 @@ preference reads back with the name it was chosen by. Port the table and
 
 ```
 daysBetween(a, b) = Math.round((startOfDay(b) - startOfDay(a)) / 86400000)       // a, b: Date or ISO string
-targetPace({ startValue = 0, targetValue, startDate, targetDate, direction = 'increase', current = 0, today = now }):
-   startDate == null || targetDate == null → { hasPace: false, onPace: null, expectedToday: null, requiredRate: null,
-                                               projectedFinishValue: null, deltaFromExpected: null }
-   totalDays = max(1, daysBetween(startDate, targetDate))
-   elapsed = clamp(daysBetween(startDate, today), 0, totalDays)
-   requiredRate = (targetValue - startValue) / totalDays
-   expectedToday = startValue + requiredRate * elapsed
-   observedRate = elapsed > 0 ? (current - startValue) / elapsed : 0
-   projectedFinishValue = current + observedRate * (totalDays - elapsed)
-   onPace = increase ? current >= expectedToday : current <= expectedToday
-   → { hasPace: true, onPace, expectedToday, requiredRate, projectedFinishValue, deltaFromExpected: current - expectedToday }
-targetPaceForTracker(tracker, { current = 0, today }):
-   goal = v.goal || {}; targetDate = goal.deadline ?? v.targetDate ?? null
-   goal.type !== 'reach' || targetValue == null || v.startDate == null || targetDate == null → no pace
-   else targetPace({ startValue: fromStored(Number(startValue) || 0, scale), targetValue: fromStored(target, scale),
-                     startDate: v.startDate, targetDate, direction: goal.direction || 'increase', current, today })
 projectPace({ startDate, targetDate, actualPct = 0, today }):
    missing → { hasPace: false, onPace: null, expectedPct: null }
    expectedPct = elapsed / totalDays → { hasPace: true, onPace: actualPct >= expectedPct, expectedPct }

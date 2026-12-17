@@ -14,12 +14,12 @@ import { formatNum } from './format.js'
 import { formatDurationPadded } from './duration.js'
 import { figureUnit, isMeasured, measuredFigure } from './figures.js'
 import { statusFigureOpts } from './figureHelpers.js'
+import { challengePaceWords } from './goalPace.js'
 
 const MS_DAY = 86400000
 
 /** Clamp a number into 0..1; anything non-finite reads as 0. */
 export const clamp01 = (n) => (Number.isFinite(n) ? Math.max(0, Math.min(1, n)) : 0)
-const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100
 
 /**
  * A short locale date ("Oct 1", "1 Oct"), optionally with the year. Returns ''
@@ -106,25 +106,45 @@ export function readingText(status, fmt = formatNum, opts = {}) {
 }
 
 /**
- * The derived pace sentence, or null. A projection only means anything for
- * cumulative climb-to-a-target goals (reach/increase, project milestones);
- * every other goal type returns null and the caller falls back to the derived
- * status label. Before the start there is no elapsed window to project from.
+ * A challenge's pace (D-30 §6), under your figure on its page and after the
+ * gap on Home's card: "On pace, 462 km at this rate." ("On pace." until a
+ * tenth of its days have gone) or "Behind the pace, 10.2 km a day reaches
+ * 400 km." ('' when it says nothing: before the start or after the end,
+ * once the figure reaches the target, a figure stopped or not known yet, or
+ * a goal that isn't a total counting up from nothing: a streak, a limit, a
+ * range, an average, a latest reading, a project's steps). The line runs
+ * from nothing on its first day to the target at the end of its last.
+ *
+ * @param {object} v  the challenge record's value (dates, goal, template)
+ * @param {object} status  your standing (challengeProgressFor / standingFor)
+ * @param {'upcoming'|'active'|'ended'} lifecycle
  */
-export function paceLine(status, lifecycle, win, fmt = formatNum) {
-  if (!status || status.indeterminate) return null
-  const cur = Number(status.current)
-  if (lifecycle === 'ended') return Number.isFinite(cur) ? `Ended, final ${fmt(cur)}` : 'Ended'
-  if (lifecycle === 'upcoming') return null
-  if (status.met) return 'Goal met'
-  const tgt = Number(status.target)
-  const cumulative = (status.type === 'reach' && status.direction !== 'decrease') || status.type === 'project'
-  if (!cumulative || !Number.isFinite(cur) || !Number.isFinite(tgt) || tgt <= 0) return null
-  if (!win?.totalDays) return null
-  const projection = (cur / Math.max(1, win.daysElapsed)) * win.totalDays
-  const perDay = Math.max(0, tgt - cur) / Math.max(1, win.daysLeft)
-  const verb = projection >= tgt ? 'stay ahead' : 'hit it'
-  return `On pace for ${fmt(round2(projection))} · ${fmt(round2(perDay))}/day to ${verb}`
+export function paceLine(v, status, lifecycle, now = new Date()) {
+  if (!status || status.indeterminate || status.stopped || lifecycle !== 'active') return ''
+  if (status.type !== 'reach' || status.direction === 'decrease' || status.met) return ''
+  const g = v?.goal || {}
+  const counts = g.basis === 'count' || v?.substrate === 'list' || v?.substrate === 'game'
+  if (!counts && (g.aggregation || 'latest') !== 'sum') return ''
+  if (!v?.startDate || !v?.endDate) return ''
+  const r = readingFormat(v, status)
+  const unit = r.unit ?? (status.unit || '')
+  const time = r.fmt === formatDurationPadded
+  const measured = r.unit !== undefined
+  const fig = (n, o = {}) => {
+    const x = Math.abs(Number(n) || 0)
+    const places = o.places ?? (counts || x >= 100 ? 0 : 1)
+    const text = time ? formatDurationPadded(x) : measured ? r.target(x) : formatNum(Math.round(x * 10 ** places) / 10 ** places)
+    return unit ? `${text} ${unit}` : text
+  }
+  return challengePaceWords({
+    current: status.current,
+    target: status.target,
+    startDay: String(v.startDate).slice(0, 10),
+    endDay: String(v.endDate).slice(0, 10),
+    now,
+    fig,
+    whole: counts,
+  })
 }
 
 /**

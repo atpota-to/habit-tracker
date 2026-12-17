@@ -299,7 +299,9 @@ is the space-record form and `space` holds the bare space URI.
 | `direction` | enum[`increase`,`decrease`] | reach/limit. |
 | `targetValue` | integer | reach/limit target, scaled int (the bound field's scale for dataset). |
 | `min` / `max` | integer | range bounds, scaled. |
-| `deadline` | datetime | reach only; full RFC 3339, never a bare date. |
+| `deadline` | datetime | reach only; full RFC 3339, never a bare date. Written only on a goal that builds over time (P9.2, D-30: a sum in all, a count, a latest reading). |
+| `startDate` | datetime | P9.2: the plan's start, stamped when a deadline or a checkpoint is first set; a copy re-stamps it. |
+| `checkpoints` | array(12) of `#checkpoint` | P9.2: `{ value (integer, required, the goal's scale), date? (datetime, only with a deadline), name? (string, 300 bytes, 60 graphemes) }`, in order toward the target. The challenge's `#goal` carries none. |
 | `cadence` | `#cadence` | streak and limit (limit window; default daily when absent, R13). |
 | `startValue` | integer | reach baseline, scaled; default 0. |
 | `period` | enum[`day`,`week`,`month`,`rolling`] | reach(mean) bucket. |
@@ -1620,6 +1622,7 @@ unless noted; all optional unless a fallback is shown).
 struct Goal {           // #goal
     type: GoalType?; basis: GoalBasis?; key: String?; aggregation: GoalAggregation?
     direction: GoalDirection?; targetValue: Int?; min: Int?; max: Int?; deadline: String?
+    startDate: String?; checkpoints: [Checkpoint]?              // P9.2 (D-30)
     cadence: Cadence?; startValue: Int?; period: GoalPeriod?; rollingWindowDays: Int?; scope: GoalScope?
     var typeRaw: String? { read("type") }                       // keep unknown type strings visible
     var isActive: Bool                                          // raw-based, see 4.3

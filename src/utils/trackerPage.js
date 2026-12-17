@@ -48,7 +48,8 @@ import { resolveMilestones, stepsInOrder } from './project.js'
 import { bestByName, bestPerField, lastSession, namingField, fieldDisplay } from './dataset.js'
 import { liveMatchRkey, matchReading, matchWho } from './game.js'
 import { figureUnit, isMeasured, measuredFigure, measuredFigureStored, pickName, recordScale } from './figures.js'
-import { measuredChange } from './figureHelpers.js'
+import { goalFigureOpts, measuredChange } from './figureHelpers.js'
+import { checkpointRow, countsWhole, goalPlan, hasPlan, paceLine, paceMark, paceNote, paceRows } from './goalPace.js'
 import { PERIOD_WORDS, deriveMetric, deriveMetrics, metricsOf } from './trackerMetrics.js'
 import { PRIVATE_LOCK_WORDS, privateFieldKeys, privatePartsHold, routeIsPrivate, routeOf, stripForTemplate } from './fieldPrivacy.js'
 import { countWords, isWorkout, routeLabel, routesOf, rowFigure, rowReading as workoutRowReading, sportOf, workoutBests } from './workout.js'
@@ -643,12 +644,17 @@ export function heroModel(tracker, entries = [], { now = new Date(), ctx, liveSe
           ? `At or under ${targetFig ?? withUnit(fmtShort(target, scale), unit)}.`
           : `${measuredChange(tracker, target, current)?.text ?? withUnit(fmtReal(current - target, scale), unit)} to lose.`
     } else note = left > 0 ? `${measuredChange(tracker, current, target)?.text ?? withUnit(fmtReal(left, scale), unit)} to go${scopeWords}.` : `Goal reached${scopeWords}.`
+    // A goal with a date (D-30): the note says the pace and the bar marks
+    // where the line stands today; a goal without one reads as before.
+    const plan = hasPlan(tracker, g) ? goalPlan(tracker, entries || [], { now }) : null
+    const paced = plan ? paceNote(plan, goalFigureWords(tracker, g), note.replace(/\.$/, ''), now) : null
+    const mark = plan ? paceMark(plan) : null
     return {
       label,
       value: measuredFigure(tracker, current, { bare: true }) ?? fmtReal(current, scale),
       unit: targetFig != null ? `of ${targetFig}` : withUnit(`of ${fmtShort(target, scale)}`, unit),
-      progress: target > 0 && !down ? { value: Math.min(current, target), max: target } : null,
-      note,
+      progress: target > 0 && !down ? { value: Math.min(current, target), max: target, ...(mark != null ? { mark } : {}) } : null,
+      note: paced || note,
     }
   }
 
@@ -758,6 +764,103 @@ export function heroModel(tracker, entries = [], { now = new Date(), ctx, liveSe
   }
   if (lastFig != null) return { label: 'Latest', value: lastFig, unit: figureUnit(tracker), progress: null, note }
   return { label: 'Latest', value: fmtReal(lastReal, scale), unit, progress: null, note }
+}
+
+/* ==========================================================================
+   Pace toward a goal (D-30, P9.2)
+   ========================================================================== */
+
+/**
+ * A goal's figures in its reader's words, for the pace toward it
+ * (utils/goalPace.js takes it): `fig(real, { places, bare })` → "3 books",
+ * "2.4 km", "1 run". A measured goal reads in the reader's units; a count
+ * says its nouns (a journal's entries, a workout's runs, a form's rows, a
+ * game's games); anything else its figure at the goal's own places (whole
+ * for a figure kept in whole numbers) and the tracker's unit. `places`
+ * widens a free-text or counted figure (a rate: "2.1 books a month");
+ * `bare` drops the unit ("7" of "7 of 24 books").
+ */
+export function goalFigureWords(tracker, goal = goalOf(tracker)) {
+  const sub = substrateOf(tracker)
+  const v = tracker?.value || {}
+  const opts = goalFigureOpts(tracker, goal)
+  const roundTo = (n, p) => {
+    const k = 10 ** Math.max(0, Math.min(3, p))
+    return Math.round(Number(n) * k) / k
+  }
+  if (opts) {
+    return (n, o = {}) => {
+      const real = Math.abs(Number(n) || 0)
+      if (o.bare) return measuredFigure(tracker, real, { ...opts, bare: true }) ?? formatNum(real)
+      return measuredChange(tracker, 0, real, opts)?.text ?? formatNum(real)
+    }
+  }
+  const whole = countsWhole(tracker, goal)
+  let one = ''
+  let many = ''
+  let places = 0
+  if (goal?.basis === 'count' || sub === 'list' || sub === 'game') {
+    if (sub === 'list') ({ one, many } = listWords(tracker))
+    else if (sub === 'game') [one, many] = ['game', 'games']
+    else if (isWorkout(tracker)) [one, many] = [sportOf(tracker).noun, sportOf(tracker).plural]
+    else [one, many] = ['row', 'rows']
+  } else if (sub === 'dataset') {
+    const f = goal?.basis === 'field' ? (v.fields || []).find((x) => x && x.key === goal.key) : null
+    one = many = f?.unit || ''
+    places = f ? Number(f.scale) || 0 : 2
+  } else {
+    one = many = v.unit || ''
+    places = whole ? 0 : Number(v.scale) || 0
+  }
+  return (n, o = {}) => {
+    const real = roundTo(Math.abs(Number(n) || 0), o.places != null ? Math.max(o.places, whole ? 0 : places) : places)
+    const text = formatNum(real)
+    if (o.bare) return text
+    // An amount's unit is its owner's word, singular for one only where the
+    // app wrote it ("1 post", connection.js#unitFor).
+    const noun = sub === 'number' ? unitFor(tracker, real) : real === 1 ? one : many
+    return noun ? `${text} ${noun}` : text
+  }
+}
+
+/**
+ * Does a tracker's head print its goal's figure? A number tracker's reach
+ * does ("7 of 24 books"); a journal's, a form's and a game's head is the
+ * week, so their Pace or Checkpoints section carries the figure instead.
+ */
+export function headCarriesGoal(tracker) {
+  const g = goalOf(tracker)
+  return substrateOf(tracker) === 'number' && g?.type === 'reach' && g.targetValue != null
+}
+
+/**
+ * The Pace and Checkpoints sections of a tracker's page (D-30), each null
+ * when it has nothing to say:
+ *   pace         `{ meta, line, rows }` for a goal with a date: the goal's
+ *                figure as its meta and the pace as its line where the head
+ *                doesn't print them; At this rate, To get there, Reached
+ *   checkpoints  `{ meta, rows }`: a row per checkpoint (checkpointRow),
+ *                and the goal's figure as its meta when neither the head
+ *                nor Pace prints it
+ * null while the entries aren't loaded, or with no plan.
+ */
+export function goalPlanSections(tracker, entries, { now = new Date() } = {}) {
+  const g = goalOf(tracker)
+  if (!hasPlan(tracker, g)) return null
+  const plan = goalPlan(tracker, entries, { now })
+  if (!plan) return null
+  const fig = goalFigureWords(tracker, g)
+  const head = headCarriesGoal(tracker)
+  const soFar = head ? '' : `${fig(plan.current, { bare: true })} of ${fig(plan.target)}`
+  let pace = null
+  if (plan.deadlineDay) {
+    const line = head ? '' : paceLine(plan, fig, now)
+    const rows = paceRows(plan, fig, now)
+    if (line || rows.length || soFar) pace = { meta: soFar, line, rows }
+  }
+  const checkpoints = plan.checkpoints.length ? { meta: pace ? '' : soFar, rows: plan.checkpoints.map((c) => checkpointRow(plan, c, fig, now)) } : null
+  if (!pace && !checkpoints) return null
+  return { pace, checkpoints }
 }
 
 /* ==========================================================================

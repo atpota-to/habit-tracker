@@ -17,6 +17,7 @@ import { isoToDate, shortDate } from './dates.js'
 import { goalScaleOf, goalMeasure } from './trackerSettings.js'
 import { figureUnit, isMeasured, measuredFigure } from './figures.js'
 import { goalFigure, goalFigureOpts } from './figureHelpers.js'
+import { buildsOverTime } from './goalPace.js'
 
 const num6 = (n) => {
   const x = Number(n)
@@ -138,14 +139,18 @@ export function goalClause(tracker) {
   // `latest` stands alone. With neither, a sum is a total over all time
   // ("400 km in all", a challenge's cloned goal) and a mean an average.
   const head = `goal ${amount(g.targetValue ?? 0)}`
+  // A goal that builds over time may name a date to reach it by (D-30):
+  // "goal 24 books in all by 31 Dec".
+  const by = g.deadline && buildsOverTime(tracker, g) ? shortDate(isoToDate(g.deadline)) : ''
+  const dated = (words) => (by ? `${words} by ${by}` : words)
   // As the engine reads it (goals.js#deriveReach): a count sums, and no
   // aggregation is a latest reading.
   const agg = g.basis === 'count' ? 'sum' : g.aggregation || 'latest'
-  if (agg === 'latest') return head
+  if (agg === 'latest') return dated(head)
   const scoped = g.scope === 'current' ? SCOPE_WORD[g.period] : ''
   if (scoped) return `${head} ${scoped}`
   if (g.cadence?.frequency) return `${head} ${CADENCE_WORD[freq] || 'a day'}`
-  return `${head} ${agg === 'mean' ? 'on average' : 'in all'}`
+  return dated(`${head} ${agg === 'mean' ? 'on average' : 'in all'}`)
 }
 
 /**

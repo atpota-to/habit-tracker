@@ -19,6 +19,7 @@ import {
 import { shortDate } from '../utils/dates.js'
 import { isMeasured, storedToDisplayNumber } from '../utils/figures.js'
 import { toStored } from '../utils/scale.js'
+import { mapGoalFigures } from '../utils/goalPace.js'
 
 // The device's connection, as the store reads it (an import needs the network).
 const isOnline = () => typeof navigator === 'undefined' || navigator.onLine !== false
@@ -196,10 +197,7 @@ export function useConnectionEditor(tracker, { onSaved, entries = null, entryCou
           const read = (stored) => toStored(storedToDisplayNumber(cur, stored, { owner: true }) ?? 0, fields.scale)
           const g = v.goal
           if (g?.type && g.basis !== 'count') {
-            const goal = { ...g }
-            for (const k of ['targetValue', 'min', 'max', 'startValue']) {
-              if (g[k] != null && Number.isFinite(Number(g[k]))) goal[k] = read(g[k])
-            }
+            const goal = { ...mapGoalFigures(g, read) }
             patch.goal = goal
             fields = { ...fields, goal }
           }

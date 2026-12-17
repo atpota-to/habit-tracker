@@ -256,7 +256,9 @@ Flags
                        trimmed route; Cycling's in A private space, its three newest imports
                        whose routes are parts in the personal space with --spaces, nowhere with
                        --spaces off or without it; with --social Mira's Running, her public
-                       routes on the Friends feed);
+                       routes on the Friends feed), pace (Books and Sketchbook, goals with a
+                       date and checkpoints: detail:Books, settings:Books/goal; Autumn
+                       kilometres counting up to 100 km: its pace on the challenge and Home);
                        comma-separate to combine. first-run expects data-app="onboarding"
   --now <iso>          the fixture's moment AND the browser clock (default: the artboards'
                        ${ARTBOARD_NOW}; \`now\` is the real time; a bare date means local noon)
@@ -1569,8 +1571,9 @@ async function main() {
   // which brings workouts, tracker-running-routes-…). Only those: a tracker
   // an older variant adds (journal's Sky, connected's Posts) keeps its
   // <collection>-<rkey> name, as before P8.2, so shots pair across it.
-  // private-fields brings metrics (fixture.mjs#variantFlags).
-  const NAMED_VARIANTS = ['metrics', 'private-fields', 'workouts', 'routes']
+  // private-fields brings metrics (fixture.mjs#variantFlags). The pace
+  // variant's two (Books, Sketchbook) are named too: tracker-books-pace-…
+  const NAMED_VARIANTS = ['metrics', 'private-fields', 'workouts', 'routes', 'pace']
   const variantFlags = [...fixtureVariantFlags(opts.variant || 'artboard')]
   if (variantFlags.some((f) => NAMED_VARIANTS.includes(f))) {
     const rest = variantFlags.filter((f) => !NAMED_VARIANTS.includes(f)).join(',') || 'artboard'

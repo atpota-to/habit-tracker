@@ -1689,7 +1689,7 @@ await check('workouts: the shot names (tracker-running-workouts…), names found
   const help = shootList('--help').stdout.replace(/\s+/g, ' ')
   ok(readme.includes('| `workouts` |') && readme.includes('`detail:Running`') && readme.includes('`"detail:Pool swims"`') && readme.includes('You have Running: it joins the area.') && readme.includes('XP 4520'), 'the README’s variant row')
   ok(readme.includes('--click "A workout" --click Run --click Next') && readme.includes('--click "Lifts, meals" --click Next') && !readme.includes('Workouts, meals'), 'the README’s New tracker recipes: the workout, and the form by its new words')
-  ok(readme.includes('`private-fields`, `workouts` and `routes` (which add or answer trackers)') && readme.includes('`private-fields`, `workouts`, `routes` and `evening:*`'), 'the README’s clashes (routes, P8.6, beside workouts)')
+  ok(readme.includes('`private-fields`, `workouts`, `routes` and `pace` (which add or answer') && readme.includes('`private-fields`, `workouts`, `routes`, `pace` and `evening:*`'), 'the README’s clashes (routes, P8.6, beside workouts; pace, P9.2)')
   ok(help.includes('workouts (three workouts in base units: detail:Running, detail:Cycling, "detail:Pool swims"'), '--help has the variant')
   ok(readme.includes('`--all --variant <v>` shoots every row with the variant too') && help.includes('with --variant, every row with the variant too'), 'README and --help: --all takes an adding variant')
   ok(readme.includes('a press by the card\'s own name') && help.includes('a choice card\'s hidden radio through its label'), 'README and --help: a choice card pressed by its own name')
@@ -2138,12 +2138,23 @@ await check('routes: README and --help', () => {
   const readme = readFileSync(fileURLToPath(new URL('./preview/README.md', import.meta.url)), 'utf8')
   const help = shootList('--help').stdout.replace(/\s+/g, ' ')
   ok(readme.includes('| `routes` |') && readme.includes('XP 4457') && readme.includes('"Imported"') && readme.includes('`fixture.mjs#RUN_ROUTES`'), 'the README’s variant row: the imports, the XP, History')
-  ok(readme.includes('`private-fields`, `workouts` and `routes` (which add or answer trackers)') && readme.includes('`private-fields`, `workouts`, `routes` and `evening:*`'), 'the README’s clashes')
+  ok(readme.includes('`private-fields`, `workouts`, `routes` and `pace` (which add or answer') && readme.includes('`private-fields`, `workouts`, `routes`, `pace` and `evening:*`'), 'the README’s clashes')
   ok(readme.includes('--upload <file>[,<file>…]') && readme.includes('| `fixtures/` |') && readme.includes('fixture:<name>'), 'the README’s --upload and fixtures/')
   ok(['node scripts/preview/shoot.mjs --variant routes detail:Running history:Running settings:Running/input /trackers/board', 'node scripts/preview/shoot.mjs --spaces --variant routes detail:Cycling', 'node scripts/preview/shoot.mjs --spaces off --variant routes detail:Cycling', '--click "Import 3 runs" --writes', '--tag again   # the two-pass: "Already here."', 'node scripts/preview/shoot.mjs --social --variant routes /friends'].every((x) => readme.includes(x)), 'the README’s examples')
   ok(readme.includes('Cycling\'s private routes, three entry parts each holding only a route') && readme.includes('detail:Mira/Running'), 'the README’s personal space and Mira’s route')
   ok(help.includes('routes (brings workouts: Running\'s routes Public') && help.includes('--upload <file>[,<file>…] a step: put the files on the file input in the open dialog'), '--help has the variant and --upload')
   ok(help.includes('with --spaces or --spaces off, every row with the space fakes on or said off') && readme.includes('`--all --spaces` and `--all --spaces off` (P8.6)'), 'README and --help: --all takes --spaces [off]')
+})
+
+// P9.2 (D-30): the pace variant's two trackers are named, it clashes with
+// no-trackers and all-archived, and the README and --help say it.
+await check('pace: the shot names (tracker-books-pace…), the clashes refused; README and --help', () => {
+  eq(listNames('--variant', 'pace', 'detail:Books', 'detail:Sketchbook', 'settings:Books/goal', 'detail:Run'), ['tracker-books-pace', 'tracker-sketchbook-pace', 'tracker-books-edit-goal-pace', 'tracker-run-pace'])
+  for (const v of ['pace,no-trackers', 'pace,all-archived']) ok(shootList('--variant', v, '/').status !== 0, `${v} is refused`)
+  const readme = readFileSync(fileURLToPath(new URL('./preview/README.md', import.meta.url)), 'utf8')
+  const help = shootList('--help').stdout.replace(/\s+/g, ' ')
+  ok(readme.includes('| `pace` |') && readme.includes('"9 books to go, on pace for 27 Dec."') && readme.includes('"Behind the pace, 3.7 km a day reaches 100 km."'), 'the README’s variant row')
+  ok(help.includes('pace (Books and Sketchbook, goals with a date and checkpoints: detail:Books, settings:Books/goal'), '--help has the variant')
 })
 
 // The default fakes as they were before P8.3 (the digests of their JSON, at

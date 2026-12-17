@@ -51,3 +51,33 @@
     transition: none;
   }
 }
+
+/* A mark (D-30): a 2px tick reaching 4px past the bar's edges, ringed in the
+   surface it sits on so it reads over the fill and the track alike. */
+.marked {
+  --tick: var(--ink);
+  --tick-ring: var(--page);
+  position: relative;
+  display: block;
+}
+
+.marked[data-tone='on-solid'] {
+  --tick: var(--l-on-solid);
+  --tick-ring: var(--l-solid);
+}
+
+.marked[data-tone='tint'] {
+  --tick: var(--l-ink-deep);
+  --tick-ring: var(--l-tint);
+}
+
+.mark {
+  position: absolute;
+  top: -4px;
+  bottom: -4px;
+  width: 2px;
+  margin-left: -1px;
+  border-radius: 1px;
+  background: var(--tick);
+  box-shadow: 0 0 0 1.5px var(--tick-ring);
+}

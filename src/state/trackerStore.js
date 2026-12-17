@@ -4199,6 +4199,10 @@ export async function copyTracker(substrate, record, source, opts = {}) {
     fields.connection = { ...fields.connection, connectedAt: nowIso() }
     delete fields.connection.backfilledAt
   }
+  // A goal's plan (D-30) starts when the copy does: the copy has none of the
+  // original's entries, so its line runs from today (no stamp falls back to
+  // the copy's own createdAt, which is now too).
+  if (fields.goal?.startDate) fields.goal = { ...fields.goal, startDate: nowIso() }
   if (source?.uri) {
     fields.source = { uri: source.uri }
     if (source.did) fields.source.did = source.did

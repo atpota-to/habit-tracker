@@ -12,10 +12,12 @@
 // (an hour a day at most, 30 minutes to an hour). Goal on moved to a column
 // read another way (a distance to a time, a count to a heart rate) starts
 // that column's own goal, never the old figure read in the new column.
+// A reach that builds over time (D-30) ends with By when and Checkpoints
+// (GoalPlanFields.jsx).
 import { useCallback, useId, useMemo, useRef } from 'react'
 import { ChoiceCard, ChoiceGroup, FieldLabel, Segmented, Select, Stepper } from '../../../ui'
 import { useGoalForm } from '../../../hooks/useGoalForm.js'
-import { GOAL_KIND_WORDS, bindingId, bindingOptions, goalContext, goalKindsFor, resolveBinding } from '../../../utils/goalForm.js'
+import { GOAL_KIND_WORDS, bindingId, bindingOptions, formBuilds, goalContext, goalKindsFor, resolveBinding } from '../../../utils/goalForm.js'
 import { defaultGoal, goalLineFor, shapeOf } from '../../../utils/trackerForm.js'
 import { formatNum } from '../../../utils/format.js'
 import { toStored } from '../../../utils/scale.js'
@@ -23,6 +25,7 @@ import { displayToRecord } from '../../../utils/figures.js'
 import { formatNumberIn } from '../../../utils/units.js'
 import { isMovingField, isWorkout, sportOf } from '../../../utils/workout.js'
 import { hmsToSeconds } from '../../../utils/duration.js'
+import GoalPlanFields from './GoalPlanFields.jsx'
 import s from './Form.module.css'
 
 const AGG_WORDS = { sum: 'in total', mean: 'on average', latest: 'latest one' }
@@ -187,6 +190,17 @@ function Amount({ gf, ctx, label, rowsUnit = 'rows', moving = false }) {
   )
 }
 
+// A checkpoint's stepper: the goal amount's own (its unit, step and places),
+// and a figure with its unit for the marks ("Make it less than 24 books.").
+function planLook(gf, ctx, rowsUnit) {
+  const unit = gf.isCount ? (ctx.substrate === 'game' ? 'games' : ctx.substrate === 'dataset' ? rowsUnit : 'entries') : ctx.unit || undefined
+  const m = !gf.isCount && measuredStepper(ctx)
+  const step = m ? m.step : gf.isCount || !ctx.scale ? 1 : 0.5
+  const format = m ? m.format : fmt
+  const look = { step, decimals: m ? m.decimals : undefined, format, unit, min: 0, max: ctx.bounds ? ctx.bounds.max : undefined, down: !gf.isCount && gf.form.direction === 'decrease', ...nudges(step, unit) }
+  return { look, figure: (v) => `${format(v)}${unit ? ` ${unit}` : ''}` }
+}
+
 function GoalParams({ type, goal, onChange, onNormalize, shape }) {
   const binding = shape.substrate === 'dataset' && type !== 'streak' ? resolveBinding(goal, shape.fields, shape.rollups, shape) : null
   const ctx = goalContext({ type, substrate: shape.substrate, inputMethod: shape.inputMethod, scale: shape.scale, unit: shape.unit, rating: shape.rating, binding, spec: shape })
@@ -270,6 +284,7 @@ function GoalParams({ type, goal, onChange, onNormalize, shape }) {
           <Segmented kind="radio" label="Counting" surface="sunken" value={agg} items={aggs.map((a) => ({ value: a, label: AGG_WORDS[a] }))} onChange={(aggregation) => set({ aggregation })} />
         )}
         {gf.pace && !moving && <p className={s.note}>{gf.pace}</p>}
+        {!moving && formBuilds(form, ctx) && <GoalPlanFields gf={gf} ctx={ctx} {...planLook(gf, ctx, rowsUnit)} />}
       </div>
     )
   }

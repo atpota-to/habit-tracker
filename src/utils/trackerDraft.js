@@ -85,6 +85,7 @@ import * as U from './units.js'
 import { presetBaseStored, presetPickedUnit } from '../constants/onboardingPresets.js'
 import { cleanMetrics, suggestedLabel } from './trackerMetrics.js'
 import { ROUTE_VISIBILITIES } from './workout.js'
+import { mapGoalFigures } from './goalPace.js'
 
 /**
  * A fresh draft. `config` holds the per-kind settings as the editors keep
@@ -540,7 +541,6 @@ export function pickPreset(d, p) {
  * moves to the free precision, reading the same figure in the unit it was
  * read in (trackerForm.js#pickKind un-measures first, so this is the net).
  */
-const GOAL_FIGURES = ['targetValue', 'min', 'max', 'startValue']
 export function withConnection(d) {
   const base = d.substrate === 'number' ? d : applyPreset(d, presetFor('number', 'value'))
   const out = { ...base, connection: d.connection || { metric: 'count', dateField: 'createdAt' } }
@@ -556,12 +556,7 @@ export function withConnection(d) {
       rest.scale = to
       const g = base.goal
       if (g?.type && g.basis !== 'count') {
-        const goal = { ...g }
-        for (const k of GOAL_FIGURES) {
-          if (g[k] == null || !Number.isFinite(Number(g[k]))) continue
-          goal[k] = toStored(U.storedToDisplay(Number(g[k]), measure, { unit: pick }), to)
-        }
-        out.goal = goal
+        out.goal = { ...mapGoalFigures(g, (v) => toStored(U.storedToDisplay(v, measure, { unit: pick }), to)) }
       }
     }
   }

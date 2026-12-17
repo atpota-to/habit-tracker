@@ -14,7 +14,12 @@
 //     "All time" leaves period and scope off;
 //   - a mean reach always has a period (default week) and a scope, and a
 //     rolling period a window of 1+ days (default 7);
-//   - a deadline is typed as year-month-day and stored as LOCAL midnight;
+//   - a deadline is typed as year-month-day and stored as LOCAL midnight,
+//     and only on a reach that builds over time (D-30: a total in all, a
+//     count, a latest reading), as are its checkpoints (each a figure like
+//     the target, an optional date while there is a deadline, an optional
+//     name; ordered on the way to the target) and the plan's `startDate`,
+//     which the editor stamps when the first of them is set;
 //   - a streak's times per period (1+) and forgiving rate (0..100) are only
 //     written when they say something;
 //   - a measured amount or column (D-24, P8.1) is edited in its owner's unit
@@ -37,6 +42,8 @@ import { REACH_AGG_FOR_INPUT, goalsForInput } from '../constants/kinds.js'
 import { dateToIso, isoToDate } from './dates.js'
 import { formatNum } from './format.js'
 import { WORKOUT_FALLBACK, isWorkout, sportOf, storedSportOf } from './workout.js'
+import { MAX_CHECKPOINTS, orderCheckpoints } from './goalPace.js'
+import { clampText } from './trackerDraft.js'
 
 /** Days in each period, for the per-day pace a sum goal implies. */
 export const PER_DAY = { day: 1, week: 7, month: 30.4, year: 365 }
@@ -238,6 +245,97 @@ function storedFigure(text, ctx) {
   return toStored(displayToRecord(ctx.spec, Number(text) || 0, { ...ctx.figure, owner: true }) ?? 0, scale)
 }
 
+/** A checkpoint's name's limits (the lexicon's `#checkpoint.name`). */
+export const CHECKPOINT_NAME_MAX = 60
+const CHECKPOINT_NAME_BYTES = 300
+
+// A stored goal's checkpoints as the form's rows: each figure as text, with
+// the stored figure and the text it was read as, so one left as read keeps
+// its stored value (a measured one never moves by being read in a unit).
+function checkpointForms(g, ctx) {
+  const list = Array.isArray(g?.checkpoints) ? g.checkpoints : []
+  const count = isCountCtx(ctx)
+  return list
+    .filter((c) => c && Number.isFinite(Number(c.value)))
+    .map((c) => {
+      const read = count ? String(Math.floor(Number(c.value))) : figureText(c.value, ctx)
+      return { value: read, read, stored: Number(c.value), date: isoToDate(c.date), name: typeof c.name === 'string' ? c.name : '' }
+    })
+}
+
+// The form's checkpoint rows → the stored `#checkpoint`s: a blank or
+// unreadable figure is no checkpoint; a date only with the goal's own; in
+// their order on the way to the target, at most 12.
+function checkpointsFromForm(rows, ctx, dated, direction) {
+  const count = isCountCtx(ctx)
+  const out = []
+  for (const c of rows || []) {
+    const text = String(c?.value ?? '').trim()
+    if (text === '' || !Number.isFinite(Number(text))) continue
+    const kept = c.stored != null && Number.isFinite(Number(c.stored)) && text === c.read
+    const value = kept ? Number(c.stored) : count ? Math.max(0, Math.floor(Number(text))) : storedFigure(text, ctx)
+    const row = { value }
+    const date = dated ? dateToIso(c.date) : undefined
+    if (date) row.date = date
+    const name = clampText(String(c.name ?? '').trim(), CHECKPOINT_NAME_MAX, CHECKPOINT_NAME_BYTES).trim()
+    if (name) row.name = name
+    out.push(row)
+  }
+  return orderCheckpoints(out, direction).slice(0, MAX_CHECKPOINTS)
+}
+
+/**
+ * Does a goal form's reach build over time (D-30), so it offers By when and
+ * Checkpoints? A count, a latest reading (not a counter's, the day's own,
+ * unless it comes down), or a total in all; never a time tracker's (its
+ * totals always have a period) or an average. goalPace.js#buildsOverTime
+ * reads the stored goal the same way.
+ */
+export function formBuilds(form, ctx) {
+  if (ctx?.type !== 'reach' || isTimeCtx(ctx)) return false
+  if (isCountCtx(ctx)) return true
+  const agg = form?.aggregation || defaultAgg(ctx.substrate, ctx.inputMethod, ctx.bounds || null)
+  // A counter's latest reading is the day's count: it starts again each day.
+  if (agg === 'latest') return ctx.inputMethod !== 'counter' || form?.direction === 'decrease'
+  return agg === 'sum' && (!form?.sumPeriod || form.sumPeriod === 'all')
+}
+
+/**
+ * What is wrong with each checkpoint row, as the editor says it: 'past' (at
+ * or past the target: it has to come before it), 'late' (dated after By
+ * when), or '' (fine, or blank).
+ */
+export function checkpointIssues(form, ctx) {
+  const down = !isCountCtx(ctx) && form?.direction === 'decrease'
+  const target = Number(form?.targetValue)
+  const deadline = String(form?.deadline || '')
+  return (form?.checkpoints || []).map((c) => {
+    const text = String(c?.value ?? '').trim()
+    if (text === '' || !Number.isFinite(Number(text))) return ''
+    const n = Number(text)
+    if (Number.isFinite(target) && (down ? n <= target : n >= target)) return 'past'
+    if (deadline && c.date && c.date > deadline) return 'late'
+    return ''
+  })
+}
+
+/**
+ * A new checkpoint row: halfway between the last one (or the start, nothing
+ * or the first figure) and the target, in the form's own figures; a count
+ * whole, anything else at the stepper's places.
+ */
+export function nextCheckpoint(form, ctx, { decimals = 0 } = {}) {
+  const count = isCountCtx(ctx)
+  const down = !count && form?.direction === 'decrease'
+  const target = Number(form?.targetValue) || 0
+  const nums = (form?.checkpoints || []).map((c) => Number(c?.value)).filter(Number.isFinite)
+  const from = nums.length ? (down ? Math.min(...nums) : Math.max(...nums)) : Number(form?.startValue) || 0
+  let v = from + (target - from) / 2
+  const k = 10 ** (count ? 0 : Math.max(0, decimals))
+  v = Math.round(v * k) / k
+  return { value: String(v), read: '', stored: null, date: '', name: '' }
+}
+
 /**
  * A stored goal → the editable form (every figure a REAL-valued string). A
  * goal of another kind than `ctx.type` starts the form fresh; a rating's
@@ -273,6 +371,8 @@ export function goalFormFrom(goal, ctx) {
     min: figureText(g.min, ctx) || (bounds && type === 'range' ? String(bounds.min) : ''),
     max: figureText(g.max, ctx) || (bounds && type === 'range' ? String(bounds.max) : ''),
     deadline: isoToDate(g.deadline),
+    startDate: typeof g.startDate === 'string' ? g.startDate : '',
+    checkpoints: checkpointForms(g, ctx),
     scope: g.scope || 'current',
     period: g.period || 'week',
     // A sum goal with no period stored means "all time": keep it that way.
@@ -330,8 +430,15 @@ export function goalFromForm(form, ctx, prev = null) {
         g.scope = 'current'
       }
     }
-    const deadline = dateToIso(f.deadline)
-    if (deadline) g.deadline = deadline
+    // A date and checkpoints only on a goal that builds over time (D-30): a
+    // count, a latest reading, or a total in all (no period).
+    if (formBuilds(f, ctx)) {
+      const deadline = dateToIso(f.deadline)
+      if (deadline) g.deadline = deadline
+      const cps = checkpointsFromForm(f.checkpoints, ctx, !!deadline, g.direction)
+      if (cps.length) g.checkpoints = cps
+      if ((deadline || cps.length) && f.startDate) g.startDate = f.startDate
+    }
     return g
   }
   if (type === 'range') {

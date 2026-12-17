@@ -40,6 +40,7 @@ Status key: `open` · `decided` · `deferred`.
 | D-27 | Areas: a folder with a page of its own | P8.4 | decided |
 | D-28 | Workouts: runs, rides and swims with routes | P8.5 to P8.7 | decided |
 | D-29 | Signing in: look the account up first, and several accounts on one device | P9.1 | decided |
+| D-30 | Pace toward a goal: a date to reach it by, checkpoints, and challenges | P9.2 | decided |
 
 The owner accepted the recommendations on 2026-10-19, with the changes noted
 under D-7, D-11 and D-15, and decided D-8, D-22 and D-23 on 2026-10-20 (each
@@ -694,3 +695,74 @@ in Anisota").**
 What it leaves open is spec §10.32 (reminders reach one account per browser,
 another account's queued writes kept on sign-out, a switch reloads). Built as
 P9.1.
+
+## D-30 · Pace toward a goal: a date to reach it by, and checkpoints
+
+**Question.** A reach goal could carry a `deadline` since the substrate
+recut, and the presets wrote one ("Read 24 books this year"), but nothing
+set it, read it or showed it: a goal said how far there was to go, never
+whether you would get there in time. `utils/pace.js#targetPace` and the
+challenge's `challengeView.js#paceLine` worked the projection out and
+nothing drew either. Should a goal say whether you're on pace, and can a
+goal have stepping stones that shape that pace?
+
+**Decision (2026-12-17, asked for by the owner: "let people have trackers
+that calculate or project momentum towards something, see projections, see
+if you're on target", and "an arbitrary way to add a milestone towards your
+goal that might help impact the projections").**
+
+1. **Which goals.** A reach goal that builds over time: a total over all
+   time ("in all"), a count (a journal's entries, a game's matches, a
+   form's rows) or a latest reading (a weight to come down to). A goal
+   that starts again each day, week or month (a total or an average over a
+   period, a per-day benchmark, a counter's reading, which is the day's)
+   already says how far there is to go in its period, and takes neither a
+   date nor checkpoints. Streaks, ranges, limits and a workout's moving
+   time (typed in hours, stored in seconds) take neither.
+2. **By when.** The goal's optional date (`deadline`, as stored). Setting
+   one stamps the goal's new `startDate` (today); the plan runs from
+   there. A goal without one (a preset's, another app's) reads from the
+   tracker's `createdAt`. What the goal counts does not change: a total is
+   still the total over all time, so the plan starts from the figure the
+   goal stood at on its start day (the last reading on or before it, for a
+   reading).
+3. **The pace.** A straight line from the start to the target on the date,
+   bent through any dated checkpoints. You're on pace while your figure is
+   at or past where the line stood at the start of today (a count compares
+   whole numbers). Words: "17 books to go, on pace for 31 Dec.", "17
+   books to go, 3 books behind the pace for 31 Dec.", "Past 31 Dec, 3
+   books short." At this rate (the rate since the start, carried to the date)
+   shows once a tenth of the plan, at least 3 days and at most 14, has
+   gone. To get there is what is left over the days left, per day, week
+   or month, whichever first reads 1 or more, else the lot over the days
+   ("1 book in 15 days"); a reading's is per week, per day in its last
+   week.
+4. **Checkpoints.** Up to 12 stepping stones on the goal (`checkpoints`),
+   each a figure short of the target, an optional name and, when the goal
+   has a date, an optional date of its own on or before it. A dated
+   checkpoint bends the pace line: a plan that starts slow and speeds up
+   says you're on pace while you follow it. Each reads Reached (the day
+   the goal's figure first got there), the next one its figure to go, and
+   a dated one whose day passed short of it "Missed by 2". They are part
+   of the goal: no record of their own, derived like the goal's status,
+   never stored as reached.
+5. **Where it shows.** A number tracker's head (its bar gets a mark where
+   the line is today, and its note the pace); a Pace section and a
+   Checkpoints section on the tracker's page, which carry the goal's
+   figure and the pace when the head doesn't (a journal's head is its
+   week); the Goal row says the date ("24 books in all by 31 Dec"). Home,
+   check-ins, Trackers' rows and someone else's tracker are unchanged.
+6. **Challenges.** A challenge with a target that adds up gets the same
+   pace over its own dates, from nothing at its start: "On pace, 462 km
+   at this rate." or "Behind the pace, 13.3 km a day reaches 400 km.", on
+   its page under your figure and on Home's challenge card. A challenge's
+   goal takes no checkpoints, and a template never carries a tracker's
+   goal.
+7. **Copies.** Duplicate and Track this too keep the date and the
+   checkpoints and start the plan again on the day of the copy (it has no
+   entries yet).
+
+The lexicon change is additive: `startDate` and `checkpoints` (`#checkpoint`:
+`value`, `date`, `name`) on the shared `#goal` of the number, time, list,
+dataset and game records; the challenge's `#goal` is unchanged. Nothing
+server side. What it leaves open is spec §10.33. Built as P9.2.

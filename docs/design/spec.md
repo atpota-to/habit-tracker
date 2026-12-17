@@ -473,7 +473,7 @@ the comment at the head of its file names any artboard it borrows from.
 | Check-in done | D3 | `/check-in/:id/done` | Every answer changeable; says what's public; Share to Bluesky beside Done |
 | Trackers, list | D4 | `/trackers` | Grouped by check-in, or by area (`?group=folder`); each area's heading opens its page; New area; one-tap actions; search; archived trackers folded at the foot; a tracker's metrics as lines under its row |
 | Trackers, board | D5, DD3 | `/trackers/board` (redirect `/insights`) | Tiles; inspector on desktop; your boards and their charts in the Board select (`?board=<rkey>`, D-4) |
-| A tracker | D6, DD3 inspector | `/profile/:actor/:nsid/:rkey` and its `/space/…` form (keep) | `…/history` the whole history, `…/log` the page with the log sheet open; someone else's is read only, with Track this too; its metrics as tiles under the head |
+| A tracker | D6, DD3 inspector | `/profile/:actor/:nsid/:rkey` and its `/space/…` form (keep) | `…/history` the whole history, `…/log` the page with the log sheet open; someone else's is read only, with Track this too; its metrics as tiles under the head; a goal's pace and checkpoints |
 | Tracker settings | not drawn | the permalink plus `/edit`, `/edit/:section` | Below |
 | An area | not drawn | `/profile/:actor/to.atpota.tracker.folder/:rkey` (your own; someone else's opens their profile) | Its name, description and what it holds; its trackers as Trackers draws them, its challenges with their standings; Edit, Edit details, Delete area (below) |
 | Log something | D4b | sheet over the current route | Today, yesterday or a picked day; opened without a tracker, it asks which first |
@@ -545,7 +545,7 @@ notifications; moderation; achievements and the leaderboard; the Bluesky
 composer; supporters and invites; export; units (the Units row and the
 Measures control, P8.1); metrics on a tracker (P8.2); workouts (P8.5:
 the sport from ChoiceGroup and ChoiceCard, the columns from
-CheckboxList and Checkbox, the page, log body and card from a form's).
+CheckboxList and Checkbox, the page, log body and card from a form's); pace toward a goal (P9.2).
 Dark mode is §3.3a. What was decided while building
 them is below.
 
@@ -1335,6 +1335,61 @@ Just you).
     before the import stays off the feeds, as connected history does.
   - **The companion app** (HealthKit, Health Connect) is planned, not
     built: `docs/design/companion-app.md`.
+- **Pace toward a goal** (D-30, P9.2; not drawn). A reach goal that builds
+  over time (a total in all, a count of entries, rows or matches, a latest
+  reading) may have a date to reach it by and checkpoints on the way. A goal
+  that starts again each day, week or month (a counter's reading is the
+  day's), a streak, a range, a limit and a workout's moving time take
+  neither. Built from Field (a date), Stepper, FieldLabel, Button and
+  IconButton in settings, and ProgressBar's `mark`, Section, List and
+  ListRow on the page.
+  - **Settings** (the Goal section, and New tracker's goal step). Under the
+    goal's amount, **By when** (a date, optional), then **Checkpoints**:
+    each a row with its figure (a Stepper in the goal's own unit, as the
+    goal is typed), its date (only while By when is set, optional) and a
+    name (optional), with Remove (with Undo); then Add a checkpoint, which
+    starts halfway between the last one (or nothing) and the goal, at most
+    12 ("That’s 12, the most a goal holds."). A checkpoint at or past the
+    goal says "Make it less than 24 books." ("more than 75 kg" for a goal
+    coming down), one dated after By when "Make it on or before 31 Dec.";
+    either stops Save ("Fix the marked checkpoint to save"). A save keeps
+    them in order (smallest first, largest first coming down); clearing By
+    when drops their dates. The goal's words end with the date: "24 books
+    in all by 31 Dec" (the Goal row, the spec line).
+  - **The head.** A number tracker's head, which prints its goal's figure,
+    keeps it; with a date, the bar gains a mark where the pace line stands
+    today (decorative: the note says it) and the note says the pace: "17
+    books to go, on pace for 31 Dec.", "17 books to go, 3 books behind the
+    pace for 31 Dec." ("4.2 kg to lose, …" coming down), "Past 31 Dec, 3
+    books short." once the date has gone by short of it, and "Goal
+    reached." as before.
+  - **The page.** After the metric tiles and before the month, **Pace** (a
+    goal with a date): At this rate ("26 books by 31 Dec", shown once a
+    tenth of the plan has gone, at least 3 days and at most 14), To get
+    there ("2.1 books a month", "2.4 km a day": what is left over the days
+    left, per day, week or month, whichever first reads 1 or more, else
+    the lot, "2 notes in 9 days"; a reading per week, per day in its last
+    week; "3 books today" on the last day) and, once met,
+    Reached ("12 Oct"). Then **Checkpoints**: a row each, its name (or its
+    figure and date, "10 books by 30 Apr", with the figure under a name)
+    and how it stands: "Reached 2 Apr" (the day the goal's figure first
+    got there), the next one "3 books to go", a dated one whose day went
+    by short of it "Missed by 2 books", the rest nothing. Where the head doesn't
+    print the goal's figure (a journal, a form or a game, whose head is
+    the week), the first of the two sections carries it as its meta ("7
+    of 24 books"), and Pace says the pace as a line under its heading ("On
+    pace for 31 Dec.", "3 books behind the pace for 31 Dec."). The
+    inspector draws both, compact. Someone else's tracker, Trackers' rows,
+    the board's tiles, Home and the check-in are unchanged.
+  - **Challenges.** A challenge counting up to a target, while it runs,
+    with you in it and counting: under your figure on its page, and after
+    the gap on Home's card, "On pace, 462 km at this rate." ("On pace."
+    until a tenth of its days have gone) or "Behind the pace, 13.3 km a
+    day reaches 400 km."; nothing before it starts, after it ends, once
+    your figure reaches the target, or when it counts days, a streak, an
+    average or a limit.
+  - **Copies.** Duplicate and Track this too keep the date and the
+    checkpoints and start the plan on the day of the copy.
 - **Friends.** Pull down on a phone to read the feed again. Discover lists
   other people's public trackers, searchable and narrowed by kind, each a
   Track this too away. DD5's "You follow them on Bluesky" card hides while
@@ -1588,6 +1643,13 @@ Just you).
   import's words count in the sport's nouns ("Import runs", "2 runs
   found", "Import 3 runs", "Imported 3 runs"), and a file is named in the
   line that says it can't be read.
+- **Pace words** (D-30, §6 "Pace toward a goal"). On pace is at or past
+  where the line stands today; behind says by how much, in the goal's
+  unit ("3 books behind the pace for 31 Dec."), never a percentage. At this
+  rate is a projection, To get there what is left to do; neither is a
+  promise, and a goal is never called late before its date. A checkpoint
+  is a checkpoint, never a milestone (a project's steps are its
+  milestones).
 - A setting that can't change says why ("fixed once you log").
 - Keep copy that changes what you do; cut copy that explains the design.
 
@@ -2349,3 +2411,25 @@ accessibility, product and privacy, a first-time user) led to:
       (`/.well-known/oauth-protected-resource`), Bluesky's PDSes as
       bsky.social; when that read fails it names the PDS's own host, and
       with neither it reads "Continue to your host".
+33. **Pace toward a goal** (P9.2; §6 "Pace toward a goal", §7 "Pace
+    words"). What it leaves open:
+    - **A dated total still counts all time.** The plan starts from where
+      the goal stood on its start day, so adding a date is fair, but
+      renewing "24 books by 31 Dec" for next year reads 24 as met already:
+      it needs a new target (48), or a way to count from the start (the
+      stored `startDate` would allow it).
+    - **Nothing toasts a checkpoint.** The goal watcher toasts the goal
+      reached; a checkpoint reached is said only on the page.
+    - **Where pace shows.** Trackers' rows, the board's tiles, Home and
+      the check-in don't say it; someone else's tracker and the public
+      page show neither pace nor checkpoints (their entries are read only
+      for metrics).
+    - **No artboard.** The bar's mark (a tick across the bar, past its
+      edges) and every word wait on an owner review.
+    - **"How the goal changes"** was read as checkpoints shaping the plan.
+      A history of a goal's own edits (its target raised in March) is not
+      kept: an edit rewrites the goal, and the plan keeps its start.
+    - **At this rate** is the rate since the start carried to the date,
+      not a recent average, so a slow start weighs on it for long.
+    - **A challenge's pace** counts from nothing at its start (it counts
+      its window) and takes no checkpoints.

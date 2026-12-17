@@ -56,8 +56,8 @@ for (const f of files) {
 }
 
 // Parity: shared defs that must be byte-identical across the trackers that
-// carry them (a convention until now; asserted here). #goal and #cadence on
-// every substrate with a goal; #metric (D-26, P8.2) on number, time and
+// carry them (a convention until now; asserted here). #goal, #cadence and
+// #checkpoint on every substrate with a goal; #metric (D-26, P8.2) on number, time and
 // dataset only, with `metrics` (at most 8) on those three records.
 function readLexicon(name) {
   try {
@@ -77,6 +77,13 @@ function parity(def, names) {
 }
 parity('goal', ['number', 'time', 'list', 'dataset', 'game'])
 parity('cadence', ['number', 'time', 'list', 'dataset', 'game'])
+// A goal's checkpoints (D-30, P9.2) on every substrate with a goal; the
+// challenge's own #goal takes none.
+parity('checkpoint', ['number', 'time', 'list', 'dataset', 'game'])
+if (readLexicon('challenge')?.defs?.goal?.properties?.checkpoints || readLexicon('challenge')?.defs?.checkpoint) {
+  console.error('✗ challenge: its #goal takes no checkpoints (D-30)')
+  errors++
+}
 parity('metric', ['number', 'time', 'dataset'])
 for (const n of ['number', 'time', 'dataset']) {
   const m = readLexicon(n)?.defs?.main?.record?.properties?.metrics

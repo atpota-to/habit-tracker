@@ -282,6 +282,34 @@ function round(n) {
 }
 
 /**
+ * A reach goal's figure day by day, as this engine reads it (the same series
+ * resolveSeries gives deriveReach), for the pace toward it (utils/goalPace.js,
+ * D-30): `{ agg, days, targetScale }`, `days` ascending `[{ date, value }]`
+ * in REAL numbers, each the day's total ('sum', a count too) or its last
+ * reading ('latest'); `targetScale` the scale the goal's own figures
+ * (targetValue, checkpoints) are stored at. null for another goal, entries
+ * not loaded, or a dataset key that is gone.
+ */
+export function goalSeriesDays(tracker, entries, goal = goalOf(tracker)) {
+  if (!tracker || !goal || goal.type !== 'reach' || entries == null) return null
+  const r = resolveSeries(tracker, entries, goal)
+  if (!r || r.missing || r.invalid) return null
+  const agg = r.basisCount ? 'sum' : goal.aggregation || 'latest'
+  if (agg === 'mean') return null
+  const byDay = new Map()
+  // Stable by date: the series' own order within a day decides its last reading.
+  const list = (r.series || []).filter((e) => e?.value?.date).map((e, i) => [e, i])
+  list.sort((a, b) => String(a[0].value.date).localeCompare(String(b[0].value.date)) || a[1] - b[1])
+  for (const [e] of list) {
+    const v = fromStored(Number(e.value?.value) || 0, r.outputScale)
+    const d = e.value.date
+    byDay.set(d, agg === 'sum' ? (byDay.get(d) || 0) + v : v)
+  }
+  const days = [...byDay.entries()].map(([date, value]) => ({ date, value }))
+  return { agg, days, targetScale: r.targetScale }
+}
+
+/**
  * Derive a tracker's current goal status. Pure, offline-safe, device-independent.
  *
  * @param {object} tracker  a loaded tracker ({ substrate, value:{ goal, scale, ... } })

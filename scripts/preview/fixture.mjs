@@ -225,7 +225,20 @@ export const CHECKIN_DEVICE_KEYS = {
 //                 'on'` (--spaces); --spaces off or without the flag, no
 //                 route anywhere. Every other row (evening:done's 21:14 run
 //                 too) is the workouts variant's own: P8.6
-export const FIXTURE_VARIANTS = ['artboard', 'evening:<0-6>', 'evening:done', 'no-checkins', 'random-due', 'count', 'first-run', 'legacy-extra', 'depth', 'double-stop', 'journal', 'dashboards', 'connected', 'no-trackers', 'all-archived', 'reminders-off', 'measured', 'metrics', 'private-fields', 'areas', 'workouts', 'routes']
+//   pace          two goals with a date to reach them by (D-30, P9.2).
+//                 Books (number · value, books, mustard, public): 24 in
+//                 all by 70 days from now, started 120 days ago, with
+//                 checkpoints 8 (60 days ago), 12 "Halfway" (20 days ago)
+//                 and 18 (30 days ahead); 15 books, one every eight days,
+//                 so it is on pace with the first two reached and the
+//                 third next. Sketchbook (list · note, plum, off your
+//                 profile): 40 notes by 40 days from now, started 30 days
+//                 ago, checkpoints 10 (15 days ago, missed) and 20 "Half
+//                 the book" (10 days ahead); 8 notes, so it is behind.
+//                 Autumn kilometres counts up to 100 km (1000 at scale
+//                 1), so the
+//                 challenge's page and Home's card say its pace: P9.2
+export const FIXTURE_VARIANTS = ['artboard', 'evening:<0-6>', 'evening:done', 'no-checkins', 'random-due', 'count', 'first-run', 'legacy-extra', 'depth', 'double-stop', 'journal', 'dashboards', 'connected', 'no-trackers', 'all-archived', 'reminders-off', 'measured', 'metrics', 'private-fields', 'areas', 'workouts', 'routes', 'pace']
 
 // The plain flags parseVariant accepts: every listed variant but the
 // evening ones (read by their own pattern).
@@ -242,8 +255,8 @@ const VARIANT_IMPLIES = { 'private-fields': ['metrics'], routes: ['workouts'] }
 // trackers). Everything else combines (areas with no-trackers too: with no
 // Body it has nothing to change).
 const VARIANT_CLASHES = {
-  'no-trackers': ['first-run', 'all-archived', 'count', 'legacy-extra', 'depth', 'double-stop', 'journal', 'dashboards', 'metrics', 'private-fields', 'workouts', 'routes', 'evening'],
-  'all-archived': ['first-run', 'no-trackers', 'metrics', 'private-fields', 'workouts', 'routes', 'evening'],
+  'no-trackers': ['first-run', 'all-archived', 'count', 'legacy-extra', 'depth', 'double-stop', 'journal', 'dashboards', 'metrics', 'private-fields', 'workouts', 'routes', 'pace', 'evening'],
+  'all-archived': ['first-run', 'no-trackers', 'metrics', 'private-fields', 'workouts', 'routes', 'pace', 'evening'],
 }
 
 // ---------------------------------------------------------------- rkeys / cids
@@ -1938,6 +1951,66 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
     }
   }
 
+  // ======================================================== pace only
+  // D-30, P9.2: goals with a date and checkpoints. Books, a number total in
+  // all (24 books ten weeks from now, started 120 days ago, three
+  // checkpoints on the way, one named): on pace, its head's bar marked, the
+  // first two reached and the next "3 books to go". Sketchbook, a journal
+  // counting 40 notes in 40 days from now, started 30 days ago: behind the
+  // pace, the figure and the pace in Pace's meta and line (a journal's head
+  // is its week), its first checkpoint missed.
+  if (has('pace')) {
+    const books = tracker('number', 120, {
+      name: 'Books',
+      description: 'Finished ones only.',
+      prompt: 'Finish a book today?',
+      inputMethod: 'value',
+      unit: 'books',
+      scale: 0,
+      color: 'mustard',
+      icon: '📚',
+      goal: {
+        type: 'reach',
+        basis: 'value',
+        aggregation: 'sum',
+        direction: 'increase',
+        targetValue: 24,
+        deadline: iso(dayOf(now, -70)),
+        startDate: iso(dayOf(now, 120)),
+        checkpoints: [
+          { value: 8, date: iso(dayOf(now, 60)) },
+          { value: 12, date: iso(dayOf(now, 20)), name: 'Halfway' },
+          { value: 18, date: iso(dayOf(now, -30)) },
+        ],
+      },
+      visibility: 'public',
+    })
+    // 15 books, one every eight days from 115 days ago.
+    for (let i = 0; i < 15; i++) numberEntry(books, at(now, 115 - 8 * i, 21, 10), 1)
+    const sketch = tracker('list', 30, {
+      name: 'Sketchbook',
+      description: 'A page a day, when it happens.',
+      prompt: 'Draw anything today?',
+      inputMethod: 'note',
+      color: 'plum',
+      icon: '✏️',
+      goal: {
+        type: 'reach',
+        basis: 'count',
+        targetValue: 40,
+        deadline: iso(dayOf(now, -40)),
+        startDate: iso(dayOf(now, 30)),
+        checkpoints: [
+          { value: 10, date: iso(dayOf(now, 15)) },
+          { value: 20, date: iso(dayOf(now, -10)), name: 'Half the book' },
+        ],
+      },
+      visibility: 'unlisted',
+    })
+    const PAGES = ['Kettle', 'Hands', 'The window', 'Bike', 'Shoes', 'Mug', 'A pear', 'The street']
+    PAGES.forEach((text, i) => note(sketch, at(now, 28 - i * 4, 20, 40), text, 60))
+  }
+
   // ======================================================== journal only
   // P6.7: Garden log entries with a title and photos (blob refs with alt
   // text; the harness serves no image bytes, so the app shows the words),
@@ -2305,8 +2378,9 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
     name: 'Autumn kilometres',
     description: 'Most km in October.',
     substrate: 'number',
-    // Ranked on the sum with no target: "Most km".
-    goal: { type: 'reach', basis: 'value', aggregation: 'sum', direction: 'increase' },
+    // Ranked on the sum with no target: "Most km". With `pace` (D-30) a
+    // target of 100 km, so its page and Home's card say your pace.
+    goal: { type: 'reach', basis: 'value', aggregation: 'sum', direction: 'increase', ...(has('pace') ? { targetValue: 1000 } : {}) },
     template: { inputMethod: 'value', unit: 'km', scale: 1 },
     startDate: noonOff(17),
     endDate: noonOff(-13),

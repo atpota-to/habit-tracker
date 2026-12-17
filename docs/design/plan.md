@@ -15,7 +15,9 @@ templates; D-24 to D-28, all decided) is built: P8.1 to P8.7, each verified,
 then a final review of the whole of it (the session log's 2026-11-05 row).
 Its open questions for the owner are spec §10.26 to §10.31 and the Known
 gaps below. **Phase 9** (2026-12-16) is P9.1, the sign-in and several
-accounts on anisota's pattern (D-29); what it leaves open is spec §10.32.
+accounts on anisota's pattern (D-29), and P9.2 (2026-12-17), pace toward a
+goal: a date to reach it by and checkpoints (D-30); what they leave open is
+spec §10.32 and §10.33.
 Besides Phase 8, what is left is not code
 the plan can schedule:
 
@@ -434,7 +436,7 @@ only), then `spec.md`'s screens and words, then builds;
 
 Not scheduled: the native companion app itself (D-28, decision 4); its design: `docs/design/companion-app.md`.
 
-## Phase 9 · Signing in and accounts (D-29)
+## Phase 9 · Signing in, accounts and pace (D-29, D-30)
 
 - [x] **P9.1** Sign in as anisota does (D-29): the handle looked up before
   the trip ("Is this you?", "Continue at bsky.social"; `utils/signInIdentity.js`,
@@ -443,6 +445,14 @@ Not scheduled: the native companion app itself (D-28, decision 4); its design: `
   of or forget another; `screens/accounts/`) over the BFF client's several
   accounts (`oauth-client-backend.js`, `utils/accounts.js`, `useAuth`).
   Spec §6 "Sign in and accounts", §10.32. Needs: nothing server side.
+- [x] **P9.2** Pace toward a goal (D-30): By when and Checkpoints in a reach
+  goal's settings (New tracker too), the pace model
+  (`utils/goalPace.js`, asserted by `scripts/check-goal-pace.mjs`), a
+  number tracker's head (the bar's mark and the pace note), the Pace and
+  Checkpoints sections on a tracker's page, the Goal row's date, and the
+  challenge's pace on its page and Home's card. Lexicons: `startDate` and
+  `checkpoints` (`#checkpoint`) on the shared `#goal`. Spec §6 "Pace
+  toward a goal", §10.33. Needs: nothing server side.
 
 ---
 
@@ -495,3 +505,4 @@ session should know.
 | 2026-10-19 | claude/concept-d-build | P1.1–P1.8 | Check-in records, store actions, `utils/checkin.js` (491 assertions), leak fixes, offline and session robustness, fixture. Left for the shell: mount `useForegroundResync`, show `useAuth().needsSignIn`, gate first run with `utils/onboarding.js#needsOnboarding`. Open edge: a transient space read failure can make a space clock look orphaned (`localClockOrphaned`). |
 | 2026-10-19 | #155 | P0.4 | Owner accepted the recommendations, with changes: hard swap (no users yet), any number of check-ins with four schedule kinds, Trackers kept as a complete direct path, a one-page create. D-8 still open. |
 | 2026-10-19 | #155 | P0.1–P0.3 | Design docs, artboards and renderer committed; CLAUDE.md updated. |
+| 2026-12-17 | claude/friendly-cori-dbd6al | P9.2, D-30 | Pace toward a goal, asked for as "see projections, see if you're on target" with "a way to add a milestone towards your goal that might help impact the projections". **The record**: the shared `#goal` gains `startDate` and `checkpoints` (at most 12 `#checkpoint`: `value`, `date?`, `name?`), byte-identical on the five copies (`validate-lexicons.js` checks it, and that the challenge's `#goal` carries none). **The model** (`utils/goalPace.js`, pure; `check-goal-pace` 165): which reach goals build over time (a total in all, a count, a latest reading; not an average, a total per period, a per-day reading unless it comes down, a workout's moving time), the plan from where the goal stood on its start day through the dated checkpoints to the deadline (`goals.js#goalSeriesDays`), on pace or behind by how much, At this rate once a tenth of the plan has gone, To get there, each checkpoint's state, the bar's mark, the challenge's words; `mapGoalFigures` moves the checkpoints with the goal's other figures (a connection, a measure). **Settings**: By when and Checkpoints under the amount (`settings/GoalPlanFields.jsx`; New tracker's goal step too), Add a checkpoint starting halfway, Remove with Undo, a checkpoint past the goal or after By when marked and blocking Save ("Fix the marked checkpoint to save"); the goal's words end "by 27 Dec". **The page**: a number tracker's head says "9 books to go, on pace for 27 Dec." and marks the bar (`ProgressBar`'s `mark`, through `SolidHero`); Pace and Checkpoints after the metric tiles, the inspector too (`TrackerBody.jsx#GoalPlan`, `trackerPage.js#goalPlanSections`). **Challenges**: the dead `challengeView.js#paceLine` is rewritten and drawn under your figure and on Home's card ("Behind the pace, 3.7 km a day reaches 100 km."); `pace.js`'s unused `targetPace` and `targetPaceForTracker` are gone. Harness: `--variant pace` (Books, Sketchbook, Autumn kilometres with a target), named shots. Checks: check-goal-pace, check-social-models, check-tracker-form, check-tracker-models, check-trackers, check-home, check-checkin, check-checkin-flow, check-metrics, check-units, check-groups and the rest pass; `--all --variant pace` lands every route; check-controls 268; axe clean on the new screens in both themes and sizes. check-tokens' two failures are older (`constants/legal.js`). Found, not fixed (older than this): `goalForm.js#goalFromForm` drops a reach goal's `cadence`, so editing such a goal in settings loses it (a counter's daily cadence, Water's); a counter's reading never takes a date, whatever its cadence. Open: spec §10.33. |
