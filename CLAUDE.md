@@ -144,16 +144,20 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   lexicons and AppView except two server changes, both built (the native
   sign-in redirect, App Store supporters). A web change that alters
   behaviour or copy a spec quotes should be carried into that spec.
-- `ios/`: the native app's code, begun (the build plan's Phase 1; no app
-  target or Xcode project yet): `Packages/TrackerKit` (the SwiftPM core:
-  the model, ids and scale, the JS-semantics helpers and the design
-  tokens so far, its `TrackerIntents` and `TrackerIntelligence` targets
-  still stubs; Swift 6.4.1, built and tested on Linux), `Tools/` (the
-  Node exporters `export-trackerkit-data.mjs`, `export-tokens.mjs` and
+- `ios/`: the native app's code, begun (the build plan's Phases 1 and 2;
+  no app target or Xcode project yet): `Packages/TrackerKit` (the SwiftPM
+  core: the model, ids and scale, the JS-semantics helpers, the design
+  tokens, and Phase 2's first utils so far: dates and durations, units
+  and figures, workouts and routes, the GPX and FIT readers; its
+  `TrackerIntents` and `TrackerIntelligence` targets still stubs; Swift
+  6.4.1, built and tested on Linux), `Tools/` (the Node exporters
+  `export-trackerkit-data.mjs`, `export-tokens.mjs` and
   `export-collation.mjs`, whose outputs are committed; `models-fixture.mjs`,
   a verbatim copy of `check-tracker-models.mjs`' fixture, 00's C-57;
-  `README.md`) and `Tracker/Resources/Preview/` (the exporter's preview
-  snapshot).
+  `routes-fixture.mjs` and `workout-import-fixture.mjs`, verbatim copies
+  of the route benches' builders, and `route-walks.mjs`, for the
+  exporter's routes part, C-149; `README.md`) and
+  `Tracker/Resources/Preview/` (the exporter's preview snapshot).
 
 ## Commands
 

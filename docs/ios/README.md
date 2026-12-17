@@ -25,8 +25,11 @@ backend as built; TrackerKit is started.** `2ac5180` is main after PRs #173
 (P9.1, the sign-in and several accounts) and #172, on 2026-12-16. Built on
 Linux (PR #174): the two backend changes (S0.5, S0.7; not deployed), the
 package and data halves of Phase 0 (S0.2, S0.4), and Phase 1 (K1.1 to
-K1.4): 259 tests in 30 suites, no warnings. There is no app, widget or
-Xcode project yet.
+K1.4): 259 tests in 30 suites, no warnings. Then, on 2026-12-17, the export
+tool's routes part (S0.8) and Phase 2's first items (K2.1, K2.1a, K2.1b,
+K2.1c: dates and durations, units and figures, workouts and routes, the
+GPX and FIT readers): 480 tests in 45 suites, no warnings. There is no
+app, widget or Xcode project yet.
 The specs were first written from the source at `80b1978` (2026-10-19),
 brought up to `71efad6` (main after PR #164) on 2026-11-22, to `ddecb23`
 (PRs #163 and #166 to #169: Phase 8, write access, motion, the legal pages)
@@ -54,7 +57,7 @@ checked, 79 corrections. Every spec ends with its own verification log.
 2. On a Mac, read this file's [Mac setup](#mac-setup) and do Phase 0's Mac
    items (S0.1, S0.2's Mac half, S0.3, S0.6). In a Linux session, read
    [TrackerKit on Linux](#trackerkit-on-linux); the next items there are
-   S0.8 and K2.1.
+   K2.2 onwards (K2.2, then K2.3, K2.4, K2.4a and on through Phase 2).
 3. Take the first unchecked item in the [build plan](#build-plan). Each item
    names the spec sections it builds from; read those sections and the JS they
    cite before writing Swift. The JS is the ground truth for behaviour (at `2ac5180`; if main
@@ -289,7 +292,7 @@ docker run --rm -v "$PWD":/w -w /w swift:6.4.1 swift test --package-path ios/Pac
 **Run**, from the repo root:
 
 ```sh
-swift test --package-path ios/Packages/TrackerKit          # 259 tests in 30 suites today
+swift test --package-path ios/Packages/TrackerKit          # 480 tests in 45 suites today
 
 # a clean build has no warnings: prints nothing
 rm -rf /tmp/tk && swift build --package-path ios/Packages/TrackerKit --scratch-path /tmp/tk --build-tests 2>&1 \
@@ -412,8 +415,8 @@ Phase 0's other open items need a Mac.
   `Tracker/Resources/Preview/fixture-snapshot.json`); `export-tokens.mjs`
   (10 §3.2–3.3, built with K1.4); and `export-collation.mjs` (01 §4.14,
   built with K1.1). Run again, each writes nothing. Left:
-  `export-icons.mjs` (10 §7) with its committed image sets, and the routes
-  part (S0.8).
+  `export-icons.mjs` (10 §7) with its committed image sets. The routes
+  part is S0.8 (built).
 - [x] **S0.5** Backend: the native sign-in redirect (03 §2.5, §5.15;
   [above](#the-two-backend-changes)). Built (PR #174):
   `backend/lib/{config,oauth-client}.js`,
@@ -459,13 +462,23 @@ Phase 0's other open items need a Mac.
   live runs 027's BEFORE APPLYING query and applies 027, and never runs
   the backend from before 027 again (§5.11: the other order, or the old
   backend after 027, loses Stripe events), before N6.5's sandbox run.
-- [ ] **S0.8** The export tool's routes part (C-178, C-149; 05 §4.2 step 0,
-  09 §5): `ios/Tools/routes-fixture.mjs` and
-  `workout-import-fixture.mjs` (verbatim copies of the benches' builders)
-  and `route-walks.mjs`; the outputs
-  `Tests/TrackerKitTests/Fixtures/WorkoutFiles/{samples,encoded,import}/`,
-  `workout-files.json`, `route-tracks.json` and `workout-import.json`,
-  committed. Before K2.1b's route tests, K2.1c and K3.3a.
+- [x] **S0.8** The export tool's routes part (C-178, C-149; 05 §4.2 step 0,
+  09 §5), built 2026-12-17: `ios/Tools/routes-fixture.mjs` and
+  `workout-import-fixture.mjs` (verbatim copies of the benches' builders,
+  each block found by its first line and the line after it, checked on
+  every run) and `route-walks.mjs` (09 §5.1.12's 40 walks, seed 42); the
+  routes part of `export-trackerkit-data.mjs` (the workout files handed
+  over as base64, `FIXTURE_NOTES` by folder, the stale-file sweep
+  recursive under `WorkoutFiles/` and never following a link); and its
+  committed outputs: 69 workout files under
+  `Tests/TrackerKitTests/Fixtures/WorkoutFiles/` (`samples/` 4, `encoded/`
+  61, `import/` 4), `workout-files.json`, `route-tracks.json` (3.7 MB)
+  and `workout-import.json`. Run again, it writes nothing; 60,503 numbers
+  decode exactly through `TrackerJSON`; 45 of 45 polylines are Node's.
+  `PackageTests` gains 2 (the files bundled, with the samples' and 09
+  §5.2.3's bytes; the route fixtures decode exactly). Porting
+  `encodeFitForTest` to Swift stays optional (C-178); K3.3a reads these
+  fixtures too.
 
 ### Phase 1 · TrackerKit foundation
 
@@ -483,7 +496,11 @@ warnings. The counts below are each item's suites (`swift test list`).
   follow-up (C-115, C-116): `JSDate.parseMs`, `JSDate.Forms` (`.gpx`, the
   GPX date forms) and `ISOTime.string(ms:)`, so an import's instants keep
   their milliseconds and V8's extended year reads as V8 reads it. 78 tests
-  in 9 suites, the follow-up's 6 among them.
+  in 9 suites, the follow-up's 6 among them. Left, found by K2.1's verify
+  (04 §3.2), for a K1.1 follow-up: `DateWords` is Julian before 1582
+  (`gregorianStartDate = Date.distantPast` fixes it), and
+  `JSEpoch.localMs` clamps its month and day at ±10⁸ (`addingDays`,
+  `addingMonths`, `shiftWeek`); neither reaches a date the app writes.
 - [x] **K1.2** Model (373e2af): `JSONValue` and `OrderedJSON`, lenses,
   `RepoRecord`, `RecordPatch`, enums, defs, records, kinds, spaces,
   collections, the record builders and order, `FeatureFlags`, `AppInfo`,
@@ -518,25 +535,52 @@ K2.3's check-in flow and K2.4's datasets; then K2.4a. Each measured branch
 is `measuredFigure(...) ?? <the old code>`, so the free-text vectors pass as
 soon as 07's functions exist.
 
-- [ ] **K2.1** Dates, `DurationText` (with `clockText` and `parseClock`),
-  `NumMath`, `Schemes` and `Dates.routeDayWords` (04 §4 steps 1 to 7,
-  wave 1). The number formats and `JSFormat.namesWords` are built (K1.1).
-- [ ] **K2.1a** Units and figures (07, first half): `Util/Measure/Units.swift`,
+Built on Linux (2026-12-17): K2.1 to K2.1c, 219 tests in 15 suites; with
+Phase 1, S0.2 and S0.8, 480 tests in 45 suites, no warnings. Each item
+was checked by a second agent against the JS with Node 22 (differential
+runs over the ported functions), then by a critic pass.
+
+- [x] **K2.1** Dates, `DurationText` (with `clockText` and `parseClock`),
+  `NumMath`, `Schemes` and `Dates.routeDayWords` (04 §4 step 3's remainder
+  and step 4; wave 1): `Util/Dates.swift`, `Util/Duration.swift`,
+  `Util/NumMath.swift` and `Model/Schemes.swift` (04 §2.12, §3.3, §3.7;
+  vectors 04 §5.12 and §5.13's Schemes rows). A day key reads as V8 reads
+  `${key}T00:00:00` (the date-only forms and their range checks), and
+  `initials` cuts UTF-16 code units (C-60). The number formats and
+  `JSFormat.namesWords` are built (K1.1). Wave 1 ends with K2.2, which
+  builds steps 5 to 7. 53 tests in 4 suites.
+- [x] **K2.1a** Units and figures (07, first half): `Util/Measure/Units.swift`,
   `Measure.swift`, `Figures.swift`, `FigureHelpers.swift` and
   `MeasureRecord.swift`, with 07 §5.1 to §5.4, `UnitsParityTests` included
-  (wave 2). After K1.1 to K1.3 and K2.1 (`clockText`); before K2.2.
-- [ ] **K2.1b** Workouts and routes, the core (09 §3.2, §3.6):
+  (wave 2). `defaultSystem` reads a tag as `Intl.Locale` does (its
+  validity, the region and language aliases) and `deviceSystem` reads a
+  region present against the table (C-158); a differential run of
+  501,691 cases over 54 functions. 43 tests in 5 suites. Left for K2.2:
+  `FigureHelpers.statusFigureOpts`' two `GoalStatus` overloads (07 §3.4),
+  one line each over the `(type, unit)` form built here.
+- [x] **K2.1b** Workouts and routes, the core (09 §3.2, §3.6):
   `Workout.swift` (steps W1 and W2) and `WorkoutRoute.swift` (R1 to R3),
-  with 09 §5.1 and §5.5 (`workout` is wave 2). After K1.1 (with its
-  `JSDate` follow-up), K1.2, K1.3 (`TID.from`), K2.1 (`DurationText`,
-  `JSFormat`) and K2.1a; before K2.2, K2.4a, K2.4's `DatasetSchema` and
-  K2.5 to K2.8, which call it. Its route tests read S0.8's fixtures.
-- [ ] **K2.1c** Workout files (09 §3.3 to §3.5): `GpxReader`, `FitDecoder`,
-  `WorkoutFile` and `WorkoutFileReader` (R4 to R7), with 09 §5.2 to §5.4.
-  After K2.1b and S0.8.
-- [ ] **K2.2** Goals, metrics, analytics, the rollup parser (04 §4 steps 8
-  to 10): the measured goal engine, goal words and goal form (wave 3).
-  `Readings` moves to K2.4a.
+  and the declarations `TrackPoint`, `CadenceUnit` and `WorkoutSummary` in
+  `WorkoutFile.swift`, which K2.1c extends, with 09 §5.1 and §5.5
+  (`workout` is wave 2). Its route tests read S0.8's fixtures (all 45
+  tracks); the polyline codec works on `Double`, as the JS does; a
+  differential run of 59,085 cases. 66 tests in 2 suites. Left for K2.4a:
+  09 §5.5.8's "With 07" rows (the default metrics over the bench's runs),
+  which need `TrackerMetrics` and K2.2's goals.
+- [x] **K2.1c** Workout files (09 §3.3 to §3.5): `GpxReader`, `FitDecoder`,
+  `WorkoutFile` and `Services/WorkoutFileReader.swift` (R4 to R7; the
+  package's `Services/` folder is new), exactly as 09 declares them, with
+  09 §5.2 to §5.4. The GPX tokenizer is linear where the web's is
+  quadratic on unmatched `<` (09 §2.2.2); `benchRunIsFitRun` checks
+  K2.1b's FIT literal against the decoder. 57 tests in 4 suites. Not
+  ported, as 09 §2.2.7 accepts: V8's merge order for 64 or more FIT
+  sessions with mixed starts.
+- [ ] **K2.2** Goals, metrics, analytics, the rollup parser (04 §4 steps 5
+  to 10; wave 1's steps 5 to 7, `Metrics`, `Rollup`, `Analytics` and
+  `GameAnalytics`, then wave 3): the measured goal engine, goal words and
+  goal form (wave 3), and 07's two `FigureHelpers.statusFigureOpts`
+  overloads over `GoalStatus` (07 §3.4), one line each over K2.1a's
+  `(type, unit)` form. `Readings` moves to K2.4a.
 - [ ] **K2.3** The check-in model, flow, merge, setup, and the reminder
   planner (04; 03's local reminders). `CheckinFlow`'s measured and workout
   cards and `importedRowsOn` come after wave 2; `privacySentence`'s column
@@ -547,7 +591,8 @@ soon as 07's functions exist.
 - [ ] **K2.4a** Wave 4, written and tested together, since their JS imports
   one another in a ring (04 §4; in Swift, one module, the ring is
   harmless):
-  - 07's second half, `Util/Measure/TrackerMetrics.swift` with 07 §5.5;
+  - 07's second half, `Util/Measure/TrackerMetrics.swift` with 07 §5.5,
+    and 09 §5.5.8's "With 07" rows (in its suite or in `WorkoutTests`);
   - 08's private fields, `FieldPrivacy`, `RowLocks` and `PrivateInputs`
     (the pure half) with 08 §5.1 to §5.3 (`metricVisibilityWords` last);
   - 04's `Readings`, `ProjectModel`, `ProjectSteps` and `Completions`, and
@@ -589,8 +634,7 @@ soon as 07's functions exist.
   `AppLinks.shareDestination`, permalinks (06). `FriendsFeed` and
   `Engagement` read 05's `OwnRecordsState`. After K2.1a, K2.4a's
   `FieldPrivacy` and K2.1b (the workout branches; `AppLinks.ogRouteParam`
-  after `WorkoutRoute.coarseRoute`); if it starts before K2.1b, port the
-  plain paths first. `ShareBoard` takes 05's `Dashboard`. Its tests go in
+  after `WorkoutRoute.coarseRoute`, both built). `ShareBoard` takes 05's `Dashboard`. Its tests go in
   their sources' subfolders of `Tests/TrackerKitTests/Util/` (00 §4.6).
 - [ ] **K2.9** The screen specs' TrackerKit halves (10 §13, 11 §16, 12 §13,
   13 §20): `GatePhase`, `SyncWords`, `Paths`/`RouteParser`, `OverlayQueue`,
@@ -1113,3 +1157,27 @@ Things the research could not confirm without Xcode. Each spec's
     changes as built, TrackerKit on Linux and the plan's new items (S0.8,
     K2.1a to K2.1c, K2.4a, K2.7a, K3.3a, K3.7b, A5.13a, A5.17, N6.3c).
   - No app code yet, and nothing has run on a Mac.
+- 2026-12-17 (Linux cloud session, no Xcode): TrackerKit's routes fixtures
+  and Phase 2's first items:
+  - Built on Swift 6.4.1 (Linux): S0.8, the export tool's routes part (69
+    workout files and three JSONs; a second run writes nothing); K2.1
+    (`Dates`, `DurationText`, `NumMath`, `Schemes`; 53 tests); K2.1a
+    (07's units and figures; 43 tests); K2.1b (09's `Workout` and
+    `WorkoutRoute`; 66 tests); and K2.1c (the GPX and FIT readers and
+    `WorkoutFileReader`; 57 tests). With `PackageTests`' 2 new: 480 tests
+    in 45 suites, no warnings.
+  - Each item was built, then checked by a second agent against the JS
+    with Node 22 (differential runs: 501,691 cases for K2.1a, 59,085 for
+    K2.1b, fuzzed GPX and FIT files for K2.1c), which fixed what it found
+    in code and tests; then a critic pass and a fix pass.
+  - What the build found went back into 01, 04, 05, 07 and 09 (each has a
+    dated Build log) and into 00 (§1.1, §4.6, the tools table, pitfalls
+    43 and 55, C-149, C-158, C-178 and C-180 amended; no new C or I).
+    Notable: `TrackerJSON.decode` reads the large fixtures, the
+    `decoder` being some 15 times slower under `swift test`; the GPX
+    tokenizer is linear where the web's is quadratic on unmatched `<`;
+    and K2.1's range in this plan was wrong (wave 1 ends with K2.2).
+  - Left: 07's `GoalStatus` overloads (K2.2), 09 §5.5.8's "With 07" rows
+    (K2.4a), and two K1.1 gaps (`DateWords` before 1582, `JSEpoch.localMs`
+    clamping at ±10⁸; 04 §3.2). Still no app code, and nothing has run on a
+    Mac.

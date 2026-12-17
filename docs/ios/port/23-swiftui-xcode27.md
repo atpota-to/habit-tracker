@@ -1304,7 +1304,8 @@ on `TrackerIntents`, 00 §6.1, 21 §4.3), a third library `TrackerIntelligence`
 `resources: [.copy("Fixtures")]` on the test target. The package builds and
 its tests pass **on Linux** with Swift 6.4.1 and no Xcode: `swift test
 --package-path ios/Packages/TrackerKit` ran 259 tests in 30 suites, all
-passing (2026-12-17) **[L]**, and the two Apple-only targets compile to
+passing (2026-12-17), and 480 in 45 once S0.8 and K2.1 to K2.1c were built
+the same day **[L]**, and the two Apple-only targets compile to
 empty modules there through their per-file guards. A Mac is needed only for
 the app, widget and Xcode test targets (§4.9). The manifest below is kept as
 the record of the guard check.
@@ -1361,7 +1362,7 @@ let package = Package(
 
 | Check | Here (Linux) | Mac |
 |---|---|---|
-| `TrackerKit` compiles and its tests pass | `swift test --package-path ios/Packages/TrackerKit` **[L]** (259 tests in 30 suites, Swift 6.4.1, 2026-12-17) | same on a macOS 27 host (the package declares `.macOS(.v27)`); on Tahoe 26.6+, on an iOS simulator (README "Mac setup") **[?]** |
+| `TrackerKit` compiles and its tests pass | `swift test --package-path ios/Packages/TrackerKit` **[L]** (480 tests in 45 suites, Swift 6.4.1, 2026-12-17) | same on a macOS 27 host (the package declares `.macOS(.v27)`); on Tahoe 26.6+, on an iOS simulator (README "Mac setup") **[?]** |
 | Project regenerates with no diff | `USER=dev xcodegen generate --spec ios/project.yml --project ios && git diff --exit-code ios/Tracker.xcodeproj` **[X]** | same |
 | pbxproj is well-formed, references resolve | a tiny tool on `tuist/XcodeProj` 9.14.0: `try XcodeProj(path:)`, walk `pbxproj.nativeTargets`, `write(path:)` round trip **[X]** | Xcode opens it |
 | Plists / entitlements parse | `python3 -c "import plistlib,sys; plistlib.load(open(sys.argv[1],'rb'))" FILE` **[X]** | `plutil -lint` |
@@ -3176,3 +3177,14 @@ Still unverified: the writer's [X] (XcodeGen 2.46.0) and [L] runs, not
 repeated. Also: the GPX declaration (a secondary forum source); whether
 a dynamic FIT type can be picked; which thread runs `onCompletion`; and
 whether a `.scaleEffect` scales a stroke.
+
+### Build (2026-12-17: TrackerKit S0.8 and K2.1 to K2.1c)
+
+The package grew with S0.8's fixtures and Phase 2's first items (04's
+dates and durations, 07's units and figures, 09's workouts, routes and
+file readers), all built and tested on Linux; nothing in this file's
+Apple-only half changed. Changes by section:
+
+- §4.8: Build (2026-12-17): the Linux run's count, 480 tests in 45 suites
+  after S0.8 and K2.1 to K2.1c **[L]**.
+- §4.9: Build (2026-12-17): the test count in the package row (480 in 45).

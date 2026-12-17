@@ -8701,44 +8701,61 @@ model's `ROUTE_TRIM_METRES`, Swift `WorkoutRoute.trimMetres`).
      at `ARTBOARD_NOW` (2026-10-18 20:20 Europe/London), exactly the store
      snapshot (the JS `persist()` keys), for the app's DEBUG previews (00
      §3.15, 02 §5.21).
-   - **The routes part (C-178; not built yet).** Under
+   - **The routes part (C-178; built at S0.8, 2026-12-17).** Under
      `TZ=Europe/London`, as check-routes and check-workout-import pin it:
      it runs `node scripts/preview/fixtures/build.mjs --check` and stops
      unless all four samples are "same"; copies `run-morning.gpx`,
      `run-archive.gpx`, `rides.fit` and `broken.gpx` byte for byte to
-     `Tests/TrackerKitTests/Fixtures/WorkoutFiles/samples/`; writes the
-     FIT files check-routes builds with `routeParse.encodeFitForTest`
-     (5.2.5's spec in each layout, the corrupt cases, the session-order
-     files) to `…/WorkoutFiles/encoded/`; writes the import bench's
-     `run.gpx`, `rides.fit`, `broken.gpx` and `plan.gpx` (09 §5.6.1) to
-     `…/WorkoutFiles/import/`; and writes `Fixtures/workout-files.json`
-     (each file's `sniffFormat`, parse head and `previewFile` for routes
-     off, public and private), `Fixtures/route-tracks.json` (09 §5.1.12's
-     45 tracks, every coordinate a string, with `pathDistance` and the
-     public, private and coarse polylines) and
+     `Tests/TrackerKitTests/Fixtures/WorkoutFiles/samples/` (4 files);
+     writes to `…/WorkoutFiles/encoded/` (61 files) the FIT files 09 §5.2
+     reads: 09 §5.2.3's spec in its six layouts and §5.2.4's cuts, chains
+     and session orders (from `routeParse.encodeFitForTest`, as 09's own
+     passes built them), §5.2.4's hand-built `raw-*.fit`, and
+     check-routes' own (`bench-*`: its `fitSpec` in the layouts and cuts
+     the bench reads, and its two paused-run GPX texts); writes the
+     import bench's `run.gpx`, `rides.fit`, `broken.gpx` and `plan.gpx`
+     (09 §5.6.1) to `…/WorkoutFiles/import/` (4 files); and writes
+     `Fixtures/workout-files.json` (each file in `samples/` and
+     `encoded/`: its size, SHA-256, `sniffFormat`, parse head and
+     `readWorkoutFiles`' answer, `previewFile`'s with the file name, for
+     routes off, public and private, with the tracker sport the entry
+     names: `run` for the GPX samples, `ride` for `rides.fit`, none for
+     `encoded/`), `Fixtures/route-tracks.json` (09 §5.1.12's 45 tracks,
+     every coordinate a string, with `pathDistance` and the public,
+     private and coarse polylines; 3.7 MB) and
      `Fixtures/workout-import.json` (each import file's
      `WorkoutFileResult` for routes off, public and private and the sports
-     `run` and `ride`). The specs and builders it needs are module-local in
+     `run` and `ride`, and the bench's seven-file `readWorkoutFiles` run).
+     The specs and builders it needs are module-local in
      `check-routes.mjs` and `check-workout-import.mjs` (`dest`, `loop`,
      `gpxText`, `fitSpec` and their constants), so they come in as
      verbatim copies, `ios/Tools/routes-fixture.mjs` and
      `ios/Tools/workout-import-fixture.mjs`, checked against the scripts
-     on every run as `models-fixture.mjs` is (C-149); 5.1.12's 40
-     seeded random walks come from 09's generator (its `dump.mjs`),
-     committed as `ios/Tools/route-walks.mjs` with its seed. Three
-     changes to the tool come with it: the FIT files are bytes, so the
-     part hands them to the parent as base64 and the parent writes them
-     unchanged; `FIXTURE_NOTES` gains a line per new file (or one per
-     folder, with the check taught to read it); and the stale-file sweep,
-     which reads only the top of `Fixtures/` and only `*.json`, also
-     sweeps `WorkoutFiles/` (C-149). Porting `encodeFitForTest` to
-     `Tests/TrackerKitTests/Support/` stays optional.
-   The tests load every JSON fixture through 01's decoders
-   (`TrackerJSON.decoder`, a `JSONDecoder`, or `TrackerJSON.decode`, JS
-   `JSON.parse` semantics) into `JSONValue`, `TrackerRef` and `EntryRef`,
-   never `JSONSerialization`: on Linux it misreads doubles in the last bit
-   (09 measured 47,347 of 108,986) and drops a raw U+FEFF at the start of a
-   string (01 §4.2). They find the files
+     on every run as `models-fixture.mjs` is (C-149: each block is found
+     by its first line, which must occur once in the script, and the
+     line that follows it, since several blocks end in a bare `}`; a
+     one-space change stops the run); 5.1.12's 40 seeded random walks
+     come from 09's generator (its `dump.mjs`), committed as
+     `ios/Tools/route-walks.mjs` with its seed (42). Three changes to the
+     tool came with it: the FIT files are bytes, so the part hands them to
+     the parent as base64 in its JSON on stdout and the parent writes them
+     unchanged; `FIXTURE_NOTES` lists the `WorkoutFiles/` files by folder
+     (a fixture path without a line fails the run); and the stale-file
+     sweep, which read only the top of `Fixtures/` and only `*.json`, also
+     sweeps `WorkoutFiles/` recursively (files, then empty folders) and
+     never follows a symbolic link (`lstat`: a link is removed, its
+     target untouched) (C-149). A second run writes nothing. Porting
+     `encodeFitForTest` to `Tests/TrackerKitTests/Support/` stays
+     optional (not done).
+   The tests load every JSON fixture through 01's `TrackerJSON.decode`
+   (JS `JSON.parse` semantics) into `JSONValue`, `TrackerRef` and
+   `EntryRef`. `TrackerJSON.decoder` (a `JSONDecoder`) reads the same
+   values, 0 of the routes part's 60,503 numbers differing, but is some
+   15 times slower under `swift test` on `route-tracks.json` (7.3 s
+   against 0.44 s), so `decode` is the one the suites use (00 pitfall
+   43). Never `JSONSerialization`: on Linux it misreads doubles in the
+   last bit (09 measured 47,347 of 108,986) and drops a raw U+FEFF at the
+   start of a string (01 §4.2). They find the files
    through `Support/Fixtures.swift` (`folder`, `url(_:)`, `data(_:)`,
    `fileNames()`). Nothing is hand-copied.
 1. **Leaves (no in-scope deps):** `TrackerList` (trackers.js),
@@ -12656,3 +12673,19 @@ Added by the reconcile:
   nothing of 25's. K2.5 and K2.6:
   `TrackerPage.metricTiles`, `workoutWeek` and `BoardTiles.metricLines`
   need 07's `TrackerMetrics` (K2.4a) and 09's `Workout` (C-183).
+
+### Build (2026-12-17: TrackerKit S0.8, the export tool's routes part)
+
+S0.8 built 4.2 step 0's routes part: `ios/Tools/routes-fixture.mjs`,
+`workout-import-fixture.mjs` and `route-walks.mjs`, the routes part of
+`export-trackerkit-data.mjs`, 69 files under
+`Tests/TrackerKitTests/Fixtures/WorkoutFiles/` (`samples/` 4, `encoded/`
+61, `import/` 4), `workout-files.json`, `workout-import.json` and
+`route-tracks.json`, and two `PackageTests` (the files bundled with the
+samples' and 09 §5.2.3's bytes; the route fixtures decode exactly). A
+second run writes nothing; 60,503 numbers decode exactly; 45 of 45
+polylines match. No 05 module changed.
+
+| Section | Change | Rests on |
+|---|---|---|
+| 4.2 step 0 | Build (2026-12-17): the routes part as built: `encoded/` holds 09 §5.2.3's spec and §5.2.4's cuts, chains, orders and `raw-*` files and check-routes' own `bench-*` (not "5.2.5's spec", nor check-routes' alone); `workout-files.json` holds `readWorkoutFiles`' answer with the entry's tracker sport; `workout-import.json` the seven-file run too; the verbatim blocks found by their first line (once) and the line that follows; base64 hand-off, `FIXTURE_NOTES` by folder, the recursive sweep with `lstat`; decode with `TrackerJSON.decode` (`decoder` some 15× slower under `swift test`) | S0.8's build and verify; C-149; C-178; 00 pitfall 43 |

@@ -3062,6 +3062,21 @@ Note the `monthly: 30` here versus `PER_DAY.month = 30.4` in goal words.
 - `dayKey(d = new Date())`: no validation (an Invalid Date gives
   `'NaN-NaN-NaN'`); Swift takes a valid `Date`.
 - `parseDayKey(key)` = local midnight via `new Date(`${key}T00:00:00`)`.
+  V8 reads the key as one of ECMAScript's date-only forms followed by the
+  time: `YYYY`, `YYYY-MM`, `YYYY-MM-DD`, or the extended year `±YYYYYY`
+  (`-000000` refused) with the same optional `-MM` and `-DD`; month 1…12,
+  day 1…31, a day past the month's end rolling on (`2026-02-31` is 3
+  March). No legacy form survives the added time (`2026/10/18`, `Oct 18
+  2026`, a padded key: invalid). The wall time must be within 10 days of
+  ±8.64e15 ms and the instant within ±8.64e15 ms (`+275760-09-13` and
+  `-271821-04-20` read; `+275760-09-14` and `-271821-04-19` don't). A key
+  V8 can't read prints `'undefined NaN'` (`dayName`), `undefined`
+  (`weekdayName`) and `'NaN-NaN-NaN'` (`plusDays`). The same holds for
+  `routeDayWords`' `Date.parse(`${date}T12:00:00`)`. Swift (built, K2.1):
+  every key-reading function goes through the internal `Dates.esDay(_:)`
+  and these range checks, not `JSCalendar.parseLocal(day:)`, which takes
+  `YYYY-MM-DD` only (`+002026-10` → 2026-09-30T23:00:00.000Z, `Thu 1`,
+  `Thursday`; `DatesTests.extendedYearKeysAsV8ReadsThem`).
 - `dayName(d)`: Date or day key → `${DAY_SHORT[getDay()]} ${getDate()}` (`'Sat 19'`).
 - `isoWeek(d)`: `x = startOfDay(d)`; `x.setDate(x.getDate() + 4 - (x.getDay() || 7))`
   (the Thursday of the week); `jan1 = new Date(x.getFullYear(), 0, 1)`;
@@ -3080,20 +3095,46 @@ Note the `monthly: 30` here versus `PER_DAY.month = 30.4` in goal words.
   rejects month 13 / day 32): valid → `toISOString()` (01-model `ISOTime`),
   else `undefined`. Swift: parse the digits, reject month ∉ 1..12 or day ∉
   1..31 (JS Date string parsing does; V8 rolls `02-31` to `03-03`), then
-  `JSCalendar.make(y, m-1, d)`.
+  `JSCalendar.parseLocal(day: s)` (`makeRaw`: the ISO parse keeps years
+  0…99, so `0050-01-01` is year 50 as V8's string parse reads it, where
+  `make`'s MakeFullYear would give 1950; `dateToIso('0000-01-01')` is
+  `0000-01-01T00:01:15.000Z` in London, Node 22).
 - `isoToDate(iso)`: falsy → `''`; `new Date(iso)` invalid → `''`; else the
   local `dayKey` (an ISO at UTC midnight west of Greenwich reads the day
   before: that is the point, a deadline written as local midnight reads back
   its day).
 - `plusDays(n, from = now)`: Date (copied) or `parseDayKey(String(from))`;
-  `setDate(+ (Number(n) || 0))`; `dayKey`.
+  `setDate(+ (Number(n) || 0))`; `dayKey`. Past ±8.64e15 ms, or from an
+  Invalid Date, it is `'NaN-NaN-NaN'`. Swift (built) works on the day
+  count (`JSEpoch.daysFromCivil + n`, then the civil day, `from`'s wall
+  time kept, V8's `SetLocalDateValue` and TimeClip checks, an
+  overflow-checked add), because `JSCalendar.addingDays` clamps a day of
+  the month past ±10⁸ (`plusDays(-100_010_000, 2026-10-18 noon)` is
+  `-271792-09-19`, as V8; `DatesTests.plusDaysFarJumps`,
+  `plusDaysPastTheRange`).
 - `hhmm(x)`: null/`''` → `''`; Date or `new Date(x)`; invalid → `''`; else
   `HH:MM` local.
 - `shortDate(iso)`: falsy → `''`; a bare day → `parseDayKey`, else `new
   Date(iso)`; invalid → `''`; localized `{ month: 'short', day: 'numeric' }`.
-- `weekdayName(d)`: English `DAY_LONG[getDay()]`.
+  Swift reads and prints in `cal`'s zone (`DateWords(locale: words.locale,
+  cal: cal)`); `words` gives only the locale (`DatesTests.shortDateRows`'
+  mixed-zone row).
+- `weekdayName(d)`: English `DAY_LONG[getDay()]`; `d` is a Date or a key
+  (`d instanceof Date ? d : parseDayKey(String(d))`), so Swift has both
+  overloads.
 - `groupByDay(entries, now)`: in first-appearance order of `value.date`
   (entries without a date skipped): `{ date, label: dayName(parseDayKey(date)), sub: date === today ? 'today' : '', count, items }`.
+  The JS keeps the raw `date`; Swift's `DayBlock.date` is a `String`, a
+  non-string date read as `String(value)` (`20260918`, `true`), and only a
+  string can be today. A `date` of `constructor` or `__proto__`, on which
+  the JS throws a `TypeError`, is grouped like any other day (C-179).
+- Where the built Swift still differs (K2.1's differential run, 1,119,711
+  cases in 12 zones): text 01's `JSDate` `.model` refuses and V8 reads
+  (`hhmm`, `isoToDate`, `shortDate` over legacy forms, `YYYY`, `YYYY-MM`,
+  `+0100`; C-115, C-180) is `''`; days before 15 October 1582 print the
+  Julian day in `shortDate` (K1.1's `DateWords`, 3.2); `isoWeek` at
+  ±8.64e15 ms is an `Int` where the JS gives `NaN`; and `weekdayName` of a
+  bad key is the word `"undefined"`, which the callers print.
 - `routeDayWords(date, now = new Date())` (P8.6: a route's day as its
   accessible name says it; the callers are 05 `trackerPage`'s
   `historyItems` and `latestRoute`, 05 `boardTiles`' workout tile
@@ -3127,6 +3168,12 @@ hmsToSeconds({h, m, s}):  each floor(Number(x)) || 0; max(0, h*3600 + m*60 + s)
 `Math.floor(Number(null))` is 0 → `'0m'`; `Number(undefined)` is NaN →
 `'0m'`. `hoursMins(86399)` is `'24:00'` (rounds to 1440 minutes).
 
+Swift's `hmsToSeconds` returns `Int` (3.3): a result that is NaN, ±∞ or
+past `Int` (an `Infinity` or `1e20` field, which 04's goal form can send,
+since `goalForm.js` passes the typed `targetHours` and `targetMinutes`) is
+0, so no target, where the JS would print and store it
+(`DurationTests.hmsToSecondsOutOfRangeIsZero`).
+
 Added at web P8.5 (a workout's moving time and a pace print and are typed
 this way; callers 07 `trackerMetrics`, 07 `units.formatPace`, 09 `workout`):
 
@@ -3154,6 +3201,8 @@ hours) but `'100:00'` is null (two minute digits at most without hours);
 `formatClock` in padding the minutes only after an hour, and in rounding
 (`59.6` → `'1:00'`). Not to be confused with `checkin.parseClock` ('HH:MM' →
 minutes of the day, 2.1): Swift names this one `DurationText.parseClock`.
+A `parseClock` result past `Int` (the JS gives 6e21, 2^63 or ∞) is nil in
+Swift; 09's `parseMoving` refuses anything past 99:59:59 anyway.
 
 #### 2.12.3 `format.js`
 
@@ -3197,9 +3246,14 @@ initials(name):               s = trimmed; '' → '?'; parts = s.replace(/^@/, '
 ```
 
 `Math.round` is `jsRound` (ties toward +∞: `snapToStep(-2.5, 1)` → -2).
-`slice(0, 2)` and `[0]` are UTF-16 code units (an emoji name gives a lone
-surrogate in JS; Swift should take `Character`s and accept the divergence for
-astral characters).
+`slice(0, 2)` and `[0]` are UTF-16 code units, and Swift slices code units
+too (`JSText.utf16Prefix`), dropping a surrogate a cut leaves alone (06
+§2.0.1, C-60): `'x😀'` → `X` where the JS gives `'X\uD83D'`, `'😀 Okafor'`
+→ `O`. `Character`s would be wrong for combining marks:
+`initials('e\u0301mile')` is `'E\u0301'` in JS, not `'ÉM'`, and
+`initials('a \u0301b')` is `'A\u0301'`. The leading `@` is dropped by its
+first code unit. `toUpperCase` is `uppercased()` (identical over every code
+point, Node 22's ICU 78.3 against Swift 6.4.1; K2.1's sweep).
 
 ### 2.13 `labels.js`
 
@@ -4210,7 +4264,8 @@ swift-foundation on Linux).
 Tests (00 §4.6): `Tests/TrackerKitTests/Util/Core/{JSCalendarTests,
 JSFormatTests}.swift` (`JSFormatTests` also holds the `DateWords` cases),
 and under `Tests/TrackerKitTests/Util/`, each in the subfolder of its
-source file, `{DatesTests, DurationTests, NumMathTests, LabelsTests,
+source file (`SchemesTests` sits in `Util/`, though its source is
+`Model/Schemes.swift`), `{DatesTests, DurationTests, NumMathTests, LabelsTests,
 MetricsTests, AnalyticsTests, RollupTests, GameAnalyticsTests,
 GoalEngineTests, GoalFormTests, GoalTextTests, ReadingsTests,
 LevelingTests, LevelTextTests, SchemesTests, PaceTests, TimeTrackingTests,
@@ -4384,20 +4439,39 @@ public struct DayValue: Sendable, Hashable { public var date: String?; public va
 public extension EntryRef { var dayValue: DayValue { get } }   // date: value.date; value: raw["value"]?.doubleValue
 ```
 
+Two gaps in the built K1.1 files, found by K2.1's differential run and
+left for a K1.1 follow-up (neither is reachable from a record or a
+screen today):
+
+- `DateWords` formats with a Gregorian calendar that switches to Julian
+  before 15 October 1582, where JS is proleptic Gregorian (`shortDate`
+  of `1582-10-09`: JS `Oct 9`, Swift `Sep 29`; 280 cases). The fix is
+  `gregorianStartDate = Date.distantPast` on the formatter's calendar
+  (checked on Linux Foundation in a probe).
+- `JSEpoch.localMs` clamps the month and day at ±10⁸, so
+  `JSCalendar.addingDays` and `addingMonths` are wrong for a jump of
+  about 10⁸ days or more within the range, and `Dates.shiftWeek` inherits
+  it past |delta| ≈ 1.4·10⁷ (it returns a `Date`, so it can't say Invalid
+  Date either). `Dates.plusDays` avoids it (2.12.1). The fix: clamp only
+  past ±(10⁸ + 400,000·366), or work on the day count.
+
 ### 3.3 Small modules
 
 ```swift
-// Util/Dates.swift  (dates.js)
-public struct WeekColumn: Sendable, Hashable { public var key: String, label: String, long: String, short: String; public var today: Bool, future: Bool }
-public struct WeekWindow: Sendable, Hashable { public var start: Date, end: Date; public var cols: [WeekColumn] }
-public struct DayBlock: Sendable { public var date: String, label: String, sub: String; public var count: Int; public var items: [EntryRef] }
+// Util/Dates.swift  (dates.js; built at K2.1)
+public struct WeekColumn: Sendable, Hashable { public var key: String, label: String, long: String, short: String; public var today: Bool, future: Bool
+    public init(key:label:long:short:today:future:) }
+public struct WeekWindow: Sendable, Hashable { public var start: Date, end: Date; public var cols: [WeekColumn]
+    public init(start:end:cols:) }
+public struct DayBlock: Sendable, Hashable { public var date: String, label: String, sub: String; public var count: Int; public var items: [EntryRef]   // date: String(value.date) for a non-string
+    public init(date:label:sub:count:items:) }
 public struct Dates: Sendable {
     public let cal: JSCalendar; public let words: DateWords
     public init(cal: JSCalendar, words: DateWords)   // public, as 05 and 07 build it per call (C-31; settled by the fold)
     public static let dayShort = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"]
     public static let dayLong = ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"]
     public func dayKey(_ d: Date) -> String
-    public func parseDayKey(_ key: String) -> Date?
+    public func parseDayKey(_ key: String) -> Date?                   // V8's date-only forms (2.12.1), through the internal esDay(_:)
     public func dayName(_ d: Date) -> String; public func dayName(_ key: String) -> String
     public func isoWeek(_ d: Date) -> Int
     public func weekWindow(anchor: Date, now: Date) -> WeekWindow
@@ -4407,8 +4481,8 @@ public struct Dates: Sendable {
     public func isoToDate(_ iso: String?) -> String
     public func plusDays(_ n: Int, from: Date) -> String; public func plusDays(_ n: Int, fromDay: String) -> String
     public func hhmm(_ iso: String?) -> String; public func hhmm(_ date: Date) -> String
-    public func shortDate(_ iso: String?) -> String
-    public func weekdayName(_ key: String) -> String
+    public func shortDate(_ iso: String?) -> String                   // read and printed in cal's zone; words gives the locale
+    public func weekdayName(_ key: String) -> String; public func weekdayName(_ d: Date) -> String
     public func groupByDay(_ entries: [EntryRef], now: Date) -> [DayBlock]
     public static let monthShort = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"]
     public func routeDayWords(_ day: String?, now: Date) -> String    // "today", "yesterday", "Friday", "11 Oct", "30 Dec 2025"; "" (P8.6)
@@ -4421,9 +4495,9 @@ public enum DurationText {
     public static func formatDurationPadded(_ seconds: Double?) -> String
     public static func hoursMins(_ seconds: Double?) -> String
     public static func hoursSpaced(_ seconds: Double?) -> String
-    public static func hmsToSeconds(hours: String?, minutes: String?, seconds: String? = nil) -> Int   // floor(Number(x)) || 0 each
+    public static func hmsToSeconds(hours: String?, minutes: String?, seconds: String? = nil) -> Int   // floor(Number(x)) || 0 each; NaN, ±∞ or past Int → 0
     public static func clockText(_ seconds: Double?) -> String        // "52:10", "1:02:05"; "" for none (P8.5)
-    public static func parseClock(_ text: String?) -> Int?            // typed clock or minutes → whole seconds (≠ CheckinModel.parseClock)
+    public static func parseClock(_ text: String?) -> Int?            // typed clock or minutes → whole seconds (≠ CheckinModel.parseClock); past Int → nil
 }
 
 // Util/NumMath.swift
@@ -4433,7 +4507,7 @@ public enum NumMath {
     public static func ratio(_ v: Double, _ min: Double, _ max: Double) -> Double
     public static func pct(_ v: Double, _ min: Double, _ max: Double) -> Double
     public static func pctStr(_ v: Double, _ min: Double, _ max: Double) -> String   // jsNumberString(round2) + "%"
-    public static func initials(_ name: String?) -> String
+    public static func initials(_ name: String?) -> String           // UTF-16 code units (JSText.utf16Prefix), a cut surrogate dropped (2.12.4)
 }
 
 // Util/Labels.swift (built at K1.4, C-23)
@@ -4766,10 +4840,12 @@ public struct Leveling: Sendable {
 public struct LevelWords: Sendable, Hashable { public var head: String, xp: String, toNext: String; public var pct: Int; public var into: Int, span: Int, left: Int
     public static func make(level: Int, title: String?, into: Int?, span: Int?, locale: Locale) -> LevelWords }
 
-// Model/Schemes.swift
-public struct ColorSchemeDef: Sendable, Hashable { public let id: PaletteScheme; public let label: String; public let unlockLevel: Int? }
+// Model/Schemes.swift (built at K2.1)
+public struct ColorSchemeDef: Sendable, Hashable { public let id: PaletteScheme; public let label: String; public let unlockLevel: Int?
+    public init(id: PaletteScheme, label: String, unlockLevel: Int? = nil) }
 public enum ColorSchemes {
     public static let all: [ColorSchemeDef]; public static let defaultScheme: PaletteScheme = .sky
+    public static var ids: [PaletteScheme] { get }                    // SCHEME_IDS
     public static var unlockable: [ColorSchemeDef] { get }
     public static func isUnlocked(_ id: String, level: Int = 1, referralPremium: Bool = false) -> Bool
 }
@@ -5456,7 +5532,14 @@ goal stack and can be built in parallel with 8-13.
 Built so far: steps 1 and 2 (K1.1; `DayValue` reads K1.2's `EntryRef`),
 and `Labels` of step 3 at K1.4 with K1.2's `TrackerRef` overloads (3.3).
 01's `occurrenceRkey` and `isValidCheckinId` (K1.3) are what step 18
-calls. K2.1 has `Duration`, `NumMath`, `Schemes` and `Dates` left.
+calls. K2.1 (2026-12-17) built the rest of steps 3 and 4: `Duration`,
+`NumMath`, `Schemes` and `Dates` (53 tests in `DatesTests`,
+`DurationTests`, `NumMathTests` and `SchemesTests`). Wave 1 below is not
+finished until steps 5 to 7 (`Metrics`, `Rollup`, `Analytics`,
+`GameAnalytics`) are built: README's K2.2 takes them, ahead of steps 8 to
+10. Wave 2's ports, 07's `units`, `figures` and `figureHelpers` (K2.1a)
+and 09's `workout` (K2.1b), are built too; they read nothing from steps 5
+to 7.
 
 Phase 8 (web P8.1 to P8.6) threads 07, 08 and 09 through the middle of this
 order. Build it in four waves:
@@ -6347,6 +6430,13 @@ The free-text Run on imperial reads `14.1 of 20 km`.
 | `snapToStep(13,5,0,100)`, `(0.123,0.01,0,1)`, `(150,10,0,100)`, `(-3,2,0,9)` | 15, 0.12, 100, 0 |
 | `ratio(5,0,10)`, `pct`, `pctStr`; `ratio(5,5,5)`; `pctStr(20,0,10)` | 0.5, 50, `50%`; 0; `100%` |
 | `initials` `''`, `'mira'`, `'Mira Okafor'`, `'@jonas.berg'`, `'a-b-c'`, nil | `?`, `MI`, `MO`, `JB`, `AB`, `?` |
+| `initials` `'x😀'`, `'😀 Okafor'`, `'e\u0301mile'`, `'a \u0301b'` (built at K2.1, Node 22) | `X` (JS `'X\uD83D'`: the cut surrogate dropped, C-60), `O` (JS `'\uD83DO'`), `E\u0301`, `A\u0301` |
+| `dateToIso('0000-01-01')`, `('0050-01-01')` (K2.1, Node) | `0000-01-01T00:01:15.000Z`, `0050-01-01T00:01:15.000Z` (year 50, not 1950) |
+| `+002026-10` through `parseDayKey`'s ISO, `dayName`, `weekdayName`, `plusDays(1)`, `plusDays(-1)`, `routeDayWords(_, NOW)` (K2.1, Node) | `2026-09-30T23:00:00.000Z`, `Thu 1`, `Thursday`, `2026-10-02`, `2026-09-30`, `1 Oct` |
+| `parseDayKey` `'+275760-09-13'`, `'+275760-09-14'`, `'-271821-04-20'`, `'-271821-04-19'`, `'2026-02-31'` (K2.1, Node) | `+275760-09-12T23:00:00.000Z`, nil, `-271821-04-20T00:01:15.000Z`, nil, 3 March 2026 |
+| `dayName('2026-13-01')`, `weekdayName('2026-13-01')`, `plusDays(1, 'nope')` (K2.1, Node) | `undefined NaN`, `undefined` (Swift the word `"undefined"`), `NaN-NaN-NaN` |
+| `plusDays(-100_010_000, D(2026,9,18,12))` (K2.1, Node) | `-271792-09-19` |
+| `hmsToSeconds(hours: 'Infinity', minutes: '0')`, `(hours: '1e20')` (K2.1; JS `Infinity` and 3.6e23; `-Infinity` hours with `Infinity` minutes NaN) | 0, 0 |
 | `elapsedSeconds(iso day 0 13:50, NOW2)` | 2520 |
 | `armedClockTracker(trackers, running reading, nil)`; no running; + a second time tracker; that one as lastUri | reading; reading; nil; the second |
 | `labelOf` `brick`, `' Slate '`, `'#3E6CA0'`, `'#888888'`, `{}`, `'grey'`, nil, `'moss'` | brick, slate, slate, nil, nil, nil, nil, moss |
@@ -7343,3 +7433,24 @@ Added by the reconcile:
   `Dates`, `DurationText`, `NumMath` and `Schemes` (04 §4 steps 3 and 4):
   the number formats are built, and so is `JSFormat.namesWords`, which
   the build-plan items above still give K2.1.
+
+### Build (2026-12-17: TrackerKit K2.1, what the build found)
+
+K2.1 built 4's steps 3 (the rest) and 4: `Util/Dates.swift`,
+`Util/Duration.swift` (`DurationText`), `Util/NumMath.swift` and
+`Model/Schemes.swift`, with `DatesTests`, `DurationTests`,
+`NumMathTests` and `SchemesTests` (53 tests in 4 suites; the package at
+480 in 45). Each section below now says what was built and why; the
+vectors added were re-run with Node 22, `TZ=Europe/London`.
+
+| Section | Change | Rests on |
+|---|---|---|
+| 2.12.1 | Build (2026-12-17): `parseDayKey` reads V8's date-only forms (`+002026-10`, the range checks, how an invalid key prints); `dateToIso` through `JSCalendar.parseLocal(day:)` (`makeRaw`, so year 50 stays 50); `plusDays` prints NaN-NaN-NaN and works on the day count; `shortDate` reads and prints in `cal`'s zone; `weekdayName` takes a `Date` or a key; `groupByDay`'s `DayBlock.date` is `String(value)` and its table own keys only; where the built Swift still differs | `Dates.swift`, `DatesTests`; C-179; Node |
+| 2.12.2 | Build (2026-12-17): `hmsToSeconds` returns `Int`, 0 for NaN, ±∞ or past `Int` (the goal form can send them); `parseClock` past `Int` is nil | `Duration.swift`, `DurationTests`; Node |
+| 2.12.4 | Build (2026-12-17): `initials` cuts UTF-16 code units through `JSText.utf16Prefix` and drops a cut surrogate; the combining-mark rows; `uppercased()` matches `toUpperCase` here | `NumMath.swift`, `NumMathTests`; C-60; Node |
+| 3.1 | Build (2026-12-17): `SchemesTests` sits in `Util/` though its source is in `Model/` | the build |
+| 3.2 | Build (2026-12-17): two K1.1 gaps left for a K1.1 follow-up: `DateWords` is Julian before 1582 (`gregorianStartDate = Date.distantPast` fixes it) and `JSEpoch.localMs` clamps its month and day at ±10⁸ (`addingDays`, `addingMonths`, `shiftWeek`) | the K2.1 verify; Node |
+| 3.3 | Build (2026-12-17): built at K2.1; public inits on `WeekColumn`, `WeekWindow` and `DayBlock`, `DayBlock` `Hashable`; `weekdayName(_ d: Date)`; the comments on `parseDayKey`, `shortDate`, `hmsToSeconds`, `parseClock` and `initials` | `Dates.swift`, `Duration.swift`, `NumMath.swift` |
+| 3.7 | Build (2026-12-17): `Schemes` built at K2.1; `ColorSchemeDef`'s public init; `ColorSchemes.ids` (`SCHEME_IDS`) | `Schemes.swift`, `SchemesTests` |
+| 4 | Build (2026-12-17): steps 3 and 4 built (53 tests); wave 1 ends with steps 5 to 7 (`Metrics`, `Rollup`, `Analytics`, `GameAnalytics`), which the README's K2.2 takes; wave 2's K2.1a and K2.1b are built | README; 07; 09 |
+| 5.12 | Build (2026-12-17): seven rows built at K2.1 (`initials` astral and combining, `dateToIso` 0000 and 0050, `+002026-10`, `parseDayKey`'s range edges and 2026-02-31, an invalid key's print, `plusDays(-100_010_000)`, `hmsToSeconds` of Infinity and 1e20) | `DatesTests`, `DurationTests`, `NumMathTests`; Node |

@@ -710,22 +710,46 @@ systemFromPreference(pref)  = resolveSystem(pref, deviceLocale())
   this spec holds a viewer across calls.
 - **The device's region on iOS (C-158).** The web reads
   `navigator.language`; iOS reads the Region setting:
-  `deviceSystem(locale:)` = `locale.region?.identifier` in the table, else
-  `defaultSystem(identifier: locale.identifier)`. `Locale.region` honours the
+  `deviceSystem(locale:)` = `locale.region?.identifier`, when there is
+  one, against the table (imperial when listed, else metric); with no
+  region, `defaultSystem(identifier: locale.identifier)`. (Read as
+  "imperial when listed, else `defaultSystem`", `en_US@rg=gbzzzz` would be
+  imperial, GB not listed and the scan finding US; 5.1.11 says metric.)
+  `Locale.region` honours the
   `rg` extension (`en_GB@rg=uszzzz` reads imperial) where the web's
   `Intl.Locale.region` ignores it (`en-GB-u-rg-uszzzz` reads metric through
   `defaultSystem`). Never `Locale.measurementSystem`: on Linux Foundation
   `my_MM` reports `uksystem` and `es_PR`, `en_GU`, `en_VI`, `en_AS`, `en_MP`
   and `en_UM` report `metric` (all imperial in the table), and it also follows
   the iOS Measurement System setting, which the web cannot see (I-66).
-- **`defaultSystem(identifier:)` in Swift.** `tag` = 06 `JSText.trim`; empty →
-  metric. Region: `Locale.Language(identifier: tag).region`, else the region
-  of `Locale.Language(identifier: tag).maximalIdentifier` (likely subtags:
-  `en` → `en-Latn-US`, `my` → `my-Mymr-MM`, `und` → `en-Latn-US`, `zh-Hant` →
-  `zh-Hant-TW`), else the JS fallback scan: the first `-` or `_` followed by
-  two ASCII letters followed by the end or a character outside
-  `[A-Za-z0-9_]`. Uppercase it and look it up. This reproduces all 32 JS
-  vectors of 5.1.11 (checked with swiftc 6.4.1 on Linux).
+- **`defaultSystem(identifier:)` in Swift** (built at K2.1a, as the JS
+  reads `new Intl.Locale(tag)`). `tag` = 06 `JSText.trim`; empty → metric.
+  When `Intl.Locale` accepts the tag (a structurally valid BCP 47 tag:
+  `LocaleTag.parse` checks `unicode_language_id`, no repeated variant or
+  singleton, the `-u` and `-t` grammars and `-x`, as V8 does), the region
+  is its region subtag, canonicalized (`BU` and `104` → MM; `JT`, `MI`,
+  `PU`, `WK` and `581` → UM; `840` → US; `430` → LR; `630` → PR; `316` →
+  GU; `850` → VI; `016` → AS; `580` → MP; `582` and `PC` → the language's
+  likely region when it is FM, MH, MP or PW, else FM: `cal-582` is MP and
+  imperial, `en-582` FM); with no region subtag, the region of
+  `Locale.Language(identifier: language[-script]).maximalIdentifier`
+  (likely subtags: `en` → `en-Latn-US`, `my` → `my-Mymr-MM`, `und` →
+  `en-Latn-US`, `zh-Hant` → `zh-Hant-TW`), a deprecated language code
+  first read as its CLDR replacement (the 13 that change the system:
+  `ayx bur ccq cka cmk esk gbo kdv kpp mof umu xpe ybd`; `bur` → `my` →
+  MM), and none when there is no likely region. Only a tag `Intl.Locale`
+  refuses reads the JS fallback scan: the first `-` or `_` followed by two
+  ASCII letters followed by the end or a character outside
+  `[A-Za-z0-9_]` (so `zz-x-us` is metric, a valid tag with no region;
+  `en-USA` and `en_US_POSIX` are metric, refused and no match;
+  `de-US-1901-1901` and `en-US-u` are refused and scanned, imperial).
+  Uppercase it and look it up. Foundation's likely subtags may lag Node's:
+  `aes`, `kro`, `nxk`, `stu` and `pli-Mymr` have no likely region (or IN)
+  in Linux Foundation's ICU, where Node 22 (ICU 78.3, CLDR 48) reads them
+  imperial; they are left as they are (matching would mean shipping CLDR's
+  likelySubtags) and not pinned, since the answer moves with the ICU
+  version. This reproduces the 32 JS vectors of 5.1.11 and the Node rows
+  `UnitsTests.defaultSystems` adds (5.1.11).
 - `resolveSystem(pref, identifier:)` and `systemFromPreference(pref,
   locale:)` take the raw preference string (`preferences.units` is a
   knownValues string; anything else, `nil` included, falls through).
@@ -1111,9 +1135,25 @@ storedDelta(t, display, opts): !finite(display) → null
   must do the same; C-159).
 - **`typedToStored`'s seeds** are `{ stored, display? }`; a seed is skipped
   unless `stored` is a JS integer (`.int`, or a finite `.double` with no
-  fraction); `display` defaults when `null` or absent. The first match wins.
+  fraction: `Number.isInteger`, so an integral double past `Int` counts);
+  `display` defaults when `null` or absent. The first match wins. A seed
+  past `Int` (a JS integer such as 2^63 or 1e300) is still a seed: its
+  shown figure is worked out from the raw value, and a match gives nil (the
+  JS answer has no `Int`), never the next seed (built at K2.1a;
+  `FigureHelpersTests.typedFigures`).
 - **`storedDelta`** is the difference from zero, so an affine unit adds a
-  true step: +1.8 °F is +100 (1 °C at scale 2), +1 °F is +56.
+  true step: +1.8 °F is +100 (1 °C at scale 2), +1 °F is +56. Swift
+  subtracts as the JS does, `Double(a) - Double(b)` (each is exact, as both
+  came from a rounded double), nil past `Int`; exact `Int` subtraction
+  differs in the low bits once the difference passes 2^53
+  (62549994824590226 against the JS's 62549994824590224 at
+  1125899906842624 °F, an imperial viewer).
+- **Stored figures are `Int?`** in Swift (2.1.1): where the JS's stored
+  integer is at or past 2^63 (an absurd input such as 1e300 typed), or
+  NaN or ±∞, Swift gives nil (as `displayToStored` gives in the JS for
+  NaN); where the JS's `Math.round` gives −0, Swift gives 0 (JSON writes
+  both as 0). Both are pinned in `UnitsTests`, `FiguresTests` and
+  `FigureHelpersTests`.
 
 ### 2.4 `measureRecord.js`
 
@@ -2218,6 +2258,9 @@ public enum FigureHelpers {
     /// goal = t.value["goal"] (the JS default argument).
     public static func goalFigureOpts(_ t: FigureHolder?) -> FigureOpts?
     public static func goalFigureOpts(_ t: FigureHolder?, goal: JSONObject?) -> FigureOpts?
+    /// The two GoalStatus overloads land with K2.2, which builds 04's GoalStatus: each is one line over
+    /// K2.1a's internal statusFigureOpts(_:status: (type: String, unit: String)?[, goal:]), built and
+    /// checked against the JS (2.3's logic; no stand-in GoalStatus was declared).
     public static func statusFigureOpts(_ t: FigureHolder?, status: GoalStatus?) -> FigureOpts?
     public static func statusFigureOpts(_ t: FigureHolder?, status: GoalStatus?, goal: JSONObject?) -> FigureOpts?
     /// Scale.clamp of the JS result (every caller clamps it; 2.3).
@@ -2575,6 +2618,12 @@ public struct MetricForm: Sendable {
 | 6 | `TrackerMetrics.swift` | 1 to 4 | 01 `MetricDef`, `TrackerRef`, `EntryRef`, `FieldDef`, `jsNumber`, `jsString`, `jsRound`, `jsLocaleCompare`, `Array.stableSorted(by:)` (00 C-19); 04 `Analytics`, `Dates`, `DateWords` (with C-164's `monthLongYear`), `Readings`, `DatasetSchema`, `JSFormat.formatNum`, `DurationText`, `GoalStatus`; 05 `Connections.unitFor`; 06 `JSText`; 09 `Workout` (`isMovingField`, `movingUnitSeconds`, `timeUnitSeconds`, `paceDistance` with `sportEntry(of:)`, `isWorkout`, `sportOf`: 3.6's last note) |
 | 7 | `MetricForm.swift` | 6 | 01 `toStored`; 05 `TrackerPage.figureSpec`, `TrackerPage.repeatsFigure`; 06 `JSText.clampText`; 08 `FieldPrivacy` (`hasFieldVisibility`, `metricInputs`, `metricReadsPrivate`, `metricVisibilityWords`, `partKeysOf`) |
 
+Steps 1 to 5 are built (K2.1a, 2026-12-17: `UnitsTests`,
+`UnitsParityTests`, `FiguresTests`, `FigureHelpersTests`,
+`MeasureRecordTests`, 43 tests), except step 4's two public
+`statusFigureOpts` overloads that take 04's `GoalStatus`: they land with
+K2.2, which builds `GoalStatus`, as one line each over the internal
+`(type, unit)` form K2.1a built and checked (3.4).
 Steps 1 and 2 need only the K1 foundation plus 04's `clockText` and 06's
 `JSLocaleNumber`; step 5 needs only step 1. Step 6, the metrics, comes after
 step 4 and after 04's readings, dataset schema and chart buckets and 09's
@@ -2907,7 +2956,7 @@ forces `unit`.
 | `formatSpeed(3600, 30000, system .metric)`, `(system .imperial)` | `"30.0 km/h"`, `"18.6 mph"` |
 | `formatSpeed(3600, 0, system .metric)`, `formatSpeed(0, 100, system .metric)` | `"0.0 km/h"`, `""` |
 | `formatSpeed(3600, 30000, bare)`, `(trim)` (metric) | `"30.0"`, `"30 km/h"` |
-| JS `formatSpeed(3600, 30000, { system: "metric", unit: "mph" })` | `"30.0 km/h"` (the unit is forced) |
+| JS `formatSpeed(3600, 30000, { system: "metric", unit: "mph" })` (JS only: Swift's `formatSpeed` has no `unit`, and the forced unit is what it does) | `"30.0 km/h"` (the unit is forced) |
 | `formatSpeed(5400, 40000, system .metric)` | `"26.7 km/h"` |
 
 #### 5.1.9 Record fields (node; check-units "record fields")
@@ -2960,6 +3009,20 @@ forces `unit`.
 |---|---|
 | `en-US`, `en_US`, `es-US`, `EN-us`, `my-MM`, `my`, `en-LR`, `es-PR`, `en-GU`, `en-VI`, `en-AS`, `en-MP`, `en-UM`, `en`, `und`, `en-US-u-ms-metric` | imperial |
 | `en-GB`, `fr-FR`, `fr`, `es`, `zh-Hant`, `pt-BR`, `en-CA`, `en-AU`, `""`, `"  "`, `nonsense!!`, `x`, `en-150`, `es-419`, `en-GB-u-rg-uszzzz`, `en_GB@rg=uszzzz` | metric |
+
+Node 22 rows added at K2.1a (`UnitsTests.defaultSystems` holds all of
+them, about 100; what `new Intl.Locale` accepts, canonicalizes and
+maximizes, 2.1.4):
+
+| Tag | Expected |
+|---|---|
+| `en-840`, `en-430`, `en-104`, `en-630`, `en-316`, `en-850`, `en-016`, `en-580`, `en-581`, `en-JT`, `en-MI`, `en-PU`, `en-WK`, `en-BU` (canonicalized regions) | imperial |
+| `de-US-1901-1901`, `en-US-u`, `abcdefghi-US`, `-US`, `en--US` (refused, then scanned) | imperial |
+| `bur`, `BUR`, `bur-Latn`, `ayx`, `ccq`, `cka`, `cmk`, `esk`, `gbo`, `kdv`, `kpp`, `mof`, `umu`, `xpe`, `ybd` (deprecated codes read as their replacement) | imperial |
+| `cal`, `cal-582`, `cal-PC`, `cal-Latn-582`, `en-US-582`; `haw`, `chr`, `en-Latn`, `de-LR`, `de-mm` | imperial |
+| `en-USA`, `en_US_POSIX`, `en_us_x`, `en-USB`, `en-US1` (refused, no match) | metric |
+| `zz-x-us`, `de-x-us-x-gb`, `en-826`, `en-UK`, `en-GB-1901-1901`, `root`, `en-Latn-GB`, `en-001`, `bur-GB` | metric |
+| `en-582`, `en-PC`, `ch-582`, `mh-582`, `pau-582`, `my-582`, `und-582` (582 and PC → FM) | metric |
 
 - `resolveSystem("metric", "en-US")` → metric; `(nil, "en-US")` → imperial;
   `("furlongs", "en-GB")` → metric; `("imperial", "en-GB")` → imperial;
@@ -4389,3 +4452,22 @@ next is I-67).
 - **Build plan (README):** K2.1a and K2.4a as the passes above give them,
   but for K2.4a's last sentence: C-164's template is built (K1.1),
   not left for K2.1.
+
+### Build (2026-12-17: TrackerKit K2.1a, what the build found)
+
+K2.1a built 4's steps 1 to 5 (`Util/Measure/`: `Units.swift`,
+`Measure.swift`, `Figures.swift`, `FigureHelpers.swift`,
+`MeasureRecord.swift`), with `UnitsTests`, `UnitsParityTests`,
+`FiguresTests`, `FigureHelpersTests` and `MeasureRecordTests` (43 tests
+in 5 suites; the package at 480 in 45), and its verify ran a
+differential harness of 501,691 cases over 54 functions against Node 22.
+Each section below now says what was built and why.
+
+| Section | Change | Rests on |
+|---|---|---|
+| 2.1.4 | Build (2026-12-17): `deviceSystem(locale:)` reads a region, when there is one, against the table (imperial when listed, else metric) and only a locale with no region reads `defaultSystem` (the other reading made `en_US@rg=gbzzzz` imperial); `defaultSystem(identifier:)` as `Intl.Locale` reads a tag: `LocaleTag.parse`'s validity, the canonical region aliases and the 582/PC rule, the 13 deprecated language codes that change the system, the fallback scan only for a refused tag, and the likely subtags Foundation lacks (aes, kro, nxk, stu, pli-Mymr) | `Units.swift`, `UnitsTests.defaultSystems`; C-158; Node |
+| 2.3 | Build (2026-12-17): `typedToStored`'s seeds are `Number.isInteger`, a seed past `Int` still counts and a match gives nil; `storedDelta` subtracts as `Double`, nil past `Int`; a stored figure is `Int?` (nil past 2^63 or NaN, −0 is 0) | `FigureHelpers.swift`, `FigureHelpersTests`; the verify's harness |
+| 3.4 | Build (2026-12-17): the two `statusFigureOpts` overloads that take 04's `GoalStatus` land with K2.2, one line each over the internal `(type, unit)` form K2.1a built and checked (20,856 cases) | `FigureHelpers.swift`; README K2.2 |
+| 4 | Build (2026-12-17): steps 1 to 5 built, but step 4's `GoalStatus` overloads (K2.2) | the build |
+| 5.1.8 | Build (2026-12-17): the `formatSpeed` row with `unit: "mph"` is JS only (the Swift `formatSpeed` has no `unit`) | `UnitsTests` |
+| 5.1.11 | Build (2026-12-17): the Node rows `UnitsTests.defaultSystems` adds (canonical regions, refused tags scanned, the deprecated codes, 582 and PC) | `UnitsTests`; Node |

@@ -27,7 +27,7 @@ file belongs in TrackerKit; nothing here needs an Apple-only framework. K1.2
 built it: `Model/`, `Util/AtURI.swift` and `Util/Core/JSCoercion.swift` (4.1),
 259 tests in 30 suites with K1.1's, K1.3's, K1.4's, the package's and the
 2026-12-17 follow-ups (`SourceLintTests`, the JSDate millisecond rows;
-section 6).
+section 6); 480 in 45 since S0.8 and K2.1 to K2.1c (2026-12-17).
 
 ---
 
@@ -1212,8 +1212,11 @@ export function formatStored(stored, scale = 0) { const s = clampScale(scale); r
   (C-115; built in K1.1's 2026-12-17 follow-up). Anything else → nil.
   That last rule is a Swift choice, not JS: V8's
   legacy fallback parser also accepts e.g. `2026-10-20 12:00:00` (space,
-  local), `+0200` offsets, RFC 1123 (`Tue, 20 Oct 2026 07:00:00 GMT`) and
-  `2026-10`; none is ever written by this app (writers emit `toISOString()`),
+  local), `+0200` offsets (after the space form or a `T`) and RFC 1123
+  (`Tue, 20 Oct 2026 07:00:00 GMT`), and V8 reads ECMAScript's own
+  date-only forms `2026-10` and `2026` (not legacy: UTC midnight on the
+  first, also with a time, `2026-10T06:17:05+02:00`), which this grammar
+  leaves out; none is ever written by this app (writers emit `toISOString()`),
   so nil is safe for the model. GPX files do carry the first and third, so
   09's GPX reader asks for them by name (`forms: .gpx`, C-116, 4.13);
   no record read does. An impossible calendar date
@@ -2985,7 +2988,8 @@ RFC 1123 weekday other than the seven three-letter names (`Xyz,`,
 in RFC 1123, a month spelled out (`October`), the zones `UT`, `EST`,
 `GMT+0200` and `+02:00` (or a zone with a trailing space), RFC 1123
 `07:60` and `07:00:60` (V8 reads both as 07:00), `±HHMM` after the space
-form (`2026-10-20 07:00:00 +0200`), a one-digit offset hour (`+2:00`), and
+form or a `T` (`2026-10-20 07:00:00 +0200`, `2026-10-20T07:00:00+0200`,
+which V8 reads as 05:00Z), a one-digit offset hour (`+2:00`), and
 the date-only `-000000-01-01` (V8: 2001-01-01). Each was checked with Node
 22, `TZ=Europe/London`; a GPX point carrying one has a time on the web and
 none on iOS.
@@ -4648,3 +4652,21 @@ parts; `Util/TID.swift` gains `TID.from` and `tidFrom` (suite `TIDTests`).
   - New item with it (owner 01): `SourceLintTests` (C-117).
   - `TrackerService`, `ProjectWriteChain` and 6.15's `TrackerServiceTests`
     are 03's items (C-29), not K1.2's.
+
+### Build (2026-12-17: what S0.8 and K2.1 to K2.1c found)
+
+No 01 file changed: K2.1b and K2.1c read dates through `JSDate.parseMs`
+(`.model` and `.gpx`) and print through `ISOTime.string(ms:)` as built;
+their differential runs against V8 found the forms below read by V8 and
+refused here (C-180), so the lists name them. The package stands at 480
+tests in 45 suites.
+
+- Header: Build (2026-12-17): the package's count after S0.8 and K2.1 to
+  K2.1c (480 in 45).
+- 3.6 (the parsing bullet): Build (2026-12-17): `2026-10` and
+  `2026` are ECMAScript's own date-only forms (UTC midnight on the
+  first, with a time too), not legacy; `+0200` after a `T` as well as
+  after the space form.
+- 4.13 (refused list): Build (2026-12-17): `±HHMM` after the space form or
+  a `T` (`2026-10-20T07:00:00+0200`, V8 05:00Z), as `JSDate.swift`'s doc
+  comment already lists.
