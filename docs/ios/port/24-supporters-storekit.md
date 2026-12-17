@@ -638,7 +638,7 @@ five times, at 1, 12, 24, 48 and 72 hours after the previous attempt, about
 | `src/hooks/useSupporters.js`, `src/services/feedService.js` | changed (S0.7) | comments only: the set read is the view (§5.3) |
 | `scripts/check-referrals.mjs` | changed (S0.7) | the status and portal cases on entitlement rows (§5.9); 21 cases |
 | `scripts/preview/{flags,shoot,socialFixture}.mjs`, `scripts/preview/README.md`, `scripts/check-preview-social.mjs` | changed (S0.7) | `--stripe appstore`: the fake BFF answers an App Store-only supporter |
-| `src/constants/legal.js` | changed (S0.7) | the App Store in the privacy policy and the terms; `POLICY_DATE` December 16, 2026: S0.7 moved it from December 14 with its supporter lines, and main's P9.1 moved it to the same date (§9.5, I-48) |
+| `src/constants/legal.js` | changed (S0.7) | the App Store in the privacy policy and the terms; `POLICY_DATE` December 17, 2026: S0.7 moved it from December 14 with its supporter lines, main's P9.1 moved it to December 16 for its accounts paragraph, and the branch moved it to December 17 once both were in, since main's December 16 text has no App Store lines (§9.5, I-48) |
 | `docs/SUPPORTERS.md` | changed | App Store section; the promise is the badge only (§11.3) |
 | `docs/SETUP.md`, `docs/design/data-map.md` §3.11, `backend/README.md`, CLAUDE.md | changed (S0.7) | 027 and its deploy order; `sources` and `appStoreOnly`; the App Store endpoints (§11.3) |
 
@@ -3655,9 +3655,10 @@ nothing outside the app reads support state, whichever account is active
 - **Privacy policy** (owner, I-48) must say: supporting through the App
   Store sends the purchase's identifiers to the app's server to show the
   badge; the badge is public; Apple handles payment. S0.7 wrote these into
-  the web's `src/constants/legal.js` (`POLICY_DATE` `December 16, 2026`:
-  S0.7 moved it from December 14 with the Supporters lines, and `2ac5180`
-  set the same date for P9.1's accounts paragraph), pending
+  the web's `src/constants/legal.js` (`POLICY_DATE` `December 17, 2026`:
+  S0.7 moved it from December 14 with the Supporters lines, `2ac5180`
+  set December 16 for P9.1's accounts paragraph, and the branch moved it
+  to December 17 over both), pending
   the owner's review (I-48): the privacy policy's Supporters
   paragraph (the App Store's transaction ID and whether it was a test
   purchase; "we also give your account a random ID when you open its
@@ -3971,8 +3972,8 @@ session adds items first). The build proceeds on each default.
   once it exists; the Release build fails until `TRACKER_PRIVACY_POLICY_URL`
   is set.** The page exists in the web app since `ddecb23` (`/privacy`,
   from `src/constants/legal.js`; `POLICY_DATE` `December 16, 2026` at
-  `2ac5180`), and S0.7 (2026-12-16) added the App Store lines (§9.5; it
-  moved `POLICY_DATE` from December 14 to that date itself), waiting for
+  `2ac5180`), and S0.7 (2026-12-16) added the App Store lines (§9.5),
+  with `POLICY_DATE` `December 17, 2026` on this branch, waiting for
   the owner's review; the default is unchanged and the question stays
   open. 11 refines it with two owner questions, each touching 11, 13 and
   24 (and the first 25): I-74, how iOS shows the

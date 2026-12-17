@@ -17,7 +17,7 @@
 
 // The date the pages take effect, printed at the top of Privacy and Terms:
 // the day they went live. Move it on with every change to their words.
-export const POLICY_DATE = 'December 16, 2026'
+export const POLICY_DATE = 'December 17, 2026'
 
 export const CONTACT_EMAIL = 'contact@atpota.to'
 
