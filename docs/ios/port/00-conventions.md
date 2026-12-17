@@ -1912,8 +1912,10 @@ run, 016 can't be run again, and the backend from before 027 never runs
 again (no rollback past it: fix forward). The other order, or the old
 backend after 027, loses Stripe events (the old webhook answers 200 on a
 failed upsert into the view). `APPSTORE_SANDBOX_BADGES=true` only on a
-backend with its own Supabase project (24 §5.2). S0.5 and S0.7 are built;
-nothing is deployed.
+backend with its own Supabase project (24 §5.2). S0.5 and S0.7 are built
+and deployed (#174's merge, 2026-12-17), and 027 was applied minutes
+after the backend went live (24 §5.11's state); neither has its settings
+yet (S0.5's native redirects, S0.7's `APPSTORE_*`), so both are dormant.
 
 The committed Node generators in `ios/Tools/` (§1.1) are listed here too,
 since no Swift target holds them (paths from the repo root):

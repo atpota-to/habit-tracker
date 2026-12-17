@@ -24,7 +24,8 @@ five things only the native app has:
 #177's own edits (S0.9 carries the rest), and the backend as built;
 TrackerKit is started.** `2ac5180` is main after PRs #173
 (P9.1, the sign-in and several accounts) and #172, on 2026-12-16. Built on
-Linux (PR #174): the two backend changes (S0.5, S0.7; not deployed), the
+Linux (PR #174): the two backend changes (S0.5, S0.7; deployed with
+#174's merge on 2026-12-17, `sql/027` applied minutes after), the
 package and data halves of Phase 0 (S0.2, S0.4), and Phase 1 (K1.1 to
 K1.4): 259 tests in 30 suites, no warnings. Then, on 2026-12-17, the export
 tool's routes part (S0.8) and Phase 2's first items (K2.1, K2.1a, K2.1b,
@@ -210,12 +211,12 @@ keeps every subscription as a private entitlement row and turns
 also stops anon reading Stripe customer ids); three `/api/appstore/*`
 endpoints verify purchases and take App Store Server Notifications V2; the
 Stripe webhook moves onto the same table, and checkout is bound to the
-session's DID. `backend/scripts/check-appstore.mjs` has 219 checks (184 as first built). Deploy
-the backend first (ahead of the web's merge where an older backend is live
-with Stripe on), then right after it is live (minutes, not hours) run
-027's BEFORE APPLYING query and apply `sql/027`, and never run the backend
-from before 027 again (24 §5.11; the other order, or the old backend
-after 027, loses Stripe events). Needed before N6.5's sandbox run.
+session's DID. `backend/scripts/check-appstore.mjs` has 219 checks (184 as first built).
+Deployed with #174's merge on 2026-12-17, and `sql/027` applied minutes
+after the backend went live (its BEFORE APPLYING query listed nothing);
+never run the backend from before 027 again (24 §5.11: the old backend
+after 027 loses Stripe events). Left for the owner before N6.5's sandbox
+run: the `APPSTORE_*` settings (24 §5.2).
 
 ## Mac setup
 
@@ -472,12 +473,11 @@ Phase 0's other open items need a Mac.
   `docs/design/data-map.md` §3.11 and CLAUDE.md (§11.3). Check with
   `cd backend && npm install && npm run check` (check-appstore's 219
   checks, 184 as first built) and the web's `node scripts/check-referrals.mjs`
-  (22). Not
-  deployed: the owner deploys the backend first (ahead of the web's merge
-  where an older backend is live with Stripe on), then right after it is
-  live runs 027's BEFORE APPLYING query and applies 027, and never runs
-  the backend from before 027 again (§5.11: the other order, or the old
-  backend after 027, loses Stripe events), before N6.5's sandbox run.
+  (22).
+  Deployed with #174's merge on 2026-12-17, and 027 applied minutes after
+  the backend went live (its BEFORE APPLYING query listed nothing); the
+  backend from before 027 never runs again (§5.11: it would lose Stripe
+  events). The `APPSTORE_*` settings are left for N6.5's sandbox run.
 - [x] **S0.8** The export tool's routes part (C-178, C-149; 05 §4.2 step 0,
   09 §5), built 2026-12-17: `ios/Tools/routes-fixture.mjs` and
   `workout-import-fixture.mjs` (verbatim copies of the benches' builders,

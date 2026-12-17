@@ -1750,12 +1750,10 @@ and `hooks/`. The
 theme is System, Light or Dark (`app/theme.js`, `preferences.theme`).
 
 **Deferred.** The deploy steps nothing in the code can do (`plan.md`; the SQL
-through `sql/026` is applied, `docs/SETUP.md`): `sql/027` (deploy the backend
-first, then apply 027 right after it is live, never the other way round: the
-old webhook would drop Stripe's events unretried, so once 027 is in never run
-the pre-027 backend again; where an older backend is live with Stripe on,
-deploy the backend ahead of the merge, since both projects build from `main`;
-`docs/SUPPORTERS.md`), the `APPSTORE_*` settings for App Store supporters, the VAPID keys,
+through `sql/027` is applied, `docs/SETUP.md`; 027 went in on 2026-12-17,
+minutes after the backend that needs it, and a backend from before 027 must
+never run again: its webhook would drop Stripe's events unretried,
+`docs/SUPPORTERS.md`): the `APPSTORE_*` settings for App Store supporters, the VAPID keys,
 `CRON_SECRET` and a scheduler for reminders, `ENABLE_SPACES` for spaces, and
 the consumer (now covering
 `…follow`/`…like`/`…progress`/`…referral`/`…block`/`…time`/`…game` and the

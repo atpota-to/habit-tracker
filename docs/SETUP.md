@@ -24,14 +24,12 @@ deferred to the social phase) — plus **Supabase**.
   `sql/024` is applied.
 - ✅ **`sql/025_oauth_scopes.sql` is applied**, so people can connect other apps'
   lexicons for writing (§9).
-- ▢ **`sql/027_supporters_apple.sql`** (supporters through Stripe and the App
-  Store): deploy the backend that needs it first, then apply 027 right after
-  it is live, never the other way round, and never run the backend from
-  before 027 again once it is in (§1, `docs/SUPPORTERS.md`). Where an older
-  backend is live with Stripe on, deploy the new one ahead of the merge (both
-  projects build from `main`, §3, so a merge can put the new web live first,
-  and its checkout would take payments the old backend can't attribute). The
-  `APPSTORE_*` env is optional (§3).
+- ✅ **`sql/027_supporters_apple.sql` is applied** (2026-12-17; supporters
+  through Stripe and the App Store), minutes after the backend from PR #174
+  went live, as its order asks. Never run a backend from before 027 again
+  (§1, `docs/SUPPORTERS.md`). Stripe, the App Store (`APPSTORE_*`) and
+  Patreon are each optional, and none was set up when 027 went in, so
+  Support the app stays hidden until one is (§3).
 - ▢ **Private spaces** (optional): `ENABLE_SPACES` on the backend, and the
   personal declaration with `entryPart` and `folderPart` published before
   private fields or private routes are used, or an area holds a private
@@ -71,7 +69,7 @@ matching the `aturi.aturi_*` convention); RLS verified on every table.
 | `sql/025_oauth_scopes.sql` | `trackerapp_oauth_collections`, `trackerapp_oauth_wanted` (granular OAuth scopes, §9) | on, **no policies**, revoked from anon/authenticated → service-role only |
 | `sql/025_units.sql` | adds `dimension`/`unit_override` to `…_tracker_records` and `dimension` to `…_challenge_records`; rebuilds `…_challenge_leaderboard` so a participant whose tracker measures something else, or free text against a measured challenge, isn't scored (units, D-24 and D-25) | (alters existing) |
 | `sql/026_routes.sql` | adds `route` to `…_entry_records`: a workout entry's public route, its encoded polyline only, the ends already cut off (routes, D-28). A private route is never in an entry, so never here; also re-creates `trackerapp_feed_entries` so it carries `route` | (alters existing) |
-| `sql/027_supporters_apple.sql` (▢ not applied) | `trackerapp_supporter_entitlements` (one row per subscription: Stripe, the App Store, Patreon; 016's rows copied in), `trackerapp_appstore_accounts` (each DID's app account token), `trackerapp_appstore_notifications` (Apple's notification log), the `trackerapp_apply_entitlement` function (the ordered write path) and `trackerapp_claim_entitlement` (the only other write: fills an unclaimed purchase's DID, nothing else); 016's table becomes the private `trackerapp_supporters_016` and `trackerapp_supporters` a **view** of `did` and `status` of current supporters only (the badge; nobody who stopped, was refunded or only bought in Sandbox) | the three tables on, **no policies**, revoked from anon/authenticated → service-role only; the view SELECT for anon/authenticated; both functions EXECUTE for service_role only |
+| `sql/027_supporters_apple.sql` | `trackerapp_supporter_entitlements` (one row per subscription: Stripe, the App Store, Patreon; 016's rows copied in), `trackerapp_appstore_accounts` (each DID's app account token), `trackerapp_appstore_notifications` (Apple's notification log), the `trackerapp_apply_entitlement` function (the ordered write path) and `trackerapp_claim_entitlement` (the only other write: fills an unclaimed purchase's DID, nothing else); 016's table becomes the private `trackerapp_supporters_016` and `trackerapp_supporters` a **view** of `did` and `status` of current supporters only (the badge; nobody who stopped, was refunded or only bought in Sandbox) | the three tables on, **no policies**, revoked from anon/authenticated → service-role only; the view SELECT for anon/authenticated; both functions EXECUTE for service_role only |
 
 > **`011`–`014` are ✅ applied** to the shared `atpota.to` project (idempotent, so
 > safe to re-run; run in order if applying to a fresh project — `010` first). `014`
@@ -95,7 +93,19 @@ matching the `aturi.aturi_*` convention); RLS verified on every table.
 > function, and supporters' column grants. `025_units.sql` and
 > `026_routes.sql` are written over it, so they keep what it added.
 >
-> **`027_supporters_apple.sql` is ▢ not applied yet.** Deploy the backend
+> **`027_supporters_apple.sql` is ✅ applied** (2026-12-17, as
+> `trackerapp_027_supporters_apple`), minutes after the backend from PR
+> #174 went live. Its BEFORE APPLYING query listed nothing, and 016's table
+> was empty, so no entitlement was copied. On the live project 016's read
+> policy is `Active supporters are public` (`trackerapp_025_review_fixes`,
+> above, replaced 016's `Public read access` with it), which 027's `DROP
+> POLICY IF EXISTS` doesn't name, so it stayed on
+> `trackerapp_supporters_016`. It grants nothing: 027 revoked the table
+> from anon and authenticated, and a policy only filters what a privilege
+> allows (PostgREST answers anon 401); it goes when the table is dropped.
+> On any other project the order below still holds whole.
+>
+> Deploy the backend
 > first (its Stripe and App Store writes go through 027's function, so they
 > fail with 500 and are retried until it lands, and `/api/stripe/status`
 > answers 503 for everyone), then apply 027 right after it is live, minutes

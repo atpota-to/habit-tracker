@@ -20,8 +20,8 @@ web `71efad6` until then). §5's server half is code now:
 `backend/api/appstore/*` and the Stripe changes, with
 `check-appstore.mjs` at 219 checks (184 as first built; PR #174's review
 added the claim, `trackerapp_claim_entitlement`, and checks of 027's
-text). Nothing is deployed and 027 is not
-applied (§5.11). Where a §5 code block differs from the built file, the
+text). Deployed with #174's merge, and 027 applied minutes after, the
+same day (§5.11). Where a §5 code block differs from the built file, the
 built file is the source of truth and the note before the block says how
 it differs. §6 to §9 are still spec (no Swift of this file is in `ios/`).
 The update log at the end lists every change.
@@ -67,7 +67,7 @@ elsewhere · 12 owner questions · verification log.
   link or web link in any storefront (§3.5). Someone who already supports on
   the web or Patreon sees a read-only line and is never offered a second
   payment.
-- **Server (S0.7, built, not deployed).** `trackerapp_supporters` becomes
+- **Server (S0.7, built and deployed, 027 applied; §5.11).** `trackerapp_supporters` becomes
   a public **view** (`did`, `status`) over a private
   `trackerapp_supporter_entitlements` table that holds Stripe, App Store
   and Patreon rows; a DID is a supporter while any of its rows is active
@@ -97,8 +97,8 @@ elsewhere · 12 owner questions · verification log.
 - **App Review.** The main risk is 3.1.2(a) "ongoing value" for a
   badge-only subscription (§3.4). Plan B, ready in App Store Connect but not
   submitted: a non-renewing "Supporter for a year" (I-47).
-- **Plan.** S0.7 (backend and SQL; built 2026-12-16, to be deployed in
-  §5.11's order), K3.8 (TrackerKit halves), N6.5 (StoreKit
+- **Plan.** S0.7 (backend and SQL; built 2026-12-16, deployed in §5.11's
+  order on 2026-12-17), K3.8 (TrackerKit halves), N6.5 (StoreKit
   in the app), F7.4 (App Store Connect and the sandbox run-through). Owner
   questions: I-47 plan B, I-48 Terms and Privacy policy URLs, I-49 a US-only
   web link.
@@ -107,8 +107,8 @@ elsewhere · 12 owner questions · verification log.
   `SupportModel.offers` stays `.unavailable` (nothing attaches StoreKit), so
   the Settings screen built in A5.15 shows the Support row only to existing
   supporters, read-only: exactly I-6's old default. The backend half (S0.7)
-  is built and can be deployed any time (§5.11's order); it changes nothing
-  the web shows except the App Store supporter line.
+  is deployed (§5.11); it changes nothing the web shows except the App
+  Store supporter line.
 
 ---
 
@@ -2378,9 +2378,15 @@ process.exit(failures ? 1 : 0);
 
 ### 5.11 Deploy order and operations
 
-**State (2026-12-17): nothing is deployed and 027 is not applied**
-(`docs/SETUP.md` marks it ▢). The order below is `docs/SETUP.md`'s and
-`docs/SUPPORTERS.md`'s as built.
+**State (2026-12-17, later): steps 1 and 2 are done on the shared
+project.** The backend went live with PR #174's merge (no Stripe, App Store
+or Patreon settings yet, so the web's Support row stays hidden), and 027
+was applied minutes after as `trackerapp_027_supporters_apple`: the BEFORE
+APPLYING query listed nothing, and 016's table was empty, so no
+entitlement was copied. From here step 2's rule binds: never run the
+backend from before 027 again. Step 3 waits on F7.4, with the `APPSTORE_*`
+settings (§5.2). The order below is `docs/SETUP.md`'s and
+`docs/SUPPORTERS.md`'s as built, for any other project.
 
 1. Deploy the backend with the new env (§5.2; `APPSTORE_SANDBOX_BADGES`
    false in production, true only on a backend with its own Supabase
@@ -4754,3 +4760,29 @@ Connect.
   never the other way round, never run the pre-027 backend again, and,
   where an older backend is live with Stripe on, deploy the backend ahead
   of the merge.
+
+## Update log (2026-12-17: deployed, 027 applied)
+
+The backend from PR #174 went live with its merge, and `sql/027` was
+applied to the shared project minutes after, as
+`trackerapp_027_supporters_apple`, in §5.11's order: the BEFORE APPLYING
+query listed nothing; 016's table was empty, so no entitlement was
+copied; `trackerapp_supporters` reads as a view of `did` and `status`;
+anon and authenticated read the view and nothing else, through PostgREST
+too (401 on the three private tables, `trackerapp_supporters_016` and
+both functions); service_role holds what §5.3 grants. The live 016 table
+kept a policy 027 doesn't name (`Active supporters are public`, from the
+never-merged `trackerapp_025_review_fixes`): inert without a privilege,
+`docs/SETUP.md` §1 says why. No Stripe, App Store or Patreon settings
+are on the live backend yet, so nothing writes entitlements and the
+web's Support row stays hidden.
+
+| Section | Change | From |
+|---|---|---|
+| the update note under the title | deployed, 027 applied | this run |
+| §0 | the Server bullet "built and deployed, 027 applied"; the Plan bullet's S0.7; the closing bullet's backend half "is deployed" | this run |
+| §5.11 | the state: steps 1 and 2 done on the shared project; step 2's rule binds from here; step 3 waits on F7.4 with the `APPSTORE_*` settings | this run, `docs/SETUP.md`, `docs/SUPPORTERS.md` |
+
+No vector, code block or count changed. Carried into 00 §4.7's deploy
+line, the README's status line, S0.7's paragraph and item, `docs/SETUP.md`,
+`docs/SUPPORTERS.md` and CLAUDE.md's Deferred paragraph.
