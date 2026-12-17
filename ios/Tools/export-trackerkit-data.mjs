@@ -1,0 +1,1065 @@
+#!/usr/bin/env node
+/**
+ * ios/Tools/export-trackerkit-data.mjs: the native app's generated data and
+ * test fixtures, written from the web's own JS so nothing is hand-typed
+ * (docs/ios/port/05-utils-trackers.md §4.2 step 0; C-57 in
+ * docs/ios/port/00-conventions.md §7).
+ *
+ *   node ios/Tools/export-trackerkit-data.mjs      (from the repo root, Node 22)
+ *
+ * Run it after changing any JS module it reads, and commit what it writes with
+ * that change. It is deterministic (the same JS gives byte-identical files: a
+ * pinned zone and moment for everything dated, a pinned locale, JSON in the
+ * JS's own key order, a trailing newline) and idempotent (a file whose bytes
+ * would not change is left alone; a stale *.json in Fixtures/ is removed).
+ *
+ * What it writes, and from where (paths from the repo root; P = the TrackerKit
+ * package, ios/Packages/TrackerKit):
+ *
+ *   P/Sources/TrackerKit/Resources/emojis.json
+ *       src/constants/emojis.js: EMOJI_CATEGORIES as the module holds it (9
+ *       categories, in order, each { id, label, icon, emojis: [[emoji,
+ *       keywords]] }) and SUGGESTED_EMOJIS. ALL_EMOJIS is derived at load.
+ *   P/Sources/TrackerKit/Resources/onboarding-presets.json
+ *       src/constants/onboardingPresets.js: { order, presets (PRESETS: id →
+ *       preset, colour baked in), personas (PERSONAS), essentials
+ *       (ESSENTIALS), searchOrder (SEARCH_PRESETS' ids) }. The presetFields
+ *       outputs are not in it: they are the test fixture below.
+ *   P/Tests/TrackerKitTests/Fixtures/models-fixture.json
+ *       scripts/check-tracker-models.mjs' fixture (F-models), through the
+ *       verbatim copy in ios/Tools/models-fixture.mjs (checked against the
+ *       script on every run), Europe/London.
+ *   P/Tests/TrackerKitTests/Fixtures/preset-fields-london-2026-10-18T2020.json
+ *       src/utils/trackerDraft.js#presetFields for every preset, metric and
+ *       imperial, at 2026-10-18 20:20 Europe/London (05 §2.33.4), with each
+ *       preset's shape (presetShape.js) and glyph (trackerGlyph.js);
+ *       milestone ids (random editor-row ids) stripped.
+ *   P/Tests/TrackerKitTests/Fixtures/preview-utc-2026-10-18T2020.json
+ *       scripts/preview/fixture.mjs#buildFixture(undefined, new
+ *       Date('2026-10-18T20:20:00'), opts) under TZ=UTC with the global Date
+ *       pinned to that moment, as check-trackers.mjs builds it (F-preview-utc).
+ *   P/Tests/TrackerKitTests/Fixtures/preview-london-<built>.json
+ *       buildFixture(PREVIEW_DID, new Date(<built>), opts) under
+ *       Europe/London: check-home's stateOf moments and variants, check-you's
+ *       (F-preview-london), and the artboard fixture of 06 §5.0 and 02 §5.21.
+ *   P/Tests/TrackerKitTests/Fixtures/preview-space-london-2026-10-18T2020.json
+ *       scripts/preview/fixture.mjs#buildSpaceFixture(PREVIEW_DID,
+ *       ARTBOARD_NOW, opts), Europe/London (06 §5.0, check-spaces).
+ *   P/Tests/TrackerKitTests/Fixtures/landing-weeks-london.json
+ *       src/utils/landingSample.js#buildLandingWeek(landingMoment(visit)) at
+ *       check-welcome.mjs' four MOMENTS, Europe/London: the expected output
+ *       of LandingSample's port, not an input.
+ *   P/Tests/TrackerKitTests/Fixtures/README.md
+ *       the list of fixtures above, naming this generator.
+ *   ios/Tracker/Resources/Preview/fixture-snapshot.json
+ *       buildFixture(PREVIEW_DID, new Date(ARTBOARD_NOW)).snapshot under
+ *       Europe/London: exactly the store snapshot (the JS persist() keys), for
+ *       the app's DEBUG previews (00 §3.15).
+ *
+ * The routes part (09 §5, C-149, C-178), Europe/London as check-routes and
+ * check-workout-import pin it:
+ *
+ *   P/Tests/TrackerKitTests/Fixtures/WorkoutFiles/samples/
+ *       scripts/preview/fixtures/{run-morning.gpx, run-archive.gpx, rides.fit,
+ *       broken.gpx}, copied byte for byte once `build.mjs --check` says all
+ *       four are the same as it builds them.
+ *   P/Tests/TrackerKitTests/Fixtures/WorkoutFiles/encoded/
+ *       the FIT files 09 §5.2's vectors read: its own spec in six layouts and
+ *       its corrupt, chained, short and session-order cases (from
+ *       routeParse.js#encodeFitForTest), the adversarial passes' hand-built
+ *       files (written by ROUTE_RAW below), and check-routes' own (its
+ *       fitSpec, through the verbatim copy ios/Tools/routes-fixture.mjs, in
+ *       the layouts and cuts the bench reads), with the bench's paused-run
+ *       GPX texts (its gpxText and pausedRun).
+ *   P/Tests/TrackerKitTests/Fixtures/WorkoutFiles/import/
+ *       check-workout-import's run.gpx, rides.fit, broken.gpx and plan.gpx,
+ *       through the verbatim copy ios/Tools/workout-import-fixture.mjs.
+ *   P/Tests/TrackerKitTests/Fixtures/workout-files.json
+ *       for every file in samples/ and encoded/: its size, SHA-256,
+ *       sniffFormat, the parse head (routeParse.js's reader before
+ *       parseWorkoutFile's `empty` check: format, name, time, fileId,
+ *       activity, and each workout with its point count, first and last three
+ *       points, totals and laps) and readWorkoutFiles' answer for routes off,
+ *       public and private (polylines whole; the tracker's sport is run for
+ *       the GPX samples, ride for rides.fit and none for encoded/, so those
+ *       read as summarise's own), with the OG card's coarse line of each
+ *       public route.
+ *   P/Tests/TrackerKitTests/Fixtures/route-tracks.json
+ *       09 §5.1.12's 45 tracks (the five workouts of the samples and the 40
+ *       seeded walks of ios/Tools/route-walks.mjs), every coordinate a string
+ *       (String(x)), with pathDistance (a string too) and storedRoute public
+ *       and private and coarseRoute.
+ *   P/Tests/TrackerKitTests/Fixtures/workout-import.json
+ *       each import file's answer (the bench's `read`: previewFile) for the
+ *       sports run and ride and routes off, public and private, the first
+ *       three as the bench's filesFor gives them to importCandidates; and the
+ *       bench's seven-file readWorkoutFiles run.
+ *
+ * The preview and check-script fixtures keep only what the Swift tests read
+ * of a buildFixture() result: did, handle, displayName, now, variant,
+ * snapshot, storage and device (not `records`, the fake PDS repo, which
+ * repeats the snapshot as repo rows, nor `trackerNames`). Each variant also
+ * records the `opts` it was built with.
+ *
+ * How: the parent process starts this file again once per part (`--part
+ * london`, `--part utc`, `--part routes`), with TZ and the locale set in the
+ * environment, as the benches pin them; each part returns its files on stdout
+ * (JSON as its text, a workout file's bytes as base64) and the parent writes
+ * them. Every module it imports is pure (no React, no browser API; the routes
+ * part reads files through Node's own File, and routeFiles.js finds no Worker
+ * in Node, so it parses on its main-thread path), so it needs no `npm
+ * install`. A stale *.json at the top of Fixtures/, or any file under
+ * Fixtures/WorkoutFiles/ it no longer writes, is removed.
+ */
+
+import { spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmdirSync, rmSync, writeFileSync } from 'node:fs'
+import { dirname, join, relative, resolve } from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+
+const SELF = fileURLToPath(import.meta.url)
+const ROOT = resolve(dirname(SELF), '../..')
+const PKG = 'ios/Packages/TrackerKit'
+const RESOURCES = `${PKG}/Sources/TrackerKit/Resources`
+const FIXTURES = `${PKG}/Tests/TrackerKitTests/Fixtures`
+const APP_PREVIEW = 'ios/Tracker/Resources/Preview'
+const GENERATOR = 'ios/Tools/export-trackerkit-data.mjs'
+
+// The zones the parts run in, and the locale every part pins (no output
+// depends on it today; pinned so none ever drifts with the machine).
+const PARTS = {
+  london: { TZ: 'Europe/London' },
+  utc: { TZ: 'UTC' },
+  routes: { TZ: 'Europe/London' },
+}
+const LOCALE_ENV = { LC_ALL: 'en_US.UTF-8', LANG: 'en_US.UTF-8' }
+
+const mod = (path) => import(pathToFileURL(join(ROOT, path)).href)
+
+// ---------------------------------------------------------------- JSON text
+
+// The JSON every file is written as: an object or array whose one-line form is
+// short stays on one line; otherwise an object puts each key on its own line
+// and an array each element (one line when it fits ROW, expanded the same way
+// when it doesn't), indented by two spaces. Keys keep the JS insertion order,
+// so the same JS gives the same bytes. Ends with a newline.
+const LINE = 100
+const ROW = 4000
+
+function jsonText(value) {
+  return `${layout(JSON.parse(JSON.stringify(value)), '')}\n`
+}
+
+function layout(value, indent) {
+  const flat = JSON.stringify(value)
+  if (value === null || typeof value !== 'object' || flat.length <= LINE) return flat
+  const inner = `${indent}  `
+  if (Array.isArray(value)) {
+    const items = value.map((v) => {
+      const one = JSON.stringify(v)
+      return inner + (one.length <= ROW ? one : layout(v, inner))
+    })
+    return `[\n${items.join(',\n')}\n${indent}]`
+  }
+  const items = Object.entries(value).map(([k, v]) => `${inner}${JSON.stringify(k)}: ${layout(v, inner)}`)
+  return `{\n${items.join(',\n')}\n${indent}}`
+}
+
+// ---------------------------------------------------------------- the parts
+
+// What the Swift tests read of a buildFixture() result (see the header).
+function fixtureSlice(f, opts) {
+  return {
+    opts,
+    did: f.did,
+    handle: f.handle,
+    displayName: f.displayName,
+    now: f.now,
+    variant: f.variant,
+    snapshot: f.snapshot,
+    storage: f.storage,
+    device: f.device,
+  }
+}
+
+// Europe/London: the resources, the models fixture, the preset fields, the
+// London preview fixtures, the space fixture, the landing weeks, the app's
+// preview snapshot.
+async function londonPart() {
+  const out = {}
+
+  // ---- Resources/emojis.json
+  const E = await mod('src/constants/emojis.js')
+  out[`${RESOURCES}/emojis.json`] = {
+    generator: GENERATOR,
+    source: 'src/constants/emojis.js',
+    categories: E.EMOJI_CATEGORIES,
+    suggested: E.SUGGESTED_EMOJIS,
+  }
+
+  // ---- Resources/onboarding-presets.json
+  const P = await mod('src/constants/onboardingPresets.js')
+  out[`${RESOURCES}/onboarding-presets.json`] = {
+    generator: GENERATOR,
+    source: 'src/constants/onboardingPresets.js',
+    order: Object.keys(P.PRESETS),
+    presets: P.PRESETS,
+    personas: P.PERSONAS,
+    essentials: P.ESSENTIALS,
+    searchOrder: P.SEARCH_PRESETS.map((p) => p.id),
+  }
+
+  // ---- Fixtures/models-fixture.json (F-models)
+  const block = modelsFixtureBlock()
+  const M = await mod('ios/Tools/models-fixture.mjs')
+  out[`${FIXTURES}/models-fixture.json`] = {
+    generator: GENERATOR,
+    source: `scripts/check-tracker-models.mjs lines ${block.from}–${block.to} (copied verbatim to ios/Tools/models-fixture.mjs)`,
+    zone: 'Europe/London',
+    now: M.NOW.toISOString(),
+    nowLocal: '2026-09-19T14:32',
+    trackers: M.trackers,
+    entriesByTracker: M.entriesByTracker,
+    runningTimer: M.runningTimer,
+    week: M.WEEK,
+  }
+
+  // ---- Fixtures/preset-fields-london-2026-10-18T2020.json (05 §2.33.4)
+  const D = await mod('src/utils/trackerDraft.js')
+  const S = await mod('src/utils/presetShape.js')
+  const G = await mod('src/utils/trackerGlyph.js')
+  const presetNow = new Date(2026, 9, 18, 20, 20)
+  const fieldsOf = (p, system) => {
+    const fields = D.presetFields(p, { now: presetNow, system })
+    if (Array.isArray(fields?.milestones)) fields.milestones = fields.milestones.map(({ id, ...m }) => m)
+    return fields
+  }
+  const presetFields = {}
+  for (const p of Object.values(P.PRESETS)) {
+    const metric = fieldsOf(p, 'metric')
+    const imperial = fieldsOf(p, 'imperial')
+    // The ids stripped, nothing else may differ from one call to the next.
+    if (JSON.stringify(metric) !== JSON.stringify(fieldsOf(p, 'metric'))) throw new Error(`presetFields(${p.id}) is not deterministic beyond its milestone ids`)
+    presetFields[p.id] = {
+      substrate: p.substrate,
+      shape: S.shapeOf(p),
+      glyph: G.glyphNameFor({ substrate: p.substrate, value: metric }),
+      metric,
+      imperial,
+    }
+  }
+  out[`${FIXTURES}/preset-fields-london-2026-10-18T2020.json`] = {
+    generator: GENERATOR,
+    source: 'src/utils/trackerDraft.js#presetFields(preset, { now, system }); src/utils/presetShape.js#shapeOf; src/utils/trackerGlyph.js#glyphNameFor({ substrate, value: metric })',
+    zone: 'Europe/London',
+    now: presetNow.toISOString(),
+    nowLocal: '2026-10-18T20:20',
+    stripped: ['milestones[].id'],
+    order: Object.keys(presetFields),
+    presets: presetFields,
+  }
+
+  // ---- Fixtures/preview-london-<built>.json (F-preview-london and friends)
+  const F = await mod('scripts/preview/fixture.mjs')
+  const deviceKeys = {
+    settings: F.CHECKIN_DEVICE_KEYS.settings(F.PREVIEW_DID),
+    later: F.CHECKIN_DEVICE_KEYS.later(F.PREVIEW_DID),
+    shortcuts: F.CHECKIN_DEVICE_KEYS.shortcuts,
+  }
+  // [built (local wall clock), [[key, opts, read by], ...]]
+  const LONDON = [
+    [
+      '2026-10-18T20:20',
+      [
+        ['artboard', { variant: 'artboard' }, 'check-home (stateOf), check-you, check-groups; 02 §5.21, 06 §5.0'],
+        ['count', { variant: 'count' }, 'check-home (stateOf)'],
+        ['evening:2', { variant: 'evening:2' }, 'check-home (stateOf)'],
+        ['no-checkins', { variant: 'no-checkins' }, 'check-home (stateOf)'],
+        ['random-due', { variant: 'random-due' }, 'check-home (stateOf)'],
+        ['dashboards', { variant: 'dashboards' }, 'check-sharing; 06 §5.0'],
+        ['metrics,private-fields', { variant: 'metrics,private-fields' }, 'check-you'],
+        ['workouts', { variant: 'workouts' }, 'check-you'],
+        ['areas', { variant: 'areas', spacesMode: 'on' }, 'check-you'],
+      ],
+    ],
+    ['2026-10-18T20:40', [['evening:2', { variant: 'evening:2' }, 'check-home (stateOf)'], ['evening:3', { variant: 'evening:3' }, 'check-home (stateOf)']]],
+    ['2026-10-18T21:14', [['evening:done', { variant: 'evening:done' }, 'check-home (stateOf)']]],
+    ['2026-10-18T09:00', [['random-due', { variant: 'random-due' }, 'check-home (stateOf)']]],
+    ['2026-10-18T14:00', [['artboard', { variant: 'artboard' }, 'check-home (stateOf)']]],
+  ]
+  for (const [built, rows] of LONDON) {
+    const at = new Date(built)
+    const variants = {}
+    const readBy = {}
+    for (const [key, opts, by] of rows) {
+      variants[key] = fixtureSlice(F.buildFixture(F.PREVIEW_DID, at, opts), opts)
+      readBy[key] = by
+    }
+    out[`${FIXTURES}/preview-london-${stamp(built)}.json`] = {
+      generator: GENERATOR,
+      source: `scripts/preview/fixture.mjs#buildFixture(PREVIEW_DID, new Date('${built}'), opts)`,
+      zone: 'Europe/London',
+      built,
+      builtAt: at.toISOString(),
+      deviceKeys,
+      readBy,
+      variants,
+    }
+  }
+
+  // ---- Fixtures/preview-space-london-2026-10-18T2020.json
+  const artboardAt = new Date(F.ARTBOARD_NOW)
+  out[`${FIXTURES}/preview-space-london-${stamp(F.ARTBOARD_NOW)}.json`] = {
+    generator: GENERATOR,
+    source: `scripts/preview/fixture.mjs#buildSpaceFixture(PREVIEW_DID, new Date(ARTBOARD_NOW = '${F.ARTBOARD_NOW}'), opts)`,
+    zone: 'Europe/London',
+    built: F.ARTBOARD_NOW,
+    builtAt: artboardAt.toISOString(),
+    variants: {
+      default: { opts: {}, ...F.buildSpaceFixture(F.PREVIEW_DID, artboardAt, {}) },
+      measured: { opts: { variant: 'measured' }, ...F.buildSpaceFixture(F.PREVIEW_DID, artboardAt, { variant: 'measured' }) },
+    },
+  }
+
+  // ---- Fixtures/landing-weeks-london.json (check-welcome's MOMENTS)
+  const L = await mod('src/utils/landingSample.js')
+  const MOMENTS = [
+    ['Sun 20:20', '2026-10-18T20:20'],
+    ['Mon 06:30', '2026-10-19T06:30'],
+    ['Wed 13:00', '2026-10-21T13:00'],
+    ['Sat 23:59', '2026-10-24T23:59'],
+  ]
+  const visits = []
+  const weeks = {}
+  for (const [label, local] of MOMENTS) {
+    const moment = L.landingMoment(new Date(local))
+    const key = moment.toISOString()
+    visits.push({ label, visit: local, visitAt: new Date(local).toISOString(), moment: key })
+    if (!weeks[key]) weeks[key] = L.buildLandingWeek(moment)
+  }
+  out[`${FIXTURES}/landing-weeks-london.json`] = {
+    generator: GENERATOR,
+    source: 'src/utils/landingSample.js#buildLandingWeek(landingMoment(new Date(visit))), at scripts/check-welcome.mjs MOMENTS',
+    zone: 'Europe/London',
+    visits,
+    weeks,
+  }
+
+  // ---- ios/Tracker/Resources/Preview/fixture-snapshot.json (exactly the snapshot)
+  out[`${APP_PREVIEW}/fixture-snapshot.json`] = F.buildFixture(F.PREVIEW_DID, artboardAt).snapshot
+
+  return out
+}
+
+// UTC, the global Date pinned to 2026-10-18T20:20:00Z: check-trackers' fixture.
+async function utcPart() {
+  const NOW_ISO = '2026-10-18T20:20:00'
+  {
+    const Real = Date
+    const fixed = new Real(NOW_ISO).getTime()
+    class Pinned extends Real {
+      constructor(...a) {
+        super(...(a.length ? a : [fixed]))
+      }
+      static now() {
+        return fixed
+      }
+    }
+    globalThis.Date = Pinned
+  }
+  const F = await mod('scripts/preview/fixture.mjs')
+  const now = new Date(NOW_ISO)
+  const rows = [
+    ['default', {}],
+    ['connected', { variant: 'connected' }],
+    ['journal', { variant: 'journal' }],
+    ['measured', { variant: 'measured' }],
+    ['metrics', { variant: 'metrics' }],
+    ['metrics,measured', { variant: 'metrics,measured' }],
+  ]
+  const variants = {}
+  for (const [key, opts] of rows) variants[key] = fixtureSlice(F.buildFixture(undefined, now, opts), opts)
+  return {
+    [`${FIXTURES}/preview-utc-${stamp(NOW_ISO)}.json`]: {
+      generator: GENERATOR,
+      source: `scripts/preview/fixture.mjs#buildFixture(undefined, new Date('${NOW_ISO}'), opts), the global Date pinned (scripts/check-trackers.mjs)`,
+      zone: 'UTC',
+      built: NOW_ISO,
+      builtAt: now.toISOString(),
+      readBy: 'check-trackers',
+      variants,
+    },
+  }
+}
+
+// '2026-10-18T20:20' or '2026-10-18T20:20:00' → '2026-10-18T2020'
+function stamp(local) {
+  const [date, time] = local.split('T')
+  return `${date}T${time.slice(0, 5).replace(':', '')}`
+}
+
+// The verbatim block of check-tracker-models, found by its first and last
+// lines, compared with the copy between the markers in models-fixture.mjs.
+function modelsFixtureBlock() {
+  const script = readFileSync(join(ROOT, 'scripts/check-tracker-models.mjs'), 'utf8').split('\n')
+  const first = script.findIndex((l) => l.startsWith('const NOW = new Date('))
+  const last = script.findIndex((l, i) => i > first && l.startsWith('const eOf = '))
+  if (first < 0 || last < 0) throw new Error('scripts/check-tracker-models.mjs: its fixture block (const NOW … const eOf) was not found; re-copy it into ios/Tools/models-fixture.mjs')
+  const copy = readFileSync(join(ROOT, 'ios/Tools/models-fixture.mjs'), 'utf8').split('\n')
+  const begin = copy.findIndex((l) => l.startsWith('// ---- BEGIN verbatim'))
+  const end = copy.findIndex((l) => l.startsWith('// ---- END verbatim'))
+  const want = script.slice(first, last + 1).join('\n')
+  const have = copy.slice(begin + 1, end).join('\n')
+  if (begin < 0 || end < 0 || want !== have) {
+    throw new Error(`ios/Tools/models-fixture.mjs is no longer a verbatim copy of scripts/check-tracker-models.mjs lines ${first + 1}–${last + 1}: re-copy the block and its line range`)
+  }
+  return { from: first + 1, to: last + 1 }
+}
+
+// ---------------------------------------------------------------- the routes part
+
+// 09 §5 (C-149, C-178): the workout files the Swift route and file suites
+// read, and what the JS makes of them. Runs under TZ=Europe/London, as
+// check-routes and check-workout-import pin it.
+
+const WORKOUT_FILES = `${FIXTURES}/WorkoutFiles`
+const SAMPLE_DIR = 'scripts/preview/fixtures'
+const SAMPLES = ['run-morning.gpx', 'run-archive.gpx', 'rides.fit', 'broken.gpx']
+// The tracker's routes setting each answer is read for: [key, routes].
+const ROUTE_SETTINGS = [
+  ['off', null],
+  ['public', 'public'],
+  ['private', 'private'],
+]
+
+// The verbatim copies of the benches' builders (C-149). Each block is the
+// script's lines from the one starting `first` (found once) up to the first
+// line after it starting `next`, less the blank lines before that one, and
+// must equal the copy's lines between its nth BEGIN and END markers.
+const VERBATIM = {
+  'ios/Tools/routes-fixture.mjs': [
+    { script: 'scripts/check-routes.mjs', first: 'const EARTH = 6371008.8', next: '// ---- the record ' },
+    { script: 'scripts/check-routes.mjs', first: '// The FIT file: a run then a ride', next: "group('parseFit:" },
+  ],
+  'ios/Tools/workout-import-fixture.mjs': [{ script: 'scripts/check-workout-import.mjs', first: 'const EARTH = 6371008.8', next: '// Every time a point carried' }],
+}
+
+function verbatimBlocks(copyPath) {
+  const blocks = VERBATIM[copyPath]
+  const copy = readFileSync(join(ROOT, copyPath), 'utf8').split('\n')
+  const pairs = []
+  for (let i = 0; i < copy.length; i++) {
+    if (!copy[i].startsWith('// ---- BEGIN verbatim')) continue
+    const end = copy.findIndex((l, j) => j > i && l.startsWith('// ---- END verbatim'))
+    if (end < 0) throw new Error(`${copyPath}: a BEGIN verbatim line with no END`)
+    pairs.push(copy.slice(i + 1, end).join('\n'))
+    i = end
+  }
+  if (pairs.length !== blocks.length) throw new Error(`${copyPath} holds ${pairs.length} verbatim blocks, not ${blocks.length}`)
+  return blocks.map((b, k) => {
+    const script = readFileSync(join(ROOT, b.script), 'utf8').split('\n')
+    const starts = script.flatMap((l, i) => (l.startsWith(b.first) ? [i] : []))
+    const next = starts.length === 1 ? script.findIndex((l, i) => i > starts[0] && l.startsWith(b.next)) : -1
+    if (next < 0) throw new Error(`${b.script}: the block from \`${b.first}\` to the line before \`${b.next}\` was not found (once); re-copy it into ${copyPath}`)
+    let last = next - 1
+    while (last > starts[0] && !script[last].trim()) last--
+    const text = script.slice(starts[0], last + 1).join('\n')
+    if (text !== pairs[k]) throw new Error(`${copyPath} is no longer a verbatim copy of ${b.script} lines ${starts[0] + 1}–${last + 1}: re-copy the block and its line range`)
+    return { script: b.script, from: starts[0] + 1, to: last + 1, text }
+  })
+}
+
+// An expression a bench writes inside a group (not a module-level builder),
+// evaluated as it stands: the script must still hold its exact text.
+function benchExpr(scriptPath, expr, scope) {
+  const text = readFileSync(join(ROOT, scriptPath), 'utf8')
+  if (!text.includes(expr)) throw new Error(`${scriptPath} no longer holds \`${expr}\`: update the routes part of ${GENERATOR}`)
+  return new Function(...Object.keys(scope), `return (${expr})`)(...Object.values(scope))
+}
+
+// 09 §5.2.3's spec (the spec pass's v3c.mjs): a run of 6 records 10 s apart
+// from 2026-10-20T07:00:00Z, then a ride of 4 from 07:10, two laps, two
+// sessions and the activity.
+const T09 = (s) => new Date(Date.parse('2026-10-20T07:00:00Z') + s * 1000).toISOString()
+const SPEC09 = {
+  fileId: { type: 4, manufacturer: 1, product: 3121, serialNumber: 3141592653, timeCreated: T09(-60) },
+  records: [
+    ...Array.from({ length: 6 }, (_, i) => ({ time: T09(i * 10), lat: 51.5 + i * 0.0003, lon: -0.1, ele: 12 + i, hr: 140 + i, cad: 84, frac: 0.5, dist: i * 33.4, speed: 3.34 })),
+    ...Array.from({ length: 4 }, (_, i) => ({ time: T09(600 + i * 10), lat: 51.6 + i * 0.001, lon: -0.2, ele: 30, hr: 120, cad: 88, dist: i * 111.2, speed: 11.12 })),
+  ],
+  laps: [
+    { start: T09(0), time: T09(50), elapsed: 50, timer: 50, distance: 167 },
+    { start: T09(600), time: T09(630), elapsed: 30, timer: 30, distance: 333.6 },
+  ],
+  sessions: [
+    { start: T09(0), time: T09(50), sport: 1, elapsed: 50, timer: 49.5, distance: 167, calories: 12, hr: 142, hrMax: 145, cadence: 84, frac: 0.5, ascent: 5 },
+    { start: T09(600), time: T09(630), sport: 2, elapsed: 30, timer: 30, distance: 333.6, calories: 9, hr: 120, hrMax: 121, cadence: 88, ascent: 0 },
+  ],
+  activity: { time: T09(640), sessions: 2 },
+}
+
+// 09 §5.2.4's hand-built files (the adversarial passes' fitraw.mjs): FIT
+// messages written byte by byte, a 14-byte header and both CRCs.
+const ROUTE_RAW = (() => {
+  const CRC_TABLE = [0x0000, 0xcc01, 0xd801, 0x1400, 0xf001, 0x3c00, 0x2800, 0xe401, 0xa001, 0x6c00, 0x7800, 0xb401, 0x5000, 0x9c01, 0x8801, 0x4400]
+  const crc = (u8, from = 0, to = u8.length) => {
+    let c = 0
+    for (let i = from; i < to; i++) {
+      const b = u8[i]
+      let t = CRC_TABLE[c & 0xf]
+      c = (c >> 4) & 0x0fff
+      c = c ^ t ^ CRC_TABLE[b & 0xf]
+      t = CRC_TABLE[c & 0xf]
+      c = (c >> 4) & 0x0fff
+      c = c ^ t ^ CRC_TABLE[(b >> 4) & 0xf]
+    }
+    return c
+  }
+  const bytesOf = (size, set) => {
+    const v = new DataView(new ArrayBuffer(size))
+    set(v)
+    return [...new Uint8Array(v.buffer)]
+  }
+  // A definition message: local, global, little endian, [[field, size, base type]].
+  const def = (local, global, fields) => {
+    const out = [0x40 | local, 0, 0, global & 0xff, global >> 8, fields.length]
+    for (const [n, s, b] of fields) out.push(n, s, b)
+    return out
+  }
+  const u32 = (v) => bytesOf(4, (d) => d.setUint32(0, v >>> 0, true))
+  const s32 = (v) => bytesOf(4, (d) => d.setInt32(0, v, true))
+  const f64 = (v) => bytesOf(8, (d) => d.setFloat64(0, v, true))
+  const f32 = (v) => bytesOf(4, (d) => d.setFloat32(0, v, true))
+  const file = (data) => {
+    const hs = 14
+    const out = new Uint8Array(hs + data.length + 2)
+    const v = new DataView(out.buffer)
+    out[0] = hs
+    out[1] = 0x20
+    v.setUint16(2, 2132, true)
+    v.setUint32(4, data.length, true)
+    out.set([0x2e, 0x46, 0x49, 0x54], 8)
+    v.setUint16(12, crc(out, 0, 12), true)
+    out.set(data, hs)
+    v.setUint16(hs + data.length, crc(out, 0, hs + data.length), true)
+    return out
+  }
+  const SEMI = 180 / 2 ** 31
+  const pos = (lat, lon) => [...s32(Math.round(lat / SEMI)), ...s32(Math.round(lon / SEMI))]
+  // FIT seconds of 2026-10-20T07:00:00Z (1161414000; t0 % 32 = 16).
+  const t0 = Math.round(Date.parse('2026-10-20T07:00:00Z') / 1000) - 631065600
+  const recDef = def(1, 20, [
+    [253, 4, 0x86],
+    [0, 4, 0x85],
+    [1, 4, 0x85],
+  ])
+  const rec = (t, lat, lon) => [1, ...u32(t), ...pos(lat, lon)]
+  const two = [...recDef, ...rec(t0, 51.5, -0.1), ...rec(t0 + 10, 51.501, -0.1)]
+  const compressed = (a, b) => [
+    ...def(0, 20, [
+      [253, 8, 9],
+      [0, 4, 0x85],
+      [1, 4, 0x85],
+    ]),
+    0,
+    ...f64(t0 + 0.25),
+    ...pos(51.5, -0.1),
+    ...def(1, 20, [
+      [0, 4, 0x85],
+      [1, 4, 0x85],
+    ]),
+    0x80 | (1 << 5) | a,
+    ...pos(51.501, -0.1),
+    0x80 | (1 << 5) | b,
+    ...pos(51.502, -0.1),
+  ]
+  const ses = (fields, values) => [...def(5, 18, fields), 5, ...values]
+  return {
+    crc,
+    files: [
+      ['raw-session-start-1e300.fit', file([...two, ...ses([[2, 8, 9], [7, 4, 0x86], [5, 1, 0]], [...f64(1e300), ...u32(20000), 1])]), 'two records, then a session whose float64 start_time is 1e300 (f3.mjs)'],
+      ['raw-session-elapsed-1e13.fit', file([...two, ...ses([[2, 8, 9], [7, 8, 9], [5, 1, 0]], [...f64(t0), ...f64(1e13 * 1000), 1])]), 'two records, then a session starting t0 with a float64 total_elapsed_time of 1e13 s (f4.mjs)'],
+      ['raw-fileid-created-1e300.fit', file([...def(0, 0, [[4, 8, 9]]), 0, ...f64(1e300)]), 'a file_id alone whose float64 time_created is 1e300 (f3.mjs)'],
+      ['raw-activity-3e38.fit', file([...two, ...def(6, 34, [[253, 4, 8]]), 6, ...f32(3e38)]), 'two records, then an activity whose float32 timestamp is 3e38 (f3.mjs)'],
+      ['raw-session-start-3e11.fit', file([...two, ...ses([[2, 8, 9], [7, 8, 9], [5, 1, 0]], [...f64(3e11), ...f64(1000 * 1000), 1])]), 'two records, then a session (run) whose float64 start_time is 3e11 with a float64 elapsed of 1000 s (f4.mjs)'],
+      ['raw-session-elapsed-minus-1e11.fit', file([...two, ...ses([[2, 4, 0x86], [7, 8, 9], [5, 1, 0], [9, 4, 0x86]], [...u32(t0), ...f64(-1e11 * 1000), 1, ...u32(500000)])]), 'two records, then a session (run, start t0, 5000 m) whose float64 elapsed is -1e11 s (f6.mjs)'],
+      ['raw-compressed-5-12.fit', file(compressed(5, 12)), 'a record with a float64 timestamp t0 + 0.25, then two compressed records, offsets 5 and 12 (c5.mjs)'],
+      ['raw-compressed-0-7.fit', file(compressed(0, 7)), 'the same, offsets 0 and 7 (c5.mjs)'],
+      ['raw-compressed-16-23.fit', file(compressed(16, 23)), 'the same, offsets 16 and 23 (c5.mjs)'],
+      ['raw-untimed-session-ts-1e300.fit', file([...two, ...ses([[253, 8, 9], [5, 1, 0]], [...f64(1e300), 1])]), 'two records, then an untimed session (run) whose float64 timestamp is 1e300 (e2.mjs)'],
+      ['raw-untimed-session-ts-3e11.fit', file([...two, ...ses([[253, 8, 9], [5, 1, 0]], [...f64(3e11), 1])]), 'two records, then an untimed session (run) whose float64 timestamp is 3e11 (e2.mjs, c5.mjs)'],
+      ['raw-lap-1e300.fit', file([...two, ...def(4, 19, [[2, 8, 9], [253, 8, 9]]), 4, ...f64(1e300), ...f64(1e300), ...ses([[2, 4, 0x86], [7, 4, 0x86], [5, 1, 0]], [...u32(t0), ...u32(10000), 1])]), 'two records, a lap whose float64 start_time and timestamp are 1e300, then a timed session (start t0, 10 s) (c5.mjs)'],
+      ['raw-session-ts-1e300.fit', file([...two, ...ses([[2, 4, 0x86], [7, 4, 0x86], [253, 8, 9], [5, 1, 0]], [...u32(t0), ...u32(10000), ...f64(1e300), 1])]), 'two records, then a timed session (start t0, 10 s) whose float64 timestamp is 1e300 (c5.mjs)'],
+    ],
+  }
+})()
+
+// The encoded files: 09 §5.2's own (its spec, its cuts and its hand-built
+// files) and check-routes' (its fitSpec in the layouts and cuts it reads).
+// [name, bytes, how it is made].
+function encodedFiles(R, B) {
+  const E = R.encodeFitForTest
+  const cat = (...parts) => {
+    const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0))
+    let at = 0
+    for (const p of parts) {
+      out.set(p, at)
+      at += p.length
+    }
+    return out
+  }
+  const edit = (bytes, change) => {
+    const b = bytes.slice()
+    change(b)
+    return b
+  }
+  const files = []
+  const put = (name, bytes, made) => files.push([name, bytes instanceof Uint8Array ? bytes : new TextEncoder().encode(bytes), made])
+
+  // ---- 09 §5.2.3 to §5.2.6 and §5.2.9 (the spec pass's v3c, v3d, v3f, v3g)
+  const plain = E(SPEC09)
+  put('spec-plain.fit', plain, "09 §5.2.3's spec: encodeFitForTest(spec)")
+  put('spec-big-endian.fit', E(SPEC09, { bigEndian: true }), '… { bigEndian: true }')
+  put('spec-compressed.fit', E(SPEC09, { compressed: true }), '… { compressed: true }')
+  put('spec-developer.fit', E(SPEC09, { developer: true }), '… { developer: true }')
+  put('spec-header12.fit', E(SPEC09, { headerSize: 12 }), '… { headerSize: 12 }')
+  put('spec-all.fit', E(SPEC09, { bigEndian: true, compressed: true, developer: true, headerSize: 12 }), '… all four')
+  put('spec-bad-crc.fit', E(SPEC09, { badCrc: true }), '… { badCrc: true }')
+  put('spec-header-crc-flipped.fit', edit(plain, (b) => (b[12] ^= 0xff)), 'spec-plain.fit, byte 12 (the header CRC) ^ 0xff')
+  put('spec-header-crc-zero.fit', edit(plain, (b) => (b[12] = b[13] = 0)), 'spec-plain.fit, the header CRC set to 0, the file CRC left as it was')
+  put('spec-less-3.fit', plain.slice(0, plain.length - 3), 'spec-plain.fit less its last 3 bytes')
+  put('spec-less-20.fit', plain.slice(0, plain.length - 20), 'spec-plain.fit less its last 20 bytes')
+  put('spec-first-11.fit', plain.slice(0, 11), 'spec-plain.fit, its first 11 bytes')
+  put('spec-first-4.fit', plain.slice(0, 4), 'spec-plain.fit, its first 4 bytes')
+  put('spec-first-12.fit', plain.slice(0, 12), 'spec-plain.fit, its first 12 bytes')
+  put('spec-first-14.fit', plain.slice(0, 14), 'spec-plain.fit, its first 14 bytes')
+  put('forty-sevens.fit', new Uint8Array(40).fill(7), '40 bytes of 7')
+  put('spec-byte-8-slash.fit', edit(plain, (b) => (b[8] = 0x2f)), "spec-plain.fit, byte 8 changed to '/'")
+  put('spec-trailing-junk.fit', cat(plain, [1, 2, 3]), 'spec-plain.fit then 01 02 03')
+  put('spec-local-9.fit', edit(plain, (b) => (b[14] = 0x09)), "spec-plain.fit, the first definition's header byte changed to a data header for local 9")
+  put('spec-chained-serial-7.fit', cat(plain, E({ ...SPEC09, fileId: { ...SPEC09.fileId, serialNumber: 7 } })), 'spec-plain.fit then the spec with serial 7, chained')
+  put('spec-twice.fit', cat(plain, plain), 'spec-plain.fit twice')
+  put('spec-relative-time.fit', E({ ...SPEC09, fileId: { ...SPEC09.fileId, timeCreated: '1990-01-01T00:00:00Z' } }), 'the spec with time_created 1990-01-01 (a relative time)')
+  put('spec-records-only.fit', E({ fileId: SPEC09.fileId, records: SPEC09.records.slice(0, 6) }), "the spec's file_id and its six run records, nothing else")
+  put('spec-no-serial.fit', E({ ...SPEC09, fileId: { type: 4, manufacturer: 255, timeCreated: T09(-60) } }), 'the spec with a file_id of type 4, manufacturer 255 and no serial')
+  put('spec-untimed-sessions.fit', E({ ...SPEC09, sessions: SPEC09.sessions.map((s) => ({ ...s, start: null })), laps: [] }), 'the spec, both sessions without a start, no laps')
+  put('spec-fileid-only.fit', E({ fileId: SPEC09.fileId }), "the spec's file_id alone")
+  {
+    const two = { fileId: { type: 4, manufacturer: 1, serialNumber: 9, timeCreated: '2026-10-20T06:59:00Z' }, records: [{ time: '2026-10-20T07:00:00Z', lat: 51.5, lon: -0.1 }, { time: '2026-10-20T07:00:10Z', lat: 51.501, lon: -0.1 }] }
+    const b = E(two)
+    put('two-records.fit', b, 'two records (v3d.mjs): a file_id (serial 9) and two records 10 s apart')
+    const zeroed = edit(b, (x) => {
+      x[12] = x[13] = 0
+      const end = x.length - 2
+      const c = ROUTE_RAW.crc(x, 0, end)
+      x[end] = c & 0xff
+      x[end + 1] = c >> 8
+    })
+    put('two-records-header-crc-zero.fit', zeroed, 'two-records.fit, its header CRC set to 0 and its file CRC recomputed')
+    put('two-records-file-crc-zero.fit', edit(b, (x) => (x[x.length - 2] = x[x.length - 1] = 0)), 'two-records.fit, its file CRC set to 0')
+  }
+  {
+    const rec = (s) => ({ time: T09(s), lat: 51.5 + s * 1e-5, lon: -0.1 })
+    const records = [0, 10, 20, 100, 110, 300, 310].map(rec)
+    const ses = (start, time, sport) => ({ start: start == null ? null : T09(start), time: T09(time), sport, elapsed: 20, timer: 20, distance: 100 })
+    const order = (sessions) => E({ fileId: { type: 4, manufacturer: 1, serialNumber: 5, timeCreated: T09(0) }, records, sessions })
+    put('order-1.fit', order([ses(300, 320, 1), ses(null, 330, 2), ses(100, 120, 5)]), 'records at 0, 10, 20, 100, 110, 300 and 310 s; sessions run (start 300), ride (no start), swim (start 100) (v3f.mjs)')
+    put('order-2.fit', order([ses(300, 320, 1), ses(100, 120, 2), ses(null, 330, 5)]), 'the same records; sessions run (300), ride (100), swim (no start)')
+    put('order-3.fit', order([ses(null, 50, 1), ses(100, 120, 2), ses(0, 20, 5)]), 'the same records; sessions run (no start), ride (100), swim (0)')
+  }
+  for (const [name, bytes, made] of ROUTE_RAW.files) put(name, bytes, `hand-built: ${made}`)
+
+  // ---- check-routes' own (its fitSpec and gpxText through routes-fixture.mjs)
+  const S = 'scripts/check-routes.mjs'
+  const scope = { R, spec: B.fitSpec(), fitSpec: B.fitSpec, at: B.at, gpxText: B.gpxText, pausedRun: B.pausedRun, dest: B.dest }
+  const ex = (expr) => benchExpr(S, expr, scope)
+  const benchPlain = ex('R.encodeFitForTest(spec)')
+  put('bench-plain.fit', benchPlain, 'check-routes: R.encodeFitForTest(spec), spec = fitSpec()')
+  for (const [name, expr] of [
+    ['bench-fancy.fit', 'R.encodeFitForTest(spec, { bigEndian: true, compressed: true, developer: true })'],
+    ['bench-short.fit', 'R.encodeFitForTest(spec, { headerSize: 12, compressed: true })'],
+    ['bench-big-endian-compressed.fit', 'R.encodeFitForTest(fitSpec(), { bigEndian: true, compressed: true })'],
+    ['bench-serial-3912345679.fit', 'R.encodeFitForTest(fitSpec({ serialNumber: 3912345679 }))'],
+    ['bench-created-5701.fit', 'R.encodeFitForTest(fitSpec({ timeCreated: at(5701) }))'],
+    ['bench-relative-time.fit', "R.encodeFitForTest(fitSpec({ timeCreated: '1995-06-01T00:00:00Z' }))"],
+    ['bench-records-only.fit', 'R.encodeFitForTest({ fileId: spec.fileId, records: spec.records.slice(0, 361) })'],
+    ['bench-bad-crc.fit', 'R.encodeFitForTest(spec, { badCrc: true })'],
+    ['bench-fileid-only.fit', 'R.encodeFitForTest({ fileId: { manufacturer: 1 } })'],
+  ]) put(name, ex(expr), `check-routes: ${expr}`)
+  put(
+    'bench-chained.fit',
+    cat(ex('R.encodeFitForTest({ ...spec, sessions: [spec.sessions[0]], records: spec.records.slice(0, 361) })'), ex('R.encodeFitForTest({ ...spec, sessions: [spec.sessions[1]], records: spec.records.slice(361) })')),
+    'check-routes: the run alone then the ride alone, chained (its a and b)',
+  )
+  // The cuts are statements in the bench, not expressions: checked by text.
+  for (const [name, text, change] of [
+    ['bench-header-crc-flipped.fit', 'badHeader[12] ^= 0xff', (b) => (b[12] ^= 0xff)],
+    ['bench-byte-200-flipped.fit', 'corrupt[200] ^= 0x01', (b) => (b[200] ^= 0x01)],
+  ]) {
+    benchText(S, text)
+    put(name, edit(benchPlain, change), `check-routes: bench-plain.fit, ${text}`)
+  }
+  benchText(S, 'plain.slice(0, plain.length - 20)')
+  put('bench-less-20.fit', benchPlain.slice(0, benchPlain.length - 20), 'check-routes: plain.slice(0, plain.length - 20)')
+  put('bench-paused-seg1.gpx', ex("gpxText({ tracks: [{ type: 'running', segs: [pausedRun().seg1] }] })"), "check-routes: gpxText({ tracks: [{ type: 'running', segs: [pausedRun().seg1] }] })")
+  benchText(S, PAUSED_GPX_SOURCE)
+  put('bench-paused.gpx', new Function('dest', 'gpxText', 'pausedRun', `const run = pausedRun()\n${PAUSED_GPX_SOURCE}\nreturn text`)(B.dest, B.gpxText, B.pausedRun), "check-routes' parseGpx group: the paused run, a ride and a coded track")
+  return files
+}
+
+// Text a bench must still hold verbatim (a statement the routes part repeats).
+function benchText(scriptPath, text) {
+  if (!readFileSync(join(ROOT, scriptPath), 'utf8').includes(text)) throw new Error(`${scriptPath} no longer holds \`${text.split('\n')[0]}\`: update the routes part of ${GENERATOR}`)
+}
+
+// check-routes' parseGpx group builds this text from its paused run (`run`).
+const PAUSED_GPX_SOURCE = `  const ride = Array.from({ length: 50 }, (_, i) => ({ ...dest({ lat: 51.6, lon: -0.3 }, 0, i * 70), t: Date.parse('2026-10-18T09:00:00Z') + i * 10000, ele: null, hr: null, cad: null }))
+  const text = gpxText({
+    name: 'Saturday &amp; Sunday',
+    time: Date.parse('2026-10-18T12:00:00Z'),
+    tracks: [
+      { name: 'Morning run &amp; coffee &#8217;n&#x27;', type: 'running', segs: [run.seg1, run.seg2] },
+      { name: 'Ride', type: 'cycling', segs: [ride] },
+      { name: 'Coded', type: '9', segs: [ride.slice(0, 5)] },
+    ],
+  })`
+
+// The check-workout-import group that reads seven files at once.
+const READER_FILES_SOURCE = `[mk(RUN_GPX, 'run.gpx', 'application/gpx+xml'), mk(FIT, 'rides.fit', ''), mk(FIT, 'renamed.gpx', 'text/xml'), mk('not a workout', 'notes.txt', 'application/gpx+xml'), mk('', 'empty.gpx'), mk('<?xml version="1.0"?><gpx><trk><trkseg><trkpt lat="5', 'broken.gpx'), mk(PLAN_GPX, 'plan.gpx')]`
+const READER_OPTS_SOURCE = `{ sport: 'run', routes: 'public' }`
+
+// A value every JSON reader gets back whole: no undefined (JSON.stringify
+// drops it), no NaN or Infinity (null), no -0 (0).
+function jsonSafe(value, where) {
+  const walk = (v, path) => {
+    if (v === undefined) throw new Error(`${where}: undefined at ${path}`)
+    if (typeof v === 'number' && (!Number.isFinite(v) || Object.is(v, -0))) throw new Error(`${where}: ${Object.is(v, -0) ? '-0' : v} at ${path} would not survive JSON`)
+    if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) walk(x, `${path}.${k}`)
+  }
+  walk(value, '$')
+  return value
+}
+
+const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex')
+const sameJSON = (a, b) => JSON.stringify(a) === JSON.stringify(b)
+
+async function routesPart() {
+  const out = {}
+  const RG = await mod('src/utils/route.js')
+  const RP = await mod('src/utils/routeParse.js')
+  const RF = await mod('src/services/routeFiles.js')
+  const R = { ...RG, ...RP }
+
+  // ---- the harness's samples, once build.mjs --check says they are its own
+  const check = spawnSync(process.execPath, [`${SAMPLE_DIR}/build.mjs`, '--check'], { cwd: ROOT, env: process.env, encoding: 'utf8' })
+  const said = (check.stdout || '').trim().split('\n')
+  if (check.status !== 0 || said.length !== SAMPLES.length || !SAMPLES.every((n) => said.some((l) => l.startsWith('same ') && l.includes(` ${n} (`)))) {
+    throw new Error(`${SAMPLE_DIR}/build.mjs --check did not say all four samples are the same:\n${check.stdout}${check.stderr}`)
+  }
+  const fileList = SAMPLES.map((name) => ({
+    path: `samples/${name}`,
+    bytes: new Uint8Array(readFileSync(join(ROOT, SAMPLE_DIR, name))),
+    made: `${SAMPLE_DIR}/${name}, byte for byte (build.mjs --check: same)`,
+    sport: name.endsWith('.fit') ? 'ride' : 'run',
+  }))
+
+  // ---- the encoded files
+  const routeBlocks = verbatimBlocks('ios/Tools/routes-fixture.mjs')
+  const B = await mod('ios/Tools/routes-fixture.mjs')
+  // No tracker sport: summarise's own reading, as 09 §5.2.5's table.
+  for (const [name, bytes, made] of encodedFiles(R, B)) fileList.push({ path: `encoded/${name}`, bytes, made, sport: null })
+
+  // ---- workout-files.json
+  const isFit = (b) => b.length >= 12 && b[8] === 0x2e && b[9] === 0x46 && b[10] === 0x49 && b[11] === 0x54
+  const headOf = (parsed) => {
+    const head = {}
+    for (const [k, v] of Object.entries(parsed)) {
+      if (k !== 'workouts') head[k] = v
+      else
+        head.workouts = v.map((w) => {
+          const x = {}
+          for (const [wk, wv] of Object.entries(w)) {
+            if (wk !== 'points') x[wk] = wv
+            else Object.assign(x, { pointCount: wv.length, firstPoints: wv.slice(0, 3), lastPoints: wv.slice(-3) })
+          }
+          return x
+        })
+    }
+    return head
+  }
+  const problemOf = (e) => (e?.code ? { problem: e.code } : { error: `${e?.name}: ${e?.message}` })
+  const readOne = async (name, bytes, sport, routes) => (await RF.readWorkoutFiles([new File([bytes], name)], { sport, routes }))[0]
+  const filesJson = {}
+  for (const f of fileList) {
+    const name = f.path.split('/').pop()
+    let parse
+    try {
+      parse = headOf(isFit(f.bytes) ? RP.parseFit(f.bytes) : RP.parseGpx(new TextDecoder('utf-8').decode(f.bytes)))
+    } catch (e) {
+      parse = problemOf(e)
+    }
+    const results = {}
+    for (const [key, routes] of ROUTE_SETTINGS) results[key] = await readOne(name, f.bytes, f.sport, routes)
+    const pub = results.public.workouts
+    filesJson[f.path] = {
+      made: f.made,
+      bytes: f.bytes.length,
+      sha256: sha256(f.bytes),
+      sniff: RF.sniffFormat(f.bytes.subarray(0, 64), name),
+      sport: f.sport,
+      parse,
+      results,
+      coarse: pub ? pub.map((w) => (w.route ? RG.coarseRoute(w.route.polyline) : null)) : null,
+    }
+    out[`${WORKOUT_FILES}/${f.path}`] = f.bytes
+  }
+  out[`${FIXTURES}/workout-files.json`] = jsonSafe(
+    {
+      generator: GENERATOR,
+      source: `scripts/preview/fixtures/build.mjs (the samples); src/utils/routeParse.js#encodeFitForTest over 09 §5.2's specs and ${routeBlocks.map((b) => `${b.script} lines ${b.from}–${b.to}`).join(' and ')} (copied verbatim to ios/Tools/routes-fixture.mjs); the parse head from routeParse.js#parseFit or #parseGpx (as parseWorkoutFile picks, before its empty check); results from src/services/routeFiles.js#readWorkoutFiles (one file, its main-thread path) for routes off, public and private; coarse from route.js#coarseRoute of each public route`,
+      zone: 'Europe/London',
+      order: Object.keys(filesJson),
+      files: filesJson,
+    },
+    'workout-files.json',
+  )
+
+  // ---- route-tracks.json (09 §5.1.12)
+  const W = await mod('ios/Tools/route-walks.mjs')
+  const numText = (x) => (typeof x === 'number' ? String(x) : null)
+  const tracks = []
+  const addTrack = (name, from, points) => {
+    const pub = RG.storedRoute(points, 'public')
+    const priv = RG.storedRoute(points, 'private')
+    const slim = points.map((p) => ({ lat: p.lat, lon: p.lon, t: p.t }))
+    // Only lat, lon and t are read: the slim points give the same.
+    if (!sameJSON(RG.storedRoute(slim, 'public'), pub) || !sameJSON(RG.storedRoute(slim, 'private'), priv) || RG.pathDistance(slim) !== RG.pathDistance(points)) throw new Error(`route-tracks: ${name} reads differently from its lat, lon and t alone`)
+    tracks.push({ name, from, points: slim.map((p) => [numText(p.lat), numText(p.lon), p.t ?? null]), pathDistance: String(RG.pathDistance(points)), public: pub, private: priv, coarse: RG.coarseRoute(pub?.polyline ?? '') })
+  }
+  for (const name of ['run-morning.gpx', 'run-archive.gpx', 'rides.fit']) {
+    const bytes = fileList.find((f) => f.path === `samples/${name}`).bytes
+    const parsed = RP.parseWorkoutFile(name.endsWith('.fit') ? bytes : new TextDecoder('utf-8').decode(bytes))
+    parsed.workouts.forEach((w, i) => addTrack(`${name}#${i}`, `samples/${name}, workout ${i}`, w.points))
+  }
+  for (const walk of W.routeWalks()) addTrack(walk.name, `ios/Tools/route-walks.mjs, seed ${W.WALK_SEED}`, walk.points)
+  out[`${FIXTURES}/route-tracks.json`] = jsonSafe(
+    {
+      generator: GENERATOR,
+      source: `src/utils/route.js#pathDistance, #storedRoute (public, private) and #coarseRoute (of the public polyline) over the workouts of the samples (routeParse.js#parseWorkoutFile) and ios/Tools/route-walks.mjs#routeWalks (seed ${W.WALK_SEED})`,
+      zone: 'Europe/London',
+      point: ['lat (String(x))', 'lon (String(x))', 't (ms)'],
+      count: tracks.length,
+      tracks,
+    },
+    'route-tracks.json',
+  )
+
+  // ---- the import bench's files and workout-import.json (09 §5.6.1)
+  const [importBlock] = verbatimBlocks('ios/Tools/workout-import-fixture.mjs')
+  const I = await mod('ios/Tools/workout-import-fixture.mjs')
+  const brokenText = /\{ name: 'broken\.gpx', \.\.\.read\('([^']*)', routes, sport\) \}/.exec(importBlock.text)?.[1]
+  if (brokenText == null) throw new Error("check-workout-import's filesFor no longer reads broken.gpx from a literal: update the routes part")
+  const utf8 = (s) => new TextEncoder().encode(s)
+  const importFiles = [
+    ['run.gpx', I.RUN_GPX],
+    ['rides.fit', I.FIT],
+    ['broken.gpx', brokenText],
+    ['plan.gpx', I.PLAN_GPX],
+  ]
+  const importJsonFiles = {}
+  for (const [name, input] of importFiles) {
+    const bytes = typeof input === 'string' ? utf8(input) : input
+    out[`${WORKOUT_FILES}/import/${name}`] = bytes
+    importJsonFiles[name] = { path: `import/${name}`, bytes: bytes.length, sha256: sha256(bytes) }
+  }
+  const results = {}
+  for (const sport of ['run', 'ride']) {
+    results[sport] = {}
+    for (const [key, routes] of ROUTE_SETTINGS) {
+      const answers = importFiles.map(([name, input]) => ({ name, ...I.read(input, routes, sport) }))
+      if (!sameJSON(answers.slice(0, 3), I.filesFor(routes, sport))) throw new Error(`workout-import: ${sport}/${key} is not what the bench's filesFor gives`)
+      const fromDisk = await RF.readWorkoutFiles(
+        importFiles.map(([name, input]) => new File([typeof input === 'string' ? utf8(input) : input], name)),
+        { sport, routes },
+      )
+      if (!sameJSON(fromDisk, answers)) throw new Error(`workout-import: ${sport}/${key}: readWorkoutFiles over the written files differs from the bench's read`)
+      results[sport][key] = answers
+    }
+  }
+  const S = 'scripts/check-workout-import.mjs'
+  benchText(S, `readWorkoutFiles(\n    ${READER_FILES_SOURCE},\n    ${READER_OPTS_SOURCE},\n  )`)
+  const mk = (bytes, name, type = '') => ({ bytes, name, type })
+  const readerList = new Function('mk', 'RUN_GPX', 'FIT', 'PLAN_GPX', `return ${READER_FILES_SOURCE}`)(mk, I.RUN_GPX, I.FIT, I.PLAN_GPX)
+  const readerOpts = new Function(`return ${READER_OPTS_SOURCE}`)()
+  const fromOf = (bytes) => (bytes === I.RUN_GPX ? 'import/run.gpx' : bytes === I.FIT ? 'import/rides.fit' : bytes === I.PLAN_GPX ? 'import/plan.gpx' : null)
+  const reader = {
+    source: `${S}, the group "readWorkoutFiles (the main-thread path)": readWorkoutFiles(${READER_FILES_SOURCE}, ${READER_OPTS_SOURCE})`,
+    sport: readerOpts.sport,
+    routes: readerOpts.routes,
+    files: readerList.map((f) => ({ name: f.name, type: f.type, ...(fromOf(f.bytes) ? { from: fromOf(f.bytes) } : { text: f.bytes }) })),
+    result: await RF.readWorkoutFiles(
+      readerList.map((f) => new File([f.bytes], f.name, { type: f.type })),
+      readerOpts,
+    ),
+  }
+  out[`${FIXTURES}/workout-import.json`] = jsonSafe(
+    {
+      generator: GENERATOR,
+      source: `${importBlock.script} lines ${importBlock.from}–${importBlock.to} (copied verbatim to ios/Tools/workout-import-fixture.mjs): its files, and its read (routeParse.worker.js#previewFile) for each sport and routes setting; filesFor is the first three of each`,
+      zone: 'Europe/London',
+      now: I.NOW.toISOString(),
+      files: importJsonFiles,
+      results,
+      reader,
+    },
+    'workout-import.json',
+  )
+  return out
+}
+
+// ---------------------------------------------------------------- the README
+
+const FIXTURE_NOTES = {
+  'models-fixture.json': 'F-models: scripts/check-tracker-models.mjs\' module-local fixture (NOW = 2026-09-19 14:32 Europe/London; the 16 trackers, entriesByTracker, runningTimer, WEEK), through the verbatim copy ios/Tools/models-fixture.mjs.',
+  'preset-fields-london-2026-10-18T2020.json': 'src/utils/trackerDraft.js#presetFields for every preset, metric and imperial, at 2026-10-18 20:20 Europe/London (05 §2.33.4), with shapeOf and glyphNameFor; milestone ids stripped.',
+  'preview-utc-2026-10-18T2020.json': 'F-preview-utc: scripts/preview/fixture.mjs#buildFixture at 2026-10-18 20:20 UTC, the global Date pinned (check-trackers), variants default, connected, journal, measured, metrics, metrics+measured.',
+  'preview-london-2026-10-18T2020.json': 'F-preview-london: buildFixture(PREVIEW_DID, 2026-10-18 20:20 Europe/London) for check-home\'s stateOf (artboard, count, evening:2, no-checkins, random-due), check-you (artboard, metrics+private-fields, workouts, areas with spaces on), check-sharing and 06 §5.0 (dashboards).',
+  'preview-london-2026-10-18T2040.json': 'buildFixture at 2026-10-18 20:40 Europe/London: evening:2, evening:3 (check-home).',
+  'preview-london-2026-10-18T2114.json': 'buildFixture at 2026-10-18 21:14 Europe/London: evening:done (check-home).',
+  'preview-london-2026-10-18T0900.json': 'buildFixture at 2026-10-18 09:00 Europe/London: random-due (check-home).',
+  'preview-london-2026-10-18T1400.json': 'buildFixture at 2026-10-18 14:00 Europe/London: artboard (check-home).',
+  'preview-space-london-2026-10-18T2020.json': 'scripts/preview/fixture.mjs#buildSpaceFixture(PREVIEW_DID, ARTBOARD_NOW) Europe/London, default and measured (06 §5.0, check-spaces).',
+  'landing-weeks-london.json': 'src/utils/landingSample.js#buildLandingWeek(landingMoment(visit)) at check-welcome\'s MOMENTS, Europe/London: the expected output of LandingSample\'s port (an oracle, not an input).',
+  'route-tracks.json': '09 §5.1.12: the five workouts of the samples and the 40 seeded walks of ios/Tools/route-walks.mjs (seed 42), each point [String(lat), String(lon), t], with route.js#pathDistance (a string), #storedRoute public and private and #coarseRoute of the public line, Europe/London.',
+  'workout-files.json': '09 §5.2 to §5.4: for each file in WorkoutFiles/samples/ and encoded/, its size, SHA-256 and sniffFormat, the parse head (parseFit or parseGpx: each workout\'s point count, first and last three points, totals and laps) and routeFiles.js#readWorkoutFiles\' answer for routes off, public and private (the tracker\'s sport: run for the GPX samples, ride for rides.fit, none for encoded/), with coarseRoute of each public route.',
+  'workout-import.json': '09 §5.6.1: check-workout-import\'s files (WorkoutFiles/import/) read by its `read` (routeParse.worker.js#previewFile) for run and ride and routes off, public and private (the first three of each are its filesFor), and its seven-file readWorkoutFiles run, through ios/Tools/workout-import-fixture.mjs, NOW 2026-10-17T18:00:00Z.',
+  'WorkoutFiles/samples/': 'scripts/preview/fixtures/\'s four samples byte for byte (run-morning.gpx, run-archive.gpx, rides.fit, broken.gpx), once build.mjs --check says each is the same.',
+  'WorkoutFiles/encoded/': '09 §5.2\'s FIT files: its spec in six layouts, its cuts, chains and session orders (routeParse.js#encodeFitForTest), the hand-built raw-*.fit, and check-routes\' bench-* files (its fitSpec, gpxText and pausedRun through ios/Tools/routes-fixture.mjs).',
+  'WorkoutFiles/import/': 'check-workout-import\'s run.gpx, rides.fit, broken.gpx and plan.gpx, through ios/Tools/workout-import-fixture.mjs.',
+}
+
+// A file under WorkoutFiles/ is listed by its folder (one line a folder).
+const WORKOUT_DIR = 'WorkoutFiles/'
+const fixtureEntry = (name) => (name.startsWith(WORKOUT_DIR) ? name.slice(0, name.indexOf('/', WORKOUT_DIR.length) + 1) : name)
+
+function fixturesReadme(names) {
+  const lines = [
+    '# TrackerKitTests fixtures',
+    '',
+    'Generated by `ios/Tools/export-trackerkit-data.mjs` from the web\'s JS (05 §4.2',
+    'step 0; C-57). Never edit these files by hand: change the JS, run',
+    '',
+    '```',
+    'node ios/Tools/export-trackerkit-data.mjs',
+    '```',
+    '',
+    'from the repo root (Node 22), and commit what it writes. This README is',
+    'written by the same tool.',
+    '',
+    'Each `preview-*` file holds, per variant, what the Swift tests read of a',
+    '`buildFixture()` result: `opts`, `did`, `handle`, `displayName`, `now`,',
+    '`variant`, `snapshot` (the store snapshot, the JS `persist()` keys),',
+    '`storage` (the device keys the harness seeds) and `device` (the same,',
+    'parsed). Dated values are ISO strings; local moments are named with their',
+    'zone in the file.',
+    '',
+    '`WorkoutFiles/` holds the GPX and FIT files the route and file suites read',
+    '(09 §5), each kept as bytes; `workout-files.json`, `route-tracks.json` and',
+    '`workout-import.json` say, by their paths under `WorkoutFiles/`, what the',
+    'JS makes of them. Read a file with `Fixtures.data("WorkoutFiles/…")`, its',
+    'JSON with `TrackerJSON` (never `JSONSerialization`, 00 pitfall 43).',
+    '',
+    '| File | Contents |',
+    '|---|---|',
+    ...[...new Set(names.map(fixtureEntry))].map((n) => {
+      const count = n.endsWith('/') ? names.filter((x) => x.startsWith(n)).length : 0
+      return `| \`${n}\`${count ? ` (${count} files)` : ''} | ${FIXTURE_NOTES[n] || ''} |`
+    }),
+    '',
+  ]
+  return lines.join('\n')
+}
+
+// ---------------------------------------------------------------- run
+
+async function child(part) {
+  const files = part === 'london' ? await londonPart() : part === 'utc' ? await utcPart() : part === 'routes' ? await routesPart() : null
+  if (!files) throw new Error(`unknown part ${part}`)
+  // A workout file's bytes go as base64 (stdout carries JSON text).
+  const texts = Object.fromEntries(Object.entries(files).map(([path, value]) => [path, value instanceof Uint8Array ? { base64: Buffer.from(value).toString('base64') } : jsonText(value)]))
+  process.stdout.write(JSON.stringify(texts))
+}
+
+function parent() {
+  const files = {}
+  for (const [part, env] of Object.entries(PARTS)) {
+    const r = spawnSync(process.execPath, [SELF, '--part', part], {
+      cwd: ROOT,
+      env: { ...process.env, ...LOCALE_ENV, ...env },
+      encoding: 'utf8',
+      maxBuffer: 512 * 1024 * 1024,
+    })
+    if (r.status !== 0) {
+      process.stderr.write(r.stderr || '')
+      throw new Error(`the ${part} part failed (exit ${r.status})`)
+    }
+    for (const [path, value] of Object.entries(JSON.parse(r.stdout))) files[path] = typeof value === 'string' ? Buffer.from(value, 'utf8') : Buffer.from(value.base64, 'base64')
+  }
+
+  const fixtureNames = Object.keys(files)
+    .filter((p) => p.startsWith(`${FIXTURES}/`))
+    .map((p) => p.slice(FIXTURES.length + 1))
+    .sort()
+  for (const n of fixtureNames) if (!FIXTURE_NOTES[fixtureEntry(n)]) throw new Error(`Fixtures/${fixtureEntry(n)} has no line in FIXTURE_NOTES`)
+  files[`${FIXTURES}/README.md`] = Buffer.from(fixturesReadme(fixtureNames), 'utf8')
+
+  let wrote = 0
+  let same = 0
+  for (const [path, bytes] of Object.entries(files)) {
+    const abs = join(ROOT, path)
+    if (existsSync(abs) && readFileSync(abs).equals(bytes)) {
+      same++
+      if (!path.startsWith(`${FIXTURES}/${WORKOUT_DIR}`)) console.log(`  unchanged  ${path}`)
+      continue
+    }
+    mkdirSync(dirname(abs), { recursive: true })
+    writeFileSync(abs, bytes)
+    wrote++
+    console.log(`  wrote      ${path} (${bytes.length} bytes)`)
+  }
+  if (same) console.log(`  (${same} files unchanged, the workout files among them)`)
+  // A fixture this tool no longer writes is stale: a *.json at the top of
+  // Fixtures/, or any file under Fixtures/WorkoutFiles/ (then its empty
+  // folders).
+  const dir = join(ROOT, FIXTURES)
+  for (const name of readdirSync(dir)) {
+    const path = `${FIXTURES}/${name}`
+    if (name.endsWith('.json') && !files[path]) {
+      rmSync(join(dir, name))
+      console.log(`  removed    ${relative(ROOT, join(dir, name))}`)
+    }
+  }
+  // lstat, so a symbolic link is removed as itself, never followed out of
+  // the folder.
+  const sweep = (abs) => {
+    for (const name of readdirSync(abs)) {
+      const child = join(abs, name)
+      if (lstatSync(child).isDirectory()) {
+        sweep(child)
+        if (!readdirSync(child).length) {
+          rmdirSync(child)
+          console.log(`  removed    ${relative(ROOT, child)}/`)
+        }
+      } else if (!files[relative(ROOT, child)]) {
+        rmSync(child)
+        console.log(`  removed    ${relative(ROOT, child)}`)
+      }
+    }
+  }
+  if (existsSync(join(dir, WORKOUT_DIR))) sweep(join(dir, WORKOUT_DIR))
+  console.log(`export-trackerkit-data: ${Object.keys(files).length} files, ${wrote} written`)
+}
+
+if (process.argv[2] === '--part') await child(process.argv[3])
+else parent()

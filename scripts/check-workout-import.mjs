@@ -443,6 +443,7 @@ await group('the words: the title, the legend, the commit, reading, the toast, t
   eq(I.importPrivacyLine('private'), `Routes are kept in your private space. ${SPACE_COPY.notEncrypted}`, 'private: with the not-encrypted sentence')
   eq(I.importPrivacyLine('unavailable'), ROUTES_UNAVAILABLE_NOTE, 'unavailable: no route is saved')
   eq(I.importPrivacyLine('loading'), 'Waiting for your private space.', 'loading: waiting')
+  for (const c of ['constructor', '__proto__', 'toString', 'what']) eq(I.workoutProblemLine('a.gpx', c), 'Couldn’t import a workout in a.gpx: it has no distance or time.', `workoutProblemLine("${c}") reads as no figures`)
   eq(I.importPrivacyLine(null), null, 'routes off: nothing')
   eq(I.importPrivacyLine(undefined), null, 'nothing')
   eq(I.importPrivacyNote('private'), { kind: 'space', text: 'Routes are kept in your private space.', notEncrypted: SPACE_COPY.notEncrypted }, 'the note a PrivacyNote takes')

@@ -33,15 +33,15 @@ function postForm(action, fields) {
 }
 
 // Begin a supporter subscription. `plan` is a plan name the backend maps to a
-// Stripe price ("monthly" | "yearly"). Redirects to Stripe Checkout.
+// Stripe price ("monthly" | "yearly"). Redirects to Stripe Checkout. The
+// session token goes in a form field (a form POST can't set an Authorization
+// header): the backend takes the account from the session, never from the
+// form.
 export function startCheckout(oauthClient, plan) {
   if (!BACKEND_URL) throw new Error('Support is not configured (VITE_BACKEND_URL).')
-  const session = oauthClient?.session
-  postForm(`${BACKEND_URL}/api/stripe/create-checkout-session`, {
-    plan,
-    user_did: session?.did || '',
-    user_handle: session?.handle || '',
-  })
+  const token = oauthClient?.sessionToken
+  if (!token) throw new Error('Not signed in.')
+  postForm(`${BACKEND_URL}/api/stripe/create-checkout-session`, { plan, session_token: token })
 }
 
 // Open the Stripe billing portal to manage/cancel support. The session token
@@ -54,7 +54,7 @@ export function openBillingPortal(oauthClient) {
 }
 
 // Read the signed-in user's support info. Returns
-//   { ok, supporter: { active, tier, source } | null, stripeConfigured: bool | null }
+//   { ok, supporter: { active, tier, source, sources } | null, stripeConfigured: bool | null }
 // `ok` is true only for a status the backend actually answered (a 200 with a
 // JSON body): then `supporter: null` means "not a supporter". A failed read
 // (no backend or session, offline, a non-2xx such as a 503, a thrown fetch, a
@@ -83,7 +83,8 @@ export async function fetchSupportInfo(oauthClient) {
   }
 }
 
-// The active supporters among `dids` (the public badge table, sql/016), as a
+// The active supporters among `dids` (the public trackerapp_supporters view,
+// did and status only, sql/027; it lists current supporters alone), as a
 // Set, or null when it couldn't be asked (no AppView configured, an error
 // answer, a thrown fetch), so a caller can tell "not a supporter" from "don't
 // know" and ask again later (hooks/useSupporters). feedService#loadSupporterSet

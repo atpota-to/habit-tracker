@@ -24,6 +24,14 @@ deferred to the social phase) — plus **Supabase**.
   `sql/024` is applied.
 - ✅ **`sql/025_oauth_scopes.sql` is applied**, so people can connect other apps'
   lexicons for writing (§9).
+- ▢ **`sql/027_supporters_apple.sql`** (supporters through Stripe and the App
+  Store): deploy the backend that needs it first, then apply 027 right after
+  it is live, never the other way round, and never run the backend from
+  before 027 again once it is in (§1, `docs/SUPPORTERS.md`). Where an older
+  backend is live with Stripe on, deploy the new one ahead of the merge (both
+  projects build from `main`, §3, so a merge can put the new web live first,
+  and its checkout would take payments the old backend can't attribute). The
+  `APPSTORE_*` env is optional (§3).
 - ▢ **Private spaces** (optional): `ENABLE_SPACES` on the backend, and the
   personal declaration with `entryPart` and `folderPart` published before
   private fields or private routes are used, or an area holds a private
@@ -50,7 +58,7 @@ matching the `aturi.aturi_*` convention); RLS verified on every table.
 | `sql/014_social_graph_engagement.sql` | `trackerapp_follow_records`, `trackerapp_like_records` (+ feed indexes on `…_entry_records`): the follow graph and likes behind Friends | on + public SELECT |
 | `sql/014_tracker_discovery.sql` | adds `source_uri`/`source_did` to `…_tracker_records`; the `trackerapp_tracker_discovery` view (Discover, save counts) | (alters existing); public SELECT on the view |
 | `sql/015_entry_auto_backfill.sql` | adds `auto`/`backfill` to `…_entry_records` (+ the feed's partial index): connected trackers' entries and imported history | (alters existing) |
-| `sql/016_supporters.sql` | `trackerapp_supporters` (Stripe supporters; a public badge, `docs/SUPPORTERS.md`) | on + public SELECT |
+| `sql/016_supporters.sql` | `trackerapp_supporters` (Stripe supporters; a public badge, `docs/SUPPORTERS.md`). `027` renames the table `trackerapp_supporters_016`, private | on + public SELECT (until `027`) |
 | `sql/017_leveling.sql` | `trackerapp_progress_records`; the `trackerapp_levels` view (XP, a parity contract with `src/utils/leveling.js`) | on + public SELECT |
 | `sql/017_logbook.sql` | adds `title` to `…_entry_records` | (alters existing) |
 | `sql/018_referrals.sql` | `trackerapp_referral_records`, the `trackerapp_referrals` view; re-creates `…_levels` | on + public SELECT |
@@ -63,6 +71,7 @@ matching the `aturi.aturi_*` convention); RLS verified on every table.
 | `sql/025_oauth_scopes.sql` | `trackerapp_oauth_collections`, `trackerapp_oauth_wanted` (granular OAuth scopes, §9) | on, **no policies**, revoked from anon/authenticated → service-role only |
 | `sql/025_units.sql` | adds `dimension`/`unit_override` to `…_tracker_records` and `dimension` to `…_challenge_records`; rebuilds `…_challenge_leaderboard` so a participant whose tracker measures something else, or free text against a measured challenge, isn't scored (units, D-24 and D-25) | (alters existing) |
 | `sql/026_routes.sql` | adds `route` to `…_entry_records`: a workout entry's public route, its encoded polyline only, the ends already cut off (routes, D-28). A private route is never in an entry, so never here; also re-creates `trackerapp_feed_entries` so it carries `route` | (alters existing) |
+| `sql/027_supporters_apple.sql` (▢ not applied) | `trackerapp_supporter_entitlements` (one row per subscription: Stripe, the App Store, Patreon; 016's rows copied in), `trackerapp_appstore_accounts` (each DID's app account token), `trackerapp_appstore_notifications` (Apple's notification log), the `trackerapp_apply_entitlement` function (the ordered write path) and `trackerapp_claim_entitlement` (the only other write: fills an unclaimed purchase's DID, nothing else); 016's table becomes the private `trackerapp_supporters_016` and `trackerapp_supporters` a **view** of `did` and `status` of current supporters only (the badge; nobody who stopped, was refunded or only bought in Sandbox) | the three tables on, **no policies**, revoked from anon/authenticated → service-role only; the view SELECT for anon/authenticated; both functions EXECUTE for service_role only |
 
 > **`011`–`014` are ✅ applied** to the shared `atpota.to` project (idempotent, so
 > safe to re-run; run in order if applying to a fresh project — `010` first). `014`
@@ -86,11 +95,36 @@ matching the `aturi.aturi_*` convention); RLS verified on every table.
 > function, and supporters' column grants. `025_units.sql` and
 > `026_routes.sql` are written over it, so they keep what it added.
 >
+> **`027_supporters_apple.sql` is ▢ not applied yet.** Deploy the backend
+> first (its Stripe and App Store writes go through 027's function, so they
+> fail with 500 and are retried until it lands, and `/api/stripe/status`
+> answers 503 for everyone), then apply 027 right after it is live, minutes
+> not hours: a web page loaded in the gap can't tell a supporter, so it
+> offers checkout even to someone already paying (a page already open keeps
+> what it knew). Never the other way round, since the old webhook answers
+> Stripe 200 on a failed write, so those events would never be retried; and
+> for the same reason, once 027 is in with Stripe on, never run the backend
+> from before it again (no rollback or revert past this release: fix
+> forward; if it ran, resend that window's `customer.subscription.*` events
+> from the Stripe Dashboard once the new backend is back). 016's table is
+> kept as `trackerapp_supporters_016`, a record of its rows, not a rollback
+> path. First run the query in its header
+> ("BEFORE APPLYING"): it lists any view or function built on
+> `trackerapp_supporters`, which the rename would carry along to the
+> private table (none in the repo). 027 takes back the column grants
+> `trackerapp_025_review_fixes` gave on the old table (a table-level
+> `REVOKE` removes them too) and reloads PostgREST's schema cache itself.
+> Proven in PGlite over `001` to `026` with Supabase's roles: anon and
+> authenticated read only the view's `did` and `status`.
+>
 > **On a fresh project**, apply them in filename order. Each can be run
 > again except `017_leveling.sql`: once `018` or a later one has re-created
 > `trackerapp_levels`, re-running `017` stops with `cannot drop columns from
 > view` and nothing after it runs. Skip it when this returns a row:
 > `select 1 from information_schema.columns where table_schema = 'trackerapp' and table_name = 'trackerapp_levels' and column_name = 'referrals';`
+> Likewise `016_supporters.sql` once `027` is in: it stops at its index on
+> what is now a view (skip it when `trackerapp_supporters_016` exists).
+> `027` itself can be run again.
 > `019` truncates the tracker and entry tables, so run it before the
 > consumer has indexed anything. `025` and `026` must be in place before
 > the consumer that promotes their columns.
@@ -150,6 +184,13 @@ import the same repo twice.
 | `OAUTH_CLIENT_ID` | `https://<backend-domain>/oauth-client-metadata.json` |
 | `OAUTH_REDIRECT_URI` | `https://<backend-domain>/oauth/callback` |
 | `FRONTEND_URL` | `https://<frontend-domain>` (allowed redirect target) |
+| `NATIVE_HTTPS_REDIRECTS` | optional, the iOS app's sign-in: a claimed https callback such as `https://<frontend>/oauth/native` (exact; an associated domain of the app; leave unset until the app ships; `backend/README.md` "Native app sign-in") |
+| `NATIVE_REDIRECT_URIS` | optional fallback for the iOS app's sign-in: `to.atpota.tracker://oauth/callback` (exact). Any app can claim a scheme, so a scheme sign-in forces the account's consent page and is refused where the server can't show one; don't set it in production where the https kind works |
+| `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_MONTHLY`, `STRIPE_PRICE_YEARLY` | optional, Stripe supporters (`docs/SUPPORTERS.md`; needs `sql/016` and `sql/027`). The webhook secret is required with Stripe on: without it the webhook applies nothing |
+| `APPSTORE_BUNDLE_ID`, `APPSTORE_APP_APPLE_ID` | optional, App Store supporters from the iOS app: `to.atpota.tracker` and the app's Apple ID (App Store Connect → App Information); both, or the `/api/appstore/*` endpoints answer `503 not_configured` |
+| `APPSTORE_SANDBOX_BADGES` | `false` in production (`true` lets TestFlight and sandbox purchases light the badge, only on a backend with its own Supabase project, never one sharing production's `SUPABASE_URL`: the public view reads each row's `counts` alone, so its Sandbox rows would light production's badge, and production's session tokens work there too) |
+| `APPSTORE_ONLINE_CHECKS` | optional, `false` turns off OCSP checks on Apple's certificates (default on) |
+| `APPSTORE_ISSUER_ID`, `APPSTORE_KEY_ID`, `APPSTORE_PRIVATE_KEY` | optional, the In-App Purchase key (secret; the `.p8` on one line, `\n` for newlines) |
 
 > **Set `BASE_URL`, `OAUTH_CLIENT_ID`, and `OAUTH_REDIRECT_URI` explicitly** to your
 > stable backend domain. If you don't, they fall back to Vercel's per-deployment
@@ -258,7 +299,12 @@ See `jetstream-consumer/README.md` for the systemd unit and details.
   (e.g. `https://<frontend>.vercel.app`). The frontend sends the page's own
   address as the redirect target (its path and a one-time `?signin=` nonce
   on its origin); the backend only allows `FRONTEND_URL`'s origin. Update it
-  and redeploy the backend.
+  and redeploy the backend. From the iOS app, the same answer means
+  neither `NATIVE_HTTPS_REDIRECTS` nor `NATIVE_REDIRECT_URIS` lists the app's
+  callback character for character (the backend's logs name any entry it
+  ignored, and why). `400 NATIVE_CONSENT_UNSUPPORTED` means the app signed in
+  through the custom-scheme fallback to an account whose server can't show a
+  consent page: use the https callback.
 - **Sign-in comes back, but the app is still signed out** (the address loses
   its `?session=&did=` and nothing else happens). The app takes a session only
   from a sign-in this browser started in the last 15 minutes: `signIn()` keeps

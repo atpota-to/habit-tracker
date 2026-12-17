@@ -357,7 +357,7 @@ Flags
                        preferences.units; signed out the device's language instead) |
                        device:metric | device:imperial (only the device's language, en-GB or en-US,
                        leaving the account's unset). The file name says -units-<s>
-  --stripe <mode>      the fake BFF's /api/stripe/status: off | configured | supporter
+  --stripe <mode>      the fake BFF's /api/stripe/status: off | configured | supporter | appstore
   --report <mode>      the fake BFF's /moderation/report: sent (default) | not-set-up | signed-out
                        | rate-limited | error | hold (no answer before the shot: Send stays busy)
   --bsky-profile       an app.bsky.actor.profile record in the account's own repo

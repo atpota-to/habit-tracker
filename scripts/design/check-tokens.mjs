@@ -13,7 +13,8 @@
 // 2. Completeness. Every --l-* role resolves to a colour for every label in
 //    both themes; every var(--x) used in src/ui is defined somewhere.
 // 3. No hex outside tokens.css. Any hex colour in src/**/*.{css,jsx,js} fails,
-//    except in tokens.css itself. In src/ui, rgb()/hsl() literals fail too.
+//    except in tokens.css itself and the words NOT_COLOURS lists (a mailbox
+//    number in an address). In src/ui, rgb()/hsl() literals fail too.
 // 4. Rule 1. Nothing in src/ui imports from src/state, src/services or src/app
 //    (the dev-only gallery may import src/app/theme.js); nothing in src/app,
 //    src/screens or src/main.jsx brings back a path of the legacy UI the swap
@@ -40,6 +41,15 @@ const L_ROLES = [
 // a trailing slash means the whole folder.
 const IGNORE = {
   'src/ui/tokens.css': 'the tokens file: the one place hex lives',
+}
+
+// Words that only look like a hex colour, by file, with the reason. Each is blanked
+// from its line before the hex rule reads it, so the rest of the line is still
+// checked; one no longer in its file fails, so the list never goes stale.
+const NOT_COLOURS = {
+  'src/constants/legal.js': [
+    ['Suite 400 #747', 'the mailing address: a mailbox number, not a colour'],
+  ],
 }
 
 // ---------------------------------------------------------------- parsing
@@ -313,11 +323,15 @@ for (const file of srcFiles) {
   const r = rel(file)
   if (ignored(r)) continue
   const text = readFileSync(file, 'utf8')
+  const words = (NOT_COLOURS[r] || []).map(([w]) => w)
+  for (const w of words) if (!text.includes(w)) hexHits.push(`${r}  "${w}" is listed in NOT_COLOURS but no longer in the file: remove it`)
   text.split('\n').forEach((line, n) => {
-    for (const m of line.matchAll(HEX)) hexHits.push(`${r}:${n + 1}  ${m[0]}`)
+    const read = words.reduce((l, w) => l.split(w).join(' '.repeat(w.length)), line)
+    for (const m of read.matchAll(HEX)) hexHits.push(`${r}:${n + 1}  ${m[0]}`)
     if (r.startsWith('src/ui/')) for (const m of line.matchAll(FUNC_COLOR)) hexHits.push(`${r}:${n + 1}  ${m[0]}…  (colour literal: use a token)`)
   })
 }
+for (const r of Object.keys(NOT_COLOURS)) if (!srcFiles.some((p) => rel(p) === r)) hexHits.push(`${r} is listed in NOT_COLOURS but isn't a source file: remove it`)
 for (const h of hexHits) failures.push(`HEX ${h}`)
 
 // Rule 1 for src/ui (and no way back to the deleted legacy UI).

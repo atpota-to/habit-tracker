@@ -18,7 +18,7 @@
 // the file's or a track's name (a GPX name can name a place), or the clock:
 // the full track lives only here, only while the file is read. Its only
 // import is the pure model.
-import { FILE_PROBLEMS, parseWorkoutFile, previewWorkouts } from '../utils/routeParse.js'
+import { isFileProblem, parseWorkoutFile, previewWorkouts } from '../utils/routeParse.js'
 
 const SUMMARY_KEYS = ['sport', 'sportNamed', 'startedAt', 'endedAt', 'distance', 'moving', 'elevation', 'hr', 'hrMax', 'cadence', 'cadenceUnit', 'calories', 'points']
 
@@ -52,7 +52,7 @@ export function previewFile(input, { sport = null, routes = null } = {}) {
     }))
     return { workouts }
   } catch (e) {
-    return { problem: e?.code && FILE_PROBLEMS[e.code] ? e.code : 'damaged' }
+    return { problem: isFileProblem(e?.code) ? e.code : 'damaged' }
   }
 }
 

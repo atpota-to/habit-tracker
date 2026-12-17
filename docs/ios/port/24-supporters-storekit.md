@@ -13,6 +13,19 @@ only declarations read from Apple's DocC JSON (§2) but could not be compiled
 here (StoreKit is Apple-only). Anything not confirmed is marked
 **[unverified]**.
 
+**Update (2026-12-17): web `2ac5180` and S0.7 as built** (this file followed
+web `71efad6` until then). §5's server half is code now:
+`sql/027_supporters_apple.sql` (not 025: 025 and 026 were taken),
+`backend/lib/{supporters,appstore,appstore-db,apple-roots}.js`,
+`backend/api/appstore/*` and the Stripe changes, with
+`check-appstore.mjs` at 219 checks (184 as first built; PR #174's review
+added the claim, `trackerapp_claim_entitlement`, and checks of 027's
+text). Nothing is deployed and 027 is not
+applied (§5.11). Where a §5 code block differs from the built file, the
+built file is the source of truth and the note before the block says how
+it differs. §6 to §9 are still spec (no Swift of this file is in `ios/`).
+The update log at the end lists every change.
+
 **Owner decision (2026-10-20).** On iOS people support the app by
 subscribing in the app through Apple's system (StoreKit). This replaces I-6's
 default in 00 §8 (hide every purchase path).
@@ -25,7 +38,8 @@ iOS: I-6's default (00 §8); 03 §2.11 (Stripe link-out); 03 §3.8's
 buttons; 13 §12.8 on iOS (there is no Stripe return); 00 §4.3's
 `Tracker/Platform/SupportLinks.swift` (deleted); `AppConfig.patreonURL` and
 `TRACKER_PATREON_URL`. The web keeps Stripe and Patreon unchanged except the
-small changes in §5.8 and §5.9.
+small changes in §5.8 and §5.9 (S0.7 also made Stripe's checkout
+session-bound and its webhook fail closed, §5.8).
 
 Contents: 0 short version · 1 the web feature and what changes · 2 StoreKit 2
 on iOS 27 · 3 products and App Review · 4 how it fits together · 5 server ·
@@ -53,10 +67,14 @@ elsewhere · 12 owner questions · verification log.
   link or web link in any storefront (§3.5). Someone who already supports on
   the web or Patreon sees a read-only line and is never offered a second
   payment.
-- **Server.** `trackerapp_supporters` becomes a public **view** (`did`,
-  `status`) over a private `trackerapp_supporter_entitlements` table that
-  holds Stripe, App Store and Patreon rows; a DID is a supporter while any of
-  its rows is active (the union rule). New: `sql/025_supporters_apple.sql`,
+- **Server (S0.7, built, not deployed).** `trackerapp_supporters` becomes
+  a public **view** (`did`, `status`) over a private
+  `trackerapp_supporter_entitlements` table that holds Stripe, App Store
+  and Patreon rows; a DID is a supporter while any of its rows is active
+  (the union rule). The view lists current supporters only, `status`
+  always `'active'`: a DID whose support ended, was refunded or was only
+  ever Sandbox is absent, never `'inactive'`. New:
+  `sql/027_supporters_apple.sql`,
   `backend/lib/{supporters,appstore,appstore-db,apple-roots}.js`,
   `backend/api/appstore/{account-token,verify,notifications}.js` (App Store
   Server Notifications V2 with Apple's `@apple/app-store-server-library`
@@ -79,7 +97,8 @@ elsewhere · 12 owner questions · verification log.
 - **App Review.** The main risk is 3.1.2(a) "ongoing value" for a
   badge-only subscription (§3.4). Plan B, ready in App Store Connect but not
   submitted: a non-renewing "Supporter for a year" (I-47).
-- **Plan.** S0.7 (backend and SQL), K3.8 (TrackerKit halves), N6.5 (StoreKit
+- **Plan.** S0.7 (backend and SQL; built 2026-12-16, to be deployed in
+  §5.11's order), K3.8 (TrackerKit halves), N6.5 (StoreKit
   in the app), F7.4 (App Store Connect and the sandbox run-through). Owner
   questions: I-47 plan B, I-48 Terms and Privacy policy URLs, I-49 a US-only
   web link.
@@ -88,8 +107,8 @@ elsewhere · 12 owner questions · verification log.
   `SupportModel.offers` stays `.unavailable` (nothing attaches StoreKit), so
   the Settings screen built in A5.15 shows the Support row only to existing
   supporters, read-only: exactly I-6's old default. The backend half (S0.7)
-  can land any time, in any session, and changes nothing the web shows
-  except the App Store supporter line.
+  is built and can be deployed any time (§5.11's order); it changes nothing
+  the web shows except the App Store supporter line.
 
 ---
 
@@ -112,6 +131,20 @@ elsewhere · 12 owner questions · verification log.
 
 No migration after 016 touches the supporters table.
 
+That table is the web at `71efad6`, before S0.7. Since S0.7 (web
+`2ac5180` and this branch): `sql/027` turns `trackerapp_supporters` into
+the view of current supporters (§5.3); checkout takes the account from the
+session (a Bearer header or the `session_token` form field) and only
+`plan` from the form, and `supporterService.startCheckout` posts `{ plan,
+session_token }` (§5.8); the webhook writes entitlement rows and applies
+nothing without `STRIPE_WEBHOOK_SECRET` (§5.8); `status` answers
+`appStoreConfigured` and `supporter: { active, tier, source, sources }`
+(§5.8); the portal reads the newest active Stripe row's customer (§5.4
+`stripeCustomerOf`); `SettingsRows.jsx` has the App Store line (§5.9).
+`SupporterBadge.jsx` and `useSupportReturn.js` are unchanged;
+`useSupporters.js`, `useSupportInfo.js` and `feedService.js#loadSupporterSet`
+changed only in comments (the badge's set read is the same query).
+
 ### 1.2 What reading it turned up (fixed by §5)
 
 1. **`stripe_customer` and `stripe_subscription` are readable by anyone.**
@@ -131,6 +164,21 @@ No migration after 016 touches the supporters table.
    feed prominence or credit. iOS promises only the badge (§3.2), the rule
    D-23 / I-4 sets for referral rewards (show only rewards that exist).
    The doc is updated in S0.7 (§11.3).
+
+All three are fixed as built (S0.7): 027's view has `did` and `status`
+only, Stripe writes its own entitlement rows, and `docs/SUPPORTERS.md`
+("What a supporter gets: the badge, and nothing more") and CLAUDE.md
+("Three ways in, one badge") promise the badge alone. The build's review
+found three more, fixed there too: the view as §5.3 first wrote it still
+listed everyone who had ever supported, as `inactive` (SEC-2: it now lists
+current supporters only); checkout took the DID from the form (SEC-3: it
+takes the session's); and one event dated in the future could hold a row
+against every real one (SEC-4: `signed_at` counts as at most now + 5
+minutes, §5.3, §5.4). PR #174's review found one more, fixed there too: a
+verify whose JWS was signed before the notification that stored an
+unclaimed purchase couldn't claim it, since the ordered write skipped the
+older event whole (C1: `trackerapp_claim_entitlement` fills an empty DID
+and nothing else, §5.3, §5.7).
 
 ### 1.3 What iOS does instead
 
@@ -423,6 +471,17 @@ accident. The web keeps `Manage your support` (Stripe portal).
   subscription, not a second one). No other DID is ever named. Moving a
   subscription between DIDs is not in v1 (it would need Set App Account
   Token behind a confirmation).
+- **Several accounts signed in on one device** (P9.1, D-29; 03 §2.2a: a
+  switch is an in-process store swap, not a reload). The same rules hold
+  for whichever account is active: the subscription stays the DID's whose
+  token it carries, and a switch re-reads both halves for the account
+  switched to (§6.7, §7.4), so nothing of one account's support shows
+  under another's. A transaction StoreKit delivers while another account
+  is active (an Ask to Buy approved after a switch, say) is posted under
+  the active account's session, answers 409 `other_account` and is
+  finished (C-92); Apple's notification names the token's DID, so the
+  badge still reaches the account that bought it. One with no token goes
+  to the first account that verifies it, as before (§4.2).
 - **One app account, a second Apple Account** (another device): the backend
   says the DID supports through Apple, this device's StoreKit sees nothing,
   and the sheet says `You support the app through the App Store with another
@@ -442,12 +501,14 @@ accident. The web keeps `Manage your support` (Stripe portal).
       ├─ POST /api/appstore/verify (Bearer, JWS) ──► verify (Production, else Sandbox)
       │                                               claimFor(session DID, token's DID, row's DID)
       │                                               trackerapp_apply_entitlement ─────► trackerapp_supporter_entitlements
+      │                                               + trackerapp_claim_entitlement (an unclaimed purchase: its did only)
       │  ◄─ { supporter }                                                                  (stripe | apple | patreon rows)
       └─ tx.finish()
  App Store ── POST /api/appstore/notifications (signedPayload) ──► verify, dedupe by notificationUUID
                                                                    owner = token's DID ?? row's DID ──► (same table)
  Stripe ── POST /api/stripe/webhooks ──► apply_entitlement(provider 'stripe') ──────────────► (same table)
  web + app ── GET trackerapp_supporters?select=did&status=eq.active&did=in.(…) (anon) ──► VIEW: did, status
+                                                                                          (current supporters only; status always 'active')
  web + app ── GET /api/stripe/status (Bearer) ──► union for the session DID: { active, tier, source, sources }
 ```
 
@@ -456,7 +517,7 @@ accident. The web keeps `Manage your support` (Stripe portal).
 | Environment | Verified by | Public badge | Notes |
 |---|---|---|---|
 | Production | `SignedDataVerifier(…, Environment.PRODUCTION, bundleId, appAppleId)` | yes | App Store builds |
-| Sandbox | `SignedDataVerifier(…, Environment.SANDBOX, bundleId)` | only with `APPSTORE_SANDBOX_BADGES=true` | TestFlight, sandbox testers, **App Review** (the reviewer still sees the badge on their own You tab, which reads the device's StoreKit status, §6.4) |
+| Sandbox | `SignedDataVerifier(…, Environment.SANDBOX, bundleId)` | only with `APPSTORE_SANDBOX_BADGES=true`, set only on a backend with its own Supabase project (§5.2) | TestFlight, sandbox testers, **App Review** (the reviewer still sees the badge on their own You tab, which reads the device's StoreKit status, §6.4) |
 | Xcode (StoreKit Testing) | never: signed by Xcode's local certificate, and the library skips signature checks for `XCODE`/`LOCAL_TESTING`, so the backend never builds such a verifier | no | the app doesn't post `.xcode` transactions (§7.5) |
 
 Verification tries Production first and Sandbox when Production answers
@@ -491,7 +552,11 @@ Rules (§5.5 `claimFor`, `ownerFor`; all checked):
 - **verify** binds to the session DID only. A token issued to another DID,
   or a row another DID already holds, is `409 other_account`. A purchase with
   no token (bought outside the app, an offer code, or before tokens) is
-  claimed by the first verifying session if nobody holds it; with the In-App
+  claimed by the first verifying session if nobody holds it: its event is
+  applied without a DID, then claimed in one statement that fills only an
+  empty DID (`trackerapp_claim_entitlement`), so another account verifying
+  it at the same moment gets `409 other_account`, and a JWS signed before
+  the notification that stored it still claims it (§5.7). With the In-App
   Purchase key configured the backend then stamps the DID's token on it with
   **Set App Account Token**, so later notifications name the DID too.
 - **notifications** take the token's DID, else the row's, else store the
@@ -515,6 +580,13 @@ turns the row off at once regardless. The status endpoint's `source` and
 `tier` are the most recently updated active row's; `sources` lists every
 active provider (`apple`, `patreon`, `stripe`).
 
+The public view holds exactly the DIDs this rule passes, each with
+`status` `'active'` (027 as built, SEC-2): a DID with no active row is
+absent, never `'inactive'`, so no reader may expect `'inactive'`, and
+absent means "not a supporter now". The web's and the app's reads
+(`select=did&status=eq.active&did=in.(…)`, §4) work unchanged; the
+`status` filter is now redundant but harmless.
+
 ### 4.4 Apple's events → entitlement state → badge
 
 | Event (V2 notification, or a verify) | `data.status` | Entitlement state | Badge |
@@ -530,12 +602,22 @@ active provider (`apple`, `patreon`, `stripe`).
 | `TEST`, `CONSUMPTION_REQUEST`, `PRICE_INCREASE`, `RENEWAL_EXTENSION`, `REFUND_DECLINED`, `EXTERNAL_PURCHASE_TOKEN`, `METADATA_UPDATE`, `MIGRATION`, `PRICE_CHANGE`, `RESCIND_CONSENT`, `ONE_TIME_CHARGE` (until plan B) | | unchanged | |
 | another product, `FAMILY_SHARED` or `ASSIGNED` ownership | | ignored (200) | |
 
-Precedence (first match): a `revocationDate`, then `REFUND`/`REVOKE`, then
-`data.status`, then the type, then renewal info, then expiry. **Ordering:**
+Precedence (first match): a `revocationDate` (except on `REFUND_REVERSED`,
+which reinstates whatever the transaction still says), then
+`REFUND`/`REVOKE`, then `data.status`, then the type, then renewal info,
+then expiry. Renewal info counts only when its `originalTransactionId` is
+the transaction's: the library checks Apple's signature on renewal info
+but not its bundle id, so this check is load-bearing (`appstore.js` as
+built). **Ordering:**
 every write carries `signed_at` (the notification's `signedDate`, or the
-transaction's on verify; Stripe's `event.created`), and an event older than
-the stored one is not applied, so retries and Apple's unordered delivery
-can't undo a refund, and a stale JWS posted by a device can't revive one.
+transaction's on verify; Stripe's `event.created`, never later than
+now), and an event older than the stored one is not applied, so retries
+and Apple's unordered delivery can't undo a refund, and a stale JWS posted
+by a device can't revive one (it can still claim an unclaimed purchase's
+DID, never its state: §5.7). A `signed_at` counts as at most now + 5
+minutes (027's function and `mergeEntitlement` alike, SEC-4), so one
+future-dated event
+can't hold a row against every real one; a NULL stays NULL.
 **Idempotency:** notifications are logged by `notificationUUID`; one already
 processed answers `200 { duplicate: true }`; one seen but not finished is
 processed again.
@@ -553,18 +635,25 @@ five times, at 1, 12, 24, 48 and 72 hours after the previous attempt, about
 
 | File | New or changed | What |
 |---|---|---|
-| `sql/025_supporters_apple.sql` | new | §5.3 (number: the next free one when it lands; 024 is the last today) |
-| `backend/lib/supporters.js` | new | provider-neutral entitlements: the union rule, the ordered merge, live store, `readSupport` (§5.4) |
+| `sql/027_supporters_apple.sql` | new | §5.3 (written as 025; built as 027, since `025_oauth_scopes.sql`, `025_units.sql` and `026_routes.sql` came first); PR #174's review added `trackerapp_claim_entitlement`, the only write besides the ordered one |
+| `backend/lib/supporters.js` | new | provider-neutral entitlements: the union rule, the ordered merge, the claim (`claimEntitlement`, `liveStore().claim`), live store, `readSupport` (§5.4) |
 | `backend/lib/appstore.js` | new | config, `entitlementFromApple`, `claimFor`, `ownerFor`, `makeVerify`, the live verifiers and API client (§5.5) |
 | `backend/lib/apple-roots.js` | new | Apple Root CA - G3, embedded (§5.5) |
 | `backend/lib/appstore-db.js` | new | the two private App Store tables (§5.6) |
 | `backend/api/appstore/account-token.js`, `verify.js`, `notifications.js` | new | §5.7 |
 | `backend/lib/stripe.js`, `api/stripe/webhooks.js`, `status.js`, `create-portal-session.js` | changed | onto entitlements; `status` gains `sources` and `appStoreConfigured` (§5.8) |
-| `backend/scripts/check-appstore.mjs` | new | §5.10; `package.json` `"check:appstore": "node scripts/check-appstore.mjs"` |
+| `backend/api/stripe/create-checkout-session.js` | changed (S0.7, not in the first draft) | session-bound, `plan` only (§5.8) |
+| `backend/scripts/check-appstore.mjs` | new | §5.10 (219 checks after PR #174's review; 184 as first built); `package.json` `"check:appstore": "node scripts/check-appstore.mjs"`, and `"check"` runs it after `check-push` and `check-native-auth` |
 | `backend/package.json` | changed | `"@apple/app-store-server-library": "^3.1.0"` (3.1.0, 2026-05-06, the latest; it covers API 1.21 and the notification fields used here) |
 | `backend/env.example` | changed | §5.2 |
-| `src/screens/settings/SettingsRows.jsx`, `src/hooks/useSupportInfo.js` | changed | the web's App Store supporter line (§5.9) |
+| `src/screens/settings/SettingsRows.jsx`, `src/hooks/useSupportInfo.js` | changed | the web's App Store supporter line; since PR #174's review the sheet's choice is `useSupportInfo.js#supportSheetChoice` (§5.9) |
+| `src/services/supporterService.js` | changed (S0.7) | `startCheckout` posts `{ plan, session_token }` and throws `Not signed in.` without a session (§5.8) |
+| `src/hooks/useSupporters.js`, `src/services/feedService.js` | changed (S0.7) | comments only: the set read is the view (§5.3) |
+| `scripts/check-referrals.mjs` | changed (S0.7) | the status and portal cases on entitlement rows, and `supportSheetChoice` (§5.9); 22 cases |
+| `scripts/preview/{flags,shoot,socialFixture}.mjs`, `scripts/preview/README.md`, `scripts/check-preview-social.mjs` | changed (S0.7) | `--stripe appstore`: the fake BFF answers an App Store-only supporter |
+| `src/constants/legal.js` | changed (S0.7) | the App Store in the privacy policy and the terms; `POLICY_DATE` December 17, 2026: S0.7 moved it from December 14 with its supporter lines, main's P9.1 moved it to December 16 for its accounts paragraph, and the branch moved it to December 17 once both were in, since main's December 16 text has no App Store lines (§9.5, I-48); PR #174's review added Patreon and the App Store random ID's own lines on that date |
 | `docs/SUPPORTERS.md` | changed | App Store section; the promise is the badge only (§11.3) |
+| `docs/SETUP.md`, `docs/design/data-map.md` §3.11, `backend/README.md`, CLAUDE.md | changed (S0.7) | 027 and its deploy order; `sources` and `appStoreOnly`; the App Store endpoints (§11.3) |
 
 No `vercel.json` change: the routes are called as `/api/appstore/…` (like
 `/api/stripe/…`), the Apple root is embedded (no file to bundle), and the
@@ -574,9 +663,22 @@ Stripe there is no raw-body signature).
 
 ### 5.2 Backend environment
 
+Built (`backend/env.example` is the source of truth): this block with
+`sql/027`, a line under its first comment (`Both of these are needed (with
+Supabase above). ../docs/SUPPORTERS.md.`) and one on the key (`A secret:
+set it in the Vercel project's env vars, never in a committed file.`).
+"Configured" means `APPSTORE_BUNDLE_ID` and an `APPSTORE_APP_APPLE_ID`
+that is a safe integer above 0 (`appStoreConfig`), plus a Supabase client.
+The Stripe block above it now says `STRIPE_WEBHOOK_SECRET` is required with
+Stripe on (§5.8). "Run 027 first" is about turning the App Store on: the
+backend itself is deployed before 027 (§5.11). `APPSTORE_SANDBOX_BADGES`'s
+comment is the built one (PR #174's review, SEC-R1; the first draft said
+"a staging backend may set it"): a staging backend that sets it needs its
+own Supabase project.
+
 ```
 # ── App Store supporters (optional; the iOS app's Support sheet) ────────────
-# Run sql/025_supporters_apple.sql first. Leave unset to keep the App Store
+# Run sql/027_supporters_apple.sql first. Leave unset to keep the App Store
 # endpoints off (503 not_configured); the iOS sheet then can't be bought from.
 APPSTORE_BUNDLE_ID=to.atpota.tracker
 # The app's Apple ID: App Store Connect → the app → App Information → Apple ID.
@@ -584,7 +686,10 @@ APPSTORE_APP_APPLE_ID=
 # OCSP revocation checks on the signing certificates (default on).
 # APPSTORE_ONLINE_CHECKS=false
 # Let Sandbox purchases (TestFlight, sandbox testers) light the public badge.
-# Keep false in production; a staging backend may set it.
+# Keep false in production. true only on a backend with its own Supabase
+# project, never one sharing production's database (SUPABASE_URL above): the
+# public view reads each row's `counts` alone, so its Sandbox rows would light
+# production's badge, and production's session tokens work there too.
 APPSTORE_SANDBOX_BADGES=false
 # Optional In-App Purchase key (Users and Access → Integrations → In-App
 # Purchase): Set App Account Token for purchases made outside the app, test
@@ -594,7 +699,92 @@ APPSTORE_KEY_ID=
 APPSTORE_PRIVATE_KEY=
 ```
 
-### 5.3 `sql/025_supporters_apple.sql`
+### 5.3 `sql/027_supporters_apple.sql`
+
+**Built as `sql/027_supporters_apple.sql`, the source of truth.** It
+differs from the block below in:
+
+- **The view lists current supporters only** (SEC-2): `SELECT e.did,
+  'active'::text AS status … GROUP BY e.did HAVING bool_or(<the union
+  rule>)`, not a `CASE` giving `'inactive'`. A DID whose support ended, was
+  refunded or was only ever Sandbox is absent. No reader may expect
+  `'inactive'`; the web's and the app's reads work as before (§4.3).
+- **Grants hardened.** `REVOKE ALL ON … trackerapp_supporters FROM anon,
+  authenticated` before its `GRANT SELECT` (the schema's default
+  privileges would otherwise leave anon write privileges on the view);
+  `GRANT SELECT, INSERT, UPDATE, DELETE` to `service_role` on the three
+  private tables, beside the revokes; and a note that a table-level
+  `REVOKE` also takes back any column-level grant.
+- **The function clamps `signed_at`** (SEC-4): it stores `CASE WHEN
+  p_signed_at IS NULL THEN NULL ELSE LEAST(p_signed_at, NOW() + INTERVAL
+  '5 minutes') END`, so NULL stays NULL and one future-dated event can't
+  hold a row; `mergeEntitlement` matches (§5.4).
+- **The header** has a BEFORE APPLYING query (`pg_depend` and `pg_proc`:
+  any view or function built on the old table, none in the repo) and says
+  that once 027 has run 016 can't be run again (`docs/SETUP.md`: it stops
+  at its index on what is now a view); 027 itself can. Step 2's backfill
+  is the block's (`signed_at` = the 016 row's `updated_at`), now with a
+  comment saying why: an older Stripe event can't move the row back.
+
+PR #174's review (C1, SEC-R1 and the deploy findings) changed it again:
+
+- **The claim, a second write function** (C1):
+  `trackerapp_claim_entitlement(p_provider TEXT, p_external_id TEXT,
+  p_did TEXT) RETURNS SETOF trackerapp.trackerapp_supporter_entitlements`,
+  `LANGUAGE sql`, `SET search_path = trackerapp, pg_temp`, not `SECURITY
+  DEFINER`, after the apply function: `UPDATE … SET did = p_did,
+  updated_at = NOW() WHERE e.provider = p_provider AND e.external_id =
+  p_external_id AND e.did IS NULL AND p_did IS NOT NULL RETURNING e.*`. It
+  fills an unclaimed purchase's `did` and nothing else (`state` and
+  `signed_at` stay the stored event's), in one statement, so of two
+  accounts verifying the same purchase at once the second gets no row
+  (verify answers it 409, §5.7), never a move; and it claims even when the
+  device's JWS was signed before the notification that stored the row,
+  which apply's ordering guard skips whole. Step 7 revokes it from
+  `PUBLIC, anon, authenticated` and grants `EXECUTE` to `service_role`, as
+  the apply function; its comment says both write functions are revoked,
+  and the closing `NOTIFY` picks up "the view and the functions". JS twin:
+  `claimEntitlement` (§5.4).
+- **The header** lists six objects: item 5 is "the ordered write path (the
+  claim, 6, is the only other write)", with the 5-minute bound and
+  "future-dated events can't … hold it" (the block's item 5 is "the one
+  write path"), and item 6 is the claim. Item 2 is the view of current
+  supporters only (SEC-2, above). **PARITY** names three pairs (the view
+  and `isActiveNow`, apply's `ON CONFLICT` rule and `mergeEntitlement`,
+  the claim and `claimEntitlement`) and says `check-appstore.mjs` runs the
+  vectors through the JS twins and compares the file's view, apply and
+  claim, as whole statements, and its grants with the text they stand
+  for, running no SQL (§5.10).
+- **DEPLOY ORDER** (deploy-1 to deploy-3): the migration right after the
+  backend is live (minutes, not hours), not "the same day"; until it lands
+  the status answers 503 for everyone, and a web page loaded in that gap
+  can't tell a supporter and still offers checkout (one already open keeps
+  what it knew). New: once 027 has run with Stripe on, never run the
+  pre-027 backend again (no rollback or revert past it: fix forward), since
+  its webhook answers Stripe 200 on a failed write into the view; if it ran
+  anyway, resend that window's `customer.subscription.*` events once the
+  new backend is back (the Stripe Dashboard's Resend, or `stripe events
+  resend <id>`). §5.11 has the whole order.
+- **016's table** (step 2's comment): kept, readable by nobody, as a
+  record of 016's rows until a later migration drops it; not a rollback
+  path, since the pre-027 backend's webhook writes into what is now a
+  view, fails, and still answers Stripe 200. The
+  block's comment says it "stays one release for rollback".
+- **The `counts` column comment** (SEC-R1): false for Sandbox unless the
+  backend runs with `APPSTORE_SANDBOX_BADGES=true`, "which only a backend
+  with its own Supabase project may: the view reads counts alone,
+  whichever backend wrote the row".
+
+The build's own runs, in PGlite 0.6.3 (001 to 026 as a non-superuser
+owner, then 027 twice), all passed (the builder's 52 checks, the
+reviewers' 161 and 72); the last, after the SEC fixes, 113/113, which also
+applies this 027 over the build's first, `CASE`-view 027. After PR #174's
+review the reviewers' runner (001 to 027, 027 twice) passes 178/178: its
+161 and 17 for the claim (the grants, `PUBLIC` with no `EXECUTE`, a stale
+event that apply alone leaves unclaimed and the claim fills, the view
+then listing the DID, a claimed row never moving, a refunded row claimed
+but lighting no badge, a NULL DID claiming nothing). The paragraph
+below is the first draft's run.
 
 Verified on PostgreSQL 16 with `anon`, `authenticated` and `service_role`
 (BYPASSRLS) roles and the schema's default grants: applied over 016 with two
@@ -609,7 +799,7 @@ table).
 
 ```sql
 -- ============================================================================
--- 025_supporters_apple.sql — Supporters through the App Store (trackerapp schema)
+-- 027_supporters_apple.sql — Supporters through the App Store (trackerapp schema)
 --
 -- docs/ios/port/24-supporters-storekit.md §5. The iOS app sells the supporter
 -- subscription through Apple; the web keeps Stripe. A DID can support through
@@ -807,9 +997,53 @@ NOTIFY pgrst, 'reload schema';
 
 ### 5.4 `backend/lib/supporters.js`
 
+**Built: `backend/lib/supporters.js` is the source of truth.** It differs
+from the block below in:
+
+- `SIGNED_AT_SLACK_MS` (5 minutes, exported): `mergeEntitlement` counts an
+  incoming `signed_at` as at most `nowMs` + 5 minutes before comparing,
+  NULL left alone, as 027's function does (SEC-4). The doc comment now
+  names `environment` among the fields that only ever fill in or change
+  (the code below already keeps the stored one when none comes in).
+- `stripeCustomerOf(rows, nowMs)` (new, exported; SEC-3): the customer of
+  the newest Stripe row that counts now and names one, else of the newest
+  Stripe row that names one, so a lapsed Stripe supporter still reaches
+  the portal and a newer row that isn't this account's paying
+  subscription never takes over Manage. §5.8's `getSupporter` used the
+  first row found.
+- `liveStore(getClient = null)` takes the Supabase client getter
+  (`lib/stripe.js` passes its own; the check scripts' stub loader needs
+  it), and its `run(code, fn)` codes a thrown request as well as an
+  `{ error }` answer (`SUPPORTER_READ_FAILED` or `SUPPORTER_WRITE_FAILED`),
+  so a network failure is a 503, never "not a supporter". `forDid` returns
+  `[]` for anything that isn't an array.
+- The header says the view lists only DIDs that pass `isActiveNow`
+  (anyone else absent, never `'inactive'`).
+- `claimEntitlement(existing, did, nowMs = Date.now())` (new, exported;
+  PR #174's review, C1): the JS twin of 027's
+  `trackerapp_claim_entitlement`. With a stored row whose `did` is null
+  and a DID given, it answers `{ row: { ...existing, did, updated_at },
+  applied: true }`; with no row, a row already claimed or no DID,
+  `{ row: existing || null, applied: false }`. Nothing else changes, so a
+  claim never revives a state or moves `signed_at`.
+- `liveStore()` gains `claim(provider, externalId, did)`:
+  `rpc('trackerapp_claim_entitlement', { p_provider, p_external_id:
+  String(externalId), p_did })` through `run(SUPPORTER_WRITE_FAILED, …)`,
+  answering the row, or `null` when it already had a DID. The check
+  script's in-memory store has the same `claim` over `claimEntitlement`.
+- The header names the claim as the one other write ("a verify applies an
+  unclaimed purchase's event without a did, then claims it there, so the
+  first account keeps it and a stale event still claims it"), and says
+  `check-appstore.mjs` runs the vectors through the JS and checks 027's
+  rule text against these constants, running no SQL (the block: "asserts
+  the vectors both must satisfy").
+
+`isActiveNow`, `supporterUnion`, `toRow`, `readSupport` and `PROVIDERS`
+are as below.
+
 ```js
 /**
- * Supporter entitlements, provider-neutral (sql/025_supporters_apple.sql).
+ * Supporter entitlements, provider-neutral (sql/027_supporters_apple.sql).
  *
  * One PRIVATE row per (provider, external_id) in
  * trackerapp_supporter_entitlements: a Stripe subscription (sub_…), an App
@@ -982,6 +1216,32 @@ module.exports = {
 ```
 
 ### 5.5 `backend/lib/appstore.js` and `backend/lib/apple-roots.js`
+
+**Built: `backend/lib/appstore.js` and `apple-roots.js` are the source of
+truth.** `apple-roots.js` exports the same root and hash (only its comment
+differs). `appstore.js` differs from the block below in:
+
+- `entitlementFromApple`: a `revocationDate` decides `refunded` or
+  `revoked` except on `REFUND_REVERSED`, which reinstates whatever the
+  transaction still says (§4.4; this closes the second pass's open
+  question on a reversed refund). The renewal-info guard (renewal info
+  counts only when its `originalTransactionId` is the transaction's) is
+  unchanged, and its comment now says why it is load-bearing: the
+  library's `verifyAndDecodeRenewalInfo` checks Apple's signature but not
+  the bundle id.
+- `V` covers the library's `VerificationStatus` 0 to 7
+  (`INVALID_CHAIN_LENGTH` 5, `INVALID_CERTIFICATE` 6, `FAILURE` 7), with a
+  `V_NAME` lookup (not exported).
+- `makeVerify`'s error carries `statuses` (each verifier's, by name, as
+  `Production:INVALID_ENVIRONMENT`, for the logs) beside `status` and
+  `retryable`.
+- `appStoreConfig`: `appAppleId` must be a safe integer above 0, else
+  `null` (and the App Store is not configured).
+- The header's `APPSTORE_SANDBOX_BADGES` line (PR #174's review, SEC-R1):
+  "Default off. Only on a backend with its own Supabase project: the
+  writer decides a row's `counts`, and the public view reads it alone."
+  (the block: "Default off in production"). `sandboxBadges` is read as
+  below.
 
 ```js
 /**
@@ -1207,9 +1467,13 @@ App Store JWS chains (the library also checks the leaf's OID
 
 ### 5.6 `backend/lib/appstore-db.js`
 
+**Built: `backend/lib/appstore-db.js` is the source of truth.** It differs
+from the block below only in `liveAppleDb(getClient = null)`, which takes
+the Supabase client getter as `liveStore` does (§5.4).
+
 ```js
 /**
- * The two PRIVATE App Store tables (sql/025): the app account token issued
+ * The two PRIVATE App Store tables (sql/027): the app account token issued
  * to each DID, and the log of notifications already handled (idempotency).
  * Service role only; RLS on with no policy, client roles revoked.
  */
@@ -1270,6 +1534,70 @@ module.exports = { ACCOUNTS_TABLE, NOTIFICATIONS_TABLE, liveAppleDb };
 ```
 
 ### 5.7 The three endpoints
+
+**Built: `backend/api/appstore/{account-token,verify,notifications}.js` are
+the source of truth;** `account-token.js` and `notifications.js` keep the
+logic of the blocks below. All three differ in what they document and
+log: a verification failure logs its `statuses` (never a JWS or a token),
+`notifications.js` names its 64 KB limit `MAX_PAYLOAD`, and each header
+lists every answer. `verify.js` also differs in how it writes (PR #174's
+review, C1), between `claimFor` and the stamp:
+
+- `held` is whether the row read had a DID. The event is applied with
+  `did: claim.claimed ? null : claim.did`, so a purchase nobody held when
+  it was read is applied without a DID (the block applies `did:
+  claim.did`), and `landed` keeps the row apply returned (`null` when the
+  event was older than the stored one).
+- When `claim.claimed`, or when apply skipped the event and nobody held
+  the row (`!landed && !held`), it calls
+  `entitlements.claim('apple', e.externalId, did)` (027's
+  `trackerapp_claim_entitlement`, §5.3), which fills only an empty DID;
+  `landed` becomes its row. So a JWS signed before the notification that
+  stored an unclaimed purchase (Apple signs the transaction before the
+  notification that embeds it), which apply skips whole, still claims it,
+  leaving the stored state and `signed_at` as they were; and an event
+  whose token names this DID fills the DID through apply, or through the
+  claim when apply skipped it.
+- When that claim lands nothing and the verify was claiming
+  (`claim.claimed`), it reads the row again and answers `409
+  other_account` when another DID now holds it: another verify claimed it
+  between this one's read and its write, a conflict, never a move. The
+  same DID's other verify winning is a 200.
+- Set App Account Token stamps only once its claim landed: `!e.token &&
+  claim.claimed && landed` (with `claim.claimed`, `landed` is the claim's
+  row; the block has no `landed`), so a verify whose claim another one
+  won stamps nothing.
+- Its header's 200 line reads "applied (or older than what is stored:
+  then only an unclaimed purchase's did is filled)" and its 409 line adds
+  "(also one that claimed it after this read it)".
+
+The store the handlers take (`deps.entitlements`) therefore has `claim`
+beside `apply`, `byExternalId` and `forDid` (§5.4). Their URLs are
+`${TrackerBackendURL}/api/appstore/…`. What the app receives, in full:
+
+| Endpoint (POST, JSON) | Answer | Body | The app (§6.6, §6.7) |
+|---|---|---|---|
+| `account-token` (Bearer) | 200 | `{ success:true, appAccountToken }` (a lower-case UUID, issued once per DID and kept) | `token = .ready` |
+| | 401 | `{ success:false, authenticated:false }` (no or refused session) | throws: `.failed` |
+| | 503 | `{ success:false, authenticated:false }` (the session store failed) | throws: `.failed` |
+| | 503 | `{ success:false, code:'not_configured' }` (no App Store settings or Supabase; checked first) | throws: `.failed` |
+| | 503 | `{ success:false, code:'retry' }` (the token couldn't be read or written) | throws: `.failed` |
+| | 405 | not a POST | throws: `.failed` |
+| `verify` (Bearer; `{ signedTransaction, signedRenewalInfo? }`, each ≤ 16 KB) | 200 | `{ success:true, supporter }` (the status's union after this purchase; also when the event was older than the one stored, which then only claims an unclaimed purchase) | `.supporter(info)` |
+| | 400 | `{ success:false, code:'invalid' }` (didn't verify, or isn't a JWS) | `.rejected("invalid")` |
+| | 401, 503 | `{ success:false, authenticated:false }` (the session) | `.unavailable` |
+| | 409 | `{ success:false, code:'other_account' }` (another DID's token or row, or a claim another DID won after this verify read the row) | `.otherAccount` |
+| | 422 | `{ success:false, code: 'not_ours' \| 'family_shared' \| 'not_purchased' \| 'no_transaction' }` | `.rejected(code)` |
+| | 503 | `{ success:false, code: 'not_configured' \| 'retry' }` | `.unavailable` |
+| | 500 | `{ success:false }` (a database error) | `.unavailable` |
+| | 405 | not a POST (the app never sends one) | `.unavailable` |
+| `notifications` (Apple only; `{ signedPayload }` ≤ 64 KB) | 200 | `{ success:true }`, or `{ success:true, duplicate:true }` | (not the app's) |
+| | 400, 503, 500 | `invalid`; `not_configured` or `retry`; a database error | Apple retries |
+
+A verify for a purchase with no token that the session claims also stamps
+the DID's token on it through Set App Account Token when the In-App
+Purchase key is set and its claim landed (§4.2). `GET /api/stripe/status`
+is §5.8's.
 
 `POST /api/appstore/account-token`:
 
@@ -1524,6 +1852,62 @@ CORS is the `vercel.json` `/api/(.*)` header block (already `*` with
 
 ### 5.8 Stripe onto entitlements, and the status shape
 
+**Built: `backend/lib/stripe.js` and `backend/api/stripe/*.js` are the
+source of truth.** They differ from the sketch below in:
+
+- `stripe.js`: `store = () => liveStore(getSupabaseClient)`;
+  `stripeSignedAt(eventCreated, nowMs)` is `min(eventCreated * 1000,
+  nowMs)` (null when not a finite number), not `eventCreated * 1000`;
+  `syncStripeEntitlement(…, { nowMs })` uses it; `getSupporter` returns
+  `stripe_customer: stripeCustomerOf(rows, now)` (§5.4: the newest active
+  Stripe row's, else the newest one's; the sketch took the first row
+  found) and codes any uncoded read error as `SUPPORTER_READ_FAILED`.
+  Exports drop `upsertSupporter` (which `syncStripeEntitlement` replaces)
+  and add `syncStripeEntitlement`, `stripeSignedAt` and
+  `SUPPORTER_WRITE_FAILED`.
+- `webhooks.js` fails closed: without `STRIPE_WEBHOOK_SECRET` it answers
+  `503 'Webhook signing is not configured.'` and applies nothing (only
+  `NODE_ENV=development` skips the signature check). `active` is
+  `ACTIVE_STATUSES.has(status) && tier !== null`, so a price that isn't
+  one of the two supporter prices is written `inactive`. A failed write
+  answers 500 (Stripe retries); an event older than the stored one answers
+  200 with a log line. The module is CommonJS throughout:
+  `module.exports.config = { api: { bodyParser: false } }` (was an ESM
+  `export const config`).
+- `create-checkout-session.js` (not in the sketch; SEC-3) is session-bound:
+  the session token from `Authorization: Bearer` or the `session_token`
+  form field, checked with `validateWithDetails`; the DID is the
+  session's, and the body's `user_did`, `user_handle` and `price_id` are
+  ignored. Only `plan` (`monthly` | `yearly`) is read. Answers: 303 to
+  Stripe Checkout; 400 `Unknown or missing plan.`; 401 (no token, or not a
+  live session); 503 (Stripe not configured, or the session store failed);
+  405 (not a POST); 500 (Stripe refused the session).
+  The Stripe metadata is `{ user_did, plan, source: 'tracker-app' }` (no
+  handle). The web's `startCheckout` posts `{ plan, session_token }`, so
+  deploy the backend before, or with, the web.
+- `create-portal-session.js` changed only in its comment: it opens the
+  portal for `getSupporter().stripe_customer`, answers 404 when there is
+  none (an App Store-only or Patreon-only supporter) and 503 on a read
+  failure.
+
+`status.js`, every answer (Bearer):
+
+| Answer | Body |
+|---|---|
+| 200 | `{ success:true, authenticated:true, stripeConfigured, appStoreConfigured, supporter: { active, tier, source, sources } \| null }` |
+| 401 | `{ success:false, authenticated:false, error:'Missing authorization' }` (no Bearer), or `{ success:false, authenticated:false }` (a refused session) |
+| 503 | `{ success:false, authenticated:false }` (the session store failed) |
+| 503 | `{ success:false, authenticated:true, error:'Supporter status unavailable' }` (the rows couldn't be read) |
+| 500 | `{ success:false, error }` |
+| 405 | not a GET |
+
+`supporter: null` means no row at all; rows with none active read
+`{ active:false, tier, source, sources: [] }` (`tier` and `source` the
+latest row's); active, `source` and `tier` are the most recently updated
+active row's and `sources` every active provider in `apple`, `patreon`,
+`stripe` order. The app reads `supporter` (§6.6) and not
+`appStoreConfigured` (§6.6 says why).
+
 `backend/lib/stripe.js` (sketch; names kept so the endpoints change little):
 
 ```js
@@ -1572,6 +1956,50 @@ supporter can still reach the portal).
 
 ### 5.9 The web side of an App Store supporter
 
+**Built (S0.7) as written below, with one difference:** the App Store note
+shows whenever `appStoreOnly` and not `manageOnPatreon`, whatever
+`showStripe` is (the plan below put it in place of the `Manage your
+support` button, which only exists with Stripe on). At HEAD (web
+`2ac5180` plus S0.7) `SettingsRows.jsx` has `manageOnPatreon` at line 359,
+`supportSources` and `appStoreOnly` at 362 to 363, `supportActions` at 366
+to 368, the sheet's `initialFocus` at 541, the foot at 545, the supporter
+branch at 550 to 566 (the note at 557 to 558: `You support the app through
+the App Store. You can change it in your Apple Account settings.`) and the
+offline line at 590; the support row (lines 199 to 208) is unchanged.
+Main's changes to the file since `71efad6` (Units, Accounts, the legal
+rows, Your data's parts hold) don't touch the row or the sheet.
+`check-referrals.mjs` had 21 cases at S0.7, passing (`node
+scripts/check-referrals.mjs`); its `backend status` check (from line 428)
+answers entitlement rows and covers `Apple active, Stripe lapsed`, `both
+counting` and `only a lapsed row`, and the portal's 503, 404 (no row; an
+App Store supporter), 303 and a lapsed Stripe supporter's 303.
+
+**PR #174's review (copy-1) moved the sheet's choice into one pure
+function,** `useSupportInfo.js#supportSheetChoice({ isSupporter,
+supporter, showStripe, patreonUrl })` → `{ manageOnPatreon, appStoreOnly,
+manageStripe, actions }`, which `SettingsRows.jsx` reads (line 360) in
+place of its own `manageOnPatreon`, `supportSources`, `appStoreOnly` and
+`supportActions`. `sources` falls back to `[source]` when an older backend
+sends none. `manageStripe` is `isSupporter && showStripe && sources has
+'stripe'`; `manageOnPatreon` is the newest support being Patreon with a
+Patreon link set, and now false when `manageStripe` (a Stripe plan that
+counts keeps `Manage your support`, so it can be cancelled from Settings,
+as the Terms say); `appStoreOnly` is as above; `actions` is
+`manageOnPatreon || manageStripe` for a supporter, else `showStripe ||
+patreonUrl`. The supporter branch (lines 542 to 560) draws `Manage your
+support` on `manageStripe`, not on `support.showStripe`, so a supporter
+only through Patreon with no link, or only through Stripe with Stripe
+off, has only `Done`. The note (line 550), `initialFocus` (533), the foot
+(535) and the offline line (582) are as above, read off the choice; the
+support row (lines 199 to 208) is unchanged. `check-referrals.mjs` has 22
+cases: the new `the Support sheet: a Stripe plan that counts keeps Manage
+your support (supportSheetChoice)` runs the choice through Patreon newest
+with a Stripe plan (Stripe on and off), Patreon alone with and without a
+link, Stripe alone with Stripe off, the App Store with each of the others,
+an older backend's `source` alone and someone who isn't a supporter, and
+checks that the sheet keeps no copy of the rule. The iOS sheet offers no
+Stripe or Patreon button (§3.5, §8), so none of this reaches §6.4.
+
 Rebased onto the web at `71efad6`; line numbers are that commit's.
 
 - `src/hooks/useSupportInfo.js` (unchanged since `80b1978`): no code change.
@@ -1604,6 +2032,61 @@ Rebased onto the web at `71efad6`; line numbers are that commit's.
   `{ active: true, source: 'apple', sources: ['apple'] }`.
 
 ### 5.10 `backend/scripts/check-appstore.mjs`
+
+**Built: `backend/scripts/check-appstore.mjs` is the source of truth, 219
+checks in nineteen groups** (`cd backend && node scripts/check-appstore.mjs` →
+`219/219 checks passed`, run 2026-12-17 under Node 22 with `node_modules`;
+`npm run check` runs it after `check-push` and `check-native-auth`; 184
+in sixteen groups as first built). Every check in the
+block below is in it (`TEST → 200, nothing written` reworded as `TEST →
+200, logged, nothing written`); it adds the build's cases (the vectors
+for 027's view and clamp, the coded live store, the Stripe write path,
+webhook and checkout, and the real library refusing what Apple didn't
+sign) and loads `lib/*.js` through a stub loader, which is why
+`liveStore` and `liveAppleDb` take a client getter (§5.4, §5.6). PR #174's
+review added 35 (C1, copy-3): a group that reads `sql/027` as text (no SQL
+runs: comments dropped, whitespace folded) and compares the view's whole
+statement, apply's `INSERT`, its 5-minute bound and ordering guard, which
+columns its `DO UPDATE SET` fills in or replaces (against
+`mergeEntitlement` given an event of all nulls), the claim's whole body,
+both functions' `LANGUAGE sql` and fixed `search_path` with no `SECURITY
+DEFINER`, their revokes, and every grant the file makes, with the JS
+twins and the constants (`EXPIRY_SLACK_MS` the view's two `INTERVAL '1
+day'`, `SIGNED_AT_SLACK_MS` apply's `INTERVAL '5 minutes'`); the claim's
+live-store calls (a failed claim `SUPPORTER_WRITE_FAILED`, a row already
+claimed `null`, the RPC's name and three parameters); a verify whose JWS
+was signed before the notification still claiming an unclaimed purchase
+(and a refunded one, which stays refunded; and one carrying Bob's
+token, which claims it and stamps nothing), with `claimEntitlement`'s own
+cases; and a claim another account wins between the read and the write
+answering 409, the row staying the winner's and nothing stamped (the
+same account's other verify winning: 200, nothing stamped). The fake
+store has `claim` over `claimEntitlement`. By group:
+
+| Checks | Group |
+|---|---|
+| 29 | `entitlementFromApple` maps Apple state to a supporter state |
+| 20 | the union rule on `isActiveNow` (the view's text is checked against it below) |
+| 7 | `mergeEntitlement` is order-proof |
+| 16 | `sql/027`'s rules read as their JS twins (the text, not a database) |
+| 8 | `claimFor` and `ownerFor` |
+| 15 | verification order, the embedded root and the config |
+| 12 | the live store over a fake Supabase client: errors are coded, never "not a supporter" |
+| 13 | notifications: applied once, in order, idempotent |
+| 7 | notifications: Sandbox, renewal info, retries and config |
+| 5 | notifications: a purchase with no token waits to be claimed |
+| 11 | verify: a JWS signed before the notification still claims an unclaimed purchase (C1) |
+| 5 | verify: a claim another account wins between the read and the write is a conflict, never a move |
+| 15 | verify: session-bound, never the body |
+| 2 | Stripe and Apple together |
+| 7 | account token |
+| 11 | Stripe's write path: `syncStripeEntitlement`'s exact arguments |
+| 17 | Stripe webhook: only signed events, and only the supporter prices count (SEC-3, SEC-4) |
+| 13 | Stripe checkout: the session's DID and a plan name, never the body's (SEC-3) |
+| 6 | the real verifiers refuse what Apple did not sign (a JWS with no certificate chain is `INVALID_CERTIFICATE`; skipped, not failed, without `npm install`) |
+
+The block below is the first draft's (84 checks, 2026-10-20), kept for
+its reasoning.
 
 Run here: `84/84 checks passed`.
 
@@ -1895,14 +2378,40 @@ process.exit(failures ? 1 : 0);
 
 ### 5.11 Deploy order and operations
 
-1. Deploy the backend with the new env (§5.2). Until step 2, its Stripe and
-   App Store writes fail with 500 (Stripe retries for up to three days,
-   Apple as §4.4) and `/api/stripe/status` answers 503 (the clients keep
-   what they knew).
-2. The same day, apply `sql/025` to the shared project (the `trackerapp`
-   schema is already exposed). It reloads PostgREST's schema cache itself.
-   Not the other way round: the old webhook only logs a failed upsert into
-   the view and answers 200, so Stripe would never retry those events.
+**State (2026-12-17): nothing is deployed and 027 is not applied**
+(`docs/SETUP.md` marks it ▢). The order below is `docs/SETUP.md`'s and
+`docs/SUPPORTERS.md`'s as built.
+
+1. Deploy the backend with the new env (§5.2; `APPSTORE_SANDBOX_BADGES`
+   false in production, true only on a backend with its own Supabase
+   project) ahead of the web. The web's checkout posts only
+   `session_token`, which only the new backend reads (§5.8): against an
+   older backend it would start a subscription no webhook could attribute
+   to a DID, while the old web against the new backend is refused (401)
+   before any payment. Both Vercel projects build from `main`
+   (`docs/SETUP.md` §3), so a merge starts both builds and either can go
+   live first: where an older backend is live with Stripe on, deploy the
+   new one ahead of the merge (promote its preview of the release, or
+   `vercel deploy --prod` in `backend/`), apply 027 (step 2), then merge;
+   where none is live yet, merge, then apply 027 once the backend is up.
+   Until step 2, its Stripe and App Store writes fail with 500 (Stripe
+   retries for up to three days, Apple as §4.4) and `/api/stripe/status`
+   answers 503 for everyone: a web page already open keeps what it knew,
+   but one loaded in the gap can't tell a supporter, so its sheet offers
+   checkout even to someone already paying. Keep the gap short.
+2. Right after the backend is live (minutes, not hours), run 027's BEFORE
+   APPLYING query (its header: any view or function built on the old
+   table; expect no rows), then apply `sql/027` to the shared project (the
+   `trackerapp` schema is already exposed). It reloads PostgREST's schema
+   cache itself. Not the other way round: the old webhook only logs a
+   failed upsert into the view and answers 200, so Stripe would never
+   retry those events. For the same reason, once 027 has run with Stripe
+   on, never run the backend from before 027 again: no rollback or revert
+   past this release (fix forward). If it ran anyway, resend that window's
+   `customer.subscription.*` events once the new backend is back (the
+   Stripe Dashboard: the webhook's events, Resend; or `stripe events
+   resend <id>`). Once 027 has run, 016 can't be run again (skip it when
+   `trackerapp_supporters_016` exists); 027 itself can.
 3. App Store Connect: set both notification URLs (§9.1 step 7), then call
    **Request a Test Notification** (`AppStoreServerAPIClient.requestTestNotification()`,
    needs the In-App Purchase key) and check `Get Test Notification Status`;
@@ -1911,8 +2420,10 @@ process.exit(failures ? 1 : 0);
    (`getNotificationHistory(null, { startDate, endDate, onlyFailures: true })`,
    then each `paginationToken`) and post each `signedPayload` to the
    endpoint (idempotent).
-5. The `trackerapp_supporters_016` table is dropped in the migration after
-   the next one that touches supporters, once no rollback is wanted.
+5. The `trackerapp_supporters_016` table is kept, readable by nobody, as a
+   record of 016's rows until a later migration drops it. It is not a
+   rollback path: the backend from before 027 still runs, but its webhook
+   writes into what is now a view, fails, and answers Stripe 200 (step 2).
 
 Logs carry the notification type and errors, never a JWS, a token or a
 customer id.
@@ -1931,7 +2442,7 @@ customer id.
 | `Util/Social/SupportWords.swift` | every iOS support string (§6.5) |
 | `Services/SupporterService.swift` (owner 03) | `SupporterInfo.sources`; `appAccountToken(token:)`, `verifyAppStore(...)`; removes `checkoutURL`, `portalURL`, `patreonURL`, `stripeEnabled` (§6.6) |
 | `Net/AppConfig.swift` (owner 03) | `termsURL`, `privacyPolicyURL`; removes `patreonURL` (§6.6) |
-| `Store/Social/SupportModel.swift` (owner 13) | gains the App Store readings and the token and verify calls (§6.7) |
+| `Store/Social/SupportModel.swift` (owner 13) | gains the App Store readings and the token and verify calls, and P9.1's `accountChanged(to:)` and `forgetToken(of:)` (§6.7) |
 | `Util/Social/SupportStatus.swift` (owner 13) | unchanged; its `isSupporter` reads `SupportSheetModel.isSupporter` |
 | `Tests/TrackerKitTests/Util/Social/SupportSheetModelTests.swift` | §6.8 |
 | `Tests/TrackerKitTests/Store/SupportModelTests.swift` (new; 13 has no `SupportModel` suite, 00 §4.6) | §10.1 |
@@ -2468,7 +2979,7 @@ public enum SupportVerifyAnswer: Sendable, Equatable {
     case supporter(SupporterInfo?)   // 200: the union after this purchase
     case otherAccount                // 409 other_account
     case rejected(String)            // 400 invalid, 422 not_ours / family_shared / not_purchased / no_transaction
-    case unavailable                 // no backend or token, offline, 401, 5xx, a body that isn't JSON: try later
+    case unavailable                 // no backend or token, offline, 401, 405, 5xx, a body that isn't JSON: try later (§5.7)
 }
 
 public struct SupporterService: Sendable {
@@ -2481,6 +2992,17 @@ public struct SupporterService: Sendable {
     public func verifyAppStore(token: String?, signedTransaction: String, signedRenewalInfo: String?) async -> SupportVerifyAnswer
 }
 ```
+
+The backend as built sends `sources` always (§5.8), and lists them in
+`apple`, `patreon`, `stripe` order; the lenient decode stays for an older
+backend. The status also answers `appStoreConfigured` (S0.7). The app
+doesn't read it: `SupportInfo` keeps `ok`, `supporter` and
+`stripeConfigured` (03 §2.8.14, §3.8). A backend without the App Store
+settings answers the token call 503 `not_configured`, so `token` is
+`.failed` and the sheet reads `tokenFailed` with the plans disabled
+(§8.3): one gate, the token, and no new input. Every failure §5.7 lists
+maps as its table says: a verify answer of 401, 500 or 503 is
+`.unavailable`, so the transaction stays unfinished (C-92).
 
 Both new calls use `${TrackerBackendURL}/api/appstore/…` (no rewrite, like
 Stripe's). `checkoutURL`, `portalURL`, `patreonURL`, `stripeEnabled` and
@@ -2519,7 +3041,11 @@ it) and gains:
     // Network:
     public func loadToken() async                       // once per DID per session; .failed on error
     public func verify(_ s: AppStoreSubscription) async -> SupportVerifyOutcome
-    public func signedOut()                              // clears every field above
+    public func signedOut()                              // clears every field above and every cached token
+
+    // Accounts (P9.1, D-29; the rules below):
+    public func accountChanged(to did: String)          // the active DID is now `did` (a switch, an account added, a carry-on)
+    public func forgetToken(of did: String)             // `did` was signed out of or forgotten here: its cached token goes
 }
 public enum SupportVerifyOutcome: Sendable, Equatable { case verified, otherAccount, rejected, retryLater }
 ```
@@ -2548,6 +3074,51 @@ Rules:
   `linkedElsewhere` and `server`, keeps `offers`, and the app calls
   `AppStoreSupport.refresh()` (the StoreKit reading is per Apple Account,
   not per DID, so it is read again but not cleared).
+
+**Several accounts on one device** (P9.1, D-29). On the web a switch
+reloads the page, which drops `useSupportInfo`'s shared reading. On iOS a
+switch is an in-process store swap (03 §2.2a, 02 §3.10
+`switchStores(to:)`, 11 C-197), so the model starts over itself, by
+these rules (13 §1.3 and 02 §3.10 point here):
+
+- **When.** The active DID changes when you switch (Welcome back or the
+  Accounts sheet), when a sign-in adds an account, and when you sign out
+  of the account you're in and another is still signed in here (03
+  `logout` → `SignOutResult.next`). `SupportModel`'s row of 02's
+  account-change hub (02 §3.10, C-129, row 7) carries both calls:
+  at `arrived(did)`, once `switchStores(to:)` has bound the stores, it
+  calls `support.accountChanged(to: did)` and then starts
+  `appStore.refresh()` in a `Task`; at `leaving(did, why)` it calls
+  `support.forgetToken(of: did)` for `.signedOut` and `.forgotten`, never
+  for `.switched`. A sign-out with no next account is `signedOut()`, and
+  a sign-in with nothing bound is the sign-in path, as before.
+- **`accountChanged(to:)`** (a no-op for the DID already active): the
+  account-change rule above (`server` and `token` `.unknown`,
+  `linkedElsewhere` false), and also `activity` back to `.idle` and the
+  3, 8 and 15 s re-checks stopped. Then 13's status read starts for the
+  new DID, as at sign-in. `offers`, `store` and `canMakePayments` are
+  kept (they belong to the storefront and the Apple Account, not the
+  DID) and `refresh()` reads them again; when the subscription carries a
+  token, `storeChanged` asks for the new DID's own (from this session's
+  cache when it is there, else `POST /api/appstore/account-token`), so
+  until it is known the subscription never counts for the new DID
+  (`isMine`, C-89).
+- **An answer belongs to the DID that asked.** A status read, a token or
+  a verify that comes back after the change writes nothing into the
+  model (13 §1.3: an answer for the account left is dropped). A verify
+  still returns its outcome, so `AppStoreSupport` finishes the
+  transaction by the backend's answer (C-92).
+- **An Ask to Buy waiting** was bought with the token of the account
+  left. Once approved, `Transaction.updates` delivers it while another
+  account is active: it is posted under that account's session, answers
+  409 and is finished (§3.7), and no approved toast shows (the activity
+  was reset).
+- **The token cache** is memory only, keyed by DID: a switch keeps the
+  account left's, so switching back asks nothing; `forgetToken(of:)`
+  drops one account's and `signedOut()` drops them all. Nothing of support is kept
+  on disk per account, so the swap has nothing else to rebind: the
+  container keeps its `support` and `appStore` instances (02 C-127),
+  and `AppStoreSupport`'s listeners keep running.
 
 ### 6.8 Tests (`SupportSheetModelTests`, 16 cases, all passing on Linux)
 
@@ -2750,7 +3321,11 @@ depend on either. `SocialServicesTests` gains the `SupporterService` cases of
 appStore: AppStoreSupport`; `AppContainer.live()` builds them and calls
 `appStore.start()` (so `Transaction.updates` is listened to before launch
 finishes, the same moment C-41 sets the notification delegate). Both go into
-the environment in `AppRootView`.
+the environment in `AppRootView`. Its row of the account-change hub (02
+§3.10, C-129) calls `support.forgetToken(of: did)` at `leaving` for
+`.signedOut` and `.forgotten`, and `support.accountChanged(to:)` then
+`appStore.refresh()` at `arrived` (§6.7); a switch keeps both
+instances.
 
 The code below has not been compiled (no StoreKit on Linux); every StoreKit
 call matches a declaration in §2.1.
@@ -2998,8 +3573,9 @@ final class AppStoreSupport {
 | Foreground (C-41 `scenePhase`, same 30 s floor as the resync) | `refresh()` |
 | The Support sheet opens | `refresh()`, `model.loadToken()`, `model` status read (13) |
 | `manageSubscriptionsSheet` closes | `refresh()` |
-| Sign-in as another DID | `model` clears its DID fields (§6.7), then `refresh()` |
-| Sign-out | `model.signedOut()`; listeners keep running (a later purchase on this Apple Account finishes once someone signs in) |
+| The active DID changes with an account bound (a switch, an account added at sign-in, a sign-out that carries on): the hub's `arrived` | `model.accountChanged(to:)` (§6.7), then `refresh()` |
+| Signed out of, or forgot, an account here: the hub's `leaving` (`.signedOut`, `.forgotten`) | `model.forgetToken(of: did)` (its cached token) |
+| Sign-out with no account left here | `model.signedOut()`; listeners keep running (a later purchase on this Apple Account finishes once someone signs in) |
 
 The background refresh task (C-41) does nothing StoreKit-related.
 
@@ -3050,9 +3626,12 @@ dropped its `Close` foot for the same reason (`SettingsRows.jsx`, `support.isSup
 4. The **link row** under the notes when `showsLinks`: `Terms of use` ·
    `Privacy policy` · `Restore purchases` (`text`-variant `sm` buttons of
    10's `ConceptButtonStyle`, 44 pt high, wrapping). Terms and Privacy
-   open in Safari (`openURL`); a missing
+   open 11's in-app Safari sheet over this one (`openLegal(.terms)`,
+   `openLegal(.privacy)`; C-194, as the landing and Settings do;
+   was `openURL`); a missing
    privacy URL fails the Release build (§9.2), so the row never has a dead
-   link. Restore is busy `Restoring` while `restoring`.
+   link (a Debug build without one leaves `Privacy policy` out, as 11
+   does). Restore is busy `Restoring` while `restoring`.
 
 `.manageSubscriptionsSheet(isPresented: $managing, subscriptionGroupID:
 appStore.groupID ?? "")` on the sheet's content; `Manage your support` sets
@@ -3122,7 +3701,7 @@ supporter.` (the sheet exists only signed in).
 You's head wears `SupporterBadge` when `SupportModel.isSupporter` (the
 backend's union, or this device's own entitling subscription for this DID:
 one carrying this DID's token or none, never one whose token can't be
-checked yet, §6.4 `isMine`) or the public table says so (13 §13, unchanged),
+checked yet, §6.4 `isMine`) or the public view says so (13 §13, unchanged),
 so a purchase shows at once on You even before the backend answers, and an
 App Reviewer on Sandbox sees it. The token loads as soon as StoreKit reports
 a subscription that carries one (§6.7). Every other surface (cards,
@@ -3251,7 +3830,8 @@ and the `storekit.external-*` entitlements this app doesn't use).
 Xcode's Signing & Capabilities editor. If a provisioning error names a
 `storekit` or `in-app-purchase` entitlement, don't add a key: check the App
 ID is explicit (`to.atpota.tracker`). No App Group, widget or intent change:
-nothing outside the app reads support state.
+nothing outside the app reads support state, whichever account is active
+(P9.1 changes nothing here: support keeps nothing in the App Group).
 
 ### 9.5 Privacy
 
@@ -3264,11 +3844,35 @@ nothing outside the app reads support state.
   identity, App Functionality, not tracking.
 - **Data kept:** only what §5.3's columns list. The backend never stores a
   JWS, price, currency or storefront, though the transaction carries them.
-- **Public:** only `did` and `status`; that someone supports is public by
-  design (the badge), how and how much is not.
+- **Public:** only `did` and `status`, and only for a DID that supports
+  now (027 as built: one who stopped, was refunded or only bought in
+  Sandbox is absent); that someone supports is public by design (the
+  badge), how and how much is not.
 - **Privacy policy** (owner, I-48) must say: supporting through the App
   Store sends the purchase's identifiers to the app's server to show the
-  badge; the badge is public; Apple handles payment.
+  badge; the badge is public; Apple handles payment. S0.7 wrote these into
+  the web's `src/constants/legal.js` (`POLICY_DATE` `December 17, 2026`:
+  S0.7 moved it from December 14 with the Supporters lines, `2ac5180`
+  set December 16 for P9.1's accounts paragraph, and the branch moved it
+  to December 17 over both), pending
+  the owner's review (I-48): the privacy policy's Supporters
+  paragraph (the App Store's transaction ID and whether it was a test
+  purchase; since PR #174's review: "For the App Store, the iOS app asks
+  us for a random ID for your account (when you open its support options,
+  or when it finds an App Store subscription on your device), so we can
+  match Apple’s updates to your account, and we keep a log of those
+  updates"), `Apple’s App Store` under the services, the Apple Account's
+  subscription settings under your choices, the supporter records kept
+  after support ends with the log; and the terms' Supporting and Refunds
+  paragraphs (`ask Apple for a refund there`). PR #174's review also gave
+  the random ID its own retention line ("we keep it until you ask us to
+  delete it, whether or not you went on to support {app}, because a
+  purchase made with it later must still find your account"), let you ask
+  to delete it, named it in the short version ("in the iOS app, a random
+  ID that links App Store purchases to your account") and added Patreon
+  (the Supporters paragraph's member ID, the services, your choices, the
+  terms); `POLICY_DATE` stays December 17, 2026. The page is the web's
+  `/privacy`, the URL I-48's default names once it is deployed.
 
 ### 9.6 The StoreKit configuration file (`ios/Config/Tracker.storekit`)
 
@@ -3287,7 +3891,8 @@ open it by path (§10.3).
 
 TestFlight builds use the sandbox environment, so their purchases are
 `Sandbox` (no public badge unless the backend sets
-`APPSTORE_SANDBOX_BADGES=true`). Sandbox subscriptions renew on an
+`APPSTORE_SANDBOX_BADGES=true`, which only a backend with its own Supabase
+project may, §5.2). Sandbox subscriptions renew on an
 accelerated schedule; on device, Settings → Developer → Sandbox Apple
 Account changes the renewal rate and lets you cancel **[unverified on iOS
 27]**. Ask to Buy: `purchase(product, options: [.appAccountToken(uuid),
@@ -3318,17 +3923,35 @@ Account changes the renewal rate and lets you cancel **[unverified on iOS
   schedules the 3/8/15 s re-checks (with `FixedStoreClock`); a DID change
   clears `token`, `linkedElsewhere`, `server`; `storeChanged` with a
   subscription carrying a token and `token == .unknown` requests the
-  token once (one `MockTransport` request).
+  token once (one `MockTransport` request). P9.1 (§6.7):
+  `accountChanged(to: B)` with A's token ready, `activity == .pending` and
+  re-checks scheduled → `server == .unknown`, `token == .unknown`,
+  `linkedElsewhere == false`, `activity == .idle`, and A's re-checks
+  don't fire (with the clock advanced 15 s the only status requests are
+  B's own: the read at the change and 13's read 3 s later);
+  `accountChanged(to: B)` again → nothing; a status read started as A and
+  answered after `accountChanged(to: B)` (B's own read held) → `server`
+  still `.unknown`; a verify started
+  as A answering 200 after the change → returns `.verified`, `server`
+  unchanged; back to A, `storeChanged` with A's token → `token ==
+  .ready(A's)` and no token request; `forgetToken(of: A)` then back to
+  A → one token request; `signedOut()` → every cached token gone.
 
 ### 10.2 Backend
 
-`cd backend && npm install && node scripts/check-appstore.mjs` → `84/84
-checks passed` (§5.10): Apple-state mapping (24 cases), the union and slack
+`cd backend && npm install && node scripts/check-appstore.mjs` → `219/219
+checks passed` as built after PR #174's review (run 2026-12-17; 184 as
+first built; §5.10 has the nineteen groups; `npm run check` runs it with
+`check-push` and `check-native-auth`). The
+first draft's 84 were: Apple-state mapping (24 cases), the union and slack
 vectors (15), order-proof merge (3), claim and owner rules (8), verification
 order and the root fingerprint (9), notification idempotency and ordering
 (10), unclaimed purchases (3), session binding and stale JWS (7), Stripe
 with Apple (2), account token (3). The SQL vectors of §5.3 are the same
-boundaries; change both together.
+boundaries; change both together (the built script also reads 027's
+view, apply and claim as text against the JS twins, §5.10). The root
+`scripts/check-referrals.mjs` (22 cases) covers the status and the portal
+over entitlement rows, and the web sheet's `supportSheetChoice` (§5.9).
 
 ### 10.3 StoreKit Testing in Xcode (`TrackerTests/Store/AppStoreSupportTests.swift`)
 
@@ -3359,14 +3982,20 @@ uses a `MockTransport` (so "the backend" is scripted).
 
 1. Monthly purchase on a TestFlight build with a fresh sandbox tester: the
    sheet shows `active` at once; the backend has an `apple` row `Sandbox`,
-   claimed by the DID; with `APPSTORE_SANDBOX_BADGES=true` (staging) the
-   public view says `active`.
+   claimed by the DID; with `APPSTORE_SANDBOX_BADGES=true` (a staging
+   backend, which must have its own Supabase project, never production's:
+   the view reads `counts` alone, §5.2) the public view lists the DID
+   (`active`); without it the DID is absent.
 2. Let it renew twice (accelerated): `DID_RENEW` logged twice, `expires_at`
    moves.
 3. Cancel in Settings: `DID_CHANGE_RENEWAL_STATUS AUTO_RENEW_DISABLED`, the
-   sheet says `ending`; then `EXPIRED VOLUNTARY`, the view says `inactive`.
+   sheet says `ending`; then `EXPIRED VOLUNTARY`, the DID is gone from the
+   view (it never says `inactive`).
 4. Resubscribe yearly: `SUBSCRIBED RESUBSCRIBE`, tier `yearly`.
 5. A second app account on the same device: `linkedElsewhere`; verify 409.
+   Switch to it from the Accounts sheet with the first still signed in
+   (P9.1): the sheet and You read the second account's state at once,
+   never the first's badge; switch back: `active` with no token request.
 6. Delete the app, reinstall, sign in: `currentEntitlements` finds it; no
    purchase needed; Restore says nothing new.
 7. A Stripe supporter account signs in on iOS: state `web`, no buttons.
@@ -3381,12 +4010,17 @@ uses a `MockTransport` (so "the backend" is scripted).
 ### 11.1 Port plan (docs/ios/README.md)
 
 - **S0.7** (Phase 0, after S0.5): **Backend: App Store supporters** (24 §5):
-  `sql/025_supporters_apple.sql`, `lib/{supporters,appstore,appstore-db,apple-roots}.js`,
+  `sql/027_supporters_apple.sql`, `lib/{supporters,appstore,appstore-db,apple-roots}.js`,
   `api/appstore/{account-token,verify,notifications}.js`, Stripe moved onto
   entitlements and `status` with `sources` (§5.8), the web's App Store line
   (§5.9), `docs/SUPPORTERS.md`; `node scripts/check-appstore.mjs` passes.
-  Independent of the Swift work; the owner deploys the backend and then
-  applies 025 the same day (§5.11's order), before N6.5's sandbox run.
+  Independent of the Swift work; the owner deploys the backend (ahead of
+  the web's merge where an older backend is live with Stripe on), applies
+  027 right after it is live, never the other way round, and never runs
+  the backend from before 027 again (§5.11's order), before N6.5's
+  sandbox run. **Built 2026-12-16** (184 checks, 219 after PR #174's
+  review added the claim; checkout session-bound and the webhook failing
+  closed came with it, §5.8); not deployed, 027 not applied.
 - **K3.8** (Phase 3, after K3.2 and K3.5): **Supporters in TrackerKit** (24
   §6): `SupportPlans`, `AppStoreSubscription` and the readings,
   `SupportSheetModel`, `SupportWords`, `SupporterService`'s two calls and
@@ -3508,9 +4142,11 @@ uses a `MockTransport` (so "the backend" is scripted).
   §1.22's endpoint table gains the three `/api/appstore/*` rows; §2.4.10's
   `status` shape gains `sources`, `appStoreConfigured`; new §2.4.x for
   `/api/appstore/*`; §2.6's `trackerapp_supporters` row becomes "view
-  (025) | `did`, `status`" (the `stripe_customer` warning goes with the
+  (027) | `did`, `status`" (the `stripe_customer` warning goes with the
   column); §2.11 is replaced by a pointer here; §3.8's `SupporterService`
   and §3.2's `AppConfig` as §6.6; §4 step 12 drops `SupportLinks`.
+  (Done in 03 as it stands on 2026-12-17: §2.4.10 has S0.7's answers and
+  §2.6's row reads "view since 027", current supporters only.)
 - **13-screens-social-you.md**: §11.2 `support` row's "Shown" → §8.1; §12.7's
   iOS paragraph and buttons → §8; §12.8 "On iOS" → none; §19.2 question 1 →
   decided; §20's `SupportStatus` row notes `SupportSheetModel`.
@@ -3523,6 +4159,16 @@ uses a `MockTransport` (so "the backend" is scripted).
 - **docs/design/data-map.md** §3.11 (still that number at `71efad6`, which
   added `ok`): `fetchSupportInfo` → `{ ok, supporter: { active, tier,
   source, sources } | null, stripeConfigured }`.
+- The last three bullets were done by S0.7 (2026-12-16), with
+  `docs/SETUP.md` (027 ▢ not applied, its deploy order) and CLAUDE.md's
+  Supporters paragraph; data-map §3.11 also names `appStoreOnly`. PR
+  #174's review carried its fixes into `docs/SUPPORTERS.md`,
+  `docs/SETUP.md`, `backend/README.md` and `backend/env.example` (the
+  claim, the deploy order in minutes, never the pre-027 backend again,
+  016's table a record, `APPSTORE_SANDBOX_BADGES` only with its own
+  Supabase project) and data-map §3.11 (`supportSheetChoice`); CLAUDE.md's
+  two lines are in the last update log's "For 00, the README and
+  CLAUDE.md".
 
 ---
 
@@ -3544,7 +4190,26 @@ session adds items first). The build proceeds on each default.
   **Default: Apple's standard EULA (`TRACKER_TERMS_URL`'s default); a
   privacy policy page the owner publishes, at `{TRACKER_WEB_APP_URL}/privacy`
   once it exists; the Release build fails until `TRACKER_PRIVACY_POLICY_URL`
-  is set.**
+  is set.** The page exists in the web app since `ddecb23` (`/privacy`,
+  from `src/constants/legal.js`; `POLICY_DATE` `December 16, 2026` at
+  `2ac5180`), and S0.7 (2026-12-16) added the App Store lines (§9.5),
+  with `POLICY_DATE` `December 17, 2026` on this branch, waiting for
+  the owner's review; the default is unchanged and the question stays
+  open. 11 refines it with two owner questions, each touching 11, 13 and
+  24 (and the first 25): I-74, how iOS shows the
+  pages (default: the web pages in an in-app Safari sheet, which §8.2's
+  link row uses), and I-75, which Terms iOS links (default: Apple's
+  standard EULA, as here; `{webAppURL}/terms` through `TRACKER_TERMS_URL`
+  becomes possible once S0.7's App Store terms are live on the web). Both
+  defaults agree with this one. For that review: the
+  policy said the random ID is given "when you open its support options",
+  but §6.7 also asks for it when StoreKit reports a subscription carrying
+  a token, so on a device whose Apple Account supports one account,
+  signing in as or switching to another gives that account an ID too
+  (wanted for C-89). PR #174's review widened the sentence: the iOS app
+  asks for it "when you open its support options, or when it finds an App
+  Store subscription on your device", which covers §6.7's case, and the
+  ID is kept until you ask us to delete it (§9.5).
 - **I-49 A US-only Patreon or web link.** 3.1.1(a) and 3.1.3 allow outside
   purchase links on the US storefront without an entitlement; the commission
   on them is unclear. **Default: no link anywhere in v1 (C-91).**
@@ -3830,3 +4495,262 @@ by D-8, D-22 and D-23.
 **Not re-run.** The Swift in §6 was not recompiled (the only code change is
 the two `SupportWords` constants, which no test reads yet), and
 `check-appstore.mjs` was not re-run (no backend file it covers changed).
+
+## Update log (2026-12-17: web 71efad6 → 2ac5180, and the backend as built)
+
+Read against the web at `2ac5180` (P9.1, D-29: several accounts on one
+device; #172; the legal pages of `ddecb23`) with `git diff 71efad6 HEAD`
+on every file this spec cites, and against S0.7 as built on this branch
+(`sql/027_supporters_apple.sql`, `backend/lib/{supporters,appstore,appstore-db,apple-roots,stripe}.js`,
+`backend/api/appstore/*`, `backend/api/stripe/*`, `backend/env.example`,
+`backend/package.json`, `src/services/supporterService.js`,
+`src/screens/settings/SettingsRows.jsx`, `src/constants/legal.js`,
+`docs/SETUP.md`, `docs/SUPPORTERS.md`) with the build report's decisions 2
+to 5 and its thirteen deviations from §5. Every §5 code block was diffed
+against its built file. For P9.1: 03 §2.2a and §3.4, 02 §3.10, 11 §2.1,
+§2.11 and C-197, and 13 §1.3 and §12.7 as they stand at this
+reconcile. Run: `cd backend && node scripts/check-appstore.mjs` →
+`184/184 checks passed` (with `node_modules`, so the real-library group
+ran; per-group counts from a scratch copy that prints them), `node
+scripts/check-referrals.mjs` → `21 passed, 0 failed`; the 73 named checks
+of §5.10's first-draft block were matched by message against the built
+script (all there, one reworded).
+
+### Reconcile (2026-12-17: web 71efad6 → 2ac5180, and what the build found)
+
+| Section | Change | Rests on |
+|---|---|---|
+| Header | an Update paragraph: web `2ac5180`, S0.7 built (027, 184 checks), nothing deployed, built files win over §5's blocks; the precedence line names checkout and the webhook | build report; `docs/SETUP.md` |
+| §0 | Server: built, not deployed; 027; the view lists current supporters only (`'active'`, the rest absent); Plan: S0.7 built; the backend half can be deployed any time | `sql/027` |
+| §1.1 | a paragraph on what S0.7 changed since the table's `71efad6`; which supporter files changed only in comments | `git diff 71efad6 HEAD` |
+| §1.2 | the three findings fixed as built; the build's SEC-2, SEC-3 and SEC-4 | build report |
+| §3.7 | several accounts signed in on one device (P9.1): the subscription stays the token's DID's; a transaction delivered under another account answers 409 and is finished | 03 §2.2a; `appstore.js#claimFor` |
+| §4 | the diagram's view row: current supporters only | `sql/027` |
+| §4.3 | the view holds exactly the DIDs the union rule passes; no reader may expect `'inactive'`; absent = not a supporter now | `sql/027`, decision 2 |
+| §4.4 | precedence: `revocationDate` except on `REFUND_REVERSED`; renewal info only for its own `originalTransactionId` (load-bearing); Stripe's `signed_at` at most now; every `signed_at` at most now + 5 minutes | `appstore.js`, `stripe.js#stripeSignedAt`, `sql/027`, decisions 3 and 4 |
+| §5.1 | `sql/027`; checkout's row; check-appstore 184 and `npm run check`; rows for `supporterService.js`, the comment-only files, `check-referrals.mjs`, the harness's `--stripe appstore`, `legal.js`, and the docs S0.7 changed | `git diff 2ac5180 HEAD --stat` |
+| §5.2 | built note: the two added lines, what "configured" means (`APPSTORE_APP_APPLE_ID` a safe integer above 0), the webhook secret required | `backend/env.example`, `appstore.js#appStoreConfig` |
+| §5.3 | built note (the view's `HAVING`, the hardened grants, the clamp, the BEFORE APPLYING query, 016 not re-runnable, the backfill's new comment); the build's PGlite runs; 025 → 027 in the block's title line | `sql/027`, build report |
+| §5.4 | built note: `SIGNED_AT_SLACK_MS`, `stripeCustomerOf`, `liveStore(getClient)` and its `run()`, `forDid`; 025 → 027 in the block's comment | `backend/lib/supporters.js` |
+| §5.5 | built note: `REFUND_REVERSED`, the load-bearing renewal check, `V` 0 to 7 and `V_NAME`, `statuses`, `appAppleId > 0`; `apple-roots.js` exports unchanged | `backend/lib/appstore.js`, `apple-roots.js` |
+| §5.6 | built note: `liveAppleDb(getClient)`; 025 → 027 in the block's comment | `backend/lib/appstore-db.js` |
+| §5.7 | built note and every answer the app receives (405 on both, the session-store 503, verify's 500), with the app's mapping | `backend/api/appstore/*` |
+| §5.8 | built note: `stripeSignedAt`, `getSupporter` (`stripeCustomerOf`, coded errors), the webhook failing closed, an unknown price `inactive`, CommonJS, the exports (`upsertSupporter` gone), checkout session-bound (`plan` only; 303, 400, 401, 405, 500, 503), the portal's 404; every `status` answer | `backend/lib/stripe.js`, `backend/api/stripe/*` |
+| §5.9 | built note: the App Store note whatever `showStripe` is; HEAD's line numbers; check-referrals' 21 cases | `SettingsRows.jsx`, `scripts/check-referrals.mjs` |
+| §5.10 | built note: 184 checks in sixteen groups (table); the first draft's block kept, every check of it in the built script | `backend/scripts/check-appstore.mjs` |
+| §5.11 | state: nothing deployed, 027 not applied; the backend before or with the web; the BEFORE APPLYING query; 016 not re-runnable | `docs/SETUP.md`, `docs/SUPPORTERS.md`, `sql/027` |
+| §6.1 | `SupportModel` row: `accountChanged(to:)`, `forgetToken(of:)` | §6.7 |
+| §6.6 | `sources` always sent as built; `appStoreConfigured` not read (one gate: the token call's 503 `not_configured` → `tokenFailed`), agreeing with 03 §2.8.14; verify's 401, 500 and 503 → `.unavailable` | `status.js`, `account-token.js`, 03 §2.8.14 and §3.8 |
+| §6.7 | API: `accountChanged(to:)`, `forgetToken(of:)`, `signedOut()` drops every cached token; new **Several accounts on one device**: when (11 §2.11's boot effect, the `leaving` sink), what clears (also `activity` and the re-checks), what is kept (`offers`, `store`, `canMakePayments`; the token cache across a switch), answers for the account left dropped, a pending Ask to Buy | 03 §2.2a, §3.4; 02 §3.10; 11 §2.1, §2.11, C-197; 13 §1.3 |
+| §7.1 | the account-change wiring | §6.7 |
+| §7.4 | the active DID changes; signed out of or forgot an account; sign-out with no account left | §6.7 |
+| §8.2 | the link row's Terms and Privacy open 11's in-app Safari sheet (`openLegal`), not `openURL`; a Debug build without the privacy URL leaves that link out | 11 §10.3, C-194 |
+| §8.5 | "the public table" → "the public view" (027) | `sql/027` |
+| §9.4 | P9.1 changes nothing outside the app | as above |
+| §9.5 | public only for a DID that supports now; the App Store lines S0.7 wrote into `legal.js`, and its move of `POLICY_DATE` to December 16 | `sql/027`, `src/constants/legal.js`, `git diff 84e31c2 f4de974` |
+| §10.1 | `SupportModelTests` gains the P9.1 vectors | §6.7 |
+| §10.2 | 184 checks as built; check-referrals' 21 cases | the runs above |
+| §10.4 | step 1 and 3: present in or absent from the view (never `inactive`); step 5: a switch both ways | `sql/027`, §6.7 |
+| §11.1 | S0.7: 027, built 2026-12-16, not deployed | build report |
+| §11.3 | 03's and the docs' items marked done | 03 §2.4.10, §2.6; `docs/*` |
+| §12 | I-48: the page exists on the web, pending review; S0.7 moved `POLICY_DATE`; 11's I-74 and I-75 refine it; the "when you open its support options" sentence against §6.7's token load | `src/constants/legal.js`, 11 §10.3 |
+
+**Checked and unchanged.** §2 (StoreKit), §3.1 to §3.6, §6.2 to §6.5,
+§6.8 (16 cases), §7.2, §7.3, §7.5 and §8: the web strings §8.3 and §8.4
+quote (the pitch, the thanks, the offline line, the thank-you toast,
+`Checkout cancelled. Nothing was charged.`, `Sign in first to become a
+supporter.`) are unchanged at HEAD, and the web's own App Store note is
+quoted in §5.9. `SupporterBadge.jsx`, `useSupportReturn.js` and
+`sql/016_supporters.sql` are unchanged; `useSupporters.js`,
+`useSupportInfo.js` and `feedService.js#loadSupporterSet` changed only in
+comments, so the badge's set read (`select=did&status=eq.active&did=in.(…)`)
+is the same query (it still works on the view). `backend/vercel.json`
+changed only for main's `/oauth/step-up` rewrite: §5.1's "No `vercel.json`
+change" stands. #172 (the launch reveal) and the legal pages' routes touch
+nothing here; §9.2's `TRACKER_PRIVACY_POLICY_URL` is still I-48's.
+I-47 and I-49 are untouched by the build. C-89 to C-91 and C-93 stand as
+written; C-92 stands, its "unreachable backend" now also covering the built
+verify's 500 (§5.7).
+
+**Not re-run.** No Swift of this file was compiled (nothing of 24 is in
+`ios/` yet; §6's 16 tests are the 2026-10-20 run); the new §6.7 rules and
+§10.1 vectors are spec only. The SQL was not applied to a database in this
+pass (the build's own run is the build report's). The App Store sandbox
+(§10.4) needs a Mac and App Store Connect.
+
+**Checked again (adversarial pass, same day).** Every changed line was
+read against the built files, `git log` and the runs above. Fixed: S0.7
+was built 2026-12-16, not 12-17 (its commits `f4de974` and `c36eb62`;
+nothing in `backend/` or `sql/` since); S0.7 itself moved `POLICY_DATE`
+from December 14 to December 16 with its supporter lines (`git diff
+84e31c2 f4de974 -- src/constants/legal.js`), so it was not "left at the
+date `2ac5180` set" (§5.1, §9.5, §12, For 00); §5.3's backfill
+`signed_at` is the block's, with a new comment in step 2, not the
+header's; §5.4's `environment` change is the doc comment's only;
+§5.8's exports also drop `upsertSupporter` and checkout also answers 405
+and 500; §5.7's verify also answers 405; §5.1's harness row names its
+README; §8.5 reads "view". Added: the build's PGlite runs (§5.3); 11's
+I-74 and I-75 (§12, For 00); the README's file list, check
+line and view wording, and 00 §4.7's harness files (For 00).
+
+### For 00 and the README
+
+Added by the reconcile:
+
+- **00 §4.7** (the table outside `ios/`): `sql/025_supporters_apple.sql`
+  → `sql/027_supporters_apple.sql`, its "Number: the next free one when it
+  lands" dropped, and "`trackerapp_supporters` becomes a public view
+  (`did`, `status`)" → "a public view of current supporters only (`did`,
+  `status` always `'active'`; anyone else absent)"; the Stripe row adds
+  `backend/api/stripe/create-checkout-session.js` (session-bound, `plan`
+  only) and "the webhook applies nothing without its secret"; the
+  `check-appstore.mjs` row "84 checks" → "184 checks" and `"check"` runs
+  it; the web row adds `src/services/supporterService.js` (`startCheckout`
+  posts `{ plan, session_token }`) and the harness's `--stripe appstore`
+  (`scripts/preview/{flags,shoot,socialFixture}.mjs`,
+  `scripts/preview/README.md`, `scripts/check-preview-social.mjs`), and
+  the docs row adds `docs/SETUP.md`, CLAUDE.md and `src/constants/legal.js`
+  (the App Store lines; `POLICY_DATE` December 16, 2026, which S0.7 moved
+  from December 14 with them, I-48). The deploy line under
+  the table: "Deploy the backend first (before or with the web), then the
+  same day run 027's BEFORE APPLYING query and apply `sql/027`; once it
+  has run, 016 can't be run again. S0.7 is built; nothing is deployed."
+- **New files for 00 §4**: none (S0.7's files are already in §4.7; only
+  their number and counts change).
+- **Renames for 00 §5**: none. `SupportModel` gains two members,
+  `accountChanged(to:)` and `forgetToken(of:)` (24 §6.7); the §4 row for
+  `Store/Social/SupportModel.swift` may name them.
+- **Pitfall for 00 §6.4**: "The public `trackerapp_supporters` view (027)
+  lists only DIDs that support now, `status` always `'active'`: absent
+  means not a supporter, and no reader may expect or filter for
+  `'inactive'` (24 §4.3)."
+- **C-229 (proposed; owners 24, 02, 11, 13)**: `SupportModel` on an
+  account change (P9.1) follows 24 §6.7: its row of 02's account-change
+  hub (02 C-129) calls `support.accountChanged(to:)` then
+  `appStore.refresh()` at `arrived`, once `switchStores(to:)` has bound
+  the stores, and `support.forgetToken(of:)` at `leaving` for
+  `.signedOut` and `.forgotten`, never for `.switched`; `server`, `token`, `linkedElsewhere` and `activity` start
+  over and the re-checks stop, while `offers`, `store` and
+  `canMakePayments` are kept and read again; an answer for the account
+  left writes nothing (a verify's outcome still decides finishing,
+  C-92); a transaction StoreKit delivers while another account is active
+  is verified as that account (409 → finished). Reason: one rule for the
+  one per-account object 02 §3.10 leaves to its owner, and 13 §1.3 and 02
+  §3.10 already point here.
+- **C-194 (11's, applied)**: 24 §8.2's link row now opens the legal
+  pages through `openLegal` too, so the ruling's surfaces are the
+  landing's foot, Settings' About and the Support sheet; add 24 to its
+  owners. No other C-new names 24. 11's owner questions I-74 (how
+  iOS shows the legal pages) and I-75 (which Terms iOS links) touch
+  24 and refine I-48; their defaults (the in-app Safari sheet; Apple's
+  standard EULA) agree with 24 §8.2 and §12, which now name them.
+- **C-92 (unchanged; a note)**: "an unreachable backend" covers the
+  built verify's 401, 500 and 503 answers; the transaction stays
+  unfinished.
+- **I-48 (still open; a note)**: the privacy page exists in the web app
+  (`/privacy`, `src/constants/legal.js`, `POLICY_DATE` December 16, 2026,
+  which S0.7 moved from December 14 with its App Store lines and main's
+  P9.1 set too), waiting for the owner's review; 11's I-74 and
+  I-75 refine it; its "a random ID when
+  you open its support options" is narrower than 24 §6.7, which also asks
+  for the token when StoreKit reports a tokened subscription (24 §12).
+- **README build plan**: tick **S0.7** (built 2026-12-16: 027, 184 checks,
+  check-referrals 21; not deployed, 027 not applied) and in its item and
+  the "App Store supporters (S0.7)" paragraph read `sql/027` for
+  `sql/025`, "184 checks" for "84 checks", and the deploy order as above
+  (backend before or with the web, the BEFORE APPLYING query, 027 the same
+  day). The item's file list adds `backend/api/stripe/create-checkout-session.js`
+  (session-bound), `src/services/supporterService.js`,
+  `src/constants/legal.js`, `docs/SETUP.md`, CLAUDE.md and the harness's
+  `--stripe appstore`; its check line may read `cd backend && npm install
+  && npm run check` (check-push, check-native-auth and check-appstore's
+  184) and the web's `node scripts/check-referrals.mjs` (21). The
+  paragraph's "a public view (`did`, `status`)" becomes "a public view of
+  current supporters only (`did`, `status`)", and the docs table's row for
+  24 reads `sql/027`. N6.5 gains 24 §6.7's account-change wiring (its row
+  of 02's account-change hub: `accountChanged(to:)` at `arrived`,
+  `forgetToken(of:)` at `leaving`; 02 C-129) and K3.8 the §10.1 P9.1 vectors; F7.4 keeps "needs S0.7
+  deployed".
+
+## Update log (2026-12-17: PR #174's review, as fixed)
+
+Read against the fixes for PR #174's review (C1, SEC-R1, deploy-1 to
+deploy-3, copy-1 to copy-6) in `git diff HEAD` at `f8543f7`:
+`sql/027_supporters_apple.sql`, `backend/lib/{supporters,appstore}.js`,
+`backend/api/appstore/verify.js`, `backend/env.example`,
+`backend/scripts/check-appstore.mjs`, `backend/README.md`,
+`src/hooks/useSupportInfo.js`, `src/screens/settings/SettingsRows.jsx`,
+`scripts/check-referrals.mjs`, `src/constants/legal.js`,
+`docs/SUPPORTERS.md`, `docs/SETUP.md` and `docs/design/data-map.md`. Each
+§5 block that quotes a changed file was diffed against it. Run: `cd
+backend && node scripts/check-appstore.mjs` → `219/219 checks passed`
+(per-group counts from a scratch copy that prints them); `node
+scripts/check-referrals.mjs` → `22 passed, 0 failed`; the reviewers'
+PGlite runner over `sql/001` to `027` (027 twice) → `178 passed, 0
+failed`.
+
+| Section | Change | Rests on |
+|---|---|---|
+| Header | 219 checks (184 as first built); the review added the claim | the check run |
+| §1.2 | C1 beside SEC-2 to SEC-4: a stale verify couldn't claim; the claim fixes it | `verify.js`, `sql/027` |
+| §4 | the diagram's verify path adds `trackerapp_claim_entitlement` | `sql/027`, `verify.js` |
+| §4.1 | Sandbox row: `APPSTORE_SANDBOX_BADGES` only on a backend with its own Supabase project | `env.example`, `docs/SUPPORTERS.md` |
+| §4.2 | verify: an unclaimed purchase applied without a DID, then claimed; a racing account gets 409; a JWS signed before the notification still claims | `verify.js` |
+| §4.4 | Ordering: a stale JWS can claim a DID, never a state | `verify.js` |
+| §5.1 | rows for 027 (the claim), `supporters.js` (the claim), check-appstore (219), `SettingsRows.jsx` and `useSupportInfo.js` (`supportSheetChoice`), check-referrals (22), `legal.js` (Patreon, the random ID's lines) | `git diff HEAD --stat` |
+| §5.2 | the block's `APPSTORE_SANDBOX_BADGES` comment is the built one, and the note says so | `backend/env.example` |
+| §5.3 | built note: the claim function and its grants; the header (six objects, PARITY's three pairs and the text check, DEPLOY ORDER in minutes, never the pre-027 backend again, Stripe's resend); 016's table a record, not a rollback path; the `counts` comment; the runner's 178 | `sql/027`, the PGlite run |
+| §5.4 | built note: `claimEntitlement`, `liveStore().claim`, the header | `backend/lib/supporters.js` |
+| §5.5 | built note: the header's `APPSTORE_SANDBOX_BADGES` line | `backend/lib/appstore.js` |
+| §5.7 | built note: `verify.js`'s write (apply without a DID, the claim, the re-read and 409, the stamp only once the claim landed) and its header; the store's `claim`; the table's 200 and 409 rows; the stamp sentence | `backend/api/appstore/verify.js` |
+| §5.9 | `supportSheetChoice` and `Manage your support` on `manageStripe`; the working tree's line numbers; check-referrals 22 (21 at S0.7) | `useSupportInfo.js`, `SettingsRows.jsx`, `check-referrals.mjs` |
+| §5.10 | 219 checks in nineteen groups; what the review's 35 assert; the table's three new groups, the renamed union group, the live store 9 → 12 | `backend/scripts/check-appstore.mjs` |
+| §5.11 | step 1: ahead of the web, and of the merge where an older backend is live with Stripe on; the 503 gap; the Sandbox flag. Step 2: right after the backend is live; never the pre-027 backend again; the resend. Step 5: 016's table a record, not a rollback path | `docs/SUPPORTERS.md`, `docs/SETUP.md`, `sql/027` |
+| §9.5 | the policy's random ID sentence as widened, its retention and deletion lines, the short version, Patreon; `POLICY_DATE` unchanged | `src/constants/legal.js` |
+| §9.7 | the Sandbox flag only with its own Supabase project | `backend/env.example` |
+| §10.2 | 219 checks, nineteen groups, the text checks; check-referrals 22 with `supportSheetChoice` | the runs above |
+| §10.4 | step 1: a staging backend needs its own Supabase project | `backend/env.example` |
+| §11.1 | S0.7's deploy order; 219 after the review | `docs/SUPPORTERS.md` |
+| §11.3 | the review's doc changes; CLAUDE.md's two lines (below) | `git diff HEAD` |
+| §12 | I-48: the random ID sentence widened, which covers §6.7's case | `src/constants/legal.js` |
+
+**Checked and unchanged.** §2, §3, §6 to §8 (the iOS sheet offers no
+Stripe or Patreon button, so copy-1 doesn't reach §6.4; a 409 still maps
+to `.otherAccount`, §6.6), §5.6 and §5.8 (`appstore-db.js`, `stripe.js`
+and `api/stripe/*` are unchanged), `account-token.js` and
+`notifications.js`, and the §5 code blocks themselves (first drafts kept
+for their reasoning; the notes say how the built files differ) apart from
+§5.2's one comment. The earlier update logs and verification passes are
+history and keep their counts.
+
+**Not re-run.** No Swift (nothing of 24 is in `ios/`); no SQL beyond the
+PGlite runner; the App Store sandbox (§10.4) needs a Mac and App Store
+Connect.
+
+### For 00, the README and CLAUDE.md
+
+- **Done with this entry** (the lines that state 027's deploy order or
+  its write path): 00 §4.7's `sql/027` row (the claim, the only other
+  write; 016's table a record, not a rollback path), its
+  `backend/lib/supporters.js` row (`claimEntitlement`) and the deploy line
+  under the table (right after the backend is live, ahead of the web's
+  merge where an older backend is live with Stripe on, never the pre-027
+  backend again, `APPSTORE_SANDBOX_BADGES` only with its own Supabase
+  project); the README's "App Store supporters (S0.7, built)" paragraph
+  and S0.7's item, their deploy order only.
+- **Left for their owners (counts):** 00 §4.7's check-appstore row "184
+  checks" → "219 checks", its web row "check-referrals: 21" → "22" (and
+  `supportSheetChoice`), and the 184 in 00 §1 (line ~171) and its
+  session note (line ~3630) if they are meant to be current; the
+  README's "has 184 checks" (the S0.7 paragraph), S0.7's check line (184
+  and 21) and its session log's "184 checks, the web's check-referrals
+  21".
+- **CLAUDE.md:** the Supporters paragraph's "written only through
+  `trackerapp_apply_entitlement`, which never lets an older event
+  overwrite a newer one, nor a future-dated one hold a row" should also
+  name `trackerapp_claim_entitlement`, which only fills an unclaimed
+  purchase's DID; the Deferred paragraph's "deploy the backend first, then
+  apply 027 the same day" should read right after the backend is live,
+  never the other way round, never run the pre-027 backend again, and,
+  where an older backend is live with Stripe on, deploy the backend ahead
+  of the merge.
