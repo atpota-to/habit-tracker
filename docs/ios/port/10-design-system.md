@@ -34,8 +34,12 @@ ListRow's tracker density, FeedCard's `media`; read at HEAD for that pass:
 `src/ui/useJustDone.js`, `src/ui/charts/RouteLine.jsx`, the gallery's
 sections 20 to 23, and, for what calls them, `screens/shared/RouteFigure.jsx`
 (12's), `utils/route.js#projectRoute` (09's) and
-`screens/tracker/MetricTiles.jsx` (12's)): the Update logs at the end list
-what changed and where it comes from.
+`screens/tracker/MetricTiles.jsx` (12's)), and to web `2ac5180` on
+2026-12-17 with what the TrackerKit build found (#173: a list row's rules
+giving way beside a lit row, and what an account change means for the
+theme, haptics and key hints; #172: the `--dur-reveal` token, not ported;
+the names `DesignTokens/` and `Util/Labels.swift` were built with): the
+Update logs at the end list what changed and where it comes from.
 
 **Contents**
 
@@ -87,7 +91,8 @@ Rules carried over verbatim from the web (they are what makes it Concept D):
 
 - **Colour names the tracker.** A tracker's colour comes from its `color`
   field, resolved to a label id (`brick`, `slate`, `mustard`, `moss`, `plum`,
-  `kraft`, else `grey`) by TrackerKit's port of `utils/labels.js#labelOf`, and
+  `kraft`, else `grey`) by TrackerKit's `TrackerLabels.colorIdOf(_:)` (04's
+  port of `utils/labels.js#labelOf`, grey for no label), and
   applied through the environment (`.trackerLabel(_:)`, §3.1). No view turns
   an id into a colour itself and no view reads the raw palette.
 - **Status is never a colour.** Done is the tracker's tint with a check,
@@ -109,21 +114,25 @@ Rules carried over verbatim from the web (they are what makes it Concept D):
 
 ```
 ios/
-  TrackerKit/                         Swift package (builds and tests on Linux)
+  Tools/export-tokens.mjs             writes NeutralTokens, LabelTokens and the TokenOracle from tokens.css and check-tokens.mjs (built)
+  Packages/TrackerKit/                Swift package (builds and tests on Linux)
     Sources/TrackerKit/DesignTokens/
-      RGBA.swift                      public struct RGBA: Sendable, Hashable (r, g, b 0…255 and a 0…1, all Double), hex init, over(), mix()
-      ThemedColor.swift               public struct ThemedColor: Sendable, Hashable { light: RGBA, dark: RGBA }
-      NeutralTokens.swift             every non-label colour token (§3.2), raw
-      LabelTokens.swift               TrackerLabel × role × theme (§3.3), raw
-      Contrast.swift                  WCAG luminance and ratio
+      RGBA.swift                      public struct RGBA: Sendable, Hashable (r, g, b 0…255 and a 0…1, all Double), init(_: UInt32, a:), init?(hex:), over, mix, rounded(), hexString (built)
+      ThemedColor.swift               public struct ThemedColor: Sendable, Hashable { light: RGBA, dark: RGBA }, ThemedColor.Theme (built)
+      NeutralTokens.swift             every non-label colour token (§3.2) and the shadow colours (§3.5), raw; generated (built)
+      LabelTokens.swift               LabelRole, LabelColors, LabelTokens: label × role × theme (§3.3), raw; generated (built)
+      Contrast.swift                  WCAG luminance and ratio, ContrastPairs, the composites (§3.4, §3.7) (built)
       DesignMetrics.swift             radii, space, sizes, durations (§5), as CGFloat-free Doubles
       ChartGeometry.swift             MiniBars/MiniLine/TrendLine/Ring/MonthGrid maths, RouteLineLayout and AmountFit (§13)
       A11yText.swift                  the composed text alternatives (§13)
-    Sources/TrackerKit/Labels/
-      TrackerLabel.swift              enum + labelOf(raw:) (port of utils/labels.js)
+      StepValue.swift                 the step rounding, stepText and parseDecimal (§13)
+    Sources/TrackerKit/Util/
+      Labels.swift                    TrackerLabel and TrackerLabels (04's port of utils/labels.js and trackerGlyph.js#colorIdOf) (built)
     Tests/TrackerKitTests/
-      ContrastTests.swift             the port of check-tokens.mjs pairs (§3.7)
-      ChartGeometryTests.swift, A11yTextTests.swift, StepValueTests.swift
+      Design/ContrastTests.swift      the port of check-tokens.mjs (§3.7) (built)
+      Design/TokenOracle.swift        check-tokens' own checks and ratios, the composites, PAGE_COLORS; generated (built)
+      Design/ChartGeometryTests.swift, A11yTextTests.swift, StepValueTests.swift
+      Util/LabelsTests.swift          04's (built)
   Tracker/                            the iOS 27 app target
     DesignSystem/
       Tokens/
@@ -164,7 +173,12 @@ ios/
 
 `TrackerLabel` and the raw token values live in TrackerKit so the contrast
 check (the port of `check-tokens.mjs`) runs with `swift test` on Linux, with no
-UIKit. The app target turns them into SwiftUI `Color`s.
+UIKit. The app target turns them into SwiftUI `Color`s. "(built)" marks what
+K1.4 has built at `ios/Packages/TrackerKit/` (its sources import only
+Foundation); `NeutralTokens.swift`, `LabelTokens.swift` and `TokenOracle.swift`
+are never edited by hand: change `tokens.css` or `check-tokens.mjs`, run
+`node ios/Tools/export-tokens.mjs` (deterministic; a second run writes
+nothing) and commit what it writes.
 
 Naming: a CSS token `--fill-2` becomes `Palette.fill2`, `--checkin-ink-2`
 becomes `Palette.checkinInk2`, `--on-solid-wash` becomes `Palette.onSolidWash`
@@ -200,12 +214,16 @@ On the web:
 In Swift:
 
 ```swift
-// TrackerKit/Labels/TrackerLabel.swift
-public enum TrackerLabel: String, CaseIterable, Sendable {
+// TrackerKit Util/Labels.swift (04 §3.3, C-23; built in K1.4)
+public enum TrackerLabel: String, CaseIterable, Codable, Sendable {
     case brick, slate, mustard, moss, plum, kraft, grey   // Swatches order
-    public var displayName: String { rawValue.capitalized } // "Brick" … "Grey"
+    public var displayName: String { switch self { case .brick: "Brick" … case .grey: "Grey" } }
 }
-public func labelOf(_ raw: String?) -> TrackerLabel   // port of utils/labels.js (legacy hex by hue)
+public enum TrackerLabels {
+    public static func labelOf(_ raw: String?) -> TrackerLabel?    // utils/labels.js: nil for no label (legacy hex by hue)
+    public static func colorIdOf(_ raw: String?) -> TrackerLabel   // labelOf ?? .grey: what a view paints
+    // and labelOf(_: TrackerRef?), colorIdOf(_: TrackerRef?) over the record's value.color (K1.2)
+}
 
 // DesignSystem/Tokens/Environment+Design.swift
 extension EnvironmentValues {
@@ -230,8 +248,16 @@ struct LabelPalette {   // the fifteen roles, each already resolving light/dark
     let solid, onSolid, onSolidDim, onSolidLine, onWhite, glass, tint, ink, inkDeep,
         mark, soft, mid, dot, bright, ring: Color
 }
-extension TrackerLabel { var palette: LabelPalette { … } }   // built from LabelTokens
+extension TrackerLabel { var palette: LabelPalette { … } }   // Color(_:) of each role of LabelTokens.colors(self)
 ```
+
+TrackerKit's raw side, as built: `LabelRole` (the fifteen roles, raw value
+the CSS role name, `"on-solid-dim"`), `LabelColors` (one label's fifteen
+`ThemedColor`s, subscripted by `LabelRole`), `LabelTokens.colors(_:)
+-> LabelColors`, `LabelTokens.color(_ role:, _ label:) -> ThemedColor` and
+`LabelTokens.ringWidth(_ theme: ThemedColor.Theme) -> Double` (1.5 light, 1
+dark); `ThemedColor.Theme` is `.light | .dark` and `ThemedColor` is
+subscripted by it.
 
 A view that paints a tracker's colour reads
 `@Environment(\.trackerLabel) private var label` and uses `label.palette.tint`.
@@ -287,10 +313,18 @@ itself only.
 ### 3.2 Neutral, line, text, check-in and depth colours
 
 Generated from `src/ui/tokens.css` (light `:root`, dark
-`:root[data-theme="dark"]`). `@ 18%` is the alpha. Aliases (`--paper`,
-`--placeholder`, `--chip-fill`, `--kbd-*`, `--night-*`, `--focus`) are listed
+`:root[data-theme="dark"]`) into TrackerKit `NeutralTokens` by
+`ios/Tools/export-tokens.mjs` (61 tokens, each a `ThemedColor`, with
+tokens.css's comment; `NeutralTokens.byCSSName` holds them all by CSS name,
+`"--fill-2"`, aliases included). `@ 18%` is the alpha. Aliases (`--paper`,
+`--placeholder`, `--kbd-*`, `--night-*`, `--focus`) are listed
 so code can use either name; implement them as aliases (`static var paper:
-Color { page }`), not as separate values.
+Color { page }`), not as separate values. A token is an alias only when it
+is the same `var(--y)` in both themes (the tool's rule). `--chip-fill`
+(`sunken` in light, `fill` in dark), `--checkin-sidebar` (`checkin`,
+`checkinChip`), `--checkin-sidebar-go` (clear, `checkinOn`) and
+`--checkin-sidebar-go-ink` (`checkinInk`, `checkinOnInk`) point at a
+different token in each theme, so each is a full `ThemedColor` of its own.
 
 | CSS token | Swift (`Palette.`) | Light | Dark |
 |---|---|---|---|
@@ -465,7 +499,8 @@ What each role is for (keep as doc comments on `LabelPalette`):
 `--l-ring-shadow` (`inset 0 0 0 var(--solid-ring-w) var(--l-ring)`) is a
 modifier in Swift: `.solidRing(in: shape)` draws
 `shape.strokeBorder(label.palette.ring, lineWidth: ringWidth)` as an overlay,
-where `ringWidth` is 1.5 in light and 1 in dark (read it from
+where `ringWidth` is 1.5 in light and 1 in dark (TrackerKit
+`LabelTokens.ringWidth(_:)`, the theme read from
 `@Environment(\.colorScheme)` inside the modifier: this is the one sanctioned
 place a value, not a colour, depends on the appearance). Apply it to every
 solid that sits on a surface: swatches, RowIcon, TrackerRow icon, Button
@@ -478,7 +513,8 @@ NoteInput Log, ClockFace Start, RepeatForm "Log the same again"). On a card
 (the check-in) those primaries are `white` and take no ring.
 
 Label names (Swatches and VoiceOver): Brick, Slate, Mustard, Moss, Plum,
-Kraft, Grey. `utils/labels.js#labelName` returns "None" for grey in legacy
+Kraft, Grey (`TrackerLabel.displayName`). `utils/labels.js#labelName`
+(`TrackerLabels.labelName`) returns "None" for grey in legacy
 contexts; the Swatches picker says "Grey".
 
 ### 3.4 Derived colours (`color-mix` and composites)
@@ -489,9 +525,19 @@ same space as `color-mix(in srgb)`), or the precomputed opaque values below
 (generated; each depends only on the label and theme). Prefer the
 precomputed values where a contrast check depends on them (they are what
 `check-tokens.mjs` measured). Values are rounded half up per channel (JS
-`Math.round` on the exact mix, Swift `.rounded()`); about one cell in ten is
-an exact `.5` tie, so a Swift test comparing a computed composite against
-this table must allow ±1 per channel.
+`Math.round` on the exact mix; `RGBA.rounded()` uses `jsRound`). TrackerKit
+builds each with `Contrast.composite(_ kind: LabelComposite, label:,
+theme:)`, the CSS module's own layering and `color-mix` in the JS's order
+(`over` composites; `RGBA.mix(a, b, fraction: p)` is `color-mix(in srgb, a
+p, b)`), one `LabelComposite` case per row in this order: `washOnSolid`,
+`wash2OnSolid`, `glassOnSolid`, `onSolidLineOnSolid`, `onSolid16OnSolid`,
+`onSolid25OnSolid`, `onSolid12OverWashOnSolid`, `missLine`
+(`mix(mark, tint, fraction: 0.78)`), `tint85Mark`, `tint92Mark`, `tint90Ink`
+(`mix(tint, ink, fraction: 0.9)`), `surface65OnTint`. All 168 (12 × 7 × 2)
+are bit-identical to the ones `export-tokens.mjs` computes from the web's
+maths (measured at `2ac5180`), and rounded they equal every cell below
+exactly; `ContrastTests` asserts the unrounded channels within 1e-9 and the
+rounded hex exactly, so a test needs no ±1 allowance.
 
 **Light**
 
@@ -577,6 +623,13 @@ Name the shadow colours in `Palette` as themed tokens: `raisedShadow`
   `.preferredColorScheme(choice == .system ? nil : (choice == .dark ? .dark :
   .light))`. When the preferences record loads, the record wins and the cache
   is updated (the web's `PreferencesSync`).
+- An account change (P9.1, D-29: a switch, or signing out of the account
+  you're in and carrying on as the next; on iOS an in-process store swap,
+  03 §2.2a, where the web reloads) keeps `ui-theme` as it is: the cache is
+  the device's, never keyed by DID. The scene keeps that appearance until
+  the new account's preferences record lands, then the record wins as
+  above; a record with no theme reads System (11 §2.11, the web's
+  `PreferencesSync` on the reload). Nothing animates the change.
 - Never branch on the theme in a view (rule 5). The only appearance-dependent
   non-colour value is `ringWidth` (§3.3).
 - The check-in's full-screen page uses `checkinPage`; the web points the
@@ -624,10 +677,17 @@ Name the shadow colours in `Palette` as themed tokens: `raisedShadow`
 
 ### 3.7 Contrast checks to port (`check-tokens.mjs`)
 
-Port the pair list to `TrackerKit/Tests/ContrastTests.swift`, evaluated for
-both themes and, where marked "each label", for all seven labels. A
-translucent foreground is composited over its background first (`over()`); a
-stack `[a, b]` means `a` over `b` (bottom opaque).
+Port the pair list to TrackerKit, evaluated for both themes and, where
+marked "each label", for all seven labels. A translucent foreground is
+composited over its background first (`over()`); a stack `[a, b]` means `a`
+over `b` (bottom opaque). Built (K1.4): the list is data, `ContrastPairs.all`
+in `DesignTokens/Contrast.swift` (122 pairs, each `ContrastPair` naming its
+CSS tokens, minimum, note and whether it runs for each label), expanded by
+`ContrastPairs.checks()` and measured with `Contrast.luminance` and
+`Contrast.ratio(_:_:)` (`Contrast.text` 4.5, `Contrast.ui` 3). It is tested
+by `Tests/TrackerKitTests/Design/ContrastTests.swift` against
+`TokenOracle.swift`, which `ios/Tools/export-tokens.mjs` writes from
+`check-tokens.mjs`'s own code (each check's tokens, hexes and ratio).
 
 | Foreground | Background | Min | Notes |
 |---|---|---|---|
@@ -663,13 +723,29 @@ token changed since `80b1978`): 51 neutral text pairs, 11 per label × 7 = 77 la
 pairs, 27 check-in pairs, 21 neutral 3:1 pairs, 12 per label × 7 = 84 label
 3:1 pairs. A single translucent foreground is composited over the
 background it is measured on; the swatch row takes the larger of the solid's
-and the ring-over-solid's ratio.
+and the ring-over-solid's ratio. Built: 122 pairs expand to the same 520 in
+the same order, each matching the oracle's tokens, hexes and printed ratio
+(two places); run again at web `2ac5180`, still 520, all pass, and no colour
+token changed (`tokens.css`'s one change is `--dur-reveal`, §5.5). Compare a
+ratio within 1e-12 of the oracle's, relative, not for equality: Foundation's
+`pow` on Linux and V8's differ in the last bit on 27 of the 534 (the 520 and
+the 14 below), at most 3.5e-16 relative; the composites behind them are
+bit-identical.
 
 Also assert completeness (every role resolves for every label in both themes)
-and that `Palette.page` equals the launch-screen colour. Known values for a
-sanity check: ink on page 17.97:1 light / 16.58:1 dark; dim on fill2 5.70 /
-6.06; faint on surface 5.07 / 5.87; lineField on surface 3.39 / 3.77;
-checkinTrack on checkinPage 3.37 / 3.50.
+and that the page colour equals the launch-screen colour. Built:
+`pageIsThePrePaintColour` checks `NeutralTokens.page` (what `Palette.page`
+reads) against `src/app/theme.js`'s `PAGE_COLORS` (`#FFFFFF`, `#131218`);
+the asset's half (`LaunchBackground` equal to it) needs the app target
+(A4.1). Known values for a sanity check: ink on page 17.97:1 light /
+16.58:1 dark; dim on fill2 5.70 / 6.06; faint on surface 5.07 / 5.87;
+lineField on surface 3.39 / 3.77; checkinTrack on checkinPage 3.37 / 3.50
+(unchanged at `2ac5180`).
+`RGBA(hex:)` takes `#` and 3, 4, 6 or 8 hex digits (surrounding spaces
+trimmed), as `check-tokens.mjs`'s `parseColor` reads a hex, and refuses
+anything else; `parseColor` also lets 5 and 7 digits through (no token uses
+them), and its `rgba()` and `transparent` forms reach Swift already
+resolved in the generated tables.
 
 Decorative pairs (never asserted): `rule`/`surface`, `line`/`surface`,
 `lineStrong`/`sunken`, `lineDash`/`surface`, `grabber`/`surface`,
@@ -687,7 +763,8 @@ with its own maths (scratch `probe.mjs`, below):
   light and 4.75, 5.54, 9.70, 5.85, 5.45, 6.42, 5.25 dark (brick, slate,
   mustard, moss, plum, kraft, grey), all at least 3. Assert it in
   `ContrastTests` as a separate iOS-only test, outside the 520 the parity
-  count checks (C-new-10-4).
+  count checks (C-new-10-4). Built as `ContrastPairs.iosOnly` (one pair,
+  14 checks), `markOnSunkenIOSOnly`, with these printed values.
 - `l.mark` on `l.soft` (ProgressBar `tint`: the bar on its track): 2.91 for
   mustard in light and 2.79 for brick in dark, the rest 3.01 to 4.66.
   Decorative (the figure and the target are printed beside the bar, which
@@ -949,7 +1026,7 @@ pill 22 and its buttons 17, CheckinCard pill 14 (iPad 15).
 | `--avatar-size` | 40 | default avatar |
 | `--icon` | 20 | default icon |
 | `--tabbar-h` | 84 incl. home indicator | native TabView decides; for toast placement read the safe area instead |
-| `--sidebar-w` | 232 | iPad sidebar column (`navigationSplitViewColumnWidth(232)`) |
+| `--sidebar-w` | 232 | iPad sidebar column (`navigationSplitViewColumnWidth(min: 220, ideal: 232, max: 260)`, 00 §5) |
 | `--rail-w` | 320 (300 to 340) | iPad rail |
 | `--inspector-w` | 340 | iPad inspector (`.inspector` width or a fixed column) |
 | `--focus-col-w` | 240 | the iPad check-in's side columns |
@@ -985,6 +1062,7 @@ neighbours: `zIndex(1)`).
 | `--dur-push` | 380ms | the next page slides in over the last (phone). iOS: the native `NavigationStack` push and pop; no Swift constant is applied |
 | `--dur-step` | 300ms | a flow's next step; a page shifts (web desktop). iOS: `Motion.step`, the step slide below; also a one-tap action's done mark and a bar's moving fill (below) |
 | `--dur-tab` | 160ms | another place: a crossfade. iOS: `Motion.tab`, below |
+| `--dur-reveal` | 480ms | the boot screen an update held dissolves into the app (web `2ac5180`, #172: `viewTransitions.js#revealTransition`, the kind `reveal`, below). iOS: not ported. The app has no launch update gate, so no boot screen is held for a new build and nothing hands off (11 §2.1); no `Motion` constant and no `DesignMetrics` value |
 | `--dur-fade` | 120ms | the reduced-motion replacement for the slides: `.easeOut(duration: 0.12)` opacity only; a toast going (§9.7) |
 | `--dur-quick` | 120ms | press and hover feedback; a menu closing (native `Menu` on iOS) |
 | `--ease-out` | `cubic-bezier(0.2, 0.8, 0.2, 1)` | `.timingCurve(0.2, 0.8, 0.2, 1, duration:)` |
@@ -995,11 +1073,14 @@ neighbours: `zIndex(1)`).
 Under reduced motion the web turns `--dur-card`, `--dur-sheet`, `--dur-rise`,
 `--dur-sink` and `--dur-step` into `--dur-fade` and `--motion-slide` into 0
 (`tokens.css`), so a slide becomes a fade and a sheet fades in place; page
-and step transitions don't start at all (`app/viewTransitions.js`); loops
-and smooth scrolling stop (`base.css`). `DesignMetrics` (TrackerKit) holds
-the same numbers as `Double` seconds: `card` 0.22, `sheet` 0.24, `rise`
-0.42, `sink` 0.28, `push` 0.38, `step` 0.30, `tab` 0.16, `fade` 0.12,
-`quick` 0.12, and the three curves' control points.
+and step transitions and, since `2ac5180`, the boot screen's hand-off don't
+start at all (`app/viewTransitions.js`, the hand-off through its
+`canTransition`; `--dur-push`, `--dur-tab` and `--dur-reveal` keep their
+values because nothing runs on them then); loops and smooth scrolling stop
+(`base.css`). `DesignMetrics` (TrackerKit) holds the same numbers as
+`Double` seconds: `card` 0.22, `sheet` 0.24, `rise` 0.42, `sink` 0.28,
+`push` 0.38, `step` 0.30, `tab` 0.16, `fade` 0.12, `quick` 0.12, and the
+three curves' control points.
 
 - Card enter: insertion from 48pt to the right (`forward`) or left (`back`)
   with opacity 0 → 1 over 220ms ease-out. Implement it as an `AnyTransition`
@@ -1099,7 +1180,16 @@ opens and fades back as it closes (120ms); the undo strip's words for each
 new answer fade and rise 4px into place (220ms)." Its reduced-motion
 sentence grew with them: "Under `prefers-reduced-motion` the slides
 become a 120ms fade, the pop is gone, the check fades in, a bar's fill
-jumps, and page and step transitions don't run".
+jumps, and page and step transitions don't run". At `2ac5180` (#172) the
+paragraph gains a sentence iOS does not port (no update gate, 11 §2.1):
+"The loading screen a new build held (the launch update gate, §10.5) gives
+way to the app in two beats: "Updating the app" fades as the line it took
+closes and what was under it moves up into place (300ms), then the loading
+shapes crossfade into the app as it settles 8px up (480ms), the tab bar and
+the sidebar holding still; the reload that brings the build in doesn't
+show.", and the reduced-motion sentence ends "page and step transitions
+and the loading screen's hand-off don't run", its token list gaining
+`--dur-reveal`.
 
 **Page and step transitions** (spec §3.5, P7.4). A route change moves by what
 it is. The web names the kind with the pure `app/pageTransition.js
@@ -1117,8 +1207,23 @@ pop, select a tab, present or dismiss a flow, or change nothing).
 | `tab` | another place's own page (the tab bar, the sidebar) | a 160ms crossfade on `--ease-in-out` at both sizes, never a slide | iPhone: `TabView`'s own switch. iPad: the detail column's root crossfades over `Motion.tab` (`.transition(.opacity)` on the detail root and `.animation(.timingCurve(0.4, 0, 0.2, 1, duration: 0.16), value: selection)`) **[unverified that `NavigationSplitView` animates its detail this way; if it does not, take the system's switch]**. Never a slide |
 | `present` | into a flow from a page: a check-in, New tracker, Start something together, New group (first run is drawn by the gate, not routed) | phone: rises from the bottom over the page (420ms), which dims to 90%, with `--shadow-sheet`; desktop: rises 24px as it fades in (300ms) | the `fullScreenCover` presentation (system timing) |
 | `dismiss` | out of a flow to a page | phone: falls away over the page (280ms), which brightens; desktop: falls 24px as it fades (300ms) | the cover's dismissal |
-| `step-forward`, `step-back` | New tracker's steps in their order (kind, `details`, `goal`, `who`, then `all`, the one-page form, counted as after them); first run's and Start something together's steps (`viewTransitions.js#stepTransition`) | the step fades through with a 32px slide the way it goes: the old step goes over 180ms (60% of 300) moving 32px the other way, the new one arrives over 300ms after a 45ms delay (15%) from 32px on its own side; the bar and the foot crossfade where they change (the count, Back, the primary's words); the step's box never morphs | `AnyTransition.stepSlide(_:)` (below) on the step's content keyed by `.id(step)`, inside the flow's cover; the FocusBar's count and the foot's changing words take `.contentTransition(.opacity)` |
+| `step-forward`, `step-back` | New tracker's steps in their order (kind, `details`, `goal`, `who`, then `all`, the one-page form, counted as after them); first run's and Start something together's steps, and since `2ac5180` (#173, P9.1) the sign-in's (Welcome back, the handle, Is this you?: `SignIn.jsx`) (`viewTransitions.js#stepTransition`) | the step fades through with a 32px slide the way it goes: the old step goes over 180ms (60% of 300) moving 32px the other way, the new one arrives over 300ms after a 45ms delay (15%) from 32px on its own side; the bar and the foot crossfade where they change (the count, Back, the primary's words); the step's box never morphs | `AnyTransition.stepSlide(_:)` (below) on the step's content keyed by `.id(step)`, inside the flow's cover (the sign-in's inside its own frame, 11 §11.1); the FocusBar's count and the foot's changing words take `.contentTransition(.opacity)` |
 | none | the same screen: the same path, a query change (`/trackers?group=folder`), Trackers and its Board, a profile's three views, one tracker's settings sections | no transition; the screen moves its own parts | not a route change on iOS (a Segmented `.nav` switch, a profile's tabs, a settings section): no page transition |
+
+Since `2ac5180` (#172) the web has one more kind, `reveal`, which is not a
+`transitionFor` kind: `app/useBootReveal.js` asks for it once, when the
+boot screen a launch update held (`updateGate.js`) gives way to the app.
+`html[data-reveal]` first lets "Updating the app" go (`SyncStatus.module.css`
+`words-go`: it fades as its line closes, 300ms on `--ease-settle`), then
+`revealTransition` crossfades `<main>` from the skeleton to the screen
+(480ms, `--dur-reveal`, on `--ease-in-out`, `plus-lighter`) as the screen
+settles 8px up (`vt-settle`, on `--ease-settle`), the chrome holding still.
+It has no iOS counterpart: the app has no update gate, so `BootView` gives
+way to the first screen at once, with no animation, as the web does on
+every launch its gate did not hold (11 §2.1). An account change (P9.1) is
+no route change either: on iOS it swaps the stores in process (03 §2.2a,
+where the web reloads) and the new account's first screen is drawn at
+once, with no reveal and no transition (11 §2.1).
 
 ```swift
 extension AnyTransition {   // DesignSystem/Tokens/Metrics.swift, beside cardSlide
@@ -1187,7 +1292,9 @@ substitute, never a long buzz. It respects the existing synced preference:
 `setHapticsEnabled`), which the web's Settings page exposes as **"Vibrate on a
 tap"** only where the device can vibrate. Every iPhone can, so the iOS
 Settings page shows that row on iPhone (iPad: §12 Q7) and every haptic below
-checks it.
+checks it. On an account change (P9.1, 03 §2.2a's in-process swap)
+`Haptics.enabled` keeps its value until the new account's preferences
+record lands, then takes the record's (11 §2.11), as the theme does (§3.6).
 
 | Intent (`utils/haptics.js`) | iOS feedback | When |
 |---|---|---|
@@ -1307,9 +1414,13 @@ decorative: the control carries the name.
 
 Recommendation (owner to confirm, §12): **tracker glyphs stay custom, UI glyphs
 become SF Symbols.** The tracker glyphs are the brand and are chosen by
-TrackerKit's port of `utils/trackerGlyph.js#glyphNameFor` (emoji, then name
-words, then input method, then substrate), which must return a name that
-exists. UI glyphs as SF Symbols get Dynamic Type sizing, Bold Text weight and
+05's `TrackerGlyph.name(for:kind:) -> GlyphName` (TrackerKit
+`Util/Trackers/TrackerGlyph.swift`, the port of
+`utils/trackerGlyph.js#glyphNameFor`: emoji, then name words, then a
+workout's sport, then `plug` for a connected number, then input method,
+then substrate; C-24), which must return a name that exists: every
+`GlyphName` maps to a `ConceptIcon` by its raw value (a test asserts it).
+UI glyphs as SF Symbols get Dynamic Type sizing, Bold Text weight and
 the platform's look for free.
 
 ```swift
@@ -1583,11 +1694,13 @@ Above. File: `DesignSystem/Foundations/ActionLink.swift`.
 #### TrackerLabel, LABEL_IDS, LABEL_NAMES, labelAttr (`labels.js`)
 `TrackerLabel` (TrackerKit) replaces `LABEL_IDS`/`LABEL_NAMES`; the web's
 dev warning for an unknown id ("is not a label id … it draws as grey") becomes
-a type error (the enum cannot hold an unknown id) plus `labelOf(_:)` for raw
-record values (absent, empty, `grey`, `gray`, `none` → grey; legacy hex →
-nearest hue; low saturation or near black/white → grey). The exact rules
-(`src/utils/labels.js`, the util port owns the function and its test
-vectors): the raw value is a tracker's `value.color` or a string; it is
+a type error (the enum cannot hold an unknown id) plus
+`TrackerLabels.colorIdOf(_:)` for raw record values (absent, empty, `grey`,
+`gray`, `none` → grey; legacy hex → nearest hue; low saturation or near
+black/white → grey); `TrackerLabels.labelOf(_:)` is the same reading with
+nil for no label (C-23). The exact rules (`src/utils/labels.js`; 04 owns
+the port and its test vectors, `Util/Labels.swift`, built in K1.4): the
+raw value is a tracker's `value.color` or a string; it is
 trimmed and an id matches case-insensitively (`" MOSS "` → moss); any other
 string that is not a 3- or 6-digit hex (`#` optional; 4- and 8-digit alpha
 hexes are rejected) is grey; a hex converts to HSL and is grey when `s <
@@ -1610,7 +1723,10 @@ A key hint ("N", "/", "Esc", "Enter", "←", "L", "U", "Space").
   `onSolidWash`/clear/`l.onSolid`; on a check-in card `checkinKey`/clear/
   `checkinKbdInk`.
 - Visibility: only when `keyboardHintsVisible` (iPad, hardware keyboard,
-  shortcuts on). Always `.accessibilityHidden(true)`.
+  shortcuts on). Always `.accessibilityHidden(true)`. The shortcuts setting
+  is the device's, not the account's (D-17; `checkinDevice.js`
+  `tracker-keyboard-shortcuts`, never keyed by DID; 11 §2.12), so an
+  account change (P9.1) leaves the hints as they were.
 
 #### useRovingRadio, useIsoLayoutEffect
 Web-only mechanics, as are `useFieldIds` (Field's id and `aria-describedby`
@@ -2156,6 +2272,27 @@ A row in a list, 50 to 64pt. D1 ("So far today"), D12, D16 (settings), DD3.
   break before each of its dots (the web's `<wbr>`; on iOS a zero-width
   space before each "." in the drawn text only, never in the label), the
   break anywhere then the fallback (13's Invited rail).
+- A lit row's rules give way (web `2ac5180`, #173: `ListRow.module.css`,
+  `ui/README.md`). The hover and `current` fills and the focus ring are a
+  rounded block (radius 12, `Radius.segment`, the row's main part, a
+  `trailing` control outside it), so the rule under a lit row and the rule
+  under the row before it are not drawn, and the block's corners never
+  meet a straight line. A row is lit when it is
+  `current`, when it holds keyboard focus (Full Keyboard Access or an iPad
+  keyboard, the web's `:focus-visible`), or when an iPad pointer hovers it
+  and it is interactive (a static row has no hover fill, so its rules stay).
+  The rules come and go over 120ms on ease-out (`--dur-quick`,
+  `.timingCurve(0.2, 0.8, 0.2, 1, duration: 0.12)`; a fade, so it stays
+  under Reduce Motion, as the web's `--dur-quick` does). In Swift
+  `ConceptList` draws the rules, not the rows: each row reports whether it
+  is lit through a preference key (`current`, its
+  `@FocusState`, `.onHover` when it has a target), and the list draws a
+  rule between two rows only when neither is lit, none after the last
+  (`Group(subviews:)`, iOS 18, to walk the rows). A card-variant row has no
+  rules, so nothing changes there. Where a settings list is a native `List`
+  (below), give the lit row `.listRowSeparator(.hidden, edges: .all)`
+  **[unverified: whether hiding one row's separator also hides the one the
+  row before draws above it]**. Reviewed by eye, not compiled.
 - RowIcon: 40 (radius 12), 36 (radius 11, a 20pt glyph: TrackerRow's tile,
   since `ddecb23`) or 32 (radius 10); `solid` = `l.solid` with
   `l.onSolid` icon and `solidRing`; `neutral` = `avatar` with `ink` icon (D12's
@@ -2664,7 +2801,8 @@ web `ddecb23`; no artboard: spec §6 "Routes"): no tiles, no streets, no
 MapKit, no Swift Charts basemap, nothing fetched (C-new-12-1). It draws the
 geometry it is given and knows nothing of polylines or places: 12's
 `RouteFigureView` decodes the stored polyline and projects it with 09's
-`route.projectRoute` (equirectangular, aspect kept, north up) into a
+`WorkoutRoute.projectRoute` (web `route.projectRoute`; equirectangular,
+aspect kept, north up) into a
 viewBox per size (`.sm` 64×48 pad 5, `.md` 160×100 pad 7, `.lg` 320×180
 pad 10, 12's boxes), and which route a viewer may see is the caller's (08's
 `fieldPrivacy.routeOf` for the owner, `broadcastRoute` for anyone else).
@@ -2672,14 +2810,15 @@ pad 10, 12's boxes), and which route a viewer may see is the caller's (08's
   viewBox: CGSize, label: String?, size: .sm | .md | .lg = .md, tone: .tint
   | .surface | .solid = .surface, align: .center | .end = .center, color:
   TrackerLabel? = nil)`. `start`, `end` and `viewBox` (the projection's
-  `width` × `height`, never its `box`) are 09's `route.projectRoute`
-  result (09's `RouteProjection`) in viewBox units, y down; `points` are the
-  points its `d` prints, in order (each rounded to the projection's
-  places, a point equal to the last one written left out). The web passes
-  them as an SVG path string (`d`), which Swift never parses, and 09's
-  `RouteProjection` as written carries only that string (`d`, `start`,
-  `end`, `box`, `width`, `height`, `viewBox`), so C-new-10-1 adds the
-  list beside it. `DesignSystem/Charts/RouteLine.swift`, its path the
+  `width` × `height`, never its `box`) are 09's `WorkoutRoute.projectRoute`
+  result (09 3.2's `RouteProjection`) in viewBox units, y down; `points`
+  are its `points` (C-new-10-1, taken by 09: the pairs its `d` prints, in
+  order, each rounded to the projection's places, a point equal to the
+  last one written left out; 09 5.1.9's vectors), each
+  `RouteProjection.Point` mapped one to one to a `CGPoint(x:y:)`. The web
+  passes them as an SVG path string (`d`), which Swift never parses; `d`
+  stays in `RouteProjection` for 09's parity tests only.
+  `DesignSystem/Charts/RouteLine.swift`, its path the
   `RoutePath: Shape` 23 §6.19 sets out; the fit and the marks are TrackerKit
   `RouteLineLayout` (§13).
 - Box: `.sm` a fixed 64×48 (`flex: none`; the width is the height × 4/3: a
@@ -2722,7 +2861,8 @@ pad 10, 12's boxes), and which route a viewer may see is the caller's (08's
   `l.onSolid`, the hole `l.solid`.
 - Accessibility: one image (`.accessibilityElement(children: .ignore)`,
   `.accessibilityAddTraits(.isImage)`) named **`label`**, else
-  **"Route"**: 09's `workout.routeLabel`, "Route of the run on Saturday,
+  **"Route"**: 09's `Workout.routeLabel(_:day:distance:)` (web
+  `workout.routeLabel`), "Route of the run on Saturday,
   10.2 km", "Route of the ride today, 24.3 km" (the gallery's), "Route of
   the run today" (the summary's, no distance). No chart descriptor and no
   value; not interactive (on a tile, the tile's own link covers it).
@@ -3487,9 +3627,11 @@ The last answer, still changeable, until the next. D2b, D2c, DD2.
 #### CheckinQueue (`CheckinQueue.jsx`)
 The iPad check-in's left column: the queue in the order it asks. DD2
 "Tonight".
-- Swift: `CheckinQueue(title: String?, headingLevel: 2, items: [QueueItem(id:,
-  name:, color:, state: .done | .current | .todo, reading: String?, onSelect:
-  (() -> Void)?, selectLabel: String?)], nowLabel: "Now", doneLabel: "Done")`.
+- Swift: `CheckinQueue(title: String?, headingLevel: 2, items:
+  [CheckinQueue.Row(id:, name:, color:, state: .done | .current | .todo,
+  reading: String?, onSelect: (() -> Void)?, selectLabel: String?)],
+  nowLabel: "Now", doneLabel: "Done")` (the row is `CheckinQueue.Row`, 00
+  §5 and C-25: 04's TrackerKit `QueueItem` keeps that name).
   `DesignSystem/Checkin/CheckinQueue.swift`.
 - Geometry: a 240pt column (hidden in compact width). Title 13/18 at 700
   `checkinDim`, inset 12, 10 below. Rows 44 min, padding 0 12, radius 14, gap 10,
@@ -3528,7 +3670,7 @@ A context panel in the iPad check-in's right column. DD2 "Mood, this week",
 
 #### TabBar → native `TabView` (`shell/TabBar.jsx`)
 The phone's bottom bar: Home, Trackers, Friends, You (D1).
-- Swift: in the shell (`App/RootView.swift`, the shell port file):
+- Swift: in the shell (11's `App/PhoneShell.swift` under `AppRootView`, 00 §5):
   `TabView(selection: $tab) { Tab("Home", systemImage: "house", value:
   .home) { … } … }` with `.tint(Palette.ink)`. Badges: `.badge(n)` on a tab
   (the web shows "99+" above 99 and adds the item's `badgeLabel`, else
@@ -3562,7 +3704,8 @@ your account at the bottom · the sync status. DD1, DD3, DD5.
   badges: [Destination: Int], newTracker: (label: "New tracker", kbd: "N",
   run:), checkin: SidebarCheckin?(name:, text:, startLabel: "Start", run:),
   account: SidebarAccount?(name:, handle:, initials:, avatarURL:, run:),
-  sync: some View)`; `.navigationSplitViewColumnWidth(232)`.
+  sync: some View)`; `.navigationSplitViewColumnWidth(min: 220, ideal:
+  232, max: 260)` (11's `AppSidebar`, 00 §5).
   `DesignSystem/Shell/SidebarColumn.swift`.
 - Geometry (232 wide, `surface`, a 1pt `rule` on the right; padding 28/16/24,
   sections 24 apart): brand: a 34pt `checkin` rounded square (radius 11, a 1pt
@@ -3589,7 +3732,13 @@ your account at the bottom · the sync status. DD1, DD3, DD5.
   nothing when synced; the sidebar's show at once. The web's "Updating the
   app", said there while a new build installs behind the boot screen
   (#164, `syncWords.js#UPDATING_WORDS`), belongs to the service-worker
-  update gate and is not ported: the App Store updates a native app).
+  update gate and is not ported: the App Store updates a native app; nor is
+  its going since `2ac5180` (#172: `html[data-reveal]`,
+  `SyncStatus.module.css` `words-go`, the words fading as their line
+  closes over `--dur-step` before the boot screen dissolves, §5.5)). An
+  account change (P9.1) puts
+  the new account's name, handle and avatar here once its session is
+  active, with no motion (11 §2.1).
 - Accessibility: the check-in button is named in the order it reads: **"6 to
   go, Start Evening check-in"**; nav items `.isSelected` when current,
   including on the place's sub-pages (`currentSub`; the web draws both
@@ -3694,7 +3843,7 @@ they are never retyped. `•` marks text a reader hears but that is not drawn.
 | TrendLine | From 72.0 to 71.4 • / No entries yet • | composed text |
 | MonthGrid | October: entries on the 2nd, 4th, 7th. Today is the 18th • / no entries yet • | composed text (month name prefix only when given) |
 | HBar | Fiction 58%, Non-fiction 30% • | composed text (stacked) |
-| RouteLine | Route • | the image's name when the caller gives none (nil or empty; `ddecb23`); callers pass 09's `routeLabel`, "Route of the run on Saturday, 10.2 km" |
+| RouteLine | Route • | the image's name when the caller gives none (nil or empty; `ddecb23`); callers pass 09's `Workout.routeLabel(_:day:distance:)`, "Route of the run on Saturday, 10.2 km" |
 | Tile | , off your profile • | after the title when off the profile |
 | Ledger | This week | the summary column's head |
 | Ledger | Nothing • Done • A note • Still to come tonight • , so far • Not yet • , off your profile • | hidden cell and name words |
@@ -3758,7 +3907,7 @@ equivalents:
 | `scripts/design/shoot-gallery.mjs`, `scripts/preview/shoot.mjs` | snapshot tests (e.g. swift-snapshot-testing) of every gallery page and screen at iPhone 390 and iPad 1366 widths in both themes, compared by eye with `docs/design/artboards/png/` and recorded as references |
 | check-controls' `SMALL_OK` (the Ledger's 37px row names, owner-kept on the web) | the audit's hit-region issue for a Ledger row name is expected only if 00 §8 I-30 keeps the 37pt pitch; then ignore that one issue by element in the audit's handler, with the reason, and nothing else |
 | P7.3's harness passes (`--axe`, `--aria`, `--focus-walk`, `scripts/preview/a11y-report.mjs`) | not ported (web tooling). Their iOS counterparts: the per-screen `performAccessibilityAudit()` above, Xcode's Accessibility Inspector for the tree, and a Full Keyboard Access walk on an iPad by hand (no stop without a focus effect, none under the tab bar, a toolbar or a staying toast, no trap) |
-| `--motion <ms,...>` frames mid-transition (P7.4) | not ported; check the step slide and the iPad place crossfade by eye in the Simulator with Slow Animations, and once with Reduce Motion on; since `ddecb23` also the done pop and check, a bar's moving fill, a toast going and the undo strip's words (§5.5) |
+| `--motion <ms,...>` frames mid-transition (P7.4) | not ported; check the step slide and the iPad place crossfade by eye in the Simulator with Slow Animations, and once with Reduce Motion on; since `ddecb23` also the done pop and check, a bar's moving fill, a toast going and the undo strip's words (§5.5). The `2ac5180` reveal frames (`--updating reload --motion`, `<name>-reveal-<ms>ms-…`) have nothing to check on iOS (§5.5) |
 | fonts loaded (`data-gallery-ready`) | a DEBUG assertion at launch that every PostScript name in §4.1 resolves |
 
 ---
@@ -3884,33 +4033,53 @@ Open questions for the owner (iOS-specific; the coordinator should not guess):
 Everything here is plain Swift (no SwiftUI, no UIKit), runs on Linux, and gets
 unit tests. Views call it; it never calls views.
 
-**Tokens and colour**
-- `RGBA`, `ThemedColor`, `NeutralTokens`, `LabelTokens` (every value in §3.2
-  and §3.3), `over(top:bottom:)` (alpha compositing), `mix(_:_:fraction:)`
-  (sRGB `color-mix`), `luminance`, `contrastRatio`.
+**Tokens and colour** (built in K1.4, `Sources/TrackerKit/DesignTokens/`;
+the names below are the built ones)
+- `RGBA` (`init(_: UInt32, a:)`, `init?(hex:)`, `RGBA.over(top:bottom:)`
+  and `over(_:)` for alpha compositing, `RGBA.mix(_:_:fraction:)` for sRGB
+  `color-mix`, `rounded()` with `jsRound`, `hexString`), `ThemedColor` (with
+  `ThemedColor.Theme`), `NeutralTokens` (every value in §3.2, `byCSSName`,
+  and §3.5's four shadow colours) and `LabelTokens` (§3.3: `LabelRole`,
+  `LabelColors`, `colors(_:)`, `color(_:_:)`, `ringWidth(_:)`), the last
+  two generated by `ios/Tools/export-tokens.mjs`; `Contrast.luminance(_:)` and
+  `Contrast.ratio(_:_:)` (this file's old `contrastRatio`), `Contrast.text`
+  4.5 and `Contrast.ui` 3, `Contrast.color(_:theme:label:)` and
+  `color(stack:theme:label:)` (a CSS token, or a stack, to a colour).
 - `DesignMetrics`: radii, space, sizes, durations, easing control points (§5;
   since `71efad6` also `rise`, `sink`, `push`, `step`, `tab` and the
   `settle` curve, §5.5; since `ddecb23` the done mark's `donePopScale` 1.08
   and `donePopPeak` 0.4 of `step`, and the strip's and the toast's
   `stripRise` 4 and `toastSink` 8).
-- The precomputed composites of §3.4 as a function `composite(_ kind:, label:,
-  theme:)`, tested against the generated table.
-- `ContrastPairs`: the §3.7 list as data, iterated by `ContrastTests`; the
-  iOS-only `l.mark` on `sunken` pair (§3.7, C-new-10-4) is a separate list
-  so the parity count stays 520.
+- The precomputed composites of §3.4 as `Contrast.composite(_ kind:
+  LabelComposite, label:, theme:)`, tested against the generated table
+  (bit-identical) and §3.4's (the rounded hex, exactly).
+- `ContrastPairs`: the §3.7 list as data (`all`, 122 `ContrastPair`s;
+  `evaluate(_:theme:label:)` measures one, `checks(_:)` gives the 520
+  `ContrastCheck`s), iterated by `ContrastTests` against the generated
+  `TokenOracle`; the iOS-only
+  `l.mark` on `sunken` pair (§3.7, C-new-10-4) is a separate list,
+  `iosOnly`, so the parity count stays 520; `decorative` the printed,
+  never asserted pairs.
+- Not built yet: `DesignMetrics` (above), and the rest of this section
+  (`ChartGeometry`, `A11yText`, `StepValue`: §2's tree).
 
-**Labels and glyphs**
+**Labels and glyphs** (04's and 05's, listed here because the design
+system draws them; C-23, C-24)
 - `TrackerLabel` (seven cases, Swatches order, `displayName`) and
-  `labelOf(_ raw: String?) -> TrackerLabel` (ids, "grey"/"gray"/"none", legacy
-  hex by nearest hue with the saturation and lightness cut-offs).
-- `glyphNameFor(tracker:, kind:) -> ConceptIconName` (port of
-  `utils/trackerGlyph.js`: emoji code points, name words in fixed order, input
-  method, substrate, fallback `amount`) and `colorIdOf(tracker:)`.
-  `ConceptIconName` is a TrackerKit `String`-backed enum of the 20 tracker
-  glyph names (§7, `run` … `plug`); TrackerKit cannot see the app's
+  `TrackerLabels` in 04's `Util/Labels.swift` (built in K1.4):
+  `labelOf(_ raw: String?) -> TrackerLabel?` (ids, "grey"/"gray"/"none" and
+  anything unread are nil, legacy hex by nearest hue with the saturation and
+  lightness cut-offs), `colorIdOf(_:) -> TrackerLabel` (`labelOf ?? .grey`,
+  what a view paints) and `labelName(_:)`.
+- 05's `TrackerGlyph.name(for:kind:) -> GlyphName` (port of
+  `utils/trackerGlyph.js#glyphNameFor`: emoji code points, name words in
+  fixed order, a workout's sport, `plug` for a connected number, input
+  method, substrate, fallback `amount`). `GlyphName` is a TrackerKit
+  `String`-backed enum of the 20
+  tracker glyph names (§7, `run` … `plug`); TrackerKit cannot see the app's
   `ConceptIcon` (which owns `Image`), so the app maps
   `ConceptIcon(rawValue: name.rawValue)!` and a test asserts every
-  `ConceptIconName` case has a `ConceptIcon`.
+  `GlyphName` case has a `ConceptIcon`.
 
 **Text that primitives compose** (`A11yText`, `DesignStrings`)
 - `initials(of:)` (Avatar).
@@ -4080,8 +4249,9 @@ unit tests. Views call it; it never calls views.
   together; `fit(viewBox:, box:, align:) -> (scale, offsetX, offsetY)`:
   `s = min(boxW / vbW, boxH / vbH)`, `offsetX = (boxW − vbW·s) / 2` (centre)
   or `boxW − vbW·s` (end), `offsetY = (boxH − vbH·s) / 2`. Vectors: §9.8
-  RouteLine. The projection itself is 09's `route.projectRoute`, cited, not
-  copied; this only places its result.
+  RouteLine. The projection itself is 09's `WorkoutRoute.projectRoute`
+  (its `RouteProjection.points`, C-new-10-1), cited, not copied; this only
+  places its result.
 
 **Models screens feed into primitives** (owned by the screen port files, listed
 here because the design system's kinds depend on them): `tileModel`
@@ -4090,8 +4260,9 @@ summary; since `ddecb23` a workout's `chart.route`), `rowReading` (TrackerRow
 subtitles), 05's `boardTiles.metricLines` (TrackerRow's `details`,
 `ddecb23`; its Swift result is `TrackerRowDetails`, C-new-10-6), the ledger
 model for Home, and `homeModel` (hero state and lines). 09's
-`route.projectRoute` and `workout.routeLabel` feed `RouteLine` through
-12's `RouteFigureView`.
+`WorkoutRoute.projectRoute` and `Workout.routeLabel(_:day:distance:)` (web
+`route.projectRoute`, `workout.routeLabel`) feed `RouteLine` through 12's
+`RouteFigureView`.
 
 ---
 
@@ -4101,7 +4272,7 @@ model for Home, and `homeModel` (hero state and lines). 09's
 |---|---|---|
 | `tokens.css`, `base.css` | `Palette`, `LabelPalette`, `TypeRole`, `Radius`, `Space`, `Size`, `Motion`, shapes | `Tokens/*` (+ TrackerKit `DesignTokens/*`) |
 | `fonts.css` | `ConceptFont`, bundled TTFs | `Tokens/Typography.swift`, `Resources/Fonts/` |
-| `labels.js` | `TrackerLabel`, `.trackerLabel(_:)` | TrackerKit `Labels/`, `Tokens/Environment+Design.swift` |
+| `labels.js` | `TrackerLabel`, `TrackerLabels`, `.trackerLabel(_:)` | TrackerKit `Util/Labels.swift` (04's), `Tokens/Environment+Design.swift` |
 | `icons.jsx`, `shell/navIcons.jsx` | `ConceptIcon`, `Destination` | `Icons/ConceptIcon.swift`, `Shell/Destinations.swift` |
 | `LinkOrButton` | `ActionLink`, `ActionTarget` | `Foundations/ActionLink.swift` |
 | `Kbd` | `KbdHint` | `Foundations/KbdHint.swift` |
@@ -4668,6 +4839,89 @@ Still unverified: all SwiftUI (none compiles on Linux), including whether
 itself either way); C-new-10-1 and C-new-10-6 need 09 and 05 to agree;
 no web screenshots were taken.
 
+### Reconcile (2026-12-17: web ddecb23 → 2ac5180, and what the build found)
+
+Carried to web `2ac5180` (`git diff ddecb23 2ac5180`; this branch's HEAD
+is the same for `src/ui`, `src/app`, `scripts/design` and spec.md). Of
+the files this spec cites, the diff changes `tokens.css` (one token,
+`--dur-reveal`), `base.css` (#172's reveal), `ListRow.module.css` and
+`ui/README.md` (#173: a lit row's rules give way), `viewTransitions.js`
+(`revealTransition`), spec.md §3.5, §6 (the sign-in's steps, the
+Accounts sheet) and §10.5 (the update gate's reveal, not ported),
+`spaces.js` (only the alpha line, which this spec does not quote;
+`notEncrypted` unchanged), `SettingsRows.jsx` (the Accounts row; Vibrate
+on a tap unchanged) and `legal.js` (the hex lint's line moved). It also
+changes, with nothing here resting on it: spec.md's screen table and §7
+(the Atmosphere words; no string here names the protocol),
+`architecture.md`, `decisions.md` (D-29), `plan.md`, `youSettings.js`
+(only `signOutMessage`; `levelCardProps` unchanged), and
+`scripts/preview/README.md` and `shoot.mjs` (`--accounts`, and the
+reveal frames §11 says have nothing to check on iOS). Read for P9.1 and
+#172, not cited before: `useBootReveal.js`, `updateGate.js`,
+`gate.js#drawnPhase`, `SyncStatus.module.css`,
+`checkinDevice.js`, `SignIn.jsx` (its steps' transition), and the
+screens' `Accounts.module.css`, `AccountFace.jsx` and `Auth.module.css`,
+which are 11's (§11.1, §11.3): they compose Avatar, ListRow `size: .lg`
+and Button and add no primitive and no token. Read again, unchanged:
+`theme.js` and `PreferencesSync.jsx` (an account change, §3.6, §5.7).
+Also applied: r-tk-verify §4's items for this spec (K1.4 as built), and
+the renames 00 §5 lists for it (C-23, C-24, C-25, C-14's shell), and
+09's taking of C-new-10-1.
+
+| Section | Change | Rests on |
+|---|---|---|
+| Head | names `2ac5180` and what the build found | |
+| §1 | a tracker's colour is `TrackerLabels.colorIdOf(_:)` | C-23, 00 §5, `Util/Labels.swift` |
+| §2 | the tree as built: root `ios/Packages/TrackerKit/`, `Tools/export-tokens.mjs`, "(built)" on `RGBA`, `ThemedColor`, `NeutralTokens`, `LabelTokens`, `Contrast`, `Util/Labels.swift` (04's), `ContrastTests`, the generated `TokenOracle`, `LabelsTests`; `StepValue.swift` named; its sources import only Foundation; the generated files are never edited by hand | r-tk-verify §4 (§2, §13), the code, 00 §4.1 |
+| §3.1 | the label code block is 04's built `TrackerLabel` (an explicit `displayName` switch) and `TrackerLabels` (`labelOf -> TrackerLabel?`, `colorIdOf -> TrackerLabel`); `LabelRole`, `LabelColors`, `LabelTokens.colors(_:)`, `color(_:_:)`, `ringWidth(_:)`, `ThemedColor.Theme` named | r-tk-verify §4 (§3.1, §3.2–3.3) |
+| §3.2 | generated into `NeutralTokens` (61 tokens, `byCSSName`); an alias only when the same `var()` in both themes, so `--chip-fill`, `--checkin-sidebar`, `--checkin-sidebar-go` and `--checkin-sidebar-go-ink` are full `ThemedColor`s | r-tk-verify §4 (§3.2), `tokens.css`, `export-tokens.mjs` |
+| §3.3 | `ringWidth` is `LabelTokens.ringWidth(_:)`; `displayName` and `labelName` named | the code |
+| §3.4 | `Contrast.composite(_:label:theme:)` over `LabelComposite`, the 12 cases in the table's order, `missLine` and `tint90Ink` spelled out; all 168 bit-identical to the oracle and equal to the table rounded, so no ±1 allowance | r-tk-verify §4 (§3.4), the probe below |
+| §3.6 | an account change keeps the device's `ui-theme` until the new account's preferences record lands, then the record wins | P9.1, 03 §2.2a, 11 §2.11, `theme.js`, `PreferencesSync.jsx` |
+| §3.7 | the list is `ContrastPairs.all` (122 pairs → 520), tested against `TokenOracle`; ratios within 1e-12 relative (27 of 534 differ in the last bit); still 520 at `2ac5180`, all pass, no colour changed; the page check is `NeutralTokens.page` = `PAGE_COLORS`, the asset half A4.1's; the sunken pair is `ContrastPairs.iosOnly`, 14 checks; `RGBA(hex:)` takes 3, 4, 6 or 8 digits | r-tk-verify §4 (§3.7), the runs below |
+| §5.3 | `--sidebar-w`: the column width is `(min: 220, ideal: 232, max: 260)` | 00 §5, C-14 (11's `AppSidebar`) |
+| §5.5 | `--dur-reveal` 480ms, not ported (no update gate), no `Motion` or `DesignMetrics` value; the reduced-motion paragraph names the hand-off (through `canTransition`; the page and step kinds read reduced motion themselves) and the tokens it leaves alone; spec §3.5's new sentence quoted and its reduced-motion sentence's new ending; the `reveal` kind described after the kinds table, no iOS counterpart; an account change is no page transition; the step kinds also carry the sign-in's steps (Welcome back, the handle, Is this you?), inside its own frame on iOS | #172: `tokens.css`, `base.css`, `viewTransitions.js`, `useBootReveal.js`, `SyncStatus.module.css`, spec §3.5; 11 §2.1; #173: `SignIn.jsx`, spec §6, 11 §11.1 |
+| §5.7 | `Haptics.enabled` keeps its value across an account change until the new record lands | P9.1, 11 §2.11 |
+| §7 | the glyph is 05's `TrackerGlyph.name(for:kind:) -> GlyphName`; its order names a workout's sport and `plug` for a connected number, as the web's does | C-24, 00 §5; `trackerGlyph.js#glyphNameFor` |
+| §9.1 | TrackerLabel: `TrackerLabels.colorIdOf(_:)` and `labelOf(_:)`, 04 owns the rules; KbdHint: the shortcuts setting is the device's, so an account change leaves the hints alone | C-23, 00 §5; `checkinDevice.js`, 11 §2.12 |
+| §9.6 | ListRow: the rules either side of a lit row (current, keyboard focus, an iPad pointer on an interactive row) give way over 120ms ease-out; `ConceptList` draws the rules from the rows' lit preference; a native `List` hides the lit row's separator (marked unverified); the hover and `current` fills and the focus ring are one rounded block on the row's main part, a `trailing` control outside it; the fill's fade stays under Reduce Motion, as `--dur-quick` does on the web | #173: `ListRow.module.css`, `ui/README.md`; `tokens.css`, `base.css` |
+| §9.8 | RouteLine's `points` are 09's `RouteProjection.points` (C-new-10-1 taken by 09 3.2, 5.1.9), mapped to `CGPoint`; the Swift names `WorkoutRoute.projectRoute` and `Workout.routeLabel(_:day:distance:)` | 09 3.2, 09's For 00 |
+| §9.11 | CheckinQueue's rows are `CheckinQueue.Row` (04's `QueueItem` keeps its name) | 00 §5, C-25 |
+| §9.12 | TabBar: in 11's `App/PhoneShell.swift` under `AppRootView`; Sidebar: the column width `(min: 220, ideal: 232, max: 260)`, #172's going of "Updating the app" not ported either, an account change puts the new account in the foot with no motion | 00 §5, C-14; `SyncStatus.module.css`, 11 §2.1 |
+| §10 | RouteLine's row names `Workout.routeLabel(_:day:distance:)` | 09 |
+| §11 | the `--motion` row: the reveal frames have nothing to check on iOS | `scripts/preview/README.md` |
+| §13 | Tokens and colour as built (`RGBA.over`, `RGBA.mix`, `rounded()`, `hexString`, `Contrast.luminance`, `Contrast.ratio` for `contrastRatio`, `Contrast.color`, `Contrast.composite`, `LabelComposite`, `ContrastPairs.all/iosOnly/decorative/evaluate/checks`, `NeutralTokens.byCSSName` and its shadow colours), what is not built yet; Labels and glyphs: 04's `TrackerLabels`, 05's `TrackerGlyph.name(for:kind:) -> GlyphName` in §7's order; RouteLine's and the screens' route names | r-tk-verify §4, C-23, C-24, 09 |
+| Appendix | `labels.js` → TrackerKit `Util/Labels.swift` (04's), `TrackerLabels` | C-23 |
+| For 00 | 00 §5's rows for 10 all applied; C-new-10-6 taken by 05 and 12; `export-tokens.mjs` is 00 §1.1's tree row; the launch-colour check's asset half is A4.1's | 00 §1.1, §5; 05 2.13.3, 3.1; 12 §2.5 |
+
+Checks run for this pass (scratch under `rec-10/`, nothing written to
+the repo):
+- `node ios/Tools/export-tokens.mjs` on a `git archive` of HEAD: "61
+  neutral tokens and 4 shadow colours, 7 labels × 15 roles, 520 contrast
+  checks (matching scripts/design/check-tokens.mjs), 3 files, 0 written",
+  so `--dur-reveal` changed no generated file.
+- `node scripts/design/check-tokens.mjs --verbose`: 520 contrast checks,
+  all ok; the five sanity ratios unchanged. It still exits with the two
+  hex-lint hits on "#747" in `legal.js`, now lines 38 and 178.
+- `swift test --package-path ios/Packages/TrackerKit --filter
+  'ContrastTests|LabelsTests'` (Swift 6.4.1, Linux): 25 tests in 2 suites
+  passed.
+- A probe package over TrackerKit and a copy of `TokenOracle.swift`:
+  `ContrastPairs.all.count` 122, 520 checks; 27 of the 534 ratios (the
+  520 and the 14 sunken) differ from V8's in the last bit, at most
+  3.48e-16 relative; all 168 composites bit-identical.
+
+Rerun by the reconcile's check (scratch under `rec-10-check/`):
+`export-tokens.mjs` on an archive of the whole of HEAD (0 written, the
+same counts), `check-tokens.mjs` (520, the same two hex hits), the
+`swift test` filter (25 passed) and the probe (122 pairs, 520 checks, 27
+of 534 in the last bit, 168 composites bit-identical), all as above.
+
+Not verified: no SwiftUI was compiled (ListRow's lit preference and
+`Group(subviews:)`, the native `List` separator, §9.6); 11's no-reveal
+decision is taken as given (11 §2.1), and so is its account-change
+restart (C-new-11-4).
+
 ### For 00 and the README
 
 **New Swift files for 00 §4**
@@ -4760,3 +5014,72 @@ existing file.
     36, Disclosure's row alone, FeedCard's `media`, and the toast's and
     UndoStrip's motion;
   - add gallery pages matching web sections 20 to 23.
+
+**Added by the reconcile:**
+
+*New files for 00 §4* (none new; built paths and names to carry in)
+- 00 §4.1 DesignTokens: the root is `ios/Packages/TrackerKit/`, not
+  `ios/TrackerKit/` (the "Proposed as" column). Built in K1.4: `RGBA.swift`
+  (`RGBA`, `init(_: UInt32, a:)`, `init?(hex:)`, `over(top:bottom:)`,
+  `over(_:)`, `mix(_:_:fraction:)`, `rounded()`, `hexString`),
+  `ThemedColor.swift` (`ThemedColor`, `ThemedColor.Theme`),
+  `NeutralTokens.swift` (generated; `byCSSName`, and §3.5's four shadow
+  colours), `LabelTokens.swift` (generated; `LabelRole`, `LabelColors`,
+  `colors(_:)`, `color(_:_:)`, `ringWidth(_:)`), `Contrast.swift`
+  (`Contrast`, `LabelComposite`, `ContrastPair`, `ContrastCheck`,
+  `ContrastPairs`: `all`, `iosOnly`, `decorative`, `evaluate`, `checks`).
+  Not built: `DesignMetrics.swift`, `ChartGeometry.swift`,
+  `A11yText.swift`, `StepValue.swift`.
+- 00 §1.1's `export-tokens.mjs` row (the tree): it also writes
+  `Tests/TrackerKitTests/Design/TokenOracle.swift` (check-tokens' own
+  checks and ratios, the decorative pairs, the sunken pair, the 168
+  composites, `PAGE_COLORS`), and reads `check-tokens.mjs` (its own code
+  and pairs, and its `--verbose` output to match) and `src/app/theme.js`
+  as well as `tokens.css`.
+- 00 §4.6 `Tests/TrackerKitTests/Design/`: `TokenOracle.swift` (generated,
+  not a suite) beside `ContrastTests`.
+
+*Renames for 00 §5*
+- None new. 00 §5's rows for 10 (`labelOf(_:) -> TrackerLabel` →
+  `TrackerLabels.colorIdOf(_:)`, `Util/Labels.swift`; `glyphNameFor` →
+  `TrackerGlyph.name(for:kind:) -> GlyphName`; `ConceptIconName` →
+  `GlyphName`; `colorIdOf(tracker:)` → `TrackerLabels.colorIdOf(_:)`) are
+  now applied in §1, §2, §3.1, §7, §9.1, §13 and the Appendix, and so is
+  the root `ios/Packages/TrackerKit/` (§2). Its last three rows are applied
+  too: `QueueItem` → `CheckinQueue.Row` (§9.11, C-25), `App/RootView.swift`
+  → 11's `AppRootView` and `PhoneShell` (§9.12), and the sidebar's
+  `.navigationSplitViewColumnWidth(min: 220, ideal: 232, max: 260)` (§5.3,
+  §9.12); `ToastCenter` and `BackLink(_:plain:link:target:)` were before.
+  `contrastRatio` is `Contrast.ratio(_:_:)` as built. 09's
+  `route.projectRoute` and `workout.routeLabel` are written
+  `WorkoutRoute.projectRoute` and `Workout.routeLabel(_:day:distance:)`.
+
+*Pitfalls for 00 §6.4*
+- Foundation's `pow` on Linux and V8's `Math.pow` can differ in the last
+  bit (27 of 534 contrast ratios, at most 3.5e-16 relative). Compare a
+  ratio ported from the web within 1e-12 relative, never for equality; the
+  printed two places and the compositing (`+`, `*`, `/`) agree exactly.
+
+*C-new and I-new*
+- C-new-10-1: taken by 09 (3.2's `RouteProjection.points`, vectors in
+  5.1.9); §9.8 now cites it, so nothing is left to rule.
+- C-new-10-6: taken by 05 (2.13.3, 3.1 and its For 00 renames:
+  `metricLines` returns `TrackerRowDetails?`, `MetricLines` and
+  `MetricLine` gone, `key` → `id`) and by 12 §2.5, so nothing is left to
+  rule. Stale lines are 05's to fix: 3.1's `TrackerGlyph.swift` row and
+  3.3's `TrackerGlyph` block still name `colorId(of:)` (3.3:
+  `-> LabelID`), which 00 §5 removes for `TrackerLabels.colorIdOf(_:)`.
+- No new C-new or I-new. `--dur-reveal` needs none: 11 §2.1 drops the
+  reveal with the update gate, and this file agrees.
+
+*README build plan*
+- K1.4: done as built (`TrackerLabel`/`TrackerLabels`, `RGBA`,
+  `ThemedColor`, `Contrast`, the generated tokens and `TokenOracle`, the
+  contrast tests with the iOS-only sunken pair); tick it, and S0.4's
+  "`export-tokens.mjs` waits for K1.4" is done too.
+- `DesignMetrics` (10 §5, §13) is in no item: add it to K2.9's list (A4.1
+  reads it).
+- A4.1: the asset half of the launch-colour check (`LaunchBackground`
+  equal to `NeutralTokens.page`) moves here, since it needs the app.
+- A4.2: add ListRow's lit-row rules (§9.6).
+- `--dur-reveal` adds nothing to the plan.

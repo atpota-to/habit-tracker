@@ -1,6 +1,8 @@
 # iOS port spec 09: utils-workouts-routes (workouts, routes, GPX and FIT import)
 
-Scope of this file, at web `ddecb23`:
+Scope of this file, at web `ddecb23`, carried to web `2ac5180` on
+2026-12-17 with what the TrackerKit build found (none of the seven files
+changed; P9.1's account change, 01's date answers, K1.2's names):
 
 - Routes and reading workout files (P8.6, D-28 decisions 2 to 4), each file
   read in full: `src/utils/route.js`, `src/utils/routeParse.js`,
@@ -37,7 +39,9 @@ bytes and returns previews (3.5).
 
 This spec builds on `01-model.md` (`JSONValue`, `RouteValue`,
 `RouteSettings`, `RouteVisibility`, `SportID`, `TID.from(micros:clockId:)`,
-`ISOTime`, `JSDate`, `jsNumber`, `Array.stableSorted(by:)`), 00 §3.10's
+`ISOTime` with C-new-01-7's `string(ms:)`, `JSDate` with C-new-01-7's
+`parseMs` and C-new-01-8's `Forms`, `jsNumber`,
+`Array.stableSorted(by:)`), 00 §3.10's
 `Util/Core/` helpers (`jsRound`, `jsNumberString`, `jsToFixed`,
 `JSCalendar`; 06's `JSText.trim` and `JSText.isWhitespace`), `08`
 (`fieldPrivacy.splitRow`, which routes a stored route into the entry or the
@@ -45,7 +49,8 @@ part), `02-store.md` (`importWorkouts`, `routeWriteState`,
 `heldEntryRkeys`), 23 §6.18 (`PickedFiles`, `WorkoutFileTypes`) and 12
 §7.12 to §7.13 (the drawing and the sheet). The second pass also builds
 on 07 (`Units`: `formatPace`, `formatSpeed`, `paceUnit`, `toBase`,
-`SportUnits`, `UnitSystem`, `MeasureUnit`, `UnitsViewer`; `Figures`:
+`SportUnits`, `UnitsViewer`; 01's `UnitSystem` and `MeasureUnit`, which
+07 extends; `Figures`:
 `measuredFigureStored`, `FigureHolder`, `FigureOpts`), 04
 (`DurationText`: `clockText`, `parseClock`; `JSFormat.formatNum`;
 `Dates`: `hhmm`, `routeDayWords`), 05 (`TrackerPage.dayWords`;
@@ -111,7 +116,8 @@ hook's `useMinute` is 13's `MinuteClock` on iOS.
    always gets the same rkey on the web and on iOS, so a re-import from
    either upserts. `hash32` is FNV-1a over UTF-16 code units, not bytes.
    The instant is epoch milliseconds kept as a number end to end
-   (C-new-09-5), never round-tripped through `Date`.
+   (C-new-09-5; 01's `JSDate.parseMs` and `ISOTime.string(ms:)`,
+   C-new-01-7), never round-tripped through `Date`.
 8. **The GPX reader is a hand scanner, not an XML parser and not a
    regular expression engine on iOS** (no `XMLParser`, `NSRegularExpression`
    or Swift `Regex`: ICU's and Swift's `\w` and `\s` are Unicode, the JS
@@ -223,7 +229,8 @@ hook's `useMinute` is 13's `MinuteClock` on iOS.
     hold figures, two times, an rkey and a stored-shape route. The view
     model holds the picked bytes only while the sheet is open, in memory
     (never on disk, the snapshot, `UserDefaults`, the outbox, a URL, a
-    toast or a log line), and drops them when it closes (C-new-09-10).
+    toast or a log line), and drops them when it closes (C-new-09-10),
+    an account change included (P9.1: 11's `closeAllOverlays()`, 2.7).
 13. **`now` is a parameter**, a `Date` (the JS throws a `TypeError` on a string, `d.getFullYear is not a function`: 2.6.4):
     `importCandidates` reads it for the day words, the sheet's minute clock
     supplies it, and the commit hands 02 the exact time.
@@ -770,16 +777,24 @@ either case) when finite, else null. So `0x10` → 16, `0b11` → 3, `0o7` →
 null. V8's `Date.parse` is lenient (C-new-09-4): ISO with `Z` or an offset;
 ISO without an offset is local time; a date alone is UTC midnight;
 `2026-10-20 07:00:00` (a space) is local time; `Tue, 20 Oct 2026 07:00:00
-GMT` parses; `20/10/2026` and `nope` do not. V8 also reads, and iOS by
-C-new-09-4 does not (01's `JSDate.parse` decides; checked with Node at
-`ddecb23`, `TZ=Europe/London`): an impossible day rolled over
+GMT` parses; `20/10/2026` and `nope` do not. iOS reads with 01's
+`JSDate.parseMs(t, cal:, forms: .gpx)` (C-new-01-8, 01's answer to
+C-new-09-4; vectors in 01 §4.13): the record forms plus the space form and
+RFC 1123, and with them `T24:00:00Z` as the next midnight
+(2026-10-21T00:00:00.000Z; `24:00:00.001` is NaN in V8 too) and the
+extended year (`+002026-10-20T07:00:00Z` → 07:00:00.000Z, C-new-01-7). V8
+also reads, and iOS does not (checked with Node at `ddecb23` and
+`2ac5180`, `TZ=Europe/London`): an impossible day rolled over
 (`2026-02-30T07:00:00Z` → 2026-03-02T07:00:00.000Z, `2026-02-29…` → 1
-March), `T24:00:00Z` as the next midnight (`24:00:00.001` is NaN), the US
-form `10/20/2026` as local midnight (2026-10-19T23:00:00.000Z), the
-extended year `+002026-10-20T07:00:00Z`, and `2026-10` and `2026` as UTC
-midnight on the first. `2026-13-01`, `2026-10-32`, `07:60` and
-`2026-10-20T07Z` are NaN there too. A point whose time V8 reads this way
-has a time on the web and none on iOS.
+March), the US form `10/20/2026` as local midnight
+(2026-10-19T23:00:00.000Z), `2026-10` and `2026` as UTC midnight on the
+first, and the looser spellings 01 §4.13 lists (two spaces or a one-digit
+hour, ` GMT` after the space form, RFC 1123 with no zone, read as local,
+or no space after its comma, a two-digit or pre-0100 year, a fraction or
+an offset past 23 hours or 59 minutes in RFC 1123).
+`2026-13-01`, `2026-10-32`, `07:60` and `2026-10-20T07Z` are NaN there
+too. A point whose time V8 reads this way has a time on the web and none
+on iOS.
 
 #### 2.2.3 GPX: the result
 
@@ -899,12 +914,11 @@ distance or a moving time; 5.2.4). An extended-year end with a real
 start is importable on the web: an untimed session whose float
 `timestamp` is 3e11 gives `endedAt` `+011496-08-14T05:20:00.000Z`, a
 valid rkey and no problem, `importTimes` keeps the end (it is after the
-start), and the entry is written with that `endedAt` (5.2.4). 01 decides
-whether `JSDate.parseMs` reads V8's extended years (C-new-09-5); where it
-does not, an extended-year start's preview `problem` is `no-start` on
-iOS where the web's is null or `no-figures` (the sheet says the same
-either way only for a workout with figures), and an extended-year end's
-`importTimes` gives `endedAt` nil on iOS where the web writes it.
+start), and the entry is written with that `endedAt` (5.2.4). 01's
+`JSDate.parseMs` reads V8's extended years and `ISOTime.string(ms:)`
+prints them (C-new-01-7, 01's answer to C-new-09-5), so iOS lists and
+writes these as the web does: an extended-year start's `problem` is the
+web's, and an extended-year end is kept by `importTimes` and written.
 
 #### 2.2.7 FIT: sessions into workouts (`fitWorkouts`)
 
@@ -1584,7 +1598,8 @@ with no distance and a zero duration but some calories would be copied
 where a file's is refused: `importProblem` belongs beside its step 10's
 `.noFigures`), and its route reads `tracker.routes.visibility` where the
 file import reads step 4's effective value (nil in a space, nil where the
-part can't be written): `readerRoutes`.
+part can't be written): `readerRoutes`. 20's reconcile (2026-12-17) takes
+both.
 
 ### 2.7 `useWorkoutImport.js`
 
@@ -1658,6 +1673,19 @@ and never throws in Swift, so the thrown-error branch has no
 counterpart; a write the store refuses comes back as `ok: false` or no
 written rkeys, which reads `IMPORT_NOTHING_WORDS`.
 
+**An account change** (P9.1, D-29; web `2ac5180`). The web reloads into
+the other account, so the hook and all it read are gone with the page.
+iOS rebinds the same stores in process (03 §2.2a, 02 C-new-02-10) and
+11's `closeAllOverlays()` (C-new-11-4) closes the sheet; the view
+model's `close()` cancels the reads in flight and drops the bytes and
+previews (12 §1.6, §7.13). Nothing read for one account is written to
+the next: the store the view model holds is the same object, rebound,
+whose trackers never hold this `trackerUri` (a tracker's URI names the
+account that wrote it), so `tracker` is nil and `canCommit` is false;
+and `importWorkouts` is synchronous on the main actor, so no commit
+straddles the swap. A read that answers after it is stale (`close()`
+moved the generation on) and is dropped.
+
 ---
 
 ## 3. Swift mapping
@@ -1705,7 +1733,9 @@ never calls it. (3) `WorkoutImport.swift` may call `Workout`,
 
 Types this spec takes from others: 01 `RouteValue` (built as `RouteValue(raw:
 ["polyline": .string(p), "trimmed": .int(500)])`), `RouteVisibility`,
-`SportID`, `FormEntryMode`, `JSONValue`, `JSONObject`, `TID.from(micros:clockId:)`, `ISOTime`, `JSDate`,
+`SportID`, `FormEntryMode`, `JSONValue`, `JSONObject`, `TID.from(micros:clockId:)`, `ISOTime`, `JSDate`
+(with `JSDate.parseMs`, `JSDate.Forms` and `ISOTime.string(ms:)`:
+C-new-01-7, C-new-01-8),
 `jsNumber`, `Array.stableSorted(by:)`, `toStored`, `fromStored`,
 `SpaceCopy`, `UnitSystem`, `MeasureUnit`, `MeasureDimension` (01 declares
 the three, 07 extends them); 00 §3.10 `jsRound`, `jsNumberString`,
@@ -1825,15 +1855,18 @@ Porting notes:
   23 §6.19's `RoutePath` draw `points`; nothing parses `d`.
 - **`importRkey` and `importTimes` work in epoch milliseconds as `Double`**
   (C-new-09-5): `startedAtMs` integral or not (`trunc` before ×1000);
-  the string overloads parse with 01's `JSDate` into milliseconds and print
-  with `ISOTime` from milliseconds. `importTimes.date` is
+  the string overloads parse with 01's `JSDate.parseMs` into milliseconds
+  and print with `ISOTime.string(ms:)` (C-new-01-7). `importTimes.date` is
   `cal.dayKey(_:)` (00 §3.10) of the instant (a whole second at
   midnight, so the `Date` it goes through is exact there). A `Date` caller
-  (20's `HKWorkout.startDate`) converts once with
-  `(date.timeIntervalSince1970 * 1000).rounded(.towardZero)` (the web's
-  `Math.trunc`); a whole millisecond came back exactly for every value
-  tried from 2015 to 2036, not for every one from 1970 to 2100 (section
-  5.1.11).
+  (20's `HKWorkout.startDate`) prints it once with 01's
+  `ISOTime.string(_:)`, the string the record carries, and passes that
+  string, as 20 §7.6 does; never `(date.timeIntervalSince1970 *
+  1000).rounded(.towardZero)` by hand: for a `Date` built from a whole
+  millisecond, that is one short for 8,742 of 200,001 instants from 1970
+  to 2100, where `ISOTime.string(_:)` (01's `JSEpoch.ms` inside) printed
+  Node's string for all of them (the reconcile's probe against the built
+  K1.1; section 5.1.11).
 - **`sameWorkout`** takes the four values the JS reads, not a struct.
 
 ### 3.3 `GpxReader`, `FitDecoder` and the parse types
@@ -1909,8 +1942,9 @@ Porting notes:
 - **`GpxReader`** scans `text.utf8` (made contiguous with
   `withUTF8`); values are `String(decoding:)` of the byte ranges. It
   allocates per point, not per byte, so 50,000 points read in one pass.
-- **`cal`** is only for `timeOf`'s local-time forms (`JSDate.parse`); the
-  file's time and the points' are epoch ms.
+- **`cal`** is only for `timeOf`'s local-time forms (`JSDate.parseMs(t,
+  cal:, forms: .gpx)`, C-new-01-8); the file's time and the points' are
+  epoch ms.
 - **Typed throws** carry the problem code; the reader never throws
   anything else. The one error the JS throws without a code, `iso`'s
   `RangeError` for a float time outside ±8.64e15 ms (2.2.6, "ISO and the
@@ -2207,6 +2241,13 @@ Porting notes:
 - **`metricsForSport`** compares `label` with `String(m.label ?? '')`: a
   number label compares by its `jsNumberString`; a JSON `null` field
   equals an absent one. The result keeps non-object items in place.
+- **`defaultMetrics` and `metricsForSport` keep the record's shape**
+  (`JSONObject`, `JSONValue`), as the JS's objects go straight into
+  `metrics[]`. A caller holding K1.2's `MetricDef` lenses (07's
+  `metricsOf`, 05's draft) wraps with `MetricDef(raw:)` and unwraps with
+  `.raw`, or with `MetricDef(json:)` and `.json` across
+  `metricsForSport`'s `[JSONValue]` (a non-object item has no
+  `MetricDef`); the lens keeps every key, so nothing is lost either way.
 - **`cleanRoutes`** returns the record unchanged (value-equal) where the
   JS returns the same object; callers that tested identity test `==`.
 - **`importFields`'s values** are `.int(toStored(real, scale))`; a
@@ -2306,7 +2347,7 @@ Porting notes:
   `Workout.rowFigure(_, fields: importFields(…))` and
   `rowReading(…).distanceText` with the `viewer`.
 - **Sorting**: `stableSorted(by:)` on the start's epoch milliseconds
-  (01's `JSDate` parse; a nil one sorts last), descending.
+  (01's `JSDate.parseMs`; a nil one sorts last), descending.
 - **`importRows`** builds 02's `ImportWorkout(rkey:startedAt:endedAt:
   fields:route:)`, `route` the raw `{ polyline, trimmed? }` object
   (`RouteValue.raw` reduced to those two keys). `importTimes` runs with
@@ -2415,6 +2456,9 @@ final class WorkoutImportViewModel {
   created when the sheet opens and released when it closes (`close()`
   first, which cancels the reads in flight). Nothing in it is
   `Codable`-persisted, logged (00 §3.11: counts only) or put in a URL.
+- **An account change** (P9.1) closes the sheet with every overlay
+  (`close()` first), and the next account's store never holds this
+  `trackerUri`, so `canCommit` is false (2.7).
 - **Busy.** Nothing marks the overlay busy (11: `setOverlayBusy` is a
   no-op natively); the sheet's own `interactiveDismissDisabled` while
   importing is 12's call.
@@ -2425,11 +2469,11 @@ final class WorkoutImportViewModel {
 
 | Step | What | Needs |
 |---|---|---|
-| R0 | Fixtures: the export tool's routes part (C-new-09-2): the samples, the encoded FIT files, the import bench's files and their JSON (5 intro, 5.6.1) | `scripts/preview/fixtures/build.mjs --check` passing |
+| R0 | Fixtures: the export tool's routes part (C-new-09-2): the samples, the encoded FIT files, the import bench's files and their JSON (5 intro, 5.6.1) | `scripts/preview/fixtures/build.mjs --check` passing; 05's verbatim copies of the benches' builders and the committed walks (C-new-05-8) |
 | R1 | `WorkoutRoute`: constants, `positions`, `inTimeOrder`, `haversine`, `pathDistance`, the codec, `isRouteShape`, `isPublicRoute`, `hash32` | 01 `JSONValue`, `RouteValue`, `stableSorted`; 00 `jsRound` |
 | R2 | `simplify`, `trimEnds`, `despike`, `clearOfEnds`, `storedRoute`, `coarseRoute`, `routeBounds`, `projectRoute` | R1; 00 `jsNumberString` |
-| R3 | `importRkey`, `sameDistance`, `sameWorkout`, `importTimes` | R1; 01 `TID.from`, `JSDate`, `ISOTime` (C-new-09-5); 04 `JSCalendar` |
-| R4 | `GpxReader` | R1; 06 `JSText`; 01 `jsNumber` (C-new-09-6), `JSDate` (C-new-09-4) |
+| R3 | `importRkey`, `sameDistance`, `sameWorkout`, `importTimes` | R1; 01 `TID.from`, `JSDate.parseMs`, `ISOTime.string(ms:)` (C-new-09-5, answered by C-new-01-7: 01's K1.1 follow-up); 04 `JSCalendar` |
+| R4 | `GpxReader` | R1; 06 `JSText`; 01 `jsNumber` (C-new-09-6, built), `JSDate.parseMs` with `forms: .gpx` (C-new-09-4, answered by C-new-01-8: 01's K1.1 follow-up) |
 | R5 | `FitDecoder` | R1 |
 | R6 | `WorkoutFile`: dispatch, `sportFromFit`, `summarise`, `importProblem`, `sourceId`, `previews`, `previewFile` | R2 to R5; 00 `jsToFixed` |
 | R7 | `WorkoutFileReader` | R6; 23's `PickedFiles` on the app side |
@@ -2523,6 +2567,13 @@ copies:
 - `Fixtures/route-tracks.json`: 5.1.12's 45 tracks, every coordinate a
   string (`String(x)`, the shortest round trip), with `pathDistance` and
   the public, private and coarse polylines.
+
+The bench's builders live only inside `check-routes.mjs` and
+`check-workout-import.mjs`, so the export reads verbatim copies of them,
+`ios/Tools/routes-fixture.mjs` and `ios/Tools/workout-import-fixture.mjs`,
+checked against the scripts on every run, and takes 5.1.12's 40 walks
+from `ios/Tools/route-walks.mjs` with its seed (05's C-new-05-8 and 4.2
+step 0, extending C-57).
 
 Decode them with `JSONDecoder` (01's `JSONValue`): on Linux
 `JSONSerialization` misread 47,347 of 108,986 such doubles in the last bit
@@ -2733,7 +2784,12 @@ Epoch milliseconds through `Date` (Swift 6.4.1, Linux):
 1000).rounded(.towardZero))` returned `ms` for 2,000,000 random values in
 2015 to 2036, and missed for about 4 % of values from 1970 to 2100 (for
 example 1091356063327, `2004-08-01T10:27:43.327Z`, and 440526994317,
-`1983-12-17T16:36:34.317Z`): the reason for C-new-09-5.
+`1983-12-17T16:36:34.317Z`): the reason for C-new-09-5. Against the
+built K1.1 (the reconcile, 2026-12-17): over 200,001 Node pairs of a
+whole millisecond and its `toISOString()` from 1970 to 2100, that
+expression missed 8,742; `ISOTime.string(Date(timeIntervalSince1970: ms
+/ 1000))` printed Node's string for all of them, and so did
+`ISOTime.string` of `JSDate.parse` of each string.
 
 #### 5.1.12 The Swift cross-check (`dump.mjs`, `swift/main.swift`)
 
@@ -2882,7 +2938,7 @@ two records at t0 and t0 + 10 unless said):
 | a session (run, `start_time` t0, distance 5000 m) with a float64 elapsed of −1e11 s | `endedAt` `-001143-12-04T21:13:20.000Z`, 0 points; preview `sourceId` `fit:dd942c79`, rkey `3myc2qxaj222c`, problem null; `importTimes` drops the end (before the start) |
 | one record with a float64 timestamp t0 + 0.25, then two compressed records, offsets 5 and 12; 0 and 7; 16 and 23 | point times t0 + 0.25, t0 + 21, t0 + 28; t0 + 0.25, + 16, + 23; t0 + 0.25, + 32, + 39 |
 | an untimed session (no `start_time`; run) whose float64 `timestamp` is 1e300 | a `RangeError`; `previewFile` → `damaged`; Swift `.damaged` |
-| an untimed session (run) whose float64 `timestamp` is 3e11 | `startedAt` `2026-10-20T07:00:00.000Z` (its first record), `endedAt` `+011496-08-14T05:20:00.000Z`, 2 points; preview `sourceId` `fit:dd942c79`, rkey `3myc2qxaj222c`, problem null; `importTimes` (now 09:00Z) keeps the end, so the web writes it (2.2.6) |
+| an untimed session (run) whose float64 `timestamp` is 3e11 | `startedAt` `2026-10-20T07:00:00.000Z` (its first record), `endedAt` `+011496-08-14T05:20:00.000Z`, 2 points; preview `sourceId` `fit:dd942c79`, rkey `3myc2qxaj222c`, problem null; `importTimes` (now 09:00Z) keeps the end, so the web writes it, and so does iOS (C-new-01-7, 2.2.6) |
 | a lap whose float64 `start_time` and `timestamp` are 1e300 before a timed session (start t0, elapsed 10 s); a timed session whose float64 `timestamp` is 1e300 | read: 07:00:00.000Z to 07:00:10.000Z, 2 points (the lap starts outside the session: no laps); neither time is printed |
 
 #### 5.2.5 Summaries of FIT workouts (`v3c.mjs`)
@@ -3911,6 +3967,72 @@ rows and 5.5.8's "With 07" rows were not re-run here (the earlier passes
 ran them); `String(decoding:)` against `TextDecoder` on invalid UTF-8;
 01's answer on extended years in `JSDate.parseMs`.
 
+### Reconcile (2026-12-17: web ddecb23 → 2ac5180, and what the build found)
+
+Read against `git diff ddecb23 2ac5180`: none of the seven files in
+scope changed, nor `api/og.js`, `utils/og.js`, `RouteFigure.jsx`,
+`ImportSheet.jsx`, `fieldPrivacy.js`, the harness's fixtures or the three
+benches. `trackerStore.js` changed for P9.1 only (`resetTrackers`'
+`keepDeviceSubscription`, `forgetAccountOnDevice`, `deviceClockOf`), not
+in `importWorkouts`, `routeWriteState` or `heldEntryRkeys`; `overlays.js`
+gained `openAccounts` and the `accounts` kind, `findOverlay` and
+`setOverlayBusy` as they were. The benches ran green at HEAD (Node 22,
+`TZ=Europe/London`): `check-routes` 817, `check-workouts` 672,
+`check-workout-import` 168. No correction in the build's reports is
+addressed to 09; what changed comes from 01's answers and P9.1.
+
+| Section | Change | Rests on |
+|---|---|---|
+| Header | carried to `2ac5180`; `UnitSystem` and `MeasureUnit` are 01's (07 extends them), not 07's; 01's date additions named | `git diff`; C-new-01-1, C-new-07-2, C-new-01-7, C-new-01-8 |
+| Builds on | `string(ms:)` named under `ISOTime`, `parseMs` and `Forms` under `JSDate`, as 01 declares them | C-new-01-7, C-new-01-8 |
+| 0.1 fact 7 | the milliseconds go through 01's `JSDate.parseMs` and `ISOTime.string(ms:)` | C-new-01-7 |
+| 0.2 fact 12 | an account change drops the picked bytes too | P9.1; 11 C-new-11-4 |
+| 2.2.2 `timeOf` | iOS reads with `JSDate.parseMs(t, cal:, forms: .gpx)`; `T24:00:00Z` and the extended year read as in V8 (the list had them refused; K1.1's `.model` already read `24:00`); the refused list gains 01 §4.13's looser spellings, all of them (a pre-0100 year, `0026` read as 2026, and an RFC 1123 offset past 23 hours or 59 minutes, `+2400` a day back and `+0260` as 04:00Z, added by the check) | C-new-01-8, 01 §4.13; Node 22 at `2ac5180` |
+| 2.2.6 | iOS reads and prints extended years, so an extended-year start and end import as on the web (the difference is gone) | C-new-01-7 |
+| 2.6.6 | the closing paragraph says 20's reconcile takes both differences | 20 §7.6 as read in this pass (step 2, `readerRoutes`, `route(of:visibility: RouteVisibility)`) |
+| 2.7 | new paragraph: an account change on iOS (the sheet closes, `close()` drops the reads, `canCommit` false for the next account's store) | 03 §2.2a; 02 C-new-02-10; 11 §2.1, C-new-11-4; 12 §1.6, §7.13 |
+| 3.1 | 01's date names in the types list | C-new-01-7, C-new-01-8 |
+| 3.2 `importTimes` note | the string overloads through `parseMs` and `string(ms:)`; a `Date` caller prints once with `ISOTime.string(_:)` and passes the string, never the hand truncation | the probe below; 20 §7.6 |
+| 3.3 `cal` | `JSDate.parseMs(…, forms: .gpx)` | C-new-01-8 |
+| 3.6 | new note: `defaultMetrics` and `metricsForSport` keep record shapes, `MetricDef(raw:)` and `.raw` at the boundary, `MetricDef(json:)` and `.json` across `metricsForSport`'s `[JSONValue]` | K1.2's `MetricDef`, `LexiconObject`; 07 C-new-07-11 |
+| 3.7 sorting | `JSDate.parseMs` | C-new-01-7 |
+| 3.8 | an account-change bullet | as 2.7 |
+| 4 R3, R4 | wait on 01's K1.1 follow-up (C-new-01-7, C-new-01-8); `jsNumber` is built | 01's For 00; K1.2 |
+| 5.1.11 | the probe's result | below |
+| 5.2.4 | the extended-year end row: iOS writes it too | C-new-01-7 |
+| 5 intro, 4 R0 | the export builds the fixtures from 05's verbatim copies of the benches' builders and the committed walks | 05 C-new-05-8, 4.2 step 0 |
+
+Probe (Swift 6.4.1 on Linux, a scratch package over HEAD's TrackerKit,
+built with `--scratch-path` in the scratchpad): 200,001 Node 22 pairs of
+a whole millisecond from 1970 to 2100 and its `toISOString()`.
+`Int((Date(timeIntervalSince1970: ms / 1000).timeIntervalSince1970 *
+1000).rounded(.towardZero))` missed 8,742 (4.4 %);
+`ISOTime.string(Date(timeIntervalSince1970: ms / 1000))` matched all;
+`ISOTime.string(JSDate.parse(iso, cal:)!)` matched all. The built
+`JSDate.parse` reads `2026-10-20T24:00:00Z` as 2026-10-21T00:00:00.000Z
+and gives nil for `24:00:00.001`, `+002026-10-20T07:00:00Z` and
+`2026-10-20 07:00:00` (01's follow-up adds the last two, the second for
+`.gpx` only). Node 22 at
+`2ac5180` (`TZ=Europe/London`) re-printed 2.2.2's V8 readings:
+`T24:00:00Z` → 2026-10-21T00:00:00.000Z, `+002026-10-20T07:00:00Z` →
+07:00:00.000Z, `24:00:00.001` NaN, `10/20/2026` → 2026-10-19T23:00Z,
+`2026-10` and `2026` → the first at 00:00Z, `2026-02-30T07:00:00Z` → 2
+March, and the looser forms 01 refuses (two spaces, ` GMT` after the
+space form, RFC 1123 with no zone at local 06:00Z, no space after the
+comma, a two-digit year, a fraction).
+
+Checked, unchanged: every K1.2 name 09 uses is built as written
+(`RouteValue(raw:)`, `RouteSettings`, `RouteVisibility`, `SportID`,
+`FormEntryMode`, `FieldType`, `Substrate`, `TrackerRef` and `EntryRef` as
+`RepoRecord` with its public `tracker` lens and `sportRaw`,
+`TID.from(micros:clockId:)`, `jsNumber(string:)`, `FieldValue.json`).
+The dataset's mode on the lens is `formEntryMode` (C-new-01-2); 09 never
+names it, as `WorkoutSubject` reads the holder's raw `entryMode`. 01
+confirms C-new-09-6 as built. 12 §1.6 and §7.13 agree with 2.7; 11 §2.8
+keeps `setOverlayBusy` a no-op and drops `findOverlay` (C-new-09-10). Not
+done: no Swift of 09's own API (K2.1b is not built), 5.7 still read only,
+and 01's `.gpx` and extended-year rows wait on its follow-up.
+
 ### For 00 and the README
 
 Both passes. Paths under `ios/Packages/TrackerKit/` unless they start
@@ -4219,3 +4341,42 @@ pass; then `WorkoutImport.importRows(tracker, previews:
 reduced as `importRows` reduces it; then 02's
 `TrackerStore.importWorkouts(_:_:now:)`. Not its: `importCandidates`,
 the sheet's words, the readers and `WorkoutImportState`.
+
+**Added by the reconcile:**
+
+- **New files for 00 §4:** none. **Renames for 00 §5:** none.
+- **Pitfall for 00 §6.4** (replacing the `Date` sentence above): a `Date`
+  that stands for a JS time becomes milliseconds or a string only through
+  01's `ISOTime.string(_:)` (its internal `JSEpoch.ms` snaps to the whole
+  millisecond) and `JSDate.parseMs`, never `(t.timeIntervalSince1970 *
+  1000).rounded(.towardZero)` by hand: that gives one short for 8,742 of
+  200,001 whole milliseconds from 1970 to 2100 (the reconcile's probe,
+  5.1.11). It applies to 02's `importWorkouts` `now`, whose Swift note
+  writes the hand form, and to 20.
+- **C-new-09-4** is answered by 01's C-new-01-8 (`JSDate.Forms.gpx`): of
+  its "either 01 adds the two forms or `GpxReader` tries them", the first.
+  `T24:00:00Z` and the extended year, which it lists among V8's readings
+  iOS refuses, are read on iOS (01's `.model`, C-new-01-7).
+- **C-new-09-5** is answered by 01's C-new-01-7 (`JSDate.parseMs`,
+  `ISOTime.string(ms:)`); `parseMs` reads the extended form back, so
+  2.2.6's difference is gone.
+- **C-new-09-6** is built (K1.2's `jsNumber(string:)`, `JSCoercionTests`;
+  01 confirms it).
+- **C-new-05-8** (05's, proposed; it applies to 09's suites) is taken:
+  the fixtures 5 and R0 name come from `ios/Tools/routes-fixture.mjs`
+  and `ios/Tools/workout-import-fixture.mjs`, verbatim copies of the
+  benches' builders, and 5.1.12's walks from `ios/Tools/route-walks.mjs`.
+  C-new-09-2 stands beside it.
+- **Conflict for 05:** its reconcile names this spec's file
+  `Util/Workout/Workout.swift`; it is `Util/Workouts/Workout.swift`
+  (3.1).
+- No new C-new-09 or I-new-09 (the next stay C-new-09-11 and I-new-09-3).
+- **Build plan (README):** K2.1b's "`JSDate` with C-new-09-4 and
+  C-new-09-5" is 01's K1.1 follow-up (`JSDate.parseMs`, `JSDate.Forms`,
+  `ISOTime.string(ms:)`), which lands before K2.1b (R3) and K2.1c (R4);
+  "`jsNumber` with C-new-09-6" is done (K1.2).
+- **For 20:** 20's reconcile takes both of 2.6.6's differences (its step
+  2 is `WorkoutFile.importProblem`, its routes `readerRoutes`) and
+  `HealthSource.route(of:visibility:)` now takes a `RouteVisibility`,
+  called only with `readerRoutes` set, as step 5 has it (20 §7.6 as read
+  in this pass).

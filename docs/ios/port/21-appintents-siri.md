@@ -343,7 +343,7 @@ moves into the package, delete the app-target one: there must be exactly one.
 | Where | Key | Value / note |
 |---|---|---|
 | App + widget ext (+ intents ext if added) | `com.apple.security.application-groups` | `["group.to.atpota.tracker"]` (placeholder id; format `group.<name>`) |
-| App + extensions that must call the BFF | `keychain-access-groups` | `$(AppIdentifierPrefix)to.atpota.tracker.shared`, only if an extension sends network writes (v1: no, see §3.4) |
+| App + extensions that must call the BFF | Keychain access group | none of its own: `kSecAttrAccessGroup = "group.to.atpota.tracker"`, the App Group, with only the application-groups entitlement (00 C-17). It holds a token per account and the active pointer (03 §2.2a, P9.1); v1's extensions send no network writes (§3.4) |
 | App Info.plist | `NSSupportsLiveActivities` | `YES` (needed to start the timer Live Activity) |
 | App Info.plist | `NSSupportsLiveActivitiesFrequentUpdates` | not needed; the timer counts locally |
 | App Info.plist | `NSUserActivityTypes` | `["to.atpota.tracker.viewTracker", "to.atpota.tracker.checkIn"]` for the onscreen `userActivity` types |
@@ -504,7 +504,10 @@ public struct LoggedNumber: Sendable, Hashable {     // what `logNumber` recorde
 public struct LoggedRow: Sendable, Hashable { public var trackerName: String; public var noun: String; public var line: String }
 public struct RunningClockSnapshot: Sendable, Hashable, Codable { public var trackerID: String; public var trackerName: String; public var category: String?; public var startedAt: Date; public var labelID: String? }
 public struct SessionSnapshot: Sendable, Hashable { public var trackerName: String; public var seconds: Int; public var category: String? }
-public struct ClockChange: Sendable { public var started: RunningClockSnapshot; public var stoppedPrevious: SessionSnapshot? }
+public struct ClockChange: Sendable {
+    public var started: RunningClockSnapshot; public var stoppedPrevious: SessionSnapshot?
+    public var accountDID: String      // the account the clock started in (the store's `did`), for the Live Activity (P9.1, C-73)
+}
 public struct DayProgressSnapshot: Sendable { public var done: Int; public var total: Int; public var remaining: [TrackerSnapshot] }
 
 /// Implemented by the app's offline-first store (optimistic local write + outbox op).
@@ -531,9 +534,10 @@ public protocol TrackerIntentService: Sendable {
 
 **Signed out.** With no account the store holds nothing and refuses every
 mutation before any optimistic change, returning its failure value instead
-(02 §1.19, `noAccount`; the web's `trackerStore.js` has guarded all 49
-mutations this way since P6.19). For an intent that value is a bare
-refusal (`ok: false` with no refusal words to speak, 02 §6 Q10), and a
+(02 §1.19, `noAccount`; the web's `trackerStore.js` guards all 55
+mutations this way at `2ac5180`, as at `ddecb23`; 49 at `71efad6`). For
+an intent that value is a bare refusal (`ok: false` with no refusal words
+to speak, 02 §6 Q10), and a
 refusal is not a write, so the service checks the session before it calls
 the store and speaks its own words: with no signed-in DID (the
 store's, or in a process outside the app the widget snapshot's `did`),
@@ -547,7 +551,62 @@ Activity ends (`TimerActivityController.reconcile` with no clock, §11.2),
 donations are deleted (§9)
 and the Spotlight index loses the account's trackers (§6.4). A request
 already in the inbox when the app drains it signed out replays through a
-store action that refuses it (00 C-16), so it writes nothing.
+store action that refuses it (00 C-16), so it writes nothing. With another
+account signed in here, a sign-out carries on as it instead (next
+paragraph), and the snapshot, the mirror and the index follow that account.
+
+**One account at a time** (P9.1, D-29; reconcile 2026-12-17; C-new-21-5).
+Several accounts can be signed in on the device, and one is active:
+`tokens.activeDid()`, the pointer in the Keychain shared through the App
+Group (03 §2.2a, 00 C-17). Every intent, entity query, widget, control,
+Siri phrase, Spotlight item, donation, the Focus filter and the Live
+Activity act as that account and only it: no account parameter, no
+account picker, no per-account widget. In the app the service reads the
+store's `did`, which is the active account's; outside it, the widget
+snapshot's `did`, and the snapshot only ever holds the active account.
+"Signed out" above means no active account: none here, or the active
+one's session refused at launch, which the web marks signed out without
+carrying on (`oauth-client-backend.js#initialize`, `markSignedOut`). An
+id whose record DID (through 01's `SpaceURI`, so a group-space tracker
+reads as its writer's) isn't the active account's never resolves: `trackers(ids:)` drops it, a query
+that drops every id it was asked for for that reason throws
+`IntentFailure.otherAccount` (§7), and a mutating member given one throws
+it before it touches the store. So a Shortcut, widget or control set up
+under the other account says why rather than "not found", and a write
+can't land in the account it wasn't made for (22's Log in words, whose
+confirmation can outlive a swap, relies on it). A switch,
+an account added at sign-in and a sign-out that carries on are one
+in-process swap (02 §3.10, `switchStores(to:)`). What this layer does is
+the app's `StoreSignOut.leaving(did, why)` sink (02 §3.10), called with
+the account left before anything of it is reset. For `.switched` and
+`.signedOut` (the account you're in):
+
+1. The intent inbox is drained into the
+   store still bound to `did` (`IntentInbox.drain()`, C-16), so a tap
+   made as the account left is written as it; its ops stay keyed to that
+   DID and go out with its token (02 C-new-02-11). A request drained
+   later whose `did` isn't the bound account's is dropped and logged
+   without its contents (C-new-21-6), as one drained signed out is
+   (C-103).
+2. The Spotlight items of `did`'s trackers are removed (§6.4).
+3. The donations are deleted (§9).
+4. Its Live Activity ends (§11.2, `end(accountDID:)`).
+5. The clock mirror is cleared and the widget snapshot is rewritten with
+   `did: nil`, then every timeline and control reloads, so a widget or
+   control that runs mid-swap answers `signedOut` rather than act as the
+   account left (C-103's rewrite, for every account change).
+
+For `.forgotten` (another account, not the active one) only step 4 runs,
+in case an activity of it is left; nothing shared holds it otherwise.
+Once `initialize` has painted the next account's snapshot (02 §3.10 step
+6), the writer writes its widget snapshot and reloads every timeline and
+control (`WidgetCenter.shared.reloadAllTimelines()`,
+`ControlCenter.shared.reloadAllControls()`), the clock mirror takes its
+running clock or nil, `reconcile(with:accountDID:)` starts its own Live
+Activity when its clock runs (11 §2.7, C-new-11-4), its trackers are
+indexed (§6.4), and `TrackerShortcuts.updateAppShortcutParameters()`
+runs (below). A Focus filter or a configured widget naming an area of the
+account left reads as no area (§10.1, §12).
 
 **A write the server refuses later.** Every mutating member returns after
 the local write, so its dialog says what this device recorded. If the drain
@@ -668,7 +727,7 @@ sheet and the MCP server's `log`:
   `Measurement` an intent receives is read in its own unit, the unit is
   mapped to a 07 unit id by identity (`.kilometers` → `km`, `.miles` →
   `mi`, `.meters` → `m`, `.yards` → `yd`, `.feet` → `ft`), and only then
-  converted by 07 (C-new-21-1).
+  converted by 07 (C-new-21-1, folded into 07's C-new-07-6).
 - The dialog prints what was stored in the unit it was given in, trimmed
   (07 `figures.measuredFigureStored(t, stored, unit:, trim: true)`); a
   free-text tracker prints as before (`LoggedNumber.text`).
@@ -1138,6 +1197,13 @@ public struct NumberTrackerQuery: EntityStringQuery {
 }
 ```
 
+Every query resolves the active account's ids only (§3.5, "One account at
+a time"): `trackers(ids:)` drops an id of another account on this device,
+and `entities(for:)` throws `IntentFailure.otherAccount` when every id it
+was asked for was dropped that way. `CheckInQuery` and `FolderQuery` read
+the active account's singleton and folders, so another account's ids never
+match there either.
+
 `NumberTrackerEntity.unit` is the snapshot's: the reader's unit for a
 measured amount (§3.6), so the subtitle reads "km" for one reader and "mi"
 for another while the record holds metres. It also carries `dimension:
@@ -1237,7 +1303,11 @@ When to call it:
 - `remove` on delete and archive;
 - `remove` with every tracker id of the account on sign-out, before the
   store resets (signed out the service answers no trackers, §3.5, so a
-  `reindexAllEntities` would index nothing).
+  `reindexAllEntities` would index nothing);
+- on every account change (P9.1): `remove` with the account left's ids at
+  `StoreSignOut.leaving`, then `index` the next account's once its
+  snapshot is painted (§3.5). The named index only ever holds the active
+  account's trackers, so a result never opens another account's.
 
 Validate on a **physical device**. Apple: "Spotlight indexing depends on device
 behavior that doesn't always match Simulator"; Settings › Developer ›
@@ -1288,6 +1358,9 @@ enum IntentFailure {
     static let noMoodTracker = AppIntentError(description: "There's no mood tracker yet.")
     static let noClock = AppIntentError(description: "No timer is running.")
     static let signedOut = AppIntentError(description: "Open the app and sign in first.")   // §3.5 "Signed out"
+    /// P9.1 (§3.5, I-new-21-7): an id of another account on this device. It names no account: it can
+    /// speak on the Lock Screen.
+    static let otherAccount = AppIntentError(description: "That’s in another account on this device. Switch to it in the app first.")
 
     // Phase 8 (§3.6). New iOS copy (the web has no intents), each mirroring an MCP refusal; I-new-21-2.
     // `units` is 07 `units.unitsForDimension(dimension)` read as 07 `units.unitWords`, joined as the web
@@ -1546,7 +1619,7 @@ public struct StartTimerIntent: LiveActivityIntent {
 
     public func perform() async throws -> some IntentResult & ProvidesDialog {
         let change = try await backend.service.startClock(trackerID: tracker.id, category: category)
-        await TimerActivityController.shared.show(change.started)        // @MainActor hop
+        await TimerActivityController.shared.show(change.started, accountDID: change.accountDID)   // @MainActor hop
         await SharedClockMirror.write(change.started)                    // App Group + reload control
         if let prev = change.stoppedPrevious {
             // A spoken duration, not "at 1:02", which reads as a clock time (and .hourMinute
@@ -1602,9 +1675,12 @@ public struct ToggleTimerIntent: SetValueIntent, LiveActivityIntent {
     public init(tracker: TimeTrackerEntity?) { self.tracker = tracker }
 
     public func perform() async throws -> some IntentResult {
-        if value, let tracker {
+        if value {
+            // No tracker: an unconfigured control, or one set up under another account (§3.5, P9.1).
+            // Turning it on starts nothing, and never stops the active account's clock.
+            guard let tracker else { return .result() }
             let change = try await backend.service.startClock(trackerID: tracker.id, category: nil)
-            await TimerActivityController.shared.show(change.started)
+            await TimerActivityController.shared.show(change.started, accountDID: change.accountDID)
             await SharedClockMirror.write(change.started)
         } else {
             _ = try await backend.service.stopClock()
@@ -2246,7 +2322,9 @@ Donations (`AppIntent.donate()` / `IntentDonationManager.shared.donate(intent:re
   number amount has no private part).
 - `PredictableIntent` [16] (`predictionConfiguration`) can tailor suggestion
   text, e.g. "Log Water (usual: 2 L)". Phase 2.
-- `IntentDonationManager.shared.deleteDonations(matching:)` on sign-out.
+- `IntentDonationManager.shared.deleteDonations(matching:)` on sign-out and
+  on every account change (P9.1, §3.5): a donation names the account
+  left's trackers, and a suggestion would offer them to the next.
 
 ---
 
@@ -2292,7 +2370,10 @@ log. A configurable variant uses `AppIntentConfiguration` with a
 FolderEntity?`, an area since P8.4, nil for every tracker): the provider
 keeps the habits whose URI is in that area's `FolderSnapshot.memberIDs`
 (08 `areas.areaMembers`' joined order, its personal-space members
-included, §3.6), in that order. WWDC26
+included, §3.6), in that order. Every widget shows the active account
+(§3.5, P9.1): an area configured under another account isn't in the
+snapshot's folders, so it reads as nil, every habit, never an empty
+widget, and the writer reloads every timeline on an account change. WWDC26
 "WidgetKit foundations" covers App-Intent customization and dynamic styling:
 
 - `.widgetAccentedRenderingMode(_:)` [18] is an **`Image`** modifier
@@ -2412,6 +2493,13 @@ reader of every glance surface is the account's owner):
   debounce, 00 C-16) and reloads the timelines, as any store change does.
 - No metric (D-26, P8.2) reaches a glance surface in v1: the web's Home,
   check-ins and challenges read only a tracker's main goal (I-new-21-6).
+- Every glance surface and every intent reads the store's
+  `glanceEntriesByTracker` (00 C-85, §3.17), never
+  `effectiveEntriesByTracker`: it drops the overlay entries of a sensitive
+  or device-held Apple Health link, and a workout row's Health `hr` and
+  `hrMax` cells and overlay routes (25 C-new-25-2), so they never reach a
+  widget, the Lock Screen or Siri. An intent's dialog for such a tracker
+  is C-85's `{name} shows its figures only in the app.`
 
 "Done today" (`doneToday`, `DayProgressSnapshot`) is unchanged by Phase 8:
 a form or a workout is done on a day it has a row, whatever its columns'
@@ -2464,19 +2552,24 @@ public final class TimerActivityController {
     /// "In general, your app needs to be in the foreground to start a Live Activity. … However, you
     /// can start a Live Activity while your app is in the background by using an app intent that
     /// conforms to LiveActivityIntent." (Displaying live data with Live Activities)
-    public func show(_ clock: RunningClockSnapshot) async {
+    /// `accountDID` is the account the clock runs in (C-73: the caller passes it). An activity belongs
+    /// to the account that started it (P9.1, 11 §2.7): another account's ends, never retargets.
+    public func show(_ clock: RunningClockSnapshot, accountDID: String) async {
         let state = TimerActivityAttributes.ContentState(
             trackerID: clock.trackerID, trackerName: clock.trackerName,
             category: clock.category, startedAt: clock.startedAt, labelID: clock.labelID)
         let content = ActivityContent(state: state, staleDate: nil)
-        if let current = Activity<TimerActivityAttributes>.activities.first {
+        await end(except: accountDID)
+        // Only this account's: one just ended may still be listed (another account's never retargets).
+        if let current = Activity<TimerActivityAttributes>.activities
+            .first(where: { $0.attributes.accountDID == accountDID }) {
             await current.update(content)
             return
         }
         guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
         do {
             _ = try Activity.request(
-                attributes: TimerActivityAttributes(accountDID: AccountState.currentDID),
+                attributes: TimerActivityAttributes(accountDID: accountDID),
                 content: content,
                 pushType: nil)              // local updates only (count-up needs no pushes)
         } catch {
@@ -2484,19 +2577,36 @@ public final class TimerActivityController {
         }
     }
 
-    public func end() async {
-        for activity in Activity<TimerActivityAttributes>.activities {
+    /// Every activity, or only `accountDID`'s (an account left: §3.5, StoreSignOut.leaving).
+    public func end(accountDID: String? = nil) async {
+        for activity in Activity<TimerActivityAttributes>.activities
+        where accountDID == nil || activity.attributes.accountDID == accountDID {
             await activity.end(nil, dismissalPolicy: .immediate)
         }
     }
 
-    /// Call from app launch / load(): if the PDS says no clock (stopped on another device) end ours;
-    /// if a clock started elsewhere, show it (only possible while the app is foreground).
-    public func reconcile(with clock: RunningClockSnapshot?) async {
-        if let clock { await show(clock) } else { await end() }
+    private func end(except accountDID: String) async {
+        for activity in Activity<TimerActivityAttributes>.activities
+        where activity.attributes.accountDID != accountDID {
+            await activity.end(nil, dismissalPolicy: .immediate)
+        }
+    }
+
+    /// Call from app launch, load() and every account change, with the active account (nil: none).
+    /// No clock (stopped on another device, or none in this account): end ours; a clock started
+    /// elsewhere or the next account's: show it (only possible while the app is foreground).
+    public func reconcile(with clock: RunningClockSnapshot?, accountDID: String?) async {
+        if let clock, let accountDID { await show(clock, accountDID: accountDID) } else { await end() }
     }
 }
 ```
+
+**Several accounts** (P9.1, C-new-11-4, 11 §2.7). The account left's activity
+ends at `StoreSignOut.leaving` (§3.5 step 4), before the swap, so its Stop
+button can't reach the next account's clock; the next account's own
+running clock starts its own at the `reconcile` after its snapshot is in.
+`StopTimerIntent` and `ToggleTimerIntent` act as the active account, as
+every intent does.
 
 `Activity.request(attributes:content:pushType:)` [16.2] has `pushType: PushType? = nil`.
 
@@ -2627,7 +2737,10 @@ public struct TrackerFocusFilter: SetFocusFilterIntent {
   (the joined order, personal-space members included), so Home under the
   Focus shows the same trackers the area's page lists. An area deleted
   since the Focus was set reads as no area (every tracker), never as an
-  empty Home; a group's descriptor folder is never offered (§3.6).
+  empty Home; a group's descriptor folder is never offered (§3.6). So does
+  an area of another account on this device (P9.1, §3.5): the filter is a
+  device setting, and the app applies it to the active account's areas
+  only.
 - Social notifications are AppView-dependent and dark until the consumer
   deploys. The filter criteria are still worth setting now.
 - `NSPredicate` is not `Sendable`. It's built inside the computed property and
@@ -2905,6 +3018,13 @@ Then verify by hand:
   `figure.pool.swim`, `figure.hiking`, `figure.rower` and
   `square.grid.2x2`. Foundation's coefficients (§3.6) are from Apple's
   DocC tables and swift-corelibs-foundation on Linux, not run on iOS.
+- P9.1 (§3.5, §6.3): what a widget or control configuration does when its
+  entity query throws (`IntentFailure.otherAccount`) rather than return
+  nothing: shows the configuration as missing, or fails the timeline. If it
+  fails it, the queries drop another account's ids silently in those
+  contexts and only a person-run intent hears the words. Also whether
+  `ControlCenter.shared.reloadAllControls()` reloads a control whose
+  configuration is unchanged.
 
 ---
 
@@ -3166,6 +3286,41 @@ intent.
 
 ## Update log (2026-12-16: web 71efad6 → ddecb23)
 
+### Reconcile (2026-12-17: web ddecb23 → 2ac5180, and what the build found)
+
+Read with `git diff ddecb23 2ac5180` on the web files this spec cites. Two
+changed: CLAUDE.md (P9.1, the Atmosphere wording) and `trackerStore.js`
+(P9.1's `forgetAccountOnDevice`, `deviceClockOf` and `resetTrackers`'
+`keepDeviceSubscription`; `logNumber`, `tapToggle`, `clearDay`,
+`addListEntry`, `startClock`, `stopClock` and `importWorkouts` are
+byte-identical, and `noAccount()` still guards 55 mutations). No copy here
+says atproto. P9.1 (D-29, `oauth-client-backend.js`, `utils/accounts.js`)
+has no intents on the web; what it means here rests on 03 §2.2a, 02 §3.10
+(`StoreSignOut.leaving`, C-new-02-10, C-new-02-11) and 11 C-new-11-4.
+Built TrackerKit read: `Model/Enums.swift`'s `MeasureUnit`.
+
+| Section | Change | Rests on |
+|---|---|---|
+| §3.2 | The Keychain row is the App Group access group, no `keychain-access-groups` entitlement; it holds a token per account and the active pointer | 00 C-17, §5; 03 §2.2a |
+| §3.5 | 49 → 55 guarded mutations; `ClockChange.accountDID`; "One account at a time": everything acts as `tokens.activeDid()`, another account's ids don't resolve, and what `StoreSignOut.leaving` does in five steps, then after the next account's paint (C-new-21-5, C-new-21-6) | `trackerStore.js` at `2ac5180`; 03 §2.2a; 02 §3.10; 00 C-16, C-103 |
+| §6.3 | Queries resolve the active account's ids only; `otherAccount` when every id was another account's | §3.5 |
+| §6.4 | Spotlight follows the account: `remove` at `leaving`, `index` after the paint | §3.5 |
+| §7 | `IntentFailure.otherAccount` (I-new-21-7) | §3.5 |
+| §7.4 | `StartTimerIntent` and `ToggleTimerIntent` pass `change.accountDID`; a control with no tracker starts nothing and no longer stops the clock | 00 §5 (`show(_:accountDID:)`), C-73; P9.1 makes the nil tracker reachable |
+| §9 | Donations deleted on every account change | §3.5 |
+| §10.1 | Widgets show the active account; another account's area reads as nil | §3.5; C-new-21-4 |
+| §10.3 | Glance surfaces and intents read `glanceEntriesByTracker`, so Health `hr`/`hrMax` cells and overlay routes never reach them; C-85's dialog | 00 C-85; 25 C-new-25-2 (names 21; not carried here before) |
+| §11.2 | `show(_:accountDID:)`, `end(accountDID:)`, `reconcile(with:accountDID:)`: another account's activity ends, never retargets; `AccountState.currentDID` gone | 00 §4.1, §5, C-73; 11 §2.7, C-new-11-4 |
+| §12 | The Focus filter's area of another account reads as no area | §3.5 |
+| §17 | A throwing query in a widget or control configuration; `reloadAllControls` | (none) |
+| §11.2 | Second check: `show` updates only the activity of `accountDID` (`first(where:)`, was `.first`), so one `end(except:)` just ended, if still listed, is never retargeted; `end(except:)` rewrapped | C-73; 11 §2.7, C-new-11-4 |
+| §5, C-new-21-1 | C-new-21-1 folded into 07's C-new-07-6, as 07's reconcile did | 07's "Added by the reconcile" |
+
+Checked: `IntentUnit`'s 19 cases have `MeasureUnit`'s case names, raw values
+and order exactly (the built `Model/Enums.swift`, compared by script), so
+`measureUnit`'s force-unwrap always succeeds. I-53's words ("Open the app
+and sign in first.") stand for no active account.
+
 ### For 00 and the README
 
 **New Swift files for 00 §4** (paths under `ios/Packages/TrackerKit/Sources/`
@@ -3226,8 +3381,9 @@ first.
   (Log in words) and any other native path that turns a figure into a
   record. It restates 07's C-new-07-6 ("No Foundation measurement types
   for tracker figures") for intents and adds one thing: a `Measurement`
-  an intent receives is mapped to a 07 unit id by identity. Reconcile may
-  fold it into C-new-07-6.
+  an intent receives is mapped to a 07 unit id by identity. Folded into
+  C-new-07-6 at the reconcile (2026-12-17, 07's "Added by the
+  reconcile"); it stays here as that ruling's reasons for intents.
 - **C-new-21-2.** An intent run outside the app resolves its unit at intent
   time: `InboxRequest.Kind.logNumber` carries the stored integer
   (`IntentLogging.resolveNumber`), so a replay hours later stores what was
@@ -3293,6 +3449,71 @@ the export's parts wait (21 §3.6, §6.3, §7.1, §7.12, §12, §13), after the
 K2 ports of 05 (`exportData`), 07 (`units`, `figures`), 08 (`fieldPrivacy`, `areas`) and 09
 (`workout`); `IntentLogging` and its Linux suite land with those K2 items.
 N6.1 follows §10.3 for every figure a widget prints.
+
+**Added by the reconcile** (2026-12-17):
+
+- **New files (00 §4):** none. Changed declarations: `Intents/IntentFacade.swift`'s
+  `ClockChange` gains `accountDID: String`; 00 §3.17's `InboxRequest` gains
+  `did: String` (the widget snapshot's `did` when `InboxIntentService`
+  queued it; required, since no build has shipped a request without it);
+  00 §4.1's `TimerActivityController` row reads `show(_:accountDID:)`,
+  `end(accountDID: String? = nil)`, `reconcile(with:accountDID: String?)`.
+  `IntentFailure.otherAccount` joins `IntentFailure.swift`. The app's
+  `StoreSignOut.leaving` sink (02 §3.10, set by `AppContainer.live()`)
+  carries §3.5's five steps; `App/Effects/WidgetSnapshotWriter.swift`
+  reloads every timeline and control on an account change.
+- **Renames (00 §5):** none new. 00 §5's 21 rows (`show(_:accountDID:)`,
+  the App Group Keychain group) are now in the text. 11 §2.7's
+  `RunningClockActivity` is 21's `TimerActivityAttributes` and
+  `TimerActivityController` (00 §5 has 11's `StopClockIntent` →
+  `StopTimerIntent` already; the activity's name is missing there).
+- **Pitfalls (00 §6.4):** a widget or control can run while the app swaps
+  accounts: the snapshot is emptied (`did: nil`) at `leaving` and written
+  for the next account after its paint, so nothing acts as the account
+  left; a `ControlWidgetToggle` whose configured entity no longer resolves
+  hands `ToggleTimerIntent` a nil tracker with `value` true, which must
+  start nothing.
+- **C-new-21-5 Intents, widgets and Siri act as the active account
+  only** (P9.1). One widget snapshot, holding the active account, its
+  `did` naming it; rewritten with `did: nil` at `StoreSignOut.leaving` and
+  for the next account after its paint, then every timeline and control
+  reloaded. Entity queries resolve only the active account's ids (another
+  account's: `IntentFailure.otherAccount`); the clock mirror, the
+  Spotlight index, donations, App Shortcut parameters and the Live
+  Activity follow the active account; a widget's or the Focus filter's
+  area of another account reads as no area. Why one snapshot and not one
+  per DID: the extension would need the pointer to pick a file, an
+  inactive account's file would go stale with no one writing it, and an
+  action from it would reach a store that isn't bound. Owners 21, 02 (the
+  sink's place, the writer), 03 (the pointer).
+- **C-new-21-6 The intent inbox names its account.** `InboxRequest.did`
+  is stamped when queued; `IntentInbox.drain()` runs at
+  `StoreSignOut.leaving` (`.switched`, `.signedOut`) into the store still
+  bound, and a request drained later whose `did` isn't the bound DID is
+  dropped and logged without its contents, as C-103 drops one drained
+  signed out. Owners 02 (`InboxRequest`, `IntentInbox`), 21.
+- **C-103 (amend):** "rewrites the widget snapshot with `did: nil`" holds
+  at `leaving` for every account change; the snapshot then follows the
+  next account when a sign-out carries on (03 §2.2a). The sink's work for
+  `.switched` and `.forgotten` is §3.5's. Owner 00.
+- **I-new-21-7 New copy:** `That’s in another account on this device.
+  Switch to it in the app first.` (an id of another account; it names no
+  account because it can speak on the Lock Screen). Default: as written.
+- **README build plan:** N6.1 (widgets, controls, the Live Activity) and
+  N6.2 (intents, Spotlight, the Focus filter) also need K3.6's
+  several-accounts step (02 §4 step 14a: `StoreSignOut.leaving`) and
+  K3.7's `IntentInbox` with `InboxRequest.did`; N6.2's line "the sign-out
+  clean-up (C-103)" becomes "the account-change clean-up (C-103,
+  C-new-21-5, C-new-21-6)", and N6.1's Live Activity follows 21 §11.2's
+  account rule.
+- **C-new-21-1** is folded into 07's C-new-07-6, which 07's reconcile
+  widened with this ruling's one addition (a unit an intent or the parser
+  receives maps to a 07 unit id by identity). 00 records C-new-07-6 only;
+  21 cites it.
+- **§11.2 `show(_:accountDID:)`** updates only an activity whose
+  `accountDID` is the one passed (`first(where:)`), never `.first`: an
+  activity `end(except:)` just ended may still be listed, and another
+  account's must end, never be retargeted.
 
 Read against the web at `ddecb23` (PRs #163, #166 to #169): what a log is
 after Phase 8 (`src/utils/units.js`, `figures.js`, `figureHelpers.js`,

@@ -1,6 +1,9 @@
 # iOS port spec 08: utils-privacy-areas (private form columns and their parts, Areas and theirs)
 
-Scope of this file, at web `ddecb23`:
+Scope of this file, at web `ddecb23`, carried to web `2ac5180` on
+2026-12-17 with what the TrackerKit build found (none of these files
+changed; `trackerStore.js` did, for P9.1: what "this session" means
+after an account change, fact 9):
 
 - Private form columns (P8.3, D-26) and a workout's private route (P8.6,
   D-28), each file read in full: `src/utils/fieldPrivacy.js`,
@@ -49,8 +52,10 @@ and its `*Ref` aliases, `JoinedPart` and `RepoRecord.part`, `FieldDef` with
 `Array.stableSorted(by:)`), `04-utils-core.md` (`Rollup.parse`,
 `Rollup.vars` = `dataset.astVars`, `DatasetSchema.rollupAsts`,
 `DatasetSchema.fieldScales`, `RowDraft`), 06 (`JSText.trim`), 07
-(`trackerMetrics.metricProblem`, `trackerMetrics.suggestedLabel`), 09
-(`workout.routesOf`, `route.isRouteShape`, `route.isPublicRoute`) and
+(`trackerMetrics.metricProblem`, `trackerMetrics.suggestedLabel`; Swift
+`TrackerMetrics.metricProblem`, `.suggestedLabel`), 09
+(`workout.routesOf`, `route.isRouteShape`, `route.isPublicRoute`; Swift
+`Workout.routesOf`, `WorkoutRoute.isRouteShape`, `.isPublicRoute`) and
 `02-store.md` (the store that routes the two records, and its
 `privatePartSpace`, `partsAt`, `partsState`). Other specs cite this one as
 "08 `fieldPrivacy.splitRow`" and so on.
@@ -63,9 +68,9 @@ The areas sections add: 01 (`FolderPartValue` and `RepoRecord.folderPart`,
 `TrackerList.matchesQuery`, `FolderMembers.isChallengeUri`,
 `OnboardingPresets.personas`, `.essentials`, `.preset(_:)`,
 `OnboardingPreset`, `Drafts.presetFields`), 06 (`Permalinks.splitAtUri`,
-`Permalinks.recordPath(forUri:)`, `JSText.collapseWS`) and 07
-(`UnitSystem`). Other specs cite them as "08 `areas.splitMembers`" and
-"08 `areaTemplates.getAreaTemplate`".
+`Permalinks.recordPath(forUri:)`, `JSText.collapseWS`) and 01's
+`UnitSystem` (07 extends it). Other specs cite them as "08
+`areas.splitMembers`" and "08 `areaTemplates.getAreaTemplate`".
 
 Every expected value quoted in section 5 was produced by running the JS under
 `TZ=Europe/London` with Node 22 (default locale `en-US`); nothing here reads
@@ -127,7 +132,17 @@ which reads the device's region; 2.4.9).
 9. **Read whole is a session fact.** The store's `partsAt` (02) is never
    persisted. Snapshot rows keep their `part`, so they paint joined at a cold
    start, and an edit of such a row counts as loaded (`row.part != nil`),
-   while an edit of a row with no part waits for this session's read.
+   while an edit of a row with no part waits for this session's read. A
+   session is the store bound to one account (P9.1). On an account change
+   the web reloads, and the next account's `initTrackers` starts `partsAt`
+   and `folderPartsAt` at nil; iOS rebinds in process (03 §2.2a, 02
+   C-new-02-10), and 02's `reset()` (`resetTrackers`) sets them nil with
+   the parts' bookkeeping and the space reads behind `privateRead`. The
+   next account paints from its own snapshot (keyed by DID), so every hold
+   and gate here (facts 10, 19, 21, 23) reads as at a cold start of that
+   account until its personal space is read whole. Signing out of an
+   account forgets its snapshot and the parts it held with it (02; one
+   you're not in through `forgetAccountOnDevice`).
 10. **A hold, never "none".** `privatePartsHold` (columns) and `routeHold`
     (routes) answer `loading` or `unavailable` until the parts are read whole
     this session or some row already carries its part (architecture rule 9).
@@ -1346,10 +1361,10 @@ From 02: `privatePartSpace`, `partsAt`, `partsState`, and the three
 selectors of 3.4 (C-new-08-3). For areas: 01's `FolderPartValue`,
 `RepoRecord.folderPart`, `FolderPartRef`, `TrackerCollection.folderPart`;
 05's `TrackerList`, `FolderMembers`, `OnboardingPresets`, `OnboardingPreset`,
-`Persona`, `Drafts.presetFields`; 06's `Permalinks`; 04's `JSFormat`; 07's
-`UnitSystem`. 02 keeps `AreaPartsState` (`getAreaPartsState`'s `{
-partSpace, read, reachable, privateRead }`) in its store types and fills
-`AreaPartGate` from it.
+`Persona`, `Drafts.presetFields`; 06's `Permalinks`; 04's `JSFormat`; 01's
+`UnitSystem` (07 extends it). 02 keeps `AreaPartsState`
+(`getAreaPartsState`'s `{ partSpace, read, reachable, privateRead }`) in
+its store types and fills `AreaPartGate` from it.
 
 Tests: `Tests/TrackerKitTests/Util/Privacy/` with `FieldPrivacyTests`,
 `RowLocksTests`, `PrivateInputsTests` (5.1 to 5.3);
@@ -1522,10 +1537,11 @@ Porting notes:
    (private columns in schema order, then the part's keys).
 6. **Routes.** What goes in is any `JSONValue` (a writer may hand over a
    full track by mistake: `splitRow` must say `invalid`), validated with 09
-   `route.isRouteShape` and `route.isPublicRoute` on the raw value (09's
-   first pass declares them on its `WorkoutRoute`, `isPublicRoute` taking a
-   `RouteValue`: pass 01's lens over the raw object, whose `raw` keeps the
-   extra keys `isRouteShape` must see); what
+   `route.isRouteShape` and `route.isPublicRoute` on the raw value (09 §3.2
+   declares them on its `WorkoutRoute`: `isRouteShape(_: JSONValue?)`, with
+   a `RouteValue?` overload, and `isPublicRoute(_: RouteValue?)`; pass the
+   raw value to the first and 01's lens over the raw object to the second,
+   whose `raw` keeps the extra keys); what
    comes out is 01's `RouteValue` lens over a fresh `{ polyline, trimmed? }`
    object (`routeCopy`), never the caller's object with its extra keys.
    A metric is 01's `MetricDef`; this file reads its `basis`, `field`,
@@ -1819,11 +1835,11 @@ reads a clock, a store or the network.
 
 | Step | Swift files | Depends on (this spec) | Depends on (other specs) |
 |---|---|---|---|
-| P1 | `FieldPrivacy` vocabulary, 2.1.2 to 2.1.4 | | 01 `FieldVisibility`, `RepoRecord`, `FieldDef`, `SpaceURI`, `Substrate`; 09 `workout.routesOf` |
+| P1 | `FieldPrivacy` vocabulary, 2.1.2 to 2.1.4 | | 01 `FieldVisibility`, `RepoRecord`, `FieldDef`, `SpaceURI`, `Substrate`; 09 `Workout.routesOf` (`workout.routesOf`) |
 | P2 | `PrivateInputs` types (`PartsState`, `PartsHold`, `InputLocks`) | | |
-| P3 | `FieldPrivacy` split, edit, part record, join (2.1.5 to 2.1.8) | P1 | 01 `RepoRecord.part` / `JoinedPart`, `buildAtUri`, `SpaceURI.buildRecord`, `TrackerCollection.entryPart`, ISO helpers; 09 `route.isRouteShape`, `route.isPublicRoute` |
+| P3 | `FieldPrivacy` split, edit, part record, join (2.1.5 to 2.1.8) | P1 | 01 `RepoRecord.part` / `JoinedPart`, `buildAtUri`, `SpaceURI.buildRecord`, `TrackerCollection.entryPart`, ISO helpers; 09 `WorkoutRoute.isRouteShape`, `WorkoutRoute.isPublicRoute` (`route.js`'s) |
 | P4 | `FieldPrivacy` audiences and routes (2.1.9, 2.1.10) | P1, P3 | 09 as P3 |
-| P5 | `FieldPrivacy` totals, metrics, goals, words (2.1.11) | P1 | 04 `Rollup.parse`, `Rollup.vars`, `DatasetSchema.rollupAsts`, `DatasetSchema.fieldScales`; 07 `trackerMetrics.metricProblem`, `suggestedLabel`; 01 `Goal` |
+| P5 | `FieldPrivacy` totals, metrics, goals, words (2.1.11) | P1 | 04 `Rollup.parse`, `Rollup.vars`, `DatasetSchema.rollupAsts`, `DatasetSchema.fieldScales`; 07 `TrackerMetrics.metricProblem`, `.suggestedLabel` (`trackerMetrics.js`'s); 01 `Goal` |
 | P6 | `FieldPrivacy` challenges, records, locks, holds (2.1.12, 2.1.13) | P1 to P5 | |
 | P7 | `RowLocks` | P2 | 04 `RowDraft` |
 | P8 | `PrivateInputs` (the pure half) | P2, P6 | |
@@ -1831,7 +1847,7 @@ reads a clock, a store or the network.
 | P9 | `AreaTemplates` (3.6) | | 05 `OnboardingPresets.personas` |
 | P10 | `Areas` vocabulary, folders, part, join, adding, writing (2.4.1 to 2.4.6; `AreaWords`, `AreaMember`, `AreaMembers`, `MembersSplit`, `AreaPartGate`) | P1 (`isPersonalSpaceURI`), P2 (`PartsHold`), P3 (`PartAction`) | 01 `RepoRecord`, `FolderPartValue`, `SpaceURI`, `TrackerCollection.folder` / `.folderPart`, `ISOTime`, `jsTruthy`; 05 `TrackerList.isSpaceDescriptor`, `TrackerList.matchesQuery`, `FolderMembers.isChallengeUri`; 06 `Permalinks.splitAtUri`, `Permalinks.recordPath(forUri:)`, `JSText` |
 | P11 | `Areas` words (2.4.7, 2.4.8) | P10 | 04 `JSFormat.namesWords` |
-| P12 | `Areas` templates and first run (2.4.9, 2.4.10; `AreaTemplateRow`, `TemplateSeedItem`, `FirstRunArea`) | P9, P10 | 05 `OnboardingPresets.preset(_:)`, `Drafts.presetFields`; 07 `UnitSystem` |
+| P12 | `Areas` templates and first run (2.4.9, 2.4.10; `AreaTemplateRow`, `TemplateSeedItem`, `FirstRunArea`) | P9, P10 | 05 `OnboardingPresets.preset(_:)`, `Drafts.presetFields`; 01 `UnitSystem` (07 extends it) |
 | (02) | the area selectors and writers (`areaGateFor`, `areaMembersOf`, `areasContaining`, `setAreaMembers`, `createArea`, `seedArea`, the sweep) | P10 to P12 | 02's part store and outbox |
 
 Only `metricVisibilityWords` (in P5) needs 07 (`metricProblem`,
@@ -2911,6 +2927,57 @@ ran only through the JS benches; 07's `trackerMetrics` half and 09's
 `suggestedLabel` and `routesOf` stay cited by JS name with no Swift name
 to match.
 
+### Reconcile (2026-12-17: web ddecb23 → 2ac5180, and what the build found)
+
+Read against `git diff ddecb23 2ac5180`: none of the five files in scope
+changed (`fieldPrivacy.js`, `rowLocks.js`, `usePrivateInputLocks.js`,
+`areas.js`, `areaTemplates.js`), nor the part lexicons, `workout.js`,
+`route.js` or `trackerMetrics.js`. `trackerStore.js` changed for P9.1
+only (`resetTrackers`' `keepDeviceSubscription`, `forgetAccountOnDevice`,
+`deviceClockOf`); `resetTrackers` still clears `partsAt`,
+`folderPartsAt` and the parts' bookkeeping (`_areasDeletedHere` among
+it). `constants/spaces.js` changed `SPACE_COPY.alpha` ("across the
+Atmosphere"), which this spec does not quote; `notEncrypted` is
+unchanged. The benches ran green at HEAD (Node 22, `TZ=Europe/London`):
+`check-private-fields` 2938, `check-areas` 322. No correction in the
+build's reports is addressed to 08.
+
+| Section | Change | Rests on |
+|---|---|---|
+| Header | carried to `2ac5180`; 07's and 09's functions named in Swift too; `UnitSystem` is 01's (07 extends it) | 07 §3.6; 09 §3.2, §3.6; C-new-07-2 |
+| 0.1 fact 9 | a session is the store bound to one account: the web reloads and `initTrackers` starts `partsAt` and `folderPartsAt` at nil, iOS's `reset()` (`resetTrackers`) clears them, the parts' bookkeeping and the space reads behind `privateRead`, so facts 10, 19, 21 and 23's holds and gates read as at that account's cold start until its personal space is read whole; signing out forgets the snapshot's parts | `trackerStore.js#initTrackers`, `#resetTrackers`, `forgetAccountOnDevice`, `useAuth.js#switchAccount` at `2ac5180`; 02 §1.3, §3.10, C-new-02-10; 03 §2.2a |
+| 3.1 | `UnitSystem` is 01's | C-new-07-2 |
+| 3.2 note 6 | 09's declarations as written: `isRouteShape(_: JSONValue?)` with a `RouteValue?` overload, `isPublicRoute(_: RouteValue?)` | 09 §3.2 |
+| 4 P1, P3, P5, P12 | the Swift names (`Workout.routesOf`, `WorkoutRoute.isRouteShape`, `.isPublicRoute`, `TrackerMetrics.metricProblem`, `.suggestedLabel`; 01's `UnitSystem`) | 07 §3.6; 09 §3.2, §3.6 |
+
+The second pass's "cited by JS name only" (07's and 09's second halves
+not yet written) no longer holds: 07 declares
+`TrackerMetrics.metricProblem(_: TrackerRef?, _: MetricDef?) ->
+MetricProblem?` and `suggestedLabel(_: TrackerRef?, _: MetricDef?) ->
+String`, and 09 `Workout.routesOf(_: WorkoutSubject?) ->
+RouteVisibility?` with its `TrackerRef?` overload.
+
+Checked, unchanged: K1.2 builds what 08 names. `JoinedPart` has `uri`,
+`cid`, `rkey`, `space`, `value`, `entryFields` (nil = the entry had no
+`fields` key), `lens` and `record` (C-new-01-3, which C-new-08-1 asked
+for); `RepoRecord.part`, `.entryPart`, `.folderPart`; `EntryPartValue`
+(`entry`, `tracker`, `fields`, `route`, `createdAt`, `updatedAt`) and
+`FolderPartValue` (`folder`, `members`, `createdAt`, `updatedAt`);
+`FieldDef.visibility`, `.visibilityRaw` and `.ownVisibility` (absent or
+unknown is public, as `ownFieldVisibility`); `FieldVisibility`,
+`RouteVisibility`, `RouteSettings`; `TrackerCollection.entryPart` and
+`.folderPart`; `FolderRef`, `ChallengeRef`, `EntryPartRef`,
+`FolderPartRef`; `SpaceURI` (`build`, `buildRecord`, `isSpace`, `parse`,
+`spaceOf`, `rkeyOf`, `sameRepo`), `buildAtUri`, `SpaceType.personal`;
+`jsTruthy`; `FieldValue.json`. The typed lenses read lists with
+`compactMap` (`FolderPartValue.members: [String]?` drops a `{ uri }`
+item, `EntryPartValue.fields: [FieldValue]?` a non-object), so 08 keeps
+reading `value["members"]` and `value["fields"]` raw, as 3.2 and 3.5
+say. 11 calls `Areas.firstRunAreas(ideas.map(\.id))` (C-new-08-8) and
+12 `areaPrivateWords(n, .loading or .unavailable)` (C-new-08-7) as
+declared. Still not verified: no Swift of 08's own API (its K2 items are
+not built).
+
 ### For 00 and the README
 
 **New Swift files for 00 §4.1 (TrackerKit, owner 08):**
@@ -3055,3 +3122,26 @@ the web's at `ddecb23`.
   `setAreaMembers`, `createArea`, `seedArea`, `deleteFolder` and
   `restoreArea`, `dropFromAreas`, the whole load's sweep) over 08's
   `Areas`, checked against 08 §5.4.13".
+
+**Added by the reconcile:**
+
+- **New files for 00 §4:** none. **Renames for 00 §5:** none.
+- **Pitfall for 00 §6.4:** K1.2's typed list lenses read with
+  `compactMap` (`FolderPartValue.members: [String]?` drops an item that
+  is a `{ uri }` object, `EntryPartValue.fields: [FieldValue]?` a
+  non-object), so a rule that must see what the JS iterates reads
+  `value["members"]` or `value["fields"]` raw, as 08 does (3.2, 3.5).
+- **C-new / I-new:** none new or changed (the next stay C-new-08-9 and
+  I-new-08-2). C-new-08-1 is built (01's C-new-01-3, K1.2); 11 uses
+  C-new-08-8 and 12 C-new-08-7 as written.
+- **P9.1 for 02 (no ruling):** fact 9's "this session" is the store's
+  binding to one account. 02's rebind (C-new-02-10) must leave `partsAt`
+  and `folderPartsAt` nil and the parts' bookkeeping and space reads
+  cleared, as the web's reload does, so no hold or gate of one account
+  reads "read whole" for the next. 02 already says so: §3.10's
+  `switchStores(to:)` calls `store.reset()` (1.3's `resetTrackers` row)
+  and then `initialize(did:handle:)` (`initTrackers`, both stamps nil).
+- **Build plan (README):** the two Phase 2 items above stand. Their 09
+  names are `Workout.routesOf`, `WorkoutRoute.isRouteShape` and
+  `.isPublicRoute`, the 07 ones `TrackerMetrics.metricProblem` and
+  `.suggestedLabel`, and "07's `UnitSystem`" is 01's (in K1.2 already).

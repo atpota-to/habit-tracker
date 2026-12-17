@@ -13,7 +13,7 @@ Scope of this file (the "social-you" slice of the native port):
 | `src/screens/moderation` | The one report sheet, report menu items, block with Undo | `ios/Tracker/Screens/Moderation/` |
 | `src/screens/achievements` | Achievements | `ios/Tracker/Screens/Achievements/` |
 | `src/screens/you` | You (D16), Edit profile, `BadgeIcon`, `SupporterBadge` | `ios/Tracker/Screens/You/` |
-| `src/screens/settings` | Settings and its rows (shared with You), the choice and pause sheets, Sign out, Blocked accounts, Private spaces, Invite friends, the referral sheet | `ios/Tracker/Screens/Settings/` |
+| `src/screens/settings` | Settings and its rows (shared with You; the Accounts row's sheet, `src/screens/accounts`, is 11 §11.3's), the choice and pause sheets, Sign out, Blocked accounts, Private spaces, Invite friends, the referral sheet | `ios/Tracker/Screens/Settings/` |
 | hooks used by these | `useFriendsFeed`, `useFeed`, `useFriendsAppView`, `useFriendsPull`, `useFriendsGroups`, `useFriendsOccurrences`, `useFriendsCounts`, `useFriendsDiscover`, `useFriendsBluesky`, `useThread`, `useUnliked`, `useActivityItem`, `useActorSearch`, `useProfiles`, `useSupporters`, `useFeaturedChallenge`, `useHomeChallenges`, `useChallengeBoard`, `useChallengeBlocks` (with `useBlockedBy`, `unblockAccount`), `useChallengeDiscovery`, `useChallengeList`, `useChallengeNotes`, `useChallengePeople`, `useChallengeRecord`, `useChallengeStandings`, `useGroups` (`useGroupRows`, `useGroupBoard`, `useGroup`), `useGroupsChallenges`, `useSpaceLeaderboard`, `useSpaceField`, `useSpaceSettings`, `useSpaceRecord`, `useLeaderboard`, `useLeveling`, `useUserLevel`, `useUserProfile`, `usePeopleActor`, `usePeopleWeek`, `usePeopleStreak`, `useResolvedDid` (`useResolvedActor`, read through 11's record route), `useAvatarUrl`, `useProfileDraft`, `useReferralInvite`, `useReferralStats`, `useSupportInfo`, `useSupportReturn`, `useYouBack`, `useYouRail`, `useYouStreak`, `useYouFollows`, `useSettingsTheme`; the shared state hooks `useOwnRecords` (`ownBlockRead`), `useLoadRetry`, `useRetryFocus`, `useSignedOut`; and the screen helpers `friends/useOlder.js`, `groups/OwnUnknown.jsx#useStoreRetry` | view models in the app target; the pure logic and the session caches in TrackerKit (§20) |
 
 Read with: `docs/design/spec.md` (binding: §4 layout, §5 components, §6
@@ -25,7 +25,10 @@ known gaps, §10.5 states, §10.24 the public pages' open ends),
 §6.9 to §6.12 and §6.15 (feature inventory), `decisions.md` (D-3, D-8, D-9,
 D-10, D-12, D-16, D-17, D-20, D-22, D-23 matter most here, and since
 `ddecb23` D-24 to D-28: units, metrics, private columns, areas, workouts
-and routes), spec §6 "Workouts" and "Routes",
+and routes, and since `2ac5180` D-29: several accounts on one device),
+spec §6 "Workouts", "Routes" and "Sign in and accounts", §10.32 (what
+several accounts leave open), 03 §2.2a (the accounts, iOS's in-process
+switch),
 `docs/ios/port/02-store.md` (every store action this file names), the
 three Phase 8 util specs `07-utils-units-metrics.md` (units, figures),
 `08-utils-privacy-areas.md` (private columns, areas) and
@@ -39,7 +42,8 @@ that reuses this file's challenge rows, `MEASURE_OPTIONS`),
 `ProgressBar`, `Field`, `TextArea`, `SearchField`, `Checkbox`, `StepList`,
 `Card`, `Section`) and `docs/ios/port/11-screens-home-checkin.md` (§1.2
 `AppRouter`, §2.4 screen chrome, §2.5 flows, §2.6 sync status, §2.8
-overlays, §2.9 the Bluesky composer, §2.10 toasts). Artboards D11, D12, D13,
+overlays, §2.9 the Bluesky composer, §2.10 toasts, §11.3 the Accounts
+sheet this file's Accounts row opens). Artboards D11, D12, D13,
 D14, D15, D16, DD5, DD5-phone in `docs/design/artboards/png/`; the rest of
 this slice is not drawn and is built from those artboards' rows, cards and
 sheets.
@@ -234,9 +238,10 @@ the web paths they serve:
   reset on sign-out; resetting it with the store is harmless (it only makes
   the next account hedge until its first non-empty read).
 - **Session caches** (`SocialCaches`; cleared on sign-out with the store
-  reset). An `actor` cannot be observed by SwiftUI (its state can't be read
-  synchronously from a view), so either make the caches a `@MainActor
-  @Observable final class` (they are small; the reads run in `Task`s), or
+  reset, and on an account change, below). An `actor` cannot be observed
+  by SwiftUI (its state can't be read synchronously from a view), so
+  either make the caches a `@MainActor @Observable final class` (they
+  are small; the reads run in `Task`s), or
   keep the data in an `actor` and publish each cache's version counter
   through a `@MainActor @Observable` mirror the views observe. Contents:
   owner→viewer follow edges (`readEdge`, an unknown edge is
@@ -357,6 +362,32 @@ the web paths they serve:
   broadcast surface here (feed cards, the activity page, profile tiles,
   Discover) prints only public columns and only a public route (06
   `friendsFeed.rowWords`, `cardRoute`; `friendsProfile.trackerTile`).
+- **An account change** (P9.1, D-29; since `2ac5180`; 03 §2.2a, 02
+  C-new-02-10, 11 §2.1 and C-new-11-4). The web reloads into the other
+  account, so every module here starts empty; iOS swaps the stores in
+  process (a switch from the Accounts sheet or Welcome back, a sign-in
+  that adds an account, a sign-out that carries on as the next one,
+  §12.10). What this slice holds starts over with it, as on sign-out:
+  - every view model here is rebuilt for the new DID: 11 §2.1 empties
+    every tab's path and starts over (on Home, or the return address the
+    sign-in's switch carries), so no screen of this slice outlives the
+    account it was drawn for, and `RouteHints` are cleared;
+  - `SocialCaches` is cleared and `AppViewTrust` reset (the next account
+    hedges until its own first non-empty read);
+  - `NotificationStore` (§4.2) reads `lastSeen` for the new DID and drops
+    `items` (the web's `initNotifications(did)` keeps them, which only the
+    reload makes safe); an answer for the account left is dropped;
+  - the device keys kept per DID (`tracker-challenges-read-<did>`,
+    `tracker-challenge-notes-<did>`, `tracker-notif-seen-<did>`) stay, as
+    on the web, so switching back finds them;
+  - `SupportModel` follows 24 §6.7 (a different DID clears its token,
+    `linkedElsewhere` and `server`, and `AppStoreSupport.refresh()` runs);
+  - an overlay this slice opened (the report sheet) closes with the others
+    (11 §2.8 `closeAllOverlays()`), dropping any draft it kept for a
+    sign-in (§3.2: cleared once closed), so a report drafted as one
+    account is never restored or sent as the next (a sign-in from the
+    sheet that comes back as another DID is such a change, 03
+    `AuthSession.login`); a sheet a screen owns closes with its screen.
 - **Now.** A minute clock (`MinuteClock`, the port of `useMinute`) drives
   "13 days left", "Yesterday 20:12", phase changes at midnight.
 
@@ -1516,8 +1547,9 @@ Settings).
   read didn't answer; `items` are from earlier).
 - `refresh()`: offline → `failed = true`, items kept; else read; a failed
   read keeps the items; an answer for an account that has since signed out
-  is dropped. A row's time (`tsOf`/`notificationTime`) is `indexed_at`,
-  else `created_at`, in ms (0 when neither: such rows group as `Earlier`).
+  or been switched away from is dropped (§1.3). A row's time
+  (`tsOf`/`notificationTime`) is `indexed_at`, else `created_at`, in ms
+  (0 when neither: such rows group as `Earlier`).
   `markAllRead()` stores `max(lastSeen, newest item's time)`.
   `unreadCount(items, lastSeen)` = rows with time > `lastSeen`; it feeds the
   tab badge and the settings row. The read is `trackerapp_notifications`
@@ -2887,6 +2919,11 @@ challenge. No close button (Cancel is the way out; swipe down dismisses).
   it is ticked (a hint says why); ticking it turns publishing on for the
   tracker (file 20's reconciler then writes `auto` entries) before
   `joinChallenge`. The copy card needs no consent (it is logged by hand).
+  Only where a board reads stored entries (25 C-new-25-5): a public
+  number, time or list challenge, or any group challenge. A public form,
+  game or project challenge (workouts included) is on-device
+  self-progress, so its cards are this section's as they are, with no
+  checkbox and no Health sentence.
 
 ### 7.10 Invite (`InviteSheet.jsx`)
 
@@ -3248,8 +3285,12 @@ and has a handle or a display name, as `{ did, handle, displayName }`
 2. `createChallenge(challengeFields(...), space:)` (OFF; a public one
    carries the invitees plus you as its `allowlist`; a group's members are
    its list).
-3. Take part (`draft.takePart`): binds as it is and same repo
-   (`SpaceURI.sameRepo(tracker.uri, challenge.uri)`) → `joinChallenge({
+3. Take part (`draft.takePart`): binds as it is (`Groups.bindsAsIs(tracker,
+   draft, spaceOf:)`, which already holds the tracker to the challenge's
+   space: the group's, or public; the web's extra `sameRepo(tracker.uri,
+   challenge.uri)` hands two URI strings to a test of their `.space`, so
+   it is always true, and the port drops it, since TrackerKit's
+   `SpaceURI.sameRepo` compares two space URIs) → `joinChallenge({
    challengeUri, trackerUri, substrate, joinedVia: "bind", displayName
    })`; else `joinChallengeByClone(challenge, displayName)` and give the
    copy `challengeColor(challenge, colorTrackerFor(challenge, nil,
@@ -3536,12 +3577,12 @@ first load (`store.status != .ready`), account rows print **no value**
 | `units` (`ddecb23`, D-24) | Appearance and keys | `Units` | | `YouSettings.unitsWord(unitsOf(preferences))`: `Metric` / `Imperial`, the device's region until the account chooses (nothing before the first load) | units sheet (§12.6) | always (You and Settings) |
 | `keys` | Appearance and keys | `Keyboard shortcuts` | | `On` / `Off` | choice sheet | iOS: only when a hardware keyboard is attached (`GCKeyboard.coalesced`) or on iPad |
 | `haptics` | Appearance and keys | `Vibrate on a tap` | | `On` / `Off` | choice sheet | Settings only, and only on a device with a haptic engine (`CHHapticEngine.capabilitiesForHardware().supportsHaptics`: iPhone yes, iPad no) |
-| `accounts` | Your account | `Accounts` | | `{2} signed in` once more than one is signed in here, else nothing | Accounts sheet (11 §11.1, web P9.1) | always |
+| `accounts` (`2ac5180`, P9.1) | Your account | `Accounts` | | `accountsRowValue(n)` (`utils/accounts.js`, 03 §1.24), `n` the accounts signed in here (03 §2.2a's `accounts`, `signedIn`): `{2} signed in` once `n > 1`, else nothing; read from this device's list, so not held for the first load | the Accounts sheet: 11's `openAccounts()`, the `.accounts` overlay (11 §2.8), drawn by 11 §11.3 | always (You and Settings) |
 | `notifications` | Your account | `Notifications` | | `{2} new` or nothing | `.notifications` | always |
 | `blocked` | Your account | `Blocked accounts` | | the count; `None` only once `ownRecordsState == .known` (else nothing while there are none) | `.blockedAccounts` | always |
 | `data` | Your account | `Your data` | | `Download` (nothing before the first load) | data sheet | always |
 | `agent` | Your account | `Agent access` | | | agent sheet (§12.11) | Settings only |
-| `support` | Support | `Support the app` | | `Supporter` (not on You, whose head wears the badge) | support sheet | when a way to support exists or you are a supporter (iOS: see §12.7) |
+| `support` | Support | `Support the app` | | `Supporter` (not on You, whose head wears the badge) | support sheet | web: Stripe on, a Patreon URL, or you are a supporter; iOS: 24 §8.1's `SupportSheetModel.rowShown` (§12.7) |
 | `referral` | Support | `You were invited` | | the inviter's name | referral sheet (§14.4) | while a `?ref=` invite is unanswered |
 | `invite` | Support | `Invite friends` | | | `.invites` | always |
 | `replay` | About | `Replay first run` | | | `OnboardingStore.open()` | Settings only |
@@ -3571,7 +3612,8 @@ destination is a `NavigationLink(value:)`; an action row a `Button`. The row
 is one element: "{title}, {value}" with the subtitle as the hint; a
 pressed-state highlight. Every row that opens a sheet (pause, visibility,
 engagement, streak, autoShare, theme, units, keys, haptics, data, agent, support,
-referral) is marked as opening one on the web (`aria-haspopup="dialog"`):
+referral) is marked as opening one on the web (`aria-haspopup="dialog"`; since
+`2ac5180` `accounts` too, whose sheet is 11's overlay):
 SwiftUI has no pop-up trait, so it is a `Button` (never a link trait) and
 VoiceOver hears the sheet's title once it opens. Use a plain `LazyVStack` of `ListRow`s (not a
 system `List`/`Form`, whose look is iOS grouped-insets, not D16).
@@ -3725,21 +3767,35 @@ out your streak.` → `setShowStreak(v == "on")` (OFF).
 `supporterService.fetchSupportInfo(oauthClient)` when signed in and again 3 s
 later (one read in flight at a time; a read within 1.5 s of the last,
 `RECENT_MS`, returns the shared reading unless forced); `{ supporter: {
-active, tier, source } | nil, stripeConfigured }`; a failed read (`ok:
+active, tier, source, sources } | nil, stripeConfigured }` (S0.7,
+`backend/api/stripe/status.js`: `source` the provider of the most
+recently updated active support, else of the latest; `sources` every
+provider active now, in the order `apple`, `patreon`, `stripe`, empty when
+none is; the backend also answers `appStoreConfigured`, which the web
+doesn't read); a failed read (`ok:
 false`) keeps what this account knew (a supporter is never offered checkout
 again on a flaky connection); signing out clears it; another account's
-reading never shows. `isSupporter` (`supporter.active`), `showStripe`
-(`stripeEnabled && stripeConfigured != false`), `patreonUrl`.
-`recheckSupportAfterCheckout()` forces reads at 3, 8 and 15 s, stopping once
-`active`.
+reading never shows (an account change, §1.3). `isSupporter`
+(`supporter.active`), `showStripe` (`stripeEnabled && stripeConfigured !=
+false`), `patreonUrl`. `recheckSupportAfterCheckout()` forces reads at 3, 8
+and 15 s, stopping once `active`. `startCheckout(oauthClient, plan)` posts
+the form `{ plan, session_token }` (the backend takes the account from the
+session, never a DID from the form) and throws `Not signed in.` with no
+session; `openBillingPortal` posts `{ session_token }`. On iOS the file
+`Store/Social/SupportModel.swift` is this file's and its behaviour 24
+§6.7's (00 C-93): the server rules above plus the App Store's reading.
 
 **The sheet** (the web's; on iOS 24 §8 owns the row and the sheet, C-93)
 (title `Support the app`; foot secondary full: `Done` for a supporter, else
 `Not now`, never `Close` again, since the sheet's × already has that name):
 
 - supporter: description `You’re a supporter. Thank you.`; Patreon-sourced
-  with a Patreon URL → `Manage on Patreon` (opens Safari); else, with
-  Stripe → `Manage your support` (disabled offline) →
+  with a Patreon URL → `Manage on Patreon` (opens Safari); else support
+  through the App Store and none through Stripe (`appStoreOnly`:
+  `sources` holds `apple` and not `stripe`) → the note `You support the
+  app through the App Store. You can change it in your Apple Account
+  settings.` and no button (Stripe's portal would have nothing to show);
+  else, with Stripe → `Manage your support` (disabled offline) →
   `openBillingPortal(oauthClient)`.
 - not a supporter: description `Support pays for running the app, and a
   supporter badge shows beside your name. Nothing you track depends on it.`;
@@ -3747,37 +3803,40 @@ reading never shows. `isSupporter` (`supporter.active`), `showStripe`
   (secondary sm) → `startCheckout(oauthClient, plan)`; Patreon → `On
   Patreon`; with Stripe the note `Checkout shows the price before you pay,
   and you can stop any time.`
-- offline with something to press: `You’re offline. Supporting needs a
+- offline with something to press (`supportActions`: a supporter →
+  `Manage on Patreon` shows, or Stripe is on and not `appStoreOnly`; else
+  Stripe on or a Patreon URL): `You’re offline. Supporting needs a
   connection.`
 - Errors toast the thrown message, else `Couldn’t start checkout. Try
   again.` / `Couldn’t open billing. Try again.` (error); signed out `Sign in
   first to become a supporter.` (info, 3 s). `Yearly` is also disabled while
   a checkout is starting; on a supporter, `Manage on Patreon` shows only
   when the support came through Patreon (`source == patreon`) and a Patreon
-  URL exists, else `Manage your support` only with Stripe on; a supporter
-  with neither has only `Done` (focus then starts on the sheet).
+  URL exists, else `Manage your support` only with Stripe on and not
+  `appStoreOnly`; a supporter with neither, or `appStoreOnly`, has only
+  `Done` and no offline line (focus then starts on the sheet).
 
-**iOS: App Review** (superseded: the owner decided I-6, and 24 §8 owns the
-row and sheet on iOS, 00 C-93; until StoreKit lands the row shows only to
-existing supporters, read-only, as below). A paid subscription whose benefit is in-app (the
-supporter badge, "feed prominence") is a digital purchase: guideline 3.1.1
-expects In-App Purchase, and pointing to an outside purchase is limited by
-storefront. Until the owner decides (open question 1), the iOS build shows
-the row **only to existing supporters** (status and `Manage …` in Safari),
-and hides `Monthly`, `Yearly` and `On Patreon`. The StoreKit 2 path (two
-auto-renewable products, App Store Server Notifications into
-`trackerapp_supporters`) is the proposed long-term answer.
+**iOS** (00 C-93): 24 §8 owns the row and the sheet: the row's Shown is
+24 §8.1's `SupportSheetModel.rowShown`, and the sheet sells the two App
+Store plans, with no Stripe, Patreon or outside link (C-91). The web's
+`appStoreOnly` note has no iOS twin: a supporter through this Apple
+Account reads 24 §8.3's `active`, `ending`, `grace` or `billingRetry`
+words and `Manage your support` (the system's manage sheet), one through
+another Apple Account `otherAppleAccount`, one through Stripe or Patreon
+24's `web` or `patreon` words. Until StoreKit is attached (README N6.5),
+`offers` stays `.unavailable`, so the row shows only to existing
+supporters, read-only (C-93). What stays this file's is the row's place
+(§11.2) and `SupportModel`'s file.
 
 ### 12.8 Stripe's return (`useSupportReturn`)
 
-On the web, `/settings?support=success|cancelled` toasts and re-reads the
-status at 3, 8 and 15 s. (00 C-93: there is no Stripe return on iOS; what
-follows is kept for reference.) On iOS the checkout opens in Safari (or an
-`ASWebAuthenticationSession` with the app's callback scheme); when it comes
-back with `support=success`: toast `Thank you for supporting the app. Your
-badge shows once the payment is confirmed.` (info, 6 s) and
-`recheckSupportAfterCheckout()`; `cancelled`: `Checkout cancelled. Nothing
-was charged.` (4 s). Strip the query from the restored route.
+On the web, `/settings?support=success|cancelled` toasts: `success`
+`Thank you for supporting the app. Your badge shows once the payment is
+confirmed.` (info, 6 s), then re-reads the status at 3, 8 and 15 s
+(`recheckSupportAfterCheckout()`); `cancelled` `Checkout cancelled.
+Nothing was charged.` (info, 4 s); the query is stripped. On iOS: none
+(00 C-93, 24 §11.3; a purchase the backend can't verify yet re-reads
+through 24 §6.7's `recheckAfterPurchase`).
 
 ### 12.9 Your data (P6.17)
 
@@ -3819,22 +3878,33 @@ Under the rows on You and on Settings: a secondary sm `Sign out` (busy
 (caption 600 `dim`; You leaves it out, `handleInHead`, since its head
 prints the handle: the web shipped §19.1 item 11).
 
-- The warning (`YouSettings.signOutMessage(pending, hasDevice)`): queued
+- The warning (`YouSettings.signOutMessage(pending, hasDevice, next)`;
+  `next` the newest other account signed in here, the first of 03 §2.2a's
+  `accounts` with `signedIn` and not `active`, the one `logout()` carries
+  on as, else nil): queued
   changes → `One change hasn’t synced yet. It stays on this device and
   syncs the next time you sign in here.` / `{n} changes haven’t synced yet.
   They stay on this device and sync the next time you sign in here.`; this
   device's check-in settings → `This device forgets your check-in times and
   anything saved for later. Signing back in won’t bring them back.` (both
-  when both apply); another account signed in on this device (web P9.1,
-  `signOutMessage(pending, hasDevice, next)`) adds `You’ll carry on as
-  @{handle}.` last, and the app carries on as that account.
+  when both apply); with `next` (since `2ac5180`, P9.1) `carryOnWords(next)`
+  last: `You’ll carry on as @{handle}.` (`accountLabel`: `@handle`, else
+  the display name, else the DID), so a sign-out with nothing queued and
+  no device settings still asks when another account is signed in here.
 - With a warning: `ConfirmSheet` title `Sign out?`, message the warning
   (else `Everything has synced now.`), buttons `Stay signed in` / `Sign out`
   (busy `Signing out`). Without: sign out at once.
-- `AuthSession.logout()` (resets the stores, the space store and the
-  caches, removes local check-in reminders, returns to the landing); a
-  refused sign-out (a clock only this device holds) says why in a toast and
-  closes the confirm.
+- `AuthSession.logout()` → `{ ok, reason?, next }` (03 §3.4; resets the
+  stores, the space store and the caches, forgets this device's check-in
+  settings for the account and removes its reminders, either way, and
+  keeps its queued ops keyed by its DID). With `next`, the app carries on
+  as that account: the stores swap to it in process and the shell starts
+  over on Home (§1.3, 11 §2.1; the web reloads to `/` as it), and that
+  account's reminders are planned (11 §7.4). With none, it returns to the
+  landing. A refused sign-out (a clock only this device holds) toasts `The
+  running clock is only on this device and can’t be saved yet. Sign out
+  again to discard it.` (info, 6 s) and closes the confirm; a second press
+  within 60 s (`DISCARD_CLOCK_WINDOW_MS`) discards the clock.
 
 ### 12.11 Agent access (`AgentSheet.jsx`, `utils/agentInstructions.js`; Settings only)
 
@@ -3901,7 +3971,8 @@ badge (file 11 §2.3).
    meta row: on a phone the supporter badge (`SupporterBadge`, `.sm`), so
    the name and handle stay a pair, then the counts (item 3). Supporter = the
    backend's status (`SupportModel.isSupporter`) or the public supporters
-   table (`SupporterCache.isSupporter(did)`), whichever knows first.
+   view (`trackerapp_supporters`, a view of `did` and `status` since S0.7's
+   `sql/027`; `SupporterCache.isSupporter(did)`), whichever knows first.
 2. **The sync line** (the sync pill on its own line, nothing while synced).
 3. **Followers and following** (`YouFollowsViewModel`, port of
    `useYouFollows`; the web shipped them, §19.1 item 10, spec §10.13): two
@@ -4335,6 +4406,12 @@ whole of them (`ownRecordsState == .known`):
 | Foundation Models (on-device) | `Suggest` names in Start something together (§8.8), and optionally a group name in New group; only when `SystemLanguageModel.default.availability == .available`; always a suggestion the user taps, never auto-filled | open question 7 |
 | HealthKit | File 20 keeps Health-derived values on the device by default and makes publishing them an explicit per-tracker consent; a challenge's board needs published entries, so "the challenge join flow asks at join time". The join sheet adds that ask for a compatible tracker linked to Apple Health but not published (§7.9). Otherwise a Health-filled tracker qualifies by `compatibleTrackers` like any other | `JoinChallengeSheet`, file 20 |
 
+With several accounts on the device (P9.1), each addition acts as the
+account you're in and only it (21 §3.5, C-new-21-5): the badge is that
+account's `unreadCount` (an account change recomputes it, §1.3), and the
+challenge widget, the entities and the intents follow 21's snapshot and
+never resolve another account's ids.
+
 ---
 
 ## 19. Known issues to fix in the port, and open questions
@@ -4506,13 +4583,13 @@ groups and friends checks in `check-tracker-models`).
 | `SpacesView` (`spaceGate`, `recheckWords`, `spacesRowValue`, `trackersInSpace`, `personalWords` (`columns:`, `routes:` since `ddecb23`), `formsWithPrivateColumns` (its subtitles over 04's `JSFormat.namesWords`, which the web re-exports here), `groupRowWords`, `GROUP_NAME_MAX`, `GROUP_ABOUT_MAX`, `groupDraftHasContent`, `newGroupProblem`, `cleanGroupDraft`, `newGroupWhy`, `afterFailedCreate`, `halfMadeGroup`, `halfMadeWords`, `deleteGroupWords`, `groupBoardRows`, `groupPlace`, `boardLine`, `remoteSpaceWhy`, `spaceReadReason`) | `utils/spacesView.js` | spaces, groups, New group |
 | `SpacesCreate` (`groupMembersToAdd`, `runGroupSteps`) | `utils/spacesCreate.js` | `spaceStore.createGroupSteps` |
 | `Notifications` (`TYPE_WORD`, `notificationTime`, `textFor`, `targetFor`, `clockFor`, `groupByDay`) and `YouNotifications` (`notificationTitle`, `notificationQuote`, `notificationMeta`, `actorInitials`) | `utils/notifications.js`, `utils/youNotifications.js` | notifications, intents |
-| `NotificationStore` (items, `lastSeen` per device, `refresh`, `markAllRead`, `unreadCount`) | `state/notificationStore.js` | You badge, settings row, notifications |
+| `NotificationStore` (items, `lastSeen` per device, `refresh`, `markAllRead`, `unreadCount`; an account change reads `lastSeen` for the new DID and drops `items`, §1.3) | `state/notificationStore.js` | You badge, settings row, notifications |
 | `Moderation` (`REPORT_TYPES`, `whoWords`, `personWords`, `blockWords`, `ownerWords`, `snippet`, `canReportTarget`, `reportSubject`, `reportTitle`, `reportDetail`, `reportFailure`, `FAILURE_WORDS`, `reportDraftKey`) and `ReportService` (`REPORT_REASONS`, `REPORT_DETAILS_MAX`, `submit`) | `utils/moderation.js`, `services/reportService.js` | report sheet, menus, block |
 | `Leveling` (`XP`, `cumulativeXpForLevel`, `levelForXp`, `levelProgress`, `TITLES`, `titleForLevel`, `BADGES` with tests, `deriveStats` (`groupNames` since `ddecb23`), `computeXp` (the `Areas` and `Groups you named` sources), `levelingFromXp`, `deriveLeveling`) and `LevelText.levelWords` | `utils/leveling.js`, `utils/levelText.js` | You, Achievements, profile, leaderboard, level-up effect |
-| `YouSettings` (`checkinsWord`, `defaultVisibilityOf`, `visibilityWord`, `visibilityChoices`, `engagementOf`, `engagementWord`, `engagementChoices`, `ENGAGEMENT_SCOPE`, `ENGAGEMENT_SHEET_WORDS`, `engagementAppliedWords`, `showStreakOf`, `onOffWord`, `STREAK_HONESTY`, `STREAK_HONESTY_FULL`, `streakChoices`, `THEME_WORDS`, `themeWord`, `themeChoices`, `unitsOf`, `unitsWord`, `unitsChoices` (since `ddecb23`), `shortcutChoices`, `autoShareChoices`, `notificationsWord`, `blockedWord`, `dayAfterKey`, `startOfDayKey`, `longDay`, `shortDay`, `pauseOf`, `pauseWord`, `pauseChoices`, `pauseEnd`, `yourStreak`, `streakNote`, `levelCardProps`, `nextTitle`, `levelNote`, `badgeLook`, `badgeGallery`, `stackOrder`, `badgesWord`, `xpRows`, `xpRowsTotal`, `xpDifferenceWords`, `signOutWarning`, `hasDeviceCheckinSettings`, `SIGN_OUT_DEVICE_LINE`, `signOutMessage`, `youName`, `shortDid`, `blockedAccountWords`, `YOUR_DATA_WORDS`, `AGENT_ACCESS_WORDS`, `agentTrackersWords`, `agentSpaceWords`, `updateCheckWords`, `engagementTargets`) (owner 05, 00 §4.1) | `utils/youSettings.js` | You, Settings, Achievements, Blocked, Agent access |
+| `YouSettings` (`checkinsWord`, `defaultVisibilityOf`, `visibilityWord`, `visibilityChoices`, `engagementOf`, `engagementWord`, `engagementChoices`, `ENGAGEMENT_SCOPE`, `ENGAGEMENT_SHEET_WORDS`, `engagementAppliedWords`, `showStreakOf`, `onOffWord`, `STREAK_HONESTY`, `STREAK_HONESTY_FULL`, `streakChoices`, `THEME_WORDS`, `themeWord`, `themeChoices`, `unitsOf`, `unitsWord`, `unitsChoices` (since `ddecb23`), `shortcutChoices`, `autoShareChoices`, `notificationsWord`, `blockedWord`, `dayAfterKey`, `startOfDayKey`, `longDay`, `shortDay`, `pauseOf`, `pauseWord`, `pauseChoices`, `pauseEnd`, `yourStreak`, `streakNote`, `levelCardProps`, `nextTitle`, `levelNote`, `badgeLook`, `badgeGallery`, `stackOrder`, `badgesWord`, `xpRows`, `xpRowsTotal`, `xpDifferenceWords`, `signOutWarning`, `hasDeviceCheckinSettings`, `SIGN_OUT_DEVICE_LINE`, `signOutMessage` (its third argument `next` since `2ac5180`, over 03 §1.24's `carryOnWords`), `youName`, `shortDid`, `blockedAccountWords`, `YOUR_DATA_WORDS`, `AGENT_ACCESS_WORDS`, `agentTrackersWords`, `agentSpaceWords`, `updateCheckWords`, `engagementTargets`) (owner 05, 00 §4.1) | `utils/youSettings.js` | You, Settings, Achievements, Blocked, Agent access |
 | `AgentInstructions` (`loggableTrackers`, `spaceTrackersLeftOut`, `build`, `skillFile`, `AgentContext`; owner 05) | `utils/agentInstructions.js` | Agent access |
 | `OwnRecords.ownRecordsState(_:online:)` (owner 05) and the store helper `ownBlockRead() -> (blockedDids, localOutgoing)` (owner 02) | `utils/ownRecords.js`, `hooks/useOwnRecords.js` | every wait in §1.3 |
-| `SettingsRowsModel.rows(...)` (the row table of §11.2 as data, with the shown conditions; `units`, `privacy`, `terms`, `contact` since `ddecb23`, the legal rows given the `LegalPage` URLs so a nil one is left out) | `settings/SettingsRows.jsx#useRows` | You, Settings |
+| `SettingsRowsModel.rows(...)` (the row table of §11.2 as data, with the shown conditions; `units`, `privacy`, `terms`, `contact` since `ddecb23`, the legal rows given the `LegalPage` URLs so a nil one is left out; `accounts` since `2ac5180`, given the count signed in here, its value not held for the first load) | `settings/SettingsRows.jsx#useRows` | You, Settings |
 | `Referrals` (`REFERRAL_BADGE_IDS`, `OMITTED_REWARDS`, `badgeThreshold`, `referralSteps`, `stepWords`, `peopleWords`, `nextStep`, `countWords`, `invitesModel`, `answerWords`, `inviteQuestion`, `INVITE_PUBLIC`, `INVITES_PUBLIC`) and `ReferralService` (`REFERRAL_XP`, `REFERRAL_TIERS`, `referralTier`, `referralPerks`, `captureRef`, pending ref) | `utils/referrals.js`, `services/referralService.js` | Invites, referral sheet, first run |
 | `FirstRunProfile.inviterName/inviterHandle` | `utils/firstRunProfile.js` | referral model |
 | `Profile.effective` (`DISPLAY_NAME_MAX`, `BIO_MAX`, `effectiveProfile`) | `utils/profile.js` | You, profile, edit, sidebar |
@@ -4525,7 +4602,7 @@ groups and friends checks in `check-tracker-models`).
 | `SocialCaches` (actor): `edges`, `supporters` (`prime`, `request`, TTL 5 min), `userLevels`, `handleToDid`, `peopleStreaks`, `remoteChallenges` (`readChallenge`, `readState`, `cachedChallenge`, persisted public copies), `groupChallenges` (`load`, `of`, `byUri`, `forget`, version), `blockEdges` (`{ outgoing, incoming }` per viewer, kept only when answered, in-flight shared; replaces `blockedBy`), `unliked` (subject URIs, the session), `blueskySuggestions`, `referralInvites`, `challengeNotesKept`, `spaceFieldShare` (400 ms) | the module caches in `useSupporters`, `useUserLevel`, `usePeopleActor`, `usePeopleStreak`, `useChallengeRecord`, `useGroupsChallenges`, `useChallengeBlocks`, `useUnliked`, `useFriendsBluesky`, `useReferralInvite`, `useChallengeNotes`, `useSpaceField`, `useFriendsFeed`'s edge map | view models |
 | `ActorSearch` (debounce 220 ms, min length, exclude, stale-drop, `failed`, `retry()`) | `hooks/useActorSearch.js` | search, picker, sign-in |
 | Board readers: `ChallengeStandings.load(uri, v)` (+ `standingValue`, a record number through 07's `figures.recordScale` since `ddecb23`; `failed`, `retry`, reconnect re-read), `ChallengePeople.count` (`failed`, `retry`), `ChallengeDiscovery.open(...)` (`enabled`), `GroupBoard.score(field, challenge, mine)` (the scoring of `useSpaceLeaderboard`, with your own row from the store; `retry`) | `hooks/useChallengeStandings.js`, `useChallengePeople.js`, `useChallengeDiscovery.js`, `useSpaceLeaderboard.js` | boards |
-| `SupportStatus` (shared reading, `readStatus`, `recheckAfterCheckout` 3/8/15 s) | `hooks/useSupportInfo.js`, `useSupportReturn.js` | You, Settings |
+| `SupportStatus` (shared reading, `readStatus`; its `isSupporter` reads 24's `SupportSheetModel.isSupporter`, 24 §6.1; the re-check at 3/8/15 s is `SupportModel.recheckAfterPurchase`, 00 §5, 24 §6.7; `supporter.sources`, since S0.7, is 03's `SupporterInfo`, 24 §6.6; the web sheet's `appStoreOnly` and `supportActions` (§12.7) have no port, since 24 §8 draws the iOS sheet) | `hooks/useSupportInfo.js`, `useSupportReturn.js` | You, Settings |
 
 View models in the app target stay thin: they observe the store and these
 caches, call these functions with `now`, and perform the effects (store
@@ -4811,6 +4888,49 @@ metric; your own pinned run reads your pin. A lift's note on imperial
 km`, `Route of the run on 2 Oct, 10.2 km`; another person's public route
 in their colour (`slate`); an item in a space draws none; with no public
 distance column the label has no distance.
+
+### 20.3 Test vectors for the web code added since ddecb23
+
+Computed by running the JS at `2ac5180` (this branch adds S0.7's
+`sources`) with Node 22.23.5 and `TZ=Europe/London` (scratch `so.mjs`,
+`acc.mjs` and `supp.mjs` for this reconcile). F and G are Swift Testing
+cases: F in 05's `YouSettingsTests`, G in 03 §5.2a's `AccountListTests`.
+H reads the web's inline expressions and has no Swift case (no Swift
+port, §20).
+
+**F. Sign out with another account signed in** (`signOutMessage(pending,
+hasDevice, next)`, §12.10; `next = { did: 'did:plc:b', handle:
+'mira.test' }`):
+
+| pending, hasDevice, next | warning |
+|---|---|
+| 0, false, `next` | `You’ll carry on as @mira.test.` |
+| 1, true, `next` | `One change hasn’t synced yet. It stays on this device and syncs the next time you sign in here. This device forgets your check-in times and anything saved for later. Signing back in won’t bring them back. You’ll carry on as @mira.test.` |
+| 2, false, nil | `2 changes haven’t synced yet. They stay on this device and sync the next time you sign in here.` |
+| 0, false, (absent) | `''` (signs out at once) |
+| 0, true, `{ did, displayName: 'Zed' }` | the device line, then `You’ll carry on as Zed.` |
+
+**G. The Accounts row and the carry-on words** (`utils/accounts.js`, 03
+§1.24): `accountsRowValue` 0 → `''`, 1 → `''`, 2 → `2 signed in`, 3 → `3
+signed in`, `'x'` → `''`, -1 → `''`. `carryOnWords`: `{ handle: 'b.test' }`
+→ `You’ll carry on as @b.test.`; nil → `''`; `{ displayName: 'Zed' }` (no
+handle) → `You’ll carry on as Zed.`; a DID alone → `You’ll carry on as
+did:plc:z.` `nextAccountAfter` over `[a (active), b (signed in), c
+(signed out)]` → `b`; over `[a, c]` → nil, so signing out of `a` there
+returns to the landing.
+
+**H. The web's support sheet** (§12.7; `isSupporter` true unless said):
+
+| supporter | Stripe on | Patreon URL | `appStoreOnly` | `supportActions` | the sheet shows |
+|---|---|---|---|---|---|
+| `sources: [stripe]` | yes | | false | true | `Manage your support` |
+| `sources: [apple]` | yes | | true | false | the App Store note, only `Done` |
+| `sources: [apple, stripe]` | yes | | false | true | `Manage your support` |
+| `sources: [apple]` | no | | true | false | the App Store note |
+| `source: patreon`, `sources: [patreon]` | yes | yes | false | true | `Manage on Patreon` |
+| `source: patreon`, `sources: [apple, patreon]` | yes | yes | true | true | `Manage on Patreon` (checked first) |
+| `source: stripe`, no `sources` (an older backend) | yes | | false | true | `Manage your support` |
+| not a supporter | yes | | false | true | `Monthly`, `Yearly` |
 
 ---
 
@@ -5183,6 +5303,48 @@ the init this file gives; `personalWords`' older `forms` parameter
 C-new-07-3's one difference from the web (a region extension, `rg`),
 which no vector here exercises.
 
+### Reconcile (2026-12-17: web ddecb23 → 2ac5180, and what the build found)
+
+Read `git diff ddecb23 2ac5180` for this slice (P9.1, D-29: several
+accounts on one device; `SettingsRows.jsx` gained the `accounts` row,
+`SignOut.jsx` and `youSettings.js#signOutMessage` the carry-on) and this
+branch's S0.7 web side (`SettingsRows.jsx`' `appStoreOnly` and
+`supportActions`, `useSupportInfo`'s `sources`, `supporterService.js`,
+`backend/api/stripe/status.js`), with `utils/accounts.js`, `useAuth.js`,
+`screens/accounts/*` and `notificationStore.js` for what an account
+change means here. 03 §2.2a and §3.4, 05 §2.31.4, 11 §2.1, §2.8, §7.4,
+§11.1 and §11.3 (C-new-11-3, C-new-11-4), 24 §6.6 to §8.3 and §11.3, and
+25 §3.5 as they stand at this reconcile. Vectors (§20.3) re-run with Node
+22.23.5; `check-you` (62), `check-shell` (870), `check-referrals` (21),
+`check-social-models` (434) and `check-friends` (77) pass; TrackerKit's
+`SpaceURITests` (8, `sameRepo` among them) pass with Swift 6.4.1.
+
+| Section | Change | Web source at HEAD |
+|---|---|---|
+| Header, Read with | `2ac5180` and D-29, spec §6 "Sign in and accounts" and §10.32, 03 §2.2a, 11 §11.3; the Accounts row's sheet is 11's | `docs/design/decisions.md`, `spec.md` |
+| §1.3 | Session caches clear on an account change too; new **An account change** rule: view models rebuilt (Home, or the sign-in's return address), `SocialCaches` and `AppViewTrust` reset, `NotificationStore` per DID with `items` dropped, the per-DID device keys kept, `SupportModel` per 24 §6.7, overlays closed and the report sheet's kept draft with them | `hooks/useAuth.js`, `state/notificationStore.js#initNotifications`, `moderation/ReportSheet.jsx` |
+| §4.2 | an answer for an account switched away from is dropped too | `state/notificationStore.js#refreshNotifications` |
+| §7.9 | the Health consent box only where a board reads stored entries (25 C-new-25-5) | 25 §3.5 |
+| §8.5 | step 3 binds on `Groups.bindsAsIs` alone; the web's `sameRepo(tracker.uri, challenge.uri)` is always true (build report: TrackerKit's `SpaceURI.sameRepo` compares two space URIs) | `groups/NewChallenge.jsx`, `utils/spaceUri.js#sameRepo` |
+| §11.2 | the `accounts` row: `accountsRowValue` over the accounts signed in here, not held for the first load, opens 11's `.accounts` overlay; the `support` row's Shown, web and iOS (24 §8.1) | `settings/SettingsRows.jsx`, `utils/accounts.js` |
+| §11.3 | `accounts` opens a sheet (11's) | `settings/SettingsRows.jsx` |
+| §12.7 | the reading's `sources` and the backend's `appStoreConfigured`; `appStoreOnly`'s note and `supportActions`; `startCheckout` posts `{ plan, session_token }`; the iOS paragraph now points at 24 §8 (24 §11.3), keeping C-93's row for existing supporters until StoreKit is attached | `settings/SettingsRows.jsx`, `hooks/useSupportInfo.js`, `services/supporterService.js`, `backend/api/stripe/status.js` |
+| §12.8 | the web's return kept (only a success re-reads), "On iOS" none (24 §11.3) | `hooks/useSupportReturn.js` |
+| §12.10 | `signOutMessage(pending, hasDevice, next)`, who `next` is, the confirm shown for the carry-on alone; `logout()` → `{ ok, reason?, next }`, carrying on in process to Home, else the landing; this account's device settings and reminders go either way, the next account's are planned (11 §7.4); the clock toast and its 60 s window | `settings/SignOut.jsx`, `utils/youSettings.js`, `hooks/useAuth.js#signOutEverywhere`, `state/trackerStore.js#resetTrackers` |
+| §13.2 | the public supporters read is a view since `sql/027` | `services/supporterService.js#readSupporterSet` |
+| §18 | each native addition acts as the account you're in (21 §3.5, C-new-21-5) | `hooks/useAuth.js` |
+| §20 | `YouSettings.signOutMessage`'s `next`; `SettingsRowsModel`'s `accounts`; `NotificationStore` per DID; `SupportStatus` names 24's `SupportSheetModel`, `recheckAfterPurchase` (00 §5) and `sources` | as above |
+| §20.3 | new: groups F (sign out), G (the row value, the carry-on, `nextAccountAfter`), H (the web's support sheet); F and G's suites named, H has none | `utils/youSettings.js`, `utils/accounts.js`, `settings/SettingsRows.jsx` |
+
+Not changed: 13 draws no part of the Accounts sheet (11 §11.3 draws it,
+from `screens/accounts/*`; 03 §1.24 ports `accounts.js` and 11
+`signInIdentity.js`, C-new-11-3); the legal pages are not quoted here
+(the rows open the web's own pages, C-new-11-1), so their App Store lines
+and `POLICY_DATE` change nothing in this file; §14.2's and §16.3's
+Atmosphere wording was already `2ac5180`'s (#173 edited them); #172 (the
+launch reveal) touches nothing here. Still unverified: no Swift of this
+file's compiled and no screen shot.
+
 ### For 00 and the README
 
 - **New files** (app target, owner 13): `Tracker/Screens/Groups/ChallengeRow.swift`
@@ -5227,3 +5389,36 @@ which no vector here exercises.
   `challengeCountProblem` and 06's `challengeProgressFor`; the card's route
   after 12's `RouteFigureView` and 09's `route.js`; the compact rows before
   12's area page; Your data's parts hold after 05's `accountPartsHold`.
+
+Added by the reconcile:
+
+- **New files**: none. The Accounts sheet's files
+  (`Tracker/Screens/Accounts/`) are 11's (11 §11.3); 13 only opens it.
+- **Renames**: none new. §20's `SupportStatus` row now uses 00 §5's
+  `recheckAfterPurchase` (was `recheckAfterCheckout`).
+- **Pitfall for §6.4**: a web check that hands two URI strings to
+  `sameRepo` (which compares their `.space` fields) is always true; port
+  what it means (`SpaceURI.sameRepo(SpaceURI.spaceOf(a), SpaceURI.spaceOf(b))`)
+  or drop it where another check already holds (13 §8.5 drops it), never
+  the call as written.
+- **C-new and I-new**: none new or changed (C-new-13-1 and I-new-13-1
+  stand; C-new-13-2 stays withdrawn). Applied from other specs: 11's
+  C-new-11-3 (owners 03, 11, 13: 13 keeps the Accounts row and Sign
+  out's carry-on line and points at 11 §11.3), C-new-11-4 and 02's
+  C-new-02-10 (§1.3's account change, §12.10's reminders), 21's
+  C-new-21-5 (§18) and 25's C-new-25-5 (owners 13, 25: §7.9). No
+  conflict.
+- **Dependencies this adds** (carried by their owners, each already named
+  in its owner's spec at this reconcile): 03's `AuthSession.accounts`,
+  `SignOutResult.next` (§3.4) and `AccountList`'s `accountsRowValue`,
+  `carryOnWords`, `accountLabel` and `nextAccountAfter` (§1.24, tested in
+  §5.2a's `AccountListTests`); 05's `YouSettings.signOutMessage(_:_:next:)`
+  (§2.31.4, `next: AccountEntry?`); 11's `openAccounts()`, the
+  `.accounts` overlay (§2.8) and the Accounts sheet (§11.3), §2.1's
+  start-over on an account change and §7.4's reminders; 24 §6.7's
+  account-change rule for `SupportModel`.
+- **Build plan**: the `accounts` row after 03's `AuthSession` accounts and
+  11's `.accounts` overlay and sheet; §12.10's carry-on after 03's
+  `SignOutResult.next` and 05's `signOutMessage(_:_:next:)`; §1.3's
+  account-change resets with 03's `SignOutCoordinator.switchStores(to:)`
+  (02's `StoreSignOut`, C-new-02-10).

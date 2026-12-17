@@ -911,6 +911,22 @@ the on-device unavailable states. That the same items remain in 27 is
    `\.isSignedOut`). Behind that, the store refuses every write with no
    account before any optimistic change (02 §1.19, `noAccount`), so a
    proposal applied as the session ends writes nothing.
+9. **One account at a time** (P9.1, D-29; reconcile 2026-12-17). Several
+   accounts can be signed in on the device; every feature acts as the
+   active one (03 §2.2a), over the store bound to it, and reads only its
+   records. An account change (a switch, an account added, a sign-out
+   that carries on) is an in-process swap that closes every sheet (02
+   §3.10, 11 C-new-11-4): a generation in flight is cancelled and a
+   proposal not yet applied is dropped, so nothing made from one
+   account's records is written as the next. A proposal applied as the
+   swap begins goes out as the account it was made for, or not at all
+   (02 C-new-02-11, `noAccount`). The device caches are kept apart by
+   account: a reflection by `(did, ISO week)`, a chart reading by its
+   tracker URI (which names its account), a tag by its entry URI. A
+   switch keeps them (the account is still signed in here). Signing out
+   of an account, or forgetting one on the Accounts sheet, removes its
+   cached text through the app's `StoreSignOut.leaving` sink (`.signedOut`,
+   `.forgotten`; 02 §3.10), as C-103's clean-up does for Spotlight.
 
 ### 11.1 Log in words
 
@@ -1471,7 +1487,8 @@ three lines on what each kind means, plus `Prompts.localeLine()`.
 - A card on You (or in Insights; the owner decides where) with two to four
   short notes about the week and one question for the next.
 - It streams in when the card first appears in a new week.
-- It is cached on the device per ISO week and never written to the PDS.
+- It is cached on the device per account and ISO week (§11.0 rule 9) and
+  never written to the PDS.
 - A `Keep as a note` action is optional (open question 3). It would save the
   text to the person's chosen list tracker, under the public-record sentence.
 
@@ -1683,6 +1700,12 @@ Spotlight donation work, an artboard, and evals for grounding.
   - `LogInWordsIntent` takes a `String` parameter `What happened?`.
   - It sets `allowedExecutionTargets = .main`, because writes need the
     store (doc 21 §3.4).
+  - It acts as the active account, as every intent does (doc 21 §3.5,
+    "One account at a time"): with none it throws
+    `IntentFailure.signedOut`. Each proposal names its tracker's id, which
+    names its account, so if the account changes while the confirmation is
+    up the service refuses the writes with `IntentFailure.otherAccount`
+    and nothing lands in the next account (§11.0 rule 9).
   - It runs the §11.1 pipeline and calls `requestConfirmation` with a
     snippet listing the proposed logs. On confirm it writes through
     `TrackerIntentService`.
@@ -2183,6 +2206,26 @@ D-22 adds only rule 8.
 
 ## Update log (2026-12-16: web 71efad6 → ddecb23)
 
+### Reconcile (2026-12-17: web ddecb23 → 2ac5180, and what the build found)
+
+Read with `git diff ddecb23 2ac5180` on the web files this spec cites. Two
+changed: CLAUDE.md (P9.1, D-29; the Atmosphere wording) and `spec.md` (§7's
+Atmosphere copy rule, §10.32). None of this spec's copy names the network,
+so the Atmosphere rule changes nothing here; the parsers, `spec.js`,
+`trackerDraft.js`, `trackerForm.js`, `units.js` and `figures.js` are
+unchanged. The iOS specs it cites (01, 11, 13) changed only where this
+spec doesn't quote them (01's `SPACE_COPY.alpha`; 11's and 13's P9.1
+screens); 11 §7.1's "never auto-writes" still stands.
+
+| Section | Change | Rests on |
+|---|---|---|
+| §11.0 | Rule 9, one account at a time: the active account only, a swap cancels a generation and drops unapplied proposals, caches kept apart by account, removed on sign-out or forget through `StoreSignOut.leaving` | 03 §2.2a; 02 §3.10, C-new-02-11; 11 C-new-11-4; 00 C-103 |
+| §11.3 | The reflection's cache is per account and ISO week | §11.0 rule 9 |
+| §11.9 | `LogInWordsIntent` acts as the active account; a swap under its confirmation is refused by 21's facade (`otherAccount`) | 21 §3.5 (C-new-21-5) |
+| For 00 | Second check: the README line says what rule 9 asks of N6.4's default set (no cache, only the swap's cancel and drop) and that the cache clean-up waits with I-17's features | README N6.4; I-17 |
+
+No build report named this spec.
+
 ### For 00 and the README
 
 **New Swift files for 00 §4:** none. The Phase 8 changes sit in files 00
@@ -2236,6 +2279,27 @@ need 07's `units`/`figures`, 08's `fieldPrivacy`/`rowLocks` and 09's
 C-new-22-1, and `Suggest` for the check-in question takes the reader's
 unit and a workout's sport (§11.4). Both wait for the K2 ports of 05
 (`spec.js`, `trackerDraft.js`, `trackerForm.js`) and 07.
+
+**Added by the reconcile** (2026-12-17):
+
+- **New files (00 §4):** none. The device cache of reflections (§11.3)
+  keys by `(did, ISO week)`; its clean-up is a line in the app's
+  `StoreSignOut.leaving` sink (02 §3.10) beside C-103's.
+- **Renames (00 §5):** none.
+- **Pitfalls (00 §6.4):** a proposal sheet or a Siri confirmation can
+  outlive an account change; it must never write as the next account
+  (§11.0 rule 9; 21's facade refuses another account's tracker id).
+- **C-new-22-2 Foundation Models caches are per account.** Every cache
+  of generated text keys by the account (a reflection by `(did, ISO
+  week)`, a reading by tracker URI, a tag by entry URI); a switch keeps
+  them; signing out of an account or forgetting it removes its entries at
+  `StoreSignOut.leaving` (`.signedOut`, `.forgotten`). Owners 22, 02 (the
+  sink).
+- **README build plan:** N6.4 also needs K3.6's several-accounts step (02
+  §4 step 14a: `StoreSignOut.leaving`) for rule 9: its default set
+  (idea shaping, `Suggest`) caches nothing, so there it is the swap's
+  cancel and drop; the cache clean-up comes with the features that wait
+  for I-17 (the reflection, chart readings, journal tags).
 
 Read against the web at `ddecb23` (PRs #163, #166 to #169) on every web
 file this spec cites: `src/utils/spec.js`, `trackerDraft.js`,
