@@ -16,7 +16,7 @@ import { libraryOf } from './library.js'
  * @returns {null | {
  *   action: 'toggle'|'step'|'sheet'|'start'|'stop'|'open'|'library',
  *   label: string,        the visible word ('Done', '+1', 'Log', 'Start', 'Stop', 'Open';
- *                         Books' 'Add', Films' 'Log', which open their sheet, D-30)
+ *                         Books' 'Add', Films' 'Log', which open their sheet, D-31)
  *   ariaLabel: string,    the full name for assistive tech (a toggle's never
  *                         changes: pressed says whether it is done)
  *   done: boolean,        logged today (a toggle that's done, a counter above 0)
@@ -33,7 +33,7 @@ export function oneTapFor(tracker, entries = [], running = null) {
   const substrate = substrateOf(tracker)
 
   if (substrate === 'number') {
-    // Books and Films (D-30) take another app's record, through their own sheet.
+    // Books and Films (D-31) take another app's record, through their own sheet.
     const library = libraryOf(tracker)
     if (library === 'books') return { action: 'library', label: 'Add', ariaLabel: `Add a book to ${name}`, done: false, pressed: null, step: null }
     if (library === 'films') return { action: 'library', label: 'Log', ariaLabel: `Log a film in ${name}`, done: false, pressed: null, step: null }

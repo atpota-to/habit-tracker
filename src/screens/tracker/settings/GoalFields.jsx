@@ -12,17 +12,24 @@
 // (an hour a day at most, 30 minutes to an hour). Goal on moved to a column
 // read another way (a distance to a time, a count to a heart rate) starts
 // that column's own goal, never the old figure read in the new column.
+// A reach that builds over time (D-30) ends with what it counts, By when and
+// Checkpoints (GoalPlanFields.jsx); a time tracker's total in all is typed
+// in hours past a week's, and its checkpoints in hours. A count reads in the
+// tracker's nouns (a journal's notes, a game's matches, a form's rows).
 import { useCallback, useId, useMemo, useRef } from 'react'
 import { ChoiceCard, ChoiceGroup, FieldLabel, Segmented, Select, Stepper } from '../../../ui'
 import { useGoalForm } from '../../../hooks/useGoalForm.js'
-import { GOAL_KIND_WORDS, bindingId, bindingOptions, goalContext, goalKindsFor, resolveBinding } from '../../../utils/goalForm.js'
+import { GOAL_KIND_WORDS, bindingId, bindingOptions, formBuilds, goalContext, goalKindsFor, resolveBinding } from '../../../utils/goalForm.js'
+import { countNouns } from '../../../utils/goalText.js'
+import { deriveGoalStatus } from '../../../utils/goals.js'
 import { defaultGoal, goalLineFor, shapeOf } from '../../../utils/trackerForm.js'
 import { formatNum } from '../../../utils/format.js'
 import { toStored } from '../../../utils/scale.js'
-import { displayToRecord } from '../../../utils/figures.js'
+import { displayToRecord, recordToDisplay } from '../../../utils/figures.js'
 import { formatNumberIn } from '../../../utils/units.js'
-import { isMovingField, isWorkout, sportOf } from '../../../utils/workout.js'
-import { hmsToSeconds } from '../../../utils/duration.js'
+import { isMovingField, isWorkout } from '../../../utils/workout.js'
+import { formatDurationPadded, hmsToSeconds } from '../../../utils/duration.js'
+import GoalPlanFields from './GoalPlanFields.jsx'
 import s from './Form.module.css'
 
 const AGG_WORDS = { sum: 'in total', mean: 'on average', latest: 'latest one' }
@@ -41,7 +48,10 @@ const SUM_PERIODS = [
 const MEAN_PERIODS = [
   { value: 'week', label: 'each week' },
   { value: 'month', label: 'each month' },
+  { value: 'all', label: 'in all' },
 ]
+// The most hours a time tracker's target takes over each period.
+const TIME_HOURS = { day: 24, week: 168, month: 744, all: 9999 }
 
 /** A stepper's figure at up to three places, grouped ("1,250", "5.25"); Metrics' targets share it. */
 export const fmt = (v) => formatNum(Math.round(Number(v) * 1000) / 1000)
@@ -119,8 +129,8 @@ export function measuredStepper(ctx) {
   return { step: ctx.step, decimals: ctx.decimals, format: (v) => formatNumberIn(v, ctx.unit, { trim: true }) }
 }
 
-// What a count of rows counts: a workout's sport's nouns ("runs"), else rows.
-const rowNoun = (shape) => (isWorkout(shape) ? sportOf(shape).plural : 'rows')
+// What a count counts, in the tracker's nouns ("runs", "notes", "matches").
+const countUnit = (shape) => countNouns(shape).many
 
 // The most hours a workout's moving-time goal takes (a month's or an all-time
 // total runs past a week's 168).
@@ -148,15 +158,21 @@ function MovingAmount({ gf, label }) {
   )
 }
 
-function Amount({ gf, ctx, label, rowsUnit = 'rows', moving = false }) {
+function Amount({ gf, ctx, label, countsIn = 'entries', moving = false }) {
   const { form, set, isCount, isTime } = gf
   if (moving && !isTime) return <MovingAmount gf={gf} label={label} />
   if (isTime) {
+    // A reach's hours run to its period's (in all, many); a limit's to its
+    // Each's (a day, a week, a month).
+    const most =
+      ctx.type === 'reach'
+        ? TIME_HOURS[form.aggregation === 'sum' ? form.sumPeriod || 'all' : 'week'] || 168
+        : TIME_HOURS[{ daily: 'day', weekly: 'week', monthly: 'month' }[form.frequency]] || 168
     return (
       <div className={s.stepperPair}>
         <div>
           <span className={s.miniLabel}>Hours</span>
-          <Stepper label={`${label}, hours`} value={Number(form.targetHours) || 0} min={0} max={168} unit="h" lessLabel="1 hour less" moreLabel="1 hour more" onChange={(v) => set({ targetHours: String(v) })} />
+          <Stepper label={`${label}, hours`} value={Number(form.targetHours) || 0} min={0} max={most} unit="h" lessLabel="1 hour less" moreLabel="1 hour more" onChange={(v) => set({ targetHours: String(v) })} />
         </div>
         <div>
           <span className={s.miniLabel}>Minutes</span>
@@ -165,7 +181,7 @@ function Amount({ gf, ctx, label, rowsUnit = 'rows', moving = false }) {
       </div>
     )
   }
-  const unit = isCount ? (ctx.substrate === 'game' ? 'games' : ctx.substrate === 'dataset' ? rowsUnit : 'entries') : ctx.unit || undefined
+  const unit = isCount ? countsIn : ctx.unit || undefined
   const m = !isCount && measuredStepper(ctx)
   const step = m ? m.step : isCount || !ctx.scale ? 1 : ctx.bounds ? 0.5 : 0.5
   const value = Number(form.targetValue) || 0
@@ -187,7 +203,38 @@ function Amount({ gf, ctx, label, rowsUnit = 'rows', moving = false }) {
   )
 }
 
-function GoalParams({ type, goal, onChange, onNormalize, shape }) {
+// A checkpoint's stepper: the goal amount's own (its unit, step and places;
+// a time tracker's in hours), its target in the stepper's figures, and a
+// figure with its unit for the marks ("Make it less than 24 books.").
+function planLook(gf, ctx, countsIn) {
+  if (gf.isTime) {
+    const target = (Number(gf.form.targetHours) || 0) + (Number(gf.form.targetMinutes) || 0) / 60
+    const look = { step: 1, format: fmt, unit: 'h', min: 0, max: TIME_HOURS.all, down: false, target, lessLabel: '1 hour less', moreLabel: '1 hour more' }
+    return { look, figure: (v) => formatDurationPadded(Math.round(Number(v) * 3600)) }
+  }
+  const unit = gf.isCount ? countsIn : ctx.unit || undefined
+  const m = !gf.isCount && measuredStepper(ctx)
+  const step = m ? m.step : gf.isCount || !ctx.scale ? 1 : 0.5
+  const format = m ? m.format : fmt
+  const target = Number(gf.form.targetValue) || 0
+  const look = { step, decimals: m ? m.decimals : undefined, format, unit, min: 0, max: ctx.bounds ? ctx.bounds.max : undefined, down: !gf.isCount && gf.form.direction === 'decrease', target, ...nudges(step, unit) }
+  return { look, figure: (v) => `${format(v)}${unit ? ` ${unit}` : ''}` }
+}
+
+// Where the goal stands now, in the form's own figures (a measured one in
+// its owner's unit, a time tracker's in hours), for a new checkpoint to
+// start from; null without entries or a reading.
+function currentFigure(goal, shape, ctx, entries) {
+  if (!goal || goal.type !== 'reach' || !Array.isArray(entries) || !entries.length) return null
+  const st = deriveGoalStatus({ substrate: shape.substrate, value: { ...shape, goal } }, entries)
+  if (!st || st.indeterminate || st.current == null || !Number.isFinite(Number(st.current))) return null
+  const real = Number(st.current)
+  if (ctx.substrate === 'time') return real / 3600
+  if (ctx.measured) return recordToDisplay(ctx.spec, real, { ...ctx.figure, owner: true })
+  return real
+}
+
+function GoalParams({ type, goal, onChange, onNormalize, shape, entries, addCheckpoint }) {
   const binding = shape.substrate === 'dataset' && type !== 'streak' ? resolveBinding(goal, shape.fields, shape.rollups, shape) : null
   const ctx = goalContext({ type, substrate: shape.substrate, inputMethod: shape.inputMethod, scale: shape.scale, unit: shape.unit, rating: shape.rating, binding, spec: shape })
   // The form emits the goal it read as soon as it mounts: a stored goal in
@@ -207,9 +254,11 @@ function GoalParams({ type, goal, onChange, onNormalize, shape }) {
   const { form, set } = gf
   const freqId = useId()
   const bindOpts = ctx.needsBinding ? bindingOptions(shape.fields, shape.rollups, type, shape) : []
-  const rowsUnit = rowNoun(shape)
+  const countsIn = countUnit(shape)
   // A workout's goal on its moving time reads as a time (D-28).
   const moving = binding?.basis === 'field' && onMoving(shape, binding.key)
+  // Where the goal stands, for a new checkpoint to start from (D-30).
+  const current = useMemo(() => (type === 'reach' ? currentFigure(goal, shape, ctx, entries) : null), [type, goal, shape, ctx.measured, ctx.unit, entries]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // A goal bound to a column or a total that is gone shows "Choose", so
   // picking any option (the first included) rebinds it.
@@ -226,8 +275,10 @@ function GoalParams({ type, goal, onChange, onNormalize, shape }) {
       onChange={(id) => {
         const o = bindOpts.find((x) => x.id === id)
         if (!o) return
-        // A workout's goal moved to a column read another way starts that column's own goal.
-        if (isWorkout(shape) && readsAs(shape, binding) !== readsAs(shape, o)) onChange(startOn(type, shape, o))
+        // A goal moved to a column read another way (another unit or
+        // places, a count to a figure, a distance to a time) starts that
+        // column's own goal, never the old figures read in the new column.
+        if (readsAs(shape, binding) !== readsAs(shape, o)) onChange(startOn(type, shape, o))
         else onChange({ ...(goal || { type }), type, basis: o.basis, key: o.key || undefined })
       }}
     />
@@ -259,17 +310,18 @@ function GoalParams({ type, goal, onChange, onNormalize, shape }) {
     return (
       <div className={s.params}>
         {bind}
-        <Amount gf={gf} ctx={ctx} label="The amount to reach" rowsUnit={rowsUnit} moving={moving} />
+        <Amount gf={gf} ctx={ctx} label="The amount to reach" countsIn={countsIn} moving={moving} />
         {!gf.isCount && agg === 'sum' && (
-          <Segmented kind="radio" label="Over" surface="sunken" value={form.sumPeriod || 'all'} items={shape.substrate === 'time' ? SUM_PERIODS.filter((p) => p.value !== 'all') : SUM_PERIODS} onChange={(sumPeriod) => set({ sumPeriod })} />
+          <Segmented kind="radio" label="Over" surface="sunken" value={form.sumPeriod || 'all'} items={SUM_PERIODS} onChange={(sumPeriod) => set({ sumPeriod })} />
         )}
         {!gf.isCount && agg === 'mean' && (
-          <Segmented kind="radio" label="Averaged over" surface="sunken" value={form.period === 'month' ? 'month' : 'week'} items={MEAN_PERIODS} onChange={(period) => set({ period })} />
+          <Segmented kind="radio" label="Averaged over" surface="sunken" value={form.period === 'month' || form.period === 'all' ? form.period : 'week'} items={MEAN_PERIODS} onChange={(period) => set({ period })} />
         )}
         {!gf.isCount && aggs.length > 1 && (
           <Segmented kind="radio" label="Counting" surface="sunken" value={agg} items={aggs.map((a) => ({ value: a, label: AGG_WORDS[a] }))} onChange={(aggregation) => set({ aggregation })} />
         )}
         {gf.pace && !moving && <p className={s.note}>{gf.pace}</p>}
+        {formBuilds(form, ctx) && <GoalPlanFields gf={gf} ctx={ctx} {...planLook(gf, ctx, countsIn)} current={current} addOnOpen={addCheckpoint} />}
       </div>
     )
   }
@@ -322,7 +374,7 @@ function GoalParams({ type, goal, onChange, onNormalize, shape }) {
   return (
     <div className={s.params}>
       {bind}
-      <Amount gf={gf} ctx={ctx} label="The most" rowsUnit={rowsUnit} moving={moving} />
+      <Amount gf={gf} ctx={ctx} label="The most" countsIn={countsIn} moving={moving} />
       <div className={s.group}>
         <FieldLabel id={freqId}>Each</FieldLabel>
         <Segmented kind="radio" labelledBy={freqId} surface="sunken" value={form.frequency} items={FREQ_ITEMS} onChange={(frequency) => set({ frequency })} />
@@ -333,11 +385,15 @@ function GoalParams({ type, goal, onChange, onNormalize, shape }) {
 
 /**
  * @param {{ draft: object, goal: object|null, onChange: (goal: object|null) => void,
- *   onNormalize?: (goal: object) => void, legend?: string, hideLegend?: boolean }} props
+ *   onNormalize?: (goal: object) => void, legend?: string, hideLegend?: boolean,
+ *   entries?: Array, addCheckpoint?: (() => void)|null }} props
  *   onNormalize gets the goal the form first reads back (not an edit);
- *   without it that goes to onChange.
+ *   without it that goes to onChange. `entries` the tracker's own (a new
+ *   checkpoint starts from where the goal stands); `addCheckpoint`, when
+ *   given, adds one as it opens (the tracker page's Add a checkpoint) and
+ *   is called once it has, so the request is used once.
  */
-export default function GoalFields({ draft, goal, onChange, onNormalize, legend = 'Goal', hideLegend = true }) {
+export default function GoalFields({ draft, goal, onChange, onNormalize, legend = 'Goal', hideLegend = true, entries = null, addCheckpoint = null }) {
   const shape = useMemo(() => shapeOf(draft), [draft])
   const kinds = goalKindsFor(shape.substrate, shape.inputMethod)
   if (!kinds.length) return <p className={s.note}>A project's goal is to finish its steps, so it needs no other.</p>
@@ -365,7 +421,7 @@ export default function GoalFields({ draft, goal, onChange, onNormalize, legend 
             description={chosen && k !== 'none' ? goalLineFor(goal, shape) || words.blurb : disabled ? 'Add a number column to measure' : words.blurb}
             disabled={disabled}
           >
-            {chosen && k !== 'none' ? <GoalParams key={k} type={k} goal={goal} onChange={onChange} onNormalize={onNormalize} shape={shape} /> : null}
+            {chosen && k !== 'none' ? <GoalParams key={k} type={k} goal={goal} onChange={onChange} onNormalize={onNormalize} shape={shape} entries={entries} addCheckpoint={k === 'reach' ? addCheckpoint : null} /> : null}
           </ChoiceCard>
         )
       })}

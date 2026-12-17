@@ -37,7 +37,8 @@
 // met, a record).
 
 import { substrateOf, goalOf } from '../constants/kinds.js'
-import { deriveGoalStatus } from './goals.js'
+import { countFromDay, deriveGoalStatus } from './goals.js'
+import { dayText } from './goalPace.js'
 import { habitStreak, habitPeriod, habitTarget } from './metrics.js'
 import { dailyDurationTotals, dailyItemCounts } from './analytics.js'
 import { formatDuration } from './duration.js'
@@ -99,7 +100,10 @@ export function logShareFigure(tracker, entries = [], { valueScaled = null, now 
         } else {
           out.valueText = mf(s.current) ?? withUnit(s.current, u)
         }
-        out.period = goalPeriodWords(goal)
+        // A total counting from its start (D-30) says from when: "Books
+        // since 1 Jan: 7 of 24 books"; only a total over all time is "so far".
+        const since = countFromDay(goal, 'sum', tracker)
+        out.period = goalPeriodWords(goal) || (since ? `since ${dayText(since, now)}` : '')
         out.total = !out.period
       } else if (agg === 'mean') {
         out.valueText = `${mf(s.current) ?? withUnit(s.current, u)} avg`

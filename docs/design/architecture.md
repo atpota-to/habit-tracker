@@ -94,7 +94,7 @@ src/
     accounts/           the accounts on this device (P9.1): AccountsSheet.jsx,
                         AccountFace.jsx (an account's face and its row) and
                         useIdentityLookup.js, which auth/SignIn.jsx shares
-    library/            Books and Films (P10, D-30): LibraryParts.jsx (the
+    library/            Books and Films (P10, D-31): LibraryParts.jsx (the
                         shelf, or the diary and watchlist, on the page),
                         LibrarySheet.jsx (the sheet, which hands a book to
                         BookSheet.jsx and a film to FilmSheet.jsx; the
@@ -392,7 +392,7 @@ timeline engine) was deleted at the swap (plan P2.11). Nothing in `app/`,
     points in time order and cuts until the line is 500 m as the crow flies
     from every point of the first and last 10 points and 30 s.
 16. **Another app's records are built only in `utils/library.js` and
-    written only through `services/libraryService.js`** (D-30, P10).
+    written only through `services/libraryService.js`** (D-31, P10).
     Bookhive's and Popfeed's records are theirs: a sheet never writes a
     field by hand. `library.js` builds each one from the record as read
     (a book's `bookRecord`; a film's log, review and list items inside the

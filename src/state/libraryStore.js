@@ -1,4 +1,4 @@
-// Your books and films as Bookhive and Popfeed keep them (D-30, P10): their
+// Your books and films as Bookhive and Popfeed keep them (D-31, P10): their
 // records, read whole from your repo, for the shelf, the diary and their
 // sheets. Network only, never persisted (the records are the other app's,
 // and change there): a page reads them when it opens, and keeps them for the

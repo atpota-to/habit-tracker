@@ -1,4 +1,4 @@
-// A book on your Bookhive shelf (D-30, P10.2): Add a book finds one in
+// A book on your Bookhive shelf (D-31, P10.2): Add a book finds one in
 // Bookhive's catalogue (title, author or ISBN), then the form; a shelf row
 // opens the form on its record. The form: the shelf (Reading, Want to read,
 // Finished, Didn't finish), the days started and finished, the page you're

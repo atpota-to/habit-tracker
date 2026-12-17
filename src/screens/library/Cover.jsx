@@ -1,4 +1,4 @@
-// A book's cover or a film's poster (D-30): the blob kept in the record (on
+// A book's cover or a film's poster (D-31): the blob kept in the record (on
 // the owner's PDS, through useAvatarUrl), else an address the catalogue or
 // the record gave, else the tracker's glyph on its tint. Decorative: the row
 // or the sheet names the work.

@@ -1,4 +1,4 @@
-// What the book and film sheets share (D-30, P10): the tracker and its
+// What the book and film sheets share (D-31, P10): the tracker and its
 // library, the library's records (state/libraryStore.js), whether this
 // account may write the app's records yet (useWriteAccess, every collection
 // in one trip), and a save that runs a plan and says how it went. While the

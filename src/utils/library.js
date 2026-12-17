@@ -1,4 +1,4 @@
-// Books and films kept in another app (D-30, P10): pure, no React, no
+// Books and films kept in another app (D-31, P10): pure, no React, no
 // network. A Books tracker keeps your books in Bookhive (`buzz.bookhive.book`)
 // and a Films tracker your film diary in Popfeed (`social.popfeed.feed.*`).
 // Their records are the record of truth: the tracker is a connected number
@@ -930,7 +930,7 @@ export function libraryRowWords(tracker, entries = [], now = new Date()) {
 }
 
 /**
- * A library tracker's board tile, as its head reads (D-30): this year's count
+ * A library tracker's board tile, as its head reads (D-31): this year's count
  * with this month's as the note. The week the board shows doesn't change it,
  * as a project's steps don't: a book takes longer than a week.
  */

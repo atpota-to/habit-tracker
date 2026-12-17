@@ -31,7 +31,7 @@ workouts and routes, with the `…entryPart` and `…folderPart` records and
 not in the specs yet: carry it in before building the items it touches
 (`docs/design/plan.md` Phase 8, D-24 to D-28).
 Phase 10 (Books and Films, kept in Bookhive's and Popfeed's own records,
-D-30; `docs/design/spec.md` §6 "Books and films", architecture rule 16)
+D-31; `docs/design/spec.md` §6 "Books and films", architecture rule 16)
 is not in them either: two more kinds in New tracker, the shelf and diary
 pages, the book and film sheets and `utils/library.js`.
 The first pass: the specs were written from the web app's source in full, then each one was

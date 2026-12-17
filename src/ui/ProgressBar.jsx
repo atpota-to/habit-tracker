@@ -10,12 +10,16 @@ import s from './ProgressBar.module.css'
  *   on its soft track, for a bar on a Tile, whose background is the tint
  *   the "label" track would vanish into: a metric's target, P8.2).
  * - `size`: "md" (10px) or "sm" (8px).
+ * - `mark`: a share of the bar (0 to 1) where a tick stands, reaching past
+ *   the bar's edges: where the pace line toward a goal's date is today
+ *   (D-30). Decorative: the words beside the bar say it.
  * - Semantics: with `label`, a role="progressbar" with aria-valuenow and
  *   `valueText` ("14.1 of 20 km"). Without a label it is decorative
  *   (aria-hidden), for when the same figures are printed beside it.
  */
-export default function ProgressBar({ value = 0, max = 1, tone = 'label', size = 'md', label, valueText, className }) {
+export default function ProgressBar({ value = 0, max = 1, tone = 'label', size = 'md', label, valueText, mark, className }) {
   const pct = max > 0 ? Math.max(0, Math.min(100, (value / max) * 100)) : 0
+  const at = Number.isFinite(mark) ? Math.max(0, Math.min(100, mark * 100)) : null
   const a11y = label
     ? {
         role: 'progressbar',
@@ -26,9 +30,17 @@ export default function ProgressBar({ value = 0, max = 1, tone = 'label', size =
         'aria-valuetext': valueText,
       }
     : { 'aria-hidden': true }
-  return (
-    <span className={[s.root, className].filter(Boolean).join(' ')} data-tone={tone} data-size={size} {...a11y}>
+  const bar = (
+    <span className={[s.root, at == null ? className : null].filter(Boolean).join(' ')} data-tone={tone} data-size={size} {...a11y}>
       <span className={s.fill} style={{ width: `${pct}%` }} />
+    </span>
+  )
+  if (at == null) return bar
+  // The tick sits outside the bar, whose track clips what it holds.
+  return (
+    <span className={[s.marked, className].filter(Boolean).join(' ')} data-tone={tone}>
+      {bar}
+      <span className={s.mark} style={{ left: `${at}%` }} aria-hidden="true" />
     </span>
   )
 }

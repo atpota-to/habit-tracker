@@ -1,4 +1,4 @@
-// A catalogue search as you type (D-30): Bookhive's books or Wikidata's
+// A catalogue search as you type (D-31): Bookhive's books or Wikidata's
 // films (services/catalogService.js), sent after a pause in typing, the last
 // one only (an earlier answer arriving late is dropped). Network only: offline
 // it says so rather than finding nothing.

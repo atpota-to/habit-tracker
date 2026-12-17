@@ -604,7 +604,7 @@ await group('overlays · the import sheet (P8.6)', async () => {
   ok(overlays.findOverlay('accounts', (p) => p.intent === 'add') === acc, 'Accounts opens as an overlay, with its intent (Add an account)')
   overlays.closeOverlay(acc)
   const lib = overlays.openLibrarySheet(RUNS, { uri: 'at://did:plc:me/buzz.bookhive.book/3k' })
-  ok(eq(overlays.findOverlay('library', (p) => p.trackerUri === RUNS) && overlays.getOverlays().open.find((o) => o.id === lib)?.payload, { trackerUri: RUNS, uri: 'at://did:plc:me/buzz.bookhive.book/3k', film: null }), 'openLibrarySheet opens the library sheet for the tracker and the record (D-30)')
+  ok(eq(overlays.findOverlay('library', (p) => p.trackerUri === RUNS) && overlays.getOverlays().open.find((o) => o.id === lib)?.payload, { trackerUri: RUNS, uri: 'at://did:plc:me/buzz.bookhive.book/3k', film: null }), 'openLibrarySheet opens the library sheet for the tracker and the record (D-31)')
   overlays.closeOverlay(lib)
   ok(Object.isFrozen(overlays.OVERLAY_NEEDS_ACCOUNT), 'the list is frozen')
   // Found by kind and tracker (the sheet is drawn without its id), newest first, skipping claimed ones.

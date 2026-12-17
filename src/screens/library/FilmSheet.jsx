@@ -1,4 +1,4 @@
-// A film in your Popfeed diary (D-30, P10.3): Log a film finds one (Wikidata,
+// A film in your Popfeed diary (D-31, P10.3): Log a film finds one (Wikidata,
 // by title: the ids Popfeed matches a film by), then the form; a diary entry
 // opens the form on its log, and a film on your watchlist opens it to log.
 // The form: watched or want to watch (a new one only); the day you watched

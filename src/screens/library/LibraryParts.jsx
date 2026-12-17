@@ -1,4 +1,4 @@
-// A Books or Films tracker's page under its head (D-30, P10): the shelf or
+// A Books or Films tracker's page under its head (D-31, P10): the shelf or
 // the diary, read straight from Bookhive's or Popfeed's records in your repo
 // (state/libraryStore.js), in place of a number tracker's month, week and
 // history (the head counts this year, from the entries the connection

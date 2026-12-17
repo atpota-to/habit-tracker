@@ -15,6 +15,8 @@ import { checkGuardrail } from '../utils/guardrails.js'
 import { todayValueScaled, habitStreak, habitPeriod, habitTarget, targetCurrentScaled, meanScaled, goalReached, allTimeMaxScaled, streakMilestone } from '../utils/metrics.js'
 import { substrateOf, usesDayRkey, usesTidRkey, isConnectable, goalOf } from '../constants/kinds.js'
 import { deriveGoalStatus } from '../utils/goals.js'
+import { hasPlan, restartedGoal } from '../utils/goalPace.js'
+import { dayStamp, stampDay } from '../utils/dates.js'
 import { goalPartsHold, stepsInOrder } from '../utils/project.js'
 import { dailyDurationTotals, dailyItemCounts, findSessionConflicts, gameSessionTotal, deriveGameResult } from '../utils/analytics.js'
 import { cricketState, deriveCricketResult } from '../utils/cricket.js'
@@ -1038,7 +1040,7 @@ const _syncing = new Set() // tracker URIs with an in-flight sync (de-dupe)
 // history=true  → whole collection (the opt-in "Backfill history" button); days
 //                 before connectedAt are tagged backfill:true so feeds can hide them.
 // `records` (with `capped`): the source's record values when the caller has
-// just read the whole collection (a Books or Films page, D-30), so it isn't
+// just read the whole collection (a Books or Films page, D-31), so it isn't
 // read twice.
 export async function syncConnectedTracker(tracker, { history = false, records: given = null, capped: givenCapped = false } = {}) {
   if (!agent || !did) return { ok: false }
@@ -1177,7 +1179,7 @@ export async function backfillWithFeedback(tracker) {
 }
 
 /**
- * A Books or Films tracker's count (D-30), from the records its page just
+ * A Books or Films tracker's count (D-31), from the records its page just
  * read: the whole collection when its history was brought in, else from the
  * day it was connected, as every load's forward sync counts.
  */
@@ -1191,7 +1193,7 @@ export function syncLibraryCount(tracker, records, { capped = false } = {}) {
 
 /**
  * The signed-in agent and DID, for a network-only write to another app's
- * records (D-30: services/libraryService.js), or null signed out.
+ * records (D-31: services/libraryService.js), or null signed out.
  */
 export function networkAccount() {
   return agent && did ? { agent, did } : null
@@ -2441,10 +2443,16 @@ async function maybeAutoShare(tracker, { isNew, note, valueScaled, prevMaxScaled
       // Time evaluates its goal on per-day summed durations, so goalReached (which
       // aggregates raw per-session entries) would disagree with the tracker's
       // actual status — use the same engine the UI shows (deriveGoalStatus).
-      const reached =
-        substrateOf(cur) === 'time' ? deriveGoalStatus(cur, entries).met === true : goalReached(cur, entries)
-      if (reached && !shareStore.hasFiredMilestone(did, tracker.uri, 'goal')) {
-        shareStore.markMilestone(did, tracker.uri, 'goal')
+      // A goal counting from its start (D-30) is the engine's too, and each
+      // start is a goal of its own: started again, it can be shared again.
+      // Only that start keys the latch: a date or a checkpoint added to a goal
+      // counting everything stamps a start too, and must not post it twice.
+      const g = goalOf(cur)
+      const fromStart = g?.countFrom === 'start'
+      const reached = substrateOf(cur) === 'time' || fromStart ? deriveGoalStatus(cur, entries).met === true : goalReached(cur, entries)
+      const latch = fromStart && g.startDate ? `goal:${stampDay(g.startDate)}` : 'goal'
+      if (reached && !shareStore.hasFiredMilestone(did, tracker.uri, latch)) {
+        shareStore.markMilestone(did, tracker.uri, latch)
         fire = true
         event = 'goal'
       }
@@ -4223,6 +4231,14 @@ export async function copyTracker(substrate, record, source, opts = {}) {
     fields.connection = { ...fields.connection, connectedAt: nowIso() }
     delete fields.connection.backfilledAt
   }
+  // A goal's plan (D-30) starts when the copy does: the copy has none of the
+  // original's entries, so the same plan runs from today, its date and
+  // checkpoints moved with it (goalPace#restartedGoal: "24 books from 1 Jan
+  // to 31 Dec" copied on 17 Dec runs to 16 Dec next year). A start with no
+  // plan is today's.
+  if (fields.goal && hasPlan({ substrate, value: fields }, fields.goal)) {
+    fields.goal = restartedGoal({ substrate, value: { ...fields, createdAt } }, { now: new Date() })
+  } else if (fields.goal?.startDate) fields.goal = { ...fields.goal, startDate: dayStamp(svc.todayLocalDate(new Date())) }
   if (source?.uri) {
     fields.source = { uri: source.uri }
     if (source.did) fields.source.did = source.did

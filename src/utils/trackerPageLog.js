@@ -40,6 +40,7 @@ import { formatNum } from './format.js'
 import { formatDurationPadded } from './duration.js'
 import { dayKey, parseDayKey } from './dates.js'
 import { valuesByDate } from './metrics.js'
+import { countFromDay } from './goals.js'
 import { hasConnection } from './connection.js'
 import { fmtReal, fmtShort } from './readings.js'
 import { goalScopeOf, heroModel, sourceName, visibilityOf } from './trackerPage.js'
@@ -174,7 +175,7 @@ export function amountPlan(tracker, entries = [], date, { now = new Date(), edit
   let left = null
   if (sums && g.targetValue != null && day === dayKey(now)) {
     target = fromStored(Number(g.targetValue) || 0, scale)
-    const scoped = periodEntries(entries, g, now)
+    const scoped = periodEntries(entries, g, now, tracker)
     const sum = scoped.reduce((n, e) => n + fromStored(Number(e.value?.value) || 0, scale), 0)
     left = round(target - sum)
   }
@@ -242,7 +243,7 @@ function measuredPlan(tracker, entries, day, { now, edit, mode, g, sums, byDate 
   let reachStored = null
   if (sums && g.targetValue != null && day === dayKey(now)) {
     targetRecord = rec(g.targetValue)
-    const sumStored = periodEntries(entries, g, now).reduce((n, e) => n + (Number(e.value?.value) || 0), 0)
+    const sumStored = periodEntries(entries, g, now, tracker).reduce((n, e) => n + (Number(e.value?.value) || 0), 0)
     const sumRecord = rec(sumStored)
     leftRecord = round(targetRecord - sumRecord)
     target = recordToDisplay(tracker, targetRecord)
@@ -317,10 +318,11 @@ function measuredPlan(tracker, entries, day, { now, edit, mode, g, sums, byDate 
 // The entries a summing goal counts now, scoped as the goal engine scopes
 // them (trackerPage.js#goalScopeOf): a Monday week, a month, a day, or
 // everything.
-function periodEntries(entries, g, now) {
+function periodEntries(entries, g, now, tracker = null) {
   const today = dayKey(now)
   const scope = goalScopeOf(g)
-  let from = null
+  // A total counting from its start (D-30) counts from that day, as the goal does.
+  let from = countFromDay(g, g?.aggregation || 'latest', tracker) || null
   if (scope === 'week') {
     const d = new Date(now.getFullYear(), now.getMonth(), now.getDate())
     d.setDate(d.getDate() - ((d.getDay() + 6) % 7))

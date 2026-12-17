@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * check-library — Books and Films kept in Bookhive and Popfeed (D-30, P10):
+ * check-library — Books and Films kept in Bookhive and Popfeed (D-31, P10):
  * which trackers are Books or Films, the shelf and the diary, stars, the
  * sheets' drafts and what stops a save, the records they write (every field
  * this app doesn't own kept), the plan of a film's writes in order, the

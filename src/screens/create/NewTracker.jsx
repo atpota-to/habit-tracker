@@ -46,7 +46,7 @@ export default function NewTracker() {
   const location = useLocation()
   const isMobile = useIsMobile()
   // ?kind=auto (a tracker's settings point here to count records): From
-  // another app, already chosen; ?kind=books or films, Books or Films (D-30).
+  // another app, already chosen; ?kind=books or films, Books or Films (D-31).
   const [initial] = useState(() => {
     const kind = new URLSearchParams(location.search).get('kind')
     return kind === 'auto' || LIBRARY_IDS.includes(kind) ? pickKind(null, kind) : undefined

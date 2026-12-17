@@ -1,4 +1,4 @@
-// Books and Films in New tracker (D-30, P10). Their connection is fixed
+// Books and Films in New tracker (D-31, P10). Their connection is fixed
 // (utils/library.js), so New tracker never offers the connection form: it
 // asks only whether to count what is already there, and says where what you
 // add goes. A tracker's settings read it in LibrarySection.jsx.

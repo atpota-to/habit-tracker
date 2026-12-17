@@ -11,7 +11,7 @@
 // sheet), 'report' (openReport), 'import' (a workout's Import from a file,
 // openImportSheet, P8.6), 'accounts' (switching and adding accounts,
 // openAccounts, P9.1) and 'library' (a book or a film kept in Bookhive or
-// Popfeed, openLibrarySheet, D-30). All six act as the account
+// Popfeed, openLibrarySheet, D-31). All six act as the account
 // (OVERLAY_NEEDS_ACCOUNT), so signed out (a public page, D-22) OverlayHost
 // closes one at once: signed out, the sign-in page lists the accounts. A group's members
 // are a block on the group page (screens/groups/GroupPage.jsx, whose sheets
@@ -84,7 +84,7 @@ export function openImportSheet(trackerUri) {
 }
 
 /**
- * A book or a film (D-30, P10): the sheet that finds one in the catalogue
+ * A book or a film (D-31, P10): the sheet that finds one in the catalogue
  * and keeps it in Bookhive or Popfeed, or edits one already there (`uri`,
  * the book's or the diary entry's record; `film` a watchlist film to log).
  * Drawn by screens/library/LibrarySheet.jsx.

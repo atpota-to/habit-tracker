@@ -256,9 +256,14 @@ Flags
                        trimmed route; Cycling's in A private space, its three newest imports
                        whose routes are parts in the personal space with --spaces, nowhere with
                        --spaces off or without it; with --social Mira's Running, her public
-                       routes on the Friends feed), library (Books and Films, D-30: a Bookhive
-                       shelf and a Popfeed diary in the repo, Bookhive's search and Wikidata
-                       answered by fakes: detail:Books, detail:Films; --writes shows a save);
+                       routes on the Friends feed), pace (Books and Sketchbook, goals with a
+                       date and checkpoints, asked last in the evening check-in:
+                       detail:Books, settings:Books/goal; Films, counting from its start,
+                       its date gone by, Start again: detail:Films; Autumn kilometres
+                       counting up to 100 km: its pace on the challenge and Home), library
+                       (Books and Films, D-31: a Bookhive shelf and a Popfeed diary in the
+                       repo, Bookhive's search and Wikidata answered by fakes: detail:Books,
+                       detail:Films; --writes shows a save; not with pace);
                        comma-separate to combine. first-run expects data-app="onboarding"
   --now <iso>          the fixture's moment AND the browser clock (default: the artboards'
                        ${ARTBOARD_NOW}; \`now\` is the real time; a bare date means local noon)
@@ -1095,7 +1100,7 @@ function stubExternal(url, resourceType, spaceMembers) {
     }
   }
   if (url.hostname.endsWith('supabase.co')) return { status: 200, contentType: 'application/json', body: '[]' }
-  // The catalogues Books and Films search (D-30): Bookhive's and Wikidata's.
+  // The catalogues Books and Films search (D-31): Bookhive's and Wikidata's.
   if (url.pathname.endsWith('/xrpc/buzz.bookhive.searchBooks')) return json(fakeBookSearch(url.searchParams.get('q')))
   if (url.hostname === 'query.wikidata.org') return json(fakeFilmSearch(url.searchParams.get('query')))
   if (url.pathname.includes('/xrpc/')) {
@@ -1620,8 +1625,10 @@ async function main() {
   // which brings workouts, tracker-running-routes-…). Only those: a tracker
   // an older variant adds (journal's Sky, connected's Posts) keeps its
   // <collection>-<rkey> name, as before P8.2, so shots pair across it.
-  // private-fields brings metrics (fixture.mjs#variantFlags).
-  const NAMED_VARIANTS = ['metrics', 'private-fields', 'workouts', 'routes']
+  // private-fields brings metrics (fixture.mjs#variantFlags). The pace
+  // variant's two (Books, Sketchbook) are named too: tracker-books-pace-…,
+  // and the library variant's (D-31): tracker-books-library-…
+  const NAMED_VARIANTS = ['metrics', 'private-fields', 'workouts', 'routes', 'pace', 'library']
   const variantFlags = [...fixtureVariantFlags(opts.variant || 'artboard')]
   if (variantFlags.some((f) => NAMED_VARIANTS.includes(f))) {
     const rest = variantFlags.filter((f) => !NAMED_VARIANTS.includes(f)).join(',') || 'artboard'

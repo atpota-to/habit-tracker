@@ -123,8 +123,11 @@ const EXPECT = {
   // Alex, the workouts variant (D-28, P8.5): each wears its sport's glyph
   Running: 'run',
   'Pool swims': 'run',
-  // Alex, the library variant (D-30, P10): the book and the film strip
+  // Alex, the pace variant (D-30, P9.2) and the library variant (D-31, P10):
+  // the book; a tracker named Films wears the film strip, a plain amount
+  // (pace's) as much as one kept in Popfeed (library's)
   Books: 'book',
+  Sketchbook: 'notes',
   Films: 'film',
 }
 
@@ -376,7 +379,7 @@ const PRESET_GLYPHS = {
   trophy: 'athlete-race games-score',
   time: 'student-hours games-playtime athlete-timer musician-timer engineer-focus-timer idea:guitar',
   form: 'tv-log music-albums wine-journal coffee-log games-backlog',
-  // A film's emoji or name (🎬, 🍿, "films") is the film glyph (D-30), whatever it is.
+  // A film's emoji or name (🎬, 🍿, "films") is the film glyph (D-31), whatever it is.
   film: 'film-log film-count',
   plug: 'music-scrobbles music-artists idea:bluesky',
   count: 'coffee-cups idea:coffee',

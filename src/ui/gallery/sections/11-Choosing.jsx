@@ -1,6 +1,6 @@
 // Choosing: Segmented (nav, filter, radio), ChoiceCard, Checkbox, Swatches,
 // ChipToggle and StarRating, with the artboards' own options (D0a, D4, D7 to
-// D11, D14; Books and Films' stars, D-30).
+// D11, D14; Books and Films' stars, D-31).
 import { useId, useState } from 'react'
 import Segmented from '../../Segmented.jsx'
 import Stepper from '../../Stepper.jsx'
@@ -495,7 +495,7 @@ export function Section() {
         <Steppers />
       </Demo>
 
-      <Demo title="Star rating" note="Books and Films (D-30): a slider in half stars, as Bookhive and Popfeed keep 1 to 10. Arrows a half, Page Up and Down a whole star, digits that many, Delete none; a press on a star’s left half gives the half.">
+      <Demo title="Star rating" note="Books and Films (D-31): a slider in half stars, as Bookhive and Popfeed keep 1 to 10. Arrows a half, Page Up and Down a whole star, digits that many, Delete none; a press on a star’s left half gives the half.">
         <Stars />
       </Demo>
     </Demos>

@@ -881,7 +881,7 @@ group('goal form', () => {
   ok(goalForm.goalFromForm({ ...f0, targetValue: '80', startValue: '95.5', direction: 'decrease' }, ctxN).startValue === 955, 'a start value is scaled')
   ok(!('startValue' in goalForm.goalFromForm({ ...f0, targetValue: '80', startValue: '' }, ctxN)), 'a blank start value is left off')
   const dl = goalForm.goalFromForm({ ...f0, targetValue: '1', deadline: '2026-10-31' }, ctxN).deadline
-  ok(dl === new Date(2026, 9, 31).toISOString(), 'a deadline is local midnight')
+  ok(dl === '2026-10-31T12:00:00.000Z', 'a deadline is its day at noon UTC (the same day in every zone)')
   ok(!('deadline' in goalForm.goalFromForm({ ...f0, targetValue: '1', deadline: '31/10/2026' }, ctxN)), 'a deadline that is not a date is left off')
 
   const ctxT = { type: 'reach', substrate: 'time', inputMethod: 'clock', scale: 0 }

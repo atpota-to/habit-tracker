@@ -147,7 +147,7 @@ export function DetailsStep({ c, isMobile, nameRef, tried = false, onPreview }) 
   const { form } = c
   // From another app: where it counts from comes first (it names the
   // tracker), then the name, the unit and the colour (P6.9).
-  // Books or Films (D-30): the name, the colour, and whether to count what
+  // Books or Films (D-31): the name, the colour, and whether to count what
   // is already there; nothing to ask in a check-in, no unit to choose.
   if (LIBRARY_IDS.includes(kindOf(c.draft))) {
     return (

@@ -30,7 +30,7 @@ export function useWriteAccess(collection, { returnPath } = {}) {
   const [asking, setAsking] = useState(false)
   const [error, setError] = useState('')
   const [retryAfter, setRetryAfter] = useState(0)
-  // One collection, or several asked for in one trip (Popfeed's four, D-30).
+  // One collection, or several asked for in one trip (Popfeed's four, D-31).
   const list = (Array.isArray(collection) ? collection : [collection]).filter(Boolean)
   const key = list.join(' ')
   const allowed = isAuthenticated && list.length ? allowedFor(list, hasWriteAccess) : false

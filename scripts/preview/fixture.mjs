@@ -225,14 +225,33 @@ export const CHECKIN_DEVICE_KEYS = {
 //                 'on'` (--spaces); --spaces off or without the flag, no
 //                 route anywhere. Every other row (evening:done's 21:14 run
 //                 too) is the workouts variant's own: P8.6
-//   library       a Bookhive shelf and a Popfeed diary in the repo (D-30),
+//   pace          two goals with a date to reach them by (D-30, P9.2).
+//                 Books (number · value, books, mustard, public): 24 in
+//                 all by 70 days from now, started 120 days ago, with
+//                 checkpoints 8 (60 days ago), 12 "Halfway" (20 days ago)
+//                 and 18 (30 days ahead); 15 books, one every eight days,
+//                 so it is on pace with the first two reached and the
+//                 third next. Sketchbook (list · note, plum, off your
+//                 profile): 40 notes by 40 days from now, started 30 days
+//                 ago, checkpoints 10 (15 days ago, missed) and 20 "Half
+//                 the book" (10 days ahead); 8 notes, so it is behind.
+//                 Both are asked last in the evening check-in. Films
+//                 (number · value, films, slate, public): 12 counting from
+//                 its start 100 days ago, by 10 days ago, a checkpoint 6
+//                 (55 days ago); 9 since the start (4 before it don't
+//                 count), so its date has gone by and its Pace section
+//                 offers Start again. Autumn kilometres counts up to 100
+//                 km (1000 at scale 1), so the challenge's page and Home's
+//                 card say its pace: P9.2
+//   library       a Bookhive shelf and a Popfeed diary in the repo (D-31),
 //                 as those apps write them: two books reading, three to
 //                 read, six finished (five this year), one given up on;
 //                 nine films over three months, eight with stars (two in words), the
 //                 Watched Movies list and items, and a Movie Watchlist of
 //                 three. "Books" (kraft) and "Films" (plum) count them by
-//                 the library's connection, history brought in: P10
-export const FIXTURE_VARIANTS = ['artboard', 'evening:<0-6>', 'evening:done', 'no-checkins', 'random-due', 'count', 'first-run', 'legacy-extra', 'depth', 'double-stop', 'journal', 'dashboards', 'connected', 'no-trackers', 'all-archived', 'reminders-off', 'measured', 'metrics', 'private-fields', 'areas', 'workouts', 'routes', 'library']
+//                 the library's connection, history brought in; not with
+//                 pace, whose Books and Films share the names: P10
+export const FIXTURE_VARIANTS = ['artboard', 'evening:<0-6>', 'evening:done', 'no-checkins', 'random-due', 'count', 'first-run', 'legacy-extra', 'depth', 'double-stop', 'journal', 'dashboards', 'connected', 'no-trackers', 'all-archived', 'reminders-off', 'measured', 'metrics', 'private-fields', 'areas', 'workouts', 'routes', 'pace', 'library']
 
 // The plain flags parseVariant accepts: every listed variant but the
 // evening ones (read by their own pattern).
@@ -246,11 +265,14 @@ const VARIANT_IMPLIES = { 'private-fields': ['metrics'], routes: ['workouts'] }
 // The variants no-trackers and all-archived can't go with: ones that add or
 // answer trackers (no-trackers would strip them again), and each other.
 // evening:<k> and evening:done clash with both (tonight's answers need live
-// trackers). Everything else combines (areas with no-trackers too: with no
-// Body it has nothing to change).
+// trackers). library and pace each make a Books and a Films, so they don't
+// go together either. Everything else combines (areas with no-trackers too:
+// with no Body it has nothing to change).
 const VARIANT_CLASHES = {
-  'no-trackers': ['first-run', 'all-archived', 'count', 'legacy-extra', 'depth', 'double-stop', 'journal', 'dashboards', 'metrics', 'private-fields', 'workouts', 'routes', 'library', 'evening'],
-  'all-archived': ['first-run', 'no-trackers', 'metrics', 'private-fields', 'workouts', 'routes', 'library', 'evening'],
+  'no-trackers': ['first-run', 'all-archived', 'count', 'legacy-extra', 'depth', 'double-stop', 'journal', 'dashboards', 'metrics', 'private-fields', 'workouts', 'routes', 'pace', 'library', 'evening'],
+  'all-archived': ['first-run', 'no-trackers', 'metrics', 'private-fields', 'workouts', 'routes', 'pace', 'library', 'evening'],
+  // library's Books and Films (D-31) and pace's (D-30) share their names
+  library: ['pace'],
 }
 
 // ---------------------------------------------------------------- rkeys / cids
@@ -1945,8 +1967,98 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
     }
   }
 
+  // ======================================================== pace only
+  // Books and Sketchbook are asked last in the evening check-in (its card
+  // says the pace after the figure: "15 of 24 books, on pace").
+  let paceBooks = null
+  let paceSketch = null
+  // D-30, P9.2: goals with a date and checkpoints. Books, a number total in
+  // all (24 books ten weeks from now, started 120 days ago, three
+  // checkpoints on the way, one named): on pace, its head's bar marked, the
+  // first two reached and the next "3 books to go". Sketchbook, a journal
+  // counting 40 notes in 40 days from now, started 30 days ago: behind the
+  // pace, the figure and the pace in Pace's meta and line (a journal's head
+  // is its week), its first checkpoint missed.
+  if (has('pace')) {
+    const books = (paceBooks = tracker('number', 120, {
+      name: 'Books',
+      description: 'Finished ones only.',
+      prompt: 'Finish a book today?',
+      inputMethod: 'value',
+      unit: 'books',
+      scale: 0,
+      color: 'mustard',
+      icon: '📚',
+      goal: {
+        type: 'reach',
+        basis: 'value',
+        aggregation: 'sum',
+        direction: 'increase',
+        targetValue: 24,
+        deadline: iso(dayOf(now, -70)),
+        startDate: iso(dayOf(now, 120)),
+        checkpoints: [
+          { value: 8, date: iso(dayOf(now, 60)) },
+          { value: 12, date: iso(dayOf(now, 20)), name: 'Halfway' },
+          { value: 18, date: iso(dayOf(now, -30)) },
+        ],
+      },
+      visibility: 'public',
+    }))
+    // 15 books, one every eight days from 115 days ago.
+    for (let i = 0; i < 15; i++) numberEntry(books, at(now, 115 - 8 * i, 21, 10), 1)
+    const sketch = (paceSketch = tracker('list', 30, {
+      name: 'Sketchbook',
+      description: 'A page a day, when it happens.',
+      prompt: 'Draw anything today?',
+      inputMethod: 'note',
+      color: 'plum',
+      icon: '✏️',
+      goal: {
+        type: 'reach',
+        basis: 'count',
+        targetValue: 40,
+        deadline: iso(dayOf(now, -40)),
+        startDate: iso(dayOf(now, 30)),
+        checkpoints: [
+          { value: 10, date: iso(dayOf(now, 15)) },
+          { value: 20, date: iso(dayOf(now, -10)), name: 'Half the book' },
+        ],
+      },
+      visibility: 'unlisted',
+    }))
+    const PAGES = ['Kettle', 'Hands', 'The window', 'Bike', 'Shoes', 'Mug', 'A pear', 'The street']
+    PAGES.forEach((text, i) => note(sketch, at(now, 28 - i * 4, 20, 40), text, 60))
+    // Films: 12 films counting from its start 100 days ago, by 10 days ago;
+    // 9 watched (and 4 before the start, which don't count), so its date has
+    // gone by: "3 films to go", and Start again on its Pace section.
+    const films = tracker('number', 160, {
+      name: 'Films',
+      description: 'At home or out.',
+      inputMethod: 'value',
+      unit: 'films',
+      scale: 0,
+      color: 'slate',
+      icon: '🎬',
+      goal: {
+        type: 'reach',
+        basis: 'value',
+        aggregation: 'sum',
+        direction: 'increase',
+        targetValue: 12,
+        deadline: iso(dayOf(now, 10)),
+        startDate: iso(dayOf(now, 100)),
+        countFrom: 'start',
+        checkpoints: [{ value: 6, date: iso(dayOf(now, 55)) }],
+      },
+      visibility: 'public',
+    })
+    for (let i = 0; i < 4; i++) numberEntry(films, at(now, 150 - 10 * i, 21, 30), 1)
+    for (let i = 0; i < 9; i++) numberEntry(films, at(now, 95 - 10 * i, 21, 30), 1)
+  }
+
   // ======================================================== library only
-  // D-30, P10: Books and Films, kept in Bookhive and Popfeed. Alex's repo
+  // D-31, P10: Books and Films, kept in Bookhive and Popfeed. Alex's repo
   // holds a Bookhive shelf (two reading, three to read, six finished, one
   // given up on) and a Popfeed diary (nine films over three months, eight
   // with stars (two in words), the Watched Movies list and its items, a Movie Watchlist with
@@ -2333,8 +2445,8 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
   const checkinList = [
     { id: 'morning', name: 'Morning', trackers: MORNING.map((t) => t.uri), schedule: { kind: 'times', count: 1 } },
     // private-fields: Ride asked last, added this evening before it asks;
-    // workouts: Running after it, added then too.
-    { id: 'evening', name: 'Evening', trackers: [...EVENING, ...(has('private-fields') && ride ? [ride] : []), ...(running ? [running] : [])].map((t) => t.uri), schedule: { kind: 'times', count: 1 } },
+    // workouts: Running after it, added then too; pace: Books and Sketchbook.
+    { id: 'evening', name: 'Evening', trackers: [...EVENING, ...(has('private-fields') && ride ? [ride] : []), ...(running ? [running] : []), ...(paceBooks ? [paceBooks, paceSketch] : [])].map((t) => t.uri), schedule: { kind: 'times', count: 1 } },
     // Paused: live, it would ask for Mood by day and contradict D4's "Not
     // rated yet". Mood stays in the evening too.
     {
@@ -2445,8 +2557,9 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
     name: 'Autumn kilometres',
     description: 'Most km in October.',
     substrate: 'number',
-    // Ranked on the sum with no target: "Most km".
-    goal: { type: 'reach', basis: 'value', aggregation: 'sum', direction: 'increase' },
+    // Ranked on the sum with no target: "Most km". With `pace` (D-30) a
+    // target of 100 km, so its page and Home's card say your pace.
+    goal: { type: 'reach', basis: 'value', aggregation: 'sum', direction: 'increase', ...(has('pace') ? { targetValue: 1000 } : {}) },
     template: { inputMethod: 'value', unit: 'km', scale: 1 },
     startDate: noonOff(17),
     endDate: noonOff(-13),

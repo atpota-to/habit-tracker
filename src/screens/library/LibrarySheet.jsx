@@ -1,4 +1,4 @@
-// The library sheet (D-30, P10): a book kept in Bookhive or a film in
+// The library sheet (D-31, P10): a book kept in Bookhive or a film in
 // Popfeed. Opened from a Books or Films tracker's foot (Add a book, Log a
 // film), a shelf row or a diary entry (`uri`), or a film on the watchlist
 // (`film`) by app/overlays.js#openLibrarySheet, and drawn by

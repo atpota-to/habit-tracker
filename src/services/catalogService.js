@@ -1,4 +1,4 @@
-// Finding a book or a film to keep (D-30, P10): Bookhive's own catalogue for
+// Finding a book or a film to keep (D-31, P10): Bookhive's own catalogue for
 // books, Wikidata for films. Both are public, need no account and no key, and
 // answer a browser directly (CORS `*`); nothing here goes through the
 // backend. Network only (architecture rule 8): the sheets say so offline.
@@ -9,7 +9,7 @@
 //                    their IMDb id (P345), first release (P577) and directors
 //                    (P57), in Wikidata's own search order (utils/library.js#catalogFilm)
 //
-// Wikidata is the keyless stand-in for TMDB (spec §10.33): it gives the ids
+// Wikidata is the keyless stand-in for TMDB (spec §10.34): it gives the ids
 // Popfeed matches a film by, but no posters. Its query service asks callers
 // to stay light: one query a search, after a pause in typing (the sheet's).
 

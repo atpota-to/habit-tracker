@@ -23,7 +23,7 @@
 //   2b. a workout's sport (a form with `entryMode: 'workout'`, D-28:
 //      SPORT_GLYPH, the run glyph for every sport, a sport this app doesn't
 //      know too), so "Pool laps" or "Erg" wears the run, not the form;
-//   2c. Books or Films (D-30: utils/library.js#libraryOf), the book or the
+//   2c. Books or Films (D-31: utils/library.js#libraryOf), the book or the
 //      film, never the plug, so "What I watched" wears the film;
 //   3. how it is logged: one that logs itself from another app wears the plug
 //      (as New tracker's "From another app" does, D7); else its input method

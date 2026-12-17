@@ -1,4 +1,4 @@
-// Books and Films in a tracker's settings (D-30, P10), in From another
+// Books and Films in a tracker's settings (D-31, P10), in From another
 // app's place: where its books or films are kept and what it counts, with
 // Count the books you've already finished until that has been done. The
 // connection is fixed, so there is nothing to change or disconnect.

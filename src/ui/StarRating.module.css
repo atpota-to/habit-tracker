@@ -1,4 +1,4 @@
-/* StarRating (D-30): five stars in halves. A 44px target each (md), drawn in
+/* StarRating (D-31): five stars in halves. A 44px target each (md), drawn in
    the label's mark colour over the field outline (3:1). */
 .group {
   display: inline-flex;

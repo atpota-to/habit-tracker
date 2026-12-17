@@ -330,7 +330,7 @@ export function KindConfig({ form, linkedName }) {
   // From another app: its source, counts and import (P6.9); in a tracker's
   // settings that is its own section (ConnectionSection).
   if (k === 'auto') return mode === 'settings' ? null : <ConnectionDraftFields form={form} tried={!!form.tried} />
-  // Books and Films (D-30): their connection is fixed, so New tracker asks
+  // Books and Films (D-31): their connection is fixed, so New tracker asks
   // only whether to count what is already there; settings read it under
   // From another app (LibrarySection).
   if (LIBRARY_IDS.includes(k)) return mode === 'settings' ? null : <LibraryDraftFields form={form} />

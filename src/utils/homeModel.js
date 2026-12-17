@@ -64,7 +64,7 @@ import { colorIdOf, glyphNameFor } from './trackerGlyph.js'
 import { reminderEligibility } from './reminders.js'
 import { figureUnit, measuredFigure, measuredFigureStored } from './figures.js'
 import { itemTracker } from './figureHelpers.js'
-import { workoutRowWords, workoutWeek } from './trackerPage.js'
+import { paceClause, workoutRowWords, workoutWeek } from './trackerPage.js'
 import { isWorkout } from './workout.js'
 import { libraryOf, libraryRowWords } from './library.js'
 import { broadcastFields, privateFieldKeys, privatePartsHold } from './fieldPrivacy.js'
@@ -732,7 +732,7 @@ export function rowReading(tracker, entries, now, ctx) {
   const list = entries || []
   // Here, never in readings.js: boardTiles imports readings (a cycle).
   if (isWorkout(tracker)) return zeroOf(workoutRowWords(tracker, list, { now, ctx }))
-  // Books and Films (D-30) with no goal: "5 books this year", as their head reads.
+  // Books and Films (D-31) with no goal: "5 books this year", as their head reads.
   if (!goalOf(tracker) && libraryOf(tracker)) return libraryRowWords(tracker, list, now)
   const sub = substrateOf(tracker)
   const key = dayKey(now)
@@ -774,7 +774,9 @@ export function trackerSubtitle(tracker, entries, now, ctx, { offProfile = true 
   const auto = connected && !libraryOf(tracker)
   let reading = rowReading(tracker, entries, now, ctx)
   if (connected) reading = String(reading || '').replace(/ · auto$/, '')
-  const bits = [reading]
+  // A goal with a date or checkpoints says its pace after it (D-30), as
+  // Trackers' row does: "15 of 24 books · on pace".
+  const bits = [reading, paceClause(tracker, entries, { now, partsState: ctx?.partsState, line: reading })]
   if (auto) bits.push('automatic')
   if (isSpaceUri(tracker?.uri) || tracker?.space) bits.push('private space')
   else if (offProfile && tracker?.value?.visibility !== 'public') bits.push('off your profile')

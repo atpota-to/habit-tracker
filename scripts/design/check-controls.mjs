@@ -668,7 +668,7 @@ async function choosingMore() {
   const goal = page.getByRole('spinbutton', { name: 'Weekly goal in km' })
   await page.getByRole('button', { name: '0.5 km more' }).click()
   check('stepper: a decimal step adds 0.5', (await goal.getAttribute('aria-valuetext')) === '6.0 km', await goal.getAttribute('aria-valuetext'))
-  // StarRating (D-30): one slider in halves, read as words.
+  // StarRating (D-31): one slider in halves, read as words.
   const stars = page.getByRole('slider', { name: 'Your stars' })
   const said = () => stars.getAttribute('aria-valuetext')
   check('stars: read as words', (await said()) === '3½ stars', await said())

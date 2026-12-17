@@ -74,7 +74,7 @@ export function useCreateTracker(initial) {
   const seededFor = useRef(null)
 
   const defaultVisibility = preferences?.value?.defaultVisibility === 'public' ? 'public' : 'unlisted'
-  // Books and Films (D-30) are never in a space: the records they keep are
+  // Books and Films (D-31) are never in a space: the records they keep are
   // their app's, public, and a space tracker could never name them.
   const library = LIBRARY_IDS.includes(kindOf(draft))
   const spaces = useMemo(() => {

@@ -372,11 +372,17 @@ group('challengeView · pinned', () => {
   ok(readingText(statuses[1]) === '268 of 400 km', 'a paired reading')
   ok(readingText(statuses[7]) === '42,750 ml', 'a 0 target is not a target')
   ok(heroReading(null).big === null && readingText(null) === '', 'no status reads nothing')
-  ok(paceLine(statuses[1], 'active', w) === `On pace for ${formatNum(461.56)} · 10.15/day to stay ahead`, `the pace line ${paceLine(statuses[1], 'active', w)}`)
-  ok(paceLine(statuses[3], 'active', w) === 'Goal met', 'a met goal')
-  ok(paceLine(statuses[1], 'ended', w) === 'Ended, final 268', 'an ended one')
-  ok(paceLine(statuses[1], 'upcoming', w) === null, 'nothing to project before the start')
-  ok(paceLine(statuses[5], 'active', w) === null, 'a streak has no projection')
+  // The pace (D-30 §6): from nothing on the first day to the target at the end of the last.
+  const km = { ...windows[0], substrate: 'number', goal: { type: 'reach', aggregation: 'sum', targetValue: 400 }, template: { name: 'Autumn km', unit: 'km', scale: 1 } }
+  ok(paceLine(km, statuses[1], 'active', NOW) === 'On pace, 462 km at this rate.', `the pace line ${paceLine(km, statuses[1], 'active', NOW)}`)
+  const slow = { ...statuses[1], current: 150 }
+  ok(paceLine(km, slow, 'active', NOW) === 'Behind the pace, 17.9 km a day gets you there.', `behind ${paceLine(km, slow, 'active', NOW)}`)
+  ok(paceLine(km, slow, 'active', NOW, { withTarget: true }) === 'Behind the pace, 17.9 km a day reaches 400 km.', `Home's card names the target ${paceLine(km, slow, 'active', NOW, { withTarget: true })}`)
+  ok(paceLine(km, statuses[3], 'active', NOW) === '', 'a met goal says nothing')
+  ok(paceLine(km, statuses[1], 'ended', NOW) === '' && paceLine(km, statuses[1], 'upcoming', NOW) === '', 'nothing before the start or after the end')
+  ok(paceLine(km, statuses[5], 'active', NOW) === '' && paceLine(km, statuses[2], 'active', NOW) === '', 'a streak or a goal coming down has no pace')
+  ok(paceLine({ ...km, goal: { type: 'reach', aggregation: 'mean', targetValue: 7 } }, statuses[1], 'active', NOW) === '', 'an average has none')
+  ok(paceLine({ ...km, startDate: '2026-10-17' }, statuses[1], 'active', NOW) === '', 'too soon for a projection, on pace says nothing')
   ok(valueFormatter('time', statuses[6]) === formatDurationPadded && valueFormatter('time', statuses[5]) === formatNum, 'time formats as a duration, in the spec voice')
   ok(readingText(statuses[6], valueFormatter('time', statuses[6])) === '1h of 2h' && formatDurationPadded(3960) === '1h 06m', 'a time reading')
   ok(challengeCount(1, 0, 0) === '1 challenge', 'one challenge')
@@ -659,7 +665,7 @@ group('challenge · private columns (P8.3, D-26)', () => {
   ok(same(stopped.stopped, { code: 'private', key: 'hr', label: 'Heart rate' }), `the stopped status names the column ${show(stopped)}`)
   ok(stopped.indeterminate === true && stopped.current === null && stopped.progress === null && stopped.met === null && stopped.target === null && stopped.label === '', 'no figure, no progress, nothing met')
   ok(!JSON.stringify(stopped).includes('150') && !JSON.stringify(stopped).includes('290'), 'no private value is scored')
-  ok(readingText(stopped) === '' && heroReading(stopped).big === null && paceLine(stopped, 'active', challengeWindow(hrCh.value, NOW)) === null, 'challengeView reads nothing from it')
+  ok(readingText(stopped) === '' && heroReading(stopped).big === null && paceLine(hrCh.value, stopped, 'active', NOW) === '', 'challengeView reads nothing from it')
   const eff = challengeProgressFor(by(goal('rollup', 'effort')).value, pool[1], [row(pool[1], 'e1', '2026-10-05', 150)], deps)
   ok(same(eff.stopped, { code: 'private', key: 'effort', label: 'Effort' }), 'a total reading one stops by its own name')
   const off = challengeProgressFor(hrCh.value, pool[2], [row(pool[2], 'e1', '2026-10-05', 150), row(pool[2], 'e2', '2026-10-06', 140)], deps)
@@ -753,6 +759,97 @@ group('challenge · workouts (P8.5, D-28)', () => {
   const st = challengeProgressFor(runCh.value, mine, rows, deps)
   ok(!st.stopped && st.current === 15200 && st.target === 100000, `the window's distance summed, in metres ${show({ current: st.current, target: st.target })}`)
   ok(challengeProgressFor(runCh.value, wk('hrPriv', 'run', { fields: owned }), rows, deps).stopped === undefined, 'a private heart rate stops nothing bound to distance')
+})
+
+/* ==========================================================================
+   challenge: the pace in its own nouns and units (D-30)
+   ========================================================================== */
+
+const { challengeFigure, dayIso, dayOf } = await import('../src/utils/groups.js')
+
+group('challenge · its figures as the pace says them (groups.challengeFigure)', () => {
+  const tplRun = { name: 'Running', inputMethod: 'form', entryMode: 'workout', sport: 'run', fields: workoutColumns('run') }
+  const runs = challengeFigure({ substrate: 'dataset', goal: { type: 'reach', basis: 'count', targetValue: 20 }, template: tplRun })
+  ok(same([runs(12), runs(1), runs(0), runs(2.6), runs(-2)], ['12 runs', '1 run', '0 runs', '3 runs', '2 runs']), `a count of runs in its sport’s nouns, whole ${show([runs(12), runs(1), runs(0), runs(2.6), runs(-2)])}`)
+  ok(runs.amount(3) === 3 && runs.amount(-3) === 3, 'its amount is the count')
+  ok(same([runs(15 / 14, { places: 1 }), runs(1.04, { places: 1 })], ['1.1 runs', '1 run']), `a rate keeps the place it asks for, whole when it reads whole ${show([runs(15 / 14, { places: 1 }), runs(1.04, { places: 1 })])}`)
+  const rows = challengeFigure({ substrate: 'dataset', goal: { type: 'reach', basis: 'count', targetValue: 20 }, template: { name: 'Lifts', inputMethod: 'form', fields: [{ key: 'reps', label: 'Reps', type: 'number' }] } })
+  ok(rows(3) === '3 rows' && rows(1) === '1 row', `a plain form counts rows ${show([rows(3), rows(1)])}`)
+  const notes = challengeFigure({ substrate: 'list', goal: { type: 'reach', basis: 'count', targetValue: 20 }, template: { name: 'Notes', inputMethod: 'note' } })
+  ok(notes(1) === '1 entry' && notes(3) === '3 entries', 'a journal’s count: entries, as its rule says')
+  const games = challengeFigure({ substrate: 'game', goal: { type: 'reach', basis: 'count', targetValue: 20 }, template: { name: 'Chess' } })
+  ok(games(1) === '1 match' && games(3) === '3 matches', 'a game’s: matches')
+  const time = challengeFigure({ substrate: 'time', goal: { type: 'reach', aggregation: 'sum', targetValue: 36000 }, template: { name: 'Reading' } })
+  ok(time(12000) === '3h 20m' && time(3600) === '1h' && time.amount(7200) === 2, `a time challenge: a duration, its amount in hours ${show([time(12000), time(3600), time.amount(7200)])}`)
+  const moving = challengeFigure({ substrate: 'dataset', goal: { type: 'reach', basis: 'field', key: 'moving', aggregation: 'sum', targetValue: 18000 }, template: tplRun })
+  ok(moving(12000) === '3h 20m' && moving.amount(5400) === 1.5, `a workout’s moving time: a duration, in hours ${show([moving(12000), moving.amount(5400)])}`)
+  const distV = { substrate: 'number', goal: { type: 'reach', aggregation: 'sum', targetValue: 100000000 }, template: { name: 'Autumn km', inputMethod: 'value', unit: 'm', scale: 3, dimension: 'distance' } }
+  try {
+    U.setUnitsViewer({ system: 'metric', did: DID })
+    const km = challengeFigure(distV)
+    ok(km(42500) === '42.5 km' && km(150000) === '150 km' && km(1234.5, { places: 2 }) === '1.23 km', `a measured distance in km: one place, whole past 100, places when asked ${show([km(42500), km(150000), km(1234.5, { places: 2 })])}`)
+    ok(km.amount(42500) === 42.5, 'its amount in km')
+    U.setUnitsViewer({ system: 'imperial', did: DID })
+    const mi = challengeFigure(distV)
+    ok(mi(42500) === '26.4 mi' && mi(160934.4) === '100 mi' && Math.abs(mi.amount(42500) - 26.408) < 0.001, `in miles for an imperial reader ${show([mi(42500), mi(160934.4), mi.amount(42500)])}`)
+  } finally {
+    U.setUnitsViewer({ system: null, did: null })
+  }
+  const pages = challengeFigure({ substrate: 'number', goal: { type: 'reach', aggregation: 'sum', targetValue: 400 }, template: { name: 'Pages', unit: 'pages', scale: 0 } })
+  ok(pages(12.34) === '12.3 pages' && pages(250) === '250 pages', `free text in its own unit ${show([pages(12.34), pages(250)])}`)
+  const reps = challengeFigure({ substrate: 'dataset', goal: { type: 'reach', basis: 'field', key: 'reps', aggregation: 'sum', targetValue: 400 }, template: { name: 'Lifts', fields: [{ key: 'reps', label: 'Reps', type: 'number', unit: 'reps' }] } })
+  ok(reps(150) === '150 reps', 'a bound column in its unit, not a count of rows')
+  ok(dayOf('2026-10-31T12:00:00.000Z') === '2026-10-31' && dayOf('2026-10-31') === '2026-10-31' && dayOf(dayIso('2026-10-31')) === '2026-10-31', 'a stored day reads as its date')
+})
+
+group('challenge · the pace in its own words (challengeView.paceLine, withTarget)', () => {
+  // October: today (the 18th) is day 18 of 31, with 14 days left.
+  const oct = { startDate: '2026-10-01', endDate: '2026-10-31' }
+  const st = (current, target) => ({ type: 'reach', direction: 'increase', current, target, met: current >= target })
+  const tplRun = { name: 'Running', inputMethod: 'form', entryMode: 'workout', sport: 'run', fields: workoutColumns('run') }
+  const runs = { ...oct, substrate: 'dataset', goal: { type: 'reach', basis: 'count', targetValue: 20 }, template: tplRun }
+  ok(paceLine(runs, st(6, 20), 'active', NOW) === 'Behind the pace, 1 run a day gets you there.', `the page: behind, in runs ${paceLine(runs, st(6, 20), 'active', NOW)}`)
+  ok(paceLine(runs, st(6, 20), 'active', NOW, { withTarget: true }) === 'Behind the pace, 1 run a day reaches 20 runs.', `Home’s card names the target in runs ${paceLine(runs, st(6, 20), 'active', NOW, { withTarget: true })}`)
+  ok(paceLine(runs, st(5, 20), 'active', NOW, { withTarget: true }) === 'Behind the pace, 1.1 runs a day reaches 20 runs.', `15 runs in 14 days: 1.1 a day, never a whole 1 that falls short ${paceLine(runs, st(5, 20), 'active', NOW, { withTarget: true })}`)
+  ok(paceLine(runs, st(14, 20), 'active', NOW, { withTarget: true }) === 'On pace, 24 runs at this rate.', `on pace: the projection, floored to whole runs ${paceLine(runs, st(14, 20), 'active', NOW, { withTarget: true })}`)
+  const stamped = { ...runs, startDate: dayIso('2026-10-01'), endDate: dayIso('2026-10-31') }
+  ok(paceLine(stamped, st(6, 20), 'active', NOW, { withTarget: true }) === paceLine(runs, st(6, 20), 'active', NOW, { withTarget: true }), 'dates stored as noon read as their days')
+  const last = new Date(2026, 9, 31, 12)
+  ok(paceLine(runs, st(18, 20), 'active', last, { withTarget: true }) === 'Behind the pace, 2 runs today reaches 20 runs.', `its last day: what is left today ${paceLine(runs, st(18, 20), 'active', last, { withTarget: true })}`)
+  ok(paceLine(runs, st(18, 20), 'active', last) === 'Behind the pace, 2 runs today gets you there.', 'and on the page')
+  const notes = { ...oct, substrate: 'list', goal: { type: 'reach', basis: 'count', targetValue: 20 }, template: { name: 'Notes', inputMethod: 'note' } }
+  ok(paceLine(notes, st(6, 20), 'active', NOW, { withTarget: true }) === 'Behind the pace, 1 entry a day reaches 20 entries.', `a journal’s count in entries ${paceLine(notes, st(6, 20), 'active', NOW, { withTarget: true })}`)
+  const reading = { ...oct, substrate: 'time', goal: { type: 'reach', aggregation: 'sum', targetValue: 36000 }, template: { name: 'Reading' } }
+  ok(paceLine(reading, st(10800, 36000), 'active', NOW, { withTarget: true }) === 'Behind the pace, 3h 30m a week reaches 10h.', `a time challenge: by the week in hours, the target a duration ${paceLine(reading, st(10800, 36000), 'active', NOW, { withTarget: true })}`)
+  ok(paceLine(reading, st(30000, 36000), 'active', NOW) === 'On pace, 14h 21m at this rate.', `on pace, a duration ${paceLine(reading, st(30000, 36000), 'active', NOW)}`)
+  const movingCh = { ...oct, substrate: 'dataset', goal: { type: 'reach', basis: 'field', key: 'moving', aggregation: 'sum', targetValue: 18000 }, template: tplRun }
+  ok(paceLine(movingCh, st(3600, 18000), 'active', NOW, { withTarget: true }) === 'Behind the pace, 2h a week reaches 5h.', `a workout’s moving time as a duration, by the week ${paceLine(movingCh, st(3600, 18000), 'active', NOW, { withTarget: true })}`)
+  const dist = { ...oct, substrate: 'number', goal: { type: 'reach', aggregation: 'sum', targetValue: 100000000 }, template: { name: 'Autumn km', inputMethod: 'value', unit: 'm', scale: 3, dimension: 'distance' } }
+  try {
+    U.setUnitsViewer({ system: 'metric', did: DID })
+    ok(paceLine(dist, st(20000, 100000), 'active', NOW, { withTarget: true }) === 'Behind the pace, 5.7 km a day reaches 100 km.', `a measured distance in km ${paceLine(dist, st(20000, 100000), 'active', NOW, { withTarget: true })}`)
+    U.setUnitsViewer({ system: 'imperial', did: DID })
+    ok(paceLine(dist, st(20000, 100000), 'active', NOW, { withTarget: true }) === 'Behind the pace, 3.6 mi a day reaches 62.1 mi.', `in miles, the target too ${paceLine(dist, st(20000, 100000), 'active', NOW, { withTarget: true })}`)
+  } finally {
+    U.setUnitsViewer({ system: null, did: null })
+  }
+  ok(paceLine(runs, st(20, 20), 'active', NOW, { withTarget: true }) === '' && paceLine(runs, st(6, 20), 'ended', NOW, { withTarget: true }) === '', 'met, or not running: nothing, with the target or without')
+})
+
+group('challenge · a tracker’s own goal counts over the challenge’s days, never from its start (challengeProgressFor)', () => {
+  const deps = { substrateOf, deriveGoalStatus }
+  const own = { type: 'reach', aggregation: 'sum', direction: 'increase', targetValue: 100, countFrom: 'start', startDate: dayIso('2026-10-15') }
+  const books = T('number', 'books', { name: 'Books', inputMethod: 'value', unit: 'books', scale: 0, goal: own })
+  const rows = [E(books, 'b1', { date: '2026-10-05', value: 3 }), E(books, 'b2', { date: '2026-10-20', value: 2 }), E(books, 'b3', { date: '2026-09-20', value: 7 })]
+  const oct = { startDate: '2026-10-01', endDate: '2026-10-31' }
+  ok(deriveGoalStatus(books, rows).current === 2, 'its own goal counts from the 15th')
+  const s = challengeProgressFor(oct, books, rows, deps)
+  ok(s.current === 5 && s.target === 100, `a challenge with no goal of its own counts its whole window ${show({ current: s.current, target: s.target })}`)
+  const plain = T('number', 'books2', { name: 'Books', inputMethod: 'value', unit: 'books', scale: 0, goal: { type: 'reach', aggregation: 'sum', direction: 'increase', targetValue: 100 } })
+  ok(challengeProgressFor(oct, plain, rows, deps).current === 5, 'the same as a goal counting everything')
+  const withGoal = challengeProgressFor({ ...oct, goal: { type: 'reach', aggregation: 'sum', targetValue: 4 } }, books, rows, deps)
+  ok(withGoal.current === 5 && withGoal.target === 4 && withGoal.met === true, 'the challenge’s own goal wins, as before')
+  ok(books.value.goal.countFrom === 'start' && books.value.goal.startDate === own.startDate, 'the tracker’s goal is left as it was')
 })
 
 /* ==========================================================================
