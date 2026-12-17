@@ -306,7 +306,8 @@ accessibility tree).
 --logged-out         nobody signed in: the landing, the public pages, the sign-in (below)
 --accounts           more accounts on this device: Mira signed in, Jonas signed out (below)
 --booting            the boot screen (below)
---updating           a new build installing behind the boot screen (below)
+--updating [reload]  a new build installing behind the boot screen; `reload`: it takes over
+                     and the boot screen gives way to the app (below)
 --spaces [off]       serve atproto Spaces (below); `--spaces off` serves none, as a plain
                      run does, and says so: where spaces don't work, for --variant
                      private-fields and --variant areas (below)
@@ -692,9 +693,26 @@ holds. Signed in, the shell's chrome around the page's loading shape, the
 words where its sync words go; with `--logged-out`, the plain page with the
 words centred. It doesn't go with `--all`.
 
+`--updating reload` goes on from there: once the words show, the fake
+worker's new build takes control (`controllerchange`), the gate reloads
+behind the boot screen, and the reloaded page's worker finds nothing new, so
+its gate stands down. The build it loads reads the reload's mark
+(`tracker-update-reveal`), says "Updating the app" from its first frame and
+gives way to the app (`src/app/useBootReveal.js`: the words fade as their
+line closes, then the boot screen crossfades into the page). The shot is the
+app on the scenario's phase, and the run fails if it still says the words.
+Without `--motion` it also tries `<name>-carried-…`, the reloaded boot
+screen, which a fast boot can be past before the harness catches it (a note
+says so). With `--motion`, the frames are timed from the reveal's start
+(`html[data-reveal]`) and named `<name>-reveal-<ms>ms-…`; slow it down with
+`--motion-rate` and shoot one job at a time so the frames land where they
+say. Without `--motion` the run shoots under reduced motion, as every run
+does, so there is no reveal and the app is drawn at once.
+
 ```
 node scripts/preview/shoot.mjs / /profile detail:Run --updating --size both --theme both
 node scripts/preview/shoot.mjs / --updating --logged-out
+node scripts/preview/shoot.mjs / --updating reload --motion 0,300,600,900,1300,1700 --motion-rate 0.25 --jobs 1
 ```
 
 ## `--spaces` (atproto Spaces)

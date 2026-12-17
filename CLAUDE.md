@@ -57,7 +57,8 @@ removed at P7.1; nothing in the code follows them. The shell lives under
     `Screen.jsx` (`<main>`, the header), `RecordRoute.jsx` (the record
     permalinks: a tracker, a challenge, an entry or an area), `overlays.js` + `OverlayHost.jsx` (app-wide sheets; `openImportSheet`, a workout's import, P8.6; `openAccounts`, the Accounts sheet, P9.1),
     `Composer.jsx` (the Bluesky composer), `BootScreen.jsx` + `BootPlaces.jsx` (the
-    loading screen in each page's own shape), `RunningClock.jsx`, `SyncStatus.jsx`,
+    loading screen in each page's own shape; `useBootReveal.js` its hand-off
+    to the app after an update), `RunningClock.jsx`, `SyncStatus.jsx`,
     `nav.js` (paths and the `open*` movers), `pageTransition.js` +
     `viewTransitions.js` (page and step transitions), `keyboard.js`, `theme.js`,
     `effects/` (one global effect per file).
@@ -237,7 +238,9 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   Enter and Continue at bsky.social as steps make the round trip), `--accounts`
   (more accounts on this device: Mira signed in, Jonas signed out; the
   Accounts sheet, Welcome back signed out, a switch), `--booting`, `--updating` (a new build
-  installing behind the boot screen), `--spaces` (`--spaces off`: a device
+  installing behind the boot screen; `--updating reload` lets it take
+  control: the reload and the boot screen giving way to the app, with
+  `--motion` the reveal's frames), `--spaces` (`--spaces off`: a device
   where spaces don't work, no parts in the snapshot), `--social` (a
   fake AppView; `--appview hold|error|empty`, `--unread`, `--referrals <n>`),
   `--pds error|hold[:<who>|:<method>|:<who>/<method>]` (someone's PDS failing,
@@ -535,7 +538,12 @@ into those pages, with `POLICY_DATE` moved on.
   holds the boot screen and reloads behind it, so a stale cache never draws the
   old build first (a hold past 1.5s reads "Updating the app" where the sync
   words go); it fails open (offline, a first visit, the OAuth return, a
-  budget run out) and is sealed once the app is drawn. After that a new
+  budget run out) and is sealed once the app is drawn. Its reload leaves a
+  mark (`tracker-update-reveal`), so the new build's boot screen says the
+  words from its first frame, then gives way to the app in two beats
+  (`app/useBootReveal.js`: the words go and their line closes, then
+  `viewTransitions.js#revealTransition` crossfades it into the app,
+  `--dur-reveal`; none under reduced motion). After that a new
   version waits while a flow or an editor (a check-in's setup, Edit profile, a
   tracker's settings), first run or an overlay holding a draft is open
   (`hooks/useAppUpdater.js`, `utils/permalinks.js#isFlowPath`). On an
