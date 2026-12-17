@@ -1801,7 +1801,7 @@ import: its worker, the worker's fallback in `services/routeFiles.js`, and
 | Files | `parseGpx(text)` (a tokenizer, not DOMParser: trk, trkseg, trkpt, rte, rtept, ele, time, Garmin's hr and cad, metadata), `parseFit(bytes)` (header and CRC, both endians, compressed timestamps, developer fields skipped; file_id, record, lap, session, activity; a session each a workout), `parseWorkoutFile(input)`, `sportFromFit(code)`, `fileProblemLine(name, code)` ("Couldn’t read morning.fit: it’s damaged or incomplete.") | |
 | A workout | `summarise(track, { sport })` → `{ sport, sportNamed, startedAt, endedAt, distance, moving, elevation, hr, hrMax, cadence, cadenceUnit, calories, points }` in base units; `importProblem(summary)` (`'no-start'`, `'no-figures'`) | |
 | Keys | `sourceIdOf(parsed, workout)` (FIT: manufacturer, serial number and time created, else the session's start; GPX: the metadata time and the first point's time and place, hashed) | |
-| Previews | `previewWorkouts(parsed, { sport, routes })` → `[{ index, summary, sourceId, rkey, problem, route }]`, `route` in the stored shape for the tracker's setting; no point, time series or name in it | `encodeFitForTest` is for check scripts and the harness only |
+| Previews | `previewWorkouts(parsed, { sport, routes })` → `[{ index, summary, sourceId, rkey, problem, route }]`, `route` in the stored shape for the tracker's setting; no point, time series or name in it | `encodeFitForTest` is for check scripts and the harness only, `gpxTokensForTest` (`parseGpx`'s tokenizer's matches) for `check-routes` only |
 
 The route parts of the other frozen cores: `workout.js` (`ROUTE_VISIBILITIES`,
 `routesOf`, `cleanRoutes`, `importFields(t, summary)`: a summary's figures as
