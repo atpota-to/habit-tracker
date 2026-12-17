@@ -40,7 +40,7 @@ public enum JSLocaleNumber {
 /// `NumberFormatter` output (so grouping sizes, the minimum grouping digits of
 /// `es`/`pl`/`it` and native digits come out as the platform's ICU has them)
 /// and cached per locale identifier behind a `Mutex` (C-78).
-struct NumberSymbols: Sendable {
+struct NumberSymbols: Sendable, Equatable {
     var decimal: String
     var group: String
     var minus: String
@@ -60,7 +60,7 @@ struct NumberSymbols: Sendable {
     static func of(_ locale: Locale) -> NumberSymbols {
         let id = locale.identifier
         if let cached = cache.withLock({ $0[id] }) { return cached }
-        let made = make(Locale(identifier: id))
+        let made = make(identifier: id)
         cache.withLock { $0[id] = made }
         return made
     }
@@ -87,9 +87,11 @@ struct NumberSymbols: Sendable {
         digits.map { self.digits[Int($0)] }.joined()
     }
 
-    private static func make(_ locale: Locale) -> NumberSymbols {
+    /// The symbols of a locale identifier, uncached: the identifier is the
+    /// cache key, so a cached value is always the one this builds.
+    static func make(identifier id: String) -> NumberSymbols {
         let formatter = NumberFormatter()
-        formatter.locale = locale
+        formatter.locale = Locale(identifier: id)
         formatter.numberStyle = .decimal
         formatter.maximumFractionDigits = 0
         formatter.minimumFractionDigits = 0

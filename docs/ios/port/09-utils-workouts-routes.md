@@ -122,7 +122,9 @@ hook's `useMinute` is 13's `MinuteClock` on iOS.
    cut or corrupt file is `damaged`, a file without `.FIT` at byte 8 is
    `unknown`. It reads both CRCs (a header CRC of 0 is skipped, a file CRC
    never is), definition and data messages, both byte orders, compressed
-   timestamp headers, developer fields (skipped) and chained files.
+   timestamp headers, developer fields (skipped) and chained files. A
+   float time outside JS's Date range is `damaged` too (the JS's
+   `RangeError`, answered `damaged` by its worker).
 10. **The Web Worker has no iOS counterpart beyond `@concurrent`.** The
     reading runs off the main actor in TrackerKit; there is no main-thread
     fallback, so no `MAIN_THREAD_MAX_BYTES` cap and no "too big" line
@@ -222,7 +224,7 @@ hook's `useMinute` is 13's `MinuteClock` on iOS.
     model holds the picked bytes only while the sheet is open, in memory
     (never on disk, the snapshot, `UserDefaults`, the outbox, a URL, a
     toast or a log line), and drops them when it closes (C-new-09-10).
-13. **`now` is a parameter**, a `Date` (the JS throws on a string: 5.6.1):
+13. **`now` is a parameter**, a `Date` (the JS throws a `TypeError` on a string, `d.getFullYear is not a function`: 2.6.4):
     `importCandidates` reads it for the day words, the sheet's minute clock
     supplies it, and the commit hands 02 the exact time.
 14. **Own keys only** (C-new-09-3) for the import's problem words:
@@ -647,7 +649,9 @@ no coarse line.
 code's words or `unknown`'s for any other code, `who` = `String(name ||
 '').trim()` (06 `JSText.trim`), `this file` when that is empty. Readers
 throw an error whose `code` is one of the four (an unknown code becomes
-`unknown`).
+`unknown`), with one exception: `parseFit`'s `RangeError` for a float
+time out of the Date range, which has no `code` and which `previewFile`
+answers `damaged` (2.2.6, "ISO and the Date range").
 
 #### 2.2.2 GPX: detection and the tokenizer
 
@@ -755,7 +759,16 @@ either case) when finite, else null. So `0x10` → 16, `0b11` → 3, `0o7` →
 null. V8's `Date.parse` is lenient (C-new-09-4): ISO with `Z` or an offset;
 ISO without an offset is local time; a date alone is UTC midnight;
 `2026-10-20 07:00:00` (a space) is local time; `Tue, 20 Oct 2026 07:00:00
-GMT` parses; `20/10/2026` and `nope` do not.
+GMT` parses; `20/10/2026` and `nope` do not. V8 also reads, and iOS by
+C-new-09-4 does not (01's `JSDate.parse` decides; checked with Node at
+`ddecb23`, `TZ=Europe/London`): an impossible day rolled over
+(`2026-02-30T07:00:00Z` → 2026-03-02T07:00:00.000Z, `2026-02-29…` → 1
+March), `T24:00:00Z` as the next midnight (`24:00:00.001` is NaN), the US
+form `10/20/2026` as local midnight (2026-10-19T23:00:00.000Z), the
+extended year `+002026-10-20T07:00:00Z`, and `2026-10` and `2026` as UTC
+midnight on the first. `2026-13-01`, `2026-10-32`, `07:60` and
+`2026-10-20T07Z` are NaN there too. A point whose time V8 reads this way
+has a time on the web and none on iOS.
 
 #### 2.2.3 GPX: the result
 
@@ -816,7 +829,13 @@ crc = (crc >> 4) & 0x0FFF; crc ^= tmp ^ T[b & 0xF]`, then the same with
   low + offset`, plus 32 when `offset < low`; `lastTs = ts`; `msg[253] =
   ts`. Compressed with none: `msg[253]` stays whatever its fields held,
   and `lastTs` is not set. Normal: when `msg[253]` is a number, `lastTs =
-  msg[253]` (any message type).
+  msg[253]` (any message type). `lastTs` is a double: a field 253 declared
+  float or signed can leave it fractional or negative, and `%` is JS's
+  remainder (the dividend's sign, the fraction kept), so after a float64
+  timestamp of t0 + 0.25 (t0 % 32 = 16, `low` 16.25) the offsets 5, 0 and
+  16 give t0 + 21, t0 + 16 and t0 + 32 (an integer port gives t0 for 16).
+  A time below `0x10000000` is no date anyway, so a negative `lastTs`
+  changes nothing seen.
 - Every data message, known or not, takes the next `seq`.
 
 **`readField`**: an unknown base (17 to 31) → null. Base 7 (string): bytes
@@ -850,13 +869,32 @@ null; `SEMI = 180 / 2^31`.
 that declares `sport` as a string keeps the string, and `sportFromFit`
 reads it as a word.
 
+**ISO and the Date range.** `iso(ms)` is `new Date(ms).toISOString()`,
+which prints a year outside 0000 to 9999 in the extended form
+(`+011496-08-14T05:20:00.000Z`, `-001143-12-04T21:13:20.000Z`) and throws
+a `RangeError` (no `code`) for a time outside ±8.64e15 ms. Only a field
+declared float can reach either (a `UInt32` time ends on 2126-02-06): a
+float `time_created`, activity `timestamp`, session `start_time` or record
+timestamp (as a workout's start or end), or a float `total_elapsed_time`
+on a timed session (its `endMs`). `parseFit` then throws the
+`RangeError`, `previewFile` answers `damaged` (2.4), and so does the
+port (3.3). An extended-year start is importable in neither: past
+2255-06-05T23:47:34.740Z `importRkey` is null, so `importCandidates`
+lists it as a problem (`no-start` when it has a distance or a moving
+time; 5.2.4). 01 decides whether `JSDate.parseMs` reads V8's extended
+years (C-new-09-5); where it does not, such a preview's `problem` is
+`no-start` on iOS where the web's is null or `no-figures`, and the sheet
+says the same either way only for a workout with figures.
+
 #### 2.2.7 FIT: sessions into workouts (`fitWorkouts`)
 
 - `timed(s)` = `start` and `elapsed` both numbers.
 - **Order**: the sessions sorted by
-  `(a, b) => both starts numbers ? a.start - b.start : a.seq - b.seq`. When every session is timed, or none is, this
-  is a stable sort (by start, or file order). With some timed and some not
-  the comparator is inconsistent and the result is V8's: for fewer than 64
+  `(a, b) => both starts numbers ? a.start - b.start : a.seq - b.seq`. When every session has a start, or none has, this
+  is a stable sort (by start, or file order). With some starts and some
+  not (the comparator reads `start` alone, so a start with no elapsed time
+  counts, though that session is not `timed`) the comparator is
+  inconsistent and the result is V8's: for fewer than 64
   sessions V8's `Array.prototype.sort` is one run (`CountAndMakeRun`: from
   the first two, a strictly descending run (`cmp(a[i], a[i-1]) < 0`) or a
   non-descending one, as long as it lasts, a descending run reversed)
@@ -864,7 +902,13 @@ reads it as a word.
   start; while left < right { mid = left + (right - left) >> 1; cmp(pivot,
   a[mid]) < 0 ? right = mid : left = mid + 1 }`, insert at `left`). The port
   runs exactly that for fewer than 64 sessions and 01's `stableSorted(by:)`
-  otherwise (section 5.2.6 has three mixed orders).
+  otherwise (section 5.2.6 has three mixed orders). With 64 or more
+  sessions, some with a start and some without, the two differ (V8's TimSort merges
+  runs; a merge sort gave another order in all of 20,000 random mixed
+  files of 64 to 143 sessions, checked with Node at `ddecb23`), and so do
+  which records an untimed session takes: an accepted difference, as no
+  device writes such a file; with a start on every session, or on none,
+  the orders agree at any size.
 - For each session in that order: `endMs` = `start + elapsed·1000` when
   timed (the double expression, so 1001 ms of elapsed gives
   1000.9999999999999 and the ISO truncates it), else its `ts`. Its records:
@@ -981,8 +1025,12 @@ totals, `{}` when not an object):
     number shares one source id; their rkeys differ by their starts.
   - GPX: `first` = the first point with a valid position, `t` = the first
     point with a numeric time (both in points order); neither → null.
-    Parts `[parsed.time ?? '', t ? ISO(t) : '', first ? lat.toFixed(5) :
-    '', first ? lon.toFixed(5) : '']` (00 `jsToFixed`), joined with `|`.
+    Parts `[parsed.time ?? '', t a number ? ISO(t) : '', first ?
+    lat.toFixed(5) : '', first ? lon.toFixed(5) : '']` (00 `jsToFixed`),
+    joined with `|`. The test is `isNum(t)`, not truthiness: a time of 0
+    (1970-01-01T00:00:00.000Z) is printed. `toFixed` keeps the sign of a
+    negative value that rounds to zero (−0.000001 → `-0.00000`) and drops
+    it for −0 (`0.00000`), as 00's `jsToFixed` does (5.2.8).
   - Any other format → null.
   - The id is `fit:` or `gpx:` plus `hash32(parts)` as 8 lowercase hex
     digits. It never goes in a record; 10 bits of its hash reach the rkey.
@@ -1167,8 +1215,11 @@ reader (3.5): the parsed file and its points never leave the
 
 #### 2.5.4 Pace and speed
 
-- **`paceDistanceFor(t, system)`**: the system is `system` when it is
-  `metric` or `imperial`, else `metric` (not the viewer's); the sport is
+- **`paceDistanceFor(t, system = viewerSystem())`**: the system is
+  `system` when it is `metric` or `imperial`; omitted (`undefined`), the
+  default parameter makes it the units viewer's; any other value passed
+  (`null`, a misspelling) → `metric`, not the viewer's. Its two callers
+  (07's `trackerMetrics.js`) pass a valid one; the sport is
   `getSport(t)` for a string, `t` itself for a sport object, else
   `sportOf(t)`; with none, `{ unit: units.paceUnit(sys), count: 1 }` (km
   or mi, the same as the fallback's). **`paceUnitText`** =
@@ -1176,7 +1227,7 @@ reader (3.5): the parsed file and its points never leave the
   "/500 m").
 - **`paceOf(seconds, metres, { sport, system, bare })`**: the system is
   `opts.system` when valid, else the units viewer's (`systemOf`); the
-  pace's `{ unit, count }` from `paceDistanceFor(opts.sport ?? null)`;
+  pace's `{ unit, count }` from `paceDistanceFor(opts.sport ?? null, system)`;
   then 07 `units.formatPace(seconds, metres, { system, per: unit, count,
   bare })` ('' for a missing, zero or negative input; whole seconds by
   `clockText`: 299.5 s/km → "5:00 /km", 299.4 → "4:59 /km").
@@ -1259,8 +1310,9 @@ reader (3.5): the parsed file and its points never leave the
   ...after[i], key: m.key ?? after[i].key }`: the new sport's default
   whole, any other key the item had dropped, its own key kept. The same
   sport maps a default to itself.
-- **`weeklyDistanceGoal(sport, system)`**: the system as
-  `paceDistanceFor`'s (invalid → metric); `metres = units.toBase(weekly,
+- **`weeklyDistanceGoal(sport, system = viewerSystem())`**: the system
+  as `paceDistanceFor`'s (omitted → the viewer's; passed and invalid →
+  metric; 05's `trackerForm.js` passes `U.viewerSystem()`); `metres = units.toBase(weekly,
   distanceDisplay)`; `{ type: 'reach', basis: 'field', key: 'distance',
   aggregation: 'sum', direction: 'increase', period: 'week', scope:
   'current', targetValue: Math.round(metres * 1000) }` (metres at scale
@@ -1464,20 +1516,46 @@ polyline, trimmed? }` (the candidate's `label` dropped): `rv ===
 `isRouteShape({ polyline })` → `{ polyline }` only; else none. A private
 preview (no `trimmed`) written public gets no route; a public one written
 private keeps only its polyline. The rkey is not checked here (`'notatid'`
-passes; 02 skips a non-TID as `invalid`).
+passes; 02 skips a non-TID as `invalid`). Nor is `p.problem`: a preview
+marked `no-figures` whose summary still fills a column the tracker has on
+(a heart rate, calories) comes back as a row (5.6.6). The sheet never
+hands one in (`importCandidates` lists it as a problem line), so a caller
+of the previews form gates on `importProblem` first (2.6.6).
 
 #### 2.6.6 What a HealthKit import must reuse
 
-20 §7.6 writes the row a file import writes, key for key. To stay so, its
-engine calls, never copies: `Workout.importFields` (the stored figures),
-`WorkoutRoute.importRkey`, `importTimes`, `storedRoute`, `sameWorkout`,
-`sameDistance` (3.2), `WorkoutImport.rowShape` and `rowIsWorkout` (the
-"already here" match, C-new-09-9), `Workout.maxMoving`, `Workout.sports`
-and `cleanRoutes`, and 02's `importWorkouts`. What it does not reuse:
-`importCandidates` (a file sheet's list), `importRows` (its route comes
-from the HealthKit route and the tracker's routes, through
-`storedRoute`), and the words. It builds its `WorkoutSummary` (3.4) with
-the same base units `summarise` gives.
+20 §7.6 writes the row a file import writes, key for key (C-new-09-9).
+A file's workout reaches the record through the calls below, in this
+order; 20's engine makes the same calls with its own inputs, and never a
+copy or a re-implementation of any of them:
+
+| Step | The file import (web) | What 20 calls (Swift) | What it decides |
+|---|---|---|---|
+| 1. The figures | `routeParse.summarise(track, { sport })` | nothing: 20 builds the `WorkoutSummary` (3.4) from the `HKWorkout` in `summarise`'s base units (metres, whole or fractional seconds, bpm, `cadence` with its `cadenceUnit`, kcal), `startedAt` and `endedAt` as `ISOTime.string` (milliseconds, `Z`), `sport` one of the six, `sportNamed: true` | the figures, unrounded |
+| 2. Importable at all | `routeParse.importProblem(summary)` in `previewWorkouts`; `importCandidates` turns a problem into a line, never a row | `WorkoutFile.importProblem(summary, cal:)` must be nil | `no-start`: nothing to key it by; `no-figures`: no distance and no moving time, refused even when a heart rate or calories would fill a column (`importRows` alone would write it, 2.6.5) |
+| 3. The key | `route.importRkey(sourceIdOf(file, track), summary.startedAt)` in `previewWorkouts` | `WorkoutRoute.importRkey(sourceId, startedAt:cal:)` with `sourceId = "healthkit:" + uuid` (C-new-20-1) and step 1's `startedAt` | the rkey; nil (no start, or before 1970) is not imported |
+| 4. Where routes go | the hook's `routes`: `writeState === 'unavailable' ? null : routeVisibility(t)` | `WorkoutImport.readerRoutes(tracker, writeState: store.routeWriteState(tracker))` (08 `FieldPrivacy.routeVisibility` inside: nil with routes off or in a space; nil where a private route has nowhere to go) | nil: no route is read at all |
+| 5. The route | `route.storedRoute(points, routes)` in `previewWorkouts`, inside the worker | `WorkoutRoute.storedRoute(points, visibility: <step 4>)`, inside the one call that holds the points (20's `HealthSource.route(of:visibility:)`, which returns its `.raw`) | `{ polyline, trimmed: 500 }`, `{ polyline }` or nil; never a point |
+| 6. Held already | `heldEntryRkeys` (another tracker's: elsewhere), `rowShape` and `rowIsWorkout` over this tracker's rows, `sameWorkout` against the workouts listed above it | 02 `heldEntryRkeys`; `WorkoutImport.rowShape(row)` and `WorkoutImport.rowIsWorkout(shape, startedAt:date:distance:cal:)` with `ImportTimes`' start and date and the summary's distance; `WorkoutRoute.sameWorkout` between two workouts of one pass | not written, or paired (20's steps 4, 8, 9) |
+| 7. The row | `workoutImport.importRows(t, picked)`: `importTimes(summary)` with no `now` (the start re-printed as UTC, an end before the start dropped), `importFields(t, summary)` (empty → skipped), the route kept as step 4's setting says (`isPublicRoute` for public, `{ polyline }` alone for private) | either `WorkoutImport.importRows(tracker, previews: [WorkoutPreview(index: 0, summary:, sourceId:, rkey:, problem: nil, route:)], cal:)`, or its three calls: `WorkoutRoute.importTimes(startedAt:endedAt:nowMs: nil, cal:)`, `Workout.importFields(tracker, summary)`, and the route reduced as `importRows` reduces it | 02's `ImportWorkout` |
+| 8. The write | `trackerStore.importWorkouts(t, rows, { now })`: `importTimes(…, { now })` for `date`, `createdAt` and `backfill`, `importCell`, 08 `splitRow`, `auto: true`, the tracker's `visibility`, the outbox | 02 `TrackerStore.importWorkouts(_:_:now:)`, with C-new-20-4's `backfill`, `visibility` and `origin` | the entry, its part, the queue |
+
+The two forms of step 7 give the same `ImportWorkout` (5.6.6, a Health
+shaped workout: `hk.mjs`). The integers are `importFields`' alone: a
+Health workout and a file of the same run store the same cells (20's
+`copySummary`, which removes the heart rate first, is 20's own choice,
+I-new-20-1). Not reused: `importCandidates`, `importSportLine` and the
+words (a file sheet's list; 20 picks its tracker by sport), the readers
+(`GpxReader`, `FitDecoder`, `WorkoutFile.parse`, `summarise`,
+`sourceId`, `previews`, `WorkoutFileReader`) and `WorkoutImportState`.
+
+Two places where 20 §7.6, as written at `ddecb23`'s pass, differs from
+this list, for the reconcile: its plan has no step 2 (a Health workout
+with no distance and a zero duration but some calories would be copied
+where a file's is refused: `importProblem` belongs beside its step 10's
+`.noFigures`), and its route reads `tracker.routes.visibility` where the
+file import reads step 4's effective value (nil in a space, nil where the
+part can't be written): `readerRoutes`.
 
 ### 2.7 `useWorkoutImport.js`
 
@@ -1522,7 +1600,7 @@ re-words "Today" at midnight).
   `importing = true`, `error = ''`; `res = await importWorkouts(tracker,
   input, { now: new Date() })`; unmounted → stop; `res.routes ===
   'loading'` → stop, the sheet stays and its line says it waits; `res.ok`
-  with written rkeys → toast `importedWords(written.length)` (success,
+  with written rkeys → toast `importedWords(written.length, tracker)` (success,
   2.5 s) and `onClose()`; else `error = IMPORT_NOTHING_WORDS`. A thrown
   error → its message or `IMPORT_NOTHING_WORDS`. `importing = false` at
   the end (when mounted).
@@ -1634,6 +1712,7 @@ public struct RouteProjection: Sendable, Hashable {
     public struct Point: Sendable, Hashable { public var x, y: Double }
     public struct Box: Sendable, Hashable { public var x, y, width, height: Double }
     public var d: String           // "M99.7 100L87.8 53.7L0.3 0" (jsNumberString)
+    public var points: [Point]     // C-new-10-1: the points d prints, in order (rounded, a repeat left out); Swift only
     public var start, end: Point
     public var box: Box
     public var width, height: Double
@@ -1709,6 +1788,11 @@ Porting notes:
   `RouteVisibility?` (nil = off); a caller holding a raw string uses
   `RouteVisibility(rawValue:)`, so `"Public"` is off, as on the web.
 - **The trim's `endMarks`** may be an array with duplicates (2.1.7).
+- **`RouteProjection.points`** (10's C-new-10-1) has no JS counterpart:
+  it is the list of rounded `(x, y)` that 2.1.10's `d` writes, in the
+  same order and with the same skip, so `d` is exactly those points as
+  `M` and `L` commands (`d` stays for parity tests). 10's `RouteLine` and
+  23 §6.19's `RoutePath` draw `points`; nothing parses `d`.
 - **`importRkey` and `importTimes` work in epoch milliseconds as `Double`**
   (C-new-09-5): `startedAtMs` integral or not (`trunc` before ×1000);
   the string overloads parse with 01's `JSDate` into milliseconds and print
@@ -1798,8 +1882,17 @@ Porting notes:
 - **`cal`** is only for `timeOf`'s local-time forms (`JSDate.parse`); the
   file's time and the points' are epoch ms.
 - **Typed throws** carry the problem code; the reader never throws
-  anything else (the worker's "any other error is `damaged`" has nothing
-  to catch).
+  anything else. The one error the JS throws without a code, `iso`'s
+  `RangeError` for a float time outside ±8.64e15 ms (2.2.6, "ISO and the
+  Date range"), which the worker answers `damaged`, is `.damaged` here:
+  `FitDecoder` prints every time it keeps with C-new-09-5's
+  `ISOTime.string(ms:)`, which is nil outside the range, and throws
+  `.damaged` on nil. Inside the range it prints JS's extended years
+  (`+011496-08-14T05:20:00.000Z`, `-001143-12-04T21:13:20.000Z`), so a
+  summary and a FIT source id built from such a time match the web's.
+- **`lastTs`** (2.2.5) is a `Double?`, and `low` is
+  `lastTs.truncatingRemainder(dividingBy: 32)` (JS `%`), never an integer
+  conversion: 5.2.4's fractional row tells them apart.
 - `FitDecoder.parse` of fewer than 12 bytes throws `.unknown` (a string
   input, which the JS also refuses, has no Swift spelling).
 
@@ -2060,8 +2153,10 @@ Porting notes:
   keeps each column's object as stored (not re-built).
 - **Systems.** The JS reads the units viewer when `opts.system` is not
   valid; Swift takes `system: UnitSystem` where the JS falls back to
-  metric (`paceDistanceFor`, `weeklyDistanceGoal`: the caller passes
-  `UnitSystem(rawValue: raw) ?? .metric`) and `system ?? viewer.system`
+  metric (`paceDistanceFor`, `paceUnitText`, `weeklyDistanceGoal`: a
+  caller holding a raw value passes `UnitSystem(rawValue: raw) ??
+  .metric`, and one that would omit it, which the JS's default parameter
+  makes the viewer's, passes `viewer.system`) and `system ?? viewer.system`
   where it falls back to the viewer (`paceOf`, `speedOf`, `rowReading`).
   `rowReading` passes `FigureOpts(field: .column("distance"), system:
   system, owner: owner)` to 07 (nil = absent, as the JS's `vo`), and the
@@ -2180,7 +2275,10 @@ Porting notes:
   fields:route:)`, `route` the raw `{ polyline, trimmed? }` object
   (`RouteValue.raw` reduced to those two keys). `importTimes` runs with
   `nowMs: nil`. The previews overload is the JS's "or previews with {
-  rkey, summary, route }" form; 20 uses neither (2.6.6).
+  rkey, summary, route }" form; like the JS it never reads
+  `WorkoutPreview.problem` (2.6.5), so its caller gates on
+  `WorkoutFile.importProblem` first. 20 may call it with a preview it
+  builds, or make its three calls itself (2.6.6, step 7).
 - **`importPrivacyNote`** takes the viewer's system for 05's
   `routePublicWords(system:)` (the JS reads the units viewer). Its
   `.space` note always carries `notEncrypted`, and 12 always draws it.
@@ -2291,7 +2389,7 @@ final class WorkoutImportViewModel {
 
 | Step | What | Needs |
 |---|---|---|
-| R0 | Fixtures: the export tool's routes part (C-new-09-2) | `scripts/preview/fixtures/build.mjs --check` passing |
+| R0 | Fixtures: the export tool's routes part (C-new-09-2): the samples, the encoded FIT files, the import bench's files and their JSON (5 intro, 5.6.1) | `scripts/preview/fixtures/build.mjs --check` passing |
 | R1 | `WorkoutRoute`: constants, `positions`, `inTimeOrder`, `haversine`, `pathDistance`, the codec, `isRouteShape`, `isPublicRoute`, `hash32` | 01 `JSONValue`, `RouteValue`, `stableSorted`; 00 `jsRound` |
 | R2 | `simplify`, `trimEnds`, `despike`, `clearOfEnds`, `storedRoute`, `coarseRoute`, `routeBounds`, `projectRoute` | R1; 00 `jsNumberString` |
 | R3 | `importRkey`, `sameDistance`, `sameWorkout`, `importTimes` | R1; 01 `TID.from`, `JSDate`, `ISOTime` (C-new-09-5); 04 `JSCalendar` |
@@ -2301,7 +2399,7 @@ final class WorkoutImportViewModel {
 | R7 | `WorkoutFileReader` | R6; 23's `PickedFiles` on the app side |
 | W1 | `Workout`: the vocabulary, `WorkoutSubject`, the columns, moving time, pace and speed | 01 `SportID`, `FormEntryMode`, `FieldType`, `RouteVisibility`, `JSONValue`, `toStored`, `fromStored`, `jsNumber`; 04 `DurationText`, `JSFormat.formatNum`; 06 `JSText`; 07 `Units` (`formatPace`, `formatSpeed`, `paceUnit`, `toBase`, `SportUnits`, `MeasureUnit`, `MeasureDimension`); 3.4's `CadenceUnit` and `WorkoutSummary` (the declarations only, ahead of R6's logic) |
 | W2 | `rowReading`, `rowFigure`, `rowDistance`, `workoutBests`, `defaultMetrics`, `metricsForSport`, `weeklyDistanceGoal`, `routesOf`, `cleanRoutes`, `importSportLine`, `routeLabel`, `importFields` | W1; 07 `Figures.measuredFigureStored`, `FigureHolder`, `FigureOpts`, `UnitsViewer` |
-| W3 | `WorkoutImport`: the words, `workoutProblemLine`, the privacy note, `readerRoutes`, `rowShape`, `rowIsWorkout`, `importCandidates`, `importRows` | W2; R1, R3; R6 (`WorkoutFile.problemLine`, `WorkoutPreview`); R7's `WorkoutFileResult` (the type); 04 `Dates`; 05 `TrackerPage.dayWords`, `TrackerForm.routePublicWords`, `routesUnavailableNote`; 08 `FieldPrivacy.routeVisibility`; 01 `SpaceCopy`; 02 `ImportWorkout`, `RouteWriteState` (the types) |
+| W3 | `WorkoutImport`: the words, `workoutProblemLine`, the privacy note, `readerRoutes`, `rowShape`, `rowIsWorkout`, `importCandidates`, `importRows` | W2; R1, R3; R6 (`WorkoutFile.problemLine`, `WorkoutPreview`); R7's `WorkoutFileResult` (the type); 04 `Dates`; 05 `TrackerPage.dayWords`, `TrackerForm.routePublicWords`, `routesUnavailableNote`; 08 `FieldPrivacy.routeVisibility`; 01 `SpaceCopy`; 02 `ImportWorkout`, `RouteWriteState` (the types, in 02's `Store/Core/StoreTypes.swift`); R0's import fixtures (tests) |
 | W4 | `WorkoutImportState` | W3; 02 `ImportResult`, `ImportRoutes` |
 | W5 (app) | `WorkoutImportViewModel` | W4, R7; 02 `TrackerStore` (`routeWriteState`, `heldEntryRkeys`, `entriesByTracker`, `importWorkouts`); 23 `PickedFiles`; 00 §3.12 `ToastCenter`; 13 `MinuteClock` (through the view) |
 
@@ -2309,7 +2407,8 @@ Who waits on what: 08's route split (`isRouteShape`, `isPublicRoute`)
 needs R1; 02's `importWorkouts` needs R1 and R3; 12's `RouteFigureView`
 needs R2 (`decodePolyline`, `projectRoute`); 06's `ogRouteParam` needs R2
 (`coarseRoute`); 20's HealthKit workouts need R2 and R3 (`storedRoute`,
-`importRkey`, `importTimes`); the second pass's W3 needs R1, R3 and R6;
+`importRkey`, `importTimes`, `sameWorkout`) and R6's `importProblem`
+(2.6.6); the second pass's W3 needs R1, R3 and R6;
 12 §7.13's sheet needs R7 and W5.
 
 `Workout` is read nearly everywhere a form is, so W1 and W2 come early:
@@ -2324,9 +2423,13 @@ needs R2 (`decodePolyline`, `projectRoute`); 06's `ogRouteParam` needs R2
 need W1 or W2 for their workout branches; 02 needs W1 and W2
 (`sportIds`, `isWorkout`, `orderedColumns`, `defaultMetrics`,
 `cleanRoutes`); 20 needs W2 and W3 (`importFields`, `rowShape`,
-`rowIsWorkout`). W1 and W2 never wait on any of those (dependency rule
-2). W3 waits on 05's and 08's words and routes reading, so it lands after
-them; W4 and W5 after 02's import step.
+`rowIsWorkout`, `readerRoutes`, and `importRows(previews:)` when it takes
+2.6.6's first form of step 7). W1 and W2 never wait on any of those
+(dependency rule 2). W3 waits on 05's and 08's words and routes reading,
+so it lands after them; W3 and W4 need only 02's plain import types, so
+they can land before 02's import step if those types come first (the
+build-plan items in the verification log); W5 waits on 02's import
+step.
 
 ---
 
@@ -2357,7 +2460,13 @@ routes over 08's `routeVisibility`). `w3.mjs` uses
 `check-workouts.mjs`'s `workout` and `row` builders; `wi.mjs` and
 `wi2.mjs` copy `check-workout-import.mjs`'s track, GPX and FIT builders
 and its trackers, so their files are the bench's. 5.7 is not run against
-the JS (the hook needs React); its cases come from 2.7's rules.
+the JS (the hook needs React); its cases come from 2.7's rules. The
+finishing pass re-ran `w1.mjs` to `wi2.mjs` in a scratch `git archive`
+of `ddecb23` (the same output, byte for byte, but a stack trace's path)
+and adds two scripts on `wi.mjs`'s builders: `fin.mjs` (`importRows`
+over previews, a `no-figures` preview, `rowDistance`, `rowShape` and
+`rowIsWorkout` direct) and `hk.mjs` (a Health-shaped workout through
+2.6.6's calls).
 
 **Fixtures (C-new-09-2).** The Swift suites read files, not typed-in
 copies:
@@ -2447,7 +2556,7 @@ points (1208 characters) do not.
 Track A: 31 points due north from `(51.5,-0.1)`, 0.001° apart, 30 s apart
 from 2026-10-17T07:00:00Z (`pathDistance` 3335.852407006114). L: A then 30
 points east along 51.53 at 0.0015° (6448.726991859336). Zig: 11 points
-north 0.001° apart, odd ones 0.0001° east (6.922056496746529 m).
+north 0.001° apart, odd ones 0.0001° east (an offset of 6.922056496746529 m at 51.5°).
 
 | Call | Kept indices |
 |---|---|
@@ -2527,6 +2636,10 @@ L's public routes (2 and 3 points), a 22 m line, `""`, `?`,
 | one point; one place twice; `?` | null |
 | `run-morning.gpx`'s public route, 64×48, pad 5 | start (43.9, 20.1) |
 
+Swift's `points` (C-new-10-1) are `d`'s pairs in order: `projectRoute(google)`
+→ (99.7, 100), (87.8, 53.7), (0.3, 0); the skip row → (0, 10), (10, 10),
+(10, 0); the empty inner box → (5, 5) alone.
+
 #### 5.1.10 `hash32`, `importRkey` (`v1.mjs`, `v2c.mjs`; 01's cross-check)
 
 `hash32`: `''`, null, undefined → 2166136261; `a` → 3826002220; `foobar`
@@ -2544,6 +2657,8 @@ L's public routes (2 and 3 points), a 22 m line, `""`, `?`,
 | `x`, `2026-10-20T07:00:00.123Z` | `3myc2qxeb5s6b` |
 | `x`, `2026-10-20` (UTC midnight) | `3mybdbwnk226b` |
 | `x`, 0 | `222222222226b` |
+| `x`, `2255-06-05T23:47:34.740Z` / 9007199254740.999 (the last whole ms whose µs are safe) | `bzzzzzzzz326b` |
+| `x`, `2255-06-05T23:47:34.741Z` / 9007199254741 | null (past `Number.MAX_SAFE_INTEGER` µs) |
 | `x`, -1 / `nope` / null; `""` or 42 as the id | null |
 
 #### 5.1.11 `importTimes`, `sameWorkout`, `sameDistance` (`v2c.mjs`)
@@ -2710,6 +2825,17 @@ calories: 412 }`, 361 points each, every compressed timestamp exact.
 | `time_created` 1990-01-01 (relative) | `time` null |
 | records only (the six run records) | one workout: sport, sourceSport, totals null, 07:00:00 to 07:00:50, 6 points |
 
+Hand-built files (the adversarial pass's `f3.mjs` to `f6.mjs`, not the
+bench; t0 = 1161414000 FIT seconds, 2026-10-20T07:00:00Z, t0 % 32 = 16;
+two records at t0 and t0 + 10 unless said):
+
+| Bytes | Result |
+|---|---|
+| a session `start_time` declared float64 holding 1e300; a valid start with a float64 `total_elapsed_time` of 1e13 s; a file_id `time_created` float64 1e300; an activity `timestamp` float32 3e38 | the JS throws a `RangeError` ("Invalid time value", no `code`); `previewFile` → `damaged`; Swift `.damaged` |
+| a session (run) with a float64 `start_time` of 3e11 and a float64 elapsed of 1000 s | `startedAt` `+011496-08-14T05:20:00.000Z`, `endedAt` `+011496-08-14T05:36:40.000Z`; preview problem `no-figures` (no distance), rkey null (`importRkey` is null past 2255) |
+| a session (run, `start_time` t0, distance 5000 m) with a float64 elapsed of −1e11 s | `endedAt` `-001143-12-04T21:13:20.000Z`, 0 points; preview `sourceId` `fit:dd942c79`, rkey `3myc2qxaj222c`, problem null; `importTimes` drops the end (before the start) |
+| one record with a float64 timestamp t0 + 0.25, then two compressed records, offsets 5 and 12; 0 and 7; 16 and 23 | point times t0 + 0.25, t0 + 21, t0 + 28; t0 + 0.25, + 16, + 23; t0 + 0.25, + 32, + 39 |
+
 #### 5.2.5 Summaries of FIT workouts (`v3c.mjs`)
 
 | Workout | `summarise` |
@@ -2774,6 +2900,9 @@ or `distance: 1` → null.
 | GPX, time `2026-10-20T06:59:00.000Z`, points (51.5,-0.1, no time), (51.6,-0.1, 07:00) | `gpx:2e2b67bb` (parts `2026-10-20T06:59:00.000Z\|2026-10-20T07:00:00.000Z\|51.50000\|-0.10000`) |
 | GPX, no times, a point at (1.000005, 2.123456789) | `gpx:a924acdb` (parts `\|\|1.00001\|2.12346`) |
 | GPX, no points; format `kml` | null |
+| GPX, no file time, one point (51.5,-0.12) at time 0 | `gpx:6746f0f1` (parts `\|1970-01-01T00:00:00.000Z\|51.50000\|-0.12000`; read as "no time" it would be `gpx:9fd81138`, `plan.gpx`'s id) |
+| GPX, no times, a point at (-0.000001, 1.000005) | `gpx:64f76cf8` (parts `\|\|-0.00000\|1.00001`) |
+| GPX, no times, a point at (-0, -0.000004) | `gpx:e556b6fc` (parts `\|\|0.00000\|-0.00000`) |
 | FIT, no fileId, no start | null |
 | FIT, no fileId, start 07:00:00.000Z | `fit:dd942c79` (parts `\|2026-10-20T07:00:00.000Z`) |
 | FIT, manufacturer 1, serial 0, created 06:59:00.000Z | `fit:93e5611d` (parts `1\|0\|2026-10-20T06:59:00.000Z`) |
@@ -2977,7 +3106,10 @@ is left out or given as the caller's conversion.
 - `paceDistance` and `paceUnitText`, metric | imperial: run, ride, walk,
   hike and the fallback `km 1` "/km" | `mi 1` "/mi"; swim `m 100` "/100 m"
   | `yd 100` "/100 yd"; row `m 500` "/500 m" | the same. The JS's invalid
-  system reads as metric (the caller's `?? .metric`).
+  system reads as metric (the caller's `?? .metric`); an omitted one is
+  the viewer's (`paceDistanceFor('run')` with an imperial viewer `mi 1`,
+  `paceUnitText('swim')` "/100 yd", `weeklyDistanceGoal('run')` 19312128;
+  with `null` passed: `km 1`, 20000000).
 - `paceOf(seconds: 3130, metres: 10200)`, metric | imperial: run, ride,
   walk, hike and the fallback "5:07 /km" | "8:14 /mi"; swim "0:31 /100 m"
   | "0:28 /100 yd"; row "2:33 /500 m" | the same. A swim 1680 s over
@@ -3034,6 +3166,18 @@ The run row is `row(2026-10-12, 10200, 3130, { hr: 148, elevation: 85000
   "10.2 km · 52:10 · 5:07 /km".
 - Rounding: 10050 m in 3000 s "10.05 km · 50:00 · 4:59 /km"; 1005 m in
   300 s "1.01 km · 5:00 · 4:59 /km".
+- `rowDistance(fields:)` (`fin.mjs`, as the JS's `rowReading(run, {
+  value: { fields } }).distance`): `[distance 10200000]` 10200;
+  `[distance "10200000"]` 10200; `[distance 0]` 0 (not nil); `[]` nil;
+  `[distance "x"]`, `[distance null]`, `[{ key: distance, text: "10" }]`
+  nil; `[distance 5000000, distance 9000000]` 5000 (the first);
+  `[moving 3130]` nil; 1020000 on a run whose distance column says scale
+  2 → 1020 (always scale 3, whatever the column says); the same fields on
+  a swim → 10200. A value that is not a number reads as JS `Number` reads
+  it (01's `jsNumber`): `[distance []]` 0, `[distance ""]` 0, `[distance
+  true]` 0.001 (`fin.mjs` was silent on these; checked with Node at
+  `ddecb23` in the adversarial pass). The JS's non-workout tracker gives null; the Swift
+  function takes no tracker (its callers hold a workout, 3.7).
 
 #### 5.5.7 Bests (`w3.mjs`)
 
@@ -3345,6 +3489,37 @@ fileName, label, note, already, checked, disabled, elsewhereName.
   `2026-10-17T08:00:00` → `startedAt` `2026-10-17T07:00:00.000Z`. A public
   route whose polyline is `abc` → no route. A private route with an
   extra `label` → `{ polyline }`. Nothing picked → `[]`.
+- The previews form (`fin.mjs`), `RUNNING` public: `importRows(previews:)`
+  over `run.gpx`'s one preview → the `3my2je6ub22oy` row above; over
+  `rides.fit`'s two → `3mxvgqpd4k2pe` then `3mxvipbzzs2pe` (file order:
+  the form never sorts), each equal to its candidate-form row.
+- `problem` is not read (`fin.mjs`): a preview `{ rkey 3my2je6ub22pj
+  (importRkey("gpx:00000001", 07:00:00.000Z)), summary { run, named,
+  2026-10-17T07:00:00.000Z to 07:30:00.000Z, distance nil, moving nil,
+  hr 150, hrMax 170, calories 300 }, problem no-figures }` on `RUNNING`
+  with distance, moving, hr and calories on → one row, `fields [hr 150,
+  calories 300]`, `startedAt` 07:00:00.000Z, `endedAt` 07:30:00.000Z, no
+  route. The same preview through `importCandidates` → no found item and
+  the problem "Couldn’t import a workout in h.gpx: it has no distance or
+  time." (`importProblem` of that summary is `no-figures`).
+- A Health-shaped workout through 2.6.6's calls (`hk.mjs`): `sourceId`
+  `healthkit:8F4A2C1E-3B5D-4E6F-9A0B-1C2D3E4F5A6B`, summary `{ run, named,
+  2026-12-12T08:30:00.000Z to 2026-12-12T09:02:10.500Z, distance 5012.34,
+  moving 1930.4, elevation 12, calories 310, the rest nil, points 0 }`,
+  `RUNNING` public with distance, moving, elevation, hr and calories on,
+  and the bench's run track moved to start then. `importProblem` nil;
+  `importRkey` `3n4hiioj6k23w` (20's own vector); `importTimes` with no
+  now `{ date 2026-12-12, startedAt 2026-12-12T08:30:00.000Z, endedAt
+  2026-12-12T09:02:10.500Z, createdAt = startedAt, backfill true }`, with
+  now 2026-12-17T12:00:00Z backfill true, with now 2026-12-12T10:00:00Z
+  false; `importFields` `[distance 5012340, moving 1930, elevation 12000,
+  calories 310]`; `storedRoute(_, .public)` 487 characters with `trimmed`
+  500. `importRows(previews:)` over that one preview → `{ rkey
+  3n4hiioj6k23w, startedAt, endedAt, fields as above, route { polyline
+  (487), trimmed 500 } }`, equal to the three calls made by hand. On
+  `RUNNING` private with `storedRoute(_, .private)` → the route's keys
+  `[polyline]`. `sameWorkout` of that workout and a row a GPX of it wrote
+  (started 08:29:40.000Z, 5050 m) → true.
 
 #### 5.6.7 The words and the privacy note (`wi.mjs`; bench "the words: the title, the legend, the commit, reading, the toast, the privacy sentence")
 
@@ -3385,6 +3560,37 @@ fileName, label, note, already, checked, disabled, elsewhereName.
   `dist` or `hrs`, no `points` array, no point time (ISO or epoch
   milliseconds) but the workouts' own starts and ends, and not the GPX's
   name ("river").
+
+#### 5.6.8 `rowShape` and `rowIsWorkout`, direct (`fin.mjs`; public in Swift for 20, C-new-09-9)
+
+Both are private in the JS, so these run their parts: `rowShape` as
+`{ startedAt: v.startedAt || null, date: v.date || null, distance:
+rowReading(RUNNING, row).distance }`, `rowIsWorkout` as `route.sameWorkout`
+for a shape with a start and `date === workout.date &&
+route.sameDistance` for one without; 5.6.5 checks the same cases through
+`importCandidates`.
+
+- `rowShape`: `{ date 2026-10-17, startedAt 07:00:40.000Z, fields
+  [distance 10150000] }` → `{ 07:00:40.000Z, 2026-10-17, 10150 }`; `{
+  date 2026-10-17, fields [moving 3130] }` → `{ nil, 2026-10-17, nil }`;
+  `{ date "", startedAt "", fields [] }` → all nil (a blank string reads
+  as none); a row with no value → all nil.
+- The workout side is `run.gpx`'s: `startedAt 2026-10-17T07:00:00.000Z`,
+  `date 2026-10-17`, `distance 10199.95741026328`.
+- Shapes with a start (distance in metres) → `rowIsWorkout`: 07:00:40.000Z,
+  10150 → true; 07:01:30.000Z, 10200 → false (90 s); 07:00:10.000Z, 9800
+  → false (3.9 %); 07:01:00.000Z, 9999 → true (60 s and 1.97 %, both
+  bounds inclusive); 06:59:30.000Z, nil → true (the start alone);
+  06:59:00.000Z, nil → true; 06:58:59.999Z, nil → false;
+  `2026-10-17T08:00:00+01:00`, 10200 → true (the same instant); `nope`,
+  10200 → false.
+- Shapes without a start (a row logged by hand): (2026-10-17, 10200) →
+  true; (2026-10-17, 9800) → false; (2026-10-16, 10200) → false;
+  (2026-10-17, nil) → false (no distance never matches); (nil, 10200) →
+  false; (2026-10-17, 10000) → true; (2026-10-17, 9995.95) → false (the
+  2 % bound is 9995.958…).
+- `sameDistance`: (10000, 10204.0816) true, (10000, 10204.0817) false, (0,
+  0) false, (−1, −1) false.
 
 ### 5.7 `WorkoutImportStateTests` (`useWorkoutImport.js`'s rules)
 
@@ -3489,7 +3695,128 @@ No device read of a large file (23's open question on memory).
 `Date.parse`'s legacy forms beyond the two in C-new-09-4 read as no time
 on iOS.
 
+### Second pass (2026-12-16 to 2026-12-17: web `ddecb23`, the workout half)
+
+The workout half: `src/utils/workout.js` (790 lines),
+`src/utils/workoutImport.js` (329) and `src/hooks/useWorkoutImport.js`
+(175). Its writer read the three files in full at `ddecb23`, with their
+importers (`git grep`, 1.5 to 1.7's tables), 07's `units.js` sport table
+and `figures.js`, 08's `routeVisibility`, 02's `importWorkouts`,
+`routeWriteState` and `heldEntryRkeys`, 12 §7.13 and 20 §7.6; wrote 0.2,
+1.5 to 1.7, 2.5 to 2.7, 3.1's workout rows, 3.6 to 3.8, W1 to W5 and 5.5
+to 5.7 from the benches and the scratch scripts `w1.mjs` to `wi2.mjs`,
+`rv.mjs` and `v20.mjs`; and was stopped by a usage limit before this log
+(the snapshot `2e47bcf`). A finishing pass (2026-12-17) read the three
+files again in full at `ddecb23` (`git show ddecb23:<path>`), export by
+export beside the spec; read `route.js`'s import keys and times,
+`routeParse.js`'s `importProblem`, `sourceIdOf` and `previewWorkouts`, and
+the store's `routeWriteState`, `heldEntryRkeys`, `importCell` and
+`importWorkouts` for 2.6.6; re-ran the benches in a scratch `git archive`
+of `ddecb23` with Node 22 and `TZ=Europe/London` (`check-workouts`
+672/672, `check-workout-import` 168/168, `check-routes` 817/817) and the
+second writer's scripts (the same output, byte for byte, but the path in
+`wi2.mjs`'s deliberate stack trace); and added `fin.mjs` and `hk.mjs`
+(5's introduction). The scope files are the same at `HEAD` as at
+`ddecb23` except `src/state/trackerStore.js`, whose change is P9.1's
+accounts (no import code).
+
+| Section | Change | Web source at `ddecb23` |
+|---|---|---|
+| Header, 0.2 | second pass: the scope, what it builds on, 14 facts | the three files' header comments, D-28 |
+| 1.5 to 1.7 | second pass: every export with its callers, the private helpers | the three files; importers at `ddecb23` |
+| 2.5 | second pass: the vocabulary (`SPORTS`' words for all six sports, `WORKOUT_FALLBACK`), the holder, `WORKOUT_FIELDS` and the columns, moving time, pace and speed, a row's reading, bests, metrics, the weekly goal, routes, `importFields` | `workout.js` |
+| 2.6 | second pass: the words, the problem lines, the privacy note, the reader's routes, Already here and its twins, the candidates, the rows. Finishing: 2.6.5 says `importRows` never reads `p.problem`; 2.6.6 rewritten as the eight calls a HealthKit import makes, with the two places 20 §7.6 differs | `workoutImport.js`; for 2.6.6 `route.js`, `routeParse.js` and the store's import |
+| 2.7 | second pass: the hook's state, reads, generations, commit and its quirk. Finishing: the toast is `importedWords(written.length, tracker)` (the tracker was missing) | `useWorkoutImport.js` |
+| 3.1, 3.6 to 3.8 | second pass: three TrackerKit files and the app's view model, their types and API. Finishing: 3.7's note on `importRows(previews:)` | |
+| 4 | second pass: W1 to W5. Finishing: R0 carries the import bench's files; W3's import types are 02's `StoreTypes`; who waits names 20's calls (R2, R3, R6's `importProblem`, W2, W3) | |
+| 5.5 to 5.7 | second pass: the vectors. Finishing: 5.5.6's `rowDistance`; 5.6.6's previews form, a `no-figures` preview and a Health-shaped workout; 5.6.8 `rowShape` and `rowIsWorkout` direct | the benches; `w1.mjs` to `wi2.mjs`, `rv.mjs`; `fin.mjs`, `hk.mjs` |
+| Verification log | finishing: this entry; "For 00 and the README" now covers both passes | |
+
+**Checked and unchanged.** Every export of the three files is in 1.5 to
+1.7 and has its Swift in 3.6 to 3.8 (39 in `workout.js`, 14 in
+`workoutImport.js`, the hook). `SPORTS`' words for the six sports,
+`WORKOUT_FALLBACK`, and `WORKOUT_FIELDS`' keys, types, units and scales in
+2.5 equal the file, and `SPORTS[*].distanceDisplay` equals 07's
+`Units.sportDistanceUnits` (bench "units.js’s sport table is
+workout.js’s"). 02's provisional `Workout.sportIds`, `cleanRoutes`,
+`isWorkout`, `orderedColumns` and `defaultMetrics` are 3.6's names
+(`defaultMetrics` takes a resolved `Workout.Sport`); its `Route.importTimes`
+and `Route.isRouteShape` are `WorkoutRoute`'s (renames below). 3.1 and
+3.7 take 02's `ImportWorkout` as 02 declares it in `StoreTypes`, which is
+I-new-02-4's default (a). 20's vectors for `importFields` (`v20.mjs`:
+`distance 10200400, moving 3130, elevation 84250, hr 152, hrMax 178,
+calories 712`) and for a Health workout's rkey (`hk.mjs`: `3n4hiioj6k23w`)
+come out of the JS as 20 quotes them. 12 §1 and §7.13 draw the sheet over
+this spec's view model (named `WorkoutImportModel` there).
+
+**Not verified.** No Swift was compiled for 3.6 to 3.8; like 3.2 to 3.5's,
+the API is a sketch to type-check at K2. 5.7 was not run against the JS
+(the hook needs React); its cases follow 2.7's rules and C-new-09-10's
+fix. The view model (W5) has no unit test; 12's harness shots and a device
+run cover it. 5.6.8 runs `rowShape`'s and `rowIsWorkout`'s parts, since
+the JS keeps both private (5.6.5 reaches the same cases through
+`importCandidates`). 5.5.8's "With 07" rows need 07's and 04's ports to
+run in Swift. No HealthKit run: 2.6.6 and `hk.mjs` check the calls with a
+Health-shaped summary, not a device.
+
+**Verification (adversarial), 2026-12-17.** Read in full at `ddecb23`
+(`git show ddecb23:<path>`): `route.js`, `routeParse.js`, `workout.js`,
+`workoutImport.js`, `routeFiles.js`, `routeParse.worker.js`,
+`useWorkoutImport.js`, the three benches and the four samples; re-ran the
+benches in a scratch `git archive` of `ddecb23` (Node 22,
+`TZ=Europe/London`, en-US: 817/817, 672/672, 168/168) and re-derived the
+importer counts of every export (1.1 to 1.7 agree). About 600 concrete
+claims checked against the running JS (constants, every user-visible
+string, branches, defaults, sort orders, rounding, error words and the
+vectors of 5.1 to 5.6: the codec, shapes, the trim and despike,
+`storedRoute`, the coarse line, the projection, `hash32` and `importRkey`
+bit for bit, every GPX and FIT row, the six FIT layouts' bytes and CRCs,
+the session orders and a model of V8's short sort against
+`Array.prototype.sort` on 200,000 random mixed arrays, the samples,
+`workout.js`'s words, moving time, pace, rows, bests, metrics and
+`importFields`, and `workoutImport.js`'s list, days, problems, twins,
+rows, words and Health rows), plus 2.7 line by line against the hook.
+Corrections, each made in place:
+- FIT times out of JS's Date range: `iso`'s `RangeError` (no `code`)
+  made `parseFit` throw and the worker answer `damaged`, where 3.3 said
+  the reader throws nothing else; now 2.2.1, fact 9, 2.2.6 ("ISO and the
+  Date range"), 3.3, 5.2.4's hand-built rows and C-new-09-5 (`.damaged`).
+- Years past 9999 (and before 0) print in JS's extended form
+  (`+011496-…`, `-001143-…`); `ISOTime.string(ms:)` must too (C-new-09-5,
+  3.3, 5.2.4), and what differs if `parseMs` cannot read it back (2.2.6).
+- Compressed timestamps: `lastTs` is a double and `%` keeps its fraction
+  and sign; an integer port differs (offset 16 after t0 + 0.25: t0 + 32,
+  not t0): 2.2.5, 3.3, 5.2.4.
+- `sourceIdOf`'s GPX time test is `isNum(t)`, not truthiness (a time of 0
+  counts), and `toFixed` keeps `-0.00000`: 2.2.11, three 5.2.8 rows.
+- `timeOf`: V8's lenient ISO readings (an impossible day rolled over,
+  `T24:00`, `10/20/2026`, `+002026-…`, `2026-10`) were unlisted, and iOS
+  reads them as no time: 2.2.2, C-new-09-4.
+- `paceDistanceFor`, `paceUnitText`, `weeklyDistanceGoal`: an omitted
+  system is the viewer's (a default parameter), only a passed invalid one
+  is metric: 2.5.4, 2.5.6, 3.6's "Systems", 5.5.5.
+- The FIT session sort is consistent when every session has a start, or
+  none has (a start with no elapsed time counts), not "timed"; with 64 or
+  more mixed sessions the port's order differs from V8's (all 20,000
+  random files tried), stated as accepted: 2.2.7.
+- 3.2's `RouteProjection` gains 10's C-new-10-1 `points` (10 and 23
+  §6.19 already draw them), with 5.1.9 vectors.
+- Added vectors: `importRkey`'s last whole millisecond
+  (`2255-06-05T23:47:34.740Z` → `bzzzzzzzz326b`, `.741Z` null, 5.1.10);
+  `rowDistance` of `[]`, `""` and `true` values (0, 0, 0.001, 5.5.6).
+- Wording: fact 13 cites 2.6.4 and the `TypeError`; `paceOf`'s call
+  carries the system; Zig's 6.92 m is named as the offset.
+Unverified: 5.7 (the hook needs React; checked by reading only); no Swift
+compiled (3.2 to 3.8 stay sketches; 5.1.12's Swift run not repeated);
+`String(decoding:)` against `TextDecoder` on invalid UTF-8; 20 §7.6
+re-read only where 2.6.6 cites it (its `HealthSource.route(of:
+visibility:)` takes a `String` where 09 passes `RouteVisibility?`: for
+the reconcile); 01's answer on extended years in `JSDate.parseMs`.
+
 ### For 00 and the README
+
+Both passes. Paths under `ios/Packages/TrackerKit/` unless they start
+`Tracker/` (the app target, `ios/Tracker/`).
 
 **New Swift files for 00 §4.1 (TrackerKit, owner 09):**
 
@@ -3500,14 +3827,37 @@ on iOS.
 | `Util/Workouts/FitDecoder.swift` | `FitDecoder`, `FitFileId`, `FitActivity`, `FitLap` (`routeParse.js`'s FIT half) | `FitDecoderTests` |
 | `Util/Workouts/WorkoutFile.swift` | `FileProblem`, `WorkoutFileFormat`, `SourceValue`, `TrackPoint`, `WorkoutTotals`, `ParsedWorkout`, `ParsedWorkoutFile`, `CadenceUnit`, `WorkoutSummary`, `ImportProblem`, `WorkoutPreview`, `WorkoutFileInput`, `WorkoutFile` (the rest of `routeParse.js`; the worker's `previewFile`) | `WorkoutFileTests` |
 | `Services/WorkoutFileReader.swift` | `WorkoutFileBytes`, `WorkoutFileResult`, `WorkoutFileReader` (`routeFiles.js`) | `Tests/TrackerKitTests/Services/WorkoutFileReaderTests` |
+| `Util/Workouts/Workout.swift` | `WorkoutKey`, `WorkoutFigureKind`, `WorkoutSubject`, `Workout` (with `Sport`, `PaceDistance`, `PerSystem`, `KnownField`, `RowReading`, `ReadingOther`, `Bests`, `Longest`, `Fastest`) (`workout.js`) | `WorkoutTests` |
+| `Util/Workouts/WorkoutImport.swift` | `ImportAlready`, `ImportCandidate`, `ImportCandidates`, `ImportPrivacyNote`, `ImportRowShape`, `WorkoutImport` (`workoutImport.js`) | `WorkoutImportTests` |
+| `Util/Workouts/WorkoutImportState.swift` | `WorkoutImportState` (`useWorkoutImport.js`'s state and rules) | `WorkoutImportStateTests` |
 
-00 §4.6: add `WorkoutRouteTests`, `GpxReaderTests`, `FitDecoderTests`,
-`WorkoutFileTests` (owner 09) to the `Tests/TrackerKitTests/Util/` row (in
-`Util/Workouts/`), `WorkoutFileReaderTests` to the `Services/` row, and
-`Fixtures/WorkoutFiles/` (samples and encoded FIT files),
-`workout-files.json` and `route-tracks.json` to the `Fixtures/` row. No
-app-target file (23's `PickedFiles.swift` and `WorkoutFileTypes.swift`
-already exist in 00's terms).
+**New app-target file for 00 §4.3 (owner 09):**
+`Tracker/Screens/Tracker/Workout/WorkoutImportViewModel.swift`,
+`WorkoutImportViewModel` (`@Observable @MainActor`: the picked bytes, the
+reads, the store's reads and the commit; C-new-09-10), beside 12's
+`ImportSheet.swift` in the same folder, which draws it (12 §7.13). No
+unit suite: its rules are `WorkoutImportStateTests`'. The folder's row in
+00 §4.3 reads `ImportSheet.swift` (12), `WorkoutImportViewModel.swift`
+(09). This replaces the first pass's "no app-target file".
+
+**00 §4.6:** add `WorkoutRouteTests`, `GpxReaderTests`, `FitDecoderTests`,
+`WorkoutFileTests`, `WorkoutTests`, `WorkoutImportTests` and
+`WorkoutImportStateTests` (owner 09, in `Util/Workouts/`) to the
+`Tests/TrackerKitTests/Util/` row, `WorkoutFileReaderTests` to the
+`Services/` row, and to the `Fixtures/` row (C-new-09-2):
+`Fixtures/WorkoutFiles/samples/` (the harness's four files),
+`Fixtures/WorkoutFiles/encoded/` (the bench's FIT files),
+`Fixtures/WorkoutFiles/import/` (the import bench's files),
+`workout-files.json`, `route-tracks.json` and `workout-import.json`.
+
+**The file pickers are not 09's.** 12 §7.13 presents `.fileImporter`
+(`allowedContentTypes: WorkoutFileTypes.allowed`, several files) in
+`ImportSheet.swift`; 23 §6.18 owns `Tracker/Platform/WorkoutFileTypes.swift`
+(the GPX and FIT types, I-new-23-2's `.data` fallback) and
+`Tracker/Platform/PickedFiles.swift` (`PickedFiles.read`, the bytes under
+the file's security scope, off the main actor). 09 starts at the bytes:
+the view model holds `[WorkoutFileBytes]` from `PickedFiles.read` and
+hands them to `WorkoutFileReader.read`.
 
 **Renames for 00 §5:**
 
@@ -3519,9 +3869,19 @@ already exist in 00's terms).
   `PickedFiles.read` returns, so the reader takes it without a mapping.
 - 12's C-new-12-2 "a detached `Task`" → "a `@concurrent` function" (23
   §6.18 and 00 §6.1 already say so).
-- JS → Swift names this spec introduces: `routeParse.parseGpx` →
-  `GpxReader.parse`; `parseFit` → `FitDecoder.parse`; `parseWorkoutFile`
-  → `WorkoutFile.parse(bytes:cal:)`; `FILE_PROBLEMS` → `FileProblem.words`;
+- 12's `WorkoutImportModel` (§1's folder list, §7.13, its build-plan
+  rows) → `WorkoutImportViewModel` (C-25), an app-target file of 09's.
+- 02's provisional `Route.importTimes` → `WorkoutRoute.importTimes(startedAt:endedAt:nowMs:cal:)`
+  (`now` as epoch milliseconds, C-new-09-5) and `Route.isRouteShape` →
+  `WorkoutRoute.isRouteShape`. 02's provisional `Workout.sportIds`,
+  `Workout.cleanRoutes(substrate:_:inSpace:)`, `Workout.isWorkout`,
+  `Workout.orderedColumns` and `Workout.defaultMetrics` stand;
+  `defaultMetrics` takes a resolved sport, so 02's
+  `defaultMetrics(record.sport ?? null)` is
+  `Workout.defaultMetrics(Workout.sportEntry(record.sport))` (C-new-09-7).
+- JS → Swift names, routes: `routeParse.parseGpx` → `GpxReader.parse`;
+  `parseFit` → `FitDecoder.parse`; `parseWorkoutFile` →
+  `WorkoutFile.parse(bytes:cal:)`; `FILE_PROBLEMS` → `FileProblem.words`;
   `fileProblemLine` → `WorkoutFile.problemLine`; `sourceIdOf` →
   `WorkoutFile.sourceId`; `previewWorkouts` → `WorkoutFile.previews`; the
   worker's `previewFile` → `WorkoutFile.previewFile`;
@@ -3529,6 +3889,20 @@ already exist in 00's terms).
   → `WorkoutFileReader.sniffFormat`; `route.*` constants → `WorkoutRoute`
   statics (`ROUTE_TRIM_METRES` → `trimMetres`, …); a stored route's type
   is 01's `RouteValue` throughout.
+- JS → Swift names, workouts: `ENTRY_MODES` → `Workout.entryModes`;
+  `WORKOUT_KEYS` → `Workout.keys` (`WorkoutKey.allCases`); `SPORTS` →
+  `Workout.sports`; `SPORT_IDS` → `Workout.sportIds`; `WORKOUT_FALLBACK`
+  → `Workout.fallback`; `WORKOUT_FIELDS` → `Workout.fields`
+  (`KnownField`); `MAX_MOVING` → `Workout.maxMoving`;
+  `ROUTE_VISIBILITIES` → `Workout.routeVisibilities`; `getSport(id) ??
+  WORKOUT_FALLBACK` and `sportOf(t) ?? WORKOUT_FALLBACK` →
+  `Workout.sportEntry(_:)` and `Workout.sportEntry(of:)`;
+  `paceDistanceFor` → `Workout.paceDistance(_:system:)`;
+  `IMPORT_DESCRIPTION`, `IMPORT_WAITING_WORDS`, `IMPORT_NOTHING_WORDS` →
+  `WorkoutImport.description`, `waitingWords`, `nothingWords`;
+  `useWorkoutImport` → `WorkoutImportState` (TrackerKit) and
+  `WorkoutImportViewModel` (app). Other specs keep citing the JS names
+  ("09 `workout.rowFigure`").
 
 **Proposed cross-spec rulings:**
 
@@ -3544,34 +3918,52 @@ already exist in 00's terms).
   `scripts/preview/fixtures/build.mjs --check`, copies the four sample
   files byte for byte to `Tests/TrackerKitTests/Fixtures/WorkoutFiles/samples/`,
   writes the bench's FIT files from `encodeFitForTest` to
-  `…/WorkoutFiles/encoded/`, and writes `Fixtures/workout-files.json`
-  (each file's sniff, parse head and previews for routes off, public and
-  private) and `Fixtures/route-tracks.json` (5.1.12's 45 tracks, numbers
-  as strings, with their polylines and lengths). Suites decode with
+  `…/WorkoutFiles/encoded/`, writes the import bench's files (`run.gpx`,
+  `rides.fit`, `broken.gpx`, `plan.gpx`: 5.6.1) to `…/WorkoutFiles/import/`,
+  and writes `Fixtures/workout-files.json` (each file's sniff, parse head
+  and previews for routes off, public and private),
+  `Fixtures/route-tracks.json` (5.1.12's 45 tracks, numbers as strings,
+  with their polylines and lengths) and `Fixtures/workout-import.json`
+  (each import file's `WorkoutFileResult` for routes off, public and
+  private and the sports `run` and `ride`). Suites decode with
   `JSONDecoder`, never `JSONSerialization`. Porting `encodeFitForTest` to
   `Tests/TrackerKitTests/Support/` stays optional. Applies to 05 (the
   tool's owner) and 09.
 - **C-new-09-3 Own keys only.** A ported table lookup (`SPORT_NAMES`,
-  `SPORT_CODES`, `ENTITIES`, `FILE_PROBLEMS` and any like them in other
-  specs) reads the table's own keys; the JS prototype members
-  (`constructor`, `__proto__`, …) are never a value. Where the JS result
-  differs (`sportFromFit("constructor")`), the Swift result is nil and the
-  web behaviour is a bug (below). Precedent: 05's `own(table, key)`.
+  `SPORT_CODES`, `ENTITIES`, `FILE_PROBLEMS`, `WORKOUT_PROBLEMS` and any
+  like them in other specs) reads the table's own keys; the JS prototype
+  members (`constructor`, `__proto__`, …) are never a value. Where the JS
+  result differs (`sportFromFit("constructor")`,
+  `workoutProblemLine(name, "constructor")`), the Swift result is nil (a
+  typed `ImportProblem?` can't name such a code) and the web behaviour is
+  a bug (below). Precedent: 05's `own(table, key)`.
 - **C-new-09-4 GPX times.** `timeOf` reads with 01's `JSDate.parse` plus
   two forms V8 accepts and GPX writers emit: `YYYY-MM-DD HH:MM:SS[.fff]`
   with a space for the `T` (local time, as without an offset) and RFC
   1123 (`Tue, 20 Oct 2026 07:00:00 GMT`). Any other V8 legacy form reads
-  as no time on iOS. Either 01 adds them to `JSDate.parse` (it is the one
-  date parser) or `GpxReader` tries them after it; 01 decides.
+  as no time on iOS, and so do V8's lenient readings of ISO-shaped text
+  (2.2.2: an impossible day rolled over, `2026-02-30T07:00:00Z` → 2 March;
+  `T24:00:00Z` as the next midnight; `10/20/2026` as local midnight; the
+  extended year `+002026-…`), which 01's "Swift choice" (`2026-02-30` →
+  nil) already settles for the model. Either 01 adds the two forms to
+  `JSDate.parse` (it is the one date parser) or `GpxReader` tries them
+  after it; 01 decides.
 - **C-new-09-5 Import instants in milliseconds.** `importRkey`,
   `importTimes`, `sameWorkout`, `importProblem` and the readers keep epoch
   milliseconds as `Double` from parse to print. 01 adds
-  `JSDate.parseMs(_:cal:) -> Double?` and `ISOTime.string(ms:)` beside the
-  `Date` forms (or makes the `Date` forms go through them), because
+  `JSDate.parseMs(_:cal:) -> Double?` and `ISOTime.string(ms:) ->
+  String?` beside the `Date` forms (or makes the `Date` forms go through
+  them). `ISOTime.string(ms:)` is `toISOString` whole: milliseconds
+  truncated toward zero, a year outside 0000 to 9999 in the extended form
+  (`+011496-08-14T05:20:00.000Z`, `-001143-12-04T21:13:20.000Z`), and nil
+  outside ±8.64e15 ms, where the JS throws a `RangeError` (`FitDecoder`
+  turns that nil into `.damaged`, 3.3). Whether `parseMs` reads the
+  extended form back, as V8 does, is 01's call (2.2.6 says what differs
+  if it does not). The milliseconds are needed because
   `Date(timeIntervalSince1970: ms / 1000)` and back does not return every
   millisecond (exact for every value tried from 2015 to 2036, about 4 %
   wrong across 1970 to 2100: 5.1.11), and an import's rkey must
-  match the web's.
+  match the web's. 02's `importWorkouts` passes its `now` the same way.
 - **C-new-09-6 `jsNumber`'s string grammar.** 01's `jsNumber(.string(s))`
   is JS `StringNumericLiteral` after `JSText.trim`: decimal (sign,
   fraction, exponent, `Infinity`), unsigned `0x`, `0o`, `0b` integers in
@@ -3579,13 +3971,68 @@ already exist in 00's terms).
   `nan`, `inf`) is `NaN`. Swift's `Double(String)` accepts hex floats,
   `nan` and `inf` and refuses `0b11` and `0o7`, so it can't be the whole
   implementation. 5.2.1's `lat` rows are the vectors.
+- **C-new-09-7 One subject, one resolved sport.** The JS functions take a
+  tracker in three shapes (a store record's `value`, a draft's `config`,
+  the object itself: `modeHolder`); Swift gives them one input,
+  `WorkoutSubject` (`init(_ record: TrackerRef)`, `init(substrate:uri:did:holder:)`,
+  `init(jsObject:)` keeping `modeHolder`'s edge cases), and every function
+  also takes a `TrackerRef?` so store code never builds one. A sport is
+  resolved once at the call site to a `Workout.Sport` (`sportEntry(_:)`,
+  `sportEntry(of:)`: an unknown or absent id is `Workout.fallback`), and
+  every words, metrics and goal function takes that `Sport`, never a
+  string. Applies to 02, 04, 05, 06, 07, 08, 12, 20 wherever they call
+  `workout.js`.
+- **C-new-09-8 An import's cells are 02's.** `Workout.importFields`
+  returns `[JSONValue]`, `#fieldValue` objects `{ key, value: .int }` in
+  `WORKOUT_KEYS` order, the type of 02's `ImportWorkout.fields`; a cell
+  whose `toStored` is nil (past `Int`) is left out. 20's
+  `HealthWorkoutCopy.fields` (written `[JSONObject]` at `ddecb23`'s pass)
+  takes `[JSONValue]`, so a copy reaches `importWorkouts` without a
+  mapping. Applies to 02, 09, 20.
+- **C-new-09-9 A HealthKit import reuses the file import's functions.**
+  `WorkoutImport.rowShape` and `WorkoutImport.rowIsWorkout` are public in
+  Swift (private in the JS), which settles C-new-20-8. 20's engine makes
+  2.6.6's calls and never copies one: `WorkoutFile.importProblem` (must be
+  nil), `WorkoutRoute.importRkey`, `WorkoutImport.readerRoutes` (the
+  effective routes setting: nil in a space or where the part can't be
+  written), `WorkoutRoute.storedRoute` inside the call that holds the
+  points, 02's `heldEntryRkeys`, `rowShape`, `rowIsWorkout`,
+  `WorkoutRoute.sameWorkout`, then `WorkoutImport.importRows(_:previews:cal:)`
+  or its three calls (`WorkoutRoute.importTimes` with no `now`,
+  `Workout.importFields`, the route reduced as `importRows` reduces it),
+  then 02's `importWorkouts`. So a Health workout and a file of the same
+  run get the same rkey rule, cells and route. Applies to 09 and 20 (20
+  §7.6 adds the `importProblem` gate beside its step 10's `.noFigures`,
+  and reads `readerRoutes` where it reads `tracker.routes.visibility`).
+- **C-new-09-10 The import hook in two halves.** `useWorkoutImport`'s
+  rules are TrackerKit's `WorkoutImportState` (pure, Linux-tested; one
+  ticket per read in flight, so a replace read never hides an append
+  still reading: the web's quirk, 2.7, is not kept); the app's
+  `WorkoutImportViewModel` holds the picked bytes, runs the reader in a
+  `Task` per read, reads the store and commits. It claims no overlay
+  (`findOverlay` is not ported and 11's `setOverlayBusy` is a no-op: an
+  App Store update never reloads a running app), so 12 §7.13's "the
+  sheet's overlay is busy (11's `setOverlayBusy`)" sentence drops out.
+  The bytes, previews and candidates never outlive the sheet (never the
+  disk, the snapshot, `UserDefaults`, the outbox, a URL, a toast or a log
+  line). Applies to 09, 11, 12.
+
+I-new-02-4 is settled at its default (a): 02 declares `ImportWorkout`
+in `Store/Core/StoreTypes.swift` and 09's `importRows` returns it.
+10's C-new-10-1 is taken: 3.2's `RouteProjection` carries `points`, the
+pairs its `d` prints (5.1.9).
 
 **Pitfalls for 00 §6.4:** `JSONSerialization` on Linux is not correctly
 rounded for doubles (47,347 of 108,986 17-digit values off in the last
 bit; `JSONDecoder` exact), so fixtures and anything comparing numbers
 decode with `JSONDecoder`. Epoch milliseconds through `Date` and back are
 not exact for every value (about 4 % wrong across 1970 to 2100, none
-found from 2015 to 2036; C-new-09-5).
+found from 2015 to 2036; C-new-09-5). A JS `%` on a double is
+`truncatingRemainder(dividingBy:)`, never `Int`'s `%` after a conversion
+(the fraction and the sign are kept: FIT's compressed timestamps, 2.2.5).
+`toISOString` prints a year outside 0000 to 9999 as a sign and six
+digits (`+011496`, `-001143`, `+275760`) and throws outside ±8.64e15 ms
+(C-new-09-5).
 
 **Owner questions:**
 
@@ -3596,26 +4043,78 @@ found from 2015 to 2036; C-new-09-5).
   over 200 MB with `Couldn’t read {file}: it’s too big to read on this
   device.` Default: (a). 23 notes that how large a file an iPhone takes is
   unverified.
+- **I-new-09-2 A figure that rounds to nothing.** `importFields` tests
+  `> 0` on the real figure before rounding (2.5), so a heart rate of 0.4
+  bpm stores `hr 0` and a distance of 0.0004 m stores `distance 0`, cells
+  no hand-logged row would hold (moving time already drops 0.4 s, which
+  rounds to 0; checked with Node at `ddecb23`). Options: (a) as the web; (b) leave out a
+  cell that rounds to 0, elevation excepted (0 m is a real elevation).
+  Default: (a). (b) would be a web change in `workout.js#importValue` and
+  the same in Swift, since a file and a Health import on either platform
+  must store the same integers.
 
-**A web fix for the owner** (not iOS work): `routeParse.js` looks words up
+**Web fixes for the owner** (not iOS work): `routeParse.js` looks words up
 in plain objects, so a GPX whose `<type>` is `constructor` or `__proto__`
 (any case) gets a sport that is a function, the worker's `postMessage`
 throws `DataCloneError`, and the page parses the file on its own thread;
 `fileProblemLine(name, 'constructor')` prints `function Object() { [native
 code] }`. `Object.hasOwn` in `sportFromFit`, `decodeEntities` and
 `fileProblemLine` would end it (the bench has no such case).
+`workoutImport.js`'s `workoutProblemLine(name, 'constructor')` reads
+`WORKOUT_PROBLEMS` the same way and prints `…: undefined.` (5.6.4);
+`Object.hasOwn` there too.
 
 **Build-plan items (README):**
 
-- **Phase 0**: the export tool's routes part (C-new-09-2), committed
-  outputs beside the other fixtures.
-- **Phase 2, new item after K2.1** (K2.11 or wherever the reconcile puts
-  07 to 09): "Routes and workout files (09 §3: `WorkoutRoute`,
-  `GpxReader`, `FitDecoder`, `WorkoutFile`, `WorkoutFileReader`) with 09
-  §5's vectors and fixtures": after K1.1 (`jsRound`, `jsNumberString`,
+- **Phase 0**: the export tool's routes part (C-new-09-2), its committed
+  outputs beside the other fixtures, the import bench's files included.
+- **Phase 2, new item K2.1b "Workouts and routes, the core"** (09 §3.2,
+  §3.6: `Workout.swift`, steps W1 and W2, and `WorkoutRoute.swift`, R1 to
+  R3, with 5.1 and 5.5): after K1.1 (`jsRound`, `jsNumberString`,
   `jsToFixed`, `JSCalendar`, `JSText`, `JSDate` with C-new-09-4 and
-  C-new-09-5, `jsNumber` with C-new-09-6) and K1.3 (`TID.from`).
-  `WorkoutRoute` (R1 to R3) comes first: 08's port, 02's
-  `importWorkouts`, 06's OG route and 20's workouts need it.
-- **Phase 5**: 12's import item (after A5.8) also waits on this item's R7
-  and 23's `PickedFiles`.
+  C-new-09-5, `jsNumber` with C-new-09-6), K1.2 (`JSONValue`, `RouteValue`,
+  `SportID`, `FormEntryMode`, `toStored`), K1.3 (`TID.from`), K2.1
+  (`DurationText`, `JSFormat`) and 07's K2.1a (`Units`, `Figures`); before
+  K2.2 and 08's `FieldPrivacy` item, 07's K2.4a, K2.4's `Dataset`, K2.5
+  and K2.6 to K2.8, which call it, and before K3.5 and K3.6, whose
+  `cleanRoutes`, `copyTracker`, workout clone and `importWorkouts` call
+  it (02 §4 steps 8 and 11c; 3.4's `CadenceUnit` and `WorkoutSummary`
+  declarations come with it).
+- **Phase 2, new item K2.1c "Workout files"** (09 §3.3 to §3.5:
+  `GpxReader`, `FitDecoder`, `WorkoutFile`, `WorkoutFileReader`, R4 to
+  R7, with 5.2 to 5.4 and the fixtures): any time after K2.1b.
+- **Phase 2, new item "The import's model"** (09 §3.7 and §3.8:
+  `WorkoutImport.swift` and `WorkoutImportState.swift`, W3 and W4, with
+  5.6 and 5.7): after K2.1c, 08's `FieldPrivacy` item
+  (`routeVisibility`), K2.5 (`TrackerForm`'s route words) and 05's
+  `TrackerPage.dayWords`, and after 02's plain import types
+  (`ImportWorkout`, `ImportResult`, `ImportRoutes`, `RouteWriteState`, in
+  `Store/Core/StoreTypes.swift`): with K2.9 if those types land first,
+  else right after the K3 item that declares them.
+- **K3.6** (02 §4 step 11c, `importWorkouts`) needs K2.1b, as 02 says.
+- **Phase 5, A5.8**: 12's import sheet (§7.13) with W5's
+  `WorkoutImportViewModel`, after K3.6, the import's model and 23's
+  `PickedFiles` and `WorkoutFileTypes`.
+- **20's K3.7b and N6.3c** need K2.1b, K2.1c (`WorkoutFile.importProblem`
+  and `WorkoutSummary`), the import's model (`readerRoutes`, `rowShape`,
+  `rowIsWorkout`, `importRows(_:previews:cal:)`) and K3.6.
+
+**For 20 (the HealthKit workout import), exactly what it calls** so that
+it writes what a file import writes (2.6.6, C-new-09-9), per workout:
+build a `WorkoutSummary` in `summarise`'s base units (`startedAt` and
+`endedAt` as `ISOTime.string`, `sport` one of the six, `sportNamed:
+true`); `WorkoutFile.importProblem(summary, cal:)`, which must be nil;
+`WorkoutRoute.importRkey("healthkit:" + uuid, startedAt:cal:)`;
+`WorkoutImport.readerRoutes(tracker, writeState:
+store.routeWriteState(tracker))`; `WorkoutRoute.storedRoute(points,
+visibility:)` inside `HealthSource.route(of:visibility:)`, returning its
+`.raw`; 02's `heldEntryRkeys`, `WorkoutImport.rowShape(row)` and
+`WorkoutImport.rowIsWorkout(shape, startedAt:date:distance:cal:)` against
+the tracker's rows, `WorkoutRoute.sameWorkout` between workouts of one
+pass; then `WorkoutImport.importRows(tracker, previews:
+[WorkoutPreview(…)], cal:)`, or
+`WorkoutRoute.importTimes(startedAt:endedAt:nowMs: nil, cal:)`,
+`Workout.importFields(tracker, summary)` and the route
+reduced as `importRows` reduces it; then 02's
+`TrackerStore.importWorkouts(_:_:now:)`. Not its: `importCandidates`,
+the sheet's words, the readers and `WorkoutImportState`.

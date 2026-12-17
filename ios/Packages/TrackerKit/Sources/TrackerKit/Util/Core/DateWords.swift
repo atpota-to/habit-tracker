@@ -70,23 +70,12 @@ public struct DateWords: Sendable {
         let id = DateWords.webLocaleIdentifier(self.locale.identifier)
         let zone = cal.timeZone
         let key = "\(id)|\(zone.identifier)|\(template.rawValue)"
-        let locale = Locale(identifier: id)
         return DateWords.formatters.withLock { cache in
             let formatter: DateFormatter
             if let cached = cache[key] {
                 formatter = cached
             } else {
-                formatter = DateFormatter()
-                var calendar = Calendar(identifier: locale.calendar.identifier)
-                calendar.timeZone = zone
-                calendar.locale = locale
-                formatter.calendar = calendar
-                formatter.locale = locale
-                formatter.timeZone = zone
-                formatter.setLocalizedDateFormatFromTemplate(template.rawValue)
-                if template.rawValue.contains("j") {
-                    formatter.dateFormat = DateWords.numericHour(formatter.dateFormat)
-                }
+                formatter = DateWords.makeFormatter(identifier: id, zone: zone, template: template)
                 cache[key] = formatter
             }
             return formatter.string(from: date)
@@ -94,6 +83,25 @@ public struct DateWords: Sendable {
     }
 
     private static let formatters = Mutex<[String: DateFormatter]>([:])
+
+    /// The formatter for a web locale identifier (`webLocaleIdentifier`), a
+    /// zone and a template: its inputs are the cache key's, so a cached one is
+    /// always the one this would build.
+    static func makeFormatter(identifier id: String, zone: TimeZone, template: DateTemplate) -> DateFormatter {
+        let locale = Locale(identifier: id)
+        let formatter = DateFormatter()
+        var calendar = Calendar(identifier: locale.calendar.identifier)
+        calendar.timeZone = zone
+        calendar.locale = locale
+        formatter.calendar = calendar
+        formatter.locale = locale
+        formatter.timeZone = zone
+        formatter.setLocalizedDateFormatFromTemplate(template.rawValue)
+        if template.rawValue.contains("j") {
+            formatter.dateFormat = DateWords.numericHour(formatter.dateFormat)
+        }
+        return formatter
+    }
 
     /// The locale as a browser reports it: `navigator.language` carries no
     /// calendar, so a calendar the locale names (the iOS Calendar setting,

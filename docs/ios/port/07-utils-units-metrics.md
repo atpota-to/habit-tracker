@@ -259,7 +259,8 @@ facts 13 to 25 cover metrics on a tracker.
     `week` the current Monday-start week (04 `Dates.weekWindow`), `month` and
     `year` the current calendar ones, `all` no window. An empty window gives
     `value` nil and `text` "". Against a target, a sum or a count reads an
-    empty window as 0 (At least 10 is not met, At most 10 is); any other
+    empty window as 0 (At least 10 is not met, At most 10 is; a pace or a
+    speed too, its stored aggregation being `sum`: 2.5.10); any other
     aggregation is open (`met` nil, `progress` 0, no label). Without a target
     `met` is nil, never true (04 `GoalStatus`, the R12 shape).
 19. **A broken metric computes nothing, and a save keeps it.**
@@ -1479,6 +1480,15 @@ R12 shape's defaults (`type 'none'`, every number null, `unit ''`,
 
 `unit` is the printer's `base`: the record unit, not what a reader sees.
 
+`sumsUp` reads the metric's stored `aggregation`, and a ratio's is `sum`
+(the implied one `cleanMetrics` writes), so a pace or a speed with a
+target reads an empty window as 0 too: At most 5:30 /km is met (`met`
+true, `progress` 0, `label` `" / 5:30 /km"`, the bare pace of 0 being
+`""`), At least 25 km/h is not (`"0.0 / 25 km/h"`). A ratio record with no
+`aggregation` key (never written by the app) reads it open. Port it as is
+(5.5.4); no screen draws a metric's `met` (05 `trackerPage.metricTiles`
+draws a bar only for At least).
+
 #### 2.5.11 `deriveMetric`
 
 1. `m` = the metric, or `{}`; `goal = metricGoalOf(m)`; `problem =
@@ -1699,8 +1709,9 @@ For each element, until 8 are kept:
    pass 640 UTF-8 bytes stops it).
 3. `key` = `String(key ?? '')` JS-trimmed and cut to 64 UTF-16 units (06
    `JSText.utf16Prefix`), else `metricKeyFrom(label)`, else `"metric"`;
-   while taken, `base.prefix(64 - String(n).count - 1) + "-\(n)"` for n =
-   2, 3…
+   while taken, `JSText.utf16Prefix(base, 64 - String(n).count - 1) +
+   "-\(n)"` for n = 2, 3… (JS `base.slice`: a stored key may be non-ASCII,
+   so the cut counts UTF-16 units, never `Character`s; 5.5.7's emoji keys)
 4. `field` (trimmed, cut to 64 UTF-16 units) when it has text and the
    basis is field, rollup, ratio or unknown; `over` likewise for ratio or
    unknown; `choice` when it has text, trimmed and clamped to 40 graphemes
@@ -3452,6 +3463,9 @@ Edge cases (a throwaway script):
 | the same with `max` | `["", nil, "10 km", "at least 10 km", reach, nil, 0, nil]` |
 | the same with `sum` and `decrease` | `["", nil, "10 km", "at most 10 km", reach, true, 0, "0.0 / 10 km"]` |
 | `FREE_RUN`, `MET(goal { reach, 0, increase })` | `["16.7 km", 16.7, "0 km", "at least 0 km", reach, true, 1, "16.7 / 0 km"]` |
+| `RIDE` at `LATER`, `PACE` with period week and `goal { reach, 330000, decrease }`, entries `2026-10-12` 30 km 70 min and `2026-10-14` 20 km 50 min | `["", nil, "5:30 /km", "at most 5:30 /km", reach, true, 0, " / 5:30 /km"]` (status `current` 0) |
+| the same, `SPEED` with `goal { reach, 6944444, increase }` | `["", nil, "25 km/h", "at least 25 km/h", reach, false, 0, "0.0 / 25 km/h"]` |
+| the same `PACE` with no `aggregation` key | not broken; status `{ reach, met nil, progress 0, current nil, label nil }` |
 
 - Entries nil with `goal { reach, 250 }`: `target` 25, `"25 km"`, `"at
   least 25 km"`, status `{ type reach, met nil, progress nil, current nil,
@@ -3524,7 +3538,9 @@ text(stored)]`:
 112; `"2:05 per 500 m"` 125; `"1:46 /100 yd"` 106; `"5"` 300; `"5.5"`
 330; `"4:05 /kms"` 245; `"5:30 /mile"`, `"5:30/100yd"`, `"5:30 per 100
 yards"` 330; `"5:5"` 305; `"0:30"` 30; `"1:00:00"` 3600; `"5:30 km"`,
-`"5:60"`, `"0"`, `""`, nil, `"fast"`, `"-5:00"` nil.
+`"5:60"`, `"0"`, `""`, nil, `"fast"`, `"-5:00"` nil; `"5.123"` 307; `"0.001"`
+0 (04 `parseClock` rounds a positive decimal minute, so not nil;
+`metricTargetToStored` then gives nil, a pace not above 0).
 
 `paceText`: 330 `"5:30"`; 3930 `"1:05:30"`; 3600 `"1:00:00"`; 59.6
 `"1:00"`; 59.4 `"0:59"`; 483.4 `"8:03"`; 0, -1, nil, NaN `""`.
@@ -3683,7 +3699,9 @@ label "Other" }`, `{ basis "" }`, `"x"`, nil, `[1]`. Output:
   `A` → `a`, `a-2`, `a-3`, `a-4`.
 - Keys: 70 × `k` then 64 × `k` → lengths 64 and 64, the second ending
   `kk-2`. `{ basis " value ", key " k ", label " a\n\tb  c " }` → key `k`,
-  label `"a b c"`.
+  label `"a b c"`. Two `{ basis value }` keyed 40 × `😀` → the first 32 ×
+  `😀` (64 UTF-16 units), the second 31 × `😀` + `-2` (64 units: the cut
+  counts UTF-16 units, 2.5.17).
 - Labels: 40 × `👨‍👩‍👧` → 35 graphemes (630 bytes, 280 UTF-16 units); 70
   ASCII → 64; 300 × `語` → 192 bytes (64 graphemes). Choices: 50 ASCII →
   40; 30 × `語` → 26.
@@ -3992,11 +4010,64 @@ free-text figures, durations, the series' labels and `long`) were produced
 only under `en-US`; another locale's digits and month words were not
 compared with Foundation's. `Intl.Segmenter`'s grapheme cut in
 `clampText` was not compared with Swift's `Character` on emoji sequences
-(06's `JSText.clampText` vectors own that). The private-fields vectors of
+(05's `trackerDraft.clampText` vectors own that; 00 moves the function to
+`JSText.clampText`, owner 06). The private-fields vectors of
 5.6.3 and 5.6.4 are quoted from `check-tracker-form.mjs` (which ran green),
 not re-run separately. 05's static `TrackerPage` functions take no calendar
 or locale today; how they reach a `TrackerMetrics` (C-new-07-8) was not
 checked against 05's current draft, which another pass is editing.
+
+**Verification (adversarial), 2026-12-17.** A third pass, against a clean
+`git archive ddecb23` extract (Node 22, `TZ=Europe/London`, the repo's
+`node_modules` linked in), with scripts of its own rather than the earlier
+passes'. Every vector row of 5.1 to 5.6 was re-run (5.6's private-fields
+rows excepted: `check-tracker-form` asserts them word for word, and the
+`My pace` line, which it checks only by its start, was run here): 440 scripted
+assertions (over 1,000 values: tables, conversions, the stored and toBase
+tables, the MCP copy against the app for every dimension, unit and sample,
+`measureOf`, `displayUnit`, workouts, printing, pace and speed, record
+fields, `recogniseUnit`, the systems; the adapter, the helpers,
+`cleanMeasure`; the metric vocabulary, problems, kinds, windows, every
+derived row, plain ratios, targets and round trips, `parsePace`,
+`paceText`, `metricGoalOf`, options, labels, keys, fresh metrics, 09's
+defaults, `cleanMetrics`; the whole editor model), the seven series of
+5.5.3 printed and read by eye, all passing. About 60 semantic claims of
+sections 0, 2 and 3 were read against the JS (`metricProblem`'s order,
+`sumsUp`, `statusOf`, `cleanGoal`, `cleanMetrics`' cuts, `metricKeyFrom`,
+`parseClock`, the target conversions, `IMPERIAL_REGIONS`, the consumer's
+and SQL's gates), 59 cross-spec names were looked up in their owners'
+specs (01, 02, 04, 05, 06, 08, 09), and the 20 names other specs call in
+07 (`Units.`, `Figures.`, `FigureHelpers.`, `TrackerMetrics.`,
+`MeasureRecord.`) were looked up here (all declared; one under the other
+enum, below). The benches ran green in the extract:
+`check-units` 719, `check-metrics` 1061, `check-trackers` 810,
+`check-tracker-form` 1382, `check-workouts` 672 and `check-you` 62 (it runs
+where `react` is installed). Swift 6.4.1 probes on Linux: `metricKeyFrom`
+over `decomposedStringWithCompatibilityMapping` gives the JS keys for nine
+of 5.5.6's label vectors; a `Character` grapheme cut gives 35 graphemes, 630
+bytes, 280 UTF-16 units for 40 × `👨‍👩‍👧` and 64 graphemes, 192 bytes
+for 300 × `語`, as `Intl.Segmenter` does. Corrections:
+
+- 2.5.17 step 3: the dedupe cut is `JSText.utf16Prefix`, not `prefix`
+  over `Character`s (a stored key may be non-ASCII); a 5.5.7 vector added.
+- Fact 18 and 2.5.10: a pace's or speed's stored aggregation is `sum`, so
+  an empty window reads 0 against its target (At most 5:30 /km met, label
+  `" / 5:30 /km"`); three 5.5.4 rows added.
+- 5.5.5: `parsePace` `"5.123"` 307 and `"0.001"` 0 added (`Int?` is right:
+  04 `parseClock` always rounds).
+- Second pass "Not verified": the `clampText` vectors are 05's
+  (`trackerDraft.clampText`), not 06's.
+- "For 00 and the README": the cross-spec names below.
+
+Checked and unchanged: `sql/025`'s backfill gates (`COALESCE(inputMethod,
+'value') = 'value'`, `NOT (record ? 'connection')`) differ from the
+consumer's `unitCols` for an `inputMethod` of `""` and a `connection` that
+is null or `""`; a one-off migration, already applied, that the port never
+runs. Still not verified: no Swift was compiled for the API of section 3;
+the private-fields rows of 5.6.3 are quoted from `check-tracker-form`
+(green), not re-run; outputs in a locale other than `en-US`;
+C-new-07-3's `Locale.measurementSystem` probes were not repeated; 05's
+`TrackerPage` still builds no `TrackerMetrics` (C-new-07-8's ripple).
 
 ### For 00 and the README
 
@@ -4188,3 +4259,24 @@ calls `cleanMetrics`. Then `Util/Measure/MetricForm.swift` with 07 §5.6
 `JSText.clampText` and 05's `TrackerPage.figureSpec` and `repeatsFigure`;
 12's Metrics editor is its only screen. C-new-07-9's template lands with
 K2.1.
+
+**Adversarial pass (2026-12-17): cross-spec names for reconciliation.**
+No new ruling (the next is C-new-07-12) and no new owner question (the
+next is I-new-07-2).
+
+- 06's challenge paragraph (`groups.js`' private `measure(v)`) calls
+  `Figures.goalFigureOpts`; it is `FigureHelpers.goalFigureOpts` (JS
+  `figureHelpers.js`, which `groups.js` imports). 06 renames it.
+- 05's notes on `TrackerPage` and its part 2 "Not verified" name
+  `MetricBasis`, `MetricAggregation` and `MetricPeriod` as 07's; they are
+  01's (`Model/Enums.swift`), which 07 uses as declared. `DerivedMetric`
+  and `LiveSession` are 07's under the names 05 assumed, so 05 renames
+  nothing.
+- 02's `TrackerMetrics.isBrokenMetric` ("provisional name") is the name 07
+  declares.
+- Pending, not drift: 04's `DateTemplate` has no `monthYearLong` yet
+  (C-new-07-9); 00 §3.16 lists none of 07's types yet; 05's
+  `TrackerPage.metricTiles` builds no `TrackerMetrics` yet (C-new-07-8).
+- Basenames: the seven files under `Util/Measure/` collide with no
+  basename in 00 §4.1 or in any path specs 01 to 25 propose (08 and 09
+  included), and no type 07 declares is declared by another spec.
