@@ -49,13 +49,15 @@ current Xcode 27.2 RC. Most of those APIs were soft-deprecated before.
    with Apple's own `xcode-project-format` 0.1.0 library **[X]**. That format is an option
    for later, not now (reasons in §4.6).
 4. **Package shape.** One local package, `ios/Packages/TrackerKit`, with the Linux-safe
-   `TrackerKit` library plus iOS-only targets (`TrackerIntents` per doc 21). Every iOS-only
+   `TrackerKit` library plus iOS-only targets (`TrackerIntents` per doc 21, `TrackerIntelligence`
+   per doc 22; 00 §1.2 is the manifest as built). Every iOS-only
    source file is wrapped in `#if canImport(<framework>)`. Without that guard, `swift test`
    on Linux fails, because SwiftPM 6.4 (Swift Build) builds every target **[L]** (§4.8).
 5. **Concurrency defaults.** App and widget targets use `SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor`
-   plus `SWIFT_APPROACHABLE_CONCURRENCY = YES`. `TrackerKit` keeps the default
-   (nonisolated) isolation and turns on `NonisolatedNonsendingByDefault` and
-   `InferIsolatedConformances` in its manifest. Two pitfalls were verified on Linux and
+   plus `SWIFT_APPROACHABLE_CONCURRENCY = YES`. Every package target (`TrackerKit`,
+   `TrackerIntents`, `TrackerIntelligence`) keeps the default (nonisolated) isolation
+   and turns on `NonisolatedNonsendingByDefault` and `InferIsolatedConformances` in
+   its manifest (00 §1.2, §6.1). Two pitfalls were verified on Linux and
    must be designed around (§5.3). (a) `Codable` models declared in a MainActor-default
    module cannot be decoded in `@concurrent` code. (b) Closures created in MainActor-default
    code and handed to callback APIs **crash** if the API calls them off the main thread.
@@ -135,6 +137,10 @@ xcodebuild -project Tracker.xcodeproj -scheme Tracker \
 # Device build without signing (CI smoke test):
 xcodebuild -project Tracker.xcodeproj -scheme Tracker -destination 'generic/platform=iOS' \
   CODE_SIGNING_ALLOWED=NO build
+# The `.none` lint over the app targets (01 4.5, C-117; the package's half is
+# TrackerKit's SourceLintTests, which reads every target under Packages/TrackerKit/Sources):
+! grep -rnE '[!=]= \.none|case \.none?' --include='*.swift' Tracker TrackerWidgets TrackerTests \
+  | grep -vE '^[^:]+:[0-9]+:[[:space:]]*//'
 ```
 
 CI: GitHub's `actions/runner-images` publishes `xcode-27` / `xcode-27-arm64` images. The
@@ -1263,6 +1269,12 @@ those are generated anyway, so for a hand-written file only `NSExtension` needs 
 </plist>
 ```
 
+No `com.apple.developer.associated-domains` yet: the https OAuth callback
+adds `webcredentials:<host>` only once S0.6 confirms the service (§6.9,
+I-100), and I-7 later adds `applinks:` for its own paths, never the
+callback's. No `keychain-access-groups`: the App Group is the Keychain
+access group, which holds a token per account (C-17, P9.1).
+
 Info.plist keys this app needs, and where each lives:
 
 | Key | How | Note |
@@ -1277,9 +1289,28 @@ Info.plist keys this app needs, and where each lives:
 | `NSUserActivityTypes` | **file** | doc 21 §3.2: `to.atpota.tracker.viewTracker`, `to.atpota.tracker.checkIn`; set in §4.3 |
 | `ITSAppUsesNonExemptEncryption` | `INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO` **[V doc]**, or the file (§4.3 uses the file) | |
 | `NSExtension` (widget) | **file** | |
+| `UTImportedTypeDeclarations` | **file** | P8.6: `com.topografix.gpx` for the workout import (§6.18; 00 §1.3 edit 11); FIT is not declared |
+| `CFBundleDocumentTypes`, `LSSupportsOpeningDocumentsInPlace` | do not add | the app opens no file from Files or the share sheet (§6.18, I-99) |
 | `UIDesignRequiresCompatibility` | do not add | ignored with the iOS 27 SDK **[V doc]** |
+| `CFBundleURLTypes` | do not add | the OAuth fallback scheme is never registered (§6.9, C-15); whether the session needs it is §8 item 7 (believed not) |
 
 ### 4.8 The local package and the Linux build
+
+**As built.** 00 §1.2's manifest replaces the one below and is what
+`ios/Packages/TrackerKit/Package.swift` holds: every target nonisolated by
+default with the same four upcoming features (no `.defaultIsolation(MainActor.self)`
+on `TrackerIntents`, 00 §6.1, 21 §4.3), a third library `TrackerIntelligence`
+(22), `resources: [.process("Resources")]` on `TrackerKit` and
+`resources: [.copy("Fixtures")]` on the test target. The package builds and
+its tests pass **on Linux** with Swift 6.4.1 and no Xcode: `swift test
+--package-path ios/Packages/TrackerKit` ran 259 tests in 30 suites, all
+passing (2026-12-17), 480 in 45 once S0.8 and K2.1 to K2.1c were built
+the same day, and 487 in 45 after the merge of main (`42a9fe7`: #177's
+goal plan in the model and `Dates.dayStamp`/`stampDay`) **[L]**, and the
+two Apple-only targets compile to
+empty modules there through their per-file guards. A Mac is needed only for
+the app, widget and Xcode test targets (§4.9). The manifest below is kept as
+the record of the guard check.
 
 Verified **[L]**: the exact manifest below was copied out of this file into a scratch
 package. With a `TrackerIntents` target that holds one `#if canImport(AppIntents)` file and
@@ -1333,7 +1364,7 @@ let package = Package(
 
 | Check | Here (Linux) | Mac |
 |---|---|---|
-| `TrackerKit` compiles and its tests pass | `swift test --package-path ios/Packages/TrackerKit` **[L]** | same |
+| `TrackerKit` compiles and its tests pass | `swift test --package-path ios/Packages/TrackerKit` **[L]** (487 tests in 45 suites, Swift 6.4.1, 2026-12-17) | same on a macOS 27 host (the package declares `.macOS(.v27)`); on Tahoe 26.6+, on an iOS simulator (README "Mac setup") **[?]** |
 | Project regenerates with no diff | `USER=dev xcodegen generate --spec ios/project.yml --project ios && git diff --exit-code ios/Tracker.xcodeproj` **[X]** | same |
 | pbxproj is well-formed, references resolve | a tiny tool on `tuist/XcodeProj` 9.14.0: `try XcodeProj(path:)`, walk `pbxproj.nativeTargets`, `write(path:)` round trip **[X]** | Xcode opens it |
 | Plists / entitlements parse | `python3 -c "import plistlib,sys; plistlib.load(open(sys.argv[1],'rb'))" FILE` **[X]** | `plutil -lint` |
@@ -1386,7 +1417,8 @@ project sets both explicitly, so nothing depends on template defaults.
 | Module | Default isolation | Why |
 |---|---|---|
 | `Tracker` (app), `TrackerWidgets` | `MainActor` | UI code is sequential; fewest annotations |
-| `TrackerIntents` | `MainActor` | intents and entities talk to the MainActor store (doc 21) |
+| `TrackerIntents` | `nonisolated` (00 §6.1, 21 §4.3) | intent and entity types are inferred nonisolated anyway; the helpers that touch the MainActor store are marked `@MainActor` |
+| `TrackerIntelligence` | `nonisolated` (00 §6.1, 22 §9.1) | `@Generable` extension conformances fail in a MainActor-default module |
 | `TrackerKit` | `nonisolated` (default) + NonisolatedNonsendingByDefault + InferIsolatedConformances | the store's outbox, network and codec code must run off the main actor; types are `Sendable` value types and `actor`s |
 
 With `NonisolatedNonsendingByDefault`, a plain `nonisolated async func` in TrackerKit
@@ -1572,6 +1604,23 @@ Rules:
   `$router.paths[.home, default: NavigationPath()]` does **not** compile (a key-path subscript
   index must be `Hashable`, and the `default:` autoclosure is not) **[L]**; bind it with
   `Binding(get:set:)` or keep one stored path per tab as here.
+- **The composition root, and several accounts (P9.1).** `AppStore.live()` above is 00
+  §3.15's `AppContainer` (02 wires it, 23 owns the App): built once by
+  `AppContainer.live()`, its observable members put in the environment, and kept for the
+  life of the process. An account switch never replaces it or any of its `let`s (02's
+  C-127). A switch (`AuthSession.switchAccount`), an account added at sign-in and a
+  sign-out that carries on all end in `StoreSignOut.switchStores(to:)`, which rebinds the
+  same stores to the next DID in process: no reload, no new scene, no `.id(did)` on the
+  root view (that would rebuild the view tree the rebind keeps). The shell then starts over
+  by 11's C-197 (overlays closed, paths emptied, Home). `AppContainer.live()` sets
+  `signOut.leaving` (02 §3.10), the one sink through which 21 and 25 (with 20) act on the
+  account left. Tokens are one Keychain item per DID plus the active pointer
+  (`KeychainTokenStore`, 03 §3.4; 00 §2's row), in the App Group's access group with only
+  the application-groups entitlement (00 C-17), which the extensions share. The widget and
+  the intents act as the active account only (21's C-222: in the app they read the
+  store's `did`, outside it the widget snapshot's, which only ever holds the active
+  account); the accounts list (public fields only) is in the app's `KeyValueStore` under
+  `tracker-accounts` (03 §2.2a). Nothing in `project.yml` changes for it.
 - `@Environment(Router.self) private var router` reads an `@Observable` object
   (`init(_ objectType:)`, iOS 17 **[Vold]**). To get bindings from it, declare a local
   `@Bindable var router = router` inside `body`, before the views that need `$router.…`.
@@ -1974,19 +2023,30 @@ audio graphs).
 
 ### 6.9 Sign-in: `WebAuthenticationSession` (SwiftUI environment) for the BFF OAuth flow
 
-The flow is specified in `03-services.md` §2.5: `GET /oauth/login?handle=…&redirect_uri=tracker://oauth/callback`
-returns `authUrl`, the app presents it, and the BFF 302s to `tracker://oauth/callback?session=&did=`.
+The flow is specified in `03-services.md` §2.5 (as built, S0.5): `GET
+/oauth/login?handle=…&redirect_uri=<TrackerOAuthCallbackURL>` returns `authUrl`, the app
+presents it, and the BFF 307s to that address with `?session=&did=`. The address is one of
+two kinds, each listed exactly on the backend: a claimed https address in
+`NATIVE_HTTPS_REDIRECTS` (e.g. `https://<frontend>/oauth/native`), the one to use, or the
+scheme `to.atpota.tracker://oauth/callback` in `NATIVE_REDIRECT_URIS`, the fallback, for
+which the backend forces the account's consent page (`prompt=consent`) and refuses an
+account whose server can't show one (400 `NATIVE_CONSENT_UNSUPPORTED`). 03 §3.2's
+`AppConfig.nativeCallback` reads `TrackerOAuthCallbackURL` as `.https(host:path:)` or
+`.customScheme("to.atpota.tracker")` (C-135). Until the owner picks the https address
+(03's I-61), every build uses the scheme default (00 §1.4).
 
 The store side is fixed by `03-services.md` §3.4: `@MainActor @Observable final class
-AuthSession` with `login(handle:) async` (resolveAuthURL → `web.authenticate` →
-`client.completeSignIn`; a cancel sets `authError = "access_denied"`, which is
-`private(set)`), built with `init(client:web: any WebAuthenticator, kv:coordinator:)`. The
-view only calls `login`; the web sheet hides behind doc 03's `WebAuthenticator` protocol
-(`@MainActor func authenticate(url: URL, callbackScheme: String) async throws -> URL`,
-cancel → `WebAuthError.cancelled`). Doc 03 implements it with `ASWebAuthenticationSession`
-(`ASWebAuthenticator`). The SwiftUI environment value below is an alternative implementation,
-but it only exists inside a view, so `AuthSession` would have to receive it after launch;
-keep doc 03's choice unless that changes.
+AuthSession` with `login(_ handle: String, redirectPath: String? = nil) async`
+(resolveAuthURL → `web.authenticate` → `client.completeSignIn`; a cancel sets
+`authError = "access_denied"`, which is `private(set)`; a trip that comes back as another
+account adds it and swaps the stores to it), built with `init(client:web: any
+WebAuthenticator, kv:coordinator:)`. The view only calls `login`; the web sheet hides behind
+doc 03's `WebAuthenticator` protocol (`@MainActor func authenticate(url: URL, callback:
+NativeCallback) async throws -> URL`, cancel → `WebAuthError.cancelled`). Doc 03 implements
+it with `ASWebAuthenticationSession` (`ASWebAuthenticator`, both kinds). The SwiftUI
+environment value below is an alternative implementation, but it only exists inside a view,
+so `AuthSession` would have to receive it after launch; keep doc 03's choice unless that
+changes.
 
 ```swift
 import AuthenticationServices
@@ -1999,7 +2059,7 @@ struct SignInButton: View {
 
     var body: some View {
         Button("Sign in") {
-            Task { await auth.login(handle: handle) }                // MainActor (default isolation); never throws
+            Task { await auth.login(handle) }                        // MainActor (default isolation); never throws
         }
     }
 }
@@ -2008,11 +2068,15 @@ struct SignInButton: View {
 // a @MainActor, Sendable struct [V doc], so this struct satisfies WebAuthenticator: Sendable).
 struct SwiftUIWebAuthenticator: WebAuthenticator {
     let session: WebAuthenticationSession                            // @Environment(\.webAuthenticationSession), iOS 16.4
-    @MainActor func authenticate(url: URL, callbackScheme: String) async throws -> URL {
+    @MainActor func authenticate(url: URL, callback: NativeCallback) async throws -> URL {
+        let cb: ASWebAuthenticationSession.Callback = switch callback {   // [iOS 17.4]
+        case .https(let host, let path): .https(host: host, path: path)   // the host an associated domain (below)
+        case .customScheme(let scheme): .customScheme(scheme)             // the fallback, "to.atpota.tracker"
+        }
         do {
             return try await session.authenticate(
                 using: url,
-                callback: .customScheme(callbackScheme),             // ASWebAuthenticationSession.Callback [iOS 17.4]
+                callback: cb,
                 preferredBrowserSession: .shared,                    // reuse PDS cookies; .ephemeral to isolate
                 additionalHeaderFields: [:])
         } catch let e as ASWebAuthenticationSessionError where e.code == .canceledLogin {
@@ -2027,11 +2091,29 @@ struct SwiftUIWebAuthenticator: WebAuthenticator {
   ("Use `authenticate(using:callback:preferredBrowserSession:additionalHeaderFields:)`") **[V doc]**.
 - `Callback.customScheme(_:)` or `Callback.https(host:path:)`. For `https`, "the host must
   be a member of a domain associated with the app" (Associated Domains entitlement) **[V doc]**.
-  An https callback on the BFF domain avoids the custom-scheme hijack risk; it is a v2
-  option and would need `com.apple.developer.associated-domains` plus a hosted AASA file
-  (the exact service prefix to use for this is **[?]**).
+  An https callback avoids the custom-scheme hijack risk (any app can claim a scheme, which
+  is why the backend forces the consent page for one), so it is the one to use (S0.5). It
+  needs `com.apple.developer.associated-domains` plus an `apple-app-site-association` file
+  on that host naming the Team ID and the bundle id. The backend's notes say the service is
+  `webcredentials:<host>`; that comes from Apple's error text, not its docs, and is
+  **[unverified]** (backend O4). S0.6's first Mac build checks it: an `.https` callback
+  reaches the app with the domain and file I-61 names; until then this spec states
+  no service and `project.yml` adds no Associated Domains entitlement (00 §1.3 edit 9;
+  I-100).
+- **Never under `applinks`.** The callback's path is never an `applinks` path in the AASA,
+  so a session that someone else's sign-in sends there opens in the person's own browser,
+  not the app (backend O1). When I-7 adds `applinks:$(TRACKER_WEB_HOST)`, it claims only
+  I-7's paths (`/s`, `/profile/*`, `/space/*`), never the callback's. On the web app's own
+  host only the exact address is native: a variant still passes as a web redirect, which is
+  harmless only while that path is never `applinks` and the web page there never takes
+  `?session=` without its nonce (03 §2.5).
+- The host, the path, the AASA file and the Team ID are the owner's (03's I-61,
+  default a path on the web app's own host); the release xcconfig then sets
+  `TRACKER_OAUTH_CALLBACK_URL` to that address, character for character the backend's
+  entry (no query, no trailing `/` it lacks: the backend never normalises it).
 - A custom callback scheme used only by `ASWebAuthenticationSession` does not need
-  `CFBundleURLTypes` **[?]**. Don't register it (00 C-15): with no URL type, only the
+  `CFBundleURLTypes` **[?]**. Don't register it (00 C-15, for the fallback and for
+  development builds): with no URL type, only the
   `ASWebAuthenticationSession` that started the sign-in receives the callback, which is
   the native form of the protection the web added in P6.19 (it takes a returned
   `?session=&did=` only with the one-time `?signin=` nonce it wrote before leaving,
@@ -2275,6 +2357,259 @@ and `init(request:scale:transaction:content:)` **[V27]**.
   inside one **[V27.1]**. The solo view sits in a `NavigationStack` inside the `TabView`, so
   whether that counts is **[unverified]**: test it in the iPhone Duo Simulator.
 
+### 6.18 Importing GPX and FIT files (P8.6)
+
+The web's Import sheet (12 §7.13, over 09's reader) takes several GPX and
+FIT files at once through `<input type="file" multiple
+accept=".gpx,.fit,application/gpx+xml,application/vnd.ant.fit">` (09
+`WorkoutRoute.importAccept`), reads them in a Web Worker
+(`services/routeParse.worker.js`) and gets back previews only: never a
+point, a time or a name from the file. The native counterparts are below.
+Format detection, parsing and the previews are 09's (TrackerKit,
+Linux-safe, `Data` in); this section is the Apple half.
+
+**The picker** **[Vold]**, presented by 12's `ImportSheet`:
+
+```swift
+// Tracker/Screens/Tracker/Workout/ImportSheet.swift (12), the picker only
+.fileImporter(isPresented: $choosing,
+              allowedContentTypes: WorkoutFileTypes.allowed,
+              allowsMultipleSelection: true) { result in
+    if case .success(let urls) = result { model.choose(urls) }   // 09's view model: hand over and return
+}
+```
+
+- `nonisolated func fileImporter(isPresented: Binding<Bool>,
+  allowedContentTypes: [UTType], allowsMultipleSelection: Bool,
+  onCompletion: @escaping (Result<[URL], any Error>) -> Void) -> some View`,
+  iOS 14; an `onCancellation: @escaping () -> Void` variant is iOS 17
+  **[V doc]**. "When the operation is finished, `isPresented` will be set to
+  `false` before `onCompletion` is called. If the user cancels the
+  operation, `isPresented` will be set to `false` and `onCompletion` will
+  not be called." Changing `allowedContentTypes` while it is presented
+  applies only the next time **[V doc]**.
+- `onCompletion` is not `@Sendable`, so in the MainActor-default app target
+  the closure is inferred `@MainActor` (§5.3 pitfall 2). That SwiftUI calls
+  it on the main thread is **[?]**; keep the closure to handing the URLs to
+  the model, which starts the read in a `Task`.
+- "This dialog provides security-scoped URLs. Call the
+  `startAccessingSecurityScopedResource` method to access or bookmark the
+  URLs, and the `stopAccessingSecurityScopedResource` method to release
+  the access." **[V doc]**. `func startAccessingSecurityScopedResource() ->
+  Bool` (iOS 8): each `true` must be balanced by a stop; an unreleased one
+  "leaks kernel resources", and enough of them stop the app adding
+  locations to its sandbox until it is relaunched **[V doc]**. swift-corelibs-foundation has no such member (`value
+  of type 'URL' has no member 'startAccessingSecurityScopedResource'`
+  **[L]**), so the read lives in the app target, not in TrackerKit.
+- No `CFBundleDocumentTypes`, no `LSSupportsOpeningDocumentsInPlace`: those
+  make the app an opener of GPX and FIT files from Files and the share
+  sheet, and the web has no such door (import starts on the tracker's page).
+  I-99.
+
+**The types.** UniformTypeIdentifiers has no GPX or FIT constant (the
+`UTType` page lists `geoJSON` and `xml`, nothing for either) **[V doc]**.
+
+- **GPX** is another organisation's format, so the app declares it as an
+  *imported* type: "Define an imported type if your app uses a type that
+  another app defines, or if it’s a proprietary file format the system
+  doesn’t declare. When importing a type from another app, don’t declare
+  your own identifier; instead, use the same type identifier as the
+  original." Conform to `public.data` so the Files app can represent it;
+  if an exported and an imported declaration of one identifier both exist,
+  the exported one wins **[V doc]** ("Defining file and data types for your
+  app"). The declaration below is the one a developer-forums post quotes
+  as given by Apple DTS in 2019 (`com.topografix.gpx`, reference URL
+  `https://www.topografix.com/gpx.asp`, `public.data`, extension `gpx`;
+  a MIME type "would not affect the comparison of the two types")
+  **[?: secondary]**.
+- **Declarations collide.** In that thread (iOS 17.5.1) GPX files were
+  greyed out in the picker on an iPhone but not on an iPad; the reply
+  guesses that another installed app declared GPX slightly differently,
+  and the poster's change to the DTS shape didn't help
+  **[?: secondary]**. So `allowed` also carries the type the system
+  resolves for each extension, whichever declaration won.
+- **FIT** has no identifier this research found published (a web search
+  on 2026-12-16 found none; Garmin's protocol pages render by script and
+  were not read), and Apple says not to invent one for another party's
+  format. So it gets no declaration: `UTType(filenameExtension:
+  "fit")`, which is failable and, when no declaration matches, "may
+  provide a dynamic type" **[V doc]**. That a dynamic type lets a `.fit`
+  file be picked is **[?]** (I-97).
+- **The type never decides the format.** 09's sniff reads the bytes
+  (`routeFiles.sniffFormat`, 09's `WorkoutFileReader.sniffFormat`: `.FIT`
+  at offset 8, `<?xml` or `<gpx` after a
+  BOM or whitespace, else the extension; never the MIME type), so a
+  wrongly typed file still reads, or gets 09's `Couldn’t read {file}: it
+  isn’t a GPX or FIT file.` If the first Mac check finds files greyed out,
+  `allowed` becomes `[.data]` and the sniff refuses the rest (I-98).
+
+```swift
+// Tracker/Platform/WorkoutFileTypes.swift (app target; owner 23)
+import UniformTypeIdentifiers
+
+enum WorkoutFileTypes {
+    /// Declared in Info.plist's UTImportedTypeDeclarations (00 §1.3 edit 11).
+    static let gpx = UTType(importedAs: "com.topografix.gpx")      // init(importedAs:conformingTo:) iOS 14 [V doc]
+    /// The declared GPX type, then whatever the system resolves for each
+    /// extension: another app's declaration, or a dynamic type.
+    static let allowed: [UTType] = {
+        var types = [gpx]
+        for ext in ["gpx", "fit"] {
+            if let t = UTType(filenameExtension: ext), !types.contains(t) { types.append(t) }
+        }
+        return types
+    }()
+}
+```
+
+The Info.plist declaration is a file key (no `INFOPLIST_KEY_` setting
+writes it), so it goes in `targets.Tracker.info.properties` (00 §1.3 edit
+11; keys from the `UTImportedTypeDeclarations` page and its
+`UTTypeIdentifier`, `UTTypeConformsTo` (array of strings) and
+`UTTypeTagSpecification` (dictionary) subpages **[V doc]**):
+
+```yaml
+UTImportedTypeDeclarations:            # 23 §6.18: GPX as Apple DTS gave it, plus the MIME type
+  - UTTypeIdentifier: com.topografix.gpx
+    UTTypeReferenceURL: https://www.topografix.com/gpx.asp
+    UTTypeConformsTo: [public.data]
+    UTTypeTagSpecification:
+      public.filename-extension: [gpx]
+      public.mime-type: [application/gpx+xml]
+```
+
+XcodeGen 2.46.0 (built here from its tag) wrote it into
+`Config/Tracker-Info.plist` as an array holding one dictionary with
+exactly those keys, and the app target's `INFOPLIST_FILE` names that file
+**[X]**. No `INFOPLIST_KEY_` setting generates the key, so §8 item 4's
+merge question doesn't arise for it.
+
+**Reading off the main actor** **[L]**. One `@concurrent` function reads
+every picked file into memory under its security scope, then 09's parser
+(TrackerKit) turns the bytes into previews; nothing from a file outlives
+the sheet, and nothing is written to disk, the snapshot, the outbox or a
+URL (09's rule: the full track lives only in memory while it is read).
+
+```swift
+// Tracker/Platform/PickedFiles.swift (app target; owner 23): the Apple-only half of 09's reader
+import Foundation
+import TrackerKit                         // WorkoutFileBytes (09 §3.5): { name, bytes: Data? }, Sendable
+
+nonisolated enum PickedFiles {
+    @concurrent static func read(_ urls: [URL]) async -> [WorkoutFileBytes] {
+        var out: [WorkoutFileBytes] = []
+        for url in urls {
+            if Task.isCancelled { break }     // the sheet closed
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            // bytes nil: it couldn't be read (09's unreadable line)
+            out.append(WorkoutFileBytes(name: url.lastPathComponent, bytes: try? Data(contentsOf: url)))
+        }
+        return out
+    }
+}
+```
+
+Compiled and run here with the app target's flags (`-default-isolation
+MainActor`, `NonisolatedNonsendingByDefault`, `InferIsolatedConformances`;
+the scope calls commented out): an `@Observable` model's `picked(_:)`
+starting `Task { files = await PickedFiles.read(urls) }` read on a thread
+other than the main one and set its state back on the main actor **[L]**.
+Run again at the reconcile (2026-12-17, Swift 6.4.1) with
+`WorkoutFileBytes` in a separate module standing in for TrackerKit: the
+same, the read off the main thread, `MainActor.preconditionIsolated()`
+passing after the `await` **[L]**. The view model is 09's
+`WorkoutImportViewModel` (app target); its `choose(_ urls:)` starts that
+`Task` and hands the bytes to TrackerKit's `@concurrent`
+`WorkoutFileReader.read` (09 §3.5), which turns them into previews.
+
+- The bytes are read whole, without `.mappedIfSafe`: whether a mapped file
+  stays readable after its scope is released is **[?]**, and a plain read
+  avoids the question.
+- The web's `MAIN_THREAD_MAX_BYTES` (6 MB for GPX, 1 MB for FIT) applies
+  only where a browser has no Web Worker. Natively the read never runs on
+  the main actor, so there is no size cap and no "too big" line (09's
+  C-177, which settles 12's I-77 at its default). A very large
+  file is held in memory while it is parsed; how large a file an iPhone
+  takes is **[?]** (09's I-70, default no limit).
+- 12's `I-76` (how the types are declared) is answered here, and
+  not with 12's first default (types resolved from the extensions at run
+  time with a `.data` fallback). This section is that plus the imported
+  GPX declaration in the app target's Info.plist
+  (`WorkoutFileTypes.gpx`), with `.data` kept as I-98's fallback
+  if a Mac check finds files greyed out. 12 §7.13 now points here and
+  marks I-76 answered.
+
+### 6.19 Drawing a route without a map (P8.6)
+
+D-28: a route is a line in the tracker's colour, a ring at the start and a
+dot at the end, with no basemap, no tiles and nothing fetched. So no
+MapKit (a `Map` loads tiles), only SwiftUI's own drawing. 10 owns
+`RouteLine` (`Tracker/DesignSystem/Charts/`) and 12 `RouteFigureView`;
+these are the API facts they stand on.
+
+- **`Shape`** **[V doc]**: `nonisolated protocol Shape : Sendable,
+  Animatable, View`, requirement `nonisolated func path(in rect: CGRect)
+  -> Path` (iOS 13). A route shape holds the points 09
+  `WorkoutRoute.projectRoute` placed in its `width` × `height` viewBox
+  (`RouteProjection.points`, C-188; its
+  `viewBox`, `0 0 width height`; not its `box`, which is the drawing's own
+  bounds inside that) and maps them into `rect` with one aspect-fit scale,
+  centred (the web's `preserveAspectRatio="xMidYMid meet"`; trailing for
+  `align: .end`, the web's `xMaxYMid`). The fit and the marks' sizes are
+  10's `RouteLineLayout` (TrackerKit); the sketch below only shows the
+  shape.
+  `Path.addLines(_ lines: [CGPoint])` and `Path(ellipseIn:)` are iOS 13
+  **[V doc]**.
+- **The stroke stays the same width at every size.** The path is built in
+  the view's own points, then `.stroke(_:style:)` with `StrokeStyle(lineWidth:
+  …, lineCap: .round, lineJoin: .round)` draws it at that width, which is
+  what the web's `vector-effect: non-scaling-stroke` gives. Scaling a path
+  built in box units with `.scaleEffect` would scale its stroke too **[?]**.
+- **`Canvas`** (iOS 15) is the other way: "A canvas doesn’t offer
+  interactivity or accessibility for individual elements" **[V doc]**. A
+  route is one image to VoiceOver either way, and at most 500 points (09's
+  cap) is light work, so a `Shape` is enough: it strokes and fills like
+  any shape, and its `path(in:)` is nonisolated. A Sendable-protocol stub
+  with a nonisolated `path(in:)` requirement, conformed to by a plain
+  struct in a `-default-isolation MainActor` module, was called from
+  `Task.detached` and returned the right path, with and without
+  `nonisolated` on the struct **[L]** (a stub, not SwiftUI).
+- **One image to VoiceOver** **[V doc]**: `.accessibilityElement(children:
+  .ignore)` (iOS 13), `.accessibilityAddTraits(.isImage)` (iOS 14;
+  `AccessibilityTraits.isImage` iOS 13) and `.accessibilityLabel(_:)`,
+  the web's `role="img"` with its `aria-label` (`Route of the run on
+  Saturday, 10.2 km`, 12 §7.12).
+
+```swift
+// The shape of 10's RouteLine path (Tracker/DesignSystem/Charts/RouteLine.swift; 10 owns the file)
+import SwiftUI
+
+nonisolated struct RoutePath: Shape {
+    let points: [CGPoint]                 // 09 `RouteProjection.points`, in its viewBox (y down)
+    let viewBox: CGSize                   // the projection's `width` × `height` (10's `viewBox:`), NOT its `box`
+    var alignEnd = false
+
+    func path(in rect: CGRect) -> Path {
+        guard points.count > 1, viewBox.width > 0, viewBox.height > 0 else { return Path() }
+        let s = min(rect.width / viewBox.width, rect.height / viewBox.height)      // aspect fit ("meet")
+        let dx = alignEnd ? rect.maxX - viewBox.width * s : rect.midX - viewBox.width * s / 2
+        let dy = rect.midY - viewBox.height * s / 2
+        var p = Path()
+        p.addLines(points.map { CGPoint(x: dx + $0.x * s, y: dy + $0.y * s) })
+        return p
+    }
+}
+
+// RoutePath(points: pts, viewBox: CGSize(width: proj.width, height: proj.height))
+//     .stroke(color, style: StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))   // .md
+//     .overlay { /* start ring, end dot: Path(ellipseIn:) at the same mapping */ }
+//     .frame(height: 88)            // 10's sizes and strokes: .sm 48 (2), .md 88 (2.5), .lg 180 (3)
+//     .accessibilityElement(children: .ignore)
+//     .accessibilityAddTraits(.isImage)
+//     .accessibilityLabel(label)
+```
+
 ---
 
 ## 7. Catalogue: SwiftUI changes in the iOS 27 SDK a new app should know
@@ -2339,11 +2674,26 @@ for new adoption" rather than deprecated (use the Swift `MetricManager`, iOS 27)
    `nonisolated` factories.
 6. Whether a GitHub-hosted `xcode-27` runner with 27.1 GA exists today.
 7. Whether the custom callback scheme for `ASWebAuthenticationSession` needs `CFBundleURLTypes`
-   (believed not), and which associated-domain service an `https` callback needs.
+   (believed not), and which associated-domain service an `https` callback needs: the
+   backend's notes say `webcredentials:<host>`, from Apple's error text (backend O4). S0.6
+   checks that an `.https(host:path:)` callback reaches the app with the domain and AASA file
+   I-61 names, before this spec states the service (§6.9, I-100).
 8. The `Contents.json` colour-set schema in §6.13 is from memory. Copy one Xcode writes.
 9. All SwiftUI snippets are signature-checked against DocC, but not compiled. The first
    Mac build is the real check. Snippets that use `.capsule` / `.ratio(_:)` / chart
    modifiers are standard, but were not re-fetched one by one.
+10. Whether `UTType(filenameExtension: "fit")`'s dynamic type lets a `.fit` file be
+    picked in `.fileImporter` on an iPhone with no FIT-declaring app installed, and with
+    one (Garmin Connect, say) installed (§6.18, I-97).
+11. Whether `.gpx` files are greyed out on an iPhone that has another app declaring
+    `com.topografix.gpx` differently, as a 2024 forum thread reports, and whether the
+    extension-resolved type in `WorkoutFileTypes.allowed` avoids it; else `[.data]`
+    (I-98).
+12. On which thread SwiftUI calls `.fileImporter`'s `onCompletion` (§6.18; §5.3
+    pitfall 2), and whether a `Data(contentsOf:options: .mappedIfSafe)` read stays valid
+    after `stopAccessingSecurityScopedResource()` (§6.18 avoids mapping).
+13. The largest GPX and FIT files an iPhone reads in memory without trouble (§6.18: no
+    cap, as the web's worker has none).
 
 ---
 
@@ -2360,6 +2710,7 @@ Primary (Apple, fetched as DocC JSON or HTML on 2026-10-20):
 - WWDC26 "What's new in SwiftUI" (269): https://developer.apple.com/videos/play/wwdc2026/269/ ; SwiftUI guide: https://developer.apple.com/wwdc26/guides/swiftui/
 - WWDC26 "What's new in Swift" (262): https://developer.apple.com/videos/play/wwdc2026/262 ; "Modernize your UIKit app" (278): https://developer.apple.com/videos/play/wwdc2026/278/ ; "Dive into lazy stacks and scrolling" (321): https://developer.apple.com/videos/play/wwdc2026/321/ ; iOS guide: https://developer.apple.com/wwdc26/guides/ios/
 - Symbol pages (all under https://developer.apple.com/documentation/): `swiftui/state()`, `swiftui/contentbuilder`, `swiftui/view/glasseffect(_:in:)`, `swiftui/glasseffectcontainer`, `swiftui/glass`, `swiftui/glasseffecttransition`, `swiftui/primitivebuttonstyle/glass(_:)`, `swiftui/view/tabbarminimizebehavior(_:)`, `swiftui/tabrole/prominent`, `swiftui/toolbars`, `swiftui/view/toolbarminimizationbehavior(_:for:)`, `swiftui/toolbarcontent/visibilitypriority(_:)`, `swiftui/toolbaroverflowmenu`, `swiftui/toolbaritemplacement/topbarpinnedtrailing`, `swiftui/view/toolbarverticalbehavior(_:)`, `swiftui/dynamicviewcontent/reorderable()`, `swiftui/view/reordercontainer(for:isenabled:move:)`, `swiftui/reorderdifference`, `swiftui/reordering-items-in-lists-stacks-grids-and-custom-layouts`, `swiftui/view/swipeactionscontainer()`, `swiftui/view/alert(error:actions:)`, `swiftui/view/confirmationdialog(_:item:titlevisibility:actions:)`, `swiftui/navigationtransition/crossfade`, `swiftui/view/asyncimageurlsession(_:)`, `swiftui/arrangementview`, `swiftui/preview(_:traits:arguments:body:)`, `swiftui/tab`, `swiftui/presentationdetent`, `photosui/photospicker`, `authenticationservices/webauthenticationsession`, `authenticationservices/aswebauthenticationsession/callback`, `bundleresources/information-property-list/uidesignrequirescompatibility`, `bundleresources/information-property-list/uiappfonts`, `packagedescription/swiftsetting/defaultisolation(_:_:)`
+- Added 2026-12-16 for §6.18 and §6.19 (DocC JSON under https://developer.apple.com/tutorials/data/documentation/): `swiftui/view/fileimporter(ispresented:allowedcontenttypes:allowsmultipleselection:oncompletion:)`, `…:oncompletion:oncancellation:)`, `foundation/url/startaccessingsecurityscopedresource()`, `uniformtypeidentifiers/uttype-swift.struct`, `…/init(importedas:conformingto:)`, `…/init(exportedas:conformingto:)`, `…/init(filenameextension:conformingto:)`, `…/xml`, `uniformtypeidentifiers/defining-file-and-data-types-for-your-app`, `bundleresources/information-property-list/utimportedtypedeclarations` (and its `uttypeidentifier`, `uttypeconformsto`, `uttypetagspecification` subpages), `…/cfbundledocumenttypes`, `…/lssupportsopeningdocumentsinplace`, `swiftui/shape`, `swiftui/shape/path(in:)`, `swiftui/path`, `swiftui/path/addlines(_:)`, `swiftui/path/init(ellipsein:)`, `swiftui/strokestyle`, `swiftui/canvas`, `swiftui/view/accessibilityelement(children:)`, `swiftui/view/accessibilityaddtraits(_:)`, `swiftui/accessibilitytraits/isimage`
 - apple/xcode-project-format (0.1.0): https://github.com/apple/xcode-project-format , docs: https://swiftpackageindex.com/apple/xcode-project-format/0.1.0/documentation/xcodeprojectformat
 
 Swift project:
@@ -2377,6 +2728,7 @@ Secondary (used only where marked):
 - Michael Tsai, "Xcode's new .xcproj files are JSON": https://mjtsai.com/blog/2026/09/17/xcodes-new-xcproj-files-are-json ; "Swift 6.4": https://mjtsai.com/blog/2026/06/24/swift-6-4/
 - Donny Wals, "Setting default actor isolation in Xcode 26": https://www.donnywals.com/setting-default-actor-isolation-in-xcode-26/
 - Apple Developer Forums on UIDesignRequiresCompatibility removal: https://developer.apple.com/forums/thread/832543
+- Apple Developer Forums, "Import GPX File Works on iPad but not on iPhone" (Aug 2024; the DTS-supplied GPX declaration is quoted by a forum user, not Apple staff): https://developer.apple.com/forums/thread/761431
 - GitHub runner images (xcode-27 image notes): https://newreleases.io/project/github/actions/runner-images/release/xcode-27-arm64%2F20260805.0079
 
 ---
@@ -2533,3 +2885,318 @@ and 1 MB (§6.10). The web's launch update gate and "Updating the app"
 counterpart here (the App Store updates the app; the native tab bar is
 system chrome). Nothing in this file quotes app copy, `notEncrypted` or
 the app's name.
+
+## Update log (2026-12-16: web 71efad6 → ddecb23)
+
+### Reconcile (2026-12-17: web ddecb23 → 2ac5180, and what the build found)
+
+Read against `git diff ddecb23 2ac5180` (#173, P9.1 and the Atmosphere
+wording; #172, the boot screen's reveal) on every file this spec cites,
+against 00, 02 §3.10, 03 §2.2a, §2.5, §3.2, §3.4, 09, 10, 11, 12 and 21 as
+they stand, and against the build reports (TrackerKit K1.1 to K1.4,
+backend S0.5, 09's verify). Changes by section:
+
+- §1 decisions 4 and 5: the package's third library `TrackerIntelligence`
+  (22), and every package target nonisolated (00 §1.2, §6.1).
+- §4.7: a note that no associated domain is added until S0.6 and
+  I-100, and none for the Keychain (C-17); a `CFBundleURLTypes` row
+  (do not add, C-15; whether it is needed stays §8 item 7).
+- §4.8: "As built": 00 §1.2's manifest is the one in the tree; TrackerKit
+  builds and its tests pass on Linux with no Xcode (`swift test`, 251
+  tests in 29 suites, Swift 6.4.1) **[L]**; only the app, widget and Xcode
+  test targets need the Mac.
+- §4.9: the test count; the Mac column follows the README (a macOS 27
+  host, else a simulator).
+- §5.2: `TrackerIntents` nonisolated (it said MainActor; 00 §6.1, 21
+  §4.3); a `TrackerIntelligence` row (22 §9.1).
+- §6.1: a rule for the composition root with several accounts (P9.1): 00
+  §3.15's `AppContainer` is kept for the process and a switch rebinds its
+  stores in process (02's C-127), never a reload or a rebuilt view
+  tree; the shell's start-over is 11's C-197; `AppContainer.live()`
+  sets `StoreSignOut.leaving`; one Keychain item per DID plus the active
+  pointer in the App Group's access group (C-17); the widget and the
+  intents act as the active account only (21's C-222: the store's
+  `did` in the app, the widget snapshot's outside it); the accounts list
+  under `tracker-accounts`; nothing in `project.yml` changes.
+- §6.9: the two callback kinds as S0.5 built them (a claimed https address
+  in `NATIVE_HTTPS_REDIRECTS`, the one to use; the scheme in
+  `NATIVE_REDIRECT_URIS`, the fallback, with the forced consent page and
+  `NATIVE_CONSENT_UNSUPPORTED`); 307, not 302; 03's
+  `login(_:redirectPath:)` and `authenticate(url:callback: NativeCallback)`,
+  so the `SwiftUIWebAuthenticator` sketch switches on `NativeCallback`; the
+  `webcredentials:` service unverified (backend O4) and no entitlement
+  until S0.6 checks it (I-100); the callback path never under
+  `applinks` (O1), I-7's paths excepted from it; the owner's part is 03's
+  I-61; C-15 kept for the fallback and development builds.
+- §6.18: 23's `PickedFile` is TrackerKit's `WorkoutFileBytes` (09 §3.5),
+  which `PickedFiles.read` returns; `route.IMPORT_ACCEPT` →
+  `WorkoutRoute.importAccept`; the picker's closure hands the URLs to 09's
+  `WorkoutImportViewModel.choose(_:)`; the read pattern re-run with the
+  type in a separate module **[L]**; 09's `WorkoutFileReader.sniffFormat`
+  named beside the JS; the size cap cites 09's C-177 and I-70;
+  12's I-76 now points here (12 §7.13).
+- §6.19: the points are 09's `RouteProjection.points` (10's C-188),
+  from `WorkoutRoute.projectRoute`.
+- §8 item 7: the service the backend's notes name, unverified (O4), and
+  S0.6's check.
+
+**What the build found, and how it was settled.**
+
+| Report item | Settled | Ground |
+|---|---|---|
+| 09: `PickedFile` → `WorkoutFileBytes`, `Route.IMPORT_ACCEPT` → `WorkoutRoute.importAccept` | applied (§6.18) | 09 §3.5, its renames for 00 §5; the stub re-run |
+| 09: 23 owns `WorkoutFileTypes.swift` and `PickedFiles.swift`; C-177 (no cap, a `@concurrent` TrackerKit read) | already true; cited | §6.18 |
+| backend decision 1, O1, O4: the https callback, the fallback scheme, the associated domain unverified, never `applinks` | applied (§6.9, §8 item 7, I-100) | `backend-results.txt`; 03 §2.5 |
+| TrackerKit builds and tests on Linux with Swift 6.4.1 | applied (§4.8, §4.9); no statement here said it needs a Mac | `swift test` run 2026-12-17 |
+| r-tk-verify: `project.yml`, `Config/`, the asset catalogs and the app stubs are left for the Mac | already true: §4.3 with 00 §1.3's edits is the Mac's step | S0.2 |
+
+**P9.1 and #172.** P9.1 adds nothing to `project.yml`, the entitlements or
+Info.plist: the Keychain items share the App Group's access group already
+(C-17), and the accounts list is in the app's defaults. #172's reveal
+(`useBootReveal.js`, `--dur-reveal`, `html[data-vt='reveal']` in
+`base.css`) rests on the web's launch update gate, which has no
+counterpart here (the 2026-11-22 update log above; 11 §2.1 agrees: no update
+gate on iOS, the boot view gives way at once). `tokens.css` gained only
+`--dur-reveal`, a motion token, so §6.13's colours stand.
+
+**Checked and unchanged.** `oauth-client-backend.js` still has
+`claimPendingSignIn` and `CALLBACK_PARAMS` (`session`, `did`, `signin`,
+`error`), which §6.9 cites; D-29 (decisions.md) changes the sign-in's
+steps (11 §11.1's), not the web sheet underneath; nothing here quotes app
+copy, `notEncrypted`, the Atmosphere wording or the app's name.
+
+**Not verified.** The `webcredentials:` service and the AASA file for an
+`.https` callback (S0.6); whether `ASWebAuthenticationSession.Callback`'s
+`.https` matches a path with or without a trailing `/`; the SwiftUI
+sketches are still not compiled (no SDK here).
+
+### For 00 and the README
+
+**`project.yml`, 00 §1.3 edit 11 (new).** App Info.plist file key
+(`targets.Tracker.info.properties`), add:
+
+```yaml
+UTImportedTypeDeclarations:            # 23 §6.18: GPX as Apple DTS gave it, plus the MIME type
+  - UTTypeIdentifier: com.topografix.gpx
+    UTTypeReferenceURL: https://www.topografix.com/gpx.asp
+    UTTypeConformsTo: [public.data]
+    UTTypeTagSpecification:
+      public.filename-extension: [gpx]
+      public.mime-type: [application/gpx+xml]
+```
+
+XcodeGen 2.46.0 writes it into `Config/Tracker-Info.plist` as given
+**[X]**. Add to edit 9 (not added, deliberately): a FIT declaration (no
+published identifier; I-97), `CFBundleDocumentTypes` and
+`LSSupportsOpeningDocumentsInPlace` (the app opens no file from Files or
+the share sheet; I-99).
+
+**New Swift files for 00 §4** (app target, synchronized folder):
+
+| Path | Contents | Owner | Check |
+|---|---|---|---|
+| `Tracker/Platform/WorkoutFileTypes.swift` | `WorkoutFileTypes` (`gpx`, `allowed`) | 23 | first Mac build: §8 items 10 and 11 |
+| `Tracker/Platform/PickedFiles.swift` | `PickedFile`, `PickedFiles.read(_:)` (`@concurrent`; the security-scoped read, Apple-only) | 23 (12's import sheet and 09's model call it) | the §6.18 pattern **[L]**; on device, a picked iCloud Drive file reads |
+
+10's `RouteLine` (`Tracker/DesignSystem/Charts/RouteLine.swift`) draws
+through a `Shape` as §6.19 sketches; the file and its name stay 10's.
+The sketch's frame is `viewBox` (09 `route.projectRoute`'s `width` ×
+`height`, 10's `RouteLine(…viewBox:…)`), not projectRoute's `box`, and
+its stroke follows 10's sizes (2, 2.5, 3).
+
+**Reconcile with 12:** 12's I-76 defaults to (a), types resolved
+from the extensions at run time with a `.data` fallback. §6.18 answers
+it with (a) plus (b)'s imported GPX declaration (edit 11). With both in
+the tree, 12's default should become "as 23 §6.18" and drop the
+competing (a), so 00 §1.3 edit 11 has one owner and one reason.
+
+**Renames for 00 §5:** none.
+
+**Proposed rulings:**
+
+- **C-227.** The picked file's type never decides its format: the
+  picker's allowed types only filter what can be chosen, and 09's byte
+  sniff (`routeFiles.sniffFormat`) reads every file. A file's bytes are
+  read off the main actor (`@concurrent`), each URL under a balanced
+  security scope, held only in memory while 09 parses them, and never
+  written anywhere (09's rule on the full track).
+- **C-228.** No MapKit for a route: a route is drawn with SwiftUI's
+  `Shape` and `Path` from 09's projection, with no basemap and nothing
+  fetched (D-28); it is one image element to VoiceOver.
+
+**Owner questions:**
+
+- **I-97. FIT's type.** (a) No declaration; `UTType(filenameExtension:
+  "fit")` (a dynamic type when nothing declares FIT). (b) An imported
+  declaration under an identifier some other app may use (none was found
+  published). Default (a): Apple says to use the original identifier, and
+  there is none to use.
+- **I-98. If files are greyed out in the picker.** (a) Keep the
+  declared and extension-resolved types. (b) Accept any file (`.data`)
+  and let 09's sniff refuse the rest with its `isn’t a GPX or FIT file`
+  line. Default (a), switching to (b) if the first Mac check (§8 items 10
+  and 11) fails. This answers 12's I-76 from this side.
+- **I-99. Opening a GPX or FIT file from Files or the share sheet.**
+  (a) No: import starts on a workout's page, as on the web. (b) Register
+  the types (`CFBundleDocumentTypes`) and route an opened file to a
+  workout picker, then the import sheet. Default (a).
+
+**Build plan (README):** the P8.6 import item (12's import sheet, 09's
+reader) needs 00 §1.3 edit 11 and the two `Platform/` files above; the
+first Mac build checks §8 items 10 to 13.
+
+**Added by the reconcile:**
+
+- **00 §4 (files):** the `Tracker/Platform/PickedFiles.swift` row's
+  contents become `PickedFiles.read(_:) -> [WorkoutFileBytes]`
+  (`@concurrent`; the security-scoped read, Apple-only), with
+  `WorkoutFileBytes` TrackerKit's (09, `Services/WorkoutFileReader.swift`);
+  there is no `PickedFile`. No new file.
+- **00 §5 (renames):** 23's `PickedFile` → `WorkoutFileBytes` (09's
+  TrackerKit type); 23's `route.IMPORT_ACCEPT` → `WorkoutRoute.importAccept`;
+  §6.19's `route.projectRoute` points → `RouteProjection.points`
+  (`WorkoutRoute.projectRoute`, C-188); §6.9's
+  `authenticate(url:callbackScheme:)` → `authenticate(url:callback:
+  NativeCallback)` and `login(handle:)` → `login(_:redirectPath:)` (03's).
+- **00 §6.4 (pitfall):** an account switch never rebuilds the view tree
+  (no `.id(did)` on the root, no new scene content): the container stays
+  and its stores are rebound in process (C-127), and the shell starts
+  over by C-197.
+- **00 §1.2, §6.1:** 23 §4.8 and §5.2 now agree with them (every package
+  target nonisolated; `TrackerIntelligence`); 00 §1.2's note that 23 §4.8
+  verified the guards still holds.
+- **00 §1.3 edit 9 and §2's "Associated domains" row:** the https callback
+  (03's I-61) needs an associated domain before I-7 does:
+  `com.apple.developer.associated-domains: [webcredentials:<host>]` in
+  `Tracker.entitlements`, added only after S0.6 confirms the service (O4)
+  and I-100 names the host; when I-7 adds `applinks:`, its AASA lists
+  only I-7's paths, never the callback's (O1). Until then the row stays
+  "none". §2's "OAuth callback" row is 03's (`nativeCallback`, both
+  kinds).
+- **C-117's app-target half** (settled by the fold): §2.2's CI lines
+  run 01 4.5's `.none` grep over `Tracker/`, `TrackerWidgets/` and
+  `TrackerTests/` (a hit outside a `//` comment fails the step); the
+  package's targets are TrackerKit's `SourceLintTests`.
+- **New owner question:** I-100 (below). No new C-new: the rules this
+  update follows are 02's C-127, 03's C-135, 09's C-177,
+  10's C-188, 11's C-197 and 21's C-222.
+- **I-100 The callback's associated domain in the project** (§6.9;
+  follows 03's I-61). (a) The callback on the web app's own host:
+  `webcredentials:$(TRACKER_WEB_HOST)` (00 §1.4 already has the setting),
+  its AASA file served by the web project; (b) another host: a new
+  `TRACKER_OAUTH_CALLBACK_HOST` setting and `webcredentials:` on it, its
+  AASA there. Either way added only once S0.6's Mac check confirms the
+  service, with `TRACKER_OAUTH_CALLBACK_URL` in the release xcconfig the
+  https address, character for character the backend's entry. Default
+  (a), with I-61's default. Touches 00 §1.3, §1.4, §2; 03.
+- **README build plan:** S0.6 (first Mac build) checks §8 item 7 with 03's
+  check (an `.https(host:path:)` callback reaches the app with the domain
+  and file I-61 names) before the entitlement is added; S0.2's
+  package half is done and builds and tests on Linux (251 tests); A5.8's
+  import needs `PickedFiles` returning `WorkoutFileBytes` (09's placement).
+
+Read against the web at `ddecb23` (PRs #163, #166 to #169) where this file
+leans on it: `src/services/routeFiles.js` (`sniffFormat`,
+`MAIN_THREAD_MAX_BYTES`, `readWorkoutFiles`), `routeParse.worker.js`,
+`src/utils/route.js` (`IMPORT_ACCEPT`, `projectRoute`),
+`src/ui/charts/RouteLine.jsx`, `src/screens/shared/RouteFigure.jsx`,
+`src/screens/tracker/workout/ImportSheet.jsx`, and D-28 in
+`docs/design/decisions.md`. Apple's APIs for the new sections were
+fetched as DocC JSON on 2026-12-16 (§9's added line); the GPX declaration
+is from a forum post (secondary, marked). XcodeGen 2.46.0 was built here
+from its tag to render edit 11 **[X]**; the read pattern and the `Shape`
+isolation stub were compiled with Swift 6.4.1 **[L]** (scratch
+`/tmp/claude-0/s/917178381920/scratchpad/spec21-23-write/swift/picked/`,
+`swift/shape/`, `swift/scoped/`, `xg/`).
+
+| Section | Change | Source |
+|---|---|---|
+| §4.7 | `UTImportedTypeDeclarations` (file key); document types not added | §6.18 |
+| §6.18 (new) | `.fileImporter`, security-scoped URLs (not in corelibs Foundation), the GPX imported type, no FIT declaration, the allowed types, reading off the main actor, no size cap | DocC; forum 761431; `routeFiles.js`, `route.js#IMPORT_ACCEPT` |
+| §6.19 (new) | a route with `Shape` and `Path`, a constant stroke, `Canvas` compared, one image to VoiceOver, no MapKit | DocC; `RouteLine.jsx`, `route.js#projectRoute`; D-28 |
+| §8 | items 10 to 13 | — |
+| §9 | the symbol pages and the forum thread | — |
+
+**Checked and unchanged.** No Apple API this file already cites was
+re-researched, and no tag changed. Phase 8's other web changes (units,
+metrics, private columns, areas, workouts) are data and screens, none of
+which needs a project, toolchain or Info.plist change: no new target,
+entitlement, capability or background mode. `src/ui/tokens.css` did not
+change. #166 (granular OAuth scopes) is the BFF's, #168's
+legal pages are web pages (24 carries the native links), and #167 (motion)
+is 10's. Nothing here quotes app copy, `notEncrypted` or the app's name.
+
+**Verification (adversarial), 2026-12-16.** A second agent checked 21
+claims against the web at `HEAD` (`ddecb23`, read with `git show`) and
+against Apple's DocC JSON, which it fetched again itself and parsed with
+`python3 -I`.
+
+What passed:
+
+- `IMPORT_ACCEPT` verbatim.
+- `sniffFormat`'s order: `.FIT` at offset 8, a BOM, whitespace, `<?xml`
+  or `<gpx`, then the extension.
+- `MAIN_THREAD_MAX_BYTES`: GPX 6 MB, FIT 1 MB.
+- `FILE_PROBLEMS`' `isn’t a GPX or FIT file`.
+- RouteLine's `xMidYMid`/`xMaxYMid meet`, `non-scaling-stroke`,
+  `role="img"`, and its heights of 48, 88 and 180.
+- `projectRoute`'s return.
+- `fileImporter`'s declaration and both quotes;
+  `startAccessingSecurityScopedResource` (iOS 8, "leaks kernel
+  resources").
+- `UTType(importedAs:conformingTo:)` (iOS 14), and
+  `UTType(filenameExtension:conformingTo:)`'s "may provide a dynamic
+  type".
+- `Shape`'s `nonisolated protocol Shape : Sendable, Animatable, View`
+  (iOS 13); `isImage` (iOS 13); `accessibilityAddTraits` (iOS 14).
+- 00 §1.3's numbering (edit 10 exists, edit 9 is "Not added").
+- 12's route and import-sheet sections as cited.
+- `tokens.css` unchanged since `71efad6`.
+
+The diff covers every in-scope web change that touches this file.
+
+Corrections made:
+
+- §6.19's `RoutePath` framed its points by a `box`, the name of
+  `projectRoute`'s drawn bounds. The points live in its `width` ×
+  `height` viewBox, so a caller passing `box` would misplace the line. It
+  is now `viewBox`, matching 10's `RouteLine(…viewBox:…)`, and the fit
+  is named as 10's `RouteLineLayout`. The corrected `path(in:)` was
+  compiled as a stub (`swiftc` 6.4.1, `-default-isolation MainActor`,
+  Foundation's `CGRect`; `spec21-23-verify/swift/route/`). It places a
+  0 0 100 100 viewBox in a 300 × 88 rect at x 106 to 194 centred and at
+  212 to 300 aligned to the end, as SVG's `meet` does **[L]**.
+- The sketch stroked a `.md` (88 pt) route at 2. RouteLine's CSS gives
+  `.sm` 2, `.md` 2.5 and `.lg` 3, and the comment now lists all three.
+- Two references named 09 by a Swift type (`Route.IMPORT_ACCEPT`,
+  `Route.projectRoute`). They now use JS names, as the brief requires (09
+  is being written at the same time).
+- "12's I-76 is answered here" hid that 23's answer is not 12's
+  default (a). The text now says so, and "For 00" asks reconcile to
+  point 12 here.
+
+Still unverified: the writer's [X] (XcodeGen 2.46.0) and [L] runs, not
+repeated. Also: the GPX declaration (a secondary forum source); whether
+a dynamic FIT type can be picked; which thread runs `onCompletion`; and
+whether a `.scaleEffect` scales a stroke.
+
+### Build (2026-12-17: TrackerKit S0.8 and K2.1 to K2.1c)
+
+The package grew with S0.8's fixtures and Phase 2's first items (04's
+dates and durations, 07's units and figures, 09's workouts, routes and
+file readers), all built and tested on Linux; nothing in this file's
+Apple-only half changed. Changes by section:
+
+- §4.8: Build (2026-12-17): the Linux run's count, 480 tests in 45 suites
+  after S0.8 and K2.1 to K2.1c **[L]**.
+- §4.9: Build (2026-12-17): the test count in the package row (480 in 45).
+
+### Merge (2026-12-17: main `42a9fe7`, #177 and #175)
+
+The merge of main brought #177's goal plan into 01's model and 04's
+`Dates.dayStamp` and `stampDay` into the package: 7 more tests, none of
+them in this file's Apple-only half. Changes by section:
+
+- §4.8: Merge (2026-12-17): the Linux run's count, 487 tests in 45
+  suites after the merge **[L]**.
+- §4.9: Merge (2026-12-17): the test count in the package row (487 in 45).

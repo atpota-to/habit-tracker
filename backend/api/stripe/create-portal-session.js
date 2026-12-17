@@ -2,9 +2,11 @@
  * Stripe Billing Portal — let an existing supporter manage/cancel their support.
  *
  * POST with the frontend session token (Bearer). Resolves token → DID, looks up
- * the stored Stripe customer id for that DID, and 303-redirects to the hosted
- * billing portal. The frontend submits this as a form POST so the browser
- * follows the redirect.
+ * the stored Stripe customer id for that DID (the newest Stripe entitlement's,
+ * kept after the plan ends, so a lapsed supporter still reaches the portal),
+ * and 303-redirects to the hosted billing portal. 404 when the DID has none
+ * (never a Stripe supporter, or one through the App Store or Patreon only).
+ * The frontend submits this as a form POST so the browser follows the redirect.
  */
 
 const config = require('../../lib/config');

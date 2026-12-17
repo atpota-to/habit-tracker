@@ -9,7 +9,11 @@
  * Body: { collections: [nsid, ...], redirect_uri }
  *   - collections: what to add. The app's own lexicons are already in every
  *     sign-in; com.atproto.*, chat.bsky.* and tools.ozone.* are refused.
- *   - redirect_uri: where to land afterwards (an allowed frontend address).
+ *   - redirect_uri: where to land afterwards (an allowed frontend address, or
+ *     one of the native app's exact addresses (NATIVE_HTTPS_REDIRECTS or
+ *     NATIVE_REDIRECT_URIS): lib/config.js,
+ *     docs/ios/port/03-services.md §2.5; the callback hands the new session
+ *     back there as it does after a sign-in).
  *
  * The new scope is the base scope, plus every outside collection the account
  * already granted or connected before, plus the new ones: a step-up never
@@ -77,7 +81,7 @@ module.exports = async (req, res) => {
 
     const body = typeof req.body === 'string' ? safeJson(req.body) : req.body || {};
     const redirect = body.redirect_uri || body.redirect_url;
-    if (!redirect || !config.isAllowedFrontend(redirect)) {
+    if (!redirect || !config.isAllowedRedirect(redirect)) {
       return res.status(400).json({ success: false, error: 'Invalid redirect_uri. Must be an allowed frontend URL.', code: 'BAD_REDIRECT' });
     }
 

@@ -218,8 +218,9 @@ export async function loadUserFeed({ did, viewerDid = null, blockedDids = [], lo
 
 // ---- supporters (public badge) ---------------------------------------------
 
-// Which of `dids` actively support the app. The supporters table is public-read
-// by design (sql/016 — it's a badge, not a secret). Returns a Set of DIDs.
+// Which of `dids` actively support the app. The public trackerapp_supporters
+// view (did and status only, sql/027; current supporters alone) is
+// public-read by design: it's a badge, not a secret. Returns a Set of DIDs.
 export async function loadSupporterSet(dids = []) {
   const unique = [...new Set((dids || []).filter(Boolean))]
   if (!supabase || !unique.length) return new Set()

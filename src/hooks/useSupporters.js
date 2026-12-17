@@ -5,7 +5,7 @@ import { supabase } from '../services/supabase.js'
 /**
  * Who supports the app, for the supporter badge beside a name (plan P6.15;
  * data-map §3.2 `loadSupporterSet`, §6.12). The badge is public by design
- * (`trackerapp_supporters` is public-read: sql/016).
+ * (the public `trackerapp_supporters` view, did and status only, sql/027).
  *
  *   const supporters = useSupporterSet(rows.map((r) => r.did))   // a Set
  *   const yes = useIsSupporter(did)

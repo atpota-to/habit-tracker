@@ -97,6 +97,17 @@ adapter-toolkit page. Sources are in §19.
     on the device. A suggestion becomes public only when the person keeps
     it in a field they would otherwise type into, under that screen's
     normal public-record sentence.
+11. **Phase 8 (web `ddecb23`).** A measured tracker (07 `units.measureOf`)
+    takes figures through 07 only: the unit said, else the one its owner
+    reads, converted by `figures.displayToStoredNumber`, never through
+    Foundation's `Measurement` (07's C-161, which took in 21's
+    C-218). A free-text unit converts
+    nothing. A workout's moving time is read by 09 `workout.parseMoving`,
+    and a private column that can't be kept here is never asked for (08
+    `fieldPrivacy.privateInputLocks`). Idea shaping (§11.2), the part of
+    I-17's default set Phase 8 touches, keeps a unit as free text and
+    leaves the "Measure as distance" offer to New tracker; it proposes no
+    workout, no metrics, no column visibility and no areas (C-225).
 
 ---
 
@@ -901,6 +912,25 @@ the on-device unavailable states. That the same items remain in 27 is
    `\.isSignedOut`). Behind that, the store refuses every write with no
    account before any optimistic change (02 §1.19, `noAccount`), so a
    proposal applied as the session ends writes nothing.
+9. **One account at a time** (P9.1, D-29; reconcile 2026-12-17). Several
+   accounts can be signed in on the device; every feature acts as the
+   active one (03 §2.2a), over the store bound to it, and reads only its
+   records. An account change (a switch, an account added, a sign-out
+   that carries on) is an in-process swap that closes every sheet (02
+   §3.10, 11 C-197): a generation in flight is cancelled and a
+   proposal not yet applied is dropped, so nothing made from one
+   account's records is written as the next. A proposal applied as the
+   swap begins goes out as the account it was made for, or not at all
+   (02 C-128, `noAccount`). The device caches are kept apart by
+   account: a reflection by `(did, ISO week)`, a chart reading by its
+   tracker URI (which names its account), a tag by its entry URI. A
+   switch keeps them (the account is still signed in here). Signing out
+   of an account, or forgetting one on the Accounts sheet, removes its
+   cached text through its row of 02's account-change hub, at
+   `StoreSignOut.leaving` (`.signedOut`, `.forgotten`; 02 §3.10,
+   C-129, row 6; nothing at `arrived`), as C-103's clean-up does
+   for Spotlight. A generation is cancelled and a proposal dropped by the
+   shell's row before it (row 2: every overlay closes).
 
 ### 11.1 Log in words
 
@@ -946,7 +976,33 @@ t3 Coffee: count of cups
 t4 Reading: timer, categories Book, Article
 t5 Journal: notes
 t6 Lift: form with exercise (Squat, Bench, Deadlift), sets, reps, weight kg
+t7 Running: a run with distance km, moving time h:mm:ss, elevation gain m, average heart rate bpm
 ```
+
+Phase 8 (web `ddecb23`) fixes three things in these lines:
+
+- **A measured amount or column** (07 `units.measureOf`,
+  `figures.measureFor(t, field:)`) names its dimension in 07's word
+  (`DIMENSIONS[d].label`, lower-cased: distance, weight, volume, length,
+  elevation, temperature, speed) and the unit its owner reads (07
+  `figures.figureUnit(t, owner: true)`, the account's system or the
+  owner's pin): `t1 Run: distance in mi` on an imperial account. A
+  free-text amount says `amount in {unit}` (`Water: amount in glasses`).
+  The model is never told the stored base unit.
+- **A workout** (09 `workout.isWorkout`) reads `a {noun} with {columns}`,
+  the noun from 09 `SPORTS` (or `WORKOUT_FALLBACK`'s "workout") and the
+  columns in 09 `orderedColumns`' order. Each column is named by its
+  label lower-cased, as t6's are (09 `WORKOUT_FIELDS`: "Elevation gain",
+  "Average heart rate"), followed by the reader's unit. Moving time reads
+  as `moving time h:mm:ss`.
+- **A private column that can't be kept here** is left out of the line
+  and the schema, so the model never proposes a value the row can't hold.
+  For a new row, 08 `fieldPrivacy.privateInputLocks(t, writable:)` locks
+  it only when the personal space isn't available here (`writable` is
+  `privatePartSpace() != nil`). The `loading` lock ("hasn’t loaded yet")
+  applies only to editing an existing row before the parts are read, and
+  Log in words never edits. A private column that can be kept is asked for like any other; the
+  store's `addRow` puts its value in the row's part (08 `splitRow`).
 
 **One pass or two.** Build the union schema below and measure it with
 `try await SystemLanguageModel.default.tokenCount(for: schema)`. Take the
@@ -1024,7 +1080,12 @@ struct LogSchema {
         case .choice(let vocabulary):
             props.append(.init(name: "choice", schema: .init(name: "Choice_\(t.alias)", anyOf: vocabulary)))
         case .form(let fields):
-            for f in fields { props.append(.init(name: f.key, schema: fieldSchema(f, alias: t.alias), isOptional: true)) }
+            for f in fields {
+                props.append(.init(name: f.key, schema: fieldSchema(f, alias: t.alias), isOptional: true))
+                if case .measured = f.kind {      // P8.1: the unit the note used for this column, if any
+                    props.append(.init(name: "\(f.key)_unit", schema: .init(type: String.self), isOptional: true))
+                }
+            }
         }
         return DynamicGenerationSchema(name: "Log_\(t.alias)", properties: props)
     }
@@ -1032,6 +1093,9 @@ struct LogSchema {
     private func fieldSchema(_ f: CatalogField, alias: String) -> DynamicGenerationSchema {
         switch f.kind {
         case .number(let bounds): return .init(type: Double.self, guides: [.range(bounds)])
+        case .measured: return .init(type: Double.self, guides: [.range(0...100_000)])   // any of its units
+        case .moving: return .init(type: String.self,                                   // a workout's moving time
+                                   guides: [.pattern(/\d{1,3}(:[0-5]\d){0,2}/)])          // 09 parseMoving reads it
         case .text: return .init(type: String.self)
         case .choice(let vocabulary): return .init(name: "F_\(alias)_\(f.key)", anyOf: vocabulary)
         case .rating(let low, let high): return .init(type: Int.self, guides: [.range(low...high)])
@@ -1049,6 +1113,24 @@ struct LogSchema {
 - `entry` guardrails (min/max, else `0...100_000`);
 - `categories`, `vocabulary`;
 - `fields`, with their `min/max` turned to real values through `scale`.
+
+Phase 8 (web `ddecb23`) adds to it:
+
+- A measured amount's `bounds` are the default `0...100_000`, never its
+  guardrails: those are stored in the base unit (`guardrails.js`), and the
+  note may say any of the dimension's units. `LogValidation` checks the
+  guardrails after conversion, on stored integers.
+- A form field's kind is `.measured` for a number column with a
+  `dimension` (07 `figures.measureFor(t, field:)`), with a sibling
+  optional `{key}_unit`; `.moving` for a workout's moving time (09
+  `workout.isMovingField`), a `String` held to a clock shape by a
+  `.pattern` guide ([unverified] on a `DynamicGenerationSchema`; §18).
+  Other duration columns stay minutes, as before.
+- A column 08 `privateInputLocks` locks is not in `fields` at all
+  (§11.1 *Catalog*).
+- `CatalogField.read(from:)` returns a `RowValue.measured(amount, unit)`
+  or `.moving(text)` for those two, which `LogValidation` turns into
+  stored figures.
 
 An empty vocabulary falls back to `.note`, because an `anyOf` with no
 choices is invalid (`GenerationSchema.SchemaError.emptyTypeChoices`). The
@@ -1142,12 +1224,41 @@ struct LogDecoder {
 catalog, clock)` produces `[ValidatedLog]`, each with a store action or a
 refusal line:
 
-- Converts a measured `unit` that differs from the tracker's unit through
-  `Measurement`, for length, mass, volume and duration. Anything it can't
-  convert becomes `Check the unit: you said miles, Run counts km.` with the
-  switch off.
-- Scales with `toStored(value, scale:)` and runs `checkGuardrail`
-  (`Below the minimum of 2 km`, the store's own words, doc 02 §2.21).
+- **A measured amount or column** (07 `units.measureOf`,
+  `figures.measureFor`) converts through 07 and nothing else (C-161,
+  which took in C-218:
+  never `Measurement`, whose miles and pounds differ from the web's in the
+  stored integer). The unit said is read by
+  `units.recogniseUnit(said, dimension)` ("miles" → `mi`, "kms" → `km`,
+  "lbs" → `lb`); with none said it is the unit the owner reads
+  (`figures.figureUnit(t, owner: true)`); `figures.displayToStoredNumber(t,
+  amount, unit:, field:)` gives the stored integer. A word that names no
+  unit of the dimension (`units.isUnitOf`; "feet" reads as elevation, not
+  distance) becomes `Check the unit: you said feet, Run takes kilometres,
+  miles, metres or yards.` (07 `units.unitWords` of
+  `unitsForDimension`, joined "a, b, c or d") with the switch off. The
+  row prints the figure in the unit said (`measuredFigureStored(t, stored,
+  unit:, trim: true)`: `Run · 3 mi · today`).
+- **A free-text amount converts nothing** (D-24: only a measured tracker
+  converts; the MCP's `log` refuses another unit the same way,
+  `mcp/src/atproto.js#refuseOtherUnit`). A said unit other than the
+  tracker's own, compared trimmed and case-folded, becomes `Check the
+  unit: you said mugs, Coffee counts cups.` with the switch off.
+- Scales a free-text figure with `toStored(value, scale:)`, then runs
+  `checkGuardrail` on the stored integer (`Below the minimum of 2 km`, the
+  store's own words, doc 02 §2.21). Since P8.1 a measured tracker's bound
+  prints in the reader's unit (`Over the daily cap of 31.07 mi`).
+- **A workout's moving time** reads through 09 `workout.parseMoving`
+  (`52` → 3120, `52:10` → 3130, `1:02:05` → 3725 whole seconds). Text it
+  can't read gives `Moving time needs h:mm:ss, mm:ss or minutes.`
+  (`dataset.js#MOVING_ERROR`) with the switch off.
+- **A private column.** A column locked when the catalog was built never
+  reached the schema. At tap time `apply` takes the locks again (08
+  `privateInputLocks`) and drops a value whose column has locked since
+  (08 `rowLocks.withoutLocked`), so a row never carries a private value
+  into the public entry; the store's `addRow` splits the rest (08
+  `splitRow`). No Log in words row carries a route, `startedAt`/`endedAt`
+  or `auto`: only an import does (09).
 - Clamps note text to 3,000 graphemes, and drops a note whose text doesn't
   occur in the input. That second check is a cheap guard against invented
   journal text.
@@ -1156,6 +1267,25 @@ refusal line:
   end minus the minutes, and both stay editable in the sheet.
 - Toggle "done" becomes `logNumber(t, value: 1)`, as in `agentInstructions.js`
   ("use `1` to mark done today").
+
+Phase 8 vectors for `LogValidationTests` (from
+`/tmp/claude-0/s/917178381920/scratchpad/spec21-23-write/v4.mjs`, Node 22,
+`TZ=Europe/London`, over `ddecb23`'s `units.js`, `figures.js`,
+`guardrails.js` and `workout.js`; Run measures distance, base m at scale
+3, with a daily cap of 50 km; Weight measures mass, g at 1; Coffee is free
+text, `cups` at 0):
+
+| Account | Tracker, amount, unit said | Unit read | Stored | Row figure or refusal |
+|---|---|---|---|---|
+| metric | Run, 5, none | `km` | 5000000 | `5 km` |
+| metric | Run, 3, "miles" | `mi` | 4828032 | `3 mi` |
+| metric | Run, 10, "kms" | `km` | 10000000 | `10 km` |
+| imperial | Run, 5, none | `mi` | 8046720 | `5 mi` |
+| imperial | Run, 60, none | `mi` | 96560640 | `Over the daily cap of 31.07 mi` |
+| metric | Run, 5, "feet" | (`ft`, elevation) | — | `Check the unit: you said feet, Run takes kilometres, miles, metres or yards.` |
+| metric | Weight, 150, "lbs" | `lb` | 680389 | `150 lb` |
+| metric | Coffee, 2, "cups" | `cups` | 2 | `2 cups` |
+| metric | Coffee, 2, "mugs" | — | — | `Check the unit: you said mugs, Coffee counts cups.` |
 
 **Apply** (`@MainActor`, only on tap):
 
@@ -1305,6 +1435,54 @@ stay at the account defaults (D-6) and are the person's choice in the flow.
 `question` fills the draft's `prompt` (max 120 graphemes, sentence case,
 must end with "?", else dropped).
 
+**Phase 8** (web `ddecb23`; C-225). `spec.js` gained a `measures:`
+line and a `unit pin:` line, and New tracker gained A workout, metrics in
+settings, a column's Who can see it, areas and a workout's routes.
+`IdeaSpec` writes none of them:
+
+- **A unit stays free text.** The idea's `unit` (and a column's) is
+  written as typed, `unit: km`, never with `measures:` or `unit pin:`.
+  New tracker's How you log it then offers `Measure as distance` for a
+  unit 07 knows (`units.recogniseUnit`; mass reads `Measure as weight`),
+  which the person taps or leaves, as on the web, where a typed unit is
+  "offered as one, never applied" (`InputFields.jsx`, `FieldsEditor.jsx`).
+  The tap runs 05 `trackerForm.setMeasure`, which moves the goal's figures
+  into the base unit. Writing `measures:` from the model would be wrong
+  twice: a measured spec reads every goal figure in the base unit
+  (`reach 20` on a distance is 20 m), and it drops a typed unit with an
+  error (`Unit: a tracker that measures distance keeps its figures in m,
+  so "km" was left out.`). First run has no How you log it, so a shaped
+  first-run idea keeps its free-text unit; the tracker's settings offer
+  the measure until its first entry, after which 05 `locksFor` fixes it
+  (I-94).
+- **No workout.** `Kind` has no workout case: the spec grammar has no
+  `entryMode` or `sport`, and the web's typed idea search leaves the
+  workout templates and Bike maintenance out too (05
+  `onboardingPresets.SEARCH_PRESETS`). A workout is New tracker's tenth
+  kind, chosen on step 1 with its sport (05 `trackerForm.pickSport`)
+  (I-95).
+- **No metrics, column visibility, areas or routes.** New tracker has no
+  Metrics section (a workout starts with its sport's, 09
+  `defaultMetrics`); who sees a column, which areas hold the tracker and a
+  workout's routes are the person's choices, like `visibility`.
+
+Vectors (`/tmp/claude-0/s/917178381920/scratchpad/spec21-23-write/v3.mjs`,
+Node 22, `TZ=Europe/London`, metric account, `ddecb23`'s `spec.js`,
+`trackerDraft.js` and `trackerForm.js`), for `IdeaSpecTests`:
+
+| Spec text (after `name: Run`, `substrate: number`) | `parseSpec` | Then `setMeasure(d, "distance", "km")` |
+|---|---|---|
+| `input: value`, `unit: km`, `decimals: 1`, `goal: reach 20 sum per week` (what `IdeaSpec` writes) | no errors; `unit: km`, `scale: 1`; `targetValue` 200 | `dimension: distance`; `targetValue` 20000000 (20 km as m at scale 3) |
+| `input: value`, `measures: distance`, `unit: km`, `goal: reach 20 sum per week` | the `Unit: …` error above; `unit: m`, `scale: 3`; `targetValue` 20000 (20 m) | — |
+| `input: value`, `measures: distance`, `goal: reach 20000 sum per week` | no errors; `targetValue` 20000000 | — |
+| `input: counter`, `measures: distance` | `Measures: only an amount (input: value) measures.` | — |
+| `input: value`, `measures: furlongs` | `Measures: "furlongs" is not something this app measures. Use distance, mass, volume, length, elevation, temperature or speed.` | — |
+
+`recogniseUnit("km")` gives `{ dimension: distance, unit: km }`, so the
+first row's draft shows the offer. A form column (`column: Weight - number
+kg (1 dp)`) parses to a free `unit: kg`, `scale: 1` column, offered the
+same way on its row.
+
 Options: `.greedy`. Prompt: `"Set up a tracker for: \(text)"`. Instructions:
 three lines on what each kind means, plus `Prompts.localeLine()`.
 
@@ -1314,7 +1492,8 @@ three lines on what each kind means, plus `Prompts.localeLine()`.
 - A card on You (or in Insights; the owner decides where) with two to four
   short notes about the week and one question for the next.
 - It streams in when the card first appears in a new week.
-- It is cached on the device per ISO week and never written to the PDS.
+- It is cached on the device per account and ISO week (§11.0 rule 9) and
+  never written to the PDS.
 - A `Keep as a note` action is optional (open question 3). It would save the
   text to the person's chosen list tracker, under the public-record sentence.
 
@@ -1329,6 +1508,16 @@ Check-ins: 5 of 7 evenings
 ```
 
 These lines follow spec §7: units after values, durations as `4h 10m`.
+Since P8.1 a measured tracker's figures are printed by 07's figures in
+the owner's units (`Run: 3 days, 8.82 mi, …` on an imperial account, as
+`goals.js` and `charts.js` now print them), and a workout's line is its
+week in 09's words (`Running: 4 runs, 27.5 km`); `numberGuard` checks the
+generated text against those printed figures, never the stored ones. A
+private column's values (08 `privateFieldKeys`) stay in the facts: the
+reflection lives only on the device (§11.0 rule 3). If I-20's `Keep as a
+note` is ever approved, a reflection that can be kept leaves them out,
+since kept text is a public record (08 `broadcastFields` decides what
+others may read).
 
 Then the person's **own** list notes and check-in notes from the week, newest
 first, each cut to 280 characters. They are budgeted with `tokenCount(for:)`
@@ -1420,6 +1609,14 @@ Options: `temperature: 0.6`. Drop chips that fail `CopyStyle`, repeat the
 answer verbatim, or exceed 40 characters. This sits next to doc 11's `Suggest`
 for the check-in question (`CheckinQuestion`), which uses the same pattern.
 
+Phase 8 changes only what `Suggest` is given (it is in I-17's default
+set): a measured tracker's unit is the one its owner reads (07
+`figures.figureUnit`), as the default question says it (`How many mi
+today?`, `checkinFlow.js#questionFor`), and a workout gives its sport's
+noun ("run"), its default question being the sport's (`Did you run
+today?`, 09 `SPORTS`). The answer formatted for note starters follows
+07's figures the same way.
+
 ### 11.5 Plain-words chart readings
 
 **What.**
@@ -1508,6 +1705,12 @@ Spotlight donation work, an artboard, and evals for grounding.
   - `LogInWordsIntent` takes a `String` parameter `What happened?`.
   - It sets `allowedExecutionTargets = .main`, because writes need the
     store (doc 21 §3.4).
+  - It acts as the active account, as every intent does (doc 21 §3.5,
+    "One account at a time"): with none it throws
+    `IntentFailure.signedOut`. Each proposal names its tracker's id, which
+    names its account, so if the account changes while the confirmation is
+    up the service refuses the writes with `IntentFailure.otherAccount`
+    and nothing lands in the next account (§11.0 rule 9).
   - It runs the §11.1 pipeline and calls `requestConfirmation` with a
     snippet listing the proposed logs. On confirm it writes through
     `TrackerIntentService`.
@@ -1565,7 +1768,9 @@ dialog.
   names. Matching is case-folded and accent-folded, with a prefix or contains
   test plus a tiny verb table ("ran" → run, "slept" → sleep, "read" →
   reading). It feeds the same proposal sheet. Proposals it can't tie to a
-  tracker go to "Not logged". It also runs first when the model is ready,
+  tracker go to "Not logged". Its units go through the same
+  `LogValidation` (07 `recogniseUnit` and `displayToStoredNumber` on a
+  measured tracker, P8.1). It also runs first when the model is ready,
   for an instant preview, and the model result replaces it.
 - **Templates.** `WeekFacts` and `ChartFacts` render their fact lines as
   sentences. They read as an honest summary on their own, so the cards never
@@ -1602,7 +1807,10 @@ UI (FocusLayout)  →  IntelligenceService.logInWords(text)          @MainActor
 | Log in words title (h1) | `Log in your own words` |
 | Proposal sheet title | `Log these?` |
 | Unmatched row | `Not logged: “{words}”. No tracker matches.` + link `New tracker` |
-| Unit mismatch | `Check the unit: you said {said}, {Tracker} counts {unit}.` |
+| Unit mismatch (free text) | `Check the unit: you said {said}, {Tracker} counts {unit}.` |
+| Unit mismatch (measured, P8.1) | `Check the unit: you said {said}, {Tracker} takes {units}.` (07 `unitWords`, "a, b, c or d") |
+| Moving time unread (P8.5) | `Moving time needs h:mm:ss, mm:ss or minutes.` (`dataset.js#MOVING_ERROR`) |
+| Private column locked (P8.3) | `Kept in your private space, which isn’t available here.` (08's `PRIVATE_LOCK_WORDS.unavailable`) beside the locked input, as the log sheet; never `.loading`, which only an edit gets |
 | Commit button | `Log {n}` / disabled note `Switch one on to log it.` |
 | AI label (one per surface) | `Suggested by Apple Intelligence on this iPhone. Check it before you keep it.` (owner to confirm) |
 | Turned off | `Turn on Apple Intelligence in Settings to log in your own words.` |
@@ -1645,10 +1853,16 @@ All use `’` (doc 12 §12.3 item 2), no exclamation marks and no em dashes.
    - `LogCatalog.build` honours the loggable rules, and keeps a tracker in
      a space that `loggableTrackers` would leave out (§11.1);
    - `LogValidation` handles scale, guardrails, unit conversion, the
-     note-substring check and days;
+     note-substring check and days; since P8.1 the §11.1 vector table (07
+     only, never `Measurement`), a moving time through 09 `parseMoving`,
+     and a value whose column locked between propose and tap dropped (08
+     `privateInputLocks`, `rowLocks.withoutLocked`);
+   - `LogCatalog` lines: a measured tracker in the owner's unit, a
+     workout's `a run with …`, a locked private column left out;
    - `QuickParse` vectors;
    - `IdeaSpec` emits spec text, and `parseSpec` round-trips it for each
-     `kind` and goal;
+     `kind` and goal; it never writes `measures:` or `unit pin:`, and the
+     §11.2 Phase 8 vectors hold;
    - `WeekFacts` and `ChartFacts` templates;
    - `numberGuard` and `CopyStyle`.
 2. **Evals on device or Mac (`TrackerIntelligenceEvals`).** A fixture account
@@ -1713,6 +1927,10 @@ All use `’` (doc 12 §12.3 item 2), no exclamation marks and no em dashes.
 7. **Languages.** The app's UI languages decide where the model works.
    Ship the English prompts first, and only offer features where
    `supportsLocale()` is true.
+8. **Phase 8 (web `ddecb23`).** A shaped idea's unit (I-94), a
+   workout from a sentence (I-95) and another unit said for a
+   free-text tracker in Log in words (I-96) are in the 2026-12-16
+   update log, each with its default.
 
 ---
 
@@ -1759,6 +1977,15 @@ All use `’` (doc 12 §12.3 item 2), no exclamation marks and no em dashes.
 13. **Whether one `streamResponse` can be iterated and then `collect()`ed.**
     §11.3 avoids the question by rebuilding the value from the last
     `rawContent` with the macro-generated `init(_:)`.
+14. **A `.pattern` guide on a `DynamicGenerationSchema` string** (§11.1's
+    `.moving`). `GenerationGuide<String>.pattern(_:)` is listed [26] (§4),
+    and `DynamicGenerationSchema(type:guides:)` takes guides, but no
+    listing shows the two together. If it isn't honoured, the moving time
+    stays a free `String` and `parseMoving` still refuses what it can't
+    read.
+15. **Whether the model copies a unit word as written** ("kms", "lbs")
+    into the optional `unit` property, or normalises it. `recogniseUnit`
+    reads both; the evals (§16) should include both.
 
 ---
 
@@ -1981,3 +2208,183 @@ unchanged, and §8 still has the check-in's `N` for a note (§11.4). No
 string here names the app or quotes `notEncrypted`, so D-8 and the app-name
 constant change nothing. I-17 to I-20 are untouched by D-8, D-22 and D-23;
 D-22 adds only rule 8.
+
+## Update log (2026-12-16: web 71efad6 → ddecb23)
+
+### Reconcile (2026-12-17: web ddecb23 → 2ac5180, and what the build found)
+
+Read with `git diff ddecb23 2ac5180` on the web files this spec cites. Two
+changed: CLAUDE.md (P9.1, D-29; the Atmosphere wording) and `spec.md` (§7's
+Atmosphere copy rule, §10.32). None of this spec's copy names the network,
+so the Atmosphere rule changes nothing here; the parsers, `spec.js`,
+`trackerDraft.js`, `trackerForm.js`, `units.js` and `figures.js` are
+unchanged. The iOS specs it cites (01, 11, 13) changed only where this
+spec doesn't quote them (01's `SPACE_COPY.alpha`; 11's and 13's P9.1
+screens); 11 §7.1's "never auto-writes" still stands.
+
+| Section | Change | Rests on |
+|---|---|---|
+| §11.0 | Rule 9, one account at a time: the active account only, a swap cancels a generation and drops unapplied proposals, caches kept apart by account, removed on sign-out or forget through `StoreSignOut.leaving` | 03 §2.2a; 02 §3.10, C-128; 11 C-197; 00 C-103 |
+| §11.3 | The reflection's cache is per account and ISO week | §11.0 rule 9 |
+| §11.9 | `LogInWordsIntent` acts as the active account; a swap under its confirmation is refused by 21's facade (`otherAccount`) | 21 §3.5 (C-222) |
+| For 00 | Second check: the README line says what rule 9 asks of N6.4's default set (no cache, only the swap's cancel and drop) and that the cache clean-up waits with I-17's features | README N6.4; I-17 |
+
+No build report named this spec.
+
+### For 00 and the README
+
+**New Swift files for 00 §4:** none. The Phase 8 changes sit in files 00
+§4 already lists for 22 (TrackerKit's `Intelligence/LogCatalog.swift`,
+`ProposedLog.swift`, `LogValidation.swift`, `QuickParse.swift`,
+`IdeaSpec.swift`, `WeekFacts.swift` and their tests;
+`TrackerIntelligence/Logging/LogSchema.swift`, `LogDecoder.swift`), and
+need 07's `units`/`figures`, 08's `fieldPrivacy`/`rowLocks` and 09's
+`workout` ports first. New cases: `CatalogField.Kind.measured` and
+`.moving`, `RowValue.measured(amount:unit:)` and `.moving(text:)`.
+
+**Renames for 00 §5:** none.
+
+**Proposed rulings:**
+
+- **C-225.** `IdeaSpec` (the `TrackerIdea` → spec text mapping)
+  writes a unit as free text and never a `measures:` or `unit pin:` line,
+  and nothing for `entryMode`, `sport`, metrics, a column's visibility,
+  areas or routes. A unit 07 recognises is offered in New tracker's How
+  you log it (`Measure as distance`), never applied by the model, as the
+  web offers a typed unit and never applies it. Reason: a measured spec
+  reads goal figures in the base unit, so the model's `reach 20` (km)
+  would store 20 m.
+- C-218 (21's update log: no figure converts through Foundation's
+  `Measurement`) binds Log in words too, as 07's C-161 already does
+  (it names "the on-device parser (22)"); this spec's old "converts …
+  through `Measurement`" bullet is gone.
+
+**Owner questions:**
+
+- **I-94. A shaped idea's unit.** (a) Free text, with New tracker's
+  offer; first run keeps it free, measurable from the tracker's settings
+  until the first entry. (b) When 07 `recogniseUnit` names a dimension,
+  `IdeaSpec` writes `measures:` and converts the goal's figures to the
+  base unit in code (07 conversions), in first run and New tracker alike.
+  Default (a): the web never measures a typed unit silently.
+- **I-95. A workout from a sentence.** (a) Not in v1: `Kind` has no
+  workout, the typed idea search leaves the workout templates out, and A
+  workout is chosen on step 1. (b) A `workout(sport)` kind that opens
+  New tracker through 05 `trackerForm.pickSport` instead of spec text.
+  Default (a).
+- **I-96. Another unit said for a free-text tracker** (Log in
+  words, not in v1). (a) Refused with the switch off, as the MCP's `log`
+  refuses (`Check the unit: you said mugs, Coffee counts cups.`). (b) When
+  both words are units 07 knows in one dimension (a free `km` tracker,
+  "miles" said), convert through 07 anyway. Default (a): D-24 converts
+  only a measured tracker; the old design converted through
+  `Measurement`.
+
+**Build plan (README N6.4):** no new item. Idea shaping (§11.2) follows
+C-225, and `Suggest` for the check-in question takes the reader's
+unit and a workout's sport (§11.4). Both wait for the K2 ports of 05
+(`spec.js`, `trackerDraft.js`, `trackerForm.js`) and 07.
+
+**Added by the reconcile** (2026-12-17):
+
+- **New files (00 §4):** none. The device cache of reflections (§11.3)
+  keys by `(did, ISO week)`; its clean-up is 22's row of the app's
+  account-change hub (02 §3.10, C-129, row 6), at
+  `StoreSignOut.leaving` beside C-103's.
+- **Renames (00 §5):** none.
+- **Pitfalls (00 §6.4):** a proposal sheet or a Siri confirmation can
+  outlive an account change; it must never write as the next account
+  (§11.0 rule 9; 21's facade refuses another account's tracker id).
+- **C-226 Foundation Models caches are per account.** Every cache
+  of generated text keys by the account (a reflection by `(did, ISO
+  week)`, a reading by tracker URI, a tag by entry URI); a switch keeps
+  them; signing out of an account or forgetting it removes its entries at
+  `StoreSignOut.leaving` (`.signedOut`, `.forgotten`), its row of 02's
+  account-change hub (C-129). Owners 22, 02 (the hub).
+- **README build plan:** N6.4 also needs K3.6's several-accounts step (02
+  §4 step 14a: `StoreSignOut.leaving`) for rule 9: its default set
+  (idea shaping, `Suggest`) caches nothing, so there it is the swap's
+  cancel and drop; the cache clean-up comes with the features that wait
+  for I-17 (the reflection, chart readings, journal tags).
+
+Read against the web at `ddecb23` (PRs #163, #166 to #169) on every web
+file this spec cites: `src/utils/spec.js`, `trackerDraft.js`,
+`trackerForm.js` (`draftMeasure`, `setMeasure`, `pickSport`),
+`firstRunIdeas.js`, `constants/onboardingPresets.js` (`SEARCH_PRESETS`),
+`agentInstructions.js`, `goals.js`, `analytics.js`, `charts.js`,
+`guardrails.js`, `checkinFlow.js#questionFor`, `units.js`, `figures.js`,
+`workout.js`, `dataset.js`, `fieldPrivacy.js`, `rowLocks.js`, and
+`mcp/src/atproto.js`. Apple's APIs were not re-researched; the one new
+API use (a `.pattern` guide on a dynamic schema) is §18 item 14. Vectors
+from `/tmp/claude-0/s/917178381920/scratchpad/spec21-23-write/v3.mjs`
+and `v4.mjs` (Node 22, `TZ=Europe/London`, importing a `git archive` of
+`ddecb23`'s `src/`).
+
+| Section | Change | Web source at HEAD |
+|---|---|---|
+| §0 | point 11: Phase 8 in one paragraph | CLAUDE.md "Units" to "Routes" |
+| §11.1 *Catalog* | measured lines in the owner's unit, a workout's line, locked private columns left out | `figures.js#figureUnit`, `measureFor`; `units.js#DIMENSIONS`; `workout.js#SPORTS`, `orderedColumns`; `fieldPrivacy.js#privateInputLocks` |
+| §11.1 schema, `CatalogTracker.shape` | `.measured` and `.moving` field kinds, the `{key}_unit` property, a measured amount's bounds | `guardrails.js` (bounds stored in the base unit), `workout.js#isMovingField` |
+| §11.1 *Validation* | 07-only conversion, free text converts nothing, the guardrail's reader's unit, moving time, private columns at tap time; the vector table | `figures.js#displayToStoredNumber`, `measuredFigureStored`; `units.js#recogniseUnit`, `isUnitOf`, `unitWords`; `guardrails.js#checkGuardrail`; `workout.js#parseMoving`; `dataset.js#MOVING_ERROR`; `rowLocks.js#withoutLocked`; `mcp/src/atproto.js#refuseOtherUnit` |
+| §11.2 *Mapping* | Phase 8: free-text units and the offer, no workout, no metrics, visibility, areas or routes; the vector table | `spec.js` (`measures:`, `unit pin:`), `trackerDraft.js#draftFromSpec`, `trackerForm.js#draftMeasure`, `setMeasure`, `pickSport`; `InputFields.jsx`, `FieldsEditor.jsx`; `onboardingPresets.js#SEARCH_PRESETS` |
+| §11.3 | week facts in the owner's units, a workout's line, private columns and `Keep as a note` | `goals.js`, `charts.js`, `figures.js`; `fieldPrivacy.js` |
+| §11.4 | `Suggest`'s inputs: the reader's unit, a workout's sport | `checkinFlow.js#questionFor` |
+| §12 | `QuickParse` units through `LogValidation` | — |
+| §14 | copy rows: the measured unit refusal, moving time, a locked column | `units.js#unitWords`, `dataset.js#MOVING_ERROR`, `fieldPrivacy.js#PRIVATE_LOCK_WORDS` |
+| §16, §17, §18 | tests; open question 8; unverified items 14 and 15 | — |
+
+**Checked and unchanged.** `loggableTrackers` (the catalog's three rules)
+did not change; `agentInstructions.js` gained measured, private-column and
+workout guidance for agents, which Log in words handles through the store
+instead. `analytics.js` changed only `findSessionConflicts` (an imported
+workout row is no double stop). `goals.js` changed only labels, so goal
+status, streaks and `REACH_AGG_FOR_INPUT` are as §11.2 reads them, and
+`kinds.js` did not change. The first-run catalog ideas Running, Weight and
+Workouts' weight column now measure (`firstRunIdeas.js`); a typed first-run idea
+is still a yes/no on the web, and `findIdea` still picks a catalog idea
+before any shaping. Time, list and choice logging, note starters' rules,
+alt text and chart readings' guard are unchanged apart from the printed
+figures. No string here names the app or quotes `notEncrypted`. #166
+(granular scopes), #167 (motion), #168 (legal pages) and #169 (docs)
+touch nothing here.
+
+**Verification (adversarial), 2026-12-16.** A second agent checked 24
+claims against the web at `HEAD` (`ddecb23`, read with `git show`) and
+re-ran §11.1's and §11.2's vectors itself with Node 22 under
+`TZ=Europe/London`, over a `git archive` of `src/`
+(`spec21-23-verify/js/c.mjs`). Every vector matched, including:
+
+- the nine Validation rows (`Over the daily cap of 31.07 mi`, 96560640,
+  680389, the feet and mugs refusals);
+- the five `parseSpec` rows, with their errors verbatim;
+- `setMeasure`'s 20000000;
+- `recogniseUnit` on `kms`, `feet`, `lbs`, `l` and `in`;
+- `questionFor` measured (`How many mi today?`) and a workout's (`Did you
+  run today?`).
+
+These also held: `DIMENSIONS`' lower-cased labels (`weight` for mass);
+`measureOfferWords` (`Measure as distance`, mass `Measure as weight`);
+`rowLocks.withoutLocked`; `MOVING_ERROR`; `analytics.js`'s one change;
+`goals.js`'s label-only change; and Coffee as a counter with the
+free-text unit `cups` (the `coffee-cups` preset), so its rows stand. The
+diff covers every in-scope web change; `mcp/src/*` and
+`agentInstructions.js` reach 22 only as the refusal wording it mirrors.
+
+Corrections made:
+
+- t7's catalog line named two columns by shortened words. The rule now
+  names each column by its label lower-cased, as t6 does: `elevation gain
+  m, average heart rate bpm` (09 `WORKOUT_FIELDS`).
+- The catalog said a private column also locks when the personal space
+  "hasn't loaded". For a new row, 08 `privateInputLocks` locks only when
+  the space isn't writable; `loading` is an edit's lock, and Log in words
+  never edits. §14's copy row now names
+  `PRIVATE_LOCK_WORDS.unavailable` alone.
+- "Checked and unchanged" named a Strength idea. The first-run idea is
+  Workouts (`firstRunIdeas.js`, key `workouts`).
+- "For 00" now notes that 07's C-161 already binds this spec.
+
+Still unverified: §18 items 14 and 15 (a `.pattern` guide on a
+`DynamicGenerationSchema`; the model's reading of unit words), and 09's
+Swift names (09 is being written at the same time and is cited by JS
+name).

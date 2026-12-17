@@ -24,8 +24,22 @@ D-8, D-12, D-14, D-17), `scripts/design/check-tokens.mjs`, `src/app/theme.js`,
 D4b, D5, D6, D7, D8, D9, D11, D13, D14, D16, DD1, DD2, DD3, DD5
 (`docs/design/artboards/png/`). Written from web `80b1978`; brought up to web
 `71efad6` on 2026-11-22 (motion, the accessibility rules of spec §8, the
-signed-out read-only variants, the P7.2 icon and splash): the Update log at
-the end lists what changed and where it comes from.
+signed-out read-only variants, the P7.2 icon and splash), and to web
+`ddecb23` on 2026-12-16 (#167's motion polish: a one-tap action's done
+mark, a bar's moving fill, toasts and menus that fade as they go, the undo
+strip's words; Phase 8's primitives: `RouteLine`, TrackerRow's metric
+lines, ProgressBar's tint tone, static metric tiles, `decimals` on
+AmountInput and Stepper, the AmountInput figure that fits its slot,
+ListRow's tracker density, FeedCard's `media`; read at HEAD for that pass:
+`src/ui/useJustDone.js`, `src/ui/charts/RouteLine.jsx`, the gallery's
+sections 20 to 23, and, for what calls them, `screens/shared/RouteFigure.jsx`
+(12's), `utils/route.js#projectRoute` (09's) and
+`screens/tracker/MetricTiles.jsx` (12's)), and to web `2ac5180` on
+2026-12-17 with what the TrackerKit build found (#173: a list row's rules
+giving way beside a lit row, and what an account change means for the
+theme, haptics and key hints; #172: the `--dur-reveal` token, not ported;
+the names `DesignTokens/` and `Util/Labels.swift` were built with): the
+Update logs at the end list what changed and where it comes from.
 
 **Contents**
 
@@ -77,7 +91,8 @@ Rules carried over verbatim from the web (they are what makes it Concept D):
 
 - **Colour names the tracker.** A tracker's colour comes from its `color`
   field, resolved to a label id (`brick`, `slate`, `mustard`, `moss`, `plum`,
-  `kraft`, else `grey`) by TrackerKit's port of `utils/labels.js#labelOf`, and
+  `kraft`, else `grey`) by TrackerKit's `TrackerLabels.colorIdOf(_:)` (04's
+  port of `utils/labels.js#labelOf`, grey for no label), and
   applied through the environment (`.trackerLabel(_:)`, §3.1). No view turns
   an id into a colour itself and no view reads the raw palette.
 - **Status is never a colour.** Done is the tracker's tint with a check,
@@ -99,26 +114,30 @@ Rules carried over verbatim from the web (they are what makes it Concept D):
 
 ```
 ios/
-  TrackerKit/                         Swift package (builds and tests on Linux)
+  Tools/export-tokens.mjs             writes NeutralTokens, LabelTokens and the TokenOracle from tokens.css and check-tokens.mjs (built)
+  Packages/TrackerKit/                Swift package (builds and tests on Linux)
     Sources/TrackerKit/DesignTokens/
-      RGBA.swift                      public struct RGBA: Sendable, Hashable (r, g, b 0…255 and a 0…1, all Double), hex init, over(), mix()
-      ThemedColor.swift               public struct ThemedColor: Sendable, Hashable { light: RGBA, dark: RGBA }
-      NeutralTokens.swift             every non-label colour token (§3.2), raw
-      LabelTokens.swift               TrackerLabel × role × theme (§3.3), raw
-      Contrast.swift                  WCAG luminance and ratio
+      RGBA.swift                      public struct RGBA: Sendable, Hashable (r, g, b 0…255 and a 0…1, all Double), init(_: UInt32, a:), init?(hex:), over, mix, rounded(), hexString (built)
+      ThemedColor.swift               public struct ThemedColor: Sendable, Hashable { light: RGBA, dark: RGBA }, ThemedColor.Theme (built)
+      NeutralTokens.swift             every non-label colour token (§3.2) and the shadow colours (§3.5), raw; generated (built)
+      LabelTokens.swift               LabelRole, LabelColors, LabelTokens: label × role × theme (§3.3), raw; generated (built)
+      Contrast.swift                  WCAG luminance and ratio, ContrastPairs, the composites (§3.4, §3.7) (built)
       DesignMetrics.swift             radii, space, sizes, durations (§5), as CGFloat-free Doubles
-      ChartGeometry.swift             MiniBars/MiniLine/TrendLine/Ring/MonthGrid maths (§13)
+      ChartGeometry.swift             MiniBars/MiniLine/TrendLine/Ring/MonthGrid maths, RouteLineLayout and AmountFit (§13)
       A11yText.swift                  the composed text alternatives (§13)
-    Sources/TrackerKit/Labels/
-      TrackerLabel.swift              enum + labelOf(raw:) (port of utils/labels.js)
+      StepValue.swift                 the step rounding, stepText and parseDecimal (§13)
+    Sources/TrackerKit/Util/
+      Labels.swift                    TrackerLabel and TrackerLabels (04's port of utils/labels.js and trackerGlyph.js#colorIdOf) (built)
     Tests/TrackerKitTests/
-      ContrastTests.swift             the port of check-tokens.mjs pairs (§3.7)
-      ChartGeometryTests.swift, A11yTextTests.swift, StepValueTests.swift
+      Design/ContrastTests.swift      the port of check-tokens.mjs (§3.7) (built)
+      Design/TokenOracle.swift        check-tokens' own checks and ratios, the composites, PAGE_COLORS; generated (built)
+      Design/ChartGeometryTests.swift, A11yTextTests.swift, StepValueTests.swift
+      Util/LabelsTests.swift          04's (built)
   Tracker/                            the iOS 27 app target
     DesignSystem/
       Tokens/
         Color+Tokens.swift            Color(ThemedColor), Palette.*, LabelPalette
-        Environment+Design.swift      trackerLabel, surfaceTone, layoutMode, keyboardHints
+        Environment+Design.swift      trackerLabel, surfaceTone, layoutMode, keyboardHints, routeHole
         Typography.swift              TypeRole, ConceptFont, .type(_:) modifier
         Metrics.swift                 Radius, Space, Size, Motion (CGFloat / Animation)
         Shapes.swift                  hairline(), insetRing(), dashedOutline(), solidRing()
@@ -127,6 +146,7 @@ ios/
       Foundations/  ActionLink.swift  KbdHint.swift
       Layout/       PageBody.swift  PageColumns.swift  Card.swift  Board.swift  Inspector.swift
       Actions/      ConceptButtonStyle.swift  IconButton.swift  Pick.swift  PickGroup.swift
+                    JustDone.swift (the done pop and check, §5.5)
       Choosing/     Segmented.swift  ChoiceCard.swift  ChoiceGroup.swift  CheckboxToggleStyle.swift
                     Swatches.swift  ChipToggle.swift  SelectMenu.swift  ChipRadio.swift
                     DayPicker.swift  Stepper.swift
@@ -137,7 +157,7 @@ ios/
       Overlays/     ToastView.swift  SheetScaffold.swift  MoreMenu.swift
                     (the queue, `ToastCenter`, is TrackerKit's: 00 §3.12, C-13)
       Charts/       MiniBars.swift  MiniLine.swift  DayBoxes.swift  Ring.swift  TrendLine.swift
-                    MonthGrid.swift  HBar.swift  ProgressBar.swift  ChartAX.swift
+                    MonthGrid.swift  HBar.swift  ProgressBar.swift  RouteLine.swift  ChartAX.swift
       Data/         Tile.swift  TileSession.swift  TileQuote.swift  Ledger.swift  TrackerRow.swift
       Social/       FeedCard.swift  FeedReplies.swift  Standings.swift  LevelCard.swift
       Checkin/      SegmentedProgress.swift  CheckinHero.swift  CheckinCatchUp.swift
@@ -153,7 +173,12 @@ ios/
 
 `TrackerLabel` and the raw token values live in TrackerKit so the contrast
 check (the port of `check-tokens.mjs`) runs with `swift test` on Linux, with no
-UIKit. The app target turns them into SwiftUI `Color`s.
+UIKit. The app target turns them into SwiftUI `Color`s. "(built)" marks what
+K1.4 has built at `ios/Packages/TrackerKit/` (its sources import only
+Foundation); `NeutralTokens.swift`, `LabelTokens.swift` and `TokenOracle.swift`
+are never edited by hand: change `tokens.css` or `check-tokens.mjs`, run
+`node ios/Tools/export-tokens.mjs` (deterministic; a second run writes
+nothing) and commit what it writes.
 
 Naming: a CSS token `--fill-2` becomes `Palette.fill2`, `--checkin-ink-2`
 becomes `Palette.checkinInk2`, `--on-solid-wash` becomes `Palette.onSolidWash`
@@ -189,12 +214,16 @@ On the web:
 In Swift:
 
 ```swift
-// TrackerKit/Labels/TrackerLabel.swift
-public enum TrackerLabel: String, CaseIterable, Sendable {
+// TrackerKit Util/Labels.swift (04 §3.3, C-23; built in K1.4)
+public enum TrackerLabel: String, CaseIterable, Codable, Sendable {
     case brick, slate, mustard, moss, plum, kraft, grey   // Swatches order
-    public var displayName: String { rawValue.capitalized } // "Brick" … "Grey"
+    public var displayName: String { switch self { case .brick: "Brick" … case .grey: "Grey" } }
 }
-public func labelOf(_ raw: String?) -> TrackerLabel   // port of utils/labels.js (legacy hex by hue)
+public enum TrackerLabels {
+    public static func labelOf(_ raw: String?) -> TrackerLabel?    // utils/labels.js: nil for no label (legacy hex by hue)
+    public static func colorIdOf(_ raw: String?) -> TrackerLabel   // labelOf ?? .grey: what a view paints
+    // and labelOf(_: TrackerRef?), colorIdOf(_: TrackerRef?) over the record's value.color (K1.2)
+}
 
 // DesignSystem/Tokens/Environment+Design.swift
 extension EnvironmentValues {
@@ -202,8 +231,10 @@ extension EnvironmentValues {
     @Entry var surfaceTone: SurfaceTone = .page          // data-surface
     @Entry var layoutMode: LayoutMode = .phone           // the 1000px breakpoint (§6)
     @Entry var keyboardHintsVisible: Bool = false        // Kbd (§9.1)
+    @Entry var routeHole: RouteHole = .page              // --route-hole (RouteLine's start ring, §9.8)
 }
 enum SurfaceTone { case page, checkin, solid }
+enum RouteHole { case page, canvas, surface, sunken }   // the neutral a surface-tone route sits on
 
 extension View {
     /// data-label. `nil` inherits the ancestor's label, as an absent attribute does on the web.
@@ -217,8 +248,16 @@ struct LabelPalette {   // the fifteen roles, each already resolving light/dark
     let solid, onSolid, onSolidDim, onSolidLine, onWhite, glass, tint, ink, inkDeep,
         mark, soft, mid, dot, bright, ring: Color
 }
-extension TrackerLabel { var palette: LabelPalette { … } }   // built from LabelTokens
+extension TrackerLabel { var palette: LabelPalette { … } }   // Color(_:) of each role of LabelTokens.colors(self)
 ```
+
+TrackerKit's raw side, as built: `LabelRole` (the fifteen roles, raw value
+the CSS role name, `"on-solid-dim"`), `LabelColors` (one label's fifteen
+`ThemedColor`s, subscripted by `LabelRole`), `LabelTokens.colors(_:)
+-> LabelColors`, `LabelTokens.color(_ role:, _ label:) -> ThemedColor` and
+`LabelTokens.ringWidth(_ theme: ThemedColor.Theme) -> Double` (1.5 light, 1
+dark); `ThemedColor.Theme` is `.light | .dark` and `ThemedColor` is
+subscripted by it.
 
 A view that paints a tracker's colour reads
 `@Environment(\.trackerLabel) private var label` and uses `label.palette.tint`.
@@ -274,10 +313,18 @@ itself only.
 ### 3.2 Neutral, line, text, check-in and depth colours
 
 Generated from `src/ui/tokens.css` (light `:root`, dark
-`:root[data-theme="dark"]`). `@ 18%` is the alpha. Aliases (`--paper`,
-`--placeholder`, `--chip-fill`, `--kbd-*`, `--night-*`, `--focus`) are listed
+`:root[data-theme="dark"]`) into TrackerKit `NeutralTokens` by
+`ios/Tools/export-tokens.mjs` (61 tokens, each a `ThemedColor`, with
+tokens.css's comment; `NeutralTokens.byCSSName` holds them all by CSS name,
+`"--fill-2"`, aliases included). `@ 18%` is the alpha. Aliases (`--paper`,
+`--placeholder`, `--kbd-*`, `--night-*`, `--focus`) are listed
 so code can use either name; implement them as aliases (`static var paper:
-Color { page }`), not as separate values.
+Color { page }`), not as separate values. A token is an alias only when it
+is the same `var(--y)` in both themes (the tool's rule). `--chip-fill`
+(`sunken` in light, `fill` in dark), `--checkin-sidebar` (`checkin`,
+`checkinChip`), `--checkin-sidebar-go` (clear, `checkinOn`) and
+`--checkin-sidebar-go-ink` (`checkinInk`, `checkinOnInk`) point at a
+different token in each theme, so each is a full `ThemedColor` of its own.
 
 | CSS token | Swift (`Palette.`) | Light | Dark |
 |---|---|---|---|
@@ -452,7 +499,8 @@ What each role is for (keep as doc comments on `LabelPalette`):
 `--l-ring-shadow` (`inset 0 0 0 var(--solid-ring-w) var(--l-ring)`) is a
 modifier in Swift: `.solidRing(in: shape)` draws
 `shape.strokeBorder(label.palette.ring, lineWidth: ringWidth)` as an overlay,
-where `ringWidth` is 1.5 in light and 1 in dark (read it from
+where `ringWidth` is 1.5 in light and 1 in dark (TrackerKit
+`LabelTokens.ringWidth(_:)`, the theme read from
 `@Environment(\.colorScheme)` inside the modifier: this is the one sanctioned
 place a value, not a colour, depends on the appearance). Apply it to every
 solid that sits on a surface: swatches, RowIcon, TrackerRow icon, Button
@@ -465,7 +513,8 @@ NoteInput Log, ClockFace Start, RepeatForm "Log the same again"). On a card
 (the check-in) those primaries are `white` and take no ring.
 
 Label names (Swatches and VoiceOver): Brick, Slate, Mustard, Moss, Plum,
-Kraft, Grey. `utils/labels.js#labelName` returns "None" for grey in legacy
+Kraft, Grey (`TrackerLabel.displayName`). `utils/labels.js#labelName`
+(`TrackerLabels.labelName`) returns "None" for grey in legacy
 contexts; the Swatches picker says "Grey".
 
 ### 3.4 Derived colours (`color-mix` and composites)
@@ -476,9 +525,19 @@ same space as `color-mix(in srgb)`), or the precomputed opaque values below
 (generated; each depends only on the label and theme). Prefer the
 precomputed values where a contrast check depends on them (they are what
 `check-tokens.mjs` measured). Values are rounded half up per channel (JS
-`Math.round` on the exact mix, Swift `.rounded()`); about one cell in ten is
-an exact `.5` tie, so a Swift test comparing a computed composite against
-this table must allow ±1 per channel.
+`Math.round` on the exact mix; `RGBA.rounded()` uses `jsRound`). TrackerKit
+builds each with `Contrast.composite(_ kind: LabelComposite, label:,
+theme:)`, the CSS module's own layering and `color-mix` in the JS's order
+(`over` composites; `RGBA.mix(a, b, fraction: p)` is `color-mix(in srgb, a
+p, b)`), one `LabelComposite` case per row in this order: `washOnSolid`,
+`wash2OnSolid`, `glassOnSolid`, `onSolidLineOnSolid`, `onSolid16OnSolid`,
+`onSolid25OnSolid`, `onSolid12OverWashOnSolid`, `missLine`
+(`mix(mark, tint, fraction: 0.78)`), `tint85Mark`, `tint92Mark`, `tint90Ink`
+(`mix(tint, ink, fraction: 0.9)`), `surface65OnTint`. All 168 (12 × 7 × 2)
+are bit-identical to the ones `export-tokens.mjs` computes from the web's
+maths (measured at `2ac5180`), and rounded they equal every cell below
+exactly; `ContrastTests` asserts the unrounded channels within 1e-9 and the
+rounded hex exactly, so a test needs no ±1 allowance.
 
 **Light**
 
@@ -564,6 +623,13 @@ Name the shadow colours in `Palette` as themed tokens: `raisedShadow`
   `.preferredColorScheme(choice == .system ? nil : (choice == .dark ? .dark :
   .light))`. When the preferences record loads, the record wins and the cache
   is updated (the web's `PreferencesSync`).
+- An account change (P9.1, D-29: a switch, or signing out of the account
+  you're in and carrying on as the next; on iOS an in-process store swap,
+  03 §2.2a, where the web reloads) keeps `ui-theme` as it is: the cache is
+  the device's, never keyed by DID. The scene keeps that appearance until
+  the new account's preferences record lands, then the record wins as
+  above; a record with no theme reads System (11 §2.11, the web's
+  `PreferencesSync` on the reload). Nothing animates the change.
 - Never branch on the theme in a view (rule 5). The only appearance-dependent
   non-colour value is `ringWidth` (§3.3).
 - The check-in's full-screen page uses `checkinPage`; the web points the
@@ -611,10 +677,17 @@ Name the shadow colours in `Palette` as themed tokens: `raisedShadow`
 
 ### 3.7 Contrast checks to port (`check-tokens.mjs`)
 
-Port the pair list to `TrackerKit/Tests/ContrastTests.swift`, evaluated for
-both themes and, where marked "each label", for all seven labels. A
-translucent foreground is composited over its background first (`over()`); a
-stack `[a, b]` means `a` over `b` (bottom opaque).
+Port the pair list to TrackerKit, evaluated for both themes and, where
+marked "each label", for all seven labels. A translucent foreground is
+composited over its background first (`over()`); a stack `[a, b]` means `a`
+over `b` (bottom opaque). Built (K1.4): the list is data, `ContrastPairs.all`
+in `DesignTokens/Contrast.swift` (122 pairs, each `ContrastPair` naming its
+CSS tokens, minimum, note and whether it runs for each label), expanded by
+`ContrastPairs.checks()` and measured with `Contrast.luminance` and
+`Contrast.ratio(_:_:)` (`Contrast.text` 4.5, `Contrast.ui` 3). It is tested
+by `Tests/TrackerKitTests/Design/ContrastTests.swift` against
+`TokenOracle.swift`, which `ios/Tools/export-tokens.mjs` writes from
+`check-tokens.mjs`'s own code (each check's tokens, hexes and ratio).
 
 | Foreground | Background | Min | Notes |
 |---|---|---|---|
@@ -650,17 +723,52 @@ token changed since `80b1978`): 51 neutral text pairs, 11 per label × 7 = 77 la
 pairs, 27 check-in pairs, 21 neutral 3:1 pairs, 12 per label × 7 = 84 label
 3:1 pairs. A single translucent foreground is composited over the
 background it is measured on; the swatch row takes the larger of the solid's
-and the ring-over-solid's ratio.
+and the ring-over-solid's ratio. Built: 122 pairs expand to the same 520 in
+the same order, each matching the oracle's tokens, hexes and printed ratio
+(two places); run again at web `2ac5180`, still 520, all pass, and no colour
+token changed (`tokens.css`'s one change is `--dur-reveal`, §5.5). Compare a
+ratio within 1e-12 of the oracle's, relative, not for equality: Foundation's
+`pow` on Linux and V8's differ in the last bit on 27 of the 534 (the 520 and
+the 14 below), at most 3.5e-16 relative; the composites behind them are
+bit-identical.
 
 Also assert completeness (every role resolves for every label in both themes)
-and that `Palette.page` equals the launch-screen colour. Known values for a
-sanity check: ink on page 17.97:1 light / 16.58:1 dark; dim on fill2 5.70 /
-6.06; faint on surface 5.07 / 5.87; lineField on surface 3.39 / 3.77;
-checkinTrack on checkinPage 3.37 / 3.50.
+and that the page colour equals the launch-screen colour. Built:
+`pageIsThePrePaintColour` checks `NeutralTokens.page` (what `Palette.page`
+reads) against `src/app/theme.js`'s `PAGE_COLORS` (`#FFFFFF`, `#131218`);
+the asset's half (`LaunchBackground` equal to it) needs the app target
+(A4.1). Known values for a sanity check: ink on page 17.97:1 light /
+16.58:1 dark; dim on fill2 5.70 / 6.06; faint on surface 5.07 / 5.87;
+lineField on surface 3.39 / 3.77; checkinTrack on checkinPage 3.37 / 3.50
+(unchanged at `2ac5180`).
+`RGBA(hex:)` takes `#` and 3, 4, 6 or 8 hex digits (surrounding spaces
+trimmed), as `check-tokens.mjs`'s `parseColor` reads a hex, and refuses
+anything else; `parseColor` also lets 5 and 7 digits through (no token uses
+them), and its `rgba()` and `transparent` forms reach Swift already
+resolved in the generated tables.
 
 Decorative pairs (never asserted): `rule`/`surface`, `line`/`surface`,
 `lineStrong`/`sunken`, `lineDash`/`surface`, `grabber`/`surface`,
 `fill`/`page`, `sunken`/`surface`.
+
+Phase 8's drawings (web `ddecb23`; no colour token changed, the count is
+still 520 and all pass) sit on pairs the list already asserts: a route line
+and its marks are `l.mark` on `l.tint` (a tile), on `page`, `surface` or
+`canvas` (a page, a card, the iPad canvas), and `l.onSolid` on `l.solid`;
+ProgressBar's `tint` tone is `l.mark` against the tile's `l.tint`. Two
+pairs it draws are **not** in `check-tokens.mjs`, measured at `ddecb23`
+with its own maths (scratch `probe.mjs`, below):
+- `l.mark` on `sunken` (a route in the import sheet's rows, 12's, which
+  set the hole to `sunken`): 4.43, 5.13, 3.65, 4.81, 5.73, 4.27, 4.82
+  light and 4.75, 5.54, 9.70, 5.85, 5.45, 6.42, 5.25 dark (brick, slate,
+  mustard, moss, plum, kraft, grey), all at least 3. Assert it in
+  `ContrastTests` as a separate iOS-only test, outside the 520 the parity
+  count checks (C-191). Built as `ContrastPairs.iosOnly` (one pair,
+  14 checks), `markOnSunkenIOSOnly`, with these printed values.
+- `l.mark` on `l.soft` (ProgressBar `tint`: the bar on its track): 2.91 for
+  mustard in light and 2.79 for brick in dark, the rest 3.01 to 4.66.
+  Decorative (the figure and the target are printed beside the bar, which
+  is hidden from VoiceOver), so never asserted, as the web does not.
 
 Spec deviations already baked into these values (keep them): `checkinTrack` is
 `#6B6A75` in both themes (DD2's `#4A4954` is 2:1); unselected answers use a
@@ -787,8 +895,8 @@ scales:
 
 | Where | Size / line | Face, weight | Tracking | `relativeTo` |
 |---|---|---|---|---|
-| AmountInput / CountInput number on a card | 96 / 100 | display 800 | −0.03em | `.largeTitle` (capped, §4.4) |
-| AmountInput / CountInput number on a page | 76 / 80 | display 800 | −0.03em | `.largeTitle` (capped) |
+| AmountInput / CountInput number on a card | 96 / 100 (AmountInput's steps down to fit its slot, §4.4) | display 800 | −0.03em | `.largeTitle` (capped, §4.4) |
+| AmountInput / CountInput number on a page | 76 / 80 (likewise) | display 800 | −0.03em | `.largeTitle` (capped) |
 | ClockFace elapsed, card / page | 84 / 90, 68 / 72 | display 800 | −0.03em | `.largeTitle` (capped) |
 | SolidHero value (phone / iPad) | 56 / 60, 62 / 62 | display 800 | −0.03em | `.largeTitle` |
 | CheckinHero number on iPad | 60 / 62 | display 800 | −0.02em | `.largeTitle` |
@@ -812,10 +920,25 @@ scales:
   never wraps or clips. The words around them keep scaling. The web has no
   Dynamic Type and so no counterpart to these caps (spec §8 asks only that a
   reading reflows at 320px, below); whether the caps stand is 00 §8 I-30.
+- **AmountInput's figure fits its slot** (web `ddecb23`,
+  `AmountInput.jsx#fitLen`): a long figure ("157.4", "10.00", "100.00" on a
+  phone's card) is never clipped under a nudge. Its size is
+  `AmountFit.size(base:slot:text:)` (TrackerKit, §13): `min(base, slot /
+  (max(fitLength(text), 1) × 0.55))`, where `base` is the role's scaled size
+  (96 on a card, 76 on a page, after the cap above), `slot` the figure
+  column's width (`onGeometryChange`), and `fitLength` counts a digit as 1
+  and a "." or "," as 0.5 (a Gabarito 800 digit is 0.538em at −0.03em, so
+  0.55 leaves a little over). The line height stays 100 (page 80), so the
+  dial never moves as the figure grows. The same size is given to the
+  typing field (from its draft), since `.minimumScaleFactor` does not
+  apply to a `TextField`; the drawn number keeps `.minimumScaleFactor(0.5)`
+  only as a backstop.
 - A reading wraps rather than losing its end (spec §8, WCAG 1.4.10; on the
   web at 320px, on iOS at any width or text size): TrackerRow's name and
   subtitle take up to two lines each before a tail ellipsis
-  (`.lineLimit(2)`), and ListRow's title and subtitle wrap inside their
+  (`.lineLimit(2)`), its metric lines wrap with no limit (a figure never
+  split from its unit, a line breaking before its target, never inside it,
+  §9.9), and ListRow's title and subtitle wrap inside their
   column (breaking a long word anywhere) and never run under the value.
 - Controls grow with their text: never fix a height where the web sets
   `min-height`; use `.frame(minHeight:)`. Fixed heights in the web
@@ -866,7 +989,7 @@ that the artboards still match by eye).
 | `--r-kbd` | `kbd` | 6 | key hint |
 | `--r-full` | `full` | `.infinity` → use `Capsule()` / `Circle()` | pills, avatars, icon buttons |
 
-Literal radii in modules: TrackerRow icon 11, TrackerRow action 22, MiniBars
+Literal radii in modules: TrackerRow icon 11 (and RowIcon 36, `ddecb23`), TrackerRow action 22, MiniBars
 bar 6 and stub 2, DayBoxes 5 (sm 4), MonthGrid day 9 (sm 8), Progress segment
 3, ProgressBar 5 (sm 4), Standings bar 3, HBar 6/5, ChoiceCard swatch 7,
 Skeleton 7, Sidebar mark 11, CheckinHero chip 16 (iPad 18), UndoStrip iPad
@@ -903,7 +1026,7 @@ pill 22 and its buttons 17, CheckinCard pill 14 (iPad 15).
 | `--avatar-size` | 40 | default avatar |
 | `--icon` | 20 | default icon |
 | `--tabbar-h` | 84 incl. home indicator | native TabView decides; for toast placement read the safe area instead |
-| `--sidebar-w` | 232 | iPad sidebar column (`navigationSplitViewColumnWidth(232)`) |
+| `--sidebar-w` | 232 | iPad sidebar column (`navigationSplitViewColumnWidth(min: 220, ideal: 232, max: 260)`, 00 §5) |
 | `--rail-w` | 320 (300 to 340) | iPad rail |
 | `--inspector-w` | 340 | iPad inspector (`.inspector` width or a fixed column) |
 | `--focus-col-w` | 240 | the iPad check-in's side columns |
@@ -913,11 +1036,12 @@ pill 22 and its buttons 17, CheckinCard pill 14 (iPad 15).
 Literal sizes worth naming: Start button 60; check-in card foot buttons 44;
 card nudges 56 (page 52); Stepper nudges 48; rating answer 132 (page 96);
 YesNo answer 132 (page 104); TrackerRow row 58 (taller when its name or
-subtitle wraps), action 64×44 (wide ≥76);
+subtitle wraps, or when it has metric lines), action 64×44 (wide ≥76);
 Disclosure row 52; ChoiceCard row min 62, tile min 92; Checkbox row 54;
 StepList row min 60 with a 30 disc; UndoStrip 48 (iPad 44); Progress segment 5
 (iPad 6); Ring 84 (phone tile 80) with an 8 stroke on an 80 box; queue dot 10;
-ledger name dot 10; streak dot 8; IconButton md 48; Sheet grabber 40×5.
+ledger name dot 10; streak dot 8; IconButton md 48; Sheet grabber 40×5;
+RouteLine 64×48 (`.sm`), full width × 88 (`.md`) and × 180 (`.lg`) (`ddecb23`).
 
 ### 5.4 Layers
 
@@ -931,15 +1055,16 @@ neighbours: `zIndex(1)`).
 
 | Token | Value | SwiftUI |
 |---|---|---|
-| `--dur-card` | 220ms | the next check-in card slides in from the right: `Animation.timingCurve(0.2, 0.8, 0.2, 1, duration: 0.22)` |
+| `--dur-card` | 220ms | the next check-in card slides in from the right: `Animation.timingCurve(0.2, 0.8, 0.2, 1, duration: 0.22)`; the undo strip's words for a new answer (below) |
 | `--dur-sheet` | 240ms | a toast rises, a strip makes room, a sheet's scrim fades, the iPad dialog fades up (`Motion.sheet`; on iOS a toast's rise, §9.7) |
 | `--dur-rise` | 420ms | a sheet rises; a flow rises over the page (phone). iOS: the system's sheet and `fullScreenCover` presentation, never re-timed; `Motion.rise` only for a custom overlay |
 | `--dur-sink` | 280ms | a sheet or a flow goes back down. iOS: the system's dismissal; `Motion.sink` likewise |
 | `--dur-push` | 380ms | the next page slides in over the last (phone). iOS: the native `NavigationStack` push and pop; no Swift constant is applied |
-| `--dur-step` | 300ms | a flow's next step; a page shifts (web desktop). iOS: `Motion.step`, the step slide below |
+| `--dur-step` | 300ms | a flow's next step; a page shifts (web desktop). iOS: `Motion.step`, the step slide below; also a one-tap action's done mark and a bar's moving fill (below) |
 | `--dur-tab` | 160ms | another place: a crossfade. iOS: `Motion.tab`, below |
-| `--dur-fade` | 120ms | the reduced-motion replacement for the slides: `.easeOut(duration: 0.12)` opacity only |
-| `--dur-quick` | 120ms | press and hover feedback |
+| `--dur-reveal` | 480ms | the boot screen an update held dissolves into the app (web `2ac5180`, #172: `viewTransitions.js#revealTransition`, the kind `reveal`, below). iOS: not ported. The app has no launch update gate, so no boot screen is held for a new build and nothing hands off (11 §2.1); no `Motion` constant and no `DesignMetrics` value |
+| `--dur-fade` | 120ms | the reduced-motion replacement for the slides: `.easeOut(duration: 0.12)` opacity only; a toast going (§9.7) |
+| `--dur-quick` | 120ms | press and hover feedback; a menu closing (native `Menu` on iOS) |
 | `--ease-out` | `cubic-bezier(0.2, 0.8, 0.2, 1)` | `.timingCurve(0.2, 0.8, 0.2, 1, duration:)` |
 | `--ease-in-out` | `cubic-bezier(0.4, 0, 0.2, 1)` | `.timingCurve(0.4, 0, 0.2, 1, duration:)` |
 | `--ease-settle` | `cubic-bezier(0.32, 0.72, 0, 1)` | a sheet, a page or a step settling: fast, then a long soft stop. `.timingCurve(0.32, 0.72, 0, 1, duration:)` (`Motion.settle`) |
@@ -948,11 +1073,14 @@ neighbours: `zIndex(1)`).
 Under reduced motion the web turns `--dur-card`, `--dur-sheet`, `--dur-rise`,
 `--dur-sink` and `--dur-step` into `--dur-fade` and `--motion-slide` into 0
 (`tokens.css`), so a slide becomes a fade and a sheet fades in place; page
-and step transitions don't start at all (`app/viewTransitions.js`); loops
-and smooth scrolling stop (`base.css`). `DesignMetrics` (TrackerKit) holds
-the same numbers as `Double` seconds: `card` 0.22, `sheet` 0.24, `rise`
-0.42, `sink` 0.28, `push` 0.38, `step` 0.30, `tab` 0.16, `fade` 0.12,
-`quick` 0.12, and the three curves' control points.
+and step transitions and, since `2ac5180`, the boot screen's hand-off don't
+start at all (`app/viewTransitions.js`, the hand-off through its
+`canTransition`; `--dur-push`, `--dur-tab` and `--dur-reveal` keep their
+values because nothing runs on them then); loops and smooth scrolling stop
+(`base.css`). `DesignMetrics` (TrackerKit) holds the same numbers as
+`Double` seconds: `card` 0.22, `sheet` 0.24, `rise` 0.42, `sink` 0.28,
+`push` 0.38, `step` 0.30, `tab` 0.16, `fade` 0.12, `quick` 0.12, and the
+three curves' control points.
 
 - Card enter: insertion from 48pt to the right (`forward`) or left (`back`)
   with opacity 0 → 1 over 220ms ease-out. Implement it as an `AnyTransition`
@@ -978,8 +1106,57 @@ the same numbers as `Double` seconds: `card` 0.22, `sheet` 0.24, `rise`
   different presentations, accept the system's sequence.
 - Dialog (iPad, if custom): fades up from 12pt and scale 0.98 over 240ms
   ease-out; exits with a 120ms fade (scale 0.98).
-- Toast: rises 12pt with a fade over 240ms. Menu: 4pt drop, 120ms (native Menu
-  does its own).
+- Toast: rises 12pt with a fade over 240ms; goes by fading as it sinks 8pt
+  over 120ms (`--dur-fade`) on `--ease-in-out`, fade only under reduce
+  motion, taking no touches and hidden from VoiceOver from the moment it
+  starts to go (web `ddecb23`, `Toast.module.css#toastOut`; the store side,
+  `leaving`, is 02's `ToastCenter`, the transition 11's `ToastHost`, §9.7).
+  Menu: drops 4pt as it opens and, since `ddecb23`, fades and lifts 4pt back
+  as it closes, 120ms (`--dur-quick`) each way; the native `Menu` does its
+  own opening and closing, so nothing is ported.
+- **A one-tap action turning done** (web `ddecb23`, #167; `useJustDone.js`,
+  `donePop` and `doneTick` in `TrackerRow.module.css` and `Tile.module.css`):
+  the moment a button action's `pressed` goes from false to true (never when
+  it is drawn already done, never on a link), the button pops once and its
+  check draws in from the left. The check is the action's icon (a toggle's
+  is always the check); an action with words and no icon only pops. It
+  plays again on each later false → true, and turning back to false (an
+  undo) clears it at once. Pop: scale 1 → 1.08 over the first 40% of 300ms
+  (`--dur-step`) and back to 1 over the rest, each leg on `--ease-settle`.
+  Check: revealed left to right over 300ms on `--ease-out`. Under reduce
+  motion there is no pop and the check fades in over 120ms (ease-out). On
+  iOS: `DesignSystem/Actions/JustDone.swift`, a `justDone(_ done: Bool)`
+  modifier on the action button that bumps a counter in
+  `.onChange(of: done) { old, new in if new && !old { pops += 1 } }`
+  (`onChange` does not fire for the first value, as the web's hook ignores
+  the first draw), then
+  ```swift
+  .keyframeAnimator(initialValue: 1.0, trigger: pops) { view, s in
+      view.scaleEffect(reduceMotion ? 1 : s)
+  } keyframes: { _ in
+      let settle = UnitCurve.bezier(startControlPoint: UnitPoint(x: 0.32, y: 0.72),
+                                    endControlPoint: UnitPoint(x: 0, y: 1))
+      LinearKeyframe(1.08, duration: 0.12, timingCurve: settle)
+      LinearKeyframe(1.0, duration: 0.18, timingCurve: settle)
+  }
+  ```
+  and on the check glyph a mask `Rectangle().scaleEffect(x: reveal, anchor:
+  .leading)` animated from 0 to 1 with `.timingCurve(0.2, 0.8, 0.2, 1,
+  duration: 0.30)` (under reduce motion `.opacity` 0 → 1 with `.easeOut(
+  duration: 0.12)` instead). Reviewed by eye, not compiled. The haptic is
+  the action's own (§5.7), not part of this.
+- **A bar's fill moves to a new value** (web `ddecb23`,
+  `ProgressBar.module.css`): over 300ms on `--ease-settle`
+  (`.animation(reduceMotion ? nil : .timingCurve(0.32, 0.72, 0, 1, duration:
+  0.30), value: fraction)` on the fill's width); the first draw never
+  animates (the web has no earlier width; `.animation(_:value:)` does not
+  animate a first layout), and under reduce motion the fill jumps.
+- **The undo strip's words** (web `ddecb23`, `UndoStrip.module.css`): each
+  new answer's check and words fade in as they rise 4pt into place over
+  220ms (`--dur-card`) on `--ease-out`; the old words go at once, with no
+  exit. Under reduce motion they only fade, over 120ms. Undo and Add a note
+  fade in once, when they first show, over the same 220ms (120ms), and do
+  not move again on later answers. iOS: §9.11 UndoStrip.
 - Button press: scale 0.98 (`scaleEffect(reduceMotion ? 1 : 0.98)`) plus a
   14% foreground overlay; hover (iPad pointer) 8%.
 - Disclosure chevron rotates 180° over 120ms (no rotation animation under
@@ -991,6 +1168,28 @@ the same numbers as `Double` seconds: `card` 0.22, `sheet` 0.24, `rise`
 - Number changes (counts, the amount while dragging): `.contentTransition(
   .numericText(value:))`, off under reduce motion.
 - Progress segment colour change: 120ms fade.
+
+Spec §3.5 at `ddecb23` says the motion above in one sentence; quoted, so a
+reviewer can hold the five new behaviours (the done mark, the bar's fill,
+a toast going, a menu closing, the strip's words) against it: "A one-tap
+action turning done (a row's or a tile's check) gives a small pop as its
+check draws in from the left, once, over 300ms; a progress bar's fill
+moves to a new value over 300ms (never on its first draw); a toast rises
+12px as it comes and fades as it goes (120ms); a menu drops 4px as it
+opens and fades back as it closes (120ms); the undo strip's words for each
+new answer fade and rise 4px into place (220ms)." Its reduced-motion
+sentence grew with them: "Under `prefers-reduced-motion` the slides
+become a 120ms fade, the pop is gone, the check fades in, a bar's fill
+jumps, and page and step transitions don't run". At `2ac5180` (#172) the
+paragraph gains a sentence iOS does not port (no update gate, 11 §2.1):
+"The loading screen a new build held (the launch update gate, §10.5) gives
+way to the app in two beats: "Updating the app" fades as the line it took
+closes and what was under it moves up into place (300ms), then the loading
+shapes crossfade into the app as it settles 8px up (480ms), the tab bar and
+the sidebar holding still; the reload that brings the build in doesn't
+show.", and the reduced-motion sentence ends "page and step transitions
+and the loading screen's hand-off don't run", its token list gaining
+`--dur-reveal`.
 
 **Page and step transitions** (spec §3.5, P7.4). A route change moves by what
 it is. The web names the kind with the pure `app/pageTransition.js
@@ -1008,8 +1207,26 @@ pop, select a tab, present or dismiss a flow, or change nothing).
 | `tab` | another place's own page (the tab bar, the sidebar) | a 160ms crossfade on `--ease-in-out` at both sizes, never a slide | iPhone: `TabView`'s own switch. iPad: the detail column's root crossfades over `Motion.tab` (`.transition(.opacity)` on the detail root and `.animation(.timingCurve(0.4, 0, 0.2, 1, duration: 0.16), value: selection)`) **[unverified that `NavigationSplitView` animates its detail this way; if it does not, take the system's switch]**. Never a slide |
 | `present` | into a flow from a page: a check-in, New tracker, Start something together, New group (first run is drawn by the gate, not routed) | phone: rises from the bottom over the page (420ms), which dims to 90%, with `--shadow-sheet`; desktop: rises 24px as it fades in (300ms) | the `fullScreenCover` presentation (system timing) |
 | `dismiss` | out of a flow to a page | phone: falls away over the page (280ms), which brightens; desktop: falls 24px as it fades (300ms) | the cover's dismissal |
-| `step-forward`, `step-back` | New tracker's steps in their order (kind, `details`, `goal`, `who`, then `all`, the one-page form, counted as after them); first run's and Start something together's steps (`viewTransitions.js#stepTransition`) | the step fades through with a 32px slide the way it goes: the old step goes over 180ms (60% of 300) moving 32px the other way, the new one arrives over 300ms after a 45ms delay (15%) from 32px on its own side; the bar and the foot crossfade where they change (the count, Back, the primary's words); the step's box never morphs | `AnyTransition.stepSlide(_:)` (below) on the step's content keyed by `.id(step)`, inside the flow's cover; the FocusBar's count and the foot's changing words take `.contentTransition(.opacity)` |
+| `step-forward`, `step-back` | New tracker's steps in their order (kind, `details`, `goal`, `who`, then `all`, the one-page form, counted as after them); first run's and Start something together's steps, and since `2ac5180` (#173, P9.1) the sign-in's (Welcome back, the handle, Is this you?: `SignIn.jsx`) (`viewTransitions.js#stepTransition`) | the step fades through with a 32px slide the way it goes: the old step goes over 180ms (60% of 300) moving 32px the other way, the new one arrives over 300ms after a 45ms delay (15%) from 32px on its own side; the bar and the foot crossfade where they change (the count, Back, the primary's words); the step's box never morphs | `AnyTransition.stepSlide(_:)` (below) on the step's content keyed by `.id(step)`, inside the flow's cover (the sign-in's inside its own frame, 11 §11.1); the FocusBar's count and the foot's changing words take `.contentTransition(.opacity)` |
 | none | the same screen: the same path, a query change (`/trackers?group=folder`), Trackers and its Board, a profile's three views, one tracker's settings sections | no transition; the screen moves its own parts | not a route change on iOS (a Segmented `.nav` switch, a profile's tabs, a settings section): no page transition |
+
+Since `2ac5180` (#172) the web has one more kind, `reveal`, which is not a
+`transitionFor` kind: `app/useBootReveal.js` asks for it once, when the
+boot screen a launch update held (`updateGate.js`) gives way to the app.
+`html[data-reveal]` first lets "Updating the app" go (`SyncStatus.module.css`
+`words-go`: it fades as its line closes, 300ms on `--ease-settle`), then
+`revealTransition` crossfades `<main>` from the skeleton to the screen
+(480ms, `--dur-reveal`, on `--ease-in-out`, `plus-lighter`) as the screen
+settles 8px up (`vt-settle`, on `--ease-settle`), the chrome holding still.
+It has no iOS counterpart: the app has no update gate, so `BootView` gives
+way to the first screen at once, with no animation, as the web does on
+every launch its gate did not hold (11 §2.1). An account change (P9.1) is
+no route change either: on iOS it swaps the stores in process (03 §2.2a,
+where the web reloads) and the new account's first screen is drawn at
+once, with no reveal and no transition (11 §2.1). Both rest on 11 §2.1's
+decision (no launch update gate, so nothing is held): if 11 ever holds the
+boot screen, the `--dur-reveal` row and this paragraph come back with it
+(owner 11; settled by the fold).
 
 ```swift
 extension AnyTransition {   // DesignSystem/Tokens/Metrics.swift, beside cardSlide
@@ -1078,7 +1295,9 @@ substitute, never a long buzz. It respects the existing synced preference:
 `setHapticsEnabled`), which the web's Settings page exposes as **"Vibrate on a
 tap"** only where the device can vibrate. Every iPhone can, so the iOS
 Settings page shows that row on iPhone (iPad: §12 Q7) and every haptic below
-checks it.
+checks it. On an account change (P9.1, 03 §2.2a's in-process swap)
+`Haptics.enabled` keeps its value until the new account's preferences
+record lands, then takes the record's (11 §2.11), as the theme does (§3.6).
 
 | Intent (`utils/haptics.js`) | iOS feedback | When |
 |---|---|---|
@@ -1198,9 +1417,13 @@ decorative: the control carries the name.
 
 Recommendation (owner to confirm, §12): **tracker glyphs stay custom, UI glyphs
 become SF Symbols.** The tracker glyphs are the brand and are chosen by
-TrackerKit's port of `utils/trackerGlyph.js#glyphNameFor` (emoji, then name
-words, then input method, then substrate), which must return a name that
-exists. UI glyphs as SF Symbols get Dynamic Type sizing, Bold Text weight and
+05's `TrackerGlyph.name(for:kind:) -> GlyphName` (TrackerKit
+`Util/Trackers/TrackerGlyph.swift`, the port of
+`utils/trackerGlyph.js#glyphNameFor`: emoji, then name words, then a
+workout's sport, then `plug` for a connected number, then input method,
+then substrate; C-24), which must return a name that exists: every
+`GlyphName` maps to a `ConceptIcon` by its raw value (a test asserts it).
+UI glyphs as SF Symbols get Dynamic Type sizing, Bold Text weight and
 the platform's look for free.
 
 ```swift
@@ -1304,7 +1527,7 @@ handedness).
 | `role="slider"` (AmountInput number) | `.accessibilityElement()`, `.accessibilityLabel(label)`, `.accessibilityValue("5.9 km")`, `.accessibilityAdjustableAction { inc/dec by one step }` |
 | `role="spinbutton"` (CountInput, Stepper) | the same adjustable pattern on the figure; typing stays available via the text field |
 | `role="progressbar"` (Progress, ProgressBar with a label) | `.accessibilityElement()`, label ("Check-in progress"), value ("Question 3 of 6"); `ProgressView(value:)` semantics if drawn natively |
-| `role="img"` with a composed text (charts) | `.accessibilityElement(children: .ignore)`, `.accessibilityLabel(text)`; for MiniBars, MiniLine, TrendLine, Ring, HBar also `.accessibilityChartDescriptor(_:)` (audio graphs) |
+| `role="img"` with a composed text (charts) | `.accessibilityElement(children: .ignore)`, `.accessibilityLabel(text)`; for MiniBars, MiniLine, TrendLine, Ring, HBar also `.accessibilityChartDescriptor(_:)` (audio graphs); RouteLine (`ddecb23`) adds `.accessibilityAddTraits(.isImage)` and takes the caller's name, "Route" without one |
 | `role="timer"` `aria-live="off"` (ClockFace) | label "Reading, 1 hour 6 minutes", `.accessibilityAddTraits(.updatesFrequently)`; never announce each second |
 | `role="status"` polite (UndoStrip, Loading, Empty `live`, CharCount near the limit, toasts), keyed on the web where the same words can come twice | `AccessibilityNotification.Announcement(text).post()` once per event (iOS 17), so the same words twice are heard twice with no key; for errors an attributed announcement with `.accessibilitySpeechAnnouncementPriority(.high)` |
 | `role="dialog"` `aria-modal` + focus trap + inert | native `.sheet` / `.fullScreenCover` (VoiceOver is confined to the presentation automatically) |
@@ -1318,6 +1541,9 @@ handedness).
 | `aria-keyshortcuts="Escape"` (FocusBar's exit on desktop) | `.keyboardShortcut(.cancelAction)` on the exit, which the system exposes |
 | `document.title`, `"<the screen's h1> · [App name]"` (`hooks/useDocumentTitle.js`) | not ported as a title. The h1 words become the screen's `.navigationTitle` even where the bar is hidden (it names the next page's back button); a screen whose h1 doesn't say where you are (Home, the check-in, its summary, first run) sets its own words (11 owns them) |
 | `aria-expanded` (Disclosure, replies inline) | `.accessibilityValue(open ? "Expanded" : "Collapsed")` on the toggle, or a native `DisclosureGroup` |
+| `aria-controls` (Disclosure's content or a caller's `controls` id, replies inline) | no counterpart and none needed: VoiceOver reads what the toggle opens next in the drawn order |
+| `inert` and `aria-hidden` on an overlay that is going (a toast's `data-leaving`, a menu's `data-closing`, web `ddecb23`) | `.allowsHitTesting(false)` and `.accessibilityHidden(true)` from the first frame of its removal transition (a toast, §9.7; the native `Menu` does its own) |
+| a static `<ul>` beside a link that a pointer's tap opens through (TrackerRow's metric lines) | folded into the row's open element's label and hidden itself; a tap on it runs the row's target (§9.9) |
 | `aria-haspopup="menu"` | native `Menu` (VoiceOver says "button, menu") |
 | `title` tooltip (swatch name) | `.help("Brick")` (shows on iPad pointer hover) |
 | WCAG 2.5.3 visible words in the name ("Back to Friends") | keep the visible word in the label: "Back to Friends". Spec §8: a name **starts** with the words the control shows, in the order they are drawn, and anything more follows them ("Level 9, Committed. 340 XP to 10.", "6 to go, Start Evening check-in"). Compose each such label as one Swift string, so the web's hidden-span artefacts (a space before a comma, "Water8 of 8") cannot arise. Where a name holds its visible words without starting with them (spec §10.25: a pick named "Add 5 km to Run today", a people-picker match), add `.accessibilityInputLabels([visible words, full name])` so Voice Control's "Tap 5 km" works |
@@ -1471,11 +1697,13 @@ Above. File: `DesignSystem/Foundations/ActionLink.swift`.
 #### TrackerLabel, LABEL_IDS, LABEL_NAMES, labelAttr (`labels.js`)
 `TrackerLabel` (TrackerKit) replaces `LABEL_IDS`/`LABEL_NAMES`; the web's
 dev warning for an unknown id ("is not a label id … it draws as grey") becomes
-a type error (the enum cannot hold an unknown id) plus `labelOf(_:)` for raw
-record values (absent, empty, `grey`, `gray`, `none` → grey; legacy hex →
-nearest hue; low saturation or near black/white → grey). The exact rules
-(`src/utils/labels.js`, the util port owns the function and its test
-vectors): the raw value is a tracker's `value.color` or a string; it is
+a type error (the enum cannot hold an unknown id) plus
+`TrackerLabels.colorIdOf(_:)` for raw record values (absent, empty, `grey`,
+`gray`, `none` → grey; legacy hex → nearest hue; low saturation or near
+black/white → grey); `TrackerLabels.labelOf(_:)` is the same reading with
+nil for no label (C-23). The exact rules (`src/utils/labels.js`; 04 owns
+the port and its test vectors, `Util/Labels.swift`, built in K1.4): the
+raw value is a tracker's `value.color` or a string; it is
 trimmed and an id matches case-insensitively (`" MOSS "` → moss); any other
 string that is not a 3- or 6-digit hex (`#` optional; 4- and 8-digit alpha
 hexes are rejected) is grey; a hex converts to HSL and is grey when `s <
@@ -1498,7 +1726,10 @@ A key hint ("N", "/", "Esc", "Enter", "←", "L", "U", "Space").
   `onSolidWash`/clear/`l.onSolid`; on a check-in card `checkinKey`/clear/
   `checkinKbdInk`.
 - Visibility: only when `keyboardHintsVisible` (iPad, hardware keyboard,
-  shortcuts on). Always `.accessibilityHidden(true)`.
+  shortcuts on). Always `.accessibilityHidden(true)`. The shortcuts setting
+  is the device's, not the account's (D-17; `checkinDevice.js`
+  `tracker-keyboard-shortcuts`, never keyed by DID; 11 §2.12), so an
+  account change (P9.1) leaves the hints as they were.
 
 #### useRovingRadio, useIsoLayoutEffect
 Web-only mechanics, as are `useFieldIds` (Field's id and `aria-describedby`
@@ -1508,7 +1739,9 @@ hardware-keyboard arrows on custom radio groups (Segmented radio, PickGroup,
 Swatches, RatingInput), use `.focusable()` + `.onKeyPress(.leftArrow/.rightArrow
 /.upArrow/.downArrow/.home/.end)` (iOS 17) on the group: arrows move and choose
 with wrap, Home/End jump, skipping disabled items (RatingInput moves without
-choosing, §9.11).
+choosing, §9.11). `useJustDone` (web `ddecb23`, exported from its file
+only, like `useIsoLayoutEffect`) is not a hook here: it is the
+`.justDone(_:)` modifier of §5.5 (`Actions/JustDone.swift`).
 
 ### 9.2 Layout
 
@@ -1840,11 +2073,20 @@ Which day an entry is for, outside a check-in (D4b, spec §6 "Log something").
 #### Stepper (`Stepper.jsx`) → `ConceptStepper`
 A compact amount in a form, "− 20 km +" (D9's goal amount; any numeric
 setting).
-- Swift: `ConceptStepper(value: Binding<Double>, step: Double = 1, range:
-  ClosedRange<Double>? (min 0), unit: String?, label: String, lessLabel:,
-  moreLabel:, format: ((Double) -> String)?, surface: .sunken | .page)`.
-  Named to avoid clashing with SwiftUI's `Stepper`.
+- Swift: `ConceptStepper(value: Binding<Double>, step: Double = 1, decimals:
+  Int? = nil, range: ClosedRange<Double>? (min 0), unit: String?, label:
+  String, lessLabel:, moreLabel:, format: ((Double) -> String)?, surface:
+  .sunken | .page)`. Named to avoid clashing with SwiftUI's `Stepper`.
   `DesignSystem/Choosing/Stepper.swift`.
+- `decimals` (web `ddecb23`, P8.1's measured figures): the places the value
+  keeps and reads at, default the step's own (`StepValue.decimals(ofStep:)`).
+  Given, a typed or nudged value rounds to those places and **never to the
+  step**: a measured km goal steps by 0.1 and keeps 2 places, so a typed
+  5.23 stays 5.23; a cm goal steps by 0.5 and keeps a typed 82.3
+  (`StepValue.round(_:toStep:decimals:min:max:)`, §13). The default format
+  prints `decimals` places ("5.00"); the nudges' names keep the step's own
+  places ("0.1 km less", not "0.10 km less"); the adjustable value reads the
+  display number.
 - Geometry: two 48pt circular nudges (`sunken` surface: `surface` fill with a
   1pt `lineField` ring; `page`: `fill`, no ring) with 18pt minus/plus, `ink`;
   between them the figure as a `TextField` (display 44/46 at 800, centred,
@@ -1852,13 +2094,16 @@ setting).
   `dim`, 6 apart, baseline-aligned. Nudge at a limit: 45% opacity, disabled.
 - Behaviour: a nudge steps by `step`; typing commits on return or leaving the
   field (`.onSubmit`, focus loss), escape (hardware keyboard) reverts; decimals
-  allowed when `step` has decimals (`keyboardType(.decimalPad)`, else
-  `.numberPad`); the value is clamped to the range and rounded to the step
+  allowed when the value keeps places (`decimals`, else the step's, above
+  0: `keyboardType(.decimalPad)`, else `.numberPad`); the value is clamped
+  to the range and rounded to the step, or to `decimals` places when given,
   without float drift (TrackerKit `StepValue`, §13). Keyboard on the figure:
   ↑/↓ one step, Page Up/Page Down ten steps, Home/End jump to min/max (only
-  when that bound is set); typing filters to digits (and `.` `,` for a decimal
-  step). Default nudge names "1 km less" / "1 km more":
-  `"\(format(step))\(unit.map { " " + $0 } ?? "") less"` (no unit: "1 less").
+  when that bound is set); typing filters to digits (and `.` `,` when the
+  value keeps places). Default nudge names "1 km less" / "1 km more":
+  `"\(stepText)\(unit.map { " " + $0 } ?? "") less"` (no unit: "1 less"),
+  where `stepText` is `format(step)` when `decimals` is the step's own, else
+  the step printed at its own places (`StepValue.stepText`, §13).
 - Accessibility: the figure is adjustable (`.accessibilityAdjustableAction`)
   with label `label` ("Goal in km") and value "20 km"; the nudges are buttons
   with their names.
@@ -1895,6 +2140,13 @@ A label above a 52pt input. D4b, D8, DD4; the outline per spec §10.1.
   `.accessibilityHint` joins the unit, error and hint (in that order, as the
   web's describedby); an error additionally announces when it appears. Return
   key: `.submitLabel(.next/.done)` per screen.
+- A field in error that has keyboard focus (web `ddecb23`,
+  `Field.module.css`): on the web the error's 2px ink ring is the same as
+  the focus ring's, so a field in error with `:focus-visible` adds the
+  3px `focus` outline 2px outside the box, and which field has focus always
+  shows. On iOS the system focus effect (§5.6) is drawn round the box
+  whatever its state, so nothing is added; never `.focusEffectDisabled()` a
+  field in error.
 
 #### TextArea, CharCount (`TextArea.jsx`)
 A Field for more than a line: a note, a bio, a journal entry.
@@ -1994,10 +2246,21 @@ A row in a list, 50 to 64pt. D1 ("So far today"), D12, D16 (settings), DD3.
 - Swift: `ListRow(title:, subtitle: String? = nil, value: ListRowValue? = nil,
   leading: some View, trailing: some View, chevron: Bool? = nil, target:
   ActionTarget? = nil, size: .auto | .sm | .md | .lg, current: Bool = false,
-  variant: .plain | .card)`; `ListRowValue` is plain text or a
+  variant: .plain | .card, density: .standard | .tracker = .standard)`;
+  `ListRowValue` is plain text or a
   rich value with a strong part (`"3rd"` + `" of 6"`); `RowIcon(icon:, color:,
-  size: 32 | 40, tone: .solid | .neutral)`; `ConceptList(label:) { rows }`
+  size: 32 | 36 | 40, tone: .solid | .neutral)`; `ConceptList(label:) { rows }`
   draws rules between rows. `DesignSystem/Lists/ListRow.swift`, `RowIcon.swift`.
+  (`.standard` is the web's `density: 'default'`; `default` is a Swift
+  keyword.)
+- `density: .tracker` (web `ddecb23`, P8.4: an area's challenges among its
+  TrackerRows): the row drawn to TrackerRow's measure, min 58 whatever
+  `size` says (the web's `.trackerDensity .main` outranks the size
+  classes, so a row with a subtitle is 58, not 64), padding 7/6,
+  the text column with no vertical padding (`.standard` has 6 above and
+  below), the title at 700 with or without a subtitle (`.standard` is 800
+  with one); lead it with `RowIcon(size: 36)`, TrackerRow's tile. Every
+  other part (subtitle, value, chevron, rules) is as `.standard`.
 - Geometry: `auto` = 64 with a subtitle, else 50; `sm` 50, `md` 56, `lg` 64.
   Inner padding 0 6, gap 12 (row gap 8 to a trailing control). Title 16/22 at
   700 (800 with a subtitle); subtitle 13/18 at 500 `dim`; value 15/20 at 600
@@ -2012,7 +2275,29 @@ A row in a list, 50 to 64pt. D1 ("So far today"), D12, D16 (settings), DD3.
   break before each of its dots (the web's `<wbr>`; on iOS a zero-width
   space before each "." in the drawn text only, never in the label), the
   break anywhere then the fallback (13's Invited rail).
-- RowIcon: 40 (radius 12) or 32 (radius 10); `solid` = `l.solid` with
+- A lit row's rules give way (web `2ac5180`, #173: `ListRow.module.css`,
+  `ui/README.md`). The hover and `current` fills and the focus ring are a
+  rounded block (radius 12, `Radius.segment`, the row's main part, a
+  `trailing` control outside it), so the rule under a lit row and the rule
+  under the row before it are not drawn, and the block's corners never
+  meet a straight line. A row is lit when it is
+  `current`, when it holds keyboard focus (Full Keyboard Access or an iPad
+  keyboard, the web's `:focus-visible`), or when an iPad pointer hovers it
+  and it is interactive (a static row has no hover fill, so its rules stay).
+  The rules come and go over 120ms on ease-out (`--dur-quick`,
+  `.timingCurve(0.2, 0.8, 0.2, 1, duration: 0.12)`; a fade, so it stays
+  under Reduce Motion, as the web's `--dur-quick` does). In Swift
+  `ConceptList` draws the rules, not the rows: each row reports whether it
+  is lit through a preference key (`current`, its
+  `@FocusState`, `.onHover` when it has a target), and the list draws a
+  rule between two rows only when neither is lit, none after the last
+  (`Group(subviews:)`, iOS 18, to walk the rows). A card-variant row has no
+  rules, so nothing changes there. Where a settings list is a native `List`
+  (below), give the lit row `.listRowSeparator(.hidden, edges: .all)`
+  **[unverified: whether hiding one row's separator also hides the one the
+  row before draws above it]**. Reviewed by eye, not compiled.
+- RowIcon: 40 (radius 12), 36 (radius 11, a 20pt glyph: TrackerRow's tile,
+  since `ddecb23`) or 32 (radius 10); `solid` = `l.solid` with
   `l.onSolid` icon and `solidRing`; `neutral` = `avatar` with `ink` icon (D12's
   groups). Hidden from accessibility.
 - iOS idiom: settings-style lists (You, a tracker's settings) may use a native
@@ -2047,11 +2332,20 @@ A group that folds into one row. D4: "✓ Morning check-in · Done 07:12 · 2 �
 - Swift: `ConceptDisclosure(title:, meta:, icon: ConceptIcon?, headingLevel: 2,
   isExpanded: Binding<Bool>) { content }` (a `DisclosureGroup` with a custom
   `DisclosureGroupStyle` is the native route and gives VoiceOver
-  expanded/collapsed for free). `DesignSystem/Lists/Disclosure.swift`.
+  expanded/collapsed for free), and the row alone, `ConceptDisclosure(title:,
+  meta:, icon:, headingLevel:, isExpanded:)` with no content (web `ddecb23`,
+  `controls`), for a caller that draws what the row opens itself, after
+  controls of its own beside the row: 12's Metrics editor puts Move up and
+  Move down between the row and the metric's settings. The row-alone form
+  still leaves the 8pt under an open row, so the space is unchanged.
+  `DesignSystem/Lists/Disclosure.swift`.
 - Geometry: a 52pt `sunken` row, radius 16, padding 0 12 0 14, gap 10: icon,
   title 15/20 at 800, meta 13/18 at 600 `dim`, a 16pt chevron that turns 180°
   when open. Content 8 below, rendered only while open. Hover `fill`.
-- Accessibility: a header button; value Expanded/Collapsed.
+- Accessibility: a header button; value Expanded/Collapsed. The web's
+  `aria-controls` (its own content, or the caller's `controls` id) has no
+  SwiftUI counterpart and needs none: VoiceOver reads the row, then what
+  follows it in the drawn order (§8.1).
 
 #### PageHeader (`PageHeader.jsx`)
 The top of a page and its one `h1`. D1, D4, D11, D12, D15, D16, DD3, DD5.
@@ -2246,6 +2540,19 @@ dismissed (even if the action throws).
     `--toast-hold` and `--toast-band` are this, as CSS. While a sheet has
     the toasts at the top, the room stays as it was.
 - Motion: rises 12pt with a fade over 240ms (fade only under reduce motion).
+  Goes (web `ddecb23`): fades as it sinks 8pt over 120ms on `--ease-in-out`
+  (fade only under reduce motion), as a removal transition,
+  `.asymmetric(insertion: .opacity.combined(with: .offset(y: 12)), removal:
+  .opacity.combined(with: .offset(y: 8)))` driven by `.timingCurve(0.4, 0,
+  0.2, 1, duration: 0.12)` for the removal. From the moment it starts to go
+  it takes no touches (`.allowsHitTesting(false)`) and is hidden from
+  VoiceOver (`.accessibilityHidden(true)`), so its words are not read again
+  and focus moves on at once (the web's `inert` and `aria-hidden` on
+  `data-leaving`). The web keeps a going toast in the store for 160ms
+  (`LEAVE_MS`) and never dismisses it twice; that is 02's `ToastCenter`
+  (`leaving`), and 11's `ToastHost` applies the transition and the two
+  modifiers to a leaving toast (11, "Going"), so `ToastView` takes no new
+  parameter; the numbers here are the ones the host uses.
 - Accessibility: post `AccessibilityNotification.Announcement(message)` when a
   toast appears (polite; errors with high priority, an iOS choice: the web's
   one region is a polite `role="status"` named **"Messages"**, since the bell
@@ -2325,6 +2632,10 @@ A small menu behind a "more" button (Report, Block, Leave). D13, D15, DD5.
   after the menu closes (so a sheet it opens returns focus to the trigger).
 - Also available on long-press of the same content: add `.contextMenu` with the
   same items on feed cards, tiles and rows (an iOS idiom the web cannot offer).
+- Closing (web `ddecb23`, `Menu.jsx` `LEAVE_MS` 120): the web's popup now
+  fades and lifts 4pt back over 120ms, inert and `aria-expanded` false from
+  the first moment. The native `Menu` closes with its own animation and
+  reports itself closed at once, so nothing is ported.
 
 ### 9.8 Charts
 
@@ -2337,6 +2648,8 @@ and attach `.accessibilityChartDescriptor` (an `AXChartDescriptorRepresentable`
 built in `ChartAX.swift`) to MiniBars, MiniLine, TrendLine and HBar so
 VoiceOver users get Audio Graphs. Tones: `tint` (on a tile), `solid` (on a
 check-in card), `dark` (on the check-in page), `surface` (a page or panel).
+`RouteLine` (below, `ddecb23`) is the one drawing here that is not a chart
+of values: no descriptor, one image with its name.
 
 #### MiniBars (`charts/MiniBars.jsx`)
 A week of amounts as bars. D5 and DD3 "Run".
@@ -2484,23 +2797,129 @@ and choice distributions (rows).
   `l.inkDeep`. Rows are real text (one element per row: "Reading, 2h 25m");
   the bars are hidden.
 
+#### RouteLine (`charts/RouteLine.jsx`) → `RouteLine`
+A workout's route as one line in its label's colour, a ring where it starts
+and a dot where it ends, with **no map under it** (D-28 decision 3, P8.6;
+web `ddecb23`; no artboard: spec §6 "Routes"): no tiles, no streets, no
+MapKit, no Swift Charts basemap, nothing fetched (C-198). It draws the
+geometry it is given and knows nothing of polylines or places: 12's
+`RouteFigureView` decodes the stored polyline and projects it with 09's
+`WorkoutRoute.projectRoute` (web `route.projectRoute`; equirectangular,
+aspect kept, north up) into a
+viewBox per size (`.sm` 64×48 pad 5, `.md` 160×100 pad 7, `.lg` 320×180
+pad 10, 12's boxes), and which route a viewer may see is the caller's (08's
+`FieldPrivacy.routeOf(_:)` for the owner, `broadcastRoute` for anyone
+else; web `fieldPrivacy.routeOf`).
+- Swift: `RouteLine(points: [CGPoint], start: CGPoint?, end: CGPoint?,
+  viewBox: CGSize, label: String?, size: .sm | .md | .lg = .md, tone: .tint
+  | .surface | .solid = .surface, align: .center | .end = .center, color:
+  TrackerLabel? = nil)`. `start`, `end` and `viewBox` (the projection's
+  `width` × `height`, never its `box`) are 09's `WorkoutRoute.projectRoute`
+  result (09 3.2's `RouteProjection`) in viewBox units, y down; `points`
+  are its `points` (C-188, taken by 09: the pairs its `d` prints, in
+  order, each rounded to the projection's places, a point equal to the
+  last one written left out; 09 5.1.9's vectors), each
+  `RouteProjection.Point` mapped one to one to a `CGPoint(x:y:)`. The web
+  passes them as an SVG path string (`d`), which Swift never parses; `d`
+  stays in `RouteProjection` for 09's parity tests only.
+  `DesignSystem/Charts/RouteLine.swift`, its path the
+  `RoutePath: Shape` 23 §6.19 sets out; the fit and the marks are TrackerKit
+  `RouteLineLayout` (§13).
+- Box: `.sm` a fixed 64×48 (`flex: none`; the width is the height × 4/3: a
+  History row's, a sheet's or the summary's thumbnail); `.md` the full
+  width × 88 (a tile, a feed card); `.lg` the full width × 180 (a tracker's
+  page). The heights do not scale with Dynamic Type (a drawing, as the
+  charts' are).
+- Fit: the viewBox is fitted into the box keeping its aspect, never
+  squashed (the web's `preserveAspectRatio` "meet"): `s = min(boxW /
+  viewBox.width, boxH / viewBox.height)`, centred vertically, centred
+  horizontally (`align: .center`, `xMidYMid`) or against the trailing edge
+  (`align: .end`, `xMaxYMid`: the check-in summary's thumbnail, for which
+  12 projects into a viewBox only as wide as the drawing). Nothing is
+  clipped: a mark at the edge may reach past the box (the web's
+  `overflow: visible`), so never `.clipped()` the view.
+- Line: the points as one open path, no fill, `StrokeStyle(lineWidth: w,
+  lineCap: .round, lineJoin: .round)`, `w` 2 (`.sm`), 2.5 (`.md`) or 3
+  (`.lg`) points **at every scale** (the web's `vector-effect:
+  non-scaling-stroke`): build the path in the view's own points, never
+  scale a path in viewBox units (23 §6.19). Fewer than two points draws no
+  line.
+- Marks, which differ by shape and never by colour: `r` is 3 (`.sm`), 4
+  (`.md`) or 5.5 (`.lg`) in viewBox units, so `r × s` points on screen.
+  Drawn after the line, in this order: the **end** a filled dot of radius
+  `0.8 r`; the **start** a ring of radius `r` filled with the hole colour,
+  stroked `w` in the line's colour (non-scaling); when the two meet (a loop
+  kept whole: `together`, the start and end less than `2 r` apart in
+  viewBox units, `RouteLineLayout.together`), the end dot is drawn instead
+  **inside the ring**, at the start's centre, radius `0.4 r`, after the
+  ring, so both still show. No start or no end: that mark is left out.
+- Colours (`.trackerLabel(color)` on the root; `nil` inherits): `.tint` (on
+  a tile's tint) line and marks `l.mark`, the ring's hole `l.tint`;
+  `.surface` (a page, a panel, a card) line and marks `l.mark` (3:1 on
+  `page`, `surface` and `canvas` in both themes, §3.7), the hole the
+  environment's `routeHole` (`page` by default; 12 sets `canvas` on the
+  iPad tracker page's head route and its History rows' thumbnails, the
+  web's `Tracker.module.css` from 1000px, and `sunken` in the import
+  sheet's list, and FeedCard's
+  `media` sets `surface`, below; C-192); `.solid` line and marks
+  `l.onSolid`, the hole `l.solid`.
+- Accessibility: one image (`.accessibilityElement(children: .ignore)`,
+  `.accessibilityAddTraits(.isImage)`) named **`label`**, else
+  **"Route"**: 09's `Workout.routeLabel(_:day:distance:)` (web
+  `workout.routeLabel`), "Route of the run on Saturday,
+  10.2 km", "Route of the ride today, 24.3 km" (the gallery's), "Route of
+  the run today" (the summary's, no distance). No chart descriptor and no
+  value; not interactive (on a tile, the tile's own link covers it).
+- iPad: the same three sizes; `.md` and `.lg` take the width they are
+  given (a tile's, the tracker page's body), so only the fit's scale and
+  offset change.
+- Motion: none.
+
+Vectors (node, `scratch/routeline.mjs`: the gallery's LOOP, a made-up oval
+cut at both ends, encoded and decoded, projected with `route.js` at
+`ddecb23`; the fit is the SVG meet rule written out, which the browser
+applies and the web does not code):
+- `together` on the LOOP: `.sm` start (59, 13.8), end (52.4, 28.4), 16.022
+  apart against `2r` 6 → false; `.md` (143.1, 26.2) and (127.7, 60.2),
+  37.325 against 8 → false; `.lg` (277.5, 45.7) and (248.8, 108.9), 69.411
+  against 11 → false. A closed square at `.md` (start and end both (37, 93))
+  → true, the end dot radius 1.6. Edges at `r` 4: 7.9 apart → true, 8 →
+  false; at `r` 3: 5.9 → true, 6 → false; at `r` 5.5, (0, 0) and (6.6, 6.6)
+  (9.33 apart) → true, dot radius 2.2.
+- Fit (`s`, `tx`, `ty`): 64×48 in a 64×48 box → 1, 0, 0; 160×100 in 150×88
+  centred → 0.88, 4.6, 0 (the ring's `r` 4 is 3.52pt); 160×100 in 300×88 →
+  0.88, 79.6, 0; 160×100 in 100×88 → 0.625, 0, 12.75; 320×180 in 358×180 →
+  1, 19, 0; 320×180 in 300×180 → 0.9375, 0, 5.625; `align: .end` 141×100
+  (the LOOP's `.md` re-projected, 12) in 300×88 → 0.88, 175.92, 0; 10×48 (a
+  north-south line's `.sm` re-projected) in 64×48 → 1, 54, 0.
+
 #### ProgressBar (`ProgressBar.jsx`)
-A linear bar toward a goal. D6 hero, DD3 inspector, D16 level.
+A linear bar toward a goal. D6 hero, DD3 inspector, D16 level; the `tint`
+tone (P8.2) has no artboard.
 - Swift: `ProgressBar(value: Double, max: Double = 1, tone: .label | .ink |
-  .onSolid, size: .md | .sm, label: String? = nil, valueText: String? = nil)`.
-  `DesignSystem/Charts/ProgressBar.swift`.
+  .onSolid | .tint, size: .md | .sm, label: String? = nil, valueText:
+  String? = nil)`. `DesignSystem/Charts/ProgressBar.swift`.
 - Geometry: a capsule 10 high (`sm` 8), fill clamped 0 to 100%. `label`: track
   `l.tint`, fill `l.solid` with `solidRing`; `ink` (the level bar): track
-  `lineStrong`, fill `ink`; `onSolid`: track `onSolid @ 25%`, fill `l.onSolid`.
+  `lineStrong`, fill `ink`; `onSolid`: track `onSolid @ 25%`, fill `l.onSolid`;
+  `tint` (web `ddecb23`: a bar on a Tile, whose background is the tint the
+  `label` track would vanish into; a metric's at-least target, 12's
+  `MetricTilesView`): track `l.soft`, fill `l.mark`, no ring.
+- Motion (web `ddecb23`): a new value moves the fill to it over 300ms on
+  `--ease-settle` (`.animation(.timingCurve(0.32, 0.72, 0, 1, duration:
+  0.30), value: fraction)` on the fill), never on the first draw, and not
+  at all under reduce motion (`nil`), §5.5.
 - Accessibility: with `label`, an element with that label and the value
-  ("14.1 of 20 km"); without, hidden (the figures are printed beside it).
+  ("14.1 of 20 km"); without, hidden (the figures are printed beside it, as
+  a metric tile's are).
 
 ### 9.9 Trackers and data
 
 #### Tile, TileSession, TileQuote (`Tile.jsx`)
 A board tile on the label's tint, drawn to fit what it tracks. D5, DD3, D15.
 - Swift: `Tile(color:, title:, offProfile: Bool = false, offProfileText:
-  ", off your profile", meta: String?, value: String?, unit: String?,
+  ", off your profile", meta: String?, value: String?, valuePending: Bool =
+  false, unit: String?,
   valueSize: .xl | .lg | .md | .sm, note: String?, caption: String?, action:
   TileAction?, target: ActionTarget?, linkLabel: String?, selected: Bool =
   false, size: .md | .lg | .auto, span: 1 | 2, layout: .column | .row) {
@@ -2521,7 +2940,13 @@ A board tile on the label's tint, drawn to fit what it tracks. D5, DD3, D15.
   number display 800, `xl` 44/44 and `md` 34/36 at −0.02em, `lg` 38/40 and
   `sm` 28/32 (4 below) at tracking 0; the unit
   14/20 at 700 `l.inkDeep` ("/ 20 km", "of 20 km", "days running"), 4 apart,
-  baseline-aligned, wrapping. Note 13/18 at 600 `l.inkDeep`, 4 below ("5.9 to
+  baseline-aligned, wrapping. `valuePending` (web `ddecb23`: a metric tile
+  whose figure waits, 12's `MetricTilesView`; on the web the caller passes
+  a `Skeleton` as the value; C-189) draws in the figure's place an
+  88pt-wide `SkeletonBlock` as tall as the value line less 8 (36 at
+  `.xl`, 32 `.lg`, 28 `.md`, 24 `.sm`), 4 above and below, so the line
+  keeps its height and nothing moves when the figure lands; no unit beside
+  it; the title and the note stay. Note 13/18 at 600 `l.inkDeep`, 4 below ("5.9 to
   go tonight"). Foot at the bottom (8 above): the chart, and the action beside
   it when there is one (12 apart, the chart taking the rest). Caption 12/16 at
   700 `l.ink`, 6 below ("Next: splashback"). The row layout draws no caption,
@@ -2535,10 +2960,17 @@ A board tile on the label's tint, drawn to fit what it tracks. D5, DD3, D15.
   (put the reason in `label` too). Busy (`busy`): the icon and words hide at
   opacity 0, keeping the button's size, under a centred spinner
   (`ProgressView().tint(l.ink)`; the web's 22pt arc turning in 0.8s, still
-  under reduced motion), presses ignored.
+  under reduced motion), presses ignored. A toggle action turning done
+  (`pressed` false → true while drawn) pops once as its check draws in
+  (`.justDone(pressed)`, §5.5; web `ddecb23`, `Tile.jsx` over
+  `useJustDone`); a tile drawn already done never moves.
 - States: static; linked/selectable (pressed/hover: tint 92% + mark, §3.4);
   `selected` (the tile in the iPad inspector): a 2pt `canvas` gap then a 2pt
-  `ink` outer ring, and `.isSelected`.
+  `ink` outer ring, and `.isSelected`. **Static** (no `target` and no
+  `action`; web `ddecb23`): a figure to read with no control in it, no
+  hover, no press state: a tracker's metric tiles (P8.2, 12's
+  `MetricTilesView`), each its title, figure, note and, toward an at-least
+  target, a `ProgressBar(tone: .tint)` as its chart.
 - Accessibility: with a target the **whole tile** is one button/link whose
   label is `linkLabel ?? title`: BoardTile names it by the tracker, **"Run"**
   on a phone (no `linkLabel`) and **"Run. Show in the panel"** on iPad
@@ -2548,7 +2980,11 @@ A board tile on the label's tint, drawn to fit what it tracks. D5, DD3, D15.
   figure and unit, note, caption, the chart's text). The action stays a
   separate element: a held one keeps its name with its reason; a busy one
   keeps its name and ignores presses (the web marks it `aria-busy`; iOS has
-  no busy trait, and the tile adds no words of its own). `offProfile`
+  no busy trait, and the tile adds no words of its own). A static tile is
+  one element with no trait, label the title and value its figures in the
+  same order (a metric tile: "This week’s distance", "42.3 km, At least 60
+  km"; its bar is hidden); a pending figure reads nothing, the `Loading`
+  region round the board saying it is loading (12). `offProfile`
   appends ", off your profile". iOS idiom:
   `.contextMenu` on a tile (Log, Open, Edit) and `.hoverEffect(.lift)` on
   iPad.
@@ -2566,7 +3002,7 @@ model; the design system must support each drawing:
 | `line` | `MiniLine` (56 / 70) with baseline | a rating: Mood, meta "Average 3.3 · not rated today" | wide (`span 2`, `size .auto`) | tile |
 | `trend` | `TrendLine` | a measurement: Weight "71.4" "kg", meta "-0.6 kg this month" | half tile | tile |
 | `split` | `HBar` stacked | time or choices by category: Reading "4h 10m" | half tile | tile |
-| `session` | `TileSession` | a workout (dataset): "Thursday", "Squat 5×5 · 80 kg" | half tile | tile |
+| `session` | `TileSession`; with `chart.route` (a workout with routes on, P8.6, `ddecb23`) its newest route in its place, 12's `RouteFigureView(size: .md, tone: .tint)` over `RouteLine` | a form (dataset): "Thursday", "Squat 5×5 · 80 kg"; a workout's route "Route of the run on Saturday, 10.2 km" | half tile (a compact one draws no chart, so no route) | tile |
 | `quote` | `TileQuote` | a list/journal: Garden log "“Garlic in, bed three…”" "Thursday" | half tile | tile |
 | `text` | none | anything else (value and note only), e.g. "No steps yet" | half tile | tile |
 
@@ -2637,13 +3073,18 @@ week".
   custom rotor per day if testing shows row-by-row reading is not enough.
 
 #### TrackerRow (`TrackerRow.jsx`)
-A tracker with its one-tap action on the right. D4.
+A tracker with its one-tap action on the right, and its metrics under it.
+D4 (the metric lines have no artboard, P8.2).
 - Swift: `TrackerRow(color:, icon: ConceptIcon, name:, subtitle: String?,
-  target: ActionTarget?, action: TrackerRowAction?)` with
+  target: ActionTarget?, action: TrackerRowAction?, details:
+  TrackerRowDetails? = nil)` with
   `TrackerRowAction(label: String?, text: String?, icon: ConceptIcon?, kind:
   .tint | .toggle | .solid, pressed: Bool?, wide: Bool, target:
   ActionTarget, sameAsRow: Bool = false)` (`sameAsRow`: the web's
-  `action.href === href`). `DesignSystem/Data/TrackerRow.swift`.
+  `action.href === href`) and `TrackerRowDetails(lines:
+  [TrackerRowDetails.Line(id:, label:, text:, target: String?)], more:
+  String?)` (TrackerKit, §13; web `ddecb23`, `details`).
+  `DesignSystem/Data/TrackerRow.swift`.
 - Geometry: min 58, padding 7/6, gap 12, a hairline under each row but the
   last. Icon tile 36, radius 11, `l.solid` with `l.onSolid` 20pt glyph and
   `solidRing`. Name 16/22 at 700, subtitle 13/18 at 500 `dim`, each up to two
@@ -2659,13 +3100,48 @@ A tracker with its one-tap action on the right. D4.
   `l.tint` with an `l.mark` check (done, `pressed`); `solid`: `l.solid` with
   `l.onSolid` and `solidRing` ("Stop" while a clock runs). `wide`: min 76,
   padding 0 14, for a word with an icon ("▸ Start"). Pressed state for `tint`:
-  tint 85% + mark.
+  tint 85% + mark. A button action turning done (`pressed` false → true
+  while drawn; never a link action, never `sameAsRow`) pops once as its
+  check draws in from the left (`.justDone(pressed)`, §5.5; web `ddecb23`).
+- **Metric lines** (`details`, web `ddecb23`, P8.2, D-26 B; no artboard):
+  small read-only lines under the row, a tracker's metrics as 05's
+  `boardTiles.metricLines` gives them and 12's rows pass them (at most
+  three, then `more`, "and 2 more"; `more` is drawn only under lines). Left
+  out, or with no lines, the row is exactly the one-line row. Layout: the
+  row becomes a `VStack(alignment: .leading, spacing: 8)` of the usual
+  `HStack` (open target and action) and the lines (the web's wrapped row:
+  its 12 gap less the lines' −4 top margin), the lines indented 48 (the
+  36 icon and the 12 gap, so they start under the name), 2 extra below
+  them before the row's own 7; a `VStack(spacing: 1)`. Each line 13/18
+  (caption): the label `dim` at 500, a space, the figure `ink2` at 700, and
+  when there is a target ` · {target}` `dim` at 500; `more` its own line,
+  `dim` at 500. The figure never splits from its unit (its spaces drawn as
+  no-break spaces, U+00A0, the web's `white-space: nowrap`), and a line too
+  long for its width breaks **before** ` · {target}`, never inside it
+  (`ViewThatFits(in: .horizontal)` over the line in one run, fixed
+  horizontally, and the same two parts stacked, the target's leading space
+  dropped: "· at least 60 km"); a label breaks anywhere. Gallery data
+  (`21-Tiles#MetricRows`): Run "14.1 of 20 km this week", lines "This month
+  47.6 km", "Longest day 12.1 km · at least 10 km"; Ride "2 sessions this
+  week", lines "This week’s distance 41.3 km · at least 60 km", "Longest
+  ride 52.4 km", "Speed 24.6 km/h · at least 25 km/h", "and 2 more".
 - Accessibility: two elements: the row (button/link "Water, 5 of 8 glasses")
   and the action ("Add a glass of water"; a toggle has `.isToggle` and
   `.isSelected` when done, under one name such as "Stretch done today"). An
   action whose target is the row's own (a project's "Open") is a second way
   in for a pointer only: `.accessibilityHidden(true)` and
-  `.focusable(false)`, so the row is one stop. iOS idioms: in a `List`, `.swipeActions(edge:
+  `.focusable(false)`, so the row is one stop. **The metric lines** add no
+  element and no focus stop: on the web they are a plain list outside the
+  link, and natively they join the row's open element, read after the
+  subtitle, each line with ", " in place of " · " and `more` last
+  (`trackerRowSpokenName`, §13; 12 §2.8): "Run, 14.1 of 20 km this week,
+  This month 47.6 km, Longest day 12.1 km, at least 10 km". The lines are
+  `.accessibilityHidden(true)` themselves, and a tap on them runs the row's
+  target, as a tap on the name does (`.contentShape(Rectangle())` and
+  `.onTapGesture`; the web's `openFromLines`); a row with no target reads
+  them in its one static element and does nothing on a tap. The web's
+  modifier keys (a Cmd-click opening a new tab) and its text-selection
+  guard have no counterpart (a `Text` is not selectable here). iOS idioms: in a `List`, `.swipeActions(edge:
   .trailing)` offering the same one-tap action and "Log a past day" (the log
   sheet), and `.contextMenu` with Open, Log, Edit. Haptic `.impact(weight: .light)` on
   the action; `.success` when a toggle completes a goal (the screen decides).
@@ -2679,7 +3155,8 @@ A friend's check-in in the feed. D11 (phone), DD5 (iPad, thread inline).
   color:)], notes: [FeedNote(id:, tracker:, color:, text:)], notePrefix: "On",
   likes: FeedLikes?(count: Int?, pressed: Bool, onToggle:), replies:
   FeedReplies?(count: Int?, expanded: Bool?, onTap:, target: ActionTarget? =
-  nil), more: MoreMenu? , layout: LayoutMode?, headingLevel: 3) { thread }`,
+  nil), more: MoreMenu? , layout: LayoutMode?, headingLevel: 3) { thread }
+  media: { drawing }` (the `media` builder defaults to `EmptyView`),
   plus the read-only forms `FeedLikes.figure(count: Int?)` and
   `FeedReplies.figure(count: Int?)` (the web's `{ count, readOnly: true }`,
   P6.19);
@@ -2703,6 +3180,14 @@ A friend's check-in in the feed. D11 (phone), DD5 (iPad, thread inline).
   that tracker, 0.45em before the text ("On Run Canal loop, finally dry.");
   the gap is a real space plus a margin, so the text reads "On Run Canal
   loop", never "RunCanal" (compose the `Text` with the space).
+- Media (web `ddecb23`, `media`, P8.6): one drawing after the notes and
+  before the actions, at the card's width, in the card's own gap (10, iPad
+  12): a public route, 13's card passing 12's `RouteFigureView(size: .md,
+  tone: .surface)` ("Route of the run today, 12 km" in the gallery). The
+  slot sets `.environment(\.routeHole, .surface)`, so a route's start ring
+  is holed in the card's surface. Left out (an `EmptyView`), the card is
+  exactly as before. The drawing is its own element, read after the notes
+  (its name is the route's).
 - Actions (−8 leading, 4 apart): like: 44 min, capsule, padding 0 10, 14 at
   700; a heart (outline `ink3`; pressed: filled in **brick**'s `l.mark`,
   always brick whatever the trackers' colours) and the count in `ink`; replies:
@@ -2944,8 +3429,9 @@ Five answers, 1 to 5 left to right, each with its word. D2, DD2.
 #### AmountInput (`AmountInput.jsx`)
 One big value you drag or type, with nudges, quick picks and a primary "Log
 5.9 km". D2b (card), D4b (page).
-- Swift: `AmountInput(value: Binding<Double>, step: Double = 1, range:
-  ClosedRange<Double>? (min 0), unit: String?, label: String, picks:
+- Swift: `AmountInput(value: Binding<Double>, step: Double = 1, decimals:
+  Int? = nil, range: ClosedRange<Double>? (min 0), unit: String?, label:
+  String, picks:
   [PickOption<Double>], picksLabel: "Quick picks", onLog: ((Double) ->
   Void)?, logLabel: String?, showLog: Bool = true, hint: String?, lessLabel:,
   moreLabel:, surface: .card | .page, color: TrackerLabel?, format:, dragStep:
@@ -2953,35 +3439,53 @@ One big value you drag or type, with nudges, quick picks and a primary "Log
 - Geometry: the dial row (padding 8/0/14, gap 8): a 56pt nudge (page 52),
   circle, `onSolidWash` with `l.onSolid` (page `fill` with `ink`), 22pt minus;
   the number centred, display **96/100** at 800, −0.03em (page **76/80**),
-  `l.onSolid` (page `ink`), one line, the unit under it 18/22 at 700 (page 16,
-  `dim`); the plus nudge. Then the hint 13/18 at 600 centred (`l.onSolidDim`;
+  `l.onSolid` (page `ink`), one line, stepping down to fit its column when
+  long (web `ddecb23`: `AmountFit`, §4.4; the line height holds), the unit
+  under it 18/22 at 700 (page 16, `dim`); the plus nudge. Then the hint 13/18 at 600 centred (`l.onSolidDim`;
   page `dim`) ("Drag the number, or tap it to type"), the PickGroup (on a card:
   `onCard`), and the Log button: 60 high (page 56), radius 20, `white` with
   `l.onWhite` on a card, `l.solid` with `l.onSolid` and `solidRing` on a page,
   display 20/24 at 800, **"Log 5.9 km"** by default (`"Log \(format(value))" +
   (unit.map { " " + $0 } ?? "")`, so "Log 5.9" with no unit). Log is drawn
   only when `showLog` **and** `onLog` is given; `showLog = false` leaves Log to
-  a sheet's foot (D4b). `format` defaults to the value with the step's
-  decimals (`toFixed(decimals(ofStep:))`: step 0.1 shows "5.0", step 1 "5").
+  a sheet's foot (D4b). `format` defaults to the value with `decimals`
+  places, else the step's (`toFixed(decimals ?? decimals(ofStep:))`: step
+  0.1 shows "5.0", step 1 "5", step 0.1 with `decimals: 2` "5.00").
   The PickGroup marks a pick chosen only when its value equals the current
   value exactly, and has one column per pick.
+- `decimals` (web `ddecb23`, P8.1's measured amounts): the places the value
+  keeps and reads at. Given, a typed, nudged, dragged or picked value
+  rounds to those places and is **never snapped to the step**: a measured
+  km amount steps by 0.1 but keeps 2 places, so 5.23 stays 5.23 and a 5.87
+  km "reaches" pick stays 5.87; a cm amount steps by 0.5 and keeps a typed
+  82.3; 333 ml stepping by 10 stays 333 (`StepValue.round`, §13). A nudge
+  or a drag moves by `step` from wherever the value is (5.23 + 0.1 =
+  5.33). The nudges' names keep the step's own places (**"0.1 km less"**,
+  `StepValue.stepText`); the adjustable value is the display number.
+  Gallery: "157.4" lb (step 0.1), "10.00" and "100.00" km (step 0.1,
+  `decimals: 2`), each on a card and on a page (`22-Checkin`'s "Long
+  figures" group, `LONG_FIGURES`).
 - Behaviour: drag the number sideways (one step per 8pt, after 4pt of movement)
   with `DragGesture(minimumDistance: 4)`: the value is `start +
   jsRound(dx / 8) × step` from the value at the drag's start, then rounded
   and clamped (§13), so dragging back returns to the start; a tap swaps in a `TextField`
   (`.decimalPad`, the current value selected so typing replaces it; on a
-  hardware keyboard a digit starts a new value with that digit). The field
+  hardware keyboard a digit starts a new value with that digit), drawn at
+  the size `AmountFit` gives its draft. The field
   takes keyboard focus as it opens, on a touch screen too: the tap that
   opened it is the deliberate act (the web marks it `data-tap-focus` so
   `utils/mobileAutofocus.js` leaves it focused, §8.1); Return or
-  leaving keeps it (rounded to the step, clamped), Esc reverts. Nudges step by
+  leaving keeps it (rounded to the step, or to `decimals` places when
+  given, then clamped), Esc reverts. Nudges step by
   `step`; at a limit they are disabled at 45% opacity. Picks set the value
   (one can read "5.9 km" with sub "reaches 20"). Haptic `.selection` per step
   while dragging (throttled) and on picks.
 - Accessibility: the number is adjustable: label `label` ("Distance in km"),
   value **"5.9 km"**, increment/decrement one step; the hint is its
   `accessibilityHint`. Nudge names default **"0.1 km less"** / **"0.1 km
-  more"** (`"\(format(step))" + (unit.map { " " + $0 } ?? "") + " less"`). The
+  more"** (`"\(stepText)" + (unit.map { " " + $0 } ?? "") + " less"`, where
+  `stepText` is `format(step)` unless `decimals` differs from the step's
+  own places, then the step at its own places, §13). The
   editing field is labelled the same. Hardware keyboard on the number: ←/↓ and
   →/↑ one step, Page Up/Page Down ten, Home/End to min/max (when set), Return or
   Space opens the field, a digit, "." or "," opens it seeded with that key.
@@ -2998,7 +3502,13 @@ The fast path for a workout (dataset) card: "Same as Thursday?". D2c.
   `l.onSolid` (page: `l.tint` with `ink`). Title 15/20 Rethink 800 ("Same as
   Thursday?"). Rows 6 apart: min 40, padding 8/12, radius 12, `onSolid @ 12%`
   (page `surface @ 65%`), name 15/20 at 700 left ("Squat"), detail right, no
-  wrap ("5 × 5 · 80 kg"). Repeat: 56 high, radius 18, `white` with `l.onWhite`
+  wrap ("5 × 5 · 80 kg"). A detail too long to sit beside its name goes
+  under it, right-aligned, rather than squeezing a short name ("Row 1") to
+  a letter a line (web `ddecb23`, `RepeatForm.module.css`: the row wraps,
+  2 between the lines, 12 across): `ViewThatFits(in: .horizontal)` over the
+  `HStack` (name, `Spacer`, detail, each `.fixedSize()`) and a `VStack(
+  alignment: .trailing, spacing: 2)` of the name (leading, full width) and
+  the detail (one line). Repeat: 56 high, radius 18, `white` with `l.onWhite`
   (page `l.solid`/`l.onSolid` with ring), display 19 at 800. Change it first:
   44 min, radius 14, a 1.5pt `l.onSolidLine` ring (page `lineField`), 15 at 800.
 - Accessibility: title `.h2` (the card question is the `.h1`); rows read
@@ -3102,6 +3612,17 @@ The last answer, still changeable, until the next. D2b, D2c, DD2.
 - iPad (DD2): a centred pill 44 high, radius 22, padding 0 5 0 16, gap 10; text
   15 at 600; buttons 34 drawn (44 target), radius 17, on `checkinChip`
   (pressed `checkinKey`); an optional key hint after Undo.
+- Motion (web `ddecb23`, `UndoStrip.jsx` keys the words by their text):
+  each new answer's check and words come in fading as they rise 4pt into
+  place over 220ms on `--ease-out`, the old ones going at once; Undo and Add
+  a note fade in once, when they first show. In SwiftUI: the check and the
+  words in one `HStack` with `.id(text)` and `.transition(.asymmetric(
+  insertion: reduceMotion ? .opacity : .opacity.combined(with: .offset(y:
+  4)), removal: .identity))`, the change animated with
+  `.animation(reduceMotion ? .easeOut(duration: 0.12) : .timingCurve(0.2,
+  0.8, 0.2, 1, duration: 0.22), value: text)`; the buttons
+  `.transition(.opacity)` under the same animation, so they fade only when
+  they appear (they stay through later answers). §5.5.
 - Accessibility: when `text` changes, post an announcement of the text only
   ("Mood: Good"); the buttons are separate elements and are not re-read on each
   answer. `SurfaceTone.checkin`. Always mounted while the check-in runs (empty
@@ -3110,14 +3631,22 @@ The last answer, still changeable, until the next. D2b, D2c, DD2.
 #### CheckinQueue (`CheckinQueue.jsx`)
 The iPad check-in's left column: the queue in the order it asks. DD2
 "Tonight".
-- Swift: `CheckinQueue(title: String?, headingLevel: 2, items: [QueueItem(id:,
-  name:, color:, state: .done | .current | .todo, reading: String?, onSelect:
-  (() -> Void)?, selectLabel: String?)], nowLabel: "Now", doneLabel: "Done")`.
+- Swift: `CheckinQueue(title: String?, headingLevel: 2, items:
+  [CheckinQueue.Row(id:, name:, color:, state: .done | .current | .todo,
+  reading: String?, onSelect: (() -> Void)?, selectLabel: String?)],
+  nowLabel: "Now", doneLabel: "Done")` (the row is `CheckinQueue.Row`, 00
+  §5 and C-25: 04's TrackerKit `QueueItem` keeps that name).
   `DesignSystem/Checkin/CheckinQueue.swift`.
 - Geometry: a 240pt column (hidden in compact width). Title 13/18 at 700
   `checkinDim`, inset 12, 10 below. Rows 44 min, padding 0 12, radius 14, gap 10,
   15/20 at 600, 2 apart: a 16pt mark column; done: a check, `checkinInk2`, the
-  reading at the right 13/18 ("8 of 8", or "Done"); current: on `checkinChip`,
+  reading at the right 13/18 ("8 of 8", or "Done"), one line, at most 55%
+  of the row, its tail truncated, so a long reading (a journal's note) gives
+  way to the name and never the name to it (web `ddecb23`,
+  `CheckinQueue.module.css`: "Garden log" was squeezed a letter a line):
+  `.lineLimit(1)`, `.truncationMode(.tail)`, a `.frame(maxWidth:)` of 55%
+  of the row's width (`onGeometryChange`) on the reading and
+  `.layoutPriority(1)` on the name; current: on `checkinChip`,
   `checkinInk` at 800, a 10pt `l.dot`, **"Now"** 13/18 at 700 `checkinDim`;
   to come: the 10pt `l.dot`, `checkinFaint`.
 - Accessibility: a container labelled by the title; the current row
@@ -3145,7 +3674,7 @@ A context panel in the iPad check-in's right column. DD2 "Mood, this week",
 
 #### TabBar → native `TabView` (`shell/TabBar.jsx`)
 The phone's bottom bar: Home, Trackers, Friends, You (D1).
-- Swift: in the shell (`App/RootView.swift`, the shell port file):
+- Swift: in the shell (11's `App/PhoneShell.swift` under `AppRootView`, 00 §5):
   `TabView(selection: $tab) { Tab("Home", systemImage: "house", value:
   .home) { … } … }` with `.tint(Palette.ink)`. Badges: `.badge(n)` on a tab
   (the web shows "99+" above 99 and adds the item's `badgeLabel`, else
@@ -3179,7 +3708,8 @@ your account at the bottom · the sync status. DD1, DD3, DD5.
   badges: [Destination: Int], newTracker: (label: "New tracker", kbd: "N",
   run:), checkin: SidebarCheckin?(name:, text:, startLabel: "Start", run:),
   account: SidebarAccount?(name:, handle:, initials:, avatarURL:, run:),
-  sync: some View)`; `.navigationSplitViewColumnWidth(232)`.
+  sync: some View)`; `.navigationSplitViewColumnWidth(min: 220, ideal:
+  232, max: 260)` (11's `AppSidebar`, 00 §5).
   `DesignSystem/Shell/SidebarColumn.swift`.
 - Geometry (232 wide, `surface`, a 1pt `rule` on the right; padding 28/16/24,
   sections 24 apart): brand: a 34pt `checkin` rounded square (radius 11, a 1pt
@@ -3206,7 +3736,13 @@ your account at the bottom · the sync status. DD1, DD3, DD5.
   nothing when synced; the sidebar's show at once. The web's "Updating the
   app", said there while a new build installs behind the boot screen
   (#164, `syncWords.js#UPDATING_WORDS`), belongs to the service-worker
-  update gate and is not ported: the App Store updates a native app).
+  update gate and is not ported: the App Store updates a native app; nor is
+  its going since `2ac5180` (#172: `html[data-reveal]`,
+  `SyncStatus.module.css` `words-go`, the words fading as their line
+  closes over `--dur-step` before the boot screen dissolves, §5.5)). An
+  account change (P9.1) puts
+  the new account's name, handle and avatar here once its session is
+  active, with no motion (11 §2.1).
 - Accessibility: the check-in button is named in the order it reads: **"6 to
   go, Start Evening check-in"**; nav items `.isSelected` when current,
   including on the place's sub-pages (`currentSub`; the web draws both
@@ -3284,7 +3820,7 @@ they are never retyped. `•` marks text a reader hears but that is not drawn.
 | Swatches | Brick, Slate, Mustard, Moss, Plum, Kraft, Grey | each swatch's name and tooltip |
 | PickGroup, AmountInput, CountInput | Quick picks | the picks group's name |
 | AmountInput | Log 5.9 km | default Log label (`Log <value>[ <unit>]`) |
-| AmountInput, Stepper | 0.1 km less • / 0.1 km more • | default nudge names (`<step>[ <unit>] less/more`), e.g. "1 km less", "1 less" with no unit |
+| AmountInput, Stepper | 0.1 km less • / 0.1 km more • | default nudge names (`<step>[ <unit>] less/more`), e.g. "1 km less", "1 less" with no unit; the step at its own places even when `decimals` keeps more ("0.1 km less" with `decimals: 2`, `ddecb23`) |
 | AmountInput, CountInput, Stepper | 5.9 km • | the adjustable value (`<value>[ <unit>]`; CountInput has none without a unit) |
 | CountInput | One less • / One more • | nudge names |
 | CountInput | Log 6 glasses | default Log label |
@@ -3311,6 +3847,7 @@ they are never retyped. `•` marks text a reader hears but that is not drawn.
 | TrendLine | From 72.0 to 71.4 • / No entries yet • | composed text |
 | MonthGrid | October: entries on the 2nd, 4th, 7th. Today is the 18th • / no entries yet • | composed text (month name prefix only when given) |
 | HBar | Fiction 58%, Non-fiction 30% • | composed text (stacked) |
+| RouteLine | Route • | the image's name when the caller gives none (nil or empty; `ddecb23`); callers pass 09's `Workout.routeLabel(_:day:distance:)`, "Route of the run on Saturday, 10.2 km" |
 | Tile | , off your profile • | after the title when off the profile |
 | Ledger | This week | the summary column's head |
 | Ledger | Nothing • Done • A note • Still to come tonight • , so far • Not yet • , off your profile • | hidden cell and name words |
@@ -3367,14 +3904,14 @@ equivalents:
 
 | Web | iOS |
 |---|---|
-| `ui-gallery.html` (sections 00-Tokens … 24-Shell) | `DesignGallery` (DEBUG builds only, reachable from a hidden row in You › Settings or a launch argument): one page per web section (Tokens with every token in the current theme and the text-on-surface contrast table; Actions; Choosing; Fields; Lists; Overlays; Data; Tiles; Check-in; Social; Shell), using Alex Rivera's sample week from `src/ui/gallery/alexWeek.jsx` as fixtures. Since `71efad6` the web's pages also show: ListRow with a long handle in a 300pt rail and PageHeader and SolidHero with a cold link's `back.link` (Lists); Tile actions held and busy (Tiles); CheckinCard with `position` and the panel column named "About Mood" (Check-in); FeedCard read only as a visitor sees it, the likes as a figure (phone) and both figures over a read-only thread (iPad) (Social). Mirror them |
+| `ui-gallery.html` (sections 00-Tokens … 24-Shell) | `DesignGallery` (DEBUG builds only, reachable from a hidden row in You › Settings or a launch argument): one page per web section (Tokens with every token in the current theme and the text-on-surface contrast table; Actions; Choosing; Fields; Lists; Overlays; Data; Tiles; Check-in; Social; Shell), using Alex Rivera's sample week from `src/ui/gallery/alexWeek.jsx` as fixtures. Since `71efad6` the web's pages also show: ListRow with a long handle in a 300pt rail and PageHeader and SolidHero with a cold link's `back.link` (Lists); Tile actions held and busy (Tiles); CheckinCard with `position` and the panel column named "About Mood" (Check-in); FeedCard read only as a visitor sees it, the likes as a figure (phone) and both figures over a read-only thread (iPad) (Social). Since `ddecb23` (sections 20 to 23): RouteLine on a tile's tint (brick, `.md`, "Route of the run on Saturday, 10.2 km" with "Run" and "27.5 km this week"), on a page's surface (moss, `.lg`, "Route of the ride today, 24.3 km") and small in a History row (slate, `.sm`, beside "Sat 17" and "10.2 km · 52:10 · 5:07 /km"), the last two on a `surface` panel that sets `routeHole` `.surface`, the gallery's LOOP projected into 64×48 pad 5, 160×100 pad 7 and 320×180 pad 10; ProgressBar's `.tint` on a tile ("This month", 47.6 of 80, "At least 80 km") and on each label (30, 40 … 90 of 100); metric tiles on a Board named "Metrics" ("This week’s distance" 42.3 km, "At least 60 km", with a bar; "Pace" 2:31 "/km", "This month · at most 2:30 /km"; and loading, `Loading` named "Loading the figures" round "Speed" with a pending figure and "All time · at least 25 km/h") (Data); TrackerRow with its metric lines (Run, Ride and a Weight row without) (Tiles); AmountInput's long figures, "157.4" lb, "10.00" and "100.00" km, on a card and on a page (Check-in); FeedCard with a public route as its `media`, "Route of the run today, 12 km" (a second made-up line, an out-and-back of 140 points projected into 160×100 pad 7, brick, `.md`, `.surface`; on the phone and on the iPad card) (Social). Mirror them, and add a page or a toggle that presses a toggle action so the done mark plays, and a ProgressBar whose value a button moves |
 | per-primitive examples | `#Preview` for every primitive in light and dark, at `.large` and `.accessibility3` Dynamic Type, iPhone and iPad layout (`.environment(\.layoutMode, …)`) |
 | `scripts/design/check-tokens.mjs` | `swift test` in TrackerKit: `ContrastTests` (§3.7) and completeness; plus a lint (a build-phase script or CI grep) failing on `Color(red:`, `UIColor(red:`, `#colorLiteral`, `Color(hex:` outside `DesignSystem/Tokens/` |
 | `scripts/design/check-controls.mjs` (names, 44px targets, focus rings, modality, menus, radio groups, sliders) | an XCUITest per gallery page and per screen calling `XCUIApplication().performAccessibilityAudit()` (iOS 17+: contrast, hit region, element description, Dynamic Type, clipped text, traits), plus targeted UI tests for the adjustable number (AmountInput takes "5.9", "12", "7.35"), RatingInput (arrows never select), sheets (VoiceOver focus in, Esc closes) |
 | `scripts/design/shoot-gallery.mjs`, `scripts/preview/shoot.mjs` | snapshot tests (e.g. swift-snapshot-testing) of every gallery page and screen at iPhone 390 and iPad 1366 widths in both themes, compared by eye with `docs/design/artboards/png/` and recorded as references |
 | check-controls' `SMALL_OK` (the Ledger's 37px row names, owner-kept on the web) | the audit's hit-region issue for a Ledger row name is expected only if 00 §8 I-30 keeps the 37pt pitch; then ignore that one issue by element in the audit's handler, with the reason, and nothing else |
 | P7.3's harness passes (`--axe`, `--aria`, `--focus-walk`, `scripts/preview/a11y-report.mjs`) | not ported (web tooling). Their iOS counterparts: the per-screen `performAccessibilityAudit()` above, Xcode's Accessibility Inspector for the tree, and a Full Keyboard Access walk on an iPad by hand (no stop without a focus effect, none under the tab bar, a toolbar or a staying toast, no trap) |
-| `--motion <ms,...>` frames mid-transition (P7.4) | not ported; check the step slide and the iPad place crossfade by eye in the Simulator with Slow Animations, and once with Reduce Motion on |
+| `--motion <ms,...>` frames mid-transition (P7.4) | not ported; check the step slide and the iPad place crossfade by eye in the Simulator with Slow Animations, and once with Reduce Motion on; since `ddecb23` also the done pop and check, a bar's moving fill, a toast going and the undo strip's words (§5.5). The `2ac5180` reveal frames (`--updating reload --motion`, `<name>-reveal-<ms>ms-…`) have nothing to check on iOS (§5.5) |
 | fonts loaded (`data-gallery-ready`) | a DEBUG assertion at launch that every PostScript name in §4.1 resolves |
 
 ---
@@ -3479,6 +4016,19 @@ Open questions for the owner (iOS-specific; the coordinator should not guess):
     the check-in ink in both themes (P7.2); iOS keeps the page colour per
     appearance, since an asset colour set has both. Confirm, or ask for the
     ink.
+12. **How the done check draws in** (§5.5, web `ddecb23`; I-73). The
+    web reveals the check left to right with a clip (`doneTick`). The
+    check is the SF Symbol `checkmark` (§7), which since iOS 26 can draw
+    itself along its stroke (`.symbolEffect(.drawOn)`) **[unverified on
+    the iOS 27 SDK; not compiled]**. Default: the mask, which matches the
+    web frame for frame; the symbol effect is the native alternative if the
+    owner prefers it (its timing is the system's, not 300ms ease-out).
+13. **Metric lines read in the row's name** (§9.9, web `ddecb23`;
+    C-190). The web reads them as a separate list after the row and
+    its action; iOS folds them into the row's open element, so a row stays
+    two elements (12 §2.8). The spoken form puts ", " where the drawn line
+    has " · ". Recorded as a ruling to confirm, not a question, since 12
+    already depends on it.
 
 ---
 
@@ -3487,29 +4037,53 @@ Open questions for the owner (iOS-specific; the coordinator should not guess):
 Everything here is plain Swift (no SwiftUI, no UIKit), runs on Linux, and gets
 unit tests. Views call it; it never calls views.
 
-**Tokens and colour**
-- `RGBA`, `ThemedColor`, `NeutralTokens`, `LabelTokens` (every value in §3.2
-  and §3.3), `over(top:bottom:)` (alpha compositing), `mix(_:_:fraction:)`
-  (sRGB `color-mix`), `luminance`, `contrastRatio`.
+**Tokens and colour** (built in K1.4, `Sources/TrackerKit/DesignTokens/`;
+the names below are the built ones)
+- `RGBA` (`init(_: UInt32, a:)`, `init?(hex:)`, `RGBA.over(top:bottom:)`
+  and `over(_:)` for alpha compositing, `RGBA.mix(_:_:fraction:)` for sRGB
+  `color-mix`, `rounded()` with `jsRound`, `hexString`), `ThemedColor` (with
+  `ThemedColor.Theme`), `NeutralTokens` (every value in §3.2, `byCSSName`,
+  and §3.5's four shadow colours) and `LabelTokens` (§3.3: `LabelRole`,
+  `LabelColors`, `colors(_:)`, `color(_:_:)`, `ringWidth(_:)`), the last
+  two generated by `ios/Tools/export-tokens.mjs`; `Contrast.luminance(_:)` and
+  `Contrast.ratio(_:_:)` (this file's old `contrastRatio`), `Contrast.text`
+  4.5 and `Contrast.ui` 3, `Contrast.color(_:theme:label:)` and
+  `color(stack:theme:label:)` (a CSS token, or a stack, to a colour).
 - `DesignMetrics`: radii, space, sizes, durations, easing control points (§5;
   since `71efad6` also `rise`, `sink`, `push`, `step`, `tab` and the
-  `settle` curve, §5.5).
-- The precomputed composites of §3.4 as a function `composite(_ kind:, label:,
-  theme:)`, tested against the generated table.
-- `ContrastPairs`: the §3.7 list as data, iterated by `ContrastTests`.
+  `settle` curve, §5.5; since `ddecb23` the done mark's `donePopScale` 1.08
+  and `donePopPeak` 0.4 of `step`, and the strip's and the toast's
+  `stripRise` 4 and `toastSink` 8).
+- The precomputed composites of §3.4 as `Contrast.composite(_ kind:
+  LabelComposite, label:, theme:)`, tested against the generated table
+  (bit-identical) and §3.4's (the rounded hex, exactly).
+- `ContrastPairs`: the §3.7 list as data (`all`, 122 `ContrastPair`s;
+  `evaluate(_:theme:label:)` measures one, `checks(_:)` gives the 520
+  `ContrastCheck`s), iterated by `ContrastTests` against the generated
+  `TokenOracle`; the iOS-only
+  `l.mark` on `sunken` pair (§3.7, C-191) is a separate list,
+  `iosOnly`, so the parity count stays 520; `decorative` the printed,
+  never asserted pairs.
+- Not built yet: `DesignMetrics` (above), and the rest of this section
+  (`ChartGeometry`, `A11yText`, `StepValue`: §2's tree).
 
-**Labels and glyphs**
+**Labels and glyphs** (04's and 05's, listed here because the design
+system draws them; C-23, C-24)
 - `TrackerLabel` (seven cases, Swatches order, `displayName`) and
-  `labelOf(_ raw: String?) -> TrackerLabel` (ids, "grey"/"gray"/"none", legacy
-  hex by nearest hue with the saturation and lightness cut-offs).
-- `glyphNameFor(tracker:, kind:) -> ConceptIconName` (port of
-  `utils/trackerGlyph.js`: emoji code points, name words in fixed order, input
-  method, substrate, fallback `amount`) and `colorIdOf(tracker:)`.
-  `ConceptIconName` is a TrackerKit `String`-backed enum of the 20 tracker
-  glyph names (§7, `run` … `plug`); TrackerKit cannot see the app's
+  `TrackerLabels` in 04's `Util/Labels.swift` (built in K1.4):
+  `labelOf(_ raw: String?) -> TrackerLabel?` (ids, "grey"/"gray"/"none" and
+  anything unread are nil, legacy hex by nearest hue with the saturation and
+  lightness cut-offs), `colorIdOf(_:) -> TrackerLabel` (`labelOf ?? .grey`,
+  what a view paints) and `labelName(_:)`.
+- 05's `TrackerGlyph.name(for:kind:) -> GlyphName` (port of
+  `utils/trackerGlyph.js#glyphNameFor`: emoji code points, name words in
+  fixed order, a workout's sport, `plug` for a connected number, input
+  method, substrate, fallback `amount`). `GlyphName` is a TrackerKit
+  `String`-backed enum of the 20
+  tracker glyph names (§7, `run` … `plug`); TrackerKit cannot see the app's
   `ConceptIcon` (which owns `Image`), so the app maps
   `ConceptIcon(rawValue: name.rawValue)!` and a test asserts every
-  `ConceptIconName` case has a `ConceptIcon`.
+  `GlyphName` case has a `ConceptIcon`.
 
 **Text that primitives compose** (`A11yText`, `DesignStrings`)
 - `initials(of:)` (Avatar).
@@ -3575,6 +4149,25 @@ unit tests. Views call it; it never calls views.
   `trendText(values:, format:)`, `hbarText(segments:, total:)`.
 - `ledgerRowText(cells:, days:, summary:, words:)` and the `LedgerWords`
   defaults.
+- `TrackerRowDetails` (`lines: [Line(id:, label:, text:, target:)]`,
+  `more: String?`; web `ddecb23`, TrackerRow's `details`, the type 05's
+  `boardTiles.metricLines` returns, C-193), `detailLineText(_ line:)` (the drawn line:
+  `"\(label) \(text)"` + `" · \(target)"` when there is one) and
+  `trackerRowSpokenName(name:, subtitle:, details:)` (§9.9): the name, the
+  subtitle when non-empty, each line as `"\(label) \(text)"` + `", \(target)"`,
+  then `more` (only when there are lines, as the web draws it), joined
+  with ", ". Vectors (node, `scratch/rowlines.mjs`, the
+  gallery's `21-Tiles#MetricRows`): Run → drawn "This month 47.6 km",
+  "Longest day 12.1 km · at least 10 km", spoken "Run, 14.1 of 20 km this
+  week, This month 47.6 km, Longest day 12.1 km, at least 10 km"; Ride →
+  drawn "This week’s distance 41.3 km · at least 60 km", "Longest ride
+  52.4 km", "Speed 24.6 km/h · at least 25 km/h", "and 2 more", spoken
+  "Ride, 2 sessions this week, This week’s distance 41.3 km, at least 60
+  km, Longest ride 52.4 km, Speed 24.6 km/h, at least 25 km/h, and 2 more";
+  Weight (no details) → "Weight, 71.4 kg today"; no subtitle and `lines:
+  []` → "Run" (empty lines are no details, as the web's `lines.length`
+  test), and so is `lines: []` with `more: "and 2 more"` (no `more`
+  without lines).
 
 **Geometry and values**
 - `StepValue` (AmountInput, CountInput, Stepper; the three copy one
@@ -3592,6 +4185,33 @@ unit tests. Views call it; it never calls views.
     (7.35, 0.1) → 7.4; (7.349999, 0.1) → 7.3; (0.30000000000000004, 0.1) →
     0.3; (5.25, 0.5) → 5.5; (2.5, 1) → 3; (3.5, 1) → 4; (−2, 1) → 0 (min 0);
     (1e-7, 1e-7) → 1e-7. A set that leaves the value unchanged calls nothing.
+  - Since `ddecb23`: `round(_ v:, toStep:, decimals: Int? = nil, min: = 0,
+    max: = nil)`. With `decimals` nil it is the rule above (`q = step`, the
+    result printed at the step's places); given, `q = 10^−decimals` (the
+    grid is the places, never the step) and the result is printed at
+    `decimals` places (`AmountInput.jsx` and `Stepper.jsx#clamp`, one
+    algorithm). V8's `10 ** -4` and `10 ** -5` are not correctly rounded
+    (0.00009999999999999999) while Swift's `pow(10.0, -4.0)` is 0.0001
+    (run with Swift on Linux); the `toFixed(6)` and `toFixed(decimals)`
+    steps absorb it (400,000 random values at 4 and 5 places gave the same
+    result both ways, the adversarial pass's `v2.mjs`), so Swift uses
+    `pow` as it is. Vectors (node, `scratch/vectors.mjs` on verbatim copies of
+    `clamp`): (5.23, 0.1, 2) → 5.23 but (5.23, 0.1, nil) → 5.2; (82.3, 0.5,
+    1) → 82.3 but nil → 82.5; (333, 10, 0) → 333 but nil → 330; (5.876, 0.1,
+    2) → 5.88; (7.35, 0.1, 2) → 7.35; (0.005, 0.1, 2) → 0.01; (1.005, 0.01,
+    2) → 1.01; (2.675, 0.1, 2) → 2.68; (0.30000000000000004, 0.1, 2) → 0.3;
+    (−1, 0.5, 1) → 0 (min 0); (99.999, 1, 2, max 99.5) → 99.5. A nudge from
+    an off-grid value moves by the step: 5.23 ± 0.1 → 5.33 / 5.13 (`decimals`
+    2), 82.3 ± 0.5 → 82.8 / 81.8 (1), 333 ± 10 → 343 / 323 (0); a drag of
+    three steps → 5.53, 83.8, 363.
+  - `stepText(step:, decimals:, format:)`: `format(step)` when `decimals ==
+    decimals(ofStep: step)` (or `decimals` is nil), else the step printed at
+    its own places (`toFixed(decimals(ofStep:))`). Vectors (default format,
+    the names "\(stepText) km less"): (0.1, 2, km) → "0.1 km less" / "0.1
+    km more" while the value prints "5.00"; (0.1, nil) → "0.1 km less",
+    "5.0"; (0.5, 1, cm) → "0.5 cm less"; (10, 0, ml) → "10 ml less", "5";
+    (1, 2, km) → "1 km less", "5.00"; (0.25, 1, kg) → "0.25 kg less", "5.0";
+    (0.5, 2, mi) → "0.5 mi less"; (0.1, 2, no unit) → "0.1 less".
   - `parseDecimal(_:)`: trim, replace the **first** "," with ".", then parse
     as a decimal number; empty or non-finite is "no value" (the field reverts).
     "5." → 5, ".5" → 0.5, "1,5" → 1.5, "1,5,3" → nil. Stepper and CountInput
@@ -3612,12 +4232,41 @@ unit tests. Views call it; it never calls views.
 - `BoardColumns`: column count from the board width (`min(220, half)`, at least
   two) and span placement (BoardLayout's maths).
 - `DayBoxesCounts` (done, total excluding future, pending).
+- `AmountFit` (AmountInput's figure, §4.4; web `ddecb23`):
+  `fitLength(_ text: String) -> Double` (each `Character`, a "." or ","
+  counting 0.5 and anything else 1; the web spreads the string by code
+  point, which is the same for every figure it prints) and `size(base:,
+  slot:, text:) = min(base, slot / (max(fitLength(text), 1) × 0.55))`.
+  Vectors (node, `scratch/vectors.mjs`): `fitLength` "157.4" → 4.5,
+  "10.00" → 4.5, "100.00" → 5.5, "5.9" → 2.5, "8" → 1, "" → 0 (so 1 in
+  the size), "1,5" → 2.5, "12345.67" → 7.5, "−3" → 2; `size` "157.4" and
+  "10.00" at base 96 in a 200pt slot → 80.8081, "100.00" → 66.1157, "5.9"
+  → 96; "100.00" at base 76 in 240 → 76; "157.4" at 76 in 300 → 76;
+  "10.00" at 96 in 237.6 → 96 and "100.00" at 96 in 290.4 →
+  95.99999999999999 (the slots at which each first fits whole; the second
+  is a hair under in doubles, `5.5 × 0.55` being 3.0250000000000004, so a
+  test compares the sizes within 1e-9, never exactly).
+- `RouteLineLayout` (RouteLine, §9.8; web `ddecb23`): `height(_ size:)` 48 /
+  88 / 180; `lineWidth(_:)` 2 / 2.5 / 3; `markRadius(_:)` 3 / 4 / 5.5;
+  `together(start:, end:, radius:)` (both given and `hypot(dx, dy) < 2 ×
+  radius`, in viewBox units); `endRadius` `0.8 r`, or `0.4 r` when
+  together; `fit(viewBox:, box:, align:) -> (scale, offsetX, offsetY)`:
+  `s = min(boxW / vbW, boxH / vbH)`, `offsetX = (boxW − vbW·s) / 2` (centre)
+  or `boxW − vbW·s` (end), `offsetY = (boxH − vbH·s) / 2`. Vectors: §9.8
+  RouteLine. The projection itself is 09's `WorkoutRoute.projectRoute`
+  (its `RouteProjection.points`, C-188), cited, not copied; this only
+  places its result.
 
 **Models screens feed into primitives** (owned by the screen port files, listed
 here because the design system's kinds depend on them): `tileModel`
 (`utils/boardTiles.js`: the tile kinds of §9.9, values, notes, chart props,
-summary), `rowReading` (TrackerRow subtitles), the ledger model for Home, and
-`homeModel` (hero state and lines).
+summary; since `ddecb23` a workout's `chart.route`), `rowReading` (TrackerRow
+subtitles), 05's `boardTiles.metricLines` (TrackerRow's `details`,
+`ddecb23`; its Swift result is `TrackerRowDetails`, C-193), the ledger
+model for Home, and `homeModel` (hero state and lines). 09's
+`WorkoutRoute.projectRoute` and `Workout.routeLabel(_:day:distance:)` (web
+`route.projectRoute`, `workout.routeLabel`) feed `RouteLine` through 12's
+`RouteFigureView`.
 
 ---
 
@@ -3627,7 +4276,7 @@ summary), `rowReading` (TrackerRow subtitles), the ledger model for Home, and
 |---|---|---|
 | `tokens.css`, `base.css` | `Palette`, `LabelPalette`, `TypeRole`, `Radius`, `Space`, `Size`, `Motion`, shapes | `Tokens/*` (+ TrackerKit `DesignTokens/*`) |
 | `fonts.css` | `ConceptFont`, bundled TTFs | `Tokens/Typography.swift`, `Resources/Fonts/` |
-| `labels.js` | `TrackerLabel`, `.trackerLabel(_:)` | TrackerKit `Labels/`, `Tokens/Environment+Design.swift` |
+| `labels.js` | `TrackerLabel`, `TrackerLabels`, `.trackerLabel(_:)` | TrackerKit `Util/Labels.swift` (04's), `Tokens/Environment+Design.swift` |
 | `icons.jsx`, `shell/navIcons.jsx` | `ConceptIcon`, `Destination` | `Icons/ConceptIcon.swift`, `Shell/Destinations.swift` |
 | `LinkOrButton` | `ActionLink`, `ActionTarget` | `Foundations/ActionLink.swift` |
 | `Kbd` | `KbdHint` | `Foundations/KbdHint.swift` |
@@ -3665,6 +4314,8 @@ summary), `rowReading` (TrackerRow subtitles), the ledger model for Home, and
 | `Sheet`, `ResponsiveSheet`, `Dialog`, `Modal` | `.sheet` + `SheetScaffold`, `.presentationSizing(.form)` | `Overlays/SheetScaffold.swift` |
 | `Menu` | `MoreMenu` (native `Menu`) | `Overlays/MoreMenu.swift` |
 | `charts/MiniBars` … `HBar`, `ProgressBar` | `MiniBars`, `MiniLine`, `DayBoxes`, `Ring`, `TrendLine`, `MonthGrid`, `HBar`, `ProgressBar` | `Charts/*` (+ `ChartAX.swift`) |
+| `charts/RouteLine` (`ddecb23`) | `RouteLine` (+ TrackerKit `RouteLineLayout`; the `routeHole` environment) | `Charts/RouteLine.swift` |
+| `useJustDone` (`ddecb23`) | `.justDone(_:)` | `Actions/JustDone.swift` |
 | `Tile`, `TileSession`, `TileQuote` | `Tile`, `TileSession`, `TileQuote` | `Data/` |
 | `Ledger` | `Ledger` | `Data/Ledger.swift` |
 | `TrackerRow` | `TrackerRow` | `Data/TrackerRow.swift` |
@@ -3985,3 +4636,459 @@ bar fix (§9.12 TabBar); the launch update gate and "Updating the app"
 - Whether a native pop restores VoiceOver focus to the control that opened
   the page by itself (§8.2 states the rule; 11 applies it and should test
   it).
+
+## Update log (2026-12-16: web 71efad6 → ddecb23)
+
+Brought up to date against `git diff 71efad6 ddecb23 -- src/ui` (32 files,
+857 lines in and 55 out), read at web `ddecb23`; `src/ui/` is the same at
+this branch's HEAD. The diff falls into three groups. #167's motion polish is
+`useJustDone.js` (new), the done mark in `Tile` and `TrackerRow`,
+ProgressBar's moving fill, Toast's and Menu's fade-out, and UndoStrip's
+words. Phase 8's primitives are `charts/RouteLine.jsx` and its CSS (new),
+TrackerRow's `details`, Tile's pending figure, AmountInput's and Stepper's
+`decimals` and fitted figure, ListRow's `density`, `RowIcon` 36, Disclosure's
+`controls`, FeedCard's `media`, and the Field, RepeatForm and CheckinQueue
+CSS. The rest is `index.js`, `README.md`, and gallery sections 20 to 23.
+
+Also read at `ddecb23`: `docs/design/spec.md` §3.5, §5, §6 "Routes", §7
+and §8; `scripts/design/check-tokens.mjs`; `tokens.css`,
+`base.css`, `fonts.css`, `icons.jsx`, `labels.js` and `shell/*`, all with no
+diff; `src/state/toastStore.js` and `src/app/effects/Toaster.jsx` (the
+toast's going). The following were read and are only cited here, because
+another spec ports them:
+- for 12: `src/screens/shared/RouteFigure.jsx`;
+  `src/screens/tracker/MetricTiles.jsx`, `TrackerBody.jsx`, `History.jsx`,
+  `Tracker.module.css` and `workout/ImportSheet.jsx` with its CSS;
+  `settings/MetricsEditor.jsx`; `src/screens/trackers/BoardTile.jsx`;
+  `src/screens/create/Preview.jsx` (New tracker's preview tile and row);
+- for 09: `src/utils/route.js#projectRoute` and `src/utils/workout.js#routeLabel`;
+- for 13: `src/screens/friends/FriendCard.jsx` and
+  `src/screens/groups/Groups.jsx#ChallengeRow`;
+- for 11: `src/screens/checkin/CheckinDone.jsx`.
+
+### Sections changed
+
+| Section | Change | Web source at HEAD |
+|---|---|---|
+| Head | one line on `ddecb23` and the files read; "Update logs" | |
+| §2 | `Actions/JustDone.swift`; `Charts/RouteLine.swift`; `Environment+Design.swift` gains `routeHole`; TrackerKit `ChartGeometry.swift` also holds `RouteLineLayout` and `AmountFit` | `useJustDone.js`, `charts/RouteLine.jsx`, `AmountInput.jsx` |
+| §3.1 | `@Entry var routeHole: RouteHole = .page` and `enum RouteHole { case page, canvas, surface, sunken }` (the web's `--route-hole`) | `charts/RouteLine.module.css`, `FeedCard.module.css`; 12's `ImportSheet.module.css`, `Tracker.module.css` |
+| §3.7 | still 520 checks, all pass; Phase 8's drawings sit on pairs already asserted. `l.mark` on `sunken` (the import sheet's route) measured and asserted as an iOS-only pair (C-191). `l.mark` on `l.soft` (ProgressBar's tint tone) measured and called decorative | `check-tokens.mjs`, `tokens.css` (no diff) |
+| §4.3 | AmountInput's rows step down to fit their slot | `AmountInput.jsx`, `AmountInput.module.css` |
+| §4.4 | `AmountFit` (`min(base, slot / (max(fitLength, 1) × 0.55))`, the slot through `onGeometryChange`, the draft field too; `.minimumScaleFactor(0.5)` stays as a backstop); the reflow rule for TrackerRow's metric lines (no line limit, a figure never split, a break before the target) | `AmountInput.jsx#fitLen`, `TrackerRow.module.css` |
+| §5.1, §5.3 | `RowIcon` 36; TrackerRow taller with metric lines; RouteLine's boxes 64×48, full × 88, full × 180 | `ListRow.module.css`, `TrackerRow.module.css`, `charts/RouteLine.module.css` |
+| §5.5 | the token table: `--dur-card` the undo strip's words, `--dur-step` the done mark and the bar's fill, `--dur-fade` a toast going, `--dur-quick` a menu closing. New bullets: a toast going (fades and sinks 8pt over 120ms ease-in-out, untouchable and hidden at once); a menu closing (native, nothing ported); **the done mark** (`justDone`: a 1.08 pop on the settle curve over 300ms through `keyframeAnimator`, the check revealed left to right by a mask over 300ms ease-out, an opacity fade of 120ms under Reduce Motion, triggered only on false to true); the bar's fill (300ms settle, none under Reduce Motion); the undo strip's words; spec §3.5's motion sentence quoted | `useJustDone.js`, `Tile.module.css`, `TrackerRow.module.css` (`donePop`, `doneTick`), `ProgressBar.module.css`, `Toast.module.css`, `Menu.jsx`, `Menu.module.css`, `UndoStrip.module.css`, spec §3.5 |
+| §8.1 | `role="img"` adds RouteLine; new rows `aria-controls` (no counterpart), `inert` and `aria-hidden` on a going overlay (`.allowsHitTesting(false)`, `.accessibilityHidden(true)`), and a static list beside a link (TrackerRow's lines folded into the open element) | `charts/RouteLine.jsx`, `Disclosure.jsx`, `Menu.jsx`, `TrackerRow.jsx` |
+| §9.4 Stepper | `decimals: Int? = nil`; the keyboard and typing filter follow the effective places; rounding to the step, or to the places when given; nudge names through `stepText` | `Stepper.jsx` |
+| §9.5 Field | a field in error that has keyboard focus: the web's 3px outline 2px out, iOS the system focus effect, never `.focusEffectDisabled()` on a field in error | `Field.module.css` |
+| §9.6 ListRow, RowIcon, Disclosure | `density: .standard \| .tracker` (min 58, padding 7/6, text padding 0, title 700; `.standard` is the web's `'default'`); `RowIcon size 32 \| 36 \| 40` (36: radius 11, glyph 20); Disclosure's row alone (the web's `controls`), 8pt kept under an open row | `ListRow.jsx`, `ListRow.module.css`, `Disclosure.jsx` |
+| §9.7 Toast, Menu | the going transition (`.asymmetric`, removal opacity and 8pt down over 120ms ease-in-out), applied by 11's `ToastHost`, no new `ToastView` parameter; the menu's close is native | `Toast.module.css`, `toastStore.js`, `Toaster.jsx`, `Menu.jsx` |
+| §9.8 RouteLine (new) | `RouteLine(points:, start:, end:, viewBox:, label:, size:, tone:, align:, color:)`: points, not an SVG `d` (C-188); boxes; the meet fit, nothing clipped; non-scaling 2 / 2.5 / 3pt line, round caps and joins, no line under 2 points; marks r 3 / 4 / 5.5 in viewBox units, the end dot 0.8 r, the start ring r filled with the hole, together (under 2 r apart) the dot 0.4 r; the colours by tone and `routeHole`; one image named `label`, else "Route"; iPad; no motion; vectors | `charts/RouteLine.jsx`, `charts/RouteLine.module.css`, `README.md`, gallery 20 |
+| §9.8 ProgressBar | the `.tint` tone (track `l.soft`, fill `l.mark`, no ring); the moving fill | `ProgressBar.jsx`, `ProgressBar.module.css` |
+| §9.9 Tile | `valuePending` (C-189); the done mark on a toggle; the static tile; its accessibility (one element, the title as label, the figures as value, a pending figure reading nothing) | `Tile.jsx`, `Tile.module.css`, gallery 21 |
+| §9.9 Tile kinds | the `session` kind's `chart.route` as `RouteFigureView(size: .md, tone: .tint)`; a compact half tile draws no route | `utils/boardTiles.js` (12), `BoardTile.jsx` |
+| §9.9 TrackerRow | `details: TrackerRowDetails?` (lines, `more`): the metric lines' geometry and type, U+00A0 inside a figure, `ViewThatFits` breaking before the target; the done mark on a button action only; the lines spoken in the row's open element (C-190) | `TrackerRow.jsx`, `TrackerRow.module.css`, gallery 21 `MetricRows` |
+| §9.10 FeedCard | `media` (a trailing builder, default `EmptyView`), the hole `surface`, the route's name | `FeedCard.jsx`, `FeedCard.module.css`, gallery 23 |
+| §9.11 AmountInput | `decimals: Int? = nil`; the figure and the draft fitted (`AmountFit`); the format's default places; commit rounds to the places; nudge names through `stepText` | `AmountInput.jsx`, `AmountInput.module.css`, gallery 22 |
+| §9.11 RepeatForm, UndoStrip, CheckinQueue | RepeatForm wraps (`ViewThatFits`: an HStack, else a trailing VStack 2 apart); UndoStrip's words rise 4pt and fade in on each change (`.id(text)`, 220ms ease-out, 120ms opacity under Reduce Motion), its buttons fade; the queue's reading one line, truncated, at most 55% of the row | `RepeatForm.module.css`, `UndoStrip.jsx`, `UndoStrip.module.css`, `CheckinQueue.module.css` |
+| §10 | the nudge names with `decimals`; a RouteLine row ("Route"; callers pass 09's `routeLabel`) | `Stepper.jsx`, `AmountInput.jsx`, `charts/RouteLine.jsx` |
+| §11 | the gallery's `ddecb23` demos (sections 20 to 23), a done-mark toggle and a ProgressBar driven by a button; the harness's `--motion` frames for the new motions | `README.md` "The gallery", gallery 20 to 23 |
+| §12 | items 12 (how the done check draws in, I-73) and 13 (metric lines in the row's name, C-190) | as §5.5 and §9.9 |
+| §13 | `DesignMetrics` `donePopScale` 1.08, `donePopPeak` 0.4, `stripRise` 4, `toastSink` 8; the iOS-only contrast pair; `A11yText` `TrackerRowDetails`, `detailLineText`, `trackerRowSpokenName`; `StepValue` `round(_:toStep:decimals:min:max:)` and `stepText`; `AmountFit` and `RouteLineLayout` (with the geometry, after `DayBoxesCounts`); the models screens feed (`chart.route`, `metricLines`, 09's `projectRoute` and `routeLabel`), all with vectors | as above |
+| Appendix | `charts/RouteLine` → `RouteLine`; `useJustDone` → `.justDone(_:)` | |
+
+### Vectors
+
+Every vector below was computed with Node v22.23.5, `TZ=Europe/London`,
+`en-US`, by scripts in a scratch folder outside the repo (named
+`scratch/…` in the body). Each script runs verbatim copies of the pure
+parts of the `ddecb23` JSX, because the primitives are components.
+- `scratch/vectors.mjs`:
+  - `clamp` from `Stepper.jsx` and `AmountInput.jsx` (one algorithm): 15
+    inputs with and without `decimals`, the nudges and a three-step drag.
+  - `stepText` and the nudge names: 8 steps, places and units.
+  - `fitLen` and the figure size: 9 texts, and 8 sizes at bases 96 and 76.
+  - `route.js#projectRoute`, run on a copy of `src/utils/route.js` and
+    `tid.js` from `ddecb23`, over the gallery's `LOOP` (562 characters,
+    160 points) at the three sizes: the start, the end, their distance
+    against 2 r (16.022 / 6, 37.325 / 8, 69.411 / 11, so never together),
+    and the box; a closed square (together, dot 1.6); the edges at r 4
+    (7.9 together, 8 not) and r 3 (5.9, 6); r 5.5 at (6.6, 6.6) together
+    (dot 2.2); one point and two equal points (null); a north-south line
+    (`M80 93L80 7`); `align="end"` widths (126.3 → 141, 54 → 64, 10).
+- `scratch/routeline.mjs`: RouteLine's `together` and the SVG meet fit
+  over 8 boxes (the scale, x offset and y offset in §9.8). The meet rule
+  is the SVG default written out (`preserveAspectRatio` `xMidYMid meet`,
+  or `xMaxYMid` for `align="end"`), not a function copied from the web.
+- `scratch/rowlines.mjs`: TrackerRow's drawn lines and the spoken name
+  over gallery 21's `MetricRows` (Run, Ride), a row with no details
+  (Weight) and empty lines (Run).
+- `scratch/marksunken.mjs` and a probe run of `check-tokens.mjs`'s own
+  luminance and ratio functions on a copy of `tokens.css` at `ddecb23`:
+  - `l.mark` on `sunken` (light: brick 4.43, slate 5.13, mustard 3.65,
+    moss 4.81, plum 5.73, kraft 4.27, grey 4.82; dark: 4.75, 5.54, 9.70,
+    5.85, 5.45, 6.42, 5.25), so all are 3:1 or more;
+  - `l.mark` on `l.soft`, lowest at 2.91 (mustard, light) and 2.79
+    (brick, dark), the rest 3.01 to 4.66.
+- `node scripts/design/check-tokens.mjs --verbose` on a `git archive` of
+  `ddecb23`: 520 contrast checks, all ok. The five sanity ratios are
+  unchanged (17.97/16.58, 5.70/6.06, 5.07/5.87, 3.39/3.77, 3.37/3.50).
+
+### Checked and unchanged
+
+- `tokens.css`, `base.css`, `fonts.css`, `icons.jsx`, `labels.js`,
+  `shell/*`: no diff. So §3.2 to §3.6, §4.1, §4.2, §5.2, §5.4, §5.6, §5.7,
+  §6 and §7 stand. There are no new icons: the done check is the SF Symbol
+  `checkmark` §7 already maps.
+- Every chart but ProgressBar (`MiniBars`, `MiniLine`, `DayBoxes`, `Ring`,
+  `TrendLine`, `MonthGrid`, `HBar`, `ChartAX`), and every primitive the
+  diff does not name (CountInput, Ledger, Standings, LevelCard, CheckinCard,
+  CheckinPanel, the shell): no diff.
+- `check-tokens.mjs` at `ddecb23` reports 2 failures. Both are its hex lint
+  flagging a mailbox number in a postal address ("Suite 400 #747") in
+  `src/constants/legal.js` (lines 38 and 176, from #168's legal pages),
+  which is not a colour. The contrast checks
+  all pass. iOS's colour lint greps Swift colour constructors, so it is not
+  affected. Fixed on main by #175 (`42a9fe7`): `check-tokens.mjs`'
+  `NOT_COLOURS` lists such words per file and blanks them before the hex
+  rule reads the line; on the merged tree it prints "520 contrast checks
+  … All passed."
+- 12, 11 and 13 already cite what this update defines:
+  - 12: RouteLine's heights 48 / 88 / 180 and marks 3 / 4 / 5.5,
+    `TrackerRow(details:)`, `Tile(size: .auto)`, `ProgressBar(tone:
+    .tint)`, the 88pt skeleton, and C-198 (no MapKit);
+  - 11: a toast going, and the summary's route at `.sm` on `surface`;
+  - 13: FeedCard's `media` route, and `ChallengeRow`'s compact form (36pt
+    tile, tracker density).
+
+### Not ported (web mechanism), said where the spec touches it
+
+- `onAnimationEnd` as the end of the done mark (§5.5: the keyframes end by
+  themselves).
+- The `inert` attribute on a going toast (§8.1, §9.7: hit testing and the
+  accessibility tree instead).
+- `aria-controls` on Disclosure's row (§8.1, §9.6).
+- The SVG path string `d` (§9.8: points instead, C-188).
+- `vector-effect: non-scaling-stroke` (§9.8: the stroke is drawn after the
+  transform).
+- A metric line's CSS breaking (`TrackerRow.module.css`: `white-space:
+  nowrap` on the figure, its `::after` space standing for the target's,
+  the target an `inline-block`, `overflow-wrap: anywhere` on the list):
+  §9.9 uses U+00A0 inside the figure and `ViewThatFits`.
+
+### Not verified
+
+- No Swift was compiled (SwiftUI does not build on Linux). This covers:
+  - the `keyframeAnimator` with `LinearKeyframe(timingCurve:
+    UnitCurve.bezier(...))` and the `onChange(of:)` trigger (§5.5);
+  - `ViewThatFits` choosing the target's line break in a metric line, and
+    RepeatForm's wrap (§9.9, §9.11);
+  - the check's mask, and `.symbolEffect(.drawOn)` on `checkmark` in the
+    iOS 27 SDK (§5.5, §12 item 12, marked);
+  - `.id(text)` with an asymmetric transition on UndoStrip's words (§9.11).
+- No screenshot was taken of the web gallery's `ddecb23` sections; the
+  geometry is read from the CSS.
+- RouteLine's fit is the SVG `meet` rule written out, not web code, and its
+  vectors are computed, not measured from a render.
+- 09's Swift `RouteProjection` (written at the same time as this pass)
+  carries `d`, `start`, `end`, `box`, `width`, `height` and `viewBox`,
+  with no list of points; RouteLine's `points` wait on C-188.
+
+**Verification (adversarial), 2026-12-16.** Re-read `git diff 71efad6
+HEAD -- src/ui` (32 files; `src/ui` is byte-identical at `ddecb23` and
+HEAD, the later `src` changes all lying outside it, none touching a
+primitive or a gallery section) and checked about 120 of the
+update's claims against the JSX and CSS at HEAD and the callers
+(`RouteFigure.jsx`, `MetricTiles.jsx`, `BoardTile.jsx`, `FriendCard.jsx`,
+`CheckinDone.jsx`, `Groups.jsx`, `MetricsEditor.jsx`, `Tracker.module.css`,
+`ImportSheet.module.css`, `toastStore.js`, `Toaster.jsx`, `tokens.css`'s
+reduced-motion block, spec §3.5): every `clamp`, nudge and drag vector,
+every `stepText` name, every `fitLen` and size, the RouteLine `together`,
+projection and fit vectors, the two unasserted contrast rows, the 520
+checks and the two hex hits, the TrackerRow drawn and spoken lines, and
+the CSS numbers (the metric lines' 8 gap, 48 indent and 2 below, 1.08
+at 40%, the 4pt and 8pt moves, 55%, 58 and 7/6, 36/11/20, the 88pt
+block and its heights, `LEAVE_MS` 160 and 120). All were recomputed with Node
+v22.23.5 over the web code copied from HEAD, in a scratch folder of their
+own, and the float vectors and `pow` once more with Swift on Linux. Corrections:
+- RouteLine's input (§9.8, C-188, Not verified): 09's
+  `RouteProjection` exists now and has no list of points, only `d`;
+  the ruling now asks 09 for `points` beside `d` and names its fields.
+- The `AmountFit` vector "100.00" at 96 in 290.4 is 95.99999999999999,
+  not 96 (`5.5 × 0.55` is 3.0250000000000004; Node and Swift agree).
+- `metricLines` is 05's (`boardTiles.js`), not 12's (§9.9, §13); new
+  C-193 makes its Swift result `TrackerRowDetails`, with a K2.6
+  build-order note.
+- §5.5: spec §3.5's sentence lists five new behaviours, not four; its
+  reduced-motion sentence is quoted too.
+- §5.5: the done mark is on any button action whose `pressed` turns true
+  (TrackerRow without `href`, any Tile action), not only a toggle; the
+  "check" is the action's icon, a words-only action only pops, it replays
+  on each later false → true and an undo clears it.
+- Not ported: the metric line's mechanism is `nowrap`, an `::after` space
+  and an `inline-block` target; there is no `text-wrap` there.
+- The two `check-tokens` hex hits are the mailbox number "#747" in a
+  postal address, not a suite number (gone on main since #175's
+  `NOT_COLOURS`, `42a9fe7`).
+- The gallery's long figures are `22-Checkin`'s "Long figures"
+  (`LONG_FIGURES`); there is no `LongFigures` identifier.
+- ListRow `.tracker`: min 58 whatever `size` says (the web's rule
+  outranks the size classes, so a subtitle row is 58, not 64).
+- The iPad canvas hole covers History's thumbnails as well as the head
+  route (§9.8, C-192); the import sheet's hole is its list's.
+- `trackerRowSpokenName`: `more` only with lines, with a vector.
+- §11: the gallery's surface panel sets `routeHole` `.surface`, the
+  per-label bars are 30 to 90 of 100, and the card's route is a second
+  made-up line (out and back, 140 points).
+- §9.1 names `useJustDone` as §5.5's modifier; §13 notes V8's
+  `10 ** -4` (harmless here).
+Still unverified: all SwiftUI (none compiles on Linux), including whether
+`.minimumScaleFactor` applies to a `TextField` (§4.4 sizes the field
+itself either way); C-188 and C-193 need 09 and 05 to agree;
+no web screenshots were taken.
+
+### Reconcile (2026-12-17: web ddecb23 → 2ac5180, and what the build found)
+
+Carried to web `2ac5180` (`git diff ddecb23 2ac5180`; this branch's HEAD
+is the same for `src/ui`, `src/app`, `scripts/design` and spec.md). Of
+the files this spec cites, the diff changes `tokens.css` (one token,
+`--dur-reveal`), `base.css` (#172's reveal), `ListRow.module.css` and
+`ui/README.md` (#173: a lit row's rules give way), `viewTransitions.js`
+(`revealTransition`), spec.md §3.5, §6 (the sign-in's steps, the
+Accounts sheet) and §10.5 (the update gate's reveal, not ported),
+`spaces.js` (only the alpha line, which this spec does not quote;
+`notEncrypted` unchanged), `SettingsRows.jsx` (the Accounts row; Vibrate
+on a tap unchanged) and `legal.js` (the hex lint's line moved). It also
+changes, with nothing here resting on it: spec.md's screen table and §7
+(the Atmosphere words; no string here names the protocol),
+`architecture.md`, `decisions.md` (D-29), `plan.md`, `youSettings.js`
+(only `signOutMessage`; `levelCardProps` unchanged), and
+`scripts/preview/README.md` and `shoot.mjs` (`--accounts`, and the
+reveal frames §11 says have nothing to check on iOS). Read for P9.1 and
+#172, not cited before: `useBootReveal.js`, `updateGate.js`,
+`gate.js#drawnPhase`, `SyncStatus.module.css`,
+`checkinDevice.js`, `SignIn.jsx` (its steps' transition), and the
+screens' `Accounts.module.css`, `AccountFace.jsx` and `Auth.module.css`,
+which are 11's (§11.1, §11.3): they compose Avatar, ListRow `size: .lg`
+and Button and add no primitive and no token. Read again, unchanged:
+`theme.js` and `PreferencesSync.jsx` (an account change, §3.6, §5.7).
+Also applied: r-tk-verify §4's items for this spec (K1.4 as built), and
+the renames 00 §5 lists for it (C-23, C-24, C-25, C-14's shell), and
+09's taking of C-188.
+
+| Section | Change | Rests on |
+|---|---|---|
+| Head | names `2ac5180` and what the build found | |
+| §1 | a tracker's colour is `TrackerLabels.colorIdOf(_:)` | C-23, 00 §5, `Util/Labels.swift` |
+| §2 | the tree as built: root `ios/Packages/TrackerKit/`, `Tools/export-tokens.mjs`, "(built)" on `RGBA`, `ThemedColor`, `NeutralTokens`, `LabelTokens`, `Contrast`, `Util/Labels.swift` (04's), `ContrastTests`, the generated `TokenOracle`, `LabelsTests`; `StepValue.swift` named; its sources import only Foundation; the generated files are never edited by hand | r-tk-verify §4 (§2, §13), the code, 00 §4.1 |
+| §3.1 | the label code block is 04's built `TrackerLabel` (an explicit `displayName` switch) and `TrackerLabels` (`labelOf -> TrackerLabel?`, `colorIdOf -> TrackerLabel`); `LabelRole`, `LabelColors`, `LabelTokens.colors(_:)`, `color(_:_:)`, `ringWidth(_:)`, `ThemedColor.Theme` named | r-tk-verify §4 (§3.1, §3.2–3.3) |
+| §3.2 | generated into `NeutralTokens` (61 tokens, `byCSSName`); an alias only when the same `var()` in both themes, so `--chip-fill`, `--checkin-sidebar`, `--checkin-sidebar-go` and `--checkin-sidebar-go-ink` are full `ThemedColor`s | r-tk-verify §4 (§3.2), `tokens.css`, `export-tokens.mjs` |
+| §3.3 | `ringWidth` is `LabelTokens.ringWidth(_:)`; `displayName` and `labelName` named | the code |
+| §3.4 | `Contrast.composite(_:label:theme:)` over `LabelComposite`, the 12 cases in the table's order, `missLine` and `tint90Ink` spelled out; all 168 bit-identical to the oracle and equal to the table rounded, so no ±1 allowance | r-tk-verify §4 (§3.4), the probe below |
+| §3.6 | an account change keeps the device's `ui-theme` until the new account's preferences record lands, then the record wins | P9.1, 03 §2.2a, 11 §2.11, `theme.js`, `PreferencesSync.jsx` |
+| §3.7 | the list is `ContrastPairs.all` (122 pairs → 520), tested against `TokenOracle`; ratios within 1e-12 relative (27 of 534 differ in the last bit); still 520 at `2ac5180`, all pass, no colour changed; the page check is `NeutralTokens.page` = `PAGE_COLORS`, the asset half A4.1's; the sunken pair is `ContrastPairs.iosOnly`, 14 checks; `RGBA(hex:)` takes 3, 4, 6 or 8 digits | r-tk-verify §4 (§3.7), the runs below |
+| §5.3 | `--sidebar-w`: the column width is `(min: 220, ideal: 232, max: 260)` | 00 §5, C-14 (11's `AppSidebar`) |
+| §5.5 | `--dur-reveal` 480ms, not ported (no update gate), no `Motion` or `DesignMetrics` value; the reduced-motion paragraph names the hand-off (through `canTransition`; the page and step kinds read reduced motion themselves) and the tokens it leaves alone; spec §3.5's new sentence quoted and its reduced-motion sentence's new ending; the `reveal` kind described after the kinds table, no iOS counterpart; an account change is no page transition; the step kinds also carry the sign-in's steps (Welcome back, the handle, Is this you?), inside its own frame on iOS | #172: `tokens.css`, `base.css`, `viewTransitions.js`, `useBootReveal.js`, `SyncStatus.module.css`, spec §3.5; 11 §2.1; #173: `SignIn.jsx`, spec §6, 11 §11.1 |
+| §5.7 | `Haptics.enabled` keeps its value across an account change until the new record lands | P9.1, 11 §2.11 |
+| §7 | the glyph is 05's `TrackerGlyph.name(for:kind:) -> GlyphName`; its order names a workout's sport and `plug` for a connected number, as the web's does | C-24, 00 §5; `trackerGlyph.js#glyphNameFor` |
+| §9.1 | TrackerLabel: `TrackerLabels.colorIdOf(_:)` and `labelOf(_:)`, 04 owns the rules; KbdHint: the shortcuts setting is the device's, so an account change leaves the hints alone | C-23, 00 §5; `checkinDevice.js`, 11 §2.12 |
+| §9.6 | ListRow: the rules either side of a lit row (current, keyboard focus, an iPad pointer on an interactive row) give way over 120ms ease-out; `ConceptList` draws the rules from the rows' lit preference; a native `List` hides the lit row's separator (marked unverified); the hover and `current` fills and the focus ring are one rounded block on the row's main part, a `trailing` control outside it; the fill's fade stays under Reduce Motion, as `--dur-quick` does on the web | #173: `ListRow.module.css`, `ui/README.md`; `tokens.css`, `base.css` |
+| §9.8 | RouteLine's `points` are 09's `RouteProjection.points` (C-188 taken by 09 3.2, 5.1.9), mapped to `CGPoint`; the Swift names `WorkoutRoute.projectRoute` and `Workout.routeLabel(_:day:distance:)` | 09 3.2, 09's For 00 |
+| §9.11 | CheckinQueue's rows are `CheckinQueue.Row` (04's `QueueItem` keeps its name) | 00 §5, C-25 |
+| §9.12 | TabBar: in 11's `App/PhoneShell.swift` under `AppRootView`; Sidebar: the column width `(min: 220, ideal: 232, max: 260)`, #172's going of "Updating the app" not ported either, an account change puts the new account in the foot with no motion | 00 §5, C-14; `SyncStatus.module.css`, 11 §2.1 |
+| §10 | RouteLine's row names `Workout.routeLabel(_:day:distance:)` | 09 |
+| §11 | the `--motion` row: the reveal frames have nothing to check on iOS | `scripts/preview/README.md` |
+| §13 | Tokens and colour as built (`RGBA.over`, `RGBA.mix`, `rounded()`, `hexString`, `Contrast.luminance`, `Contrast.ratio` for `contrastRatio`, `Contrast.color`, `Contrast.composite`, `LabelComposite`, `ContrastPairs.all/iosOnly/decorative/evaluate/checks`, `NeutralTokens.byCSSName` and its shadow colours), what is not built yet; Labels and glyphs: 04's `TrackerLabels`, 05's `TrackerGlyph.name(for:kind:) -> GlyphName` in §7's order; RouteLine's and the screens' route names | r-tk-verify §4, C-23, C-24, 09 |
+| Appendix | `labels.js` → TrackerKit `Util/Labels.swift` (04's), `TrackerLabels` | C-23 |
+| For 00 | 00 §5's rows for 10 all applied; C-193 taken by 05 and 12; `export-tokens.mjs` is 00 §1.1's tree row; the launch-colour check's asset half is A4.1's | 00 §1.1, §5; 05 2.13.3, 3.1; 12 §2.5 |
+
+Checks run for this pass (scratch under `rec-10/`, nothing written to
+the repo):
+- `node ios/Tools/export-tokens.mjs` on a `git archive` of HEAD: "61
+  neutral tokens and 4 shadow colours, 7 labels × 15 roles, 520 contrast
+  checks (matching scripts/design/check-tokens.mjs), 3 files, 0 written",
+  so `--dur-reveal` changed no generated file.
+- `node scripts/design/check-tokens.mjs --verbose`: 520 contrast checks,
+  all ok; the five sanity ratios unchanged. It still exits with the two
+  hex-lint hits on "#747" in `legal.js`, now lines 38 and 178 (at
+  `2ac5180`; #175 ended them, and at `42a9fe7` the check passes).
+- `swift test --package-path ios/Packages/TrackerKit --filter
+  'ContrastTests|LabelsTests'` (Swift 6.4.1, Linux): 25 tests in 2 suites
+  passed.
+- A probe package over TrackerKit and a copy of `TokenOracle.swift`:
+  `ContrastPairs.all.count` 122, 520 checks; 27 of the 534 ratios (the
+  520 and the 14 sunken) differ from V8's in the last bit, at most
+  3.48e-16 relative; all 168 composites bit-identical.
+
+Rerun by the reconcile's check (scratch under `rec-10-check/`):
+`export-tokens.mjs` on an archive of the whole of HEAD (0 written, the
+same counts), `check-tokens.mjs` (520, the same two hex hits), the
+`swift test` filter (25 passed) and the probe (122 pairs, 520 checks, 27
+of 534 in the last bit, 168 composites bit-identical), all as above.
+
+Not verified: no SwiftUI was compiled (ListRow's lit preference and
+`Group(subviews:)`, the native `List` separator, §9.6); 11's no-reveal
+decision is taken as given (11 §2.1), and so is its account-change
+restart (C-197).
+
+### For 00 and the README
+
+**New Swift files for 00 §4**
+
+| Path | Contents | Owner | Suite |
+|---|---|---|---|
+| `ios/Tracker/DesignSystem/Charts/RouteLine.swift` | `RouteLine`, its `Size`, `Tone`, `Align` (the path is 23 §6.19's `RoutePath: Shape`) | 10 | previews; the gallery |
+| `ios/Tracker/DesignSystem/Actions/JustDone.swift` | `.justDone(_ done: Bool)`, the done pop and check (§5.5) | 10 | previews; the gallery |
+| TrackerKit `DesignTokens/ChartGeometry.swift` (existing file, new types) | `RouteLineLayout`, `AmountFit` | 10 | `ChartGeometryTests` |
+| TrackerKit `DesignTokens/A11yText.swift` (existing file, new types) | `TrackerRowDetails`, `detailLineText`, `trackerRowSpokenName` | 10 | `A11yTextTests` |
+| TrackerKit `DesignTokens/StepValue.swift` (existing file) | `round(_:toStep:decimals:min:max:)`, `stepText(step:decimals:format:)` | 10 | `StepValueTests` |
+| TrackerKit `DesignTokens/DesignMetrics.swift` (existing file) | `donePopScale`, `donePopPeak`, `stripRise`, `toastSink` | 10 | |
+| `Tests/TrackerKitTests/Design/ContrastTests.swift` (existing file) | the iOS-only `l.mark` on `sunken` pair, outside the 520 | 10 | `ContrastTests` |
+
+`Environment+Design.swift` gains `routeHole` and `RouteHole`; it is an
+existing file.
+
+**Renames for 00 §5:** none. One spelling to note: ListRow's `density:
+.standard` is the web's `density="default"` (`default` is a Swift keyword).
+
+**Proposed rulings**
+
+- **C-188.** 09's `RouteProjection` (the Swift result of
+  `route.projectRoute`, which as 09 writes it holds `d`, `start`, `end`,
+  `box`, `width`, `height` and `viewBox`) gains `points: [Point]`: the
+  points `d` prints, in its order (rounded to the projection's places, a
+  point equal to the last one written left out), so `d` is exactly those
+  points as `M` and `L` commands. `RouteLine` takes `points`, `start`,
+  `end` and `viewBox` (`width` × `height`, never `box`) and never parses an
+  SVG path. 12's `RouteFigureView` passes them through (re-projecting for
+  `align: .end` as `RouteFigure.jsx` does), and 23 §6.19's
+  `RoutePath(points:viewBox:)` already assumes the list.
+- **C-189.** A pending metric figure is `Tile(valuePending: true)`,
+  an 88pt skeleton in the figure's place. 12's `MetricTilesView` uses it
+  rather than passing a view as the value.
+- **C-190.** TrackerRow's metric lines are spoken inside the row's
+  open element, after the subtitle, as `label text, target`, then `more`.
+  The lines themselves are hidden, so a row stays two elements. 12 §2.8
+  already does this.
+- **C-191.** `ContrastTests` asserts `l.mark` on `sunken` at 3:1 or
+  more in both themes for all seven labels. The web asserts nothing there,
+  so this pair sits outside the 520-check parity count.
+- **C-192.** RouteLine's start ring is filled from the environment's
+  `routeHole`. 12 sets `.canvas` on the iPad tracker page (its head route
+  and History's thumbnails) and `.sunken` in the import sheet's list, and
+  FeedCard's `media` sets `.surface`. Everywhere else it defaults to
+  `.page`.
+- **C-193.** 05's `boardTiles.metricLines` returns 10's
+  `TrackerRowDetails?` (TrackerKit `DesignTokens/A11yText.swift`: `lines`
+  of `Line(id:, label:, text:, target:)`, the web's `key` as `id`, and
+  `more`), so 12's rows hand it to `TrackerRow(details:)` unchanged. It is
+  a plain value type with no dependency: port it with K2.6 (05's
+  `metricLines`) or before, not with the rest of K2.9.
+
+**Owner question**
+
+- **I-73.** How the done check draws in:
+  - (a) a left-to-right mask over 300ms ease-out, matching the web frame
+    for frame (default);
+  - (b) the system's `.symbolEffect(.drawOn)` on `checkmark` (its own
+    timing; unverified in the iOS 27 SDK).
+
+  Reduce Motion is an opacity fade of 120ms either way.
+
+**Cross-spec notes (no ruling needed)**
+
+- 12's area page draws 13's `ChallengeRow(compact: true)`, which is
+  `ListRow(density: .tracker)` with `RowIcon(size: 36)` (web
+  `Groups.jsx#ChallengeRow` with `compact`). 13 says "36 pt tile, tracker
+  density", which matches this file's names.
+- 12's Metrics editor uses Disclosure's row-alone form (web
+  `MetricsEditor.jsx`, `controls=`).
+- 11's summary draws 12's `RouteFigureView` (11 writes the web's name,
+  `RouteFigure`) small on `surface` and names no alignment. The web passes
+  `align="end"` there (`CheckinDone.jsx`), so the drawing sits against the
+  row's trailing edge; 11 should pass `align: .end`.
+
+**Build plan**
+
+- **K2.9:** add `RouteLineLayout`, `AmountFit`, `StepValue`'s `decimals`
+  rounding and `stepText`, and `A11yText`'s TrackerRow words
+  (`detailLineText`, `trackerRowSpokenName`), with their vectors.
+- **K2.6:** `TrackerRowDetails` itself lands with (or before) 05's
+  `metricLines`, which returns it (C-193).
+- **K1.4:** add the iOS-only sunken pair to the contrast tests.
+- **A4.2:**
+  - add `RouteLine`, `.justDone`, ProgressBar's `.tint` tone and moving
+    fill, TrackerRow's `details`, Tile's `valuePending`, AmountInput's and
+    Stepper's `decimals` and fitted figure, ListRow's `density`, `RowIcon`
+    36, Disclosure's row alone, FeedCard's `media`, and the toast's and
+    UndoStrip's motion;
+  - add gallery pages matching web sections 20 to 23.
+
+**Added by the reconcile:**
+
+*New files for 00 §4* (none new; built paths and names to carry in)
+- 00 §4.1 DesignTokens: the root is `ios/Packages/TrackerKit/`, not
+  `ios/TrackerKit/` (the "Proposed as" column). Built in K1.4: `RGBA.swift`
+  (`RGBA`, `init(_: UInt32, a:)`, `init?(hex:)`, `over(top:bottom:)`,
+  `over(_:)`, `mix(_:_:fraction:)`, `rounded()`, `hexString`),
+  `ThemedColor.swift` (`ThemedColor`, `ThemedColor.Theme`),
+  `NeutralTokens.swift` (generated; `byCSSName`, and §3.5's four shadow
+  colours), `LabelTokens.swift` (generated; `LabelRole`, `LabelColors`,
+  `colors(_:)`, `color(_:_:)`, `ringWidth(_:)`), `Contrast.swift`
+  (`Contrast`, `LabelComposite`, `ContrastPair`, `ContrastCheck`,
+  `ContrastPairs`: `all`, `iosOnly`, `decorative`, `evaluate`, `checks`).
+  Not built: `DesignMetrics.swift`, `ChartGeometry.swift`,
+  `A11yText.swift`, `StepValue.swift`.
+- 00 §1.1's `export-tokens.mjs` row (the tree): it also writes
+  `Tests/TrackerKitTests/Design/TokenOracle.swift` (check-tokens' own
+  checks and ratios, the decorative pairs, the sunken pair, the 168
+  composites, `PAGE_COLORS`), and reads `check-tokens.mjs` (its own code
+  and pairs, and its `--verbose` output to match) and `src/app/theme.js`
+  as well as `tokens.css`.
+- 00 §4.6 `Tests/TrackerKitTests/Design/`: `TokenOracle.swift` (generated,
+  not a suite) beside `ContrastTests`.
+
+*Renames for 00 §5*
+- None new. 00 §5's rows for 10 (`labelOf(_:) -> TrackerLabel` →
+  `TrackerLabels.colorIdOf(_:)`, `Util/Labels.swift`; `glyphNameFor` →
+  `TrackerGlyph.name(for:kind:) -> GlyphName`; `ConceptIconName` →
+  `GlyphName`; `colorIdOf(tracker:)` → `TrackerLabels.colorIdOf(_:)`) are
+  now applied in §1, §2, §3.1, §7, §9.1, §13 and the Appendix, and so is
+  the root `ios/Packages/TrackerKit/` (§2). Its last three rows are applied
+  too: `QueueItem` → `CheckinQueue.Row` (§9.11, C-25), `App/RootView.swift`
+  → 11's `AppRootView` and `PhoneShell` (§9.12), and the sidebar's
+  `.navigationSplitViewColumnWidth(min: 220, ideal: 232, max: 260)` (§5.3,
+  §9.12); `ToastCenter` and `BackLink(_:plain:link:target:)` were before.
+  `contrastRatio` is `Contrast.ratio(_:_:)` as built. 09's
+  `route.projectRoute` and `workout.routeLabel` are written
+  `WorkoutRoute.projectRoute` and `Workout.routeLabel(_:day:distance:)`.
+
+*Pitfalls for 00 §6.4*
+- Foundation's `pow` on Linux and V8's `Math.pow` can differ in the last
+  bit (27 of 534 contrast ratios, at most 3.5e-16 relative). Compare a
+  ratio ported from the web within 1e-12 relative, never for equality; the
+  printed two places and the compositing (`+`, `*`, `/`) agree exactly.
+
+*C-new and I-new*
+- C-188: taken by 09 (3.2's `RouteProjection.points`, vectors in
+  5.1.9); §9.8 now cites it, so nothing is left to rule.
+- C-193: taken by 05 (2.13.3, 3.1 and its For 00 renames:
+  `metricLines` returns `TrackerRowDetails?`, `MetricLines` and
+  `MetricLine` gone, `key` → `id`) and by 12 §2.5, so nothing is left to
+  rule and this file records no conflict with 05. 05's 3.1 row and 3.3
+  block no longer name `TrackerGlyph.colorId(of:)` either: 00 §5's
+  `TrackerLabels.colorIdOf(_:)` (built, K1.4) is the one name.
+- No new C-new or I-new. `--dur-reveal` needs none: 11 §2.1 drops the
+  reveal with the update gate, and this file agrees.
+
+*README build plan*
+- K1.4: done as built (`TrackerLabel`/`TrackerLabels`, `RGBA`,
+  `ThemedColor`, `Contrast`, the generated tokens and `TokenOracle`, the
+  contrast tests with the iOS-only sunken pair); tick it, and S0.4's
+  "`export-tokens.mjs` waits for K1.4" is done too.
+- `DesignMetrics` (10 §5, §13) is in no item: add it to K2.9's list (A4.1
+  reads it).
+- A4.1: the asset half of the launch-colour check (`LaunchBackground`
+  equal to `NeutralTokens.page`) moves here, since it needs the app.
+- A4.2: add ListRow's lit-row rules (§9.6).
+- `--dur-reveal` adds nothing to the plan.

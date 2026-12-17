@@ -381,6 +381,44 @@ await check('useSupportInfo: a failed status read keeps a known supporter', asyn
   ok((svc.match(/return unknown/g) || []).length >= 4 && /ok: true/.test(svc), 'fetchSupportInfo says ok only for an answered read')
 })
 
+await check('the Support sheet: a Stripe plan that counts keeps Manage your support (supportSheetChoice)', async () => {
+  const H = await load('src/hooks/useSupportInfo.js', {
+    'services/supporterService.js': `export const PATREON_URL = ''; export const stripeEnabled = true; export function startCheckout() {} export function openBillingPortal() {} export async function fetchSupportInfo() { return { ok: false } }`,
+    'hooks/useAuth.js': 'export function useAuth() { return {} }',
+    'state/toastStore.js': 'export function pushToast() {}',
+  })
+  const pick = (supporter, { showStripe = true, patreonUrl = 'https://patreon.example/app' } = {}) =>
+    H.supportSheetChoice({ isSupporter: !!supporter?.active, supporter, showStripe, patreonUrl })
+  // The sheet's own order: Patreon, the Apple line, the portal, else nothing to press.
+  const sheet = (c) => (c.manageOnPatreon ? 'patreon' : c.appStoreOnly ? 'apple-note' : c.manageStripe ? 'stripe' : 'none')
+  // Patreon entered by hand after a Stripe plan: the newest row is Patreon's.
+  const both = { active: true, tier: 'monthly', source: 'patreon', sources: ['patreon', 'stripe'] }
+  eq(sheet(pick(both)), 'stripe', 'Patreon newest with a Stripe plan: Manage your support, so the plan can be cancelled from Settings')
+  ok(pick(both).actions, 'and the sheet has something to press')
+  eq(sheet(pick(both, { showStripe: false })), 'patreon', 'with Stripe off, Manage on Patreon (never no button at all)')
+  ok(pick(both, { showStripe: false }).actions, 'which is something to press')
+  eq(sheet(pick({ active: true, source: 'patreon', sources: ['patreon'] })), 'patreon', 'Patreon only: Manage on Patreon')
+  const noLink = pick({ active: true, source: 'patreon', sources: ['patreon'] }, { patreonUrl: '' })
+  ok(sheet(noLink) === 'none' && !noLink.actions, 'Patreon only, no Patreon link: nothing to press (never the portal, which has no customer to open)')
+  const stripeOff = pick({ active: true, source: 'stripe', sources: ['stripe'] }, { showStripe: false })
+  ok(sheet(stripeOff) === 'none' && !stripeOff.actions, 'Stripe only with Stripe off: nothing to press')
+  eq(sheet(pick({ active: true, source: 'stripe', sources: ['patreon', 'stripe'] })), 'stripe', 'Stripe newest: Manage your support')
+  eq(sheet(pick({ active: true, source: 'apple', sources: ['apple'] })), 'apple-note', 'App Store only: the Apple Account line')
+  ok(!pick({ active: true, source: 'apple', sources: ['apple'] }).actions, 'with nothing to press')
+  eq(sheet(pick({ active: true, source: 'apple', sources: ['apple', 'stripe'] })), 'stripe', 'App Store and Stripe: Manage your support')
+  eq(sheet(pick({ active: true, source: 'patreon', sources: ['apple', 'patreon'] })), 'patreon', 'App Store and Patreon, Patreon newest: Manage on Patreon')
+  eq(sheet(pick({ active: true, source: 'apple', sources: ['apple', 'patreon'] })), 'apple-note', 'App Store and Patreon, App Store newest: the Apple Account line')
+  // An older backend sends `source` and no `sources`.
+  eq(sheet(pick({ active: true, tier: 'monthly', source: 'stripe' })), 'stripe', 'no sources, Stripe: Manage your support')
+  eq(sheet(pick({ active: true, source: 'patreon' })), 'patreon', 'no sources, Patreon: Manage on Patreon')
+  const none = pick(null)
+  ok(!none.manageOnPatreon && !none.appStoreOnly && none.actions, 'not a supporter: checkout and Patreon to press')
+  ok(!pick(null, { showStripe: false, patreonUrl: '' }).actions, 'nothing set up: nothing to press')
+  const rows = code('src/screens/settings/SettingsRows.jsx')
+  ok(/supportSheetChoice\(support\)/.test(rows) && !/source === 'patreon'/.test(rows) && /\bmanageStripe && \(/.test(rows) && !/support\.showStripe && \(\s*<div className=\{s\.actions\}>\s*<Button ref=\{supportRef\} variant="secondary" size="sm" onClick=\{support\.manage\}/.test(rows),
+    'the sheet reads the choice, not its own copy of the rule (Manage your support on manageStripe)')
+})
+
 /**
  * Require a backend (CommonJS) file fresh, with `stubs` mapping a require
  * specifier exactly ('./supabase', 'stripe') to the module it returns.
@@ -427,12 +465,36 @@ function fakeRes() {
 
 await check('backend status: a supporter row it couldn’t read is a 503, never “not a supporter”', async () => {
   let client = null
+  // The entitlement rows (sql/027): lib/supporters.js#liveStore reads a DID's
+  // rows as a list (the query awaited), one row through maybeSingle.
   const supabaseClient = (answer) => ({
     from: () => {
-      const q = { select: () => q, eq: () => q, maybeSingle: async () => answer() }
+      const q = {
+        select: () => q,
+        eq: () => q,
+        maybeSingle: async () => answer(),
+        then: (resolve, reject) => Promise.resolve().then(answer).then(resolve, reject),
+      }
       return q
     },
   })
+  const day = 864e5
+  const entitlement = (o) => ({
+    did: 'did:plc:alex',
+    state: 'active',
+    tier: 'monthly',
+    counts: true,
+    expires_at: null,
+    grace_expires_at: null,
+    environment: null,
+    customer_ref: null,
+    signed_at: new Date(Date.now() - day).toISOString(),
+    updated_at: new Date(Date.now() - day).toISOString(),
+    ...o,
+  })
+  const stripeRow = entitlement({ provider: 'stripe', external_id: 'sub_1', customer_ref: 'cus_1' })
+  const lapsedStripe = entitlement({ provider: 'stripe', external_id: 'sub_0', state: 'inactive', customer_ref: 'cus_1', signed_at: new Date(Date.now() - 90 * day).toISOString(), updated_at: new Date(Date.now() - 90 * day).toISOString() })
+  const appleRow = entitlement({ provider: 'apple', external_id: '2000000999', tier: 'yearly', environment: 'Production', expires_at: new Date(Date.now() + 300 * day).toISOString() })
   const stubs = {
     './supabase': { getSupabaseClient: () => client },
     stripe: () => ({ billingPortal: { sessions: { create: async () => ({ url: 'https://billing.example/portal' }) } } }),
@@ -466,13 +528,27 @@ await check('backend status: a supporter row it couldn’t read is a 503, never 
     res = await ask()
     eq([res.code, res.body?.success], [503, false], 'no Supabase')
 
-    client = supabaseClient(() => ({ data: null, error: null }))
+    client = supabaseClient(() => ({ data: [], error: null }))
     res = await ask()
     eq([res.code, res.body?.success, res.body?.supporter], [200, true, null], 'no row: answered, not a supporter')
+    eq(res.body?.appStoreConfigured, false, 'the App Store unset: appStoreConfigured false')
 
-    client = supabaseClient(() => ({ data: { did: 'did:plc:alex', status: 'active', tier: 'monthly', source: 'stripe', stripe_customer: 'cus_1' }, error: null }))
+    client = supabaseClient(() => ({ data: [stripeRow], error: null }))
     res = await ask()
-    eq([res.code, res.body?.supporter], [200, { active: true, tier: 'monthly', source: 'stripe' }], 'a row')
+    eq([res.code, res.body?.supporter], [200, { active: true, tier: 'monthly', source: 'stripe', sources: ['stripe'] }], 'a row')
+
+    // The union (docs/SUPPORTERS.md): an App Store subscription beside a lapsed Stripe one.
+    client = supabaseClient(() => ({ data: [lapsedStripe, appleRow], error: null }))
+    res = await ask()
+    eq([res.code, res.body?.supporter], [200, { active: true, tier: 'yearly', source: 'apple', sources: ['apple'] }], 'Apple active, Stripe lapsed')
+
+    client = supabaseClient(() => ({ data: [stripeRow, appleRow], error: null }))
+    res = await ask()
+    eq(res.body?.supporter?.sources, ['apple', 'stripe'], 'both counting: both sources (PROVIDERS order)')
+
+    client = supabaseClient(() => ({ data: [lapsedStripe], error: null }))
+    res = await ask()
+    eq([res.code, res.body?.supporter], [200, { active: false, tier: 'monthly', source: 'stripe', sources: [] }], 'only a lapsed row: not active')
 
     // The billing portal: a failed read is never "no Stripe customer on file".
     const key = process.env.STRIPE_SECRET_KEY
@@ -486,11 +562,16 @@ await check('backend status: a supporter row it couldn’t read is a 503, never 
       }
       client = supabaseClient(() => ({ data: null, error: { message: 'timeout' } }))
       eq((await open()).code, 503, 'portal: a read error')
-      client = supabaseClient(() => ({ data: null, error: null }))
+      client = supabaseClient(() => ({ data: [], error: null }))
       eq((await open()).code, 404, 'portal: no row')
-      client = supabaseClient(() => ({ data: { did: 'did:plc:alex', status: 'active', stripe_customer: 'cus_1' }, error: null }))
+      client = supabaseClient(() => ({ data: [appleRow], error: null }))
+      eq((await open()).code, 404, 'portal: an App Store supporter has no Stripe customer')
+      client = supabaseClient(() => ({ data: [stripeRow], error: null }))
       const r = await open()
       eq([r.code, r.location], [303, 'https://billing.example/portal'], 'portal: a customer')
+      client = supabaseClient(() => ({ data: [lapsedStripe, appleRow], error: null }))
+      const lapsed = await open()
+      eq([lapsed.code, lapsed.location], [303, 'https://billing.example/portal'], 'portal: a lapsed Stripe supporter still reaches it')
     } finally {
       if (key === undefined) delete process.env.STRIPE_SECRET_KEY
       else process.env.STRIPE_SECRET_KEY = key

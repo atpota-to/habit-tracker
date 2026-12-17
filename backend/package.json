@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "vercel dev",
     "keys": "node scripts/generate-oauth-keys.js",
-    "check": "node scripts/check-push.mjs",
+    "check": "node scripts/check-push.mjs && node scripts/check-native-auth.mjs && node scripts/check-appstore.mjs",
+    "check:appstore": "node scripts/check-appstore.mjs",
     "vapid": "node scripts/generate-vapid-keys.js"
   },
   "keywords": [
@@ -19,6 +20,7 @@
   "author": "",
   "license": "MIT",
   "dependencies": {
+    "@apple/app-store-server-library": "^3.1.0",
     "@atproto-labs/handle-resolver": "^0.3.3",
     "@atproto/api": "^0.18.0",
     "@atproto/identity": "^0.4.0",
