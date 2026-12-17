@@ -1,0 +1,390 @@
+// `src/utils/dates.js` (docs/ios/port/04-utils-core.md §1.12, §2.12.1, §3.3):
+// local days, weeks and the small date readers the screens share, plus a
+// route's day in words (`routeDayWords`, web P8.6).
+//
+// LOCAL DAYS. Every key is a local civil day `YYYY-MM-DD` in `cal`'s zone (the
+// day `todayLocalDate`, `analytics.localKey` and the per-day entry rkey use).
+// A key reads back as its local midnight through `parseDayKey`, never as UTC
+// midnight. Day steps go through `JSCalendar` (`setDate` keeps the wall time
+// and is DST-safe), `plusDays` on the day count as V8 does (`JSCalendar`
+// clamps a day of the month past ±10⁸); `isoWeek` and `routeDayWords`
+// subtract milliseconds, as the JS does (04 §2.0.1).
+//
+// `dayName`, `weekdayName` and `routeDayWords` are English whatever the
+// locale (`DAY_SHORT`, `DAY_LONG`, `MONTH_SHORT`); only `shortDate` speaks
+// the locale, through `words`.
+//
+// Invalid input reads as the JS reads it where the JS returns words: a day
+// key no date parse takes names `"undefined NaN"` (`dayName`) and
+// `"undefined"` (`weekdayName`), and `plusDays` from one is `"NaN-NaN-NaN"`.
+// Text the JS parses leniently and 01's `JSDate` refuses (V8's legacy forms,
+// `"Oct 18 2026"`, `"2026/10/18"`, an impossible day in a date-time; C-115,
+// C-180) reads as no date in `isoToDate`, `hhmm` and `shortDate`. The JS's
+// own `${key}T00:00:00` and `${key}T12:00:00` forms are read here as V8
+// reads them (`esDay`): ECMAScript's date-only forms with V8's extended year,
+// a day past the month's end rolling on (`2026-02-31` is 3 March), and
+// nothing else (no legacy form survives the added time).
+
+import Foundation
+
+/// One of a week's seven columns (`weekWindow`).
+public struct WeekColumn: Sendable, Hashable {
+    /// The day key.
+    public var key: String
+    /// `"Mon 14"` on the first column and on today, else the weekday alone (`"Tue"`).
+    public var label: String
+    /// Always with the date: `"Wed 16"`.
+    public var long: String
+    /// The weekday: `"Wed"`.
+    public var short: String
+    public var today: Bool
+    /// The key is after today's.
+    public var future: Bool
+
+    public init(key: String, label: String, long: String, short: String, today: Bool, future: Bool) {
+        self.key = key
+        self.label = label
+        self.long = long
+        self.short = short
+        self.today = today
+        self.future = future
+    }
+}
+
+/// The Monday-to-Sunday week an anchor falls in (`weekWindow`).
+public struct WeekWindow: Sendable, Hashable {
+    /// Monday's local midnight.
+    public var start: Date
+    /// The next Monday's local midnight.
+    public var end: Date
+    /// Monday to Sunday.
+    public var cols: [WeekColumn]
+
+    public init(start: Date, end: Date, cols: [WeekColumn]) {
+        self.start = start
+        self.end = end
+        self.cols = cols
+    }
+}
+
+/// One day of `groupByDay`.
+public struct DayBlock: Sendable, Hashable {
+    /// The entries' `date` (`String(date)` when the record holds another kind of value).
+    public var date: String
+    /// `dayName` of the day: `"Sat 19"`.
+    public var label: String
+    /// `"today"` on today, else `""`.
+    public var sub: String
+    public var count: Int
+    /// In the order given.
+    public var items: [EntryRef]
+
+    public init(date: String, label: String, sub: String, count: Int, items: [EntryRef]) {
+        self.date = date
+        self.label = label
+        self.sub = sub
+        self.count = count
+        self.items = items
+    }
+}
+
+/// `dates.js` in one zone (`cal`) and, for `shortDate`, one locale (`words`).
+public struct Dates: Sendable {
+    public let cal: JSCalendar
+    public let words: DateWords
+
+    /// Public, as 05 and 07 build it per call (C-31; 00 review notes).
+    /// `words` gives `shortDate` its locale; every day, `shortDate`'s
+    /// included, is read and printed in `cal`'s zone.
+    public init(cal: JSCalendar, words: DateWords) {
+        self.cal = cal
+        self.words = words
+    }
+
+    /// `DAY_SHORT`, by `getDay()` (0 = Sunday).
+    public static let dayShort = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
+    /// `DAY_LONG`, by `getDay()`.
+    public static let dayLong = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
+    /// `MONTH_SHORT`, by `getMonth()`: English, never the locale's.
+    public static let monthShort = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+
+    /// `dayKey(d)`: `"2026-09-19"`, the local day (year unpadded, C-71).
+    public func dayKey(_ d: Date) -> String {
+        cal.dayKey(d)
+    }
+
+    /// `parseDayKey(key)`: `` new Date(`${key}T00:00:00`) ``, the key's local
+    /// midnight (`2026-02-31` rolls to 3 March, as V8 rolls it; `2026-10` and
+    /// `2026` are the first of the month and of the year; V8's extended year
+    /// reads too, `+002026-10-18`, `+002026-10`, `-000001`), or nil for an
+    /// Invalid Date (`esDay`).
+    public func parseDayKey(_ key: String) -> Date? {
+        localTime(key, hour: 0)
+    }
+
+    /// `dayName(d)`: `"Sat 19"`, the short weekday and the day of the month.
+    public func dayName(_ d: Date) -> String {
+        let p = cal.parts(of: d)
+        return "\(Dates.dayShort[p.weekday0]) \(p.day)"
+    }
+
+    /// `dayName(key)`: the key's local day as `dayName`; `"undefined NaN"`
+    /// for a key `parseDayKey` refuses, as the JS prints it.
+    public func dayName(_ key: String) -> String {
+        guard let d = parseDayKey(key) else { return "undefined NaN" }
+        return dayName(d)
+    }
+
+    /// `isoWeek(d)`: the ISO week number (Monday weeks; the week holding the
+    /// year's first Thursday is 1): the Thursday of `d`'s week, then
+    /// `Math.ceil(((thursday - jan1) / 86400000 + 1) / 7)` in milliseconds,
+    /// as the JS does (2026-12-31 and 2027-01-01 are week 53).
+    public func isoWeek(_ d: Date) -> Int {
+        let midnight = cal.startOfDay(d)
+        let weekday = cal.parts(of: midnight).weekday0
+        let thursday = cal.addingDays(4 - (weekday == 0 ? 7 : weekday), to: midnight)
+        // `new Date(y, 0, 1)`: the constructor, so a year 0…99 is 1900 + y, as in JS.
+        let jan1 = cal.make(cal.parts(of: thursday).year, 0, 1)
+        let days = Double(JSEpoch.ms(thursday) - JSEpoch.ms(jan1)) / Double(JSEpoch.msPerDay)
+        return Int(((days + 1) / 7).rounded(.up))
+    }
+
+    /// `weekWindow(anchor, now)`: the Monday-to-Sunday week `anchor` falls in,
+    /// its local midnights and seven columns; `now` marks today's column and
+    /// the future ones.
+    public func weekWindow(anchor: Date, now: Date) -> WeekWindow {
+        let start = cal.startOfWeek(anchor)
+        let end = cal.addingDays(7, to: start)
+        let todayKey = dayKey(now)
+        var cols: [WeekColumn] = []
+        for i in 0 ..< 7 {
+            let day = cal.addingDays(i, to: start)
+            let key = dayKey(day)
+            let today = key == todayKey
+            let short = Dates.dayShort[cal.parts(of: day).weekday0]
+            cols.append(WeekColumn(key: key, label: i == 0 || today ? dayName(day) : short, long: dayName(day),
+                                   short: short, today: today, future: key > todayKey))
+        }
+        return WeekWindow(start: start, end: end, cols: cols)
+    }
+
+    /// `shiftWeek(anchor, delta)`: `delta` whole weeks on (or back), keeping
+    /// the wall time.
+    public func shiftWeek(_ anchor: Date, by delta: Int) -> Date {
+        cal.addingDays(Dates.boundedDays(delta, times: 7), to: anchor)
+    }
+
+    /// `weekDays(now)`: the seven days ending today, oldest first, today last
+    /// (a rolling week): each `new Date(y, m, d - i)`.
+    public func weekDays(now: Date) -> [(key: String, date: Date, label: String, today: Bool)] {
+        let p = cal.parts(of: now)
+        return (0 ... 6).reversed().map { i in
+            let d = cal.make(p.year, p.month0, p.day - i)
+            return (key: dayKey(d), date: d, label: dayName(d), today: i == 0)
+        }
+    }
+
+    /// `dateToIso(d)`: a typed `YYYY-MM-DD` (trimmed, ASCII digits) to the
+    /// ISO instant of its local midnight (`"2026-10-31"` →
+    /// `"2026-10-31T00:00:00.000Z"` in London), or nil when it isn't one (a
+    /// month past 12 or a day past 31; a day past the month's end rolls). How
+    /// a goal's deadline and a challenge's dates are written.
+    public func dateToIso(_ typed: String?) -> String? {
+        let s = JSText.trim(typed ?? "")
+        guard LocalDay.isValid(s), let midnight = cal.parseLocal(day: s) else { return nil }
+        return ISOTime.string(midnight)
+    }
+
+    /// `isoToDate(iso)`: an ISO instant's local day (`""` for nothing or a
+    /// string the date parse refuses). A deadline written as local midnight
+    /// reads back as its day, west of Greenwich too.
+    public func isoToDate(_ iso: String?) -> String {
+        guard let iso, !iso.isEmpty, let d = JSDate.parse(iso, cal: cal) else { return "" }
+        return dayKey(d)
+    }
+
+    /// `plusDays(n, from)`: the day key `n` days after `from` (negative goes
+    /// back); `"NaN-NaN-NaN"` past JS's ±8.64e15 ms, where `setDate` gives
+    /// an Invalid Date, and from a `from` past it (a JS Invalid Date).
+    ///
+    /// Worked as V8's `setDate(getDate() + n)` works, on the day count, not
+    /// through `JSCalendar.addingDays`: that clamps a day of the month past ±10⁸
+    /// (`JSEpoch.localMs`), so a jump of 10⁸ days, within the range from a
+    /// day after 1970, would land on the wrong day. The new day keeps
+    /// `from`'s wall time, read in `cal`'s zone; the wall time must be within
+    /// ten days of the range and the instant within it (V8's
+    /// `SetLocalDateValue`, then TimeClip).
+    public func plusDays(_ n: Int, from: Date) -> String {
+        guard (from.timeIntervalSince1970 * 1000).magnitude <= JSEpoch.maxMs + 0.5 else { return "NaN-NaN-NaN" }
+        let p = cal.parts(of: from)
+        let start = JSEpoch.daysFromCivil(year: p.year, month: p.month0 + 1, day: p.day)
+        // ±(10⁸ + 2) days holds every wall time V8 reads back; past it the
+        // Int maths below stays far from overflow.
+        let (day, overflow) = start.addingReportingOverflow(n)
+        guard !overflow, day.magnitude <= 100_000_002 else { return "NaN-NaN-NaN" }
+        let civil = JSEpoch.civil(fromDays: day)
+        let local = JSEpoch.localMs(civil.year, civil.month - 1, civil.day, p.hour, p.minute, p.second, p.millisecond)
+        guard abs(local) <= JSEpoch.maxMsInt + 10 * JSEpoch.msPerDay else { return "NaN-NaN-NaN" }
+        let ms = cal.utcMs(fromLocal: local)
+        guard abs(ms) <= JSEpoch.maxMsInt else { return "NaN-NaN-NaN" }
+        return dayKey(JSEpoch.date(ms: ms))
+    }
+
+    /// `plusDays(n, key)`: from a day key's local midnight; `"NaN-NaN-NaN"`
+    /// for a key `parseDayKey` refuses, as the JS gives.
+    public func plusDays(_ n: Int, fromDay: String) -> String {
+        guard let base = parseDayKey(fromDay) else { return "NaN-NaN-NaN" }
+        return plusDays(n, from: base)
+    }
+
+    /// `hhmm(x)`: the local wall clock `"HH:MM"` of an ISO stamp; `""` for
+    /// nothing or a string the date parse refuses.
+    public func hhmm(_ iso: String?) -> String {
+        guard let iso, !iso.isEmpty, let d = JSDate.parse(iso, cal: cal) else { return "" }
+        return hhmm(d)
+    }
+
+    /// `hhmm(date)`: `"07:03"`.
+    public func hhmm(_ date: Date) -> String {
+        let p = cal.parts(of: date)
+        return JSEpoch.pad2(p.hour) + ":" + JSEpoch.pad2(p.minute)
+    }
+
+    /// `shortDate(iso)`: `"Aug 20"` / `"20 Aug"` in the locale
+    /// (`{ month: 'short', day: 'numeric' }`). A bare `YYYY-MM-DD` is a local
+    /// day (it never slips a day west of Greenwich); anything else goes
+    /// through the date parse. `""` for nothing or what doesn't parse.
+    public func shortDate(_ iso: String?) -> String {
+        guard let iso, !iso.isEmpty else { return "" }
+        let date = LocalDay.isValid(iso) ? parseDayKey(iso) : JSDate.parse(iso, cal: cal)
+        guard let date else { return "" }
+        // In `cal`'s zone whatever zone `words` was built with: the JS reads
+        // and prints a day in one zone, so a key never slips a day here.
+        return DateWords(locale: words.locale, cal: cal).string(date, .monthDayShort)
+    }
+
+    /// `weekdayName(key)`: the key's weekday in full, in English
+    /// (`"Saturday"`); `"undefined"` for a key `parseDayKey` refuses (the JS
+    /// returns `undefined`, which its callers print).
+    public func weekdayName(_ key: String) -> String {
+        guard let d = parseDayKey(key) else { return "undefined" }
+        return weekdayName(d)
+    }
+
+    /// `weekdayName(d)` of a `Date`.
+    public func weekdayName(_ d: Date) -> String {
+        Dates.dayLong[cal.parts(of: d).weekday0]
+    }
+
+    /// `groupByDay(entries, now)`: the entries cut into day blocks in the
+    /// order their days first appear (entries keep their order inside a
+    /// block); an entry with no `date` (or a falsy one) is left out. `sub` is
+    /// `"today"` on today's block. Blocks are found by the date's exact text,
+    /// code unit by code unit, as a JS object's keys are (a prototype word
+    /// such as `constructor` is a day like any other, C-179, where the JS
+    /// throws).
+    public func groupByDay(_ entries: [EntryRef], now: Date) -> [DayBlock] {
+        let today = dayKey(now)
+        var out: [DayBlock] = []
+        var index: [[UInt8]: Int] = [:]
+        for entry in entries {
+            let raw = entry.value["date"]
+            guard jsTruthy(raw) else { continue }
+            let date = jsString(raw)
+            let key = Array(date.utf8)
+            if let at = index[key] {
+                out[at].items.append(entry)
+                out[at].count += 1
+            } else {
+                let isToday = raw?.stringValue.map { JSText.utf8Equal($0, today) } ?? false
+                index[key] = out.count
+                out.append(DayBlock(date: date, label: dayName(date), sub: isToday ? "today" : "", count: 1,
+                                    items: [entry]))
+            }
+        }
+        return out
+    }
+
+    /// `routeDayWords(date, now)` (P8.6): a route's day as its accessible name
+    /// says it, in English: `"today"`, `"yesterday"`, the weekday within the
+    /// week (`"Friday"`), else the date (`"11 Oct"`, with the year when it
+    /// isn't `now`'s: `"30 Dec 2025"`). A future day reads its date. `""`
+    /// without a day or for one the date parse refuses. The day is read at
+    /// local noon (`` `${date}T12:00:00` ``) and counted back from `now` in
+    /// whole days of local midnights (`Math.round`, so a 23- or 25-hour day
+    /// is one).
+    public func routeDayWords(_ day: String?, now: Date) -> String {
+        guard let day, !day.isEmpty, let noon = localTime(day, hour: 12) else { return "" }
+        let gap = Double(JSEpoch.ms(cal.startOfDay(now)) - JSEpoch.ms(cal.startOfDay(noon)))
+        let back = jsRound(gap / Double(JSEpoch.msPerDay))
+        if back == 0 { return "today" }
+        if back == 1 { return "yesterday" }
+        let p = cal.parts(of: noon)
+        if back > 1 && back < 7 { return Dates.dayLong[p.weekday0] }
+        let year = p.year != cal.parts(of: now).year ? " \(p.year)" : ""
+        return "\(p.day) \(Dates.monthShort[p.month0])\(year)"
+    }
+
+    // MARK: Pieces
+
+    /// `` new Date(`${key}T${HH}:00:00`) `` as V8 reads it: the key must be
+    /// one of ECMAScript's date-only forms (`esDay`), and the wall time is
+    /// read in `cal`'s zone (a skipped one moves on, a repeated one takes the
+    /// earlier instant), then held to V8's range: the wall time within ten
+    /// days of ±8.64e15 ms, the instant within it (`+275760-09-13` at
+    /// midnight reads in London, at noon it doesn't). nil for an Invalid Date.
+    private func localTime(_ key: String, hour: Int) -> Date? {
+        guard let ymd = Dates.esDay(key) else { return nil }
+        let local = JSEpoch.localMs(ymd.year, ymd.month - 1, ymd.day, hour, 0, 0, 0)
+        guard abs(local) <= JSEpoch.maxMsInt + 10 * JSEpoch.msPerDay else { return nil }
+        let ms = cal.utcMs(fromLocal: local)
+        guard abs(ms) <= JSEpoch.maxMsInt else { return nil }
+        return JSEpoch.date(ms: ms)
+    }
+
+    /// ECMAScript's date-only forms, which V8 reads before a `T` and a time:
+    /// the year as four ASCII digits or V8's extended `±YYYYYY` (`-000000`
+    /// refused), then `-MM`, then `-DD`, each optional (the first of the
+    /// month and of the year), and nothing else; month 1…12 and day 1…31,
+    /// a day past the month's end rolling on (`2026-02-31` is 3 March).
+    /// Any other text (`2026-1-2`, `2026/10/18`, a space) is an Invalid Date
+    /// once the time is added, as V8's legacy parser reads none of them then.
+    static func esDay(_ s: String) -> (year: Int, month: Int, day: Int)? {
+        let b = Array(s.utf8)
+        guard let first = b.first else { return nil }
+        var year: Int
+        var i: Int
+        if first == UInt8(ascii: "+") || first == UInt8(ascii: "-") {
+            guard let y = JSEpoch.number(b, 1, 6), !(first == UInt8(ascii: "-") && y == 0) else { return nil }
+            year = first == UInt8(ascii: "-") ? -y : y
+            i = 7
+        } else {
+            guard let y = JSEpoch.number(b, 0, 4) else { return nil }
+            year = y
+            i = 4
+        }
+        var month = 1, day = 1
+        if i < b.count {
+            guard b[i] == UInt8(ascii: "-"), let m = JSEpoch.number(b, i + 1, 2) else { return nil }
+            month = m
+            i += 3
+            if i < b.count {
+                guard b[i] == UInt8(ascii: "-"), let d = JSEpoch.number(b, i + 1, 2) else { return nil }
+                day = d
+                i += 3
+            }
+        }
+        guard i == b.count, (1 ... 12).contains(month), (1 ... 31).contains(day) else { return nil }
+        return (year, month, day)
+    }
+
+    /// `n × times` days, held where `JSCalendar`'s day arithmetic can't
+    /// overflow (±10⁹ days is far past JS's ±8.64e15 ms, where the JS says
+    /// Invalid Date and `JSCalendar` clamps).
+    private static func boundedDays(_ n: Int, times: Int) -> Int {
+        let limit = 1_000_000_000
+        let (product, overflow) = n.multipliedReportingOverflow(by: times)
+        if overflow { return n < 0 ? -limit : limit }
+        return min(max(product, -limit), limit)
+    }
+}
