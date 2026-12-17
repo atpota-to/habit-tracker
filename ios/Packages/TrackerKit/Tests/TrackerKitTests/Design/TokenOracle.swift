@@ -587,7 +587,7 @@ enum TokenOracle {
         Decorative(fg: "--sunken", bg: "--surface", theme: "dark", ratio: 1.0416077311465057),
     ]
 
-    /// The iOS-only pair: --l-mark on --sunken, 3:1, each label (10 §3.7, C-new-10-4).
+    /// The iOS-only pair: --l-mark on --sunken, 3:1, each label (10 §3.7, C-191).
     static let markOnSunken: [Check] = [
         Check(fg: ["--l-mark"], bg: ["--sunken"], theme: "light", label: "brick", min: 3, note: "a route in the import sheet's rows", ratio: 4.43037089377246, fgHex: "#C8432B", bgHex: "#F4F3F8"),
         Check(fg: ["--l-mark"], bg: ["--sunken"], theme: "light", label: "slate", min: 3, note: "a route in the import sheet's rows", ratio: 5.131724398485361, fgHex: "#2563C9", bgHex: "#F4F3F8"),

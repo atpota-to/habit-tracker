@@ -60,9 +60,9 @@ public func fromStored(_ stored: Int, scale: Int? = 0) -> Double {
 
 /// `formatStored(stored, scale)`: `fromStored(stored, s).toFixed(s)`
 /// (`(5, 2)` → `0.05`, `(-5, 1)` → `-0.5`, `(0, 2)` → `0.00`). Computed as the
-/// JS does, through the double: that is the integer's own digits up to about
-/// 4.5e15 at scale 6 (beyond it the quotient has too few bits for six decimal
-/// places, and the JS's last digit can differ from the integer's).
+/// JS does, through the double: that is the integer's own digits for every
+/// |stored| below 2^52 (about 4.5e15) at every scale, and up to 2^53 at scale
+/// 0; past 2^52 the JS's last digit can differ from the integer's.
 public func formatStored(_ stored: Int, scale: Int? = 0) -> String {
     formatStored(Double(stored), scale: scale)
 }

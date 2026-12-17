@@ -230,7 +230,7 @@ public enum ContrastPairs {
 
     /// Pairs the app draws that check-tokens.mjs does not list, asserted
     /// separately so the parity count stays 520: a route's `--l-mark` on
-    /// `--sunken` in the import sheet's rows (10 §3.7, C-new-10-4).
+    /// `--sunken` in the import sheet's rows (10 §3.7, C-191).
     public static let iosOnly: [ContrastPair] = [
         ContrastPair(fg: ["--l-mark"], bg: ["--sunken"], min: Contrast.ui, labels: true, note: "a route in the import sheet's rows"),
     ]

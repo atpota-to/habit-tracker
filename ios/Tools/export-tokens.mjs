@@ -39,7 +39,7 @@
  *       what ContrastTests checks the Swift port against: every contrast
  *       check check-tokens.mjs makes (520 at web ddecb23), in its order, with
  *       its exact ratio and printed colours; the decorative pairs; the
- *       iOS-only `--l-mark` on `--sunken` pair (10 §3.7, C-new-10-4); the
+ *       iOS-only `--l-mark` on `--sunken` pair (10 §3.7, C-191); the
  *       composites of 10 §3.4 (from the CSS modules' `color-mix` and
  *       layering, ported in COMPOSITES below); and src/app/theme.js
  *       PAGE_COLORS.
@@ -507,7 +507,7 @@ function oracleSwift(T, checks, decorative, sunken, composites, pageColors, summ
     ),
     '    ]',
     '',
-    '    /// The iOS-only pair: --l-mark on --sunken, 3:1, each label (10 §3.7, C-new-10-4).',
+    '    /// The iOS-only pair: --l-mark on --sunken, 3:1, each label (10 §3.7, C-191).',
     '    static let markOnSunken: [Check] = [',
     ...sunken.map(check),
     '    ]',

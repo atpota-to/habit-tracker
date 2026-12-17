@@ -133,7 +133,7 @@ public enum MetricAggregation: String, LexEnum { case sum, mean, max, min, lates
 public enum MetricPeriod: String, LexEnum { case day, week, month, year, all }
 
 /// `unitOverride`'s knownValues (number, dataset and challenge `#field`), in
-/// order; 07's `UNITS` keys and case names (C-new-07-2); `°` is U+00B0. The
+/// order; 07's `UNITS` keys and case names (C-157); `°` is U+00B0. The
 /// lenses keep `unitOverride` a `String?` so an unknown pin survives: read it
 /// typed with `MeasureUnit(rawValue:)`. Not "Unit" (Foundation). 07 adds its
 /// members.

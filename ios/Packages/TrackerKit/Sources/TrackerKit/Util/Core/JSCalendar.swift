@@ -173,6 +173,9 @@ public struct JSCalendar: Sendable, Hashable {
 /// object is built on. Internal: `JSCalendar`, `ISOTime` and `JSDate` share it.
 enum JSEpoch {
     static let msPerDay = 86_400_000
+    /// TimeClip's range: a JS time value is at most ±8.64e15 ms.
+    static let maxMsInt = 8_640_000_000_000_000
+    static let maxMs = 8.64e15
     /// 2001-01-01T00:00:00Z (Foundation's reference date) in epoch ms.
     static let referenceMs = 978_307_200_000
 

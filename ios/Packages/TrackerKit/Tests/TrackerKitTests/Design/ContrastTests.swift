@@ -389,7 +389,7 @@ import Testing
     }
 
     @Test func markOnSunkenIOSOnly() {
-        // 10 §3.7 (C-new-10-4): outside the 520.
+        // 10 §3.7 (C-191): outside the 520.
         let checks = ContrastPairs.checks(ContrastPairs.iosOnly)
         #expect(checks.count == 14 && checks.count == TokenOracle.markOnSunken.count)
         let spec = ["4.43", "5.13", "3.65", "4.81", "5.73", "4.27", "4.82", "4.75", "5.54", "9.70", "5.85", "5.45", "6.42", "5.25"]

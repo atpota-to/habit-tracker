@@ -872,21 +872,40 @@ extension LensRoundTripTests {
     }
 
     @Test func healthLink() throws {
-        // C-8's off-lexicon key; 20 finishes the type.
+        // C-8's off-lexicon key; 20 §10 (with the K1.2 follow-up: seven
+        // aggregations and `HealthCategoryMap`).
         let json = #"{"name":"Steps","health":{"metric":"steps","direction":"read","aggregation":"count","unit":"count","publish":true,"publishFrom":"2026-10-20","categoryMap":[{"category":"Run","activity":"running"}],"linkedAt":"L","futureHealthKey":1}}"#
         let t = try decode(TrackerValue.self, json)
         let link = try #require(t.health)
         #expect(link.metric == "steps")
         #expect(link.direction == .read)
-        #expect(link.aggregation == nil)              // 20 §10's "count" is not in 20's Swift enum
+        #expect(link.aggregation == .count)
         #expect(link.aggregationRaw == "count")
         #expect(link.publish == true)
         #expect(link.publishFrom == "2026-10-20")
         #expect(link.categoryMap?.count == 1)
+        #expect(link.categoryMap?.first?.category == "Run")
+        #expect(link.categoryMap?.first?.activity == "running")
+        #expect(link.categoryMap?.first?.sport == nil)        // an activity this build doesn't know
+        #expect(link.categoryMap?.first?.isMindful == false)
         #expect(link.linkedAt == "L")
         #expect(link.backfilledAt == nil)
         #expect(try sortedJSON(t) == (try sortedLiteral(json)))
         #expect(HealthLinkDirection.allCases.map(\.rawValue) == ["read", "write", "both"])
-        #expect(HealthAggregation.allCases.map(\.rawValue) == ["sum", "mean", "latest", "min", "max"])
+        #expect(HealthAggregation.allCases.count == 7)
+        #expect(HealthAggregation.allCases.map(\.rawValue) == ["sum", "mean", "latest", "min", "max", "count", "any"])
+
+        // A sport id and mindful read typed; an unknown aggregation stays raw.
+        let mapped = try decode(TrackerValue.self, #"{"name":"Training","health":{"metric":"workout","aggregation":"median","categoryMap":[{"category":"Run","activity":"run"},{"category":"Calm","activity":"mindful"},{"category":"Yoga"}]}}"#)
+        let categories = try #require(mapped.health?.categoryMap)
+        #expect(categories.map(\.sport) == [.run, nil, nil])
+        #expect(categories.map(\.isMindful) == [false, true, false])
+        #expect(mapped.health?.aggregation == nil)
+        #expect(mapped.health?.aggregationRaw == "median")
+        var edited = try #require(mapped.health)
+        edited.aggregation = .any
+        edited.categoryMap = [HealthCategoryMap(raw: ["category": "Ride", "activity": "ride"])]
+        #expect(edited.raw["aggregation"] == "any")
+        #expect(edited.categoryMap?.first?.sport == .ride)
     }
 }
