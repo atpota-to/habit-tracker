@@ -21,6 +21,7 @@ import { useCreateTracker } from '../../hooks/useCreateTracker.js'
 import { useTrackerSettingsReveal } from '../../hooks/useTrackerSettingsReveal.js'
 import { pushToast } from '../../state/toastStore.js'
 import { Button, ResponsiveSheet, StepList } from '../../ui'
+import { LIBRARY_IDS } from '../../utils/library.js'
 import { ONE_PAGE, STEPS, autoPreviewTile, kindOf, pathForStep, pickKind, reachableStep, stepBlocker, stepForPath, stepValue } from '../../utils/trackerForm.js'
 import { connectionBlocker } from '../../utils/connectionForm.js'
 import { DetailsStep, GoalStep, KindStep, WhoStep } from './Steps.jsx'
@@ -45,8 +46,11 @@ export default function NewTracker() {
   const location = useLocation()
   const isMobile = useIsMobile()
   // ?kind=auto (a tracker's settings point here to count records): From
-  // another app, already chosen.
-  const [initial] = useState(() => (new URLSearchParams(location.search).get('kind') === 'auto' ? pickKind(null, 'auto') : undefined))
+  // another app, already chosen; ?kind=books or films, Books or Films (D-30).
+  const [initial] = useState(() => {
+    const kind = new URLSearchParams(location.search).get('kind')
+    return kind === 'auto' || LIBRARY_IDS.includes(kind) ? pickKind(null, kind) : undefined
+  })
   const c = useCreateTracker(initial)
   // ?in=personal (Settings → Private spaces, "Just you"): who can see it
   // starts on your own private space, still changeable on the who step.

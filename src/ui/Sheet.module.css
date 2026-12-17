@@ -138,12 +138,15 @@
   margin-right: -6px;
 }
 
-/* The scrolling middle. Its padding leaves room for focus rings. */
+/* The scrolling middle. Its padding leaves room for focus rings, and its
+   scroll padding keeps a ring clear of the edge when focus scrolls a field
+   into view. */
 .body {
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
+  scroll-padding-block: var(--s-2);
   margin: 0 calc(-1 * var(--s-4));
   padding: var(--s-4) var(--s-4) var(--s-1);
 }

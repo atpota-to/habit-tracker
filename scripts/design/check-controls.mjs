@@ -668,6 +668,26 @@ async function choosingMore() {
   const goal = page.getByRole('spinbutton', { name: 'Weekly goal in km' })
   await page.getByRole('button', { name: '0.5 km more' }).click()
   check('stepper: a decimal step adds 0.5', (await goal.getAttribute('aria-valuetext')) === '6.0 km', await goal.getAttribute('aria-valuetext'))
+  // StarRating (D-30): one slider in halves, read as words.
+  const stars = page.getByRole('slider', { name: 'Your stars' })
+  const said = () => stars.getAttribute('aria-valuetext')
+  check('stars: read as words', (await said()) === '3½ stars', await said())
+  await stars.focus()
+  for (const [key, want] of [
+    ['ArrowRight', '4 stars'],
+    ['PageDown', '3 stars'],
+    ['End', '5 stars'],
+    ['Home', '½ star'],
+    ['4', '4 stars'],
+    ['Delete', 'No stars'],
+  ]) {
+    await page.keyboard.press(key)
+    check(`stars: ${key} gives ${want}`, (await said()) === want, await said())
+  }
+  const box = await stars.boundingBox()
+  await page.mouse.click(box.x + box.width * 0.25, box.y + box.height / 2)
+  check('stars: a press on the second star’s left half gives 1½', (await said()) === '1½ stars', await said())
+  check('stars: read only is an image with its words', (await page.getByRole('img', { name: '4½ stars' }).count()) === 1)
   // ChoiceGroup with value/onChange: the group names the radios.
   const who = page.getByRole('group', { name: 'Who can see it' })
   const names = await who.locator('input[type="radio"]').evaluateAll((els) => new Set(els.map((e) => e.name)).size)

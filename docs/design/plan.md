@@ -16,6 +16,9 @@ then a final review of the whole of it (the session log's 2026-11-05 row).
 Its open questions for the owner are spec §10.26 to §10.31 and the Known
 gaps below. **Phase 9** (2026-12-16) is P9.1, the sign-in and several
 accounts on anisota's pattern (D-29); what it leaves open is spec §10.32.
+**Phase 10** (2026-12-17) is P10.1 to P10.3, Books and Films kept in
+Bookhive and Popfeed (D-30); what it leaves open is spec §10.33 (TMDB's
+terms and posters first).
 Besides Phase 8, what is left is not code
 the plan can schedule:
 
@@ -444,6 +447,29 @@ Not scheduled: the native companion app itself (D-28, decision 4); its design: `
   accounts (`oauth-client-backend.js`, `utils/accounts.js`, `useAuth`).
   Spec §6 "Sign in and accounts", §10.32. Needs: nothing server side.
 
+## Phase 10 · Books and films (D-30)
+
+- [x] **P10.1** The ground: `utils/library.js` (which trackers are Books or
+  Films, the shelf and the diary, stars, the sheets' drafts and what stops a
+  save, every record they write, the plan of a film's writes; pure,
+  `check-library`), `services/catalogService.js` (Bookhive's search,
+  Wikidata's films), `services/libraryService.js` (read whole, write in
+  order with `swapRecord`, roll back), `state/libraryStore.js` (the records
+  read, shared, the count synced from them), the Bookhive and Popfeed
+  integrations in `backend/lib/scopes.js`, a bare `YYYY-MM-DD` read as the
+  day it names (`connection.js#recordLocalDate`), and the two kinds in New
+  tracker (`trackerForm.js#KINDS`, `pickLibrary`, `logsItself`).
+- [x] **P10.2** Books: the shelf on the page (`screens/library/LibraryParts.jsx`),
+  the book sheet (`BookSheet.jsx`: Bookhive's search, the shelf, dates,
+  progress, stars, review, owned), the settings section in From another
+  app's place (`LibrarySection.jsx`), `ui/StarRating`.
+- [x] **P10.3** Films: the diary and watchlist on the page, the film sheet
+  (`FilmSheet.jsx`: Wikidata's search, watched or want to watch, the day,
+  stars, review, spoilers, a rewatch, off the watchlist), and the row, the
+  tile and the one tap for both (`library.js#libraryRowWords`,
+  `libraryTile`, `oneTap.js`'s `library`). Spec §6 "Books and films",
+  §10.33. Needs: nothing server side (the step-up registers the NSIDs).
+
 ---
 
 ## Session log
@@ -453,6 +479,7 @@ session should know.
 
 | Date | PR | Items | Notes |
 |---|---|---|---|
+| 2026-12-17 | #176, claude/charming-mendel-3ce2m9 | D-30, P10.1 to P10.3 | Owner: track books and films in the apps people keep them in, "separate book and movie trackers ... with a nicely designed form", no TMDB at first. The study is `docs/books-and-films.md`. **Books** keeps the shelf in Bookhive (`buzz.bookhive.book`), **Films** the diary and watchlist in Popfeed (`social.popfeed.feed.log`, `…review`, `…listItem`, `…list`): each a connected number tracker whose connection is fixed, so goals, streaks, metrics, challenges and XP are any connected tracker's, and no lexicon, SQL or consumer change. Their records are written over the network (never the outbox): read, change only what the sheet edits, keep every field this app doesn't know, `swapRecord`, roll back a create when a later write fails; find before create; never an invented `hiveId`. A film is found through Wikidata's SPARQL (TMDB and IMDb ids, no key), so no posters. Fixed on the way: the count after a read was handed whole rows (`{ uri, cid, value }`) and counted nothing, so it took every day away (`syncLibraryCount` maps to values; `check-library` asserts it); a bare `YYYY-MM-DD` was read as UTC midnight, a day early west of Greenwich; the sheet's scroll padding (`ui/Sheet.module.css`) so a ring under focus clears the foot, for every sheet. Harness: `--variant library` (a shelf of 12, a diary of 9 and a watchlist of 3; `detail:Books`, `detail:Films`), Bookhive's search and Wikidata answered by fakes. Checks: check-library 119, check-controls 277 (the stars), every other `check-*.mjs` passes (check-glyphs and check-preview-social learned the two trackers and the lazy sheet), check-tokens but for `legal.js`'s street number, which was there before; axe and the focus walk clean on both pages and both sheets in both themes and sizes. Open: spec §10.33. |
 | 2026-12-16 | claude/relaxed-mayer-tzi771 | Boot reveal after an update (spec §3.5, §10.5) | The launch update gate's reload no longer shows: the old build leaves a mark (`tracker-update-reveal`: when, and whether "Updating the app" was up), and the build it loads takes it at start, says the words from its first frame (until sealed, `CARRY_MS` 4s) and wants a reveal (`updateGate.js#wantsUpdateReveal`; a hold that gives up wants one too, without the words). `app/useBootReveal.js` keeps the drawn phase booting (`gate.js#drawnPhase`) while the words fade and their line closes (`html[data-reveal]`, `SyncStatus.module.css`) and the next screen's code loads (`screens.jsx#whenScreenReady`, 2s at most), then `viewTransitions.js#revealTransition` (kind `reveal`) crossfades the boot screen into the app as it settles 8px over `--dur-reveal` (480ms), the seal inside `flushSync`, the tab bar and sidebar holding still; `mix-blend-mode: plus-lighter` keeps a shape both share solid mid-fade. Reduced motion or no View Transitions: the app at once, sealed in a layout effect so carried words never paint. Harness: `--updating reload` (the fake worker takes control, the run fails if the app still says the words; `-carried-` and, with `--motion`, `-reveal-<ms>ms-` frames). `check-shell` 870 after merging main (+26). Shot: Home, Trackers, You and a tracker on both sizes and themes, and the landing signed out. `check-tokens` fails twice on `#747` in `constants/legal.js`, as on main. Not tried on an installed iPhone or Android app. |
 | 2026-12-16 | claude/nifty-goldberg-sf439k | P9.1, D-29 | Sign-in and accounts on anisota's pattern. **Sign in** is steps (`screens/auth/SignIn.jsx`, `AuthFrame`'s `step`: each step's h1 takes the focus, the steps slide): Welcome back (the device's accounts, a press signing back in at its host or switching to one still signed in here, Edit's Forget, Use another account), the handle (Continue looks it up: `services/identityService.js#resolveSignInIdentity` over the public AppView, the DID document and the PDS's protected-resource metadata; no such handle under the field; a failed lookup offers Continue anyway), Is this you? (the face, "Continue at bsky.social" with an arrow, "You sign in on bsky.social’s own page, then come straight back.", Not you?), signing in by the DID. **Accounts** sheet (`screens/accounts/`, `app/overlays.js#openAccounts`, the Accounts row in You and Settings, "2 signed in"): the account you're in, the others signed in here (a press switches and reloads; changes that couldn't sync ask first), Signed out (sign back in), Add an account (the same lookup; "Switch to @…" for one signed in here), Edit's Sign out (another account: its snapshot, check-in times and spaces cache go; a clock only this device has asks twice) and Forget. **Client**: a token per DID with the active pointer as before, plus the device's list (`utils/accounts.js`, `tracker-accounts`, public fields only, twelve kept), `accounts()`, `switchTo`, `checkAccounts`, `signOutAccount`, `forgetAccount`, `updateProfiles`, `nextAccount`; `signOut()` carries on as the next account signed in here (Sign out's question says "You’ll carry on as @…", and the push subscription stays); a session refused at launch stays listed, signed out, and isn't the current account. No backend change (the BFF already kept sessions per DID; its login takes a DID). The privacy page's On your device names the list (`POLICY_DATE` December 16, 2026); the iOS specs (03 §2.2a, 11 §11.1, 13 §11.2 and §12.10) carry the change. Harness: `--accounts` (Mira signed in, Jonas signed out; a switch's document stays hers), the round trip's Continue at bsky.social, `socialNet` answers the PDS's protected-resource metadata. Checks: check-shell 844 (the identity and accounts models, the client's several accounts against a fake backend, the Accounts overlay), check-you, check-welcome, check-preview-social (the fifth lazy module), check-controls 268, axe and the focus walk clean on every new step. check-tokens' two failures are older (a postal address's "#747" in `constants/legal.js`). Open: spec §10.32. |
 | 2026-12-16 | claude/nifty-goldberg-sf439k | P9.1 review | The owner's notes on P9.1. **The Atmosphere**: the interface calls the network the Atmosphere and an account on it an Atmosphere account, never atproto or AT Protocol (spec §7): the sign-in's lede ("Use your Bluesky account, or any Atmosphere account.") and "New to the Atmosphere?", Create an account, the landing, the spaces' alpha line, the share cards and invite (`shareText.js`, `shareBoard.js`'s tagline) and the legal pages, which name the protocol once; Agent access's instructions, written for an agent, keep the protocol's words. The iOS specs (00, 01, 06, 11, 13, 25) carry the quotes. **A lit row**: `ui/ListRow`'s rules give way either side of the current row, the hovered one and the focused one, so a rounded fill or ring never meets a straight line (the Accounts sheet's account you're in, the leaderboard's You, Settings' focus). Checks: check-social-models, check-sharing, check-shell, check-welcome, check-spaces, check-you, check-controls 268. |

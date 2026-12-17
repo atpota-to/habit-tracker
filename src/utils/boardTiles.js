@@ -52,6 +52,7 @@ import { measuredChange, measuredOf } from './figureHelpers.js'
 import { countWords, isWorkout, routeLabel, routesOf, rowFigure as workoutRowFigure, rowReading as workoutRowReading, sportOf } from './workout.js'
 import { routeOf } from './fieldPrivacy.js'
 import { routeDayWords } from './dates.js'
+import { libraryOf, libraryRowWords, libraryTile } from './library.js'
 
 // Kept here for its callers; it lives beside workoutWeek (trackerPage.js), so
 // Home reads it without this module in the first chunk.
@@ -243,6 +244,8 @@ export function tileModel(tracker, entries = [], { now = new Date(), weekOffset 
   const todayReal = thisWeek ? dayReal(todayKey) : null
   const auto = hasConnection(tracker)
   const stepReal = Number(v.entry?.step) > 0 ? Number(v.entry.step) : 1
+  // Books and Films (D-30) with no goal read as their head does: this year's count.
+  if (!g && libraryOf(tracker)) return { ...base, ...libraryTile(tracker, entries, now) }
 
   if (input === 'counter') {
     const target = paceFor(tracker)
@@ -519,7 +522,8 @@ export function rowReading(tracker, entries = [], { now = new Date(), ctx, runni
   const v = tracker?.value || {}
   const base = rowFigure(tracker, entries, { now, ctx, running, liveSeconds })
   const bits = [base]
-  if (hasConnection(tracker)) bits.push('automatic')
+  // Books and Films are logged by hand through their sheet, so never "automatic".
+  if (hasConnection(tracker) && !libraryOf(tracker)) bits.push('automatic')
   const vis = visibilityOf(tracker)
   if (vis.kind === 'off-profile') bits.push('off your profile')
   else if (vis.kind === 'space') bits.push('private space')
@@ -614,6 +618,8 @@ function rowFigure(tracker, entries, { now, ctx, running, liveSeconds }) {
   const unit = unitOf(tracker)
   const input = inputMethodOf(tracker) || 'value'
   const g = goalOf(tracker)
+  // Books and Films (D-30) with no goal: the head's figure, "5 books this year".
+  if (!g && libraryOf(tracker)) return libraryRowWords(tracker, entries, now)
   const byDate = valuesByDate(entries || [])
   const todayReal = byDate[todayKey] == null ? null : fromStored(Number(byDate[todayKey]) || 0, scale)
 

@@ -1689,7 +1689,7 @@ await check('workouts: the shot names (tracker-running-workouts…), names found
   const help = shootList('--help').stdout.replace(/\s+/g, ' ')
   ok(readme.includes('| `workouts` |') && readme.includes('`detail:Running`') && readme.includes('`"detail:Pool swims"`') && readme.includes('You have Running: it joins the area.') && readme.includes('XP 4520'), 'the README’s variant row')
   ok(readme.includes('--click "A workout" --click Run --click Next') && readme.includes('--click "Lifts, meals" --click Next') && !readme.includes('Workouts, meals'), 'the README’s New tracker recipes: the workout, and the form by its new words')
-  ok(readme.includes('`private-fields`, `workouts` and `routes` (which add or answer trackers)') && readme.includes('`private-fields`, `workouts`, `routes` and `evening:*`'), 'the README’s clashes (routes, P8.6, beside workouts)')
+  ok(readme.includes('`private-fields`, `workouts`, `routes` and `library` (which add or answer trackers)') && readme.includes('`private-fields`, `workouts`, `routes`, `library` and `evening:*`'), 'the README’s clashes (routes, P8.6, beside workouts; library, P10, after them)')
   ok(help.includes('workouts (three workouts in base units: detail:Running, detail:Cycling, "detail:Pool swims"'), '--help has the variant')
   ok(readme.includes('`--all --variant <v>` shoots every row with the variant too') && help.includes('with --variant, every row with the variant too'), 'README and --help: --all takes an adding variant')
   ok(readme.includes('a press by the card\'s own name') && help.includes('a choice card\'s hidden radio through its label'), 'README and --help: a choice card pressed by its own name')
@@ -2138,7 +2138,7 @@ await check('routes: README and --help', () => {
   const readme = readFileSync(fileURLToPath(new URL('./preview/README.md', import.meta.url)), 'utf8')
   const help = shootList('--help').stdout.replace(/\s+/g, ' ')
   ok(readme.includes('| `routes` |') && readme.includes('XP 4457') && readme.includes('"Imported"') && readme.includes('`fixture.mjs#RUN_ROUTES`'), 'the README’s variant row: the imports, the XP, History')
-  ok(readme.includes('`private-fields`, `workouts` and `routes` (which add or answer trackers)') && readme.includes('`private-fields`, `workouts`, `routes` and `evening:*`'), 'the README’s clashes')
+  ok(readme.includes('`private-fields`, `workouts`, `routes` and `library` (which add or answer trackers)') && readme.includes('`private-fields`, `workouts`, `routes`, `library` and `evening:*`'), 'the README’s clashes')
   ok(readme.includes('--upload <file>[,<file>…]') && readme.includes('| `fixtures/` |') && readme.includes('fixture:<name>'), 'the README’s --upload and fixtures/')
   ok(['node scripts/preview/shoot.mjs --variant routes detail:Running history:Running settings:Running/input /trackers/board', 'node scripts/preview/shoot.mjs --spaces --variant routes detail:Cycling', 'node scripts/preview/shoot.mjs --spaces off --variant routes detail:Cycling', '--click "Import 3 runs" --writes', '--tag again   # the two-pass: "Already here."', 'node scripts/preview/shoot.mjs --social --variant routes /friends'].every((x) => readme.includes(x)), 'the README’s examples')
   ok(readme.includes('Cycling\'s private routes, three entry parts each holding only a route') && readme.includes('detail:Mira/Running'), 'the README’s personal space and Mira’s route')
@@ -2204,8 +2204,8 @@ await check('--first-load, --cold, --preload: each collection’s first read fai
   const root = fileURLToPath(new URL('..', import.meta.url))
   const urls = F.lazyModuleUrls(root)
   const loaders = (readFileSync(`${root}/src/app/screens.jsx`, 'utf8').match(/import\('\.\.\/screens\//g) || []).length
-  ok(loaders > 20 && urls.length === loaders + 5, `every LOADERS screen and the five other lazies (${urls.length} of ${loaders} + 5)`)
-  ok(['/src/screens/create/NewTracker.jsx', '/src/screens/log/LogSheet.jsx', '/src/screens/moderation/ReportSheet.jsx', '/src/screens/tracker/workout/ImportSheet.jsx', '/src/screens/accounts/AccountsSheet.jsx', '/src/screens/landing/Landing.jsx'].every((u) => urls.includes(u)), 'NewTracker, the log sheet, the report sheet, the import sheet (P8.6), Accounts (P9.1), the landing')
+  ok(loaders > 20 && urls.length === loaders + 6, `every LOADERS screen and the six other lazies (${urls.length} of ${loaders} + 6)`)
+  ok(['/src/screens/create/NewTracker.jsx', '/src/screens/log/LogSheet.jsx', '/src/screens/moderation/ReportSheet.jsx', '/src/screens/tracker/workout/ImportSheet.jsx', '/src/screens/accounts/AccountsSheet.jsx', '/src/screens/library/LibrarySheet.jsx', '/src/screens/landing/Landing.jsx'].every((u) => urls.includes(u)), 'NewTracker, the log sheet, the report sheet, the import sheet (P8.6), Accounts (P9.1), the library sheet (P10), the landing')
   ok(urls.every((u) => existsSync(`${root}${u}`)), 'each one exists')
 })
 

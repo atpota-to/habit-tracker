@@ -66,6 +66,7 @@ import { figureUnit, measuredFigure, measuredFigureStored } from './figures.js'
 import { itemTracker } from './figureHelpers.js'
 import { workoutRowWords, workoutWeek } from './trackerPage.js'
 import { isWorkout } from './workout.js'
+import { libraryOf, libraryRowWords } from './library.js'
 import { broadcastFields, privateFieldKeys, privatePartsHold } from './fieldPrivacy.js'
 
 /** An upcoming check-in this close (minutes) reads as the hero's "6 to go" (D1 at 20:20, asking at 20:30). */
@@ -731,6 +732,8 @@ export function rowReading(tracker, entries, now, ctx) {
   const list = entries || []
   // Here, never in readings.js: boardTiles imports readings (a cycle).
   if (isWorkout(tracker)) return zeroOf(workoutRowWords(tracker, list, { now, ctx }))
+  // Books and Films (D-30) with no goal: "5 books this year", as their head reads.
+  if (!goalOf(tracker) && libraryOf(tracker)) return libraryRowWords(tracker, list, now)
   const sub = substrateOf(tracker)
   const key = dayKey(now)
   const today = onDay(list, key)
@@ -766,9 +769,11 @@ export function rowReading(tracker, entries, now, ctx) {
  * the screen already says it (the desktop ledger's footnote).
  */
 export function trackerSubtitle(tracker, entries, now, ctx, { offProfile = true } = {}) {
-  const auto = hasConnection(tracker)
+  // Books and Films are logged by hand through their sheet: never "automatic".
+  const connected = hasConnection(tracker)
+  const auto = connected && !libraryOf(tracker)
   let reading = rowReading(tracker, entries, now, ctx)
-  if (auto) reading = String(reading || '').replace(/ · auto$/, '')
+  if (connected) reading = String(reading || '').replace(/ · auto$/, '')
   const bits = [reading]
   if (auto) bits.push('automatic')
   if (isSpaceUri(tracker?.uri) || tracker?.space) bits.push('private space')

@@ -43,6 +43,8 @@ import { CheckinsSection, DetailsSection, GoalSection, InputSection, SECTION_IDS
 import SharingSection from './settings/SharingSection.jsx'
 import MetricsSection from './settings/MetricsSection.jsx'
 import ConnectionSection from './settings/ConnectionSection.jsx'
+import LibrarySection from '../library/LibrarySection.jsx'
+import { libraryOf } from '../../utils/library.js'
 import MoreSection from './settings/MoreSection.jsx'
 import { useTrackerName } from './useTrackerName.js'
 import s from './settings/Settings.module.css'
@@ -228,7 +230,8 @@ function Settings({ tracker, entries, section }) {
               spaceLabel={tracker.space ? spaces.labelsBySpace?.[tracker.space] || (tracker.space === spaces.personal ? 'just you' : '') : ''}
             />
           )}
-          {show('connection') && isConnectable(tracker) && (
+          {show('connection') && libraryOf(tracker) && <LibrarySection tracker={tracker} online={online} bare={!!section} />}
+          {show('connection') && isConnectable(tracker) && !libraryOf(tracker) && (
             <ConnectionSection tracker={tracker} online={online} bare={!!section} onConnected={st.adoptConnection} onDisconnected={st.clearConnection} onDirty={setConnDirty} pageDirty={st.dirty} />
           )}
           {show('more') && <MoreSection tracker={tracker} entries={entries} bare={!!section} onLeave={allowLeave} />}

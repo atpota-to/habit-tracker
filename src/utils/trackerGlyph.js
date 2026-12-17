@@ -19,10 +19,12 @@
 //      read part by part, so 🏃‍♀️ is a run and 🧑‍🌾 a garden;
 //   2. a word in its name ("Evening jog" is a run), the glyphs tried in a
 //      fixed order (run, water, mood, stretch, strength, garden, book,
-//      meditate, weight, sleep), so "Lift weights" is a lift, not a weight;
+//      film, meditate, weight, sleep), so "Lift weights" is a lift, not a weight;
 //   2b. a workout's sport (a form with `entryMode: 'workout'`, D-28:
 //      SPORT_GLYPH, the run glyph for every sport, a sport this app doesn't
 //      know too), so "Pool laps" or "Erg" wears the run, not the form;
+//   2c. Books or Films (D-30: utils/library.js#libraryOf), the book or the
+//      film, never the plug, so "What I watched" wears the film;
 //   3. how it is logged: one that logs itself from another app wears the plug
 //      (as New tracker's "From another app" does, D7); else its input method
 //      (toggle → yesNo, counter → count, …); else the card `kind` a caller
@@ -40,6 +42,7 @@ import { substrateOf, inputMethodOf } from '../constants/kinds.js'
 import { hasConnection } from './connection.js'
 import { labelOf } from './labels.js'
 import { isSport } from './workout.js'
+import { libraryById, libraryOf } from './library.js'
 
 /** Every glyph name this file can answer (each one is an Icons key). */
 export const TRACKER_GLYPHS = [
@@ -62,6 +65,7 @@ export const TRACKER_GLYPHS = [
   'notes',
   'form',
   'project',
+  'film',
   'plug',
 ]
 
@@ -86,6 +90,7 @@ const EMOJI_GROUPS = {
   project: '🔨 🛠 🏗 🧱 🪵 🪚 🔧',
   notes: '📝 ✏ 📓 📔',
   time: '⏱ ⏰ ⌛',
+  film: '🎬 🎞 🍿 📽 🎥',
 }
 export const EMOJI_GLYPH = Object.freeze(
   Object.fromEntries(Object.entries(EMOJI_GROUPS).flatMap(([glyph, list]) => list.split(' ').map((e) => [e, glyph]))),
@@ -110,6 +115,7 @@ export const NAME_GLYPH = Object.freeze([
   [/\b(strength|lift\w*|gym|workouts?|weights|training|squat\w*)\b/i, 'strength'],
   [/\b(garden\w*|plant\w*|allotment\w*|beds|(?:flower|raised|seed|veg\w*) bed)\b/i, 'garden'],
   [/\b(read\w*|book\w*)\b/i, 'book'],
+  [/\b(films?|movies?|cinema)\b/i, 'film'],
   [/\b(meditat\w*|mindful\w*|breath\w*)\b/i, 'meditate'],
   [/\b(weight|weigh\w*)\b/i, 'weight'],
   [/\b(sleep\w*|bedtime|naps?)\b|(?<!\b(?:make|makes|making|made) (?:the|my|your|our) )\bbed\b/i, 'sleep'],
@@ -230,6 +236,7 @@ export function glyphNameFor(tracker, { kind } = {}) {
     glyphForEmoji(v.icon) ||
     glyphForName(v.name) ||
     sportGlyph(tracker, v) ||
+    libraryById(libraryOf(tracker))?.glyph ||
     (substrateOf(tracker) === 'number' && hasConnection(tracker) ? 'plug' : null) ||
     own(INPUT_GLYPH, inputMethodOf(tracker)) ||
     own(INPUT_GLYPH, kind) ||

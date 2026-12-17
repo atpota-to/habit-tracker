@@ -7,7 +7,8 @@
 import { useId, useMemo } from 'react'
 import { Field, FieldLabel, PickGroup, Select, Swatches, TextArea } from '../../../ui'
 import { namePlaceholder } from '../../../utils/trackerDraft.js'
-import { kindOf, questionFor, setSport, shapeOf } from '../../../utils/trackerForm.js'
+import { kindOf, logsItself, questionFor, setSport, shapeOf } from '../../../utils/trackerForm.js'
+import { libraryById } from '../../../utils/library.js'
 import { SPORTS, getSport } from '../../../utils/workout.js'
 import { namePlaceholderFor } from '../../../utils/connectionForm.js'
 import { suggestEmojis } from '../../../utils/emojiSearch.js'
@@ -22,6 +23,7 @@ export const PROMPT_MAX = 120
 function nameExample(draft) {
   const k = kindOf(draft)
   if (k === 'auto') return namePlaceholderFor(draft.connection)
+  if (libraryById(k)) return libraryById(k).name
   if (k === 'workout') return (getSport(draft.config?.sport) || SPORTS[0]).name
   return namePlaceholder(draft.substrate, draft.inputMethod)
 }
@@ -69,7 +71,7 @@ export function PromptField({ form }) {
   // A tracker that logs itself is never asked about (step 4 and its
   // Check-ins say so), so it has no question to word. A stored one keeps
   // what it had: it is asked again once disconnected.
-  if (kindOf(draft) === 'auto') return null
+  if (logsItself(kindOf(draft))) return null
   return (
     <Field
       label="What the check-in asks"

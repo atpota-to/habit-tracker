@@ -6,7 +6,8 @@ import { pushToast } from '../state/toastStore.js'
 import { useCheckinDevice } from '../state/checkinDevice.js'
 import { useTrackerDraft } from './useTrackerDraft.js'
 import { readyPrivateSpace } from './useTrackerSettings.js'
-import { createBlocker, folderChoices, kindOf, privateColumns } from '../utils/trackerForm.js'
+import { createBlocker, folderChoices, kindOf, logsItself, privateColumns } from '../utils/trackerForm.js'
+import { LIBRARY_IDS } from '../utils/library.js'
 import { canJoinArea } from '../utils/areas.js'
 import { buildSpaceUri } from '../utils/spaceUri.js'
 import { PERSONAL_SKEY, SPACE_TYPES } from '../constants/spaces.js'
@@ -73,17 +74,20 @@ export function useCreateTracker(initial) {
   const seededFor = useRef(null)
 
   const defaultVisibility = preferences?.value?.defaultVisibility === 'public' ? 'public' : 'unlisted'
+  // Books and Films (D-30) are never in a space: the records they keep are
+  // their app's, public, and a space tracker could never name them.
+  const library = LIBRARY_IDS.includes(kindOf(draft))
   const spaces = useMemo(() => {
-    if (!sp.supported) return null
+    if (!sp.supported || library) return null
     return [
       { value: '', label: 'Just you' },
       ...(sp.groups || []).map((g) => ({ value: g.uri, label: sp.labelsBySpace?.[g.uri] || 'A group' })),
     ]
-  }, [sp.supported, sp.groups, sp.labelsBySpace])
+  }, [sp.supported, sp.groups, sp.labelsBySpace, library])
   const visibility = choice === 'space' && !spaces ? defaultVisibility : choice || defaultVisibility
   const inSpace = visibility === 'space'
   const defaultEngagement = preferences?.value?.defaultEngagement || 'everyone'
-  const auto = kindOf(draft) === 'auto'
+  const auto = logsItself(kindOf(draft))
   const checkinsBlocked = inSpace
     ? "Check-ins are public records, so a tracker in a space can't be in one. Log it yourself from Trackers."
     : auto

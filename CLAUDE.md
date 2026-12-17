@@ -69,14 +69,17 @@ removed at P7.1; nothing in the code follows them. The shell lives under
     (the dev-only gallery may import `app/theme.js`).
   - `screens/<area>/`: one folder per place or flow (Status says which; `area/`
     is an area's page, P8.4; `tracker/workout/` a workout's Import from a
-    file, P8.6; `accounts/` the accounts on this device, P9.1), and `shared/` for what several draw
+    file, P8.6; `accounts/` the accounts on this device, P9.1; `library/` the
+    book and film sheets and a library tracker's page parts, P10), and `shared/` for what several draw
     (`TrackerGlyph`, `MissingRecord`, `LoadNotice`, `RouteFigure`).
   - `hooks/` (view hooks over the store), `services/` (PDS, AppView, Bluesky and
     BFF calls; `routeFiles.js` and `routeParse.worker.js`, the one Web Worker,
-    reading GPX and FIT files for an import, P8.6), `utils/` (pure models,
+    reading GPX and FIT files for an import, P8.6; `catalogService.js` and
+    `libraryService.js`, Bookhive's and Wikidata's search and another app's
+    records, P10), `utils/` (pure models,
     most asserted by a check script), `state/`
-    (`trackerStore.js`, `outbox.js`, `checkinDevice.js`, `spaceStore.js` and small
-    stores), `constants/` (`app.js` the name, `kinds.js`, `spaces.js`, the
+    (`trackerStore.js`, `outbox.js`, `checkinDevice.js`, `spaceStore.js`,
+    `libraryStore.js` and small stores), `constants/` (`app.js` the name, `kinds.js`, `spaces.js`, the
     presets, `areaTemplates.js`, `emojis.js`), `config/pdsHosts.js` (Create an
     account's hosts).
 - `oauth-client-backend.js`: the frontend's BFF OAuth client (routes XRPC through `backend/`;
@@ -132,8 +135,8 @@ removed at P7.1; nothing in the code follows them. The shell lives under
 - `docs/`: `SETUP.md` deploy and config; `SPACES.md` atproto Spaces (private data);
   `MODERATION.md` reports, who can like and reply, blocks; `SUPPORTERS.md`;
   `OG.md` share cards; `tracker-framework*.md` the data model;
-  `books-and-films.md` a feasibility study (not decided) for writing
-  Bookhive's and Popfeed's records from a tracker.
+  `books-and-films.md` the study behind Books and films (D-30, built as
+  P10: writing Bookhive's and Popfeed's records from a tracker).
 - `docs/ios/`: the native iOS app (SwiftUI, iOS 27), specs only so far; the
   code will live in `ios/`. `README.md` (start here: Mac setup, the build plan,
   owner decisions), `port/00-conventions.md` (binding over the other specs) and
@@ -197,8 +200,11 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   here, Already in another tracker, Also in another file, the sport's
   line, the unreadable lines and a file too big for the page, what it writes,
   the route as the tracker's routes say; and `services/routeFiles.js` on its
-  main-thread path, no point in what comes back); the harness's fakes
-  `check-preview-social`.
+  main-thread path, no point in what comes back); books and films
+  `check-library` (`utils/library.js`: the records each save writes and the
+  fields it keeps, a film's log, review and list items, the counts, the
+  head's, row's and tile's words, the one tap, New tracker's two kinds);
+  the harness's fakes `check-preview-social`.
   Plus `scripts/design/check-tokens.mjs` (contrast in both themes, no hex outside
   `src/ui/tokens.css`, no legacy imports), `scripts/design/check-controls.mjs`
   (keyboard, focus and targets in the gallery) and `cd backend && npm run check`
@@ -230,7 +236,9 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   routes Public, five imported runs with their trimmed routes; Cycling's in
   A private space, three imported rides whose routes are only in their
   parts with `--spaces`, and nowhere with `--spaces off` or neither; with
-  `--social` Mira's public Running route on the Friends feed), …),
+  `--social` Mira's public Running route on the Friends feed), `library`
+  (Books and Films over a Bookhive shelf and a Popfeed diary, the
+  catalogue searches faked; `detail:Books`, `detail:Films`), …),
   `--units metric|imperial` (the account's system; `device:<s>` for the device
   alone),
   `--logged-out` (the landing, the sign-in, and the public pages read only as a
@@ -452,6 +460,11 @@ and last 500 m cut off, on the firehose for good once written; A private
 space keeps the whole line only in the row's `…entryPart`, as private
 columns are kept. The full track is never stored anywhere.
 
+**Books and films** (D-30) are records in Bookhive's and Popfeed's own
+collections in your repo, public there whatever the tracker's Who can see
+it says, so those trackers are never in a space and their sheets say where
+a book or film is saved. Their searches go to Bookhive and Wikidata.
+
 **The legal pages** (`/privacy`, `/terms`, `/contact`) say all of this to
 people. Their words are in `src/constants/legal.js` (with `POLICY_DATE`, the
 effective date), drawn by `src/screens/legal/LegalPage.jsx`, public signed out
@@ -569,7 +582,9 @@ Phase 8 (units, metrics on a tracker, Areas, and workouts with routes; D-24
 to D-28) is built: units (P8.1), metrics on a tracker (P8.2), private
 fields (P8.3), Areas (P8.4), workouts with their templates (P8.5 and P8.7),
 and routes with GPX and FIT import (P8.6). Phase 9 is P9.1 (D-29): the
-sign-in and several accounts on one device, anisota's pattern.
+sign-in and several accounts on one device, anisota's pattern. Phase 10
+is Books and films (P10.1 to P10.3, D-30): trackers that keep their
+records in Bookhive and Popfeed.
 Underneath: the lexicons, BFF auth, the Supabase AppView schema, the Jetstream consumer
 (authored, not deployed) and the optimistic offline-first data layer. Each
 paragraph below gives the data-layer facts, then where the UI lives;
@@ -1172,6 +1187,57 @@ Health Connect) is planned, not built: `docs/design/companion-app.md`.
 `docs/SPACES.md` "Private fields" and the build spec §10 "Routes" have the
 rest. Preview: `--variant routes` (with `--spaces` or `--spaces off`;
 `detail:Running`, `detail:Cycling`) and `--upload`.
+
+**Books and films** (P10.1 to P10.3, D-30). Two kinds that keep their
+records in another app: **Books** in Bookhive (`buzz.bookhive.book`) and
+**Films** in Popfeed (`social.popfeed.feed.log`, `…review`, `…list` and
+`…listItem`: the diary, and the Watched Movies and Movie Watchlist lists).
+Each is a connected `number` tracker whose connection is fixed at create
+(`utils/library.js#libraryConnection`, read back by `libraryOf`): Books
+counts a book on the local day its `finishedAt` names, Films a film on its
+`experiencedOn` (a bare date read as that local day,
+`connection.js#recordLocalDate`), so goals, streaks, metrics, challenges
+and XP are any connected tracker's, and an edit made in Bookhive or Popfeed
+comes back on the next load. No lexicon, collection, SQL or consumer
+change. The partner's record is the truth: it is written over the network,
+never the outbox, read-modify-write keeping every field this app doesn't
+know, with `swapRecord` (architecture rule 16: built only in
+`utils/library.js`, `bookRecord`, `planFilmSave`, `planFilmDelete`,
+`planUnwatchlist`, `listRecord`; written only through
+`services/libraryService.js#runOps`, a few ops in order, the records it
+made undone when a later one fails), never an invented id (a book's `hiveId` comes from Bookhive's
+own search), one record per book and one list item per film per list. The
+store's `syncLibraryCount` then syncs the count from the records just read
+(`syncConnectedTracker` given them). Stars are half stars, 1 to 10 in the
+record (`ui/StarRating`, `starText`). Write access is the step-up
+(`useWriteAccess([nsid…])`; both apps in `backend/lib/scopes.js#INTEGRATIONS`).
+Never in a space (`trackerForm.js#createBlocker`): the records are public in
+their app whatever Who can see it says, and the sheet says where it is
+saved. Search: `services/catalogService.js` (Bookhive's
+`buzz.bookhive.searchBooks`, Wikidata's SPARQL for films with a TMDB id; no
+TMDB, so a film has no poster, spec §10.33), `hooks/useCatalogSearch.js`.
+The records are read each time a page or a sheet opens
+(`state/libraryStore.js`: `useLibrary`, `loadLibrary`, `saveLibrary`,
+`resetLibraries` on sign-out; `listAll` pages up to `MAX_PAGES`, never
+read as none on a failure, rule 9). UI (no artboard; spec §6 "Books and
+films"): New tracker's two kinds after A game, Books ("Kept in Bookhive")
+and Films ("Kept in Popfeed"), with "Count the books you’ve already
+finished" on at the start (`trackerForm.js#KINDS`, `pickLibrary`,
+`logsItself`); the page's head reads the year with no goal ("This year",
+"5", "books", "1 this month.", `libraryHero`), the foot "Add a book" or
+"Log a film", and the shelf or the diary and watchlist under it
+(`screens/library/LibrarySection.jsx`, `LibraryParts.jsx`, `Cover.jsx`;
+`bookShelf`, `filmDiary`, `filmWatchlist`) in place of the history; the
+sheet (`openLibrarySheet`, an app overlay; `LibrarySheet.jsx`,
+`BookSheet.jsx`, `FilmSheet.jsx`, `LibraryDraftFields.jsx`,
+`hooks/useLibrarySheet.js`) finds the work and writes its shelf, dates,
+pages, stars, review, owned, or a film's day, stars, review, spoilers,
+rewatch and watchlist. Trackers' row, Home's row and the board's tile read
+"5 books this year" (`libraryRowWords`, `libraryTile`), never "automatic",
+and the one tap is Add or Log (`oneTap.js`' `library` action, opening the
+sheet). `docs/books-and-films.md` is the study behind it. Preview:
+`--variant library` (`detail:Books`, `detail:Films`; the searches faked,
+`--writes` shows a save); `check-library`.
 
 **Boards (custom dashboards).** A `to.atpota.tracker.dashboard` record holds a
 title and an **ordered array of widget AT-URIs** (the folder pattern); each

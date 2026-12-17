@@ -64,6 +64,8 @@ import { finishByWords } from '../../utils/projectSteps.js'
 import { columnPrivacyNote } from '../../utils/trackerPageLog.js'
 import { hasConnection } from '../../utils/connection.js'
 import { sourceOf } from '../../utils/connectionForm.js'
+import { libraryApp, libraryOf } from '../../utils/library.js'
+import LibraryParts from '../library/LibraryParts.jsx'
 import History from './History.jsx'
 import TimeParts, { TimeTop } from './time/TimeParts.jsx'
 import GameParts, { GameTop } from './game/GameParts.jsx'
@@ -176,9 +178,12 @@ function AboutRows({ tracker, editable }) {
         {finishBy && (finishBy.set || editable) && (
           <ListRow size="md" title="Finish by" value={finishBy.value} {...link(trackerSettingsPath(tracker.uri, 'input'))} />
         )}
-        {hasConnection(tracker) && (
-          <ListRow size="md" title="Counts" value={sourceOf(tracker.value.connection.collection).name} {...link(trackerSettingsPath(tracker.uri, 'connection'))} />
-        )}
+        {hasConnection(tracker) &&
+          (libraryOf(tracker) ? (
+            <ListRow size="md" title="Kept in" value={libraryApp(tracker)} {...link(trackerSettingsPath(tracker.uri, 'connection'))} />
+          ) : (
+            <ListRow size="md" title="Counts" value={sourceOf(tracker.value.connection.collection).name} {...link(trackerSettingsPath(tracker.uri, 'connection'))} />
+          ))}
         <ListRow
           size="md"
           title="Who can see it"
@@ -291,6 +296,7 @@ export default function TrackerBody({ tracker, compact = false, headingLevel = 2
   const ctx = { trackers: store.trackers, entriesByTracker: store.entriesByTracker, partsState }
   const substrate = substrateOf(tracker)
   const workout = isWorkout(tracker)
+  const library = !!libraryOf(tracker)
   const props = { tracker, entries, now, headingLevel, compact }
   // The running clock counts toward a time tracker's metrics, in its category.
   const liveSeconds = liveFor(tracker.uri)
@@ -325,13 +331,15 @@ export default function TrackerBody({ tracker, compact = false, headingLevel = 2
       {substrate === 'project' && <ProjectSteps tracker={tracker} ctx={ctx} headingLevel={headingLevel} editable={editable} compact={compact} now={now} />}
       {workout && !compact && <RouteHead tracker={tracker} entries={entries} now={now} />}
       <MetricTiles tiles={tiles} tracker={tracker} compact={compact} />
-      {substrate !== 'project' && <MonthSection {...props} withoutTotal={yields.monthTotal} ctx={ctx} />}
+      {/* Books and Films (D-30): the shelf or the diary is the page, read from the other app's records. */}
+      {library && history && !compact && editable && <LibraryParts tracker={tracker} headingLevel={headingLevel} />}
+      {substrate !== 'project' && !library && <MonthSection {...props} withoutTotal={yields.monthTotal} ctx={ctx} />}
       <AboutRows tracker={tracker} editable={editable} />
-      {substrate === 'number' && !compact && <NumberWeek {...props} without={yields.weekRows} />}
+      {substrate === 'number' && !compact && !library && <NumberWeek {...props} without={yields.weekRows} />}
       {substrate === 'time' && <TimeParts {...props} />}
       {substrate === 'dataset' && !compact && (workout ? <WorkoutParts {...props} tiles={tiles} ctx={ctx} /> : <DatasetParts {...props} tiles={tiles} />)}
       {substrate === 'game' && <GameParts {...props} />}
-      {history && substrate !== 'project' && <History tracker={tracker} entries={entries} now={now} compact={compact} headingLevel={headingLevel} />}
+      {history && substrate !== 'project' && !library && <History tracker={tracker} entries={entries} now={now} compact={compact} headingLevel={headingLevel} />}
     </div>
   )
 }
@@ -341,6 +349,8 @@ export function TrackerHistorySection({ tracker }) {
   const store = useTrackers()
   const now = useMinute()
   if (substrateOf(tracker) === 'project') return null
+  // Books and Films (D-30): the shelf or the diary takes the history's place.
+  if (libraryOf(tracker)) return <LibraryParts tracker={tracker} />
   return <History tracker={tracker} entries={store.entriesByTracker[tracker.uri] || []} now={now} />
 }
 

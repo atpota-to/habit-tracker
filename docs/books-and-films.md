@@ -2,9 +2,11 @@
 
 Can a tracker here write the records that the Atmosphere's book and film apps
 read, so that a book logged here shows up on your Bookhive shelf and a film
-logged here shows up in your Popfeed diary? Studied 17 December 2026. Nothing
-here is decided or built yet. If the owner takes it up, the decisions belong in
-`design/decisions.md` (D-30 onwards) and the build in `design/plan.md`.
+logged here shows up in your Popfeed diary? Studied 17 December 2026. The
+owner took it up the same day: what was decided is D-30 in
+`design/decisions.md`, what was built is P10.1 to P10.3 in `design/plan.md`,
+and how it looks is spec §6 "Books and films". Where this study and those
+differ, they win (TMDB, for one, was left out: Wikidata finds the films).
 
 **Short answer: yes, and it's a good fit.** Both apps pick up records from the
 network whatever app wrote them, both publish their schemas, and this app

@@ -1037,7 +1037,10 @@ const _syncing = new Set() // tracker URIs with an in-flight sync (de-dupe)
 // history=false → forward window from connection.connectedAt (default open sync).
 // history=true  → whole collection (the opt-in "Backfill history" button); days
 //                 before connectedAt are tagged backfill:true so feeds can hide them.
-export async function syncConnectedTracker(tracker, { history = false } = {}) {
+// `records` (with `capped`): the source's record values when the caller has
+// just read the whole collection (a Books or Films page, D-30), so it isn't
+// read twice.
+export async function syncConnectedTracker(tracker, { history = false, records: given = null, capped: givenCapped = false } = {}) {
   if (!agent || !did) return { ok: false }
   const cur = currentTracker(tracker.uri) || tracker
   // Connections are Number-only (List/Dataset are TID-many-per-day; a day-rkey
@@ -1051,7 +1054,7 @@ export async function syncConnectedTracker(tracker, { history = false } = {}) {
     const scale = cur.value?.scale || 0
     const connectedDate = localDateOf(conn.connectedAt) || svc.todayLocalDate()
     const since = history ? null : connectedDate
-    const { records, capped } = await connSvc.listForeignRecords(agent, did, conn.collection)
+    const { records, capped } = Array.isArray(given) ? { records: given, capped: !!givenCapped } : await connSvc.listForeignRecords(agent, did, conn.collection)
     // The tracker may have been deleted while we were reading the source — its
     // entry deletes are already queued, and writing now would resurrect orphaned
     // entries (our puts share the deterministic rkeys of the queued deletes).
@@ -1171,6 +1174,27 @@ export async function backfillWithFeedback(tracker) {
     'success',
   )
   return res
+}
+
+/**
+ * A Books or Films tracker's count (D-30), from the records its page just
+ * read: the whole collection when its history was brought in, else from the
+ * day it was connected, as every load's forward sync counts.
+ */
+export function syncLibraryCount(tracker, records, { capped = false } = {}) {
+  const cur = currentTracker(tracker?.uri) || tracker
+  if (!cur || cur.value?.archivedAt || !Array.isArray(records)) return Promise.resolve({ ok: false })
+  // The page reads whole records ({ uri, cid, value }); the count reads their values.
+  const values = records.map((r) => (r && r.value && r.uri ? r.value : r)).filter(Boolean)
+  return syncConnectedTracker(cur, { history: !!cur.value?.connection?.backfilledAt, records: values, capped })
+}
+
+/**
+ * The signed-in agent and DID, for a network-only write to another app's
+ * records (D-30: services/libraryService.js), or null signed out.
+ */
+export function networkAccount() {
+  return agent && did ? { agent, did } : null
 }
 
 // One-off preview for the connection editor (no store mutation).

@@ -383,6 +383,13 @@ A compact amount inside a form, "− 20 km +". Artboard: D9's goal card.
   - `decimals` (default: the step's own places) is how many places the value keeps and reads at. Given, a typed or nudged value rounds to those places and never to the step: a measured km goal steps by 0.1 and keeps 2 places, so a typed 5.23 stays 5.23, and a cm goal steps by 0.5 and keeps a typed 82.3. The nudges' names keep the step's places ("0.1 km less"); `aria-valuenow` is the display number.
 - Accessibility: the 44px figure is a text field with `role="spinbutton"`, `aria-valuenow`, min, max and "20 km" as its value text; arrows, Page Up and Down (ten steps), Home and End; typing commits on Enter or blur, Esc reverts. A decimal `step` (0.5) allows decimals. At a limit a nudge keeps focus and says `aria-disabled`.
 
+#### StarRating, starText (`StarRating.jsx`)
+Five stars in halves, as Bookhive and Popfeed keep a rating (1 to 10). Not drawn; spec 6 "Books and films" (D-30).
+- Props: `forwardRef({ value = null, onChange(n | null), label = 'Stars', labelledBy, describedBy, size = 'md', readOnly = false, color, disabled, className })`; `starText(v)` gives the words ("4½ stars", "½ star", "No stars").
+  - `size`: `'md'` (each star a 44px target, a form's) · `'sm'` (16px, a row's figure; use with `readOnly`). `color` sets `data-label`, else the stars take the label from an ancestor.
+- States: filled in the label's `--l-mark`, empty stars outlined in `--line-field` (3:1), a pointer's hover previews; disabled.
+- Accessibility: one `role="slider"` (0 to 10, `aria-valuetext` from `starText`), one Tab stop: arrows a half star, Page Up and Down a whole one, Home ½, End 5, the digits 1 to 5 that many stars, Delete, Backspace or 0 none. A press on a star's left half gives the half, its right half the whole star, and pressing the value it shows takes it away. `readOnly` is an `img` named by its words.
+
 ### Fields
 
 #### Field, FieldLabel, FieldMessages, AlertIcon, useFieldIds (`Field.jsx`)
