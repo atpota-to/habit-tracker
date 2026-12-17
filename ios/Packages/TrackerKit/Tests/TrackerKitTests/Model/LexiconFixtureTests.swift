@@ -66,6 +66,7 @@ struct LexiconFixtureTests {
         let lex = try lexicons()
         for (def, names) in [("goal", ["number", "time", "list", "dataset", "game"]),
                              ("cadence", ["number", "time", "list", "dataset", "game"]),
+                             ("checkpoint", ["number", "time", "list", "dataset", "game"]),
                              ("metric", ["number", "time", "dataset"])] {
             // OrderedJSON equality includes key order: the script's
             // JSON.stringify compare.
@@ -75,10 +76,48 @@ struct LexiconFixtureTests {
                 #expect(copy == first, "#\(def) differs or is missing in \(name)")
             }
         }
-        // The challenge's #goal and #cadence have the same shape (01 §2.11
-        // item 7: only a description differs).
-        let challengeGoal = dig(lex.doc("challenge"), "defs", "goal", "properties")
-        #expect(challengeGoal?.objectValue?.keys.sorted() == dig(lex.doc("number"), "defs", "goal", "properties")?.objectValue?.keys.sorted())
+        // The script's D-30 checks: the challenge takes no checkpoints and no
+        // countFrom; #goal.countFrom is a string, knownValues ['all', 'start'].
+        let challengeDefs = dig(lex.doc("challenge"), "defs")
+        #expect(dig(challengeDefs, "goal", "properties", "checkpoints") == nil && dig(challengeDefs, "checkpoint") == nil,
+                "challenge: its #goal takes no checkpoints (D-30)")
+        #expect(dig(challengeDefs, "goal", "properties", "countFrom") == nil, "challenge: its #goal takes no countFrom (D-30)")
+        let countFrom = dig(lex.doc("number"), "defs", "goal", "properties", "countFrom")
+        #expect(dig(countFrom, "type") == "string" && strings(dig(countFrom, "knownValues")) == ["all", "start"])
+        // Swift adds the limits the goal form caps at (goalPace.js
+        // `MAX_CHECKPOINTS`, goalForm.js `CHECKPOINT_NAME_MAX` and its bytes;
+        // 01 §2.2): at most 12 checkpoints, a name of 300 bytes, 60 graphemes.
+        let checkpoints = dig(lex.doc("number"), "defs", "goal", "properties", "checkpoints")
+        #expect(dig(checkpoints, "type") == "array" && dig(checkpoints, "maxLength") == 12
+                && dig(checkpoints, "items", "ref") == "#checkpoint")
+        let checkpointName = dig(lex.doc("number"), "defs", "checkpoint", "properties", "name")
+        #expect(dig(checkpointName, "maxLength") == 300 && dig(checkpointName, "maxGraphemes") == 60)
+        // The challenge's #goal is number's less the three plan keys, each
+        // remaining property byte-identical and in the same order, and its
+        // #cadence is number's (01 §2.11 item 7: beyond those three keys, only
+        // the #goal's own description differs).
+        let plan: Set<String> = ["startDate", "countFrom", "checkpoints"]
+        guard case .object(let numberGoal)? = lex.ordered("number")?["defs"]?["goal"]?["properties"],
+              case .object(let challengeGoal)? = lex.ordered("challenge")?["defs"]?["goal"]?["properties"] else {
+            Issue.record("number or challenge: no #goal properties")
+            return
+        }
+        #expect(plan.isSubset(of: numberGoal.map(\.key)), "number's #goal lacks a plan key")
+        #expect(challengeGoal == numberGoal.filter { !plan.contains($0.key) })
+        #expect(lex.ordered("challenge")?["defs"]?["cadence"] == lex.ordered("number")?["defs"]?["cadence"])
+        let numberRest = lex.ordered("number")?["defs"]?["goal"].map { goalBesides($0, plan) }
+        let challengeRest = lex.ordered("challenge")?["defs"]?["goal"].map { goalBesides($0, plan) }
+        #expect(numberRest != nil && numberRest == challengeRest)
+    }
+
+    /// A `#goal` def without its description and without `drop`'s properties.
+    private func goalBesides(_ goal: OrderedJSON, _ drop: Set<String>) -> OrderedJSON {
+        guard case .object(let members) = goal else { return goal }
+        return .object(members.compactMap { m in
+            if m.key == "description" { return nil }
+            guard m.key == "properties", case .object(let props) = m.value else { return m }
+            return OrderedJSON.Member(m.key, .object(props.filter { !drop.contains($0.key) }))
+        })
     }
 
     @Test func item3Metrics() throws {
@@ -344,6 +383,7 @@ struct LexiconFixtureTests {
         let defs: [String: [String]] = [
             "cadence": ["frequency"], "rating": ["min", "max"], "field": ["key", "label", "type"],
             "rollup": ["key", "expr"], "milestone": ["id", "title"], "metric": ["key", "label", "basis", "aggregation", "period"],
+            "checkpoint": ["value"],
             "routeSettings": ["visibility"], "source": ["uri"], "preset": ["value"], "entryOption": ["value"],
             "reminder": ["time"], "connection": ["collection"], "connectionFilter": ["path"], "share": ["enabled"],
             "fieldValue": ["key"], "image": ["image"], "route": ["polyline"], "trackerItem": ["uri", "size"],
@@ -420,6 +460,7 @@ struct LexiconFixtureTests {
         case (_, "#goal.direction"): return (all(GoalDirection.self), false)
         case (_, "#goal.period"): return (all(GoalPeriod.self), false)
         case (_, "#goal.scope"): return (all(GoalScope.self), false)
+        case (_, "#goal.countFrom"): return (all(GoalCountFrom.self), true)
         case (_, "#cadence.frequency"): return (all(CadenceFrequency.self), false)
         case (_, "#field.type"): return (all(FieldType.self), false)
         case (_, "#metric.basis"): return (all(MetricBasis.self), true)

@@ -59,6 +59,15 @@ Scope of this file, every one read in full:
   For fact 22 only, read (ported by 03 and 13):
   `src/utils/accounts.js`, `oauth-client-backend.js`'s switch and
   `utils/youSettings.js#signOutMessage`.
+- Read at the merge of web `42a9fe7` (2026-12-17; #177, P9.2 and P9.3,
+  D-30): `challengeView.js#paceLine` and `groups.js#challengeFigure` in
+  full, with `goalPace.js#challengePaceWords`, `paceAlong` and `rateWords`
+  for what the line prints (04's to specify: 04 1.7 names `goalPace.js`,
+  not specified yet), and their groups of `check-social-models.mjs`. Not
+  carried yet: the rest of #177 in scope, `challenge.js#challengeProgressFor`
+  (a challenge with no goal of its own reads the tracker's goal less its
+  `countFrom` and `startDate`, so it counts the challenge's days alone)
+  and `shareLog.js#logShareFigure` ("since 1 Jan").
 
 Target: `ios/Packages/TrackerKit` (SwiftPM, Swift 6 language mode, strict
 concurrency; must build and test on Linux with Foundation /
@@ -306,9 +315,9 @@ unmarked rows ran with the default `en-US` locale. Swift tests pin
     goes private (`challengeCountProblem`), `challengeProgressFor` returns the
     stopped status (`met`, `progress`, `current` and `target` all null,
     `indeterminate: true`, `stopped: { code, key, label }`); `standingFor`,
-    `boardSelfValue` and `challengeFigure` return nil, `heroReading` reads
-    nothing, and the screen says `challengeStoppedWords` instead. Never print a
-    zero for it.
+    `boardSelfValue` and `friendsGroups.js#challengeFigure` return nil,
+    `heroReading` reads nothing, `paceLine` says `''` (P9.2), and the screen
+    says `challengeStoppedWords` instead. Never print a zero for it.
 21. **A workout reads in its sport's words.** A dataset with `entryMode:
     'workout'` counts in `workout.js#countWords` ("12 runs"), names a row with
     no public figure by `SPORTS[sport].noun` ("A swim"), its count goal
@@ -462,6 +471,9 @@ Window: `dayOf(iso)`, `dayIso(key)`, `phaseOf(v, now)`, `windowDays(v, now)` →
 `dayMonth(key)`, `monthOf(key)`, `wholeMonth(v)`.
 Measure (new): `challengeMeasured(v)`, `challengeUnit(v)` (was the private
 `unitOf(v)`), `metricTarget(m)` → `{ unit, step, decimals }`.
+Pace (P9.2): `challengeFigure(v)` → `fig(real, { places })` with
+`fig.amount(real)` (the pace's figure, `challengeView.js#paceLine`; not
+`friendsGroups.js#challengeFigure`, 1.6).
 Rule: `fmtFor(v, kind)` → formatter, `hasTarget(v)`, `whatWords(v)`,
 `ruleLine(v)`, `ruleSentence(v, now)`, `rowLine(v, now)` → `{ rule, when, words }`
 (was `rowSubtitle(v, now)`, which returned only `words`).
@@ -547,7 +559,8 @@ no goal; 2.24),
 `clamp01(n)`, `fmtDate(iso, withYear)`, `windowText(v, withYear)`,
 `challengeWindow(v, now)` → `{ totalDays, daysElapsed, daysLeft, startsInDays }`,
 `heroReading(status, fmt, { target, unit })`, `readingText(status, fmt, opts)`,
-`paceLine(status, lifecycle, win, fmt)`,
+`paceLine(v, status, lifecycle, now, { withTarget })` (P9.2; was
+`paceLine(status, lifecycle, win, fmt)`),
 `valueFormatter(substrate, status, template, goal)`,
 `readingFormat(v, status)` → `{ fmt, target, unit }` (new; `AMOUNT_GOALS` beside it is private, 2.25),
 `challengeCount(total, active, joined)`, `whenText(lifecycle, win)`.
@@ -1775,6 +1788,29 @@ fact 19).
 - `challengeUnit(v)` (new export, was `unitOf`): time or `movingGoal` → `''`;
   `o = measure(v)` → `figureUnit(tpl, o)` ("km", "mi"); else
   `jsTrim(String((boundColumn ? boundColumn.unit : tpl.unit) || ''))`.
+- `challengeFigure(v)` (new export, P9.2 and P9.3, D-30; the figure
+  `challengeView.js#paceLine` prints, 2.25; not `friendsGroups.js#challengeFigure`,
+  2.6) → `fig(n, x = {})`, a REAL record number (base units when
+  measured) with its unit, as the rule and the board write it, and
+  `fig.amount(n)`, the number it prints, so a rate's period is picked by
+  what the reader reads. `abs(n) = |Number(n) || 0|`, `at(x, p) =
+  jsRound(x * 10 ** p) / 10 ** p`:
+  - countsEntries or a game: `k = x.places != null ? at(abs(n), x.places) :
+    jsRound(abs(n))`; `k` whole → `workoutSport` ? `countWords(k, sport)`
+    (`workout.js`, "12 runs", "1 swim") : `plural(k, one, many)` with a
+    game's `match`/`matches`, a dataset's `row`/`rows`, else
+    `entry`/`entries` (`plural` prints `k` raw, no grouping); else
+    `${formatNum(k)} ${sport ? sport.plural : many}` ("1.1 runs": the JS
+    takes the noun from `countWords(2, sport)` less its first word);
+    `amount = abs`.
+  - substrate `time` or `movingGoal` → `formatDurationPadded(jsRound(abs(n)))`
+    (`places` ignored, "2h 30m"); `amount = abs(n) / 3600` (hours).
+  - else `o = measure(v)`; `o` and not `daysClean` → `amount = n =>
+    recordToDisplay(tpl, abs(n), o) ?? abs(n)` (07: the viewer's unit),
+    `unit = figureUnit(tpl, o)`; else `amount = abs`, `unit =
+    challengeUnit(v)`. `d = amount(n)`; `text = formatNum(at(d, x.places ??
+    (d >= 100 ? 0 : 1)))`; `unit ? text + ' ' + unit : text` ("462 km",
+    "17.9 km", "5.3"). `x.bare` (goalPace passes it) changes nothing here.
 
 **The rule in words.**
 - `fmtFor(v, kind)` returns a `(n) -> String`:
@@ -3190,7 +3226,6 @@ also   = others.length
 ### 2.25 `challengeView.js`
 
 - `clamp01(n)`: finite → clamp to 0...1; else 0.
-- `round2(n) = jsRound((Number(n) || 0) * 100) / 100`.
 - `fmtDate(iso, withYear = false)`: `''` without; `new Date(iso)` (date-only =
   UTC midnight) formatted `{ month: 'short', day: 'numeric' }` (+ year);
   invalid → `"Invalid Date"`.
@@ -3219,13 +3254,57 @@ daysLeft    = max(0, jsRound((end - now) / DAY))
   viewer's). `readingFormat` gives the three together.
 - `readingText(status, fmt, opts = {})`: `r = heroReading(status, fmt, opts)`;
   nil big → `''`; else `big` + (unit ? ' ' + unit : '').
-- **`paceLine(status, lifecycle, win, fmt = formatNum)`**: no status /
-  indeterminate → nil; ended → cur finite ? `Ended, final ${fmt(cur)}` : `Ended`;
-  upcoming → nil; met → `Goal met`; cumulative = (reach and not decrease) or
-  project; not cumulative or cur/tgt non-finite or `tgt <= 0` → nil; no
-  `win.totalDays` → nil; `projection = cur / max(1, daysElapsed) * totalDays`;
-  `perDay = max(0, tgt - cur) / max(1, daysLeft)`; verb = `projection >= tgt ?
-  'stay ahead' : 'hit it'`; `On pace for ${fmt(round2(projection))} · ${fmt(round2(perDay))}/day to ${verb}`.
+- **`paceLine(v, status, lifecycle, now = new Date(), { withTarget = false } = {})`**
+  (P9.2 and P9.3, D-30; drawn under your figure on the challenge and after
+  the gap on Home's card, which passes `withTarget: true`): `''` unless
+  lifecycle is `active`, the status is a `reach` not coming down
+  (`direction !== 'decrease'`), not met, not stopped or indeterminate, and
+  it counts (`counts` = `goal.basis === 'count'`, a list or a game) or sums
+  (`(goal.aggregation || 'latest') === 'sum'`), with `v.startDate` and
+  `v.endDate`. Then `fig = groups.js#challengeFigure(v)` (2.8) and
+  `goalPace.js#challengePaceWords({ current: status.current, target:
+  status.target, startDay: dayOf(v.startDate), endDay: dayOf(v.endDate),
+  now, fig, whole: counts, reaches: withTarget ? fig(status.target) : '' })`
+  (04 1.7 names `goalPace.js`, not specified yet; its dates are
+  `groups.js#dayOf` days, today `dayKey(now)`):
+  - `''` when current or target is not finite, `target <= 0`,
+    `current >= target`, `endDay < startDay`, or today is outside the
+    window.
+  - The line runs from 0 at the start of the first day to the target at
+    the end of the last (`paceAlong` over `[{ x: 0, y: 0 }, { x:
+    daysFrom(startDay, endDay) + 1, y: target }]` at `t =
+    daysFrom(startDay, today)`; a count compares whole numbers). It is
+    behind only when that shows: a count behind by 1 or more, else a gap
+    `fig` prints with a digit 1 to 9 ("0.0 km" behind reads as on pace).
+    `there` = `reaches ${reaches}` with `withTarget`, else `gets you
+    there`.
+  - On its last day, with something left: `${behind ? 'Behind the pace' :
+    'On pace'}, ${fig(remaining)} today ${there}.`
+  - On pace: `On pace, ${fig(projected)} at this rate.` once a tenth of
+    its days have gone (3 to 14; `projected` the rate since the start
+    carried to the end, whole for a count) and the projection reaches the
+    target, `On pace.` when it falls short, `''` before then (the doc
+    comment over `challengeView.js#paceLine` says "On pace." until then;
+    the code and check-social-models say `''`, and the port follows them).
+  - Behind: `Behind the pace, ${rateWords(remaining, daysLeft, fig)}
+    ${there}.` (`rateWords`: per day, week or month, of those the days
+    left hold, the first whose amount reads 1 or more in the reader's
+    unit, as `fig(x, { places: 1 })` "17.9 km a day"; else the lot over
+    the time left, `${fig(remaining)} in ${span}`, `span` the days under
+    21, else `jsRound(days / 7)` weeks under 61, else `jsRound(days /
+    30.44)` months: "1.5 km in 14 days"; the periods are 1, 7 and 30.4375
+    days, a period longer than the days left skipped).
+
+  `fig` prints a count in its nouns ("3 runs", "12 rows", "4 matches",
+  "30 entries"; whole, but a rate with `places` keeps its place, "1.1
+  runs a day", so the words never promise less than gets there), a time
+  or moving time as a duration ("2h 30m"), a measured template in the
+  viewer's unit, else the challenge's unit, whole at 100 or more and one
+  place below: "On pace, 462 km at this rate.", "Behind the pace, 17.9 km
+  a day gets you there.". (Was `paceLine(status, lifecycle, win, fmt)`,
+  "On pace for 461.56 · 10.15/day to stay ahead", which nothing drew; it
+  also returned nil, `Goal met` and `Ended, final …`. The private
+  `round2` went with it.)
 - `AMOUNT_GOALS = ['reach', 'range', 'limit']` (private).
 - `readingOpts(v, status)` (private) → `FigureOpts?`: `t = v.template`; no `t`,
   no status, or substrate not number/dataset → nil; `v.goal?.type` →
@@ -4056,7 +4135,10 @@ public enum ChallengeReadings {
                                    unit: String? = nil) -> String
     /// readingText(s, format): the ReadingFormat's three passed through.
     public static func readingText(_ s: GoalStatus?, format: ReadingFormat) -> String
-    public static func paceLine(_ s: GoalStatus?, lifecycle: ChallengeLifecycle, window: ChallengeWindow?, fmt: (Double) -> String) -> String?
+    /// P9.2 (2.25): "" when it says nothing; the words are goalPace.challengePaceWords over Groups.challengeFigure(v),
+    /// so it waits on 04's goalPace.js port. Was paceLine(s, lifecycle:, window:, fmt:) -> String?.
+    public static func paceLine(_ v: ChallengeValue?, status s: GoalStatus?, lifecycle: ChallengeLifecycle, now: Date,
+                                withTarget: Bool = false, cal: JSCalendar, locale: Locale, viewer: UnitsViewer) -> String
     public static func valueFormatter(substrate: String?, status: GoalStatus?, template: JSONObject? = nil, goal: Goal? = nil,
                                       locale: Locale, viewer: UnitsViewer) -> @Sendable (Double) -> String
     public static func readingFormat(_ v: ChallengeValue?, status: GoalStatus?, locale: Locale,
@@ -4101,6 +4183,8 @@ public enum Groups {
     public static func challengeMeasured(_ v: ChallengeValue?) -> Bool
     /// challengeUnit: the viewer's unit when measured ("km" / "mi"), else the template's (or bound column's) words; "" for time or a moving goal.
     public static func challengeUnit(_ v: ChallengeValue?, viewer: UnitsViewer) -> String
+    // pace (P9.2, 2.8): challengeFigure(v) is ported with 04's goalPace.js, whose figure type it returns
+    // (the text for (Double, places: Int?) and its amount); not FriendsGroups.challengeFigure.
     // rule
     public static func fmtFor(_ v: ChallengeValue?, kind: String? = nil, locale: Locale,
                               viewer: UnitsViewer) -> (Double?) -> String
@@ -4738,7 +4822,7 @@ public enum Permalinks {
 | 4 | `Permalinks` | 01 `SpaceURI`, `TrackerCollection` | router, Universal Links, share paths |
 | 5 | `FeedItem` (+ `buildFeed`, `FeedWords`) | 1, 01 lenses, 04 `formatReading`, `formatDurationPadded`, `GameModel.resultWord`; 07 `Figures`, `FigureHelpers` (`FigureItemFields`); 08 `FieldPrivacy` (`fieldOnBroadcast`, `broadcastFields`, `broadcastValue`, `broadcastRoute`); 09 `Workout` (`isWorkout`, `sportEntry(of:)`, `rowFigure`, `rowReading`) | `FeedService.enrichEntries` (03) must produce this type |
 | 6 | `Challenge` (`challenge.js`) | 01 lenses, 04 `GoalEngine`, `Rollup`; 07 `Units.measureFields`, `Figures.measureFor`, `figureUnit`; 08 `challengeCountProblem`, `stripForTemplate`; 09 `Workout` (`isWorkout`, `storedSportOf`) | Groups, FriendsGroups, store `challengeSelfProgress`, `joinChallengeByClone` |
-| 7 | `ChallengeReadings`, `Groups` (+ `GroupsJoin`, `GroupsDraft`), `ChallengeEdit`, `GroupsNotes` | 4 (none), 6, 04 `JSCalendar`, `DateWords`, `Scale`; 07 `Figures` (the goal helpers, `displayToStoredNumber`, `figureStep`, `figureDecimals`); 09 `Workout` (`sportOf`, `countWords`, `isMovingField`); 05 `Drafts.buildFields` (closure) | Groups screen, challenge page, New challenge, Home rail, intents |
+| 7 | `ChallengeReadings`, `Groups` (+ `GroupsJoin`, `GroupsDraft`), `ChallengeEdit`, `GroupsNotes` | 4 (none), 6, 04 `JSCalendar`, `DateWords`, `Scale`; 07 `Figures` (the goal helpers, `displayToStoredNumber`, `figureStep`, `figureDecimals`); 09 `Workout` (`sportOf`, `countWords`, `isMovingField`); 05 `Drafts.buildFields` (closure); 04 `goalPace.js`'s port (`challengePaceWords`; `ChallengeReadings.paceLine` and `Groups.challengeFigure` wait on it, P9.2) | Groups screen, challenge page, New challenge, Home rail, intents |
 | 8 | `FriendsOccurrences`, `FriendsFeed` | 5, 3, 04 `CheckinModel`, `DatasetSchema.fieldDisplay`, `TrackerLabels`, `Dates.routeDayWords`, 05 `OwnRecordsState`; 07 `Figures`; 08 `FieldPrivacy`; 09 `Workout` (`sportEntry(of:)`, `routeLabel`, `rowReading`) | Friends feed, activity page |
 | 9 | `FriendsProfile`, `FriendsGroups`, `FriendsBluesky` | 5, 6, 7, 04 `Dates.weekWindow`, `Leveling`, `LevelWords`, `CheckinModel.streak`; 07 `Figures`; 09 `Workout` | profile, Discover, groups strip |
 | 10 | `SpacesCreate`, `SpacesView` | 7 (`fmtFor`, `rankOrder`, `togetherWords`, `boardNote`, `ordinal`), 04 `JSFormat.namesWords`, 08 `privateFieldKeys`, `hasPrivateRoutes`, 1 (`JSText.clampText`) | `SpaceStore.createGroupSteps` (02), Settings spaces, group board |
@@ -5598,6 +5682,15 @@ cards = clusterItems(miraEvening + jonasMorning + miraMorning)
     and for a streak); `standingFor` nil (and for a streak); `Challenge.stoppedWords(stopped, "Ride")` → `Heart rate is private
     now, so Ride doesn’t count here.`; the same tracker with hr unlisted → not stopped, current 290, `standingFor.strong` `290`;
     a tracker in a group's space with hr private → scored as before.
+- `challengeFigure` (P9.2, D-30; check-social-models "challenge · its figures as the pace says them", en-US): a count of 20
+  runs (a workout template, sport run) → `[12, 1, 0, 2.6, -2]` → `[12 runs, 1 run, 0 runs, 3 runs, 2 runs]`, `amount(3)` and
+  `amount(-3)` 3; `(15/14, places 1)` → `1.1 runs`, `(1.04, places 1)` → `1 run`; a plain form's count → `3 rows`, `1 row`; a
+  journal's → `1 entry`, `3 entries`; a game's → `1 match`, `3 matches`; a time challenge → `(12000)` `3h 20m`, `(3600)` `1h`,
+  `amount(7200)` 2; a workout's moving time → `(12000)` `3h 20m`, `amount(5400)` 1.5; a measured distance (`{value, m, 3,
+  distance}`) metric → `(42500)` `42.5 km`, `(150000)` `150 km`, `(1234.5, places 2)` `1.23 km`, `amount(42500)` 42.5; imperial →
+  `(42500)` `26.4 mi`, `(160934.4)` `100 mi`, `amount(42500)` ≈ 26.408; free text `{unit pages, scale 0}` → `(12.34)` `12.3
+  pages`, `(250)` `250 pages`; a form bound to a `reps` column (unit reps) → `(150)` `150 reps` (the column's unit, not a
+  count of rows). `dayOf("2026-10-31T12:00:00.000Z")`, `dayOf("2026-10-31")` and `dayOf(dayIso("2026-10-31"))` → `2026-10-31`.
 
 ### 5.14 Challenge edit (`ChallengeEditTests`; check-groups)
 
@@ -5643,12 +5736,46 @@ cards = clusterItems(miraEvening + jonasMorning + miraMorning)
 - `challengeWindow({10-01, 10-31})` → `{31, 18, 13, nil}`; `({start 2026-11-01T00:00:00.000Z, end 11-30})` → `startsInDays 14, total 30`;
   inverted → total nil. Computed (NOW_SOCIAL): `{10-18, 10-18}` → `{1, 1, 0, nil}`; `{10-19, 10-25}` → `{7, 1, 7, 1}`;
   `{10-01, 10-10}` → `{10, 10, 0, nil}`; `{start 10-19}` → `{nil, nil, nil, 1}`.
-- Status vectors: `S1 = {reach increase 268/400 km}`, `S3 = {reach 420/400 met}`, `S5 = {streak 6}`, `S6 = {limit 3600/7200 unit ""}`,
+- Status vectors: `S1 = {reach increase 268/400 km}`, `S2 = {reach decrease 80/75 kg}`, `S3 = {reach 420/400 met}`, `S5 = {streak 6}`, `S6 = {limit 3600/7200 unit ""}`,
   `S7 = {reach 42750/0 ml}`. `readingText(S1)` → `268 of 400 km`; `(S7)` → `42,750 ml`; `heroReading(nil).big` nil, `readingText(nil)` `""`.
-- `paceLine(S1, active, w)` → `On pace for 461.56 · 10.15/day to stay ahead`; `(S3, active)` → `Goal met`; `(S1, ended)` →
-  `Ended, final 268`; `(S1, upcoming)` → nil; `(S5, active)` → nil. Computed: project 2/5 window `{10, 4, 6}` →
-  `On pace for 5 · 0.5/day to stay ahead`; reach 1/5 window `{10, 4, 0}` → `On pace for 2.5 · 4/day to hit it`; indeterminate → nil;
-  ended with current `"x"` → `Ended`; no window → nil.
+- `paceLine` (P9.2; `scripts/check-social-models.mjs` holds the vectors):
+  the 400 km challenge (`{10-01, 10-31}`, number, reach sum 400, template
+  `{unit km, scale 1}`) with S1 active → `On pace, 462 km at this rate.`;
+  a slower S1 (current 150) → `Behind the pace, 17.9 km a day gets you
+  there.`, and with `withTarget` `… reaches 400 km.`; S3 (met), ended,
+  upcoming, S5 (a streak), S2 (coming down) and an average (reach mean 7)
+  → `''`; started the day before (`startDate 10-17`, too soon for a
+  projection) → `''`; a stopped status → `''`.
+- `paceLine` in its own words (check-social-models "challenge · the pace in
+  its own words", the October window, day 18 of 31; `st(c, t) = {reach
+  increase c/t, met c >= t}`; W = `withTarget`): a count of 20 runs (a
+  workout template, sport run) at 6 → `Behind the pace, 1 run a day gets
+  you there.`, W `… 1 run a day reaches 20 runs.`; at 5, W → `Behind the
+  pace, 1.1 runs a day reaches 20 runs.` (15 in 14 days, never a whole 1
+  that falls short); at 14, W → `On pace, 24 runs at this rate.` (floored
+  to whole runs); the same with its dates stored as noon (`dayIso`) reads
+  the same; on its last day (Oct 31, 12:00) at 18 → W `Behind the pace, 2
+  runs today reaches 20 runs.`, without `… 2 runs today gets you
+  there.`; a journal's count of 20 at 6, W → `Behind the pace, 1 entry a
+  day reaches 20 entries.`; a time challenge of 36000 s at 10800, W →
+  `Behind the pace, 3h 30m a week reaches 10h.`, at 30000 → `On pace, 14h
+  21m at this rate.`; a workout's moving time of 18000 at 3600, W →
+  `Behind the pace, 2h a week reaches 5h.`; a measured distance (`{value,
+  m, 3, distance}`, reach sum 100000000) at 20000 of 100000, W → metric
+  `Behind the pace, 5.7 km a day reaches 100 km.`, imperial `Behind the
+  pace, 3.6 mi a day reaches 62.1 mi.`; 20 runs of 20, or ended → `''`.
+- `paceLine` computed (Node 22, NOW_SOCIAL, en-US; the October window,
+  number, template `{unit km, scale 1}`, a status's target as given): a
+  project status (2/5), an indeterminate one, a limit, a `latest` reach,
+  a 0 target, an inverted window, or a September window still called
+  `active` → `''`; a list challenge whose goal says `aggregation:
+  'latest'` still counts, 6 of 20 → `Behind the pace, 1 entry a day gets
+  you there.`; 31 at 16.98 (the line at 17, 0.02 behind, which prints
+  "0.0 km") → `On pace.`, at 16.9 → `Behind the pace, 1 km a day gets
+  you there.`; 0.5 of 2 → `Behind the pace, 1.5 km in 14 days gets you
+  there.` (the lot: 0.75 km a week reads under 1); on its last day
+  (Oct 31, 12:00) at 399 of 400 → `On pace, 1 km today gets you there.`,
+  with `withTarget` `… 1 km today reaches 400 km.`
 - `valueFormatter(time, S6)` is the duration formatter, `(time, S5)` formatNum; `readingText(S6, duration)` → `1h of 2h`;
   `formatDurationPadded(3960)` → `1h 06m`.
 - `challengeCount(1, 0, 0)` → `1 challenge`; `(3, 2, 1)` → `3 challenges · 2 running · 1 joined`.
@@ -5710,7 +5837,7 @@ cards = clusterItems(miraEvening + jonasMorning + miraMorning)
   `compatibleTrackers` bound to hr over `[pub, hrPriv, hrOff, calPriv]` → `[pub, hrOff, calPriv]`; rollup effort → the same;
   burn → `[pub, hrPriv, hrOff]`; distance and a count → all four; a group challenge with a group-space ride (hr private) → it.
   `Challenge.progress` of hrPriv → `stopped {private, hr, Heart rate}`, `indeterminate true`, current/progress/met/target nil,
-  label `""`, no `150` or `290` in its JSON; `readingText` `""`, `heroReading.big` nil, `paceLine` nil; effort →
+  label `""`, no `150` or `290` in its JSON; `readingText` `""`, `heroReading.big` nil, `paceLine(…, active)` `""` (P9.2; was nil); effort →
   `stopped {private, effort, Effort}`; hrOff → not stopped, current 290; pub → 150; `stoppedWords(stopped, "")` → `Heart rate is
   private now, so your tracker doesn’t count here.`; not stopped or nil → `""`.
 - Since `ddecb23`, workouts (check-social-models "challenge · workouts"): `templateFromTracker(running)` keys `[inputMethod,
@@ -6667,6 +6794,8 @@ and its Coordination paragraph), this table and C-23 win.
 | 5.1 | `JSText.utf8Count` takes a `String`; `JSFormat.formatNum` for the old `plain` rows; `queryDroppingEmpty` for the old `query` row; two `decodeForm` rows | K1.1 tests; r-tk-verify §4; Node 22 |
 | 5.2 | `RichText.utf8Len` rows, `nil` → 0 | 2.0.1 |
 | 6 | items 1, 2, 3, 6, 7 and 10 say what settled them; item 13 rewritten to 09's names (`countWords(_:_:)`, `routeLabel(_:day:distance:)`), with the feed item's holder | 00 §3.16, §4, §5; C-19, C-35, C-60, C-61; C-183 |
+| Header, 0 (fact 20), 1.8, 1.14, 2.8, 2.25, 3.6, 3.7, 4, 5.13, 5.15 | Merge (2026-12-17): P9.2 and P9.3 (D-30) carried in from #177 (web `9c1794f`, merged at `42a9fe7`): `challengeView.js#paceLine(v, status, lifecycle, now, { withTarget })` over `goalPace.js#challengePaceWords` (04, not yet ported) replaces `paceLine(status, lifecycle, win, fmt)`, and the private `round2` is gone; `groups.js#challengeFigure(v)` (new export, the pace's figure) in 1.8, 2.8 and 3.7; the Swift `paceLine` in this file's conventions (`cal`, `locale`, `viewer`, no defaults); 4's row 7 waits on 04's `goalPace.js` port; fact 20 names `friendsGroups.js#challengeFigure` and the stopped pace's `''`; the header says what was read; 5.13 and 5.15 gain the bench's `challengeFigure` and `paceLine` vectors, `S2`, and the stopped status's `''`. Not carried yet: `challenge.js#challengeProgressFor` dropping a tracker's own `countFrom` and `startDate` (2.23) and `shareLog.js#logShareFigure`'s "since 1 Jan" (2.19). | `git diff 2ac5180 9c1794f -- src/utils/challengeView.js src/utils/groups.js docs/ios/port/06-utils-social.md`; check-social-models 470 on the merged tree |
+| Header, 2.25, 5.15 | Merge check (2026-12-17): `goalPace.js` is named in 04 1.7 and not specified yet (it said "ported by 04" and "not yet ported"); 2.25 notes that the doc comment over `paceLine` says "On pace." before a tenth of the days while the code and the bench say `''`, and gives `rateWords`' lot spans exactly (days under 21, weeks under 61, else months over 30.44 days; a period longer than the days left skipped); 5.15 gains 13 computed `paceLine` vectors (the guards, a list read as a count, a gap that prints as "0.0 km", the lot, the last day). | `challengeView.js`, `goalPace.js` on main; `merge177/verify-0506/probe06.mjs`, `probe06b.mjs`, `vec515.mjs` (Node 22, London and Los Angeles) |
 
 Checked: the full TrackerKit suite passes (`swift test`, 251 tests in 29
 suites), the K1.1 suites 5.1 quotes among them (`JSTextTests`,

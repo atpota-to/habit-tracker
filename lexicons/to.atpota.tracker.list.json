@@ -101,7 +101,7 @@
     },
     "goal": {
       "type": "object",
-      "description": "An optional objective layered on a tracker's data. Shared shape across number/time/list/dataset. `type` absent = open (no goal). streak = do it on a cadence (see #cadence); reach = hit a value via `aggregation` (latest=today's target, sum=cumulative total, mean=average) in `direction`, optional `deadline`; range = keep the value between min and max; limit = stay at or under `targetValue` (a cap; direction=decrease, 'days since'/quit is limit with cap 0). `basis` selects what is measured: value (the number substrate's scaled value, default), count (entries/rows/items per period), or field/rollup (a dataset key named by `key`). All scaled ints use the tracker's scale (or the bound field's scale for dataset).",
+      "description": "An optional objective layered on a tracker's data. Shared shape across number/time/list/dataset. `type` absent = open (no goal). streak = do it on a cadence (see #cadence); reach = hit a value via `aggregation` (latest=today's target, sum=cumulative total, mean=average) in `direction`, optional `deadline` (with `startDate` and `checkpoints`, the pace toward it: D-30); range = keep the value between min and max; limit = stay at or under `targetValue` (a cap; direction=decrease, 'days since'/quit is limit with cap 0). `basis` selects what is measured: value (the number substrate's scaled value, default), count (entries/rows/items per period), or field/rollup (a dataset key named by `key`). All scaled ints use the tracker's scale (or the bound field's scale for dataset).",
       "properties": {
         "type": {
           "type": "string",
@@ -163,6 +163,28 @@
           "format": "datetime",
           "description": "reach only: optional date to hit the target by"
         },
+        "startDate": {
+          "type": "string",
+          "format": "datetime",
+          "description": "reach with a deadline or checkpoints (decision D-30): when the run toward them began, stamped when the first of them is set. The pace line starts here, from the figure the goal stood at that day. Absent: the tracker's createdAt. It changes what the goal counts only with countFrom 'start'."
+        },
+        "countFrom": {
+          "type": "string",
+          "knownValues": [
+            "all",
+            "start"
+          ],
+          "description": "reach that sums with no period (a total in all, a count; D-30): what the goal counts. 'start': only entries on or after startDate's day (a dated goal begun afresh or renewed, '24 books from 1 Jan to 31 Dec'), absent startDate the tracker's createdAt. 'all' (or absent): every entry. Ignored on any other goal."
+        },
+        "checkpoints": {
+          "type": "array",
+          "maxLength": 12,
+          "items": {
+            "type": "ref",
+            "ref": "#checkpoint"
+          },
+          "description": "reach that builds over time only (a total with no period, a count, a latest reading; D-30): stepping stones short of targetValue, in order (smallest first; largest first when direction=decrease). A dated one bends the pace line between startDate and the deadline. Reached is derived, never stored."
+        },
         "cadence": {
           "type": "ref",
           "ref": "#cadence",
@@ -195,6 +217,30 @@
             "overall"
           ],
           "description": "reach(mean) scope: current=latest bucket/rolling window; overall=all-time mean."
+        }
+      }
+    },
+    "checkpoint": {
+      "type": "object",
+      "description": "A stepping stone on the way to a reach goal (D-30): a figure short of the target, scaled like targetValue, with an optional date on or before the goal's deadline (only with a deadline) and an optional name.",
+      "required": [
+        "value"
+      ],
+      "properties": {
+        "value": {
+          "type": "integer",
+          "description": "the figure to reach; scaled integer at the goal's scale, as targetValue"
+        },
+        "date": {
+          "type": "string",
+          "format": "datetime",
+          "description": "optional: the day to reach it by (full RFC3339, local midnight of the day); only with the goal's deadline"
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 300,
+          "maxGraphemes": 60,
+          "description": "optional words for it (\"Halfway\")"
         }
       }
     },

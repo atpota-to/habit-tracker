@@ -40,8 +40,10 @@ function onDay(entries, key) {
 
 /**
  * The per-day benchmark a tracker's goal sets, in REAL units (seconds for
- * time): a reach target spread over its cadence when it sums, a streak's
- * times per period, a limit's cap, a range's ceiling. null without a goal.
+ * time): a reach target spread over its cadence (else its period) when it
+ * sums, a streak's times per period, a limit's cap, a range's ceiling. null
+ * without a goal, and for a total or a count in all, which builds over
+ * time (D-30).
  */
 export function paceFor(tracker) {
   const g = goalOf(tracker)
@@ -51,7 +53,17 @@ export function paceFor(tracker) {
   const per = { daily: 1, weekly: 7, monthly: 30, yearly: 365 }[g.cadence?.frequency || 'daily'] || 1
   if (g.type === 'reach' && g.targetValue != null) {
     const target = fromStored(Number(g.targetValue) || 0, tScale)
-    return g.aggregation === 'sum' ? target / per : target
+    // A count (entries, rows, matches) sums, as the engine reads it
+    // (goalPace.js#reachAggOf): spread over its cadence or period, and a
+    // count in all ("30 notes by 31 Jan") sets no day's.
+    const counted = g.basis === 'count' || substrate === 'list' || substrate === 'game'
+    if (!counted && g.aggregation !== 'sum') return target
+    // A total spreads over its cadence, else over its period; a total in
+    // all ("3,000 push-ups", "24 books by 31 Dec") sets no day's benchmark:
+    // it builds over time (D-30), so no day's figure is measured by it.
+    if (g.cadence?.frequency) return target / per
+    const days = { day: 1, week: 7, month: 30, year: 365 }[g.period]
+    return days ? target / days : null
   }
   if (g.type === 'limit' && g.targetValue != null) return fromStored(Number(g.targetValue) || 0, tScale)
   if (g.type === 'range' && g.max != null) return fromStored(Number(g.max) || 0, tScale)

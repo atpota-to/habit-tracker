@@ -16,6 +16,7 @@
 // convert where they print (utils/challengeView.js#readingFormat, groups.js).
 // A tracker that stopped counting (P8.3: what it counts went private) has no
 // figure, and the note says why (utils/challenge.js#challengeStoppedWords).
+// A total counting up says your pace after the gap (D-30 §6).
 import { useEffect, useId, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Button, Card, Icons, Loading, PrivacyNote, RowIcon, SkeletonRow, Standings } from '../../ui'
@@ -27,9 +28,9 @@ import { useJoinedChallenge } from '../../hooks/useJoinedChallenge.js'
 import { useChallengeBoard } from '../../hooks/useChallengeBoard.js'
 import { challengeSelfProgress, spaceOf, trackerByUri } from '../../state/trackerStore.js'
 import { useSync } from '../../state/syncStore.js'
-import { challengeLifecycle, challengeStoppedWords } from '../../utils/challenge.js'
-import { challengeWindow, readingFormat, whenText } from '../../utils/challengeView.js'
-import { challengeColor, challengeMeasured, challengeUnit, fmtFor, rankOrder } from '../../utils/groups.js'
+import { challengeStoppedWords } from '../../utils/challenge.js'
+import { challengeWindow, paceLine, readingFormat, whenText } from '../../utils/challengeView.js'
+import { challengeColor, challengeMeasured, challengeUnit, fmtFor, phaseOf, rankOrder } from '../../utils/groups.js'
 import { daysFmt, rankLine, whenAsked } from '../../utils/homeModel.js'
 import ChallengeIcon from '../groups/ChallengeIcon.jsx'
 import { challengePath } from '../../app/nav.js'
@@ -86,7 +87,7 @@ function RailChallenge({ picked, now, pendingAt, spaceNote = true, online = true
   const { session } = useAuth()
   const appView = useFriendsAppView()
   const board = useChallengeBoard(challenge, { myDid: session?.did || null, joined: true, tracker, now })
-  const when = whenText(challengeLifecycle(v, now), challengeWindow(v, now))
+  const when = whenText(phaseOf(v, now), challengeWindow(v, now))
   const meta = [space ? 'Group challenge' : v.visibility === 'public' ? 'Public challenge' : 'Challenge', when].filter(Boolean).join(' · ')
   // Stopped (its column went private): no figure, and the note says why.
   const stopped = challengeStoppedWords(status, tracker?.value?.name)
@@ -147,7 +148,10 @@ function RailChallenge({ picked, now, pendingAt, spaceNote = true, online = true
     if (!reads || (board.answered && !appView.live)) waiting = 'Standings come online soon.'
     else if (board.answered) waiting = 'Nobody else has logged anything for it yet.'
   }
-  const note = loading ? '' : [gap || waiting, stopped || counts].filter(Boolean).join(' ')
+  // Your pace toward its target after the gap (D-30 §6; '' for a streak, a
+  // board of days, one not running, or a stopped one).
+  const pace = stopped || boardDays ? '' : paceLine(v, status, phaseOf(v, now), now, { withTarget: true })
+  const note = loading ? '' : [gap || waiting, pace, stopped || counts].filter(Boolean).join(' ')
 
   useEffect(() => {
     if (retried) headRef.current?.focus({ preventScroll: true })

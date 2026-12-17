@@ -3,7 +3,10 @@
 Scope of this file, at web `ddecb23`, carried to web `2ac5180` on
 2026-12-17 with what the TrackerKit build found (none of these files
 changed; `trackerStore.js` did, for P9.1: what "this session" means
-after an account change, fact 9):
+after an account change, fact 9), and to `42a9fe7` (main at its merge
+into this branch, the same day): none of them changed, and #177's
+renamed preset "Read 24 books in a year" is in 2.5 and 5.4.12 (the
+merge log):
 
 - Private form columns (P8.3, D-26) and a workout's private route (P8.6,
   D-28), each file read in full: `src/utils/fieldPrivacy.js`,
@@ -1325,7 +1328,7 @@ number:Morning livestock check, `farmer-harvest` number:Harvest 500 kg,
 `farmer-rain` number:Rainfall, `farmer-planting` project:Spring planting,
 `reader-daily` number:Read 20 minutes, `reader-shelf` dataset:Bookshelf,
 `reader-progress` dataset:Reading progress, `reader-books` number:Read 24
-books this year, `reader-timer` time:Reading time, `reader-pages`
+books in a year, `reader-timer` time:Reading time, `reader-pages`
 number:Pages per day, `wine-journal` dataset:Wine journal, `coffee-cups`
 number:Coffee, `coffee-log` dataset:Coffee log, `workout-run`
 dataset:Running (a workout, sport `run`), `workout-ride` dataset:Cycling
@@ -2619,7 +2622,7 @@ kg"), tracker(number, 3kc, "Morning livestock check", archivedAt
 | `templateDraft(AreaTemplates.template("farmer"), trackers: mine)` | the same rows |
 | `templateDraft(id: nil)`; `(id: "nope")` | `[]` (both) |
 | an `AreaTemplate` with `presetIds: [gen-water, gen-water, nope, gen-sleep]` | rows `[gen-water, gen-sleep]` |
-| `templateDraft(id: "reader")` | `[reader-daily, Read 20 minutes, number]`, `[reader-shelf, Bookshelf, dataset]`, `[reader-progress, Reading progress, dataset]`, `[reader-books, Read 24 books this year, number]`, `[reader-timer, Reading time, time]`, `[reader-pages, Pages per day, number]`, none existing |
+| `templateDraft(id: "reader")` | `[reader-daily, Read 20 minutes, number]`, `[reader-shelf, Bookshelf, dataset]`, `[reader-progress, Reading progress, dataset]`, `[reader-books, Read 24 books in a year, number]`, `[reader-timer, Reading time, time]`, `[reader-pages, Pages per day, number]`, none existing |
 | `existingForPreset(name: "  WATER ", substrate: .number, trackers: mine)` | `3kw` |
 | `name: "Water", substrate: .time` | nil |
 | no name; no substrate | nil; nil |
@@ -2977,6 +2980,21 @@ say. 11 calls `Areas.firstRunAreas(ideas.map(\.id))` (C-175) and
 12 `areaPrivateWords(n, .loading or .unavailable)` (C-174) as
 declared. Still not verified: no Swift of 08's own API (its K2 items are
 not built).
+
+### Merge (2026-12-17: main `42a9fe7`, #177's preset names)
+
+Main moved from `2ac5180` to `42a9fe7` with #177 (P9.2, P9.3, D-30) and
+#175. None of the five files in scope changed, nor the part lexicons
+(`git diff 2ac5180 42a9fe7`). #177 renamed three presets in
+`constants/onboardingPresets.js` ("this year" became "in a year"), and
+one of them is in an area template this spec quotes: `reader-books` is
+now "Read 24 books in a year" (05 §2.33 has the table). Checked with
+Node 22 on the merged tree: `templateDraft("reader")` gives the new
+name; `check-areas` 322, `check-private-fields` 2938.
+
+| Section | Change | Rests on |
+|---|---|---|
+| Header, 2.5, 5.4.12 | Merge (2026-12-17): the files at `42a9fe7`; `reader-books` is "Read 24 books in a year" in the presets list and in `templateDraft(id: "reader")`'s vector | `onboardingPresets.js` at `42a9fe7`; Node 22 (`merge177/fix/probe08.mjs`) |
 
 ### For 00 and the README
 

@@ -4749,7 +4749,10 @@ parts of the `ddecb23` JSX, because the primitives are components.
   `src/constants/legal.js` (lines 38 and 176, from #168's legal pages),
   which is not a colour. The contrast checks
   all pass. iOS's colour lint greps Swift colour constructors, so it is not
-  affected.
+  affected. Fixed on main by #175 (`42a9fe7`): `check-tokens.mjs`'
+  `NOT_COLOURS` lists such words per file and blanks them before the hex
+  rule reads the line; on the merged tree it prints "520 contrast checks
+  … All passed."
 - 12, 11 and 13 already cite what this update defines:
   - 12: RouteLine's heights 48 / 88 / 180 and marks 3 / 4 / 5.5,
     `TrackerRow(details:)`, `Tile(size: .auto)`, `ProgressBar(tone:
@@ -4825,7 +4828,8 @@ own, and the float vectors and `pow` once more with Swift on Linux. Corrections:
 - Not ported: the metric line's mechanism is `nowrap`, an `::after` space
   and an `inline-block` target; there is no `text-wrap` there.
 - The two `check-tokens` hex hits are the mailbox number "#747" in a
-  postal address, not a suite number.
+  postal address, not a suite number (gone on main since #175's
+  `NOT_COLOURS`, `42a9fe7`).
 - The gallery's long figures are `22-Checkin`'s "Long figures"
   (`LONG_FIGURES`); there is no `LongFigures` identifier.
 - ListRow `.tracker`: min 58 whatever `size` says (the web's rule
@@ -4906,7 +4910,8 @@ the repo):
   so `--dur-reveal` changed no generated file.
 - `node scripts/design/check-tokens.mjs --verbose`: 520 contrast checks,
   all ok; the five sanity ratios unchanged. It still exits with the two
-  hex-lint hits on "#747" in `legal.js`, now lines 38 and 178.
+  hex-lint hits on "#747" in `legal.js`, now lines 38 and 178 (at
+  `2ac5180`; #175 ended them, and at `42a9fe7` the check passes).
 - `swift test --package-path ios/Packages/TrackerKit --filter
   'ContrastTests|LabelsTests'` (Swift 6.4.1, Linux): 25 tests in 2 suites
   passed.

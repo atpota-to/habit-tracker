@@ -2,7 +2,15 @@
 
 Scope of this file, at web `ddecb23`, carried to web `2ac5180` on
 2026-12-17 with what the TrackerKit build found (none of the seven files
-changed; P9.1's account change, 01's date answers, K1.2's names):
+changed; P9.1's account change, 01's date answers, K1.2's names), and to
+`42a9fe7` (main at its merge into this branch, the same day): #175 changed
+three of the seven, `routeParse.js` (its word tables read by own key, and
+a new export, `isFileProblem`), `routeParse.worker.js` (it reads
+`isFileProblem`) and `workoutImport.js` (`workoutProblemLine` by own key).
+That is C-179's behaviour, so the web now gives the port's results for a
+name every object inherits (`constructor`, `__proto__`, `toString`): see
+facts 12 and 14, 1.2, 2.2.1, 2.2.3, 2.2.9, 2.4, 2.6.2, 5.2.8, 5.6.4 and
+the merge log. #177 (P9.2, P9.3) touched none of them.
 
 - Routes and reading workout files (P8.6, D-28 decisions 2 to 4), each file
   read in full: `src/utils/route.js`, `src/utils/routeParse.js`,
@@ -22,12 +30,14 @@ changed; P9.1's account change, 01's date answers, K1.2's names):
   `docs/design/decisions.md` D-28, `docs/OG.md` "The route",
   `docs/design/companion-app.md` (the planned HealthKit import keys by the
   same `importRkey`).
-- Benches: `scripts/check-routes.mjs` (817 checks; its last four groups are
-  `workout.js`'s, section 5.5.9), `scripts/check-workouts.mjs` (672 checks,
-  section 5.5; its presets and areas groups are 05's and 08's) and
-  `scripts/check-workout-import.mjs` (168 checks in all: the `routeFiles.js`
-  groups in 5.3, the `workoutImport.js` groups in 5.6, the overlay group
-  11's).
+- Benches: `scripts/check-routes.mjs` (817 checks at `2ac5180`, 843 at
+  `42a9fe7` with #175's group "the word tables read their own keys only";
+  its last four groups are `workout.js`'s, section 5.5.9),
+  `scripts/check-workouts.mjs` (672 checks, section 5.5; its presets and
+  areas groups are 05's and 08's) and `scripts/check-workout-import.mjs`
+  (168 checks in all at `2ac5180`, 172 at `42a9fe7` with #175's four
+  `workoutProblemLine` rows: the `routeFiles.js` groups in 5.3, the
+  `workoutImport.js` groups in 5.6, the overlay group 11's).
 
 Target: `ios/Packages/TrackerKit`. **Everything in sections 1 to 3 belongs in
 TrackerKit** and builds on Linux (Foundation only), except the import
@@ -147,10 +157,13 @@ hook's `useMinute` is 13's `MinuteClock` on iOS.
     `<?xml` or `<gpx` after a BOM and white space; else the extension),
     never by its type (a `.fit` file arrives as `application/octet-stream`
     or with no type at all).
-12. **Table lookups read own keys only** (C-179). The JS looks words up
-    in plain objects, so `sportFromFit("constructor")` returns the `Object`
-    function and a GPX `<type>constructor</type>` breaks the worker's
-    `postMessage` (section 2.2.9); the port returns nil there.
+12. **Table lookups read own keys only** (C-179). The port returns nil
+    for a name every object inherits (`sportFromFit("constructor")`), and
+    so does the web since #175 (`hasOwnProperty.call`, merged on main at
+    `42a9fe7`). At `2ac5180` the JS looked words up in plain objects, so
+    `sportFromFit("constructor")` returned the `Object` function and a GPX
+    `<type>constructor</type>` broke the worker's `postMessage` (section
+    2.2.9).
 13. **`route.js` is the one file everything else imports**: the store, 08,
     the OG card, the drawing and the import model take only its geometry
     and keys. The readers stay in their own files so nothing outside the
@@ -243,10 +256,11 @@ hook's `useMinute` is 13's `MinuteClock` on iOS.
 13. **`now` is a parameter**, a `Date` (the JS throws a `TypeError` on a string, `d.getFullYear is not a function`: 2.6.4):
     `importCandidates` reads it for the day words, the sheet's minute clock
     supplies it, and the commit hands 02 the exact time.
-14. **Own keys only** (C-179) for the import's problem words:
-    `workoutProblemLine(name, 'constructor')` prints `…: undefined.` on the
-    web; Swift's typed `ImportProblem?` can't name such a code, and nil
-    reads as `no-figures` (5.6.4; the web fix below).
+14. **Own keys only** (C-179) for the import's problem words: Swift's
+    typed `ImportProblem?` can't name a code like `'constructor'`, and nil
+    reads as `no-figures` (5.6.4). The web matches since #175:
+    `workoutProblemLine(name, 'constructor')` prints "…: it has no
+    distance or time." At `2ac5180` it printed `…: undefined.`
 
 ---
 
@@ -304,12 +318,13 @@ Module-private: `isObj`, `isNum` (a finite number), `validPos` (finite,
 `fitPolyline`, `endMarks`, `asPoints`, `roundTo`, `two`, `EARTH_RADIUS`
 (6371008.8), `RAD` (`Math.PI / 180`).
 
-### 1.2 `src/utils/routeParse.js` (875 lines; imports only `./route.js`)
+### 1.2 `src/utils/routeParse.js` (875 lines at `2ac5180`, 882 at `42a9fe7`; imports only `./route.js`)
 
 | Export | Kind | What | Callers |
 |---|---|---|---|
 | `FILE_PROBLEMS` | frozen object | a file problem's words (2.2.1) | `routeFiles.js`, the worker, `workoutImport.js` (through `fileProblemLine`) |
 | `fileProblemLine(name, code)` | fn | `Couldn’t read {name}: {why}.` | `workoutImport.js` (12 §7.13) |
+| `isFileProblem(code)` | fn (#175, `42a9fe7`) | `code` is a string and one of `FILE_PROBLEMS`' own keys | `fileError`, `fileProblemLine`, the worker (2.4) |
 | `parseGpx(text)` | fn | a GPX file's workouts | `parseWorkoutFile`, `fixture.mjs` |
 | `FIT_EPOCH` | const `631065600` | Unix seconds at the FIT epoch (1989-12-31T00:00:00Z) | the bench |
 | `parseFit(input)` | fn | a FIT file's workouts | `parseWorkoutFile` |
@@ -432,7 +447,7 @@ Module-private: `freezeDeep`, `KM_MI`, `BY_ID` (a `Map`), `sportEntry`,
 | `importRows(t, picked)` | fn | 02's `importWorkouts` input | `useWorkoutImport.js`; 20 (the row shape) |
 
 Module-private: `isObj`, `sportWords` (`sportOf(t) || WORKOUT_FALLBACK`),
-`WORKOUT_PROBLEMS` (a plain object: C-179), `rowShape`,
+`WORKOUT_PROBLEMS` (read by own key since #175: C-179), `rowShape`,
 `rowIsWorkout` (public in Swift, C-185), `holderOf` (a `Map` or an
 object), `nameOf`.
 
@@ -671,7 +686,11 @@ no coarse line.
 
 `fileProblemLine(name, code)` = `Couldn’t read {who}: {why}.`, `why` the
 code's words or `unknown`'s for any other code, `who` = `String(name ||
-'').trim()` (06 `JSText.trim`), `this file` when that is empty. Readers
+'').trim()` (06 `JSText.trim`), `this file` when that is empty. Since
+#175 (`42a9fe7`) both it and `fileError` test the code with
+`isFileProblem` (a string and an own key, through the module's `hasOwn`,
+`Object.prototype.hasOwnProperty.call`), so `'constructor'` reads as
+`unknown` on the web as in Swift (C-179). Readers
 throw an error whose `code` is one of the four (an unknown code becomes
 `unknown`), with one exception: `parseFit`'s `RangeError` for a float
 time out of the Date range, which has no `code` and which `previewFile`
@@ -783,9 +802,10 @@ written (`&#0;`, `&#x110000;`, and digits too many for an integer,
 number or `Infinity`: Swift treats an overflowing parse as out of range,
 never a trap). A named one: `amp`, `lt`, `gt`, `quot`,
 `apos` (any case); any other stays as written (`&nbsp;`). Own keys only
-(C-179: the JS turns `&constructor;` into `function Object() { [native
-code] }`, which only ever reaches a name or a number, where nothing
-observable differs).
+(C-179), as the web reads them since #175 (`hasOwn(ENTITIES, name)`):
+`&constructor;` stays as written on both. At `2ac5180` the JS turned it
+into `function Object() { [native code] }`, which only ever reached a
+name or a number, where nothing observable differed.
 
 **Attributes** (`attrOf(attrs, name)`): the first place in the raw
 attribute text where `name` (case-sensitive) starts either at the start or
@@ -1032,23 +1052,25 @@ match.
   indoor_rowing` → row. Else null (`EMountainBikeRide` →
   `e_mountain_bike_ride` → null).
 - Anything else (null, a boolean) → null.
-- **The JS reads the tables as plain objects**, so a word that comes
-  out of the steps above as `constructor` or `__proto__` (`constructor`,
+- **Own keys only** (C-179). A word that comes out of the steps above
+  as `constructor`, `__proto__` or `toString` (`constructor`,
   `CONSTRUCTOR`, ` Constructor `; not `constructoR` or `cOnstructor`,
-  which the `_` step turns into `constructo_r` and `c_onstructor`, null)
-  returns an `Object.prototype` member. `constructor` gives the `Object`
-  function, which breaks the worker's `postMessage` (a `DataCloneError`;
-  the page falls back to parsing on its own thread and shows a sport that
-  is a function). `__proto__` gives `Object.prototype` itself, which
-  clones as `{}`: the sheet reads it as a sport it doesn't know ("This
-  isn’t a run." on Running, unchecked), as the port's nil does. The port reads own
-  keys only and returns nil (C-179); a web fix is listed for the
-  owner (For 00). One more difference follows: `summarise` reads
-  `track.sport || sport` (2.2.10), so on the web a GPX `__proto__` type
-  keeps the tracker's sport out of the cadence (null), while the port's
-  nil falls back to it (a run's cadence doubled: points at 76 spm give
-  152 spm on iOS); accepted with C-179 (built at K2.1c,
-  `WorkoutFileTests.protoTypeCadence`).
+  which the `_` step turns into `constructo_r` and `c_onstructor`) is
+  null: the port reads own keys only, and the web does too since #175
+  (`hasOwn(SPORT_NAMES, word)`, and `hasOwn(SPORT_CODES, code)` for a
+  number; merged on main at `42a9fe7`). The sheet reads it as a sport it
+  doesn't know ("This isn’t a run." on Running, unchecked). So
+  `summarise`'s `track.sport || sport` (2.2.10) falls back to the
+  tracker's sport for the cadence on both: a GPX `__proto__` type on a
+  run, points at 76 spm, gives 152 spm, `sportNamed` true
+  (`WorkoutFileTests.protoTypeCadence`, built at K2.1c; main's web run
+  with Node 22 at the merge gives the same). At `2ac5180` the JS read
+  the tables as plain objects: `constructor` gave the `Object` function,
+  which broke the worker's `postMessage` (a `DataCloneError`; the page
+  fell back to parsing on its own thread and showed a sport that was a
+  function), and `__proto__` gave `Object.prototype` itself, which
+  cloned as `{}` and kept the tracker's sport out of the cadence (null).
+  Those were the differences C-179 accepted; #175 ended them.
 
 #### 2.2.10 `summarise(track, { sport = null })`
 
@@ -1177,8 +1199,9 @@ porting it to `Tests/TrackerKitTests/Support/` is optional.
 `{ index, summary (SUMMARY_KEYS, undefined → null), sourceId ?? null, rkey
 ?? null, problem ?? null, route }`, `route` = `{ polyline, trimmed }` when
 `trimmed` is an integer, `{ polyline }` when not, null without a string
-polyline. Any error → `{ problem }`: its code when it has one of the four,
-else `damaged`. **This is the privacy boundary**: what crosses it holds no
+polyline. Any error → `{ problem }`: its code when it has one of the four
+(`isFileProblem(e?.code)` since #175, `42a9fe7`; `e?.code &&
+FILE_PROBLEMS[e.code]` at `2ac5180`), else `damaged`. **This is the privacy boundary**: what crosses it holds no
 point, no time but the start and end, no heart rate but the mean and
 maximum, no name. iOS keeps the boundary as the return type of the
 reader (3.5): the parsed file and its points never leave the
@@ -1480,15 +1503,19 @@ reads as "workouts").
 #### 2.6.2 Problems and the privacy note
 
 - **`workoutProblemLine(name, code, n = 1)`**: `why` = `WORKOUT_PROBLEMS[
-  code] || WORKOUT_PROBLEMS['no-figures']` (`no-start`: "it has no start
+  code]` when `code` is a string and an own key, else
+  `WORKOUT_PROBLEMS['no-figures']` (`no-start`: "it has no start
   time" / "they have no start time"; `no-figures`: "it has no distance or
   time" / "they have no distance or time"); `who` = `String(name ||
   '').trim() || 'this file'`; `k = max(1, Math.round(Number(n) || 1))`
   (0 → 1, 1.4 → 1, 1.5 → 2, −2 → 1); one →
   `` `Couldn’t import a workout in ${who}: ${why[0]}.` ``, more →
-  `` `Couldn’t import ${k} workouts in ${who}: ${why[1]}.` ``. The table
-  is a plain object, so `'constructor'` finds `Object` and prints
-  `undefined`; Swift's `ImportProblem?` has no such case (C-179).
+  `` `Couldn’t import ${k} workouts in ${who}: ${why[1]}.` ``. Since
+  #175 (`42a9fe7`) `why` is the code's words only when the code is a
+  string and an own key (`hasOwnProperty.call`), so `'constructor'`
+  reads as `no-figures`, as Swift's nil `ImportProblem?` does (C-179).
+  At `2ac5180` the table was read as a plain object: `'constructor'`
+  found `Object` and printed `undefined`.
 - **`importPrivacyNote(writeState)`** (02's `routeWriteState`):
   `'public'` → `{ kind: 'public', text: routePublicWords() }` (05,
   in the viewer's system: "Routes are public for good once saved. The
@@ -2066,9 +2093,10 @@ public enum WorkoutFile {
 public enum WorkoutFileInput: Sendable { case text(String), bytes(Data) }
 ```
 
-- `fileProblemLine`'s `code` may be any string on the web; Swift's
+- `fileProblemLine`'s `code` may be any value on the web (anything but
+  one of the four own keys reads as `unknown` since #175); Swift's
   `FileProblem?` nil reads as `unknown`.
-- `sportFromFit` reads own keys only (C-179). The number form takes a
+- `sportFromFit` reads own keys only (C-179), as the web does since #175. The number form takes a
   `SourceValue.number`; 1.5 and `NaN` are nil.
 - `summarise` reads `ascent` and `calories` only when `.number` (a string
   is treated as absent, as `isNum` does).
@@ -3134,8 +3162,9 @@ or `distance: 1` → null.
 `MountainBikeRide`, `GravelRide`, `bi` + U+212A + `ing` → ride;
 `EMountainBikeRide`, `Workout` → null; `Swim`, `open water swimming` →
 swim; `Walk` walk; `Hike` hike; `Rowing`, `IndoorRowing` → row.
-`constructor`, `CONSTRUCTOR`, `__proto__` → nil in Swift (the JS returns
-an `Object.prototype` member; `v3a.mjs`). Swift: `true` has no form
+`constructor`, `CONSTRUCTOR`, `__proto__` → nil in Swift, and null on
+the web since #175 (`42a9fe7`; at `2ac5180` the JS returned an
+`Object.prototype` member; `v3a.mjs`). Swift: `true` has no form
 (`SourceValue` is a number or a string), and format `kml` none
 (`WorkoutFileFormat` is GPX or FIT).
 
@@ -3653,8 +3682,9 @@ workout in this file: it has no distance or time." (the JS's `'weird'`);
 no start time."; (`c.fit`, no-start, 1) a workout (the JS's 1.4); the
 JS's 1.5 is 2 workouts; (`c.fit`, no-figures, −2) "Couldn’t import a
 workout in c.fit: it has no distance or time.". The JS's (`c.fit`,
-`'constructor'`) prints "…: undefined." and has no Swift case
-(C-179).
+`'constructor'`) has no Swift case (C-179); since #175 (`42a9fe7`) it
+prints "Couldn’t import a workout in c.fit: it has no distance or
+time.", nil's line (at `2ac5180` it printed "…: undefined.").
 
 #### 5.6.5 Already here, twins, elsewhere (`wi2.mjs`; bench "importCandidates: Already here (the rkey, the same workout), Already in another tracker")
 
@@ -4286,10 +4316,12 @@ hands them to `WorkoutFileReader.read`.
   `SPORT_CODES`, `ENTITIES`, `FILE_PROBLEMS`, `WORKOUT_PROBLEMS` and any
   like them in other specs) reads the table's own keys; the JS prototype
   members (`constructor`, `__proto__`, …) are never a value. Where the JS
-  result differs (`sportFromFit("constructor")`,
+  result differed at `2ac5180` (`sportFromFit("constructor")`,
   `workoutProblemLine(name, "constructor")`), the Swift result is nil (a
-  typed `ImportProblem?` can't name such a code) and the web behaviour is
-  a bug (below). Precedent: 05's `own(table, key)`.
+  typed `ImportProblem?` can't name such a code). The web's behaviour
+  was a bug, fixed on main by #175 (`42a9fe7`), so the web now gives the
+  port's results (below). The rule stays for the port. Precedent: 05's
+  `own(table, key)`.
 - **C-180 GPX times.** `timeOf` reads with 01's `JSDate.parse` plus
   two forms V8 accepts and GPX writers emit: `YYYY-MM-DD HH:MM:SS[.fff]`
   with a space for the `T` (local time, as without an offset) and RFC
@@ -4406,24 +4438,26 @@ digits (`+011496`, `-001143`, `+275760`) and throws outside ±8.64e15 ms
   the same in Swift, since a file and a Health import on either platform
   must store the same integers.
 
-**Web fixes for the owner** (not iOS work): `routeParse.js` looks words up
-in plain objects, so a GPX whose `<type>` is `constructor` (in a case the
-camel-case step leaves whole: `CONSTRUCTOR`, ` Constructor `) gets a sport
-that is a function, the worker's `postMessage` throws `DataCloneError`,
-and the page parses the file on its own thread (`__proto__` gives
-`Object.prototype`, which clones as `{}` and reads as a sport the app
-doesn't know: harmless, 2.2.9); `fileProblemLine(name, 'constructor')`
-prints `function Object() { [native code] }` (`'toString'` its own
-function). `Object.hasOwn` in `sportFromFit`, `decodeEntities` and
-`fileProblemLine` would end it (the bench has no such case).
-`workoutImport.js`'s `workoutProblemLine(name, 'constructor')` reads
-`WORKOUT_PROBLEMS` the same way and prints `…: undefined.` (5.6.4);
-`Object.hasOwn` there too. PR #175 (open) makes these fixes, with
-`Object.prototype.hasOwnProperty.call` (the web's own convention, as in
-`units.js`; `Object.hasOwn` is missing before Safari 15.4) and a new
-`routeParse.js#isFileProblem`; once it merges, the web gives the port's
-results for these inputs (`&constructor;` stays as written, the sport
-and the problem line read as unknown).
+**Web fixes for the owner** (not iOS work; fixed on main by #175,
+`42a9fe7`): at `2ac5180` `routeParse.js` looked words up in plain
+objects, so a GPX whose `<type>` was `constructor` (in a case the
+camel-case step leaves whole: `CONSTRUCTOR`, ` Constructor `) got a sport
+that was a function, the worker's `postMessage` threw `DataCloneError`,
+and the page parsed the file on its own thread (`__proto__` gave
+`Object.prototype`, which cloned as `{}` and read as a sport the app
+doesn't know, 2.2.9); `fileProblemLine(name, 'constructor')` printed
+`function Object() { [native code] }` (`'toString'` its own function),
+and `workoutImport.js`'s `workoutProblemLine(name, 'constructor')`
+printed `…: undefined.` (5.6.4). #175 reads every one of those tables by
+own key, with `Object.prototype.hasOwnProperty.call` (the web's own
+convention, as in `units.js`; `Object.hasOwn` is missing before Safari
+15.4), and adds `routeParse.js#isFileProblem`, which the worker reads.
+The web now gives the port's results for these inputs, checked with
+Node 22 on the merged tree: `&constructor;` stays as written, the sport
+is null, the problem lines read `unknown` and `no-figures`, and a
+`__proto__` type on a run gives cadence 152 spm (2.2.9).
+`check-routes` gained a group for it (843 checks) and
+`check-workout-import` four rows (172).
 
 **Build-plan items (README):**
 
@@ -4551,3 +4585,26 @@ section below now says what was built and why.
 | 5.5.8 | Build (2026-12-17): the "With 07" rows go with K2.4a's `TrackerMetrics` | README K2.4a |
 | 5.6.1 | Build (2026-12-17): `workout-import.json` also holds the seven-file `readWorkoutFiles` run; built at S0.8 | S0.8's build |
 | Verification log | Build (2026-12-17): the first and second passes' "Not verified" notes say what is since built and checked | K2.1b, K2.1c |
+
+### Merge (2026-12-17: main `42a9fe7`, #175's own keys)
+
+Main moved from `2ac5180` to `42a9fe7` with #177 (P9.2, P9.3) and #175.
+#177 touched none of this spec's seven files. #175 changed three:
+`routeParse.js` (its tables read by own key, `isFileProblem`),
+`routeParse.worker.js` (it reads `isFileProblem`) and `workoutImport.js`
+(`workoutProblemLine` by own key). That is C-179, so the port's results
+are unchanged and the web now matches them. Checked with Node 22 on the
+merged tree: `check-routes` 843 pass, `check-workout-import` 172/172,
+`check-workouts` 672/672, and a probe of each changed input against the
+same probe at `2ac5180`.
+
+| Section | Change | Rests on |
+|---|---|---|
+| Header, benches | Merge (2026-12-17): the files at `42a9fe7`; the benches' counts at both commits | `git diff 2ac5180 42a9fe7`; Node 22 |
+| 0 facts 12, 14 | Merge (2026-12-17): the web reads own keys since #175; what it printed at `2ac5180` | #175; Node 22 |
+| 1.2 | Merge (2026-12-17): 882 lines; `isFileProblem` | `routeParse.js` |
+| 1.6 | Merge (2026-12-17): `WORKOUT_PROBLEMS` read by own key | `workoutImport.js` |
+| 2.2.1, 2.2.3, 2.2.9 | Merge (2026-12-17): `isFileProblem`, `hasOwn(ENTITIES, …)`, `hasOwn(SPORT_NAMES, …)`; a `__proto__` type's cadence now 152 spm on the web too | Node 22 (`{"sport":null,"cadence":152,"cadenceUnit":"spm","sportNamed":true}`) |
+| 2.4, 2.6.2 | Merge (2026-12-17): the worker's `isFileProblem`; `workoutProblemLine`'s own-key `why` | #175 |
+| 3.4, 5.2.8, 5.6.4 | Merge (2026-12-17): the web's results now nil's | Node 22 |
+| For 00 (C-179), web fixes | Merge (2026-12-17): fixed on main by #175; the rule stays for the port | 00's C-179 row |

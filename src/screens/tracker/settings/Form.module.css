@@ -128,6 +128,14 @@
   }
 }
 
+/* A card inside a chosen ChoiceCard (a goal's checkpoints, D-30): the
+   ChoiceCard is sunken already, so the card is the surface with a hairline
+   ring at every size. */
+.onCard {
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
 .itemHead {
   display: flex;
   align-items: center;

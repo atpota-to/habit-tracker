@@ -2,7 +2,7 @@
 // §3.2–§3.4). The rows over the lens machinery and the envelope (items 5,
 // 7, 11, 12 and 21's envelope half, the Codable pass-through, `RecordPatch`
 // and `RepoRecord`'s decoding rules) come first; the record and def lenses'
-// rows (items 1–4, 6, 8–10, 13–20, 22 and the typed halves of 7, 12 and 21:
+// rows (items 1–4, 6, 8–10, 13–20, 22, 23 and the typed halves of 7, 12 and 21:
 // `EntryValue.value`, `TrackerValue.color`, `entry.fields`,
 // `part.lens.route`) follow in the extension below. Item 14 builds its
 // maximal records from the repo's lexicons (Support/Lexicons.swift).
@@ -826,6 +826,73 @@ extension LensRoundTripTests {
         let absent = try decode(PreferencesValue.self, #"{"theme":"dark"}"#)
         #expect(absent.units == nil)
         #expect(try sortedJSON(absent) == #"{"theme":"dark"}"#)
+    }
+
+    // MARK: Since 42a9fe7 (item 23: P9.2, P9.3, D-30)
+
+    /// Item 23: a list tracker whose goal is `goalForm.goalFromForm`'s print
+    /// (Node 22, `TZ=Europe/London`): 24 books by 31 December, counted from
+    /// 1 January, two checkpoints (the form orders them toward the target).
+    static let plannedBooks = #"{"$type":"to.atpota.tracker.list","name":"Books","inputMethod":"note","visibility":"public","createdAt":"2026-01-01T09:00:00.000Z","goal":{"type":"reach","basis":"count","targetValue":24,"deadline":"2026-12-31T12:00:00.000Z","checkpoints":[{"value":6},{"value":12,"date":"2026-06-30T12:00:00.000Z","name":"Halfway"}],"countFrom":"start","startDate":"2026-01-01T12:00:00.000Z"}}"#
+
+    @Test func item23AGoalWithAPlan() throws {
+        var t = try decode(TrackerValue.self, Self.plannedBooks)
+        let goal = try #require(t.goal)
+        #expect(goal.type == .reach && goal.basis == .count && goal.targetValue == 24)
+        #expect(goal.deadline == "2026-12-31T12:00:00.000Z")
+        #expect(goal.startDate == "2026-01-01T12:00:00.000Z")
+        #expect(goal.countFrom == .start)
+        #expect(goal.countFromRaw == "start")
+        let cps = try #require(goal.checkpoints)
+        #expect(cps.count == 2)
+        #expect(cps[0].value == 6 && cps[0].date == nil && cps[0].name == nil)
+        #expect(cps[0].raw == ["value": 6])
+        #expect(cps[1].value == 12)
+        #expect(cps[1].date == "2026-06-30T12:00:00.000Z")
+        #expect(cps[1].name == "Halfway")
+        #expect(try sortedJSON(t) == (try sortedLiteral(Self.plannedBooks)))
+        // An edit through the nested lenses changes one key.
+        t.goal?.checkpoints?[1].name = "Half"
+        #expect(try sortedJSON(t) == (try sortedLiteral(Self.plannedBooks.replacingOccurrences(of: "Halfway", with: "Half"))))
+        // Removing countFrom removes the key (absent reads all), never null.
+        t.goal?.countFrom = nil
+        #expect(t.goal?.has("countFrom") == false)
+        #expect(t.goal?.countFromRaw == nil)
+        #expect(t.goal?.startDate == "2026-01-01T12:00:00.000Z")
+        t.goal?.countFrom = .all
+        #expect(t.goal?.raw["countFrom"] == "all")
+    }
+
+    @Test func item23UnknownPlanValuesStay() throws {
+        let json = Self.plannedBooks
+            .replacingOccurrences(of: #""countFrom":"start""#, with: #""countFrom":"since""#)
+            .replacingOccurrences(of: #"{"value":6}"#, with: #"{"value":"6","futureCheckpointKey":true}"#)
+            .replacingOccurrences(of: #""startDate":"2026-01-01T12:00:00.000Z""#, with: #""startDate":20260101"#)
+        let t = try decode(TrackerValue.self, json)
+        let goal = try #require(t.goal)
+        #expect(goal.countFrom == nil)
+        #expect(goal.countFromRaw == "since")
+        #expect(goal.startDate == nil)
+        #expect(goal.raw["startDate"] == 20260101)
+        let first = try #require(goal.checkpoints?.first)
+        #expect(first.value == nil)
+        #expect(first.raw["value"] == "6")
+        #expect(first.raw["futureCheckpointKey"] == true)
+        #expect(try sortedJSON(t) == (try sortedLiteral(json)))
+        for kept in [#""countFrom":"since""#, #""value":"6""#, #""futureCheckpointKey":true"#, #""startDate":20260101"#] {
+            #expect(try sortedJSON(t).contains(kept))
+        }
+        // A non-object checkpoint reads as none, and stays until a typed set.
+        var odd = try decode(Goal.self, #"{"type":"reach","checkpoints":[{"value":3},"x",null]}"#)
+        #expect(odd.checkpoints?.map(\.value) == [3])
+        #expect(odd.raw["checkpoints"]?.arrayValue?.count == 3)
+        let typed = odd.checkpoints
+        odd.checkpoints = typed
+        #expect(odd.raw["checkpoints"] == [["value": 3]])
+        // The challenge's #goal declares none of the three: the one lens reads nil.
+        let challenge = try decode(ChallengeValue.self, #"{"name":"Read","substrate":"list","goal":{"type":"reach","basis":"count","targetValue":12}}"#)
+        #expect(challenge.goal?.startDate == nil && challenge.goal?.countFrom == nil && challenge.goal?.checkpoints == nil)
+        #expect(GoalCountFrom.allCases.map(\.rawValue) == ["all", "start"])
     }
 
     // MARK: The other lenses

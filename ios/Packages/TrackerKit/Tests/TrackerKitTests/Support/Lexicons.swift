@@ -448,9 +448,15 @@ enum LensTables {
                 "type": LensProp(\Goal.type), "basis": LensProp(\Goal.basis), "key": LensProp(\Goal.key),
                 "aggregation": LensProp(\Goal.aggregation), "direction": LensProp(\Goal.direction),
                 "targetValue": LensProp(\Goal.targetValue), "min": LensProp(\Goal.min), "max": LensProp(\Goal.max),
-                "deadline": LensProp(\Goal.deadline), "cadence": LensProp(\Goal.cadence),
+                "deadline": LensProp(\Goal.deadline), "startDate": LensProp(\Goal.startDate),
+                "countFrom": LensProp(\Goal.countFrom), "checkpoints": LensProp(\Goal.checkpoints),
+                "cadence": LensProp(\Goal.cadence),
                 "startValue": LensProp(\Goal.startValue), "period": LensProp(\Goal.period),
                 "rollingWindowDays": LensProp(\Goal.rollingWindowDays), "scope": LensProp(\Goal.scope),
+            ]),
+            "checkpoint": .of(Checkpoint.self, [
+                "value": LensProp(\Checkpoint.value), "date": LensProp(\Checkpoint.date),
+                "name": LensProp(\Checkpoint.name),
             ]),
             "cadence": .of(Cadence.self, [
                 "frequency": LensProp(\Cadence.frequency), "timesPerPeriod": LensProp(\Cadence.timesPerPeriod),

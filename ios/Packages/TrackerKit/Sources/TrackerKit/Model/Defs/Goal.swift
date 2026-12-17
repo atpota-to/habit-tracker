@@ -1,6 +1,10 @@
-// `#goal` and `#cadence` (docs/ios/port/01-model.md §2.2, §4.6): the shared
-// defs, byte-identical across number, time, list, dataset, game and the
-// challenge. A goal's status is derived, never stored (04 `GoalEngine`).
+// `#goal`, `#checkpoint` and `#cadence` (docs/ios/port/01-model.md §2.2,
+// §4.6): the shared defs, byte-identical across number, time, list, dataset
+// and game. The challenge's `#cadence` is byte-identical too; its `#goal` is
+// the trackers' less `startDate`, `countFrom` and `checkpoints` (its own
+// description aside), and it declares no `#checkpoint` (P9.2, P9.3, D-30).
+// One `Goal` lens reads both. A goal's status is derived, never stored (04
+// `GoalEngine`), and so is its plan's pace (`goalPace.js`).
 //
 // Written in K1.2 (a) because `Kinds`' `hasActiveGoal` reads it; K1.2 (b)
 // writes the other def lenses beside it.
@@ -21,6 +25,12 @@ public struct Goal: LexiconObject {
     public var min: Int? { get { read("min") } set { write("min", newValue) } }
     public var max: Int? { get { read("max") } set { write("max", newValue) } }
     public var deadline: String? { get { read("deadline") } set { write("deadline", newValue) } }
+    /// P9.2: when the plan began, a datetime (04 `Dates.stampDay` reads its day).
+    public var startDate: String? { get { read("startDate") } set { write("startDate", newValue) } }
+    /// P9.3: what a total or a count counts from (knownValues, open).
+    public var countFrom: GoalCountFrom? { get { read("countFrom") } set { write("countFrom", newValue) } }
+    /// P9.2: the stepping stones short of `targetValue`, in order (at most 12).
+    public var checkpoints: [Checkpoint]? { get { read("checkpoints") } set { write("checkpoints", newValue) } }
     public var cadence: Cadence? { get { read("cadence") } set { write("cadence", newValue) } }
     public var startValue: Int? { get { read("startValue") } set { write("startValue", newValue) } }
     public var period: GoalPeriod? { get { read("period") } set { write("period", newValue) } }
@@ -29,6 +39,10 @@ public struct Goal: LexiconObject {
 
     /// The raw `type` string, so an unknown type stays visible.
     public var typeRaw: String? { read("type") }
+
+    /// The raw `countFrom` string, so an unknown one stays visible (the JS
+    /// counts from the start only on `=== 'start'`).
+    public var countFromRaw: String? { read("countFrom") }
 
     /// JS `goal?.type != null`: any non-null `type`, an unknown string
     /// included, makes the goal active (01 §4.3).
@@ -39,6 +53,23 @@ public struct Goal: LexiconObject {
 
     public var effectiveBasis: GoalBasis { basis ?? .value }
     public var effectiveStartValue: Int { startValue ?? 0 }
+}
+
+/// `#checkpoint` (P9.2, D-30): a figure short of a reach goal's target, with
+/// an optional day to reach it by and an optional name.
+public struct Checkpoint: LexiconObject {
+    public var raw: JSONObject
+    public init(raw: JSONObject) { self.raw = raw }
+
+    /// Required by the lexicon, with no fallback: scaled like the goal's
+    /// `targetValue`. Which entries count as checkpoints is `goalPace.js`'s
+    /// (`checkpointsOf`: a finite `Number(c.value)`), read from `raw`.
+    public var value: Int? { get { read("value") } set { write("value", newValue) } }
+    /// The day to reach it by, a datetime (the app writes its noon UTC,
+    /// 04 `Dates.dayStamp`).
+    public var date: String? { get { read("date") } set { write("date", newValue) } }
+    /// Its words (`"Halfway"`), string(300/60).
+    public var name: String? { get { read("name") } set { write("name", newValue) } }
 }
 
 /// `#cadence`.

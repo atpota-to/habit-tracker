@@ -805,7 +805,8 @@
           "aggregation": "sum",
           "direction": "increase",
           "targetValue": 12,
-          "deadline": "2027-10-18T19:20:00.000Z"
+          "deadline": "2027-10-18T12:00:00.000Z",
+          "startDate": "2026-10-18T12:00:00.000Z"
         }
       },
       "imperial": {
@@ -821,7 +822,8 @@
           "aggregation": "sum",
           "direction": "increase",
           "targetValue": 12,
-          "deadline": "2027-10-18T19:20:00.000Z"
+          "deadline": "2027-10-18T12:00:00.000Z",
+          "startDate": "2026-10-18T12:00:00.000Z"
         }
       }
     },
@@ -895,7 +897,8 @@
           "aggregation": "sum",
           "direction": "increase",
           "targetValue": 100000000,
-          "deadline": "2026-11-17T19:20:00.000Z"
+          "period": "month",
+          "scope": "current"
         }
       },
       "imperial": {
@@ -912,7 +915,8 @@
           "aggregation": "sum",
           "direction": "increase",
           "targetValue": 100000000,
-          "deadline": "2026-11-17T19:20:00.000Z"
+          "period": "month",
+          "scope": "current"
         }
       }
     },
@@ -1041,7 +1045,7 @@
       "shape": "bars",
       "glyph": "book",
       "metric": {
-        "name": "Read 30 books this year",
+        "name": "Read 30 books in a year",
         "icon": "📚",
         "color": "mustard",
         "inputMethod": "value",
@@ -1053,11 +1057,12 @@
           "aggregation": "sum",
           "direction": "increase",
           "targetValue": 30,
-          "deadline": "2027-10-18T19:20:00.000Z"
+          "deadline": "2027-10-18T12:00:00.000Z",
+          "startDate": "2026-10-18T12:00:00.000Z"
         }
       },
       "imperial": {
-        "name": "Read 30 books this year",
+        "name": "Read 30 books in a year",
         "icon": "📚",
         "color": "mustard",
         "inputMethod": "value",
@@ -1069,7 +1074,8 @@
           "aggregation": "sum",
           "direction": "increase",
           "targetValue": 30,
-          "deadline": "2027-10-18T19:20:00.000Z"
+          "deadline": "2027-10-18T12:00:00.000Z",
+          "startDate": "2026-10-18T12:00:00.000Z"
         }
       }
     },
@@ -1261,7 +1267,8 @@
           "aggregation": "sum",
           "direction": "increase",
           "targetValue": 24,
-          "deadline": "2027-10-18T19:20:00.000Z"
+          "deadline": "2027-10-18T12:00:00.000Z",
+          "startDate": "2026-10-18T12:00:00.000Z"
         }
       },
       "imperial": {
@@ -1277,7 +1284,8 @@
           "aggregation": "sum",
           "direction": "increase",
           "targetValue": 24,
-          "deadline": "2027-10-18T19:20:00.000Z"
+          "deadline": "2027-10-18T12:00:00.000Z",
+          "startDate": "2026-10-18T12:00:00.000Z"
         }
       }
     },
@@ -1359,7 +1367,7 @@
       "shape": "bars",
       "glyph": "book",
       "metric": {
-        "name": "Read 24 books this year",
+        "name": "Read 24 books in a year",
         "icon": "📚",
         "color": "moss",
         "inputMethod": "value",
@@ -1371,11 +1379,12 @@
           "aggregation": "sum",
           "direction": "increase",
           "targetValue": 24,
-          "deadline": "2027-10-18T19:20:00.000Z"
+          "deadline": "2027-10-18T12:00:00.000Z",
+          "startDate": "2026-10-18T12:00:00.000Z"
         }
       },
       "imperial": {
-        "name": "Read 24 books this year",
+        "name": "Read 24 books in a year",
         "icon": "📚",
         "color": "moss",
         "inputMethod": "value",
@@ -1387,7 +1396,8 @@
           "aggregation": "sum",
           "direction": "increase",
           "targetValue": 24,
-          "deadline": "2027-10-18T19:20:00.000Z"
+          "deadline": "2027-10-18T12:00:00.000Z",
+          "startDate": "2026-10-18T12:00:00.000Z"
         }
       }
     },
@@ -1529,7 +1539,7 @@
       "shape": "bars",
       "glyph": "amount",
       "metric": {
-        "name": "Watch 52 films this year",
+        "name": "Watch 52 films in a year",
         "icon": "🍿",
         "color": "slate",
         "inputMethod": "value",
@@ -1541,11 +1551,12 @@
           "aggregation": "sum",
           "direction": "increase",
           "targetValue": 52,
-          "deadline": "2027-10-18T19:20:00.000Z"
+          "deadline": "2027-10-18T12:00:00.000Z",
+          "startDate": "2026-10-18T12:00:00.000Z"
         }
       },
       "imperial": {
-        "name": "Watch 52 films this year",
+        "name": "Watch 52 films in a year",
         "icon": "🍿",
         "color": "slate",
         "inputMethod": "value",
@@ -1557,7 +1568,8 @@
           "aggregation": "sum",
           "direction": "increase",
           "targetValue": 52,
-          "deadline": "2027-10-18T19:20:00.000Z"
+          "deadline": "2027-10-18T12:00:00.000Z",
+          "startDate": "2026-10-18T12:00:00.000Z"
         }
       }
     },

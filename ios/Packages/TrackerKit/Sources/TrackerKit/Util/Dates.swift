@@ -1,6 +1,7 @@
 // `src/utils/dates.js` (docs/ios/port/04-utils-core.md §1.12, §2.12.1, §3.3):
 // local days, weeks and the small date readers the screens share, plus a
-// route's day in words (`routeDayWords`, web P8.6).
+// route's day in words (`routeDayWords`, web P8.6) and a goal's stored days
+// (`dayStamp`, `stampDay`, web P9.2: noon UTC, the same day in every zone).
 //
 // LOCAL DAYS. Every key is a local civil day `YYYY-MM-DD` in `cal`'s zone (the
 // day `todayLocalDate`, `analytics.localKey` and the per-day entry rkey use).
@@ -188,7 +189,9 @@ public struct Dates: Sendable {
     /// ISO instant of its local midnight (`"2026-10-31"` →
     /// `"2026-10-31T00:00:00.000Z"` in London), or nil when it isn't one (a
     /// month past 12 or a day past 31; a day past the month's end rolls). How
-    /// a goal's deadline and a challenge's dates are written.
+    /// the spec parser's `by` date is written (`spec.js#parseSpec`). A goal's
+    /// days are `dayStamp`s since P9.2 (D-30), and a challenge's dates are
+    /// `Groups.dayIso`'s noon UTC (06).
     public func dateToIso(_ typed: String?) -> String? {
         let s = JSText.trim(typed ?? "")
         guard LocalDay.isValid(s), let midnight = cal.parseLocal(day: s) else { return nil }
@@ -201,6 +204,68 @@ public struct Dates: Sendable {
     public func isoToDate(_ iso: String?) -> String {
         guard let iso, !iso.isEmpty, let d = JSDate.parse(iso, cal: cal) else { return "" }
         return dayKey(d)
+    }
+
+    /// `dayStamp(key)` (P9.2, D-30): a calendar day as a goal stores it (By
+    /// when, a checkpoint's date, the plan's `startDate`), its noon UTC, so
+    /// the date part is the same day for every reader in every zone
+    /// (`"2026-10-31"` → `"2026-10-31T12:00:00.000Z"`). The key is trimmed
+    /// (JS whitespace) and must be `YYYY-MM-DD` in ASCII digits naming a real
+    /// day of the proleptic Gregorian calendar, years 0000…9999 (`0000-02-29`
+    /// is one); nil for anything else, a rolled day such as `2026-02-31`
+    /// included (the JS's `toISOString().slice(0, 10) !== s`). No zone: the
+    /// same in every one.
+    public static func dayStamp(_ key: String?) -> String? {
+        let s = JSText.trim(key ?? "")
+        guard let ymd = JSEpoch.isoDay(s), (1 ... 12).contains(ymd.month), (1 ... 31).contains(ymd.day) else {
+            return nil
+        }
+        // `new Date(`${s}T12:00:00.000Z`)`: V8 reads month 1…12 and day 1…31
+        // and rolls a day past the month's end; the round trip refuses it.
+        let days = JSEpoch.daysFromCivil(year: ymd.year, month: ymd.month, day: ymd.day)
+        guard let stamp = ISOTime.string(ms: Double(days * JSEpoch.msPerDay + 12 * 3_600_000)),
+              stamp.utf8.prefix(10).elementsEqual(s.utf8) else { return nil }
+        return stamp
+    }
+
+    /// `dayStamp(key)` over a raw value, as the JS reads one: `String(key ||
+    /// '')` (`jsTruthy`, then `jsString`), so a falsy value is nil and an
+    /// array of one day key is that key.
+    public static func dayStamp(raw: JSONValue?) -> String? {
+        dayStamp(jsTruthy(raw) ? jsString(raw) : "")
+    }
+
+    /// `stampDay(iso)` (P9.2): the day a goal's stored date names, `""` for
+    /// none. A day stamp, `YYYY-MM-DDT12:00:00Z` or `…T12:00:00.000Z` in
+    /// ASCII digits exactly, gives its first ten characters unvalidated
+    /// (`"2026-02-31T12:00:00Z"` → `"2026-02-31"`); anything else is
+    /// `isoToDate`, the local day in `cal`'s zone of an older full instant (a
+    /// deadline written as local midnight before P9.2, a preset's "in 365
+    /// days", a start stamped as the moment it was set), with `isoToDate`'s
+    /// differences from V8 (04 §2.12.1: a form 01's `JSDate` refuses is `""`,
+    /// and the local day follows the platform's zone data, as V8 follows ICU's).
+    public func stampDay(_ iso: String?) -> String {
+        guard let iso, !iso.isEmpty else { return "" }
+        if let day = Dates.noonStampDay(iso) { return day }
+        return isoToDate(iso)
+    }
+
+    /// `stampDay(iso)` over a raw value, as the JS reads one: a falsy value
+    /// is `""`, anything else its `String(iso)` (`jsString`).
+    public func stampDay(raw: JSONValue?) -> String {
+        jsTruthy(raw) ? stampDay(jsString(raw)) : ""
+    }
+
+    /// `/^\d{4}-\d{2}-\d{2}T12:00:00(\.000)?Z$/` (ASCII digits, no other
+    /// text after the `Z`): the first ten characters, else nil.
+    static func noonStampDay(_ s: String) -> String? {
+        let b = Array(s.utf8)
+        let noon = Array("T12:00:00".utf8)
+        guard b.count == 20 || b.count == 24, JSEpoch.isoDay(String(decoding: b[0 ..< 10], as: UTF8.self)) != nil,
+              b[10 ..< 19].elementsEqual(noon) else { return nil }
+        let tail = b[19...]
+        guard tail.elementsEqual("Z".utf8) || tail.elementsEqual(".000Z".utf8) else { return nil }
+        return String(decoding: b[0 ..< 10], as: UTF8.self)
     }
 
     /// `plusDays(n, from)`: the day key `n` days after `from` (negative goes

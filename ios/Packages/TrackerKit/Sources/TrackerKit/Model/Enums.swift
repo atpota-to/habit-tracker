@@ -44,6 +44,10 @@ public enum ReachAggChoice: String, CaseIterable, Sendable { case latest, sum, m
 public enum GoalDirection: String, LexEnum { case increase, decrease }
 public enum GoalPeriod: String, LexEnum { case day, week, month, rolling }
 public enum GoalScope: String, LexEnum { case current, overall }
+
+/// `#goal.countFrom` (P9.3, D-30; knownValues, open): absent or unknown is
+/// `all`. The challenge's `#goal` carries none.
+public enum GoalCountFrom: String, LexEnum { case all, start }
 public enum CadenceFrequency: String, LexEnum { case daily, weekly, monthly, yearly }
 public enum PresetOp: String, LexEnum { case set, add }
 

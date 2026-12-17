@@ -75,6 +75,7 @@ import { cleanConnection } from './connection.js'
 import { toDraftRoundFields } from '../constants/gamePresets.js'
 import { generateRkey } from './tid.js'
 import { fromStored, toStored } from './scale.js'
+import { dayKey, dayStamp } from './dates.js'
 import { formatNum } from './format.js'
 import { formatDurationPadded } from './duration.js'
 import { labelName, labelOf } from './labels.js'
@@ -85,6 +86,7 @@ import * as U from './units.js'
 import { presetBaseStored, presetPickedUnit } from '../constants/onboardingPresets.js'
 import { cleanMetrics, suggestedLabel } from './trackerMetrics.js'
 import { ROUTE_VISIBILITIES } from './workout.js'
+import { mapGoalFigures } from './goalPace.js'
 
 /**
  * A fresh draft. `config` holds the per-kind settings as the editors keep
@@ -540,7 +542,6 @@ export function pickPreset(d, p) {
  * moves to the free precision, reading the same figure in the unit it was
  * read in (trackerForm.js#pickKind un-measures first, so this is the net).
  */
-const GOAL_FIGURES = ['targetValue', 'min', 'max', 'startValue']
 export function withConnection(d) {
   const base = d.substrate === 'number' ? d : applyPreset(d, presetFor('number', 'value'))
   const out = { ...base, connection: d.connection || { metric: 'count', dateField: 'createdAt' } }
@@ -556,12 +557,7 @@ export function withConnection(d) {
       rest.scale = to
       const g = base.goal
       if (g?.type && g.basis !== 'count') {
-        const goal = { ...g }
-        for (const k of GOAL_FIGURES) {
-          if (g[k] == null || !Number.isFinite(Number(g[k]))) continue
-          goal[k] = toStored(U.storedToDisplay(Number(g[k]), measure, { unit: pick }), to)
-        }
-        out.goal = goal
+        out.goal = { ...mapGoalFigures(g, (v) => toStored(U.storedToDisplay(v, measure, { unit: pick }), to)) }
       }
     }
   }
@@ -674,9 +670,10 @@ export function specReadBack(d) {
 
 // A preset's goal descriptor (REAL figures: `{ type, frequency,
 // timesPerPeriod, rate, basis, key, aggregation, direction, targetValue,
-// dueInDays }`) → the stored #goal, as `buildPresetFields` builds it: the
-// target scaled into the record's units (a count target stays a whole
-// number), a deadline `dueInDays` from `now` as a full ISO datetime.
+// period, scope, dueInDays }`) → the stored #goal, as `buildPresetFields`
+// builds it: the target scaled into the record's units (a count target
+// stays a whole number), a deadline `dueInDays` from `now` and the plan's
+// start today, as day stamps (noon UTC of the local day, D-30).
 // `storeTarget` turns a REAL target into the stored integer (a measuring
 // preset's converts its metric figure to the base unit first).
 function presetGoal(g, scale, now, storeTarget = (x) => toStored(x, scale)) {
@@ -692,7 +689,12 @@ function presetGoal(g, scale, now, storeTarget = (x) => toStored(x, scale)) {
     const goal = { type: 'reach', basis, aggregation: g.aggregation || 'sum', direction: g.direction || 'increase' }
     if (g.key) goal.key = g.key
     if (g.targetValue != null) goal.targetValue = basis === 'count' ? Math.round(g.targetValue) : storeTarget(g.targetValue)
-    if (g.dueInDays) goal.deadline = new Date(now.getTime() + g.dueInDays * 86400000).toISOString()
+    if (g.period) goal.period = g.period
+    if (g.scope) goal.scope = g.scope
+    if (g.dueInDays) {
+      goal.deadline = dayStamp(dayKey(new Date(now.getTime() + g.dueInDays * 86400000)))
+      goal.startDate = dayStamp(dayKey(now))
+    }
     return goal
   }
   return undefined

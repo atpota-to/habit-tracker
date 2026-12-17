@@ -20,20 +20,29 @@ five things only the native app has:
 - **Supporting the app** with an App Store subscription through StoreKit
   (24-supporters-storekit.md). The web keeps Stripe and Patreon.
 
-**Status (2026-12-17): the specs follow the web app at `2ac5180` and the
-backend as built; TrackerKit is started.** `2ac5180` is main after PRs #173
+**Status (2026-12-17): the specs follow the web app at `2ac5180`, plus
+#177's own edits (S0.9 carries the rest), and the backend as built;
+TrackerKit is started.** `2ac5180` is main after PRs #173
 (P9.1, the sign-in and several accounts) and #172, on 2026-12-16. Built on
 Linux (PR #174): the two backend changes (S0.5, S0.7; not deployed), the
 package and data halves of Phase 0 (S0.2, S0.4), and Phase 1 (K1.1 to
 K1.4): 259 tests in 30 suites, no warnings. Then, on 2026-12-17, the export
 tool's routes part (S0.8) and Phase 2's first items (K2.1, K2.1a, K2.1b,
 K2.1c: dates and durations, units and figures, workouts and routes, the
-GPX and FIT readers): 480 tests in 45 suites, no warnings. There is no
-app, widget or Xcode project yet.
+GPX and FIT readers): 480 tests in 45 suites; and at the merge of main
+(`42a9fe7`), #177's goal plan in the model and `Dates.dayStamp` and
+`stampDay`: 487 tests in 45 suites, no warnings. There is no app, widget
+or Xcode project yet.
 The specs were first written from the source at `80b1978` (2026-10-19),
 brought up to `71efad6` (main after PR #164) on 2026-11-22, to `ddecb23`
 (PRs #163 and #166 to #169: Phase 8, write access, motion, the legal pages)
 on 2026-12-16, and to `2ac5180` on 2026-12-17, with what the build found.
+The same day main moved to `42a9fe7` (#177, P9.2 and P9.3, D-30: a goal's
+plan, its checkpoints and the pace; #175, three small web fixes) and was
+merged into this branch: #177's own edits to 01, 04, 05 and 06 are
+carried, and so are #175's fixes in 03, 09 and 10. The rest of #177 is
+not carried yet: [S0.9](#phase-0--setup) lists it, and it comes before
+K2.2's wave 3.
 Phase 8 brought three new specs, 07, 08 and 09. Every spec ends with update
 logs saying what changed, which web files it now follows and which vectors
 were recomputed; each log's "For 00 and the README" list was folded into
@@ -57,13 +66,16 @@ checked, 79 corrections. Every spec ends with its own verification log.
 2. On a Mac, read this file's [Mac setup](#mac-setup) and do Phase 0's Mac
    items (S0.1, S0.2's Mac half, S0.3, S0.6). In a Linux session, read
    [TrackerKit on Linux](#trackerkit-on-linux); the next items there are
-   K2.2 onwards (K2.2, then K2.3, K2.4, K2.4a and on through Phase 2).
+   S0.9 (the specs' carry of #177, no Swift; anywhere) and K2.2 onwards
+   (K2.2, then K2.3, K2.4, K2.4a and on through Phase 2). K2.2's wave 1
+   (steps 5 to 7) does not wait on S0.9; its wave 3 does.
 3. Take the first unchecked item in the [build plan](#build-plan). Each item
    names the spec sections it builds from; read those sections and the JS they
-   cite before writing Swift. The JS is the ground truth for behaviour (at `2ac5180`; if main
-   has moved on, run `git diff 2ac5180 main -- <the files the section
-   cites>` first and carry any change into the spec, as the 2026-12-16
-   update did), except
+   cite before writing Swift. The JS is the ground truth for behaviour (at `2ac5180`, plus
+   #177's own edits and 09's files at `42a9fe7`; S0.9 lists what of
+   `42a9fe7` is not carried yet; if main has moved on, run `git diff
+   42a9fe7 main -- <the files the section cites>` first and carry any
+   change into the spec, as the 2026-12-16 update did), except
    where 00 §7 or §8 records a deliberate deviation (for example C-12, C-43,
    C-45, C-60, I-41(a)); the artboards (`docs/design/artboards/png/`) are the
    ground truth for looks.
@@ -292,7 +304,7 @@ docker run --rm -v "$PWD":/w -w /w swift:6.4.1 swift test --package-path ios/Pac
 **Run**, from the repo root:
 
 ```sh
-swift test --package-path ios/Packages/TrackerKit          # 480 tests in 45 suites today
+swift test --package-path ios/Packages/TrackerKit          # 487 tests in 45 suites today
 
 # a clean build has no warnings: prints nothing
 rm -rf /tmp/tk && swift build --package-path ios/Packages/TrackerKit --scratch-path /tmp/tk --build-tests 2>&1 \
@@ -479,6 +491,105 @@ Phase 0's other open items need a Mac.
   §5.2.3's bytes; the route fixtures decode exactly). Porting
   `encodeFitForTest` to Swift stays optional (C-178); K3.3a reads these
   fixtures too.
+- [ ] **S0.9** Carry P9.2 and P9.3 (#177, D-30) into the specs. Main's
+  `42a9fe7` was merged into this branch on 2026-12-17. #177's own edits
+  to 01, 04, 05 and 06 are carried (each file's merge log row says what),
+  but not the rest of its web change. Spec work only, no Swift: for each
+  line below, read the JS on main (`git diff 2ac5180 42a9fe7 -- <file>`),
+  carry it into the named sections with Node 22 vectors from the bench
+  groups #177 added, and log it. It comes before K2.2's wave 3 (the goal
+  engine, goal words and goal form) and before K2.3, K2.5, K2.6 and K2.8,
+  which read it. The words: `docs/design/spec.md` §6 "Pace toward a goal"
+  and §7 "Pace words", `decisions.md` D-30, and the build spec's §11.
+  - **02**: `trackerStore.js#maybeAutoShare` (§2.12: a goal counting from
+    its start reads `deriveGoalStatus(...).met` and latches per start,
+    `goal:<stampDay(startDate)>`); `copyTracker` (§2.15: a goal with a
+    plan restarts through `goalPace.restartedGoal`, else a `startDate` it
+    already has is re-stamped today with `dayStamp`; a goal with neither
+    gets none).
+  - **04**: `goalPace.js` itself (837 lines; §1.7 names it, but it has no
+    §2 section, no Swift API and only §5.14's rows of `check-goal-pace`'s
+    405 checks); `goals.js#goalSeriesDays` (§2.6); the Swift API for
+    `GoalText`'s `countNouns`, `countText` and `goalSpan`, and for the
+    check-in's pace (§3; only `GoalEngine.countFromDay` is in §3.5).
+    Vectors still to carry: check-checkin-flow's four `pace:` groups
+    (§5.4), check-timeprojgame's checkpoint groups (§5.17),
+    check-tracker-form's three goal-form groups (§5.14) and
+    check-goal-pace's `countFrom` groups (§5.8).
+  - **05**: `trackerForm.js`: `rescaleGoal` (§2.3.2), `createBlocker(d, {
+    goal })` (§2.3.3), the goal step's `stepBlocker` (§2.3.7),
+    `goalLineFor`'s reach ending with `goalSpan` ("10 notes in all",
+    §2.3.12), `moveGoal` over `mapGoalFigures`, moving the checkpoints
+    (§2.3.23), and the new `CHECKPOINT_BLOCKER` and `checkpointBlocker`;
+    `trackerDraft.js#withConnection` over `mapGoalFigures` (§2.2.9);
+    `trackerPage.js`: `heroModel` (§2.5.2: "Since 1 Jan", the pace note,
+    `progress.mark`), `repeatsFigure` (§2.5.10: a total compares its
+    field too), and the new `goalFigureWords`, `headCarriesGoal`,
+    `planFigureSpec`, `paceClause`, `paceReading` and `goalPlanSections`;
+    `trackerPageLog.js#amountPlan` (§2.6: the period's entries from
+    `countFromDay`); `trackerSettings.js#goalEquals` (§2.4: a latest
+    reach keeps its cadence; a range, a count, a total and an average
+    drop theirs); `homeModel.js#trackerSubtitle` (§2.10.6, `paceClause`);
+    `boardTiles.js`: `tileModel` (§2.13.1: the pace, "since" in
+    `baseTile`) and `rowReading` (§2.13.2, `paceClause`); the vectors of
+    the new groups in `check-trackers`, `check-tracker-form` and
+    `check-home`.
+  - **06**: `challenge.js#challengeProgressFor` (§2.23: a tracker's own
+    `countFrom` and `startDate` dropped, so a challenge counts over its
+    own days); `shareLog.js#logShareFigure` (§2.19: "since 1 Jan" for a
+    total counting from its start).
+  - **07** and **12 §10.9**: a free amount kept at another precision
+    rescales its goal (the checkpoints too) and its value metrics'
+    targets (`useConnectionEditor.js`; 07 §0 fact 23); `repeatsFigure`'s
+    total clause where `MetricForm` reads it.
+  - **10**: `ProgressBar`'s `mark` (§9.8), `SolidHero`'s `progress.mark`
+    (§9.6), the gallery's two new specimens, `Form.module.css`' `.onCard`
+    and `ui/README.md`.
+  - **11**: `GoalWatcher` (§2.11: the checkpoint events, `now`,
+    `completionUndone` for a checkpoint); Home's rows' pace through
+    `trackerSubtitle` (§3.5); the challenge card (§3.8: `phaseOf` in place
+    of `challengeLifecycle` in `useJoinedChallenge` and `whenText`, and
+    the pace in its note through `paceLine(…, { withTarget: true })`);
+    the check-in card's `cardMeta` with `partsState` (§4.4); the summary
+    (§5: `answerReading` with `pace: true`, `now` and `partsState`; the
+    race row's active state through `phaseOf`).
+  - **12**: the head's mark and pace note (§7.3, §7.6); the Pace and
+    Checkpoints sections (Start again with Undo, Add a checkpoint);
+    `planFigureSpec` in the tiles' skip (§7.11); `?add=checkpoint`
+    (§10.1); the Goal section's Counts, By when and Checkpoints
+    (`GoalPlanFields.jsx`, new) and the checkpoint blocker on Save
+    (§10.6); New tracker's goal step blocked on a marked checkpoint
+    (§11.5); the rows (§2.5) and tiles (§4.4) as 05 gives them.
+  - **13**: the challenge page's hero note (§7.4, `paceLine`).
+  - **21** and **22**: nothing of their own; they read 04 and 05 (22's
+    `setMeasure` also moves the checkpoints).
+  - **00**: a ruling only if one is needed (the next C number is 237),
+    and §4 rows for the new Swift (a `GoalPace` file, owner 04). C-200
+    and C-203 gain `--variant pace` (P9.2's screens have no artboard,
+    spec.md §6: the head's mark and pace note, Pace and Checkpoints, the
+    Goal section's plan fields), when 12 carries those screens.
+  - Web faults for the owner (not iOS work):
+    - The lexicons' `#checkpoint.date` description says "local midnight
+      of the day" and "only with the goal's deadline", and the
+      `#checkpoint` def's own description says "(only with a deadline)".
+      The form writes noon UTC and keeps a dated checkpoint with no
+      deadline.
+    - `#goal.startDate`'s description says it is stamped when a deadline
+      or a checkpoint is first set. It leaves out `countFrom`: a goal
+      counting from its start with neither still carries one.
+    - `check-tracker-models.mjs` line 866 fails from 1 January 2027, and
+      so do `check-goal-pace.mjs` lines 383, 385 and 386
+      (`md(2026, 12, 31)` has no year; `goalPace.dayText` adds it).
+    - `spec.js#parseSpec` still writes a `by` date at local midnight
+      (`dateToIso`), not with `dayStamp`; no screen calls it. `dates.js`'
+      comment on `dateToIso` still says a goal's deadline and a
+      challenge's dates are written that way; a challenge's are
+      `groups.dayIso`'s noon UTC.
+  - Checked at the merge, nothing to carry: the exporters write nothing on
+    the merged tree ("86 files, 0 written"), C-57's range is unchanged,
+    and #177 changed none of the files 03, 08, 09, 20, 23, 24 and 25
+    port (08's 2.5 and its `reader` template vector carried the preset's
+    new name, "Read 24 books in a year").
 
 ### Phase 1 · TrackerKit foundation
 
@@ -536,7 +647,10 @@ is `measuredFigure(...) ?? <the old code>`, so the free-text vectors pass as
 soon as 07's functions exist.
 
 Built on Linux (2026-12-17): K2.1 to K2.1c, 219 tests in 15 suites; with
-Phase 1, S0.2 and S0.8, 480 tests in 45 suites, no warnings. Each item
+Phase 1, S0.2 and S0.8, 480 tests in 45 suites, no warnings. The merge of
+main (#177) the same day added 7 (`Dates.dayStamp` and `stampDay` in
+`DatesTests`, the goal plan in `LensRoundTripTests`): 487 tests in 45
+suites. Each item
 was checked by a second agent against the JS with Node 22 (differential
 runs over the ported functions), then by a critic pass.
 
@@ -548,7 +662,8 @@ runs over the ported functions), then by a critic pass.
   `${key}T00:00:00` (the date-only forms and their range checks), and
   `initials` cuts UTF-16 code units (C-60). The number formats and
   `JSFormat.namesWords` are built (K1.1). Wave 1 ends with K2.2, which
-  builds steps 5 to 7. 53 tests in 4 suites.
+  builds steps 5 to 7. 53 tests in 4 suites; 58 after the merge of
+  `42a9fe7` built `Dates.dayStamp` and `stampDay` (04 §2.12.1, §5.12).
 - [x] **K2.1a** Units and figures (07, first half): `Util/Measure/Units.swift`,
   `Measure.swift`, `Figures.swift`, `FigureHelpers.swift` and
   `MeasureRecord.swift`, with 07 §5.1 to §5.4, `UnitsParityTests` included
@@ -580,11 +695,14 @@ runs over the ported functions), then by a critic pass.
   `GameAnalytics`, then wave 3): the measured goal engine, goal words and
   goal form (wave 3), and 07's two `FigureHelpers.statusFigureOpts`
   overloads over `GoalStatus` (07 §3.4), one line each over K2.1a's
-  `(type, unit)` form. `Readings` moves to K2.4a.
+  `(type, unit)` form. `Readings` moves to K2.4a. Wave 3 waits on S0.9
+  (P9.2's `goalPace.js`, `goalSeriesDays` and the goal words' Swift API).
 - [ ] **K2.3** The check-in model, flow, merge, setup, and the reminder
   planner (04; 03's local reminders). `CheckinFlow`'s measured and workout
   cards and `importedRowsOn` come after wave 2; `privacySentence`'s column
-  sentence comes with K2.4a.
+  sentence comes with K2.4a. `CheckinFlow`'s P9.2 pace (`cardMeta`,
+  `answerReading`) waits on S0.9 for 05's `TrackerPage.paceReading` and
+  `paceClause` (04 §4 row 20).
 - [ ] **K2.4** Leveling, time and clock, datasets (`DatasetSchema`'s units,
   columns and moving time, wave 3), games, journal (04). Projects move to
   K2.4a.
@@ -1181,3 +1299,19 @@ Things the research could not confirm without Xcode. Each spec's
     (K2.4a), and two K1.1 gaps (`DateWords` before 1582, `JSEpoch.localMs`
     clamping at ±10⁸; 04 §3.2). Still no app code, and nothing has run on a
     Mac.
+- 2026-12-17 (Linux cloud session, no Xcode): main merged into this branch
+  at `42a9fe7`:
+  - #177 (P9.2 and P9.3, D-30: a goal's plan, its checkpoints and the
+    pace) had edited 01, 04, 05 and 06, which conflicted; each was
+    resolved, keeping this branch's text and carrying #177's into it, and
+    checked by a second agent against main's JS with Node 22.
+  - TrackerKit took #177's `#goal` (`startDate`, `countFrom`,
+    `checkpoints`, `Checkpoint`) and 04's `Dates.dayStamp` and `stampDay`:
+    487 tests in 45 suites, no warnings; the exporters write nothing.
+  - #175's three web fixes are on main: the logout no longer logs part of
+    a token, the import's tables read own keys (C-179 stays the port's
+    rule; the web now gives the port's results), and `check-tokens.mjs`
+    passes. 03, 09 and 10 now say so; 00 has the merge's review note.
+  - Left: the rest of #177, listed as S0.9, before K2.2's wave 3; two web
+    faults for the owner (S0.9's last lines). No new C or I. Still no app
+    code, and nothing has run on a Mac.

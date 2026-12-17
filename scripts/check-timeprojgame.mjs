@@ -566,5 +566,125 @@ group('projects: a step linked to a measured Run reads in the reader’s units (
   })
 }
 
+// ---- checkpoints (D-30): a toast when one is first reached (completions.js)
+
+{
+  const { checkpointKey, completionTitle } = await import('../src/utils/completions.js')
+  const { dayStamp } = await import('../src/utils/dates.js')
+  // Thursday 17 December 2026, noon in London; a goal's dates as day stamps.
+  const NOW_P = new Date('2026-12-17T12:00:00Z')
+  const URI = 'at://did:plc:me/to.atpota.tracker.number/books'
+  const goal = {
+    type: 'reach',
+    aggregation: 'sum',
+    direction: 'increase',
+    targetValue: 24,
+    deadline: dayStamp('2026-12-31'),
+    startDate: dayStamp('2026-01-01'),
+    checkpoints: [{ value: 10, date: dayStamp('2026-06-30') }, { value: 15, name: 'Halfway' }, { value: 20, name: 'Almost there' }],
+  }
+  const books = (g = goal, over = {}) => ({ uri: URI, substrate: 'number', value: { name: 'Books', inputMethod: 'value', unit: 'books', scale: 0, createdAt: '2025-06-01T10:00:00Z', goal: g, ...over } })
+  const day = (date, value) => ({ uri: `at://did:plc:me/to.atpota.tracker.entry/${date}`, value: { date, value } })
+  const snap = (t, entries, prev = null, extra = {}) => completionSnapshot([t], { [URI]: entries }, { now: NOW_P, prev, ...extra })
+  const states = (s) => [...(s.checkpoints.get(URI) || new Map())].map(([k, c]) => [k, c.reached, c.name])
+  const FEB = [day('2026-02-01', 8)] // 8 by 1 Feb: none reached
+
+  group('checkpoints: where each stands, by its figure and day (completionSnapshot, checkpointKey)', () => {
+    const a = snap(books(), FEB)
+    ok(a.met.get(URI) === false, 'the goal not met')
+    ok(same(states(a), [['10|2026-06-30', false, ''], ['15|', false, 'Halfway'], ['20|', false, 'Almost there']]), `each checkpoint, not reached: ${JSON.stringify(states(a))}`)
+    const b = snap(books(), [...FEB, day('2026-12-16', 3)], a)
+    ok(same(states(b).map((x) => x[1]), [true, false, false]), 'the first reached at 11 (late, but reached)')
+    ok(checkpointKey({ value: 12, date: '2026-06-30' }) === '12|2026-06-30' && checkpointKey({ value: '12' }) === '12|' && checkpointKey({ value: 12.5, date: null }) === '12.5|', 'a key is its figure and its day')
+    ok(snap(books({ ...goal, checkpoints: undefined }), FEB).checkpoints.size === 0, 'a goal with no checkpoint: none')
+    ok(snap(books({ type: 'reach', aggregation: 'sum', targetValue: 24, checkpoints: [{ value: 10 }] }), FEB).checkpoints.size === 1, 'checkpoints alone make a plan')
+    ok(snap(books({ type: 'reach', aggregation: 'sum', targetValue: 24, period: 'week', scope: 'current', checkpoints: [{ value: 10 }] }), FEB).checkpoints.size === 0, 'a goal that doesn’t build: none')
+    ok(snap(books(goal, { archivedAt: '2026-12-01T00:00:00Z' }), FEB).checkpoints.size === 0, 'an archived tracker: none')
+  })
+
+  group('checkpoints: one first reached is a completion of its own (completionEvents)', () => {
+    const a = snap(books(), FEB)
+    const one = snap(books(), [...FEB, day('2026-12-16', 3)], a)
+    ok(same(completionEvents(a, one, [books()]), [{ kind: 'checkpoint', uri: URI, key: '10|2026-06-30', name: '' }]), `the first reached: one event (${JSON.stringify(completionEvents(a, one, [books()]))})`)
+    ok(completionEvents(one, snap(books(), [...FEB, day('2026-12-16', 3)], one), [books()]).length === 0, 'the same again: nothing new')
+    const two = snap(books(), [...FEB, day('2026-12-16', 13)], a)
+    ok(same(completionEvents(a, two, [books()]), [{ kind: 'checkpoint', uri: URI, key: '20|', name: 'Almost there' }]), 'a log passing three: the furthest only')
+    const met = snap(books(), [...FEB, day('2026-12-16', 20)], a)
+    ok(same(completionEvents(a, met, [books()]), [{ kind: 'goal', uri: URI }]), 'one that meets the goal: the goal alone')
+    ok(completionEvents(null, one, [books()]).length === 0, 'the first snapshot: nothing is new')
+    // An edit adding a checkpoint already passed says nothing.
+    const edited = books({ ...goal, checkpoints: [...goal.checkpoints, { value: 5 }] })
+    const e = snap(edited, FEB, a)
+    ok(same(states(e)[0], ['5|', true, '']) && completionEvents(a, e, [edited]).length === 0, 'a checkpoint added below the figure: no toast')
+    // A checkpoint's figure moved under the figure (an edit) says nothing either.
+    const moved = books({ ...goal, checkpoints: [{ value: 6, date: dayStamp('2026-06-30') }, ...goal.checkpoints.slice(1)] })
+    ok(completionEvents(a, snap(moved, FEB, a), [moved]).length === 0, 'a checkpoint moved below the figure: no toast (a new key)')
+  })
+
+  {
+    const { goalSignature } = await import('../src/utils/completions.js')
+    const { startAgainGoal } = await import('../src/utils/goalPace.js')
+    group('an edit to the goal is never a completion: its shape is the new baseline (goalSignature)', () => {
+      const all = [...FEB, day('2026-03-01', 20)] // 28 in all: met, every checkpoint reached
+      const metAll = snap(books(), all)
+      // Start again (17 Dec): counting from today, not met, no checkpoint reached.
+      const again = books(startAgainGoal(books(), NOW_P))
+      ok(again.value.goal.countFrom === 'start' && again.value.goal.startDate === dayStamp('2026-12-17'), 'Start again counts from today')
+      const s1 = snap(again, all, metAll)
+      ok(s1.met.get(URI) === false && completionEvents(metAll, s1, [again]).length === 0, 'Start again: not met now, and nothing said')
+      // Its Undo: met again, every checkpoint reached again, still nothing said.
+      const s2 = snap(books(), all, s1)
+      ok(s2.met.get(URI) === true && completionEvents(s1, s2, [books()]).length === 0, 'Undo: met again, no Goal reached, no checkpoint')
+      // A target lowered under the figure: met by the edit, so nothing.
+      const before = snap(books(), FEB)
+      const low = books({ ...goal, targetValue: 8, checkpoints: undefined })
+      const s3 = snap(low, FEB, before)
+      ok(s3.met.get(URI) === true && completionEvents(before, s3, [low]).length === 0, 'a target lowered to the figure: no celebration')
+      // After the edit, a log that passes a checkpoint still says so.
+      const s4 = snap(again, all, s1)
+      const s5 = snap(again, [...all, day('2026-12-17', 16)], s4)
+      const ev = completionEvents(s4, s5, [again])
+      ok(ev.length === 1 && ev[0].kind === 'checkpoint' && ev[0].name === 'Halfway', `a log after the edit: said as before (${JSON.stringify(ev)})`)
+      ok(goalSignature({ b: 1, a: [{ d: 2, c: 3 }] }) === goalSignature({ a: [{ c: 3, d: 2 }], b: 1 }), 'the same goal in another key order reads the same')
+      ok(goalSignature(goal) !== goalSignature({ ...goal, targetValue: 25 }), 'another target does not')
+    })
+  }
+
+  group('checkpoints: a goal over a private column keeps the snapshot before while its parts are held', () => {
+    const RIDE = 'at://did:plc:me/to.atpota.tracker.dataset/ride'
+    const ride = {
+      uri: RIDE,
+      substrate: 'dataset',
+      value: {
+        name: 'Ride',
+        createdAt: '2026-01-01T10:00:00Z',
+        fields: [{ key: 'km', label: 'Distance', type: 'number', scale: 0, visibility: 'private' }],
+        goal: { type: 'reach', basis: 'field', key: 'km', aggregation: 'sum', targetValue: 1000, deadline: dayStamp('2026-12-31'), startDate: dayStamp('2026-01-01'), checkpoints: [{ value: 500, name: 'Halfway' }] },
+      },
+    }
+    const row = (rkey, date, km) => ({ rkey, value: { tracker: RIDE, trackerKind: 'dataset', date, fields: [{ key: 'km', value: km }] } })
+    const READ = { read: true, reachable: true }
+    const rides = [row('a', '2026-03-01', 300)]
+    const at = (entries, prev, partsState) => completionSnapshot([ride], { [RIDE]: entries }, { now: NOW_P, prev, partsState })
+    const held = at(rides, null)
+    ok(!held.checkpoints.has(RIDE), 'held with nothing before it: left out')
+    const read = at(rides, held, READ)
+    ok(read.checkpoints.get(RIDE)?.get('500|')?.reached === false, 'read whole: not reached')
+    const heldAgain = at([...rides, row('b', '2026-12-16', 300)], read)
+    ok(heldAgain.checkpoints.get(RIDE) === read.checkpoints.get(RIDE), 'held again: the snapshot before, as it was')
+    ok(completionEvents(read, heldAgain, [ride]).length === 0, 'so nothing is said while held')
+    const after = at([...rides, row('b', '2026-12-16', 300)], heldAgain, READ)
+    ok(same(completionEvents(heldAgain, after, [ride]), [{ kind: 'checkpoint', uri: RIDE, key: '500|', name: 'Halfway' }]), 'read again: Halfway, reached')
+  })
+
+  group('checkpoints: the toast’s words (completionTitle)', () => {
+    ok(completionTitle({ kind: 'checkpoint', name: 'Halfway' }) === 'Halfway reached', 'a named checkpoint: its name')
+    ok(completionTitle({ kind: 'checkpoint', name: '' }) === 'Checkpoint reached' && completionTitle({ kind: 'checkpoint' }) === 'Checkpoint reached', 'unnamed: Checkpoint reached')
+    ok(completionTitle({ kind: 'goal' }) === 'Goal reached' && completionTitle({ kind: 'project' }) === 'Project complete' && completionTitle({ kind: 'streak', milestone: 7 }) === '7-day streak', 'the others as before')
+    ok(completionTitle(null) === 'Goal reached', 'nothing: Goal reached')
+    ok(NO_DASH(completionTitle({ kind: 'checkpoint', name: 'Halfway' })), 'no em dash')
+  })
+}
+
 console.log(`\n${checks - failures} of ${checks} checks passed`)
 if (failures) process.exit(1)

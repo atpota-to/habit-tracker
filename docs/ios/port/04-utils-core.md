@@ -24,7 +24,8 @@ Scope of this file, every one read in full:
   (leveling read at a given `now`; the Areas and Groups you named split),
   `check-workouts.mjs` (`clockText`, `parseClock`, a workout's question),
   `check-friends.mjs` and `check-spaces.mjs` (`routeDayWords`, `namesWords`,
-  through their re-exports).
+  through their re-exports), and `check-goal-pace.mjs`'s goal form groups
+  (P9.2; the rest of it waits for `goalPace.js`, 1.7).
 - Phase 8 (web P8.1 to P8.6) reaches these modules through three others,
   cited here by JS name only and never re-specified: 07 (`units.js`,
   `figures.js`, `figureHelpers.js`: measured figures), 08
@@ -257,7 +258,7 @@ Out-of-scope deps: `kinds.substrateOf/inputMethodOf/usesDayRkey` (01-model),
 | `realValue` | `(tracker, entry) → number \| null` | unscaled entry value |
 | `stepFor` | `(tracker) → number` | `1/10^scale` (scale clamped 0..6); a measured amount's display step (07 `figures.figureStep`) |
 | `weeklySumGoal` | `(tracker) → {target} \| null` | weekly summed reach |
-| `dailyTarget` | `(tracker) → number \| null` | a day's own target |
+| `dailyTarget` | `(tracker) → number \| null` | a day's own target (P9.2: never a total in all, a month's or a year's) |
 | `weekSum` | `(tracker, entries, date, {excludeDate}) → number` | Monday-week real sum up to date |
 | `amountPicks` | `(tracker, entries, date) → [{value,label,sub?,stored?}]` | amount quick picks (≤3); a measured amount's in display numbers with `stored` |
 | `countPicks` | `(tracker) → [{value,label,sub?}]` | count quick picks (≤3) |
@@ -268,13 +269,13 @@ Out-of-scope deps: `kinds.substrateOf/inputMethodOf/usesDayRkey` (01-model),
 | `lastSessionBefore` | `(entries, date, {exclude}) → {date, rows} \| null` | previous workout |
 | `sameRows` | `(a, b) → bool` | same fields in order |
 | `rowChanges` | `(entries, rows) → {keep, edit, add, remove}` | in-place workout edit |
-| `cardMeta` | `(tracker, kind, entries, date, {locale}) → string \| null` | header right side (a workout's week distance; a measured amount's in the viewer's units) |
+| `cardMeta` | `(tracker, kind, entries, date, {locale, partsState}) → string \| null` | header right side (a workout's week distance; a measured amount's in the viewer's units; P9.2: a planned goal's figure and pace first, 2.2.6) |
 | `runOfDays` | `(entries, date) → int` | days in a row with value > 0 |
 | `weekSeries` | `(tracker, entries, date, {locale, today}) → series` | Mon..date chart columns |
 | `lastNoteBefore` | `(entries, date) → {text, date} \| null` | newest note before date |
 | `noteTitle` | `(noteDate, date, locale) → string` | "Your note yesterday" |
 | `ratingWeekNote` | `(tracker, series) → string \| null` | "Average 3.3. Yesterday: Good." |
-| `answerReading` | `(tracker, kind, answer) → {strip, value, extra}` | an answer in words (a workout's row figure or "2 runs") |
+| `answerReading` | `(tracker, kind, answer) → {strip, value, extra}` | an answer in words (a workout's row figure or "2 runs"; P9.2: the summary's pace with `answer.pace`, 2.2.7) |
 | `sequenceFor` | `(checkin, occurrence, trackers, entriesByTracker, later, day, {order}) → items` | every card in order |
 | `resolveOccurrence` | `(checkin, now, ctx) → action` | which occurrence the flow opens |
 | `summaryOccurrence` | `(checkinId, records, today) → record \| null` | default summary occurrence |
@@ -295,7 +296,9 @@ Phase 8 deps (cited, never re-specified here): 07 `figures.isMeasured`,
 `workout.isWorkout`, `sportOf`, `rowFigure`, `countWords` (a workout the
 app doesn't know reads 09's `WORKOUT_FALLBACK` through `sportOf`, never
 by name here); 08 `fieldPrivacy.fieldVisibility`, `hasFieldVisibility`,
-`trackerVisibility`; 01 `SPACE_COPY.notEncrypted`.
+`trackerVisibility`; 01 `SPACE_COPY.notEncrypted`. P9.2 deps: 05
+`trackerPage.paceReading`, `paceClause` (on main; not specified yet:
+2.2.6, 2.2.7).
 
 ### 1.3 `checkinFlowMerge.js`
 
@@ -388,13 +391,16 @@ and the moment rules reach the native app; the rest is server-only.
 | Export | Signature | Purpose |
 |---|---|---|
 | `deriveGoalStatus` (also default) | `(tracker, entries \| null, {now}) → GoalStatus` | the goal engine |
+| `countFromDay` | `(goal, agg?, tracker?) → dayKey \| ''` | P9.3: the day a total or a count counts from (2.6.5) |
+| `goalSeriesDays` | `(tracker, entries, goal?) → {agg, days, targetScale} \| null` | P9.2: a reach's figure day by day, for `goalPace.js` (1.7; not specified yet) |
 
 Private: `clamp01`, `startOfDay`, `targetFraction`, `latestReading`,
 `daysSinceLastPositive`, `shape`, `resolveSeries`, `deriveStreak`,
 `deriveReach`, `deriveRange`, `deriveLimit`, `round`.
 
 Phase 8 deps: 07 `figureHelpers.goalFigureOpts` and 07
-`figures.measuredFigure` (a measured goal's label, 2.6.5 to 2.6.7).
+`figures.measuredFigure` (a measured goal's label, 2.6.5 to 2.6.7). P9.3:
+`dates.stampDay` (in scope, 2.12.1).
 
 ### 1.7 `goalForm.js`
 
@@ -415,9 +421,35 @@ Phase 8 deps: 07 `figureHelpers.goalFigureOpts` and 07
 | `goalTargetSpan` | `(form, ctx) → {min, max}` | picker span (scaled) |
 | `goalFormPace` | `(form, ctx) → string` | "That is 2.9 km a day." (measured: "That is 2.86 km a day.") |
 | `goalFormDuration` | `(form) → string` | "That is 2h 15m." |
+| `formBuilds` | `(form, ctx) → bool` | P9.2: the reach builds over time, so it offers By when and Checkpoints |
+| `formCanCountFrom`, `formCountsFrom` | `(form, ctx) → bool` | P9.3: Counts can be, or is, From a date (a total or a count that builds) |
+| `formStartDay` | `(form, now?) → dayKey \| ''` | P9.2: the plan's first day as the form knows it |
+| `checkpointIssues` | `(form, ctx, {now, detail}) → issue[]` | P9.2: `'past'`, `'late'`, `'early'`, `'order'` or `''` per row |
+| `markedCheckpoints` | `(form, ctx, opts) → number` | P9.2: the rows marked (Save's blocker) |
+| `nextCheckpoint` | `(form, ctx, {decimals, current}) → row` | P9.2: a new row, halfway to the target |
+| `CHECKPOINT_NAME_MAX` | const `60` | a checkpoint's name (300 UTF-8 bytes) |
+
+The P9.2 and P9.3 rows are specified in 2.9; they read through
+`goalPace.js` (below), which is not specified yet.
+
+**`goalPace.js`** (P9.2 and P9.3, D-30; web only so far, asserted by
+`scripts/check-goal-pace.mjs`): which reach goals build over time, the plan
+from `startDate` through the dated checkpoints (a missed one through the
+figure on its day) to the deadline or the last dated checkpoint, behind or
+on pace, At this rate (only where it agrees), To get there, each
+checkpoint's state, the bar's mark, Start again (`restartedGoal`,
+`startAgainGoal`, `startAgainWords`, `canStartAgain`), the few words other
+surfaces print (`paceShort`) and the challenge's pace words. Port it with
+`goals.js#goalSeriesDays` and `countFromDay` (a goal counting from its
+start, `countFrom`), and `dates.js#dayStamp`/`stampDay`; the
+words are `docs/design/spec.md` §6 "Pace toward a goal" and §7 "Pace words",
+the model `docs/tracker-framework-build-spec.md` §11.
 
 Out-of-scope deps: `kinds.REACH_AGG_FOR_INPUT`, `kinds.goalsForInput` (01-model
-3.14), `dates.dateToIso/isoToDate` (in scope). Phase 8: 07 `figures.isMeasured`,
+3.14), `dates.dayKey`, `dayStamp`, `stampDay` (in scope; P9.2 replaced
+`dateToIso`/`isoToDate` here). P9.2: `goalPace.MAX_CHECKPOINTS`,
+`buildsOverTime`, `checkpointIssuesFor`, `orderCheckpoints`;
+`trackerDraft.clampText`. Phase 8: 07 `figures.isMeasured`,
 `figureUnit`, `figureStep`, `figureDecimals`, `recordToDisplay`,
 `displayToRecord`; 07 `units.formatNumberIn`; 09 `workout.isWorkout`,
 `sportOf`, `storedSportOf`, `WORKOUT_FALLBACK`.
@@ -434,11 +466,16 @@ Out-of-scope deps: `kinds.REACH_AGG_FOR_INPUT`, `kinds.goalsForInput` (01-model
 | `goalWords` | `(tracker, goal?) → string` | settings row phrase |
 | `paceWords` | `(tracker, goal) → string` | "2.9 km a day" |
 | `readTarget` | `(fmt, unit, value) → string` | value with unit |
+| `countNouns`, `countText` | `(t) → {one, many}`, `(n, t) → string` | P9.2: a count in the tracker's nouns ("24 notes", "1 match"; 2.10.4) |
+| `goalSpan` | `(tracker, g, agg, now?) → string` | P9.2: "by 31 Dec", "from 1 Jan to 31 Dec", "since 1 Jan" or `''` (2.10.4) |
 
 Out-of-scope deps: `trackerSettings.goalScaleOf(v, goal)` and
 `trackerSettings.goalMeasure(tracker, entries, goal).unit` (contracts in
 2.10.5). Phase 8: 07 `figureHelpers.goalFigureOpts`, `goalFigure`; 07
 `figures.isMeasured`, `figureUnit`, `measuredFigure` (2.10.4, 2.10.5).
+P9.2: `dates.stampDay` and `goals.countFromDay` (in scope; `isoToDate` and
+`shortDate` are no longer read here), `goalPace.buildsOverTime`, `dayText`
+(1.7; not specified yet), 09 `workout.sportOf`.
 
 ### 1.9 `metrics.js`
 
@@ -535,7 +572,9 @@ reads `ctx.partsState` (2.18).
 `isoWeek(d)`, `weekWindow(anchor, now)` → `{start, end, cols[7]}`,
 `shiftWeek(anchor, delta)`, `weekDays(now)` (rolling 7, today last),
 `dateToIso(d)` (local midnight ISO or undefined), `isoToDate(iso)` (local day
-or ''), `plusDays(n, from)`, `hhmm(x)` ('' when none), `shortDate(iso)` ("Aug
+or ''), `dayStamp(key)` (that day's noon UTC or undefined; P9.2),
+`stampDay(iso)` (a goal's stored date as a day key or ''; P9.2),
+`plusDays(n, from)`, `hhmm(x)` ('' when none), `shortDate(iso)` ("Aug
 20"), `weekdayName(d)` (English), `groupByDay(entries, now)`,
 `routeDayWords(date, now)` ("today", "yesterday", "Friday", "11 Oct", "30 Dec
 2025"; P8.6, 2.12.1).
@@ -576,8 +615,9 @@ named"), `levelingFromXp(xp)`, `deriveLeveling(state)`. Phase 8 dep: 05
 
 ### 1.14 `pace.js`, `clock.js`, `timeTracking.js`, `timeEntry.js`
 
-`pace.js`: `daysBetween(a, b)`, `targetPace({...})`,
-`targetPaceForTracker(tracker, {current, today})`, `projectPace({...})`.
+`pace.js`: `daysBetween(a, b)`, `projectPace({...})` (P9.2 removed the
+unused `targetPace` and `targetPaceForTracker`; a goal's pace is
+`goalPace.js`, §1.7).
 
 `clock.js`: `LAST_CLOCK_KEY = 'tracker-last-clock'`, `readLastClock(did)`,
 `writeLastClock(did, uri)`, `elapsedSeconds(startedAt, nowMs)`,
@@ -654,8 +694,11 @@ Out-of-scope deps: `kinds.hasActiveGoal`, `spaceUri.spaceOfUri`,
 `trackerPage.goalRowWords(tracker)`, `trackerDraft.clampText`.
 
 `completions.js`: `completionSnapshot(trackers, entriesByTracker,
-{partsState, prev})` (a held goal or project keeps `prev`'s value or is left
-out), `completionEvents(prev, next, trackers)`, `completionTitle(event)`.
+{partsState, prev, now})` (a held goal or project keeps `prev`'s value or is
+left out; P9.2 adds `now` and the snapshot's `checkpoints` and `goals`),
+`checkpointKey(c)`, `goalSignature(goal)` (P9.2),
+`completionEvents(prev, next, trackers)`, `completionTitle(event)`. P9.2
+deps: `goalPace.checkpointsOf`, `goalPlan`, `hasPlan` (§1.7).
 
 ### 1.17 `game.js`, `gameScorecard.js`, `cricket.js`, `constants/gamePresets.js`
 
@@ -1599,8 +1642,11 @@ in. One rest day a week is fine.` (`1 day`, `24 days`).
   and (`period === 'week'` or, with no period, cadence `weekly`) →
   `{ target: fromStored(Number(targetValue) || 0, scale) }`.
 - `dailyTarget(tracker)`: reach with a target, not a weekly sum (`period
-  week` or cadence weekly), not mean → `fromStored(target, scale)`.
-  (A `latest` reach with cadence daily is a daily target: Water 8.)
+  week` or cadence weekly), a sum only when it is per day (`period day` or
+  cadence daily; P9.2: a total in all, or over a month or a year, is no
+  day's target, it builds over time, D-30), not mean → `fromStored(target,
+  scale)`. (A `latest` reach with cadence daily is a daily target: Water 8;
+  a reach with no aggregation reads as one too.)
 - `weekSum(tracker, entries, date, { excludeDate })`: sum of
   `fromStored(value, scale)` for entries with `weekStart(date) <= d <= date`,
   `d !== excludeDate`, finite value. 0 when the date is invalid. Floating
@@ -1705,7 +1751,18 @@ controls (11, `WorkoutForm.jsx`; the "Same again" label is 05
 
 #### 2.2.6 Card meta, week series, notes
 
-`cardMeta(tracker, kind, entries, date, { locale })`:
+`cardMeta(tracker, kind, entries, date, { locale, partsState })`:
+
+P9.2 (D-30) first: `isDay(date)` and `kind !== 'project'` → `r =
+trackerPage.paceReading(tracker, entries dated before date, { now:
+dayNoon(date), partsState, carriesFigure: true })` (05 on main; not
+specified yet), `dayNoon(key)` = `checkin.parseDay(key)` set to 12:00; `r?.figure`
+→ `` r.pace ? `${r.figure}, ${r.pace}` : r.figure `` ("23 of 24 books, on
+pace", "11 of 30 notes, 1 note behind the pace", "84h of 100h, 11h 53m
+behind the pace": as of the day before the card's, so answering doesn't
+move it; `check-checkin-flow.mjs`' pace groups). Else, by kind (a total in
+all is no `dailyTarget`, so "3,000 push-ups" never reads "Goal 3,000 a
+day"):
 
 | kind | text |
 |---|---|
@@ -1757,6 +1814,17 @@ else `` `Average ${formatNum(avg)}.` ``
 
 `answer = { status = 'answered', entries = [], allEntries = [], previous,
 running = false, date, today, locale }`; `e` = last of `entries`.
+
+P9.2 (D-30): the reading below is `baseReading`; `answerReading` then adds
+the pace when `answer.pace` (the summary's rows) is true, `status` is
+`'answered'`, `extra` came back empty, `kind !== 'project'` and
+`allEntries` is a non-empty array: `extra = trackerPage.paceClause(tracker,
+allEntries, { now: answer.now || (isDay(day) ? dayNoon(day) : new Date()),
+partsState: answer.partsState })` (`day = isDay(today) ? today : date`)
+when that is non-empty (05 on main; not specified yet). `value` and
+`strip` never carry it, so a post never says it. The Swift `cardMeta`
+(`partsState`) and `AnswerInput` (`pace`, `now`, `partsState`) gain these
+with that port; the API below lists neither yet.
 
 ```
 skipped → day = (both days && date !== today) ? dayWord(date, today) : null
@@ -2334,7 +2402,9 @@ day). The forgiving-rate branch ignores `now` (it is all-time).
 ```
 agg = basisCount ? 'sum' : goal.aggregation || 'latest'
 startScaled = Number(goal.startValue) || 0
-scoped = goal.scope && agg !== 'latest' ? entriesInScope(series, goal, now) : series
+from = countFromDay(goal, agg, tracker)                                         // P9.3 (the entry point passes the tracker)
+windowed = from ? series.filter(e => String(e.value?.date || '') >= from) : series
+scoped = goal.scope && agg !== 'latest' ? entriesInScope(windowed, goal, now) : windowed
 raw = agg === 'mean' ? meanScaled(scoped) : targetCurrentScaled(scoped, agg, startScaled)
 currentReal = fromStored(raw, outputScale)
 targetReal = fromStored(Number(goal.targetValue) || 0, targetScale)
@@ -2346,6 +2416,16 @@ label = figure ? `${figure(currentReal, { bare: true })} / ${figure(targetReal, 
       : `${disp(currentReal)} / ${disp(targetReal)} ${unit}`.trim()        // disp = fmt (time: formatDuration) || round
 ```
 
+- `countFromDay(goal, agg = goal?.aggregation || 'latest', tracker = null)`
+  (exported; P9.3, D-30, Counts: From a date): no goal, not a reach, or
+  `countFrom !== 'start'` → `''`; `agg !== 'sum'` or `scope === 'current'`
+  → `''` (a latest reading or an average counts everything, a total over a
+  period is windowed by its period); else `stampDay(goal.startDate) ||
+  stampDay(tracker?.value?.createdAt)` (2.12.1; a goal saved with it carries
+  its start, else the tracker's own day). A count's caller passes `'sum'`
+  (the default reads `aggregation`, which a count has none of). Entries
+  dated before that day count for nothing: `countFrom 'start'` from 1 Jan
+  over 5 on 30 Dec 2025, 2 on 2 Jan and 3 on 1 Feb reads `current` 5, not 10.
 - `targetCurrentScaled(entries, agg, start)`: `vals = entries.map(e =>
   e.value?.value || 0)`; `sum` → total; otherwise (latest, or anything else)
   → the last value, or `startScaled` when there are no entries. So an empty
@@ -2701,6 +2781,90 @@ const BINDABLE = ['number', 'rating', 'duration', 'toggle']
 - `isCountCtx(ctx) = ctx.basis === 'count' || list || game`;
   `isTimeCtx = time`; `numStr(scaled, scale) = scaled == null || '' ? '' : String(fromStored(Number(scaled), scale))`
   (`String` = `jsNumberString`).
+- P9.2 and P9.3 helpers (private; D-30). `CHECKPOINT_NAME_MAX = 60`
+  (exported) and `CHECKPOINT_NAME_BYTES = 300`, the lexicon's
+  `#checkpoint.name`. `count`/`time` below are `isCountCtx(ctx)`/`isTimeCtx(ctx)`.
+  ```
+  storedDay(day, read, raw):                // the form's 'YYYY-MM-DD' → the stored stamp
+      d = String(day || '').trim(); !d → undefined
+      raw && d === read → raw                // a day left as read keeps its stored string (an older instant too)
+      → dates.dayStamp(d)                    // its noon UTC; undefined for anything but a real 'YYYY-MM-DD'
+  hoursText(secs) = String(Math.round((Number(secs) / 3600) * 100) / 100)   // a time figure as the form's hours
+  formHours(f) = (Number(f?.targetHours) || 0) + (Number(f?.targetMinutes) || 0) / 60
+  num(x) = x == null || String(x).trim() === '' ? NaN : Number(x)
+  checkpointForms(g, ctx):                  // a stored goal's checkpoints → the form's rows
+      list = Array.isArray(g?.checkpoints) ? g.checkpoints : []
+      rows with c && Number.isFinite(Number(c.value)) only, in stored order:
+      read = count ? String(Math.floor(Number(c.value))) : time ? hoursText(c.value) : figureText(c.value, ctx)
+      date = stampDay(c.date)
+      → { value: read, read, stored: Number(c.value), date, dateRead: date,
+          dateStored: typeof c.date === 'string' ? c.date : '', name: typeof c.name === 'string' ? c.name : '' }
+  checkpointsFromForm(rows, ctx, direction):   // the form's rows → the stored #checkpoints
+      for c of rows || []:
+         text = String(c?.value ?? '').trim(); text === '' || !finite(Number(text)) → skipped
+         kept = c.stored != null && finite(Number(c.stored)) && text === c.read     // left as read: its stored number
+         value = kept ? Number(c.stored) : count ? max(0, floor(Number(text)))
+               : time ? max(0, Math.round(Number(text) * 3600)) : storedFigure(text, ctx)
+         row = { value }; date = storedDay(c.date, c.dateRead, c.dateStored); date → row.date
+         name = clampText(String(c.name ?? '').trim(), 60, 300).trim(); name → row.name   // graphemes, UTF-8 bytes
+      → goalPace.orderCheckpoints(out, direction).slice(0, goalPace.MAX_CHECKPOINTS)   // on the way to the target, at most 12
+  formTracker(ctx) = { substrate: ctx.substrate, value: { ...(ctx.spec || {}), inputMethod: ctx.inputMethod } }
+  keptShape(f):                             // what the stored reach said that the form doesn't edit, while it reads the same
+      k = f.reachKept; !k || (f.aggregation || '') !== k.aggregation → null
+      k.aggregation === 'sum' && (f.sumPeriod || 'all') !== k.sumPeriod → null
+      k.aggregation === 'mean' && (f.period || 'all') !== k.period → null
+      → k
+  reachShape(f, ctx):                       // a reach's shape, its figures left out
+      g = { type: 'reach', ...bind }; count → g.basis = 'count'; → g
+      g.aggregation = f.aggregation || defaultAgg(substrate, inputMethod, bounds || null)
+      g.direction = f.direction || 'increase'
+      mean → f.period && f.period !== 'all' → g.scope = f.scope || 'current'; g.period = f.period
+                 g.period === 'rolling' → g.rollingWindowDays = max(1, floor(Number(f.rollingWindowDays) || 7))
+             (an average "in all", no period, writes neither scope nor period)
+      sum && f.sumPeriod && f.sumPeriod !== 'all' → g.period = f.sumPeriod; g.scope = 'current'
+      kept = keptShape(f); kept?.cadence → g.cadence = { ...kept.cadence }
+      kept && g.aggregation === 'latest' && kept.latestPeriod → g.period = kept.latestPeriod
+      → g
+  withFigures(shape, figures):              // the figures inserted after `direction`, else `key`, else `basis`, else `type`
+  ```
+  `bind` is `goalFromForm`'s (below). `goalPace.orderCheckpoints`,
+  `MAX_CHECKPOINTS` (12) and `buildsOverTime` are not specified yet (§1.7).
+  `Number(null)` is 0, so a stored row whose `value` is `null` is kept (read
+  `''` on an amount, free text or measured, and dropped on save; `'0'` in a
+  count or a time tracker's hours, saved as 0), while a missing `value` is
+  dropped; Swift reads the row's raw `value` to tell the two apart.
+- P9.2 and P9.3 exports (D-30), the form's By when, Checkpoints and Counts:
+  ```
+  formBuilds(form, ctx) = ctx?.type === 'reach' && goalPace.buildsOverTime(formTracker(ctx), reachShape(form || {}, ctx))
+  formCanCountFrom(form, ctx) = formBuilds(form, ctx)
+      && (count || (form?.aggregation || defaultAgg(substrate, inputMethod, bounds || null)) === 'sum')
+  formCountsFrom(form, ctx) = formCanCountFrom(form, ctx) && form?.countFrom === 'start'      // P9.3
+  formStartDay(form, now = new Date()) = form?.startDate || (form?.planned ? '' : dayKey(now))
+      // a plan from before starts were stamped reads '' (the tracker's own start); no plan yet: today
+  checkpointIssues(form, ctx, { now = new Date(), detail = false } = {}):
+      down = !count && form?.direction === 'decrease'
+      target = time ? formHours(form) : num(form?.targetValue)
+      list = (form?.checkpoints || []).map(c => ({ value: finite(num(c?.value)) ? num(c.value) : null, date: c?.date || '' }))
+      out = goalPace.checkpointIssuesFor(list, { target, down, deadline: String(form?.deadline || ''), startDay: formStartDay(form, now) })
+      → detail ? out : out.map(x => x.issue)   // 'past' | 'late' | 'early' | 'order' | ''; detail: { issue, prior }
+  markedCheckpoints(form, ctx, opts) = checkpointIssues(form, ctx, opts).filter(Boolean).length
+  nextCheckpoint(form, ctx, { decimals = 0, current = null } = {}):
+      down = !count && form?.direction === 'decrease'
+      target = time ? formHours(form) : Number(form?.targetValue) || 0
+      places = count || time ? 0 : max(0, decimals); step = 10 ** -places; k = 10 ** places
+      short(n) = finite(n) && (down ? n > target : n < target)
+      known = [...(form?.checkpoints || []).map(c => num(c?.value)), num(current), num(form?.startValue)].filter(short)
+      from = known.length ? (down ? min : max)(known) : down ? target * 1.1 : 0
+      down && !(from > target) → from = target + 10 * step
+      v = Math.round((from + (target - from) / 2) * k) / k
+      down ? v <= target : v >= target → v = Math.round((down ? target + step : target - step) * k) / k
+      !down && v < 0 → v = 0
+      → { value: String(v), read: '', stored: null, date: '', dateRead: '', dateStored: '', name: '' }
+  ```
+  On a number amount, target `'24'` with a checkpoint at `'12'`,
+  `nextCheckpoint(form, ctx, { decimals: 1 })` is `'18'` (halfway from 12);
+  a checkpoint `'30'` reads `past`, and `'5'` dated after the deadline
+  `late` (5.14 has the bench's rows).
 - `goalFormFrom(goal, ctx)`: `g = goal && goal.type === ctx.type ? goal : {}`
   (a goal of another type is read as `{}`, so the form is still fully built,
   from the defaults below; the function never returns `{}`); `secs` (time,
@@ -2717,9 +2881,22 @@ const BINDABLE = ['number', 'rating', 'duration', 'toggle']
                 : figureText(target, ctx) || (bounds && type === 'reach' ? String(bounds.max) : '')
   startValue = figureText(g.startValue, ctx)
   min = figureText(g.min, ctx) || (bounds && type === 'range' ? String(bounds.min) : ''); max likewise with bounds.max
-  deadline = isoToDate(g.deadline)                 // local day or ''
-  scope = g.scope || 'current'; period = g.period || 'week'
-  sumPeriod = g.aggregation === 'sum' && g.period ? g.period : 'all'
+  deadline = stampDay(g.deadline); deadlineRead = deadline                 // P9.2: a day key or ''
+  deadlineStored = typeof g.deadline === 'string' ? g.deadline : ''
+  startDate = stampDay(g.startDate); startRead = startDate
+  startStored = typeof g.startDate === 'string' ? g.startDate : ''
+  planned = type === 'reach' && (!!deadline || checkpoints.length > 0)    // the goal as read had a plan: its start is kept, never re-stamped
+  countFrom = g.countFrom === 'start' ? 'start' : 'all'                    // P9.3
+  checkpoints = checkpointForms(g, ctx)                                     // (worked out before `planned`)
+  reachKept = type === 'reach' && g.basis !== 'count' && (g.cadence || (aggregation === 'latest' && g.period))
+    ? { aggregation, sumPeriod: g.period || 'all', period: g.period || 'all', cadence: g.cadence ? { ...g.cadence } : null,
+        latestPeriod: aggregation === 'latest' ? g.period || '' : '' }
+    : null                                                                  // P9.3: what the form doesn't edit (keptShape)
+  scope = g.scope || 'current'
+  period = g.period || (g.aggregation === 'mean' ? 'all' : 'week')        // an average with no period is "in all"
+  sumPeriod = g.aggregation === 'sum' ? g.period || 'all'
+            : g.aggregation === 'mean' && ['day', 'week', 'month'].includes(g.period) ? g.period   // an average's period carries to a total
+            : time ? 'week' : 'all'                                         // a time tracker's total starts weekly
   rollingWindowDays = g.rollingWindowDays ? String(it) : '7'
   ```
   (A time form's `targetValue` is `numStr(seconds, 0)`, unused by the time
@@ -2735,15 +2912,16 @@ const BINDABLE = ['number', 'rating', 'duration', 'toggle']
            rate = clamp(floor(Number(f.rate) || 0), 0, 100); rate > 0 → cadence.rate = rate
            → { type: 'streak', cadence }                        // no basis written
   bind = basis ? { basis, ...(bindKey ? { key: bindKey } : {}) } : {}
-  reach  → g = { type: 'reach', ...bind }
-           count ctx → g.basis = 'count'; g.targetValue = max(0, floor(Number(f.targetValue) || 0))
-           else → g.aggregation = f.aggregation || defaultAgg(...); g.direction = f.direction || 'increase'
-                  g.targetValue = time ? hmsToSeconds({ hours: f.targetHours, minutes: f.targetMinutes }) : stored('targetValue')
-                  !time && String(f.startValue ?? '').trim() !== '' → g.startValue = stored('startValue')
-                  mean → g.scope = f.scope || 'current'; g.period = f.period || 'week'
-                         rolling → g.rollingWindowDays = max(1, floor(Number(f.rollingWindowDays) || 7))
-                  sum && f.sumPeriod && f.sumPeriod !== 'all' → g.period = f.sumPeriod; g.scope = 'current'
-           deadline = dateToIso(f.deadline); if deadline → g.deadline
+  reach  → figures = count ctx ? { targetValue: max(0, floor(Number(f.targetValue) || 0)) }
+                    : { targetValue: time ? hmsToSeconds({ hours: f.targetHours, minutes: f.targetMinutes }) : stored('targetValue'),
+                        ...(!time && String(f.startValue ?? '').trim() !== '' ? { startValue: stored('startValue') } : {}) }
+           g = withFigures(reachShape(f, ctx), figures)        // the figures after `direction` (a count's after `basis`/`key`)
+           formBuilds(f, ctx) →                                 // P9.2: only a reach that builds over time (D-30)
+             deadline = storedDay(f.deadline, f.deadlineRead, f.deadlineStored); deadline → g.deadline
+             cps = checkpointsFromForm(f.checkpoints, ctx, g.direction); cps.length → g.checkpoints = cps   // dated or not, with or without a deadline
+             counted = formCountsFrom(f, ctx); counted → g.countFrom = 'start'                              // P9.3: Counts: From a date
+             start = storedDay(f.startDate, f.startRead, f.startStored)
+             (deadline || cps.length || counted) && start → g.startDate = start
   range  → { type: 'range', ...bind, min: stored('min'), max: stored('max') }
   limit  → { type: 'limit', ...bind, targetValue: time ? hms : stored('targetValue'), direction: 'decrease', cadence: { frequency: f.frequency || 'daily' } }
   other  → { type }
@@ -2753,12 +2931,25 @@ const BINDABLE = ['number', 'rating', 'duration', 'toggle']
   typed: 20 km read on imperial is `'12.427423844746679'` and writes back
   `20000000`, not a re-converted 12.43 mi. The caller (12's goal form hook)
   passes the goal it read the form from, or the one it last emitted.
+  A checkpoint's figure keeps its stored number the same way, row by row
+  (`read`, `stored`), for free text too; a time one is typed in hours
+  (`hoursText`, two places) and stored as whole seconds.
   **Key order** of the produced object (matters for tests that compare JSON):
   as written above (`type`, then `basis`/`key`, then fields in assignment
-  order). Swift builds a `Goal` lens; tests compare with key-order-insensitive
-  equality.
+  order; a reach's figures placed by `withFigures`, then `deadline`,
+  `checkpoints`, `countFrom`, `startDate`). Swift builds a `Goal` lens;
+  tests compare with key-order-insensitive equality.
   `rollingWindowDays: '0'` → `Number('0') || 7` → 7. A reach in a time ctx
   with `aggregation` unset uses `defaultAgg('time', 'clock')` = `'sum'`.
+  Dates (P9.2): the form holds day keys. A stored date is read through
+  `dates.stampDay` and written through `dates.dayStamp` (its noon UTC),
+  unless the day is the one read, which keeps its stored string (a
+  deadline written as local midnight before P9.2 stays as it is until its
+  day is changed). So deadline `'2026-10-31'` writes
+  `'2026-10-31T12:00:00.000Z'` and `'31/10/2026'` writes no key. A reach
+  that doesn't build over time (an average, a total over a period) writes
+  no `deadline`, `checkpoints`, `countFrom` or `startDate`, whatever the
+  form holds. `startDate` is written only beside one of the other three.
 - `goalFormSignature(ctx)` = `${type}|${basis || ''}|${bindKey || ''}|${scale || 0}`,
   plus `|${ctx.unit}` when `ctx.measured` (a new pin or system reads the same
   target in other numbers, so the form re-initialises; typing a free-text
@@ -2790,12 +2981,14 @@ streak → ['streak', frequency || 'daily', timesPerPeriod > 1 ? `×${n}` : -, r
 range  → `range ${b}${fig(min ?? 0)}-${fig(max ?? 0)}`
 limit  → `limit ${b}${fig(targetValue ?? 0)} ${cadence.frequency || 'daily'}`.trim()
 reach  → [`reach ${b}${fig(targetValue ?? 0)}`.trim(), aggregation, direction 'decrease' ? 'down',
-          startValue != null ? `from ${fig(startValue)}`, deadline ? `by ${isoToDate(deadline) || deadline.slice(0, 10)}`,
+          startValue != null ? `from ${fig(startValue)}`, deadline ? `by ${stampDay(deadline) || String(deadline).slice(0, 10)}`,
           period ? `per ${period === 'rolling' ? `${rollingWindowDays || 7}d` : period}`, scope 'overall' ? 'overall'].join(' ')
 ```
 
 `×` is U+00D7. `utils/spec.js#parseSpec` (out of scope) reads this back; the
 time figures (`30m`, `2h 15m`, `1h 06m`) must round-trip.
+The deadline reads through `dates.stampDay` (P9.2, 2.12.1: a day stamp's
+date, an older instant's local day), as every goal date reader does.
 
 #### 2.10.2 Words tables (verbatim)
 
@@ -2832,15 +3025,43 @@ the reader's units, trailing zeros trimmed: "goal 20 km a week", "goal
 streak → times > 1 ? `goal ${times} times a ${PERIOD_WORD[freq] || 'day'}` : `goal every ${PERIOD_WORD[freq] || 'day'}`
 range  → `goal ${amount(min ?? 0)} to ${amount(max ?? 0)}`
 limit  → `goal under ${amount(target ?? 0)} ${CADENCE_WORD[freq] || 'a day'}`
-reach  → head = `goal ${amount(target ?? 0)}`
-         agg = basis === 'count' ? 'sum' : aggregation || 'latest'
-         latest → head
+reach  → count = basis === 'count' || list || game
+         agg = count ? 'sum' : aggregation || 'latest'
+         head = `goal ${count ? countText(target, tracker) : amount(target ?? 0)}`     // P9.2: a count in its nouns
+         span = goalSpan(tracker, g, agg); dated(w) = span ? `${w} ${span}` : w       // P9.2, D-30
+         latest → dated(head)
          scope 'current' && SCOPE_WORD[period] → `${head} ${SCOPE_WORD[period]}`
          cadence.frequency set → `${head} ${CADENCE_WORD[freq] || 'a day'}`
-         else → `${head} ${agg === 'mean' ? 'on average' : 'in all'}`
+         countFromDay(g, agg, tracker) → dated(head)                                    // P9.3: "since 1 Jan", no "in all"
+         else → dated(`${head} ${agg === 'mean' ? 'on average' : 'in all'}`)
 ```
 
 (The local `fmtShort` here is the same rule as `readings.fmtShort`.)
+
+The P9.2 helpers (exported; D-30):
+
+```
+countNouns(t): sub = substrateOf(t); input = t?.value?.inputMethod ?? t?.inputMethod      // a tracker or a shape
+   list    → input choice ? {pick, picks} : composer ? {entry, entries} : {note, notes}
+   game    → {match, matches}
+   dataset → sp = sportOf(t) (09) ? { one: sp.noun, many: sp.plural } : {row, rows}
+   else    → {entry, entries}
+countText(n, t) = k = max(0, floor(Number(n) || 0)); `${formatNum(k)} ${k === 1 ? one : many}`   // "24 notes", "1 match"
+goalSpan(tracker, g, agg, now = new Date()):
+   !g || !goalPace.buildsOverTime(tracker, g) → ''
+   by = stampDay(g.deadline); from = goals.countFromDay(g, agg, tracker)
+   from && by → `from ${dayText(from, now)} to ${dayText(by, now)}`; from → `since ${dayText(from, now)}`
+   by → `by ${dayText(by, now)}`; else ''
+```
+
+`goalPace.buildsOverTime` and `goalPace.dayText(day, now)` ("Dec 31" in the
+reader's locale, `{ month: 'short', day: 'numeric' }`, with the year when
+it is not `now`'s) are not specified yet (1.7). `goalClause` calls
+`goalSpan` without `now`, so its year reads the real clock in JS; the
+Swift `GoalText` API for these and that `now` waits for the `goalPace.js`
+port (3.5 does not list them yet). "goal 24 in all by Dec 31" (a total in
+all with By when), "goal 30 notes since Jan 15" (a journal's count from
+its start; en-US, 2026).
 
 `specLine(tracker, { goal = true, now })`: parts `[KIND_WORD[substrate] ||
 'Tracker']`; input method words for non-projects (`INPUT_WORDS[m] ||
@@ -2878,8 +3099,16 @@ streak → head = times > 1 ? `Streak · ${times} times ${CADENCE_WORD[freq] || 
 range  → `Between ${amount(min ?? 0)} and ${amount(max ?? 0)}`
 limit  → `Under ${amount(target ?? 0)} ${CADENCE_WORD[freq] || 'a day'}`
 reach  → [`${direction === 'decrease' ? 'Down to' : 'Reach'} ${amount(target ?? 0)}`,
-          AGG_WORD[aggregation], PERIOD_EVERY[period], deadline ? `by ${shortDate(isoToDate(deadline)) || deadline.slice(0, 10)}`].join(' · ')
+          AGG_WORD[aggregation], PERIOD_EVERY[period],
+          from = countFromDay(g, basis === 'count' || list || game ? 'sum' : aggregation || 'latest', tracker) → `from ${dayText(from)}`,   // P9.3
+          stampDay(deadline) → `by ${dayText(stampDay(deadline))}`].join(' · ')                                                          // P9.2
 ```
+
+P9.2 (#177): the dates read through `dates.stampDay` and print through
+`goalPace.dayText` (2.10.4; no `now`, so the year shows by the real clock in
+JS), where they were `shortDate(isoToDate(deadline)) || deadline.slice(0, 10)`;
+a deadline `stampDay` can't read prints nothing. "Reach 24 · in total · from
+Jan 1 · by Dec 31" (a total counting from its start; en-US, 2026).
 
 `paceWords(tracker, goal)`: reach + `sum` + a period in PER_DAY that is not
 `day`, not time; `per = target / PER_DAY[period]`; positive finite →
@@ -3048,7 +3277,11 @@ tracker never measures (07 `measureRecord.cleanMeasure`).
 ```js
 paceFor(tracker):  no goal type → null
    tScale = number ? scale : 0; per = { daily: 1, weekly: 7, monthly: 30, yearly: 365 }[cadence.frequency || 'daily'] || 1
-   reach with target → sum ? target / per : target          (REAL)
+   reach with target → target = REAL target
+       counted = basis === 'count' || list || game              // a count sums, as goalPace.reachAggOf reads it
+       !counted && aggregation !== 'sum' → target
+       cadence.frequency → target / per
+       days = { day: 1, week: 7, month: 30, year: 365 }[period]; days ? target / days : null   // in all builds over time (D-30)
    limit with target → target; range with max → max; streak → habitTarget(tracker); else null
 keptOnDate(tracker, entries, date, now, ctx) → bool | null   (owned by the kept.js spec)
 ```
@@ -3103,6 +3336,66 @@ Note the `monthly: 30` here versus `PER_DAY.month = 30.4` in goal words.
   local `dayKey` (an ISO at UTC midnight west of Greenwich reads the day
   before: that is the point, a deadline written as local midnight reads back
   its day).
+- `dayStamp(key)` (P9.2, D-30: how a goal stores By when, a checkpoint's
+  date and its `startDate`): `s = String(key || '').trim()`; not
+  `^\d{4}-\d{2}-\d{2}$` → `undefined`; `d = new Date(`${s}T12:00:00.000Z`)`;
+  invalid, or `d.toISOString().slice(0, 10) !== s` (a rolled day such as
+  `2026-02-31`) → `undefined`; else `d.toISOString()` (`'2026-10-31'` →
+  `'2026-10-31T12:00:00.000Z'`; `'0000-01-01'` → `'0000-01-01T12:00:00.000Z'`).
+  Noon UTC is the same date for every reader in every zone, as a
+  challenge's dates are (06 `groups.dayIso`). Swift (built at the merge
+  of `42a9fe7`): `static`, as it reads no zone. `JSText.trim` (JS's
+  whitespace, so U+FEFF and U+3000 go and U+0085 stays), then
+  `JSEpoch.isoDay` (ASCII digits, four-digit year), month 1…12 and day
+  1…31, then `ISOTime.string(ms:)` of `daysFromCivil` plus 12 hours, nil
+  unless its first ten characters are the key (`'1900-02-29'` and
+  `'2026-02-31'` roll, so nil; `'0000-02-29'` is a real day).
+  `dayStamp(raw:)` takes a `JSONValue?` as the JS's `String(key || '')`
+  does (`jsTruthy`, then `jsString`: `["2026-10-31"]` is that day, `0`,
+  `true` and `20261031` are nil). Node 22 agrees on all 98,923 cases of
+  the differential run (years 0000 to 9999, every month and day 00 to
+  32, JS and other whitespace, other shapes, non-strings, 20,000 random;
+  `DatesTests.dayStampRows`, `dayStampOfRawValues`), and on all 96,362
+  cases of the verification's own run, in each of 21 zones.
+- `stampDay(iso)` (P9.2): falsy → `''`; `s = String(iso)`; matches
+  `^\d{4}-\d{2}-\d{2}T12:00:00(\.000)?Z$` → `s.slice(0, 10)` (the pattern
+  alone: `'2026-02-31T12:00:00Z'` → `'2026-02-31'`); else `isoToDate(s)`, the
+  reader's local day of an older instant (a deadline written as local
+  midnight before P9.2, a preset's "in 365 days", a start stamped as a
+  moment). Swift (built at the merge of `42a9fe7`): the pattern is the
+  internal `Dates.noonStampDay(_:)` (20 or 24 UTF-8 bytes, ASCII digits,
+  `T12:00:00`, then `Z` or `.000Z`; no trim, so a padded stamp falls
+  through to `isoToDate` and is `''`); anything else is `isoToDate`, with
+  its year unpadded (`'0050-06-15T11:00:00.000Z'` → `'50-06-15'`, where
+  the noon stamp gives `'0050-06-15'`). `stampDay(raw:)` takes a
+  `JSONValue?` (falsy → `''`, else `jsString`). `stampDay(dayStamp(key))`
+  is the key in every zone for every day of years 0, 1, 50, 1582, 1900,
+  2000, 2026 and 9999 (`DatesTests.stampDayReadsBackDayStamp`). Where it
+  differs, all in the `isoToDate` half (83,352 cases in 12 zones, 280
+  per zone; the verification's own 96,362 in 21 zones, 2,596 per zone
+  and the zone data below): what 01's `JSDate` `.model` refuses and V8
+  reads (C-115, C-180) is `''`, so a day V8 rolls (`'2026-02-30'`,
+  `'2026-02-30T00:00:00.000Z'`, Node `2026-03-02`), a month or day out
+  of range that V8's legacy parser reads (`'0001-13-01'` is
+  `2001-01-13`, `'0001-01-00'` `2000-01-01`), JS whitespace before a key
+  (`'\t2026-10-31'`), an offset without its colon
+  (`'2026-10-31T12:00:00+0000'`), a space for the `T`, the legacy forms
+  (`'Oct 31 2026'`, `'2026/10/31'`, `'1'`, `'2026-10'`, `'2026'`) and a
+  non-string whose `String()` is one (`1`, `-1`, `1.5`, `["2026","10"]`,
+  `[" 2026-10-31 "]`, `["2026-10-31",null]`, `[1]`) are `''` in Swift.
+  No writer of this app stores one: a goal's dates are `dayStamp`s, or
+  `toISOString()`s before P9.2 (`DatesTests.stampDayWhereV8ReadsMore`
+  pins twelve). The rest is zone data, not code: the `isoToDate` half
+  reads the platform's offsets (2.0.1, `TimeZone.secondsFromGMT`) as V8
+  reads ICU's, and Swift 6.4.1's Foundation on Linux carries tzdata 2025b
+  where Node 22 carries 2026e. So an instant after a zone's rules changed
+  in between reads that data's local day: Morocco's permanent +00 from
+  2026-09-20 (2026c; `Africa/Casablanca`, 943 cases), British Columbia,
+  Alberta, the Northwest Territories and Manitoba (`America/Vancouver`,
+  `Edmonton`, `Inuvik`, `Winnipeg`, 316); each is the civil day of the
+  instant plus Swift's own offset. On a device the data is the
+  system's. A noon stamp reads no zone (`DatesTests.stampDayRows` pins
+  Casablanca by `TimeZone.timeZoneDataVersion`, and leaves the 1 October case unchecked where the platform names no version).
 - `plusDays(n, from = now)`: Date (copied) or `parseDayKey(String(from))`;
   `setDate(+ (Number(n) || 0))`; `dayKey`. Past ±8.64e15 ms, or from an
   Invalid Date, it is `'NaN-NaN-NaN'`. Swift (built) works on the day
@@ -3490,22 +3783,6 @@ preference reads back with the name it was chosen by. Port the table and
 
 ```
 daysBetween(a, b) = Math.round((startOfDay(b) - startOfDay(a)) / 86400000)       // a, b: Date or ISO string
-targetPace({ startValue = 0, targetValue, startDate, targetDate, direction = 'increase', current = 0, today = now }):
-   startDate == null || targetDate == null → { hasPace: false, onPace: null, expectedToday: null, requiredRate: null,
-                                               projectedFinishValue: null, deltaFromExpected: null }
-   totalDays = max(1, daysBetween(startDate, targetDate))
-   elapsed = clamp(daysBetween(startDate, today), 0, totalDays)
-   requiredRate = (targetValue - startValue) / totalDays
-   expectedToday = startValue + requiredRate * elapsed
-   observedRate = elapsed > 0 ? (current - startValue) / elapsed : 0
-   projectedFinishValue = current + observedRate * (totalDays - elapsed)
-   onPace = increase ? current >= expectedToday : current <= expectedToday
-   → { hasPace: true, onPace, expectedToday, requiredRate, projectedFinishValue, deltaFromExpected: current - expectedToday }
-targetPaceForTracker(tracker, { current = 0, today }):
-   goal = v.goal || {}; targetDate = goal.deadline ?? v.targetDate ?? null
-   goal.type !== 'reach' || targetValue == null || v.startDate == null || targetDate == null → no pace
-   else targetPace({ startValue: fromStored(Number(startValue) || 0, scale), targetValue: fromStored(target, scale),
-                     startDate: v.startDate, targetDate, direction: goal.direction || 'increase', current, today })
 projectPace({ startDate, targetDate, actualPct = 0, today }):
    missing → { hasPace: false, onPace: null, expectedPct: null }
    expectedPct = elapsed / totalDays → { hasPace: true, onPace: actualPct >= expectedPct, expectedPct }
@@ -3938,8 +4215,9 @@ guesses.
 #### 2.18.3 `completions.js`
 
 ```
-completionSnapshot(trackers, entriesByTracker, { partsState, prev = null } = {}):
+completionSnapshot(trackers, entriesByTracker, { partsState, prev = null, now = new Date() } = {}):
    for t of trackers, not archived:
+      not a project, goal type set → goals.set(uri, goalSignature(goal))      // P9.2: its shape, keys sorted
       held = false
       project → p = projectProgress(t, trackers, entriesByTracker, { partsState })
                 held = p.indeterminate && resolveMilestones(t, trackers, entriesByTracker, undefined, { partsState }).some(m => m.held)
@@ -3950,20 +4228,32 @@ completionSnapshot(trackers, entriesByTracker, { partsState, prev = null } = {})
       !held → met.set(uri, complete)
       held && prev?.met?.has(uri) → met.set(uri, prev.met.get(uri))           // held: keep what the snapshot before said
       (held with nothing before → left out of met)
+      not a project, checkpointsOf(goal).length && hasPlan(t) (P9.2, D-30):
+         held → prev?.checkpoints?.has(uri) → checkpoints.set(uri, prev.checkpoints.get(uri))
+         else plan = goalPlan(t, entriesByTracker[t.uri] || [], { now })
+              plan → checkpoints.set(uri, Map(checkpointKey(c) → { reached: c.state === 'reached', name: c.name || '' }) over plan.checkpoints)
       number toggle → streaks.set(uri, streakMilestone(habitStreak(entries || [], 'daily', 1)))     // real clock in JS
-   → { met: Map, streaks: Map }
+   → { met: Map, streaks: Map, checkpoints: Map, goals: Map }
+checkpointKey(c) = `${Number(c.value)}|${c.date || ''}`
+goalSignature(goal) = JSON of the goal with every object's keys sorted
 completionEvents(prev, next, trackers):
    !prev → []
    for [uri, complete] of next.met (insertion order):
-      prev.met.has(uri) && complete && !prev.met.get(uri) → { kind: substrate project ? 'project' : 'goal', uri }
+      edited = prev.goals && next.goals && prev.goals.get(uri) !== next.goals.get(uri)   // an edit is a new baseline
+      goalMet = !edited && prev.met.has(uri) && complete && !prev.met.get(uri)
+      goalMet → { kind: substrate project ? 'project' : 'goal', uri }
+      !edited && !goalMet && both snapshots have checkpoints for uri:
+         the last key reached now that prev knew as not reached → { kind: 'checkpoint', uri, key, name }   // the furthest
       next.streaks.has(uri): ms = next.streaks.get(uri); prev.streaks.has(uri) && ms && ms > (prev.streaks.get(uri) || 0)
          → { kind: 'streak', uri, milestone: ms }
-completionTitle(e): project 'Project complete'; streak `${milestone}-day streak`; else 'Goal reached'
+completionTitle(e): project 'Project complete'; checkpoint name ? `${name} reached` : 'Checkpoint reached';
+   streak `${milestone}-day streak`; else 'Goal reached'
 ```
 
 Swift: ordered `[(uri, Bool)]` arrays (or an `OrderedDictionary`-free pair of
 `[String]` order + `[String: Bool]`) so the event order is the tracker order;
-`now` passed in for both derivations.
+`now` passed in for every derivation (the goal engine, the streak and
+P9.2's `goalPlan`; 6, question 4).
 
 A held goal (P8.3) is neither complete nor incomplete: left out, or carrying
 the previous snapshot's value, so reading the parts later never reads as a
@@ -3971,6 +4261,21 @@ completion just made (`completionEvents` needs `prev.met.has(uri)`). A held
 step's project is left out the same way. The watcher (11's
 `GoalWatcher`) passes the store's `partsState` and its last snapshot as
 `prev`.
+
+Checkpoints (P9.2, D-30): a checkpoint is said only when `prev` knew it as
+not reached, so a checkpoint added below the figure, or figures moved by a
+re-scale, say nothing; a log passing two says the furthest; one that meets
+the goal says only that. A held goal keeps `prev`'s checkpoint map. An edit
+to the goal is never a completion: a goal whose `goalSignature` changed
+since `prev` (a lower target, Start again and its Undo, Counts moved back to
+Everything) takes where it stands as the new baseline, goal and checkpoints
+alike. `goalSignature(goal)` is `JSON.stringify` of the goal (`null` when
+absent) with every object's keys sorted and arrays kept in order, so the
+same goal reads the same however its record was written; Swift: any
+canonical encoding with that property (the string is only compared, never
+stored). `checkpointKey` keys a plan's checkpoint, whose `value` is REAL
+and whose `date` a day key or null: `'12|2026-06-30'`, a dateless one
+`'12|'` (the figure through `jsNumberString`).
 
 An account change (P9.1) starts the watcher over (11's `GoalWatcher`
 baseline is reset per account, C-197): its first snapshot of the new
@@ -4234,20 +4539,20 @@ swift-foundation on Linux).
 | `Util/Analytics/Rollup.swift` | the rollup engine | `RollupAST`, `RollupParser`, `RollupParseError`, `Rollup.eval` |
 | `Util/Analytics/GameAnalytics.swift` | game helpers of `analytics.js` | `GameAnalytics`, `MatchSide`, `HeadToHeadRow`, `ResultShare` |
 | `Util/Goals/GoalEngine.swift` | `goals.js` | `GoalStatus`, `GoalEngine` |
-| `Util/Goals/GoalForm.swift` | `goalForm.js` | `GoalFormModel`, `GoalFormDraft`, `GoalContext`, `GoalBinding`, `GoalBindingOption`, `GoalKindWords` (measured and workout bindings, P8.1, P8.5) |
+| `Util/Goals/GoalForm.swift` | `goalForm.js` | `GoalFormModel`, `GoalFormDraft`, `GoalContext`, `GoalBinding`, `GoalBindingOption`, `GoalKindWords` (measured and workout bindings, P8.1, P8.5), `CheckpointRow`, `ReachKept` (P9.2, P9.3) |
 | `Util/Goals/GoalText.swift` | `goalText.js` (+ `goalScaleOf`, `goalMeasure.unit`) | `GoalText` |
 | `Util/Readings.swift` | `readings.js` | `Readings`, `SoloFigure`, `RunningTotal`, `WeekNumberFigures`, `PickerBounds`, `NumberWrite`, `QuickInput` |
 | `Util/Leveling/Leveling.swift` | `leveling.js` | `XPWeights`, `LevelCurve`, `LevelProgress`, `LevelTitle`, `Badge`, `LevelStat`, `LevelStats`, `XPSource`, `LevelingInput`, `Leveling`, `LevelingSummary` |
 | `Util/Leveling/LevelText.swift` | `levelText.js` | `LevelWords` |
 | `Model/Schemes.swift` | `constants/schemes.js` | `ColorSchemeDef`, `ColorSchemes` (ids = 01-model `PaletteScheme`) |
-| `Util/Pace.swift` | `pace.js` | `Pace`, `TargetPace`, `ProjectPaceResult` |
+| `Util/Pace.swift` | `pace.js` | `Pace`, `ProjectPaceResult` |
 | `Util/Time/ClockMemory.swift` | `clock.js` | `ClockMemory` (over 02-store `KeyValueStore`), `Clocks` |
 | `Util/Time/TimeTracking.swift` | `timeTracking.js` | `TimeTracking`, `CategoryWeek`, `SessionRow`, `ClockModel`, `CategoryChoice`, `ConflictChoice`, `RemovedCategory` |
 | `Util/Time/TimeEntry.swift` | `timeEntry.js` | `TimeEntryForm`, `TimeEntrySeed`, `TypedSessionTimes` |
 | `Util/Dataset.swift` | `dataset.js` | `DatasetSchema`, `FieldDraftRow`, `RollupDraftRow`, `FieldTypeInfo`, `RowDraft`, `HeadlineMeasure`, `WeeklyVolume`, `TableLayout` (+ `movingError`, `inferRollupDimension`, P8.1, P8.5) |
 | `Util/Project/Project.swift` | `project.js` | `ResolvedMilestone`, `ProjectModel`, `ProjectProgress`, `ProjectSpan` (+ `goalPartsHold`, P8.3) |
 | `Util/Project/ProjectSteps.swift` | `projectSteps.js` | `ProjectSteps`, `StepState`, `StepRow`, `StepsModel`, `LinkCandidate`, `StepDraft`, `StepLink` |
-| `Util/Completions.swift` | `completions.js` | `CompletionSnapshot`, `CompletionEvent`, `Completions` |
+| `Util/Completions.swift` | `completions.js` | `CompletionSnapshot`, `CompletionEvent`, `Completions`, `CheckpointMark` (P9.2) |
 | `Util/Games/Cricket.swift` | `cricket.js` | `Cricket`, `CricketSide`, `CricketState` |
 | `Util/Games/Game.swift` | `game.js` | `GameModel`, `MatchRecord`, `EndButton` |
 | `Util/Games/GameScorecard.swift` | `gameScorecard.js` | `Scorecard`, `RoundDraft`, `RoundErrors`, `RoundRow`, `MatchTotals`, `CricketGrid`, `RecordRow`, `GameLocks`, `RoundRestoreOp` |
@@ -4479,6 +4784,10 @@ public struct Dates: Sendable {
     public func weekDays(now: Date) -> [(key: String, date: Date, label: String, today: Bool)]
     public func dateToIso(_ typed: String?) -> String?
     public func isoToDate(_ iso: String?) -> String
+    public static func dayStamp(_ key: String?) -> String?            // P9.2: a goal's day as noon UTC; nil for anything but a real YYYY-MM-DD
+    public static func dayStamp(raw: JSONValue?) -> String?           // String(key || ''): jsTruthy, then jsString
+    public func stampDay(_ iso: String?) -> String                    // P9.2: a noon-UTC stamp's own day (internal noonStampDay), else isoToDate
+    public func stampDay(raw: JSONValue?) -> String                   // falsy → "", else jsString
     public func plusDays(_ n: Int, from: Date) -> String; public func plusDays(_ n: Int, fromDay: String) -> String
     public func hhmm(_ iso: String?) -> String; public func hhmm(_ date: Date) -> String
     public func shortDate(_ iso: String?) -> String                   // read and printed in cal's zone; words gives the locale
@@ -4674,6 +4983,7 @@ public struct GoalEngine: Sendable {
     public let viewer: UnitsViewer        // P8.1: only a measured goal's `label` reads it (2.6)
     /// entries == nil means "not loaded yet" (indeterminate). The clock is a parameter (JS default: the real clock).
     public func deriveGoalStatus(_ tracker: TrackerRef?, entries: [EntryRef]?, now: Date) -> GoalStatus
+    public func countFromDay(_ g: Goal?, agg: String? = nil, tracker: TrackerRef? = nil) -> String   // P9.3 (2.6.5): a day key or ""; nil agg reads g.aggregation ?? "latest"
 }
 ```
 
@@ -4697,7 +5007,15 @@ public struct GoalFormDraft: Sendable, Hashable {     // every figure a REAL-val
     public var targetHours: String, targetMinutes: String, frequency: String, timesPerPeriod: String, rate: String
     public var aggregation: String, direction: String, targetValue: String, startValue: String, min: String, max: String
     public var deadline: String, scope: String, period: String, sumPeriod: String, rollingWindowDays: String
+    // P9.2, P9.3 (2.9): each date as read and as stored, whether the goal as read had a plan, Counts,
+    // the checkpoint rows, and what the form doesn't edit (keptShape)
+    public var deadlineRead: String, deadlineStored: String, startDate: String, startRead: String, startStored: String
+    public var planned: Bool, countFrom: String, checkpoints: [CheckpointRow], reachKept: ReachKept?
 }
+public struct CheckpointRow: Sendable, Hashable {     // P9.2: `stored` nil on a new row (nextCheckpoint)
+    public var value: String, read: String; public var stored: Int?; public var date: String, dateRead: String, dateStored: String, name: String
+}
+public struct ReachKept: Sendable, Hashable { public var aggregation: String, sumPeriod: String, period: String; public var cadence: Cadence?; public var latestPeriod: String }
 public struct GoalKindWords: Sendable { public let short: String, long: String, blurb: String }
 public struct GoalFormModel: Sendable {
     public let cal: JSCalendar; public let locale: Locale; public let viewer: UnitsViewer     // viewer: P8.1
@@ -4719,6 +5037,15 @@ public struct GoalFormModel: Sendable {
     public static func targetSpan(_ f: GoalFormDraft, _ ctx: GoalContext) -> (min: Int, max: Int)
     public func pace(_ f: GoalFormDraft, _ ctx: GoalContext) -> String
     public static func durationWords(_ f: GoalFormDraft) -> String
+    // P9.2, P9.3 (2.9); they read through goalPace.js's port, not specified yet (1.7)
+    public static let checkpointNameMax = 60                                        // CHECKPOINT_NAME_MAX (300 bytes)
+    public func builds(_ f: GoalFormDraft, _ ctx: GoalContext) -> Bool              // formBuilds
+    public func canCountFrom(_ f: GoalFormDraft, _ ctx: GoalContext) -> Bool        // formCanCountFrom
+    public func countsFrom(_ f: GoalFormDraft, _ ctx: GoalContext) -> Bool          // formCountsFrom
+    public func startDay(_ f: GoalFormDraft, now: Date) -> String                   // formStartDay: a day key or ""
+    public func checkpointIssues(_ f: GoalFormDraft, _ ctx: GoalContext, now: Date) -> [(issue: String, prior: Double?)]   // detail; the plain list is .map(\.issue)
+    public func markedCheckpoints(_ f: GoalFormDraft, _ ctx: GoalContext, now: Date) -> Int
+    public static func nextCheckpoint(_ f: GoalFormDraft, _ ctx: GoalContext, decimals: Int = 0, current: Double? = nil) -> CheckpointRow
 }
 ```
 
@@ -4855,13 +5182,10 @@ public enum ColorSchemes {
 
 ```swift
 // Util/Pace.swift
-public struct TargetPace: Sendable, Hashable { public var hasPace: Bool; public var onPace: Bool?; public var expectedToday: Double?; public var requiredRate: Double?; public var projectedFinishValue: Double?; public var deltaFromExpected: Double? }
 public struct ProjectPaceResult: Sendable, Hashable { public var hasPace: Bool; public var onPace: Bool?; public var expectedPct: Double? }
 public struct Pace: Sendable {
     public let cal: JSCalendar
     public func daysBetween(_ a: Date, _ b: Date) -> Int
-    public func targetPace(startValue: Double = 0, targetValue: Double, startDate: Date?, targetDate: Date?, direction: String = "increase", current: Double = 0, today: Date) -> TargetPace
-    public func targetPace(for t: TrackerRef, current: Double = 0, today: Date) -> TargetPace
     public func projectPace(startDate: Date?, targetDate: Date?, actualPct: Double = 0, today: Date) -> ProjectPaceResult
 }
 
@@ -5049,14 +5373,20 @@ public struct ProjectSteps: Sendable {
 }
 
 // Util/Completions.swift
-public struct CompletionSnapshot: Sendable, Hashable { public var order: [String]; public var met: [String: Bool]; public var streaks: [String: Int] }
-public enum CompletionKind: String, Sendable { case goal, project, streak }
-public struct CompletionEvent: Sendable, Hashable { public var kind: CompletionKind; public var uri: String; public var milestone: Int? }
+public struct CheckpointMark: Sendable, Hashable { public var key: String; public var reached: Bool; public var name: String }   // P9.2
+public struct CompletionSnapshot: Sendable, Hashable { public var order: [String]; public var met: [String: Bool]; public var streaks: [String: Int]
+    public var checkpoints: [String: [CheckpointMark]]   // P9.2: in the plan's order, a key once (a repeated key keeps its first place and its last value, as a JS Map)
+    public var goals: [String: String] }                  // P9.2: goalSignature per uri
+public enum CompletionKind: String, Sendable { case goal, project, streak, checkpoint }
+public struct CompletionEvent: Sendable, Hashable { public var kind: CompletionKind; public var uri: String; public var milestone: Int?
+    public var key: String?; public var name: String? }  // P9.2: a checkpoint's
 public struct Completions: Sendable {
     public let engine: GoalEngine; public let project: ProjectModel; public let metrics: Metrics
-    public func snapshot(_ t: [TrackerRef], _ byTracker: [String: [EntryRef]], now: Date, partsState: PartsState = PartsState(), prev: CompletionSnapshot? = nil) -> CompletionSnapshot   // P8.3: a held goal keeps prev's value
+    public func snapshot(_ t: [TrackerRef], _ byTracker: [String: [EntryRef]], now: Date, partsState: PartsState = PartsState(), prev: CompletionSnapshot? = nil) -> CompletionSnapshot   // P8.3: a held goal keeps prev's value; P9.2: checkpoints and goals
     public static func events(prev: CompletionSnapshot?, next: CompletionSnapshot, trackers: [TrackerRef]) -> [CompletionEvent]
     public static func title(_ e: CompletionEvent?) -> String
+    public static func checkpointKey(value: Double, date: String?) -> String      // P9.2
+    public static func goalSignature(_ g: Goal?) -> String                          // P9.2: any canonical encoding (2.18.3)
 }
 ```
 
@@ -5512,9 +5842,9 @@ TrackerKit.
 | 6 | `Rollup` | | |
 | 7 | `Analytics`, `GameAnalytics` | 1, 2, 5 (shapes), 6 | 01-model `EntryRef`, `FieldValue`, `GameRound`, `ScoringRule`, `Scale` |
 | 8 | `GoalEngine` | 3, 5, 7 | 01-model `Kinds` (`substrateOf`, `goalOf`); 07 `Figures`, `FigureHelpers` (`goalFigureOpts`), `UnitsViewer` |
-| 9 | `Pace`, `GoalText` | 2, 3, 4, 8 | kinds `goalsForInput`; trackerSettings helpers (inlined, 2.10.5); 07 `Figures`, `FigureHelpers` |
-| 10 | `GoalForm` | 3, 4 | kinds `REACH_AGG_FOR_INPUT`, `GOALS_FOR_INPUT`; 07 `units.formatNumberIn`, `Figures`; 09 `Workout` (`isWorkout`, `storedSportOf`, `sportEntry(of:)`), `WorkoutSubject` |
-| 11 | `Project`, `ProjectSteps`, `Completions` | 4, 8, 9 | `spaceUri.spaceOfUri`, `trackerPage.goalRowWords`, `trackerDraft.clampText`; 08 `fieldPrivacy.goalReadsPrivate`, `privatePartsHold`, `PartsState` (02 fills it) |
+| 9 | `Pace`, `GoalText` | 2, 3, 4, 8 | kinds `goalsForInput`; trackerSettings helpers (inlined, 2.10.5); 07 `Figures`, `FigureHelpers`; P9.2: `goalPace` (`buildsOverTime`, `dayText`; not specified yet), 09 `workout.sportOf` |
+| 10 | `GoalForm` | 3, 4 | kinds `REACH_AGG_FOR_INPUT`, `GOALS_FOR_INPUT`; 07 `units.formatNumberIn`, `Figures`; 09 `Workout` (`isWorkout`, `storedSportOf`, `sportEntry(of:)`), `WorkoutSubject`; P9.2: `goalPace` (`buildsOverTime`, `checkpointIssuesFor`, `orderCheckpoints`, `MAX_CHECKPOINTS`; not specified yet), `trackerDraft.clampText` |
+| 11 | `Project`, `ProjectSteps`, `Completions` | 4, 8, 9 | `spaceUri.spaceOfUri`, `trackerPage.goalRowWords`, `trackerDraft.clampText`; 08 `fieldPrivacy.goalReadsPrivate`, `privatePartsHold`, `PartsState` (02 fills it); P9.2: `goalPace` (`checkpointsOf`, `goalPlan`, `hasPlan`; not specified yet) |
 | 12 | `Readings` | 2, 3, 4, 5, 7, 8, 11 | `kept.paceFor/keptOnDate`, `connection.unitFor/hasConnection`, 06 `FeedItem`; 07 `Figures`, `FigureHelpers` (`measuredOf`, `itemTracker`) |
 | 13 | `Leveling`, `LevelText` | 3, 5, 7 | 01-model `FolderRef`; 05 `TrackerList.isSpaceDescriptor` |
 | 14 | `ClockMemory`, `TimeTracking`, `TimeEntry` | 4, 7 | 02-store `KeyValueStore`, `RunningClock`; `trackerDraft.clampCategory` |
@@ -5523,7 +5853,7 @@ TrackerKit.
 | 17 | `Journal` | 4 | 01-model `EntryImage` |
 | 18 | `CheckinModel`, `CheckinQueue`, `CheckinStreak` | 1 | 01-model `CheckinDef`, `CheckinSchedule`, `PauseStretch`, `OccurrenceRef`, `occurrenceRkey(checkinId:date:n:)`, `isValidCheckinId` (`Util/RecordKeys.swift`); `spaceUri.isSpaceUri`, `connection.hasConnection` |
 | 19 | `CheckinFlowMerge` | | |
-| 20 | `CheckinFlow` | 2, 3, 15, 18, 12 (`fmtReal`/`fmtShort`) | 07 `Figures`, `FigureHelpers`; 09 `Workout` (`isWorkout`, `sportEntry(of:)`, `rowFigure`, `countWords`), `Workout.Sport`; 08 `fieldPrivacy` (`privacySentence` only); 01 `SpaceCopy.notEncrypted` |
+| 20 | `CheckinFlow` | 2, 3, 15, 18, 12 (`fmtReal`/`fmtShort`) | 07 `Figures`, `FigureHelpers`; 09 `Workout` (`isWorkout`, `sportEntry(of:)`, `rowFigure`, `countWords`), `Workout.Sport`; 08 `fieldPrivacy` (`privacySentence` only); 01 `SpaceCopy.notEncrypted`; P9.2: 05 `trackerPage.paceReading`, `paceClause` (not specified yet) |
 | 21 | `CheckinSetup`, `Reminders` | 3 (`TrackerLabels.colorIdOf`, 05's `trackerGlyph.colorIdOf` homed here), 18 | `trackerPage.sourceName` |
 
 Steps 1 to 4 gate everything else. 6, 15-17 and 18-19 are independent of the
@@ -5534,7 +5864,10 @@ and `Labels` of step 3 at K1.4 with K1.2's `TrackerRef` overloads (3.3).
 01's `occurrenceRkey` and `isValidCheckinId` (K1.3) are what step 18
 calls. K2.1 (2026-12-17) built the rest of steps 3 and 4: `Duration`,
 `NumMath`, `Schemes` and `Dates` (53 tests in `DatesTests`,
-`DurationTests`, `NumMathTests` and `SchemesTests`). Wave 1 below is not
+`DurationTests`, `NumMathTests` and `SchemesTests`). `Dates.dayStamp` and
+`stampDay` (P9.2, merged after K2.1) were built at the merge of `42a9fe7`
+the same day (5 more `DatesTests`, so 58 in those four suites; 2.12.1,
+5.12). Wave 1 below is not
 finished until steps 5 to 7 (`Metrics`, `Rollup`, `Analytics`,
 `GameAnalytics`) are built: README's K2.2 takes them, ahead of steps 8 to
 10. Wave 2's ports, 07's `units`, `figures` and `figureHelpers` (K2.1a)
@@ -6420,6 +6753,15 @@ The free-text Run on imperial reads `14.1 of 20 km`.
 | `dateToIso('2026-10-31')` | `D(2026, 9, 31).toISOString()` = `2026-10-31T00:00:00.000Z` |
 | `dateToIso('2026-1-31')`, `''`, `'2026-02-31x'` | nil |
 | `isoToDate(D(2026,9,31) iso)`, `''`, `'x'` | `2026-10-31`, `''`, `''` |
+| `dayStamp` `'2026-10-31'`, `' 2026-01-05 '`, `'0000-01-01'`, `'2026-02-31'`, `'31/10/2026'` (P9.2, Node) | `2026-10-31T12:00:00.000Z`, `2026-01-05T12:00:00.000Z`, `0000-01-01T12:00:00.000Z`, nil, nil |
+| `stampDay` `'2026-10-31T12:00:00Z'`, `'2026-10-30T23:00:00.000Z'` (London), `'2026-02-31T12:00:00Z'`, `'nope'`, nil (P9.2, Node) | `2026-10-31`, `2026-10-30`, `2026-02-31`, `''`, `''` |
+| `dayStamp` `'0000-02-29'`, `'9999-12-31'`, `'\u{FEFF}2026-10-31\u{3000}'`, `'1900-02-29'`, `'2026-13-01'`, `'+002026-10-31'`, `'2026-10-31T12:00:00.000Z'`, `'\u{85}2026-10-31'` (built at the merge of `42a9fe7`, Node 22) | `0000-02-29T12:00:00.000Z`, `9999-12-31T12:00:00.000Z`, `2026-10-31T12:00:00.000Z`, nil, nil, nil, nil, nil |
+| `dayStamp(raw:)` nil, null, `true`, `0`, `20261031`, `{}`, `["2026-10-31"]`, `[" 2026-10-31 "]`, `[["2026-10-31"]]` (merge, Node 22) | nil × 6, then `2026-10-31T12:00:00.000Z` × 3 |
+| `stampDay` in London / Kiritimati / Pago Pago / New York: `'2026-10-31T12:00:00.001Z'`, `'2026-10-31T00:00:00.000Z'`, `'2026-10-31T04:00:00.000Z'`, `'0050-06-15T12:00:00.000Z'`, `'0050-06-15T11:00:00.000Z'`, `' 2026-10-31T12:00:00.000Z'` (merge, Node 22) | `2026-10-31` / `2026-11-01` / `2026-10-31` / `2026-10-31`; `2026-10-31` / `2026-10-31` / `2026-10-30` / `2026-10-30`; `2026-10-31` / `2026-10-31` / `2026-10-30` / `2026-10-31`; `0050-06-15` each; `50-06-15` each (`isoToDate`'s unpadded year); `''` each |
+| `stampDay(raw:)` nil, null, `false`, `0`, `{}`; `["2026-10-31T12:00:00.000Z"]` (merge, Node 22) | `''` each; `2026-10-31` |
+| `stampDay` `'2026-02-30T00:00:00.000Z'`, `'2026-02-30'`, `'Oct 31 2026'`, `'2026-10'`; raw `1`, `[" 2026-10-31 "]` (merge; London; Swift differs, C-115, C-180) | Node `2026-03-02`, `2026-03-02`, `2026-10-31`, `2026-10-01`, `2001-01-01`, `2026-10-31`; Swift `''` each |
+| `stampDay` `'0001-13-01'`, `'0001-01-00'`, `'\t2026-10-31'`, `'2026-10-31T12:00:00+0000'`, `'2026-10-31 12:00:00Z'`; raw `["2026-10-31",null]` (the merge's verification; London; Swift differs, C-115, C-180) | Node `2001-01-13`, `2000-01-01`, `2026-10-31`, `2026-10-31`, `2026-10-31`, `2026-10-31`; Swift `''` each |
+| `stampDay` in Africa/Casablanca: `'2026-10-01T23:30:00.000Z'`, `'2026-09-19T23:30:00.000Z'`, `'2026-10-01T12:00:00.000Z'` (the merge's verification; zone data, 2.12.1) | `2026-10-01` with tzdata from 2026c (Node 22, 2026e), `2026-10-02` before it (Swift 6.4.1 on Linux, 2025b; unchecked where `TimeZone.timeZoneDataVersion` is empty); `2026-09-20`; `2026-10-01` |
 | `plusDays(30, NOW2)`, `(0, NOW2)`, `(-1, '2026-03-01')` | `day(30)`, `day(0)`, `2026-02-28` |
 | `weekdayName('2026-09-19')` | `Saturday` |
 | `formatDurationPadded` 0, nil, 30, 60, 2700, 3600, 3960, 7200, 8100, 18300 | `0m`, `0m`, `30s`, `1m`, `45m`, `1h`, `1h 06m`, `2h`, `2h 15m`, `5h 05m` |
@@ -6504,7 +6846,14 @@ note, 0}`; `ctxD = {reach, dataset, form, scale 1, basis field, bindKey weight}`
 | same with sumPeriod all | `{reach, sum, increase, 200}` |
 | `targetValue '5.5', mean, period rolling, rollingWindowDays '0'` | `{reach, mean, increase, 55, scope current, period rolling, rollingWindowDays 7}` |
 | startValue `'95.5'` decrease target 80 | startValue 955; a blank start value → no key |
-| deadline `'2026-10-31'` | `2026-10-31T00:00:00.000Z` (local midnight; 31 Oct is GMT in London); `'31/10/2026'` → no key |
+| deadline `'2026-10-31'` (a latest reach, which builds over time) | `2026-10-31T12:00:00.000Z` (its noon UTC, P9.2: the same day in every zone); `'31/10/2026'` → no key |
+| P9.2 (`check-goal-pace.mjs`, `ctx0 = {reach, number, value, scale 0}`, `NOW` 2026-12-17 noon UTC): `goalFormFrom` of the books goal (sum 24, deadline 31 Dec, start 1 Jan, checkpoints 10 on 30 Jun and 20 "Almost there"; its dates local midnights through `dateToIso`) | deadline `2026-12-31`, startDate `2026-01-01`, rows `[10, 2026-06-30, ''], [20, '', Almost there]`; `formBuilds` true; back through `goalFromForm(form, ctx0, goal)` the same stored deadline, start and checkpoints (a day left as read keeps its string) |
+| the same with no deadline, checkpoints 15 on 1 Aug named 80 × `x`, a blank, 5 named ` First ` | no deadline; checkpoints `[{5, First}, {15, 2026-08-01T12:00:00.000Z, 60 × x}]`; startDate kept; no deadline and no checkpoints → no startDate |
+| the same with sumPeriod week | `formBuilds` false; no deadline, checkpoints or startDate |
+| latest decrease 70, checkpoints 78, 74, 80; a list count 30 with checkpoint `'10.7'`; a counter's latest reach with a deadline | checkpoints 80, 78, 74; `[{value 10}]`; no deadline |
+| `checkpointIssues` (target 24, deadline 31 Dec, start 1 Jan: 24; 10 on 2 Jan 2027; 12 on 1 Dec; blank) | `past, late, '', ''`; no start (a new plan starts today, `NOW`) with 12 on 1 Dec → `early`; 12 on 1 Jun then 10 on 1 Aug with detail → `{''}, {order, prior 12}` |
+| `nextCheckpoint` (target 24 with none; with 12; decrease 70 from start 80) | `'12'`, `'18'`, `'75'` |
+| a measured goal (metres at 3, pinned mi): checkpoint 123456789 untouched; typed `'100'` | stays 123456789; 160934400 (±1) |
 | `goalFormFrom(reading goal 1800, ctxT)` | targetHours `0`, targetMinutes `30` |
 | hours 2 minutes 15 → targetValue; as a limit hours 1 minutes 6 | 8100; 3960 |
 | `goalFormDuration({1, 6})` | `That is 1h 06m.` |
@@ -6539,7 +6888,7 @@ note, 0}`; `ctxD = {reach, dataset, form, scale 1, basis field, bindKey weight}`
 | `goalWords(run, {reach sum week 200})` | `Reach 20 km · in total · every week` |
 | `goalWords(floss, {streak weekly ×3 rate 80})` | `Streak · 3 times a week · 80% forgiving` |
 | `goalWords(reading, {limit 7200 daily})` | `Under 2h a day` |
-| `goalWords(run, {reach latest 650 decrease deadline})` | `Down to 65 km · latest · by Oct 31` (en-US `shortDate`) |
+| `goalWords(run, {reach latest 650 decrease deadline})` | `Down to 65 km · latest · by Oct 31` (en-US; P9.2: `goalPace.dayText` at the real clock, which the bench compares with `dates.shortDate`: the same only while it is 2026, so `check-tracker-models.mjs` line 866 fails from 1 January 2027, as `check-goal-pace.mjs` lines 383, 385 and 386 do, `md(2026, 12, 31)` with no year; a web fault for the owner, README S0.9. Pin the test's `now` in 2026) |
 | `paceWords(run, {reach sum week 200})` | `2.9 km a day` |
 
 Measured goal forms and words (P8.1; scratch `vec2.mjs` and `vec3.mjs` at
@@ -6620,7 +6969,7 @@ local day of start).
 | `sessionTimes('2026-09-19', 1380, 0)` | 3600 s, start `D(2026,8,19,23,0)`, end `D(2026,8,20,0,0)` |
 | `sessionTimes('nope', 0, 10)` | nil |
 | `categoryOptions(['A','B'], 'Old')`, `(['A'], 'A')` | `['Old','A','B']`, `['A']` |
-| `daysBetween`, `targetPace` | as 2.15 (no bench; add a straight-line case: start 0, target 100, 10 days, 5 elapsed, current 40 → expectedToday 50, requiredRate 10, onPace false, projectedFinishValue 80, delta -10) |
+| `daysBetween`, `projectPace` | as 2.15 (no bench; P9.2 removed `targetPace` and its straight-line case: a goal's pace is `goalPace.js`, §1.7) |
 
 ### 5.16 Dataset (`DatasetTests`)
 
@@ -6846,6 +7195,13 @@ true, reachable true}`, `OFF = {read false, reachable false}`; `now =
    `projectProgress`, `resolveMilestones` and `habitStreak` calls read the
    real clock. Swift's `Completions.snapshot(_:_:now:partsState:prev:)`
    keeps `now`.
+   **Update 2026-12-17 (the merge of #177, P9.2 and P9.3):**
+   `completionSnapshot` now takes `{ partsState, prev, now }`, but only
+   `goalPlan` (the checkpoints) reads `now`; `deriveGoalStatus`,
+   `projectProgress`, `resolveMilestones` and `habitStreak` still read the
+   real clock. Swift keeps `now` for all of them. `goalText.goalClause`
+   (through `goalSpan`) and `goalWords` now read it too: `goalPace.dayText`
+   prints a date's year when it is not the real clock's (2.10.4, 2.10.5).
 5. **`findSessionConflicts` order.** JS iterates `entriesByTracker` in
    insertion order; Swift dictionaries are unordered. This spec sorts by
    tracker URI; confirm no screen depends on the store's insertion order
@@ -7454,3 +7810,7 @@ vectors added were re-run with Node 22, `TZ=Europe/London`.
 | 3.7 | Build (2026-12-17): `Schemes` built at K2.1; `ColorSchemeDef`'s public init; `ColorSchemes.ids` (`SCHEME_IDS`) | `Schemes.swift`, `SchemesTests` |
 | 4 | Build (2026-12-17): steps 3 and 4 built (53 tests); wave 1 ends with steps 5 to 7 (`Metrics`, `Rollup`, `Analytics`, `GameAnalytics`), which the README's K2.2 takes; wave 2's K2.1a and K2.1b are built | README; 07; 09 |
 | 5.12 | Build (2026-12-17): seven rows built at K2.1 (`initials` astral and combining, `dateToIso` 0000 and 0050, `+002026-10`, `parseDayKey`'s range edges and 2026-02-31, an invalid key's print, `plusDays(-100_010_000)`, `hmsToSeconds` of Infinity and 1e20) | `DatesTests`, `DurationTests`, `NumMathTests`; Node |
+| Front matter, 1.2, 1.6, 1.7, 1.8, 1.12, 1.14, 1.16, 2.2.4, 2.2.6, 2.2.7, 2.6.5, 2.9, 2.10.1, 2.10.4, 2.10.5, 2.11.6, 2.12.1, 2.15, 2.18.3, 3.1, 3.3, 3.5, 3.8, 4, 5.12, 5.14, 5.15, 6 (4) | Merge (2026-12-17): P9.2 and P9.3 (D-30) carried in from #177 at the merge of main into this branch. `goalForm.js`'s By when, checkpoints, `startDate`, `countFrom` and what the form doesn't edit (`reachKept`), written over 2.9's Phase 8 figures (`figureText`, `stored()`), with its helpers and the eight new exports; `completions.js`' `now`, `checkpoints`, `goals`, `checkpointKey`, `goalSignature` and the checkpoint event, over 2.18.3's held goals; `dates.js`' `dayStamp` and `stampDay`; `pace.js` without `targetPace` (3.8 and 5.15 too); `kept.paceFor`'s count and period; `goals.js`' `countFromDay` and the reach's window from it; `goalText.js`' `stampDay` reads, `countNouns`, `countText`, `goalSpan`, and `goalClause`'s and `goalWords`' dates; `checkinFlow.js`' `dailyTarget` (no total in all), and `cardMeta`'s and `answerReading`'s pace. Still to carry: `goalPace.js` itself (named, not specified), `goals.goalSeriesDays`, 05's `trackerPage.paceReading` and `paceClause`, and the Swift API for `GoalText`'s P9.2 words and the check-in's pace (only `GoalEngine.countFromDay` is in 3.5). Vectors still to carry: check-checkin-flow's four `pace:` groups (5.4), check-timeprojgame's checkpoint groups (`completionSnapshot` and `checkpointKey`, `completionEvents`, `goalSignature`'s edit baseline, held parts, `completionTitle`'s "Halfway reached" and "Checkpoint reached"; 5.17), check-tracker-form's three goal-form groups (a reach keeping its cadence, a time tracker's checkpoints in hours, `countFrom`; 5.14) and check-goal-pace's `countFrom` groups (5.8) | `goalForm.js`, `completions.js`, `dates.js`, `pace.js`, `kept.js`, `goals.js`, `goalText.js`, `checkinFlow.js` on main (42a9fe7); `check-goal-pace` 405/405, `check-tracker-models` 1631/1631, `check-checkin-flow` 415/415; Node |
+| 2.12.1, 3.3, 5.12 | Build (2026-12-17, at the merge of `42a9fe7`): `Dates.dayStamp` (static, as it reads no zone) and `stampDay` built, each with a `raw: JSONValue?` overload for the JS's `String(x \|\| '')`; `stampDay`'s pattern is the internal `noonStampDay`, anything else `isoToDate`. Five `DatesTests` (`dayStampRows`, `dayStampOfRawValues`, `stampDayRows`, `stampDayWhereV8ReadsMore`, `stampDayReadsBackDayStamp`); 5.12's five built rows. Differential run against Node 22: `dayStamp` 98,923 cases, none differ; `stampDay` 83,352 in 12 zones, 280 per zone differ, all in its `isoToDate` half (what `JSDate` `.model` refuses and V8 reads: rolled days, `0001-13-01`, the legacy forms, a non-string whose `String()` is one), six pinned. The package at 487 tests in 45 suites | `Dates.swift`, `DatesTests`; `dates.js` on main (42a9fe7); C-115, C-180; Node |
+| 2.12.1, 5.12 | Verify (2026-12-17, of the merge's build): a second differential run, its generator and harness written apart from the build's: 96,362 cases (the day grid, whitespace, near shapes, 30,000 random and edited strings, instants across the whole range, local times on every day of nine years with clock changes and skipped days, offsets, non-strings) in 21 zones (half-hour and 45-minute offsets, clock changes at midnight, Apia's and Kiritimati's skipped days). `dayStamp`: none differ. `stampDay`: 2,596 per zone, each a form `JSDate` `.model` refuses and V8 reads, and 1,259 from zone data (Swift's Foundation on Linux 2025b, Node 2026e: Casablanca, Vancouver, Edmonton, Winnipeg, Inuvik), each the civil day of the instant plus Swift's own offset. Six more pins in `stampDayWhereV8ReadsMore` (twelve), Casablanca in `stampDayRows` by `TimeZone.timeZoneDataVersion`; two 5.12 rows. Still 487 tests in 45 suites | `Dates.swift`, `DatesTests`; `dates.js` on main (42a9fe7); the tzdata changelog (2026c); C-115, C-180; Node |
+| 2.12.1, 5.12, 5.14, 6 (the merge row) | Merge fix (2026-12-17, the merge's critic pass): `DatesTests.stampDayRows` checks Casablanca's 1 October case only where `TimeZone.timeZoneDataVersion` names a version (an empty one may carry either data); 5.14's `goalWords` deadline row names `check-goal-pace.mjs` lines 383, 385 and 386 beside line 866 (both fail from 1 January 2027; a web fault for the owner, README S0.9) and says to pin the test's `now` in 2026; the merge row lists the vectors still to carry (check-checkin-flow's `pace:` groups, check-timeprojgame's checkpoint groups, check-tracker-form's goal-form groups, check-goal-pace's `countFrom` groups) | the critic's F2, F4, F9; `scripts/check-goal-pace.mjs` lines 57 and 382 to 387; the benches' group lists on main |

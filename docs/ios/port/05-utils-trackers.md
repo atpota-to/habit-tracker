@@ -67,6 +67,16 @@ signing out carries on as, and ends with 03's `accounts.js#carryOnWords`
 (still 62 checks). Nothing else this file reads changed; #172 touches none
 of it. Section 3.2 says what a switch of account means for this file.
 
+At the merge of web `42a9fe7` (2026-12-17; #177, P9.2 and P9.3, D-30:
+By when, checkpoints, `startDate`, `countFrom`, Start again, the pace)
+only the presets and the day's benchmark are carried:
+`trackerDraft.js#presetGoal` and `onboardingPresets.js#buildGoal`
+(2.2.12, 2.33), and `kept.js#paceFor` (2.16, as 04 2.11.6 has it). #177
+also changed `trackerForm.js`, `trackerPage.js`, `trackerPageLog.js`,
+`trackerSettings.js`, `homeModel.js`, `boardTiles.js` and
+`trackerDraft.js#withConnection`; this file does not describe those
+changes yet.
+
 Target: `ios/Packages/TrackerKit` (SwiftPM, Swift 6 language mode, strict
 concurrency, builds and tests on Linux with Foundation / FoundationNetworking /
 Observation only). **Everything in this file belongs in TrackerKit except**:
@@ -1664,9 +1674,20 @@ presetGoal(g, scale, now, storeTarget = x => toStored(x, scale)):
            goal = { type: 'reach', basis, aggregation: g.aggregation || 'sum', direction: g.direction || 'increase' }
            if g.key → key
            if g.targetValue != null → targetValue = basis === 'count' ? Math.round(g.targetValue) : storeTarget(g.targetValue)
-           if g.dueInDays → deadline = new Date(now.getTime() + dueInDays * 86400000).toISOString()   // raw ms, not calendar days
+           if g.period → period; if g.scope → scope          // a total over a period ("100 km this month")
+           if g.dueInDays → deadline = dayStamp(dayKey(new Date(now.getTime() + dueInDays * 86400000)))   // that local day, at noon UTC
+                            startDate = dayStamp(dayKey(now))                                             // the plan starts today (D-30)
   other  → undefined
 ```
+
+The deadline's day is `now` plus `dueInDays * 86400000` raw ms, not
+calendar days (across a DST change near midnight it can land a day off
+the calendar count), read as the local day (`dates.js#dayKey`);
+`dates.js#dayStamp(key)` writes a day as that date's noon UTC
+(`${key}T12:00:00.000Z`), the same date for every reader in every zone
+(P9.2, D-30; 04 2.12.1). `onboardingPresets.js#buildGoal` (the
+legacy builder, 2.33.1) does the same through its own `dayInDays(n)`
+over `Date.now()`.
 
 ```
 draftFromPreset(p, { now = new Date(), system = viewerSystem() }):
@@ -1694,7 +1715,7 @@ draftFromPreset(p, { now = new Date(), system = viewerSystem() }):
             resultMode = p.resultMode || 'derived'
   project → inputMethod = null; milestones = (p.milestones || []).map(title => ({ id: generateRkey(), title }))
   goalScale = number ? scale : dataset ? clamp6(trunc(Number(p.goal?.scale) || 0)) : 0
-  goal = project ? undefined : presetGoal(p.goal, goalScale, now)
+  goal = project ? undefined : presetGoal(p.goal, goalScale, now, storeTarget)
   if goal.type === 'reach' && (list || game) → goal = { ...goal, basis: 'count' }
   return { ...EMPTY_DRAFT, substrate, inputMethod, presetId: presetFor(substrate, inputMethod)?.id || null,
            name: p.name || '', description: list ? p.description || '' : '', icon: p.icon || '', color: p.color || '',
@@ -5631,16 +5652,27 @@ Vectors in section 5.10.
 ```
 g = goalOf; !g || g.type == null → null
 tScale = number ? scaleOf : 0; per = { daily: 1, weekly: 7, monthly: 30, yearly: 365 }[freq || 'daily'] || 1
-reach && targetValue != null → target = fromStored(Number(targetValue) || 0, tScale); sum ? target / per : target
+reach && targetValue != null → target = fromStored(Number(targetValue) || 0, tScale)
+     counted = basis === 'count' || list || game                     // a count sums (goalPace.reachAggOf; P9.2)
+     !counted && aggregation !== 'sum' → target
+     cadence?.frequency → target / per
+     days = { day: 1, week: 7, month: 30, year: 365 }[period]; days ? target / days : null
 limit && targetValue != null → fromStored(...)
 range && max != null → fromStored(max)
 streak → habitTarget(tracker) (04)
 → null
 ```
 
-Run (weekly sum 200 at scale 1) → `20 / 7`. Note `per` comes from the
-CADENCE, not `period` (a `period: 'week'` goal without a cadence reads per
-day).
+Run (weekly sum 200 at scale 1) → `20 / 7`. P9.2 (D-30, #177): a total
+or a count spreads over its cadence, else over its `period` (a `period:
+'week'` total without a cadence reads `target / 7`, as a weekly cadence
+does); with neither, a total or a count "in all" ("3,000 push-ups", "24
+books by 31 Dec", "30 notes by 31 Jan") builds over time and sets no
+day's benchmark: `null`, with or without a deadline. A count (basis
+`count`, a list, a game) sums whatever its `aggregation` says. Before
+P9.2 `per` came from the cadence alone (default daily), so a period goal
+and a total in all read as the whole target in a day. 04 2.11.6 copies
+this contract.
 
 - `keptOnDate(tracker, entries, date, now, ctx)`: no active goal → null;
   `key = date string or dayKey(date)`; `pace = paceFor`; `day = entries on key`.
@@ -7074,11 +7106,12 @@ Vectors in section 5.13.
   `workoutPresetColumns(sport)` is 09 `workout.workoutColumns(sport)` with
   `unit` and `scale` stripped from each measured column (one naming a
   dimension), so `presetPickedUnit` reads the owner's system and never a
-  pinned base unit "m". No goal (a weekly distance needs a period a
-  preset's goal can't carry; New tracker's Goal step suggests one, section
-  2.3.20 `defaultGoal`). In no persona, so first run never offers them; New
-  tracker's sport step (`pickSport`, section 2.3.25) and 08's Running and
-  Cycling area templates use them.
+  pinned base unit "m". No goal (New tracker's Goal step suggests one,
+  section 2.3.13 `defaultGoal`; the JS comment's reason, a period a
+  preset's goal can't carry, is out of date since P9.2: `presetGoal`
+  copies `period` and `scope`, 2.2.12). In no persona, so first run never
+  offers them; New tracker's sport step (`pickSport`, section 2.3.25) and
+  08's Running and Cycling area templates use them.
 - `cycling-maintenance` (the Cycling area's, P8.7): a list composer,
   "Bike maintenance", 🚲, kraft, description "Chains, tyres, brakes: what
   you did to the bike and when.", blurb "Every repair and service".
@@ -7147,12 +7180,12 @@ Vectors in section 5.13.
 | `parent-outings` | number | value | 12 family outings | 🎡 | mustard | `outings` |  | {"type":"reach","aggregation":"sum","targetValue":12,"dueInDays":365} | One a month |
 | `parent-party` | project |  | Plan a birthday party | 🎉 | plum |  | milestones: ["Guest list","Book the venue","Order the cake","Send invites","Decorate"] |  | Party planning |
 | `athlete-workout` | number | toggle | Workout | 💪 | brick |  |  | {"type":"streak","frequency":"daily"} | Move your body |
-| `athlete-run` | number | value | Run 100 km this month | 🏃 | mustard | `km`, measures distance |  | {"type":"reach","aggregation":"sum","targetValue":100,"dueInDays":30} | Log every run |
+| `athlete-run` | number | value | Run 100 km this month | 🏃 | mustard | `km`, measures distance |  | {"type":"reach","aggregation":"sum","targetValue":100,"period":"month","scope":"current"} | Log every run |
 | `athlete-strength` | dataset |  | Strength log | 🏋️ | moss |  | fields: [{"key":"exercise","label":"Exercise","type":"text","required":true},{"key":"sets","label":"Sets","type":"number","scale":0},{"key":"reps","label":"Reps","type":"number","scale":0},{"key":"weight","label":"Weight","type":"number","dimension":"mass","unit":"kg"}]; rollups: [{"key":"volume","label":"Volume","expr":"reps * weight","dimension":"mass"}] | {"type":"reach","basis":"rollup","key":"volume","aggregation":"sum","direction":"increase","targetValue":10000,"unit":"kg"} | Log sets, reps & weight per lift |
 | `athlete-rhr` | number | value | Resting heart rate | ❤️ | plum | `bpm` |  |  | Track recovery |
 | `athlete-race` | project |  | Race training plan | 🏅 | brick |  | milestones: ["Base building","Build phase","Peak week","Taper","Race day"] |  | Peak for the day |
 | `student-study` | number | toggle | Study session | 📖 | brick |  |  | {"type":"streak","frequency":"daily"} | Show up daily |
-| `student-books` | number | value | Read 30 books this year | 📚 | mustard | `books` |  | {"type":"reach","aggregation":"sum","targetValue":30,"dueInDays":365} | Year-long goal |
+| `student-books` | number | value | Read 30 books in a year | 📚 | mustard | `books` |  | {"type":"reach","aggregation":"sum","targetValue":30,"dueInDays":365} | Year-long goal |
 | `student-hours` | number | value | Study hours per day | ⏱️ | slate | `hrs` / scale 1 |  | {"type":"reach","aggregation":"mean","targetValue":3} | Keep a steady pace |
 | `student-paper` | project |  | Term paper | 🧾 | moss |  | milestones: ["Pick a topic","Research","Outline","Draft","Final edit"] |  | From topic to turn-in |
 | `musician-practice` | number | toggle | Practice | 🎸 | brick |  |  | {"type":"streak","frequency":"daily"} | Daily reps |
@@ -7164,13 +7197,13 @@ Vectors in section 5.13.
 | `cook-grocery` | number | value | Weekly grocery spend | 🧾 | mustard | `$` / scale 2 |  |  | Watch the budget |
 | `cook-preserve` | project |  | Preserve the harvest | 🫙 | moss |  | milestones: ["Plan","Buy jars","Can tomatoes","Make jam","Label & store"] |  | Put food up |
 | `reader-daily` | number | toggle | Read 20 minutes | 📖 | brick |  |  | {"type":"streak","frequency":"daily"} | A little every day |
-| `reader-books` | number | value | Read 24 books this year | 📚 | moss | `books` |  | {"type":"reach","aggregation":"sum","targetValue":24,"dueInDays":365} | Two a month |
+| `reader-books` | number | value | Read 24 books in a year | 📚 | moss | `books` |  | {"type":"reach","aggregation":"sum","targetValue":24,"dueInDays":365} | Two a month |
 | `reader-pages` | number | value | Pages per day | 📄 | kraft | `pages` |  | {"type":"reach","aggregation":"mean","targetValue":30} | Keep turning pages |
 | `reader-shelf` | dataset |  | Bookshelf | 📚 | slate |  | fields: [{"key":"title","label":"Title","type":"text","required":true},{"key":"author","label":"Author","type":"text"},{"key":"status","label":"Status","type":"choice","vocabulary":["Reading","Finished","Did not finish","Want to read"]},{"key":"rating","label":"Rating","type":"rating","min":1,"max":5},{"key":"pages","label":"Pages","type":"number","scale":0}] |  | Every book you read — author, rating & status |
 | `reader-progress` | dataset |  | Reading progress | 🔖 | mustard |  | fields: [{"key":"book","label":"Book","type":"text","required":true},{"key":"page","label":"Current page","type":"number","scale":0},{"key":"total","label":"Total pages","type":"number","scale":0}]; rollups: [{"key":"percent","label":"% complete","expr":"page / total * 100"}] |  | Log where you are in each book (% done) |
 | `reader-timer` | time |  | Reading time | ⏳ | plum |  | categories: ["Fiction","Non-fiction","Audiobook","Comics"] | {"type":"streak","frequency":"daily"} | Time spent reading, by kind |
 | `film-log` | dataset |  | Films watched | 🎬 | brick |  | fields: [{"key":"title","label":"Title","type":"text","required":true},{"key":"rating","label":"Rating","type":"rating","min":1,"max":5},{"key":"year","label":"Year","type":"number","scale":0},{"key":"format","label":"Watched on","type":"choice","vocabulary":["Cinema","Streaming","Blu-ray / DVD","TV"]}] |  | Log every film — rating & where you saw it |
-| `film-count` | number | value | Watch 52 films this year | 🍿 | slate | `films` |  | {"type":"reach","aggregation":"sum","targetValue":52,"dueInDays":365} | One a week |
+| `film-count` | number | value | Watch 52 films in a year | 🍿 | slate | `films` |  | {"type":"reach","aggregation":"sum","targetValue":52,"dueInDays":365} | One a week |
 | `tv-log` | dataset |  | TV shows | 📺 | mustard |  | fields: [{"key":"title","label":"Show","type":"text","required":true},{"key":"status","label":"Status","type":"choice","vocabulary":["Watching","Finished","Dropped","Want to watch"]},{"key":"rating","label":"Rating","type":"rating","min":1,"max":5}] |  | What you’re watching — status & rating |
 | `music-scrobbles` | number | value | Songs played | 🎵 | brick | `plays` | connection: {"collection":"fm.teal.alpha.feed.play","metric":"count","dateField":"playedTime"} |  | Auto-counts your teal.fm scrobbles each day |
 | `music-artists` | number | value | Discover 100 new artists | 🎧 | slate | `artists` | connection: {"collection":"fm.teal.alpha.feed.play","metric":"distinct","field":"artistName","dateField":"playedTime"} | {"type":"reach","aggregation":"sum","targetValue":100} | Unique artists, tallied automatically via teal.fm |
@@ -7193,7 +7226,7 @@ Vectors in section 5.13.
 | `cycling-maintenance` | list | composer | Bike maintenance | 🚲 | kraft |  | description: "Chains, tyres, brakes: what you did to the bike and when." |  | Every repair and service |
 
 
-Notes on the table: `input` blank means the preset omits `inputMethod` and the substrate default applies (time = `clock`, dataset = `form`, project = none). "measures X" means the preset names `dimension: X` and its `unit` is the metric unit its REAL figures are written in (no `scale`); `presetFields` writes the owner's pick (2.2.12). A workout's `fields` are `workoutPresetColumns(sport)` (a measured column with no `unit`/`scale`) and its `metrics` 09 `workout.defaultMetrics(sport)`, as printed (the curly apostrophe in "This week’s distance" is U+2019). `(none)` colour means `PRESET_COLOR` assigns nothing (`color: ""`, the grey label). Goal figures are REAL (the catalogue value); `presetFields` scales them by the preset scale (or a dataset goal's own `scale`) and renames `frequency`/`timesPerPeriod` into a nested `cadence` (see 2.33.4). The Swift port ships this table as a JSON resource generated from the JS module (`OnboardingPresets.json`), not hand-typed.
+Notes on the table: `input` blank means the preset omits `inputMethod` and the substrate default applies (time = `clock`, dataset = `form`, project = none). "measures X" means the preset names `dimension: X` and its `unit` is the metric unit its REAL figures are written in (no `scale`); `presetFields` writes the owner's pick (2.2.12). A workout's `fields` are `workoutPresetColumns(sport)` (a measured column with no `unit`/`scale`) and its `metrics` 09 `workout.defaultMetrics(sport)`, as printed (the curly apostrophe in "This week’s distance" is U+2019). `(none)` colour means `PRESET_COLOR` assigns nothing (`color: ""`, the grey label). Goal figures are REAL (the catalogue value); `presetFields` scales them by the preset scale (or a dataset goal's own `scale`) and renames `frequency`/`timesPerPeriod` into a nested `cadence` (see 2.33.4). A goal's `period` and `scope` are copied as they are (`athlete-run`'s "this month", the current month's total); `dueInDays` is never written: it becomes a day-stamped `deadline` that many days on and a `startDate` today (2.2.12; P9.2, D-30; the five presets due in 365 days). The Swift port ships this table as a JSON resource generated from the JS module (`OnboardingPresets.json`), not hand-typed.
 
 #### 2.33.3 Personas (`PERSONAS`, 15 in order, then `ESSENTIALS`)
 
@@ -7220,9 +7253,9 @@ Notes on the table: `input` blank means the preset omits `inputMethod` and the s
 
 #### 2.33.4 `presetFields(p)` output for every preset
 
-Computed by the JS at HEAD (`vec/presets.mjs` over `trackerDraft.presetFields(p, { now, system })`, Node 22, `TZ=Europe/London`) with `now = 2026-10-18T20:20 Europe/London` (affects only `connectedAt`, a project `startDate`, and deadlines) and `system: 'metric'`. Format: `id [shape, glyphName]: fields JSON` (JSON key order is the JS insertion order and is part of the contract for the fixture test; Swift may compare as `JSONValue` equality instead). Editor-row ids are stripped. On `system: 'imperial'` every line is the same but one: `farmer-rain`'s pick is `in`, the imperial default for length, so it carries no `unitOverride`:
+Computed by the JS at HEAD (`vec/presets.mjs` over `trackerDraft.presetFields(p, { now, system })`, Node 22, `TZ=Europe/London`) with `now = 2026-10-18T20:20 Europe/London` (affects only `connectedAt`, a project `startDate`, and a goal's `deadline` and `startDate`, day stamps at noon UTC) and `system: 'metric'`. Format: `id [shape, glyphName]: fields JSON` (JSON key order is the JS insertion order and is part of the contract for the fixture test; Swift may compare as `JSONValue` equality instead). Editor-row ids are stripped. On `system: 'imperial'` every line is the same but one: `farmer-rain`'s pick is `in`, the imperial default for length, so it carries no `unitOverride`:
 `farmer-rain [bars, amount]: {"name":"Rainfall","icon":"🌧️","color":"mustard","inputMethod":"value","dimension":"length","unit":"m","scale":4}`.
-The other measured presets store the same base figures on both systems (a pin is written only when the pick differs from the system's default unit: 07 `units.measureFields`), so a seeded tracker's stored numbers never depend on the owner's system. Against this table at web `71efad6`, 65 lines are identical; `farmer-harvest`, `farmer-rain`, `gardener-harvest`, `athlete-run` and `athlete-strength` changed (measured), and the seven last lines are new. Checked again at `2ac5180` (the reconcile, `rec-05/cmp2334.mjs`): all 77 lines equal the committed fixture `Tests/TrackerKitTests/Fixtures/preset-fields-london-2026-10-18T2020.json` (`metric`, `shape` and `glyph`, in its `order`), and its `imperial` differs from `metric` only in `farmer-rain`; the five earlier presets that now measure are those five, and of the seven new ones the six workout templates (`workout-run` to `workout-row`) carry measured columns and `cycling-maintenance` (a journal) none.
+The other measured presets store the same base figures on both systems (a pin is written only when the pick differs from the system's default unit: 07 `units.measureFields`), so a seeded tracker's stored numbers never depend on the owner's system. Against this table at web `71efad6`, 65 lines are identical; `farmer-harvest`, `farmer-rain`, `gardener-harvest`, `athlete-run` and `athlete-strength` changed (measured), and the seven last lines are new. Checked again at `2ac5180` (the reconcile, `rec-05/cmp2334.mjs`): all 77 lines equal the committed fixture `Tests/TrackerKitTests/Fixtures/preset-fields-london-2026-10-18T2020.json` (`metric`, `shape` and `glyph`, in its `order`), and its `imperial` differs from `metric` only in `farmer-rain`; the five earlier presets that now measure are those five, and of the seven new ones the six workout templates (`workout-run` to `workout-row`) carry measured columns and `cycling-maintenance` (a journal) none. Checked again on 2026-12-17, at the merge of web `42a9fe7` (#177, P9.2 and P9.3, D-30; the exporter rerun, `merge177/resolve-0506/cmp2334.mjs`): all 77 lines equal the rewritten fixture, `imperial` still differs only in `farmer-rain`; six lines changed: `athlete-run`'s goal is the month's total (`period: month`, `scope: current`, no deadline), and `parent-outings`, `student-books`, `cook-recipes`, `reader-books` and `film-count` carry a `deadline` and a `startDate` as day stamps ("this year" became "in a year" in three names).
 
 ```text
 gen-water [ticks, water]: {"name":"Water","icon":"💧","color":"plum","inputMethod":"counter","scale":0,"unit":"glasses","goal":{"type":"streak","cadence":{"frequency":"daily","timesPerPeriod":8}}}
@@ -7255,15 +7288,15 @@ engineer-focus [bars, amount]: {"name":"Focus hours","icon":"🎯","inputMethod"
 engineer-side [project, project]: {"name":"Launch a side project","icon":"💡","color":"plum","milestones":[{"title":"Idea","order":0,"done":false},{"title":"Scope the MVP","order":1,"done":false},{"title":"Build it","order":2,"done":false},{"title":"Ship v1","order":3,"done":false},{"title":"Tell people","order":4,"done":false}],"startDate":"2026-10-18T19:20:00.000Z"}
 parent-read [yesno, book]: {"name":"Read to my kid","icon":"📚","color":"brick","inputMethod":"toggle","scale":0,"goal":{"type":"streak","cadence":{"frequency":"daily"}}}
 parent-dinner [yesno, yesNo]: {"name":"Family dinner","icon":"🍽️","color":"slate","inputMethod":"toggle","scale":0,"goal":{"type":"streak","cadence":{"frequency":"daily"}}}
-parent-outings [bars, amount]: {"name":"12 family outings","icon":"🎡","color":"mustard","inputMethod":"value","unit":"outings","scale":0,"goal":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":12,"deadline":"2027-10-18T19:20:00.000Z"}}
+parent-outings [bars, amount]: {"name":"12 family outings","icon":"🎡","color":"mustard","inputMethod":"value","unit":"outings","scale":0,"goal":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":12,"deadline":"2027-10-18T12:00:00.000Z","startDate":"2026-10-18T12:00:00.000Z"}}
 parent-party [project, project]: {"name":"Plan a birthday party","icon":"🎉","color":"plum","milestones":[{"title":"Guest list","order":0,"done":false},{"title":"Book the venue","order":1,"done":false},{"title":"Order the cake","order":2,"done":false},{"title":"Send invites","order":3,"done":false},{"title":"Decorate","order":4,"done":false}],"startDate":"2026-10-18T19:20:00.000Z"}
 athlete-workout [yesno, strength]: {"name":"Workout","icon":"💪","color":"brick","inputMethod":"toggle","scale":0,"goal":{"type":"streak","cadence":{"frequency":"daily"}}}
-athlete-run [bars, run]: {"name":"Run 100 km this month","icon":"🏃","color":"mustard","inputMethod":"value","dimension":"distance","unit":"m","scale":3,"goal":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":100000000,"deadline":"2026-11-17T19:20:00.000Z"}}
+athlete-run [bars, run]: {"name":"Run 100 km this month","icon":"🏃","color":"mustard","inputMethod":"value","dimension":"distance","unit":"m","scale":3,"goal":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":100000000,"period":"month","scope":"current"}}
 athlete-strength [rows, strength]: {"name":"Strength log","icon":"🏋️","color":"moss","inputMethod":"form","fields":[{"key":"exercise","label":"Exercise","type":"text","required":true},{"key":"sets","label":"Sets","type":"number","scale":0},{"key":"reps","label":"Reps","type":"number","scale":0},{"key":"weight","label":"Weight","type":"number","dimension":"mass","unit":"g","scale":1}],"rollups":[{"key":"volume","expr":"reps * weight","label":"Volume","dimension":"mass","unit":"g"}],"goal":{"type":"reach","basis":"rollup","aggregation":"sum","direction":"increase","key":"volume","targetValue":10000000}}
 athlete-rhr [bars, amount]: {"name":"Resting heart rate","icon":"❤️","color":"plum","inputMethod":"value","unit":"bpm","scale":0}
 athlete-race [project, trophy]: {"name":"Race training plan","icon":"🏅","color":"brick","milestones":[{"title":"Base building","order":0,"done":false},{"title":"Build phase","order":1,"done":false},{"title":"Peak week","order":2,"done":false},{"title":"Taper","order":3,"done":false},{"title":"Race day","order":4,"done":false}],"startDate":"2026-10-18T19:20:00.000Z"}
 student-study [yesno, book]: {"name":"Study session","icon":"📖","color":"brick","inputMethod":"toggle","scale":0,"goal":{"type":"streak","cadence":{"frequency":"daily"}}}
-student-books [bars, book]: {"name":"Read 30 books this year","icon":"📚","color":"mustard","inputMethod":"value","unit":"books","scale":0,"goal":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":30,"deadline":"2027-10-18T19:20:00.000Z"}}
+student-books [bars, book]: {"name":"Read 30 books in a year","icon":"📚","color":"mustard","inputMethod":"value","unit":"books","scale":0,"goal":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":30,"deadline":"2027-10-18T12:00:00.000Z","startDate":"2026-10-18T12:00:00.000Z"}}
 student-hours [bars, time]: {"name":"Study hours per day","icon":"⏱️","color":"slate","inputMethod":"value","unit":"hrs","scale":1,"goal":{"type":"reach","basis":"value","aggregation":"mean","direction":"increase","targetValue":30}}
 student-paper [project, project]: {"name":"Term paper","icon":"🧾","color":"moss","milestones":[{"title":"Pick a topic","order":0,"done":false},{"title":"Research","order":1,"done":false},{"title":"Outline","order":2,"done":false},{"title":"Draft","order":3,"done":false},{"title":"Final edit","order":4,"done":false}],"startDate":"2026-10-18T19:20:00.000Z"}
 musician-practice [yesno, yesNo]: {"name":"Practice","icon":"🎸","color":"brick","inputMethod":"toggle","scale":0,"goal":{"type":"streak","cadence":{"frequency":"daily"}}}
@@ -7271,17 +7304,17 @@ musician-minutes [bars, amount]: {"name":"Practice minutes","icon":"⏲️","inp
 musician-songs [bars, amount]: {"name":"Learn 12 songs","icon":"🎵","color":"mustard","inputMethod":"value","unit":"songs","scale":0,"goal":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":12}}
 musician-ep [project, project]: {"name":"Record an EP","icon":"🎚️","color":"moss","milestones":[{"title":"Write the songs","order":0,"done":false},{"title":"Demo","order":1,"done":false},{"title":"Track","order":2,"done":false},{"title":"Mix","order":3,"done":false},{"title":"Master","order":4,"done":false}],"startDate":"2026-10-18T19:20:00.000Z"}
 cook-home [yesno, yesNo]: {"name":"Cook at home","icon":"🍳","color":"brick","inputMethod":"toggle","scale":0,"goal":{"type":"streak","cadence":{"frequency":"daily"}}}
-cook-recipes [bars, amount]: {"name":"Try 24 new recipes","icon":"🥘","color":"slate","inputMethod":"value","unit":"recipes","scale":0,"goal":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":24,"deadline":"2027-10-18T19:20:00.000Z"}}
+cook-recipes [bars, amount]: {"name":"Try 24 new recipes","icon":"🥘","color":"slate","inputMethod":"value","unit":"recipes","scale":0,"goal":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":24,"deadline":"2027-10-18T12:00:00.000Z","startDate":"2026-10-18T12:00:00.000Z"}}
 cook-grocery [bars, amount]: {"name":"Weekly grocery spend","icon":"🧾","color":"mustard","inputMethod":"value","unit":"$","scale":2}
 cook-preserve [project, project]: {"name":"Preserve the harvest","icon":"🫙","color":"moss","milestones":[{"title":"Plan","order":0,"done":false},{"title":"Buy jars","order":1,"done":false},{"title":"Can tomatoes","order":2,"done":false},{"title":"Make jam","order":3,"done":false},{"title":"Label & store","order":4,"done":false}],"startDate":"2026-10-18T19:20:00.000Z"}
 reader-daily [yesno, book]: {"name":"Read 20 minutes","icon":"📖","color":"brick","inputMethod":"toggle","scale":0,"goal":{"type":"streak","cadence":{"frequency":"daily"}}}
-reader-books [bars, book]: {"name":"Read 24 books this year","icon":"📚","color":"moss","inputMethod":"value","unit":"books","scale":0,"goal":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":24,"deadline":"2027-10-18T19:20:00.000Z"}}
+reader-books [bars, book]: {"name":"Read 24 books in a year","icon":"📚","color":"moss","inputMethod":"value","unit":"books","scale":0,"goal":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":24,"deadline":"2027-10-18T12:00:00.000Z","startDate":"2026-10-18T12:00:00.000Z"}}
 reader-pages [bars, amount]: {"name":"Pages per day","icon":"📄","color":"kraft","inputMethod":"value","unit":"pages","scale":0,"goal":{"type":"reach","basis":"value","aggregation":"mean","direction":"increase","targetValue":30}}
 reader-shelf [rows, book]: {"name":"Bookshelf","icon":"📚","color":"slate","inputMethod":"form","fields":[{"key":"title","label":"Title","type":"text","required":true},{"key":"author","label":"Author","type":"text"},{"key":"status","label":"Status","type":"choice","vocabulary":["Reading","Finished","Did not finish","Want to read"]},{"key":"rating","label":"Rating","type":"rating","min":1,"max":5},{"key":"pages","label":"Pages","type":"number","scale":0}]}
 reader-progress [rows, book]: {"name":"Reading progress","icon":"🔖","color":"mustard","inputMethod":"form","fields":[{"key":"book","label":"Book","type":"text","required":true},{"key":"page","label":"Current page","type":"number","scale":0},{"key":"total","label":"Total pages","type":"number","scale":0}],"rollups":[{"key":"percent","expr":"page / total * 100","label":"% complete"}]}
 reader-timer [clips, book]: {"name":"Reading time","icon":"⏳","color":"plum","inputMethod":"clock","categories":["Fiction","Non-fiction","Audiobook","Comics"],"goal":{"type":"streak","cadence":{"frequency":"daily"}}}
 film-log [rows, form]: {"name":"Films watched","icon":"🎬","color":"brick","inputMethod":"form","fields":[{"key":"title","label":"Title","type":"text","required":true},{"key":"rating","label":"Rating","type":"rating","min":1,"max":5},{"key":"year","label":"Year","type":"number","scale":0},{"key":"format","label":"Watched on","type":"choice","vocabulary":["Cinema","Streaming","Blu-ray / DVD","TV"]}]}
-film-count [bars, amount]: {"name":"Watch 52 films this year","icon":"🍿","color":"slate","inputMethod":"value","unit":"films","scale":0,"goal":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":52,"deadline":"2027-10-18T19:20:00.000Z"}}
+film-count [bars, amount]: {"name":"Watch 52 films in a year","icon":"🍿","color":"slate","inputMethod":"value","unit":"films","scale":0,"goal":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":52,"deadline":"2027-10-18T12:00:00.000Z","startDate":"2026-10-18T12:00:00.000Z"}}
 tv-log [rows, form]: {"name":"TV shows","icon":"📺","color":"mustard","inputMethod":"form","fields":[{"key":"title","label":"Show","type":"text","required":true},{"key":"status","label":"Status","type":"choice","vocabulary":["Watching","Finished","Dropped","Want to watch"]},{"key":"rating","label":"Rating","type":"rating","min":1,"max":5}]}
 music-scrobbles [bars, plug]: {"name":"Songs played","icon":"🎵","color":"brick","inputMethod":"value","connection":{"collection":"fm.teal.alpha.feed.play","metric":"count","dateField":"playedTime","connectedAt":"2026-10-18T19:20:00.000Z"},"unit":"plays","scale":0}
 music-artists [bars, plug]: {"name":"Discover 100 new artists","icon":"🎧","color":"slate","inputMethod":"value","connection":{"collection":"fm.teal.alpha.feed.play","metric":"distinct","field":"artistName","dateField":"playedTime","connectedAt":"2026-10-18T19:20:00.000Z"},"unit":"artists","scale":0,"goal":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":100}}
@@ -9106,7 +9139,9 @@ Steps:
 | `reach latest 8, cadence daily` | value, unit glasses (scale 0) | `8 glasses a day` |
 | `range 70 to 90` | run, unit hrs | `7 to 9 hrs` |
 | `limit 20 daily` | run, unit coffees | `Under 2 coffees a day` |
-| `reach count 10` | list | `10 entries in all` |
+| `reach count 10` | list | `10 notes in all` |
+| `reach count 10` | list, choice | `10 picks in all` |
+| `reach count 1` | game | `1 match in all` |
 | `limit 0 daily` | toggle | `Not once a day` |
 | `reach sum 18000 period week` | time | `5h a week, in total` |
 | `reach field weight latest 1000` | dataset, field weight kg scale 1 | `100 kg, the latest one` |
@@ -11795,6 +11830,14 @@ trailing space); `(null, 5)` → `{ ok: true }`;
 `kept.js` (F-models "project and kept"):
 
 - `paceFor(run)` = 20 / 7 (a weekly 20 km sum).
+- P9.2 (check-home "kept.js#paceFor: a total in all sets no day’s
+  benchmark (D-30)"; a `km` amount at scale 1, stored targets): reach
+  sum 240 → `null`, and with a `deadline` → `null`; a counter's 3000
+  push-ups (scale 0) in all → `null`; a time tracker's 360000 s in all →
+  `null`; sum 140 with `period: 'week'` → `2`, with a weekly cadence →
+  `2`; a time tracker's 25200 s a week → `3600`; 300 a month → `1`; 3650
+  a year → `1`; a journal's count of 30 with a deadline → `null`, of 7
+  with a weekly cadence → `1`; a game's count of 50 → `null`.
 - A goal-carrying project whose linked step's goal is met (Water at 9 of 8
   today): `keptOnDate(proj, [], day(0), NOW, { trackers: [metWater], entriesByTracker })`
   → `true`; without ctx → `false` and ONE warning starting
@@ -12484,6 +12527,9 @@ scratch path) ran 251 tests in 29 suites, all passing, no warnings.
 | 5.0 | F-models lines 101 to 311; F-preview-london's build moments and each test's own `now`; F-welcome's oracle; new rows F-presets and F-space. | r-tk-verify §4; the committed fixtures |
 | 5.13, 5.14, 5.15 | Counts "at `ddecb23` and `2ac5180`"; 5.14 adds `signOutMessage`'s `next` vectors (check-you's two rows, 13 §20.3 F), generated ones and two Swift-only `hasHealth` rows (C-236); 5.15's count is 168 (it gave 162, the `71efad6` count). | check-you, check-welcome, check-connection at `2ac5180`; `rec-05/signout.mjs` |
 | For 00 (ddecb23 list) | The `onboarding-presets.json` line corrected: the `presetFields` tables are the test fixture, not in the resource. | r-tk-fix2 |
+| Header, 2.2.12, 2.33.2, 2.33.4 | Merge (2026-12-17): P9.2 and P9.3 (D-30) carried in from #177 (web `9c1794f`, merged at `42a9fe7`): `presetGoal` copies a preset's `period` and `scope` and writes `dueInDays` as a `deadline` and a `startDate` today, day stamps (`dates.js#dayStamp(dayKey(…))`, noon UTC), `buildGoal` the same through `dayInDays` (and `draftFromPreset`'s call now passes its `storeTarget`, as the JS did already); `athlete-run`'s goal is the month's total (`period: month`, `scope: current`), three names say "in a year"; the 77 `presetFields` lines equal the exporter's rewritten fixture, and the 77 table rows' names and goals equal `PRESETS`; check-tracker-models gives 1631 on the merged tree (1633 at `2ac5180`: `athlete-run`'s goal has no deadline to date now, one check fewer per system). The rest of #177's web change in this file's modules is not carried yet (`trackerForm.js`, `trackerPage.js`, `trackerPageLog.js`, `trackerSettings.js#goalEquals`, `homeModel.js#trackerSubtitle`, `boardTiles.js`, `trackerDraft.js#withConnection` over `goalPace.mapGoalFigures`). | `git diff 2ac5180 9c1794f -- src/utils/trackerDraft.js src/constants/onboardingPresets.js docs/ios/port/05-utils-trackers.md`; `merge177/resolve-0506/cmp2334.mjs`, `cmp2332.mjs` |
+| Header, 2.2.12, 2.16, 2.33.1, 5.17 | Merge check (2026-12-17): `kept.js#paceFor` carried (a total or a count spreads over its cadence, else its `period`; one in all is `null`), as 04 2.11.6 already had it, with check-home's P9.2 vectors; the 2.2.12 note points at 04 2.12.1 for `dayStamp`; the workout templates' "No goal" drops the JS comment's old reason (a preset's goal carries `period` now) and points at 2.3.13 for `defaultGoal` (it said 2.3.20). The 77 `presetFields` lines also equal `trackerDraft.presetFields` run on main directly (not only the fixture). | `kept.js` on main; check-home 60/60; `merge177/verify-0506/pf.mjs`, `kept.mjs` |
+| 5.3 | Merge fix (2026-12-17): `goalLineFor`'s `reach count 10` row on a list reads `10 notes in all` (P9.2's count nouns; check-tracker-form line 166), and the bench's two new rows follow it (a choice list's `10 picks in all`, a game's `1 match in all`, lines 167 and 168); the other rows give the same lines on main. 2.3.12's words (`goalSpan`, `countNouns`) are still S0.9's. | `trackerForm.js#goalLineFor` on main (42a9fe7); Node 22 (`merge177/fix/probe05.mjs`: `{ substrate: 'list' }` → `10 notes in all`, `inputMethod: 'choice'` → `10 picks in all`, `'composer'` → `10 entries in all`, a game's 1 → `1 match in all`) |
 
 ### For 00 and the README
 

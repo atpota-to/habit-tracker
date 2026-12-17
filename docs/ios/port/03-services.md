@@ -1052,9 +1052,10 @@ Effects for a valid token: revoke the OAuth tokens with the PDS
 OAuth session row, **delete every frontend session of the DID** (every
 device and the web app are signed out), delete every push subscription of
 the DID. An invalid token: that single token row is deleted. Non-POST → 405.
-`logout.js` (line 48) logs the first 20 characters of the session token, a
-fault older than this port: a Swift client never logs any part of a token
-(only its DID). The backend line is removed in PR #175 (open).
+At `2ac5180`, `logout.js` (line 48) logged the first 20 characters of the
+session token, a fault older than this port. #175 removed that line
+(merged on main at `42a9fe7`); the DID line beside it stays. A Swift
+client never logs any part of a token (only its DID).
 
 #### 2.4.5 `GET|POST /oauth/proxy`
 
@@ -4679,7 +4680,7 @@ scratch over the web's `oauth-client-backend.js`, `accounts.js` and
 | §2.2a | checked against the code and completed: `active` is `_inSession`; only a listed account is marked; the re-sort; `switchTo`'s no DID, wrong DID (nothing changed), `pending`, `leavePending`, `to`; `checkAccounts`' DID check; `signOutAccount`'s `clock` (every call until `discardClock`, no window); `forgetAccount`, `nextAccount`, `updateProfiles`; `signOutEverywhere` → `{ ok, next }`; the sign-in lookup in three steps; the iOS paragraph (a token per DID, the active pointer for the store, widget, intents and Health, the in-process swap rebinding the same stores, writes sent as their own account, 11 §11.3 for the sheet, the `canLeave()` ask) | `oauth-client-backend.js`, `useAuth.js`, `identityService.js`; node; C-127, C-128, I-79 |
 | §2.4.1 | `isAllowedRedirect`; a native redirect passes no params on; the scheme kind's consent check (`NATIVE_CONSENT_UNSUPPORTED`, 500 when unresolved); the authorize options per kind; 307 | S0.5 `login.js` |
 | §2.4.2 | every redirect 307 (the `OPTIONS` preflight 200); a denial through the library when a native list is set; `isAllowedRedirect` on success and replay; failures after the state was read go back to the app; what is logged | S0.5 `callback.js`, `oauth-client.js` |
-| §2.4.4 | `logout.js` logs the token's first 20 characters (removed in PR #175, open); the Swift client logs no part of a token | `logout.js` line 48 |
+| §2.4.4 | `logout.js` logs the token's first 20 characters (removed in PR #175, open then; merged on main at `42a9fe7`, the 2026-12-17 merge); the Swift client logs no part of a token | `logout.js` line 48 |
 | §2.4.10 | checkout session-bound (`plan` only, the session's DID, 401 and 503); the portal's 404 for an App Store or Patreon supporter; the status's `appStoreConfigured` and `sources`; the webhook's secret; the App Store endpoints (`not_configured` also without Supabase) | S0.7 |
 | §2.4.11 | `isAllowedFrontend`'s guards (opaque origin, http(s) only, null-origin entries skipped); the two native lists, `nativeRedirectKind`, `isAllowedRedirect` | S0.5 `config.js` |
 | §2.4.13 | `isAllowedRedirect`; a native address adds no prompt or consent check (O2) | S0.5 `step-up.js` |
@@ -4909,7 +4910,8 @@ the https one first. The S0.7 row's migration is `sql/027_supporters_apple.sql`.
   `NATIVE_REDIRECT_URIS` entry. The backend matches it character for
   character (a trailing `/`, a case change or a `?` is a 400).
 - Never log any part of a session token, only its DID (the backend's
-  `logout.js` logs 20 characters; PR #175, open, removes that line).
+  `logout.js` logged 20 characters until #175 removed that line, merged
+  on main at `42a9fe7`).
 - The backend's redirects are 307, not 302: a fake or a test expecting 302
   is wrong.
 - An `.https` callback needs the host as an associated domain (said to be

@@ -15,6 +15,9 @@
 // device, it says so in the input lock's words instead of waiting for ever
 // (hooks/usePrivateInputLocks.js#usePrivatePartsHold).
 //
+// A goal with a date or checkpoints (D-30, P9.2) says its pace and where
+// each checkpoint stands after the metric tiles (GoalPlan).
+//
 // A workout with routes on (P8.6, D-28) draws its newest route first, under
 // the head, with no heading of its own (RouteHead): a private one once the
 // parts are read, a block of the same size while they load. A workout
@@ -34,7 +37,9 @@ import {
   Skeleton,
 } from '../../ui'
 import { SPACE_COPY } from '../../constants/spaces.js'
-import { useCheckinConfig, usePartsState, useTrackers } from '../../state/trackerStore.js'
+import { setGoal, trackerByUri, useCheckinConfig, usePartsState, useTrackers } from '../../state/trackerStore.js'
+import { pushToast } from '../../state/toastStore.js'
+import { startAgainGoal } from '../../utils/goalPace.js'
 import { CHECKINS_PATH, checkinSetupPath, trackerSettingsPath } from '../../app/nav.js'
 import { useMinute } from '../../hooks/useMinute.js'
 import { useTrackerClock } from '../../hooks/useTrackerClock.js'
@@ -43,6 +48,8 @@ import {
   askedIn,
   figureSpec,
   formBests,
+  goalPlanSections,
+  planFigureSpec,
   goalRowWords,
   heroModel,
   latestRoute,
@@ -61,6 +68,7 @@ import { usePrivatePartsHold, useRouteHold } from '../../hooks/usePrivateInputLo
 import { dayKey, shortDate } from '../../utils/dates.js'
 import { lastSession } from '../../utils/dataset.js'
 import { finishByWords } from '../../utils/projectSteps.js'
+import { goalPartsHold } from '../../utils/project.js'
 import { columnPrivacyNote } from '../../utils/trackerPageLog.js'
 import { hasConnection } from '../../utils/connection.js'
 import { sourceOf } from '../../utils/connectionForm.js'
@@ -91,7 +99,7 @@ export function TrackerFigure({ tracker, entries, now, ctx, liveSeconds }) {
           {h.unit && <span className={s.figUnit}>{h.unit}</span>}
         </span>
       )}
-      {h.progress && <ProgressBar value={h.progress.value} max={h.progress.max} />}
+      {h.progress && <ProgressBar value={h.progress.value} max={h.progress.max} mark={h.progress.mark} />}
       {h.note && <span className={s.figNote}>{h.note}</span>}
     </div>
   )
@@ -147,6 +155,77 @@ function MonthSection({ tracker, entries, now, compact, headingLevel, withoutTot
     </Section>
   )
 }
+
+/**
+ * A goal's pace and checkpoints (D-30, P9.2): Pace (a goal with a date: the
+ * pace as a line where the head doesn't say it, At this rate, To get there,
+ * Reached) and Checkpoints (a row each, and how it stands). Nothing while
+ * the goal reads a private column whose parts aren't read here yet, nor
+ * for a goal with neither.
+ *
+ * Where it can be edited: Start again on Pace once the date has gone by or
+ * a total is met early (the same plan from today, its dates said beside
+ * it, with Undo), and Add on
+ * Checkpoints once none is still ahead (Add a checkpoint on Pace when there
+ * are none), opening the goal's settings with a new checkpoint ready.
+ */
+function GoalPlan({ tracker, entries, now, headingLevel, compact, partsState, editable }) {
+  const held = goalPartsHold(tracker, entries, partsState)
+  const sections = useMemo(() => (held ? null : goalPlanSections(tracker, entries, { now })), [held, tracker, entries, now])
+  if (!sections) return null
+  const { pace, checkpoints, restart, addNext } = sections
+  const size = compact ? 'sm' : 'md'
+  const add = `${trackerSettingsPath(tracker.uri, 'goal')}?add=checkpoint`
+  const startAgain = () => {
+    const before = tracker.value?.goal
+    const goal = startAgainGoal(tracker, new Date())
+    if (!goal || goal === before) return
+    const after = { ...tracker, value: { ...tracker.value, goal } }
+    setGoal(tracker, goal)
+    pushToast(`Started again: ${goalRowWords(after)}.`, 'info', 6000, {
+      label: 'Undo',
+      onAction: () => setGoal(currentTrackerOf(tracker), before),
+    })
+  }
+  let paceAction
+  if (editable && restart) paceAction = { label: 'Start again', onClick: startAgain }
+  else if (editable && addNext && !checkpoints) paceAction = { label: 'Add a checkpoint', href: add, linkAs: Link }
+  const cpAction = editable && addNext ? { label: 'Add', href: add, linkAs: Link } : undefined
+  return (
+    <>
+      {pace && (
+        <Section title="Pace" meta={pace.meta || undefined} headingLevel={headingLevel} action={paceAction}>
+          {pace.line && <p className={s.note}>{pace.line}</p>}
+          {pace.again && <p className={s.note}>{pace.again}</p>}
+          {pace.rows.length > 0 && (
+            <List label="The pace toward the goal">
+              {pace.rows.map((r) => (
+                <ListRow key={r.title} size={size} title={r.title} value={r.value} />
+              ))}
+            </List>
+          )}
+        </Section>
+      )}
+      {checkpoints && (
+        <Section
+          title="Checkpoints"
+          meta={checkpoints.meta || undefined}
+          headingLevel={headingLevel}
+          action={cpAction}
+        >
+          <List label="Checkpoints toward the goal">
+            {checkpoints.rows.map((r, i) => (
+              <ListRow key={i} size={r.subtitle ? 'auto' : size} title={r.title} subtitle={r.subtitle || undefined} value={r.value || undefined} />
+            ))}
+          </List>
+        </Section>
+      )}
+    </>
+  )
+}
+
+// The tracker as the store holds it now (an Undo after another edit).
+const currentTrackerOf = (t) => trackerByUri(t.uri) || t
 
 function AboutRows({ tracker, editable }) {
   const config = useCheckinConfig()
@@ -306,7 +385,8 @@ export default function TrackerBody({ tracker, compact = false, headingLevel = 2
         ? metricTiles(tracker, entries, {
             now,
             live,
-            skip: figureSpec(tracker, entries, { now, where: 'head', liveSeconds, ctx }),
+            // The head's figure, and the goal's where Pace or Checkpoints prints it.
+            skip: [figureSpec(tracker, entries, { now, where: 'head', liveSeconds, ctx }), planFigureSpec(tracker)],
             wait: partsHold === 'loading' ? readsPrivate : null,
             unavailable: partsHold === 'unavailable' ? readsPrivate : null,
           })
@@ -325,6 +405,7 @@ export default function TrackerBody({ tracker, compact = false, headingLevel = 2
       {substrate === 'project' && <ProjectSteps tracker={tracker} ctx={ctx} headingLevel={headingLevel} editable={editable} compact={compact} now={now} />}
       {workout && !compact && <RouteHead tracker={tracker} entries={entries} now={now} />}
       <MetricTiles tiles={tiles} tracker={tracker} compact={compact} />
+      {substrate !== 'project' && <GoalPlan {...props} partsState={partsState} editable={editable} />}
       {substrate !== 'project' && <MonthSection {...props} withoutTotal={yields.monthTotal} ctx={ctx} />}
       <AboutRows tracker={tracker} editable={editable} />
       {substrate === 'number' && !compact && <NumberWeek {...props} without={yields.weekRows} />}

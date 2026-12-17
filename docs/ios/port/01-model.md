@@ -1,7 +1,10 @@
 # iOS port spec 01: the model (lexicons, records, keys, addressing)
 
 Scope of this file: every `lexicons/*.json` (25 record lexicons and the 2 space
-declarations; as of web `2ac5180`, no lexicon changed since `ddecb23`),
+declarations; as of web `42a9fe7`, main at its merge into this branch, the
+one lexicon change since `ddecb23` is #177's: the five tracker lexicons'
+`#goal` gained `startDate`, `countFrom` and `checkpoints`, and a
+`#checkpoint` def, P9.2 and P9.3, D-30),
 `src/constants/kinds.js`, `src/constants/spaces.js`,
 `src/constants/features.js`, `src/constants/app.js` (the app's name, `AppInfo`),
 `src/utils/scale.js`, `src/utils/tid.js`,
@@ -27,7 +30,9 @@ file belongs in TrackerKit; nothing here needs an Apple-only framework. K1.2
 built it: `Model/`, `Util/AtURI.swift` and `Util/Core/JSCoercion.swift` (4.1),
 259 tests in 30 suites with K1.1's, K1.3's, K1.4's, the package's and the
 2026-12-17 follow-ups (`SourceLintTests`, the JSDate millisecond rows;
-section 6); 480 in 45 since S0.8 and K2.1 to K2.1c (2026-12-17).
+section 6); 480 in 45 since S0.8 and K2.1 to K2.1c (2026-12-17); 487 in
+45 at the merge of main `42a9fe7` (the goal's plan keys and `Checkpoint`,
+6.13 item 23, and 04's `dayStamp` and `stampDay`).
 
 ---
 
@@ -167,8 +172,11 @@ time and dataset (and absent elsewhere), the shapes and keys of `entryPart`,
 `#field.visibility`, `entryMode` and `sport`, which lexicons may carry
 `metrics`, `sport`, `entryMode`, `routes` and `route`, and that each space's
 `collections` equals `src/constants/spaces.js#SPACE_COLLECTIONS` (the parts
-in personal only). `node scripts/validate-lexicons.js` at `ddecb23` prints
-`All 27 lexicons OK.`
+in personal only). Since `42a9fe7` (#177) it also asserts `#checkpoint`
+byte-identical across the five, no `checkpoints`, `countFrom` or
+`#checkpoint` on the challenge, and `#goal.countFrom` a string with
+knownValues [`all`, `start`]. `node scripts/validate-lexicons.js` at
+`ddecb23` and at `42a9fe7` prints `All 27 lexicons OK.`
 
 ### 1.2 Shared object defs (duplicated per lexicon; one Swift type each)
 
@@ -176,6 +184,7 @@ in personal only). `node scripts/validate-lexicons.js` at `ddecb23` prints
 |---|---|---|
 | `#goal` | number, time, list, dataset, game, challenge | `Goal` |
 | `#cadence` | number, time, list, dataset, game, challenge | `Cadence` |
+| `#checkpoint` | number, time, list, dataset, game (byte-identical; not the challenge; P9.2) | `Checkpoint` |
 | `#source` | number, time, list, dataset, game, project | `TrackerSource` |
 | `#share` | time, game, project (written on all six, 2.10) | `ShareConfig` |
 | `#reminder` | number, time, game | `Reminder` |
@@ -197,12 +206,16 @@ in personal only). `node scripts/validate-lexicons.js` at `ddecb23` prints
 | `#checkin` / `#pause` / `#schedule` | checkins | `CheckinDef` / `PauseStretch` / `CheckinSchedule` |
 | blob (inline type) | entry `#image.image`, profile `avatar`/`banner` | `BlobRef` |
 
-The `#goal` and `#cadence` *shapes* are identical everywhere (a parity
-contract: any edit lands in all six lexicons). The five tracker copies
-(number, time, list, dataset, game) are byte-identical, descriptions included
-(`validate-lexicons.js` asserts it since `ddecb23`); only the challenge copy's
-description strings differ. `#metric` is byte-identical across number, time
-and dataset. One Swift type serves each. `#field` is not one shape: the
+The five tracker copies (number, time, list, dataset, game) of `#goal`,
+`#cadence` and, since `42a9fe7`, `#checkpoint` are byte-identical,
+descriptions included (`validate-lexicons.js` asserts it since `ddecb23`; a
+parity contract: any edit lands in all five). The challenge's `#cadence` is
+byte-identical too. Its `#goal` is the trackers' less `startDate`,
+`countFrom` and `checkpoints` (a challenge's own days decide what it
+counts), each other property byte-identical, with its own description; it
+declares no `#checkpoint`. `#metric` is byte-identical across number, time
+and dataset. One Swift type serves each: `Goal` reads the challenge's copy
+too, where the three plan getters read nil. `#field` is not one shape: the
 dataset copy has `dimension`, `unitOverride` and `visibility`, the challenge
 copy `dimension` and `unitOverride` (never `visibility`), the game copy none
 of the three; `#rollup` has `dimension` in dataset and challenge, not game.
@@ -409,12 +422,20 @@ joined into a folder row: 08 `areas.areaMembers` reads both at use.
 | `direction` | enum[`increase`,`decrease`] | reach/limit. |
 | `targetValue` | integer | reach/limit target, scaled int (the bound field's scale for dataset). |
 | `min` / `max` | integer | range bounds, scaled. |
-| `deadline` | datetime | reach only; full RFC 3339, never a bare date. |
+| `deadline` | datetime | reach only; full RFC 3339, never a bare date (the app writes the day's noon UTC, `dates.js#dayStamp`, the same day in every zone). Written only on a goal that builds over time (P9.2, D-30: a sum in all, a count, a latest reading). |
+| `startDate` | datetime | P9.2: the plan's start, stamped when a deadline, a checkpoint or `countFrom` is first set; Start again and a copy re-stamp it (`goalPace.js#restartedGoal`). Absent: the tracker's `createdAt`. The challenge's `#goal` carries none. |
+| `countFrom` | known[`all`,`start`] | P9.3: on a sum in all or a count, `start` counts only entries on or after `startDate`'s day (else the tracker's `createdAt`'s; `goals.js#countFromDay`); absent or any other string = `all` (JS `=== 'start'`). The challenge's `#goal` carries none. |
+| `checkpoints` | array(12) of `#checkpoint` | P9.2: in order toward the target (smallest first; largest first when `direction` is `decrease`). The challenge's `#goal` carries none. |
 | `cadence` | `#cadence` | streak and limit (limit window; default daily when absent, R13). |
 | `startValue` | integer | reach baseline, scaled; default 0. |
 | `period` | enum[`day`,`week`,`month`,`rolling`] | reach(mean) bucket. |
 | `rollingWindowDays` | int[1..365] | when period = rolling. |
 | `scope` | enum[`current`,`overall`] | reach(mean) scope. |
+
+**`#checkpoint`** (P9.2, D-30; the five tracker lexicons, not the
+challenge): `value` (required) integer, scaled like the goal's `targetValue`;
+`date` datetime (the app writes its noon UTC, 04 `dates.dayStamp`, with or
+without the goal's `deadline`: 2.11 item 15); `name` string(300/60).
 
 **`#cadence`**: `frequency` (required) enum[`daily`,`weekly`,`monthly`,`yearly`];
 `timesPerPeriod` int min 1 default 1; `rate` int[0..100] (forgiving streak %).
@@ -850,7 +871,9 @@ declared on time, game and project only; `trigger` nowhere;
 5. `preferences.quickLog` declares a lexicon union but the wire uses `type`.
 6. Lexicon limits differ between copies: template `fields` 64 / `rollups` 32 /
    `milestones` 200 versus dataset 32 / 16 and project 256.
-7. `#goal` description in challenge says "number/list/dataset"; shape identical.
+7. `#goal` description in challenge says "number/list/dataset"; its shape is
+   the trackers' less `startDate`, `countFrom` and `checkpoints` (#177), each
+   other property byte-identical (6.14 item 2).
 8. The build spec lists 4 substrates and 15 lexicons; the tree has 6
    substrates (time, game added) and 27 files (25 records, 2 spaces). The
    tree wins.
@@ -881,6 +904,15 @@ declared on time, game and project only; `trigger` nowhere;
     on a generic form; the app never writes them there (09
     `workout.cleanRoutes`; a workout's figures are its `metrics`). Decode
     whatever is there.
+15. `#checkpoint.date`'s description says "local midnight of the day" and
+    "only with the goal's deadline" (the `#checkpoint` def's own says
+    "(only with a deadline)"); `goalForm.js` writes the day's noon UTC
+    (`dates.dayStamp`) whether or not the goal has a `deadline`, and
+    `goalPace.js` reads a dated checkpoint without one (the last dated one
+    ends the pace line). Port the code; read any datetime there through
+    `stampDay`. Likewise `#goal.startDate`'s description leaves out
+    `countFrom`: a goal counting from its start carries one with no
+    deadline or checkpoint (2.2's row).
 
 ---
 
@@ -1670,8 +1702,8 @@ export const APP_DESCRIPTION = `${APP_TAGLINE} Your data lives in your own accou
 | `Model/Lens/RecordPatch.swift` | `RecordPatch` (JS `fields` object with explicit removal). |
 | `Model/RepoRecord.swift` | `RepoRecord` (00 §3.3; replaces `RecordRef<V>` and `TrackerRef`), the 19 `*Ref` typealiases, `JoinedPart`, `CodingUserInfoKey.trackerDid` (4.4). |
 | `Model/Collections.swift` | `trackerNS`, `singletonRkey`, `TrackerCollection` (25 cases; `nsid`, `isSingleton`, `isSpaceOnly`, `substrate`, `appCollections`), `Substrate` extensions. |
-| `Model/Enums.swift` | Every string enum (section 4.5; ten added at `ddecb23`, `MeasureUnit` among them). |
-| `Model/Defs/Goal.swift` | `Goal`, `Cadence`. |
+| `Model/Enums.swift` | Every string enum (section 4.5; ten added at `ddecb23`, `MeasureUnit` among them; `GoalCountFrom` at `42a9fe7`). |
+| `Model/Defs/Goal.swift` | `Goal`, `Checkpoint` (`#checkpoint`, `42a9fe7`), `Cadence`. |
 | `Model/Defs/TrackerDefs.swift` | `TrackerSource`, `ShareConfig`, `Reminder`, `RatingDef`, `Preset`, `EntryConfig`, `EntryOption`, `RouteSettings` (`#routeSettings`, `ddecb23`). |
 | `Model/Defs/Connection.swift` | `ConnectionConfig`, `ConnectionFilter`. |
 | `Model/Defs/SchemaDefs.swift` | `FieldDef` (+ `dimension`, `unitOverride`, `visibility`), `RollupDef` (+ `dimension`), `ScoringRule`. |
@@ -2131,6 +2163,7 @@ public enum ReachAggChoice: String, CaseIterable, Sendable { case latest, sum, m
 public enum GoalDirection: String, LexEnum { case increase, decrease }
 public enum GoalPeriod: String, LexEnum { case day, week, month, rolling }
 public enum GoalScope: String, LexEnum { case current, overall }
+public enum GoalCountFrom: String, LexEnum { case all, start }      // #goal.countFrom (P9.3; knownValues, open: absent or unknown = all)
 public enum CadenceFrequency: String, LexEnum { case daily, weekly, monthly, yearly }
 public enum PresetOp: String, LexEnum { case set, add }
 public enum EntryControlMethod: String, LexEnum { case manual, slider, dropdown, cycle }
@@ -2235,11 +2268,18 @@ unless noted; all optional unless a fallback is shown).
 struct Goal {           // #goal
     type: GoalType?; basis: GoalBasis?; key: String?; aggregation: GoalAggregation?
     direction: GoalDirection?; targetValue: Int?; min: Int?; max: Int?; deadline: String?
+    startDate: String?; countFrom: GoalCountFrom?; checkpoints: [Checkpoint]?   // P9.2, P9.3 (D-30); none on a challenge's goal
     cadence: Cadence?; startValue: Int?; period: GoalPeriod?; rollingWindowDays: Int?; scope: GoalScope?
     var typeRaw: String? { read("type") }                       // keep unknown type strings visible
+    var countFromRaw: String? { read("countFrom") }             // keep an unknown countFrom visible (JS counts from the start only on "start")
     var isActive: Bool                                          // raw-based, see 4.3
     var effectiveBasis: GoalBasis { basis ?? .value }
     var effectiveStartValue: Int { startValue ?? 0 }
+}
+struct Checkpoint {     // #checkpoint (P9.2), Model/Defs/Goal.swift
+    value: Int?             // required, no fallback: which ones count is goalPace.checkpointsOf's (a finite Number(c.value)), from raw
+    date: String?           // a datetime; the app writes its noon UTC (04 Dates.dayStamp)
+    name: String?           // string(300/60)
 }
 struct Cadence {        // #cadence
     frequency: CadenceFrequency?; timesPerPeriod: Int?; rate: Int?
@@ -3213,13 +3253,14 @@ Run date/time tests with an explicit `JSCalendar`; the JS values below come from
 Swift Testing (`import Testing`, `@Suite`, `@Test`, `#expect`), not XCTest
 (00 §4.6). As built and run at this reconcile (`swift test` on Swift 6.4.1,
 Linux: 259 tests in 30 suites, all passing, with the 2026-12-17 follow-ups),
-01's vectors live in 21 suites, 178 tests:
+01's vectors live in 21 suites, 178 tests (180 at the merge of `42a9fe7`,
+item 23's two):
 
 | Suite | Tests | Folder | Sections |
 |---|---|---|---|
 | `JSONValueTests` | 8 | `Model/` | 4.2 (`JSONValue`, its coders, literals, accessors), 4.3's conformances |
 | `OrderedJSONTests` | 14 | `Model/` | 4.2 (`OrderedJSON`, `TrackerJSON`) |
-| `LensRoundTripTests` | 38 | `Model/` | 4.3, 4.4, 6.13 items 1–22 (item 14 through the C-51 reader) |
+| `LensRoundTripTests` | 40 | `Model/` | 4.3, 4.4, 6.13 items 1–23 (item 14 through the C-51 reader) |
 | `LexiconFixtureTests` | 15 | `Model/` | 6.14 items 1–14 and the required lists (C-51 reader) |
 | `CollectionsTests` | 5 | `Model/` | 6.8's collection rows |
 | `KindsTests` | 7 | `Model/` | 6.8 |
@@ -3826,11 +3867,28 @@ every JSON below is a node print of the HEAD function named, scratch
     `"metric"` → `.metric`; `"nautical"` → nil, `unitsRaw == "nautical"`,
     kept on re-encode; absent → nil (never written by a default).
 
+Since `42a9fe7` (#177, P9.2, P9.3; the goal is a node print of
+`goalForm.goalFromForm`, scratch `goalshape.mjs`, `TZ=Europe/London`):
+
+23. **A goal with a plan.** `TrackerValue` from
+    `{"$type":"to.atpota.tracker.list","name":"Books","inputMethod":"note","visibility":"public","createdAt":"2026-01-01T09:00:00.000Z","goal":{"type":"reach","basis":"count","targetValue":24,"deadline":"2026-12-31T12:00:00.000Z","checkpoints":[{"value":6},{"value":12,"date":"2026-06-30T12:00:00.000Z","name":"Halfway"}],"countFrom":"start","startDate":"2026-01-01T12:00:00.000Z"}}`:
+    `goal?.startDate == "2026-01-01T12:00:00.000Z"`, `countFrom == .start`,
+    `countFromRaw == "start"`, two checkpoints (`[0]` only `value` 6; `[1]`
+    12, `date` `2026-06-30T12:00:00.000Z`, `name` `Halfway`); round-trips
+    byte-identical with `.sortedKeys`. Setting `checkpoints?[1].name` changes
+    that key only; `countFrom = nil` removes the key (never null). With
+    `"countFrom":"since"`, a checkpoint `{"value":"6","futureCheckpointKey":true}`
+    and `"startDate":20260101`: `countFrom == nil`, `countFromRaw == "since"`,
+    `startDate == nil`, `checkpoints?[0].value == nil`, and every raw value
+    kept on re-encode. `checkpoints` `[{"value":3},"x",null]` reads one
+    checkpoint and keeps three until a typed set writes `[{"value":3}]`. A
+    challenge's goal reads nil for all three.
+
 ### 6.14 Lexicon fixtures (`LexiconFixtureTests`, over `<repo>/lexicons`)
 
 The suite reads the repo's `lexicons/*.json` in place, found by walking up
 from `#filePath` (C-51), so it is no longer optional and needs no copied
-resources. It ports `scripts/validate-lexicons.js` at `ddecb23` (which
+resources. It ports `scripts/validate-lexicons.js` at `42a9fe7` (which
 prints `All 27 lexicons OK.`) check for check, then adds the Swift-side
 checks.
 
@@ -3841,9 +3899,22 @@ The script's checks:
    `record` or `space`. A record has `key` and `required ∋ createdAt`; a space
    has `key`, a non-blank `name`, and a non-empty `collections` of NSIDs (at
    least three dot-separated parts) without `*`.
-2. **Parity:** `defs.goal` and `defs.cadence` are byte-identical
-   (`JSON.stringify` equal, none missing) across number, time, list, dataset,
-   game; `defs.metric` across number, time, dataset. In Swift compare the
+2. **Parity:** `defs.goal`, `defs.cadence` and (since `42a9fe7`)
+   `defs.checkpoint` are byte-identical (`JSON.stringify` equal, none
+   missing) across number, time, list, dataset, game; `defs.metric` across
+   number, time, dataset. The challenge has neither
+   `defs.goal.properties.checkpoints` nor `defs.checkpoint`, and no
+   `defs.goal.properties.countFrom`; number's `#goal.countFrom` is a
+   `string` whose `knownValues` is exactly [all, start]. Swift adds, as
+   built: the challenge's `#goal` properties equal number's less
+   `startDate`, `countFrom` and `checkpoints` (members, values and order;
+   number's holds all three), its `#goal` without `description` and those
+   three equals number's the same way, and its `#cadence` is number's
+   byte for byte (2.11 item 7); and number's `#goal.checkpoints` is an
+   array of `#checkpoint` with `maxLength` 12 and `#checkpoint.name` has
+   `maxLength` 300 and `maxGraphemes` 60 (2.2; the caps the goal form
+   reads: `goalPace.js#MAX_CHECKPOINTS`, `goalForm.js#CHECKPOINT_NAME_MAX`
+   and its bytes). In Swift compare the
    decoded `JSONValue`s (key order is not significant to `JSONValue`
    equality; the script's string compare also pins key order, so compare
    the files' raw bytes of each def too, or the key arrays in file order).
@@ -3911,6 +3982,8 @@ The Swift-side checks:
     `RouteVisibility`, `FormEntryMode` (dataset and template), `SportID`
     (dataset and template), `MetricBasis`, `MetricAggregation`,
     `MetricPeriod` (each from number's `#metric`, equal by item 2),
+    `GoalCountFrom` (number's `#goal.countFrom`, equal by item 2; none on
+    the challenge),
     `UnitSystem` (preferences `units`); `MeasureUnit.allCases.map(\.rawValue)` equals
     number's, dataset's `#field` and challenge's `#field` `unitOverride`
     lists; `GameEntryMode.allCases` equals game's `enum`.
@@ -4670,3 +4743,20 @@ tests in 45 suites.
 - 4.13 (refused list): Build (2026-12-17): `±HHMM` after the space form or
   a `T` (`2026-10-20T07:00:00+0200`, V8 05:00Z), as `JSDate.swift`'s doc
   comment already lists.
+
+### Merge (2026-12-17: main `42a9fe7`, #177's goal plan, built)
+
+#177 gave the five tracker lexicons' `#goal` three keys and a def (P9.2,
+P9.3, D-30) and lightly edited 2.2 and 4.6 against the old text. Built in
+TrackerKit at the merge: `Goal.startDate`, `countFrom` (`GoalCountFrom`,
+with `countFromRaw`), `checkpoints`, and the `Checkpoint` lens. The package
+stands at 487 tests in 45 suites.
+
+| Section | Change | Rests on |
+|---|---|---|
+| Header | Merge (2026-12-17): the lexicon scope at `42a9fe7`; the package's count (487 in 45) | the merge |
+| 1.1, 1.2 | Merge (2026-12-17): the script's D-30 checks; `#checkpoint` in the def table; the parity paragraph (the challenge's `#goal` lacks the three plan keys and has no `#checkpoint`) | the lexicons, `validate-lexicons.js` (All 27 lexicons OK) |
+| 2.2 | Merge (2026-12-17): #177's rows in lexicon order (`startDate`, `countFrom`, `checkpoints`), `countFrom` in 2.1's notation, `#checkpoint` as its own def | the lexicons; `goalForm.js` |
+| 2.11 | Merge (2026-12-17): item 7 (the challenge's shape); item 15 (`#checkpoint.date`'s description against `goalForm.js`; at the merge's critic pass, the `#checkpoint` def's own description too, and `#goal.startDate`'s, which leaves out `countFrom`) | the lexicons; `goalForm.js`, `goalPace.js` |
+| 4.1, 4.5, 4.6 | Merge (2026-12-17): `GoalCountFrom` typed like every knownValues list (#177's sketch had `String?`), `countFromRaw`, `Checkpoint` | `Goal.swift`, `Enums.swift` |
+| 6, 6.13, 6.14 | Merge (2026-12-17): item 23 (two tests); item 2 ports the script's D-30 checks and pins the challenge's `#goal` as number's less the three, and (at its verification) the caps the goal form reads, 12 checkpoints and a name of 300 bytes, 60 graphemes; item 13 `GoalCountFrom`. Verified by mutating a copy of the lexicons: a key the lens lacks, a changed `#checkpoint` required list, any of the three on the challenge's `#goal`, a changed `countFrom` list and the caps each fail a test; only the challenge's own `#goal` description is free | `LensRoundTripTests`, `LexiconFixtureTests`; Node |

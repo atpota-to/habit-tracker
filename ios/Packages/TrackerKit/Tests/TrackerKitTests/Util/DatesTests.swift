@@ -347,6 +347,131 @@ import Testing
         #expect(Self.zone("America/Santiago").isoToDate("2026-10-31T00:00:00.000Z") == "2026-10-30")
     }
 
+    // MARK: A goal's days (P9.2: dayStamp, stampDay)
+
+    /// Node: a real `YYYY-MM-DD` (trimmed as JS trims) to its noon UTC, in
+    /// any zone; nil for anything else.
+    @Test func dayStampRows() {
+        let rows: [(String?, String?)] = [
+            ("2026-10-31", "2026-10-31T12:00:00.000Z"),
+            (" 2026-01-05 ", "2026-01-05T12:00:00.000Z"),
+            ("0000-01-01", "0000-01-01T12:00:00.000Z"),
+            ("0000-02-29", "0000-02-29T12:00:00.000Z"),
+            ("2000-02-29", "2000-02-29T12:00:00.000Z"),
+            ("9999-12-31", "9999-12-31T12:00:00.000Z"),
+            ("\u{FEFF}2026-10-31\u{3000}", "2026-10-31T12:00:00.000Z"),
+            ("1900-02-29", nil), ("2026-02-31", nil), ("2026-13-01", nil), ("2026-00-10", nil), ("2026-10-00", nil),
+            ("31/10/2026", nil), ("2026-1-31", nil), ("+002026-10-31", nil), ("2026-10-31T12:00:00.000Z", nil),
+            ("\u{FF12}\u{FF10}\u{FF12}\u{FF16}-10-31", nil), ("\u{85}2026-10-31", nil), ("", nil), (nil, nil),
+        ]
+        for (key, want) in rows {
+            #expect(Dates.dayStamp(key) == want, "dayStamp(\(key ?? "nil"))")
+            #expect(Dates.dayStamp(raw: key.map(JSONValue.string)) == want, "dayStamp(raw: \(key ?? "nil"))")
+        }
+    }
+
+    /// Node: `String(key || '')` of a raw value.
+    @Test func dayStampOfRawValues() {
+        let rows: [(JSONValue?, String?)] = [
+            (nil, nil), (.null, nil), (true, nil), (0, nil), (20261031, nil), ([:], nil),
+            (["2026-10-31"], "2026-10-31T12:00:00.000Z"),
+            ([" 2026-10-31 "], "2026-10-31T12:00:00.000Z"),
+            ([["2026-10-31"]], "2026-10-31T12:00:00.000Z"),
+        ]
+        for (raw, want) in rows {
+            #expect(Dates.dayStamp(raw: raw) == want, "dayStamp(raw: \(String(describing: raw)))")
+        }
+    }
+
+    /// Node: a day stamp's own day in every zone, else the local day of the
+    /// instant (`isoToDate`).
+    @Test func stampDayRows() {
+        let rows: [(String?, [String])] = [
+            // London, Kiritimati (UTC+14), Pago Pago (UTC-11), New York.
+            ("2026-10-31T12:00:00Z", ["2026-10-31", "2026-10-31", "2026-10-31", "2026-10-31"]),
+            ("2026-10-31T12:00:00.000Z", ["2026-10-31", "2026-10-31", "2026-10-31", "2026-10-31"]),
+            ("2026-02-31T12:00:00Z", ["2026-02-31", "2026-02-31", "2026-02-31", "2026-02-31"]),
+            ("0050-06-15T12:00:00.000Z", ["0050-06-15", "0050-06-15", "0050-06-15", "0050-06-15"]),
+            ("2026-10-31T12:00:00.001Z", ["2026-10-31", "2026-11-01", "2026-10-31", "2026-10-31"]),
+            ("2026-10-31T12:00:00.0Z", ["2026-10-31", "2026-11-01", "2026-10-31", "2026-10-31"]),
+            ("2026-10-30T23:00:00.000Z", ["2026-10-30", "2026-10-31", "2026-10-30", "2026-10-30"]),
+            ("2026-10-31T04:00:00.000Z", ["2026-10-31", "2026-10-31", "2026-10-30", "2026-10-31"]),
+            ("2026-10-31T00:00:00.000Z", ["2026-10-31", "2026-10-31", "2026-10-30", "2026-10-30"]),
+            ("0050-06-15T11:00:00.000Z", ["50-06-15", "50-06-15", "50-06-15", "50-06-15"]),
+            (" 2026-10-31T12:00:00.000Z", ["", "", "", ""]),
+            ("2026-10-31T12:00:00.000Z ", ["", "", "", ""]),
+            ("nope", ["", "", "", ""]), ("", ["", "", "", ""]), (nil, ["", "", "", ""]),
+        ]
+        let zones = ["Europe/London", "Pacific/Kiritimati", "Pacific/Pago_Pago", "America/New_York"].map(Self.zone)
+        for (iso, wants) in rows {
+            for (d, want) in zip(zones, wants) {
+                #expect(d.stampDay(iso) == want, "stampDay(\(iso ?? "nil")) in \(d.cal.timeZone.identifier)")
+                #expect(d.stampDay(raw: iso.map(JSONValue.string)) == want)
+            }
+        }
+        // Raw values: `if (!iso) return ''`, then `String(iso)`.
+        let d = Self.dates
+        for raw: JSONValue? in [nil, .null, false, 0, [:]] {
+            #expect(d.stampDay(raw: raw) == "", "stampDay(raw: \(String(describing: raw)))")
+        }
+        #expect(d.stampDay(raw: ["2026-10-31T12:00:00.000Z"]) == "2026-10-31")
+        // A full instant's day reads the platform's zone data (04 §2.0.1:
+        // `TimeZone.secondsFromGMT`), as V8 reads ICU's. Morocco moved to
+        // permanent +00 on 2026-09-20 (tzdata 2026c): Node 22 (2026e) reads
+        // 23:30Z on 1 October as that day in Casablanca; older data (Swift
+        // 6.4.1's Foundation on Linux carries 2025b) still has +01, the next
+        // day. A platform that names no version (an empty string) may carry
+        // either, so that one case is left unchecked there. A noon stamp
+        // reads no zone.
+        let casablanca = Self.zone("Africa/Casablanca")
+        let tzVersion = TimeZone.timeZoneDataVersion
+        if !tzVersion.isEmpty {
+            let moroccoAtZero = tzVersion >= "2026c"
+            #expect(casablanca.stampDay("2026-10-01T23:30:00.000Z") == (moroccoAtZero ? "2026-10-01" : "2026-10-02"))
+        }
+        #expect(casablanca.stampDay("2026-09-19T23:30:00.000Z") == "2026-09-20")
+        #expect(casablanca.stampDay("2026-10-01T12:00:00.000Z") == "2026-10-01")
+    }
+
+    /// Node 22 gives what V8's date parse reads; 01's `JSDate` refuses those
+    /// forms (C-115, C-180), so `stampDay`'s `isoToDate` half gives `""`. No
+    /// writer of this app stores one (a goal's days are `dayStamp`s or
+    /// `toISOString()`s): only a hand-edited record reaches them.
+    @Test func stampDayWhereV8ReadsMore() {
+        let d = Self.dates
+        #expect(d.stampDay("2026-02-30T00:00:00.000Z") == "")   // Node: 2026-03-02 (rolled)
+        #expect(d.stampDay("2026-02-30") == "")                 // Node: 2026-03-02
+        #expect(d.stampDay("Oct 31 2026") == "")                // Node: 2026-10-31
+        #expect(d.stampDay("2026-10") == "")                    // Node: 2026-10-01
+        #expect(d.stampDay(raw: 1) == "")                       // Node: 2001-01-01 (V8 reads "1")
+        #expect(d.stampDay(raw: [" 2026-10-31 "]) == "")        // Node: 2026-10-31
+        #expect(d.stampDay("0001-13-01") == "")                 // Node: 2001-01-13 (V8's legacy parser)
+        #expect(d.stampDay("0001-01-00") == "")                 // Node: 2000-01-01
+        #expect(d.stampDay("\t2026-10-31") == "")               // Node: 2026-10-31 (JS whitespace first)
+        #expect(d.stampDay("2026-10-31T12:00:00+0000") == "")   // Node: 2026-10-31 (an offset without its colon)
+        #expect(d.stampDay("2026-10-31 12:00:00Z") == "")       // Node: 2026-10-31 (a space for the T)
+        #expect(d.stampDay(raw: ["2026-10-31", .null]) == "")   // Node: 2026-10-31 (String() is "2026-10-31,")
+    }
+
+    /// A day stamped then read back is the day, in every zone, padded as the
+    /// stamp is (`stampDay` slices it; `dayKey` would print year 50 as `50`).
+    @Test func stampDayReadsBackDayStamp() {
+        let zones = ["Europe/London", "Pacific/Kiritimati", "Pacific/Pago_Pago", "Australia/Lord_Howe"].map(Self.zone)
+        for year in [0, 1, 50, 1582, 1900, 2000, 2026, 9999] {
+            let jan1 = JSEpoch.daysFromCivil(year: year, month: 1, day: 1)
+            let next = JSEpoch.daysFromCivil(year: year + 1, month: 1, day: 1)
+            for day in jan1 ..< next {
+                let c = JSEpoch.civil(fromDays: day)
+                let key = JSEpoch.pad(c.year, 4) + "-" + JSEpoch.pad2(c.month) + "-" + JSEpoch.pad2(c.day)
+                let stamp = Dates.dayStamp(key)
+                #expect(stamp == key + "T12:00:00.000Z")
+                for d in zones where d.stampDay(stamp) != key {
+                    Issue.record("stampDay(dayStamp(\(key))) in \(d.cal.timeZone.identifier): \(d.stampDay(stamp))")
+                }
+            }
+        }
+    }
+
     @Test func plusDaysRows() {
         let d = Self.dates
         #expect(d.plusDays(30, from: Self.now2) == Self.day(30))
