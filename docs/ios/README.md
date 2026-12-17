@@ -191,10 +191,12 @@ keeps every subscription as a private entitlement row and turns
 also stops anon reading Stripe customer ids); three `/api/appstore/*`
 endpoints verify purchases and take App Store Server Notifications V2; the
 Stripe webhook moves onto the same table, and checkout is bound to the
-session's DID. `backend/scripts/check-appstore.mjs` has 184 checks. Deploy
-the backend first (before or with the web), then the same day run 027's
-BEFORE APPLYING query and apply `sql/027` (24 §5.11; the other order loses
-Stripe events). Needed before N6.5's sandbox run.
+session's DID. `backend/scripts/check-appstore.mjs` has 219 checks (184 as first built). Deploy
+the backend first (ahead of the web's merge where an older backend is live
+with Stripe on), then right after it is live (minutes, not hours) run
+027's BEFORE APPLYING query and apply `sql/027`, and never run the backend
+from before 027 again (24 §5.11; the other order, or the old backend
+after 027, loses Stripe events). Needed before N6.5's sandbox run.
 
 ## Mac setup
 
@@ -449,11 +451,14 @@ Phase 0's other open items need a Mac.
   appstore`, `package.json` and `env.example` (§5.1–§5.2), and
   `docs/SUPPORTERS.md`, `docs/SETUP.md`, `backend/README.md`,
   `docs/design/data-map.md` §3.11 and CLAUDE.md (§11.3). Check with
-  `cd backend && npm install && npm run check` (check-appstore's 184
-  checks) and the web's `node scripts/check-referrals.mjs` (21). Not
-  deployed: the owner deploys the backend first (before or with the web),
-  then the same day runs 027's BEFORE APPLYING query and applies 027
-  (§5.11: the other order loses Stripe events), before N6.5's sandbox run.
+  `cd backend && npm install && npm run check` (check-appstore's 219
+  checks, 184 as first built) and the web's `node scripts/check-referrals.mjs`
+  (22). Not
+  deployed: the owner deploys the backend first (ahead of the web's merge
+  where an older backend is live with Stripe on), then right after it is
+  live runs 027's BEFORE APPLYING query and applies 027, and never runs
+  the backend from before 027 again (§5.11: the other order, or the old
+  backend after 027, loses Stripe events), before N6.5's sandbox run.
 - [ ] **S0.8** The export tool's routes part (C-178, C-149; 05 §4.2 step 0,
   09 §5): `ios/Tools/routes-fixture.mjs` and
   `workout-import-fixture.mjs` (verbatim copies of the benches' builders)

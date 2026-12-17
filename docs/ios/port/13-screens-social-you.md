@@ -3797,14 +3797,18 @@ session; `openBillingPortal` posts `{ session_token }`. On iOS the file
 (title `Support the app`; foot secondary full: `Done` for a supporter, else
 `Not now`, never `Close` again, since the sheet's × already has that name):
 
-- supporter: description `You’re a supporter. Thank you.`; Patreon-sourced
-  with a Patreon URL → `Manage on Patreon` (opens Safari); else support
-  through the App Store and none through Stripe (`appStoreOnly`:
-  `sources` holds `apple` and not `stripe`) → the note `You support the
-  app through the App Store. You can change it in your Apple Account
-  settings.` and no button (Stripe's portal would have nothing to show);
-  else, with Stripe → `Manage your support` (disabled offline) →
-  `openBillingPortal(oauthClient)`.
+- supporter: description `You’re a supporter. Thank you.`; then, in this
+  order (`useSupportInfo.js#supportSheetChoice`, since PR #174's review):
+  Patreon-sourced (`source == patreon`, the newest support) with a Patreon
+  URL and no Stripe plan to manage (`manageStripe` false) → `Manage on
+  Patreon` (opens Safari); else support through the App Store and none
+  through Stripe (`appStoreOnly`: `sources` holds `apple` and not
+  `stripe`) → the note `You support the app through the App Store. You
+  can change it in your Apple Account settings.` and no button (Stripe's
+  portal would have nothing to show); else a Stripe plan counts (`sources`
+  holds `stripe`; with no `sources`, an older backend, `source` alone)
+  and Stripe is on (`manageStripe`) → `Manage your support` (disabled
+  offline) → `openBillingPortal(oauthClient)`; else nothing to press.
 - not a supporter: description `Support pays for running the app, and a
   supporter badge shows beside your name. Nothing you track depends on it.`;
   Stripe → `Monthly` (primary sm; busy `Opening checkout`) and `Yearly`
@@ -3812,17 +3816,17 @@ session; `openBillingPortal` posts `{ session_token }`. On iOS the file
   Patreon`; with Stripe the note `Checkout shows the price before you pay,
   and you can stop any time.`
 - offline with something to press (`supportActions`: a supporter →
-  `Manage on Patreon` shows, or Stripe is on and not `appStoreOnly`; else
-  Stripe on or a Patreon URL): `You’re offline. Supporting needs a
-  connection.`
+  `Manage on Patreon` or `Manage your support` shows; else Stripe on or a
+  Patreon URL): `You’re offline. Supporting needs a connection.`
 - Errors toast the thrown message, else `Couldn’t start checkout. Try
   again.` / `Couldn’t open billing. Try again.` (error); signed out `Sign in
   first to become a supporter.` (info, 3 s). `Yearly` is also disabled while
   a checkout is starting; on a supporter, `Manage on Patreon` shows only
-  when the support came through Patreon (`source == patreon`) and a Patreon
-  URL exists, else `Manage your support` only with Stripe on and not
-  `appStoreOnly`; a supporter with neither, or `appStoreOnly`, has only
-  `Done` and no offline line (focus then starts on the sheet).
+  when the newest support came through Patreon (`source == patreon`), a
+  Patreon URL exists and `manageStripe` is false, and `Manage your
+  support` only when a Stripe plan counts and Stripe is on; a supporter
+  with neither has only `Done` and no offline line (focus then starts on
+  the sheet).
 
 **iOS** (00 C-93): 24 §8 owns the row and the sheet: the row's Shown is
 24 §8.1's `SupportSheetModel.rowShown`, and the sheet sells the two App
@@ -4942,6 +4946,12 @@ returns to the landing.
 | `source: patreon`, `sources: [patreon]` | yes | yes | false | true | `Manage on Patreon` |
 | `source: patreon`, `sources: [apple, patreon]` | yes | yes | true | true | `Manage on Patreon` (checked first) |
 | `source: stripe`, no `sources` (an older backend) | yes | | false | true | `Manage your support` |
+| `source: patreon`, `sources: [patreon, stripe]` | yes | yes | false | true | `Manage your support` (a Stripe plan counts) |
+| `source: patreon`, `sources: [patreon, stripe]` | no | yes | false | true | `Manage on Patreon` |
+| `source: patreon`, `sources: [patreon]` | yes | no | false | false | only `Done` |
+| `source: apple`, `sources: [apple, patreon]` | yes | yes | true | false | the App Store note |
+| `source: stripe`, `sources: [stripe]` | no | | false | false | only `Done` |
+| `source: patreon`, no `sources` (an older backend) | yes | yes | false | true | `Manage on Patreon` |
 | not a supporter | yes | | false | true | `Monthly`, `Yearly` |
 
 ---
@@ -5435,3 +5445,12 @@ Added by the reconcile:
   §1.3's account-change resets with 03's
   `SignOutCoordinator.switchStores(to:)` (02's `StoreSignOut`,
   C-127) and their rows of 02's account-change hub (C-129).
+
+**Update (2026-12-17, PR #174's review).** §12.7 and table H follow the
+web's `supportSheetChoice` (`hooks/useSupportInfo.js`): `Manage on
+Patreon` yields to `Manage your support` while a Stripe plan counts and
+Stripe is on (a supporter through both, Patreon newest, could not cancel
+the Stripe plan from the sheet before), and `Manage your support` shows
+only while a Stripe plan counts (a Patreon supporter with no Patreon link
+now has nothing to press, where the portal answered 404). Table H gains
+six rows. iOS is unaffected: 24 §8 draws its own sheet.

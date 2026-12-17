@@ -1889,20 +1889,25 @@ Health needs no server change (25 has no SQL: copied figures are ordinary
 | `backend/api/oauth/login.js`, `callback.js`, `step-up.js`, `backend/lib/oauth-client.js` | changed | `isAllowedRedirect` in all three; a scheme sign-in asks for the consent page (`prompt=consent`) and is refused with 400 `NATIVE_CONSENT_UNSUPPORTED` when the account's server doesn't list it (`promptValuesFor`); the native error redirect from the library's `appState` (`stateOfDenial`, `nativeRedirectIn`); replay; redirects are 307 | 03 §2.5 | S0.5 |
 | `backend/scripts/check-native-auth.mjs` | new | 03 §5.15's checks: 262 | 03 | S0.5 |
 | `backend/env.example` | changed | `NATIVE_HTTPS_REDIRECTS` first, then `NATIVE_REDIRECT_URIS=to.atpota.tracker://oauth/callback` (S0.5, C-15, C-135); the `APPSTORE_*` block of 24 §5.2 (S0.7) | 03, 24 | S0.5, S0.7 |
-| `sql/027_supporters_apple.sql` | new | private `trackerapp_supporter_entitlements` (Stripe, App Store and Patreon rows), `trackerapp_appstore_accounts`, `trackerapp_appstore_notifications`; `trackerapp_supporters` becomes a public view of current supporters only (`did`, `status` always `'active'`; anyone else absent) and 016's table is kept as `trackerapp_supporters_016`; the one ordered write path `trackerapp_apply_entitlement(...)` (service role only) | 24 §5.3 | S0.7 |
-| `backend/lib/supporters.js`, `appstore.js`, `appstore-db.js`, `apple-roots.js` | new | the union rule and ordered merge (`isActiveNow`, `supporterUnion`, `mergeEntitlement`, `stripeCustomerOf`, `readSupport`); Apple config, verifiers (Production falls back to Sandbox on `INVALID_ENVIRONMENT`, and for a notification also on `INVALID_APP_IDENTIFIER`), claim and owner rules (`entitlementFromApple`, `claimFor`, `ownerFor`); the two App Store tables (`liveAppleDb`); Apple Root CA - G3 embedded | 24 §5.4–§5.6 | S0.7 |
+| `sql/027_supporters_apple.sql` | new | private `trackerapp_supporter_entitlements` (Stripe, App Store and Patreon rows), `trackerapp_appstore_accounts`, `trackerapp_appstore_notifications`; `trackerapp_supporters` becomes a public view of current supporters only (`did`, `status` always `'active'`; anyone else absent) and 016's table is kept as `trackerapp_supporters_016` (a record of its rows, not a rollback path); the ordered write path `trackerapp_apply_entitlement(...)` and the only other write, `trackerapp_claim_entitlement(...)`, which fills an unclaimed App Store purchase's DID and nothing else (a verify's claim; both service role only) | 24 §5.3 | S0.7 |
+| `backend/lib/supporters.js`, `appstore.js`, `appstore-db.js`, `apple-roots.js` | new | the union rule, the ordered merge and the claim (`isActiveNow`, `supporterUnion`, `mergeEntitlement`, `claimEntitlement`, `stripeCustomerOf`, `readSupport`); Apple config, verifiers (Production falls back to Sandbox on `INVALID_ENVIRONMENT`, and for a notification also on `INVALID_APP_IDENTIFIER`), claim and owner rules (`entitlementFromApple`, `claimFor`, `ownerFor`); the two App Store tables (`liveAppleDb`); Apple Root CA - G3 embedded | 24 §5.4–§5.6 | S0.7 |
 | `backend/api/appstore/account-token.js`, `verify.js`, `notifications.js` | new | the three endpoints (BFF session for the first two; App Store Server Notifications V2, de-duplicated by `notificationUUID`) | 24 §5.7 | S0.7 |
 | `backend/lib/stripe.js`, `backend/api/stripe/webhooks.js`, `status.js`, `create-portal-session.js`, `create-checkout-session.js` | changed | Stripe onto entitlements; the webhook applies nothing without `STRIPE_WEBHOOK_SECRET` (503); `status` gains `sources` and `appStoreConfigured`; checkout is session-bound and takes `plan` only | 24 §5.8 | S0.7 |
-| `backend/scripts/check-appstore.mjs`, `backend/package.json` | new, changed | 184 checks; `@apple/app-store-server-library` `^3.1.0`, `"check:appstore"`, and `"check"` runs check-push, check-native-auth and check-appstore | 24 §5.10, §5.1 | S0.7 |
-| `src/hooks/useSupportInfo.js`, `src/screens/settings/SettingsRows.jsx`, `src/services/supporterService.js`, `scripts/check-referrals.mjs` | changed | the web's App Store supporter line (no `Manage your support` for an App Store-only supporter, `appStoreOnly`), `startCheckout` posting `{ plan, session_token }`, and their check cases (check-referrals: 21) | 24 §5.9 | S0.7 |
+| `backend/scripts/check-appstore.mjs`, `backend/package.json` | new, changed | 219 checks (184 as first built; PR #174's review added the claim and 027's text checks); `@apple/app-store-server-library` `^3.1.0`, `"check:appstore"`, and `"check"` runs check-push, check-native-auth and check-appstore | 24 §5.10, §5.1 | S0.7 |
+| `src/hooks/useSupportInfo.js`, `src/screens/settings/SettingsRows.jsx`, `src/services/supporterService.js`, `scripts/check-referrals.mjs` | changed | the web's App Store supporter line (no `Manage your support` for an App Store-only supporter, `appStoreOnly`), `startCheckout` posting `{ plan, session_token }`, and their check cases (check-referrals: 22); since PR #174's review the sheet's choice is `supportSheetChoice` (`Manage your support` while a Stripe plan counts and Stripe is offered, else `Manage on Patreon` for a Patreon supporter with a link) | 24 §5.9 | S0.7 |
 | `scripts/preview/flags.mjs`, `shoot.mjs`, `socialFixture.mjs`, `scripts/preview/README.md`, `scripts/check-preview-social.mjs` | changed | the harness's `--stripe appstore` | 24 §5.9 | S0.7 |
 | `docs/SUPPORTERS.md`, `backend/README.md`, `docs/design/data-map.md` §3.11, `docs/SETUP.md`, `CLAUDE.md`, `src/constants/legal.js` | changed | the App Store section; "what supporters get" is the badge only; `fetchSupportInfo`'s `sources`; 027 in the deploy steps; the App Store lines of the privacy page, `POLICY_DATE` December 17, 2026 (main had December 16 without them) | 24 §11.3 | S0.7 |
 
-Deploy order for S0.7 (24 §5.11): deploy the backend first (before or with
-the web), then the same day run 027's BEFORE APPLYING query and apply
-`sql/027`; once it has run, 016 can't be run again. The other order loses
-Stripe events (the old webhook answers 200 on a failed upsert into the
-view). S0.5 and S0.7 are built; nothing is deployed.
+Deploy order for S0.7 (24 §5.11): deploy the backend first (ahead of the
+web's merge where an older backend is live with Stripe on: both Vercel
+projects build from `main`), then right after it is live (minutes, not
+hours) run 027's BEFORE APPLYING query and apply `sql/027`; once it has
+run, 016 can't be run again, and the backend from before 027 never runs
+again (no rollback past it: fix forward). The other order, or the old
+backend after 027, loses Stripe events (the old webhook answers 200 on a
+failed upsert into the view). `APPSTORE_SANDBOX_BADGES=true` only on a
+backend with its own Supabase project (24 §5.2). S0.5 and S0.7 are built;
+nothing is deployed.
 
 The committed Node generators in `ios/Tools/` (§1.1) are listed here too,
 since no Swift target holds them (paths from the repo root):
@@ -2968,9 +2973,10 @@ together.
   section (a web change, not yet made) and the accounts this iPhone has
   signed in with (the same public fields in the app's storage, a Keychain
   token per account, kept until forgotten in Accounts; I-74). For that
-  review: the policy says the random ID is given "when you open its
+  review: the policy said the random ID is given "when you open its
   support options", while 24 §6.7 also asks for it when StoreKit reports a
-  subscription. I-74 (how iOS shows the pages) and I-75 (which Terms iOS
+  subscription; PR #174's review widened it to "when you open its support
+  options, or when it finds an App Store subscription on your device". I-74 (how iOS shows the pages) and I-75 (which Terms iOS
   links) refine it, both defaults agreeing with this one. Touches 11, 13,
   24, 25.
 - **I-49 A US-only Patreon or web link.** 3.1.1(a) and 3.1.3 allow outside
