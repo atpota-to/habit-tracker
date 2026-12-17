@@ -26,7 +26,7 @@
 // shell (data-shell="signin"), so the harness tells it from the sign-in page.
 import { useId, useMemo } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { AlertIcon, Button, Card, DayBoxes, HBar, MiniBars, MiniLine, Ring, Standings, Tile, TileQuote, TileSession, TrendLine } from '../../ui'
+import { AlertIcon, Button, Card, DayBoxes, HBar, MiniBars, MiniLine, Ring, ScrollFoot, Standings, Tile, TileQuote, TileSession, TrendLine } from '../../ui'
 import SkipLink from '../../app/SkipLink.jsx'
 import { Screen } from '../../app/Screen.jsx'
 import { useRouteFocus } from '../../app/useRouteFocus.js'
@@ -213,9 +213,9 @@ export default function Landing() {
         </div>
 
         {phone && (
-          <div className={s.foot}>
+          <ScrollFoot className={s.foot}>
             <WayIn from={from} />
-          </div>
+          </ScrollFoot>
         )}
       </Screen>
     </div>

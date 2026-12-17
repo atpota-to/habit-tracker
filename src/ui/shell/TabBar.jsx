@@ -1,3 +1,5 @@
+import { useEffect, useRef } from 'react'
+import { watchContentOver } from '../scrollEdges.js'
 import { DESTINATIONS, NAV_ICONS, NavLink, badgeText, badgeWords } from './navIcons.jsx'
 import s from './TabBar.module.css'
 
@@ -19,7 +21,11 @@ import s from './TabBar.module.css'
  *   onNavigate(id, event)   called on a tap (a router can handle it)
  *   linkAs     the router's link component (gets `to`)
  *   label      the nav's name ("Main")
- *   fixed      pin it to the bottom of the viewport (the shell does this)
+ *   fixed      pin it to the bottom of the viewport (the shell does this).
+ *              Fixed, it fades the page into its top edge (or the running
+ *              clock's, --clock-h) while <main>'s content runs on under it
+ *              (spec §5 "Scroll edges"), unless a page's own sticky bar
+ *              (ScrollFoot) is drawing that fade above itself.
  */
 export default function TabBar({
   items = DESTINATIONS,
@@ -31,8 +37,19 @@ export default function TabBar({
   fixed = false,
   className,
 }) {
+  const fade = useRef(null)
+  // Measured again for each place: a new page brings a new <main>.
+  useEffect(() => {
+    const el = fade.current
+    if (!fixed || !el) return undefined
+    return watchContentOver(el, (over) => {
+      if (over) el.setAttribute('data-on', '')
+      else el.removeAttribute('data-on')
+    })
+  }, [fixed, current])
   return (
     <nav className={[s.bar, className].filter(Boolean).join(' ')} aria-label={label} data-fixed={fixed || undefined}>
+      {fixed && <span ref={fade} className={s.fade} aria-hidden="true" />}
       <ul role="list" className={s.list} style={{ '--tabs': items.length }}>
         {items.map((it) => {
           const on = it.id === current

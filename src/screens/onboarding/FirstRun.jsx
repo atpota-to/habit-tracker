@@ -49,7 +49,7 @@
 // bottom (DD1's card ring, as the sign-in pages and Settings do).
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { Button, FocusBar, Icons, ResponsiveSheet } from '../../ui'
+import { Button, FocusBar, Icons, ResponsiveSheet, ScrollFoot } from '../../ui'
 import { useShortcuts } from '../../app/keyboard.js'
 import { checkinPath, go } from '../../app/nav.js'
 import { stepTransition } from '../../app/viewTransitions.js'
@@ -561,7 +561,10 @@ export default function FirstRun() {
         <div className={s.content} data-step>
           {stepBody}
         </div>
-        <div className={s.foot}>{foot}</div>
+        {/* On each step, while a lot is hidden under it, an arrow says so. */}
+        <ScrollFoot className={s.foot} hint={step}>
+          {foot}
+        </ScrollFoot>
       </div>
       <ResponsiveSheet
         open={confirmSkip}

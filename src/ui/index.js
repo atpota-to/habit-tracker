@@ -21,6 +21,7 @@ export { default as PageColumns, PageBody, MainColumn, Rail } from './PageColumn
 export { default as Card } from './Card.jsx'
 export { default as Board } from './Board.jsx'
 export { default as Inspector } from './Inspector.jsx'
+export { default as ScrollFoot } from './ScrollFoot.jsx'
 
 // Actions
 export { default as Button } from './Button.jsx'

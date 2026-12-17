@@ -9,6 +9,7 @@
 // (GameFoot), or the sheet's result for a finished one.
 import { useId, useRef, useState } from 'react'
 import { Button, Checkbox, Field, Icons, Menu, ResponsiveSheet, Segmented, Select } from '../../../ui'
+import { useScrollEdges } from '../../../ui/scrollEdges.js'
 import { useCricketTurn } from '../../../hooks/useCricketTurn.js'
 import {
   blankRound,
@@ -53,13 +54,15 @@ export function Totals({ tracker, session, compact = false }) {
 /* ------------------------------------------------------------ the rounds */
 
 export function RoundsTable({ tracker, session, onEdit, onDelete, editable = true }) {
+  // On a narrow screen each side fades while more columns are hidden there.
+  const edges = useScrollEdges('x')
   const rows = roundRows(tracker, session)
   const versus = isVersus(tracker)
   const opp = oppName(session)
   const cricket = isCricket(tracker)
   if (!rows.length) return null
   return (
-    <div className={g.tableWrap}>
+    <div ref={edges} className={g.tableWrap}>
       <table className={g.table}>
         <caption className="sr">{cricket ? 'Turns so far' : 'Rounds so far'}</caption>
         <thead>
@@ -246,6 +249,7 @@ function MarkGlyph({ marks }) {
 
 export function CricketBoard({ tracker, session, match }) {
   const turn = useCricketTurn(session, { busy: match.busy })
+  const edges = useScrollEdges('x')
   const opp = oppName(session)
   const grid = cricketGrid(session, turn.pending, turn.thrower)
   const who = turn.thrower === 'mine' ? 'you' : opp
@@ -265,7 +269,7 @@ export function CricketBoard({ tracker, session, match }) {
         value={turn.thrower}
         onChange={turn.setThrower}
       />
-      <div className={g.tableWrap}>
+      <div ref={edges} className={g.tableWrap}>
         <table className={g.grid} data-thrower={turn.thrower}>
           <caption className="sr">Marks on 20 down to 15 and the bull. Press a number to add a mark this turn.</caption>
           <thead>

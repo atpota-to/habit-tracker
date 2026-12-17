@@ -31,7 +31,7 @@
 // it.
 import { useEffect, useId, useRef } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
-import { Button, PageBody, SolidHero, SolidPanel } from '../../ui'
+import { Button, PageBody, ScrollFoot, SolidHero, SolidPanel } from '../../ui'
 import { Screen, ScreenHeader } from '../../app/Screen.jsx'
 import SyncStatus from '../../app/SyncStatus.jsx'
 import { HOME_PATH, NEW_TRACKER_PATH, TRACKERS_PATH, isPushed, profilePath, trackerPath, trackerSettingsPath, useBack, usePublicBack } from '../../app/nav.js'
@@ -315,9 +315,9 @@ function Page({ tracker }) {
             )}
           </div>
           {phone && hasFoot && (
-            <div ref={footRef} className={s.stickyFoot} data-sticky-foot="">
+            <ScrollFoot ref={footRef} className={s.stickyFoot} data-sticky-foot="">
               <TrackerFoot tracker={tracker} />
-            </div>
+            </ScrollFoot>
           )}
         </SolidPanel>
       </div>

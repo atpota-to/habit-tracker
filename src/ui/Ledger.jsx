@@ -4,6 +4,7 @@ import LinkOrButton from './LinkOrButton.jsx'
 import PrivacyNote from './PrivacyNote.jsx'
 import { Icons } from './icons.jsx'
 import { labelAttr } from './labels.js'
+import { watchScrollEdges } from './scrollEdges.js'
 import s from './Ledger.module.css'
 
 const WORDS = {
@@ -144,6 +145,8 @@ export default function Ledger({
     ro.observe(el)
     return () => ro.disconnect()
   }, [])
+  // Each side fades while more of the week is hidden there (base.css).
+  useLayoutEffect(() => watchScrollEdges(scroller.current, 'x'), [])
 
   return (
     <div className={[s.root, className].filter(Boolean).join(' ')}>

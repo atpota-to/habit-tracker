@@ -14,6 +14,33 @@
   z-index: var(--z-bar);
 }
 
+/* Scroll edges (spec §5): the page fades into the bar's top edge, or the
+   running clock's over it, while <main>'s content runs on under them
+   (TabBar.jsx measures it). Never over a page's own sticky bar: that one
+   draws its own fade above itself (ui/ScrollFoot). */
+.fade {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(100% + var(--clock-h, 0px));
+  height: var(--fade-edge);
+  background: linear-gradient(to bottom, transparent, var(--page));
+  opacity: 0;
+  transition: opacity var(--dur-fade) var(--ease-out);
+  pointer-events: none;
+}
+
+.fade[data-on] {
+  opacity: 1;
+}
+
+/* Nor while keyboard focus is in the page: the scroll padding keeps a ring
+   16px above the bar, inside the fade (spec §8). */
+:global(html):has([data-scroll-foot][data-over]) .fade,
+:global(html):has(main :focus-visible:not([tabindex='-1'])) .fade {
+  opacity: 0;
+}
+
 /* It stays put while a page transition moves the page under it (base.css). */
 :global(html[data-vt]) .bar[data-fixed] {
   view-transition-name: tab-bar;

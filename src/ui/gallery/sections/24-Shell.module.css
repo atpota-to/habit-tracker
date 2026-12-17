@@ -147,3 +147,85 @@
   flex-direction: column;
   gap: var(--s-5);
 }
+
+/* Scroll edges: a phone screen in a frame that scrolls itself. */
+.scrollFrame {
+  position: relative;
+  max-width: 390px;
+  height: 320px;
+  overflow-y: auto;
+  border-radius: var(--r-card);
+  background: var(--page);
+  outline: 1px solid var(--line);
+}
+
+.scrollFrame:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.kinds {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--s-2);
+  margin: 0;
+  padding: var(--s-4) var(--gutter) var(--s-6);
+  list-style: none;
+}
+
+.kind,
+.edgeCard {
+  padding: var(--s-4);
+  border-radius: var(--r-card);
+  background: var(--fill);
+  font-weight: var(--fw-bold);
+}
+
+.kind {
+  min-height: 84px;
+}
+
+.demoFoot {
+  position: sticky;
+  bottom: 0;
+  z-index: var(--z-bar);
+  padding: var(--s-3) var(--gutter) var(--s-5);
+  background: var(--page);
+  box-shadow: var(--shadow-hairline-top);
+}
+
+.edgeFrame {
+  max-width: 390px;
+  border-radius: var(--r-card);
+  background: var(--surface);
+  outline: 1px solid var(--line);
+}
+
+.edgeBox {
+  height: 180px;
+  overflow-y: auto;
+  padding: var(--s-2) var(--s-4);
+  border-radius: var(--r-card);
+}
+
+.edgeLine {
+  padding: var(--s-2) 0;
+  border-bottom: 1px solid var(--rule);
+  font-weight: var(--fw-semibold);
+}
+
+.edgeRow {
+  display: flex;
+  gap: 10px;
+  max-width: 390px;
+  margin: 0;
+  padding: 5px var(--gutter);
+  overflow-x: auto;
+  list-style: none;
+  scrollbar-width: none;
+}
+
+.edgeCard {
+  flex: none;
+  width: 150px;
+}

@@ -75,10 +75,13 @@ src/
     tokens.css          every colour, size and font token, light and dark
     base.css            reset, type defaults, the home-screen app's viewport
                         (iOS 26), focus ring, data-surface, the page
-                        transitions' motion, reduced motion, the .sr and
-                        .sr-focusable utilities
+                        transitions' motion, reduced motion, a scrolling
+                        box's faded edges ([data-scroll-edges]), the .sr
+                        and .sr-focusable utilities
     <Name>.jsx + <Name>.module.css
     icons.jsx  labels.js  useIsoLayoutEffect.js  useJustDone.js
+    scrollEdges.js      what is hidden at an edge, measured (ScrollFoot's
+                        fade and arrow, TabBar's fade, a box's mask)
     charts/             the chart primitives (MiniBars, Ring, MonthGrid, ...;
                         RouteLine, a workout's route as a line with no map,
                         P8.6)

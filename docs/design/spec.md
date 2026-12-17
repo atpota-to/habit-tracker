@@ -350,6 +350,23 @@ artboard.
   destinations. `aria-current="page"` on the active one's own page,
   `"true"` on its sub-pages. D1, DD1.
 - `FocusBar`: Leave/Cancel, progress or title, step count. DD2, DD4.
+- **Scroll edges** (not drawn: §10.35). Content never stops at a hard cut
+  where it runs on under something. A bar the page runs on under (a flow's
+  foot, a sticky Save, a tracker's "5 km · Log Run", the public bar) is a
+  `ScrollFoot`: while content is hidden under it, a 32px fade
+  (`--fade-foot`) rises from its top edge in its own background, so the
+  content dissolves into it. The phone's tab bar does the same over
+  `<main>` (24px, `--fade-edge`, above the running clock when one runs),
+  unless a page's own bar is fading above itself. A box that scrolls itself
+  (a sheet's body, the inspector's, the Friends groups row, the ledger, a
+  scorecard) fades at whichever edge hides more (`useScrollEdges`, a mask).
+  A flow's foot (New tracker, first run, Start something together) adds the
+  arrow: a 44px round button on the surface, centred above the bar, that
+  rises in half a second after a step opens with more than a sliver hidden
+  and the page still, bobs twice, goes at the first scroll (until the next
+  step), and scrolls the page on when pressed. Nothing is guessed: each is
+  measured, and a page at its end shows none. Neither the fades nor the
+  arrow show while keyboard focus is on the page (§8).
 
 **Actions**
 - `Button`: `primary` (ink), `secondary` (`--fill`), `label` (a tracker's
@@ -1865,6 +1882,11 @@ Just you).
     keyboard focus behind the strip or a toast that stays clear of it, 24px
     apart: a grown foot ends 16px above the toast, and the ring draws 5px
     outside the control.
+  - The scroll edges' fades (§5) would sit over a ring the scroll padding
+    keeps 16px above a bar, so they lift while keyboard focus is on the
+    page (a bar's own controls and a heading focused on arrival don't
+    count), and a box's mask lifts while focus is in it; the flow's arrow
+    goes with them.
 - At 320px a reading wraps rather than losing its end (WCAG 1.4.10): a
   tracker row's name and subtitle take two lines each before an ellipsis,
   and a challenge row's line wraps with its time words ("13 days left")
@@ -2617,3 +2639,13 @@ accessibility, product and privacy, a first-time user) led to:
       as any connected tracker's.
     - **Another device's edits** land on the next read; a write made from
       a stale sheet is refused by `swapRecord` and says to try again.
+35. **Scroll edges** (§5 "Scroll edges"; not drawn). The artboards draw
+    every screen at its top with nothing cut, so where a page runs on
+    under a bar, or a box scrolls, the fades and the flow's arrow are this
+    spec's. The arrow is a pointer's shortcut: it is `aria-hidden` and out
+    of the tab order, since a keyboard scrolls with focus and a screen
+    reader reads on, and it never takes focus when pressed. The sidebar
+    and the popups that drop over the page (a search's results, the
+    handle's accounts) don't fade: a mask would cut the shadow or the
+    rule they draw outside themselves.
+

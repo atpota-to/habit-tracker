@@ -63,7 +63,9 @@ removed at P7.1; nothing in the code follows them. The shell lives under
     `viewTransitions.js` (page and step transitions), `keyboard.js`, `theme.js`,
     `effects/` (one global effect per file).
   - `ui/`: presentational primitives (`tokens.css` light and dark, `base.css`,
-    `README.md`; `shell/` the TabBar, Sidebar and FocusBar; `charts/`, with
+    `README.md`; `shell/` the TabBar, Sidebar and FocusBar; `ScrollFoot` and
+    `scrollEdges.js`, the scroll edges: a bar's fade and a flow's arrow, a
+    box's faded edges, spec §5; `charts/`, with
     `RouteLine`, a workout's route as a line, P8.6; `gallery/`
     behind `ui-gallery.html`). Nothing in `ui/` imports from state, services or app
     (the dev-only gallery may import `app/theme.js`).

@@ -20,7 +20,7 @@ import { useIsMobile } from '../../hooks/useIsMobile.js'
 import { useCreateTracker } from '../../hooks/useCreateTracker.js'
 import { useTrackerSettingsReveal } from '../../hooks/useTrackerSettingsReveal.js'
 import { pushToast } from '../../state/toastStore.js'
-import { Button, ResponsiveSheet, StepList } from '../../ui'
+import { Button, ResponsiveSheet, ScrollFoot, StepList } from '../../ui'
 import { LIBRARY_IDS } from '../../utils/library.js'
 import { ONE_PAGE, STEPS, autoPreviewTile, kindOf, pathForStep, pickKind, reachableStep, stepBlocker, stepForPath, stepValue } from '../../utils/trackerForm.js'
 import { connectionBlocker } from '../../utils/connectionForm.js'
@@ -237,7 +237,9 @@ export default function NewTracker() {
             {onePage && <OnePage c={c} isMobile={isMobile} tried={tried} onPreview={setAutoFacts} kindProps={kindProps} sportProps={sportProps} />}
             <div className={s.phoneOnly}>{onePageLink}</div>
           </div>
-          <div className={s.foot}>
+          {/* It fades over the content running on under it, and on each step,
+              while a lot is hidden there, an arrow says so (ui/ScrollFoot). */}
+          <ScrollFoot className={s.foot} hint={step}>
             {/* Always there, so a reader hears the words when they arrive. */}
             <p id={whyId} className={s.footNote} role="status">
               {tried && blocker ? blocker : ''}
@@ -252,7 +254,7 @@ export default function NewTracker() {
                 <span className={s.primaryWords}>{primaryWords}</span>
               </Button>
             </div>
-          </div>
+          </ScrollFoot>
         </form>
         {!isMobile && (
           <Preview

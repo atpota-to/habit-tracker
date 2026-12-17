@@ -50,6 +50,7 @@ import useLayoutEffect from './useIsoLayoutEffect.js'
 import { createPortal } from 'react-dom'
 import IconButton from './IconButton.jsx'
 import { Icons } from './icons.jsx'
+import { useScrollEdges } from './scrollEdges.js'
 import s from './Sheet.module.css'
 
 const cx = (...a) => a.filter(Boolean).join(' ')
@@ -124,6 +125,8 @@ export function Modal({
   const titleId = `${uid}-title`
   const descId = `${uid}-desc`
   const panelRef = useRef(null)
+  // The body fades at an edge while more of it is hidden there (base.css).
+  const bodyEdges = useScrollEdges('y')
   const onCloseRef = useRef(onClose)
   onCloseRef.current = onClose
 
@@ -328,7 +331,9 @@ export function Modal({
             )}
           </div>
         )}
-        <div className={s.body}>{children}</div>
+        <div ref={bodyEdges} className={s.body}>
+          {children}
+        </div>
         {footer && <div className={s.foot}>{footer}</div>}
       </div>
     </div>

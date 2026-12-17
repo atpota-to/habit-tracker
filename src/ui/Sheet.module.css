@@ -140,7 +140,8 @@
 
 /* The scrolling middle. Its padding leaves room for focus rings, and its
    scroll padding keeps a ring clear of the edge when focus scrolls a field
-   into view. */
+   into view. It fades at the top or the foot while more is hidden there
+   (Sheet.jsx's scroll edges, base.css). */
 .body {
   flex: 1 1 auto;
   min-height: 0;

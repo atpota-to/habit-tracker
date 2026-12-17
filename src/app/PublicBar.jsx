@@ -17,7 +17,7 @@
 // order follows what shows. No sentence: the brand leads to the landing,
 // which says what the app is.
 import { Link, useLocation } from 'react-router-dom'
-import { Button } from '../ui'
+import { Button, ScrollFoot } from '../ui'
 import Brand from '../screens/auth/Brand.jsx'
 import { returnPathFor } from '../screens/auth/authWords.js'
 import s from './PublicLayout.module.css'
@@ -53,8 +53,8 @@ export default function PublicBar({ place = 'foot' }) {
     )
   }
   return (
-    <nav className={s.foot} aria-label="Sign in or create an account">
+    <ScrollFoot as="nav" className={s.foot} aria-label="Sign in or create an account">
       {pair}
-    </nav>
+    </ScrollFoot>
   )
 }
