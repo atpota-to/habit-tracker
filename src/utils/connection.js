@@ -28,6 +28,9 @@ export const KNOWN_SOURCES = [
   { collection: 'app.bsky.feed.like', name: 'Bluesky likes', one: 'like', many: 'likes', about: 'Each post you like', dateField: 'createdAt' },
   { collection: 'app.bsky.feed.repost', name: 'Bluesky reposts', one: 'repost', many: 'reposts', about: 'Each post you repost', dateField: 'createdAt' },
   { collection: 'app.bsky.graph.follow', name: 'Bluesky follows', one: 'follow', many: 'follows', about: 'Each account you follow', dateField: 'createdAt' },
+  // The Books and Films trackers' apps (D-31, utils/library.js), by name here too.
+  { collection: 'buzz.bookhive.book', name: 'Bookhive books', one: 'book', many: 'books', about: 'Each book on your Bookhive shelf', dateField: 'finishedAt' },
+  { collection: 'social.popfeed.feed.log', name: 'Popfeed diary', one: 'entry', many: 'entries', about: 'Each film, show or book in your Popfeed diary', dateField: 'experiencedOn' },
 ]
 
 const KNOWN_BY_ID = new Map(KNOWN_SOURCES.map((s) => [s.collection, s]))
@@ -72,9 +75,19 @@ export function getByPath(obj, path) {
 
 // Local civil date (YYYY-MM-DD) from a record's timestamp field. Falls back to
 // the record's own createdAt, then indexedAt. Returns null when unparseable.
+// A bare calendar date ("2026-08-15", Popfeed's `experiencedOn`) is already
+// the day it names: `new Date` would read it as UTC midnight, a day early
+// anywhere west of Greenwich.
+const BARE_DATE = /^(\d{4})-(\d{2})-(\d{2})$/
 export function recordLocalDate(rec, dateField = 'createdAt') {
   const raw = getByPath(rec, dateField) ?? rec?.createdAt ?? rec?.indexedAt
   if (!raw) return null
+  const bare = typeof raw === 'string' ? BARE_DATE.exec(raw.trim()) : null
+  if (bare) {
+    const [, y, m, day] = bare
+    const d = new Date(Number(y), Number(m) - 1, Number(day))
+    return d.getFullYear() === Number(y) && d.getMonth() === Number(m) - 1 && d.getDate() === Number(day) ? `${y}-${m}-${day}` : null
+  }
   const d = new Date(raw)
   if (Number.isNaN(d.getTime())) return null
   const y = d.getFullYear()

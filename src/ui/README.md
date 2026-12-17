@@ -27,8 +27,10 @@ import Button from '../ui/Button.jsx'
 ```
 
 A few helpers are exported only from their file, not the barrel:
-`useIsoLayoutEffect`, `useJustDone`, `useLateWords` (Skeleton), `countShows` (TextArea), and
-`NavLink`, `badgeWords` and `badgeText` (`shell/navIcons.jsx`).
+`useIsoLayoutEffect`, `useJustDone`, `useLateWords` (Skeleton), `countShows` (TextArea),
+`NavLink`, `badgeWords` and `badgeText` (`shell/navIcons.jsx`), and the scroll
+edges' `useScrollEdges`, `watchScrollEdges`, `useFootOver`, `watchContentOver`
+and `scrollerOf` (`scrollEdges.js`).
 
 The app's entry imports the global stylesheets once, before any component, in
 this order: `./ui/fonts.css`, `./ui/tokens.css`, `./ui/base.css`. The barrel
@@ -237,7 +239,7 @@ Then read the PNGs and compare them with `docs/design/artboards/png/`.
 | `21-Tiles` | Tile on a Board (phone and desktop, with Select tools and the Inspector), Tile actions held and busy, Ledger in a Card, TrackerRow (and with its metrics), Disclosure |
 | `22-Checkin` | Progress, CheckinHero (every state), CheckinCatchUp, CheckinCard with each input, the DD2 desktop check-in with CheckinQueue and CheckinPanel, the inputs on a page, UndoStrip |
 | `23-Social` | FeedCard (with a Menu, with a public route as its `media`, and read only as a visitor sees it: the likes as a figure with Replies on a phone, both figures over a read-only thread on desktop), FeedReplies, Standings, LevelCard (link and button), Card |
-| `24-Shell` | TabBar, Sidebar, PageBody with PageColumns, MainColumn, Rail and Cards, FocusBar, StepList |
+| `24-Shell` | TabBar, Sidebar, PageBody with PageColumns, MainColumn, Rail and Cards, scroll edges (ScrollFoot with and without the arrow, a box and a row that scroll), FocusBar, StepList |
 
 ---
 
@@ -286,7 +288,7 @@ The tile grid. Artboards: D5 (two columns, 10px), DD3 (auto-fill, 220px or wider
 #### Inspector (`Inspector.jsx`)
 The desktop panel for the selected item. Artboard: DD3.
 - Props: `{ title, headingLevel = 2, titleId, icon, titleFocusable = false, actions, onClose, closeLabel = 'Close panel', foot, label, sticky = true, as = 'aside', className, children }`; `icon` is a leading mark before the title (DD3's tracker swatch, a `RowIcon`); `titleFocusable` lets a screen move focus to the heading when the panel opens (and back to the item that opened it on close, which is the screen's job).
-- States: 340px on `--surface` with a rule on its left; the body scrolls; `foot` (the primary, "5 km · Log a run") stays at the bottom; `sticky` keeps it in view (`--inspector-h`, the viewport by default).
+- States: 340px on `--surface` with a rule on its left; the body scrolls, fading at its top or foot while more is hidden there (scroll edges, under Shell); `foot` (the primary, "5 km · Log a run") stays at the bottom; `sticky` keeps it in view (`--inspector-h`, the viewport by default).
 - Accessibility: an `<aside>` labelled by its title; Close is a 44px named button.
 
 ### Actions
@@ -382,6 +384,13 @@ A compact amount inside a form, "− 20 km +". Artboard: D9's goal card.
 - Props: `forwardRef({ value = 0, onChange(n), step = 1, decimals, min = 0, max, unit, label, lessLabel, moreLabel, format, surface = 'sunken', className })`; `surface`: `'sunken'` (white 48px nudges with a field outline, inside a sunken card) · `'page'` (`--fill` nudges).
   - `decimals` (default: the step's own places) is how many places the value keeps and reads at. Given, a typed or nudged value rounds to those places and never to the step: a measured km goal steps by 0.1 and keeps 2 places, so a typed 5.23 stays 5.23, and a cm goal steps by 0.5 and keeps a typed 82.3. The nudges' names keep the step's places ("0.1 km less"); `aria-valuenow` is the display number.
 - Accessibility: the 44px figure is a text field with `role="spinbutton"`, `aria-valuenow`, min, max and "20 km" as its value text; arrows, Page Up and Down (ten steps), Home and End; typing commits on Enter or blur, Esc reverts. A decimal `step` (0.5) allows decimals. At a limit a nudge keeps focus and says `aria-disabled`.
+
+#### StarRating, starText (`StarRating.jsx`)
+Five stars in halves, as Bookhive and Popfeed keep a rating (1 to 10). Not drawn; spec 6 "Books and films" (D-31).
+- Props: `forwardRef({ value = null, onChange(n | null), label = 'Stars', labelledBy, describedBy, size = 'md', readOnly = false, color, disabled, className })`; `starText(v)` gives the words ("4½ stars", "½ star", "No stars").
+  - `size`: `'md'` (each star a 44px target, a form's) · `'sm'` (16px, a row's figure; use with `readOnly`). `color` sets `data-label`, else the stars take the label from an ancestor.
+- States: filled in the label's `--l-mark`, empty stars outlined in `--line-field` (3:1), a pointer's hover previews; disabled.
+- Accessibility: one `role="slider"` (0 to 10, `aria-valuetext` from `starText`), one Tab stop: arrows a half star, Page Up and Down a whole one, Home ½, End 5, the digits 1 to 5 that many stars, Delete, Backspace or 0 none. A press on a star's left half gives the half, its right half the whole star, and pressing the value it shows takes it away. `readOnly` is an `img` named by its words.
 
 ### Fields
 
@@ -481,7 +490,7 @@ One toast, drawn (spec 10.5, not drawn). Timing and the queue belong to `state/t
 #### Sheet, ResponsiveSheet, Modal, tabbables (`Sheet.jsx`)
 The phone bottom sheet and the modal engine. Artboards: D4b, D14; spec 4.1, 10.4.
 - Props: `Modal({ kind = 'sheet', open, onClose, title, description, leading, showClose = true, closeLabel = 'Close', closeDisabled = false, footer, initialFocus, labelledBy, inline = false, className, children })`; `Sheet(props)` is `kind: 'sheet'`; `ResponsiveSheet(props)` is `kind: 'responsive'` (a sheet under 1000px, a dialog from 1000px, by CSS); `tabbables(root)` lists focusable elements.
-- States: closed, rising (`--dur-rise`, solid, on `--ease-settle`; a fade under reduced motion), open, exiting (`--dur-sink`). One that opens as another exits takes that one's scrim over (`data-handoff` on the two portal hosts), so the page behind keeps one dimness. 32px top radius, grabber, safe-area foot; a plain Sheet is capped at 560px on desktop. `inline` renders a static, non-modal picture for docs and the gallery.
+- States: closed, rising (`--dur-rise`, solid, on `--ease-settle`; a fade under reduced motion), open, exiting (`--dur-sink`). The body scrolls, fading at its top or foot while more is hidden there (scroll edges, under Shell). One that opens as another exits takes that one's scrim over (`data-handoff` on the two portal hosts), so the page behind keeps one dimness. 32px top radius, grabber, safe-area foot; a plain Sheet is capped at 560px on desktop. `inline` renders a static, non-modal picture for docs and the gallery.
 - Accessibility: portals to `<body>` over `--scrim`; `role="dialog"`, `aria-modal`, labelled by the title, described by the description. Focus moves to `initialFocus` or the panel and returns to the opener after close (to `<main id="main">` when the opener is gone); a sheet opened from one that is closing returns it to that sheet's opener. `closeDisabled` keeps the close button in place but `aria-disabled` (Esc and the scrim still call `onClose`, so the caller decides). Tab and Shift+Tab are trapped (respecting roving tabindex and one radio per group). Esc (topmost sheet only) and the scrim call `onClose`. Every other body child is `inert`; page scroll is locked.
 
 #### Dialog (`Dialog.jsx`)
@@ -566,7 +575,7 @@ A board tile on the label's tint, drawn to fit what it tracks. Artboards: D5, DD
 The week as a real table, one row per tracker grouped by check-in. Artboard: DD1 "This week".
 - Props: `{ caption, days: [{ short, long?, today? }], summaryLabel = 'This week', groups: [{ id, title, rows: [{ id, name, color, offProfile?, href?, cells, summary }] }], footnote, footnoteKind = 'off-profile', minWidth = 620, nameWidth = 132, summaryWidth = 118, words, scrollLabel, linkAs, className }`
   - Each cell is a string (the value on the tint) or `{ kind: 'value'|'done'|'note'|'nothing'|'pending'|'partial'|'future', text?, sr? }` (`'future'` is a day still ahead, blank); `words` overrides the hidden words; `footnote` is drawn as a PrivacyNote of `footnoteKind`; `scrollLabel` names the scroller's group while it overflows (default: the caption).
-- Accessibility: a `<table>` with a hidden caption and a colgroup; day heads carry hidden long names, today has `aria-current="date"`; each group is a `tbody` headed by a `th scope="rowgroup"`, so "Evening check-in" heads its own rows; row heads are `th scope="row"`. A row name with `href` is a link whose hit area fills DD1's 37px row pitch (Known gaps). Visual-only cells carry hidden text (Nothing, Done, A note, Still to come tonight, ", so far", Not yet). A figure or a name with hidden words after it ("5, so far", "Mood, off your profile") is read from one run of hidden text over the drawn words, which are `aria-hidden`, so no space comes before the comma. On phone the table scrolls inside a positioned scroller (spec 8 pitfall), which becomes `tabIndex=0 role="group"` only while it overflows.
+- Accessibility: a `<table>` with a hidden caption and a colgroup; day heads carry hidden long names, today has `aria-current="date"`; each group is a `tbody` headed by a `th scope="rowgroup"`, so "Evening check-in" heads its own rows; row heads are `th scope="row"`. A row name with `href` is a link whose hit area fills DD1's 37px row pitch (Known gaps). Visual-only cells carry hidden text (Nothing, Done, A note, Still to come tonight, ", so far", Not yet). A figure or a name with hidden words after it ("5, so far", "Mood, off your profile") is read from one run of hidden text over the drawn words, which are `aria-hidden`, so no space comes before the comma. On phone the table scrolls inside a positioned scroller (spec 8 pitfall), which becomes `tabIndex=0 role="group"` only while it overflows; each side fades while more of the week is hidden there (scroll edges, under Shell).
 
 #### TrackerRow (`TrackerRow.jsx`)
 A tracker with its one-tap action on the right, and its metrics under it. Artboard: D4 (the metric lines have none, P8.2).
@@ -682,6 +691,7 @@ The phone's bottom bar: four destinations, an icon over a 12px word. Artboard: D
 - Props: `{ items = DESTINATIONS, current, currentSub = false, onNavigate(id, event), linkAs, label = 'Main', fixed = false, className }`; items are `[{ id, label, href, icon?, badge?, badgeLabel? }]` (a known id draws its own icon)
 - States: current (a 60 by 30 `--fill-on` pill, the word at 800, a heavier icon stroke), badge (a count on the icon).
 - Accessibility: a labelled `nav` holding a `ul`; `aria-current="page"` on the current link, `"true"` with `currentSub` (one of its sub-pages: Settings under You); a badge adds ", 3 new" to the link's name. 84px including `max(24px, safe-bottom)`. `fixed` pins it (the shell does).
+- Scroll edges: fixed, it fades the page into its top edge (24px of `--page`, `--fade-edge`; above the running clock by `--clock-h`) while `<main>`'s content runs on under it (`watchContentOver`, measured), unless a page's own `ScrollFoot` is over content, which fades above itself, or keyboard focus is in `<main>`.
 
 #### Sidebar (`shell/Sidebar.jsx`)
 The desktop navigation column, 232px with a rule on its right edge. Artboards: DD1, DD3, DD5.
@@ -695,6 +705,12 @@ The top bar of a flow: the way out, progress or a title, the step count. Artboar
 - Props: `{ as = 'header', surface = 'checkin', layout = 'phone', exit, progress, title, step, context, linkAs, className }`
   - `exit`: `{ label: 'Leave' | 'Cancel', ariaLabel?, onClick?, href?, kbd? }`; `progress`: props for `Progress` (`color`, …; its surface and layout follow the bar's); `surface = 'light'` on desktop is a 64px surface bar with a hairline; `context` is the right side on desktop and truncates rather than overlapping the progress.
 - Accessibility: on phone only the 44px X shows, so `ariaLabel` (or `label`) names it ("Leave the check-in. Answers so far are saved"). On desktop the name is the button's words, no `aria-label`: the word, then the rest of `ariaLabel` as hidden text, so it starts with what you see (WCAG 2.5.3); the `kbd` hint is `aria-hidden` (Kbd always is), outside the name, and "Esc" sets `aria-keyshortcuts="Escape"`. An `ariaLabel` that doesn't start with the word keeps the `aria-label`. `step` is `aria-hidden` when the progress already says it.
+
+#### ScrollFoot (`ScrollFoot.jsx`) and scroll edges (`scrollEdges.js`)
+Content never stops at a hard cut where it runs on under something (spec 5 "Scroll edges", 10.35; not drawn).
+- `ScrollFoot`: a bar stuck to the bottom of the page (a flow's foot, a sticky Save, a tracker's "5 km · Log Run", the public bar). Props: `{ as = 'div', hint = false, className, children, ...rest }`; forwards its ref to the bar. The screen's class places the bar (sticky, bottom 0) and paints its background; the bar must be positioned (sticky is). While the content before it runs on under it (measured from the element laid out before it, its bottom padding not counted), a 32px fade (`--fade-foot`) rises from its top edge in its own background (`background: inherit` under a mask). `hint` (true, or a key such as the flow's step that starts it afresh when it changes) adds the arrow: a 44px round button on `--surface` centred above the bar, shown 500ms after more than 16px is hidden while the page stays still, rising in on `--ease-settle`, bobbing twice (not under reduced motion), gone at the first scroll away from where it was (a page put back at its top keeps it), and scrolling its scroller on by 60% of the view when pressed (smooth, instant under reduced motion).
+- `useScrollEdges(axis = 'y')`: a callback ref for a box that scrolls itself (`'x'` sideways). It sets `data-scroll-edges` and `data-more-start` / `data-more-end` while part of the box is hidden at that edge, and `base.css` fades that edge by 24px (`--fade-edge`) with a mask, its stops registered lengths so they ease in. `watchScrollEdges(box, axis)` does the same for a box held in a ref of its own and returns the stop. Not for a box that draws a shadow or a rule outside itself (a popup, the sidebar): a mask cuts it. Used by Sheet's and Inspector's bodies, Ledger, the Friends groups row and a game's scorecards.
+- Accessibility: the fades are drawn only. The arrow is `aria-hidden`, `tabIndex=-1` and takes no focus when pressed (a pointer's shortcut: a keyboard scrolls with focus, a screen reader reads on). The fades and the arrow lift while keyboard focus is on the page (a bar's own controls and a heading focused on arrival, `tabindex="-1"`, don't count), and a box's mask while focus is in or on it, so neither dims a focus ring the scroll padding keeps 16px above a bar (spec 8).
 
 #### StepList (`StepList.jsx`)
 The steps of a desktop flow beside its form. Artboard: DD4 (What kind · Details · Goal · When and who).

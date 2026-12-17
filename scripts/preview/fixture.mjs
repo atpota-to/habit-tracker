@@ -243,7 +243,15 @@ export const CHECKIN_DEVICE_KEYS = {
 //                 offers Start again. Autumn kilometres counts up to 100
 //                 km (1000 at scale 1), so the challenge's page and Home's
 //                 card say its pace: P9.2
-export const FIXTURE_VARIANTS = ['artboard', 'evening:<0-6>', 'evening:done', 'no-checkins', 'random-due', 'count', 'first-run', 'legacy-extra', 'depth', 'double-stop', 'journal', 'dashboards', 'connected', 'no-trackers', 'all-archived', 'reminders-off', 'measured', 'metrics', 'private-fields', 'areas', 'workouts', 'routes', 'pace']
+//   library       a Bookhive shelf and a Popfeed diary in the repo (D-31),
+//                 as those apps write them: two books reading, three to
+//                 read, six finished (five this year), one given up on;
+//                 nine films over three months, eight with stars (two in words), the
+//                 Watched Movies list and items, and a Movie Watchlist of
+//                 three. "Books" (kraft) and "Films" (plum) count them by
+//                 the library's connection, history brought in; not with
+//                 pace, whose Books and Films share the names: P10
+export const FIXTURE_VARIANTS = ['artboard', 'evening:<0-6>', 'evening:done', 'no-checkins', 'random-due', 'count', 'first-run', 'legacy-extra', 'depth', 'double-stop', 'journal', 'dashboards', 'connected', 'no-trackers', 'all-archived', 'reminders-off', 'measured', 'metrics', 'private-fields', 'areas', 'workouts', 'routes', 'pace', 'library']
 
 // The plain flags parseVariant accepts: every listed variant but the
 // evening ones (read by their own pattern).
@@ -257,11 +265,14 @@ const VARIANT_IMPLIES = { 'private-fields': ['metrics'], routes: ['workouts'] }
 // The variants no-trackers and all-archived can't go with: ones that add or
 // answer trackers (no-trackers would strip them again), and each other.
 // evening:<k> and evening:done clash with both (tonight's answers need live
-// trackers). Everything else combines (areas with no-trackers too: with no
-// Body it has nothing to change).
+// trackers). library and pace each make a Books and a Films, so they don't
+// go together either. Everything else combines (areas with no-trackers too:
+// with no Body it has nothing to change).
 const VARIANT_CLASHES = {
-  'no-trackers': ['first-run', 'all-archived', 'count', 'legacy-extra', 'depth', 'double-stop', 'journal', 'dashboards', 'metrics', 'private-fields', 'workouts', 'routes', 'pace', 'evening'],
-  'all-archived': ['first-run', 'no-trackers', 'metrics', 'private-fields', 'workouts', 'routes', 'pace', 'evening'],
+  'no-trackers': ['first-run', 'all-archived', 'count', 'legacy-extra', 'depth', 'double-stop', 'journal', 'dashboards', 'metrics', 'private-fields', 'workouts', 'routes', 'pace', 'library', 'evening'],
+  'all-archived': ['first-run', 'no-trackers', 'metrics', 'private-fields', 'workouts', 'routes', 'pace', 'library', 'evening'],
+  // library's Books and Films (D-31) and pace's (D-30) share their names
+  library: ['pace'],
 }
 
 // ---------------------------------------------------------------- rkeys / cids
@@ -2044,6 +2055,139 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
     })
     for (let i = 0; i < 4; i++) numberEntry(films, at(now, 150 - 10 * i, 21, 30), 1)
     for (let i = 0; i < 9; i++) numberEntry(films, at(now, 95 - 10 * i, 21, 30), 1)
+  }
+
+  // ======================================================== library only
+  // D-31, P10: Books and Films, kept in Bookhive and Popfeed. Alex's repo
+  // holds a Bookhive shelf (two reading, three to read, six finished, one
+  // given up on) and a Popfeed diary (nine films over three months, eight
+  // with stars (two in words), the Watched Movies list and its items, a Movie Watchlist with
+  // three), as those apps write them. "Books" and "Films" count them by the
+  // library's own connection, their history brought in, and their entries
+  // are exactly what that count writes (auto, backfill before connectedAt,
+  // the per-day rkey, noon createdAt), so the sync after a read finds
+  // nothing to change.
+  if (has('library')) {
+    const BOOK = 'buzz.bookhive.book'
+    const PF = { log: 'social.popfeed.feed.log', review: 'social.popfeed.feed.review', listItem: 'social.popfeed.feed.listItem', list: 'social.popfeed.feed.list' }
+    let seq = 0
+    const other = (collection, when, value) => {
+      records[collection] ||= []
+      return push(collection, tidAt(when.getTime(), 900 + (seq++ % 90)), { $type: collection, ...value })
+    }
+    const hive = (n) => `bk_preview${String(n).padStart(4, '0')}`
+    const SHELF = [
+      // [title, authors, status, startedOff, finishedOff, stars, pages, page, review]
+      ['Piranesi', 'Susanna Clarke', 'reading', 9, null, null, 272, 120, null],
+      ['The Left Hand of Darkness', 'Ursula K. Le Guin', 'reading', 3, null, null, null, null, null],
+      ['Tomorrow, and Tomorrow, and Tomorrow', 'Gabrielle Zevin', 'wantToRead', null, null, null, null, null, null],
+      ['The Overstory', 'Richard Powers', 'wantToRead', null, null, null, null, null, null],
+      ['Klara and the Sun', 'Kazuo Ishiguro', 'wantToRead', null, null, null, null, null, null],
+      ['Station Eleven', 'Emily St. John Mandel', 'finished', 21, 11, 7, null, null, null],
+      ['Braiding Sweetgrass', 'Robin Wall Kimmerer', 'finished', 60, 34, 9, null, null, 'Slow, generous, and it changed how I garden.'],
+      ['A Psalm for the Wild-Built', 'Becky Chambers', 'finished', 80, 77, 8, null, null, null],
+      ['The Remains of the Day', 'Kazuo Ishiguro', 'finished', 130, 118, 10, null, null, null],
+      ['Project Hail Mary', 'Andy Weir', 'finished', 200, 190, 8, null, null, null],
+      ['The Dispossessed', 'Ursula K. Le Guin', 'finished', 330, 310, 9, null, null, null],
+      ['Infinite Jest', 'David Foster Wallace', 'abandoned', 150, null, 4, null, null, null],
+    ]
+    const finishedDays = new Map()
+    SHELF.forEach(([title, authors, status, startedOff, finishedOff, stars, pages, page, review], i) => {
+      const added = at(now, Math.max(startedOff ?? 0, finishedOff ?? 0) + 5 + i, 19, 10)
+      const v = { title, authors, hiveId: hive(i + 1), status: `buzz.bookhive.defs#${status}`, createdAt: iso(added), identifiers: { hiveId: hive(i + 1) } }
+      if (startedOff != null) v.startedAt = iso(at(now, startedOff, 21, 0))
+      if (finishedOff != null) {
+        const done = at(now, finishedOff, 12, 0)
+        v.finishedAt = iso(done)
+        finishedDays.set(dateKey(done), (finishedDays.get(dateKey(done)) || 0) + 1)
+      }
+      if (stars) v.stars = stars
+      if (review) v.review = review
+      if (page != null) v.bookProgress = { currentPage: page, totalPages: pages, percent: Math.round((page / pages) * 100), updatedAt: iso(at(now, 1, 22, 15)) }
+      other(BOOK, added, v)
+    })
+
+    const FILMS = [
+      // [title, director, released, tmdb, imdb, watchedOff, stars, review, revisit]
+      ['Perfect Days', 'Wim Wenders', '2023-05-25', '976893', 'tt27503384', 2, 9, 'Toilets and Lou Reed. I’ll be thinking about it for weeks.', false],
+      ['Paddington 2', 'Paul King', '2017-11-10', '346648', 'tt4468740', 6, 10, null, true],
+      ['Past Lives', 'Celine Song', '2023-01-21', '666277', 'tt13238346', 13, 8, null, false],
+      ['Aftersun', 'Charlotte Wells', '2022-05-21', '965150', 'tt19770238', 27, 9, 'The last ten minutes.', false],
+      ['Arrival', 'Denis Villeneuve', '2016-09-01', '329865', 'tt2543164', 33, 8, null, true],
+      ['Spirited Away', 'Hayao Miyazaki', '2001-07-20', '129', 'tt0245429', 41, 10, null, true],
+      ['Portrait of a Lady on Fire', 'Céline Sciamma', '2019-05-19', '531428', 'tt8613070', 55, 9, null, false],
+      ['The Grand Budapest Hotel', 'Wes Anderson', '2014-02-06', '120467', 'tt2278388', 68, 7, null, false],
+      ['Columbus', 'Kogonada', '2017-01-19', '413768', 'tt5990474', 83, null, null, false],
+    ]
+    const WATCHLIST = [
+      ['Tokyo Story', 'Yasujirō Ozu', '1953-11-03', '18148', 'tt0046438', 20],
+      ['Stalker', 'Andrei Tarkovsky', '1979-05-25', '1398', 'tt0079944', 45],
+      ['Close-Up', 'Abbas Kiarostami', '1990-02-01', '30017', 'tt0100234', 90],
+    ]
+    const work = ([title, director, released, tmdb, imdb]) => ({ creativeWorkType: 'movie', identifiers: { tmdbId: tmdb, imdbId: imdb }, title, mainCredit: director, mainCreditRole: 'director', releaseDate: `${released}T00:00:00.000Z` })
+    const listAt = at(now, 120, 20, 0)
+    const watchedList = other(PF.list, listAt, { name: 'Watched Movies', listType: 'watched_movies', description: 'A list of movies I have watched', ordered: false, tags: [], createdAt: iso(listAt) })
+    const watchList = other(PF.list, plusMin(listAt, 1), { name: 'Movie Watchlist', listType: 'movie_watchlist', description: 'A list of movies I want to watch', ordered: false, tags: [], createdAt: iso(plusMin(listAt, 1)) })
+    const watchedDays = new Map()
+    for (const f of FILMS) {
+      const [, , , , , off, stars, text, revisit] = f
+      const when = at(now, off, 22, 30)
+      const day = dateKey(when)
+      watchedDays.set(day, (watchedDays.get(day) || 0) + 1)
+      const logRkey = tidAt(when.getTime(), 950 + (seq++ % 40))
+      const logUri = uriOf(PF.log, logRkey)
+      let reviewUri = null
+      if (stars) {
+        records[PF.review] ||= []
+        const rr = push(PF.review, tidAt(when.getTime() - 1000, 990), { $type: PF.review, ...work(f), rating: stars, logUri, isRevisit: revisit, containsSpoilers: false, ...(text ? { text } : {}), createdAt: iso(when) })
+        reviewUri = rr.uri
+      }
+      records[PF.log] ||= []
+      push(PF.log, logRkey, { $type: PF.log, ...work(f), experiencedOn: day, isRevisit: revisit, ...(stars ? { rating: stars } : {}), ...(reviewUri ? { reviewUri } : {}), createdAt: iso(when) })
+      other(PF.listItem, plusMin(when, 1), { ...work(f), listUri: watchedList.uri, listType: 'watched_movies', addedAt: iso(when), completedAt: iso(when), sourceLogUri: logUri })
+    }
+    for (const w of WATCHLIST) {
+      const when = at(now, w[5], 21, 0)
+      other(PF.listItem, when, { ...work(w), listUri: watchList.uri, listType: 'movie_watchlist', addedAt: iso(when) })
+    }
+
+    // The trackers, counting as the sync would.
+    const counted = (t, days, connectedAt) => {
+      const since = dateKey(connectedAt)
+      for (const [date, n] of [...days].sort()) {
+        entry(t.uri, deterministicEntryRkey(t.uri, date), {
+          trackerKind: 'number',
+          date,
+          value: n,
+          visibility: t.value.visibility || 'unlisted',
+          auto: true,
+          ...(date < since ? { backfill: true } : {}),
+          createdAt: `${date}T12:00:00.000Z`,
+        })
+      }
+    }
+    const booksAt = at(now, 40, 9, 0)
+    const books = tracker('number', 40, {
+      name: 'Books',
+      inputMethod: 'value',
+      unit: 'books',
+      scale: 0,
+      color: 'kraft',
+      connection: { collection: BOOK, metric: 'count', dateField: 'finishedAt', filters: [{ path: 'status', op: 'eq', equals: 'buzz.bookhive.defs#finished' }], connectedAt: iso(booksAt), backfilledAt: iso(plusMin(booksAt, 1)) },
+      visibility: 'public',
+    })
+    counted(books, finishedDays, booksAt)
+    const filmsAt = at(now, 60, 9, 0)
+    const films = tracker('number', 60, {
+      name: 'Films',
+      inputMethod: 'value',
+      unit: 'films',
+      scale: 0,
+      color: 'plum',
+      connection: { collection: PF.log, metric: 'count', dateField: 'experiencedOn', filters: [{ path: 'creativeWorkType', op: 'eq', equals: 'movie' }], connectedAt: iso(filmsAt), backfilledAt: iso(plusMin(filmsAt, 1)) },
+      visibility: 'public',
+    })
+    counted(films, watchedDays, filmsAt)
   }
 
   // ======================================================== journal only

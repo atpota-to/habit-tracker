@@ -27,7 +27,7 @@
 // rail language), so Starting soon landing never moves the primary.
 import { useId } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { Button, Card, Empty, Icons, List, ListRow, MainColumn, PageColumns, PrivacyNote, Rail, RowIcon, Section, Skeleton, SkeletonRow } from '../../ui'
+import { Button, Card, Empty, Icons, List, ListRow, MainColumn, PageColumns, PrivacyNote, Rail, RowIcon, ScrollFoot, Section, Skeleton, SkeletonRow } from '../../ui'
 import { Screen, ScreenBody, ScreenHeader } from '../../app/Screen.jsx'
 import { FRIENDS_PATH, GROUPS_PATH, NEW_CHALLENGE_PATH, NEW_GROUP_PATH, challengePath, groupPagePath, useBack } from '../../app/nav.js'
 import { entriesFor, spaceOf, useTrackers } from '../../state/trackerStore.js'
@@ -294,7 +294,7 @@ function GroupsList() {
             </Rail>
           )}
         </PageColumns>
-        {phone && <div className={s.foot}>{start}</div>}
+        {phone && <ScrollFoot className={s.foot}>{start}</ScrollFoot>}
       </ScreenBody>
     </Screen>
   )

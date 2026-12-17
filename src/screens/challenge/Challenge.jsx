@@ -91,6 +91,7 @@ import {
   Skeleton,
   SkeletonText,
   SolidHero,
+  ScrollFoot,
   SolidPanel,
   Standings,
   TextArea,
@@ -217,7 +218,7 @@ function Foot({ main, tracker, join, canInvite, onInvite, onJoin, retry = null, 
   }
   if (!main && !join && !canInvite && !retry) return null
   return (
-    <div className={[s.foot, className].filter(Boolean).join(' ')} data-label={color}>
+    <ScrollFoot className={[s.foot, className].filter(Boolean).join(' ')} data-label={color}>
       {canInvite && (
         <Button variant="secondary" size={size} onClick={onInvite} full={!main && !join && !retry}>
           Invite
@@ -239,7 +240,7 @@ function Foot({ main, tracker, join, canInvite, onInvite, onJoin, retry = null, 
           {join === 'again' ? 'Join again' : 'Join'}
         </Button>
       )}
-    </div>
+    </ScrollFoot>
   )
 }
 

@@ -38,6 +38,8 @@ import WordsEditor from './WordsEditor.jsx'
 import CategoryEditor from './CategoryEditor.jsx'
 import GameEditor from './GameEditor.jsx'
 import WorkoutEditor from './WorkoutEditor.jsx'
+import LibraryDraftFields from '../../library/LibraryDraftFields.jsx'
+import { LIBRARY_IDS, libraryOf } from '../../../utils/library.js'
 import { ConnectionDraftFields, autoUnitHint } from './ConnectionFields.jsx'
 import s from './Form.module.css'
 
@@ -162,7 +164,8 @@ export function HowLogged({ form }) {
         </div>
       )}
       {/* One that logs itself changes under From another app, not here. */}
-      {draft.connection ? <LockNote>Disconnect it under From another app to log it by hand.</LockNote> : locked && <LockNote count={locks.count} />}
+      {/* Books and Films are kept in their app and never logged by hand: the row says where. */}
+      {draft.connection ? !libraryOf(draft) && <LockNote>Disconnect it under From another app to log it by hand.</LockNote> : locked && <LockNote count={locks.count} />}
     </div>
   )
 }
@@ -327,6 +330,10 @@ export function KindConfig({ form, linkedName }) {
   // From another app: its source, counts and import (P6.9); in a tracker's
   // settings that is its own section (ConnectionSection).
   if (k === 'auto') return mode === 'settings' ? null : <ConnectionDraftFields form={form} tried={!!form.tried} />
+  // Books and Films (D-31): their connection is fixed, so New tracker asks
+  // only whether to count what is already there; settings read it under
+  // From another app (LibrarySection).
+  if (LIBRARY_IDS.includes(k)) return mode === 'settings' ? null : <LibraryDraftFields form={form} />
   return null
 }
 

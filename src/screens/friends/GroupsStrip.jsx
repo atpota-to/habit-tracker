@@ -17,6 +17,7 @@
 import { useId } from 'react'
 import { Link } from 'react-router-dom'
 import { Button, Card, Icons, List, ListRow, PrivacyNote, RowIcon, Skeleton } from '../../ui'
+import { useScrollEdges } from '../../ui/scrollEdges.js'
 import { GROUPS_PATH, NEW_CHALLENGE_PATH, challengePath, groupPagePath } from '../../app/nav.js'
 import { entriesFor, spaceOf, trackerByUri, useTrackers } from '../../state/trackerStore.js'
 import { SPACE_COPY } from '../../constants/spaces.js'
@@ -110,6 +111,8 @@ function SpaceNote({ entries, groups, className }) {
 /** D11: the swipeable row of cards, with See all. */
 export function GroupsCarousel({ entries, groups, own = 'known' }) {
   const titleId = useId()
+  // Each side fades while more cards are hidden there (base.css).
+  const rowEdges = useScrollEdges('x')
   const empty = !entries.length && !groups.length
   return (
     <section aria-labelledby={titleId} className={s.gc}>
@@ -131,7 +134,7 @@ export function GroupsCarousel({ entries, groups, own = 'known' }) {
           <ListRow as="div" variant="card" title="Start a challenge" subtitle="Run it with friends, in public or in a private group" href={NEW_CHALLENGE_PATH} linkAs={Link} />
         </div>
       ) : (
-        <ul role="list" className={s.gcRow}>
+        <ul ref={rowEdges} role="list" className={s.gcRow}>
           {entries.map((e) => (
             <ChallengeTile key={e.uri} entry={e} />
           ))}

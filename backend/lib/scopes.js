@@ -9,9 +9,11 @@
  *      image uploads (`blob:image/*`) and creating Bluesky posts (sharing a
  *      check-in; create and update only, never delete). Nothing else: no
  *      blanket `transition:generic`, no other app's records.
- *   2. INTEGRATIONS: another app's collections the app knows about (today,
- *      Bluesky posts). Always declared in the client metadata, never
- *      registered.
+ *   2. INTEGRATIONS: another app's collections the app knows it writes
+ *      (Bluesky posts; Bookhive's books and Popfeed's diary, reviews and
+ *      lists for the Books and Films trackers, D-31). Always declared in the
+ *      client metadata, never registered, so a step-up to them never waits
+ *      on the account's server to see a new collection.
  *   3. REGISTERED: any other collection someone asked to connect with a
  *      "step-up" sign-in (api/oauth/step-up.js), recorded in
  *      lib/scope-registry.js so the client metadata can declare it too.
@@ -86,6 +88,19 @@ const BSKY_POST_SCOPE = 'repo:app.bsky.feed.post?action=create&action=update';
 // (`repo:<nsid>`) so a step-up may widen them; the base asks for less.
 const INTEGRATIONS = Object.freeze({
   bluesky: Object.freeze({ id: 'bluesky', collections: Object.freeze(['app.bsky.feed.post']) }),
+  // Books (D-31): a book on your Bookhive shelf. src/utils/library.js#LIBRARIES.
+  bookhive: Object.freeze({ id: 'bookhive', collections: Object.freeze(['buzz.bookhive.book']) }),
+  // Films (D-31): a diary entry, its review, and the Watched Movies and Movie
+  // Watchlist lists Popfeed keeps. src/utils/library.js#LIBRARIES.
+  popfeed: Object.freeze({
+    id: 'popfeed',
+    collections: Object.freeze([
+      'social.popfeed.feed.log',
+      'social.popfeed.feed.review',
+      'social.popfeed.feed.listItem',
+      'social.popfeed.feed.list',
+    ]),
+  }),
 });
 
 // NSIDs that are never handed out through a step-up, whatever is asked:

@@ -1,0 +1,83 @@
+/* StarRating (D-31): five stars in halves. A 44px target each (md), drawn in
+   the label's mark colour over the field outline (3:1). */
+.group {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  color: var(--l-mark);
+}
+
+.control {
+  border-radius: var(--r-field);
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.control[aria-disabled='true'] {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.star {
+  position: relative;
+  display: block;
+  width: var(--target);
+  height: var(--target);
+  padding: 6px;
+}
+
+.group[data-size='sm'] .star {
+  width: 16px;
+  height: 16px;
+  padding: 1px;
+}
+
+.star svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.empty path {
+  fill: none;
+  stroke: var(--line-field);
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+}
+
+.fill {
+  position: absolute;
+  inset: 6px;
+  overflow: hidden;
+}
+
+.group[data-size='sm'] .fill {
+  inset: 1px;
+}
+
+.fill svg {
+  width: calc(var(--target) - 12px);
+  height: calc(var(--target) - 12px);
+}
+
+.group[data-size='sm'] .fill svg {
+  width: 14px;
+  height: 14px;
+}
+
+.fill[data-half] {
+  right: auto;
+  width: calc((var(--target) - 12px) / 2);
+}
+
+.group[data-size='sm'] .fill[data-half] {
+  width: 7px;
+}
+
+.fill path {
+  fill: currentColor;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+}

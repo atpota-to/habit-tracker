@@ -9,7 +9,7 @@
 import { Button, Pick } from '../../ui'
 import { addRow, logNumber, privatePartSpace, stepCounter, tapToggle, toggleArchive, toggleMilestone, usePartsState, useTrackers } from '../../state/trackerStore.js'
 import { pushToast } from '../../state/toastStore.js'
-import { openLogSheet } from '../../app/overlays.js'
+import { openLibrarySheet, openLogSheet } from '../../app/overlays.js'
 import { startClockWithToast, stopClockWithToast, useTrackerClock } from '../../hooks/useTrackerClock.js'
 import { useMinute } from '../../hooks/useMinute.js'
 import { mainAction } from '../../utils/trackerPage.js'
@@ -73,6 +73,7 @@ export default function TrackerFoot({ tracker, size = 'lg', className }) {
     else if (main.kind === 'stop') stopClockWithToast()
     else if (main.kind === 'milestone') toggleMilestone(tracker, main.milestoneId)
     else if (main.kind === 'unarchive') toggleArchive(tracker)
+    else if (main.kind === 'library') openLibrarySheet(tracker.uri)
   }
 
   if (!main && !quick) {

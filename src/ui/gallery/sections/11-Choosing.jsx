@@ -1,5 +1,6 @@
-// Choosing: Segmented (nav, filter, radio), ChoiceCard, Checkbox, Swatches
-// and ChipToggle, with the artboards' own options (D0a, D4, D7 to D11, D14).
+// Choosing: Segmented (nav, filter, radio), ChoiceCard, Checkbox, Swatches,
+// ChipToggle and StarRating, with the artboards' own options (D0a, D4, D7 to
+// D11, D14; Books and Films' stars, D-31).
 import { useId, useState } from 'react'
 import Segmented from '../../Segmented.jsx'
 import Stepper from '../../Stepper.jsx'
@@ -10,6 +11,7 @@ import { ChipToggleGroup } from '../../ChipToggle.jsx'
 import Select from '../../Select.jsx'
 import ChipRadioGroup from '../../ChipRadio.jsx'
 import DayPicker from '../../DayPicker.jsx'
+import StarRating, { starText } from '../../StarRating.jsx'
 import { FieldLabel } from '../../Field.jsx'
 import { Demo, Demos, Note, Row, Stack } from '../controls-demo.jsx'
 import { I } from '../controls-icons.jsx'
@@ -402,6 +404,23 @@ function Steppers() {
   )
 }
 
+function Stars() {
+  const [stars, setStars] = useState(7)
+  return (
+    <Stack gap="lg">
+      <div data-label="plum">
+        <StarRating value={stars} onChange={(n) => setStars(n ?? 0)} label="Your stars" />
+      </div>
+      <Row>
+        <span data-label="kraft">
+          <StarRating readOnly size="sm" value={9} />
+        </span>
+        <Note>Read only, a row’s figure: {starText(9)}.</Note>
+      </Row>
+    </Stack>
+  )
+}
+
 export function Section() {
   return (
     <Demos>
@@ -474,6 +493,10 @@ export function Section() {
 
       <Demo title="Stepper" note="A compact amount in a form (D9): decimal steps, spinbutton, the nudges keep focus at a limit.">
         <Steppers />
+      </Demo>
+
+      <Demo title="Star rating" note="Books and Films (D-31): a slider in half stars, as Bookhive and Popfeed keep 1 to 10. Arrows a half, Page Up and Down a whole star, digits that many, Delete none; a press on a star’s left half gives the half.">
+        <Stars />
       </Demo>
     </Demos>
   )

@@ -3,7 +3,7 @@
 import { useCallback } from 'react'
 import { stepCounter, tapToggle, useClock, useTrackers } from '../state/trackerStore.js'
 import { startClockWithToast, stopClockWithToast } from './useTrackerClock.js'
-import { openLogSheet } from '../app/overlays.js'
+import { openLibrarySheet, openLogSheet } from '../app/overlays.js'
 import { openTracker } from '../app/nav.js'
 import { oneTapFor } from '../utils/oneTap.js'
 
@@ -33,6 +33,8 @@ export function useOneTap(tracker) {
         return void stopClockWithToast()
       case 'sheet':
         return void openLogSheet(tracker.uri)
+      case 'library':
+        return void openLibrarySheet(tracker.uri)
       case 'open':
         return void openTracker(tracker.uri)
       default:

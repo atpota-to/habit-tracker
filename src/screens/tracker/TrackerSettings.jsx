@@ -15,7 +15,7 @@
 // settings may be out of date, with Try again (shared/LoadNotice).
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Link, useBlocker, useSearchParams } from 'react-router-dom'
-import { Button, Empty, Icons, Loading, MainColumn, PageColumns, Rail, ResponsiveSheet, SkeletonText } from '../../ui'
+import { Button, Empty, Icons, Loading, MainColumn, PageColumns, Rail, ResponsiveSheet, ScrollFoot, SkeletonText } from '../../ui'
 import { Page } from '../../app/Screen.jsx'
 import { NEW_TRACKER_PATH, TRACKERS_PATH, trackerPath, trackerSettingsPath, useBack } from '../../app/nav.js'
 import { useIsMobile } from '../../hooks/useIsMobile.js'
@@ -43,6 +43,8 @@ import { CheckinsSection, DetailsSection, GoalSection, InputSection, SECTION_IDS
 import SharingSection from './settings/SharingSection.jsx'
 import MetricsSection from './settings/MetricsSection.jsx'
 import ConnectionSection from './settings/ConnectionSection.jsx'
+import LibrarySection from '../library/LibrarySection.jsx'
+import { libraryOf } from '../../utils/library.js'
 import MoreSection from './settings/MoreSection.jsx'
 import { useTrackerName } from './useTrackerName.js'
 import s from './settings/Settings.module.css'
@@ -234,12 +236,13 @@ function Settings({ tracker, entries, section }) {
               spaceLabel={tracker.space ? spaces.labelsBySpace?.[tracker.space] || (tracker.space === spaces.personal ? 'just you' : '') : ''}
             />
           )}
-          {show('connection') && isConnectable(tracker) && (
+          {show('connection') && libraryOf(tracker) && <LibrarySection tracker={tracker} online={online} bare={!!section} />}
+          {show('connection') && isConnectable(tracker) && !libraryOf(tracker) && (
             <ConnectionSection tracker={tracker} online={online} bare={!!section} onConnected={st.adoptConnection} onDisconnected={st.clearConnection} onDirty={setConnDirty} pageDirty={st.dirty} />
           )}
           {show('more') && <MoreSection tracker={tracker} entries={entries} bare={!!section} onLeave={allowLeave} />}
           {st.dirty && (
-            <div className={s.save}>
+            <ScrollFoot className={s.save}>
               {st.blocker && (
                 <p className={s.saveNote} role="status">
                   {st.blocker}
@@ -253,7 +256,7 @@ function Settings({ tracker, entries, section }) {
                   Save changes
                 </Button>
               </div>
-            </div>
+            </ScrollFoot>
           )}
         </form>
       </MainColumn>

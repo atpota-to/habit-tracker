@@ -123,10 +123,12 @@ const EXPECT = {
   // Alex, the workouts variant (D-28, P8.5): each wears its sport's glyph
   Running: 'run',
   'Pool swims': 'run',
-  // Alex, the pace variant (D-30, P9.2)
+  // Alex, the pace variant (D-30, P9.2) and the library variant (D-31, P10):
+  // the book; a tracker named Films wears the film strip, a plain amount
+  // (pace's) as much as one kept in Popfeed (library's)
   Books: 'book',
   Sketchbook: 'notes',
-  Films: 'amount',
+  Films: 'film',
 }
 
 const TRACKER_NSIDS = new Map([C.number, C.time, C.list, C.dataset, C.game, C.project].filter(Boolean).map((nsid) => [nsid, nsid.split('.').pop()]))
@@ -368,7 +370,7 @@ const PRESET_GLYPHS = {
   run: 'gen-steps athlete-run idea:running workout-run workout-ride workout-swim workout-walk workout-hike workout-row',
   yesNo: 'farmer-chores writer-daily engineer-ship parent-dinner musician-practice cook-home',
   amount:
-    'farmer-harvest farmer-rain writer-wpd artist-hours engineer-problems engineer-focus parent-outings athlete-rhr musician-minutes musician-songs cook-recipes cook-grocery reader-pages film-count idea:steps',
+    'farmer-harvest farmer-rain writer-wpd artist-hours engineer-problems engineer-focus parent-outings athlete-rhr musician-minutes musician-songs cook-recipes cook-grocery reader-pages idea:steps',
   garden: 'farmer-planting gardener-log gardener-seedlings gardener-harvest idea:gardening',
   project: 'gardener-beds artist-series engineer-log engineer-side parent-party student-paper musician-ep cook-preserve',
   notes: 'writer-log writer-words artist-sketch artist-sketchbook idea:journal cycling-maintenance',
@@ -376,7 +378,9 @@ const PRESET_GLYPHS = {
   strength: 'athlete-workout athlete-strength idea:workouts',
   trophy: 'athlete-race games-score',
   time: 'student-hours games-playtime athlete-timer musician-timer engineer-focus-timer idea:guitar',
-  form: 'film-log tv-log music-albums wine-journal coffee-log games-backlog',
+  form: 'tv-log music-albums wine-journal coffee-log games-backlog',
+  // A film's emoji or name (🎬, 🍿, "films") is the film glyph (D-31), whatever it is.
+  film: 'film-log film-count',
   plug: 'music-scrobbles music-artists idea:bluesky',
   count: 'coffee-cups idea:coffee',
   weight: 'idea:weight',

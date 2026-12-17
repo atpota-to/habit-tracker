@@ -19,6 +19,8 @@ import { focusSearch, useShortcuts } from '../../app/keyboard.js'
 import { SEARCH_PRESETS } from '../../constants/onboardingPresets.js'
 import { AUTO_KIND, KINDS, columnsFollowWords, columnsFollowingTracker, draftFromIdea, ideaWords, kindById, kindOf, pickKind, pickSport, searchIdeas } from '../../utils/trackerForm.js'
 import { SPORTS } from '../../utils/workout.js'
+import { LIBRARY_IDS } from '../../utils/library.js'
+import LibraryDraftFields from '../library/LibraryDraftFields.jsx'
 import { colorIdOf, draftAsTracker } from '../../utils/trackerGlyph.js'
 import { ColourField, NameField, PromptField } from '../tracker/settings/DetailsFields.jsx'
 import { KindConfig, UnitPrecision } from '../tracker/settings/InputFields.jsx'
@@ -145,6 +147,17 @@ export function DetailsStep({ c, isMobile, nameRef, tried = false, onPreview }) 
   const { form } = c
   // From another app: where it counts from comes first (it names the
   // tracker), then the name, the unit and the colour (P6.9).
+  // Books or Films (D-31): the name, the colour, and whether to count what
+  // is already there; nothing to ask in a check-in, no unit to choose.
+  if (LIBRARY_IDS.includes(kindOf(c.draft))) {
+    return (
+      <>
+        <NameField form={form} inputRef={nameRef} />
+        <ColourField form={{ ...form, surface: isMobile ? 'page' : 'canvas' }} />
+        <LibraryDraftFields form={form} />
+      </>
+    )
+  }
   if (kindOf(c.draft) === 'auto') {
     return (
       <>

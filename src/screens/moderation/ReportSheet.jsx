@@ -25,9 +25,9 @@
 //     stays on it), and keeps the reason and the note for this same report
 //     until it is back (sessionStorage, utils/moderation.js#reportDraftKey).
 //   - Whenever the body holds more than it shows (a short window, a state
-//     that adds a line), a fade and a hairline sit at its foot until you
-//     scroll to the end, so a field cut off by the foot reads as more below;
-//     once it is scrolled, the same at its top, under the head.
+//     that adds a line), it fades at its foot until you scroll to the end,
+//     and at its top once it is scrolled: every sheet's scroll edges
+//     (ui/Sheet.jsx, base.css).
 //   - Sent: the sheet says so and offers to block whoever it was too (with
 //     Undo, and the words that say what a block does), unless they are
 //     blocked already; Done closes it.
@@ -40,7 +40,7 @@
 //
 // A target the viewer may not report (their own, or one without a record)
 // closes at once, so the overlay never holds the others back.
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { AlertIcon, Button, ChoiceCard, ChoiceGroup, Icons, PrivacyNote, ResponsiveSheet, TextArea } from '../../ui'
 import { getOverlays, setOverlayBusy } from '../../app/overlays.js'
 import { useAuth } from '../../hooks/useAuth.js'
@@ -72,36 +72,6 @@ function writeDraft(key, draft) {
   } catch {}
 }
 
-// What the scrolling box `ref` sits in (the sheet's body) holds out of view:
-// `{ above, below }`, above once it is scrolled, below until it reaches the
-// end. Watches scrolling and either box changing size (a state line, the
-// window, the note pulled taller).
-const NOTHING_HIDDEN = { above: false, below: false }
-function useHiddenParts(ref) {
-  const [hidden, setHidden] = useState(NOTHING_HIDDEN)
-  useLayoutEffect(() => {
-    const inner = ref.current
-    let box = inner?.parentElement
-    while (box && !/(auto|scroll)/.test(getComputedStyle(box).overflowY)) box = box.parentElement
-    if (!inner || !box) return undefined
-    const update = () => {
-      const above = box.scrollTop > 1
-      const below = box.scrollHeight - box.scrollTop - box.clientHeight > 1
-      setHidden((h) => (h.above === above && h.below === below ? h : { above, below }))
-    }
-    update()
-    box.addEventListener('scroll', update, { passive: true })
-    const watch = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(update)
-    watch?.observe(box)
-    watch?.observe(inner)
-    return () => {
-      box.removeEventListener('scroll', update)
-      watch?.disconnect()
-    }
-  }, [ref])
-  return hidden
-}
-
 export default function ReportSheet({ open, target, onClose }) {
   const { session } = useAuth()
   const ok = canReportTarget(target, session?.did || null)
@@ -127,7 +97,6 @@ function ReportForm({ open, target, onClose }) {
   const [failure, setFailure] = useState(null) // reportFailure(): what the last send ran into
   const [askReason, setAskReason] = useState(false)
   const reasonsRef = useRef(null)
-  const formRef = useRef(null)
   const problemRef = useRef(null)
   const doneRef = useRef(null)
   const closeRef = useRef(null)
@@ -160,7 +129,6 @@ function ReportForm({ open, target, onClose }) {
   useEffect(() => {
     if (failure && failure !== 'unavailable') problemRef.current?.scrollIntoView?.({ block: 'nearest' })
   }, [failure])
-  const hidden = useHiddenParts(formRef)
 
   // Leaving (Cancel, Esc, the close button, Done) drops a kept draft; only a
   // sign-in keeps one.
@@ -307,8 +275,7 @@ function ReportForm({ open, target, onClose }) {
         </>
       }
     >
-      <div ref={formRef} className={s.body}>
-        <div className={s.edgeTop} data-on={hidden.above || undefined} aria-hidden="true" />
+      <div className={s.body}>
         {problem && (
           <div ref={problemRef} className={s.problem}>
             {/* Offline is a state (polite); a send that failed is news (an alert). */}
@@ -347,7 +314,6 @@ function ReportForm({ open, target, onClose }) {
           value={details}
           onChange={(e) => setDetails(e.target.value)}
         />
-        <div className={s.edgeFoot} data-on={hidden.below || undefined} aria-hidden="true" />
       </div>
     </ResponsiveSheet>
   )

@@ -2,7 +2,8 @@ import { useCallback, useState } from 'react'
 import { useAuth } from './useAuth.js'
 
 /**
- * Write access to another app's records, asked for when it's needed.
+ * Write access to another app's records, asked for when it's needed:
+ * `collection` is one NSID, or a list asked for in one trip.
  *
  * Sign-in only covers the app's own lexicons and Bluesky posts
  * (backend/lib/scopes.js). A tracker that saves records in another app's
@@ -29,15 +30,18 @@ export function useWriteAccess(collection, { returnPath } = {}) {
   const [asking, setAsking] = useState(false)
   const [error, setError] = useState('')
   const [retryAfter, setRetryAfter] = useState(0)
-  const allowed = isAuthenticated && collection ? hasWriteAccess(collection) : false
+  // One collection, or several asked for in one trip (Popfeed's four, D-31).
+  const list = (Array.isArray(collection) ? collection : [collection]).filter(Boolean)
+  const key = list.join(' ')
+  const allowed = isAuthenticated && list.length ? allowedFor(list, hasWriteAccess) : false
 
   const ask = useCallback(async () => {
-    if (!collection) return false
+    if (!key) return false
     setAsking(true)
     setError('')
     setRetryAfter(0)
     try {
-      const res = await requestAccess([collection], { returnPath })
+      const res = await requestAccess(key.split(' '), { returnPath })
       if (res?.already) {
         setAsking(false)
         return true
@@ -49,9 +53,17 @@ export function useWriteAccess(collection, { returnPath } = {}) {
       if (e?.retryAfter) setRetryAfter(e.retryAfter)
       return false
     }
-  }, [collection, returnPath, requestAccess])
+  }, [key, returnPath, requestAccess])
 
   return { allowed, asking, error, retryAfter, ask }
+}
+
+/** Several collections: false when any is refused, null when any can't be said, else true. */
+function allowedFor(list, has) {
+  const each = list.map((c) => has(c))
+  if (each.some((a) => a === false)) return false
+  if (each.some((a) => a == null)) return null
+  return true
 }
 
 /** What to tell the person when asking for access couldn't start. */
