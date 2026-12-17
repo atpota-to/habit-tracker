@@ -5,14 +5,27 @@ Scope of this file, every one read in full at `ddecb23`:
 - `src/utils/`: `units.js`, `figures.js`, `figureHelpers.js`,
   `measureRecord.js` (sections 1.1 to 1.4, 2.1 to 2.4, 3.2 to 3.5 and 5.1 to
   5.4).
-- `trackerMetrics.js` and `metricForm.js` are this spec's second half
-  (sections 1.5 to 1.6, 2.5 to 2.6, 3.6 to 3.7 and 5.5 to 5.6), written by the
-  next pass, which extends this list, section 0, the table in 3.1 and section 4.
+- `src/utils/`: `trackerMetrics.js` (1264 lines) and `metricForm.js` (442),
+  this spec's second half (sections 1.5 to 1.6, 2.5 to 2.6, 3.6 to 3.7 and
+  5.5 to 5.6). Both arrived with 6fc6b4f and are identical at `ddecb23` and
+  HEAD.
 - The benches that assert them: `scripts/check-units.mjs` (in full, 719
   checks); the groups of `scripts/check-trackers.mjs` over these modules
   ("figureHelpers: measuredOf and measuredChange", "figureHelpers: feed items,
   goal figures, typed figures", "a measured Run: readings, the page, goals and
   words"); the `cleanMeasure` group of `scripts/check-you.mjs`.
+- The benches that assert the second half: `scripts/check-metrics.mjs` (in
+  full, 1061 checks in 23 groups); the metric groups of
+  `scripts/check-tracker-form.mjs` ("metrics: read back, patch and Save",
+  "metrics: columns, totals and measures move them", "metrics: the editor
+  model (metricForm)", and the two private-fields groups on
+  `metricPrivacyLine` and `startTarget`); the groups of
+  `scripts/check-workouts.mjs` that read metrics ("defaultMetrics: P8.2’s
+  metrics, computing real figures on sample rows", "metricsForSport: a sport
+  change re-words its defaults, never what was made by hand", and the pace
+  text and parsing it shares with `duration.js`); and
+  the check in `scripts/check-tracker-models.mjs` that a workout challenge's
+  clone has no broken metric.
 - The parity copies (CLAUDE.md "Conventions"), read in full:
   `mcp/src/units.js` (the factor table), `jetstream-consumer/src/collections.js`
   (`DIMENSIONS`, `unitCols`, `challengeDimension`), `sql/025_units.sql` (the
@@ -29,6 +42,26 @@ Scope of this file, every one read in full at `ddecb23`:
   (`measureOfferWords`, `MEASURE_FIXED_NOTE`), `InputFields.jsx` and
   `screens/groups/NewChallenge.jsx` (the `recogniseUnit` offers), and the
   import lists of every module that imports these four.
+- Read for the second half's semantics (ported by other specs, quoted where
+  a rule leaks into this scope): `utils/workout.js` (`timeUnitSeconds`,
+  `movingUnitSeconds`, `isMovingField`, `paceDistanceFor`, `isWorkout`,
+  `sportOf`, `defaultMetrics`), `utils/readings.js` (`fmtReal`,
+  `fmtShort`), `utils/analytics.js` (`buckets`, `bucketLabel`),
+  `utils/dates.js` (`dayKey`, `parseDayKey`, `shortDate`, `weekWindow`,
+  `weekdayName`), `utils/dataset.js` (`NUMERIC_FIELD_TYPES`,
+  `fieldScalesOf`, `rollupAstsFor`, `rowRollup`),
+  `utils/format.js#formatNum`, `utils/duration.js`
+  (`formatDurationPadded`, `parseClock`), `utils/connection.js#unitFor`,
+  `utils/trackerDraft.js` (`clampText`, `buildFields`),
+  `utils/trackerPage.js` (`figureSpec`, `repeatsFigure`, `metricTiles`),
+  `utils/fieldPrivacy.js` (`hasFieldVisibility`, `metricInputs`,
+  `metricVisibility`, `metricReadsPrivate`, `metricVisibilityWords`,
+  `partKeysOf`), `utils/trackerForm.js` (the target movers),
+  `hooks/useConnectionEditor.js` (the targets re-written on connect),
+  `utils/challenge.js#templateFromTracker`,
+  `state/trackerStore.js#joinChallengeByClone`, the `#metric` def of the
+  `number`, `time` and `dataset` lexicons, and the import lists of every
+  module that imports these two.
 
 Target: `ios/Packages/TrackerKit` (SwiftPM, Swift 6 language mode, strict
 concurrency; builds and tests on Linux with Foundation / FoundationNetworking /
@@ -45,7 +78,8 @@ This spec builds on:
   `StoreClock.locale`, §6.2 no global mutable state, C-31 parameters without
   defaults).
 - `01-model.md`: `JSONValue`, `RepoRecord` (`TrackerRef`), `LexEnum`,
-  `Substrate`, `Scale.clamp` / `Scale.pow10`, `toStored`, `fromStored`,
+  `UnitSystem`, `MeasureDimension` and `MeasureUnit` (declared in
+  `Model/Enums.swift`, extended here: C-new-07-2), `Substrate`, `Scale.clamp` / `Scale.pow10`, `toStored`, `fromStored`,
   `jsRound`, `jsNumberString`, `jsToFixed`, `jsNumber`, `jsTruthy`, `jsString`,
   `SpaceURI.isSpace` / `SpaceURI.parse`. 01 owns the lexicons and the parity
   copies' collection names; this spec cites them only.
@@ -59,6 +93,20 @@ This spec builds on:
   `trackerStore.syncUnitsViewer` (here: `TrackerStore.unitsViewer`) and the
   `cleanMeasure` backstop in 02 `trackerStore.createTracker` /
   `updateTracker`.
+- For the second half: 01 `MetricDef` (with `basisRaw`, `aggregationRaw`,
+  `periodRaw`), `MetricBasis`, `MetricAggregation`, `MetricPeriod`,
+  `GoalDirection`, `Goal`, `FieldDef`, `TrackerRef` (its `substrate` is
+  the port of `kinds.substrateOf`), `EntryRef`, `jsLocaleCompare` and
+  `Array.stableSorted(by:)` (both 01's, 00 C-19); 04 `Analytics`, `Dates`, `DateWords`,
+  `Readings` (`fmtReal`, `fmtShort`), `DatasetSchema`,
+  `JSFormat.formatNum`, `DurationText` (`formatDurationPadded`,
+  `parseClock`, `clockText`) and `GoalStatus`; 05 `Connections.unitFor`,
+  `TrackerPage.figureSpec` and `TrackerPage.repeatsFigure`; 06
+  `JSText.clampText` (00's `Util/Core/JSText.swift`); 08 `FieldPrivacy`
+  (`hasFieldVisibility`, `metricInputs`, `metricReadsPrivate`,
+  `metricVisibilityWords`, `partKeysOf`); 09 `workout` (`isMovingField`,
+  `isWorkout`, `movingUnitSeconds`, `paceDistanceFor`, `sportOf`,
+  `timeUnitSeconds`).
 
 Every expected value quoted in section 5 was produced by running the JS under
 `TZ=Europe/London` with Node 22 (default locale `en-US`) unless a row says
@@ -70,7 +118,7 @@ it.
 ## 0. The facts a builder must not get wrong
 
 Facts 1 to 12 cover units, figures, the figure helpers and measured records;
-the metrics facts follow them.
+facts 13 to 25 cover metrics on a tracker.
 
 1. **A measured record stores its dimension's base unit at the dimension's
    fixed scale, whatever its own `unit` and `scale` say.** Distance and
@@ -119,8 +167,9 @@ the metrics facts follow them.
    falsy or `value` and whose `connection` is falsy, a dataset column whose
    `type` is falsy or `number`, and any rollup with a known dimension.
    `cleanMeasure` keeps a measure only where `inputMethod` is `null`/absent or
-   `value` (so `""` drops it) and `connection` is falsy. Keep both tests as
-   written.
+   `value` (so `""` drops it) and `connection` is falsy, and on a column only
+   where `type` is `null`/absent or `number` (so `type: ""` measures on screen
+   and loses its `dimension` at the next write). Keep both tests as written.
 7. **The free-text path is byte-identical.** For a tracker with no dimension
    every figures function either returns `nil` (`measuredFigure`,
    `measuredFigureStored`, `measuredOf`, `measuredChange`, `goalFigure`,
@@ -160,6 +209,109 @@ the metrics facts follow them.
     stored at `goalStoredScale` (a rollup or a count at 0), never at
     `recordScale` (a measured rollup's is its dimension's), so a goal figure
     never goes through the `*Stored` helpers.
+13. **A metric is derived, never stored, and never the tracker's goal.**
+    `value.metrics[]` holds at most 8 `#metric` objects (01 `MetricDef`:
+    `{ key, label, basis, field?, over?, choice?, aggregation, period, goal?
+    }`, byte-identical on number, time and dataset). The same record and
+    entries give the same figure on any device. The tracker's own `goal`
+    stays the only one Home, check-ins, challenges, linked steps and
+    auto-share read; a metric's `goal` is a target on its own figure only
+    (`type: 'reach'`, `targetValue`, `direction`). Metrics exist on a number
+    amount or counter (no `inputMethod`, or the retired `timer`, reads as an
+    amount; connected ones too), a time tracker and a form; never on a yes or
+    no, a rating, a list, a game or a project.
+14. **Every metric computes on record numbers** (stored / 10^scale): a
+    measured tracker's or column's base unit, seconds for a time tracker and
+    for a duration column with a time unit, else the record's own free-text
+    unit. Only printing and typing convert. `value` reads a number tracker's
+    day value at `Figures.recordScale` (a measured one's dimension scale) or
+    a time session's seconds as stored; `field` a numeric column (number,
+    duration, rating, toggle); `rollup` a total per row (04
+    `DatasetSchema.rowRollup`: a row missing an input gives nothing, never
+    0); `count` 1 per entry (a time entry only when its `value` is a finite
+    number); `ratio` the total of `field` over the total of `over` across the
+    window's rows that carry both, never a mean of per-row ratios. Backfilled
+    and auto entries count, as in every tracker figure.
+15. **A duration column reads as seconds only when its unit word is a time
+    unit** (09 `workout.timeUnitSeconds`; case, outer spaces and one trailing
+    "." ignored): h, hr, hrs, hour, hours = 3600; m, min, mins, minute,
+    minutes = 60; s, sec, secs, second, seconds = 1. A blank or any other
+    word is not time: the column prints its plain number and offers no Pace
+    or Speed. A workout's `moving` column (09 `workout.isMovingField`)
+    always reads as time: its unit word's seconds, else 1. Seconds come
+    first, so a pace's record number is always seconds per metre and a
+    speed's metres per second, whatever the column's unit.
+16. **A target's scale is `metricTargetScale`, one rule in one place**: 0 for
+    a count, a duration and a total (rollup); 6 (`RATIO_SCALE`) for pace,
+    speed and any other ratio (a pace target is s/m × 10^6, a speed m/s ×
+    10^6); a column's `recordScale` for `field`; the tracker's `recordScale`
+    for `value`. A target is typed in the viewer's units (settings pass
+    `owner: true`, so the owner's pin), never written as a display number,
+    and a seed keeps a stored target when the typed text is what it printed
+    (10,000,000 m read as "6.21" mi and saved stays 10,000,000).
+17. **Pace and speed ignore a pin.** They print in the viewer's system
+    through 07 `Units.formatPace` and `Units.formatSpeed`: a pace per km or
+    mi, or per a workout sport's distance (09 `workout.paceDistanceFor`: a
+    swim per 100 m or 100 yd, a row per 500 m), a speed in km/h or mph. A
+    pace's target defaults to At most (`decrease`); every other kind's to At
+    least.
+18. **Windows are local day keys around an explicit `now`.** `day` is today,
+    `week` the current Monday-start week (04 `Dates.weekWindow`), `month` and
+    `year` the current calendar ones, `all` no window. An empty window gives
+    `value` nil and `text` "". Against a target, a sum or a count reads an
+    empty window as 0 (At least 10 is not met, At most 10 is); any other
+    aggregation is open (`met` nil, `progress` 0, no label). Without a target
+    `met` is nil, never true (04 `GoalStatus`, the R12 shape).
+19. **A broken metric computes nothing, and a save keeps it.**
+    `metricProblem` names the first problem in a fixed order (2.5.3). A
+    broken metric has kind nil, no figure, no target words and an
+    indeterminate status; screens leave it out (05 `trackerPage.metricTiles`,
+    05 `boardTiles.metricLines`, 12's History) and settings say why
+    (`metricProblemWords`). `cleanMetrics` keeps a metric that names a gone
+    column, total or category, and drops one with an unknown basis unless
+    `keepUnknown` (05 `trackerDraft.buildFields` passes it, so another
+    client's basis rides through a Save).
+20. **A temperature never sums.** Its scale is affine, so its How offers no
+    Total, a fresh metric on it starts as an Average, and a stored Total is
+    broken (`{ code: 'aggregation', name: 'sum' }`, "A temperature doesn’t
+    add up"). Its target may be below zero (`signed`; an elevation's too).
+21. **Two locales print a metric.** Measured figures, pace and speed go
+    through 07's en-US printers (fact 3). Counts, plain ratios and a form's
+    free-text columns go through 04 `JSFormat.formatNum` (the device locale,
+    at most 3 fraction digits); a number tracker's free-text amount through
+    04 `Readings.fmtReal` and `fmtShort` (`toFixed` above scale 0, so 1234.5
+    km prints "1234.5 km", ungrouped); a duration through 04
+    `DurationText.formatDurationPadded`; the series' labels through 04
+    `Analytics.bucketLabel` and `DateWords` (device locale). So
+    `TrackerMetrics` takes `locale:` as well as `viewer:` (C-new-07-8). The
+    vectors in section 5 are en-US.
+22. **A running clock counts.** A time tracker's `value` metric with
+    aggregation `sum` adds the running clock's whole seconds (floored, at
+    least 0) when the metric has no category or the clock's is its category:
+    to the value and to the series' last bar (every window holds today).
+23. **What the rest of the app does to metrics.** A precision change, a
+    measure set or dropped on an amount, and a column or total renamed or
+    re-measured move the targets that read it (05 `trackerForm`'s
+    movers); a ratio's target goes when a column it divides changes; a
+    count's never moves. Connecting a measured amount re-writes each `value`
+    metric's target (not a count's) as the figure its owner read, at the new
+    precision (12's connection editor, `hooks/useConnectionEditor.js`).
+    Changing how a number tracker is logged runs `metricsOnInputSwitch`.
+    Duplicate and Track this too keep metrics; a challenge's template never
+    carries them (06 `challenge.templateFromTracker`); a clone made by
+    joining a workout challenge gets its sport's defaults less the broken
+    ones (02 `trackerStore.joinChallengeByClone`, 09 `workout.defaultMetrics`).
+    New tracker has no Metrics section (a workout starts with its sport's
+    defaults). Nothing server side reads metrics.
+24. **A metric is as private as its most private input (P8.3).** 08
+    `fieldPrivacy.metricVisibility` decides; the name and the target stay in
+    the public tracker record either way. So `startTarget` never seeds a
+    first target from a private value (the default instead), and the
+    editor's line says what stays public (`METRIC_PRIVATE_NOTE`).
+25. **Names and keys.** A blank label reads `suggestedLabel` (sentence case,
+    the typographic apostrophe U+2019: "This week’s distance"). A key is made
+    once, at Add a metric, from the offered name (`newMetricKey`:
+    "this-weeks-distance", then "-2", "-3") and never changes on a rename.
 
 ---
 
@@ -275,6 +427,137 @@ Out-of-scope deps: `scale.fromStored`, `scale.toStored` (01); 04
 Private but load-bearing: `isObject`, `withoutMeasure(spec)`,
 `cleanSpec(spec, allowed)`, `cleanRollup(r)`, `mapSame(list, fn)`,
 `numberColumn(f)`, `amount(v)`.
+
+### 1.5 `trackerMetrics.js` (1264 lines; 44 exports)
+
+`t` is a store record `{ uri, substrate, value }` or a draft spec of the
+same shape (05 `trackerForm.previewTracker`); `metric` one `#metric` object;
+`opts` carries `system` and `owner` (the only keys read: `viewerOpts`), plus
+`now` and `live` where named.
+
+| Export | Signature | Purpose |
+|---|---|---|
+| `MAX_METRICS` | `8` | the lexicon's `maxLength` |
+| `METRIC_BASES` | `['value', 'field', 'rollup', 'count', 'ratio']` | `basis` knownValues |
+| `METRIC_AGGREGATIONS` | `['sum', 'mean', 'max', 'min', 'latest', 'count']` | `aggregation` knownValues |
+| `METRIC_PERIODS` | `['day', 'week', 'month', 'year', 'all']` | `period` knownValues |
+| `METRIC_SUBSTRATES` | `['number', 'time', 'dataset']` | the lexicons carrying `#metric` |
+| `BASES_FOR` | `{ number: ['value', 'count'], time: ['value', 'count'], dataset: ['field', 'rollup', 'count', 'ratio'] }` | the bases each substrate reads |
+| `PERIOD_WORDS` | `{ day: 'today', week: 'this week', month: 'this month', year: 'this year', all: 'all time' }` | a period in a sentence |
+| `PERIOD_OPTIONS` | `[{ id, label }]`: Today, This week, This month, This year, All time | Over's choices |
+| `AGGREGATION_OPTIONS` | `[{ id, label }]`: sum Total, mean Average, max Most, min Least, latest Latest | How's choices (never `count`) |
+| `IMPLIED_AGGREGATION` | `{ count: 'count', ratio: 'sum' }` | what count and ratio write |
+| `SERIES_LENGTH` | `{ day: 7, week: 8, month: 6, year: 5, all: 12 }` | bars in a series (`all` draws months) |
+| `RATIO_SCALE` | `6` | a ratio target's scale |
+| `metricsOfferedFor` | `(substrate, inputMethod) → boolean` | does this substrate and input take metrics |
+| `offersMetrics` | `(t) → boolean` | the same for a tracker |
+| `metricsOf` | `(t) → metric[]` | its metrics as stored, objects only, at most 8; one frozen `[]` for none |
+| `durationUnitSeconds` | `(unit) → number \| null` | seconds in a duration column's unit word (09 `workout.timeUnitSeconds`) |
+| `columnSeconds` | `(field, tracker = null) → number \| null` | seconds per record unit of a column, or null |
+| `metricProblem` | `(t, metric) → { code, name } \| null` | what is wrong, or null when it computes |
+| `isBrokenMetric` | `(t, metric) → boolean` | `!!metricProblem` |
+| `ratioKind` | `(t, metric) → 'pace' \| 'speed' \| 'ratio'` | a ratio's reading |
+| `metricKind` | `(t, metric) → kind \| null` | count, duration, pace, speed, ratio, measure or number |
+| `metricFigureOpts` | `(metric) → {} \| { field } \| { field: { rollup } }` | the figures opts that print it |
+| `metricTargetScale` | `(t, metric) → number` | the scale its target is stored at |
+| `metricWindow` | `(period, now = new Date()) → { from, to } \| null` | a period's inclusive day keys; null for `all` |
+| `metricTargetSpec` | `(t, metric, opts = {}) → spec \| null` | how a target is typed (unit, step, decimals, scale, direction…) |
+| `metricTargetToDisplay` | `(t, metric, stored, opts = {}) → number \| null` | a stored target as the number typed |
+| `metricTargetInputText` | `(t, metric, stored, opts = {}) → string` | a stored target as an input's text ("6.21", "5:30") |
+| `metricTargetToStored` | `(t, metric, display, opts = {}) → integer \| null` | a typed target to its stored integer (`opts.seeds`, `opts.seed`) |
+| `metricTargetText` | `(t, metric, stored, opts = {}) → string` | a stored target as a reader reads it ("10 km", "5:30 /km") |
+| `parsePace` | `(text) → seconds \| null` | a typed pace to seconds per the pace's distance |
+| `paceText` | `(seconds) → string` | seconds as a pace's clock text (04 `clockText`) |
+| `metricGoalOf` | `(metric) → { targetValue, direction } \| null` | a usable reach target, else null |
+| `deriveMetric` | `(t, entries, metric, opts = {}) → derived` | one metric worked out for a viewer |
+| `deriveMetrics` | `(t, entries, opts = {}) → derived[]` | every metric, in order; the frozen `[]` for none |
+| `metricOptions` | `(t) → option[]` | What it counts, in the editor's order |
+| `metricOptionId` | `(metric) → string` | the option id a metric reads as |
+| `metricCategories` | `(t) → string[]` | a time tracker's categories with text |
+| `withMetricOption` | `(metric, option) → metric` | a metric switched to another What it counts |
+| `suggestedLabel` | `(t, metric) → string` | the name offered until one is typed |
+| `metricKeyFrom` | `(label) → string` | a key made from a label, at most 64 characters |
+| `newMetricKey` | `(label, existing = []) → string` | a key unique among `existing` (metrics or keys) |
+| `freshAggregation` | `(t, option) → aggregation` | How a fresh metric on an option starts |
+| `newMetric` | `(t, existing = []) → metric \| null` | the first option, this week, a fresh How, its name and key |
+| `cleanMetrics` | `(list, { keepUnknown = false } = {}) → metric[]` | metrics as a record takes them |
+
+Private but load-bearing: `NO_METRICS` (one frozen `[]`), `SIGNED`
+(temperature, elevation), `PERIOD_DAYS` (`{ day: 1, week: 7, month: 31,
+year: 366 }`), `BUCKET_AGG` (latest → `'last'`), `POSSESSIVE`
+(`'Today’s'`, `'This week’s'`, `'This month’s'`, `'This year’s'`),
+`valueOf(t)` (`t.value` when an object, else `{}`), `round2`, `withUnit`,
+`lowerFirst`, `capFirst`, `hasText`, `columnOf`, `rollupOf`, `typeOf`,
+`isNumericColumn`, `isDistanceColumn`, `rollupAst`, `readsTemperature`,
+`fieldReal`, `pointsOf`, `inWindow`, `fold`, `sumsUp`, `systemOf`,
+`viewerOpts`, `plainRatio`, `printerOf`, `unitBag`, `paceWords`, `typedText`,
+`shape` (04 `goals.js`'s R12 builder, copied), `clamp01`, `statusOf`,
+`periodEnd`, `longLabel`, `seriesOf`, `HOW`, `ORDER` and `ordered`,
+`SUP_MAX`, `SUP_MIN`, `ALONE`, `dimensionOf`, `workoutSuperlative`,
+`READINGS`, `goalTotals`, `segmenter` and `clampText` (its own copy of 05
+`trackerDraft.clampText`), `cleanGoal`.
+
+Out-of-scope deps: 01 `scale.fromStored`/`toStored`; 04 `format.formatNum`,
+`analytics.buckets`/`bucketLabel`, `dataset` (`NUMERIC_FIELD_TYPES`,
+`fieldScalesOf`, `rollupAstsFor`, `rowRollup`), `dates` (`dayKey`,
+`parseDayKey`, `shortDate`, `weekWindow`, `weekdayName`), `duration`
+(`formatDurationPadded`, `clockText`, `parseClock`), `readings`
+(`fmtReal`, `fmtShort`); 05 `connection.unitFor`; 01 `kinds.substrateOf`; 09
+`workout` (`isMovingField`, `isWorkout`, `movingUnitSeconds`,
+`paceDistanceFor`, `sportOf`, `timeUnitSeconds`); this spec's `figures.js`,
+`figureHelpers.inputText` and `units.js` (`DIMENSIONS`, `SYSTEMS`, `UNITS`,
+`decimalsFor`, `formatPace`, `formatSpeed`, `stepFor`, `toBase`,
+`toDisplay`, `viewerSystem`).
+
+Its callers: 05 `trackerPage` (`PERIOD_WORDS`, `deriveMetric`,
+`deriveMetrics`, `metricsOf`), 05 `boardTiles` (`deriveMetrics`,
+`metricsOf`), 05 `trackerDraft` (`cleanMetrics`, `suggestedLabel`), 05
+`trackerForm` (`isBrokenMetric`), 08 `fieldPrivacy` (`metricProblem`,
+`suggestedLabel`), 02 `trackerStore` (`isBrokenMetric`), this spec's
+`metricForm.js`, and 12's screens: History and the page (`metricsOf`,
+`isBrokenMetric`), someone else's tracker (`metricsOf`), the columns editor
+(`durationUnitSeconds`), the Metrics editor (`AGGREGATION_OPTIONS`,
+`MAX_METRICS`, `PERIOD_OPTIONS`, `metricCategories`, `metricOptionId`,
+`metricOptions`, `metricProblem`, `suggestedLabel`).
+
+### 1.6 `metricForm.js` (442 lines; 16 exports)
+
+The Metrics editor's model. `spec` is the tracker as Save would leave it
+(05 `trackerForm.previewTracker` over the settings patch); every figure is
+the owner's (`{ system, owner: true }`).
+
+| Export | Signature | Purpose |
+|---|---|---|
+| `METRIC_LABEL_MAX` | `64` | a name's graphemes (and 640 UTF-8 bytes, private) |
+| `metricsSectionOffered` | `(spec, metrics = []) → boolean` | is the Metrics section offered |
+| `addMetric` | `(spec, metrics, { entries = null, now = new Date() } = {}) → { metrics, added } \| null` | Add a metric, skipping what the page already prints |
+| `moveMetric` | `(metrics, index, delta) → metrics` | Move up (-1) or down (+1); the same array when it can't |
+| `removeMetric` | `(metrics, index) → { metrics, removed: { metric, index } \| null }` | Remove, with what Undo needs |
+| `restoreMetric` | `(metrics, removed) → metrics` | Undo a removal |
+| `labelFollows` | `(spec, metric) → boolean` | does the name still follow its choices |
+| `editMetric` | `(spec, metric, change = {}) → metric` | one edit: option, choice, aggregation, period or label |
+| `targetOf` | `(spec, metric, { system } = {}) → { direction, display, text, spec }` | a target as its row edits it |
+| `setMetricTarget` | `(spec, metric, { direction, display } = {}, { system } = {}) → metric` | set, flip or remove a target |
+| `startTarget` | `(spec, entries, metric, direction, { now = new Date(), system } = {}) → metric` | a first target from the reading, else a default |
+| `metricProblemWords` | `(problem) → string` | a problem in its row's words |
+| `metricRowMeta` | `(spec, entries, metric, { now = new Date(), system } = {}) → string` | the line under a row |
+| `METRIC_PRIVATE_NOTE` | `'Its name and target stay in the public record.'` | said after a private metric's reading |
+| `metricPrivacyLine` | `(spec, metric, name = null) → string` | an open row's reading line (P8.3) |
+| `metricsOnInputSwitch` | `(metrics, from, to) → metrics` | a number tracker's metrics when Logged as changes |
+
+Private but load-bearing: `METRIC_LABEL_BYTES` (640), `IMPLIED` (count,
+ratio), `ADD_PERIODS` (`['week', 'month', 'year', 'all', 'day']`),
+`readsAs`, `viewer(system)`, `withoutGoal`, `directionOf`,
+`DEFAULT_DISPLAY` (`{ count: 1, duration: 3600, pace: 300, speed: 20 }`),
+`stepPlaces`, `readsHeldValue`, `PROBLEM_WORDS`, `AMOUNTS`, `asAmount`.
+
+Out-of-scope deps: 05 `trackerPage.figureSpec`/`repeatsFigure`, 05
+`trackerDraft.clampText`, 08 `fieldPrivacy` (`hasFieldVisibility`,
+`metricInputs`, `metricReadsPrivate`, `metricVisibilityWords`,
+`partKeysOf`), 01 `scale.toStored`; everything else from `trackerMetrics.js`.
+
+Its callers are 12's: the settings page (`metricsSectionOffered`), Logged as
+(`metricsOnInputSwitch`) and the Metrics editor (the rest).
 
 ---
 
@@ -576,8 +859,8 @@ formatSpeed(seconds, metres, opts = {}):
 - `formatSpeed` forces the system's speed unit: a caller's `unit` is
   overridden; its `trim` and `bare` pass through. Zero metres is a speed
   (`"0.0 km/h"`); zero seconds is not.
-- Callers: 09 `workout.paceOf` / `speedOf` / `rowFigure` and the second half's
-  ratio metrics.
+- Callers: 09 `workout.paceOf` / `speedOf` / `rowFigure` and
+  `trackerMetrics`' pace and speed metrics (2.5.8).
 
 #### 2.1.9 Record fields: `measureFields`, `pickedUnit`
 
@@ -869,8 +1152,747 @@ cleanMeasure(substrate, value):
 - **Where it runs:** 02 `trackerStore.createTracker` (copies, challenge
   clones, first-run seeds; inside `cleanRoutes` and `cleanFieldPrivacy`) and
   02 `trackerStore.updateTracker` (`{ ...cur.value, ...fields }` cleaned
-  before `cleanFieldPrivacy`). 06 `challenge.joinChallengeByClone` also forces
-  the template dimension's `unit`/`scale` on the clone.
+  before `cleanFieldPrivacy`). 02 `trackerStore.joinChallengeByClone` also
+  forces the template dimension's `unit`/`scale` on a number amount's clone
+  (else it drops the `dimension`) and strips each column's `unitOverride`
+  before `createTracker` cleans it.
+- **The column gate is not `measureOf`'s.** `numberColumn` asks `f.type ==
+  null || f.type === 'number'`; `measureOf` asks `!f.type || f.type ===
+  'number'` (truthiness). So a column with `type: ''` measures on screen but
+  loses its `dimension` at the next create or update (5.4). Keep both tests
+  as written (fact 6).
+
+### 2.5 `trackerMetrics.js`
+
+#### 2.5.1 Inputs and coercions
+
+- `t` is a store record (`{ uri, substrate, value }`) or a draft spec of
+  that shape (05 `trackerForm.previewTracker`). `valueOf(t)` is `t.value`
+  when it is an object, else `{}`; the substrate is 01
+  `kinds.substrateOf(t)` (`t.substrate ?? t.kind`). Swift: `TrackerRef?`,
+  nil reading as `{}` with no substrate; every call into 07's first half
+  passes `FigureHolder(t)`.
+- `metric` is one `#metric` object; `isObj` is a non-null object that is
+  not an array. Every export reads a non-object as `{}` or answers its "not
+  a metric" value (`metricProblem` → `{ basis, '' }`, `metricKind` → null,
+  `metricOptionId` → `''`, `suggestedLabel` → `"Total"`, or `"Total time"`
+  on a time tracker). Swift takes
+  `MetricDef?` (01's lens), nil for a non-object.
+- `hasText(s)`: a JSON string with a character other than JS whitespace (06
+  `JSText.trim(s) != ""`). A number, a bool or null has no text.
+- Keys, bases, aggregations, periods, choices and column keys compare with
+  JS `===` on the raw value: `" value "` is an unknown basis everywhere
+  except `cleanMetrics`, which trims before it checks. Swift compares the
+  raw JSON string (01 `MetricDef.basisRaw`, `aggregationRaw`, `periodRaw`;
+  `choice`, `field`, `over` as read), never a trimmed or enum-parsed copy.
+- `Number(x)` (a target, a field value, a typed amount) is 01 `jsNumber`:
+  `" 12 "` → 12, `""` → 0, `true` → 1, `"0x10"` → 16, `"x"` → NaN. So a
+  stored `targetValue: ""` is a usable target of 0 to `metricGoalOf`, while
+  `cleanMetrics`' `cleanGoal` drops it (5.5.5, 5.5.7). `String(x)` (a problem's
+  `name`, a label that is a number) is 01 `jsString`.
+- `Math.round` is 01 `jsRound` (ties toward +∞: `-2.5` → `-2`).
+
+#### 2.5.2 Which trackers carry metrics
+
+`metricsOfferedFor(substrate, inputMethod)`: `time` and `dataset` → true; a
+`number` tracker → true when its input method (a falsy one reads as
+`value`) is `value`, `counter` or the retired `timer`; everything else
+false (a yes or no, a rating, a list, a game, a project, an unknown or
+missing substrate). Connected number trackers are offered: their entries
+are real.
+
+`metricsOf(t)`: one frozen `[]` when the tracker isn't offered or holds no
+non-empty array; the stored array itself when it has at most 8 elements,
+all objects; else the objects in order, cut to 8 (`[]` when none is an
+object). So a yes or no whose record still lists metrics reads none on
+every screen; only the editor shows them (`metricsSectionOffered`, 2.6.1).
+Swift returns `[MetricDef]`; "the same array" becomes "equal".
+
+#### 2.5.3 What is wrong with a metric, in order
+
+`metricProblem(t, metric)` answers the first that applies, else null:
+
+| # | When | `{ code, name }` |
+|---|---|---|
+| 1 | `metric` is not an object | `{ basis, '' }` |
+| 2 | the tracker isn't offered (2.5.2) | `{ input, String(v.inputMethod \|\| substrate \|\| '') }` |
+| 3 | `basis` isn't in `BASES_FOR[substrate]` | `{ basis, String(basis ?? '') }` |
+| 4 | `period` isn't a known period | `{ period, String(period ?? '') }` |
+| 5 | the basis implies no aggregation (not count, not ratio) and `aggregation` isn't one of the six | `{ aggregation, String(aggregation ?? '') }` |
+| 6 | `choice` is neither null nor `''`, and the tracker is not a time tracker whose `categories` array holds it exactly | `{ choice, String(choice) }` |
+| 7 | `field` basis and the column isn't numeric | `{ field, String(field ?? '') }` |
+| 8 | `rollup` basis and the total is gone or doesn't parse | `{ rollup, String(field ?? '') }` |
+| 9 | `ratio` basis: `field` isn't a numeric column; else `over` isn't | `{ field, … }`; `{ over, … }` |
+| 10 | `aggregation === 'sum'` and it reads a temperature | `{ aggregation, 'sum' }` |
+
+- A column (`columnOf`) is the first object in `fields` whose `key` equals
+  the metric's exactly; a key without text finds none. Numeric means its
+  `type` (a missing one reads `number`) is in 04
+  `DatasetSchema.numericFieldTypes` (number, rating, duration, toggle).
+- A total (`rollupAst`) is the first object in `rollups` with that key,
+  parsed by 04 `DatasetSchema.rollupAsts([r], fieldKeys:)` with the keys
+  of 04 `DatasetSchema.fieldScales(fields)`; no AST is gone.
+- "Reads a temperature" (`readsTemperature`): the basis is value, field or
+  rollup and 07 `Figures.measureFor(t, metricFigureOpts(metric))` has
+  dimension `temperature`. Row 10 runs for any basis, so only those three
+  can trip it.
+- A choice of only spaces is not `''`, so it is checked and fails unless a
+  category is spelled the same.
+
+#### 2.5.4 Kind and the target's scale
+
+`metricKind(t, metric)`: not an object → null; basis `count` → count;
+`ratio` → `ratioKind`; any basis but value, field and rollup → null;
+`aggregation === 'count'` → count; then by basis:
+
+| Basis | Kind |
+|---|---|
+| value | `duration` on a time tracker; else `measure` when 07 `Figures.isMeasured(t)`, else `number` |
+| field | `duration` when `columnSeconds(column, t)` is not null; else `measure` when `isMeasured(t, field: .column(key))`, else `number` |
+| rollup | `measure` when `isMeasured(t, field: .rollup(key))`, else `number` |
+
+`metricKind` does not ask `metricProblem`: a metric on a gone column reads
+`number`, which is why a broken metric still gets a target spec and
+`startTarget`'s default (2.6.3).
+
+`ratioKind`: `pace` when the `field` column has seconds (`columnSeconds`)
+and the `over` column is a distance (type `number`, or missing, with
+`dimension: 'distance'`); `speed` when `field` is a distance and `over` has
+seconds; else `ratio`.
+
+`columnSeconds(field, tracker)`: null unless the column's type is
+`duration`; a workout's moving column (09 `workout.isMovingField(tracker,
+field)`) → 09 `workout.movingUnitSeconds(field)` (its unit word's seconds,
+else 1); else `durationUnitSeconds(field.unit)`, which is 09
+`workout.timeUnitSeconds` (fact 15's word table; null for any other word).
+
+`metricFigureOpts(metric)`: `{ field: key }` for `field`, `{ field: {
+rollup: key } }` for `rollup`, `{}` otherwise. Swift: `FigureOpts(field:
+.column(key))`, `.rollup(key)`, or `.init()`; a key that is not a string
+reads as no field.
+
+`metricTargetScale(t, metric)`: 0 for kind count or duration; 6 for pace,
+speed and ratio; 0 for a rollup basis; `Figures.recordScale(t, field:
+.column(key))` for field; `Figures.recordScale(t)` otherwise (value, and a
+null kind).
+
+#### 2.5.5 Windows
+
+`metricWindow(period, now)` gives inclusive local day keys (04
+`Dates.dayKey`):
+
+- `day`: `{ from: today, to: today }`.
+- `week`: 04 `Dates.weekWindow(anchor: now, now: now)`, its first and
+  seventh columns' keys (Monday to Sunday).
+- `month`: the 1st to the last day (`new Date(y, m + 1, 0)`, so February
+  2028 ends on the 29th).
+- `year`: `"<year>-01-01"` to `"<year>-12-31"` (the year as `dayKey`
+  writes it).
+- `all`, or anything else: null, no window (every point).
+
+Points are in the window when `from <= date <= to` as strings, so a date
+key of another shape (an ISO time) still compares as text.
+
+#### 2.5.6 Reading entries: the points
+
+`pointsOf(t, entries, metric)` reads one point per entry, `{ date, value,
+over, at }`:
+
+1. Skip an entry whose `value.date` is not a non-empty string, and, when
+   the metric names a choice (neither null nor `''`), one whose
+   `value.choice` is not that choice exactly.
+2. Read it by basis (a reading that is null, or not a finite number, skips
+   the entry):
+   - `count`: 1; on a time tracker only when `value.value` is a finite
+     number (a time entry without one is no session).
+   - `value` on a time tracker: `Number(value.value)` as stored (seconds,
+     scale 0).
+   - `value` on a number tracker: `fromStored(Number(value.value),
+     recordScale(t))`.
+   - `field`: the first `fields[]` item whose `key` is the column's (a
+     later item with the same key is never read); its `value` must be
+     non-null with `Number(value)` finite (a string `"140"` reads 140), else
+     the entry is skipped; then `fromStored(Number(value), recordScale(t,
+     field: key))`, times `columnSeconds` when that is not null.
+   - `ratio`: the `field` reading and the `over` reading, each as `field`
+     reads; both must be there, else the entry is skipped.
+   - `rollup`: 04 `DatasetSchema.rowRollup(entry, ast:, fieldScales:)` (a
+     row missing an input gives nothing, never 0).
+3. `at` is `String(value.startedAt || value.createdAt || '')`.
+4. Sort by `date`, then `at`, both with `localeCompare`. JS `sort` is
+   stable, so entries equal on both keep their input order, which decides
+   `latest` between two rows logged at the same instant. Swift:
+   `stableSorted(by:)` with 01 `jsLocaleCompare` on both keys (00 C-19).
+
+#### 2.5.7 Folding a window
+
+`fold(points, metric)`: none → null; basis count or aggregation count →
+the number of points; ratio → (sum of `value`) / (sum of `over`), null
+when the denominator is 0 or the quotient isn't finite; otherwise by
+aggregation over the values in sorted order: `mean` the sum divided by the
+count, `max` and `min`, `latest` the last, and `sum` or anything else the
+sum. Sums run left to right in that order (the vectors' last digits depend
+on it: `5.566666666666666`).
+
+`sumsUp(metric)`: basis count, or aggregation sum or count. Such a metric
+reads an empty window as 0 against a target and draws 0 for an empty bar;
+any other draws no bar (null).
+
+#### 2.5.8 Printing
+
+`printerOf(t, metric, kind, opts)` makes `{ text, bare, trim, unit(n),
+base }` (`text` the figure with its unit, `bare` without, `trim` a
+target's, `unit(n)` the unit a reader sees beside n, `base` the record unit
+the status carries). `system` is `opts.system` when it is `metric` or
+`imperial`, else the viewer's; `fo` is `metricFigureOpts(metric)` plus only
+`system` and `owner` from `opts` (`viewerOpts`).
+
+| Kind | `text` / `bare` / `trim` | `unit(n)` | `base` |
+|---|---|---|---|
+| count | 04 `JSFormat.formatNum(jsRound(n))` (device locale), all three | `''` | `''` |
+| duration | 04 `DurationText.formatDurationPadded(jsRound(n))`, all three | `''` | `s` |
+| pace | `Units.formatPace(seconds: n, metres: 1, per:, count:, system:)`; `bare` with `bare: true`; `trim` = `text` | `/km`, `/mi`, `/100 m`, `/100 yd`, `/500 m` | `s/m` |
+| speed | `Units.formatSpeed(seconds: 1, metres: n, system:)`; `bare: true`; `trim: true` | `km/h` or `mph` | `m/s` |
+| ratio | `plainRatio(n)`, all three | `''` | `''` |
+| measure | 07 `Figures.measuredFigure(t, n, fo)`; `bare: true`; `trim: true` | `Figures.figureUnit(t, fo)` | `Figures.measureFor(t, fo)?.base` or `''` |
+| number, basis value | `withUnit(num(n), unitFor(t, n))`; `bare` = `num(n)`; `trim` = `withUnit(fmtShort(n, scale), unitFor(t, n))` | 05 `connection.unitFor(t, n)` | `v.unit` or `''` |
+| number, field or rollup | `withUnit(formatNum(round2(n)), unit)`; `bare` without the unit; `trim` = `text` | the column's or total's `unit` or `''` | the same |
+
+- Pace: `per` and `count` come from 09 `workout.paceDistanceFor(t,
+  system)` (km or mi; a workout's sport may give 100 m, 100 yd or 500 m);
+  the unit words are `"/" + (count != 1 ? "\(count) " : "") + per`.
+- `plainRatio(n)`: not finite → `''`; non-zero with |n| < 1 →
+  `formatNum(Number(n.toPrecision(3)))`; else `formatNum(round2(n))`.
+  `toPrecision(3)` rounds the exact binary value to 3 significant digits,
+  a tie going away from zero, and `formatNum` then rounds again to 3
+  fraction digits: `0.0004996` prints `"0.001"` where `formatNum` alone
+  gives `"0"` (5.5.2). Swift has no `toPrecision` helper: for 0 < |n| < 1,
+  `Double(jsToFixed(n, 2 - e))!` with `e` the largest integer such that
+  `10^e <= |n|`, found by comparison, never by `log10` alone (01
+  `jsToFixed` has the same tie rule).
+- `round2(n)` is `jsRound(n * 100) / 100` on the binary product: `1.005` →
+  `1`, `2.345` → `2.35`.
+- `num(n)` for a free-text amount: `fmtShort(jsRound(n * 10) / 10,
+  max(scale, 1))` when the aggregation is `mean`, else `fmtReal(n, scale)`,
+  with `scale = recordScale(t)`; 04 `Readings.fmtReal` is `jsToFixed(n,
+  min(scale, 3))` above scale 0 (ungrouped: `"1234.5"`), else
+  `formatNum(n)`; `fmtShort` drops the trailing zeros after a point, and
+  the point when none is left (`"8.0"` → `"8"`, `"5.60"` → `"5.6"`).
+- `withUnit(s, unit)` is `s` plus `" " + unit` when the unit is not empty.
+- A printer's `''` stays `''` (`text(value) || ''`).
+
+Two locales meet here (fact 21): `measuredFigure`, `formatPace` and
+`formatSpeed` print en-US whatever the device; `formatNum`, `fmtReal` and
+`formatDurationPadded`'s digits follow the device locale. A count of 3975
+prints `"3,975"` in en-US and `"3.975"` in de-DE; a measured 3975 kg prints
+`"3,975.0 kg"` in both.
+
+#### 2.5.9 Targets
+
+`metricTargetSpec(t, metric, opts)` (null when `metricKind` is null; `scale`
+is `metricTargetScale`; `direction` is `decrease` for a pace, else
+`increase`):
+
+| Kind | `unit` | `step` | `decimals` | Also |
+|---|---|---|---|---|
+| count | `''` | 1 | 0 | |
+| duration | `''` | 60 | 0 | |
+| pace | `/km`, `/mi`, `/100 m`… | 5 | 0 | `per` (a unit id), `count` only when not 1 |
+| speed | `km/h` or `mph` | `Units.stepFor(unit)` | `Units.decimalsFor(unit)` | |
+| ratio | `''` | 0.01 | 3 | |
+| measure | `Figures.figureUnit(t, fo)` | `Figures.figureStep(t, fo)` | `Figures.figureDecimals(t, fo)` | `dimension` (or null), `signed` (temperature or elevation) |
+| number | the tracker's (value), column's or total's `unit`, or `''` | `1 / 10^scale` | `min(scale, 3)` | |
+
+The display number by kind: count and duration and ratio and number the
+record number (`fromStored(stored, scale)`); pace the record number ×
+`per`'s metres (`MeasureUnit.toBase(1)`) × `count` (seconds per km, mi,
+100 m…); speed `Units.toDisplay(record, unit)`; measure
+`Figures.recordToDisplay(t, record, fo)`. A stored value that is null,
+`''` or not finite has no display (null).
+
+`typedText` (what an input holds for a display number): not finite → `''`;
+pace → `paceText(n)`; count and duration → `String(jsRound(n))`; measure →
+07 `FigureHelpers.inputText(t, n, fo)`; else
+`jsNumberString(Double(jsToFixed(n, decimals))!)`. `metricTargetInputText`
+is `typedText` of the stored target's display: ungrouped, so it reads back.
+
+`metricTargetToStored(t, metric, display, opts)`:
+
+1. No spec → null.
+2. `n`: a pace given as a string → `parsePace(display)`; else `display`
+   when it is not null, not `''` and `Number(display)` is finite (a string
+   `"6.21"` reads through `Number`; a pace given as a number is seconds);
+   else null → null.
+3. Seeds, `opts.seeds` (`[{ stored }]`) then `opts.seed`: the first whose
+   `Number(stored)` is an integer and whose `typedText` (of its display)
+   equals `typedText(n)` is returned (that integer). So opening and saving never
+   rewrites a target: 10,000,000 m read as `"6.21"` mi and saved stays
+   10,000,000.
+4. count, duration → `jsRound(n)`; pace → n > 0 ? `jsRound(n / (per's
+   metres × count) × 10^6)` : null; speed → `toStored(Units.toBase(n,
+   unit), 6)`; ratio, number → `toStored(n, scale)`; measure →
+   `Figures.displayToRecord(t, n, fo)` then `toStored(record, scale)`, null
+   when there is no record.
+
+`metricTargetText(t, metric, stored, opts)`: `''` for a stored value that is
+null, `''` or not finite, or a null kind; else the printer's `trim` of
+`fromStored(stored, metricTargetScale)` (`"10 km"`, `"5:30 /km"`, `"2h"`,
+`"12"`).
+
+`parsePace(text)`: `String(text ?? '')`, JS-trimmed, lowercased; then two
+suffix strips, each optional and anchored at the end, then another trim:
+
+1. `\s*(?:min\s*)?(?:\/|per)\s*(?:km|mi|mile|kilometre|kilometer)s?\.?$`
+2. `\s*(?:min\s*)?(?:\/|per)\s*\d+\s*(?:m|metre|meter|yd|yard)s?\.?$`
+
+and the rest through 04 `DurationText.parseClock` (a clock with seconds
+under 60, or whole or decimal minutes; `"0"`, `"-5:00"` and `"5:60"` read
+null). `\s` is the JS whitespace set and `\d` ASCII digits only
+(00's Foundation gotchas). A suffix without its slash or `per` (`"5:30
+km"`) is not stripped, so the whole fails (null).
+
+`paceText(seconds)` is 04 `DurationText.clockText`.
+
+`metricGoalOf(metric)`: a `goal` object with `type === 'reach'` and a
+`targetValue` that is not null and whose `Number` is finite → `{
+targetValue: Number(targetValue), direction: 'decrease' only when it says
+so, else 'increase' }`; anything else null (a streak, a missing type, no
+target).
+
+#### 2.5.10 The status
+
+`statusOf(metric, value, target, printer)` builds 04 `GoalStatus` with the
+R12 shape's defaults (`type 'none'`, every number null, `unit ''`,
+`direction` null, `label` null, `indeterminate` false):
+
+- No goal: `{ type: 'none', current: value, unit: base }`; `met` stays
+  null, never true.
+- `current = value ?? (sumsUp(metric) ? 0 : null)`.
+- `current` null: `{ type: 'reach', met: null, progress: 0, target, unit,
+  direction }`, no label: nothing in the window is at least or at most
+  anything, so the target is open, not failed.
+- Else `met` = `current >= target` (increase) or `current <= target`
+  (decrease); `progress` = `current / target` when `target > 0`, else 1
+  when met and 0 when not; clamped to 0...1 (not finite → null); `label` =
+  `"\(bare(current)) / \(trim(target))"` (`"16.7 / 25 km"`, `"2:24 / 2:30
+  /km"`).
+
+`unit` is the printer's `base`: the record unit, not what a reader sees.
+
+#### 2.5.11 `deriveMetric`
+
+1. `m` = the metric, or `{}`; `goal = metricGoalOf(m)`; `problem =
+   metricProblem(t, m)`; `label` = `String(m.label ?? '')` JS-trimmed, or
+   `suggestedLabel(t, m)` when that is empty.
+2. The base: `key` (`String(m.key ?? '')`), `label`, `basis`,
+   `aggregation`, `period` (the raw values, null when absent),
+   `periodWords` (`PERIOD_WORDS[period]` or `''`), `direction` (the goal's,
+   else null).
+3. `kind` = null when broken, else `metricKind`; the printer only when
+   neither is missing.
+4. The target comes from the record, so it reads while the entries load:
+   `target = fromStored(goal.targetValue, metricTargetScale)`, `targetText
+   = trim(target)`, `targetWords = "at least \(targetText)"` or `"at most
+   \(targetText)"`; all null or `''` without a printer or a goal.
+5. No printer, or `entries` null: `value` null, `count` 0, `text`,
+   `figure`, `unit`, `unitText` `''`, the target fields as step 4,
+   `status` = the R12 shape with `type` `reach` (with a goal) or `none`,
+   `indeterminate: true` and the direction (its `target` stays null:
+   5.5.4), `series` `[]`.
+6. Else: the points, the window's, `value = fold(window)`. A running clock
+   (`live`) adds `max(0, floor(Number(live.seconds) || 0))` seconds when
+   the tracker is a time tracker, the basis `value`, the aggregation `sum`,
+   and the metric names no category or the clock's category is it: to the
+   value (`(value || 0) + seconds`) and to the series' last bar. `count`
+   is the window's points (the clock adds none).
+7. `text` = `printer.text(value)`, `figure` = `printer.bare(value)`,
+   `unit` = `unitText` = `printer.unit(value)`, each `''` when `value` is
+   null; `status` (2.5.10); `series` (2.5.12).
+
+`deriveMetrics(t, entries, opts)`: `deriveMetric` for each of
+`metricsOf(t)`, in order; the frozen `[]` when none.
+
+#### 2.5.12 The series
+
+`seriesOf(points, metric, printer, now, live)`, every point (not only the
+window's):
+
+- The bucket period is the metric's, `all` reading `month`; `n` =
+  `SERIES_LENGTH[metric.period]` (day 7, week 8, month 6, year 5, all 12).
+- `end` = the current period's last day (`metricWindow`, `all` reading
+  `month`); points after it are dropped.
+- 04 `Analytics.buckets` over 04 `DayValue(date:value:)` per point, with
+  `period`, `scale: 0` (the points are record numbers already), `fill:
+  true`, `rangeDays = PERIOD_DAYS[period] × (n + 1)` (`{ day: 1, week: 7,
+  month: 31, year: 366 }`), `now`, then the last `n`.
+- A ratio: buckets of the `value`s and of the `over`s, both `sum` with
+  `empty: null`; a bar is top / bottom when the top is not null and the
+  bottom is neither null nor 0, else null; `empty` is the top bucket's.
+- Otherwise the aggregation is `sum` for a count basis, else
+  `BUCKET_AGG[aggregation]` (`latest` → `last`, the rest by name) or
+  `sum`, with `empty: 0` when `sumsUp`, else null.
+- A running clock adds its seconds to the last bar, which then is not
+  empty.
+- Each bar: `key`, `label` (the bucket's, else 04 `Analytics.bucketLabel`),
+  `long`, `value` (null for none), `text` (`printer.text(value)` or `''`),
+  `empty`.
+- `long` by period: day `"\(weekdayName(key)), \(shortDate(key))"`
+  (`"Monday, Oct 12"`); week `"Week of \(shortDate(key))"`; year the key's
+  first four characters; month and all `toLocaleDateString(undefined, {
+  month: 'long', year: 'numeric' })` (`"October 2026"`). 04
+  `Dates.weekdayName` is English; `shortDate` and the month words follow
+  the device locale, so the day label can mix languages on a non-English
+  device, as the web does. The month and year words need a `DateWords`
+  template 04 does not have yet (C-new-07-9).
+
+#### 2.5.13 What it counts: options
+
+`metricOptions(t)` (`[]` when the tracker isn't offered), each `{ id,
+label, basis, field?, over?, aggregation?, kind, aggregations, categories
+}`, `kind` being `metricKind` of the option read as a metric:
+
+- number: `value` "The amount", `count` "Days logged" (aggregation
+  `count`).
+- time: `value` "Time", `count` "Sessions" (aggregation `count`), both with
+  `categories: true`.
+- dataset: each column with a key with text and a numeric type, in order,
+  `field:<key>` labelled by its `label` or else its key (JS `||`: an empty
+  label reads the key); each total with a key with text that parses,
+  `rollup:<key>`, labelled the same way; `count` "Rows"; then, for each
+  column with seconds (`columnSeconds`) and each distance column, in
+  column order, `ratio:<time>/<distance>` "Pace" (field the time, over the
+  distance) and `ratio:<distance>/<time>` "Speed" (the reverse), both with
+  aggregation `sum`. With more than one pair each is named `"Pace (<time
+  label>, <distance label>)"` and `"Speed (<time label>, <distance
+  label>)"`, the time column first in both.
+- `aggregations`: `[]` where the option implies one; `[mean, max, min,
+  latest]` where it reads a temperature; else all five How ids.
+
+`metricOptionId(metric)`: `value` and `count` as they are; field and
+rollup `"<basis>:<field>"`; ratio `"ratio:<field>/<over>"` (a missing one
+reads `''`); else `String(basis ?? '')`.
+
+`metricCategories(t)`: a time tracker's `categories` with text, in order;
+else `[]`.
+
+`withMetricOption(metric, option)`: the metric without `field`, `over`,
+`choice` and `goal`, with the option's `basis`, and its `field` and `over`
+when set; `aggregation` = the option's implied one, else the metric's when
+the option's How offers it, else `sum`, else `mean`, else the first
+offered (an option whose `aggregations` is empty offers all five); the
+`choice` kept (as it was, untrimmed) only when the option takes
+categories and the choice has text; the `goal` kept only when the
+metric's option id was already this option's. `key`, `label` and `period`
+stay. `ordered` puts the lexicon's keys first (`key, label, basis, field,
+over, choice, aggregation, period, goal`, then the rest); Swift's
+`JSONObject` has no order (00 C-33), so it has no twin.
+
+#### 2.5.14 Names
+
+`suggestedLabel(t, metric)` (a non-object reads `{}`):
+
+1. `period` is the metric's when known, else `all`; `inPeriod(s)` is `s`
+   for `all`, else `"\(s) \(PERIOD_WORDS[period])"`. `kind` =
+   `metricKind`; `choice` = the trimmed choice when it has text, else
+   `''`; `colLabel(key)` = the column's `label` or the key, trimmed.
+2. Ratio: pace → `inPeriod("Pace")`; speed → `inPeriod("Speed")`; else
+   `capFirst(inPeriod("\(colLabel(field) or "Ratio") per
+   \(lowerFirst(colLabel(over)) or "row")"))` (`"Heart rate per moving
+   time"`).
+3. `sport` = 09 `workout.sportOf(t)` when 09 `workout.isWorkout(t)`, else
+   none; `rows` = `capFirst(sport.plural)` or `"Rows"`.
+4. Kind count: number → `inPeriod("Days logged")`; time →
+   `inPeriod("\(choice) sessions")` or `inPeriod("Sessions")`; basis count
+   → `inPeriod(rows)`; else (aggregation count on a column or total)
+   `capFirst(inPeriod("\(rows) with \(lowerFirst(what) or "a value")"))`,
+   `what` the total's label or key, or `colLabel(field)`.
+5. `dim`: `duration` for kind duration; the measure's dimension for kind
+   measure (`Figures.measureFor(t, metricFigureOpts(metric))`); else none.
+   `noun`: number → 07 `MeasureDimension.label` lowercased when `dim`
+   (`distance`, `weight`), else `total`; time → `lowerFirst(choice)` or
+   `time`; rollup → `lowerFirst(total's label or field or "total")`; field
+   → `lowerFirst(colLabel(field) or "total")`.
+6. Aggregation `sum` or unknown: `all` → `"Total"` (noun `total`) or
+   `"Total \(noun)"`; else `"\(POSSESSIVE[period]) \(noun)"` (`Today’s`,
+   `This week’s`, `This month’s`, `This year’s`, with U+2019).
+7. `mean`: a workout whose noun starts `"average "` → `capFirst(inPeriod(
+   noun))`; number → `inPeriod("Daily average")`; time →
+   `inPeriod("Average \(noun) session")` or `inPeriod("Average session")`;
+   else `inPeriod("Average \(noun)")`.
+8. `latest`: number → `inPeriod("Latest")`; time → `inPeriod("Latest
+   \(noun) session")` or `inPeriod("Latest session")`; else
+   `inPeriod("Latest \(noun)")`.
+9. `max` and `min` (and anything else that reaches here): a workout's
+   column → `capFirst(inPeriod(workoutSuperlative(field, most, sport,
+   noun)))`. Else `sup` = `SUP_MAX` or `SUP_MIN` for `dim`: number → `"Best
+   day"` / `"Lowest day"` without one, `sup` alone for mass and
+   temperature (`ALONE`), else `"\(sup) day"`; time → `"\(sup) \(noun)
+   session"` or `"\(sup) session"`; a form without `sup` → `"Most \(noun)"`
+   / `"Least \(noun)"`; `ALONE` → `sup`; else, when the tracker's trimmed
+   name is ASCII letters only and at most 16 long, `"\(sup) \(name
+   lowercased)"` (`"Longest ride"`), else `"\(sup) \(noun)"`. Then
+   `capFirst(inPeriod(words))`.
+
+| `dim` | `SUP_MAX` | `SUP_MIN` |
+|---|---|---|
+| distance, length | Longest | Shortest |
+| elevation | Highest | Lowest |
+| mass | Heaviest | Lightest |
+| volume | Most | Least |
+| temperature | Highest | Lowest |
+| speed | Fastest | Slowest |
+| duration | Longest | Shortest |
+
+`workoutSuperlative(key, most, sport, noun)`: `distance` → `"Longest
+\(sport.noun)"` / `"Shortest …"`; `moving` → `"Longest \(noun)"` /
+`"Shortest \(noun)"`; `elevation`, `calories` → `"Most \(noun)"` / `"Least
+\(noun)"`; `hr`, `hrMax`, `cadence` → `"Highest \(noun)"` / `"Lowest
+\(noun)"`; any other key → `"Most \(noun)"` / `"Least \(noun)"`. `sport` is 09's sport
+entry, or 09's `WORKOUT_FALLBACK` (noun `workout`, plural `workouts`) for a
+sport the app doesn't know.
+
+`lowerFirst(s)`: JS-trimmed; when it starts with an ASCII capital followed
+by an ASCII small letter, that capital lowered (`"Heart rate"` →
+`"heart rate"`; `"HR"`, `"VO2"` stay). `capFirst(s)`: the first UTF-16
+unit uppercased (JS `s[0].toUpperCase()`: `"ß"` → `"SS"`; a surrogate is
+left alone), the rest as it is.
+
+#### 2.5.15 Keys
+
+`metricKeyFrom(label)`: `String(label || '')`, then NFKD
+(`decomposedStringWithCompatibilityMapping`), every U+0300 to U+036F
+removed, JS-lowercased, `’` and `'` removed, each run outside `[a-z0-9]`
+made one `-`, leading and trailing `-` stripped, the first 64 characters
+kept, trailing `-` stripped again (`"This week’s distance"` →
+`"this-weeks-distance"`, `"ﬁve"` → `"five"`, `"日本語"` → `""`).
+
+`newMetricKey(label, existing)`: `taken` = the strings in `existing` and
+the `key` of each object in it, empty ones dropped; `base` =
+`metricKeyFrom(label)` or `"metric"`; `base` when free, else the first free
+of `base.prefix(64 - suffix.count) + suffix` for suffix `-2`, `-3`… (a cut
+that ends in `-` keeps it). Made once, at Add a metric; a rename never
+changes it.
+
+#### 2.5.16 A fresh metric
+
+`freshAggregation(t, option)`: the option's implied aggregation when it has
+one; when its How has no `sum`, `mean` if offered, else `sum`; when the
+option reads a temperature or a speed (`READINGS`, a measured column's
+dimension, not a ratio's speed), or a mass the tracker's own goal doesn't
+total (`goalTotals`: the tracker's `goal` is a `reach` with aggregation
+`sum`, and either the option reads `value` or the goal's `basis` and `key`
+are the option's), `mean` if offered, else `sum`; else `sum`.
+
+`newMetric(t, existing)`: the first option (null when none); `{ period:
+'week', aggregation: freshAggregation }` through `withMetricOption`; its
+`suggestedLabel`; a key from that label unique among `existing`.
+
+#### 2.5.17 `cleanMetrics`
+
+For each element, until 8 are kept:
+
+1. Skip a non-object and one whose `basis` has no text. `basis` is trimmed;
+   an unknown one is skipped unless `keepUnknown`.
+2. `label` = `String(label ?? '')`, each run of JS whitespace made one
+   space (06 `JSText.collapseWS`), JS-trimmed, then 06
+   `JSText.clampText(_, graphemes: 64, bytes: 640)` (a grapheme that would
+   pass 640 UTF-8 bytes stops it).
+3. `key` = `String(key ?? '')` JS-trimmed and cut to 64 UTF-16 units (06
+   `JSText.utf16Prefix`), else `metricKeyFrom(label)`, else `"metric"`;
+   while taken, `base.prefix(64 - String(n).count - 1) + "-\(n)"` for n =
+   2, 3…
+4. `field` (trimmed, cut to 64 UTF-16 units) when it has text and the
+   basis is field, rollup, ratio or unknown; `over` likewise for ratio or
+   unknown; `choice` when it has text, trimmed and clamped to 40 graphemes
+   and 80 bytes.
+5. `aggregation` = the trimmed stored one when it has text (kept even when
+   unknown, or when the basis implies another), else the implied one
+   (count, ratio's sum), else `sum`. `period` = the trimmed stored one,
+   else `all`. Neither is checked: an unknown one is kept and reads as
+   broken.
+6. `goal` (`cleanGoal`): kept only for an object whose `type` is absent,
+   null or `reach` and whose `targetValue` is not null, not `''` and finite as a
+   `Number`: `{ type: 'reach', targetValue: jsRound(Number(targetValue)),
+   direction }`, the direction `decrease` only when it says so.
+
+So a metric naming a gone column, total or category is kept; one with an
+unknown basis rides through only with `keepUnknown` (05
+`trackerDraft.buildFields` passes it, after giving a blank label
+`suggestedLabel`). `[]` means "write no `metrics` key".
+
+### 2.6 `metricForm.js`
+
+`spec` is the tracker as Save would leave it (05
+`trackerForm.previewTracker` over the settings patch), so What it counts
+follows columns, totals and categories edited but not yet saved. Every
+figure is the owner's: the core is called with `{ system, owner: true }`
+(`viewer(system)`; without a `system` the JS falls back to the registry,
+Swift takes `system:` with no default, C-new-07-10). Metrics live in the
+settings draft as `draft.metrics` (05 `trackerForm.draftFromTracker`) and
+ride the one Save through 05 `trackerDraft.buildFields` (2.5.17).
+
+#### 2.6.1 The section and the list
+
+- `metricsSectionOffered(spec, metrics)`: `offersMetrics(spec)`, or the
+  draft holds at least one metric (a hand-made record's metrics on a yes or
+  no can still be removed). A non-array reads `[]`.
+- `addMetric(spec, metrics, { entries, now })`: null at 8 or when
+  `newMetric` gives none. `shown` = 05 `trackerPage.figureSpec` for the
+  head and for the row (`{ now, where }`; no clock, no context); `taken` =
+  `readsAs` of each object in the list, `readsAs(m)` being `"\(optionId)|
+  \(choice with text, else '')|\(aggregation ?? '')|\(period ?? '')"`. A
+  candidate is free when 05 `trackerPage.repeatsFigure` finds it in
+  neither `shown` and its `readsAs` isn't taken. `newMetric` when free;
+  else, for each option in order and each period of `ADD_PERIODS` (`week,
+  month, year, all, day`), the first free `withMetricOption({ period,
+  aggregation: freshAggregation(spec, option) }, option)`, given
+  `suggestedLabel` and a key from it unique in the list (`{ key, label,
+  …draft }`); `newMetric`'s when every one is taken. Returns `{ metrics:
+  [...list, added], added }`. So the first metric an owner adds shows on
+  the page: a time tracker whose row prints this week's time gets "This
+  month’s time" (5.6.1).
+- `moveMetric(metrics, index, delta)`: swaps `index` and `index + delta`;
+  the same array when either is not an integer, out of range, or equal.
+  Swift: `Int` arguments, so only the range checks remain.
+- `removeMetric(metrics, index)`: `{ metrics: the list without it,
+  removed: { metric, index } }`; `{ metrics: the same, removed: null }` for
+  an index that isn't there.
+- `restoreMetric(metrics, removed)`: unchanged when `removed.metric` is not
+  an object, the list is full, or another metric now has its key (a
+  non-null key); else inserted at its index clamped to `0...count` (a
+  non-integer index → the end).
+
+#### 2.6.2 Editing one
+
+`labelFollows(spec, metric)`: the trimmed label is empty, or equals
+`suggestedLabel(spec, metric)`. While it follows, a change to What it
+counts, the category, How or Over renames it.
+
+`editMetric(spec, metric, change)`, one key read in this order (the first
+present wins), else the metric as it is:
+
+1. `label`: `JSText.clampText(String(label ?? ''), graphemes: 64, bytes:
+   640)`, untrimmed (05 `trackerDraft.clampText`); the same metric when it
+   equals the stored label, else the metric with it. The key never changes.
+2. `option`: the same metric when it is the current option id or no
+   option of `metricOptions(spec)` has it; else `withMetricOption`.
+3. `choice`: null or `''` removes the `choice` key (the same metric when
+   there is none); else `String(choice)`, the same metric when unchanged.
+4. `aggregation`: ignored (the same metric) where the basis is count or
+   ratio, the value has no text, or it is unchanged; else set, and the goal
+   dropped when `metricKind` or `metricTargetScale` differs before and
+   after (a count's 12 days is no 12 mm under a Total).
+5. `period`: ignored when it has no text or is unchanged; else set.
+
+Then, for 2 to 5, when the metric's label followed before the change, the
+new metric takes `suggestedLabel(spec, after)`. "The same metric" is JS
+identity; Swift returns an equal value and callers compare with `==`.
+
+#### 2.6.3 The target on its row
+
+`targetOf(spec, metric, { system })` → `{ direction, display, text, spec }`:
+no usable goal (`metricGoalOf`) → `{ 'none', null, '', spec }`; else the
+goal's direction, `metricTargetToDisplay` and `metricTargetInputText` of
+its `targetValue`, and the spec, all with the owner's options.
+
+`setMetricTarget(spec, metric, { direction, display }, { system })`, a
+non-object coming back as it is:
+
+1. `direction: 'none'` → the metric without its `goal` key.
+2. `dir` = the direction when it is `increase` or `decrease`, else the
+   goal's, else the spec's default, else `increase`.
+3. No `display` key (JS `undefined`): with no goal, `startTarget(spec,
+   null, metric, dir, { system })` (the default amount); else the goal
+   with `dir` and its amount.
+4. Else `stored = metricTargetToStored(…, display, seed: the goal's
+   targetValue)`. Nothing readable (null, not finite) keeps the goal as it
+   was with `dir`, or the metric unchanged when it had none. Else `{ type:
+   'reach', direction: dir, targetValue: stored }`.
+
+The goal written is always exactly `{ type: 'reach', direction,
+targetValue }`: any other key the stored goal had goes.
+
+`startTarget(spec, entries, metric, direction, { now, system })`, a
+non-object, or a metric with no target spec, coming back as it is:
+
+1. `dir` = the direction when it is `increase` or `decrease`, else the
+   spec's default.
+2. A metric with a goal keeps its amount and takes `dir`.
+3. When `entries` is not null and the reading is not private
+   (`readsHeldValue`), `deriveMetric` with the owner's options; when its
+   value is finite and the metric not broken: `display` =
+   `metricTargetToDisplay(toStored(value, metricTargetScale))`, rounded to
+   the step (`jsRound(display / step) × step`, then `jsToFixed` at
+   `max(decimals, stepPlaces(step))` places and back to a number;
+   `stepPlaces` counts the digits after the point of `String(step)`, or
+   the exponent of an `e-` form), and stored through
+   `metricTargetToStored` when it is above 0.
+4. Else the default display by kind through `metricTargetToStored`: count
+   1, duration 3600 (an hour), pace 300 (5:00 per the pace's distance),
+   speed 20, anything else 1.
+5. Nothing storable → the metric as it is; else the goal `{ type: 'reach',
+   direction: dir, targetValue }`.
+
+`readsHeldValue(spec, entries, metric)`: true when 08
+`fieldPrivacy.metricReadsPrivate(spec, metric)`; else true when any entry's
+08 `fieldPrivacy.partKeysOf(row)` holds a key of 08
+`fieldPrivacy.metricInputs(spec, metric)` (a column made public since keeps
+its old values in the parts). A target is saved in the public tracker
+record, so a private reading never seeds it (D-26, P8.3).
+
+#### 2.6.4 What its row says
+
+`metricProblemWords(problem)`, `''` for none:
+
+| Code | Words |
+|---|---|
+| `field` | `Its column is gone` |
+| `over` | `A column it reads is gone` |
+| `rollup` | `Its total is gone` |
+| `choice` | `Its category is gone` |
+| `basis` (and any unknown code) | `It counts something this tracker doesn’t have` |
+| `input` | `This tracker doesn’t take metrics` |
+| `period`, `aggregation` | `This app can’t read it` |
+| `aggregation` named `sum` | `A temperature doesn’t add up` |
+
+`metricRowMeta(spec, entries, metric, { now, system })`, the line under a
+row:
+
+1. A problem → its words.
+2. `entries` null → `''` (loading).
+3. `deriveMetric` with the owner's options. `words` = its `periodWords`
+   (or `PERIOD_WORDS[period]`), left out when the lowercased label already
+   contains them (`"This month"` reads `"47.60 km"`, `"Distance"` reads
+   `"47.60 km this month"`).
+4. No value or no text: `"Nothing yet"` for an `all` metric or when
+   `words` was left out, else `"Nothing \(words)"` (`"Nothing this
+   month"`, `"Nothing today"`).
+5. Else `"\(text) \(words)"`, or `text` alone.
+
+#### 2.6.5 The privacy line
+
+`metricPrivacyLine(spec, metric, name)`: `''` unless 08
+`fieldPrivacy.hasFieldVisibility(spec)` (a form one of whose columns has a
+visibility of its own) and 08 `fieldPrivacy.metricVisibilityWords(spec,
+metric, name)` gives words (it gives none in a space or for a broken
+metric); then `"\(words). \(METRIC_PRIVATE_NOTE)"` when
+`metricReadsPrivate(spec, metric)`, else `"\(words)."`. Every other tracker's
+editor draws exactly what it did before P8.3. `METRIC_PRIVATE_NOTE` is
+`Its name and target stay in the public record.`
+
+#### 2.6.6 When Logged as changes
+
+`metricsOnInputSwitch(metrics, from, to)` (an input method that is null,
+`''` or `timer` reads `value`):
+
+- the same → the same array;
+- to `toggle` or `rating` → `[]` (the same array when it was already
+  empty);
+- between `value` and `counter` → each object metric with basis `value`,
+  an aggregation other than `count` and a `goal` key loses the goal; the
+  same array when none had one;
+- anything else (to a connected source, from a yes or no) → the same
+  array.
 
 ---
 
@@ -890,18 +1912,23 @@ target's `TrackerFigure.swift` is another target).
 
 | Path | Ports | Main types |
 |---|---|---|
-| `Util/Measure/Units.swift` | `units.js`: tables, systems, conversions, printing, pace and speed, record fields, `recogniseUnit` | `UnitSystem`, `MeasureDimension`, `MeasureUnit`, `SportUnits`, `RecognisedUnit`, `UnitsViewer`, `Units` |
+| `Util/Measure/Units.swift` | `units.js`: tables, systems, conversions, printing, pace and speed, record fields, `recogniseUnit` | `extension UnitSystem`, `extension MeasureDimension`, `extension MeasureUnit` (01 declares the three, C-new-07-2), `SportUnits`, `RecognisedUnit`, `UnitsViewer`, `Units` |
 | `Util/Measure/Measure.swift` | `units.js`: `measureOf`, `measureOfSpec`, `displayUnit`, stored and display, `formatMeasure` | `Measure`, `FigureHolder`, `FieldRef`, `FigureOpts`, `extension Units` |
 | `Util/Measure/Figures.swift` | `figures.js` | `Figures` |
 | `Util/Measure/FigureHelpers.swift` | `figureHelpers.js` | `FigureHelpers`, `MeasuredChange`, `FigureSeed`, `FigureItemFields` |
 | `Util/Measure/MeasureRecord.swift` | `measureRecord.js` | `MeasureRecord` |
+| `Util/Measure/TrackerMetrics.swift` | `trackerMetrics.js` | `TrackerMetrics`, `MetricKind`, `MetricProblemCode`, `MetricProblem`, `MetricWindow`, `LiveSession`, `MetricBar`, `DerivedMetric`, `MetricBasisOption`, `MetricTargetSpec`, `MetricGoal`, `MetricChoice` |
+| `Util/Measure/MetricForm.swift` | `metricForm.js` | `MetricForm`, `MetricTargetDirection`, `MetricTargetRow`, `AddedMetric`, `RemovedMetric`, `MetricRemoval`, `MetricChange` |
 
-The second half adds its rows here (`trackerMetrics.js`, `metricForm.js`).
+Basenames `TrackerMetrics`, `MetricForm` are unique too (04's
+`Util/Metrics.swift` ports `metrics.js`, the streak stats, not these).
 
 Tests: `Tests/TrackerKitTests/Util/Measure/{UnitsTests, UnitsParityTests,
-FiguresTests, FigureHelpersTests, MeasureRecordTests}.swift` with the vectors
-of section 5. Every suite builds its viewer explicitly (`UnitsViewer(system:
-.metric, did: "did:plc:me")`), so suites run in parallel with no shared state
+FiguresTests, FigureHelpersTests, MeasureRecordTests, TrackerMetricsTests,
+MetricFormTests}.swift` with the vectors of section 5. Every suite builds
+its viewer explicitly (`UnitsViewer(system: .metric, did: "did:plc:me")`),
+and the metrics suites their `TrackerMetrics(cal:locale:words:)` for
+`Europe/London` and `en_US`, so suites run in parallel with no shared state
 (the JS benches set and clear a registry between blocks). Number assertions
 compare `Double`s parsed from the quoted literals (`Double("3.099999751451523")!`),
 never strings, except where a row quotes printed text.
@@ -912,8 +1939,11 @@ Conventions for every file:
   `static let` literals; `WORD_TO_UNIT` is a `static let` dictionary built
   from the word table.
 - Enum names avoid Foundation's classes: `MeasureDimension`, never
-  `Dimension`; `MeasureUnit`, never `Unit` (C-new-07-2). Raw values are the
-  JS ids exactly; `allCases` is the JS key order.
+  `Dimension`; `MeasureUnit`, never `Unit` (C-new-07-2). 01 declares the
+  three enums (cases and raw values) in `Model/Enums.swift` (01's
+  C-new-01-1); this spec only extends them. Raw values are the JS ids
+  exactly; `allCases` is the JS key order (01's cases match `UNITS` and
+  `DIMENSIONS` key for key, checked 2026-12-16).
 - Where JS falls back to the registry, Swift takes `viewer: UnitsViewer` (for
   the system and the owner) or `system: UnitSystem` (system only), without a
   default. `opts.system` and `opts.owner` still win when given.
@@ -925,16 +1955,22 @@ Conventions for every file:
 ```swift
 // Util/Measure/Units.swift
 
-/// SYSTEMS, in order; raw values are `preferences.units`' knownValues.
-public enum UnitSystem: String, LexEnum {
-    case metric, imperial
+// UnitSystem, MeasureDimension and MeasureUnit are declared once, cases and raw values only,
+// by 01 in Model/Enums.swift (01's C-new-01-1, this spec's C-new-07-2). This file adds their
+// members in extensions and never declares them again. 01's cases, for reference:
+//   UnitSystem: metric, imperial (SYSTEMS, in order; preferences.units' knownValues)
+//   MeasureDimension: distance, elevation, length, mass, volume, temperature, speed
+//     (DIMENSIONS' keys in the JS object's order; not `Dimension`, Foundation)
+//   MeasureUnit: km, m, cm, mm, mi, yd, ft, inch "in", kg, g, lb, oz, ml, litre "L",
+//     flOz "fl oz", celsius "°C", fahrenheit "°F", kmh "km/h", mph
+//     (UNITS' keys in order = unitOverride's knownValues; not `Unit`, Foundation)
+
+extension UnitSystem {
     /// SYSTEM_WORDS: "Metric", "Imperial".
     public var words: String { get }
 }
 
-/// DIMENSIONS' keys in the JS object's order (= the lexicons' knownValues). Not `Dimension` (Foundation).
-public enum MeasureDimension: String, LexEnum {
-    case distance, elevation, length, mass, volume, temperature, speed
+extension MeasureDimension {
     /// DIMENSION_ORDER: the Measures picker's order.
     public static let pickerOrder: [MeasureDimension] = [.distance, .mass, .volume, .length, .elevation, .temperature, .speed]
     public var label: String { get }                        // "Distance", …, mass: "Weight"
@@ -945,15 +1981,7 @@ public enum MeasureDimension: String, LexEnum {
     public func counterpart(_ unit: MeasureUnit) -> MeasureUnit?   // dim.counterpart[unit]
 }
 
-/// UNITS' keys in order (= unitOverride's knownValues). Not `Unit` (Foundation).
-public enum MeasureUnit: String, LexEnum {
-    case km, m, cm, mm, mi, yd, ft
-    case inch = "in"
-    case kg, g, lb, oz, ml
-    case litre = "L"
-    case flOz = "fl oz"
-    case celsius = "°C", fahrenheit = "°F"
-    case kmh = "km/h", mph
+extension MeasureUnit {
     public var system: UnitSystem { get }
     public var decimals: Int { get }
     public var step: Double { get }
@@ -1203,21 +2231,321 @@ public enum MeasureRecord {
 }
 ```
 
+### 3.6 `trackerMetrics.js`
+
+```swift
+// Util/Measure/TrackerMetrics.swift
+
+/// metricKind's values.
+public enum MetricKind: String, Sendable, Hashable, CaseIterable {
+    case count, duration, pace, speed, ratio, measure, number
+}
+
+/// metricProblem's codes, in the order 2.5.3 checks them.
+public enum MetricProblemCode: String, Sendable, Hashable { case input, basis, period, aggregation, choice, field, over, rollup }
+public struct MetricProblem: Sendable, Hashable {
+    public var code: MetricProblemCode
+    public var name: String                  // the word the metric names; "" when none
+}
+
+/// A period's inclusive local day keys.
+public struct MetricWindow: Sendable, Hashable { public var from: String; public var to: String }
+
+/// opts.live: a running clock on a time tracker (02's running timer, read by 05 trackerPage.metricTiles).
+public struct LiveSession: Sendable, Hashable {
+    public var seconds: Double               // floored and held at 0 or more where it is read
+    public var category: String?
+    public init(seconds: Double, category: String?)
+}
+
+/// One bar of a metric's small chart, oldest first.
+public struct MetricBar: Sendable, Hashable {
+    public var key: String; public var label: String; public var long: String
+    public var value: Double?; public var text: String; public var empty: Bool
+}
+
+/// deriveMetric's result. Field names are the JS keys.
+public struct DerivedMetric: Sendable, Hashable {
+    public var key: String
+    public var label: String
+    public var basis: String?                // the raw string, nil when absent or not a string
+    public var aggregation: String?
+    public var period: String?
+    public var periodWords: String           // "today" … "all time"; "" for an unknown period
+    public var direction: GoalDirection?
+    public var kind: MetricKind?
+    public var broken: Bool
+    public var problem: MetricProblem?
+    public var value: Double?                // a record number; nil for an empty window or not loaded
+    public var count: Int
+    public var text: String
+    public var figure: String
+    public var unit: String
+    public var unitText: String { unit }
+    public var target: Double?               // a record number
+    public var targetText: String
+    public var targetWords: String           // "at least 10 km", "at most 5:30 /km"
+    public var status: GoalStatus            // 04's R12 shape
+    public var series: [MetricBar]
+}
+
+/// metricOptions' element.
+public struct MetricBasisOption: Sendable, Hashable {
+    public var id: String                    // "value", "count", "field:distance", "rollup:volume", "ratio:time/distance"
+    public var label: String
+    public var basis: MetricBasis
+    public var field: String?
+    public var over: String?
+    public var aggregation: MetricAggregation?   // the implied one: count, ratio's sum
+    public var kind: MetricKind?
+    public var aggregations: [MetricAggregation] // How's choices; [] where the basis implies one
+    public var categories: Bool              // a time category may narrow it
+}
+
+/// metricTargetSpec's result.
+public struct MetricTargetSpec: Sendable, Hashable {
+    public var kind: MetricKind
+    public var unit: String                  // "km", "/km", "/100 m", "km/h", "" for a count or a duration
+    public var per: MeasureUnit?             // pace only
+    public var count: Int?                   // pace only, and only when not 1 (100, 500)
+    public var step: Double
+    public var decimals: Int
+    public var scale: Int                    // metricTargetScale
+    public var direction: GoalDirection      // .decrease for a pace
+    public var dimension: MeasureDimension?  // measure only
+    public var signed: Bool?                 // measure only: a temperature or an elevation
+}
+
+/// metricGoalOf's result.
+public struct MetricGoal: Sendable, Hashable { public var targetValue: Double; public var direction: GoalDirection }
+
+/// PERIOD_OPTIONS' and AGGREGATION_OPTIONS' elements.
+public struct MetricChoice<ID: Hashable & Sendable>: Sendable, Hashable { public var id: ID; public var label: String }
+
+public struct TrackerMetrics: Sendable {
+    public let cal: JSCalendar
+    public let locale: Locale                // counts, plain ratios, free-text figures, durations, chart labels (fact 21)
+    public let words: DateWords
+    public init(cal: JSCalendar, locale: Locale, words: DateWords)
+
+    // The vocabulary (1.5).
+    public static let maxMetrics = 8
+    public static let bases: [MetricBasis]               // value, field, rollup, count, ratio
+    public static let aggregations: [MetricAggregation]  // sum, mean, max, min, latest, count
+    public static let periods: [MetricPeriod]            // day, week, month, year, all
+    public static let substrates: [Substrate]            // number, time, dataset
+    public static let basesFor: [Substrate: [MetricBasis]]
+    public static let periodWords: [MetricPeriod: String]
+    public static let periodOptions: [MetricChoice<MetricPeriod>]           // Today … All time
+    public static let aggregationOptions: [MetricChoice<MetricAggregation>] // Total, Average, Most, Least, Latest
+    public static let impliedAggregation: [MetricBasis: MetricAggregation]  // count → count, ratio → sum
+    public static let seriesLength: [MetricPeriod: Int]                     // 7, 8, 6, 5, 12
+    public static let ratioScale = 6
+
+    // Which trackers carry metrics (2.5.2).
+    public static func metricsOfferedFor(_ substrate: Substrate?, inputMethod: String?) -> Bool
+    public static func offersMetrics(_ t: TrackerRef?) -> Bool
+    public static func metricsOf(_ t: TrackerRef?) -> [MetricDef]
+
+    // Columns (2.5.4).
+    public static func durationUnitSeconds(_ unit: String?) -> Double?
+    public static func columnSeconds(_ field: FieldDef?, tracker: TrackerRef?) -> Double?
+
+    // What a metric is (2.5.3, 2.5.4).
+    public static func metricProblem(_ t: TrackerRef?, _ metric: MetricDef?) -> MetricProblem?
+    public static func isBrokenMetric(_ t: TrackerRef?, _ metric: MetricDef?) -> Bool
+    public static func ratioKind(_ t: TrackerRef?, _ metric: MetricDef?) -> MetricKind      // .pace, .speed or .ratio
+    public static func metricKind(_ t: TrackerRef?, _ metric: MetricDef?) -> MetricKind?
+    public static func metricFigureOpts(_ metric: MetricDef?) -> FigureOpts                // field: .column, .rollup or nil
+    public static func metricTargetScale(_ t: TrackerRef?, _ metric: MetricDef?) -> Int
+
+    // Windows (2.5.5).
+    public func metricWindow(_ period: String?, now: Date) -> MetricWindow?
+
+    // Targets (2.5.9). `opts` carries only system and owner here; nil falls back to `viewer`.
+    public static func metricTargetSpec(_ t: TrackerRef?, _ metric: MetricDef?, _ opts: FigureOpts = .init(),
+                                        viewer: UnitsViewer) -> MetricTargetSpec?
+    public static func metricTargetToDisplay(_ t: TrackerRef?, _ metric: MetricDef?, _ stored: JSONValue?,
+                                             _ opts: FigureOpts = .init(), viewer: UnitsViewer) -> Double?
+    public static func metricTargetInputText(_ t: TrackerRef?, _ metric: MetricDef?, _ stored: JSONValue?,
+                                             _ opts: FigureOpts = .init(), viewer: UnitsViewer) -> String
+    /// display: a JSON number, or a string (a pace's text through parsePace; anything else through jsNumber).
+    /// seeds: opts.seeds' `stored` values, then opts.seed.
+    public static func metricTargetToStored(_ t: TrackerRef?, _ metric: MetricDef?, _ display: JSONValue?,
+                                            seeds: [JSONValue?] = [], _ opts: FigureOpts = .init(),
+                                            viewer: UnitsViewer) -> Int?
+    public func metricTargetText(_ t: TrackerRef?, _ metric: MetricDef?, _ stored: JSONValue?,
+                                 _ opts: FigureOpts = .init(), viewer: UnitsViewer) -> String
+    public static func parsePace(_ text: String?) -> Int?
+    public static func paceText(_ seconds: Double?) -> String
+    public static func metricGoalOf(_ metric: MetricDef?) -> MetricGoal?
+
+    // Deriving (2.5.10 to 2.5.12).
+    public func deriveMetric(_ t: TrackerRef?, _ entries: [EntryRef]?, _ metric: MetricDef?, now: Date,
+                             live: LiveSession? = nil, _ opts: FigureOpts = .init(),
+                             viewer: UnitsViewer) -> DerivedMetric
+    public func deriveMetrics(_ t: TrackerRef?, _ entries: [EntryRef]?, now: Date, live: LiveSession? = nil,
+                              _ opts: FigureOpts = .init(), viewer: UnitsViewer) -> [DerivedMetric]
+
+    // What it counts (2.5.13).
+    public static func metricOptions(_ t: TrackerRef?) -> [MetricBasisOption]
+    public static func metricOptionId(_ metric: MetricDef?) -> String
+    public static func metricCategories(_ t: TrackerRef?) -> [String]
+    public static func withMetricOption(_ metric: MetricDef?, _ option: MetricBasisOption) -> MetricDef
+
+    // Names and keys (2.5.14 to 2.5.16).
+    public static func suggestedLabel(_ t: TrackerRef?, _ metric: MetricDef?) -> String
+    public static func metricKeyFrom(_ label: String?) -> String
+    /// existing: the keys taken (callers pass `metrics.compactMap(\.key)`); empty strings are ignored.
+    public static func newMetricKey(_ label: String?, existing: [String]) -> String
+    public static func freshAggregation(_ t: TrackerRef?, _ option: MetricBasisOption) -> MetricAggregation
+    public static func newMetric(_ t: TrackerRef?, existing: [MetricDef]) -> MetricDef?
+
+    // Cleaning for a write (2.5.17).
+    public static func cleanMetrics(_ list: [JSONValue]?, keepUnknown: Bool = false) -> [MetricDef]
+}
+```
+
+- `TrackerMetrics` holds the calendar, the locale and the date words as 04
+  `Readings` does, and takes the units viewer per call (C-new-07-8): the
+  measured figures print en-US through 07's first half, everything else in
+  `locale`. Its printers build 04's helpers from those three
+  (`Analytics(cal:words:)`, `Dates(cal:words:)`, `JSFormat.formatNum(_:locale:)`,
+  `Readings(cal:locale:words:viewer:)` for `fmtReal` and `fmtShort`).
+- The statics need no calendar or locale: they never print a count or read
+  a date. `metricTargetToDisplay`, `metricTargetInputText` and
+  `metricTargetToStored` are ungrouped and locale-free (2.5.9).
+- `opts` is the first half's `FigureOpts`; only `system` and `owner` are
+  read (JS `viewerOpts`), and `field` comes from the metric, never the
+  caller. `system` falls back to `viewer.system` (`systemOf`).
+- `MetricDef` values made here (`withMetricOption`, `newMetric`,
+  `cleanMetrics`) are built over a `JSONObject` with exactly the JS keys;
+  `withMetricOption` keeps the metric's other keys as they were.
+- A metric is read through its raw JSON where JS coerces: `label` and
+  `key` through 01 `jsString` (a number label `42` reads `"42"`),
+  `goal.targetValue` through 01 `jsNumber`, `basis`, `aggregation` and
+  `period` as raw strings (01 `basisRaw`, `aggregationRaw`, `periodRaw`).
+- `DerivedMetric.basis`, `aggregation` and `period` are `String?`: a
+  non-string raw value (never written by the app) reads nil where the JS
+  echoes it.
+- The two sorts are `stableSorted(by:)` with `jsLocaleCompare`; `max` and
+  `min` over the window are a plain fold (no `NaN` reaches them).
+- `parsePace` is two anchored suffix strips; Swift `Regex` literals are
+  fine on Linux, with `[0-9]` for `\d` and 06 `JSText.isWhitespace` for
+  `\s` (00's gotchas 7 and 8).
+- `metricKeyFrom` uses `decomposedStringWithCompatibilityMapping`
+  (Foundation, present on Linux) and works on Unicode scalars; everything
+  that survives is ASCII, so the 64 cut is plain.
+
+### 3.7 `metricForm.js`
+
+```swift
+// Util/Measure/MetricForm.swift
+
+/// targetOf's direction: no target, At least, At most.
+public enum MetricTargetDirection: String, Sendable, Hashable { case none, increase, decrease }
+
+public struct MetricTargetRow: Sendable, Hashable {
+    public var direction: MetricTargetDirection
+    public var display: Double?              // nil without a target
+    public var text: String                  // what the input holds: "6.21", "5:30"; "" without a target
+    public var spec: MetricTargetSpec?
+}
+
+public struct AddedMetric: Sendable, Hashable { public var metrics: [MetricDef]; public var added: MetricDef }
+public struct RemovedMetric: Sendable, Hashable { public var metric: MetricDef; public var index: Int }
+public struct MetricRemoval: Sendable, Hashable { public var metrics: [MetricDef]; public var removed: RemovedMetric? }
+
+/// editMetric's one change.
+public enum MetricChange: Sendable, Hashable {
+    case label(String)                       // held to 64 graphemes and 640 bytes, never re-keys
+    case option(String)                      // an id from metricOptions(spec)
+    case choice(String?)                     // nil or "": every session
+    case aggregation(String)                 // ignored on count and ratio
+    case period(String)
+}
+
+public struct MetricForm: Sendable {
+    public let core: TrackerMetrics
+    public init(core: TrackerMetrics)
+
+    public static let labelMax = 64                       // METRIC_LABEL_MAX
+    static let labelBytes = 640
+    public static let privateNote = "Its name and target stay in the public record."   // METRIC_PRIVATE_NOTE
+    static let addPeriods: [MetricPeriod] = [.week, .month, .year, .all, .day]
+    static let defaultDisplay: [MetricKind: Double] = [.count: 1, .duration: 3600, .pace: 300, .speed: 20]
+
+    // The section and the list (2.6.1).
+    public static func metricsSectionOffered(_ spec: TrackerRef?, metrics: [MetricDef]) -> Bool
+    /// viewer: what 05 TrackerPage.figureSpec reads (the head and the row); the new metric's own words need none.
+    public func addMetric(_ spec: TrackerRef, _ metrics: [MetricDef], entries: [EntryRef]?, now: Date,
+                          viewer: UnitsViewer) -> AddedMetric?
+    public static func moveMetric(_ metrics: [MetricDef], index: Int, delta: Int) -> [MetricDef]
+    public static func removeMetric(_ metrics: [MetricDef], index: Int) -> MetricRemoval
+    public static func restoreMetric(_ metrics: [MetricDef], _ removed: RemovedMetric?) -> [MetricDef]
+
+    // Editing one (2.6.2).
+    public static func labelFollows(_ spec: TrackerRef?, _ metric: MetricDef) -> Bool
+    public static func editMetric(_ spec: TrackerRef?, _ metric: MetricDef, _ change: MetricChange) -> MetricDef
+
+    // The target (2.6.3). Every figure is the owner's: FigureOpts(system: system, owner: true).
+    public static func targetOf(_ spec: TrackerRef?, _ metric: MetricDef, system: UnitSystem) -> MetricTargetRow
+    /// direction nil: keep (the goal's, else the spec's default). display nil: the JS `display` key absent
+    /// (a direction alone); .null and anything unreadable keep the stored amount.
+    public func setMetricTarget(_ spec: TrackerRef?, _ metric: MetricDef, direction: MetricTargetDirection?,
+                                display: JSONValue?, system: UnitSystem) -> MetricDef
+    public func startTarget(_ spec: TrackerRef?, entries: [EntryRef]?, _ metric: MetricDef,
+                            direction: GoalDirection?, now: Date, system: UnitSystem) -> MetricDef
+
+    // What its row says (2.6.4, 2.6.5).
+    public static func metricProblemWords(_ problem: MetricProblem?) -> String
+    public func metricRowMeta(_ spec: TrackerRef?, entries: [EntryRef]?, _ metric: MetricDef, now: Date,
+                              system: UnitSystem) -> String
+    public static func metricPrivacyLine(_ spec: TrackerRef?, _ metric: MetricDef, name: String?) -> String
+
+    // When Logged as changes (2.6.6).
+    public static func metricsOnInputSwitch(_ metrics: [MetricDef], from: String?, to: String?) -> [MetricDef]
+}
+```
+
+- `system:` has no default (C-new-07-10). Inside, the owner's options are
+  `FigureOpts(system: system, owner: true)` and the viewer the core needs
+  is `UnitsViewer(system: system, did: nil)`: with `owner` set, the DID is
+  never read.
+- `editMetric` and `setMetricTarget` return an equal value where the JS
+  returns the same object; 12's editor compares with `==` before it marks
+  the draft changed.
+- A non-object metric is not representable: 05's draft holds `MetricDef`s
+  (C-new-07-11), so the JS branches that hand a non-object back have no
+  Swift twin. A bogus direction string is not representable either: the
+  enum has three cases.
+- `restoreMetric`'s index is an `Int`, so the JS "not an integer → the
+  end" case is gone; the clamp to `0...metrics.count` stays.
+- `addMetric` reads what the page already prints through 05
+  `TrackerPage.figureSpec(spec, entries, now:, where: .head, running: nil,
+  context: nil, viewer:)` and the same with `.row` (the JS passes no clock
+  and no context), then 05 `TrackerPage.repeatsFigure` over each.
+
 ---
 
 ## 4. Port order and dependencies
 
 | Step | Swift files | Depends on (this spec) | Depends on (other specs) |
 |---|---|---|---|
-| 1 | `Units.swift`: the enums and tables, `isDimension`, `isUnitOf`, `unitsForDimension`, the systems, the conversions, `decimalsFor`, `stepFor`, `unitWords`, `measureFields`, `pickedUnit`, `recogniseUnit` | | 01 `LexEnum`, `JSONValue`, `jsNumber`; 06 `JSText.trim`, `JSText.collapseWS` |
+| 1 | `Units.swift`: the enums and tables, `isDimension`, `isUnitOf`, `unitsForDimension`, the systems, the conversions, `decimalsFor`, `stepFor`, `unitWords`, `measureFields`, `pickedUnit`, `recogniseUnit` | | 01 `UnitSystem`, `MeasureDimension`, `MeasureUnit` (`Model/Enums.swift`, extended here), `LexEnum`, `JSONValue`, `jsNumber`; 06 `JSText.trim`, `JSText.collapseWS` |
 | 2 | `Measure.swift` and `Units.swift`'s printing: `measureOf`, `measureOfSpec`, `displayUnit`, stored and display, `formatNumberIn`, `formatMeasure`, `formatStoredMeasure`, `paceUnit`, `formatPace`, `formatSpeed`, `baseToStored` | 1 | 01 `SpaceURI.isSpace`, `SpaceURI.parse`, `jsRound`, `jsNumberString`, `Scale.pow10`; 04 `DurationText.clockText`; 06 `JSLocaleNumber.fixed` |
 | 3 | `Figures.swift` | 1, 2 | 01 `toStored`, `fromStored`, `jsTruthy`, `jsString`; 06 `JSText` (`isWhitespace`, `trim`) |
 | 4 | `FigureHelpers.swift` | 3 | 01 `jsToFixed`, `jsNumberString`, `Scale.clamp`; 04 `GoalStatus` (a type only) |
 | 5 | `MeasureRecord.swift` | 1 | 01 `Substrate` |
+| 6 | `TrackerMetrics.swift` | 1 to 4 | 01 `MetricDef`, `TrackerRef`, `EntryRef`, `FieldDef`, `jsNumber`, `jsString`, `jsRound`, `jsLocaleCompare`, `Array.stableSorted(by:)` (00 C-19); 04 `Analytics`, `Dates`, `DateWords` (with C-new-07-9's template), `Readings`, `DatasetSchema`, `JSFormat.formatNum`, `DurationText`, `GoalStatus`; 05 `Connections.unitFor`; 06 `JSText`; 09 `workout` (`isMovingField`, `movingUnitSeconds`, `timeUnitSeconds`, `paceDistanceFor`, `isWorkout`, `sportOf`) |
+| 7 | `MetricForm.swift` | 6 | 01 `toStored`; 05 `TrackerPage.figureSpec`, `TrackerPage.repeatsFigure`; 06 `JSText.clampText`; 08 `FieldPrivacy` (`hasFieldVisibility`, `metricInputs`, `metricReadsPrivate`, `metricVisibilityWords`, `partKeysOf`) |
 
 Steps 1 and 2 need only the K1 foundation plus 04's `clockText` and 06's
-`JSLocaleNumber`; step 5 needs only step 1. The second half's metrics come
-after step 4.
+`JSLocaleNumber`; step 5 needs only step 1. Step 6, the metrics, comes after
+step 4 and after 04's readings, dataset schema and chart buckets and 09's
+moving time and pace distance; step 7 after step 6 and 05's
+`TrackerPage.figureSpec`, so the second half lands later than the first
+(section "For 00 and the README": K2.4a).
 
 Who waits for this spec (its Swift ports call these by name): 04 `goals`,
 `goalText`, `goalForm`, `readings`, `dataset`, `checkinFlow`; 05 `trackerForm`,
@@ -1230,13 +2558,29 @@ Who waits for this spec (its Swift ports call these by name): 04 `goals`,
 second half's `trackerMetrics`; 02 (`setUnits`, `unitsViewer`,
 `cleanMeasure`). So this spec is ported before 04's goal stack (README K2.2).
 
+Who waits for the second half: 05 `trackerPage` (`metricTiles`, the period
+words, `deriveMetric`, `deriveMetrics`, `metricsOf`), 05 `boardTiles`
+(`metricLines`: `deriveMetrics`, `metricsOf`), 05 `trackerDraft`
+(`buildFields`: `cleanMetrics`, `suggestedLabel`), 05 `trackerForm`
+(`isBrokenMetric`); 08 `fieldPrivacy`
+(`metricProblem`, `suggestedLabel`); 02 `trackerStore` (`isBrokenMetric` in
+`joinChallengeByClone`); 12's screens: the tracker page and History
+(`metricsOf`, `isBrokenMetric`), someone else's tracker (`metricsOf`),
+Settings (`metricsSectionOffered`), How you log it (`metricsOnInputSwitch`),
+the columns editor (`durationUnitSeconds`) and the Metrics editor (every
+`metricForm` export and the options, categories, problems and names of
+`trackerMetrics`). 09 `workout` is a dependency, not a waiter (`workout.js`
+never imports `trackerMetrics`); 09's `defaultMetrics` vectors in 5.5.6 run
+`metricProblem` over its output.
+
 ---
 
 ## 5. Test vectors
 
 All vectors: `TZ=Europe/London`, Node 22, locale `en-US`; Swift suites pin
-`Locale(identifier: "en_US")` (only `deviceSystem` reads a locale, and only
-where a row names one). `V(system, did)` is `UnitsViewer(system:, did:)`.
+`Locale(identifier: "en_US")` (in 5.1 to 5.4 only `deviceSystem` reads a
+locale, and only where a row names one; 5.5 and 5.6 build `TrackerMetrics`
+with it). `V(system, did)` is `UnitsViewer(system:, did:)`.
 `ME = "did:plc:me"`, `THEM = "did:plc:them"`. Fixtures (record values as
 JSON; a holder is `FigureHolder(uri:value:)`):
 
@@ -1489,7 +2833,7 @@ forces `unit`.
 | Call | Expected |
 |---|---|
 | `formatMeasure(42195, dist, unit km)`, `(unit mi)` | `"42.20 km"`, `"26.22 mi"` |
-| `formatMeasure(100000, dist, unit km, trim)`, `(1000, dist, unit km, trim)` | `"100 km"`, `"1,000 km"` |
+| `formatMeasure(100000, dist, unit km, trim)`, `(1000000, dist, unit km, trim)` | `"100 km"`, `"1,000 km"` |
 | `formatMeasure(1000000, dist, unit m, trim)` | `"1,000,000 m"` |
 | `formatMeasure(1508.76, dist, unit yd)` | `"1,650 yd"` |
 | `formatMeasure(5000, dist, unit km, bare)` | `"5.00"` |
@@ -1516,7 +2860,7 @@ forces `unit`.
 |---|---|
 | `paceUnit(.metric)`, `paceUnit(.imperial)` | km, mi |
 | `formatPace(1650, 5000, system .metric)`, `(system .imperial)` | `"5:30 /km"`, `"8:51 /mi"` |
-| `formatPace(12630, 42195, bare, system .metric)` | `"4:17"` |
+| `formatPace(10830, 42195, bare, system .metric)` | `"4:17"` |
 | `formatPace(7200, 1000, system .metric)` | `"2:00:00 /km"` |
 | `formatPace(0, 5000)`, `formatPace(100, 0)` | `""`, `""` |
 | `formatPace(1, 1e9, system .metric)` | `"0:00 /km"` |
@@ -1603,8 +2947,8 @@ Read from the checkout with C-51's walk-up (skip outside a checkout; record an
   `MeasureDimension.allCases.map(\.rawValue).sorted()`.
 - `sql/025_units.sql`: every match of `IN \(('distance'[^)]*)\)` (two at
   HEAD), split on `,\s*` with quotes removed and sorted, equals the same.
-- `mcp/src/units.js`: every line `<id>: lin(<expr>),` (ids quoted or not)
-  names a `MeasureUnit` or `m/s`, and `<expr>` is the factor's JS text: `1000`,
+- `mcp/src/units.js`: every line `<id>: lin(<expr>),` (ids quoted or not; a
+  trailing `// …` comment allowed, as on the `m/s` line) names a `MeasureUnit` or `m/s`, and `<expr>` is the factor's JS text: `1000`,
   `1609.344`, `1`, `0.9144`, `0.3048`, `0.01`, `0.0254`, `0.001`, `1000`,
   `453.59237`, `1`, `28.349523125`, `1`, `1000`, `29.5735295625`, `1`, `1 /
   3.6`, `0.44704`, `1` (in the file's order: km, mi, m, yd, ft, cm, in, mm,
@@ -1807,6 +3151,7 @@ scale: 3 }`; "same" means equal to the input.
 | `dataset`, `{ name "L", fields "x" }` | same |
 | `dataset`, `{ name "L", fields [.null, { key "w", type "number", dimension "mass", unit "kg", scale 1 }] }` | `fields [.null, { key "w", type "number", dimension "mass", unit "g", scale 1 }]` |
 | `dataset`, `{ rollups [{ key "v", expr "a", dimension "mass", unit "g", scale 0 }] }` | same |
+| `dataset`, `{ fields [{ key "e", type "", dimension "mass", unit "g", scale 1 }] }` | `{ fields [{ key "e", type "", unit "g", scale 1 }] }` (`measureOf` measures this column; `cleanMeasure` does not, fact 6) |
 | `game`, `{ name "Darts", roundFields [{ key "points", type "number", dimension "mass", unitOverride "lb" }, { key "darts", type "number" }] }` | `roundFields [{ key "points", type "number" }, { key "darts", type "number" }]` |
 | `game`, `{ name "Darts", dimension "mass" }` | `{ name "Darts" }` |
 | `time`, `list`, `project` with `{ name "X", unit "min", dimension "distance", unitOverride "mi" }` | `{ name "X", unit "min" }` each |
@@ -1825,6 +3170,730 @@ expr "reps * weight", dimension "mass", unitOverride "lb" }, { key "odd", expr
 `{ key "time", type "duration" }`; `load` unchanged; rollups → `[{ key
 "volume", expr "reps * weight", dimension "mass" }, { key "odd", expr "reps"
 }, { key "sets", expr "reps" }]`.
+
+### 5.5 Metrics (`TrackerMetricsTests`)
+
+Produced by `check-metrics.mjs` (23 groups, 1061 checks, all asserted) and
+throwaway scripts in the scratch directory importing
+`src/utils/trackerMetrics.js` with the bench's fixtures, copied from
+`check-metrics.mjs` lines 50 to 190 (every printed value). `TM` is
+`TrackerMetrics(cal:locale:words:)` for `Europe/London` and `en_US`; `D(t,
+entries, m, opts)` is `TM.deriveMetric(t, entries, m, now: NOW, …)` with
+`system: .metric` unless a row says otherwise, and `viewer:` `V(metric,
+nil)` (the bench sets no registry, so no one is the owner unless `owner:
+true` is passed). `NOW = 2026-10-18T20:20:00Z` (Sunday 18 October, 21:20
+BST); `LATER = 2026-10-20T09:00:00Z` (Tuesday of a new week, nothing in
+it). `MET(extra)` = `{ key "m", label "A metric", basis "value",
+aggregation "sum", period "week", ...extra }`.
+
+Fixtures (`at://ME/…`, `ME = "did:plc:me"`):
+
+- `FREE_RUN(extra)`: `…number/3krun`, `{ name "Run", inputMethod "value",
+  unit "km", scale 1, ...extra }`; entries one per day, value = km × 10,
+  `createdAt` 07:00Z, on `2025-12-31` 21.1, `2026-09-30` 8, `2026-10-05`
+  10, `2026-10-11` 6 (last week's Sunday), `2026-10-12` 5, `2026-10-14`
+  4.5, `2026-10-18` 7.2 (`RUN_DAYS`).
+- `METRE_RUN(extra)`: `…number/3krunm`, `{ name "Run", inputMethod
+  "value", dimension "distance", unit "m", scale 3, ...extra }`; the same
+  days, value = km × 10^6.
+- `FOCUS`: `…time/3kwork`, `{ name "Focus", inputMethod "clock",
+  categories ["Deep work", "Admin"] }`; sessions (`startedAt`
+  `<date>T<hh>:00:00Z`): `2026-10-10` 09 7200 Deep work, `2026-10-12` 09
+  3600 Deep work, `2026-10-12` 14 1800 Admin, `2026-10-14` 10 5400 Deep
+  work, `2026-10-18` 08 2700 Deep work, and `2026-10-15` Admin with no
+  value (skipped).
+- `STRENGTH`: `…dataset/3kgym`, `{ name "Strength", inputMethod "form",
+  fields [ exercise text, sets number 0, reps number 0, weight number
+  dimension mass unit g scale 1 ], rollups [{ key "volume", label
+  "Volume", expr "sets * reps * weight", dimension "mass", unit "g" }] }`;
+  rows (date, hour, exercise, sets, reps, kg): `2026-10-05` 18 Squat 3 5
+  95; `2026-10-12` 18 Squat 3 5 100; `2026-10-12` 19 Bench 3 5 60;
+  `2026-10-15` 18 Squat 3 5 105; `2026-10-15` 19 Pull-up 3 8 and no
+  weight. `STRENGTH_KG`: the same with `weight` `unit "kg", scale 1` (no
+  dimension), the total `unit "kg", scale 0`, and weights stored in kg ×
+  10.
+- `RIDE(time)`: `…dataset/3kride`, `{ name "Ride", inputMethod "form",
+  fields [ { distance, label "Distance", number, dimension distance, unit
+  m, scale 3 }, { time, label "Moving time", duration, unit "min", scale
+  0, ...time }, { hr, label "Heart rate", number, unit "bpm", scale 0 } ]
+  }`. `TRIPS`: `2026-10-12` 30 km 70 min, `2026-10-14` 20 km 50 min,
+  `2026-10-15` 10 km no time, `2026-10-16` no distance 30 min.
+  `PACE` = `{ key "pace", basis "ratio", field "time", over "distance",
+  aggregation "sum", period "all" }`, `SPEED` its reverse (`key "speed"`).
+- `WORKOUT(sport, name)`: `…dataset/3k<sport>`, `{ name, inputMethod
+  "form", entryMode "workout", sport, fields [ distance as `RIDE`'s, {
+  moving, label "Moving time", duration, unit "s", scale 0 }, { hr, label
+  "Average heart rate", number, unit "bpm", scale 0 } ] }`; `LAP(date, m,
+  s)` a row with distance m × 1000 and moving s; `WPACE` = `{ key "pace",
+  basis "ratio", field "moving", over "distance", aggregation "sum", period
+  "week" }`.
+- `OVERNIGHT`: `…number/3ktemp`, `{ name "Overnight", inputMethod
+  "value", dimension "temperature", unit "°C", scale 2 }`; readings
+  `2026-10-12` 2.0, `2026-10-13` -1.5, `2026-10-18` 5.8 (value × 100).
+
+#### 5.5.1 The vocabulary, offers, windows, problems, kinds
+
+- Constants as in 1.5 (`maxMetrics` 8 … `ratioScale` 6; check-metrics
+  asserts them against the lexicon's knownValues and the `#metric` copies'
+  byte identity).
+- `metricsOfferedFor`: number with `value`, `counter`, `timer`, nil →
+  true; `toggle`, `rating` → false; `time` (any) and `dataset` → true;
+  `list`, `game`, `project`, nil substrate → false. `offersMetrics(nil)` →
+  false; `{ kind "number", value { inputMethod "counter" } }` → true.
+- `metricsOf`: ten objects → the first 8; `[1, null, {a}, "x", {b}]` →
+  `[{a}, {b}]`; a non-array → `[]`; a yes or no with metrics → `[]`.
+
+`metricWindow(period, now)`:
+
+| `now` | day | week | month | year |
+|---|---|---|---|---|
+| `NOW` | 2026-10-18 … 18 | 2026-10-12 … 18 | 2026-10-01 … 31 | 2026-01-01 … 12-31 |
+| `LATER` | 2026-10-20 … 20 | 2026-10-19 … 25 | 2026-10-01 … 31 | 2026-01-01 … 12-31 |
+| `2026-10-11T23:30:00Z` (Monday 00:30 BST) | | 2026-10-12 … 18 | | |
+| `2026-10-25T23:30:00Z` (the clock change, Sunday 23:30 GMT) | | 2026-10-19 … 25 | | |
+| `2028-02-10T12:00:00Z` | | | 2028-02-01 … 29 | |
+
+`all` and `"bogus"` → nil.
+
+`metricProblem` (`FREE_RUN` unless named; `MET` with the change):
+
+| Case | Expected |
+|---|---|
+| `MET()` | nil |
+| a non-object, nil | `{ basis, "" }` |
+| `{ substrate number, value { inputMethod toggle } }` | `{ input, "toggle" }` |
+| `{ substrate list, value { inputMethod note } }` | `{ input, "note" }` |
+| basis `field` on a number tracker | `{ basis, "field" }` |
+| period `fortnight` | `{ period, "fortnight" }` |
+| aggregation `median` | `{ aggregation, "median" }` |
+| basis `count` with aggregation `median`; aggregation `count` on value | nil; nil |
+| choice `x` on a number tracker; choice `""` | `{ choice, "x" }`; nil |
+| `FOCUS`, choice `Admin`; choice `Email` | nil; `{ choice, "Email" }` |
+| `RIDE`, field `cadence`; field `exercise` on `STRENGTH` (text) | `{ field, "cadence" }`; `{ field, "exercise" }` |
+| `RIDE`, field `time` (duration); `STRENGTH`, rollup `volume` | nil; nil |
+| `STRENGTH`, rollup `nope` | `{ rollup, "nope" }` |
+| `RIDE`, ratio field `nope` over `distance`; field `time` over `nope` | `{ field, "nope" }`; `{ over, "nope" }` |
+| `RIDE`, `PACE` with aggregation `median` | nil |
+| `OVERNIGHT`, `MET()` | `{ aggregation, "sum" }` |
+| the same with `mean`; basis `count` | nil; nil |
+| a number amount `{ unit "C", scale 1 }` (no `dimension`), `MET()` | nil (only a measured temperature refuses a Total) |
+
+`metricKind` and `metricTargetScale`, as `[kind, scale]`: `FREE_RUN` value
+`[number, 1]`; `METRE_RUN` value `[measure, 3]`; `FREE_RUN` count `[count,
+0]`, aggregation count `[count, 0]`; `FOCUS` value `[duration, 0]`; `RIDE`
+field time `[duration, 0]`, with `unit "hours"` `[duration, 0]`, with
+`unit "laps"` `[number, 0]`; field distance `[measure, 3]`; field hr
+`[number, 0]`; `STRENGTH` rollup volume `[measure, 0]`; `STRENGTH_KG`
+rollup volume `[number, 0]`; `STRENGTH` field weight `[measure, 1]`;
+`RIDE` `PACE` `[pace, 6]`, `SPEED` `[speed, 6]`, ratio hr over time
+`[ratio, 6]`; `RIDE(unit "laps")` `PACE` `[ratio, 6]`; an unknown basis
+`[nil, 1]`; a number amount with no scale `[number, 0]`.
+
+`durationUnitSeconds`: `s`, `sec`, `secs`, `second`, `seconds` → 1;
+`min`, `mins`, `min.`, `minute`, `minutes`, `m`, `" Min "` → 60; `h`,
+`hr`, `hrs`, `hour`, `hours`, `H` → 3600; `laps`, `""`, nil → nil.
+`columnSeconds`: a number column → nil; on `WORKOUT("run", "Running")`
+the column `{ key moving, type duration }` with unit `s` → 1, no unit →
+1, `min` → 60; the same no-unit column on `RIDE` → nil.
+
+#### 5.5.2 Deriving (`D`)
+
+The keys, in order: `key, label, basis, aggregation, period, periodWords,
+direction, kind, broken, problem, value, count, text, figure, unit,
+unitText, target, targetText, targetWords, status, series`.
+
+| Tracker, metric | `text` | `figure` | `unit` | `value` | `count` | status `unit` |
+|---|---|---|---|---|---|---|
+| `FREE_RUN`, `MET()` | `16.7 km` | `16.7` | `km` | 16.7 | 3 | `km` |
+| `MET(aggregation mean)` | `5.6 km` | `5.6` | `km` | 5.566666666666666 | 3 | |
+| `MET(max, all)` | `21.1 km` | | | 21.1 | 7 | |
+| `MET(min, month)` | `4.5 km` | | | 4.5 | 5 | |
+| `MET(latest, year)` | `7.2 km` | | | 7.2 | 6 | |
+| `MET(mean, all)` | `8.8 km` | | | 8.82857142857143 | 7 | |
+| `MET(basis count)` | `3` | `3` | `` | 3 | 3 | `` |
+| `MET(period day)` | `7.2 km` | | | 7.2 | 1 | |
+| `METRE_RUN`, `MET()` | `16.70 km` | `16.70` | `km` | 16700 | 3 | `m` |
+| the same, `system: .imperial` | `10.38 mi` | `10.38` | `mi` | 16700 | 3 | `m` |
+| `MET(mean)` | `5.57 km` | `5.57` | | 5566.666666666667 | 3 | |
+| `METRE_RUN(unitOverride mi)`, `owner: true` | `10.38 mi` | | `mi` | | | |
+| the same, no owner | `16.70 km` | | `km` | | | |
+| `FOCUS`, `MET()` | `3h 45m` | `3h 45m` | `` | 13500 | 4 | `s` |
+| `MET(choice Admin)` | `30m` | | | 1800 | 1 | |
+| `MET(mean)` | `56m` | | | 3375 | 4 | |
+| `MET(basis count)` | `4` | | | 4 | 4 | `` |
+| `MET()`, `live: { 1200.7, "Deep work" }` | `4h 05m` | | | 14700 | 4 | |
+| `STRENGTH`, rollup volume, week | `3,975.0 kg` | `3,975.0` | `kg` | 3975000 | 3 | `g` |
+| the same, imperial | `8,763.4 lb` | `8,763.4` | `lb` | 3975000 | 3 | `g` |
+| field weight, max, all | `105.0 kg` | | | 105000 | 4 | `g` |
+| `STRENGTH_KG`, rollup volume | `3,975 kg` | `3,975` | `kg` | 3975 | 3 | `kg` |
+| field reps, sum; mean | `23`; `5.75` | | `` | 23; 5.75 | 4 | `` |
+| `STRENGTH`, basis count | `4` | | | 4 | 4 | |
+| `RIDE`, field time | `2h 30m` | | `` | 9000 | 3 | `s` |
+| `RIDE`, ratio hr over time, all, one row 140 bpm and 70 min | `0.033` | | `` | 0.03333333333333333 | 1 | `` |
+| `RIDE`, ratio hr over distance, all, one row 1 bpm and 30 km | `0` | | | 0.000033333333333333335 | 1 | |
+| `FREE_RUN(scale 0, unit "pages")`, mean, rows 3 and 4 | `3.5 pages` | `3.5` | `pages` | 3.5 | 2 | |
+| `FREE_RUN(scale 0, unit "page")`, one row 1 | `1 page` | | `page` | 1 | 1 | |
+
+- `live` with the metric's choice `Admin` and the clock's `Deep work` →
+  1800 (not added); with `mean` → 3375 (not added); `live { seconds -5 }`
+  and `live { seconds "x" }` → 13500. The last bar of the live week:
+  `{ 2026-10-12, "Oct 12", "Week of Oct 12", 14700, "4h 05m", empty false
+  }`.
+- Latest between two rows on `2026-10-12` (value 50 at 20:00Z, 30 at
+  07:00Z) → `"5.0 km"` (the later `createdAt`).
+- Entries with no date, a `""` date, or a value `"x"` → `count` 0.
+- `RIDE`, field `hr`, all, one row whose `fields` are `[{ hr, "x" }, { hr,
+  140 }]` → `count` 0 (only the first `hr` is read); one row `[{ hr, "140"
+  }]` → `value` 140.
+- `FOCUS`, basis count, all → `count` 5 (the valueless entry skipped).
+- `LATER`, `FREE_RUN`, `MET()`: `text ""`, `value` nil, `count` 0, status
+  `{ none, met nil, current nil, unit "km" }`. Entries nil: the same with
+  status `indeterminate: true` and `unit ""`, `series []`.
+- `MET(goal { reach, 250, increase })`: `target` 25, `targetText "25 km"`,
+  status `{ reach, met false, progress 0.6679999999999999, current 16.7,
+  target 25, unit "km", direction "increase", label "16.7 / 25 km" }`.
+  `goal { reach, 100, decrease }`: `target` 10, `"10 km"`, `{ met false,
+  progress 1, label "16.7 / 10 km" }`.
+- `deriveMetrics(METRE_RUN(metrics [MET(key a), MET(key b, basis count)]))`
+  → `[["a", "16.70 km"], ["b", "3"]]`; `deriveMetrics(FREE_RUN)` → `[]`.
+
+Plain ratios (a form with columns `a` number scale 6 and `b` number scale
+0, ratio `a` over `b`, all; one row; produced by a throwaway script):
+
+| a / b | `value` | `text` |
+|---|---|---|
+| 0.4996 / 1000 | 0.0004996 | `0.001` |
+| 0.03125 / 1; -0.03125 / 1 | 0.03125; -0.03125 | `0.031`; `-0.031` |
+| 0.001234 / 1 | 0.001234 | `0.001` |
+| 0.12345 / 1 | 0.12345 | `0.123` |
+| 0.5 / 1; -0.5 / 1 | 0.5; -0.5 | `0.5`; `-0.5` |
+| 1.005 / 1; 2.345 / 1 | 1.005; 2.345 | `1`; `2.35` |
+| 1234.5678 / 1; 123456.789 / 1 | | `1,234.57`; `123,456.79` |
+| 0 / 1; 1 / 0 | 0; nil | `0`; `` |
+
+The ratio's `suggestedLabel` is `"A per B"`; its target spec `{ ratio, "",
+0.01, 3, scale 6, increase }`; `metricTargetText(33000)` and
+`metricTargetInputText(33000)` → `"0.033"`.
+
+#### 5.5.3 Series
+
+As `[key | label | long | value | text | empty]`, oldest first:
+
+- `FREE_RUN`, `MET()`: `2026-08-24 | Aug 24 | Week of Aug 24 | 0 | 0.0 km
+  | E`, the same for Aug 31, Sep 7, Sep 14, Sep 21; then `2026-09-28 | Sep
+  28 | Week of Sep 28 | 8 | 8.0 km`, `2026-10-05 | Oct 5 | Week of Oct 5 |
+  16 | 16.0 km`, `2026-10-12 | Oct 12 | Week of Oct 12 | 16.7 | 16.7 km`.
+- `MET(mean)`: the five empty weeks have value nil and text `""` (E);
+  `Sep 28` 8 `"8 km"`, `Oct 5` 8 `"8 km"`, `Oct 12` 5.566666666666666
+  `"5.6 km"`.
+- `MET(period day)`: `2026-10-12 | Oct 12 | Monday, Oct 12 | 5 | 5.0 km`,
+  `10-13 | Oct 13 | Tuesday, Oct 13 | 0 | 0.0 km | E`, `10-14 | Wednesday,
+  Oct 14 | 4.5`, `10-15`, `10-16`, `10-17` empty (`Thursday`, `Friday`,
+  `Saturday`), `10-18 | Oct 18 | Sunday, Oct 18 | 7.2 | 7.2 km`.
+- `MET(max, week)`, the last three: `[8, "8.0 km", false]`, `[10, "10.0
+  km", false]`, `[7.2, "7.2 km", false]`.
+- `MET(max, all)` (12 months, `2025-11-01` to `2026-10-01`): `Nov 25 |
+  November 2025 | nil | "" | E`, `Dec 25 | December 2025 | 21.1 | 21.1
+  km`, January to August 2026 empty (nil), `Sep 26 | September 2026 | 8 |
+  8.0 km`, `Oct 26 | October 2026 | 10 | 10.0 km`.
+- `METRE_RUN`, `MET(period month)`: `2026-05-01 | May 26 | May 2026 | 0 |
+  0.00 km | E`, June, July, August the same (`Jun 26 | June 2026`…),
+  `2026-09-01 | Sep 26 | September 2026 | 8000 | 8.00 km`, `2026-10-01 |
+  Oct 26 | October 2026 | 32700 | 32.70 km`.
+- `MET(period year)`: `2022-01-01 | 2022 | 2022 | 0 | 0.00 km | E`, 2023
+  and 2024 the same, `2025-01-01 | 2025 | 2025 | 21100 | 21.10 km`,
+  `2026-01-01 | 2026 | 2026 | 40700 | 40.70 km`.
+- `MET(period all)`: `2025-11-01 | Nov 25 | November 2025 | 0 | 0.00 km |
+  E`, `2025-12-01 | Dec 25 | December 2025 | 21100 | 21.10 km`, January to
+  August 2026 `0 | 0.00 km | E`, `September 2026 | 8000 | 8.00 km`,
+  `October 2026 | 32700 | 32.70 km`.
+- `FOCUS`, `MET()`, `live { 1200.7, "Deep work" }`: six empty weeks `0 |
+  0m | E` (Aug 24 to Sep 28), `2026-10-05 | 7200 | 2h`, `2026-10-12 |
+  14700 | 4h 05m`.
+- `FOCUS`, `MET(period day)`, texts: `10-12 "1h 30m"`, `10-13 "0m"`,
+  `10-14 "1h 30m"`, `10-15`, `10-16`, `10-17 "0m"`, `10-18 "45m"`.
+- `RIDE`, `PACE` with period week over trips `2026-10-12` 30 km 70 min and
+  `2026-10-06` 20 km 50 min, the last three: `2026-09-28 | Sep 28 | Week
+  of Sep 28 | nil | "" | E`, `2026-10-05 | Oct 5 | Week of Oct 5 | 0.15 |
+  2:30 /km`, `2026-10-12 | Oct 12 | Week of Oct 12 | 0.14 | 2:20 /km`.
+
+#### 5.5.4 Pace, speed, workouts and targets on the figure
+
+| Tracker, metric, entries | `text` | `figure` | `unit` | `value` | `count` |
+|---|---|---|---|---|---|
+| `RIDE`, `PACE`, `TRIPS` | `2:24 /km` | `2:24` | `/km` | 0.144 | 2 |
+| the same, imperial | `3:52 /mi` | `3:52` | `/mi` | 0.144 | 2 |
+| `RIDE`, `SPEED`, `TRIPS` | `25.0 km/h` | `25.0` | `km/h` | 6.944444444444445 | 2 |
+| the same, imperial | `15.5 mph` | `15.5` | `mph` | | |
+| `WORKOUT(swim, "Pool swims")`, `WPACE`, laps 1500 m 1680 s (10-12), 2000 m 2400 s (10-14), 1000 m 1150 s (10-18) | `1:56 /100 m` | `1:56` | `/100 m` | 1.1622222222222223 | 3 |
+| the same, imperial | `1:46 /100 yd` | | `/100 yd` | | |
+| the swim, field distance, sum, week | `4,500 m` | `4,500` | `m` | 4500 | 3 |
+| the same, imperial | `4,921 yd` | | `yd` | | |
+| `WORKOUT(row, "Erg")`, `WPACE`, 2000 m 500 s | `2:05 /500 m` | | `/500 m` | 0.25 | 1 |
+| `WORKOUT(run, "Running")`, `WPACE`, 10200 m 3130 s | `5:07 /km` | | `/km` | 0.30686274509803924 | 1 |
+| the run, field distance | `10.2 km` | | `km` | 10200 | 1 |
+
+Status units: pace `s/m`, speed `m/s`, a distance `m`. `PACE` with `goal {
+reach, 150000, decrease }`: `target` 0.15, `targetText "2:30 /km"`, status
+`{ reach, met true, progress 0.96, current 0.144, target 0.15, unit "s/m",
+direction "decrease", label "2:24 / 2:30 /km" }`. `RIDE`, field `cadence`
+(gone): `kind` nil, `broken` true, `problem { field, cadence }`, every text
+`""`, status indeterminate.
+
+Edge cases (a throwaway script):
+
+| Case | `[text, value, targetText, targetWords, status type, met, progress, label]` |
+|---|---|
+| `OVERNIGHT`, `MET(mean)` | `["2.1 °C", 2.1, "", "", none, nil, nil, nil]` |
+| the same, imperial | `["35.8 °F", 2.1, …]` |
+| `OVERNIGHT`, `MET(min, goal { reach, -500, increase })` | `["-1.5 °C", -1.5, "-5 °C", "at least -5 °C", reach, true, 1, "-1.5 / -5 °C"]` |
+| the same, imperial | `["29.3 °F", -1.5, "23 °F", "at least 23 °F", reach, true, 1, "29.3 / 23 °F"]` |
+| `FREE_RUN` at `LATER`, `MET(goal { reach, 100, increase })` | `["", nil, "10 km", "at least 10 km", reach, false, 0, "0.0 / 10 km"]` |
+| the same with `max` | `["", nil, "10 km", "at least 10 km", reach, nil, 0, nil]` |
+| the same with `sum` and `decrease` | `["", nil, "10 km", "at most 10 km", reach, true, 0, "0.0 / 10 km"]` |
+| `FREE_RUN`, `MET(goal { reach, 0, increase })` | `["16.7 km", 16.7, "0 km", "at least 0 km", reach, true, 1, "16.7 / 0 km"]` |
+
+- Entries nil with `goal { reach, 250 }`: `target` 25, `"25 km"`, `"at
+  least 25 km"`, status `{ type reach, met nil, progress nil, current nil,
+  target nil, min nil, max nil, unit "", direction "increase", label nil,
+  indeterminate true }`, `series []`.
+- `MET(period decade, goal { reach, 250 })`: `kind` nil, `target` nil,
+  `targetText ""`, `targetWords ""`, status `{ reach, indeterminate true }`,
+  `periodWords ""`.
+- `label "  Mine  "` → `"Mine"`; `label "  "` → `"This week’s total"`; the
+  metric `"x"` (not an object) → `key ""`, `label "Total"`, `basis` nil,
+  `broken` true, `problem { basis, "" }`, `periodWords ""`.
+
+#### 5.5.5 Targets
+
+`metricTargetSpec` (`system: .metric` unless `I`):
+
+| Tracker, metric | Spec |
+|---|---|
+| `FREE_RUN`, `MET()` | `{ number, "km", step 0.1, decimals 1, scale 1, increase }` |
+| `METRE_RUN`, `MET()`; `I` | `{ measure, "km", 0.1, 2, 3, increase, distance, signed false }`; unit `"mi"` |
+| `FREE_RUN`, count | `{ count, "", 1, 0, 0, increase }` |
+| `FOCUS`, `MET()` | `{ duration, "", 60, 0, 0, increase }` |
+| `RIDE`, `PACE`; `I` | `{ pace, "/km", per km, 5, 0, 6, decrease }`; `"/mi"`, per mi |
+| `RIDE`, `SPEED`; `I` | `{ speed, "km/h", 0.1, 1, 6, increase }`; `"mph"` |
+| `RIDE`, ratio hr over time | `{ ratio, "", 0.01, 3, 6, increase }` |
+| `RIDE`, field hr | `{ number, "bpm", 1, 0, 0, increase }` |
+| `STRENGTH`, rollup volume | `{ measure, "kg", 0.1, 1, scale 0, increase, mass, signed false }` |
+| `STRENGTH_KG`, rollup volume | `{ number, "kg", 1, 0, 0, increase }` |
+| `OVERNIGHT`, `MET(mean)` | `{ measure, "°C", 0.1, 1, 2, increase, temperature, signed true }` |
+| swim, `WPACE`; `I` | `{ pace, "/100 m", per m, count 100, 5, 0, 6, decrease }`; `"/100 yd"`, per yd |
+| row, `WPACE` | `{ pace, "/500 m", per m, count 500, … }` |
+| unknown basis | nil |
+
+Round trips, `[toStored(display), toDisplay(stored), inputText(stored),
+text(stored)]`:
+
+| Tracker, metric, display, system | Expected |
+|---|---|
+| `METRE_RUN`, `MET()`, 10, M | `[10000000, 10, "10", "10 km"]` |
+| the same, 6.21, I | `[9994026, 6.209999850870914, "6.21", "6.21 mi"]` |
+| `FREE_RUN`, 25; 2.55 | `[250, 25, "25", "25 km"]`; `[26, 2.6, "2.6", "2.6 km"]` |
+| `FREE_RUN`, count, 12.4 | `[12, 12, "12", "12"]` |
+| `FOCUS`, 3600 | `[3600, 3600, "3600", "1h"]` |
+| `RIDE`, `PACE`, 330 and `"5:30"`, M | `[330000, 330, "5:30", "5:30 /km"]` |
+| `RIDE`, `PACE`, `"8:51 /mi"`, I | `[329948, 530.999834112, "8:51", "8:51 /mi"]` |
+| `RIDE`, `PACE`, 0 and `"0:00"` | `[nil, nil, "", ""]` |
+| `RIDE`, `SPEED`, 25, M | `[6944444, 24.9999984, "25", "25 km/h"]` |
+| `RIDE`, `SPEED`, 15.5, I | `[6929120, 15.5, "15.5", "15.5 mph"]` |
+| `RIDE`, ratio hr over time, 0.033 | `[33000, 0.033, "0.033", "0.033"]` |
+| `STRENGTH`, volume, 4000, M | `[4000000, 4000, "4000", "4,000 kg"]` |
+| `STRENGTH`, volume, 8800, I | `[3991613, 8800.000317465658, "8800", "8,800 lb"]` |
+| `OVERNIGHT`, mean, -5, M; 23, I | `[-500, -5, "-5", "-5 °C"]`; `[-500, 23, "23", "23 °F"]` |
+| swim, `WPACE`, `"1:56"`, M | `[1160000, 115.99999999999999, "1:56", "1:56 /100 m"]` |
+| swim, `WPACE`, `"1:46 /100 yd"`, I | `[1159230, 105.99999119999998, "1:46", "1:46 /100 yd"]` |
+| row, `WPACE`, `"2:05"` | `[250000, 125, "2:05", "2:05 /500 m"]` |
+| `METRE_RUN`, `""`, nil, `"abc"` | `[nil, nil, "", ""]` each |
+
+- Seeds, `METRE_RUN`, I: 6.21 with seed 10000000 → 10000000; 6.2 with the
+  same seed → 9977933; `"6.21"` with seeds `[{ stored "x" }, { stored
+  10000000 }]` → 10000000.
+- `metricTargetInputText`: `METRE_RUN` 10000000 I → `"6.21"`; `PACE`
+  330000 M → `"5:30"`; `PACE` 205052 I → `"5:30"`.
+- `metricTargetText`: `PACE` 150000 M → `"2:30 /km"`; `SPEED` 6944444 I →
+  `"15.5 mph"`; `FOCUS` 18000 → `"5h"`; count 12 → `"12"`; nil → `""`.
+  `metricTargetToDisplay` on an unknown basis → nil.
+
+`parsePace`: `"5:30"` 330; `"1:05:30"` 3930; `"5:30 /km"`, `"5:30/km"`,
+`"5:30 per km"`, `"5:30 min/km"`, `" 5:30 /KM. "`, `"5:30 /kilometres"`
+330; `"8:03 /mi"`, `"8:03 per mile"` 483; `"1:52 /100 m"`, `"1:52 /100m"`
+112; `"2:05 per 500 m"` 125; `"1:46 /100 yd"` 106; `"5"` 300; `"5.5"`
+330; `"4:05 /kms"` 245; `"5:30 /mile"`, `"5:30/100yd"`, `"5:30 per 100
+yards"` 330; `"5:5"` 305; `"0:30"` 30; `"1:00:00"` 3600; `"5:30 km"`,
+`"5:60"`, `"0"`, `""`, nil, `"fast"`, `"-5:00"` nil.
+
+`paceText`: 330 `"5:30"`; 3930 `"1:05:30"`; 3600 `"1:00:00"`; 59.6
+`"1:00"`; 59.4 `"0:59"`; 483.4 `"8:03"`; 0, -1, nil, NaN `""`.
+
+`metricGoalOf`: nil → nil; `{ reach, 10 }` → `{ 10, increase }`; with
+`decrease` → `{ 10, decrease }`; with `sideways` → `{ 10, increase }`;
+`{ streak, 10 }`, `{ reach }`, `{ reach, "x" }`, `{ reach, null }`,
+`{ targetValue 5 }` (no type) → nil; `{ reach, "12" }` → `{ 12, increase
+}`; `{ reach, "" }` → `{ 0, increase }`; `{ reach, true }` → `{ 1,
+increase }`.
+
+#### 5.5.6 What it counts, names, keys, a fresh metric
+
+"A temperature" in this group is `OVERNIGHT` (a measured temperature; an
+undimensioned `unit "C"` amount sums like any other).
+
+`metricOptions`, as `[id, label, kind, aggregations, categories, implied]`
+(`implied` is the option's own `aggregation`):
+
+- `FREE_RUN`: `[value, "The amount", number, sum…latest, false, nil]`,
+  `[count, "Days logged", count, [], false, count]`. `METRE_RUN`: the
+  amount's kind `measure`. A temperature amount: its aggregations `mean,
+  max, min, latest`.
+- `FOCUS`: `[value, "Time", duration, all five, true, nil]`, `[count,
+  "Sessions", count, [], true, count]`.
+- `STRENGTH`: `field:sets "Sets" number`, `field:reps "Reps" number`,
+  `field:weight "Weight" measure`, `rollup:volume "Volume" measure`,
+  `count "Rows"`.
+- `RIDE`: `field:distance "Distance" measure`, `field:time "Moving time"
+  duration`, `field:hr "Heart rate" number`, `count "Rows"`,
+  `ratio:time/distance "Pace" pace` (implied sum), `ratio:distance/time
+  "Speed" speed`. `RIDE(unit "laps")`: `field:time` is `number` and there
+  is no Pace or Speed.
+- `RIDE` plus `{ climb, "Climb time", duration, unit "s" }`: `Pace (Moving
+  time, Distance)` `ratio:time/distance`, `Speed (Moving time, Distance)`
+  `ratio:distance/time`, `Pace (Climb time, Distance)`
+  `ratio:climb/distance`, `Speed (Climb time, Distance)`
+  `ratio:distance/climb`.
+- `WORKOUT(run, "Running")`: `field:moving "Moving time" duration`,
+  `field:hr "Average heart rate" number`, `ratio:moving/distance "Pace"`.
+- A yes or no: `[]`.
+
+`metricOptionId`: `{ value }` `value`; `{ count }` `count`; `{ field,
+distance }` `field:distance`; `{ rollup, volume }` `rollup:volume`; `{
+ratio, time, distance }` `ratio:time/distance`; `{ field }`
+`field:`; `{ ratio }` `ratio:/`; `{ zzz }` `zzz`; `{}`, nil `""`.
+`metricCategories`: `FOCUS` `["Deep work", "Admin"]`; `FREE_RUN` `[]`;
+`["A", "", "  ", "B", 3]` → `["A", "B"]`.
+
+`withMetricOption`:
+
+| Metric, option | Expected |
+|---|---|
+| `{ period week }`, `RIDE`'s `field:distance` | `{ basis field, field distance, aggregation sum, period week }` |
+| `{ key k, label L, basis field, field distance, aggregation max, period month, goal }`, `RIDE`'s Pace | `{ key k, label L, basis ratio, field time, over distance, aggregation sum, period month }` (no goal) |
+| the same metric, `field:distance` | unchanged, goal kept |
+| `{ key k, basis count, aggregation count, period week }`, `field:distance` | `{ key k, basis field, field distance, aggregation sum, period week }` |
+| `{ basis count, aggregation sum, period week }`, a temperature's `value` | `{ basis value, aggregation mean, period week }` |
+| `{ choice Admin, … sum, week }`, `FOCUS`'s `value` | `{ basis value, choice Admin, aggregation sum, period week }` |
+| the same, `FREE_RUN`'s `value` | the choice dropped |
+| `{ zed 1, period week, aggregation max }`, `FREE_RUN`'s `value` | `{ basis value, aggregation max, period week, zed 1 }` |
+
+`suggestedLabel` (`MET` with the change):
+
+| Tracker, metric | Label |
+|---|---|
+| `FREE_RUN`: sum week; sum all; mean week | `This week’s total`; `Total`; `Daily average this week` |
+| max all; min month; latest all | `Best day`; `Lowest day this month`; `Latest` |
+| count month; aggregation count, year | `Days logged this month`; `Days logged this year` |
+| `METRE_RUN`: sum week; max all; min day | `This week’s distance`; `Longest day`; `Shortest day today` |
+| a temperature: mean week; max all; min all | `Daily average this week`; `Highest`; `Lowest` |
+| `FOCUS`: sum week; Admin sum month | `This week’s time`; `This month’s admin` |
+| mean all; Deep work mean all | `Average session`; `Average deep work session` |
+| max all; Deep work max all; latest all | `Longest session`; `Longest deep work session`; `Latest session` |
+| count week; Admin count week | `Sessions this week`; `Admin sessions this week` |
+| `STRENGTH`: weight max all; volume sum week | `Heaviest`; `This week’s volume` |
+| reps max week; reps min all; count week | `Most reps this week`; `Least reps`; `Rows this week` |
+| reps aggregation count all; reps mean month; reps latest all | `Rows with reps`; `Average reps this month`; `Latest reps` |
+| `RIDE`: distance max all; time max all; hr max all | `Longest ride`; `Longest ride`; `Most heart rate` |
+| `PACE`; pace week; speed month | `Pace`; `Pace this week`; `Speed this month` |
+| ratio hr over time, all; hr over `nope`, all | `Heart rate per moving time`; `Heart rate per nope` |
+| `RIDE` named `Bike ride`, distance max all; named `Abcdefghijklmnopq` | `Longest distance`; `Longest distance` |
+| a form whose column `hr` is labelled `HR`, mean week | `Average HR this week` |
+| `WORKOUT(run)`: distance max all; distance min month | `Longest run`; `Shortest run this month` |
+| moving max all; hr mean week; hr max all | `Longest moving time`; `Average heart rate this week`; `Highest average heart rate` |
+| count week; hr aggregation count week | `Runs this week`; `Runs with average heart rate this week` |
+| `WORKOUT(ride)`, count all; sport `kayak`, count week | `Rides`; `Workouts this week` |
+| a workout with no sport, distance max all | `Longest workout` |
+| a non-object; period `fortnight`; aggregation `median` | `Total`; `Total`; `This week’s total` |
+| `FOCUS`, a non-object; Deep work mean week | `Total time`; `Average deep work session this week` |
+
+`metricKeyFrom`: `"This week’s distance"` → `this-weeks-distance`;
+`"Today's time"` → `todays-time`; `"Café au lait"` → `cafe-au-lait`;
+`"  --Pace!!  "` → `pace`; `""`, nil → `""`; `"ÆØÅ"` → `a`; 70 × `a` → 64
+× `a`; 63 × `a` + `" b"` → 63 × `a`; `"日本語"` → `""`; `"Ｆｕｌｌ
+ｗｉｄｔｈ"` → `full-width`; `"ﬁve"` → `five`.
+`newMetricKey("Pace", ["pace", "pace-2"])` → `pace-3`; `("", [])` →
+`metric`; `(70 × a, [64 × a])` → 62 × `a` + `-2`.
+
+`freshAggregation` over each option: `FREE_RUN` `[value sum, count
+count]`; a temperature `value mean`; `FOCUS` `[value sum, count count]`;
+`STRENGTH` `[sets sum, reps sum, weight mean, volume mean, count count]`;
+`STRENGTH_KG` every column and total `sum`, count `count`; `RIDE` `[distance, time, hr sum, count count,
+both ratios sum]`; a weigh-in (`mass` amount) with no goal `mean`, with a
+`reach` goal aggregating `sum` → `sum`; a column `{ dimension speed, unit
+"m/s", scale 3 }` → `mean`.
+
+`newMetric`: `FREE_RUN` `{ this-weeks-total, "This week’s total", value,
+sum, week }`; `METRE_RUN` `this-weeks-distance`; a temperature `{
+daily-average-this-week, "Daily average this week", value, mean, week }`;
+`FOCUS` `this-weeks-time`; `STRENGTH` and `STRENGTH_KG` `{
+this-weeks-sets, "This week’s sets", field sets, sum, week }`; `RIDE` and
+`WORKOUT(run)` `{ this-weeks-distance, field distance }`; a yes or no
+nil; `FREE_RUN` with existing `[{ key this-weeks-total }]` →
+`this-weeks-total-2`.
+
+09's `workout.defaultMetrics("run")` (a cross-check, 09 owns it):
+`[{ this-weeks-distance, "This week’s distance", field distance, sum, week
+}, { pace-this-month, "Pace this month", ratio moving over distance, sum,
+month }, { longest-run, … max, all }, { runs-this-week, … count, week }]`;
+`"ride"`: `speed-this-month` (ratio distance over moving), `longest-ride`,
+`rides-this-week`. For each of the six sports every default has no problem on `WORKOUT(<sport>)`.
+
+#### 5.5.7 `cleanMetrics`
+
+Input, in order: `{ key " a ", label "  Two   spaces  ", basis " value ",
+aggregation " max ", period " week ", field "x", over "y", choice "  Admin
+ ", goal { reach, 12.6, decrease }, extra 1 }`, `{ label "Pace", basis
+ratio, field " time ", over " distance " }`, `{ label "Pace", basis count
+}`, `{ key "a", label "", basis field, field "w", goal { targetValue "7" }
+}`, `{ key "", label "", basis rollup }`, `{ basis zzz, field q, over r,
+label "Other" }`, `{ basis "" }`, `"x"`, nil, `[1]`. Output:
+
+1. `{ key "a", label "Two spaces", basis value, choice "Admin", aggregation
+   max, period week, goal { reach, 13, decrease } }`
+2. `{ key "pace", label "Pace", basis ratio, field "time", over
+   "distance", aggregation sum, period all }`
+3. `{ key "pace-2", label "Pace", basis count, aggregation count, period
+   all }`
+4. `{ key "a-2", label "", basis field, field "w", aggregation sum, period
+   all, goal { reach, 7, increase } }`
+5. `{ key "metric", label "", basis rollup, aggregation sum, period all }`
+
+- `keepUnknown`: `{ basis zzz, field " q ", over r, label "Other",
+  aggregation weird, period decade }` → `{ key "other", label "Other",
+  basis zzz, field "q", over "r", aggregation weird, period decade }`; `{
+  basis zzz, field " f ", over " o ", choice " c " }` → `{ key "metric",
+  label "", basis zzz, field "f", over "o", choice "c", aggregation sum,
+  period all }`.
+- Goals: `{ streak, 3 }`, `{ targetValue "" }`, `"x"` → none; `{ type
+  null, 4.5 }` → `{ reach, 5, increase }`; `{ reach, -2.5 }` → `{ reach,
+  -2, increase }`; `{ targetValue 5 }` (no type) → `{ reach, 5, increase
+  }`; `{ reach, "" }` → none (where `metricGoalOf` reads 0).
+- Ten `{ basis count, label "Rows" }` → 8, keys `rows`, `rows-2` …
+  `rows-8`. Four `{ basis value }` keyed `a`, `a`, `a` and one labelled
+  `A` → `a`, `a-2`, `a-3`, `a-4`.
+- Keys: 70 × `k` then 64 × `k` → lengths 64 and 64, the second ending
+  `kk-2`. `{ basis " value ", key " k ", label " a\n\tb  c " }` → key `k`,
+  label `"a b c"`.
+- Labels: 40 × `👨‍👩‍👧` → 35 graphemes (630 bytes, 280 UTF-16 units); 70
+  ASCII → 64; 300 × `語` → 192 bytes (64 graphemes). Choices: 50 ASCII →
+  40; 30 × `語` → 26.
+- A non-array → `[]`; `{ basis value, field x }` → `{ key metric, label
+  "", basis value, aggregation sum, period all }` (the field dropped); `{
+  basis count, field x, over y }` → no field or over; `{ basis count,
+  label 42 }` → `{ key "42", label "42", basis count, aggregation count,
+  period all }`; `[{ basis ratio, field t, over d }, { basis count }]` →
+  keys `metric`, `metric-2`, aggregations `sum`, `count`.
+
+### 5.6 The editor model (`MetricFormTests`)
+
+Produced by `check-tracker-form.mjs` (1382 checks; its groups "metrics:
+read back, patch and Save", "metrics: columns, totals and measures move
+them", "metrics: the editor model (metricForm)", and the two private-fields
+groups on `metricPrivacyLine` and `startTarget`) and a throwaway script
+importing `src/utils/metricForm.js` with the bench's fixtures (every
+printed value). `F` is `MetricForm(core: TM)`; `NOW_M =
+2026-10-18T20:20:00Z`; `system: .metric` unless `I`. Fixtures:
+
+- `RUN_M(extra)`: `at://ME/to.atpota.tracker.number/run`, `{ name "Run",
+  inputMethod "value", dimension "distance", unit "m", scale 3, ...extra
+  }` (the bench's `measuredRun` without presets). With `goal { reach, sum,
+  20000000, week, current }` it is the weekly-goal run.
+- `RUN_ENTRIES` (km, value km × 10^6, 07:00Z): `2026-09-20` 12.4,
+  `2026-10-02` 10, `2026-10-09` 12.1, `2026-10-12` 5.2, `2026-10-14`
+  12.1, `2026-10-18` 8.2 (October: 47.6 km).
+- `RUN_METRICS`: `{ this-month, "This month", value, sum, month }`, `{
+  longest-day, "Longest day", value, max, all, goal { reach, 10000000,
+  increase } }`, `{ days, "Days logged this month", count, count, month,
+  goal { reach, 12, increase } }`. `METRIC_RUN` = `RUN_M(metrics
+  RUN_METRICS)`, no goal.
+- `WATER`: `{ number, { name "Water", inputMethod "counter", scale 0 } }`.
+  `FLOSS`: `{ number, { name "Floss", inputMethod "toggle" } }`.
+- `READING`: `…time/reading`, `{ categories ["Fiction", "Non-fiction"],
+  metrics [{ fiction-week, "Fiction this week", value, choice Fiction,
+  sum, week }] }`.
+- `STRENGTH_F(metrics)`: as 5.5's `STRENGTH` with an undimensioned total
+  `volume`.
+- `METRIC_RIDE`: `…dataset/ride`, fields distance (m, 3) and `{ moving,
+  "Moving time", duration, unit "min", scale 0 }`; metrics `{
+  week-distance, "This week’s distance", field distance, sum, week, goal
+  60000000 increase }`, `{ longest-ride, "Longest ride", field distance,
+  max, all }`, `{ speed, "Speed", ratio distance over moving, sum, all,
+  goal 6944444 increase }`, `{ pace, "Pace this month", ratio moving over
+  distance, sum, month, goal 150000 decrease }`. `RIDE_ROWS`:
+  `2026-10-13` 30 km 70 min, `2026-10-16` 20 km 50 min.
+- `RIDE_OF(vis)`: a public form `Ride` with columns distance, moving (min),
+  `{ hr, "Heart rate", number, unit "bpm" }`, `{ kcal, "Calories", number,
+  unit "kcal" }`, each with `visibility` from `vis` (default hr private,
+  kcal unlisted).
+
+#### 5.6.1 The section, Add, the list
+
+- `metricsSectionOffered`: `METRIC_RUN`, `WATER`, `READING`, `STRENGTH_F`
+  → true; `FLOSS` → false, and true with `[{ key a, basis count }]`.
+- Eight adds on `METRIC_RUN` from `[]` (key, label, basis, aggregation,
+  period): `this-weeks-distance` "This week’s distance" week;
+  `this-months-distance` month; `this-years-distance` year;
+  `total-distance` "Total distance" all; `todays-distance` "Today’s
+  distance" day (all value, sum); `days-logged-this-week` "Days logged
+  this week" (count, count, week); `days-logged-this-month`;
+  `days-logged-this-year`. A ninth → nil.
+- `addMetric([])`, `.added`: the weekly-goal run → `{
+  this-months-distance, "This month’s distance", value, sum, month }`
+  (its head prints the week's total); the same run with a monthly goal
+  (80000000) → `this-weeks-distance`; `WATER` → `{ this-weeks-total,
+  "This week’s total", value, sum, week }`; `READING` → `{
+  this-months-time, "This month’s time", value, sum, month }`;
+  `METRIC_RIDE` → `{ this-weeks-distance, field distance, sum, week }`;
+  `STRENGTH_F([])` → `{ this-weeks-sets, "This week’s sets", field sets,
+  sum, week }`; `FLOSS` → nil.
+- With `[a, b, c]` (keys): move 0 by +1 → `b, a, c`; 2 by -1 → `a, c, b`;
+  0 by -1 → unchanged. Remove 1 → `[a, c]`, removed index 1; remove 7 →
+  removed nil. Restore → `a, b, c`; restoring `c` into `[a]` at index 5 →
+  `a, c`, at index -3 → `c, a`.
+
+#### 5.6.2 Editing
+
+From `this-weeks-distance` on `METRIC_RUN`, one change at a time (label,
+basis, aggregation, period; the key stays `this-weeks-distance`):
+
+| Change | After |
+|---|---|
+| `.period("month")` | `This month’s distance`, value, sum, month |
+| `.aggregation("max")` | `Longest day this month`, value, max, month |
+| `.period("all")` | `Longest day`, value, max, all |
+| `.option("count")` | `Days logged`, count, count, all |
+| `.period("week")` | `Days logged this week`, count, count, week |
+| `.label("Run days")` | `Run days` |
+| `.period("month")` | `Run days`, month (a typed name stays) |
+| `.label("")` | `""` |
+| `.period("year")` | `Days logged this year` (a blank name follows again) |
+
+- `.label(80 × "x")` → 64 characters. `.label("A")` on `{ label "A" }` →
+  unchanged. `.option("field:x")` on a number tracker → unchanged.
+- `{ runs, "Days run this month", value, count, month, goal 12 }` with
+  `.aggregation("sum")` → the goal dropped, label kept.
+- `this-weeks-distance` with `goal 20000000`: `.aggregation("mean")` →
+  `"Daily average this week"`, goal kept; `.aggregation("count")` →
+  `"Days logged this week"`, goal dropped.
+- `READING`'s added `this-months-time`: `.choice("Fiction")` → `"This
+  month’s fiction"`, choice Fiction; then `.choice(nil)` → `"This month’s
+  time"`, no choice key.
+
+#### 5.6.3 Targets
+
+`targetOf` (`METRIC_RUN` and `METRIC_RIDE`'s metrics):
+
+| Metric, system | `direction`, `display`, `text`, spec unit |
+|---|---|
+| `this-month` (no goal) | `none`, nil, `""`, `km` (spec `measure`, step 0.1, decimals 2, scale 3) |
+| `longest-day`, I | `increase`, 6.2137119223733395, `"6.21"`, `mi` |
+| `longest-day`, M | `increase`, 10, `"10"`, `km` |
+| `pace`, M | `decrease`, 150, `"2:30"`, `/km` |
+| `pace`, I | `decrease`, 241.4016, `"4:01"`, `/mi` |
+| `speed`, I | `increase`, 15.534278811739442, `"15.5"`, `mph` |
+| `days` | `increase`, 12, `"12"`, `""` (count) |
+
+`setMetricTarget` (the goal written):
+
+| Metric, change, system | Goal |
+|---|---|
+| `longest-day`, increase, 6.21 (and `"6.21"`), I | `{ reach, increase, 10000000 }` (the seed) |
+| `longest-day`, increase, 6.3, I | `{ reach, increase, 10138867 }` |
+| `longest-day`, increase, 12, M | `{ reach, increase, 12000000 }` |
+| `pace`, decrease, `"5:30"`, M | `{ reach, decrease, 330000 }` |
+| `speed`, increase, 25, M; 15.5, I | `{ reach, increase, 6944444 }` both |
+| `longest-day`, `.none` | no `goal` key |
+| `longest-day`, decrease, no display | `{ reach, decrease, 10000000 }` |
+| `longest-day`, increase, `""` | `{ reach, increase, 10000000 }` |
+| `this-month`, increase, `""` | unchanged (no goal) |
+| `this-month`, increase, no display | `{ reach, increase, 1000000 }` (1 km) |
+| `pace` without its goal, no direction, no display, M | `{ reach, decrease, 300000 }` |
+| `pace`, decrease, `"abc"`, M | `{ reach, decrease, 150000 }` (kept) |
+
+`startTarget` (the goal it adds):
+
+| Case | Goal |
+|---|---|
+| `longest-day` without its goal, `RUN_ENTRIES`, increase, M | `{ increase, 12400000 }` |
+| the same, I | `{ increase, 12391949 }` (7.7 mi) |
+| `this-month`, `RUN_ENTRIES`, M | `{ increase, 47600000 }` |
+| `longest-day`, entries nil, M; `[]`, I | `{ increase, 1000000 }`; `{ increase, 1609344 }` |
+| `days` without its goal, `RUN_ENTRIES`; entries nil | `{ increase, 5 }`; `{ increase, 1 }` |
+| `READING`'s `fiction-week`, entries nil | `{ increase, 3600 }` |
+| `pace` without its goal, `RIDE_ROWS`, decrease, M | `{ decrease, 145000 }` (2:25 /km, from 2:24) |
+| `pace`, entries nil, M; I | `{ decrease, 300000 }`; `{ decrease, 186411 }` (5:00 /mi) |
+| `pace`, entries nil, no direction, M | `{ decrease, 300000 }` |
+| `speed` without its goal, `RIDE_ROWS`, M | `{ increase, 6944444 }` |
+| `speed`, entries nil, M; I | `{ increase, 5555556 }`; `{ increase, 8940800 }` |
+| `longest-day` with its goal, decrease | `{ decrease, 10000000 }` (the amount kept) |
+| `{ key x, value, sum, period decade }`, `RUN_ENTRIES` | `{ increase, 1000000 }` (broken: the default) |
+| `{ basis zzz }` | unchanged |
+
+Private columns (check-tracker-form, now `2026-10-08T12:00` local, with
+the bench's rows): a metric on a private `hr` with joined rows → 1 (the
+default); the column made public but the parts still holding `hr` → 1;
+public `hr` with bare rows → 132; an unlisted `kcal` → 900.
+
+#### 5.6.4 Row words
+
+`metricRowMeta` (`METRIC_RUN` with `RUN_ENTRIES`, `METRIC_RIDE` with
+`RIDE_ROWS`, `NOW_M`):
+
+| Metric | Line |
+|---|---|
+| `this-month` ("This month") | `47.60 km` |
+| `this-month` labelled `Distance`; with `[]` | `47.60 km this month`; `Nothing this month` |
+| `longest-day`, M; I | `12.40 km all time`; `7.71 mi all time` |
+| `longest-day` with `[]`; `this-month` with `[]` | `Nothing yet`; `Nothing yet` |
+| any, entries nil | `""` |
+| `days` | `5` |
+| `pace` ("Pace this month") | `2:24 /km` |
+| `speed` ("Speed") | `25.0 km/h all time` |
+| `week-distance`; the same with a blank label | `50.00 km`; `50.00 km` |
+| `READING`'s `fiction-week` with `[]` | `Nothing yet` |
+| `{ d, "Run", value, sum, day }`; with `[]` | `8.20 km today`; `Nothing today` |
+
+`metricProblemWords`: field `Its column is gone`; over `A column it reads
+is gone`; rollup `Its total is gone`; choice `Its category is gone`; basis
+`It counts something this tracker doesn’t have`; input `This tracker
+doesn’t take metrics`; period and aggregation `This app can’t read it`;
+aggregation named `sum` `A temperature doesn’t add up`; nil `""`.
+
+`metricPrivacyLine` (`RIDE_OF`, check-tracker-form):
+
+| Case | Line |
+|---|---|
+| Pace (moving over distance) | `Pace uses Distance and Moving time, and both are public.` |
+| `{ Average heart rate, field hr, mean }` | `Average heart rate uses Heart rate, which is private. Its name and target stay in the public record.` |
+| Pace with moving private | `Pace uses Distance and Moving time, and Moving time is private, so it is too. Its name and target stay in the public record.` |
+| `{ Rides, count }` | `Rides counts rows, which are public.` |
+| a total `Beats` over moving and hr | `Beats uses Moving time and Heart rate, and Heart rate is private, so it is too. Its name and target stay in the public record.` |
+| Pace with `name: "My pace"` | `My pace uses Distance and Moving time, and both are public.` |
+| Pace with every column unlisted | `Pace uses Distance and Moving time, and both are off your profile.` |
+| no column with a visibility; in a space; a broken metric; not a form | `""` |
+
+#### 5.6.5 Logged as
+
+`metricsOnInputSwitch(RUN_METRICS, from, to)`, as `[key, target]`:
+value → toggle, counter → rating → `[]`; value → counter, counter →
+value, nil → counter → `[this-month nil, longest-day nil, days 12]`;
+timer → value, value → value, `""` → timer, value → `connected`, toggle →
+value → unchanged; `[]` from value to toggle → unchanged.
+
+Not in Swift (2.6.1, 3.7): `moveMetric` with `"1"` and `"1"` (JS coerces,
+→ `a, c, b`), with 1.5 (unchanged); `restoreMetric` with no index (→ the
+end); `setMetricTarget` with direction `"up"` (→ the stored direction) and
+a non-object metric (→ that value, as given: `"x"` → `"x"`).
 
 ---
 
@@ -1874,21 +3943,78 @@ was shot. The JS `Intl` behaviour quoted for 1e21 and half-away rounding is
 Node 22's ICU; the iOS build's 06 `JSLocaleNumber` must reproduce it in code,
 not by calling `NumberFormatter`.
 
+### Second pass (2026-12-16: web `ddecb23`): `trackerMetrics.js` and `metricForm.js`
+
+The second half. Both modules were read in full with `git show
+HEAD:<path>` (`trackerMetrics.js` 1264 lines, 44 exports; `metricForm.js`
+442 lines, 16 exports), with the benches and the files the header lists.
+`git diff ddecb23 HEAD` over `src/utils` and the benches is empty. Both
+modules arrived with 6fc6b4f (#163) and nothing in them changed after. The
+benches ran green under `TZ=Europe/London` with Node 22.23.5:
+`check-metrics.mjs` 1061 of 1061 (23 groups), `check-tracker-form.mjs` 1382
+of 1382, `check-workouts.mjs` 672 of 672, `check-tracker-models.mjs` 1633 of
+1633. Every vector in 5.5 and 5.6 that is not quoted from a bench was
+produced by throwaway scripts in the scratch directory that import the
+repo's modules by absolute path, with the benches' fixtures copied out of
+`check-metrics.mjs` and `check-tracker-form.mjs`; each group names its
+source.
+
+| Section | Change | Web source at HEAD |
+|---|---|---|
+| Header | the second half's scope, benches, semantic reads and builds-on | `trackerMetrics.js`, `metricForm.js`, the benches, the importers |
+| 0 | new: facts 13 to 25 (derived never stored, record numbers per basis, a duration column's time units, `metricTargetScale`, pace and speed, windows, broken metrics, temperature, the two locales, the running clock, what the rest of the app does, privacy, names and keys) | the same, the lexicons' `#metric` |
+| 1.5, 1.6 | new: every export (44 + 16), the private helpers that carry rules, dependencies and callers | the same, the importers' lists |
+| 2.1.8 | the callers line names `trackerMetrics`' pace and speed metrics | `trackerMetrics.js` |
+| 2.5 | new: inputs and coercions, which trackers carry metrics, problems in order, kinds and the target scale, windows, the points, the fold, the printers (C-new-07-8; a plain ratio's double rounding), targets and `parsePace`, the status, `deriveMetric` and the running clock, the series (C-new-07-9), options, names, keys, a fresh metric, `cleanMetrics` | `trackerMetrics.js`, `workout.js`, `readings.js`, `analytics.js`, `dataset.js` |
+| 2.6 | new: the section and the list, editing, the target row (`startTarget` never seeds from a private value), row words, the privacy line, `metricsOnInputSwitch` | `metricForm.js`, `fieldPrivacy.js`, `trackerPage.js` |
+| 3.1 | two rows and two test suites | |
+| 3.6, 3.7 | new: `TrackerMetrics.swift`, `MetricForm.swift` (C-new-07-7, C-new-07-8, C-new-07-10, C-new-07-11) | |
+| 4 | steps 6 and 7; who waits for the second half | the importers' lists |
+| 5.5, 5.6 | new: vectors | `check-metrics.mjs`, `check-tracker-form.mjs`, `check-workouts.mjs`, throwaway scripts |
+
+**Checked and unchanged.** The three lexicons' `#metric` defs are
+byte-identical, and their limits match the code: `metrics` at most 8
+(`MAX_METRICS`), `key`, `field` and `over` 64, `label` 64 graphemes and 640
+bytes (`METRIC_LABEL_MAX`, `cleanMetrics`), `choice` 40 graphemes and 80
+bytes. `hooks/useConnectionEditor.js` re-writes each `value` metric's
+target on connect (fact 23); it is 12's and is not ported here.
+`utils/challenge.js#templateFromTracker` never carries metrics, and
+`trackerStore#joinChallengeByClone` filters 09's defaults through
+`isBrokenMetric` (06 and 02 port them; 5.5.6 confirms none of the six
+sports' defaults is broken on its own workout). `utils/trackerForm.js`
+imports only `isBrokenMetric` from these modules; its target movers are
+05's. `workout.js` never imports `trackerMetrics.js` (a
+`check-workouts.mjs` check), so 09 is a dependency only.
+
+**Not verified.** No Swift was compiled for the API in 3.6 and 3.7. No
+screen was shot. The device-locale outputs (counts, plain ratios,
+free-text figures, durations, the series' labels and `long`) were produced
+only under `en-US`; another locale's digits and month words were not
+compared with Foundation's. `Intl.Segmenter`'s grapheme cut in
+`clampText` was not compared with Swift's `Character` on emoji sequences
+(06's `JSText.clampText` vectors own that). The private-fields vectors of
+5.6.3 and 5.6.4 are quoted from `check-tracker-form.mjs` (which ran green),
+not re-run separately. 05's static `TrackerPage` functions take no calendar
+or locale today; how they reach a `TrackerMetrics` (C-new-07-8) was not
+checked against 05's current draft, which another pass is editing.
+
 ### For 00 and the README
 
 **New Swift files (00 §4.1, §4.6, §1.1's tree gains `Util/Measure/`):**
 
 | Canonical path | Contents | Owner | Suite |
 |---|---|---|---|
-| `Util/Measure/Units.swift` | `UnitSystem`, `MeasureDimension`, `MeasureUnit`, `SportUnits`, `RecognisedUnit`, `UnitsViewer`, `Units` (tables, systems, `deviceSystem`, conversions, printing, pace and speed, `measureFields`, `pickedUnit`, `recogniseUnit`) | 07 | `UnitsTests`, `UnitsParityTests` |
+| `Util/Measure/Units.swift` | extensions of 01's `UnitSystem`, `MeasureDimension` and `MeasureUnit` (their members, C-new-07-2), `SportUnits`, `RecognisedUnit`, `UnitsViewer`, `Units` (tables, systems, `deviceSystem`, conversions, printing, pace and speed, `measureFields`, `pickedUnit`, `recogniseUnit`) | 07 | `UnitsTests`, `UnitsParityTests` |
 | `Util/Measure/Measure.swift` | `Measure`, `FigureHolder`, `FieldRef`, `FigureOpts`, `extension Units` (`measureOf`, `measureOfSpec`, `displayUnit`, `storedToDisplay`, `displayToStored`, `storedToBase`, `formatMeasure`, `formatStoredMeasure`, `baseToStored`) | 07 | `UnitsTests` |
 | `Util/Measure/Figures.swift` | `Figures` | 07 | `FiguresTests` |
 | `Util/Measure/FigureHelpers.swift` | `FigureHelpers`, `MeasuredChange`, `FigureSeed`, `FigureItemFields` | 07 | `FigureHelpersTests` |
 | `Util/Measure/MeasureRecord.swift` | `MeasureRecord` | 07 | `MeasureRecordTests` |
 
 Tests in `Tests/TrackerKitTests/Util/Measure/`. 00 §3.16 gains the
-single-owner types `UnitsViewer`, `Measure`, `FigureHolder`, `FigureOpts`,
-`MeasureDimension`, `MeasureUnit`, `UnitSystem` (owner 07).
+single-owner types `UnitsViewer`, `Measure`, `FigureHolder`, `FigureOpts`
+(owner 07), and lists `MeasureDimension`, `MeasureUnit` and `UnitSystem` as
+declared by 01 (`Model/Enums.swift`) and extended by 07
+(`Util/Measure/Units.swift`), as 01's C-new-01-1 and C-new-07-2 say.
 
 **Renames (00 §5):** none (a new spec). Name map for readers of the JS:
 `DIMENSIONS` → `MeasureDimension`, `UNITS` → `MeasureUnit` (`in` → `.inch`,
@@ -1916,10 +4042,13 @@ viewer registry → `UnitsViewer`, the `opts` bag → `FigureOpts`, a figures
   would be legal under §6.2 but shared across parallel Swift Testing suites,
   and the JS itself treats the registry as only a default.
 - **C-new-07-2 Enum names and homes.** `MeasureDimension`, `MeasureUnit`,
-  `UnitSystem` (never `Dimension`/`Unit`, Foundation classes), declared once
-  in `Util/Measure/Units.swift`; if 01 wants lexicon enums for `dimension`,
-  `unitOverride` and `preferences.units` in `Model/Enums.swift`, it declares
-  these same three there and 07 adds only extensions: one declaration each.
+  `UnitSystem` (never `Dimension`/`Unit`, Foundation classes). 01 declares
+  them once, cases and raw values only, in `Model/Enums.swift` (01's
+  C-new-01-1, with this spec's case names: `inch`, `litre`, `flOz`,
+  `celsius`, `fahrenheit`, `kmh`); 07 adds every member (`words`, `label`,
+  `base`, `scale`, `pickerOrder`, `unit(_:)`, `units`, `counterpart`,
+  `system`, `decimals`, `step`, `factor`, `toBase`, `fromBase`) in
+  extensions in `Util/Measure/Units.swift` and never declares them again.
 - **C-new-07-3 The device default reads the Region setting.**
   `Units.deviceSystem(locale:)`: `locale.region?.identifier` against
   `IMPERIAL_REGIONS` (US, LR, MM, PR, GU, VI, AS, MP, UM), else
@@ -1966,6 +4095,96 @@ viewer registry → `UnitsViewer`, the `opts` bag → `FigureOpts`, a figures
 first half)**: `Util/Measure/Units.swift`, `Measure.swift`, `Figures.swift`,
 `FigureHelpers.swift`, `MeasureRecord.swift` with 07 §5.1 to §5.4, including
 `UnitsParityTests`. After K1.1 (`JSText`, `JSLocaleNumber`), K1.2 (`JSONValue`,
-`LexEnum`, `jsNumber`), K1.3 (`Scale`, `SpaceURI`) and K2.1 (04's
+`LexEnum`, `jsNumber`, and 01's `UnitSystem`, `MeasureDimension` and
+`MeasureUnit` in `Model/Enums.swift`, which `Units.swift` extends), K1.3 (`Scale`, `SpaceURI`) and K2.1 (04's
 `clockText`); before K2.2, whose goal engine, goal words, goal form and
-readings call it. The second half's metrics item follows it.
+readings call it. K2.4a (below) follows it.
+
+**Second pass: new Swift files (00 §4.1, §4.6):**
+
+| Canonical path | Contents | Owner | Suite |
+|---|---|---|---|
+| `Util/Measure/TrackerMetrics.swift` | `TrackerMetrics` (the vocabulary statics, offers, problems, kinds, `metricTargetScale`, windows, targets, `parsePace`, `paceText`, `metricGoalOf`, `deriveMetric`, `deriveMetrics`, options, names, keys, `newMetric`, `cleanMetrics`), `MetricKind`, `MetricProblemCode`, `MetricProblem`, `MetricWindow`, `LiveSession`, `MetricBar`, `DerivedMetric`, `MetricBasisOption`, `MetricTargetSpec`, `MetricGoal`, `MetricChoice` | 07 | `TrackerMetricsTests` |
+| `Util/Measure/MetricForm.swift` | `MetricForm` (the section, Add, move, remove and restore, editing, the target row, row words, the privacy line, `metricsOnInputSwitch`), `MetricTargetDirection`, `MetricTargetRow`, `AddedMetric`, `RemovedMetric`, `MetricRemoval`, `MetricChange` | 07 | `MetricFormTests` |
+
+Tests in `Tests/TrackerKitTests/Util/Measure/`. 00 §3.16 gains the
+single-owner types `DerivedMetric`, `LiveSession`, `MetricKind`,
+`MetricBasisOption`, `MetricTargetSpec` (owner 07); a metric itself stays
+01's `MetricDef`.
+
+**Second pass: renames (00 §5):** none (new code). Name map for readers of
+the JS: `MAX_METRICS` → `TrackerMetrics.maxMetrics`, `METRIC_BASES` →
+`.bases`, `METRIC_AGGREGATIONS` → `.aggregations`, `METRIC_PERIODS` →
+`.periods`,
+`METRIC_SUBSTRATES` → `.substrates`, `BASES_FOR` → `.basesFor`,
+`PERIOD_WORDS` → `.periodWords`, `PERIOD_OPTIONS` → `.periodOptions`,
+`AGGREGATION_OPTIONS` → `.aggregationOptions`, `IMPLIED_AGGREGATION` →
+`.impliedAggregation`, `SERIES_LENGTH` → `.seriesLength`, `RATIO_SCALE` →
+`.ratioScale`; a metric object → `MetricDef`; `opts.live` →
+`LiveSession`; `metricOptions`' element → `MetricBasisOption`;
+`metricTargetSpec`'s result → `MetricTargetSpec`; `targetOf`'s result →
+`MetricTargetRow`; `METRIC_LABEL_MAX` → `MetricForm.labelMax`;
+`METRIC_PRIVATE_NOTE` → `MetricForm.privateNote`; `editMetric`'s patch
+object → `MetricChange`.
+
+**Second pass: proposed rulings:**
+
+- **C-new-07-7 Metrics files and type names.** The two files are
+  `Util/Measure/TrackerMetrics.swift` and `Util/Measure/MetricForm.swift`,
+  beside the first half (frozen together, rule 11). A metric is 01's
+  `MetricDef` everywhere (the record, 05's draft, every argument and
+  result here), never a second struct. `DerivedMetric` and `LiveSession`
+  are 07's, under the names 05 `TrackerPage.metricTiles` already uses.
+  `metricOptions`' element is `MetricBasisOption`, because 05
+  `ConnectionForm` has a `MetricOption`; `targetOf`'s result is
+  `MetricTargetRow`, because 06 `GroupsDraft` has a `MetricTarget`. The
+  other new names (`MetricKind`, `MetricProblemCode`, `MetricProblem`,
+  `MetricWindow`, `MetricBar`, `MetricTargetSpec`, `MetricGoal`,
+  `MetricChoice`, `MetricTargetDirection`, `AddedMetric`,
+  `RemovedMetric`, `MetricRemoval`, `MetricChange`) appear in no other spec.
+- **C-new-07-8 `TrackerMetrics` holds a calendar, a locale and date words;
+  the units viewer is per call.** Like 04 `Readings`, `TrackerMetrics(cal:
+  locale: words:)` is built from the store's `StoreClock` (calendar,
+  locale) and 04 `DateWords`, because counts, plain ratios, free-text
+  figures, durations and the series' labels print in the device locale
+  (fact 21). The statics (vocabulary, offers, problems, kinds, scales,
+  target conversions, options, names, keys, `cleanMetrics`) need neither.
+  Every function that reaches 07's first half takes `viewer: UnitsViewer`
+  with no default (C-new-07-1), and `now:` has no default (C-31). Ripple:
+  05 `TrackerPage.metricTiles`, `BoardTiles.metricLines` and whatever else
+  calls `deriveMetric(s)` take or build a `TrackerMetrics` from the same
+  clock and words they use for 04's `Readings`.
+- **C-new-07-9 04 adds a month-and-year template.** The series' `long`
+  for a month or all time is JS `toLocaleDateString(undefined, { month:
+  'long', year: 'numeric' })` ("October 2026"). 04's `DateTemplate` gains
+  `monthYearLong = "yMMMM"`; `TrackerMetrics` prints it through
+  `DateWords.string(_:_:)`.
+- **C-new-07-10 `MetricForm` takes `system:`, not a viewer.** Every figure
+  in the editor is the owner's, so the JS calls the core with `{ system,
+  owner: true }`. Swift: each `MetricForm` function that prints or converts
+  takes `system: UnitSystem` with no default, builds `FigureOpts(system:
+  system, owner: true)` and `UnitsViewer(system: system, did: nil)` (with
+  `owner` set the DID is never read). `addMetric` alone takes `viewer:`, for
+  05 `TrackerPage.figureSpec`. 12's Metrics editor passes
+  `store.unitsViewer.system`.
+- **C-new-07-11 05's draft holds `MetricDef`s.** 05 `TrackerDraft.metrics`
+  becomes `[MetricDef]?` (nil = the key absent, as now), replacing
+  `[JSONObject]?` ("typed once 07 names its row type"). The JS identity
+  checks (`editMetric` returning the same object) become `==` in 12's
+  editor.
+
+**Second pass: owner questions:** none new (I-new-07-1 stands; the next
+number is I-new-07-2).
+
+**Second pass: build plan (README Phase 2):** a new item **K2.4a Metrics on
+a tracker (07, second half)**: `Util/Measure/TrackerMetrics.swift` with 07
+§5.5 (`TrackerMetricsTests`), in 04's wave 4 together with K2.2's
+`Readings`, `ProjectModel`, `ProjectSteps`, `Completions` and 08's
+`FieldPrivacy` (their JS imports one another in a ring); after K2.1a, K2.4's
+`DatasetSchema`, 09's `workout` (moving time, pace distance, the sports) and
+05's `Connections.unitFor`; before K2.5, whose `TrackerDraft.buildFields`
+calls `cleanMetrics`. Then `Util/Measure/MetricForm.swift` with 07 §5.6
+(`MetricFormTests`), after `TrackerMetrics.swift`, 08's `FieldPrivacy`, 06's
+`JSText.clampText` and 05's `TrackerPage.figureSpec` and `repeatsFigure`;
+12's Metrics editor is its only screen. C-new-07-9's template lands with
+K2.1.

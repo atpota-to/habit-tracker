@@ -3,9 +3,11 @@
 // `toLocaleTimeString` option set the app uses is one `DateTemplate`, a
 // `DateFormatter` skeleton read with the injected locale and zone, on the
 // calendar a browser would use for that locale (`webLocale`: the locale's
-// default, never a calendar the iOS Calendar setting adds). `DateFormatter`
-// is not `Sendable`, so formatters are cached per (locale, zone, template)
-// behind a `Mutex` (C-78) and used inside the lock (00 §6.4 pitfall 11).
+// default, never a calendar the iOS Calendar setting adds), and from the
+// locale's identifier alone (never a `Locale`'s user preferences, which JS
+// never sees). `DateFormatter` is not `Sendable`, so formatters are cached per
+// (locale identifier, zone, template) behind a `Mutex` (C-78) and used inside
+// the lock (00 §6.4 pitfall 11).
 //
 // Linux and Darwin ICU differ in punctuation (`Monday, 4 January 2027` or
 // `Monday 4 January 2027`; U+202F or a space before `PM`): assert date words
@@ -61,9 +63,14 @@ public struct DateWords: Sendable {
     /// `date.toLocaleDateString(locale, options)` (or `toLocaleTimeString`) for
     /// the template's options.
     public func string(_ date: Date, _ template: DateTemplate) -> String {
-        let key = "\(locale.identifier)|\(cal.timeZone.identifier)|\(template.rawValue)"
-        let locale = DateWords.webLocale(self.locale)
+        // The locale is its identifier alone, as the web's `navigator.language`
+        // is: a Darwin `Locale` can carry user preferences its identifier
+        // doesn't show (`Locale.current`'s 24-hour override), so the formatter
+        // is built from the identifier and the key names every input.
+        let id = DateWords.webLocaleIdentifier(self.locale.identifier)
         let zone = cal.timeZone
+        let key = "\(id)|\(zone.identifier)|\(template.rawValue)"
+        let locale = Locale(identifier: id)
         return DateWords.formatters.withLock { cache in
             let formatter: DateFormatter
             if let cached = cache[key] {
@@ -94,15 +101,21 @@ public struct DateWords: Sendable {
     /// language and region's own default calendar is used, as JS does:
     /// Gregorian for most, Buddhist for th-TH, Persian for fa-IR. Other
     /// keywords (numbering system, hour cycle) stay.
+    /// Built from the identifier alone, never carrying a `Locale`'s user
+    /// preferences.
     static func webLocale(_ locale: Locale) -> Locale {
-        let id = locale.identifier
+        Locale(identifier: webLocaleIdentifier(locale.identifier))
+    }
+
+    /// `webLocale` on an identifier.
+    static func webLocaleIdentifier(_ id: String) -> String {
         if let at = id.firstIndex(of: "@") {
             let keywords = id[id.index(after: at)...].split(separator: ";").map(String.init)
                 .filter { !$0.lowercased().hasPrefix("calendar=") }
-            return Locale(identifier: keywords.isEmpty ? String(id[..<at]) : id[..<at] + "@" + keywords.joined(separator: ";"))
+            return keywords.isEmpty ? String(id[..<at]) : id[..<at] + "@" + keywords.joined(separator: ";")
         }
         var tokens = id.split(separator: "-", omittingEmptySubsequences: false).map(String.init)
-        guard let u = tokens.firstIndex(where: { $0.lowercased() == "u" }) else { return locale }
+        guard let u = tokens.firstIndex(where: { $0.lowercased() == "u" }) else { return id }
         var end = u + 1
         while end < tokens.count, tokens[end].count != 1 { end += 1 }
         var i = u + 1
@@ -114,7 +127,7 @@ public struct DateWords: Sendable {
             end -= j - i
         }
         if end == u + 1 { tokens.remove(at: u) } // an emptied -u- extension
-        return Locale(identifier: tokens.joined(separator: "-"))
+        return tokens.joined(separator: "-")
     }
 
     /// `hour: 'numeric'` is one hour letter: V8 asks ICU's pattern generator to

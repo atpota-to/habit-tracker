@@ -141,6 +141,27 @@ import Testing
         #expect(iso(cal.addingYears(1, to: cal.make(2028, 1, 29))) == "2029-03-01T00:00:00.000Z")
     }
 
+    /// The constructor's MakeFullYear reads 0…99 as 1900 + y; the setters and
+    /// the ISO parse don't (London, Node 22: `new Date(50, 0, 1, 12)`,
+    /// `new Date("0050-01-01T00:00")`, then `setDate`, `setHours(0,0,0,0)`,
+    /// `setMonth`, `setFullYear`).
+    @Test func makeReadsATwoDigitYearAsTheConstructorDoes() {
+        let cal = Self.london
+        #expect(iso(cal.make(50, 0, 1, 12)) == "1950-01-01T12:00:00.000Z")
+        #expect(iso(cal.make(99, 0, 1)) == "1999-01-01T00:00:00.000Z")
+        #expect(iso(cal.make(0, 0, 1)) == "1900-01-01T00:00:00.000Z")
+        #expect(iso(cal.make(100, 0, 1)) == "0100-01-01T00:01:15.000Z")
+        #expect(iso(cal.make(-1, 0, 1)) == "-000001-01-01T00:01:15.000Z")
+        let fifty = cal.parseLocal(day: "0050-01-01")!
+        #expect(iso(fifty) == "0050-01-01T00:01:15.000Z")
+        #expect(cal.parts(of: fifty).year == 50)
+        #expect(iso(cal.addingDays(1, to: fifty)) == "0050-01-02T00:01:15.000Z")
+        #expect(iso(cal.startOfDay(cal.addingDays(0, to: fifty))) == "0050-01-01T00:01:15.000Z")
+        #expect(iso(cal.addingMonths(1, to: fifty)) == "0050-02-01T00:01:15.000Z")
+        #expect(iso(cal.addingYears(1, to: fifty)) == "0051-01-01T00:01:15.000Z")
+        #expect(iso(cal.addingYears(-1900, to: cal.make(1950, 0, 1))) == "0050-01-01T00:01:15.000Z")
+    }
+
     @Test func dayKeyLeavesTheYearUnpadded() {
         let cal = Self.london
         #expect(cal.dayKey(cal.make(2026, 9, 20, 23, 59)) == "2026-10-20")

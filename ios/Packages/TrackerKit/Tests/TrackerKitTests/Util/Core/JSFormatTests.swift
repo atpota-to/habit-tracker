@@ -196,6 +196,24 @@ import Testing
         #expect(DateWords.webLocale(Self.enGB).identifier == "en_GB")
     }
 
+    /// The words are a function of the locale's identifier, as the web's
+    /// `navigator.language` is: on Darwin `Locale.current` carries user
+    /// preferences (a 24-hour override) its identifier doesn't show, and
+    /// whichever `Locale` value filled the formatter cache first used to win.
+    @Test func dateWordsReadTheLocaleIdentifierAlone() {
+        let date = Self.london.make(2026, 9, 20, 20, 5)
+        for current in [Locale.current, Locale.autoupdatingCurrent] {
+            let plain = Locale(identifier: current.identifier)
+            for template in DateTemplate.allCases {
+                let fromCurrent = DateWords(locale: current, cal: Self.london).string(date, template)
+                let fromPlain = DateWords(locale: plain, cal: Self.london).string(date, template)
+                #expect(fromCurrent == fromPlain, "\(current.identifier) \(template)")
+            }
+            #expect(JSLocaleNumber.fixed(1_234_567.891, digits: 2, locale: current)
+                == JSLocaleNumber.fixed(1_234_567.891, digits: 2, locale: plain), "\(current.identifier)")
+        }
+    }
+
     @Test func numericHourKeepsOneLetter() {
         #expect(DateWords.numericHour("HH:mm") == "H:mm")
         #expect(DateWords.numericHour("hh:mm a") == "h:mm a")

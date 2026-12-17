@@ -39,7 +39,7 @@ public enum JSLocaleNumber {
 /// A locale's number symbols as ICU formats them, read once per locale from
 /// `NumberFormatter` output (so grouping sizes, the minimum grouping digits of
 /// `es`/`pl`/`it` and native digits come out as the platform's ICU has them)
-/// and cached behind a `Mutex` (C-78).
+/// and cached per locale identifier behind a `Mutex` (C-78).
 struct NumberSymbols: Sendable {
     var decimal: String
     var group: String
@@ -53,10 +53,14 @@ struct NumberSymbols: Sendable {
 
     private static let cache = Mutex<[String: NumberSymbols]>([:])
 
+    /// The symbols of the locale's identifier alone, as the web's
+    /// `navigator.language` names a locale: a Darwin `Locale` can carry user
+    /// preferences its identifier doesn't show (custom grouping and decimal
+    /// symbols on `Locale.current`), and the cache is keyed by the identifier.
     static func of(_ locale: Locale) -> NumberSymbols {
         let id = locale.identifier
         if let cached = cache.withLock({ $0[id] }) { return cached }
-        let made = make(locale)
+        let made = make(Locale(identifier: id))
         cache.withLock { $0[id] = made }
         return made
     }

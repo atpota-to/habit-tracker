@@ -44,7 +44,10 @@ import Testing
             let ids = try #require(persona["presetIds"] as? [String])
             #expect(ids.allSatisfy { presets[$0] != nil }, "\(persona["id"] ?? "?") names a preset the catalogue lacks")
         }
-        let search = try #require(json["search"] as? [String])
+        // 05 §4.2 step 0 names the key `searchOrder` (SEARCH_PRESETS' ids).
+        #expect(json["search"] == nil)
+        let search = try #require(json["searchOrder"] as? [String])
+        #expect(search.count == 70)
         #expect(search.allSatisfy { presets[$0] != nil })
     }
 

@@ -23,7 +23,8 @@
  *   P/Sources/TrackerKit/Resources/onboarding-presets.json
  *       src/constants/onboardingPresets.js: { order, presets (PRESETS: id →
  *       preset, colour baked in), personas (PERSONAS), essentials
- *       (ESSENTIALS), search (SEARCH_PRESETS' ids) }.
+ *       (ESSENTIALS), searchOrder (SEARCH_PRESETS' ids) }. The presetFields
+ *       outputs are not in it: they are the test fixture below.
  *   P/Tests/TrackerKitTests/Fixtures/models-fixture.json
  *       scripts/check-tracker-models.mjs' fixture (F-models), through the
  *       verbatim copy in ios/Tools/models-fixture.mjs (checked against the
@@ -161,7 +162,7 @@ async function londonPart() {
     presets: P.PRESETS,
     personas: P.PERSONAS,
     essentials: P.ESSENTIALS,
-    search: P.SEARCH_PRESETS.map((p) => p.id),
+    searchOrder: P.SEARCH_PRESETS.map((p) => p.id),
   }
 
   // ---- Fixtures/models-fixture.json (F-models)

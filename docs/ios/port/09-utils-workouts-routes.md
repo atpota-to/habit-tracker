@@ -6,9 +6,10 @@ Scope of this file, at web `ddecb23`:
   read in full: `src/utils/route.js`, `src/utils/routeParse.js`,
   `src/services/routeFiles.js`, `src/services/routeParse.worker.js`
   (sections 1.1 to 1.4, 2.1 to 2.4, 3.2 to 3.5, 5.1 to 5.4).
-- Workouts and the import's model (P8.5, P8.7): `src/utils/workout.js`,
-  `src/utils/workoutImport.js`, `src/hooks/useWorkoutImport.js` (sections
-  1.5 to 1.7 and on, written in their own pass).
+- Workouts and the import's model (P8.5, P8.7, P8.6), each file read in
+  full: `src/utils/workout.js`, `src/utils/workoutImport.js`,
+  `src/hooks/useWorkoutImport.js` (sections 0.2, 1.5 to 1.7, 2.5 to 2.7,
+  3.6 to 3.8, W1 to W5 in 4, 5.5 to 5.7; the second pass).
 - Read for context, ported by other specs: `api/og.js` and `src/utils/og.js`
   (the OG card's route, 06 and 13), `src/screens/shared/RouteFigure.jsx`
   (12 §7.12), `src/screens/tracker/workout/ImportSheet.jsx` (12 §7.13), the
@@ -20,12 +21,17 @@ Scope of this file, at web `ddecb23`:
   `docs/design/companion-app.md` (the planned HealthKit import keys by the
   same `importRkey`).
 - Benches: `scripts/check-routes.mjs` (817 checks; its last four groups are
-  `workout.js`'s and belong to the second pass) and the `routeFiles.js`
-  groups of `scripts/check-workout-import.mjs` (168 checks in all).
+  `workout.js`'s, section 5.5.9), `scripts/check-workouts.mjs` (672 checks,
+  section 5.5; its presets and areas groups are 05's and 08's) and
+  `scripts/check-workout-import.mjs` (168 checks in all: the `routeFiles.js`
+  groups in 5.3, the `workoutImport.js` groups in 5.6, the overlay group
+  11's).
 
 Target: `ios/Packages/TrackerKit`. **Everything in sections 1 to 3 belongs in
-TrackerKit** and builds on Linux (Foundation only). The one Apple-only half
-is reading a picked file's bytes under its security scope, which 23 §6.18
+TrackerKit** and builds on Linux (Foundation only), except the import
+sheet's view model (3.8's `WorkoutImportViewModel`, app target), which
+holds the picked bytes and calls the store. The other Apple-only half is
+reading a picked file's bytes under its security scope, which 23 §6.18
 already specifies (`PickedFiles.read`, app target); TrackerKit takes those
 bytes and returns previews (3.5).
 
@@ -37,13 +43,25 @@ This spec builds on `01-model.md` (`JSONValue`, `RouteValue`,
 (`fieldPrivacy.splitRow`, which routes a stored route into the entry or the
 part), `02-store.md` (`importWorkouts`, `routeWriteState`,
 `heldEntryRkeys`), 23 §6.18 (`PickedFiles`, `WorkoutFileTypes`) and 12
-§7.12 to §7.13 (the drawing and the sheet). Other specs cite this one as
-"09 `route.storedRoute`", "09 `routeParse.summarise`" and so on.
+§7.12 to §7.13 (the drawing and the sheet). The second pass also builds
+on 07 (`Units`: `formatPace`, `formatSpeed`, `paceUnit`, `toBase`,
+`SportUnits`, `UnitSystem`, `MeasureUnit`, `UnitsViewer`; `Figures`:
+`measuredFigureStored`, `FigureHolder`, `FigureOpts`), 04
+(`DurationText`: `clockText`, `parseClock`; `JSFormat.formatNum`;
+`Dates`: `hhmm`, `routeDayWords`), 05 (`TrackerPage.dayWords`;
+`TrackerForm`: `routePublicWords`, `routesUnavailableNote`), 08
+(`FieldPrivacy.routeVisibility`), 01 (`toStored`, `fromStored`,
+`FormEntryMode`, `SpaceCopy`), 02 (`ImportWorkout`, `ImportResult`,
+`RouteWriteState`, `TrackerStore.importWorkouts`), 00 §3.12's
+`ToastCenter` and 13's `MinuteClock`. Other specs cite this one as "09
+`route.storedRoute`", "09 `routeParse.summarise`", "09
+`workout.rowFigure`" and so on.
 
 Every expected value quoted in section 5 was produced by running the JS under
 `TZ=Europe/London` with Node 22 (default locale `en-US`). Nothing in these
-four files reads the clock; `importTimes` reads the local zone (its `date`)
-and takes `now` as a parameter.
+seven files reads the clock: `importTimes` reads the local zone (its `date`)
+and takes `now` as a parameter, `importCandidates` takes `now`, and the
+hook's `useMinute` is 13's `MinuteClock` on iOS.
 
 ---
 
@@ -127,6 +145,90 @@ and takes `now` as a parameter.
     (C-new-09-2), and every fixture double is decoded with `JSONDecoder`,
     never `JSONSerialization`: on Linux the latter misreads the last bit of
     about 43 % of 17-digit doubles (measured, section 5).
+
+### 0.2 Workouts and the import (`workout.js`, `workoutImport.js`, `useWorkoutImport.js`)
+
+1. **A workout is a form, not a kind** (D-28): a `to.atpota.tracker.dataset`
+   with `entryMode: 'workout'` (01 `FormEntryMode`) and a `sport` (01
+   `SportID`'s six, or another client's string, kept as stored). No new
+   collection, no SQL, no consumer change. `entryMode` is fixed at create
+   (05 `trackerForm.locksFor`; 02's `updateTracker` keeps the stored one);
+   the sport is editable and never changes a stored figure.
+2. **Its columns have fixed keys, types, units and scales**
+   (`WORKOUT_FIELDS`): `distance` (number, dimension distance, `m`, 3),
+   `moving` (duration, `s`, 0), `elevation` (number, dimension elevation,
+   `m`, 3), `hr` and `hrMax` (`bpm`, 0), `cadence` (the sport's `spm` or
+   `rpm`, 0; none for a swim), `calories` (`kcal`, 0). They are turned on
+   and off, never renamed or retyped; a workout takes no columns of its own
+   and no totals. A column another client added reads after the known ones
+   (`orderedColumns`).
+3. **`isWorkout` reads three shapes** (the JS `modeHolder`): a store
+   record's `value`; a draft's `config` when it carries `entryMode`; else
+   the object itself. A top-level `substrate` other than `dataset` is never
+   a workout. Swift gives the three shapes one input type,
+   `WorkoutSubject` (3.6, C-new-09-7), with a `TrackerRef` initializer.
+4. **A sport the app doesn't know is not an error.** `sportOf` returns
+   `WORKOUT_FALLBACK` ("workout", per km or mi, a pace) for it and for
+   none; `storedSportOf` returns the string as stored, trimmed. `sportOf`
+   matches the id exactly (`" run "` is the fallback) while `storedSportOf`
+   and so `importSportLine` trim (`" ride "` is a ride there): port both as
+   written.
+5. **Moving time is the one duration typed and printed as a clock**, and
+   only where `isMovingField` holds (a workout, key `moving`, type
+   `duration`; a column with no type is a `number`, so not). It is stored
+   in whole seconds; another client's column in minutes or hours reads
+   through `movingUnitSeconds`. `parseMoving` takes at most `MAX_MOVING`
+   (359999 s, 99:59:59).
+6. **Record numbers in, the viewer's units out.** Everything computes on
+   metres and seconds and prints through 07 (`Figures.measuredFigureStored`,
+   `Units.formatPace`, `Units.formatSpeed`) in the viewer's system: 07's
+   `UnitsViewer` is passed as a value (C-new-07-1), where the JS reads a
+   registry. A swim's and a row's distance read in m or yd through 07's
+   `Units.sportDistanceUnits`, which must equal `SPORTS[*].distanceDisplay`
+   (bench "units.js’s sport table is workout.js’s").
+7. **The routes setting has two readings.** `routesOf` is the stored one (a
+   settings screen shows it); 08 `fieldPrivacy.routeVisibility` is the
+   effective one (nil in a space), which every privacy decision and the
+   import read. `cleanRoutes` only deletes, never adds.
+8. **`importFields` is the one place an imported figure becomes a stored
+   one**: only the columns the tracker has on, each still in the workout's
+   own type and unit (else left out), at the column's scale; a cadence goes
+   only into a column of the summary's own unit (a ride's rpm never into a
+   run's spm). 20's Health import goes through it too, so a Health workout
+   and a file of the same run store the same integers (C-new-09-9).
+9. **The import is previews, then candidates, then rows, then the store.**
+   The reader (3.5) returns `WorkoutPreview`s; `importCandidates` lists
+   them (figures, notes, what starts ticked); `importRows` turns the
+   ticked ones into 02's `ImportWorkout`s; 02 `importWorkouts` writes them
+   (the 48 h backfill, held rows, the outbox: 02's, not this spec's).
+   Nothing between them holds a point.
+10. **"Already here" is a hint** read from what this device holds (02's
+    `heldEntryRkeys`, this tracker's rows, the snapshot included), never
+    proof that a workout is new (architecture rule 9); a re-import upserts
+    its rkey anyway. A row is the same workout by its rkey, by
+    `sameWorkout` (a row with a start), or by the same local day and
+    `sameDistance` (a row logged by hand). The match is public in Swift
+    (`WorkoutImport.rowIsWorkout`) because 20's Health import uses it
+    (C-new-09-9, settling C-new-20-8).
+11. **A row's route is the tracker's routes now**: public only when the
+    preview's route says 500 m were cut (`isPublicRoute`), private the
+    polyline alone, none when routes are off, the tracker is in a space, or
+    the part can't be written (the reader is then asked for no route at
+    all: the hook's `routes` is nil when `routeWriteState` is
+    `unavailable`). When the setting changes under an open sheet, the files
+    held are read again.
+12. **The full track never reaches these files.** A candidate and a row
+    hold figures, two times, an rkey and a stored-shape route. The view
+    model holds the picked bytes only while the sheet is open, in memory
+    (never on disk, the snapshot, `UserDefaults`, the outbox, a URL, a
+    toast or a log line), and drops them when it closes (C-new-09-10).
+13. **`now` is a parameter**, a `Date` (the JS throws on a string: 5.6.1):
+    `importCandidates` reads it for the day words, the sheet's minute clock
+    supplies it, and the commit hands 02 the exact time.
+14. **Own keys only** (C-new-09-3) for the import's problem words:
+    `workoutProblemLine(name, 'constructor')` prints `…: undefined.` on the
+    web; Swift's typed `ImportProblem?` can't name such a code, and nil
+    reads as `no-figures` (5.6.4; the web fix below).
 
 ---
 
@@ -234,6 +336,98 @@ distance, moving, elevation, hr, hrMax, cadence, cadenceUnit, calories,
 points`, in that order), `pickSummary`, `pickRoute`, `inWorker` and the
 message protocol (`{ ping }` → `{ pong }`; `{ id, input, sport, routes }` →
 `{ id, workouts }` or `{ id, problem }`).
+
+### 1.5 `src/utils/workout.js` (790 lines; imports only `scale.js`, `format.js#formatNum`, `duration.js`, `figures.js#measuredFigureStored`, `units.js`)
+
+It must not import `trackerMetrics.js`, `dataset.js`, `trackerDraft.js`,
+`trackerForm.js`, `constants/onboardingPresets.js` or `areas.js`, which
+build on it, and `units.js` must not import it (bench "pure"). Callers
+below are by named import at `HEAD` (a scan of every `import { … } from
+'…/workout.js'`, multi-line ones included); the benches and the harness
+are left out.
+
+| Export | Kind | What | Callers (spec) |
+|---|---|---|---|
+| `ENTRY_MODES` | frozen `['generic', 'workout']` | a form's entry modes | here (the lexicon's knownValues, 01 `FormEntryMode`) |
+| `WORKOUT_KEYS` | frozen, 7 keys | `distance, moving, elevation, hr, hrMax, cadence, calories`: every screen's column order | `trackerForm.js` (05) |
+| `SPORTS` | frozen, 6 entries | the sports in picker order, each with 14 keys (2.5.1) | `create/Steps.jsx`, `settings/DetailsFields.jsx` (12), `trackerForm.js` (05) |
+| `SPORT_IDS` | frozen | `run, ride, swim, walk, hike, row` | `onboardingPresets.js` (05), `trackerStore.js` (02) |
+| `WORKOUT_FALLBACK` | frozen | the words for a sport the app doesn't know, or none; `known: false` | `goalForm.js` (04), `workoutImport.js` |
+| `isSport(id)` | fn | a known sport id, exactly | `trackerForm.js` (05), `trackerGlyph.js` (05) |
+| `getSport(id)` | fn | its `SPORTS` entry, or null | `onboardingPresets.js`, `trackerForm.js` (05), `settings/DetailsFields.jsx` (12), `workoutImport.js` |
+| `isWorkout(t)` | fn | a form with `entryMode: 'workout'` | 26 importers: `trackerStore.js` (02); `checkinFlow.js`, `goalForm.js` (04); `agentInstructions.js`, `boardTiles.js`, `homeModel.js`, `kept.js`, `trackerForm.js`, `trackerPage.js` (05); `challenge.js`, `feedItem.js`, `friendsFeed.js`, `friendsProfile.js`, `groups.js`, `shareText.js` (06); `trackerMetrics.js` (07); `useCheckinFlow.js`, `checkin/CheckinDone.jsx` (11); `tracker/History`, `RemoteTracker`, `Tracker`, `TrackerBody`, `settings/GoalFields`, `workout/ImportSheet` (12); `groups/NewChallenge.jsx` (13); `workoutImport.js` |
+| `sportOf(t)` | fn | its `SPORTS` entry, `WORKOUT_FALLBACK`, or null when not a workout | 25 importers: `checkinFlow.js`, `goalForm.js` (04); `boardTiles.js`, `kept.js`, `trackerPage.js`, `trackerPageLog.js` (05); `challengeEdit.js`, `feedItem.js`, `friendsProfile.js`, `groups.js`, `shareText.js` (06); `trackerMetrics.js` (07); `checkin/CardInput`, `checkin/WorkoutForm` (11); `log/LogBodies`, `log/LogSheet`, `tracker/History`, `RemoteTracker`, `Tracker`, `TrackerFoot`, `settings/GoalFields`, `settings/WorkoutEditor` (12); `groups/NewChallenge` (13); `useWorkoutImport.js`, `workoutImport.js` |
+| `storedSportOf(t)` | fn | the sport string as stored, trimmed, or null | `goalForm.js` (04), `agentInstructions.js`, `trackerForm.js` (05), `challenge.js`, `groups.js` (06) |
+| `countWords(n, sport)` | fn | "3 runs", "1 ride" | `checkinFlow.js` (04); `boardTiles.js`, `kept.js`, `trackerForm.js`, `trackerPage.js` (05); `groups.js`, `shareText.js` (06); `checkin/WorkoutForm` (11); `tracker/History` (12); `workoutImport.js` |
+| `WORKOUT_FIELDS` | frozen, 7 `#field`s | the columns in record shape (cadence's unit null) | `trackerForm.js` (05) |
+| `isWorkoutKey(key)` | fn | one of the 7 keys | `trackerForm.js` (05) |
+| `columnsOffered(sport)` | fn | the keys a sport offers (a swim: no cadence) | `trackerForm.js` (05) |
+| `workoutField(key, sport)` | fn | one column in record shape, fresh, or null | `trackerForm.js` (05), `settings/WorkoutEditor` (12) |
+| `workoutColumns(sport, keys)` | fn | a sport's columns in record shape | `onboardingPresets.js` (05) |
+| `orderedColumns(t)` | fn | the known columns first, then any other | `trackerStore.js` (02), `trackerForm.js` (05), `checkin/WorkoutForm` (11), `log/LogBodies` (12) |
+| `isMovingField(t, field)` | fn | a workout's moving time column | `dataset.js` (04), `dashboard.js`, `exportData.js`, `trackerForm.js` (05), `challengeEdit.js`, `groups.js` (06), `trackerMetrics.js` (07), `checkin/WorkoutForm` (11), `log/LogBodies`, `settings/GoalFields` (12) |
+| `MAX_MOVING` | const `359999` | 99:59:59 | here |
+| `timeUnitSeconds(word)` | fn | seconds in a unit word, or null | `trackerMetrics.js` (07) |
+| `movingUnitSeconds(col)` | fn | seconds per stored unit of a moving column | `dataset.js` (04), `dashboard.js` (05), `trackerMetrics.js` (07) |
+| `parseMoving(text)` | fn | a typed moving time → whole seconds, or null | `dataset.js` (04) |
+| `movingText(seconds)` | fn | "52:10", "1:02:05" | `dataset.js` (04) |
+| `paceDistanceFor(t, system)` | fn | `{ unit, count }` a pace is per | `trackerMetrics.js` (07) |
+| `paceUnitText(t, system)` | fn | "/km", "/100 m" | here (the bench) |
+| `paceOf(s, m, opts)`, `speedOf(s, m, opts)` | fns | "5:07 /km", "24.3 km/h" | here (`rowReading`) |
+| `rowReading(t, row, opts)` | fn | a row's figures and texts | `boardTiles.js`, `trackerPage.js` (05), `friendsFeed.js`, `shareText.js` (06), `workoutImport.js` |
+| `rowFigure(t, row, opts)` | fn | its one line, or null for a non-workout | `checkinFlow.js` (04), `boardTiles.js`, `trackerPage.js` (05), `feedItem.js`, `friendsFeed.js` (06), `workoutImport.js` |
+| `workoutBests(t, entries, opts)` | fn | `{ longest, fastest }` | `trackerPage.js` (05) |
+| `defaultMetrics(sport)` | fn | 4 `#metric`s | `trackerStore.js` (02), `onboardingPresets.js`, `trackerForm.js` (05) |
+| `metricsForSport(metrics, from, to)` | fn | the defaults re-worded for a new sport | `trackerForm.js` (05) |
+| `weeklyDistanceGoal(sport, system)` | fn | a `#goal` reach on this week's distance | `trackerForm.js` (05) |
+| `ROUTE_VISIBILITIES` | frozen `['public', 'private']` | `#routeSettings` knownValues | `trackerDraft.js`, `trackerForm.js` (05) |
+| `routesOf(t)` | fn | the stored routes setting | `fieldPrivacy.js` (08), `boardTiles.js`, `trackerForm.js`, `trackerPage.js` (05), `useTrackerSettings.js` (12) |
+| `cleanRoutes(substrate, record, { inSpace })` | fn | the write's backstop, delete only | `trackerStore.js` (02) |
+| `importSportLine(t, summary)` | fn | "This is a ride." | `workoutImport.js` |
+| `routeLabel(t, { day, distance })` | fn | "Route of the run on Saturday, 10.2 km" | `boardTiles.js`, `trackerPage.js` (05), `friendsFeed.js` (06), `checkin/CheckinDone` (11), `workoutImport.js` |
+| `importFields(t, summary)` | fn | an import's `#fieldValue[]` | `workoutImport.js`; 20 (HealthKit) |
+
+Module-private: `freezeDeep`, `KM_MI`, `BY_ID` (a `Map`), `sportEntry`,
+`isObj`, `modeHolder`, `FIELD_BY_KEY` (a `Map`), `SECONDS_PER_WORD` (a
+`Map`), `systemOf`, `round2`, `fieldsOfRow`, `holderOf`, `columnIn`,
+`storedOf`, `secondsOf`, `plainText`, `capFirst`, `SHAPE`, `sameShape`,
+`realOf`, `importValue`. Every lookup table here is a `Map`, so
+`isSport('constructor')` is false (no prototype quirk).
+
+### 1.6 `src/utils/workoutImport.js` (329 lines; imports `dates.js`, `route.js`, `routeParse.js#fileProblemLine`, `workout.js`, `fieldPrivacy.js#routeVisibility`, `trackerForm.js`, `constants/spaces.js#SPACE_COPY`, `trackerPage.js#dayWords`)
+
+| Export | Kind | What | Callers |
+|---|---|---|---|
+| `importTitle(t)` | fn | "Import runs" | `ImportSheet.jsx` (12) |
+| `foundWords(found, t)` | fn | "2 runs found", "3 workouts found" | `ImportSheet.jsx` (12) |
+| `commitWords(k, t)` | fn | "Import 2 runs", "Import runs" | `ImportSheet.jsx` (12) |
+| `readingWords(n)` | fn | "Reading 1 file", "Reading 3 files" | `ImportSheet.jsx` (12) |
+| `importedWords(k, t)` | fn | "Imported 2 runs" (the toast) | `useWorkoutImport.js` |
+| `chooseWords(hasFiles)` | fn | "Choose files", "Choose more files" | `ImportSheet.jsx` (12) |
+| `IMPORT_DESCRIPTION` | const | `'GPX or FIT files, several at once.'` | `ImportSheet.jsx` (12) |
+| `IMPORT_WAITING_WORDS` | const | `'Waiting for your private space.'` | here (`importPrivacyNote`) |
+| `IMPORT_NOTHING_WORDS` | const | `'Nothing was imported. Try again.'` | `useWorkoutImport.js` |
+| `workoutProblemLine(name, code, n)` | fn | "Couldn’t import 2 workouts in rides.fit: they have no distance or time." | here (`importCandidates`) |
+| `importPrivacyNote(writeState)` | fn | `{ kind, text, notEncrypted? }` or null | `ImportSheet.jsx` (12) |
+| `importPrivacyLine(writeState)` | fn | the note as one string | the bench only |
+| `importCandidates(t, files, { held, rows, trackersByUri, now })` | fn | `{ found, problems }` | `useWorkoutImport.js` |
+| `importRows(t, picked)` | fn | 02's `importWorkouts` input | `useWorkoutImport.js`; 20 (the row shape) |
+
+Module-private: `isObj`, `sportWords` (`sportOf(t) || WORKOUT_FALLBACK`),
+`WORKOUT_PROBLEMS` (a plain object: C-new-09-3), `rowShape`,
+`rowIsWorkout` (public in Swift, C-new-09-9), `holderOf` (a `Map` or an
+object), `nameOf`.
+
+### 1.7 `src/hooks/useWorkoutImport.js` (175 lines; imports `app/overlays.js`, `state/trackerStore.js`, `state/toastStore.js`, `services/routeFiles.js`, `fieldPrivacy.js`, `workout.js#sportOf`, `workoutImport.js`, `useMinute.js`)
+
+| Export | Kind | What | Callers |
+|---|---|---|---|
+| `useWorkoutImport(trackerUri, { open, onClose })` (also default) | hook | the import sheet's state: `{ tracker, sport, writeState, routesShown, found, problems, isChecked, checkedCount, toggle, choose, reading, readingCount, hasFiles, importing, commit, error }` | `screens/tracker/workout/ImportSheet.jsx` (12 §7.13) |
+
+Module-private: `claimed` (a module `Set` of overlay ids) and
+`useImportBusy` (claims the sheet's own `import` overlay through 11's
+`findOverlay` and sets it busy through `setOverlayBusy`). iOS ports
+neither (2.7).
 
 ---
 
@@ -850,6 +1044,513 @@ maximum, no name. iOS keeps the boundary as the return type of the
 reader (3.5): the parsed file and its points never leave the
 `@concurrent` call.
 
+### 2.5 `workout.js`
+
+#### 2.5.1 The vocabulary and the holder
+
+- **`SPORTS`**, in picker order, each with exactly these keys in this
+  order: `id, label, name, noun, plural, past, question, none, figure,
+  paceDistance, distanceDisplay, cadenceUnit, defaultColumns, weekly`
+  (there is no `known` key on them: the header comment says `known` is
+  true there, but nothing reads it; Swift's `known` is `id != nil`).
+  Verbatim:
+
+  | id | label | name | noun / plural | past | question | none | figure | paceDistance metric / imperial | distanceDisplay | cadenceUnit | defaultColumns | weekly metric / imperial |
+  |---|---|---|---|---|---|---|---|---|---|---|---|---|
+  | `run` | Run | Running | run / runs | Ran | Did you run today? | No run today | pace | km 1 / mi 1 | km / mi | `spm` | distance, moving, elevation, hr | 20 / 12 |
+  | `ride` | Ride | Cycling | ride / rides | Rode | Did you ride today? | No ride today | speed | km 1 / mi 1 | km / mi | `rpm` | distance, moving, elevation, hr, cadence | 100 / 60 |
+  | `swim` | Swim | Swimming | swim / swims | Swam | Did you swim today? | No swim today | pace | m 100 / yd 100 | m / yd | null | distance, moving | 5000 / 5000 |
+  | `walk` | Walk | Walking | walk / walks | Walked | Did you walk today? | No walk today | pace | km 1 / mi 1 | km / mi | `spm` | distance, moving | 20 / 12 |
+  | `hike` | Hike | Hiking | hike / hikes | Hiked | Did you hike today? | No hike today | pace | km 1 / mi 1 | km / mi | `spm` | distance, moving, elevation | 20 / 12 |
+  | `row` | Row | Rowing | row / rows | Rowed | Did you row today? | No row today | pace | m 500 / m 500 | m / yd | `spm` | distance, moving, hr | 20000 / 20000 |
+
+  `WORKOUT_FALLBACK`: `id` null, `label` and `name` "Workout", `noun`
+  "workout", `plural` "workouts", `past` null, `question` "Did you work
+  out today?", `none` "No workout today", `figure` pace, `paceDistance`
+  km 1 / mi 1, `distanceDisplay` km / mi, `cadenceUnit` `spm`,
+  `defaultColumns` distance, moving, `weekly` 20 / 12, `known: false`.
+  `weekly` is in `distanceDisplay`'s unit.
+- **`isSport(id)`** is a string that is exactly a key of `BY_ID` (a
+  `Map`): `'Run'`, `' run'` and `'constructor'` are not. **`getSport(id)`**
+  is that entry or null.
+- **`sportEntry(x)`** (private) resolves what a words function takes: an
+  object with a string `noun` and a `paceDistance` is itself (a `SPORTS`
+  entry or the fallback); a string is `getSport(x) || WORKOUT_FALLBACK`;
+  another object is `sportOf(x) || WORKOUT_FALLBACK`; anything else the
+  fallback. Swift resolves once at the call site (3.6, C-new-09-7):
+  `Workout.sportEntry(_ id:)`, `Workout.sportEntry(of:)`, or a `Sport` in
+  hand.
+- **`modeHolder(t)`** (private): not a plain object → `{}`; `t.value` a
+  plain object → it; `t.config` a plain object whose `entryMode` is not
+  `undefined` (null counts as present) → it; else `t`. So a draft whose
+  `config` has no `entryMode` key falls back to `t`'s own keys (bench and
+  5.5.2: `{ substrate: 'dataset', config: { sport }, entryMode: 'workout' }`
+  is a workout), and a `value` that is an array or null falls back to `t`.
+- **`isWorkout(t)`**: a plain object, whose `substrate` is falsy (`''`
+  counts as unsaid) or `'dataset'`, and whose holder's `entryMode` is
+  exactly `'workout'` (`'Workout'` is not).
+- **`sportOf(t)`**: null unless a workout; then `getSport(holder.sport) ||
+  WORKOUT_FALLBACK` (exact match: `' run '` and `'Run'` are the fallback).
+  **`storedSportOf(t)`**: null unless a workout; the holder's `sport`
+  trimmed (JS `trim`, 06 `JSText.trim`) when a non-blank string, else null
+  (`5` → null).
+- **`countWords(n, sport)`**: `k = max(0, Math.round(Number(n) || 0))`
+  (`jsRound`: 1.5 → 2, 2.5 → 3, 0.4 → 0, −3 → 0, `'7'` → 7, null and NaN
+  → 0), then `` `${formatNum(k)} ${k === 1 ? noun : plural}` ``
+  (`formatNum` is 04's en-US grouping: "1,200 rows").
+
+#### 2.5.2 The columns
+
+- **`WORKOUT_FIELDS`** in `WORKOUT_KEYS` order: `distance` "Distance"
+  number, dimension `distance`, `m`, 3; `moving` "Moving time" duration,
+  `s`, 0; `elevation` "Elevation gain" number, dimension `elevation`, `m`,
+  3; `hr` "Average heart rate" number, `bpm`, 0; `hrMax` "Maximum heart
+  rate" number, `bpm`, 0; `cadence` "Cadence" number, unit null, 0;
+  `calories` "Calories" number, `kcal`, 0.
+- **`isWorkoutKey(key)`**: a string among the 7 (`'HR'` is not).
+- **`columnsOffered(sport)`**: `WORKOUT_KEYS` less `cadence` when the
+  sport's `cadenceUnit` is null (a swim only; the fallback offers all 7).
+- **`workoutField(key, sport)`**: null for an unknown key and for a swim's
+  cadence; else a fresh `{ key, label, type, dimension? , unit, scale }`
+  (`dimension` only when the definition has one; `unit` the sport's
+  `cadenceUnit` for cadence, else the definition's).
+- **`workoutColumns(sport, keys)`**: the wanted set is `keys` when an
+  array, else the sport's `defaultColumns` (a string `keys` is not an
+  array: the defaults); then `WORKOUT_KEYS` in order, kept when wanted, as
+  `workoutField`, nulls dropped. `[]` gives `[]`; unknown keys and a
+  swim's cadence drop out.
+- **`orderedColumns(t)`**: the holder's `fields` that are plain objects; a
+  non-workout gets them as they are (duplicates included); a workout gets
+  the FIRST column of each known key in `WORKOUT_KEYS` order, then every
+  column whose key is not a known one, in record order. A second column
+  with a known key is dropped (5.5.3).
+- **`isMovingField(t, field)`**: `isWorkout(t)`, `field.key === 'moving'`
+  and `(field.type || 'number') === 'duration'`: a `moving` column with no
+  `type` is not one.
+
+#### 2.5.3 Moving time
+
+- **`MAX_MOVING`** = `100 * 3600 - 1` = 359999.
+- **`timeUnitSeconds(word)`**: `String(word ?? '')`, trimmed, lowercased,
+  one trailing `.` removed (`'min.'` → 60, `'h.'` → 3600, `'MIN..'` →
+  null); blank → null; then `h hr hrs hour hours` 3600, `m min mins minute
+  minutes` 60, `s sec secs second seconds` 1, else null (`'ms'`, `'km'`,
+  `'laps'`, `'.'`, the number 5).
+- **`movingUnitSeconds(col)`**: `timeUnitSeconds(col?.unit) ?? 1` (a
+  blank, missing or unknown unit reads as seconds; `'Hours'` → 3600).
+- **`parseMoving(text)`**:
+  1. `s = String(text ?? '').trim().toLowerCase()`; blank → null.
+  2. `secs = parseClock(s)` (04 `DurationText.parseClock`: a number with
+     an optional decimal is minutes, `Math.round(min * 60)`, null unless
+     `min > 0`; else `^(?:(\d+):)?(\d{1,2}):(\d{1,2})$` with seconds under
+     60, minutes under 60 when hours are given, a total over 0).
+  3. When that is null and `s` holds an ASCII letter: `parts =
+     s.match(/\d+(?:\.\d+)?\s*[a-z]+/g)`; null, or `parts.join('')` with
+     white space removed differing from `s` with white space removed →
+     null (so `'1h 30'`, `'h1'`, `'1h2'`, `'5 km'` refuse). For each part,
+     its number and word (`^(\d+(?:\.\d+)?)\s*([a-z]+)$`); `per =
+     timeUnitSeconds(word)`; null, or `per >= last` (a unit repeated or
+     out of order: `'10m 1h'`, `'1h 1h'`) → null; `total += Number(num) *
+     per`. `secs = Math.round(total)`; `!(secs > 0)` → null (`'0.4s'`,
+     `'0h'`).
+  4. null, not finite, `<= 0` or `> MAX_MOVING` → null; else `secs`.
+
+  The regular expressions are ASCII (`[a-z]` after lowercasing, `\d`
+  ASCII, `\s` the JS white space set on the parts only): port them as
+  scans over `unicodeScalars` (fact 8 of 0.1), never `Regex` or
+  `NSRegularExpression`. A number input reads through `String(n)` (52.5 →
+  `'52.5'` → 3150); Swift takes text only.
+- **`movingText(seconds)`** = 04 `DurationText.clockText`: rounded,
+  `h:mm:ss` or `m:ss`, unpadded hours and minutes, `''` for 0, negative,
+  null or not finite; 360000 prints `100:00:00` (only `parseMoving`
+  refuses it).
+
+#### 2.5.4 Pace and speed
+
+- **`paceDistanceFor(t, system)`**: the system is `system` when it is
+  `metric` or `imperial`, else `metric` (not the viewer's); the sport is
+  `getSport(t)` for a string, `t` itself for a sport object, else
+  `sportOf(t)`; with none, `{ unit: units.paceUnit(sys), count: 1 }` (km
+  or mi, the same as the fallback's). **`paceUnitText`** =
+  `` `/${count !== 1 ? `${count} ` : ''}${unit}` `` ("/km", "/100 yd",
+  "/500 m").
+- **`paceOf(seconds, metres, { sport, system, bare })`**: the system is
+  `opts.system` when valid, else the units viewer's (`systemOf`); the
+  pace's `{ unit, count }` from `paceDistanceFor(opts.sport ?? null)`;
+  then 07 `units.formatPace(seconds, metres, { system, per: unit, count,
+  bare })` ('' for a missing, zero or negative input; whole seconds by
+  `clockText`: 299.5 s/km → "5:00 /km", 299.4 → "4:59 /km").
+- **`speedOf(seconds, metres, { system, bare, trim })`**: `''` when either
+  is null, undefined or `''`; else 07 `units.formatSpeed` with the system
+  and only the flags that are true ("30 km/h" trimmed, "30.0 km/h" not).
+  Zero seconds is `''` (07's rule); zero metres is a speed.
+
+#### 2.5.5 Reading a row
+
+- **`fieldsOfRow(row)`** (private): an array → it; `row.value.fields` an
+  array → it; `row.fields` an array → it; else `[]`. So an entry, its
+  value and the bare `fields` array read alike.
+- **`holderOf(t)`** (private, not the import's): the holder's columns,
+  plus every known key it lacks as `workoutField(k, sport) ||
+  workoutField(k, 'run')` (a swim gets the run's spm cadence column for
+  reading), `entryMode` forced to `workout`; wrapped as `{ ...t, value }`
+  when `t.value` is an object, else `{ uri: t.uri, did: t.did, value }`.
+  This is what 07's figures read, so the owner's pin on a column still
+  reads, and a row keeps printing a figure after its column was turned
+  off.
+- **`storedOf(fields, key)`** (private): the FIRST `#fieldValue` with the
+  key; its `value` as `Number(value)` when not null and finite, else null.
+  So a string `'10200000'` reads as a number (JS `Number`: 01 `jsNumber`),
+  `'x'` and a `text`-only value do not.
+- **`rowReading(t, row, { system, owner })`**: null unless a workout.
+  `distance` = `fromStored(storedOf('distance'), 3)` metres (always scale
+  3, whatever the column says); `moving` = `fromStored(stored,
+  col.scale || 0) * movingUnitSeconds(col)` seconds (52 stored under
+  `min` → 3120 s; 87 at scale 2 under `h` → 3132 s); `distanceText` = 07
+  `measuredFigureStored(holder, dStored, { field: 'distance', system?,
+  owner? })` or `''`; `movingText` = `clockText(moving)` (`''` for 0);
+  `figure` = the sport's `figure` only when `distance > 0` and `moving >
+  0`, with `figureText` = `speedOf(moving, distance)` for a speed, else
+  `paceOf(moving, distance, { sport })`. `others`: for `elevation, hr,
+  hrMax, cadence, calories` in that order, each stored value present →
+  `{ key, label (the column's, else the key), text }`, the text through
+  `measuredFigureStored` for a column with a `dimension` (elevation:
+  "85 m", "279 ft"; dropped when it prints nothing), else
+  `` `${formatNum(round2(fromStored(stored, col.scale || 0)))}${unit ? ` ${unit}` : ''}` ``
+  ("148 bpm", "148.46 bpm", "1,234" with a blank unit). `text` is the
+  non-empty of `distanceText`, `movingText`, `figureText` joined with
+  `' · '` (U+00B7 between spaces), or, when all three are empty, the
+  others as `` `${label} ${text}` `` joined the same way. Only `system`
+  and `owner` pass to 07, and only when valid (`system` metric or
+  imperial, `owner` a boolean).
+- **`rowFigure(t, row, opts)`** = `rowReading(...)?.text`, null for a
+  non-workout (the caller keeps its own line).
+- **`workoutBests(t, entries, opts)`**: null unless a workout. Over the
+  entries in order: `longest` is the first row with the strictly greatest
+  `distance > 0` (`{ metres, text: distanceText, date: e.value.date ||
+  null, entry }`); `fastest` the first row with a `figure` and the
+  strictly greatest `distance / moving` (`{ figure, text: figureText,
+  date, entry }`). Ties keep the earlier row.
+
+#### 2.5.6 Metrics and the weekly goal
+
+- **`defaultMetrics(sport)`** (fresh objects, keys in this order):
+  1. `{ key: 'this-weeks-distance', label: 'This week’s distance', basis:
+     'field', field: 'distance', aggregation: 'sum', period: 'week' }`;
+  2. a pace sport: `{ key: 'pace-this-month', label: 'Pace this month',
+     basis: 'ratio', field: 'moving', over: 'distance', aggregation:
+     'sum', period: 'month' }`; a ride: `{ key: 'speed-this-month', label:
+     'Speed this month', basis: 'ratio', field: 'distance', over:
+     'moving', aggregation: 'sum', period: 'month' }`;
+  3. `` { key: `longest-${noun}`, label: `Longest ${noun}`, basis:
+     'field', field: 'distance', aggregation: 'max', period: 'all' } ``;
+  4. `` { key: `${plural}-this-week`, label: `${Plural} this week`,
+     basis: 'count', aggregation: 'count', period: 'week' } `` (the first
+     character upper-cased: JS `toUpperCase` of `s[0]`, ASCII here).
+
+  The apostrophe in "This week’s distance" is U+2019.
+- **`metricsForSport(metrics, from, to)`**: a non-array → `[]`. Each item
+  that is not a plain object, or has a `goal` that is not null or
+  undefined (`goal: null` counts as none), is kept as it is. Else the
+  index `i` of the first default of `from` whose shape (`basis, field,
+  over, aggregation, period`, each `?? null`, so an absent `field` equals
+  `field: null`) equals the item's AND whose `label` equals
+  `String(m.label ?? '')` exactly (case counts); none → kept. Found → `{
+  ...after[i], key: m.key ?? after[i].key }`: the new sport's default
+  whole, any other key the item had dropped, its own key kept. The same
+  sport maps a default to itself.
+- **`weeklyDistanceGoal(sport, system)`**: the system as
+  `paceDistanceFor`'s (invalid → metric); `metres = units.toBase(weekly,
+  distanceDisplay)`; `{ type: 'reach', basis: 'field', key: 'distance',
+  aggregation: 'sum', direction: 'increase', period: 'week', scope:
+  'current', targetValue: Math.round(metres * 1000) }` (metres at scale
+  3: 20 km → 20000000; 12 mi → 19312128; 5000 yd → 4572000).
+
+#### 2.5.7 Routes and imports
+
+- **`routesOf(t)`**: null unless a workout; the holder's
+  `routes.visibility` when it is exactly `'public'` or `'private'`, else
+  null (`'Public'`, `'unlisted'`, a string `routes`, an array → null).
+  Spaces are not its business (fact 7 of 0.2).
+- **`cleanRoutes(substrate, record, { inSpace })`**: a record that is not
+  a plain object, or has no `routes` key, comes back as it is (the same
+  object). Kept only when `substrate === 'dataset'`, `record.entryMode ===
+  'workout'`, not `inSpace`, and `routes` a plain object whose
+  `visibility` is one of the two: then the same record when `routes` has
+  exactly one key, else `{ ...record, routes: { visibility } }` (extra
+  keys dropped). Everything else drops the key (`routes` undefined, null,
+  7, `{}`, `'unlisted'`, a generic form, another or a missing substrate,
+  in a space). Run after the `entryMode` lock (02).
+- **`importSportLine(t, summary)`**: `own = getSport(storedSportOf(t))`;
+  null when none (a sport the app doesn't know: nothing to compare) or
+  the summary is not a plain object; `other = getSport(summary.sport)`:
+  known → null when `other.id === own.id`, else `` `This is a
+  ${other.noun}.` ``; unknown or none → `` `This isn’t a ${own.noun}.` ``
+  when `summary.sportNamed`, else null. Because `storedSportOf` trims, a
+  stored `' ride '` compares as a ride here, though `sportOf` reads it as
+  the fallback.
+- **`routeLabel(t, { day, distance })`**: the words from `sportEntry(t)`;
+  `d` = `String(day || '').trim()`, `km` = `String(distance ||
+  '').trim()` (so 0 is blank); `when` = `''` for a blank `d`, `` ` ${d.toLowerCase()}` ``
+  when `d` is `today` or `yesterday` in any case, else `` ` on ${d}` ``;
+  then `` `Route of the ${noun}${when}${km ? `, ${km}` : ''}` ``. Nothing
+  strips a leading "on" from `d` ("Route of the hike on on Monday").
+- **`importValue(key, col, summary)`** (private): `def` the key's
+  definition; the column's `type || 'number'` must equal `def.type`;
+  `scale` = the column's when an integer (2.5 is not), else `def.scale`;
+  `unit` = the SUMMARY's `cadenceUnit` for cadence, else `def.unit`; no
+  unit or `col.unit !== unit` → null; `real` = the summary's value when a
+  finite number (a string `'10200'` is not); elevation: `real < 0` → null
+  (0 and −0 pass); every other key: `!(real > 0)` → null; moving: `secs =
+  Math.round(real)`, kept when `0 < secs <= MAX_MOVING` as
+  `toStored(secs, scale)`; else `toStored(real, scale)`
+  (`Math.round(real * 10^scale)`). The `> 0` test is on the real figure,
+  before rounding, so hr 0.4 stores 0 and distance 0.0004 m stores 0
+  (I-new-09-2).
+- **`importFields(t, summary)`**: `[]` unless a workout and a plain-object
+  summary; for each key of `WORKOUT_KEYS`, the FIRST column with that key
+  (a later duplicate never decides), `importValue`, kept as `{ key, value
+  }` when not null. Never a `value` key on the row (R15). A swim tracker
+  that has an `spm` cadence column takes a summary's `spm` cadence: the
+  unit is compared with the summary, never the sport.
+
+### 2.6 `workoutImport.js`
+
+#### 2.6.1 The words
+
+`sportWords(t)` = `sportOf(t) || WORKOUT_FALLBACK` (so a non-workout
+reads as "workouts").
+
+| Function | Output |
+|---|---|
+| `importTitle(t)` | `` `Import ${plural}` ``: "Import runs", "Import workouts" (unknown sport or null) |
+| `foundWords(found, t)` | `n` = the array's length, or `found` itself when not an array; the noun is the fallback's when the array holds any plain object whose `importSportLine(t, f.summary)` is not null, else the tracker's; `` `${countWords(n, …)} found` ``: "3 runs found", "1 run found", "3 workouts found" (a ride among runs), "1 workout found" (a summary naming a sport the app lacks, `sportNamed`) |
+| `commitWords(k, t)` | `k > 0` → `` `Import ${countWords(k, sport)}` `` ("Import 2 runs"; 1.5 → "Import 2 runs"); else `importTitle` |
+| `readingWords(n)` | `k = max(1, Math.round(Number(n) \|\| 0))`; `` `Reading ${k} ${k === 1 ? 'file' : 'files'}` `` (0 and null read "Reading 1 file"; 2.6 → 3; `'4'` → 4) |
+| `importedWords(k, t)` | `` `Imported ${countWords(k, sport)}` `` |
+| `chooseWords(hasFiles)` | truthy → "Choose more files", else "Choose files" |
+| `IMPORT_DESCRIPTION` | "GPX or FIT files, several at once." |
+| `IMPORT_WAITING_WORDS` | "Waiting for your private space." |
+| `IMPORT_NOTHING_WORDS` | "Nothing was imported. Try again." |
+
+#### 2.6.2 Problems and the privacy note
+
+- **`workoutProblemLine(name, code, n = 1)`**: `why` = `WORKOUT_PROBLEMS[
+  code] || WORKOUT_PROBLEMS['no-figures']` (`no-start`: "it has no start
+  time" / "they have no start time"; `no-figures`: "it has no distance or
+  time" / "they have no distance or time"); `who` = `String(name ||
+  '').trim() || 'this file'`; `k = max(1, Math.round(Number(n) || 1))`
+  (0 → 1, 1.4 → 1, 1.5 → 2, −2 → 1); one →
+  `` `Couldn’t import a workout in ${who}: ${why[0]}.` ``, more →
+  `` `Couldn’t import ${k} workouts in ${who}: ${why[1]}.` ``. The table
+  is a plain object, so `'constructor'` finds `Object` and prints
+  `undefined`; Swift's `ImportProblem?` has no such case (C-new-09-3).
+- **`importPrivacyNote(writeState)`** (02's `routeWriteState`):
+  `'public'` → `{ kind: 'public', text: routePublicWords() }` (05,
+  in the viewer's system: "Routes are public for good once saved. The
+  first and last 500 m are cut off before saving.", imperial "… 0.3 mi
+  …"); `'private'` → `{ kind: 'space', text: 'Routes are kept in your
+  private space.', notEncrypted: SPACE_COPY.notEncrypted }`;
+  `'unavailable'` → `{ kind: 'note', text: ROUTES_UNAVAILABLE_NOTE }`
+  ("Private spaces aren’t available here, so no route is saved on this
+  device."); `'loading'` → `{ kind: 'note', text: IMPORT_WAITING_WORDS }`;
+  anything else (null: routes off, a tracker in a space) → null. Every
+  surface that offers the private space shows `notEncrypted` beside it
+  (12 §7.13 draws the `space` kind with it).
+- **`importPrivacyLine(writeState)`**: the note's `text`, followed by a
+  space and `notEncrypted` when it has one; null for none.
+
+#### 2.6.3 The row match
+
+- **`rowShape(t, row)`** (private): `{ startedAt: row.value.startedAt ||
+  null, date: row.value.date || null, distance: rowReading(t,
+  row)?.distance ?? null }` (metres; only the number, so no viewer is
+  needed for it).
+- **`rowIsWorkout(shape, workout)`** (private; public in Swift): a shape
+  with a `startedAt` → `route.sameWorkout(shape, workout)` (starts within
+  60 s, both inclusive, and distances within 2 % of the larger, the
+  start alone when either distance is missing: 5.1's `sameWorkout`);
+  else (a row logged by hand, which asks no start) a `date` equal to the
+  workout's AND `sameDistance(shape.distance, workout.distance)` (a hand
+  row with no distance never matches). The workout side is `{ startedAt:
+  times.startedAt, date: times.date, distance: summary.distance ?? null }`.
+- **`holderOf(held, rkey)`** (private): null for no rkey or no `held`;
+  `held.get(rkey) ?? null` for a `Map` (02's `heldEntryRkeys`), `held[
+  rkey] ?? null` for a plain object. Swift takes 02's `[String: String]`.
+- **`nameOf(trackersByUri, uri)`** (private): that tracker's
+  `value.name`, trimmed, else `'another tracker'` (not loaded, no name, a
+  blank name).
+
+#### 2.6.4 `importCandidates(t, files, { held, rows, trackersByUri, now })`
+
+Not a workout → `{ found: [], problems: [] }`. Else, with `own = t.uri`,
+`shapes` = `rows.map(rowShape)` and `ownRkeys` the rows' truthy rkeys:
+
+1. For each file that is a plain object, in order, `name =
+   String(file.name || '').trim()`:
+   - `file.problem` → `problems.push(fileProblemLine(name, file.problem))`
+     (3.4's `WorkoutFile.problemLine`), next file.
+   - Else for each workout that is a plain object: `times = w.problem ?
+     null : importTimes(w.summary, { now })`; when `w.problem`, no
+     `times` or no `w.rkey`, count it under `w.problem || 'no-start'` and
+     go on. A `w.rkey` already seen in this call (the same file chosen
+     twice) is skipped silently. Else build the item (step 2).
+   - After the file's workouts, one `workoutProblemLine(name, code, n)`
+     per code counted, in the order each code was first met.
+2. The item:
+   - `fields = importFields(t, w.summary)`; `fileSport` = the summary's
+     sport when `getSport` knows it and it differs from `t.value.sport`
+     (the raw stored string); the `reader` is `t` with `value.sport` set
+     to `fileSport` (else `t`), so a ride found on Running reads as a
+     ride: `figure = rowFigure(reader, { value: { fields } }) || ''`.
+     The figure reads what would be STORED (`fields`), so a column the
+     tracker has off is missing from it.
+   - `holder = holderOf(held, w.rkey)`; `shape = { startedAt:
+     times.startedAt, date: times.date, distance: w.summary.distance ??
+     null }`. `already` = `'elsewhere'` when `holder` is set and is not
+     `own` (with `elsewhereName = nameOf(trackersByUri, holder)`); else
+     `'here'` when `holder === own`, or `ownRkeys` has the rkey, or any
+     `shapes` entry `rowIsWorkout` the shape; else null.
+   - `sportLine = importSportLine(t, w.summary)`; `note` = `` `Already in
+     ${elsewhereName}.` `` for elsewhere, else `sportLine`, else
+     `'Already here.'` for here, else null. (A ride held here reads "This
+     is a ride." with `already: 'here'`.)
+   - `day = dayWords(times.date, now)` (05 `TrackerPage.dayWords`:
+     "Today", "Yesterday", "Thu 15", "Sat 26 Sep", "Wed 31 Dec 2025", and
+     a future day as "Sun 18"); `time = hhmm(times.startedAt)` (04, local
+     "08:00").
+   - The item, keys in this order: `id` (the rkey), `fileName`, `date`,
+     `day`, `time`, `label` (= `day`), `figure`, `note`, `already`,
+     `checked` (`!note`), `disabled` (`already === 'elsewhere'`),
+     `summary`, `startedAt`, `endedAt`, then `elsewhereName` (elsewhere
+     only), then `route` when `isRouteShape(w.route)`: `{ polyline,
+     trimmed? (only when the preview's is not undefined), label }`, the
+     label `routeLabel(named, { day: routeDayWords(times.date, now),
+     distance: rowReading(reader, { value: { fields } }).distanceText })`
+     where `named` is the summary's sport when known, else `t` ("Route of
+     the ride on Thursday, 25.12 km" on Running; 04's `routeDayWords`
+     reads "today", "yesterday", a weekday within the last six days, else
+     "26 Sep" or "31 Dec 2025": not the row's "Thu 15").
+3. **Order**: a stable sort by `Date.parse(startedAt)` descending (a
+   non-finite one last), so two that start together keep file order.
+4. **Twins**: for `i` from 1, an item with no `already` whose start and
+   distance (`summary.distance`) are `sameWorkout` with ANY earlier item
+   (whatever that one's `already`) becomes `already: 'listed'`, `checked:
+   false`, and, when it has no note yet, `` `Also in ${twin.fileName
+   trimmed || 'another file'}.` ``. The pass only looks up the list: a
+   twin listed above one that is already here (the newer of the two
+   copies) keeps its tick.
+5. **Labels**: an item whose `date` is shared by another found item, and
+   whose `time` is not empty, gets `label` = `` `${day}, ${time}` ``.
+
+`problems` are in file order. `now` must be a `Date` (`dayWords` calls
+`getFullYear` on it); `importTimes` is called with it too, which only
+decides `backfill`, unused here.
+
+#### 2.6.5 `importRows(t, picked)`
+
+Not a workout → `[]`. `rv = fieldPrivacy.routeVisibility(t)` (08: nil in
+a space or with routes off). For each plain-object item that is not
+`disabled`: `rkey = p.rkey || p.id` (a candidate has `id`, a preview
+`rkey`); `times = importTimes(p.summary || { startedAt: p.startedAt,
+endedAt: p.endedAt })` with no `now`; skip when `rkey` is not a non-empty
+string or `times` is null; `fields = importFields(t, p.summary)`, skip
+when empty (so a null summary is skipped); `row = { rkey, startedAt:
+times.startedAt, endedAt: times.endedAt, fields }` (`importTimes`
+re-prints the start as ISO in UTC and nulls an end before the start);
+then the route, from `p.route` when it is a plain object, reduced to `{
+polyline, trimmed? }` (the candidate's `label` dropped): `rv ===
+'public'` and `isPublicRoute` → that; `rv === 'private'` and
+`isRouteShape({ polyline })` → `{ polyline }` only; else none. A private
+preview (no `trimmed`) written public gets no route; a public one written
+private keeps only its polyline. The rkey is not checked here (`'notatid'`
+passes; 02 skips a non-TID as `invalid`).
+
+#### 2.6.6 What a HealthKit import must reuse
+
+20 §7.6 writes the row a file import writes, key for key. To stay so, its
+engine calls, never copies: `Workout.importFields` (the stored figures),
+`WorkoutRoute.importRkey`, `importTimes`, `storedRoute`, `sameWorkout`,
+`sameDistance` (3.2), `WorkoutImport.rowShape` and `rowIsWorkout` (the
+"already here" match, C-new-09-9), `Workout.maxMoving`, `Workout.sports`
+and `cleanRoutes`, and 02's `importWorkouts`. What it does not reuse:
+`importCandidates` (a file sheet's list), `importRows` (its route comes
+from the HealthKit route and the tracker's routes, through
+`storedRoute`), and the words. It builds its `WorkoutSummary` (3.4) with
+the same base units `summarise` gives.
+
+### 2.7 `useWorkoutImport.js`
+
+State: `reads` (the reader's answers, in the order read), `pending` (a
+count of files being read), `picks` (`{ [candidateId]: bool }`, the
+user's ticks), `importing`, `error` (`''` or a line); refs: `files` (the
+`File` handles chosen, kept while the sheet is open), `gen` (a read
+generation), `alive`. Derived on every render: `tracker` (the store's
+tracker with that uri, else null), `writeState` (02's
+`useRouteWriteState`), `sport` (`sportOf`), `routes` = `writeState ===
+'unavailable' ? null : routeVisibility(tracker)` (what the reader puts in
+each preview), `rows` = the store's `entriesByTracker[uri] || []`,
+`trackersByUri`, `held` (02's `heldEntryRkeys()`), and `{ found,
+problems }` = `importCandidates(tracker, reads, { held, rows,
+trackersByUri, now })` with `now` from `useMinute` (a new minute
+re-words "Today" at midnight).
+
+- **`read(list, { replace })`**: nothing for an empty list. `mine =
+  replace ? ++gen : gen`; `error = ''`; `pending = replace ? list.length
+  : pending + list.length`; `await readWorkoutFiles(list, { sport:
+  sport?.id ?? null, routes })` (the fallback's id is null, so an unknown
+  sport passes null: the reader's cadence fallback only); then, when the
+  hook is still mounted and `mine === gen`: `reads = replace ? res :
+  [...reads, ...res]`, `pending = replace ? 0 : max(0, pending -
+  list.length)`. A stale answer is dropped.
+- **`choose(fileList)`**: the files appended to `files`, then `read(list)`
+  (append).
+- **Routes changed**: when `routes` differs from the value the files were
+  last read for, and files are held, `read(files, { replace: true })`, so
+  no preview carries a route for the old setting.
+- **`isChecked(c)`** = `!c.disabled && (picks[c.id] ?? c.checked)`;
+  `checkedCount` the found items checked; `toggle(id, on)` sets
+  `picks[id] = !!on` (a tick outlives a re-read, keyed by rkey).
+- **`reading`** = `pending > 0`; `readingCount` = `pending`; `hasFiles`
+  = `reads.length > 0 || pending > 0`; `routesShown` = `!!routes`.
+- **Busy** (web only): `open && (reading || reads.length > 0 ||
+  importing)` marks the sheet's overlay busy so a waiting PWA update never
+  reloads over it.
+- **`commit()`**: returns at once without a tracker, while importing or
+  reading, or while `writeState === 'loading'`. `picked` = the found items
+  checked; `input = importRows(tracker, picked)`; none → return.
+  `importing = true`, `error = ''`; `res = await importWorkouts(tracker,
+  input, { now: new Date() })`; unmounted → stop; `res.routes ===
+  'loading'` → stop, the sheet stays and its line says it waits; `res.ok`
+  with written rkeys → toast `importedWords(written.length)` (success,
+  2.5 s) and `onClose()`; else `error = IMPORT_NOTHING_WORDS`. A thrown
+  error → its message or `IMPORT_NOTHING_WORDS`. `importing = false` at
+  the end (when mounted).
+- **Unmount**: `alive = false`, `gen++` (an answer in flight is dropped),
+  `files = []`.
+
+**A quirk** the port does not keep (C-new-09-10): after a replace read
+starts, an append read started later shares its generation; if the
+replace answers first, `pending` drops to 0 while the append is still
+reading (the status hides, Import is enabled), and the append's answer
+then lands on top. A read that is dropped as stale never lowers `pending`
+either, but a replace has already reset it, so that one is harmless.
+
+**On iOS** the hook is two halves (C-new-09-10): the pure state machine
+is TrackerKit's `WorkoutImportState` (3.8, tested on Linux), which keeps
+one ticket per read in flight, so `pending` is the sum of the current
+generation's outstanding tickets; the app's `WorkoutImportViewModel`
+(`@Observable @MainActor`) owns the picked bytes (`[WorkoutFileBytes]`,
+23's `PickedFiles.read` output, in place of the web's `File` handles),
+runs the reader (3.5) in a `Task` per read, reads the store, and calls
+`importWorkouts` and `ToastCenter.push`. There is no Web Worker (C-new-09-1), no
+overlay claim (`findOverlay` is not ported and `setOverlayBusy` is a
+no-op: an App Store update never reloads a running app, 11), and
+`useMinute` is 13's `MinuteClock`. 02's `importWorkouts` is synchronous
+and never throws in Swift, so the thrown-error branch has no
+counterpart; a write the store refuses comes back as `ok: false` or no
+written rkeys, which reads `IMPORT_NOTHING_WORDS`.
+
 ---
 
 ## 3. Swift mapping
@@ -869,25 +1570,51 @@ navigation enum and HealthKit's `HKWorkoutRoute`).
 | `Util/Workouts/FitDecoder.swift` | `routeParse.js`: `parseFit`, `fitCrc`, `readField`, the messages, `fitWorkouts` | `FitDecoder`, `FitFileId`, `FitActivity`, `FitLap` |
 | `Util/Workouts/WorkoutFile.swift` | `routeParse.js`: `FILE_PROBLEMS`, `fileProblemLine`, `parseWorkoutFile`, `sportFromFit`, `summarise`, `importProblem`, `sourceIdOf`, `previewWorkouts`; the worker's `previewFile` | `FileProblem`, `WorkoutFileFormat`, `SourceValue`, `TrackPoint`, `WorkoutTotals`, `ParsedWorkout`, `ParsedWorkoutFile`, `CadenceUnit`, `WorkoutSummary`, `ImportProblem`, `WorkoutPreview`, `WorkoutFile` |
 | `Services/WorkoutFileReader.swift` | `routeFiles.js` (`sniffFormat`, `readWorkoutFiles`) | `WorkoutFileBytes`, `WorkoutFileResult`, `WorkoutFileReader` |
+| `Util/Workouts/Workout.swift` | `workout.js` (every export) | `WorkoutKey`, `WorkoutFigureKind`, `WorkoutSubject`, `Workout` (with `Workout.Sport`, `PaceDistance`, `PerSystem`, `KnownField`, `RowReading`, `ReadingOther`, `Bests`, `Longest`, `Fastest`) |
+| `Util/Workouts/WorkoutImport.swift` | `workoutImport.js` (every export; `rowShape` and `rowIsWorkout` made public) | `ImportAlready`, `ImportCandidate`, `ImportCandidates`, `ImportPrivacyNote`, `ImportRowShape`, `WorkoutImport` |
+| `Util/Workouts/WorkoutImportState.swift` | `useWorkoutImport.js`: its state and rules, no React, store or files | `WorkoutImportState` |
 
-The second pass adds its rows here (`Util/Workouts/Workout.swift`,
-`Util/Workouts/WorkoutImport.swift`, and the import model).
+And one app-target file (C-new-09-10; owner 09, drawn by 12 §7.13):
 
-**Dependency rule** (the web's chunk split, fact 13): only
+| Path (app target `Tracker/`) | Ports | Main types |
+|---|---|---|
+| `Screens/Tracker/Workout/WorkoutImportViewModel.swift` | `useWorkoutImport.js`: the picked bytes, the reads, the store's reads and the commit | `WorkoutImportViewModel` (12's `WorkoutImportModel`, renamed by C-25) |
+
+**Dependency rules.** (1) The web's chunk split (fact 13 of 0.1): only
 `WorkoutFile.swift` and `WorkoutFileReader.swift` call `GpxReader` and
 `FitDecoder`; everything outside the import calls `WorkoutRoute` only.
+(2) `workout.js`'s import rule: `Workout.swift` uses only 01's
+`toStored`/`fromStored`, 04's `JSFormat.formatNum` and `DurationText`,
+07's `Units` and `Figures`, 01's and 3.4's plain types (`SportID`,
+`FormEntryMode`, `RouteVisibility`, `JSONValue`, `CadenceUnit`,
+`WorkoutSummary`) and 06's `JSText.trim`; it never calls 07's
+`TrackerMetrics`, 04's `Dataset`, 05's `TrackerDraft`, `TrackerForm`,
+`OnboardingPresets` or 08's `Areas`, which build on it, and 07's `Units`
+never calls it. (3) `WorkoutImport.swift` may call `Workout`,
+`WorkoutRoute`, `WorkoutFile.problemLine`, 04's `Dates`, 05's
+`TrackerPage.dayWords` and `TrackerForm` words, 08's
+`FieldPrivacy.routeVisibility` and 01's `SpaceCopy`, never the store.
+(4) `WorkoutImportState.swift` holds no bytes, no store and no clock.
 
 Types this spec takes from others: 01 `RouteValue` (built as `RouteValue(raw:
-["polyline": .string(p), "trimmed": .number(500)])`), `RouteVisibility`,
-`SportID`, `JSONValue`, `TID.from(micros:clockId:)`, `ISOTime`, `JSDate`,
-`jsNumber`, `Array.stableSorted(by:)`; 00 §3.10 `jsRound`,
-`jsNumberString`, `jsToFixed`, `JSCalendar`; 06 `JSText`.
+["polyline": .string(p), "trimmed": .int(500)])`), `RouteVisibility`,
+`SportID`, `FormEntryMode`, `JSONValue`, `JSONObject`, `TID.from(micros:clockId:)`, `ISOTime`, `JSDate`,
+`jsNumber`, `Array.stableSorted(by:)`, `toStored`, `fromStored`,
+`SpaceCopy`; 00 §3.10 `jsRound`, `jsNumberString`, `jsToFixed`,
+`JSCalendar`; 00 §3.3 `RepoRecord` (`TrackerRef`, `EntryRef`); 06
+`JSText`; 07 `UnitSystem`, `MeasureUnit`, `SportUnits`, `UnitsViewer`,
+`FigureHolder`, `FigureOpts`, `FieldRef`; 04 `Dates`, `DurationText`,
+`JSFormat`; 02 `ImportWorkout`, `ImportResult`, `ImportRoutes`,
+`RouteWriteState`.
 
 Tests: `Tests/TrackerKitTests/Util/Workouts/{WorkoutRouteTests,
-GpxReaderTests, FitDecoderTests, WorkoutFileTests}.swift` and
+GpxReaderTests, FitDecoderTests, WorkoutFileTests, WorkoutTests,
+WorkoutImportTests, WorkoutImportStateTests}.swift` and
 `Tests/TrackerKitTests/Services/WorkoutFileReaderTests.swift`, with section
 5's vectors and the fixtures of C-new-09-2 under
-`Tests/TrackerKitTests/Fixtures/WorkoutFiles/`.
+`Tests/TrackerKitTests/Fixtures/WorkoutFiles/`. The app's view model has
+no unit test of its own: its rules are `WorkoutImportState`'s, and 12's
+harness shots cover the sheet.
 
 ### 3.2 `WorkoutRoute` (`route.js`)
 
@@ -1174,6 +1901,390 @@ public enum WorkoutFileReader {
   reading whole without mapping) is 23 §6.18's and 12 §7.13's; TrackerKit
   never sees a URL.
 
+### 3.6 `Workout` (`workout.js`)
+
+```swift
+/// WORKOUT_KEYS, in order (= allCases).
+public enum WorkoutKey: String, Sendable, Hashable, CaseIterable, Codable {
+    case distance, moving, elevation, hr, hrMax, cadence, calories
+}
+public enum WorkoutFigureKind: String, Sendable, Hashable { case pace, speed }
+
+/// workout.js's `t`: the object modeHolder reads, and the top-level substrate isWorkout checks (C-new-09-7).
+public struct WorkoutSubject: Sendable, Hashable {
+    public var substrate: String?     // t.substrate ("" = unsaid); a store record's from its collection
+    public var uri: String?
+    public var did: String?
+    public var holder: JSONObject     // modeHolder(t): entryMode, sport, fields, routes live here
+    public init(substrate: String? = nil, uri: String? = nil, did: String? = nil, holder: JSONObject)
+    public init(_ record: TrackerRef)                // substrate: record.substrate?.rawValue, uri, holder: record.value
+    public init(jsObject o: JSONObject)              // modeHolder's rule (2.5.1); substrate o["substrate"] as a string
+    /// workoutImport's `reader`: the same subject with holder["sport"] = sport.
+    public func readingSport(_ sport: String) -> WorkoutSubject
+}
+
+public enum Workout {
+    public struct PaceDistance: Sendable, Hashable { public let unit: MeasureUnit; public let count: Int }
+    public struct PerSystem<T: Sendable & Hashable>: Sendable, Hashable {
+        public let metric: T, imperial: T
+        public subscript(_ s: UnitSystem) -> T { get }
+    }
+    /// A SPORTS entry or WORKOUT_FALLBACK (id nil). The stored value is 01's SportID.
+    public struct Sport: Sendable, Hashable {
+        public let id: SportID?
+        public let label, name, noun, plural: String
+        public let past: String?
+        public let question, none: String
+        public let figure: WorkoutFigureKind
+        public let paceDistance: PerSystem<PaceDistance>
+        public let distanceDisplay: SportUnits            // 07; equals Units.sportDistanceUnits for swim and row
+        public let cadenceUnit: CadenceUnit?              // 3.4
+        public let defaultColumns: [WorkoutKey]
+        public let weekly: PerSystem<Double>              // in distanceDisplay's unit
+        public var known: Bool { id != nil }
+    }
+    /// A WORKOUT_FIELDS entry (not 01's FieldDef, the #field lens). `record` is the #field object workoutField writes.
+    public struct KnownField: Sendable, Hashable {
+        public let key: WorkoutKey, label: String, type: FieldType     // 01 FieldType: .number, .duration
+        public let dimension: MeasureDimension?, unit: String?, scale: Int
+        public var record: JSONObject { get }                          // { key, label, type, dimension?, unit, scale }
+    }
+
+    public static let entryModes: [FormEntryMode]                // ENTRY_MODES
+    public static let keys: [WorkoutKey]                         // WORKOUT_KEYS
+    public static let sports: [Sport]                            // SPORTS, picker order
+    public static let sportIds: [String]                         // SPORT_IDS (02's name)
+    public static let fallback: Sport                            // WORKOUT_FALLBACK
+    public static let fields: [KnownField]                       // WORKOUT_FIELDS (cadence: unit nil)
+    public static let maxMoving = 359_999                        // MAX_MOVING
+    public static let routeVisibilities: [RouteVisibility]       // ROUTE_VISIBILITIES
+
+    // The vocabulary (2.5.1)
+    public static func isSport(_ id: String?) -> Bool
+    public static func getSport(_ id: String?) -> Sport?
+    public static func sportEntry(_ id: String?) -> Sport        // getSport ?? fallback
+    public static func sportEntry(of t: WorkoutSubject?) -> Sport  // sportOf ?? fallback
+    public static func isWorkout(_ t: WorkoutSubject?) -> Bool
+    public static func sportOf(_ t: WorkoutSubject?) -> Sport?
+    public static func storedSportOf(_ t: WorkoutSubject?) -> String?
+    public static func countWords(_ n: Double?, _ sport: Sport) -> String
+
+    // The columns (2.5.2)
+    public static func isWorkoutKey(_ key: String?) -> Bool
+    public static func columnsOffered(_ sport: Sport) -> [WorkoutKey]
+    public static func workoutField(_ key: String?, _ sport: Sport) -> JSONObject?
+    public static func workoutColumns(_ sport: Sport, keys: [String]? = nil) -> [JSONObject]
+    public static func orderedColumns(_ t: WorkoutSubject?) -> [JSONObject]
+    public static func isMovingField(_ t: WorkoutSubject?, _ field: JSONObject?) -> Bool
+
+    // Moving time (2.5.3)
+    public static func timeUnitSeconds(_ word: String?) -> Int?
+    public static func movingUnitSeconds(_ column: JSONObject?) -> Int
+    public static func parseMoving(_ text: String?) -> Int?
+    public static func movingText(_ seconds: Double?) -> String          // DurationText.clockText
+
+    // Pace and speed (2.5.4)
+    public static func paceDistance(_ sport: Sport, system: UnitSystem) -> PaceDistance     // paceDistanceFor
+    public static func paceUnitText(_ sport: Sport, system: UnitSystem) -> String
+    public static func paceOf(seconds: Double?, metres: Double?, sport: Sport = fallback,
+                              system: UnitSystem, bare: Bool = false) -> String
+    public static func speedOf(seconds: Double?, metres: Double?, system: UnitSystem,
+                               bare: Bool = false, trim: Bool = false) -> String
+
+    // Reading a row (2.5.5)
+    public struct ReadingOther: Sendable, Hashable { public let key: WorkoutKey; public let label: String; public let text: String }
+    public struct RowReading: Sendable, Hashable {
+        public let distance: Double?          // metres
+        public let moving: Double?            // seconds
+        public let figure: WorkoutFigureKind?
+        public let distanceText, movingText, figureText: String
+        public let others: [ReadingOther]
+        public let text: String               // rowFigure's line
+    }
+    public struct Longest: Sendable, Hashable { public let metres: Double; public let text: String; public let date: String?; public let entry: EntryRef? }
+    public struct Fastest: Sendable, Hashable { public let figure: WorkoutFigureKind; public let text: String; public let date: String?; public let entry: EntryRef? }
+    public struct Bests: Sendable, Hashable { public let longest: Longest?; public let fastest: Fastest? }
+    /// `fields`: a row's #fieldValue items (fieldsOfRow's three shapes reduce to this array).
+    public static func rowReading(_ t: WorkoutSubject?, fields: [JSONValue], system: UnitSystem? = nil,
+                                  owner: Bool? = nil, viewer: UnitsViewer) -> RowReading?
+    public static func rowReading(_ t: WorkoutSubject?, _ row: EntryRef, system: UnitSystem? = nil,
+                                  owner: Bool? = nil, viewer: UnitsViewer) -> RowReading?
+    public static func rowFigure(_ t: WorkoutSubject?, fields: [JSONValue], system: UnitSystem? = nil,
+                                 owner: Bool? = nil, viewer: UnitsViewer) -> String?
+    public static func rowFigure(_ t: WorkoutSubject?, _ row: EntryRef, system: UnitSystem? = nil,
+                                 owner: Bool? = nil, viewer: UnitsViewer) -> String?
+    /// rowReading's `distance` alone (metres; no viewer): what rowShape reads.
+    public static func rowDistance(fields: [JSONValue]) -> Double?
+    public static func workoutBests(_ t: WorkoutSubject?, _ entries: [EntryRef], system: UnitSystem? = nil,
+                                    owner: Bool? = nil, viewer: UnitsViewer) -> Bests?
+
+    // Metrics and the weekly goal (2.5.6): record shapes, fresh each call
+    public static func defaultMetrics(_ sport: Sport) -> [JSONObject]
+    public static func metricsForSport(_ metrics: [JSONValue], from: Sport, to: Sport) -> [JSONValue]
+    public static func weeklyDistanceGoal(_ sport: Sport, system: UnitSystem) -> JSONObject
+
+    // Routes and imports (2.5.7)
+    public static func routesOf(_ t: WorkoutSubject?) -> RouteVisibility?
+    public static func cleanRoutes(substrate: String?, _ record: JSONObject, inSpace: Bool = false) -> JSONObject
+    public static func importSportLine(_ t: WorkoutSubject?, _ summary: WorkoutSummary?) -> String?
+    public static func routeLabel(_ sport: Sport, day: String? = nil, distance: String? = nil) -> String
+    /// #fieldValue items `{ key, value: .int }`, in WORKOUT_KEYS order: 02's ImportWorkout.fields (C-new-09-8).
+    public static func importFields(_ t: WorkoutSubject?, _ summary: WorkoutSummary?) -> [JSONValue]
+}
+```
+
+Porting notes:
+
+- **`WorkoutSubject`** (C-new-09-7) is the one input for a tracker,
+  because the JS takes three shapes (fact 3). `init(_ record:)` serves
+  every store caller; 05's drafts build `WorkoutSubject(substrate:
+  draft.substrate, holder: draft.config)` (or `init(jsObject:)` over the
+  draft's JSON); a feed item's holder (06) is `WorkoutSubject(holder:
+  value)`. Each function also has a `TrackerRef?` overload that wraps it
+  (`isWorkout(_ t: TrackerRef?)`, …), so store code never builds one by
+  hand. `init(jsObject:)` keeps the JS edge cases: `config.entryMode:
+  null` present → `config`; a `value` that is an array or null → `o`.
+- **`sportEntry`**: Swift resolves a sport once, at the call site, and
+  every words function takes a `Sport` (C-new-09-7). JS calls with a
+  string become `Workout.sportEntry("ride")`, with a tracker
+  `sportEntry(of:)`; a JS call with null is `Workout.fallback`. The
+  results are the JS's: `paceDistanceFor`'s "no sport → `paceUnit(sys)`"
+  equals the fallback's km and mi.
+- **`countWords`** takes `Double?` (`nil`, NaN → 0, then `jsRound`, then
+  `max(0, …)`), printed with 04 `JSFormat.formatNum(_, locale: Units.enUS)`.
+  A string count is the caller's `jsNumber`.
+- **`workoutField`** and `workoutColumns` return record-shape
+  `JSONObject`s (`key`, `label`, `type`, `dimension` when set, `unit`,
+  `scale` as `.int`); `KnownField.record` builds the same (named so as not to shadow 01's
+  `FieldDef` inside `Workout`). `orderedColumns`
+  keeps each column's object as stored (not re-built).
+- **Systems.** The JS reads the units viewer when `opts.system` is not
+  valid; Swift takes `system: UnitSystem` where the JS falls back to
+  metric (`paceDistanceFor`, `weeklyDistanceGoal`: the caller passes
+  `UnitSystem(rawValue: raw) ?? .metric`) and `system ?? viewer.system`
+  where it falls back to the viewer (`paceOf`, `speedOf`, `rowReading`).
+  `rowReading` passes `FigureOpts(field: .column("distance"), system:
+  system, owner: owner)` to 07 (nil = absent, as the JS's `vo`), and the
+  holder it builds is a `FigureHolder(uri:did:value:)` (2.5.5).
+- **`parseMoving`** is a hand scan (fact 8 of 0.1): ASCII digits, an
+  optional `.` and digits, optional white space (`JSText.isWhitespace`),
+  ASCII letters; the `per >= last` order check and the "parts cover the
+  text" check as written. `parseClock` is 04's.
+- **`rowReading`'s `storedOf`** reads a `#fieldValue`'s `value` through
+  01's `jsNumber` (a numeric string reads; `.null` and a non-numeric
+  string don't), the first item with the key winning.
+- **`metricsForSport`** compares `label` with `String(m.label ?? '')`: a
+  number label compares by its `jsNumberString`; a JSON `null` field
+  equals an absent one. The result keeps non-object items in place.
+- **`cleanRoutes`** returns the record unchanged (value-equal) where the
+  JS returns the same object; callers that tested identity test `==`.
+- **`importFields`'s values** are `.int(toStored(real, scale))`; a
+  `toStored` that is nil (past `Int`) leaves the key out.
+- **`importSportLine`** takes 3.4's `WorkoutSummary`, whose `sport` can
+  only be one of the six (`sportFromFit`), so the JS's "a sport the app
+  doesn't know in the summary" arrives as `sport: nil, sportNamed: true`.
+
+### 3.7 `WorkoutImport` (`workoutImport.js`)
+
+```swift
+public enum ImportAlready: String, Sendable, Hashable { case here, elsewhere, listed }
+
+/// One workout found, as the sheet lists it (importCandidates's item, keys in the JS order).
+public struct ImportCandidate: Sendable, Hashable, Identifiable {
+    public var id: String              // the rkey
+    public var fileName: String
+    public var date: String            // the local day of the start
+    public var day: String             // TrackerPage.dayWords: "Today", "Thu 15"
+    public var time: String            // Dates.hhmm of the start: "08:00"
+    public var label: String           // day, or "Thu 15, 07:30" when two share a day
+    public var figure: String          // rowFigure in the file's sport; "" when none
+    public var note: String?
+    public var already: ImportAlready?
+    public var checked: Bool           // where it starts; the user's tick is WorkoutImportState's
+    public var disabled: Bool          // already in another tracker
+    public var summary: WorkoutSummary
+    public var startedAt: String
+    public var endedAt: String?
+    public var elsewhereName: String?  // only with .elsewhere
+    public var route: RouteValue?      // { polyline, trimmed? } as the preview carried it
+    public var routeLabel: String?     // set with route: "Route of the run today, 10.2 km"
+}
+public struct ImportCandidates: Sendable, Hashable { public var found: [ImportCandidate]; public var problems: [String] }
+
+public struct ImportPrivacyNote: Sendable, Hashable {
+    public enum Kind: String, Sendable, Hashable { case `public`, space, note }
+    public var kind: Kind
+    public var text: String
+    public var notEncrypted: String?   // SpaceCopy.notEncrypted with .space only
+}
+
+/// A held row as the match reads it (rowShape); also 20's Health rows.
+public struct ImportRowShape: Sendable, Hashable {
+    public var startedAt: String?
+    public var date: String?
+    public var distance: Double?       // metres
+}
+
+public enum WorkoutImport {
+    public static let description = "GPX or FIT files, several at once."     // IMPORT_DESCRIPTION
+    public static let waitingWords = "Waiting for your private space."      // IMPORT_WAITING_WORDS
+    public static let nothingWords = "Nothing was imported. Try again."     // IMPORT_NOTHING_WORDS
+
+    public static func importTitle(_ t: TrackerRef?) -> String
+    public static func foundWords(_ found: [ImportCandidate], _ t: TrackerRef?) -> String
+    public static func foundWords(count: Double?, _ t: TrackerRef?) -> String
+    public static func commitWords(_ k: Int, _ t: TrackerRef?) -> String
+    public static func readingWords(_ n: Int) -> String
+    public static func importedWords(_ k: Int, _ t: TrackerRef?) -> String
+    public static func chooseWords(_ hasFiles: Bool) -> String
+    public static func workoutProblemLine(name: String?, problem: ImportProblem?, count: Int = 1) -> String
+    public static func importPrivacyNote(_ writeState: RouteWriteState?, system: UnitSystem) -> ImportPrivacyNote?
+    public static func importPrivacyLine(_ writeState: RouteWriteState?, system: UnitSystem) -> String?
+
+    /// The hook's `routes`: what the reader is asked to put in each preview.
+    public static func readerRoutes(_ t: TrackerRef?, writeState: RouteWriteState?) -> RouteVisibility?
+    public static func rowShape(_ row: EntryRef) -> ImportRowShape
+    public static func rowIsWorkout(_ shape: ImportRowShape, startedAt: String, date: String,
+                                    distance: Double?, cal: JSCalendar) -> Bool
+    public static func importCandidates(_ t: TrackerRef?, _ files: [WorkoutFileResult],
+                                        held: [String: String], rows: [EntryRef],
+                                        trackerNames: [String: String], now: Date,
+                                        dates: Dates, viewer: UnitsViewer) -> ImportCandidates
+    public static func importRows(_ t: TrackerRef?, _ picked: [ImportCandidate], cal: JSCalendar) -> [ImportWorkout]
+    public static func importRows(_ t: TrackerRef?, previews: [WorkoutPreview], cal: JSCalendar) -> [ImportWorkout]
+}
+```
+
+Porting notes:
+
+- **`files`** is 3.5's `[WorkoutFileResult]` (a name and `.workouts` or
+  `.problem`); a JS entry that is not an object, or a workout that is not
+  one, has no Swift spelling. The JS's `w.problem` is
+  `WorkoutPreview.problem`, its `w.rkey` the preview's `rkey`.
+- **`held`** is 02's `heldEntryRkeys` (`[rkey: trackerUri]`, first holder
+  kept); **`trackerNames`** is `[uri: name]` for the store's trackers (the
+  JS passes the trackers and reads `value.name`; a blank or missing name
+  reads "another tracker").
+- **`now`** is a `Date`; `dates` (04's `Dates`, which carries the
+  `JSCalendar`) gives `hhmm`, `routeDayWords` and the calendar for 3.2's
+  `importTimes(startedAt:endedAt:nowMs:cal:)` and `sameWorkout`. The day
+  words are 05's `TrackerPage.dayWords(_:now:)`.
+- **The reader for a figure** is `WorkoutSubject(t).readingSport(fileSport)`
+  when the file's sport is known and differs from the stored string
+  (`t.tracker.sportRaw`), and the figure and the route's distance read
+  `Workout.rowFigure(_, fields: importFields(…))` and
+  `rowReading(…).distanceText` with the `viewer`.
+- **Sorting**: `stableSorted(by:)` on the start's epoch milliseconds
+  (01's `JSDate` parse; a nil one sorts last), descending.
+- **`importRows`** builds 02's `ImportWorkout(rkey:startedAt:endedAt:
+  fields:route:)`, `route` the raw `{ polyline, trimmed? }` object
+  (`RouteValue.raw` reduced to those two keys). `importTimes` runs with
+  `nowMs: nil`. The previews overload is the JS's "or previews with {
+  rkey, summary, route }" form; 20 uses neither (2.6.6).
+- **`importPrivacyNote`** takes the viewer's system for 05's
+  `routePublicWords(system:)` (the JS reads the units viewer). Its
+  `.space` note always carries `notEncrypted`, and 12 always draws it.
+- **`rowShape`** takes only the row: its `distance` is
+  `Workout.rowDistance(fields:)`, which needs no tracker (the JS passes
+  the tracker only to gate `rowReading` on a workout, and every caller's
+  tracker is one).
+
+### 3.8 `WorkoutImportState` and the app's `WorkoutImportViewModel` (`useWorkoutImport.js`)
+
+```swift
+// Util/Workouts/WorkoutImportState.swift (TrackerKit)
+/// useWorkoutImport's rules without React, the store, the clock or the bytes.
+public struct WorkoutImportState: Sendable, Equatable {
+    public struct ReadTicket: Sendable, Hashable { public let id: Int; public let generation: Int; public let count: Int; public let replace: Bool }
+    public enum CommitOutcome: Sendable, Equatable {
+        case imported(Int)     // toast WorkoutImport.importedWords(n, t), success, 2.5 s; close
+        case waiting           // res.routes == .loading: stay, the line says it waits
+        case nothing           // error = WorkoutImport.nothingWords
+    }
+    public private(set) var reads: [WorkoutFileResult]
+    public private(set) var picks: [String: Bool]
+    public private(set) var importing: Bool
+    public private(set) var error: String
+    public private(set) var generation: Int
+    public private(set) var readFor: RouteVisibility?          // the routes the held files were read for
+    public private(set) var outstanding: [ReadTicket]          // reads in flight
+    public init(routes: RouteVisibility?)
+
+    public var pending: Int { get }       // the current generation's outstanding counts, summed
+    public var reading: Bool { get }      // pending > 0
+    public var hasFiles: Bool { get }     // !reads.isEmpty || pending > 0
+
+    public mutating func beginRead(count: Int, replace: Bool) -> ReadTicket?      // nil for 0 files
+    @discardableResult
+    public mutating func finishRead(_ ticket: ReadTicket, _ results: [WorkoutFileResult]) -> Bool   // false: stale, dropped
+    /// true when the files held must be read again with replace (the routes changed and files are held).
+    public mutating func routesChanged(to routes: RouteVisibility?, holdingFiles: Bool) -> Bool
+    public mutating func toggle(_ id: String, _ on: Bool)
+    public func isChecked(_ c: ImportCandidate) -> Bool
+    public func checkedCount(_ found: [ImportCandidate]) -> Int
+    public func canCommit(trackerPresent: Bool, writeState: RouteWriteState?) -> Bool
+    public mutating func beginCommit()
+    public mutating func finishCommit(_ result: ImportResult) -> CommitOutcome
+    public mutating func close()          // generation += 1; reads, picks, outstanding, error cleared
+}
+```
+
+```swift
+// Tracker/Screens/Tracker/Workout/WorkoutImportViewModel.swift (app target; owner 09, drawn by 12 §7.13)
+@MainActor @Observable
+final class WorkoutImportViewModel {
+    let trackerUri: String
+    private(set) var state: WorkoutImportState
+    @ObservationIgnored private var files: [WorkoutFileBytes] = []     // the picked bytes, in memory, while open
+    @ObservationIgnored private var tasks: [Int: Task<Void, Never>] = [:]
+
+    init(trackerUri: String, store: TrackerStore, toasts: ToastCenter, dates: Dates)
+
+    // Read from the store when the view reads them (observation goes through the store):
+    var tracker: TrackerRef? { get }              // store.trackers.first { $0.uri == trackerUri }
+    var sport: Workout.Sport? { get }             // Workout.sportOf
+    var writeState: RouteWriteState? { get }      // store.routeWriteState(tracker)
+    var readerRoutes: RouteVisibility? { get }    // WorkoutImport.readerRoutes
+    var routesShown: Bool { get }                 // readerRoutes != nil
+    func candidates(now: Date) -> ImportCandidates   // over store.heldEntryRkeys, entriesByTracker[uri], tracker names
+
+    func choose(_ urls: [URL])                    // Task { PickedFiles.read(urls) }, then files += them, then read (append)
+    func routesMayHaveChanged()                   // .onChange(of: readerRoutes): re-read the held files (replace)
+    func toggle(_ id: String, _ on: Bool)
+    func commit(_ found: [ImportCandidate], close: () -> Void)   // importRows, store.importWorkouts(now: Date()), finishCommit
+    func close()                                  // cancel the tasks, drop files and previews, state.close()
+}
+```
+
+- **Reading.** `choose` reads the URLs with 23's `PickedFiles.read`
+  (`@concurrent`; it returns `WorkoutFileBytes`, the first pass's rename
+  of 23's `PickedFile`), appends them to `files`, takes a ticket
+  (`beginRead(count:replace: false)`) and starts `Task { let r = await
+  WorkoutFileReader.read(bytes, sport: sport?.id, routes: readerRoutes,
+  cal:); state.finishRead(ticket, r) }`. `routesMayHaveChanged` calls
+  `state.routesChanged(to: readerRoutes, holdingFiles: !files.isEmpty)`
+  and, when true, reads every held file again with `replace: true`
+  (which also cancels the tasks of the older generation). `sport?.id` is
+  nil for the fallback, as the JS's `sport?.id ?? null`.
+- **The commit** guards with `canCommit` (a tracker, not importing, not
+  reading, `writeState != .loading`), builds `WorkoutImport.importRows(
+  tracker, found.filter(state.isChecked), cal:)`, returns when empty,
+  `beginCommit()`, calls `store.importWorkouts(tracker, rows, now:
+  Date())` (02: synchronous, offline first), then `finishCommit`:
+  `.imported(n)` → `toasts.push(WorkoutImport.importedWords(n, tracker),
+  .success, ttl: .milliseconds(2500))` and `close()`; `.waiting` → stay;
+  `.nothing` → the error line.
+- **Now.** The view passes `now` from 13's `MinuteClock` to
+  `candidates(now:)`, so "Today" re-words at midnight; the commit's `now`
+  is the exact time.
+- **Privacy.** `files` and `state.reads` live only in this object; it is
+  created when the sheet opens and released when it closes (`close()`
+  first, which cancels the reads in flight). Nothing in it is
+  `Codable`-persisted, logged (00 §3.11: counts only) or put in a URL.
+- **Busy.** Nothing marks the overlay busy (11: `setOverlayBusy` is a
+  no-op natively); the sheet's own `interactiveDismissDisabled` while
+  importing is 12's call.
+
 ---
 
 ## 4. Port order and dependencies
@@ -1188,13 +2299,34 @@ public enum WorkoutFileReader {
 | R5 | `FitDecoder` | R1 |
 | R6 | `WorkoutFile`: dispatch, `sportFromFit`, `summarise`, `importProblem`, `sourceId`, `previews`, `previewFile` | R2 to R5; 00 `jsToFixed` |
 | R7 | `WorkoutFileReader` | R6; 23's `PickedFiles` on the app side |
+| W1 | `Workout`: the vocabulary, `WorkoutSubject`, the columns, moving time, pace and speed | 01 `SportID`, `FormEntryMode`, `FieldType`, `RouteVisibility`, `JSONValue`, `toStored`, `fromStored`, `jsNumber`; 04 `DurationText`, `JSFormat.formatNum`; 06 `JSText`; 07 `Units` (`formatPace`, `formatSpeed`, `paceUnit`, `toBase`, `SportUnits`, `MeasureUnit`, `MeasureDimension`); 3.4's `CadenceUnit` and `WorkoutSummary` (the declarations only, ahead of R6's logic) |
+| W2 | `rowReading`, `rowFigure`, `rowDistance`, `workoutBests`, `defaultMetrics`, `metricsForSport`, `weeklyDistanceGoal`, `routesOf`, `cleanRoutes`, `importSportLine`, `routeLabel`, `importFields` | W1; 07 `Figures.measuredFigureStored`, `FigureHolder`, `FigureOpts`, `UnitsViewer` |
+| W3 | `WorkoutImport`: the words, `workoutProblemLine`, the privacy note, `readerRoutes`, `rowShape`, `rowIsWorkout`, `importCandidates`, `importRows` | W2; R1, R3; R6 (`WorkoutFile.problemLine`, `WorkoutPreview`); R7's `WorkoutFileResult` (the type); 04 `Dates`; 05 `TrackerPage.dayWords`, `TrackerForm.routePublicWords`, `routesUnavailableNote`; 08 `FieldPrivacy.routeVisibility`; 01 `SpaceCopy`; 02 `ImportWorkout`, `RouteWriteState` (the types) |
+| W4 | `WorkoutImportState` | W3; 02 `ImportResult`, `ImportRoutes` |
+| W5 (app) | `WorkoutImportViewModel` | W4, R7; 02 `TrackerStore` (`routeWriteState`, `heldEntryRkeys`, `entriesByTracker`, `importWorkouts`); 23 `PickedFiles`; 00 §3.12 `ToastCenter`; 13 `MinuteClock` (through the view) |
 
 Who waits on what: 08's route split (`isRouteShape`, `isPublicRoute`)
 needs R1; 02's `importWorkouts` needs R1 and R3; 12's `RouteFigureView`
 needs R2 (`decodePolyline`, `projectRoute`); 06's `ogRouteParam` needs R2
 (`coarseRoute`); 20's HealthKit workouts need R2 and R3 (`storedRoute`,
-`importRkey`, `importTimes`); this spec's second pass (`workoutImport.js`)
-needs R1, R3 and R6; 12 §7.13's sheet needs R7.
+`importRkey`, `importTimes`); the second pass's W3 needs R1, R3 and R6;
+12 §7.13's sheet needs R7 and W5.
+
+`Workout` is read nearly everywhere a form is, so W1 and W2 come early:
+07's `TrackerMetrics` needs W1 (`isWorkout`, `sportOf`, `isMovingField`,
+`movingUnitSeconds`, `timeUnitSeconds`, `paceDistance`); 08's
+`FieldPrivacy.routeVisibility` needs W2 (`routesOf`); 04 (`Dataset`,
+`GoalForm`, `CheckinFlow`), 05 (`TrackerForm`, `TrackerPage`,
+`TrackerPageLog`, `BoardTiles`, `HomeModel`, `Kept`, `Dashboard`,
+`ExportData`, `AgentInstructions`, `TrackerGlyph`, `TrackerDraft`,
+`OnboardingPresets`) and 06 (`FeedItem`, `FriendsFeed`,
+`FriendsProfile`, `Groups`, `Challenge`, `ChallengeEdit`, `ShareText`)
+need W1 or W2 for their workout branches; 02 needs W1 and W2
+(`sportIds`, `isWorkout`, `orderedColumns`, `defaultMetrics`,
+`cleanRoutes`); 20 needs W2 and W3 (`importFields`, `rowShape`,
+`rowIsWorkout`). W1 and W2 never wait on any of those (dependency rule
+2). W3 waits on 05's and 08's words and routes reading, so it lands after
+them; W4 and W5 after 02's import step.
 
 ---
 
@@ -1213,6 +2345,19 @@ projection, `inTimeOrder`), `v2c.mjs` (import keys and times), `v3a.mjs`
 `sportFromFit`), `v3f.mjs` (session order), `v3g.mjs` (more cut and short FIT files), and the Swift cross-check
 (`dump.mjs` and `swift/main.swift`, 5.1.12). Numbers quoted with all their
 digits are compared as parsed `Double`s; strings exactly.
+
+The second pass (5.5 to 5.7) adds, in a scratch `git archive` of `HEAD`
+with Node 22 and `TZ=Europe/London`: `w1.mjs` (the vocabulary, the holder,
+the columns, the unit words), `w2.mjs` (moving time, pace and speed),
+`w3.mjs` (a row's reading, bests), `w4.mjs` (metrics, the weekly goal,
+the routes setting, the import's fields), `wi.mjs` (the import's list,
+days, problems, rows, words and privacy notes), `wi2.mjs` (Already
+here, twins, Already in another tracker) and `rv.mjs` (the reader's
+routes over 08's `routeVisibility`). `w3.mjs` uses
+`check-workouts.mjs`'s `workout` and `row` builders; `wi.mjs` and
+`wi2.mjs` copy `check-workout-import.mjs`'s track, GPX and FIT builders
+and its trackers, so their files are the bench's. 5.7 is not run against
+the JS (the hook needs React); its cases come from 2.7's rules.
 
 **Fixtures (C-new-09-2).** The Swift suites read files, not typed-in
 copies:
@@ -1707,6 +2852,582 @@ Parse heads: `run-morning.gpx` name `Morning run`, time
 3141592653, timeCreated: "2026-10-17T15:26:00.000Z" }`, activity `{
 timestamp: "2026-10-17T15:26:00.000Z", timer: null, sessions: 2 }`, one lap
 per session. Every sample sniffs as its extension says.
+
+### 5.5 `WorkoutTests` (`workout.js`)
+
+The trackers are `check-workouts.mjs`'s `workout(sport, { keys, extra,
+fieldExtra })`: `at://did:plc:me/to.atpota.tracker.dataset/3kw<sport>`,
+substrate dataset, the sport's `workoutColumns`, public. A row is
+`row(date, metres, secs, other)`: distance stored as `Math.round(metres *
+1000)`, moving in whole seconds, `other` stored as given. `M` and `I` are
+`system: .metric` and `.imperial` passed in; the viewer is not the owner
+unless a case says so. A JS input with no Swift spelling (a number where
+Swift takes text, a string where it takes a number, a non-object record)
+is left out or given as the caller's conversion.
+
+#### 5.5.1 The vocabulary (`w1.mjs`; bench "the sports: their order, words and figures", "the lexicon: entryMode and sport are the model’s…", "units.js’s sport table is workout.js’s")
+
+- `entryModes` `[generic, workout]`; `keys` `[distance, moving,
+  elevation, hr, hrMax, cadence, calories]`; `sportIds` `[run, ride, swim,
+  walk, hike, row]`; `maxMoving` 359999; `routeVisibilities` `[public,
+  private]`. `entryModes` and `sportIds` equal the dataset lexicon's
+  `entryMode` and `sport` knownValues and the challenge `#template`'s (01's
+  `FormEntryMode` and `SportID`, in order).
+- `sports`: every value of 2.5.1's table; `fallback` as 2.5.1. Swim's and
+  row's `distanceDisplay` equal 07's `Units.sportDistanceUnits` (the
+  bench's parity group).
+- `fields`: 2.5.2's seven definitions, cadence with unit nil.
+- `isSport`: true only for `run` among `run`, `Run`, `" run"`, `kayak`,
+  nil, `constructor`, `__proto__`, `toString`. `getSport`: `row` → row;
+  `kayak`, `constructor`, `""`, nil → nil.
+- `countWords(n, sport)`: (3, run) "3 runs"; (1, ride) "1 ride"; (0,
+  swim) "0 swims"; (1200, row) "1,200 rows"; (2, kayak's fallback) "2
+  workouts"; (1.5, run) "2 runs"; (0.4, run) "0 runs"; (−3, run) "0 runs";
+  (7, hike) "7 hikes" (the JS's `'7'`); (nil, run) "0 runs"; (NaN, walk)
+  "0 walks"; (2.5, run) "3 runs"; (1, fallback) "1 workout"; (1e6, run)
+  "1,000,000 runs".
+
+#### 5.5.2 The holder (`w1.mjs`; bench "isWorkout, sportOf, orderedColumns and isMovingField")
+
+`isWorkout` over `WorkoutSubject(jsObject:)`:
+
+| Subject | isWorkout |
+|---|---|
+| `{ uri, value: { entryMode: "workout", sport: "run" } }` | true |
+| `{ entryMode: "workout", sport: "run" }` | true |
+| `{ substrate: "dataset", config: { entryMode: "workout", sport: "swim" } }` | true |
+| `{ substrate: "dataset", config: { entryMode: "generic" }, entryMode: "workout" }` | false |
+| `{ substrate: "dataset", config: { sport: "run" }, entryMode: "workout" }` | true |
+| `{ substrate: "game", value: { entryMode: "workout" } }` | false |
+| `{ substrate: "number", entryMode: "workout" }` | false |
+| `{ substrate: "dataset", value: { entryMode: "workout" } }` | true |
+| `{ substrate: "", value: { entryMode: "workout" } }` | true |
+| `{ value: { entryMode: "generic" } }`, `{ value: { entryMode: "Workout" } }` | false |
+| `{ value: [], entryMode: "workout" }`, `{ value: null, entryMode: "workout" }` | true |
+| `{ config: { entryMode: null }, entryMode: "workout" }` | false |
+| nil | false |
+
+`sportOf` with the stored sport `ride`, `kayak`, none, `Run`, `" run "`
+→ ride, then the fallback four times; a plain form → nil.
+`storedSportOf` with `ride`, `" kayak "`, `"   "`, `5`, none → `ride`,
+`kayak`, nil, nil, nil; a plain form holding `sport: "run"` → nil.
+
+#### 5.5.3 The columns (`w1.mjs`; bench "the columns: fixed keys and types, as the record writes them")
+
+- `isWorkoutKey`: `distance`, `hrMax` true; `HR`, `value`, nil,
+  `constructor` false.
+- `columnsOffered`: all seven for every sport and the fallback, but a swim
+  (no cadence).
+- `workoutField("cadence", _)` for run, ride, swim, walk, hike, row, the
+  fallback: unit `spm`, `rpm`, nil (no column), `spm`, `spm`, `spm`,
+  `spm`. `workoutField("nope", run)` nil.
+- `workoutColumns(sport)` with no keys: the sport's `defaultColumns` as
+  record objects, e.g. run → `{ key: distance, label: Distance, type:
+  number, dimension: distance, unit: m, scale: 3 }`, `{ moving, "Moving
+  time", duration, unit s, scale 0 }`, `{ elevation, "Elevation gain",
+  number, dimension elevation, m, 3 }`, `{ hr, "Average heart rate",
+  number, bpm, 0 }` (no `dimension` key on moving and hr); ride adds `{
+  cadence, Cadence, number, rpm, 0 }`. Ride with `[calories, distance,
+  nope, cadence]` → distance, cadence (`rpm`), calories, in key order;
+  run with `[]` → `[]`.
+- `orderedColumns` over fields `[calories, hr, distance]` (ride columns,
+  reversed), `{ key: gear, label: Gear, type: text }`, null, `"x"`, `{
+  key: distance, label: Dup, type: number }`: a workout → `distance:Distance`,
+  `hr:Average heart rate`, `calories:Calories`, `gear:Gear` (the second
+  distance and the non-objects dropped); the same fields on a plain form
+  → `calories`, `hr`, `distance`, `gear`, `distance:Dup` (record order,
+  the duplicate kept); a workout with no `fields` → `[]`.
+- `isMovingField` on the run: `{ key: moving, type: duration }` true; `{
+  key: moving }`, `{ moving, number }`, `{ moving, "" }` false; a plain
+  form's `{ moving, duration }` false; nil false; `{ distance, duration }`
+  false.
+
+#### 5.5.4 Moving time (`w1.mjs`, `w2.mjs`; bench "parseMoving: its forms and its refusals", "timeUnitSeconds and movingUnitSeconds…")
+
+- `timeUnitSeconds`: `min`, `m`, `" Mins "`, `min.` → 60; `MIN..` → nil;
+  `hrs.`, `h`, `H`, `hour`, `hours` → 3600; `s`, `sec`, `secs`, `second`,
+  `seconds` → 1; `ms`, `""`, nil, `km`, `laps`, `.` → nil; `h.` → 3600.
+- `movingUnitSeconds` of a column with unit `s` 1, `min` 60, `m` 60, `""`
+  1, `laps` 1, none 1, nil column 1, `Hours` 3600.
+- `parseMoving` reads: `52` 3120; `52.5` 3150; `5:30` 330; `05:30` 330;
+  `52:10` 3130; `1:02:05` 3725; `1:2:5` 3725; `0:45` 45; `" 52:10 "`
+  3130; `1h 05m` 3900; `1h` 3600; `52 min` 3120; `45s` 45; `1 hour 2
+  minutes 5 seconds` 3725; `90m` 5400; `1.5h` 5400; `2:00:00` 7200; `0.5`
+  30; `0.01` 1; `1h5m` 3900; `1 h` 3600; `1hr 30min` 5400; `1.25 hours`
+  4500; `2h 0.5m` 7230; `0.6s` 1; `99:59:59` 359999; `5999` 359940;
+  `5999.99` 359999; `0:0:1` 1; `00:00:30` 30; `1H 2M` 3720; `1h 2m 3s`
+  3723; `61m` 3660; `1m 61s` 121; `3600s` 3600; `359999s` 359999; `1:2`
+  62; `12:3` 723; `0:59:59` 3599; `99:59` 5999; `"5:30:00 "` 19800.
+- `parseMoving` refuses (nil): `0.008`, `0.4s`, `H`, `360000s`, `52.`,
+  `.5`, `+52`, `1e2`, `1:60`, `100:00`, `1 h 2`, `""`, `"   "`, nil, `0`,
+  `0:00`, `-5`, `-5:00`, `5:75`, `1:75:00`, `5:`, `:30`, `1:2:3:4`, `abc`,
+  `5 km`, `10m 1h`, `1h 1h`, `100:00:00`, `6000`, `Infinity`, `52,10`,
+  `5::30`, `1h 30`, `h1`, `1 hour hour`, `m`, `1ms`, `1h2`, `0h`, `0m 0s`.
+  The JS's number inputs, as their `jsNumberString`: `52` 3120, `52.5`
+  3150, `0` nil, `-1` nil, `3130` 187800 (minutes).
+- `movingText`: 3130 "52:10"; 330 "5:30"; 3725 "1:02:05"; 59.6 "1:00";
+  59.4 "0:59"; 1 "0:01"; 60 "1:00"; 3599 "59:59"; 3600 "1:00:00"; 359999
+  "99:59:59"; 360000 "100:00:00"; 86399 "23:59:59"; 0, nil, −5 `""`.
+- 04's `parseClock`, as `parseMoving` relies on it: `5:30` 330; `5` 300;
+  `5:30 /km` nil; `0` nil; `52.5` 3150; `1:02:05`, `1:2:5`, `01:02:05`
+  3725; `5:60` nil; `60:00` 3600; `100:00:00` 360000; `1:60:00` nil.
+
+#### 5.5.5 Pace and speed (`w2.mjs`; bench "paceOf and speedOf, every sport, metric and imperial")
+
+- `paceDistance` and `paceUnitText`, metric | imperial: run, ride, walk,
+  hike and the fallback `km 1` "/km" | `mi 1` "/mi"; swim `m 100` "/100 m"
+  | `yd 100` "/100 yd"; row `m 500` "/500 m" | the same. The JS's invalid
+  system reads as metric (the caller's `?? .metric`).
+- `paceOf(seconds: 3130, metres: 10200)`, metric | imperial: run, ride,
+  walk, hike and the fallback "5:07 /km" | "8:14 /mi"; swim "0:31 /100 m"
+  | "0:28 /100 yd"; row "2:33 /500 m" | the same. A swim 1680 s over
+  1500 m "1:52 /100 m" | "1:42 /100 yd", bare "1:52"; a row 1250 s over
+  5000 m "2:05 /500 m" | the same.
+- `paceOf` is `""` for (0, 1000), (100, 0), (nil, 1000), (1000, nil),
+  (−100, 1000). Per km, metric: 299.5 s "5:00 /km", 299.4 "4:59 /km",
+  3599.6 "1:00:00 /km", 36000 "10:00:00 /km".
+- `speedOf`: (3600, 24300) "24.3 km/h" | "15.1 mph", bare "24.3"; (3600,
+  30000) trimmed "30 km/h", not "30.0 km/h"; (3540, 25123.45) "25.5
+  km/h"; (0, 1000) and (3600, nil) `""` (the JS's `''` inputs are nil).
+
+#### 5.5.6 Reading a row (`w3.mjs`; bench "rowFigure and rowReading: a row in one line, in the viewer’s units")
+
+The run row is `row(2026-10-12, 10200, 3130, { hr: 148, elevation: 85000
+})`.
+
+- `rowReading(run, r, M)`: distance 10200, moving 3130, figure pace,
+  distanceText "10.2 km", movingText "52:10", figureText "5:07 /km",
+  others `[elevation "Elevation gain" "85 m", hr "Average heart rate"
+  "148 bpm"]`, text "10.2 km · 52:10 · 5:07 /km". With `I`: "6.34 mi",
+  "8:14 /mi", others "279 ft" and "148 bpm", text "6.34 mi · 52:10 · 8:14
+  /mi". The row as its `fields` array or its `value` reads the same.
+- `rowFigure`, metric | imperial: 10000 m in 3000 s "10 km · 50:00 · 5:00
+  /km"; a ride 24300 m in 3600 s "24.3 km · 1:00:00 · 24.3 km/h" | "15.1
+  mi · 1:00:00 · 15.1 mph"; a swim 1500 m in 1680 s "1,500 m · 28:00 ·
+  1:52 /100 m" | "1,640 yd · 28:00 · 1:42 /100 yd"; a row 5000 m in 1250
+  s "5,000 m · 20:50 · 2:05 /500 m" | "5,468 yd · 20:50 · 2:05 /500 m"; a
+  walk 4000 m in 2700 s, metric, "4 km · 45:00 · 11:15 /km"; a hike 15300
+  m in 16200 s, imperial, "9.51 mi · 4:30:00 · 28:24 /mi"; a stored sport
+  `kayak` reads as the run's line.
+- Halves: distance only "10.2 km"; moving only "52:10"; 0 m with 3130 s
+  "0 km · 52:10"; 10200 m with 0 s "10.2 km"; 0.0004 m (stored 0) with 1
+  s "0 km · 0:01".
+- Others only: `{ hr: 148, calories: 420 }` "Average heart rate 148 bpm ·
+  Calories 420 kcal" (the run has no calories column: `holderOf` lends
+  it); a ride with every column and only `{ elevation:
+  120500, hr: 140, hrMax: 171, cadence: 88, calories: 650 }` "Elevation
+  gain 121 m · Average heart rate 140 bpm · Maximum heart rate 171 bpm ·
+  Cadence 88 rpm · Calories 650 kcal"; the same ride with 24300 m, 3600 s
+  and hr 140.4, imperial, others "395 ft", "140.4 bpm", "171 bpm", "88
+  rpm", "650 kcal". An hr column at scale 1 holding 1484 "Average heart
+  rate 148.4 bpm"; hr 148.456 at scale 0 "Average heart rate 148.46 bpm";
+  a calories column with unit `""` holding 1234 "Calories 1,234".
+- Values: `"10200000"` and `"3130"` as strings read "10.2 km · 52:10 ·
+  5:07 /km"; `{ distance: "x" }`, `{ moving: null }`, `{ hr, text: "150"
+  }` read `""`; two `distance` values 5000000 then 9000000 read "5 km"
+  (the first); an empty row `""`; a plain form nil.
+- Columns: a `moving` column with unit `min` holding 52 "10.2 km · 52:00 ·
+  5:06 /km"; unit `h` at scale 2 holding 87 "10.2 km · 52:12 · 5:07 /km";
+  a run with only the distance column on still reads "10.2 km · 52:10 ·
+  5:07 /km". Distance pinned to `mi` (`unitOverride`): the owner reads
+  "6.34 mi · 52:10 · 5:07 /km" (the pace stays the system's), anyone else
+  "10.2 km · 52:10 · 5:07 /km".
+- Rounding: 10050 m in 3000 s "10.05 km · 50:00 · 4:59 /km"; 1005 m in
+  300 s "1.01 km · 5:00 · 4:59 /km".
+
+#### 5.5.7 Bests (`w3.mjs`)
+
+`RUNS` (the bench's): `row(2026-09-28, 8000, 2520)`, `(2026-10-05, 21100,
+6900, { hr: 151 })`, `(2026-10-11, 6000, 1860)`, `(2026-10-12, 10200,
+3130, { hr: 148, elevation: 85000 })`, `(2026-10-14, 5000, 1500)`,
+`(2026-10-14, 3000, 960)` at 18:00, `(2026-10-17, 9300, 2950)`.
+
+- `workoutBests(run, RUNS, M)`: longest `{ metres: 21100, text: "21.1
+  km", date: "2026-10-05" }` (the 10-05 row); fastest `{ figure: pace,
+  text: "5:00 /km", date: "2026-10-14" }` (the 5000 m row, not the 18:00
+  one at 5:20). Imperial: "13.11 mi", "8:03 /mi". A ride over 24300 m
+  and 30000 m, an hour each, imperial: fastest "18.6 mph".
+- Two equal rows on 10-01 and 10-02: both bests are 10-01's. `[]` → `{
+  longest: nil, fastest: nil }`; a plain form → nil. One row with a
+  distance and no moving time: longest "5 km", fastest nil. A row with no
+  `date`: longest's date nil.
+
+#### 5.5.8 Metrics and the weekly goal (`w4.mjs`; bench "defaultMetrics…", "metricsForSport…", "weeklyDistanceGoal…")
+
+- `defaultMetrics`: exactly 2.5.6's four objects per sport (keys in that
+  order). Run: `this-weeks-distance` "This week’s distance", `pace-this-month`
+  "Pace this month", `longest-run` "Longest run", `runs-this-week` "Runs
+  this week"; ride: `speed-this-month` "Speed this month" (`field:
+  distance, over: moving`), `longest-ride`, `rides-this-week`; swim, walk,
+  hike, row: the pace, `longest-<noun>`, `<plural>-this-week` ("Swims
+  this week", "Rows this week"); the fallback: `longest-workout` "Longest
+  workout", `workouts-this-week` "Workouts this week". Fresh each call.
+- `metricsForSport` (from, to):
+  - run → ride over the run's defaults with "Longest run" given a reach
+    goal (`targetValue` 21097000), plus `{ …this-weeks-distance, key: k,
+    label: "My week" }` → labels "This week’s distance", "Speed this
+    month" (key `pace-this-month`, `field: distance, over: moving`),
+    "Longest run" (kept with its goal), "Rides this week" (key
+    `runs-this-week`), "My week" (kept).
+  - run → ride, untouched → the third is "Longest ride" with key
+    `longest-run`; ride → swim, untouched → "Pace this month" under key
+    `speed-this-month`, "Longest swim" under `longest-ride`, "Swims this
+    week" under `rides-this-week`; run → kayak → "This week’s distance",
+    "Pace this month", "Longest workout", "Workouts this week"; run → walk
+    → "Longest walk", "Walks this week"; run → run → unchanged.
+  - run → row, one item each: "Runs this week" with no key → key
+    `rows-this-week`; with `goal: null` → converted ("Rows this week", key
+    `runs-this-week`); label `runs this week` → kept; `{ key: x, label:
+    "Runs this week", basis: count, aggregation: count, period: week,
+    field: null }` → converted, key `x`; "This week’s distance" with an
+    extra key → the default whole (the extra key dropped).
+  - Non-object items `[null, 5, "x"]` kept in place; nil → `[]`.
+- `weeklyDistanceGoal` `targetValue`, metric | imperial (an invalid
+  system as metric): run, walk, hike, fallback 20000000 | 19312128; ride
+  100000000 | 96560640; swim 5000000 | 4572000; row 20000000 | 18288000.
+  Run, metric, whole: `{ type: reach, basis: field, key: distance,
+  aggregation: sum, direction: increase, period: week, scope: current,
+  targetValue: 20000000 }`.
+- **With 07** (once 07's `TrackerMetrics` and 04's goals exist; W1 and W2
+  do not wait for them): the bench's `NOW` is `2026-10-18T20:20:00Z`. A
+  run with its defaults over `RUNS`: "27.5 km", "5:17 /km", "21.1 km",
+  "4" (imperial "17.09 mi", "8:30 /mi", "13.11 mi", "4"; values 27500,
+  21100 and 4); a swim over 1500 m/1680 s (10-12), 2000/2400 (10-15),
+  2500/2900 (10-03): "3,500 m", "1:56 /100 m", "2,500 m", "2" | "3,828
+  yd", "1:46 /100 yd", "2,734 yd", "2"; a ride, 24300 m in 3600 s on
+  10-13: "24.3 km/h". Each default passes `cleanMetrics` as it is, has
+  no `metricProblem`, its label is `suggestedLabel`'s and its key
+  `metricKeyFrom(label)`, and the second's `metricKind` is the sport's
+  `figure`. `weeklyDistanceGoal(run, metric)` on the run is met by
+  `RUNS` (27.5 km), `weeklyDistanceGoal(ride, metric)` is not.
+
+#### 5.5.9 Routes and imports (`w4.mjs`; `check-routes.mjs`'s last four groups)
+
+`RUN` is a Running workout with `routes: { visibility: public }`.
+
+- `routesOf`: `RUN`, its value → public; `{ substrate: dataset, config:
+  { entryMode: workout, routes: { visibility: private } } }` → private;
+  routes absent, `{ visibility: unlisted }`, `"public"`, `{ visibility:
+  Public }`, `["public"]` → nil; `{ substrate: number, value: RUN.value }`
+  → nil; nil → nil.
+- `cleanRoutes(substrate:_:inSpace:)` on `RUN.value`: dataset → the same
+  record; routes `{ visibility: private, trim: 900 }` → `{ visibility:
+  private }`; routes `{ visibility: public, __proto__x: 1 }` → `{
+  visibility: public }`; in a space, routes nil or null, `unlisted`, 7,
+  `{}`, substrate number, `entryMode: generic`, substrate nil → the record
+  without `routes` (keys `$type, name, inputMethod, entryMode, sport,
+  fields`); `{ name: x }` → the same.
+- `importSportLine(RUN, summary)` (Swift summaries: `sport`, `sportNamed`):
+  ride → "This is a ride."; (nil, named) → "This isn’t a run."; (run,
+  named) → nil; (nil, not named) → nil; the JS's `kayak` named is (nil,
+  named) → "This isn’t a run.", not named → nil. Stored `kayak` with a
+  ride → nil; stored `" ride "` with a ride → nil, with a run → "This is
+  a run."; nil summary → nil; (ride, not named) → "This is a ride."; a
+  plain form → nil; swim → "This is a swim.".
+- `routeLabel(sport, day:, distance:)`: (run, Saturday, 10.2 km) "Route of
+  the run on Saturday, 10.2 km"; (ride, Today) "Route of the ride today";
+  (swim, Yesterday, 1,500 m) "Route of the swim yesterday, 1,500 m";
+  (fallback, 3 Oct) "Route of the workout on 3 Oct"; (run) "Route of the
+  run"; (run, today) and (run, " TODAY ") "Route of the run today"; (run,
+  Today ago) "Route of the run on Today ago"; (run, "  ", " 5 km ")
+  "Route of the run, 5 km"; (fallback, Friday) "Route of the workout on
+  Friday"; (hike, "on Monday") "Route of the hike on on Monday";
+  (fallback) "Route of the workout".
+- `importFields` with `s = { distance: 10200.4, moving: 3130.6,
+  elevation: 42.4, hr: 151.3, hrMax: 178, cadence: 169, cadenceUnit: spm,
+  calories: 412 }`: `RUN` (distance, moving, elevation, hr on) →
+  `[distance 10200400, moving 3131, elevation 42400, hr 151]`; a ride
+  with every column and `cadence 88 rpm` → those, `hrMax 178`, `cadence
+  88`, `calories 412`; the same ride with `s` (spm) → no cadence.
+- One key changed in `s`: moving 359999.4 → 359999; 359999.5 → none; 0.4
+  → none; elevation 0 and −0 → 0; −3 → none; distance NaN or Infinity →
+  none (the JS's `"10200"` too); 0.0004 → 0; 10200.0005 → 10200001; hr
+  151.5 → 152; 0.4 → 0; −150 → none.
+- One column on `RUN`, its shape changed: distance `km` scale 2 → `[]`;
+  `m` scale 1 → 102004; `m` with no scale → 10200400; no `type` →
+  10200400; `type: duration` → `[]`; moving `min` → `[]`; `s` scale 2 →
+  313100; scale 2.5 → 3131 (the definition's 0); cadence `spm` → 169; hr
+  scale 1 → 1513. A swim with an `spm` cadence column → 169; a kayak's
+  `spm` column → 169, and with a summary of 80 `rpm` → `[]`; calories 0
+  → `[]`; two distance columns `m` then `km` → 10200400, `km` then `m` →
+  `[]`. A plain form, a nil summary → `[]`.
+- The bench's own (`check-routes.mjs`): "routesOf: the stored setting,
+  on a workout only", "cleanRoutes: delete only, the same record when
+  nothing changes", "importFields: the tracker’s columns only, at their
+  scale, never a value", "importSportLine and routeLabel". Port them
+  whole.
+
+#### 5.5.10 A plain form (bench "a form that isn’t a workout is untouched by every helper")
+
+The run's tracker without `entryMode` and `sport`: `isWorkout` false;
+`sportOf`, `storedSportOf`, `rowFigure`, `rowReading`, `workoutBests` nil;
+`paceDistance` for it (no sport: the fallback) km 1. The bench's other
+asserts in that group (a plain form's metric "5:07 /km", its target
+spec, "Longest running", "Rows this week", "10.20 km", and 06's
+`itemTracker` gaining no `entryMode`) are 07's and 06's suites. The
+bench's "pure" group has no Swift test: 3.1's dependency rules and the
+build say it.
+
+### 5.6 `WorkoutImportTests` (`workoutImport.js`)
+
+#### 5.6.1 Fixtures
+
+The bench builds its files in code: `run.gpx` (a 10.2 km loop from
+`DOOR` 51.5007, −0.1246, starting `2026-10-17T07:00:00Z`, 627 points 5 s
+apart, with height, heart rate and cadence; named "Morning run by the
+river", type `running`), `rides.fit` (`encodeFitForTest`: a run from
+`2026-10-15T06:30:00.000Z` then a ride from 07:05, two sessions),
+`broken.gpx` (cut inside a `trkpt`) and `plan.gpx` (a `rte` with no
+times). Its builders use no clock and no random numbers, so the bytes are
+fixed: C-new-09-2's export writes them to
+`Fixtures/WorkoutFiles/import/` and writes `Fixtures/workout-import.json`
+with each file's `WorkoutFileResult` for routes off, public and private
+and the sports `run` and `ride` (polylines whole), which is what
+`importCandidates` takes. The suite builds the bench's trackers:
+`RUNNING` `at://did:plc:me/to.atpota.tracker.dataset/running` (run,
+columns distance, moving and hr, routes public unless a case says),
+`CYCLING` `…/cycling` (ride, distance, moving, elevation and hr, routes
+private, named Cycling) and `SPACE_RUN` in the personal space. `NOW` is
+`2026-10-17T18:00:00Z` (a `Date`), the viewer metric.
+
+The previews (`wi.mjs`, routes public, sport run):
+
+| File, workout | rkey, sourceId | Summary |
+|---|---|---|
+| `run.gpx` #0 | `3my2je6ub22oy`, `gpx:aba02873` | run, named, 07:00:00.000Z to 07:52:10.000Z, distance 10199.95741026328, moving 3130, elevation 28.599999999999998, hr 149.4274322169059, hrMax 159, cadence 170 spm, calories nil, 627 points |
+| `rides.fit` #0 | `3mxvgqpd4k2pe`, `fit:c4ef3342` | run, named, 2026-10-15T06:30:00.000Z to 07:00:00.000Z, 5012.34, 1795.5, 42, 151, 178, 169 spm, 412, 361 points |
+| `rides.fit` #1 | `3mxvipbzzs2pe`, `fit:c4ef3342` | ride, named, 07:05:00.000Z to 08:05:00.000Z, 25123.45, 3540, 210, 132, 160, 88 rpm, 650, 361 points |
+| `broken.gpx` | | problem `damaged` |
+
+#### 5.6.2 The list (`wi.mjs`; bench "importCandidates: the list, its days, figures and what starts checked")
+
+On `RUNNING` (public), `held` and `rows` empty:
+
+| id | fileName | date | day, time, label | figure | note | already | checked | route |
+|---|---|---|---|---|---|---|---|---|
+| `3my2je6ub22oy` | run.gpx | 2026-10-17 | Today, 08:00, "Today" | 10.2 km · 52:10 · 5:07 /km | nil | nil | true | 487 chars, trimmed 500, "Route of the run today, 10.2 km" |
+| `3mxvipbzzs2pe` | rides.fit | 2026-10-15 | Thu 15, 08:05, "Thu 15, 08:05" | 25.12 km · 59:00 · 25.5 km/h | This is a ride. | nil | false | 13 chars, trimmed 500, "Route of the ride on Thursday, 25.12 km" |
+| `3mxvgqpd4k2pe` | rides.fit | 2026-10-15 | Thu 15, 07:30, "Thu 15, 07:30" | 5.01 km · 29:56 · 5:58 /km | nil | nil | true | 12 chars, trimmed 500, "Route of the run on Thursday, 5.01 km" |
+
+All three: `disabled` false, `startedAt` and `endedAt` the summary's.
+Problems: `["Couldn’t read broken.gpx: it’s damaged or incomplete."]`. The
+JS item's keys, in order: `id, fileName, date, day, time, label, figure,
+note, already, checked, disabled, summary, startedAt, endedAt`, then
+`elsewhereName` only when elsewhere, then `route`.
+
+- On `CYCLING` (private, the FIT read for a ride, routes private): the
+  ride first, no note, checked, route without `trimmed`; the run "This is
+  a run.", unchecked.
+- Imperial: "6.34 mi · 52:10 · 8:14 /mi" with "Route of the run today,
+  6.34 mi"; "15.61 mi · 59:00 · 15.9 mph", "Route of the ride on
+  Thursday, 15.61 mi"; "3.11 mi · 29:56 · 9:37 /mi", "Route of the run on
+  Thursday, 3.11 mi".
+- The figure reads what would be stored: the FIT run's 1795.5 s is
+  stored as 1796, so its line says "29:56" and its pace "5:58 /km".
+
+#### 5.6.3 Days (`wi.mjs`)
+
+`run.gpx`'s workout with its start moved (no end), `NOW` as above → day,
+date, time, the route's label:
+
+| Start | day | date | time | Route label |
+|---|---|---|---|---|
+| 2026-10-16T07:00:00Z | Yesterday | 2026-10-16 | 08:00 | Route of the run yesterday, 10.2 km |
+| 2026-09-26T07:00:00Z | Sat 26 Sep | 2026-09-26 | 08:00 | Route of the run on 26 Sep, 10.2 km |
+| 2025-12-31T09:00:00Z | Wed 31 Dec 2025 | 2025-12-31 | 09:00 | Route of the run on 31 Dec 2025, 10.2 km |
+| 2026-10-16T23:30:00Z | Today | 2026-10-17 | 00:30 | Route of the run today, 10.2 km |
+| 2026-10-17T22:59:00Z | Today | 2026-10-17 | 23:59 | Route of the run today, 10.2 km |
+| 2026-10-17T23:30:00Z | Sun 18 | 2026-10-18 | 00:30 | Route of the run on 18 Oct, 10.2 km |
+| 2026-10-12T07:00:00Z | Mon 12 | 2026-10-12 | 08:00 | Route of the run on Monday, 10.2 km |
+| 2026-10-11T07:00:00Z | Sun 11 | 2026-10-11 | 08:00 | Route of the run on Sunday, 10.2 km |
+| 2026-10-01T06:00:00Z | Thu 1 | 2026-10-01 | 07:00 | Route of the run on 1 Oct, 10.2 km |
+
+Three workouts in one file starting 06:00, 07:00 and 08:00Z on 10-17
+list newest first with labels "Today, 09:00", "Today, 08:00", "Today,
+07:00".
+
+#### 5.6.4 Problems (`wi.mjs`; bench "importCandidates: problems, routes off, not a workout")
+
+Files in this order: `plan.gpx` (one workout, problem `no-start`);
+`still.fit` (two workouts with problem `no-figures`, one with no rkey);
+`nokey.gpx` (one with no rkey and no problem, one starting `"nope"`);
+`notes.txt` (`unknown`); `empty.gpx` (`empty`); an unnamed file with an
+unknown problem; `"  big.fit "` (`too-big`). `found` is empty; `problems`:
+
+1. "Couldn’t import a workout in plan.gpx: it has no start time."
+2. "Couldn’t import 2 workouts in still.fit: they have no distance or
+   time."
+3. "Couldn’t import 2 workouts in nokey.gpx: they have no start time."
+4. "Couldn’t read notes.txt: it isn’t a GPX or FIT file."
+5. "Couldn’t read empty.gpx: it holds no workouts."
+6. "Couldn’t read this file: it isn’t a GPX or FIT file."
+7. "Couldn’t read big.fit: it’s too big to read in this browser."
+
+The unknown problem is the JS's `'weird'` (Swift's `FileProblem` has no
+such case: give `.unknown`); 7 is web only (C-new-09-1), kept for the
+words. The JS's `null`, `'x'`, a file with neither workouts nor a
+problem, and non-object workouts add nothing and have no Swift spelling.
+A tracker that is not a workout, and a nil tracker, give `{ found: [],
+problems: [] }`.
+
+`workoutProblemLine(name:problem:count:)`: (`a.gpx`, no-start)
+"Couldn’t import a workout in a.gpx: it has no start time."; (`a.gpx`,
+no-figures, 3) "Couldn’t import 3 workouts in a.gpx: they have no
+distance or time."; (`""`, no-start, 2) "Couldn’t import 2 workouts in
+this file: they have no start time."; (nil, nil) "Couldn’t import a
+workout in this file: it has no distance or time." (the JS's `'weird'`);
+(`" b.fit "`, no-start, 0) "Couldn’t import a workout in b.fit: it has
+no start time."; (`c.fit`, no-start, 1) a workout (the JS's 1.4); the
+JS's 1.5 is 2 workouts; (`c.fit`, no-figures, −2) "Couldn’t import a
+workout in c.fit: it has no distance or time.". The JS's (`c.fit`,
+`'constructor'`) prints "…: undefined." and has no Swift case
+(C-new-09-3).
+
+#### 5.6.5 Already here, twins, elsewhere (`wi2.mjs`; bench "importCandidates: Already here (the rkey, the same workout), Already in another tracker")
+
+`files` as 5.6.2 (public). Each case gives, per item in list order:
+fileName, label, note, already, checked, disabled, elsewhereName.
+
+- `held` `[run rkey: RUNNING]` → run.gpx "Today", "Already here.", here,
+  unchecked; the ride and the FIT run as 5.6.2.
+- `held` `[ride rkey: RUNNING]` → the ride "This is a ride.", already
+  here, unchecked (the sport line wins the note).
+- `rows` holding the run's rkey (`{ date: 2026-10-17, fields: [] }`) →
+  the run "Already here.", here.
+- A row started 07:00:40Z with 10150 m → here; rows started 07:01:30Z
+  (90 s) with 10200 m, or 07:00:10Z with 9800 m (3.9 %) → nothing; a row
+  at 07:01:00Z with 9999 m (exactly 60 s, 1.97 %) → here; a row started
+  06:59:30Z with only a moving time → here (the start alone).
+- Rows logged by hand (no start): `{ date: 2026-10-17, distance 10200 m
+  }` → here; 9800 m, or 10200 m on 10-16, or only a moving time →
+  nothing.
+- Twins: `run.gpx` and `run-reexport.gpx` (the same workout, rkey
+  `3mzzzzzzzzzz2`, starting 20 s later, distance × 1.01), in either order
+  → `[run-reexport.gpx "Today, 08:00" nil nil checked]`, `[run.gpx "Today,
+  08:00" "Also in run-reexport.gpx." listed unchecked]`. With the same
+  start → run.gpx first and checked, the re-export "Also in run.gpx.",
+  listed. The re-export's distance a further 5 % on (× 1.0605 in all) →
+  both checked, no note. The re-export unnamed, listed first → run.gpx
+  "Also in another file.".
+- A ride twin (`ride2.fit`, 5 s later) → `[ride2.fit "Thu 15, 08:05"
+  "This is a ride." nil unchecked]`, `[rides.fit "Thu 15, 08:05" "This
+  is a ride." listed unchecked]` (the note kept), then the FIT run.
+- The twin with `held [run rkey: RUNNING]` → the re-export checked, no
+  note; run.gpx "Already here.", here (the pass only looks up, so the
+  newer copy keeps its tick).
+- Elsewhere: `held [ride rkey: CYCLING, FIT run rkey: RUNNING]` and
+  `trackerNames [CYCLING: Cycling]` → the run checked; the ride "Already
+  in Cycling.", elsewhere, unchecked, disabled, elsewhereName "Cycling";
+  the FIT run "Already here.", here. With no names, or the name `"  "` →
+  "Already in another tracker.", elsewhereName "another tracker".
+- `files` plus `run.gpx` again as `run copy.gpx` → 3 found (the repeated
+  rkey skipped).
+
+#### 5.6.6 `importRows` (`wi.mjs`; bench "importRows: only the columns on, no value, the route as the tracker’s routes say")
+
+- `RUNNING` public, the 5.6.2 list in order → `3my2je6ub22oy` (07:00:00Z
+  to 07:52:10Z, `[distance 10199957, moving 3130, hr 149]`, route 487
+  chars with `trimmed` 500), `3mxvipbzzs2pe` (`[25123450, 3540, 132]`, 13
+  chars, 500), `3mxvgqpd4k2pe` (06:30 to 07:00, `[5012340, 1796, 151]`,
+  12 chars, 500). Keys `rkey, startedAt, endedAt, fields, route`; never a
+  `value` field.
+- `RUNNING` private with previews read private → every row's route is `{
+  polyline }` only. Routes public from private previews (no `trimmed`) →
+  no route. Routes private from public previews → `{ polyline }`. Routes
+  off → no route. `SPACE_RUN` → no route.
+- The first item `disabled` → only the ride is written. A run tracker
+  with only a cadence column (`spm`) and the ride (`rpm`) → `[]` (no
+  fields, skipped). Distance, moving and cadence on, the FIT run →
+  `[distance 5012340, moving 1796, cadence 169]`. A tracker that is not a
+  workout → `[]`. An id `notatid` → written as `notatid` (02 refuses it).
+  A nil summary → `[]`. A summary ending before it starts → `endedAt`
+  nil, fields `[distance 5000000]`. A start with no offset
+  `2026-10-17T08:00:00` → `startedAt` `2026-10-17T07:00:00.000Z`. A public
+  route whose polyline is `abc` → no route. A private route with an
+  extra `label` → `{ polyline }`. Nothing picked → `[]`.
+
+#### 5.6.7 The words and the privacy note (`wi.mjs`; bench "the words: the title, the legend, the commit, reading, the toast, the privacy sentence")
+
+- `importTitle`: RUNNING "Import runs"; CYCLING "Import rides"; a kayak
+  workout "Import workouts"; nil "Import workouts".
+- `foundWords`: counts 3, 1, 0 on RUNNING "3 runs found", "1 run found",
+  "0 runs found"; 5.6.2's list "3 workouts found" (a ride among runs); the
+  two with no note "2 runs found"; one whose summary is (nil, named) "1
+  workout found"; (nil, not named) "1 run found"; `[]` "0 runs found"; 2
+  on CYCLING "2 rides found"; 2 with no tracker "2 workouts found". The
+  JS's `[null, 'x']` ("2 runs found") has no Swift spelling.
+- `commitWords`: (2, RUNNING) "Import 2 runs"; (1, CYCLING) "Import 1
+  ride"; 0 and −1 "Import runs" (the JS's 1.5 is "Import 2 runs").
+- `readingWords`: 1 "Reading 1 file"; 3 "Reading 3 files"; 0 "Reading 1
+  file" (the JS's null, 2.6 and `'4'`: 1, 3, 4 files).
+- `importedWords`: "Imported 2 runs", "Imported 1 ride", "Imported 0
+  runs". `chooseWords`: false "Choose files", true "Choose more files".
+  `description`, `waitingWords`, `nothingWords` as 2.6.1.
+- `importPrivacyNote` and `importPrivacyLine`:
+
+  | Write state | Kind | Line |
+  |---|---|---|
+  | `.public` | public | "Routes are public for good once saved. The first and last 500 m are cut off before saving." (imperial: "… 0.3 mi …") |
+  | `.private` | space, `notEncrypted` set | "Routes are kept in your private space. A space limits who can ask for the data. It isn’t encrypted: the server that hosts your account, and any app you sign in to, can still read it." |
+  | `.unavailable` | note | "Private spaces aren’t available here, so no route is saved on this device." |
+  | `.loading` | note | "Waiting for your private space." |
+  | nil | nil | nil |
+
+  The space note's `text` is "Routes are kept in your private space." and
+  its `notEncrypted` is 01's `SpaceCopy.notEncrypted` exactly.
+- `readerRoutes` (`rv.mjs`, over 08's `routeVisibility`): RUNNING public
+  with write state `.public` → public, with `.unavailable` → nil; private
+  with `.private` or `.loading` → private, with `.unavailable` → nil;
+  routes off → nil; `SPACE_RUN` with routes public or private → nil; nil
+  → nil.
+- The bench's leak checks carry over, on the candidates, problems and
+  rows encoded as JSON: no key `lat`, `lon`, `ele`, `t`, `cad`, `seg`,
+  `dist` or `hrs`, no `points` array, no point time (ISO or epoch
+  milliseconds) but the workouts' own starts and ends, and not the GPX's
+  name ("river").
+
+### 5.7 `WorkoutImportStateTests` (`useWorkoutImport.js`'s rules)
+
+Not run against the JS (the hook needs React and the store); each case
+follows 2.7 and the C-new-09-10 fix. `r(n)` is n `WorkoutFileResult`s.
+
+1. `init(routes: .public)`: no reads, `pending` 0, `reading` false,
+   `hasFiles` false, `generation` 0.
+2. `beginRead(count: 0, …)` → nil, nothing changes.
+3. Append: `t1 = beginRead(2, replace: false)` → `pending` 2, `hasFiles`
+   true; `finishRead(t1, r(2))` → true, `reads` 2, `pending` 0.
+4. Two appends: `t1` (2), `t2` (1) → `pending` 3; `t2` answers first →
+   `reads` its 1, `pending` 2; then `t1` → `reads` 3 in answer order,
+   `pending` 0.
+5. Replace: with 3 reads held, `t3 = beginRead(3, replace: true)` →
+   `generation` +1, `pending` 3, `reads` kept until it answers;
+   `finishRead(t3, r(3))` → `reads` exactly those 3.
+6. A stale answer: `t1` (append), then `t2` (replace); `finishRead(t1,
+   …)` → false, `reads` unchanged, `pending` still `t2`'s count.
+7. The web quirk fixed: `t2` (replace, 3), then `t3` (append, 1) in the
+   same generation; `t2` answers → `pending` 1 (`t3` still reading,
+   `reading` true, `canCommit` false); `t3` answers → its 1 appended,
+   `pending` 0. (The web drops `pending` to 0 at `t2`'s answer.)
+8. `routesChanged(to: .private, holdingFiles: true)` from `.public` →
+   true, `readFor` private; the same value again → false;
+   `holdingFiles: false` → false, `readFor` updated (no read needed).
+9. `toggle("a", false)` then `isChecked` of a candidate `a` with
+   `checked: true` → false; of `b` (untouched, `checked: false`) →
+   false; `toggle("b", true)` → true; a `disabled` candidate whose id is
+   toggled on → false. `checkedCount` counts the same way. A tick
+   survives a replace read (keyed by rkey).
+10. `canCommit`: false without a tracker, while importing, while
+    `reading`, with write state `.loading`; true otherwise (with
+    `.unavailable`, `.public`, `.private`, nil).
+11. `beginCommit()` → `importing` true, `error` `""`. `finishCommit`
+    with `routes: .loading` → `.waiting`, `importing` false, `error`
+    `""`; `ok` with written `["x", "y"]` → `.imported(2)`; `ok` with none
+    written, or `ok: false` → `.nothing` and `error` = `nothingWords`.
+12. `close()` → `generation` +1, `reads`, `picks`, `outstanding` and
+    `error` empty; a ticket from before → `finishRead` false.
+
+The view model (W5) has no unit test; 12's sheet item checks it on a
+device with 5.4's samples.
 
 ---
 

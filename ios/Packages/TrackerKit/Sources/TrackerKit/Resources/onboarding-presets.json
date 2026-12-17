@@ -1016,7 +1016,7 @@
     "blurb": "A simple starter set",
     "presetIds": ["gen-water","gen-sleep","gen-mood","gen-meditate","gen-steps"]
   },
-  "search": [
+  "searchOrder": [
     "gen-water",
     "gen-sleep",
     "gen-mood",

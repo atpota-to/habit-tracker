@@ -51,11 +51,21 @@ public struct JSCalendar: Sendable, Hashable {
     /// The device's zone. Read only by the app target and `SystemStoreClock`.
     public static var current: JSCalendar { JSCalendar(timeZone: .current) }
 
-    /// `new Date(y, m0, d, h, mi, s, ms)`: every field may overflow
-    /// (`m0 = 12` is next January, `d = 32` rolls, `mi = 90` is +1h30), then
-    /// the wall time is read in `timeZone`.
+    /// `new Date(y, m0, d, h, mi, s, ms)`: a year 0…99 is 1900 + y, as the
+    /// constructor's MakeFullYear reads it (`make(50, 0, 1)` is 1950-01-01);
+    /// every field may overflow (`m0 = 12` is next January, `d = 32` rolls,
+    /// `mi = 90` is +1h30), then the wall time is read in `timeZone`.
     public func make(_ y: Int, _ m0: Int, _ d: Int, _ h: Int = 0, _ mi: Int = 0, _ s: Int = 0,
                      _ ms: Int = 0) -> Date {
+        makeRaw((0 ... 99).contains(y) ? 1900 + y : y, m0, d, h, mi, s, ms)
+    }
+
+    /// MakeDate(MakeDay(y, m0, d), MakeTime(h, mi, s, ms)) read in `timeZone`,
+    /// WITHOUT the constructor's two-digit-year rule: the setters (`setHours`,
+    /// `setDate`, `setMonth`, `setFullYear`) and the ISO parse keep year 50 as
+    /// year 50, so `startOfDay`, `adding*` and `parseLocal` come through here.
+    func makeRaw(_ y: Int, _ m0: Int, _ d: Int, _ h: Int = 0, _ mi: Int = 0, _ s: Int = 0,
+                 _ ms: Int = 0) -> Date {
         JSEpoch.date(ms: utcMs(fromLocal: JSEpoch.localMs(y, m0, d, h, mi, s, ms)))
     }
 
@@ -77,25 +87,25 @@ public struct JSCalendar: Sendable, Hashable {
     /// skipped midnight (America/Santiago's spring change gives 01:00).
     public func startOfDay(_ date: Date) -> Date {
         let p = parts(of: date)
-        return make(p.year, p.month0, p.day)
+        return makeRaw(p.year, p.month0, p.day)
     }
 
     /// `x.setDate(x.getDate() + n)`: the same wall time `n` days on.
     public func addingDays(_ n: Int, to date: Date) -> Date {
         let p = parts(of: date)
-        return make(p.year, p.month0, p.day + n, p.hour, p.minute, p.second, p.millisecond)
+        return makeRaw(p.year, p.month0, p.day + n, p.hour, p.minute, p.second, p.millisecond)
     }
 
     /// `x.setMonth(x.getMonth() + n)`: the day overflows (Jan 31 + 1 month = Mar 3).
     public func addingMonths(_ n: Int, to date: Date) -> Date {
         let p = parts(of: date)
-        return make(p.year, p.month0 + n, p.day, p.hour, p.minute, p.second, p.millisecond)
+        return makeRaw(p.year, p.month0 + n, p.day, p.hour, p.minute, p.second, p.millisecond)
     }
 
     /// `x.setFullYear(x.getFullYear() + n)`.
     public func addingYears(_ n: Int, to date: Date) -> Date {
         let p = parts(of: date)
-        return make(p.year + n, p.month0, p.day, p.hour, p.minute, p.second, p.millisecond)
+        return makeRaw(p.year + n, p.month0, p.day, p.hour, p.minute, p.second, p.millisecond)
     }
 
     /// Monday 00:00 of `date`'s week (D-18), as `analytics.js#startOfWeek`:
@@ -122,7 +132,7 @@ public struct JSCalendar: Sendable, Hashable {
         guard let ymd = JSEpoch.isoDay(key) else { return nil }
         guard (1...12).contains(ymd.month), (1...31).contains(ymd.day) else { return nil }
         guard (0...24).contains(hour), (0...59).contains(minute), hour < 24 || minute == 0 else { return nil }
-        return make(ymd.year, ymd.month - 1, ymd.day, hour, minute)
+        return makeRaw(ymd.year, ymd.month - 1, ymd.day, hour, minute)
     }
 
     /// `Calendar(identifier: .gregorian)` in `timeZone`. Only for the Apple APIs
