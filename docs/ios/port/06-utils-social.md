@@ -50,6 +50,15 @@ Scope of this file, every one read in full:
   `utils/format.js#namesWords`, `utils/dataset.js#namingField`,
   `utils/dashboard.js#leadStat`, `utils/trackerPage.js#workoutWeek`,
   `utils/trackerGlyph.js#colorIdOf`, and `docs/OG.md` "The route".
+- Read since web `2ac5180` (P9.1, several accounts on one device):
+  `git diff ddecb23 2ac5180` touches two sources in scope, `shareText.js`
+  and `shareBoard.js`, and only their words (the Atmosphere, carried here by
+  #173 into 2.16, 2.18, 3.10, 5.17 and section 6 item 11), and one
+  `check-social-models.mjs` assertion on the same words; `check-shell.mjs`
+  and `check-preview-social.mjs` change only outside the groups read here.
+  For fact 22 only, read (ported by 03 and 13):
+  `src/utils/accounts.js`, `oauth-client-backend.js`'s switch and
+  `utils/youSettings.js#signOutMessage`.
 
 Target: `ios/Packages/TrackerKit` (SwiftPM, Swift 6 language mode, strict
 concurrency; must build and test on Linux with Foundation /
@@ -65,11 +74,12 @@ This spec builds on:
   `ChallengeValue`, `ChallengeTemplate`, `Goal`, `Cadence`, `RatingDef`,
   `FieldDef`, `RollupDef`, `FieldValue`, `Milestone`, `ShareConfig`,
   `ProfileValue`, `BlobRef`, `LikeRef`, `CheckinsValue`, `CheckinDef`), the
-  enums (`Substrate`, `InputMethod`, `Visibility`, `Engagement`, `GoalType`,
+  enums (`Substrate`, `InputMethod`, `TrackerVisibility` (was `Visibility`,
+  C-25), `Engagement`, `GoalType`,
   `GoalAggregation`, `GoalBasis`, `GoalDirection`, `GoalPeriod`, `GoalScope`,
   `CadenceFrequency`, `ShareTrigger`, `JoinedVia`, `GameResult`), `Scale.toStored`
   / `Scale.fromStored`, `jsRound`, `jsNumberString`, `jsToFixed`, `jsNumber`,
-  `jsTruthy`, `jsLocaleCompare`, `stableSorted(by:)`, `JSDate.parse`,
+  `jsString` (JS `String(x)`), `jsTruthy`, `jsLocaleCompare`, `stableSorted(by:)`, `JSDate.parse`,
   `SpaceURI` (`isSpaceUri`, `parse`, `spaceOf`, `rkeyOf`, `buildSpaceUri`,
   `buildSpaceRecordUri`, `sameRepo`), `buildAtUri`, `TrackerCollection` /
   `TRACKER_COLLECTIONS`, `SpaceCopy`, `AppInfo` (`Model/AppInfo.swift`: `name`,
@@ -77,11 +87,14 @@ This spec builds on:
 - `04-utils-core.md`: `JSCalendar` (local time, `dayKey`, `parseLocal`,
   `startOfDay`, `addingDays`), `JSFormat.formatNum` / `formatReading` /
   `pluralize`, `DateWords` (+ `DateTemplate`), `DurationText.formatDuration` /
-  `formatDurationPadded`, `TrackerLabels.labelOf` / `LabelID`, `Dates.weekWindow`,
+  `formatDurationPadded`, `TrackerLabels.labelOf` (`-> TrackerLabel?`) /
+  `colorIdOf` (`-> TrackerLabel`, `.grey` when unlabelled; C-23, built in
+  K1.4), `Dates.weekWindow`,
   `GoalEngine.deriveGoalStatus` / `GoalStatus`, `Metrics.habitStreak` /
   `habitPeriod` / `habitTarget`, `Analytics.dailyItemCounts` /
-  `dailyDurationTotals`, `Rollup` (`rollupAstsFor`, `astVars`),
-  `DatasetSchema.fieldDisplay`, `GameModel.resultWord`, `CheckinModel`
+  `dailyDurationTotals`, `DatasetSchema.rollupAsts` and `Rollup.vars` (were
+  `rollupAstsFor`, `astVars`), `DatasetSchema`'s instance `fieldDisplay`
+  (00 §5), `GameModel.resultWord`, `CheckinModel`
   (`readOccurrence`, `parseOccurrenceRkey`, `isValidCheckinId`, `streak`),
   `Leveling` (`Badge`, `BADGES`, `XPWeights.referral`, `levelingFromXp`),
   `LevelWords`.
@@ -90,12 +103,13 @@ This spec builds on:
   `RichText.buildRichText`), `ReferralService` (`REFERRAL_TIERS`, `referralPerks`).
 - `05-utils-trackers.md` (which defines them; 12-screens-trackers only lists
   them): `Dashboard.widgetTile`, `boardCharts`, `boardName` in
-  `Util/Boards/Dashboard.swift` (shareBoard reads them); the draft clamp and
-  field builder in `Util/Forms/TrackerDraft.swift`, which 05 declares as
-  `Drafts.clampText(_:graphemes:bytes:)` (graphemes + UTF-8 bytes) and
-  `Drafts.buildFields(_:now:) -> JSONObject`. This file writes them
-  `TrackerDraft.clampText` / `TrackerDraft.buildFields` below; read those as
-  the `Drafts` functions (naming conflict logged in the verification log).
+  `Util/Boards/Dashboard.swift` (shareBoard reads them; `Dashboard` is a
+  namespace, so `ShareBoard` passes `now`, `cal`, `locale` and `viewer`,
+  3.10); the field builder in `Util/Forms/TrackerDraft.swift`,
+  `Drafts.buildFields(_:now:system:) -> JSONObject` over 05's `TrackerDraft`
+  value. The draft clamp is no longer 05's: 00 §5 moved it to
+  `JSText.clampText(_:graphemes:bytes:)` (graphemes + UTF-8 bytes), which
+  this file owns and K1.1 built (2.0.1).
   Also 05's `OwnRecordsState` (`.known`, `.wait`, `.offline`, `.failed`;
   `Util/Trackers/OwnRecords.swift`, the port of `ownRecordsState`): whether
   the store has read your own follows and likes this session, which
@@ -115,8 +129,13 @@ This spec builds on:
 - `09-utils-workouts-routes.md`: `route.js` is `WorkoutRoute`
   (`Util/Workouts/WorkoutRoute.swift`; not `Route`, which is 23's
   navigation enum), so `coarseRoute` is `WorkoutRoute.coarseRoute`.
-  `workout.js` is 09's second pass and has no Swift names yet: it is cited
-  here by JS name only, as listed above, and read as whatever 09 names it.
+  `workout.js` is 09's `Workout` (`Util/Workouts/Workout.swift`, 09 §3.6):
+  each JS call here is the `Workout` function of the same name, given the
+  tracker as 09's `WorkoutSubject` or through its `TrackerRef?` overload,
+  and a sport resolved once to a `Workout.Sport` (`sportEntry(of:)`;
+  unknown or absent is `Workout.fallback`) that every words function takes
+  (C-new-09-7). The pseudocode keeps the JS names; 3.4 to 3.10 say which
+  holder each call passes.
 - `04-utils-core.md` and `05-utils-trackers.md` also own the new
   `routeDayWords`, `namesWords`, `namingField`, the holder argument of
   `fieldDisplay(field, fv, tracker)`, `leadStat`, `workoutWeek` and
@@ -147,7 +166,7 @@ unmarked rows ran with the default `en-US` locale. Swift tests pin
    UTF-16 code units (`str.length`, `slice`, `lastIndexOf`), Unicode scalars
    (`Array.from(str)`, called "graphemes" or "code points" in the JS but they are
    scalars), and grapheme clusters (`Intl.Segmenter`, only in
-   `TrackerDraft.clampText` used by `cleanGroupDraft`). Section 2.0.2 lists every
+   `JSText.clampText` used by `cleanGroupDraft`). Section 2.0.1 lists every
    call site. `clampPostText` even mixes them: it counts scalars but compares a
    UTF-16 `lastIndexOf(' ')` against `max * 0.6`.
 3. **`URLSearchParams` encoding, in insertion order.** OG and share links are
@@ -248,13 +267,17 @@ unmarked rows ran with the default `en-US` locale. Swift tests pin
     the `= Date()` and `= .current` defaults written in section 3 are dropped
     in the port.) `notifications.groupByDay`'s
     "Today/Yesterday", `friendsFeed.whenWords`, `feedItem.stampOf` and `clockOf`
-    use English month/weekday tables, not the locale (2.0.4).
+    use English month/weekday tables, not the locale (2.0.3).
 17. **Origins are injected.** `appOrigin()` is `window.location.origin` on the
-    web; on iOS it is `AppConfig.webAppOrigin` (the deployed web app, e.g.
-    `https://<app host>`), trailing slashes stripped. Share links and OG image
+    web; on iOS it is `AppConfig.webAppURL` (03, `URL?`; the deployed web app,
+    e.g. `https://<app host>`), its absolute string with trailing slashes
+    stripped. Share links and OG image
     URLs must point at the web origin, not a custom scheme, because other people
-    open them. When unset, the JS falls back to `''` (relative links); Swift
-    does the same so tests can assert `"/s?…"`.
+    open them. When unset, the JS falls back to `''` (relative links); `AppLinks`
+    does the same so tests can assert `"/s?…"`. In the app an empty origin is
+    a configuration error (C-35): a DEBUG assertion, the Release "Check web
+    origin" build step, and the share and invite actions hidden if it is still
+    empty at runtime.
 18. **A broadcast surface prints only what is public.** The Friends card, its
     note and its route, Activity, a public profile's tiles, a post's words and
     the OG card read a form's columns through 08's `fieldOnBroadcast`,
@@ -292,6 +315,19 @@ unmarked rows ran with the default `en-US` locale. Swift tests pin
     "Most runs", and its moving time as a duration ("Reach 5h"); a sport the
     app doesn't know reads `WORKOUT_FALLBACK` ("workout"). A plain form keeps
     every word it had.
+22. **The account is an argument, never state** (P9.1, D-29). Nothing here
+    holds an account. Every argument that names one is the active
+    account's: `did`, `myDid`, `viewerDid`, `session`, `handle`, `ref`,
+    `own`, `known`, `unliked` and `likes`, `viewer`'s `did`, and
+    `SpaceGateInput`. On iOS the active account is `tokens.activeDid()` (03
+    §2.2a). A switch, an added account or a sign-out that carries on as the
+    next account is an in-process store swap, not the web's reload
+    (C-new-11-4). After it the screens call these functions again with the
+    new account's values. Nothing computed for one account is kept, posted
+    or shown under the next: a card's gate, a like count, a share payload,
+    a `/s` link's `ref`. The composer closes with every other overlay
+    (C-new-11-4). A share link's `ref` is the handle (else the DID) of the
+    account that built it, at the moment it was built.
 
 ---
 
@@ -634,6 +670,9 @@ receives, as `AppLinks.shareDestination(query:)` (2.21).
 
 02-store and 03-services both ask the utils specs for a shared `jsTrim`; this
 file defines it with the rest of the string primitives the social modules use.
+They are built (K1.1, `JSText`, 3.2; 00 §3.10): the pseudocode in section 2
+keeps the JS-style names (`jsTrim`, `jsTrimEnd`, `collapseWS`, `utf16Prefix`,
+…), and each is the `JSText` function of the same meaning.
 
 - **JS whitespace** (`\s` in a regex, and what `trim`, `trimEnd`, `trimStart`
   strip): U+0009, U+000A, U+000B, U+000C, U+000D, U+0020, U+00A0, U+1680,
@@ -643,7 +682,8 @@ file defines it with the rest of the string primitives the social modules use.
   U+FEFF), and so does `Unicode.Scalar.Properties.isWhitespace` (has U+0085,
   lacks U+FEFF): use neither. Implement the set above as a literal `switch`
   on the scalar value.
-- `jsTrim(s)`, `jsTrimEnd(s)`: strip that set (by Unicode scalar).
+- `jsTrim(s)`, `jsTrimEnd(s)` (`JSText.trim`, `JSText.trimEnd`): strip that
+  set (by Unicode scalar).
 - `collapseWS(s)`: `s.replace(/\s+/g, ' ')`: every maximal run of JS whitespace
   scalars becomes one U+0020.
 - `utf16Count(s)` = `s.utf16.count` (JS `.length`).
@@ -654,10 +694,19 @@ file defines it with the rest of the string primitives the social modules use.
 - `utf16LastIndex(of: " ", in: s)`: JS `lastIndexOf(' ')`, a UTF-16 offset or -1.
 - `scalars(s)` = `Array(s.unicodeScalars)` (JS `Array.from(s)`; the JS names it
   "graphemes" or "code points"). `scalarPrefix(s, n)` joins the first `n`.
-- Grapheme clusters (`Intl.Segmenter`) only via `TrackerDraft.clampText`
-  (12-screens-trackers), which `SpacesView.cleanGroupDraft` calls. Swift
+- Grapheme clusters (`Intl.Segmenter`) only via `JSText.clampText(_:graphemes:bytes:)`
+  (`trackerDraft.js#clampText`; 00 §5 moved it here from 05's `Drafts`),
+  which `SpacesView.cleanGroupDraft` calls. Swift
   `Character` is a grapheme cluster (Unicode 15 rules on both platforms).
-- `jsStringOf(_ v: JSONValue?)`: JS `String(x)`: number → `jsNumberString`,
+- `utf8Count(s)` = `s.utf8.count` (`TextEncoder().encode(s).length`); it
+  takes a `String`. `richtext.utf8Len(str)` reads `String(str || '')`, so
+  `RichText.utf8Len(_ s: String?)` is `JSText.utf8Count(s ?? "")`.
+- `utf8Equal(a, b)`: JS `===` on strings, code unit for code unit (Swift's
+  `==` is canonical equivalence: NFC `é` equals NFD `e\u{301}`). For dedupe
+  and identity on user text (01's, moved into `JSText` by 00 §5).
+- `jsString(_ v: JSONValue?)` (01, `Util/Core/JSCoercion.swift`; this file
+  once called it `jsStringOf` and `JSText.string`, 00 §5): JS `String(x)`:
+  number → `jsNumberString`,
   `true` → `"true"`, null → `"null"`, undefined → `"undefined"`. Only reached in
   `String(f.value)` (dataset detail) and `String(status.current)` (project
   standing); both see numbers.
@@ -751,10 +800,13 @@ Where each length is used (exhaustive for this scope):
 #### 2.0.4 Sorting and comparing
 
 - Stable sorts: `stableSorted(by:)` for every `Array#sort`.
-- `localeCompare` on ISO timestamps and day keys: plain `<` on the strings
-  (02-store §2.1; the formats are fixed ASCII). `localeCompare` on names and
-  free text (`challengeEntries` name tiebreak, `groupsNotes` id tiebreak):
-  `jsLocaleCompare`.
+- Every `localeCompare` is `jsLocaleCompare` (C-19): names and free text
+  (`challengeEntries` name tiebreak, `groupsNotes` id tiebreak), and ISO
+  timestamps and day keys too (`buildFeed`'s `createdAt` and `date`). This
+  file once read the timestamps with plain `<` (02-store's old rule), but
+  ICU and ASCII disagree on punctuation: `':'.localeCompare('1')` is -1
+  while `':' < '1'` is false, and `…T07:40:00+01:00` sorts after
+  `…T07:40:00.000Z` by `localeCompare` and before it by `<` (Node 22).
 - A comparator result of `NaN` is "equal" (JS treats a falsy result as 0 and
   `a || b` moves on). Swift: compute the numeric difference, map NaN to 0.
 
@@ -775,6 +827,24 @@ encode(s): for each UTF-8 byte b of s:
 are kept as `"0"`, `"false"`), with `String(v)`. In Swift the parameters are an
 ordered `[(String, String?)]` (never a `Dictionary`); a `nil` or `""` value is
 skipped.
+
+Swift, as built (K1.1, `Util/Core/FormURLEncoding.swift`): `og.qs` and
+`appLink.js` are `FormURLEncoding.queryDroppingEmpty(_:)`, which drops nil
+and `""`. `FormURLEncoding.query(items:)` is `URLSearchParams.toString()`
+itself: it keeps `""` as `key=` and drops only nil. 03's XRPC and PostgREST
+queries use it, and so does `shareDestination` when it writes back the query
+it read (2.21). A link that `og.js` or `appLink.js` builds never uses it.
+
+Reading a query back (a `/s` link the app receives, 2.21) is
+`FormURLEncoding.decodeForm(_:)`, the WHATWG form parser, which is how
+`new URL(…).searchParams` reads it in `api/share.js` and in every browser.
+One leading `?` is dropped and `+` becomes a space. A `%` without two hex
+digits is kept as it is. The bytes are read as UTF-8, with U+FFFD for a bad
+sequence. Node 22's `new URLSearchParams(string)` departs from it when one
+name or value holds a raw non-ASCII character, a `%XX` escape and something
+`decodeURIComponent` refuses (a `%` without two hex digits, or escapes that
+are not UTF-8): the raw character becomes U+FFFD as well. `%7eé%G1` gives
+`~�%G1`, where WHATWG gives `~é%G1`. Swift follows WHATWG, and 5.1 pins it.
 
 #### 2.0.6 Records the social code reads loosely
 
@@ -822,7 +892,7 @@ Gotchas:
   on a `buildFeed` row; `myFeedItems` adds it back).
 - `createdAt` falls back to **local noon string** `"<date>T12:00:00"` (no `Z`),
   which sorts as a string against real ISO stamps (`…T07:40:00.000Z`): string
-  order, not instant order. Keep string order.
+  order, not instant order. Keep string order (`jsLocaleCompare`, 2.0.4).
 - Iteration order is `Object.entries(entriesByTracker)`: Swift stores
   `entriesByTracker` as `[String: [EntryRef]]`, which is unordered. Because the
   only later step is a **stable** sort on `createdAt`, the input order matters
@@ -2441,7 +2511,12 @@ workoutShareLine(tracker, list):
   space, or no row saying how far, posts the count. The composer is the
   owner, so the post is composed once in the owner's units with their pin
   (D-25). `isWorkout`, `sportOf`, `countWords`, `rowReading` (`{ distance,
-  distanceText, movingText, text }`) are `workout.js`'.
+  distanceText, movingText, text }`) are `workout.js`'. Swift (09's
+  `Workout`, C-new-09-7): `Workout.isWorkout(tracker)` and
+  `Workout.rowReading(tracker, fields:viewer:)` through the `TrackerRef?`
+  overloads; the sport is resolved once, `let sport =
+  Workout.sportEntry(of: tracker)` (the fallback has no `past`), and the
+  count is `Workout.countWords(Double(list.count), sport)`.
 - `fitPostLines({ head = '', lines = [], tail = '' })`: `compose(n)` =
   `[head, ...lines[0..<n], rest > 0 ? `And ${rest} more.` : '', tail].filter(Boolean).join('\n')`;
   `n = lines.count`; while `n > 1 && scalars(message) > 300` → `compose(--n)`.
@@ -2464,7 +2539,9 @@ workoutShareLine(tracker, list):
   (08: the tracker's routes still Public in effect); `routed.length !== 1` →
   `{}`; `route = ogRouteParam(routed[0].route)` (2.21); `route` → `{ route,
   color: colorIdOf(routed[0].tracker) }` (`trackerGlyph.js`, specified by 05;
-  Swift 04's `TrackerLabels.colorIdOf`, a `String`: a label id or `grey`),
+  Swift `TrackerLabels.colorIdOf(tracker).rawValue`: C-23 makes `colorIdOf`
+  return a `TrackerLabel`, `.grey` when unlabelled, so the param is a label
+  id or `grey`),
   else `{}`. No answer with a route, or more than one, and the
   summary's params are exactly as before. The post's words never carry a
   route, and nor does any other payload here (`accountabilityPost` and
@@ -2536,8 +2613,8 @@ workoutShareLine(tracker, list):
   from `shareText.js`).
 - Every `widgetTile` call takes the `now` the tile drew with (a new trailing
   `now = new Date()` on all four functions), so the post says what the
-  person was looking at. In Swift the `dashboard: Dashboard` /
-  `board: Dashboard` instance (3.10) is constructed with that same `now`.
+  person was looking at. In Swift every `ShareBoard` function that draws a
+  tile takes that same `now`, with `cal`, `locale` and `viewer` (3.10).
 - **`chartHeldBack(widget, tracker, entries = [])`** (new export): is a chart of
   a PUBLIC tracker held back from a post because its figure would read
   something that is not public (fact 18)?
@@ -2658,7 +2735,8 @@ else streak / reach / number by goal. `triggerFor(t)`: the stored
 ### 2.21 `og.js` and `appLink.js`
 
 - `appOrigin()`: the web origin; Swift `AppLinks.origin` from configuration
-  (`AppConfig.webAppOrigin`, trailing `/` stripped), `""` when unset.
+  (`AppConfig.webAppURL`'s absolute string, trailing `/` stripped), `""`
+  when unset (in the app a configuration error, C-35; fact 17).
 - `ogImageUrl(params)` = `${origin}/api/og?${qs(params)}`.
 - `shareUrl({ ref, ...params })` = `${origin}/s?${qs({ ...params, ref: ref ? String(ref) minus one leading '@' : undefined })}`.
   `qs` per 2.0.5; `ref` is last.
@@ -2756,13 +2834,24 @@ segments), compare hosts, and land on `/` when the parse fails. That gives
 the JS answers: `/\host/x` → `//host/x` → off-site → `/`; `/a\b` → `/a/b`.
 The answer is a path, so the origin only decides what is off-site; with no
 origin configured, resolve against a fixed placeholder
-(`https://app.invalid`). Then, as for any URL the app receives (11 §1.3):
-`ref` is captured first (02's pending referral), the callback params are
+(`https://app.invalid`). As for any URL the app receives (11 §1.3),
+`ref` is captured (02's pending referral), the callback params are
 never read (03 owns sign-in: only the `ASWebAuthenticationSession`
 completion hands the app a callback), and the path is routed with 11's
 `RouteParser`, which reads `Permalinks.parseRecordRoute` (2.22). Signed out,
 a profile, tracker, challenge or check-in path opens its public page (D-22,
-11's `publicPageOf`).
+11's `publicPageOf`). The order is C-96's: `CallbackQuery.stripped`,
+`ReferralService.captureRef`, `AppLinks.shareDestination(query:)` for `/s`
+on this origin, then `RouteParser`.
+
+Reading and writing the query in Swift: `query` is the link's raw query
+(`URLComponents.percentEncodedQuery`, never `queryItems`, which leaves `+`
+as `+`) read with `FormURLEncoding.decodeForm` (2.0.5), as `api/share.js`
+reads `new URL(req.url).searchParams`. `query['to']` and `query['ref']` are
+the first pair with that name, as `searchParams.get` returns. `dest`'s own
+query (from `to`) is read the same way and written back with
+`FormURLEncoding.query(items:)`, so an empty value stays `key=`
+(`/x?a=&b` → `/x?a=&b=`).
 
 ### 2.22 `permalinks.js`
 
@@ -3338,17 +3427,19 @@ default:     'It’s kept in a private space, and it couldn’t be read just now
 ### 3.1 Files
 
 All under `ios/Packages/TrackerKit/Sources/TrackerKit/`. Foundation only.
-Tests under `ios/Packages/TrackerKit/Tests/TrackerKitTests/Social/`.
+Tests under `ios/Packages/TrackerKit/Tests/TrackerKitTests/`, each suite in
+the folder of its source file (00 §4.6): `Util/Core/` for 5.1 (built),
+`Util/Social/…` and `Util/Routing/` for the rest.
 
 | Path | Ports | Main types |
 |---|---|---|
-| `Util/Core/JSText.swift` | 2.0.1 (shared with 02, 03, 04) | `JSText` (`isWhitespace`, `trim`, `trimEnd`, `collapseWS`, `utf16Count`, `utf16Prefix`, `utf16LastIndex`, `scalars`, `scalarPrefix`, `removeAllWhitespace`) |
-| `Util/Core/JSLocaleNumber.swift` | 2.0.2 | `JSLocaleNumber.fixed(_:digits:locale:)`, `.plain(_:locale:)` (= `formatNum`) |
-| `Util/Core/FormURLEncoding.swift` | 2.0.5 | `FormURLEncoding.encode(_:)`, `.query(_ pairs: [(String, String?)])`, `URIComponent.encode(_:)` (encodeURIComponent), `URIComponent.decode(_:) -> String?` |
+| `Util/Core/JSText.swift` | 2.0.1 (shared with 01, 02, 03, 04, 05); built (K1.1) | `JSText` (`isWhitespace`, `trim`, `trimEnd`, `collapseWS`, `removeAllWhitespace`, `utf16Count`, `utf16Prefix`, `utf16LastIndex`, `scalars`, `scalarPrefix`, `utf8Count`, `clampText`, `utf8Equal`) |
+| `Util/Core/JSLocaleNumber.swift` | 2.0.2; built (K1.1) | `JSLocaleNumber.fixed(_:digits:locale:)` (`toLocaleString()` with no options is 04's `JSFormat.formatNum`; `plain` is gone, 00 §5) |
+| `Util/Core/FormURLEncoding.swift` | 2.0.5; built (K1.1) | `FormURLEncoding.encode(_:)`, `.queryDroppingEmpty(_:)` (og.js, appLink.js), `.query(items:)` (03's), `.decodeForm(_:)` (WHATWG), `URIComponent.encode(_:)` (encodeURIComponent), `URIComponent.decode(_:) -> String?` |
 | `Util/Social/Feed/FeedItem.swift` | `feed.js`, `feedItem.js` | `FeedItem`, `FeedItemKind`, `FeedDay`, `FeedItem.buildFeed`, `FeedItem.forEntry`, `FeedItem.fromRecords`, `FeedItem.mine`, `FeedItem.running`, `FeedItem.entries(from:)`, `FeedItem.tracker(fromRow:)`, `FeedWords` |
-| `Util/Social/Feed/FriendsFeed.swift` | `friendsFeed.js` | `FriendsFeed`, `FeedOccurrence`, `FeedCard`, `CardLikes`, `CardFigures`, `ThreadReading`, `EntryName`, `CardWords`, `CardChip`, `CardNote`, `CardRoute` (new), `CardGate`, `ItemCounts` |
+| `Util/Social/Feed/FriendsFeed.swift` | `friendsFeed.js` | `FriendsFeed`, `FeedOccurrence`, `FeedCardModel` (was `FeedCard`, 00 §5), `CardLikes`, `CardFigures`, `ThreadReading`, `EntryName`, `CardWords`, `CardChip`, `CardNote`, `CardRoute` (new), `CardGate`, `ItemCounts` |
 | `Util/Social/Feed/FriendsOccurrences.swift` | `friendsOccurrences.js` | `FriendsOccurrences` |
-| `Util/Social/Friends/FriendsProfile.swift` | `friendsProfile.js` | `FriendsProfile`, `ProfileTab`, `CountWords`, `TrackerTile`, `TileQuote`, `DiscoverKind`, `DiscoveryRowLite` (protocol view of 03's `DiscoveryRow`) |
+| `Util/Social/Friends/FriendsProfile.swift` | `friendsProfile.js` | `FriendsProfile`, `ProfileTab` (`Codable`), `CountWords`, `TrackerTile`, `TileQuoteModel` (was `TileQuote`), `DiscoverKind`, `DiscoveryRowLite` (protocol view of 03's `DiscoveryRow`) |
 | `Util/Social/Friends/FriendsGroups.swift` | `friendsGroups.js` | `FriendsGroups`, `ChallengeEntry`, `ChallengeFigure`, `Rank` |
 | `Util/Social/Friends/FriendsBluesky.swift` | `friendsBluesky.js` | `FriendsBluesky`, `BlueskySuggestion` |
 | `Util/Social/Challenges/Challenge.swift` | `challenge.js` | `Challenge` (namespace), `ChallengeLifecycle`, `ChallengeMetric`, `ParticipantRow` |
@@ -3357,14 +3448,15 @@ Tests under `ios/Packages/TrackerKit/Tests/TrackerKitTests/Social/`.
 | `Util/Social/Groups/Groups.swift` | `groups.js` (words, window, measure, rule, colour, ranks, standing) | `Groups`, `WindowDays`, `Phase`, `RankOrder`, `RankedRow`, `Standing`, `BoardMeasure`, `GroupChoice`, `RowLine` |
 | `Util/Social/Groups/GroupsJoin.swift` | `groups.js` (joining) | `JoinModel`, `JoinOption`, `JoinCheckin`, `ActionMain` |
 | `Util/Social/Groups/GroupsDraft.swift` | `groups.js` (starting one) | `ScratchKind`, `ChallengeDraft`, `DraftMetric`, `MetricTarget` (new), `WinOption`, `DraftProblem`, `DraftStep`, `TakePart`, `ChallengeFields` |
-| `Util/Social/Groups/GroupsNotes.swift` | `groupsNotes.js` | `GroupsNotes`, `ChallengeNote`, `NoteInput` |
+| `Util/Social/Groups/GroupsNotes.swift` | `groupsNotes.js` | `GroupsNotes`, `ChallengeNote`, `ChallengeNoteInput` (was `NoteInput`) |
 | `Util/Social/Spaces/SpacesView.swift` | `spacesView.js` | `SpacesView`, `SpaceGateInput`, `SpaceGate`, `RecheckWords`, `PrivateFormRow` (new), `GroupDraft`, `CleanGroupDraft`, `NewGroupProblem`, `FailedCreate`, `DeleteGroupWords`, `GroupBoardRow`, `RemoteSpaceReason` |
 | `Util/Social/Spaces/SpacesCreate.swift` | `spacesCreate.js` | `GroupPlan`, `GroupStepOps`, `GroupStepsResult`, `GroupStepFailure`, `SpacesCreate.runGroupSteps` |
 | `Util/Social/Engagement.swift` | `engagement.js` | `extension Engagement` (the 01-model enum), `Relationship` (03-services), `LikeCount` |
 | `Util/Social/Moderation.swift` | `moderation.js` | `Moderation`, `ReportType`, `ReportTarget`, `ReportSubject`, `ReportFailure`, `PersonRef` |
 | `Util/Social/Notifications.swift` | `notifications.js` | `Notifications`, `NotificationRow`, `NotificationType`, `NotificationTarget`, `NotificationDay` |
 | `Util/Social/EffectiveProfile.swift` | `profile.js` | `EffectiveProfile`, `ProfileSessionLite` (13-screens calls it `Profile.effective`; renamed, section 6) |
-| `Util/Social/Referrals.swift` | `referrals.js` | `Referrals`, `ReferralStep`, `ReferralCount`, `InvitesModel`, `InviteAnswer`, `AppViewState` |
+| `Util/Social/Referrals.swift` | `referrals.js` | `Referrals`, `ReferralStep`, `ReferralCount`, `InvitesModel`, `InviteAnswer` |
+| `Util/Social/AppViewState.swift` | `referrals.js`' `state` (00 §3.16, C-70) | `AppViewState` (`dark`, `unknown`, `live`, `offline`) |
 | `Util/Social/Share/RichText.swift` | `richtext.js` | `RichText`, `RichSegment`, `Facet`, `FacetFeature`, `RichTextResult`, `ExternalEmbed`, `PostBudget` |
 | `Util/Social/Share/ShareText.swift` | `shareText.js` | `ShareText`, `SharePayload`, `ShareKind`, `ShareSession`, `ShareFigure`, `ShareEvent`, `SummaryAnswer` |
 | `Util/Social/Share/ShareCompose.swift` | `shareCompose.js` | `ShareCompose`, `ComposeMention`, `MentionStatus`, `DraftBudget`, `ComposeBlocker` |
@@ -3382,57 +3474,70 @@ copy strings as `static let` with the exact characters. 00's C-31 overrides
 the defaults: in TrackerKit `now`, `cal` and `locale` have none, and nor does
 `viewer: UnitsViewer` (C-new-07-1); the signatures below still show the old
 defaults where this update did not touch them, and the port drops them.
+No account is held anywhere either: every DID, handle, session and own-records
+reading is an argument, the active account's (fact 22).
 
 No new file is needed for this update: every new export fits a file above.
 The new dependencies are 07's `Util/Measure/{Units,Figures,FigureHelpers}`,
 08's `Util/Privacy/FieldPrivacy.swift`, and 09's
-`Util/Workouts/WorkoutRoute.swift` (`route.js`) and its second pass's
-`workout.js` port.
+`Util/Workouts/WorkoutRoute.swift` (`route.js`) and
+`Util/Workouts/Workout.swift` (`workout.js`, 09 §3.6). `AppViewState` has a
+file of its own (00 §4, C-70), not a place in `Referrals.swift`.
 
 ### 3.2 Core text, numbers, URL encoding
+
+Built in K1.1 (`Sources/TrackerKit/Util/Core/`, tests in
+`Tests/TrackerKitTests/Util/Core/`, 5.1); the public surface as built, which
+00 §3.10 also lists:
 
 ```swift
 // Util/Core/JSText.swift
 public enum JSText {
-    /// ECMAScript WhiteSpace + LineTerminator (2.0.1). Not U+0085.
+    /// ECMAScript WhiteSpace + LineTerminator (2.0.1). Not U+0085, U+180E or U+200B.
     public static func isWhitespace(_ s: Unicode.Scalar) -> Bool
-    public static func trim(_ s: String) -> String          // String#trim
-    public static func trimEnd(_ s: String) -> String       // String#trimEnd
+    public static func trim(_ s: String) -> String          // String#trim (the pseudocode's jsTrim)
+    public static func trimEnd(_ s: String) -> String       // String#trimEnd (jsTrimEnd)
     public static func collapseWS(_ s: String) -> String    // replace(/\s+/g, ' ')
     public static func removeAllWhitespace(_ s: String) -> String   // replace(/\s+/g, '')
     public static func utf16Count(_ s: String) -> Int
-    /// s.slice(0, n) in UTF-16 units; a cut inside a surrogate pair drops the high surrogate.
+    /// s.slice(0, n) in UTF-16 units (a negative n counts from the end); a cut inside a pair drops the high surrogate.
     public static func utf16Prefix(_ s: String, _ n: Int) -> String
     /// s.lastIndexOf(needle) as a UTF-16 offset, -1 when absent.
     public static func utf16LastIndex(of needle: Character, in s: String) -> Int
     public static func scalars(_ s: String) -> [Unicode.Scalar]
     public static func scalarPrefix(_ s: String, _ n: Int) -> String
-    /// JS String(x) of a JSON value (number → jsNumberString).
-    public static func string(_ v: JSONValue?) -> String
+    /// UTF-8 bytes (TextEncoder; richtext.utf8Len reads it, nil as "").
+    public static func utf8Count(_ s: String) -> Int
+    /// trackerDraft.js#clampText: whole grapheme clusters, at most `graphemes` and at most `bytes` UTF-8 bytes.
+    public static func clampText(_ s: String, graphemes: Int, bytes: Int = .max) -> String
+    /// JS === on strings (code units, not canonical equivalence).
+    public static func utf8Equal(_ a: String, _ b: String) -> Bool
 }
-// 2.0.1 and 02-store / 03-services call these by their JS-style names
-// (`jsTrim`, `jsTrimEnd`, `collapseWS`); the namespaced spelling here and the
-// free-function spelling there are one API under two names until the specs are
-// reconciled (verification log).
+// JS String(x) of a JSON value is 01's free function `jsString(_:)` (Util/Core/JSCoercion.swift),
+// not a JSText member (00 §5).
 
 // Util/Core/JSLocaleNumber.swift
 public enum JSLocaleNumber {
     /// toLocaleString(locale, { minimumFractionDigits: d, maximumFractionDigits: d }) (2.0.2):
     /// shortest decimal, half away from zero in decimal, zero padded, grouped, keeps "-" on a negative that rounds to 0.
     /// At or past 1e21 every digit is printed (no exponent): C-new-07-4, shared with 07's formatNumberIn.
+    /// NaN prints "NaN", ±∞ "∞" / "-∞"; `digits` is held to 0…100. The locale's symbols are read from its
+    /// identifier alone and cached per identifier behind a Mutex (C-78).
     public static func fixed(_ n: Double, digits: Int, locale: Locale) -> String
-    /// toLocaleString() with no options: JSFormat.formatNum (04).
-    public static func plain(_ n: Double, locale: Locale) -> String
-    // `enGB(_:)` is gone: its one caller, referrals.countWords, now formats in
-    // the device locale (2.0.2), so it reads `plain` / JSFormat.formatNum.
+    // toLocaleString() with no options is 04's JSFormat.formatNum(_:locale:): `plain` is gone (00 §5),
+    // and `enGB(_:)` went before it (referrals.countWords follows the device locale, 2.0.2).
 }
 
 // Util/Core/FormURLEncoding.swift
 public enum FormURLEncoding {
     /// application/x-www-form-urlencoded byte serializer (URLSearchParams).
     public static func encode(_ s: String) -> String
+    /// URLSearchParams#toString over typed values (03's QueryItems): a nil value drops the pair, "" stays `key=`.
+    public static func query(items: QueryItems) -> String
     /// Pairs in order; a nil or "" value drops the pair (og.js#qs, appLink.js).
-    public static func query(_ pairs: [(String, String?)]) -> String
+    public static func queryDroppingEmpty(_ pairs: [(String, String?)]) -> String
+    /// The WHATWG form parser (URL#searchParams): one leading "?" dropped, "+" → space, lenient %XX, bad UTF-8 → U+FFFD.
+    public static func decodeForm(_ query: String) -> [(String, String)]
 }
 public enum URIComponent {
     public static func encode(_ s: String) -> String        // encodeURIComponent: keeps A-Za-z0-9 -_.!~*'()
@@ -3593,7 +3698,7 @@ directly.
 // Util/Social/Feed/FriendsFeed.swift
 public struct FeedOccurrence: Sendable, Hashable { public var key: String; public var name: String; public var at: String?; public var date: String; public var checkin: String }
 
-public struct FeedCard: Sendable, Hashable, Identifiable {
+public struct FeedCardModel: Sendable, Hashable, Identifiable {
     public var id: String
     public var actorDid: String?, actorHandle: String?, actorName: String?
     public var actorAvatar: String
@@ -3637,27 +3742,27 @@ public enum FriendsFeed {
     /// dates.js#routeDayWords, re-exported: forwards to 04's `Dates(cal:words:).routeDayWords(day, now:)`.
     public static func routeDayWords(_ day: String?, now: Date, dates: Dates) -> String
     /// cardRoute (new): the newest public route on a card, the lead first.
-    public static func cardRoute(_ card: FeedCard?, now: Date, dates: Dates, viewer: UnitsViewer) -> CardRoute?
+    public static func cardRoute(_ card: FeedCardModel?, now: Date, dates: Dates, viewer: UnitsViewer) -> CardRoute?
     public static func occurrenceIndex(records: [OccurrenceRecord], config: CheckinsValue?, model: CheckinModel)
         -> @Sendable (FeedItem?) -> FeedOccurrence?
     public static func clusterItems(_ items: [FeedItem], occurrenceOf: (FeedItem) -> FeedOccurrence? = { _ in nil },
-                                    gapMin: Int = 60, leads: Set<String>? = nil, cal: JSCalendar = .current) -> [FeedCard]
+                                    gapMin: Int = 60, leads: Set<String>? = nil, cal: JSCalendar) -> [FeedCardModel]
     /// `known`: the store has read your likes (`own == .known`); `unliked`: subjects you took back this session.
-    public static func cardLikes(_ card: FeedCard?, likes: [LikeRef], known: Bool = true, unliked: Set<String>? = nil) -> CardLikes
+    public static func cardLikes(_ card: FeedCardModel?, likes: [LikeRef], known: Bool = true, unliked: Set<String>? = nil) -> CardLikes
     public static func answerableItem(_ it: FeedItem?) -> Bool
     public static func hasCounts(_ it: FeedItem?) -> Bool
     public static func withCounts(_ items: [FeedItem], counts: [String: ItemCounts]?) -> [FeedItem]
     /// `known`: the AppView has answered; `likesKnown` / `unliked`: cardLikes' `known` / `unliked`.
-    public static func cardFigures(_ card: FeedCard?, likes: [LikeRef], known: Bool = true, likesKnown: Bool = true,
+    public static func cardFigures(_ card: FeedCardModel?, likes: [LikeRef], known: Bool = true, likesKnown: Bool = true,
                                    unliked: Set<String>? = nil, thread: ThreadReading? = nil,
                                    needThread: Bool = false, countsReady: Bool = true, threadCount: Int = 0) -> CardFigures
     public static func listWords(_ names: [String]) -> String
     public static func entryNames(_ items: [FeedItem], locale: Locale = .current, viewer: UnitsViewer) -> [EntryName]
     public static func offProfileWords(_ off: [String], total: Int) -> String?
-    public static func cardWords(_ card: FeedCard?, now: Date, cal: JSCalendar = .current, locale: Locale = .current,
+    public static func cardWords(_ card: FeedCardModel?, now: Date, cal: JSCalendar, locale: Locale,
                                  viewer: UnitsViewer) -> CardWords
     /// No viewer → not allowed, reason "" (signed out). `own` is 05's OwnRecordsState for your follows.
-    public static func cardGate(_ card: FeedCard?, viewerDid: String?, follows: (String?) -> Bool = { _ in false },
+    public static func cardGate(_ card: FeedCardModel?, viewerDid: String?, follows: (String?) -> Bool = { _ in false },
                                 edge: Bool? = nil, own: OwnRecordsState = .known) -> CardGate
     public static func mergeOwnItems(_ appItems: [FeedItem], _ ownItems: [FeedItem]) -> [FeedItem]
     public static func dailyTarget(_ tracker: TrackerValue?) -> Double?     // the value: decorateAppItem has no TrackerRef to pass
@@ -3682,6 +3787,19 @@ carries no `substrate`: 08's `FieldPrivacy` then reads it by its fields and
 `isWorkout` by its `entryMode`, as the JS does. One computed property on
 `FeedItem`, next to `figureFields`.
 
+The workout calls (09's `Workout`, C-new-09-7) take that same holder through
+their `TrackerRef?` overloads, which is `WorkoutSubject(item.holderRecord)`:
+`Workout.isWorkout(item.holderRecord)`, `Workout.rowFigure(item.holderRecord,
+fields: shown, viewer:)`, `Workout.rowReading(…)?.distanceText`, and the
+sport resolved once, `Workout.sportEntry(of: item.holderRecord)`, for
+`"A \(sport.noun)"` and `Workout.routeLabel(sport, day:distance:)`. The
+subject keeps the holder's `uri` (`collection: ""` gives no substrate, so
+`isWorkout` reads `entryMode`, as the JS's `{ uri, value }` does). That
+`uri` is how `rowReading`'s 07 holder knows the owner, who reads their pin
+on their own item. 09 §3.6 writes a feed item's subject
+`WorkoutSubject(holder: value)`, which drops the `uri`; use the record form
+(section 6 item 13).
+
 `entryNames` reads `itemReading` and `itemNote`, so it takes `viewer:` too.
 `itemNote` passes `holder: item.holderRecord` to `rowWords`.
 `cardRoute`'s `i !== lead` compares positions, not values (2.3).
@@ -3703,12 +3821,12 @@ public enum FriendsOccurrences {
 }
 
 // Util/Social/Friends/FriendsProfile.swift
-public enum ProfileTab: String, CaseIterable, Sendable { case trackers, checkIns = "check-ins", badges, followers, following }
+public enum ProfileTab: String, CaseIterable, Sendable, Codable { case trackers, checkIns = "check-ins", badges, followers, following }
 public struct CountWords: Sendable, Hashable { public var figure: String; public var noun: String }
-public struct TileQuote: Sendable, Hashable { public var text: String; public var date: String? }
+public struct TileQuoteModel: Sendable, Hashable { public var text: String; public var date: String? }
 public struct TrackerTile: Sendable, Hashable {
     public var uri: String?; public var color: String; public var title: String
-    public var value: String?; public var unit: String; public var note: String; public var quote: TileQuote?
+    public var value: String?; public var unit: String; public var note: String; public var quote: TileQuoteModel?
 }
 public struct DiscoverKind: Sendable, Hashable { public var value: String; public var label: String; public var substrate: String; public var method: String?
     public var mode: String? }           // new: "generic" (A form) | "workout" (A workout); nil elsewhere
@@ -3743,9 +3861,12 @@ icon, unit, saveCount, createdAt, record`). Tiles read `record` through
 Since `ddecb23`: the measured tile and goal read through 07 with
 `FigureHolder(uri: row.uri, value: record)` (the row's `uri` names the owner,
 so the owner reads their pin); the workout tile, `kindWords` and
-`matchesKind` hand `workout.js` (and 08's `fieldOnBroadcast`) a
+`matchesKind` hand 09's `Workout` (through its `TrackerRef?` overloads,
+C-new-09-7) and 08's `fieldOnBroadcast` a
 `RepoRecord(uri: row.uri ?? "", rkey: "", collection: <dataset nsid>, value:
-record)`, the JS `{ uri, substrate: 'dataset', value }`; `workoutWeek` is
+record)`, the JS `{ uri, substrate: 'dataset', value }`; the tile's
+`sportOf(t)` is `Workout.sportEntry(of:)` on it, resolved once.
+`workoutWeek` is
 05's (`trackerPage.js`), passed the same holder, `entries` and `now`.
 
 ```swift
@@ -3819,9 +3940,10 @@ public enum Challenge {
     public static func stoppedWords(_ status: GoalStatus?, trackerName: String?) -> String
     public static func rankParticipants<T>(_ rows: [T], progress: (T) -> Double?) -> [T]
     public static func templateFromTracker(_ t: TrackerRef?) -> JSONObject
-    public static func templateFromDraft(_ draft: TrackerDraft, buildFields: (TrackerDraft) -> JSONObject?) -> JSONObject
+    /// buildFields: 05's builder, `{ Drafts.buildFields($0, now: now, system: viewer.system) }` (00 §5).
+    public static func templateFromDraft(_ draft: TrackerDraft, buildFields: (TrackerDraft) -> JSONObject) -> JSONObject
     public static func buildTemplate(tracker: TrackerRef? = nil, challenge: ChallengeRef? = nil, draft: TrackerDraft? = nil,
-                                     icon: String = "", buildFields: (TrackerDraft) -> JSONObject?) -> JSONObject?
+                                     icon: String = "", buildFields: (TrackerDraft) -> JSONObject) -> JSONObject?
     public static func metric(tracker: TrackerRef? = nil, challenge: ChallengeRef? = nil, draft: ChallengeMetricDraft? = nil,
                               serializeFields: (([JSONValue]) -> [JSONValue])? = nil,
                               serializeRollups: (([JSONValue], [String], [JSONValue]) -> [JSONValue]?)? = nil) -> ChallengeMetric
@@ -3861,7 +3983,12 @@ Since `ddecb23`:
   serialized fields (05's `serializeRollups(rollups, numericKeys, fields)`).
 - `compatibleTrackers` needs no viewer: `measureFor` only reads what a record
   measures, never a unit. It calls 08's `challengeCountProblem(t, goal:)`
-  and `workout.js`' `isWorkout`/`storedSportOf`.
+  and 09's `Workout.isWorkout` / `Workout.storedSportOf`: on each tracker
+  through the `TrackerRef?` overloads, on the template as
+  `WorkoutSubject(jsObject: template)` (the JS passes the bare template
+  object, `modeHolder`'s third shape). `storedSportOf` stays a `String?`
+  (the stored id, trimmed): a sport the app doesn't know still matches
+  only itself, so it is compared as a string, never resolved.
 
 ```swift
 // Util/Social/Challenges/ChallengeEdit.swift
@@ -3976,7 +4103,7 @@ public enum Groups {
     public static func rowLine(_ v: ChallengeValue?, now: Date, words: DateWords, cal: JSCalendar,
                                viewer: UnitsViewer) -> RowLine   // was rowSubtitle (→ .words)
     // colour
-    public static func hashLabel(_ key: String?) -> LabelID
+    public static func hashLabel(_ key: String?) -> TrackerLabel      // one of the six, never .grey (C-23)
     public static func challengeColor(_ c: ChallengeRef?, tracker: TrackerRef? = nil) -> String          // label id or "grey"
     public static func colorTrackerFor(_ c: ChallengeRef?, tracker: TrackerRef?, trackers: [TrackerRef],
                                        spaceOf: ((String?, String?) -> String?)? = nil) -> TrackerRef?
@@ -4099,24 +4226,21 @@ public extension Groups {
 }
 
 // Util/Social/Groups/GroupsNotes.swift
-public struct NoteInput: Sendable, Hashable { public var uri: String?; public var did: String?; public var text: String?; public var createdAt: String? }
+public struct ChallengeNoteInput: Sendable, Hashable { public var uri: String?; public var did: String?; public var text: String?; public var createdAt: String? }
 public struct ChallengeNote: Sendable, Hashable, Identifiable { public var id: String; public var uri: String?; public var did: String?; public var text: String; public var createdAt: String; public var mine: Bool }
 public enum GroupsNotes {
     public static let noteMax = 1500
-    public static func mergeNotes(read: [NoteInput], kept: [NoteInput], myDid: String?) -> [ChallengeNote]
+    public static func mergeNotes(read: [ChallengeNoteInput], kept: [ChallengeNoteInput], myDid: String?) -> [ChallengeNote]
     public static func noteAuthor(_ note: ChallengeNote?, displayName: String?, handle: String?, space: Bool = false) -> String
     public static func notesPrivacy(visibility: String?, space: Bool = false) -> String
 }
 ```
 
-**`Mention` must be `Hashable` for this to compile.** 03-services declares
-`public struct Mention: Sendable, Equatable, Codable` (no `Hashable`), so
-`ChallengeDraft: Hashable` (here, `invitees: [Mention]`) and `SharePayload:
-Hashable` (3.10, `mentions: [Mention]?`) fail synthesis. Synthesized
-`Hashable` can only be added in the file that declares the type, so the fix
-is in 03's declaration (`Sendable, Hashable, Codable`); until the specs are
-reconciled, do not drop `Hashable` from these two types (SwiftUI diffing and
-the tests rely on it). Logged as a cross-spec conflict.
+**`Mention` is `Hashable`** (C-69): 03 declares `public struct Mention:
+Sendable, Hashable, Codable`, so `ChallengeDraft: Hashable` (here,
+`invitees: [Mention]`) and `SharePayload: Hashable` (3.10, `mentions:
+[Mention]?`) synthesize. Synthesized `Hashable` can only be added in the
+file that declares the type, which is why the fix was 03's.
 
 **The viewer (since `ddecb23`).** Every function above that prints or reads
 a measured figure takes `viewer: UnitsViewer` with no default (C-new-06-1;
@@ -4127,19 +4251,25 @@ a measured figure takes `viewer: UnitsViewer` with no default (C-new-06-1;
 units viewer implicitly; the Swift screen passes the one it has. A challenge
 reads through its template (a bare spec, `FigureHolder(uri: nil, value:
 template)`), so a pin never applies (07's `Figures` with `owner: nil`).
-`measure(v)` (private) is `Figures.goalFigureOpts(template, goal)` else `[:]`
-for a number template `Figures.isMeasured`; it is the same for every viewer,
+`measure(v)` (private) is `FigureHelpers.goalFigureOpts(holder, goal:)`
+(07; JS `figureHelpers.js`, which `groups.js` imports), else
+`FigureOpts()` (the JS's `{}`) for a number template
+`Figures.isMeasured(holder)`, else nil; it is the same for every viewer,
 which is why `challengeMeasured`, `qualifyWords`, `metricOf`,
 `boardSelfValue` and `draftProblem` take none. `movingGoal` and
-`workoutSport` read `workout.js`' `isMovingField` and `sportOf`.
+`workoutSport` read 09's `Workout.isMovingField` and `Workout.sportOf` on
+the bare template, `WorkoutSubject(jsObject: template)` (C-new-09-7).
+`workoutSport` keeps `sportOf`'s `Sport?` (nil when the template is not a
+workout, the fallback for an unknown sport), and that `Sport` is what
+`Workout.countWords` and the "Most runs" words take.
 
 `ChallengeDraft.scale` is a `Double`: the JS keeps what the field typed
 (`scale: '1'` in check-groups) and `clamp6` coerces it with `Number`, so the
 screen converts the text with `jsNumber` (NaN → 0) before storing it;
 `emptyDraft` holds `0`, as the JS. `target` stays a `String` (the JS keeps
-`''` and tests `Number(target) > 0`). `goalForWin` returns an ordered `JSONObject` (01-model
-`JSONObject` preserves insertion order) so a JSON-equality test against the JS
-output holds.
+`''` and tests `Number(target) > 0`). `goalForWin` returns a `JSONObject`,
+which is unordered (C-33): a test against the JS output compares semantically
+(`JSONValue ==`), never the serialized key order.
 
 ### 3.8 Spaces
 
@@ -4165,8 +4295,8 @@ public enum SpacesCreate {
 public struct SpaceGateInput: Sendable, Hashable {       // SpaceStore's state, as spaceGate reads it
     public var status: String?; public var supported: Bool; public var reason: String?
     public var error: String?; public var errorStatus: Int?; public var groupCount: Int
-    public init(_ store: SpaceStoreSnapshot)              // 02-store (no such type there yet: 02 has `@MainActor @Observable final class SpaceStore`; see the verification log)
-}
+    public init(status: String?, supported: Bool, reason: String?, error: String?, errorStatus: Int?, groupCount: Int)
+}   // the store side is 02's `SpaceStore.gateInput: SpaceGateInput` (00 §5); the screens pass it, the active account's (fact 22)
 public enum SpaceGateState: String, Sendable { case checking, ready, off }
 public struct SpaceGate: Sendable, Hashable { public var state: SpaceGateState; public var reason: String?; public var title: String?; public var line: String?; public var after: String? }
 public struct RecheckWords: Sendable, Hashable { public var text: String; public var quiet: Bool }
@@ -4260,7 +4390,7 @@ public struct ReportTarget: Sendable, Hashable, Codable {
     public var type: String; public var did: String?; public var uri: String?; public var collection: String?
     public var handle: String?; public var name: String?; public var label: String?; public var trackerName: String?; public var noun: String?
 }
-public struct PersonRef: Sendable, Hashable { public var handle: String?; public var name: String? }
+public struct PersonRef: Sendable, Hashable { public var did: String?; public var handle: String?; public var name: String?; public var avatar: String? }   // did, avatar: 13's (C-70); whoWords and personWords read handle and name only
 public struct ReportSubject: Sendable, Hashable, Codable { public var type: ReportType; public var did: String; public var uri: String?; public var collection: String? }
 public enum ReportFailure: String, Sendable { case offline, unavailable, signedOut = "signed-out", rateLimited = "rate-limited", error
     public var words: String { get } }                                              // FAILURE_WORDS
@@ -4311,8 +4441,10 @@ public struct EffectiveProfile: Sendable, Hashable {
     public static func resolve(_ custom: ProfileValue?, session: ProfileSessionLite?) -> EffectiveProfile
 }
 
+// Util/Social/AppViewState.swift (its own file, 00 §4; C-70)
+public enum AppViewState: String, Sendable { case dark, unknown, live, offline }   // offline: 13's profile screens only
+
 // Util/Social/Referrals.swift
-public enum AppViewState: String, Sendable { case dark, unknown, live }
 public struct ReferralStep: Sendable, Hashable {
     public var at: Int; public var badge: (id: String, name: String)?; public var tier: String?
     // + invitesModel fields:
@@ -4350,6 +4482,11 @@ public enum Referrals {
 (Tuples inside `Hashable` structs do not compile; use small named structs
 `ReferralBadge { id, name }` and `InvitesProgress { value, max, words }`. The
 sketches above show the shape.)
+
+`AppViewState.offline` (C-70) is 13's, for the profile screens. `countWords`
+tests only `.dark` and `.unknown`, as the JS tests `'dark'` and `'unknown'`, so
+`.offline` reads as `.live` here. The invites page says offline through
+`online: false`, never through `state`.
 
 **Two enum-case traps (checked with Swift 6.4.1).** `InviteAnswer` has cases
 named `none` and `self`. `answerWords(_ a: InviteAnswer?, …)` must not
@@ -4447,7 +4584,7 @@ public enum ShareText {
     public static func datasetShareLine(_ tracker: TrackerRef?, rows: [EntryRef], locale: Locale = .current,
                                         viewer: UnitsViewer) -> String
     public static func fitPostLines(head: String = "", lines: [String], tail: String = "") -> String
-    /// og gains summaryRoute's `route` and `color` (TrackerLabels.colorIdOf(tracker), a String) when exactly
+    /// og gains summaryRoute's `route` and `color` (TrackerLabels.colorIdOf(tracker).rawValue, C-23) when exactly
     /// one shown answer has a route and FieldPrivacy.routeVisibility(tracker) == .public.
     public static func checkinSummaryPayload(name: String = "Check-in", dateLabel: String = "", answers: [SummaryAnswer],
                                              streak: String = "", session: ShareSession? = nil, to: String? = nil, links: AppLinks) -> SharePayload?
@@ -4487,23 +4624,29 @@ public enum ShareCompose {
 public enum ShareBoard {
     /// shareBoard.js's own TAGLINE (not APP_TAGLINE; 2.18, section 6 item 11).
     public static let tagline = "Track your habits and goals in the Atmosphere."
-    // `dashboard` / `board` is constructed with the `now` the tiles drew with (2.18).
+    // Static functions (00 §5): each but chartHeldBack takes the `now`, `cal`, `locale` and `viewer` the tiles drew with (2.18)
+    // and hands them to 05's `Dashboard` functions (`widgetTile`, `boardCharts`, `boardName`).
     /// chartHeldBack (new): the chart reads a column, total or count whose input isn't public (2.18).
     public static func chartHeldBack(_ w: WidgetRef?, tracker: TrackerRef?, entries: [EntryRef]) -> Bool
     /// Now also false when chartHeldBack; the figures read FieldPrivacy.broadcastRows.
-    public static func chartShareable(_ w: WidgetRef?, tracker: TrackerRef?, entries: [EntryRef], dashboard: Dashboard) -> Bool
-    public static func chartLine(_ w: WidgetRef, tracker: TrackerRef, entries: [EntryRef], dashboard: Dashboard) -> String
+    public static func chartShareable(_ w: WidgetRef?, tracker: TrackerRef?, entries: [EntryRef],
+                                      now: Date, cal: JSCalendar, locale: Locale, viewer: UnitsViewer) -> Bool
+    public static func chartLine(_ w: WidgetRef, tracker: TrackerRef, entries: [EntryRef],
+                                 now: Date, cal: JSCalendar, locale: Locale, viewer: UnitsViewer) -> String
     public static func chartSharePayload(widget: WidgetRef?, tracker: TrackerRef?, entries: [EntryRef], session: ShareSession?,
-                                         dashboard: Dashboard, links: AppLinks) -> SharePayload?
-    public static func boardSharePayload(dashboard: DashboardRef?, widgets: [WidgetRef], trackers: [TrackerRef],
+                                         links: AppLinks, now: Date, cal: JSCalendar, locale: Locale,
+                                         viewer: UnitsViewer) -> SharePayload?
+    public static func boardSharePayload(board: DashboardRef?, widgets: [WidgetRef], trackers: [TrackerRef],
                                          entriesByTracker: [String: [EntryRef]], session: ShareSession?,
-                                         board: Dashboard, links: AppLinks) -> SharePayload?
+                                         links: AppLinks, now: Date, cal: JSCalendar, locale: Locale,
+                                         viewer: UnitsViewer) -> SharePayload?
 }
 ```
 
-`Dashboard` is 12-screens' TrackerKit helper (`widgetTile`, `boardCharts`,
-`boardName`, constructed with `now`, calendar and locale), passed in so this file
-does not re-derive tiles.
+`Dashboard` is 05's namespace in `Util/Boards/Dashboard.swift` (`widgetTile`,
+`boardCharts`, `boardName`; 12-screens only lists it), so this file does not
+re-derive tiles; the board record is `board: DashboardRef` (the JS
+`dashboard`), as 00 §5 renames it.
 
 ```swift
 // Util/Social/Share/ShareLog.swift
@@ -4530,7 +4673,7 @@ public enum ShareTriggers {
 
 // Util/Social/Share/OG.swift
 public struct AppLinks: Sendable, Hashable {
-    public var origin: String                         // AppConfig.webAppOrigin, trailing "/" stripped; "" when unset
+    public var origin: String                         // AppConfig.webAppURL's absolute string, trailing "/" stripped; "" when unset (C-35)
     public init(origin: String?)
     public func ogImageURL(_ params: [(String, String?)]) -> String       // "<origin>/api/og?<qs>"
     public func shareURL(_ params: [(String, String?)], ref: String?) -> String    // "<origin>/s?<qs>&ref=<ref minus @>"
@@ -4581,17 +4724,17 @@ public enum Permalinks {
 
 | Step | Files | Needs (this file / other specs) | Unblocks |
 |---|---|---|---|
-| 1 | `JSText`, `JSLocaleNumber`, `FormURLEncoding` / `URIComponent` | 01 `jsNumberString`, 04 `formatNum` | every module below |
+| 1 | `JSText`, `JSLocaleNumber`, `FormURLEncoding` / `URIComponent` (built, K1.1) | 01 `jsNumberString`, 04 `formatNum` | every module below |
 | 2 | `RichText`, `AppLinks` (`OG.swift`) | 1 | `PostService.sendComposedPost` (03), every share payload |
 | 3 | `Engagement` extension, `Moderation`, `Notifications`, `EffectiveProfile` | 1, 01 enums, 04 `DateWords`, 05 `OwnRecordsState` | cards, thread, report sheet, You |
 | 4 | `Permalinks` | 01 `SpaceURI`, `TrackerCollection` | router, Universal Links, share paths |
-| 5 | `FeedItem` (+ `buildFeed`, `FeedWords`) | 1, 01 lenses, 04 `formatReading`, `formatDurationPadded`, `GameModel.resultWord`; 07 `Figures`, `FigureHelpers` (`FigureItemFields`); 08 `FieldPrivacy` (`fieldOnBroadcast`, `broadcastFields`, `broadcastValue`, `broadcastRoute`); `workout.js` (`isWorkout`, `rowFigure`, `rowReading`) | `FeedService.enrichEntries` (03) must produce this type |
-| 6 | `Challenge` (`challenge.js`) | 01 lenses, 04 `GoalEngine`, `Rollup`; 07 `Units.measureFields`, `Figures.measureFor`, `figureUnit`; 08 `challengeCountProblem`, `stripForTemplate`; `workout.js` (`isWorkout`, `storedSportOf`) | Groups, FriendsGroups, store `challengeSelfProgress`, `joinChallengeByClone` |
-| 7 | `ChallengeReadings`, `Groups` (+ `GroupsJoin`, `GroupsDraft`), `ChallengeEdit`, `GroupsNotes` | 4 (none), 6, 04 `JSCalendar`, `DateWords`, `Scale`; 07 `Figures` (the goal helpers, `displayToStoredNumber`, `figureStep`, `figureDecimals`); `workout.js` (`sportOf`, `countWords`, `isMovingField`); 12 `TrackerDraft.buildFields` (closure) | Groups screen, challenge page, New challenge, Home rail, intents |
-| 8 | `FriendsOccurrences`, `FriendsFeed` | 5, 3, 04 `CheckinModel`, `DatasetSchema.fieldDisplay`, `TrackerLabels`, `Dates.routeDayWords`, 05 `OwnRecordsState`; 07 `Figures`; 08 `FieldPrivacy`; `workout.js` (`routeLabel`) | Friends feed, activity page |
-| 9 | `FriendsProfile`, `FriendsGroups`, `FriendsBluesky` | 5, 6, 7, 04 `Dates.weekWindow`, `Leveling`, `LevelWords`, `CheckinModel.streak`; 07 `Figures`; `workout.js` | profile, Discover, groups strip |
-| 10 | `SpacesCreate`, `SpacesView` | 7 (`fmtFor`, `rankOrder`, `togetherWords`, `boardNote`, `ordinal`), 04 `JSFormat.namesWords`, 08 `privateFieldKeys`, `hasPrivateRoutes`, 12 `TrackerDraft.clampText` | `SpaceStore.createGroupSteps` (02), Settings spaces, group board |
-| 11 | `ShareText`, `ShareCompose`, `ShareTriggers`, `ShareLog`, `ShareBoard` | 2, 6 (`rankDescriptor`), 01 `AppInfo`, 04 `GoalEngine`, `Metrics`, `Analytics`, `DatasetSchema.namingField`; 07 `Figures`; 08 `FieldPrivacy` (`broadcastValue`, `broadcastRows`, `routeVisibility`, `rollupInputs`, `goalInputs`); `workout.js`; 09 `WorkoutRoute.coarseRoute` (for `AppLinks.ogRouteParam`); 12 `Dashboard` | composer, auto-share (02 `maybeAutoShare`), invites, board share |
+| 5 | `FeedItem` (+ `buildFeed`, `FeedWords`) | 1, 01 lenses, 04 `formatReading`, `formatDurationPadded`, `GameModel.resultWord`; 07 `Figures`, `FigureHelpers` (`FigureItemFields`); 08 `FieldPrivacy` (`fieldOnBroadcast`, `broadcastFields`, `broadcastValue`, `broadcastRoute`); 09 `Workout` (`isWorkout`, `sportEntry(of:)`, `rowFigure`, `rowReading`) | `FeedService.enrichEntries` (03) must produce this type |
+| 6 | `Challenge` (`challenge.js`) | 01 lenses, 04 `GoalEngine`, `Rollup`; 07 `Units.measureFields`, `Figures.measureFor`, `figureUnit`; 08 `challengeCountProblem`, `stripForTemplate`; 09 `Workout` (`isWorkout`, `storedSportOf`) | Groups, FriendsGroups, store `challengeSelfProgress`, `joinChallengeByClone` |
+| 7 | `ChallengeReadings`, `Groups` (+ `GroupsJoin`, `GroupsDraft`), `ChallengeEdit`, `GroupsNotes` | 4 (none), 6, 04 `JSCalendar`, `DateWords`, `Scale`; 07 `Figures` (the goal helpers, `displayToStoredNumber`, `figureStep`, `figureDecimals`); 09 `Workout` (`sportOf`, `countWords`, `isMovingField`); 05 `Drafts.buildFields` (closure) | Groups screen, challenge page, New challenge, Home rail, intents |
+| 8 | `FriendsOccurrences`, `FriendsFeed` | 5, 3, 04 `CheckinModel`, `DatasetSchema.fieldDisplay`, `TrackerLabels`, `Dates.routeDayWords`, 05 `OwnRecordsState`; 07 `Figures`; 08 `FieldPrivacy`; 09 `Workout` (`sportEntry(of:)`, `routeLabel`, `rowReading`) | Friends feed, activity page |
+| 9 | `FriendsProfile`, `FriendsGroups`, `FriendsBluesky` | 5, 6, 7, 04 `Dates.weekWindow`, `Leveling`, `LevelWords`, `CheckinModel.streak`; 07 `Figures`; 09 `Workout` | profile, Discover, groups strip |
+| 10 | `SpacesCreate`, `SpacesView` | 7 (`fmtFor`, `rankOrder`, `togetherWords`, `boardNote`, `ordinal`), 04 `JSFormat.namesWords`, 08 `privateFieldKeys`, `hasPrivateRoutes`, 1 (`JSText.clampText`) | `SpaceStore.createGroupSteps` (02), Settings spaces, group board |
+| 11 | `ShareText`, `ShareCompose`, `ShareTriggers`, `ShareLog`, `ShareBoard` | 2, 6 (`rankDescriptor`), 01 `AppInfo`, 04 `GoalEngine`, `Metrics`, `Analytics`, `DatasetSchema.namingField`; 07 `Figures`; 08 `FieldPrivacy` (`broadcastValue`, `broadcastRows`, `routeVisibility`, `rollupInputs`, `goalInputs`); 09 `Workout` and `WorkoutRoute.coarseRoute` (for `AppLinks.ogRouteParam`); 05 `Dashboard` | composer, auto-share (02 `maybeAutoShare`), invites, board share |
 | 12 | `Referrals` | 04 `Leveling.badges`, 03 `ReferralService.tiers`, 13 `YouSettings.badgeLook` | Invites page, referral prompt |
 
 Within a step the files are independent. Port each with its tests from section
@@ -4599,8 +4742,8 @@ Within a step the files are independent. Port each with its tests from section
 
 **Since `ddecb23`** every step from 5 on also needs 07 (units and figures)
 and 08 (field privacy) ported first, and the workout and route paths need
-09's `WorkoutRoute` (`route.js`) and its second pass's `workout.js` (cited
-here by JS name). A builder who reaches these steps before those are
+09's `WorkoutRoute` (`route.js`, 09 §4's R1 and R2) and `Workout`
+(`workout.js`, 09 §3.6; its W1 and W2). A builder who reaches these steps before those are
 ported does the plain paths first and leaves the workout branches (`workoutItemFigure`, `workoutTile`,
 `workoutShareLine`, a sport's words in `Groups`, `cardRoute`,
 `summaryRoute`, `ogRouteParam`) failing their 5.x cases, never stubbed to
@@ -4611,10 +4754,12 @@ The store (02) calls: `Challenge.progress`, `Challenge.compatibleTrackers`,
 `ShareTriggers.triggerFor`, `SpacesCreate.runGroupSteps`,
 `FriendsFeed.decorateOwnItem`. The services (03) build `FeedItem` and call
 `RichText.buildRichText` / `clampPostText`. 11's link handler calls
-`AppLinks.shareDestination` for a `/s` link. The App Intents (21) reuse
+`AppLinks.shareDestination` for a `/s` link (C-96's order, 2.21). The App Intents (21) reuse
 `Groups.standingFor`, `Groups.rowLine(…).words` (was `rowSubtitle`) and `FeedWords.entryText` for spoken
 answers; Foundation Models (22) must route any generated share text through
-`ShareCompose.composeBlocker` and the `ShareText` gates, never around them.
+`ShareCompose.composeBlocker` and the `ShareText` gates, never around them
+(C-61, which adds `Engagement.canEngage`, `FeedItem.mine`'s filter,
+`LeakRule` and `HealthGate.mayLeaveDevice`).
 
 ---
 
@@ -4637,6 +4782,28 @@ answers; Foundation Models (22) must route any generated share text through
   London) for `check-social-models` groups; `NOW_FRIENDS` = `20:20` the same day
   (`ARTBOARD_NOW = '2026-10-18T20:20'`) for `check-friends`, `check-groups`,
   `check-sharing`, `check-spaces`.
+- **London is pinned in Swift, not by every bench.** `check-groups`,
+  `check-sharing` and `check-spaces` re-run themselves under
+  `TZ=Europe/London`, and `check-social-models` sets it before its first
+  date. `check-friends` does not: it builds its fixture at
+  `new Date('2026-10-18T20:20:00')` in the machine's zone. Its vectors here
+  (5.8 to 5.12, 5.18's friends rows) were taken under `TZ=Europe/London`,
+  as the header says, and assume the London artboard. Run that bench the
+  same way: under `Pacific/Chatham` it fails one case (`challengeEntries`'
+  `when` reads `12 days left` where 5.11 says `13 days left`). It passes 77
+  under London, UTC and New York (Node 22, `2ac5180`). The Swift suites
+  pin `cal` to London whatever the machine's zone, so they are not
+  affected.
+- **Platform data on Linux.** Linux's Foundation ICU and Node's differ in
+  data the vectors here mostly avoid. Date words have U+202F or a space
+  before PM, and en-GB's comma after the weekday comes and goes: compare
+  them loosely, as 04's `JSFormatTests` do (00 §6.4 pitfall 12). en-GB's
+  short September is `Sept` in Node and `Sep` on Linux; 06's only short
+  September vector, `Sep 30`, is en-US, the same on both. Grouping differs
+  past en-US and en-GB: no lakh for en-IN and hi-IN, and de-CH's U+2019.
+  `JSLocaleNumber.fixed` prints `NaN` for NaN, not a localized word.
+  Darwin's ICU decides on a device; only en-US and en-GB in London are
+  vectors here.
 - **Artboard fixture**: export `buildFixture(PREVIEW_DID, new Date(ARTBOARD_NOW)).snapshot`
   (and the `{ variant: 'dashboards' }` and `buildSpaceFixture` outputs) from
   `scripts/preview/fixture.mjs` as JSON test resources once (02-store §5.21
@@ -4736,16 +4903,18 @@ ride (stopped) = check-groups: a public form, columns distance (km, 1) and hr (H
 
 - `JSText.collapseWS("  a \u{00A0}\u{3000} b\n")` → `" a b "`; `trim` of it → `"a b"`.
 - `JSText.trim("\u{FEFF}x\u{0085}")` → `"x\u{0085}"` (U+0085 is not JS whitespace; U+FEFF is).
-- `utf16Count("🏃🏽‍♀️")` → 7; `scalars("🏃🏽‍♀️").count` → 5; `"🏃🏽‍♀️".count` (Characters) → 1; `RichText.utf8Len("🏃🏽‍♀️")` → 17;
-  `utf8Len("é")` → 2; `utf8Len("’")` → 3; `utf8Len(nil)` → 0.
+- `utf16Count("🏃🏽‍♀️")` → 7; `scalars("🏃🏽‍♀️").count` → 5; `"🏃🏽‍♀️".count` (Characters) → 1; `JSText.utf8Count("🏃🏽‍♀️")` → 17;
+  `utf8Count("é")` → 2; `utf8Count("’")` → 3; `utf8Count("")` → 0 (it takes a `String`; `RichText.utf8Len(nil)` is 5.2's).
 - `utf16Prefix("a😀b", 2)` → `"a"` (the cut splits the pair; the high surrogate is dropped).
 - `JSLocaleNumber.fixed(1.005, digits: 2, en_US)` → `"1.01"`; `2.345` → `"2.35"`; `0.125` → `"0.13"`;
   `-0.004` → `"-0.00"`; `1234567 / 100` (12345.67) → `"12,345.67"`.
-- `JSLocaleNumber.plain(2000.5)` → `"2,000.5"`; `1234.56789` → `"1,234.568"`.
+- `JSFormat.formatNum(2000.5, en_US)` (04's; `JSLocaleNumber.plain` is gone, 00 §5) → `"2,000.5"`; `1234.56789` → `"1,234.568"`.
 - `FormURLEncoding.encode("a b+c/d?e=f&g~h*i-j_k.l!m'n(o)p")` → `"a+b%2Bc%2Fd%3Fe%3Df%26g%7Eh*i-j_k.l%21m%27n%28o%29p"`.
 - `FormURLEncoding.encode("🏃 é ’")` → `"%F0%9F%8F%83+%C3%A9+%E2%80%99"`.
-- `FormURLEncoding.query([("kind","log"),("title","Run · km & “x”"),("value","0"),("subtitle",""),("handle",nil),("unit",nil)])`
-  → `"kind=log&title=Run+%C2%B7+km+%26+%E2%80%9Cx%E2%80%9D&value=0"`.
+- `FormURLEncoding.queryDroppingEmpty([("kind","log"),("title","Run · km & “x”"),("value","0"),("subtitle",""),("handle",nil),("unit",nil)])`
+  → `"kind=log&title=Run+%C2%B7+km+%26+%E2%80%9Cx%E2%80%9D&value=0"` (og.js#qs; `query(items:)`, 03's, would keep `subtitle=`).
+- `FormURLEncoding.decodeForm("?to=%2Fprofile%2Falex&ref=%40alex&a+b=c+d&e")` → `[("to", "/profile/alex"), ("ref", "@alex"), ("a b", "c d"), ("e", "")]`;
+  `decodeForm("%7eé%G1")` → `[("~é%G1", "")]` (WHATWG, as `new URL(…).searchParams`; Node 22's `new URLSearchParams(string)` gives `~�%G1`).
 - `URIComponent.encode("did:plc:preview7harness7fixturez")` → `"did%3Aplc%3Apreview7harness7fixturez"`;
   `URIComponent.decode("a%3Ab")` → `"a:b"`; `decode("%E0%A4%A")` → nil.
 
@@ -4755,6 +4924,8 @@ ride (stopped) = check-groups: a public form, columns distance (km, 1) and hr (H
 
 ### 5.2 Rich text (`RichTextTests`; check-social-models "richtext", check-sharing "postService")
 
+- `RichText.utf8Len("🏃🏽‍♀️")` → 17; `utf8Len("’")` → 3; `utf8Len(nil)` → 0 (`String(str || '')`; the
+  count itself is `JSText.utf8Count`, 5.1).
 - `buildRichText([.plain("Hi "), .rich(text: "@mira.test", mention: "did:plc:mira"), .plain(" 🏃🏽‍♀️ "), .rich(text: "link", link: "https://x.test"), .plain(" "), .rich(text: "#Run", tag: "#Run"), .plain(""), nil, .rich(text: "")])` →
   text `"Hi @mira.test 🏃🏽‍♀️ link #Run"`, facets
   `[{3,13, mention did:plc:mira}, {32,36, link https://x.test}, {37,41, tag "Run"}]`.
@@ -5889,15 +6060,25 @@ recomputed with the placeholder).
    SwiftUI view would shadow the TrackerKit enum, so this spec renames the
    TrackerKit side `ChallengeReadings`. (d) 13's `Profile.effective` becomes
    `EffectiveProfile.resolve` (a SwiftUI `Profile` screen is likely).
+   **Settled by 00** (§3.16, §5): 03's struct is `EngagementCounts`; 03's
+   and 04's placeholders and 13's namespace are 06's `FeedItem`;
+   `ChallengeReadings` and `EffectiveProfile.resolve` as here. 00 §5 also
+   renamed three of this file's types for the app's views (C-25):
+   `FeedCardModel`, `TileQuoteModel`, `ChallengeNoteInput`.
 2. **`shareBoard.js` is listed twice** (12-screens `Boards/ShareBoard.swift`,
    this spec `Util/Social/Share/ShareBoard.swift`). Keep one file; this spec
    proposes the Share folder because it depends on `ShareText` and `RichText`,
-   and it takes 12's `Dashboard` helper as a parameter.
+   and it takes 12's `Dashboard` helper as a parameter. **Settled by 00 §4:**
+   one file, `Util/Social/Share/ShareBoard.swift` (06), with 12's listed as
+   superseded; `Dashboard` is 05's namespace, so `ShareBoard` is static
+   functions taking `board:`, `widgets:`, `now:`, `cal:` and `locale:` (00
+   §5), plus `viewer:` (3.10).
 3. **Lone surrogates.** `utf16Prefix` drops a high surrogate a JS cut would keep
    (`words`, `snippet`, `externalEmbed`, `logPostText`'s 140-unit note,
    `whoOf`'s 18-unit DID). The JS output would carry an unpaired surrogate into
    the UI or a record; Swift cannot. Confirm the drop (vs. keeping the whole
-   pair, which would exceed the JS length by one unit).
+   pair, which would exceed the JS length by one unit). **Settled by C-60:**
+   drop it. K1.1 built it so (`JSText.utf16Prefix`, 5.1's `a😀b` row).
 4. **`parseRecordRoute` on malformed escapes: closed.** The web now returns
    null too (it no longer throws `URIError` before the app has drawn), so the
    Swift nil is exact, and the router's "not found" is the web's (2.22).
@@ -5909,14 +6090,20 @@ recomputed with the placeholder).
    where `/s` itself would send it (`AppLinks.shareDestination`, 2.21: same
    origin only, the OAuth callback params dropped), which 11 §1.3's handler
    must call before `RouteParser`.
-6. **`AppConfig.webAppOrigin` is required for sharing.** With no origin the JS
+6. **`AppConfig.webAppURL` (once `webAppOrigin`) is required for sharing.** With no origin the JS
    produces relative links (useless outside the web app). The iOS app must
    ship a configured origin; when it is empty, `ShareCompose.composeBlocker`
    should arguably refuse with a new kind. The JS has no such case; this spec
-   does not add one. Owner decision.
+   does not add one. Owner decision. **Settled by C-35:** an empty origin is
+   a configuration error: a DEBUG assertion, the Release "Check web origin"
+   build step on `TRACKER_WEB_APP_URL`, and the share and invite actions
+   hidden if it is still empty at runtime. No new blocker kind and no new
+   copy. The origin is `AppConfig.webAppURL` (fact 17).
 7. **`buildFeed` iteration order**: it walks `Object.entries(entriesByTracker)`;
    Swift dictionaries are unordered, so the port walks `trackers` order. This
    only changes order among items with identical `createdAt` strings. Accept.
+   **Settled by C-19:** the `trackers` walk, and `jsLocaleCompare` (not `<`)
+   for its `createdAt` and `date` sorts (2.0.4).
 8. **Locale.** The JS formats most dates and numbers in the device locale
    (`undefined`), but some words are English-only (2.0.3).
    `referrals.countWords` was pinned to en-GB and now follows the device
@@ -5933,6 +6120,8 @@ recomputed with the placeholder).
     `ShareCompose.composeBlocker`, `Engagement.canEngage`, `FeedItem.mine`'s
     privacy filter) instead of formatting their own; a generated post about a
     tracker in a space or off the profile must be refused by the same gates.
+    **Settled by C-61**, which adds 02's `LeakRule` and 25's
+    `HealthGate.mayLeaveDevice` to the list.
 11. **Two taglines in the share cards.** `shareText.js` now reads
     `APP_TAGLINE` ("Check in once or twice a day. Track anything."), but
     `shareBoard.js` kept its own literal ("Track your habits and goals in the
@@ -5952,17 +6141,26 @@ recomputed with the placeholder).
     edits as `{ count, …, rows }` and a typed figure is truncated, while
     every reading above shows the column's figure. Port that as the JS does;
     I-new-06-2 asks the owner whether the web should change it.
-13. **The workout paths wait on 09's second pass.** 09 now specifies
+13. **The workout paths take 09's names.** 09 specifies
     `route.js` as `WorkoutRoute` (`Util/Workouts/WorkoutRoute.swift`:
     `coarseRoute(_:maxPoints:precision:maxChars:)`, `decodePolyline`,
     `storedRoute`, `projectRoute`), so `coarseRoute` in 2.21 is
-    `WorkoutRoute.coarseRoute`. `workout.js` has no Swift names yet (09's
-    second pass, `Util/Workouts/Workout.swift`): the signatures used here
-    (`isWorkout`, `sportOf`, `storedSportOf`, `countWords`, `rowFigure`,
-    `rowReading`, `routeLabel`, `isMovingField`, `SPORTS`' `noun`, `plural`
-    and `past`, `WORKOUT_FALLBACK`) are the JS ones; when 09 names their
-    Swift forms, the call sites in 2.2, 2.3, 2.5, 2.8, 2.16 and 2.23 take
-    those names with no change of behaviour.
+    `WorkoutRoute.coarseRoute`. `workout.js` is now 09's `Workout`
+    (`Util/Workouts/Workout.swift`, 09 §3.6): `isWorkout`, `sportOf`,
+    `storedSportOf`, `countWords(_:_:)`, `rowFigure`, `rowReading`,
+    `routeLabel(_:day:distance:)`, `isMovingField`, `Sport`'s `noun`,
+    `plural` and `past`, and `Workout.fallback`. Under C-new-09-7 each takes
+    a `WorkoutSubject` or a `TrackerRef?`, and every words function takes a
+    `Sport` resolved once (`sportEntry(of:)`). The call sites in 2.2, 2.3,
+    2.5, 2.8, 2.16 and 2.23 take those names with no change of behaviour.
+    Which holder each call passes is in 3.4 (a feed item's
+    `holderRecord`), 3.5 (a profile row's record), 3.6 (a tracker, or
+    `WorkoutSubject(jsObject:)` on a bare template), 3.7 (the template) and
+    2.16 (the tracker). One difference with 09: 09 §3.6 writes a feed item's
+    subject `WorkoutSubject(holder: value)`. That drops the holder's `uri`,
+    which 07 reads to know the owner, so the owner's pin would be lost on
+    their own AppView items. This file uses `WorkoutSubject(item.holderRecord)`
+    (the JS `itemTracker(item)` keeps `uri: trackerUri || uri`).
 14. **The OG card's route is drawn only by the web.** `api/og.js` decodes
     `route` and draws it (2.21); the iOS app only sends the parameter. A
     native share sheet that wanted its own card image would need that
@@ -6415,6 +6613,61 @@ the outputs are nil either way); 12's own `Boards/Dashboard.swift` row,
 which overlaps 05's `Util/Boards/Dashboard.swift` (row 11 of the build plan
 still says 12 `Dashboard`, as before this update).
 
+### Reconcile (2026-12-17: web ddecb23 → 2ac5180, and what the build found)
+
+`git diff ddecb23 2ac5180` touches two sources in scope, `shareText.js` and
+`shareBoard.js`, and only their words ("in the Atmosphere"); #173 carried
+them into 2.16, 2.18, 3.10, 5.17 and section 6 item 11, and they match the
+benches (`check-social-models.mjs` changed one assertion to the same words;
+`check-shell.mjs` and `check-preview-social.mjs` changed only outside the
+groups this file reads). P9.1 adds no function here: what it asks of this
+file is fact 22. The benches pass at
+`2ac5180` (Node 22, `TZ=Europe/London`, `en_GB`): check-sharing 39,
+check-social-models 434, check-friends 77, check-groups 52, check-spaces
+357, check-moderation 29, check-referrals 21, check-preview-social 94 with
+its one known gap. The rest is the build (K1.1's `JSText`,
+`JSLocaleNumber`, `FormURLEncoding`; K1.4's `TrackerLabel`) and the other
+specs' rulings. The entries above are left as written; where they disagree
+with this table (the 2026-12-16 note that `colorIdOf` has no `rawValue`,
+and its Coordination paragraph), this table and C-23 win.
+
+| Section | Change | Rests on |
+|---|---|---|
+| Header | a "Read since web `2ac5180`" bullet; the 01, 04, 05 and 09 bullets name the Swift as built or renamed (`TrackerVisibility`, `jsString`, `TrackerLabels.labelOf`/`colorIdOf` over `TrackerLabel`, `DatasetSchema.rollupAsts`, `Rollup.vars`, `Drafts.buildFields(_:now:system:)`, `JSText.clampText`, 09's `Workout`) | `git diff ddecb23 2ac5180`; 00 §5; C-23, C-25; C-new-09-7; K1.1, K1.4 |
+| 0, facts 2 and 16 | cross-references fixed: the call sites are in 2.0.1 and the English tables in 2.0.3 (they said 2.0.2 and 2.0.4) | read |
+| 0, fact 17 | the origin is `AppConfig.webAppURL` (`URL?`), its absolute string without trailing slashes; empty is a configuration error | 00 §5; C-35 |
+| 0, fact 22 (new) | the account is an argument, never state: every input that names an account is the active one's (`tokens.activeDid()`); a switch is an in-process store swap; nothing computed for one account is kept, posted or shown under the next; a `/s` link's `ref` is the handle (else the DID) of the account that built it | P9.1, D-29; 03 §2.2a; C-new-11-4; 12 §1.6; 13 §1.3 |
+| 2.0.1 | the built names: `JSText.trim`/`trimEnd`, `JSText.clampText` (moved from 05), `JSText.utf8Count` takes a `String` (`RichText.utf8Len(nil)` is 0 through `?? ""`), `utf8Equal`, `jsString` | K1.1 `JSText.swift`; 00 §5; r-tk-verify §4 |
+| 2.0.4 | every `localeCompare` is `jsLocaleCompare`, `buildFeed`'s too, with the two Node 22 orders that differ from `<` | C-19; Node 22 |
+| 2.0.5 | `og.js`'s and `appLink.js`'s `qs` is `queryDroppingEmpty`; `query(items:)` keeps `key=` and is 03's and `shareDestination`'s; `decodeForm` is the WHATWG parser, which Node's `new URLSearchParams(string)` is not where a name or value mixes a raw non-ASCII character with escapes `decodeURIComponent` refuses | K1.1 `FormURLEncoding.swift` and its tests; r-tk-verify §4; Node 22 |
+| 2.1 | the gotcha names `jsLocaleCompare` | C-19 |
+| 2.16 | `workoutShareLine` in Swift (09's `Workout` through its `TrackerRef?` overloads, the sport resolved once); `summaryRoute`'s colour is `colorIdOf(tracker).rawValue` | C-new-09-7; C-23 |
+| 2.18 | the Swift note: every `ShareBoard` function that draws a tile takes that `now`, with `cal`, `locale` and `viewer` (it said a `Dashboard` instance was built with it) | 00 §5; 3.10 |
+| 2.21 | the origin as fact 17; C-96's order (the sentence that had `ref` captured after the destination now leaves the order to it); the query read from `percentEncodedQuery` with `decodeForm` (the first pair wins) and `dest`'s query written back with `query(items:)` (`/x?a=&b` → `/x?a=&b=`) | C-35, C-96; `api/share.js`; Node 22 |
+| 3.1 | tests under `Tests/TrackerKitTests/`, each in its source's folder; the table's renames (`FeedCardModel`, `TileQuoteModel`, `ChallengeNoteInput`, `ProfileTab: Codable`), the K1.1 rows as built, `AppViewState` in its own file; the conventions add fact 22 | 00 §4, §4.6, §5; C-70; K1.1 |
+| 3.2 | rewritten to the built API (`JSText`, `JSLocaleNumber.fixed` alone, `FormURLEncoding.encode`, `query(items:)`, `queryDroppingEmpty`, `decodeForm`, `URIComponent`) | K1.1 sources; 00 §3.10 |
+| 3.4 | `FeedCardModel` (`clusterItems` and `cardWords`, renamed, lose their `cal` and `locale` defaults); the workout calls take `item.holderRecord`, whose `uri` tells 07 the owner (their pin) | 00 §5; C-31; C-new-06-2; C-new-09-7; `units.js` (owner by `didOfUri`) |
+| 3.5 | `ProfileTab: Codable`; `TileQuoteModel`; the tile's sport is `Workout.sportEntry(of:)` on the record | 00 §5; C-new-09-7 |
+| 3.6 | `templateFromDraft` and `buildTemplate` take `buildFields: (TrackerDraft) -> JSONObject` (05's `Drafts.buildFields(_:now:system:)`); `compatibleTrackers` reads 09's `isWorkout` and `storedSportOf` | 00 §5; 05; C-new-09-7 |
+| 3.7 | `hashLabel -> TrackerLabel`; `Mention` is `Hashable`; `measure(v)` is 07's `FigureHelpers.goalFigureOpts` on the template's holder, else `FigureOpts()` (the JS's `{}`, not `[:]`); `movingGoal` and `workoutSport` read 09 on `WorkoutSubject(jsObject: template)`; `goalForWin` compares JSON by meaning; `ChallengeNoteInput` | C-23, C-33, C-69; 00 §5; 07; r-spec07-verify; C-new-09-7 |
+| 3.8 | `SpaceGateInput` gets a memberwise init; the store side is 02's `SpaceStore.gateInput`, which 02 has yet to declare (For 00) | 00 §5; 02 §3.8 |
+| 3.9 | `PersonRef` gains `did` and `avatar`; `AppViewState` gains `offline`, in its own file, and `Referrals.countWords` reads it as live | C-70; 00 §4, §5; `referrals.js` |
+| 3.10 | `colorIdOf(…).rawValue`; `AppLinks.origin` from `webAppURL`; `ShareBoard` as static functions taking `board: DashboardRef`, and all but `chartHeldBack` `now`, `cal`, `locale` and `viewer`, over 05's `Dashboard` namespace | C-23, C-35; 00 §5 |
+| 4 | row 1 built; rows 5 to 11 name 09's `Workout`, 05's `Drafts.buildFields` and `Dashboard`, `JSText.clampText`; the wait names 09's R1, R2, W1 and W2; the link handler follows C-96; the model's gates follow C-61 | K1.1; 00 §5; 09 §4; C-61, C-96 |
+| 5.0 | London is pinned in Swift, not by `check-friends` (under Pacific/Chatham it fails one case); the platform data on Linux (U+202F, en-GB's comma and "Sept", no lakh, de-CH's U+2019, `fixed`'s NaN) | the runs above; 00 §6.4 pitfall 12; r-tk-verify §4 |
+| 5.1 | `JSText.utf8Count` takes a `String`; `JSFormat.formatNum` for the old `plain` rows; `queryDroppingEmpty` for the old `query` row; two `decodeForm` rows | K1.1 tests; r-tk-verify §4; Node 22 |
+| 5.2 | `RichText.utf8Len` rows, `nil` → 0 | 2.0.1 |
+| 6 | items 1, 2, 3, 6, 7 and 10 say what settled them; item 13 rewritten to 09's names (`countWords(_:_:)`, `routeLabel(_:day:distance:)`), with the feed item's holder | 00 §3.16, §4, §5; C-19, C-35, C-60, C-61; C-new-09-7 |
+
+Checked: the full TrackerKit suite passes (`swift test`, 251 tests in 29
+suites), the K1.1 suites 5.1 quotes among them (`JSTextTests`,
+`JSLocaleNumberTests`, `FormURLEncodingTests`, `JSFormatTests`,
+`LabelsTests`, `JSCoercionTests`). No Swift for this file's own modules
+exists yet, so 3.3 to 3.10 are still unbuilt and untested. The eight
+benches give the same counts on the tree at `2ac5180` itself and on this
+branch, whose S0.7 work changes `check-referrals.mjs` and
+`check-preview-social.mjs` only in their supporter groups.
+
 ### For 00 and the README
 
 **New files (00 §4):** none. Every new type sits in a file 06 already owns:
@@ -6491,3 +6744,68 @@ before 09 lands, port the plain paths first and leave the workout and route
 cases failing (4); `AppLinks.ogRouteParam` comes after 09's `WorkoutRoute`
 item (`coarseRoute`), and the workout branches after 09's second pass
 (`workout.js`).
+
+**Added by the reconcile:**
+
+- **New files (00 §4):** none. `Util/Social/AppViewState.swift` is
+  already 00 §4's (C-70); 3.1 now lists it.
+- **Renames (00 §5), now applied here:** every 06 row of 00 §5
+  (`FeedCardModel`, `ChallengeNoteInput`, `TileQuoteModel`;
+  `DatasetSchema.rollupAsts`, `Rollup.vars`, the instance `fieldDisplay`;
+  `JSText.clampText`; `Drafts.buildFields`; `SpaceStore.gateInput` and
+  `SpaceGateInput`'s memberwise init; `ShareBoard`'s static functions;
+  `JSFormat.formatNum` for `JSLocaleNumber.plain`; `jsString` for
+  `JSText.string`; `AppViewState.offline`; `PersonRef`'s `did` and
+  `avatar`; `Groups.rowLine`; `Engagement.followsUnknown` and
+  `followWaits`), with C-23's `TrackerLabel` (`hashLabel`,
+  `colorIdOf(…).rawValue`), C-25's `TrackerVisibility` and `ProfileTab:
+  Codable`. One row for 00 to correct: §5 writes `Drafts.buildFields(_:now:)
+  -> JSONObject`, but 05 declares `buildFields(_:now:system:)`, and 3.6's
+  closure passes `system: viewer.system`.
+- **Pitfalls (00 §6.4):**
+  - `FormURLEncoding.decodeForm` follows WHATWG, as `new URL(…).searchParams`
+    does (what `api/share.js` reads). Node 22's `new URLSearchParams(string)`
+    turns a raw non-ASCII character into U+FFFD when the same name or value
+    holds a `%XX` escape and something `decodeURIComponent` refuses
+    (`'%7eé%G1'` → `~�%G1`; WHATWG `~é%G1`), so a vector taken through the
+    string constructor is not the spec's.
+  - A query written back keeps `key=`: `query(items:)` (`URLSearchParams`'
+    `toString`) for `/s`'s destination; `queryDroppingEmpty` only where the
+    JS's own `qs` drops empties (`og.js`, `appLink.js`).
+  - `check-friends` does not pin its zone (it builds
+    `new Date('2026-10-18T20:20:00')` in the machine's): take its vectors
+    under `TZ=Europe/London`, as the other benches pin themselves.
+- **C-new and I-new:** none added (the next would be C-new-06-6 and
+  I-new-06-3). Fact 22 follows 03 §2.2a and C-new-11-4 and binds no one
+  further: 12 §1.6 and 13 §1.3 already rebuild their view models on an
+  account change. C-new-06-1 to 06-5 and I-new-06-1 and 06-2 stand.
+- **Conflicts for 00:**
+  - 09 §3.6's porting note gives a feed item's holder as
+    `WorkoutSubject(holder: value)`. 06 uses `WorkoutSubject(item.holderRecord)`
+    (the `TrackerRef?` overloads), which keeps the `uri`: `units.js` finds
+    the owner by `didOfUri(tracker.uri)` and `workout.js#holderOf` keeps
+    `t.uri`, so without it the owner loses their pin on their own items
+    (section 6 item 13). 09's line should name the record form.
+  - 13 still names `ChallengeView` and `Profile.effective` in its tables,
+    which 00 §5 renames `ChallengeReadings` and `EffectiveProfile.resolve`.
+  - 02's `SpaceStore` (§3.8) declares no `gateInput`, though 00 §5's 06
+    row says 02 adds it and 3.8 reads it; 13 passes the store itself
+    (§16.2, `SpacesView.spaceGate(spaceStore, online:)`; §6.7's `spaces`),
+    where `spaceGate` takes a `SpaceGateInput`. 02 should add
+    `gateInput: SpaceGateInput` and 13 pass it.
+  - 12 §13 still lists `Boards/ShareBoard.swift` with `boardSharePayload`
+    and `chartSharePayload`, which 00 §4 gives to 06's
+    `Util/Social/Share/ShareBoard.swift` (section 6 item 2).
+- **Settled:** the 2026-12-16 Coordination paragraph (two `colorIdOf`
+  forms), by C-23: one `TrackerLabels.colorIdOf -> TrackerLabel` (K1.4).
+  05's own `Drafts.clampText`: 05's reconcile now calls 06's built
+  `JSText.clampText`, as 00 §5 asks.
+- **Build plan (README):** K1.1 is built (`JSText`, `JSLocaleNumber`,
+  `FormURLEncoding`, `URIComponent`) and covers 3.2 and 5.1; its box can be
+  ticked. K2.8 should say it comes after the items 07, 08 and 09 propose:
+  07's K2.1a (`Units`, `Figures`), 08's `FieldPrivacy` item, and 09's
+  K2.1b (W1 and W2, `Workout`, for the workout branches; R1 and R2,
+  `WorkoutRoute`, for `AppLinks.ogRouteParam`'s `coarseRoute`); and that
+  `ShareBoard` takes 05's `Dashboard` (section 4's row 11, once 12's).
+  K2.8's tests go under `Tests/TrackerKitTests/Util/`, in their sources'
+  subfolders (00 §4.6).

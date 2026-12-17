@@ -6,13 +6,14 @@ backend contract it relies on.
 | Area | Files read in full |
 |---|---|
 | BFF auth client | `oauth-client-backend.js` (and its caller `src/hooks/useAuth.js` for the singleton rules); `src/hooks/useWriteAccess.js` (the step-up hook, no caller yet) and `src/app/effects/SignInPrompt.jsx` (the `scope` reason's words, owner 11) |
+| Accounts and the sign-in lookup (P9.1, web `2ac5180`) | `src/utils/accounts.js`, `src/utils/signInIdentity.js`, `src/services/identityService.js`; `useAuth.js`'s `switchAccount`, `unsyncedChanges`, `signOutAccount`, `forgetAccount`, `checkAccounts` |
 | Services | `src/services/{bskyService,challengeService,connectionService,discoveryService,feedService,friendsService,levelingService,notificationService,postService,pushService,referralService,reportService,spaceService,supabase,supporterService,trackerService}.js` |
 | Identity / hosts | `src/utils/{appViewService,plcDirectoryService,didResolver,versionService,updateGate}.js` |
 | Web share page | `api/share.js` (the `/s` page's destination: which params it keeps) |
-| Backend HTTP | `backend/api/oauth/{login,callback,session,logout,proxy,upload-blob,step-up}.js`, `backend/api/spaces/read.js`, `backend/api/moderation/report.js`, `backend/api/push/{config,send,subscription}.js`, `backend/api/stripe/{create-checkout-session,create-portal-session,status,webhooks}.js`, `backend/api/{client-metadata,jwks}.js`, `backend/vercel.json` |
+| Backend HTTP | `backend/api/oauth/{login,callback,session,logout,proxy,upload-blob,step-up}.js`, `backend/api/spaces/read.js`, `backend/api/moderation/report.js`, `backend/api/push/{config,send,subscription}.js`, `backend/api/stripe/{create-checkout-session,create-portal-session,status,webhooks}.js`, `backend/api/{client-metadata,jwks}.js`, `backend/vercel.json`; this branch's S0.5 (`login.js`, `callback.js`, `step-up.js`, `lib/config.js`, `lib/oauth-client.js`) and S0.7's `backend/api/appstore/{account-token,verify}.js` and `stripe/status.js` (their answers) |
 | Backend libs the contract depends on | `backend/lib/{config,oauth-storage,oauth-client,scopes,scope-registry,spaces,stripe,push,push-schedule,push-store,supabase,ttl-cache}.js` |
-| SQL the frontend reads | `sql/001`…`sql/026` (every table, view and RPC named below; two files carry 025: `025_oauth_scopes.sql`, backend only, and `025_units.sql`) |
-| Check scripts | `scripts/check-moderation.mjs`, `scripts/check-referrals.mjs`, `scripts/check-sharing.mjs` (postService part), `scripts/check-reminders.mjs`, `scripts/check-social-models.mjs` (reportService part), `scripts/check-preview-social.mjs` (PostgREST + hosts parts), `scripts/check-shell.mjs` (the sign-in nonce groups and `/s`), `scripts/check-oauth-scopes.mjs` (the scope model and the client's `grantAllowsWrite`), `backend/scripts/check-push.mjs` |
+| SQL the frontend reads | `sql/001`…`sql/027` (every table, view and RPC named below; two files carry 025: `025_oauth_scopes.sql`, backend only, and `025_units.sql`; S0.7's `027_supporters_apple.sql` makes `trackerapp_supporters` a view) |
+| Check scripts | `scripts/check-moderation.mjs`, `scripts/check-referrals.mjs`, `scripts/check-sharing.mjs` (postService part), `scripts/check-reminders.mjs`, `scripts/check-social-models.mjs` (reportService part), `scripts/check-preview-social.mjs` (PostgREST + hosts parts), `scripts/check-shell.mjs` (the sign-in nonce groups and `/s`), `scripts/check-oauth-scopes.mjs` (the scope model and the client's `grantAllowsWrite`), `backend/scripts/check-push.mjs`, `backend/scripts/check-native-auth.mjs` (S0.5) |
 | Library behaviour verified at source | `@supabase/postgrest-js@2.108.2` and `@supabase/supabase-js@2.108.2` (the lockfile's resolved versions), `@atproto/oauth-client@0.6.1` (callback/appState) |
 
 Dependencies owned by other specs (named here with the signatures this layer
@@ -90,9 +91,11 @@ or null = unknown), `offline`, `needsSignIn`, `signInReason`
 | `_tokenFor` / `_setToken` / `_clearToken` | `(did[, token])` | token storage with the active pointer |
 | `_dropToken` / `_setActive` | `(did)` | another account's token only (the pointer stays) / move the pointer (null removes it) |
 | `_tokenDids` | `(list?) => Set<did>` | the DIDs this device holds a token for: the listed accounts' and any found by key |
+| `_inSession` | `(did) => bool` | `did === userDid` with a token held: a session refused at launch keeps `userDid` but is not in session |
+| `_readAccounts` / `_writeAccounts` / `_emitAccounts` | `()` / `(list)` / `()` | the `tracker-accounts` list (`utils/accounts.js`, §1.24); a write always emits |
 | `accounts` | `() => [{ did, handle, displayName, avatar, lastUsed, signedOut?, signedIn, active }]` | the accounts this device has signed in with (§2.2a) |
 | `onAccountsChange` | `(fn) => unsubscribe` | the list changing |
-| `switchTo` | `(did) => Promise<{ ok, offline?, reason? }>` | ask about that account's token, then move the pointer (the caller reloads) |
+| `switchTo` | `(did) => Promise<{ ok, same?, offline?, reason? }>` | ask about that account's token, then move the pointer (the caller reloads) |
 | `checkAccounts` | `() => Promise<accounts>` | ask about every other saved token; a refused one is signed out |
 | `signOutAccount` | `(did) => Promise<void>` | end another account's session here (never the active one) |
 | `forgetAccount` | `(did) => bool` | take a signed-out account off the list |
@@ -177,7 +180,12 @@ gate: it asks for a new service worker while the boot screen is up, holds the
 boot screen while one installs and reloads behind it, and after 1.5 s says
 "Updating the app" where the sync words go. It is web/PWA only and is not
 ported: the App Store installs a new build before the app launches, so there
-is no stale cache to hold the boot screen over.
+is no stale cache to hold the boot screen over. Since `2ac5180` (#172) its
+reload leaves a mark for the build it loads (sessionStorage
+`tracker-update-reveal`, `{ at, words }`; `CARRY_MS = 4000`,
+`wantsUpdateReveal()`), so that build's boot screen keeps the words and
+dissolves into the app (`app/useBootReveal.js`); none of it is ported
+either (11 §2.1).
 
 ### 1.6 `src/services/supabase.js`
 
@@ -356,9 +364,14 @@ failure; `onError` hears it, so a screen can say "didn't load" instead of
 ### 1.20 `src/services/supporterService.js`
 
 `PATREON_URL = VITE_PATREON_URL || ''`; `stripeEnabled = !!BACKEND_URL`;
-`postForm(action, fields)` (private hidden form POST); `startCheckout(oauthClient, plan)`;
-`openBillingPortal(oauthClient)`; `fetchSupportInfo(oauthClient) => { ok, supporter, stripeConfigured }`;
-`readSupporterSet(dids) => Set|null` (strict twin of `feedService.loadSupporterSet`).
+`postForm(action, fields)` (private hidden form POST); `startCheckout(oauthClient, plan)`
+(S0.7: posts `{ plan, session_token }`, throws `'Not signed in.'` without a token);
+`openBillingPortal(oauthClient)`; `fetchSupportInfo(oauthClient) => { ok, supporter, stripeConfigured }`
+(`supporter` is `{ active, tier, source, sources }` since S0.7; the web reads no
+`appStoreConfigured`); `readSupporterSet(dids) => Set|null` (strict twin of
+`feedService.loadSupporterSet`; the public view `did` and `status`, `sql/027`).
+iOS: 24 owns supporters (C-93); this file keeps `SupporterService`'s reads and
+the two App Store calls (§3.8, 24 §6.6).
 
 ### 1.21 `src/services/pushService.js` (web push; replaced on iOS, §2.9)
 
@@ -383,25 +396,65 @@ Ledger: `sentEndpoint(did)`, `sentFingerprint(did, checkinId, endpoint)`,
 
 | Method + path | Auth | Used by | iOS |
 |---|---|---|---|
-| `GET /oauth/login` | none | `signIn` | yes (needs native redirect, §2.5) |
-| `GET /oauth/callback` | none (AS redirect) | the AS | yes (needs native redirect) |
+| `GET /oauth/login` | none | `signIn` | yes (the native redirect, §2.5, built in S0.5) |
+| `GET /oauth/callback` | none (AS redirect) | the AS | yes (to the native redirect, §2.5) |
 | `GET /oauth/session` | Bearer | `initialize`, `revalidate` | yes |
-| `POST /oauth/logout` | Bearer | `signOut` | yes |
+| `POST /oauth/logout` | Bearer | `signOut`, `signOutAccount` (another account's token) | yes |
 | `GET\|POST /oauth/proxy` | Bearer | every XRPC call | yes |
 | `POST /oauth/upload-blob` | Bearer | `agent.uploadBlob` | yes (an image MIME only, §2.4.6) |
-| `POST /oauth/step-up` | Bearer | `requestAccess` (no screen calls it yet) | yes, once the native redirect covers it (§2.4.13) |
+| `POST /oauth/step-up` | Bearer | `requestAccess` (no screen calls it yet) | yes (the native redirect covers it since S0.5, §2.5) |
 | `POST /spaces/read` | Bearer | `readSpace` | yes |
 | `POST /moderation/report` | Bearer | `submitReport` | yes |
 | `GET /push/config` | none | `getPushConfig` | no (local notifications) |
 | `POST /push/subscription` | Bearer | `putReminder`/`deleteReminder`/`reminderStatus` | no |
 | `GET\|POST /push/send` | `Bearer CRON_SECRET` | the cron | no |
-| `POST /api/stripe/create-checkout-session` | none (form) | `startCheckout` | owner decision (§2.11) |
-| `POST /api/stripe/create-portal-session` | Bearer or form `session_token` | `openBillingPortal` | owner decision |
-| `GET /api/stripe/status` | Bearer | `fetchSupportInfo` | yes (read-only) |
+| `POST /api/stripe/create-checkout-session` | Bearer or form `session_token` (S0.7) | `startCheckout` | no (24, C-93) |
+| `POST /api/stripe/create-portal-session` | Bearer or form `session_token` | `openBillingPortal` | no (24, C-93) |
+| `GET /api/stripe/status` | Bearer | `fetchSupportInfo` | yes (the union of every provider since S0.7) |
+| `POST /api/appstore/account-token` | Bearer | (iOS only) | yes (`SupporterService.appAccountToken`, 24 §6.6) |
+| `POST /api/appstore/verify` | Bearer | (iOS only) | yes (`SupporterService.verifyAppStore`, 24 §6.6) |
+| `POST /api/appstore/notifications` | Apple's signed payload | Apple | n/a |
 | `POST /api/stripe/webhooks` | Stripe signature | Stripe | n/a |
 | `GET /oauth-client-metadata.json` (built per request since #166: §2.4.11), `GET /jwks.json` | none | the AS | n/a |
 
-Note the Stripe routes are NOT rewritten: the client calls `${BACKEND_URL}/api/stripe/...`.
+Note the Stripe and App Store routes are NOT rewritten: the client calls
+`${BACKEND_URL}/api/stripe/...` and `${BACKEND_URL}/api/appstore/...` (S0.7).
+
+### 1.23 `src/services/identityService.js` (P9.1)
+
+The account behind a sign-in handle, looked up before the trip to its host.
+Public reads only, through the configured AppView and PLC directory.
+`PROFILE_TIMEOUT_MS = 8000`, `HOST_TIMEOUT_MS = 4000`; each fetch has its own
+timeout and also ends on the caller's `signal`.
+`resolveSignInHost(did, { signal }) => host | null` (rejects only on abort);
+`resolveSignInIdentity(input, { signal }) => { did, handle, displayName, avatar, host }`
+(rejects `IdentityNotFoundError`, `IdentityLookupError` or an abort);
+`loadAccountProfiles(dids, { signal }) => { [did]: { handle, displayName, avatar } }`
+(never rejects). Rules: §2.2a "The sign-in lookup".
+
+### 1.24 `src/utils/accounts.js` and `src/utils/signInIdentity.js` (P9.1, pure)
+
+`accounts.js`: `ACCOUNTS_KEY = 'tracker-accounts'`, `KEEP = 12` (private);
+`sortAccounts`, `readAccounts(storage)`, `writeAccounts(storage, list)`,
+`rememberAccount(list, who, now)`, `markSignedOut`, `forgetAccountEntry`,
+`refreshAccounts(list, profiles)`, `needsRefresh(entry)`,
+`partitionAccounts(list, { activeDid, tokens, refused }) => { current, others, signedOut }`,
+`nextAccountAfter(list, did, tokens)`; words `accountName`, `accountHandle`,
+`accountLabel`, `lastHereWords(lastUsed, now)`, `accountMeta(entry, now)`,
+`accountsRowValue(n)`, `switchPendingWords(pending, from)`, `carryOnWords(next)`.
+
+`signInIdentity.js`: `IdentityNotFoundError` (message `No account found for <input>`),
+`IdentityLookupError` (`Could not look up <input>`, with `cause`);
+`normalizeSignInInput`, `classifySignInInput => 'empty'|'url'|'did'|'handle'`,
+`hostnameOf`, `hostLabelForPds`, `hostFromResourceMeta`, `identityFromProfile`,
+`identityHandle`, `identityName`, `signInIdOf`; words `continueWords`,
+`openingWords`, `hostPageWords`, `notFoundWords`, `lookupFailedWords`.
+
+Who ports them (11's C-new-11-3, agreed here): this file ports
+`accounts.js` (`Util/Auth/AccountList.swift`, §3.4) and `identityService.js`
+(`Services/IdentityService.swift`, §3.7); 11 ports `signInIdentity.js`
+(`Util/Auth/SignInIdentity.swift`, its errors `IdentityNotFound` and
+`IdentityLookupFailed`), which the identity service uses.
 
 ---
 
@@ -446,14 +499,14 @@ Note the Stripe routes are NOT rewritten: the client calls `${BACKEND_URL}/api/s
    tolerated deviation).
 8. **`trim()`** is JS `String.prototype.trim` (WhiteSpace + LineTerminator:
    TAB, VT, FF, SP, NBSP U+00A0, ZWNBSP U+FEFF, any Zs, LF, CR, U+2028, U+2029).
-   Use the shared `jsTrim` from the utils spec (02-store names it), not
+   Use the shared `JSText.trim` (06's `Util/Core/JSText.swift`, built; 00 §5), not
    `.whitespacesAndNewlines` (that set adds U+0085 and misses U+FEFF).
 9. **Sorting is stable** in JS (ES2019+). Swift's `sort(by:)`/`sorted(by:)`
    is documented as stable too (the Swift 6.4.1 stdlib doc comment: "The
    sorting algorithm is guaranteed to be stable"), so a plain `sorted(by:)`
    with a STRICT `areInIncreasingOrder` (`<`, never `<=`; `>` for the
-   descending loaders) reproduces JS order, ties included. (`TrackerSort.stableSorted`
-   may still decorate with the index; it is harmless.) `localeCompare` on the
+   descending loaders) reproduces JS order, ties included. (The built
+   `Array.stableSorted(by:)`, 01's, may still decorate with the index; it is harmless.) `localeCompare` on the
    app's own values (ISO timestamps from `toISOString()`, `YYYY-MM-DD` days,
    lowercase rkeys/TIDs, check-in ids `[a-z0-9-]`) agrees with Swift's
    ordinal `<` on `String`; port `String(x || '').localeCompare(String(y || ''))`
@@ -588,41 +641,97 @@ signedOut? }`, public fields only, newest first, one per DID, twelve kept
 step 8, a refused switch or check, `signOut`, `signOutAccount`) keeps it
 listed with `signedOut: true`, so signing back in is one press, until
 `forgetAccount`. `accounts()` adds `signedIn` (a token is held and it isn't
-marked signed out) and `active` (`did === userDid`), and lists a token found
-with no entry from its cached profile.
+marked signed out) and `active` (`_inSession`: `did === userDid` with a
+token held, so a session refused at launch is neither), and lists a token
+found with no entry from its cached profile. A session that ends marks only
+a listed account: one never listed (a token found by key that a check
+refuses) just drops off. `markSignedOut`, `forgetAccountEntry` and
+`rememberAccount` re-sort, so the list is always newest first, one per DID.
 
-**`switchTo(did)`**: the active account → `{ ok: true, same: true }`; no
+**`switchTo(did)`**: no `did` → `{ ok: false, reason: 'signed-out' }`; the
+active account → `{ ok: true, same: true }`; no
 token → listed signed out, `{ ok: false, reason: 'signed-out' }`; known
 offline, a network error, a timeout or a transient status → `_setActive(did)`,
 `{ ok: true, offline: true }` (the app launches offline on that account's
 snapshot); refused or `!authenticated` → `_dropToken`, `_clearProfile`,
 listed signed out, `{ ok: false, reason: 'signed-out' }`; a user DID that
-isn't `did` → `signed-out`; else `rememberAccount`, then
+isn't `did` → `signed-out` with nothing changed (token, pointer and list
+kept); else `rememberAccount`, then
 `oauthSessionMissing` → `{ ok: false, reason: 'reauth' }` (the pointer stays:
 sign in at its host), else `_setActive(did)`, `{ ok: true }`. The caller
 (`useAuth.switchAccount`) first sends what the active account queued (at
 most 4 s) and, when some is left, asks before leaving it; the ops stay keyed
-to that DID. Then it reloads: every per-account cache is keyed by DID.
+to that DID (`{ ok: false, reason: 'pending', pending }`; `{ leavePending:
+true }` goes anyway). Then it reloads (to `opts.to` when a same-origin path,
+else `/`): every per-account cache is keyed by DID.
 
 **`checkAccounts()`**: single-flight; `_checkSession(token)` for every token
 but the active one; a transient answer or no answer leaves it; a good one
-refreshes its fields keeping `lastUsed`; a refused one is dropped and listed
-signed out. **`signOutAccount(did)`** (never the active one): `POST
-/oauth/logout` with that account's token, then `_dropToken`, `_clearProfile`,
-listed signed out; the caller also drops its snapshot, check-in device keys
-and spaces cache, and refuses the first time when its snapshot holds a clock
-running only on this device. **`forgetAccount(did)`** refuses the active
-account and one whose token is still held.
+(authenticated, and its user DID, when given, is that one) refreshes its
+fields keeping `lastUsed`; a refused one is dropped (`_dropToken`,
+`_clearProfile`) and listed signed out. **`signOutAccount(did)`** (never the
+active one): `POST /oauth/logout` with that account's token (best effort),
+then `_dropToken`, `_clearProfile`, listed signed out; the caller
+(`useAuth.signOutAccount`) also drops its snapshot, check-in device keys and
+spaces cache (keeping the browser's push subscription), and refuses
+(`reason: 'clock'`) when its snapshot holds a clock running only on this
+device, every time until called with `{ discardClock: true }` (no minute's
+window, as `signOutEverywhere` has). **`forgetAccount(did)`** refuses
+the active account and one whose token is still held; else it clears the
+cached profile and takes the entry off (true). **`nextAccount()`** =
+`nextAccountAfter(accounts(), userDid, _tokenDids())`: the newest other
+account with a token, not marked signed out.
+**`updateProfiles(profiles)`** merges fresher public faces
+(`refreshAccounts`); the Accounts sheet asks `loadAccountProfiles` for the
+signed-out entries that `needsRefresh` (no handle or no avatar).
+`useAuth.signOutEverywhere` (the account you're in) now resolves
+`{ ok, next }`; with a `next` the reload carries on as it and the browser's
+push subscription stays (it may be that account's reminders).
 
-The sign-in looks the account up before it leaves (the web's
-`services/identityService.js`): the public `getProfile`, then the DID
-document's PDS, then its `/.well-known/oauth-protected-resource`'s first
-authorization server, named on the button ("Continue at bsky.social"; a
-`*.bsky.network` PDS reads bsky.social), and signs in by the DID.
+**The sign-in lookup** (`services/identityService.js`, P9.1). The sign-in
+looks the account up before it leaves, and signs in by the DID (a saved
+handle can be stale):
+1. `resolveSignInIdentity(input)`: `GET {appView}/xrpc/app.bsky.actor.getProfile?actor=<input>`
+   (8 s). A 2xx whose body names a DID → `identityFromProfile` (a
+   `handle.invalid` handle reads as the typed input, or none for a DID).
+   Anything else: a DID input stands as `{ did, handle: null, … }`; a
+   handle asks `com.atproto.identity.resolveHandle?handle=<input>` (8 s): a
+   throw → `IdentityLookupError`; a 4xx → `IdentityNotFoundError`; a 2xx
+   with a `did` → `{ did, handle: input }`; anything else →
+   `IdentityLookupError`. Then `host = resolveSignInHost(did)`.
+2. `resolveSignInHost(did)`: the DID document (did:plc through the PLC
+   directory, `{plc}/<encodeURIComponent(did)>`, no timeout of its own but
+   the caller's signal; did:web
+   `https://<domain>/.well-known/did.json`, 4 s; another method → no host),
+   its `#atproto_pds`; then `GET new URL('/.well-known/oauth-protected-resource', pds)`
+   (4 s): `hostFromResourceMeta` (the first `authorization_servers` entry
+   with a hostname); else `hostLabelForPds(pds)` (`bsky.network` and
+   `*.bsky.network` read `bsky.social`); no document or no PDS → null.
+3. `loadAccountProfiles(dids)`: the DIDs de-duplicated, `did:` only, at most
+   25, one `getProfiles` with repeated `actors=` (form encoded); a non-2xx
+   or a throw → `{}`; each profile through `identityFromProfile(p, null)`.
+The words on the button and under it (`continueWords`, `hostPageWords`, …)
+are §1.24's; 11 §11.1 quotes them.
 
-iOS: the same model fits the Keychain (a token per DID) and a plain list in
-the app's defaults (public fields only); the switch is an in-process store
-swap rather than a reload. 11 §11.1 has the screens.
+iOS: the same model. Tokens in the Keychain, one item per DID, plus the
+active pointer (§3.4 `SessionTokenStore`, which gains `dropToken`,
+`setActive` and `tokenDids`); the list in the app's `KeyValueStore` under
+`tracker-accounts` (public fields only, the web's JSON). The active pointer
+is the one answer to "which account": the store, the widget snapshot, the
+intents and the Health pass act as `tokens.activeDid()` (the Keychain item
+shared through the App Group, 00 §2); 02, 21, 20 and 25 decide what each
+does across a switch. The switch is an in-process swap rather than a
+reload: `AuthSession.switchAccount` asks `switchTo`, then the coordinator
+rebinds the same per-account stores to the new DID
+(`SignOutCoordinator.switchStores(to:)`, §3.4; 02 C-new-02-10); nothing
+is settled first, since every per-account cache is keyed by DID, as on
+the web. Signing out with another account signed in carries on
+as it the same way (no landing). With no reload, a drain of the account
+left can still be sending after the swap, so every write goes out with the
+token of the DID it names, never the active one (02 C-new-02-11, §3.4).
+11 §11.1 (the sign-in) and §11.3 (the Accounts sheet) have the screens;
+the shell asks each tab's top screen `canLeave()` before a switch, a trip
+to a host or a sign-out runs (11 §2.1, I-new-12-4).
 
 **`hadSession`** (`useAuth.js`): `localStorage['tracker-had-session'] === '1'`,
 written `'1'` after an authenticated initialize and removed otherwise; a
@@ -686,10 +795,11 @@ No web screen calls it yet: `hooks/useWriteAccess.js` (`{ allowed, asking,
 error, retryAfter, ask }`) wraps it with the person's words (`accessWords`,
 §5.17) and has no caller at `ddecb23`. iOS: `AuthSession.requestAccess`
 (§3.4) is the same trip through the web auth sheet, which needs the native
-return the sign-in needs (§2.5) on `step-up.js` too: at HEAD `step-up.js`
-accepts only `isAllowedFrontend` and answers `to.atpota.tracker://oauth/callback`
-with 400 `BAD_REDIRECT` (§5.17). No nonce (as for sign-in); the redirect is
-the bare `AppConfig.oauthCallbackURL`.
+return the sign-in needs (§2.5) on `step-up.js` too: since S0.5 `step-up.js`
+checks `isAllowedRedirect`, so the exact native address of either kind is
+accepted (§2.5 "Step-up from the app"; before, it answered 400
+`BAD_REDIRECT`). No nonce (as for sign-in); the redirect is the bare
+`AppConfig.oauthCallbackURL`.
 
 ### 2.3 The error model
 
@@ -772,19 +882,31 @@ answer `OPTIONS` with 200 (`/push/send` and `/api/stripe/webhooks` answer
 
 Query: `handle` (required; a handle, a DID, or a PDS/entryway URL for Create
 an account), `redirect_uri` or `redirect_url` (optional), `scope` (ignored),
-and ANY other query param, which is passed through into the authorization
-request options (`client.authorize(handle, { ...otherOptions, scope, state })`;
-the AS may honour e.g. `prompt`). Do not send stray params.
+and ANY other query param, which a WEB redirect passes through into the
+authorization request options (`client.authorize(handle, { ...otherOptions, scope, state })`;
+the AS may honour e.g. `prompt`). A native redirect (§2.5) passes none of
+them on. Do not send stray params.
 
 - `400 { success:false, error:'Handle is required for OAuth flow' }`
-- redirect given and `!config.isAllowedFrontend(redirect)` →
-  `400 { success:false, error:'Invalid redirect_uri. Must be an allowed frontend URL.' }`
+- redirect given and `!config.isAllowedRedirect(redirect)` (S0.5: the web
+  frontend, or one of the native app's exact addresses, §2.4.11) →
+  `400 { success:false, error:'Invalid redirect_uri. Must be an allowed frontend URL.' }` (no code)
+- a native address of the scheme kind: `oauthClient.promptValuesFor(handle)`
+  (the account's authorization server's `prompt_values_supported`, `[]` when
+  it names none) before any authorize call or stored state; without
+  `consent` → `400 { success:false, code:'NATIVE_CONSENT_UNSUPPORTED', error:"This account's server can't be asked to show its consent page, so the app can't sign in to it this way." }`
+  (also without `Accept`; nothing stored); resolution throwing → the 500
+  below. The https kind reads no metadata (§2.5).
 - `state = JSON.stringify({ redirect_uri: redirect || config.frontendUrl, timestamp: Date.now() })`
   becomes the library's `appState` (the library's own random state key is
   what appears in the URL).
+- the authorization options beside `scope` and `state`: a scheme kind
+  `{ prompt: 'consent' }`, an https kind nothing, a web redirect the
+  caller's other params as before.
 - `Accept` contains `application/json` →
   `200 { success:true, authUrl, handle, message:'Visit the authUrl to complete authentication' }`;
-  otherwise `302 Location: authUrl`.
+  otherwise `307 Location: authUrl` (`res.redirect`, Vercel's default; the
+  spec said 302 before S0.5's checks pinned it).
 - failure (handle resolution, AS metadata, authorize error) →
   `500 { success:false, error }`, the message prefixed
   `Failed to initiate OAuth flow: ` by `generateLoginUrl` (the text after
@@ -812,9 +934,9 @@ When `generateLoginUrl` fails with `undeclaredScope` (set when the
 library's message matches `/not declared in the client metadata/i`: the
 account's server still holds metadata that doesn't name a wanted collection) and the scope was
 not already the base, it is called once more with the base scope: a sign-in
-never fails on an outside collection. The redirect check is still
-`isAllowedFrontend` at HEAD (§2.5 changes it). The native app sends nothing
-new: the scope is the backend's choice (§5.17).
+never fails on an outside collection. The redirect check is
+`isAllowedRedirect` since S0.5 (§2.5). The native app sends nothing new:
+the scope is the backend's choice (§5.17), for either native kind.
 
 #### 2.4.2 `GET /oauth/callback` (the AS redirects the browser here)
 
@@ -828,15 +950,28 @@ encoded (a space is `+`, `:` is `%3A`, `,` is `%2C`), a query already on
 (`withError('https://app.example', 'Denied')` = `https://app.example/?error=Denied`).
 The old `${frontendUrl}?error=<encodeURIComponent(…)>` string join is gone.
 
-- `error` param: the code tries `JSON.parse(params.get('state'))` to find a
-  redirect, but that param is the library's opaque key, never our JSON, so
-  it always falls back to `config.frontendUrl` →
-  `302 withError(frontendUrl, error_description || error)`.
+Every answer but the CORS preflight (`OPTIONS`, `200`) is a redirect,
+`307` (`res.redirect`, Vercel's default; the spec said 302 before S0.5's
+checks pinned it).
+
+- `error` param, no native address configured (`NATIVE_HTTPS_REDIRECTS`
+  and `NATIVE_REDIRECT_URIS` both unset): the code tries
+  `JSON.parse(params.get('state'))` to find a redirect, but that param is
+  the library's opaque key, never our JSON, so it always falls back to
+  `config.frontendUrl` → `307 withError(frontendUrl, error_description || error)`.
+- `error` param with a native address configured (S0.5): the library's
+  `callback()` runs (`stateOfDenial`: it reads and spends the state row,
+  then throws carrying our appState), and the answer comes at once, without
+  the replay wait: `307 withError(<the state's native address> ||
+  frontendUrl, error_description || error)`, never with a session. A web
+  sign-in's denial still lands on the root, but now spends its state row,
+  and a forged JSON `state` no longer picks a same-origin target.
 - success: `handleCallback(params)` (the library consumes and deletes the
   state row, exchanges the code); `appState` parsed;
-  redirect = `stateData.redirect_uri` when `isAllowedFrontend`, else
+  redirect = `stateData.redirect_uri` when `isAllowedRedirect` (S0.5: the
+  web frontend or an exact native address), else
   `frontendUrl`; (#166) a step-up's `stateData.expect_did` (§2.4.13) that is
-  not the DID that came back → `302 withError(redirect, 'You signed in as a
+  not the DID that came back → `307 withError(redirect, 'You signed in as a
   different account. Nothing changed; try again with the account you use
   here.')` with no session minted and nothing recorded or remembered (the
   signed-in account's own token stands), e.g.
@@ -849,20 +984,28 @@ The old `${frontendUrl}?error=<encodeURIComponent(…)>` string join is gone.
   remembered; any failure swallowed); `sessionToken = frontendSessionStore.create(did)` (30 days);
   the outcome is recorded for replay (`done:<stateKey>`, TTL
   `OAUTH_CALLBACK_REPLAY_TTL_MS` default 5 min, with a SHA-256 user-agent
-  fingerprint); `302 <redirect with searchParams.set('session', token) and
+  fingerprint); `307 <redirect with searchParams.set('session', token) and
   searchParams.set('did', did)>` (existing query params on the redirect are
   kept, so the web's `?signin=<nonce>` rides back:
   `https://app.example/profile/did:plc:mira?tab=1&signin=<nonce>&session=<token>&did=did%3Aplc%3Aalice`).
 - any thrown error: first `callbackReplayStore.recall(stateKey, { userAgent })`,
   which polls every 500 ms for up to `OAUTH_CALLBACK_REPLAY_WAIT_MS` (default
   8 s) for a recorded outcome with the same UA fingerprint; found → the same
-  `302 …?session=&did=` (to `done.redirect` when allowed, else frontendUrl).
-  Not found → `302 withError(frontendUrl, msg)` where msg is
+  `307 …?session=&did=` (to `done.redirect` when `isAllowedRedirect`, else
+  frontendUrl). Not found → `307 withError(<native> || frontendUrl, msg)`
+  where msg is
   `'This sign-in link has expired or was already used. Please sign in again.'`
   when the message matches `/Unknown authorization session/`, else the error
-  message (`Authentication failed: …`). Neither error redirect carries the
+  message (`Authentication failed: …`), and `<native>` is the native address
+  named by the error's `appState` (the library's, kept by `handleCallback`,
+  S0.5) or by the state already parsed (a failure after the code exchange,
+  such as the session store's). An unknown or expired state has no appState,
+  so it always lands on the root. Neither web error redirect carries the
   web's nonce (it goes to the root, not the sign-in's own address); the web
-  reads `error` without one (§2.2 step 2).
+  reads `error` without one (§2.2 step 2). `handleCallback` logs only the
+  library error's message (the error carries the callback's params, the code
+  among them), and the callback logs a redirect as `protocol//host/path`,
+  never its query.
 
 #### 2.4.3 `GET /oauth/session`
 
@@ -906,6 +1049,9 @@ Effects for a valid token: revoke the OAuth tokens with the PDS
 OAuth session row, **delete every frontend session of the DID** (every
 device and the web app are signed out), delete every push subscription of
 the DID. An invalid token: that single token row is deleted. Non-POST → 405.
+`logout.js` (line 48) logs the first 20 characters of the session token, a
+fault older than this port: a Swift client never logs any part of a token
+(only its DID), and the backend line should go.
 
 #### 2.4.5 `GET|POST /oauth/proxy`
 
@@ -1073,19 +1219,24 @@ must be https on `fcm.googleapis.com`, `android.googleapis.com`,
 #### 2.4.10 Stripe
 
 - `POST /api/stripe/create-checkout-session` — body (form-urlencoded from the
-  web's hidden form, JSON also parsed) `{ plan: 'monthly'|'yearly', price_id?, user_did, user_handle }`.
-  NOT authenticated. `503 { error:'Stripe is not configured on this backend.' }`;
-  `400 { error:'Unknown or missing plan / price_id.' }`;
+  web's hidden form, JSON also parsed) `{ plan: 'monthly'|'yearly', session_token? }`.
+  Session-bound since S0.7: the token from `Authorization: Bearer` or the
+  form's `session_token`; the subscription is for the session's DID, never
+  one from the form. `503 { error:'Stripe is not configured on this backend.' }`
+  (checked first); `401 { error:'Missing session token' }`;
+  `401`/`503 { error:'Invalid or expired session' }` (503 when the store
+  failed); `400 { error:'Unknown or missing plan.' }`;
   `303 Location: <Stripe Checkout URL>`; `500 { success:false, error }`.
   `success_url = ${FRONTEND_URL}/settings?support=success&session_id={CHECKOUT_SESSION_ID}`,
   `cancel_url = ${FRONTEND_URL}/settings?support=cancelled` (always the WEB app).
-  Metadata `{ user_did, user_handle, plan, source:'tracker-app' }` on the session and subscription.
+  Metadata `{ user_did, plan, source:'tracker-app' }` on the session and subscription.
 - `POST /api/stripe/create-portal-session` — token from `Authorization: Bearer`
   or body `session_token`. `503 { error:'Stripe is not configured on this backend.' }`
   (checked first); `401 { error:'Missing session token' }`;
   `401 { error:'Invalid or expired session' }` (a transient validation failure
   also lands here); `503 { error:'Supporter status unavailable. Try again.' }`;
-  `404 { error:'No Stripe customer on file for this account.' }`;
+  `404 { error:'No Stripe customer on file for this account.' }` (also for
+  one who supports only through the App Store or Patreon);
   `303 Location: <portal URL>` (`return_url = ${FRONTEND_URL}/settings`);
   `500 { success:false, error }`. Both Stripe POSTs answer a non-POST with
   `405 { error:'Method not allowed' }`.
@@ -1093,19 +1244,64 @@ must be https on `fcm.googleapis.com`, `android.googleapis.com`,
   `401 { success:false, authenticated:false, error:'Missing authorization' }`;
   `401`/`503 { success:false, authenticated:false }`;
   `503 { success:false, authenticated:true, error:'Supporter status unavailable' }`;
-  `200 { success:true, authenticated:true, stripeConfigured: bool, supporter: { active, tier: 'monthly'|'yearly'|null, source } | null }`;
-  `500 { success:false, error }`. `supporter: null` with 200 means "not a supporter".
+  `200 { success:true, authenticated:true, stripeConfigured: bool, appStoreConfigured: bool, supporter: { active, tier: 'monthly'|'yearly'|null, source: 'stripe'|'apple'|'patreon', sources: [...] } | null }`
+  (S0.7: the union of every provider, `sql/027`; `sources` the providers
+  active now, in `apple`, `patreon`, `stripe` order, `[]` when none is;
+  `source` and `tier` the most recently updated active entitlement's, else
+  the latest one's);
+  `500 { success:false, error }`. `supporter: null` with 200 means "not a
+  supporter" (no row at all); rows with none active read
+  `{ active: false, tier, source, sources: [] }`.
 - `POST /api/stripe/webhooks` — Stripe only. Active statuses
-  `active, trialing, past_due`.
+  `active, trialing, past_due`. Applies nothing without
+  `STRIPE_WEBHOOK_SECRET` (503; only `NODE_ENV=development` skips the
+  signature check).
+- `POST /api/appstore/account-token` (S0.7; the iOS app only; 24 §5.7) —
+  Bearer. `200 { success:true, appAccountToken }` (a lower-case UUID the
+  backend issues once per DID); `401`/`503 { success:false, authenticated:false }`
+  (no or refused token / the session store failed);
+  `503 { success:false, code:'not_configured' }` (no `APPSTORE_BUNDLE_ID`
+  and `APPSTORE_APP_APPLE_ID`, or no Supabase client; checked first, as in
+  `verify` and `notifications`; the status's `appStoreConfigured` reads
+  the two settings alone);
+  `503 { success:false, code:'retry' }`; non-POST → 405.
+- `POST /api/appstore/verify` (S0.7; 24 §5.7) — Bearer, JSON
+  `{ signedTransaction, signedRenewalInfo? }` (each JWS ≤ 16 KB).
+  `200 { success:true, supporter }` (the status's `supporter` after this
+  purchase); `400 { code:'invalid' }`; `401`/`503` as above;
+  `409 { code:'other_account' }`; `422 { code: 'not_ours' | 'family_shared' | 'not_purchased' | 'no_transaction' }`;
+  `503 { code: 'not_configured' | 'retry' }`; `500 { success:false }`.
+  Every failure body carries `success:false`. 24 §6.6 maps them to
+  `SupportVerifyAnswer`.
+- `POST /api/appstore/notifications` — Apple's App Store Server
+  Notifications V2 only (24 §5.7).
 
 #### 2.4.11 `backend/lib/config.js`
 
 - `FRONTEND_URL` default `http://localhost:5173`; `allowedFrontendUrls = [frontendUrl]`.
-- `isAllowedFrontend(url)`: `new URL(url).origin === new URL(allowed).origin`
-  for some allowed; parse failure → false. **A custom-scheme URL has the
-  opaque origin `"null"`**; today that fails only because FRONTEND_URL is
-  https. If FRONTEND_URL were ever a custom scheme, every custom scheme would
-  match. See §2.5 for the fix.
+- `isAllowedFrontend(url)` (S0.5's guards): parse failure → false; an opaque
+  origin (`"null"`: a custom scheme, `data:`, `file:`, `javascript:`,
+  `about:blank`, `blob:null/…`) → false; a protocol other than `http:` or
+  `https:` → false (so `blob:https://app.example/1234`, which carries its
+  creator's origin, is refused); else `new URL(url).origin === new URL(allowed).origin`
+  for some allowed entry, skipping any entry whose own origin is `"null"`
+  (so `FRONTEND_URL=tracker://x` admits nothing). Case and default ports
+  normalise (`HTTPS://APP.EXAMPLE/x` passes); `https://app.example.evil.test/`,
+  `https://app.example@evil.test/`, `http://app.example/`, another port,
+  `//app.example/x`, `/profile` and `''` do not.
+- (S0.5) The native addresses: `NATIVE_HTTPS_REDIRECTS` and
+  `NATIVE_REDIRECT_URIS`, each comma-separated, trimmed, de-duplicated and
+  checked once at start (a bad entry is ignored with a warning naming the
+  variable; §2.5 has the rules). `nativeHttpsRedirectUris`,
+  `nativeSchemeRedirectUris`, `nativeRedirectUris` (https first),
+  `refusedNativeRedirects`, the getter `allowedNativeRedirects`;
+  `nativeRedirectKind(url)` → `'https'`, `'scheme'` or null by EXACT string
+  match (no parsing, no normalising; a non-string → null);
+  `isAllowedNativeRedirect(url)` = either kind;
+  `isAllowedRedirect(url)` = `isAllowedFrontend(url) || isAllowedNativeRedirect(url)`.
+  Both variables unset: `isAllowedRedirect` is `isAllowedFrontend`, and the
+  web's answers are byte for byte as before. `parseNativeRedirects` and
+  `parseNativeHttpsRedirects` are exported for the checks.
 - Client metadata: `client_id = OAUTH_CLIENT_ID || https://${VERCEL_URL}/oauth-client-metadata.json`,
   `client_name: 'tracker'` (the name an account's host may show at sign-in,
   in the sheet the native app presents too; the comment at HEAD says it must
@@ -1173,7 +1369,7 @@ Checks, in order:
 | no/invalid Authorization header | 401 | `{ success:false, error:'Missing or invalid authorization header' }` (no code) |
 | session store transient failure | 503 | `{ success:false, error:'Session validation temporarily unavailable, please retry', code:'VALIDATION_TRANSIENT_ERROR' }` |
 | token unknown/expired | 401 | `{ success:false, error:'Invalid or expired session', code:'FRONTEND_SESSION_INVALID' }` |
-| no redirect, or `!config.isAllowedFrontend(redirect)` (a native callback included, at HEAD) | 400 | `{ success:false, error:'Invalid redirect_uri. Must be an allowed frontend URL.', code:'BAD_REDIRECT' }` |
+| no redirect, or `!config.isAllowedRedirect(redirect)` (S0.5: the web frontend or an exact native address of either kind; before, `isAllowedFrontend`, so a native callback was refused) | 400 | `{ success:false, error:'Invalid redirect_uri. Must be an allowed frontend URL.', code:'BAD_REDIRECT' }` |
 | `collections` empty after de-duplication (a non-array reads as empty) | 400 | `{ success:false, error:'Name at least one collection.', code:'NO_COLLECTIONS' }` |
 | more than 10 (`MAX_PER_REQUEST`) | 400 | `{ success:false, error:'Ask for at most 10 collections at a time.', code:'TOO_MANY' }` |
 | an outside NSID `connectRefusal` refuses (the app's 23 own collections are dropped quietly first) | 400 | `{ success:false, error:"Can't connect <nsid>.", code:'COLLECTION_REFUSED', collection, reason: 'not-an-nsid' \| 'app-namespace' \| 'reserved' }` |
@@ -1200,7 +1396,8 @@ a missing one that isn't declared yet answers `SCOPE_PENDING`. The authorization
 request is `generateLoginUrl(did, { scope, state })` with
 `state = JSON.stringify({ redirect_uri, timestamp: Date.now(), expect_did: did, add: missing })`;
 it comes back through `GET /oauth/callback` (§2.4.2), which refuses another
-account (`expect_did`) and records the new grant. A grant that couldn't be
+account (`expect_did`) and records the new grant. A native address adds
+nothing here: no prompt, no consent check (§2.5 "Step-up from the app"). A grant that couldn't be
 read (`null`) never answers `already`: the account is sent through again with
 whatever it asked (an app-only ask re-asks for the base scope, `collections: []`).
 Asking for `app.bsky.feed.post` on the base grant is not `already` (the base
@@ -1257,109 +1454,153 @@ Caps (env-tunable: `OAUTH_MAX_NEW_COLLECTIONS_PER_DAY`,
   seconds until `createdAt + 600 s` (`OAUTH_METADATA_CACHE_MS`), at least 0.
   Both tables are private (RLS on, revoked from anon and authenticated).
 
-### 2.5 Native sign-in: the backend change it needs
+### 2.5 Native sign-in: the backend change (built in S0.5)
 
-**Why a change is needed.** `login.js` and `callback.js` accept a redirect only
-when `isAllowedFrontend`, i.e. same origin as FRONTEND_URL. A native callback
-`tracker://oauth/callback` has origin `"null"` and is refused (400 at login).
-The origin comparison must not simply be extended to custom schemes: every
-custom-scheme URL shares the origin `"null"`, so an origin allowlist entry for
-one scheme would admit all of them.
+**Why a change was needed.** Before S0.5, `login.js` and `callback.js`
+accepted a redirect only when `isAllowedFrontend`, i.e. same origin as
+FRONTEND_URL. A native callback such as `to.atpota.tracker://oauth/callback`
+has origin `"null"` and was refused (400 at login). The origin comparison
+could not simply be extended to custom schemes: every custom-scheme URL
+shares the origin `"null"`, so an origin allowlist entry for one scheme
+would admit all of them.
 
 **What the AS sees does not change.** The authorization server still redirects
 to the BFF's https `/oauth/callback` (the client's only registered
-`redirect_uri`); the native scheme is only the BFF's own post-login redirect.
+`redirect_uri`); the native address is only the BFF's own post-login redirect.
 Client metadata, keys, `application_type: 'web'` and the confidential client
-all stay as they are.
+all stay as they are (`check-native-auth.mjs` pins it: no native address in
+the metadata).
 
-**Change, `backend/lib/config.js`:**
+**Two kinds of native address (`backend/lib/config.js`).** Both env vars are
+comma-separated, trimmed and de-duplicated, read once at start, and unset by
+default. An entry that breaks a rule below is ignored with a warning naming
+its env var (a non-canonical one is told how to write it); an entry in the
+other kind's list is ignored too.
+- **`NATIVE_HTTPS_REDIRECTS`, the one to use**, e.g.
+  `https://<frontend>/oauth/native`. The app holds that host as an associated
+  domain and its `ASWebAuthenticationSession` intercepts the address
+  (`callback: .https(host:path:)`). No other app can claim the host, so a
+  session sent there reaches the app that started the sign-in, or the
+  person's own browser, never a third app. An entry must be https and
+  canonical (`new URL(e).href === e`), on a public domain (the host has a
+  dot; no IP, `[…]`, `localhost` or `.local`), with a path other than `/`,
+  no port, user, password, query or fragment (not even a bare `?` or `#`),
+  and at most 512 characters.
+- **`NATIVE_REDIRECT_URIS`, the fallback**, off unless set:
+  `to.atpota.tracker://oauth/callback` (00 C-15's address). Any app on a
+  device can register a scheme, and the session goes to whichever app claims
+  it, so a sign-in someone else started (a link to `/oauth/login` naming the
+  victim's handle) could end in their app. The login forces the account's
+  consent page for it (below), and the backend warns at start whenever it is
+  set. An entry must have a scheme with a dot (reverse-DNS, RFC 8252 §7.1,
+  which rules out http, https, javascript, data, file and blob), be
+  canonical, carry no user, query or fragment, and be at most 512
+  characters: `tracker://oauth/callback` and an upper-case scheme are
+  refused.
 
-```js
-// Native app redirects: exact URLs, e.g. "tracker://oauth/callback". Comma-separated.
-get allowedNativeRedirects() {
-  return String(process.env.NATIVE_REDIRECT_URIS || '').split(',').map((s) => s.trim()).filter(Boolean);
-}
-isAllowedNativeRedirect(url) {
-  if (typeof url !== 'string' || !url || url.length > 512) return false;
-  let u; try { u = new URL(url); } catch { return false; }
-  if (u.protocol === 'http:' || u.protocol === 'https:') return false; // web URLs go through isAllowedFrontend
-  if (u.username || u.password || u.search || u.hash) return false;   // the callback adds its own query
-  return this.allowedNativeRedirects.some((a) => {
-    try { const x = new URL(a); return x.protocol === u.protocol && x.host === u.host && x.pathname === u.pathname; }
-    catch { return false; }
-  });
-}
-isAllowedFrontend(url) {
-  if (!url) return false;
-  try {
-    const origin = new URL(url).origin;
-    if (origin === 'null') return false;            // opaque origins never match by origin
-    return this.allowedFrontendUrls.some((allowed) => new URL(allowed).origin === origin);
-  } catch { return false; }
-}
-isAllowedRedirect(url) { return this.isAllowedFrontend(url) || this.isAllowedNativeRedirect(url); }
-```
+**The match is exact.** `nativeRedirectKind(url)` answers `'https'`, `'scheme'`
+or null by the string, character for character: no parsing, no normalising
+(a parser reads `TO.ATPOTA.TRACKER://oauth/callback`, `…/oauth/./callback`,
+`…/oauth/x/../callback`, a trailing `/`, `?` or space as the same address;
+each is refused). `isAllowedNativeRedirect` is either kind, and
+`isAllowedRedirect(url)` is `isAllowedFrontend(url) ||
+isAllowedNativeRedirect(url)`. `isAllowedFrontend` never matches an opaque
+origin on either side and needs http or https (§2.4.11). Both lists unset:
+`isAllowedRedirect` is `isAllowedFrontend`, and the web flow is exactly as
+before. `config.js` also exports `parseNativeRedirects` and
+`parseNativeHttpsRedirects`.
 
-`backend/env.example`: `NATIVE_REDIRECT_URIS=tracker://oauth/callback`.
+**Login (§2.4.1).** In order: no handle → 400; a redirect that isn't
+`isAllowedRedirect` → 400 (before the account's server is asked). For the
+scheme kind only, `oauthClient.promptValuesFor(handle)` reads the account
+server's `prompt_values_supported`; without `consent` in it the answer is
+`400 { success:false, code:'NATIVE_CONSENT_UNSUPPORTED', error:"This
+account's server can't be asked to show its consent page, so the app can't
+sign in to it this way." }`, with nothing sent to the server and no state
+stored; a server that can't be resolved → 500 (fails closed). State is
+`{ redirect_uri, timestamp }` as the web's. What else goes to authorize,
+beside `scope` and `state`: `prompt: 'consent'` for the scheme kind, nothing
+for the https kind, the caller's other query params for the web as before;
+the caller's own `scope` is always ignored. The consent page is forced
+because `@atproto/oauth-provider` approves a returning account silently, and
+`login.js` used to pass a caller's `prompt=none` on. Its cost: the consent
+page shows on every scheme sign-in. bsky.social lists `consent`.
 
-**Change, `login.js`:** validate with `config.isAllowedRedirect(frontendRedirect)`
-(same 400 body otherwise). `stateData` unchanged.
+**Callback (§2.4.2).** Every redirect is a 307.
+1. Success: the target is the state's `redirect_uri` when `isAllowedRedirect`,
+   else FRONTEND_URL. `searchParams.set` adds the session, so a native
+   sign-in lands at `to.atpota.tracker://oauth/callback?session=<64 hex>&did=did%3Aplc%3Aalice`
+   (or `https://<host>/oauth/native?session=…&did=…`), and the web keeps its
+   `signin` nonce. The answer is remembered for replay (same state key and
+   user agent within 5 minutes → the same Location).
+2. The `error` param, with a native list set: `stateOfDenial` lets the
+   library's `callback()` read and spend the state row; it throws
+   `OAuthCallbackError` carrying our appState, and the denial goes at once
+   (no replay wait) to the native address it names
+   (`…?error=Denied`, or `…?error=access_denied` without a description),
+   else to FRONTEND_URL's root. Never with a session. A web denial now
+   spends its state row, and a `state` param written as our JSON no longer
+   picks a target. Both lists unset: the old branch runs unchanged.
+3. A failure after the state was read (the code exchange, the issuer check,
+   or the session store: `…?error=Supabase+client+not+available`) goes back
+   to the native address named by `error.appState ?? appState`, never with
+   a session. `handleCallback` keeps the library's appState on the error it
+   rethrows, and logs only the message (the library's error carries the
+   callback's params, the code among them). An unknown or expired state
+   lands on FRONTEND_URL's root with the expired-link sentence: nothing says
+   it was native.
+4. Logs show a redirect as `protocol//host/path`, never its query.
 
-**Change, `lib/oauth-client.js#handleCallback`:** keep the library's appState on
-failure (today it is lost when the error is re-wrapped):
+`ASWebAuthenticationSession` intercepts the redirect to its callback. A user
+who closes the sheet never reaches the callback: the session reports
+`canceledLogin` to the app, and the state row expires after 1 h.
 
-```js
-} catch (error) {
-  const e = new Error(`Authentication failed: ${error.message}`);
-  e.appState = error && typeof error.state === 'string' ? error.state : null; // OAuthCallbackError.state
-  throw e;
-}
-```
+**Step-up from the app (#166).** `POST /oauth/step-up` (§2.4.13) takes an
+exact native address of either kind as `redirect_uri`; state is
+`{ redirect_uri, timestamp, expect_did, add }`, and the callback hands the
+new session back to that address, or
+`…?error=You+signed+in+as+a+different+account.+Nothing+changed%3B+try+again+with+the+account+you+use+here.`
+with no session when another account comes back. A step-up adds no prompt
+and no consent check for either kind, and needs none: it takes the
+account's own Bearer session, and the callback refuses any other DID
+(`expect_did`). Its other answers are unchanged. The app opens its
+`authUrl` in the same sheet with the same callback (§3.4 `requestAccess`).
 
-**Change, `callback.js`:**
-1. Success: accept `stateData.redirect_uri` when `config.isAllowedRedirect(…)`
-   (instead of `isAllowedFrontend`). `new URL('tracker://oauth/callback')`
-   parses (host `oauth`, path `/callback`) and `searchParams.set` works for
-   non-special schemes, so the existing builder yields
-   `tracker://oauth/callback?session=<token>&did=<did>`; keep the 302.
-   `ASWebAuthenticationSession` intercepts a redirect to its callback scheme.
-2. The `error` param branch: drop the dead `JSON.parse(params.get('state'))`
-   and instead let `handleCallback(params)` run (`@atproto/oauth-client@0.6.1`
-   reads and deletes the state row, then throws `OAuthCallbackError` carrying
-   `state = appState` when `error` is present). In the catch, resolve the
-   error target from `error.appState`: parse it, and when its `redirect_uri` is
-   `isAllowedNativeRedirect`, send `302 withError(redirect_uri, msg)`
-   (`tracker://oauth/callback?error=Denied`), else
-   `302 withError(config.frontendUrl, msg)` exactly as today (web parity: a
-   web sign-in error still lands on the root, without the web's nonce, where
-   the web reads `error` unclaimed; sending it to the web redirect instead is
-   a separate, optional improvement). Reuse the file's `withError`; do not
-   join the query as text. `msg` keeps today's
-   words: `error_description || error` for the `error`-param path, the
-   expired-link sentence for `Unknown authorization session`, else the error
-   message. Skip `callbackReplayStore.recall` when the request carries the
-   `error` param: a denial never has a completed twin, and recall would poll
-   for its full 8 s before answering. Without this change, a denied native
-   sign-in strands the auth sheet on the web app. (A user who closes the
-   sheet never reaches the callback at all: `ASWebAuthenticationSession`
-   reports `canceledLogin` to the app, and the state row expires after 1 h.)
-3. Replay: `config.isAllowedRedirect(done.redirect)`.
+**The callback address (owner decisions, I-new-03-2).** The https kind needs
+a host the app claims, a path on it, an `apple-app-site-association` file
+there and the Team ID; none exists yet. The backend's notes say an `.https`
+callback needs a `webcredentials:<host>` associated domain plus that file:
+this comes from Apple's error text, not its docs, and is unverified (check
+it on a Mac before 23 states it). Never list the path under `applinks`, so
+a session someone else's sign-in sends there opens in the person's own
+browser, not the app. On FRONTEND_URL's own host (e.g.
+`https://<frontend>/oauth/native`) only the exact string is native: a
+variant (`…/oauth/native?x=1`, `…?signin=n1`, `https://APP.example/oauth/native`)
+still passes `isAllowedFrontend` as a web redirect, so the login passes
+the caller's params on (`prompt=none` included) and the session is sent
+there. That is harmless only while (1) the path is never an `applinks`
+path and (2) the web page there never takes `?session=` without the nonce
+(`initialize()` already requires it). On another host
+(`https://login.example/oauth/native` in the check script) nothing else on
+that host is a redirect. Release builds set `TrackerOAuthCallbackURL` to
+the https address; the scheme default (§3.2) is the fallback.
 
-**Optional hardening (recommended, owner decision):** instead of putting the
-token in the callback URL, the callback could append a one-time
-`code=<random>` (stored in `trackerapp_oauth_state` as `native:<code>` →
-`{ token, did }`, TTL 2 min) and the app would `POST /oauth/native/exchange
-{ code }` → `{ success, session, did }`. With `ASWebAuthenticationSession` the
-callback URL is handed to the app only (never to Safari's history), so
-`?session=&did=` is acceptable for v1; the exchange removes the token from any
-redirect log.
+**Not built:** the optional one-time `code` exchange (`POST
+/oauth/native/exchange`, 00 I-10): the callback could append `code=<random>`
+(stored as `native:<code>` → `{ token, did }`, 2 min) for the app to
+exchange, so the token rides no redirect log. With
+`ASWebAuthenticationSession` the callback URL is handed to the app only
+(never to Safari's history), so `?session=&did=` is acceptable for v1.
 
 **Recommended native flow** (TrackerKit `AuthSession` + app `WebAuthenticator`):
-1. `GET ${backend}/oauth/login?handle=<h>&redirect_uri=<encoded tracker://oauth/callback>`
+1. `GET ${backend}/oauth/login?handle=<h>&redirect_uri=<encoded callback>`
    with `Accept: application/json`. 200 → `authUrl`; 4xx/5xx → show `error`
-   in-app without opening a web sheet (bad handle, backend down).
-2. Present `ASWebAuthenticationSession(url: authUrl, callback: .customScheme("tracker"))`
-   with `prefersEphemeralWebBrowserSession = false` (reuse the PDS's login
+   in-app without opening a web sheet (bad handle, backend down, the
+   account's server can't show a consent page: C-new-03-8).
+2. Present `ASWebAuthenticationSession(url: authUrl, callback: .https(host:path:))`,
+   or `callback: .customScheme("to.atpota.tracker")` for the fallback
+   (`AppConfig.nativeCallback`, §3.2), with
+   `prefersEphemeralWebBrowserSession = false` (reuse the PDS's login
    cookies, like the web). User cancel → `authError = 'access_denied'`
    (the screens spec maps it to "Sign-in was cancelled…").
 3. Callback URL → `completeSignIn(callbackURL)` = §2.2 `initialize()` steps
@@ -1377,27 +1618,34 @@ redirect log.
 returned session only with the one-time `?signin=` nonce its browser wrote
 before it left (§2.2 step 2), because a shared link carrying
 `?session=&did=` used to sign its visitor into someone else's account. The
-native redirect cannot carry one: `isAllowedNativeRedirect` refuses any query
-on it (`tracker://oauth/callback?signin=n1` → false, §5.15), and `login.js`
-would answer 400. The port needs none for the same protection, because it is
-structural:
-- the app registers no URL type (00 C-15: no `CFBundleURLTypes`), so the
-  custom scheme opens nothing; only the `ASWebAuthenticationSession` that
-  started the sign-in intercepts its own callback, and only its completion
-  handler hands `completeSignIn` a URL;
+native redirect cannot carry one: a native address matches exactly, so any
+query on it is refused (`to.atpota.tracker://oauth/callback?signin=n1` →
+false, §5.15) and `login.js` answers 400. (On FRONTEND_URL's host the
+same `?signin=n1` variant is a web redirect instead, above.) The port needs
+none for the same protection, because it is structural:
+- the app registers no URL type (00 C-15: no `CFBundleURLTypes`), so its
+  callback opens nothing else in the app; only the
+  `ASWebAuthenticationSession` that started the sign-in intercepts it, and
+  only its completion handler hands `completeSignIn` a URL. For the https
+  kind, no other app can claim the host; for the scheme kind, the forced
+  consent page means a sign-in nobody started is never approved unseen;
 - every other URL the app receives (a universal link through
   `onOpenURL`/`onContinueUserActivity`, I-7; a `/s` destination the app
   routes itself) goes through `CallbackQuery.read` first: `session`, `did`,
   `signin` and `error` are stripped and never read, not even `error` (the
-  web, unlike this, reads `error` without a nonce). The router (11) routes
-  the remaining path and query; `?ref=` capture (§2.8.12) reads the same
-  stripped URL.
+  web, unlike this, reads `error` without a nonce; 00 C-96). The router (11)
+  routes the remaining path and query; `?ref=` capture (§2.8.12) reads the
+  same stripped URL.
 
 What this protects against: a link carrying someone's `session` and `did`
 signing a visitor into that account, on the web or in the app. What it does
-not protect against: the token itself riding the 302's `Location` to the app,
-where anything that records that response (a logging proxy, hosting logs)
-can keep it. That is still the optional `code` exchange above (00 I-10).
+not: (1) for the scheme kind, a person who approves the consent page of a
+sign-in someone else started, then lets the browser open the other app,
+hands that app their session (only the https kind closes it; don't set
+`NATIVE_REDIRECT_URIS` in production where the https kind works); (2) the
+token itself riding the 307's `Location` to the app, where anything that
+records that response (a logging proxy, hosting logs) can keep it. That is
+still the `code` exchange above (00 I-10).
 
 `signOut` from iOS still calls `/oauth/logout`, which signs out EVERY session
 of the DID including the web app (open question).
@@ -1470,7 +1718,7 @@ called by the frontend):
 | `trackerapp_comment_records` | table (013) | `subject,did` / `uri,did,handle,text,created_at,indexed_at` | `visibility=eq.public`, `subject=in.(…)` / `subject=eq.`, `order=indexed_at.asc` | feed |
 | `trackerapp_follow_records` | table (014) | `subject_did` / `did` / HEAD count | `did=eq.` / `subject_did=eq.`, `order=indexed_at.desc`, `limit=200`; counts: `did=eq.&subject_did=eq.` | feed |
 | `trackerapp_block_records` | table (021) | `did,subject_did` | `or=(did.eq.<viewer>,subject_did.eq.<viewer>)` (now the only form; `localOutgoing` drops the outgoing half after the read) | feed |
-| `trackerapp_supporters` | table (016) | `did` (NEVER `*`: the row holds `stripe_customer`) | `status=eq.active`, `did=in.(…)` | feed, supporter |
+| `trackerapp_supporters` | view since 027 (a table in 016) | `did` (the view has `did` and `status` alone; still never `*`) | `status=eq.active`, `did=in.(…)` (it lists only current supporters, `status` always `active`; no reader may expect `inactive`) | feed, supporter |
 | `trackerapp_tracker_discovery` | view (014): public, non-archived trackers + `save_count` | `uri,did,handle,kind,name,description,icon,unit,save_count,created_at,record` / `did,name,created_at` | `kind=eq.`, `name=ilike.%t%`, `did=eq.` / `did=in.(…)`, orders below | discovery, feed, friends |
 | `trackerapp_levels` | view (017→018→019→022→023) | `did,handle,xp,equipped_badge` | `did=eq.` (maybeSingle) / `did=in.(…)` / `order=xp.desc&limit=50` | leveling |
 | `trackerapp_notifications` | table (013) | `*` (`id,key,recipient_did,type,actor_did,actor_handle,subject_uri,subject_collection,reason_uri,created_at,indexed_at,record`) | `recipient_did=eq.`, `order=indexed_at.desc`, `limit=50` | notifications |
@@ -2033,8 +2281,9 @@ returns `data.report` (`{ id }`). Subjects (built by `utils/moderation.js#report
 
 - `startCheckout(oauthClient, plan)`: hidden form POST to
   `${backend}/api/stripe/create-checkout-session` with string fields
-  `plan`, `user_did: session?.did || ''`, `user_handle: session?.handle || ''`
-  (a null/undefined field is omitted); the browser follows the 303 to Stripe.
+  `plan` and `session_token` (S0.7: the backend takes the account from the
+  session, never from the form; a null/undefined field is omitted); throws
+  `'Not signed in.'` without a token; the browser follows the 303 to Stripe.
 - `openBillingPortal(oauthClient)`: form POST
   `${backend}/api/stripe/create-portal-session` with `session_token`; throws
   `'Not signed in.'` without a token; both throw
@@ -2042,9 +2291,17 @@ returns `data.report` (`{ id }`). Subjects (built by `utils/moderation.js#report
 - `fetchSupportInfo`: unknown = `{ ok: false, supporter: null, stripeConfigured: null }`
   for: no backend/token, a thrown fetch, `!res.ok` (incl. 503), a non-JSON or
   non-object body, `success === false`. Else
-  `{ ok: true, supporter: data.supporter || null, stripeConfigured: typeof boolean ? it : null }`.
+  `{ ok: true, supporter: data.supporter || null, stripeConfigured: typeof boolean ? it : null }`;
+  since S0.7 `supporter` is `{ active, tier, source, sources }` (`sources`
+  every active provider, apple, patreon, stripe in that order), and the
+  status's `appStoreConfigured` is not passed on (the web has no App Store
+  path).
 - `readSupporterSet(dids)`: unique strings that are truthy; NO AppView → `null`
   (checked before the empty-list case); none → empty Set; error/throw → `null`.
+  It reads the public view (`did` and `status` alone, sql/027).
+- iOS: 24 owns supporters (00 C-93): the Stripe checkout, portal and
+  Patreon link stay on the web; `SupporterService` (§3.8) keeps the status
+  read, the set read and the two App Store calls (24 §6.6).
 
 #### 2.8.15 `appViewService` / `plcDirectoryService`
 
@@ -2077,6 +2334,13 @@ parity copy of `src/utils/checkin.js`; `scripts/check-reminders.mjs` asserts
 `momentsForDay(schedule, day)` equals the app's `occurrencesFor` moments for 21
 days). If the check-in model port (`utils/checkin.js`) already provides
 `seedFor`/`lcg`/`randomMinutes`, reuse them and keep ONE implementation.
+00 C-11 settled it: the Swift planner runs on 04's `CheckinPRNG`,
+`CheckinModel.occurrencesFor`/`randomMinutes`, `JSCalendar.make` and
+`Reminders` (`ReminderSchedule`, `notificationTitle`, `isPausedAt`), and the
+`occurrenceRkey(checkinId:date:n:)` free function (`Util/RecordKeys.swift`,
+built); there is no `ReminderMath` and no `ReminderInputError` (the
+server's input checks have no iOS caller). The rules below stay the
+reference the vectors in §5.14 are computed from.
 
 Constants: `MAX_COUNT = 24`, `STALE_MS = 30 min`, `LOOKAHEAD_DAYS = 9`,
 `DEFAULT_RANDOM_WINDOW = { start: '10:00', end: '20:00' }`,
@@ -2146,6 +2410,13 @@ Constants: `MAX_COUNT = 24`, `STALE_MS = 30 min`, `LOOKAHEAD_DAYS = 9`,
   guard still asks). `willPresent` in the foreground → `[.banner, .list, .sound]`.
 - Sign-out: remove every pending and delivered `checkin.*` request (the
   web's `dropDeviceSubscription` + `forgetPushAccount`).
+- An account change (P9.1: a switch, an added account, a sign-out that
+  carries on; 11 C-new-11-4): the same removal, then the new account's plan.
+  Only the active account's check-ins are planned; each account's device
+  settings stay keyed by its DID (02). The web keeps one push subscription
+  per browser (spec §10.32); local notifications have no endpoint, so the
+  app needs no such limit, and a tap always opens a check-in of the account
+  you're in.
 
 `pushService` export → iOS:
 
@@ -2180,17 +2451,15 @@ port, and neither has `utils/updateGate.js` (§1.5): no launch hold, no
 
 ### 2.11 Stripe and Patreon on iOS
 
-App Store Review Guideline 3.1.1 requires in-app purchase for digital perks
-(the supporter badge, "advanced features"), so the iOS build should not offer
-Stripe Checkout as is (screens spec 13 §12.7 hides Monthly/Yearly/Patreon and
-names StoreKit 2 as the long-term answer). What ports cleanly now:
-`fetchSupportInfo` (`GET /api/stripe/status`) to show an existing supporter's
-badge and status read-only, and the public `readSupporterSet`. If the owner
-decides to link out (where the storefront allows it), the native client
-cannot submit an HTML form: POST the form body with redirects disabled and
-open the 303 `Location` (Checkout or portal URL) in Safari; the success and
-cancel URLs land on the WEB app's `/settings`, so a return into the app needs
-a backend parameter (open question).
+24 owns supporters on iOS (00 C-93; the owner decided I-6 on 2026-10-20):
+StoreKit 2 subscriptions through the App Store endpoints (§2.4.10, 24 §5.7),
+the row and the sheet as 24 §8, and no Stripe checkout, portal or Patreon
+link in the app (24 §3.5 has the storefront rules). This file keeps only
+the HTTP half: `fetchSupportInfo` (`GET /api/stripe/status`, the union of
+every provider since S0.7), the public `readSupporterSet`, and the two
+App Store calls (`POST /api/appstore/account-token` and `/verify`), in
+`SupporterService` (§3.8). Stripe's success and cancel URLs still land on
+the WEB app's `/settings`; nothing in the app returns from them.
 
 ---
 
@@ -2207,19 +2476,18 @@ protocols below.
 ```
 ios/Packages/TrackerKit/Sources/TrackerKit/
   Net/
-    AppConfig.swift              AppConfig (backend, Supabase, web origin, Patreon, callback URL)
-    JSEncoding.swift             encodeURIComponent, form (URLSearchParams) encoding, QueryValue
-    HTTPTransport.swift          HTTPRequest/HTTPResponse, HTTPTransport protocol, URLSessionTransport
-    MockTransport.swift          (in TrackerKitTesting or Tests/Support) scripted responses + request log
+    AppConfig.swift              AppConfig (backend, Supabase, web origin, callback, terms and policy URLs)
+    HTTPTransport.swift          QueryValue, QueryItems (built, K1.1); HTTPRequest/HTTPResponse,
+                                 HTTPTransport protocol, URLSessionTransport (K3)
     XRPCError.swift              XRPCError (status/code/message), isRecordNotFound, isTransientStatus
-    JSONBody.swift               JSONValue <-> Data helpers, lenient number/ISO-date accessors
     BFF/
       BFFClient.swift            actor: token, session, status, initialize/revalidate/signIn/signOut,
-                                 proxyCall, readSpace, uploadBlob, status stream
+                                 proxyCall, proxyCallData, readSpace, uploadBlob, status stream,
+                                 the accounts (P9.1: accounts, switchTo, checkAccounts, signOutAccount, …)
       BFFModels.swift            BFFSessionInfo, BFFCapabilities, BFFGrants, AuthStatus, SignInReason, InitializeResult,
                                  SessionResponse (Decodable), StepUpAnswer, SpaceReadResult, SpaceReadRecord
       WriteAccess.swift          grantAllowsWrite, RequestAccessOutcome, AccessWords (#166; useWriteAccess.js)
-      SessionTokenStore.swift    protocol + InMemorySessionTokenStore
+      SessionTokenStore.swift    protocol (a token per DID, the active pointer) + InMemorySessionTokenStore
       CallbackQuery.swift        readCallbackQuery port: the callback URL's params; strips them from every other URL
       WebAuthenticator.swift     protocol (implemented in the app with ASWebAuthenticationSession)
       AuthSession.swift          @MainActor @Observable: the useAuth.js state the UI observes
@@ -2235,8 +2503,8 @@ ios/Packages/TrackerKit/Sources/TrackerKit/
       PublicAppView.swift        buildXrpcUrl + GET helpers against the Bluesky AppView
       IdentityResolver.swift     didResolver.js + plcDirectoryService.js (actor: the handle cache)
   Services/
-    TrackerCollections.swift     NS, TrackerCollections, trackerSubstrates
-    TrackerService.swift         trackerService.js (loaders, singletons, direct writes, sorts, projectPercent)
+    IdentityService.swift        services/identityService.js (P9.1: the sign-in lookup, the accounts' faces)
+    TrackerService.swift         trackerService.js (loaders, singletons, direct writes; C-29, absorbs 01's)
     ProjectWriteChain.swift      actor serializing mutateProject
     SpaceService.swift           spaceService.js (+ SpaceSupportCache)
     ConnectionService.swift      connectionService.js
@@ -2251,18 +2519,26 @@ ios/Packages/TrackerKit/Sources/TrackerKit/
     NotificationService.swift    notificationService.js
     ReferralService.swift        referralService.js (pure ladder + reads + pending ref)
     ReportService.swift          reportService.js
-    SupporterService.swift       supporterService.js (status + strict set + optional link-out URLs)
+    SupporterService.swift       supporterService.js (status + strict set) + the App Store calls (24 §6.6)
     LiveStoreServices.swift      StoreServices conformance (02-store §3.3) built from the above
-  Util/Reminders/
-    ReminderMath.swift           push-schedule.js pure maths (or a thin wrapper over the check-in model's)
-    LocalReminderPlanner.swift   the plan the app hands to UNUserNotificationCenter
+  Util/Auth/AccountList.swift    utils/accounts.js, pure: the list and its words (P9.1; C-new-11-3)
+  Util/Checkin/
+    LocalReminderPlanner.swift   the plan the app hands to UNUserNotificationCenter (on CheckinModel, C-11)
   Util/AppVersion.swift          getVersionInfo port (values injected by the app)
+
+Built elsewhere, used here (00 §4): Util/Core/FormURLEncoding.swift (URIComponent, FormURLEncoding;
+was 03's Net/JSEncoding.swift), Model/JSON/JSONCoding.swift (was Net/JSONBody.swift),
+Model/Collections.swift (trackerNS, TrackerCollection; was Services/TrackerCollections.swift),
+Model/RecordOrder.swift and Model/RecordBuilders.swift (TrackerService's sorts, record builders,
+stripLinkedDone, projectPercent), Util/RecordKeys.swift (occurrenceRkey), 11's
+Util/Auth/SignInIdentity.swift (signInIdentity.js); Tests/TrackerKitTests/Support/MockTransport.swift
+(scripted responses + request log). ReminderMath.swift is dropped (C-11: CheckinModel, CheckinPRNG,
+Reminders, JSCalendar).
 
 ios/Tracker/                      (app target, Apple-only)
   Platform/Auth/ASWebAuthenticator.swift   WebAuthenticator over ASWebAuthenticationSession
   Platform/Auth/KeychainTokenStore.swift   SessionTokenStore over the Keychain
-  Platform/ReminderCenter.swift            UNUserNotificationCenter scheduler + delegate (shared with 02-store)
-  Platform/SupportLinks.swift              optional Stripe link-out (owner decision)
+  Platform/Notifications/ReminderCenter.swift   UNUserNotificationCenter scheduler + delegate (shared with 02-store)
   App/AppConfig+InfoPlist.swift            AppConfig from Info.plist keys (xcconfig per environment)
   App/AppVersion+Bundle.swift              AppVersion from Bundle.main
 ```
@@ -2275,42 +2551,67 @@ public struct AppConfig: Sendable, Equatable {
   public var supabaseURL: URL?         // VITE_SUPABASE_URL
   public var supabaseAnonKey: String?  // VITE_SUPABASE_ANON_KEY
   public var webAppURL: URL?           // VITE_APP_URL: invite links, share URLs, OG image URLs
-  public var patreonURL: URL?          // VITE_PATREON_URL
-  public var oauthCallbackURL: URL     // default URL(string: "tracker://oauth/callback")!; must be in the backend's NATIVE_REDIRECT_URIS
+  public var oauthCallbackURL: URL     // default URL(string: "to.atpota.tracker://oauth/callback")!; must be listed EXACTLY
+                                       // in the backend's NATIVE_HTTPS_REDIRECTS (an https address) or NATIVE_REDIRECT_URIS
+  public var termsURL: URL             // 24 §6.6: default Apple's standard EULA (AppConfig.standardEULA)
+  public var privacyPolicyURL: URL?    // 24 §6.6
   public var supabaseSchema: String = "trackerapp"
-  public init(backendURL: URL?, supabaseURL: URL?, supabaseAnonKey: String?, webAppURL: URL?, patreonURL: URL?, oauthCallbackURL: URL)
+  public static let standardEULA = URL(string: "https://www.apple.com/legal/internet-services/itunes/dev/stdeula/")!
+  public init(backendURL: URL?, supabaseURL: URL?, supabaseAnonKey: String?, webAppURL: URL?,
+              oauthCallbackURL: URL, termsURL: URL = AppConfig.standardEULA, privacyPolicyURL: URL? = nil)
   public var appViewConfigured: Bool { supabaseURL != nil && !(supabaseAnonKey ?? "").isEmpty }
-  public var callbackScheme: String { oauthCallbackURL.scheme! }
+  /// How the web auth sheet recognises the callback (§2.5, C-new-03-6): an https address → .https(host:path:),
+  /// anything else → .customScheme(scheme). nil only for a URL with no scheme or an https one with no host.
+  public var nativeCallback: NativeCallback? { get }
+}
+public enum NativeCallback: Sendable, Hashable {
+  case https(host: String, path: String)   // NATIVE_HTTPS_REDIRECTS, the one to use
+  case customScheme(String)                // NATIVE_REDIRECT_URIS, the fallback ("to.atpota.tracker")
 }
 ```
 
+`AppConfig.callbackScheme` is gone: an https callback has no scheme of its
+own to give the sheet. Release builds set `TrackerOAuthCallbackURL` to the
+https address the backend lists (I-new-03-2); the scheme default stays for
+development and as the fallback. The string must be the backend's entry
+character for character (canonical, no query, no trailing `/` the entry
+lacks): the backend never normalises it (§2.5).
+
 App: Info.plist keys `TrackerBackendURL`, `TrackerSupabaseURL`,
-`TrackerSupabaseAnonKey`, `TrackerWebAppURL`, `TrackerPatreonURL`,
-`TrackerOAuthCallbackURL`, `TrackerCommit`, `TrackerBuildTimestamp`, set from
-per-environment `.xcconfig` files. Empty strings read as nil.
+`TrackerSupabaseAnonKey`, `TrackerWebAppURL`, `TrackerTermsURL`,
+`TrackerPrivacyPolicyURL`, `TrackerOAuthCallbackURL`, `TrackerCommit`,
+`TrackerBuildTimestamp` (00's `Tracker*` keys; no `TrackerPatreonURL`, C-93),
+set from per-environment `.xcconfig` files. Empty strings read as nil.
 
 ### 3.3 Net primitives
 
 ```swift
-// JSEncoding.swift
-public enum QueryValue: Sendable, Equatable { case string(String), int(Int), bool(Bool), list([String]) }
-public typealias QueryItems = [(String, QueryValue?)]          // ordered; nil = dropped (JS v != null)
-public enum JSEncoding {
-  public static func encodeURIComponent(_ s: String) -> String  // unreserved A-Za-z0-9 -_.!~*'()
-  public static func formComponent(_ s: String) -> String       // URLSearchParams: A-Za-z0-9 *-._ kept, " " → "+"
-  public static func formQuery(_ items: QueryItems) -> String   // "k=v&k2=v2" (list → comma-joined, bool → "true"/"false")
-  public static func formQuery(pairs: [(String, String)]) -> String
+// Util/Core/FormURLEncoding.swift (built, K1.1; 03's JSEncoding.swift, renamed by 00 §5)
+public enum URIComponent {
+  public static func encode(_ s: String) -> String    // encodeURIComponent: unreserved A-Za-z0-9 -_.!~*'()
+  public static func decode(_ s: String) -> String?   // decodeURIComponent; nil where JS throws URIError
+}
+public enum FormURLEncoding {
+  public static func encode(_ s: String) -> String                          // URLSearchParams: A-Za-z0-9 *-._ kept, " " → "+"
+  public static func query(items: QueryItems) -> String                     // "k=v&k2=v2": nil dropped, "" kept as "k="
+  public static func queryDroppingEmpty(_ pairs: [(String, String?)]) -> String // og.js#qs: nil AND "" dropped
+  public static func decodeForm(_ query: String) -> [(String, String)]      // URLSearchParams read back ("+" → space)
 }
 
-// HTTPTransport.swift
+// Net/HTTPTransport.swift (built so far: the two query types; the rest joins it in K3)
+public enum QueryValue: Sendable, Hashable {                   // list → comma-joined, bool → "true"/"false"
+  case string(String), int(Int), bool(Bool), list([String])
+  public var text: String { get }                              // JS String(v)
+}
+public typealias QueryItems = [(String, QueryValue?)]          // ordered; nil = dropped (JS v != null)
 public enum HTTPMethod: String, Sendable { case GET, POST, HEAD }
 public struct HTTPRequest: Sendable {
   public var method: HTTPMethod
   public var url: URL
   public var headers: [String: String] = [:]
   public var body: Data? = nil
-  public var timeout: TimeInterval? = nil       // the 8 s session check
-  public var followRedirects: Bool = true       // false only for the Stripe link-out
+  public var timeout: TimeInterval? = nil       // the 8 s session check; the sign-in lookup's 8 s and 4 s
+  public var followRedirects: Bool = true       // (nothing sets it false since C-93 dropped the Stripe link-out)
 }
 public struct HTTPResponse: Sendable {
   public var status: Int
@@ -2386,11 +2687,15 @@ public protocol SessionTokenStore: Sendable {
   func setToken(_ token: String, for did: String)   // writes the token AND the active pointer
   func clearToken(for did: String?)                 // removes that token (when did) AND the active pointer
   func activeDid() -> String?                       // tracker-backend-did
+  // P9.1 (§2.2a; C-new-03-7)
+  func dropToken(for did: String)                   // that token only; the pointer stays (_dropToken)
+  func setActive(_ did: String?)                    // move the pointer; nil removes it (_setActive)
+  func tokenDids() -> Set<String>                   // every DID a token is stored for (_tokenDids's key scan)
 }
 
 public actor BFFClient {
   public init(config: AppConfig, transport: any HTTPTransport, tokens: any SessionTokenStore,
-              kv: any KeyValueStore,                         // profile cache: tracker-backend-profile-<did>
+              kv: any KeyValueStore,                         // profile cache: tracker-backend-profile-<did>; the list: tracker-accounts
               isKnownOffline: @escaping @Sendable () -> Bool) // NWPathMonitor says unsatisfied (navigator.onLine === false)
 
   public private(set) var sessionToken: String?
@@ -2412,12 +2717,29 @@ public actor BFFClient {
   public func revalidate() async -> AuthStatus                             // single-flight (a stored Task)
   public func loginURL(handle: String) throws -> URL                       // ${backend}/oauth/login?handle=&redirect_uri=<oauthCallbackURL>
   public func resolveAuthURL(handle: String) async throws -> URL           // the same with Accept: application/json → authUrl (§2.5)
-  public func signOut() async
+  @discardableResult public func signOut() async -> String?                // signOut() → { next }: the DID carried on as, or nil
 
+  // P9.1: the accounts on this device (§2.2a; C-new-03-7)
+  public func accounts() -> [DeviceAccount]                                // accounts(): newest first, with signedIn and active
+  public nonisolated let accountUpdates: AsyncStream<[DeviceAccount]>      // onAccountsChange (_emitAccounts)
+  public func switchTo(_ did: String?) async -> AccountSwitch              // moves the pointer; AuthSession swaps the stores
+  public func checkAccounts() async                                       // single-flight (a stored Task)
+  public func signOutAccount(_ did: String) async                          // never the active one
+  public func forgetAccount(_ did: String) -> Bool
+  public func nextAccount() -> DeviceAccount?                              // nextAccountAfter(accounts(), userDid, tokenDids)
+  public func updateProfiles(_ profiles: [String: AccountProfile])         // refreshAccounts; AccountProfile is IdentityService's
+
+  /// `as did` (02 C-new-02-11): sent with THAT account's token, never the active one; nil = the active account.
   public func proxyCall(_ method: HTTPMethod, _ nsid: String, params: QueryItems = [],
-                        body: JSONObject? = nil, atprotoProxy: String? = nil) async throws -> JSONValue
+                        body: JSONObject? = nil, atprotoProxy: String? = nil,
+                        as did: String? = nil) async throws -> JSONValue
+  /// C-33: the raw /oauth/proxy body (key order kept for OrderedJSON); proxyCall decodes the same bytes,
+  /// with the status and error handling shared.
+  public func proxyCallData(_ method: HTTPMethod, _ nsid: String, params: QueryItems = [],
+                            atprotoProxy: String? = nil) async throws -> Data
   public func readSpace(space: String, collections: [String], dids: [String]? = nil) async throws -> SpaceReadResult
-  public func uploadBlob(_ bytes: Data, encoding: String?) async throws -> JSONValue   // returns data (`{ blob }`)
+  public func uploadBlob(_ bytes: Data, encoding: String?,
+                         as did: String? = nil) async throws -> JSONValue   // returns data (`{ blob }`)
 
   // #166 (§2.2 "Grants", "Step-up"; §2.4.13)
   public func hasWriteAccess(_ collection: String) -> Bool?                // grantAllowsWrite(grants, collection)
@@ -2426,23 +2748,75 @@ public actor BFFClient {
   /// no token → .notAuthenticated (no request). Failure → the failure mapping + retryAfter/collection.
   public func requestAccess(collections: [String]) async throws -> StepUpAnswer
 
-  public nonisolated var agent: XRPCAgent { get }
+  public nonisolated var agent: XRPCAgent { get }                // the active account
+  public nonisolated func agent(as did: String) -> XRPCAgent      // C-new-02-11: every call sent as `did` (the store's writes)
 }
 public enum StepUpAnswer: Sendable, Hashable {
   case already            // data.already, or a success without authUrl
   case authURL(URL)       // open it in the web auth sheet (AuthSession.requestAccess)
+}
+/// switchTo's answer (§2.2a). `pending` is AuthSession's alone (it asks before leaving queued ops).
+public struct AccountSwitch: Sendable, Hashable {
+  public enum Reason: String, Sendable, Hashable { case signedOut = "signed-out", reauth, pending }
+  public var ok: Bool
+  public var same: Bool = false
+  public var offline: Bool = false
+  public var reason: Reason? = nil
+  public var pending: Int? = nil
+}
+
+// Util/Auth/AccountList.swift (P9.1): utils/accounts.js, pure (§1.24, §2.2a). Owner 03 (C-new-11-3).
+public struct AccountEntry: Codable, Sendable, Hashable {     // one entry of tracker-accounts (the web's JSON)
+  public var did: String
+  public var handle: String?, displayName: String?, avatar: String?   // a DID-shaped or "handle.invalid" handle reads nil
+  public var lastUsed: Double                                         // epoch ms; missing or not finite → 0
+  public var signedOut: Bool?                                         // written only as true
+}
+public struct DeviceAccount: Sendable, Hashable, Identifiable {        // an accounts() row
+  public var entry: AccountEntry
+  public var signedIn: Bool                                           // a token is held and it isn't marked signed out
+  public var active: Bool                                             // _inSession: the account the app is in
+  public var id: String { entry.did }
+}
+public enum AccountList {
+  public static let key = "tracker-accounts"                          // ACCOUNTS_KEY; KEEP = 12 is private
+  public static func sortAccounts(_ list: [AccountEntry]) -> [AccountEntry]
+  public static func readAccounts(_ kv: any KeyValueStore) -> [AccountEntry]      // bad JSON or not an array → []
+  public static func writeAccounts(_ kv: any KeyValueStore, _ list: [AccountEntry])
+  public static func rememberAccount(_ list: [AccountEntry], _ who: BFFSessionInfo, now: Double) -> [AccountEntry]
+  public static func markSignedOut(_ list: [AccountEntry], _ did: String) -> [AccountEntry]
+  public static func forgetAccountEntry(_ list: [AccountEntry], _ did: String) -> [AccountEntry]
+  public static func refreshAccounts(_ list: [AccountEntry], _ profiles: [String: AccountProfile]) -> [AccountEntry]
+  public static func needsRefresh(_ entry: AccountEntry) -> Bool
+  public static func partitionAccounts(_ list: [DeviceAccount], activeDid: String?, tokens: Set<String>, refused: Set<String>)
+    -> (current: DeviceAccount?, others: [DeviceAccount], signedOut: [DeviceAccount])
+  public static func nextAccountAfter(_ list: [DeviceAccount], _ did: String?, _ tokens: Set<String>) -> DeviceAccount?
+  // The words (U+2019), JS-exact: accountName, accountHandle, accountLabel, lastHereWords(lastUsed, now, cal: JSCalendar),
+  // accountMeta(entry, now, cal), accountsRowValue(n), switchPendingWords(pending, from), carryOnWords(next).
 }
 ```
 
 Implementation notes (all §2.2/§2.3 rules hold verbatim):
 - `failure(status:body:fallback:)` reproduces `_failure` and calls the
   sign-in setter (which yields on `statusUpdates` only on a change).
-- `proxyCall` GET: `URL = backend + "/oauth/proxy" + ("?" + JSEncoding.formQuery(params) when non-empty)`,
+- `proxyCall` GET: `URL = backend + "/oauth/proxy" + ("?" + FormURLEncoding.query(items: params) when non-empty)`,
   headers `Authorization`, `X-XRPC-Method`, optional `X-Atproto-Proxy`; POST:
   `Content-Type: application/json`, body `body ?? [:]`. Decode the reply as
   JSON (non-JSON → `[:]`); `!(200..<300) || success == false` → throw the
   failure; else `noteSuccess()` (clears `.reauth`; when offline, starts a
   detached `revalidate()`), return `data["data"] ?? .null`.
+- `as did` (P9.1, 02 C-new-02-11; no JS counterpart, since the web's
+  reload aborts the page's requests): the request carries
+  `tokens.token(for: did)`, never `sessionToken`; no token held for `did`
+  → throw `XRPCError(status: nil, code: "ACCOUNT_CHANGED", message:
+  "Signed out of that account.")` with no request (02's `retryable` keeps
+  the op: status nil). The answer is mapped as any other, but when `did`
+  is not `userDid` by then it never touches the sign-in state (no
+  `setSignIn`, no `noteSuccess`, `grants` untouched): that state is the
+  active account's. `agent(as:)` is an `XRPCAgent` whose every call passes
+  it; `LiveStoreServices` sends each write (`putRecord`, `deleteRecord`,
+  `spacePutRecord`, `spaceDeleteRecord`, `sendComposedPost` and its card's
+  thumb upload) through `client.agent(as: did)` for the `did` it is given.
 - `uploadBlob`: `{ blob: bytes.base64EncodedString(), encoding: encoding ?? "application/octet-stream" }`.
   The base grant covers `image/*` uploads only (§2.4.6): every caller passes
   the image's MIME, never nil (`image/jpeg` when the picker re-encoded it,
@@ -2469,10 +2843,26 @@ Implementation notes (all §2.2/§2.3 rules hold verbatim):
   then `retryAfter = data.retryAfter` when a non-zero number and
   `collection = data.collection` when a non-empty string (for any code, so a
   `COLLECTION_REFUSED` carries it); thrown. Else `already == true` or no
-  `authUrl` → `.already`; else `.authURL`. Never `noteSuccess`. Until the
-  backend accepts the native return on step-up (§2.5's change, carried to
-  `step-up.js`; §5.17) every call answers 400 `BAD_REDIRECT`.
-- `signOut`: best-effort POST `/oauth/logout`, then local clears and yield.
+  `authUrl` → `.already`; else `.authURL`. Never `noteSuccess`. The backend
+  takes the native address on step-up since S0.5 (§2.5 "Step-up from the
+  app", §5.17); a backend whose lists don't name it answers 400
+  `BAD_REDIRECT`.
+- `resolveAuthURL`: a non-2xx answer throws `XRPCError(status:, code:
+  data.code, message: data.error ?? …)`, so `400 NATIVE_CONSENT_UNSUPPORTED`
+  (§2.5) reaches `AuthSession.login` with its code (C-new-03-8).
+- `signOut`: best-effort POST `/oauth/logout`; `next = nextAccount()`; then
+  `clearToken(for: did)` (the pointer goes), the profile cache,
+  `setActive(next?.did)`, the account listed signed out (added from the
+  session first when unlisted), local clears and yield; returns
+  `next?.did`. §5.2 rows 20 and 32 to 35 pin it.
+- The accounts (§2.2a) follow the JS method for method: the list lives in
+  `kv` under `AccountList.key` (the web's JSON, public fields only);
+  `applySession` and `enterOffline` call `rememberAccount` with
+  `Date.now()`'s epoch ms; every write yields on `accountUpdates`.
+  `switchTo` reads `isKnownOffline()` where the JS reads
+  `navigator.onLine === false`, and uses the 8 s session check with that
+  account's token. `tokenDids()` adds `userDid` when a token is in memory,
+  as the JS does.
 - The 8 s timeout applies only to `/oauth/session`.
 - No nonce: `BFFClient` has no `_startSignIn`/`_claimSignIn`, no
   `tracker-backend-signin` key and no `SIGN_IN_WINDOW_MS` (§2.5).
@@ -2516,7 +2906,8 @@ the web auth session's completion calls it.
 ```swift
 public protocol WebAuthenticator: Sendable {
   /// Present the system web auth sheet and return the callback URL. Throws WebAuthError.cancelled on user cancel.
-  @MainActor func authenticate(url: URL, callbackScheme: String) async throws -> URL
+  /// `callback` is AppConfig.nativeCallback (§3.2): an https address or the fallback scheme (C-new-03-6).
+  @MainActor func authenticate(url: URL, callback: NativeCallback) async throws -> URL
 }
 public enum WebAuthError: Error, Sendable, Equatable { case cancelled, failed(String) }
 
@@ -2531,10 +2922,20 @@ public final class AuthSession {     // hooks/useAuth.js
   public private(set) var signInReason: SignInReason?
   public var hadSession: Bool { get }                       // kv "tracker-had-session" == "1"
   public let client: BFFClient
+  public private(set) var accounts: [DeviceAccount] = []   // P9.1: client.accounts(), kept current from accountUpdates
   public init(client: BFFClient, web: any WebAuthenticator, kv: any KeyValueStore, coordinator: any SignOutCoordinator)
   public func start() async                                 // ensureInit + watchClient (status stream → state; offline→online triggers spaces refresh via coordinator)
-  public func login(handle: String) async                   // resolveAuthURL → web.authenticate → client.completeSignIn; cancel → authError = "access_denied"
+  /// resolveAuthURL → web.authenticate → client.completeSignIn; cancel → authError = "access_denied".
+  /// `redirectPath` stays in the router across the sheet (§2.5 step 4; 11 §11.1). A trip that comes back as
+  /// another DID than the one the app is in adds it and swaps the stores to it (coordinator.switchStores).
+  public func login(_ handle: String, redirectPath: String? = nil) async
   public func logout(discardClock: Bool = false) async -> SignOutResult   // signOutEverywhere (store spec owns the coordinator steps)
+  // P9.1 (§2.2a; C-new-11-3, C-new-03-7)
+  public func unsyncedChanges() async -> Int                // flush, at most 4 s (SWITCH_FLUSH_MS), then the active DID's queued ops
+  public func switchAccount(_ did: String, leavePending: Bool = false, to path: String? = nil) async -> AccountSwitch
+  public func signOutAccount(_ did: String, discardClock: Bool = false) async -> SignOutResult  // reason "clock" while its snapshot holds a device-only clock, unless discardClock
+  public func forgetAccount(_ did: String) async -> Bool
+  public func checkAccounts() async
   public func revalidate() async
   /// #166, web requestAccess's whole trip (§2.2 "Step-up"). No screen calls it yet (as on the web).
   public func requestAccess(_ collections: [String]) async -> RequestAccessOutcome
@@ -2544,11 +2945,45 @@ public final class AuthSession {     // hooks/useAuth.js
 }
 public protocol SignOutCoordinator: Sendable {
   @MainActor func settleLocalClock() -> Bool                // store
-  @MainActor func resetAfterSignOut() async                 // resetTrackers(forgetSnapshot) + resetSpaces(forgetCache) + device.settleSignOut (reminders removed)
+  @MainActor func resetAfterSignOut(carryOn: Bool) async    // resetTrackers(forgetSnapshot) + resetSpaces(forgetCache) + device.settleSignOut;
+                                                            // carryOn (another account signed in here) changes nothing there (02 §3.10):
+                                                            // AuthSession.logout then calls switchStores(to: next)
   @MainActor func spacesNeedRefresh()                       // refreshSpaces after leaving offline
+  // P9.1 (§2.2a; C-new-03-7). The web reloads for each of these; the app does it in process.
+  @MainActor func flushPending() async -> Int               // useAuth.unsyncedChanges: flush (≤ 4 s), then countOps(active DID)
+  @MainActor func switchStores(to did: String) async        // rebind every per-account store to `did` (02's rebind; 11 C-new-11-4)
+  @MainActor func deviceClock(of did: String) -> Bool       // deviceClockOf: that DID's snapshot holds a clock running only here
+  @MainActor func forgetAccountOnDevice(_ did: String) async // its snapshot, check-in device keys and spaces cache (reminders of the
+                                                            // account you're in kept)
 }
-public struct SignOutResult: Sendable, Equatable { public var ok: Bool; public var reason: String? }   // reason "clock"
+public struct SignOutResult: Sendable, Equatable {
+  public var ok: Bool
+  public var reason: String?                                // "clock"
+  public var next: String? = nil                            // P9.1: the DID carried on as (logout only), else nil
+}
 ```
+
+The accounts in `AuthSession` (P9.1; the web's `useAuth`, §2.2a):
+`unsyncedChanges` is 0 when signed out. `switchAccount(did, leavePending:,
+to:)`: `did` empty or the active one → `ok, same`; unless `leavePending`,
+`unsyncedChanges()` first, and a count left → `{ ok: false, reason:
+.pending, pending: n }` (nothing moved); else `client.switchTo(did)`,
+`accounts` re-read; not ok → that answer; ok → `hadSession` true and
+`coordinator.switchStores(to: did)`; `to` is a same-origin path (`/` then
+not `//`) for the router to open, else Home (11 C-new-11-4 lands the app).
+`signOutAccount(did, discardClock:)`: the active one or empty → `ok:
+false`; `deviceClock(of:)` and not `discardClock` → `{ ok: false, reason:
+"clock" }`; else `client.signOutAccount(did)`,
+`coordinator.forgetAccountOnDevice(did)`, `accounts` re-read, `ok`.
+`forgetAccount(did)`: `client.forgetAccount(did)`; true → the same
+`forgetAccountOnDevice`. `logout` (signOutEverywhere): `carryOn =
+client.nextAccount() != nil` read first; `next = client.signOut()`;
+`resetAfterSignOut(carryOn:)`; with a `next`,
+`coordinator.switchStores(to: next)` (02 §3.10, C-new-02-10);
+`hadSession = next != nil`; returns `{ ok: true, next }` (13 §12.10 reads
+it). Reminders follow the account you're in (11 C-new-11-4; §3.9). The
+screens call `switchAccount`, `logout`, `signOutAccount` and a trip to a
+host only after the shell's `canLeave()` ask (11 §2.1, I-new-12-4).
 
 The 60 s discard-clock confirmation window and its toast text are the
 store/screens spec's (`useAuth.js#signOutEverywhere`); `AuthSession.logout`
@@ -2576,7 +3011,7 @@ public enum AccessWords {
 `AuthSession.requestAccess(collections)`: `client.requestAccess` (a thrown
 error → `.failed`, the non-`XRPCError` ones wrapped with `status: nil`);
 `.already` → `.already`; `.authURL(url)` → `web.authenticate(url:
-callbackScheme:)` (`WebAuthError.cancelled` → `.cancelled`; another throw →
+callback:)` (`WebAuthError.cancelled` → `.cancelled`; another throw →
 `.failed(XRPCError(status: nil, code: nil, message: <its text>))`); then
 `trip = CallbackQuery.read(url: callbackURL)` and ALWAYS
 `client.completeSignIn(callbackURL:)` (it stores the new token, or re-checks
@@ -2600,12 +3035,15 @@ App target:
   // @MainActor: the session and its presentation anchor are main-actor UI objects, and the
   // isolation makes the class Sendable (WebAuthenticator: Sendable) under Swift 6.
   // Keep a strong reference to the running ASWebAuthenticationSession until it completes.
-  // ASWebAuthenticationSession(url:, callback: .customScheme(scheme), completionHandler:)
+  // ASWebAuthenticationSession(url:, callback: .https(host:path:) or .customScheme(scheme), completionHandler:)
+  // (ASWebAuthenticationSession.Callback, iOS 17.4); the https kind needs the host as an associated
+  // domain (webcredentials, unverified: §2.5, I-new-03-2)
   // prefersEphemeralWebBrowserSession = false; presentationContextProvider = key window
   // ASWebAuthenticationSessionError.canceledLogin → WebAuthError.cancelled
 }
 final class KeychainTokenStore: SessionTokenStore {
   // kSecClassGenericPassword, service "to.atpota.tracker.bff-session", account = did; the active DID under account "active"
+  // tokenDids: SecItemCopyMatching with kSecMatchLimitAll and kSecReturnAttributes, every account but "active"
   // kSecAttrAccessibleAfterFirstUnlock (App Intents and background refresh can read it while locked)
   // access group shared with any extension that makes authed calls (widgets / intents extension)
 }
@@ -2616,10 +3054,16 @@ final class KeychainTokenStore: SessionTokenStore {
 ```swift
 public protocol RepoAgent: Sendable {
   func query(_ nsid: String, params: QueryItems, atprotoProxy: String?) async throws -> JSONValue   // GET via proxy
+  func queryOrdered(_ nsid: String, params: QueryItems, atprotoProxy: String?) async throws -> OrderedJSON
+      // C-33: the same GET with key order kept (sample records, 05's flattenPaths):
+      // OrderedJSON.parse(client.proxyCallData(.GET, …)), then its `data` member where proxyCall unwraps it
   func procedure(_ nsid: String, input: JSONObject) async throws -> JSONValue                       // POST via proxy
   func uploadBlob(_ bytes: Data, encoding: String?) async throws -> JSONValue                       // { blob }
 }
-public struct XRPCAgent: RepoAgent { let client: BFFClient }
+public struct XRPCAgent: RepoAgent {
+  let client: BFFClient
+  let did: String?        // nil: the active account (client.agent); set: every call `as did` (client.agent(as:), C-new-02-11)
+}
 
 public struct WriteOutput: Sendable, Equatable { public var uri: String?; public var cid: String? }
 public struct GetRecordOutput: Sendable, Equatable { public var uri: String?; public var cid: String?; public var value: JSONObject? }
@@ -2739,22 +3183,47 @@ public actor IdentityResolver {                  // didResolver.js
   public func getRecordFromPds(_ handleOrDid: String, collection: String, rkey: String) async throws -> PdsRecord
   public func listRecordsFromPds(pdsEndpoint: String, did: String, collection: String, cursor: String? = nil, limit: Int = 100) async throws -> JSONObject
 }
+
+// Services/IdentityService.swift (P9.1): services/identityService.js (§1.23; rules §2.2a "The sign-in lookup").
+// The pure half (normalize, identityFromProfile, hostLabelForPds, hostFromResourceMeta, the words, the two
+// errors IdentityNotFound and IdentityLookupFailed) is 11's TrackerKit `SignInIdentity` (C-new-11-3).
+public struct AccountProfile: Sendable, Hashable { public var handle: String?; public var displayName: String?; public var avatar: String? }
+public struct IdentityService: Sendable {
+  public static let profileTimeout: TimeInterval = 8     // PROFILE_TIMEOUT_MS
+  public static let hostTimeout: TimeInterval = 4        // HOST_TIMEOUT_MS
+  public init(hosts: HostSettings, transport: any HTTPTransport)
+  /// Throws IdentityNotFound, IdentityLookupFailed, or CancellationError (the JS abort).
+  public func resolveSignInIdentity(_ input: String) async throws -> SignInIdentity
+  /// The account's server's name for the button, or nil; throws only CancellationError.
+  public func resolveSignInHost(_ did: String) async throws -> String?
+  /// At most 25 DIDs, one getProfiles; never throws (a failure → [:]); cancellation → [:].
+  public func loadAccountProfiles(_ dids: [String]) async -> [String: AccountProfile]
+}
 ```
+
+The JS `{ signal }` is Swift task cancellation: `IdentityLookup` (11
+§11.3) cancels the task it started, and a cancelled lookup throws
+`CancellationError` where the JS rejects with the abort. Each fetch keeps its
+own timeout (`HTTPRequest.timeout`: 8 s for `getProfile` and
+`resolveHandle`, 4 s for a did:web document and the protected-resource
+metadata); the PLC read has none of its own, as on the web. URLs are built
+as the JS builds them: `HostSettings.xrpcURL` (form encoding, so
+`actor=did%3Aplc%3Azzz`), `plcURL(did:)` (`encodeURIComponent`),
+`getProfiles` with one `actors=` per DID, form encoded.
 
 ### 3.8 Services
 
 All are `Sendable` structs (no mutable state) except where an actor is named.
 
 ```swift
-// TrackerCollections.swift
-public enum TrackerNS { public static let ns = "to.atpota.tracker" }
-public enum TrackerCollections {
-  public static let number = "to.atpota.tracker.number"   // …every key of §2.8.1, one static let each
-  public static func collection(for s: Substrate) -> String
-  public static let substrates: [Substrate] = [.number, .time, .list, .dataset, .game, .project]
-}
-public func buildAtUri(did: String, collection: String, rkey: String) -> String
-public func todayLocalDate(_ date: Date = Date(), calendar: Calendar = .current) -> String
+// Built in K1.2 (01 owns them; 00 §4, §5): Model/Collections.swift `trackerNS`, `singletonRkey`,
+// `TrackerCollection` (one case per key of §2.8.1; `.nsid`, `.isSpaceOnly`, `appCollections`),
+// `substrate.collection.nsid`, `Substrate.order`; Util/AtURI.swift `buildAtUri(did:collection:rkey:)`;
+// `JSCalendar.dayKey(_:)` (todayLocalDate); Model/RecordOrder.swift free `byNewest`, `byEntryTime`,
+// `byOccurrence` and `Array.stableSorted(by:)`; Model/RecordBuilders.swift `RecordBuilders.serviceTracker`,
+// `updatedTracker`, `numberEntry`, `appendedEntry(AppendEntryInput)`, `stripLinkedDone`,
+// `toggledMilestones`, `projectPercent(_: TrackerValue?, resolveDone: ((Milestone) -> Bool?)?)`.
+// TrackerService is the network half over them (C-29).
 
 // TrackerService.swift
 public struct TrackerService: Sendable {
@@ -2774,26 +3243,21 @@ public struct TrackerService: Sendable {
   public func loadSingleton(did: String, collection: String) async throws -> RepoRecord?       // nil = absent
   public func loadCheckinRecords(did: String) async throws -> [RepoRecord]                     // byOccurrence
   public func loadBskyProfileRecord(did: String) async -> JSONObject?
-  public func updateTracker(did: String, substrate: Substrate, rkey: String, fields: JSONObject) async throws -> RepoRecord
+  public func updateTracker(did: String, substrate: Substrate, rkey: String, patch: RecordPatch) async throws -> RepoRecord
   public func deleteTracker(did: String, substrate: Substrate, rkey: String) async throws
-  public func logNumber(did: String, trackerUri: String, date: String, value: Int64, note: String?, visibility: String = "unlisted") async throws -> RepoRecord
-  public func appendEntry(did: String, trackerUri: String, substrate: Substrate, date: String, note: String? = nil, title: String? = nil,
-                          choice: String? = nil, fields: [JSONValue]? = nil, images: [JSONValue]? = nil, visibility: String = "unlisted") async throws -> RepoRecord
+  public func logNumber(did: String, trackerUri: String, date: String, value: Int, note: String?,
+                        visibility: TrackerVisibility = .unlisted) async throws -> RepoRecord         // RecordBuilders.numberEntry
+  public func appendEntry(did: String, _ input: RecordBuilders.AppendEntryInput) async throws -> RepoRecord  // RecordBuilders.appendedEntry
   public func loadEntries(did: String, trackerUri: String) async throws -> [RepoRecord]
   public func loadEntriesByTracker(did: String) async throws -> [String: [RepoRecord]]
   public func deleteEntry(did: String, rkey: String) async throws
   public func deleteEntryForDate(did: String, trackerUri: String, date: String) async throws
-  public func mutateProject(did: String, rkey: String, space: String? = nil, _ mutator: @escaping @Sendable (JSONObject) -> JSONObject?) async throws -> RepoRecord   // @escaping: it is captured by ProjectWriteChain.run
+  public func mutateProject(did: String, rkey: String, space: String? = nil,
+                            _ mutator: @escaping @Sendable (inout TrackerValue) -> Void) async throws -> RepoRecord
+      // C-29: JS `mutator(value) || value` (a mutator that edits in place or returns a new value);
+      // @escaping: it is captured by ProjectWriteChain.run
   public func toggleMilestone(did: String, rkey: String, milestoneId: String, space: String? = nil) async throws -> RepoRecord
 }
-public enum TrackerSort {                                  // exported comparators (stable-sort helpers)
-  public static func byNewest(_ a: RepoRecord, _ b: RepoRecord) -> Bool
-  public static func byEntryTime(_ a: RepoRecord, _ b: RepoRecord) -> Bool
-  public static func byOccurrence(_ a: RepoRecord, _ b: RepoRecord) -> Bool
-  public static func stableSorted(_ xs: [RepoRecord], by less: (RepoRecord, RepoRecord) -> Bool) -> [RepoRecord]
-}
-public func stripLinkedDone(_ milestones: [JSONValue]) -> [JSONValue]
-public func projectPercent(_ project: JSONObject?, resolveDone: ((JSONObject) -> Bool?)? = nil) -> Double
 // ONE module-global chain (JS `_projectWriteChain`). An actor alone does NOT serialize:
 // it is re-entrant at every `await`, so a plain `func run(op) { try await op() }`
 // interleaves two runs (verified with swiftc 6.4.1: a-read, b-read, b-write, a-write).
@@ -2862,19 +3326,22 @@ public struct ConnectionService: Sendable {
   public init(agent: any RepoAgent)
   public func listForeignRecords(did: String, collection: String?, maxPages: Int = 40) async throws -> (records: [JSONValue], capped: Bool)
   public func listRepoCollections(did: String) async -> [String]?
-  public func previewConnection(did: String, connection: JSONObject, scale: Int = 0) async throws -> ConnectionPreview   // 02-store's type: records count, entries, capped
+  public func previewConnection(did: String, connection: ConnectionConfig, scale: Int = 0) async throws -> ConnectionPreview   // 01's lens (00 §5: no JSONObject where a lens exists)
   public func fetchSampleFields(did: String, collection: String?) async -> SampleFields
 }
-public struct SampleFields: Sendable, Equatable { public var sample: JSONValue?; public var fields: [FieldPath]; public var count: Int? }   // FieldPath {path, preview} from utils/connection
+public struct ConnectionPreview: Sendable, Hashable { public var records: Int; public var entries: [SyntheticEntry]; public var capped: Bool }   // 00 §3.7; 05's SyntheticEntry
+public struct SampleFields: Sendable, Hashable { public var sample: OrderedJSON?; public var fields: [SamplePath]; public var count: Int? }   // 05's SamplePath {path, preview}; sample read with queryOrdered (C-33)
 
 // PostService.swift
-public struct Mention: Sendable, Equatable, Codable { public var did: String; public var handle: String }
-public struct PostResult: Sendable, Equatable { public var uri: String; public var cid: String?; public var rkey: String }
+public struct Mention: Sendable, Hashable, Codable { public var did: String; public var handle: String }
+public struct PostResult: Sendable, Hashable { public var uri: String; public var cid: String?; public var rkey: String }
+public struct ComposedPost: Sendable, Hashable { public var message: String; public var mentions: [Mention]   // 00 §3.7 (C-6)
+    public var embed: JSONObject?; public var ogImageUrl: URL?; public var langs: [String]? }
 public struct PostService: Sendable {
   public static let collection = "app.bsky.feed.post", maxThumbBytes = 976 * 1024, thumbWait: Duration = .seconds(5)
   public init(agent: any RepoAgent, transport: any HTTPTransport, ids: any IDSource, clock: any StoreClock)
   public func createBskyPost(did: String, text: String, facets: [JSONValue]? = nil, embed: JSONObject? = nil, langs: [String]? = nil) async throws -> PostResult
-  public func sendComposedPost(did: String, message: String, mentions: [Mention] = [], embed: JSONObject? = nil, ogImageUrl: URL? = nil, langs: [String]? = nil) async throws -> PostResult
+  public func sendComposedPost(did: String, post: ComposedPost) async throws -> PostResult   // C-6: StoreServices' shape
 }
 
 // BskyService.swift
@@ -2902,7 +3369,7 @@ public struct FeedItem: Sendable, Hashable, Codable, Identifiable { /* every key
 // broadcast subset (06 feedItem.broadcastItemFields), so 06's FeedItem must carry all five.
 public struct Relationship: Sendable, Equatable { public var viewerFollowsOwner: Bool?; public var ownerFollowsViewer: Bool? }
 public struct ThreadComment: Sendable, Equatable, Codable { public var uri: String; public var did: String; public var handle: String?; public var text: String?; public var createdAt: String? }
-public struct Engagement: Sendable, Equatable { public var likeCount: Int; public var likedByMe: Bool; public var comments: [ThreadComment] }
+public struct EngagementCounts: Sendable, Equatable { public var likeCount: Int; public var likedByMe: Bool; public var comments: [ThreadComment] }   // 00 §5 (was Engagement)
 public struct BlockEdges: Sendable, Hashable { public var outgoing: Set<String>; public var incoming: Set<String>
   public init(outgoing: Set<String> = [], incoming: Set<String> = []) }
 public struct FeedService: Sendable {
@@ -2919,7 +3386,7 @@ public struct FeedService: Sendable {
   public func loadFollowerDids(_ did: String?, limit: Int = 200, onError: ReadErrorHandler? = nil) async -> [String]
   public func loadPublicTrackers(_ did: String?, limit: Int = 30, onError: ReadErrorHandler? = nil) async -> [DiscoveryRow]
   public func loadFollowCounts(_ did: String?, onError: ReadErrorHandler? = nil) async -> (followers: Int, following: Int)
-  public func loadEngagement(subjectUri: String?, viewerDid: String?, blockedDids: [String] = [], localOutgoing: Bool = false, onError: ReadErrorHandler? = nil) async -> Engagement
+  public func loadEngagement(subjectUri: String?, viewerDid: String?, blockedDids: [String] = [], localOutgoing: Bool = false, onError: ReadErrorHandler? = nil) async -> EngagementCounts
   func enrichEntries(_ rows: [JSONObject], viewerDid: String?, exclude: Set<String>) async -> [FeedItem]
   // Internal composition: the feeds, loadEngagement and NotificationService read the blocks through
   // `func blockEdgesRead(viewerDid:) async -> (BlockEdges, (any Error)?)` and check the returned error,
@@ -3013,8 +3480,7 @@ public struct ReferralService: Sendable {
 
 // ReportService.swift
 public struct ReportReason: Sendable, Equatable { public var value: String; public var label: String; public var help: String }
-public enum ReportSubjectType: String, Sendable, Codable, CaseIterable { case account, tracker, entry, comment, challenge }
-public struct ReportSubject: Sendable, Equatable { public var type: String; public var uri: String?; public var did: String?; public var collection: String? }
+// ReportSubject and ReportType (account, tracker, entry, comment, challenge) are 06's (Util/Social/Moderation.swift; 00 §5).
 public struct ReportService: Sendable {
   public static let reasons: [ReportReason]              // §2.8.13 verbatim, in order
   public static let detailsMax = 1000
@@ -3025,81 +3491,47 @@ public struct ReportService: Sendable {
   public func submitReport(token: String?, subject: ReportSubject?, reason: String, details: String = "") async throws -> JSONObject   // throws XRPCError{status,code}
 }
 
-// SupporterService.swift
-public struct SupporterInfo: Sendable, Equatable, Codable { public var active: Bool; public var tier: String?; public var source: String? }
+// SupporterService.swift (behaviour 24 §6.6, C-93; this file keeps the HTTP)
+public struct SupporterInfo: Sendable, Equatable, Codable {    // 24 §6.6's lenient decoder: no `sources` → [source ?? "stripe"] when active
+  public var active: Bool; public var tier: String?; public var source: String?; public var sources: [String]
+}
 public struct SupportInfo: Sendable, Equatable { public var ok: Bool; public var supporter: SupporterInfo?; public var stripeConfigured: Bool? }
+public enum SupportVerifyAnswer: Sendable, Equatable { case supporter(SupporterInfo?), otherAccount, rejected(String), unavailable }   // 24 §6.6
 public struct SupporterService: Sendable {
   public init(config: AppConfig, transport: any HTTPTransport, db: AppViewClient?)
-  public var patreonURL: URL? { config.patreonURL }
-  public var stripeEnabled: Bool { config.backendURL != nil }
   public func fetchSupportInfo(token: String?) async -> SupportInfo
   public func readSupporterSet(_ dids: [String?]) async -> Set<String>?
-  public func checkoutURL(plan: String, did: String?, handle: String?) async throws -> URL   // form POST, followRedirects=false, 303 Location
-  public func portalURL(token: String?) async throws -> URL                                 // Bearer POST, 303 Location
+  public func appAccountToken(token: String?) async throws -> String          // POST /api/appstore/account-token
+  public func verifyAppStore(token: String?, signedTransaction: String, signedRenewalInfo: String?) async -> SupportVerifyAnswer
 }
+// checkoutURL, portalURL, patreonURL and stripeEnabled are gone (C-93): no Stripe or Patreon in the app.
 
 // LiveStoreServices.swift — the 02-store `StoreServices` protocol over the services above
 public struct LiveStoreServices: StoreServices { /* TrackerService, ConnectionService, SpaceService, PostService, IdentityResolver */ }
+// Its writes (putRecord, deleteRecord, spacePutRecord, spaceDeleteRecord, sendComposedPost) go through
+// client.agent(as: did) for the `did` they are given, never the active account's token; no token for it →
+// XRPCError(status: nil, code: "ACCOUNT_CHANGED", message: "Signed out of that account."), no request
+// (02 §3.3, C-new-02-11; §3.4).
 ```
 
 ### 3.9 Reminders
 
 ```swift
-public enum ReminderKind: String, Codable, Sendable { case times, random }
-public struct ClockWindow: Codable, Sendable, Equatable { public var from: String; public var to: String }
-public struct ReminderSchedule: Codable, Sendable, Equatable {
-  public var checkinId: String; public var name: String; public var kind: ReminderKind; public var count: Int
-  public var days: [Int]; public var times: [String]; public var window: ClockWindow?; public var timezone: String
-  public var paused: Bool; public var pausedUntil: String?
-}
-public struct ReminderMoment: Sendable, Equatable { public var date: String; public var n: Int; public var at: Int64 }   // epoch ms
-public enum ReminderMath {
-  public static let maxCount = 24, staleMs: Int64 = 1_800_000, lookaheadDays = 9
-  public static let defaultRandomWindow = (start: "10:00", end: "20:00")
-  public static func seedFor(_ id: String, _ date: String) -> UInt32
-  public struct LCG { public init(seed: UInt32); public mutating func next() -> Double }
-  public static func parseClock(_ s: String?) -> Int?
-  public static func cleanClock(_ s: String?) -> String?
-  public static func isDay(_ day: String) -> Bool
-  public static func addDays(_ day: String, _ n: Int) -> String?
-  public static func isoWeekday(_ day: String) -> Int?
-  public static func isValidTimeZone(_ tz: String?) -> Bool
-  public static func offsetAt(_ ms: Int64, _ tz: TimeZone) -> Int64
-  public static func localDay(_ ms: Int64, _ tz: TimeZone) -> String
-  public static func zonedInstant(_ day: String, _ minutes: Int, _ tz: TimeZone) -> Int64?
-  public static func windowMinutes(_ w: ClockWindow?) -> (start: Int, end: Int)
-  public static func randomMinutes(id: String, date: String, count: Int?, window: ClockWindow?) -> [Int]
-  public static func runsOn(days: [Int], day: String) -> Bool
-  public static func momentsForDay(_ s: ReminderSchedule, _ day: String) -> [ReminderMoment]
-  public static func nextMoment(_ s: ReminderSchedule, after ms: Int64) -> ReminderMoment?
-  public static func isPausedAt(_ s: ReminderSchedule, _ atMs: Int64) -> Bool
-  public static func isStale(_ atMs: Int64, now: Int64) -> Bool
-  public static func occurrenceRkey(_ id: String, _ date: String, _ n: Int) -> String?
-  public static func reminderText(_ name: String?) -> (title: String, body: String)
-  public static func payload(_ s: ReminderSchedule, _ m: ReminderMoment) -> JSONObject
-  public static func normalizeScheduleInput(_ input: JSONValue?) -> Result<ReminderSchedule, ReminderInputError>
-}
-/// The refusals of push-schedule.js#normalizeScheduleInput, verbatim, in the order they are checked.
-public struct ReminderInputError: Error, Sendable, Equatable {
-  public var message: String
-  public static let noSchedule   = Self(message: "A schedule is required")          // not an object, or an array
-  public static let badId        = Self(message: "Invalid check-in id")             // !CHECKIN_ID_RE
-  public static let badKind      = Self(message: "Only check-ins at set times or random moments can remind")
-  public static let badZone      = Self(message: "Invalid time zone")
-  public static let noTimes      = Self(message: "A check-in at set times needs a time on this device")
-  public static let badWindow    = Self(message: "Invalid random window")           // from/to missing, malformed or equal
-}
+// Util/Checkin/LocalReminderPlanner.swift (owner 03; C-11: built on 04's CheckinModel, CheckinPRNG,
+// Reminders and JSCalendar; ReminderMath, ReminderKind, ClockWindow, ReminderMoment and
+// ReminderInputError are dropped, 00 §5). ReminderSchedule is 04's (Util/Checkin/Reminders.swift).
 public struct PlannedReminder: Sendable, Equatable {
   public var identifier: String      // "checkin.<id>.<date>.<n>"
-  public var fireAt: Int64           // epoch ms
-  public var title: String; public var body: String
-  public var threadId: String        // "checkin-<id>"
-  public var userInfo: JSONObject    // payload()
+  public var fireAt: Int             // epoch ms (00 §5: no Int64)
+  public var title: String; public var body: String   // Reminders.notificationTitle(name), ""
+  public var threadId: String        // Reminders.notificationThread(id): "checkin-<id>"
+  public var userInfo: JSONObject    // the web payload (§2.9)
   public var checkinId: String; public var date: String; public var n: Int
 }
 public struct LocalReminderPlanner: Sendable {
-  public init(horizonDays: Int = 7, limit: Int = 60)
-  public func plan(_ schedules: [ReminderSchedule], now: Int64, isFinished: (_ rkey: String) -> Bool) -> [PlannedReminder]   // sorted by fireAt, then identifier
+  public init(horizonDays: Int = 7, limit: Int = 60, calendar: JSCalendar = .current)
+  /// isFinished takes occurrenceRkey(checkinId:date:n:) (Util/RecordKeys.swift). Sorted by fireAt, then identifier.
+  public func plan(_ schedules: [ReminderSchedule], now: Int, isFinished: (_ rkey: String) -> Bool) -> [PlannedReminder]
 }
 ```
 
@@ -3107,9 +3539,11 @@ App `ReminderCenter` (`@MainActor final class`, `UNUserNotificationCenterDelegat
 `permission() async -> NotificationPermission` (`default|granted|denied`),
 `requestPermission() async -> NotificationPermission`,
 `apply(_ plan: [PlannedReminder]) async` (diff against pending `checkin.*`),
-`cancel(checkinId:) async`, `removeAll() async` (sign-out),
+`cancel(checkinId:) async`, `removeAll() async` (sign-out, and an account
+change before the new account's `apply`, §2.9),
 `removeDelivered(checkinId:date:n:)`, `registerCategories()`, the delegate
-routing `userInfo["url"]`.
+routing `userInfo["url"]`. File: `Tracker/Platform/Notifications/ReminderCenter.swift`
+(00 §5).
 
 ### 3.10 AppVersion
 
@@ -3125,39 +3559,47 @@ public struct AppVersion: Sendable, Equatable { public var version: String; publ
 
 1. **Shared models** (02-store §3.2, models spec): `JSONValue`, `JSONObject`,
    `RepoRecord`, `Substrate`, `KeyValueStore`, `StoreClock`, `IDSource`.
-   Utils spec: `jsTrim`, UTF-16/code-point helpers, TID, pure SHA-256 +
+   Utils spec: `JSText.trim`, UTF-16/code-point helpers, TID, pure SHA-256 +
    `deterministicEntryRkey`, `spaceUri`, `richtext` (`buildRichText`,
    `clampPostText`, `utf8Len`, `postBudget`), `connection`
    (`deriveEntries`, `flattenPaths`), `CHALLENGE_SUBSTRATES`, `appLink`, `og`.
-2. **Net primitives**: `JSEncoding`, `HTTPTransport` + `MockTransport`,
-   `XRPCError`, `AppConfig`. (Unit-test the encoders first: §5.1.)
+2. **Net primitives**: `HTTPTransport` (its query types and
+   `FormURLEncoding` are built, K1.1, with `FormURLEncodingTests`, §5.1) +
+   `MockTransport`, `XRPCError`, `AppConfig`.
 3. **BFF**: `SessionTokenStore` (in-memory), `CallbackQuery` (§5.16),
-   `BFFClient` (with `grants`, the `SCOPE_MISSING` tagging and
-   `requestAccess`), `WriteAccess` (`grantAllowsWrite`, `AccessWords`),
-   `RepoAgent` + `XRPCAgent`, `AuthSession`. Test the state machine against
-   `MockTransport` (§5.2, §5.17).
-4. **Backend native-redirect change** (§2.5) — needed before an end-to-end
-   sign-in on a device; can land in parallel with 2–3. It must cover
-   `step-up.js` as well as `login.js` (§2.2 "Step-up", §5.17), or
-   `requestAccess` answers 400 `BAD_REDIRECT` from the app.
-5. **Public hosts**: `HostSettings`, `PublicAppView`, `IdentityResolver`.
+   `AccountList` (§5.2a), `BFFClient` (with `grants`, the `SCOPE_MISSING`
+   tagging, `requestAccess` and the accounts), `WriteAccess`
+   (`grantAllowsWrite`, `AccessWords`), `RepoAgent` + `XRPCAgent`,
+   `AuthSession`. Test the state machine against `MockTransport` (§5.2,
+   §5.17).
+4. **Backend native-redirect change** (§2.5): built in S0.5, `login.js`,
+   `callback.js` and `step-up.js` with both kinds of address
+   (`check-native-auth.mjs`, 262 checks). What is left before an end-to-end
+   sign-in on a device is the owner's: the https callback's host and path,
+   its `apple-app-site-association` file and the Team ID (I-new-03-2), and
+   the env vars set on the deployed backend.
+5. **Public hosts**: `HostSettings`, `PublicAppView`, `IdentityResolver`;
+   then `IdentityService` (§5.13a), with 11's `SignInIdentity`.
 6. **AppView**: `PostgRESTQuery`, `AppViewClient` (§5.4).
 7. **TrackerService** + `LiveStoreServices` → unblocks the store spec.
 8. **ConnectionService**, **SpaceService** (needs `readSpace`), **PostService**.
 9. **Social reads**: `BskyService` → `LevelingService` + `UserLevelCache` →
    `FeedService` → `NotificationService`; then `ChallengeService`,
    `DiscoveryService`, `FriendsService`, `ReferralService`,
-   `SupporterService` (status + set), `ReportService`.
-10. **Reminders**: `ReminderMath` (or reuse of the check-in model's maths),
-    `LocalReminderPlanner`; app `ReminderCenter`.
+   `SupporterService` (status + set + the two App Store calls, 24 §6.6),
+   `ReportService`.
+10. **Reminders**: `LocalReminderPlanner` on 04's check-in model (C-11);
+    app `ReminderCenter`.
 11. **AppVersion**.
-12. **App target**: `ASWebAuthenticator`, `KeychainTokenStore`,
-    `AppConfig+InfoPlist`, `ReminderCenter`, optional `SupportLinks`.
+12. **App target**: `ASWebAuthenticator` (both `NativeCallback` kinds),
+    `KeychainTokenStore` (with `tokenDids`), `AppConfig+InfoPlist`,
+    `ReminderCenter` (no `SupportLinks`: C-93).
 
 The App Intents / Siri and HealthKit specs (20, 21) call the store, which
 calls these services: they need nothing here beyond the Keychain access group
 (§3.4) so an intent running while the phone is locked after first unlock can
-reach the BFF.
+reach the BFF. Since P9.1 they act as the active account
+(`tokens.activeDid()`, §2.2a); what each does across a switch is theirs.
 
 ---
 
@@ -3167,18 +3609,24 @@ Run TrackerKit tests on Linux with `MockTransport` (scripted responses, a
 request log) and a fixed `StoreClock`/`IDSource`. Expected strings are
 exact unless marked.
 
-### 5.1 Encoding (`JSEncodingTests`)
+### 5.1 Encoding (`FormURLEncodingTests`, built in K1.1; the URL rows in `BFFClientTests` and `IdentityTests`)
+
+The first two rows and the typed `query(items:)` of the third pass in the
+built `FormURLEncodingTests` (00 §5's rename of `JSEncodingTests`, 06's
+suite). `query(items:)` keeps `""` as `f=`; `queryDroppingEmpty` (og.js's
+`qs`) drops it.
 
 | Input | Expected |
 |---|---|
-| `formQuery([("q","c++ a&b"), ("cursor","2026-10-18T19:20:00.123+00:00"), ("r","did:plc:x")])` | `q=c%2B%2B+a%26b&cursor=2026-10-18T19%3A20%3A00.123%2B00%3A00&r=did%3Aplc%3Ax` |
-| `encodeURIComponent("did:plc:abc!*'()~ +")` | `did%3Aplc%3Aabc!*'()~%20%2B` |
+| `FormURLEncoding.query(items: [("q",.string("c++ a&b")), ("cursor",.string("2026-10-18T19:20:00.123+00:00")), ("r",.string("did:plc:x"))])` | `q=c%2B%2B+a%26b&cursor=2026-10-18T19%3A20%3A00.123%2B00%3A00&r=did%3Aplc%3Ax` |
+| `URIComponent.encode("did:plc:abc!*'()~ +")` | `did%3Aplc%3Aabc!*'()~%20%2B` |
 | `HostSettings.xrpcURL("m", [("a",.int(1)),("b",nil),("d",.string("x y")),("e",.bool(false)),("f",.string("")),("g",.list(["p","q"]))])` (default host) | `https://public.api.bsky.app/xrpc/m?a=1&d=x+y&e=false&f=&g=p%2Cq` |
 | `xrpcURL("m", [])` | `https://public.api.bsky.app/xrpc/m` (no `?`) |
 | proxy GET for `listRecords(repo: "did:plc:alex", collection: "to.atpota.tracker.entry", limit: 100, cursor: nil)` | URL `<backend>/oauth/proxy?repo=did%3Aplc%3Aalex&collection=to.atpota.tracker.entry&limit=100`, headers `Authorization: Bearer <t>`, `X-XRPC-Method: com.atproto.repo.listRecords`, no body |
 | typeahead `("mira ok", 8)` | `…/xrpc/app.bsky.actor.searchActorsTypeahead?q=mira+ok&limit=8` |
 | getProfiles `["did:plc:a", "did:web:ex.com"]` query | `actors=did%3Aplc%3Aa&actors=did%3Aweb%3Aex.com` |
-| `BFFClient.loginURL(handle: "alice.bsky.social")` (callback `tracker://oauth/callback`) | `<backend>/oauth/login?handle=alice.bsky.social&redirect_uri=tracker%3A%2F%2Foauth%2Fcallback` |
+| `BFFClient.loginURL(handle: "alice.bsky.social")` (callback `to.atpota.tracker://oauth/callback`) | `<backend>/oauth/login?handle=alice.bsky.social&redirect_uri=to.atpota.tracker%3A%2F%2Foauth%2Fcallback` |
+| the same with callback `https://app.example/oauth/native` | `<backend>/oauth/login?handle=alice.bsky.social&redirect_uri=https%3A%2F%2Fapp.example%2Foauth%2Fnative` |
 | uploadBlob body for bytes `[0,1,2,250,251,252,253,254,255]`, no encoding | `{"blob":"AAEC+vv8/f7/","encoding":"application/octet-stream"}` |
 
 ### 5.2 BFF state machine (`BFFClientTests`)
@@ -3186,16 +3634,17 @@ exact unless marked.
 Each row: stored state → scripted `/oauth/session` → expected result and state.
 
 1. No `backendURL` → `initialize()` = `{ authenticated: false, session: nil }`, `authError == "VITE_BACKEND_URL is not set."`, no request.
-2. `completeSignIn(tracker://oauth/callback?session=abc&did=did:plc:x)`, session 200
+2. `completeSignIn(to.atpota.tracker://oauth/callback?session=abc&did=did:plc:x)`, session 200
    `{ success, authenticated: true, oauthSessionMissing: false, capabilities: { spaces: true }, user: { did: "did:plc:x", handle: "x.test", displayName: "X", avatar: "a", followersCount: 3 } }`
    → `{ authenticated: true, offline: false }`; `tokens.token(for: "did:plc:x") == "abc"`, `activeDid == "did:plc:x"`;
    `session == { did: "did:plc:x", sub: "did:plc:x", handle: "x.test", displayName: "X", avatar: "a" }`;
-   `capabilities.spaces == true`; profile cache key `tracker-backend-profile-did:plc:x` written; `authError == nil`.
+   `capabilities.spaces == true`; profile cache key `tracker-backend-profile-did:plc:x` written; `authError == nil`;
+   `tracker-accounts` lists `did:plc:x` (`handle "x.test"`, `displayName "X"`, `avatar "a"`, `lastUsed` now, not signed out; P9.1).
 3. `completeSignIn(…?error=access_denied)` with no stored token → `{ authenticated: false }`, `authError == "access_denied"`, no session request.
 4. The same with a stored valid token → authenticated, `authError == nil` (stale error dropped).
 5. Stored token, `isKnownOffline() == true` → `{ authenticated: true, offline: true }`, NO request; session from cache when `cache.session.did == did`, else `{ did, sub: did }`; capabilities from cache or `{ spaces: false }`.
 6. Stored token, transport throws → offline as 5. Statuses 500, 503 (`VALIDATION_TRANSIENT_ERROR`), 408, 429 → offline as 5.
-7. 401 `{ code: "FRONTEND_SESSION_INVALID", authenticated: false }` → `{ authenticated: false, session: nil }`; token AND active pointer removed; `userDid` still `"did:plc:x"`; profile cache kept.
+7. 401 `{ code: "FRONTEND_SESSION_INVALID", authenticated: false }` → `{ authenticated: false, session: nil }`; token, active pointer AND profile cache removed (P9.1); `userDid` still `"did:plc:x"`. With `did:plc:x` listed (as row 2 leaves it), the only key left is `tracker-accounts`, listing it with `signedOut: true` (`lastUsed` kept); `accounts()` gives it `signedIn: false`, `active: false`. Unlisted, no key is left and `accounts()` is empty (an unlisted account is never marked, as row 33).
 8. 200 `{ authenticated: false }` → as 7.
 9. 200 `{ authenticated: true, oauthSessionMissing: true, user: { did } }` → authenticated, `needsSignIn == true`, `signInReason == .reauth`; nothing yielded on `statusUpdates` by initialize itself.
 10. `revalidate()`: 401 `{ code: "OAUTH_SESSION_MISSING" }` → `offline false, needsSignIn true, .reauth`, one yield; 401 without code → `.expired`; 400 → `.expired`; 503 or a thrown request → no change, no yield; 200 authenticated → applied, one yield; two concurrent calls → ONE request, both get the same status; no token → returns the status without a request.
@@ -3208,8 +3657,8 @@ Each row: stored state → scripted `/oauth/session` → expected result and sta
 17. `proxyCall` 502 with an HTML body → `XRPCError(502, nil, "Proxy call failed (502)")`.
 18. `proxyCall` 200 `{ success: false, error: "x" }` → throws `XRPCError(200, nil, "x")`.
 19. `proxyCall` with no token → `XRPCError.notAuthenticated` (status nil), no request.
-20. `signOut()` → one `POST <backend>/oauth/logout` with the Bearer; then token, pointer and profile cache removed, session nil, capabilities `{ spaces: false }`, all flags false, one yield. A thrown logout request still clears everything.
-21. `resolveAuthURL` with `Accept: application/json` → `200 { authUrl }` → that URL; `400 { error: "Invalid redirect_uri. Must be an allowed frontend URL." }` → throws with that message (native redirect missing from `NATIVE_REDIRECT_URIS`).
+20. `signOut()` → one `POST <backend>/oauth/logout` with the Bearer; then token, pointer and profile cache removed, session nil, capabilities `{ spaces: false }`, all flags false, one yield; returns nil, and the account is listed `signedOut: true` (added from the session when it wasn't listed). A thrown logout request still clears everything. With another account's token held (`tok-b` for `did:plc:b`, listed): `nextAccount()` is `did:plc:b`; `signOut()` returns `"did:plc:b"`, the pointer is `did:plc:b`, `tok-b` kept, `did:plc:a` listed signed out (P9.1).
+21. `resolveAuthURL` with `Accept: application/json` → `200 { authUrl }` → that URL; `400 { error: "Invalid redirect_uri. Must be an allowed frontend URL." }` → throws with that message (the callback not listed exactly in either native list); `400 { success: false, code: "NATIVE_CONSENT_UNSUPPORTED", error: "This account's server can't be asked to show its consent page, so the app can't sign in to it this way." }` (the scheme kind only, §2.5) → throws `XRPCError(400, "NATIVE_CONSENT_UNSUPPORTED", <that error>)`; `AuthSession.login` sets `authError` to it (C-new-03-8).
 
 Rows 22 to 31 (#166) are the web client's answers, computed by driving
 `oauth-client-backend.js` at HEAD (esbuild bundle, a fake `fetch` and
@@ -3235,6 +3684,29 @@ Each row starts signed in on a 200 session answer carrying `grants`.
     | no token | `.notAuthenticated`, no request | unchanged |
 30. `grantAllowsWrite` (the web's `describeGrant` of each scope, §2.4.14): `atproto transition:generic` → `fm.teal.alpha.feed.play` true; `atproto repo:*` → `x.y.z` true; `atproto repo:to.atpota.tracker.entry` → `to.atpota.tracker.entry` true, `to.atpota.tracker.number` false; `BASE` → `to.atpota.tracker.entryPart` true, `to.atpota.trackerx.y` false; `{ collections: [] }` (the rest defaulted) → `to.atpota.tracker.anything` true; nil grants → nil.
 31. `AuthSession.requestAccess` over a fake `WebAuthenticator` (design rows, no JS counterpart; C-new-03-3): step-up `.already` → `.already`, no sheet; `.authURL` + the sheet returning `to.atpota.tracker://oauth/callback?session=tok-new&did=did%3Aplc%3Ame` → `completeSignIn` stores `tok-new`, re-reads the session (its `grants`), `.granted`; the sheet returning `…/oauth/callback?error=You+signed+in+as+a+different+account.+Nothing+changed%3B+try+again+with+the+account+you+use+here.` → `completeSignIn` re-checks the stored token (`authError` nil once it checks out, as the web's step 9), `.refused("You signed in as a different account. Nothing changed; try again with the account you use here.")`; the sheet cancelled → `.cancelled`, no session request; step-up 409 → `.failed` with `retryAfter == 600`.
+
+Rows 32 to 34 (P9.1) are the web client's answers at `2ac5180`, computed the
+same way (esbuild bundle of `oauth-client-backend.js`, fake storage and
+`fetch`; scratch `p91.mjs`); rows 35 and 36 are designs. Each starts signed
+in as `did:plc:a` (`tok-a`) with `tok-b` stored for `did:plc:b`, listed
+`{ handle: "b.test", lastUsed: 10 }`.
+
+32. `switchTo`: `"did:plc:a"` → `{ ok: true, same: true }`, no request; nil → `{ ok: false, reason: .signedOut }`; `"did:plc:zzz"` (no token) → `.signedOut`, the list unchanged (an unlisted DID is not added). b's session answering 200 → `{ ok: true }`, pointer `did:plc:b`, the check sent `Bearer tok-b`. 503, a thrown request, or `isKnownOffline()` (no request at all) → `{ ok: true, offline: true }`, pointer `did:plc:b`. 401 → `.signedOut`, pointer still `did:plc:a`, `tok-b` removed, b listed `signedOut` (`signedIn: false`). 200 with `oauthSessionMissing: true` → `{ ok: false, reason: .reauth }`, pointer still a. 200 naming another DID → `.signedOut` with `tok-b`, the pointer and the list unchanged.
+33. `checkAccounts()` with `tok-c` stored for an unlisted `did:plc:c`: before it, `accounts()` lists c (`handle` nil, `signedIn` true, `lastUsed` 0). b answering 200 → b refreshed, `lastUsed` still 10; c answering 401 → `tok-c` dropped and c gone from `accounts()` (an unlisted account is never marked signed out). The active account is not asked.
+34. `forgetAccount("did:plc:b")` while `tok-b` is held → false; `forgetAccount("did:plc:a")` (active) → false; `signOutAccount("did:plc:a")` (active) → nothing sent; `signOutAccount("did:plc:b")` → one `POST <backend>/oauth/logout` with `Bearer tok-b`, `tok-b` gone, pointer still a, b listed `signedOut`; then `forgetAccount("did:plc:b")` → true, `accounts()` is a alone.
+35. `AuthSession` over a fake coordinator (design rows, C-new-03-7): `switchAccount(b)` with `flushPending()` answering 2 → `{ ok: false, reason: .pending, pending: 2 }`, no session request, no swap; with `leavePending: true` → `switchTo` as row 32, then `switchStores(to: "did:plc:b")` once; `.signedOut` or `.reauth` → no swap. `signOutAccount(b)` with `deviceClock(of: b) == true` → `{ ok: false, reason: "clock" }`, nothing sent; `discardClock: true` → row 34's request, then `forgetAccountOnDevice(b)`. `logout()` with b signed in → `{ ok: true, next: "did:plc:b" }`, `resetAfterSignOut(carryOn: true)`, then `switchStores(to: "did:plc:b")` once, `hadSession` true; alone → `next` nil, `carryOn: false`, no `switchStores`, `hadSession` false.
+36. Writes as their own account (design rows, 02 C-new-02-11; no JS counterpart): signed in as a with `tok-b` held, `client.agent(as: "did:plc:b").putRecord(repo: "did:plc:b", …)` sends ONE proxy POST with `Bearer tok-b`, the pointer still a. After `signOutAccount("did:plc:b")` (row 34), the same call throws `XRPCError(status: nil, code: "ACCOUNT_CHANGED", message: "Signed out of that account.")` and sends nothing. A 401 `{ code: "FRONTEND_SESSION_INVALID" }` answered to a call `as` b → thrown as row 11's, but `needsSignIn` stays false and nothing is yielded; a 200 to it while `.reauth` → still `.reauth`.
+
+### 5.2a The accounts list (`AccountListTests`; check-shell's "auth · the accounts on this device, pure" group)
+
+Computed with `src/utils/accounts.js` at `2ac5180` (node 22, `TZ=Europe/London`,
+now `2026-10-18T19:20:00Z`; scratch `words.mjs`):
+- `lastHereWords`: `2026-10-18T08:00Z` and `2026-10-17T23:30Z` → `here today`; `2026-10-17T22:59Z` → `here yesterday`; `10-15T12:00Z` → `here 3 days ago`; `10-11T12:00Z` and `10-08T12:00Z` → `here a week ago`; `09-20` → `here 4 weeks ago`; `09-01` → `here 2 months ago`; `07-01` → `here 4 months ago`; `2025-10-01` → `here over a year ago`; a future time (`10-19T08:00Z`) → `here today`; 0 or NaN → `""`.
+- `accountMeta`: `{ handle: "alex.bsky.social", lastUsed: <yesterday> }` → `@alex.bsky.social · here yesterday`; no handle and `lastUsed` 0 → `did:plc:a`. `accountLabel`: `@alex.test`, else the display name `Alex`, else the DID (also when the handle is DID-shaped); an empty entry or nil → `""`.
+- `accountsRowValue`: 0, 1 → `""`; 2 → `2 signed in`; `"3"` → `3 signed in`; -2 → `""`.
+- `switchPendingWords(1, { handle: "mira.test" })` → `One change hasn’t synced yet. It stays on this device and syncs when you’re back as @mira.test.`; `(3, nil)` → `3 changes haven’t synced yet. They stay on this device and sync when you’re back as this account.`; `(2, { displayName: "Mira" })` → `…when you’re back as Mira.` `carryOnWords({ handle: "jonas.test" })` → `You’ll carry on as @jonas.test.`
+- `sortAccounts` drops entries without a `did:` DID, keeps the newest of a repeated DID, reads an infinite `lastUsed` as 0, and a DID-shaped or `handle.invalid` handle as nil. Twelve kept: a thirteenth evicts the oldest signed-out entry (of `did:plc:3` and `did:plc:7`, the older); with none signed out, the oldest (`did:plc:0`).
+- `rememberAccount` keeps the old handle where the new one is empty or DID-shaped (a new `handle.invalid` still wins, and the entry's cleaning reads it nil), and the old name and face where the new ones are empty (a DID-shaped name or face is taken as it is); it sets `lastUsed` and clears `signedOut`; `refreshAccounts` keeps `lastUsed` and `signedOut`. `needsRefresh`: a complete entry false, no handle true, no avatar true. `readAccounts` of bad JSON or a non-array → `[]`.
 
 ### 5.3 Store contract (`RetryableTests`, shared with 02-store)
 
@@ -3272,7 +3744,13 @@ Responses (`AppViewClientTests`):
 
 ### 5.5 `TrackerService`
 
-- `todayLocalDate(<7 March 2026, 00:30 local>)` → `"2026-03-07"` (local, not UTC).
+`TrackerServiceTests` absorbs 01 §6.15 (C-29). The pure rows (the sorts,
+`stripLinkedDone`, `projectPercent`, `dayKey`) now test 01's built
+`RecordOrder`, `RecordBuilders` and `JSCalendar` (`RecordOrderTests`,
+`RecordBuilderTests`, `JSCalendarTests` pin vectors of their own);
+`TrackerServiceTests` keeps these as written, through the built names.
+
+- `JSCalendar.current.dayKey(<7 March 2026, 00:30 local>)` → `"2026-03-07"` (local, not UTC; was `todayLocalDate`).
 - `buildAtUri("did:plc:x", "to.atpota.tracker.number", "3k")` → `"at://did:plc:x/to.atpota.tracker.number/3k"`.
 - `deterministicEntryRkey("at://did:plc:alexrivera/to.atpota.tracker.number/3kabc", "2026-10-18")` → `"fzvlox5h7g365"`;
   `("at://did:plc:abc/to.atpota.tracker.number/3l2b3c4d5e6f7", "2026-01-01")` → `"ijqza7wztfepw"`;
@@ -3395,8 +3873,8 @@ From `scripts/check-referrals.mjs`, `scripts/check-moderation.mjs`, `scripts/che
 - `readReferralCount`: error answer → nil; thrown → nil; no row → 0; `{referrals: 4}` → 4; no AppView → nil. `loadReferralCount` error → 0.
 - `buildInviteLink(handle: "@alex.bsky.social")` with web origin `https://app.example` → `https://app.example/?ref=alex.bsky.social`; with `path: "challenge/x"` and params `[("c","at://did:plc:a/to.atpota.tracker.challenge/1"), ("e","")]` → `https://app.example/challenge/x?ref=alex.bsky.social&c=at%3A%2F%2Fdid%3Aplc%3Aa%2Fto.atpota.tracker.challenge%2F1`.
 - `captureRef(from: https://app.example/?ref=mira.bsky.social)` → `"mira.bsky.social"`, stored under `tracker-pending-ref`; a URL without `ref` → the stored value.
-- `readSupporterSet(["did:plc:a","did:plc:b"])` answering `[{did:"did:plc:a"}]` → `{"did:plc:a"}`; an error answer → nil; thrown → nil; no AppView → nil (even for `[]`); `[]` with an AppView → `[]`, no request.
-- `fetchSupportInfo`: 200 `{success:true, authenticated:true, stripeConfigured:true, supporter:{active:true,tier:"monthly",source:"stripe"}}` → `{ok:true, supporter:{true,"monthly","stripe"}, stripeConfigured:true}`; 200 `{success:true, supporter:null, stripeConfigured:true}` → `{ok:true, supporter:nil, true}`; 503 → unknown; 200 non-JSON → unknown; 200 `{success:false}` → unknown; no token → unknown and no request; `stripeConfigured: "yes"` → nil.
+- `readSupporterSet(["did:plc:a","did:plc:b"])` answering `[{did:"did:plc:a"}]` → `{"did:plc:a"}`; an error answer → nil; thrown → nil; no AppView → nil (even for `[]`); `[]` with an AppView → `[]`, no request. The query reads the sql/027 view: `select=did&status=eq.active&did=in.(…)`.
+- `fetchSupportInfo`: 200 `{success:true, authenticated:true, stripeConfigured:true, appStoreConfigured:false, supporter:{active:true,tier:"monthly",source:"stripe",sources:["stripe"]}}` → `{ok:true, supporter:{true,"monthly","stripe",["stripe"]}, stripeConfigured:true}`; a supporter without `sources` (an older backend) → `sources == ["stripe"]` when active, `[]` when not (24 §6.6); 200 `{success:true, supporter:null, stripeConfigured:true}` → `{ok:true, supporter:nil, true}`; 503 → unknown; 200 non-JSON → unknown; 200 `{success:false}` → unknown; no token → unknown and no request; `stripeConfigured: "yes"` → nil. `appAccountToken` and `verifyAppStore` are 24 §10.1's cases (in `SocialServicesTests`, 00 §4).
 - `ReportService.reasons.map(\.value)` == `["spam","harassment","inappropriate","misleading","other"]` (== backend `REASONS`); `detailsMax == 1000`; `subjectLabels == ["account":"account","tracker":"tracker","entry":"entry","challenge":"challenge"]`; `subjectLabel("entry") == "entry"`, `subjectLabel("nope") == "content"`, `subjectLabel(nil) == "content"`.
 - `submitReport` body for `{type:"entry", uri:U, did:D, collection:"to.atpota.tracker.entry"}`, reason `spam`, details 1200 × "x" → `details` has 1000 units; details `""` → `"details": null`; `subject == nil` → no `subjectType` key (JSON drops undefined) and nulls for the rest.
 - Errors: no backend → `XRPCError(nil, "not_configured", "Reporting is not configured.")`; no token → `XRPCError(401, nil, "You must be signed in to report.")`; 429 `{code:"rate_limited", error:"Too many reports. Try again later."}` → `(429, "rate_limited", that)`; 503 `{code:"not_configured"}` → `(503, "not_configured", …)`; 401 `{authenticated:false}` → `(401, nil, "Report failed (401)")`; 200 `{success:true, duplicate:true, report:{id:7}}` → returns `{id:7}`.
@@ -3412,7 +3890,31 @@ From `scripts/check-referrals.mjs`, `scripts/check-moderation.mjs`, `scripts/che
 - `resolveHandleToDid("nobody.test")` with a 400 → throws `"Failed to resolve handle nobody.test: HTTP 400"`.
 - `getRecordFromPds` 400 → throws `HTTPStatusError(400, "getRecord 400 for <did>/<collection>/<rkey>")`; 200 without `uri` → `at://did/collection/rkey`, `cid` nil, `value [:]`.
 
-### 5.14 Reminders (`ReminderMathTests`, from `backend/scripts/check-push.mjs`, `scripts/check-reminders.mjs` + computed)
+### 5.13a The sign-in lookup (`IdentityServiceTests`, P9.1)
+
+Computed by driving `src/services/identityService.js` at `2ac5180` (node 22,
+a fake `fetch`, the default hosts; scratch `ident.mjs`). `alice.test`'s
+profile is `{ did: "did:plc:alice", handle: "alice.test", displayName: "Alice", avatar: "https://cdn/a.jpg" }`;
+its PLC document names the PDS `https://morel.us-east.host.bsky.network`,
+whose protected-resource metadata lists `https://bsky.social`.
+- `resolveSignInIdentity("alice.test")` → `{ did: "did:plc:alice", handle: "alice.test", displayName: "Alice", avatar: "https://cdn/a.jpg", host: "bsky.social" }`, after exactly `https://public.api.bsky.app/xrpc/app.bsky.actor.getProfile?actor=alice.test`, `https://plc.directory/did%3Aplc%3Aalice`, `https://morel.us-east.host.bsky.network/.well-known/oauth-protected-resource`. The metadata answering 404 → the same, `host` from `hostLabelForPds` (`bsky.social`).
+- `getProfile` and `resolveHandle` both 400 for `bob.test` → `IdentityNotFound` (`No account found for bob.test`); `resolveHandle` 502 or a thrown request → `IdentityLookupFailed` (`Could not look up bob.test`); `resolveHandle` 200 `{ did: "did:plc:alice" }` → `{ did: "did:plc:alice", handle: "bob.test", displayName: nil, avatar: nil, host: "bsky.social" }`.
+- `"did:plc:zzz"` with its profile 404 → `{ did: "did:plc:zzz", handle: nil, displayName: nil, avatar: nil, host: nil }` after `…getProfile?actor=did%3Aplc%3Azzz` and `https://plc.directory/did%3Aplc%3Azzz` (no `resolveHandle`). A document with no PDS → `host` nil, no metadata request.
+- `loadAccountProfiles(["did:plc:a", "x", "did:plc:a", "did:web:b.test"])` sends one `https://public.api.bsky.app/xrpc/app.bsky.actor.getProfiles?actors=did%3Aplc%3Aa&actors=did%3Aweb%3Ab.test`; 404 → `[:]`; 200 `{ profiles: [{ did: "did:plc:a", handle: "handle.invalid", displayName: "A" }, { did: "nope" }] }` → `["did:plc:a": { handle: nil, displayName: "A", avatar: nil }]`; `[]` → `[:]` with no request; 30 DIDs → 25 `actors=`.
+- A cancelled task → `CancellationError` from `resolveSignInIdentity` and `resolveSignInHost`, `[:]` from `loadAccountProfiles` (design rows; the JS rejects with the abort).
+
+### 5.14 Reminders (`ReminderPlannerTests`, from `backend/scripts/check-push.mjs`, `scripts/check-reminders.mjs` + computed)
+
+00 §5 renames the suite (was `ReminderMathTests`), and C-11 moves the maths
+onto 04's check-in model: `seedFor` and `LCG` are `CheckinPRNG`'s,
+`randomMinutes` and the moments `CheckinModel`'s (`occurrencesFor`),
+`zonedInstant`, `localDay` and `offsetAt` `JSCalendar`'s, `reminderText`'s
+title `Reminders.notificationTitle`, `isPausedAt` `Reminders.isPausedAt`,
+`isStale` `Reminders.staleSeconds`, and `occurrenceRkey` the built
+`occurrenceRkey(checkinId:date:n:)` (`RecordKeyTests` passes). The rows
+below hold through those names; `normalizeScheduleInput` has no iOS caller
+(C-11 drops `ReminderInputError`), so its row stays only as the server's
+reference.
 
 - `seedFor("mood-sample", "2026-10-12") == 4209292753`; `seedFor("evening", "2026-10-18") == 534634567`.
 - `LCG(seed: 4209292753)` → `0.8589852442964911`, `0.6498305897694081`, `0.4985038968734443`.
@@ -3446,16 +3948,31 @@ From `scripts/check-referrals.mjs`, `scripts/check-moderation.mjs`, `scripts/che
 - Parity (`check-reminders.mjs`): for the five cases there (EVENING with `["20:30"]`; times ×2 on days `[6,7]` with three device times; MOOD with no window; MOOD `22:00–02:00`; random ×24 `06:00–23:30`), `momentsForDay` over 21 days from `2026-10-12` equals the check-in model's `occurrencesFor(...).filter(at)` moments.
 - Planner: `LocalReminderPlanner(horizonDays: 7).plan([LONDON_EVENING], now: 2026-10-18T19:20Z)` → 14 requests, first `checkin.evening.2026-10-18.2` at `2026-10-18T19:30Z`, second `checkin.evening.2026-10-19.1` at `06:00Z`, last `checkin.evening.2026-10-25.1` at `2026-10-25T07:00Z` (after the clocks go back); with `pausedUntil 2026-10-20T00:00Z` → 11, first `2026-10-20.1`; an occurrence marked finished drops exactly its request; a `limit` of 5 keeps the 5 earliest across all schedules.
 
-### 5.15 Backend tests to add with the native-redirect change (Node, `backend/scripts/check-native-auth.mjs`)
+### 5.15 Backend checks for the native redirect (built in S0.5: `backend/scripts/check-native-auth.mjs`, 262 checks)
 
-With `FRONTEND_URL=https://app.example`, `NATIVE_REDIRECT_URIS=tracker://oauth/callback`:
-- `isAllowedNativeRedirect("tracker://oauth/callback")` true; `"tracker://oauth/callback?x=1"`, `"tracker://oauth/callback?signin=n1"` (no nonce can ride it), `"tracker://oauth/callback#f"`, `"tracker://evil/callback"`, `"tracker://oauth/other"`, `"other://oauth/callback"`, `"https://app.example/"` false.
-- `isAllowedFrontend("tracker://oauth/callback")` false; with `FRONTEND_URL=tracker://x` still false (opaque-origin guard); `isAllowedRedirect("https://app.example/s?x")` true; `isAllowedRedirect("https://app.example/profile/x?tab=1&signin=0123")` true (the web's nonce on its redirect).
-- login: `redirect_uri=tracker://oauth/callback` → not 400; `redirect_uri=evil://x` → 400.
-- callback success with appState `{redirect_uri:"tracker://oauth/callback"}` → `302 Location: tracker://oauth/callback?session=<64 hex>&did=did%3Aplc%3Aalice` (the DID form-encoded by `searchParams.set`); with a web appState `{redirect_uri:"https://app.example/profile/x?signin=n1"}` → `https://app.example/profile/x?signin=n1&session=<64 hex>&did=did%3Aplc%3Aalice` (the nonce kept).
-- callback `?error=access_denied&error_description=Denied&state=<key>` whose stored appState names the native redirect → `302 Location: tracker://oauth/callback?error=Denied` (`withError`), answered without the 8 s replay wait; no `error_description` → `tracker://oauth/callback?error=access_denied`; the same with a web appState → `https://app.example/?error=Denied` (`withError(FRONTEND_URL, …)`, as HEAD answers today); an unknown state → `https://app.example/?error=This+sign-in+link+has+expired+or+was+already+used.+Please+sign+in+again.` (form encoding, `+` for spaces; HEAD gives the same today).
-- replay of the same callback (same UA) within 5 min → the same native Location.
-- Unchanged HEAD behaviour the new script should pin first (computed against `backend/api/oauth/callback.js` at `71efad6` with `oauth-client`/`oauth-storage` stubbed): `?error=access_denied&error_description=User%20denied%20it` → `https://app.example/?error=User+denied+it`; a thrown `Authentication failed: boom, a, b` with nothing to replay → `https://app.example/?error=Authentication+failed%3A+boom%2C+a%2C+b`; a native appState today → `https://app.example/?session=…&did=…` (refused by `isAllowedFrontend`, so the token goes to the web root: the reason for this change).
+Run by `cd backend && npm run check` (262 of 262 pass). With
+`FRONTEND_URL=https://app.example`, `NATIVE_REDIRECT_URIS=to.atpota.tracker://oauth/callback`
+and `NATIVE_HTTPS_REDIRECTS=https://app.example/oauth/native,https://login.example/oauth/native`;
+every redirect is a 307. The rows this section first proposed, as built:
+- `isAllowedNativeRedirect("to.atpota.tracker://oauth/callback")` true; false for the same with `?x=1`, `?signin=n1` (no nonce can ride it), `#f`, a bare `?` or `#`, a trailing `/`, space, tab or newline; for `to.atpota.tracker://evil/callback`, `…//oauth/other`, `other.app://oauth/callback`, `tracker://oauth/callback` (the old address), `https://app.example/`; and for the forms a parser reads as the same address (`TO.ATPOTA.TRACKER://oauth/callback`, `…//OAUTH/callback`, `…/oauth/./callback`, `…/oauth/x/../callback`, `…/oauth/call%62ack`). A non-string (an array, an object, nil, `""`, 0) → false.
+- `isAllowedFrontend` refuses every opaque origin (`to.atpota.tracker://…`, `tracker://…`, `data:`, `file:`, `javascript:`, `about:blank`, `blob:null/…`) and `blob:https://app.example/1234`; with `FRONTEND_URL=tracker://x` it still admits nothing; `isAllowedRedirect("https://app.example/s?x")` and `("https://app.example/profile/x?tab=1&signin=0123")` true. Both lists unset: `isAllowedRedirect` equals `isAllowedFrontend` on every sample.
+- login: the scheme address → 200 `{ success, authUrl, handle, message }`, state `{ redirect_uri, timestamp }`, `prompt: 'consent'`, and nothing else passed on (`prompt=none`, `display`, `login_hint` dropped); without `Accept: application/json` a 307 to the authorize URL. `evil://x`, `…?signin=n1`, `#f`, `tracker://oauth/callback`, the upper-case scheme, `data:`, `blob:`, another host, or `redirect_uri` given twice → 400, before the account's server is asked.
+- callback success with the scheme address in state → `Location: to.atpota.tracker://oauth/callback?session=<64 hex>&did=did%3Aplc%3Aalice`; with a web state `https://app.example/profile/x?signin=n1` → `…?signin=n1&session=<64 hex>&did=did%3Aplc%3Aalice` (the nonce kept).
+- callback denial with the scheme address in state → `to.atpota.tracker://oauth/callback?error=Denied` at once (no replay wait, the state row spent, no session made); no `error_description` → `…?error=access_denied`; a web sign-in's denial → `https://app.example/?error=Denied`; a spent or unknown state, or a `state` param written as our JSON, → the root.
+- an unknown state → `https://app.example/?error=This+sign-in+link+has+expired+or+was+already+used.+Please+sign+in+again.`; a replay (same user agent within 5 minutes) → the same native Location, no second session; another user agent → the expired-link error at the root.
+- Pinned first, with both lists unset (the web's answers, unchanged): `?error=access_denied&error_description=User%20denied%20it` → `https://app.example/?error=User+denied+it` (the state row left alone); a failed exchange → `https://app.example/?error=Authentication+failed%3A+boom%2C+a%2C+b`; a state naming the native address → the web root with the session (refused as a redirect).
+
+Added by S0.5, beyond the first proposal:
+- Each list's entry rules (§2.5): `to.atpota.tracker:/callback` is a URI too; `https://app.example/oauth/native/` is its own address; ignored, each with a warning naming its env var: `myapp://cb`, `javascript://…`, any query, fragment, user or port, `https://APP.example/oauth/native` (the warning says how to write it), `localhost`, `.local`, an IP, `[::1]`, a dotless host, the site's root, more than 512 characters, and an entry put in the other list. A scheme list set → a start-up warning that any app can claim a scheme.
+- `nativeRedirectKind`: each list's own entries only; an https entry on another host is a redirect but never a frontend, and nothing else on that host is.
+- login, the https kind: 200 with no param passed on and no prompt, its server's metadata never read, even for a server that lists no `consent`; any other address on FRONTEND_URL's origin is the web's, params and all.
+- login, the scheme kind: `prompt_values_supported` without `consent`, empty or absent → `400 { success: false, code: 'NATIVE_CONSENT_UNSUPPORTED', error: … }` with no sign-in started and no state stored (also without `Accept: application/json`, never a redirect); a web sign-in never asks; a server that can't be resolved → 500.
+- callback, the https kind: the session, a repeat, a denial and a failed exchange each land at the exact address; with the https kind alone a denial still goes back to the app.
+- failures after the state was read → back to the app, never with a session (`…?error=Supabase+client+not+available` when the session can't be kept).
+- step-up (§2.4.13): the scheme or https address → 200 `authUrl`, state `{ redirect_uri, expect_did, … }`, no prompt; the callback hands the new session to the app, or the other-account error with no session; a variant address → 400 `BAD_REDIRECT`; no session → 401; both lists unset → `BAD_REDIRECT` as before, the web's step-up unchanged.
+- the library's `OAuthCallbackError` carries our state on a denial, none for an unknown state; `handleCallback` keeps it as `appState`.
+- every Location: a session only at an allowed address and never beside an error; no session token reaches a log.
+- the client metadata's `redirect_uris` is the BFF's https callback alone, no native address in it.
 
 ### 5.16 The sign-in trip (`CallbackQueryTests`; plus web-only reference vectors)
 
@@ -3486,7 +4003,7 @@ by running `oauth-client-backend.js` at `71efad6` in node 22; the Swift
   (the pending `ref` still captured afterwards); a URL with none of the four
   (`…/friends/groups?group=at%3A%2F%2Fdid%3Aplc%3Aa%2Fspace%2Fto.atpota.tracker.group%2F3kg`)
   is returned unchanged.
-- `completeSignIn(tracker://oauth/callback?session=abc&did=did%3Aplc%3Ax)` reads
+- `completeSignIn(to.atpota.tracker://oauth/callback?session=abc&did=did%3Aplc%3Ax)` reads
   `session "abc"`, `did "did:plc:x"` (§5.2 row 2). Design check (the §2.5
   rule, not a JS vector): a universal link carrying
   `?session=abc&did=did:plc:x` handed to the router → stripped, no token
@@ -3532,9 +4049,11 @@ from `hooks/useWriteAccess.js#accessWords` at HEAD (esbuild bundle; scratch
 `grantAllowsWrite` and the client rows: §5.2 rows 22 to 31.
 
 **Backend reference vectors** (web-only, Node; not ported). They pin the
-answers the client above reads, and they are what S0.5's native-return
-change (§2.5) must keep for the web while it adds the app's return to
-`login.js` and `step-up.js`. Computed by `require`-ing the HEAD copies of
+answers the client above reads, computed before S0.5; S0.5 kept every web
+answer here, changed the three rows marked "(before S0.5)" for a listed
+native address (`check-native-auth.mjs` pins the new ones, §5.15), and
+moved every redirect from 302 to 307 (Vercel's `res.redirect` default; the
+code is unchanged). Computed by `require`-ing the HEAD copies of
 `backend/api/oauth/{step-up,proxy,upload-blob,session,callback,login}.js`
 and `backend/api/client-metadata.js` with the real `lib/config.js`,
 `lib/scopes.js` and `lib/scope-registry.js`, and stubs for
@@ -3552,7 +4071,7 @@ registry tables) and `@atproto/api` (scratch `be/harness.cjs`, `stepup.cjs`,
 | session store transient | 503 | `{ success:false, error:'Session validation temporarily unavailable, please retry', code:'VALIDATION_TRANSIENT_ERROR' }` |
 | token unknown | 401 | `{ success:false, error:'Invalid or expired session', code:'FRONTEND_SESSION_INVALID' }` |
 | GET | 405 | `{ success:false, error:'Method not allowed' }` |
-| `redirect_uri: "to.atpota.tracker://oauth/callback"` (today) | 400 | `{ success:false, error:'Invalid redirect_uri. Must be an allowed frontend URL.', code:'BAD_REDIRECT' }` |
+| `redirect_uri: "to.atpota.tracker://oauth/callback"` (before S0.5; now 200 `{ success, authUrl, collections }` when it is listed, state `expect_did` the caller's DID, no prompt) | 400 | `{ success:false, error:'Invalid redirect_uri. Must be an allowed frontend URL.', code:'BAD_REDIRECT' }` |
 | `redirect_uri: "https://evil.example/"` | 400 | the same |
 | `ok` as `redirect_url` (the alias), `collections: []` | 400 | `{ success:false, error:'Name at least one collection.', code:'NO_COLLECTIONS' }` |
 | 11 collections | 400 | `{ success:false, error:'Ask for at most 10 collections at a time.', code:'TOO_MANY' }` |
@@ -3603,20 +4122,22 @@ three tries → 200, `oauthSessionMissing: true`, `grants: null`, `user: { did }
 when the profile read fails too (2400 ms of restore waits).
 
 `GET /oauth/callback` (state from step-up: `redirect_uri` `ok`, `expect_did: "did:plc:me"`, `add: [fm]`):
-the account that came back is `did:plc:other` → 302
+the account that came back is `did:plc:other` → 307
 `https://app.example/trackers/x/edit?signin=abc&error=You+signed+in+as+a+different+account.+Nothing+changed%3B+try+again+with+the+account+you+use+here.`
-(no session made); it is `did:plc:me` → 302
+(no session made); it is `did:plc:me` → 307
 `https://app.example/trackers/x/edit?signin=abc&session=tok-new&did=did%3Aplc%3Ame`,
 after `forgetGrant("did:plc:me")` and `rememberWanted` of `[fm]`. A native
-redirect in the state today → `https://app.example/?session=tok-new&did=did%3Aplc%3Ame`
-(the web fallback; §2.5 changes this).
+redirect in the state (before S0.5) → `https://app.example/?session=tok-new&did=did%3Aplc%3Ame`
+(the web fallback); since S0.5 a listed one → `to.atpota.tracker://oauth/callback?session=<token>&did=did%3Aplc%3Ame`
+(§2.5).
 
 `GET /oauth/login`: no wanted collections → the scope is `BASE` (a caller's
 `scope=atproto transition:generic` is ignored); `fm` and an undeclared
 `org.example.undeclared` wanted → the scope ends `…, repo:fm.teal.alpha.feed.play`
 (the undeclared one dropped); the AS answering `undeclaredScope` → a second
 `generateLoginUrl` with `BASE`, 200; `redirect_uri=to.atpota.tracker://oauth/callback`
-today → 400 `{ success:false, error:'Invalid redirect_uri. Must be an allowed frontend URL.' }` (no code).
+before S0.5 → 400 `{ success:false, error:'Invalid redirect_uri. Must be an allowed frontend URL.' }` (no code);
+since S0.5, listed → 200 with `prompt: 'consent'` (§2.5), unlisted → that 400.
 
 `GET /oauth-client-metadata.json` (`vercel.json` rewrites it to
 `/api/client-metadata`; two registered NSIDs, `fm.teal.alpha.feed.play`
@@ -3649,15 +4170,15 @@ the bare `repo:app.bsky.feed.post`; headers `Content-Type: application/json`,
 
 ## 6. Open questions (for the owner)
 
-1. **Native callback**: scheme `tracker://oauth/callback` (matches specs 11/13) or a reverse-DNS scheme / universal link; and whether to add the one-time code exchange (§2.5) instead of `?session=` in the redirect. The web's `?signin=` nonce (P6.19) does not change this: the port's equivalent is structural (no URL type, every other received URL stripped, §2.5), and the exchange is still the only answer to the token in a redirect log.
+1. **Native callback** (I-new-03-2): S0.5 answered the kind: a claimed https address (`NATIVE_HTTPS_REDIRECTS`) is the one to use, `to.atpota.tracker://oauth/callback` (C-15) the fallback with its forced consent page. Still the owner's: the https host and path (a path on the web app's own host, e.g. `https://<frontend>/oauth/native`, safe only under §2.5's two conditions, or another host), its `apple-app-site-association` file and the Team ID, and a check on a Mac that an `.https` callback needs the `webcredentials:` associated domain; and whether to add the one-time code exchange (§2.5, I-10, not built) instead of `?session=` in the redirect. The web's `?signin=` nonce (P6.19) does not change this: the port's equivalent is structural (no URL type, every other received URL stripped, §2.5), and the exchange is still the only answer to the token in a redirect log.
 2. **Sign-out scope**: `/oauth/logout` deletes every frontend session of the DID, so signing out on the iPhone signs the web app out too (and vice versa). Keep, or add a "this device only" logout?
 3. **30-day fixed session**: the BFF token never renews; users re-sign-in monthly on every device. Add sliding expiry or a renew endpoint?
 4. **Reminders**: confirm local notifications replace web push on iOS (no APNs in the backend; D-1 then holds without exception) and the native copy (spec 11 §7.4).
-5. **Supporters on iOS**: hide Stripe (App Store 3.1.1) and show status read-only, link out where allowed, or move to StoreKit 2 (App Store Server Notifications into `trackerapp_supporters`)? Stripe's success/cancel URLs point at the web app's `/settings`.
+5. **Supporters on iOS**: decided (I-6, 2026-10-20; C-93): StoreKit 2 through the App Store endpoints, 24 owns it, and its backend is built (S0.7). Nothing left here.
 6. **Web origin on iOS**: invite links, `/s` share URLs and OG image URLs need the web app's public origin (`VITE_APP_URL`); confirm the production URL and whether those links should open the iOS app as universal links.
 7. **AppView/PLC overrides**: expose the custom AppView and PLC directory settings in iOS Settings (the web reads them from localStorage only)?
 8. **`or` filter quoting**: block exclusion embeds the viewer DID unquoted in `or=(did.eq.<did>,…)`; a `did:web` with dots may parse differently in PostgREST. Keep parity or quote?
-9. **Write access to another app's records on iOS** (#166, I-new-03-1): the web has `requestAccess` and `useWriteAccess` with no caller. Port the API only (the default), or also a screen that asks? Either way the backend's native return must cover `step-up.js` (§2.2 "Step-up").
+9. **Write access to another app's records on iOS** (#166, I-new-03-1): the web has `requestAccess` and `useWriteAccess` with no caller. Port the API only (the default), or also a screen that asks? The backend's native return covers `step-up.js` since S0.5 (§2.5 "Step-up from the app").
 
 ---
 
@@ -4100,6 +4621,97 @@ timing is untested; the SQL was read, not applied; `loadSpaceBundle`'s
 "grants absent" case was confirmed by reading `data.grants || null`, not
 run (the harness's default argument masked it).
 
+### Reconcile (2026-12-17: web ddecb23 → 2ac5180, and what the build found)
+
+Scope: the cited web files that changed between `ddecb23` and `2ac5180`
+(`oauth-client-backend.js`, `src/hooks/useAuth.js`, `src/utils/updateGate.js`,
+`src/state/{trackerStore,spaceStore,checkinDevice}.js`,
+`constants/spaces.js`; new, `src/services/identityService.js`,
+`src/utils/{accounts,signInIdentity}.js`), with #173's own edits to this
+file (§1.1, §2.2, §2.2a) checked against the code and completed; this
+branch's S0.5 and S0.7 as built (`backend/lib/config.js`,
+`lib/oauth-client.js`, `api/oauth/{login,callback,step-up}.js`,
+`api/stripe/*`, `api/appstore/*`, `sql/027_supporters_apple.sql`,
+`src/services/supporterService.js`; `backend-results.txt`'s decisions,
+O1 to O4 and its summary); TrackerKit as built (`Util/Core/FormURLEncoding.swift`,
+`Net/HTTPTransport.swift`, `Model/{Collections,RecordOrder,RecordBuilders}.swift`,
+`Util/RecordKeys.swift`); and the rulings that name this spec (00 C-6,
+C-11, C-15, C-29, C-33, C-93, C-96, 00 §3.7 and §5; 02's C-new-02-10 and
+C-new-02-11; 11's C-new-11-3 and C-new-11-4; 13's `SignOutResult.next`
+and `switchStores(to:)`; 24 §6.6).
+Run: `cd backend && npm run check` (check-push passes, check-native-auth
+262 of 262, check-appstore 184 of 184); `scripts/check-shell.mjs` (870)
+and `check-oauth-scopes.mjs` (52 of 52); `swift test` filtered to
+`FormURLEncodingTests`, `RecordOrderTests`, `RecordKeyTests` and
+`RecordBuilderTests` (27 tests, 4 suites, pass); node 22 harnesses in
+scratch over the web's `oauth-client-backend.js`, `accounts.js` and
+`identityService.js` (a fake `fetch` and storage) for §5.2's new rows,
+§5.2a and §5.13a.
+
+| Section | Change | Rests on |
+|---|---|---|
+| Header table | the accounts row (P9.1); Backend HTTP names S0.5's files and S0.7's `appstore/*`; SQL through `027`; `check-native-auth.mjs` | #173, S0.5, S0.7 |
+| §1.1 | `_inSession`, `_readAccounts`/`_writeAccounts`/`_emitAccounts`; `switchTo` answers `same` | `oauth-client-backend.js` |
+| §1.5 | #172's reveal mark (`tracker-update-reveal`, `CARRY_MS`, `wantsUpdateReveal`): not ported | `updateGate.js` (#172) |
+| §1.20 | `startCheckout` posts `plan` and `session_token`; `supporter.sources`; `readSupporterSet` reads 027's view; iOS is 24's (C-93) | `supporterService.js`, S0.7 |
+| §1.22 | login, callback and step-up take the native address (S0.5); logout also serves `signOutAccount`; checkout session-bound; the Stripe POSTs not on iOS (C-93); the three `/api/appstore/*` rows, not rewritten (O3) | S0.5, S0.7, P9.1 |
+| §1.23 (new) | `identityService.js`: the two timeouts, the three exports | `identityService.js` (new) |
+| §1.24 (new) | `accounts.js` and `signInIdentity.js`'s exports; who ports which (C-new-11-3) | both new |
+| §2.1 | items 8 and 9: `JSText.trim`; the built `Array.stableSorted(by:)` | 00 §5, K1.2 |
+| §2.2 | step-up's native return holds since S0.5 | `step-up.js` |
+| §2.2a | checked against the code and completed: `active` is `_inSession`; only a listed account is marked; the re-sort; `switchTo`'s no DID, wrong DID (nothing changed), `pending`, `leavePending`, `to`; `checkAccounts`' DID check; `signOutAccount`'s `clock` (every call until `discardClock`, no window); `forgetAccount`, `nextAccount`, `updateProfiles`; `signOutEverywhere` → `{ ok, next }`; the sign-in lookup in three steps; the iOS paragraph (a token per DID, the active pointer for the store, widget, intents and Health, the in-process swap rebinding the same stores, writes sent as their own account, 11 §11.3 for the sheet, the `canLeave()` ask) | `oauth-client-backend.js`, `useAuth.js`, `identityService.js`; node; C-new-02-10, C-new-02-11, I-new-12-4 |
+| §2.4.1 | `isAllowedRedirect`; a native redirect passes no params on; the scheme kind's consent check (`NATIVE_CONSENT_UNSUPPORTED`, 500 when unresolved); the authorize options per kind; 307 | S0.5 `login.js` |
+| §2.4.2 | every redirect 307 (the `OPTIONS` preflight 200); a denial through the library when a native list is set; `isAllowedRedirect` on success and replay; failures after the state was read go back to the app; what is logged | S0.5 `callback.js`, `oauth-client.js` |
+| §2.4.4 | `logout.js` logs the token's first 20 characters; the Swift client logs no part of a token | `logout.js` line 48 |
+| §2.4.10 | checkout session-bound (`plan` only, the session's DID, 401 and 503); the portal's 404 for an App Store or Patreon supporter; the status's `appStoreConfigured` and `sources`; the webhook's secret; the App Store endpoints (`not_configured` also without Supabase) | S0.7 |
+| §2.4.11 | `isAllowedFrontend`'s guards (opaque origin, http(s) only, null-origin entries skipped); the two native lists, `nativeRedirectKind`, `isAllowedRedirect` | S0.5 `config.js` |
+| §2.4.13 | `isAllowedRedirect`; a native address adds no prompt or consent check (O2) | S0.5 `step-up.js` |
+| §2.5 | rewritten as built: why, the two kinds and their entry rules, the exact match, Login, Callback, Step-up from the app, the callback address (I-new-03-2, O1, O4), the code exchange not built (I-10), the native flow on `AppConfig.nativeCallback`, the binding per kind, the remaining risks | S0.5; deviations 1 to 11, O1 to O4 |
+| §2.6 | `trackerapp_supporters` is a view since 027 (`did`, `status` always `active`) | `sql/027` |
+| §2.8.14 | `startCheckout`, `sources`, `readSupporterSet`'s view; iOS under C-93 | S0.7 |
+| §2.9 | the planner on 04's model and `occurrenceRkey(checkinId:date:n:)`; an account change removes every `checkin.*` request and plans the new account's | C-11, C-new-11-4 |
+| §2.11 | rewritten: 24 owns supporters; what stays here | C-93 |
+| §3.1 | `AppConfig` and `HTTPTransport` (its built part); `BFFClient`'s `proxyCallData` and accounts; `Services/IdentityService.swift`, `Util/Auth/AccountList.swift`, `Util/Checkin/LocalReminderPlanner.swift`; "Built elsewhere, used here"; `Platform/Notifications/ReminderCenter.swift`; `JSEncoding`, `JSONBody`, `MockTransport` (to Tests/Support), `TrackerCollections`, `ReminderMath`, `SupportLinks` gone | 00 §4, §5; C-11, C-93; C-new-11-3; TrackerKit |
+| §3.2 | `AppConfig`: no `patreonURL`; `termsURL` (Apple's EULA by default), `privacyPolicyURL`; `nativeCallback: NativeCallback?` replaces `callbackScheme`; the default callback `to.atpota.tracker://oauth/callback`, listed exactly; the Info.plist keys | 00 §4, C-93, S0.5; C-new-03-6 |
+| §3.3 | the built `URIComponent` and `FormURLEncoding`; `QueryValue` is `Hashable` with `.text` | K1.1 |
+| §3.4 | `SessionTokenStore`: `dropToken(for:)`, `setActive(_:)`, `tokenDids()`; `BFFClient`: the accounts, `signOut() -> String?`, `proxyCallData`; `AccountSwitch`; `AccountList`, `AccountEntry`, `DeviceAccount`; `resolveAuthURL`'s code; `WebAuthenticator.authenticate(url:callback:)`; `AuthSession`: `accounts`, `login(_:redirectPath:)`, `unsyncedChanges`, `switchAccount`, `signOutAccount`, `forgetAccount`, `checkAccounts`, `logout` swapping to `next`; `SignOutCoordinator`: `resetAfterSignOut(carryOn:)`, `flushPending`, `switchStores(to:)`, `deviceClock(of:)`, `forgetAccountOnDevice`; `SignOutResult.next`; the Keychain's `tokenDids`; `proxyCall` and `uploadBlob` `as did`, `agent(as:)`, and the `ACCOUNT_CHANGED` answer; the screens' `canLeave()` ask before a switch or sign-out | P9.1, S0.5, C-33; C-new-02-10, C-new-02-11, C-new-11-3, C-new-11-4, 13; I-new-12-4 (b); C-new-03-6 to 8 |
+| §3.5 | `RepoAgent.queryOrdered`; `XRPCAgent.did` | C-33, C-new-02-11 |
+| §3.7 | `AccountProfile`; `IdentityService` (8 s and 4 s, three calls); cancellation and URLs | `identityService.js`; C-new-11-3 |
+| §3.8 | the built `TrackerCollection` and record builders named, not redeclared; `updateTracker(patch:)`, `logNumber(value: Int, visibility: TrackerVisibility)`, `appendEntry(did:_:)`; `mutateProject`'s `(inout TrackerValue) -> Void`; `TrackerSort`, `stripLinkedDone`, `projectPercent` gone (01's); `SampleFields` on `OrderedJSON?` and `[SamplePath]`; `EngagementCounts`; the report types 06's; `previewConnection(connection: ConnectionConfig)`, `ConnectionPreview`, `ComposedPost` and `sendComposedPost(did:post:)` as 00 §3.7; `Mention`, `PostResult`, `SampleFields` `Hashable`; `SupporterService` per 24 §6.6; `LiveStoreServices`' writes as their own DID | 00 §3.7, §5, C-6, C-29; K1.2; 24 §6.6; C-new-02-11 |
+| §3.9 | `PlannedReminder` and `LocalReminderPlanner` on 04's model (`fireAt: Int`, `JSCalendar`); `ReminderCenter`'s path; `removeAll` on an account change | C-11, 00 §5, C-new-11-4 |
+| §4 | steps 1 to 5, 9, 10, 12: `JSText.trim`, the built query types, `AccountList`, S0.5 built and the owner's part left (I-new-03-2), `IdentityService`, the App Store calls, the planner; a P9.1 note for intents and Health | as above |
+| §5.1 | `FormURLEncodingTests` (built) and the built names; the login vector's `to.atpota.tracker` callback; an https row | K1.1, S0.5; node |
+| §5.2 | rows 2 and 7 (the `tracker-accounts` entry; listed signed out, no profile cache left; unlisted, nothing left); row 20 (`signOut` answers the next DID or nil); row 21 (`NATIVE_CONSENT_UNSUPPORTED`); new rows 32 to 36 (`switchTo`, `checkAccounts`, `forgetAccount` and `signOutAccount`; the `AuthSession` design rows, `logout` then `switchStores(to:)`; writes as their own account) | node over `oauth-client-backend.js`; C-new-02-10, C-new-02-11 |
+| §5.2a (new) | `AccountListTests` | node over `accounts.js` |
+| §5.5 | C-29 and the built suites; the `dayKey` row | K1.2; `swift test` |
+| §5.12 | `readSupporterSet` on the view; `fetchSupportInfo` with `sources`, `appStoreConfigured`, lenient decoding | S0.7 |
+| §5.13a (new) | `IdentityServiceTests` (the lookup's order, timeouts and errors; 25 at most) | node over `identityService.js` |
+| §5.14 | `ReminderPlannerTests`; how the old rows map onto C-11's model | 00 §5, C-11 |
+| §5.15 | rewritten as built: 262 checks, 307s, the entries of both kinds, the first rows as built, what S0.5 added | S0.5; `npm run check` |
+| §5.16 | `completeSignIn(to.atpota.tracker://…)` | 00 §5 |
+| §5.17 | the vectors marked "before S0.5"; 302 → 307; the native step-up, callback and login rows | S0.5 |
+| §6 | Q1 rewritten (I-new-03-2); Q5 decided (C-93); Q9 updated | S0.5, C-93 |
+
+Checked and unchanged: `constants/spaces.js`'s and `shareText.js`'s
+Atmosphere sentences (nothing here quotes them); `app/useBootReveal.js`
+(#172, named in §1.5, not ported) and `constants/legal.js` (§2.4.11 names
+the pages, quotes none of their words); `trackerStore.js`'s
+`resetTrackers({ keepDeviceSubscription })`, `forgetAccountOnDevice`,
+`deviceClockOf`, `spaceStore.js#forgetSpacesCacheOf` and
+`checkinDevice.js` (02's; named here only through `SignOutCoordinator`);
+`check-preview-social.mjs` and `check-social-models.mjs` (nothing quoted);
+session, proxy, upload-blob, spaces/read, push and moderation (S0.5 and
+S0.7 leave them as they were).
+
+Not verified: the Swift accounts API (`BFFClient`, `AuthSession`,
+`SignOutCoordinator`, the writes `as did`), `AccountList`,
+`IdentityService`, `AppConfig`, `NativeCallback` and
+`LocalReminderPlanner` are specified, not compiled; §5.2 rows 35 and 36
+are designs with no JS counterpart; nothing ran against a
+real authorization server (bsky.social's `consent` is the backend
+report's); the https callback end to end needs the owner's host, its
+`apple-app-site-association` file, the Team ID and a Mac (O4).
+
 ### For 00 and the README
 
 **New Swift files (00 §4)**
@@ -4221,3 +4833,158 @@ row gains `WriteAccessTests`.
 - **02 (store) items this spec feeds**: `retryable` and `SCOPE_MISSING`
   (C-new-03-1); the space merge's parts (C-new-03-2). **06**: `FeedItem`'s
   five keys (C-new-03-5).
+
+**Added by the reconcile:**
+
+**New Swift files (00 §4)**
+
+| Canonical path | Contents | Owner | Suite |
+|---|---|---|---|
+| `Util/Auth/AccountList.swift` | `AccountEntry`, `DeviceAccount`, `enum AccountList` (P9.1; `utils/accounts.js`, its words included; §3.4) | 03 (C-new-11-3; 11's row agrees) | `Tests/TrackerKitTests/Util/AccountListTests` (§5.2a) |
+| `Services/IdentityService.swift` | `IdentityService`, `AccountProfile` (P9.1; `services/identityService.js`; §3.7), on 11's `Util/Auth/SignInIdentity.swift` | 03 (C-new-11-3) | `Tests/TrackerKitTests/Services/IdentityServiceTests` (§5.13a) |
+
+Existing files that gain declarations: `Net/AppConfig.swift`
+(`nativeCallback`, `NativeCallback`, `termsURL`, `privacyPolicyURL`,
+`standardEULA`; no `patreonURL`), `Net/BFF/SessionTokenStore.swift`
+(`dropToken(for:)`, `setActive(_:)`, `tokenDids()`), `Net/BFF/BFFModels.swift`
+(`AccountSwitch`), `Net/BFF/BFFClient.swift` (the accounts: `accounts()`,
+`accountUpdates`, `switchTo`, `checkAccounts`, `signOutAccount`,
+`forgetAccount`, `nextAccount`, `updateProfiles`; for 02's
+C-new-02-11, `proxyCall(…, as:)`, `uploadBlob(…, as:)` and
+`agent(as:)`; 00 §3.6's "03 §3.4 verbatim" list should name them),
+`Net/BFF/XRPCAgent.swift` (`did`, C-new-02-11), `Net/BFF/AuthSession.swift`
+(the accounts, `SignOutCoordinator`'s four new members, `SignOutResult.next`),
+`Services/ConnectionService.swift` (`ConnectionPreview`) and
+`Services/PostService.swift` (`ComposedPost`), both as 00 §3.7 already
+declares them. 00 §4's `Util/Auth/` rows gain `AccountList.swift`; the
+Tests rows gain `AccountListTests` (`Util/`) and `IdentityServiceTests`
+(`Services/`).
+
+00 §4.7's S0.5 rows, as built: `backend/lib/config.js` holds both lists
+(`NATIVE_HTTPS_REDIRECTS`, `NATIVE_REDIRECT_URIS`), `nativeRedirectKind`,
+`isAllowedNativeRedirect`, `isAllowedRedirect` and `isAllowedFrontend`'s
+guards; `backend/lib/oauth-client.js` adds `promptValuesFor` and keeps the
+library's `appState` on a failure; `login.js`, `callback.js`
+(`stateOfDenial`, `nativeRedirectIn`) and `step-up.js` changed;
+`check-native-auth.mjs` has 262 checks; `env.example` names both lists,
+the https one first. The S0.7 row's migration is `sql/027_supporters_apple.sql`.
+
+**Renames and removals (00 §5)**
+
+| Spec | Old | New |
+|---|---|---|
+| 03 | `AppConfig.callbackScheme` | `AppConfig.nativeCallback: NativeCallback?` (`.https(host:path:)` or `.customScheme(_:)`; C-new-03-6) |
+| 03 | `WebAuthenticator.authenticate(url:callbackScheme:)` | `authenticate(url:callback: NativeCallback)` (23 §6.9's `SwiftUIWebAuthenticator` too) |
+| 03 | `AuthSession.login(handle:)` | `login(_:redirectPath:)` (11 and 13 already call it so; 23 does not) |
+| 03 | `BFFClient.signOut() async` | `@discardableResult signOut() async -> String?` (the DID carried on as) |
+| 03 | `SignOutCoordinator.resetAfterSignOut()` | `resetAfterSignOut(carryOn:)` |
+| 03 | `SignOutResult { ok, reason }` | adds `next: String?` |
+| 03 | `TrackerService.updateTracker(…, fields: JSONObject)` | `updateTracker(…, patch: RecordPatch)` |
+| 03 | `TrackerService.appendEntry(did:trackerUri:substrate:date:note:title:…)` | `appendEntry(did:_: RecordBuilders.AppendEntryInput)` (01's builder) |
+| 03 | `PostService.sendComposedPost(did:message:mentions:embed:ogImageUrl:langs:)` | `sendComposedPost(did:post: ComposedPost)` (C-6, as `StoreServices`) |
+| 03 | `ConnectionService.previewConnection(…, connection: JSONObject, …)` | `connection: ConnectionConfig` (00 §5's lens row) |
+| 03 | `AppConfig.patreonURL`, `SupportLinks` | removed (C-93) |
+
+**Pitfalls (00 §6.4)**
+
+- The native callback is one string in two places: `AppConfig.oauthCallbackURL`
+  (`TrackerOAuthCallbackURL`) and the backend's `NATIVE_HTTPS_REDIRECTS` or
+  `NATIVE_REDIRECT_URIS` entry. The backend matches it character for
+  character (a trailing `/`, a case change or a `?` is a 400).
+- Never log any part of a session token, only its DID (the backend's
+  `logout.js` logs 20 characters; that line should go).
+- The backend's redirects are 307, not 302: a fake or a test expecting 302
+  is wrong.
+- An `.https` callback needs the host as an associated domain (said to be
+  `webcredentials:`, unverified until a Mac checks it, O4) and an
+  `apple-app-site-association` file; never list the callback's path under
+  `applinks`.
+- A scheme sign-in shows the account's consent page every time, and
+  `NATIVE_CONSENT_UNSUPPORTED` is an answer to show, never to retry.
+- An account change is in process, not a relaunch: `AuthSession` hands the
+  new DID to `SignOutCoordinator.switchStores(to:)`, and nothing keyed to
+  the old DID may survive it (C-new-11-4).
+- A store write never uses the active account's token: `LiveStoreServices`
+  sends it `as` the DID it names (`client.agent(as:)`), and a DID with no
+  token left answers `ACCOUNT_CHANGED` without a request, so the op stays
+  queued (02 C-new-02-11). An answer to another DID's request never moves
+  the active account's sign-in state.
+
+**Proposed rulings**
+
+- **C-new-03-6** The native callback is a value with its kind:
+  `AppConfig.nativeCallback: NativeCallback?` (`.https(host:path:)` for an
+  https `oauthCallbackURL`, `.customScheme(scheme)` for any other, nil only
+  without a scheme or an https host) replaces `callbackScheme`, and
+  `WebAuthenticator.authenticate(url:callback: NativeCallback)` replaces
+  `authenticate(url:callbackScheme:)`; `ASWebAuthenticator` maps it to
+  `ASWebAuthenticationSession.Callback`. Release builds set
+  `TrackerOAuthCallbackURL` to the https address S0.5 lists in
+  `NATIVE_HTTPS_REDIRECTS`; the scheme default stays for development and
+  as the fallback. Reason: S0.5 built a claimed https kind as the one to
+  use, and a scheme-only API cannot express it. Changes 00 §2's
+  OAuth-callback row (`callbackScheme`, `NATIVE_REDIRECT_URIS` only), C-15's
+  wording (the scheme is now the fallback; C-15 itself, no URL types,
+  stands) and 23 §6.9. Owners 03, 23.
+- **C-new-03-7** P9.1's Swift API, as §3.4 writes it: `SessionTokenStore`
+  gains `dropToken(for:)`, `setActive(_:)` and `tokenDids()`; `BFFClient`
+  gains `accounts()`, `accountUpdates`, `switchTo(_:) -> AccountSwitch`,
+  `checkAccounts()`, `signOutAccount(_:)`, `forgetAccount(_:) -> Bool`,
+  `nextAccount()`, `updateProfiles(_:)`, and `signOut()` returns the DID
+  carried on as; `AuthSession` gains `accounts`,
+  `switchAccount(_:leavePending:to:)`, `unsyncedChanges()`,
+  `signOutAccount(_:discardClock:)`, `forgetAccount(_:)` and
+  `checkAccounts()` (C-new-11-3's names); `SignOutCoordinator` gains
+  `flushPending()`, `switchStores(to:)`, `deviceClock(of:)`,
+  `forgetAccountOnDevice(_:)` and `resetAfterSignOut(carryOn:)`, which 02's
+  store implements (the web's `unsyncedChanges`, the reload,
+  `deviceClockOf`, `forgetAccountOnDevice` and `resetTrackers({
+  keepDeviceSubscription })`); `SignOutResult` gains `next`. Owners 03, 02.
+- **C-new-03-8** `resolveAuthURL` throws `XRPCError(status:code:message:)`
+  with the body's `code`, so `400 NATIVE_CONSENT_UNSUPPORTED` reaches
+  `AuthSession.login`, which sets `authError` to the backend's sentence.
+  11's `signInErrorWords` decides the words shown; 11 has taken it, a
+  native-only row (`NATIVE_CONSENT_UNSUPPORTED|consent page`) reading
+  "Your account’s host can’t show its consent page, so the app can’t sign
+  in to it this way." (11 §11.1). Owners 03, 11.
+
+**Owner questions**
+
+- **I-new-03-2** The https callback (S0.5's one to use). Options: (a) a
+  path on the web app's own host, e.g. `https://<frontend>/oauth/native`,
+  safe only while the path is never an `applinks` path and the web page
+  there never takes `?session=` without its nonce (O1); (b) another host
+  the app claims (`https://login.example/oauth/native` in the check
+  script), where nothing else is a redirect. Either needs its
+  `apple-app-site-association` file, the Team ID, and a Mac check that an
+  `.https` callback needs the `webcredentials:` service (O4). Default (a),
+  under O1's two conditions; until it is set, the scheme fallback with its
+  forced consent page.
+
+**Build plan (README)**
+
+- **S0.5** is built on this branch (`backend/lib/{config,oauth-client}.js`,
+  `api/oauth/{login,callback,step-up}.js`, `check-native-auth.mjs`, 262
+  checks): tick the code; rewrite the item and "The two backend changes"
+  for the two kinds (`NATIVE_HTTPS_REDIRECTS` first, `NATIVE_REDIRECT_URIS`
+  the fallback with forced consent), the exact match, step-up covered and
+  307s. What is left is the owner's: I-new-03-2 and the env vars on the
+  deployed backend, before A4.4. The 2026-12-16 items above for S0.5 and
+  S0.7 are done: step-up is covered, §2.5 and §5.15 follow #166, and the
+  migration took `027`.
+- **S0.6** (first Mac build) gains a check: an `ASWebAuthenticationSession`
+  with `callback: .https(host:path:)` reaches the app with the associated
+  domain and file I-new-03-2 names (O4), logged before 03 and 23 state the
+  service type.
+- **S0.7**: the migration is `sql/027_supporters_apple.sql` (the README's
+  `025` is stale).
+- **K3.1** adds P9.1: `AccountList` (§5.2a) first, then the token store's
+  new members, `BFFClient`'s accounts (§5.2 rows 32 to 34),
+  `AuthSession`'s accounts over a fake coordinator (row 35), the calls
+  `as did` and `agent(as:)` (row 36; 02 C-new-02-11), and
+  `WebAuthenticator`'s `callback:`.
+- **K3.2** adds `IdentityService` (§5.13a), after 11's `SignInIdentity`,
+  and `LiveStoreServices`' writes through `client.agent(as: did)`
+  (02 C-new-02-11), which 02's K3.6 needs.
+- **The release xcconfig** sets `TrackerOAuthCallbackURL` to the https
+  address once I-new-03-2 is answered.

@@ -43,7 +43,7 @@ Scope of this file, every one read in full:
   the page, the week and the sheet (P8.5)", "workouts: nothing logged yet
   shows no tiles and no lines (P8.5)" and "routes on a workout's page
   (P8.6)" groups, plus the column-privacy checks in "the log sheet (D4b)"
-  (810 checks at `ddecb23`, 234 at `71efad6`); `check-home.mjs`'s units
+  (810 checks at `ddecb23` and `2ac5180`, 234 at `71efad6`); `check-home.mjs`'s units
   and workout checks (56); `check-glyphs.mjs`'s measured and workout checks
   (32); `check-journalboard.mjs`'s "charts: a measured series …", "charts:
   a measured tile …", "charts: a workout’s moving time …", "board tiles: a
@@ -56,6 +56,16 @@ The Phase 8 rules this file's modules call into are specified elsewhere and
 cited here by their JS names only: 07 (`units.js`, `figures.js`,
 `figureHelpers.js`, `trackerMetrics.js`, `metricForm.js`), 08
 (`fieldPrivacy.js`, `areas.js`) and 09 (`workout.js`, `route.js`).
+Section 3.2 says how the Swift calls them (07's `TrackerMetrics`, 09's
+`Workout` over a `WorkoutSubject` and a resolved `Sport`, C-new-09-7).
+
+Since web `2ac5180` (P9.1, D-29: the sign-in as steps and several accounts
+on one device; #172, the launch reveal) one export in scope changed:
+`youSettings.js#signOutMessage` takes a third argument, the account
+signing out carries on as, and ends with 03's `accounts.js#carryOnWords`
+(section 2.31.4). `check-you.mjs` gained two rows inside an existing check
+(still 62 checks). Nothing else this file reads changed; #172 touches none
+of it. Section 3.2 says what a switch of account means for this file.
 
 Target: `ios/Packages/TrackerKit` (SwiftPM, Swift 6 language mode, strict
 concurrency, builds and tests on Linux with Foundation / FoundationNetworking /
@@ -110,8 +120,9 @@ This spec builds on:
   (`levelWords`), `GamePresets` (`toDraftRoundFields`).
 - `03-services.md`: `RichText.utf8Len`, `DidResolver.resolvePdsEndpoint`,
   `ConnectionService` (the reads behind the previews),
-  `Engagement` (`ENGAGEMENT_OPTIONS`, `engagementLabel`) and
-  `Notifications.clockFor`.
+  `Engagement` (`ENGAGEMENT_OPTIONS`, `engagementLabel`),
+  `Notifications.clockFor` and, since `2ac5180`, `AccountList`
+  (`AccountEntry`, `carryOnWords`; P9.1, §1.24 there).
 - `11-screens-home-checkin.md`, `12-screens-trackers.md`,
   `13-screens-social-you.md`: they already name the TrackerKit types this file
   defines (`HomeModel`, `TrackerPageLog`, `BoardTiles`, `TrackerForm`,
@@ -2683,8 +2694,11 @@ it broke (no distance: no pace); in settings Save says what stops counting
 (`removedParts.metrics`). The column words are fixed (`'Distance'`,
 `'Moving time'`, `'Elevation gain'`, `'Average heart rate'`,
 `'Maximum heart rate'`, `'Cadence'`, `'Calories'`, 09
-`workout.WORKOUT_FIELDS`). Swift: these call 09's model; nothing here
-re-specifies the sports.
+`workout.WORKOUT_FIELDS`). Swift: these call 09's model (`Workout.fields`,
+`Workout.getSport`, 3.2's Workouts rule); nothing here re-specifies the
+sports. Heart rate (`hr`, `hrMax`) starts with no `visibility`, Public
+like every column; 12's I-new-12-3 asks the owner, and a different answer
+lands here, in `pickSport` and `setWorkoutColumn`, on both platforms.
 
 #### 2.3.26 A form column's Who can see it (new at ddecb23; exact)
 
@@ -3675,17 +3689,17 @@ public struct WorkoutWeek: Sendable, Hashable {
     public var goal: WorkoutGoal?; public var streak: WorkoutStreak?
     public var lastDate: String?           // a day key
 }
-public enum FigureAggregation: Hashable, Sendable { case perDay /* JS '*' */, metric(MetricAggregation) }   // 07's enum
+public enum FigureAggregation: Hashable, Sendable { case perDay /* JS '*' */, metric(MetricAggregation) }   // 01's enum
 public struct FigureSpec: Sendable, Hashable {
-    public var basis: MetricBasis          // 07: .value, .field, .count used here
+    public var basis: MetricBasis          // 01: .value, .field, .count used here
     public var field: String?              // set only for .field
     public var aggregation: FigureAggregation
-    public var period: MetricPeriod        // 07
+    public var period: MetricPeriod        // 01
 }                                           // choice is always nil and not stored
 public enum FigureWhere: String, Sendable { case head, row }
 public struct MetricTile: Sendable, Hashable {
     public var key: String; public var label: String
-    public var metric: MetricDef; public var derived: DerivedMetric     // 07's names
+    public var metric: MetricDef; public var derived: DerivedMetric     // 01's MetricDef, 07's DerivedMetric
     public var figure: String; public var unit: String; public var text: String
     public var valueSize: ValueSize        // .sm, .md
     public var empty: Bool; public var pending: Bool
@@ -3699,8 +3713,8 @@ public struct RouteDrawing: Sendable, Hashable { public var polyline: String; pu
 public struct LatestRoute: Sendable, Hashable { public var entry: EntryRef; public var route: RouteDrawing }   // JS: { entry, polyline, label, private }, flat
 extension TrackerPage {
     public static func privateHistoryNote(_ t: TrackerRef, hold: PartsHold?) -> String?           // 08's hold enum
-    public static func workoutWeek(_ t: TrackerRef, _ entries: [EntryRef], now: Date, weekOffset: Int = 0,
-                                   context: TrackerContext?, viewer: UnitsViewer) -> WorkoutWeek?
+    public static func workoutWeek(_ t: TrackerRef, _ entries: [EntryRef], now: Date, cal: JSCalendar, locale: Locale,
+                                   weekOffset: Int = 0, context: TrackerContext?, viewer: UnitsViewer) -> WorkoutWeek?
     public static func workoutRowWords(_ t: TrackerRef, _ entries: [EntryRef], now: Date,
                                        context: TrackerContext?, viewer: UnitsViewer) -> String?
     public static func figureSpec(_ t: TrackerRef, _ entries: [EntryRef]?, now: Date, where: FigureWhere,
@@ -3708,8 +3722,8 @@ extension TrackerPage {
     public static func repeatsFigure(_ specs: [FigureSpec]?, _ metric: MetricDef) -> Bool
     public static func metricNothingWords(_ label: String, _ period: MetricPeriod) -> String
     public static func noWorkoutsYet(_ t: TrackerRef, _ entries: [EntryRef]?) -> Bool
-    public static func metricTiles(_ t: TrackerRef, _ entries: [EntryRef]?, now: Date, live: LiveSession?,
-                                   skip: [FigureSpec]?, hide: ((MetricDef) -> Bool)?, wait: ((MetricDef) -> Bool)?,
+    public static func metricTiles(_ t: TrackerRef, _ entries: [EntryRef]?, now: Date, cal: JSCalendar, locale: Locale,
+                                   live: LiveSession?, skip: [FigureSpec]?, hide: ((MetricDef) -> Bool)?, wait: ((MetricDef) -> Bool)?,
                                    unavailable: ((MetricDef) -> Bool)?, viewer: UnitsViewer) -> [MetricTile]
     public static func metricYields(_ t: TrackerRef, _ tiles: [MetricTile]) -> MetricYields
     public static func formBests(_ t: TrackerRef, _ entries: [EntryRef], tiles: [MetricTile], viewer: UnitsViewer) -> [String]
@@ -3726,9 +3740,13 @@ one shape to read (C-new-05-6). `hide`, `wait` and `unavailable` are
 plain non-escaping predicates, never stored. `HistoryItem` gains `route:
 RouteDrawing?` (nil where JS has no key) and its `flag` stays the
 `HistoryFlag` raw enum (`''`, `Automatic`, `Imported`). `MetricDef`,
-`DerivedMetric`, `MetricBasis`, `MetricAggregation`, `MetricPeriod`,
-`LiveSession` are 07's names, `PartsHold` and `PartsState` 08's; where
-07 or 08 name them differently, theirs win.
+`MetricBasis`, `MetricAggregation` and `MetricPeriod` are 01's (built:
+`Model/Defs/Metric.swift`, `Model/Enums.swift`), `DerivedMetric` and
+`LiveSession` 07's
+(C-new-07-7), `PartsHold` and `PartsState` 08's (C-new-08-2). The
+functions that derive metrics (`metricTiles`, `workoutWeek`) take `cal:`
+and `locale:` and build 07's `TrackerMetrics` from them (3.2,
+C-new-07-8).
 
 ### 2.6 `trackerPageLog.js`
 
@@ -4078,6 +4096,16 @@ check-in card kind `workout` still maps to `form` in `INPUT_GLYPH` (a
 plain form's card). The bench asserts `Object.keys(SPORT_GLYPH)` equals
 09 `workout.SPORT_IDS`, so the table follows the sport list. A unit never
 picks a glyph (a measured Run is `run`, a measured rain gauge `amount`).
+
+`own(table, key)` (`trackerGlyph.js`, line 158 at `2ac5180`) reads a
+table's own keys only, for `EMOJI_GLYPH`, `SPORT_GLYPH`, `INPUT_GLYPH`
+and `SUBSTRATE_GLYPH`, so a prototype member is never a glyph. It is the
+precedent 09's C-new-09-3 cites, and the JS here already follows that
+rule, so the port agrees with the web: a Swift `[String: GlyphName]`
+lookup reads own keys by nature. Node (`2ac5180`): `inputMethod`
+`'constructor'`, `'__proto__'` or `'toString'` → `amount`; a workout with
+sport `'constructor'` or `'__proto__'` → `run`; substrate `'constructor'`
+→ `amount`; `{ kind: 'constructor' }` → `amount`.
 
 `substrateOf(t) = t?.substrate ?? t?.kind` (legacy `kind` honoured).
 `inputMethodOf(t) = t?.value?.inputMethod ?? null`.
@@ -5201,10 +5229,15 @@ toward its time metrics. `07 trackerMetrics.metricsOf` reads at most 8,
 so nine stored metrics show three lines and `'and 5 more'`. An empty
 window reads `'nothing today'` (lower-cased). Swift:
 `BoardTiles.metricLines(_ t: TrackerRef, _ entries: [EntryRef]?, now:
-Date, running: TimerValue?, liveSeconds: Int, max: Int = 3, wait:
-((MetricDef) -> Bool)?, viewer: UnitsViewer) -> MetricLines?` with
-`MetricLines { lines: [MetricLine], more: String }` and `MetricLine {
-key, label, text, target }`.
+Date, cal: JSCalendar, locale: Locale, running: TimerValue?, liveSeconds:
+Int, max: Int = 3, wait: ((MetricDef) -> Bool)?, viewer: UnitsViewer) ->
+TrackerRowDetails?` (C-new-10-6): 10's type (TrackerKit
+`DesignTokens/A11yText.swift`), so 12's row hands it to
+`TrackerRow(details:)` unchanged. Each JS line becomes
+`TrackerRowDetails.Line(id: key, label:, text:, target:)` with the JS `''`
+target as nil, and the JS `''` for `more` is nil. It derives through a
+`TrackerMetrics(cal:locale:words:)` built from `cal` and `locale`
+(C-new-07-8).
 
 ### 2.14 `charts.js`
 
@@ -5749,7 +5782,7 @@ oneTapFor(tracker, entries = [], running = null):
 ```
 
 `+${stepReal}` prints the raw number (`+2.5`, not `formatNum`), unlike
-`mainAction`'s `+${formatNum(stepReal)}`. Swift: add `now: Date = Date()`.
+`mainAction`'s `+${formatNum(stepReal)}`. Swift: add `now: Date` (no default, C-31).
 The toggle's name no longer changes with its state (since 80b1978): the
 row's button is a toggle button whose state is its pressed trait, so
 SwiftUI gives it `.accessibilityLabel("\(name) done today")` and
@@ -5807,6 +5840,15 @@ applyMode({ items, removed }, uri, mode):
 
 `icon: icon || undefined` on a folder: absent in Swift. A game falls into the
 preset branch (games have no presets → empty options, `def` undefined).
+
+Over 01's built lenses (`Model/Records/Singletons.swift`):
+`QuickLogItem.init?(json:)` already drops a top-level item that is neither
+a folder nor an object with a string `uri`, but `QuickLogFolderItem.items`
+keeps a child with no string `uri`, so `QuickLog.normalize` drops it here,
+as `normTracker` does. `tap` is `QuickLogTrackerItem.effectiveTap` (`tap
+?? presetId`, `''` → nil), which is `normTracker`'s `tap` for every
+string; a non-string `tap` (JS keeps a truthy number) is skipped there
+for `presetId` (nil without one), and nothing writes one.
 
 ### 2.19 `entryActions.js`
 
@@ -6388,9 +6430,11 @@ exports:
 - `isEmojiGlyph(str)`: false for falsy/blank; false for `/^[a-z0-9-]+$/i`
   (a legacy icon name like `PenLine`); else true.
 
-iOS: ship the data as a JSON resource generated from the same JS file (a
-build step: `node -e "import('./src/constants/emojis.js').then(m => …)"` →
-`Resources/emojis.json` with `[{ id, label, icon, emojis: [[e, k], …] }]`),
+iOS: ship the data as a JSON resource generated from the same JS file
+(`ios/Tools/export-trackerkit-data.mjs`, section 4.2 step 0, writes
+`Resources/emojis.json`, built and committed: the object `{ generator,
+source, categories: [{ id, label, icon, emojis: [[e, k], …] }] (9, 1914
+entries), suggested (12) }`; `ALL_EMOJIS` is derived on load, not stored),
 loaded lazily into an immutable `EmojiCatalog` (a `static let`, Sendable).
 Do NOT regenerate from Apple's emoji data: the keywords and order are part
 of the search ranking. Keep entries iOS cannot render (newer Unicode) since
@@ -6653,7 +6697,7 @@ Helpers: `pad`, `validDate`, `dayKeyOf(d)` (local), `plural(n, one, many = one +
 | `defaultVisibilityOf(preferences)` | `defaultVisibility === 'public' ? 'public' : 'unlisted'` |
 | `visibilityWord(v)` | `VISIBILITY[public ? 'public' : 'unlisted'].title` |
 | `visibilityChoices()` | `['public', 'unlisted'].map(v => ({ value: v, title, description, badge: v === 'unlisted' ? 'Default' : undefined }))` |
-| `engagementOf(preferences)` | `defaultEngagement` when it is an `ENGAGEMENT_OPTIONS` value, else `'everyone'` |
+| `engagementOf(preferences)` | `defaultEngagement` when it is an `ENGAGEMENT_OPTIONS` value, else `'everyone'`; Swift reads 01's `PreferencesValue.effectiveDefaultEngagement` (built: unknown or absent → `.everyone`), which is this rule |
 | `engagementWord(mode)` | `engagementLabel(mode)` (03: Everyone, Followers, People you follow, Mutuals, No one; unknown → Everyone) |
 | `engagementChoices()` | each option `{ value, title: label, description: lines[value] \|\| help }`, lines: everyone `Anyone can like and reply.`, followers `Only people who follow you.`, following `Only people you follow.`, mutuals `Only people you follow who follow you back.`, nobody `No new likes or replies.` |
 | `ENGAGEMENT_SCOPE` | `'For new trackers'` |
@@ -6794,7 +6838,24 @@ shows nothing. U+2019 in `hasn’t`, `people’s`.
   that is truthy and (not an object, or an object with keys); for
   `device.checkins` or `device.later`.
 - `SIGN_OUT_DEVICE_LINE` = `'This device forgets your check-in times and anything saved for later. Signing back in won’t bring them back.'`
-- `signOutMessage(pending, hasDevice)` = the two joined by a space, each when it applies.
+- `signOutMessage(pending, hasDevice, next = null)` = the warning, the
+  device line and (since `2ac5180`, P9.1) `carryOnWords(next)` joined by
+  a space, each when it applies. `carryOnWords` is 03's
+  (`utils/accounts.js`, §1.24 there): `next` → `You’ll carry on as
+  ${accountLabel(next)}.` (`@handle`, else the display name, else the
+  DID), else `''`. `next` is the account signing out carries on as
+  (`oauth-client-backend.js#nextAccount`: the most recently used other
+  account still signed in on this device), so a sign-out that loses nothing still asks when
+  another account is signed in here (13 §12.10). Swift:
+  `YouSettings.signOutMessage(_ pending: Int, _ hasDevice: Bool,
+  hasHealth: Bool = false, next: AccountEntry? = nil) -> String` over 03
+  `AccountList.carryOnWords`; the caller passes `client.nextAccount()?.entry`
+  (03 §2.2a returns a `DeviceAccount`). `hasHealth` is Swift only (25,
+  C-new-25-7, proposed): when true, `This iPhone stops reading Apple Health
+  for this account and forgets which trackers use it here.` comes after
+  the device line and before `carryOnWords(next)`, which stays last; the
+  caller passes `healthDevice.state.hasLinks(did:)` for the account
+  signing out. False gives the web's words.
 - `youName(profileValue, session)`: `dn = (profileValue.displayName || session.displayName || '').trim()`;
   `dn` → `{ name: dn, showHandle: !!handle }`; else
   `{ name: handle ? `@${handle}` : 'You', showHandle: false }`.
@@ -7159,7 +7220,7 @@ Notes on the table: `input` blank means the preset omits `inputMethod` and the s
 
 Computed by the JS at HEAD (`vec/presets.mjs` over `trackerDraft.presetFields(p, { now, system })`, Node 22, `TZ=Europe/London`) with `now = 2026-10-18T20:20 Europe/London` (affects only `connectedAt`, a project `startDate`, and deadlines) and `system: 'metric'`. Format: `id [shape, glyphName]: fields JSON` (JSON key order is the JS insertion order and is part of the contract for the fixture test; Swift may compare as `JSONValue` equality instead). Editor-row ids are stripped. On `system: 'imperial'` every line is the same but one: `farmer-rain`'s pick is `in`, the imperial default for length, so it carries no `unitOverride`:
 `farmer-rain [bars, amount]: {"name":"Rainfall","icon":"🌧️","color":"mustard","inputMethod":"value","dimension":"length","unit":"m","scale":4}`.
-The other measured presets store the same base figures on both systems (a pin is written only when the pick differs from the system's default unit: 07 `units.measureFields`), so a seeded tracker's stored numbers never depend on the owner's system. Against this table at web `71efad6`, 65 lines are identical; `farmer-harvest`, `farmer-rain`, `gardener-harvest`, `athlete-run` and `athlete-strength` changed (measured), and the seven last lines are new.
+The other measured presets store the same base figures on both systems (a pin is written only when the pick differs from the system's default unit: 07 `units.measureFields`), so a seeded tracker's stored numbers never depend on the owner's system. Against this table at web `71efad6`, 65 lines are identical; `farmer-harvest`, `farmer-rain`, `gardener-harvest`, `athlete-run` and `athlete-strength` changed (measured), and the seven last lines are new. Checked again at `2ac5180` (the reconcile, `rec-05/cmp2334.mjs`): all 77 lines equal the committed fixture `Tests/TrackerKitTests/Fixtures/preset-fields-london-2026-10-18T2020.json` (`metric`, `shape` and `glyph`, in its `order`), and its `imperial` differs from `metric` only in `farmer-rain`; the five earlier presets that now measure are those five, and of the seven new ones the six workout templates (`workout-run` to `workout-row`) carry measured columns and `cycling-maintenance` (a journal) none.
 
 ```text
 gen-water [ticks, water]: {"name":"Water","icon":"💧","color":"plum","inputMethod":"counter","scale":0,"unit":"glasses","goal":{"type":"streak","cadence":{"frequency":"daily","timesPerPeriod":8}}}
@@ -7581,11 +7642,11 @@ outputs.
 | Path | Ports | Main types (namespace enum first) |
 |---|---|---|
 | `Util/Trackers/BoardGroups.swift` | `boardGroups.js`, `trackers.js` | `BoardGroups` (`checkinGroups`, `folderGroups` (with `parts:privateRead:partsLoading:` since `ddecb23`), `folderPickList`, `folderMembersToSave`, `moveMember(_:uri:dir:)`, `filterGroups`, `countTrackers`), `TrackerList` (`isSpaceDescriptor`, `trackerFolders`, `groupTracks`, `archivedTracks`, `matchesQuery`, `folderWords`), `BoardGroup`, `BoardGroupKind`, `BoardGroupState`, `TrackGroup`, `FolderWord` |
-| `Util/Trackers/BoardTiles.swift` | `boardTiles.js` | `BoardTiles` (`boardWeek`, `tileModel`, `rowReading`, `metricLines`; `tileModel` and `rowReading` take `viewer: UnitsViewer` since `ddecb23`; `workoutRowWords` is `TrackerPage`'s, not re-declared), `TileModel`, `TileKind`, `TileChart` (gains `route: RouteDrawing?` on the session chart), `TileAction`, `TileCompact`, `MetricLines`, `MetricLine` |
+| `Util/Trackers/BoardTiles.swift` | `boardTiles.js` | `BoardTiles` (`boardWeek`, `tileModel`, `rowReading`, `metricLines`; `tileModel` and `rowReading` take `viewer: UnitsViewer` since `ddecb23`; `workoutRowWords` is `TrackerPage`'s, not re-declared), `TileModel`, `TileKind`, `TileChart` (gains `route: RouteDrawing?` on the session chart), `TileAction`, `TileCompact`; `metricLines` returns 10's `TrackerRowDetails` (C-new-10-6; `MetricLines` and `MetricLine` are gone) |
 | `Util/Trackers/TrackerPage.swift` | `trackerPage.js` | `TrackerPage` (every export), `VisibilityKind`, `VisibilityWords`, `AskedIn`, `ListWords`, `GoalScope`, `HeroModel`, `HeroProgress`, `MonthModel`, `StatRow`, `HistoryItem` (+ `at`; + `route: RouteDrawing?` and the `HistoryFlag` enum since `ddecb23`), `PageFoot`, `FootAction`, `FootActionKind`, `LoadFacts`, `MissingState`, `RemoteReadFailure` (the last three new, 2.5.8); since `ddecb23` (2.5.13) `WorkoutWeek`, `WorkoutDistance`, `WorkoutGoal`, `WorkoutStreak`, `FigureSpec`, `FigureAggregation`, `FigureWhere`, `MetricTile`, `MetricYields`, `WorkoutBestRow`, `RouteDrawing`, `LatestRoute`, `HistoryFlag` |
 | `Util/Trackers/OwnRecords.swift` | `ownRecords.js` (new) | `OwnRecords.ownRecordsState(_:online:)`, `OwnRecordsState` (2.36) |
 | `Util/Trackers/TrackerPageLog.swift` | `trackerPageLog.js` | `TrackerPageLog`, `LogKind`, `DayChoice`, `AmountPlan`, `AmountMode`, `AmountPick`, `NumberWrite` (04 has a `Readings.NumberWrite`; this one is `TrackerPageLog.Write`, see 3.3), `PresetWrite`, `SheetHeading`, `PrivacySentence` (04 `CheckinFlow` has one: reuse it, same `{ kind, text }`); since `ddecb23` `ColumnPrivacyNote` (`kind` `.space`/`.offProfile`, `text`), and `AmountPlan`/`AmountPick` gain their stored integers |
-| `Util/Trackers/TrackerGlyph.swift` | `trackerGlyph.js` | `TrackerGlyph` (`name(for:kind:)` = `glyphNameFor`, `emojiParts`, `glyphForEmoji`, `glyphForName`, `draftAsTracker`, `challengeAsTracker`, `colorId(of:)` = `colorIdOf`, `sportGlyphs` = `SPORT_GLYPH` since `ddecb23`, in `SPORT_IDS` order, beside the private `sportGlyph(_:)`), `GlyphName` |
+| `Util/Trackers/TrackerGlyph.swift` | `trackerGlyph.js` | `TrackerGlyph` (`name(for:kind:)` = `glyphNameFor`, `emojiParts`, `glyphForEmoji`, `glyphForName`, `draftAsTracker`, `challengeAsTracker`, `sportGlyphs` = `SPORT_GLYPH` since `ddecb23`, in `SPORT_IDS` order, beside the private `sportGlyph(_:)`), `GlyphName`; `colorIdOf` is 04's `TrackerLabels.colorIdOf(_:) -> TrackerLabel` (built, K1.4, `Util/Labels.swift`; 00 §5, C-23), not declared here |
 | `Util/Trackers/OneTap.swift` | `oneTap.js` | `OneTap.action(for:entries:running:now:)` (11's name) → `OneTapAction?`, `OneTapKind` |
 | `Util/Trackers/Kept.swift` | `kept.js` | `Kept` (`paceFor`, `keptOnDate`, `keptOn`, `weekSummary`, `ledgerDays`, `ledgerRows`; `keptOnDate`, `weekSummary` and `ledgerRows` take `viewer: UnitsViewer` since `ddecb23`, C-new-05-1), `KeptCount`, `LedgerDay`, `LedgerRow`, `LedgerCell`, `LedgerMark` |
 | `Util/Trackers/EntryActions.swift` | `entryActions.js` | `EntryActions`, `EditTarget`, `EditTargetKind`, `DeleteAction`, `EntryDeleteActions` (protocol), `DeleteToast` |
@@ -7593,7 +7654,7 @@ outputs.
 | `Util/Trackers/QuickLog.swift` | `quicklog.js` | `QuickLog` (every export), `QuickLogMode`, `QuickLogState` (`items`, `removed`), `TapOption`, `TapOptions`; the items are 01's `QuickLogItem` |
 | `Util/Trackers/FolderMembers.swift` | `folders.js` | `FolderMembers` (`isChallengeUri`, `seedMembers`, `folderCandidates`, `shownMembers`, `outsideMembers`, `setMember`, `moveMember(_:from:to:isShown:)`) |
 | `Util/Trackers/PresetShape.swift` | `presetShape.js` | `PresetShape: String` enum + `PresetShapes.shape(of:)`, `personaShape` |
-| `Util/Forms/TrackerDraft.swift` | `trackerDraft.js` | `TrackerDraft` (struct; `metrics` since `ddecb23`), `DraftConfig` (`dimension`, `unitPick`, `sport`, `routes` since `ddecb23`), `PresetRow`, `RatingDraft`, `MilestoneRow`, `DraftOption`, `DraftOptionGroup`, `Drafts` (every function; the measured ones take `system:`), `DraftLimits` (the constants) |
+| `Util/Forms/TrackerDraft.swift` | `trackerDraft.js` | `TrackerDraft` (struct; `metrics` since `ddecb23`), `DraftConfig` (`dimension`, `unitPick`, `sport`, `routes` since `ddecb23`), `PresetRow`, `RatingDraft`, `MilestoneRow`, `DraftOption`, `DraftOptionGroup`, `Drafts` (every function but `clampText`, which is 06's `JSText.clampText`, built; the measured ones take `system:`), `DraftLimits` (the constants) |
 | `Util/Forms/TrackerForm.swift` | `trackerForm.js` | `TrackerForm` (every export), `KindID`, `KindDef`, `NoteStyle`, `NumberInputDef`, `PrecisionOption`, `FormStep`, `RemovedParts`, `PreviewModel` (`card`, `row`, `tile`), `AutoPreviewTile`, `TrackerVisibilityWords` (was `VisibilityChoice`: 08 owns that name for a column's choice, C-new-05-2), `Locks`, `CheckinMembership`; since `ddecb23` `DraftMeasureState`, `AreaSpaceKind`, `ColumnChoice`, `RouteOption`, `RouteChoice`, `WorkoutColumnChoice` (`FieldVisibility` and `RouteVisibility` are 01's) |
 | `Util/Forms/TrackerSettings.swift` | `trackerSettings.js` | `TrackerSettings` (every export; `settingsSummary`, `goalMeasure`, `fieldDetail` and `configLine` take `viewer: UnitsViewer` since `ddecb23`), `GoalMeasure`, `GoalPeriodSummary`, `GoalPeriodBar`, `CategoryRows`, `CategoryRow`, `ConfigLine` |
 | `Util/Forms/Spec.swift` | `spec.js` | `Spec` (`serialize`, `items`, `parse`, `verdict`; 22 calls `Spec.parse`), `SpecItem`, `SpecParse` (`ok`, `errors`, `value`), `SpecValue`, `SpecVerdict` |
@@ -7601,7 +7662,7 @@ outputs.
 | `Util/Home/HomeLetGo.swift` | `homeLetGo.js` | `HomeLetGo` (`letGoKey`, `withLetGo`, `laterWithLetGo`, `letGoContext`) |
 | `Util/Boards/Charts.swift` | `charts.js` | `Charts` (every export; `projectSeries` and `widgetModel` take `viewer: UnitsViewer` since `ddecb23`), `ChartType`, `ChartPeriod`, `ChartAggregation`, `ChartStat`, `CellRole`, `ProjectedSeries` (+ `measure: FigureOpts?`), `StatFigure`, `WidgetModel`, `WidgetBody` (enum with payloads), `ChartFormat` (+ `.measured`, `.durationSeconds`) |
 | `Util/Boards/Dashboard.swift` | `dashboard.js` | `Dashboard` (every export; `widgetReadsPrivate` new; `widgetTile` takes `viewer: UnitsViewer`), `BoardOption`, `ChartDraft`, `GoalRate`, `HeatmapColumns`, `WidgetTile` |
-| `Util/Connections/Connection.swift` | `connection.js` | `Connections` (every export), `KnownSource`, `FilterOp` (01 may already own it as `ConnectionFilterOp`: reuse), `SamplePath`, `SyntheticEntry`, `PreviewSummary` |
+| `Util/Connections/Connections.swift` (00 §5: `Model/Defs/Connection.swift` takes the old name) | `connection.js` | `Connections` (every export, plus the Swift-only `logsItself(_:device:)`, C-8: `hasConnection`, or the effective Health link (25 `HealthGate.effectiveLink(record:device:)`) reading, `direction` `read` or `both`, on a tracker that is not a workout, C-new-20-7; C-8's "logs itself" surfaces ask it: the hand-write refusals, the check-in exclusion, `· automatic`), `KnownSource`, `SamplePath`, `SyntheticEntry`, `PreviewSummary`; the filter op is 01's built `ConnectionFilterOp` (`Model/Enums.swift`), not a second enum |
 | `Util/Connections/ConnectionForm.swift` | `connectionForm.js` | `ConnectionForm` (every export), `SourceChoice`, `MetricOption`, `FieldChoice`, `ConnectionDraft`, `ConditionRow`, `PreviewFacts`, `PreviewWords`, `ConnectOffer`, `SummaryRow` |
 | `Util/Export/ExportData.swift` | `exportData.js` (not `downloadFile`) | `ExportData` (`trackerCsv`, `trackerJson`, `trackerJsonDocument`, `exportDocument`, `accountPartsHold`, `accountExportNote`, `filename(for:)`), `ExportFile` (`name`, `mime`, `data`), `AccountPartsHold` |
 | `Util/Emoji/EmojiSearch.swift` | `emojiSearch.js` | `EmojiSearch` (`search(_:limit:minScore:)`, `suggest(_:limit:)`; 12 calls `EmojiSearch.suggest(name, 7)`), `EmojiSearchResult` |
@@ -7654,16 +7715,62 @@ OnboardingTests, OnboardingPresetsTests}.swift`, `LandingTests.swift`,
   `rkey`, `space`, `value: TrackerValue`), `EntryRef`, `FolderRef`,
   `RecordRef<DashboardWidgetValue>`, `ChallengeValue`, `CheckinsValue`,
   `CheckinOccurrenceRef`. `entriesByTracker: [String: [EntryRef]]`.
-- Every function that the JS gives `now = new Date()` takes
-  `now: Date = Date()`; every function that reads local time also takes
-  `calendar: JSCalendar = .current` (04). A function whose JS reads the real
-  clock *inside* while also taking `now` (`trackerSettings.goalPeriods` via
-  `analytics.buckets`, open question 5; `oneTap.oneTapFor` via
+- Every function that the JS gives `now = new Date()` takes `now: Date`;
+  every function that reads local time also takes `cal: JSCalendar` (04).
+  None has a default (C-31): only `SystemStoreClock`, `SystemIDSource`
+  and `TIDGenerator.shared` read the system (00 §3), and the caller
+  passes the store clock's `now`, calendar and locale. Where a
+  signature in 3.3 shows only `now:`, the function still takes `cal:` (and
+  `locale:` where it prints) by this rule. A function whose JS reads the
+  real clock *inside* while also taking `now` (`trackerSettings.goalPeriods`
+  via `analytics.buckets`, open question 5; `oneTap.oneTapFor` via
   `todayValueScaled`) takes `now` and uses it for both, which is identical
   whenever `now` is the real clock.
 - Locale-dependent words (`toLocaleDateString`, `toLocaleString`) take
-  `locale: Locale = .current` and go through 04's `DateWords` templates and
-  `JSFormat.formatNum`.
+  `locale: Locale` (no default, C-31) and go through 04's `DateWords`
+  templates and `JSFormat.formatNum`. 04's helpers are values built from
+  those inputs, so a static function here builds them per call:
+  `DateWords(locale:cal:)`, then `Dates(cal:words:)`, `Analytics(cal:words:)`
+  and `Readings(cal:locale:words:viewer:)`.
+- Metrics (C-new-07-8). Every function here that reaches 07's
+  `deriveMetric(s)` (`TrackerPage.metricTiles`, `TrackerPage.workoutWeek`,
+  `BoardTiles.metricLines`) builds a
+  `TrackerMetrics(cal:locale:words:)` from the same `cal`, `locale` and
+  `DateWords` it gives 04's `Readings`, and passes `viewer:` per call
+  (C-new-07-1). The statics (`metricsOf`, `offersMetrics`, `cleanMetrics`,
+  `metricProblem`) need neither. A metric is 01's `MetricDef` everywhere
+  (C-new-07-7).
+- Workouts (C-new-09-7). Where this file's JS calls `workout.js`, the
+  Swift calls 09's `Workout` (`Util/Workouts/Workout.swift`, 09 §3.6). The
+  subject is a `WorkoutSubject`: a stored tracker through the `TrackerRef?`
+  overload 09 gives each function (or `WorkoutSubject(_ record:)`), a
+  draft as `WorkoutSubject(substrate: draft.substrate, holder:
+  draft.config)` (or `init(jsObject:)` over the draft's JSON). The sport
+  is resolved once at the call site with `Workout.sportEntry(of:)` (an
+  unknown or absent sport reads `Workout.fallback`), and every words,
+  columns, metrics and goal function takes that `Workout.Sport`:
+  `countWords(_:_:)`, `columnsOffered(_:)`, `workoutField(_:_:)`,
+  `workoutColumns(_:keys:)`, `defaultMetrics(_:)` (a `[JSONObject]`;
+  this file wraps each with `MetricDef(raw:)`),
+  `metricsForSport(_:from:to:)`, `weeklyDistanceGoal(_:system:)`,
+  `paceDistance(_:system:)`, `routeLabel(_:day:distance:)`. The readers
+  of a subject (`orderedColumns`, `isMovingField`, `rowReading`,
+  `rowFigure`, `workoutBests`, `routesOf`, `importFields`) take it and
+  resolve the sport inside. A sport typed by a person (`pickSport`,
+  `setSport`, 3.3) stays its id string, since the JS gates it with
+  `isSport`; the function resolves it inside with `Workout.getSport`.
+  `route.js`'s constants are 09's `WorkoutRoute` statics:
+  `routeTrimWords` reads `WorkoutRoute.trimMetres` (`ROUTE_TRIM_METRES`,
+  09 §3.2). The section 2 prose keeps the JS names.
+- Accounts (P9.1, 03 §2.2a). Nothing here holds account state: every
+  function is pure and takes the account's values as arguments (`did`,
+  the device's check-in settings, `partsState`, `viewer`, the session
+  for `youName` and the agent instructions). A switch of account is an
+  in-process store swap (03 §2.2a, 11 C-new-11-4): the screens call again
+  with the new account's values, and nothing in this file caches per
+  account. Signing out to the next account (03 `AuthSession.logout`, 13
+  §12.10) reaches this file only through `signOutMessage`'s `next`
+  (2.31.4).
 - JS `undefined` (key absent) vs `null` (key present, null) matters in three
   places only, all record-shaped: `buildFields` output, `settingsPatch`
   (a removed key), `previewTracker`. They return `JSONObject` /
@@ -7744,23 +7851,23 @@ public struct TrackerDraft: Sendable, Hashable {
     public var connection: ConnectionConfig?     // 01 lens; may be a partial draft
     public var connectionBackfill = false        // UI intent, never written
     public var goal: Goal?                       // 01 lens, STORED shape (scaled); keeps unknown keys
-    public var metrics: [JSONObject]?            // ddecb23: 07's metric rows as `metricForm` edits them; nil = the key
-                                                 // absent (EMPTY_DRAFT has none). Typed once 07 names its row type.
+    public var metrics: [MetricDef]?             // ddecb23: 07's metric rows as `metricForm` edits them (01's lens,
+                                                 // C-new-07-11); nil = the key absent (EMPTY_DRAFT has none)
     public static let empty = TrackerDraft()     // EMPTY_DRAFT
 }
 
 public enum Drafts {
-    public static func buildFields(_ d: TrackerDraft, now: Date = Date(), system: UnitSystem) -> JSONObject
+    public static func buildFields(_ d: TrackerDraft, now: Date, system: UnitSystem) -> JSONObject
     public static func blocker(for d: TrackerDraft) -> String                // blockerFor
     public static func withDefaultGoal(_ d: TrackerDraft) -> TrackerDraft
-    public static func preset(for substrate: Substrate?, _ input: InputMethod?) -> CatalogPreset?  // presetFor (01 PRESET_CATALOG row)
-    public static func applyPreset(_ d: TrackerDraft, _ p: CatalogPreset) -> TrackerDraft
-    public static func pickPreset(_ d: TrackerDraft, _ p: CatalogPreset) -> TrackerDraft     // == d when the same
+    public static func preset(for substrate: Substrate?, _ input: InputMethod?) -> PresetTile?  // presetFor over 01's Kinds.presetCatalog (built; 00 §5)
+    public static func applyPreset(_ d: TrackerDraft, _ p: PresetTile) -> TrackerDraft
+    public static func pickPreset(_ d: TrackerDraft, _ p: PresetTile) -> TrackerDraft     // == d when the same
     public static func withConnection(_ d: TrackerDraft, viewer: UnitsViewer) -> TrackerDraft
     public static func draftFromSpec(_ r: SpecParse, system: UnitSystem) -> TrackerDraft?
     public static func specReadBack(_ d: TrackerDraft, viewer: UnitsViewer) -> [(key: String, value: String)]
-    public static func draftFromPreset(_ p: OnboardingPreset?, now: Date = Date(), system: UnitSystem) -> TrackerDraft?
-    public static func presetFields(_ p: OnboardingPreset?, now: Date = Date(), system: UnitSystem) -> JSONObject?
+    public static func draftFromPreset(_ p: OnboardingPreset?, now: Date, system: UnitSystem) -> TrackerDraft?
+    public static func presetFields(_ p: OnboardingPreset?, now: Date, system: UnitSystem) -> JSONObject?
     public static func draftGoalPeriod(_ goal: Goal?) -> String?
     public static func previewPace(_ goal: Goal?, scale: Int = 0, unit: String = "", substrate: String = "") -> (pace: Double, label: String)?
     public static func summaryLine(_ d: TrackerDraft, substrateLabel: String = "", viewer: UnitsViewer) -> String
@@ -7771,7 +7878,7 @@ public enum Drafts {
     public static func deserializePresets(_ p: [Preset]?, scale: Int = 0, measured: (measure: Measure, unit: MeasureUnit)? = nil) -> [PresetRow]   // JS { measure, unit }, ddecb23
     public static func serializePresets(_ rows: [PresetRow]?, scale: Int = 0, measured: (measure: Measure, unit: MeasureUnit)? = nil) -> [JSONValue]?   // nil = absent
     public static func graphemes(_ s: String) -> [Character]
-    public static func clampText(_ s: String, graphemes: Int, bytes: Int = .max) -> String
+    // clampText is 06's JSText.clampText(_:graphemes:bytes:) (built, K1.1; 00 §5); Drafts calls it.
     public static func cleanRating(_ r: RatingDraft?) -> JSONObject?                          // nil = absent
     public static func serializeMilestones(_ rows: [MilestoneRow]) -> [JSONValue]
     public static func clampCategory(_ s: String) -> String
@@ -7889,7 +7996,7 @@ public enum TrackerForm {
     public static func reachableStep(_ s: FormStep, _ d: TrackerDraft) -> FormStep
     public static func stepValue(_ s: FormStep, _ d: TrackerDraft, visibility: Visibility? = nil, space: String? = nil) -> String
     public static func searchIdeas(_ q: String, _ presets: [OnboardingPreset], limit: Int = 6) -> [OnboardingPreset]
-    public static func draftFromIdea(_ p: OnboardingPreset?, now: Date = Date(), viewer: UnitsViewer) -> TrackerDraft?
+    public static func draftFromIdea(_ p: OnboardingPreset?, now: Date, viewer: UnitsViewer) -> TrackerDraft?
     public static func ideaWords(_ p: OnboardingPreset, viewer: UnitsViewer) -> String
     public static func shapeOf(_ d: TrackerDraft) -> DraftShape
     public static func questionFor(_ s: DraftShape) -> String
@@ -7919,19 +8026,25 @@ viewer's `did`, what 07 `units.setUnitsViewer` holds) and `Measure` are
 07's names (`Util/Measure/Units.swift`, `Util/Measure/Measure.swift`);
 `FieldVisibility` (`public`, `unlisted`, `private`) and `RouteVisibility`
 (`public`, `private`) are 01's lexicon enums; `VisibilityChoice`,
-`PartsState` and `PartsHold` are 08's. 09's Swift names (the sport, the
-workout columns) are not fixed yet, so this file calls its JS names (09
-`workout.SPORTS`, `workout.WORKOUT_FIELDS`) and the reconcile pass maps
-them. The rule (C-new-05-1, the same as 07's C-new-07-1 applied to this
+`PartsState` and `PartsHold` are 08's (`Util/Privacy/PrivateInputs.swift`,
+C-new-08-2). 09's Swift names are fixed (09 §3.6, C-new-09-7): the sport
+is a `Workout.Sport` (`Workout.sports`, `Workout.fallback`), the workout
+columns `Workout.fields` (`KnownField`) and `Workout.keys`
+(`WorkoutKey`); section 3.2's Workouts rule says how this file calls
+them. `pickSport` and `setSport` take the sport's id as typed, check it
+with `Workout.isSport` as the JS does, and resolve it once inside with
+`Workout.getSport`; the metrics they seed are
+`Workout.defaultMetrics(sport).map(MetricDef.init(raw:))`. The rule
+(C-new-05-1, the same as 07's C-new-07-1 applied to this
 file): a function whose JS takes `{ system }` (defaulting to 07
 `units.viewerSystem()`) takes `system: UnitSystem`; a function whose JS
 reads the module's viewer inside, directly or through 07's figures (the pin
 rule needs the DID too), takes `viewer: UnitsViewer`. Neither has a
 default, so a caller can't forget it; the web's process-wide holder is
-never ported. `TrackerDraft.metrics` stays `[JSONObject]` here; 01's
-`MetricDef` is the record's row, and the draft's rows are 07
-`metricForm`'s, so the reconcile pass may type it once 07 names the draft
-row.
+never ported. `TrackerDraft.metrics` is `[MetricDef]?` (C-new-07-11):
+07 `MetricForm` edits 01's `MetricDef` itself, so the draft, the record
+and every argument hold one type, and `buildFields` writes each row's
+`raw` back through 07 `cleanMetrics`.
 
 ```swift
 // Util/Trackers/TrackerPageLog.swift (the shapes of section 2.6)
@@ -7976,16 +8089,16 @@ public enum TrackerPageLog {
     public static func logKind(of t: TrackerRef) -> LogKind?
     public static func refusal(for t: TrackerRef) -> String
     public static func loggableTrackers(_ ts: [TrackerRef]) -> [TrackerRef]
-    public static func logDate(for day: DayChoice, picked: String?, now: Date = Date(), calendar: JSCalendar = .current) -> String?
-    public static func dayChoice(for date: String, now: Date = Date(), calendar: JSCalendar = .current) -> DayChoice
-    public static func amountPlan(_ t: TrackerRef, _ entries: [EntryRef], date: String, now: Date = Date(), edit: Bool = false, viewer: UnitsViewer) -> AmountPlan
+    public static func logDate(for day: DayChoice, picked: String?, now: Date, cal: JSCalendar) -> String?
+    public static func dayChoice(for date: String, now: Date, cal: JSCalendar) -> DayChoice
+    public static func amountPlan(_ t: TrackerRef, _ entries: [EntryRef], date: String, now: Date, edit: Bool = false, viewer: UnitsViewer) -> AmountPlan
     public static func numberWrite(_ t: TrackerRef, _ plan: AmountPlan, date: String, real: Double, note: String = "", seededNote: Bool = false, viewer: UnitsViewer) -> Write
     public static func presetWrite(_ t: TrackerRef, _ p: Preset) -> (value: Int, op: AmountMode, note: String?)
     public static func logLabel(_ kind: LogKind, _ args: LogLabelArgs, viewer: UnitsViewer) -> String   // LogLabelArgs gains `tracker: TrackerRef?` (ddecb23)
-    public static func sheetHeading(_ t: TrackerRef, _ entries: [EntryRef], now: Date = Date(), edit: Bool = false, ctx: TrackerContext? = nil, viewer: UnitsViewer) -> (title: String, description: String)
+    public static func sheetHeading(_ t: TrackerRef, _ entries: [EntryRef], now: Date, edit: Bool = false, ctx: TrackerContext? = nil, viewer: UnitsViewer) -> (title: String, description: String)
     public static func privacy(for t: TrackerRef, what: String = "entry and its note") -> PrivacySentence
     public static func columnPrivacyNote(_ t: TrackerRef) -> ColumnPrivacyNote?   // ddecb23; nil in a space and when no column differs
-    public static func longDay(_ date: String, locale: Locale = .current) -> String
+    public static func longDay(_ date: String, locale: Locale) -> String
 }
 public enum ColumnPrivacyKind: String, Sendable { case space, offProfile = "off-profile" }
 public struct ColumnPrivacyNote: Sendable, Hashable { public var kind: ColumnPrivacyKind; public var text: String }
@@ -8028,8 +8141,9 @@ public enum TrackerGlyph {
     public static func glyph(forName name: String?) -> GlyphName?
     public static func draftAsTracker(_ d: TrackerDraft?) -> GlyphSubject?     // carries entryMode and sport since ddecb23
     public static func challengeAsTracker(_ c: ChallengeValue?) -> GlyphSubject?  // the template's entryMode and sport since ddecb23
-    public static func colorId(of x: ColorSource?) -> LabelID                         // colorIdOf; 04 LabelID incl. .grey
-    /// ddecb23: SPORT_GLYPH, keyed by 09's sport id in `workout.SPORT_IDS` order (`.run` for every sport today).
+    // colorIdOf is 04's TrackerLabels.colorIdOf(_:) -> TrackerLabel (a TrackerRef? or a raw String?;
+    // .grey fallback), built in K1.4 (00 §5, C-23); no colorId(of:) or ColorSource here.
+    /// ddecb23: SPORT_GLYPH, keyed by 09's sport id in `Workout.sportIds` order (`.run` for every sport today; own keys, 2.7.3).
     public static let sportGlyphs: KeyValuePairs<String, GlyphName>
     /// The private step 2b of section 2.7: nil unless `entryMode` is "workout" on a dataset (or a value with no
     /// substrate); else the sport's glyph, `.run` for a sport the app doesn't know or none (WORKOUT_GLYPH).
@@ -8037,7 +8151,6 @@ public enum TrackerGlyph {
 }
 /// What glyphNameFor reads: `substrate ?? kind` and the value's name, icon, inputMethod, connection.
 public struct GlyphSubject: Sendable, Hashable { public var substrate: String?; public var value: TrackerValue }
-public enum ColorSource: Sendable { case tracker(TrackerRef), raw(String) }
 ```
 
 (The case order is `TRACKER_GLYPHS` verbatim. The
@@ -8057,15 +8170,15 @@ public struct TileModel: Sendable, Hashable {
     public var compact: TileCompact?
 }
 public enum BoardTiles {
-    public static func boardWeek(_ now: Date, weekOffset: Int = 0, calendar: JSCalendar = .current) -> WeekWindow   // 04 Dates
-    public static func tileModel(_ t: TrackerRef, _ entries: [EntryRef], now: Date = Date(), weekOffset: Int = 0, ctx: TrackerContext? = nil, liveSeconds: Int? = nil, viewer: UnitsViewer) -> TileModel
-    public static func rowReading(_ t: TrackerRef, _ entries: [EntryRef], now: Date = Date(), ctx: TrackerContext? = nil, running: TimerValue? = nil, liveSeconds: Int? = nil, viewer: UnitsViewer) -> String
-    // ddecb23 (section 2.13.3): nil when the tracker has no metric that reads, or every line repeats the row's figure
-    public static func metricLines(_ t: TrackerRef, _ entries: [EntryRef]?, now: Date = Date(), running: TimerValue? = nil, liveSeconds: Int = 0,
-                                   max: Int = 3, wait: ((MetricDef) -> Bool)? = nil, viewer: UnitsViewer) -> MetricLines?
+    public static func boardWeek(_ now: Date, weekOffset: Int = 0, cal: JSCalendar) -> WeekWindow   // 04 Dates
+    public static func tileModel(_ t: TrackerRef, _ entries: [EntryRef], now: Date, weekOffset: Int = 0, ctx: TrackerContext? = nil, liveSeconds: Int? = nil, viewer: UnitsViewer) -> TileModel
+    public static func rowReading(_ t: TrackerRef, _ entries: [EntryRef], now: Date, ctx: TrackerContext? = nil, running: TimerValue? = nil, liveSeconds: Int? = nil, viewer: UnitsViewer) -> String
+    // ddecb23 (section 2.13.3): nil when the tracker has no metric that reads, or every line repeats the row's figure.
+    // The result is 10's TrackerRowDetails (C-new-10-6): JS key → Line.id, a '' target or `more` → nil.
+    public static func metricLines(_ t: TrackerRef, _ entries: [EntryRef]?, now: Date, cal: JSCalendar, locale: Locale,
+                                   running: TimerValue? = nil, liveSeconds: Int = 0, max: Int = 3,
+                                   wait: ((MetricDef) -> Bool)? = nil, viewer: UnitsViewer) -> TrackerRowDetails?
 }
-public struct MetricLines: Sendable, Hashable { public var lines: [MetricLine]; public var more: String }   // more: '' or "and 5 more"
-public struct MetricLine: Sendable, Hashable { public var key: String; public var label: String; public var text: String; public var target: String? }
 ```
 
 `TileChart.format` (a JS closure `m => fmtDur(m * 60)` etc.) becomes a
@@ -8165,7 +8278,7 @@ the view models compare with `==` instead of `===`.
 ```swift
 // Util/Connections/ConnectionForm.swift (what the editor holds)
 public struct ConditionRow: Sendable, Hashable, Identifiable {
-    public var id: String; public var path: String; public var op: FilterOp; public var equals: String?
+    public var id: String; public var path: String; public var op: ConnectionFilterOp; public var equals: String?
 }
 public struct ConnectionDraft: Sendable, Hashable {        // editableConnection output
     public var collection: String?; public var metric: ConnectionMetric   // count | distinct | sum (01)
@@ -8176,7 +8289,7 @@ public struct ConnectionDraft: Sendable, Hashable {        // editableConnection
 public enum ConnectionForm {
     public static func readyConnection(_ d: ConnectionDraft?) -> ConnectionConfig?     // the clean record or nil
     public static func connectionBlocker(_ d: ConnectionDraft?) -> String
-    public static func previewFacts(_ res: ConnectionPreviewResult?, scale: Int = 0, connectedAt: String? = nil, now: Date = Date()) -> PreviewFacts?
+    public static func previewFacts(_ res: ConnectionPreviewResult?, scale: Int = 0, connectedAt: String? = nil, now: Date) -> PreviewFacts?
     public static func previewWords(_ f: PreviewFacts, connection: ConnectionDraft?, unit: String = "", connectedAt: String? = nil, backfilledAt: String? = nil, changed: Bool = false, counted: Bool = false) -> PreviewWords
     // ... one static func per export of section 1.22
 }
@@ -8193,12 +8306,12 @@ public struct AccountPartsHold: Sendable, Hashable { public var hold: PartsHold;
 public enum ExportData {
     public static func trackerCsv(_ t: TrackerRef, _ entries: [EntryRef], ctx: ExportContext? = nil, viewer: UnitsViewer) -> String   // viewer since ddecb23 (a measured column in the exporter's units)
     public static func trackerCsvFile(_ t: TrackerRef, _ entries: [EntryRef], ctx: ExportContext? = nil, viewer: UnitsViewer) -> ExportFile   // "<slug>.csv", text/csv;charset=utf-8
-    public static func trackerJsonDocument(_ t: TrackerRef, _ entries: [EntryRef], now: Date = Date()) -> JSONObject     // ddecb23: the public entries, the parts apart
-    public static func trackerJsonFile(_ t: TrackerRef, _ entries: [EntryRef], now: Date = Date()) -> ExportFile          // "<slug>.json" of trackerJsonDocument
-    public static func exportDocument(_ state: StoreSnapshot, now: Date = Date()) -> JSONObject                          // key order of section 2.23 (entryParts, folderParts since ddecb23)
+    public static func trackerJsonDocument(_ t: TrackerRef, _ entries: [EntryRef], now: Date) -> JSONObject     // ddecb23: the public entries, the parts apart
+    public static func trackerJsonFile(_ t: TrackerRef, _ entries: [EntryRef], now: Date) -> ExportFile          // "<slug>.json" of trackerJsonDocument
+    public static func exportDocument(_ state: StoreSnapshot, now: Date) -> JSONObject                          // key order of section 2.23 (entryParts, folderParts since ddecb23)
     public static func accountPartsHold(_ state: StoreSnapshot, partsState: PartsState?) -> AccountPartsHold?            // ddecb23; 08 PartsState
     public static func accountExportNote(_ held: AccountPartsHold?) -> String
-    public static func exportAllFile(_ state: StoreSnapshot, now: Date = Date()) -> ExportFile                           // "tracker-data.json"
+    public static func exportAllFile(_ state: StoreSnapshot, now: Date) -> ExportFile                           // "tracker-data.json"
 }
 ```
 
@@ -8217,9 +8330,9 @@ extension FirstRun {
 }
 ```
 
-`FirstRunArea` (`{ templateId, name, ideaIds }`, the rows of 08
-`areas.firstRunAreas`) is a name this file assumes; if 08 names that row,
-the reconcile pass uses 08's name.
+`FirstRunArea` is 08's (`Util/Trackers/Areas.swift`, C-new-08-8: the
+rows of `areas.firstRunAreas`, `{ templateId, name, presetIds, ideaIds }`);
+`areaWrites` reads `templateId`, `name` and `ideaIds`.
 
 `exportDocument` must serialize with the JS key order (section 2.23 and
 vector 5.11; the top level gained `entryParts` and `folderParts` at
@@ -8287,8 +8400,10 @@ accessors cover what the screens read (name, icon, colour, blurb). The JSON
 resource is generated from `PRESETS` at HEAD, so the six workout templates'
 `fields` (09 `workoutColumns` less a measured column's `unit`/`scale`) and
 `metrics` (09 `defaultMetrics`) are data in the file, not recomputed in
-Swift; a test asserts they equal 09's Swift `workoutColumns`/`defaultMetrics`
-so the two can't drift. `pickedUnit` and `baseStored` need 07's dimension
+Swift; a test asserts they equal 09's Swift
+`Workout.workoutColumns(Workout.sportEntry(id), keys:)` and
+`Workout.defaultMetrics(Workout.sportEntry(id))` (C-new-09-7) so the two
+can't drift. `pickedUnit` and `baseStored` need 07's dimension
 table.
 
 ```swift
@@ -8395,7 +8510,7 @@ onboarding         → onboardingPresets, trackerDraft
 firstRun           → trackerDraft, homeModel, [checkin, areas]
 landingSample      → [dates]
 landingModel       → landingSample, boardTiles
-youSettings        → trackerForm, [checkin, engagement 03, leveling 04, levelText 04, units]
+youSettings        → trackerForm, [checkin, engagement 03, leveling 04, levelText 04, units, accounts 03]
 youNotifications   → [notifications 03]
 agentInstructions  → [trackerService.NS / TRACKER_COLLECTIONS 01, kinds, spaceUri, units, figures, fieldPrivacy, workout]
 ```
@@ -8428,45 +8543,135 @@ lenses, `Kinds`, `Scale`, `jsRound`/`jsNumberString`/`jsToFixed`,
 `ConnectionService`, `Engagement`, `Notifications`), and since `ddecb23`
 07 (the units model, figures, figure helpers, tracker metrics), 08
 (`FieldPrivacy`, the areas model) and 09 (the workout model, the route
-model's `ROUTE_TRIM_METRES`).
+model's `ROUTE_TRIM_METRES`, Swift `WorkoutRoute.trimMetres`).
 
 ### 4.2 Order
 
 0. **Generated data and fixtures (one Node tool, run once per JS change).**
-   `ios/Tools/export-trackerkit-data.mjs` (new; lives with the iOS
-   project, not in `scripts/`) writes:
-   - `Sources/TrackerKit/Resources/emojis.json`: `EMOJI_CATEGORIES`
-     exactly as the JS module holds it (`[{ id, label, icon, emojis:
-     [[emoji, "space separated keywords"], ...] }]`, 9 categories, in
-     order) and `SUGGESTED_EMOJIS`; `ALL_EMOJIS` is derived at load
-     (section 2.26).
-   - `Sources/TrackerKit/Resources/onboarding-presets.json`: `{ order,
-     presets: PRESETS (id → frozen preset, colour baked), personas:
-     PERSONAS, essentials: ESSENTIALS, searchOrder: SEARCH_PRESETS ids }`, plus the 77 `presetFields` outputs
-     at the pinned moment for the tests (5.13), once per system
-     (`metric`, `imperial`; they differ in `farmer-rain` only, 2.33.4).
-   - `Tests/TrackerKitTests/Fixtures/preview-utc-2026-10-18T2020.json`:
-     `buildFixture(undefined, new Date('2026-10-18T20:20:00'))` under
-     `TZ=UTC`, variants `default`, `connected`, `journal` and, since
-     `ddecb23`, `measured`, `metrics` and `metrics,measured`
-     (check-trackers; its workout, route and area cases build their
-     trackers by hand over the default fixture, so the tests port those
-     builders, section 5.5).
-   - `Tests/TrackerKitTests/Fixtures/preview-london-*.json`: the
-     `stateOf(variant, built, now)` slices check-home reads (variants
-     `artboard` built 2026-10-18T20:20, `evening:done` built
-     2026-10-18T21:14, plus the device storage keys) under
-     `TZ=Europe/London`, and check-you's/check-welcome's fixtures.
-   - `Tests/TrackerKitTests/Fixtures/models-fixture.json`: the
-     check-tracker-models fixture (lines 95 to 305: `NOW = new Date(2026,
-     8, 19, 14, 32)` Europe/London, the 16 trackers `run water floss mood
-     weight coffee sleep posts reading garden meals strength darts kitchen
-     old older`, `entriesByTracker`, `runningTimer`, `WEEK`). It is
-     module-local in the script, so the tool imports a copy of those lines
-     (or the port hand-writes `ModelsFixture.swift`; either way, one
-     source).
-   The tests load the JSON through 01's `JSONValue` decoder into
-   `TrackerRef`/`EntryRef`; nothing is hand-copied.
+   `ios/Tools/export-trackerkit-data.mjs` (built and committed with the
+   package; it lives with the iOS project, not in `scripts/`, C-57) runs
+   from the repo root under Node 22. It starts itself once per zone
+   (`--part london` under `TZ=Europe/London`, `--part utc` under `TZ=UTC`,
+   both with the locale pinned to `en_US.UTF-8`), writes JSON in the JS's
+   own key order with a trailing newline, leaves a file whose bytes would
+   not change alone, and removes a `Fixtures/*.json` it no longer writes.
+   It writes:
+   - `Sources/TrackerKit/Resources/emojis.json`: the object `{ generator,
+     source, categories, suggested }`. `categories` is `EMOJI_CATEGORIES`
+     as the JS module holds it (9, in order, each `{ id, label, icon,
+     emojis: [[emoji, "space separated keywords"], ...] }`, 1914 entries)
+     and `suggested` is `SUGGESTED_EMOJIS` (12); `ALL_EMOJIS` is derived at
+     load (section 2.26).
+   - `Sources/TrackerKit/Resources/onboarding-presets.json`: `{ generator,
+     source, order (77 ids), presets (PRESETS: id → preset, colour baked),
+     personas (PERSONAS: 15, each { id, label, emoji, blurb, presetIds }),
+     essentials (ESSENTIALS: one such object), searchOrder (SEARCH_PRESETS'
+     70 ids) }`. The `presetFields` outputs are not in the resource.
+   - `Tests/TrackerKitTests/Fixtures/preset-fields-london-2026-10-18T2020.json`:
+     the 77 `presetFields` outputs (2.33.4) at 2026-10-18 20:20
+     Europe/London, once per system: `{ generator, source, zone, now,
+     nowLocal, stripped: ['milestones[].id'], order, presets: id → {
+     substrate, shape, glyph, metric, imperial } }` (`shape` is
+     `presetShape.shapeOf`, `glyph` `glyphNameFor` over the metric fields;
+     the random milestone ids are stripped). A test fixture for 5.13, not a
+     resource.
+   - `Tests/TrackerKitTests/Fixtures/models-fixture.json` (F-models): the
+     check-tracker-models fixture (lines 101 to 311 of the script at
+     `ddecb23` and `2ac5180`, 95 to 305 at `71efad6`, the same content:
+     `NOW = new Date(2026, 8, 19, 14, 32)` Europe/London, the 16 trackers
+     `run water floss mood weight coffee sleep posts reading garden meals
+     strength darts kitchen old older`, `entriesByTracker`, `runningTimer`,
+     `WEEK`). It is module-local in the script, so the tool imports a
+     verbatim copy, `ios/Tools/models-fixture.mjs` (between its `// ----
+     BEGIN verbatim` and `// ---- END verbatim` lines). Each run finds the
+     block in the script by its first line (`const NOW = new Date(`) and its
+     last (`const eOf = `), fails when the copy differs, and writes the
+     range into the fixture's `source` (C-57).
+   - `Tests/TrackerKitTests/Fixtures/preview-utc-2026-10-18T2020.json`
+     (F-preview-utc): `buildFixture(undefined, new Date('2026-10-18T20:20:00'), opts)`
+     under `TZ=UTC` with the global `Date` pinned to that moment, as
+     check-trackers builds it; variants `default`, `connected`, `journal`
+     and, since `ddecb23`, `measured`, `metrics` and `metrics,measured`
+     (check-trackers' workout, route and area cases build their trackers
+     by hand over the default fixture, so the tests port those builders,
+     section 5.5).
+   - `Tests/TrackerKitTests/Fixtures/preview-london-<built>.json`
+     (F-preview-london): one file per build moment,
+     `buildFixture(PREVIEW_DID, new Date(<built>), opts)` under
+     Europe/London, each `{ generator, source, zone, built, builtAt,
+     deviceKeys, readBy, variants }` (`deviceKeys`: the check-in device
+     keys for `PREVIEW_DID`; `readBy`: the benches each variant serves).
+     check-home's `stateOf(variant, built, now)` reads ten (variant, built)
+     pairs: `2026-10-18T2020` `artboard`, `count`, `evening:2`,
+     `no-checkins`, `random-due`; `T2040` `evening:2`, `evening:3`;
+     `T2114` `evening:done`; `T0900` `random-due`; `T1400` `artboard`.
+     Each test's own `now` (`stateOf`'s third argument) is separate from
+     the build moment. The 20:20 file also holds check-you's
+     `metrics,private-fields`, `workouts` and `areas` (built with
+     `spacesMode: 'on'`) and `dashboards` (check-sharing, 06 §5.0); its
+     `artboard` is check-you's and check-groups' too (02 §5.21). A variant
+     keeps `opts`, `did`, `handle`, `displayName`, `now`, `variant`,
+     `snapshot`, `storage` and `device`; it drops `records` (the fake PDS)
+     and `trackerNames`.
+   - `Tests/TrackerKitTests/Fixtures/preview-space-london-2026-10-18T2020.json`:
+     `buildSpaceFixture(PREVIEW_DID, new Date(ARTBOARD_NOW), opts)`,
+     Europe/London, variants `default` and `measured`, whole (06 §5.0,
+     check-spaces).
+   - `Tests/TrackerKitTests/Fixtures/landing-weeks-london.json`: the
+     oracle for `LandingSample` (its expected output, not an input;
+     check-welcome makes no `buildFixture` call):
+     `buildLandingWeek(landingMoment(new Date(visit)))` at check-welcome's
+     four MOMENTS (Sun 20:20, Mon 06:30, Wed 13:00, Sat 23:59,
+     Europe/London), `{ generator, source, zone, visits: [{ label, visit,
+     visitAt, moment }], weeks: moment → week }`. All four visits fall on
+     one moment (`2026-10-18T19:20:00.000Z`), so `weeks` has one key.
+   - `Tests/TrackerKitTests/Fixtures/README.md`: one line per fixture from
+     the tool's `FIXTURE_NOTES`; a fixture without a line fails the run.
+   - `Tracker/Resources/Preview/fixture-snapshot.json` (the app target):
+     `buildFixture(PREVIEW_DID, new Date(ARTBOARD_NOW)).snapshot`, pinned
+     at `ARTBOARD_NOW` (2026-10-18 20:20 Europe/London), exactly the store
+     snapshot (the JS `persist()` keys), for the app's DEBUG previews (00
+     §3.15, 02 §5.21).
+   - **The routes part (C-new-09-2; not built yet).** Under
+     `TZ=Europe/London`, as check-routes and check-workout-import pin it:
+     it runs `node scripts/preview/fixtures/build.mjs --check` and stops
+     unless all four samples are "same"; copies `run-morning.gpx`,
+     `run-archive.gpx`, `rides.fit` and `broken.gpx` byte for byte to
+     `Tests/TrackerKitTests/Fixtures/WorkoutFiles/samples/`; writes the
+     FIT files check-routes builds with `routeParse.encodeFitForTest`
+     (5.2.5's spec in each layout, the corrupt cases, the session-order
+     files) to `…/WorkoutFiles/encoded/`; writes the import bench's
+     `run.gpx`, `rides.fit`, `broken.gpx` and `plan.gpx` (09 §5.6.1) to
+     `…/WorkoutFiles/import/`; and writes `Fixtures/workout-files.json`
+     (each file's `sniffFormat`, parse head and `previewFile` for routes
+     off, public and private), `Fixtures/route-tracks.json` (09 §5.1.12's
+     45 tracks, every coordinate a string, with `pathDistance` and the
+     public, private and coarse polylines) and
+     `Fixtures/workout-import.json` (each import file's
+     `WorkoutFileResult` for routes off, public and private and the sports
+     `run` and `ride`). The specs and builders it needs are module-local in
+     `check-routes.mjs` and `check-workout-import.mjs` (`dest`, `loop`,
+     `gpxText`, `fitSpec` and their constants), so they come in as
+     verbatim copies, `ios/Tools/routes-fixture.mjs` and
+     `ios/Tools/workout-import-fixture.mjs`, checked against the scripts
+     on every run as `models-fixture.mjs` is (C-new-05-8); 5.1.12's 40
+     seeded random walks come from 09's generator (its `dump.mjs`),
+     committed as `ios/Tools/route-walks.mjs` with its seed. Three
+     changes to the tool come with it: the FIT files are bytes, so the
+     part hands them to the parent as base64 and the parent writes them
+     unchanged; `FIXTURE_NOTES` gains a line per new file (or one per
+     folder, with the check taught to read it); and the stale-file sweep,
+     which reads only the top of `Fixtures/` and only `*.json`, also
+     sweeps `WorkoutFiles/` (C-new-05-8). Porting `encodeFitForTest` to
+     `Tests/TrackerKitTests/Support/` stays optional.
+   The tests load every JSON fixture through 01's decoders
+   (`TrackerJSON.decoder`, a `JSONDecoder`, or `TrackerJSON.decode`, JS
+   `JSON.parse` semantics) into `JSONValue`, `TrackerRef` and `EntryRef`,
+   never `JSONSerialization`: on Linux it misreads doubles in the last bit
+   (09 measured 47,347 of 108,986) and drops a raw U+FEFF at the start of a
+   string (01 §4.2). They find the files
+   through `Support/Fixtures.swift` (`folder`, `url(_:)`, `data(_:)`,
+   `fileNames()`). Nothing is hand-copied.
 1. **Leaves (no in-scope deps):** `TrackerList` (trackers.js),
    `Connections` (connection.js), `EntryGuardrails`, `QuickLog`,
    `EntryActions`, `FolderMembers`, `YouNotifications`, `FirstRunProfile`
@@ -8515,7 +8720,8 @@ model's `ROUTE_TRIM_METRES`).
    model), `Onboarding`,
    `FirstRun` (its `areaWrites` after 08's areas model), `LandingModel`
    (needs only `LandingSample` and `BoardTiles` now), `YouSettings` (its
-   units rows after 07).
+   units rows after 07; since `2ac5180` `signOutMessage` after 03's
+   `AccountList`, `Util/Auth/AccountList.swift`).
 7. **Network and app target:** `ImageService` (TrackerKit `Services/`,
    over 03's `RepoClient`/`DidResolver`), `ProfileProbe` service, then the
    app's `ImagePrep`, `Haptics`, `DeviceTraits`.
@@ -8534,7 +8740,11 @@ without waiting for the rest.
   `connection` (20 decides whether that is a `connection` with a
   `collection` like `health.*` or a separate marker; `Connections.hasConnection`
   and `TrackerPageLog.refusal(for:)` must learn it either way, so every
-  surface says "logs itself" consistently).
+  surface says "logs itself" consistently). Settled by C-8: a separate
+  tracker-level `health` key, `hasConnection` keeps its JS meaning, and
+  `Connections.logsItself(_:device:)` (3.1) is the "logs itself" test; a
+  workout's Health link never makes it true, so a workout is still asked
+  and logged by hand (C-new-20-7, I-new-20-3).
 - **App Intents / Siri (21):** the intents' parameter resolution reuses
   `TrackerPageLog.loggableTrackers`, `logKind(of:)`, `amountPlan` (so "log
   5 km" follows the sum-goal add rule, fact 4), `numberWrite`,
@@ -8563,13 +8773,15 @@ vectors of 5.16, which are byte-exact).
 
 | Name | Source | Zone, moment | Used by |
 |---|---|---|---|
-| **F-models** | `check-tracker-models.mjs` lines 95 to 305 | London, `NOW = new Date(2026, 8, 19, 14, 32)` (Saturday 19 September 2026, 14:32 BST = 13:32Z) | 5.2, 5.6, 5.10 (charts), 5.17 (kept, entry actions, folders) |
-| **F-preview-utc** | `buildFixture(undefined, new Date('2026-10-18T20:20:00'))` | UTC, Sunday 18 October 2026 20:20 (the global `Date` pinned to it) | 5.5, 5.9 (check-trackers) |
-| **F-preview-london** | `buildFixture(PREVIEW_DID, new Date(built), { variant })` + device storage | London; `artboard` built and read 2026-10-18T20:20; `evening:done` built 2026-10-18T21:14, read 2026-10-19T07:30 | 5.8 (check-home), 5.14 (check-you) |
+| **F-models** | `check-tracker-models.mjs` lines 101 to 311 (95 to 305 at `71efad6`), through `ios/Tools/models-fixture.mjs` → `Fixtures/models-fixture.json` | London, `NOW = new Date(2026, 8, 19, 14, 32)` (Saturday 19 September 2026, 14:32 BST = 13:32Z) | 5.2, 5.6, 5.10 (charts), 5.17 (kept, entry actions, folders) |
+| **F-preview-utc** | `buildFixture(undefined, new Date('2026-10-18T20:20:00'))` → `Fixtures/preview-utc-2026-10-18T2020.json` | UTC, Sunday 18 October 2026 20:20 (the global `Date` pinned to it) | 5.5, 5.9 (check-trackers) |
+| **F-preview-london** | `buildFixture(PREVIEW_DID, new Date(built), opts)` + device storage → `Fixtures/preview-london-<built>.json`, one file per build moment | London; built at 2026-10-18T20:20 (`artboard`, `count`, `evening:2`, `no-checkins`, `random-due`; check-you's `metrics,private-fields`, `workouts`, `areas`), T20:40 (`evening:2`, `evening:3`), T21:14 (`evening:done`), T09:00 (`random-due`), T14:00 (`artboard`); each test reads at its own `now` (`stateOf`'s third argument: `artboard` at T20:20, `evening:done` at 2026-10-19T07:30, …) | 5.8 (check-home), 5.14 (check-you) |
 | **F-form** | `check-tracker-form.mjs` | London; entries `daysAgo(k)` from the REAL today at 12:00 | 5.3 (goal periods, preview tile): Swift pins `now` and builds the same `k`-days-back entries |
-| **F-welcome** | `check-welcome.mjs` `MOMENTS` | London: `Sun 20:20` 2026-10-18T20:20, `Mon 06:30` 2026-10-19, `Wed 13:00` 2026-10-21, `Sat 23:59` 2026-10-24 | 5.13 |
+| **F-welcome** | `check-welcome.mjs` `MOMENTS` (no `buildFixture`); `Fixtures/landing-weeks-london.json` is `buildLandingWeek(landingMoment(visit))` at the four, the oracle `LandingSample`'s port is checked against | London: `Sun 20:20` 2026-10-18T20:20, `Mon 06:30` 2026-10-19, `Wed 13:00` 2026-10-21, `Sat 23:59` 2026-10-24 (all four land on the moment `2026-10-18T19:20:00.000Z`) | 5.13 |
 | **F-journal** | `check-journalboard.mjs` | London, its own `NOW` | 5.10 (boards, tiles), 5.17 (delete with photos) |
 | **F-connection** | `check-connection.mjs` | London, its own `NOW` | 5.15 |
+| **F-presets** | `trackerDraft.presetFields` for every preset → `Fixtures/preset-fields-london-2026-10-18T2020.json` | London, 2026-10-18T20:20 | 5.13 (2.33.4) |
+| **F-space** | `buildSpaceFixture(PREVIEW_DID, ARTBOARD_NOW, opts)` → `Fixtures/preview-space-london-2026-10-18T2020.json` (`default`, `measured`) | London, 2026-10-18T20:20 | 06 §5.0 (check-spaces); none of this file's suites |
 
 In F-models, `tracker(substrate, rkey, value)` makes
 `{ substrate, uri: 'at://did:plc:test/to.atpota.tracker.<substrate>/<rkey>', cid: null, rkey, value: { $type, visibility: 'public', createdAt: at(-90, 9), ...value } }`,
@@ -10680,7 +10892,7 @@ line 2 `Second,true,`; without ctx line 1 starts `Run 5 a week,,`.
 `'💧'` → `true`, `''` → `false`, `'a b'` → `true` (anything that is not
 only ASCII letters, digits and dashes `/^[a-z0-9-]+$/i` after trimming counts as a glyph).
 
-### 5.13 First run, ideas, onboarding, landing, preset shapes (`check-welcome.mjs`, 501 checks at `ddecb23`, 455 at `71efad6`; `check-social-models.mjs`; generated)
+### 5.13 First run, ideas, onboarding, landing, preset shapes (`check-welcome.mjs`, 501 checks at `ddecb23` and `2ac5180`, 455 at `71efad6`; `check-social-models.mjs`; generated)
 
 #### 5.13.1 `firstRunIdeas.js` (generated at `now = new Date(2026, 9, 18, 20, 20)` London)
 
@@ -10921,7 +11133,7 @@ check-welcome also pins `metrics.habitStreak(entries, 'daily', 1, Sunday 20:20)`
 a week later → 0, and the auth words (`signInErrorWords`, `returnPathFor`,
 `cleanHandle`, `handleProblem`); those belong to 04/11.
 
-### 5.14 You (`check-you.mjs`, F-preview-london, `en-GB`, clock pinned at 2026-10-18T20:20; 62 checks at `ddecb23`, 32 at `71efad6`)
+### 5.14 You (`check-you.mjs`, F-preview-london, `en-GB`, clock pinned at 2026-10-18T20:20; 62 checks at `ddecb23` and `2ac5180`, 32 at `71efad6`)
 
 | Call | Result |
 |---|---|
@@ -11057,7 +11269,20 @@ Sign-out: `signOutWarning(0)` `''`; `(1)` →
 true; `({ checkins: {}, later: {} })` false; empty entries false; Later
 alone true. `signOutMessage(0, false)` `''`; `(0, true)` →
 `SIGN_OUT_DEVICE_LINE`; `(1, true)` → warning + `' '` + the device line;
-`(2, false)` → the warning.
+`(2, false)` → the warning. With `next = { did: 'did:plc:b', handle:
+'mira.test' }` (`2ac5180`, P9.1; check-you's two new rows, the first
+group of 13 §20.3 F): `(0, false, next)` → `'You’ll carry on as
+@mira.test.'`; `(1, true, next)` → the warning, the device line, then
+`'You’ll carry on as @mira.test.'`, joined by spaces. Generated (Node,
+2ac5180): `(2, false, null)` → the warning alone; `(0, true, { did:
+'did:plc:z', displayName: 'Zed' })` → the device line + `' You’ll carry
+on as Zed.'`; `(0, false, { did: 'did:plc:z' })` and a DID-shaped handle
+→ `'You’ll carry on as did:plc:z.'`. Swift only (C-new-25-7, no web
+row): `(0, false, hasHealth: true)` → `'This iPhone stops reading Apple
+Health for this account and forgets which trackers use it here.'`;
+`(1, true, hasHealth: true, next: mira)` → the warning, the device line,
+that Health line, then `'You’ll carry on as @mira.test.'`; every row
+above with `hasHealth: false` is unchanged.
 
 Names: `youName({ displayName: 'Alex Rivera' }, { handle: 'alex.bsky.social' })`
 → `{ name: 'Alex Rivera', showHandle: true }`; `({}, { handle, displayName: 'Alex B' })`
@@ -11093,7 +11318,7 @@ check-friends: `notificationTitle(reply, 'Mira Okafor')` →
 `'Jonas Berg invited you to “Sunday long runs”'`;
 `notificationTitle({ type: 'follow' }, '')` → `'Someone followed you'`.
 
-### 5.15 Connections (`check-connection.mjs`, 162 checks, `NOW = new Date(2026, 9, 18, 20, 20)`; `check-social-models` "connection · the preview", `NOW = new Date(2026, 9, 18, 20, 12)`)
+### 5.15 Connections (`check-connection.mjs`, 168 checks at `ddecb23` and `2ac5180`, 162 at `71efad6`; its "connecting drops a measure" group is 5.2's `withConnection` rows; `NOW = new Date(2026, 9, 18, 20, 20)`; `check-social-models` "connection · the preview", `NOW = new Date(2026, 9, 18, 20, 12)`)
 
 Sources (`repo` = posts, likes, teal.fm plays, statusphere, this app's
 records, a profile):
@@ -11722,7 +11947,10 @@ what this spec recommends; none blocks starting the port.
     a `connection` with a pseudo-collection (`health.*`), all of that works
     unchanged but the web would try to `listRecords` it; if it is a
     separate field (`healthLink`), each of those functions needs one more
-    branch. 20 decides; this scope needs to know which.
+    branch. 20 decides; this scope needs to know which. **Settled (C-8;
+    noted by the 2026-12-17 reconcile):** a separate `health` key and
+    `Connections.logsItself(_:device:)` (3.1, 4.3); a workout's Health
+    link is the exception (C-new-20-7).
 20. **Locale of copy.** Every string here is English, and dates go through
     `toLocaleDateString(locale)` with the browser default. Swift passes
     `Locale.current` to the date templates, so a French device gets French
@@ -12128,6 +12356,49 @@ against the JS output are untested; the old names 05 keeps (`Charts`,
 `TrackerContext`, `CatalogPreset` and the rest) are mapped by 00 §5, not
 rewritten here.
 
+### Reconcile (2026-12-17: web ddecb23 → 2ac5180, and what the build found)
+
+Every web file this spec cites was intersected with `git diff
+--name-only ddecb23 2ac5180`: of the 59 changed files only
+`src/utils/youSettings.js` changes what this file specifies
+(`signOutMessage`'s `next`, over 03's new `utils/accounts.js`);
+`check-you.mjs` gained two rows inside an existing check (62 still),
+`SettingsRows.jsx` gained the Accounts row (13's; the Units row's place
+holds), and `check-social-models.mjs`, `check-preview-social.mjs` and
+`check-shell.mjs` changed outside this file's groups. #172 (the launch
+reveal) touches nothing here. Benches re-run at `2ac5180` with Node 22:
+check-you 62, check-welcome 501, check-home 56, check-trackers 810,
+check-tracker-form 1382, check-glyphs 32, check-journalboard 334,
+check-connection 168, check-tracker-models 1633, check-social-models 434,
+check-preview-social 94 (one known gap), all passing; the export tool
+re-run over the working tree wrote nothing new ("14 files, 0 written"),
+and `scripts/preview/fixtures/build.mjs --check` passed ("same" for all
+four samples). The built TrackerKit this section cites (`Metric.swift`,
+`Enums.swift`, `Singletons.swift`, `JSONCoding.swift`, the resources and
+fixtures) was read at HEAD, and `swift test` (Swift 6.4.1, Linux, its own
+scratch path) ran 251 tests in 29 suites, all passing, no warnings.
+
+| Section | Change | Rests on |
+|---|---|---|
+| Header | A `2ac5180` paragraph (one export changed, `check-you` still 62); 03's `AccountList` (`AccountEntry`, `carryOnWords`) among what this builds on; 07's and 09's Swift calls pointed at 3.2; the still-current counts (check-trackers 810, check-welcome 501, check-you 62) marked "at `ddecb23` and `2ac5180`". | `git diff ddecb23 2ac5180 -- src/utils/youSettings.js`; the benches |
+| 2.5 (Swift block, names) | `workoutWeek` and `metricTiles` take `cal:` and `locale:` and build 07's `TrackerMetrics`; `MetricDef` and its enums are 01's (built), `DerivedMetric` and `LiveSession` 07's, `PartsState`/`PartsHold` 08's; "theirs win" dropped. | C-new-07-7, C-new-07-8, C-new-08-2; `Model/Defs/Metric.swift`, `Model/Enums.swift` |
+| 2.7.3 | `own(table, key)` is C-new-09-3's precedent and already reads own keys; Node vectors for `constructor`, `__proto__`, `toString`. | `trackerGlyph.js` line 158; `rec-05/own.mjs` |
+| 2.13.3 | `metricLines` returns 10's `TrackerRowDetails?` (key → `id`, a `''` target or `more` → nil) and takes `cal:`/`locale:`. | C-new-10-6, C-new-07-8 |
+| 2.18 | `QuickLog.normalize` drops a folder child with no string `uri`, which 01's built `QuickLogFolderItem.items` keeps; `tap` is `effectiveTap` (a non-string `tap` falls to `presetId`). | `Model/Records/Singletons.swift`; r-tk-k12-verify (K1.2's types for 05) |
+| 2.26.1 | `emojis.json` is the object `{ generator, source, categories, suggested }`, not a bare array. | r-tk-verify §4, r-tk-fix2; the committed resource |
+| 2.31.1 | `engagementOf` equals 01's built `PreferencesValue.effectiveDefaultEngagement` (unknown → everyone). | `Singletons.swift`; `youSettings.js#engagementOf` |
+| 2.31.4 | `signOutMessage(pending, hasDevice, next = null)` adds `carryOnWords(next)` last; who `next` is; Swift `signOutMessage(_:_:hasHealth: Bool = false, next: AccountEntry? = nil)` over 03 `AccountList.carryOnWords`, the Swift-only Health line after the device line and before the carry-on line (C-new-25-7, proposed). | web `cd6cab1` (#173); 03 §2.2a, §1.24; 13 §12.10; 25 §11.5, C-new-25-7 |
+| 2.33.4 | Confirmed against the committed `preset-fields-london-2026-10-18T2020.json`: 77 lines equal, imperial differs in `farmer-rain` only; the five earlier presets that measure and the six workout templates named. | r-tk-verify §4; `rec-05/cmp2334.mjs` |
+| 2.3.25 | 09's Swift names for the sports and columns; I-new-12-3's pointer (heart rate starts Public; a change lands in `pickSport` and `setWorkoutColumn`). | C-new-09-7; I-new-12-3 |
+| 3.1 | `Connections.swift` (00 §5's rename) with `logsItself(_:device:)` (C-8, the workout exception of C-new-20-7) and 01's `ConnectionFilterOp`; `BoardTiles` returns `TrackerRowDetails` (`MetricLines`, `MetricLine` gone); `TrackerGlyph` no longer lists `colorId(of:)` (it is 04's built `TrackerLabels.colorIdOf(_:) -> TrackerLabel`) and `Drafts` no longer owns `clampText` (06's built `JSText.clampText`). | 00 §4, §5, C-8, C-23; C-new-20-7; C-new-10-6; `Model/Enums.swift`, `Util/Labels.swift`, `Util/Core/JSText.swift`; 10's and 06's reconciles |
+| 3.2 | No `now`/calendar/locale defaults, labels `now:`, `cal:`, `locale:` (only `SystemStoreClock`, `SystemIDSource` and `TIDGenerator.shared` read the system); 04's helpers built per call from them; the Metrics, Workouts (09's `Util/Workouts/Workout.swift`; `ROUTE_TRIM_METRES` is `WorkoutRoute.trimMetres`) and Accounts rules. | C-31, 00 §3; C-new-07-8; C-new-09-7, 09 §3.1, §3.2; 03 §2.2a, C-new-11-4, C-new-04-1 |
+| 2.17 (Swift note), 3.3 | Every default removed: 16 `now: Date = Date()`, 3 `calendar: JSCalendar = .current` (renamed `cal:`) and 1 `locale: Locale = .current` (C-31); `TrackerDraft.metrics: [MetricDef]?`; `pickSport`/`setSport` resolve the id inside; 09's names fixed; `FirstRunArea` is 08's; `ConditionRow.op` is `ConnectionFilterOp`; `sportGlyphs` in `Workout.sportIds` order; the presets test calls `Workout.sportEntry`; `colorId(of:)` and `ColorSource` removed, `CatalogPreset` → 01's `PresetTile`, `Drafts.clampText` → `JSText.clampText` (00 §5's rows, all three built). | C-31; C-new-07-11; C-new-09-7; C-new-08-8; 00 §5, C-23; `Model/Kinds.swift`, `Util/Labels.swift`, `Util/Core/JSText.swift` |
+| 4.1, 4.2 | `youSettings → accounts 03`; step 6's `YouSettings` after 03's `AccountList`; step 0 rewritten as built (both resources' shapes, `presetFields` a test fixture, models lines 101 to 311, the ten (variant, built) pairs and one file per build moment, the space fixture, the landing oracle, `fixture-snapshot.json` at `ARTBOARD_NOW`, the README) plus the routes part, not built yet; 4.1 gives the route constant's Swift name, `WorkoutRoute.trimMetres`. | r-tk-verify §4, r-tk-fix2; `ios/Tools/export-trackerkit-data.mjs`; C-57; C-new-09-2 |
+| 4.3, 6 (19) | HealthKit's "logs itself" settled by C-8: a `health` key and `Connections.logsItself`; a workout's Health link is the exception. | C-8; C-new-20-7, I-new-20-3 |
+| 5.0 | F-models lines 101 to 311; F-preview-london's build moments and each test's own `now`; F-welcome's oracle; new rows F-presets and F-space. | r-tk-verify §4; the committed fixtures |
+| 5.13, 5.14, 5.15 | Counts "at `ddecb23` and `2ac5180`"; 5.14 adds `signOutMessage`'s `next` vectors (check-you's two rows, 13 §20.3 F), generated ones and two Swift-only `hasHealth` rows (C-new-25-7); 5.15's count is 168 (it gave 162, the `71efad6` count). | check-you, check-welcome, check-connection at `2ac5180`; `rec-05/signout.mjs` |
+| For 00 (ddecb23 list) | The `onboarding-presets.json` line corrected: the `presetFields` tables are the test fixture, not in the resource. | r-tk-fix2 |
+
 ### For 00 and the README
 
 - **New Swift files (00 §4):** none. Existing files gain types:
@@ -12137,7 +12408,9 @@ rewritten here.
   `Util/Export/ExportData.swift` (`AccountPartsHold`; `trackerCsv` takes
   `viewer:`; 05; `ExportDataTests`), `Util/FirstRun/FirstRun.swift`
   (`AreaWrite`, `areaWrites`; 05; `FirstRunTests`). `Resources/onboarding-presets.json` grows to 77
-  presets with `searchOrder` and a `presetFields` table per system.
+  presets with `searchOrder`. (Corrected by the reconcile: the `presetFields`
+  tables per system are not in it; they are the test fixture
+  `Fixtures/preset-fields-london-2026-10-18T2020.json`.)
 - **Renames (00 §5):** 05's tracker-level `VisibilityChoice` becomes
   `TrackerVisibilityWords`; 08 keeps `VisibilityChoice` for a column's
   choice.
@@ -12221,3 +12494,93 @@ rewritten here.
   and 09's workout Swift names are placeholders or JS names here (see Not
   verified, part 2). check-journalboard's count at `71efad6` is 234, not
   the 233 this file gave.
+
+Added by the reconcile:
+
+- **New files (00 §4).** None in TrackerKit. For the routes part of
+  `ios/Tools/export-trackerkit-data.mjs` (C-new-09-2, 4.2 step 0), owner
+  05: `ios/Tools/routes-fixture.mjs` and
+  `ios/Tools/workout-import-fixture.mjs` (verbatim copies of the builders
+  module-local in `check-routes.mjs` and `check-workout-import.mjs`,
+  C-new-05-8) and `ios/Tools/route-walks.mjs` (09 §5.1.12's seeded walks);
+  their outputs `Tests/TrackerKitTests/Fixtures/WorkoutFiles/{samples,
+  encoded,import}/`, `workout-files.json`, `route-tracks.json` and
+  `workout-import.json` (09's suites read them). 00 §4.6's fixture list
+  should also name what the tool writes today: `models-fixture.json`,
+  `preset-fields-london-2026-10-18T2020.json`,
+  `preview-utc-2026-10-18T2020.json`, `preview-london-2026-10-18T{0900,
+  1400,2020,2040,2114}.json`, `preview-space-london-2026-10-18T2020.json`,
+  `landing-weeks-london.json` and `README.md`.
+- **Renames (00 §5).** 05's `MetricLines` and `MetricLine` →
+  10's `TrackerRowDetails` and `TrackerRowDetails.Line` (`key` → `id`,
+  C-new-10-6); 05's `FilterOp` → 01's `ConnectionFilterOp` (built);
+  05's `Connection.swift` → `Connections.swift` (00 §5 already has it,
+  now in this spec too); 05's `calendar:` label → `cal:` (C-31).
+- **Pitfalls (00 §6.4).** (1) A JSON fixture is read with `JSONDecoder`
+  or `TrackerJSON.decode`, never `JSONSerialization`: on Linux it misreads
+  doubles in the last bit (C-new-09-2's measurement). (2) The export
+  tool's stale-file sweep reads only the top of `Fixtures/` and only
+  `*.json`, and every fixture path needs a `FIXTURE_NOTES` line or the run
+  fails; a part writing into a subfolder or writing bytes must handle
+  both (C-new-05-8). (3) The tool's child parts hand their files to the
+  parent as JSON text on stdout, so a binary file (a FIT) goes as base64.
+- **C-new-05-8 (proposed). The route fixtures follow C-57.** The builders
+  the routes part needs and that live only inside a check script
+  (`check-routes.mjs`' FIT specs and corrupt cases,
+  `check-workout-import.mjs`' `dest`, `loop`, `gpxText`, `fitSpec` and
+  their constants) are copied verbatim into `ios/Tools/routes-fixture.mjs`
+  and `ios/Tools/workout-import-fixture.mjs` between `// ---- BEGIN
+  verbatim` and `// ---- END verbatim` lines; each run finds the blocks in
+  the scripts by their first and last lines, fails when a copy differs,
+  and writes the line ranges into the fixtures' `source`, as the tool
+  does for `models-fixture.mjs`' block in `models-fixture.json`.
+  `scripts/` is not changed. The tool's sweep
+  also removes stale files under `Fixtures/WorkoutFiles/`, the part sends
+  FIT bytes as base64, and `FIXTURE_NOTES` has a line per new file (or per
+  folder, with its check reading folders). Applies to 05 (the tool) and
+  09 (its suites). Extends C-57.
+- **C-new-05-1 (narrowed).** Since 04's C-new-04-1 and 07's C-new-07-1
+  say the same for their files, 00 may keep one ruling (C-new-07-1) and
+  fold 05's into it.
+- **Rulings adopted here.** C-31 (no defaults; `cal:`), C-new-07-7,
+  C-new-07-8 (`TrackerMetrics` built from `cal`/`locale`), C-new-07-11
+  (`TrackerDraft.metrics: [MetricDef]?`), C-new-08-2, C-new-08-8
+  (`FirstRunArea` is 08's), C-new-09-2 (the routes part written into 4.2
+  step 0, not built), C-new-09-3 (05's `own()` checked, already own
+  keys), C-new-09-7 (3.2's Workouts rule), C-new-10-6 (`metricLines` →
+  `TrackerRowDetails`; 10's "need 09 and 05 to agree" is settled, as 10's
+  reconcile says: taken by 05),
+  C-new-20-7 (`Connections.logsItself` declared, the workout exception),
+  C-8 and 00 §5's `Connections.swift`, C-new-25-7 (2.31.4's Swift-only
+  `hasHealth:`, proposed by 25). I-new-12-3 is pointed at from 2.3.25.
+- **00 §5 renames applied as built.** 05's `TrackerGlyph.colorId(of:)`
+  and `ColorSource` removed (04's `TrackerLabels.colorIdOf(_:) ->
+  TrackerLabel`, K1.4, C-23; 10's reconcile asked 05 for it), `CatalogPreset`
+  → 01's `PresetTile` (`Model/Kinds.swift`), `Drafts.clampText` → 06's
+  `JSText.clampText(_:graphemes:bytes:)` (K1.1; 06's reconcile asked for
+  it); 09's `Workout` is in `Util/Workouts/` (09 §3.1). The other 00 §5
+  rows for 05 (`TrackerContext`, `CatchUpCard`, `GoalScope`, `LevelCard`)
+  are still mapped there, not rewritten here.
+- **Conflicts left for 00.** (1) 3.1 declares
+  `Connections.logsItself(_:device:)` (its `device:` the device entry 25's
+  `HealthGate.effectiveLink(record:device:)` reads, a
+  `HealthDeviceEntry?`, so a link kept only on this device counts), where
+  C-8 names `logsItself(_:)` and 25 §11.5 says it "reads the effective
+  link (record or device)"; 00 should pick one signature. (2) 25 §11.5 and 00 §3.14 give 05 items this file
+  does not yet specify: `KindID.health` (`?kind=health`; 3.3's `KindID`
+  has no `health` case, as at `ddecb23`), `TrackerSettings` locking while
+  linked, `seedOnboarding`'s presets carrying no `health`, and
+  `FirstRun.joinSentence` treating Health-filled picks as `left`. (3) 13
+  §12.10 still writes `signOutMessage(_:_:next:)`, without C-new-25-7's
+  `hasHealth:`.
+- **README build plan.** S0.4: the exporter's routes part (C-new-09-2,
+  C-new-05-8) lands with or before 09's route and import suites, with its
+  three `ios/Tools/` copies; tick S0.4's data half (done). K2.6: 10's
+  `TrackerRowDetails` (`DesignTokens/A11yText.swift`) lands with or before
+  `BoardTiles.metricLines` (C-new-10-6). K2.7: `YouSettings.signOutMessage`
+  needs 03's pure `Util/Auth/AccountList.swift` (`AccountEntry`,
+  `carryOnWords`), so that file lands with or before K2.7; it also gains
+  `hasHealth:` (C-new-25-7), a plain `Bool` the app passes, so it waits on
+  nothing of 25's. K2.5 and K2.6:
+  `TrackerPage.metricTiles`, `workoutWeek` and `BoardTiles.metricLines`
+  need 07's `TrackerMetrics` (K2.4a) and 09's `Workout` (C-new-09-7).

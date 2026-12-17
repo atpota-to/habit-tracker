@@ -4,11 +4,11 @@ Scope: everything under `src/state/`:
 
 | JS file | Lines | What it is |
 |---|---|---|
-| `src/state/trackerStore.js` | 6129 | The optimistic, offline-first store: all records of the signed-in account, every mutation, load/flush lifecycle, connected-tracker sync, auto-share, the running clock, singletons, check-ins and occurrences, the private parts of form rows and areas (P8.3, P8.4: §1.20, §2.26), the area writers (§1.21, §2.28), imported workouts (§1.22, §2.29) and the units viewer (§2.27) |
+| `src/state/trackerStore.js` | 6159 | The optimistic, offline-first store: all records of the signed-in account, every mutation, load/flush lifecycle, connected-tracker sync, auto-share, the running clock, singletons, check-ins and occurrences, the private parts of form rows and areas (P8.3, P8.4: §1.20, §2.26), the area writers (§1.21, §2.28), imported workouts (§1.22, §2.29), the units viewer (§2.27) and what another account signed in here leaves on the device (P9.1: §2.30) |
 | `src/state/outbox.js` | 111 | Durable write queue (IndexedDB `tracker-outbox-v2`), keyed `did::collection::rkey` (+ space); stores whole ops, so the store's `since` and `versions` stamps ride in it |
 | `src/state/syncStore.js` | 55 | `{ online, pending, syncing, waited }` for the sync words; owns the online flag, signed in or out |
-| `src/state/spaceStore.js` | 390 | atproto Spaces capability + membership (one-directional, trackerStore imports it) |
-| `src/state/checkinDevice.js` | 338 | Device-local check-in settings (times, window, remind), Later, Let go, keyboard-shortcut flag |
+| `src/state/spaceStore.js` | 398 | atproto Spaces capability + membership (one-directional, trackerStore imports it); forgets another account's cache (P9.1) |
+| `src/state/checkinDevice.js` | 345 | Device-local check-in settings (times, window, remind), Later, Let go, keyboard-shortcut flag; forgetting an account may keep the browser's push subscription (P9.1) |
 | `src/state/shareStore.js` | 63 | Device-local auto-share bookkeeping (cadence counters, first-post flag, milestone latches) |
 | `src/state/toastStore.js` | 101 | Toast queue; per-toast timers that hold while focused or pointed at; a toast with an action lives at least 8 s; a dismissed toast is `leaving` for 160 ms (it fades out) before it is removed |
 | `src/state/celebrationStore.js` | 93 | One pending celebration + nested holds + retraction |
@@ -121,6 +121,16 @@ restated here where the store's behaviour depends on their exact output.
     together (`setAreaMembers`, §2.28); an import of workouts from files is
     one state change, one snapshot and one batch, never a post, a haptic
     or a toast per row (§2.29).
+13. **Several accounts on one device** (P9.1, D-29): everything the store
+    keeps is keyed by DID (the snapshot, the outbox's ops, the check-in
+    device keys, the spaces cache), so an account you leave keeps its
+    queued work, which drains the next time it is the one bound. The web
+    reloads to switch; the app rebinds the same stores in process
+    (`StoreSignOut.switchStores(to:)`, §3.10, C-new-02-10), and a write is
+    only ever sent as the account that queued it (C-new-02-11). Signing
+    out of another account forgets its snapshot, its check-in device keys
+    and its spaces cache, and asks first when its snapshot holds a clock
+    running only on this device (§2.30).
 
 ---
 
@@ -354,7 +364,9 @@ or, for an area, `folderPartUri(space, folderUri)`.
 | `set` | private `(patch)` | `state = { ...state, ...patch }`; `syncUnitsViewer()`; then every listener. The units viewer is current BEFORE any screen re-renders (§2.27) |
 | `syncUnitsViewer` | private `()` | P8.1. `pref = state.preferences?.value?.units`; `` sig = `${pref \|\| ''}\|${did \|\| ''}` ``; same as `unitsViewerSig` → nothing; else remember it and `setUnitsViewer({ system: systemFromPreference(pref), did: did \|\| null })` (07 `units`) |
 | `initTrackers` | `(agent, did, handle)` | No-op without agent/did. If `loadedFor` is another DID → `resetTrackers()`. Sets agent/did, then `syncUnitsViewer()`, then the handle (only if truthy). If `loadedFor === did` → return. `loadedFor = did`; `initCheckinDevice(did)`. Snapshot: if `cached && cached.trackers` (an empty array is truthy) → `known` = cached `known` filtered to the five singleton slice names; set `status: 'ready'`, every cached slice (missing arrays → `[]`, missing singletons/clock → `null`), `timerConflicts = findSessionConflicts(cached.entriesByTracker or {})`, `loadedAt: null, settledAt: null, error: null`; `entryParts` and `folderParts` from the snapshot when arrays (else `[]`), `partsAt: null` and `folderPartsAt: null` always (the joined rows paint as saved; the parts wait for this session's own read). No snapshot → `set({ ...INITIAL_STATE, status: 'loading' })`. Attach connectivity listeners once. `outbox.countOps(did).then(n => setSync({ pending: n, online: isOnline() }))`. `resync()` (not awaited) |
-| `resetTrackers` | `({ forgetSnapshot = false } = {})` | If `forgetSnapshot && did`: remove the snapshot, `forgetCheckinDeviceAccount(did)`. `sessionGen++`; clear agent and did, `syncUnitsViewer()` (the viewer's DID null), then clear handle/loadedFor/stopping; clear flush timer + `_flushP`; clear `_counterState`, `_syncing`, `journal`, `activeLoads`; `_lastSpaceKey=null`; `_lastResyncAt=0`; `known=new Set()`; `_occSeen.clear()`; `_confirming.clear()`; `_spaceTrackerReads=new Map()`; `_spaceFailStreak=new Map()`; `_refused.clear()`; `_claimed.clear()`; `_deletedTrackers.clear()`; then the parts' bookkeeping `_deletedRows`, `_partsSwept`, `_folderPartsSwept`, `_areasDeletedHere`, `_partsDecidedAway`, `_partsDropped`, `_sent`, `_tried`, `_queuedHere`, `_ambiguous`, `_landed`, `_refusedSince` (all cleared; `_lastSince`, `_outboxLock` and `_unsavedToast` are NOT reset); `_dropped = { id: 0, count: 0, uris: [] }`; `retries = 0`; `initCheckinDevice(null)`; `set({...INITIAL_STATE})` (so `retrying: false`, `refused: []`); `setSync({pending:0, syncing:false})`. The outbox is KEPT (keyed by DID; drains next sign-in) |
+| `resetTrackers` | `({ forgetSnapshot = false, keepDeviceSubscription = false } = {})` | If `forgetSnapshot && did`: remove the snapshot, `forgetCheckinDeviceAccount(did, { keepSubscription: keepDeviceSubscription })` (P9.1: `useAuth` passes `keepDeviceSubscription: true` when the sign-out carries on as another account, §2.30). `sessionGen++`; clear agent and did, `syncUnitsViewer()` (the viewer's DID null), then clear handle/loadedFor/stopping; clear flush timer + `_flushP`; clear `_counterState`, `_syncing`, `journal`, `activeLoads`; `_lastSpaceKey=null`; `_lastResyncAt=0`; `known=new Set()`; `_occSeen.clear()`; `_confirming.clear()`; `_spaceTrackerReads=new Map()`; `_spaceFailStreak=new Map()`; `_refused.clear()`; `_claimed.clear()`; `_deletedTrackers.clear()`; then the parts' bookkeeping `_deletedRows`, `_partsSwept`, `_folderPartsSwept`, `_areasDeletedHere`, `_partsDecidedAway`, `_partsDropped`, `_sent`, `_tried`, `_queuedHere`, `_ambiguous`, `_landed`, `_refusedSince` (all cleared; `_lastSince`, `_outboxLock` and `_unsavedToast` are NOT reset); `_dropped = { id: 0, count: 0, uris: [] }`; `retries = 0`; `initCheckinDevice(null)`; `set({...INITIAL_STATE})` (so `retrying: false`, `refused: []`); `setSync({pending:0, syncing:false})`. The outbox is KEPT (keyed by DID; drains next sign-in) |
+| `forgetAccountOnDevice` | `(did, { keepDeviceSubscription = true } = {})` | P9.1. Another account signed in here (never the bound one: empty or the bound DID → nothing): remove its snapshot `tracker-cache-v2-<did>`, `forgetCheckinDeviceAccount(did, { keepSubscription: keepDeviceSubscription })`. Its outbox ops stay, keyed by its DID (§2.30) |
+| `deviceClockOf` | `(did) → bool` | P9.1. Falsy → false; the bound DID → `isLocalClock(state.runningTimer)` (the state, not the file); another → its snapshot's `runningTimer` through `isLocalClock`; no snapshot, unparsable JSON or no clock → false |
 | `attachConnectivityListeners` | private | `online` → `if (agent && did) resync()`. Nothing else: the online flag itself is `syncStore.js`'s, whose own `online`/`offline` listeners attach at module load (signed in or out) and run first, so the flag is already true when the resync starts (§1.17) |
 | `resync` | `async ()` (private; exported as `refresh`) | `_lastResyncAt = Date.now(); await flush(); await load()` |
 | `startForegroundResync` | `({ minIntervalMs = 30000 } = {}) → stop()` | On `visibilitychange` to visible (or `pageshow` with `persisted`): if agent && did && online && `Date.now() - _lastResyncAt >= minIntervalMs` → `resync()` |
@@ -736,6 +748,7 @@ so every field the store adds rides in it opaquely.
 | `allSpaceUris()` | `→ string[]` | `[personal, ...groups.map(g => g.uri)].filter(Boolean)` (personal first) |
 | `initSpaces` | `async (client, did)` | needs `client.agent` and did; sets oauthClient/agent/did; same DID → return; `loadedFor = did`; cache → `set({ supported: !!c.supported, personal, groups, labelsBySpace, status: c.supported ? 'ready' : 'unsupported' })`, else `set({ status: 'checking' })`; `await refreshSpaces()` |
 | `resetSpaces` | `({ forgetCache = false })` | forget cache when asked; `gen++`; clear agent/did/client/loadedFor; `spaces.resetSupportCache()`; reset state to idle defaults |
+| `forgetSpacesCacheOf` | `(did)` | P9.1. Falsy or the bound DID → nothing; else remove `tracker-spaces-<did>` (signing out of another account, §2.30) |
 | `refreshSpaces` | `async ({ force = false }) → { answered, listed }` | §2.23 |
 | `ensurePersonalSpace` | `async () → uri \| null` | needs supported; existing → it; `busy`; `spaces.ensurePersonalSpace(agent, did)`; success → `personal`, cache; failure → `busy:false, error`, toast 'Couldn’t create your private space.' (`'error'`), null |
 | `createGroup` | `async ({ name, description, members = [] }) → uri \| null` | supported; busy; `spaces.createGroupSpace`; prepend `{ uri, authority, skey, mine: true }`; label when name; failure → toast 'Couldn’t create the group space.' |
@@ -768,7 +781,7 @@ Snapshot `{ did, checkins: { [id]: { times?, window?, remind? } }, later: { '<id
 | Export | Signature | Behaviour |
 |---|---|---|
 | `initCheckinDevice` | `(did)` | same → no-op; else rebind + fresh snapshot (null DID → empty) |
-| `forgetCheckinDeviceAccount` | `(did)` | remove the three keys; `forgetPushAccount(did)`; start `dropDeviceSubscription()` (tracked in `_dropping`); refresh snapshot if bound to that DID |
+| `forgetCheckinDeviceAccount` | `(did, { keepSubscription = false } = {})` | falsy → nothing; remove the three keys; `forgetPushAccount(did)`; `keepSubscription` (P9.1: another account signed in here may be the one this browser's subscription reminds) → refresh the snapshot if bound to that DID, and stop; else start `dropDeviceSubscription()` (tracked in `_dropping`) and refresh the snapshot if bound to that DID |
 | `settleDeviceSignOut` | `(ms = 2000) → Promise` | race the drop with a timeout; never rejects |
 | `subscribeCheckinDevice` / `getCheckinDevice` / `useCheckinDevice` | | |
 | `deviceSettingsFor` | `(id) → { times: string[], window: {from,to} \| null, remind: bool }` | cleaned reads; `remind === true` |
@@ -2303,11 +2316,11 @@ record = { name: v.name || 'Challenge', visibility: 'public' }
 if v.icon || tpl.icon: record.icon = v.icon || tpl.icon
 if substrate != 'project': record.inputMethod = tpl.inputMethod || (dataset ? 'form' : time ? 'clock' : 'value')
 workout = substrate == 'dataset' && tpl.entryMode == 'workout'              // P8.5
-if workout: record.entryMode = 'workout'; if SPORT_IDS.includes(tpl.sport): record.sport = tpl.sport   // 09 workout.SPORT_IDS
+if workout: record.entryMode = 'workout'; if SPORT_IDS.includes(tpl.sport): record.sport = tpl.sport   // 09 Workout.sportIds
 for k in ['unit','scale','dimension','rating','vocabulary','categories','fields','rollups']: if tpl[k] !== undefined: record[k] = tpl[k]
 if workout:                                                                 // no totals; its sport's default tiles
   delete record.rollups
-  record.metrics = defaultMetrics(record.sport ?? null)                     // 09 workout.defaultMetrics
+  record.metrics = defaultMetrics(record.sport ?? null)                     // 09: Workout.defaultMetrics(Workout.sportEntry(record.sport)) (C-new-09-7)
                      .filter(m => !isBrokenMetric({ substrate: 'dataset', value: record }, m))   // 07: none over a column it has off
 if record.fields !== undefined: record.fields = stripForTemplate(record.fields)    // 08: columns start public (D-26)
 if substrate == 'number' && record.inputMethod == 'value' && isDimension(tpl.dimension):   // P8.1
@@ -2480,7 +2493,12 @@ entries?: [entryUri], startedAt, finishedAt?, createdAt, updatedAt }`.
 - `startOccurrence(checkinId, date = today, n = 1)`: no did → null; `num =
   Math.trunc(Number(n))`; refuse unless `CHECKIN_ID_RE.test(String(checkinId ||
   ''))`, `ISO_DATE_RE.test(String(date || ''))`, `1 <= num <= 99` → null. rkey =
-  `${checkinId}-${date}-${num}`. Existing in state → returned untouched
+  `${checkinId}-${date}-${num}`, built inline: only the shape is checked,
+  so an impossible day (`2026-02-30`, `2026-13-45`) passes and is written.
+  The port builds it inline too (it may call `isValidCheckinId(_:)` in
+  `Util/RecordKeys.swift`, the same ASCII pattern), never through that
+  file's `occurrenceRkey(checkinId:date:n:)`, which also wants a real day
+  and answers nil for those (§5.9). Existing in state → returned untouched
   (idempotent: keeps answers and startedAt). Else `putOccurrence(rkey, {
   checkin, date, n: num, answered: [], skipped: [], startedAt: t0, createdAt: t0 })`.
 - `putOccurrence(rkey, value)`: `record = dropUndefined({ ...value, $type,
@@ -2824,6 +2842,18 @@ catch e: if g != gen: { false, false }
     system, cached in `unitsViewerSig`), so a device-region change in a
     running page is read only at the next sign-in or Units change. Swift
     re-reads it on the locale notification (07 C-new-07-1; §2.27).
+37. P9.1: an account signed out of, or forgotten, on this device keeps
+    its queued ops in the outbox (keyed by its DID) with nothing to
+    drain them until it signs in here again; its share ledger
+    (`tracker-share-<did>`) and notifications' last-seen
+    (`tracker-notif-seen-<did>`) stay too. Only its snapshot, its three
+    check-in device keys, `pushService`'s `tracker-push-sent-<did>`
+    (`forgetPushAccount`; nothing on iOS) and (through `useAuth`) its
+    spaces cache go (§2.30).
+38. P9.1: `deviceClockOf` for the bound DID reads the state, never the
+    file, and for another DID any parse failure, a missing clock or a
+    `trackerUri` that isn't a space URI reads false: an unreadable
+    snapshot never blocks signing out of that account.
 
 ### 2.26 Private parts end to end (P8.3, P8.4)
 
@@ -3347,13 +3377,13 @@ for w in (Array.isArray(workouts) ? workouts : []):
   if seen.has(rkey): continue                                        // the same workout twice in one batch: once
   holder = holders.get(rkey)
   if holder && holder != cur.uri: skipped += { rkey, reason: 'elsewhere', trackerUri: holder }; continue
-  times = importTimes({ startedAt: w.startedAt, endedAt: w.endedAt }, { now })   // 09
+  times = importTimes({ startedAt: w.startedAt, endedAt: w.endedAt }, { now })   // 09 WorkoutRoute.importTimes(startedAt:endedAt:nowMs:cal:)
   fields = the importCell(fv, keys) of each w.fields item, first per key
   if !times || !fields.length: skipped += { rkey, reason: 'invalid' }; continue
   held = own row with that rkey or null; heldValue = held ? (publicValueOf(held) || {}) : null
   kp = knownPart(cur.uri, held || { rkey })
   heldPublicRoute = held ? storedPublicRoute(held) : null
-  heldPartRoute = kp && isRouteShape(kp.value?.route) ? kp.value.route : null      // 09
+  heldPartRoute = kp && isRouteShape(kp.value?.route) ? kp.value.route : null      // 09 WorkoutRoute.isRouteShape
   partUnknown = !!held && !kp && partsAt == null && !partsUnreachable(spaceState)
   route = heldPublicRoute || heldPartRoute || partUnknown ? null : (w.route ?? null)   // routes already written stay
   split = splitRow(cur, fields, { route, partWritable })             // 08
@@ -3431,7 +3461,115 @@ What the screen may assume (09 `workoutImport`, `useWorkoutImport`):
 - **Swift.** `importWorkouts(_:_:now:)` is synchronous (it awaits only the
   outbox add in the JS); `now: Date? = nil` reads `clock.now()` (a default
   argument cannot read `self`). The one JS caller, `useWorkoutImport`,
-  passes `new Date()`.
+  passes `new Date()`. 09's import works in epoch milliseconds (C-new-09-5),
+  so the store converts `now` once, `Double(JSEpoch.ms(now))` (04's
+  `Util/Core/JSCalendar.swift`, built, internal to TrackerKit: the JS `getTime()`,
+  a `Date` within float noise of a whole millisecond read as it), never
+  `(now.timeIntervalSince1970 * 1000).rounded(.towardZero)`, which is one
+  short for about 4 % of whole-millisecond `Date`s from 1970 to 2100 (09
+  §3.2), and
+  calls `WorkoutRoute.importTimes(startedAt: w.startedAt, endedAt:
+  w.endedAt, nowMs:, cal: clock.cal)`. The rows come from 09's
+  `WorkoutImport.importRows(_:_:cal:)`, which returns 02's `ImportWorkout`
+  (I-new-02-4, settled at (a)); `fields` is `[JSONValue]` as
+  `Workout.importFields` gives them (C-new-09-8). 20's HealthKit import
+  passes three more arguments (C-new-20-4): a per-workout `backfill:
+  Bool?` (true forces it, nil keeps the 48 h rule, a held row still keeps
+  its own), a batch `visibility: String?` (nil is the tracker's, as here)
+  and an `origin: String?` stamped on every op it queues (C-new-20-3).
+  Called without them it behaves as the web.
+
+### 2.30 Several accounts on one device (P9.1, D-29)
+
+The web signs in to several accounts per browser (03 §2.2a: a token per
+DID, one active pointer, the list of accounts). The store's part is that
+everything it keeps is keyed by DID, plus three helpers for the account
+you are NOT in. Per DID: the snapshot `tracker-cache-v2-<did>`, the outbox
+ops (`did::…` keys), `tracker-checkin-device-<did>`,
+`tracker-checkin-later-<did>`, `tracker-home-letgo-<did>`,
+`tracker-spaces-<did>`, `tracker-share-<did>` and
+`tracker-notif-seen-<did>`. Device-wide: `tracker-keyboard-shortcuts`,
+`tracker-spaces-support`, `tracker-pending-ref`.
+
+What `useAuth` (03 §2.2a) does with the store, in order:
+
+- **`unsyncedChanges()`**: `from = client.userDid`; none → 0. `await
+  Promise.race([flush().catch(() => {}), wait(4000)])` (`SWITCH_FLUSH_MS`:
+  the race does not stop the flush), then `countOps(from)` (a failed count
+  → 0).
+- **`switchAccount(did, { leavePending, to })`**: empty or the active DID
+  → `{ ok: true, same: true }`. Unless `leavePending`, `pending =
+  unsyncedChanges()`; more than 0 → `{ ok: false, reason: 'pending',
+  pending }` and nothing moves (the sheet asks, then calls again with
+  `leavePending`). Then `client.switchTo(did)` (the pointer only); not ok
+  → its answer; else a reload to `to` when it matches `/^\/(?!\/)/`, else
+  `/`. No reset first: the account left keeps its snapshot, outbox and
+  device keys, and the reload paints the next from its own snapshot.
+- **Sign-out of the account you're in** (`signOutEverywhere`, §3.9 for the
+  clock): `carryOn = !!client.nextAccount()` read first; `{ next } =
+  await client.signOut()` (the pointer moves to `next`);
+  `resetTrackers({ forgetSnapshot: true, keepDeviceSubscription: carryOn
+  })`; `resetSpaces({ forgetCache: true })`; `settleDeviceSignOut()`; a
+  reload to `/`, which is the next account's Home when `next` is set; →
+  `{ ok: true, next }`.
+- **`signOutAccount(did, { discardClock })`** (another account): empty or
+  the active DID → `{ ok: false }`. `!discardClock && deviceClockOf(did)`
+  → `{ ok: false, reason: 'clock' }`, nothing sent (the Accounts sheet
+  says `{@handle} has a clock running only on this device. Sign out again
+  to discard it.`, and a second press within 60 s passes
+  `discardClock`; 11 §11.3). Else `await client.signOutAccount(did)`,
+  `forgetAccountOnDevice(did, { keepDeviceSubscription: true })`,
+  `forgetSpacesCacheOf(did)` → `{ ok: true }`.
+- **`forgetAccount(did)`** (a signed-out row): `client.forgetAccount(did)`
+  false (a token still held, or the active one) → false; else the same two
+  forgets → true.
+
+So forgetting another account removes its snapshot, its three check-in
+device keys and its spaces cache, and keeps its outbox ops, its share
+ledger and its notifications' last-seen (quirk 37); `forgetPushAccount`
+runs for it (its `tracker-push-sent-<did>`) and the browser's
+subscription stays. `keepDeviceSubscription`
+exists because a browser has ONE push subscription, owned on the backend
+by one account: when another account is still signed in here it may be
+the one being reminded, so it stays (the backend's logout deleted the
+signed-out account's own rows). `deviceClockOf` (§1.3, quirk 38) is the
+one question asked before a sign-out of another account: its snapshot
+holds a clock on a space tracker, which lives only in that snapshot
+(§2.8), so forgetting the snapshot loses it.
+
+**Swift.** The behaviour above, with three differences.
+
+1. **The switch is in process** (C-new-02-10, §3.10): no reload, so
+   `StoreSignOut.switchStores(to:)` rebinds the same stores to the next
+   DID, after `reset()` writes the snapshot of the account left
+   (`persistNow()`, §3.6), and the shell starts over (11 §2.1). A sign-out
+   that carries on does `resetAfterSignOut(carryOn: true)`, then the same
+   `switchStores(to: next)`.
+2. **No push subscription.** Reminders are local notifications planned
+   only for the active account (03 §2.9, 11 C-new-11-4), so
+   `reset(forgetSnapshot:)` and `forgetAccountOnDevice` take no
+   `keepDeviceSubscription`: signing out of the account you're in removes
+   every `checkin.*` request (`settleSignOut`) and the account change plans
+   the next account's; forgetting another account removes only its keys.
+3. **A write goes out as its own account** (C-new-02-11, §3.3): the 4 s
+   race leaves the drain running across the swap, which the web's reload
+   never does.
+
+`unsyncedChanges(limit: .seconds(4))` on `TrackerStore`: no bound DID →
+0; the DID is captured first; a task group races `await flush()` against
+`Task.sleep(for: limit)`, the first to end wins and `cancelAll()` stops
+only the waiting (the drain is its own `Task`, §3.7, and is never
+cancelled); then `outbox.count(for:)` of the captured DID.
+`deviceClock(of:)`: empty → false; the bound DID →
+`isLocalClock(runningTimer)`; another → `snapshots.json(did:)`'s
+`runningTimer.trackerUri` (a string) through `SpaceURI.isSpace(_:)` (01), nil anywhere
+→ false. It reads that one field of the JSON, not a decoded
+`StoreSnapshot`, because the web's does: a clock with only `trackerUri`,
+or a file whose other fields a typed decode would refuse, still answers
+true (§5.37). `forgetAccountOnDevice(_:)`: empty or the bound DID →
+nothing; else `snapshots.remove(did:)` and `device.forgetAccount(did)`
+(keys only). The spaces cache is `StoreSignOut`'s
+(`spaces.forgetCache(of:)`), a separate call as on the web.
 
 ---
 
@@ -3446,7 +3584,9 @@ no SwiftUI/UIKit/HealthKit/CryptoKit/Network):
 ios/Packages/TrackerKit/Sources/TrackerKit/Store/
   Core/
     StoreTypes.swift              LoadStatus, SingletonSlice, ListSlice, RunningClock, SessionConflict,
-                                  PendingReferrer, ToastKind, HapticKind, result structs, RecordPatch/PatchValue
+                                  PendingReferrer, ToastKind, HapticKind, result structs, the import's types
+                                  (ImportWorkout, ImportResult, ImportSkip, ImportRoutes, RouteWriteState);
+                                  RecordPatch/PatchValue are 01's (Model/Lens/RecordPatch.swift)
     StoreEnvironment.swift        StoreClock, IDSource, ConnectivityProvider, StoreServices (protocols), StoreFiles
     StoreCollections.swift        LIST_SLICE / SINGLETON_SLICE / SUBSTRATE_OF maps, constants (§1.1)
   Outbox/
@@ -3458,10 +3598,12 @@ ios/Packages/TrackerKit/Sources/TrackerKit/Store/
                                   refusedPartOp (a value type; tested without a store)
   Persistence/
     StoreSnapshot.swift           Codable mirror of persist()'s JSON
-    SnapshotCache.swift           per-DID snapshot file, debounced writes, flushNow()
+    SnapshotCache.swift           per-DID snapshot file, debounced writes, flushNow(); json(did:) and
+                                  remove(did:) for another account's file (P9.1)
     KeyValueStore.swift           protocol + UserDefaultsKeyValueStore + MemoryKeyValueStore
   Pure/                           (no store state; unit-test these first)
     LeakRule.swift                namesSpace, canReference, spaceOf, inferSpace, LeakRefused strings
+                                  (the leak-rule helpers, C-28; K3.3, not K1.3's SpaceURI)
     LoadJournal.swift             writeClock/journal/activeLoads + localWrites(for:queued:)
     LocalOverlay.swift            overlayLocalWrites(...)
     ClockResolution.swift         resolveClock(...) as a pure function of its inputs
@@ -3523,12 +3665,14 @@ ios/Packages/TrackerKit/Sources/TrackerKit/Store/
   NotificationStore.swift         notificationStore
   OnboardingState.swift           onboardingStore
   ComposeRequests.swift           uiStore
+  StoreSignOut.swift              03's SignOutCoordinator: sign-out, the account switch and forgetting another
+                                  account on the device (00 C-47, C-103; P9.1; §3.10)
 ```
 
 App target (Apple-only):
 
 ```
-ios/Tracker/App/StoreBootstrap.swift      builds the stores, wires connectivity, scenePhase, compose handler, haptics
+ios/Tracker/App/AppContainer.swift        builds the stores, wires connectivity, scenePhase, compose handler, haptics
 ios/Tracker/App/Router.swift              router.js replacement (@Observable NavigationPath owner)
 ios/Tracker/Platform/NetworkMonitor.swift NWPathMonitor → store.connectivityChanged(online:)
 ios/Tracker/Platform/Haptics.swift        UIImpactFeedbackGenerator; gated on preferences.haptics and Reduce Motion
@@ -3573,11 +3717,10 @@ public struct SessionConflict: Codable, Sendable, Hashable {
   public var trackerUri: String; public var startedAt: String; public var sessions: [Session]
 }
 public struct PendingReferrer: Codable, Sendable, Hashable { public var did: String; public var ref: String }
-public enum PatchValue: Sendable { case set(JSONValue), remove }       // .remove == JS `undefined`
-public typealias RecordPatch = [String: PatchValue]
+// RecordPatch and PatchValue are 01's (Model/Lens/RecordPatch.swift, 00 §3.4): no typealias here.
 public enum ToastKind: String, Sendable { case info, success, error }
 public enum HapticKind: String, Sendable { case light, medium }
-public struct OkResult: Sendable, Equatable { public var ok: Bool; public var rkey: String? = nil }
+public struct OkResult: Sendable, Equatable { public var ok: Bool; public var rkey: String? = nil; public var refusal: StoreRefusal? = nil }  // 00 §3.16, C-74
 public struct CounterResult: Sendable, Equatable { public var ok: Bool; public var value: Int64? }
 public struct ConnectionSyncResult: Sendable, Equatable { public var ok: Bool; public var capped: Bool? = nil; public var changed: Int? = nil }
 // `none` is NOT a case name: inside `ReferralReason?` the expression `.none` means nil
@@ -3592,14 +3735,21 @@ public struct MilestoneStatus: Sendable { public var milestone: JSONObject; publ
 public struct ProjectPercent: Sendable, Equatable { public var percent: Double; public var indeterminate: Bool; public var done: Double; public var total: Double }
 ```
 
-Patches from the UI: every JS `fields` object becomes a `RecordPatch`
-(`["goal": .remove]`, `["name": .set(.string("Run"))]`). Typed convenience
+Patches from the UI: every JS `fields` object becomes 01's `RecordPatch`
+(a struct over `changes: [String: PatchValue]`, `PatchValue` `.set(JSONValue)`
+or `.remove`, the JS `undefined`): `["goal": .remove]` and
+`["name": .set(.string("Run"))]` as dictionary literals, or
+`RecordPatch(["name": .string("Run")], removing: ["goal"])` (its `init(_
+values: JSONObject = [:], removing: Set<String> = [])`, a key in both
+removed). Typed convenience
 overloads (`updateTracker(_:mutate:)` taking `(inout TrackerDraft) -> Void`) are
 fine as long as they reduce to the same patch, and the `'prompt' in fields` /
-`'milestones' in fields` / `'members' in fields` checks look at the patch keys.
+`'milestones' in fields` / `'members' in fields` checks look at the patch keys
+(`patch["prompt"] != nil`).
 
 **Private parts (P8.3, P8.4).** The records are 00 §3.3's `RepoRecord`
-with 01's additions: a joined row (§1.2) carries `part: JoinedPart?` (JSON
+with 01's additions: a joined row (§1.2) carries `part: JoinedPart?` (01's,
+in `Model/RepoRecord.swift`; JSON
 key `part`, omitted when nil; `entryFields` written as `null` when the
 entry had no `fields` key), and the `entryParts` and `folderParts` slices
 hold plain `RepoRecord`s whose `collection` is the part's NSID and whose
@@ -3663,9 +3813,10 @@ public struct ImportWorkout: Sendable, Hashable {             // one workout the
   public var rkey: String?        // 09 route.importRkey; a non-TID or nil is skipped as .invalid
   public var startedAt: String?
   public var endedAt: String?
-  public var fields: [JSONValue]  // 09 workout.importFields, read raw as `{ key, value }` items
+  public var fields: [JSONValue]  // 09 Workout.importFields (C-new-09-8), read raw as `{ key, value }` items
   public var route: JSONObject?   // 09 route.storedRoute: { polyline, trimmed? }; never points
-}
+  public var backfill: Bool? = nil // C-new-20-4 (Health): true forces `backfill`; nil keeps the 48 h rule; a held row keeps its own
+}                                 // 09's WorkoutImport.importRows returns these (I-new-02-4, settled at (a))
 public enum ImportSkipReason: String, Sendable, Hashable { case elsewhere, invalid }
 public struct ImportSkip: Sendable, Hashable { public var rkey: String?; public var reason: ImportSkipReason; public var trackerUri: String? }
 // `none` is NOT a case name (as ReferralReason): inside `ImportRoutes?` `.none` means nil.
@@ -3738,6 +3889,25 @@ public protocol StoreServices: Sendable {
 }
 ```
 
+00 §3.7 holds the reconciled `StoreServices` (C-6: a typed
+`TrackerCollection`, `listForeignRecords`' `maxPages`, `SampleFields`,
+`PostResult`, a `loadSpaceBundle` that never throws); where this block
+differs, 00's wins.
+
+**A write goes out as its own account** (P9.1, C-new-02-11). Every write
+the store hands the services (`putRecord`, `deleteRecord`,
+`spacePutRecord`, `spaceDeleteRecord`, `sendComposedPost`) is sent as the
+`did` it names, with that account's own token (03's `SessionTokenStore`,
+one per DID), never whichever account is active by then. With no token
+held for `did` (signed out since), it throws `XRPCError(status: nil,
+code: "ACCOUNT_CHANGED", message: "Signed out of that account.")` without
+a request, which `retryable` keeps queued (§5.2: status nil). Why: the
+switch waits at most 4 s for the drain (§2.30) and the app re-points its
+client in process, so a pass of the account left can still be sending;
+the web's reload aborts that page's requests, and the next page drains
+only its own DID. A write sent under the next account's token would land
+in the wrong repo or come back 4xx, which drops the op for good.
+
 Pure utilities from other specs that the store calls (Swift names to be
 matched to those specs): `todayLocalDate`, `localDateOf`, `deterministicEntryRkey`
 (SHA-256 in pure Swift, synchronous), `deterministicRkey`, `buildAtUri`,
@@ -3755,15 +3925,20 @@ matched to those specs): `todayLocalDate`, `localDateOf`, `deterministicEntryRke
 `Units.systemFromPreference(_:locale:)`, `Units.systems`,
 `MeasureDimension` (`isDimension`, `DIMENSIONS[d].base`/`.scale`),
 `MeasureRecord.cleanMeasure` and `TrackerMetrics.isBrokenMetric` (07's
-metrics half; provisional name); 08 `FieldPrivacy.*` (§1.20) and every
+metrics half, the name 07 declares); 08 `FieldPrivacy.*` (§1.20) and every
 `Areas.*` function the store imports (`areaMembers`, `areaPartGate`,
 `areasWith`, `canJoinArea`, `folderPartFor`, `folderPartOf`,
 `folderPartURI`, `isAreaFolder`, `joinedOrder`, `partsOfGoneFolders`,
 `privateUnsavedWords`, `splitMembers`, `templateFolderMembers`,
-`templateSeedItems`: 08's `Areas` Swift names); 09's `workout` (`sportIds`,
-`cleanRoutes`, `defaultMetrics`, `isWorkout`, `orderedColumns`) and
-`route` (`importTimes`, `isRouteShape`) under provisional names until 09
-lands; 05 `Drafts.clampText` (`clampToLexicon`). 08's `Areas.folderPartFor`
+`templateSeedItems`: 08's `Areas` Swift names); 09's `Workout.sportIds`,
+`Workout.cleanRoutes(substrate:_:inSpace:)`, `Workout.isWorkout`,
+`Workout.orderedColumns` (each over 09's `WorkoutSubject`, with a
+`TrackerRef?` overload, C-new-09-7), `Workout.defaultMetrics(_:)` (a
+resolved `Workout.Sport`: the JS `defaultMetrics(record.sport ?? null)` is
+`Workout.defaultMetrics(Workout.sportEntry(record.sport))`),
+`WorkoutRoute.importTimes(startedAt:endedAt:nowMs:cal:)` (epoch
+milliseconds, C-new-09-5; §2.29) and `WorkoutRoute.isRouteShape`, as 09
+declares them; 05 `Drafts.clampText` (`clampToLexicon`). 08's `Areas.folderPartFor`
 takes `now` with no default, so the store passes `clock.now()` where the JS
 let it default. Since `deterministicEntryRkey` is
 synchronous in Swift, the JS `await` before many optimistic `set()` calls
@@ -3814,7 +3989,14 @@ public final class TrackerStore {
 
   // ---- lifecycle ----
   public func initialize(did: String, handle: String?)            // initTrackers (the agent lives in `services`)
-  public func reset(forgetSnapshot: Bool = false)                  // resetTrackers
+  public func reset(forgetSnapshot: Bool = false)                  // resetTrackers; without forgetSnapshot it first writes
+                                                                    // the DID's snapshot now (persistNow, §3.6); keepDeviceSubscription not ported (§2.30)
+  public private(set) var did: String?                             // the bound DID (the JS module `did`); observed, since
+                                                                    // `unitsViewer` reads it (07 2.1.4); StoreSignOut reads it
+  // ---- several accounts (P9.1, §2.30) ----
+  public func unsyncedChanges(limit: Duration = .seconds(4)) async -> Int   // useAuth.unsyncedChanges's store half
+  public func deviceClock(of did: String) -> Bool                  // deviceClockOf
+  public func forgetAccountOnDevice(_ did: String)                 // forgetAccountOnDevice (keys only for device settings)
   public func refresh() async                                       // resync (pull to refresh)
   public func load() async
   public func flush() async
@@ -3947,7 +4129,9 @@ public final class TrackerStore {
   public func routeWriteState(_ t: RepoRecord?) -> RouteWriteState?   // nil: not a workout, routes off, or in a space
   public func routeWriteState(uri: String) -> RouteWriteState?        // JS routeWriteState({ uri }): the store's copy
   public var heldEntryRkeys: [String: String] { get }                // rkey → tracker uri; first holder in `trackers` order
-  @discardableResult public func importWorkouts(_ t: RepoRecord, _ workouts: [ImportWorkout], now: Date? = nil) -> ImportResult
+  @discardableResult public func importWorkouts(_ t: RepoRecord, _ workouts: [ImportWorkout], now: Date? = nil,
+                                                visibility: String? = nil, origin: String? = nil) -> ImportResult
+      // visibility, origin and ImportWorkout.backfill are 20's HealthKit import (C-new-20-4); nil: the web's behaviour
 
   // ---- units (P8.1; §2.27) ----
   public var unitsViewer: UnitsViewer { get }                        // observed: preferences.units, did, the locale counter
@@ -4089,8 +4273,8 @@ step, one coalesced op. Keep `clearDay`'s accumulator reset semantics if an
 accumulator is kept.
 
 Refusal reasons: many JS refusals only toast. For Siri/App Intents, return the
-reason as data too (`OkResult` gains `refusal: StoreRefusal?`, an enum whose
-raw value is the toast text), so an intent can speak the same words.
+reason as data too (`OkResult` gains `refusal: StoreRefusal?`, 00 §3.16's enum
+whose `message` is the toast text, C-74), so an intent can speak the same words.
 
 The no-account guard: `private var noAccount: Bool { did == nil }`. Each
 mutation of §1.19's table opens with it and returns its failure value before
@@ -4110,6 +4294,25 @@ key keeps its place, as `Map.set` does; `_deletedTrackers`, `_claimed`;
 `_dropped` as `(id: Int, count: Int, uris: [String])`) are instance state,
 cleared by `reset`. `sayDropped` and `claimRefused` use `ToastCenter.push`,
 `dismiss` and `isShowing` (§3.8).
+
+**00 §3.17's halves.** 00 §3.17 gives the store its widget, intent and
+Health parts, which this spec does not restate: the `health:` and
+`healthDevice:` init parameters, the `effectiveEntriesByTracker`,
+`glanceEntriesByTracker` and `readEntries(for:)` views, and
+`Store/IntentInbox.swift` and `Store/HealthOverlay.swift` (K3.7). Their
+rules are 20's and 25's: in a workout tracker's view a stored row is never
+replaced, it gains only the `hr` and `hrMax` cells it lacks, and the
+overlay rows that match no stored row are added (C-new-20-2), the heart
+rate display only (C-new-25-2); the Health pass's ops carry `origin`
+(C-new-20-3, §3.5) and its import its own arguments (C-new-20-4, §2.29).
+P9.1 adds to both 02 files: `HealthOverlay.removeAll(did:)`, matching
+each tracker URI's record DID through `SpaceURI`, which the `leaving`
+sink calls for the DID left on `.signedOut` and `.forgotten`, never
+`removeAll()` (20 C-new-20-9); and `InboxRequest.did`, stamped when an
+intent queues it, with `IntentInbox.drain()` run at `leaving`
+(`.switched`, `.signedOut`) into the store still bound, a request drained
+later for another DID dropped and logged without its contents (21
+C-new-21-6, §3.10).
 
 ### 3.5 The outbox in Swift
 
@@ -4135,6 +4338,7 @@ public struct OutboxOp: Codable, Sendable, Hashable {
   public var base: JSONObject?        // occurrence puts only; absent ≠ present (encodeIfPresent)
   public var since: Int64?            // P8.3: public entry and folder ops (§2.3, §2.26); encodeIfPresent
   public var versions: [PartVersion]? // P8.3, P8.4: entryPart and folderPart ops, oldest first; encodeIfPresent
+  public var origin: String?          // C-new-20-3: "health" on the Health pass's ops only (25's re-check and purge); encodeIfPresent
   public static func key(did: String, collection: String, rkey: String, space: String? = nil) -> String {
     if let space { return "\(did)::\(space)::\(collection)::\(rkey)" }
     return "\(did)::\(collection)::\(rkey)"
@@ -4171,6 +4375,18 @@ The drain reads `outbox.ops(for: did)` once (the snapshot), awaits each network
 write, then `deleteIf`. A newer op enqueued under the same key during the await
 replaced the map entry, so `deleteIf` leaves it (different id): the exact JS
 behaviour.
+
+`origin` (C-new-20-3) is the one op field the web has no counterpart for.
+Only 20's Health pass sets it (`"health"`, through `importWorkouts`'
+`origin:`); 25's drain re-check and purge on stop (25 §9.5 steps 4 and 5)
+act only on ops that carry it, and dropping or purging such an entry put
+also removes the part op queued with it (the same rkey, the personal
+space). Every other writer leaves it nil, so their ops encode as the web's.
+
+Several accounts (P9.1): the one log holds every account's ops, each with
+its `did`; the drain and `count(for:)` read only the bound DID's, so an
+account left (switched away from, signed out, or forgotten here) keeps
+its ops until it is bound again, as the web's IndexedDB keeps them.
 
 `journal` (§2.6) stores the same `OutboxOp` values; `localWrites(for:queued:)`
 uses `op.ts` comparisons exactly as the JS.
@@ -4321,6 +4537,25 @@ an offline cold start can never show a pre-edit snapshot.
 `reset(forgetSnapshot: true)` deletes the DID's snapshot file and calls
 `CheckinDeviceStore.forgetAccount(did)`; the outbox file is kept.
 
+Several accounts (P9.1, §2.30). Every per-account file and key is keyed
+by DID, so accounts never share one: a snapshot file per DID, the outbox's
+ops each tagged with theirs (one log), the check-in device keys, the
+spaces cache, the share ledger and the notifications' last-seen. A plain
+`reset()` (a switch, or `initialize` with another DID) first writes the
+snapshot of the DID it leaves with `persistNow()`: the JS writes it
+synchronously on every change, so its file is always current when the
+page reloads, and with the 250 ms debounce the last change (a clock
+running only on this device among them) could otherwise miss the file.
+`reset(forgetSnapshot: true)` cancels the pending write and deletes the
+file through the same `SnapshotWriter`, after any write it already holds,
+so no late write brings the file back. The writer's version stamps are
+per file. `SnapshotCache.json(did:)` reads another account's file as
+plain JSON (`JSONObject?`: nil when missing, unparsable or not an object;
+never through `StoreSnapshot`, since the web reads one field of whatever
+parses, §2.30) for `deviceClock(of:)`, and `remove(did:)` deletes it
+(`forgetAccountOnDevice`); neither touches the bound account's state.
+What a sign-out of another account removes and keeps: §2.30.
+
 ### 3.7 Concurrency model
 
 - `TrackerStore`, `Outbox`, `SyncStatus`, `ToastCenter`, `SpaceStore`,
@@ -4364,6 +4599,23 @@ an offline cold start can never show a pre-edit snapshot.
   String])`, `@ObservationIgnored`) keyed on an `entriesRevision` counter
   that every assignment of `entriesByTracker` bumps; `reset` clears the
   cache. None of these survives a relaunch, as the JS module state.
+- P9.1: a switch is `reset()` then `initialize(did:handle:)` on the same
+  instance (§3.10). Every async path's `sessionGen` check is what stops
+  the account left: a drain, a load, a connection sync or a space read
+  that resumes after the swap sees another generation and writes nothing
+  into the new account's state (the web's reload kills them instead).
+  A request already sent completes as its own account (C-new-02-11).
+  One check the JS lacks: after a write's `await` SUCCEEDS the drain goes
+  on with no generation check (`_landed`, `deleteOpIf`, `journalFlushed`,
+  `clearRefused`, `occurrenceFlushed`, the pending count), which only its
+  reload makes safe. The port, when the generation moved during that
+  await, only `deleteIf`s the op (it landed; its key names its own DID)
+  and returns, so the account left never writes into the next one's
+  journal, refusals or occurrence bases (an occurrence rkey such as
+  `evening-2026-12-17-1` can exist in both accounts). Signed out with no
+  swap this changes nothing the web would show.
+  `lastSince` and `unsavedToast` survive a switch as they survive a
+  sign-out (quirks 22, 23).
 
 ### 3.8 The other stores in Swift
 
@@ -4400,6 +4652,8 @@ an offline cold start can never show a pre-edit snapshot.
       // it). The Task, not the fade's end, removes it, so a background scene or Reduce Motion never leaves one.
   public func hold(_ id: Int, _ held: Bool)                         // holdToast: pause / resume with what was left
   public func isShowing(_ id: Int) -> Bool                          // toastShowing: present AND not leaving
+  public func clear()                                               // P9.1, no JS: cancels every timer and empties the list at
+                                                                    // once (no leave); an account change, so no Undo acts on the next
 }
 
 @MainActor @Observable public final class CelebrationCenter {
@@ -4419,6 +4673,10 @@ an offline cold start can never show a pre-edit snapshot.
   public private(set) var loading = false
   public private(set) var failed = false
   public func initialize(did: String); public func refresh() async; public func markAllRead()
+  public func reset()                                               // P9.1, no JS: the DID nil, items [], lastSeen 0, flags false
+  // initialize(did:) with ANOTHER DID than the bound one also sets items = [], loading = false, failed = false
+  // before the refresh (13 §1.3: the web keeps the items, which only its reload makes safe); a refresh that
+  // answers for the DID left is dropped (the JS `forDid !== _did` check). The same DID is still a no-op.
   public static func ts(of n: JSONObject) -> Double; public static func unreadCount(_ items: [JSONObject], lastSeen: Double) -> Int
 }
 
@@ -4429,6 +4687,7 @@ an offline cold start can never show a pre-edit snapshot.
   public func open(_ payload: ComposePayload)           // queue when no handler
   public func setHandler(_ fn: (@MainActor (ComposePayload) -> Void)?)   // drains in order
   public var pendingCount: Int { get }
+  public func clear()                                    // P9.1, no JS: drops the queue (an account change), handler kept
 }
 
 @MainActor @Observable public final class CheckinDeviceStore {
@@ -4440,7 +4699,8 @@ an offline cold start can never show a pre-edit snapshot.
   public private(set) var letGo: [String] = []
   public private(set) var keyboardShortcuts = true
   public func bind(did: String?)                                 // initCheckinDevice
-  public func forgetAccount(_ did: String)                       // + ReminderSink.forget(did)
+  public func forgetAccount(_ did: String)                       // the three keys; the bound DID also starts the reminders'
+                                                                 // removal (settleSignOut awaits it); another DID: keys only (P9.1)
   public func settleSignOut(timeout: Duration = .seconds(2)) async
   public func settings(for id: String) -> Settings               // deviceSettingsFor
   @discardableResult public func setSettings(_ id: String, times: [String]?? = .none, window: Window?? = .none, remind: Bool? = nil) -> Bool
@@ -4480,6 +4740,7 @@ an offline cold start can never show a pre-edit snapshot.
   public var allSpaceUris: [String] { get }
   public func onChange(_ fn: @escaping @MainActor () -> Void)       // subscribeSpaces (TrackerStore registers once)
   public func initialize(did: String) async; public func reset(forgetCache: Bool = false)
+  public func forgetCache(of did: String)                         // forgetSpacesCacheOf (P9.1): empty or the bound DID → nothing
   @discardableResult public func refresh(force: Bool = false) async -> (answered: Bool, listed: Bool)
   public func ensurePersonalSpace() async -> String?
   public func createGroup(name: String, description: String?, members: [String]) async -> String?
@@ -4515,12 +4776,27 @@ for this). `TrackerStore` registers in `init` (the JS registers at module load).
   has no background drain).
 - **Boot** (`useBoot`): once a session (DID) is known: `store.initialize(did:
   handle:)`, `notifications.initialize(did:)`, `spaces.initialize(did:)` (not
-  awaited).
+  awaited). Each is a no-op for the DID already bound (the store still
+  takes a handle it lacked), so the boot glue may run again for the same
+  DID. P9.1: it initializes another DID only while nothing is bound (the
+  first boot); with an account bound, a change of DID goes only through
+  `StoreSignOut.switchStores(to:)` (§3.10), or the account left would miss
+  its `leaving` call and the clears (`initialize` with another DID resets
+  on its own, as `initTrackers` does).
 - **Sign-out** (`useAuth.signOutEverywhere`): `settleLocalClock()`; if false and
   not confirmed within 60 s → toast 'The running clock is only on this device
   and can’t be saved yet. Sign out again to discard it.' (`info`, 6000) and stop;
   else BFF sign-out, `store.reset(forgetSnapshot: true)`, `spaces.reset(forgetCache:
-  true)`, `await device.settleSignOut()` (remove pending local notifications).
+  true)`, `await device.settleSignOut()` (remove pending local notifications):
+  `StoreSignOut.resetAfterSignOut(carryOn:)` (§3.10). P9.1: when another
+  account is signed in here the web reloads into it (`carryOn`); the app
+  then swaps the stores to it in process (`switchStores(to: next)`).
+- **Accounts** (P9.1, 03 §2.2a): a switch, an added account and a sign-out
+  that carries on all end in `StoreSignOut.switchStores(to:)`; signing out
+  of another account or forgetting one ends in
+  `forgetAccountOnDevice(_:)`; the questions before them
+  (`unsyncedChanges`, `deviceClock(of:)`) are §2.30's. The views keep the
+  same `AppContainer` instances throughout (C-new-02-10).
 - **Haptics**: the store's `haptic` closure → `UIImpactFeedbackGenerator`
   (`.light` / `.medium`), skipped when `preferences.haptics == false` or Reduce
   Motion is on (haptics.js).
@@ -4540,7 +4816,7 @@ for this). `TrackerStore` registers in `init` (the JS registers at module load).
   reader (§1.17). A toast with `leaving == true` is drawn fading out (10's
   `--dur-fade`, none under Reduce Motion), takes no focus or touches
   (`.allowsHitTesting(false)`, hidden from VoiceOver) and is never held.
-- **Locale** (P8.1): `StoreBootstrap` observes
+- **Locale** (P8.1): `AppContainer` observes
   `NSLocale.currentLocaleDidChangeNotification` (and the scene becoming
   active) and calls `store.localeChanged()` on the main actor, so
   `unitsViewer` re-reads the device's region when Units follows it (07
@@ -4557,6 +4833,100 @@ for this). `TrackerStore` registers in `init` (the JS registers at module load).
   and leak-checked. An intent should `await store.flush()` with a short timeout
   only if it must report "synced"; enqueueing is already durable.
 
+### 3.10 `StoreSignOut`: sign-out, the switch, another account (00 C-47, C-103; P9.1)
+
+TrackerKit `Store/StoreSignOut.swift` (00 §3.16) implements 03's
+`SignOutCoordinator` (03 §3.4). `AppContainer.live()` builds it before
+`AuthSession`, whose `init` takes it.
+
+```swift
+@MainActor public final class StoreSignOut: SignOutCoordinator {
+  public enum Leaving: Sendable, Hashable { case signedOut, switched, forgotten }
+  public init(store: TrackerStore, spaces: SpaceStore, device: CheckinDeviceStore, notifications: NotificationStore,
+              toasts: ToastCenter, compose: ComposeRequests, celebrations: CelebrationCenter, onboarding: OnboardingState)
+  /// The app's per-account clean-up, set by AppContainer.live() (nil in tests): 25's Health stop and device entries
+  /// (C-47 as amended) and C-103's Spotlight items, clock mirror, Live Activity and widget snapshot. Called with the
+  /// DID before anything of it is reset, so a sink can still read it. What each does for `.switched` (still signed
+  /// in here), `.signedOut` and `.forgotten` (another account, not the one you're in) is its owner's: 21 §3.5
+  /// (C-new-21-5, C-new-21-6: the intent inbox drained first), 20 C-new-20-9 and 25 §9.2 (Health), 22 C-new-22-2
+  /// (its caches), 24 C-new-24-1 (`support.forgetToken(of:)`, never on `.switched`).
+  public var leaving: (@MainActor (_ did: String, _ why: Leaving) async -> Void)?
+  public func settleLocalClock() -> Bool                 // store.settleLocalClock()
+  public func resetAfterSignOut(carryOn: Bool) async
+  public func spacesNeedRefresh()                        // Task { await spaces.refresh() }
+  public func flushPending() async -> Int                // await store.unsyncedChanges()
+  public func switchStores(to did: String) async
+  public func deviceClock(of did: String) -> Bool        // store.deviceClock(of:)
+  public func forgetAccountOnDevice(_ did: String) async
+}
+```
+
+`clearShared()` (private): `toasts.clear()`, `compose.clear()`,
+`celebrations.clear()`, `onboarding.close()`. A toast's Undo, a queued
+composer payload or a celebration of the account left would otherwise act
+on, post as or speak for the next one; the web's reload drops them. 11
+§2.1 and §2.11 clear the shell's own state at the same moment.
+
+**`resetAfterSignOut(carryOn:)`** (the account you're in; 03's `logout`
+has signed out at the BFF and moved the pointer):
+
+1. `left = store.did`; with one, `await leaving?(left, .signedOut)`.
+2. `clearShared()`; `notifications.reset()`.
+3. `store.reset(forgetSnapshot: true)`: its snapshot file deleted,
+   `device.forgetAccount(left)` (its keys, and the reminders' removal
+   started), the store unbound; its outbox ops kept.
+4. `spaces.reset(forgetCache: true)`.
+5. `await device.settleSignOut()` (at most 2 s).
+
+`carryOn` changes nothing here (§2.30, Swift difference 2). With a
+`next`, 03's `logout` then calls `switchStores(to: next)`, which finds
+nothing bound and only initializes.
+
+**`switchStores(to:)`** (a switch, an account added at sign-in, a sign-out
+that carries on):
+
+1. `did` empty, or the bound DID → nothing.
+2. `left = store.did`; with one, `await leaving?(left, .switched)`.
+3. `clearShared()`.
+4. `store.reset()`: the left account's snapshot written first
+   (`persistNow()`, §3.6) and kept, with its outbox ops and its device
+   keys; `sessionGen` moves, so its drain, loads and syncs stop at their
+   next check (§3.7); the device store unbound.
+5. `spaces.reset()` (its cache kept).
+6. `store.initialize(did: did, handle: nil)`: the device store bound to
+   `did`, its snapshot painted (or `.loading`), its queued ops laid over
+   it (C-43), its ops counted, a resync started. The boot glue passes the
+   handle when the session has it (§3.9).
+7. `notifications.initialize(did: did)` (another DID: the items dropped,
+   §3.8).
+8. `Task { await spaces.initialize(did: did) }`, not awaited, as at boot.
+
+The shell then starts over (11 §2.1) and the reminders follow the account
+(03 §2.9, 11 C-new-11-4).
+
+**`forgetAccountOnDevice(_:)`** (another account signed out of, or a
+signed-out one forgotten): empty or the bound DID → nothing; `await
+leaving?(did, .forgotten)`; `store.forgetAccountOnDevice(did)`;
+`spaces.forgetCache(of: did)`.
+
+**What the swap means for the composition** (C-new-02-10). 00 §3.15's
+`AppContainer` keeps every `let`: a switch rebinds the same
+`TrackerStore`, `SpaceStore`, `CheckinDeviceStore` and `NotificationStore`
+to the next DID rather than building new ones. The views hold those
+instances through the environment, so nothing is left drawing a store
+that is gone, and since every per-account cache is keyed by DID a rebind
+reaches what the web's reload reaches. `SyncStatus` and `ShareLedger`
+need nothing (the store's reset and initialize set `pending` and
+`syncing`; the ledger takes a DID on every call). The other per-account
+objects in the container start over by their owners' rules, at the same
+moment: 13's `SocialCaches` and `AppViewTrust` (13 §1.3), 24's
+`SupportModel` (24 §6.7, C-new-24-1: `accountChanged(to:)` once
+`switchStores(to:)` has bound the stores, `forgetToken(of:)` through
+`leaving`), and 20's and 25's Health halves, 21's widgets and intents and
+22's caches through `leaving`. 00 §3.16's `init(store:spaces:device:)` gains
+`notifications:`, `toasts:`, `compose:`, `celebrations:` and
+`onboarding:`, all built before `auth` already.
+
 ---
 
 ## 4. Port order and dependencies
@@ -4569,7 +4939,12 @@ for this). `TrackerStore` registers in `init` (the JS registers at module load).
 2. **Leaf stores**: `KeyValueStore`, `ToastCenter` (with `leaving`, §5.22),
    `SyncStatus`,
    `ComposeRequests`, `OnboardingState`, `CelebrationCenter`, `ShareLedger`,
-   `CheckinDeviceStore` (needs local-date arithmetic).
+   `CheckinDeviceStore` (needs local-date arithmetic); P9.1's `clear()` on
+   `ToastCenter` and `ComposeRequests`. With them, `Store/Core/StoreTypes.swift`'s
+   plain types (§3.2), the import's included (`ImportWorkout`, `ImportResult`,
+   `ImportSkip`, `ImportSkipReason`, `ImportRoutes`, `RouteWriteState`):
+   they need only 01's `JSONValue` and `RepoRecord`, and 09's import model
+   returns `ImportWorkout` (I-new-02-4), so it can follow this step.
 3. **Outbox**: `OutboxOp`, `OutboxLog`, `Outbox` + tests (coalescing, deleteIf,
    ordering, replay, torn line, compaction, the one-append batch, `since`
    and `versions` round-tripping and absent on an old op).
@@ -4622,8 +4997,15 @@ for this). `TrackerStore` registers in `init` (the JS registers at module load).
     and §5.32's import rows.
 12. **Connections** (needs `utils/connection.deriveEntries`, connectionService)
     and **auto-share** (needs metrics, goals, shareLog, shareText, postService).
-13. **NotificationStore** (needs the Supabase notification service).
+13. **NotificationStore** (needs the Supabase notification service), with
+    P9.1's `reset()` and its `initialize` dropping another DID's items.
 14. **App glue** (§3.9).
+14a. **Several accounts** (P9.1; needs 03's `AuthSession` accounts and
+    `SignOutCoordinator`, and per-DID tokens for C-new-02-11 in
+    `LiveStoreServices`): `unsyncedChanges`, `deviceClock(of:)`,
+    `forgetAccountOnDevice`, `reset()`'s `persistNow()`,
+    `SnapshotCache.json(did:)`/`remove(did:)`, `SpaceStore.forgetCache(of:)`,
+    then `StoreSignOut` (§3.10) over them. Tests: §5.37.
 
 ---
 
@@ -4863,7 +5245,12 @@ record of check-in `night`, TID stub `3ktidtidtidaa`:
 rkey `evening-2026-10-18-1` (`Math.trunc`). The §3.4 Swift signature takes
 `n: Int`, so this last vector applies only if an `n: Double` overload (or a
 caller-side `Int(n.rounded(.towardZero))`) is kept; with `Int` alone, test
-`n: 1` and `n: 99` (accepted) instead.
+`n: 1` and `n: 99` (accepted) instead. Only the shape is checked (computed
+at `2ac5180`): `("evening", "2026-02-30")`, `("evening", "2026-13-45")`
+and `("evening", "0050-01-01")` → rkeys `evening-2026-02-30-1`,
+`evening-2026-13-45-1`, `evening-0050-01-01-1`, where
+`checkin.js#occurrenceRkey` (Swift `occurrenceRkey(checkinId:date:n:)`,
+`Util/RecordKeys.swift`) answers nil; `("evening", "2026-10-18")` → `evening-2026-10-18-1` from both.
 
 ### 5.10 Occurrence merge (`check-checkin-flow.mjs`, group "two devices, one occurrence")
 
@@ -5676,6 +6063,73 @@ holding `3m2abcdefghij`; `vec/imp.mjs`):
 | `heldEntryRkeys` after those imports | a new Map, size 5 |
 | any of them | no toast |
 
+### 5.37 Several accounts on one device (computed at `2ac5180`; `AccountsStoreTests`, `StoreSignOutTests`)
+
+The bundled store, `checkinDevice.js` and `spaceStore.js` from the working
+tree at `2ac5180` (esbuild; outbox, toasts and `pushService` stubbed, the
+push stub counting drops and forgotten DIDs; offline; scratch `p91.mjs`,
+`p91b.mjs`). `B = did:plc:b`, `C = did:plc:c`, `BP` = B's personal space.
+A "space clock" is `{ trackerUri: BP/B/to.atpota.tracker.time/x, startedAt,
+category: null, note: null }`; a "public clock" the same at
+`at://B/to.atpota.tracker.time/x`.
+
+`deviceClockOf` (Swift `deviceClock(of:)`), nothing bound unless said:
+
+| B's `tracker-cache-v2-B` | Expected |
+|---|---|
+| (the argument `""` or null) | false |
+| `{ trackers: [], entriesByTracker: {}, runningTimer: <space clock> }` | true |
+| the same with a public clock | false |
+| `runningTimer: null` | false |
+| no file | false |
+| `{not json` | false |
+| `{ trackers: [] }` (no `runningTimer`) | false |
+| a clock whose `trackerUri` is `not-a-uri` | false |
+| `{ runningTimer: { trackerUri: <B's space URI> } }` (nothing else) | true |
+| a space clock with `startedAt: 5` and `trackers: "nope"` | true (one field read; a typed decode would refuse the file) |
+| a clock in a group space (`at://B/space/to.atpota.tracker.group/3kabc/B/…`) | true |
+| `null` | false |
+| ME bound, painted from a snapshot holding a space clock (`runningTimer` = it) | true; the file then rewritten with a public clock → still true (the state is read) |
+
+`forgetAccountOnDevice` with B's keys present (`tracker-cache-v2-B`, the
+three check-in device keys, `tracker-spaces-B`, `tracker-share-B`,
+`tracker-notif-seen-B`) and one op of B's queued, ME bound:
+
+| Call | Expected |
+|---|---|
+| `forgetAccountOnDevice(B)` | B's keys left: `tracker-spaces-B`, `tracker-share-B`, `tracker-notif-seen-B`; the push stub: 0 dropped, B forgotten once; B's op still queued (1) |
+| `forgetAccountOnDevice(C, { keepDeviceSubscription: false })` | C's keys left as B's; 1 dropped, C forgotten |
+| `forgetAccountOnDevice(ME)` (bound), `forgetAccountOnDevice("")` | nothing removed |
+| `forgetSpacesCacheOf(B)` (spaceStore unbound) | `tracker-spaces-B` gone |
+| `forgetSpacesCacheOf("")` | nothing |
+| `resetTrackers({ forgetSnapshot: true, keepDeviceSubscription: true })`, ME bound | ME's keys left: `tracker-spaces-ME`, `tracker-share-ME`, `tracker-notif-seen-ME`; 0 dropped, ME forgotten; then `deviceClockOf(ME)` reads the file, now gone → false |
+| the same without `keepDeviceSubscription` | 1 dropped, ME forgotten |
+| `resetTrackers()`, nothing bound | nothing removed, nothing forgotten |
+| `forgetCheckinDeviceAccount(B, { keepSubscription: true })` | 0 dropped, B forgotten |
+| `forgetCheckinDeviceAccount(B)` | 1 dropped, B forgotten |
+
+Swift reads the push rows as reminders (§2.30, Swift difference 2):
+`forgetAccountOnDevice` and `device.forgetAccount` of an unbound DID
+remove its keys and no reminder request; `reset(forgetSnapshot: true)`
+removes the bound DID's keys and starts the removal of every `checkin.*`
+request, which `settleSignOut` awaits.
+
+Design rows (no JS counterpart), over a fake `StoreServices`, a
+`MemoryOutboxLog`, a temporary snapshot directory and the leaf stores:
+
+| Step | Expected |
+|---|---|
+| `unsyncedChanges()` with nothing bound | 0, no flush |
+| ME bound, 2 ops queued, the fake answering every put at once | 0 |
+| the fake holding every put, `limit: .milliseconds(50)` | 2 after about 50 ms; the drain still running, and its puts land later |
+| `switchStores(to: "did:plc:b")` with ME bound, a space clock running and a toast with Undo up | `leaving(ME, .switched)` once, first; no toast; ME's snapshot file holds the space clock; `store.did == "did:plc:b"`, B's snapshot painted; `device.did == "did:plc:b"`; ME's ops still in the log, B's counted in `SyncStatus.pending` |
+| a put of ME's held across that swap, then answered | it was sent with ME's token; its op deleted from the log (it landed); nothing of it in B's journal, refusals, occurrence bases or pending count; ME's other ops stay queued (the pass returned) |
+| a put of ME's started after ME's token is gone | `XRPCError(status: nil, code: "ACCOUNT_CHANGED")`, no request; the op stays |
+| `switchStores(to: "did:plc:b")` again | nothing |
+| `resetAfterSignOut(carryOn: true)` with B bound, then `switchStores(to: ME)` | `leaving(B, .signedOut)`; B's snapshot file and device keys gone, `tracker-spaces-B` gone, B's ops kept; ME painted from its file, the space clock back |
+| `forgetAccountOnDevice(B)` with ME bound | `leaving(B, .forgotten)`; B's file, device keys and spaces cache gone; ME untouched |
+| `deviceClock(of: B)` after it | false |
+
 ---
 
 ## 6. Open questions for the coordinator
@@ -5743,19 +6197,16 @@ holding `3m2abcdefghij`; `vec/imp.mjs`):
     locked, so a background refresh or an intent run then has no cold
     paint and no widget data). Either way no copy calls this encryption of
     the data (CLAUDE.md "Privacy").
-14. **Who declares an import's input** (I-new-02-4): `importWorkouts`
-    takes `[ImportWorkout]` (`rkey`, `startedAt`, `endedAt`, `fields`,
-    `route`), the rows 09's preview (`routeParse.previewWorkouts`,
-    `workoutImport`) builds. 09's Swift names were not settled when this
-    was written, so the store's calls
-    into it (`Workout.cleanRoutes`, `defaultMetrics`, `isWorkout`,
-    `orderedColumns`, `sportIds`; `Route.importTimes`, `isRouteShape`) use
-    provisional names. Options: (a) 02 declares `ImportWorkout` in
-    StoreTypes and 09's preview maps its rows to it (default: the store's
-    contract is the narrower one, and the full track never reaches a type
-    the store holds); (b) 09 declares the row type and the store takes it
-    as is. Either way 09's names replace the provisional ones when it
-    lands.
+14. **Who declares an import's input** (I-new-02-4): **settled at (a)**
+    (2026-12-17, with 09's second pass). 02 declares `ImportWorkout` in
+    `Store/Core/StoreTypes.swift` (`rkey`, `startedAt`, `endedAt`,
+    `fields: [JSONValue]`, `route`, and 20's `backfill`), and 09's
+    `WorkoutImport.importRows` returns it (C-new-09-8), so the full track
+    never reaches a type the store holds. 09's names replaced the
+    provisional ones (§3.3): `WorkoutRoute.importTimes(startedAt:endedAt:nowMs:cal:)`,
+    `WorkoutRoute.isRouteShape`, `Workout.defaultMetrics(Workout.sportEntry(_:))`;
+    `Workout.sportIds`, `cleanRoutes`, `isWorkout` and `orderedColumns`
+    stand as named.
 15. **The device's region in a running session** (I-new-02-5): the JS
     store resolves the viewer's system once per change of
     `preferences.units|did` (quirk 36), so with Units following the
@@ -6208,6 +6659,70 @@ probes are JS only. The provisional 09 names (`Workout.*`, `Route.*`) and
 08's `Areas` signatures were checked only against 08 as committed at
 HEAD.
 
+### Reconcile (2026-12-17: web ddecb23 → 2ac5180, and what the build found)
+
+Read against `git diff ddecb23 2ac5180 -- src/state` (three files:
+`trackerStore.js` 6129 → 6159, `spaceStore.js` 390 → 398,
+`checkinDevice.js` 338 → 345; #173, P9.1, D-29), with `useAuth.js` and
+`oauth-client-backend.js` read for the calls they make, 03 §2.2a and 11
+§11.1 for the app's design, and the build's reports: K1.2's types, 09's
+second pass, the TrackerKit verify. #172 (the boot reveal) touches nothing
+here. New vectors were computed in Node 22 (`TZ=Europe/London`) from an
+esbuild bundle of the working tree at `2ac5180`.
+
+| Section | Change | Rests on |
+|---|---|---|
+| Scope table | `trackerStore.js` 6159, `spaceStore.js` 398, `checkinDevice.js` 345 lines; their P9.1 notes. | `wc -l` at `2ac5180` |
+| 0 | Item 13 (new): several accounts on one device. | `trackerStore.js`, `useAuth.js` |
+| 1.3 | `resetTrackers`' `keepDeviceSubscription`; rows for `forgetAccountOnDevice` and `deviceClockOf`. | `trackerStore.js` |
+| 1.17 | `forgetCheckinDeviceAccount`'s `keepSubscription`; a row for `forgetSpacesCacheOf`. | `checkinDevice.js`, `spaceStore.js` |
+| 2.15 | The workout clone's calls named as 09 declares them (`Workout.defaultMetrics(Workout.sportEntry(_:))`, `Workout.sportIds`). | 09 C-new-09-7 |
+| 2.19 | `startOccurrence` builds its rkey inline, so an impossible day passes; the port never calls `occurrenceRkey(checkinId:date:n:)`. | `trackerStore.js#startOccurrence`, `Util/RecordKeys.swift`, the TrackerKit verify |
+| 2.25 | Quirks 37 (a forgotten account's ops, share ledger and last-seen stay; its push-sent key goes, `forgetPushAccount`) and 38 (what `deviceClockOf` reads). | §5.37; `useAuth.js`, `pushService.js` |
+| 2.29 | 09's names; `now` passed as epoch ms through `JSEpoch.ms`, never the hand conversion; the rows come from `WorkoutImport.importRows`; 20's three extra arguments. | 09 C-new-09-5, C-new-09-8, 09 §3.2's porting note; 20 C-new-20-3, C-new-20-4; `Util/Core/JSCalendar.swift` as built |
+| 2.30 (new) | Several accounts: what is kept per DID (the push-sent key of an account signed out of goes), `useAuth`'s calls in order, the three Swift differences, the Swift helpers. | the three files, `useAuth.js`, `pushService.js`; 03 §2.2a; 11 C-new-11-4 |
+| 3.1 | StoreTypes' row (the import's types; `RecordPatch` and `PatchValue` are 01's); `LeakRule` is K3.3's (C-28); `SnapshotCache`'s `json(did:)` and `remove(did:)`; a `StoreSignOut.swift` row; the app target's `StoreBootstrap.swift` is `AppContainer.swift`. | K1.2 as built, 00 §3.15, §3.16, 00 §5's rename row |
+| 3.2 | The `PatchValue` enum and the `RecordPatch` typealias removed for 01's struct (its `init(_:removing:)`); `JoinedPart` is 01's (`Model/RepoRecord.swift`); `ImportWorkout.backfill`; `OkResult.refusal`. | `Model/Lens/RecordPatch.swift`, `Model/RepoRecord.swift`; 20 C-new-20-4; 00 §3.16, C-74 |
+| 3.3 | 07's and 09's names are no longer provisional; 00 §3.7's `StoreServices` wins where this one differs; a write goes out as its own account (C-new-02-11). | 07, 09; P9.1 |
+| 3.4 | `did` (observed: `unitsViewer` reads it), `unsyncedChanges`, `deviceClock(of:)`, `forgetAccountOnDevice`; `reset` writes the snapshot first; `importWorkouts`' `visibility:` and `origin:`; a pointer to 00 §3.17's halves, with P9.1's `HealthOverlay.removeAll(did:)` and `InboxRequest.did`. | P9.1; 07 §2.1.4; 20 C-new-20-2 to C-new-20-4, C-new-20-9; 21 C-new-21-6; 25 C-new-25-2 |
+| 3.5 | `OutboxOp.origin`; one log for every account. | 20 C-new-20-3; P9.1 |
+| 3.6 | Per-DID files; `reset()` writes the snapshot first; a forget's delete after any held write; `json(did:)` and `remove(did:)`. | P9.1 |
+| 3.7 | The switch and `sessionGen`; the drain's success path checks the generation (the JS doesn't; its reload does). | `trackerStore.js#_drainOutbox` |
+| 3.8 | `ToastCenter.clear()`, `ComposeRequests.clear()`, `NotificationStore.reset()` and its `initialize` dropping another DID's items, `CheckinDeviceStore.forgetAccount`'s two cases, `SpaceStore.forgetCache(of:)`. | 13 §1.3; P9.1 |
+| 3.9 | Boot may run again (idempotent per DID); sign-out through `StoreSignOut`, carrying on in process; an Accounts bullet; the Locale bullet's `AppContainer`. | `useAuth.js`; 03 §2.2a; 00 §5 |
+| 3.10 (new) | `StoreSignOut`: the class, its `leaving` sink (each owner's part named per case), the three paths, and what the swap means for the composition (C-new-02-10), `SupportModel`'s two calls among it. | 00 C-47, C-103; 03 §3.4; 11 §2.1; 20 C-new-20-9; 21 C-new-21-5, C-new-21-6; 22 C-new-22-2; 24 C-new-24-1 |
+| 4 | Step 2 adds StoreTypes' plain types, the import's included (09's import model can follow it); step 13 the notification reset; step 14a (new), several accounts. | 09's second pass |
+| 5.9 | The impossible-day rows. | Node at `2ac5180` |
+| 5.37 (new) | `deviceClockOf`, `forgetAccountOnDevice`, `forgetSpacesCacheOf`, `resetTrackers`' and `forgetCheckinDeviceAccount`'s flags, computed; the swap's design rows. | Node at `2ac5180` |
+| 6 | Q14 (I-new-02-4) settled at (a). | 09's second pass |
+
+Checked and unchanged: the drain, the load, the outbox's shape and the
+snapshot's keys (#173 changed none of them); `retryable` (status nil
+stays retryable, which C-new-02-11 relies on); C-new-12-8 (the store never
+makes the personal space) and 03's `XRPCError.base` were already in.
+
+Not verified: no Swift was compiled or run for this pass (no store code is
+built yet); §5.37's design rows have no JS counterpart and were worked out
+by reading; what 21's and 25's sinks do on `.switched` and `.forgotten` is
+theirs and was not decided here.
+
+Checked again after the reconcile, the same day, line by line against the
+web at `2ac5180`, the built TrackerKit and Node. That pass corrected four
+things: 2.29's conversion of `now` (the hand form is one short for 8,513
+of 200,001 whole-millisecond `Date`s from 1970 to 2100 in a Swift probe;
+09 §3.2 forbids it); §3.4's `did`, which was `@ObservationIgnored` though
+`unitsViewer` reads it; quirk 37's and 2.30's "only" (an account signed
+out of loses its push-sent key too); and the app target's
+`StoreBootstrap.swift`. It also gave §3.2's `OkResult` the `refusal` that
+§3.4's prose, C-new-02-4 and 00 C-74 already give it, and §3.4's prose
+00 §3.16's `message` for the old "raw value". It also filled in the rulings other specs wrote
+for 02 that day: 20 C-new-20-9, 21 C-new-21-5 and C-new-21-6, 22
+C-new-22-2 and 24 C-new-24-1 (§3.4, §3.10). It re-ran §5.37 and §5.9's
+impossible-day rows from a fresh bundle, and they match. `swift test` on
+`RecordKeyTests`, `LensRoundTripTests` and `RecordBuilderTests` passes:
+52 tests, covering `occurrenceRkey`'s nil for an impossible day and a
+`RecordPatch` key both set and removed reading as removed.
+
 ### For 00 and the README
 
 New Swift files for 00 §4.1 (`Store/`, owner 02) and §4.6:
@@ -6360,3 +6875,102 @@ Build plan (README):
   (07's `cleanMeasure`, 08's `cleanFieldPrivacy`, 09's `cleanRoutes`),
   the `entryMode` lock and the workout clone (02 §4 step 8) with §5.33;
   `setUnits` with the singletons (step 9).
+
+Added by the reconcile:
+
+New and changed rows for 00 §4.1 (`Store/`, owner 02) and §4.6:
+
+| Path | Contents | Suite |
+|---|---|---|
+| `Store/StoreSignOut.swift` (00 §3.16's row) | `StoreSignOut` gains `init(store:spaces:device:notifications:toasts:compose:celebrations:onboarding:)`, `enum Leaving { signedOut, switched, forgotten }` and the app's `leaving` sink (the one sink C-47 and C-103 name), and 03's P9.1 methods `flushPending`, `switchStores(to:)`, `deviceClock(of:)`, `forgetAccountOnDevice(_:)` (02 §3.10) | `StoreSignOutTests` (02 §5.37's design rows) |
+| `Store/TrackerStore+Lifecycle.swift` | adds `did`, `unsyncedChanges(limit:)`, `deviceClock(of:)`, `forgetAccountOnDevice(_:)`; `reset()` writes the snapshot first (02 §2.30, §3.6) | `AccountsStoreTests` (new; 02 §5.37) |
+| `Store/Persistence/SnapshotCache.swift` | adds `json(did:)` and `remove(did:)` | `AccountsStoreTests` |
+| `Store/Outbox/OutboxOp.swift` | adds `origin: String?` (C-new-20-3) | `OutboxTests` |
+| `Store/Core/StoreTypes.swift` | `ImportWorkout.backfill` (C-new-20-4); no `PatchValue` or `RecordPatch` (01's) | |
+| `Store/HealthOverlay.swift` | adds `removeAll(did:)`, matching each tracker URI's record DID through `SpaceURI` (20 C-new-20-9) | `HealthOverlayTests` |
+| `Store/IntentInbox.swift` | `InboxRequest.did`, stamped when queued; `drain()` run at `leaving` (`.switched`, `.signedOut`), a request of another DID dropped and logged without its contents (21 C-new-21-6) | `IntentInboxTests` |
+
+00 §3.12's `ToastCenter` gains `clear()`. In 02 §3.8 (no 00 table):
+`ComposeRequests.clear()`, `NotificationStore.reset()`, and
+`NotificationStore.initialize(did:)` with another DID drops its items (13
+§1.3); `CheckinDeviceStore.forgetAccount` of an unbound DID removes its
+keys only; `SpaceStore.forgetCache(of:)`. §4.6's `Store/` list adds
+`AccountsStoreTests`.
+
+Renames for §5 (09 lists them too): 02's provisional `Route.importTimes`
+→ `WorkoutRoute.importTimes(startedAt:endedAt:nowMs:cal:)`,
+`Route.isRouteShape` → `WorkoutRoute.isRouteShape`, and
+`defaultMetrics(record.sport ?? null)` →
+`Workout.defaultMetrics(Workout.sportEntry(record.sport))`; 02's
+`PatchValue` enum and `RecordPatch` typealias → 01's (the rename row
+00 already has). 02's app-target `StoreBootstrap.swift` is now
+`AppContainer.swift` in §3.1 and §3.9, as 00 §5's row says.
+
+Pitfalls for 00 §6.4:
+
+- A debounced snapshot must be written before a reset that keeps the
+  file (`persistNow()`): the web writes on every change, so a switch that
+  skips it can lose the last change, a clock running only on this device
+  among them.
+- A success path that resumes after an account swap must re-check the
+  session generation before it touches state. The JS drain doesn't after
+  a write lands; its reload makes that safe, an in-process swap doesn't.
+- A queued write is sent with its own DID's token, never the active
+  account's (C-new-02-11).
+- 09's `Date` pitfall (a `Date` becomes epoch ms or a string only
+  through 01's `ISOTime.string(_:)` and `JSDate.parseMs`, or inside
+  TrackerKit `JSEpoch.ms`, never `(t.timeIntervalSince1970 *
+  1000).rounded(.towardZero)`) covers 02's `importWorkouts` `now`, which
+  now follows it (§2.29); no second line.
+
+Rulings:
+
+- **C-new-02-10** An account switch rebinds the same stores in process.
+  `AppContainer` (00 §3.15) keeps every `let`; `StoreSignOut.switchStores(to:)`
+  calls the app's `leaving` sink for the account left, clears the toasts,
+  the composer queue, the celebration and first run, `reset()`s the store
+  (its snapshot written first and kept, with its outbox ops and device
+  keys) and the space store (cache kept), then `initialize`s the store,
+  the notification store and the space store for the next DID. A sign-out
+  that carries on resets as a sign-out, then switches. 00 §3.16's
+  `StoreSignOut` init gains `notifications:`, `toasts:`, `compose:`,
+  `celebrations:` and `onboarding:`. Why: the views hold the container's
+  instances, and every per-account cache is keyed by DID, so a rebind
+  reaches what the web's reload reaches without rebuilding the view tree.
+  Owners 02, 03 (`AuthSession`'s calls), 11 (the shell's start-over), 23
+  (the App).
+- **C-new-02-11** A write goes out as its own account. `LiveStoreServices`
+  sends each write (`putRecord`, `deleteRecord`, `spacePutRecord`,
+  `spaceDeleteRecord`, `sendComposedPost`) with the token of the `did` it
+  is given, never the active one; with no token for that DID it throws
+  `XRPCError(status: nil, code: "ACCOUNT_CHANGED")` without a request, so
+  the op stays queued. Why: the switch waits at most 4 s for the drain
+  and the client re-points in process, so a pass of the account left can
+  still be sending; under the next account's token it would land in the
+  wrong repo or come back 4xx and be dropped. Owners 02, 03.
+- **I-new-02-4** is settled at (a): 02 declares `ImportWorkout` in
+  `Store/Core/StoreTypes.swift` and 09's `importRows` returns it.
+- Applied here, from rulings other specs wrote with 02 among their
+  owners: 20 C-new-20-9 (`HealthOverlay.removeAll(did:)`, §3.4), 21
+  C-new-21-5 (the widget snapshot rewritten at `leaving`) and C-new-21-6
+  (`InboxRequest.did`, the inbox drained at `leaving`; §3.4, §3.10), 22
+  C-new-22-2 (its caches removed at `leaving` on `.signedOut` and
+  `.forgotten`) and 24 C-new-24-1 (`support.forgetToken(of:)` at
+  `leaving`, never on `.switched`; `accountChanged(to:)` once
+  `switchStores(to:)` has bound the stores; §3.10). The `leaving` sink
+  lives in the app; what each case does is its owner's.
+
+Build plan (README):
+
+- **K3.3** also: `Store/Core/StoreTypes.swift`'s plain types, the import's
+  included (`ImportWorkout`, `ImportResult`, `ImportSkip`,
+  `ImportSkipReason`, `ImportRoutes`, `RouteWriteState`), and
+  `ToastCenter.clear` and `ComposeRequests.clear` (02 §4 step 2). 09's
+  "The import's model" item can follow K3.3.
+- **K3.6** also, after K3.1's `AuthSession` accounts and K3.2's per-DID
+  tokens in `LiveStoreServices` (C-new-02-11): several accounts (02 §4
+  step 14a: `unsyncedChanges`, `deviceClock(of:)`,
+  `forgetAccountOnDevice`, `SnapshotCache.json`/`remove`,
+  `SpaceStore.forgetCache(of:)`, `NotificationStore.reset`, then
+  `StoreSignOut`'s switch and forget) with 02 §5.37. 11's in-process swap
+  item follows it; K3.7's Health clean-up hangs on `StoreSignOut.leaving`.

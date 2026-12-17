@@ -69,6 +69,9 @@ otherwise.
    (`00:30Z`). Santiago midnight `new Date(2026, 8, 6)` is `01:00` local. The
    Swift `JSCalendar.make` must do exactly this (2.0.1). Foundation's
    `Calendar.date(from:)` is not guaranteed to pick the earlier instant.
+   The constructor also reads a year 0…99 as 1900 + y (`new Date(50, 0, 1)`
+   is 1950-01-01); the setters and the ISO parse don't. `make` does the
+   first, the internal `makeRaw` the second (2.0.1).
 3. **The check-in PRNG is FNV-1a 32-bit over UTF-16 code units of
    `"\(id)|\(date)"`, then a Numerical Recipes LCG, warmed up once.**
    `seedFor('mood-sample','2026-10-18') = 4041516563`;
@@ -131,12 +134,12 @@ otherwise.
     `auto`, so it scores `autoEntry` once per tracker and day, and nothing
     when it is `backfill`.
 15. **Nothing here reads the clock except where the JS defaults `now = new
-    Date()`.** Swift takes `now: Date` and `calendar: JSCalendar` (time zone)
+    Date()`.** Swift takes `now: Date` and `cal: JSCalendar` (time zone)
     as parameters everywhere; where JS reads the real clock with no parameter
     (`metrics.lastNPeriods`, `lastNDays`, `heatmapDays`, `todayState`,
     `todayValueScaled`, `forgivingStreak`, `format.relativeTime`,
-    `format.dayLabel`), Swift adds a `now:` parameter with a default of
-    `Date()` so behaviour is the same but tests can pin it.
+    `format.dayLabel`), Swift adds a `now:` parameter with no default
+    (C-31): the caller passes the clock, so tests pin it.
 16. **A measured figure converts only where it is printed or typed** (P8.1,
     D-24, D-25). A tracker or a form column with a `dimension` stores its
     base unit (metres at scale 3, grams at scale 1). Every sum, mean, goal
@@ -705,12 +708,12 @@ behave identically in Swift:
 
 | JS | Meaning | Swift (`JSCalendar`, section 3.2) |
 |---|---|---|
-| `new Date(y, m0, d, h=0, mi=0, s=0, ms=0)` | `MakeDay`/`MakeTime` with overflow (`m0=12` is next January, `d=32` rolls, `mi=90` is +1h30), then local → UTC | `make(y, m0, d, h, mi, s, ms)` |
+| `new Date(y, m0, d, h=0, mi=0, s=0, ms=0)` | MakeFullYear (a year 0…99 is 1900 + y), then `MakeDay`/`MakeTime` with overflow (`m0=12` is next January, `d=32` rolls, `mi=90` is +1h30), then local → UTC | `make(y, m0, d, h, mi, s, ms)` |
 | `d.getFullYear()/getMonth()/getDate()/getHours()/getMinutes()/getDay()` | local fields (month 0-based, `getDay` 0 = Sunday) | `parts(of:)` |
-| `x.setHours(0,0,0,0)` (`startOfDay`) | `make(y, m0, d)` from the local fields | `startOfDay(_:)` |
-| `x.setDate(x.getDate() + n)` | `make(y, m0, d + n, h, mi, s, ms)` keeping the wall time | `addingDays(_:to:)` |
-| `x.setMonth(x.getMonth() + n)` / `setFullYear(y + n)` | same with month / year (day overflow rolls: Jan 31 + 1 month = Mar 3) | `addingMonths`, `addingYears` |
-| `new Date('YYYY-MM-DDT00:00:00')` / `` new Date(`${date}T${HH:MM}:00`) `` | local parse = `make(...)`; invalid text = Invalid Date | `parseLocal(_:)` |
+| `x.setHours(0,0,0,0)` (`startOfDay`) | `makeRaw(y, m0, d)` from the local fields (no MakeFullYear) | `startOfDay(_:)` |
+| `x.setDate(x.getDate() + n)` | `makeRaw(y, m0, d + n, h, mi, s, ms)` keeping the wall time | `addingDays(_:to:)` |
+| `x.setMonth(x.getMonth() + n)` / `setFullYear(y + n)` | same through `makeRaw` with month / year (day overflow rolls: Jan 31 + 1 month = Mar 3) | `addingMonths`, `addingYears` |
+| `new Date('YYYY-MM-DDT00:00:00')` / `` new Date(`${date}T${HH:MM}:00`) `` | local parse = `makeRaw(...)` (`0050-01-01` is year 50); invalid text = Invalid Date | `parseLocal(day:hour:minute:)` (nil for Invalid Date) |
 | `new Date('YYYY-MM-DD')` | UTC midnight (not used for day keys) | `JSDate.parse` (01-model) |
 
 **Local → UTC disambiguation (ECMAScript `UTC(t)`)**, which Swift must
@@ -742,8 +745,14 @@ Pinned (Europe/London unless noted):
 | `x = new Date(2026, 2, 28, 1, 30); x.setDate(29)` | `2026-03-29T01:30:00.000Z` | lands in the gap, 02:30 |
 | America/Santiago `new Date(2026, 8, 6)` | `2026-09-06T04:00:00.000Z` | 01:00 (midnight skipped) |
 
-**Calendar.** Gregorian only, `timeZone` injected (default
-`TimeZone.current`); never `Calendar.current` (01-model 3.6).
+**Calendar.** Gregorian arithmetic only. The zone comes in as `cal:
+JSCalendar` with no default (C-31; the composition root passes
+`JSCalendar.current`); never `Calendar.current` (01-model 3.6). `make`
+applies MakeFullYear; `startOfDay`, the `adding*` steps and `parseLocal`
+go through the internal `makeRaw`, which doesn't, as the setters and the
+ISO parse don't (`make(50, 0, 1)` is 1950, `addingYears(-1900, to:
+make(1950, 0, 1))` is year 50). Date words (2.0.3) are not Gregorian
+arithmetic: they use the locale's own default calendar, as a browser does.
 
 **Places that use raw millisecond arithmetic** (reproduce them literally,
 including their DST quirks):
@@ -786,6 +795,12 @@ including their DST quirks):
   `numberStyle = .decimal`, `maximumFractionDigits = 3`, `minimumFractionDigits = 0`,
   `roundingMode = .halfUp`, and feed it `Decimal(string: jsNumberString(abs(n)))`
   so it rounds the shortest decimal, not the binary value; then add the sign.
+  As built (K1.1), `JSFormat.formatNum` calls 06's
+  `JSLocaleNumber.format(_:minimumFractionDigits:maximumFractionDigits:locale:)`:
+  the digits are worked out by hand and only the symbols come from
+  Foundation, through the internal `NumberSymbols`, built from
+  `Locale(identifier:)` alone (never a `Locale`'s user preferences, which JS
+  never sees) and cached by identifier.
 - `toLocaleString()` with no options (levelText) is the same as `formatNum`
   for the integers it prints.
 - `formatCompact(n)`: `n == null || Number.isNaN(n)` → `'0'`; `|n| < 1000` → `formatNum(n)`; else the first of
@@ -801,16 +816,35 @@ including their DST quirks):
 | `{ weekday: 'long', day: 'numeric', month: 'long' }` | `"EEEEdMMMM"` | Sunday 18 October / Sunday, October 18 |
 | same + `year: 'numeric'` | `"EEEEdMMMMy"` | Monday 4 January 2027 (en-GB may print `Monday, 4 January 2027`; the bench accepts either) |
 | `{ day: 'numeric', month: 'long' }` | `"dMMMM"` | 12 October / October 12 |
+| same + `year: 'numeric'` | `"dMMMMy"` | 18 October 2026 / October 18, 2026 (Settings' build date) |
 | `{ month: 'long' }` | `"MMMM"` | October |
+| `{ month: 'long', year: 'numeric' }` | `"MMMMy"` | October 2026 (07 `trackerMetrics`) |
 | `{ month: 'short', day: 'numeric' }` | `"MMMd"` | 20 Aug / Aug 20 |
+| same + `year: 'numeric'` | `"MMMdy"` | 1 Oct 2026 / Oct 1, 2026 (06 `challengeView`) |
 | `{ day: 'numeric', month: 'short' }` | `"dMMM"` | 31 Oct / Oct 31 |
 | `{ month: 'short', year: '2-digit' }` | `"MMMyy"` | Oct 26 / Oct 26 |
 | `{ weekday: 'short', month: 'short', day: 'numeric' }` | `"EEEMMMd"` | Tue 30 Jun / Tue, Jun 30 (30 June 2026 is a Tuesday) |
-| `toLocaleTimeString({ hour: 'numeric', minute: '2-digit' })` | `"jmm"` | 20:20 / 8:20 PM |
+| same + `year: 'numeric'` | `"EEEMMMdy"` | Tue, 30 Jun 2026 / Tue, Jun 30, 2026 (05 `youSettings`) |
+| `toLocaleTimeString({ hour: 'numeric', minute: '2-digit' })` | `"jmm"` | 20:20 / 8:20 PM; 8:05 / 8:05 AM |
 
-Every formatter gets the injected `locale` and the injected `timeZone`
-(formatters are not `Sendable`: create per call or cache per (locale, tz) in a
-lock). `undefined` locale in JS = the device locale. Test vectors pin
+These are the 14 `DateTemplate` cases (3.2); a new option set is a new case.
+`hour: 'numeric'` is one hour letter: V8 asks ICU to match the skeleton's
+hour length, so en-GB and de-DE print "8:05", not the locale pattern's
+"08:05"; `DateWords.numericHour` shrinks a run of H, h, k or K outside quoted
+literals to one letter. An Invalid Date (text `Date.parse` or `parseLocal`
+rejects) prints `"Invalid Date"` (`JSFormat.invalidDate`) where JS calls
+`toLocaleDateString` or `toLocaleTimeString` on it.
+
+Every formatter gets the injected `locale` and the zone of the injected `cal:`
+(formatters are not `Sendable`: the built `DateWords` caches one per (locale
+identifier, zone, template) behind a `Mutex` and uses it inside the lock).
+The locale is read from its identifier alone, `Locale(identifier:)`, as the
+web's `navigator.language` is: a Darwin `Locale` can carry user preferences
+(a 24-hour override) its identifier doesn't show. Any calendar keyword is
+dropped (`webLocaleIdentifier`), so the words use the locale's own default
+calendar, as a browser does: Gregorian for most, Buddhist years for th-TH
+("ตุลาคม 2569"), Persian dates for fa-IR ("۱۴۰۵ مهر"); never the iOS Calendar
+setting. `undefined` locale in JS = the device locale. Test vectors pin
 `en-GB` / `en-US`; Linux ICU and Darwin ICU can differ in punctuation, so
 date-word tests must assert with the same tolerance the JS benches use
 (regexes such as `/^Wednesday,? 31 December 2025$/`).
@@ -879,7 +913,9 @@ digit).
 
 - `ymd(day)`: string matching `DAY_RE`, and `new Date(y, mo, d, 12)` reads
   back the same y/mo/d (rejects `2026-02-30`, `2026-13-01`). Returns
-  `[y, monthIndex, d]`.
+  `[y, monthIndex, d]`. The constructor's MakeFullYear makes `0050-01-01`
+  read back as 1950, so years 0000…0099 are not days (`'0099-12-31'` false,
+  `'0100-01-01'` true): Swift reads back through `make`, never `makeRaw`.
 - `dayKey(date)`: only a valid `Date` (a string returns null). Year printed
   with `String(getFullYear())` (no padding), month/day padded to 2.
 - `toDay(x)`: a valid Date → its `dayKey`; a valid day string → itself; else
@@ -963,26 +999,29 @@ export function randomMinutes(id, date, count, window) {
 Swift, bit-exact:
 
 ```swift
-public static func seed(id: String, date: String) -> UInt32 {
-    var h: UInt32 = 0x811c9dc5
-    for unit in "\(id)|\(date)".utf16 {          // charCodeAt = UTF-16 code unit
-        h ^= UInt32(unit)
-        h = h &* 0x01000193                      // Math.imul then >>> 0
+public enum CheckinPRNG {                        // the only LCG (00 §5)
+    public static func seed(id: String, date: String) -> UInt32 {
+        var h: UInt32 = 0x811c9dc5
+        for unit in "\(id)|\(date)".utf16 {      // charCodeAt = UTF-16 code unit
+            h ^= UInt32(unit)
+            h = h &* 0x01000193                  // Math.imul then >>> 0
+        }
+        return h
     }
-    return h
-}
-public struct CheckinLCG: Sendable {
-    private var s: UInt64
-    public init(seed: UInt32) { s = UInt64(seed) }
-    public mutating func next() -> Double {
-        s = (s &* 1_664_525 &+ 1_013_904_223) & 0xFFFF_FFFF   // < 2^53 in JS too, so exact
-        return Double(s) / 4_294_967_296.0
+    public struct LCG: Sendable {
+        private var s: UInt64
+        public init(seed: UInt32) { s = UInt64(seed) }
+        public mutating func next() -> Double {
+            s = (s &* 1_664_525 &+ 1_013_904_223) & 0xFFFF_FFFF   // < 2^53 in JS too, so exact
+            return Double(s) / 4_294_967_296.0
+        }
     }
 }
+// CheckinModel
 public static func randomMinutes(id: String, date: String, count: Int?, window: CheckinWindow?) -> [Int] {
     let n = count.map { min(24, max(1, $0)) } ?? 1            // JS: Number.isInteger(count) else 1
     let (start, end) = windowMinutes(window)
-    var rand = CheckinLCG(seed: seed(id: id, date: date))
+    var rand = CheckinPRNG.LCG(seed: CheckinPRNG.seed(id: id, date: date))
     _ = rand.next()                                           // warm up
     let width = Double(end - start) / Double(n)
     return (0..<n).map { i in
@@ -1000,6 +1039,13 @@ day's midnight (≥1440 for a window past midnight) and are already ascending
 
 - `occurrenceRkey(id, date, n)`: valid id, `isDay(date)`, `n` integer 1..99;
   else null. Longest rkey: 32 + 1 + 10 + 1 + 2 = 46 characters.
+  Swift: this and `isValidCheckinId` are the free functions in 01's
+  `Util/RecordKeys.swift` (built at K1.3), `occurrenceRkey(checkinId:
+  String?, date: String?, n: Int?) -> String?` and `isValidCheckinId(_:)`,
+  not `CheckinModel` statics. `n` is an `Int?`, so the JS rows with a
+  non-integer `n` (`1.5`, `'1'`) can't be expressed; `date` must be a real
+  calendar day of a year 100 or later (`2026-02-30` and `0050-01-01` give
+  nil, as `isDay` does). 02's `startOccurrence` builds its key inline.
 - `parseOccurrenceRkey(rkey)`: `RKEY_RE` (right-anchored: the id may contain
   `-` and digits that look like a date; `n` has no leading zero; `100` fails)
   plus `isDay(date)`. `'a-2026-10-18-2026-10-18-1'` → `{ id: 'a-2026-10-18', date: '2026-10-18', n: 1 }`;
@@ -1385,7 +1431,11 @@ capital letter keeps the word.)
   with its first lowercase `today` (`/\btoday\b/`, not global, not
   case-insensitive) replaced by `when`: "Did you run yesterday?", "Did you
   swim on Thursday?"; an unknown sport or none reads 09's
-  `WORKOUT_FALLBACK` ("Did you work out today?").
+  `WORKOUT_FALLBACK` ("Did you work out today?"). Swift resolves the sport
+  once, `Workout.sportEntry(of: t)` (09's `sportOf ?? Workout.fallback`,
+  C-new-09-7), and reads its `question`, `noun` and `label` here, in
+  `noLabelFor`, `footHintFor`, `sessionRows` and `answerReading` (which
+  hands it to 09's `countWords`); never a sport id string.
 - else by kind: rating `How was ${lower(name)} ${when}?`; amount/count `How
   many ${unit} ${when}?` when a unit exists else `${name} ${when}?`, where
   `unit` is 07 `figures.figureUnit(tracker)` for a measured tracker (07
@@ -2171,15 +2221,23 @@ versions.
   credentials, ≤ 1024 characters) and `readSubscriptionInput` (`p256dh`
   16..256 and `auth` 8..128 base64url characters): server-only, not ported.
 
-**Native mapping.** The iOS app plans `UNNotificationRequest`s itself:
-`content.title = reminderText(checkin.name).title` (empty body), the request
-identifier `occurrenceRkey(id, date, n)` (unique per moment), the
-`threadIdentifier` `checkin-<id>` (the web `tag`: one stack per check-in), and
-`userInfo` `{ checkinId, date, n }` opening `/check-in/<id>`. Because a local
-notification cannot be vetoed when it fires, the planner leaves out moments
-for which `isPausedAt` is true at planning time and re-plans whenever
-`paused`, `pausedUntil`, the schedule, the device times/window or the zone
-change (and at launch and midnight, within iOS's 64 pending requests; 3.11).
+**Native mapping.** The iOS app plans `UNNotificationRequest`s itself
+(03 §2.9 owns the planner, `LocalReminderPlanner`, on this file's model,
+C-11): `content.title = Reminders.notificationTitle(checkin.name)` (JS
+`reminderText(name).title`; empty body), the request identifier
+`checkin.<id>.<date>.<n>` (unique per moment; 03's), the `threadIdentifier`
+`Reminders.notificationThread(id)`, `checkin-<id>` (the web `tag`: one stack
+per check-in), and
+`userInfo` the web payload opening `/check-in/<id>`. A finished occurrence is
+looked up by `occurrenceRkey(checkinId:date:n:)` (01's free function, 2.1.5).
+Because a local notification cannot be vetoed when it fires, the planner
+leaves out moments for which `isPausedAt` is true at planning time and
+re-plans whenever `paused`, `pausedUntil`, the schedule, the device
+times/window or the zone change (and at launch and midnight, within iOS's 64
+pending requests; 3.11). An account change (P9.1: a switch, an added
+account, a sign-out that carries on; C-new-11-4) removes every `checkin.*`
+request and plans the new account's: only the active account's check-ins
+are planned, from its own device settings (keyed by its DID, 02).
 
 ### 2.6 `goals.js` (the goal engine)
 
@@ -2587,6 +2645,8 @@ const BINDABLE = ['number', 'rating', 'duration', 'toggle']
   ```
   workoutOf(tracker) = isWorkout(tracker)                                      // 09
       ? { sport: storedSportOf(tracker), plural: (sportOf(tracker) || WORKOUT_FALLBACK).plural } : null
+      // Swift: Workout.isWorkout(s) ? (sport: Workout.storedSportOf(s), plural: Workout.sportEntry(of: s).plural) : nil,
+      // s = the TrackerRef, or WorkoutSubject(substrate:holder:) for a draft's shape (C-new-09-7)
   capFirst(s) = s ? s[0].toUpperCase() + s.slice(1) : s
   measuredBinding(binding, fields, rollups, figure, workout = null):
       spec = { fields: fields || [], rollups: rollups || [], ...(workout ? { entryMode: 'workout', sport: workout.sport } : {}) }
@@ -3104,6 +3164,13 @@ minutes of the day, 2.1): Swift names this one `DurationText.parseClock`.
 - `dayLabel(dateStr)`: real clock: today `Today`, yesterday `Yesterday`
   (`setDate(-1)`), else `{ weekday: 'short', month: 'short', day: 'numeric' }`
   of the local midnight.
+- Text the date parse rejects prints `'Invalid Date'` in all three (every
+  comparison with `NaN` is false, so `relativeTime` falls through to the
+  date words): `relativeTime('garbage')`, `timeLabel('garbage')`,
+  `dayLabel('garbage')`, `dayLabel('2026-13-01')`. Swift: `JSFormat.invalidDate`,
+  through `JSDate.parse(_:cal:)` (`relativeTime`, `timeLabel`) and
+  `cal.parseLocal(day:)` (`dayLabel`). `now` is a parameter with no
+  default (C-31), and the zone is `cal:`.
 - `formatNum`, `formatCompact`: 2.0.2.
 - `formatReading(value, unit, dash = '—')`: `value == null || value === '' ||
   isNaN(Number(value))` → `dash`; else `formatNum(value)` with ` ${unit}` when
@@ -3165,6 +3232,16 @@ the sign of the dividend: Swift uses `truncatingRemainder(dividingBy:)`.
 `labelName(id)`: the label's name, else `'None'`. The UI never turns a label
 into a colour (`data-label` → tokens); in SwiftUI the design system maps the
 id to its colour roles (`10-design-system.md`).
+
+Swift (C-23, built at K1.4, 3.3): the views get a total type,
+`TrackerLabel` (the six and `grey`); `labelOf` still mirrors the JS
+(`TrackerLabel?`, nil for no label, never `.grey`) and `colorIdOf` (05's
+`trackerGlyph.colorIdOf`, homed here) is `labelOf ?? .grey`. Both take the
+raw string or a `TrackerRef` (`value.color`: absent or JSON `null` is no
+label; any other value goes through `jsString`, as JS `String(raw)`). An
+id is compared by code unit (`JSText.utf8Equal`), as JS `===` is, never
+by Swift's canonical equivalence. `labelName(.grey)` is "None";
+`TrackerLabel.displayName` says "Grey" (the Swatches picker's name).
 
 ### 2.14 `leveling.js`, `levelText.js`, `constants/schemes.js`
 
@@ -3392,6 +3469,10 @@ parsed by `JSDate.parse` semantics first.
   value or null; `writeLastClock(did, uri)` merges and writes, swallowing
   errors. Swift: `02-store.md`'s `KeyValueStore` (UserDefaults on device, an
   in-memory store on Linux tests), same key and JSON shape.
+  The memory is per DID, so it is per account as it stands (P9.1): an
+  account switch reads the new DID's entry, and a sign-out keeps every
+  entry, as the web does (the web never clears it). The caller passes the
+  active account's DID (03 §2.2a's `tokens.activeDid()` for an App Intent).
 - `elapsedSeconds(startedAt, nowMs)`: `Date.parse(startedAt || '')` not
   finite → 0; else `max(0, floor((now - t) / 1000))`.
 - `timeTrackers(trackers)`: time substrate, not archived, store order.
@@ -3837,6 +3918,12 @@ step's project is left out the same way. The watcher (11's
 `GoalWatcher`) passes the store's `partsState` and its last snapshot as
 `prev`.
 
+An account change (P9.1) starts the watcher over (11's `GoalWatcher`
+baseline is reset per account, C-new-11-4): its first snapshot of the new
+account has no `prev`, so it fires nothing. Even a stale `prev` could not
+fire across accounts: an event needs the URI in both snapshots, and a URI
+carries its DID.
+
 ### 2.19 Games: `game.js`, `gameScorecard.js`, `cricket.js`, `constants/gamePresets.js`
 
 #### 2.19.1 `cricket.js` (verbatim rules)
@@ -4082,12 +4169,12 @@ swift-foundation on Linux).
 |---|---|---|
 | `Util/Core/JSCalendar.swift` | 2.0.1 | `JSCalendar`, `JSDateParts` |
 | `Util/Core/JSFormat.swift` | `format.js`, 2.0.2 | `JSFormat` (`formatNum`, `formatCompact`, `formatReading`, `pluralize`, `relativeTime`, `timeLabel`, `dayLabel`, `namesWords`) |
-| `Util/Core/DateWords.swift` | 2.0.3 | `DateWords` (template formatters, cached per locale+zone behind a `Mutex`) |
+| `Util/Core/DateWords.swift` | 2.0.3 | `DateTemplate` (14 cases), `DateWords` (template formatters, cached per (locale identifier, zone, template) behind a `Mutex`) |
 | `Util/Core/DayValue.swift` | metrics input | `DayValue`, `EntryRef.dayValue` |
 | `Util/Dates.swift` | `dates.js` (+ `routeDayWords`) | `Dates`, `WeekWindow`, `WeekColumn`, `DayBlock` |
 | `Util/Duration.swift` | `duration.js` (+ `clockText`, `parseClock`) | `DurationText` |
 | `Util/NumMath.swift` | `num.js` | `NumMath` |
-| `Util/Labels.swift` | `labels.js` | `LabelID`, `TrackerLabels` |
+| `Util/Labels.swift` | `labels.js` | `TrackerLabel` (C-23), `TrackerLabels` (`Entry`) |
 | `Util/Metrics.swift` | `metrics.js` | `Metrics`, `PeriodTally`, `PeriodState`, `PeriodProgress`, `ForgivingStreak` |
 | `Util/Analytics/Analytics.swift` | `analytics.js` (series, buckets, calendar, distributions, time) | `Analytics`, `SeriesPoint`, `Bucket`, `CalendarCell`, `ChoiceShare`, `CategoryTime`, `DaySession`, `SessionConflict` |
 | `Util/Analytics/Rollup.swift` | the rollup engine | `RollupAST`, `RollupParser`, `RollupParseError`, `Rollup.eval` |
@@ -4120,15 +4207,20 @@ swift-foundation on Linux).
 | `Util/Checkin/CheckinSetup.swift` | `checkinSetup.js` | `CheckinSetup`, `CheckinDraft`, `DraftSlotPatch`, `DaysPhrase`, `CheckinRow`, `TrackerChoice`, `OrderRow`, `DraftErrors`, `PauseState` |
 | `Util/Checkin/Reminders.swift` | `reminders.js` | `Reminders`, `ReminderSchedule`, `ReminderEligibility`, `ReminderRowInput`, `ReminderRow` |
 
-Tests: `Tests/TrackerKitTests/Utils/{JSCalendarTests, JSFormatTests, DatesTests,
-DurationTests, NumMathTests, LabelsTests, MetricsTests, AnalyticsTests,
-RollupTests, GameAnalyticsTests, GoalEngineTests, GoalFormTests,
-GoalTextTests, ReadingsTests, LevelingTests, LevelTextTests, SchemesTests,
-PaceTests, TimeTrackingTests, TimeEntryTests, DatasetTests, ProjectTests,
-ProjectStepsTests, CompletionsTests, CricketTests, GameTests,
-GameScorecardTests, JournalTests, CheckinModelTests, CheckinStreakTests,
-CheckinFlowTests, CheckinFlowMergeTests, CheckinSetupTests,
-RemindersTests}.swift` with the vectors of section 5. Every test sets
+Tests (00 §4.6): `Tests/TrackerKitTests/Util/Core/{JSCalendarTests,
+JSFormatTests}.swift` (`JSFormatTests` also holds the `DateWords` cases),
+and under `Tests/TrackerKitTests/Util/`, each in the subfolder of its
+source file, `{DatesTests, DurationTests, NumMathTests, LabelsTests,
+MetricsTests, AnalyticsTests, RollupTests, GameAnalyticsTests,
+GoalEngineTests, GoalFormTests, GoalTextTests, ReadingsTests,
+LevelingTests, LevelTextTests, SchemesTests, PaceTests, TimeTrackingTests,
+TimeEntryTests, DatasetTests, ProjectTests, ProjectStepsTests,
+CompletionsTests, CricketTests, GameTests, GameScorecardTests,
+JournalTests, CheckinModelTests, CheckinStreakTests, CheckinFlowTests,
+CheckinFlowMergeTests, CheckinSetupTests, RemindersTests,
+PushScheduleParityTests}.swift`, with the vectors of section 5. The
+`occurrenceRkey` and `isValidCheckinId` rows of 5.2 are 01's
+`RecordKeyTests`. Every test sets
 `JSCalendar(timeZone: TimeZone(identifier: "Europe/London")!)` and a fixed
 `Locale(identifier: "en_US")` unless the vector names another.
 
@@ -4178,9 +4270,26 @@ Conventions for every file:
     decides the hold. Its default, `PartsState()` (`read: false,
     reachable: true`), is what JS's absent argument means (`partsState ||
     undefined` reaches 08's defaults), so every 04 parameter defaults to it.
-  - *09's workout words.* `Workout.isWorkout`, `sportOf` (its `question`,
-    `noun`, `label`, `plural`), `rowFigure`, `countWords`, `isMovingField`,
-    `movingText`, `movingUnitSeconds`, `parseMoving`; and 07's `Figures`
+  - *09's workout words* (`Util/Workouts/Workout.swift`, C-new-09-7).
+    `Workout.isWorkout`, `sportOf` (`-> Workout.Sport?`, nil for anything
+    not a workout), `storedSportOf` (`-> String?`), `sportEntry(of:)`
+    (`sportOf ?? Workout.fallback`: its `question`, `noun`, `label`,
+    `plural`), `rowFigure(_:_:system:owner:viewer:)`, `countWords(_ n:
+    Double?, _ sport: Workout.Sport)`, `isMovingField(_:_ field:
+    JSONObject?)`, `movingText`, `movingUnitSeconds(_ column: JSONObject?)`,
+    `parseMoving` (`-> Int?`). Those that read a tracker (`isWorkout`,
+    `sportOf`, `storedSportOf`, `sportEntry(of:)`, `rowFigure`,
+    `isMovingField`) take a `WorkoutSubject` (09: `init(_ record:
+    TrackerRef)`, `init(substrate:uri:did:holder:)`, `init(jsObject:)`) and
+    have a `TrackerRef?` overload, so 04 passes its `TrackerRef` as is;
+    `countWords`, `movingText`, `movingUnitSeconds` and `parseMoving` take
+    no subject. A draft's shape (`GoalContext.spec`) is
+    `WorkoutSubject(substrate:holder:)`. A sport is resolved once at the
+    call site (`sportEntry(of:)`, or `Workout.sportEntry(_ id:)` for a
+    stored id) and every words call takes that `Sport`, never a string:
+    where the JS reads `sportOf(tracker).noun` on a workout, Swift reads
+    `Workout.sportEntry(of: t).noun`, and `WORKOUT_FALLBACK` is
+    `Workout.fallback`. And 07's `Figures`
     (`isMeasured`, `figureUnit`, `figureStep`, `figureDecimals`,
     `measuredFigure`, `measuredFigureStored`, `recordToDisplay`,
     `displayToRecord`, `storedToDisplayNumber`, `displayNumberText`,
@@ -4201,9 +4310,15 @@ Conventions for every file:
   `FieldRef` for `{ field: key }` and `{ field: { rollup: key } }`) and the
   `Figures` and `FigureHelpers` namespaces are 07's
   (`Util/Measure/Measure.swift`, `Figures.swift`, `FigureHelpers.swift`);
-  `PartsState`, `PartsHold` and `FieldPrivacy` are 08's. Only `Workout` is
-  a placeholder, for 09's type, which is not yet written; the reconcile
-  pass renames it here to what 09 settles (C-new-04-1).
+  `PartsState`, `PartsHold` and `FieldPrivacy` are 08's; `Workout`,
+  `WorkoutSubject` and `Workout.Sport` are 09's (C-new-04-1).
+- **The account (P9.1).** An account switch (03 §2.2a: the same stores
+  rebound in process, not a reload; 02 C-new-02-10) is a viewer change:
+  the DID changes, so the composition root rebuilds every 04 value from
+  the rebound store (C-new-11-4), and no 04 type keeps an account across
+  it. Each per-account input (the device settings of 2.1, the clock
+  memory of 2.16.1, the viewer, the parts state) comes from the active
+  account's store.
 
 ### 3.2 Core
 
@@ -4213,22 +4328,26 @@ public struct JSDateParts: Sendable, Hashable {
     public var year: Int, month0: Int, day: Int, hour: Int, minute: Int, second: Int, millisecond: Int
     public var weekday0: Int        // getDay(): 0 = Sunday
 }
-public struct JSCalendar: Sendable {
+public struct JSCalendar: Sendable, Hashable {
     public let timeZone: TimeZone
-    public init(timeZone: TimeZone = .current)
-    public static var current: JSCalendar { get }
-    /// new Date(y, m0, d, h, mi, s, ms): MakeDay/MakeTime overflow + ECMAScript local→UTC disambiguation (2.0.1).
+    public init(timeZone: TimeZone)                                 // no default (C-31)
+    public static var current: JSCalendar { get }                   // the composition root's
+    /// new Date(y, m0, d, h, mi, s, ms): MakeFullYear (0...99 → 1900 + y), MakeDay/MakeTime overflow,
+    /// ECMAScript local→UTC disambiguation (2.0.1).
     public func make(_ y: Int, _ m0: Int, _ d: Int, _ h: Int = 0, _ mi: Int = 0, _ s: Int = 0, _ ms: Int = 0) -> Date
+    func makeRaw(_ y: Int, _ m0: Int, _ d: Int, _ h: Int = 0, _ mi: Int = 0, _ s: Int = 0, _ ms: Int = 0) -> Date   // internal: no MakeFullYear
     public func parts(of date: Date) -> JSDateParts
-    public func startOfDay(_ date: Date) -> Date                    // setHours(0,0,0,0)
-    public func addingDays(_ n: Int, to date: Date) -> Date         // setDate(getDate() + n), keeps wall time
-    public func addingMonths(_ n: Int, to date: Date) -> Date       // setMonth
-    public func addingYears(_ n: Int, to date: Date) -> Date        // setFullYear
+    public func startOfDay(_ date: Date) -> Date                    // setHours(0,0,0,0), through makeRaw
+    public func addingDays(_ n: Int, to date: Date) -> Date         // setDate(getDate() + n), keeps wall time, makeRaw
+    public func addingMonths(_ n: Int, to date: Date) -> Date       // setMonth, makeRaw
+    public func addingYears(_ n: Int, to date: Date) -> Date        // setFullYear, makeRaw
     public func startOfWeek(_ date: Date) -> Date                   // Monday 00:00
     public func dayKey(_ date: Date) -> String                      // `${y}-${MM}-${dd}` (year unpadded)
-    /// new Date(`${key}T00:00:00`) and new Date(`${key}T${HH:MM}:00`); nil when V8 would give Invalid Date
-    /// (month 1...12 and day 1...31 accepted, overflow rolls like V8: 2026-02-31 → 2026-03-03).
+    /// new Date(`${key}T00:00:00`) and new Date(`${key}T${HH:MM}:00`), through makeRaw (`0050-01-01` is year 50);
+    /// nil when V8 would give Invalid Date (month 1...12, day 1...31, hour ≤ 24 and 24 only with :00, minute ≤ 59;
+    /// overflow rolls like V8: 2026-02-31 → 2026-03-03).
     public func parseLocal(day key: String, hour: Int = 0, minute: Int = 0) -> Date?
+    public var gregorian: Calendar { get }   // for the Apple APIs that take a Calendar (HealthKit, notification triggers); never the JS maths
 }
 ```
 
@@ -4239,19 +4358,24 @@ public enum JSFormat {
     public static func formatCompact(_ n: Double?, locale: Locale) -> String
     public static func formatReading(_ value: Double?, unit: String, dash: String = "—", locale: Locale) -> String
     public static func pluralize(_ n: Int, _ one: String, _ many: String? = nil) -> String
-    public static func relativeTime(_ iso: String?, now: Date, locale: Locale, timeZone: TimeZone) -> String
-    public static func timeLabel(_ iso: String?, locale: Locale, timeZone: TimeZone) -> String
+    public static func relativeTime(_ iso: String?, now: Date, locale: Locale, cal: JSCalendar) -> String
+    public static func timeLabel(_ iso: String?, locale: Locale, cal: JSCalendar) -> String
     public static func dayLabel(_ dateStr: String, now: Date, cal: JSCalendar, locale: Locale) -> String
     public static func namesWords(_ names: [String?]) -> String       // "A, B and C", "A, B, C and 2 more" (P8.4)
+    public static let invalidDate = "Invalid Date"                    // an Invalid Date's words (2.0.3)
 }
 
 // Util/Core/DateWords.swift
-public enum DateTemplate: String, Sendable { case weekdayLong = "EEEE", weekdayDayMonth = "EEEEdMMMM",
-    weekdayDayMonthYear = "EEEEdMMMMy", dayMonthLong = "dMMMM", monthLong = "MMMM", monthDayShort = "MMMd",
-    dayMonthShort = "dMMM", monthYear2 = "MMMyy", weekdayMonthDayShort = "EEEMMMd", hourMinute = "jmm" }
+public enum DateTemplate: String, Sendable, CaseIterable { case weekdayLong = "EEEE", weekdayDayMonth = "EEEEdMMMM",
+    weekdayDayMonthYear = "EEEEdMMMMy", dayMonthLong = "dMMMM", dayMonthLongYear = "dMMMMy", monthLong = "MMMM",
+    monthLongYear = "MMMMy", monthDayShort = "MMMd", monthDayYearShort = "MMMdy", dayMonthShort = "dMMM",
+    monthYear2 = "MMMyy", weekdayMonthDayShort = "EEEMMMd", weekdayMonthDayYearShort = "EEEMMMdy", hourMinute = "jmm" }
 public struct DateWords: Sendable {
-    public let locale: Locale; public let timeZone: TimeZone
+    public let locale: Locale; public let cal: JSCalendar
+    public init(locale: Locale, cal: JSCalendar)
+    public var timeZone: TimeZone { get }                              // cal.timeZone
     public func string(_ date: Date, _ template: DateTemplate) -> String
+    // internal: makeFormatter(identifier:zone:template:), webLocale, webLocaleIdentifier, numericHour
 }
 
 // Util/Core/DayValue.swift
@@ -4311,14 +4435,21 @@ public enum NumMath {
     public static func initials(_ name: String?) -> String
 }
 
-// Util/Labels.swift
-public enum LabelID: String, CaseIterable, Sendable { case brick, slate, mustard, moss, plum, kraft }   // picker order
+// Util/Labels.swift (built at K1.4, C-23)
+public enum TrackerLabel: String, CaseIterable, Codable, Sendable {   // Swatches order
+    case brick, slate, mustard, moss, plum, kraft, grey
+    public var displayName: String { get }                            // "Brick" … "Grey"
+}
 public enum TrackerLabels {
-    public static let labels: [(id: LabelID, name: String, hue: Double)]
-    public static func labelOf(_ raw: String?) -> LabelID?
-    public static func labelOf(_ tracker: TrackerRef?) -> LabelID?
-    public static func labelName(_ id: LabelID?) -> String          // "None" for nil
-    public static func colorIdOf(_ tracker: TrackerRef?) -> String  // trackerGlyph.colorIdOf: id or "grey"
+    public struct Entry: Sendable, Hashable { public let id: TrackerLabel; public let name: String; public let hue: Double }
+    public static let labels: [Entry]                                 // LABELS: the six, picker order (no grey)
+    public static let ids: [TrackerLabel]                             // LABEL_IDS
+    public static func labelOf(_ raw: String?) -> TrackerLabel?       // nil = no label; never .grey
+    public static func labelOf(_ tracker: TrackerRef?) -> TrackerLabel?   // value["color"]: absent or null → nil, else jsString
+    public static func labelName(_ id: TrackerLabel?) -> String       // "None" for nil and .grey
+    public static func colorIdOf(_ raw: String?) -> TrackerLabel      // trackerGlyph.colorIdOf: labelOf ?? .grey
+    public static func colorIdOf(_ tracker: TrackerRef?) -> TrackerLabel
+    // internal: hsl(ofHex:)
 }
 ```
 
@@ -4347,16 +4478,16 @@ public struct Metrics: Sendable {
     public func habitStreak(_ e: [DayValue], period: String = "daily", target: Int = 1, now: Date) -> Int
     public func successCount(_ e: [DayValue], period: String = "daily", target: Int = 1) -> Int
     public func loggedPeriodCount(_ e: [DayValue], period: String = "daily") -> Int
-    public func forgivingStreak(_ e: [DayValue], period: String, target: Int, ratePct: Double, now: Date = Date()) -> ForgivingStreak
+    public func forgivingStreak(_ e: [DayValue], period: String, target: Int, ratePct: Double, now: Date) -> ForgivingStreak
     public func periodProgress(_ e: [DayValue], period: String = "daily", target: Int = 1, now: Date) -> PeriodProgress
-    public func lastNPeriods(_ e: [DayValue], period: String, n: Int = 7, target: Int = 1, now: Date = Date()) -> [(key: String, state: PeriodState, count: Double, target: Int, current: Bool)]
-    public func lastNDays(_ e: [DayValue], n: Int = 7, now: Date = Date()) -> [(date: String, state: PeriodState, today: Bool)]
-    public func heatmapDays(_ e: [DayValue], weeks: Int = 14, now: Date = Date()) -> [(date: String, state: PeriodState, today: Bool)]
-    public func todayState(_ e: [DayValue], period: String, target: Int, now: Date = Date()) -> PeriodState
+    public func lastNPeriods(_ e: [DayValue], period: String, n: Int = 7, target: Int = 1, now: Date) -> [(key: String, state: PeriodState, count: Double, target: Int, current: Bool)]
+    public func lastNDays(_ e: [DayValue], n: Int = 7, now: Date) -> [(date: String, state: PeriodState, today: Bool)]
+    public func heatmapDays(_ e: [DayValue], weeks: Int = 14, now: Date) -> [(date: String, state: PeriodState, today: Bool)]
+    public func todayState(_ e: [DayValue], period: String, target: Int, now: Date) -> PeriodState
     public static func targetCurrentScaled(_ e: [DayValue], aggregation: String?, startValueScaled: Double = 0) -> Double
     public static func meanScaled(_ e: [DayValue]) -> Double
     public static func recentValues(_ e: [DayValue], n: Int = 14) -> [Double]
-    public func todayValueScaled(_ e: [DayValue], now: Date = Date()) -> Double??     // .none: no entry; .some(nil): entry without value
+    public func todayValueScaled(_ e: [DayValue], now: Date) -> Double??     // .none: no entry; .some(nil): entry without value
     public static func goalReached(_ t: TrackerRef, _ e: [DayValue]) -> Bool
     public static func allTimeMaxScaled(_ e: [DayValue]) -> Double
     public static func streakMilestone(_ streak: Int) -> Int
@@ -4458,6 +4589,8 @@ public struct GoalStatus: Sendable, Hashable {
     public var direction: String?         // raw: "increase" | "decrease" | unknown
     public var label: String?             // a measured goal's in the viewer's units (2.6); the numbers above stay the record's
     public var indeterminate: Bool
+    public var stopped: ChallengeCountProblem? = nil   // C-new-06-4: set only by 06's Challenge.progress (08's type);
+                                                       // a challenge status's reader tests it before any figure
     public static func shape(type: String = "none", indeterminate: Bool = false) -> GoalStatus
 }
 public struct GoalEngine: Sendable {
@@ -4546,8 +4679,9 @@ public struct PickerBounds: Sendable, Hashable { public var input: QuickInput; p
 public struct NumberWrite: Sendable, Hashable { public var value: Double; public var op: CounterOp }   // 02-store CounterOp (set/add)
 public struct ProjectContext: Sendable { public var trackers: [TrackerRef]; public var entriesByTracker: [String: [EntryRef]]; public var now: Date?
     public var partsState: PartsState = PartsState() }   // P8.3: a linked form's private columns (2.18.1)
-public struct FeedItem: Sendable { /* utils/feed.js#buildFeed row: type, substrate, value, scale, unit, title, note, choice, inputMethod, entry;
-                                      P8.1, through 07 itemTracker: tracker, trackerUri, uri, dimension, unitOverride, fieldSchema, entryMode, sport */ }
+// FeedItem is 06's (Util/Social/Feed/FeedItem.swift, 00 §5). Readings reads a buildFeed row's type, substrate, value,
+// scale, unit, title, note, choice, inputMethod, entry; P8.1, through 07 itemTracker: tracker, trackerUri, uri,
+// dimension, unitOverride, fieldSchema, entryMode, sport.
 public struct Readings: Sendable {
     public let cal: JSCalendar; public let locale: Locale; public let words: DateWords
     public let viewer: UnitsViewer        // P8.1: a measured tracker's figures (2.11)
@@ -4569,8 +4703,9 @@ public struct Readings: Sendable {
 }
 ```
 
-`FeedItem` is owned by the feed spec (`utils/feed.js`); this file only reads
-the fields listed. Readings depends on `kept.paceFor`/`keptOnDate` and
+`FeedItem` is 06's (`Util/Social/Feed/FeedItem.swift`, `utils/feed.js` and
+`feedItem.js`); this file declares no placeholder and only reads the fields
+listed. Readings depends on `kept.paceFor`/`keptOnDate` and
 `connection.unitFor` from the kept/connection spec; declare them as internal
 functions in that spec's files, not here.
 
@@ -5036,13 +5171,13 @@ public struct CheckinModel: Sendable {
     public func hhmm(_ d: Date?) -> String?
     // schedules, ids, device fields
     public static func withoutDeviceFields(_ obj: JSONValue?) -> JSONObject
-    public static func isValidCheckinId(_ id: String?) -> Bool
+    // isValidCheckinId(_:) is 01's free function (Util/RecordKeys.swift, K1.3; 00 §5)
     public static func normalizeSchedule(_ s: CheckinSchedule?) -> NormalizedSchedule
     public func runsOn(_ c: CheckinDef, _ day: String) -> Bool
     public static func isPaused(_ c: CheckinDef?, now: Date?, pausedUntil: String?) -> Bool
     public static func randomMinutes(id: String, date: String, count: Int?, window: CheckinWindow?) -> [Int]
     // records
-    public static func occurrenceRkey(_ id: String?, _ date: String?, _ n: Int?) -> String?
+    // occurrenceRkey(checkinId:date:n:) is 01's free function (Util/RecordKeys.swift, K1.3; 2.1.5)
     public static func parseOccurrenceRkey(_ rkey: String?) -> (id: String, date: String, n: Int)?
     public func readOccurrence(_ r: OccurrenceRecord?) -> ReadOccurrence?
     public func nextOccurrenceN(_ records: [OccurrenceRecord], checkinId: String, date: String) -> Int?
@@ -5195,8 +5330,8 @@ public struct DraftSlotPatch: Sendable, Hashable { public var times: [String]; p
 public struct DeviceFromDraft: Sendable, Hashable { public var touches: Bool; public var times: [String]?; public var window: CheckinWindow? }  // {} → touches false
 public struct CheckinRow: Sendable, Hashable { public var id: String?; public var title: String; public var subtitle: String; public var paused: Bool; public var count: Int }
 public enum ChoiceBlock: String, Sendable { case space, connected }
-public struct TrackerChoice: Sendable, Hashable { public var uri: String; public var name: String; public var color: String; public var included: Bool; public var blocked: ChoiceBlock?; public var archived: Bool; public var connected: Bool; public var why: String }
-public struct OrderRow: Sendable, Hashable { public var uri: String; public var tracker: TrackerRef; public var name: String; public var color: String; public var archived: Bool; public var connected: Bool; public var asked: Bool; public var why: String }
+public struct TrackerChoice: Sendable, Hashable { public var uri: String; public var name: String; public var color: TrackerLabel; public var included: Bool; public var blocked: ChoiceBlock?; public var archived: Bool; public var connected: Bool; public var why: String }
+public struct OrderRow: Sendable, Hashable { public var uri: String; public var tracker: TrackerRef; public var name: String; public var color: TrackerLabel; public var archived: Bool; public var connected: Bool; public var asked: Bool; public var why: String }
 public struct PauseState: Sendable, Hashable { public var paused: Bool; public var until: Date? }
 public typealias DraftErrors = [String: String]          // keys from ERROR_ORDER
 public struct CheckinSetup: Sendable {
@@ -5299,21 +5434,26 @@ TrackerKit.
 | 7 | `Analytics`, `GameAnalytics` | 1, 2, 5 (shapes), 6 | 01-model `EntryRef`, `FieldValue`, `GameRound`, `ScoringRule`, `Scale` |
 | 8 | `GoalEngine` | 3, 5, 7 | 01-model `Kinds` (`substrateOf`, `goalOf`); 07 `Figures`, `FigureHelpers` (`goalFigureOpts`), `UnitsViewer` |
 | 9 | `Pace`, `GoalText` | 2, 3, 4, 8 | kinds `goalsForInput`; trackerSettings helpers (inlined, 2.10.5); 07 `Figures`, `FigureHelpers` |
-| 10 | `GoalForm` | 3, 4 | kinds `REACH_AGG_FOR_INPUT`, `GOALS_FOR_INPUT`; 07 `units.formatNumberIn`, `Figures`; 09 `Workout` (`isWorkout`, `sportOf`, `WORKOUT_FALLBACK`) |
-| 11 | `Project`, `ProjectSteps`, `Completions` | 4, 8, 9 | `spaceUri.spaceOfUri`, `trackerPage.goalRowWords`, `trackerDraft.clampText`; 08 `fieldPrivacy.goalReadsPrivate`, `privatePartsHold`; 02 `PartsState` |
-| 12 | `Readings` | 2, 3, 4, 5, 7, 8, 11 | `kept.paceFor/keptOnDate`, `connection.unitFor/hasConnection`, feed `FeedItem`; 07 `Figures`, `FigureHelpers` (`measuredOf`, `itemTracker`) |
+| 10 | `GoalForm` | 3, 4 | kinds `REACH_AGG_FOR_INPUT`, `GOALS_FOR_INPUT`; 07 `units.formatNumberIn`, `Figures`; 09 `Workout` (`isWorkout`, `storedSportOf`, `sportEntry(of:)`), `WorkoutSubject` |
+| 11 | `Project`, `ProjectSteps`, `Completions` | 4, 8, 9 | `spaceUri.spaceOfUri`, `trackerPage.goalRowWords`, `trackerDraft.clampText`; 08 `fieldPrivacy.goalReadsPrivate`, `privatePartsHold`, `PartsState` (02 fills it) |
+| 12 | `Readings` | 2, 3, 4, 5, 7, 8, 11 | `kept.paceFor/keptOnDate`, `connection.unitFor/hasConnection`, 06 `FeedItem`; 07 `Figures`, `FigureHelpers` (`measuredOf`, `itemTracker`) |
 | 13 | `Leveling`, `LevelText` | 3, 5, 7 | 01-model `FolderRef`; 05 `TrackerList.isSpaceDescriptor` |
 | 14 | `ClockMemory`, `TimeTracking`, `TimeEntry` | 4, 7 | 02-store `KeyValueStore`, `RunningClock`; `trackerDraft.clampCategory` |
-| 15 | `Dataset` | 2, 4, 6, 7 | 01-model `generateTid`; 07 `units` (`DIMENSIONS`, `decimalsFor`, `isDimension`, `isUnitOf`, `measureFields`, `pickedUnit`), `Figures`, `FigureHelpers`; 09 `Workout` (`isMovingField`, `movingText`, `movingUnitSeconds`, `parseMoving`, `isWorkout`) |
+| 15 | `Dataset` | 2, 4, 6, 7 | 01-model `generateTid`; 07 `units` (`DIMENSIONS`, `decimalsFor`, `isDimension`, `isUnitOf`, `measureFields`, `pickedUnit`), `Figures`, `FigureHelpers`; 09 `Workout` (`isMovingField`, `movingText`, `movingUnitSeconds`, `parseMoving`, `isWorkout`), `WorkoutSubject` |
 | 16 | `Cricket`, `Game`, `GameScorecard`, `GamePresets` | 2, 7, 15 | |
 | 17 | `Journal` | 4 | 01-model `EntryImage` |
-| 18 | `CheckinModel`, `CheckinQueue`, `CheckinStreak` | 1 | 01-model `CheckinDef`, `CheckinSchedule`, `PauseStretch`, `OccurrenceRef`; `spaceUri.isSpaceUri`, `connection.hasConnection` |
+| 18 | `CheckinModel`, `CheckinQueue`, `CheckinStreak` | 1 | 01-model `CheckinDef`, `CheckinSchedule`, `PauseStretch`, `OccurrenceRef`, `occurrenceRkey(checkinId:date:n:)`, `isValidCheckinId` (`Util/RecordKeys.swift`); `spaceUri.isSpaceUri`, `connection.hasConnection` |
 | 19 | `CheckinFlowMerge` | | |
-| 20 | `CheckinFlow` | 2, 3, 15, 18, 12 (`fmtReal`/`fmtShort`) | 07 `Figures`, `FigureHelpers`; 09 `Workout`; 08 `fieldPrivacy` (`privacySentence` only); 01 `SpaceCopy.notEncrypted` |
-| 21 | `CheckinSetup`, `Reminders` | 18 | `trackerGlyph.colorIdOf` (= `TrackerLabels.colorIdOf`), `trackerPage.sourceName` |
+| 20 | `CheckinFlow` | 2, 3, 15, 18, 12 (`fmtReal`/`fmtShort`) | 07 `Figures`, `FigureHelpers`; 09 `Workout` (`isWorkout`, `sportEntry(of:)`, `rowFigure`, `countWords`), `Workout.Sport`; 08 `fieldPrivacy` (`privacySentence` only); 01 `SpaceCopy.notEncrypted` |
+| 21 | `CheckinSetup`, `Reminders` | 3 (`TrackerLabels.colorIdOf`, 05's `trackerGlyph.colorIdOf` homed here), 18 | `trackerPage.sourceName` |
 
 Steps 1 to 4 gate everything else. 6, 15-17 and 18-19 are independent of the
 goal stack and can be built in parallel with 8-13.
+
+Built so far: steps 1 and 2 (K1.1; `DayValue` reads K1.2's `EntryRef`),
+and `Labels` of step 3 at K1.4 with K1.2's `TrackerRef` overloads (3.3).
+01's `occurrenceRkey` and `isValidCheckinId` (K1.3) are what step 18
+calls. K2.1 has `Duration`, `NumMath`, `Schemes` and `Dates` left.
 
 Phase 8 (web P8.1 to P8.6) threads 07, 08 and 09 through the middle of this
 order. Build it in four waves:
@@ -5379,6 +5519,9 @@ with `startedAt = iso(date, start)`, `finishedAt = iso(date, finish)`
 | `parseLocal(day: '2026-02-31')` | `2026-03-03T00:00:00.000Z` |
 | `parseLocal(day: '2026-13-01')`, `'2026-01-32'`, `'2026-01-00'`, `'2026-00-10'` | nil |
 | `parseLocal(day: '2026-04-31')` | `2026-04-30T23:00:00.000Z` (May 1 00:00 BST) |
+| `make(50, 0, 1, 12)` / `make(99, 0, 1)` / `make(0, 0, 1)` (MakeFullYear) | `1950-01-01T12:00:00.000Z` / year 1999 / year 1900 |
+| `make(100, 0, 1)` (no MakeFullYear past 99; London's LMT offset) | `0100-01-01T00:01:15.000Z` |
+| `parseLocal(day: '0050-01-01')`; `addingYears(-1900, to: make(1950, 0, 1))` (`makeRaw`) | year 50 each |
 
 ### 5.2 Check-in model (`CheckinModelTests`, from `check-checkin.mjs`)
 
@@ -5412,21 +5555,24 @@ Fixtures (inline in the bench; port them as Swift builders):
 **Constants:** `SCHEDULE_KINDS == ['anytime','times','random','count']`;
 `CATCH_UP_UNTIL == '12:00'`; default window 10:00..20:00; `SECONDS_PER_CARD * 6 == 120`.
 
-**Rkeys:**
+**Rkeys** (the `occurrenceRkey` and `isValidCheckinId` rows are 01's
+`RecordKeyTests`, the free functions of 2.1.5; the rest `CheckinModelTests`):
 
 | Call | Expected |
 |---|---|
 | `occurrenceRkey('evening','2026-10-18',1)` | `'evening-2026-10-18-1'` |
 | `occurrenceRkey('weekend-review','2026-10-17',12)` | `'weekend-review-2026-10-17-12'` |
+| `occurrenceRkey('m','0100-01-01',1)` / `('m','2028-02-29',1)` | `'m-0100-01-01-1'` / `'m-2028-02-29-1'` |
 | `parseOccurrenceRkey('a-2026-10-18-2026-10-18-1')` | `{ id: 'a-2026-10-18', date: '2026-10-18', n: 1 }` |
 | `parseOccurrenceRkey('x-1-2026-01-01-9')` | `{ id: 'x-1', date: '2026-01-01', n: 9 }` |
 | `parseOccurrenceRkey('abc--2026-10-18-3')` | `{ id: 'abc-', ... n: 3 }` |
 | `parseOccurrenceRkey('3kp2abcdefghi-2026-10-18-99')` | `{ id: '3kp2abcdefghi', n: 99 }` |
 | `occurrenceRkey('a'*31 + 'z', '2026-10-18', 99).count` | 46, and round-trips |
-| `occurrenceRkey` with id `'a'*33`, `'Evening'`, `'-evening'`, `'my_id'`, `''`, nil; date `'2026-02-30'`, `'2026-1-5'`; n 0, 100, 1.5, `'1'` | nil each |
+| `occurrenceRkey` with id `'a'*33`, `'Evening'`, `'-evening'`, `'my_id'`, `''`, nil; date `'2026-02-30'`, `'2026-1-5'`, `'0050-01-01'`, `'0099-12-31'`, `'0000-01-01'`; n 0, 100 | nil each (JS also n 1.5, `'1'`, which Swift's `Int?` can't express) |
 | `parseOccurrenceRkey` of `'evening-2026-10-18-01'`, `'-0'`, `'-100'`, `'evening-2026-10-18'`, `'evening'`, `'Evening-2026-10-18-1'`, `'evening-2026-02-30-1'`, `'-2026-10-18-1'`, `'evening-2026-10-18-1x'`, `' evening-2026-10-18-1'`, `''` | nil each |
 | 10 ids × 5 dates (incl. `2028-02-29`) × n ∈ {1,2,9,10,42,99} | build then parse round-trips; every rkey matches `^[A-Za-z0-9._:~-]{1,512}$` |
 | `isValidCheckinId('a'*32)` / `('a'*33)` / `('A')` / `('a b')` | true / false / false / false |
+| `parseOccurrenceRkey('a-0050-01-01-1')` | nil |
 | `nextOccurrenceN([], 'review', TODAY)` | 1 |
 | records review TODAY n1, n2 (unfinished), back(1) n5, other TODAY n7 → `nextOccurrenceN(recs,'review',TODAY)` / `back(1)` / `NOW` (a Date) | 3 / 6 / 3 |
 | `nextOccurrenceN([review TODAY n99], 'review', TODAY)` | nil |
@@ -5447,6 +5593,7 @@ date `2026-10-14`; `finishedAt: 'garbage'` → `finished == false`; `answered:
 | `dayKey(NOW)`, `dayKey(MON_AM)` | `2026-10-18`, `2026-10-19` |
 | `dayKey(D(2026,9,18,23,59))`, `dayKey(D(2026,9,19,0,0))` | `2026-10-18`, `2026-10-19` |
 | `isDay('2028-02-29')`, `isDay('2026-02-29')`, `'2026-13-01'`, `'2026-1-01'`, `'2026-10-18T00:00'` | true, false, false, false, false |
+| `isDay('0050-01-01')`, `'0099-12-31'`, `'0000-01-01'`, `'0100-01-01'` (MakeFullYear, 2.1.2) | false, false, false, true |
 | `addDays('2026-12-31', 1)`, `addDays('2027-01-01', -1)` | `2027-01-01`, `2026-12-31` |
 | `addDays('2026-03-01', -1)`, `addDays('2028-03-01', -1)` | `2026-02-28`, `2028-02-29` |
 | `addDays(TODAY, 1.7)`, `addDays(TODAY, 365)`, `addDays(TODAY, -365)` | `2026-10-19`, `2027-10-18`, `2025-10-18` |
@@ -6171,6 +6318,9 @@ The free-text Run on imperial reads `14.1 of 20 km`.
 | `formatCompact` 1234.5678, 1250, 1e21, 100000, -3.14159 | `1.2k`, `1.3k`, `1000000000000B`, `100k`, `-3.142` |
 | `formatReading(2000, 'ml')`, `('', 'ml')`, `(nil, '', '')` | `2,000 ml`, `—`, `''` |
 | `pluralize(3, 'chart')` | `3 charts` |
+| `timeLabel('2026-10-18T07:05:00Z')` en-US / en-GB / de-DE (London) | `8:05 AM` (a space or U+202F before `AM`) / `8:05` / `8:05` (one hour letter, 2.0.3) |
+| `relativeTime('nope', now: NOW)`, `timeLabel('nope')`, `dayLabel('garbage', now: NOW)`, `dayLabel('2026-13-01', now: NOW)` | `Invalid Date` each |
+| `relativeTime('')`, `relativeTime(nil)`, `timeLabel(nil)` | `''` each |
 | `dates.dayKey(NOW2)`, `dayName(NOW2)`, `dayName('2026-09-14')` (NOW2 = `D(2026,8,19,14,32)`) | `2026-09-19`, `Sat 19`, `Mon 14` |
 | `isoWeek` NOW2, `D(2027,0,1)`, `D(2026,0,1)`, `D(2026,11,31)`, `D(2026,9,18)` | 38, 53, 1, 53, 42 |
 | `parseDayKey('2026-09-19')` | `D(2026, 8, 19)` |
@@ -7002,6 +7152,52 @@ Still unverified:
 - 2.2.6's "17.3 of 20 km" agrees with the bench, whose goal is 20 km,
   though a JS comment says 40. It was left as is.
 
+### Reconcile (2026-12-17: web ddecb23 → 2ac5180, and what the build found)
+
+No module in this file's scope changed between `ddecb23` and `2ac5180`
+(`git diff ddecb23 2ac5180` over every path in the front matter, the
+benches it names, `trackerGlyph.js` and `workout.js`). Three benches it
+cites did, outside its rows: `check-you`'s sign-out words (05 and 13),
+`check-social-models`' invite text (06) and `check-preview-social`'s count
+of lazy screens (the Accounts sheet; its XP row, 4162, is unchanged).
+`state/checkinDevice.js`, which 3.11's `CheckinDevice` mirrors, changed
+only in `forgetCheckinDeviceAccount`'s `keepSubscription` (02's); the
+settings' shape is unchanged. P9.1 (#173) reaches this file only through
+the account change; #172 not at all. The rest is the build (K1.1, K1.3, K1.4,
+K1.2's `TrackerRef`), 00's renames and the other specs' rulings. Vectors
+re-run with Node 22, `TZ=Europe/London`, in scratch scripts; `swift test`
+on `JSCalendarTests`, `JSFormatTests`, `LabelsTests` and `RecordKeyTests`
+passed (43 tests).
+
+| Section | Change | Rests on |
+|---|---|---|
+| 0, facts 2 and 15 | MakeFullYear in `make`, not in `makeRaw`; `now:` and `cal:` with no default | `JSCalendar.swift`; C-31 |
+| 2.0.1 | The setter and local-parse rows go through `makeRaw`; `parseLocal(day:hour:minute:)`; the Calendar paragraph: `cal:` with no default, date words on the locale's own calendar | `JSCalendar.swift`, `JSCalendarTests`; Node |
+| 2.0.2 | The built `formatNum` over 06's `JSLocaleNumber`; `NumberSymbols` from the identifier, cached by it | `JSFormat.swift`, `JSLocaleNumber.swift` |
+| 2.0.3 | Four rows, 14 templates (`MMMdy`'s caller is 06 `challengeView`); `hour: 'numeric'` is one letter ("8:05"); `"Invalid Date"`; the cache per (identifier, zone, template); the identifier alone; no calendar keyword (th-TH, fa-IR) | `DateWords.swift`, `JSFormatTests`; Node |
+| 2.1.2 | `ymd` reads back through `make`, so years 0000 to 0099 are not days | `checkin.js`; Node |
+| 2.1.4 | `CheckinLCG` → `CheckinPRNG.LCG`, `seed` inside `CheckinPRNG` | 00 §5 |
+| 2.1.5 | `occurrenceRkey(checkinId:date:n:)` and `isValidCheckinId` are 01's free functions; `n: Int?`; a real day of a year 100 or later | `RecordKeys.swift`, `RecordKeyTests`; 00 §5 |
+| 2.2.2 | A workout's words through `Workout.sportEntry(of:)`, read in `noLabelFor`, `footHintFor`, `sessionRows` and `answerReading` | C-new-09-7; `checkinFlow.js` |
+| 2.5.1 | Native mapping defers to 03 §2.9: `Reminders.notificationTitle` and `notificationThread`; identifier `checkin.<id>.<date>.<n>`; the finished lookup by `occurrenceRkey`; an account change re-plans | 03 §2.9; 00 §5; C-new-11-4 |
+| 2.9 | `workoutOf`'s Swift form | C-new-09-7 |
+| 2.12.3 | `"Invalid Date"` in `relativeTime`, `timeLabel`, `dayLabel`; `now` with no default | `format.js`, `JSFormat.swift`; Node |
+| 2.13 | The Swift note: `TrackerLabel`, `colorIdOf` homed here, the `TrackerRef` overloads | C-23; `Labels.swift` (K1.4, K1.2) |
+| 2.16.1 | The clock memory across a switch and a sign-out | `clock.js`; 12 §1.6; 03 §2.2a |
+| 2.18.3 | Completions across an account change | 11 §2.11; C-new-11-4 |
+| 3.1 | The DateWords and Labels rows; the test paths; 09's names in the Phase 8 inputs (which take a `WorkoutSubject`); the account, a convention of its own; the placeholder sentence dropped | 00 §4.6; C-new-09-7; C-new-02-10; C-new-11-4 |
+| 3.2 | `JSCalendar` (no default, `makeRaw`, `gregorian`), `JSFormat` (`cal:`, `invalidDate`), `DateTemplate` (14), `DateWords` (`cal:`) as built | K1.1; 00 §5; C-31 |
+| 3.3 | Labels as built | C-23; K1.4 |
+| 3.4 | `Metrics`' `now: Date = Date()` defaults removed | C-31 |
+| 3.5 | `GoalStatus.stopped` | C-new-06-4 |
+| 3.6 | The `FeedItem` placeholder → 06's `FeedItem` | 00 §5 |
+| 3.11 | The two statics → 01's free functions; `TrackerChoice.color` and `OrderRow.color` are `TrackerLabel` | 00 §5; C-23 |
+| 4 | Rows 10, 15, 18, 20 name 09's and 01's functions; row 12 06's `FeedItem`; row 11 08's `PartsState`; row 21 step 3's `colorIdOf`; what is built | the build; C-new-08-2; C-23 |
+| 5.1 | Two-digit years, `makeRaw` | `JSCalendarTests` |
+| 5.2 | `occurrenceRkey` rows in `RecordKeyTests`; years under 100; `n` 1.5 and `'1'` JS only; `isDay` of years under 100 | `RecordKeyTests`; Node |
+| 5.12 | `timeLabel`'s one hour letter; `Invalid Date`; empty input | `JSFormatTests`; Node |
+| Update log | C-new-04-1 now names 09's types and the account switch | C-new-09-7; C-new-02-10; C-new-11-4 |
+
 ### For 00 and the README
 
 **New Swift files for 00 §4.** None. Every addition lives in an existing
@@ -7054,8 +7250,15 @@ The suites are the same. `DurationTests`, `DatesTests`, `JSFormatTests`,
   - 07's names are used as 07 settles them: `UnitsViewer`, `FigureHolder`
     (04's draft placeholder `FigureSpec`; a struct, so a `TrackerRef`
     passes `FigureHolder(trackerRef)`), `FigureOpts`, `FieldRef`,
-    `Figures` and `FigureHelpers`. Only `Workout` is a placeholder,
-    renamed here to what 09 settles.
+    `Figures` and `FigureHelpers`. 09's are used as 09 settles them
+    (C-new-09-7): `Workout`, whose functions that read a tracker take a
+    `WorkoutSubject` and have a `TrackerRef?` overload, and a resolved
+    `Workout.Sport` (`sportEntry(of:)`).
+  - An account switch (P9.1, 03 §2.2a: the same stores rebound in
+    process, 02's C-new-02-10) is a viewer change, since the DID changes:
+    the composition root rebuilds these values from the rebound store
+    (C-new-11-4), and every per-account input (the device settings, the
+    clock memory, the parts state) is the active account's.
   - `serializeFields` and `fieldsToRows` take `system: UnitSystem` (01)
     explicitly, as 05's `buildFields` does.
 - **C-new-04-2 (the parts state defaults, never optional).** 04 takes 08's
@@ -7094,3 +7297,45 @@ verification: 09 `workout.parseMoving` refuses it, so nothing writes 0.)
 - **K2.3:** `CheckinFlow`'s measured and workout cards and
   `importedRowsOn` come after wave 2; `privacySentence`'s column sentence
   comes after 08 (wave 4).
+
+Added by the reconcile:
+
+- **New Swift files for 00 §4.** None.
+- **Renames for 00 §5, now applied here.** `LabelID` → `TrackerLabel`
+  (`colorIdOf -> TrackerLabel`; `TrackerChoice.color`, `OrderRow.color`);
+  `CheckinLCG` → `CheckinPRNG.LCG`; the Readings `FeedItem` placeholder →
+  06's `FeedItem`; `CheckinModel.occurrenceRkey`/`isValidCheckinId` →
+  01's free functions; `JSFormat`'s and `DateWords`' `timeZone:` → `cal:`;
+  `JSCalendar.init`'s and `Metrics`' defaults dropped (C-31); 09's
+  `Workout`, `WorkoutSubject`, `Workout.Sport` for 04's placeholder.
+- **Pitfalls for 00 §6.4.**
+  - `JSCalendar.make` reads a year 0…99 as 1900 + y, as `new Date(y, …)`
+    does; `startOfDay`, `adding*` and `parseLocal` go through `makeRaw`,
+    which doesn't, as the setters and the ISO parse don't. A day check
+    that reads back through `make` (`isDay`, `ymd`) rejects years under
+    100.
+  - `hour: 'numeric'` prints one hour letter ("8:05" in en-GB):
+    `DateWords.numericHour`, not the locale pattern's "08:05".
+  - A locale is its identifier alone (`Locale(identifier:)`), with any
+    calendar keyword dropped: never `Locale.current`'s user preferences
+    or the iOS Calendar setting. Date words use the locale's default
+    calendar (Buddhist years for th-TH).
+  - An Invalid Date prints `"Invalid Date"` where the JS calls
+    `toLocale*String` on it (`JSFormat.invalidDate`).
+- **Rulings.** C-new-04-1 changed: 09's names are settled (C-new-09-7),
+  and an account switch (the same stores rebound in process, 02's
+  C-new-02-10) is a viewer change that rebuilds 04's values
+  (C-new-11-4). No new `C-new` or `I-new`.
+- **Conflict for 00.** C-new-07-9 first named `DateTemplate.monthYearLong
+  = "yMMMM"`; the build has `monthLongYear = "MMMMy"` (K1.1, 07
+  `trackerMetrics`' case). This file and 07's reconcile follow the build;
+  00 should take the built name. Related, not a conflict: 05 §2.0.5
+  writes the skeletons `yEEEEdMMMM`, `EEEdMMM` and `yEEEdMMM` where the
+  built cases are `weekdayDayMonthYear`, `weekdayMonthDayShort` and
+  `weekdayMonthDayYearShort` (the same option sets).
+- **README build plan.** K1.1 built 04 §2.0, §3.2 and §5.1
+  (`JSCalendar`, `JSFormat`, `DateWords`, `DayValue`), and K1.4 built
+  `Labels` (04 §3.3). K2.1 ("Dates, durations, number formats") is now
+  `Dates`, `DurationText`, `NumMath` and `Schemes` (04 §4 steps 3 and 4):
+  the number formats are built, and so is `JSFormat.namesWords`, which
+  the build-plan items above still give K2.1.
