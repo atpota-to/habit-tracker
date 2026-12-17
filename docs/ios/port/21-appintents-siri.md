@@ -577,9 +577,11 @@ can't land in the account it wasn't made for (22's Log in words, whose
 confirmation can outlive a swap, relies on it). A switch,
 an account added at sign-in and a sign-out that carries on are one
 in-process swap (02 §3.10, `switchStores(to:)`). What this layer does is
-the app's `StoreSignOut.leaving(did, why)` sink (02 §3.10), called with
-the account left before anything of it is reset. For `.switched` and
-`.signedOut` (the account you're in):
+its two rows of 02's account-change hub (02 §3.10, C-new-02-12: row 1
+the inbox, row 3 the glance surfaces), each an `AccountChangeHandler`
+called at `leaving(did, why)` with the account left before anything of
+it is reset, then at `arrived(did)` with the next. At `leaving`, for
+`.switched` and `.signedOut` (the account you're in):
 
 1. The intent inbox is drained into the
    store still bound to `did` (`IntentInbox.drain()`, C-16), so a tap
@@ -598,8 +600,9 @@ the account left before anything of it is reset. For `.switched` and
 
 For `.forgotten` (another account, not the active one) only step 4 runs,
 in case an activity of it is left; nothing shared holds it otherwise.
-Once `initialize` has painted the next account's snapshot (02 §3.10 step
-6), the writer writes its widget snapshot and reloads every timeline and
+At `arrived(did)` (02 §3.10 step 9, once `initialize` has painted the
+next account's snapshot), the writer writes its widget snapshot and
+reloads every timeline and
 control (`WidgetCenter.shared.reloadAllTimelines()`,
 `ControlCenter.shared.reloadAllControls()`), the clock mirror takes its
 running clock or nil, `reconcile(with:accountDID:)` starts its own Live
@@ -780,7 +783,8 @@ it lives in TrackerKit's `IntentLogging` (`Intents/IntentLogging.swift`):
   (`dimension`, `scale`, and `unit`, which is already the reader's: the
   owner's pin, else the account's system), so the app and
   `InboxIntentService` get the same integer from the same snapshot. A
-  measured figure is 07 `Units.displayToStored(value, measure, unit:)`
+  measured figure is 07 `Units.displayToStored(.double(value), measure,
+  FigureOpts(unit: unit.flatMap(MeasureUnit.init(rawValue:))), viewer:)`
   with the unit forced, which equals `figures.displayToStoredNumber` on
   the record because a forced unit bypasses the pin and the system. A
   free-text figure is 01 `toStored(value, scale:)`.
@@ -933,7 +937,8 @@ both qualify.
 A spoken unit (§3.6, §7.1, §7.12) is `IntentUnit`, in the same file
 (`TrackerIntents/Entities/AppEnums.swift`, 00 §4). It is NOT named
 `MeasureUnit`, because TrackerKit already declares `public enum
-MeasureUnit: String` (07 `Util/Measure/Units.swift`), and a second
+MeasureUnit: String` (01's `Model/Enums.swift`, built in K1.2; 07's
+`Util/Measure/Units.swift` extends it), and a second
 `MeasureUnit` in a module that imports TrackerKit would shadow it, so
 every unqualified use there would mean the wrong type. The two enums
 have the same cases (07's names: `inch`, `litre`, `flOz`, `celsius`,
@@ -956,7 +961,7 @@ public enum IntentUnit: String, AppEnum {
         // … one per case: the title is 07 `units.unitWords(id)`, the synonyms are the words
         // 07 `units.recogniseUnit` reads as that id (its UNIT_WORDS table)
     ]
-    public var measureUnit: MeasureUnit { MeasureUnit(rawValue: rawValue)! }   // TrackerKit's, 07
+    public var measureUnit: MeasureUnit { MeasureUnit(rawValue: rawValue)! }   // TrackerKit's, 01 (07 extends it)
 }
 ```
 
@@ -1305,8 +1310,8 @@ When to call it:
   store resets (signed out the service answers no trackers, §3.5, so a
   `reindexAllEntities` would index nothing);
 - on every account change (P9.1): `remove` with the account left's ids at
-  `StoreSignOut.leaving`, then `index` the next account's once its
-  snapshot is painted (§3.5). The named index only ever holds the active
+  the hub's `leaving`, then `index` the next account's at its `arrived`
+  (§3.5; 02 §3.10, C-new-02-12). The named index only ever holds the active
   account's trackers, so a result never opens another account's.
 
 Validate on a **physical device**. Apple: "Spotlight indexing depends on device
@@ -2577,7 +2582,7 @@ public final class TimerActivityController {
         }
     }
 
-    /// Every activity, or only `accountDID`'s (an account left: §3.5, StoreSignOut.leaving).
+    /// Every activity, or only `accountDID`'s (an account left: §3.5, the account-change hub's `leaving`).
     public func end(accountDID: String? = nil) async {
         for activity in Activity<TimerActivityAttributes>.activities
         where accountDID == nil || activity.attributes.accountDID == accountDID {
@@ -2602,9 +2607,9 @@ public final class TimerActivityController {
 ```
 
 **Several accounts** (P9.1, C-new-11-4, 11 §2.7). The account left's activity
-ends at `StoreSignOut.leaving` (§3.5 step 4), before the swap, so its Stop
-button can't reach the next account's clock; the next account's own
-running clock starts its own at the `reconcile` after its snapshot is in.
+ends at the hub's `leaving` (§3.5 step 4; 02 §3.10), before the swap, so
+its Stop button can't reach the next account's clock; the next account's
+own running clock starts its own at the `reconcile` its `arrived` runs.
 `StopTimerIntent` and `ToggleTimerIntent` act as the active account, as
 every intent does.
 
@@ -3012,7 +3017,7 @@ Then verify by hand:
   synonyms let Siri resolve "5 kilometres" to `value` 5 and `unit .km` in
   one utterance, or only on a follow-up question; whether an `AppEnum`
   case may have a raw value with a space or a degree sign (`fl oz`, `°C`)
-  (if not, give `IntentUnit` the case names as raw values and map each case to 07's `MeasureUnit` by a `switch`); whether a
+  (if not, give `IntentUnit` the case names as raw values and map each case to TrackerKit's `MeasureUnit` by a `switch`); whether a
   `String` parameter (`moving`) keeps "52:10" as typed from Siri's
   dictation; the SF Symbol names `figure.outdoor.cycle`,
   `figure.pool.swim`, `figure.hiking`, `figure.rower` and
@@ -3329,7 +3334,7 @@ unless they say otherwise):
 | Path | Contents | Owner | Suite |
 |---|---|---|---|
 | `TrackerKit/Intents/IntentLogging.swift` | `enum IntentLogging` (`resolveNumber`, `resolveWorkout`), `enum IntentLogRefusal` with its words (§3.6) | 21 | `TrackerKitTests/Intents/IntentLoggingTests.swift` (Linux): the §7.1 and §7.12 vectors |
-| `TrackerIntents/Entities/AppEnums.swift` (existing file) | adds `IntentUnit: AppEnum`, 19 cases with 07's case names, `rawValue` = 07 unit id, synonyms from 07 `units.recogniseUnit`'s words, `measureUnit` (§5). Not `MeasureUnit`: TrackerKit's 07 `MeasureUnit` has that name | 21 | App Intents tests (§15) |
+| `TrackerIntents/Entities/AppEnums.swift` (existing file) | adds `IntentUnit: AppEnum`, 19 cases with 07's case names, `rawValue` = 07 unit id, synonyms from 07 `units.recogniseUnit`'s words, `measureUnit` (§5). Not `MeasureUnit`: TrackerKit's `MeasureUnit` (01's `Model/Enums.swift`, extended by 07) has that name | 21 | App Intents tests (§15) |
 | `TrackerIntents/Entities/WorkoutTrackerEntity.swift` | `WorkoutTrackerEntity` (§6.3) | 21 | App Intents tests |
 | `TrackerIntents/Queries/WorkoutTrackerQuery.swift` | `WorkoutTrackerQuery: EntityStringQuery` (§6.1; queries live in `Queries/`, 00 §4) | 21 | App Intents tests |
 | `TrackerIntents/Intents/LogWorkoutIntent.swift` | `LogWorkoutIntent` (§7.12) | 21 | App Intents tests |
@@ -3458,9 +3463,10 @@ N6.1 follows §10.3 for every figure a widget prints.
   queued it; required, since no build has shipped a request without it);
   00 §4.1's `TimerActivityController` row reads `show(_:accountDID:)`,
   `end(accountDID: String? = nil)`, `reconcile(with:accountDID: String?)`.
-  `IntentFailure.otherAccount` joins `IntentFailure.swift`. The app's
-  `StoreSignOut.leaving` sink (02 §3.10, set by `AppContainer.live()`)
-  carries §3.5's five steps; `App/Effects/WidgetSnapshotWriter.swift`
+  `IntentFailure.otherAccount` joins `IntentFailure.swift`. 21's rows of
+  the app's account-change hub (02 §3.10, C-new-02-12, built by
+  `AppContainer.live()`) carry §3.5's five steps at `leaving` and the
+  next account's at `arrived`; `App/Effects/WidgetSnapshotWriter.swift`
   reloads every timeline and control on an account change.
 - **Renames (00 §5):** none new. 00 §5's 21 rows (`show(_:accountDID:)`,
   the App Group Keychain group) are now in the text. 11 §2.7's
@@ -3469,14 +3475,14 @@ N6.1 follows §10.3 for every figure a widget prints.
   `StopTimerIntent` already; the activity's name is missing there).
 - **Pitfalls (00 §6.4):** a widget or control can run while the app swaps
   accounts: the snapshot is emptied (`did: nil`) at `leaving` and written
-  for the next account after its paint, so nothing acts as the account
+  for the next account at `arrived` (02 C-new-02-12), so nothing acts as the account
   left; a `ControlWidgetToggle` whose configured entity no longer resolves
   hands `ToggleTimerIntent` a nil tracker with `value` true, which must
   start nothing.
 - **C-new-21-5 Intents, widgets and Siri act as the active account
   only** (P9.1). One widget snapshot, holding the active account, its
-  `did` naming it; rewritten with `did: nil` at `StoreSignOut.leaving` and
-  for the next account after its paint, then every timeline and control
+  `did` naming it; rewritten with `did: nil` at the hub's `leaving` and
+  for the next account at its `arrived` (02 C-new-02-12), then every timeline and control
   reloaded. Entity queries resolve only the active account's ids (another
   account's: `IntentFailure.otherAccount`); the clock mirror, the
   Spotlight index, donations, App Shortcut parameters and the Live
@@ -3485,10 +3491,10 @@ N6.1 follows §10.3 for every figure a widget prints.
   per DID: the extension would need the pointer to pick a file, an
   inactive account's file would go stale with no one writing it, and an
   action from it would reach a store that isn't bound. Owners 21, 02 (the
-  sink's place, the writer), 03 (the pointer).
+  hub, the writer), 03 (the pointer).
 - **C-new-21-6 The intent inbox names its account.** `InboxRequest.did`
-  is stamped when queued; `IntentInbox.drain()` runs at
-  `StoreSignOut.leaving` (`.switched`, `.signedOut`) into the store still
+  is stamped when queued; `IntentInbox.drain()` runs at the hub's
+  `leaving`, first (row 1; `.switched`, `.signedOut`) into the store still
   bound, and a request drained later whose `did` isn't the bound DID is
   dropped and logged without its contents, as C-103 drops one drained
   signed out. Owners 02 (`InboxRequest`, `IntentInbox`), 21.
@@ -3501,7 +3507,8 @@ N6.1 follows §10.3 for every figure a widget prints.
   account because it can speak on the Lock Screen). Default: as written.
 - **README build plan:** N6.1 (widgets, controls, the Live Activity) and
   N6.2 (intents, Spotlight, the Focus filter) also need K3.6's
-  several-accounts step (02 §4 step 14a: `StoreSignOut.leaving`) and
+  several-accounts step (02 §4 step 14a: `StoreSignOut` and the
+  account-change hub) and
   K3.7's `IntentInbox` with `InboxRequest.did`; N6.2's line "the sign-out
   clean-up (C-103)" becomes "the account-change clean-up (C-103,
   C-new-21-5, C-new-21-6)", and N6.1's Live Activity follows 21 §11.2's

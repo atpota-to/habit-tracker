@@ -925,8 +925,11 @@ the on-device unavailable states. That the same items remain in 27 is
    tracker URI (which names its account), a tag by its entry URI. A
    switch keeps them (the account is still signed in here). Signing out
    of an account, or forgetting one on the Accounts sheet, removes its
-   cached text through the app's `StoreSignOut.leaving` sink (`.signedOut`,
-   `.forgotten`; 02 §3.10), as C-103's clean-up does for Spotlight.
+   cached text through its row of 02's account-change hub, at
+   `StoreSignOut.leaving` (`.signedOut`, `.forgotten`; 02 §3.10,
+   C-new-02-12, row 6; nothing at `arrived`), as C-103's clean-up does
+   for Spotlight. A generation is cancelled and a proposal dropped by the
+   shell's row before it (row 2: every overlay closes).
 
 ### 11.1 Log in words
 
@@ -2283,8 +2286,9 @@ unit and a workout's sport (§11.4). Both wait for the K2 ports of 05
 **Added by the reconcile** (2026-12-17):
 
 - **New files (00 §4):** none. The device cache of reflections (§11.3)
-  keys by `(did, ISO week)`; its clean-up is a line in the app's
-  `StoreSignOut.leaving` sink (02 §3.10) beside C-103's.
+  keys by `(did, ISO week)`; its clean-up is 22's row of the app's
+  account-change hub (02 §3.10, C-new-02-12, row 6), at
+  `StoreSignOut.leaving` beside C-103's.
 - **Renames (00 §5):** none.
 - **Pitfalls (00 §6.4):** a proposal sheet or a Siri confirmation can
   outlive an account change; it must never write as the next account
@@ -2293,8 +2297,8 @@ unit and a workout's sport (§11.4). Both wait for the K2 ports of 05
   of generated text keys by the account (a reflection by `(did, ISO
   week)`, a reading by tracker URI, a tag by entry URI); a switch keeps
   them; signing out of an account or forgetting it removes its entries at
-  `StoreSignOut.leaving` (`.signedOut`, `.forgotten`). Owners 22, 02 (the
-  sink).
+  `StoreSignOut.leaving` (`.signedOut`, `.forgotten`), its row of 02's
+  account-change hub (C-new-02-12). Owners 22, 02 (the hub).
 - **README build plan:** N6.4 also needs K3.6's several-accounts step (02
   §4 step 14a: `StoreSignOut.leaving`) for rule 9: its default set
   (idea shaping, `Suggest`) caches nothing, so there it is the swap's

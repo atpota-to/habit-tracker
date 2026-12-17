@@ -719,12 +719,15 @@ active pointer (§3.4 `SessionTokenStore`, which gains `dropToken`,
 `tracker-accounts` (public fields only, the web's JSON). The active pointer
 is the one answer to "which account": the store, the widget snapshot, the
 intents and the Health pass act as `tokens.activeDid()` (the Keychain item
-shared through the App Group, 00 §2); 02, 21, 20 and 25 decide what each
-does across a switch. The switch is an in-process swap rather than a
-reload: `AuthSession.switchAccount` asks `switchTo`, then the coordinator
-rebinds the same per-account stores to the new DID
+shared through the App Group, 00 §2). Every module that keeps anything per
+account hears of a change only through 02's account-change hub (02 §3.10,
+C-new-02-12: `leaving` for the account left, `arrived` for the next), and
+its owner's spec states its handler. The switch is an in-process swap
+rather than a reload: `AuthSession.switchAccount` asks `switchTo`, then the
+coordinator rebinds the same per-account stores to the new DID
 (`SignOutCoordinator.switchStores(to:)`, §3.4; 02 C-new-02-10); nothing
-is settled first, since every per-account cache is keyed by DID, as on
+is settled first but the left account's snapshot, written before the
+reset (02 §3.10), since every per-account cache is keyed by DID, as on
 the web. Signing out with another account signed in carries on
 as it the same way (no landing). With no reload, a drain of the account
 left can still be sending after the swap, so every write goes out with the
@@ -2793,6 +2796,9 @@ public enum AccountList {
   public static func nextAccountAfter(_ list: [DeviceAccount], _ did: String?, _ tokens: Set<String>) -> DeviceAccount?
   // The words (U+2019), JS-exact: accountName, accountHandle, accountLabel, lastHereWords(lastUsed, now, cal: JSCalendar),
   // accountMeta(entry, now, cal), accountsRowValue(n), switchPendingWords(pending, from), carryOnWords(next).
+  // Every word that takes an account takes an AccountEntry (a DeviceAccount passes its `entry`); the JS null is nil:
+  public static func switchPendingWords(_ pending: Int, _ from: AccountEntry?) -> String
+  public static func carryOnWords(_ next: AccountEntry?) -> String   // nil → ""
 }
 ```
 
@@ -2928,6 +2934,8 @@ public final class AuthSession {     // hooks/useAuth.js
   /// resolveAuthURL → web.authenticate → client.completeSignIn; cancel → authError = "access_denied".
   /// `redirectPath` stays in the router across the sheet (§2.5 step 4; 11 §11.1). A trip that comes back as
   /// another DID than the one the app is in adds it and swaps the stores to it (coordinator.switchStores).
+  /// Never throws: every failure lands in `authError` (nil after a trip that signed in), which each caller
+  /// reads once it returns (C-new-03-8).
   public func login(_ handle: String, redirectPath: String? = nil) async
   public func logout(discardClock: Bool = false) async -> SignOutResult   // signOutEverywhere (store spec owns the coordinator steps)
   // P9.1 (§2.2a; C-new-11-3, C-new-03-7)
@@ -2981,9 +2989,12 @@ client.nextAccount() != nil` read first; `next = client.signOut()`;
 `resetAfterSignOut(carryOn:)`; with a `next`,
 `coordinator.switchStores(to: next)` (02 §3.10, C-new-02-10);
 `hadSession = next != nil`; returns `{ ok: true, next }` (13 §12.10 reads
-it). Reminders follow the account you're in (11 C-new-11-4; §3.9). The
-screens call `switchAccount`, `logout`, `signOutAccount` and a trip to a
-host only after the shell's `canLeave()` ask (11 §2.1, I-new-12-4).
+it). Reminders follow the account you're in (11 C-new-11-4; §3.9), as
+every per-account module does, through 02's account-change hub (02
+§3.10, C-new-02-12). The screens call `switchAccount`, `logout` and a
+trip to a host only after the shell's `canLeave()` ask (11 §2.1,
+I-new-12-4); `signOutAccount` and `forgetAccount` leave nothing you're
+in, so they ask nothing (the web's `signOutOther`).
 
 The 60 s discard-clock confirmation window and its toast text are the
 store/screens spec's (`useAuth.js#signOutEverywhere`); `AuthSession.logout`
@@ -3418,7 +3429,7 @@ public struct ChallengeService: Sendable {
   public var readsConfigured: Bool { db != nil }
   public func loadChallengeStandings(_ uri: String?, limit: Int = 200) async -> (rows: [StandingRow], answered: Bool, failed: Bool)
   public func countChallengePeople(_ uri: String?) async -> (count: Int?, answered: Bool, failed: Bool)
-  public func loadOpenChallenges(exclude: [String] = [], blocked: Set<String>? = nil, viewerDid: String? = nil, limit: Int = 6, page: Int = 24, now: Date = Date()) async -> (items: [OpenChallenge], answered: Bool, failed: Bool)
+  public func loadOpenChallenges(exclude: [String] = [], blocked: Set<String>? = nil, viewerDid: String? = nil, limit: Int = 6, page: Int = 24, now: Date) async -> (items: [OpenChallenge], answered: Bool, failed: Bool)   // now: no default (C-31)
   public func firstFollowedIn(_ uri: String?, dids: [String]) async -> String?
 }
 
@@ -3529,7 +3540,7 @@ public struct PlannedReminder: Sendable, Equatable {
   public var checkinId: String; public var date: String; public var n: Int
 }
 public struct LocalReminderPlanner: Sendable {
-  public init(horizonDays: Int = 7, limit: Int = 60, calendar: JSCalendar = .current)
+  public init(horizonDays: Int = 7, limit: Int = 60, cal: JSCalendar)   // no calendar default (C-31): ReminderCenter passes the store clock's
   /// isFinished takes occurrenceRkey(checkinId:date:n:) (Util/RecordKeys.swift). Sorted by fireAt, then identifier.
   public func plan(_ schedules: [ReminderSchedule], now: Int, isFinished: (_ rkey: String) -> Bool) -> [PlannedReminder]
 }
@@ -3540,7 +3551,10 @@ App `ReminderCenter` (`@MainActor final class`, `UNUserNotificationCenterDelegat
 `requestPermission() async -> NotificationPermission`,
 `apply(_ plan: [PlannedReminder]) async` (diff against pending `checkin.*`),
 `cancel(checkinId:) async`, `removeAll() async` (sign-out, and an account
-change before the new account's `apply`, §2.9),
+change before the new account's `apply`, §2.9; its row of 02's
+account-change hub, 02 §3.10, C-new-02-12: `removeAll()` at `leaving` on
+`.switched`, the next account's plan `apply`d at `arrived`; a sign-out
+reaches it through the device store, 00 C-47),
 `removeDelivered(checkinId:date:n:)`, `registerCategories()`, the delegate
 routing `userInfo["url"]`. File: `Tracker/Platform/Notifications/ReminderCenter.swift`
 (00 §5).
@@ -3599,7 +3613,9 @@ The App Intents / Siri and HealthKit specs (20, 21) call the store, which
 calls these services: they need nothing here beyond the Keychain access group
 (§3.4) so an intent running while the phone is locked after first unlock can
 reach the BFF. Since P9.1 they act as the active account
-(`tokens.activeDid()`, §2.2a); what each does across a switch is theirs.
+(`tokens.activeDid()`, §2.2a); what each does across a switch is theirs,
+stated as its handler on 02's account-change hub (02 §3.10,
+C-new-02-12).
 
 ---
 
@@ -3704,7 +3720,7 @@ now `2026-10-18T19:20:00Z`; scratch `words.mjs`):
 - `lastHereWords`: `2026-10-18T08:00Z` and `2026-10-17T23:30Z` → `here today`; `2026-10-17T22:59Z` → `here yesterday`; `10-15T12:00Z` → `here 3 days ago`; `10-11T12:00Z` and `10-08T12:00Z` → `here a week ago`; `09-20` → `here 4 weeks ago`; `09-01` → `here 2 months ago`; `07-01` → `here 4 months ago`; `2025-10-01` → `here over a year ago`; a future time (`10-19T08:00Z`) → `here today`; 0 or NaN → `""`.
 - `accountMeta`: `{ handle: "alex.bsky.social", lastUsed: <yesterday> }` → `@alex.bsky.social · here yesterday`; no handle and `lastUsed` 0 → `did:plc:a`. `accountLabel`: `@alex.test`, else the display name `Alex`, else the DID (also when the handle is DID-shaped); an empty entry or nil → `""`.
 - `accountsRowValue`: 0, 1 → `""`; 2 → `2 signed in`; `"3"` → `3 signed in`; -2 → `""`.
-- `switchPendingWords(1, { handle: "mira.test" })` → `One change hasn’t synced yet. It stays on this device and syncs when you’re back as @mira.test.`; `(3, nil)` → `3 changes haven’t synced yet. They stay on this device and sync when you’re back as this account.`; `(2, { displayName: "Mira" })` → `…when you’re back as Mira.` `carryOnWords({ handle: "jonas.test" })` → `You’ll carry on as @jonas.test.`
+- `switchPendingWords(1, { handle: "mira.test" })` → `One change hasn’t synced yet. It stays on this device and syncs when you’re back as @mira.test.`; `(3, nil)` → `3 changes haven’t synced yet. They stay on this device and sync when you’re back as this account.`; `(2, { displayName: "Mira" })` → `…when you’re back as Mira.` `carryOnWords({ handle: "jonas.test" })` → `You’ll carry on as @jonas.test.`; `carryOnWords(nil)` → `""`
 - `sortAccounts` drops entries without a `did:` DID, keeps the newest of a repeated DID, reads an infinite `lastUsed` as 0, and a DID-shaped or `handle.invalid` handle as nil. Twelve kept: a thirteenth evicts the oldest signed-out entry (of `did:plc:3` and `did:plc:7`, the older); with none signed out, the oldest (`did:plc:0`).
 - `rememberAccount` keeps the old handle where the new one is empty or DID-shaped (a new `handle.invalid` still wins, and the entry's cleaning reads it nil), and the old name and face where the new ones are empty (a DID-shaped name or face is taken as it is); it sets `lastUsed` and clears `signedOut`; `refreshAccounts` keeps `lastUsed` and `signedOut`. `needsRefresh`: a complete entry false, no handle true, no avatar true. `readAccounts` of bad JSON or a non-array → `[]`.
 
@@ -3855,7 +3871,7 @@ Responses (`AppViewClientTests`):
 ### 5.11 `ChallengeService`
 
 - `countChallengePeople`: `Content-Range */214` → `{214, true, false}`; a count of `2.7` (decoded) → `2`; `-3` → `0`; an error → `{nil, false, true}`; a space URI or `nil` → `{nil, false, false}`, no request.
-- `loadOpenChallenges(exclude: [u4], blocked: [dB], viewerDid: "did:plc:v")` over upcoming rows
+- `loadOpenChallenges(exclude: [u4], blocked: [dB], viewerDid: "did:plc:v", now:)` over upcoming rows
   `u1 {substrate:"game"}` (dropped), `u2 {substrate:"number", allowlist:["did:plc:v"]}` (kept), `u3 by dB` (dropped), `u4` (dropped), `u5 {substrate:"time", allowlist:[]}` (kept), `u6 {substrate:"list", allowlist:["did:plc:z"]}` (dropped)
   → `[u2, u5]`, then the running query fills to 6; `value` for a row with `record: null` is `{ name }`; `joined` from one count each (an error → 0).
 - `firstFollowedIn(u, ["x", "did:plc:a", "did:plc:a"])` → `did=in.(did:plc:a)`; no rows → `nil`.
@@ -3946,7 +3962,7 @@ reference.
   → `days [1,7]`, `times ["07:00","20:30"]`, `window nil`, `paused false`, `pausedUntil nil`; random with window `{22:00, 02:00}` and `times ["09:00"]` → keeps the window, `times []`;
   window `10:00–10:00`, kind `anytime`/`count`, `times []`, id `"Evening!"`, zone `"Not/AZone"`, `nil`, `[]` → refused; `count 99`, 200-char name, `paused "yes"`, `pausedUntil "2026-10-20T00:00:00Z"` → `24`, 64 code points, `false`, `"2026-10-20T00:00:00.000Z"`.
 - Parity (`check-reminders.mjs`): for the five cases there (EVENING with `["20:30"]`; times ×2 on days `[6,7]` with three device times; MOOD with no window; MOOD `22:00–02:00`; random ×24 `06:00–23:30`), `momentsForDay` over 21 days from `2026-10-12` equals the check-in model's `occurrencesFor(...).filter(at)` moments.
-- Planner: `LocalReminderPlanner(horizonDays: 7).plan([LONDON_EVENING], now: 2026-10-18T19:20Z)` → 14 requests, first `checkin.evening.2026-10-18.2` at `2026-10-18T19:30Z`, second `checkin.evening.2026-10-19.1` at `06:00Z`, last `checkin.evening.2026-10-25.1` at `2026-10-25T07:00Z` (after the clocks go back); with `pausedUntil 2026-10-20T00:00Z` → 11, first `2026-10-20.1`; an occurrence marked finished drops exactly its request; a `limit` of 5 keeps the 5 earliest across all schedules.
+- Planner: `LocalReminderPlanner(horizonDays: 7, cal: JSCalendar(timeZone: Europe/London)).plan([LONDON_EVENING], now: 2026-10-18T19:20Z)` → 14 requests, first `checkin.evening.2026-10-18.2` at `2026-10-18T19:30Z`, second `checkin.evening.2026-10-19.1` at `06:00Z`, last `checkin.evening.2026-10-25.1` at `2026-10-25T07:00Z` (after the clocks go back); with `pausedUntil 2026-10-20T00:00Z` → 11, first `2026-10-20.1`; an occurrence marked finished drops exactly its request; a `limit` of 5 keeps the 5 earliest across all schedules.
 
 ### 5.15 Backend checks for the native redirect (built in S0.5: `backend/scripts/check-native-auth.mjs`, 262 checks)
 
@@ -4875,7 +4891,7 @@ the https one first. The S0.7 row's migration is `sql/027_supporters_apple.sql`.
 |---|---|---|
 | 03 | `AppConfig.callbackScheme` | `AppConfig.nativeCallback: NativeCallback?` (`.https(host:path:)` or `.customScheme(_:)`; C-new-03-6) |
 | 03 | `WebAuthenticator.authenticate(url:callbackScheme:)` | `authenticate(url:callback: NativeCallback)` (23 §6.9's `SwiftUIWebAuthenticator` too) |
-| 03 | `AuthSession.login(handle:)` | `login(_:redirectPath:)` (11 and 13 already call it so; 23 does not) |
+| 03 | `AuthSession.login(handle:)` | `login(_:redirectPath:)` (11, 13 and 23 call it so) |
 | 03 | `BFFClient.signOut() async` | `@discardableResult signOut() async -> String?` (the DID carried on as) |
 | 03 | `SignOutCoordinator.resetAfterSignOut()` | `resetAfterSignOut(carryOn:)` |
 | 03 | `SignOutResult { ok, reason }` | adds `next: String?` |
@@ -4946,7 +4962,15 @@ the https one first. The S0.7 row's migration is `sql/027_supporters_apple.sql`.
   11's `signInErrorWords` decides the words shown; 11 has taken it, a
   native-only row (`NATIVE_CONSENT_UNSUPPORTED|consent page`) reading
   "Your account’s host can’t show its consent page, so the app can’t sign
-  in to it this way." (11 §11.1). Owners 03, 11.
+  in to it this way." (11 §11.1). Amended by the fold: `login` never
+  throws; every caller (the sign-in and Create an account, 11 §11.1; the
+  Accounts sheet, 11 §11.3; SignInPrompt, 11 §2.10; the report sheet's
+  Sign in, 13) reads `authError` once it returns, and a prompt or sheet
+  that toasts shows `signInErrorWords(authError)` (error), nothing when
+  `authError` is nil or reads as cancelled. The web's `Couldn’t start
+  signing in.` (a throw with no message, only ever "VITE_BACKEND_URL is
+  not set.") has no iOS case: a missing BFF URL reads `Sign-in isn’t set
+  up on this copy of the app yet.` Owners 03, 11, 13.
 
 **Owner questions**
 

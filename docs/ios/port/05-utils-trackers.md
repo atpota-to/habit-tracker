@@ -6849,8 +6849,10 @@ shows nothing. U+2019 in `hasn’t`, `people’s`.
   another account is signed in here (13 §12.10). Swift:
   `YouSettings.signOutMessage(_ pending: Int, _ hasDevice: Bool,
   hasHealth: Bool = false, next: AccountEntry? = nil) -> String` over 03
-  `AccountList.carryOnWords`; the caller passes `client.nextAccount()?.entry`
-  (03 §2.2a returns a `DeviceAccount`). `hasHealth` is Swift only (25,
+  `AccountList.carryOnWords`; the caller passes the `entry` of the first
+  of `AuthSession.accounts` with `signedIn` and not `active` (the web's
+  `SignOut.jsx`; 13 §12.10), the account `logout()` carries on as, else
+  nil. `hasHealth` is Swift only (25,
   C-new-25-7, proposed): when true, `This iPhone stops reading Apple Health
   for this account and forgets which trackers use it here.` comes after
   the device line and before `carryOnWords(next)`, which stays last; the

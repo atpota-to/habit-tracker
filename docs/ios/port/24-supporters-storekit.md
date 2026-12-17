@@ -2888,13 +2888,14 @@ these rules (13 §1.3 and 02 §3.10 point here):
 - **When.** The active DID changes when you switch (Welcome back or the
   Accounts sheet), when a sign-in adds an account, and when you sign out
   of the account you're in and another is still signed in here (03
-  `logout` → `SignOutResult.next`). 11 §2.11's boot effect, which runs
-  again for the new DID once `switchStores(to:)` has bound the stores,
-  calls `support.accountChanged(to: did)` and then `appStore.refresh()`.
-  The app's `leaving` sink (02 §3.10) calls
+  `logout` → `SignOutResult.next`). `SupportModel`'s row of 02's
+  account-change hub (02 §3.10, C-new-02-12, row 7) carries both calls:
+  at `arrived(did)`, once `switchStores(to:)` has bound the stores, it
+  calls `support.accountChanged(to: did)` and then starts
+  `appStore.refresh()` in a `Task`; at `leaving(did, why)` it calls
   `support.forgetToken(of: did)` for `.signedOut` and `.forgotten`, never
-  for `.switched`. A sign-out with no next account is `signedOut()`, as
-  before.
+  for `.switched`. A sign-out with no next account is `signedOut()`, and
+  a sign-in with nothing bound is the sign-in path, as before.
 - **`accountChanged(to:)`** (a no-op for the DID already active): the
   account-change rule above (`server` and `token` `.unknown`,
   `linkedElsewhere` false), and also `activity` back to `.idle` and the
@@ -3124,11 +3125,11 @@ depend on either. `SocialServicesTests` gains the `SupporterService` cases of
 appStore: AppStoreSupport`; `AppContainer.live()` builds them and calls
 `appStore.start()` (so `Transaction.updates` is listened to before launch
 finishes, the same moment C-41 sets the notification delegate). Both go into
-the environment in `AppRootView`. The app's `leaving` sink (02 §3.10) calls
-`support.forgetToken(of: did)` for `.signedOut` and `.forgotten`, and 11
-§2.11's boot effect calls `support.accountChanged(to:)` then
-`appStore.refresh()` when the active DID changes (§6.7); a switch keeps
-both instances.
+the environment in `AppRootView`. Its row of the account-change hub (02
+§3.10, C-new-02-12) calls `support.forgetToken(of: did)` at `leaving` for
+`.signedOut` and `.forgotten`, and `support.accountChanged(to:)` then
+`appStore.refresh()` at `arrived` (§6.7); a switch keeps both
+instances.
 
 The code below has not been compiled (no StoreKit on Linux); every StoreKit
 call matches a declaration in §2.1.
@@ -3376,8 +3377,8 @@ final class AppStoreSupport {
 | Foreground (C-41 `scenePhase`, same 30 s floor as the resync) | `refresh()` |
 | The Support sheet opens | `refresh()`, `model.loadToken()`, `model` status read (13) |
 | `manageSubscriptionsSheet` closes | `refresh()` |
-| The active DID changes (a sign-in as another DID, a switch, an account added, a sign-out that carries on) | `model.accountChanged(to:)` (§6.7), then `refresh()` |
-| Signed out of, or forgot, an account here | `model.forgetToken(of: did)` (its cached token) |
+| The active DID changes with an account bound (a switch, an account added at sign-in, a sign-out that carries on): the hub's `arrived` | `model.accountChanged(to:)` (§6.7), then `refresh()` |
+| Signed out of, or forgot, an account here: the hub's `leaving` (`.signedOut`, `.forgotten`) | `model.forgetToken(of: did)` (its cached token) |
 | Sign-out with no account left here | `model.signedOut()`; listeners keep running (a later purchase on this Apple Account finishes once someone signs in) |
 
 The background refresh task (C-41) does nothing StoreKit-related.
@@ -4401,11 +4402,11 @@ Added by the reconcile:
   means not a supporter, and no reader may expect or filter for
   `'inactive'` (24 §4.3)."
 - **C-new-24-1 (proposed; owners 24, 02, 11, 13)**: `SupportModel` on an
-  account change (P9.1) follows 24 §6.7: 11 §2.11's boot effect calls
-  `support.accountChanged(to:)` then `appStore.refresh()` once
-  `switchStores(to:)` has bound the stores; the app's `leaving` sink calls
-  `support.forgetToken(of:)` for `.signedOut` and `.forgotten`, never for
-  `.switched`; `server`, `token`, `linkedElsewhere` and `activity` start
+  account change (P9.1) follows 24 §6.7: its row of 02's account-change
+  hub (02 C-new-02-12) calls `support.accountChanged(to:)` then
+  `appStore.refresh()` at `arrived`, once `switchStores(to:)` has bound
+  the stores, and `support.forgetToken(of:)` at `leaving` for
+  `.signedOut` and `.forgotten`, never for `.switched`; `server`, `token`, `linkedElsewhere` and `activity` start
   over and the re-checks stop, while `offers`, `store` and
   `canMakePayments` are kept and read again; an answer for the account
   left writes nothing (a verify's outcome still decides finishing,
@@ -4443,7 +4444,7 @@ Added by the reconcile:
   184) and the web's `node scripts/check-referrals.mjs` (21). The
   paragraph's "a public view (`did`, `status`)" becomes "a public view of
   current supporters only (`did`, `status`)", and the docs table's row for
-  24 reads `sql/027`. N6.5 gains 24 §6.7's account-change wiring (`accountChanged(to:)`
-  from 11 §2.11's boot effect, `forgetToken(of:)` from the `leaving`
-  sink) and K3.8 the §10.1 P9.1 vectors; F7.4 keeps "needs S0.7
+  24 reads `sql/027`. N6.5 gains 24 §6.7's account-change wiring (its row
+  of 02's account-change hub: `accountChanged(to:)` at `arrived`,
+  `forgetToken(of:)` at `leaving`; 02 C-new-02-12) and K3.8 the §10.1 P9.1 vectors; F7.4 keeps "needs S0.7
   deployed".

@@ -373,15 +373,19 @@ the web paths they serve:
     sign-in's switch carries), so no screen of this slice outlives the
     account it was drawn for, and `RouteHints` are cleared;
   - `SocialCaches` is cleared and `AppViewTrust` reset (the next account
-    hedges until its own first non-empty read);
+    hedges until its own first non-empty read), at their row of 02's
+    account-change hub (02 §3.10, C-new-02-12, row 8: `leaving` with
+    `.switched` or `.signedOut`), never by watching `store.did`;
   - `NotificationStore` (§4.2) reads `lastSeen` for the new DID and drops
     `items` (the web's `initNotifications(did)` keeps them, which only the
     reload makes safe); an answer for the account left is dropped;
   - the device keys kept per DID (`tracker-challenges-read-<did>`,
     `tracker-challenge-notes-<did>`, `tracker-notif-seen-<did>`) stay, as
     on the web, so switching back finds them;
-  - `SupportModel` follows 24 §6.7 (a different DID clears its token,
-    `linkedElsewhere` and `server`, and `AppStoreSupport.refresh()` runs);
+  - `SupportModel` follows 24 §6.7 through its row of the hub (row 7: a
+    different DID clears its token, `linkedElsewhere` and `server` at
+    `arrived`, and `AppStoreSupport.refresh()` runs; a signed-out or
+    forgotten DID's token goes at `leaving`);
   - an overlay this slice opened (the report sheet) closes with the others
     (11 §2.8 `closeAllOverlays()`), dropping any draft it kept for a
     sign-in (§3.2: cleared once closed), so a report drafted as one
@@ -657,7 +661,8 @@ padding top 32, bottom 48.
 - `featured`: the next upcoming challenge of yours you haven't joined, else
   the soonest public one from the AppView you could join
   (`challengeService.loadOpenChallenges(exclude: entries' URIs, blocked:,
-  viewerDid:, limit: 3)`, AV), with `people` (how many are in) and
+  viewerDid:, limit: 3, now: storeClock.now())`, AV; 00 §3.8's
+  environment clock, C-31), with `people` (how many are in) and
   `including` (the first name of the first person you follow who is in it,
   `challengeService.firstFollowedIn` then `getProfiles`, `firstName`: the
   display name's first word, else `@handle`). Nil while dark: never sample
@@ -1469,8 +1474,11 @@ type or DID, which keeps nothing; a kept draft restores its reason only if
 it is still one of `REPORT_REASONS` and its note clipped to 1000) → a
 per-launch store, the web's
 sessionStorage; on iOS keep it in memory plus `UserDefaults` keyed by the
-draft key and cleared once sent or closed). A throw starting sign-in toasts
-the error message or `Couldn’t start signing in.`
+draft key and cleared once sent or closed). `login` never throws (03
+§3.4, C-new-03-8): once it returns, an `authError` that isn't nil and
+doesn't read as cancelled toasts `signInErrorWords(authError)` (error;
+11 §11.1). The web toasts a throw's message, or `Couldn’t start signing
+in.`, which has no iOS case.
 
 **Send**: `ReportService.submit(oauthClient, Moderation.reportSubject(target),
 reason, details.trimmed)` (BFF, NET): POST `{BACKEND_URL}/moderation/report`
@@ -2048,8 +2056,8 @@ the profile head.
   folded in so a fresh one shows before the read.
 - **`ChallengeDiscoveryModel`** (port of `useChallengeDiscovery`):
   `challengeService.loadOpenChallenges(exclude: listed URIs, blocked:
-  BlockSet.both, viewerDid:, limit: 6)` (AV): upcoming public challenges
-  soonest first, then running ones, each with `joined` (an exact count);
+  BlockSet.both, viewerDid:, limit: 6, now: storeClock.now())` (AV):
+  upcoming public challenges soonest first, then running ones, each with `joined` (an exact count);
   invite-only ones without you, games and blocked owners left out; empty
   while dark (the section hides: never sample data). `enabled` false reads
   nothing: Groups passes `ownRecordsState == .known` (until your own list
@@ -3878,17 +3886,21 @@ Under the rows on You and on Settings: a secondary sm `Sign out` (busy
 (caption 600 `dim`; You leaves it out, `handleInHead`, since its head
 prints the handle: the web shipped §19.1 item 11).
 
-- The warning (`YouSettings.signOutMessage(pending, hasDevice, next)`;
-  `next` the newest other account signed in here, the first of 03 §2.2a's
-  `accounts` with `signedIn` and not `active`, the one `logout()` carries
-  on as, else nil): queued
+- The warning (`YouSettings.signOutMessage(pending, hasDevice, hasHealth:,
+  next:)`; `next` the `entry` of the newest other account signed in here,
+  the first of 03 §2.2a's `accounts` with `signedIn` and not `active`,
+  the one `logout()` carries on as, else nil; `hasHealth`
+  `healthDevice.state.hasLinks(did:)` for the account signing out, 25
+  §9.4, C-new-25-7): queued
   changes → `One change hasn’t synced yet. It stays on this device and
   syncs the next time you sign in here.` / `{n} changes haven’t synced yet.
   They stay on this device and sync the next time you sign in here.`; this
   device's check-in settings → `This device forgets your check-in times and
   anything saved for later. Signing back in won’t bring them back.` (both
-  when both apply); with `next` (since `2ac5180`, P9.1) `carryOnWords(next)`
-  last: `You’ll carry on as @{handle}.` (`accountLabel`: `@handle`, else
+  when both apply); with `hasHealth` (iOS only, C-new-25-7) `This iPhone
+  stops reading Apple Health for this account and forgets which trackers
+  use it here.` after the device line; with `next` (since `2ac5180`,
+  P9.1) `carryOnWords(next)` last: `You’ll carry on as @{handle}.` (`accountLabel`: `@handle`, else
   the display name, else the DID), so a sign-out with nothing queued and
   no device settings still asks when another account is signed in here.
 - With a warning: `ConfirmSheet` title `Sign out?`, message the warning
@@ -5412,13 +5424,14 @@ Added by the reconcile:
   in its owner's spec at this reconcile): 03's `AuthSession.accounts`,
   `SignOutResult.next` (§3.4) and `AccountList`'s `accountsRowValue`,
   `carryOnWords`, `accountLabel` and `nextAccountAfter` (§1.24, tested in
-  §5.2a's `AccountListTests`); 05's `YouSettings.signOutMessage(_:_:next:)`
-  (§2.31.4, `next: AccountEntry?`); 11's `openAccounts()`, the
+  §5.2a's `AccountListTests`); 05's `YouSettings.signOutMessage(_:_:hasHealth:next:)`
+  (§2.31.4, `next: AccountEntry?`; `hasHealth` 25's, C-new-25-7); 11's `openAccounts()`, the
   `.accounts` overlay (§2.8) and the Accounts sheet (§11.3), §2.1's
   start-over on an account change and §7.4's reminders; 24 §6.7's
   account-change rule for `SupportModel`.
 - **Build plan**: the `accounts` row after 03's `AuthSession` accounts and
   11's `.accounts` overlay and sheet; §12.10's carry-on after 03's
-  `SignOutResult.next` and 05's `signOutMessage(_:_:next:)`; §1.3's
-  account-change resets with 03's `SignOutCoordinator.switchStores(to:)`
-  (02's `StoreSignOut`, C-new-02-10).
+  `SignOutResult.next` and 05's `signOutMessage(_:_:hasHealth:next:)`;
+  §1.3's account-change resets with 03's
+  `SignOutCoordinator.switchStores(to:)` (02's `StoreSignOut`,
+  C-new-02-10) and their rows of 02's account-change hub (C-new-02-12).

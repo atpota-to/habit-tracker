@@ -4376,14 +4376,16 @@ next is I-new-07-2).
   and 04's template is built (C-new-07-9), so these remain: 00 §3.16's
   rows for `UnitsViewer`, `Measure`, `FigureHolder` and `FigureOpts`
   and for `DerivedMetric`, `LiveSession`, `MetricKind`,
-  `MetricBasisOption` and `MetricTargetSpec` (the two passes' For 00);
-  05's `FigureSpec` code comments, which still mark `MetricBasis`,
-  `MetricAggregation` and `MetricPeriod` "07" (its prose says 01's).
-  New: 21 places `MeasureUnit` in "07 `Util/Measure/Units.swift`" (it
-  is 01's `Model/Enums.swift`, extended there) and calls
-  `Units.displayToStored(value, measure, unit:)`, which is
-  `Units.displayToStored(.double(value), measure, FigureOpts(unit:
-  unit.measureUnit), viewer:)`.
+  `MetricBasisOption` and `MetricTargetSpec` (the two passes' For 00).
+  05's `FigureSpec` code comments now mark `MetricBasis`,
+  `MetricAggregation` and `MetricPeriod` 01's (checked by the fold).
+  New: 21 placed `MeasureUnit` in "07 `Util/Measure/Units.swift`" (it
+  is 01's `Model/Enums.swift`, extended there) and called
+  `Units.displayToStored(value, measure, unit:)`; the fold corrected
+  both in 21 (`IntentLogging.resolveNumber` takes the unit id as a
+  `String?`, so its call is `Units.displayToStored(.double(value),
+  measure, FigureOpts(unit: unit.flatMap(MeasureUnit.init(rawValue:))),
+  viewer:)`).
 - **Build plan (README):** K2.1a and K2.4a as the passes above give them,
   but for K2.4a's last sentence: C-new-07-9's template is built (K1.1),
   not left for K2.1.

@@ -5066,9 +5066,9 @@ existing file.
 - C-new-10-6: taken by 05 (2.13.3, 3.1 and its For 00 renames:
   `metricLines` returns `TrackerRowDetails?`, `MetricLines` and
   `MetricLine` gone, `key` → `id`) and by 12 §2.5, so nothing is left to
-  rule. Stale lines are 05's to fix: 3.1's `TrackerGlyph.swift` row and
-  3.3's `TrackerGlyph` block still name `colorId(of:)` (3.3:
-  `-> LabelID`), which 00 §5 removes for `TrackerLabels.colorIdOf(_:)`.
+  rule and this file records no conflict with 05. 05's 3.1 row and 3.3
+  block no longer name `TrackerGlyph.colorId(of:)` either: 00 §5's
+  `TrackerLabels.colorIdOf(_:)` (built, K1.4) is the one name.
 - No new C-new or I-new. `--dur-reveal` needs none: 11 §2.1 drops the
   reveal with the update gate, and this file agrees.
 

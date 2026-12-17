@@ -4306,11 +4306,12 @@ overlay rows that match no stored row are added (C-new-20-2), the heart
 rate display only (C-new-25-2); the Health pass's ops carry `origin`
 (C-new-20-3, §3.5) and its import its own arguments (C-new-20-4, §2.29).
 P9.1 adds to both 02 files: `HealthOverlay.removeAll(did:)`, matching
-each tracker URI's record DID through `SpaceURI`, which the `leaving`
-sink calls for the DID left on `.signedOut` and `.forgotten`, never
+each tracker URI's record DID through `SpaceURI`, which Health's handler
+on the account-change hub (§3.10, C-new-02-12) calls at `leaving` for the
+DID left on `.signedOut` and `.forgotten`, never
 `removeAll()` (20 C-new-20-9); and `InboxRequest.did`, stamped when an
-intent queues it, with `IntentInbox.drain()` run at `leaving`
-(`.switched`, `.signedOut`) into the store still bound, a request drained
+intent queues it, with `IntentInbox.drain()` run at `leaving` (the hub's
+row 1; `.switched`, `.signedOut`) into the store still bound, a request drained
 later for another DID dropped and logged without its contents (21
 C-new-21-6, §3.10).
 
@@ -4663,7 +4664,9 @@ What a sign-out of another account removes and keeps: §2.30.
   public private(set) var retracted: Int?                          // the last id taken back once said
   @discardableResult public func celebrate(_ payload: [String: String]) -> Int
   public func retract(_ id: Int?)                                   // retractCelebration (§1.17)
-  public func clear()
+  public func clear()                                               // clearCelebration: the pending payload only
+  public func reset()                                               // P9.1, no JS: pending, the deferred payload and
+                                                                    // retracted dropped, holds kept (an account change, §3.10)
   public func hold() -> @MainActor () -> Void        // idempotent release
 }
 
@@ -4796,7 +4799,11 @@ for this). `TrackerStore` registers in `init` (the JS registers at module load).
   of another account or forgetting one ends in
   `forgetAccountOnDevice(_:)`; the questions before them
   (`unsyncedChanges`, `deviceClock(of:)`) are §2.30's. The views keep the
-  same `AppContainer` instances throughout (C-new-02-10).
+  same `AppContainer` instances throughout (C-new-02-10), and every other
+  module hears of the change only through the account-change hub
+  (`AccountChangeHub`, §3.10, C-new-02-12), which `AppContainer.live()`
+  builds over the container's objects and sets as `StoreSignOut`'s
+  `leaving` and `arrived`.
 - **Haptics**: the store's `haptic` closure → `UIImpactFeedbackGenerator`
   (`.light` / `.medium`), skipped when `preferences.haptics == false` or Reduce
   Motion is on (haptics.js).
@@ -4844,13 +4851,13 @@ TrackerKit `Store/StoreSignOut.swift` (00 §3.16) implements 03's
   public enum Leaving: Sendable, Hashable { case signedOut, switched, forgotten }
   public init(store: TrackerStore, spaces: SpaceStore, device: CheckinDeviceStore, notifications: NotificationStore,
               toasts: ToastCenter, compose: ComposeRequests, celebrations: CelebrationCenter, onboarding: OnboardingState)
-  /// The app's per-account clean-up, set by AppContainer.live() (nil in tests): 25's Health stop and device entries
-  /// (C-47 as amended) and C-103's Spotlight items, clock mirror, Live Activity and widget snapshot. Called with the
-  /// DID before anything of it is reset, so a sink can still read it. What each does for `.switched` (still signed
-  /// in here), `.signedOut` and `.forgotten` (another account, not the one you're in) is its owner's: 21 §3.5
-  /// (C-new-21-5, C-new-21-6: the intent inbox drained first), 20 C-new-20-9 and 25 §9.2 (Health), 22 C-new-22-2
-  /// (its caches), 24 C-new-24-1 (`support.forgetToken(of:)`, never on `.switched`).
+  /// The account-change hub's two calls (C-new-02-12, below), set by AppContainer.live() to its AccountChangeHub
+  /// (nil in tests). `leaving`: the DID left, before anything of it is reset, so a handler can still read it (for
+  /// `.switched` and `.signedOut` the store is still bound to it; `.forgotten` is another account, never the bound
+  /// one). C-47's Health clean-up and C-103's Spotlight items, clock mirror, Live Activity and widget snapshot are
+  /// handlers here. `arrived`: the next DID, once `switchStores(to:)` has bound and initialized the stores (step 9).
   public var leaving: (@MainActor (_ did: String, _ why: Leaving) async -> Void)?
+  public var arrived: (@MainActor (_ did: String) async -> Void)?
   public func settleLocalClock() -> Bool                 // store.settleLocalClock()
   public func resetAfterSignOut(carryOn: Bool) async
   public func spacesNeedRefresh()                        // Task { await spaces.refresh() }
@@ -4859,13 +4866,25 @@ TrackerKit `Store/StoreSignOut.swift` (00 §3.16) implements 03's
   public func deviceClock(of did: String) -> Bool        // store.deviceClock(of:)
   public func forgetAccountOnDevice(_ did: String) async
 }
+
+/// One module's part in an account change (C-new-02-12). Both default to doing nothing; each module's spec
+/// states its own (the hub's table below).
+@MainActor public protocol AccountChangeHandler: AnyObject {
+  func leaving(_ did: String, _ why: StoreSignOut.Leaving) async
+  func arrived(_ did: String) async
+}
 ```
 
 `clearShared()` (private): `toasts.clear()`, `compose.clear()`,
-`celebrations.clear()`, `onboarding.close()`. A toast's Undo, a queued
+`celebrations.reset()`, `onboarding.close()`. A toast's Undo, a queued
 composer payload or a celebration of the account left would otherwise act
-on, post as or speak for the next one; the web's reload drops them. 11
-§2.1 and §2.11 clear the shell's own state at the same moment.
+on, post as or speak for the next one; the web's reload drops them.
+`CelebrationCenter.reset()` (P9.1, no JS) drops the pending payload, a
+deferred one and `retracted`, and keeps the holds, so a hold's release
+(the check-in's cards, closed with the cover) finds nothing to say; the
+web's `clearCelebration()`, which `clear()` ports, drops only the pending
+one. 11 §2.1 and §2.11 clear the shell's own state at the same moment,
+through its handler on the hub (below).
 
 **`resetAfterSignOut(carryOn:)`** (the account you're in; 03's `logout`
 has signed out at the BFF and moved the pointer):
@@ -4900,14 +4919,47 @@ that carries on):
 7. `notifications.initialize(did: did)` (another DID: the items dropped,
    §3.8).
 8. `Task { await spaces.initialize(did: did) }`, not awaited, as at boot.
+9. `await arrived?(did)`.
 
-The shell then starts over (11 §2.1) and the reminders follow the account
-(03 §2.9, 11 C-new-11-4).
+The shell has started over at step 2 (11 §2.1, the hub's row 2), and the
+reminders, the glance surfaces, the Health pass and support follow the
+account at step 9 (the hub's rows 3, 4, 5 and 7; 11 C-new-11-4).
 
 **`forgetAccountOnDevice(_:)`** (another account signed out of, or a
 signed-out one forgotten): empty or the bound DID → nothing; `await
 leaving?(did, .forgotten)`; `store.forgetAccountOnDevice(did)`;
 `spaces.forgetCache(of: did)`.
+
+**The account-change hub** (C-new-02-12). One hub carries every account
+change to every module that keeps anything per account: the app's
+`AccountChangeHub` (`App/AccountChangeHub.swift`; owner 02 for the list
+and its order, each row's cases its owner's), built by
+`AppContainer.live()` over the container's objects and set as `leaving`
+and `arrived`. It awaits each handler in turn, in this order; a case a row
+doesn't name does nothing:
+
+| # | Handler (`AccountChangeHandler`) | `leaving(did, why)` | `arrived(did)` | Stated in |
+|---|---|---|---|---|
+| 1 | `IntentInbox` | `.switched`, `.signedOut`: `drain()` into the store still bound to `did`, so a tap made as the account left is written as it | nothing | 21 §3.5, C-new-21-6 |
+| 2 | the shell (`AppRouter`, `OverlayCenter`, `AppEffects`) | `.switched`, `.signedOut`: the start-over: every overlay closed, held ones too (22's generation and proposals, 13's report sheet and its kept draft, 12's import sheet go with them), the cover dismissed, every tab's path emptied, Home selected, `RouteHints` and `RouteFocus` cleared, the effects' per-account state dropped, 12's `TrackersViewState` (its scene storage too) and `BoardUndo` started over | nothing (03's `switchAccount` hands the router its `to:` once the swap returns) | 11 §2.1, §2.11, C-new-11-4; 12 §1.6 |
+| 3 | the glance surfaces (`WidgetSnapshotWriter`, the Spotlight index, donations, `TimerActivityController`) | `.switched`, `.signedOut`: 21 §3.5's steps 2 to 5 (the Spotlight items and donations of `did` removed, its Live Activity ended, the clock mirror cleared, the widget snapshot rewritten with `did: nil`, every timeline and control reloaded); `.forgotten`: `end(accountDID: did)` only | the snapshot written for `did`, every timeline and control reloaded, the clock mirror set, `reconcile(with:accountDID:)`, its trackers indexed, `updateAppShortcutParameters()` | 21 §3.5, C-new-21-5 |
+| 4 | `ReminderCenter` | `.switched`: `removeAll()`, pending and delivered (`.signedOut` reaches it through C-47's device-store path, `resetAfterSignOut` step 3; `.forgotten` has none planned) | the next account's plan, `apply` | 03 §2.9, §3.9; 11 §7.4 |
+| 5 | Health (`HealthSync` with `HealthDeviceStore`, `HealthOverlay`, `HealthWorkoutLedger`) | `.signedOut`, `.forgotten`: C-new-20-9's clean-up for `did` (its device entries, overlay rows and ledger entries; the observers re-registered for what other accounts here link; anchors and hashes only when none does); `.switched`: nothing | the next account's pass (`reconcileRecentDays()`) | 20 §7.3, 25 §7, C-new-20-9, C-new-25-7 |
+| 6 | Foundation Models' caches | `.signedOut`, `.forgotten`: `did`'s cached text | nothing | 22 §11.0 rule 9, C-new-22-2 |
+| 7 | `SupportModel` | `.signedOut`, `.forgotten`: `forgetToken(of: did)` | `accountChanged(to: did)`, then `appStore.refresh()` | 24 §6.7, C-new-24-1 |
+| 8 | `SocialCaches`, `AppViewTrust` | `.switched`, `.signedOut`: cleared, reset | nothing | 13 §1.3 |
+
+`leaving` runs first on every path, before `clearShared()` and the
+resets; `arrived` runs only at the end of `switchStores(to:)` (a switch,
+an account added at sign-in, a sign-out that carries on), never at
+launch or at a sign-in with nothing bound, where each module's launch
+path runs, as the web's reload runs it. A handler never throws, and
+starts work that waits on the network or on Apple Health (a status read,
+a Health pass) in a `Task` rather than awaiting it, since the swap holds
+the Accounts sheet's `Switching`. Between the calls a module reads the
+account from `store.did` (observed, §3.4). A new module that keeps
+anything per account joins this table; nothing else may carry an account
+change.
 
 **What the swap means for the composition** (C-new-02-10). 00 §3.15's
 `AppContainer` keeps every `let`: a switch rebinds the same
@@ -4918,12 +4970,10 @@ that is gone, and since every per-account cache is keyed by DID a rebind
 reaches what the web's reload reaches. `SyncStatus` and `ShareLedger`
 need nothing (the store's reset and initialize set `pending` and
 `syncing`; the ledger takes a DID on every call). The other per-account
-objects in the container start over by their owners' rules, at the same
-moment: 13's `SocialCaches` and `AppViewTrust` (13 §1.3), 24's
-`SupportModel` (24 §6.7, C-new-24-1: `accountChanged(to:)` once
-`switchStores(to:)` has bound the stores, `forgetToken(of:)` through
-`leaving`), and 20's and 25's Health halves, 21's widgets and intents and
-22's caches through `leaving`. 00 §3.16's `init(store:spaces:device:)` gains
+objects in the container start over by their owners' rules, through
+their rows of the hub (above): 13's `SocialCaches` and `AppViewTrust`,
+24's `SupportModel`, 20's and 25's Health halves, 21's widgets and
+intents, 22's caches and 11's shell. 00 §3.16's `init(store:spaces:device:)` gains
 `notifications:`, `toasts:`, `compose:`, `celebrations:` and
 `onboarding:`, all built before `auth` already.
 
@@ -5005,7 +5055,9 @@ moment: 13's `SocialCaches` and `AppViewTrust` (13 §1.3), 24's
     `LiveStoreServices`): `unsyncedChanges`, `deviceClock(of:)`,
     `forgetAccountOnDevice`, `reset()`'s `persistNow()`,
     `SnapshotCache.json(did:)`/`remove(did:)`, `SpaceStore.forgetCache(of:)`,
-    then `StoreSignOut` (§3.10) over them. Tests: §5.37.
+    `CelebrationCenter.reset()`, then `StoreSignOut` (§3.10) over them,
+    with `AccountChangeHandler` and the app's `AccountChangeHub` (its rows
+    join as their modules are built). Tests: §5.37.
 
 ---
 
@@ -6122,12 +6174,13 @@ Design rows (no JS counterpart), over a fake `StoreServices`, a
 | `unsyncedChanges()` with nothing bound | 0, no flush |
 | ME bound, 2 ops queued, the fake answering every put at once | 0 |
 | the fake holding every put, `limit: .milliseconds(50)` | 2 after about 50 ms; the drain still running, and its puts land later |
-| `switchStores(to: "did:plc:b")` with ME bound, a space clock running and a toast with Undo up | `leaving(ME, .switched)` once, first; no toast; ME's snapshot file holds the space clock; `store.did == "did:plc:b"`, B's snapshot painted; `device.did == "did:plc:b"`; ME's ops still in the log, B's counted in `SyncStatus.pending` |
+| `switchStores(to: "did:plc:b")` with ME bound, a space clock running and a toast with Undo up | `leaving(ME, .switched)` once, first; no toast; ME's snapshot file holds the space clock; `store.did == "did:plc:b"`, B's snapshot painted; `device.did == "did:plc:b"`; ME's ops still in the log, B's counted in `SyncStatus.pending`; `arrived("did:plc:b")` once, last, with B painted (C-new-02-12) |
+| the same with a celebration deferred under a hold | after the swap `pending` nil; the hold's release leaves `pending` nil (`reset()`) |
 | a put of ME's held across that swap, then answered | it was sent with ME's token; its op deleted from the log (it landed); nothing of it in B's journal, refusals, occurrence bases or pending count; ME's other ops stay queued (the pass returned) |
 | a put of ME's started after ME's token is gone | `XRPCError(status: nil, code: "ACCOUNT_CHANGED")`, no request; the op stays |
 | `switchStores(to: "did:plc:b")` again | nothing |
-| `resetAfterSignOut(carryOn: true)` with B bound, then `switchStores(to: ME)` | `leaving(B, .signedOut)`; B's snapshot file and device keys gone, `tracker-spaces-B` gone, B's ops kept; ME painted from its file, the space clock back |
-| `forgetAccountOnDevice(B)` with ME bound | `leaving(B, .forgotten)`; B's file, device keys and spaces cache gone; ME untouched |
+| `resetAfterSignOut(carryOn: true)` with B bound, then `switchStores(to: ME)` | `leaving(B, .signedOut)`; B's snapshot file and device keys gone, `tracker-spaces-B` gone, B's ops kept; ME painted from its file, the space clock back; no second `leaving` (nothing bound), then `arrived(ME)` |
+| `forgetAccountOnDevice(B)` with ME bound | `leaving(B, .forgotten)`; B's file, device keys and spaces cache gone; ME untouched; no `arrived` |
 | `deviceClock(of: B)` after it | false |
 
 ---
@@ -6690,7 +6743,7 @@ esbuild bundle of the working tree at `2ac5180`.
 | 3.7 | The switch and `sessionGen`; the drain's success path checks the generation (the JS doesn't; its reload does). | `trackerStore.js#_drainOutbox` |
 | 3.8 | `ToastCenter.clear()`, `ComposeRequests.clear()`, `NotificationStore.reset()` and its `initialize` dropping another DID's items, `CheckinDeviceStore.forgetAccount`'s two cases, `SpaceStore.forgetCache(of:)`. | 13 §1.3; P9.1 |
 | 3.9 | Boot may run again (idempotent per DID); sign-out through `StoreSignOut`, carrying on in process; an Accounts bullet; the Locale bullet's `AppContainer`. | `useAuth.js`; 03 §2.2a; 00 §5 |
-| 3.10 (new) | `StoreSignOut`: the class, its `leaving` sink (each owner's part named per case), the three paths, and what the swap means for the composition (C-new-02-10), `SupportModel`'s two calls among it. | 00 C-47, C-103; 03 §3.4; 11 §2.1; 20 C-new-20-9; 21 C-new-21-5, C-new-21-6; 22 C-new-22-2; 24 C-new-24-1 |
+| 3.10 (new) | `StoreSignOut`: the class, its `leaving` and `arrived` calls and the account-change hub they feed (each owner's handler a row, C-new-02-12), the three paths, and what the swap means for the composition (C-new-02-10), `SupportModel`'s two calls among it. | 00 C-47, C-103; 03 §3.4; 11 §2.1; 20 C-new-20-9; 21 C-new-21-5, C-new-21-6; 22 C-new-22-2; 24 C-new-24-1 |
 | 4 | Step 2 adds StoreTypes' plain types, the import's included (09's import model can follow it); step 13 the notification reset; step 14a (new), several accounts. | 09's second pass |
 | 5.9 | The impossible-day rows. | Node at `2ac5180` |
 | 5.37 (new) | `deviceClockOf`, `forgetAccountOnDevice`, `forgetSpacesCacheOf`, `resetTrackers`' and `forgetCheckinDeviceAccount`'s flags, computed; the swap's design rows. | Node at `2ac5180` |
@@ -6882,7 +6935,7 @@ New and changed rows for 00 §4.1 (`Store/`, owner 02) and §4.6:
 
 | Path | Contents | Suite |
 |---|---|---|
-| `Store/StoreSignOut.swift` (00 §3.16's row) | `StoreSignOut` gains `init(store:spaces:device:notifications:toasts:compose:celebrations:onboarding:)`, `enum Leaving { signedOut, switched, forgotten }` and the app's `leaving` sink (the one sink C-47 and C-103 name), and 03's P9.1 methods `flushPending`, `switchStores(to:)`, `deviceClock(of:)`, `forgetAccountOnDevice(_:)` (02 §3.10) | `StoreSignOutTests` (02 §5.37's design rows) |
+| `Store/StoreSignOut.swift` (00 §3.16's row) | `StoreSignOut` gains `init(store:spaces:device:notifications:toasts:compose:celebrations:onboarding:)`, `enum Leaving { signedOut, switched, forgotten }`, the app's `leaving` and `arrived` calls (the account-change hub's, C-new-02-12; the one sink C-47 and C-103 name), the `AccountChangeHandler` protocol, and 03's P9.1 methods `flushPending`, `switchStores(to:)`, `deviceClock(of:)`, `forgetAccountOnDevice(_:)` (02 §3.10) | `StoreSignOutTests` (02 §5.37's design rows) |
 | `Store/TrackerStore+Lifecycle.swift` | adds `did`, `unsyncedChanges(limit:)`, `deviceClock(of:)`, `forgetAccountOnDevice(_:)`; `reset()` writes the snapshot first (02 §2.30, §3.6) | `AccountsStoreTests` (new; 02 §5.37) |
 | `Store/Persistence/SnapshotCache.swift` | adds `json(did:)` and `remove(did:)` | `AccountsStoreTests` |
 | `Store/Outbox/OutboxOp.swift` | adds `origin: String?` (C-new-20-3) | `OutboxTests` |
@@ -6890,7 +6943,10 @@ New and changed rows for 00 §4.1 (`Store/`, owner 02) and §4.6:
 | `Store/HealthOverlay.swift` | adds `removeAll(did:)`, matching each tracker URI's record DID through `SpaceURI` (20 C-new-20-9) | `HealthOverlayTests` |
 | `Store/IntentInbox.swift` | `InboxRequest.did`, stamped when queued; `drain()` run at `leaving` (`.switched`, `.signedOut`), a request of another DID dropped and logged without its contents (21 C-new-21-6) | `IntentInboxTests` |
 
-00 §3.12's `ToastCenter` gains `clear()`. In 02 §3.8 (no 00 table):
+00 §4.3 gains `Tracker/App/AccountChangeHub.swift` (owner 02: the hub
+over the container's objects, its handlers in 02 §3.10's order;
+C-new-02-12). 00 §3.12's `ToastCenter` gains `clear()`, and the
+`CelebrationCenter` line `reset()` (§3.8, §3.10). In 02 §3.8 (no 00 table):
 `ComposeRequests.clear()`, `NotificationStore.reset()`, and
 `NotificationStore.initialize(did:)` with another DID drops its items (13
 §1.3); `CheckinDeviceStore.forgetAccount` of an unbound DID removes its
@@ -6917,6 +6973,9 @@ Pitfalls for 00 §6.4:
   a write lands; its reload makes that safe, an in-process swap doesn't.
 - A queued write is sent with its own DID's token, never the active
   account's (C-new-02-11).
+- A module that keeps anything per account and is not a row of the
+  account-change hub keeps the account left's state after an in-process
+  switch; the web's reload hides this (C-new-02-12).
 - 09's `Date` pitfall (a `Date` becomes epoch ms or a string only
   through 01's `ISOTime.string(_:)` and `JSDate.parseMs`, or inside
   TrackerKit `JSEpoch.ms`, never `(t.timeIntervalSince1970 *
@@ -6927,12 +6986,14 @@ Rulings:
 
 - **C-new-02-10** An account switch rebinds the same stores in process.
   `AppContainer` (00 §3.15) keeps every `let`; `StoreSignOut.switchStores(to:)`
-  calls the app's `leaving` sink for the account left, clears the toasts,
-  the composer queue, the celebration and first run, `reset()`s the store
+  calls the hub's `leaving` for the account left (C-new-02-12), clears the
+  toasts, the composer queue, the celebration (a deferred one too,
+  `CelebrationCenter.reset()`) and first run, `reset()`s the store
   (its snapshot written first and kept, with its outbox ops and device
   keys) and the space store (cache kept), then `initialize`s the store,
-  the notification store and the space store for the next DID. A sign-out
-  that carries on resets as a sign-out, then switches. 00 §3.16's
+  the notification store and the space store for the next DID, then calls
+  the hub's `arrived`. A sign-out that carries on resets as a sign-out,
+  then switches. 00 §3.16's
   `StoreSignOut` init gains `notifications:`, `toasts:`, `compose:`,
   `celebrations:` and `onboarding:`. Why: the views hold the container's
   instances, and every per-account cache is keyed by DID, so a rebind
@@ -6947,7 +7008,30 @@ Rulings:
   the op stays queued. Why: the switch waits at most 4 s for the drain
   and the client re-points in process, so a pass of the account left can
   still be sending; under the next account's token it would land in the
-  wrong repo or come back 4xx and be dropped. Owners 02, 03.
+  wrong repo or come back 4xx and be dropped. An answer to a call sent as
+  another DID never touches the active account's sign-in state (03 §3.4,
+  row 36). Owners 02, 03.
+- **C-new-02-12** One hub carries every account change.
+  `StoreSignOut.leaving(did, why)` runs first on every path (`.switched`,
+  `.signedOut`, `.forgotten`), before anything of `did` is reset, and
+  `arrived(did)` runs last in `switchStores(to:)` (a switch, an account
+  added at sign-in, a sign-out that carries on), never at launch or at a
+  sign-in with nothing bound. `AppContainer.live()` sets both to the app's
+  `AccountChangeHub` (`App/AccountChangeHub.swift`), which awaits each
+  `AccountChangeHandler` in a fixed order: the intent inbox, the shell,
+  the glance surfaces (widget snapshot and timelines, Spotlight,
+  donations, the Live Activity), `ReminderCenter`, Health, Foundation
+  Models' caches, `SupportModel`, then `SocialCaches` and `AppViewTrust`
+  (§3.10's table). Each owner's spec states its handler's cases; a
+  handler never throws and puts network or Health work in a `Task`; no
+  module learns of an account change any other way (no boot effect
+  watching `store.did`, no second sink). Why: the web's reload reaches
+  every module at once; in process, one ordered list is the only way to
+  be sure the inbox drains as the account left before the shell starts
+  over, and that nothing is missed. Owners 02 (the hub and its order),
+  03 (`ReminderCenter`), 11 (the shell), 13 (`SocialCaches`,
+  `AppViewTrust`), 20 and 25 (Health), 21 (the inbox and the glance
+  surfaces), 22 (its caches), 24 (`SupportModel`).
 - **I-new-02-4** is settled at (a): 02 declares `ImportWorkout` in
   `Store/Core/StoreTypes.swift` and 09's `importRows` returns it.
 - Applied here, from rulings other specs wrote with 02 among their
@@ -6957,8 +7041,9 @@ Rulings:
   C-new-22-2 (its caches removed at `leaving` on `.signedOut` and
   `.forgotten`) and 24 C-new-24-1 (`support.forgetToken(of:)` at
   `leaving`, never on `.switched`; `accountChanged(to:)` once
-  `switchStores(to:)` has bound the stores; §3.10). The `leaving` sink
-  lives in the app; what each case does is its owner's.
+  `switchStores(to:)` has bound the stores; §3.10). Each is now a row of
+  the hub (C-new-02-12): the hub lives in the app; what each case does is
+  its owner's.
 
 Build plan (README):
 
@@ -6972,5 +7057,7 @@ Build plan (README):
   step 14a: `unsyncedChanges`, `deviceClock(of:)`,
   `forgetAccountOnDevice`, `SnapshotCache.json`/`remove`,
   `SpaceStore.forgetCache(of:)`, `NotificationStore.reset`, then
-  `StoreSignOut`'s switch and forget) with 02 §5.37. 11's in-process swap
-  item follows it; K3.7's Health clean-up hangs on `StoreSignOut.leaving`.
+  `StoreSignOut`'s switch and forget, `CelebrationCenter.reset()`, the
+  `AccountChangeHandler` protocol and the app's `AccountChangeHub`) with
+  02 §5.37. 11's in-process swap item follows it; each module's handler
+  (K3.7's Health clean-up among them) joins the hub with that module.

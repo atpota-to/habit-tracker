@@ -436,15 +436,17 @@ What this slice holds itself starts over with it:
   (no `.id(did)` on the root, 23 §6.1), so its `TrackersListModel`,
   `BoardModel` and `DashboardModel` stay, read the rebound store, and
   drop what they hold for the account left as the next two items say;
-- `TrackersViewState` (§1.3) starts over when 03's `AuthSession` changes
-  the active DID (`view: .list`, `group: .checkin`, `query` empty,
+- `TrackersViewState` (§1.3) starts over with the shell, at its row of
+  02's account-change hub (02 §3.10, C-new-02-12, row 2: `leaving` with
+  `.switched` or `.signedOut`), never by watching the DID
+  (`view: .list`, `group: .checkin`, `query` empty,
   `boardKey` nil, `weekOffset` 0, no `selection`), and its three
   `@SceneStorage` values with it:
   `@SceneStorage` belongs to the scene, not the account, while the web's
   reload lands with no `?board=` or `?group=`, and `boardKey` and the
   inspector's `selection` name the last account's records. A link the
   switch carries (`to:`) sets them as any deep link does (§1.3);
-- `BoardUndo` lets go of the toast id it holds;
+- `BoardUndo` lets go of the toast id it holds (the same row);
 - `ArmedClock`'s last clock (`tracker-last-clock`, §1.4) stays, keyed by
   DID, as on the web (signing out of an account doesn't clear it there
   either), so switching back finds it;
@@ -4176,7 +4178,10 @@ form keeps its draft only while on screen).
   and, for this page, selects its tab and runs the question above: `Keep
   editing` stops the change, `Discard` or a Save lets it go on. Default
   (b), the web's `beforeunload` rule and this page's own `canLeave()`
-  rule; 11's check-in setup draft (11 §7) is in the same place.
+  rule. 11's check-in setup asks already on a tab switch (11 §7.1), so
+  it is never left unsaved behind the Accounts row: this page is the one
+  case. 11 has taken (b) (11 §2.1, C-new-11-4) and 03's switch and
+  sign-out wait for it (03 §3.4).
 
 ---
 
@@ -5845,8 +5850,9 @@ Added by the reconcile:
   for a settings page with unsaved changes, selects its tab and runs its
   leave question: `Keep editing` stops the change, `Discard` or a Save
   lets it go on. **Default (b).** Applies to 03 (the switch waits for the
-  answer), 11 (C-new-11-4; its check-in setup's draft is in the same
-  place) and 12 (§10.11).
+  answer), 11 (C-new-11-4; its check-in setup asks on a tab switch, 11
+  §7.1, so it is not in the same place) and 12 (§10.11). 11 and 03 have
+  taken (b).
 - **Changed**: I-new-12-1 and I-new-12-2 closed (23 §6.18; C-new-09-1).
   C-new-12-2 unchanged: 09's wording ("`@concurrent` functions", not "a
   detached `Task`") was already its text. No other C-new or I-new of 12's

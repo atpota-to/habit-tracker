@@ -1099,7 +1099,7 @@ the screen itself stays to what changes what you do):
 | Message | `All {3} trackers stop using Apple Health. Those that filled in from it are logged by hand from now on. What Apple Health allows this app stays as it is until you change it in Settings › Privacy & Security › Health.` (Apple: the app "appears in the Health app's Sources tab, even if the person didn't allow permission", so the app never says Apple Health will stop listing it) |
 | Body | the copied-entries radio (`The {214} entries copied into {2} trackers`), the samples checkbox (§4.3), and the line `Anything linked only on another device stays linked there.` |
 | Foot | `Keep using it` / `Stop everything` (not `Keep them`, which is the radio's first choice in the body) |
-| After | every link of this account removed (record patches and device entries) and this account's overlay deleted; observers rebuilt from what other accounts on this device still link: none → observers stopped, `disableAllBackgroundDelivery()` (async throws), anchors and hashes deleted; else `disableBackgroundDelivery(for:)` for each type no one links any more (as sign-out, §7); toast `Nothing uses Apple Health now.` |
+| After | every link of this account removed (record patches and device entries) and this account's overlay deleted; observers rebuilt from what other accounts on this device still link: none → observers stopped, `disableAllBackgroundDelivery()` (async throws), anchors and hashes deleted; else `disableBackgroundDelivery(for:)` for each type no one links any more (as sign-out, §7); toast `None of your trackers use Apple Health now.` (I-new-25-8: it stops only this account's, so `Nothing uses Apple Health now.` would be false while another account here still links) |
 
 ---
 
@@ -1125,7 +1125,7 @@ every path that could carry a figure off the device asks `HealthGate`
 | Route drawings (12's page, History, the board tile, the check-in summary) | a route the overlay read is drawn on this device only, as the owner's (09 `route.storedRoute`'s line, never the track); a stored route as the web draws it. A visitor never sees a route on the tracker page (web `RemoteTracker.jsx` draws none) |
 | Leveling | overlay entries never score (leveling reads stored entries); copied `auto` entries score like connection entries (parity; I-43): a workout tracker's copied rows score `XP.autoEntry` per active day and nothing when `backfill` (web `leveling.js`, spec §10.31). Never mentioned at consent |
 | Feed and profiles | copied entries are written Off your profile (§2.2), so they never reach a feed or a public profile, the Friends cards or Activity (a copied Public route included: those surfaces read only `visibility = 'public'` entries, web `feedService.js`, before `fieldPrivacy.js#broadcastRoute` picks a route). A visitor's view of the tracker, signed in or signed out (D-22), draws the record's setup (`What it tracks`, `Goal`, `Who can see it`, `Whose it is`) and, since web P8.2, the tiles of its metrics, worked out from **all** its stored entries, copied ones included (web `screens/tracker/RemoteTracker.jsx` over `hooks/useRemoteEntries.js`, which `Tracker.jsx#PublicTracker` renders for both addresses; private columns left out by `fieldPrivacy.viewerRows`). It never lists the entries and draws no route. The copy confirmation says so (§4.4, I-new-25-4) |
-| Sign-out (13 §12.10) | warning line when this device has links for the account signing out (`HealthDeviceState.hasLinks(did:)`, §9.4): `This iPhone stops reading Apple Health for this account and forgets which trackers use it here.`, after the device line and before `You’ll carry on as {@handle}.`, which stays last (P9.1, C-new-25-7). At `StoreSignOut.leaving(did, .signedOut)` (02 §3.10; 20's C-new-20-9): this account's device entries and overlay rows removed (`removeAll(did:)`) and its workout ledger entries, the observers re-registered for the types other accounts here still link (none: stopped, background delivery off), anchors and hashes deleted only when no account here has a link; a sign-out that carries on leaves the next account's links as they are. A switch (`.switched`) removes nothing. Signing out of another account from Accounts (11 §11.3), or forgetting a signed-out one, runs the same clean-up through `.forgotten`, with no line: the web's one press there forgets that account's check-in times unasked (I-new-25-7) |
+| Sign-out (13 §12.10) | warning line when this device has links for the account signing out (`HealthDeviceState.hasLinks(did:)`, §9.4): `This iPhone stops reading Apple Health for this account and forgets which trackers use it here.`, after the device line and before `You’ll carry on as {@handle}.`, which stays last (P9.1, C-new-25-7). At `leaving(did, .signedOut)`, Health's row of 02's account-change hub (02 §3.10, C-new-02-12; 20's C-new-20-9): this account's device entries and overlay rows removed (`removeAll(did:)`) and its workout ledger entries, the observers re-registered for the types other accounts here still link (none: stopped, background delivery off), anchors and hashes deleted only when no account here has a link; a sign-out that carries on leaves the next account's links as they are. A switch (`.switched`) removes nothing. Signing out of another account from Accounts (11 §11.3), or forgetting a signed-out one, runs the same clean-up through `.forgotten`, with no line: the web's one press there forgets that account's check-in times unasked (I-new-25-7) |
 | Logs | `LogSink`/`os.Logger` never record a figure, a metric with a date, or a sample's source; counts and states only |
 | Foundation Models | the on-device features of 22 read `effectiveEntriesByTracker`, so they may see device-only figures; never Private Cloud Compute (I-19); generated text that could quote a device-only figure (a reflection, a chart reading, alt text) is never written to a record (I-20's device-only default) |
 
@@ -2361,8 +2361,9 @@ strips `health` from the record it copies.
   throws` (new beside `delete(key:)`); the drain re-check; `copyTracker`
   strips `health`; `TrackerStore` takes `healthDevice`; `StoreSignOut`
   clears this DID's device entries (by record DID, §9.2) and calls the
-  app's Health stop, both through its `leaving` sink (02 §3.10, set by
-  `AppContainer.live()`) for `.signedOut` and `.forgotten`, never
+  app's Health stop, both through Health's row of the account-change hub
+  at `leaving` (02 §3.10, C-new-02-12, set by `AppContainer.live()`) for
+  `.signedOut` and `.forgotten`, never
   `.switched` (P9.1, §7); a load that brings a changed record `health`
   refreshes the device entry's mirrored `metric`.
 - **05**: `KindID.health`; `TrackerSettings` locks while linked;
@@ -2568,7 +2569,15 @@ Owner questions (the build uses each default until answered):
   confirm when `hasLinks(did:)` is true, with §7's Health line naming the
   account. **Default (a):** nothing leaves the device and nothing is
   published, and the web forgets that account's check-in times the same
-  way. Touches 11 §11.3.
+  way. Touches 11 §11.3, which now says so.
+- **I-new-25-8 Stop everything's toast with several accounts** (P9.1,
+  §6). Stop everything stops only the active account's trackers and keeps
+  the observers other accounts here need, so `Nothing uses Apple Health
+  now.` is false while another account here still links. (a) `None of
+  your trackers use Apple Health now.` in every case; (b) the old words
+  when no account here links any more (the observers stopped), else
+  (a)'s. **Default (a):** one string, true either way. Touches 25 §6
+  only.
 
 ---
 
@@ -3104,7 +3113,8 @@ I-new-25-6 Precise Location on the label (default: declare). Full text in §12.
 - **00 §5 (renames):** none.
 - **00 §7:** C-88 stands (one file per device, entries per tracker URI);
   C-47's amendment reads as 20's C-new-20-9 and §11.1 here (through
-  `StoreSignOut.leaving`; `.switched` removes nothing; `.signedOut` and
+  Health's row of 02's account-change hub, `StoreSignOut.leaving`, 02
+  C-new-02-12; `.switched` removes nothing; `.signedOut` and
   `.forgotten` remove that DID's device entries, overlay rows and ledger
   entries, then re-register the observers for what other accounts link).
 - **C-new-25-7 Apple Health with several accounts on one iPhone** (P9.1).
@@ -3123,7 +3133,11 @@ I-new-25-6 Precise Location on the label (default: declare). Full text in §12.
   (`signOutMessage`), 13 §12.10, 11 §11.3, 20.
 - **I-new-25-7** Signing another account out from Accounts when it uses
   Apple Health here: (a) as the web, no question; (b) a confirm with the
-  Health line. Default (a). Full text in §12.
+  Health line. Default (a), which 11 §11.3 now carries. Full text in §12.
+- **I-new-25-8** (the fold) Stop everything's toast with several
+  accounts: (a) `None of your trackers use Apple Health now.` always;
+  (b) the old `Nothing uses Apple Health now.` only when no account here
+  links. Default (a), applied in §6. Full text in §12.
 - **README build plan:** K2.10 adds D10; N6.3b checks, with two accounts
   signed in, that a switch keeps both accounts' links, that Apple's sheet
   doesn't ask the second account again for a type the first allowed, and

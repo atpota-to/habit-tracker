@@ -1723,7 +1723,7 @@ And one app-target file (C-new-09-10; owner 09, drawn by 12 §7.13):
 07's `Units` and `Figures`, 01's and 3.4's plain types (`SportID`,
 `FormEntryMode`, `RouteVisibility`, `JSONValue`, `CadenceUnit`,
 `WorkoutSummary`) and 06's `JSText.trim`; it never calls 07's
-`TrackerMetrics`, 04's `Dataset`, 05's `TrackerDraft`, `TrackerForm`,
+`TrackerMetrics`, 04's `DatasetSchema`, 05's `TrackerDraft`, `TrackerForm`,
 `OnboardingPresets` or 08's `Areas`, which build on it, and 07's `Units`
 never calls it. (3) `WorkoutImport.swift` may call `Workout`,
 `WorkoutRoute`, `WorkoutFile.problemLine`, 04's `Dates`, 05's
@@ -2202,8 +2202,10 @@ Porting notes:
   because the JS takes three shapes (fact 3). `init(_ record:)` serves
   every store caller; 05's drafts build `WorkoutSubject(substrate:
   draft.substrate, holder: draft.config)` (or `init(jsObject:)` over the
-  draft's JSON); a feed item's holder (06) is `WorkoutSubject(holder:
-  value)`. Each function also has a `TrackerRef?` overload that wraps it
+  draft's JSON); a feed item's holder (06) is
+  `WorkoutSubject(item.holderRecord)` (06 3.4's `TrackerRef`, which keeps
+  the `uri` the owner's pin reads, as `holderOf`/`itemTracker` do). Each
+  function also has a `TrackerRef?` overload that wraps it
   (`isWorkout(_ t: TrackerRef?)`, …), so store code never builds one by
   hand. `init(jsObject:)` keeps the JS edge cases: `config.entryMode:
   null` present → `config`; a `value` that is an array or null → `o`.
@@ -2494,7 +2496,7 @@ needs R2 (`decodePolyline`, `projectRoute`); 06's `ogRouteParam` needs R2
 `Workout` is read nearly everywhere a form is, so W1 and W2 come early:
 07's `TrackerMetrics` needs W1 (`isWorkout`, `sportOf`, `isMovingField`,
 `movingUnitSeconds`, `timeUnitSeconds`, `paceDistance`); 08's
-`FieldPrivacy.routeVisibility` needs W2 (`routesOf`); 04 (`Dataset`,
+`FieldPrivacy.routeVisibility` needs W2 (`routesOf`); 04 (`DatasetSchema`,
 `GoalForm`, `CheckinFlow`), 05 (`TrackerForm`, `TrackerPage`,
 `TrackerPageLog`, `BoardTiles`, `HomeModel`, `Kept`, `Dashboard`,
 `ExportData`, `AgentInstructions`, `TrackerGlyph`, `TrackerDraft`,
@@ -4298,7 +4300,7 @@ function). `Object.hasOwn` in `sportFromFit`, `decodeEntities` and
   C-new-09-5, `jsNumber` with C-new-09-6), K1.2 (`JSONValue`, `RouteValue`,
   `SportID`, `FormEntryMode`, `toStored`), K1.3 (`TID.from`), K2.1
   (`DurationText`, `JSFormat`) and 07's K2.1a (`Units`, `Figures`); before
-  K2.2 and 08's `FieldPrivacy` item, 07's K2.4a, K2.4's `Dataset`, K2.5
+  K2.2 and 08's `FieldPrivacy` item, 07's K2.4a, K2.4's `DatasetSchema`, K2.5
   and K2.6 to K2.8, which call it, and before K3.5 and K3.6, whose
   `cleanRoutes`, `copyTracker`, workout clone and `importWorkouts` call
   it (02 §4 steps 8 and 11c; 3.4's `CadenceUnit` and `WorkoutSummary`

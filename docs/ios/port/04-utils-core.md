@@ -7329,7 +7329,8 @@ Added by the reconcile:
 - **Conflict for 00.** C-new-07-9 first named `DateTemplate.monthYearLong
   = "yMMMM"`; the build has `monthLongYear = "MMMMy"` (K1.1, 07
   `trackerMetrics`' case). This file and 07's reconcile follow the build;
-  00 should take the built name. Related, not a conflict: 05 §2.0.5
+  00 should take the built name (settled by the fold: C-new-07-9 now
+  names `monthLongYear`). Related, not a conflict: 05 §2.0.5
   writes the skeletons `yEEEEdMMMM`, `EEEdMMM` and `yEEEdMMM` where the
   built cases are `weekdayDayMonthYear`, `weekdayMonthDayShort` and
   `weekdayMonthDayYearShort` (the same option sets).

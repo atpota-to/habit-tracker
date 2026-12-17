@@ -4593,7 +4593,9 @@ parts; `Util/TID.swift` gains `TID.from` and `tidFrom` (suite `TIDTests`).
     nil), so whatever `ISOTime` prints reads back and an extended-year end
     imports as on the web (09 §2.2.6's difference is gone). Changes one
     K1.1 row: `+002026-10-20` reads as 2026-10-20T00:00:00.000Z, not nil.
-    Applies to 09 (R3, R4) and 02's `importWorkouts` `now`. Why: an import's
+    Applies to 09 (R3, R4); 02's `importWorkouts` `now` (a `Date`) reads
+    TrackerKit's internal `JSEpoch.ms` (04, built), the same millisecond,
+    so `JSEpoch` stays internal (02 §2.29, settled by the fold). Why: an import's
     rkey must match the web's to the millisecond, and a `Date` round trip
     does not keep every millisecond.
   - **C-new-01-8 (the GPX date forms; answers 09's C-new-09-4).**

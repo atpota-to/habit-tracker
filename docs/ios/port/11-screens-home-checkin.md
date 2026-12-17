@@ -14,7 +14,7 @@ Scope of this file (the "home-checkin" slice of the native port):
 | `src/screens/onboarding` | first run (D0a, D0b) | `ios/Tracker/Screens/Onboarding/` |
 | `src/screens/landing` | signed-out landing | `ios/Tracker/Screens/Landing/` |
 | `src/screens/auth` | sign in, create an account | `ios/Tracker/Screens/Auth/` |
-| `src/screens/accounts`, `src/utils/signInIdentity.js`, `src/utils/accounts.js` (words) | the Accounts sheet, the account face and row, the identity lookup the sign-in shares (P9.1, D-29) | `ios/Tracker/Screens/Accounts/` (§11.3) |
+| `src/screens/accounts`, `src/utils/signInIdentity.js`, `src/utils/accounts.js` (words) | the Accounts sheet, the account face and row, the identity lookup the sign-in shares (P9.1, D-29); `accounts.js` and `signInIdentity.js` are ported by 03 (`AccountList`, `SignInIdentity`, C-new-11-3), drawn here | `ios/Tracker/Screens/Accounts/` (§11.3) |
 | `src/screens/notfound`, `src/screens/shared` | not found; the tracker glyph (12 owns the rest of `shared/`: `RouteFigure`, `MissingRecord`, `LoadNotice`) | `ios/Tracker/Screens/Shared/` |
 | `src/screens/legal`, `src/constants/legal.js` | the privacy policy, terms of use and contact pages (#168: public signed out) | not ported as screens: the web pages in an in-app Safari sheet (§10.3, C-new-11-1) |
 | hooks used by these | `useHomeModel`, `usePartsState` (02), `usePrivateInputLocks` (08), `useNextCheckin`, `useCheckinFlow`, `useCheckinSetup`, `useReminders`, `useRemindersLive`, `useOneTap`, `useTrackerClock`, `useLogSheetBusy`, `useMinute`, `useAuth`, `useSignedOut`, `useDocumentTitle` (`useHeadingTitle`), `useLoadRetry`, `useRetryFocus`, `useAppUpdater`, `useBoot`, `useStateToast`, `useHomeFriends`, `useFriendsAppView`, `useJoinedChallenge` (Home's rail and the summary's race row; `useHomeChallenges` now serves only Friends' groups, 13), `useChallengeBoard`, `useChallengeRecord`, `useYouBack`, `useBskyCompose`, `useProfileDraft`, `useReferralInvite`, `useImageDrafts`, `useJournalPhotos`, `useActorSearch`, `useAvatarUrl`, `useLeveling`, `useRecordUri`, … (`useNumberEntry` and `useArmedClock` exist in `src/hooks/` but nothing in the app imports them: dead code, no port needed) | view models in the app target; the pure logic in TrackerKit (§16) |
@@ -321,19 +321,22 @@ hold. Not ported: `drawnPhase`, `useBootReveal`, `revealTransition`,
 token for this slice.
 
 **An account change** (P9.1, D-29; 03 §2.2a: a switch is an in-process store
-swap, not a reload, the stores rebuilt by 03's
-`SignOutCoordinator.switchStores(to:)`). When the active DID changes (a
-switch from Welcome back or the Accounts sheet, a sign-in that adds an
-account, a sign-out that carries on as the next account), the shell starts
-over as the web's reload does: `closeAllOverlays()` (§2.8) drops every
+swap, not a reload, the same stores rebound by 03's
+`SignOutCoordinator.switchStores(to:)`, 02 §3.10). When the active DID
+changes (a switch from Welcome back or the Accounts sheet, a sign-in that
+adds an account, a sign-out that carries on as the next account), the
+shell starts over as the web's reload does, at its row of 02's
+account-change hub (02 §3.10, C-new-02-12: row 2, `leaving` with
+`.switched` or `.signedOut`, after the intent inbox has drained as the
+account left): `closeAllOverlays()` (§2.8) drops every
 overlay, open and held (so a held composer request never posts as the next
 account), the flow cover is dismissed, every tab's path is emptied, the
 selected tab is Home, `RouteHints`, `RouteFocus` and the toasts are cleared,
 and the gate reads `GatePhase.of` for the new store (`.booting` until its
 snapshot is in, then `.ready` or `.onboarding`, never the old account's
 screen). The effects that hold a per-account baseline start over (§2.11),
-reminders follow the account you're in (§7.4), and the running clock's Live
-Activity ends (§2.7). The sign-in's switch (a Welcome back row, or
+and the reminders (§7.4) and the running clock's Live Activity (§2.7)
+follow the account you're in through their own rows of the hub. The sign-in's switch (a Welcome back row, or
 `Continue` at Is this you?, §11.1) passes its return address (`to:
 returnTo`), so a deep link survives the switch; everything else lands on
 Home. A sign-out with no next account goes to `.signedOut` (the landing), as
@@ -954,15 +957,17 @@ so a focused control is never under them and nothing is ported.
   now.` (success, 3.5 s; `This tracker` without a name).
   The strip disappears with the clock; move VoiceOver focus to the screen's
   header (`@AccessibilityFocusState`).
-- **Native addition (recommended):** start a Live Activity
-  (`RunningClockActivity`, ActivityKit) whenever `runningTimer` becomes
-  non-nil, with the same name, category and a `Text(timerInterval:)`; its
-  Stop button is an `AppIntent` (`StopClockIntent`) running the same
+- **Native addition (recommended):** start a Live Activity (21 §11.2's
+  `TimerActivityAttributes` through `TimerActivityController`, ActivityKit)
+  whenever `runningTimer` becomes non-nil, with the same name, category and
+  a `Text(timerInterval:)`; its Stop button is 21's `StopTimerIntent`
+  (a `LiveActivityIntent`), running the same stop as
   `stopClockWithToast`. End it when the clock stops on any device (the next
   `load()` clears it), and when the account changes (§2.1, P9.1): the
   activity belongs to the account that started it, so a switch or a
-  carry-on ends it, and the next account's own running clock starts its
-  own once its snapshot is in. Owned jointly with the App Intents file.
+  carry-on ends it at the hub's `leaving` (`end(accountDID:)`), and the
+  next account's own running clock starts its own at its `arrived`
+  (`reconcile(with:accountDID:)`; 02 §3.10, row 3; 21 §3.5). 21 owns it.
 
 ### 2.8 Overlays (`overlays.js`, `OverlayHost.jsx`)
 
@@ -1240,8 +1245,11 @@ state still holds, it comes back. Used by:
   collections with 403 `SCOPE_MISSING` and `base: true`, so the grant is
   older than the app's scopes; 03 owns the reason, `signInReason`
   `expired | reauth | scope`), action `Sign in` →
-  `auth.login(session.handle ?? session.did)`; if that throws, toast the
-  error or `Couldn’t start signing in.` (error). Offline (whatever the
+  `auth.login(session.handle ?? session.did)`, which never throws (03
+  §3.4, C-new-03-8): once it returns, an `authError` that isn't nil and
+  doesn't read as cancelled toasts `signInErrorWords(authError)` (error;
+  §11.1; the web toasts a throw's message, or `Couldn’t start signing
+  in.`, which has no iOS case). Offline (whatever the
   reason) `You’ve been signed out. Sign in again once you’re back online.
   Your changes are kept on this device.` with no action (signing in needs
   the network); the action comes back with the connection.
@@ -1267,8 +1275,11 @@ started from `TrackerApp`) that:
 - **Boot** (`useBoot`): when authenticated with a DID,
   `store.initTrackers(agent:, did:, handle:)`,
   `NotificationStore.initNotifications(did)`, `SpaceStore.initSpaces(client,
-  did)` (all idempotent per DID). Refresh notifications when the app becomes
-  active, at most once a minute.
+  did)` (all idempotent per DID). P9.1: it initializes a DID only while
+  nothing is bound (a launch, a sign-in from signed out); with an account
+  bound, another DID comes only through `switchStores(to:)` (02 §3.9,
+  §3.10), so the boot glue never swaps the stores itself. Refresh
+  notifications when the app becomes active, at most once a minute.
 - **Foreground resync** (`useForegroundResync`): on `scenePhase == .active`
   → `store.refresh()` (min interval as the store defines). Also
   `BGAppRefreshTask` to flush the outbox and reschedule reminders (§7.4).
@@ -1320,9 +1331,11 @@ started from `TrackerApp`) that:
   active, on check-in config change, on time-zone change
   (`NSSystemTimeZoneDidChange`), and route a tapped reminder in-app.
 - **An account change** (P9.1, §2.1): the web reloads, so every effect
-  starts from nothing; natively each effect keys its state by the active
-  DID and starts over when it changes. Boot runs again for the new DID
-  (each call idempotent per DID); the GoalWatcher's baseline and last
+  starts from nothing; natively the shell's row of 02's account-change hub
+  (02 §3.10, C-new-02-12, row 2) drops each effect's per-account state at
+  `leaving` (`.switched`, `.signedOut`), and none watches `store.did` to
+  do it. Boot does not run again: `switchStores(to:)` has initialized the
+  next DID's stores; the GoalWatcher's baseline and last
   celebration, the LevelWatcher's held level, the ReconcileTimerWatcher's
   latched keys and any pending or deferred celebration are dropped (so
   the next account's first snapshot is silent, and nothing of the last
@@ -3160,7 +3173,9 @@ the copy:
 - **Several accounts** (P9.1). Reminders follow the account you're in: the
   plan reads only the active account's check-ins and device settings, so a
   switch or a carry-on (§2.1) removes every pending and delivered
-  `checkin.*` request and plans the new account's; the account left keeps
+  `checkin.*` request and plans the new account's (`ReminderCenter`'s row
+  of 02's account-change hub: `removeAll()` at `leaving`, `apply` at
+  `arrived`; 03 §3.9); the account left keeps
   its device settings (keyed by DID, 02's `CheckinDeviceStore`), so
   switching back plans its reminders again. Signing out of another account
   forgets its device settings (02's `forgetAccount`) and has no requests to
@@ -3840,7 +3855,11 @@ inline rules above; works offline, but needs an App Store release for every
 policy change and its own iOS-true text); (c) open them in the Safari app
 (leaves the app). Either way, before submission the web policy must say
 what the iOS app keeps and where (the HealthKit opt-in, local reminders
-rather than push, the session in the Keychain, App Store purchases), with
+rather than push, the session in the Keychain, App Store purchases, and
+the accounts this iPhone has signed in with: the policy's "Accounts on
+this device" says "The browser also lists…", which on iOS is the app,
+keeping the same public fields in its own storage, a token for each
+account in the Keychain, until one is forgotten in Accounts), with
 `POLICY_DATE` moved on (I-48).
 
 **Owner question (I-new-11-2): which Terms of use does the iOS app link?**
@@ -3925,7 +3944,10 @@ you’re ready.` `hadSession` is a UserDefaults flag.
   `reauth`) → `auth.login(signInIdOf(account), redirectPath: returnTo)`,
   the row busy `Opening {host}` (`openingWords`; the host is looked up in
   the background, 03's `resolveSignInHost(did)`, `Opening your host` until
-  it lands). While editing each row loses its chevron and its press, and
+  it lands). A refused switch that finds the device offline unlocks the
+  row and shows the offline line (the web's `leave()` returns early there
+  and leaves the row busy `Signing in`; that slip is not ported). While
+  editing each row loses its chevron and its press, and
   `Forget` (a text button, accessibility `Forget {@handle} on this
   device`, `accountLabel`) takes it off this device: one still signed in
   here is signed out first (`auth.signOutAccount(did, discardClock:)`);
@@ -4168,7 +4190,10 @@ load is cancelled with the sheet.
   and chevron go, and a text button takes its trailing place: `Sign out`
   (accessibility `Sign out of {@handle}`) on one signed in here →
   `auth.signOutAccount(did, discardClock:)` (its snapshot, check-in device
-  settings and spaces cache go, its queued writes stay; 02, 03 §2.2a): when
+  settings and spaces cache go, its queued writes stay; 02, 03 §2.2a; the
+  rows of 02's account-change hub run with `.forgotten`, 02 §3.10, so its
+  Apple Health links on this iPhone are forgotten too, with no question,
+  25 I-new-25-7's default (a)): when
   its snapshot holds a clock running only on this device the first press
   refuses with the notice `{@handle} has a clock running only on this
   device. Sign out again to discard it.`, and a second press on it within
@@ -4734,8 +4759,11 @@ records read for linking (§4.7).
   TrackerKit data (offline, but a release per policy change and its own
   iOS text); (c) the Safari app. **Default (a).** Either way the web
   policy must add the iOS facts (the HealthKit opt-in, local reminders
-  rather than push, the session in the Keychain, App Store purchases) and
-  move `POLICY_DATE` before submission. Touches 11, 13, 24, 25.
+  rather than push, the session in the Keychain, App Store purchases, and
+  "Accounts on this device" said of the app as well as the browser: the
+  same public fields in the app's storage, a token per account in the
+  Keychain, until forgotten in Accounts) and move `POLICY_DATE` before
+  submission. Touches 11, 13, 24, 25.
 - **I-new-11-2 Which Terms of use iOS links** (refines I-48's terms half
   now that the web has its own `/terms`, #168, written for Stripe
   supporters). (a) Apple's standard EULA, `TRACKER_TERMS_URL`'s default;
@@ -4915,13 +4943,19 @@ posted or scheduled under the next.
   the switch a store swap, so every per-account state must be named; local
   notifications have no endpoint to own, so the web's one account per
   browser (spec §10.32) need not carry over, and a tap always opens a
-  check-in of the account you're in. Owners 02 (the store's rebind), 03
+  check-in of the account you're in. The shell's start-over, the
+  reminders and the Live Activity are each a row of 02's account-change
+  hub (02 §3.10, C-new-02-12), run at its `leaving` and `arrived`, never
+  by watching `store.did`. Owners 02 (the store's rebind, the hub), 03
   (`AuthSession`, `ReminderCenter`), 11, 21 (the Live Activity).
 
 *Taken from others.* C-new-03-8: `signInErrorWords` gains a native-only
 row, `NATIVE_CONSENT_UNSUPPORTED|consent page` (i) → `Your account’s host
 can’t show its consent page, so the app can’t sign in to it this way.`
-(§11.1; 11's call, as 03 asks). I-new-12-4 at its default (b): before an
+(§11.1; 11's call, as 03 asks); as the fold amended it, `login` never
+throws, so SignInPrompt (§2.10) reads `authError` once it returns and
+toasts `signInErrorWords(authError)`, not the web's `Couldn’t start
+signing in.` I-new-12-4 at its default (b): before an
 account change, each tab's top screen is asked `canLeave()` (§2.1, §11.3).
 
 *Owner questions, changed.* I-new-11-1 and I-new-11-2 keep their

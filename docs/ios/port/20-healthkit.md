@@ -1243,10 +1243,12 @@ What surrounds the diff follows `syncConnectedTracker` at web `71efad6` (unchang
   window (7 days) and §7.6's workouts window; a longer gap is 25's copy-past job. A switch (02
   §3.10, `switchStores(to:)`) moves `sessionGen` (02 §3.7), so a pass in flight drops what it
   derived at its next check, as it does for a deleted tracker; an op it already queued names the
-  account left and goes out as it. The next account's pass runs once its snapshot is painted, and
-  its copies wait for its whole load (rule 9), as at launch. Anchors stay per type and
-  device-wide (§5.4): they only say that something changed. At `StoreSignOut.leaving(did, why)`
-  (02 §3.10): `.switched` stops nothing, since the account is still signed in here; `.signedOut`
+  account left and goes out as it. Health's row of 02's account-change hub (02 §3.10,
+  C-new-02-12, row 5) carries the rest. At `arrived(did)`, once the next account's snapshot is
+  painted, it starts that account's pass (`reconcileRecentDays()`, in a `Task`), whose copies
+  wait for its whole load (rule 9), as at launch. Anchors stay per type and
+  device-wide (§5.4): they only say that something changed. At `leaving(did, why)`:
+  `.switched` stops nothing, since the account is still signed in here; `.signedOut`
   and `.forgotten` run C-47's clean-up for that DID (25: its device entries), remove its overlay
   rows alone (C-new-20-9) and its workout ledger entries (`HealthWorkoutLedger.removeAll(did:)`,
   §7.6), then re-register the observers for the types still linked; anchors and hashes go only
@@ -2309,7 +2311,8 @@ types (C-new-20-6).
   `removeAll(did:)`, matching each tracker URI's record DID through `SpaceURI` as 25's
   `HealthDeviceStore.removeAll(did:)` does; C-47's "forgets its overlay" calls it for the DID
   left, never `removeAll()`, so the account the sign-out carries on as keeps its own. At
-  `StoreSignOut.leaving` (02 §3.10) `.switched` stops nothing; `.signedOut` and `.forgotten` run
+  `StoreSignOut.leaving` (Health's row of 02's account-change hub, 02 §3.10, C-new-02-12)
+  `.switched` stops nothing; `.signedOut` and `.forgotten` run
   C-47's clean-up for that DID and `HealthWorkoutLedger.removeAll(did:)`, then re-register the
   observers for the types other accounts here still link; anchors and hashes go only when none
   has a link. The pass acts as `tokens.activeDid()` only, and a switch's `sessionGen` drops a
@@ -2320,6 +2323,6 @@ types (C-new-20-6).
 - **README build plan:** K3.7b and N6.3c also need K2.1b, K2.1c (`WorkoutFile.importProblem`,
   `WorkoutSummary`), 09's "The import's model" (`readerRoutes`, `rowShape`, `rowIsWorkout`,
   `importRows(_:previews:cal:)`) and K3.6 (`importWorkouts`), as 09's build items say. K3.7b
-  also needs K3.6's several-accounts step (02 §4 step 14a: `StoreSignOut.leaving`), for
-  C-new-20-9. K1.2's follow-up (the two aggregation cases and `HealthCategoryMap`) goes with
+  also needs K3.6's several-accounts step (02 §4 step 14a: `StoreSignOut.leaving` and the
+  account-change hub), for C-new-20-9. K1.2's follow-up (the two aggregation cases and `HealthCategoryMap`) goes with
   K3.7, whose Health half is the first code to read the link; N6.3a's engine needs it.
