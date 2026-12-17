@@ -72,11 +72,11 @@ export function InputSection({ form, linkedName, showHow = true, headingLevel = 
   )
 }
 
-export function GoalSection({ draft, goal, onChange, onNormalize, note, headingLevel = 2, bare = false }) {
+export function GoalSection({ draft, goal, onChange, onNormalize, note, headingLevel = 2, bare = false, entries = null, addCheckpoint = null }) {
   return (
     <SectionWrap bare={bare} title={SECTION_TITLES.goal} meta="Optional" headingLevel={headingLevel}>
       <Body>
-        <GoalFields draft={draft} goal={goal} onChange={onChange} onNormalize={onNormalize} legend="Goal" />
+        <GoalFields draft={draft} goal={goal} onChange={onChange} onNormalize={onNormalize} legend="Goal" entries={entries} addCheckpoint={addCheckpoint} />
         {note && <p className={s.note}>{note}</p>}
       </Body>
     </SectionWrap>

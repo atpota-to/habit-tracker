@@ -100,6 +100,9 @@ import { questionFor as cardQuestion } from './checkinFlow.js'
 import * as U from './units.js'
 import { displayToRecord, figureDecimals, figureUnit, isMeasured, measuredFigure, pickName } from './figures.js'
 import { goalFigure } from './figureHelpers.js'
+import { checkpointProblemCount, mapGoalFigures } from './goalPace.js'
+import { countFromDay } from './goals.js'
+import { countNouns, goalSpan } from './goalText.js'
 import { isBrokenMetric } from './trackerMetrics.js'
 import { FIELD_PRIVACY_NOTES, FIELD_VISIBILITY_WORDS, fieldVisibility, isPersonalSpaceUri, ownFieldVisibility, visibilityChoicesFor } from './fieldPrivacy.js'
 import { SPACE_COPY } from '../constants/spaces.js'
@@ -513,21 +516,11 @@ export function columnMeasure(row, { system = U.viewerSystem() } = {}) {
   return measureState(row, system)
 }
 
-// The goal figures a measure moves (a count of rows never moves).
-const GOAL_FIGURES = ['targetValue', 'min', 'max', 'startValue']
-
-// A goal with each stored figure re-written by `fn`; the same goal when nothing moves.
+// A goal with each stored figure (its checkpoints' too, D-30) re-written by
+// `fn`; the same goal when nothing moves (a count of rows never moves).
 function moveGoal(goal, fn) {
   if (!goal?.type || goal.basis === 'count' || !fn) return goal
-  let out = goal
-  for (const k of GOAL_FIGURES) {
-    if (goal[k] == null || !Number.isFinite(Number(goal[k]))) continue
-    const next = fn(Number(goal[k]))
-    if (next == null || !Number.isFinite(next)) continue
-    if (out === goal) out = { ...goal }
-    out[k] = next
-  }
-  return out
+  return mapGoalFigures(goal, fn)
 }
 
 /* ---- metric targets (D-26, P8.2) --------------------------------------------
@@ -739,11 +732,7 @@ const rollupMove = (before, after, system) => (v, m) => moveRollupGoal({ type: '
 /** A goal's scaled figures read at `from` decimals, written at `to`. */
 export function rescaleGoal(goal, from, to) {
   if (!goal || from === to) return goal
-  const out = { ...goal }
-  for (const k of ['targetValue', 'min', 'max', 'startValue']) {
-    if (out[k] != null && Number.isFinite(Number(out[k]))) out[k] = toStored(fromStored(Number(out[k]), from), to)
-  }
-  return out
+  return { ...mapGoalFigures(goal, (v) => toStored(fromStored(v, from), to)) }
 }
 
 /* ==========================================================================
@@ -756,7 +745,7 @@ export function rescaleGoal(goal, from, to) {
  * leave half done (a rating whose top is not above its bottom, a connection
  * with nothing to count).
  */
-export function createBlocker(d) {
+export function createBlocker(d, { goal = true } = {}) {
   // A workout: its sport, then a column, before anything else.
   const w = workoutBlocker(d)
   if (w) return w
@@ -789,7 +778,20 @@ export function createBlocker(d) {
       if (!live.includes(g.key)) return 'Choose what the goal measures'
     }
   }
+  // A checkpoint has to come before the goal and its date (D-30); New
+  // tracker asks it on the goal step, after Details.
+  if (goal && checkpointProblemCount(d?.goal)) return checkpointBlocker(d.goal)
   return ''
+}
+
+/** What stops Next or Save while a checkpoint is marked (D-30). */
+export const CHECKPOINT_BLOCKER = 'Fix the marked checkpoint to continue'
+
+/** The blocker for a goal's marked checkpoints, by how many ('' for none). */
+export function checkpointBlocker(goal) {
+  const n = checkpointProblemCount(goal)
+  if (!n) return ''
+  return n === 1 ? CHECKPOINT_BLOCKER : `Fix the ${n} marked checkpoints to continue`
 }
 
 /**
@@ -1095,11 +1097,12 @@ export function pathForStep(id) {
   return STEPS.find((x) => x.id === id)?.path ?? ''
 }
 
-/** What stops a step's Next ('' when nothing). The goal and the last step never block. */
+/** What stops a step's Next ('' when nothing). The last step never blocks; the goal step only on a marked checkpoint. */
 export function stepBlocker(stepId, d) {
   // A workout's sport is asked in step 1 too (its columns are Details').
   if (stepId === 'kind') return d?.substrate ? workoutBlocker(d, { columns: false }) : 'Pick a kind to continue'
-  if (stepId === 'details') return createBlocker(d)
+  if (stepId === 'details') return createBlocker(d, { goal: false })
+  if (stepId === 'goal') return checkpointBlocker(d?.goal)
   return ''
 }
 
@@ -1447,13 +1450,27 @@ export function goalLineFor(goal, shape = {}) {
     if (!Number(goal.targetValue)) return `Not once ${per}`
     return `Under ${fig(goal.targetValue ?? 0)} ${per}`
   }
-  // reach
+  // reach: one that builds over time ends with when it runs (D-30), "24
+  // books in all by 31 Dec", "24 books from 1 Jan to 31 Dec".
+  const tracker = { substrate: shape.substrate, value: shape }
+  const count = goal.basis === 'count' || shape.substrate === 'list' || shape.substrate === 'game'
+  const span = goalSpan(tracker, goal, count ? 'sum' : goal.aggregation || 'latest')
+  if (!span) return reachLine(goal, shape, { workout, fig })
+  return `${reachLine(goal, shape, { workout, fig, dated: true, counted: !!countFromDay(goal, count ? 'sum' : goal.aggregation) })} ${span}`
+}
+
+// A reach goal's words before its date ("24 books in all", "20 km a week,
+// in total"). `dated`: a date follows, so a latest reading drops ", the
+// latest one" ("70 kg by 31 Dec"); `counted`: it counts from its start, so
+// "in all" goes ("24 books from 1 Jan to 31 Dec").
+function reachLine(goal, shape, { workout, fig, dated = false, counted = false }) {
+  const all = counted ? '' : ' in all'
   if (goal.basis === 'count' || shape.substrate === 'list' || shape.substrate === 'game') {
     const n = Math.max(0, Math.floor(Number(goal.targetValue) || 0))
-    // A workout counts in its sport's nouns ("10 runs in all").
-    if (workout) return `${countWords(n, shape.sport ?? null)} in all`
-    const noun = shape.substrate === 'game' ? (n === 1 ? 'game' : 'games') : shape.substrate === 'dataset' ? (n === 1 ? 'row' : 'rows') : n === 1 ? 'entry' : 'entries'
-    return `${formatNum(n)} ${noun} in all`
+    // A workout counts in its sport's nouns ("10 runs in all"); a journal its notes, a game its matches.
+    if (workout) return `${countWords(n, shape.sport ?? null)}${all}`
+    const w = countNouns(shape)
+    return `${formatNum(n)} ${n === 1 ? w.one : w.many}${all}`
   }
   const t = fig(goal.targetValue ?? 0)
   if (goal.aggregation === 'mean') return `${t} a day on average`
@@ -1462,9 +1479,9 @@ export function goalLineFor(goal, shape = {}) {
     // own ("8 glasses a day"), as is one stored with a cadence or a period;
     // a measurement's is just the latest one ("71.5 kg, the latest one").
     const per = PERIOD_A[goal.period] || PERIOD_A[goal.cadence?.frequency] || (shape.inputMethod === 'counter' ? 'a day' : '')
-    return per ? `${t} ${per}` : `${t}, the latest one`
+    return per ? `${t} ${per}` : dated ? t : `${t}, the latest one`
   }
-  return goal.period && PERIOD_A[goal.period] ? `${t} ${PERIOD_A[goal.period]}, in total` : `${t} in all`
+  return goal.period && PERIOD_A[goal.period] ? `${t} ${PERIOD_A[goal.period]}, in total` : `${t}${all}`
 }
 
 /**

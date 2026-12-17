@@ -30,7 +30,7 @@ import { titleFor, useDocumentTitle } from '../../hooks/useDocumentTitle.js'
 import { useCheckinFlow } from '../../hooks/useCheckinFlow.js'
 import { useRemindersLive } from '../../hooks/useRemindersLive.js'
 import { useLoadRetry } from '../../hooks/useLoadRetry.js'
-import { useClock, entriesFor, trackerByUri } from '../../state/trackerStore.js'
+import { useClock, entriesFor, trackerByUri, usePartsState } from '../../state/trackerStore.js'
 import { deviceSettingsFor, useCheckinDevice } from '../../state/checkinDevice.js'
 import { useSync } from '../../state/syncStore.js'
 import { holdCelebrations } from '../../state/celebrationStore.js'
@@ -357,8 +357,9 @@ function Flow({ name, flow, layout, keysOn }) {
     { enabled: !noteItem },
   )
 
+  const partsState = usePartsState()
   const color = colorIdOf(t)
-  const meta = cardMeta(t, kind, entries, date)
+  const meta = cardMeta(t, kind, entries, date, { partsState })
   const offProfile = t.value?.visibility !== 'public'
   const peek = !desk && flow.nextAsk ? colorIdOf(flow.nextAsk.tracker) : undefined
 

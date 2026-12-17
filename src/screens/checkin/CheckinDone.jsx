@@ -43,7 +43,7 @@ import SyncStatus from '../../app/SyncStatus.jsx'
 import { CHECKINS_PATH, HOME_PATH, challengePath, checkinPath } from '../../app/nav.js'
 import { useShortcuts } from '../../app/keyboard.js'
 import { useSync } from '../../state/syncStore.js'
-import { useTrackers, challengeSelfProgress, useCheckinsKnown } from '../../state/trackerStore.js'
+import { useTrackers, challengeSelfProgress, useCheckinsKnown, usePartsState } from '../../state/trackerStore.js'
 import { openBskyCompose } from '../../state/uiStore.js'
 import { useAuth } from '../../hooks/useAuth.js'
 import { checkinSummaryPayload, datasetShareLine } from '../../utils/shareText.js'
@@ -57,7 +57,8 @@ import { colorIdOf } from '../../utils/trackerGlyph.js'
 import { broadcastRoute, routeOf } from '../../utils/fieldPrivacy.js'
 import { isWorkout, routeLabel } from '../../utils/workout.js'
 import { dayKey, readOccurrence, streak } from '../../utils/checkin.js'
-import { challengeLifecycle, challengeStoppedWords } from '../../utils/challenge.js'
+import { challengeStoppedWords } from '../../utils/challenge.js'
+import { phaseOf } from '../../utils/groups.js'
 import { readingFormat, readingText } from '../../utils/challengeView.js'
 import {
   answerReading,
@@ -286,10 +287,11 @@ function Summary({ id, checkin, name, occ, o, items, st, now, today, layout, las
   // public standings the AppView serves, or a group's from its members'
   // repos. Unknown (the AppView dark, a board with only you) says nothing.
   const answeredUris = useMemo(() => new Set(answered.map((x) => x.uri)), [answered.map((x) => x.uri).join(' ')]) // eslint-disable-line react-hooks/exhaustive-deps
+  const partsState = usePartsState()
   const picked = useJoinedChallenge(now, { trackers: answeredUris })
   const part = picked?.participation || null
   const challenge = picked?.challenge || null
-  const active = !!challenge && challengeLifecycle(challenge.value, now) === 'active'
+  const active = !!challenge && phaseOf(challenge.value, now) === 'active'
   const raceTracker = active ? st.trackers.find((t) => t.uri === part?.value?.tracker) || null : null
   const board = useChallengeBoard(active ? challenge : null, { myDid: session?.did || null, joined: true, tracker: raceTracker, active, now })
   const race = active ? challengeLine(challenge, part, st, raceRank(board.ranked)) : null
@@ -321,6 +323,8 @@ function Summary({ id, checkin, name, occ, o, items, st, now, today, layout, las
                 st={st}
                 date={date}
                 today={today}
+                now={now}
+                partsState={partsState}
                 onChange={onChange}
               />
             ))}
@@ -391,7 +395,7 @@ function Summary({ id, checkin, name, occ, o, items, st, now, today, layout, las
   )
 }
 
-const AnswerRow = forwardRef(function AnswerRow({ item, checkin, occ, st, date, today, onChange }, ref) {
+const AnswerRow = forwardRef(function AnswerRow({ item, checkin, occ, st, date, today, now, partsState, onChange }, ref) {
   const t = item.tracker
   const kind = cardKindFor(t)
   const entries = st.entriesByTracker[t.uri] || []
@@ -420,6 +424,9 @@ const AnswerRow = forwardRef(function AnswerRow({ item, checkin, occ, st, date, 
       running: clockOnCard(st.runningTimer, t.uri, date),
       date,
       today,
+      pace: true,
+      now,
+      partsState,
     })
     value = (
       <span className={s.value}>

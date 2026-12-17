@@ -1570,6 +1570,157 @@ await group("routes on a workout's page (P8.6)", () => {
   })
 })
 
+/* ===================================================================== pace (D-30, P9.2) */
+
+// A goal with a date or checkpoints says its pace after a row's figure and on
+// this week's tile (boardTiles.js over trackerPage.js#paceClause), and a total
+// counting from its start reads "since" its day, never "so far". Pinned to
+// Thursday 17 December 2026 (passed in: the global clock is the artboards');
+// a goal's dates as day stamps (noon UTC). A date's words are
+// goalPace.js#dayText's, the lines' own call.
+const GP = await import('../src/utils/goalPace.js')
+const { dayStamp } = await import('../src/utils/dates.js')
+await group('pace on the rows and the tiles, and a total counting from its start (D-30)', () => {
+  const NOW_P = new Date('2026-12-17T12:00:00Z')
+  const LATER_P = new Date('2027-01-05T12:00:00Z')
+  const day = (date, value) => ({ uri: `at://${ME}/to.atpota.tracker.entry/${date}`, value: { date, value } })
+  // Books: 3 before the plan, then 2 a month to August and 1 a month after: 23 by 10 Dec.
+  const BOOKS = [day('2025-09-01', 3)]
+  for (let m = 1; m <= 12; m++) BOOKS.push(day(`2026-${String(m).padStart(2, '0')}-10`, m <= 8 ? 2 : 1))
+  const booksGoal = (over = {}) => ({
+    type: 'reach',
+    aggregation: 'sum',
+    direction: 'increase',
+    targetValue: 24,
+    deadline: dayStamp('2026-12-31'),
+    startDate: dayStamp('2026-01-01'),
+    checkpoints: [{ value: 10, date: dayStamp('2026-06-30') }, { value: 20, name: 'Almost there' }],
+    ...over,
+  })
+  const num = (name, unit, goal, over = {}) => ({
+    uri: `at://${ME}/to.atpota.tracker.number/${name.toLowerCase()}`,
+    substrate: 'number',
+    value: { name, inputMethod: 'value', unit, scale: 0, visibility: 'public', createdAt: '2025-06-01T10:00:00Z', goal, ...over },
+  })
+  const books = num('Books', 'books', booksGoal())
+  // This file's eq compares with ===: arrays by their JSON.
+  const eqj = (a, b, what) => eq(JSON.stringify(a), JSON.stringify(b), what)
+  const row = (t, entries, at = NOW_P, extra = {}) => bt.rowReading(t, entries, { now: at, ...extra })
+  const tile = (t, entries, at = NOW_P, extra = {}) => bt.tileModel(t, entries, { now: at, ...extra })
+
+  // ---- a row: the figure, then the pace
+  eq(row(books, BOOKS), '23 of 24 books · on pace', 'a row on pace')
+  eq(row(books, BOOKS.slice(0, 9)), '19 of 24 books · 3 books behind the pace', 'a row behind, by a whole count')
+  eq(row(books, BOOKS, LATER_P), `23 of 24 books · past ${GP.dayText('2026-12-31', LATER_P)}`, 'past its date: the date alone, the row prints the figure')
+  eq(row(books, [...BOOKS, day('2026-12-14', 2)]), '25 of 24 books', 'met: no pace')
+  eq(row(num('Books', 'books', booksGoal({ deadline: undefined, checkpoints: undefined })), BOOKS), '23 of 24 books', 'no plan: as before')
+  eq(row(num('Books', 'books', booksGoal(), { visibility: 'unlisted' }), BOOKS), '23 of 24 books · on pace · off your profile', 'the pace before who can see it')
+  const weight = num('Weight', 'kg', { type: 'reach', aggregation: 'latest', direction: 'decrease', targetValue: 750, deadline: dayStamp('2026-12-31'), startDate: dayStamp('2026-10-01') }, { scale: 1 })
+  const reads = [day('2026-09-28', 820), day('2026-10-15', 800), day('2026-11-15', 790), day('2026-12-15', 780)]
+  eq(row(weight, reads), '78.0 of 75 kg · 1.9 kg behind the pace', 'a reading coming down: behind by its figure')
+  // Past its date, a row that doesn't print the goal's figure keeps how far off it is.
+  const total = (n) => ({ type: 'reach', aggregation: 'sum', direction: 'increase', targetValue: n, deadline: dayStamp('2026-12-10'), startDate: dayStamp('2026-06-01') })
+  const med = num('Meditate', '', total(100), { inputMethod: 'toggle' })
+  const sat = []
+  for (let i = 1; i <= 28; i++) sat.push(day(`2026-06-${String(i).padStart(2, '0')}`, 1))
+  eq(row(med, sat), `Not done yet · 72 days to go, past ${GP.dayText('2026-12-10', NOW_P)}`, 'a toggle past its date: how far off, as its row prints no goal figure')
+  eq(tile(med, sat).note, `72 days to go, past ${GP.dayText('2026-12-10', NOW_P)}`, 'and its tile, whose "of 4 days" is the week’s, not the goal’s')
+  const pushups = num('Push-ups', 'push-ups', total(3000), { inputMethod: 'counter' })
+  eq(row(pushups, [day('2026-07-01', 500), day('2026-12-17', 37)]), `37 push-ups today · 2,463 push-ups to go, past ${GP.dayText('2026-12-10', NOW_P)}`, 'a counter past its date: the same')
+  // A journal's row is its last note; the pace follows in its own nouns.
+  const notes = []
+  for (let i = 1; i <= 8; i++) notes.push({ uri: `at://${ME}/to.atpota.tracker.entry/n${i}`, value: { date: `2026-11-${String(i * 3).padStart(2, '0')}`, value: 1, note: 'A note' } })
+  for (const d of ['2026-12-02', '2026-12-04', '2026-12-08', '2026-12-16']) notes.push({ uri: `at://${ME}/to.atpota.tracker.entry/${d}`, value: { date: d, value: 1, note: 'A note' } })
+  const fewer = notes.filter((n) => n.value.date !== '2026-12-16')
+  const sketches = {
+    uri: `at://${ME}/to.atpota.tracker.list/sketches`,
+    substrate: 'list',
+    value: {
+      name: 'Sketches',
+      inputMethod: 'note',
+      visibility: 'public',
+      createdAt: '2026-10-20T10:00:00Z',
+      goal: { type: 'reach', basis: 'count', targetValue: 30, deadline: dayStamp('2026-12-31'), startDate: dayStamp('2026-11-01'), checkpoints: [{ value: 25 }, { value: 20, date: dayStamp('2026-12-15') }, { value: 10, date: dayStamp('2026-11-30') }] },
+    },
+  }
+  ok(/^Last note .+ · on pace$/.test(row(sketches, notes)), `a journal: its last note, then on pace (${row(sketches, notes)})`)
+  ok(/^Last note .+ · 1 note behind the pace$/.test(row(sketches, fewer)), `one note behind, in the singular (${row(sketches, fewer)})`)
+  const piano = {
+    uri: `at://${ME}/to.atpota.tracker.time/piano`,
+    substrate: 'time',
+    value: { name: 'Piano', inputMethod: 'clock', visibility: 'public', createdAt: '2026-01-01T10:00:00Z', categories: [], goal: { type: 'reach', aggregation: 'sum', direction: 'increase', targetValue: 360000, deadline: dayStamp('2026-12-31'), startDate: dayStamp('2026-01-01') } },
+  }
+  const sessions = []
+  for (let m = 1; m <= 12; m++) {
+    const d = `2026-${String(m).padStart(2, '0')}-05`
+    sessions.push({ uri: `at://${ME}/to.atpota.tracker.entry/s${m}`, value: { date: d, value: 7 * 3600, trackerKind: 'time', startedAt: `${d}T10:00:00Z`, endedAt: `${d}T17:00:00Z` } })
+  }
+  eq(row(piano, sessions), 'Nothing this week · 11h 53m behind the pace', 'a time tracker’s hours in all: behind as a duration')
+  // A goal over a private column waits for the parts.
+  const form = {
+    uri: `at://${ME}/to.atpota.tracker.dataset/pushups`,
+    substrate: 'dataset',
+    value: {
+      name: 'Push-ups',
+      inputMethod: 'form',
+      visibility: 'public',
+      createdAt: '2026-01-01T10:00:00Z',
+      fields: [{ key: 'reps', label: 'Reps', type: 'number', scale: 0, unit: 'reps', visibility: 'private' }],
+      goal: { type: 'reach', basis: 'field', key: 'reps', aggregation: 'sum', targetValue: 3000, deadline: dayStamp('2026-12-31'), startDate: dayStamp('2026-01-01') },
+    },
+  }
+  const rows = []
+  for (let m = 1; m <= 12; m++) rows.push({ uri: `at://${ME}/to.atpota.tracker.entry/r${m}`, rkey: `r${m}`, value: { date: `2026-${String(m).padStart(2, '0')}-05`, trackerKind: 'dataset', fields: [{ key: 'reps', value: 200 }] } })
+  const READ = { partsState: { read: true, reachable: true } }
+  eq(row(form, rows), '0 sessions this week', 'a private column not read: no pace')
+  eq(row(form, rows, NOW_P, { ctx: READ }), '0 sessions this week · 476 reps behind the pace', 'read whole: the pace')
+
+  // ---- this week's tile: after what is left, as the note, or as the caption
+  const t = tile(books, BOOKS)
+  eq(t.note, '1 books to go, on pace', 'the tile: after what is left')
+  eq(t.summary, 'Books, 23 of 24 books so far, 1 books to go, on pace', 'and its summary for a screen reader')
+  eq(tile(books, BOOKS.slice(0, 9)).note, '5 books to go, 3 books behind the pace', 'behind on the tile')
+  eq(tile(books, BOOKS, LATER_P).note, `1 books to go, past ${GP.dayText('2026-12-31', LATER_P)}`, 'past: the date after what is left')
+  const lastWeek = tile(books, BOOKS, NOW_P, { weekOffset: -1 })
+  eqj([lastWeek.note, lastWeek.summary], ['', 'Books, 1 books last week'], 'last week’s tile: its own total (the 10th), no pace')
+  const archived = num('Books', 'books', booksGoal(), { archivedAt: '2026-12-01T00:00:00Z' })
+  ok(!/pace/.test(JSON.stringify(tile(archived, BOOKS))), 'an archived tracker’s tile: no pace')
+  const wt = tile(weight, reads)
+  eqj([wt.kind, wt.note, wt.summary], ['text', '1.9 kg behind the pace', 'Weight, 78.0 kg, 1.9 kg behind the pace'], 'a reading’s tile: the pace as its note')
+  const jt = tile(sketches, fewer)
+  eqj([jt.kind, jt.note, jt.caption], ['quote', '', '1 note behind the pace'], 'a journal’s tile: the pace as its caption')
+  eq(tile(sketches, notes).caption, 'On pace', 'capitalised as a caption')
+  ok(/, on pace$/.test(tile(sketches, notes).summary), `its summary ends with it (${tile(sketches, notes).summary})`)
+  const pt = tile(piano, sessions)
+  eqj([pt.kind, pt.note], ['bars', '11h 53m behind the pace'], 'a time tracker’s tile: as its note')
+  ok(!/pace/.test(JSON.stringify(tile(form, rows))), 'a private column not read: no pace on the tile')
+  eq(tile(form, rows, NOW_P, { ctx: READ }).caption, '476 reps behind the pace', 'read whole: a form’s tile says it as its caption')
+
+  // ---- a total counting from its start: "since" its day (countFrom: 'start')
+  const filmsGoal = (over = {}) => ({ type: 'reach', aggregation: 'sum', direction: 'increase', targetValue: 12, countFrom: 'start', startDate: dayStamp('2026-11-01'), deadline: dayStamp('2027-01-31'), ...over })
+  const FILMS = [day('2026-09-01', 4), day('2026-11-05', 1), day('2026-11-20', 2), day('2026-12-10', 1)]
+  const films = num('Films', 'films', filmsGoal())
+  const since = GP.dayText('2026-11-01', NOW_P)
+  const ft = tile(films, FILMS)
+  eqj([ft.value, ft.unit], ['4', 'of 12 films'], 'only the films since its start count (4 before it don’t)')
+  eq(ft.summary, `Films, 4 of 12 films since ${since}, 8 films to go, 2 films behind the pace`, 'its summary says since when, then the pace')
+  eq(row(films, FILMS), '4 of 12 films · 2 films behind the pace', 'its row: the figure since the start, the pace from nothing')
+  const noPlan = num('Films', 'films', { type: 'reach', aggregation: 'sum', targetValue: 12, countFrom: 'start', startDate: dayStamp('2026-11-01') })
+  eq(tile(noPlan, FILMS).summary, `Films, 4 of 12 films since ${since}, 8 films to go`, 'no date: since its start, no pace')
+  eq(row(noPlan, FILMS), '4 of 12 films', 'its row with no plan')
+  const counted = tile(num('Films', 'films', filmsGoal({ countFrom: undefined })), FILMS)
+  eqj([counted.value, counted.summary], ['8', 'Films, 8 of 12 films so far, 4 films to go, on pace'], 'counting everything: so far, as before')
+  const created = num('Films', 'films', { type: 'reach', aggregation: 'sum', targetValue: 12, countFrom: 'start' }, { createdAt: '2026-11-15T10:00:00Z' })
+  const ct = tile(created, FILMS)
+  eqj([ct.value, ct.summary], ['3', `Films, 3 of 12 films since ${GP.dayText('2026-11-15', NOW_P)}, 9 films to go`], 'no startDate: since the tracker’s own start')
+  const weekly = num('Films', 'films', { type: 'reach', aggregation: 'sum', targetValue: 3, period: 'week', scope: 'current', countFrom: 'start', startDate: dayStamp('2026-11-01') })
+  ok(!/since/.test(tile(weekly, [...FILMS, day('2026-12-15', 1)]).summary), `a weekly total counts its week, never since (${tile(weekly, [...FILMS, day('2026-12-15', 1)]).summary})`)
+  // The head says it too (trackerPage.js#heroModel).
+  const h = tp.heroModel(films, FILMS, { now: NOW_P })
+  eqj([h.label, h.value, h.unit], [`Since ${since}`, '4', 'of 12 films'], 'the head: Since its day, not So far')
+  eq(tp.heroModel(num('Films', 'films', filmsGoal({ countFrom: undefined })), FILMS, { now: NOW_P }).label, 'So far', 'counting everything: So far')
+})
+
 // The 'metrics' variant's records (scripts/preview/fixture.mjs), or the same
 // metrics made by hand over the default fixture until the variant lands,
 // with the strings each pins.

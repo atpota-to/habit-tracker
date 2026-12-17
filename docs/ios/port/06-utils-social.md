@@ -405,7 +405,7 @@ Starting: `SCRATCH_KINDS`, `sourceTrackers(trackers)`, `metricOf(draft, trackers
 `clamp01(n)`, `fmtDate(iso, withYear)`, `windowText(v, withYear)`,
 `challengeWindow(v, now)` → `{ totalDays, daysElapsed, daysLeft, startsInDays }`,
 `heroReading(status, fmt)`, `readingText(status, fmt)`,
-`paceLine(status, lifecycle, win, fmt)`, `valueFormatter(substrate, status)`,
+`paceLine(v, status, lifecycle, now, { withTarget })` (P9.2), `valueFormatter(substrate, status)`,
 `challengeCount(total, active, joined)`, `whenText(lifecycle, win)`.
 
 ### 1.15 `engagement.js`
@@ -2511,13 +2511,30 @@ daysLeft    = max(0, jsRound((end - now) / DAY))
   `{ big: `${fmt(cur)} of ${fmt(tgt)}`, unit: status.unit || '', paired: true }`;
   cur finite → `{ big: fmt(cur), unit, paired: false }`; else `{ big: nil, unit: '', paired: false }`.
 - `readingText(status, fmt)`: nil big → `''`; else `big` + (unit ? ' ' + unit : '').
-- **`paceLine(status, lifecycle, win, fmt = formatNum)`**: no status /
-  indeterminate → nil; ended → cur finite ? `Ended, final ${fmt(cur)}` : `Ended`;
-  upcoming → nil; met → `Goal met`; cumulative = (reach and not decrease) or
-  project; not cumulative or cur/tgt non-finite or `tgt <= 0` → nil; no
-  `win.totalDays` → nil; `projection = cur / max(1, daysElapsed) * totalDays`;
-  `perDay = max(0, tgt - cur) / max(1, daysLeft)`; verb = `projection >= tgt ?
-  'stay ahead' : 'hit it'`; `On pace for ${fmt(round2(projection))} · ${fmt(round2(perDay))}/day to ${verb}`.
+- **`paceLine(v, status, lifecycle, now, { withTarget })`** (P9.2 and P9.3,
+  D-30; drawn under your figure on the challenge and after the gap on
+  Home's card, which passes `withTarget: true`): `''` unless
+  lifecycle is `active`, the status is a `reach` not coming down, not met,
+  not stopped or indeterminate, and it counts (`basis: count`, a list or a
+  game) or sums (`aggregation: sum`), with `startDate` and `endDate`. The
+  line runs from 0 on the first day to the target at the end of the last
+  (`goalPace.js#challengePaceWords` over `paceAlong`): on pace →
+  `On pace, ${fig(projected)} at this rate.` once a tenth of its days have
+  gone (3 to 14) and the projection reaches the target, `On pace.` when it
+  falls short, `''` before then; behind → `Behind the pace, ${rate} gets
+  you there.` (`… reaches ${fig(target)}.` with `withTarget`; `rateWords`:
+  per day, week or month, the first that reads 1 or more); on its last
+  day, `On pace, ${fig(remaining)} today gets you there.` (or `Behind the
+  pace, …`). `fig` is `groups.js#challengeFigure(v)`: a count in its
+  nouns ("3 runs", "12 rows", "4 matches", "30 entries"; whole, but a rate
+  with `places` keeps its place, "1.1 runs a day", so the words never
+  promise less than gets there), a time or moving
+  time as a duration ("2h 30m"), a measured template in the viewer's unit,
+  else the challenge's unit, whole at 100 or more and one place below:
+  "On pace, 462 km at this rate.", "Behind the pace, 17.9 km a day gets
+  you there.". Its dates are `groups.js#dayOf` days. (Was
+  `paceLine(status, lifecycle, win, fmt)`, "On pace for 461.56 · 10.15/day
+  to stay ahead", which nothing drew.)
 - `valueFormatter(substrate, status)`: time, status without unit, type reach or
   limit → `formatDurationPadded`; else `formatNum`.
 - `challengeCount(total, active, joined)` = `${total} challenge(s)` +
@@ -3112,7 +3129,7 @@ public enum ChallengeReadings {
     public static func challengeWindow(_ v: ChallengeValue?, now: Date, cal: JSCalendar = .current) -> ChallengeWindow
     public static func heroReading(_ s: GoalStatus?, fmt: (Double) -> String) -> HeroReading
     public static func readingText(_ s: GoalStatus?, fmt: (Double) -> String) -> String
-    public static func paceLine(_ s: GoalStatus?, lifecycle: ChallengeLifecycle, window: ChallengeWindow?, fmt: (Double) -> String) -> String?
+    public static func paceLine(_ v: ChallengeValue, status s: GoalStatus?, lifecycle: ChallengeLifecycle, now: Date, withTarget: Bool = false) -> String   // P9.2
     public static func valueFormatter(substrate: String?, status: GoalStatus?, locale: Locale = .current) -> (Double) -> String
     public static func challengeCount(total: Int, active: Int, joined: Int) -> String
     public static func whenText(_ lifecycle: ChallengeLifecycle, _ w: ChallengeWindow?) -> String?
@@ -4382,10 +4399,12 @@ cards = clusterItems(miraEvening + jonasMorning + miraMorning)
   `{10-01, 10-10}` → `{10, 10, 0, nil}`; `{start 10-19}` → `{nil, nil, nil, 1}`.
 - Status vectors: `S1 = {reach increase 268/400 km}`, `S3 = {reach 420/400 met}`, `S5 = {streak 6}`, `S6 = {limit 3600/7200 unit ""}`,
   `S7 = {reach 42750/0 ml}`. `readingText(S1)` → `268 of 400 km`; `(S7)` → `42,750 ml`; `heroReading(nil).big` nil, `readingText(nil)` `""`.
-- `paceLine(S1, active, w)` → `On pace for 461.56 · 10.15/day to stay ahead`; `(S3, active)` → `Goal met`; `(S1, ended)` →
-  `Ended, final 268`; `(S1, upcoming)` → nil; `(S5, active)` → nil. Computed: project 2/5 window `{10, 4, 6}` →
-  `On pace for 5 · 0.5/day to stay ahead`; reach 1/5 window `{10, 4, 0}` → `On pace for 2.5 · 4/day to hit it`; indeterminate → nil;
-  ended with current `"x"` → `Ended`; no window → nil.
+- `paceLine` (P9.2; `scripts/check-social-models.mjs` holds the vectors):
+  the 400 km challenge with S1 active → `On pace, 462 km at this rate.`;
+  a slower S1 → `Behind the pace, 17.9 km a day gets you there.`, and with
+  `withTarget` `… reaches 400 km.`; S3 (met), ended, upcoming, S5 (a
+  streak), S2 (coming down) and an average → `''`; started the day before
+  (too soon for a projection) → `''`; a stopped status → `''`.
 - `valueFormatter(time, S6)` is the duration formatter, `(time, S5)` formatNum; `readingText(S6, duration)` → `1h of 2h`;
   `formatDurationPadded(3960)` → `1h 06m`.
 - `challengeCount(1, 0, 0)` → `1 challenge`; `(3, 2, 1)` → `3 challenges · 2 running · 1 joined`.

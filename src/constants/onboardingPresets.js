@@ -49,6 +49,7 @@
 // Cycling areas (constants/areaTemplates.js) use them.
 
 import { toStored } from '../utils/scale.js'
+import { dayKey, dayStamp } from '../utils/dates.js'
 import { generateRkey } from '../utils/tid.js'
 import { cleanConnection } from '../utils/connection.js'
 import { LABEL_IDS } from '../utils/labels.js'
@@ -88,12 +89,14 @@ function measuredColumnsOf(p) {
 
 const clampScale = (n) => Math.max(0, Math.min(6, Math.trunc(Number(n) || 0)))
 const isoNow = () => new Date().toISOString()
-const isoInDays = (days) => new Date(Date.now() + days * 86400000).toISOString()
+// A day `days` from today as a day stamp (noon UTC of the local day, D-30).
+const dayInDays = (days) => dayStamp(dayKey(new Date(Date.now() + days * 86400000)))
 
 // Build the embedded #goal object from a preset's (unscaled) goal descriptor.
 // targetValue is scaled into the record's units via toStored (using `scale`);
-// count/rollup-count targets are plain integers. Deadlines are FULL ISO
-// datetimes (never a bare YYYY-MM-DD), per the datetime-writer contract.
+// count/rollup-count targets are plain integers. A deadline and the plan's
+// start are day stamps, FULL ISO datetimes (never a bare YYYY-MM-DD), per
+// the datetime-writer contract.
 // `toBaseReal` turns a measuring preset's metric figure into its base unit
 // first (identity for everything else).
 function buildGoal(g, scale = 0, toBaseReal = (x) => x) {
@@ -115,7 +118,14 @@ function buildGoal(g, scale = 0, toBaseReal = (x) => x) {
       // value/field/rollup targets are scaled into the bound units.
       goal.targetValue = basis === 'count' ? Math.round(g.targetValue) : toStored(toBaseReal(g.targetValue), scale)
     }
-    if (g.dueInDays) goal.deadline = isoInDays(g.dueInDays)
+    // A total over a period ("100 km this month") is that period's; one due
+    // in so many days is a plan from today to then (D-30).
+    if (g.period) goal.period = g.period
+    if (g.scope) goal.scope = g.scope
+    if (g.dueInDays) {
+      goal.deadline = dayInDays(g.dueInDays)
+      goal.startDate = dayInDays(0)
+    }
     return goal
   }
 
@@ -369,7 +379,7 @@ const RAW_PRESETS = {
 
   // --- athlete ---
   'athlete-workout': { substrate: 'number', inputMethod: 'toggle', name: 'Workout', icon: '💪', goal: { type: 'streak', frequency: 'daily' }, blurb: 'Move your body' },
-  'athlete-run': { substrate: 'number', inputMethod: 'value', name: 'Run 100 km this month', icon: '🏃', dimension: 'distance', unit: 'km', goal: { type: 'reach', aggregation: 'sum', targetValue: 100, dueInDays: 30 }, blurb: 'Log every run' },
+  'athlete-run': { substrate: 'number', inputMethod: 'value', name: 'Run 100 km this month', icon: '🏃', dimension: 'distance', unit: 'km', goal: { type: 'reach', aggregation: 'sum', targetValue: 100, period: 'month', scope: 'current' }, blurb: 'Log every run' },
   'athlete-strength': {
     substrate: 'dataset',
     name: 'Strength log',
@@ -389,7 +399,7 @@ const RAW_PRESETS = {
 
   // --- student ---
   'student-study': { substrate: 'number', inputMethod: 'toggle', name: 'Study session', icon: '📖', goal: { type: 'streak', frequency: 'daily' }, blurb: 'Show up daily' },
-  'student-books': { substrate: 'number', inputMethod: 'value', name: 'Read 30 books this year', icon: '📚', unit: 'books', goal: { type: 'reach', aggregation: 'sum', targetValue: 30, dueInDays: 365 }, blurb: 'Year-long goal' },
+  'student-books': { substrate: 'number', inputMethod: 'value', name: 'Read 30 books in a year', icon: '📚', unit: 'books', goal: { type: 'reach', aggregation: 'sum', targetValue: 30, dueInDays: 365 }, blurb: 'Year-long goal' },
   'student-hours': { substrate: 'number', inputMethod: 'value', name: 'Study hours per day', icon: '⏱️', unit: 'hrs', scale: 1, goal: { type: 'reach', aggregation: 'mean', targetValue: 3 }, blurb: 'Keep a steady pace' },
   'student-paper': { substrate: 'project', name: 'Term paper', icon: '🧾', milestones: ['Pick a topic', 'Research', 'Outline', 'Draft', 'Final edit'], blurb: 'From topic to turn-in' },
 
@@ -407,7 +417,7 @@ const RAW_PRESETS = {
 
   // --- reader ---
   'reader-daily': { substrate: 'number', inputMethod: 'toggle', name: 'Read 20 minutes', icon: '📖', goal: { type: 'streak', frequency: 'daily' }, blurb: 'A little every day' },
-  'reader-books': { substrate: 'number', inputMethod: 'value', name: 'Read 24 books this year', icon: '📚', unit: 'books', goal: { type: 'reach', aggregation: 'sum', targetValue: 24, dueInDays: 365 }, blurb: 'Two a month' },
+  'reader-books': { substrate: 'number', inputMethod: 'value', name: 'Read 24 books in a year', icon: '📚', unit: 'books', goal: { type: 'reach', aggregation: 'sum', targetValue: 24, dueInDays: 365 }, blurb: 'Two a month' },
   'reader-pages': { substrate: 'number', inputMethod: 'value', name: 'Pages per day', icon: '📄', unit: 'pages', goal: { type: 'reach', aggregation: 'mean', targetValue: 30 }, blurb: 'Keep turning pages' },
   'reader-shelf': {
     substrate: 'dataset',
@@ -449,7 +459,7 @@ const RAW_PRESETS = {
     ],
     blurb: 'Log every film — rating & where you saw it',
   },
-  'film-count': { substrate: 'number', inputMethod: 'value', name: 'Watch 52 films this year', icon: '🍿', unit: 'films', goal: { type: 'reach', aggregation: 'sum', targetValue: 52, dueInDays: 365 }, blurb: 'One a week' },
+  'film-count': { substrate: 'number', inputMethod: 'value', name: 'Watch 52 films in a year', icon: '🍿', unit: 'films', goal: { type: 'reach', aggregation: 'sum', targetValue: 52, dueInDays: 365 }, blurb: 'One a week' },
   'tv-log': {
     substrate: 'dataset',
     name: 'TV shows',

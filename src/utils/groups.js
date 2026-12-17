@@ -253,6 +253,50 @@ function movingGoal(v) {
 // for anything else.
 const workoutSport = (v) => (v?.substrate === 'dataset' ? sportOf(tpl(v)) : null)
 
+/**
+ * A challenge's figure with its unit, for the pace's words (D-30,
+ * challengeView.js#paceLine), as the rule and the board write it: a count in
+ * the same nouns ("12 runs", "1 entry", "3 rows"; a rate with `places`
+ * keeps them, "1.1 runs"), a time or a workout's
+ * moving time as a duration ("3h 20m"), a measured amount in the viewer's
+ * unit, anything else in its own unit; past 100 a whole number, else one
+ * place unless `places` says. `fig.amount(real)` is the number it prints (a
+ * time's in hours), so a rate's period is picked by what the reader reads.
+ * Figures are REAL record numbers (base units when measured).
+ */
+export function challengeFigure(v) {
+  const abs = (n) => Math.abs(Number(n) || 0)
+  const at = (x, p) => Math.round(x * 10 ** p) / 10 ** p
+  let fig
+  if (countsEntries(v) || v?.substrate === 'game') {
+    const sport = workoutSport(v)
+    const [one, many] = v?.substrate === 'game' ? ['match', 'matches'] : v?.substrate === 'dataset' ? ['row', 'rows'] : ['entry', 'entries']
+    fig = (n, x = {}) => {
+      const k = x.places != null ? at(abs(n), x.places) : Math.round(abs(n))
+      if (Number.isInteger(k)) return sport ? countWords(k, sport) : plural(k, one, many)
+      // A rate keeps its place ("1.1 runs a day"): a whole one would promise too little.
+      return `${formatNum(k)} ${sport ? countWords(2, sport).replace(/^\S+ /, '') : many}`
+    }
+    fig.amount = abs
+    return fig
+  }
+  if (v?.substrate === 'time' || movingGoal(v)) {
+    fig = (n) => formatDurationPadded(Math.round(abs(n)))
+    fig.amount = (n) => abs(n) / 3600
+    return fig
+  }
+  const o = measure(v)
+  const amount = o && !daysClean(v) ? (n) => recordToDisplay(tpl(v), abs(n), o) ?? abs(n) : abs
+  const unit = o && !daysClean(v) ? figureUnit(tpl(v), o) : challengeUnit(v)
+  fig = (n, x = {}) => {
+    const d = amount(n)
+    const text = formatNum(at(d, x.places ?? (d >= 100 ? 0 : 1)))
+    return unit ? `${text} ${unit}` : text
+  }
+  fig.amount = amount
+  return fig
+}
+
 // A stored target as words: "100 km", "10h", "30 entries".
 function targetWords(v) {
   const g = v?.goal || {}

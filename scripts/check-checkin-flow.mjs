@@ -52,6 +52,7 @@ import {
   cardKindFor,
   cardMeta,
   challengePeriodWords,
+  dailyTarget,
   clockOnCard,
   clockSessionFor,
   countPicks,
@@ -975,6 +976,148 @@ group('a workout: its card and its moving time (P8.5, D-28)', () => {
 
   // The log sheet's words for it (utils/trackerPageLog.js, the page group's).
   eq([lg.logLabel('form', { tracker: wRun }), lg.logLabel('form', { tracker: wRun, edit: true }), lg.logLabel('form', { tracker: strength })], ['Log the run', 'Save the run', 'Log the row'], 'the sheet’s button: the sport’s, and a form’s as before')
+})
+
+/* ==========================================================================
+   Pace toward a goal on a card and in the summary (D-30, P9.2)
+   ========================================================================== */
+
+// Thursday 17 December 2026 (London), a goal's dates as day stamps (noon UTC).
+// A date's words are goalPace.js#dayText's, the lines' own call.
+const { dayStamp } = await import('../src/utils/dates.js')
+const { dayText } = await import('../src/utils/goalPace.js')
+const P_TODAY = '2026-12-17'
+const pday = (date, value) => ({ uri: `at://did:plc:me/to.atpota.tracker.entry/${date}`, value: { date, value } })
+// Books: 3 before the plan, then 2 a month to August and 1 a month after: 23 by 10 Dec.
+const P_BOOKS = [pday('2025-09-01', 3)]
+for (let m = 1; m <= 12; m++) P_BOOKS.push(pday(`2026-${String(m).padStart(2, '0')}-10`, m <= 8 ? 2 : 1))
+const pBooksGoal = (over = {}) => ({
+  type: 'reach',
+  aggregation: 'sum',
+  direction: 'increase',
+  targetValue: 24,
+  deadline: dayStamp('2026-12-31'),
+  startDate: dayStamp('2026-01-01'),
+  checkpoints: [{ value: 10, date: dayStamp('2026-06-30') }, { value: 20, name: 'Almost there' }],
+  ...over,
+})
+const pNumber = (goal, over = {}) => ({
+  uri: 'at://did:plc:me/to.atpota.tracker.number/books',
+  substrate: 'number',
+  value: { name: 'Books', inputMethod: 'value', unit: 'books', scale: 0, visibility: 'public', createdAt: '2025-06-01T10:00:00Z', goal, ...over },
+})
+const pBooks = pNumber(pBooksGoal())
+
+group('pace: a card’s meta says where the goal stands and its pace (cardMeta)', () => {
+  eq(cardKindFor(pBooks), 'amount', 'Books is an amount card')
+  eq(cardMeta(pBooks, 'amount', P_BOOKS, P_TODAY), '23 of 24 books, on pace', 'on pace: the figure, then the pace')
+  eq(cardMeta(pBooks, 'amount', P_BOOKS.slice(0, 9), P_TODAY), '19 of 24 books, 3 books behind the pace', 'behind, by a whole count')
+  eq(cardMeta(pBooks, 'amount', [...P_BOOKS, pday(P_TODAY, 1)], P_TODAY), '23 of 24 books, on pace', 'as of the day before the card’s: answering doesn’t move it')
+  eq(cardMeta(pBooks, 'amount', P_BOOKS, '2027-01-05'), `23 of 24 books, past ${dayText('2026-12-31', new Date(2027, 0, 5, 12))}`, 'past its date: the date alone after the figure')
+  eq(cardMeta(pBooks, 'amount', [...P_BOOKS, pday('2026-12-14', 2)], P_TODAY), '25 of 24 books', 'met: the figure, no pace')
+  eq(cardMeta(pNumber(pBooksGoal({ startDate: dayStamp('2026-12-17'), checkpoints: undefined })), 'amount', P_BOOKS, P_TODAY), '23 of 24 books', 'the plan’s first day: the figure alone')
+  eq(cardMeta(pBooks, 'project', P_BOOKS, P_TODAY), null, 'a project card never reads a plan')
+  // A total in all with no plan is no day's target: no "Goal 24 books".
+  eq(cardMeta(pNumber(pBooksGoal({ deadline: undefined, checkpoints: undefined, startDate: undefined })), 'amount', P_BOOKS, P_TODAY), null, 'a total in all, no date: nothing')
+  const pushups = pNumber({ type: 'reach', aggregation: 'sum', targetValue: 3000 }, { inputMethod: 'counter', unit: 'push-ups' })
+  eq(cardKindFor(pushups), 'count', 'a counter is a count card')
+  eq(cardMeta(pushups, 'count', [], P_TODAY), null, '“3,000 push-ups” in all is never “Goal 3,000 a day”')
+  // A journal's card reads its notes and its own nouns, as of the day before.
+  const notes = []
+  for (let i = 1; i <= 8; i++) notes.push({ uri: `at://did:plc:me/to.atpota.tracker.entry/n${i}`, value: { date: `2026-11-${String(i * 3).padStart(2, '0')}`, value: 1, note: 'A sketch' } })
+  for (const d of ['2026-12-02', '2026-12-04', '2026-12-08', '2026-12-16']) notes.push({ uri: `at://did:plc:me/to.atpota.tracker.entry/${d}`, value: { date: d, value: 1, note: 'A sketch' } })
+  const sketches = {
+    uri: 'at://did:plc:me/to.atpota.tracker.list/sketches',
+    substrate: 'list',
+    value: {
+      name: 'Sketches',
+      inputMethod: 'note',
+      visibility: 'public',
+      createdAt: '2026-10-20T10:00:00Z',
+      goal: { type: 'reach', basis: 'count', targetValue: 30, deadline: dayStamp('2026-12-31'), startDate: dayStamp('2026-11-01'), checkpoints: [{ value: 25 }, { value: 20, date: dayStamp('2026-12-15') }, { value: 10, date: dayStamp('2026-11-30') }] },
+    },
+  }
+  const fewer = notes.filter((n) => n.value.date !== '2026-12-16')
+  eq(cardMeta(sketches, 'note', notes, P_TODAY), '12 of 30 notes, on pace', 'a journal: its notes, on pace')
+  eq(cardMeta(sketches, 'note', fewer, P_TODAY), '11 of 30 notes, 1 note behind the pace', 'one behind, in the singular')
+  eq(cardMeta({ ...sketches, value: { ...sketches.value, goal: undefined } }, 'note', notes, P_TODAY, { locale: 'en-GB' }), 'Last note yesterday', 'no plan: its last note, as before')
+  // A time tracker's hours in all, as durations.
+  const piano = {
+    uri: 'at://did:plc:me/to.atpota.tracker.time/piano',
+    substrate: 'time',
+    value: { name: 'Piano', inputMethod: 'clock', visibility: 'public', createdAt: '2026-01-01T10:00:00Z', categories: [], goal: { type: 'reach', aggregation: 'sum', direction: 'increase', targetValue: 360000, deadline: dayStamp('2026-12-31'), startDate: dayStamp('2026-01-01') } },
+  }
+  const sessions = []
+  for (let m = 1; m <= 12; m++) sessions.push({ uri: `at://did:plc:me/to.atpota.tracker.entry/s${m}`, value: { date: `2026-${String(m).padStart(2, '0')}-05`, value: 7 * 3600, trackerKind: 'time' } })
+  eq(cardMeta(piano, cardKindFor(piano), sessions, P_TODAY), '84h of 100h, 11h 53m behind the pace', 'a time card: hours as durations')
+})
+
+group('pace: a card over a private column waits for its parts (cardMeta, answerReading)', () => {
+  const form = {
+    uri: 'at://did:plc:me/to.atpota.tracker.dataset/pushups',
+    substrate: 'dataset',
+    value: {
+      name: 'Push-ups',
+      inputMethod: 'form',
+      visibility: 'public',
+      createdAt: '2026-01-01T10:00:00Z',
+      fields: [{ key: 'reps', label: 'Reps', type: 'number', scale: 0, unit: 'reps', visibility: 'private' }],
+      goal: { type: 'reach', basis: 'field', key: 'reps', aggregation: 'sum', targetValue: 3000, deadline: dayStamp('2026-12-31'), startDate: dayStamp('2026-01-01') },
+    },
+  }
+  const rows = []
+  for (let m = 1; m <= 12; m++) rows.push({ uri: `at://did:plc:me/to.atpota.tracker.entry/r${m}`, rkey: `r${m}`, value: { date: `2026-${String(m).padStart(2, '0')}-05`, trackerKind: 'dataset', fields: [{ key: 'reps', value: 200 }] } })
+  const READ = { read: true, reachable: true }
+  eq(cardMeta(form, 'workout', rows, P_TODAY), null, 'the parts not said read: nothing, never a figure short')
+  eq(cardMeta(form, 'workout', rows, P_TODAY, { partsState: READ }), '2,400 of 3,000 reps, 476 reps behind the pace', 'read whole: the column’s figure and its pace')
+  const today = { uri: 'at://did:plc:me/to.atpota.tracker.entry/rt', rkey: 'rt', value: { date: P_TODAY, trackerKind: 'dataset', fields: [{ key: 'reps', value: 50 }] } }
+  const answer = { status: 'answered', pace: true, entries: [today], allEntries: [...rows, today], date: P_TODAY, today: P_TODAY }
+  eq(answerReading(form, 'workout', answer).extra, null, 'the summary waits too')
+  eq(answerReading(form, 'workout', { ...answer, partsState: READ }).extra, '426 reps behind the pace', 'read whole: the summary says it, today’s row counted')
+})
+
+group('pace: the summary’s rows say it after an answer (answerReading, pace: true)', () => {
+  const today = pday(P_TODAY, 1)
+  const answer = (all, over = {}) => answerReading(pBooks, 'amount', { status: 'answered', entries: [today], allEntries: all, date: P_TODAY, today: P_TODAY, ...over })
+  const behind = [...P_BOOKS.slice(0, 9), today]
+  eq(answer(behind, { pace: true }), { strip: '1 books', value: '1 books', extra: '2 books behind the pace' }, 'the pace in extra, over every entry, today’s counted')
+  eq(answer(behind), { strip: '1 books', value: '1 books', extra: null }, 'without pace: true (the strip, the queue), nothing')
+  eq(answer(behind, { pace: true }).value, answer(behind).value, 'its value never carries the pace (a post never says it)')
+  eq(answer(behind, { pace: true, now: new Date(2026, 11, 17, 21, 0) }).extra, '2 books behind the pace', 'a given now reads the same day')
+  eq(answer([...P_BOOKS, today], { pace: true }).extra, null, 'met by this answer (24 of 24): nothing')
+  eq(answer(behind, { pace: true, allEntries: [] }).extra, null, 'no entries given: nothing')
+  eq(answer(behind, { pace: true, allEntries: undefined }).extra, null, 'entries not passed: nothing')
+  eq(answerReading(pBooks, 'amount', { status: 'skipped', pace: true, allEntries: behind, date: P_TODAY, today: P_TODAY }).extra, null, 'a skip never says the pace')
+  const late = pday('2027-01-05', 0)
+  eq(
+    answerReading(pBooks, 'amount', { status: 'answered', pace: true, entries: [late], allEntries: [...P_BOOKS, late], date: '2027-01-05', today: '2027-01-05' }).extra,
+    `1 books to go, past ${dayText('2026-12-31', new Date(2027, 0, 5, 12))}`,
+    'past its date: what is left, then the date',
+  )
+  eq(answerReading(pNumber(pBooksGoal({ deadline: undefined, checkpoints: undefined })), 'amount', { status: 'answered', pace: true, entries: [today], allEntries: behind, date: P_TODAY, today: P_TODAY }).extra, null, 'no plan: nothing')
+  // A goal with no plan keeps its own extra (the week's words) either way.
+  const runE = A.entries(run)
+  const runDay = runE.filter((e) => e.value.date === TODAY)
+  eq(
+    answerReading(run, 'amount', { status: 'answered', pace: true, entries: runDay, allEntries: runE, date: TODAY, today: TODAY }),
+    answerReading(run, 'amount', { status: 'answered', entries: runDay, allEntries: runE, date: TODAY, today: TODAY }),
+    'Run’s weekly reading is the same with pace: true',
+  )
+})
+
+group('pace: a total in all, or over a month or a year, is no day’s target (dailyTarget)', () => {
+  const g = (goal, over) => pNumber(goal, over)
+  eq(dailyTarget(pBooks), null, 'a total in all with a date: none')
+  eq(dailyTarget(g({ type: 'reach', aggregation: 'sum', targetValue: 24 })), null, 'a total in all: none')
+  eq(dailyTarget(g({ type: 'reach', aggregation: 'sum', targetValue: 50, period: 'month', scope: 'current' })), null, 'a month’s total: none')
+  eq(dailyTarget(g({ type: 'reach', aggregation: 'sum', targetValue: 50, period: 'year', scope: 'current' })), null, 'a year’s total: none')
+  eq(dailyTarget(g({ type: 'reach', aggregation: 'sum', targetValue: 50, period: 'week', scope: 'current' })), null, 'a week’s total: none (the week’s header says it)')
+  eq(dailyTarget(g({ type: 'reach', aggregation: 'sum', targetValue: 50, cadence: { frequency: 'monthly' } })), null, 'a monthly cadence: none')
+  eq(dailyTarget(g({ type: 'reach', aggregation: 'sum', targetValue: 55, period: 'day', scope: 'current' }, { scale: 1 })), 5.5, 'a day’s total is the day’s, in real units')
+  eq(dailyTarget(g({ type: 'reach', aggregation: 'sum', targetValue: 5, cadence: { frequency: 'daily' } })), 5, 'a daily cadence too')
+  eq(dailyTarget(g({ type: 'reach', aggregation: 'latest', targetValue: 8 }, { inputMethod: 'counter' })), 8, 'a counter’s reading is the day’s, as before')
+  eq(dailyTarget(g({ type: 'reach', aggregation: 'mean', targetValue: 8 })), null, 'an average: none')
+  eq(dailyTarget(g({ type: 'streak', cadence: { frequency: 'daily' } })), null, 'a streak: none')
 })
 
 if (failures) {

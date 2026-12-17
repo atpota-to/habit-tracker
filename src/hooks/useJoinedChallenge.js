@@ -13,7 +13,7 @@
 //   picked: { participation, challenge } | null
 import { useEffect } from 'react'
 import { useTrackers } from '../state/trackerStore.js'
-import { challengeLifecycle } from '../utils/challenge.js'
+import { phaseOf } from '../utils/groups.js'
 import { pickChallenge } from '../utils/homeModel.js'
 import { useAuth } from './useAuth.js'
 import { cachedChallenge, readChallenge, useChallengeReads } from './useChallengeRecord.js'
@@ -31,7 +31,7 @@ export function useJoinedChallenge(now, { trackers = null } = {}) {
     // Once a session each (readChallenge dedupes); one that couldn't be read is tried on the next visit.
     for (const uri of key.split(' ')) readChallenge(uri, { oauthClient, did })
   }, [key, oauthClient, did])
-  return pickChallenge(parts, (uri) => local(uri) || cachedChallenge(uri, did) || null, (v) => challengeLifecycle(v, now))
+  return pickChallenge(parts, (uri) => local(uri) || cachedChallenge(uri, did) || null, (v) => phaseOf(v, now))
 }
 
 export default useJoinedChallenge

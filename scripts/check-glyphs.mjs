@@ -123,6 +123,10 @@ const EXPECT = {
   // Alex, the workouts variant (D-28, P8.5): each wears its sport's glyph
   Running: 'run',
   'Pool swims': 'run',
+  // Alex, the pace variant (D-30, P9.2)
+  Books: 'book',
+  Sketchbook: 'notes',
+  Films: 'amount',
 }
 
 const TRACKER_NSIDS = new Map([C.number, C.time, C.list, C.dataset, C.game, C.project].filter(Boolean).map((nsid) => [nsid, nsid.split('.').pop()]))

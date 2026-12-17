@@ -401,6 +401,24 @@ export function Section() {
               <ProgressBar value={47.6} max={80} tone="tint" />
             </Tile>
           </Spec>
+          <Spec caption="With a mark: where the pace stands today (D-30)">
+            <div className={s.solid} data-label="moss" data-surface="solid">
+              <div className={s.big}>
+                <span className={s.bigNum}>7</span>
+                <span className={`${s.bigUnit} ${s.onSolidUnit}`}>of 24 books</span>
+              </div>
+              <ProgressBar value={7} max={24} mark={0.42} tone="on-solid" />
+              <span className={s.solidTitle}>17 books to go, 3 books behind the pace for 31 Dec.</span>
+            </div>
+          </Spec>
+          <Spec caption="A mark past the fill, on a panel">
+            <div className={s.surface} data-label="slate">
+              <div className={s.surfaceTitle}>
+                <span>So far</span>
+              </div>
+              <ProgressBar value={19} max={24} mark={0.7} />
+            </div>
+          </Spec>
         </div>
         <div className={s.grid7}>
           {LABELS.map((l, i) => (
