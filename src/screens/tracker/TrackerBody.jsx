@@ -37,7 +37,9 @@ import {
   Skeleton,
 } from '../../ui'
 import { SPACE_COPY } from '../../constants/spaces.js'
-import { useCheckinConfig, usePartsState, useTrackers } from '../../state/trackerStore.js'
+import { setGoal, trackerByUri, useCheckinConfig, usePartsState, useTrackers } from '../../state/trackerStore.js'
+import { pushToast } from '../../state/toastStore.js'
+import { startAgainGoal } from '../../utils/goalPace.js'
 import { CHECKINS_PATH, checkinSetupPath, trackerSettingsPath } from '../../app/nav.js'
 import { useMinute } from '../../hooks/useMinute.js'
 import { useTrackerClock } from '../../hooks/useTrackerClock.js'
@@ -47,6 +49,7 @@ import {
   figureSpec,
   formBests,
   goalPlanSections,
+  planFigureSpec,
   goalRowWords,
   heroModel,
   latestRoute,
@@ -159,18 +162,41 @@ function MonthSection({ tracker, entries, now, compact, headingLevel, withoutTot
  * Reached) and Checkpoints (a row each, and how it stands). Nothing while
  * the goal reads a private column whose parts aren't read here yet, nor
  * for a goal with neither.
+ *
+ * Where it can be edited: Start again on Pace once the date has gone by or
+ * a total is met early (the same plan from today, its dates said beside
+ * it, with Undo), and Add on
+ * Checkpoints once none is still ahead (Add a checkpoint on Pace when there
+ * are none), opening the goal's settings with a new checkpoint ready.
  */
-function GoalPlan({ tracker, entries, now, headingLevel, compact, partsState }) {
+function GoalPlan({ tracker, entries, now, headingLevel, compact, partsState, editable }) {
   const held = goalPartsHold(tracker, entries, partsState)
   const sections = useMemo(() => (held ? null : goalPlanSections(tracker, entries, { now })), [held, tracker, entries, now])
   if (!sections) return null
-  const { pace, checkpoints } = sections
+  const { pace, checkpoints, restart, addNext } = sections
   const size = compact ? 'sm' : 'md'
+  const add = `${trackerSettingsPath(tracker.uri, 'goal')}?add=checkpoint`
+  const startAgain = () => {
+    const before = tracker.value?.goal
+    const goal = startAgainGoal(tracker, new Date())
+    if (!goal || goal === before) return
+    const after = { ...tracker, value: { ...tracker.value, goal } }
+    setGoal(tracker, goal)
+    pushToast(`Started again: ${goalRowWords(after)}.`, 'info', 6000, {
+      label: 'Undo',
+      onAction: () => setGoal(currentTrackerOf(tracker), before),
+    })
+  }
+  let paceAction
+  if (editable && restart) paceAction = { label: 'Start again', onClick: startAgain }
+  else if (editable && addNext && !checkpoints) paceAction = { label: 'Add a checkpoint', href: add, linkAs: Link }
+  const cpAction = editable && addNext ? { label: 'Add', href: add, linkAs: Link } : undefined
   return (
     <>
       {pace && (
-        <Section title="Pace" meta={pace.meta || undefined} headingLevel={headingLevel}>
+        <Section title="Pace" meta={pace.meta || undefined} headingLevel={headingLevel} action={paceAction}>
           {pace.line && <p className={s.note}>{pace.line}</p>}
+          {pace.again && <p className={s.note}>{pace.again}</p>}
           {pace.rows.length > 0 && (
             <List label="The pace toward the goal">
               {pace.rows.map((r) => (
@@ -181,7 +207,12 @@ function GoalPlan({ tracker, entries, now, headingLevel, compact, partsState }) 
         </Section>
       )}
       {checkpoints && (
-        <Section title="Checkpoints" meta={checkpoints.meta || undefined} headingLevel={headingLevel}>
+        <Section
+          title="Checkpoints"
+          meta={checkpoints.meta || undefined}
+          headingLevel={headingLevel}
+          action={cpAction}
+        >
           <List label="Checkpoints toward the goal">
             {checkpoints.rows.map((r, i) => (
               <ListRow key={i} size={r.subtitle ? 'auto' : size} title={r.title} subtitle={r.subtitle || undefined} value={r.value || undefined} />
@@ -192,6 +223,9 @@ function GoalPlan({ tracker, entries, now, headingLevel, compact, partsState }) 
     </>
   )
 }
+
+// The tracker as the store holds it now (an Undo after another edit).
+const currentTrackerOf = (t) => trackerByUri(t.uri) || t
 
 function AboutRows({ tracker, editable }) {
   const config = useCheckinConfig()
@@ -351,7 +385,8 @@ export default function TrackerBody({ tracker, compact = false, headingLevel = 2
         ? metricTiles(tracker, entries, {
             now,
             live,
-            skip: figureSpec(tracker, entries, { now, where: 'head', liveSeconds, ctx }),
+            // The head's figure, and the goal's where Pace or Checkpoints prints it.
+            skip: [figureSpec(tracker, entries, { now, where: 'head', liveSeconds, ctx }), planFigureSpec(tracker)],
             wait: partsHold === 'loading' ? readsPrivate : null,
             unavailable: partsHold === 'unavailable' ? readsPrivate : null,
           })
@@ -370,7 +405,7 @@ export default function TrackerBody({ tracker, compact = false, headingLevel = 2
       {substrate === 'project' && <ProjectSteps tracker={tracker} ctx={ctx} headingLevel={headingLevel} editable={editable} compact={compact} now={now} />}
       {workout && !compact && <RouteHead tracker={tracker} entries={entries} now={now} />}
       <MetricTiles tiles={tiles} tracker={tracker} compact={compact} />
-      {substrate !== 'project' && <GoalPlan {...props} partsState={partsState} />}
+      {substrate !== 'project' && <GoalPlan {...props} partsState={partsState} editable={editable} />}
       {substrate !== 'project' && <MonthSection {...props} withoutTotal={yields.monthTotal} ctx={ctx} />}
       <AboutRows tracker={tracker} editable={editable} />
       {substrate === 'number' && !compact && <NumberWeek {...props} without={yields.weekRows} />}

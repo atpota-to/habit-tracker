@@ -80,6 +80,7 @@ Any edit to either def lands in **all three** tracker lexicons (like the old `#c
     "deadline":    { "type": "string", "format": "datetime" },   // reach optional (FULL RFC3339, not bare date)
     "startDate":   { "type": "string", "format": "datetime" },   // P9.2: the plan's start (§11)
     "checkpoints": { "type": "array", "maxLength": 12, "items": { "type": "ref", "ref": "#checkpoint" } },   // P9.2 (§11)
+    "countFrom":   { "type": "string", "knownValues": ["all","start"] },   // P9.3: a sum in all or a count from startDate's day (§11)
     "cadence":     { "type": "ref", "ref": "#cadence" }          // streak AND limit (limit window)
   }
 },
@@ -1164,52 +1165,79 @@ Everything that isn't a workout with routes writes exactly what it did.
 - **The companion app** (planned, not built) writes the same records the
   same way: `docs/design/companion-app.md`.
 
-## 11. Pace toward a goal (P9.2, D-30)
+## 11. Pace toward a goal (P9.2 and P9.3, D-30)
 
 The record (additive, byte-identical across the five `#goal` copies;
 `validate-lexicons.js` checks the parity, and that the challenge's own
-`#goal` carries no checkpoints):
+`#goal` carries no checkpoints and no `countFrom`):
 
 ```jsonc
 "goal": { …, "deadline": datetime, "startDate": datetime,
-          "checkpoints": [ "#checkpoint", … ] },   // at most 12
+          "checkpoints": [ "#checkpoint", … ],     // at most 12
+          "countFrom": "all" | "start" },          // P9.3; absent = all
 "checkpoint": {
   "type": "object", "required": ["value"],
   "properties": {
     "value": { "type": "integer" },                 // the goal's own scale and unit
-    "date":  { "type": "string", "format": "datetime" },  // only with a deadline
+    "date":  { "type": "string", "format": "datetime" },  // with or without a deadline
     "name":  { "type": "string", "maxLength": 300, "maxGraphemes": 60 }
   }
 }
 ```
 
+- **Days.** `deadline`, `startDate` and a checkpoint's `date` are written
+  as the day's noon UTC (`dates.js#dayStamp`, a full RFC3339 datetime per
+  the writer contract), so the day is the same in every zone, and read
+  back as a day by `dates.js#stampDay` (an older local-midnight stamp
+  reads as the day it was written for).
 - **Which goals.** A reach goal that builds over time
   (`goalPace.js#buildsOverTime`): a sum in all, a count (of entries, rows
   or matches), or a latest reading. Not a mean, a sum scoped to the
   current period, a per-day reading (a daily cadence or a counter's) unless
   it comes down, or a workout's moving time. The form writes `deadline`,
-  `startDate` and `checkpoints` only on those (`goalForm.js#formBuilds`);
-  `goalFromForm` drops them elsewhere.
+  `startDate`, `checkpoints` and `countFrom` only on those
+  (`goalForm.js#formBuilds`; `countFrom` only on a sum or a count,
+  `formCountsFrom`); `goalFromForm` drops them elsewhere, and keeps what
+  it doesn't edit (a reach's `cadence`, a latest reading's `period`) while
+  the shape it was read with is unchanged (`keptShape`).
+- **Counting from the start** (`countFrom: 'start'`). The goal engine
+  counts only entries on or after the start day (`goals.js#countFromDay`:
+  `startDate`'s day, else the tracker's `createdAt`'s) in `deriveReach`
+  and `goalSeriesDays`, so every reader of the goal's status agrees (the
+  goal watcher, a linked step, auto-share's goal trigger, the page). Not
+  on a latest reading or a sum scoped to the current period.
 - **The plan** (`goalPace.js#goalPlan`, pure, derived, never stored): the
-  start is `startDate`, else the tracker's `createdAt`, else its first
-  entry; the baseline is where the goal's figure stood that day (a sum
-  before it, a reading on or before it). The pace line runs from the
-  baseline at the start through each dated checkpoint (in date order) to
-  the target at the deadline; a dated point sits at the end of its day.
-  Behind is short of the line today: a count against the line's figure
-  rounded toward the start (whole numbers), anything else by more than a
-  thousandth of the span. At this rate carries the rate since the start
-  to the deadline once a tenth of the plan has gone (at least 3 days, at
-  most 14). A checkpoint is reached the first day the figure got there
+  start is the day it counts from, else `startDate`, else the tracker's
+  `createdAt`, else its first entry; the baseline is where the goal's
+  figure stood that day (0 counting from it; a sum before it, a reading on
+  or before it). The pace line runs from the baseline at the start
+  through each dated checkpoint (in date order; one whose day went by
+  short of it through the figure that day) to the target at the
+  deadline, or with no deadline to the last dated checkpoint (`end`); a
+  dated point sits at the end of its day. Behind is short of the line
+  today: a count against the line's figure rounded toward the start
+  (whole numbers), anything else by more than a thousandth of the span.
+  At this rate carries the rate since the start to the end once a tenth
+  of the plan has gone (at least 3 days, at most 14), a count floored. A
+  checkpoint is reached the first day the figure got there
   (`goals.js#goalSeriesDays`), missed when its date went by short of it.
-- **Writers.** `startDate` is stamped when a deadline or a checkpoint is
-  first set and kept after; a copy (Duplicate, Track this too) re-stamps
-  it to the copy's day. A checkpoint's `value` moves with the goal's
-  figures everywhere they move (`goalPace.js#mapGoalFigures`: a
-  connection's re-scale, a measure's change); a checkpoint at or past the
-  target, or dated after the deadline, blocks Save
-  (`goalPace.js#checkpointProblem`, `trackerForm.js#CHECKPOINT_BLOCKER`).
-- **Challenges** carry no checkpoints; their pace
+- **Writers.** `startDate` is stamped when a deadline, a checkpoint or
+  `countFrom` is first set and kept after. Start again and a copy
+  (Duplicate, Track this too) rewrite the plan with
+  `goalPace.js#restartedGoal`: the start today, or the day after a
+  deadline gone by within 31 days; a deadline or a checkpoint's date a
+  whole number of months from the old start stays so from the new one,
+  any other moves by as many days, a checkpoint never past the moved
+  deadline; Start again sets `countFrom: 'start'`
+  on a sum or a count (`startAgainGoal`). A checkpoint's `value` moves
+  with the goal's figures everywhere they move
+  (`goalPace.js#mapGoalFigures`: a connection's re-scale, a measure's
+  change); a checkpoint at or past the target, dated after the deadline
+  or before the plan's start, or not past one dated before it, blocks
+  Save (`goalPace.js#checkpointIssuesFor`, `checkpointProblem`,
+  `trackerForm.js#CHECKPOINT_BLOCKER`).
+- **Challenges** carry no checkpoints and no `countFrom` (a challenge
+  counting a tracker's own goal drops both, `challenge.js`); their pace
   (`challengeView.js#paceLine`) counts the challenge's own window from
   nothing at its start.
 - Nothing server side: the consumer, SQL, AppView and MCP are unchanged.

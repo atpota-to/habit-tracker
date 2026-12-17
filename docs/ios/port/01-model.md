@@ -299,9 +299,10 @@ is the space-record form and `space` holds the bare space URI.
 | `direction` | enum[`increase`,`decrease`] | reach/limit. |
 | `targetValue` | integer | reach/limit target, scaled int (the bound field's scale for dataset). |
 | `min` / `max` | integer | range bounds, scaled. |
-| `deadline` | datetime | reach only; full RFC 3339, never a bare date. Written only on a goal that builds over time (P9.2, D-30: a sum in all, a count, a latest reading). |
-| `startDate` | datetime | P9.2: the plan's start, stamped when a deadline or a checkpoint is first set; a copy re-stamps it. |
-| `checkpoints` | array(12) of `#checkpoint` | P9.2: `{ value (integer, required, the goal's scale), date? (datetime, only with a deadline), name? (string, 300 bytes, 60 graphemes) }`, in order toward the target. The challenge's `#goal` carries none. |
+| `deadline` | datetime | reach only; full RFC 3339, never a bare date (the app writes the day's noon UTC, `dates.js#dayStamp`, the same day in every zone). Written only on a goal that builds over time (P9.2, D-30: a sum in all, a count, a latest reading). |
+| `startDate` | datetime | P9.2: the plan's start, stamped when a deadline, a checkpoint or `countFrom` is first set; Start again and a copy re-stamp it (`goalPace.js#restartedGoal`). |
+| `checkpoints` | array(12) of `#checkpoint` | P9.2: `{ value (integer, required, the goal's scale), date? (datetime, with or without a deadline), name? (string, 300 bytes, 60 graphemes) }`, in order toward the target. The challenge's `#goal` carries none. |
+| `countFrom` | string, knownValues `all`, `start` | P9.3: on a sum in all or a count, `start` counts only entries on or after `startDate`'s day (else the tracker's `createdAt`'s; `goals.js#countFromDay`); absent = `all`. The challenge's `#goal` carries none. |
 | `cadence` | `#cadence` | streak and limit (limit window; default daily when absent, R13). |
 | `startValue` | integer | reach baseline, scaled; default 0. |
 | `period` | enum[`day`,`week`,`month`,`rolling`] | reach(mean) bucket. |
@@ -1623,6 +1624,7 @@ struct Goal {           // #goal
     type: GoalType?; basis: GoalBasis?; key: String?; aggregation: GoalAggregation?
     direction: GoalDirection?; targetValue: Int?; min: Int?; max: Int?; deadline: String?
     startDate: String?; checkpoints: [Checkpoint]?              // P9.2 (D-30)
+    countFrom: String?                                          // P9.3: "all" | "start" (knownValues, keep unknown strings)
     cadence: Cadence?; startValue: Int?; period: GoalPeriod?; rollingWindowDays: Int?; scope: GoalScope?
     var typeRaw: String? { read("type") }                       // keep unknown type strings visible
     var isActive: Bool                                          // raw-based, see 4.3

@@ -33,6 +33,7 @@ import { dailyItemCounts, dailyDurationTotals, fieldSeries, rollupSeries } from 
 import { formatDuration } from './duration.js'
 import { measuredFigure } from './figures.js'
 import { goalFigureOpts } from './figureHelpers.js'
+import { stampDay } from './dates.js'
 
 const clamp01 = (n) => (Number.isFinite(n) ? Math.max(0, Math.min(1, n)) : null)
 
@@ -188,14 +189,32 @@ function deriveStreak(tracker, entries, goal, now) {
   })
 }
 
-function deriveReach(goal, series, outputScale, targetScale, unit, now) {
+/**
+ * The day a total or a count counts from (D-30: `countFrom: 'start'`, a dated
+ * goal renewed or begun afresh, "24 books by 31 Dec" counting this year's),
+ * as a day key; '' when it counts everything (absent, `'all'`, a latest
+ * reading, a mean, or a total over a period, which its period windows).
+ * `agg` is how the goal adds up (a count sums); `tracker`, when given, dates
+ * a goal with no `startDate` from the tracker's `createdAt`.
+ */
+export function countFromDay(goal, agg = goal?.aggregation || 'latest', tracker = null) {
+  if (!goal || goal.type !== 'reach' || goal.countFrom !== 'start') return ''
+  if (agg !== 'sum' || goal.scope === 'current') return ''
+  // A goal saved with it always carries its start; else the tracker's own.
+  return stampDay(goal.startDate) || stampDay(tracker?.value?.createdAt)
+}
+
+function deriveReach(goal, series, outputScale, targetScale, unit, now, tracker = null) {
   const agg = series.basisCount ? 'sum' : goal.aggregation || 'latest'
   const startScaled = Number(goal.startValue) || 0
   // `scope`/`period` narrow the entries to the current period. They were only
   // honoured for `mean`; a summed reach ("20 km a week") needs the same window,
   // and the shared #goal def already carries the fields for every aggregation.
-  // `latest` is a single reading, so a window changes nothing for it.
-  const scoped = goal.scope && agg !== 'latest' ? entriesInScope(series.list, goal, now) : series.list
+  // `latest` is a single reading, so a window changes nothing for it. A total
+  // or a count counting from its start (countFromDay) counts from that day.
+  const from = countFromDay(goal, agg, tracker)
+  const windowed = from ? series.list.filter((e) => String(e?.value?.date || '') >= from) : series.list
+  const scoped = goal.scope && agg !== 'latest' ? entriesInScope(windowed, goal, now) : windowed
   const raw = agg === 'mean' ? meanScaled(scoped) : targetCurrentScaled(scoped, agg, startScaled)
   const currentReal = fromStored(raw, outputScale)
   const targetReal = fromStored(Number(goal.targetValue) || 0, targetScale)
@@ -286,7 +305,8 @@ function round(n) {
  * resolveSeries gives deriveReach), for the pace toward it (utils/goalPace.js,
  * D-30): `{ agg, days, targetScale }`, `days` ascending `[{ date, value }]`
  * in REAL numbers, each the day's total ('sum', a count too) or its last
- * reading ('latest'); `targetScale` the scale the goal's own figures
+ * reading ('latest'), from the day it counts from when it counts from its
+ * start (countFromDay); `targetScale` the scale the goal's own figures
  * (targetValue, checkpoints) are stored at. null for another goal, entries
  * not loaded, or a dataset key that is gone.
  */
@@ -296,9 +316,12 @@ export function goalSeriesDays(tracker, entries, goal = goalOf(tracker)) {
   if (!r || r.missing || r.invalid) return null
   const agg = r.basisCount ? 'sum' : goal.aggregation || 'latest'
   if (agg === 'mean') return null
+  // Counting from its start, the days before it count for nothing, as the
+  // engine reads them (deriveReach's window).
+  const from = countFromDay(goal, agg, tracker)
   const byDay = new Map()
   // Stable by date: the series' own order within a day decides its last reading.
-  const list = (r.series || []).filter((e) => e?.value?.date).map((e, i) => [e, i])
+  const list = (r.series || []).filter((e) => e?.value?.date && (!from || String(e.value.date) >= from)).map((e, i) => [e, i])
   list.sort((a, b) => String(a[0].value.date).localeCompare(String(b[0].value.date)) || a[1] - b[1])
   for (const [e] of list) {
     const v = fromStored(Number(e.value?.value) || 0, r.outputScale)
@@ -350,7 +373,7 @@ export function deriveGoalStatus(tracker, entries, { now = new Date() } = {}) {
   const bag = { list: resolved.series, basisCount: !!resolved.basisCount, fmt: resolved.fmt || null, figure }
   const { outputScale, targetScale, unit } = resolved
 
-  if (goal.type === 'reach') return deriveReach(goal, bag, outputScale, targetScale, unit, now)
+  if (goal.type === 'reach') return deriveReach(goal, bag, outputScale, targetScale, unit, now, tracker)
   if (goal.type === 'range') return deriveRange(goal, bag, outputScale, targetScale, unit)
   if (goal.type === 'limit') return deriveLimit(goal, bag, outputScale, targetScale, unit, now)
 

@@ -30,7 +30,7 @@ Trackers · Friends · You), specified in `docs/design/`:
 - `docs/design/plan.md`: the phased build plan with checkboxes. Read its
   "Next session: start here" section first (what's left and in what order),
   then pick the next unchecked item, tick it and log the session in the same PR.
-- `docs/design/decisions.md`: product decisions D-1 to D-29; all are decided
+- `docs/design/decisions.md`: product decisions D-1 to D-30; all are decided
   except D-14 (the app name), which is deferred.
   Ask the owner rather than guessing an undecided one.
 - `docs/design/artboards/*.dc.html` and `png/`: the reference artboards.
@@ -157,9 +157,11 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   lock, and a workout's XP; a workout's routes setting through create,
   update, Duplicate, Track this too and a clone), `check-goal-pace` (pace
   toward a goal: which goals take a date, the plan, behind and At this
-  rate, the rate words, checkpoints, the head and the page's sections, the
-  form's By when and checkpoints, their blockers, the goal words, the
-  challenge's pace, the lexicon's `#checkpoint`), `check-timeprojgame` (time, projects, games),
+  rate, the rate words, checkpoints (missed, undated goals, their marks),
+  counting from the start, Start again, the head and the page's sections,
+  the few words on other surfaces, the form's Counts, By when and
+  checkpoints, their blockers, the goal words, the challenge's pace, the
+  lexicon's `#checkpoint` and `countFrom`), `check-timeprojgame` (time, projects, games),
   `check-journalboard` (journals, boards), `check-connection`,
   `check-glyphs`; people `check-friends`,
   `check-groups`, `check-spaces` (also the space declarations' parity with
@@ -333,8 +335,9 @@ tracker/entry/goal code.
   status is **derived, never stored** via the pure `src/utils/goals.js#deriveGoalStatus`;
   the no-goal sentinel returns `met:null` (never `true`), so open and linked trackers
   never read as complete. A reach goal that builds over time may carry a
-  `deadline`, a `startDate` and up to 12 `checkpoints` (P9.2, D-30: Status,
-  "Pace toward a goal").
+  `deadline`, a `startDate`, up to 12 `checkpoints` and, on a total or a
+  count, `countFrom: 'start'` (counting only from the start day) (P9.2 and
+  P9.3, D-30: Status, "Pace toward a goal").
 
 The old habit/target/average/logbook lexicons are **deleted** (`sql/019_substrate_recut.sql`).
 The consumer registry indexes all six tracker collections. The MCP server (`log`,
@@ -577,7 +580,8 @@ to D-28) is built: units (P8.1), metrics on a tracker (P8.2), private
 fields (P8.3), Areas (P8.4), workouts with their templates (P8.5 and P8.7),
 and routes with GPX and FIT import (P8.6). Phase 9 is P9.1 (D-29): the
 sign-in and several accounts on one device, anisota's pattern; and P9.2
-(D-30): pace toward a goal, a date to reach it by and checkpoints.
+(D-30) and P9.3, its follow-up: pace toward a goal, a date to reach it by,
+checkpoints, counting from a date and Start again.
 Underneath: the lexicons, BFF auth, the Supabase AppView schema, the Jetstream consumer
 (authored, not deployed) and the optimistic offline-first data layer. Each
 paragraph below gives the data-layer facts, then where the UI lives;
@@ -588,8 +592,9 @@ a TabBar under 1000px, a Sidebar from 1000px (`app/Shell.jsx`: the places, New
 tracker with `N`, the next check-in on pages other than Home, your account, the
 sync words). The app-wide effects mount in `AppRoot`, above the gate
 (`app/effects/`, `app/OverlayHost.jsx` and a few hooks): the router bridge,
-preferences, toasts, the overlay host, the level, goal and double-stop watchers,
-the celebration, the sign-in and failed-load prompts, the foreground resync,
+preferences, toasts, the overlay host, the level, goal (and a checkpoint
+reached) and double-stop watchers, the celebration, the sign-in and
+failed-load prompts, the foreground resync,
 reminders, the updater and the keyboard layer (`N`, `/` search, `Space` on Home,
 the check-in's keys; single-character keys only
 while this device's Keyboard shortcuts setting is on, D-17). App-wide sheets open
@@ -867,46 +872,71 @@ a workout starts with its sport's default metrics (Workouts, below). Nothing
 server side (the consumer, SQL, AppView and MCP are unchanged). Preview:
 `--variant metrics` (Run, Strength, Reading, and a new form, Ride).
 
-**Pace toward a goal** (P9.2, D-30). A reach goal that builds over time (a
-total in all, a count of entries, rows or matches, a latest reading; not
-an average, a total per period, a per-day reading such as a counter's or a
-daily cadence's unless it comes down, nor a workout's moving time:
-`utils/goalPace.js#buildsOverTime`) may carry By when (`goal.deadline`)
-and checkpoints (`goal.checkpoints[]`, at most 12, the `#checkpoint` def
-`{ value, date?, name? }` byte-identical on the five `#goal` copies; the
-challenge's `#goal` carries none), with `goal.startDate`, the plan's
-start, stamped when the first is set and re-stamped by a copy.
-`utils/goalPace.js` holds every rule (pure; `check-goal-pace`): the plan
-(`goalPlan`) runs from where the goal stood on its start day
-(`goals.js#goalSeriesDays`) through each dated checkpoint to the target
-at the deadline, a dated point at the end of its day; on pace or behind
-by how much (a count in whole numbers), At this rate once a tenth of the
-plan has gone (3 to 14 days), To get there (`rateWords`: per day, week or
-month, the first reading 1 or more), each checkpoint Reached (the day it
-first got there), next ("3 books to go") or Missed by, and the words
-(`paceNote`, `paceLine`, `paceRows`, `checkpointRow`, `paceMark`,
-`challengePaceWords`); the figure formatter is passed in
-(`trackerPage.js#goalFigureWords`), so it imports no page words. The goal's
-figures move together (`mapGoalFigures`: a connection's re-scale, a
-measure's change), and a checkpoint at or past the target, or dated after
-By when, blocks Save (`checkpointProblem`, `trackerForm.js#CHECKPOINT_BLOCKER`).
-Derived, never stored; nothing server side (the consumer, SQL, AppView and
-MCP are unchanged). UI (no artboard; spec §6 "Pace toward a goal"): By
-when and Checkpoints under the goal's amount in a tracker's Goal section
-and New tracker's goal step (`settings/GoalPlanFields.jsx` in
-`GoalFields.jsx`, over `goalForm.js#formBuilds`, `checkpointIssues`,
-`nextCheckpoint`); the goal's words end "by 31 Dec" (`goalText.js#goalClause`,
-`trackerForm.js#goalLineFor`); a number tracker's head says the pace in its
-note and marks the bar (`trackerPage.js#heroModel`, `ui/ProgressBar`'s
-`mark` through `SolidHero`'s `progress.mark`); Pace and Checkpoints after
-the metric tiles (`trackerPage.js#goalPlanSections`,
-`TrackerBody.jsx#GoalPlan`; the goal's figure as their meta where the head
-doesn't print it, `headCarriesGoal`); a challenge counting up to a target
-says your pace under your figure and on Home's card
-(`challengeView.js#paceLine(v, status, lifecycle, now)`, `Challenge.jsx`,
-`HomeChallenge.jsx`). Someone else's tracker, Trackers' rows, the board,
-Home's tracker rows and the check-in don't say it (spec §10.33). Preview:
-`--variant pace` (`detail:Books`, `detail:Sketchbook`, `settings:Books/goal`).
+**Pace toward a goal** (P9.2 and P9.3, D-30). A reach goal that
+builds over time (a total in all, a count of entries, rows or matches, a
+latest reading; not an average, a total per period, a per-day reading
+such as a counter's or a daily cadence's unless it comes down, nor a
+workout's moving time: `utils/goalPace.js#buildsOverTime`) may carry By
+when (`goal.deadline`) and checkpoints (`goal.checkpoints[]`, at most 12,
+the `#checkpoint` def `{ value, date?, name? }`), and a total or a count
+may count only from its start (`goal.countFrom: 'start'`, knownValues
+`all`, `start`, absent = all), all three byte-identical on the five
+`#goal` copies (the challenge's `#goal` carries none), with
+`goal.startDate`, the plan's start, stamped when the first is set and
+re-stamped by a copy or Start again. Days are stored as the day's noon UTC
+(`dates.js#dayStamp`, read by `stampDay`). The goal engine reads
+`countFrom` itself (`goals.js#countFromDay`: entries before the start
+day's are left out of `deriveReach` and `goalSeriesDays`, the tracker's
+`createdAt` when there is no `startDate`), so every reader of the goal's
+status agrees. `utils/goalPace.js` holds every pace rule (pure;
+`check-goal-pace`): the plan (`goalPlan`) runs from where the goal stood
+on its start day (0 counting from it) through each dated checkpoint (one
+missed bends the line through where the goal stood on its day) to the
+target at the deadline, or with no deadline to the last dated checkpoint
+(`plan.end`), a dated point at the end of its day; on pace or behind by
+how much (a count in whole numbers), At this rate once a tenth of the
+plan has gone (3 to 14 days) and only where it agrees with the pace,
+To get there (`rateWords`), each checkpoint Reached, next, or Missed by,
+Start again (`canStartAgain`, `restartedGoal`, `startAgainGoal`,
+`startAgainWords`: the same plan from today or the day after a date gone
+by within the month, whole months kept, counting from the new start), and
+the words (`paceNote`, `paceLine`, `paceShort`, `paceRows`,
+`checkpointRow`, `paceMark`, `challengePaceWords`); the figure formatter
+is passed in (`trackerPage.js#goalFigureWords`), so it imports no page
+words. The goal's figures move together (`mapGoalFigures`), and a
+checkpoint at or past the target, dated after By when or before the
+plan's start, or not past one dated before it, blocks Save
+(`checkpointIssuesFor`, `checkpointProblem`,
+`trackerForm.js#CHECKPOINT_BLOCKER`). The goal form keeps a reach's
+cadence and a reading's period it doesn't show (`goalForm.js#keptShape`).
+Derived, never stored; nothing server side (the consumer, SQL, AppView
+and MCP are unchanged). UI (no artboard; spec §6 "Pace toward a goal"):
+Counts (Everything or From a date), By when and Checkpoints under the
+goal's amount in a tracker's Goal section and New tracker's goal step
+(`settings/GoalPlanFields.jsx` in `GoalFields.jsx`, over
+`goalForm.js#formBuilds`, `formCanCountFrom`, `checkpointIssues`,
+`nextCheckpoint`; `?add=checkpoint` opens it with one added); the goal's
+words end "by 31 Dec" or "from 1 Jan to 31 Dec" (`goalText.js#goalSpan`,
+`trackerForm.js#goalLineFor`); a number tracker's head says "Since 9 Oct"
+for a goal counting from a date, the pace in its note and marks the bar
+(`trackerPage.js#heroModel`, `ui/ProgressBar`'s `mark`); Pace and
+Checkpoints after the metric tiles, with Start again (Undo) and Add
+(`trackerPage.js#goalPlanSections`, `TrackerBody.jsx#GoalPlan`; a metric
+tile repeating the plan's figure left out, `planFigureSpec`); the pace in
+a few words (`goalPace.js#paceShort`, `trackerPage.js#paceClause`,
+`paceReading`) on Trackers' rows and board tiles (`boardTiles.js`), Home's
+rows (`homeModel.js#trackerSubtitle`), the check-in's card and summary
+(`checkinFlow.js#cardMeta`, `answerReading`; "past 31 Dec" alone only
+after a line printing "of 24 books", `paceReading`'s `line`); a
+checkpoint reached toasts (`completions.js`' `checkpoint` events,
+`app/effects/GoalWatcher.jsx`; an edit to the goal is never a completion,
+`goalSignature`); a
+challenge counting up to a target says your pace under your figure and on
+Home's card (`challengeView.js#paceLine(v, status, lifecycle, now, {
+withTarget })`, `groups.js#challengeFigure`, `Challenge.jsx`,
+`HomeChallenge.jsx`). Someone else's tracker doesn't say it (spec
+§10.33). Preview: `--variant pace` (`detail:Books`, `detail:Sketchbook`,
+`detail:Films`, `settings:Books/goal`, `checkin:evening`).
 
 **Private fields** (P8.3, D-26). A form (dataset) column's `#field` may carry
 `visibility` (`public`, `unlisted`, `private`: knownValues, absent = public),

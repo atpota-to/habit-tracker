@@ -257,8 +257,10 @@ Flags
                        whose routes are parts in the personal space with --spaces, nowhere with
                        --spaces off or without it; with --social Mira's Running, her public
                        routes on the Friends feed), pace (Books and Sketchbook, goals with a
-                       date and checkpoints: detail:Books, settings:Books/goal; Autumn
-                       kilometres counting up to 100 km: its pace on the challenge and Home);
+                       date and checkpoints, asked last in the evening check-in:
+                       detail:Books, settings:Books/goal; Films, counting from its start,
+                       its date gone by, Start again: detail:Films; Autumn kilometres
+                       counting up to 100 km: its pace on the challenge and Home);
                        comma-separate to combine. first-run expects data-app="onboarding"
   --now <iso>          the fixture's moment AND the browser clock (default: the artboards'
                        ${ARTBOARD_NOW}; \`now\` is the real time; a bare date means local noon)

@@ -363,13 +363,18 @@ Private: `clamp01`, `startOfDay`, `targetFraction`, `latestReading`,
 | `goalTargetSpan` | `(form, ctx) → {min, max}` | picker span (scaled) |
 | `goalFormPace` | `(form, ctx) → string` | "That is 2.9 km a day." |
 | `goalFormDuration` | `(form) → string` | "That is 2h 15m." |
-| `formBuilds`, `checkpointIssues`, `nextCheckpoint`, `CHECKPOINT_NAME_MAX` | P9.2 | By when and checkpoints in the form (not yet ported: `goalPace.js` below) |
+| `formBuilds`, `formCanCountFrom`, `formCountsFrom`, `formStartDay`, `checkpointIssues`, `markedCheckpoints`, `nextCheckpoint`, `CHECKPOINT_NAME_MAX` | P9.2, P9.3 | Counts, By when and checkpoints in the form (not yet ported: `goalPace.js` below) |
 
-**`goalPace.js`** (P9.2, D-30; web only so far, asserted by
+**`goalPace.js`** (P9.2 and P9.3, D-30; web only so far, asserted by
 `scripts/check-goal-pace.mjs`): which reach goals build over time, the plan
-from `startDate` through the dated checkpoints to the deadline, behind or on
-pace, At this rate, To get there, each checkpoint's state, the bar's mark
-and the challenge's pace words. Port it with `goals.js#goalSeriesDays`; the
+from `startDate` through the dated checkpoints (a missed one through the
+figure on its day) to the deadline or the last dated checkpoint, behind or
+on pace, At this rate (only where it agrees), To get there, each
+checkpoint's state, the bar's mark, Start again (`restartedGoal`,
+`startAgainGoal`, `startAgainWords`, `canStartAgain`), the few words other
+surfaces print (`paceShort`) and the challenge's pace words. Port it with
+`goals.js#goalSeriesDays` and `countFromDay` (a goal counting from its
+start, `countFrom`), and `dates.js#dayStamp`/`stampDay`; the
 words are `docs/design/spec.md` §6 "Pace toward a goal" and §7 "Pace words",
 the model `docs/tracker-framework-build-spec.md` §11.
 
@@ -582,7 +587,7 @@ id)`, `restoreStep(steps, removed, index)`, `moveStep(steps, id, dir)`,
 Out-of-scope deps: `kinds.hasActiveGoal`, `spaceUri.spaceOfUri`,
 `trackerPage.goalRowWords(tracker)`, `trackerDraft.clampText`.
 
-`completions.js`: `completionSnapshot(trackers, entriesByTracker)`,
+`completions.js`: `completionSnapshot(trackers, entriesByTracker, { partsState, prev, now })`, `checkpointKey(c)`, `goalSignature(goal)`,
 `completionEvents(prev, next, trackers)`, `completionTitle(event)`.
 
 ### 1.17 `game.js`, `gameScorecard.js`, `cricket.js`, `constants/gamePresets.js`
@@ -2401,10 +2406,18 @@ const BINDABLE = ['number', 'rating', 'duration', 'toggle']
                 : numStr(target, scale) || (bounds && type === 'reach' ? String(bounds.max) : '')
   startValue = numStr(g.startValue, scale)
   min = numStr(g.min, scale) || (bounds && type === 'range' ? String(bounds.min) : ''); max likewise with bounds.max
-  deadline = isoToDate(g.deadline)                 // local day or ''
-  startDate = g.startDate || ''; checkpoints = checkpointForms(g.checkpoints, ctx)   // P9.2
-  scope = g.scope || 'current'; period = g.period || 'week'
-  sumPeriod = g.aggregation === 'sum' && g.period ? g.period : 'all'
+  deadline = stampDay(g.deadline); deadlineRead = deadline; deadlineStored = g.deadline (string) || ''   // P9.2: a day key or ''
+  startDate = stampDay(g.startDate); startRead = startDate; startStored = g.startDate (string) || ''
+  planned = type === 'reach' && (!!deadline || checkpoints.length > 0)   // its start is kept, never re-stamped
+  countFrom = g.countFrom === 'start' ? 'start' : 'all'                   // P9.3
+  checkpoints = checkpointForms(g.checkpoints, ctx)   // each { value, read, stored, date, dateRead, dateStored, name }; a time ctx's in hours
+  reachKept = type === 'reach' && g.basis !== 'count' && (g.cadence || (aggregation === 'latest' && g.period))
+    ? { aggregation, sumPeriod: g.period || 'all', period: g.period || 'all', cadence: g.cadence ? { ...g.cadence } : null,
+        latestPeriod: aggregation === 'latest' ? g.period || '' : '' } : null   // P9.3: what the form doesn't edit
+  scope = g.scope || 'current'; period = g.period || (g.aggregation === 'mean' ? 'all' : 'week')
+  sumPeriod = g.aggregation === 'sum' ? g.period || 'all'
+            : g.aggregation === 'mean' && ['day','week','month'].includes(g.period) ? g.period
+            : time ? 'week' : 'all'
   rollingWindowDays = g.rollingWindowDays ? String(it) : '7'
   ```
   (A time form's `targetValue` is `numStr(seconds, 0)`, unused by the time
@@ -2416,18 +2429,24 @@ const BINDABLE = ['number', 'rating', 'duration', 'toggle']
            rate = clamp(floor(Number(f.rate) || 0), 0, 100); rate > 0 → cadence.rate = rate
            → { type: 'streak', cadence }                        // no basis written
   bind = basis ? { basis, ...(bindKey ? { key: bindKey } : {}) } : {}
-  reach  → g = { type: 'reach', ...bind }
-           count ctx → g.basis = 'count'; g.targetValue = max(0, floor(Number(f.targetValue) || 0))
-           else → g.aggregation = f.aggregation || defaultAgg(...); g.direction = f.direction || 'increase'
-                  g.targetValue = time ? hmsToSeconds({ hours: f.targetHours, minutes: f.targetMinutes }) : toStored(Number(f.targetValue) || 0, scale)
-                  !time && String(f.startValue ?? '').trim() !== '' → g.startValue = toStored(Number(f.startValue) || 0, scale)
-                  mean → g.scope = f.scope || 'current'; g.period = f.period || 'week'
-                         rolling → g.rollingWindowDays = max(1, floor(Number(f.rollingWindowDays) || 7))
-                  sum && f.sumPeriod && f.sumPeriod !== 'all' → g.period = f.sumPeriod; g.scope = 'current'
-           formBuilds(f, ctx) →                                 // P9.2 (D-30): a count, a latest reading, a sum in all
-             deadline = dateToIso(f.deadline); if deadline → g.deadline
-             cps = checkpointsFromForm(f.checkpoints, ctx, !!deadline, g.direction); cps.length → g.checkpoints = cps
-             (deadline || cps.length) && f.startDate → g.startDate = f.startDate
+  reach  → figures = count ctx ? { targetValue: max(0, floor(Number(f.targetValue) || 0)) }
+                    : { targetValue: time ? hmsToSeconds({ hours: f.targetHours, minutes: f.targetMinutes }) : toStored(Number(f.targetValue) || 0, scale),
+                        ...(!time && String(f.startValue ?? '').trim() !== '' ? { startValue: toStored(...) } : {}) }
+           g = withFigures(reachShape(f, ctx), figures)        // the figures after `direction` (a count's after `basis`/`key`)
+           reachShape: { type: 'reach', ...bind }; count ctx → basis = 'count', done
+                       aggregation = f.aggregation || defaultAgg(...); direction = f.direction || 'increase'
+                       mean && f.period && f.period !== 'all' → scope = f.scope || 'current'; period = f.period
+                              rolling → rollingWindowDays = max(1, floor(Number(f.rollingWindowDays) || 7))
+                       sum && f.sumPeriod && f.sumPeriod !== 'all' → period = f.sumPeriod; scope = 'current'
+                       kept = keptShape(f): f.reachKept while f.aggregation is its aggregation (and, a sum, its
+                              sumPeriod; a mean, its period) → its cadence; a latest reading's period   // P9.3
+           formBuilds(f, ctx) →                                 // goalPace#buildsOverTime on the goal built
+             deadline = storedDay(f.deadline, f.deadlineRead, f.deadlineStored); if deadline → g.deadline
+                        // the stored string while the day is the one read, else dayStamp(day): its noon UTC
+             cps = checkpointsFromForm(f.checkpoints, ctx, g.direction); cps.length → g.checkpoints = cps   // dates with or without a deadline
+             formCountsFrom(f, ctx) → g.countFrom = 'start'     // P9.3: a sum or a count, Counts: From a date
+             start = storedDay(f.startDate, f.startRead, f.startStored)
+             (deadline || cps.length || countFrom) && start → g.startDate = start
   range  → { type: 'range', ...bind, min: toStored(Number(f.min) || 0, scale), max: toStored(Number(f.max) || 0, scale) }
   limit  → { type: 'limit', ...bind, targetValue: time ? hms : toStored(...), direction: 'decrease', cadence: { frequency: f.frequency || 'daily' } }
   other  → { type }
@@ -2686,7 +2705,11 @@ last entry of today); `withUnit(s, unit) = `${s}${unit ? ` ${unit}` : ''}``.
 ```js
 paceFor(tracker):  no goal type → null
    tScale = number ? scale : 0; per = { daily: 1, weekly: 7, monthly: 30, yearly: 365 }[cadence.frequency || 'daily'] || 1
-   reach with target → sum ? target / per : target          (REAL)
+   reach with target → target = REAL target
+       counted = basis === 'count' || list || game              // a count sums, as goalPace.reachAggOf reads it
+       !counted && aggregation !== 'sum' → target
+       cadence.frequency → target / per
+       days = { day: 1, week: 7, month: 30, year: 365 }[period]; days ? target / days : null   // in all builds over time (D-30)
    limit with target → target; range with max → max; streak → habitTarget(tracker); else null
 keptOnDate(tracker, entries, date, now, ctx) → bool | null   (owned by the kept.js spec)
 ```
@@ -3283,20 +3306,32 @@ export const SELECT_AT = 12
 #### 2.18.3 `completions.js`
 
 ```
-completionSnapshot(trackers, entriesByTracker):
+completionSnapshot(trackers, entriesByTracker, { partsState, prev = null, now }):
    for t of trackers, not archived:
-      project → p = projectProgress(t, trackers, entriesByTracker); complete = !p.indeterminate && p.percent >= 1 && p.total > 0
-      goal type set → complete = deriveGoalStatus(t, entriesByTracker[t.uri] || []).met === true     // real clock in JS
-      met.set(uri, complete)
+      not a project, goal type set → goals.set(uri, goalSignature(goal))      // its shape, keys sorted
+      project → p = projectProgress(t, trackers, entriesByTracker, { partsState }); held = p.indeterminate && a step is held
+                complete = !p.indeterminate && p.percent >= 1 && p.total > 0
+      goal type set → held = !!goalPartsHold(t, entries, partsState); complete = !held && deriveGoalStatus(t, entries).met === true
+      !held → met.set(uri, complete); held and prev.met has it → met.set(uri, prev.met.get(uri))
+      not a project, goal has checkpoints and hasPlan(t) (D-30):
+         held → keep prev.checkpoints' map for uri
+         else plan = goalPlan(t, entries, { now }) → checkpoints.set(uri, Map(checkpointKey(c) → { reached: c.state === 'reached', name: c.name || '' }))
       number toggle → streaks.set(uri, streakMilestone(habitStreak(entries || [], 'daily', 1)))     // real clock in JS
-   → { met: Map, streaks: Map }
+   → { met: Map, streaks: Map, checkpoints: Map, goals: Map }
+checkpointKey(c) = `${Number(c.value)}|${c.date || ''}`
+goalSignature(goal) = JSON of the goal with every object's keys sorted
 completionEvents(prev, next, trackers):
    !prev → []
    for [uri, complete] of next.met (insertion order):
-      prev.met.has(uri) && complete && !prev.met.get(uri) → { kind: substrate project ? 'project' : 'goal', uri }
+      edited = prev.goals && next.goals && prev.goals.get(uri) !== next.goals.get(uri)   // an edit is a new baseline
+      goalMet = !edited && prev.met.has(uri) && complete && !prev.met.get(uri)
+      goalMet → { kind: substrate project ? 'project' : 'goal', uri }
+      !edited && !goalMet && both snapshots have checkpoints for uri:
+         the last key reached now that prev knew as not reached → { kind: 'checkpoint', uri, key, name }   // the furthest
       next.streaks.has(uri): ms = next.streaks.get(uri); prev.streaks.has(uri) && ms && ms > (prev.streaks.get(uri) || 0)
          → { kind: 'streak', uri, milestone: ms }
-completionTitle(e): project 'Project complete'; streak `${milestone}-day streak`; else 'Goal reached'
+completionTitle(e): project 'Project complete'; checkpoint name ? `${name} reached` : 'Checkpoint reached';
+   streak `${milestone}-day streak`; else 'Goal reached'
 ```
 
 Swift: ordered `[(uri, Bool)]` arrays (or an `OrderedDictionary`-free pair of

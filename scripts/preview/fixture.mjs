@@ -235,9 +235,14 @@ export const CHECKIN_DEVICE_KEYS = {
 //                 profile): 40 notes by 40 days from now, started 30 days
 //                 ago, checkpoints 10 (15 days ago, missed) and 20 "Half
 //                 the book" (10 days ahead); 8 notes, so it is behind.
-//                 Autumn kilometres counts up to 100 km (1000 at scale
-//                 1), so the
-//                 challenge's page and Home's card say its pace: P9.2
+//                 Both are asked last in the evening check-in. Films
+//                 (number · value, films, slate, public): 12 counting from
+//                 its start 100 days ago, by 10 days ago, a checkpoint 6
+//                 (55 days ago); 9 since the start (4 before it don't
+//                 count), so its date has gone by and its Pace section
+//                 offers Start again. Autumn kilometres counts up to 100
+//                 km (1000 at scale 1), so the challenge's page and Home's
+//                 card say its pace: P9.2
 export const FIXTURE_VARIANTS = ['artboard', 'evening:<0-6>', 'evening:done', 'no-checkins', 'random-due', 'count', 'first-run', 'legacy-extra', 'depth', 'double-stop', 'journal', 'dashboards', 'connected', 'no-trackers', 'all-archived', 'reminders-off', 'measured', 'metrics', 'private-fields', 'areas', 'workouts', 'routes', 'pace']
 
 // The plain flags parseVariant accepts: every listed variant but the
@@ -1952,6 +1957,10 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
   }
 
   // ======================================================== pace only
+  // Books and Sketchbook are asked last in the evening check-in (its card
+  // says the pace after the figure: "15 of 24 books, on pace").
+  let paceBooks = null
+  let paceSketch = null
   // D-30, P9.2: goals with a date and checkpoints. Books, a number total in
   // all (24 books ten weeks from now, started 120 days ago, three
   // checkpoints on the way, one named): on pace, its head's bar marked, the
@@ -1960,7 +1969,7 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
   // pace, the figure and the pace in Pace's meta and line (a journal's head
   // is its week), its first checkpoint missed.
   if (has('pace')) {
-    const books = tracker('number', 120, {
+    const books = (paceBooks = tracker('number', 120, {
       name: 'Books',
       description: 'Finished ones only.',
       prompt: 'Finish a book today?',
@@ -1984,10 +1993,10 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
         ],
       },
       visibility: 'public',
-    })
+    }))
     // 15 books, one every eight days from 115 days ago.
     for (let i = 0; i < 15; i++) numberEntry(books, at(now, 115 - 8 * i, 21, 10), 1)
-    const sketch = tracker('list', 30, {
+    const sketch = (paceSketch = tracker('list', 30, {
       name: 'Sketchbook',
       description: 'A page a day, when it happens.',
       prompt: 'Draw anything today?',
@@ -2006,9 +2015,35 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
         ],
       },
       visibility: 'unlisted',
-    })
+    }))
     const PAGES = ['Kettle', 'Hands', 'The window', 'Bike', 'Shoes', 'Mug', 'A pear', 'The street']
     PAGES.forEach((text, i) => note(sketch, at(now, 28 - i * 4, 20, 40), text, 60))
+    // Films: 12 films counting from its start 100 days ago, by 10 days ago;
+    // 9 watched (and 4 before the start, which don't count), so its date has
+    // gone by: "3 films to go", and Start again on its Pace section.
+    const films = tracker('number', 160, {
+      name: 'Films',
+      description: 'At home or out.',
+      inputMethod: 'value',
+      unit: 'films',
+      scale: 0,
+      color: 'slate',
+      icon: '🎬',
+      goal: {
+        type: 'reach',
+        basis: 'value',
+        aggregation: 'sum',
+        direction: 'increase',
+        targetValue: 12,
+        deadline: iso(dayOf(now, 10)),
+        startDate: iso(dayOf(now, 100)),
+        countFrom: 'start',
+        checkpoints: [{ value: 6, date: iso(dayOf(now, 55)) }],
+      },
+      visibility: 'public',
+    })
+    for (let i = 0; i < 4; i++) numberEntry(films, at(now, 150 - 10 * i, 21, 30), 1)
+    for (let i = 0; i < 9; i++) numberEntry(films, at(now, 95 - 10 * i, 21, 30), 1)
   }
 
   // ======================================================== journal only
@@ -2266,8 +2301,8 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
   const checkinList = [
     { id: 'morning', name: 'Morning', trackers: MORNING.map((t) => t.uri), schedule: { kind: 'times', count: 1 } },
     // private-fields: Ride asked last, added this evening before it asks;
-    // workouts: Running after it, added then too.
-    { id: 'evening', name: 'Evening', trackers: [...EVENING, ...(has('private-fields') && ride ? [ride] : []), ...(running ? [running] : [])].map((t) => t.uri), schedule: { kind: 'times', count: 1 } },
+    // workouts: Running after it, added then too; pace: Books and Sketchbook.
+    { id: 'evening', name: 'Evening', trackers: [...EVENING, ...(has('private-fields') && ride ? [ride] : []), ...(running ? [running] : []), ...(paceBooks ? [paceBooks, paceSketch] : [])].map((t) => t.uri), schedule: { kind: 'times', count: 1 } },
     // Paused: live, it would ask for Mood by day and contradict D4's "Not
     // rated yet". Mood stays in the evening too.
     {

@@ -84,6 +84,19 @@ if (readLexicon('challenge')?.defs?.goal?.properties?.checkpoints || readLexicon
   console.error('✗ challenge: its #goal takes no checkpoints (D-30)')
   errors++
 }
+// What a total counts from (D-30): 'all' or 'start', never on a challenge,
+// whose own days decide what it counts.
+{
+  const cf = readLexicon('number')?.defs?.goal?.properties?.countFrom
+  if (!cf || cf.type !== 'string' || JSON.stringify(cf.knownValues) !== JSON.stringify(['all', 'start'])) {
+    console.error("✗ #goal.countFrom: a string, knownValues ['all', 'start'] (D-30)")
+    errors++
+  }
+  if (readLexicon('challenge')?.defs?.goal?.properties?.countFrom) {
+    console.error('✗ challenge: its #goal takes no countFrom (D-30)')
+    errors++
+  }
+}
 parity('metric', ['number', 'time', 'dataset'])
 for (const n of ['number', 'time', 'dataset']) {
   const m = readLexicon(n)?.defs?.main?.record?.properties?.metrics

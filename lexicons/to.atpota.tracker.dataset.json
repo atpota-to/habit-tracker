@@ -335,7 +335,15 @@
         "startDate": {
           "type": "string",
           "format": "datetime",
-          "description": "reach with a deadline or checkpoints (decision D-30): when the run toward them began, stamped when the first of them is set. The pace line starts here, from the figure the goal stood at that day. Absent: the tracker's createdAt. It never changes what the goal counts."
+          "description": "reach with a deadline or checkpoints (decision D-30): when the run toward them began, stamped when the first of them is set. The pace line starts here, from the figure the goal stood at that day. Absent: the tracker's createdAt. It changes what the goal counts only with countFrom 'start'."
+        },
+        "countFrom": {
+          "type": "string",
+          "knownValues": [
+            "all",
+            "start"
+          ],
+          "description": "reach that sums with no period (a total in all, a count; D-30): what the goal counts. 'start': only entries on or after startDate's day (a dated goal begun afresh or renewed, '24 books from 1 Jan to 31 Dec'), absent startDate the tracker's createdAt. 'all' (or absent): every entry. Ignored on any other goal."
         },
         "checkpoints": {
           "type": "array",

@@ -37,7 +37,8 @@ import { formatNum } from './format.js'
 import { formatDurationPadded } from './duration.js'
 import { dayKey, parseDayKey, weekWindow, weekdayName, shortDate } from './dates.js'
 import { valuesByDate } from './metrics.js'
-import { deriveGoalStatus } from './goals.js'
+import { countFromDay, deriveGoalStatus } from './goals.js'
+import { dayText } from './goalPace.js'
 import { durationByCategory } from './analytics.js'
 import { fmtReal, fmtShort } from './readings.js'
 import { paceFor } from './kept.js'
@@ -45,7 +46,7 @@ import { countsRecords, hasConnection, unitFor } from './connection.js'
 import { resolveMilestones, stepsInOrder } from './project.js'
 import { lastSession } from './dataset.js'
 import { matchRecord, recordLine } from './game.js'
-import { visibilityOf, rowWords, goalScopeOf, latestPerDay, scopeWords, listWords, figureSpec, repeatsFigure, metricNothingWords, workoutWeek, workoutRowWords, noWorkoutsYet } from './trackerPage.js'
+import { visibilityOf, rowWords, goalScopeOf, latestPerDay, scopeWords, listWords, figureSpec, repeatsFigure, metricNothingWords, workoutWeek, workoutRowWords, noWorkoutsYet, paceClause } from './trackerPage.js'
 import { deriveMetrics, metricsOf } from './trackerMetrics.js'
 import { figureUnit, isMeasured, measuredFigure } from './figures.js'
 import { measuredChange, measuredOf } from './figureHelpers.js'
@@ -120,7 +121,23 @@ function axis(win) {
  *
  * @param {{ now?: Date, weekOffset?: number, ctx?: object, liveSeconds?: number }} [opts]
  */
-export function tileModel(tracker, entries = [], { now = new Date(), weekOffset = 0, ctx, liveSeconds = 0 } = {}) {
+export function tileModel(tracker, entries = [], opts = {}) {
+  const m = baseTile(tracker, entries, opts)
+  // A goal with a date or checkpoints (D-30) says its pace on this week's
+  // tile: after what is left where the note says it ("9 books to go, on
+  // pace"), as the note where there is none, else as the caption (a
+  // journal's, a form's, a workout's; phone half tiles keep their own).
+  if ((opts.weekOffset || 0) !== 0 || tracker?.value?.archivedAt) return m
+  const pace = paceClause(tracker, entries, { now: opts.now || new Date(), partsState: opts.ctx?.partsState, line: m.unit || '' })
+  if (!pace) return m
+  const out = { ...m, summary: m.summary ? `${m.summary}, ${pace}` : m.summary }
+  if (/ to (go|lose)$/.test(m.note || '')) out.note = `${m.note}, ${pace}`
+  else if (!m.note && (m.kind === 'bars' || m.kind === 'boxes' || m.kind === 'trend' || m.kind === 'text' || m.kind === 'ring' || substrateOf(tracker) === 'game')) out.note = capWord(pace)
+  else if (!m.caption) out.caption = capWord(pace)
+  return out
+}
+
+function baseTile(tracker, entries = [], { now = new Date(), weekOffset = 0, ctx, liveSeconds = 0 } = {}) {
   const v = tracker?.value || {}
   const name = v.name || 'Untitled'
   const substrate = substrateOf(tracker)
@@ -354,7 +371,8 @@ export function tileModel(tracker, entries = [], { now = new Date(), weekOffset 
     }
     const current = period === 'week' ? weekTotal : Number(deriveGoalStatus(tracker, entries || [], { now })?.current) || 0
     const left = Math.max(0, round(target - current))
-    const when = period === 'week' ? scope : period ? scopeWords(period) : 'so far'
+    const since = period ? '' : countFromDay(g, 'sum', tracker)
+    const when = period === 'week' ? scope : period ? scopeWords(period) : since ? `since ${dayText(since, now)}` : 'so far'
     const togo = period === 'week' ? '' : period ? ` ${scopeWords(period)}` : ''
     // What is left, in words: a measured one is the difference its reader reads.
     const leftText = measuredChange(tracker, current, target)?.text ?? withUnit(fmtReal(left, scale), unit)
@@ -518,7 +536,9 @@ function workoutTile(tracker, entries, { name, now, weekOffset, ctx, scope, base
 export function rowReading(tracker, entries = [], { now = new Date(), ctx, running = null, liveSeconds = 0 } = {}) {
   const v = tracker?.value || {}
   const base = rowFigure(tracker, entries, { now, ctx, running, liveSeconds })
-  const bits = [base]
+  // A goal with a date or checkpoints says its pace after the figure (D-30):
+  // "15 of 24 books · on pace", "Last note today · 7 notes behind the pace".
+  const bits = [base, paceClause(tracker, entries, { now, partsState: ctx?.partsState, line: base })]
   if (hasConnection(tracker)) bits.push('automatic')
   const vis = visibilityOf(tracker)
   if (vis.kind === 'off-profile') bits.push('off your profile')

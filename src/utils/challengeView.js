@@ -15,6 +15,7 @@ import { formatDurationPadded } from './duration.js'
 import { figureUnit, isMeasured, measuredFigure } from './figures.js'
 import { statusFigureOpts } from './figureHelpers.js'
 import { challengePaceWords } from './goalPace.js'
+import { challengeFigure, dayOf } from './groups.js'
 
 const MS_DAY = 86400000
 
@@ -108,8 +109,11 @@ export function readingText(status, fmt = formatNum, opts = {}) {
 /**
  * A challenge's pace (D-30 §6), under your figure on its page and after the
  * gap on Home's card: "On pace, 462 km at this rate." ("On pace." until a
- * tenth of its days have gone) or "Behind the pace, 10.2 km a day reaches
- * 400 km." ('' when it says nothing: before the start or after the end,
+ * tenth of its days, at least 3 and at most 14, have gone; on its last day
+ * what is left, "On pace, 10 km today gets you there.") or "Behind the pace,
+ * 10.2 km a day gets you there." (Home's card, `withTarget`, names the
+ * target: "… reaches 400 km."), in the challenge's own nouns and units
+ * (groups.js#challengeFigure). '' when it says nothing: before the start or after the end,
  * once the figure reaches the target, a figure stopped or not known yet, or
  * a goal that isn't a total counting up from nothing: a streak, a limit, a
  * range, an average, a latest reading, a project's steps). The line runs
@@ -119,31 +123,24 @@ export function readingText(status, fmt = formatNum, opts = {}) {
  * @param {object} status  your standing (challengeProgressFor / standingFor)
  * @param {'upcoming'|'active'|'ended'} lifecycle
  */
-export function paceLine(v, status, lifecycle, now = new Date()) {
+export function paceLine(v, status, lifecycle, now = new Date(), { withTarget = false } = {}) {
   if (!status || status.indeterminate || status.stopped || lifecycle !== 'active') return ''
   if (status.type !== 'reach' || status.direction === 'decrease' || status.met) return ''
   const g = v?.goal || {}
   const counts = g.basis === 'count' || v?.substrate === 'list' || v?.substrate === 'game'
   if (!counts && (g.aggregation || 'latest') !== 'sum') return ''
   if (!v?.startDate || !v?.endDate) return ''
-  const r = readingFormat(v, status)
-  const unit = r.unit ?? (status.unit || '')
-  const time = r.fmt === formatDurationPadded
-  const measured = r.unit !== undefined
-  const fig = (n, o = {}) => {
-    const x = Math.abs(Number(n) || 0)
-    const places = o.places ?? (counts || x >= 100 ? 0 : 1)
-    const text = time ? formatDurationPadded(x) : measured ? r.target(x) : formatNum(Math.round(x * 10 ** places) / 10 ** places)
-    return unit ? `${text} ${unit}` : text
-  }
+  // The challenge's own nouns and units, as its rule and board write them.
+  const fig = challengeFigure(v)
   return challengePaceWords({
     current: status.current,
     target: status.target,
-    startDay: String(v.startDate).slice(0, 10),
-    endDay: String(v.endDate).slice(0, 10),
+    startDay: dayOf(v.startDate),
+    endDay: dayOf(v.endDate),
     now,
     fig,
     whole: counts,
+    reaches: withTarget ? fig(status.target) : '',
   })
 }
 

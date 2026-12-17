@@ -2146,15 +2146,15 @@ await check('routes: README and --help', () => {
   ok(help.includes('with --spaces or --spaces off, every row with the space fakes on or said off') && readme.includes('`--all --spaces` and `--all --spaces off` (P8.6)'), 'README and --help: --all takes --spaces [off]')
 })
 
-// P9.2 (D-30): the pace variant's two trackers are named, it clashes with
+// P9.2 and P9.3 (D-30): the pace variant's three trackers are named, it clashes with
 // no-trackers and all-archived, and the README and --help say it.
 await check('pace: the shot names (tracker-books-pace…), the clashes refused; README and --help', () => {
-  eq(listNames('--variant', 'pace', 'detail:Books', 'detail:Sketchbook', 'settings:Books/goal', 'detail:Run'), ['tracker-books-pace', 'tracker-sketchbook-pace', 'tracker-books-edit-goal-pace', 'tracker-run-pace'])
+  eq(listNames('--variant', 'pace', 'detail:Books', 'detail:Sketchbook', 'detail:Films', 'settings:Books/goal', 'detail:Run'), ['tracker-books-pace', 'tracker-sketchbook-pace', 'tracker-films-pace', 'tracker-books-edit-goal-pace', 'tracker-run-pace'])
   for (const v of ['pace,no-trackers', 'pace,all-archived']) ok(shootList('--variant', v, '/').status !== 0, `${v} is refused`)
   const readme = readFileSync(fileURLToPath(new URL('./preview/README.md', import.meta.url)), 'utf8')
   const help = shootList('--help').stdout.replace(/\s+/g, ' ')
   ok(readme.includes('| `pace` |') && readme.includes('"9 books to go, on pace for 27 Dec."') && readme.includes('"Behind the pace, 3.7 km a day reaches 100 km."'), 'the README’s variant row')
-  ok(help.includes('pace (Books and Sketchbook, goals with a date and checkpoints: detail:Books, settings:Books/goal'), '--help has the variant')
+  ok(help.includes('pace (Books and Sketchbook, goals with a date and checkpoints, asked last in the evening check-in: detail:Books, settings:Books/goal; Films, counting from its start'), '--help has the variant')
 })
 
 // The default fakes as they were before P8.3 (the digests of their JSON, at

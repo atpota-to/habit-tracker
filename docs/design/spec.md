@@ -1340,56 +1340,119 @@ Just you).
   reading) may have a date to reach it by and checkpoints on the way. A goal
   that starts again each day, week or month (a counter's reading is the
   day's), a streak, a range, a limit and a workout's moving time take
-  neither. Built from Field (a date), Stepper, FieldLabel, Button and
-  IconButton in settings, and ProgressBar's `mark`, Section, List and
-  ListRow on the page.
+  neither. Built from Field (a date), Segmented, Stepper, FieldLabel,
+  Button and IconButton in settings, and ProgressBar's `mark`, Section,
+  List and ListRow on the page.
   - **Settings** (the Goal section, and New tracker's goal step). Under the
-    goal's amount, **By when** (a date, optional), then **Checkpoints**:
-    each a row with its figure (a Stepper in the goal's own unit, as the
-    goal is typed), its date (only while By when is set, optional) and a
-    name (optional), with Remove (with Undo); then Add a checkpoint, which
-    starts halfway between the last one (or nothing) and the goal, at most
-    12 ("That’s 12, the most a goal holds."). A checkpoint at or past the
-    goal says "Make it less than 24 books." ("more than 75 kg" for a goal
-    coming down), one dated after By when "Make it on or before 31 Dec.";
-    either stops Save ("Fix the marked checkpoint to save"). A save keeps
-    them in order (smallest first, largest first coming down); clearing By
-    when drops their dates. The goal's words end with the date: "24 books
-    in all by 31 Dec" (the Goal row, the spec line).
+    goal's amount, a total in all or a count first asks what it
+    **Counts**: Everything (every entry, as a total always has) or From a
+    date, with a **From** date (today at first, never after today): then
+    only what is logged from that day counts, so "24 books" can run again
+    next year. Then **By when** (a date, optional; "That date has gone
+    by." under one in the past), then **Checkpoints**: a card each with
+    its figure (a Stepper in the goal's own unit, as the goal is typed),
+    a Date and a Name (both optional; the name's placeholder suggests
+    "Halfway", "Three quarters" or "The last stretch" by how far along it
+    is), with Remove (with Undo); then Add a checkpoint, which starts
+    halfway from where the goal stands now (the last checkpoint, the
+    figure today or the start, whichever is furthest) to the goal, never
+    at or past it, at most 12 ("That’s 12, the most a goal holds."). A
+    checkpoint can be dated without By when: the pace then runs to the
+    last dated one, so "10 books by March" works before the year's target
+    has a date. A checkpoint at or past the goal says "Make it less than
+    24 books." ("more than 75 kg" coming down), one dated after By when
+    "Make it on or before 31 Dec.", one dated before the plan's start
+    "Make it on or after 1 Jan.", and one not past a checkpoint dated
+    before it "Make it more than 12 books, the checkpoint dated before
+    it."; each stops Save ("Fix the marked checkpoint to save"). A save
+    keeps them in order (smallest first, largest first coming down) and
+    keeps their dates when By when is cleared. The goal's words end with
+    when it runs: "24 books in all by 31 Dec", "12 films from 9 Oct to 7
+    Jan" (counting from a date), "12 films since 9 Oct" (the Goal row,
+    the spec line). Editing the goal keeps what the form doesn't show (a
+    reach's "a day" or "a week" cadence, a reading's period) while its
+    amount's shape is unchanged.
   - **The head.** A number tracker's head, which prints its goal's figure,
-    keeps it; with a date, the bar gains a mark where the pace line stands
-    today (decorative: the note says it) and the note says the pace: "17
-    books to go, on pace for 31 Dec.", "17 books to go, 3 books behind the
-    pace for 31 Dec." ("4.2 kg to lose, …" coming down), "Past 31 Dec, 3
-    books short." once the date has gone by short of it, and "Goal
-    reached." as before.
-  - **The page.** After the metric tiles and before the month, **Pace** (a
-    goal with a date): At this rate ("26 books by 31 Dec", shown once a
-    tenth of the plan has gone, at least 3 days and at most 14), To get
-    there ("2.1 books a month", "2.4 km a day": what is left over the days
-    left, per day, week or month, whichever first reads 1 or more, else
-    the lot, "2 notes in 9 days"; a reading per week, per day in its last
-    week; "3 books today" on the last day) and, once met,
-    Reached ("12 Oct"). Then **Checkpoints**: a row each, its name (or its
+    keeps it; its label is "Since 9 Oct" for a goal counting from a date
+    (else "So far"); with a date, the bar gains a mark where the pace line
+    stands today, at the whole figure the words compare for a count
+    (decorative: the note says it), and the note says the pace: "17 books
+    to go, on pace for 31 Dec.", "17 books to go, 3 books behind the pace
+    for 31 Dec." ("4.2 kg to lose, …" coming down), "3 books to go, past
+    31 Dec." once the date has gone by short of it, and "Goal reached." as
+    before. With checkpoints dated and no By when, the pace runs to the
+    last one: "on pace for Halfway by 30 Jun".
+  - **The page.** After the metric tiles and before the month, **Pace**
+    (while the line runs to a date): At this rate, shown once a tenth of
+    the plan has gone (at least 3 days and at most 14) and only where it
+    agrees with the pace's words (on pace, the day the rate gets there,
+    "24 books by 2 Dec"; behind, where it stands then, "20 books by 31
+    Dec"; a count in whole numbers, never rounded up), To get there ("2.1
+    books a month", "2.4 km a day": what is left over the days left, per
+    day, week or month, whichever first reads 1 or more, else the lot, "2
+    notes in 9 days", "4 books in 6 months" past two months, in weeks past
+    three; a reading per week, per day in its last week; "3
+    books today" on the last day) and, once met, Reached ("12 Oct").
+    Once the date has gone by, or a total or a count is met before it,
+    Pace's action is **Start again**, with what it would do beside it
+    ("Started again, it would run from 1 Jan to 31 Dec 2027."): the same
+    plan, its dates moved to start today, or the day after its date when
+    that went by within the month (renewed on 3 Jan, "by 31 Dec" runs 1
+    Jan to 31 Dec), a date a whole number of months from its start
+    staying so, a checkpoint never moved past the date, a total or a
+    count counting from the new start; it
+    saves at once and toasts "Started again: 24 books from 1 Jan to 31
+    Dec." with Undo. Then **Checkpoints**: a row each, its name (or its
     figure and date, "10 books by 30 Apr", with the figure under a name)
     and how it stands: "Reached 2 Apr" (the day the goal's figure first
     got there), the next one "3 books to go", a dated one whose day went
-    by short of it "Missed by 2 books", the rest nothing. Where the head doesn't
-    print the goal's figure (a journal, a form or a game, whose head is
-    the week), the first of the two sections carries it as its meta ("7
-    of 24 books"), and Pace says the pace as a line under its heading ("On
-    pace for 31 Dec.", "3 books behind the pace for 31 Dec."). The
-    inspector draws both, compact. Someone else's tracker, Trackers' rows,
-    the board's tiles, Home and the check-in are unchanged.
+    by short of it "Missed by 2 books", the rest nothing. A missed
+    checkpoint bends the line through where the goal stood on its day,
+    so the pace from then on is judged from there (its own row says what
+    it missed). Once none is still ahead (all reached or gone by) and the
+    goal isn't met, Checkpoints' action is **Add** (Pace's is **Add a
+    checkpoint** when the goal has none), which opens the Goal section
+    with a new checkpoint added and focused. Where the head doesn't print
+    the goal's figure (a journal, a form or a game, whose head is the
+    week), the first of the two sections carries it as its meta ("7 of 24
+    books"), and Pace says the pace as a line under its heading ("On pace
+    for 31 Dec.", "3 books behind the pace for 31 Dec.", "3 books to go,
+    past 31 Dec."); a metric tile printing the same figure is left out.
+    The inspector draws both, compact, with their actions.
+  - **Elsewhere, a few words** (the plan's pace in lower case, after the
+    figure, never on its first day, when every plan is on pace, nor once
+    met): Trackers' row ("15 of 24 books · on pace", "Last note today · 4
+    notes behind the pace"), a board tile this week (after its summary,
+    or as its note: "3 books to go, on pace"), Home's tracker rows, the
+    check-in's card beside the tracker's name ("15 of 24 books, on
+    pace", as it stood before the check-in's day) and the summary's row
+    for an answer. Past the date: "past 31 Dec" after the goal's figure
+    ("15 of 24 books"), "3 books to go, past 31 Dec" where the line prints
+    none (a toggle's "Not done yet", a counter's day). Someone else's
+    tracker and the public page show neither pace nor checkpoints.
+  - **A checkpoint reached** toasts as a goal met does, once, on the
+    change that reaches it: "Halfway reached · Books" (its name), else
+    "Checkpoint reached · Books"; a log passing two
+    says the furthest, one that meets the goal says only "Goal reached",
+    and an edit to the goal (a checkpoint added below the figure, a lower
+    target, Start again and its Undo) says nothing, nor celebrates the
+    goal. Undone (the entry deleted), the toast goes. A goal shared to
+    Bluesky as it is reached posts again only for a new start counting
+    from it, never for a date or a checkpoint added.
   - **Challenges.** A challenge counting up to a target, while it runs,
     with you in it and counting: under your figure on its page, and after
     the gap on Home's card, "On pace, 462 km at this rate." ("On pace."
-    until a tenth of its days have gone) or "Behind the pace, 13.3 km a
-    day reaches 400 km."; nothing before it starts, after it ends, once
-    your figure reaches the target, or when it counts days, a streak, an
-    average or a limit.
+    when the rate so far would fall short; nothing until a tenth of its
+    days have gone), or "Behind the pace, 13.3 km a day gets you there."
+    (Home's card, which doesn't print the target: "… reaches 400 km."),
+    in the challenge's own figures ("3 runs a week", "2h 30m a week"); on
+    its last day what is left today ("On pace, 10 km today gets you
+    there."); nothing before it starts, after it ends, once your figure
+    reaches the target, or when it counts days, a streak, an average or
+    a limit.
   - **Copies.** Duplicate and Track this too keep the date and the
-    checkpoints and start the plan on the day of the copy.
+    checkpoints and start the plan again from the day of the copy, as
+    Start again does; a challenge's template never carries them.
 - **Friends.** Pull down on a phone to read the feed again. Discover lists
   other people's public trackers, searchable and narrowed by kind, each a
   Track this too away. DD5's "You follow them on Bluesky" card hides while
@@ -1647,9 +1710,14 @@ Just you).
   where the line stands today; behind says by how much, in the goal's
   unit ("3 books behind the pace for 31 Dec."), never a percentage. At this
   rate is a projection, To get there what is left to do; neither is a
-  promise, and a goal is never called late before its date. A checkpoint
-  is a checkpoint, never a milestone (a project's steps are its
-  milestones).
+  promise, a goal is never called late before its date, and At this rate
+  never contradicts the pace beside it. Past the date the figure leads:
+  "3 books to go, past 31 Dec." A goal counting from a date says so where
+  "So far" would ("Since 9 Oct") and in its words ("from 9 Oct to 7
+  Jan"). Start again says what it would do before it is pressed and what
+  it did after, with Undo. A count is whole: "23 books", never 23.8
+  rounded to 24. A checkpoint is a checkpoint, never a milestone (a
+  project's steps are its milestones).
 - A setting that can't change says why ("fixed once you log").
 - Keep copy that changes what you do; cut copy that explains the design.
 
@@ -2412,24 +2480,31 @@ accessibility, product and privacy, a first-time user) led to:
       bsky.social; when that read fails it names the PDS's own host, and
       with neither it reads "Continue to your host".
 33. **Pace toward a goal** (P9.2; §6 "Pace toward a goal", §7 "Pace
-    words"). What it leaves open:
-    - **A dated total still counts all time.** The plan starts from where
-      the goal stood on its start day, so adding a date is fair, but
-      renewing "24 books by 31 Dec" for next year reads 24 as met already:
-      it needs a new target (48), or a way to count from the start (the
-      stored `startDate` would allow it).
-    - **Nothing toasts a checkpoint.** The goal watcher toasts the goal
-      reached; a checkpoint reached is said only on the page.
-    - **Where pace shows.** Trackers' rows, the board's tiles, Home and
-      the check-in don't say it; someone else's tracker and the public
-      page show neither pace nor checkpoints (their entries are read only
-      for metrics).
+    words"). Settled since P9.2 shipped: a total or a count can count from
+    a date (`countFrom`) and Start again renews a plan, so "24 books by 31
+    Dec" runs again next year; a checkpoint reached toasts; the pace shows
+    on Trackers' rows, the board's tiles, Home's rows and the check-in;
+    checkpoints can be dated without By when and added from the page as
+    they come. What it leaves open:
+    - **Someone else's tracker** and the public page show neither pace nor
+      checkpoints (their entries are read only for metrics).
     - **No artboard.** The bar's mark (a tick across the bar, past its
-      edges) and every word wait on an owner review.
+      edges), Start again's line and every word wait on an owner review.
     - **"How the goal changes"** was read as checkpoints shaping the plan.
       A history of a goal's own edits (its target raised in March) is not
-      kept: an edit rewrites the goal, and the plan keeps its start.
+      kept: an edit rewrites the goal, and the plan keeps its start; Start
+      again's Undo is the one way back.
     - **At this rate** is the rate since the start carried to the date,
-      not a recent average, so a slow start weighs on it for long.
+      not a recent average, so a slow start weighs on it for long; where
+      it would contradict the pace it is left out rather than explained.
+    - **A missed checkpoint re-anchors the line** at where the goal stood
+      on its day, so being on pace after one means keeping up from there;
+      its row keeps saying what it missed. The other reading (still
+      behind by what it missed) is one line to change in
+      `goalPace.js#goalPlan`.
+    - **Counting from a date is the owner's choice**, not a default: a
+      preset's dated goal counts everything, so days logged before a
+      tracker existed (back-dated) still count; Start again and a copy
+      turn it on.
     - **A challenge's pace** counts from nothing at its start (it counts
       its window) and takes no checkpoints.
