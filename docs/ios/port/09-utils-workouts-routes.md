@@ -266,7 +266,7 @@ each.
 | `simplify(points, { maxPoints, tolerance })` | fn | Douglas-Peucker on local metres, to at most `maxPoints` | here |
 | `trimEnds(points, metres, { jitter })` | fn | the along-path cut | here |
 | `encodePolyline(points, precision)` | fn | Google's algorithm | here; the UI gallery's 20-Data and 23-Social (dev only) |
-| `decodePolyline(str, precision)` | fn | its points, `[]` when malformed | `RouteFigure.jsx` (12), `api/og.js` |
+| `decodePolyline(str, precision)` | fn | its points, `[]` when malformed | `RouteFigure.jsx` (12), `api/og.js`; the UI gallery's 20-Data and 23-Social (dev only) |
 | `isRouteShape(route)` | fn | the lexicon's `#route` and nothing else | `fieldPrivacy.js` (08), `trackerStore.js` (02), `workoutImport.js` |
 | `isPublicRoute(route)` | fn | a route that says 500 m or more were cut | `fieldPrivacy.js` (08), `workoutImport.js` |
 | `despike(points)` | fn | the bad fixes at either end dropped | here |
@@ -274,7 +274,7 @@ each.
 | `storedRoute(points, visibility)` | fn | THE route a workout writes | `routeParse.js`, `fixture.mjs`; 20 (HealthKit) |
 | `coarseRoute(polyline, opts)` | fn | the OG card's line | `utils/og.js` (06 `ogRouteParam`) |
 | `routeBounds(points, { precision })` | fn | `{ minLat, maxLat, minLon, maxLon }` | here |
-| `projectRoute(points, opts)` | fn | an SVG path in a box | `RouteFigure.jsx` (12), `api/og.js` |
+| `projectRoute(points, opts)` | fn | an SVG path in a box | `RouteFigure.jsx` (12), `api/og.js`; the UI gallery's 20-Data and 23-Social (dev only) |
 | `hash32(str)` | fn | FNV-1a, 32 bits | `routeParse.js` |
 | `importRkey(sourceId, startedAt)` | fn | an import's deterministic TID | `routeParse.js`, `fixture.mjs`; 20 |
 | `sameDistance(da, db, ratio)` | fn | within 2 % of the larger | `workoutImport.js` |
@@ -483,8 +483,9 @@ neither (2.7).
 #### 2.1.4 `trimEnds(points, metres = 500, { jitter = 0 })`
 
 - `pts = positions(points)`; fewer than 2 → `[]`. `cut = Math.max(0,
-  Number(metres) || 0)`; `cut == 0` → a copy of `pts` (so `NaN`, a string
-  and a negative all mean no cut). `j = Math.max(0, Number(jitter) || 0)`.
+  Number(metres) || 0)`; `cut == 0` → a copy of `pts` (so `NaN`, a
+  non-numeric string and a negative all mean no cut; `"500"` cuts 500).
+  `j = Math.max(0, Number(jitter) || 0)`.
 - `fwd = alongFiltered(pts, j)`, `bwd = alongFiltered(reversed pts, j)`;
   keep `pts[i]` when `fwd[i] >= cut && bwd[n-1-i] >= cut`. Fewer than 2
   kept → `[]`. The first and last points always go (their own distance is
@@ -539,10 +540,16 @@ so an unknown key fails it.
   `[]`. It only ever drops points from the ends.
 - `endMarks(full, core)` (private): the first and last
   `min(10, count)` points of `full` and of `core`, plus every timed point
-  of `core` within 30 s (`<= 30000` ms) of the first or the last timed
-  point of `core`. The JS keeps them in a `Set` by identity; only `some(…)`
-  reads them, so order and duplicates don't matter and Swift may use an
-  array.
+  `p` of `core` with `p.t - t0 <= 30000 || t1 - p.t <= 30000`, where `t0`
+  and `t1` are the times of the first and the last timed point of `core`
+  in list order. The test is signed, not a distance in time: when `core`
+  is not in time order (a point without a time leaves the list unsorted,
+  `inTimeOrder`), a point timed before `t0` or after `t1` is marked
+  however far, which can cut the public line further (5.1.7); when every
+  point is timed, `t0` and `t1` are the earliest and latest and it reads
+  as "within 30 s of either end". Port it signed. The JS keeps the marks
+  in a `Set` by identity; only `some(…)` reads them, so order and
+  duplicates don't matter and Swift may use an array.
 - `clearOfEnds(points, ends, metres = 500)`: `near(p)` = some end within
   `< metres`; advance `i` from the start while near, then `j` from the end
   while near and `j >= i`; `pts[i...j]` when `j - i >= 1`, else `[]`. A
@@ -615,7 +622,8 @@ no coarse line.
   0x01000193)`; `h >>> 0`. In Swift: `UInt32` with `&*` over `s.utf16`.
 - `importRkey(sourceId, startedAt)`: null unless `sourceId` is a non-empty
   string. `ms` = a `Date`'s time, a number as is, else `Date.parse` of the
-  string (no offset reads in the local zone). Null unless finite and
+  string (a date-time with no offset reads in the local zone, a date alone
+  as UTC midnight: 5.1.10). Null unless finite and
   `>= 0`. Then `tidFrom(Math.trunc(ms)·1000, hash32(sourceId) & 0x3ff)`
   (01 `TID.from`, null past `Number.MAX_SAFE_INTEGER` µs).
 - `sameDistance(da, db, ratio = 0.02)`: both `> 0` (`NaN` fails) and
@@ -734,7 +742,10 @@ decimal digits, or ASCII letters, then `;`, matched case-insensitively
 `<= 0x10FFFF` becomes that code point (a lone surrogate, which a JS string
 can hold, becomes U+FFFD in Swift; it can only reach a name or a number,
 and a number reads as null either way); otherwise the text stays as
-written (`&#0;`, `&#x110000;`). A named one: `amp`, `lt`, `gt`, `quot`,
+written (`&#0;`, `&#x110000;`, and digits too many for an integer,
+`&#99999999999999999999;`, which `parseInt` reads as a large finite
+number or `Infinity`: Swift treats an overflowing parse as out of range,
+never a trap). A named one: `amp`, `lt`, `gt`, `quot`,
 `apos` (any case); any other stays as written (`&nbsp;`). Own keys only
 (C-new-09-3: the JS turns `&constructor;` into `function Object() { [native
 code] }`, which only ever reaches a name or a number, where nothing
@@ -875,16 +886,25 @@ which prints a year outside 0000 to 9999 in the extended form
 a `RangeError` (no `code`) for a time outside ±8.64e15 ms. Only a field
 declared float can reach either (a `UInt32` time ends on 2126-02-06): a
 float `time_created`, activity `timestamp`, session `start_time` or record
-timestamp (as a workout's start or end), or a float `total_elapsed_time`
-on a timed session (its `endMs`). `parseFit` then throws the
+timestamp (as a workout's start or end), a float `total_elapsed_time`
+on a timed session (its `endMs`), or a float `timestamp` on an untimed
+session (its `endMs` is that `ts`). `parseFit` then throws the
 `RangeError`, `previewFile` answers `damaged` (2.4), and so does the
-port (3.3). An extended-year start is importable in neither: past
-2255-06-05T23:47:34.740Z `importRkey` is null, so `importCandidates`
-lists it as a problem (`no-start` when it has a distance or a moving
-time; 5.2.4). 01 decides whether `JSDate.parseMs` reads V8's extended
-years (C-new-09-5); where it does not, such a preview's `problem` is
-`no-start` on iOS where the web's is null or `no-figures`, and the sheet
-says the same either way only for a workout with figures.
+port (3.3). Those are the only times `iso` prints: a lap's times and a
+timed session's `timestamp` stay milliseconds and are never printed, so
+a float 1e300 there reads (5.2.4). An extended-year start is importable
+in neither: past 2255-06-05T23:47:34.740Z `importRkey` is null, so
+`importCandidates` lists it as a problem (`no-start` when it has a
+distance or a moving time; 5.2.4). An extended-year end with a real
+start is importable on the web: an untimed session whose float
+`timestamp` is 3e11 gives `endedAt` `+011496-08-14T05:20:00.000Z`, a
+valid rkey and no problem, `importTimes` keeps the end (it is after the
+start), and the entry is written with that `endedAt` (5.2.4). 01 decides
+whether `JSDate.parseMs` reads V8's extended years (C-new-09-5); where it
+does not, an extended-year start's preview `problem` is `no-start` on
+iOS where the web's is null or `no-figures` (the sheet says the same
+either way only for a workout with figures), and an extended-year end's
+`importTimes` gives `endedAt` nil on iOS where the web writes it.
 
 #### 2.2.7 FIT: sessions into workouts (`fitWorkouts`)
 
@@ -910,8 +930,12 @@ says the same either way only for a workout with figures.
   device writes such a file; with a start on every session, or on none,
   the orders agree at any size.
 - For each session in that order: `endMs` = `start + elapsed·1000` when
-  timed (the double expression, so 1001 ms of elapsed gives
-  1000.9999999999999 and the ISO truncates it), else its `ts`. Its records:
+  timed (the double expression: `elapsed` is the raw value / 1000, so
+  1001 raw gives 1.001 s and `1.001·1000` is 1000.9999999999999, but
+  added to any FIT-range start the sum rounds back to `start + 1001`
+  exactly: checked with Node on 200,000 random `UInt32` elapsed values
+  and starts, never a fraction; only a float field can leave one, which
+  the ISO truncates toward zero), else its `ts`. Its records:
   timed → every record with a time in `[start, endMs]` (a record can belong
   to two overlapping sessions, and chained copies of one file give each
   session both copies' records); untimed → the records with `seq` between
@@ -958,11 +982,16 @@ match.
   indoor_rowing` → row. Else null (`EMountainBikeRide` →
   `e_mountain_bike_ride` → null).
 - Anything else (null, a boolean) → null.
-- **The JS reads the tables as plain objects**, so `constructor` and
-  `__proto__` (any case, any white space around) return
-  `Object.prototype` members, which then break the worker's
-  `postMessage` (a `DataCloneError`; the page falls back to parsing on its
-  own thread and shows a sport that is a function). The port reads own
+- **The JS reads the tables as plain objects**, so a word that comes
+  out of the steps above as `constructor` or `__proto__` (`constructor`,
+  `CONSTRUCTOR`, ` Constructor `; not `constructoR` or `cOnstructor`,
+  which the `_` step turns into `constructo_r` and `c_onstructor`, null)
+  returns an `Object.prototype` member. `constructor` gives the `Object`
+  function, which breaks the worker's `postMessage` (a `DataCloneError`;
+  the page falls back to parsing on its own thread and shows a sport that
+  is a function). `__proto__` gives `Object.prototype` itself, which
+  clones as `{}`: the sheet reads it as a sport it doesn't know ("This
+  isn’t a run." on Running, unchecked), as the port's nil does. The port reads own
   keys only and returns nil (C-new-09-3); a web fix is listed for the
   owner (For 00).
 
@@ -1646,7 +1675,7 @@ navigation enum and HealthKit's `HKWorkoutRoute`).
 | `Util/Workouts/WorkoutRoute.swift` | `route.js` | `GeoPoint`, `RouteTimed`, `RouteBounds`, `RouteProjection`, `ImportTimes`, `WorkoutRoute` |
 | `Util/Workouts/GpxReader.swift` | `routeParse.js`: `parseGpx`, the tokenizer, entities, `attrOf`, `numOf`, `timeOf` | `GpxReader` |
 | `Util/Workouts/FitDecoder.swift` | `routeParse.js`: `parseFit`, `fitCrc`, `readField`, the messages, `fitWorkouts` | `FitDecoder`, `FitFileId`, `FitActivity`, `FitLap` |
-| `Util/Workouts/WorkoutFile.swift` | `routeParse.js`: `FILE_PROBLEMS`, `fileProblemLine`, `parseWorkoutFile`, `sportFromFit`, `summarise`, `importProblem`, `sourceIdOf`, `previewWorkouts`; the worker's `previewFile` | `FileProblem`, `WorkoutFileFormat`, `SourceValue`, `TrackPoint`, `WorkoutTotals`, `ParsedWorkout`, `ParsedWorkoutFile`, `CadenceUnit`, `WorkoutSummary`, `ImportProblem`, `WorkoutPreview`, `WorkoutFile` |
+| `Util/Workouts/WorkoutFile.swift` | `routeParse.js`: `FILE_PROBLEMS`, `fileProblemLine`, `parseWorkoutFile`, `sportFromFit`, `summarise`, `importProblem`, `sourceIdOf`, `previewWorkouts`; the worker's `previewFile` | `FileProblem`, `WorkoutFileFormat`, `SourceValue`, `TrackPoint`, `WorkoutTotals`, `ParsedWorkout`, `ParsedWorkoutFile`, `CadenceUnit`, `WorkoutSummary`, `ImportProblem`, `WorkoutPreview`, `WorkoutFileInput`, `WorkoutFile` |
 | `Services/WorkoutFileReader.swift` | `routeFiles.js` (`sniffFormat`, `readWorkoutFiles`) | `WorkoutFileBytes`, `WorkoutFileResult`, `WorkoutFileReader` |
 | `Util/Workouts/Workout.swift` | `workout.js` (every export) | `WorkoutKey`, `WorkoutFigureKind`, `WorkoutSubject`, `Workout` (with `Workout.Sport`, `PaceDistance`, `PerSystem`, `KnownField`, `RowReading`, `ReadingOther`, `Bests`, `Longest`, `Fastest`) |
 | `Util/Workouts/WorkoutImport.swift` | `workoutImport.js` (every export; `rowShape` and `rowIsWorkout` made public) | `ImportAlready`, `ImportCandidate`, `ImportCandidates`, `ImportPrivacyNote`, `ImportRowShape`, `WorkoutImport` |
@@ -1678,9 +1707,10 @@ Types this spec takes from others: 01 `RouteValue` (built as `RouteValue(raw:
 ["polyline": .string(p), "trimmed": .int(500)])`), `RouteVisibility`,
 `SportID`, `FormEntryMode`, `JSONValue`, `JSONObject`, `TID.from(micros:clockId:)`, `ISOTime`, `JSDate`,
 `jsNumber`, `Array.stableSorted(by:)`, `toStored`, `fromStored`,
-`SpaceCopy`; 00 §3.10 `jsRound`, `jsNumberString`, `jsToFixed`,
-`JSCalendar`; 00 §3.3 `RepoRecord` (`TrackerRef`, `EntryRef`); 06
-`JSText`; 07 `UnitSystem`, `MeasureUnit`, `SportUnits`, `UnitsViewer`,
+`SpaceCopy`, `UnitSystem`, `MeasureUnit`, `MeasureDimension` (01 declares
+the three, 07 extends them); 00 §3.10 `jsRound`, `jsNumberString`,
+`jsToFixed`, `JSCalendar`; 00 §3.3 `RepoRecord` (`TrackerRef`, `EntryRef`); 06
+`JSText`; 07 `Units`, `Figures`, `SportUnits`, `UnitsViewer`,
 `FigureHolder`, `FigureOpts`, `FieldRef`; 04 `Dates`, `DurationText`,
 `JSFormat`; 02 `ImportWorkout`, `ImportResult`, `ImportRoutes`,
 `RouteWriteState`.
@@ -1885,9 +1915,13 @@ Porting notes:
   anything else. The one error the JS throws without a code, `iso`'s
   `RangeError` for a float time outside ±8.64e15 ms (2.2.6, "ISO and the
   Date range"), which the worker answers `damaged`, is `.damaged` here:
-  `FitDecoder` prints every time it keeps with C-new-09-5's
-  `ISOTime.string(ms:)`, which is nil outside the range, and throws
-  `.damaged` on nil. Inside the range it prints JS's extended years
+  `FitDecoder` prints exactly the times the JS passes to `iso` (the
+  file_id's `time_created`, the activity's `timestamp`, each workout's
+  `startedAt` and `endedAt`; never a lap's times, a point's `t` or a
+  timed session's `timestamp`, which stay milliseconds) with
+  C-new-09-5's `ISOTime.string(ms:)`, which is nil outside the range,
+  and throws `.damaged` on nil. Printing more would refuse files the web
+  reads (5.2.4's lap row). Inside the range it prints JS's extended years
   (`+011496-08-14T05:20:00.000Z`, `-001143-12-04T21:13:20.000Z`), so a
   summary and a FIT source id built from such a time match the web's.
 - **`lastTs`** (2.2.5) is a `Double?`, and `low` is
@@ -1983,13 +2017,15 @@ public enum WorkoutFileReader {
   back.
 - **Per file**, as the web's: `bytes == nil` → `damaged` (the head read
   failed); empty → `empty`; `sniffFormat(bytes.prefix(64), name:)` nil →
-  `unknown`; `.fit` → `previewFile(.bytes)`; `.gpx` → `previewFile(.text(
+  `unknown` (`sniffFormat` reads byte offsets, so it walks the
+  collection or copies it into an `Array`: a `Data` slice keeps its
+  parent's indices); `.fit` → `previewFile(.bytes)`; `.gpx` → `previewFile(.text(
   String(decoding: bytes, as: UTF8.self) minus a leading U+FEFF))`.
 - **Privacy**: `ParsedWorkoutFile` and every `TrackPoint` are locals of
   `previewFile`; the function returns before `read` resumes the caller,
   so the full track is freed with the call. Nothing is logged but counts
-  (00 §3.11). 12's model holds `WorkoutFileResult`s only while the sheet
-  is open.
+  (00 §3.11). The view model (3.8) holds `WorkoutFileResult`s only while
+  the sheet is open.
 - **The file picker** (UTTypes for `.gpx` and `.fit`, the security scope,
   reading whole without mapping) is 23 §6.18's and 12 §7.13's; TrackerKit
   never sees a URL.
@@ -2545,7 +2581,8 @@ Google string cut short, `42`, null, `~~~~~~~~?` (multiplier past 2^35),
 
 `[shape, public]`: `{ polyline }` `[true, false]`; `trimmed: 0` and
 `trimmed: -0` `[true, false]`; `trimmed: 500` `[true, true]`; two identical
-points `[true, false]`; `trimmed` 500.5, -1, `"500"` or null, an extra key
+points `[true, false]`, and `[true, true]` with `trimmed: 500` (neither
+checks a length: `storedRoute` never writes such a line); `trimmed` 500.5, -1, `"500"` or null, an extra key
 `t`, an extra key with value `undefined`, no polyline, `""`, one point, a
 malformed polyline, null, a string, an array, 7201 characters: `[false,
 false]`. `trimmed: 800` public, 499 not. 600 points form a shape; 601
@@ -2555,7 +2592,9 @@ points (1208 characters) do not.
 
 Track A: 31 points due north from `(51.5,-0.1)`, 0.001° apart, 30 s apart
 from 2026-10-17T07:00:00Z (`pathDistance` 3335.852407006114). L: A then 30
-points east along 51.53 at 0.0015° (6448.726991859336). Zig: 11 points
+points east along 51.53 at 0.0015° (6448.726991859336). Coordinates are
+built unrounded, `51.5 + i·0.001` and `-0.1 + k·0.0015` (rounding them
+first gives L 6448.7269918593365). Zig: 11 points
 north 0.001° apart, odd ones 0.0001° east (an offset of 6.922056496746529 m at 51.5°).
 
 | Call | Kept indices |
@@ -2587,7 +2626,7 @@ kept (32). Untimed A with a fix 3.3 km away first → dropped (31); with one
 east from point 15 on → nothing dropped (31): the jump is further in
 than the 10 points each end looks at. Two points → both. `[{lat:"x"}, A0, null]` → `[A0]`.
 
-#### 5.1.7 `storedRoute` (`v2.mjs`; bench "storedRoute", "against bad fixes")
+#### 5.1.7 `storedRoute` (`v2.mjs`; bench "storedRoute", "against bad fixes"; the last three rows the second adversarial pass's `c2.mjs` and `c3.mjs`)
 
 | Track, visibility | Result |
 |---|---|
@@ -2603,6 +2642,9 @@ than the 10 points each end looks at. Two points → both. `[{lat:"x"}, A0, null
 | 50 points at one place, private and public | null, null |
 | 10 points 1 km north, public; private | null; `{ polyline: "_riyH~oRgw@?" }` |
 | one point; `[]` | null |
+| B with its first point's time removed (so the list stays in file order) and point 17's set 100 s before point 1's, public | `{ polyline: "o{myH~oR_oK?", trimmed: 500 }` → `(51.522,-0.1)`, `(51.586,-0.1)`: point 17 is an end mark (2.1.7's signed test) |
+| the same, point 17's time 100 s after point 1's | B's route (`(51.514,-0.1)` first): not marked |
+| the same, point 83's time 100 s after point 100's | `{ polyline: "oilyH~oR_oK?", trimmed: 500 }` → `(51.514,-0.1)`, `(51.578,-0.1)` |
 
 The bench also asserts, over seeded loops, out-and-backs, wanders and
 paused runs with bad fixes at either end, that no decoded end of a public
@@ -2779,10 +2821,13 @@ The spec: file_id `{ type 4, manufacturer 1, product 3121, serial
 apart, at 51.5 + 0.0003·i, -0.1, ele 12 + i, hr 140 + i, cad 84 with
 fraction 0.5, dist 33.4·i, speed 3.34; four ride records from 07:10:00Z at
 51.6 + 0.001·i, -0.2, ele 30, hr 120, cad 88, dist 111.2·i, speed 11.12;
-two laps; sessions run (start 07:00:00, elapsed 50, timer 49.5, distance
-167, calories 12, hr 142, hrMax 145, cadence 84 + 0.5, ascent 5) and ride
-(07:10:00, 30, 30, 333.6, 9, 120, 121, 88, ascent 0); activity at 07:10:40,
-2 sessions.
+two laps, `{ start 07:00:00, time 07:00:50, elapsed 50, timer 50,
+distance 167 }` and `{ 07:10:00, 07:10:30, 30, 30, 333.6 }`; sessions run
+(start 07:00:00, time 07:00:50, elapsed 50, timer 49.5, distance 167,
+calories 12, hr 142, hrMax 145, cadence 84 + 0.5, ascent 5) and ride
+(07:10:00, 07:10:30, 30, 30, 333.6, 9, 120, 121, 88, ascent 0); activity
+at 07:10:40, 2 sessions. `encodeFitForTest` of exactly this gives the six
+files below.
 
 | Layout | Bytes | SHA-256 (16 hex) | File CRC | Parses as plain |
 |---|---|---|---|---|
@@ -2825,7 +2870,8 @@ calories: 412 }`, 361 points each, every compressed timestamp exact.
 | `time_created` 1990-01-01 (relative) | `time` null |
 | records only (the six run records) | one workout: sport, sourceSport, totals null, 07:00:00 to 07:00:50, 6 points |
 
-Hand-built files (the adversarial pass's `f3.mjs` to `f6.mjs`, not the
+Hand-built files (the adversarial pass's `f3.mjs` to `f6.mjs`, and for
+the last three rows the second adversarial pass's `e2.mjs` and `c5.mjs`, not the
 bench; t0 = 1161414000 FIT seconds, 2026-10-20T07:00:00Z, t0 % 32 = 16;
 two records at t0 and t0 + 10 unless said):
 
@@ -2835,6 +2881,9 @@ two records at t0 and t0 + 10 unless said):
 | a session (run) with a float64 `start_time` of 3e11 and a float64 elapsed of 1000 s | `startedAt` `+011496-08-14T05:20:00.000Z`, `endedAt` `+011496-08-14T05:36:40.000Z`; preview problem `no-figures` (no distance), rkey null (`importRkey` is null past 2255) |
 | a session (run, `start_time` t0, distance 5000 m) with a float64 elapsed of −1e11 s | `endedAt` `-001143-12-04T21:13:20.000Z`, 0 points; preview `sourceId` `fit:dd942c79`, rkey `3myc2qxaj222c`, problem null; `importTimes` drops the end (before the start) |
 | one record with a float64 timestamp t0 + 0.25, then two compressed records, offsets 5 and 12; 0 and 7; 16 and 23 | point times t0 + 0.25, t0 + 21, t0 + 28; t0 + 0.25, + 16, + 23; t0 + 0.25, + 32, + 39 |
+| an untimed session (no `start_time`; run) whose float64 `timestamp` is 1e300 | a `RangeError`; `previewFile` → `damaged`; Swift `.damaged` |
+| an untimed session (run) whose float64 `timestamp` is 3e11 | `startedAt` `2026-10-20T07:00:00.000Z` (its first record), `endedAt` `+011496-08-14T05:20:00.000Z`, 2 points; preview `sourceId` `fit:dd942c79`, rkey `3myc2qxaj222c`, problem null; `importTimes` (now 09:00Z) keeps the end, so the web writes it (2.2.6) |
+| a lap whose float64 `start_time` and `timestamp` are 1e300 before a timed session (start t0, elapsed 10 s); a timed session whose float64 `timestamp` is 1e300 | read: 07:00:00.000Z to 07:00:10.000Z, 2 points (the lap starts outside the session: no laps); neither time is printed |
 
 #### 5.2.5 Summaries of FIT workouts (`v3c.mjs`)
 
@@ -3813,6 +3862,55 @@ re-read only where 2.6.6 cites it (its `HealthSource.route(of:
 visibility:)` takes a `String` where 09 passes `RouteVisibility?`: for
 the reconcile); 01's answer on extended years in `JSDate.parseMs`.
 
+**Verification (adversarial), 2026-12-17.** A second adversarial pass,
+after a restart cut the first one short of its final read. It read the
+seven scope files again in a scratch `git archive` of `ddecb23` (hashes
+equal to `ddecb23`'s), re-ran the three benches there (Node v22.23.5,
+`TZ=Europe/London`, en-US: 817/817, 672/672, 168/168), and checked about
+850 concrete claims by running the JS in throwaway scripts (`c1.mjs` to
+`c13.mjs`, `e1.mjs` to `e3.mjs`, `dp.mjs`, and the first pass's `f1.mjs`,
+`v3f.mjs`, `wi_v.mjs` and `wi_v2.mjs` re-run): 5.1's codec, shapes,
+`hash32` and `importRkey` rows bit for bit, the trim, `despike`,
+`storedRoute`, the coarse line, the projection, `importTimes` and
+`sameWorkout`; every 5.2.1 GPX row and `timeOf` form; the FIT CRCs, the
+six layouts (sizes, hashes, CRCs), the plain parse, summaries, source
+ids, failures, session orders and the fractional compressed rows; every
+5.4 sample value; 5.5's words, moving time, pace, rows, bests, metrics
+and `importFields`; 5.6's list, days, problems, twins, rows and words.
+It also checked 3.1 to 3.8's names against 00 §3.3, 01, 02, 04, 05, 07,
+08, 12 and 23, and 09's basenames against every other spec (unique).
+Corrections, each made in place:
+- 2.1.7: `endMarks`' 30 s test is signed in list order, not "within 30
+  s": with an untimed point the list stays unsorted and a point timed
+  before the first or after the last is marked; three 5.1.7 rows.
+- 2.2.6: a float `timestamp` on an untimed session also reaches `iso`
+  (1e300 → `damaged`); an extended-year end with a real start is written
+  by the web, and is nil on iOS if `parseMs` can't read it; three 5.2.4
+  rows.
+- 3.3: the decoder prints exactly the times the JS passes to `iso`, not
+  "every time it keeps" (a lap's float 1e300 must read).
+- 2.2.7: the `endMs` example (1001 ms → 1000.9999999999999, truncated)
+  was wrong for any real start: the sum is exact (200,000 random cases).
+- 2.2.9 and the web fixes: `__proto__` does not break `postMessage`
+  (`Object.prototype` clones as `{}`); "any case" narrowed to the cases
+  the camel-case step leaves whole (`constructoR` is null).
+- 5.2.3: the spec of the six FIT files lacked the laps and the
+  timestamps, so its hashes did not reproduce; now they do.
+- 3.1: `UnitSystem`, `MeasureUnit` and `MeasureDimension` are 01's (07
+  extends them), not 07's; `WorkoutFile.swift`'s row gains
+  `WorkoutFileInput`, as For 00 had it.
+- 1.1: `decodePolyline` and `projectRoute` are imported by the gallery
+  too (dev only).
+- Wording: 2.1.4 (a non-numeric string; `"500"` cuts 500), 2.1.11 (a
+  date alone reads as UTC), 2.2.3 (overflowing entity digits stay, no
+  trap), 3.5 (`sniffFormat` over a `Data` slice; the view model, not
+  "12's model"), 5.1.4 (two identical points with `trimmed: 500` are
+  public), 5.1.5 (coordinates unrounded).
+Unverified: 5.7 (React; read only); no Swift compiled; `hk.mjs`'s Health
+rows and 5.5.8's "With 07" rows were not re-run here (the earlier passes
+ran them); `String(decoding:)` against `TextDecoder` on invalid UTF-8;
+01's answer on extended years in `JSDate.parseMs`.
+
 ### For 00 and the README
 
 Both passes. Paths under `ios/Packages/TrackerKit/` unless they start
@@ -4054,11 +4152,14 @@ digits (`+011496`, `-001143`, `+275760`) and throws outside ±8.64e15 ms
   must store the same integers.
 
 **Web fixes for the owner** (not iOS work): `routeParse.js` looks words up
-in plain objects, so a GPX whose `<type>` is `constructor` or `__proto__`
-(any case) gets a sport that is a function, the worker's `postMessage`
-throws `DataCloneError`, and the page parses the file on its own thread;
-`fileProblemLine(name, 'constructor')` prints `function Object() { [native
-code] }`. `Object.hasOwn` in `sportFromFit`, `decodeEntities` and
+in plain objects, so a GPX whose `<type>` is `constructor` (in a case the
+camel-case step leaves whole: `CONSTRUCTOR`, ` Constructor `) gets a sport
+that is a function, the worker's `postMessage` throws `DataCloneError`,
+and the page parses the file on its own thread (`__proto__` gives
+`Object.prototype`, which clones as `{}` and reads as a sport the app
+doesn't know: harmless, 2.2.9); `fileProblemLine(name, 'constructor')`
+prints `function Object() { [native code] }` (`'toString'` its own
+function). `Object.hasOwn` in `sportFromFit`, `decodeEntities` and
 `fileProblemLine` would end it (the bench has no such case).
 `workoutImport.js`'s `workoutProblemLine(name, 'constructor')` reads
 `WORKOUT_PROBLEMS` the same way and prints `…: undefined.` (5.6.4);
