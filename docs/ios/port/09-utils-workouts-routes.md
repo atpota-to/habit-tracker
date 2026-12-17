@@ -4289,7 +4289,12 @@ function). `Object.hasOwn` in `sportFromFit`, `decodeEntities` and
 `fileProblemLine` would end it (the bench has no such case).
 `workoutImport.js`'s `workoutProblemLine(name, 'constructor')` reads
 `WORKOUT_PROBLEMS` the same way and prints `…: undefined.` (5.6.4);
-`Object.hasOwn` there too.
+`Object.hasOwn` there too. PR #175 (open) makes these fixes, with
+`Object.prototype.hasOwnProperty.call` (the web's own convention, as in
+`units.js`; `Object.hasOwn` is missing before Safari 15.4) and a new
+`routeParse.js#isFileProblem`; once it merges, the web gives the port's
+results for these inputs (`&constructor;` stays as written, the sport
+and the problem line read as unknown).
 
 **Build-plan items (README):**
 
