@@ -1,0 +1,6 @@
+# Workout files are compared byte for byte: the iOS fixtures against the
+# preview samples they copy (00's C-178), and both against the web's readers.
+# Never convert their line endings on checkout.
+ios/Packages/TrackerKit/Tests/TrackerKitTests/Fixtures/WorkoutFiles/** -text
+scripts/preview/fixtures/*.gpx -text
+scripts/preview/fixtures/*.fit -text
