@@ -283,7 +283,7 @@ group('pure (architecture rule 10): route.js imports only tid.js, routeParse.js 
 })
 
 group('the split: the readers in routeParse.js, only the import loads them', () => {
-  const PARSER = ['FILE_PROBLEMS', 'FIT_EPOCH', 'encodeFitForTest', 'fileProblemLine', 'importProblem', 'parseFit', 'parseGpx', 'parseWorkoutFile', 'previewWorkouts', 'sourceIdOf', 'sportFromFit', 'summarise']
+  const PARSER = ['FILE_PROBLEMS', 'FIT_EPOCH', 'encodeFitForTest', 'fileProblemLine', 'importProblem', 'isFileProblem', 'parseFit', 'parseGpx', 'parseWorkoutFile', 'previewWorkouts', 'sourceIdOf', 'sportFromFit', 'summarise']
   eq(Object.keys(RP).sort(), PARSER, "routeParse.js's exports")
   eq(Object.keys(RG).filter((k) => k in RP), [], 'no name is in both')
   for (const k of ['hash32', 'importRkey', 'importTimes', 'sameWorkout', 'sameDistance', 'storedRoute', 'despike', 'inTimeOrder', 'haversine', 'pathDistance', 'projectRoute', 'coarseRoute']) ok(typeof RG[k] === 'function', `route.js keeps ${k}`)
@@ -1027,6 +1027,17 @@ group('sportFromFit: codes, profile names and GPX types', () => {
   for (const [w, s] of Object.entries(words)) eq(R.sportFromFit(w), s, `"${w}"`)
   for (const w of ['', '9', 'transition', 'yoga', 'kayaking', 'generic']) eq(R.sportFromFit(w), null, `"${w}" → null`)
   for (const x of [null, undefined, {}, ['run']]) eq(R.sportFromFit(x), null, `${JSON.stringify(x)} → null`)
+})
+
+group('the word tables read their own keys only, never a name every object inherits', () => {
+  const INHERITED = ['constructor', '__proto__', 'toString', 'valueOf', 'hasOwnProperty', 'isPrototypeOf']
+  for (const w of INHERITED) eq(R.sportFromFit(w), null, `sportFromFit("${w}") → null`)
+  for (const c of ['constructor', '__proto__', 'toString', 'unknown', 'damaged', 'empty', 'too-big']) ok(R.isFileProblem(c) === Object.keys(R.FILE_PROBLEMS).includes(c), `isFileProblem("${c}")`)
+  for (const x of [null, undefined, 1, {}, ['damaged']]) eq(R.isFileProblem(x), false, `isFileProblem(${JSON.stringify(x)}) → false`)
+  for (const c of INHERITED) eq(R.fileProblemLine('a.gpx', c), 'Couldn’t read a.gpx: it isn’t a GPX or FIT file.', `fileProblemLine("${c}") reads as unknown`)
+  const g = R.parseGpx(gpxText({ name: 'Fun &constructor; &amp; &tostring; run', tracks: [{ name: '&constructor;', type: 'constructor', segs: [pausedRun().seg1] }] }))
+  eq(g.name, 'Fun &constructor; & &tostring; run', 'an entity named after an inherited property stays as written')
+  eq([g.workouts[0].name, g.workouts[0].sport], ['&constructor;', null], 'a track named &constructor;, of type constructor: no sport')
 })
 
 group('summarise: what it reads first, and the cadence per sport', () => {

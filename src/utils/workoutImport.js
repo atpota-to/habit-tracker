@@ -103,7 +103,7 @@ const WORKOUT_PROBLEMS = Object.freeze({
  * "Couldn’t import 2 workouts in rides.fit: they have no distance or time."
  */
 export function workoutProblemLine(name, code, n = 1) {
-  const why = WORKOUT_PROBLEMS[code] || WORKOUT_PROBLEMS['no-figures']
+  const why = typeof code === 'string' && Object.prototype.hasOwnProperty.call(WORKOUT_PROBLEMS, code) ? WORKOUT_PROBLEMS[code] : WORKOUT_PROBLEMS['no-figures']
   const who = String(name || '').trim() || 'this file'
   const k = Math.max(1, Math.round(Number(n) || 1))
   return k === 1 ? `Couldn’t import a workout in ${who}: ${why[0]}.` : `Couldn’t import ${k} workouts in ${who}: ${why[1]}.`

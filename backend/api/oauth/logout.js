@@ -45,7 +45,6 @@ module.exports = async (req, res) => {
 
     if (userDid) {
       console.log(`🔐 [Logout] Logging out user: ${userDid}`);
-      console.log(`🔐 [Logout] Session token being used: ${sessionToken.substring(0, 20)}...`);
 
       // Revoke the OAuth session with the PDS
       try {
