@@ -131,7 +131,9 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   `png/` renders).
 - `docs/`: `SETUP.md` deploy and config; `SPACES.md` atproto Spaces (private data);
   `MODERATION.md` reports, who can like and reply, blocks; `SUPPORTERS.md`;
-  `OG.md` share cards; `tracker-framework*.md` the data model.
+  `OG.md` share cards; `tracker-framework*.md` the data model;
+  `books-and-films.md` a feasibility study (not decided) for writing
+  Bookhive's and Popfeed's records from a tracker.
 - `docs/ios/`: the native iOS app (SwiftUI, iOS 27), specs only so far; the
   code will live in `ios/`. `README.md` (start here: Mac setup, the build plan,
   owner decisions), `port/00-conventions.md` (binding over the other specs) and
