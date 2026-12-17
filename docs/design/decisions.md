@@ -41,6 +41,7 @@ Status key: `open` · `decided` · `deferred`.
 | D-28 | Workouts: runs, rides and swims with routes | P8.5 to P8.7 | decided |
 | D-29 | Signing in: look the account up first, and several accounts on one device | P9.1 | decided |
 | D-30 | Pace toward a goal: a date to reach it by, checkpoints, and challenges | P9.2 | decided |
+| D-31 | Books and films kept in Bookhive and Popfeed | P10.1 to P10.3 | decided |
 
 The owner accepted the recommendations on 2026-10-19, with the changes noted
 under D-7, D-11 and D-15, and decided D-8, D-22 and D-23 on 2026-10-20 (each
@@ -822,3 +823,52 @@ The lexicon change is additive: `startDate` and `checkpoints` (`#checkpoint`:
 and game records; the challenge's `#goal` is unchanged. Nothing server
 side. What it leaves open is spec §10.33. Built as P9.2 and its
 follow-up.
+
+## D-31 · Books and films kept in Bookhive and Popfeed
+
+**Question.** People keep their reading in Bookhive and their films in Popfeed,
+the two apps on the Atmosphere for each (`docs/books-and-films.md`, the
+feasibility study, has the numbers and the evidence). A tracker here could
+count those records already (From another app), but not add to them: logging
+a book still meant going to Bookhive. Could a tracker here be the place you
+log a book or a film, with the record landing where those apps read it?
+
+**Decision (2026-12-17, asked for by the owner: "separate book and movie
+trackers ... with a nicely designed form for entering that data").**
+
+1. **Two kinds, Books and Films.** New tracker offers them after A game:
+   Books keeps your shelf in Bookhive (`buzz.bookhive.book`), Films your
+   diary and watchlist in Popfeed (`social.popfeed.feed.log`,
+   `…listItem`, `…list`, `…review`). TV, books in Popfeed and the other
+   kinds of work Popfeed holds are not in this decision.
+2. **Their record is the record of truth.** A book or film tracker is a
+   connected number tracker whose connection is fixed at create: Books
+   counts finished books on the day `finishedAt` names, Films counts
+   Popfeed diary entries for films on `experiencedOn`. So goals ("24 books
+   this year"), streaks, metrics, challenges and XP work as for any
+   connected tracker, and an edit made in Bookhive or Popfeed comes back on
+   the next load. No new collection, no lexicon change, no SQL, no
+   consumer change.
+3. **A form of its own.** The tracker's page draws the shelf (Reading, Want
+   to read, Finished, Didn't finish) or the diary and watchlist, and its
+   sheet finds the work (Bookhive's own search for a book; Wikidata for a
+   film) and writes it: where it is, the dates, progress, stars and a
+   review. Stars are half stars, 1 to 10 in the record, as both apps
+   store them.
+4. **Written as their apps write.** Over the network, not through the
+   outbox: read the record, change only what the sheet edits, keep every
+   field this app doesn't know, write back with `swapRecord`. Never an
+   invented ID (Bookhive drops a book whose `hiveId` isn't in its
+   catalog). Find before create: one record per book, one list item per
+   film per list. Write access to their collections is asked for the first
+   time it is needed (the step-up), declared in the client metadata as
+   integrations.
+5. **No TMDB at first.** Wikidata gives a film's TMDB and IMDb IDs, which is
+   what Popfeed keys films by, with no key and no fee; what it can't give is
+   a poster, so a film draws without one here. TMDB's commercial terms are
+   an open question (spec §10.34).
+6. **Public, and said once.** A book or film is public in its app whatever
+   this tracker's Who can see it says, so these trackers are Public or Off
+   your profile, never in a space, and the sheet says where it is saved.
+
+Built as P10.1 to P10.3. What it leaves open is spec §10.34.

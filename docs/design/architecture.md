@@ -75,10 +75,13 @@ src/
     tokens.css          every colour, size and font token, light and dark
     base.css            reset, type defaults, the home-screen app's viewport
                         (iOS 26), focus ring, data-surface, the page
-                        transitions' motion, reduced motion, the .sr and
-                        .sr-focusable utilities
+                        transitions' motion, reduced motion, a scrolling
+                        box's faded edges ([data-scroll-edges]), the .sr
+                        and .sr-focusable utilities
     <Name>.jsx + <Name>.module.css
     icons.jsx  labels.js  useIsoLayoutEffect.js  useJustDone.js
+    scrollEdges.js      what is hidden at an edge, measured (ScrollFoot's
+                        fade and arrow, TabBar's fade, a box's mask)
     charts/             the chart primitives (MiniBars, Ring, MonthGrid, ...;
                         RouteLine, a workout's route as a line with no map,
                         P8.6)
@@ -90,9 +93,17 @@ src/
     home/ checkin/ checkins/ trackers/ tracker/ area/ boards/ create/ log/
     friends/ groups/ challenge/ profile/ you/ settings/ notifications/
     achievements/ leaderboard/ moderation/ onboarding/ auth/ accounts/ landing/ notfound/
+    library/
     accounts/           the accounts on this device (P9.1): AccountsSheet.jsx,
                         AccountFace.jsx (an account's face and its row) and
                         useIdentityLookup.js, which auth/SignIn.jsx shares
+    library/            Books and Films (P10, D-31): LibraryParts.jsx (the
+                        shelf, or the diary and watchlist, on the page),
+                        LibrarySheet.jsx (the sheet, which hands a book to
+                        BookSheet.jsx and a film to FilmSheet.jsx; the
+                        search, the access line), LibrarySection.jsx (the
+                        settings section), LibraryDraftFields.jsx (New
+                        tracker's fields) and Cover.jsx
     area/               an area's page (P8.4, D-27; a folder's permalink):
                         Area.jsx and AreaSheets.jsx (Add, Edit details,
                         Delete), over hooks/useArea.js
@@ -116,7 +127,9 @@ src/
                         for one tracker, for its metrics, P8.2);
                         usePrivateInputLocks (a form row's private inputs
                         locked with their reason, P8.3); useArea (an area's
-                        page: the join and its edits, P8.4)
+                        page: the join and its edits, P8.4); useLibrarySheet
+                        and useCatalogSearch (Books and Films' sheet: its
+                        access, its saves, the search, P10)
   utils/                kept logic plus new pure models (checkin.js,
                         homeModel.js, trackerGlyph.js, trackerPage.js,
                         ownRecords.js, ...); units.js, figures.js,
@@ -132,7 +145,10 @@ src/
                         stored line, its projection and the import's keys,
                         P8.6, rule 15) with routeParse.js (the GPX and FIT
                         readers and a workout's summary, split out so only
-                        the import loads them);
+                        the import loads them); library.js (Books and
+                        Films: every record they write in Bookhive and
+                        Popfeed, the shelf, the diary and their words,
+                        P10, rule 16);
                         metricForm.js is the Metrics
                         editor's model over trackerMetrics.js (and, like
                         trackerForm.js, reads fieldPrivacy.js), and
@@ -145,13 +161,18 @@ src/
   state/                the store (trackerStore.js) and its outbox, and small
                         stores: syncStore, toastStore, checkinDevice,
                         celebrationStore, loadErrorStore, notificationStore,
-                        onboardingStore, shareStore, spaceStore; router.js (the
+                        onboardingStore, shareStore, spaceStore,
+                        libraryStore (Books and Films' records as read,
+                        P10); router.js (the
                         navigate bridge) and uiStore.js (the composer hand-off)
   services/             the PDS, AppView and backend calls (data-map §3);
                         routeFiles.js (Import from a file's reader, P8.6)
                         and routeParse.worker.js, the app's one Web Worker,
                         here and not in utils/ since they touch File and
-                        Worker: the worker wraps the pure utils/routeParse.js
+                        Worker: the worker wraps the pure utils/routeParse.js;
+                        catalogService.js (Bookhive's search, Wikidata's
+                        films) and libraryService.js (another app's
+                        records read whole and written in order, P10)
   constants/            the kept vocabulary and presets (kinds.js, schemes.js,
                         spaces.js, ...) and app.js: the app's name, short
                         name, tagline and description (D-14)
@@ -373,6 +394,24 @@ timeline engine) was deleted at the swap (plan P2.11). Nothing in `app/`,
     for the door: it drops the bad fixes at either end (`despike`), reads the
     points in time order and cuts until the line is 500 m as the crow flies
     from every point of the first and last 10 points and 30 s.
+16. **Another app's records are built only in `utils/library.js` and
+    written only through `services/libraryService.js`** (D-31, P10).
+    Bookhive's and Popfeed's records are theirs: a sheet never writes a
+    field by hand. `library.js` builds each one from the record as read
+    (a book's `bookRecord`; a film's log, review and list items inside the
+    plan of its writes, `planFilmSave`, `planFilmDelete`,
+    `planUnwatchlist`; a missing system list's `listRecord`), changing only what the sheet edits and keeping
+    every field it doesn't know, and never invents an id (a book's `hiveId`
+    comes from Bookhive's search). `libraryService.runOps` writes them over
+    the network, never the outbox, in order, each put and delete with
+    `swapRecord`, taking back the records it created when a later write
+    fails; `state/libraryStore.js#saveLibrary` reads them again after, and
+    the count follows from that read (`syncLibraryCount`, which hands the
+    sync the records' values, never the rows). A save waits until the
+    records are read whole (rule 9: find before create, one record per
+    book, one list item per film per list). Nothing here goes into a space
+    (the records are public in their app), and writing needs the step-up
+    grant (`useWriteAccess`), asked for in the sheet.
 
 ## Theme
 

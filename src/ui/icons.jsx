@@ -183,6 +183,14 @@ export const Icons = {
       <path d="M6 4.5h11l-2.2 4 2.2 4H6" />
     </>,
   ),
+  // A film (D-31: Films, kept in Popfeed): a frame of film with its sprocket holes.
+  film: makeIcon(
+    'film',
+    <>
+      <rect x="4" y="4" width="16" height="16" rx="2.5" />
+      <path d="M8.5 4v16M15.5 4v16M4 9h4.5M4 15h4.5M15.5 9H20M15.5 15H20" />
+    </>,
+  ),
   plug: makeIcon(
     'plug',
     <>

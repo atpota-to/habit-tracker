@@ -43,6 +43,7 @@ import { countFromDay, deriveGoalStatus } from './goals.js'
 import { countNouns, goalClause } from './goalText.js'
 import { fmtReal, fmtShort, figureFor, weekNumberFigures } from './readings.js'
 import { countsRecords, hasConnection, knownSource, unitFor } from './connection.js'
+import { LIBRARY_WORDS, libraryHero, libraryOf } from './library.js'
 import { isSpaceUri } from './spaceUri.js'
 import { goalPartsHold, resolveMilestones, stepsInOrder } from './project.js'
 import { bestByName, bestPerField, lastSession, namingField, fieldDisplay } from './dataset.js'
@@ -617,6 +618,8 @@ export function heroModel(tracker, entries = [], { now = new Date(), ctx, liveSe
   const byDate = valuesByDate(entries || [])
   const todayReal = byDate[today] == null ? null : fromStored(Number(byDate[today]) || 0, scale)
   const auto = hasConnection(tracker)
+  // Books and Films (D-31) with no goal: this year's count, this month's in the note.
+  if (!g && libraryOf(tracker)) return libraryHero(tracker, entries, now)
 
   if (g?.type === 'reach' && g.targetValue != null) {
     const target = fromStored(Number(g.targetValue) || 0, scale)
@@ -1632,6 +1635,9 @@ export function mainAction(tracker, entries = [], running = null, { ctx, now = n
   const none = { main: null, quick: null, reason: '' }
   if (!tracker) return none
   if (v.archivedAt) return { main: { kind: 'unarchive', label: 'Unarchive' }, quick: null, reason: 'Archived. Unarchive it to log again.' }
+  // Books and Films (D-31): kept in their app, added from the page (the library sheet).
+  const library = libraryOf(tracker)
+  if (library) return { main: { kind: 'library', label: LIBRARY_WORDS[library].add }, quick: null, reason: '' }
   if (substrate === 'number' && hasConnection(tracker)) {
     // The page's "Counts" row names the source (TrackerBody), so this doesn't.
     return { ...none, reason: 'It logs itself, so there’s nothing to log by hand.' }

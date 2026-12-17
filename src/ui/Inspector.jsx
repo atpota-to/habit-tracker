@@ -1,6 +1,7 @@
 import { useId } from 'react'
 import IconButton from './IconButton.jsx'
 import { Icons } from './icons.jsx'
+import { useScrollEdges } from './scrollEdges.js'
 import s from './Inspector.module.css'
 
 /**
@@ -22,7 +23,8 @@ import s from './Inspector.module.css'
  *                move focus into the panel when it opens
  *   actions      buttons beside the title (Edit)
  *   onClose, closeLabel ("Close panel")  a 44px close button
- *   foot         the action row at the bottom, kept in view
+ *   foot         the action row at the bottom, kept in view; the body fades
+ *                at its foot (and top) while more is hidden there
  *   label        the landmark's name when there is no title
  *   sticky       stick to the viewport while the page scrolls (default true);
  *                its height is --inspector-h (the viewport by default)
@@ -46,6 +48,8 @@ export default function Inspector({
 }) {
   const auto = useId()
   const hid = titleId || `${auto}-t`
+  // The body fades at an edge while more of it is hidden there (base.css).
+  const bodyEdges = useScrollEdges('y')
   const H = `h${Math.min(6, Math.max(1, headingLevel))}`
   return (
     <Tag
@@ -66,7 +70,9 @@ export default function Inspector({
           {onClose && <IconButton variant="bare" label={closeLabel} icon={<Icons.close size={20} />} onClick={onClose} />}
         </div>
       )}
-      <div className={s.body}>{children}</div>
+      <div ref={bodyEdges} className={s.body}>
+        {children}
+      </div>
       {foot && <div className={s.foot}>{foot}</div>}
     </Tag>
   )

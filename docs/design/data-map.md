@@ -1202,6 +1202,32 @@ Haptics: `tapToggle`, `stepCounter`, `toggleMilestone`, `likeSubject` call
 `utils/haptics.js#haptic()`, enabled by `setHapticsEnabled(preferences.haptics !== false)`
 from the preferences sync effect (§5.3).
 
+### 2.24 Books and films (`state/libraryStore.js`; D-31, P10)
+
+A Books or Films tracker is a connected number tracker (§2.13) whose
+connection is fixed (`utils/library.js#libraryConnection`, read back by
+`libraryOf`); its records are Bookhive's and Popfeed's, read and written
+here over the network, never the outbox or the snapshot (rule 16).
+
+| Call | Mode |
+|---|---|
+| `useLibrary(id, { load })` → `{ status: 'idle'\|'loading'\|'ready'\|'error'\|'offline', records: { [collection]: [{ uri, cid, value }] }, capped, error, loadedAt }`, `id` `'books'` or `'films'`; `load` reads them when the page or sheet opens | NET |
+| `loadLibrary(id, { force })`: every collection the library names, read whole (`libraryService.listAll`, at most `MAX_PAGES` pages each), one read in flight per account and library; then the count of every Books (or Films) tracker that isn't archived or in a space, from those records (`trackerStore#syncLibraryCount`) | NET |
+| `saveLibrary(id, ops)` → `{ ok, error }`: `libraryService.runOps` (creates, puts and deletes in order, each with `swapRecord`; a failed write takes back the creates before it), then `loadLibrary` force | NET |
+| `trackerStore#syncLibraryCount(tracker, records, { capped })`: the connected sync (`syncConnectedTracker`) over the records' values (never the rows), history when the tracker has `backfilledAt` | OFF write |
+| `trackerStore#networkAccount()` → `{ agent, did }` or null | — |
+| `resetLibraries()` on sign-out (`useAuth#signOut`; a switch reloads) | — |
+
+The sheet runs through `hooks/useLibrarySheet.js` (the tracker, its record,
+`useWriteAccess` over the library's collections, `run(plan, toast)`, the
+overlay held busy while it saves) and `hooks/useCatalogSearch.js` (350 ms
+debounce, aborted when the words change). Screens: `screens/library/`
+(rule 16); the overlay `library` (`app/overlays.js#openLibrarySheet(trackerUri,
+{ uri, film })`); the page's `LibraryParts` in `TrackerBody.jsx`; the
+foot's and a row's Add or Log (`trackerPage.js#mainAction`'s `library`,
+`oneTap.js`'s `library`); settings' `LibrarySection` in From another app's
+place.
+
 ---
 
 ## 3. Services screens call directly
@@ -1505,6 +1531,20 @@ byDid: Map<did, [{ name, createdAt }]>, answered }` (which of them have public
 trackers here, from the app's AppView). `answered` false keeps the card
 hidden rather than claim nobody you follow is here. Through
 `hooks/useFriendsBluesky.js` over `utils/friendsBluesky.js#blueskySuggestions`.
+
+### 3.19 Books and films: `services/catalogService.js` and `services/libraryService.js` (NET; D-31)
+
+`catalogService`: `searchBooks(q, { signal })` (Bookhive's
+`buzz.bookhive.searchBooks` at `BOOKHIVE_URL`, CORS open) → `catalogBook`[];
+`searchFilms(q, { signal })` (Wikidata's SPARQL, `filmQuery`, films with a
+TMDB id, `filmsFromSparql`) → `catalogFilm`[]; both under `MIN_QUERY` (2)
+letters return [] and throw on a failed read (the hook says "The search
+didn’t answer."). `libraryService`: `listAll(agent, did, collection)` →
+`{ records: [{ uri, cid, value }], capped }`; `runOps(agent, did, ops)`;
+`uploadCover(agent, url)` (a book's cover from the catalogue as the
+record's blob, best effort); `writeWords(error, app)` (a refused swap,
+a missing grant, offline). Only `state/libraryStore.js` and the sheets'
+hooks call them.
 
 ---
 
@@ -1867,6 +1907,31 @@ Who reads them, one line per area:
 | The check-in summary and its post | `CheckinDone.jsx` (an answer's route, `routeOf`; the post's from `broadcastRoute`), `shareText.js#checkinSummaryPayload` (`route` and `color` only when exactly one shown answer has a public route), `og.js#ogRouteParam` (`coarseRoute`), `api/og.js`, `api/share.js` |
 | Exports, MCP | `exportData.js` (Your data's JSON: the entries' public routes, the parts' private ones; `accountPartsHold` waits for "Cycling’s routes"; a CSV is unchanged), `mcp/src/atproto.js` (`get_entries`' `route`, a public one's polyline as stored) |
 | The AppView | `sql/026_routes.sql` (a nullable `route` text column on `trackerapp_entry_records`, the polyline only), `jetstream-consumer/src/collections.js` (`route: record?.route?.polyline` when it is a string, else null) |
+
+### 4.11 Books and films: another app's records (P10, D-31)
+
+`utils/library.js` (pure; its only import `connection.js`; `check-library`)
+holds every rule: which trackers are Books or Films (`libraryOf`,
+`libraryConnection`: Books counts `buzz.bookhive.book` with
+`status = …#finished` on `finishedAt`, Films counts `social.popfeed.feed.log`
+movies on `experiencedOn`), the shelf (`bookShelf`, `bookRow`,
+`readingLine`, `readingProgress`), the diary and watchlist (`filmDiary`,
+`filmWatchlist`), stars (`cleanStars`, `starWords`: 1 to 10, half stars),
+the sheets' drafts and what stops a save (`bookForm`, `setBookStatus`,
+`bookProblem`, `filmForm`, `filmProblem`), the records written
+(`bookRecord`; `planFilmSave`, `planFilmDelete`, `planUnwatchlist`,
+`listRecord`), finding before creating (`findBook`, `sameWork`,
+`watchlistItemFor`, `watchedItemFor`, `reviewFor`, `systemList`), and the
+page's and rows' words (`libraryHero`, `libraryRowWords`, `libraryTile`,
+`libraryApp`, `LIBRARY_WORDS`). `connection.js#recordLocalDate` reads a bare
+`YYYY-MM-DD` (Popfeed's `experiencedOn`) as that local day.
+
+| Area | Through |
+|---|---|
+| New tracker | `trackerForm.js#KINDS` (Books, Films after A game), `pickLibrary`, `logsItself`, `createBlocker` (never a space); `screens/create/Steps.jsx`, `library/LibraryDraftFields.jsx`; `useCreateTracker.js` (no spaces, no check-ins) |
+| The page | `trackerPage.js#heroModel` (`libraryHero` with no goal), `mainAction` (`library`); `TrackerBody.jsx` (`LibraryParts`, About's Kept in), `TrackerFoot.jsx` |
+| Trackers, Home, the board | `boardTiles.js#rowReading`, `tileModel` (`libraryRowWords`, `libraryTile`), `homeModel.js#rowReading`, `trackerSubtitle` (never "automatic"), `oneTap.js` (`library`), `useOneTap.js`, `TrackerListRow.jsx`; settings' preview through the same (`trackerForm.js#previewModel` for a draft) |
+| Settings | `TrackerSettings.jsx` (`LibrarySection` for From another app; no Check-ins), `settings/InputFields.jsx` (no lock note), `DetailsFields.jsx` (no prompt) |
 
 ---
 
@@ -3452,6 +3517,11 @@ import's rkey, and `utils/workout.js`'s route parts),
 `check-workout-import.mjs` (P8.6: `utils/workoutImport.js`, the import
 sheet's rows and words, Already here, what it writes per the tracker's
 routes, and `services/routeFiles.js`'s main-thread path),
+`check-library.mjs` (P10: `utils/library.js`, which trackers are Books or
+Films, the shelf and diary, stars, the drafts and problems, every record
+written keeping the fields it doesn't own, a film's plan in order, the
+catalogue as read, Popfeed's bare dates, the count read from values, the
+row, tile and one tap),
 and
 `scripts/design/check-tokens.mjs` (contrast of every token pair in both
 themes, no hex outside `tokens.css`, the pre-paint script in step) and

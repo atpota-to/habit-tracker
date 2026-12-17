@@ -350,6 +350,23 @@ artboard.
   destinations. `aria-current="page"` on the active one's own page,
   `"true"` on its sub-pages. D1, DD1.
 - `FocusBar`: Leave/Cancel, progress or title, step count. DD2, DD4.
+- **Scroll edges** (not drawn: §10.35). Content never stops at a hard cut
+  where it runs on under something. A bar the page runs on under (a flow's
+  foot, a sticky Save, a tracker's "5 km · Log Run", the public bar) is a
+  `ScrollFoot`: while content is hidden under it, a 32px fade
+  (`--fade-foot`) rises from its top edge in its own background, so the
+  content dissolves into it. The phone's tab bar does the same over
+  `<main>` (24px, `--fade-edge`, above the running clock when one runs),
+  unless a page's own bar is fading above itself. A box that scrolls itself
+  (a sheet's body, the inspector's, the Friends groups row, the ledger, a
+  scorecard) fades at whichever edge hides more (`useScrollEdges`, a mask).
+  A flow's foot (New tracker, first run, Start something together) adds the
+  arrow: a 44px round button on the surface, centred above the bar, that
+  rises in half a second after a step opens with more than a sliver hidden
+  and the page still, bobs twice, goes at the first scroll (until the next
+  step), and scrolls the page on when pressed. Nothing is guessed: each is
+  measured, and a page at its end shows none. Neither the fades nor the
+  arrow show while keyboard focus is on the page (§8).
 
 **Actions**
 - `Button`: `primary` (ink), `secondary` (`--fill`), `label` (a tracker's
@@ -1453,6 +1470,91 @@ Just you).
   - **Copies.** Duplicate and Track this too keep the date and the
     checkpoints and start the plan again from the day of the copy, as
     Start again does; a challenge's template never carries them.
+- **Books and films** (D-31, P10.1 to P10.3; not drawn). Two kinds that
+  keep their records in another app: Books in Bookhive (`buzz.bookhive.book`),
+  Films in Popfeed (its diary, `…feed.log` and `…feed.review`, and its
+  Watched Movies and Movie Watchlist lists). Each is a connected number
+  tracker whose connection is fixed (`utils/library.js#libraryConnection`):
+  Books counts a book on the day it was finished, Films a film on the day it
+  was watched, so its goal, streaks, metrics, challenges and XP are any
+  connected tracker's. No artboard draws them: the page, the sheets and the
+  rows are built from the primitives as a workout's are.
+  - **New tracker.** What kind lists Books ("Kept in Bookhive") and Films
+    ("Kept in Popfeed") after A game, each a ChoiceCard with its glyph (the
+    book, the film strip). Details asks the name, the colour and "Count the
+    books you’ve already finished" ("From your Bookhive shelf, each on the
+    day you finished it."; Films' "Count the films already in your diary"),
+    on at the start, then the one privacy sentence, "Books you add are
+    saved to your Bookhive shelf, where anyone can see them." (Films' "Films
+    you log are saved to your Popfeed diary, …"). No prompt (no check-in
+    asks for a book), and Who can see it offers Public and Off your
+    profile, never A private space: the records are public in their app
+    whatever this tracker says.
+  - **The page.** The head with no goal reads the year: "This year", "5",
+    "books", "1 this month." ("Nothing finished yet.", "None finished this
+    month."; Films' "watched"); a goal's head is a number tracker's. The
+    foot is "Add a book" or "Log a film". Under it, read from the app's
+    records each time the page opens (never the outbox or the snapshot):
+    Books' shelf, Reading now (each row with "Page 120 of 272" and a bar, or
+    "Started 15 Oct"), Want to read, Finished ("Finished 7 Oct · 3½ stars"),
+    Didn’t finish, then any other shelf as On your shelf, each heading with
+    its count but Reading now; Films' Want to watch, then the diary by month
+    ("16 Oct · Reviewed", "Seen before", the year and the director), its
+    stars at the row's end, three months and "Show earlier months". A list
+    shows six rows, then "Show all 12". Every row is a cover (a book's,
+    from Bookhive's record; a film draws its glyph on the tint: Wikidata has
+    no posters) and opens its sheet. While it reads, skeleton rows; when it
+    can't, "Your Bookhive shelf didn’t load" with Try again (rule 9), and
+    offline "Your shelf loads once you’re back online." Empty: "Nothing on
+    your shelf yet" ("Nothing in your diary yet"). On desktop the shelf
+    takes the history's place in the rail, and About reads "Kept in ·
+    Bookhive". Month and week sections, History and Last session are left
+    out: the shelf is the history.
+  - **Adding a book.** "Add a book" opens a sheet, a SearchField ("Find a
+    book", "Title, author or ISBN") over Bookhive's own catalogue, results
+    as rows (the cover, "Susanna Clarke · 2020 · 272 pages", and "On your
+    shelf · Reading" for one you have). A book is the sheet's head (its
+    cover, title and authors) over: Shelf (chip radios Reading, Want to
+    read, Finished, Didn’t finish), Started and Finished (date fields,
+    today at most, each shown by the shelf; moving a book to Finished fills
+    Finished with today), On page and Pages while reading, Your stars
+    (StarRating, with Clear), Review, "I own a copy", "Open in Bookhive",
+    and the privacy sentence. The foot is Back and "Add to your shelf"; an
+    open book's is Remove (asking "Remove Piranesi from your shelf?", "It
+    goes from Bookhive too, with its stars and review.", Keep it, Remove)
+    and Save. A book already on your shelf opens as yours, never a second
+    record. Toasts: "Piranesi is on your shelf.", "Saved.", "Removed from
+    your shelf." What stops a save is one line above the foot ("Choose a
+    shelf for it.", "The page is past the last one, 272.", "It finishes
+    before it starts.").
+  - **Logging a film.** "Log a film" opens the search ("Find a film", "A
+    film’s title") over Wikidata's films with a TMDB id, rows "2016 · Denis
+    Villeneuve" with "In your diary" or "On your watchlist". A film's form:
+    Watched or Want to watch (a new one only), the day (Today, Yesterday,
+    Pick a day: "The day you watched it"), Your stars, Review, "It has
+    spoilers" once a review is typed, "I’d seen it before", and "Take it
+    off your watchlist" (on) for one you had queued. The foot: Back and
+    "Log it" or "Add to your watchlist"; a diary entry's Delete ("Delete
+    Arrival from your diary?") and Save. A film already queued, opened from
+    Want to watch, reads "It’s on your watchlist." with "Take it off your
+    watchlist". A review needs stars ("Give it stars to keep a review:
+    Popfeed keeps a review with its stars."). Toasts: "Arrival is in your
+    diary.", "… is on your watchlist.", "… is off your watchlist.", "Deleted
+    from your diary."
+  - **Access.** The first write to Bookhive or Popfeed needs the account's
+    say-so: the line "Saving to Bookhive needs your account’s say-so once."
+    and the primary button "Let [App name] save to Bookhive" (the step-up,
+    `useWriteAccess`). Offline, the foot is disabled with "You’re offline.
+    Saving to Bookhive needs a connection." A save is one network write
+    (or a few, in order, the records it made undone if a later one
+    fails), never queued, and the count follows from the records just read.
+  - **Elsewhere.** Trackers' row reads "5 books this year" with Add (Films'
+    Log), opening the sheet; Home's row the same; the board's tile "5",
+    "books this year", "1 this month", no chart, whatever week it shows.
+    Settings has no Check-ins section and From another app's place holds
+    "Kept in · Bookhive", "Counts · Books you finish", and Count the books
+    you’ve already finished while it hasn't been done. The kind, the app
+    and what it counts never change.
 - **Friends.** Pull down on a phone to read the feed again. Discover lists
   other people's public trackers, searchable and narrowed by kind, each a
   Track this too away. DD5's "You follow them on Bluesky" card hides while
@@ -1780,6 +1882,11 @@ Just you).
     keyboard focus behind the strip or a toast that stays clear of it, 24px
     apart: a grown foot ends 16px above the toast, and the ring draws 5px
     outside the control.
+  - The scroll edges' fades (§5) would sit over a ring the scroll padding
+    keeps 16px above a bar, so they lift while keyboard focus is on the
+    page (a bar's own controls and a heading focused on arrival don't
+    count), and a box's mask lifts while focus is in it; the flow's arrow
+    goes with them.
 - At 320px a reading wraps rather than losing its end (WCAG 1.4.10): a
   tracker row's name and subtitle take two lines each before an ellipsis,
   and a challenge row's line wraps with its time words ("13 days left")
@@ -2508,3 +2615,37 @@ accessibility, product and privacy, a first-time user) led to:
       turn it on.
     - **A challenge's pace** counts from nothing at its start (it counts
       its window) and takes no checkpoints.
+34. **Books and films** (P10.1 to P10.3; §6 "Books and films"). What they
+    leave open:
+    - **TMDB.** A film is found through Wikidata (its TMDB and IMDb ids, no
+      key, no fee), so it draws without a poster. TMDB's API is free for
+      non-commercial use with its attribution; commercial use needs an
+      agreement with TMDB, so posters wait on the owner's call.
+    - **TV and books in Popfeed.** Popfeed keeps shows, episodes, books,
+      games and more in the same diary; Films counts only films and the
+      sheet only finds them. Books goes to Bookhive alone.
+    - **A book is not a card.** A finished book or a logged film reaches
+      Friends only as the count's entry, as any connected tracker's does:
+      no title, cover or review is drawn there (the feeds read
+      this app's records, not Bookhive's or Popfeed's), and posting one to
+      Bluesky is left to those apps. Counted history (`backfill`) stays
+      off the feeds.
+    - **Bookhive's catalogue only.** A book Bookhive can't find can't be
+      added here (an invented `hiveId` is dropped by Bookhive); add it
+      there and it shows here.
+    - **Read each time.** The shelf and the diary are read from the
+      network when the page opens (at most 4,000 records, "Only your
+      latest 4,000 show here."), not kept for offline; the count is kept
+      as any connected tracker's.
+    - **Another device's edits** land on the next read; a write made from
+      a stale sheet is refused by `swapRecord` and says to try again.
+35. **Scroll edges** (§5 "Scroll edges"; not drawn). The artboards draw
+    every screen at its top with nothing cut, so where a page runs on
+    under a bar, or a box scrolls, the fades and the flow's arrow are this
+    spec's. The arrow is a pointer's shortcut: it is `aria-hidden` and out
+    of the tab order, since a keyboard scrolls with focus and a screen
+    reader reads on, and it never takes focus when pressed. The sidebar
+    and the popups that drop over the page (a search's results, the
+    handle's accounts) don't fade: a mask would cut the shadow or the
+    rule they draw outside themselves.
+

@@ -9,6 +9,9 @@ import PageColumns, { MainColumn, PageBody, Rail } from '../../PageColumns.jsx'
 import Card from '../../Card.jsx'
 import PageHeader from '../../PageHeader.jsx'
 import { SkeletonText } from '../../Skeleton.jsx'
+import ScrollFoot from '../../ScrollFoot.jsx'
+import Button from '../../Button.jsx'
+import { useScrollEdges } from '../../scrollEdges.js'
 import s from './24-Shell.module.css'
 
 export const title = 'Shell'
@@ -86,6 +89,56 @@ function Desk({ start, checkin, sync, title, text, navLabel }) {
 
 const noop = (e) => e?.preventDefault?.()
 
+const KINDS = ['Yes or no', 'A count', 'An amount', 'A rating', 'Time spent', 'Notes', 'A form', 'A workout', 'A project', 'A game', 'Books', 'Films']
+
+// A phone screen in a frame that scrolls itself: the flow's foot sticks to
+// its bottom, fades while the list runs on under it, and the arrow rises.
+function FootDemo({ hint }) {
+  return (
+    <div className={s.scrollFrame} tabIndex={0} role="group" aria-label={hint ? 'A flow with the arrow' : 'A flow'}>
+      <ul role="list" className={s.kinds}>
+        {KINDS.map((k) => (
+          <li key={k} className={s.kind}>
+            {k}
+          </li>
+        ))}
+      </ul>
+      <ScrollFoot className={s.demoFoot} hint={hint}>
+        <Button full onClick={noop}>
+          Next
+        </Button>
+      </ScrollFoot>
+    </div>
+  )
+}
+
+function EdgesDemo({ axis }) {
+  const edges = useScrollEdges(axis)
+  if (axis === 'x') {
+    return (
+      <ul ref={edges} role="list" className={s.edgeRow} aria-label="Cards that scroll sideways">
+        {KINDS.map((k) => (
+          <li key={k} className={s.edgeCard}>
+            {k}
+          </li>
+        ))}
+      </ul>
+    )
+  }
+  return (
+    // The frame is outside the box: a mask cuts what is drawn outside it.
+    <div className={s.edgeFrame}>
+      <div ref={edges} className={s.edgeBox} tabIndex={0} role="group" aria-label="A panel that scrolls">
+        {KINDS.map((k) => (
+          <p key={k} className={s.edgeLine}>
+            {k}
+          </p>
+        ))}
+      </div>
+    </div>
+  )
+}
+
 export function Section() {
   return (
     <>
@@ -141,6 +194,28 @@ export function Section() {
               </Rail>
             </PageColumns>
           </PageBody>
+        </div>
+      </Group>
+
+      <Group
+        title="Scroll edges"
+        note="Content never stops at a hard cut. A bar the page runs on under (ScrollFoot) fades from its top edge in its own background; with hint, an arrow rises above it while a lot is hidden and the page hasn't moved, bobs twice, and goes at the first scroll. A box that scrolls itself (useScrollEdges) fades at whichever edge hides more. Neither shows while keyboard focus is on the page."
+      >
+        <div className={s.phones}>
+          <Spec caption="A flow's foot with the arrow (New tracker, first run)">
+            <FootDemo hint />
+          </Spec>
+          <Spec caption="A sticky Save: the fade alone">
+            <FootDemo />
+          </Spec>
+        </div>
+        <div className={s.phones}>
+          <Spec caption="A panel that scrolls (a sheet's body, the inspector)">
+            <EdgesDemo axis="y" />
+          </Spec>
+          <Spec caption="A row that scrolls sideways (groups, the ledger, a scorecard)">
+            <EdgesDemo axis="x" />
+          </Spec>
         </div>
       </Group>
 

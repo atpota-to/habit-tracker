@@ -1,0 +1,407 @@
+#!/usr/bin/env node
+/**
+ * check-library — Books and Films kept in Bookhive and Popfeed (D-31, P10):
+ * which trackers are Books or Films, the shelf and the diary, stars, the
+ * sheets' drafts and what stops a save, the records they write (every field
+ * this app doesn't own kept), the plan of a film's writes in order, the
+ * catalogue answers as the sheets read them, and the bare dates Popfeed
+ * stores read as the day they name, west of Greenwich too.
+ *
+ *   node scripts/check-library.mjs     → exits 0, prints a line per group
+ */
+process.env.TZ = 'America/Los_Angeles'
+
+import * as L from '../src/utils/library.js'
+import { deriveEntries, recordLocalDate } from '../src/utils/connection.js'
+import { filmQuery, filmsFromSparql } from '../src/services/catalogService.js'
+import { runOps } from '../src/services/libraryService.js'
+import { grantAllowsWrite } from '../oauth-client-backend.js'
+import { rowReading, tileModel } from '../src/utils/boardTiles.js'
+import { rowReading as homeRowReading, trackerSubtitle } from '../src/utils/homeModel.js'
+import { oneTapFor } from '../src/utils/oneTap.js'
+import { pickKind, previewModel } from '../src/utils/trackerForm.js'
+
+let failures = 0
+let checks = 0
+function ok(cond, what) {
+  checks++
+  if (!cond) {
+    failures++
+    console.error(`  ✗ ${what}`)
+  }
+}
+async function group(name, fn) {
+  const before = failures
+  try {
+    await fn()
+  } catch (e) {
+    failures++
+    console.error(`  ✗ ${name} threw: ${e.stack || e}`)
+  }
+  console.log(`${failures === before ? '✓' : '✗'} ${name}`)
+}
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
+const EM_DASH = /—/
+const NOW = new Date(2026, 11, 17, 18, 30) // Thursday 17 December 2026, 18:30 local (LA)
+const TODAY = '2026-12-17'
+const DID = 'did:plc:reader'
+let n = 0
+const tid = () => `3tid${String(++n).padStart(9, '0')}`
+
+const BOOKS = { substrate: 'number', value: { name: 'Books', inputMethod: 'value', connection: { ...L.libraryConnection('books'), connectedAt: '2026-12-01T10:00:00Z' } } }
+const FILMS = { substrate: 'number', value: { name: 'Films', inputMethod: 'value', connection: { ...L.libraryConnection('films'), connectedAt: '2026-12-01T10:00:00Z' } } }
+
+await group('which trackers are Books or Films: by their connection', () => {
+  ok(L.libraryOf(BOOKS) === 'books' && L.libraryOf(FILMS) === 'films', 'a tracker')
+  ok(L.libraryOf({ substrate: 'number', connection: L.libraryConnection('films') }) === 'films', 'a New tracker draft')
+  ok(L.libraryOf({ substrate: 'number', value: { connection: { collection: 'buzz.bookhive.book', metric: 'count' } } }) === null, 'Bookhive counted without the finished condition is a plain connection')
+  ok(L.libraryOf({ substrate: 'number', value: { connection: { ...L.libraryConnection('books'), metric: 'sum' } } }) === null, 'a sum is not')
+  ok(L.libraryOf({ substrate: 'number', value: { connection: { collection: 'social.popfeed.feed.log', filters: [{ path: 'creativeWorkType', op: 'eq', equals: 'tv_show' }] } } }) === null, 'a diary of shows is not Films')
+  ok(L.libraryOf({ substrate: 'dataset', value: { connection: L.libraryConnection('books') } }) === null, 'only a number tracker')
+  const extra = { substrate: 'number', value: { connection: { ...L.libraryConnection('books'), filters: [...L.libraryConnection('books').filters, { path: 'owned', op: 'eq', equals: 'true' }] } } }
+  ok(L.libraryOf(extra) === 'books', 'another condition beside it still counts finished books')
+  const c = L.libraryConnection('books')
+  c.filters[0].equals = 'x'
+  ok(L.LIBRARIES.books.connection.filters[0].equals === 'buzz.bookhive.defs#finished', 'a copy, never the frozen original')
+})
+
+await group('bare dates are the day they name, west of Greenwich too', () => {
+  ok(recordLocalDate({ experiencedOn: '2026-08-15' }, 'experiencedOn') === '2026-08-15', 'experiencedOn 2026-08-15 stays the 15th in Los Angeles')
+  ok(recordLocalDate({ experiencedOn: '2026-02-30' }, 'experiencedOn') === null, 'a day that does not exist is none')
+  ok(recordLocalDate({ finishedAt: '2026-12-17T02:00:00.000Z' }, 'finishedAt') === '2026-12-16', 'an instant is still its local day')
+  const logs = [
+    { creativeWorkType: 'movie', experiencedOn: '2026-12-01', createdAt: '2026-12-02T01:00:00Z' },
+    { creativeWorkType: 'movie', experiencedOn: '2026-12-01', createdAt: '2026-12-02T01:00:00Z' },
+    { creativeWorkType: 'tv_show', experiencedOn: '2026-12-01', createdAt: '2026-12-02T01:00:00Z' },
+    { creativeWorkType: 'movie', experiencedOn: '2026-12-03', createdAt: '2026-12-04T01:00:00Z' },
+  ]
+  const entries = deriveEntries(logs, L.libraryConnection('films'), 0)
+  const byDate = Object.fromEntries(entries.map((e) => [e.value.date, e.value.value]))
+  ok(same(byDate, { '2026-12-01': 2, '2026-12-03': 1 }), `films counted on the day watched, shows left out (${JSON.stringify(byDate)})`)
+  const books = [
+    { status: 'buzz.bookhive.defs#finished', finishedAt: '2026-12-10T20:00:00Z' },
+    { status: 'buzz.bookhive.defs#reading', startedAt: '2026-12-10T20:00:00Z' },
+    { status: 'buzz.bookhive.defs#finished', finishedAt: '2026-12-11T04:00:00Z' },
+  ]
+  const be = Object.fromEntries(deriveEntries(books, L.libraryConnection('books'), 0).map((e) => [e.value.date, e.value.value]))
+  ok(same(be, { '2026-12-10': 2 }), `finished books counted on the local day finished (${JSON.stringify(be)})`)
+})
+
+await group('stars: 1 to 10, in halves', () => {
+  ok(L.cleanStars(9) === 9 && L.cleanStars(0) === null && L.cleanStars(11) === null && L.cleanStars('7') === 7 && L.cleanStars(null) === null, 'stored whole, 1 to 10')
+  ok(L.starWords(9) === '4½ stars' && L.starWords(2) === '1 star' && L.starWords(1) === '½ star' && L.starWords(10) === '5 stars' && L.starWords(null) === '', 'in words')
+})
+
+await group('the catalogue as the sheets read it', () => {
+  const hit = { id: 'bk_1', title: 'Piranesi', authors: 'Susanna Clarke', numPages: 245, publicationYear: 2020, cover: 'https://i.example/c.jpg', thumbnail: 'http://insecure/t.jpg', identifiers: { hiveId: 'bk_1', isbn13: '9781526622426', goodreadsId: '50202953', junk: 1 } }
+  const b = L.catalogBook(hit)
+  ok(b.hiveId === 'bk_1' && b.pages === 245 && b.year === 2020 && b.cover && b.thumbnail === null, 'a hit: its hiveId, pages, year, an https cover only')
+  ok(same(b.identifiers, { hiveId: 'bk_1', goodreadsId: '50202953', isbn13: '9781526622426' }), 'only the identifiers Bookhive knows')
+  ok(L.catalogBook({ title: 'No id', authors: 'X' }) === null && L.catalogBook({ id: 'bk_2', title: 'No author' }) === null, 'no hiveId or no author: not offered')
+  ok(L.catalogBookLine(b) === 'Susanna Clarke · 2020 · 245 pages', 'its line')
+  ok(L.namesText(L.authorsList('A\tB\tC')) === 'A, B and C', 'tab separated authors in words')
+
+  const q = filmQuery('say "hi"\n\\', 12)
+  ok(q.includes('mwapi:search "say \\"hi\\" \\\\"') && q.includes('LIMIT 12') && q.includes('wdt:P4947'), 'the search is one escaped literal, films with a TMDB id')
+  const sparql = {
+    results: {
+      bindings: [
+        { item: { value: 'Q1' }, title: { value: 'Arrival' }, tmdb: { value: '329865' }, imdb: { value: 'tt2543164' }, released: { value: '2016-09-01T00:00:00Z' }, directors: { value: 'Denis Villeneuve' } },
+        { item: { value: 'Q2' }, title: { value: 'Arrival' }, tmdb: { value: '329865' } },
+        { item: { value: 'Q3' }, title: { value: 'Bad' }, tmdb: { value: 'abc' } },
+        { item: { value: 'Q4' }, title: { value: 'The Arrival' }, tmdb: { value: '12' }, imdb: { value: 'nope' }, directors: { value: 'A|B' } },
+      ],
+    },
+  }
+  const films = filmsFromSparql(sparql)
+  ok(films.length === 2 && films[0].tmdbId === '329865' && films[0].year === 2016 && films[0].releaseDate === '2016-09-01T00:00:00.000Z', 'Wikidata rows: one per TMDB id, a bad id dropped')
+  ok(films[1].imdbId === null && same(films[1].directors, ['A', 'B']), 'a bad IMDb id is none; directors split')
+  ok(L.catalogFilmLine(films[0]) === '2016 · Denis Villeneuve', 'its line')
+})
+
+const book = (rkey, value, cid = `cid-${rkey}`) => ({ uri: `at://${DID}/buzz.bookhive.book/${rkey}`, cid, value: { $type: 'buzz.bookhive.book', title: rkey, authors: 'A', hiveId: `bk_${rkey}`, createdAt: '2026-01-01T00:00:00Z', ...value } })
+
+await group('the shelf', () => {
+  const shelf = L.bookShelf(
+    [
+      book('r1', { status: 'buzz.bookhive.defs#reading', startedAt: '2026-12-01T12:00:00Z', bookProgress: { currentPage: 120, totalPages: 245, updatedAt: '2026-12-16T12:00:00Z' } }),
+      book('r2', { status: 'buzz.bookhive.defs#reading', startedAt: '2026-12-10T12:00:00Z' }),
+      book('w1', { status: 'buzz.bookhive.defs#wantToRead', createdAt: '2026-11-01T00:00:00Z' }),
+      book('w2', { status: 'buzz.bookhive.defs#wantToRead', createdAt: '2026-12-01T00:00:00Z' }),
+      book('f1', { status: 'buzz.bookhive.defs#finished', finishedAt: '2026-12-03T20:00:00Z', stars: 9 }),
+      book('f2', { status: 'buzz.bookhive.defs#finished', finishedAt: '2025-06-01T20:00:00Z' }),
+      book('a1', { status: 'buzz.bookhive.defs#abandoned' }),
+      book('o1', { status: 'buzz.bookhive.defs#owned' }),
+      book('o2', {}),
+    ],
+    NOW,
+  )
+  ok(same(shelf.reading.map((r) => r.rkey), ['r1', 'r2']), 'reading: newest progress first')
+  ok(shelf.reading[0].line === 'Page 120 of 245' && same(shelf.reading[0].progress, { value: 120, max: 245 }), 'page of pages, and the bar')
+  ok(shelf.reading[1].line === 'Started 10 Dec' && shelf.reading[1].progress === null, 'no pages yet: when it started')
+  ok(same(shelf.wantToRead.map((r) => r.rkey), ['w2', 'w1']), 'want to read: newest added first')
+  ok(same(shelf.finished.map((r) => r.rkey), ['f1', 'f2']) && shelf.finishedThisYear === 1, 'finished: newest first; one this year')
+  ok(shelf.finished[0].line === 'Finished 3 Dec · 4½ stars' && shelf.finished[1].line === 'Finished 1 Jun 2025', 'a finish in words, the year when not this one')
+  ok(shelf.abandoned[0].line === 'Didn’t finish' && same(shelf.other.map((r) => r.rkey).sort(), ['o1', 'o2']), 'didn’t finish; a shelf this app doesn’t know waits aside')
+  ok(shelf.total === 9, 'every record counted')
+})
+
+await group('the book sheet: its draft and what stops a save', () => {
+  const f = L.bookForm(null, { pages: 245 })
+  ok(f.status === 'wantToRead' && f.pages === '245' && f.page === '' && f.stars === null, 'a new book: want to read, the catalogue’s pages')
+  const reading = L.setBookStatus(f, 'reading', TODAY)
+  ok(reading.started === TODAY && reading.finished === '', 'Reading starts today')
+  const done = L.setBookStatus(reading, 'finished', TODAY)
+  ok(done.finished === TODAY && done.started === TODAY, 'Finished finishes today, keeping the start')
+  ok(L.setBookStatus({ ...reading, started: '2026-11-01' }, 'reading', TODAY).started === '2026-11-01', 'a start chosen stays')
+  ok(L.bookProblem({ ...reading, page: '300', pages: '245' }, { today: TODAY }) === 'The page is past the last one, 245.', 'past the last page')
+  ok(L.bookProblem({ ...reading, page: '1.5' }, { today: TODAY }).startsWith('The page is a whole number'), 'a whole page')
+  ok(L.bookProblem({ ...done, started: '2026-12-10', finished: '2026-12-01' }, { today: TODAY }) === 'It finishes before it starts.', 'finishes before it starts')
+  ok(L.bookProblem({ ...done, finished: '2026-12-20' }, { today: TODAY }) === 'The day you finished is still to come.', 'not in the future')
+  ok(L.bookProblem({ ...f, status: '' }, { today: TODAY }) === 'Choose a shelf for it.', 'a shelf to choose')
+  ok(L.bookProblem(done, { today: TODAY }) === '', 'a good one saves')
+  const prev = book('x', { status: 'buzz.bookhive.defs#reading', startedAt: '2026-11-02T18:00:00Z', bookProgress: { currentPage: 50, totalPages: 300, currentChapter: 4, updatedAt: '2026-12-01T00:00:00Z' }, stars: 6, review: 'Good', owned: true })
+  const back = L.bookForm(prev)
+  ok(back.status === 'reading' && back.started === '2026-11-02' && back.page === '50' && back.pages === '300' && back.stars === 6 && back.review === 'Good' && back.owned, 'a record back into the sheet')
+})
+
+await group('a book’s record: only what the sheet owns changes', () => {
+  const cat = L.catalogBook({ id: 'bk_9', title: 'Piranesi', authors: 'Susanna Clarke', numPages: 245, identifiers: { isbn13: '9781526622426' } })
+  const fresh = L.bookRecord(null, L.setBookStatus(L.bookForm(null, { pages: 245 }), 'reading', TODAY), { book: cat, now: NOW, cover: { $type: 'blob', ref: { $link: 'bafy' } } })
+  ok(fresh.$type === 'buzz.bookhive.book' && fresh.hiveId === 'bk_9' && fresh.title === 'Piranesi' && fresh.authors === 'Susanna Clarke' && fresh.createdAt === NOW.toISOString(), 'a new book: the catalogue’s, made now')
+  ok(fresh.status === 'buzz.bookhive.defs#reading' && fresh.startedAt === NOW.toISOString() && fresh.cover?.ref?.$link === 'bafy', 'reading, started now, its cover')
+  ok(same(fresh.identifiers, { hiveId: 'bk_9', isbn13: '9781526622426' }) && !('finishedAt' in fresh) && !('stars' in fresh) && !('review' in fresh) && !('owned' in fresh), 'its identifiers; nothing it wasn’t given')
+  ok(fresh.bookProgress?.totalPages === 245 && fresh.bookProgress.currentPage === undefined && fresh.bookProgress.updatedAt, 'the pages from the catalogue')
+
+  const prev = { $type: 'buzz.bookhive.book', title: 'T', authors: 'A', hiveId: 'bk_1', createdAt: '2026-01-01T00:00:00Z', status: 'buzz.bookhive.defs#reading', startedAt: '2026-11-02T18:00:00Z', bookProgress: { currentPage: 50, totalPages: 300, currentChapter: 4, updatedAt: '2026-12-01T00:00:00Z' }, cover: { ref: 'keep' }, hiveBookUri: 'at://x', tags: ['mine'] }
+  const form = L.bookForm({ value: prev })
+  const same1 = L.bookRecord(prev, form, { now: NOW })
+  ok(same1.startedAt === prev.startedAt && same(same1.bookProgress, prev.bookProgress), 'nothing changed: the start and the progress stay exactly as stored')
+  ok(same1.cover.ref === 'keep' && same1.hiveBookUri === 'at://x' && same(same1.tags, ['mine']), 'fields this app doesn’t own are kept')
+  const moved = L.bookRecord(prev, { ...form, page: '80' }, { now: NOW })
+  ok(moved.bookProgress.currentPage === 80 && moved.bookProgress.currentChapter === 4 && moved.bookProgress.percent === 27 && moved.bookProgress.updatedAt === NOW.toISOString(), 'a page read: progress, percent, the chapter kept')
+  const fin = L.bookRecord(prev, { ...L.setBookStatus(form, 'finished', TODAY), stars: 9, review: '  Loved it  ', owned: true }, { now: NOW })
+  ok(fin.status === 'buzz.bookhive.defs#finished' && fin.finishedAt === NOW.toISOString() && fin.stars === 9 && fin.review === 'Loved it' && fin.owned === true, 'finished today with stars, a review and a copy')
+  ok(fin.startedAt === prev.startedAt, 'the start stays')
+  const past = L.bookRecord(prev, { ...L.setBookStatus(form, 'finished', TODAY), finished: '2026-12-03' }, { now: NOW })
+  ok(L.storedDay(past.finishedAt) === '2026-12-03', 'a past finish reads back as that day')
+  const cleared = L.bookRecord({ ...prev, stars: 6, review: 'x', owned: true }, { ...form, stars: null, review: '', owned: false }, { now: NOW })
+  ok(!('stars' in cleared) && !('review' in cleared) && cleared.owned === false, 'stars and a review cleared go; a copy no longer owned says so')
+  const again = L.bookRecord({ ...prev, status: 'buzz.bookhive.defs#finished', finishedAt: '2026-03-01T12:00:00Z' }, { ...form, status: 'reading' }, { now: NOW })
+  ok(again.finishedAt === '2026-03-01T12:00:00Z' && again.status === 'buzz.bookhive.defs#reading', 'read again: the old finish stays as it was')
+  ok(L.findBook([book('a', {}), book('b', {})], 'bk_b')?.uri.endsWith('/b') && L.findBook([], 'bk_b') === null, 'a catalogue book already on your shelf is found by its hiveId')
+})
+
+const ARRIVAL = L.catalogFilm({ tmdbId: '329865', imdbId: 'tt2543164', title: 'Arrival', year: 2016, releaseDate: '2016-09-01', directors: ['Denis Villeneuve'] })
+const rec = (collection, rkey, value) => ({ uri: `at://${DID}/${collection}/${rkey}`, cid: `cid-${rkey}`, value: { $type: collection, ...value } })
+const WATCHLIST = rec(L.POPFEED.list, 'wl', { name: 'Movie Watchlist', listType: 'movie_watchlist', createdAt: '2026-01-01T00:00:00Z' })
+const WATCHED = rec(L.POPFEED.list, 'wd', { name: 'Watched Movies', listType: 'watched_movies', createdAt: '2026-01-01T00:00:00Z' })
+
+await group('the diary and the watchlist', () => {
+  const logs = [
+    rec(L.POPFEED.log, 'l1', { creativeWorkType: 'movie', identifiers: { tmdbId: '1' }, title: 'One', experiencedOn: '2026-12-15', rating: 8, reviewUri: `at://${DID}/${L.POPFEED.review}/v1`, releaseDate: '2001-01-01T00:00:00.000Z', mainCredit: 'D' }),
+    rec(L.POPFEED.log, 'l2', { creativeWorkType: 'movie', identifiers: { tmdbId: '2' }, title: 'Two', experiencedOn: '2026-11-30', isRevisit: true }),
+    rec(L.POPFEED.log, 'l3', { creativeWorkType: 'tv_show', identifiers: { tmdbId: '3' }, title: 'Show', experiencedOn: '2026-12-16' }),
+    rec(L.POPFEED.log, 'l4', { creativeWorkType: 'movie', identifiers: { tmdbId: '4' }, title: 'Old', experiencedOn: '2025-12-31' }),
+  ]
+  const reviews = [rec(L.POPFEED.review, 'v1', { rating: 8, text: 'Yes', identifiers: { tmdbId: '1' } })]
+  const d = L.filmDiary(logs, reviews, NOW)
+  ok(d.total === 3 && same(d.months.map((m) => m.label), ['December', 'November', 'December 2025']), 'films only, by month, newest first')
+  const one = d.months[0].rows[0]
+  ok(one.title === 'One' && one.dayWords === '15 Dec' && one.stars === 8 && one.reviewed && one.line === '2001 · D', 'a row: the day, stars, a written review, year and director')
+  ok(d.months[1].rows[0].revisit === true, 'seen before')
+  const items = [
+    rec(L.POPFEED.listItem, 'i1', { creativeWorkType: 'movie', identifiers: { tmdbId: '7' }, title: 'Seven', listUri: WATCHLIST.uri, addedAt: '2026-12-01T00:00:00Z' }),
+    rec(L.POPFEED.listItem, 'i2', { creativeWorkType: 'movie', identifiers: { tmdbId: '8' }, title: 'Eight', listUri: WATCHLIST.uri, addedAt: '2026-12-05T00:00:00Z' }),
+    rec(L.POPFEED.listItem, 'i3', { creativeWorkType: 'movie', identifiers: { tmdbId: '9' }, title: 'Nine', listUri: WATCHED.uri, addedAt: '2026-12-05T00:00:00Z' }),
+    rec(L.POPFEED.listItem, 'i4', { creativeWorkType: 'book', identifiers: { isbn13: '1' }, title: 'Book', listUri: WATCHLIST.uri, addedAt: '2026-12-06T00:00:00Z' }),
+  ]
+  const w = L.filmWatchlist(items, [WATCHLIST, WATCHED])
+  ok(same(w.map((x) => x.title), ['Eight', 'Seven']), 'the watchlist: films in Movie Watchlist, newest first')
+  ok(L.watchlistItemFor(items, [WATCHLIST], { tmdbId: '7' })?.uri.endsWith('/i1') && L.watchedItemFor(items, [WATCHED], { tmdbId: '9' })?.uri.endsWith('/i3'), 'an item found by its film')
+  const older = rec(L.POPFEED.list, 'wl0', { listType: 'movie_watchlist', createdAt: '2025-01-01T00:00:00Z' })
+  ok(L.systemList([WATCHLIST, older], 'movie_watchlist').uri === older.uri, 'two lists of a type: the oldest')
+})
+
+await group('the film sheet: its draft and what stops a save', () => {
+  const f = L.filmForm({ today: TODAY })
+  ok(f.status === 'watched' && f.day === TODAY && f.stars === null && f.unwatchlist === true, 'a new film: watched today')
+  ok(L.filmForm({ today: TODAY, onWatchlist: true }).status === 'watchlist', 'one on your watchlist starts there')
+  ok(L.filmProblem({ ...f, review: 'Great' }, { today: TODAY }).startsWith('Give it stars'), 'a review needs stars, said why')
+  ok(L.filmProblem({ ...f, day: '2026-12-18' }, { today: TODAY }) === 'That day is still to come.', 'not tomorrow')
+  ok(L.filmProblem({ ...f, stars: 7, review: 'Great' }, { today: TODAY }) === '', 'a good one saves')
+  ok(L.filmProblem({ ...f, status: 'watchlist', day: '' }, { today: TODAY }) === '', 'want to watch needs no day')
+})
+
+await group('a film’s writes, in order', () => {
+  n = 0
+  // Watched, with stars and a review; the film on the watchlist: the review,
+  // the log, then the watchlist's item moved to Watched Movies.
+  const queued = rec(L.POPFEED.listItem, 'q1', { creativeWorkType: 'movie', identifiers: { tmdbId: '329865' }, title: 'Arrival', listUri: WATCHLIST.uri, listType: 'movie_watchlist', addedAt: '2026-11-01T00:00:00Z', posterUrl: 'https://keep' })
+  const state = { did: DID, logs: [], reviews: [], items: [queued], lists: [WATCHLIST] }
+  const form = { ...L.filmForm({ today: TODAY }), stars: 9, review: 'Big', spoilers: true }
+  const ops = L.planFilmSave(state, form, ARRIVAL, { now: NOW, tid })
+  ok(same(ops.map((o) => `${o.op} ${o.collection.split('.').pop()}`), ['create review', 'create log', 'create list', 'put listItem']), `review, log, the Watched list, the item moved (${ops.map((o) => o.op + ' ' + o.collection.split('.').pop()).join(', ')})`)
+  const [review, log, list, item] = ops
+  ok(review.record.logUri === `at://${DID}/${L.POPFEED.log}/${log.rkey}` && log.record.reviewUri === `at://${DID}/${L.POPFEED.review}/${review.rkey}`, 'each names the other')
+  ok(log.record.creativeWorkType === 'movie' && log.record.experiencedOn === TODAY && log.record.rating === 9 && same(log.record.identifiers, { tmdbId: '329865', imdbId: 'tt2543164' }) && log.record.mainCreditRole === 'director', 'the log: a movie, the day, the stars, its ids, its director')
+  ok(review.record.rating === 9 && review.record.text === 'Big' && review.record.containsSpoilers === true, 'the review: stars, text, spoilers')
+  ok(list.record.listType === 'watched_movies' && list.record.name === 'Watched Movies' && list.record.ordered === false, 'the Watched Movies list, as Popfeed names it')
+  ok(item.swap === 'cid-q1' && item.record.listUri === `at://${DID}/${L.POPFEED.list}/${list.rkey}` && item.record.listType === 'watched_movies' && item.record.sourceLogUri.endsWith(log.rkey) && item.record.posterUrl === 'https://keep' && item.record.addedAt === '2026-11-01T00:00:00Z', 'the item moved, everything else kept, naming the log')
+
+  // Kept on the watchlist: a new Watched item, the watchlist's left.
+  const keep = L.planFilmSave({ ...state, lists: [WATCHLIST, WATCHED] }, { ...L.filmForm({ today: TODAY }), unwatchlist: false }, ARRIVAL, { now: NOW, tid })
+  ok(same(keep.map((o) => `${o.op} ${o.collection.split('.').pop()}`), ['create log', 'create listItem']), 'no stars: no review; kept on the watchlist: a new Watched item')
+  ok(!('rating' in keep[0].record) && !('reviewUri' in keep[0].record), 'no stars on the log')
+
+  // Seen before and already in Watched Movies: the log alone.
+  const seen = rec(L.POPFEED.listItem, 's1', { creativeWorkType: 'movie', identifiers: { tmdbId: '329865' }, listUri: WATCHED.uri, addedAt: '2025-01-01T00:00:00Z' })
+  const again = L.planFilmSave({ did: DID, logs: [], reviews: [], items: [seen], lists: [WATCHED] }, { ...L.filmForm({ today: TODAY }), revisit: true }, ARRIVAL, { now: NOW, tid })
+  ok(same(again.map((o) => o.collection.split('.').pop()), ['log']) && again[0].record.isRevisit === true, 'a film seen again: one log, its first Watched item left alone')
+
+  // Want to watch: the list made first, then the item; twice is once.
+  const want = L.planFilmSave({ did: DID, logs: [], reviews: [], items: [], lists: [] }, { ...L.filmForm({ today: TODAY }), status: 'watchlist' }, ARRIVAL, { now: NOW, tid })
+  ok(same(want.map((o) => `${o.op} ${o.collection.split('.').pop()}`), ['create list', 'create listItem']) && want[0].record.listType === 'movie_watchlist' && want[1].record.listType === 'movie_watchlist', 'want to watch: Movie Watchlist made, the film in it')
+  ok(L.planFilmSave({ ...state }, { ...form, status: 'watchlist' }, ARRIVAL, { now: NOW, tid }).length === 0, 'already on it: nothing')
+
+  // An edit: the log and its review rewritten, unknown fields kept; stars cleared take the review.
+  const oldReview = rec(L.POPFEED.review, 'rv', { creativeWorkType: 'movie', identifiers: { tmdbId: '329865' }, rating: 6, text: 'Ok', createdAt: '2026-12-01T00:00:00Z', facets: [], tags: ['x'] })
+  const oldLog = rec(L.POPFEED.log, 'lg', { creativeWorkType: 'movie', identifiers: { tmdbId: '329865' }, title: 'Arrival', experiencedOn: '2026-12-01', rating: 6, reviewUri: oldReview.uri, createdAt: '2026-12-01T00:00:00Z', poster: { ref: 'p' }, genres: ['Sci-Fi'] })
+  const st = { did: DID, logs: [oldLog], reviews: [oldReview], items: [], lists: [] }
+  const edit = L.planFilmSave(st, { ...L.filmForm({ log: oldLog, review: oldReview, today: TODAY }), stars: 8, day: '2026-12-02' }, L.filmFromRecord(oldLog.value), { log: oldLog, now: NOW, tid })
+  ok(same(edit.map((o) => `${o.op} ${o.collection.split('.').pop()}`), ['put review', 'put log']) && edit.every((o) => o.swap), 'an edit: the review and the log put over the versions read')
+  ok(edit[1].record.experiencedOn === '2026-12-02' && edit[1].record.rating === 8 && edit[1].record.poster.ref === 'p' && same(edit[1].record.genres, ['Sci-Fi']) && edit[1].record.updatedAt === NOW.toISOString(), 'the log: the new day and stars, its poster and genres kept')
+  ok(edit[0].record.text === 'Ok' && same(edit[0].record.tags, ['x']) && edit[0].record.createdAt === '2026-12-01T00:00:00Z', 'the review: text and tags kept, made when it was')
+  const unstar = L.planFilmSave(st, { ...L.filmForm({ log: oldLog, review: oldReview, today: TODAY }), stars: null, review: '' }, L.filmFromRecord(oldLog.value), { log: oldLog, now: NOW, tid })
+  ok(same(unstar.map((o) => `${o.op} ${o.collection.split('.').pop()}`), ['put log', 'delete review']) && !('reviewUri' in unstar[0].record), 'stars cleared: the log first, then the review goes')
+  const addStars = L.planFilmSave({ ...st, logs: [{ ...oldLog, value: { ...oldLog.value, rating: undefined, reviewUri: undefined } }], reviews: [] }, { ...L.filmForm({ log: oldLog, today: TODAY }), stars: 7 }, L.filmFromRecord(oldLog.value), { log: { ...oldLog, value: { ...oldLog.value, reviewUri: undefined } }, now: NOW, tid })
+  ok(addStars[0].op === 'create' && addStars[0].record.title === 'Arrival' && same(addStars[0].record.genres, ['Sci-Fi']), 'stars added later: a review with the log’s own work fields')
+
+  // Deleting: the review, the log, and the Watched item this log put there.
+  const watchedByIt = rec(L.POPFEED.listItem, 'wi', { creativeWorkType: 'movie', identifiers: { tmdbId: '329865' }, listUri: WATCHED.uri, sourceLogUri: oldLog.uri })
+  const del = L.planFilmDelete({ ...st, items: [watchedByIt], lists: [WATCHED] }, oldLog)
+  ok(same(del.map((o) => `${o.op} ${o.collection.split('.').pop()}`), ['delete review', 'delete log', 'delete listItem']), 'delete: review, log, its Watched item')
+  const otherLog = rec(L.POPFEED.log, 'lg2', { creativeWorkType: 'movie', identifiers: { tmdbId: '329865' }, experiencedOn: '2026-10-01' })
+  ok(L.planFilmDelete({ ...st, logs: [oldLog, otherLog], items: [watchedByIt], lists: [WATCHED] }, oldLog).length === 2, 'seen on another day too: the Watched item stays')
+  ok(same(L.planUnwatchlist({ items: [queued], lists: [WATCHLIST] }, ARRIVAL).map((o) => o.op), ['delete']), 'off the watchlist: its item goes')
+})
+
+await group('running a plan: in order, a failure undoes this run’s creates', async () => {
+  const calls = []
+  const agent = (failAt) => ({
+    com: {
+      atproto: {
+        repo: {
+          createRecord: async (p) => {
+            calls.push(`create ${p.rkey}`)
+            if (calls.length === failAt) throw Object.assign(new Error('x'), { code: 'InvalidSwap' })
+            return { data: { uri: `at://${DID}/${p.collection}/${p.rkey}`, cid: 'c' } }
+          },
+          putRecord: async (p) => {
+            calls.push(`put ${p.rkey} ${p.swapRecord}`)
+            if (calls.length === failAt) throw Object.assign(new Error('x'), { code: 'InvalidSwap' })
+            return { data: { uri: `at://${DID}/${p.collection}/${p.rkey}`, cid: 'c2' } }
+          },
+          deleteRecord: async (p) => {
+            calls.push(`delete ${p.rkey}`)
+            return { data: {} }
+          },
+        },
+      },
+    },
+  })
+  const ops = [
+    { op: 'create', collection: 'a.b.c', rkey: 'r1', record: {} },
+    { op: 'create', collection: 'a.b.c', rkey: 'r2', record: {} },
+    { op: 'put', collection: 'a.b.c', rkey: 'r3', record: {}, swap: 'old' },
+  ]
+  const good = await runOps(agent(0), DID, ops)
+  ok(good.ok && good.written.length === 3 && same(calls, ['create r1', 'create r2', 'put r3 old']), 'in order, the put naming the version it replaces')
+  calls.length = 0
+  const bad = await runOps(agent(3), DID, ops)
+  ok(!bad.ok && bad.error.code === 'InvalidSwap' && same(calls, ['create r1', 'create r2', 'put r3 old', 'delete r2', 'delete r1']), 'the put refused: the two creates undone, newest first')
+})
+
+await group('the head with no goal: this year, this month', () => {
+  const entries = [
+    { value: { date: '2026-12-03', value: 1 } },
+    { value: { date: '2026-12-10', value: 2 } },
+    { value: { date: '2026-03-01', value: 1 } },
+    { value: { date: '2025-12-31', value: 4 } },
+  ]
+  const h = L.libraryHero(BOOKS, entries, NOW)
+  ok(h.label === 'This year' && h.value === '4' && h.unit === 'books' && h.note === '3 this month.', `4 books this year, 3 this month (${JSON.stringify(h)})`)
+  ok(L.libraryHero(FILMS, [], NOW).note === 'Nothing watched yet.' && L.libraryHero(FILMS, [{ value: { date: '2026-03-01', value: 1 } }], NOW).unit === 'film', 'nothing yet; 1 film')
+  ok(L.libraryHero(BOOKS, [{ value: { date: '2026-03-01', value: 1 } }], NOW).note === 'None finished this month.', 'none this month')
+  ok(L.libraryHero({ value: {} }, [], NOW) === null && L.libraryApp(FILMS) === 'Popfeed', 'only a library tracker; its app')
+})
+
+await group('access: the write grants each library asks for', () => {
+  const grants = { known: true, collections: ['buzz.bookhive.book'] }
+  ok(grantAllowsWrite(grants, 'buzz.bookhive.book') === true && grantAllowsWrite(grants, 'social.popfeed.feed.log') === false, 'Bookhive granted, Popfeed not')
+  ok(same(L.LIBRARIES.films.collections, ['social.popfeed.feed.log', 'social.popfeed.feed.review', 'social.popfeed.feed.listItem', 'social.popfeed.feed.list']), 'Films writes the diary, reviews and lists')
+})
+
+await group('the count after a read: record values, never whole rows', async () => {
+  const { readFileSync } = await import('node:fs')
+  const src = readFileSync(new URL('../src/state/trackerStore.js', import.meta.url), 'utf8')
+  const body = src.slice(src.indexOf('export function syncLibraryCount'), src.indexOf('export function networkAccount'))
+  ok(/records\.map\(\(r\) => \(r && r\.value && r\.uri \? r\.value : r\)\)/.test(body), 'syncLibraryCount hands the sync the values of the rows the page read')
+  // What it counts: a finished book on the day it was finished, from values.
+  const rows = [
+    { uri: 'at://did:plc:me/buzz.bookhive.book/a', value: { status: 'buzz.bookhive.defs#finished', finishedAt: '2026-10-07T19:00:00.000Z' } },
+    { uri: 'at://did:plc:me/buzz.bookhive.book/b', value: { status: 'buzz.bookhive.defs#reading', startedAt: '2026-10-01T19:00:00.000Z' } },
+  ]
+  const conn = L.libraryConnection('books')
+  ok(same(deriveEntries(rows.map((r) => r.value), conn, 0).map((e) => e.value), [{ date: '2026-10-07', value: 1 }]), 'the values count the finished book on its day')
+  ok(deriveEntries(rows, conn, 0).length === 0, 'whole rows would count nothing (so the sync would take every day away)')
+})
+
+await group('the row, the tile and the one tap read as the head does: this year, by hand', () => {
+  const at = (date) => ({ value: { date, value: 1, auto: true } })
+  const books = { ...BOOKS, uri: 'at://did:plc:reader/to.atpota.tracker.number/books', value: { ...BOOKS.value, visibility: 'public' } }
+  const films = { ...FILMS, uri: 'at://did:plc:reader/to.atpota.tracker.number/films', value: { ...FILMS.value, visibility: 'public' } }
+  const read = [at('2025-11-02'), at('2026-10-07'), at('2026-12-03')]
+  ok(L.libraryRowWords(books, read, NOW) === '2 books this year', 'the row: this year’s count')
+  ok(L.libraryRowWords(books, [at('2026-03-01')], NOW) === '1 book this year', 'one book')
+  ok(L.libraryRowWords(films, [at('2025-06-01')], NOW) === 'None watched this year', 'only last year’s')
+  ok(L.libraryRowWords(books, [], NOW) === 'Nothing finished yet', 'none at all')
+  ok(rowReading(books, read, { now: NOW }) === '2 books this year', 'Trackers’ row, never "today" nor "automatic"')
+  ok(rowReading({ ...books, value: { ...books.value, visibility: 'unlisted' } }, read, { now: NOW }) === '2 books this year · off your profile', 'who can see it still follows')
+  ok(homeRowReading(books, read, NOW, {}) === '2 books this year', 'Home’s row')
+  ok(trackerSubtitle(books, read, NOW, {}) === '2 books this year', 'Home’s line: no "automatic"')
+  const plain = { substrate: 'number', uri: 'at://did:plc:reader/to.atpota.tracker.number/posts', value: { name: 'Posts', inputMethod: 'value', visibility: 'public', connection: { collection: 'app.bsky.feed.post', metric: 'count', connectedAt: '2026-12-01T10:00:00Z' } } }
+  ok(/automatic$/.test(trackerSubtitle(plain, [], NOW, {})) && /automatic$/.test(rowReading(plain, [], { now: NOW })), 'another app counted on its own still reads "automatic"')
+  const t = tileModel(books, read, { now: NOW })
+  ok(t.value === '2' && t.unit === 'books this year' && t.note === '1 this month' && t.chart === null, 'the tile: the year’s count, the month’s as the note, no chart')
+  ok(t.summary === 'Books, 2 books this year. 1 this month.', 'the tile’s name')
+  ok(same(tileModel(books, read, { now: NOW, weekOffset: 1 }).value, '2'), 'last week on the board reads the same year')
+  const goal = { ...books, value: { ...books.value, goal: { type: 'reach', aggregation: 'sum', targetValue: 24, cadence: { frequency: 'yearly' } } } }
+  ok(L.libraryRowWords(goal, read, NOW) === '2 books this year' && rowReading(goal, read, { now: NOW }) !== '2 books this year', 'a goal’s row is the goal’s reading')
+  const tap = oneTapFor(books, read, null)
+  ok(tap?.action === 'library' && tap.label === 'Add' && tap.ariaLabel === 'Add a book to Books', 'Books’ row: Add, opening its sheet')
+  const tapF = oneTapFor(films, [], null)
+  ok(tapF?.action === 'library' && tapF.label === 'Log' && tapF.ariaLabel === 'Log a film in Films', 'Films’ row: Log')
+  ok(oneTapFor({ ...books, value: { ...books.value, archivedAt: '2026-12-01T00:00:00Z' } }, [], null) === null, 'archived: none')
+  ok(oneTapFor(plain, [], null) === null, 'another app counted on its own: none')
+  const draft = pickKind(null, 'books')
+  const m = previewModel({ ...draft, name: 'Books' })
+  ok(m.row.action === 'Add' && m.tile.chart === 'none', 'New tracker’s preview: Add, no bars')
+  ok(previewModel({ ...pickKind(null, 'films'), name: 'Films' }).row.action === 'Log', 'Films’ preview: Log')
+})
+
+await group('words: sentence case, no em dash', () => {
+  const words = [
+    ...L.BOOK_STATUSES.flatMap((s) => [s.label, s.heading]),
+    L.bookProblem({ status: '' }),
+    L.filmProblem({ status: 'watched', day: TODAY, review: 'x' }),
+    L.libraryHero(BOOKS, [], NOW).note,
+    L.libraryRowWords(BOOKS, [], NOW),
+    L.libraryTile(BOOKS, [], NOW).note,
+  ]
+  ok(words.every((w) => !EM_DASH.test(w)), 'no em dash')
+  ok(words.every((w) => /^[A-Z½0-9]/.test(w)), 'each starts with a capital')
+})
+
+console.log(`\n${checks - failures}/${checks} checks passed`)
+process.exit(failures ? 1 : 0)

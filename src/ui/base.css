@@ -203,6 +203,58 @@ table {
   border: 0;
 }
 
+/* Scroll edges (spec §5 "Scroll edges"): a box that scrolls itself fades at
+   an edge while part of it is hidden there. ui/scrollEdges.js#useScrollEdges
+   sets data-scroll-edges ("y" or "x") and data-more-start / data-more-end;
+   the fade is a mask, so the content fades into whatever is behind the box.
+   The edges are registered lengths so they grow and shrink rather than
+   jump. A mask reads only alpha: `black` is "all there", no colour. While
+   keyboard focus is in the box (or on it) the mask lifts, so it never dims
+   a focus ring (spec §8). Not for a box that draws a shadow outside itself:
+   a mask cuts it. */
+@property --edge-start {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --edge-end {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+
+[data-scroll-edges] {
+  --edge-start: 0px;
+  --edge-end: 0px;
+  transition:
+    --edge-start var(--dur-fade) var(--ease-out),
+    --edge-end var(--dur-fade) var(--ease-out);
+}
+
+[data-scroll-edges][data-more-start] {
+  --edge-start: var(--fade-edge);
+}
+
+[data-scroll-edges][data-more-end] {
+  --edge-end: var(--fade-edge);
+}
+
+[data-scroll-edges='y'] {
+  -webkit-mask-image: linear-gradient(to bottom, transparent, black var(--edge-start), black calc(100% - var(--edge-end)), transparent);
+  mask-image: linear-gradient(to bottom, transparent, black var(--edge-start), black calc(100% - var(--edge-end)), transparent);
+}
+
+[data-scroll-edges='x'] {
+  -webkit-mask-image: linear-gradient(to right, transparent, black var(--edge-start), black calc(100% - var(--edge-end)), transparent);
+  mask-image: linear-gradient(to right, transparent, black var(--edge-start), black calc(100% - var(--edge-end)), transparent);
+}
+
+[data-scroll-edges]:is(:focus-visible, :has(:focus-visible)) {
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+
 /* Key hints mean nothing on a touch-only device. */
 @media (hover: none) and (pointer: coarse) {
   [data-kbd] {

@@ -47,7 +47,7 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
 const SUBSTRATE_WORDS = /\b(substrate|number|dataset|list|toggle|counter|scorecard|composer|inputMethod)\b/i
 
 group('kinds: plain words, each maps to one substrate and input', () => {
-  ok(F.KINDS.length === 10, 'ten kinds plus From another app')
+  ok(F.KINDS.length === 12, 'twelve kinds plus From another app')
   // A workout (D-28, P8.5) is the tenth, right after A form, whose words stop saying workouts.
   const formAt = F.KINDS.findIndex((k) => k.id === 'form')
   ok(F.KINDS[formAt + 1]?.id === 'workout', 'A workout follows A form')
@@ -69,6 +69,9 @@ group('kinds: plain words, each maps to one substrate and input', () => {
     workout: ['dataset', 'form'],
     project: ['project', null],
     game: ['game', 'scorecard'],
+    // Books and Films (D-31): amounts with their app's connection.
+    books: ['number', 'value'],
+    films: ['number', 'value'],
   }
   ok(same(Object.keys(want).sort(), F.KINDS.map((k) => k.id).sort()), 'every kind is checked')
   for (const [id, [sub, input]] of Object.entries(want)) {
@@ -81,6 +84,25 @@ group('kinds: plain words, each maps to one substrate and input', () => {
   ok(F.kindOf(auto) === 'auto', 'and reads back as auto')
   const fromYes = F.pickKind(F.pickKind(EMPTY_DRAFT, 'yesno'), 'auto')
   ok(fromYes.inputMethod === 'value', 'auto from a yes or no becomes an amount')
+})
+
+group('Books and Films (D-31): the library connection, fixed, named, the past brought in', () => {
+  const books = F.pickKind(EMPTY_DRAFT, 'books')
+  ok(books.name === 'Books' && books.config.unit === 'books' && books.config.scale === 0 && books.connectionBackfill === true && books.goal === null, 'Books: named, counted in books, the past brought in')
+  ok(books.connection.collection === 'buzz.bookhive.book' && books.connection.dateField === 'finishedAt' && books.connection.filters[0].equals === 'buzz.bookhive.defs#finished', 'counting finished books')
+  const films = F.pickKind(books, 'films')
+  ok(films.name === 'Films' && films.config.unit === 'films' && films.connection.collection === 'social.popfeed.feed.log' && F.kindOf(films) === 'films', 'Books to Films: the name it filled in follows')
+  const typed = F.pickKind({ ...books, name: 'Reading 2027' }, 'films')
+  ok(typed.name === 'Reading 2027', 'a typed name stays')
+  const auto = F.pickKind(books, 'auto')
+  ok(F.kindOf(auto) === 'auto' && !auto.connection?.collection && auto.connectionBackfill === false, 'From another app after Books starts empty')
+  const amount = F.pickKind(books, 'amount')
+  ok(F.kindOf(amount) === 'amount' && !amount.connection, 'An amount after Books has no connection')
+  ok(F.logsItself('books') && F.logsItself('films') && F.logsItself('auto') && !F.logsItself('amount'), 'all three log themselves')
+  ok(F.inputWords(books) === 'Kept in Bookhive' && F.inputWords(films) === 'Kept in Popfeed', 'how it is logged, in words')
+  ok(F.createBlocker({ ...books, space: 'at://did:plc:x/space/to.atpota.tracker.personal/self' }) === 'Books and films can’t go in a private space', 'never in a space')
+  ok(F.createBlocker(books) === null || F.createBlocker(books) === '', 'ready to make as it is')
+  ok(F.kindById('books').icon === 'book' && F.kindById('films').icon === 'film', 'a book and a film')
 })
 
 group('picking a kind keeps what was typed; re-picking keeps the tuned draft', () => {

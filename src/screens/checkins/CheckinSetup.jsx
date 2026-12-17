@@ -28,6 +28,7 @@ import {
   RowIcon,
   Section,
   Segmented,
+  ScrollFoot,
   SkeletonText,
   Stepper,
 } from '../../ui'
@@ -590,7 +591,7 @@ function SetupForm({ st, titleId }) {
         </Section>
       )}
       {(st.isNew || st.dirty) && (
-        <div className={s.save}>
+        <ScrollFoot className={s.save}>
           {st.formError && (
             <p className={s.saveError} role="alert">
               <Icons.alert size={16} />
@@ -605,7 +606,7 @@ function SetupForm({ st, titleId }) {
               {st.isNew ? 'Create check-in' : 'Save changes'}
             </Button>
           </div>
-        </div>
+        </ScrollFoot>
       )}
       <ResponsiveSheet
         open={blocked}

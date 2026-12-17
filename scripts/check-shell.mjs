@@ -599,10 +599,13 @@ await group('overlays · the import sheet (P8.6)', async () => {
   ok(isFlowPath('/profile/did:plc:me/to.atpota.tracker.dataset/running', { busy: overlays.overlaysBusy() }), 'the updater reads it as a flow (isFlowPath with busy)')
   overlays.setOverlayBusy(a, false)
   ok(!overlays.overlaysBusy(), 'and lets it go')
-  ok(eq([...overlays.OVERLAY_NEEDS_ACCOUNT].sort(), ['accounts', 'compose', 'import', 'log', 'report']), 'every kind drawn needs an account, the import sheet and Accounts too')
+  ok(eq([...overlays.OVERLAY_NEEDS_ACCOUNT].sort(), ['accounts', 'compose', 'import', 'library', 'log', 'report']), 'every kind drawn needs an account, the import sheet, Accounts and the library sheet too')
   const acc = overlays.openAccounts('add')
   ok(overlays.findOverlay('accounts', (p) => p.intent === 'add') === acc, 'Accounts opens as an overlay, with its intent (Add an account)')
   overlays.closeOverlay(acc)
+  const lib = overlays.openLibrarySheet(RUNS, { uri: 'at://did:plc:me/buzz.bookhive.book/3k' })
+  ok(eq(overlays.findOverlay('library', (p) => p.trackerUri === RUNS) && overlays.getOverlays().open.find((o) => o.id === lib)?.payload, { trackerUri: RUNS, uri: 'at://did:plc:me/buzz.bookhive.book/3k', film: null }), 'openLibrarySheet opens the library sheet for the tracker and the record (D-31)')
+  overlays.closeOverlay(lib)
   ok(Object.isFrozen(overlays.OVERLAY_NEEDS_ACCOUNT), 'the list is frozen')
   // Found by kind and tracker (the sheet is drawn without its id), newest first, skipping claimed ones.
   const b = overlays.openImportSheet(RIDES)
@@ -620,6 +623,7 @@ await group('overlays · the import sheet (P8.6)', async () => {
   const host = readFileSync(path.join(ROOT, 'src/app/OverlayHost.jsx'), 'utf8')
   ok(/lazy\(\(\) => import\('\.\.\/screens\/tracker\/workout\/ImportSheet\.jsx'\)\)/.test(host), 'OverlayHost draws it lazily')
   ok(/new Set\(OVERLAY_NEEDS_ACCOUNT\)/.test(host), 'and closes it signed out (OVERLAY_NEEDS_ACCOUNT)')
+  ok(/lazy\(\(\) => import\('\.\.\/screens\/library\/LibrarySheet\.jsx'\)\)/.test(host), 'and draws the library sheet lazily')
 })
 
 await group('uiStore · the composer registry', () => {

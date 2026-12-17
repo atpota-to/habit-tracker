@@ -79,7 +79,7 @@ import {
   summaryOccurrence,
   weekdayName,
 } from '../../utils/checkinFlow.js'
-import { Button, Empty, Icons, List, ListRow, Loading, PrivacyNote, RowIcon, Skeleton, SkeletonRow, UndoStrip } from '../../ui'
+import { Button, Empty, Icons, List, ListRow, Loading, PrivacyNote, RowIcon, ScrollFoot, Skeleton, SkeletonRow, UndoStrip } from '../../ui'
 import { useIsMobile } from '../../hooks/useIsMobile.js'
 import { titleFor, useDocumentTitle } from '../../hooks/useDocumentTitle.js'
 import { TrackerGlyph } from '../shared/TrackerGlyph.jsx'
@@ -359,7 +359,7 @@ function Summary({ id, checkin, name, occ, o, items, st, now, today, layout, las
         )}
       </div>
 
-      <div className={s.foot}>
+      <ScrollFoot className={s.foot}>
         {lastAnswer?.text && (
           <div className={s.undoRow}>
             <UndoStrip
@@ -390,7 +390,7 @@ function Summary({ id, checkin, name, occ, o, items, st, now, today, layout, las
             Done
           </Button>
         </div>
-      </div>
+      </ScrollFoot>
     </Screen>
   )
 }

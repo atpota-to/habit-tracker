@@ -55,6 +55,7 @@ import {
   PrivacyNote,
   ResponsiveSheet,
   RowIcon,
+  ScrollFoot,
   Segmented,
   Select,
   StepList,
@@ -577,7 +578,7 @@ export default function NewChallenge() {
                     : 'Share it to Bluesky so people can find it.'}
               </p>
             </div>
-            <div className={s.foot}>
+            <ScrollFoot className={s.foot}>
               {!group && (
                 <p id={`${titleId}-net`} className={s.footNote} role="status">
                   {online ? null : 'Sharing to Bluesky needs a connection.'}
@@ -607,7 +608,7 @@ export default function NewChallenge() {
                   </Button>
                 )}
               </div>
-            </div>
+            </ScrollFoot>
           </div>
           {!phone && <Preview draft={draft} trackers={trackers} />}
         </div>
@@ -639,7 +640,8 @@ export default function NewChallenge() {
             {step === 'rules' && <RulesStep draft={draft} patch={patch} metric={metric} problem={shown} refs={refs} />}
             {step === 'who' && <WhoStep draft={draft} patch={patch} spaces={spaces} tracker={tracker} myGroups={myGroups} problem={shown} groupRef={refs.group} />}
           </div>
-          <div className={s.foot}>
+          {/* On each step, while a lot is hidden under it, an arrow says so. */}
+          <ScrollFoot className={s.foot} hint={step}>
             {tried && blocker && (
               <p id={`${titleId}-why`} className={s.footNote} role="status">
                 {blocker}
@@ -655,7 +657,7 @@ export default function NewChallenge() {
                 {last ? (name ? `Create ${name}` : 'Create it') : NEXT[step]}
               </Button>
             </div>
-          </div>
+          </ScrollFoot>
         </form>
         {!phone && <Preview draft={draft} trackers={trackers} />}
       </div>

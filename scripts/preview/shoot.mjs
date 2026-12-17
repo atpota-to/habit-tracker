@@ -260,7 +260,10 @@ Flags
                        date and checkpoints, asked last in the evening check-in:
                        detail:Books, settings:Books/goal; Films, counting from its start,
                        its date gone by, Start again: detail:Films; Autumn kilometres
-                       counting up to 100 km: its pace on the challenge and Home);
+                       counting up to 100 km: its pace on the challenge and Home), library
+                       (Books and Films, D-31: a Bookhive shelf and a Popfeed diary in the
+                       repo, Bookhive's search and Wikidata answered by fakes: detail:Books,
+                       detail:Films; --writes shows a save; not with pace);
                        comma-separate to combine. first-run expects data-app="onboarding"
   --now <iso>          the fixture's moment AND the browser clock (default: the artboards'
                        ${ARTBOARD_NOW}; \`now\` is the real time; a bare date means local noon)
@@ -1035,6 +1038,52 @@ function handleBff(repo, fixture, pathname, searchParams, method, postData, spac
   return ok({})
 }
 
+// Bookhive's catalogue as the harness answers it: a few books, those whose
+// title or author holds the words searched (a hit's shape as
+// buzz.bookhive.searchBooks answers; covers on a host the stub serves as a
+// 1px image).
+const FAKE_BOOKS = [
+  ['Piranesi', 'Susanna Clarke', 2020, 272, 1],
+  ['Jonathan Strange & Mr Norrell', 'Susanna Clarke', 2004, 1006, 13],
+  ['The Ladies of Grace Adieu', 'Susanna Clarke', 2006, 235, 14],
+  ['The Left Hand of Darkness', 'Ursula K. Le Guin', 1969, 304, 2],
+  ['A Wizard of Earthsea', 'Ursula K. Le Guin', 1968, 183, 15],
+  ['Klara and the Sun', 'Kazuo Ishiguro', 2021, 303, 5],
+  ['Never Let Me Go', 'Kazuo Ishiguro', 2005, 288, 16],
+  ['The Remains of the Day', 'Kazuo Ishiguro', 1989, 245, 9],
+]
+function fakeBookSearch(q) {
+  const words = String(q || '').toLowerCase().split(/\s+/).filter(Boolean)
+  const books = FAKE_BOOKS.filter(([title, author]) => words.every((w) => `${title} ${author}`.toLowerCase().includes(w))).map(([title, authors, year, pages, n]) => {
+    const id = `bk_preview${String(n).padStart(4, '0')}`
+    return { id, title, authors, publicationYear: year, numPages: pages, thumbnail: `https://covers.example/${id}.jpg`, cover: `https://covers.example/${id}-large.jpg`, identifiers: { hiveId: id, isbn13: `97800000${String(n).padStart(5, '0')}` } }
+  })
+  return { books, offset: books.length }
+}
+// Wikidata's films as the harness answers searchFilms' SPARQL query: the
+// words searched are read back out of its mwapi:search literal.
+const FAKE_FILMS = [
+  ['Arrival', '329865', 'tt2543164', '2016-09-01', 'Denis Villeneuve'],
+  ['Arrival', '12405', 'tt0115571', '1996-05-31', 'David Twohy'],
+  ['Arrival of a Train at La Ciotat', '160', 'tt0000012', '1896-01-25', 'Auguste Lumière|Louis Lumière'],
+  ['Past Lives', '666277', 'tt13238346', '2023-01-21', 'Celine Song'],
+  ['Perfect Days', '976893', 'tt27503384', '2023-05-25', 'Wim Wenders'],
+  ['Tokyo Story', '18148', 'tt0046438', '1953-11-03', 'Yasujirō Ozu'],
+]
+function fakeFilmSearch(query) {
+  const m = /mwapi:search "((?:[^"\\]|\\.)*)"/.exec(String(query || ''))
+  const words = (m ? m[1] : '').toLowerCase().split(/\s+/).filter(Boolean)
+  const bindings = FAKE_FILMS.filter(([title]) => words.every((w) => title.toLowerCase().includes(w))).map(([title, tmdb, imdb, released, directors], i) => ({
+    item: { type: 'uri', value: `http://www.wikidata.org/entity/Q${1000 + i}` },
+    title: { type: 'literal', value: title },
+    tmdb: { type: 'literal', value: tmdb },
+    imdb: { type: 'literal', value: imdb },
+    released: { type: 'literal', value: `${released}T00:00:00Z` },
+    directors: { type: 'literal', value: directors },
+  }))
+  return { head: { vars: ['item', 'title', 'tmdb', 'imdb', 'released', 'directors', 'rank'] }, results: { bindings } }
+}
+
 // A believable empty answer for whatever third-party host the app reaches for.
 // The type matters: a stylesheet answered with JSON makes the browser log a
 // MIME error we'd then count as a failure. The web fonts are self-hosted
@@ -1051,6 +1100,9 @@ function stubExternal(url, resourceType, spaceMembers) {
     }
   }
   if (url.hostname.endsWith('supabase.co')) return { status: 200, contentType: 'application/json', body: '[]' }
+  // The catalogues Books and Films search (D-31): Bookhive's and Wikidata's.
+  if (url.pathname.endsWith('/xrpc/buzz.bookhive.searchBooks')) return json(fakeBookSearch(url.searchParams.get('q')))
+  if (url.hostname === 'query.wikidata.org') return json(fakeFilmSearch(url.searchParams.get('query')))
   if (url.pathname.includes('/xrpc/')) {
     const m = url.pathname.split('/xrpc/')[1] || ''
     if (m.includes('searchActorsTypeahead')) return json({ actors: [] })
@@ -1574,8 +1626,9 @@ async function main() {
   // an older variant adds (journal's Sky, connected's Posts) keeps its
   // <collection>-<rkey> name, as before P8.2, so shots pair across it.
   // private-fields brings metrics (fixture.mjs#variantFlags). The pace
-  // variant's two (Books, Sketchbook) are named too: tracker-books-pace-…
-  const NAMED_VARIANTS = ['metrics', 'private-fields', 'workouts', 'routes', 'pace']
+  // variant's two (Books, Sketchbook) are named too: tracker-books-pace-…,
+  // and the library variant's (D-31): tracker-books-library-…
+  const NAMED_VARIANTS = ['metrics', 'private-fields', 'workouts', 'routes', 'pace', 'library']
   const variantFlags = [...fixtureVariantFlags(opts.variant || 'artboard')]
   if (variantFlags.some((f) => NAMED_VARIANTS.includes(f))) {
     const rest = variantFlags.filter((f) => !NAMED_VARIANTS.includes(f)).join(',') || 'artboard'

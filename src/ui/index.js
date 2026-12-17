@@ -21,6 +21,7 @@ export { default as PageColumns, PageBody, MainColumn, Rail } from './PageColumn
 export { default as Card } from './Card.jsx'
 export { default as Board } from './Board.jsx'
 export { default as Inspector } from './Inspector.jsx'
+export { default as ScrollFoot } from './ScrollFoot.jsx'
 
 // Actions
 export { default as Button } from './Button.jsx'
@@ -89,6 +90,7 @@ export { default as Progress } from './Progress.jsx'
 export { default as CheckinHero, CheckinCatchUp } from './CheckinHero.jsx'
 export { default as CheckinCard } from './CheckinCard.jsx'
 export { default as RatingInput, DEFAULT_RATING } from './RatingInput.jsx'
+export { default as StarRating, starText } from './StarRating.jsx'
 export { default as AmountInput } from './AmountInput.jsx'
 export { default as RepeatForm } from './RepeatForm.jsx'
 export { default as YesNoInput } from './YesNoInput.jsx'

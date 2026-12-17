@@ -28,6 +28,7 @@ import { useEffect, useState } from 'react'
 import { BackendOAuthClient } from '../../oauth-client-backend.js'
 import { resetTrackers, settleLocalClock, flush, forgetAccountOnDevice, deviceClockOf } from '../state/trackerStore.js'
 import { resetSpaces, refreshSpaces, forgetSpacesCacheOf } from '../state/spaceStore.js'
+import { resetLibraries } from '../state/libraryStore.js'
 import { settleDeviceSignOut } from '../state/checkinDevice.js'
 import { countOps } from '../state/outbox.js'
 import { pushToast } from '../state/toastStore.js'
@@ -139,8 +140,9 @@ async function ensureInit() {
 /**
  * Sign out of the account you're in, then leave nothing of it behind in this
  * tab: the tracker
- * store (and on this device its snapshot and the check-in times) and the
- * spaces store (and its cache) are reset, and the page reloads to '/', which
+ * store (and on this device its snapshot and the check-in times), the
+ * spaces store (and its cache) and the Books and Films records read are
+ * reset, and the page reloads to '/', which
  * also clears every module cache that has no reset of its own (notifications,
  * levels, profiles). Queued writes stay in the outbox, keyed by DID, and sync
  * the next time this account signs in: they are unsynced work, space records
@@ -175,6 +177,7 @@ async function signOutEverywhere(opts) {
   const { next } = await client.signOut()
   resetTrackers({ forgetSnapshot: true, keepDeviceSubscription: carryOn })
   resetSpaces({ forgetCache: true })
+  resetLibraries()
   rememberSession(!!next)
   setState({ isAuthenticated: false, session: null, offline: false, needsSignIn: false, signInReason: null, accounts: client.accounts() })
   // Reminders (P6.3): the browser's push subscription is dropped before the

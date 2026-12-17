@@ -129,6 +129,7 @@ import {
   routesOf,
 } from './workout.js'
 import { ROUTE_TRIM_METRES } from './route.js'
+import { LIBRARY_IDS, libraryById, libraryConnection, libraryOf } from './library.js'
 
 const clamp6 = (n) => Math.max(0, Math.min(6, Math.trunc(Number(n) || 0)))
 const isObject = (x) => !!x && typeof x === 'object' && !Array.isArray(x)
@@ -156,6 +157,10 @@ export const KINDS = [
   { id: 'workout', title: 'A workout', sub: 'Runs, rides, swims', icon: 'run', presetId: 'workout' },
   { id: 'project', title: 'A project', sub: 'Steps to a finish line', icon: 'project', presetId: 'project' },
   { id: 'game', title: 'A game', sub: 'Darts, tennis, golf', icon: 'trophy', presetId: 'game' },
+  // Kept in another app (D-31): a number tracker whose connection is fixed
+  // at create, with a page and a form of its own (utils/library.js).
+  { id: 'books', title: 'Books', sub: 'Kept in Bookhive', icon: 'book', library: 'books' },
+  { id: 'films', title: 'Films', sub: 'Kept in Popfeed', icon: 'film', library: 'films' },
 ]
 
 /** Auto-tracking: a number tracker that counts records from another app (D7). */
@@ -173,12 +178,17 @@ export function kindById(id) {
   return KIND_BY_ID[id] || null
 }
 
+/** Is a kind one that logs itself from another app: From another app, Books or Films? */
+export function logsItself(kind) {
+  return kind === 'auto' || LIBRARY_IDS.includes(kind)
+}
+
 /** Which kind a draft (or a stored tracker's draft) is: a KINDS id, 'auto', or null. */
 export function kindOf(draft) {
   if (!draft?.substrate) return null
   const { substrate, inputMethod } = draft
   if (substrate === 'number') {
-    if (draft.connection) return 'auto'
+    if (draft.connection) return libraryOf(draft) || 'auto'
     if (inputMethod === 'toggle') return 'yesno'
     if (inputMethod === 'counter') return 'count'
     if (inputMethod === 'rating') return 'rating'
@@ -238,14 +248,41 @@ export function pickKind(draft, kindId) {
     // nothing. A measured amount goes back to Something else first, so its
     // goal (stored in the base unit) and picks come back at the free
     // precision the connected tracker stores at, reading the same figures.
+    // Books' or Films' fixed connection doesn't come along: it starts empty.
     const amount = d.substrate === 'number' && d.inputMethod === 'value' ? d : applyPreset(d, presetFor('number', 'value'))
     const base = setMeasure(amount, '')
-    return withConnection(base.config?.dimension !== undefined || base.config?.unitPick !== undefined ? { ...base, config: dropMeasureKeys(base.config) } : base)
+    const plain = libraryOf(base) ? { ...base, connection: null, connectionBackfill: false } : base
+    return withConnection(plain.config?.dimension !== undefined || plain.config?.unitPick !== undefined ? { ...plain, config: dropMeasureKeys(plain.config) } : plain)
   }
+  if (LIBRARY_IDS.includes(kindId)) return pickLibrary(d, kindId)
   const kind = KIND_BY_ID[kindId]
   if (!kind) return d
   const preset = presetById(kind.presetId)
   return preset ? seedConfig(applyPreset(d, preset)) : d
+}
+
+/**
+ * Books or Films (D-31): a count a day, never measured, connected to its
+ * app's records by the library's own connection (fixed: settings never
+ * offer to change it), named for the library unless a name was typed, and
+ * starting with the past brought in (the books you've already finished
+ * count), which step 2 can turn off.
+ */
+function pickLibrary(d, id) {
+  const lib = libraryById(id)
+  const amount = d.substrate === 'number' && d.inputMethod === 'value' && !d.connection ? d : applyPreset(d, presetFor('number', 'value'))
+  const base = setMeasure(amount, '')
+  const clean = base.config?.dimension !== undefined || base.config?.unitPick !== undefined ? { ...base, config: dropMeasureKeys(base.config) } : base
+  const typed = String(d.name || '').trim()
+  const named = !typed || LIBRARY_IDS.some((x) => libraryById(x).name === typed)
+  return {
+    ...clean,
+    name: named ? lib.name : d.name,
+    config: { ...(clean.config || {}), unit: lib.many, scale: 0 },
+    connection: libraryConnection(id),
+    connectionBackfill: true,
+    goal: null,
+  }
 }
 
 function presetById(id) {
@@ -440,6 +477,7 @@ export function inputWords(draft) {
   const k = kindOf(draft)
   if (k === 'notes') return NOTE_STYLES.find((s) => s.value === draft.inputMethod)?.label || 'A line'
   if (k === 'auto') return 'Counted from another app'
+  if (LIBRARY_IDS.includes(k)) return `Kept in ${libraryById(k).app}`
   return KIND_BY_ID[k]?.title || 'A tracker'
 }
 
@@ -755,6 +793,9 @@ export function createBlocker(d, { goal = true } = {}) {
     const why = connectionBlocker(d.connection || {})
     if (why) return `${why} to continue`
   }
+  // Books or Films is kept public (D-31: its app's records are public, and
+  // a space tracker could never name them).
+  if (LIBRARY_IDS.includes(kindOf(d)) && d.space) return 'Books and films can’t go in a private space'
   const base = blockerFor(d)
   if (base) return base
   if (d?.substrate === 'number' && d.inputMethod === 'rating') {
@@ -1296,12 +1337,16 @@ export function previewModel(d, { subtitle = 'No goal yet' } = {}) {
     tile = target
       ? { value: '0', unit: unit ? `${unit} today` : 'today', chart: 'ring', max: Math.round(target * 10) / 10 }
       : { value: '0', unit: unit ? `${unit} today` : 'today', chart: 'bars' }
-  } else if (k === 'amount' || k === 'auto') {
-    card = k === 'auto' ? { kind: 'auto', source: s.connection?.collection ? sourceOf(s.connection.collection).name : '' } : { kind: 'amount', value: open, unit, picks: pickWords }
-    action = k === 'auto' ? '' : 'Log'
+  } else if (k === 'amount' || logsItself(k)) {
+    const auto = logsItself(k)
+    card = auto ? { kind: 'auto', source: s.connection?.collection ? sourceOf(s.connection.collection).name : '' } : { kind: 'amount', value: open, unit, picks: pickWords }
+    // Books and Films (D-31) are logged through their sheet: Add, Log
+    // (oneTap.js); their tile is the year's count, no chart.
+    const library = LIBRARY_IDS.includes(k)
+    action = library ? (k === 'books' ? 'Add' : 'Log') : auto ? '' : 'Log'
     // One that counts records has nothing to show until it is made and has
     // read them (the connection's own preview has the figures meanwhile).
-    tile = k === 'auto' ? { value: '', unit: '', note: 'Fills in once it’s made', chart: 'bars' } : { value: open, unit: unit ? `${unit} this week` : 'this week', chart: 'bars' }
+    tile = auto ? { value: '', unit: '', note: 'Fills in once it’s made', chart: library ? 'none' : 'bars' } : { value: open, unit: unit ? `${unit} this week` : 'this week', chart: 'bars' }
   } else if (k === 'rating') {
     const min = Number(s.rating?.min ?? 1)
     const max = Number(s.rating?.max ?? 5)

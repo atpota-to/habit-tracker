@@ -47,6 +47,10 @@ Phase 8 brought three new specs, 07, 08 and 09. Every spec ends with update
 logs saying what changed, which web files it now follows and which vectors
 were recomputed; each log's "For 00 and the README" list was folded into
 00 and this file on 2026-12-17.
+Phase 10 (Books and Films, kept in Bookhive's and Popfeed's own records,
+D-31; `docs/design/spec.md` §6 "Books and films", architecture rule 16)
+is not in the specs yet: two more kinds in New tracker, the shelf and diary
+pages, the book and film sheets and `utils/library.js`.
 The first pass: the specs were written from the web app's source in full, then each one was
 checked against that source (and against Apple's documentation for the
 research files) and corrected in place: about 5,600 claims checked and about

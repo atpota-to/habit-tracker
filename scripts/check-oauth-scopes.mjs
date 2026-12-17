@@ -83,6 +83,11 @@ await group('declared scope: base, integrations, registered', () => {
   const declared = S.declaredScope({ registered: ['fm.teal.alpha.feed.play', 'com.atproto.server.foo', 'to.atpota.tracker.x', 'not an nsid'] }).split(' ')
   ok(S.baseScopeTokens().every((t) => declared.includes(t)), 'covers the base word for word')
   ok(declared.includes('repo:app.bsky.feed.post'), 'Bluesky posts in full, for a step-up')
+  // Books and Films (D-31): their apps' collections are declared from the start.
+  for (const n of ['buzz.bookhive.book', 'social.popfeed.feed.log', 'social.popfeed.feed.review', 'social.popfeed.feed.listItem', 'social.popfeed.feed.list']) {
+    ok(declared.includes(`repo:${n}`), `${n} declared for a step-up`)
+    ok(!S.baseScopeTokens().includes(`repo:${n}`), `${n} not asked for at sign-in`)
+  }
   ok(declared.includes('repo:fm.teal.alpha.feed.play'), 'a registered collection')
   ok(!declared.some((t) => t.includes('com.atproto.server') || t.includes('to.atpota.tracker.x') || t.includes('not an')), 'refused names never declared')
 })

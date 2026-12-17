@@ -49,6 +49,7 @@ export default function TrackerListRow({ tracker, entries, now, ctx, running, li
     else if (tap.action === 'stop')
       action = { label: tap.ariaLabel, wide: true, kind: 'solid', icon: <Icons.stop size={12} />, text: 'Stop', onClick: () => stopWithToast() }
     else if (tap.action === 'open') action = { label: tap.ariaLabel, text: 'Open', href: trackerPath(tracker.uri) }
+    else if (tap.action === 'library') action = { ...base, text: tap.label }
     else {
       const word = sheetWord(tracker)
       const label = word === 'Note' ? `Add a note to ${name}` : word === 'Pick' ? `Pick one for ${name}` : `${word} ${name}`

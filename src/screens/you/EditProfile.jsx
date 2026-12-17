@@ -15,7 +15,7 @@
 // tab, a reload) asks first.
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useBlocker } from 'react-router-dom'
-import { Avatar, Button, FieldLabel, Field, PrivacyNote, ResponsiveSheet, TextArea } from '../../ui'
+import { Avatar, Button, FieldLabel, Field, PrivacyNote, ResponsiveSheet, ScrollFoot, TextArea } from '../../ui'
 import { Screen, ScreenBody, ScreenHeader } from '../../app/Screen.jsx'
 import { YOU_PATH, useBack, useGoBack } from '../../app/nav.js'
 import { useAuth } from '../../hooks/useAuth.js'
@@ -249,7 +249,7 @@ export default function EditProfile() {
 
             <PrivacyNote kind="public">Your profile is public, like a Bluesky profile.</PrivacyNote>
 
-            <div className={s.foot}>
+            <ScrollFoot className={s.foot}>
               {blockedOffline && (
                 <p className={s.footNote} role="status">
                   Saving a new picture needs a connection.
@@ -263,7 +263,7 @@ export default function EditProfile() {
                   Save
                 </Button>
               </div>
-            </div>
+            </ScrollFoot>
           </form>
         </ScreenBody>
       </div>
