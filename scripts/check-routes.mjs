@@ -283,7 +283,7 @@ group('pure (architecture rule 10): route.js imports only tid.js, routeParse.js 
 })
 
 group('the split: the readers in routeParse.js, only the import loads them', () => {
-  const PARSER = ['FILE_PROBLEMS', 'FIT_EPOCH', 'encodeFitForTest', 'fileProblemLine', 'importProblem', 'isFileProblem', 'parseFit', 'parseGpx', 'parseWorkoutFile', 'previewWorkouts', 'sourceIdOf', 'sportFromFit', 'summarise']
+  const PARSER = ['FILE_PROBLEMS', 'FIT_EPOCH', 'encodeFitForTest', 'fileProblemLine', 'gpxTokensForTest', 'importProblem', 'isFileProblem', 'parseFit', 'parseGpx', 'parseWorkoutFile', 'previewWorkouts', 'sourceIdOf', 'sportFromFit', 'summarise']
   eq(Object.keys(RP).sort(), PARSER, "routeParse.js's exports")
   eq(Object.keys(RG).filter((k) => k in RP), [], 'no name is in both')
   for (const k of ['hash32', 'importRkey', 'importTimes', 'sameWorkout', 'sameDistance', 'storedRoute', 'despike', 'inTimeOrder', 'haversine', 'pathDistance', 'projectRoute', 'coarseRoute']) ok(typeof RG[k] === 'function', `route.js keeps ${k}`)
@@ -1292,6 +1292,228 @@ group('importSportLine and routeLabel', () => {
   eq(W.routeLabel({ value: { ...RUN.value, sport: 'kayak' } }, { day: '3 Oct' }), 'Route of the workout on 3 Oct', 'a sport the app doesn’t know')
   eq(W.routeLabel(RUN), 'Route of the run', 'no day, no distance')
   ok(![W.routeLabel(RUN, { day: 'Saturday', distance: '10.2 km' }), W.importSportLine(RUN, { sport: 'ride' })].some((s) => /—/.test(s)), 'no em dashes')
+})
+
+// ---- the GPX tokenizer ---------------------------------------------------------------------
+
+// The expression parseGpx ran before its scanner (routeParse.js's
+// tokenizer), kept as the reference: the scanner must find the same
+// matches, each [index, end (lastIndex), group 1 … group 5], undefined for
+// a group that took no part. parseGpx reads the text only through these
+// matches (and its `<gpx` sniff), so the same matches give the same result
+// or the same thrown code.
+const GPX_TOKENS_RE = /<!\[CDATA\[([\s\S]*?)\]\]>|<!--[\s\S]*?-->|<\?[\s\S]*?\?>|<![^>]*>|<(\/?)([A-Za-z_][\w.:-]*)((?:[^>"']|"[^"]*"|'[^']*')*?)(\/?)>/g
+function regexTokens(text) {
+  const re = new RegExp(GPX_TOKENS_RE.source, 'g')
+  const out = []
+  for (let m = re.exec(text); m; m = re.exec(text)) out.push([m.index, re.lastIndex, m[1], m[2], m[3], m[4], m[5]])
+  return out
+}
+// The first match where two lists differ, or -1 (=== on each value, so '' and undefined differ).
+function firstDifference(a, b) {
+  for (let k = 0; k < Math.max(a.length, b.length); k++) {
+    const x = a[k]
+    const y = b[k]
+    if (!x || !y || x.length !== y.length || x.some((v, j) => v !== y[j])) return k
+  }
+  return -1
+}
+const showMatch = (m) => (m ? `[${m.map((v) => (v === undefined ? 'undefined' : JSON.stringify(v))).join(', ')}]` : 'none')
+const showText = (text) => JSON.stringify(text.length > 120 ? `${text.slice(0, 120)}…` : text)
+
+// Text for the tokenizer: its syntax one character at a time and whole,
+// names, quotes, white space, entities, astral characters and lone
+// surrogates. Half the strings are of a few characters alone, so their
+// `<`s, quotes and `>`s meet often (a scan failing where an earlier one
+// failed, a quote closed by another tag's). Wrapped so the `<gpx` sniff
+// passes, mostly.
+const TOKEN_PIECES = [
+  '<', '<', '<', '>', '>', '!', '?', '[', ']', '-', '"', '"', "'", "'", '/', '/', '=', ' ', ' ', '\n', '\t', '\r', '\u00a0',
+  'a', 'b', 'trk', 'trkpt', 'gpx', 'x:y', 'A9', '_n', '.', ':', '9', 'é',
+  '<![CDATA[', ']]>', ']]', '<!--', '-->', '--', '<?', '?>', '<!', '</', '/>', '<a', '</a', '<gpx', '<gpx>', '</gpx>',
+  'lat="1"', "lon='2'", '="', "='", '&amp;', '&lt;', '&#x1F600;', '&#55357;', '&#56832;', '&', ';',
+  '\u{1F600}', '\ud83d', '\ude00',
+]
+const TOKEN_CHARS = ['<', '<', '>', '"', "'", '/', 'a', ' ', '!', '?', '-', '[', ']', 'CDATA[']
+function tokenText(rand) {
+  const pieces = rand() < 0.5 ? TOKEN_PIECES : TOKEN_CHARS
+  const count = Math.floor(rand() * rand() * 48)
+  let s = ''
+  for (let k = 0; k < count; k++) s += pieces[Math.floor(rand() * pieces.length)]
+  const wrap = Math.floor(rand() * 5)
+  if (wrap === 0) return s
+  if (wrap === 1) return `<gpx>${s}`
+  if (wrap === 2) return `<gpx>${s}</gpx>`
+  const at = Math.floor(rand() * (s.length + 1))
+  return `${s.slice(0, at)}<gpx${wrap === 3 ? ' ' : '/'}${s.slice(at)}`
+}
+// Every string over `alphabet` of at most `max` letters, to `fn`.
+function everyString(alphabet, max, fn) {
+  const idx = []
+  for (let len = 0; len <= max; len++) {
+    idx.length = len
+    idx.fill(0)
+    for (;;) {
+      fn(idx.map((k) => alphabet[k]).join(''))
+      let k = len - 1
+      while (k >= 0 && ++idx[k] === alphabet.length) idx[k--] = 0
+      if (k < 0) break
+    }
+  }
+}
+
+// Text where no `<` matches, each 300 KB at `k` = 1 (the `<gpx>` before
+// it aside): the expression took time quadratic in it (Node 22: 4 to 77 s
+// each at 300 KB).
+const UNMATCHED = [
+  ['<a b', (k) => '<a b'.repeat(75000 * k)],
+  ['<a b="<a b=\'<a ', (k) => '<a b="<a b=\'<a '.repeat(20000 * k)],
+  ['an unclosed <!-- then <a', (k) => `<!--${'<a'.repeat(150000 * k)}`],
+  ['an unclosed <![CDATA[ then <a', (k) => `<![CDATA[${'<a'.repeat(150000 * k)}`],
+  ['an unclosed <? then <a', (k) => `<?${'<a'.repeat(150000 * k)}`],
+  ['<!--', (k) => '<!--'.repeat(75000 * k)],
+  ['<![CDATA[', (k) => '<![CDATA['.repeat(33334 * k)],
+  ['<?', (k) => '<?'.repeat(150000 * k)],
+  ['<! with no >', (k) => '<!'.repeat(150000 * k)],
+  ['<a "', (k) => '<a "'.repeat(75000 * k)],
+  ["<a '", (k) => "<a '".repeat(75000 * k)],
+  ['<a b=" then <a ', (k) => `<a b="${'<a '.repeat(100000 * k)}`],
+  ['one long name, <aaa…', (k) => `<${'a'.repeat(300000 * k)}`],
+  ['<a/ ', (k) => '<a/ '.repeat(75000 * k)],
+  ["<a b='x' with no >", (k) => "<a b='x'".repeat(37500 * k)],
+  ['<a "<a \' alternating', (k) => '<a "<a \''.repeat(37500 * k)],
+]
+
+group('the GPX tokenizer: the same matches as the expression, on generated text, the samples and every GPX built here', () => {
+  const callers = []
+  const walk = (dir) => {
+    for (const name of readdirSync(dir, { withFileTypes: true })) {
+      const p = `${dir}/${name.name}`
+      if (name.isDirectory()) walk(p)
+      else if (/\.(jsx?|mjs)$/.test(name.name) && !p.endsWith('/utils/routeParse.js') && readFileSync(p, 'utf8').includes('gpxTokensForTest')) callers.push(p)
+    }
+  }
+  walk(`${root}src`)
+  eq(callers, [], 'nothing in src/ calls gpxTokensForTest')
+  eq(R.gpxTokensForTest('<gpx a="1"><!-- c --><![CDATA[x]]><b/></gpx>'), [
+    [0, 11, undefined, '', 'gpx', ' a="1"', ''],
+    [11, 21, undefined, undefined, undefined, undefined, undefined],
+    [21, 34, 'x', undefined, undefined, undefined, undefined],
+    [34, 38, undefined, '', 'b', '', '/'],
+    [38, 44, undefined, '/', 'gpx', '', ''],
+  ], 'a tag, a comment, CDATA, a self-closing tag and a closing one')
+  ok(R.gpxTokensForTest('<gpx>').every((m) => m.length === 7) && R.gpxTokensForTest('<x>')[0][6] === '' && R.gpxTokensForTest('<!>')[0][3] === undefined, '…undefined for a group that took no part, \'\' for one that matched nothing')
+
+  let texts = 0
+  let matches = 0
+  let differ = 0
+  const examples = []
+  const compare = (text, what) => {
+    const want = regexTokens(text)
+    const got = R.gpxTokensForTest(text)
+    texts++
+    matches += want.length
+    const k = firstDifference(want, got)
+    if (k < 0) return
+    differ++
+    if (examples.length < 3) examples.push(`${what} ${showText(text)}: match ${k}, want ${showMatch(want[k])}, got ${showMatch(got[k])}`)
+  }
+  // Generated text, and parseGpx on it: a result or a coded throw, never another error.
+  const rand = rng(1217)
+  let uncoded = 0
+  for (let k = 0; k < 60000; k++) {
+    const text = tokenText(rand)
+    compare(text, 'generated')
+    try {
+      R.parseGpx(text)
+    } catch (e) {
+      if (e?.code !== 'unknown' && e?.code !== 'damaged') uncoded++
+    }
+  }
+  eq(uncoded, 0, 'parseGpx on generated text throws only unknown or damaged')
+  // Every short string over a tag's letters, and over the syntax's pieces.
+  everyString(['<', 'a', '"', "'", '>', '/', ' '], 6, (text) => compare(text, 'every string'))
+  everyString(['<', '>', '"', '/', 'a', '<!--', '-->', '<![CDATA[', ']]>', '<?', '?>', '<!'], 4, (text) => compare(text, 'every string'))
+  // The unmatched texts the time check reads, at 3 KB.
+  for (const [what, body] of UNMATCHED) compare(`<gpx>${body(0.01)}`, `small ${what}`)
+  // The preview harness's samples (a FIT file read as text too).
+  const fixtures = `${root}scripts/preview/fixtures/`
+  const samples = readdirSync(fixtures).filter((f) => /\.(gpx|fit)$/.test(f))
+  ok(samples.filter((f) => f.endsWith('.gpx')).length >= 3, `the samples: ${samples.join(', ')}`)
+  for (const f of samples) compare(readFileSync(`${fixtures}${f}`, f.endsWith('.fit') ? 'latin1' : 'utf8'), f)
+  // Every GPX the groups above build.
+  const run = pausedRun()
+  const ride = Array.from({ length: 50 }, (_, i) => ({ ...dest({ lat: 51.6, lon: -0.3 }, 0, i * 70), t: Date.parse('2026-10-18T09:00:00Z') + i * 10000, ele: null, hr: null, cad: null }))
+  const parseGroupText = gpxText({
+    name: 'Saturday &amp; Sunday',
+    time: Date.parse('2026-10-18T12:00:00Z'),
+    tracks: [
+      { name: 'Morning run &amp; coffee &#8217;n&#x27;', type: 'running', segs: [run.seg1, run.seg2] },
+      { name: 'Ride', type: 'cycling', segs: [ride] },
+      { name: 'Coded', type: '9', segs: [ride.slice(0, 5)] },
+    ],
+  })
+  const real = oneWay({ wiggle: 20 })
+  const half = Math.floor(real.length / 2)
+  const seg = (s) => `<trkseg>${s.map((p) => `<trkpt lat="${p.lat.toFixed(7)}" lon="${p.lon.toFixed(7)}"><time>${new Date(p.t).toISOString()}</time></trkpt>`).join('')}</trkseg>`
+  const gpx = (segs) => `<?xml version="1.0"?><gpx version="1.1" creator="x" xmlns="http://www.topografix.com/GPX/1/1"><trk><type>running</type>${segs.join('')}</trk></gpx>`
+  const zero = [{ lat: 0, lon: 0, t: real[0].t - 1000 }, ...real]
+  const pts = Array.from({ length: 50000 }, (_, i) => ({ ...dest(DOOR, (i / 100) % 360, 3 * i), t: T0 + i * 1000, ele: 10, hr: 140, cad: 85 }))
+  const built = [
+    parseGroupText,
+    parseGroupText.slice(0, Math.floor(parseGroupText.length / 2)),
+    '<gpx:gpx version="1.0" xmlns:gpx="x"><gpx:time>2026-10-01T06:00:00Z</gpx:time><gpx:trk><gpx:trkseg><gpx:trkpt lat="1" lon="2"/><gpx:trkpt lat="1.001" lon="2"/></gpx:trkseg></gpx:trk></gpx:gpx>',
+    '<gpx><rte><name>Plan</name><rtept lat="51.5" lon="-0.1"></rtept><rtept lat="51.6" lon="-0.1"></rtept></rte></gpx>',
+    `<gpx><rte><rtept lat="1" lon="1"/></rte><trk><trkseg>${gpxPoint({ lat: 2, lon: 2, t: T0 }, 0)}</trkseg></trk></gpx>`,
+    'hello',
+    '<kml><Placemark/></kml>',
+    '<gpx><trk><trkseg></trk></gpx>',
+    '<gpx><metadata/></gpx>',
+    '<gpx><rte><rtept lat="51.5" lon="-0.1"/><rtept lat="51.6" lon="-0.1"/></rte></gpx>',
+    gpxText({ tracks: [{ type: 'running', segs: [pts] }] }),
+    gpx([seg(real.slice(half)), seg(real.slice(0, half))]),
+    gpx([seg(real.slice(0, half)), seg(real.slice(half))]),
+    `<?xml version="1.0"?><gpx version="1.1"><trk><type>running</type><trkseg>${zero.map((p) => `<trkpt lat="${p.lat}" lon="${p.lon}"><time>${new Date(p.t).toISOString()}</time></trkpt>`).join('')}</trkseg></trk></gpx>`,
+    gpxText({ tracks: [{ type: 'running', segs: [run.seg1] }] }),
+    gpxText({ name: 'Fun &constructor; &amp; &tostring; run', tracks: [{ name: '&constructor;', type: 'constructor', segs: [run.seg1] }] }),
+    gpxText({ time: Date.parse('2026-10-18T12:00:00Z'), tracks: [{ type: 'running', segs: [run.seg1] }, { type: 'running', segs: [run.seg2] }] }),
+    gpxText({ time: Date.parse('2026-10-19T12:00:00Z'), tracks: [{ type: 'running', segs: [run.seg1] }] }),
+  ]
+  for (const text of built) compare(text, 'built here')
+  // check-workout-import's: its run.gpx and plan.gpx from its own builders,
+  // and every GPX written whole in it.
+  const wi = readFileSync(`${root}scripts/check-workout-import.mjs`, 'utf8')
+  const from = wi.indexOf('const EARTH = 6371008.8')
+  const to = wi.indexOf('// ---- the trackers')
+  ok(from > 0 && to > from, 'check-workout-import’s builders are found')
+  const wiFiles = from > 0 && to > from ? new Function('RP', `${wi.slice(from, to)}\nreturn [RUN_GPX, PLAN_GPX]`)(RP) : []
+  const wiLiterals = [...wi.matchAll(/'([^'\n]*<gpx[^'\n]*)'/g)].map((m) => m[1])
+  ok(wiFiles.length === 2 && wiLiterals.length >= 3, `check-workout-import’s GPX: ${wiFiles.length} built, ${wiLiterals.length} written whole`)
+  for (const text of [...wiFiles, ...wiLiterals]) compare(text, 'check-workout-import')
+  ok(differ === 0, `${texts.toLocaleString('en-GB')} texts, ${matches.toLocaleString('en-GB')} matches: the scanner’s are the expression’s (${differ} differ${examples.length ? `: ${examples.join('; ')}` : ''})`)
+})
+
+group('the GPX tokenizer reads in linear time: 300 KB where no `<` matches, well under a second each', () => {
+  // Each at 30, 60, 120 and 300 KB, stopping at the first over a second: a
+  // quadratic reader fails within seconds rather than taking minutes (the
+  // expression took 2.9 s at 120 KB of `<a b`).
+  ladder: for (const [what, body] of UNMATCHED) {
+    for (const k of [0.1, 0.2, 0.4, 1]) {
+      const text = `<gpx>${body(k)}`
+      if (k === 1) ok(text.length >= 300000, `${what}: ${text.length.toLocaleString('en-GB')} characters`)
+      const started = process.hrtime.bigint()
+      let code = null
+      try {
+        R.parseGpx(text)
+      } catch (e) {
+        code = e?.code ?? null
+      }
+      const ms = Number(process.hrtime.bigint() - started) / 1e6
+      eq(code, 'damaged', `${what}, ${text.length.toLocaleString('en-GB')} characters: damaged (the <gpx> left open)`)
+      ok(ms < 1000, `${what}, ${text.length.toLocaleString('en-GB')} characters: read in ${ms.toFixed(0)} ms (under 1,000)`)
+      if (ms >= 1000) break ladder
+    }
+  }
 })
 
 console.log(`\n${failures ? `✗ ${failures} of ${checks} checks failed` : `✓ all ${checks} checks pass`}`)

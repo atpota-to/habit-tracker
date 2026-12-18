@@ -116,6 +116,144 @@ function emptyPoint(lat, lon, seg) {
   return { lat, lon, ele: null, t: null, hr: null, cad: null, dist: null, seg }
 }
 
+// ---- the GPX tokenizer ----------------------------------------------------------------------
+
+// parseGpx's tokenizer: a scanner that finds, left to right, the matches
+// this expression finds run with its g flag (parseGpx once ran it so):
+//   /<!\[CDATA\[([\s\S]*?)\]\]>|<!--[\s\S]*?-->|<\?[\s\S]*?\?>|<![^>]*>|<(\/?)([A-Za-z_][\w.:-]*)((?:[^>"']|"[^"]*"|'[^']*')*?)(\/?)>/g
+// Each match is shaped as RegExp#exec's: m[1] to m[5] its groups (undefined
+// for one that took no part), m.index its start and m.end its end (the
+// expression's lastIndex), counted in UTF-16 code units as the expression
+// counts. At each `<`, in this order: a CDATA section to the first `]]>`, a
+// comment to the first `-->`, a processing instruction to the first `?>`,
+// `<!` to the first `>` (a declaration, or a CDATA section or comment left
+// open), else a tag: an optional `/`, a name (the longest), then its
+// attributes up to the first `>` outside quotes, self-closing when `/` is
+// just before it. A quote left open, or the end of the text, and the `<`
+// matches nothing: it stays text.
+//
+// The expression tries every such `<` against the rest of the text, so a
+// file of them takes time quadratic in its length (Node 22: 300 KB of
+// `<a "` in 27 s, a few MB in hours). The scanner reads it in linear time.
+// Each terminator's search keeps its last answer, which holds until a `<`
+// passes it (the `<`s come in order). An attribute scan from a position
+// goes the same way whatever `<` it began at, so the positions a failed
+// scan walked are marked and a later scan that reaches one fails there: no
+// position is walked by two failed scans, and none inside a match again.
+// scripts/check-routes.mjs keeps the expression and checks the two agree,
+// match for match. One input differs: where a tag's attributes, closed or
+// not, run to millions of characters (Node 22: from about 8 MB outside
+// quotes), the expression ran out of backtracking stack and threw a
+// RangeError, which the import read as a damaged file; the scanner reads on.
+
+const C_BANG = 33 // !
+const C_DQ = 34 // "
+const C_SQ = 39 // '
+const C_SLASH = 47 // /
+const C_GT = 62 // >
+const C_QUESTION = 63 // ?
+// [A-Za-z_] and [\w.:-] (charCodeAt past the end is NaN: neither).
+const isNameStart = (c) => (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c === 95
+const isNameChar = (c) => isNameStart(c) || (c >= 48 && c <= 57) || c === 58 || c === 46 || c === 45
+
+function gpxMatch(index, end, g1, g2, g3, g4, g5) {
+  const m = [undefined, g1, g2, g3, g4, g5]
+  m.index = index
+  m.end = end
+  return m
+}
+
+// `next()` gives the next match in `src`, then null.
+function gpxTokenizer(src) {
+  const n = src.length
+  let pos = 0
+  // A terminator's last search: the first `term` at or after `from` (-1:
+  // none), which is also the answer from anywhere up to it.
+  const cdataEnd = { from: Infinity, at: -1 }
+  const commentEnd = { from: Infinity, at: -1 }
+  const piEnd = { from: Infinity, at: -1 }
+  const declarationEnd = { from: Infinity, at: -1 }
+  const find = (term, from, memo) => {
+    if (from < memo.from || (memo.at >= 0 && memo.at < from)) {
+      memo.from = from
+      memo.at = src.indexOf(term, from)
+    }
+    return memo.at
+  }
+  // A bit per position an attribute scan walked on its way to failing.
+  // deadEnd walks a failed scan again from `from` to `to` (exclusive),
+  // marking each position it stops at; the quoted text it skips is not
+  // walked (a scan from inside it goes another way).
+  let dead = null
+  const deadEnd = (from, to) => {
+    if (!dead) dead = new Uint32Array((n >>> 5) + 1)
+    for (let q = from; q < to; q++) {
+      dead[q >>> 5] |= 1 << (q & 31)
+      const c = src.charCodeAt(q)
+      if (c === C_DQ || c === C_SQ) {
+        const close = src.indexOf(c === C_DQ ? '"' : "'", q + 1)
+        if (close < 0) break
+        q = close
+      }
+    }
+    return null
+  }
+  const tagAt = (i) => {
+    let p = i + 1
+    const closing = src.charCodeAt(p) === C_SLASH ? '/' : ''
+    if (closing) p++
+    if (!isNameStart(src.charCodeAt(p))) return null
+    const nameStart = p++
+    while (isNameChar(src.charCodeAt(p))) p++
+    const name = src.slice(nameStart, p)
+    const attrs = p
+    for (; p < n; p++) {
+      if (dead && dead[p >>> 5] & (1 << (p & 31))) return deadEnd(attrs, p)
+      const c = src.charCodeAt(p)
+      if (c === C_GT) return gpxMatch(i, p + 1, undefined, closing, name, src.slice(attrs, p), '')
+      if (c === C_SLASH && src.charCodeAt(p + 1) === C_GT) return gpxMatch(i, p + 2, undefined, closing, name, src.slice(attrs, p), '/')
+      if (c === C_DQ || c === C_SQ) {
+        const close = src.indexOf(c === C_DQ ? '"' : "'", p + 1)
+        if (close < 0) return deadEnd(attrs, p + 1)
+        p = close
+      }
+    }
+    return deadEnd(attrs, n)
+  }
+  const matchAt = (i) => {
+    const c1 = src.charCodeAt(i + 1)
+    if (c1 !== C_BANG && c1 !== C_QUESTION) return tagAt(i)
+    if (src.startsWith('<![CDATA[', i)) {
+      const close = find(']]>', i + 9, cdataEnd)
+      if (close >= 0) return gpxMatch(i, close + 3, src.slice(i + 9, close))
+    }
+    if (src.startsWith('<!--', i)) {
+      const close = find('-->', i + 4, commentEnd)
+      if (close >= 0) return gpxMatch(i, close + 3)
+    }
+    if (src.startsWith('<?', i)) {
+      const close = find('?>', i + 2, piEnd)
+      if (close >= 0) return gpxMatch(i, close + 2)
+    }
+    if (src.startsWith('<!', i)) {
+      const close = find('>', i + 2, declarationEnd)
+      return close >= 0 ? gpxMatch(i, close + 1) : null
+    }
+    return null // `<?` with no `?>` after it: no tag starts with `?` either
+  }
+  return () => {
+    for (let i = src.indexOf('<', pos); i >= 0; i = src.indexOf('<', i + 1)) {
+      const m = matchAt(i)
+      if (m) {
+        pos = m.end
+        return m
+      }
+    }
+    pos = n
+    return null
+  }
+}
+
 /**
  * A GPX file's workouts: { format: 'gpx', name, time (ISO: the metadata's,
  * or GPX 1.0's top-level), workouts: [{ sport, sourceSport (the trk's type
@@ -134,7 +272,7 @@ function emptyPoint(lat, lon, seg) {
 export function parseGpx(text) {
   const src = String(text ?? '')
   if (!/<(?:[\w.-]+:)?gpx[\s>/]/.test(src)) throw fileError('unknown')
-  const re = /<!\[CDATA\[([\s\S]*?)\]\]>|<!--[\s\S]*?-->|<\?[\s\S]*?\?>|<![^>]*>|<(\/?)([A-Za-z_][\w.:-]*)((?:[^>"']|"[^"]*"|'[^']*')*?)(\/?)>/g
+  const next = gpxTokenizer(src)
   const stack = []
   let text_ = ''
   let last = 0
@@ -158,9 +296,9 @@ export function parseGpx(text) {
     if (pt && cur && realPos(pt.lat, pt.lon)) cur.points.push(pt)
     pt = null
   }
-  while ((m = re.exec(src))) {
+  while ((m = next())) {
     if (m.index > last) text_ += decodeEntities(src.slice(last, m.index))
-    last = re.lastIndex
+    last = m.end
     if (m[1] !== undefined) {
       text_ += m[1]
       continue
@@ -878,5 +1016,20 @@ export function encodeFitForTest(spec = {}, { bigEndian = false, compressed = fa
   if (hs === 14) view.setUint16(12, fitCrc(out, 0, 12), true)
   out.set(data, hs)
   view.setUint16(hs + data.length, fitCrc(out, 0, hs + data.length) ^ (badCrc ? 0x5a5a : 0), true)
+  return out
+}
+
+// ---- the GPX tokenizer's matches for tests (TEST ONLY) -----------------------------------------
+
+/**
+ * TEST ONLY (scripts/check-routes.mjs; nothing in the app calls it): every
+ * match parseGpx's tokenizer finds in `text`, in order, each [index, end,
+ * group 1, …, group 5] as the expression in the tokenizer's comment gives
+ * them (undefined for a group that took no part).
+ */
+export function gpxTokensForTest(text) {
+  const next = gpxTokenizer(String(text ?? ''))
+  const out = []
+  for (let m = next(); m; m = next()) out.push([m.index, m.end, m[1], m[2], m[3], m[4], m[5]])
   return out
 }
