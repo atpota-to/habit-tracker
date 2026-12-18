@@ -9,6 +9,7 @@ Scope of this file (the "trackers" slice of the native port):
 | `src/screens/boards/*` | custom boards (dashboards, D-4): the board picker, New board, Rename, Delete, charts on a board, Arrange, the chart sheet | `ios/Tracker/Screens/Boards/` |
 | `src/screens/tracker/*.jsx` | a tracker's page (D6), its body (shared with the inspector), its metric tiles (P8.2), a workout's parts (P8.5), the foot, history, photos, someone else's tracker | `ios/Tracker/Screens/Tracker/` |
 | `src/screens/tracker/workout/*` | a workout's Import from a file (P8.6): the import sheet | `ios/Tracker/Screens/Tracker/Workout/` |
+| `src/screens/library/*` | Books and films (P10, D-31): a library tracker's shelf or diary, its From another app section, New tracker's fields and the sheets. **14's**, not this file's (14 §6 to §9); this file only says where the page, the inspector, settings and New tracker draw them (§7.3, §10.9, §11.4) | `ios/Tracker/Screens/Tracker/Library/` (14 §3.1) |
 | `src/screens/tracker/time/*` | a timer's page parts: the running clock, double stops, the week by category, today's sessions, the foot | `ios/Tracker/Screens/Tracker/Time/` |
 | `src/screens/tracker/journal/*` | a list tracker's journal, the photo viewer, the delete-with-photos question | `ios/Tracker/Screens/Tracker/Journal/` |
 | `src/screens/tracker/project/*` | a project's steps, the steps editor, linking a step to a tracker | `ios/Tracker/Screens/Tracker/Project/` |
@@ -21,6 +22,26 @@ Scope of this file (the "trackers" slice of the native port):
 | `src/ui/charts/*` | the chart primitives (screen-level contract only; the primitive spec is `10-design-system.md` §9.8) | `ios/Tracker/DesignSystem/Charts/` |
 | hooks | `useTrackersView`, `useTrackerGroups`, `useArea`, `useRemoteEntries`, `useOneTap`, `useTrackerClock`, `useArmedClock`, `useMinute`, `useDashboardBoard`, `useTrackerDraft`, `useCreateTracker`, `useTrackerSettings`, `useTrackerSettingsPreview`, `useTrackerSettingsReveal`, `useGoalForm`, `useConnectionForm`, `useConnectionEditor`, `useProjectSteps`, `useGameMatch`, `useCricketTurn`, `useJournalPhotos` (`usePhotoUrl`), `useImageDrafts`, `useTimeCategoryFit`, `useStableRowIds`, `useRemoteRecord`, `useSpaceRecord`, `useWakeLock`; as consumers: `useRecordUriState` (11), `useOwnRecords` (05's `ownRecordsState`), `useSignedOut` (11's `isSignedOut`), `useBlockedBy` (13), `useLoadErrorCard` (11's `LoadErrorCenter`), `useDocumentTitle` (the navigation title, not ported as a tab title), `usePrivatePartsHold`, `useRouteHold` and `usePrivateInputLocks` (08), `useWorkoutImport` (09), `useAreaPartsState` and `usePartsState` (02), `useChallengeList` (13) | view models in the app target; every pure rule in TrackerKit (§13) |
 
+This file follows the web at `7ad3c23` (main is `d56a583`, which is
+`7ad3c23` plus #179, 09's GPX scanner, a change none of this file's web
+files take: 00's Web baseline). The pace toward a goal
+(P9.2, P9.3, D-30) reaches these screens as: the head's `Since {day}`, its
+pace note and the bar's mark (§7.6); the page's Pace and Checkpoints, with
+Start again and Add (§7.14); the pace on a row and a tile (§2.5, §4.4); the
+Goal section's plan, Counts, By when and Checkpoints (§10.6, "The plan");
+and the checkpoint blockers on Save and New tracker's goal step (§10.11,
+§11.5). Its pure rules are 04's `GoalPace` (04 §2.21, §3.12) and 05's page
+models (05 §2.5.2, §2.5.14, §2.13).
+
+Books and films (P10, D-31) reach these screens as: a library's row,
+tile and one tap (§2.5, §4.4), the inspector's compact body (§4.6), the
+page's head, shelf or diary and foot (§7.3, §7.4, §7.6), `Kept in` in
+About (§7.3.2), someone else's (§9.3), settings' From another app as 14's
+`LibrarySectionView` (§10.9) and New tracker's two kinds and fields
+(§11.3 to §11.7). Their own screens, words and models are 14's (14 §2,
+§3, §6 to §9). The scroll edges (spec §5 "Scroll edges", §10.35) are 10's
+(10 §6.5), placed here in §7.2, §8.4, §10.3 and §11.2.
+
 Read with: `docs/design/spec.md` (binding: §2, §4, §5 Tile/TrackerRow/
 Inspector, §6 the Trackers and New tracker rows and "Signed-out public
 pages", §7 copy, §8, §10, in particular §10 item 5 "States not drawn"),
@@ -29,21 +50,27 @@ pages", §7 copy, §8, §10, in particular §10 item 5 "States not drawn"),
 visibility, D-8 the not-encrypted sentence (decided), D-13 folders, D-15 the
 check-in is optional, D-20 copies, D-22 read-only public pages signed out,
 D-24 and D-25 units, D-26 metrics and private fields, D-27 areas, D-28
-workouts and routes), spec.md §6 "Areas", "Metrics", "Private fields",
-"Workouts" and "Routes" and §10.29 to §10.31 (the Phase 8 screens have
-no artboard: §2.4, §3, §7.3, §7.11 to §7.13, §8.7, §9.3 and the Phase 8
-parts of §10 and §11 (§10.4 to §10.6.1, §10.8, §10.10, §10.11, §11.3 to
-§11.6) are specified from the JSX and spec.md, and say so),
+workouts and routes, D-30 pace toward a goal, D-31 books and films),
+spec.md §5 "Scroll edges", §6 "Areas",
+"Metrics", "Private fields", "Workouts", "Routes", "Pace toward a
+goal" and "Books and films", §7 "Pace words", and §10.29 to §10.31 and
+§10.33 to §10.35 (the Phase 8, P9.2 and P10 screens have no artboard:
+§2.4, §3, §7.3, §7.11 to §7.14, §8.7, §9.3 and the Phase 8, P9.2 and P10
+parts of §2.5, §4.4, §4.6, §7.4, §7.6, §10 and §11 (§10.4 to §10.6.1,
+§10.8 to §10.11, §11.3 to §11.7) are specified from the JSX and spec.md,
+and say so; the preview's `--variant pace` is P9.2's picture and
+`--variant library` P10's),
 the artboards D4, D4b, D5, D6, D7, D8, D9, D10,
-DD3, DD3-phone, DD4, DD4-phone (`docs/design/artboards/png/`), and the two
+DD3, DD3-phone, DD4, DD4-phone (`docs/design/artboards/png/`), and the
 sibling port files: `10-design-system.md` (every primitive named below:
 `TrackerRow`, `Tile`, `Board`, `InspectorPanel`, `SolidHero`, `SectionBlock`,
 `ListRow`, `ConceptDisclosure`, `SelectMenu`, `Segmented`, `ChoiceCard`,
 `Swatches`, `ConceptField`, `ConceptTextArea`, `ConceptStepper`, `PickGroup`,
 `ChipRadioGroup`, `PrivacyNote`, `EmptyState`, `SheetScaffold`, `MoreMenu`,
-the charts) and `11-screens-home-checkin.md` (the shell, `AppRouter`,
-`OverlayCenter.openLogSheet`, the log sheet, toasts, `TrackerGlyph`, the
-running clock strip).
+the charts, the scroll edges), `11-screens-home-checkin.md` (the shell,
+`AppRouter`, `OverlayCenter.openLogSheet`, the log sheet, toasts,
+`TrackerGlyph`, the running clock strip) and `14-books-and-films.md` (P10's own screens and
+the `Library` model this file calls).
 
 Conventions (as in file 11):
 
@@ -89,7 +116,7 @@ Conventions (as in file 11):
   with Reduce Motion.
 - Every "toast" below is `ToastCenter.push(message, tone:, ttl:, action:)`
   (file 11 §2.10; 00 §3.12's signature); `ttl` in seconds; an `action` is
-  `ToastAction(label: "Undo", run:)`. The ttl is what the call passes: a
+  `ToastAction(label: "Undo", perform:)`. The ttl is what the call passes: a
   toast with an action stays up at least 8 s whatever it passes, and its
   clock stops while focus is in it (the web's `toastStore.ACTION_TTL` and
   `holdToast`; 02's `ToastCenter.actionTTL` and `hold(_:_:)`).
@@ -172,10 +199,12 @@ ios/Tracker/Screens/
     TrackerBodyView.swift         the shared body (page and inspector, `compact`) (§7.3)
     RouteHeadView.swift           a workout's newest route under the head, or its placeholder (§7.12)
     MetricTilesView.swift         a tracker's metric tiles, or rows in the inspector (§7.11)
+    GoalPlanView.swift            a goal's Pace and Checkpoints, with Start again and Add (§7.14)
     WorkoutPartsView.swift        a workout's Best (§8.7)
-    TrackerFigure.swift           the inspector's figure (DD3)
+    TrackerFigure.swift           the inspector's figure (DD3), its bar marked where the pace stands
     MonthSection.swift            MonthGrid + month navigation
-    AboutRows.swift               Asked in · Goal · Finish by · Counts · Who can see it
+    AboutRows.swift               Asked in · Goal · Finish by · Counts (or Kept in, a library) ·
+                                  Who can see it
     TrackerFootView.swift         main action + quick pick, or the reason (§7.4)
     HistorySection.swift          History / Recent / See all; HistoryList; FullHistoryView (§7.5)
     EntryImagesView.swift         photo thumbnails with alt text standing in
@@ -194,6 +223,11 @@ ios/Tracker/Screens/
                 CricketBoardView.swift, MatchSheet.swift
     Workout/    ImportSheet.swift (the view, §7.13), beside 09's WorkoutImportViewModel.swift
                 (its state, C-186)
+    Library/    14's (14 §3.1, web `src/screens/library/*`, P10, D-31): LibraryPartsView (the
+                shelf, or the diary and watchlist), LibrarySectionView, LibraryDraftFields,
+                CoverView and the sheets. 12 places three of them: LibraryPartsView in the body
+                and the iPad rail (§7.3, §7.5), LibrarySectionView in settings (§10.9),
+                LibraryDraftFields in New tracker (§11.4)
   TrackerSettings/
     TrackerSettingsView.swift     route, states, sections, Save bar, leave guards (§10)
     SettingsSections.swift        DetailsSection, InputSection, GoalSection, CheckinsSection
@@ -201,6 +235,8 @@ ios/Tracker/Screens/
                                   (ddecb23: SportField; MeasuresSelect, MeasuredUnit and
                                   MeasureOffer in FieldsEditor; ColumnVisibility, RoutesChoice
                                   and the Areas FolderChoice in WhoFields)
+    GoalPlanFields.swift          a goal's plan inside GoalFields' Reach card: Counts, By when,
+                                  Checkpoints (§10.6, "The plan"; P9.2)
     SharingSection.swift  ConnectionSection.swift  ConnectionFields.swift  MoreSection.swift
     CategoryEditor.swift  WordsEditor.swift  PicksEditor.swift  StepsEditor.swift
     FieldsEditor.swift  GameEditor.swift
@@ -224,7 +260,7 @@ wrappers that read `TrackerStore` and call TrackerKit's pure models):
 `CricketTurnModel` (`useCricketTurn`), `TrackerSettingsModel`
 (`useTrackerSettings`), `ConnectionEditorModel` (`useConnectionEditor`),
 `ConnectionFormModel` (`useConnectionForm`), `GoalFormModel`
-(`useGoalForm`), `TrackerDraftModel` (`useTrackerDraft` +
+(`useGoalForm`; it also drives `GoalPlanFields`, §10.6), `TrackerDraftModel` (`useTrackerDraft` +
 `useCreateTracker`), `PreviewModel` (`useTrackerSettingsPreview`),
 `RemoteTrackerViewModel` (`useRemoteRecord` + `useSpaceRecord`, the block
 read and the copy state of §9, and `useRemoteEntries`), and at web
@@ -234,6 +270,18 @@ TrackerKit's `NewAreaDraft`); the import sheet binds 09's
 over TrackerKit's `WorkoutImportState`, C-186). 00 §5 maps these to their canonical
 `…ViewModel` names (`TrackersListViewModel`, `ChartSheetViewModel`,
 `GoalFormViewModel`, `SettingsPreviewViewModel`, …).
+
+Books and films (P10, D-31; web `7ad3c23`) add no file here: their screens
+are 14's (`Tracker/Screens/Tracker/Library/`, 14 §3.1, the sheets' view
+model `LibrarySheetViewModel` with them), and 12's files place them. The web
+files of this slice that P10 touched are `create/NewTracker.jsx`,
+`create/Steps.jsx`, `tracker/Tracker.jsx`, `tracker/TrackerBody.jsx`,
+`tracker/TrackerFoot.jsx`, `tracker/TrackerSettings.jsx`,
+`tracker/game/Scorecard.jsx`, `tracker/settings/DetailsFields.jsx`,
+`tracker/settings/InputFields.jsx`, `trackers/TrackerListRow.jsx`,
+`hooks/useCreateTracker.js` and `hooks/useOneTap.js`; the same change gave
+the tracker page's foot, the settings Save bar, New tracker's foot and the
+scorecard their scroll edges (10 §6.5; §7.2, §8.4, §10.3, §11.2).
 
 ### 1.2 Routes this slice adds to `AppRoute`
 
@@ -248,16 +296,24 @@ File 11 §1.2 defines `AppRoute`; this file uses and adds:
 | `…/history` | `.tracker(uri:, suffix: .history)` | the whole history |
 | `…/log` | `.tracker(uri:, suffix: .log)` | the page with the log sheet opened once; the route then becomes the page's (replace) |
 | `…/edit`, `…/edit/:section` | `.trackerSettings(uri:, section:)` | sections `details`, `input`, `goal`, `metrics`, `checkins`, `sharing`, `connection`, `more` |
-| `/trackers/new`, `/trackers/new/details`, `/goal`, `/who`, `/all` | `FlowRoute.newTracker(step:)` | `step: .kind, .details, .goal, .who, .all` |
+| `/trackers/new`, `/trackers/new/details`, `/goal`, `/who`, `/all` | `FlowRoute.newTracker(step:)` | `step: .kind, .details, .goal, .who, .all`; `?kind=auto`, `?kind=books` and `?kind=films` start on that kind (§11.1) |
 
 Movers (keep the web names): `openTrackers()`, `openBoard()`,
 `openCreate()`, `openTracker(uri, suffix:)`, `openTrackerSettings(uri,
-section:)`, and (11's, P8.4 and P8.6) `openArea(_:replace:)` and the
+section:, addCheckpoint:)` (11 §1.2; `addCheckpoint: true` with `section:
+.goal` is the page's `Add` and `Add a checkpoint`, §7.14, §10.1), and
+(11's, P8.4 and P8.6) `openArea(_:replace:)` and the
 overlay `OverlayCenter.openImportSheet(_:)` (not a route: the
-`.import` overlay, which needs an account). A deep link builds the full stack: `[.tracker(uri)]` under the
-Trackers tab for a settings link (`[.tracker(uri), .trackerSettings(uri,
-section)]`), so the system back button leads to the page, then to Trackers
-(the web's `useBack(trackerPath(uri), name)`).
+`.import` overlay, which needs an account), and (P10) the overlay
+`OverlayCenter.openLibrarySheet(_ trackerUri: String, uri: String? = nil,
+film: FilmWork? = nil)` (11 §1.2, 00 §3.14; the `.library` overlay, which
+needs an account, 14's sheet: Add a book or Log a film), which these
+screens call with the tracker's URI alone (`uri` and `film` are passed
+only by 14's own parts). A deep link builds the full stack:
+`[.tracker(uri)]` under the Trackers tab for a settings link
+(`[.tracker(uri), .trackerSettings(uri, section)]`), so the system back
+button leads to the page, then to Trackers (the web's
+`useBack(trackerPath(uri), name)`).
 
 A record link whose `:actor` is a handle reaches `TrackerRouteView` and
 `TrackerSettingsView` with `uri == nil` until 11's port of
@@ -611,10 +667,12 @@ Note the two name fallbacks: the row
 accessibility labels (`toggle`, `step`, `start`, `stop`, `open`) fall back
 to `this tracker`.
 
-**The reading** (`boardTiles.rowReading`, TrackerKit `RowReading`): a
-figure with its unit and scope, then ` · automatic` when connected, then
-` · off your profile` or ` · private space`; an archived tracker reads only
-`Archived {short date}`. The figure by kind:
+**The reading** (`boardTiles.rowReading`, TrackerKit `RowReading`, 05
+§2.13.2): a figure with its unit and scope, then ` · {pace}` for a goal
+with a date or checkpoints (below), then ` · automatic` when connected
+and not a library (Books and Films never read `automatic`, below), then
+` · off your profile` or ` · private space`; an archived tracker reads
+only `Archived {short date}`. The figure by kind:
 
 | Tracker | Reading |
 |---|---|
@@ -629,12 +687,78 @@ figure with its unit and scope, then ` · automatic` when connected, then
 | number · toggle | `{n}-day streak` / `{n}-week streak` (streak goal, n > 0), else `Done today`, else `{k} of {d} days this week`, else `Not done yet` |
 | number · rating | `Not rated yet`, else `{word} · {n} today` (word from the rating labels) or `{n} today` |
 | number · amount, reach goal | `{x} of {target} {unit} today` (latest, per day); `Nothing logged yet` (latest, nothing logged); else `{x} of {target} {unit}` (the engine's `current`) + ` on average` (+ ` {scope}`) for a mean, or ` {scope}` for a sum with a period, where `{scope}` is `scopeWords(goalScopeOf(goal))`: `today` / `this week` / `this month` (no tail for an all-time sum or a latest that is not per day) |
+| number · Books or Films, no goal (P10, D-31; 14's `Library.libraryRowWords`, 14 §2.7) | this year's count in the library's words: `{5} books this year` / `{1} book this year` (`films` / `film`); `None finished this year` / `None watched this year` when every entry is from an earlier year; `Nothing finished yet` / `Nothing watched yet` when there is none. With a goal, the amount's reach row above, as any number tracker |
 | number · counts another app's records | `{n} {post|posts} today` (unit singular for one) |
 | number · amount, otherwise | `{71.4 kg} today` / `yesterday` / `{x} on {Thursday}`, else `Nothing logged yet` |
 
-**The action** (`useOneTap` → TrackerKit `OneTap.oneTapFor(tracker,
-entries, running)`, bound by `OneTapModel`): none for an archived or a
-connected (auto-tracked) number tracker. Otherwise:
+**The pace on a row** (P9.2, D-30; no artboard, spec §6 "Pace toward a
+goal" and §7 "Pace words"): a goal that builds over time and has a date or
+checkpoints adds its pace in a few words after the figure, `paceClause(
+tracker, entries, now:, partsState: ctx.partsState, line: figure)` (05
+§2.5.14, over 04's `GoalPace.paceShort`, 04 §2.21): `on pace`, `{3 books}
+behind the pace` (a count in whole numbers, a time as a duration, a
+measured figure in the viewer's units), or past its date `past {Dec 31}`
+when the figure already prints `of {target}` and `{1 books} to go, past
+{Dec 31}` when it doesn't (a toggle's `Not done yet`, a counter's day);
+nothing when the goal is met, before the plan's first day, with no plan,
+while entries are not loaded, or while a goal on a private column waits
+for the parts (04's `ProjectModel.goalPartsHold`, §3.8). The clause comes before
+` · automatic` and who can see it. A total or a count that counts from its
+start (`goal.countFrom == "start"`) reads its figure since that day (04's
+`GoalEngine.countFromDay`), so `4 of 12 films` counts only the films since
+it. Vectors (node 22, en-US, metric; check-trackers.mjs group "pace on
+the rows and the tiles, and a total counting from its start (D-30)",
+lines 1583 to 1721, now 17 Dec 2026 12:00 UTC; the bench pins `TZ=UTC`
+itself, and this group gives the same words with `TZ=Europe/London`
+forced; scratch `12a/rows-bench.mjs`): Books `23 of 24 books · on
+pace`; behind `19 of 24 books · 3 books behind the pace`; on 5 Jan 2027 `23 of 24 books · past Dec
+31, 2026`; met `25 of 24 books`; no plan `23 of 24 books`; off your profile
+`23 of 24 books · on pace · off your profile`; a weight coming down `78.0
+of 75 kg · 1.9 kg behind the pace`; a toggle past its date `Not done yet ·
+72 days to go, past Dec 10`; a counter `37 push-ups today · 2,463
+push-ups to go, past Dec 10`; a journal `Last note yesterday · on pace`
+and `Last note Dec 8 · 1 note behind the pace`; a time tracker `Nothing
+this week · 11h 53m behind the pace`; a form whose goal reads a private
+column, parts not read `0 sessions this week`, read `0 sessions this week
+· 476 reps behind the pace`; Films counting from 1 Nov `4 of 12 films · 2
+films behind the pace`, with no date `4 of 12 films`. 04's words
+themselves, check-goal-pace.mjs group "the pace in a few words:
+paceShort, paceClause, paceReading" (line 602, now 17 Dec 2026): 15 of 24
+books against the line's 22 `7 books behind the pace`; on 5 Jan 2027 `1
+books to go, past Dec 31, 2026`, after a figure carrying `of 24` `past Dec
+31, 2026`; a weight coming down `1.2 kg to lose, past Dec 31, 2026`;
+behind by less than prints `on pace`; met, no plan, the plan's first day
+or entries not loaded say nothing; a journal counting from 1 Nov `3 of 10
+notes` and `4 notes behind the pace`. The preview's
+`--variant pace` (`ARTBOARD_NOW`, 18 Oct 2026 20:20; scratch
+`12a/pace-fixture.mjs`): Books `15 of 24 books · on pace`, Sketchbook
+`Last note today · 4 notes behind the pace · off your profile`, Films `9
+of 12 films · past Oct 8`. (`1 books` is the tracker's own free-text unit,
+04's matter, as the head's `1 books to go` is.)
+
+**Books and Films** (P10, D-31; no artboard, spec §6 "Books and films"). A
+tracker is a library only by its connection (14's `Library.libraryOf`),
+and its row reads the year, never `today`, never `automatic`; who can see
+it still follows. Vectors (node 22; check-library.mjs group "the row, the
+tile and the one tap read as the head does: this year, by hand", line 360,
+which pins `TZ=America/Los_Angeles`, now Thu 17 Dec 2026 18:30; 119/119
+pass): entries on 2 Nov 2025, 7 Oct 2026 and 3 Dec 2026 → `2 books this
+year`; one in March → `1 book this year`; Films with only one from 2025 →
+`None watched this year`; none → `Nothing finished yet`; off your profile
+→ `2 books this year · off your profile`; a yearly reach of 24 → the
+goal's reading, not `2 books this year`; a plain Bluesky connection still
+ends `automatic`. The preview's `--variant library` (`ARTBOARD_NOW`, Sun 18
+Oct 2026 20:20 BST, `TZ=Europe/London`, en-US; scratch
+`12b/lib-fixture.mjs`): Books `5 books this year` (off your profile `5
+books this year · off your profile`, archived on 10 Oct `Archived Oct
+10`), Films `9 films this year`.
+
+**The action** (`useOneTap` → TrackerKit `OneTap.action(for: tracker,
+entries:, running:, now:, cal:)`, 05 §2.17's port of `oneTapFor(tracker,
+entries, running)`, with the row's minute `now`, §1.4, and no default,
+C-31; bound by `OneTapModel`): none for an archived
+tracker, or a connected (auto-tracked) number tracker that is not a
+library. Otherwise:
 
 | `action` | Button | Accessibility label | Does |
 |---|---|---|---|
@@ -644,6 +768,16 @@ connected (auto-tracked) number tracker. Otherwise:
 | `stop` | `■ Stop` (wide, `kind: .solid`) | `Stop the clock on {name}` | `ClockActions.stop()` |
 | `open` | `Open` | none: it opens the row's own page, so it is a second way in for a pointer only (`.accessibilityHidden(true)`, out of the keyboard order); the row is one stop (`oneTapFor` still names it `Open {name}`) | `openTracker(uri)` (games and projects) |
 | `sheet` | `Pick` (choice list), `Note` (other lists), `Rate` (rating), else `Log` | `Pick one for {name}` / `Add a note to {name}` / `Rate {name}` / `Log {name}` | `OverlayCenter.openLogSheet(trackerUri:)` |
+| `library` (P10, D-31) | `Add` (Books) or `Log` (Films), the words alone, no icon | `Add a book to {name}` / `Log a film in {name}` | `OverlayCenter.openLibrarySheet(uri)` (14's sheet, 14 §7, §8) |
+
+The `library` action comes before the connected check, so a Books or Films
+tracker keeps its one tap while every other connected tracker has none.
+Vectors (check-library.mjs line 360, as above): Books → `{ action:
+"library", label: "Add", ariaLabel: "Add a book to Books" }`; Films with
+no entries → `{ action: "library", label: "Log", ariaLabel: "Log a film in
+Films" }`; archived → none; a plain Bluesky connection → none. The fixture
+(`12b/lib-fixture.mjs`) gives the same two, `done: false`, `pressed` and
+`step` nil.
 
 Every measured figure in a reading (a number amount or a form column with
 a `dimension`, P8.1) prints in the viewer's system through 07's
@@ -1255,10 +1389,63 @@ from `boardTiles.js#tileModel`):
   this week` / `this week` …
 - number counting another app's records: `bars`, value today's, unit from
   `unitFor`, note `Today. {n posts} this week`.
+- number · Books or Films with no goal (P10, D-31; 14's
+  `Library.libraryTile`, 14 §2.7; no artboard): kind `text`, no chart, no
+  meta, no caption, no action; value this year's count, unit `{books} this
+  year` (`book`, `films`, `film`), note the head's note without its full
+  stop (`{1} this month`, `None finished this month`, `None watched this
+  month`, `Nothing finished yet`, `Nothing watched yet`), summary `{name},
+  {5} {books} this year. {1} this month.` (the head's note whole). The week
+  the board shows doesn't change it (`weekOffset` reads the same year), and
+  it never says `automatic`. With a goal it is the amount's tile above.
+  Vectors (check-library.mjs line 360, `TZ=America/Los_Angeles`, now 17
+  Dec 2026 18:30): two books this year, one in December → value `2`, unit
+  `books this year`, note `1 this month`, chart none, summary `Books, 2
+  books this year. 1 this month.`; `weekOffset: 1` still `2`. The preview's
+  `--variant library` (18 Oct 2026 20:20 BST, `TZ=Europe/London`; scratch
+  `12b/lib-fixture.mjs`): Books `{ kind: text, value: "5", unit: "books
+  this year", meta: "", metaShort: "", note: "1 this month", caption: "",
+  chart: nil, action: nil, summary: "Books, 5 books this year. 1 this
+  month.", compact: nil }`, the same last week; Films `9`, `films this
+  year`, `3 this month`, `Films, 9 films this year. 3 this month.`; with
+  no entries `0`, `books this year`, `Nothing finished yet`, `Books, 0
+  books this year. Nothing finished yet.` (Films `Nothing watched yet`).
 - number · measurement: `trend` of this month's readings, value the latest,
   meta `+{0.6 kg} this month` / `−{0.6 kg} this month` (a real minus sign)
   / `No change this month`; nothing yet: note `Nothing logged yet` (kind
   `text`).
+- **The pace** (P9.2, D-30; no artboard, spec §6 "Pace toward a goal"):
+  on this week's tile only (not `weekOffset != 0`, not archived), a goal
+  with a date or checkpoints says the same `paceClause` as its row (§2.5;
+  `line:` the tile's `unit`): after what is left when the note ends ` to
+  go` or ` to lose` (`{1 books to go}, on pace`); as the note, first
+  letter capitalised, when there is none and the kind is `bars`, `boxes`,
+  `trend`, `text` or `ring`, or the tracker is a game; else as the caption
+  when there is none (a journal's, a form's, a workout's); and `, {pace}`
+  ends the summary. A total in all that counts from its start reads
+  `since {Nov 1}` where it read `so far` (`Films, 4 of 12 films since Nov
+  1, …`), its value only the entries since that day; a weekly total never
+  says since. Vectors (the same check-trackers.mjs group as §2.5, lines
+  1583 to 1721; scratch `12a/rows-bench.mjs`): Books note `1 books to go,
+  on pace`, summary `Books, 23 of 24 books so far, 1 books to go, on
+  pace`; behind `5 books to go, 3 books behind the pace`; on 5 Jan 2027
+  `1 books to go, past Dec 31, 2026`; last week's tile no note and the
+  summary `Books, 1 books last week`; an archived tracker no pace; a weight
+  (`text`) note `1.9 kg behind the pace`, summary `Weight, 78.0 kg, 1.9 kg
+  behind the pace`; a journal (`quote`) caption `1 note behind the pace`,
+  or `On pace`; a time tracker (`bars`) note `11h 53m behind the pace`; a
+  toggle past its date note `72 days to go, past Dec 10`; a form whose
+  goal reads a private column, no pace until the parts are read, then
+  caption `476 reps behind the pace`; Films counting from 1 Nov value `4`
+  unit `of 12 films`, summary `Films, 4 of 12 films since Nov 1, 8 films
+  to go, 2 films behind the pace`; counting everything `8`, `Films, 8 of
+  12 films so far, 4 films to go, on pace`; no `startDate`, since the
+  tracker's own start: `3`, `Films, 3 of 12 films since Nov 15, 9 films to
+  go`. `--variant pace` at 18 Oct 2026 20:20 (scratch
+  `12a/pace-fixture.mjs`): Books `bars`, `15` `of 24 books`, note `9 books
+  to go, on pace`; Sketchbook `quote`, caption `4 notes behind the pace`;
+  Films `bars`, `9` `of 12 films`, note `3 films to go, past Oct 8`,
+  summary `Films, 9 of 12 films since Jul 10, 3 films to go, past Oct 8`.
 - `summary` (the tile in one sentence), e.g. `Run, 14.1 of 20 km this
   week, 5.9 km to go`, `Meditate, 13-day streak, 5 days done this week`,
   `Mood, average 3.3 this week, not rated today`. Port it with the model
@@ -1301,11 +1488,18 @@ from `boardTiles.js#tileModel`):
   when it opens), actions: `Edit` (secondary `sm`, label `Edit {name}`) →
   `openTrackerSettings(uri)`; a close button (`Close panel`).
 - body: `TrackerBodyView(tracker, compact: true, headingLevel: 3)` (§7.3:
-  the figure, the metric rows (§7.11, compact), the month small, the about
-  rows, `Recent`; never a workout's route, its Best or a form's last
-  session), then a text button `Open {name}’s page` → `openTracker(uri)`.
+  the figure, its bar marked where the pace stands, the metric rows
+  (§7.11, compact), Pace and Checkpoints with their actions, their rows
+  `.sm` (§7.14), the month small, the about rows, `Recent`; never a
+  workout's route, its Best or a form's last session; a Books or Films
+  tracker shows the figure, the metric rows, Pace and Checkpoints when it
+  has a plan, and the about rows with `Kept in`: no month, no `Recent` and
+  no shelf, which is the page's alone, §7.3), then
+  a text button `Open {name}’s page` → `openTracker(uri)`. The body fades
+  at its top and foot while more is hidden there through 10's
+  `InspectorPanel` (`.scrollEdges()`, 10 §6.5, §9.2); nothing here adds it.
 - foot (pinned): `TrackerFootView(size: .md)` (§7.4): DD3 "5 km" + "Log a
-  run".
+  run"; a Books tracker's `Add a book`, a Films tracker's `Log a film`.
 - Behaviour: selecting the selected tile again moves VoiceOver focus to the
   inspector title; a selection that disappears (deleted, archived,
   searched away) closes the panel; Esc closes it; closing returns VoiceOver
@@ -1608,11 +1802,14 @@ Swift Charts.
 ## 7. A tracker's page (D6, the DD3 inspector; `Tracker.jsx`, `TrackerBody.jsx`, `TrackerFoot.jsx`, `History.jsx`, `EntryImages.jsx`, `utils/trackerPage.js`)
 
 The place for full control (D-15): the head in its colour with this week's
-figure, a workout's newest route (P8.6), its metric tiles (P8.2), the
-month, where it is asked and who can see it, the part that fits what it
-tracks, its history (edit and delete any entry), and at the foot the main
+figure, a workout's newest route (P8.6), its metric tiles (P8.2), a
+goal's pace and checkpoints (P9.2, §7.14), the month, where it is asked
+and who can see it, the part that fits what it tracks, its history (edit and delete any entry), and at the foot the main
 action with a quick pick. A workout of yours also has `Import` in the
-head's back row (P8.6, §7.13).
+head's back row (P8.6, §7.13). A Books or Films tracker (P10, D-31) has
+its shelf, or its diary and watchlist (14's `LibraryPartsView`, 14 §6), in
+place of the month, the week and the history, and `Add a book` or `Log a
+film` at the foot.
 
 ### 7.1 Entry and route resolution (`TrackerRouteView`)
 
@@ -1676,8 +1873,10 @@ scroll it into view, once per arrival.
    never has Import); the title row (a 44 pt circle with the glyph at 24, the name as
    the `h1`); `Archived` as the description when archived; the figure
    block from `heroModel` (§7.6): label (`This week`), value (`14.1`), unit
-   (`of 20 km`), the on-solid progress bar, the note (`5.9 km to go this
-   week.`).
+   (`of 20 km`), the on-solid progress bar (`SolidHero(progress:)` with
+   `progress.mark` when the goal has a pace: 10's `ProgressBar(mark:)`,
+   a decorative tick where the plan's line stands), the note (`5.9 km to
+   go this week.`; with a pace `9 books to go, on pace for Dec 27.`).
 2. **`SolidPanel`** rising 24 pt over the band: first the load line
    (`LoadNoticeView`, §1.5) with `stale: "These figures may be out of
    date."`, computed only once `status == .ready` (so it speaks only after
@@ -1686,9 +1885,14 @@ scroll it into view, once per arrival.
    (§7.3). iPad puts the same line first in the panel, above the double
    stops and the foot.
 3. **The foot as the page's bottom bar** (when there is a main action, a
-   quick pick or a reason): pinned with `.safeAreaInset(edge: .bottom)`,
-   `page` background, a hairline on top, padding 12/16 and bottom max(30,
-   safe area + 12): `TrackerFootView(size: .lg)` (D6 "5 km · Log a run").
+   quick pick or a reason): pinned through 10's `.scrollFoot { … }` (10
+   §6.5; the web's `ScrollFoot`, no `hint`), a bottom safe-area inset of
+   the page's scroll view, `page` background, a hairline on top, padding
+   12/16 and bottom max(30, safe area + 12): `TrackerFootView(size: .lg)`
+   (D6 "5 km · Log a run"). While the page runs on under it, a 32 pt fade
+   of the bar's own `page` background hangs from its top edge (lifted
+   while a hardware keyboard is connected; 10 §6.5 measures it); no arrow
+   and no indicator flash.
    The tab bar is hidden on this page while the foot shows
    (`.toolbar(.hidden, for: .tabBar)`), as the web hides it
    (`data-tabbar="off"`); a focused control scrolls clear of the bar
@@ -1708,8 +1912,10 @@ panel without overlap: first, for a timer, the double-stop cards
 (`TimeConflicts`); then the foot **in flow** (`TrackerFootView(size: .md)`,
 max width 560, 16 above and 24 below); then two columns: the body (`flex
 999 1 520`) and a rail (300 to 400 pt) holding the history
-(`TrackerHistorySection`). The body is drawn with `history: false,
-conflicts: false`.
+(`TrackerHistorySection`: none for a project; for a Books or Films tracker
+14's `LibraryPartsView(tracker:)` in the history's place, its headings at
+the default level 2, 14 §6). The body is drawn with `history: false,
+conflicts: false`. The foot in flow is no ScrollFoot and has no fade.
 
 ### 7.3 The body (`TrackerBodyView(tracker, compact:, headingLevel:, editable: true, history: true, conflicts: true)`)
 
@@ -1718,8 +1924,9 @@ section titles become 14/20 at 700 `dim` and lose their 44 pt head):
 
 1. compact only: **`TrackerFigure`** (the inspector's figure, DD3): label
    14/20 at 700 `dim`, the figure 40/44 display 800 with its unit 16 at 700
-   in `l.ink`, the `ProgressBar` in the label colour, the note 14/20 at 600
-   `ink2`.
+   in `l.ink`, the `ProgressBar` in the label colour (with `mark:
+   progress.mark` where the goal's pace line stands, §7.6), the note 14/20
+   at 600 `ink2`.
 2. time: **`TimeTopView`** (§8.1): double stops (when `conflicts`), the
    clock running here, or the line about one running elsewhere.
 3. game: **`GameTopView`** (§8.4): the match in play.
@@ -1728,29 +1935,49 @@ section titles become 14/20 at 700 `dim` and lose their 44 pt head):
    no heading of its own; the inspector draws none (P8.6).
 6. **`MetricTilesView`** (§7.11; P8.2), tiles on the page and rows in the
    inspector; nothing for a tracker with no metrics.
-7. not a project: **`MonthSection`** (§7.3.1), whose meta leaves its total
-   to a tile that prints it (`withoutTotal`, this month only).
-8. **`AboutRows`** (§7.3.2), then a form's column privacy line.
-9. number, not compact: **This week** figures (§8.6), less the rows a tile
-   prints (`yields.weekRows`).
-10. time: **`TimePartsView`** (§8.1).
-11. dataset, not compact: a workout's **Best** (`WorkoutPartsView`, §8.7;
+7. not a project: **`GoalPlanView`** (§7.14; P9.2), a goal's Pace and
+   Checkpoints, compact in the inspector; nothing for a goal with no date
+   and no checkpoints.
+8. a Books or Films tracker (14's `Library.libraryOf(tracker) != nil`),
+   with `history`, not compact and `editable`: 14's **`LibraryPartsView
+   (tracker:, headingLevel:)`** (14 §6; P10, D-31): the shelf (`Reading
+   now`, `Want to read`, `Finished`, `Didn’t finish`, `On your shelf`) or
+   `Want to watch` and the diary by month, read from the other app's
+   records each time the page opens (14's `LibraryStore`), with its own
+   empty, waiting, failed and offline states (rule 9). 14 draws it and
+   owns its words; 12 places it here and in the iPad rail (§7.2).
+9. not a project and not a library: **`MonthSection`** (§7.3.1), whose
+   meta leaves its total to a tile that prints it (`withoutTotal`, this
+   month only).
+10. **`AboutRows`** (§7.3.2), then a form's column privacy line.
+11. number, not compact, not a library: **This week** figures (§8.6),
+    less the rows a tile prints (`yields.weekRows`).
+12. time: **`TimePartsView`** (§8.1).
+13. dataset, not compact: a workout's **Best** (`WorkoutPartsView`, §8.7;
     P8.5); any other form's **Last session** and **Best** (§8.5), Best less
     a column's line a tile prints.
-12. game: **`GamePartsView`** (§8.4).
-13. `history` and not a project: **`HistorySection`** (§7.5); a list
-    tracker's non-compact history is its **Journal** (§8.2).
+14. game: **`GamePartsView`** (§8.4).
+15. `history`, not a project and not a library: **`HistorySection`**
+    (§7.5); a list tracker's non-compact history is its **Journal**
+    (§8.2).
 
-Items 5 and 6 are new at web `ddecb23` and 7, 9 and 11 changed; no artboard
-draws them (spec §6 "Metrics", "Workouts" and "Routes").
+No artboard draws items 5 to 8 or the changes to 9, 11, 13 and 15 (spec
+§6 "Metrics", "Workouts", "Routes", "Pace toward a goal" and "Books and
+films").
 
 The tiles are worked out once per render of the body, only when the
 tracker has metrics (`metricsOf(tracker)`, 07): TrackerKit
 `TrackerPage.metricTiles(tracker, entries, now:, live:, skip:, wait:,
 unavailable:)` (05) with `live` the running clock's `{seconds, category}`
-when it runs on this tracker, `skip = figureSpec(tracker, entries, now:,
-where: .head, liveSeconds:, ctx:)` (a tile that prints what the head
-prints is left out: one fact, one place), and, while
+when it runs on this tracker, `skip = (TrackerPage.figureSpec(tracker,
+entries, now:, where: .head, running: nil, context: ctx, viewer:) ?? []) +
+[TrackerPage.planFigureSpec(tracker, cal:)].compactMap { $0 }` (the web's
+`[figureSpec(…, { where: 'head', liveSeconds, ctx }),
+planFigureSpec(tracker)]`: `figureSpec` returns `[FigureSpec]?` and
+ignores the live seconds, `planFigureSpec` one `FigureSpec?`; a tile that
+prints what the head prints, or the goal's figure where Pace or
+Checkpoints prints it, is left out: one fact, one place; 05 §2.5.10,
+§2.5.14), and, while
 `usePrivatePartsHold(tracker, entries)` (08) is `.loading`, `wait` = 08's
 `metricReadsPrivate(tracker, _:)` (that tile waits), or while it is
 `.unavailable`, `unavailable` = the same (that tile says why); then
@@ -1768,7 +1995,16 @@ time`), `Speed` `22.5 km/h` (`All time · at least 25 km/h`, bar 0.901),
 month` `5:30 /km` and `Longest run` `21.1 km` (`All time`): the week's
 distance and the count are the head's, so they are left out; Cycling →
 `Speed this month` `26.3 km/h`, `Longest ride` `80.2 km`; Pool swims →
-`Pace this month` `1:54 /100 m`, `Longest swim` `2,500 m`.
+`Pace this month` `1:54 /100 m`, `Longest swim` `2,500 m`. The plan's
+skip (node 22, `TZ=Europe/London`; check-goal-pace.mjs group
+"planFigureSpec: the goal’s figure where Pace prints it", line 637, now 17
+Dec 2026 12:00 UTC): a form of pages with the tiles `Pages in all`,
+`Pages this week` and `Books` (a row count) keeps `Pages this week` and
+`Books` under a goal of 500 pages in all by 31 Dec (the pages-in-all tile
+yields to Pace), `Pages in all` and `Pages this week` under a goal of 10
+rows by then, and all three when the goal counts from its start (a
+`since` figure no tile prints) or has no plan; a number goal returns no
+`planFigureSpec` (nil: the head carries it).
 
 #### 7.3.1 The month (`MonthSection`, `monthModel`, `shiftMonth`)
 
@@ -1815,9 +2051,10 @@ chevron and a target when `editable`:
 | Row | Value | Shown | Opens |
 |---|---|---|---|
 | `Asked in` | `askedIn(t, checkins).words`: `Evening check-in`, `Evening check-in, paused`, `Evening and Morning`, `{n} check-ins`, `{n} paused check-ins`, `A check-in`, `Not in a check-in` | not for a connected tracker or one in a space (`never`) | the one check-in's setup (`openCheckinSetup(id)`), else the check-ins list |
-| `Goal` | `goalRowWords`: `20 km a week`, `No goal`, … (§10.4) | not for a project | settings `goal` |
+| `Goal` | `goalRowWords` (05's `TrackerPage.goalRowWords(t, now:, cal:, locale:, viewer:)`, 05 §2.5.1, with the page's `now`, §1.4, no default; the web reads the real clock): `20 km a week`, `No goal`, …; a goal that builds over time ends with its span (04's `goalClause`, §2.10; P9.2): `24 books in all by Dec 31` (check-goal-pace.mjs line 382), `24 books from Jan 1 to Dec 31` (its group at line 469, counting from the start), `12 films from Jul 10 to Oct 8` (`--variant pace`'s Films, §7.14) (§10.4) | not for a project | settings `goal` |
 | `Finish by` | `28 Nov · 6 weeks left` / `Not set` | project, when set or editable | settings `input` |
-| `Counts` | the source's plain name (`Bluesky posts`, …; `sourceOf(collection).name`) | connected | settings `connection` |
+| `Counts` | the source's plain name (`Bluesky posts`, …; `sourceOf(collection).name`) | connected, not a library | settings `connection` |
+| `Kept in` (P10, D-31; no artboard) | the library's app, `Bookhive` or `Popfeed` (14's `Library.libraryApp(tracker)`) | a Books or Films tracker, in `Counts`' place | settings `connection` (14's `LibrarySectionView`, §10.9) |
 | `Who can see it` | an icon (globe / eye-slash / lock, 16) + `Public` / `Off your profile` / `A private space` | always | settings `sharing` |
 
 In a space, a `PrivacyNote(kind: .space(notEncrypted: SPACE_COPY.notEncrypted))`
@@ -1844,7 +2081,8 @@ A row (8 apart): the quick pick at its natural width, then the main action
 | Tracker | Main (`Button(.label)` in the tracker's colour) | Quick pick | Reason (when there is no main or quick) |
 |---|---|---|---|
 | archived | `Unarchive` → `store.toggleArchive(t)` | none | (`Archived. Unarchive it to log again.`, not shown since main exists) |
-| number, connected | none | none | `It logs itself, so there’s nothing to log by hand.` |
+| number · Books or Films (P10, D-31; no artboard) | `Add a book` / `Log a film` (14's `LibraryWords.add`) → `OverlayCenter.openLibrarySheet(uri)` (14's sheet, 14 §7, §8) | none | none |
+| number, connected (not a library) | none | none | `It logs itself, so there’s nothing to log by hand.` |
 | time | `Start` / `Stop` | `Add past` (secondary, label `Add past session for {name}`) | |
 | list | `Pick one` (choice) / `Write an entry` (composer) / `Add a note` (note) → log sheet | none | |
 | dataset | `Log {name}` → log sheet | `Same again` (label `Same again: {Thursday}’s session` / `Same again: the last session` when the last session has no date) when there is a last session | |
@@ -1871,6 +2109,15 @@ pressed: true }`; Kitchen reno → main `Mark Splashback done`; a project
 with no steps, or with every step done → `{ main: nil, quick: nil, reason:
 "" }`.
 
+The rows are tried in the table's order: archived first, then a library,
+then any other connected number tracker, so a Books or Films tracker
+keeps a foot while every other connected one shows only the reason.
+Vectors (`--variant library`, 18 Oct 2026 20:20 BST, `TZ=Europe/London`;
+scratch `12b/lib-fixture.mjs`): Books → `{ main: { kind: "library",
+label: "Add a book" }, quick: nil, reason: "" }`; Films → main `Log a
+film`; Books archived → `{ main: { kind: "unarchive", label: "Unarchive"
+}, quick: nil, reason: "Archived. Unarchive it to log again." }`.
+
 After a preset: toast `Added {5 km} to {name}` / `Logged {5 km} for
 {name}` (success, 2.5 s). After `Same again`: `addRow(t, fields:)` for each
 of the last session's rows, then toast `Logged the same row again` /
@@ -1891,7 +2138,9 @@ pick is a `Pick(color:, size: .lg/.md)` (the yes/no's done look above, not
 quick: the reason as a 14/20 at 600 `dim` line, or nothing. At AX sizes
 the row becomes a column (`ViewThatFits`). Haptics: `.impact(.light)` on
 a quick pick; the store's own `haptic()` calls for toggle, step and
-milestone (file 10 §5.7).
+milestone (file 10 §5.7). On a phone the page places the foot through
+`.scrollFoot` (§7.2, 10 §6.5); on iPad and in the inspector it sits in
+flow or pinned with no fade.
 
 ### 7.5 History (`HistorySection`, `HistoryList`, `FullHistoryView`; `historyItems`, `utils/entryActions.js`)
 
@@ -1899,6 +2148,16 @@ milestone (file 10 §5.7).
   items); a list tracker's page shows its **Journal** instead (§8.2). With
   more entries than shown: the section action `See all` →
   `openTracker(uri, suffix: .history)`.
+- **Not for a Books or Films tracker** (P10, D-31): neither the page nor
+  the inspector draws History or Recent for it. 14's `LibraryPartsView`
+  takes History's place, in the body on a phone (§7.3 item 8) and in the
+  rail on iPad (§7.2). Nothing on its page links to `…/history`; opened
+  from a link, that route still draws its entries as any number
+  tracker's. `…/log` opens the log sheet, which says why it takes nothing
+  by hand (11's; the web's `refusalFor`: `Books logs itself from your
+  Bookhive books, so there’s nothing to log by hand.`, `Films logs itself
+  from your Popfeed diary, so there’s nothing to log by hand.`; scratch
+  `12b/refusal.mjs`).
 - Empty: `Nothing logged yet.` (a list in the inspector: `Nothing picked
   yet.` / `Nothing written yet.`).
 - **An item** (`historyItems`, newest first by day then start/created time):
@@ -2014,18 +2273,66 @@ print yet (never a false 0 for an open tracker).
 | dataset · workout, weekly distance reach | `This week` | `{27.5}` · `of {40 km}` | the goal's progress | `{12.5 km} to go this week.` / `Goal reached this week.` |
 | dataset · workout | `This week` | the week's distance `{27.5}` · `{km}` (the distance column on), else `{n}` · `{run(s)}` | | with a distance: `{4 runs}.` when any this week, else `Last {run} {yesterday|Oct 10}.`; without: `Last {run} {…}.`; never logged: no value, `No {runs} yet.`; while a private distance waits for the parts: no value, the count's note |
 | game | `This week` | `{n}` · `played` | | `{w} win(s) this week.` / `No matches this week.` |
-| number, reach | `Today` / `This week` / `This month` (by scope), else `Latest`, `Average` or `So far` | `{x}` · `of {target} {unit}` | x / target (not for a decrease) | `{5.9 km} to go{ this week}.` / `Goal reached{ this week}.`; decrease: `At or under {70 kg}.` / `{1.4 kg} to lose.`; latest with nothing: label `Latest`, note `Nothing logged yet.` (`Nothing synced yet.` when connected) |
+| number, reach | `Today` / `This week` / `This month` (by scope), else `Latest`, `Average`, `Since {Oct 9}` (a total counting from its start, P9.2) or `So far` | `{x}` · `of {target} {unit}` | x / target (not for a decrease), with `mark` where the pace line stands (P9.2) | `{5.9 km} to go{ this week}.` / `Goal reached{ this week}.`; decrease: `At or under {70 kg}.` / `{1.4 kg} to lose.`; latest with nothing: label `Latest`, note `Nothing logged yet.` (`Nothing synced yet.` when connected); with a pace (P9.2): `{9 books to go}, on pace for {Dec 27}.` / `{12 films to go}, {1 films} behind the pace for {Jan 7, 2027}.` / `{3 films to go}, past {Oct 8}.` |
 | number, streak | `Streak` | `{n}` · `day(s)` / `week(s)` / `month(s)` | | toggle `Done today.` / `Not done yet today.`; else `{2 km} today.` / `Nothing yet today.` |
 | number, limit | `Today` / `This week` / `This month` | `{x}` · `of {target} {unit}` | x / target | `{1} left today.` / `Over by {1} today.`; a zero limit: label `Clean for`, `{n}` · `days`, no note |
 | number, range | `Latest` | `{x}` · `{unit}` | | `In your range.` / `Outside your range.`; none: `Nothing logged yet.` |
 | number · rating, no goal | `This week` | `{3.3}` · `average` (nil when none) | | `Today: {Good}, {4}.` / `Not rated today.` / `Nothing rated this week.` |
 | number · toggle, no goal | `This week` | `{k}` · `of {d} day(s)` | k / d | `Done today.` / `Not done yet today.` |
+| number · Books or Films, no goal (P10, D-31; 14's `Library.libraryHero`, 14 §2.7) | `This year` | `{5}` · `books` / `book` (`films` / `film`), this year's count, `0` when none | | `{1} this month.` / `None finished this month.` (`None watched this month.`) / `Nothing finished yet.` (`Nothing watched yet.`) when it has no entry at all |
 | number · counter or counted source, no goal | `Today` | `{n}` · `{unit}` (`1 post`) | | `{12 posts} this week.` |
 | number · amount, no goal | `Latest` | `{71.4}` · `{kg}` | | `Logged today.` / `Logged {yesterday|Thursday|12 Oct}.`, or with two readings this month `+{0.6 kg} this month.` / `−{0.6 kg} this month.` / `No change this month.`; none: `Nothing logged yet.` / `Nothing synced yet.` |
 
 VoiceOver: the figure block reads as one element, `"{label}, {value}
 {unit}. {note}"` (e.g. "This week, 14.1 of 20 km. 5.9 km to go this
-week."); the bar is hidden.
+week."); the bar is hidden, and its mark with it (the note says the pace).
+
+**A number goal with a pace** (P9.2, D-30; no artboard, spec §6 "Pace
+toward a goal"; 05 §2.5.2 `heroModel` over 04's `GoalPace.goalPlan`,
+`paceNote` and `paceMark`, 04 §2.21): a reach that builds over time and
+has a date or checkpoints keeps its label, value and unit, and its note
+becomes the pace: the old note without its full stop, then `, on pace for
+{end}.`, `, {behindBy} behind the pace for {end}.` or, past its date, `,
+past {end}.` (`{end}` the date the line runs to, with its year when it
+isn't this year; 04's `dayText`); met, the note is the head's own, with
+no pace. The bar gains
+`progress.mark`, the share of the target the plan's line stands at today
+(0 to 1), drawn as 10's `ProgressBar(mark:)` (and `SolidHero(progress:)`'s
+`mark`); none past the date, once met, coming down, or with no target. A
+total that counts from its start (`goal.countFrom == "start"`; never a
+latest reading) is labelled `Since {day}` (04's `GoalEngine.countFromDay`:
+the plan's `startDate`, else the tracker's `createdAt`), and its value is
+only the entries since that day. Only a number tracker's head carries the
+goal; a time, list, dataset or game tracker's head stays its week, and its
+goal's figure and pace go to Pace (§7.14). Vectors (node 22,
+`TZ=Europe/London`, en-US; `--variant pace` at 18 Oct 2026 20:20, scratch
+`12a/pace-fixture.mjs`): Books `So far` `15` `of 24 books`, note `9 books
+to go, on pace for Dec 27.`, progress `{ value 15, max 24, mark 0.5833 }`
+(14 of 24); Films `Since Jul 10` `9` `of 12 films`, note `3 films to go,
+past Oct 8.`, progress `{ 9, 12 }` and no mark; Films once started again
+`Since Oct 9` `0` `of 12 films`, note `12 films to go, 1 films behind the
+pace for Jan 7, 2027.`, mark 0.0833. check-goal-pace.mjs group "the head:
+mark and note" (line 286, now 17 Dec 2026 12:00 UTC): Books note `1 books
+to go, on pace for Dec 31.`, mark 22/24 (the line's 22.86 as a whole
+count); with no date `1 books to go.` and no mark. check-trackers.mjs
+(§2.5's group): Films counting from 1 Nov `Since Nov 1` `4` `of 12
+films`; counting everything `So far`.
+
+**Books and Films** (P10, D-31; no artboard, spec §6 "Books and films"):
+with no goal the head reads the year from the entries the connection
+keeps (one a day on the day a book was finished or a film watched, 14
+§2.7), never `Today` or `Latest`; with a goal it is the number tracker's
+row for that goal above, the pace included. Vectors (node 22;
+check-library.mjs group "the head with no goal: this year, this month",
+line 325, which pins `TZ=America/Los_Angeles`, now Thu 17 Dec 2026 18:30;
+119/119 pass): entries 3 Dec ×1, 10 Dec ×2, 1 Mar ×1 and 31 Dec 2025 ×4
+→ `This year` `4` `books`, note `3 this month.`, no progress; Films with
+none → `Nothing watched yet.`; one film in March → unit `film`; Books with
+only March → `None finished this month.`. `--variant library` (18 Oct 2026
+20:20 BST, `TZ=Europe/London`; scratch `12b/lib-fixture.mjs`): Books
+`This year` `5` `books` `1 this month.` (6 entries, one from Dec 2025);
+Films `This year` `9` `films` `3 this month.`; with no entries `0`
+`books` `Nothing finished yet.` (Films `Nothing watched yet.`).
 
 Workout vectors (node, metric, `--variant workouts` at 18 Oct 2026 20:20;
 scratch `v1.mjs`, `v6.mjs`): Running `This week` `27.5` `km` `4 runs.`;
@@ -2063,6 +2370,12 @@ The image's accessibility label is its alt text (empty alt → hidden).
   are disabled; the match in play keeps its scorecard read only.
 - **Connected (auto-tracked) number**: no foot action (the reason line),
   no history menu, `Counts` row, no `Asked in` row.
+- **Books or Films** (P10): the foot's `Add a book` / `Log a film`, the
+  shelf or the diary in place of the month, the week and the history
+  (each with its own waiting, failed and offline words, 14 §6), `Kept in`
+  in `Counts`' place, no `Asked in` row. Offline, the sheet the foot opens
+  says it needs a connection (14's); the head and the counts are this
+  device's copy.
 - **In a space**: `Who can see it` = `A private space` with the
   not-encrypted note; no `Asked in` row. A workout in a space keeps
   `Import` (its figures; never a route).
@@ -2107,8 +2420,10 @@ the block read is out) and §9.4 (signed out, while the handle resolves).
 No artboard: built from 10's `Board`, `Tile`, `ProgressBar` (tint tone),
 `List`, `ListRow`, `Skeleton` and `Loading`, as spec §6 "Metrics" says.
 `MetricTilesView(tiles:, tracker:, compact: false, hold: nil, busy: false,
-onRetry:)` draws the tiles 05's `metricTiles` made (§7.3); it converts no
-figure and invents no word. Read only: no link, no action.
+onRetry:)` draws the tiles 05's `metricTiles` made (§7.3), which already
+leave out a tile repeating the head's figure or the goal's figure where
+Pace or Checkpoints prints it (`skip`, with 05's `planFigureSpec`, P9.2);
+it converts no figure and invents no word. Read only: no link, no action.
 
 - **Nothing at all** (no wrapper, no space) when there are no tiles or
   `hold == .idle`, so a tracker without metrics is untouched.
@@ -2217,7 +2532,9 @@ TrackerKit's `WorkoutImportState`, C-186); this section is the view.
 device), archived since the sheet opened, or not a workout: a sheet titled
 `Import` with one line, `This tracker is gone.` / `This tracker is
 archived.` / `Only a workout takes files.`, and a `Close` button
-(secondary).
+(secondary) in the foot. The head's × stays beside it; both close, and
+the foot's `Close` carries `.keyboardShortcut(.cancelAction)` (10 §9.7's
+foot `Close` rule).
 
 **The sheet.** Title `Import {runs}` (09's `importTitle`: `Import runs`;
 `Import workouts` for a sport the app doesn't know), description `GPX or
@@ -2308,6 +2625,133 @@ Accessibility: the title and description are the sheet's; the checkbox
 rows are toggles whose label is the day and whose value reads the figure
 and the note; the route thumbnail is its own image element after them.
 Focus on open goes to the title (nothing takes focus on open, §Conventions).
+
+### 7.14 Pace and Checkpoints (`GoalPlan` in `TrackerBody.jsx`; P9.2, P9.3, D-30)
+
+No artboard: spec §6 "Pace toward a goal" and §7 "Pace words", built from
+10's `SectionBlock`, `ConceptList` and `ListRow`; the preview's `--variant
+pace` (`detail:Books`, `detail:Sketchbook`, `detail:Films`) is its
+picture. `GoalPlanView(tracker:, entries:, now:, headingLevel:, compact:,
+partsState:, editable:)` (`Tracker/Screens/Tracker/GoalPlanView.swift`) is §7.3's item 7:
+after the metric tiles, on any tracker but a project, on the page and,
+compact, in the inspector (§4.6). It reads, and words nothing itself:
+
+- `held = ProjectModel.goalPartsHold(tracker, entries: entries,
+  partsState: partsState)` (04 §3.8): while
+  a goal on a private column waits for the parts, or can't read them on
+  this device, the view draws **nothing** (never a pace from half the
+  rows).
+- otherwise `sections = TrackerPage.goalPlanSections(tracker, entries,
+  now:)` (05 §2.5.14, over 04's `GoalPace`, §2.21): nil (no date and no
+  checkpoint, a goal that doesn't build over time, entries not loaded)
+  draws **nothing**; else `{ pace?, checkpoints?, restart, addNext }`,
+  each section drawn only when it is there. The view model recomputes
+  with the tracker, its entries, the minute and the hold.
+- Row size `.sm` in the inspector (`compact`), else `.md`.
+
+**Pace** (`pace` present): `SectionBlock(title: "Pace", headingLevel:,
+meta: pace.meta (nil when ""), action: paceAction)`; then `pace.line` as a
+note when it isn't empty, then `pace.again` as a note when present (both
+`.secondary`, 14/20 at 600 `dim`, padding 0 6); then, when `pace.rows` has
+any, `ConceptList(label: "The pace toward the goal")` of `ListRow(title:,
+value:, size:)` (`At this rate`, `To get there`, `Reached`). `pace.rows`
+is `[]` past the date, for a met plan whose `reachedOn` doesn't print
+(an entry's malformed day: 04's `paceRows` gives `[]` where the web
+throws a `TypeError`, C-237), and when Pace holds only `again`; the
+section then draws its title and the notes it has (05 §2.5.14 makes a
+Pace section only when it has a line, a row or `again`). The meta and
+the line carry the goal's figure and its pace where the head doesn't (a
+time, list, dataset or game tracker; a number tracker's head says both,
+§7.6, so its meta and line are empty).
+
+**Checkpoints** (`checkpoints` present): `SectionBlock(title:
+"Checkpoints", headingLevel:, meta: checkpoints.meta (nil when ""),
+action: cpAction)` over `ConceptList(label: "Checkpoints toward the
+goal")`, one `ListRow(title:, subtitle:, value:)` per checkpoint in the
+goal's order: title the name, else the figure with its date (`8 books by
+Aug 19`); subtitle, for a named one, the figure with its date (`12 books
+by Sep 28`), and then the row is `size: .auto`; value `Reached {when}`,
+`Missed`, `Missed by {6 notes}`, `{3 books} to go` / `to lose`, or none
+for one not yet next (04's `GoalPace.checkpointRow`).
+
+**The actions**, only where `editable` (your own tracker; §9 passes
+false):
+
+- Pace's: `Start again` when `restart` (the date has gone by, or a total
+  is met with its date still ahead); else `Add a checkpoint` when
+  `addNext` and there is no Checkpoints section; else none.
+- Checkpoints': `Add` when `addNext` (not met, fewer than 12, and none
+  still ahead: every one reached or gone by).
+- `Add` and `Add a checkpoint` are links to the Goal section with one
+  checkpoint added: `openTrackerSettings(uri, section: .goal,
+  addCheckpoint: true)` (11 §1.2), which puts the one-shot add request in
+  `RouteHints.addCheckpoint` as it pushes the section (§10.1, the web's
+  `…/edit/goal?add=checkpoint`).
+  10's `SectionAction` reads `"{label}, {title}"` (`Add, Checkpoints`).
+- `Start again` writes at once (no Save): `goal =
+  GoalPace.startAgainGoal(tracker, now: now, cal: cal)` (04 §3.12); when
+  it is nil or the same goal, nothing (no write, no toast). Else
+  `store.setGoal(tracker, goal)` (02: an
+  `updateTracker(tracker, { goal })`, optimistic, through the outbox),
+  then `ToastCenter.push("Started again: {goalRowWords(after)}.", tone:
+  .info, ttl: 6, action: ToastAction(label: "Undo", perform: {
+  store.setGoal(store.tracker(byUri: uri) ?? tracker, before) }))`, where
+  `after` is the tracker with the new goal and `before` the goal it
+  replaced (the Undo writes over the tracker as the store holds it then,
+  the web's `currentTrackerOf`), and the words are 05's
+  `TrackerPage.goalRowWords(after, now:, cal:, locale:, viewer:)` (05
+  §2.5.1, over 04's `goalClause`). The new goal and the toast's dates both
+  read the page's `now`, the same clock the sections were drawn from; the
+  web reads the real clock for both (`startAgainGoal(tracker, new
+  Date())`, and `goalRowWords`' default), which differs only in the
+  minute before a redraw across midnight.
+  The plan moves to the new start, so the sections redraw from it; the
+  head's label becomes `Since {day}` for a total (`countFrom: "start"`).
+
+Vectors (node 22, `TZ=Europe/London`, en-US):
+
+- `--variant pace` at 18 Oct 2026 20:20 (scratch `12a/pace-fixture.mjs`):
+  **Books** (a number total by Dec 27, its head says the pace): Pace with
+  no meta and no line, one row `To get there` · `3.9 books a month`;
+  Checkpoints `8 books by Aug 19` · `Reached Aug 20`, `Halfway` (subtitle
+  `12 books by Sep 28`) · `Reached Sep 21`, `18 books by Nov 17` · `3
+  books to go`; no action (a checkpoint is still ahead). **Sketchbook** (a
+  journal, off your profile): Pace meta `8 of 40 notes`, line `4 notes
+  behind the pace for Nov 27.`, rows `At this rate` · `18 notes by Nov
+  27`, `To get there` · `5.5 notes a week`; Checkpoints `10 notes by Oct
+  3` · `Missed by 6 notes`, `Half the book` (subtitle `20 notes by Oct
+  28`) · `12 notes to go`; no action. **Films** (counting from 10 Jul, its
+  date 8 Oct gone by): Pace with no rows and the note `Started again, it
+  would run from Oct 9 to Jan 7, 2027.`, action `Start again`;
+  Checkpoints `6 films by Aug 24` · `Reached Sep 3`, no Add; Start again's
+  toast `Started again: 12 films from Oct 9 to Jan 7, 2027.`, after which
+  Pace reads `At this rate` · `0 films by Jan 7, 2027`, `To get there` ·
+  `1 films a week`, and Checkpoints `6 films by Nov 23` · `6 films to go`.
+- check-goal-pace.mjs, now 17 Dec 2026 12:00 UTC (scratch
+  `12a/plan-sections.mjs` re-runs them): group "the head: mark and note"
+  (line 286), Books on the way: Pace `{ meta: "", line: "", rows: [To get
+  there · 1 books in 15 days] }`; group "Start again and Add a
+  checkpoint: when the page offers them" (line 570): on the way with every
+  checkpoint reached, Checkpoints' `Add` (`10 books by Jun 30` · `Reached
+  Apr 10`, `Almost there` (subtitle `20 books`) · `Reached Sep 10`); with
+  no checkpoints, Pace's `Add a checkpoint`; a total met with its date
+  ahead, `Start again` and Pace's rows `Reached` · `Dec 14` with the note
+  `Started again, it would run from Dec 17 to Dec 16, 2027.`; past its
+  date (5 Jan 2027), `Start again` and `Started again, it would run from
+  Jan 1 to Dec 31.`; a checkpoint still ahead, neither; 12 checkpoints, no
+  Add (11, Add); a reading met (`Reached` · `Dec 15`), neither; met with no
+  date, neither; an undated goal whose only checkpoint has gone by and was
+  reached, no Pace and Checkpoints' `Add`; group "Start again: the goal it
+  writes and the words beside it" (line 791): Films gone by on 7 Dec, Pace
+  `{ rows: [], again: "Started again, it would run from Dec 8 to Mar 7,
+  2027." }`, no Checkpoints, `Start again`, the toast `Started again: 12
+  films from Dec 8 to Mar 7, 2027.`.
+
+Accessibility: each section's heading is a header at `headingLevel`; each
+list is one container with its label; a row reads `"{title}, {subtitle},
+{value}"`. Start again's toast is announced (11 §2.10) and its Undo is
+reachable as the toast's action. No colour says on pace or behind (status
+is never a colour); the words do.
 
 ---
 
@@ -2447,7 +2891,10 @@ dialog on iPad):
   photo can’t be shown right now.` The caption under it is the alt text or
   `No description` (hidden from VoiceOver, which already heard it).
 - Foot: with several photos `Previous` (chevron left) and `Next` (chevron
-  right, full), each inert at its end; with one, `Close` (secondary full).
+  right, full), each inert at its end; with one, `Close` (secondary full),
+  with the head's × kept beside it and `.keyboardShortcut(.cancelAction)`
+  on the foot's `Close` (10 §9.7's foot `Close` rule; with several
+  photos the × carries it).
   Hardware ← / → step; each step announces `{Photo 2 of 3}: {alt or "no
   description"}` (polite).
 - Native: page between photos with a `TabView(selection:)` styled
@@ -2493,9 +2940,11 @@ repeats no count.
     for the parts: every reader of a project (this page, its head, its foot,
     its row on Trackers and its tile on the board) builds its context with
     `partsState: store.partsState` (02's `usePartsState`), and
-    `resolveMilestones` (05's `project.js`, over 08's
-    `goalPartsHold`) judges the goal on no entries while they are held, so
-    the step is never ticked or counted from the public values alone. While
+    `resolveMilestones` (04's `project.js`, `ProjectModel`, 04 §3.8, over
+    its `ProjectModel.goalPartsHold(_:entries:partsState:)`, which asks
+    08's `privatePartsHold`) judges the goal on no entries while they are
+    held, so the step is never ticked or counted from the public values
+    alone. While
     loading it carries `held: .loading` and reads `Linked, still loading`;
     where they can't be read, `held: .unavailable` and `Linked to
     {Weigh-in}, kept in your private space, which isn’t available here`.
@@ -2527,7 +2976,7 @@ repeats no count.
   Native: `List` with `.onMove` and `.onDelete` in edit mode plus the same
   accessibility actions.
 - Writes (`ProjectStepsModel`, port of `useProjectSteps`): each reads the
-  project's **current** record (`store.trackerByUri(uri)`) so quick edits
+  project's **current** record (`store.tracker(byUri: uri)`) so quick edits
   never undo each other; titles are clamped to 200 graphemes and 400 UTF-8
   bytes (`clampStepTitle`); `addMilestone`, `addLinkedMilestone(t,
   trackerUri:, title:)` (a blank title becomes `linkedTitle(candidate)`,
@@ -2588,7 +3037,11 @@ repeats no count.
    toast `Round {n} deleted` (info, 6 s) with `Undo` (replays
    `restoreRoundOps`); focus to the next row's menu, else the form.
    Native: a `Grid` with one accessibility element per row: `Round 3. You
-   12. Sam 9.`
+   12. Sam 9.` The table sits in a horizontal `ScrollView` (the web's
+   `.tableWrap`, `overflow-x: auto`) with 10's `.scrollEdges(.horizontal)`
+   (10 §6.5; web `useScrollEdges('x')`): on a narrow screen each side
+   fades 24 pt while more columns are hidden there, lifted while a
+   hardware keyboard is connected.
 4. Points game (editable): **`RoundForm`**: one fieldset per side (`You`,
    the opponent; the legend hidden when solo), a control per round field:
    toggle → checkbox with its label; choice → `SelectMenu` with `Pick
@@ -2609,7 +3062,9 @@ repeats no count.
 - `Segmented(kind: .radio, label: "Who is throwing")`: `You throw`,
   `{Them} throws`.
 - The grid (caption: `Marks on 20 down to 15 and the bull. Press a number
-  to add a mark this turn.`): rows 20, 19, 18, 17, 16, 15, `Bull`; columns
+  to add a mark this turn.`), in a horizontal `ScrollView` with
+  `.scrollEdges(.horizontal)` as the rounds table: rows 20, 19, 18, 17,
+  16, 15, `Bull`; columns
   your marks, the target button, theirs. Marks glyph: one slash, an X, a
   circled X (closed); each mark cell says `No marks`, `1 mark`, `2 marks`,
   `Closed` to VoiceOver. A target button (label `{20}: a mark for
@@ -2674,7 +3129,9 @@ whose result can be picked: `ChipRadioGroup(legend: "The result")` `Won` /
 the result as you picked it.`; the privacy line (against someone). Foot
 `Close` and, when there is anything to save, `Save changes` (disabled until
 changed, busy `Saving`): `setGameOpponent` then `setGameResult` (a
-correction: keeps the end and the day, never shares).
+correction: keeps the end and the day, never shares). The head's × stays
+beside the foot's `Close`; both close, and the foot's carries
+`.keyboardShortcut(.cancelAction)` (10 §9.7's foot `Close` rule).
 
 `GameMatchModel` (port of `useGameMatch`): serialises writes (`busy`; a
 second write while one runs returns `{ok: false}`); holds one discard Undo
@@ -2706,7 +3163,8 @@ The foot's `Same again` repeats the last session (§7.4).
 
 ### 8.6 Number (`TrackerBody.jsx#NumberWeek`; `weekStats`)
 
-Page only: `This week`, a list labelled `This week in figures` of
+Page only, and never for a Books or Films tracker (its shelf or diary
+stands in, §7.3): `This week`, a list labelled `This week in figures` of
 `ListRow(size: .sm, title:, value:)`:
 
 - yes/no: `Days done` `{k} of {d}`; `Days missed` `{n}` (= this week's
@@ -2895,10 +3353,22 @@ only, with **Track this too** (D15) to make your own copy.
   distance 27.50 km` (`At least 60 km`), `Longest ride 44.30 km`, `Speed
   22.4 km/h`, `Pace 2:37 /km`, `Calories this week 613 kcal` (off your
   profile: shown) and no heart-rate tile (private).
+- **No pace** (P9.2, D-30; spec §6 "Pace toward a goal", §10.33): no Pace
+  and no Checkpoints (§7.14), no head and so no pace note or mark, and
+  the tiles' `skip` has no `planFigureSpec` (a tile repeating the goal's
+  figure shows), signed in and out, the owner's own public page included.
+  The goal's date still shows in its words: the Goal row below.
 - Then a list `About this tracker`: `What it tracks` (`Yes or no`, `A
   count`, `An amount`, `A rating`, `A timer`, `Notes`, `Rows of fields`,
   `Games and matches`, `Steps`; a workout its sport's plural, capitalised:
-  `Runs`, `Rides`, `Swims`, 09's `sportOf`); `Goal` (`goalRowWords`); in a space `Who
+  `Runs`, `Rides`, `Swims`, 09's `sportOf`; a Books or Films tracker
+  reads by its input, `An amount`, with no `Kept in` row and no shelf or
+  diary, signed in and out, the owner's own public page included: the
+  web's behaviour at `7ad3c23`, an open question in §12.4); `Goal` (`goalRowWords`, a
+  goal that builds over time with its span: `24 books in all by Dec 31`,
+  `12 films from Jul 10 to Oct 8`; 04's `goalClause`, §2.10; as on your
+  own page, 05's `TrackerPage.goalRowWords(t, now:, cal:, locale:,
+  viewer:)` with the page's `now`, §7.3.2); in a space `Who
   can see it` `A private space` with the group's name as subtitle (opens the
   group when you are in it); `Whose it is` `See their profile` → their
   profile.
@@ -2930,8 +3400,17 @@ only, with **Track this too** (D15) to make your own copy.
     visibility: space ? nil : defaultVisibility)` (`foreignCopy` drops
     `share`, `engagement`, step links and done, and, at `ddecb23`, a
     unit pin, a column's visibility and `routes`; it keeps metrics, a
-    workout's `entryMode` and `sport`: 05); toast `{name} is in your
-    trackers now.` (success, 3 s); then open the copy with the made toast
+    workout's `entryMode` and `sport`, and a connection: 05); toast
+    `{name} is in your trackers now.` (success, 3 s). A kept connection
+    is re-stamped by 02's `copyTracker` (`connectedAt` now, `backfilledAt`
+    dropped), so a copy of someone's Books or Films tracker is a Books or
+    Films tracker of your own: it counts your own Bookhive or Popfeed
+    records from now, and its past only once you ask in its settings
+    (§10.9). This is the web's behaviour at `7ad3c23` (an open question
+    in §12.4). Vectors (`--variant library`; scratch `12b/remote.mjs`):
+    Books' and Films' `What it tracks` read `An amount`, their `Goal` `No
+    goal`; `foreignCopy` keeps the connection whole, and 14's `libraryOf`
+    reads the copy as `books` and `films`. Then open the copy with the made toast
     (`openTracker(uri, madeToast:)`, §1.2), so a copy the server refuses
     says so on its page and this toast goes.
 
@@ -2979,6 +3458,7 @@ brand). Never Friends, Groups or Trackers.
 - the About rows as signed in (`Whose it is` → their profile, a public
   page);
 - no `Track this too`, no `Tracking it`, no line about copying;
+- no pace and no checkpoints, as signed in (§9.3);
 - the blocked states cannot arise (there is no viewer); the block read is
   `known` at once.
 
@@ -3000,14 +3480,17 @@ column's and a workout column's Who can see it (§10.5.3, §10.5.6), Routes
 (§10.5.6), the Metrics section (§10.6.1), the export's private notes
 (§10.10) and the stops-counting words (§10.11) are built from the JSX,
 spec.md §6 and this section, reusing the rows, cards and steppers around
-them (§12.3 item 14).
+them (§12.3 item 14); so are P9.2's: the goal's plan, Counts, By when and
+Checkpoints (§10.6, "The plan"), and the checkpoint blockers (§10.11); and
+P10's: a Books or Films tracker's From another app, which is 14's
+`LibrarySectionView` (§10.9, 14 §6).
 
 ### 10.1 Entry, route, title
 
 - `AppRoute.trackerSettings(uri:, section:)`, pushed from the page's
   `Edit`, the inspector's `Edit`, any about row (`Goal`, `Who can see it`,
-  `Finish by`, `Counts`), a row's context menu, the deep links `…/edit` and
-  `…/edit/:section`.
+  `Finish by`, `Counts`, `Kept in`), a row's context menu, the deep links
+  `…/edit` and `…/edit/:section`.
 - `section` ∈ `details`, `input`, `goal`, `metrics`, `checkins`,
   `sharing`, `connection`, `more` (anything else = the whole page; the
   order is the page's; natively also 25's `health`, after `connection`,
@@ -3033,6 +3516,23 @@ them (§12.3 item 14).
   Once the tracker is known the title's accessibility label adds its name:
   `{title}, {name}` (`Settings, Run`, `Goal, Run`; the web draws the word
   and reads one hidden run, and its tab says `Goal, Run · [App name]`).
+- **Add a checkpoint from the page** (P9.2, D-30; the web's
+  `…/edit/goal?add=checkpoint`, `TrackerSettings.jsx`): the page's `Add`
+  and `Add a checkpoint` (§7.14) open the Goal section with a one-shot
+  request to add a checkpoint. Natively the request is not part of the
+  route: the mover `openTrackerSettings(uri, section: .goal,
+  addCheckpoint: true)` (11 §1.2) inserts the tracker's URI into 11's
+  `RouteHints.addCheckpoint` (a `Set<String>`, a one-shot seed) as it
+  pushes `.trackerSettings(uri:, section: .goal)`, and a universal link
+  with `?add=checkpoint` on `…/edit/goal` inserts the same (11 §1.3);
+  another section, or no router yet, sets nothing. The settings view
+  takes it once as it appears, `hints.addCheckpoint.remove(uri) != nil`,
+  only for `section == .goal`, and passes it to
+  `GoalFields` as `addCheckpoint` (the Reach card's only; §10.6, "The
+  plan"), which adds one checkpoint as the form opens and then marks the
+  request used, so going back to the section, a Discard (which starts the
+  goal form over) or the form re-reading the goal never adds another.
+  The web keeps the same once-only in component state (`addUsed`).
 - `…/edit` and `…/edit/<section>` of one tracker share **one draft**: moving
   between them never asks to save. Natively: keep the
   `TrackerSettingsModel` on the stack entry of the whole page and pass it to
@@ -3099,7 +3599,13 @@ again) sits over the sections, at most 640 pt wide, computed only once
   setting changes. A measured amount's card opens at its unit's places
   (`cardStart`, §13.1).
 - **The Save bar**, only while something is unsaved: pinned at the bottom
-  (`.safeAreaInset(edge: .bottom)`, `page` background, hairline on top; on
+  through 10's `.scrollFoot { … }` (10 §6.5; the web's `ScrollFoot`, no
+  `hint`): a bottom safe-area inset of the sections' `ScrollView`, `page`
+  background on a phone and `canvas` on iPad (`.scrollFoot(background:
+  Palette.canvas)`; the web's desktop `.save`), hairline on top, with a
+  32 pt fade of that background hanging from its top edge while the
+  sections run on under it (lifted while a hardware keyboard is
+  connected); on
   a phone above the tab bar and, while a clock runs, above the running
   clock strip; a toast sits above the bar, and a focused control never
   sits under the bar or a toast that stays), holding the blocker line when
@@ -3123,7 +3629,10 @@ In order:
    app the source's name (`Bluesky posts`, the NSID's last part
    capitalised, else `Posts`); a workout its sport's name (09
    `workout.SPORTS`: `Running`, `Cycling`, `Swimming`, `Walking`,
-   `Hiking`, `Rowing`), `Running` while none is chosen.
+   `Hiking`, `Rowing`), `Running` while none is chosen; a Books or Films
+   tracker its library's name, `Books` / `Films` (P10; 14's
+   `Library.info(id).name`, after the source's name and before the
+   sport's: the web's `nameExample`).
    - **Sport** (settings only, a workout only, right after Name;
      `SportField`): `SelectMenu(label: "Sport", lead: "Sport", look:
      .outline)` of `Run`, `Ride`, `Swim`, `Walk`, `Hike`, `Row`; a stored
@@ -3140,7 +3649,10 @@ In order:
      There is no artboard for it.
 2. `ConceptField(label: "What the check-in asks", maxLength: 120,
    placeholder: questionFor(shape))` (the question the check-in words from
-   the name, file 11 §4.4). Absent for a tracker that logs itself.
+   the name, file 11 §4.4). Absent for a tracker that logs itself (05's
+   `TrackerForm.logsItself(kind: TrackerForm.kindOf(draft))`: from
+   another app, Books or Films); a stored question is kept, and asked
+   again once it is disconnected.
 3. `ConceptTextArea(label: "Description", note: "optional", rows: 2,
    maxLength: 1000)`.
 4. `Colour`: `Swatches` (seven labels, grey when none; surface `page` on a
@@ -3190,13 +3702,18 @@ In order:
      sample metrics, amount → rating leaves `[]`);
    - otherwise a read-only row `How it's logged` · `{Yes or no|A count|An
      amount|A rating|Time spent|A line|A page|Pick a word|A form|A workout|
-     A game|Counted from another app}` and, for a measured amount once
-     logged (`locks.dimension`), a second read row `Measures` ·
-     `{Distance}` (07 `units.DIMENSIONS[d].label`) over the same lock
-     line; with, when connected, the lock line
+     A game|Counted from another app|Kept in Bookhive|Kept in Popfeed}`
+     (05 `trackerForm.inputWords`; P10's `Kept in {app}`) and, for a
+     measured amount once logged (`locks.dimension`), a second read row
+     `Measures` · `{Distance}` (07 `units.DIMENSIONS[d].label`) over the
+     same lock line; with, when connected and not a library, the lock line
      `Disconnect it under From another app to log it by hand.`, or, when
      logged, `Fixed once you log: {n} entr{y|ies} already use it. Duplicate
-     the tracker to start fresh.` (lock icon 14, 13/18 at 600 `ink3`).
+     the tracker to start fresh.` (lock icon 14, 13/18 at 600 `ink3`). A
+     Books or Films tracker has no lock line: it is never logged by hand,
+     and the row says where it is kept (check-tracker-form.mjs group "Books
+     and Films (D-31) …", line 89: `inputWords` → `Kept in Bookhive`,
+     `Kept in Popfeed`).
 2. **Unit and precision** (`UnitPrecision`; amount, count, from another
    app): an amount not yet logged (no `locks.dimension`) first has
    **Measures** (`MeasuresSelect`, D-24): the label `Measures` over a
@@ -3278,6 +3795,15 @@ In order:
    - game: `GameEditor` (§10.5.5).
    - from another app: New tracker only (`ConnectionDraftFields`, §10.9);
      in settings it is its own section.
+   - Books or Films (P10): New tracker only, 14's `LibraryDraftFields`
+     (§11.4, 14 §9); in settings nothing here, and From another app is
+     14's `LibrarySectionView` (§10.9).
+
+   So a Books or Films tracker's How you log it in settings is the one read
+   row `How it's logged` · `Kept in Bookhive` (or `Kept in Popfeed`): no
+   lock line, no Unit or precision (`UnitPrecision` draws only for an
+   amount, a count or from another app; a library's kind is `books` or
+   `films`), no quick picks, nothing of its kind's own.
 
 #### 10.5.1 `CategoryEditor` (timer categories)
 
@@ -3410,9 +3936,23 @@ else the field.
   `Total {n}`, `Remove`): `Name` (max 40, placeholder `Volume`) and `Worked
   out as` (max 200, placeholder `{key1} * {key2}` or `sets * reps`,
   monospaced-free, no autocorrect) with the error `Use the number columns
-  with + - * /, like {sets * reps * weight}.` while it doesn't parse
-  (`RollupParser.isValid`); `+ Add a total` only while there is at least
-  one number column and fewer than 16 totals.
+  with + - * /, like {sets * reps * weight}.` while the trimmed
+  expression is not empty and doesn't parse against the number columns'
+  keys (04 §3.8's `DatasetSchema.isValidExpr(_:fieldKeys:)` over
+  `numericFieldKeys`; the example is the first three keys joined with
+  `" * "`, else `sets * reps`). That sentence is all a bad total shows:
+  `RollupParseError`'s message (`Unexpected end of expression`, `Unknown
+  field "exercise"`, …) is never drawn, as on the web, where
+  `isValidExpr` catches it and gives false. Vectors (Node 22, scratch
+  `s09p10/reconcile/f12/rollup-editor.mjs` over `dataset.js#isValidExpr`
+  and the JSX's sentence): `sets * reps * weight` with the keys `sets`, `reps`,
+  `weight` gives no error; `reps +` and `reps * exercise` give
+  `Use the number columns with + - * /, like sets * reps * weight.`;
+  `(reps` with the key `reps` alone gives
+  `Use the number columns with + - * /, like reps.`; a blank one gives
+  no error here (a total with a name and no expression is Save's
+  blocker, §10.11). `+ Add a total` only while there is at least one
+  number column and fewer than 16 totals.
 
 #### 10.5.4 `StepsEditor` (a project's steps as a draft)
 
@@ -3579,9 +4119,13 @@ it needs no other. Change them under Steps.`).
   `12 mi`, `60 mi`, `5,000 yd`, `20,000 yd`); bound to its moving time
   (`isMovingField`), Reach starts on 5 h a week summed (`5h a week, in
   total`), Range on 30 min to 1 h (`30m to 1h`), Limit on 1 h a day
-  (`Under 1h a day`). Binding a workout's goal to a column that reads
-  another way (a time, another unit or scale, or the count) starts it over
-  on those figures (`startOn`), so no figure is re-read in the wrong unit.
+  (`Under 1h a day`). Binding a form's goal (any form's, a workout's or
+  not) to a column that reads another way (a time, another unit or
+  places, a count to a figure; `readsAs`) starts it over on that column's
+  own figures (`startOn`: a workout's weekly distance and moving-time
+  starts above, any other column 10 of it), so no figure is re-read in the
+  wrong unit; a column that reads alike (Average to Maximum heart rate)
+  keeps the goal's figures and only moves its `basis` and `key`.
 - **Streak**: `ConceptStepper(label: "How many times", 1…99, unit:
   "time"/"times", less: "1 time fewer", more: "1 time more")` and
   `Segmented(label: "Every")` `a day` · `a week` · `a month`.
@@ -3592,43 +4136,227 @@ it needs no other. Change them under Steps.`).
   `ddecb23`; vectors `s2.mjs`, Run: `Runs`, `Distance`, `Moving time`,
   `Elevation gain`, `Average heart rate`; Ride adds `Cadence`; Swim
   `Swims`, `Distance`, `Moving time`; Range and Limit have no count); the
-  amount: time as two steppers `Hours` (0 to 168, unit
+  amount: time as two steppers `Hours` (0 up to its period's most,
+  `TIME_HOURS`: a reach summed over `a day` 24, `a week` 168, `a month`
+  744, `in all` 9,999, an averaged reach 168; a limit by its `Each`, `a
+  day` 24, `a week` 168, `a month` 744; unit
   `h`, `1 hour less`/`1 hour more`) and `Minutes` (0 to 55 by 5, unit `m`,
   `5 minutes less`/`5 minutes more`); a workout's moving time the same
   pair, labelled `{The amount to reach}, hours` / `…, minutes`, the hours
   up to 999 (`MOVING_HOURS`); else `ConceptStepper(label: "The amount
   to reach", step: 1 or 0.5, unit, nudge labels "{1 km} less"/"{1 km} more"
   with the unit singular for one)`; a measured figure (an amount, or a
-  measured column; 05 `goalForm.goalContext(…, spec:)` sets `measured`)
+  measured column; 04 `goalForm.goalContext(…, spec:)` sets `measured`)
   is typed in its owner's unit with that context's step and places and
   printed `formatNumberIn(v, unit, trim: true)` (`measuredStepper`;
   vector `s2.mjs`: a run's Distance and a measured amount both step 0.1 at
-  2 places, `km`, scale 3). A count's unit is `entries`, `rows` (a
-  workout's plural: `runs`) or `games`. Then for a sum `Segmented(label:
-  "Over")` `a day` · `a week` · `a month` · `in all` (only a time tracker
-  has no `in all`; a workout's moving time keeps it); for an average
-  `Segmented(label: "Averaged over")` `each week` · `each month`; and, when
-  the input allows several, `Segmented(label: "Counting")` `in total` · `on
-  average` · `latest one`. The pace line `That is {2.9 km} a day.` under a
-  periodic sum, never on a moving time. Count goal line: `10 runs in all`.
+  2 places, `km`, scale 3). A count's unit is the tracker's own plural
+  (`countUnit` = 04's `goalText.countNouns(shape).many`): `notes` (a
+  journal), `picks` (a choice list), `entries` (a composer, a number
+  tracker), `matches` (a game), `rows` (a form), a workout's sport's
+  (`runs`, `swims`). Then for a sum `Segmented(label: "Over")` `a day` ·
+  `a week` · `a month` · `in all` (every tracker, a time tracker too: its
+  hours in all build over time); for an average `Segmented(label:
+  "Averaged over")` `each week` · `each month` · `in all` (selected:
+  `month` or `all` as stored, else `week`); and, when the input allows
+  several, `Segmented(label: "Counting")` `in total` · `on average` ·
+  `latest one`. The pace line `That is {2.9 km} a day.` under a periodic
+  sum, never on a moving time. Count goal line: `10 runs in all`. Then,
+  when the goal builds over time (04's `GoalFormModel.builds(_:_:)`, the
+  port of `formBuilds`, §2.9, over `GoalPace.buildsOverTime`, §2.21: a
+  total in all, a count of entries, rows or matches, a latest reading; not
+  an average, a total per period, a per-day reading unless it comes down,
+  nor a workout's moving time), **the plan** (below): Counts, By when and
+  Checkpoints, inside the Reach card. The card's line ends with the plan's
+  span (05's `goalLineFor`: `24 books in all by Dec 31` and `30 notes in
+  all by Dec 31`, check-goal-pace.mjs group "the goal’s words end with its
+  date", line 382; counting from 1 Jan, `24 books from Jan 1 to Dec 31`,
+  the span its group at line 469 asserts on the Goal row, and
+  `goalLineFor` gives the same, scratch `12v/v/span.mjs`).
 - **Range**: binding; `From` (`The lowest`) and `To` (`The highest`)
   steppers (step 0.5 with decimals, else 1; a rating's bounds; a measured
   figure at its context's step and places); a workout's moving time in
   minutes (step 5, unit `min`, 0 to 59,940, `5 min less`/`5 min more`).
 - **Limit**: binding; `The most` (as the amount, a moving time as the
   hours and minutes pair); `Each`: `a day` · `a week` · `a month`.
-- `GoalFormModel` (port of `useGoalForm`): every edit emits a **complete**
+- `GoalFormViewModel` (the app's port of `useGoalForm`, §1.1's
+  `GoalFormModel` by its 00 §5 name, so it never shadows 04's TrackerKit
+  `GoalFormModel`, C-25; it binds TrackerKit's `GoalFormState`, §13,
+  which holds the form's reducer and the `GoalFields.jsx` helpers this
+  section names, `startGoal`, `startOn`, `readsAs`, `TIME_HOURS`,
+  `MOVING_HOURS` and `measuredStepper` with `fmt` and `nudges`; 04's
+  `GoalForm.swift` holds none of them, 04 §2.9):
+  every edit emits a **complete**
   `#goal`; the form re-initialises only when the kind, the binding or the
   scale changes (or a measured goal's unit); its first emit after mount is
   a normalisation, not an edit (settings take it as the baseline so opening
   the page is never "unsaved"). A measured figure left as it was read keeps
-  its stored value (05 `goalForm.goalFromForm(form, ctx, goal)`, the goal
-  it was read from as the third argument), so a pin never nudges it.
+  its stored value (04 `goalForm.goalFromForm(form, ctx, goal)`, the goal
+  it was read from as the third argument), so a pin never nudges it; a
+  checkpoint's figure likewise (check-goal-pace.mjs group "a measured goal:
+  a checkpoint kept as read", line 351: 123456789 stored stays; 100 typed
+  in miles is stored 160934400, metres at scale 3, 160,934.4 m).
+  `GoalFields(draft:, goal:, onChange:, onNormalize:, legend: "Goal",
+  hideLegend: true, entries: nil,
+  addCheckpoint: nil)`: settings pass the tracker's own entries (a new
+  checkpoint starts from where the goal stands) and the one-shot add
+  request (§10.1); New tracker passes neither (§11.5).
 - Under the section in settings, how the stored goal has gone
   (`goalPeriods(t, entries, goal, 4)`), not after the goal changed and not
   for an all-time total: `Met {3} of the last {4} {weeks}.`, or `Met
   today.` / `Not met yesterday.` / `Met this week.` / `Not met last week.`
   (this/last day, week, month, year).
+
+##### The plan: Counts, By when, Checkpoints (`GoalPlanFields.jsx`; P9.2, P9.3, D-30)
+
+No artboard (spec §6 "Pace toward a goal"; the preview's `--variant pace`
+with `settings:Books/goal`). `GoalPlanFields(form:, ctx:, look:, figure:,
+current:, addOnOpen:)` (`Tracker/Screens/TrackerSettings/GoalPlanFields.swift`)
+is drawn inside the chosen Reach `ChoiceCard`, after the amount, Over and
+Counting, only while the goal builds over time (above). Every edit goes
+through the goal form's `set` (`GoalFormState`, §13), and 04's
+`GoalFormModel.goalFrom(_:_:prev:)` (§2.9) stores the checkpoints ordered
+toward the target, drops a blank one, clamps a name (60 characters, 300
+bytes) and keeps the plan's start. `start()` below is the form's
+`startDate`, else `""` when the goal as read had a plan (`planned`), else
+today: the plan starts the first time a goal with none gets a date or a
+checkpoint, and a goal that had one keeps its start.
+
+1. **Counts**, only when 04's `GoalFormModel.canCountFrom(_:_:)` (a total
+   in all or a count that builds; never a latest reading):
+   `FieldLabel("Counts")` over `Segmented(kind: .radio, label: "Counts",
+   surface: .sunken)` `Everything` · `From a date` (`COUNTS`: `all`,
+   `start`; `From a date` is selected only when `countFrom == "start"`).
+   `From a date` sets `countFrom: "start"` and `startDate` (the form's,
+   else today); `Everything` sets `countFrom: "all"` and keeps the start.
+   While it is `From a date`: `ConceptField(label: "From", type: date)` → a
+   compact `DatePicker` up to today, bound to `startDate`; clearing does
+   nothing on the web (an empty value is ignored), so it has no clear
+   button.
+2. **By when**: `ConceptField(label: "By when", note: "optional", type:
+   date)` → a compact `DatePicker` from the plan's first day (04's
+   `GoalFormModel.startDay(_:now:)`: the form's start, else today for a
+   goal with no plan, else none, a plan from before starts were stamped),
+   behind an optional binding with a clear button, as §10.5's `Finish by`.
+   Its hint is `That date has gone by.` while the date is before today. A
+   day writes `{deadline, startDate: start()}`; clearing writes `{deadline:
+   ""}` and leaves the checkpoints' dates as they are.
+3. **Checkpoints**: `FieldLabel("Checkpoints", note: "optional")`, then,
+   while there are any, a list of cards in the form's order (the web's
+   `ol` labelled by that heading: a container labelled `Checkpoints`),
+   each §10.5.3's card (radius 22, padding 12/16/16, gap 12) drawn as
+   **`surface` with a 1 pt inner `line` ring at every size** (the web's
+   `.onCard`: the chosen ChoiceCard is sunken already), an accessibility
+   container labelled by its title with its amount error as its hint:
+   - the head (min height 44, the title and Remove apart): the title, the
+     trimmed name else `Checkpoint {n}` (15/20 heavy, `--fs-row-sm`,
+     wrapping anywhere; a heading), and `Remove` (text sm, close icon 16,
+     accessibility label `Remove {title}`);
+   - the amount: `ConceptStepper(label: "{title}, the amount", value:
+     Number(row.value) || 0, step:, decimals:, min:, max:, unit:, format:,
+     lessLabel:, moreLabel:)`, all from `look` (below); a change writes
+     `value: String(v)`;
+   - under it the amount's error (`FieldMessages(error:)`): `past` → `Make
+     it less than {24 books}.` (`more` coming down); `order` → `Make it
+     more than {12 books}, the checkpoint dated before it.` (`less` coming
+     down), the figures through `figure` (below);
+   - `ConceptField(label: "Date", note: "optional", type: date)`: a compact
+     `DatePicker` from the plan's first day to By when (either end open
+     when unset), optional with a clear button; its error `late` → `Make
+     it on or before {Dec 31}.` (By when), `early` → `Make it on or after
+     {Dec 17}.` (the plan's first day), the days through 04's
+     `GoalPace.dayText` (the year added when it isn't this year). Setting
+     a date also writes `startDate: start()`;
+   - `ConceptField(label: "Name", note: "optional", maxLength: 60, prompt:
+     {example})`, autocorrection off; the example (below) only while the
+     name is empty.
+   The marks are 04's `GoalFormModel.checkpointIssues(_:_:now:)` (04
+   §2.9, §3.5; the JS's `{ detail: true }`, `GoalPlanFields.jsx` line
+   127): one `GoalPace.CheckpointIssue` per row, its `issue` (`past`,
+   `late`, `early`, `order` or `""`) and, with `order`, its `prior`, the
+   figure `order`'s error prints. It takes no `detail:`; the plain list
+   is `.map(\.issue)`.
+4. **Add**: while fewer than 12 (`GoalPace.maxCheckpoints`), `Add a
+   checkpoint` (outline sm, plus icon 16) appends 04's
+   `GoalFormModel.nextCheckpoint(_:_:decimals: look.decimals ?? 0,
+   current:)` (halfway on from the last checkpoint, else from `current`,
+   else from nothing) with `startDate: start()`, scrolls the new card into
+   view and focuses its amount. At 12 the button gives way to the note
+   `That’s 12, the most a goal holds.`
+5. **Remove** drops the row, moves focus to the Remove of the card now at
+   that place, else the one before it, else Add, and toasts `Removed
+   {name}` (the trimmed name, else `Checkpoint {i+1}`; `.info`, ttl 6,
+   `ToastAction(label: "Undo", perform:)`). A second Remove dismisses the
+   first Undo, and leaving the form dismisses it. Undo's `perform` puts
+   the row back at `min(i, count)` unless 12 are there already (then
+   nothing), and focuses its amount.
+6. **Opened with one added** (§10.1's `addCheckpoint` request): once the
+   form has taken its first, normalising emit, the next run-loop turn adds
+   one as Add does and then consumes the request, so it adds exactly once.
+
+What the plan reads (`GoalFormState`, §13, ported from `GoalFields.jsx`'s
+module-private `planLook`, `currentFigure` and `GoalPlanFields.jsx`'s
+`nameExample`):
+
+- `look`, the checkpoint stepper, shares the goal amount's: a time tracker
+  types hours (step 1, `fmt`, unit `h`, 0 to 9,999, `1 hour less` / `1
+  hour more`, its target the hours plus the minutes over 60) and `figure`
+  prints 04's `formatDurationPadded` of the hours in seconds (`100h
+  30m`); any other: a count's unit is its noun (`countUnit`), else the
+  context's unit; a measured figure takes `measuredStepper` (its step,
+  places and `formatNumberIn(…, trim: true)`), else step 1 for a count or
+  scale 0 and 0.5 otherwise with `fmt`; min 0, max the rating's highest;
+  `down` for a reading coming down (never a count); the nudges of
+  §10.6's amount; `figure` is `{format(v)} {unit}` (`24 books`, `75 kg`,
+  a rating's `4`).
+- `current`, where a new checkpoint starts: the goal's status `current`
+  (04's `deriveGoalStatus`) over the tracker's own entries, a time
+  tracker's in hours, a measured one in its owner's unit; nil without
+  entries (New tracker, §11.5) or a reading.
+- The example name, by how far along the checkpoint is from `current`
+  (else, coming down, 1.1 × the target, else 0) to the target: 0.85 or more
+  `The last stretch`, 0.65 or more `Three quarters`, 0.4 to 0.6 `Halfway`,
+  else none; none when the span is 0 or another checkpoint already has it
+  (any case).
+
+Vectors (Node 22, `TZ=Europe/London`, en-US, `now` 2026-12-17 noon UTC;
+the JSX's own source extracted and run, `12a/plan-vectors.mjs`):
+
+| Input | Output |
+|---|---|
+| `look`, books (amount, scale 0, `books`) | step 1, `1 book less` / `1 book more`, `figure(24)` `24 books` |
+| `look`, weight (scale 1, `kg`, coming down to 75) | step 0.5, `0.5 kg less`, `down`, `75 kg` |
+| `look`, a journal's count of 40 / a game's of 20 | `notes`, `1 note less`, `40 notes`; `matches`, `1 match less`, `20 matches` |
+| `look`, time, 100 h 30 min in all | max 9,999, target 100.5, `100h 30m` |
+| `look`, a measured distance (metric) | step 0.1, 2 places, `0.1 km less`, `format(12.345)` `12.35`, `400 km` |
+| `look`, a rating 1 to 5, target 4 | no unit, `1 less`, max 5, `4` |
+| marks on 24 books by Dec 31 from Jan 1: 24; 10 on 2 Jan 2027; 12 on 1 Jun; 10 on 1 Aug | `Make it less than 24 books.`; `Make it on or before Dec 31.`; none; `Make it more than 12 books, the checkpoint dated before it.` |
+| a new plan (no start) with a date before today | `Make it on or after Dec 17.` |
+| weight coming down to 75, from 1 Oct: 74; 81 on 1 Dec after 80 on 1 Nov | `Make it more than 75 kg.`; `Make it less than 80 kg, the checkpoint dated before it.` |
+| time, 100 h 30 min, a checkpoint at 100.5 | `Make it less than 100h 30m.` |
+| example, 0 to 24: 9, 12, 14.4, 15, 15.6, 20, 20.4, 24 | none, `Halfway`, `Halfway`, none, `Three quarters`, `Three quarters`, `The last stretch`, `The last stretch` |
+| example, 19.5 from 15 to 24; 12 with `HALFWAY` taken; coming down 77 to 70 at 73.5; 80 to 70 at 75 and 72; a span of 0 | `Halfway`; none; `Halfway`; `Halfway`, `Three quarters`; none |
+| `current`, books with 15 logged; then Add | 15; `20` |
+| `current` with no entries (New tracker); then Add | nil; `12` |
+| `current`, a time tracker with 302,400 s; a measured 123,456,789 m in km | 84; 123.456789 |
+| `TIME_HOURS` (the Hours stepper's most, §10.6) | sum a day 24, a week 168, a month 744, in all or unset 9,999; averaged 168; limit each day 24, week 168, month 744, unset 168 |
+| `countUnit` | number `entries`, note `notes`, composer `entries`, choice `picks`, game `matches`, form `rows`, a run's `runs`, a swim's `swims` |
+
+The form's own functions are 04's and its benches hold them:
+check-goal-pace.mjs group "the goal form: a date and checkpoints round
+trip" (line 310: the rows `[10, 2026-06-30, ""]`, `[20, "", Almost
+there]`; ordered on save, a blank dropped, a name clamped to 60; a weekly
+total keeps none; coming down `[80, 78, 74]`; a count floors 10.7 to 10;
+the marks `past, late, "", ""`, `early`, `order` with `prior` 12; Add
+`12`, `18`, `75`), check-tracker-form.mjs group "goal form: a time
+tracker’s checkpoints in hours (D-30)" (line 2066: 90,000 s and 180,000 s
+read `25` and `50`; `37.5` typed is 135,000 s; Add `75` from 50 and `92`
+from 84; a week's hours offer no plan, and a new time goal starts weekly)
+and "goal form: counting from the start (countFrom, D-30)" (line 2085: a
+latest reading builds but can't count from a date; `Everything` drops
+`countFrom` and keeps the start; a new total from 17 Dec stores
+`2026-12-17T12:00:00.000Z`; the first day `2026-03-01`, `""` for a plan
+from before, today for a new one).
 
 #### 10.6.1 Metrics (`MetricsSection.jsx`, `MetricsEditor.jsx`; 07 `metricForm`, `trackerMetrics`; new at `ddecb23`)
 
@@ -3768,7 +4496,11 @@ that changes nothing (the web's `next === cur[i]` after `editMetric`) is
 
 `SectionBlock(title: "Check-ins")` with the legend `Ask me in`. On the whole
 page a connected tracker has no Check-ins section (From another app says
-why); its own `…/edit/checkins` still answers.
+why); its own `…/edit/checkins` still answers. A Books or Films tracker is
+connected, so the same holds; its From another app (14's
+`LibrarySectionView`) says nothing about check-ins, so on its whole page
+nothing says why (the web at `7ad3c23`), and `…/edit/checkins` shows the
+connected line below.
 
 - Blocked (shown instead of choices): in a space `Check-ins are public
   records, so a tracker in a space can't be in one. Log it yourself from
@@ -3852,6 +4584,22 @@ Save): connecting and disconnecting change how it is logged, so the page's
 draft follows (`adoptConnection`, `clearConnection`), and an open edit here
 counts as unsaved for the leave guard.
 
+**A Books or Films tracker** (P10, D-31; no artboard, spec §6 "Books and
+films"): the section is 14's **`LibrarySectionView(tracker:, online:,
+bare:)`** (14 §6.5; its `headingLevel` left at the default 2, as the
+web's `TrackerSettings` passes none) in `ConnectionSection`'s place, the
+settings view choosing by 14's `Library.libraryOf(tracker)`, `bare` true
+on a lone section's page (§10.1). Its connection is fixed at
+create, so it has no editor, no Disconnect and no Connect it again: under
+the same title, `From another app`, two read rows, `Kept in` · `Bookhive`
+and `Counts` · `Books you finish` (Films: `Popfeed`, `Films you watch`),
+and, until its past has been counted (`connection.backfilledAt` unset),
+the secondary small button `Count the books you’ve already finished`
+(`Count the films already in your diary`; busy `Counting`; off while
+offline, with the note `You’re offline. This needs a connection.` under
+it) → `store.backfillWithFeedback(tracker)`, as Bring in past history
+below. 14 owns its words and layout; nothing below applies to it.
+
 **A measured amount** (D-24) connects from whole numbers: its stored scale
 is its base unit's, which means nothing for the source's records, so the
 editor's unit and precision start at scale 0. Connecting it stops it
@@ -3859,16 +4607,62 @@ measuring: the same `updateTracker` patch clears `dimension` and
 `unitOverride` and re-writes every figure it stored in the base unit as the
 figure its owner read, at the new precision (`read(v) =
 toStored(storedToDisplayNumber(tracker, v, owner: true), newScale)`, 07
-`figures`): the goal's `targetValue`, `min`, `max` and `startValue` (not a
-count goal), each metric's target on the amount (`basis: "value"`, not
-How `count`; a count's target is whole days at scale 0 and stays), the
+`figures`): the goal's `targetValue`, `min`, `max`, `startValue` and each
+checkpoint's `value` (04's `GoalPace.mapGoalFigures(goal, read)`, §2.21;
+not a count goal), each metric's target on the amount (`basis: "value"`,
+not How `count`; a count's target is whole days at scale 0 and stays), the
 quick picks (an add pick as a difference, `read(v) - read(0)`, so a °F step
 is right) and the entry bounds `min`, `max` (`20 km` a week becomes 20 a
-week). The re-written goal and metrics ride to the page as `fields.goal`
-and `fields.metrics` (neither key when nothing was re-written), and
+week; its checkpoint at 5 km becomes 5).
+
+**A free amount** (not measured) whose connection is saved at another
+precision than the one it stored (the editor's `scale` in the patch)
+keeps the figures its owner reads at the new scale: the goal through 05's
+`TrackerForm.rescaleGoal(goal, from, to)` (target, start and every
+checkpoint; not a count goal, `basis: "count"`), and each metric's target
+on the amount (`basis: "value"`, How not `count`, a target set) as
+`toStored(fromStored(target, from), to)`; the quick picks and bounds are
+left as they are. Vectors (Node 22, from `useConnectionEditor.js`'s
+branch over `trackerForm.rescaleGoal`): a sum of 24 from 2 with
+checkpoints 8 (`A third`) and 12 (dated 30 Jun), scale 0 to 1: target
+240, start 20, checkpoints 80 and 120, the name and the date kept; a value
+metric's target 5 becomes 50, a count metric's 20 and a value metric's
+How `count` 7 stay; scale 2 to 0: 1250 becomes 13 and a checkpoint 333
+becomes 3 (rounded). check-goal-pace.mjs group "the figure movers carry
+checkpoints", line 363: `rescaleGoal(g, 1, 2)` of 240 from 10 with 100
+(`a`) and 200 gives 2400, 100, 1000 and 2000.
+
+What the save wrote rides to the page as `fields` (07 fact 23): nil when
+the connection writes no new shape (not a first connection, the same
+source, the same way of counting); else `{ inputMethod: "value", unit,
+scale }` (the editor's unit, trimmed, and the precision the save
+writes), with two keys added:
+
+- `goal` whenever either branch above wrote the goal: the goal has a type
+  and is not a count goal (`basis: "count"`). It rides even with no
+  figure moved (a streak's goal is written, and rides, as an unchanged
+  copy). A free amount connected at its stored scale writes no goal.
+- `metrics` when the metrics were written: a measured amount's when a
+  `value` metric, not How `count`, had a finite target; a free amount's
+  at another precision when such a metric has any target set (one that
+  is not a number becomes 0).
+
 `adoptConnection(connection, fields)` takes them into the draft (§10.11).
-`useWriteAccess` is not called here (03's hook has no caller in the
-screens at `ddecb23`).
+Vectors (Node 22, `TZ=Europe/London`; `useConnectionEditor.js` run over
+check-tracker-models.mjs' hook stubs, the source `app.bsky.feed.post`,
+scratch `0607v/conn.mjs`, re-run as `r12/conn.mjs`): a measured Run with
+a streak goal and no metrics → `fields` `inputMethod`, `unit`, `scale`,
+`goal` (`{ type: "streak", cadence: { frequency: "daily" } }`, as
+stored); a measured Run with no goal and a metric with no target →
+`inputMethod`, `unit`, `scale` only; a free amount in `L` at scale 1
+with a streak goal and `Most in a day` targeting `"abc"`, connected at
+scale 0 → `goal` (the streak as stored) and `metrics` (that target 0); a
+free amount in `pages` at scale 0 with a reach of 400, connected at scale
+0 → `{ inputMethod: "value", unit: "posts", scale: 0 }`; a free amount whose goal is a count
+(`basis: "count"`, 20) with only a `Days logged` metric, scale 1 to 0 →
+`{ inputMethod: "value", unit: "posts", scale: 0 }`.
+`useWriteAccess` is not called here (03's hook; at `7ad3c23` its one
+caller is 14's library sheet).
 
 **Not connected** (one read row `Count records from another app` ·
 `Not connected` / `Disconnected` (every day it holds was counted) / `Not
@@ -3914,14 +4708,32 @@ What it counted stays.`
      your account yet. If you use one, type its collection name.`; a
      search with no match: `Nothing matches. Type its collection name
      instead.`;
-   - the choices (`sourceChoices`: the apps we know first, then the rest by
-     NSID; never this app's own or one-per-account records): `Bluesky posts`
-     / `Each post you write`, `teal.fm plays` / `Each song you play`,
+   - the choices (`sourceChoices`: only the collections the account
+     holds, the apps we know first in this order, then the rest by NSID;
+     never this app's own or one-per-account records): `Bluesky posts` /
+     `Each post you write`, `teal.fm plays` / `Each song you play`,
      `Bluesky likes` / `Each post you like`, `Bluesky reposts` / `Each post
-     you repost`, `Bluesky follows` / `Each account you follow`, else the
-     NSID with `From {domain}`; icons bubble, play, heart, share, people,
-     else plug; six shown, then `Show all {n}`; once one is chosen by tap
-     the list folds to it with `Choose another`;
+     you repost`, `Bluesky follows` / `Each account you follow`, `Bookhive
+     books` / `Each book on your Bookhive shelf` (`buzz.bookhive.book`,
+     its day `finishedAt`), `Popfeed diary` / `Each film, show or book in
+     your Popfeed diary` (`social.popfeed.feed.log`, its day
+     `experiencedOn`), else the NSID with `From {domain}`; icons bubble,
+     play, heart, share, people, else plug (Bookhive and Popfeed take the
+     plug: 05's `KNOWN_SOURCES` lists them, and the icon map has no
+     entry for either); six shown, then `Show all {n}`; once one is chosen by tap
+     the list folds to it with `Choose another`. A connection built here
+     that counts a library's records with its condition among its own (14
+     §2.1's `libraryOfConnection`: How many of Bookhive's
+     `buzz.bookhive.book` with a condition `status` is
+     `buzz.bookhive.defs#finished`, or of Popfeed's
+     `social.popfeed.feed.log` with `creativeWorkType` is `movie`; other
+     conditions and the date it counts on don't matter, scratch
+     `12v/v/hb.mjs`) is a Books or Films tracker from then on, everywhere:
+     there is no flag. In New tracker the draft turns
+     as that condition is added (05's `kindOf` reads `books`), so this
+     form gives way to `LibraryDraftFields` and the who step loses `A
+     private space` (scratch `12b/handbuilt.mjs`). The port follows the
+     web; §12.4 and 14 §11 hold the question;
    - `Type a collection name` / `For an app that isn't listed` (edit icon)
      which opens `ConceptField(label: "Collection name", placeholder:
      "app.bsky.feed.post", hint: "Its records are named like
@@ -4129,10 +4941,13 @@ form keeps its draft only while on screen).
   `areas.canJoinArea(tracker, partSpace:)`.
 - `adoptConnection(connection, fields)` (§10.9) drops `dimension` and
   `unitPick` from the draft (only for a connection written; clearing one,
-  `adoptConnection(nil)`, leaves them) and, when the connect re-wrote them, takes
-  `fields.goal` (the goal form starts over: `goalKey` bumps and the goal
-  baseline moves) and `fields.metrics`, so the page doesn't read the old
-  measured figures as unsaved edits.
+  `adoptConnection(nil)`, leaves them); with `fields` it takes their input
+  method, unit (an empty one clears the draft's) and precision, and, when
+  `fields` carries them (§10.9: the goal whenever it has a type and isn't
+  a count goal, a streak's as an unchanged copy), `fields.goal` (the goal
+  form starts over: `goalKey` bumps and the goal baseline moves, even for
+  that copy) and `fields.metrics`, into the draft and its baseline both,
+  so the page doesn't read the old measured figures as unsaved edits.
 - **The stored tracker changing under the page** (a write the server
   refused and the store reverted, another device's edit arriving with a
   resync): while nothing is unsaved and no save runs, the draft follows it.
@@ -4152,7 +4967,19 @@ form keeps its draft only while on screen).
   out, or remove it`; `Choose what the goal measures`; a workout's `Pick a
   sport to save` and `Pick a column to save` (after the two name rules,
   before the rest: `settingsBlocker` is `createBlocker` with ` to continue`
-  made ` to save`); a connection's reason `… to save`.
+  made ` to save`); a connection's reason `… to save`; last, a goal's
+  marked checkpoints (P9.2, D-30; §10.6 "The plan"): `Fix the marked
+  checkpoint to save`, `Fix the {2} marked checkpoints to save` (05's
+  `TrackerForm.checkpointBlocker(goal)` over 04's
+  `GoalPace.checkpointProblemCount`: a checkpoint at or past the target, dated
+  after By when or before the plan's start, or not past one dated before
+  it), the marks already on the cards. Vectors (check-goal-pace.mjs group
+  "Save and Next stop on a marked checkpoint", line 371: a books goal of 24
+  with a checkpoint at 30 gives `Fix the marked checkpoint to save`;
+  check-tracker-form.mjs group "Save’s blocker counts the marked
+  checkpoints (checkpointBlocker)", line 2125; `12a/plan-vectors.mjs`: two
+  marked, `Fix the 2 marked checkpoints to save`; with no name as well,
+  `Name it to save` comes first).
 - **Leaving with unsaved changes** (back, a deep link, the app's movers;
   not a move between `…/edit` and `…/edit/<section>`): a sheet `Save your
   changes?`, description `Your changes to {name} aren't saved yet.`
@@ -4189,15 +5016,18 @@ form keeps its draft only while on screen).
 
 ### 11.1 Entry
 
-`FlowRoute.newTracker(step: .kind, kind: nil | .auto, startIn: nil |
-.personal)` presented as a `fullScreenCover` (file 11 §2.5 `FocusScreen`):
-from Trackers' `+ New`, the iPad sidebar's `New tracker` (`N`), the empty
-Trackers state, `New tracker from another app` in a tracker's settings
-(`kind: .auto`, From another app already chosen), Settings → Private spaces
-"Just you" (`startIn: .personal`: who can see it starts on your own private
-space), the deep links `/trackers/new[/details|/goal|/who|/all][?kind=auto]
-[?in=personal]`, and App Intents. A link to a later step with nothing chosen
-starts at the first step still to do (`reachableStep`).
+`FlowRoute.newTracker(step: .kind, kind: nil | .auto | .books | .films,
+startIn: nil | .personal)` presented as a `fullScreenCover` (file 11 §2.5
+`FocusScreen`): from Trackers' `+ New`, the iPad sidebar's `New tracker`
+(`N`), the empty Trackers state, `New tracker from another app` in a
+tracker's settings (`kind: .auto`, From another app already chosen),
+Settings → Private spaces "Just you" (`startIn: .personal`: who can see it
+starts on your own private space), the deep links
+`/trackers/new[/details|/goal|/who|/all][?kind=auto|books|films]
+[?in=personal]` (`?kind=books` and `?kind=films` start on Books or Films
+already chosen, `pickKind(nil, kind)`, P10; any other `kind` is ignored),
+and App Intents. A link to a later step with nothing chosen starts at the
+first step still to do (`reachableStep`).
 
 ### 11.2 The frame
 
@@ -4212,7 +5042,13 @@ starts at the first step still to do (`reachableStep`).
   the goal step's lede `Optional. You can change it any time.` (15/20 at
   500 `dim`), the step body (14 pt gaps), then a text button `Set everything
   on one page` (on the one page: `Go step by step`); the **flow foot**
-  pinned at the bottom (padding 12/16/30, hairline on top): after a blocked
+  pinned at the bottom through 10's `.scrollFoot(hint: step) { … }` (10
+  §6.5; the web's `<ScrollFoot hint={step}>`; padding 12/16/30, hairline on
+  top): while the step runs on under it, a 32 pt fade of `page` hangs from
+  its top edge (lifted while a hardware keyboard is connected); the web's
+  arrow over the foot is not drawn on iOS, and in its place the scroll
+  indicator flashes when the flow opens and at each new step (10 §6.5,
+  decided there). In the bar: after a blocked
   press the reason (13/18 at 600 `dim`, centred, announced), then `Back`
   (secondary; not on the first step or the one page) and the primary (full,
   56 pt, busy `Creating`): `Next` (kind), `Next: goal` (details), `Next:
@@ -4228,7 +5064,11 @@ starts at the first step still to do (`reachableStep`).
   that go back to them; then the one-page link (on the one page the step
   list is not drawn, only `Go step by step`). The **form** (360 to 520
   pt): title 36/42, the body, the foot under the form (`Back` outline, the
-  primary with an `Enter` hint). The **preview** rail `How it will look`
+  primary with an `Enter` hint, no hairline; the web's foot sticks to the
+  window's foot only when the form is taller, and it is the same
+  ScrollFoot, so the port places it with `.scrollFoot(background:
+  Palette.canvas, hint: step)` and it fades only when the form runs on
+  under it). The **preview** rail `How it will look`
   (300 to 360 pt, §11.6). Return in a field submits the step (Next/Create);
   Esc cancels.
 - Steps replace one another (no stack inside the cover); the system has no
@@ -4283,15 +5123,36 @@ starts at the first step still to do (`reachableStep`).
   pages`; `An amount` / `Km run, kg, money`; `A rating` / `Mood, energy,
   pain`; `Time spent` / `Sleep, practice, a clock`; `Notes` / `A garden log,
   a journal`; `A form` / `Lifts, meals`; `A workout` / `Runs, rides, swims`
-  (the run glyph; new at `ddecb23`, D-28); `A project` / `Steps to a finish
-  line`; `A game` / `Darts, tennis, golf` (ten, 05 `trackerForm.KINDS`;
-  `A form` read `Workouts, meals` before); then across the width, outlined,
-  `From another app` / `Logs itself from Bluesky posts or teal.fm plays`
-  (plug). Each with its kind icon (file 10 §7). The chosen card: 2 pt ink
-  ring and a filled check badge. Picking the same kind keeps the draft;
-  another kind re-seeds its settings and drops a goal or connection
-  (`pickKind`), keeping name, colour and question; any kind change also
-  drops metrics and a measure.
+  (the run glyph; D-28); `A project` / `Steps to a finish
+  line`; `A game` / `Darts, tennis, golf`; `Books` / `Kept in Bookhive`
+  (the book glyph) and `Films` / `Kept in Popfeed` (the film glyph; both
+  P10, D-31, no artboard, spec §6 "Books and films") (twelve, 05
+  `trackerForm.KINDS`);
+  then across the width, outlined, `From another app` / `Logs itself from
+  Bluesky posts or teal.fm plays` (plug). Each with its kind icon (file 10
+  §7). The chosen card: 2 pt ink ring and a filled check badge. Picking
+  the same kind keeps the draft; another kind re-seeds its settings and
+  drops a goal or connection (`pickKind`), keeping name, colour and
+  question; any kind change also drops metrics and a measure.
+- **Books or Films** (`pickKind` → 05's `pickLibrary`): an amount counted
+  in whole numbers (scale 0, unit `books` / `films`, no measure) with the
+  library's connection (14 §2.1; its `connectedAt` stamped at create), no
+  goal, and the past counted (`connectionBackfill` on); the name becomes
+  `Books` / `Films` when none was typed or it was the other library's
+  name, else a typed name stays. Leaving it for From another app starts
+  that empty (`connectionBackfill` off); for any other kind the
+  connection goes. Vectors (Node 22, `TZ=Europe/London`; check-tracker-form
+  .mjs group "kinds: plain words, each maps to one substrate and input",
+  line 49, and "Books and Films (D-31): the library connection, fixed,
+  named, the past brought in", line 89; 1459/1459 pass; scratch
+  `12b/preview.mjs`): `KINDS.length == 12`; `books` and `films` →
+  `number`/`value` and `kindOf` reads them back; Books named `Books`, unit
+  `books`, scale 0, the past on, no goal, counting `buzz.bookhive.book` on
+  `finishedAt` where `status` is `buzz.bookhive.defs#finished`; Books →
+  Films renames it `Films` (unit `films`, `social.popfeed.feed.log`); a
+  typed `Reading 2027` stays; From another app after Books has no
+  collection and the past off; An amount after Books has no connection;
+  the step list's value `Books` / `Films`.
 - **Sport** (`SportGrid`, only once `A workout` is chosen, under the kinds;
   no artboard, built from `ChoiceGroup` and `ChoiceCard` as the kinds are):
   a radio group, legend `Sport` (visible), a grid of tile cards in words
@@ -4316,9 +5177,9 @@ starts at the first step still to do (`reachableStep`).
 ### 11.4 Step 2, The details (D8, DD4; `DetailsStep`)
 
 - Title `The details`.
-- Phone only, unless no check-in can ask (a space, from another app): the
-  live **check-in card preview** (group labelled `Preview of the check-in
-  card`) with D8's `Preview` badge (§11.6).
+- Phone only, unless no check-in can ask (a space, from another app,
+  Books or Films): the live **check-in card preview** (group labelled
+  `Preview of the check-in card`) with D8's `Preview` badge (§11.6).
 - Then: `Name`, `What the check-in asks`, `Unit` + `How precise` (or `Each
   tap adds`), `Colour`, `Quick picks` (amount, count), the kind's own
   settings (§10.5 step 4; the yes/no `To do` / `To stop`, rating range and
@@ -4343,6 +5204,22 @@ starts at the first step still to do (`reachableStep`).
   choosing a source names the tracker and fills the unit until you type
   your own; `Bring in past history` is the draft's `connectionBackfill`),
   then `Name`, `Unit` (+ precision for a total), `Colour`.
+- **Books or Films** (P10, D-31; no artboard, spec §6 "Books and films"):
+  `Name` (`Books` or `Films` already in it; placeholder the same, §10.4),
+  `Colour` (surface `page` on a phone, `canvas` on iPad), then 14's
+  **`LibraryDraftFields(library:, backfill:)`** (14 §9.7; `library` 14's
+  `Library.libraryOf(substrate:connection:)` of the draft, `backfill`
+  bound to the draft's `connectionBackfill`): a checkbox `Count the books you’ve
+  already finished` with the description `From your Bookhive shelf, each
+  on the day you finished it.` (Films: `Count the films already in your
+  diary`, `From your Popfeed diary, each on the day you watched it.`),
+  on at the start (05's `pickLibrary` sets `connectionBackfill`), then
+  `PrivacyNote(kind: .public)` `Books you add are saved to your Bookhive
+  shelf, where anyone can see them.` (`Films you log are saved to your
+  Popfeed diary, where anyone can see them.`). No check-in card preview,
+  no question, no unit or precision, no quick picks: it logs itself, its
+  unit is fixed and its connection is the library's. 14 owns the fields'
+  words and drawing; 12 places them here and on the one page (§11.5).
 - Blockers (`createBlocker`): a workout's `Pick a sport to continue` and
   `Pick a column to continue` first; from another app the connection's reason + `
   to continue`; `Name it to continue`; `Name your column to continue` /
@@ -4357,10 +5234,31 @@ starts at the first step still to do (`reachableStep`).
 ### 11.5 Step 3, Want a goal? (D9) and step 4, When, and who sees it (D10)
 
 - Goal: title `Want a goal?`, lede `Optional. You can change it any
-  time.`, `GoalFields` (§10.6). Never blocks.
+  time.`, `GoalFields` (§10.6), with its plan (§10.6, "The plan") for a
+  goal that builds over time, but no entries and no add request (the web's
+  `GoalStep` passes neither), so Add starts halfway from nothing (`12` for
+  24 books) and the example names measure from nothing too. Only a
+  marked checkpoint blocks it (P9.2, D-30; 05's `TrackerForm.stepBlocker(
+  "goal", draft)`, which is `checkpointBlocker(goal)`): `Fix the marked
+  checkpoint to continue`, `Fix the {2} marked checkpoints to continue`,
+  shown in the flow foot after the press (§11.2), focus staying where it
+  is (the marks are on the cards). `reachableStep` stops a link to the who
+  step at the goal step while it is blocked; the who step and the one page
+  show `createBlocker`'s words, the checkpoint one last (after a missing
+  name, which takes the focus to `Name` on the one page). The step list's
+  value is the goal's line with its span (05's `goalLineFor`: `24 books in
+  all by Dec 31`). Vectors (`12a/plan-vectors.mjs` over 05's
+  `trackerForm.js`; check-goal-pace.mjs line 371, check-tracker-form.mjs
+  line 2125): a checkpoint at 30 on 24 books blocks the goal step with
+  `Fix the marked checkpoint to continue`, two with `Fix the 2 marked
+  checkpoints to continue`; details is not blocked by them (`""`);
+  `reachableStep("who", draft)` is `goal` while one is marked, `who`
+  otherwise.
 - Who: title `When, and who sees it`:
-  1. `CheckinChoice` (§10.7, legend `Ask me in`; blocked in a space or from
-     another app with the same sentences).
+  1. `CheckinChoice` (§10.7, legend `Ask me in`; blocked in a space, from
+     another app, or for Books or Films with the same sentences: a library
+     logs itself, 05's `logsItself`, so `It logs itself from another app,
+     so a check-in has nothing to ask.`).
   2. `VisibilityChoice` (legend `Who can see it`): `Public`, `Off your
      profile` (the account default carries a `Default` badge: D-6, absent
      means Off your profile), and, where Spaces work, `A private space` /
@@ -4369,6 +5267,14 @@ starts at the first step still to do (`reachableStep`).
      later. {not encrypted}`); with groups, choosing it opens
      `SelectMenu(label: "In which space", lead: "In")` (the name starts with
      its visible lead) with `Just you` and each group by name (`A group`).
+     Books and Films never offer `A private space` (P10, D-31: their
+     records are their app's, public): the create state's `spaces` is nil
+     for them, as where spaces don't work, and a space chosen before (by
+     `?in=personal`, or before the kind became Books or Films) reads as
+     the account default, so the step never dead-ends on a choice it
+     doesn't show. `createBlocker`'s `Books and films can’t go in a private
+     space` is a backstop New tracker never reaches (check-tracker-form
+     .mjs line 89; Create passes no `space` to it).
      `{not encrypted}` is `SpaceCopy.notEncrypted`, D-8's decided words: `A
      space limits who can ask for the data. It isn’t encrypted: the server
      that hosts your account, and any app you sign in to, can still read
@@ -4400,7 +5306,8 @@ starts at the first step still to do (`reachableStep`).
   page`; sections `What it tracks` (the kind grid, and for A workout the
   `Sport` grid under it), and once a kind is chosen (a workout: once its
   sport is) `Details` (with emoji and areas), `How you log it` (without "How
-  it's logged"), `Goal` (not a project), `Check-ins`, `Who can see it`
+  it's logged"; for Books or Films only 14's `LibraryDraftFields`, §11.4),
+  `Goal` (not a project), `Check-ins`, `Who can see it`
   (visibility and who can like and reply; no `ColumnsFollowNote`: the
   column cards are on the same page and read the choice as it changes). A yes or no gets its habit goal as
   soon as it is chosen here. Blocker with nothing chosen: `Pick what it
@@ -4444,7 +5351,8 @@ The iPad rail (and the settings rail): heading `How it will look`.
      (`{2 posts} today · automatic`); else the goal line or `No goal yet` (a
      project: `{n} steps`, `{d} of {n} steps done`, `No steps yet`); the
      action `Done` (a toggle), `+{step}`, `Log`, `Rate`, `Start`, `Open`
-     (a workout `Log`). In settings the row draws its metric lines under it
+     (a workout `Log`; Books `Add`, Films `Log`, P10, both as tinted
+     words). In settings the row draws its metric lines under it
      (`details`, §2.5's look; with them the row keeps 7 pt above and
      below).
   3. **The board tile**: in settings the real `tileModel`; from another app
@@ -4453,7 +5361,10 @@ The iPad rail (and the settings rail): heading `How it will look`.
      `days in a row` (empty day boxes); count `0` `{glasses} today` (a ring
      against the day's target, else bars); amount `0` at its precision
      (`0`, `0.0`, …) + `{km} this week`;
-     from another app before a preview `Fills in once it’s made`; rating
+     from another app before a preview `Fills in once it’s made`; Books
+     and Films `Fills in once it’s made` with no chart (05's
+     `previewModel`: they have no connection preview in New tracker, only
+     From another app does); rating
      `–` `this week` (line); timer `0m` `this week`; notes `Nothing written
      yet`; form `0` `this week` (`No rows yet`); a workout `0` `{km} this
      week` with bars (its sport's distance unit on the owner's system:
@@ -4466,6 +5377,19 @@ The iPad rail (and the settings rail): heading `How it will look`.
      node: Kitchen reno's draft → `{ value: "5", unit: "of 9 steps", chart:
      "steps", steps: 9, done: 5 }`; with its steps removed → `{ value: "",
      unit: "", note: "No steps yet", chart: "none" }`).
+
+Books and Films in New tracker (P10; no artboard): no check-in card (none
+can ask), the row `No goal yet` (or the goal's line) with `Add` / `Log`,
+the tile `Fills in once it’s made`, and the sentence `Books. In your list:
+No goal yet. On your board: Fills in once it’s made.` (Films the same with
+`Films.`). Vectors (Node 22, `TZ=Europe/London`; scratch
+`12b/preview.mjs` over 05's `previewModel`; check-library.mjs line 360
+asserts the action and the chart): Books' draft → row `{ subtitle: "No
+goal yet", action: "Add" }`, tile `{ value: "", unit: "", note: "Fills in
+once it’s made", chart: "none" }`, card `{ kind: "auto", source:
+"Bookhive books" }` (not drawn); Films' → action `Log`, card source
+`Popfeed diary`. A tracker's settings draw the real row and tile (§2.5,
+§4.4).
 
 ### 11.7 Create (`useCreateTracker.create`, `useTrackerDraft.submit`)
 
@@ -4480,11 +5404,17 @@ The iPad rail (and the settings rail): heading `How it will look`.
    `Private spaces aren’t available here, so no column can be made
    private.` toast, or the space made), and nothing is written when it
    can't be.
-3. Offline with `Bring in past history` ticked: the import is deferred.
+3. Offline with `Bring in past history` ticked (for Books and Films,
+   `Count the books you’ve already finished` / `Count the films already in
+   your diary`, the same `connectionBackfill`): the import is deferred.
 4. `store.createTracker(substrate, buildFields(draft), space:)` with
    `visibility` only when chosen (else the account default is stamped, D-6).
-   A connection then runs `backfillWithFeedback` (toast `Bringing in past
-   history…`) or `refreshConnection`.
+   A connection, a library's too, then runs `backfillWithFeedback` (toast
+   `Bringing in past history…`) or `refreshConnection`. The create state's
+   `auto` is 05's `TrackerForm.logsItself(kind:
+   TrackerForm.kindOf(draft))` (from another app, Books, Films), which
+   blocks check-ins (§11.5) and draws no check-in card. A Books or Films
+   tracker is never made in a space (its `spaces` is nil, §11.5).
 5. Its areas when it can join one (08 `areas.canJoinArea(t, partSpace:
    store.privatePartSpace())`: a public tracker, or one made in your
    private space where an area's part can be written, never one in a
@@ -4528,7 +5458,7 @@ The iPad rail (and the settings rail): heading `How it will look`.
 
 | Where | Addition |
 |---|---|
-| Trackers list | `.refreshable` (`store.refresh()`); `.searchable(text:isPresented:)` driven by the search button; row `.swipeActions` (the one-tap action; `Log` for toggles and counters) and `.contextMenu` (`Open {name}`, `Log`, `Edit`) with a tile preview |
+| Trackers list | `.refreshable` (`store.refresh()`); `.searchable(text:isPresented:)` driven by the search button; row `.swipeActions` (the one-tap action; `Log` for toggles and counters) and `.contextMenu` (`Open {name}`, `Log`, `Edit`) with a tile preview; for a Books or Films tracker the menu's `Log` is its foot's `Add a book` / `Log a film`, opening 14's sheet (§7.4) |
 | Board | tiles get `.contextMenu` (`Open {name}`, `Log`, `Edit`) and `.hoverEffect(.lift)` on iPad; the inspector is the native `.inspector` (a trailing column on iPad); Command-click a tile opens its page |
 | An area's Edit, Arrange, categories, steps | `List` edit mode with drag to reorder and swipe to delete, keeping the Move up / Move down buttons as accessibility actions with the same announcements |
 | Import from a file | `.fileImporter` with GPX and FIT types and multiple selection (§7.13); the reading off the main actor; Files, iCloud Drive and other providers come for free |
@@ -4671,6 +5601,43 @@ web copy.
     resting underline open (the web shows it on hover only); §10.30 leaves
     heart rate starting Public open; §10.31 records that an imported
     workout scores the automatic XP weight (no screen here reads it).
+    P9.2 and P9.3 (D-30) have none either: the head's `Since` label, mark
+    and pace note (§7.2, §7.6), Pace and Checkpoints with Start again and
+    Add (§7.14), the pace on a row and a tile (§2.5, §4.4) and in the
+    inspector (§4.6), the plan's fields (§10.6, "The plan"), the
+    checkpoint blockers (§10.11, §11.5) and the Goal row's span on
+    someone else's page (§9.3) follow the JSX and spec.md §6 "Pace toward
+    a goal" and §7 "Pace words"; the harness's `--variant pace` shots
+    (`detail:Books`, `detail:Sketchbook`, `detail:Films`,
+    `settings:Books/goal` and `detail:Run`, shot as `tracker-books-pace`,
+    `tracker-sketchbook-pace`, `tracker-films-pace`,
+    `tracker-books-edit-goal-pace` and `tracker-run-pace`, Run's weekly
+    total drawing no pace, check-preview-social.mjs line 2152;
+    plus `/trackers` and `/trackers/board` for the rows and tiles) stand
+    in, never with
+    `--variant library` (its Books and Films share the names). Spec
+    §10.33 leaves open: someone else's tracker and the public page showing
+    neither pace nor checkpoints (§9.3, §9.4), the mark and every pace word
+    waiting on an owner review, At this rate read as the rate since the
+    start, and a missed checkpoint re-anchoring the line; the port follows
+    the web on each.
+    P10 (D-31) has none either: New tracker's Books and Films kinds and
+    the past switch (§11.3, §11.4, §11.6), the library page's head, foot
+    and `Kept in` row (§7.2, §7.3, §7.6, §7.3.2), the shelf in History's
+    place in the iPad rail (§7.2, §7.5), the row, the tile and the one tap
+    (§2.5, §4.4) and settings' From another app (§10.9) follow the JSX and
+    spec.md §6 "Books and films"; the shelf, the diary and the sheets are
+    14's, and 14 §10 says the same of them. Shoot them against the
+    harness's `--variant library` (`detail:Books`, `detail:Films`,
+    `settings:Books`, shot as `tracker-books-library`,
+    `tracker-films-library` and so on; `/trackers` and `/trackers/board`
+    for the rows and tiles; `/trackers/new` with `--click "Books"` for the
+    kind), never with `--variant pace` (scripts/preview/README.md line
+    1648). Spec §10.34 leaves open TMDB posters, Popfeed's shows and
+    books, a book reaching Friends only as a count, Bookhive's catalogue
+    only, and reading the shelf each time; none changes a screen here.
+    The scroll edges (spec §5, §10.35; not drawn) on this slice's screens
+    are 10 §6.5's, placed in §7.2, §8.4, §10.3 and §11.2.
 15. **Someone else's area has no page** (D-27): its permalink opens their
     profile (§3.3). Signed out, the area link is the sign-in (D-22).
 16. **No map under a route** (D-28 decision 3): the route is a line in the
@@ -4703,7 +5670,23 @@ web copy.
 
 ### 12.4 Open questions for the coordinator
 
-None left open. Closed since this file was written:
+Three, from P10 (D-31; web `7ad3c23`). The port follows the web on each
+until the owner says otherwise; none blocks a build step.
+
+- **Someone else's Books or Films tracker** (§9.3, §9.4): `RemoteTracker`
+  reads it as an amount, `What it tracks` · `An amount`, with no `Kept
+  in` row and no shelf or diary (the owner's records are public in their
+  app, but the page doesn't read them), signed in and signed out.
+- **Track this too copies the connection** (§9.3): `foreignCopy` keeps it
+  and `copyTracker` re-stamps it, so a copy of someone's Books tracker is
+  a Books tracker of your own, counting your own Bookhive shelf from now,
+  its past only when you ask in its settings.
+- **A hand-built connection that matches a library's** (§10.9; 14 §11):
+  with no flag, it is Books or Films everywhere from then on, and in New
+  tracker the draft turns into Books or Films as its last condition is
+  added.
+
+Closed since this file was written:
 
 - The iPad List | Board switch (header or toolbar) and a phone tile's
   long-press: 00 C-64 (keep `Segmented` in the header; a tile tap opens the
@@ -4729,14 +5712,22 @@ projects, games), `check-journalboard.mjs` (journal, dashboards),
 `check-private-fields` (08), `check-workouts`, `check-routes` and
 `check-workout-import` (09); `check-trackers` now also pins the workout
 page models, `figureSpec`, `metricTiles`, `metricYields`, `formBests`,
-`workoutBestRows`, `privateHistoryNote` and `metricLines`.
+`workoutBestRows`, `privateHistoryNote` and `metricLines`; and, for P9.2
+and P9.3 (D-30), 04's `check-goal-pace` (its page parts are 05's:
+`heroModel`'s mark and note, `goalPlanSections`, `paceClause`,
+`paceReading`, `planFigureSpec`), `check-trackers`' group "pace on the
+rows and the tiles, and a total counting from its start (D-30)" and
+`check-tracker-form`'s plan groups (§10.6); for P10 (D-31), 14's
+`check-library` (its head group, line 325, in 14's `LibraryTests`; its
+row, tile, one tap and preview group, line 360, in 05's suites, listed
+in 14 §5.6).
 
 | TrackerKit module | Port of | What it gives the views |
 |---|---|---|
 | `Trackers/BoardGroups.swift` | `utils/boardGroups.js`, `utils/trackers.js` | `checkinGroups`, `folderGroups` (at `ddecb23` with `parts:`, `privateRead:`, `partsLoading:` and the area words, §2.4), `filterGroups`, `countTrackers`, `folderPickList`, `folderMembersToSave`, `moveMember`, `isSpaceDescriptor`, `trackerFolders`, `groupTracks`, `archivedTracks`, `matchesQuery`; the group titles and metas |
-| `Trackers/OneTap.swift` | `utils/oneTap.js` (+ `TrackerListRow.sheetWord`) | `oneTapFor(tracker, entries, running)` → action, label, accessibility label, done, pressed, step; the sheet word (`Pick`, `Note`, `Rate`, `Log`) |
-| `Trackers/BoardTiles.swift` | `utils/boardTiles.js` | `boardWeek`, `tileModel` (kind, value, unit, meta, metaShort, note, deskNote, caption, chart props, action, summary, compact; a workout's `session` tile with `chart.route`, §4.4), `rowReading` (a workout's `workoutRowWords`), `metricLines` (§2.5); the day letters and long names |
-| `Trackers/TrackerPage.swift` | `utils/trackerPage.js` | `visibilityOf`, `inSpace`, `sourceName`, `goalRowWords`, `askedIn`, `foreignCopy`, `listWords`, `latestPerDay`, `goalScopeOf`, `scopeWords`, `heroModel`, `monthModel` (+ `monthMeta`; `""` when nothing was ever logged), `shiftMonth`, `weekStats`, `rowWords`, `historyItems` (each item now also carries `at`; at `ddecb23` a workout's one-line reading, `Imported` for an `auto` workout row, and `route`), `mainAction` (a workout's `Log a {run}`, `Same again: {day}’s {run}`); and, at HEAD, `missingState` (`MissingState`: `.wait`, `.offline`, `.failed`, `.gone`) and `remoteReadFailure` (`.missing` / `.failed`), both 05's; at `ddecb23` (all 05's): `figureSpec`, `metricTiles`, `metricYields`, `formBests`, `workoutWeek`, `workoutRowWords`, `workoutBestRows`, `latestRoute`, `privateHistoryNote` |
+| `Trackers/OneTap.swift` | `utils/oneTap.js` (+ `TrackerListRow.sheetWord`) | `oneTapFor(tracker, entries, running)`, in Swift `OneTap.action(for:entries:running:now:cal:)` (05 §2.17, 00 §5's name table) → action, label, accessibility label, done, pressed, step; the sheet word (`Pick`, `Note`, `Rate`, `Log`); at `7ad3c23` (P10, D-31) the `library` action, after the archived check and before a connected tracker's none: Books `Add` / `Add a book to {name}`, Films `Log` / `Log a film in {name}` (§2.5, through 14's `Library.libraryOf`) |
+| `Trackers/BoardTiles.swift` | `utils/boardTiles.js` | `boardWeek`, `tileModel` (kind, value, unit, meta, metaShort, note, deskNote, caption, chart props, action, summary, compact; a workout's `session` tile with `chart.route`, §4.4), `rowReading` (a workout's `workoutRowWords`), `metricLines` (§2.5); the day letters and long names; at `7ad3c23` (05 §2.13.1, §2.13.2) a tile's and a row's pace (`paceClause` through `TrackerPage`: ` to go` gains `, {pace}`, else the note or caption, the summary too; a row's ` · {pace}` before ` · automatic`; §2.5, §4.4); at `7ad3c23` (P10, D-31) a Books or Films tracker with no goal: `tileModel` spreads 14's `Library.libraryTile` over its base and `rowReading` returns 14's `Library.libraryRowWords`, and ` · automatic` is never added for a library (§2.5, §4.4) |
+| `Trackers/TrackerPage.swift` | `utils/trackerPage.js` | `visibilityOf`, `inSpace`, `sourceName`, `goalRowWords`, `askedIn`, `foreignCopy`, `listWords`, `latestPerDay`, `goalScopeOf`, `scopeWords`, `heroModel`, `monthModel` (+ `monthMeta`; `""` when nothing was ever logged), `shiftMonth`, `weekStats`, `rowWords`, `historyItems` (each item now also carries `at`; at `ddecb23` a workout's one-line reading, `Imported` for an `auto` workout row, and `route`), `mainAction` (a workout's `Log a {run}`, `Same again: {day}’s {run}`); and, at HEAD, `missingState` (`MissingState`: `.wait`, `.offline`, `.failed`, `.gone`) and `remoteReadFailure` (`.missing` / `.failed`), both 05's; at `ddecb23` (all 05's): `figureSpec`, `metricTiles`, `metricYields`, `formBests`, `workoutWeek`, `workoutRowWords`, `workoutBestRows`, `latestRoute`, `privateHistoryNote`; at `7ad3c23` (all 05's, §2.5.2, §2.5.14; P9.2, D-30): `heroModel`'s `Since {day}` label, pace note and `progress.mark`, `goalFigureWords`, `headCarriesGoal`, `planFigureSpec`, `paceClause`, `paceReading`, `goalPlanSections` (§7.6, §7.14, §2.5, §4.4), and `goalRowWords` ending with its span (04's `goalClause`, §2.10; Swift `TrackerPage.goalRowWords(_:now:cal:locale:viewer:)`, 05 §2.5.1, no default `now`, §7.3.2, §7.14, §9.3); at `7ad3c23` (P10, D-31) `heroModel` returns 14's `Library.libraryHero` for a Books or Films tracker with no goal (§7.6), and `mainAction` gives a library `{ main: .library(label:), quick: nil, reason: "" }` (the label `Add a book` or `Log a film`) after the archived check (§7.4) |
 | `Trackers/OwnRecords.swift` (05, `Util/Trackers/OwnRecords.swift`) | `utils/ownRecords.js` | `ownRecordsState(store, online:)` → `.known`, `.wait`, `.offline`, `.failed` (§9.3's Track this too) |
 | `Trackers/LoadNotice.swift` (12, `Util/Trackers/LoadNotice.swift`) | `screens/shared/LoadNotice.jsx#loadNotice` | `LoadNotice.make(_:total:online:stale:) -> LoadNotice?` over 05's `LoadFacts` (§1.5, with its vectors) |
 | `Trackers/LineBreaks.swift` (12, `Util/Trackers/LineBreaks.swift`, proposed at `ddecb23`) | `tracker/MetricTiles.jsx#keepUnit`, `tracker/History.jsx#keepParts` (both module-private) | `keepUnit(_:)` (the last space before the last word becomes U+00A0, so a unit never wraps alone: `All time · at least 10 km` → `All time · at least 10\u{a0}km`) and `keepParts(_:)` (every space inside each ` · `-separated part becomes U+00A0: `10.2 km · 52:10 · 5:07 /km` → `10.2\u{a0}km · 52:10 · 5:07\u{a0}/km`); `keepUnit` passes nil and `""` through, `keepParts` is only called on a non-empty reading; suite `LineBreaksTests` (§7.5, §7.11) |
@@ -4748,17 +5739,17 @@ page models, `figureSpec`, `metricTiles`, `metricYields`, `formBests`,
 | `Games/Game.swift`, `Games/GameScorecard.swift`, `Games/Cricket.swift`, `Games/CricketTurn.swift` | `utils/game.js`, `utils/gameScorecard.js`, `utils/cricket.js`, `hooks/useCricketTurn.js` | `liveMatchRkey`, `RESULT_WORD`, `resultModeOf`, `scoreWord`, `recordLine`, `matchReading`, `matchWho`, `derivedResult`, `endButton`, `matchRecord`; `RESULTS`, `resultModes`, `isVersus`, `isCricket`, `roundFieldsOf`, `blankRound`, `parseNumber`, `roundFromDraft`, `roundErrors`, `roundToDraft`, `sideWords`, `roundRows`, `matchTotals`, `totalUnit`, `cricketTurnWords`, `marksWords`, `cricketGrid`, `pendingWords`, `recordRows`, `headToHeadRows`, `recentOpponents`, `matchHead`, `oppName`, `gameLocks`, `scoreFieldOptions`, `draftResultMode`, `restoreRoundOps`; `cricketState`, `deriveCricketResult`, `cricketDecided`, `markGlyph`; the turn as a value type (`bump`, `clear`, `commit` → field values and the thrower swap) |
 | `Datasets/Dataset.swift`, `Datasets/Rollup.swift` | `utils/dataset.js`, `analytics.parseRollupExpr/evalRollup` | `FIELD_TYPES`, `NUMERIC_FIELD_TYPES`, `MEASURE_FIELD_TYPES`, `lastSession`, `bestByName`, `bestPerField`, `namingField`, `fieldDisplay`, `fieldFigure`, `fieldHead`, `serializeFields`, `fieldsToRows`, `rollupsToRows`, `serializeRollups`, `numericFieldKeys`, `slug`, `isValidExpr`, the whitelisted shunting-yard parser (no `NSExpression`) |
 | `Boards/Dashboard.swift`, `Boards/Charts.swift` (`shareBoard.js` is 06's `Util/Social/Share/ShareBoard.swift`, one file, 00 §4.1; settled by the fold) | `utils/dashboard.js`, `utils/charts.js`, and 06's `ShareBoard` | `liveBoards`, `boardName`, `boardOptions`, `boardForKey`, `boardNameError`, `boardCharts`, `deleteBoardWords`, `moveChart`, `phoneSpans`, `placeChart`, `chartPickList`, `chartRefusal`, `chartKinds`, `RANGES`, `PERIODS`, `AGGREGATIONS`, `STATS`, `ratePeriod`, `statOptions`, `goalRate`, `rateFigure`, `hasGoalLine`, `defaultDraft`, `draftFromWidget`, `draftFields`, `sourceOptions`, `leadStat`, `lineGoalTop`, `barGoalTop`, `heatmapColumns`, `widgetTile` (takes `now`), `archivedChartable`, `widgetReadsPrivate` (§5.4); `CHARTABLE`, `datasetSources`, `chartableTrackers`, the widget model; 06's `ShareBoard.boardSharePayload`, `chartSharePayload` (both take `now`), called, not ported here |
-| `Forms/TrackerForm.swift` | `utils/trackerForm.js` | `KINDS` (ten at `ddecb23`), `AUTO_KIND`, `kindById`, `kindOf`, `pickKind`, `pickSport`, `setSport`, `workoutColumnChoices`, `setWorkoutColumn`, `NOTE_STYLES`, `setNoteStyle`, `NUMBER_INPUTS`, `inputWords`, `precisionOptions`, `setPrecision`, `draftMeasure`, `columnMeasure`, `setMeasure`, `setMeasureUnit`, `setColumnMeasure`, `rescaleGoal`, `createBlocker`, `settingsBlocker`, `removedParts` (`{ columns, totals, metrics }`), `setColumns`, `setTotals`, `setPolarity`, `copyName`, `folderChoices`, `areaSpaceKind`, `AREA_CHOICE_NOTES`, `COLUMN_VISIBILITY`, `columnVisibilityChoice`, `pickColumnVisibility`, `COLUMN_UNAVAILABLE_NOTE`, `columnMovedNote`, `columnChoiceWords`, `privateColumns`, `columnsFollowingTracker`, `columnsFollowWords`, `ROUTE_CHOICES`, `ROUTE_PRIVATE_WORDS`, `ROUTES_UNAVAILABLE_NOTE`, `routePublicWords`, `routeChoice`, `setRoutes`, `routesMovedNote` (§10.4 to §10.11, §11.3 to §11.5), `STEPS`, `ONE_PAGE`, `stepForPath`, `pathForStep`, `stepBlocker`, `reachableStep`, `stepValue`, `searchIdeas`, `draftFromIdea`, `ideaWords`, `shapeOf`, `questionFor`, `previewModel`, `autoPreviewTile`, `projectStepsWords`, `goalLineFor`, `defaultGoal`, `VISIBILITY`, `checkinsWith`, `membershipToggles`, `checkinTitle`, `draftFromTracker`, `keepRowIds`, `locksFor`, `sameValue` (stable compare), `settingsPatch`, `previewTracker`, `draftChanged`, `checkinWhen`, `mergeMilestones` |
+| `Forms/TrackerForm.swift` | `utils/trackerForm.js` | `KINDS` (twelve at `7ad3c23`: `Books` and `Films` after `A game`, §11.3), `AUTO_KIND`, `kindById`, `kindOf` (a library's connection reads `books` or `films`), `pickKind` (a library through the module-private `pickLibrary`, §11.3), `logsItself` (`auto`, `books`, `films`), `pickSport`, `setSport`, `workoutColumnChoices`, `setWorkoutColumn`, `NOTE_STYLES`, `setNoteStyle`, `NUMBER_INPUTS`, `inputWords` (a library's `Kept in Bookhive` / `Kept in Popfeed`, §10.5), `precisionOptions`, `setPrecision`, `draftMeasure`, `columnMeasure`, `setMeasure`, `setMeasureUnit`, `setColumnMeasure`, `rescaleGoal`, `createBlocker` (`goal:`; a marked checkpoint last; a library in a space `Books and films can’t go in a private space`, §11.5), `settingsBlocker`, `CHECKPOINT_BLOCKER`, `checkpointBlocker` (P9.2: `Fix the marked checkpoint to continue`, `Fix the {n} marked checkpoints to continue`; §10.11, §11.5), `removedParts` (`{ columns, totals, metrics }`), `setColumns`, `setTotals`, `setPolarity`, `copyName`, `folderChoices`, `areaSpaceKind`, `AREA_CHOICE_NOTES`, `COLUMN_VISIBILITY`, `columnVisibilityChoice`, `pickColumnVisibility`, `COLUMN_UNAVAILABLE_NOTE`, `columnMovedNote`, `columnChoiceWords`, `privateColumns`, `columnsFollowingTracker`, `columnsFollowWords`, `ROUTE_CHOICES`, `ROUTE_PRIVATE_WORDS`, `ROUTES_UNAVAILABLE_NOTE`, `routePublicWords`, `routeChoice`, `setRoutes`, `routesMovedNote` (§10.4 to §10.11, §11.3 to §11.5), `STEPS`, `ONE_PAGE`, `stepForPath`, `pathForStep`, `stepBlocker` (the goal step's is `checkpointBlocker`), `reachableStep`, `stepValue`, `searchIdeas`, `draftFromIdea`, `ideaWords`, `shapeOf`, `questionFor`, `previewModel` (a library's row action `Add` / `Log` and tile `Fills in once it’s made` with no chart, §11.6), `autoPreviewTile`, `projectStepsWords`, `goalLineFor` (ending with the plan's span, 05 §2.3.12), `defaultGoal`, `VISIBILITY`, `checkinsWith`, `membershipToggles`, `checkinTitle`, `draftFromTracker`, `keepRowIds`, `locksFor`, `sameValue` (stable compare), `settingsPatch`, `previewTracker`, `draftChanged`, `checkinWhen`, `mergeMilestones` |
 | `Forms/TrackerDraft.swift` | `utils/trackerDraft.js` | `EMPTY_DRAFT`, `buildFields` (the one producer of record fields), `blockerFor`, `applyPreset`, `presetFor`, `draftFromPreset`, `withConnection`, `withDefaultGoal`, `clampText` (06's `JSText.clampText(_:graphemes:bytes:)`, 00 §5), `cleanRating`, `cleanCategories`, `addCategory`, `clampCategory`, `emptyPreset`, `serializePresets`/`deserializePresets`, `namePlaceholder`, the limits (`MAX_RATING_LABELS`, `CATEGORY_MAX_CHARS`, `MAX_CATEGORIES`, …) |
 | `Forms/TrackerSettings.swift` | `utils/trackerSettings.js` | `lockNote`, `goalScaleOf`, `goalPeriods` (→ the "Met 3 of the last 4 weeks." note), `categoryRows`, `goalEquals`, `plural` |
-| `Forms/GoalForm.swift` | `utils/goalForm.js`, `GoalFields.startGoal`, `startOn`, `nudges`, `measuredStepper`, `fmt` | `GOAL_KIND_WORDS`, `goalKindsFor`, `reachAggFor`, `defaultAgg`, `resolveBinding` (`spec:` at `ddecb23`), `bindingOptions` (a workout's count `Runs`), `bindingId`, `goalContext` (`spec:`, `measured`), `goalFormFrom`, `goalFromForm` (the read goal as third argument: a measured figure left as read keeps its stored value), `goalFormSignature`, `goalTargetSpan`, `goalFormPace`, `goalFormDuration`, `startGoal` and `startOn` (a workout's weekly distance and moving-time starts, §10.6), `readsAs` (a workout's rebinding restarts), the stepper nudge labels with the singular unit, `measuredStepper(ctx)` (step, places, `formatNumberIn(v, unit, trim: true)`), `MOVING_HOURS` 999; the Metrics editor reuses `fmt`, `nudges` and `measuredStepper` |
-| `Connections/ConnectionForm.swift`, `Connections/Connection.swift` | `utils/connectionForm.js`, `utils/connection.js` (`knownSource`, `usualDateField`, `looksLikeNsid`, `countsRecords`, `unitFor`, `FILTER_OPS`, `deriveEntries`, `cleanConnection` live in `connection.js`), plus two exports of the screen file `ConnectionFields.jsx` (`autoUnitHint`, `CONNECTION_HONESTY`) | `KNOWN_SOURCES`, `knownSource`, `usualDateField`, `countsRecords`, `unitFor`, `FILTER_OPS`, `looksLikeNsid`, `sourceOf`, `sourceChoices`, `typedError`, `hiddenWhy`, `namePlaceholderFor`, `metricOptions`, `metricTitle`, `needsField`, `fieldChoices`, `dateChoices`, the condition editors, `conditionError`, `connectionBlocker`, `readyConnection`, `refineMeta`, `followUnit`, `withSource`, `withMetric`, `chooseSource`, `chooseMetric`, `editableConnection`, `previewFacts`, `previewWords`, `last7Label`, `connectOffer`, `sourceLocked`, `changesSource`, `definitionChanged`, `metricChanged`, `keptDays`, `shapeScale`, `recountWords`, `checkinStopWords`, `summaryRows`, `autoUnitHint`, `CONNECTION_HONESTY`, `deriveEntries`, `cleanConnection` |
+| `Forms/GoalForm.swift` (04, `Util/Goals/GoalForm.swift`) | `utils/goalForm.js` | `GOAL_KIND_WORDS`, `goalKindsFor`, `reachAggFor`, `defaultAgg`, `resolveBinding` and `bindingOptions` (a workout's count `Runs`; the JS's fourth argument is the `tracker`, in Swift `tracker: TrackerRef?` or C-183's `subject: WorkoutSubject?`, 04 §3.5), `bindingId`, `goalContext` (`spec:`, `measured`), `goalFormFrom`, `goalFromForm` (the read goal as third argument: a measured figure left as read keeps its stored value), `goalFormSignature`, `goalTargetSpan`, `goalFormPace`, `goalFormDuration`, and at `7ad3c23` (04 §2.9; P9.2, P9.3) `CHECKPOINT_NAME_MAX` 60, `formBuilds`, `formCanCountFrom`, `formCountsFrom`, `formStartDay`, `checkpointIssues` (Swift `checkpointIssues(_:_:now:)`, no `detail:`: it returns `[GoalPace.CheckpointIssue]`, each its `issue` and, with `order`, its `prior`, the JS's `{ detail: true }`; the plain list is `.map(\.issue)`; §10.6 "The plan" item 3), `nextCheckpoint`; the Goal section's stepper helpers are the screen file's, not this module's (04 §2.9): they are 12's, in `GoalFormState` (below) |
+| `Connections/ConnectionForm.swift`, `Connections/Connection.swift` | `utils/connectionForm.js`, `utils/connection.js` (`knownSource`, `usualDateField`, `looksLikeNsid`, `countsRecords`, `unitFor`, `FILTER_OPS`, `deriveEntries`, `cleanConnection` live in `connection.js`), plus two exports of the screen file `ConnectionFields.jsx` (`autoUnitHint`, `CONNECTION_HONESTY`) | `KNOWN_SOURCES` (at `7ad3c23` with `Bookhive books` and `Popfeed diary`, §10.9), `knownSource`, `usualDateField`, `countsRecords`, `unitFor`, `FILTER_OPS`, `looksLikeNsid`, `sourceOf`, `sourceChoices`, `typedError`, `hiddenWhy`, `namePlaceholderFor`, `metricOptions`, `metricTitle`, `needsField`, `fieldChoices`, `dateChoices`, the condition editors, `conditionError`, `connectionBlocker`, `readyConnection`, `refineMeta`, `followUnit`, `withSource`, `withMetric`, `chooseSource`, `chooseMetric`, `editableConnection`, `previewFacts`, `previewWords`, `last7Label`, `connectOffer`, `sourceLocked`, `changesSource`, `definitionChanged`, `metricChanged`, `keptDays`, `shapeScale`, `recountWords`, `checkinStopWords`, `summaryRows`, `autoUnitHint`, `CONNECTION_HONESTY`, `deriveEntries`, `cleanConnection` |
 | `Sharing/ShareTriggers.swift`, `Sharing/ShareCompose.swift` | `utils/shareTriggers.js`, `utils/shareCompose.js` | `TRIGGERS`, `triggersFor`, `triggerFor`, `clampEvery`, `shareUnitWords`, `everyText`, `autoShareWords` |
 | `Social/Engagement.swift` | `utils/engagement.js` | `ENGAGEMENT_OPTIONS`, `engagementOptions(default)`, `effectiveEngagement`, `engagementToSave`, `engagementLabel` |
 | `Spaces/SpacesView.swift`, `Moderation/Moderation.swift` | `utils/spacesView.js`, `utils/moderation.js` | `remoteSpaceWhy` (now with `signedout`), `personWords` |
 | `Export/ExportData.swift` | `utils/exportData.js` | `trackerCsv(tracker, entries, ctx)` (a project writes its steps; at `ddecb23` the context carries `partsState`, so a form's private columns are joined in, §10.10) as `Data` + `{slug(name)}.csv` (`text/csv;charset=utf-8`); the JSON file has **no** pure builder on the web (it is built inline in `exportTrackerJson`): `{ exportedAt: ISO now, tracker: { uri, value }, entries: [{ rkey, value }] }`, pretty-printed (2-space), `{slug(name)}.json`, `application/json`; port it as `trackerJson(tracker, entries, now:)` (05 already names it) taking `now` instead of `new Date()` |
 | `Emoji/EmojiSearch.swift` | `utils/emojiSearch.js` | `suggestEmojis(name, limit)` |
-| `Trackers/SettingsWords.swift` (12, `Util/Trackers/SettingsWords.swift`, proposed at `ddecb23`) | module-private helpers of `TrackerSettings.jsx` (`listWords`, `removalWords`, `stopsWords`), `MoreSection.jsx` (`joinNames`, `ROUTES`, `privateExportNote`), `create/Preview.jsx` (`detailWords`), `WorkoutEditor.jsx` (`unitsByKey`, `unitChoice`), `DetailsFields.jsx` (`nameExample`, `SportField`'s options) | `removalWords(removed)` (`Weight and the Volume total`), `stopsWords(removed)` (` This week’s volume and Heaviest stop counting.`, `""` for none), `privateExportNote(hold, names, files, lead)` (§10.10's two shapes; nil without a hold or names), `detailWords(lines, more)` (§11.6), `unitsByKey(draft)` (each workout column's unit as its owner reads it, none for moving time), `unitChoice(row, sport, current, system)` (`{ value, options, pick }`: the sport's metric and imperial unit, a pin outside them first; picking the system's own unit is no pin), `nameExample(draft)` and `sportOptions(stored)` (`Choose one` disabled when none, an unknown id capitalised first, then the six); suite `SettingsWordsTests` with §10's vectors |
+| `Trackers/SettingsWords.swift` (12, `Util/Trackers/SettingsWords.swift`, proposed at `ddecb23`) | module-private helpers of `TrackerSettings.jsx` (`listWords`, `removalWords`, `stopsWords`), `MoreSection.jsx` (`joinNames`, `ROUTES`, `privateExportNote`), `create/Preview.jsx` (`detailWords`), `WorkoutEditor.jsx` (`unitsByKey`, `unitChoice`), `DetailsFields.jsx` (`nameExample`, `SportField`'s options) | `removalWords(removed)` (`Weight and the Volume total`), `stopsWords(removed)` (` This week’s volume and Heaviest stop counting.`, `""` for none), `privateExportNote(hold, names, files, lead)` (§10.10's two shapes; nil without a hold or names), `detailWords(lines, more)` (§11.6), `unitsByKey(draft)` (each workout column's unit as its owner reads it, none for moving time), `unitChoice(row, sport, current, system)` (`{ value, options, pick }`: the sport's metric and imperial unit, a pin outside them first; picking the system's own unit is no pin), `nameExample(draft)` (a source's name, then at `7ad3c23` a library's `Books` / `Films`, then a sport's, then `namePlaceholder`; §10.4) and `sportOptions(stored)` (`Choose one` disabled when none, an unknown id capitalised first, then the six); suite `SettingsWordsTests` with §10's vectors |
 | Phase 8, in other files (this file only calls them) | 07: `units.js` (`DIMENSIONS`, `unitsForDimension`, `recogniseUnit`, `decimalsFor`, `formatNumberIn`), `figures.js` (`isMeasured`, `figureDecimals`, `figureUnit`, `displayToRecord`, `storedToDisplayNumber`), `figureHelpers.js`, `trackerMetrics.js` (`metricsOf`, `isBrokenMetric`, `AGGREGATION_OPTIONS`, `PERIOD_OPTIONS`, `MAX_METRICS`, `metricOptions`, `metricOptionId`, `metricCategories`, `metricProblem`, `suggestedLabel`), `metricForm.js` (`metricsSectionOffered`, `addMetric`, `moveMetric`, `removeMetric`, `restoreMetric`, `labelFollows`, `editMetric`, `targetOf`, `setMetricTarget`, `startTarget`, `metricProblemWords`, `metricRowMeta`, `metricPrivacyLine`, `metricsOnInputSwitch`, `METRIC_LABEL_MAX`; §10.6.1); 08: `fieldPrivacy.js#ownFieldVisibility`, `areas.js#areasWith` and `#canJoinArea` (§10.4, §10.11, §11.7); `fieldPrivacy.js` (`metricReadsPrivate`, `metricShownToOthers`, `viewerRows`, `privatePartsHold`, `routeHold`, `privateInputLocks`, `PRIVATE_LOCK_WORDS`), `rowLocks.js` (`lockedOnce`), `areas.js` (`AREA_WORDS`, `areaPath`, `isAreaFolder`, `areaFolders`, `areaMembers`, `joinedOrder`, `areaCandidates`, `areaReading`, `areaPrivateWords`, `privateMembersLine`, `templateDraft`), `constants/areaTemplates.js`, `hooks/usePrivateInputLocks.js`; 09: `workout.js` (`isWorkout`, `sportOf`, `countWords`; in Swift over one `WorkoutSubject`, the sport resolved once to a `Workout.Sport` with `Workout.sportEntry(of:)`, an unknown or absent one `Workout.fallback`, and every words, metrics and goal function taking that `Sport`, never a string: C-183), `route.js` (`decodePolyline`, `projectRoute`, `IMPORT_ACCEPT`: `WorkoutRoute.decodePolyline`, `.projectRoute(polyline:…)`, `.importAccept`), `routeParse.js` (`fileProblemLine`), `workoutImport.js`, `services/routeFiles.js` (`WorkoutFileReader.read`), `hooks/useWorkoutImport.js` (`WorkoutImportState` and the app's `WorkoutImportViewModel`, C-186) | the rules the area page, the tiles, the routes and the import sheet draw |
 | shared, already in other files | `utils/goals.js`, `metrics.js`, `analytics.js`, `readings.js` (`fmtReal`, `fmtShort`, `figureFor`, `weekNumberFigures`), `kept.js` (`paceFor`), `dates.js`, `duration.js` (`formatDurationPadded`, `formatElapsed`), `format.js`, `scale.js`, `labels.js`, `trackerGlyph.js`, `constants/kinds.js`, `constants/gamePresets.js`, `constants/onboardingPresets.js`, `constants/spaces.js` | the engines the models above call |
 
@@ -4820,18 +5811,50 @@ reducers; the app-target view models only bind them to the store):
   `checkinsBlocked`, `seedGoal` once, the create plan: `.readyPrivateSpace`
   first for a form with a private column and no personal space, the
   areas only when `canJoinArea`, §11.7).
-- `GoalFormState` (port of `useGoalForm`: re-init on signature (a
+- `GoalFormState` (`Util/Goals/GoalFormState.swift`, owner 12, 00 §4.1;
+  port of `useGoalForm`: re-init on signature (a
   measured goal's unit too), first emit is a normalisation, every edit
   emits a complete goal, a measured figure left as read keeps its stored
-  value).
+  value; at `7ad3c23` also the plan's state and helpers, §10.6 "The
+  plan": `start()`, the Counts, By when, checkpoint edit, Add and Remove
+  patches (each date or checkpoint stamping `startDate`), Remove's Undo
+  position and its cap of 12, the one-shot `addCheckpoint` consumed once,
+  and the pure helpers ported from the JSX's module-private ones:
+  `timeHours` (`TIME_HOURS`), `countUnit(shape)`, `planLook(form, ctx,
+  countsIn:)` → `(look, figure)`, `currentFigure(goal, shape, ctx,
+  entries)` and `checkpointNameExample(value, from:, target:, used:)`;
+  and the Goal section's stepper helpers, which `GoalFields.jsx` exports
+  or keeps private and no util has (04 §2.9 leaves them to this file,
+  C-204's rule; 04's `GoalFormModel` holds none and they read its
+  `GoalContext` and `JSFormat.formatNum`): `fmt(_:)` (a stepper's figure,
+  up to three places, grouped: `1,250`, `5.25`), `nudges(step:unit:)`
+  (`{1 km} less` / `… more`, the unit singular for one),
+  `measuredStepper(_ ctx:)` (a measured context's step, places and
+  `formatNumberIn(v, unit, trim: true)`; nil when not measured), the
+  three also read by the Metrics editor (§10.6.1); `startGoal(_:_:)` and
+  `startOn` (a kind's or a column's starting figures, a workout's weekly
+  distance and moving-time starts), `readsAs` (a rebinding to a column
+  read another way starts over) and `movingHours` (`MOVING_HOURS` 999);
+  §10.6's vectors in `GoalFormStateTests`). It reads 04's model through
+  one `GoalFormModel(cal:locale:viewer:)` (04 §3.5), which the view model
+  builds from `storeClock`'s `cal` and `locale` and `store.unitsViewer`
+  (00 §3.8, C-122; the owner's units, as the Metrics editor's, §10.6.1):
+  the model's instance methods (`context`, `formFrom`, `goalFrom`,
+  `builds`, `canCountFrom`, `startDay`, `checkpointIssues`, …) are
+  called on it; `goalKinds`, `reachAggs`, `defaultAgg`, `bindingId`,
+  `nextCheckpoint`, `signature`, `targetSpan` and `durationWords` are
+  statics on the type, as are its constants (`perDay`, `kindWords`,
+  `options`, `checkpointNameMax`).
 - `ConnectionEditorState` (port of `useConnectionEditor` minus the writes:
   begin, cancel, draft, offer, locked, shapes, unit/scale (a measured
   amount from scale 0), kept days,
   `scaleFixed`, `saveScale`, `changed`, `dirty`, `blocker`, import choice,
   the save toast words, and the measured amount's connect patch of §10.9:
-  `dimension` and `unitOverride` cleared, the goal, value metric targets,
-  quick picks and entry bounds re-written, `fields.goal` and
-  `fields.metrics` for the page).
+  `dimension` and `unitOverride` cleared, the goal (its checkpoints too,
+  `GoalPace.mapGoalFigures`), value metric targets, quick picks and entry
+  bounds re-written; at `7ad3c23` a free amount's at another scale, the
+  goal through `rescaleGoal` and the value metrics' targets; either way
+  `fields.goal` and `fields.metrics` for the page).
 - `ConnectionFormState` (port of `useConnectionForm`'s state: repo status,
   sample per collection, preview keyed by the ready connection with a
   450 ms debounce and stale-answer dropping; the reads injected).
@@ -4869,13 +5892,15 @@ read from the source:
 | `ROUTE_HEIGHT` (`tracker/TrackerBody.jsx`, module-private) | 180: the route head's placeholder height, `RouteLine`'s `.lg` height (§7.12) |
 | `BOXES` (`shared/RouteFigure.jsx`, module-private) | `sm` 64×48 pad 5, `md` 160×100 pad 7, `lg` 320×180 pad 10 (§7.12) |
 | `MAX_PAGES` (`hooks/useRemoteEntries.js`, module-private) | 100 pages of 100 records; past it the read is `partial` (§9.1) |
-| `KIND_WORDS` (`tracker/RemoteTracker.jsx`, module-private) | `What it tracks` for a non-number: `a timer`, `notes`, `rows of fields`, `games and matches`, `steps` (capitalised when drawn); a workout its sport's plural (§9.3) |
+| `KIND_WORDS` (`tracker/RemoteTracker.jsx`, module-private) | `What it tracks` for a non-number: `a timer`, `notes`, `rows of fields`, `games and matches`, `steps` (capitalised when drawn); a workout its sport's plural (§9.3); a number tracker reads its input's words through 04's `INPUT_WORDS` (`goalText.js`), so a Books or Films tracker (`value`) reads `An amount` (§9.3, §12.4) |
 | `SECTION_IDS`, `SECTION_TITLES` (`settings/Sections.jsx`) | `details input goal metrics checkins sharing connection more` → `Details`, `How you log it` (`Steps` for a project), `Goal`, `Metrics`, `Check-ins`, `Sharing`, `From another app`, `More`; the Goal and Metrics sections' meta is `Optional` (`metrics` new at `ddecb23`) |
 | `MEASURE_OPTIONS`, `MEASURE_FIXED_NOTE`, `measureOfferWords`, `unitOptions` (`settings/FieldsEditor.jsx`) | `Something else` (`""`) then `Distance`, `Weight`, `Volume`, `Length`, `Elevation`, `Temperature`, `Speed` (07 `DIMENSION_ORDER`); `fixed once you log`; `Measure as {label lower-cased}`; a dimension's units each its own word (§10.5) |
 | `DURATION_UNITS`, `DEFAULT_DURATION_UNIT` (`settings/FieldsEditor.jsx`) | `min`, `h`, `s`; `min` (a form's new duration column; a stored unit outside them listed first, `None` when empty; §10.5.3) |
 | `AREA_NAME_PUBLIC_NOTE` (`settings/WhoFields.jsx`) | `An area’s name is in the public record. Which areas this tracker is in stays in your private space.` (§10.4) |
 | `PRIVATE_SPACE_OFFLINE`, `PRIVATE_SPACE_UNAVAILABLE`, `readyPrivateSpace(newlyPrivate, online:)` (`hooks/useTrackerSettings.js`, exported; New tracker imports them) | `You're offline. A private space is made the first time you use one, so try again when you're back.`; `Private spaces aren’t available here, so no column can be made private.` (both error toasts); true when not needed or the space exists, false after a toast, else the result of `ensurePersonalSpace()` (§10.11, §11.7) |
-| `fmt`, `nudges`, `measuredStepper` (`settings/GoalFields.jsx`, exported at `ddecb23` for Metrics), `MOVING_HOURS` (module-private) | a stepper's figure at up to three places, grouped (`1,250`, `5.25`); `{step unit} less` / `… more` (singular for one); a measured context's `{ step, decimals, format: formatNumberIn(v, unit, trim: true) }`, nil when not measured; 999 (a moving time's hours, and 59,940 minutes for its range; §10.6) |
+| `fmt`, `nudges`, `measuredStepper` (`settings/GoalFields.jsx`, exported at `ddecb23` for Metrics), `MOVING_HOURS` (module-private) | a stepper's figure at up to three places, grouped (`1,250`, `5.25`); `{step unit} less` / `… more` (singular for one); a measured context's `{ step, decimals, format: formatNumberIn(v, unit, trim: true) }`, nil when not measured; 999 (a moving time's hours, and 59,940 minutes for its range; §10.6); all into `GoalFormState` (§13), with `startGoal`, `startOn` and `readsAs`, never 04's `GoalForm` (04 §2.9) |
+| `TIME_HOURS`, `MEAN_PERIODS`, `countUnit`, `planLook`, `currentFigure` (`settings/GoalFields.jsx`, module-private; P9.2) | a time tracker's Hours stepper's most: day 24, week 168, month 744, in all 9,999 (a reach by its Over, unset in all; an average 168; a limit by its Each, unset 168); Averaged over `each week`, `each month`, `in all`; a count's unit `countNouns(shape).many`; the checkpoint stepper and its figure; where the goal stands for Add (§10.6, "The plan"); all into `GoalFormState` (§13) |
+| `COUNTS`, `nameExample` (`settings/GoalPlanFields.jsx`, module-private; P9.2, P9.3) | `Everything` (`all`), `From a date` (`start`); a checkpoint's example name, `The last stretch` / `Three quarters` / `Halfway` by how far along it is (§10.6, "The plan"); into `GoalFormState` |
 | `TARGET_ITEMS`, `MAX_HOURS`, `IMPLIED` (`settings/MetricsEditor.jsx`, module-private) | `No target` (`none`), `At least` (`increase`), `At most` (`decrease`); a duration target's hours cap: day 24, week 168, else 9999; the bases with no How: `count`, `ratio` (§10.6.1) |
 | `ROUTES` (`settings/MoreSection.jsx`, module-private) | `its routes`, the name the export notes give a workout's private routes (§10.10) |
 | `SPACE_ONLY_YOU` (`settings/WhoFields.jsx`) | `Only you. It can't be moved out later.` (the space card's words when your own space is the only one) |
@@ -5094,6 +6119,8 @@ leak refusals) and `src/ui/tokens.css`.
   `Util/Social/Engagement.swift`, `Util/Social/Share/ShareTriggers.swift`).
 - One-tap entry point: here `OneTap.oneTapFor(tracker, entries, running)`;
   05 `OneTap.action(for:entries:running:now:)`; 11 without `now`.
+  Settled by 00 §5's rename table: `OneTap.action(for:entries:running:now:cal:)`
+  everywhere (§2.5, §13).
 - Export: 05 lists `ExportData.trackerJson` and `filename(for:)` as if
   ported; the web has no `trackerJson` (see correction 25).
 
@@ -5869,3 +6896,253 @@ Added by the reconcile:
   12 §1.6: after a switch the Trackers tab is the list grouped by
   check-in with no board or selection, and, at I-79's default, a
   settings page with unsaved changes asks first.
+
+### Update (2026-12-17: web 7ad3c23, #177's rest and #176)
+
+#177's rest (P9.2 and P9.3, D-30: a goal's pace, its checkpoints,
+counting from a date and Start again) carried into this file's screens at
+main `7ad3c23` (`src/` unchanged since). #176's own parts (P10's Books
+and Films, D-31, and the scroll edges, spec §5) follow in the rows after
+§13's first, from `git diff 3ecea517 7ad3c23e`; P10's own screens and
+words are 14's, the scroll edges 10's (10 §6.5). Vectors: Node 22,
+`TZ=Europe/London`, en-US, `now` pinned (17 Dec 2026 12:00 UTC for the
+benches, `ARTBOARD_NOW` 18 Oct 2026 20:20 for the preview fixture);
+scratch scripts in the session's `s09p10/12a/` (`pace-fixture.mjs`,
+`plan-sections.mjs`, `plan-vectors.mjs` over the JSX's own extracted
+source, `rows-bench.mjs`). The benches pass on main under London:
+check-goal-pace 405 of 405, check-trackers 848 of 848 (it pins `TZ=UTC`
+itself; its pace group gives the same words with London forced),
+check-tracker-form 1459 of 1459. #176's rows: check-library 119 of 119 (it pins
+`TZ=America/Los_Angeles` itself, now Thu 17 Dec 2026 18:30), the same
+check-tracker-form and check-trackers runs, and the preview fixture's
+`--variant library` at `ARTBOARD_NOW` (scratch `s09p10/12b/`:
+`lib-fixture.mjs`, `refusal.mjs`, `remote.mjs`, `preview.mjs`,
+`handbuilt.mjs`). The rows marked Reconcile apply the items other specs'
+verifiers sent this file, and 04's settling of where the Goal section's
+stepper helpers live (scratch `s09p10/reconcile/r12/`); the last nine
+(from §1.2's row on) apply what the other specs' appliers left for this
+file and the TrackerKit K2.2 build's Rollup corrections that name
+§10.5.3 (scratch `s09p10/reconcile/f12/`). The rows marked Critic apply
+the cross-spec critics' findings for this file (scratch
+`s09p10/critic/fix/x12/`). The rows marked Update (2026-12-18, K2.2
+wave 3) apply the TrackerKit build's corrections that name this file
+(TrackerKit at `8075ecc8`, its 737 tests in 54 suites; scratch
+`k3fold/f12/`); the rows marked Critic (2026-12-18, wave 3 fold) apply
+the critic's findings on that fold (scratch
+`k3fold/fix-12-screens-trackers.md/`).
+
+| Section | Change | Rests on |
+|---|---|---|
+| Front matter | Update (2026-12-17, web `7ad3c23`): the file follows `7ad3c23`; where the pace reaches these screens; Read with gains D-30, spec.md §6 "Pace toward a goal", §7 "Pace words", §10.33 and `--variant pace` | `9c1794f` (#177) |
+| §1.1 Files | Update (2026-12-17, web `7ad3c23`): `GoalPlanView.swift` (§7.14), `GoalPlanFields.swift` (§10.6), `TrackerFigure`'s mark; the goal form also drives the plan | `TrackerBody.jsx#GoalPlan`, `GoalPlanFields.jsx` |
+| §2.5 A row | Update (2026-12-17, web `7ad3c23`): ` · {pace}` after the figure through 05's `paceClause` (§2.5.14, §2.13.2), when it says nothing, a total counting from its start; vectors from check-trackers line 1583, check-goal-pace line 602 and the fixture | `boardTiles.js#rowReading`, `trackerPage.js#paceClause` |
+| §4.4 A tile | Update (2026-12-17, web `7ad3c23`): the pace on a tile (after ` to go` / ` to lose`, else the note or caption, and the summary), not for another week or an archived tracker; `since {Nov 1}` in place of `so far`; vectors | `boardTiles.js#tileModel` (05 §2.13.1) |
+| §4.6 The inspector | Update (2026-12-17, web `7ad3c23`): the bar's mark, and Pace and Checkpoints compact (rows `.sm`) | `TrackerBody.jsx` |
+| §7 intro, §7.2 | Update (2026-12-17, web `7ad3c23`): the head's `progress.mark` (10's `SolidHero`, `ProgressBar(mark:)`), the pace note | `trackerPage.js#heroModel` (05 §2.5.2) |
+| §7.3 The body | Update (2026-12-17, web `7ad3c23`): item 7 `GoalPlanView` (not a project), items renumbered 8 to 14; the tiles skip `[figureSpec(head), planFigureSpec(tracker)]`; check-goal-pace line 637 | `TrackerBody.jsx`, `MetricTiles` skip |
+| §7.3.2 About rows | Update (2026-12-17, web `7ad3c23`): the Goal row ends with the plan's span | 04's `goalClause` (§2.10), check-goal-pace lines 382 and 469, the `--variant pace` fixture |
+| §7.6 The head | Update (2026-12-17, web `7ad3c23`): `Since {Oct 9}`, the mark, the pace notes; "A number goal with a pace" with the fixture's and check-goal-pace line 286's vectors | `heroModel`, 04's `GoalPace.paceNote`, `paceMark` |
+| §7.11 Metric tiles | Update (2026-12-17, web `7ad3c23`): a tile repeating the plan's figure is left out (`planFigureSpec`) | 05 §2.5.14 |
+| §7.14 (new) | Update (2026-12-17, web `7ad3c23`): Pace and Checkpoints: the hold, the sections, the rows, Start again (Undo) and Add; vectors from the fixture and check-goal-pace lines 286, 570 and 791 | `TrackerBody.jsx#GoalPlan`, 05's `goalPlanSections` |
+| §9.3, §9.4 | Update (2026-12-17, web `7ad3c23`): someone else's tracker and the signed-out page say no pace and no checkpoints; the Goal row's span | `RemoteTracker.jsx`, spec §10.33 |
+| §10 intro, §10.1 | Update (2026-12-17, web `7ad3c23`): the plan and the blockers have no artboard; Add a checkpoint opens the Goal section with a one-shot `RouteHints` request, used once (a Discard adds no other) | `TrackerSettings.jsx` (`?add=checkpoint`, `addUsed`) |
+| §10.6 Goal | Update (2026-12-17, web `7ad3c23`): any form's rebinding restarts on a column read another way; `TIME_HOURS`; a count's noun; Over's `in all` for every tracker and Averaged over's `in all`; the plan's span on the card's line; the `GoalFields` signature; the app's view model named `GoalFormViewModel` where 04's `GoalFormModel` is cited beside it (C-25); new "The plan": Counts, By when, Checkpoints, Add, Remove (Undo), the one-shot add, `look`, `current`, the example names, with vectors | `GoalFields.jsx`, `GoalPlanFields.jsx`, `Form.module.css .onCard`; 04 §2.9; check-goal-pace lines 310, 351, 382, 469; check-tracker-form lines 2066, 2085 |
+| §10.9 | Update (2026-12-17, web `7ad3c23`): connecting a measured amount moves the checkpoints too; a free amount saved at another precision rescales its goal and its value metrics' targets; vectors | `useConnectionEditor.js`; check-goal-pace line 363 |
+| §10.11 | Update (2026-12-17, web `7ad3c23`): Save's last blocker, `Fix the marked checkpoint to save` / `Fix the {2} marked checkpoints to save` | `trackerForm.js#checkpointBlocker`; check-goal-pace line 371, check-tracker-form line 2125 |
+| §11.5 | Update (2026-12-17, web `7ad3c23`): the goal step draws the plan without entries or an add request, and blocks Next on a marked checkpoint; `reachableStep` stops there; the step list's value carries the span | `trackerForm.js#stepBlocker`, `reachableStep`, `createBlocker` |
+| §12.3 item 14 | Update (2026-12-17, web `7ad3c23`): P9.2's parts have no artboard; the `--variant pace` shots stand in (not with `library`); spec §10.33's open points | spec.md §6, §7, §10.33; check-preview-social line 2152 |
+| §13, §13.1 | Update (2026-12-17, web `7ad3c23`): the P9.2 suites; `BoardTiles`, `TrackerPage`, `TrackerForm`, `GoalForm` rows; `GoalFormState` gains the plan's state and helpers; `ConnectionEditorState` the checkpoints and the free amount; the `GoalFields.jsx` and `GoalPlanFields.jsx` constants | the web files above |
+| Front matter | Update (2026-12-17, web `7ad3c23`): `src/screens/library/*` in the scope table as 14's; where Books and films reach these screens; Read with gains D-31, spec.md §5 "Scroll edges", §6 "Books and films", §10.34, §10.35, `--variant library` and 14 | `3ecea517..7ad3c23e` (#176) |
+| §1.1, §1.2 | Update (2026-12-17, web `7ad3c23`): 14's `Library/` folder under `Tracker/`; About's `Kept in`; no new 12 file for P10 (the twelve web files #176 touched, and where the scroll edges sit); `/trackers/new` with `?kind=auto`, `?kind=books` or `?kind=films`; `OverlayCenter.openLibrarySheet(_:uri:film:)` (`.library`, needs an account) | `NewTracker.jsx`, `overlays.js` (`OVERLAY_NEEDS_ACCOUNT`) |
+| §2.5 A row | Update (2026-12-17, web `7ad3c23`): a Books or Films tracker with no goal reads `{5} books this year`, `None finished this year`, `Nothing finished yet` (Films `watched`), never ` · automatic`; the `library` one tap, `Add` / `Log` as words, opening the library sheet; vectors from check-library line 360 and the fixture | `boardTiles.js#rowReading`, `oneTap.js`, `TrackerListRow.jsx`, `useOneTap.js` |
+| §4.4 A tile | Update (2026-12-17, web `7ad3c23`): the library tile: kind text, `5` `books this year`, note `1 this month`, no chart, no action, its summary; vectors | `boardTiles.js#tileModel`, `library.js#libraryTile` |
+| §4.6 The inspector | Update (2026-12-17, web `7ad3c23`): a library's compact body (no month, no Recent, no shelf; About's `Kept in`) and foot `Add a book` / `Log a film`; the body fades through `InspectorPanel`'s scroll edges | `TrackerBody.jsx`; 10 §6.5 |
+| §7 intro, §7.2 | Update (2026-12-17, web `7ad3c23`): a library shows its shelf or diary in place of the month, week and history; the phone foot through 10's `.scrollFoot` (the 32 pt fade, no arrow); the iPad rail's `LibraryPartsView` | `Tracker.jsx` (`ScrollFoot`), `TrackerBody.jsx#TrackerHistorySection` |
+| §7.3, §7.3.2 | Update (2026-12-17, web `7ad3c23`): item 8 `LibraryPartsView` (14 §6), items renumbered 9 to 15, the month, NumberWeek and History not for a library; `Counts` only when not a library, and the new `Kept in` row | `TrackerBody.jsx`, `LibraryParts.jsx` |
+| §7.4, §7.5 | Update (2026-12-17, web `7ad3c23`): the foot's `Add a book` / `Log a film` → `openLibrarySheet`, after the archived check, no quick pick; no History or Recent for a library, and `…/log` says `Books logs itself from your Bookhive books, so there’s nothing to log by hand.`; vectors | `trackerPage.js#mainAction`, `TrackerFoot.jsx`, `trackerPageLog.js#refusalFor` |
+| §7.6, §7.8 | Update (2026-12-17, web `7ad3c23`): the library head `This year`, `{5}`, `books`, `{1} this month.` with its notes; vectors from check-library line 325 and the fixture; the Books or Films state | `trackerPage.js#heroModel`, `library.js#libraryHero` |
+| §8.4, §8.6 | Update (2026-12-17, web `7ad3c23`): the scorecard's rounds table and the cricket board scroll sideways with `.scrollEdges(.horizontal)`; NumberWeek never for a library | `Scorecard.jsx` (`useScrollEdges('x')`), `TrackerBody.jsx` |
+| §9.3 | Update (2026-12-17, web `7ad3c23`): someone else's Books or Films reads `What it tracks` · `An amount`, with no `Kept in` and no shelf; Track this too keeps the connection, re-stamped; both open in §12.4 | `RemoteTracker.jsx`, `trackerStore.js#copyTracker` |
+| §10 intro, §10.1, §10.3 | Update (2026-12-17, web `7ad3c23`): From another app is 14's `LibrarySectionView` for a library; About's `Kept in` opens it; the Save bar through `.scrollFoot`, `canvas` on iPad | `TrackerSettings.jsx`, `Settings.module.css` `.save` |
+| §10.4, §10.5 | Update (2026-12-17, web `7ad3c23`): the name's example `Books` / `Films`; no `What the check-in asks` for anything that logs itself; How you log it reads `Kept in Bookhive` / `Kept in Popfeed` with no lock line; no kind fields in settings | `DetailsFields.jsx`, `InputFields.jsx`, `trackerForm.js#inputWords`; check-tracker-form line 89 |
+| §10.7, §10.9 | Update (2026-12-17, web `7ad3c23`): a library has no Check-ins section and nothing on the page says why; `LibrarySectionView` (`Kept in`, `Counts`, `Count the books you’ve already finished`); the two new known sources; a hand-built connection matching a library's is one, and New tracker's draft flips; `useWriteAccess`'s one caller is 14's sheet | `TrackerSettings.jsx`, `LibrarySection.jsx`, `connection.js#KNOWN_SOURCES`; scratch `handbuilt.mjs` |
+| §11.1, §11.2 | Update (2026-12-17, web `7ad3c23`): `kind: .books` or `.films` and `?kind=books` or `?kind=films`; the flow's foot through `.scrollFoot(hint: step)` (the indicator flashes on each step), `canvas` on iPad | `NewTracker.jsx`, `Create.module.css` `.foot` |
+| §11.3, §11.4 | Update (2026-12-17, web `7ad3c23`): twelve kinds, `Books` / `Kept in Bookhive` and `Films` / `Kept in Popfeed` after `A game`; what picking one sets; Details' `LibraryDraftFields` (14 §9) with no check-in card preview; vectors from check-tracker-form lines 49 and 89 and `preview.mjs` | `trackerForm.js#KINDS`, `pickLibrary`, `Steps.jsx` |
+| §11.5 to §11.7 | Update (2026-12-17, web `7ad3c23`): no check-in and no `A private space` for a library; the preview's `Add` / `Log` and `Fills in once it’s made`; Create brings in the past (or defers it offline), `auto` from `logsItself`, never in a space | `useCreateTracker.js`, `trackerForm.js#previewModel`, `useTrackerDraft.js` |
+| §12.1 | Update (2026-12-17, web `7ad3c23`): a library's context-menu `Log` is its foot's words and opens 14's sheet | §7.4 |
+| §12.3 item 14 | Update (2026-12-17, web `7ad3c23`): P10's parts have no artboard; the `--variant library` shots (`detail:Books`, `detail:Films`, `settings:Books`, `/trackers`, `/trackers/board`, New tracker's `Books`), never with `pace`; spec §10.34's open points; the scroll edges are 10's | spec.md §5, §6, §10.34, §10.35; `scripts/preview/README.md` line 1648 |
+| §12.4 | Update (2026-12-17, web `7ad3c23`): three open lines, the port following the web: someone else's Books or Films, Track this too copying the connection, a hand-built connection that matches a library's | the #176 inventory |
+| §13, §13.1 | Update (2026-12-17, web `7ad3c23`): `OneTap`'s `library` action; `BoardTiles`' and `TrackerPage`'s library branches over 14's `Library`; `TrackerForm`'s twelve `KINDS`, `logsItself`, `inputWords`, `createBlocker`, `previewModel`; `KNOWN_SOURCES`' two; `nameExample`'s library name; `KIND_WORDS`' row notes `An amount` | the web files above |
+| §2.5, §7.14 | Reconcile (2026-12-17, web `7ad3c23`): the hold is 04's `ProjectModel.goalPartsHold(_:entries:partsState:)` (04 §3.8), where it read `Project.goalPartsHold` | 04 §3.8; the r04 report |
+| §7.3 | Reconcile (2026-12-17, web `7ad3c23`): the tiles' skip in Swift, `(TrackerPage.figureSpec(…, where: .head, running: nil, …) ?? []) + [TrackerPage.planFigureSpec(tracker, cal:)].compactMap { $0 }`: `figureSpec` gives `[FigureSpec]?` and ignores the live seconds, `planFigureSpec` one `FigureSpec?` (nil for a number goal) | 05 §2.5.14, §3; `TrackerBody.jsx` line 395, `trackerPage.js#figureSpec`; the 05v item |
+| §7.14 | Reconcile (2026-12-17, web `7ad3c23`): `pace.rows` is `[]` past the date, for a met plan whose `reachedOn` doesn't print (C-237: the web throws a `TypeError`) and with `again` alone; Start again calls `GoalPace.startAgainGoal(tracker, now:, cal:)`, and nil or the same goal writes nothing and toasts nothing; the toast's words are 05's `TrackerPage.goalRowWords(after, now:, cal:, locale:, viewer:)` (05 §2.5.1), not 04's | `TrackerBody.jsx#GoalPlan`, `goalPace.js#paceRows`, `trackerPage.js#goalPlanSections` at `7ad3c23`; 04 §2.21, §3.12; 05 §2.5.1, §2.5.14; the 04v and 05v items |
+| §10.9 | Reconcile (2026-12-17, web `7ad3c23`): `LibrarySectionView`'s `headingLevel` stays at 14 §6.5's default 2 (the web passes none) and `bare` is true on a lone section's page; what rides in `fields` as 07 fact 23 gives it (nil with no new shape; else the input method, unit and precision, `goal` whenever the goal has a type and isn't a count goal, a streak's as an unchanged copy, and `metrics` on the targets each branch reads), where it said "neither key when nothing was re-written" (the hook's own comment, which its code doesn't follow); five vectors | `useConnectionEditor.js` lines 161 to 256, `TrackerSettings.jsx` line 239, `LibrarySection.jsx` at `7ad3c23`; 07 fact 23; 14 §6.5; r12 `conn.mjs` (0607v's, re-run); the 0607v and v14-model items |
+| §10.11 | Reconcile (2026-12-17, web `7ad3c23`): `adoptConnection` takes `fields`' input method, unit (an empty one clears the draft's) and precision, and `goal` and `metrics` whenever `fields` carries them, into the draft and its baseline; the goal form starts over for a streak's unchanged copy too | `useTrackerSettings.js#adoptConnection` lines 327 to 359 |
+| §11.4 | Reconcile (2026-12-17, web `7ad3c23`): `LibraryDraftFields(library:, backfill:)` as 14 §9.7 declares it (the draft's `Library.libraryOf(substrate:connection:)` and its `connectionBackfill`, on at the start from `pickLibrary`) | 14 §9.7; `LibraryDraftFields.jsx`, `trackerForm.js#pickLibrary` |
+| §13, §13.1 | Reconcile (2026-12-17, web `7ad3c23`): `GoalFields.jsx`'s `fmt`, `nudges`, `measuredStepper`, `startGoal`, `startOn`, `readsAs` and `MOVING_HOURS` are 12's, in `GoalFormState` (`Util/Goals/GoalFormState.swift`); the `GoalForm` row (04's `Util/Goals/GoalForm.swift`) ports `goalForm.js` alone | 04 §2.9 (r04's decision); 00 §4.1, C-204; `GoalFields.jsx`, `MetricsEditor.jsx` line 48 |
+| §13, this log | Reconcile (2026-12-17, web `7ad3c23`): three table cells this round wrote held a pipe inside code (`TrackerPage`'s `mainAction` label, and the `?kind=` lists in the §1.1, §1.2 and §11.1, §11.2 rows), which splits a Markdown table's row; reworded with "or" | the rows' pipe counts |
+| §7.2, §7.3, §7.5, §10.6, §11.3, §11.5, §8.4 | Reconcile (2026-12-17, web `7ad3c23`), checked and unchanged: `LibraryPartsView(tracker:headingLevel:)` in the body (a library, `history`, not compact, `editable`) and the iPad rail at level 2, as 14 §6.1; the plan's fields read `GoalPace.maxCheckpoints`, `dayText` and `GoalFormModel`; the twelve kinds, `?kind=books` and `?kind=films`; the who step offers no `A private space` for a library (`useCreateTracker.js` lines 77 to 87: its `spaces` is null for one), so 05's "the who step still draws A private space" is not carried; `.scrollFoot` and `.scrollEdges(.horizontal)` as 10 §6.5 | `TrackerBody.jsx` lines 378 to 436, `useCreateTracker.js`, `WhoFields.jsx#VisibilityChoice` at `7ad3c23`; 14 §6.1, §6.5, §9.7; 10 §6.5; the v14-screens, small-v, 05v and 101113v items |
+| §1.2 | Reconcile (2026-12-17, web `7ad3c23`): the movers name `openTrackerSettings(uri, section:, addCheckpoint:)`, `addCheckpoint: true` with `section: .goal` being the page's `Add` and `Add a checkpoint` | 11 §1.2; 00 §3.14; `TrackerBody.jsx#GoalPlan` line 180; the r11 item |
+| §7.14, §10.1 | Reconcile (2026-12-17, web `7ad3c23`): `Add` and `Add a checkpoint` call `openTrackerSettings(uri, section: .goal, addCheckpoint: true)`, which inserts the URI into 11's `RouteHints.addCheckpoint` (a `Set<String>`) as it pushes the Goal section; a received `…/edit/goal?add=checkpoint` inserts the same (11 §1.3); another section, or no router yet, sets nothing; the settings view takes it once as it appears, `hints.addCheckpoint.remove(uri) != nil`, only for `.goal` | 11 §1.2, §1.3; 00 §3.14; `TrackerSettings.jsx` lines 106 to 108; the r11 items |
+| §2.5, §13, verification log | Reconcile (2026-12-17, web `7ad3c23`): the one tap's Swift is `OneTap.action(for:entries:running:now:cal:)` (05 §2.17), with the row's minute `now` and no default, where it named `OneTap.oneTapFor(tracker, entries, running)`; the verification log's one-tap conflict is marked settled | 00 §5's rename table (row 12); 05 §2.17; C-31; the r05 item |
+| §7.3.2, §9.3, §13 | Reconcile (2026-12-17, web `7ad3c23`): the Goal row of your own and someone else's tracker calls 05's `TrackerPage.goalRowWords(_:now:cal:locale:viewer:)` with the page's `now` (no default; the web reads the real clock); §13's `TrackerPage` row names it | 05 §2.5.1; `TrackerBody.jsx` line 235, `RemoteTracker.jsx` line 253; C-31; the r05 item |
+| §7.13, §8.2, §8.4 | Reconcile (2026-12-17, web `7ad3c23`): the import sheet's gone, archived or not-a-workout state, the photo viewer with one photo and the match sheet keep the head's × beside the foot's `Close`; both close, and the foot's carries `.keyboardShortcut(.cancelAction)` (with several photos, no foot `Close`, the × carries it) | 10 §9.7's foot `Close` rule; `ImportSheet.jsx` lines 52 to 63, `PhotoViewer.jsx` lines 78 to 108, `MatchSheet.jsx` lines 63 to 75, `Sheet.jsx` (`showClose = true`) at `7ad3c23`; the r10 item |
+| §8.3 | Reconcile (2026-12-17, web `7ad3c23`): `resolveMilestones` is 04's `project.js` (`ProjectModel`, 04 §3.8), over its `ProjectModel.goalPartsHold(_:entries:partsState:)`, which asks 08's `privatePartsHold`, where it named 05's `project.js` and 08's `goalPartsHold` | `project.js` lines 23 to 46 at `7ad3c23`; 00 §4.1 (`Util/Project/Project.swift`, owner 04); 04 §3.8; the r04 item's name |
+| §10.5.3 | Reconcile (2026-12-17, web `7ad3c23`): a total's check is 04's `DatasetSchema.isValidExpr(_:fieldKeys:)` over `numericFieldKeys`, on the trimmed expression when it isn't empty, where it named `RollupParser.isValid`; the editor's own sentence is all a bad total shows, and `RollupParseError`'s message is never drawn; five vectors | `FieldsEditor.jsx#Total` lines 350 to 387, `dataset.js#isValidExpr` line 261, `analytics.js#parseRollupExpr` at `7ad3c23`; 04 §2.8.3, §3.8; the TrackerKit K2.2 final report's Rollup corrections (`tk3/final/report.md`); scratch `reconcile/f12/rollup-editor.mjs` |
+| §13 | Reconcile (2026-12-17, web `7ad3c23`): the `GoalFormState` bullet names its file, `Util/Goals/GoalFormState.swift` (owner 12), where the stepper helpers and `planLook` sit | 00 §4.1; 04 §2.9; the r04 item |
+| §10.9, §13, §13.1, §2.5, §7.14 | Reconcile (2026-12-17, web `7ad3c23`), checked and unchanged: the `GoalForm` row lists `goalForm.js` alone and §13.1 puts `fmt`, `nudges`, `measuredStepper`, `startGoal`, `startOn`, `readsAs` and `MOVING_HOURS` in `GoalFormState`; §2.5 and §7.14 read `ProjectModel.goalPartsHold`; §10.9 states 07 fact 23's `fields` with no "neither key" left; Start again's toast reads 05's `goalRowWords` with the page's `now` (all applied by the rows above this pass's) | the r04, rREADME and r05 items |
+| §12.3 item 14, For 00 and the README | Critic (2026-12-18): the `--variant pace` shots are five, `detail:Run`'s `tracker-run-pace` after the four, Run's weekly total drawing no pace, as the bench names them and 00 C-200 lists them | check-preview-social.mjs lines 2152 to 2153; `scripts/preview/fixture.mjs` Run's goal (`period: 'week'`, `scope: 'current'`); `goalPace.js#buildsOverTime` line 115; 00 C-200 |
+| §1.2, this log, For 00 and the README | Critic (2026-12-18): the mover is `OverlayCenter.openLibrarySheet(_ trackerUri: String, uri: String? = nil, film: FilmWork? = nil)`, as 11 §1.2 and 00 §3.14 declare it, which these screens call with the tracker's URI alone; the §1.1, §1.2 row and #176's "Other specs must carry" bullet name it `openLibrarySheet(_:uri:film:)` | 11 §1.2; 00 §3.14; `overlays.js#openLibrarySheet` at `7ad3c23` |
+| §10.4, §11.7 | Critic (2026-12-18): the Swift call is 05's `TrackerForm.logsItself(kind: TrackerForm.kindOf(draft))`, with the `kind:` label 00 §5 fixes (never C-8's `Connections.logsItself(_:device:)`) | 05 §3 (`TrackerForm`); 00 §5; `DetailsFields.jsx` line 74, `useCreateTracker.js` line 90 |
+| §10.9 | Critic (2026-12-18): a hand-built connection that matches a library's is open in this file's §12.4 and 14 §11 (14 has no §12) | 12 §12.4; 14 §11 item 3 |
+| For 00 and the README | Critic (2026-12-18): P9.2's "Other specs must carry" bullet asks 10 for `ProgressBar(mark:)` and `SolidHero`'s `progress.mark` alone; the `.onCard` card is `settings/Form.module.css`'s, a screen's style §10.6 draws itself, and 10 carries no such primitive | 10's update log (`7ad3c23` round: "Not this file's: the `.onCard` card"); 12 §10.6 "The plan" item 3 |
+| Front matter, §7.14 | Critic (2026-12-18): an Undo toast's action is `ToastAction(label: "Undo", perform:)`, the label 00 §3.12 and 02 §3.8 declare (00 §5 maps `tone:` and seconds, not `run:`) | 00 §3.12; 02 §3.8 |
+| §10.6 | Critic (2026-12-18): the checkpoint Remove toast's action is `ToastAction(label: "Undo", perform:)` too, the one init 00 §3.12 and 02 §3.8 declare (`perform:` has no default), its `perform` the Undo item 5 states | 00 §3.12; 02 §3.8; `GoalPlanFields.jsx#remove` lines 170 to 190 at `7ad3c23`; the fourth-pass critic's J1 |
+| §10.6 "The plan" item 3, §13 | Update (2026-12-18, K2.2 wave 3): the marks are 04's `GoalFormModel.checkpointIssues(_:_:now:)` as built: no `detail:` argument, one `GoalPace.CheckpointIssue` per row (`issue`, and `prior` with `order`), the JS's `{ detail: true }`, the plain list `.map(\.issue)`; §13's `GoalForm` row says the same in place of `checkpointIssues` (`detail:`) | `GoalForm.swift` lines 842 to 855 and `GoalPace.swift` lines 257 to 267 at `8075ecc8`; `GoalFormTests.whatTheEditorMarksAndWhereAddStarts`; `goalForm.js#checkpointIssues` lines 414 to 420 and `GoalPlanFields.jsx` line 127 at `7ad3c23` (Node 22, `TZ=Europe/London`, `now` 17 Dec 2026 12:00 UTC: the plain list `["past","late","",""]`, with `detail` `[{"issue":""},{"issue":"order","prior":12}]`; scratch `k3fold/f12/issues.mjs`); 04 §3.5; the build's final report, items 23 and 41 |
+| §13 | Update (2026-12-18, K2.2 wave 3): the `GoalForm` row names `resolveBinding` and `bindingOptions` with the JS's fourth argument, the `tracker`, in Swift `tracker: TrackerRef?` or C-183's `subject: WorkoutSubject?`; neither runtime has a `spec:` argument there | `goalForm.js#resolveBinding` line 140 and `#bindingOptions` line 161 at `7ad3c23` (the same at `ddecb23`); `GoalForm.swift` lines 392 to 445 at `8075ecc8`; 04 §3.5; C-183; the build's final report, item 24 |
+| §13 | Update (2026-12-18, K2.2 wave 3): `GoalFormState` reads 04's model through one `GoalFormModel(cal:locale:viewer:)`, which the view model builds from `storeClock`'s `cal` and `locale` and `store.unitsViewer` (the owner's units, as the Metrics editor's); the model's instance methods are called on it, and `goalKinds`, `reachAggs`, `defaultAgg`, `bindingId`, `nextCheckpoint`, `signature`, `targetSpan` and `durationWords` are statics on the type, as are its constants (`perDay`, `kindWords`, `options`, `checkpointNameMax`) | `GoalForm.swift` lines 272 to 283 at `8075ecc8` (`GoalFormTests` builds `GoalFormModel(cal: london, locale: en, viewer: metric)`); 04 §3.5; 00 §3.8, C-31, C-122; the build's final report, item 25 |
+| §10.6 | Update (2026-12-18, K2.2 wave 3): the `GoalFormViewModel` bullet says `GoalFormState` (§13) holds the form's reducer and the `GoalFields.jsx` helpers the section names (`startGoal`, `startOn`, `readsAs`, `TIME_HOURS`, `MOVING_HOURS`, `measuredStepper`, `fmt`, `nudges`), none of them in 04's `GoalForm.swift`; checked and unchanged: §13's bullet and §13.1's rows already place them in TrackerKit's `Util/Goals/GoalFormState.swift` (owner 12, 00 §4.1), not the app target | `GoalForm.swift` header ("NOT HERE", lines 33 to 36) at `8075ecc8`; 04 §2.9; 00 §4.1; the build's final report, "Left out on purpose" item 7 |
+| §13 | Critic (2026-12-18, wave 3 fold): the `GoalFormState` bullet and its Update row list every public static of `GoalFormModel`: the functions `goalKinds`, `reachAggs`, `defaultAgg` (the JS's `goalKindsFor`, `reachAggFor` and `defaultAgg`, which `GoalFields.jsx` line 398 and `useGoalForm.js` lines 96 to 97 read at `7ad3c23`), `bindingId`, `nextCheckpoint`, `signature`, `targetSpan` and `durationWords`, and the constants `perDay`, `kindWords`, `options` and `checkpointNameMax`, where three of the functions read as the whole list | `GoalForm.swift` lines 289, 292, 301, 322, 333, 340, 350, 485, 870, 1070, 1079 and 1115 at `8075ecc8` (`public static`; `checkpointNameBytes` line 324 is internal); 04 §3.5's `GoalFormModel` block; the wave 3 fold critic's cA-6 |
+
+### For 00 and the README
+
+- **New Swift files** (00 §4.3, app target, owner 12):
+  `Tracker/Screens/Tracker/GoalPlanView.swift` (§7.14) in the
+  `Tracker/Screens/Tracker/` row, and
+  `Tracker/Screens/TrackerSettings/GoalPlanFields.swift` (§10.6, "The
+  plan") in the `Tracker/Screens/TrackerSettings/` row. No new TrackerKit
+  file: the plan's pure helpers (`timeHours`, `countUnit`, `planLook`,
+  `currentFigure`, `checkpointNameExample`) go in 12's own
+  `Util/Goals/GoalFormState.swift` (00 §4.1), and their vectors (§10.6)
+  in the existing suite `GoalFormStateTests`. The page models are 05's
+  (`TrackerPage`, `BoardTiles`, `TrackerForm`) and the plan's rules 04's
+  (`GoalPace`, `GoalFormModel`), in their suites.
+- **C-200 and C-203** (for the reconcile stage to extend): C-200's list
+  gains P9.2's page parts (the head's `Since` label, mark and pace note,
+  Pace and Checkpoints with Start again and Add, the pace on rows, tiles
+  and the inspector; 12 §2.5, §4.4, §4.6, §7.6, §7.14) and C-203's the
+  Goal section's plan (Counts, By when, Checkpoints; 12 §10.6) and the
+  checkpoint blockers (§10.11, §11.5); the visual reference for both is
+  the harness's `--variant pace` (`detail:Books`, `detail:Sketchbook`,
+  `detail:Films`, `settings:Books/goal`, `detail:Run`:
+  `tracker-books-pace`, `tracker-sketchbook-pace`, `tracker-films-pace`,
+  `tracker-books-edit-goal-pace`, `tracker-run-pace`, Run's weekly total
+  drawing no pace, check-preview-social.mjs line 2152),
+  never run with `--variant library`.
+- **Markers**: none.
+- **Build plan**: no new item. A5.8 gains the head's mark and pace note,
+  Pace and Checkpoints with Start again and Add (12 §7.6, §7.14) and the
+  pace on rows and tiles (§2.5, §4.4); A5.9 the Goal section's plan
+  fields (§10.6) and Save's checkpoint blocker (§10.11); A5.10 the goal
+  step's blocker (§11.5). All three come after K2.2's wave 3 (04's
+  `GoalPace`, `GoalForm`, `GoalText`) and 05's page parts.
+- **Other specs must carry**: 10, `ProgressBar(mark:)` and `SolidHero`'s
+  `progress.mark` (the bar's tick, past its edges);
+  11 (and 00 §3), `RouteHints.addCheckpoint`, a one-shot seed keyed by
+  the tracker's URI, set by the page's Add and by a universal link
+  `…/edit/goal?add=checkpoint`; 04 §3.12,
+  the Swift names this file reads: `GoalPace.maxCheckpoints`, `dayText`,
+  `mapGoalFigures`, `checkpointProblemCount`, `buildsOverTime`,
+  `checkpointRow`, `paceShort`, `startAgainGoal`; 05,
+  `TrackerForm.checkpointBlocker`, `rescaleGoal` and the `TrackerPage`
+  pace exports.
+- **#176 (P10 and the scroll edges): no new Swift file for 12.** The
+  library's views are 14's (`Tracker/Screens/Tracker/Library/`, 14 §3.1,
+  names.md), placed by 12 in §7.3, §7.2's iPad rail, §10.9 and §11.4;
+  its models are 14's `Util/Trackers/Library.swift`. The scroll edges are
+  10's `.scrollFoot` and `.scrollEdges` (10 §6.5), placed in §7.2, §8.4,
+  §10.3 and §11.2.
+- **C-200 and C-203** (for the reconcile stage to extend, after the P9.2
+  item above): C-200's list gains P10's page parts (a library's row,
+  tile, one tap, head, `Kept in`, shelf or diary and foot; 12 §2.5, §4.4,
+  §4.6, §7.3, §7.4, §7.6) and C-203's New tracker's `Books` and `Films`
+  with `LibraryDraftFields` and settings' `LibrarySectionView` (§10.9,
+  §11.3, §11.4); their reference is `--variant library` (`detail:Books`,
+  `detail:Films`, `settings:Books`: `tracker-books-library`,
+  `tracker-films-library`; scripts/preview/README.md line 1648), never
+  run with `--variant pace`.
+- **C-204** needs no text change; `nameExample` gains a library's name
+  between a source's and a sport's (§10.4).
+- **00 §3.14** `FlowRoute.newTracker(step:kind:startIn:)`: the route
+  parser reads `?kind=auto|books|films` into 05's `KindID` `.auto`,
+  `.books` or `.films` and ignores any other kind (§11.1); 05's `KindID`
+  carries `.books` and `.films`.
+- **Markers**: none for #176 either. The three not-settled points are
+  §12.4's open lines, the port following the web.
+- **Build plan**: no new item. A5.8 gains a library's head, foot, `Kept
+  in` row and `LibraryPartsView` slot (12 §7) and its row, tile and one
+  tap (§2.5, §4.4); A5.9 settings' `LibrarySectionView` slot and the
+  check-in and lock-line rules (§10.5, §10.7, §10.9); A5.10 New tracker's
+  `Books` and `Films` (§11.3 to §11.7). Each comes after 14's model
+  (`Library`) and before 14's views are filled in; the phone foot, the
+  Save bar and New tracker's foot need 10's `ScrollFoot` first.
+- **Other specs must carry** (#176): 10, that the iPad New tracker foot
+  and the settings Save bar take `background: Palette.canvas` (the web's
+  `--canvas` from 1000px), so its "`Palette.page` for every foot" note
+  holds only on a phone, and that its caller list names 12 §7.2, §8.4,
+  §10.3 and §11.2; 11 (and 00 §3),
+  `OverlayCenter.openLibrarySheet(_:uri:film:)` and the `.library`
+  overlay kind, needing an account; 14,
+  `LibraryPartsView(tracker:headingLevel:)` (default 2) and
+  `LibrarySectionView(tracker:online:bare:)` as 12 calls them, and §11's
+  line for the hand-built connection; 05, `TrackerForm`'s twelve `KINDS`,
+  `logsItself`, `inputWords`, `createBlocker` and `previewModel` for a
+  library, and `Connections.KNOWN_SOURCES`' two; 02, `copyTracker`
+  re-stamping `connectedAt` and dropping `backfilledAt` on a library's
+  copy too (§9.3).
+- **The reconcile (r12): 00 §4.1.** The `Util/Goals/GoalFormState.swift`
+  row (owner 12) gains the Goal section's stepper helpers, which 04 §2.9
+  leaves to this file: `fmt`, `nudges`, `measuredStepper` (also read by
+  the Metrics editor), `startGoal`, `startOn`, `readsAs` and
+  `MOVING_HOURS`, beside `timeHours`, `countUnit`, `planLook`,
+  `currentFigure` and `checkpointNameExample` (§13). No new Swift file,
+  suite, ruling or owner question; markers: none.
+- **The reconcile (r12): build plan.** A5.8's Pace and Checkpoints
+  (`GoalPlanView`, §7.14) also read 04's `ProjectModel.goalPartsHold`
+  (04 §4 step 11, wave 4), so they come after K2.4a (04's wave 4) as
+  well as K2.2's wave 3. 04's placing of `CheckinFlow` (04 §4 row 20, wave 4) changes
+  nothing here: the settings preview's `cardStart` reads
+  `CheckinFlow.amountStart`, which K2 builds before any A5 step.
+- **The reconcile (r12): other specs must carry.** 05 §2.3.3 (its last
+  sentences) and its "#176, what other specs must carry" bullet: New
+  tracker's who step offers no `A private space` for Books or Films
+  (`useCreateTracker.js` makes `spaces` null for a library, and a space
+  chosen before reads as the account default), so `createBlocker`'s
+  `Books and films can’t go in a private space` is a backstop New tracker
+  never reaches (12 §11.5), not what refuses the choice.
+- **The reconcile (f12).** No new Swift file, suite, ruling, owner
+  question or build-plan item; markers: none. This file now calls the
+  names 00 and the other specs already fix: 00 §5's rename table's
+  `OneTap.action(for:entries:running:now:cal:)` (§2.5, §13), 11 §1.2's
+  mover `openTrackerSettings(_:section:addCheckpoint:)` with 00 §3.14's
+  `RouteHints.addCheckpoint` (§1.2, §7.14, §10.1), 05 §2.5.1's
+  `TrackerPage.goalRowWords(_:now:cal:locale:viewer:)` (§7.3.2, §9.3),
+  04 §3.8's `ProjectModel` and `DatasetSchema.isValidExpr(_:fieldKeys:)`
+  (§8.3, §10.5.3) and 10 §9.7's foot `Close` rule (§7.13, §8.2, §8.4).
+  Other specs must carry: nothing (04 §2.8.3 already says the rollup
+  editor shows its own sentence, and 10 §9.7 already names the import
+  sheet, the match sheet and the photo viewer).
+- **The critic (x12).** No new Swift file, suite, ruling, owner
+  question or build-plan item; markers: none. 00 C-200's `--variant
+  pace` list and §12.3 item 14 both name `tracker-run-pace`; the mover
+  this file calls is 11 §1.2's and 00 §3.14's
+  `openLibrarySheet(_:uri:film:)`, and the New tracker predicate 00 §5's
+  `TrackerForm.logsItself(kind:)`. Other specs must carry: nothing.
+- **K2.2 wave 3 (f12).** No new Swift file, suite, ruling, owner
+  question or build-plan item; markers: none. This file now states 04's
+  `GoalFormModel.checkpointIssues(_:_:now:)` as built (no `detail:`;
+  `[GoalPace.CheckpointIssue]`, `issue` and `prior`; §10.6 "The plan"
+  item 3, §13), `resolveBinding` and `bindingOptions` with `tracker:` or
+  `subject:` (§13), `GoalFormState`'s one `GoalFormModel(cal:locale:viewer:)`
+  (§13) and, in §10.6, that the `GoalFields.jsx` helpers and the reducer
+  are `GoalFormState`'s (00 §4.1's row already names them). Other specs
+  must carry: nothing (04 §3.5 already shows the signatures as built).
+
+### Merge (2026-12-18: main d56a583, #179's GPX scanner)
+
+Main moved from `7ad3c23` to `d56a583` with #179: `routeParse.js`'s GPX
+tokenizer became a linear scanner (with a TEST-ONLY `gpxTokensForTest`),
+`check-routes.mjs` gained two groups, and `data-map.md` §4.10's routes row
+names the new export; 09 alone cites those parts (00's Web baseline). None
+of this spec's web files changed, so nothing in it changes but the front
+matter, which now names main (`git diff 7ad3c23e d56a5833`).

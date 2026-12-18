@@ -7,7 +7,9 @@ notes) the screens in `11-*`, `12-*` and `13-*` should use. Data-layer, HealthKi
 Intents details live in `01-model.md`, `02-store.md`, `03-services.md`,
 `20-healthkit.md` and `21-appintents-siri.md`. This file only touches them where the
 project structure has to serve them (targets, entitlements, Info.plist keys, package
-layout).
+layout). It follows the web at `7ad3c23` (main after #177, P9.2 and P9.3, and #176,
+P10 Books and Films and the scroll edges); the update logs at the end say what each
+web change needed here.
 
 ## 0. Verification legend
 
@@ -1897,6 +1899,93 @@ Guidance:
 - `ConcentricRectangle` **[V26]** and `GeometryProxy.concentricCornerRadii` **[V27]** match
   corner radii to the container (sheet, device corners).
 
+**Scroll edges: what 10 §6.5 rests on, to check on the Mac** (web `7ad3c23`, #176). 10
+draws its own fades: `.scrollEdges(_:)`, a mask on a box that scrolls inside a page, and
+`ScrollFoot`'s fade above a bar placed with `.scrollFoot(…)`. Both are measured with
+`onScrollGeometryChange`. Neither sets nor wraps `scrollEdgeEffectStyle(_:for:)`, which
+stays at `.automatic` for the native chrome (the tab bar and its bottom accessory,
+navigation bars, toolbars). The declarations, from Apple's DocC JSON fetched 2026-12-18
+(none deprecated):
+
+```swift
+nonisolated func onScrollGeometryChange<T>(for type: T.Type, of transform: @escaping (ScrollGeometry) -> T,
+    action: @escaping (T, T) -> Void) -> some View where T : Equatable              // [Vold] iOS 18
+struct ScrollGeometry   // Equatable, Sendable; contentOffset: CGPoint, contentSize: CGSize,
+                        // contentInsets: EdgeInsets, containerSize: CGSize, visibleRect and bounds: CGRect   [Vold] iOS 18
+nonisolated func scrollIndicatorsFlash(onAppear: Bool) -> some View                 // [Vold] iOS 17
+nonisolated func scrollIndicatorsFlash(trigger value: some Equatable) -> some View  // [Vold] iOS 17
+nonisolated func onContinuousHover(coordinateSpace: some CoordinateSpaceProtocol = .local,
+    perform action: @escaping (HoverPhase) -> Void) -> some View                     // [Vold] iOS 17
+@frozen enum HoverPhase   // .active(CGPoint), .ended                                   [Vold] iOS 16
+nonisolated func safeAreaInset<V>(edge: VerticalEdge, alignment: HorizontalAlignment = .center,
+    spacing: CGFloat? = nil, @ContentBuilder content: () -> V) -> some View where V : View   // [Vold] iOS 15
+nonisolated func safeAreaBar(edge: VerticalEdge, alignment: HorizontalAlignment = .center,
+    spacing: CGFloat? = nil, @ContentBuilder content: () -> some View) -> some View  // [V26] not used
+nonisolated func scrollEdgeEffectHidden(_ hidden: Bool = true, for edges: Edge.Set = .all) -> some View   // [V26] not used
+nonisolated func mask<Mask>(alignment: Alignment = .center, @ContentBuilder _ mask: () -> Mask) -> some View
+    where Mask : View                                                               // [Vold] iOS 15
+class var coalesced: GCKeyboard? { get }   // GameController [Vold] iOS 14; GCKeyboardDidConnect and
+                                           // GCKeyboardDidDisconnect post on the main thread
+```
+
+What the docs say that 10 leans on. `onScrollGeometryChange` runs its action only when the
+transformed value changes (the web's "writes only when the answer changes", 10 §6.5), and neither
+closure is `@Sendable`. With several scroll views below the modifier, only the first calls
+back and a runtime issue is logged. `contentOffset` "may extend before zero or beyond the
+content size when the content insets of the scroll view are non-zero or when rubber
+banding"; `contentInsets` added to `contentSize` give the whole scrollable space;
+`containerSize` is the scroll view's own size. Only indicators configured to be visible
+flash, so a page that flashes keeps its indicators (`.scrollIndicators(.hidden)` leaves
+nothing to flash), and `trigger:` flashes every scroll view inside the modified view.
+`safeAreaBar` "extends the edge effect of any scroll views affected by the inset safe
+area"; `safeAreaInset`'s page says only that it adjusts the safe area.
+
+Check on a device with the 27 SDK, each **[?]**:
+
+1. **Offsets.** 10 reads a box's position as `contentOffset + contentInsets.top`
+   (`.leading` sideways), its length as `contentSize` plus both insets, and a foot's bar
+   top as `contentOffset.y + containerSize.height − contentInsets.bottom`. So it assumes
+   UIKit's origin (`contentOffset.y == −contentInsets.top` at rest at the top), insets that
+   hold the safe area and a `.safeAreaInset` bar's height, and a `containerSize` that runs
+   on under that bar. Check that a sheet's body (10 §9.7) and the Ledger (10 §9.9) at rest
+   at their start show no start fade, and at their end no end fade; and that a page with a
+   foot shows its fade only while rows run on under the bar, and none at its end. Check a
+   bounce too: `ScrollEdgeState.box` holds the position to the scroll range (10 §6.5), so
+   a pull past a box's top shows no start fade while it bounces, and a box whose content
+   fits shows none; check that the offsets do run before zero there, as DocC says.
+2. **A `List` or a `Form`**, a scroll view the system builds: the modifier reads its
+   geometry with the same origin (11 §7.1's check-in setup, "a `Form`/scroll of
+   sections", with its Save bar).
+3. **Nested scroll views.** `.scrollFoot` on a page's `ScrollView` that holds a sideways
+   one with its own `.scrollEdges(.horizontal)` (12's game tracker page: its foot, 12
+   §7.4, and the scorecard, 12 §8.4): each modifier reads its own scroll view, and no
+   runtime issue is logged.
+4. **`scrollIndicatorsFlash`** stands in for the web's flow arrow: `.scrollFoot(hint:)`
+   flashes on appear when there is a hint and again when the hint changes (the steps of
+   New tracker, first run and Start something together). Check that the indicator
+   flashes when a step opens with content under the foot, and what it does when the step
+   fits (the web's arrow needs more than 16 px hidden). A step holding a sideways
+   scroller would flash that one too.
+5. **`onContinuousHover`** (10 §9.4, `StarRating`): an iPad pointer gives
+   `.active(location)` in `.local` space, the space of the row's
+   `.onTapGesture(coordinateSpace: .local)`, and `.ended` when it leaves; touch never
+   fires it. Check too whether an Apple Pencil hovering over the row fires it: the web
+   previews for a mouse only (`pointerType === 'mouse'`, `StarRating.jsx`).
+6. **The system's edge effect beside 10's bars.** Concept D's foots are
+   `.safeAreaInset(edge: .bottom, spacing: 0)`, not `safeAreaBar`, so 10 assumes the
+   system draws no edge effect at a foot's top edge and the drawn 32 pt fade is the only
+   one. Check it on a page whose tab bar is hidden (the tracker page's foot, 11 §2.3).
+   Then with the tab bar showing: 11 §7.1's and 12 §10.3's Save bars sit above it as
+   `.safeAreaInset` bars. Check where the tab bar's edge effect is drawn: at the tab
+   bar's top, under the opaque Save, or at the top of the bottom safe area, beside the
+   drawn fade. 11 §2.3's default is to accept what the system draws there; if it doubles
+   the fade, `scrollEdgeEffectHidden(_:for:)` exists, and using it is 10 §6.5's call.
+7. **A mask over the focus effect.** 10 lifts every fade and mask while a hardware
+   keyboard is connected (11 reads `GCKeyboard.coalesced`), on the grounds that a
+   `.mask` would dim the system's focus effect, drawn in the view's own layer, and that
+   SwiftUI gives a container no reading of focus inside it. Check whether a mask dims
+   the focus effect.
+
 ### 6.7 Lists, reordering and swipe actions (iOS 27)
 
 ```swift
@@ -2694,6 +2783,11 @@ for new adoption" rather than deprecated (use the Swift `MetricManager`, iOS 27)
     after `stopAccessingSecurityScopedResource()` (§6.18 avoids mapping).
 13. The largest GPX and FIT files an iPhone reads in memory without trouble (§6.18: no
     cap, as the web's worker has none).
+14. The scroll edges' SwiftUI on the 27 SDK (§6.6, "Scroll edges: what 10 §6.5 rests on"):
+    the offsets `onScrollGeometryChange` reads, on a `List` and with nested scroll views;
+    `scrollIndicatorsFlash`; `onContinuousHover` under a pointer and a Pencil; the
+    system's edge effect beside a `.safeAreaInset` bar, with and without the tab bar; a
+    mask over the focus effect.
 
 ---
 
@@ -2711,6 +2805,7 @@ Primary (Apple, fetched as DocC JSON or HTML on 2026-10-20):
 - WWDC26 "What's new in Swift" (262): https://developer.apple.com/videos/play/wwdc2026/262 ; "Modernize your UIKit app" (278): https://developer.apple.com/videos/play/wwdc2026/278/ ; "Dive into lazy stacks and scrolling" (321): https://developer.apple.com/videos/play/wwdc2026/321/ ; iOS guide: https://developer.apple.com/wwdc26/guides/ios/
 - Symbol pages (all under https://developer.apple.com/documentation/): `swiftui/state()`, `swiftui/contentbuilder`, `swiftui/view/glasseffect(_:in:)`, `swiftui/glasseffectcontainer`, `swiftui/glass`, `swiftui/glasseffecttransition`, `swiftui/primitivebuttonstyle/glass(_:)`, `swiftui/view/tabbarminimizebehavior(_:)`, `swiftui/tabrole/prominent`, `swiftui/toolbars`, `swiftui/view/toolbarminimizationbehavior(_:for:)`, `swiftui/toolbarcontent/visibilitypriority(_:)`, `swiftui/toolbaroverflowmenu`, `swiftui/toolbaritemplacement/topbarpinnedtrailing`, `swiftui/view/toolbarverticalbehavior(_:)`, `swiftui/dynamicviewcontent/reorderable()`, `swiftui/view/reordercontainer(for:isenabled:move:)`, `swiftui/reorderdifference`, `swiftui/reordering-items-in-lists-stacks-grids-and-custom-layouts`, `swiftui/view/swipeactionscontainer()`, `swiftui/view/alert(error:actions:)`, `swiftui/view/confirmationdialog(_:item:titlevisibility:actions:)`, `swiftui/navigationtransition/crossfade`, `swiftui/view/asyncimageurlsession(_:)`, `swiftui/arrangementview`, `swiftui/preview(_:traits:arguments:body:)`, `swiftui/tab`, `swiftui/presentationdetent`, `photosui/photospicker`, `authenticationservices/webauthenticationsession`, `authenticationservices/aswebauthenticationsession/callback`, `bundleresources/information-property-list/uidesignrequirescompatibility`, `bundleresources/information-property-list/uiappfonts`, `packagedescription/swiftsetting/defaultisolation(_:_:)`
 - Added 2026-12-16 for §6.18 and §6.19 (DocC JSON under https://developer.apple.com/tutorials/data/documentation/): `swiftui/view/fileimporter(ispresented:allowedcontenttypes:allowsmultipleselection:oncompletion:)`, `…:oncompletion:oncancellation:)`, `foundation/url/startaccessingsecurityscopedresource()`, `uniformtypeidentifiers/uttype-swift.struct`, `…/init(importedas:conformingto:)`, `…/init(exportedas:conformingto:)`, `…/init(filenameextension:conformingto:)`, `…/xml`, `uniformtypeidentifiers/defining-file-and-data-types-for-your-app`, `bundleresources/information-property-list/utimportedtypedeclarations` (and its `uttypeidentifier`, `uttypeconformsto`, `uttypetagspecification` subpages), `…/cfbundledocumenttypes`, `…/lssupportsopeningdocumentsinplace`, `swiftui/shape`, `swiftui/shape/path(in:)`, `swiftui/path`, `swiftui/path/addlines(_:)`, `swiftui/path/init(ellipsein:)`, `swiftui/strokestyle`, `swiftui/canvas`, `swiftui/view/accessibilityelement(children:)`, `swiftui/view/accessibilityaddtraits(_:)`, `swiftui/accessibilitytraits/isimage`
+- Added 2026-12-18 for §6.6's scroll edges (DocC JSON under https://developer.apple.com/tutorials/data/documentation/): `swiftui/view/onscrollgeometrychange(for:of:action:)`, `swiftui/scrollgeometry` (and its `contentoffset`, `contentinsets`, `containersize`, `contentsize`, `visiblerect`, `bounds` subpages), `swiftui/view/scrollindicatorsflash(onappear:)`, `swiftui/view/scrollindicatorsflash(trigger:)`, `swiftui/view/oncontinuoushover(coordinatespace:perform:)`, `swiftui/hoverphase`, `swiftui/view/safeareainset(edge:alignment:spacing:content:)-4s51l`, `swiftui/view/safeareabar(edge:alignment:spacing:content:)-9hwgb`, `swiftui/view/scrolledgeeffectstyle(_:for:)`, `swiftui/view/scrolledgeeffecthidden(_:for:)`, `swiftui/scrolledgeeffectstyle`, `swiftui/view/mask(alignment:_:)`, `gamecontroller/gckeyboard/coalesced`, `gamecontroller/gckeyboarddidconnectnotification`, `gamecontroller/gckeyboarddiddisconnectnotification`
 - apple/xcode-project-format (0.1.0): https://github.com/apple/xcode-project-format , docs: https://swiftpackageindex.com/apple/xcode-project-format/0.1.0/documentation/xcodeprojectformat
 
 Swift project:
@@ -3200,3 +3295,56 @@ them in this file's Apple-only half. Changes by section:
 - §4.8: Merge (2026-12-17): the Linux run's count, 487 tests in 45
   suites after the merge **[L]**.
 - §4.9: Merge (2026-12-17): the test count in the package row (487 in 45).
+
+### Update (2026-12-17: web 7ad3c23, #177's rest and #176)
+
+Read against `git diff 2ac5180 9c1794f` (#177) and `git diff 3ecea517 7ad3c23e` (#176) on
+every web file this spec cites, and against 10 §6.5, §9.4 and §12 item 16, 11 §2.3 and
+§7.1, 12 §7.4, §8.4 and §10.3, 13 §15.1 and 14 §6.6 as they stand. The new declarations
+were read from Apple's DocC JSON on 2026-12-18 (§9). Changes by section:
+
+- Front matter: Update (2026-12-17, web `7ad3c23`): the spec follows the web at
+  `7ad3c23`.
+- §6.6: Update (2026-12-17, web `7ad3c23`): "Scroll edges: what 10 §6.5 rests on, to
+  check on the Mac". The declarations of `onScrollGeometryChange(for:of:action:)` and
+  `ScrollGeometry` (iOS 18), `scrollIndicatorsFlash(onAppear:)` and `(trigger:)`,
+  `onContinuousHover(coordinateSpace:perform:)` (iOS 17), `HoverPhase`,
+  `safeAreaInset(edge:…)`, `safeAreaBar(edge:…)` and `scrollEdgeEffectHidden(_:for:)`
+  (iOS 26, neither used), `mask(alignment:_:)` and `GCKeyboard.coalesced`, each
+  **[Vold]** or **[V26]**, none deprecated; what their pages say that 10 leans on; and
+  seven device checks, each **[?]**, with what 10 assumes of it: the offsets and a
+  bounce, a `List` or `Form`, nested scroll views, the indicator flash, the hover under a
+  pointer and a Pencil, the system's edge effect beside a `.safeAreaInset` bar with and
+  without the tab bar (11's and 12's Save bars above it), and a mask over the focus
+  effect. The reconcile's packet (from 10, 11 and 13's verifier) asked for it.
+- §8: Update (2026-12-17, web `7ad3c23`): item 14 points to §6.6's checks.
+- §6.6: Reconcile: device check 1's bounce follows 10 §6.5's decision (`box` holds the
+  position to `0...max(room, 0)`; the web's `Math.abs` is for a right-to-left `scrollLeft`),
+  so a pull past a box's top shows no start fade; it checks that the offsets run before zero.
+- §9: Update (2026-12-17, web `7ad3c23`): the symbol pages read for §6.6, fetched
+  2026-12-18.
+
+**Checked and unchanged.** #177 changed none of the web files this spec cites
+(`tokens.css`, `base.css`, `RunningClock.jsx`, `useBootReveal.js`, `route.js`,
+`routeParse.js`, `RouteLine.jsx`, `RouteFigure.jsx`, `routeFiles.js`,
+`routeParse.worker.js`, `ImportSheet.jsx`, `oauth-client-backend.js`); its pace toward a
+goal is data and screens (04, 05, 12). #176 changed two of them: `tokens.css` gained
+`--fade-edge` and `--fade-foot`, two lengths and no colour, so §6.13's colours and the
+contrast test stand; `base.css` gained the scroll-edge mask, which is 10 §6.5's, and its
+#172 lines that the 2026-12-17 reconcile cites are unchanged. Books and Films add no
+target, entitlement, capability, Info.plist key or background mode: the catalogue
+(`https://bookhive.buzz`, `https://query.wikidata.org/sparql`) and the partners' records
+are HTTPS calls (14's `CatalogService` and `LibraryService`), so App Transport Security
+needs nothing, and 14's covers use §6.14's `AsyncImage`. CLAUDE.md still says status is never a colour (§6.6) and
+that images are downscaled to a JPEG of at most 2048px (§6.10); spec §4's 1000px
+breakpoint (§6.2) is unchanged. No Apple API this file already cited was re-researched,
+and no tag changed. Nothing here quotes app copy, `notEncrypted` or the app's name.
+
+### For 00 and the README
+
+- No new Swift file, suite, ruling or owner question from 23, and no build-plan change.
+- README, Known risks ("The scroll edges and the stars") and A4.2: the APIs they name as
+  "not in 23's verified list" now have their declarations in 23 §6.6 (DocC, 2026-12-18);
+  their behaviour stays unverified, and §6.6 lists the device checks (§8 item 14).
+  `GCKeyboard.coalesced`'s declaration is there too. The VoiceOver double-tap on
+  `StarRating` is 10's and not listed here.

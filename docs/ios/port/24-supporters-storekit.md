@@ -20,11 +20,13 @@ web `71efad6` until then). §5's server half is code now:
 `backend/api/appstore/*` and the Stripe changes, with
 `check-appstore.mjs` at 219 checks (184 as first built; PR #174's review
 added the claim, `trackerapp_claim_entitlement`, and checks of 027's
-text). Nothing is deployed and 027 is not
-applied (§5.11). Where a §5 code block differs from the built file, the
+text). Deployed with #174's merge, and 027 applied minutes after, the
+same day (§5.11). Where a §5 code block differs from the built file, the
 built file is the source of truth and the note before the block says how
 it differs. §6 to §9 are still spec (no Swift of this file is in `ios/`).
-The update log at the end lists every change.
+The update log at the end lists every change. The spec follows the web at
+`7ad3c23` (main after #177, which changed nothing here, and #176, which
+changed only the legal pages' words, §9.5).
 
 **Owner decision (2026-10-20).** On iOS people support the app by
 subscribing in the app through Apple's system (StoreKit). This replaces I-6's
@@ -67,7 +69,7 @@ elsewhere · 12 owner questions · verification log.
   link or web link in any storefront (§3.5). Someone who already supports on
   the web or Patreon sees a read-only line and is never offered a second
   payment.
-- **Server (S0.7, built, not deployed).** `trackerapp_supporters` becomes
+- **Server (S0.7, built and deployed, 027 applied; §5.11).** `trackerapp_supporters` becomes
   a public **view** (`did`, `status`) over a private
   `trackerapp_supporter_entitlements` table that holds Stripe, App Store
   and Patreon rows; a DID is a supporter while any of its rows is active
@@ -97,8 +99,8 @@ elsewhere · 12 owner questions · verification log.
 - **App Review.** The main risk is 3.1.2(a) "ongoing value" for a
   badge-only subscription (§3.4). Plan B, ready in App Store Connect but not
   submitted: a non-renewing "Supporter for a year" (I-47).
-- **Plan.** S0.7 (backend and SQL; built 2026-12-16, to be deployed in
-  §5.11's order), K3.8 (TrackerKit halves), N6.5 (StoreKit
+- **Plan.** S0.7 (backend and SQL; built 2026-12-16, deployed in §5.11's
+  order on 2026-12-17), K3.8 (TrackerKit halves), N6.5 (StoreKit
   in the app), F7.4 (App Store Connect and the sandbox run-through). Owner
   questions: I-47 plan B, I-48 Terms and Privacy policy URLs, I-49 a US-only
   web link.
@@ -107,8 +109,8 @@ elsewhere · 12 owner questions · verification log.
   `SupportModel.offers` stays `.unavailable` (nothing attaches StoreKit), so
   the Settings screen built in A5.15 shows the Support row only to existing
   supporters, read-only: exactly I-6's old default. The backend half (S0.7)
-  is built and can be deployed any time (§5.11's order); it changes nothing
-  the web shows except the App Store supporter line.
+  is deployed (§5.11); it changes nothing the web shows except the App
+  Store supporter line.
 
 ---
 
@@ -132,7 +134,7 @@ elsewhere · 12 owner questions · verification log.
 No migration after 016 touches the supporters table.
 
 That table is the web at `71efad6`, before S0.7. Since S0.7 (web
-`2ac5180` and this branch): `sql/027` turns `trackerapp_supporters` into
+`2ac5180`, merged to main with #174, `3ecea517`): `sql/027` turns `trackerapp_supporters` into
 the view of current supporters (§5.3); checkout takes the account from the
 session (a Bearer header or the `session_token` form field) and only
 `plan` from the form, and `supporterService.startCheckout` posts `{ plan,
@@ -2378,9 +2380,15 @@ process.exit(failures ? 1 : 0);
 
 ### 5.11 Deploy order and operations
 
-**State (2026-12-17): nothing is deployed and 027 is not applied**
-(`docs/SETUP.md` marks it ▢). The order below is `docs/SETUP.md`'s and
-`docs/SUPPORTERS.md`'s as built.
+**State (2026-12-17, later): steps 1 and 2 are done on the shared
+project.** The backend went live with PR #174's merge (no Stripe, App Store
+or Patreon settings yet, so the web's Support row stays hidden), and 027
+was applied minutes after as `trackerapp_027_supporters_apple`: the BEFORE
+APPLYING query listed nothing, and 016's table was empty, so no
+entitlement was copied. From here step 2's rule binds: never run the
+backend from before 027 again. Step 3 waits on F7.4, with the `APPSTORE_*`
+settings (§5.2). The order below is `docs/SETUP.md`'s and
+`docs/SUPPORTERS.md`'s as built, for any other project.
 
 1. Deploy the backend with the new env (§5.2; `APPSTORE_SANDBOX_BADGES`
    false in production, true only on a backend with its own Supabase
@@ -3842,6 +3850,19 @@ nothing outside the app reads support state, whichever account is active
   state and expiry against the DID). The widget's manifest is unchanged.
 - **App Privacy label:** Purchases → Purchase History: collected, linked to
   identity, App Functionality, not tracking.
+- **The label's other rows** are 25 §10.4's; the App Privacy answers
+  (§9.1 item 11) and the app's manifest are this section's row and those
+  together. One of them is **Search History**, for 14's book and film
+  search: collected, **not linked** to identity (the words go from the
+  device to Bookhive's or Wikidata's search with no account, 14 §0 item
+  7), App Functionality, not tracking; in the manifest,
+  `NSPrivacyCollectedDataTypeSearchHistory` with
+  `NSPrivacyCollectedDataTypeLinked` false. It is I-12's third item,
+  declared once the owner confirms it (default: declare it, not linked;
+  25 §12); until then its dictionary waits in the manifest's XML comment
+  (25 §10.4), and with no answer by F7.3 it goes in on its default
+  (00 C-80). The policy's *Bookhive and Wikidata* line (below) says the
+  same to people.
 - **Data kept:** only what §5.3's columns list. The backend never stores a
   JWS, price, currency or storefront, though the transaction carries them.
 - **Public:** only `did` and `status`, and only for a DID that supports
@@ -3871,8 +3892,25 @@ nothing outside the app reads support state, whichever account is active
   to delete it, named it in the short version ("in the iOS app, a random
   ID that links App Store purchases to your account") and added Patreon
   (the Supporters paragraph's member ID, the services, your choices, the
-  terms); `POLICY_DATE` stays December 17, 2026. The page is the web's
-  `/privacy`, the URL I-48's default names once it is deployed.
+  terms); `POLICY_DATE` stays December 17, 2026. #174's merge
+  (`3ecea517`) brought these lines to main, and #176 (`7ad3c23`, Books
+  and Films, D-31) added two items and changed one paragraph, with
+  `POLICY_DATE` still `December 17, 2026`: under *What you save in your
+  account*, "**Books and films:** a Books tracker saves the books you add
+  as Bookhive records, and a Films tracker saves the films you log, your
+  stars and reviews as Popfeed records, in your account, where those apps
+  read them. They’re public whatever the tracker’s own setting, and
+  deleting the tracker leaves them there: remove a book or a film in {app}
+  or in those apps."; under *Services we rely on*, "**Bookhive and
+  Wikidata:** when you look for a book or a film, the words you type go to
+  Bookhive’s or Wikidata’s search, and a book’s cover is loaded from where
+  Bookhive keeps it (such as Goodreads’ image servers), which means they
+  can see your IP address when it does."; and the terms' *Other services*
+  reads "{app} works with services we don’t run, such as your account
+  host, Bluesky, Bookhive and Popfeed. We aren’t responsible for them, and
+  their own terms apply." None of it touches the supporter lines. The
+  page is the web's `/privacy`, the URL I-48's default names once it is
+  deployed.
 
 ### 9.6 The StoreKit configuration file (`ios/Config/Tracker.storekit`)
 
@@ -4193,8 +4231,9 @@ session adds items first). The build proceeds on each default.
   is set.** The page exists in the web app since `ddecb23` (`/privacy`,
   from `src/constants/legal.js`; `POLICY_DATE` `December 16, 2026` at
   `2ac5180`), and S0.7 (2026-12-16) added the App Store lines (§9.5),
-  with `POLICY_DATE` `December 17, 2026` on this branch, waiting for
-  the owner's review; the default is unchanged and the question stays
+  with `POLICY_DATE` `December 17, 2026` on main since #174's merge
+  (`3ecea517`; still that date at `7ad3c23`, where #176 added the Books
+  and films lines, §9.5), waiting for the owner's review; the default is unchanged and the question stays
   open. 11 refines it with two owner questions, each touching 11, 13 and
   24 (and the first 25): I-74, how iOS shows the
   pages (default: the web pages in an in-app Safari sheet, which §8.2's
@@ -4754,3 +4793,66 @@ Connect.
   never the other way round, never run the pre-027 backend again, and,
   where an older backend is live with Stripe on, deploy the backend ahead
   of the merge.
+
+## Update log (2026-12-17: deployed, 027 applied)
+
+The backend from PR #174 went live with its merge, and `sql/027` was
+applied to the shared project minutes after, as
+`trackerapp_027_supporters_apple`, in §5.11's order: the BEFORE APPLYING
+query listed nothing; 016's table was empty, so no entitlement was
+copied; `trackerapp_supporters` reads as a view of `did` and `status`;
+anon and authenticated read the view and nothing else, through PostgREST
+too (401 on the three private tables, `trackerapp_supporters_016` and
+both functions); service_role holds what §5.3 grants. The live 016 table
+kept a policy 027 doesn't name (`Active supporters are public`, from the
+never-merged `trackerapp_025_review_fixes`): inert without a privilege,
+`docs/SETUP.md` §1 says why. No Stripe, App Store or Patreon settings
+are on the live backend yet, so nothing writes entitlements and the
+web's Support row stays hidden.
+
+| Section | Change | From |
+|---|---|---|
+| the update note under the title | deployed, 027 applied | this run |
+| §0 | the Server bullet "built and deployed, 027 applied"; the Plan bullet's S0.7; the closing bullet's backend half "is deployed" | this run |
+| §5.11 | the state: steps 1 and 2 done on the shared project; step 2's rule binds from here; step 3 waits on F7.4 with the `APPSTORE_*` settings | this run, `docs/SETUP.md`, `docs/SUPPORTERS.md` |
+
+No vector, code block or count changed. Carried into 00 §4.7's deploy
+line, the README's status line, S0.7's paragraph and item, `docs/SETUP.md`,
+`docs/SUPPORTERS.md` and CLAUDE.md's Deferred paragraph.
+
+### Update (2026-12-17: web 7ad3c23, #177's rest and #176)
+
+Read with `git diff 2ac5180 9c1794f` (#177) and `git diff 3ecea517 7ad3c23e` (#176) on every web
+file this spec cites. Three moved: `src/constants/legal.js` (#176's Books and films lines, below),
+and `scripts/preview/shoot.mjs` and `scripts/check-preview-social.mjs` (the pace and library
+variants; neither touches `--stripe` or a supporter fixture: `grep -i 'stripe\|support\|patreon'`
+on both diffs finds nothing). The supporter code (`backend/api/stripe/*`, `backend/api/appstore/*`,
+`backend/lib/supporters.js`, `appstore.js`, `appstore-db.js`, `sql/027`, `supporterService.js`,
+`useSupportInfo.js`, `SettingsRows.jsx`, `SupporterBadge.jsx`) is unchanged in both, so no vector,
+code block or count moved. #176's scroll edges reach the support sheet only through 10's sheet
+(`SheetScaffold`), which is 10's to carry. `POLICY_DATE` is `December 17, 2026` at `3ecea517` and
+`7ad3c23e` (`grep` on both), as it was on this branch.
+
+| Section | Change | From |
+|---|---|---|
+| the update note under the title | Update (2026-12-17, web `7ad3c23`): the spec follows the web at `7ad3c23` | this log |
+| §1.1 (after the file table) | Update (2026-12-17, web `7ad3c23`): S0.7's changes are on main since #174's merge (`3ecea517`), not "this branch" | `git log` (`3ecea517` is #174's merge) |
+| §9.5 | Update (2026-12-17, web `7ad3c23`): the `POLICY_DATE` history: #174's merge brought the lines to main, and #176 added "**Books and films:** …" (What you save in your account) and "**Bookhive and Wikidata:** …" (Services we rely on) and changed the terms' Other services ("… such as your account host, Bluesky, Bookhive and Popfeed. …"), verbatim; the date stays `December 17, 2026`; no supporter line changed | `src/constants/legal.js` at `7ad3c23` (lines 47, 91, 153; `POLICY_DATE` line 20); `git diff 3ecea517 7ad3c23e -- src/constants/legal.js` |
+| §12 I-48 | Update (2026-12-17, web `7ad3c23`): `POLICY_DATE` `December 17, 2026` on main since `3ecea517`, still so at `7ad3c23` | as §9.5 |
+| §9.5 | Reconcile (2026-12-17, web `7ad3c23`): **The label's other rows** are 25 §10.4's, and the App Privacy answers and the manifest are both lists together; among them **Search History** for 14's book and film search (collected, not linked, App Functionality, not tracking; `NSPrivacyCollectedDataTypeSearchHistory`, `Linked` false), declared by the default of I-12's third item while the owner's confirmation is pending | packet (r00); 00 I-12 (third item), C-80 and §2's privacy manifests row; 25 §10.4, §12; `catalogService.js` (no account, no key, never the backend); 14 §0 item 7, §2.8; Apple's `NSPrivacyCollectedDataType` reference (fetched 2026-12-18) |
+| §9.5 | Critic (2026-12-18): Search History is declared once the owner confirms I-12's third item (default: declare it, not linked), as 00 §2's privacy manifests row and C-80 say; until then its dictionary waits in the manifest's XML comment (25 §10.4) | 00 §2's privacy manifests row, C-80, I-12 (binding); 25 §10.4, §12; critic findings F2, F36 |
+| For 00 and the README | Critic (2026-12-18): the Search History bullet says 00 carries it as declared once the owner confirms I-12's third item, not by its default while pending | 00 §2's privacy manifests row, C-80; F36 |
+| §9.5, For 00 and the README | Critic (2026-12-18): F7.3 settles I-12's label confirmations with the owner, so Search History's dictionary waits in the manifest's XML comment until the owner confirms, and with no answer by F7.3 it goes in on its default (declared, not linked; 00 C-80) | 00 C-80 and §2's privacy manifests row (binding); README step 5 and F7.3; 25 §10.4, §12; third-pass findings H10 and H2 (24's part; one point, applied once) |
+
+### For 00 and the README
+
+- No new Swift file, suite, ruling or owner question from 24, and no build-plan change.
+- I-48 stays open with its default. The owner's review of the policy now also covers #176's two
+  items and the terms' Other services (14's and 11's to quote; 24 only records the history).
+- Search History (I-12's third item; 00 C-80 and §2's privacy manifests row carry it): declared
+  once the owner confirms it (default: declare it, not linked); until then its dictionary waits
+  in the manifest's XML comment, and with no answer by F7.3 it goes in on its default (00 C-80,
+  as 00 §2's privacy manifests row and the README's F7.3 say). 25 §10.4 holds the label's row
+  and the manifest's dictionary, 25 §12 the question, and 24 §9.5 points there.
+  24's Purchase History row is unchanged. 14 §0 item 7 and §2.8 say what the searches send.
+- README: S0.10's 24 item (the `POLICY_DATE` history, §9.5) is carried.

@@ -6,6 +6,9 @@ DocC JSON behind developer.apple.com), the iOS 26.x / 27 / 27.2 release notes, t
 WWDC24/25/26 session pages, the App Review Guidelines and the HIG. Sources are at the
 end.
 
+Follows the web at `7ad3c23` (main after #177, P9.2 and P9.3, and #176, P10 Books and Films; the
+update log at the end says what each needed here).
+
 Tags used throughout:
 
 - **[27]**: new in the iOS 27 SDK. The doc page reads "iOS 27.0" or the iOS 27 release notes list it.
@@ -1228,7 +1231,11 @@ The ops go through the Swift port of the offline-first outbox, keyed `did::colle
 - **Today** changes all day. Write it at most every 15 minutes, and on foreground and observer wakes. The
   outbox coalescing does the rest.
 
-What surrounds the diff follows `syncConnectedTracker` at web `71efad6` (unchanged from `80b1978` through `2ac5180`):
+What surrounds the diff follows `syncConnectedTracker` at web `71efad6` (unchanged from `80b1978` through
+`7ad3c23` but for two options #176 added, `records` and `capped`: 14's `LibraryStore` hands the
+records a Books or Films page has just read whole (14's `LibraryService.listAll`) to 02's
+`syncLibraryCount`, so the source isn't read twice. Health's pass is its own, reads HealthKit, never
+`listForeignRecords`, and has no use for them):
 
 - **Signed out, nothing runs.** With no account the pass returns before it reads Health or derives
   anything (`if (!agent || !did) return { ok: false }`); every store mutation also refuses with no
@@ -1547,7 +1554,7 @@ no route: routes aren't offered there (09 `Workout.cleanRoutes`).
 **Decided since this section was written.** The owner decided I-12 on 2026-10-20: a clear opt-in flow,
 specified in `25-health-opt-in.md`, which supersedes the recommended design below and keeps this
 section's quotes (25 §11.2; 00 §8 records it). It is an iOS decision, so the web's
-`docs/design/decisions.md` (D-1 to D-29 at web `2ac5180`) does not carry it. D-8 (2026-10-20) fixed the words of
+`docs/design/decisions.md` (D-1 to D-31 at web `7ad3c23`; neither D-30 nor D-31 names Apple Health) does not carry it. D-8 (2026-10-20) fixed the words of
 `SpaceCopy.notEncrypted` for both apps (00 I-1).
 
 This tracker's data model publishes. All PDS records are world-readable and on the firehose. A space
@@ -1810,7 +1817,7 @@ record's own `unit` and `scale` fix what's stored (§5.2), so the link never nam
   `copies`, and one that ended 20 minutes before is in `copies` with no route; the overlay keeps
   `hr` and `hrMax`, and `copies` never has them.
 
-  Step 2's gate (JS `routeParse.importProblem` at `2ac5180`, run 2026-12-17): `{ startedAt
+  Step 2's gate (JS `routeParse.importProblem` at `2ac5180`, run 2026-12-17, and again at `7ad3c23`): `{ startedAt
   "2026-12-12T08:00:00.000Z", moving 0, calories 300 }` and `{ …, distance 0, moving 0, hr 140 }`
   → `no-figures`, so `.noFigures` before anything held is looked at, even on a tracker whose
   `calories` or `hr` column is on; `{ startedAt null, distance 5000, moving 1800 }` → `no-start`;
@@ -2342,3 +2349,38 @@ types (C-213).
 - **Writes in the base unit** (settled by the fold): C-212's "saved in its base unit" holds,
   so §6.2 saves mass in `gram()` from the stored grams (was kilograms, grams ÷ 1000; the same
   mass), as reads are.
+
+### Update (2026-12-17: web 7ad3c23, #177's rest and #176)
+
+Read with `git diff 2ac5180 9c1794f` (#177) and `git diff 3ecea517 7ad3c23e` (#176) on every web
+file this spec cites. #177 changed `checkinFlow.js`, `goals.js` and `trackerStore.js` (the goal's
+plan, D-30: a copy's plan restarted in `copyTracker`, the goal-share latch per start in
+`maybeAutoShare`), and #176 changed `trackerStore.js`, `legal.js` and `connection.js` (Books and
+Films, D-31: `syncLibraryCount`, `networkAccount`, the `records` and `capped` options, a bare
+date read as its local day in `recordLocalDate`); both changed `scripts/preview/fixture.mjs`, only
+behind the `pace` and `library` variants, which §11's harness line doesn't use; none of the
+rest moved (`workout.js`, `workoutImport.js`, `route.js`, `routeParse.js`, `tid.js`, `units.js`,
+`scale.js`, `measureRecord.js`, `fieldPrivacy.js`, `leveling.js`, `useWorkoutImport.js`,
+`useCheckinFlow.js`). Of what moved, only `syncConnectedTracker`'s signature touches a sentence
+here. `importedRowsOn`, `importWorkouts`, `heldEntryRkeys`, `routeWriteState` and
+`privatePartSpace` are byte-identical at `2ac5180` and `7ad3c23`, as are `syncAllConnections`,
+`refreshConnection`, `backfillConnectedTracker` and `backfillWithFeedback`; `legal.js` still has
+"A public route is public for good once saved." No §11 vector moved: §11's step 2 gate, re-run with
+`routeParse.importProblem` at `7ad3c23` (Node 22, `TZ=Europe/London`), gives `no-figures` twice,
+`no-start` and `null`, as before. The goal's plan (#177) reads the stored rows and the overlay
+through the goal engine like any goal, and Books and Films are connected trackers, which never
+carry a `health` link (§10), so neither needs anything else here.
+
+| Section | Change | Rests on |
+|---|---|---|
+| Front matter | Update (2026-12-17, web `7ad3c23`): the spec follows the web at `7ad3c23` | this log |
+| §7.3 | Update (2026-12-17, web `7ad3c23`): `syncConnectedTracker` is unchanged through `7ad3c23` but for #176's `records` and `capped` options (14's `LibraryStore` hands a Books or Films page's records to 02's `syncLibraryCount`); Health's pass, its own, reads HealthKit and has no use for them | `trackerStore.js` at `7ad3c23` (`syncConnectedTracker`, `syncLibraryCount`); `git diff 3ecea517 7ad3c23e` |
+| §8 | Update (2026-12-17, web `7ad3c23`): `decisions.md` is D-1 to D-31; neither D-30 nor D-31 names Apple Health | `decisions.md` at `7ad3c23` (`grep -i 'health\|apple\|native'` from D-30 on: nothing) |
+| §11 | Update (2026-12-17, web `7ad3c23`): step 2's gate re-run at `7ad3c23`, the same four answers | JS `routeParse.importProblem` at `7ad3c23` (Node 22, `TZ=Europe/London`) |
+
+### For 00 and the README
+
+- No new Swift file, suite, ruling or owner question from 20, and no build-plan change.
+- 02 (for its own spec): the Swift `syncConnectedTracker` takes optional `records` and `capped`
+  (#176's library path). §7.3's Health pass is its own reconcile and never calls it.
+- README: S0.9 and S0.10 need nothing of 20 beyond this log (the §7.3 sentence).

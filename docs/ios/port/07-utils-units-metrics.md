@@ -3,7 +3,11 @@
 Scope of this file, every one read in full at `ddecb23`, carried to web
 `2ac5180` on 2026-12-17 with what the TrackerKit build found (none of
 these files changed; `trackerStore.js` did, for P9.1, outside `set`,
-`syncUnitsViewer` and `setUnits`):
+`syncUnitsViewer` and `setUnits`), and to web `7ad3c23` the same day:
+this spec follows the web at `7ad3c23`. #177 (P9.2, P9.3) and #176 (P10)
+change none of these files, their parity copies or the `#metric` defs;
+#177 changes what the connection editor does to a goal and to metric
+targets on connect (fact 23):
 
 - `src/utils/`: `units.js`, `figures.js`, `figureHelpers.js`,
   `measureRecord.js` (sections 1.1 to 1.4, 2.1 to 2.4, 3.2 to 3.5 and 5.1 to
@@ -60,7 +64,10 @@ these files changed; `trackerStore.js` did, for P9.1, outside `set`,
   `utils/fieldPrivacy.js` (`hasFieldVisibility`, `metricInputs`,
   `metricVisibility`, `metricReadsPrivate`, `metricVisibilityWords`,
   `partKeysOf`), `utils/trackerForm.js` (the target movers),
-  `hooks/useConnectionEditor.js` (the targets re-written on connect),
+  `hooks/useConnectionEditor.js` (on connect: a measured amount's goal
+  figures, checkpoints included, through 04 `goalPace.mapGoalFigures`, and
+  its `value` metrics' targets; a free amount's at another precision
+  through 05 `trackerForm.rescaleGoal`; fact 23),
   `utils/challenge.js#templateFromTracker`,
   `state/trackerStore.js#joinChallengeByClone`, the `#metric` def of the
   `number`, `time` and `dataset` lexicons, and the import lists of every
@@ -298,9 +305,42 @@ facts 13 to 25 cover metrics on a tracker.
     measure set or dropped on an amount, and a column or total renamed or
     re-measured move the targets that read it (05 `trackerForm`'s
     movers); a ratio's target goes when a column it divides changes; a
-    count's never moves. Connecting a measured amount re-writes each `value`
-    metric's target (not a count's) as the figure its owner read, at the new
-    precision (12's connection editor, `hooks/useConnectionEditor.js`).
+    count's never moves. Connecting a number amount (12 §10.9's connection
+    editor, `hooks/useConnectionEditor.js`), when the connection writes a
+    new shape (a first connection, a new source with nothing counted, or
+    another way of counting), keeps the figures its owner read:
+    - **A measured amount** stops measuring. `read(v) =
+      toStored(storedToDisplayNumber(t, v, { owner: true }) ?? 0, scale)`,
+      the figure in the owner's unit (their pin, else their system) at the
+      new scale, moves the goal's figures through 04
+      `goalPace.mapGoalFigures(goal, read)` (`targetValue`, `min`, `max`,
+      `startValue` and each checkpoint's `value`, a finite one only; a goal
+      with a type, not a count goal, `basis: 'count'`), each
+      `value` metric's finite target (not How `count`), the quick picks (an
+      add pick as `read(v) - read(0)`) and the entry bounds. `20 km` a week
+      (`20000000` at `m`, 3) becomes 20, its checkpoints at 5 and 12.5 km
+      become 5 and 13; pinned to mi, 10 km becomes 6 and 5 km 3.
+    - **A free amount kept at another precision** (the editor's scale is
+      not the stored one) moves its goal through 05
+      `trackerForm.rescaleGoal(goal, from, to)` (the same figures and
+      checkpoints; not a count goal) and every `value` metric's target that
+      is set and not How `count` as `toStored(fromStored(Number(t) || 0,
+      from), to)`. Its quick picks and entry bounds are not moved. A goal
+      of 155 at scale 1 with a start of 12 and checkpoints 55 and 105,
+      connected as a count at scale 0, becomes 16, 1, 6 and 11 (15.5 rounds
+      up); a "Most in a day" target of 25 becomes 3; a count metric's 20
+      and How `count`'s 12 stay.
+    - What was written rides to the page in `fields`. `fields.goal` is
+      there whenever either branch wrote the goal, that is whenever the
+      goal has a type and is not a count goal, even when no figure moved (a
+      streak's goal is written as a copy of itself). `fields.metrics` is
+      there when the metrics were written: a measured amount's when a
+      `value` metric not How `count` had a finite target; a free amount's
+      when such a metric has any target set (one that is not a number
+      becomes 0). Otherwise neither key. A free amount connected at its
+      stored scale writes neither, and a connection that writes no new
+      shape passes no `fields` at all (`null`).
+
     Changing how a number tracker is logged runs `metricsOnInputSwitch`.
     Duplicate and Track this too keep metrics; a challenge's template never
     carries them (06 `challenge.templateFromTracker`); a clone made by
@@ -421,7 +461,8 @@ Out-of-scope deps: `scale.fromStored`, `scale.toStored` (01).
 Private but load-bearing: `valueOf(t)`, `finite(x)`.
 
 Out-of-scope deps: `scale.fromStored`, `scale.toStored` (01); 04
-`GoalStatus`'s `type` and `unit` (read, not built).
+`GoalStatus`'s `type` and `unit` (read here; 04 builds `GoalStatus`, in
+`Util/Goals/GoalEngine.swift`).
 
 ### 1.4 `measureRecord.js`
 
@@ -585,9 +626,11 @@ Its callers are 12's: the settings page (`metricsSectionOffered`), Logged as
   where JS would return a non-finite number or one past `Int`'s range (01
   `toStored`'s rule); `Math.round` of `-0.5` is `-0` in JS and `0` in Swift,
   which serialises the same.
-- A unit id argument is `String?` resolved with `MeasureUnit(rawValue:)`. The
-  JS looks it up as an object key (`UNITS[unitId]`); no reachable id is an
-  `Object.prototype` name, so own-key lookup is the intended behaviour.
+- A unit id argument is `String?` resolved with `MeasureUnit.named(_:)`
+  (3.2: the case whose raw value has the id's exact UTF-8 bytes, else
+  nil). The JS looks it up as an object key (`UNITS[unitId]`); no
+  reachable id is an `Object.prototype` name, so own-key lookup is the
+  intended behaviour.
 
 #### 2.1.2 The tables
 
@@ -2041,9 +2084,13 @@ extension MeasureDimension {
     public func unit(_ system: UnitSystem) -> MeasureUnit   // dim.metric / dim.imperial
     public var units: [MeasureUnit] { get }                 // picker order within the dimension
     public func counterpart(_ unit: MeasureUnit) -> MeasureUnit?   // dim.counterpart[unit]
+    /// Swift internal (no modifier): an own key of DIMENSIONS, by its exact code units (C-179).
+    static func named(_ id: String?) -> MeasureDimension?
 }
 
 extension MeasureUnit {
+    /// Swift internal (no modifier): UNITS[u].family, "m", "g", "ml", "C" or "mps".
+    var family: String { get }
     public var system: UnitSystem { get }
     public var decimals: Int { get }
     public var step: Double { get }
@@ -2052,6 +2099,8 @@ extension MeasureUnit {
     public var factor: Double? { get }
     public func toBase(_ x: Double) -> Double               // x * f; °F: ((x - 32) * 5) / 9
     public func fromBase(_ x: Double) -> Double             // x / f; °F: (x * 9) / 5 + 32
+    /// Swift internal (no modifier): an own key of UNITS, by its exact code units (C-179).
+    static func named(_ id: String?) -> MeasureUnit?
 }
 
 public struct SportUnits: Sendable, Hashable {
@@ -2113,6 +2162,14 @@ public enum Units {
 
     // Typed units (2.1.10)
     public static func recogniseUnit(_ text: String?, hint: String? = nil) -> RecognisedUnit?
+
+    // Helpers shared by the measured-figure files and 04's Analytics and GameAnalytics:
+    // Swift internal (no modifier), never private.
+    static func isNullish(_ v: JSONValue?) -> Bool                 // JS `x == null`: nil or .null (2.1.1)
+    static func jsSame(_ a: JSONValue?, _ b: JSONValue?) -> Bool   // JS `a === b` on two JSON values
+    static func isString(_ v: JSONValue?, _ text: String) -> Bool  // JS `v === 'text'`
+    static func hasPrefix(_ s: String, _ prefix: String) -> Bool   // JS s.startsWith(prefix) on code units
+    static func trimZeros(_ s: String) -> String                   // s.includes('.') ? s.replace(/\.?0+$/, '') : s
 }
 ```
 
@@ -2121,6 +2178,31 @@ public enum Units {
 - `measureFields` and `pickedUnit` take a valid `UnitSystem`; the JS's
   invalid-system fallback to metric is the caller's `UnitSystem(rawValue:) ??
   .metric`.
+- `isNullish`, `jsSame`, `isString`, `hasPrefix` and `trimZeros` are
+  Swift `internal`, never `private`, because other files read them:
+  this spec's `Measure` (3.3's `extension Units`, in `Measure.swift`)
+  reads `isNullish`, `isString` and `hasPrefix`; `Figures` `isNullish`
+  and `trimZeros`; `FigureHelpers` and `MeasureRecord` `isNullish`,
+  `jsSame` and `isString`; 04's `GameAnalytics` the same three and
+  `Analytics` `isNullish` and `isString` (04 §4, step 7). `jsSame` is
+  `===` on two JSON values: strings by their UTF-8 bytes, numbers by
+  value through 01's `jsNumber` (an `.int` and a `.double` of one value
+  are the same; NaN never), `nil` (undefined) with `nil` and `.null`
+  with `.null` (never `nil` with `.null`), booleans by value; an array or
+  an object is never the same as another. `isString(v, text)` is true
+  only for a `.string` equal to `text`. `hasPrefix` compares UTF-8 bytes,
+  as JS compares code units (`String.hasPrefix` compares characters).
+  `UnitsTests` also reads the word tables, `unitWordTable` and
+  `wordToUnit` (`static let`, `internal`), through `@testable import`.
+- `MeasureDimension.named(_:)`, `MeasureUnit.named(_:)` and
+  `MeasureUnit.family` are Swift `internal` too, never `private`:
+  `Measure` (`measureOfSpec`) reads both `named`s, `MeasureRecord`
+  (`cleanSpec`) reads `MeasureDimension.named`, `UnitsParityTests`
+  reads both `named`s and `UnitsTests` reads `family`, through
+  `@testable import`. Each `named` gives the case whose raw value has the
+  id's exact UTF-8 bytes, else nil (nil for nil); every unit or
+  dimension id `Units` looks up goes through them, and `recogniseUnit`
+  reads `family`.
 
 ### 3.3 `units.js`: a measure, whose unit, stored figures
 
@@ -2185,6 +2267,12 @@ extension Units {
     /// FigureOpts(unit: base), viewer: any) wherever the base is a MeasureUnit (a forced unit reads
     /// no viewer); speed's m/s has none, hence this.
     public static func baseToStored(_ realBase: Double, _ m: Measure) -> Int?
+
+    // Swift internal (no modifier), never private: 3.4's Figures reads findByKey and unitFor,
+    // UnitsTests reads didOfUri.
+    static func didOfUri(_ uri: String?) -> String?                          // 2.1.5's didOfUri
+    static func findByKey(_ list: JSONValue?, _ key: String) -> JSONObject?  // list.find(f => f && f.key === key)
+    static func unitFor(_ m: Measure, _ opts: FigureOpts, viewer: UnitsViewer) -> MeasureUnit  // displayUnit's, m non-nil
 }
 ```
 
@@ -2258,9 +2346,11 @@ public enum FigureHelpers {
     /// goal = t.value["goal"] (the JS default argument).
     public static func goalFigureOpts(_ t: FigureHolder?) -> FigureOpts?
     public static func goalFigureOpts(_ t: FigureHolder?, goal: JSONObject?) -> FigureOpts?
-    /// The two GoalStatus overloads land with K2.2, which builds 04's GoalStatus: each is one line over
-    /// K2.1a's internal statusFigureOpts(_:status: (type: String, unit: String)?[, goal:]), built and
-    /// checked against the JS (2.3's logic; no stand-in GoalStatus was declared).
+    /// Internal: the status's type and unit as a tuple (nil: no status); 2.3's logic.
+    static func statusFigureOpts(_ t: FigureHolder?, status: (type: String, unit: String)?,
+                                 goal: JSONObject?) -> FigureOpts?
+    static func statusFigureOpts(_ t: FigureHolder?, status: (type: String, unit: String)?) -> FigureOpts?
+    /// Over 04's GoalStatus (Util/Goals/GoalEngine.swift): one line each over the internal pair above.
     public static func statusFigureOpts(_ t: FigureHolder?, status: GoalStatus?) -> FigureOpts?
     public static func statusFigureOpts(_ t: FigureHolder?, status: GoalStatus?, goal: JSONObject?) -> FigureOpts?
     /// Scale.clamp of the JS result (every caller clamps it; 2.3).
@@ -2284,6 +2374,15 @@ public enum FigureHelpers {
   opts)` (the caller's keys win).
 - `measuredOf` passes `opts` with `bare = true` for the current and `trim =
   true` for the target, keeping the caller's other keys.
+- **`statusFigureOpts` is two pairs.** The internal pair takes the
+  status's `type` and `unit` as a tuple and holds 2.3's logic; the public
+  pair takes 04's `GoalStatus?` and passes its `type` and `unit` to the
+  internal pair. A bare `nil` for `status:` fits both pairs, so the call
+  is ambiguous wherever the internal pair is visible: inside TrackerKit,
+  and in tests under `@testable import`. Write the type there: `nil as
+  GoalStatus?`, or `nil as (type: String, unit: String)?` for the internal
+  pair (`FigureHelpersTests` writes both). A caller outside the module
+  sees only the public pair, so `status: nil` needs no type there.
 
 ### 3.5 `measureRecord.js`
 
@@ -2618,12 +2717,14 @@ public struct MetricForm: Sendable {
 | 6 | `TrackerMetrics.swift` | 1 to 4 | 01 `MetricDef`, `TrackerRef`, `EntryRef`, `FieldDef`, `jsNumber`, `jsString`, `jsRound`, `jsLocaleCompare`, `Array.stableSorted(by:)` (00 C-19); 04 `Analytics`, `Dates`, `DateWords` (with C-164's `monthLongYear`), `Readings`, `DatasetSchema`, `JSFormat.formatNum`, `DurationText`, `GoalStatus`; 05 `Connections.unitFor`; 06 `JSText`; 09 `Workout` (`isMovingField`, `movingUnitSeconds`, `timeUnitSeconds`, `paceDistance` with `sportEntry(of:)`, `isWorkout`, `sportOf`: 3.6's last note) |
 | 7 | `MetricForm.swift` | 6 | 01 `toStored`; 05 `TrackerPage.figureSpec`, `TrackerPage.repeatsFigure`; 06 `JSText.clampText`; 08 `FieldPrivacy` (`hasFieldVisibility`, `metricInputs`, `metricReadsPrivate`, `metricVisibilityWords`, `partKeysOf`) |
 
-Steps 1 to 5 are built (K2.1a, 2026-12-17: `UnitsTests`,
-`UnitsParityTests`, `FiguresTests`, `FigureHelpersTests`,
-`MeasureRecordTests`, 43 tests), except step 4's two public
-`statusFigureOpts` overloads that take 04's `GoalStatus`: they land with
-K2.2, which builds `GoalStatus`, as one line each over the internal
-`(type, unit)` form K2.1a built and checked (3.4).
+Steps 1 to 5 are built. K2.1a (2026-12-17) built them with
+`UnitsTests`, `UnitsParityTests`, `FiguresTests`, `FigureHelpersTests`
+and `MeasureRecordTests` (43 tests). Step 4's two public
+`statusFigureOpts` overloads over 04's `GoalStatus` were built with 04's
+goal engine at K2.2 wave 3 (2026-12-18, `8075ecc8`), one line each over
+the internal `(type, unit)` pair (3.4), with
+`FigureHelpersTests.statusOptsOverGoalStatus`; the five suites hold 44
+tests.
 Steps 1 and 2 need only the K1 foundation plus 04's `clockText` and 06's
 `JSLocaleNumber`; step 5 needs only step 1. Step 6, the metrics, comes after
 step 4 and after 04's readings, dataset schema and chart buckets and 09's
@@ -2632,15 +2733,15 @@ moving time and pace distance; step 7 after step 6 and 05's
 (section "For 00 and the README": K2.4a).
 
 Who waits for this spec (its Swift ports call these by name): 04 `goals`,
-`goalText`, `goalForm`, `readings`, `dataset`, `checkinFlow`; 05 `trackerForm`,
-`trackerDraft`, `trackerSettings`, `spec`, `trackerPage`, `trackerPageLog`,
-`boardTiles`, `charts`, `dashboard`, `homeModel`, `kept`, `guardrails`,
-`entryActions`, `exportData`, `agentInstructions`, `youSettings`,
-`onboardingPresets`; 06 `feedItem`, `friendsFeed`, `friendsGroups`,
-`friendsProfile`, `challenge`, `challengeEdit`, `challengeView`, `groups`,
-`shareText`, `shareLog`; 09 `workout`; the
-second half's `trackerMetrics`; 02 (`setUnits`, `unitsViewer`,
-`cleanMeasure`). So this spec is ported before 04's goal stack (README K2.2).
+`goalPace`, `goalText`, `goalForm`, `readings`, `dataset`, `checkinFlow`; 05
+`trackerForm`, `trackerDraft`, `trackerSettings`, `spec`, `trackerPage`,
+`trackerPageLog`, `boardTiles`, `charts`, `dashboard`, `homeModel`, `kept`,
+`guardrails`, `entryActions`, `exportData`, `agentInstructions`,
+`youSettings`, `onboardingPresets`; 06 `feedItem`, `friendsFeed`,
+`friendsGroups`, `friendsProfile`, `challenge`, `challengeEdit`,
+`challengeView`, `groups`, `shareText`, `shareLog`; 09 `workout`; the second
+half's `trackerMetrics`; 02 (`setUnits`, `unitsViewer`, `cleanMeasure`). So
+this spec is ported before 04's goal stack (README K2.2).
 
 Who waits for the second half: 05 `trackerPage` (`metricTiles`, the period
 words, `deriveMetric`, `deriveMetrics`, `metricsOf`), 05 `boardTiles`
@@ -3180,9 +3281,24 @@ Goals (no viewer unless shown):
 | `goalFigureOpts` of `RUN` with no goal | nil |
 | `statusFigureOpts(RUN, status { type "reach", unit "m" })` | empty |
 | `statusFigureOpts(RUN, { type "streak" })`, `(RUN, { type "limit", unit "days" })`, `(RUN, { type "reach", unit "%" })`, `(RUN, nil)` | nil each |
+| `statusFigureOpts(RUN, { type "limit", unit "m" })`, `(RUN, { type "range", unit "m" })` | empty, empty |
+| `statusFigureOpts(LIFTS, { type "reach", unit "kg" }, goal: VOL)`, `(LIFTS, { type "reach", unit "kg" }, goal: { type "reach", basis "field", key "weight" })` | `field: .rollup("volume")`, `field: .column("weight")` |
+| `statusFigureOpts(LIFTS, nil, goal: VOL)`, `(LIFTS, { type "streak" }, goal: VOL)`, `(GLASSES, { type "reach", unit "glasses" })`, `(nil, { type "reach", unit "m" })` | nil each |
 | `goalStoredScale(RUN, RUN_GOAL)` | 3 |
 | `goalStoredScale(LIFTS, { basis "field", key "weight" })`, `({ basis "rollup", key "volume" })`, `({ basis "count" })` | 1, 0, 0 |
 | `goalStoredScale(LIFTS, { basis "field", key "nope" })`, `({ basis "field" })`, `goalStoredScale(SLEEP, nil)` | 0, 0, 1 |
+
+`FigureHelpersTests.statusOptsOverGoalStatus` runs every
+`statusFigureOpts` row above through the public pair (3.4), over a
+`GoalStatus` with that `type` and `unit`; `statusOpts` runs the
+internal pair over a `(type, unit)` tuple on a subset of them; each
+writes `nil` with its type. Through 04's engine
+(`GoalEngine(cal:viewer:)` in London with `V(metric, ME)`, `now`
+Sunday 18 October 2026 20:20, no entries; the JS's `deriveGoalStatus`):
+`RUN(ME, { goal: { type: "limit", targetValue: 0, cadence: { frequency:
+"daily" } } })`'s status has `unit` `"days"` and gives nil; `RUN(ME,
+{ goal: { type: "reach", aggregation: "sum", targetValue: 20000 } })`'s
+has `unit` `"m"` and gives empty.
 
 With `V(metric, ME)`: `goalFigure(RUN, RUN_GOAL, raw 20000000, trim)` →
 `"20 km"`; untrimmed `"20.00 km"`; `goalFigure(GLASSES, its goal, 8)` → nil;
@@ -4084,7 +4200,9 @@ byte-identical, and their limits match the code: `metrics` at most 8
 (`MAX_METRICS`), `key`, `field` and `over` 64, `label` 64 graphemes and 640
 bytes (`METRIC_LABEL_MAX`, `cleanMetrics`), `choice` 40 graphemes and 80
 bytes. `hooks/useConnectionEditor.js` re-writes each `value` metric's
-target on connect (fact 23); it is 12's and is not ported here.
+target on connect (fact 23); it is 12's and is not ported here. (At
+`ddecb23` only a measured amount's; since `7ad3c23` a free amount kept at
+another precision too, and a measured goal's checkpoints, fact 23.)
 `utils/challenge.js#templateFromTracker` never carries metrics, and
 `trackerStore#joinChallengeByClone` filters 09's defaults through
 `isBrokenMetric` (06 and 02 port them; 5.5.6 confirms none of the six
@@ -4471,3 +4589,70 @@ Each section below now says what was built and why.
 | 4 | Build (2026-12-17): steps 1 to 5 built, but step 4's `GoalStatus` overloads (K2.2) | the build |
 | 5.1.8 | Build (2026-12-17): the `formatSpeed` row with `unit: "mph"` is JS only (the Swift `formatSpeed` has no `unit`) | `UnitsTests` |
 | 5.1.11 | Build (2026-12-17): the Node rows `UnitsTests.defaultSystems` adds (canonical regions, refused tags scanned, the deprecated codes, 582 and PC) | `UnitsTests`; Node |
+
+### Update (2026-12-17: web 7ad3c23, #177's rest and #176)
+
+`git diff 2ac5180 7ad3c23e` over the six modules in scope (`units.js`,
+`figures.js`, `figureHelpers.js`, `measureRecord.js`,
+`trackerMetrics.js`, `metricForm.js`), the parity copies
+(`mcp/src/units.js`, `jetstream-consumer/src/collections.js`,
+`sql/025_units.sql`) and the `#metric` defs is empty. #177 changed one
+file this spec reads for its semantics, `hooks/useConnectionEditor.js`:
+connecting a measured amount moves its goal's checkpoints too (through
+04 `goalPace.mapGoalFigures`), and a free amount connected at another
+precision moves its goal and its value metrics' targets. #176 (P10)
+changes nothing here. #177's `trackerPage.js#repeatsFigure` now compares
+a total's field as it did a column's; `metricForm.addMetric` reads it
+over `figureSpec`, which never gives a total (`basis: 'rollup'` comes
+only from `planFigureSpec`, which `metricForm` doesn't read), so Add a
+metric is unchanged. Vectors: Node 22, `TZ=Europe/London`, en-GB for
+the device, the hook driven whole by the session's
+`s09p10/0607w/connect.mjs` with check-tracker-models' own mini React and
+store stubs (its group "hooks · useConnectionEditor", line 2072, covers
+the measured branch's goal and metrics; no bench covers the checkpoints
+or the free branch; check-goal-pace line 363 covers `rescaleGoal`).
+
+| Section | Change | Rests on |
+|---|---|---|
+| Header | Update (2026-12-17, web `7ad3c23`): the file follows `7ad3c23`; none of its files changed; the connection editor's reads named (`mapGoalFigures`, `rescaleGoal`) | `git diff 2ac5180 7ad3c23e` |
+| 0, fact 23 | Update (2026-12-17, web `7ad3c23`): connecting an amount when the connection writes a new shape: a measured one moves the goal's figures and checkpoints (04 `goalPace.mapGoalFigures`), its value metrics' finite targets, the quick picks and the bounds by `read`; a free one at another precision moves its goal (05 `trackerForm.rescaleGoal`) and its value metrics' set targets, not its quick picks or bounds; `fields.goal` and `fields.metrics`; vectors | `useConnectionEditor.js` at `7ad3c23`; `connect.mjs`; 12 §10.9 |
+| Verification log, the second pass | Update (2026-12-17, web `7ad3c23`): its "Checked and unchanged" line says the editor re-wrote only a measured amount's targets at `ddecb23` | fact 23 |
+| 0, fact 23 | Update (2026-12-17, web `7ad3c23`), checked again: `fields.goal` and `fields.metrics` as the hook writes them (the goal whenever it has a type and is not a count, a streak's as an unchanged copy; the metrics on the targets each branch reads; `null` with no new shape), where it said "neither key when nothing moved"; the owner's unit is their pin, else their system | `useConnectionEditor.js` at `7ad3c23`; `0607v/conn.mjs` |
+| 3.2 | Critic (2026-12-18): `Units`' internal helpers named, as built: `isNullish`, `jsSame` and `isString` are Swift `internal`, never `private`, because this spec's `Figures`, `FigureHelpers` and `MeasureRecord` and 04's `Analytics` and `GameAnalytics` (04 §4, step 7) read them; what `jsSame` and `isString` compare | `Units.swift` L622, L632, L644 at `cbf4c1d3` (`static func`, no modifier); the reads of `Units.isNullish`, `isString`, `jsSame` in `Figures.swift`, `FigureHelpers.swift`, `MeasureRecord.swift`, `Analytics.swift`, `GameAnalytics.swift`; the critic's G6 |
+| 3.2, 3.3 | Critic (2026-12-18): every internal `Units` static another file reads, as built: 3.2's block adds `hasPrefix` and `trimZeros`, and its note names each reader's helpers, `Measure` (3.3's `extension Units`, in another file) among them, says `hasPrefix` compares UTF-8 bytes and that `UnitsTests` reads `unitWordTable` and `wordToUnit`; 3.3's `extension Units` block adds the internal `didOfUri`, `findByKey` and `unitFor` (`Figures` reads the last two, `UnitsTests` the first). Not read outside their file: `groupNumber`, `dropNegativeZero`, `familyDimension`, `system(named:)`, `forcedUnit` | `Measure.swift` L109 (`extension Units {`), L116, L119, L123 (`hasPrefix`), L130, L153, L155, L161 (`isString`), L273 (`isNullish`), L115, L127, L188 (`didOfUri`, `findByKey`, `unitFor`); `Figures.swift` L214 (`Units.trimZeros`), L29, L34 (`Units.findByKey`), L63, L71, L78, L89, L103, L210 (`Units.unitFor`); `Units.swift` L461, L650 (`static func`, no modifier); `UnitsTests.swift` L464, L784, L786; at `7b52685d`, the `Util/Measure/` files unchanged since `3ecea517`; the critic's H4 |
+| 2.1.1, 3.2 | Critic (2026-12-18): the internal members of the two extended enums another file reads, as built: 3.2's `extension MeasureDimension` adds `static func named(_ id: String?) -> MeasureDimension?` and `extension MeasureUnit` adds `var family: String` and `static func named(_ id: String?) -> MeasureUnit?`, each Swift `internal` (C-179's own keys, by the id's exact UTF-8 bytes); a note names their readers (`Measure.measureOfSpec` both `named`s, `MeasureRecord.cleanSpec` `MeasureDimension.named`, `UnitsParityTests` both, `UnitsTests` `family`); 2.1.1 says a unit id resolves through `MeasureUnit.named(_:)`, as every unit or dimension id `Units` looks up does. The extensions' one other non-public member, `kmhFactor`, is `private`; `UnitSystem`'s extension has only the public `words` | `Units.swift` L142, L155, L250 (no modifier), L152 (`private static let kmhFactor`), L324 to L605 (each lookup through `named`); `Measure.swift` L172, L173; `MeasureRecord.swift` L78; `UnitsParityTests.swift` L83, L111; `UnitsTests.swift` L151; `units.js` L59 to L87 (`family`), L175 (`hasOwnProperty`); at `9d9b7be0`, the `Util/Measure/` files unchanged since `3ecea517`; the critic's J2 |
+| 1.3 | Update (2026-12-18, K2.2 wave 3): the out-of-scope line says this spec reads `GoalStatus`'s `type` and `unit` and 04 builds `GoalStatus` (`Util/Goals/GoalEngine.swift`) | `GoalEngine.swift` L41 at `8075ecc8` |
+| 3.4 | Update (2026-12-18, K2.2 wave 3): the two public `statusFigureOpts` overloads over 04's `GoalStatus?` are built, one line each over the internal `(type: String, unit: String)?` pair, which the block lists; a note says a bare `nil` for `status:` is ambiguous inside TrackerKit and under `@testable import` while both pairs are visible (write `nil as GoalStatus?`, or `nil as (type: String, unit: String)?` for the internal pair, as `FigureHelpersTests` does), and a caller outside the module sees only the public pair | `FigureHelpers.swift` L202, L210 (internal), L217, L222 (public) at `8075ecc8`; `FigureHelpersTests.statusOpts` and `statusOptsOverGoalStatus`; a `swiftc -typecheck` of the two overloads (Swift 6.4.1: "ambiguous use of 's(_:status:)'", clean with `nil as GoalStatus?`); `tk4/final/report.md` item 32; the fold's decision 5 |
+| 4 | Update (2026-12-18, K2.2 wave 3): steps 1 to 5 are built, step 4's two `GoalStatus` overloads with 04's goal engine at K2.2 wave 3 (`8075ecc8`); the five suites hold 44 tests (`FigureHelpersTests` 10); "Who waits for this spec" names 04 `goalPace`, whose port calls `FigureHelpers.goalFigureOpts` | the `@Test` counts at `8075ecc8` (`UnitsTests` 22, `UnitsParityTests` 5, `FiguresTests` 5, `FigureHelpersTests` 10, `MeasureRecordTests` 2); `goalPace.js` L38 (`import { goalFigureOpts }`) at `7ad3c23`; `GoalPace.swift` L429 at `8075ecc8` |
+| 5.3 | Update (2026-12-18, K2.2 wave 3): three `statusFigureOpts` rows (a limit and a range in `m`; `LIFTS` with `VOL` and with a `weight` goal; a nil and a streak status with `VOL`, `GLASSES`, a nil tracker), two through 04's engine (`RUN` with a limit of 0 reads `"days"` and gives nil; with a sum reach it reads `"m"` and gives empty), and which test runs which pair | Node 22 (`k3fold/f07/js/status.mjs`, `TZ=Europe/London`, `now` 18 October 2026 20:20); `FigureHelpersTests.statusOptsOverGoalStatus` at `8075ecc8` |
+
+Checked: the benches pass on main under London: check-units 719,
+check-metrics 1061, check-workouts 672, check-tracker-form 1459,
+check-you 62, check-trackers 848, check-tracker-models 1631,
+check-goal-pace 405. The fact's figures were printed by the hook: the
+measured goal (`20000000` at `m`, 3) becomes 20 with checkpoints 5 and
+13 (5 km, 12.5 km), the add pick of 5 km 5 and the bounds 0 to 50;
+pinned to mi, 6 and a checkpoint of 3; the free Water (`L`, scale 1;
+goal 155, start 12, checkpoints 55 dated and named, and 105) connected
+as a count at scale 0 becomes 16, 1, 6 and 11, its "Most in a day"
+target 25 becomes 3, Days logged's 20 and How `count`'s 12 stay, the
+quick picks and bounds are not in the patch; at scale 2 from 1 the goal
+is 1550, 120, 550 and 1050 and the target 250; from 2 to 0, 1234 and
+1235 become 12. No Swift was compiled. A second pass drove the hook
+again with the same stubs (the session's `s09p10/0607v/conn.mjs`):
+all ten cases, the eight above and two more, gave the same figures (0
+differed), and two of them show the `fields` rule the fact had not
+stated: a measured amount's streak goal is written and rides
+`fields.goal` with no figure moved, and a free amount's "Most in a
+day" target of `'abc'` is written as 0 and rides `fields.metrics`.
+
+### For 00 and the README
+
+- **New files and suites:** none. The connection editor is 12's (its
+  TrackerKit state, `ConnectionEditorState`, 12 §13), so its vectors are
+  12 §10.9's; 07 states the rule its metric targets follow.
+- **Rulings:** none proposed.
+- **Build plan:** none for 07. The README's S0.9 line for 07 and 12
+  §10.9 is carried here (fact 23) and in 12 §10.9; its "`repeatsFigure`'s
+  total clause where `MetricForm` reads it" changes nothing in
+  `MetricForm` (above), and 05 §2.5.10 carries the clause.

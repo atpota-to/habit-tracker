@@ -141,22 +141,25 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   `books-and-films.md` the study behind Books and films (D-31, built as
   P10: writing Bookhive's and Popfeed's records from a tracker).
 - `docs/ios/`: the native iOS app (SwiftUI, iOS 27): its specs, which follow
-  the web at `2ac5180` plus #177's own edits (the rest of P9.2 and P9.3 is
-  the README's S0.9); the code lives in `ios/`. `README.md` (start here:
+  the web at `d56a583` (`7ad3c23` and #179, the GPX scanner, which only
+  09 reads); the code lives in `ios/`. `README.md` (start here:
   the status, Mac setup, TrackerKit on Linux, the build plan, owner
   decisions), `port/00-conventions.md` (binding over the other specs) and
   `port/01` to `25` (the data layer, with Phase 8's units and metrics,
   private fields and areas, and workouts and routes in `07` to `09`; design
-  system, screens, HealthKit, App Intents and Siri, Foundation Models,
-  Xcode, StoreKit supporters, the Health opt-in). It reuses the BFF,
-  lexicons and AppView except two server changes, both built (the native
-  sign-in redirect, App Store supporters). A web change that alters
-  behaviour or copy a spec quotes should be carried into that spec.
+  system, screens, Books and films in `14`, HealthKit, App Intents and
+  Siri, Foundation Models, Xcode, StoreKit supporters, the Health opt-in).
+  It reuses the BFF, lexicons and AppView except two server changes, both
+  built (the native sign-in redirect, App Store supporters). A web change
+  that alters behaviour or copy a spec quotes should be carried into that
+  spec.
 - `ios/`: the native app's code, begun (the build plan's Phases 1 and 2;
   no app target or Xcode project yet): `Packages/TrackerKit` (the SwiftPM
   core: the model, ids and scale, the JS-semantics helpers, the design
   tokens, and Phase 2's first utils so far: dates and durations, units
-  and figures, workouts and routes, the GPX and FIT readers; its
+  and figures, workouts and routes, the GPX and FIT readers, the streak
+  and rate metrics, rollups, analytics and game analytics, the goal
+  engine, pace toward a goal, goal words and the goal form; its
   `TrackerIntents` and `TrackerIntelligence` targets still stubs; Swift
   6.4.1, built and tested on Linux), `Tools/` (the Node exporters
   `export-trackerkit-data.mjs`, `export-tokens.mjs` and
@@ -1750,14 +1753,13 @@ and `hooks/`. The
 theme is System, Light or Dark (`app/theme.js`, `preferences.theme`).
 
 **Deferred.** The deploy steps nothing in the code can do (`plan.md`; the SQL
-through `sql/026` is applied, `docs/SETUP.md`): `sql/027` (deploy the backend
-first, then apply 027 right after it is live, never the other way round: the
-old webhook would drop Stripe's events unretried, so once 027 is in never run
-the pre-027 backend again; where an older backend is live with Stripe on,
-deploy the backend ahead of the merge, since both projects build from `main`;
-`docs/SUPPORTERS.md`), the `APPSTORE_*` settings for App Store supporters, the VAPID keys,
-`CRON_SECRET` and a scheduler for reminders, `ENABLE_SPACES` for spaces, and
-the consumer (now covering
+through `sql/027` is applied, `docs/SETUP.md`; 027 went in on 2026-12-17,
+minutes after the backend that needs it, and a backend from before 027 must
+never run again: its webhook would drop Stripe's events unretried,
+`docs/SUPPORTERS.md`): the `APPSTORE_*` settings for App Store supporters, a
+scheduler for reminders (the VAPID keys and `CRON_SECRET` are set on the
+production backend, and `ENABLE_SPACES` is on there, checked 2026-12-18;
+`docs/SETUP.md`'s status), and the consumer (now covering
 `…follow`/`…like`/`…progress`/`…referral`/`…block`/`…time`/`…game` and the
 `trackerapp_levels`/`trackerapp_referrals` views). Also: an in-app owner
 report queue (the Supabase dashboard for now); charts, photos and XP on space

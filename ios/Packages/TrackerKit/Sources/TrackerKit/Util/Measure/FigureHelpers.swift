@@ -9,10 +9,9 @@
 // Pass the record whenever there is one, so its owner reads their pin and
 // everyone else its counterpart (D-25).
 //
-// `statusFigureOpts` reads a derived goal status's `type` and `unit`; 04's
-// `GoalStatus` (`Util/Goals/GoalEngine.swift`) is not built yet, so this file
-// carries the internal form over those two strings, and the public
-// `GoalStatus?` overloads of §3.4 land with it.
+// `statusFigureOpts` reads a derived goal status's `type` and `unit`: the
+// public overloads take 04's `GoalStatus` (`Util/Goals/GoalEngine.swift`),
+// each one line over the internal form over those two strings.
 
 import Foundation
 
@@ -210,6 +209,18 @@ public enum FigureHelpers {
     /// The same with the tracker's own goal (the JS default argument).
     static func statusFigureOpts(_ t: FigureHolder?, status: (type: String, unit: String)?) -> FigureOpts? {
         statusFigureOpts(t, status: status, goal: t?.value["goal"]?.objectValue)
+    }
+
+    /// `statusFigureOpts(t, status)`: the figures opts for a derived goal
+    /// status's figures, with the tracker's own goal; nil for no status, a
+    /// streak, the limit-0 "days clean" shape and a percentage.
+    public static func statusFigureOpts(_ t: FigureHolder?, status: GoalStatus?) -> FigureOpts? {
+        statusFigureOpts(t, status: status.map { (type: $0.type, unit: $0.unit) })
+    }
+
+    /// `statusFigureOpts(t, status, goal)`: the same for the goal given.
+    public static func statusFigureOpts(_ t: FigureHolder?, status: GoalStatus?, goal: JSONObject?) -> FigureOpts? {
+        statusFigureOpts(t, status: status.map { (type: $0.type, unit: $0.unit) }, goal: goal)
     }
 
     /// `goalStoredScale(t, goal)`, clamped as every caller clamps it: a field

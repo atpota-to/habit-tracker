@@ -1508,7 +1508,7 @@
     "film-log": {
       "substrate": "dataset",
       "shape": "rows",
-      "glyph": "form",
+      "glyph": "film",
       "metric": {
         "name": "Films watched",
         "icon": "🎬",
@@ -1537,7 +1537,7 @@
     "film-count": {
       "substrate": "number",
       "shape": "bars",
-      "glyph": "amount",
+      "glyph": "film",
       "metric": {
         "name": "Watch 52 films in a year",
         "icon": "🍿",

@@ -152,9 +152,44 @@ import Testing
         #expect(H.statusFigureOpts(F.run(), status: s("streak", "m")) == nil)
         #expect(H.statusFigureOpts(F.run(), status: s("limit", "days")) == nil)
         #expect(H.statusFigureOpts(F.run(), status: s("reach", "%")) == nil)
-        #expect(H.statusFigureOpts(F.run(), status: nil) == nil)
+        #expect(H.statusFigureOpts(F.run(), status: nil as (type: String, unit: String)?) == nil)
         #expect(H.statusFigureOpts(F.lifts, status: s("reach", "kg"), goal: F.vol) == FigureOpts(field: .rollup("volume")))
         #expect(H.statusFigureOpts(F.glasses, status: s("reach", "glasses")) == nil)
+    }
+
+    /// 07 §3.4's public overloads over 04's GoalStatus: the same rows (§5.3),
+    /// then statuses the engine derives.
+    @Test func statusOptsOverGoalStatus() {
+        func s(_ type: String, _ unit: String = "") -> GoalStatus { GoalStatus(type: type, unit: unit) }
+        #expect(H.statusFigureOpts(F.run(), status: s("reach", "m")) == FigureOpts())
+        #expect(H.statusFigureOpts(F.run(), status: s("streak")) == nil)
+        #expect(H.statusFigureOpts(F.run(), status: s("streak", "m")) == nil)
+        #expect(H.statusFigureOpts(F.run(), status: s("limit", "days")) == nil)
+        #expect(H.statusFigureOpts(F.run(), status: s("reach", "%")) == nil)
+        #expect(H.statusFigureOpts(F.run(), status: nil as GoalStatus?) == nil)
+        #expect(H.statusFigureOpts(F.run(), status: s("limit", "m")) == FigureOpts())
+        #expect(H.statusFigureOpts(F.run(), status: s("range", "m")) == FigureOpts())
+        #expect(H.statusFigureOpts(F.lifts, status: s("reach", "kg"), goal: F.vol) == FigureOpts(field: .rollup("volume")))
+        #expect(H.statusFigureOpts(F.lifts, status: s("reach", "kg"), goal: ["type": "reach", "basis": "field", "key": "weight"])
+            == FigureOpts(field: .column("weight")))
+        #expect(H.statusFigureOpts(F.lifts, status: nil as GoalStatus?, goal: F.vol) == nil)
+        #expect(H.statusFigureOpts(F.lifts, status: s("streak"), goal: F.vol) == nil)
+        #expect(H.statusFigureOpts(F.glasses, status: s("reach", "glasses")) == nil)
+        #expect(H.statusFigureOpts(nil, status: s("reach", "m")) == nil)
+
+        // Through the engine: a limit of 0 reads "days", a forgiving streak "%".
+        let engine = GoalEngine(cal: MetricsTests.london, viewer: metric)
+        let now = MetricsTests.D(2026, 9, 18, 20, 20)
+        let quit = F.run(F.me, ["goal": ["type": "limit", "targetValue": 0, "cadence": ["frequency": "daily"]]])
+        let quitStatus = engine.deriveGoalStatus(.fixtureForFigures(uri: quit.uri ?? "", value: quit.value), entries: [],
+                                                 now: now)
+        #expect(quitStatus.unit == "days")
+        #expect(H.statusFigureOpts(quit, status: quitStatus) == nil)
+        let reach = F.run(F.me, ["goal": ["type": "reach", "aggregation": "sum", "targetValue": 20000]])
+        let reachStatus = engine.deriveGoalStatus(.fixtureForFigures(uri: reach.uri ?? "", value: reach.value),
+                                                  entries: [], now: now)
+        #expect(reachStatus.unit == "m")
+        #expect(H.statusFigureOpts(reach, status: reachStatus) == FigureOpts())
     }
 
     @Test func goalScales() {

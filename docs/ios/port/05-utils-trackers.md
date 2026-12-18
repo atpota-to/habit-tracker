@@ -67,15 +67,66 @@ signing out carries on as, and ends with 03's `accounts.js#carryOnWords`
 (still 62 checks). Nothing else this file reads changed; #172 touches none
 of it. Section 3.2 says what a switch of account means for this file.
 
-At the merge of web `42a9fe7` (2026-12-17; #177, P9.2 and P9.3, D-30:
-By when, checkpoints, `startDate`, `countFrom`, Start again, the pace)
-only the presets and the day's benchmark are carried:
-`trackerDraft.js#presetGoal` and `onboardingPresets.js#buildGoal`
-(2.2.12, 2.33), and `kept.js#paceFor` (2.16, as 04 2.11.6 has it). #177
-also changed `trackerForm.js`, `trackerPage.js`, `trackerPageLog.js`,
-`trackerSettings.js`, `homeModel.js`, `boardTiles.js` and
-`trackerDraft.js#withConnection`; this file does not describe those
-changes yet.
+For #177 (web `9c1794f`; P9.2 and P9.3, D-30: By when, checkpoints,
+`startDate`, `countFrom`, Start again, the pace) this file follows web
+`7ad3c23` (main is `d56a583`, which is `7ad3c23` plus #179, 09's GPX
+scanner, a change none of this file's web files take: 00's Web baseline).
+The presets and the day's benchmark were carried at the
+merge of `42a9fe7` (`trackerDraft.js#presetGoal`,
+`onboardingPresets.js#buildGoal`, 2.2.12 and 2.33; `kept.js#paceFor`,
+2.16, as 04 2.11.6 has it). The rest is carried at `7ad3c23`: the figure
+movers over 04's `GoalPace.mapGoalFigures` (`trackerForm.js#moveGoal`,
+`rescaleGoal`, `trackerDraft.js#withConnection`), the checkpoint blocker
+(`CHECKPOINT_BLOCKER`, `checkpointBlocker`, `createBlocker`'s `goal`
+option, `settingsBlocker`, `stepBlocker`), the goal line's date
+(`goalLineFor`), `trackerSettings.js#goalEquals`' cadence rule, the
+head's pace and its "Since" label (`trackerPage.js#heroModel`), the pace
+exports of section 2.5.14 (`goalFigureWords`, `headCarriesGoal`,
+`planFigureSpec`, `paceClause`, `paceReading`, `goalPlanSections`),
+`repeatsFigure` on a total, `trackerPageLog.js#periodEntries` counting
+from the goal's start, and the pace on Home's rows, Trackers' rows and
+the board's tiles (`homeModel.js#trackerSubtitle`,
+`boardTiles.js#rowReading`, `tileModel`). The benches are
+`check-goal-pace.mjs` (405 checks; its groups that read these modules,
+section 5.5.2), the pace groups of `check-trackers.mjs`, `check-home.mjs`
+and `check-tracker-form.mjs`, and `check-glyphs.mjs`'s pace fixture. The
+pace model is 04's (04 2.21 `goalPace.js`, 3.12 Goal pace: `GoalPace`,
+`GoalFigureFormatter`); this file cites it and never restates a pace
+rule (fact 35).
+
+For #176 (web `7ad3c23`; P10, D-31: Books and Films, kept in Bookhive
+and Popfeed) this file also follows `7ad3c23`. #176 changed
+`trackerForm.js` (the Books and Films kinds, `logsItself`, `kindOf`,
+`pickKind` and the private `pickLibrary`, `inputWords`, `createBlocker`'s
+library line, `previewModel`), `trackerPage.js` (`heroModel`'s year,
+`mainAction`'s `library`), `boardTiles.js` (`baseTile`, `rowReading`,
+`rowFigure`), `homeModel.js` (`rowReading`, `trackerSubtitle`),
+`oneTap.js` (the `library` action), `trackerGlyph.js` (the `film` glyph,
+its emoji and name rule, the library's glyph in `glyphNameFor`) and
+`connection.js` (two known sources, `recordLocalDate`'s bare day). Each of
+the six modules imports `src/utils/library.js`, which this file reads
+for context only: its model is 14's (`docs/ios/port/14-books-and-films.md`,
+TrackerKit's `public enum Library`, its file 14 3.1's), cited
+by its Swift names (14 3.2: `LibraryID`, `Library.libraryOf(_:)` for a
+record and `libraryOf(substrate:connection:)` for a draft,
+`libraryById(_:)`, `libraryConnection(_:)`, `info(_:)` with its `app`,
+`name`, `many`, `glyph`, `connection` and `words.add`, and
+`libraryHero`, `libraryRowWords` and `libraryTile`, each
+`(_:entries:now:cal:)`, giving `LibraryHero?`, `String` and
+`LibraryTile?`; 14 3.6 says how this file maps them) and its rules
+(14 2.1 the libraries and their words, 14 2.7 the head, the row and the
+tile). This file never restates them (fact 36). The benches are
+`check-tracker-form.mjs`'s "kinds: plain words, each maps to one
+substrate and input" (L49) and "Books and Films (D-31): the library
+connection, fixed, named, the past brought in" (L89),
+`check-glyphs.mjs`' Films row (L131) and `PRESET_GLYPHS`' film presets
+(L383), and the groups of `check-library.mjs` (119 checks, pinned to
+`TZ=America/Los_Angeles`) that read this file's modules: "bare dates are
+the day they name, west of Greenwich too" (L68, `connection.js`), "the
+head with no goal: this year, this month" (L325, through `heroModel`),
+the `deriveEntries` rows of "the count after a read: record values, never
+whole rows" (L345) and "the row, the tile and the one tap read as the
+head does: this year, by hand" (L360). 14's other groups are 14's.
 
 Target: `ios/Packages/TrackerKit` (SwiftPM, Swift 6 language mode, strict
 concurrency, builds and tests on Linux with Foundation / FoundationNetworking /
@@ -149,7 +200,7 @@ relies on the default.
 
 ---
 
-## 0. The thirty-four facts a builder must not get wrong
+## 0. The thirty-six facts a builder must not get wrong
 
 1. **`buildFields(draft)` is the one producer of tracker record fields.** New
    tracker, the first run (`firstRun.seedItemsFor`, `onboarding.seedItemsFor`
@@ -422,6 +473,42 @@ relies on the default.
     it is the pre-P8.4 grouping exactly. The words are Area (08
     `AREA_WORDS.one`) and 'In no area' (`AREA_WORDS.none`); a nameless
     folder reads `'Area'` in `trackers.js` too.
+35. **Pace is derived, never stored, and its rules are 04's** (D-30,
+    P9.2, P9.3). A goal's plan, its pace, its checkpoints' states, Start
+    again and the pace's words are 04 `GoalPace` (04 2.21 `goalPace.js`,
+    3.12), computed on each read from the goal and the entries; nothing
+    here writes a pace, a mark or a checkpoint's state. This file only
+    places the words: the head's note and bar mark (`heroModel`), the
+    page's Pace and Checkpoints sections (`goalPlanSections`), a few
+    words after a row's reading or on a tile (`paceClause`,
+    `paceReading`), "Since Jan 1" for a total counting from its start
+    (04 `goals.countFromDay`), and the goal's figure in the tracker's
+    own words (`goalFigureWords`, a `GoalFigureFormatter`). No pace
+    rule (on pace, behind, the plan's line, a checkpoint's state) is
+    restated or re-derived in this file's Swift; a figure mover
+    (`moveGoal`, `rescaleGoal`, `withConnection`) goes through
+    `GoalPace.mapGoalFigures`, so a checkpoint's value moves with the
+    target. Pace waits for a private column's parts as the goal does
+    (04 `project.goalPartsHold`): no pace rather than a figure short.
+36. **Books and Films are a connection, and their model is 14's**
+    (D-31, P10). A tracker or a draft is Books or Films only by its
+    connection (14 `Library.libraryOf(_:)` for a record,
+    `libraryOf(substrate:connection:)` for a draft, 14 2.1): there is
+    no flag, no kind field and no collection of its own. New tracker's
+    two kinds write a `number` value tracker named `Books` or `Films` (unless a
+    name was typed), counting `books` or `films` at scale 0, with the
+    library's connection (14 `Library.libraryConnection(_:)`), the past
+    brought in and no goal (`pickLibrary`); it is never made in a
+    private space (`createBlocker`). With no goal, the page's head, the
+    rows and the board's tile read the library's year (14
+    `Library.libraryHero`, `libraryRowWords` and `libraryTile`, each
+    `(_:entries:now:cal:)`, 14 2.7 and 3.6); with a goal they read as
+    any connected number tracker. Whatever the
+    goal, the one tap and the page's main action are the library's (Add
+    or Log, opening 14's sheet), and no surface says "automatic" for
+    one (the C-8 amendment, 3.1). Films draws the `film` glyph, Books
+    the `book` glyph. This file only places the library's words; their
+    rules are 14's.
 
 ---
 
@@ -469,7 +556,7 @@ tracker `{ substrate, uri, rkey, space?, value }`; `e` = an entry
 | `presetFor` | `(substrate, inputMethod) → preset \| null` | the preset for a pair, else the substrate's first |
 | `applyPreset` | `(d, p) → d` | re-seed config from `p.defaults`, drop goal/connection, keep typed fields |
 | `pickPreset` | `(d, p) → d` | same preset keeps the draft (identity) |
-| `withConnection` | `(d) → d` | become a number amount with a default connection; drops a measure, its goal back in the pick at the free-text scale |
+| `withConnection` | `(d) → d` | become a number amount with a default connection; drops a measure, its goal (checkpoints too, through 04 `GoalPace.mapGoalFigures`) back in the pick at the free-text scale |
 | `draftFromSpec` | `(parseSpecResult, { system }) → d \| null` | a parsed spec → a draft (a measured one picked in the owner's unit) |
 | `specReadBack` | `(d) → [key, value][]` | the pasted spec read back |
 | `draftFromPreset` | `(p, { now, system }) → d \| null` | an onboarding preset (real figures) → a draft; a measuring preset's picks and goal converted, a workout's mode, sport and metrics carried |
@@ -484,11 +571,12 @@ tracker `{ substrate, uri, rkey, space?, value }`; `e` = an entry
 
 | Export | Signature | Purpose |
 |---|---|---|
-| `KINDS` | const (10) | the kinds in words with their preset ids (the tenth, `workout`, since `ddecb23`) |
+| `KINDS` | const (12) | the kinds in words with their preset ids (the tenth, `workout`, since `ddecb23`; the last two, Books and Films, each with `library`) |
 | `AUTO_KIND` | const | "From another app" |
-| `kindById` | `(id) → kind \| null` | |
-| `kindOf` | `(draft) → kindId \| 'auto' \| null` | which kind a draft is (a dataset with `config.entryMode: 'workout'` is `workout`) |
-| `pickKind` | `(draft, kindId) → draft` | pick a kind (same kind keeps the draft, identity); any kind change drops `metrics` and a measure |
+| `kindById` | `(id) → kind \| null` | over `KINDS` and `AUTO_KIND` |
+| `logsItself` | `(kind) → bool` | the kind fills itself in: `'auto'`, `'books'` or `'films'` |
+| `kindOf` | `(draft) → kindId \| 'auto' \| null` | which kind a draft is (a dataset with `config.entryMode: 'workout'` is `workout`; a connected number draft is its library, 14 `Library.libraryOf`, else `auto`) |
+| `pickKind` | `(draft, kindId) → draft` | pick a kind (same kind keeps the draft, identity); any kind change drops `metrics` and a measure; Books and Films go through the private `pickLibrary` (the library's connection, name, unit, the past brought in, no goal; #176), and `auto` after one clears its connection |
 | `pickSport` | `(draft, sport, { system }) → draft` | a workout draft takes a sport: its template's name (unless typed), colour (unless set), columns and default metrics (new) |
 | `setSport` | `(draft, sport, { locks }) → draft` | settings' Sport: re-words untouched default metrics and an unlogged cadence, never a stored figure (new) |
 | `workoutColumnChoices` | `(draft, { storedKeys }) → [{ key, label, on }]` | the columns a workout offers, its own ones on (new) |
@@ -496,7 +584,7 @@ tracker `{ substrate, uri, rkey, space?, value }`; `e` = an entry
 | `NOTE_STYLES` | const | `note` A line, `composer` A page, `choice` Pick a word |
 | `setNoteStyle` | `(draft, method) → draft` | switch a list's input |
 | `NUMBER_INPUTS` | const | the four number inputs in words |
-| `inputWords` | `(draft) → string` | "How it's logged" for a read-only row |
+| `inputWords` | `(draft) → string` | "How it's logged" for a read-only row (Books and Films: `Kept in Bookhive`, `Kept in Popfeed`) |
 | `precisionOptions` | `(current = 0) → [{ value, label }]` | `5`, `5.2`, `5.25` (+ the stored one past 2) |
 | `setPrecision` | `(draft, scale) → draft` | change the scale, rescaling the goal and value metric targets (a measured amount: only the hidden `config.scale`) |
 | `draftMeasure` | `(d, { system }) → { dimension, unit, scale, measure } \| null` | what an amount measures, in the unit typed (new) |
@@ -504,9 +592,11 @@ tracker `{ substrate, uri, rkey, space?, value }`; `e` = an entry
 | `setMeasure` | `(d, dimension, unit = null, { system }) → draft` | Measures on an amount; `''` is Something else; moves the goal and metric targets (new) |
 | `setMeasureUnit` | `(d, unit, { system }) → draft` | the amount's pin; re-expresses the picks, moves no stored figure (new) |
 | `setColumnMeasure` | `(d, rowId, dimension, unit = null, { system }) → draft` | Measures on a form column; moves a goal and metrics bound to it or to a total over it (new) |
-| `rescaleGoal` | `(goal, from, to) → goal` | `targetValue`, `min`, `max`, `startValue` re-read at another scale |
-| `createBlocker` | `(d) → string` | a workout's sport and columns first, then `blockerFor` + rating range, rollup validity, goal binding, connection |
-| `settingsBlocker` | `(d, { storedKeys }) → string` | the Save rules |
+| `rescaleGoal` | `(goal, from, to) → goal` | `targetValue`, `min`, `max`, `startValue` and each checkpoint's `value` re-read at another scale (04 `GoalPace.mapGoalFigures`) |
+| `createBlocker` | `(d, { goal = true }) → string` | a workout's sport and columns first, then the connection, a library kind in a space (#176), `blockerFor` + rating range, rollup validity, goal binding; last a marked checkpoint (`goal: false` leaves it to the goal step) |
+| `CHECKPOINT_BLOCKER` | `'Fix the marked checkpoint to continue'` | what stops Next or Save while one checkpoint is marked (D-30) |
+| `checkpointBlocker` | `(goal) → string` | the blocker by how many checkpoints are marked ('' for none) |
+| `settingsBlocker` | `(d, { storedKeys }) → string` | the Save rules (`createBlocker`'s words end "to save") |
 | `removedParts` | `(tracker, draft) → { columns, totals, metrics }` | stored columns/totals a Save would remove, and the metrics that would break (their names) |
 | `setColumns` | `(draft, rows, { system }) → draft` | new form columns; renamed keys followed by rollups, a field goal and metrics; a measure lost or changed moves them |
 | `setTotals` | `(draft, rows, { system }) → draft` | new totals; a rollup goal and metric follow a renamed key or a changed measure |
@@ -518,18 +608,18 @@ tracker `{ substrate, uri, rkey, space?, value }`; `e` = an entry
 | `STEPS`, `ONE_PAGE` | const | the four steps, `'all'` |
 | `stepForPath` | `(rest) → stepId \| 'all' \| null` | `/trackers/new/<rest>` → step |
 | `pathForStep` | `(id) → string` | step → path segment |
-| `stepBlocker` | `(stepId, d) → string` | what stops a step's Next |
-| `reachableStep` | `(stepId, d) → stepId` | the furthest step a draft may open |
+| `stepBlocker` | `(stepId, d) → string` | what stops a step's Next (the goal step: a marked checkpoint) |
+| `reachableStep` | `(stepId, d) → stepId` | the furthest step a draft may open (a marked checkpoint stops it at Goal) |
 | `stepValue` | `(stepId, d, { visibility, space }) → string` | the words under a done step |
 | `searchIdeas` | `(query, presets, limit = 6) → preset[]` | the onboarding presets matching typed words, best first |
 | `draftFromIdea` | `(preset, { now }) → draft \| null` | `seedConfig(draftFromPreset(...))` |
 | `ideaWords` | `(preset) → string` | "A count · glasses" |
 | `shapeOf` | `(d) → shape` | the serialized view of a draft the editors and the preview read |
 | `questionFor` | `(shape) → string` | the stand-in check-in question (`checkinFlow.questionFor`) |
-| `previewModel` | `(d, { subtitle = 'No goal yet' }) → { name, color, question, card, row, tile }` | "How it will look" |
+| `previewModel` | `(d, { subtitle = 'No goal yet' }) → { name, color, question, card, row, tile }` | "How it will look" (a kind that logs itself shows the auto card; Books and Films: the row's `Add` or `Log`, no chart) |
 | `autoPreviewTile` | `(facts, { connection, unit, importPast }) → tile \| null` | the tile/row of a draft that logs itself |
 | `projectStepsWords` | `(d) → string` | "9 steps", "5 of 9 steps done", "No steps yet" |
-| `goalLineFor` | `(goal, shape = {}) → string` | a goal in one line ("20 km a week, in total") |
+| `goalLineFor` | `(goal, shape = {}) → string` | a goal in one line ("20 km a week, in total"; a goal that builds over time ends with its date, "24 books in all by Dec 31") |
 | `defaultGoal` | `(type, shape = {}) → goal \| null` | the goal a kind starts on |
 | `VISIBILITY` | const | the three visibility words and lines |
 | `COLUMN_VISIBILITY` | const `{ public, unlisted, private }` | a form column's three words and lines (new) |
@@ -578,7 +668,7 @@ tracker `{ substrate, uri, rkey, space?, value }`; `e` = an entry
 | `fieldDetail` | `(f, tracker = null) → string` | "kg · step 0.5 · required"; a measured column: its reader's unit, no step |
 | `rollupDetail` | `(r, fields = []) → string` | "Reps × Weight" |
 | `categoryRows` | `(tracker, entries = [], now) → { rows, weekTotal, uncategorised, uncategorisedSeconds }` | per-category sessions and the week's seconds |
-| `goalEquals` | `(a, b) → bool` | same goal, ignoring what the engine ignores |
+| `goalEquals` | `(a, b) → bool` | same goal, ignoring what the engine ignores (a cadence on a range, a total or an average, never on a latest reading) |
 | `configLine` | `(tracker, entries, substrate, method, ctx) → { config, status }` | what a tracker is, in up to three clauses |
 
 ### 1.5 `trackerPage.js` (a tracker's page)
@@ -598,12 +688,18 @@ tracker `{ substrate, uri, rkey, space?, value }`; `e` = an entry
 | `scopeWords` | `(scope) → string` | 'today' / 'this week' / 'this month' / '' |
 | `workoutWeek` | `(tracker, entries = [], { now, weekOffset = 0, ctx }) → week \| null` | a workout's week, the one reading its head, row, tile and Home print (new) |
 | `workoutRowWords` | `(tracker, entries = [], { now, ctx }) → string \| null` | a workout's row line, "27.5 km this week" (new) |
-| `heroModel` | `(tracker, entries, { now, ctx, liveSeconds }) → { label, value, unit, progress, note }` | the page head |
+| `heroModel` | `(tracker, entries, { now, ctx, liveSeconds }) → { label, value, unit, progress, note }` | the page head (a reach with a plan: the pace in its note, `progress.mark`; a total counting from its start: "Since Jan 1"; Books or Films with no goal: the library's year, 14 `Library.libraryHero`) |
+| `goalFigureWords` | `(tracker, goal = goalOf(tracker)) → fig` | the formatter a goal's pace and checkpoints print in (`fig(real, { places, bare, trim })`, `fig.amount(real)`; Swift 04's `GoalFigureFormatter`) (new, D-30) |
+| `headCarriesGoal` | `(tracker) → bool` | the head prints the goal's figure (a number tracker's reach) (new) |
+| `planFigureSpec` | `(tracker) → spec \| null` | the goal's figure where Pace or Checkpoints prints it, as a metric spec, so a tile saying the same is left out (new) |
+| `paceClause` | `(tracker, entries, { now, partsState, carriesFigure, line }) → string` | the pace in a few words after a row's reading or on a tile ("on pace") (new) |
+| `paceReading` | `(tracker, entries, { now, partsState, carriesFigure, line }) → { figure, pace } \| null` | the goal's figure and the pace, for a line that doesn't print the goal (new) |
+| `goalPlanSections` | `(tracker, entries, { now }) → { pace, checkpoints, restart, addNext } \| null` | the page's Pace and Checkpoints sections and what the owner can do there (new) |
 | `monthModel` | `(tracker, entries, anchor, now, { withoutTotal = false, ctx }) → month` | one month for MonthGrid with its total (the total yields to a tile with `withoutTotal`) |
 | `shiftMonth` | `(key, delta) → Date` | the first day of the month before/after |
 | `weekStats` | `(tracker, entries, now) → [{ label, value }]` | a number tracker's week in figures |
 | `figureSpec` | `(tracker, entries, { now, where = 'head', running, liveSeconds, ctx }) → spec \| spec[] \| null` | the head's or row's figure, described as a metric (new) |
-| `repeatsFigure` | `(spec, metric) → bool` | does the metric say the figure already printed (new) |
+| `repeatsFigure` | `(spec, metric) → bool` | does the metric say the figure already printed (a column's or a total's only when it names the same key) (new) |
 | `metricNothingWords` | `(label, period) → string` | "Nothing yet" / "Nothing this week" (new) |
 | `noWorkoutsYet` | `(tracker, entries) → bool` | a workout with an empty, loaded entry list (new) |
 | `metricTiles` | `(tracker, entries, { now, live, skip, hide, wait, unavailable }) → tile[]` | a tracker's metrics as tiles under its head (new) |
@@ -614,7 +710,7 @@ tracker `{ substrate, uri, rkey, space?, value }`; `e` = an entry
 | `dayWords` | `(key, now) → string` | a History day: "Today", "Thu 15", "Tue 29 Sep" (exported at `ddecb23`) |
 | `historyItems` | `(tracker, entries, { now, limit }) → item[]` | every entry as a line, newest first (each with `at`, the time that names it; a workout's routed row with `route`) |
 | `latestRoute` | `(tracker, entries = [], { now }) → { entry, polyline, label, private } \| null` | the newest route to draw under a workout's head (new) |
-| `mainAction` | `(tracker, entries, running, { ctx, now }) → { main, quick, reason }` | the foot |
+| `mainAction` | `(tracker, entries, running, { ctx, now }) → { main, quick, reason }` | the foot (Books and Films: `library`, `Add a book` or `Log a film`, whatever the goal) |
 | `missingState` | `({ status, loadedAt, settledAt } = {}, online = true) → 'wait'\|'offline'\|'failed'\|'gone'` | why one of your records isn't in the store yet (new) |
 | `remoteReadFailure` | `(e) → 'missing'\|'failed'` | someone else's record whose public read threw: an answer of no, or no answer (new) |
 
@@ -627,7 +723,7 @@ tracker `{ substrate, uri, rkey, space?, value }`; `e` = an entry
 | `loggableTrackers` | `(trackers) → tracker[]` | the picker's list |
 | `logDateFor` | `(day, picked, now) → 'YYYY-MM-DD' \| null` | today / yesterday / a picked past day |
 | `dayChoiceFor` | `(date, now) → 'today'\|'yesterday'\|'pick'` | a date back to its chip |
-| `amountPlan` | `(tracker, entries, date, { now, edit }) → plan` | the amount/count picker (a measured amount's carries stored integers too) |
+| `amountPlan` | `(tracker, entries, date, { now, edit }) → plan` | the amount/count picker (a measured amount's carries stored integers too; a total counting from its start counts what is left from that day) |
 | `numberWrite` | `(tracker, plan, date, real, note = '', { seededNote }) → { call, value, date?, opts }` | the store call a save makes |
 | `presetWrite` | `(tracker, preset) → { value, opts: { op, note } }` | a quick pick's write |
 | `logLabel` | `(kind, { value, unit, scale, plan, word, yes, seconds, edit, tracker }) → string` | the primary button (`tracker` new: a measured amount, a workout's noun) |
@@ -640,17 +736,17 @@ tracker `{ substrate, uri, rkey, space?, value }`; `e` = an entry
 
 | Export | Signature | Purpose |
 |---|---|---|
-| `TRACKER_GLYPHS` | const (20) | every glyph name answered |
+| `TRACKER_GLYPHS` | const (21) | every glyph name answered (`film` for 14's Films) |
 | `FALLBACK_GLYPH` | `'amount'` | |
-| `EMOJI_GLYPH` | const (frozen map emoji → glyph) | from `EMOJI_GROUPS` |
-| `NAME_GLYPH` | const (frozen `[RegExp, glyph][]`, 10) | words in a name |
+| `EMOJI_GLYPH` | const (frozen map emoji → glyph) | from `EMOJI_GROUPS` (`film`'s group among them) |
+| `NAME_GLYPH` | const (frozen `[RegExp, glyph][]`, 11) | words in a name (films, movies, cinema → `film`) |
 | `SPORT_GLYPH` | const (frozen, 6: every sport → `'run'`) | a workout's glyph (new) |
 | `INPUT_GLYPH` | const (frozen, 18 keys) | input methods and card kinds |
 | `SUBSTRATE_GLYPH` | const (frozen, 6) | |
 | `emojiParts` | `(icon) → string[]` | the first emoji's parts, modifiers dropped |
 | `glyphForEmoji` | `(icon) → glyph \| null` | |
 | `glyphForName` | `(name) → glyph \| null` | |
-| `glyphNameFor` | `(tracker, { kind }) → glyph` | the one glyph rule |
+| `glyphNameFor` | `(tracker, { kind }) → glyph` | the one glyph rule (a library's glyph after the sport's and before the plug, #176) |
 | `draftAsTracker` | `(draft) → { substrate, value } \| null` | the tracker a draft would save as (a workout's mode and sport too) |
 | `challengeAsTracker` | `(challengeValue) → { substrate, value } \| null` | what a challenge's clone would be (a workout's mode and sport too) |
 | `colorIdOf` | `(trackerOrColor) → labelId` | `labelOf(x) \|\| 'grey'` |
@@ -698,8 +794,8 @@ tracker `{ substrate, uri, rkey, space?, value }`; `e` = an entry
 | `soFarToday` | `({ trackers, entriesByTracker, config, pending, now, partsState }) → row[]` | "So far today" |
 | `todayTrackers` | `({ trackers, entriesByTracker, config, now }) → { todo, done, all }` | Home without a check-in due |
 | `steadySplit` | `(today, pins) → { todo, done }` | rows pressed stay put |
-| `rowReading` | `(tracker, entries, now, ctx) → string` | a Home row's reading |
-| `trackerSubtitle` | `(tracker, entries, now, ctx, { offProfile = true }) → string` | the line under a Home row |
+| `rowReading` | `(tracker, entries, now, ctx) → string` | a Home row's reading (Books or Films with no goal: 14 `Library.libraryRowWords`) |
+| `trackerSubtitle` | `(tracker, entries, now, ctx, { offProfile = true }) → string` | the line under a Home row (the reading, the pace, then automatic, never for Books or Films, and who can see it) |
 | `newWeekReadings` | `({ trackers, entriesByTracker, config, now, partsState }) → row[]` | Monday's "A new week" |
 | `weekFigure` | `(tracker, entries, summary, win, now) → string` | the ledger's "This week" |
 | `spaceSentence` | `(names) → string` | |
@@ -741,8 +837,8 @@ tracker `{ substrate, uri, rkey, space?, value }`; `e` = an entry
 |---|---|---|
 | `workoutRowWords` | re-export of `trackerPage.js`'s | |
 | `boardWeek` | `(now, weekOffset = 0) → window` | `weekWindow(now + 7·offset days, now)` |
-| `tileModel` | `(tracker, entries, { now, weekOffset, ctx, liveSeconds }) → tile` | one board tile |
-| `rowReading` | `(tracker, entries, { now, ctx, running, liveSeconds }) → string` | the Trackers list row's line |
+| `tileModel` | `(tracker, entries, { now, weekOffset, ctx, liveSeconds }) → tile` | one board tile (this week's: the pace after what is left, as the note, or as the caption; Books or Films with no goal: 14 `LibraryTile` over the base tile) |
+| `rowReading` | `(tracker, entries, { now, ctx, running, liveSeconds }) → string` | the Trackers list row's line (the figure, the pace, then automatic, never for Books or Films, and who can see it; Books or Films with no goal: 14 `Library.libraryRowWords`) |
 | `metricLines` | `(tracker, entries = [], { now, running, liveSeconds, max = 3, wait }) → { lines, more } \| null` | a tracker's metrics as lines under its list row (new) |
 
 ### 1.14 `charts.js` (widget models)
@@ -821,7 +917,7 @@ tracker `{ substrate, uri, rkey, space?, value }`; `e` = an entry
 
 | Export | Signature | Purpose |
 |---|---|---|
-| `oneTapFor` | `(tracker, entries = [], running = null) → action \| null` | the row's one-tap action (reads the real clock for today) |
+| `oneTapFor` | `(tracker, entries = [], running = null) → action \| null` | the row's one-tap action (reads the real clock for today; Books and Films: `library`, `Add` or `Log`, opening 14's sheet) |
 
 ### 1.18 `quicklog.js` (the preferences `quickLog` layout)
 
@@ -871,13 +967,13 @@ tracker `{ substrate, uri, rkey, space?, value }`; `e` = an entry
 | Export | Signature | Purpose |
 |---|---|---|
 | `hasConnection` | `(tracker) → bool` | `value.connection.collection` truthy |
-| `KNOWN_SOURCES` | const (5) | apps by name |
+| `KNOWN_SOURCES` | const (7) | apps by name (the last two Bookhive's books and Popfeed's diary, 14) |
 | `knownSource` | `(collection) → source \| null` | trimmed lookup |
-| `usualDateField` | `(collection) → string` | `playedTime` for teal.fm, else `createdAt` |
+| `usualDateField` | `(collection) → string` | the known source's `dateField` (`playedTime` for teal.fm, `finishedAt` for Bookhive, `experiencedOn` for Popfeed), else `createdAt` |
 | `countsRecords` | `(tracker) → bool` | connected with metric count/distinct |
 | `unitFor` | `(tracker, n) → string` | singular unit for one record |
 | `getByPath` | `(obj, path) → any` | dot path |
-| `recordLocalDate` | `(rec, dateField = 'createdAt') → day \| null` | local day of a record |
+| `recordLocalDate` | `(rec, dateField = 'createdAt') → day \| null` | local day of a record (a bare `YYYY-MM-DD` is that day, an impossible one null) |
 | `localDateOf` | `(iso) → day \| null` | local day of an ISO |
 | `FILTER_OPS` | const (5) | condition operators |
 | `matchesFilters` | `(rec, filters) → bool` | AND of conditions |
@@ -1146,6 +1242,10 @@ const stable = (o) => {
 
 Swift: one `stableKey(_ v: JSONValue?) -> String` where nil (absent) prints
 `"undefined"` for `sameValue` and `"null"` for `goalEquals` (parameterize).
+`goalEquals` canonicalises each goal before `stable` (section 2.4); a
+goal's `checkpoints` compare as an ordered array of objects, each with
+its keys sorted, so a checkpoint's key order is no difference and their
+order is.
 Object keys sorted by JS default sort (UTF-16 code unit order; for ASCII keys
 plain `<`), absent keys skipped; strings with `JSON.stringify` quoting
 (`"` + escapes); numbers with `jsNumberString`; booleans `true`/`false`.
@@ -1561,10 +1661,9 @@ preset, `note`.)
   `project: { milestones: [] }`).
 - `pickPreset(d, p)`: `d.presetId === p.id ? d : applyPreset(d, p)` (identity
   matters to the UI: re-picking does not re-render).
-- `withConnection(d)` (exact since ddecb23):
+- `withConnection(d)` (exact):
 
   ```
-  GOAL_FIGURES = ['targetValue', 'min', 'max', 'startValue']
   base = d.substrate === 'number' ? d : applyPreset(d, presetFor('number','value'))
   out = { ...base, connection: d.connection || { metric: 'count', dateField: 'createdAt' } }
   c = base.config
@@ -1577,12 +1676,17 @@ preset, `note`.)
         rest.scale = clamp6(rest.scale ?? units.decimalsFor(pick))
         g = base.goal
         if g?.type && g.basis !== 'count':
-           goal = { ...g }
-           for k of GOAL_FIGURES: if g[k] != null && isFinite(Number(g[k])):
-              goal[k] = toStored(units.storedToDisplay(Number(g[k]), measure, { unit: pick }), rest.scale)
-           out.goal = goal
+           out.goal = { ...GoalPace.mapGoalFigures(g, v => toStored(units.storedToDisplay(v, measure, { unit: pick }), rest.scale)) }
   return out
   ```
+
+  04 `GoalPace.mapGoalFigures(goal, fn)` (04 2.21) re-writes `targetValue`,
+  `min`, `max`, `startValue` and each checkpoint's `value` (D-30) that is
+  a finite number, skips a figure `fn` maps to null or a non-finite
+  number, and keeps every other key (a checkpoint's `date` and `name`
+  untouched); the spread makes the result a new object even when nothing
+  moved. A count goal (`basis: 'count'`) keeps its checkpoints as they
+  are, as it keeps its target.
 
   A number draft (any input) keeps its input and config. A connected
   tracker never measures (its figures are the source's own units), so the
@@ -1590,7 +1694,10 @@ preset, `note`.)
   precision, reading the same figure in the unit it was read in:
   a 5 km / 10 km amount with a 20 km a week goal becomes
   `config { unit: 'km', scale: 1, presets ['5', '10'] }`, goal
-  `targetValue: 200`. `trackerForm.pickKind(d, 'auto')` un-measures first
+  `targetValue: 200`; a 200 km goal in all with checkpoints at 50 km
+  (dated) and 100 km (named) comes back as `targetValue 2000` and
+  checkpoints `500` and `1000` at the free-text scale 1, the date and
+  name kept; picked in miles, `1243`, `311` and `621` (section 5.2). `trackerForm.pickKind(d, 'auto')` un-measures first
   (`setMeasure(amount, '')`), so this is the net. **The `system` here is
   the module's viewer** (no parameter): Swift passes 07's viewer (C-142).
 
@@ -1828,20 +1935,41 @@ export const KINDS = [
   { id: 'workout', title: 'A workout', sub: 'Runs, rides, swims', icon: 'run', presetId: 'workout' },
   { id: 'project', title: 'A project', sub: 'Steps to a finish line', icon: 'project', presetId: 'project' },
   { id: 'game', title: 'A game', sub: 'Darts, tennis, golf', icon: 'trophy', presetId: 'game' },
+  // Kept in another app (D-31): a number tracker whose connection is fixed
+  // at create, with a page and a form of its own (utils/library.js).
+  { id: 'books', title: 'Books', sub: 'Kept in Bookhive', icon: 'book', library: 'books' },
+  { id: 'films', title: 'Films', sub: 'Kept in Popfeed', icon: 'film', library: 'films' },
 ]
 export const AUTO_KIND = { id: 'auto', title: 'From another app', sub: 'Logs itself from Bluesky posts or teal.fm plays', icon: 'plug' }
+const KIND_BY_ID = Object.fromEntries([...KINDS, AUTO_KIND].map((k) => [k.id, k]))
+export function kindById(id) { return KIND_BY_ID[id] || null }
+export function logsItself(kind) { return kind === 'auto' || LIBRARY_IDS.includes(kind) }
 export const NOTE_STYLES = [ { value: 'note', label: 'A line' }, { value: 'composer', label: 'A page' }, { value: 'choice', label: 'Pick a word' } ]
 export const NUMBER_INPUTS = [ { value: 'toggle', label: 'Yes or no' }, { value: 'counter', label: 'A count' }, { value: 'value', label: 'An amount' }, { value: 'rating', label: 'A rating' } ]
 ```
 
 `icon` values are DesignSystem icon names (10-design-system.md); a
-workout wears `'run'` (the run glyph, never an emoji). Ten kinds since
-ddecb23 (`KINDS.length === 10`); A form's line was `'Workouts, meals'`
-before. (trackerDraft's `OPTION_GROUPS` still says `'Workouts, meals'` for
-`multifield`; nothing on screen reads it now.)
+workout wears `'run'` (the run glyph, never an emoji), Books `'book'` and
+Films `'film'` (2.7.1's glyph). Twelve kinds (`KINDS.length === 12`),
+Books and Films after A game; they carry `library` (14 `LibraryID`'s raw
+value) and no `presetId`. A form's line is `'Lifts, meals'`; trackerDraft's
+`OPTION_GROUPS` says `'Workouts, meals'` for `multifield`, which nothing on
+screen reads. `AUTO_KIND`'s line names only Bluesky posts and teal.fm
+plays.
 
+- `kindById(id)`: over `KINDS` and `AUTO_KIND` (an own key, else null).
+- `logsItself(kind)`: `kind === 'auto'` or a library id
+  (14 `LibraryID`, `'books'` or `'films'`). It reads a kind id only, never
+  a tracker: `logsItself('Books')`, `logsItself(null)` and
+  `logsItself('amount')` are false. The kinds that log themselves are the
+  ones New tracker writes with a connection: the preview's auto card
+  (2.3.10), and 12's grid and steps (no Measures, no presets, the
+  connection's own fields). It is not C-8's `Connections.logsItself`,
+  which reads a stored tracker (3.1).
 - `kindOf(draft)`: no substrate → null. number: `draft.connection` truthy →
-  `'auto'`; toggle → `'yesno'`; counter → `'count'`; rating → `'rating'`;
+  the draft's library (14 `Library.libraryOf(substrate:connection:)`:
+  `'books'` or `'films'` when the connection is the library's, 14 2.1),
+  else `'auto'`; toggle → `'yesno'`; counter → `'count'`; rating → `'rating'`;
   anything else (value, timer, null) → `'amount'`. time → `'time'`, list →
   `'notes'`, dataset → `draft.config?.entryMode === 'workout' ? 'workout' : 'form'`
   (by its mode, never by `presetId`), project → `'project'`, game →
@@ -1861,10 +1989,26 @@ before. (trackerDraft's `OPTION_GROUPS` still says `'Workouts, meals'` for
               // presetId 'multifield'; no columns (never seedConfig's blank one), no sport, no metrics yet
   'auto'    → amount = (number && value) ? d : applyPreset(d, presetFor('number','value'))
               base = setMeasure(amount, '')                       // section 2.3.23: back to Something else
-              withConnection(base.config?.dimension !== undefined || base.config?.unitPick !== undefined
-                             ? { ...base, config: dropMeasureKeys(base.config) } : base)
+              plain = Library.libraryOf(base) ? { ...base, connection: null, connectionBackfill: false } : base
+                                                                  // a library's fixed connection doesn't come along
+              withConnection(plain.config?.dimension !== undefined || plain.config?.unitPick !== undefined
+                             ? { ...plain, config: dropMeasureKeys(plain.config) } : plain)
+  'books', 'films' → pickLibrary(d, kindId)
   unknown id → d
   else preset = presetById(kind.presetId) → seedConfig(applyPreset(d, preset))
+
+  pickLibrary(d, id):                                             // private, #176
+    lib = Library.libraryById(id)                                 // 14 2.1
+    amount = (number && value && !d.connection) ? d : applyPreset(d, presetFor('number','value'))
+    base = setMeasure(amount, '')
+    clean = base.config?.dimension !== undefined || base.config?.unitPick !== undefined
+            ? { ...base, config: dropMeasureKeys(base.config) } : base
+    typed = String(d.name || '').trim()
+    named = !typed || LIBRARY_IDS.some(x => libraryById(x).name === typed)   // 'Books' or 'Films' exactly
+    → { ...clean, name: named ? lib.name : d.name,
+        config: { ...(clean.config || {}), unit: lib.many, scale: 0 },
+        connection: Library.libraryConnection(id),                // a fresh copy, no connectedAt
+        connectionBackfill: true, goal: null }
   ```
 
   `presetById`: `{ yesno: number/toggle, counter: number/counter, measurement: number/value, rating: number/rating, stopwatch: time/clock, note: list/note, multifield: dataset/form, workout: dataset/form, project: project/null, game: game/scorecard }`
@@ -1875,12 +2019,63 @@ before. (trackerDraft's `OPTION_GROUPS` still says `'Workouts, meals'` for
   precision reading the same figures (`setMeasure(…, '')` moves the goal),
   and `withConnection` is the net. A workout's sport is asked next
   (`pickSport`, section 2.3.25).
+
+  Books and Films (`pickLibrary`, D-31): a count a day, never measured,
+  connected by the library's own connection (fixed: settings never offer
+  to change it, 14 2.7's settings part), named for the library unless a
+  name was typed, starting with the past brought in (step 2 can turn it
+  off, 14's `LibraryDraftFields`) and no goal. Read off the code:
+
+  - The amount preset is applied unless the draft is already an
+    unconnected number amount, so a connected draft (From another app,
+    the other library) starts again from the amount preset; an amount
+    keeps its other config keys, as `auto` does: an amount's quick picks
+    (`presets`) survive and `buildFields` writes them (2.2.6), though
+    nothing logs a library by hand. A draft's name, colour and question
+    survive the preset (2.2.9's `applyPreset`).
+  - The name becomes `Books` or `Films` when nothing was typed or the typed
+    name, trimmed, is exactly a library's name (`'  Films  '` picked as
+    Books → `Books`); any other name stays as typed, untrimmed
+    (`'Reading 2027'`, and `'films'` in lower case).
+  - `config.unit` is the library's `many` (`books`, `films`) and `scale`
+    0, whatever was set before; a measure is dropped as for `auto`.
+  - `goal: null` always: a goal set before the pick is gone.
+  - `connection` is 14 `Library.libraryConnection(id)` (Books:
+    `{ collection: 'buzz.bookhive.book', metric: 'count', dateField: 'finishedAt', filters: [{ path: 'status', op: 'eq', equals: 'buzz.bookhive.defs#finished' }] }`;
+    Films: `social.popfeed.feed.log`, `experiencedOn`, `creativeWorkType
+    eq movie`); `buildFields` stamps `connectedAt` (2.2.6).
+  - Picking `auto` after a library clears its connection and
+    `connectionBackfill`, then `withConnection` gives the empty
+    `{ metric: 'count', dateField: 'createdAt' }`; the library's name,
+    unit `books` and scale 0 stay. Picking another kind (amount) goes
+    through `presetById`, whose `applyPreset` drops the connection; the
+    name stays. Picking the same library again is the identity (`kindOf`
+    reads it back).
+  - A stored Books tracker read back (`draftFromTracker`) is `kindOf`
+    `books`: its connection is kept (2.3.16), and `locksFor` locks
+    `inputMethod`, `scale` and `dimension` once logged as any number
+    tracker's.
+  - A From another app draft whose connection happens to be a library's
+    (the Popfeed diary with the `creativeWorkType eq movie` condition) is
+    `kindOf` `films` (14 2.1: there is no flag; 14 §11 holds the
+    question).
+
+  Swift: `kindOf` reads `Library.libraryOf(substrate:
+  d.substrate?.rawValue, connection: d.connection?.json)` (01's
+  `ConnectionConfig` is a lens, so `.json` is its raw object). `pickLibrary` takes the `LibraryID`
+  (`'books'`, `'films'` through `LibraryID(rawValue:)`), reads
+  `Library.info(id)`'s `name` and `many`, tests the typed name against
+  `LibraryID.allCases` (JS `LIBRARY_IDS`), and sets `connection` to
+  `Library.libraryConnection(id.rawValue).map(ConnectionConfig.init(raw:))`,
+  a fresh copy each time.
 - `setNoteStyle(draft, method)`: unchanged (identity) unless list and
   `method ∈ INPUT_METHODS.list`; config copy, choice with no vocabulary →
   `vocabulary = []`; returns `{ ...draft, inputMethod: method, presetId: presetFor('list', method)?.id || draft.presetId, config }`.
 - `inputWords(draft)`: notes → the `NOTE_STYLES` label for its input, else
-  `'A line'`; auto → `'Counted from another app'`; else `KIND_BY_ID[k]?.title || 'A tracker'`
-  (a workout → `'A workout'`).
+  `'A line'`; auto → `'Counted from another app'`; Books or Films →
+  `` `Kept in ${libraryById(k).app}` `` (`'Kept in Bookhive'`, `'Kept in
+  Popfeed'`; Swift reads `Library.info(id).app`); else
+  `KIND_BY_ID[k]?.title || 'A tracker'` (a workout → `'A workout'`).
 
 #### 2.3.2 Precision
 
@@ -1904,17 +2099,24 @@ before. (trackerDraft's `OPTION_GROUPS` still says `'Workouts, meals'` for
   (`scale` is the base scale the record stores at). Note the key names
   differ from trackerDraft's private `draftMeasure` (`dim`/`pick` there,
   `dimension`/`unit` here): two functions, keep both shapes.
-- `rescaleGoal(goal, from, to)`: identity when `!goal || from === to`; copy;
-  for `targetValue`, `min`, `max`, `startValue` when `!= null` and
-  `Number.isFinite(Number(v))`: `toStored(fromStored(Number(v), from), to)`.
-  `{ min: 70, max: 90 }` from 1 to 0 → `{ min: 7, max: 9 }`; 20 at 0 → 200 at 1.
+- `rescaleGoal(goal, from, to)`: identity when `!goal || from === to`;
+  else `{ ...GoalPace.mapGoalFigures(goal, v => toStored(fromStored(v, from), to)) }`
+  (04 2.21: `targetValue`, `min`, `max`, `startValue` and each
+  checkpoint's `value` that is a finite number; a checkpoint's `date` and
+  `name` kept). Unlike `moveGoal` (section 2.3.23) it moves a count goal's
+  figures too, and when the scales differ the spread gives a new object
+  even where nothing moved (equal scales give `goal` itself).
+  `{ min: 70, max: 90 }` from 1 to 0 → `{ min: 7, max: 9 }`; 20 at 0 → 200
+  at 1; a target 240 with checkpoints 100 and 200 from 1 to 2 → 2400, 1000
+  and 2000 (section 5.3).
 
 #### 2.3.3 Blockers
 
 ```
-createBlocker(d):
+createBlocker(d, { goal = true } = {}):
   w = workoutBlocker(d); if w → w                               // section 2.3.25: a sport, then a column
   if kindOf(d) === 'auto': why = connectionBlocker(d.connection || {}); if why → `${why} to continue`
+  if LIBRARY_IDS.includes(kindOf(d)) && d.space → 'Books and films can’t go in a private space'   // #176; 14 0 (6)
   base = blockerFor(d); if base → base
   number + rating: r = d.config?.rating; if r && !cleanRating(r) → 'Make the top of the range higher than the bottom'
   dataset:
@@ -1925,7 +2127,14 @@ createBlocker(d):
     g = d.goal; if g?.type && basis ∈ {field, rollup}:
        live = field ? keys : (serializeRollups(config.rollups || [], keys) || []).map(r => r.key)
        if !live.includes(g.key) → 'Choose what the goal measures'
+  if goal && GoalPace.checkpointProblemCount(d?.goal) → checkpointBlocker(d.goal)   // D-30, last
   → ''
+CHECKPOINT_BLOCKER = 'Fix the marked checkpoint to continue'
+checkpointBlocker(goal):
+  n = GoalPace.checkpointProblemCount(goal)                    // 04 2.21: the checkpoints marked past, late, early or order
+  !n → ''
+  n === 1 → CHECKPOINT_BLOCKER
+  → `Fix the ${n} marked checkpoints to continue`
 settingsBlocker(d, { storedKeys = new Set() }):
   !String(d?.name || '').trim() → 'Name it to save'
   rows = dataset ? config.fields : game ? config.roundFields : []
@@ -1938,6 +2147,34 @@ Note `connectionBlocker({})` with no collection is `'Pick where it counts from'`
 `' to continue'`. A workout with no sport says `'Pick a sport to save'` in
 settings (`settingsBlocker` rewrites the ending), `'Pick a column to save'`
 with every column off.
+
+A marked checkpoint (04 `GoalPace.checkpointIssuesFor`: at or past the
+target, dated after By when, dated before the plan's start, or not past
+one dated before it) blocks last, after every other rule: Create says
+`'Fix the marked checkpoint to continue'`, Save
+`'Fix the marked checkpoint to save'`, and with two or more
+`'Fix the 2 marked checkpoints to continue'` /
+`'Fix the 2 marked checkpoints to save'` (the count in digits, never
+grouped: there are at most 12). The goal form marks each one (12's Goal
+section). `createBlocker(d, { goal: false })` leaves the checkpoints to
+the goal step (section 2.3.7).
+
+Books and Films (#176, D-31): a library kind whose draft names a space
+(`d.space` truthy, whichever space) is blocked with
+`'Books and films can’t go in a private space'`, after the connection and
+before every other rule; its records are public in Bookhive or Popfeed
+whatever Who can see it says (14 §0 fact 6). Outside a space a library
+draft as `pickLibrary` leaves it is ready to make (`''`): the connection
+is the library's, so `connectionBlocker` is never asked (it runs only for
+`auto`). The words end with no "to continue", so `settingsBlocker` gives
+them unchanged (its rewrite matches only that ending). New tracker never
+reaches this line: for Books or Films the create state's `spaces` is
+nil, so Who can see it on the who step offers `Public` and `Off your
+profile` and no `A private space`; a space chosen before (by
+`?in=personal`, or before the kind became Books or Films) reads as the
+account's default; and Create asks `createBlocker` about the draft, which
+names no space (`useCreateTracker.js` lines 77-87 and `create()`; 12
+§11.5). The line is a backstop for a draft that names a space anyway.
 
 #### 2.3.4 `removedParts(tracker, draft)` → `{ columns, totals, metrics }`
 
@@ -2058,9 +2295,20 @@ export const ONE_PAGE = 'all'
 - `pathForStep(id)`: `'all'` → `'all'`; the step's path ?? `''`.
 - `stepBlocker(stepId, d)`: kind → `d?.substrate ? workoutBlocker(d, { columns: false }) : 'Pick a kind to continue'`
   (a workout with no sport: `'Pick a sport to continue'`); details →
-  `createBlocker(d)`; else `''`.
+  `createBlocker(d, { goal: false })`; goal → `checkpointBlocker(d?.goal)`
+  (section 2.3.3: a marked checkpoint, D-30); else `''` (the last step
+  never blocks).
 - `reachableStep(stepId, d)`: unknown → `'kind'`; the first earlier step with
-  a blocker; else `stepId`.
+  a blocker; else `stepId`. A draft whose goal has a marked checkpoint
+  opens Details and Goal but not When and who: `reachableStep('who', d)`
+  → `'goal'` (section 5.3). A Books or Films draft that names a space is
+  stopped at Details: `stepBlocker('details', d)` is `'Books and films
+  can’t go in a private space'` (`createBlocker`'s library line, 2.3.3)
+  and `reachableStep('who', d)` → `'details'` (#176; section 5.3). New
+  tracker never builds such a draft: When and who offers no A private
+  space for a library (section 2.3.3, 12 §11.5).
+- `stepValue` for a library: kind → `'Books'` or `'Films'` (the kind's
+  title); goal → `'No goal'` as `pickLibrary` leaves it.
 - `stepValue(stepId, d, { visibility, space })`: kind → the kind's title,
   and for a workout with a known sport `${title} · ${sport.label}`
   (`'A workout · Run'`, `'A workout · Ride'`; 09 `workout.getSport`);
@@ -2148,8 +2396,10 @@ count  → card { kind: 'count', value: '0', unit, picks: pickWords }; action `+
                        : { value: '0', unit: unit ? `${unit} today` : 'today', chart: 'bars' }
 amount → card { kind: 'amount', value: open, unit, picks: pickWords }; action 'Log'
          tile { value: open, unit: unit ? `${unit} this week` : 'this week', chart: 'bars' }
-auto   → card { kind: 'auto', source: s.connection?.collection ? sourceOf(collection).name : '' }; action ''
-         tile { value: '', unit: '', note: 'Fills in once it’s made', chart: 'bars' }        // U+2019
+auto, books, films (logsItself(k), #176):
+         card { kind: 'auto', source: s.connection?.collection ? sourceOf(collection).name : '' }
+         action = books ? 'Add' : films ? 'Log' : ''                       // a library logs through its sheet
+         tile { value: '', unit: '', note: 'Fills in once it’s made', chart: library ? 'none' : 'bars' }   // U+2019
 rating → min = Number(s.rating?.min ?? 1); max = Number(s.rating?.max ?? 5); labels = s.rating?.labels || []
          words = []; for n = min..max while words.length < 10: words.push(labels[n - min] || String(n))
          card { kind: 'rating', words }; action 'Rate'; tile { value: '–', unit: 'this week', chart: 'line' }   // U+2013
@@ -2173,6 +2423,16 @@ return { name, color, question, card, row: { subtitle, action }, tile }
 A pick the owner named reads its name, as the real card does (04
 `checkinFlow.amountPicks`). Running (metric) previews as
 `{ name: 'Running', color: 'brick', question: 'Did you run today?', card: { kind: 'form', rows: ['Distance', 'Moving time', 'Elevation gain', 'Average heart rate'] }, row: { subtitle: 'No goal yet', action: 'Log' }, tile: { value: '0', unit: 'km this week', chart: 'bars' } }`.
+
+Books as `pickKind(EMPTY_DRAFT, 'books')` leaves it previews as
+`{ name: 'Books', color: 'grey', question: 'How many books today?', card: { kind: 'auto', source: 'Bookhive books' }, row: { subtitle: 'No goal yet', action: 'Add' }, tile: { value: '', unit: '', note: 'Fills in once it’s made', chart: 'none' } }`;
+Films the same with `Films`, `'How many films today?'`, `'Popfeed diary'`
+and `Log` (section 5.3). The card's source is the connection's known
+source (2.21.1), never the library's app name. The question is the
+stand-in (2.3.9) for a card no check-in shows: a connected tracker is
+never asked (04 `checkin.queueFor`). The row's `Add` and `Log` are the
+real row's one tap (2.17), and its tile with no chart stands for the
+library's year tile (14 2.7), which has none.
 
 #### 2.3.11 `autoPreviewTile(facts, { connection, unit, importPast })`
 
@@ -2219,20 +2479,58 @@ streak → times = Number(cadence?.timesPerPeriod) || 1; per = PERIOD_A[freq || 
 range  → `${bare(goal.min ?? 0)} to ${fig(goal.max ?? 0)}`
 limit  → per = PERIOD_A[cadence?.frequency || 'daily'] || 'a day'
          !Number(targetValue) ? `Not once ${per}` : `Under ${fig(targetValue ?? 0)} ${per}`
-reach:
+reach:                                                                     // D-30: one that builds over time ends with when it runs
+  tracker = { substrate: shape.substrate, value: shape }                   // a pseudo-tracker for 04's readers
+  count = goal.basis === 'count' || list || game
+  span = goalText.goalSpan(tracker, goal, count ? 'sum' : goal.aggregation || 'latest')   // 04 2.10.4; no `now`: see below
+  !span → reachLine(goal, shape, { workout, fig })
+  → `${reachLine(goal, shape, { workout, fig, dated: true, counted: !!goals.countFromDay(goal, count ? 'sum' : goal.aggregation) })} ${span}`
+reachLine(goal, shape, { workout, fig, dated = false, counted = false }):   // private
+  all = counted ? '' : ' in all'
   basis === 'count' || list || game → n = max(0, floor(Number(targetValue) || 0))
-     workout → `${workout.countWords(n, shape.sport ?? null)} in all`                 // "10 runs in all", "1 ride in all"
-     noun = game ? (1 ? 'game' : 'games') : dataset ? ('row'|'rows') : ('entry'|'entries')
-     `${formatNum(n)} ${noun} in all`
+     workout → `${workout.countWords(n, shape.sport ?? null)}${all}`          // "10 runs in all", "1 ride in all"
+     w = goalText.countNouns(shape)                                          // 04 2.10.4
+     `${formatNum(n)} ${n === 1 ? w.one : w.many}${all}`
   t = fig(targetValue ?? 0)
   mean   → `${t} a day on average`
   latest → per = PERIOD_A[goal.period] || PERIOD_A[cadence?.frequency] || (shape.inputMethod === 'counter' ? 'a day' : '')
-           per ? `${t} ${per}` : `${t}, the latest one`
-  else (sum or absent aggregation) → goal.period && PERIOD_A[period] ? `${t} ${PERIOD_A[period]}, in total` : `${t} in all`
+           per ? `${t} ${per}` : dated ? t : `${t}, the latest one`
+  else (sum or absent aggregation) → goal.period && PERIOD_A[period] ? `${t} ${PERIOD_A[period]}, in total` : `${t}${all}`
 ```
 
 Note an absent aggregation falls into the sum branch here (the goal engine
 treats absent as `latest`; this line says "in all"). Keep.
+
+The count nouns are 04's `goalText.countNouns(shape)`: a list's
+`pick`/`picks` (Choice), `entry`/`entries` (composer), else
+`note`/`notes`; a game's `match`/`matches`; a dataset's sport's
+noun and plural (09), else `row`/`rows`; anything else
+`entry`/`entries`. So `'10 notes in all'`, `'10 picks in all'`,
+`'1 match in all'`, `'20 rows in all by Dec 31'`.
+
+The span (D-30) is 04's `goalText.goalSpan(tracker, g, agg, now)`: `''`
+unless the goal builds over time (04 `GoalPace.buildsOverTime`); `from`
+= 04 `goals.countFromDay(g, agg, tracker)`, `by` = `stampDay(g.deadline)`;
+`from X to Y`, `since X`, `by Y`, else `''`, each day through 04
+`GoalPace.dayText(day, now)` ("Dec 31", with the year when it isn't
+now's: "Jun 1, 2025"). So `'24 books in all by Dec 31'`, `'24 books from
+Jan 1 to Dec 31'` (counting from the start: "in all" goes), `'24 books
+since Jan 1'` (checkpoints and no By when), `'30 notes from Nov 1 to Dec
+31'`, `'75 kg by Dec 31'` (a latest reading with a date drops ", the
+latest one"), while a weekly total never names one (`'20 books a week'`
+is not built over time). The JS calls `goalSpan` without `now`, so the
+year reads the real clock; the Swift passes the caller's `now` (C-31)
+and the locale (`dayText` is `toLocaleDateString(undefined, { month:
+'short', day: 'numeric' })`, the year added when it differs).
+
+`shapeOf(d)` (section 2.3.9) carries no `createdAt`, so for a goal
+counting from its start with no `startDate` the span's `from` and
+`counted` are both empty and the line reads `'24 books in all by Dec
+31'`; 2.5.1's `goalRowWords` on the stored tracker reads the tracker's
+`createdAt` there (`'24 books from Jun 1, 2025 to Dec 31'`). The form
+always stamps a `startDate` with `countFrom` (04 `goalForm`), so only a
+goal written elsewhere shows the difference; keep both as the JS has
+them.
 
 Since ddecb23 a measured amount or column reads in its owner's unit
 (`'20 km a week, in total'`, `'12.43 mi a week, in total'`, `'7 to 9 km'`),
@@ -2539,11 +2837,10 @@ only ever offered (07 `units.recogniseUnit`, "Measure as …"), never applied
 without a choice.
 
 ```
-GOAL_FIGURES = ['targetValue', 'min', 'max', 'startValue']
 moveGoal(goal, fn):                       // the same goal when nothing moves
   !goal?.type || goal.basis === 'count' || !fn → goal
-  for k of GOAL_FIGURES: v = goal[k]; skip null/non-finite; next = fn(Number(v)); skip null/non-finite
-     copy once; out[k] = next
+  → GoalPace.mapGoalFigures(goal, fn)     // 04 2.21: targetValue, min, max, startValue and each checkpoint's value (D-30);
+                                          // a null or non-finite fn(v) keeps the figure; copied once, the same object when nothing moves
 remeasure(spec, dimension, unit, system) → { spec, move, repick?, roundTo? } or null (nothing changes)
   old = measureState(spec, system)
   !units.isDimension(dimension):                                              // Something else
@@ -2855,7 +3152,12 @@ reads it inside), C-142.
   `'nothing logged yet'`; then `visibilityWords`. Joined `' · '`.
 - `lockNote(count)` = `` `Fixed once you log: ${plural(count, 'entry', 'entries')} already use it. Duplicate the tracker to start fresh.` ``
 - `goalScaleOf(v, goal)`: field + key → that field's `scale || 0`; count or
-  rollup → 0; else `v?.scale || 0`.
+  rollup → 0; else `v?.scale || 0`. Swift: 04's built
+  `GoalText.goalScaleOf(_:_:)` (07's `FigureHelpers.goalStoredScale`
+  for a draft's shape), an `Int` clamped as `fromStored` reads it: a
+  stored `'1'` is 0 and `9` is 6, where the JS returns the raw value.
+  Every reader here (`goalPeriods`, 2.3.12's `goalLineFor`) passes it to
+  `fromStored`, which clamps the same, so the figures agree.
 - `goalMeasure(tracker, entries = [], goal = null)`:
   `num = n => formatNum(Math.round(n * 100) / 100)`.
   time → `{ points: dailyDurationTotals(entries), scale: 0, unit: '', fmt: s => formatDurationPadded(Math.round(s)) }`;
@@ -2875,7 +3177,14 @@ reads it inside), C-142.
   Points and scale stay in record (base) units; only `unit` and `fmt` read
   as the reader does. Metric owner, measured Run (5 km stored `5000000`):
   `{ unit: 'km', scale: 3, measured: true, figure: {} }`, `fmt(20000)` =
-  `'20.00'`; the bench's imperial viewer reads `'12.43'`.
+  `'20.00'`; the bench's imperial viewer reads `'12.43'`. The number
+  branch passes `{}` whatever the goal's `basis`, so a count goal on a
+  measured amount reads `'km'` or `'mi'` too; a measured column or total
+  reads `'kg'` or `'lb'` (5.6). Swift: `.unit` is 04's built
+  `GoalText.goalUnit(_:_:viewer:)` (04 2.10.5, the same rule in
+  `viewer`'s units), and `TrackerSettings.goalMeasure` takes its `unit`
+  from it, so a goal's bars here and its words (04's `goalWords`,
+  `Reach 20 km`) print one unit.
 - `goalPeriod(goal)`: none → `'week'`; streak/limit →
   `{ daily: 'day', weekly: 'week', monthly: 'month', yearly: 'year' }[freq || 'daily'] || 'day'`;
   `period === 'rolling'` → `'week'`; `period` → it; else
@@ -2934,10 +3243,23 @@ clock) and note the divergence for a pinned `now` (open question 5).
   `{ label, sessions: all[label] || 0, seconds: week[label] || 0, pct: weekTotal ? secs / weekTotal : 0 }`.
   Return `{ rows, weekTotal, uncategorised: all[''] || 0, uncategorisedSeconds: week[''] || 0 }`.
   Sessions of a removed category are in `weekTotal` but in no row.
-- `goalEquals(a, b)`: canonical form: null for no `type`; copy;
+- `goalEquals(a, b)` (exact): canonical form: null for no `type`; copy;
   delete `direction` when `'increase'`; delete `scope` when no `period`;
-  delete `basis` when `'value'`; delete `cadence` for reach/range; drop
-  undefined keys; compare `stable` (goalEquals flavour, 2.0.2).
+  delete `basis` when `'value'`; delete `cadence` when
+  `out.cadence && (out.type === 'range' || (out.type === 'reach' &&
+  (out.basis === 'count' || (out.aggregation && out.aggregation !==
+  'latest'))))`; drop undefined keys; compare `stable` (goalEquals
+  flavour, 2.0.2). In words: keys the goal engine ignores for that kind
+  of goal (`basis: 'value'`, a cadence on a range, a total or an average)
+  or treats as absent (`direction: 'increase'`, a scope without a period)
+  are no difference. A latest reading's cadence ("8 glasses a day") and
+  that of a reach with no `aggregation` are part of the goal: the goal
+  form keeps a cadence it doesn't show (04 `goalForm.keptShape`), so an
+  untouched form still equals its stored goal, and Save is offered only
+  for a real change. A streak's and a limit's cadence always count. The
+  D-30 keys (`deadline`, `startDate`, `checkpoints`, `countFrom`) are
+  compared as they are: `countFrom: 'all'` is a difference from no
+  `countFrom`, though both count everything (section 5.6).
 - `configLine(tracker, entries, substrate, method, ctx)`: `config` starts with
   `SUBSTRATE_META[substrate].label`; `mm = INPUT_METHOD_META[method]` and
   its label pushed when it differs from the substrate label; project:
@@ -2999,7 +3321,21 @@ joinNames(xs) = xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} an
   `latestPerDay(g)` → `${words} a day`; `cap(words)`. Vectors: Run (weekly
   sum 200 at scale 1) → `'20 km a week'`; Water (latest 8, daily cadence) →
   `'8 glasses a day'`; Mood (no goal) → `'No goal'`; a decreasing latest 70 kg
-  with a daily cadence → `'70 kg'`.
+  with a daily cadence → `'70 kg'`. 04's `goalClause` ends a goal that
+  builds over time with its span (04 2.10.4, `goalSpan` over the stored
+  tracker, so a goal counting from its start with no `startDate` reads the
+  tracker's `createdAt`), on the real clock in JS and `now` in Swift:
+  `'24 books in all by Dec 31'`, `'24 books from Jan 1 to Dec 31'`,
+  `'24 books since Jan 1'`, `'30 notes from Nov 1 to Dec 31'`, while
+  `'20 books a week'` never names a date (section 5.5.2). Swift:
+  `TrackerPage.goalRowWords(_ t: TrackerRef, now: Date, cal: JSCalendar,
+  locale: Locale, viewer: UnitsViewer) -> String?`, over 04's
+  `GoalText(cal:locale:words:viewer:)` built from the same `cal`,
+  `locale` and `DateWords` (3.2) and its `goalClause(t, now:)`. The
+  callers are the Goal row of your own and someone else's tracker
+  (12), Start again's toast (12, 2.5.14) and 04's
+  `ProjectSteps.linkCandidates` (04 2.18.2, a step's link list); each
+  passes the store clock's `now`.
 - `askedIn(tracker, checkins = [])`:
 
 ```
@@ -3089,12 +3425,14 @@ game:
 number:
   scale, unit, input = inputMethodOf || 'value'; byDate = valuesByDate(entries)
   todayReal = byDate[today] == null ? null : fromStored(Number(byDate[today]) || 0, scale); auto = hasConnection
+  !g && library.libraryOf(tracker) → library.libraryHero(tracker, entries, now)     // #176: Books and Films with no goal (14 2.7)
   reach with targetValue != null:
     target = fromStored(Number(targetValue) || 0, scale); scope = goalScopeOf(g); latest = (agg || 'latest') === 'latest'
     latest && scope === 'day' → current = todayReal ?? 0
     latest && no entry has (date && finite Number(value)) → { ...empty, label: 'Latest', note: auto ? 'Nothing synced yet.' : 'Nothing logged yet.' }
     else current = deriveGoalStatus(tracker, entries, { now })?.current ?? 0
-    label = scope ? SCOPE_LABEL[scope] : latest ? 'Latest' : mean ? 'Average' : 'So far'
+    from = latest ? '' : goals.countFromDay(g, g.aggregation, tracker)        // 04; D-30: a total counting from its start
+    label = scope ? SCOPE_LABEL[scope] : latest ? 'Latest' : mean ? 'Average' : from ? `Since ${GoalPace.dayText(from, now)}` : 'So far'
             // SCOPE_LABEL = { day: 'Today', week: 'This week', month: 'This month', year: 'This year' }
     scopeWords = scope ? ` ${SCOPE_WORDS[scope]}` : ''
     left = max(0, Math.round((target - current) * 1000) / 1000); down = direction === 'decrease'
@@ -3103,9 +3441,13 @@ number:
                                      : `${measuredChange(tracker, target, current)?.text ?? withUnit(fmtReal(current - target, scale), unit)} to lose.`)
                 : (left > 0 ? `${measuredChange(tracker, current, target)?.text ?? withUnit(fmtReal(left, scale), unit)} to go${scopeWords}.`
                             : `Goal reached${scopeWords}.`)
+    plan = GoalPace.hasPlan(tracker, g) ? GoalPace.goalPlan(tracker, entries || [], { now }) : null   // 04 2.21; D-30
+    paced = plan ? GoalPace.paceNote(plan, goalFigureWords(tracker, g), note.replace(/\.$/, ''), now) : null
+    mark = plan ? GoalPace.paceMark(plan) : null
     → { label, value: measuredFigure(tracker, current, { bare: true }) ?? fmtReal(current, scale),
         unit: targetFig != null ? `of ${targetFig}` : withUnit(`of ${fmtShort(target, scale)}`, unit),
-        progress: target > 0 && !down ? { value: min(current, target), max: target } : null, note }   // record numbers
+        progress: target > 0 && !down ? { value: min(current, target), max: target, ...(mark != null ? { mark } : {}) } : null,   // record numbers
+        note: paced || note }
   streak:
     n = Number(deriveGoalStatus(...)?.current) || 0; word = PERIOD_LABEL[freq || 'daily'] || 'day'   // 04 metrics: daily→day, weekly→week...
     note = toggle ? ((todayReal || 0) >= 1 ? 'Done today.' : 'Not done yet today.')
@@ -3158,6 +3500,34 @@ date order by the store, 02); `−` is U+2212 MINUS SIGN (07
 met, `left`, `down` and `progress` stay on record numbers; a weekly time goal
 needs `goalScopeOf === 'week'` (a `period: 'week', scope: 'current'` goal),
 a cadence-only weekly goal does not qualify.
+
+The pace on the head (D-30, P9.2; fact 35): a number reach with a plan
+(04 `GoalPace.hasPlan`: it builds over time and has By when or a
+checkpoint) keeps its label, value and unit, and its note becomes 04
+`GoalPace.paceNote(plan, fig, toGo, now)` over the old note less its final
+full stop (`'1 books to go, on pace for Dec 31.'`, `'5 books to go, 3
+books behind the pace for Dec 31.'`, `'3.0 kg to lose, 0.4 kg behind the
+pace for Dec 31.'`, `'1 books to go, past Dec 31, 2026.'`; `'Goal
+reached.'` once met, as `paceNote` gives null then); `fig` is
+`goalFigureWords(tracker, g)` (section 2.5.14). Its progress gains
+`mark`, 04 `GoalPace.paceMark(plan)`: where the plan's line stands today
+as a fraction of the target, 0 to 1 (22 of 24 books: `0.9166…`), and no
+`mark` key at all when `paceMark` is null (met, past the date, or no
+plan); a goal coming down has no progress, so no mark. A total counting
+from its start (`countFrom: 'start'`, 04 `goals.countFromDay` non-empty;
+never a reading) is labelled `Since ${dayText(from, now)}` (`'Since Jan
+1'`, `'Since Jan 1, 2025'` for another year's day, `'Since Nov 1'`) in
+place of `'So far'`, and its figure counts from that day (04 2.11). A
+period's label (`'This week'`) and a reading's `'Latest'` win. Books and
+Films with no goal read 14's head (#176, 14 2.7): Swift maps 14
+`Library.libraryHero(t, entries:, now:, cal:)`'s `LibraryHero` to
+`HeroModel(label:value:unit:progress: nil, note:)`, the value never nil
+(`'0'` when nothing counted), and nothing after it runs (no pace, no
+`auto` note). With a goal they read as any connected number tracker,
+pace included (`'So far'`, `'3'`, `'of 24'`, `'21 to go.'` for a 24
+in all goal; section 5.5.3). The library test is the tracker's
+connection (14 `Library.libraryOf(_:)`), checked after the time, game and
+project branches and before every number branch.
 
 Vectors (fixture, TZ=UTC, Sun 18 Oct 2026 20:20): Run →
 `This week|14.1|of 20 km|5.9 km to go this week.` with progress
@@ -3344,6 +3714,8 @@ September carries `Sep`. `dayWords` at Sun 18 Oct 2026 20:20 (London):
 ```
 none = { main: null, quick: null, reason: '' }; if !tracker → none
 archivedAt → { main: { kind: 'unarchive', label: 'Unarchive' }, quick: null, reason: 'Archived. Unarchive it to log again.' }
+library = Library.libraryOf(tracker)                                       // #176; 14 2.1
+library → { main: { kind: 'library', label: LIBRARY_WORDS[library].add }, quick: null, reason: '' }   // 'Add a book' | 'Log a film'
 number && hasConnection → { ...none, reason: 'It logs itself, so there’s nothing to log by hand.' }        // U+2019
 time → mine = running && running.trackerUri === tracker.uri
        { main: mine ? { kind: 'stop', label: 'Stop' } : { kind: 'start', label: 'Start' },
@@ -3395,6 +3767,15 @@ Kitchen reno →
 with no entries → `'Mark done'`, `pressed: false`, aria
 `'Mark done: Stretch today'`; done today → `'Done'`, `pressed: true`, aria
 `'Done: Stretch today. Undo'`.
+
+Books and Films (#176, D-31): after the archived check, whatever the goal
+and wherever it is, the foot is the library's own action,
+`{ main: { kind: 'library', label: 'Add a book' }, quick: null, reason: '' }`
+(Films: `'Log a film'`; the words are 14 `LibraryWords.add`,
+`Library.info(id).words.add`), never the connected tracker's reason. 12's
+foot opens 14's sheet for it (`openLibrarySheet`). An archived library
+reads `Unarchive` as any tracker. Swift: `FootActionKind.library` (3.4),
+a `main` kind only. Vectors: section 5.5.3.
 
 #### 2.5.8 `missingState` and `remoteReadFailure` (new since 80b1978; exact)
 
@@ -3580,14 +3961,23 @@ latest; a limit of 0 ("Clean for") is null.
 Array.isArray(spec) → spec.some(one => repeatsFigure(one, metric))
 !spec || !metric → false
 metric.basis !== spec.basis || hasChoice(metric) || metric.period !== spec.period → false
-spec.basis === 'field' && metric.field !== spec.field → false
+(spec.basis === 'field' || spec.basis === 'rollup') && metric.field !== spec.field → false
 spec.basis === 'count' → true
 spec.aggregation === '*' → metric.aggregation !== 'count'
 → metric.aggregation === spec.aggregation
 ```
 
 A category metric (`choice` set) never repeats the whole; a count of
-today's entries never repeats a per-day figure.
+today's entries never repeats a per-day figure; a column's or a total's
+figure repeats only a metric on the same key (a total's spec comes from
+`planFigureSpec`, section 2.5.14: with a goal on the total `vol`, a
+"Volume in all" tile on `vol` yields to Pace, one on another total does
+not). The page's `skip` (2.5.11) is the array `[figureSpec(tracker,
+entries, { now, where: 'head' }), planFigureSpec(tracker)]` (a workout's
+head is itself an array, and a null spec repeats nothing), so a metric
+tile saying the goal's figure Pace prints is left out (one fact, one
+place): a reading goal on pages with a plan drops the "Pages in all"
+tile (section 5.5.2).
 
 #### 2.5.11 Metric tiles, what yields, Best (new; exact)
 
@@ -3607,7 +3997,7 @@ list = metricsOf(tracker)                                        // 07; at most 
 !list.length || noWorkoutsYet(tracker, entries) → NO_TILES        // the one frozen []
 derived = deriveMetrics(tracker, entries, { now, live }); loading = entries == null; seen = Set
 for (metric, i) of list:
-   !derived[i] || derived[i].broken || repeatsFigure(skip, metric) → skip         // skip: figureSpec(…, 'head')
+   !derived[i] || derived[i].broken || repeatsFigure(skip, metric) → skip         // skip: [figureSpec(…, 'head'), planFigureSpec(tracker)] on the page
    hide && hide(metric) → skip                                                     // asked only of a metric that would show
    held = !loading && !!wait && !!wait(metric)
    off  = !loading && !held && !!unavailable && !!unavailable(metric)              // wait wins over unavailable
@@ -3712,10 +4102,10 @@ public struct WorkoutWeek: Sendable, Hashable {
 }
 public enum FigureAggregation: Hashable, Sendable { case perDay /* JS '*' */, metric(MetricAggregation) }   // 01's enum
 public struct FigureSpec: Sendable, Hashable {
-    public var basis: MetricBasis          // 01: .value, .field, .count used here
-    public var field: String?              // set only for .field
+    public var basis: MetricBasis          // 01: .value, .field, .count used here; .rollup from planFigureSpec (2.5.14)
+    public var field: String?              // set only for .field and .rollup (the key)
     public var aggregation: FigureAggregation
-    public var period: MetricPeriod        // 01
+    public var period: FigurePeriod        // .metric(01's MetricPeriod), or .since (2.5.14)
 }                                           // choice is always nil and not stored
 public enum FigureWhere: String, Sendable { case head, row }
 public struct MetricTile: Sendable, Hashable {
@@ -3769,6 +4159,233 @@ functions that derive metrics (`metricTiles`, `workoutWeek`) take `cal:`
 and `locale:` and build 07's `TrackerMetrics` from them (3.2,
 C-163).
 
+#### 2.5.14 Pace on the page (new at `7ad3c23`, #177; P9.2, P9.3, D-30; exact)
+
+The page's share of the pace (fact 35). Every rule is 04's (04 2.21
+`goalPace.js`, 3.12: `GoalPace`); these exports only choose the figure
+formatter, where the figure is already printed, and which sections the
+page draws. `hasPlan`, `goalPlan`, `reachAggOf`, `countsWhole`,
+`paceShort`, `paceLine`, `paceRows`, `checkpointRow`, `canStartAgain`,
+`startAgainWords`, `checkpointsOf`, `MAX_CHECKPOINTS` (12) are
+`GoalPace`'s; `countFromDay` is 04 `goals`'; `goalPartsHold` 04
+`project`'s; `countNouns` 04 `goalText`'s; `goalFigureOpts`,
+`measuredFigure`, `measuredChange`, `recordToDisplay` 07's; `unitFor` 05
+`connection`'s (2.21).
+
+`goalFigureWords(tracker, goal = goalOf(tracker))`: the formatter a goal's
+pace and checkpoints print in, `fig(real, { places, bare, trim } = {})`
+plus `fig.amount(real)` (Swift: 04's `GoalFigureFormatter`, which this
+function builds). Every figure is `abs(Number(n) || 0)`:
+
+```
+sub = substrateOf(tracker); v = tracker?.value || {}
+time → fig(n) = formatDurationPadded(Math.round(abs(n)))           // every option ignored: "11h 53m", "1h"
+       fig.amount(n) = abs(n) / 3600                                 // hours
+opts = figureHelpers.goalFigureOpts(tracker, goal)                   // 07: non-null for a measured goal
+opts → fig(n, o = {}):
+         real = abs(n)
+         o.bare → measuredFigure(tracker, real, { ...opts, bare: true, ...(o.trim ? { trim: true } : {}) }) ?? formatNum(real)
+         o.trim → measuredFigure(tracker, real, { ...opts, trim: true }) ?? formatNum(real)
+         → measuredChange(tracker, 0, real, opts)?.text ?? formatNum(real)       // `places` ignored
+       fig.amount(n) = recordToDisplay(tracker, abs(n), opts) ?? abs(n)          // the reader's unit
+whole = GoalPace.countsWhole(tracker, goal)
+counted = goal?.basis === 'count' || sub === 'list' || sub === 'game'
+counted → { one, many } = goalText.countNouns(tracker); places = 0
+dataset (not counted) → f = goal?.basis === 'field' ? the field with key goal.key : null
+                        one = many = f?.unit || ''; places = f ? Number(f.scale) || 0 : 2    // a total: 2
+else → one = many = v.unit || ''; places = whole ? 0 : Number(v.scale) || 0
+roundTo(n, p) = Math.round(Number(n) * 10 ** clamp(p, 0, 3)) / 10 ** clamp(p, 0, 3)
+fig(n, o = {}):
+  p = o.places != null ? Math.max(o.places, whole ? 0 : places) : places
+  real = roundTo(abs(n), p)
+  text = o.places != null || counted ? formatNum(real) : o.trim ? fmtShort(real, places) : fmtReal(real, places)   // 04 readings
+  o.bare → text
+  days = sub === 'number' && (inputMethodOf(tracker) || 'value') === 'toggle' ? (real === 1 ? 'day' : 'days') : ''
+  noun = sub === 'number' ? connection.unitFor(tracker, real) || days : real === 1 ? one : many
+  → noun ? `${text} ${noun}` : text
+fig.amount(n) = abs(n)
+```
+
+A number tracker's noun is its unit as `unitFor` gives it (`'1 post'`
+only for a unit the app wrote; an owner's `'books'` stays `'1 books'`),
+a toggle's is `day`/`days`; a count's is the tracker's own noun (`'1
+note'`, `'3 notes'`, `'1 match'`, `'3 runs'`, `'1 row'`); a form column's
+its unit, the same for one and many (`'1 pages'`); a total's none. A count
+rounds to whole numbers unless `places` asks for more (a rate, `'2.4
+matches'`).
+
+```
+headCarriesGoal(tracker) = substrateOf(tracker) === 'number' && g?.type === 'reach' && g.targetValue != null
+planFigureSpec(tracker):
+  g = goalOf(tracker); headCarriesGoal(tracker) || !GoalPace.hasPlan(tracker, g) → null
+  agg = GoalPace.reachAggOf(tracker, g)
+  period = goals.countFromDay(g, agg, tracker) ? 'since' : 'all'      // no metric period is 'since'
+  g.basis === 'count' || list || game → { basis: 'count', aggregation: 'count', period, choice: null }
+  dataset → { basis: g.basis === 'rollup' ? 'rollup' : 'field', field: g.key, aggregation: agg, period, choice: null }
+  → asSpec(agg, period)                                              // a time tracker: { value, sum, all }
+paceClause(tracker, entries, opts = {}) = paceReading(tracker, entries, opts)?.pace || ''
+paceReading(tracker, entries, { now, partsState = undefined, carriesFigure = false, line = null } = {}):
+  g = goalOf(tracker)
+  entries == null || !GoalPace.hasPlan(tracker, g) → null
+  project.goalPartsHold(tracker, entries, partsState) → null        // 04: a goal on a private column not read here
+  plan = GoalPace.goalPlan(tracker, entries, { now }); !plan || plan.noReading → null
+  fig = goalFigureWords(tracker, g); target = fig(plan.target, { trim: true })
+  carries = carriesFigure || (line != null && String(line).includes(`of ${target}`))
+  → { figure: plan.current == null ? '' : `${fig(plan.current, { bare: true })} of ${target}`,
+      pace: GoalPace.paceShort(plan, fig, now, { carriesFigure: carries }) }
+goalPlanSections(tracker, entries, { now } = {}):
+  g = goalOf(tracker); !GoalPace.hasPlan(tracker, g) → null
+  plan = GoalPace.goalPlan(tracker, entries, { now }); !plan → null    // null entries: null
+  fig = goalFigureWords(tracker, g); head = headCarriesGoal(tracker)
+  soFar = head || plan.current == null ? '' : `${fig(plan.current, { bare: true })} of ${fig(plan.target, { trim: true })}`
+  pace = null
+  if plan.end:
+     line = head ? '' : GoalPace.paceLine(plan, fig, now)
+     rows = GoalPace.paceRows(plan, fig, now)
+     if line || rows.length → pace = { meta: soFar, line, rows }
+  restart = GoalPace.canStartAgain(plan)
+  again = restart ? GoalPace.startAgainWords(tracker, now) : ''
+  if again → pace = { ...(pace || { meta: soFar, line: '', rows: [] }), again }    // Start again always has a Pace section
+  checkpoints = plan.checkpoints.length ? { meta: pace ? '' : soFar, rows: plan.checkpoints.map(c => GoalPace.checkpointRow(plan, c, fig, now)) } : null
+  ahead = plan.checkpoints.some(c => c.state === 'next' || c.state === 'later')
+  addNext = !plan.met && !restart && !ahead && GoalPace.checkpointsOf(g).length < GoalPace.maxCheckpoints
+  !pace && !checkpoints && !restart && !addNext → null
+  → { pace, checkpoints, restart, addNext }
+```
+
+- **Where the words go.** `paceClause` is the few words after a line
+  that names the tracker elsewhere: Trackers' row and the board's tile
+  (2.13), Home's rows (2.10.6), the check-in's card and summary (04
+  `checkinFlow`). `paceReading` gives the goal's figure too, for a line
+  that doesn't print it (the check-in card's meta). `'past Dec 31'` alone
+  only follows a line printing `of ${target}` (the target with
+  `trim`, `'of 24 books'`: a value's `'15 of 24 books'`, not a toggle's
+  `'Not done yet'`, a counter's `'37 push-ups today'` or a week's `'3 of
+  4 days'`), else what is left with it (`'1 books to go, past Dec 31,
+  2026'`, read on 5 Jan 2027); `carriesFigure` forces the short form. Nothing when the goal is met, on the plan's first day
+  (04: `t < 1`), with no plan, while the entries aren't loaded, while a
+  reading goal has no reading (`noReading`), or while a goal on a
+  private column waits (`goalPartsHold`): never a pace from half the
+  rows.
+- **The page's sections.** `pace` is `{ meta, line, rows, again? }`:
+  `meta` the goal's figure (`'3 of 10 notes'`) and `line` the pace
+  (`'3 notes behind the pace for Dec 31.'`) only where the head doesn't
+  print them (`headCarriesGoal`: a number tracker's head says both, so
+  both are `''`); `rows` 04's `paceRows` (At this rate, To get there,
+  Reached); `again` 04's `startAgainWords` (`'Started again, it would
+  run from Jan 1 to Dec 31.'`) whenever the plan can start again (its
+  date gone by, or a total met early). `pace` is set only with a
+  `plan.end` (04: By when, else the last dated checkpoint in the plan,
+  gone by or ahead) and a line or a row to print, or when it can start
+  again (then `{ meta, line: '', rows: [], again }` where nothing else is
+  said); else null. `checkpoints` is `{ meta, rows }`, a row per checkpoint
+  in the goal's order (04's `checkpointRow`: `{ title, subtitle, value }`,
+  `'10 books by Jun 30'`, `'Almost there'` with subtitle `'20 books'`,
+  `'Reached Apr 10'`, `'Missed by 3 notes'`, `'1 books to go'`), its
+  meta the figure when Pace doesn't print it. `restart` offers Start
+  again (04 `restartedGoal`, `startAgainGoal`); `addNext` offers Add a
+  checkpoint: not met, not restartable, none still ahead and fewer than
+  12. All four empty → null. The screens (12) draw them; 12 also holds
+  the sections while `goalPartsHold` says so (this function doesn't
+  read `partsState`).
+- **The goal's figure yields.** `planFigureSpec` describes the figure
+  Pace or Checkpoints prints as a metric would (2.5.10), so a tile
+  saying the same is left out: a list's or a game's count, a form's row
+  count, a column's or a total's sum, a clock's total; null where the
+  head prints it (`headCarriesGoal`) or with no plan. A goal counting
+  from its start reads over its own days (`period: 'since'`), which no
+  metric's period matches, so no tile yields to it.
+- **An aggregation that isn't a string (Swift).** 04's
+  `GoalPace.reachAggOf` gives `""` for a goal whose `aggregation` isn't a
+  string (`['sum']`, `5`: 04 2.21.2, the value `Plan.agg` holds), where
+  the JS gives the value itself, which equals no word. So `agg` is never
+  read as `"sum"`: 04's `GoalEngine.countFromDay(g, agg: "", tracker:)`
+  is `""` (the engine's `countFromDay` reads no units, so any viewer
+  gives the same day) and the period is `.metric(.all)`, as the JS's
+  `['sum'] !== 'sum'` gives `'all'`: such a goal doesn't count from its
+  start. The dataset and value branches turn `agg` into a
+  `FigureAggregation`: `'*'` is `.perDay`, a `MetricAggregation` raw
+  value is `.metric(_:)`, and anything else (`""`, or a word no metric
+  has, such as `'total'`) is none, so `planFigureSpec` returns nil there.
+  The JS returns a spec carrying that value, and it repeats no metric:
+  `repeatsFigure`'s last line compares it with the metric's aggregation,
+  and a metric whose aggregation isn't one of 07's
+  `METRIC_AGGREGATIONS` is broken (07 `metricProblem`), which
+  `metricTiles` skips before it asks. The page's skip is its only reader
+  and a null spec repeats nothing, so the tiles are the same (5.5.2). The
+  count branch reads no `agg`.
+- **The clock.** `goalPlanSections`' `again` and every pace word read
+  `now`; Start again's own toast (12) reads this file's `goalRowWords`
+  (2.5.1) on the real clock in JS, `now` in Swift (C-31).
+- **A day that doesn't parse (Swift, C-237).** Where an entry's `date`
+  on the plan doesn't parse (`'2026-12-1'`, `'junk'`), 04's Swift
+  `goalPlan` gives a plan with no `points`, `t` 0 and no `pace` (04
+  2.21.1). These exports read that as a plan with no pace, through 04's
+  own words: `paceReading` gives the figure and `pace` `''` (04
+  `paceShort`), so `paceClause` is `''`; the head keeps its own note
+  and draws no mark (04 `paceNote` nil, `paceMark` nil); and
+  `goalPlanSections`' `pace` is null unless Start again offers (`again`,
+  a total met early), since `paceLine` is `''` and `paceRows` `[]`. A
+  met plan whose `reachedOn` doesn't print gives `paceRows` `[]` in
+  Swift, where the JS throws a TypeError (04 2.21.9). Nothing here
+  checks a day itself; the vectors are 04's (04 5.20, the C-237 rows).
+
+Swift (`Util/Trackers/TrackerPage.swift`):
+
+```swift
+public struct HeroProgress: Sendable, Hashable {
+    public var value: Double; public var max: Double     // record numbers
+    public var mark: Double?                             // 0...1, GoalPace.paceMark; nil = the JS key absent
+}
+public struct HeroModel: Sendable, Hashable {
+    public var label: String; public var value: String?  // nil = JS null (nothing to print, never a false 0)
+    public var unit: String; public var progress: HeroProgress?; public var note: String
+}
+public enum FigurePeriod: Hashable, Sendable { case metric(MetricPeriod), since }   // FigureSpec.period (2.5.13); .since only from planFigureSpec
+public struct PaceReading: Sendable, Hashable { public var figure: String; public var pace: String }
+public struct PaceSection: Sendable, Hashable {
+    public var meta: String; public var line: String
+    public var rows: [GoalPace.PaceRow]                  // 04 3.12: paceRows' { title, value }
+    public var again: String?                            // nil = the JS key absent
+}
+public struct CheckpointsSection: Sendable, Hashable {
+    public var meta: String
+    public var rows: [GoalPace.CheckpointWords]          // 04 3.12: checkpointRow's { title, subtitle, value }
+}
+public struct GoalPlanSections: Sendable, Hashable {
+    public var pace: PaceSection?; public var checkpoints: CheckpointsSection?
+    public var restart: Bool; public var addNext: Bool
+}
+extension TrackerPage {
+    public static func heroModel(_ t: TrackerRef, _ entries: [EntryRef], now: Date, cal: JSCalendar, locale: Locale,
+                                 context: TrackerContext?, liveSeconds: Int = 0, viewer: UnitsViewer) -> HeroModel
+    public static func goalFigureWords(_ t: TrackerRef, goal: Goal?, viewer: UnitsViewer) -> GoalFigureFormatter   // goal: pass goalOf(t) for the JS default
+    public static func headCarriesGoal(_ t: TrackerRef) -> Bool
+    public static func planFigureSpec(_ t: TrackerRef, cal: JSCalendar) -> FigureSpec?
+    public static func paceReading(_ t: TrackerRef, _ entries: [EntryRef]?, now: Date, cal: JSCalendar, locale: Locale,
+                                   partsState: PartsState? = nil, carriesFigure: Bool = false, line: String? = nil,
+                                   viewer: UnitsViewer) -> PaceReading?
+    public static func paceClause(_ t: TrackerRef, _ entries: [EntryRef]?, now: Date, cal: JSCalendar, locale: Locale,
+                                  partsState: PartsState? = nil, carriesFigure: Bool = false, line: String? = nil,
+                                  viewer: UnitsViewer) -> String                                              // paceReading?.pace ?? ""
+    public static func goalPlanSections(_ t: TrackerRef, _ entries: [EntryRef]?, now: Date, cal: JSCalendar, locale: Locale,
+                                        viewer: UnitsViewer) -> GoalPlanSections?
+}
+```
+
+`FigureSpec.period` is a `FigurePeriod` (2.5.13): `repeatsFigure`
+compares `.metric(metric.period)` with it, so a `.since` spec never
+repeats a metric. `planFigureSpec` returns one spec, not an array; the
+page's skip is `(figureSpec(…, where: .head) ?? []) + [planFigureSpec(t,
+cal:)].compactMap { $0 }`. A nil `partsState` is 08's `PartsState()`
+(not read yet), as the JS `undefined` (C-145); the callers pass
+`ctx.partsState`, and a caller passing `PartsState()` (04's
+`CheckinFlow`) means the same as one passing nil. The day words
+(`'Since Jan 1'`, `'Dec 31'`, with the year when it isn't `now`'s) are
+04's `GoalPace.dayText(day, now:, cal:, locale:)`: en-US `"MMM d"`
+through the locale's date-format template, as
+`toLocaleDateString(undefined, { month: 'short', day: 'numeric' })`.
+
 ### 2.6 `trackerPageLog.js`
 
 - `logKindOf(tracker)`: no tracker or substrate → null; time → `'session'`;
@@ -3786,8 +4403,15 @@ project → `${name} is a project. Tick its steps on its page.`
 → ''
 ```
 
+  Books and Films (#176) are connected number trackers, so they take the
+  connection's line, named by 2.21.1's `KNOWN_SOURCES` through
+  `sourceName`: `'Books logs itself from your Bookhive books, so
+  there’s nothing to log by hand.'` and `'Films logs itself from your
+  Popfeed diary, so there’s nothing to log by hand.'` (a goal changes
+  nothing; archived, the archived line wins). They are logged through
+  14's sheet, never the log sheet (2.5.7, 2.17). Vectors: section 5.5.3.
 - `loggableTrackers(trackers)` = `trackers.filter(t => t?.uri && !refusalFor(t))`
-  (fixture: 9 of 10).
+  (fixture: 9 of 10; Books and Films are never in it).
 - `logDateFor(day, picked, now)`: `'yesterday'` →
   `dayKey(new Date(y, m, d - 1))`; `'pick'` → `null` unless
   `/^\d{4}-\d{2}-\d{2}$/` and `picked <= today` (string compare); any other
@@ -3815,7 +4439,7 @@ max = Number.isFinite(cfg.max) ? fromStored(cfg.max, scale) : undefined
 target = null; left = null
 if sums && targetValue != null && day === dayKey(now):
    target = fromStored(Number(targetValue) || 0, scale)
-   scoped = periodEntries(entries, g, now); sum = Σ fromStored(Number(value) || 0, scale)
+   scoped = periodEntries(entries, g, now, tracker); sum = Σ fromStored(Number(value) || 0, scale)
    left = round(target - sum)                                          // 6 decimals
 picks = up to 3 presets with value != null: { value: real, label: p.label || withUnit(fmtShort(real, scale), unit) }
 if mode === 'add' && left > 0 && !picks.some(p => |p.value - left| < step / 2):
@@ -3830,10 +4454,20 @@ initial = max(min, max != null ? min(max, initial) : initial)
 hint = existing != null ? (add ? `${dayWord} has ${fig} already. This adds to it.` : !edit ? `${dayWord} has ${fig} already. Saving changes it.` : '') : ''
    fig = withUnit(fmtReal(existing, scale), unit)
 return { mode, existing, existingNote, initial: round(initial, decimalsOf(step) || 0), step, min, max, unit, scale, picks, hint, target, left }
-periodEntries(entries, g, now): today; scope = goalScopeOf(g)
-   week → from = dayKey(Monday of now's week, local); month → `${today.slice(0, 7)}-01`; day → today; else null
+periodEntries(entries, g, now, tracker = null): today; scope = goalScopeOf(g)
+   from = goals.countFromDay(g, g?.aggregation || 'latest', tracker) || null     // 04; D-30: a total counting from its start
+   week → from = dayKey(Monday of now's week, local); month → `${today.slice(0, 7)}-01`; day → today   // a period wins
    entries with date != null && date <= today && (from == null || date >= from)
 ```
+
+A total counting from its start (`countFrom: 'start'`, a sum, no current
+period) counts what is left from that day, as the goal does (04 2.11):
+Books (24, 3 before 1 Jan and 20 since) offers `'4 books'` reaching 24
+where counting everything offers `'1 books'` (section 5.5.2). With no
+`startDate` the day is the tracker's `createdAt` (the reason `tracker`
+is passed). A goal with a period ignores `countFrom` (04's
+`countFromDay` is `''` for `scope: 'current'`), so a weekly total counts
+its week.
 
 Vectors (fixture): Run today → mode `add`, initial `5.9`, picks
 `'5 km, 5.9 km (reaches 20), 10 km'`; Run on 2026-10-17 → hint contains
@@ -3857,7 +4491,7 @@ existing = existingStored == null ? null : storedToDisplayNumber(tracker, existi
 min = Number.isFinite(cfg.min) ? storedToDisplayNumber(tracker, cfg.min) : 0; max likewise or undefined
 target = left = leftRecord = targetRecord = reachStored = null
 sums && targetValue != null && day === dayKey(now):
-   targetRecord = rec(targetValue); sumStored = Σ Number(value) || 0 over periodEntries(entries, g, now)
+   targetRecord = rec(targetValue); sumStored = Σ Number(value) || 0 over periodEntries(entries, g, now, tracker)
    leftRecord = round(targetRecord - rec(sumStored)); target = recordToDisplay(tracker, targetRecord)
    left = roundTo(target - recordToDisplay(tracker, rec(sumStored)), decimals)
    reachStored = (Number(targetValue) || 0) - sumStored                            // exact, in stored units
@@ -4007,7 +4641,7 @@ andList(xs) = xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and 
 
 ```js
 export const TRACKER_GLYPHS = ['run', 'water', 'mood', 'stretch', 'strength', 'garden', 'book', 'meditate', 'weight', 'sleep',
-  'trophy', 'yesNo', 'count', 'amount', 'rating', 'time', 'notes', 'form', 'project', 'plug']
+  'trophy', 'yesNo', 'count', 'amount', 'rating', 'time', 'notes', 'form', 'project', 'film', 'plug']
 export const FALLBACK_GLYPH = 'amount'
 const EMOJI_GROUPS = {   // space-separated, each a single code point
   run: '🏃 👟 🥾 🚴 🏊 🚶',
@@ -4024,6 +4658,7 @@ const EMOJI_GROUPS = {   // space-separated, each a single code point
   project: '🔨 🛠 🏗 🧱 🪵 🪚 🔧',
   notes: '📝 ✏ 📓 📔',
   time: '⏱ ⏰ ⌛',
+  film: '🎬 🎞 🍿 📽 🎥',
 }
 ```
 
@@ -4037,9 +4672,10 @@ U+1F4D7 U+1F4D8 U+1F4D9 U+1F516; meditate U+1F9D8 U+1F56F U+262E; weight
 U+2696; sleep U+1F634 U+1F6CC U+1F4A4 U+1F319; trophy U+1F3C6 U+1F947
 U+1F3C5 U+1F0CF U+1F3B2 U+265F U+1F0A1; project U+1F528 U+1F6E0 U+1F3D7
 U+1F9F1 U+1FAB5 U+1FA9A U+1F527; notes U+1F4DD U+270F U+1F4D3 U+1F4D4; time
-U+23F1 U+23F0 U+231B. Build the Swift table from these scalars and assert
-`emojiParts(key) == [key]` for every key (check-glyphs). Verify against the
-JS by printing `[...key].map(c => c.codePointAt(0).toString(16))`.
+U+23F1 U+23F0 U+231B; film U+1F3AC U+1F39E U+1F37F U+1F4FD U+1F3A5 (🎞
+and 📽 are usually typed with U+FE0F, which `emojiParts` drops). Build
+the Swift table from these scalars and assert `emojiParts(key) == [key]`
+for every key (check-glyphs). Verify against the JS by printing `[...key].map(c => c.codePointAt(0).toString(16))`.
 
 ```js
 export const NAME_GLYPH = [   // tried in this order, flags `i`, NOT global
@@ -4050,6 +4686,7 @@ export const NAME_GLYPH = [   // tried in this order, flags `i`, NOT global
   [/\b(strength|lift\w*|gym|workouts?|weights|training|squat\w*)\b/i, 'strength'],
   [/\b(garden\w*|plant\w*|allotment\w*|beds|(?:flower|raised|seed|veg\w*) bed)\b/i, 'garden'],
   [/\b(read\w*|book\w*)\b/i, 'book'],
+  [/\b(films?|movies?|cinema)\b/i, 'film'],                     // #176, after the book
   [/\b(meditat\w*|mindful\w*|breath\w*)\b/i, 'meditate'],
   [/\b(weight|weigh\w*)\b/i, 'weight'],
   [/\b(sleep\w*|bedtime|naps?)\b|(?<!\b(?:make|makes|making|made) (?:the|my|your|our) )\bbed\b/i, 'sleep'],
@@ -4069,6 +4706,13 @@ or simply use `(?<![A-Za-z0-9_])` before a word and `(?![A-Za-z0-9_])` after
 it (every `\b` here sits at a word edge), and `[A-Za-z0-9_]*` for `\w*`;
 `(?i)` folds ASCII the same way for these ASCII words. The lookbehind
 contents are bounded (fixed alternatives), which ICU accepts.
+
+`film` (#176, D-31) is the twenty-first glyph, before `plug`; 10 draws it
+(the web's `ui/icons.jsx` `film`). Its name rule matches the whole words
+film, films, movie, movies and cinema only (`'Movie night'`, `'cinema
+trips'`, `'Movies & TV'` → `film`; `'Filming'` and `'Cinemas'` → no
+glyph), and it comes after the book's, so `'Book films'` and `'Read
+films'` wear the book.
 
 #### 2.7.2 `emojiParts(icon)` (exact)
 
@@ -4097,6 +4741,7 @@ non-string `icon` as nil).
 v = tracker?.value || {}
 glyphForEmoji(v.icon) || glyphForName(v.name)
 || sportGlyph(tracker, v)                                                         // step 2b, new at ddecb23
+|| Library.libraryById(Library.libraryOf(tracker))?.glyph                        // step 2c, #176: 'book' | 'film' (14 2.1)
 || (substrateOf(tracker) === 'number' && hasConnection(tracker) ? 'plug' : null)
 || own(INPUT_GLYPH, inputMethodOf(tracker)) || own(INPUT_GLYPH, kind) || own(SUBSTRATE_GLYPH, substrateOf(tracker))
 || 'amount'
@@ -4131,6 +4776,16 @@ sport `'constructor'` or `'__proto__'` → `run`; substrate `'constructor'`
 `substrateOf(t) = t?.substrate ?? t?.kind` (legacy `kind` honoured).
 `inputMethodOf(t) = t?.value?.inputMethod ?? null`.
 
+Step 2c (#176): Books and Films wear their library's glyph (14
+`LibraryInfo.glyph`: `book`, `film`), never the plug, after the emoji, the
+name and the sport: Films renamed `'What I watched'` wears `film`, Books
+renamed `'What I finished'` `book`; Films named `'Reading 2027'` wears
+`book` (the name answers first) and Books named `'Films'` `film`; Films
+with the icon 📚 wears `book`. A Popfeed connection that isn't Films (its
+`creativeWorkType` condition `tv_show`) is From another app and wears the
+plug. The library is read off the connection (14 `Library.libraryOf`),
+so a draft wears it too (2.7.4).
+
 #### 2.7.4 `draftAsTracker(draft)`, `challengeAsTracker(v)`, `colorIdOf`
 
 ```
@@ -4158,7 +4813,11 @@ for each of the six sports; `sport: 'kayak'` keeps `entryMode` and drops
 the sport (as the clone does); a game template never gains `entryMode`.
 The draft's preview equals the tracker it saves (`pickKind('workout')`
 then `pickSport`, on either system), so New tracker's "How it will look"
-wears the saved glyph.
+wears the saved glyph. A Books or Films draft carries its library's
+connection (`pickLibrary`), so `draftAsTracker` gives a value that 14
+`Library.libraryOf` reads as the library (the substrate is `number`, the
+connection is copied whole): the preview wears `book` or `film`, as the
+saved tracker does.
 
 ### 2.8 `spec.js`
 
@@ -4407,6 +5066,35 @@ parseGoal(text, scale, errors):
 
 `dateToIso(d)` (04): local midnight ISO of a `YYYY-MM-DD`, else undefined.
 A `T` deadline is kept verbatim (not normalized). Vectors in section 5.4.
+
+**What a round trip keeps of a goal.** `goalLine` (04 2.10.1) writes a
+reach's `overall` but never `current`, and none of `countFrom`,
+`startDate` or `checkpoints`. `parseGoal` reads `current`, and gives a
+mean with no scope `current` itself. So a stored total over a period
+with `scope: 'current'` (what New tracker's goal form writes, 04
+`goalForm.reachShape`) comes back with no scope:
+`{ reach, sum, targetValue 200, period week, scope current }` at scale 1
+is written `goal: reach 20 sum per week` and read back as
+`{ type: 'reach', aggregation: 'sum', period: 'week', targetValue: 200 }`.
+That goal counts every entry, not this week's (04 `goals.deriveReach`),
+reads as a total that builds over time (04 `goalPace.buildsOverTime`),
+and its Goal row says `'20 km in all'` (2.5.1). A goal counting from
+its start (D-30) loses `countFrom`, `startDate` and its checkpoints,
+and its deadline comes back at local midnight
+(`'2026-12-31T00:00:00.000Z'` in London; 04 `stampDay` reads the same
+day). A mean keeps its scope, and a total with no period keeps its
+meaning (`goalEquals` drops a scope with no period, 2.4). The JS
+header promises a paste builds "the same one again", and its Known
+lossy list (games, projects, share, guardrails) doesn't name this; its
+grammar comment lists `[overall]` alone, though the parser reads
+`current` (spec.js lines 435-437). Both are the owner's question I-109
+(00 §8). Its default, which this section states: the port keeps the
+web's behaviour, since spec text is a shared format, and the web's
+`spec.js` has no screen caller (data-map §7.1). 22's `IdeaSpec` writes
+`current` on a total over a period (22 11.2), so its drafts keep the
+scope. Anything in Swift that
+serializes a stored tracker and parses it back loses what the JS
+loses. Vectors: section 5.4, "A goal's round trip".
 
 #### 2.8.5 `specVerdict(text, errors = [])`
 
@@ -4691,6 +5379,7 @@ and a day whose rows carry none reads `'Done'`.
 ```
 rowReading: list = entries || []
 workout → zeroOf(workoutRowWords(tracker, list, { now, ctx }))       // trackerPage; first, before every branch below
+!goalOf(tracker) && library.libraryOf(tracker) → library.libraryRowWords(tracker, list, now)   // #176, D-31: 14 2.7; no zeroOf
 key = dayKey(now); today = list on key
 number toggle → week = weekSummary(tracker, list, { window: weekWindow(now, now), now, ctx })   // kept.js
      /-day streak$/.test(week) → week
@@ -4706,10 +5395,34 @@ number && (input || 'value') === 'value' && !today.length && !(g reach with targ
 → zeroOf(trackerReading(tracker, list, now, ctx))        // 04 readings
 zeroOf(text) = String(text ?? '').replace(/^0\.0+ of /, '0 of ')
 trackerSubtitle(tracker, entries, now, ctx, { offProfile = true }):
-  auto = hasConnection; reading = rowReading(...); auto → reading.replace(/ · auto$/, '')
-  bits = [reading]; auto → 'automatic'; space URI or tracker.space → 'private space'; else offProfile && visibility !== 'public' → 'off your profile'
+  connected = hasConnection; auto = connected && !library.libraryOf(tracker)   // Books and Films: never "automatic"
+  reading = rowReading(...); connected → reading = String(reading || '').replace(/ · auto$/, '')
+  bits = [reading, paceClause(tracker, entries, { now, partsState: ctx?.partsState, line: reading })]   // section 2.5.14
+  auto → 'automatic'; space URI or tracker.space → 'private space'; else offProfile && visibility !== 'public' → 'off your profile'
   bits.filter(Boolean).join(' · ')
 ```
+
+The pace comes straight after the reading, before `'automatic'` and the
+visibility words: Books (the pace fixture, section 5.5.2) reads
+`'23 of 24 books · on pace'`, unlisted `'23 of 24 books · on pace · off
+your profile'`, behind `'19 of 24 books · 3 books behind the pace'`, past
+its date `'23 of 24 books · past Dec 31, 2026'` (the reading already
+printed "of 24 books", so the clause is the date alone), met or with no
+plan `'25 of 24 books'` and `'23 of 24 books'`; connected,
+`'23 of 24 books · on pace · automatic'`. A journal reads `'1 note this
+week · on pace'`, `'0 notes this week · 1 note behind the pace'`. A form
+whose plan reads a private column says nothing until the parts are read
+(`'0 sessions this week'`), then `'0 sessions this week · 476 reps
+behind the pace'`. Books and Films with no goal read their year (14
+`Library.libraryRowWords(t, entries:, now:, cal:)`, 14 2.7 and 3.6:
+`'2 books this year'`, `'Nothing
+watched yet'`), before any day's reading, and never say `'automatic'`
+(the subtitle `'2 books this year'`, unlisted `'2 books this year · off
+your profile'`). With a goal they read as any connected number tracker,
+less `'automatic'`: `rowReading` keeps 04's `' · auto'` (`'3 of 24 ·
+auto'`) and `trackerSubtitle` strips it (`'3 of 24'`), as for every
+connected tracker. Vectors: section 5.8 (check-library L360, Los
+Angeles).
 
 Vectors (fixture D1): Meditate `'13-day streak'`, Stretch `'5-day streak'`,
 Reading `'1h 06m today'`, Mood `'Not rated yet · off your profile'`, Water
@@ -4879,6 +5592,12 @@ loading     → null
   sort by `endOf(a) - endOf(b) || joined(a).localeCompare(joined(b))` with
   `endOf = Date.parse(endDate)` or `Infinity`, `joined = String(createdAt || rkey || '')`;
   return `active[0] || null`. Two `Infinity` ends → NaN → falls through to `joined`.
+  The caller (11's `useJoinedChallenge`, 11 §3.8) passes 06's
+  `Groups.phaseOf(v, now)` as `lifecycleOf` (#177), not
+  `challenge.challengeLifecycle`: a challenge's days are stored as local
+  noon (`groups.dayIso`), so its last day is active all day, where an
+  instant compare ends it at noon. `pickChallenge` itself is unchanged;
+  the vector is in section 5.8.
 - `daysFmt(n)` = `plural(Math.round(Number(n) || 0), 'day', 'days')` (new;
   a figure counted in days: a streak, a board of days logged; `1.4` →
   `'1 day'`, `2.5` → `'3 days'`, `null` → `'0 days'`).
@@ -5040,7 +5759,39 @@ Constants: `LETTER = { Mon: 'M', Tue: 'T', Wed: 'W', Thu: 'T', Fri: 'F', Sat: 'S
 `weekWindow(anchor, now)`. `weekEntries(entries, win)` = entries whose date
 is in `cols[0].key ... cols[6].key`.
 
-#### 2.13.1 `tileModel(tracker, entries = [], { now, weekOffset = 0, ctx, liveSeconds = 0 })` (exact)
+#### 2.13.1 `tileModel(tracker, entries = [], opts = {})` (exact)
+
+`tileModel` is the private `baseTile` below with the pace added (D-30,
+#177):
+
+```
+tileModel(tracker, entries = [], opts = {}):
+   m = baseTile(tracker, entries, opts)
+   (opts.weekOffset || 0) !== 0 || tracker?.value?.archivedAt → m          // only this week's tile, never an archived one
+   pace = paceClause(tracker, entries, { now: opts.now || new Date(), partsState: opts.ctx?.partsState, line: m.unit || '' })   // section 2.5.14
+   !pace → m
+   out = { ...m, summary: m.summary ? `${m.summary}, ${pace}` : m.summary }
+   / to (go|lose)$/.test(m.note || '') → out.note = `${m.note}, ${pace}`
+   else !m.note && (m.kind is 'bars' | 'boxes' | 'trend' | 'text' | 'ring' || substrateOf(tracker) === 'game') → out.note = capWord(pace)
+   else !m.caption → out.caption = capWord(pace)
+   → out
+```
+
+The clause follows what is left where the note says it (`'1 books to
+go, on pace'`, `'5 books to go, 3 books behind the pace'`, `'1 books to
+go, past Dec 31, 2026'`), is the note where there is none (a reading's
+`'1.9 kg behind the pace'`, a clock's `'11h 53m behind the pace'`), else
+the caption (a journal's `'On pace'`, `'1 note behind the pace'`; a
+form's `'476 reps behind the pace'`). The `line` is the tile's unit
+(`'of 24 books'`), so a past date reads `'past Dec 31, 2026'` alone only
+after a unit printing the target. A counter keeps its note (`'Today. 37
+push-ups this week'`) and takes the pace as its caption (`'2,463
+push-ups to go, past Dec 10'`); a tile with no note whose kind is not
+in the list and whose caption is taken (a time tracker's `split`, its
+caption the top category's share) carries the pace in its summary only.
+Vectors in section 5.9.
+
+`baseTile(tracker, entries = [], { now = new Date(), weekOffset = 0, ctx, liveSeconds = 0 } = {})` (private):
 
 `base = { kind: 'text', value: '', unit: '', meta: '', metaShort: '', note: '', deskNote: undefined, caption: '', chart: null, action: null, summary: '', compact: null }`;
 `name = v.name || 'Untitled'`; `thisWeek = weekOffset === 0`;
@@ -5081,6 +5832,7 @@ number: scale, unit, input, g; byDate = valuesByDate(week) (the WEEK's entries)
    unitWord = isMeasured(tracker) ? figureUnit(tracker) : unit
    dayReal(key) = byDate[key] == null ? null : fromStored(Number(byDate[key]) || 0, scale)
    todayReal = thisWeek ? dayReal(todayKey) : null; auto = hasConnection; stepReal = Number(entry?.step) > 0 ? Number(step) : 1
+ !g && library.libraryOf(tracker) → { ...base, ...library.libraryTile(tracker, entries, now) }   // #176, D-31: the year's count, 14 2.7
  counter: target = paceFor(tracker); action = !auto && thisWeek && !archivedAt ? { kind: 'step', step: stepReal, label: `Add ${formatNum(stepReal)} to ${name}` } : null
    thisWeek && target → n = todayReal ?? 0 → { kind: 'ring', chart: { value: n, max: target, label: `${fmtReal(n, scale)} of ${withUnit(fmtShort(target, scale), unit)} today` }, action,
                          summary: `${name}, ${fmtReal(n, scale)} of ${fmtShort(target, scale)}${unit ? ` ${unit}` : ''} today` }
@@ -5106,7 +5858,9 @@ number: scale, unit, input, g; byDate = valuesByDate(week) (the WEEK's entries)
      !thisWeek && period !== 'week' → { kind: 'bars', value: bare(weekTotal), unit: unitWord, chart: { values, ...ax, pending: false, format: fig, label: `${name} ${scope}: ${dayLabel(values)}` },
                                        summary: `${name}, ${fig(weekTotal)} ${scope}` }
      current = period === 'week' ? weekTotal : Number(deriveGoalStatus(...)?.current) || 0
-     left = max(0, round(target - current)); when = period === 'week' ? scope : period ? scopeWords(period) : 'so far'
+     left = max(0, round(target - current))
+     since = period ? '' : goals.countFromDay(g, 'sum', tracker)                         // 04; D-30
+     when = period === 'week' ? scope : period ? scopeWords(period) : since ? `since ${GoalPace.dayText(since, now)}` : 'so far'
      togo = period === 'week' ? '' : period ? ` ${scopeWords(period)}` : ''
      pendingBar = thisWeek && todayReal == null && left > 0 && (period === 'week' || period === 'day') ? left : false   // record numbers
      leftText = measuredChange(tracker, current, target)?.text ?? withUnit(fmtReal(left, scale), unit)
@@ -5178,6 +5932,15 @@ one has no `route` key, and the tile is otherwise identical to the
 routes-off tile. `chart.route` carries no `private` flag (the board is
 the owner's).
 
+Books and Films with no goal (#176): the base tile (`kind: 'text'`, no
+chart, no action) with 14 `LibraryTile`'s `value`, `unit`, `note` and
+`summary` over it (Swift: `Library.libraryTile(t, entries:, now:, cal:)`
+over the base tile, `chart: nil`; 14 3.6), the same for every week of the board
+(`weekOffset` does not change it) and with no pace: Books with two this
+year, one this month →
+`{ kind: 'text', value: '2', unit: 'books this year', note: '1 this month', chart: null, action: null, summary: 'Books, 2 books this year. 1 this month.' }`
+(section 5.9). With a goal it is the number tile, read from the goal.
+
 `format` closures in `chart` are functions; Swift: the `ChartFormat` enum
 of section 3.3 (`.minutesAsDuration` for `.duration(fromMinutes)`,
 `.unit(_, scale:)` for `.real(scale:, unit:)`, and since `ddecb23`
@@ -5190,7 +5953,9 @@ prefer the enum). `'…'` is U+2026. Vectors (fixture) in section 5.9.
 #### 2.13.2 `rowReading(tracker, entries = [], { now, ctx, running, liveSeconds })` (boardTiles)
 
 ```
-base = rowFigure(...); bits = [base]; hasConnection → 'automatic'
+base = rowFigure(...)
+bits = [base, paceClause(tracker, entries, { now, partsState: ctx?.partsState, line: base })]   // section 2.5.14; D-30
+hasConnection && !library.libraryOf(tracker) → 'automatic'                                      // #176: Books and Films never
    (workoutRowWords is null only for a non-workout; a held workout's '' is dropped by filter(Boolean))
 vis = visibilityOf(tracker); off-profile → 'off your profile'; space → 'private space'
 archivedAt → `Archived ${shortDate(String(archivedAt).slice(0, 10)) || ''}`.trim()
@@ -5203,7 +5968,8 @@ rowFigure:
  workout (before dataset) → workoutRowWords(tracker, entries, { now, ctx })        // trackerPage, 2.5.9
  dataset → weekly streak → `${sessions} of ${plural(times, 'session', 'sessions')} this week`; else `${plural(sessions, ...)} this week`
  game → `${week.length} played this week${week.length ? ` · ${wins} won` : ''}`
- number: byDate = valuesByDate(ALL entries); todayReal
+ number: !goalOf(tracker) && library.libraryOf(tracker) → library.libraryRowWords(tracker, entries, now)   // #176, 14 2.7; first
+  byDate = valuesByDate(ALL entries); todayReal
   counter → target = paceFor; n = todayReal ?? 0; target ? `${fmtReal(n)} of ${withUnit(fmtShort(target), unit)}` : `${withUnit(fmtReal(n), unit)} today`
   toggle → done = todayReal >= 1; streak → n = current; n > 0 → `${n}-${weekly ? 'week' : 'day'} streak`
            done → 'Done today'; kept = week entries > 0 → kept ? `${kept} of ${cols <= today count} days this week` : 'Not done yet'
@@ -5222,7 +5988,18 @@ rowFigure:
 ```
 
 Note the archived check comes AFTER the bits are built and replaces the
-whole line. Vectors in section 5.9.
+whole line (an archived tracker says no pace). Books and Films (#176):
+with no goal the figure is 14 `Library.libraryRowWords` (Swift
+`libraryRowWords(t, entries:, now:, cal:)`; `'2 books this year'`,
+never "today"), and no line for one says `'automatic'`, goal or
+not (`'2 books this year · off your profile'`; with a 24 in all goal
+`'3 of 24'`, section 5.9); another connected tracker still ends with
+it. The pace comes straight
+after the figure: `'23 of 24 books · on pace'`, `'78.0 of 75 kg · 1.9 kg
+behind the pace'`, `'Not done yet · 72 days to go, past Dec 10'`,
+`'Last note Dec 8 · 1 note behind the pace'`, `'Nothing this week · 11h
+53m behind the pace'`, and with the visibility after it, `'23 of 24
+books · on pace · off your profile'`. Vectors in section 5.9.
 
 #### 2.13.3 `metricLines(tracker, entries = [], { now, running = null, liveSeconds = 0, max = 3, wait = null } = {})` (new; exact)
 
@@ -5800,7 +6577,10 @@ cells = keys.map(key => future = key > today; today = key === todayKey; c = futu
 ```
 oneTapFor(tracker, entries = [], running = null):
   !tracker?.uri → null; archivedAt → null; name = value.name || 'this tracker'
-  number: hasConnection → null
+  number: library = Library.libraryOf(tracker)                       // #176; 14 2.1
+    library === 'books' → { action: 'library', label: 'Add', ariaLabel: `Add a book to ${name}`, done: false, pressed: null, step: null }
+    library === 'films' → { action: 'library', label: 'Log', ariaLabel: `Log a film in ${name}`, done: false, pressed: null, step: null }
+    hasConnection → null
     today = todayValueScaled(entries)     // 04 metrics: valuesByDate(entries)[localKey(new Date())]  — REAL CLOCK
     toggle → done = (today || 0) >= 1 → { action: 'toggle', label: 'Done', ariaLabel: `${name} done today`, done, pressed: done, step: null }
              // one name whatever the state; `pressed` says whether it is done ("Stretch done today, toggle button, pressed")
@@ -5814,13 +6594,24 @@ oneTapFor(tracker, entries = [], running = null):
 ```
 
 `+${stepReal}` prints the raw number (`+2.5`, not `formatNum`), unlike
-`mainAction`'s `+${formatNum(stepReal)}`. Swift: add `now: Date` (no default, C-31).
+`mainAction`'s `+${formatNum(stepReal)}`. Swift:
+`OneTap.action(for:entries:running:now:cal:)` (00's name table), with
+`now: Date` and `cal: JSCalendar` for today's day key (no default, C-31).
 The toggle's name no longer changes with its state (since 80b1978): the
 row's button is a toggle button whose state is its pressed trait, so
 SwiftUI gives it `.accessibilityLabel("\(name) done today")` and
 `.accessibilityAddTraits(.isToggle)` with the value from `pressed` (or a
 `Toggle`), never a label that swaps between "Mark … done" and "… Undo".
 (`mainAction`'s foot toggle, section 2.5.7, still names both states.)
+
+Books and Films (#176, D-31): the row's one tap is the library's, before
+the connected tracker's none, whatever the goal: `Add` (aria `Add a book
+to Books`) or `Log` (aria `Log a film in Films`), never pressed and never
+done (`done: false` whatever was counted today). 12's row and Home's open
+14's sheet for it (`openLibrarySheet`), as `mainAction`'s `library` does
+(2.5.7). An archived one, or one with no `uri`, has none (those checks
+come first); a nameless one reads `Add a book to this tracker`. Swift:
+`OneTapKind.library` (3.4). Vectors: section 5.17.
 
 ### 2.18 `quicklog.js`
 
@@ -5977,6 +6768,9 @@ export const KNOWN_SOURCES = [
   { collection: 'app.bsky.feed.like', name: 'Bluesky likes', one: 'like', many: 'likes', about: 'Each post you like', dateField: 'createdAt' },
   { collection: 'app.bsky.feed.repost', name: 'Bluesky reposts', one: 'repost', many: 'reposts', about: 'Each post you repost', dateField: 'createdAt' },
   { collection: 'app.bsky.graph.follow', name: 'Bluesky follows', one: 'follow', many: 'follows', about: 'Each account you follow', dateField: 'createdAt' },
+  // The Books and Films trackers' apps (D-31, utils/library.js), by name here too.
+  { collection: 'buzz.bookhive.book', name: 'Bookhive books', one: 'book', many: 'books', about: 'Each book on your Bookhive shelf', dateField: 'finishedAt' },
+  { collection: 'social.popfeed.feed.log', name: 'Popfeed diary', one: 'entry', many: 'entries', about: 'Each film, show or book in your Popfeed diary', dateField: 'experiencedOn' },
 ]
 export const FILTER_OPS = [
   { op: 'eq', label: 'is', needsValue: true }, { op: 'neq', label: 'is not', needsValue: true },
@@ -5984,6 +6778,22 @@ export const FILTER_OPS = [
   { op: 'absent', label: 'is empty', needsValue: false },
 ]
 ```
+
+Seven sources; the last two are Bookhive's and Popfeed's (14), known so
+that their names read in plain words wherever a source is named: the
+preview card's source (2.3.10: `'Bookhive books'`, `'Popfeed diary'`),
+`trackerPage.sourceName`
+(`'your Bookhive books'`, `'your Popfeed diary'`), `connectionForm`'s
+`sourceOf`, `sourceChoices` (ranked after the Bluesky and teal.fm ones,
+in this order) and `namePlaceholderFor` (`'Bookhive books'`), and the
+date a From another app draft on them is counted by
+(`usualDateField`: `finishedAt`, `experiencedOn`). A source's `many` is
+the unit a From another app draft fills in, so a Popfeed diary counted
+by hand reads `entries`. Neither is the library's own words (14
+`LibraryInfo`: `book`/`books`, `film`/`films`): Popfeed's diary also holds
+shows and books, and only Films' condition narrows it to films. A
+source's icon is the screen's (12 §10.9's map by collection), and that
+map has no entry for either, so both draw the plug.
 
 #### 2.21.2 Functions
 
@@ -5996,7 +6806,11 @@ export const FILTER_OPS = [
   `Number(n) === 1 && unit && hasConnection && (metric || 'count') === 'count'`;
   then `k = knownSource(collection)`; `k && unit === k.many` → `k.one`; else
   `unit === 'records' ? 'record' : unit`. (Distinct one artist stays
-  `'artists'`.)
+  `'artists'`.) Bookhive's `books` is its known `many`, so Books reads
+  `'1 book'`; Popfeed's known `many` is `entries`, so Films' `films` is
+  never made singular: `unitFor(films, 1)` is `'films'`, and a Films
+  tracker whose goal is not a reach of a total reads `'1 films today'`
+  (section 5.15; a web fault, reported).
 - `getByPath(obj, path)`: `!path` → undefined;
   `String(path).split('.').reduce((o, k) => o == null ? undefined : o[k], obj)`.
   Array indices work (`'langs.0'`), and so do inherited JS properties (a
@@ -6006,10 +6820,33 @@ export const FILTER_OPS = [
   nil (open question 7).
 - `recordLocalDate(rec, dateField = 'createdAt')`:
   `raw = getByPath(rec, dateField) ?? rec?.createdAt ?? rec?.indexedAt`;
-  `!raw` → null; `d = new Date(raw)` (a string → JS date parse, a NUMBER →
-  epoch milliseconds); invalid → null; else LOCAL `YYYY-MM-DD`. Note `??`:
-  a present but empty-string `dateField` value does NOT fall back (and `!raw`
-  then returns null).
+  `!raw` → null; a string whose JS-trimmed text matches
+  `/^(\d{4})-(\d{2})-(\d{2})$/` (a bare day, as Popfeed's `experiencedOn`) → that
+  day as written when `new Date(y, m - 1, d)` gives back the same year,
+  month and day, else null (`'2026-02-30'`, `'2025-02-29'`, `'2026-13-01'`,
+  `'2026-00-10'` → null); anything else → `d = new Date(raw)` (a string →
+  JS date parse, a NUMBER → epoch milliseconds); invalid → null; else
+  LOCAL `YYYY-MM-DD`. Note `??`: a present but empty-string `dateField`
+  value does NOT fall back (and `!raw` then returns null).
+
+  A bare day is the day it names in every zone: Popfeed's `experiencedOn`
+  `'2026-08-15'` is the 15th in Los Angeles and in London, where `new
+  Date('2026-08-15')` reads UTC midnight, the 14th west of Greenwich. An
+  instant is still its local day (`finishedAt
+  '2026-12-17T02:00:00.000Z'` is the 16th in Los Angeles, the 17th in
+  London; `'2026-08-15T00:00:00Z'` the 14th and the 15th). The test is on
+  `raw`, whichever field gave it (a bare `createdAt` fallback counts too),
+  and the trim is only for the test: `' 2026-08-15 '` → `'2026-08-15'`. A
+  day not written with two-digit month and day (`'2026-8-15'`) is not
+  bare and takes the old parse path (V8 reads it as local midnight, so
+  `'2026-08-15'`; 04's JS date parse). JS maps a year 0 to 99 to 1900 +
+  y, so `'0050-01-01'` and `'0099-12-31'` are null and `'0100-01-01'` is
+  kept. Swift: trim with 00 `JSText.trim`, match the pattern with 00
+  `LocalDay.isValid` (ASCII digits), then accept only a day that exists
+  with `y >= 100` (a `JSCalendar` make and read back, which 14 says
+  carries the same 1900 rule, as 14 `Library.isDay` does, 14 2.3); the
+  answer is the digits as written. 14's `storedDay` reads every library
+  date through this.
 - `localDateOf(iso)`: same without the fallbacks.
 - `testFilter(rec, f)` (private): `v = getByPath(rec, f.path)`;
   `op = f.op || 'eq'`; exists → `v != null && v !== ''`; absent →
@@ -6102,6 +6939,31 @@ filters.length → out.filters
   `past = entries.filter(e => (e.value?.date || '') < start).length`;
   `{ ...res, days: sum.days, total: fromStored(sum.total, scale), past }`.
   `summarizePreview({}, {}, 0, NOW).days === 0`.
+
+Swift (`Util/Connections/Connections.swift`), the reads 14's `Library`
+and 02's sync call (14 3.2, 02's `syncConnectedTracker`):
+
+```swift
+public struct SyntheticEntry: Sendable, Hashable {   // JS { synthetic: true, rkey: `conn-${date}`, value: { date, value } }
+    public var rkey: String                          // "conn-" + date
+    public var date: String                          // a local day key
+    public var value: Int                            // toStored(perDay[date], scale)
+}
+extension Connections {
+    public static func getByPath(_ obj: JSONValue?, _ path: String?) -> JSONValue?          // nil = JS undefined
+    public static func recordLocalDate(_ rec: JSONValue?, dateField: String = "createdAt", cal: JSCalendar) -> String?
+    public static func localDateOf(_ iso: String?, cal: JSCalendar) -> String?
+    public static func deriveEntries(_ records: [JSONValue], connection: ConnectionConfig?, scale: Int = 0,
+                                     since: String? = nil, cal: JSCalendar) -> [SyntheticEntry]
+}
+```
+
+`records` are record values (a listing's `value`s), never whole rows
+(check-library L345). `connection` is 01's `ConnectionConfig` lens: a
+caller holding a raw object (14's `Library.libraryConnection(_:)`, a
+`JSONObject?`) wraps it as `ConnectionConfig(raw:)`, and nil reads as
+the JS's missing connection (`[]`). `cal` gives the local day (fact
+17); there is no default (C-31).
 
 ### 2.22 `connectionForm.js`
 
@@ -7255,7 +8117,7 @@ Notes on the table: `input` blank means the preset omits `inputMethod` and the s
 
 Computed by the JS at HEAD (`vec/presets.mjs` over `trackerDraft.presetFields(p, { now, system })`, Node 22, `TZ=Europe/London`) with `now = 2026-10-18T20:20 Europe/London` (affects only `connectedAt`, a project `startDate`, and a goal's `deadline` and `startDate`, day stamps at noon UTC) and `system: 'metric'`. Format: `id [shape, glyphName]: fields JSON` (JSON key order is the JS insertion order and is part of the contract for the fixture test; Swift may compare as `JSONValue` equality instead). Editor-row ids are stripped. On `system: 'imperial'` every line is the same but one: `farmer-rain`'s pick is `in`, the imperial default for length, so it carries no `unitOverride`:
 `farmer-rain [bars, amount]: {"name":"Rainfall","icon":"🌧️","color":"mustard","inputMethod":"value","dimension":"length","unit":"m","scale":4}`.
-The other measured presets store the same base figures on both systems (a pin is written only when the pick differs from the system's default unit: 07 `units.measureFields`), so a seeded tracker's stored numbers never depend on the owner's system. Against this table at web `71efad6`, 65 lines are identical; `farmer-harvest`, `farmer-rain`, `gardener-harvest`, `athlete-run` and `athlete-strength` changed (measured), and the seven last lines are new. Checked again at `2ac5180` (the reconcile, `rec-05/cmp2334.mjs`): all 77 lines equal the committed fixture `Tests/TrackerKitTests/Fixtures/preset-fields-london-2026-10-18T2020.json` (`metric`, `shape` and `glyph`, in its `order`), and its `imperial` differs from `metric` only in `farmer-rain`; the five earlier presets that now measure are those five, and of the seven new ones the six workout templates (`workout-run` to `workout-row`) carry measured columns and `cycling-maintenance` (a journal) none. Checked again on 2026-12-17, at the merge of web `42a9fe7` (#177, P9.2 and P9.3, D-30; the exporter rerun, `merge177/resolve-0506/cmp2334.mjs`): all 77 lines equal the rewritten fixture, `imperial` still differs only in `farmer-rain`; six lines changed: `athlete-run`'s goal is the month's total (`period: month`, `scope: current`, no deadline), and `parent-outings`, `student-books`, `cook-recipes`, `reader-books` and `film-count` carry a `deadline` and a `startDate` as day stamps ("this year" became "in a year" in three names).
+The other measured presets store the same base figures on both systems (a pin is written only when the pick differs from the system's default unit: 07 `units.measureFields`), so a seeded tracker's stored numbers never depend on the owner's system. Against this table at web `71efad6`, 65 lines are identical; `farmer-harvest`, `farmer-rain`, `gardener-harvest`, `athlete-run` and `athlete-strength` changed (measured), and the seven last lines are new. Checked again at `2ac5180` (the reconcile, `rec-05/cmp2334.mjs`): all 77 lines equal the committed fixture `Tests/TrackerKitTests/Fixtures/preset-fields-london-2026-10-18T2020.json` (`metric`, `shape` and `glyph`, in its `order`), and its `imperial` differs from `metric` only in `farmer-rain`; the five earlier presets that now measure are those five, and of the seven new ones the six workout templates (`workout-run` to `workout-row`) carry measured columns and `cycling-maintenance` (a journal) none. Checked again on 2026-12-17, at the merge of web `42a9fe7` (#177, P9.2 and P9.3, D-30; the exporter rerun, `merge177/resolve-0506/cmp2334.mjs`): all 77 lines equal the rewritten fixture, `imperial` still differs only in `farmer-rain`; six lines changed: `athlete-run`'s goal is the month's total (`period: month`, `scope: current`, no deadline), and `parent-outings`, `student-books`, `cook-recipes`, `reader-books` and `film-count` carry a `deadline` and a `startDate` as day stamps ("this year" became "in a year" in three names). Checked again at `7ad3c23` (#176, D-31; the exporter run in a scratch copy, `05b/repo`, `TZ=Europe/London`, Node 22, "86 files, 1 written"; `05b/cmp2334.mjs`): only the fixture `preset-fields-london-2026-10-18T2020.json` was rewritten, and only two glyphs in it: `film-log` wears `film` where the fixture had `form`, and `film-count` `film` where it had `amount`: their emoji, 🎬 and 🍿, are in the film group (2.7.1; their names, "Films watched" and "Watch 52 films in a year", would answer `film` too). Every fields JSON and shape is unchanged, all 77 lines equal the new fixture and `imperial` still differs only in `farmer-rain`. The rerun is committed with K2.2 wave 1 (`cbf4c1d3`, S0.10): the fixture in the tree has `film` for both, as `check-glyphs.mjs` `PRESET_GLYPHS` (L383) says, and all 77 lines of the table below equal it (`05b/cmp2334.mjs` over the tree's fixture, 2026-12-18: 0 differ).
 
 ```text
 gen-water [ticks, water]: {"name":"Water","icon":"💧","color":"plum","inputMethod":"counter","scale":0,"unit":"glasses","goal":{"type":"streak","cadence":{"frequency":"daily","timesPerPeriod":8}}}
@@ -7313,8 +8175,8 @@ reader-pages [bars, amount]: {"name":"Pages per day","icon":"📄","color":"kraf
 reader-shelf [rows, book]: {"name":"Bookshelf","icon":"📚","color":"slate","inputMethod":"form","fields":[{"key":"title","label":"Title","type":"text","required":true},{"key":"author","label":"Author","type":"text"},{"key":"status","label":"Status","type":"choice","vocabulary":["Reading","Finished","Did not finish","Want to read"]},{"key":"rating","label":"Rating","type":"rating","min":1,"max":5},{"key":"pages","label":"Pages","type":"number","scale":0}]}
 reader-progress [rows, book]: {"name":"Reading progress","icon":"🔖","color":"mustard","inputMethod":"form","fields":[{"key":"book","label":"Book","type":"text","required":true},{"key":"page","label":"Current page","type":"number","scale":0},{"key":"total","label":"Total pages","type":"number","scale":0}],"rollups":[{"key":"percent","expr":"page / total * 100","label":"% complete"}]}
 reader-timer [clips, book]: {"name":"Reading time","icon":"⏳","color":"plum","inputMethod":"clock","categories":["Fiction","Non-fiction","Audiobook","Comics"],"goal":{"type":"streak","cadence":{"frequency":"daily"}}}
-film-log [rows, form]: {"name":"Films watched","icon":"🎬","color":"brick","inputMethod":"form","fields":[{"key":"title","label":"Title","type":"text","required":true},{"key":"rating","label":"Rating","type":"rating","min":1,"max":5},{"key":"year","label":"Year","type":"number","scale":0},{"key":"format","label":"Watched on","type":"choice","vocabulary":["Cinema","Streaming","Blu-ray / DVD","TV"]}]}
-film-count [bars, amount]: {"name":"Watch 52 films in a year","icon":"🍿","color":"slate","inputMethod":"value","unit":"films","scale":0,"goal":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":52,"deadline":"2027-10-18T12:00:00.000Z","startDate":"2026-10-18T12:00:00.000Z"}}
+film-log [rows, film]: {"name":"Films watched","icon":"🎬","color":"brick","inputMethod":"form","fields":[{"key":"title","label":"Title","type":"text","required":true},{"key":"rating","label":"Rating","type":"rating","min":1,"max":5},{"key":"year","label":"Year","type":"number","scale":0},{"key":"format","label":"Watched on","type":"choice","vocabulary":["Cinema","Streaming","Blu-ray / DVD","TV"]}]}
+film-count [bars, film]: {"name":"Watch 52 films in a year","icon":"🍿","color":"slate","inputMethod":"value","unit":"films","scale":0,"goal":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":52,"deadline":"2027-10-18T12:00:00.000Z","startDate":"2026-10-18T12:00:00.000Z"}}
 tv-log [rows, form]: {"name":"TV shows","icon":"📺","color":"mustard","inputMethod":"form","fields":[{"key":"title","label":"Show","type":"text","required":true},{"key":"status","label":"Status","type":"choice","vocabulary":["Watching","Finished","Dropped","Want to watch"]},{"key":"rating","label":"Rating","type":"rating","min":1,"max":5}]}
 music-scrobbles [bars, plug]: {"name":"Songs played","icon":"🎵","color":"brick","inputMethod":"value","connection":{"collection":"fm.teal.alpha.feed.play","metric":"count","dateField":"playedTime","connectedAt":"2026-10-18T19:20:00.000Z"},"unit":"plays","scale":0}
 music-artists [bars, plug]: {"name":"Discover 100 new artists","icon":"🎧","color":"slate","inputMethod":"value","connection":{"collection":"fm.teal.alpha.feed.play","metric":"distinct","field":"artistName","dateField":"playedTime","connectedAt":"2026-10-18T19:20:00.000Z"},"unit":"artists","scale":0,"goal":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":100}}
@@ -7677,12 +8539,12 @@ outputs.
 | Path | Ports | Main types (namespace enum first) |
 |---|---|---|
 | `Util/Trackers/BoardGroups.swift` | `boardGroups.js`, `trackers.js` | `BoardGroups` (`checkinGroups`, `folderGroups` (with `parts:privateRead:partsLoading:` since `ddecb23`), `folderPickList`, `folderMembersToSave`, `moveMember(_:uri:dir:)`, `filterGroups`, `countTrackers`), `TrackerList` (`isSpaceDescriptor`, `trackerFolders`, `groupTracks`, `archivedTracks`, `matchesQuery`, `folderWords`), `BoardGroup`, `BoardGroupKind`, `BoardGroupState`, `TrackGroup`, `FolderWord` |
-| `Util/Trackers/BoardTiles.swift` | `boardTiles.js` | `BoardTiles` (`boardWeek`, `tileModel`, `rowReading`, `metricLines`; `tileModel` and `rowReading` take `viewer: UnitsViewer` since `ddecb23`; `workoutRowWords` is `TrackerPage`'s, not re-declared), `TileModel`, `TileKind`, `TileChart` (gains `route: RouteDrawing?` on the session chart), `TileAction`, `TileCompact`; `metricLines` returns 10's `TrackerRowDetails` (C-193; `MetricLines` and `MetricLine` are gone) |
-| `Util/Trackers/TrackerPage.swift` | `trackerPage.js` | `TrackerPage` (every export), `VisibilityKind`, `VisibilityWords`, `AskedIn`, `ListWords`, `GoalScope`, `HeroModel`, `HeroProgress`, `MonthModel`, `StatRow`, `HistoryItem` (+ `at`; + `route: RouteDrawing?` and the `HistoryFlag` enum since `ddecb23`), `PageFoot`, `FootAction`, `FootActionKind`, `LoadFacts`, `MissingState`, `RemoteReadFailure` (the last three new, 2.5.8); since `ddecb23` (2.5.13) `WorkoutWeek`, `WorkoutDistance`, `WorkoutGoal`, `WorkoutStreak`, `FigureSpec`, `FigureAggregation`, `FigureWhere`, `MetricTile`, `MetricYields`, `WorkoutBestRow`, `RouteDrawing`, `LatestRoute`, `HistoryFlag` |
+| `Util/Trackers/BoardTiles.swift` | `boardTiles.js` | `BoardTiles` (`boardWeek`, `tileModel`, `rowReading`, `metricLines`; `tileModel` and `rowReading` take `viewer: UnitsViewer` since `ddecb23`; `workoutRowWords` is `TrackerPage`'s, not re-declared), `TileModel`, `TileKind`, `TileChart` (gains `route: RouteDrawing?` on the session chart), `TileAction`, `TileCompact`; since `7ad3c23` `tileModel` and `rowReading` add the pace (2.13.1, 2.13.2) and take `cal:` and `locale:` for its words, over the private `baseTile`; `metricLines` returns 10's `TrackerRowDetails` (C-193; `MetricLines` and `MetricLine` are gone) |
+| `Util/Trackers/TrackerPage.swift` | `trackerPage.js` | `TrackerPage` (every export), `VisibilityKind`, `VisibilityWords`, `AskedIn`, `ListWords`, `GoalScope`, `HeroModel`, `HeroProgress`, `MonthModel`, `StatRow`, `HistoryItem` (+ `at`; + `route: RouteDrawing?` and the `HistoryFlag` enum since `ddecb23`), `PageFoot`, `FootAction`, `FootActionKind`, `LoadFacts`, `MissingState`, `RemoteReadFailure` (the last three new, 2.5.8); since `ddecb23` (2.5.13) `WorkoutWeek`, `WorkoutDistance`, `WorkoutGoal`, `WorkoutStreak`, `FigureSpec`, `FigureAggregation`, `FigureWhere`, `MetricTile`, `MetricYields`, `WorkoutBestRow`, `RouteDrawing`, `LatestRoute`, `HistoryFlag`; since `7ad3c23` (2.5.14) `FigurePeriod` (`FigureSpec.period`), `PaceReading`, `PaceSection`, `CheckpointsSection`, `GoalPlanSections`, and `HeroModel`'s `progress` a `HeroProgress` with `mark` (`goalFigureWords`, `headCarriesGoal`, `planFigureSpec`, `paceReading`, `paceClause`, `goalPlanSections`; the pace's rules and words are 04's `GoalPace`) |
 | `Util/Trackers/OwnRecords.swift` | `ownRecords.js` (new) | `OwnRecords.ownRecordsState(_:online:)`, `OwnRecordsState` (2.36) |
 | `Util/Trackers/TrackerPageLog.swift` | `trackerPageLog.js` | `TrackerPageLog`, `LogKind`, `DayChoice`, `AmountPlan`, `AmountMode`, `AmountPick`, `NumberWrite` (04 has a `Readings.NumberWrite`; this one is `TrackerPageLog.Write`, see 3.3), `PresetWrite`, `SheetHeading`, `PrivacySentence` (04 `CheckinFlow` has one: reuse it, same `{ kind, text }`); since `ddecb23` `ColumnPrivacyNote` (`kind` `.space`/`.offProfile`, `text`), and `AmountPlan`/`AmountPick` gain their stored integers |
-| `Util/Trackers/TrackerGlyph.swift` | `trackerGlyph.js` | `TrackerGlyph` (`name(for:kind:)` = `glyphNameFor`, `emojiParts`, `glyphForEmoji`, `glyphForName`, `draftAsTracker`, `challengeAsTracker`, `sportGlyphs` = `SPORT_GLYPH` since `ddecb23`, in `SPORT_IDS` order, beside the private `sportGlyph(_:)`), `GlyphName`; `colorIdOf` is 04's `TrackerLabels.colorIdOf(_:) -> TrackerLabel` (built, K1.4, `Util/Labels.swift`; 00 §5, C-23), not declared here |
-| `Util/Trackers/OneTap.swift` | `oneTap.js` | `OneTap.action(for:entries:running:now:)` (11's name) → `OneTapAction?`, `OneTapKind` |
+| `Util/Trackers/TrackerGlyph.swift` | `trackerGlyph.js` | `TrackerGlyph` (`name(for:kind:)` = `glyphNameFor`, `emojiParts`, `glyphForEmoji`, `glyphForName`, `draftAsTracker`, `challengeAsTracker`, `sportGlyphs` = `SPORT_GLYPH` since `ddecb23`, in `SPORT_IDS` order, beside the private `sportGlyph(_:)`; step 2c, a library's glyph, reads 14 `Library.libraryOf` and `LibraryInfo.glyph`, since `7ad3c23`), `GlyphName` (21 cases, `film` before `plug`); `colorIdOf` is 04's `TrackerLabels.colorIdOf(_:) -> TrackerLabel` (built, K1.4, `Util/Labels.swift`; 00 §5, C-23), not declared here |
+| `Util/Trackers/OneTap.swift` | `oneTap.js` | `OneTap.action(for:entries:running:now:cal:)` (00's name table) → `OneTapAction?`, `OneTapKind` (`.library`: Books' `Add`, Films' `Log`, 2.17) |
 | `Util/Trackers/Kept.swift` | `kept.js` | `Kept` (`paceFor`, `keptOnDate`, `keptOn`, `weekSummary`, `ledgerDays`, `ledgerRows`; `keptOnDate`, `weekSummary` and `ledgerRows` take `viewer: UnitsViewer` since `ddecb23`, C-142), `KeptCount`, `LedgerDay`, `LedgerRow`, `LedgerCell`, `LedgerMark` |
 | `Util/Trackers/EntryActions.swift` | `entryActions.js` | `EntryActions`, `EditTarget`, `EditTargetKind`, `DeleteAction`, `EntryDeleteActions` (protocol), `DeleteToast` |
 | `Util/Trackers/EntryGuardrails.swift` | `guardrails.js` | `EntryGuardrails` (`check(_:finalScaled:scale:unit:tracker:viewer:)`, `has`), `GuardrailResult`. NOT named `Guardrails`: the app target imports FoundationModels, whose `SystemLanguageModel.Guardrails` 22 uses unqualified |
@@ -7690,14 +8552,14 @@ outputs.
 | `Util/Trackers/FolderMembers.swift` | `folders.js` | `FolderMembers` (`isChallengeUri`, `seedMembers`, `folderCandidates`, `shownMembers`, `outsideMembers`, `setMember`, `moveMember(_:from:to:isShown:)`) |
 | `Util/Trackers/PresetShape.swift` | `presetShape.js` | `PresetShape: String` enum + `PresetShapes.shape(of:)`, `personaShape` |
 | `Util/Forms/TrackerDraft.swift` | `trackerDraft.js` | `TrackerDraft` (struct; `metrics` since `ddecb23`), `DraftConfig` (`dimension`, `unitPick`, `sport`, `routes` since `ddecb23`), `PresetRow`, `RatingDraft`, `MilestoneRow`, `DraftOption`, `DraftOptionGroup`, `Drafts` (every function but `clampText`, which is 06's `JSText.clampText`, built; the measured ones take `system:`), `DraftLimits` (the constants) |
-| `Util/Forms/TrackerForm.swift` | `trackerForm.js` | `TrackerForm` (every export), `KindID`, `KindDef`, `NoteStyle`, `NumberInputDef`, `PrecisionOption`, `FormStep`, `RemovedParts`, `PreviewModel` (`card`, `row`, `tile`), `AutoPreviewTile`, `TrackerVisibilityWords` (was `VisibilityChoice`: 08 owns that name for a column's choice, C-143), `Locks`, `CheckinMembership`; since `ddecb23` `DraftMeasureState`, `AreaSpaceKind`, `ColumnChoice`, `RouteOption`, `RouteChoice`, `WorkoutColumnChoice` (`FieldVisibility` and `RouteVisibility` are 01's) |
+| `Util/Forms/TrackerForm.swift` | `trackerForm.js` | `TrackerForm` (every export), `KindID`, `KindDef`, `NoteStyle`, `NumberInputDef`, `PrecisionOption`, `FormStep`, `RemovedParts`, `PreviewModel` (`card`, `row`, `tile`), `AutoPreviewTile`, `TrackerVisibilityWords` (was `VisibilityChoice`: 08 owns that name for a column's choice, C-143), `Locks`, `CheckinMembership`; since `ddecb23` `DraftMeasureState`, `AreaSpaceKind`, `ColumnChoice`, `RouteOption`, `RouteChoice`, `WorkoutColumnChoice` (`FieldVisibility` and `RouteVisibility` are 01's); since `7ad3c23` `checkpointBlockerText` (`CHECKPOINT_BLOCKER`) and `checkpointBlocker(_:)` (2.3.3), and (#176) `KindID.books`, `.films`, `KindDef.library`, `logsItself(kind:)` and the private `pickLibrary` (2.3.1) |
 | `Util/Forms/TrackerSettings.swift` | `trackerSettings.js` | `TrackerSettings` (every export; `settingsSummary`, `goalMeasure`, `fieldDetail` and `configLine` take `viewer: UnitsViewer` since `ddecb23`), `GoalMeasure`, `GoalPeriodSummary`, `GoalPeriodBar`, `CategoryRows`, `CategoryRow`, `ConfigLine` |
 | `Util/Forms/Spec.swift` | `spec.js` | `Spec` (`serialize`, `items`, `parse`, `verdict`; 22 calls `Spec.parse`), `SpecItem`, `SpecParse` (`ok`, `errors`, `value`), `SpecValue`, `SpecVerdict` |
-| `Util/Home/HomeModel.swift` | `homeModel.js` | `HomeModel` (every export; `dayWords`, `soFarToday`, `newWeekReadings` and `weekLedger` take `partsState: PartsState?` and, with `rowReading`, `trackerSubtitle`, `weekFigure` and `friendsToday`, `viewer: UnitsViewer` since `ddecb23`), `HomeCheckins`, `DescribedCheckin`, `CheckinHeroState`, `CatchUpCard`, `LastNight`, `SoFarRow`, `TodaySplit`, `NewWeekRow`, `WeekLedger`, `LedgerGroup`, `LedgerRowModel`, `LedgerCellModel`, `FriendToday`, `ChallengePick` |
+| `Util/Home/HomeModel.swift` | `homeModel.js` | `HomeModel` (every export; `dayWords`, `soFarToday`, `newWeekReadings` and `weekLedger` take `partsState: PartsState?` and, with `rowReading`, `trackerSubtitle`, `weekFigure` and `friendsToday`, `viewer: UnitsViewer` since `ddecb23`; `trackerSubtitle` adds the pace since `7ad3c23`, 2.10.6; `rowReading` and `trackerSubtitle` take `now:`, `cal:` (14's `libraryRowWords` reads the year, 3.2's rule) and `locale:` (the pace's day words)), `HomeCheckins`, `DescribedCheckin`, `CheckinHeroState`, `CatchUpCard`, `LastNight`, `SoFarRow`, `TodaySplit`, `NewWeekRow`, `WeekLedger`, `LedgerGroup`, `LedgerRowModel`, `LedgerCellModel`, `FriendToday`, `ChallengePick` |
 | `Util/Home/HomeLetGo.swift` | `homeLetGo.js` | `HomeLetGo` (`letGoKey`, `withLetGo`, `laterWithLetGo`, `letGoContext`) |
 | `Util/Boards/Charts.swift` | `charts.js` | `Charts` (every export; `projectSeries` and `widgetModel` take `viewer: UnitsViewer` since `ddecb23`), `ChartType`, `ChartPeriod`, `ChartAggregation`, `ChartStat`, `CellRole`, `ProjectedSeries` (+ `measure: FigureOpts?`), `StatFigure`, `WidgetModel`, `WidgetBody` (enum with payloads), `ChartFormat` (+ `.measured`, `.durationSeconds`) |
 | `Util/Boards/Dashboard.swift` | `dashboard.js` | `Dashboard` (every export; `widgetReadsPrivate` new; `widgetTile` takes `viewer: UnitsViewer`), `BoardOption`, `ChartDraft`, `GoalRate`, `HeatmapColumns`, `WidgetTile` |
-| `Util/Connections/Connections.swift` (00 §5: `Model/Defs/Connection.swift` takes the old name) | `connection.js` | `Connections` (every export, plus the Swift-only `logsItself(_:device:)`, C-8: `hasConnection`, or the effective Health link (25 `HealthGate.effectiveLink(record:device:)`) reading, `direction` `read` or `both`, on a tracker that is not a workout, C-214; C-8's "logs itself" surfaces ask it: the hand-write refusals, the check-in exclusion, `· automatic`), `KnownSource`, `SamplePath`, `SyntheticEntry`, `PreviewSummary`; the filter op is 01's built `ConnectionFilterOp` (`Model/Enums.swift`), not a second enum |
+| `Util/Connections/Connections.swift` (00 §5: `Model/Defs/Connection.swift` takes the old name) | `connection.js` | `Connections` (every export, plus the Swift-only `logsItself(_:device:)`, C-8: `hasConnection`, or the effective Health link (25 `HealthGate.effectiveLink(record:device:)`) reading, `direction` `read` or `both`, on a tracker that is not a workout, C-214; C-8's "logs itself" surfaces ask it: the hand-write refusals, the check-in exclusion, `· automatic`; since `7ad3c23` `· automatic` is `logsItself(t, device:) && Library.libraryOf(t) == nil`, since no surface calls Books or Films automatic (#176, 2.10.6, 2.13.2: the C-8 amendment this file proposes), and the one tap and the page's foot ask 14 `Library.libraryOf` before it (2.17, 2.5.7); not `TrackerForm.logsItself(kind:)`, which reads a New tracker kind id), `KnownSource`, `SamplePath`, `SyntheticEntry`, `PreviewSummary`; the filter op is 01's built `ConnectionFilterOp` (`Model/Enums.swift`), not a second enum |
 | `Util/Connections/ConnectionForm.swift` | `connectionForm.js` | `ConnectionForm` (every export), `SourceChoice`, `MetricOption`, `FieldChoice`, `ConnectionDraft`, `ConditionRow`, `PreviewFacts`, `PreviewWords`, `ConnectOffer`, `SummaryRow` |
 | `Util/Export/ExportData.swift` | `exportData.js` (not `downloadFile`) | `ExportData` (`trackerCsv`, `trackerJson`, `trackerJsonDocument`, `exportDocument`, `accountPartsHold`, `accountExportNote`, `filename(for:)`), `ExportFile` (`name`, `mime`, `data`), `AccountPartsHold` |
 | `Util/Emoji/EmojiSearch.swift` | `emojiSearch.js` | `EmojiSearch` (`search(_:limit:minScore:)`, `suggest(_:limit:)`; 12 calls `EmojiSearch.suggest(name, 7)`), `EmojiSearchResult` |
@@ -7939,7 +8801,15 @@ public enum DraftLimits {
 ```swift
 // Util/Forms/TrackerForm.swift
 public enum KindID: String, Sendable, CaseIterable {      // KINDS order, then AUTO_KIND
-    case yesno, count, amount, rating, time, notes, form, workout, project, game, auto   // workout since ddecb23
+    case yesno, count, amount, rating, time, notes, form, workout, project, game, books, films, auto
+    // workout since ddecb23; books and films (14) after game, before auto; health: 3.3a
+}
+public struct KindDef: Sendable, Hashable {               // one KINDS entry, or AUTO_KIND (2.3.1, verbatim)
+    public var id: KindID
+    public var title: String; public var sub: String
+    public var icon: String                               // a 10 icon name ('yesNo' … 'trophy', 'book', 'film', 'plug'); each is also a GlyphName
+    public var presetId: String?                          // nil for books, films and auto
+    public var library: LibraryID?                        // 14 3.2: .books | .films on those two kinds only (#176)
 }
 public enum NoteStyle: String, Sendable, CaseIterable { case note, composer, choice }
 public enum FormStep: String, Sendable, CaseIterable { case kind, details, goal, who }   // STEPS; ONE_PAGE = "all"
@@ -7978,15 +8848,22 @@ public struct RemovedParts: Sendable, Hashable {         // removedParts: labels
 public enum TrackerForm {
     public static let kinds: [KindDef]; public static let autoKind: KindDef
     public static func kind(byId: String) -> KindDef?
-    public static func kindOf(_ d: TrackerDraft) -> KindID?
+    public static func kindOf(_ d: TrackerDraft) -> KindID?      // a connected number draft: 14 Library.libraryOf(substrate:connection:) → .books/.films, else .auto
+    /// 2.3.1 (#176): .auto, .books, .films → true; nil and every other kind (.health included: the JS's unknown id) → false.
+    /// Not C-8's Connections.logsItself(_:device:), which reads a stored tracker.
+    public static func logsItself(kind: KindID?) -> Bool
     public static func pickKind(_ d: TrackerDraft, _ id: KindID, viewer: UnitsViewer) -> TrackerDraft
+        // .books/.films → the private pickLibrary(_:_:viewer:) (2.3.1), over 14 Library.libraryById and libraryConnection
     public static func setNoteStyle(_ d: TrackerDraft, _ m: InputMethod) -> TrackerDraft
     public static func inputWords(_ d: TrackerDraft) -> String
     public static func precisionOptions(current: Int = 0) -> [PrecisionOption]
     public static func setPrecision(_ d: TrackerDraft, _ scale: Int, viewer: UnitsViewer) -> TrackerDraft
-    public static func rescaleGoal(_ g: Goal?, from: Int, to: Int) -> Goal?
-    public static func createBlocker(_ d: TrackerDraft) -> String
-    public static func settingsBlocker(_ d: TrackerDraft, storedKeys: Set<String> = []) -> String
+    public static func rescaleGoal(_ g: Goal?, from: Int, to: Int) -> Goal?           // every figure through 04 GoalPace.mapGoalFigures (2.3.2)
+    // 7ad3c23 (2.3.3): a marked checkpoint blocks last. 04's stampDay reads a stored day that is not noon UTC as a local day, so cal:.
+    public static let checkpointBlockerText: String                                  // CHECKPOINT_BLOCKER
+    public static func checkpointBlocker(_ g: Goal?, cal: JSCalendar) -> String
+    public static func createBlocker(_ d: TrackerDraft, goal: Bool = true, cal: JSCalendar) -> String
+    public static func settingsBlocker(_ d: TrackerDraft, storedKeys: Set<String> = [], cal: JSCalendar) -> String
     public static func removedParts(_ t: TrackerRef, _ d: TrackerDraft, viewer: UnitsViewer) -> RemovedParts
     public static func setColumns(_ d: TrackerDraft, _ rows: [FieldDraftRow], system: UnitSystem) -> TrackerDraft
     public static func setTotals(_ d: TrackerDraft, _ rows: [RollupDraftRow], system: UnitSystem) -> TrackerDraft
@@ -8028,9 +8905,10 @@ public enum TrackerForm {
     public static let areaChoiceNotes: [AreaSpaceKind: String]                       // AREA_CHOICE_NOTES
     public static func step(forPath rest: String) -> String?        // FormStep raw or "all"
     public static func path(for step: String) -> String
-    public static func stepBlocker(_ s: FormStep, _ d: TrackerDraft) -> String
-    public static func reachableStep(_ s: FormStep, _ d: TrackerDraft) -> FormStep
-    public static func stepValue(_ s: FormStep, _ d: TrackerDraft, visibility: Visibility? = nil, space: String? = nil) -> String
+    public static func stepBlocker(_ s: FormStep, _ d: TrackerDraft, cal: JSCalendar) -> String
+    public static func reachableStep(_ s: FormStep, _ d: TrackerDraft, cal: JSCalendar) -> FormStep
+    public static func stepValue(_ s: FormStep, _ d: TrackerDraft, visibility: Visibility? = nil, space: String? = nil,
+                                 viewer: UnitsViewer, now: Date, cal: JSCalendar, locale: Locale) -> String   // the goal step's goalLineFor
     public static func searchIdeas(_ q: String, _ presets: [OnboardingPreset], limit: Int = 6) -> [OnboardingPreset]
     public static func draftFromIdea(_ p: OnboardingPreset?, now: Date, viewer: UnitsViewer) -> TrackerDraft?
     public static func ideaWords(_ p: OnboardingPreset, viewer: UnitsViewer) -> String
@@ -8039,7 +8917,8 @@ public enum TrackerForm {
     public static func previewModel(_ d: TrackerDraft, subtitle: String = "No goal yet", viewer: UnitsViewer) -> PreviewModel
     public static func autoPreviewTile(_ f: PreviewFacts?, connection: ConnectionConfig?, unit: String = "", importPast: Bool = false) -> AutoPreviewTile?
     public static func projectStepsWords(_ d: TrackerDraft) -> String
-    public static func goalLine(for g: Goal?, shape: DraftShape = .init(), viewer: UnitsViewer) -> String       // goalLineFor
+    public static func goalLine(for g: Goal?, shape: DraftShape = .init(), viewer: UnitsViewer,
+                                now: Date, cal: JSCalendar, locale: Locale) -> String       // goalLineFor; now for 04 GoalText.goalSpan (2.3.12)
     public static func defaultGoal(_ type: GoalType, shape: DraftShape = .init(), viewer: UnitsViewer) -> Goal?
     public static let visibility: [String: TrackerVisibilityWords]                       // VISIBILITY: public, unlisted, space
     public static func checkinsWith(_ c: [CheckinDef], _ uri: String) -> [String]
@@ -8081,6 +8960,19 @@ never ported. `TrackerDraft.metrics` is `[MetricDef]?` (C-166):
 07 `MetricForm` edits 01's `MetricDef` itself, so the draft, the record
 and every argument hold one type, and `buildFields` writes each row's
 `raw` back through 07 `cleanMetrics`.
+
+What 12's goal and page screens read here, by their Swift names: from
+`TrackerForm`, `checkpointBlockerText` (the JS `CHECKPOINT_BLOCKER`),
+`checkpointBlocker(_:cal:)`, `rescaleGoal(_:from:to:)`,
+`stepBlocker(_:_:cal:)`, `reachableStep(_:_:cal:)` and
+`goalLine(for:shape:viewer:now:cal:locale:)` (the JS `goalLineFor`,
+ending with its span, 2.3.12); from `TrackerPage` (2.5.14),
+`goalPlanSections`, `paceClause`, `paceReading`, `planFigureSpec` and
+`heroModel` (its `progress.mark` and the `Since` label, 2.5.2). For a
+library, 12 reads `KindID.books` and `.films` in `kinds`,
+`logsItself(kind:)`, `inputWords`, `createBlocker`'s library line and
+`previewModel`'s library branch (2.3.1, 2.3.3, 2.3.10), and the two
+known sources (2.21.1).
 
 ```swift
 // Util/Trackers/TrackerPageLog.swift (the shapes of section 2.6)
@@ -8127,7 +9019,7 @@ public enum TrackerPageLog {
     public static func loggableTrackers(_ ts: [TrackerRef]) -> [TrackerRef]
     public static func logDate(for day: DayChoice, picked: String?, now: Date, cal: JSCalendar) -> String?
     public static func dayChoice(for date: String, now: Date, cal: JSCalendar) -> DayChoice
-    public static func amountPlan(_ t: TrackerRef, _ entries: [EntryRef], date: String, now: Date, edit: Bool = false, viewer: UnitsViewer) -> AmountPlan
+    public static func amountPlan(_ t: TrackerRef, _ entries: [EntryRef], date: String, now: Date, edit: Bool = false, viewer: UnitsViewer) -> AmountPlan   // 7ad3c23: a total counts from 04 countFromDay (2.6); cal: by 3.2's rule
     public static func numberWrite(_ t: TrackerRef, _ plan: AmountPlan, date: String, real: Double, note: String = "", seededNote: Bool = false, viewer: UnitsViewer) -> Write
     public static func presetWrite(_ t: TrackerRef, _ p: Preset) -> (value: Int, op: AmountMode, note: String?)
     public static func logLabel(_ kind: LogKind, _ args: LogLabelArgs, viewer: UnitsViewer) -> String   // LogLabelArgs gains `tracker: TrackerRef?` (ddecb23)
@@ -8167,7 +9059,7 @@ adds it beside a `.space` note).
 // Util/Trackers/TrackerGlyph.swift
 public enum GlyphName: String, Sendable, CaseIterable {   // TRACKER_GLYPHS, in the JS order (section 2.7)
     case run, water, mood, stretch, strength, garden, book, meditate, weight, sleep,
-         trophy, yesNo, count, amount, rating, time, notes, form, project, plug
+         trophy, yesNo, count, amount, rating, time, notes, form, project, film, plug   // film: 14's Films
 }
 public enum TrackerGlyph {
     public static let fallback: GlyphName = .amount
@@ -8184,6 +9076,9 @@ public enum TrackerGlyph {
     /// The private step 2b of section 2.7: nil unless `entryMode` is "workout" on a dataset (or a value with no
     /// substrate); else the sport's glyph, `.run` for a sport the app doesn't know or none (WORKOUT_GLYPH).
     static func sportGlyph(_ t: GlyphSubject) -> GlyphName?
+    // 7ad3c23 (#176), step 2c, after sportGlyph and before the plug: a library's glyph,
+    // Library.libraryOf(substrate: t.substrate, connection: t.value.raw["connection"]).map { Library.info($0).glyph }
+    // (14 3.2: raw JSON, never the lens; .book | .film).
 }
 /// What glyphNameFor reads: `substrate ?? kind` and the value's name, icon, inputMethod, connection.
 public struct GlyphSubject: Sendable, Hashable { public var substrate: String?; public var value: TrackerValue }
@@ -8207,8 +9102,11 @@ public struct TileModel: Sendable, Hashable {
 }
 public enum BoardTiles {
     public static func boardWeek(_ now: Date, weekOffset: Int = 0, cal: JSCalendar) -> WeekWindow   // 04 Dates
-    public static func tileModel(_ t: TrackerRef, _ entries: [EntryRef], now: Date, weekOffset: Int = 0, ctx: TrackerContext? = nil, liveSeconds: Int? = nil, viewer: UnitsViewer) -> TileModel
-    public static func rowReading(_ t: TrackerRef, _ entries: [EntryRef], now: Date, ctx: TrackerContext? = nil, running: TimerValue? = nil, liveSeconds: Int? = nil, viewer: UnitsViewer) -> String
+    // 7ad3c23: both add the pace (2.13.1, 2.13.2), whose words read the calendar and the locale ("Dec 31").
+    public static func tileModel(_ t: TrackerRef, _ entries: [EntryRef], now: Date, weekOffset: Int = 0, ctx: TrackerContext? = nil, liveSeconds: Int? = nil,
+                                 viewer: UnitsViewer, cal: JSCalendar, locale: Locale) -> TileModel
+    public static func rowReading(_ t: TrackerRef, _ entries: [EntryRef], now: Date, ctx: TrackerContext? = nil, running: TimerValue? = nil, liveSeconds: Int? = nil,
+                                  viewer: UnitsViewer, cal: JSCalendar, locale: Locale) -> String
     // ddecb23 (section 2.13.3): nil when the tracker has no metric that reads, or every line repeats the row's figure.
     // The result is 10's TrackerRowDetails (C-193): JS key → Line.id, a '' target or `more` → nil.
     public static func metricLines(_ t: TrackerRef, _ entries: [EntryRef]?, now: Date, cal: JSCalendar, locale: Locale,
@@ -8275,8 +9173,9 @@ public enum EntryActions {
 }
 ```
 
-`ToastKind`/`ToastAction` are 11's `ToastCenter` types (TrackerKit
-`state/toastStore` port). `TrackerStore` conforms to `EntryDeleteActions`.
+`ToastKind`/`ToastAction` are 02's `Store/ToastCenter.swift` types (00
+§3.12; TrackerKit's `state/toastStore` port), declared at file level beside
+`ToastCenter`. `TrackerStore` conforms to `EntryDeleteActions`.
 
 ```swift
 // Util/Trackers/QuickLog.swift
@@ -8524,11 +9423,11 @@ Every enum below has `String` raw values equal to the JS strings and
 
 | Enum | Cases (raw values) | Source |
 |---|---|---|
-| `KindID` | `yesno count amount rating time notes form workout project game auto` (`workout` since `ddecb23`) | `trackerForm.KINDS` + `AUTO_KIND` |
+| `KindID` | `yesno count amount rating time notes form workout project game books films auto` (`workout` since `ddecb23`; `books` and `films` for 14's libraries; Swift's `health` after `auto`, 3.3a) | `trackerForm.KINDS` + `AUTO_KIND` |
 | `NoteStyle` | `note composer choice` | `NOTE_STYLES` |
 | `FormStep` | `kind details goal who` (+ `"all"` = `ONE_PAGE`, kept as a `String`) | `STEPS` |
 | `Polarity` | `good bad` | config.polarity |
-| `GlyphName` | the 20 `TRACKER_GLYPHS` | `trackerGlyph.js` |
+| `GlyphName` | the 21 `TRACKER_GLYPHS` (`film` before `plug`) | `trackerGlyph.js` |
 | `PresetShape` | `bars ticks yesno steps clips notes choice rows game project` (time clips, dataset rows, game, project, list choice/notes, toggle yesno, counter ticks, rating steps, else bars; `null` preset bars) | `presetShape.js` |
 | `TileKind` | `text bars ring boxes line session quote trend split steps` (`trend` only with two or more readings this month, else `text`) | `boardTiles.tileModel`; `TileAction.kind` is the separate value `step` |
 | `LogKind` | `yesno count amount rating note composer choice form session match steps` (time → session, dataset → form, game → match, project → steps, list by input, number by input with `value` the default) | `trackerPageLog.logKindOf` |
@@ -8536,8 +9435,8 @@ Every enum below has `String` raw values equal to the JS strings and
 | `AmountMode` | `add set` | `amountPlan.mode` |
 | `VisibilityKind` | `public off-profile space` (case `offProfile = "off-profile"`) | `visibilityOf` |
 | `GoalScope` | `day week month` (nil = none) | `goalScopeOf` |
-| `FootActionKind` | `unarchive start stop sheet repeat milestone toggle step preset` (`main` takes `unarchive start stop sheet milestone`; `quick` takes `sheet repeat toggle step preset`) | `trackerPage.mainAction` |
-| `OneTapKind` | `toggle step sheet start stop open` | `oneTap.js` |
+| `FootActionKind` | `unarchive start stop sheet repeat milestone toggle step preset library` (`main` takes `unarchive start stop sheet milestone library`; `quick` takes `sheet repeat toggle step preset`; `library` for Books and Films, 2.5.7) | `trackerPage.mainAction` |
+| `OneTapKind` | `toggle step sheet start stop open library` (`library` for Books and Films, 2.17) | `oneTap.js` |
 | `EditTargetKind` | `history timeEntry scorecard logComposer formComposer entry tracker` | `entryActions.js` |
 | `DeleteAction` | `clearDay deleteTimeEntry deleteListEntry deleteRow deleteGameSession` | `deleteActionFor` |
 | `QuickLogMode` | `off full square` | `QL_MODES` |
@@ -8579,29 +9478,29 @@ spec named):
 
 ```
 trackers           → [spaceUri 01]
-trackerGlyph       → [kinds 01, labels 04, workout 09], connection
+trackerGlyph       → [kinds 01, labels 04, workout 09, library 14], connection
 presetShape        → onboardingPresets
-onboardingPresets  → [scale 01, tid 01, labels 04, units 07, workout 09], connection
+onboardingPresets  → [scale 01, tid 01, labels 04, dates 04, units 07, workout 09], connection
 connection         → [scale 01]
 connectionForm     → connection, [trackerService.TRACKER_COLLECTIONS 01, scale, dates 04, format 04]
 guardrails         → [scale, format, figures 07]
 quicklog           → [tid, kinds]
 folders            → [trackerService.TRACKER_COLLECTIONS 01, spaceUri]
 entryActions       → [kinds, scale, format, duration 04, figures]
-oneTap             → [kinds, metrics 04, scale], connection
+oneTap             → [kinds, metrics 04, scale, library], connection
 kept               → [scale, metrics, kinds, dates, format, duration, project 04, figures, figureHelpers 07, workout]
 spec               → [scale, spaceUri, kinds, labels, dates, goalText 04, units]
-trackerDraft       → onboardingPresets, connection, [kinds, gamePresets 04, tid, scale, format, duration, labels, dataset 04, goalText, richtext 03, units, trackerMetrics 07, workout]
+trackerDraft       → onboardingPresets, connection, [kinds, gamePresets 04, tid, scale, format, duration, labels, dates, dataset 04, goalText, goalPace 04, richtext 03, units, trackerMetrics 07, workout]
 trackerSettings    → [kinds, analytics 04, duration, format, scale, dates, project, figures]
-trackerForm        → trackerDraft, trackerSettings, kept, connectionForm, onboardingPresets, [kinds, gamePresets, duration, format, scale, labels, dates, dataset, tid, checkinFlow 04, units, figures, figureHelpers, trackerMetrics, fieldPrivacy 08, areas 08, spaces.SPACE_COPY 01, workout, route 09]
-trackerPage        → connection, [kinds, scale, format, duration, dates, metrics, goals 04, goalText, readings 04, spaceUri, project, dataset, game 04, figures, figureHelpers, trackerMetrics, fieldPrivacy, workout]
-trackerPageLog     → trackerPage, connection, [kinds, scale, format, duration, dates, metrics, readings, figures, figureHelpers, fieldPrivacy, workout, spaces.SPACE_COPY]
-boardTiles         → trackerPage, kept, connection, [kinds, scale, format, duration, dates, metrics, goals, analytics, readings, project, dataset, game, trackerMetrics, figures, figureHelpers, workout, fieldPrivacy]
+trackerForm        → trackerDraft, trackerSettings, kept, connectionForm, onboardingPresets, [kinds, gamePresets, duration, format, scale, labels, dates, dataset, tid, checkinFlow 04, goalPace, goals, goalText, units, figures, figureHelpers, trackerMetrics, fieldPrivacy 08, areas 08, spaces.SPACE_COPY 01, workout, route 09, library]
+trackerPage        → connection, [kinds, scale, format, duration, dates, metrics, goals 04, goalText, goalPace, readings 04, spaceUri, project, dataset, game 04, figures, figureHelpers, trackerMetrics, fieldPrivacy, workout, library]
+trackerPageLog     → trackerPage, connection, [kinds, scale, format, duration, dates, metrics, goals, readings, figures, figureHelpers, fieldPrivacy, workout, spaces.SPACE_COPY]
+boardTiles         → trackerPage, kept, connection, [kinds, scale, format, duration, dates, metrics, goals, goalPace, analytics, readings, project, dataset, game, trackerMetrics, figures, figureHelpers, workout, fieldPrivacy, library]
 boardGroups        → trackers, folders, [checkin 04, spaceUri, dates, areas]
 charts             → [analytics, metrics, goals, kinds, format, duration, figures]
 dashboard          → charts, [analytics, kinds, goals, metrics, spaceUri, format, duration, figures, fieldPrivacy, workout]
 homeLetGo          → [checkin]
-homeModel          → homeLetGo, kept, trackerGlyph, connection, trackerPage, [checkin, kinds, spaceUri, scale, duration, format, dates, readings, reminders 04, groups 06 (gapWords), figures, figureHelpers, workout, fieldPrivacy]
+homeModel          → homeLetGo, kept, trackerGlyph, connection, trackerPage, [checkin, kinds, spaceUri, scale, duration, format, dates, readings, reminders 04, groups 06 (gapWords), figures, figureHelpers, workout, fieldPrivacy, library]
 ownRecords         → trackerPage
 exportData         → [scale, kinds, analytics, cricket 04, project, figures, fieldPrivacy, workout]
 images             → [didResolver 03]
@@ -8646,6 +9545,23 @@ lenses, `Kinds`, `Scale`, `jsRound`/`jsNumberString`/`jsToFixed`,
 07 (the units model, figures, figure helpers, tracker metrics), 08
 (`FieldPrivacy`, the areas model) and 09 (the workout model, the route
 model's `ROUTE_TRIM_METRES`, Swift `WorkoutRoute.trimMetres`).
+
+At `7ad3c23` two more modules outside the scope come in. 04's
+`goalPace` (#177; `GoalPace`, `GoalFigureFormatter`, 04 2.21 and 3.12)
+is read by `trackerPage` (the plan, the pace's words, `dayText`),
+`trackerForm` (`checkpointProblemCount`, `mapGoalFigures`),
+`trackerDraft` (`mapGoalFigures`) and `boardTiles` (`dayText`); with it
+come 04's `goals.countFromDay` (`trackerForm`, `trackerPage`,
+`trackerPageLog`, `boardTiles`) and `goalText.countNouns` and
+`goalSpan` (`trackerForm`, `trackerPage`). `goalPace` imports nothing in
+this scope (01's `kinds`, 04's `goals` and `dates`, 07's `figureHelpers`,
+09's `workout`), so no cycle; 04 must have `GoalPace` before this file's
+pace (section 4.2). 14's `library` (#176, `Library`) is read by
+`trackerGlyph`, `oneTap`, `trackerForm`, `trackerPage`, `homeModel` and
+`boardTiles`; it imports `connection` (`getByPath`, `recordLocalDate`)
+and nothing else in scope, so `Connections` comes before 14's `Library`,
+and `Library` before those six. `onboardingPresets` and `trackerDraft`
+read `dates.dayStamp` (the presets' plan, 2.2.12).
 
 ### 4.2 Order
 
@@ -8790,18 +9706,33 @@ model's `ROUTE_TRIM_METRES`, Swift `WorkoutRoute.trimMetres`).
    last bit (09 measured 47,347 of 108,986) and drops a raw U+FEFF at the
    start of a string (01 §4.2). They find the files
    through `Support/Fixtures.swift` (`folder`, `url(_:)`, `data(_:)`,
-   `fileNames()`). Nothing is hand-copied.
+   `fileNames()`). Nothing is hand-copied. `trackerGlyph.js` is one of the
+   exporter's inputs, so #176's film glyph changed the presets fixture
+   (`film-log` and `film-count` wear `film`, 2.33.4): the fixture in the
+   tree is the rerun at `7ad3c23`, committed with K2.2 wave 1
+   (`cbf4c1d3`, S0.10), which `TrackerGlyphTests` reads.
 1. **Leaves (no in-scope deps):** `TrackerList` (trackers.js),
    `Connections` (connection.js), `EntryGuardrails`, `QuickLog`,
    `EntryActions`, `FolderMembers`, `YouNotifications`, `FirstRunProfile`
    (pure half), `LandingSample`, `EmojiCatalog`, `HapticIntent`.
+   Then 14's `Library` (14 §4's L1, and L4 for the head, the row and the
+   tile; #176): it needs only `Connections`' `getByPath` and
+   `recordLocalDate` with the bare day (2.21.2), and `GlyphName` with
+   `film` (3.3), so land `Connections` with 5.15's bare-day rows green
+   first, and `GlyphName` ahead of the rest of `TrackerGlyph.swift` (the
+   enum alone; its functions are step 2's). Everything below that reads a
+   library (`TrackerGlyph`, `OneTap`, `TrackerForm`, `TrackerPage`,
+   `BoardTiles`, `HomeModel`) comes after L1 and L4.
 2. **Catalogues:** `OnboardingPresets` (resource decode; `pickedUnit` and
    `baseStored` need 07's units model), `EmojiSearch`,
    `PresetShape`, `TrackerGlyph` (needs `Connections.hasConnection`, and
-   since `ddecb23` 09's sport ids, `workout.isSport`, for `sportGlyph`),
-   `FirstRunIdeas`.
+   since `ddecb23` 09's sport ids, `workout.isSport`, for `sportGlyph`;
+   since `7ad3c23` 14's `Library.libraryOf` and its glyph, #176),
+   `FirstRunIdeas`. `OnboardingPresets`' plan (`deadline`, `startDate`)
+   reads 04's `dayStamp`.
 3. **Readers:** `Kept`, `OneTap`, `Spec`, `TrackerSettings`, `Charts`,
    `HomeLetGo`, `ConnectionForm`, `ExportData`, `AgentInstructions`.
+   `OneTap`'s library action (2.17) reads 14's `Library.libraryOf`.
    Since `ddecb23` `Kept`, `Spec`, `TrackerSettings`, `EntryGuardrails`,
    `EntryActions.reading`, `ExportData` and `AgentInstructions` wait on
    07's units model and figures, `ExportData` and `AgentInstructions` on
@@ -8816,7 +9747,12 @@ model's `ROUTE_TRIM_METRES`, Swift `WorkoutRoute.trimMetres`).
    `TrackerForm`. Both need 07 (units, figures, figure helpers, tracker
    metrics, and `metricForm` for the draft's metric rows), 08
    (`FieldPrivacy`, the areas model) and 09 (the workout model, `route`'s
-   trim constant) first.
+   trim constant) first; since `7ad3c23` 04's `GoalPace`
+   (`mapGoalFigures`, `checkpointProblemCount`), `GoalEngine.countFromDay`
+   and `GoalText` (`countNouns`, `goalSpan`) too, and `TrackerForm` 14's
+   `Library` (#176: `kindOf`, `pickLibrary`, `inputWords`, the blocker,
+   `logsItself`). Until 04's `GoalPace` lands, the movers and blockers
+   can't (README's K2.2 wave 3).
 5. **Pages and boards:** `TrackerPage` (with `missingState`,
    `remoteReadFailure`), `OwnRecords`, `TrackerPageLog`, `BoardTiles`,
    `BoardGroups`, `Dashboard`. Since `ddecb23` all but `OwnRecords` wait
@@ -8832,7 +9768,11 @@ model's `ROUTE_TRIM_METRES`, Swift `WorkoutRoute.trimMetres`).
    `isMovingField`/`movingUnitSeconds`. Land `TrackerPage`'s Phase 8
    functions (2.5.9 to 2.5.13) with the check-trackers groups of 5.5 green
    before `BoardTiles` (`metricLines` reads `figureSpec` and
-   `repeatsFigure`).
+   `repeatsFigure`). Since `7ad3c23` the pace (2.5.14, `heroModel`'s
+   mark and note, `TrackerPageLog`'s `countFrom`, `BoardTiles`' pace)
+   waits on 04's `GoalPace` and `GoalFigureFormatter`, and the library
+   lines on 14's `Library`; land 2.5.14 with section 5.5.2 green before
+   `BoardTiles` and `HomeModel`, which call `paceClause`.
 6. **Home and first run:** `HomeModel` (after 06's `Groups`, and since
    `ddecb23` after `TrackerPage`'s `workoutWeek` and `workoutRowWords`,
    07's figures and figure helpers, 08's `FieldPrivacy`, 09's workout
@@ -9046,6 +9986,10 @@ otherwise; `amount` = `pickKind(EMPTY_DRAFT, 'amount')` named `Run` with
 | `summaryLine(km)` / `previewReading(km)` | `'Run · km · reach 20 a week'` / `'20 km a week'` |
 | `summaryLine(mi)` / `previewReading(mi)` | `'Run · mi · reach 12.43 a week'` / `'12.43 mi a week'` |
 | `withConnection(km)` | `config {"unit":"km","scale":1,"presets":[a "5", b "10"]}` (measure dropped, the pick as the free-text unit), goal `targetValue 200` (back to the free-text scale), `inputMethod 'value'`, `connection {"metric":"count","dateField":"createdAt"}`; `pickKind(km, 'auto')` gives the same config and goal |
+| checkpoints (since `7ad3c23`, #177; computed): `amount` with goal `{ type: 'reach', aggregation: 'sum', targetValue: 2000, checkpoints: [{ value: 500, date: '2026-06-30T12:00:00.000Z' }, { value: 1000, name: 'Half' }] }`, then `km = setMeasure(amount, 'distance', 'km')` | `km.goal` `{"type":"reach","aggregation":"sum","targetValue":200000000,"checkpoints":[{"value":50000000,"date":"2026-06-30T12:00:00.000Z"},{"value":100000000,"name":"Half"}]}` |
+| `withConnection(km).goal` (and its config, input and connection as the row above) | `{"type":"reach","aggregation":"sum","targetValue":2000,"checkpoints":[{"value":500,"date":"2026-06-30T12:00:00.000Z"},{"value":1000,"name":"Half"}]}` |
+| `withConnection(setMeasureUnit(km, 'mi'))` | `config.presets` values `"3.1068559611866697"`, `"6.2137119223733395"`; goal `targetValue 1243`, checkpoints `311` (date kept) and `621` (`name 'Half'`) |
+| the same `km` with goal `{ type: 'reach', basis: 'count', targetValue: 20, checkpoints: [{ value: 5 }] }` | the goal unchanged, the same object (a count's figures never move) |
 | `deserializePresets([{ id: 'p', value: 5000000, op: 'set' }, { id: 'q', value: 1609344, op: 'add', label: 'Mile' }], 3, { measure: measureOfSpec({ dimension: 'distance' }), unit: 'mi' })` | values `"3.1068559611866697"`, `"1"` (labels `""`, `"Mile"`) |
 | `serializePresets([{ id: 'p', value: '3.1', op: 'set' }, { id: 'q', value: '1', op: 'add', label: 'Mile' }], 3, same)` | `[{"id":"p","value":4988966,"op":"set"},{"id":"q","value":1609344,"op":"add","label":"Mile"}]` |
 | `presetPickedUnit` / `presetBaseStored` | section 2.33.1 |
@@ -9062,7 +10006,7 @@ goal `{ type: 'reach', aggregation: 'sum', targetValue: 20000 }`;
 `buildFields` of it on `metric` writes `"unitOverride":"mi"` and goal
 `targetValue 20000`. Spec errors are section 5.4.
 
-### 5.3 `trackerForm.js` (`check-tracker-form.mjs`, 1382 checks at `ddecb23`; 218 at `71efad6`)
+### 5.3 `trackerForm.js` (`check-tracker-form.mjs`, 1459 checks at `7ad3c23`, 1382 at `ddecb23`, 218 at `71efad6`)
 
 Kinds (`pickKind(EMPTY_DRAFT, id)` → substrate / inputMethod; `kindOf` reads it back):
 
@@ -9078,11 +10022,17 @@ Kinds (`pickKind(EMPTY_DRAFT, id)` → substrate / inputMethod; `kindOf` reads i
 | workout | dataset | form + `config.entryMode 'workout'` (`ddecb23`) |
 | project | project | null |
 | game | game | scorecard |
+| books | number | value + the Bookhive connection (`7ad3c23`) |
+| films | number | value + the Popfeed connection (`7ad3c23`) |
 | auto | number | value + a `connection` |
 
-`KINDS.length === 10` (9 at `71efad6`); no title or sub has a code word
+`KINDS.length === 12` (10 at `ddecb23`, 9 at `71efad6`); no title or
+sub has a code word
 (`/\b(substrate|number|dataset|list|toggle|counter|scorecard|composer|inputMethod)\b/i`)
-or an em dash. `pickKind(pickKind(EMPTY_DRAFT, 'yesno'), 'auto').inputMethod === 'value'`.
+or an em dash, and no kind's `icon` is an emoji
+(`/\p{Extended_Pictographic}/u`). `pickKind(pickKind(EMPTY_DRAFT, 'yesno'), 'auto').inputMethod === 'value'`.
+(Group "kinds: plain words, each maps to one substrate and input", L49;
+the table is its `want`, L61 to L74, each read back by `kindOf`.)
 
 Picking:
 
@@ -9099,6 +10049,51 @@ Picking:
   `setPrecision({ amount, goal: { type: 'reach', aggregation: 'sum', targetValue: 20, period: 'week' } }, 1)`
   → `config.scale 1`, `goal.targetValue 200`; again at 1 → same draft;
   `rescaleGoal({ type: 'range', min: 70, max: 90 }, 1, 0).min === 7`.
+
+Books and Films (#176; group "Books and Films (D-31): the library
+connection, fixed, named, the past brought in", L89; the rows past it
+computed with Node 22, `TZ=Europe/London`, `05b/vec-form*.mjs`; none
+reads the clock but `buildFields`). The calls are the JS's; in Swift
+`EMPTY_DRAFT` (and the JS's `pickKind(null, …)`, `draft || EMPTY_DRAFT`)
+is `TrackerDraft.empty`, a kind id is a `KindID`, and each call takes
+the viewer: `previewModel(pickKind(EMPTY, 'books'))` is
+`TrackerForm.previewModel(TrackerForm.pickKind(.empty, .books, viewer:
+V), viewer: V)`. 14 §5.6's rows over these functions are the ones
+below and in sections 5.8, 5.9 and 5.17.
+
+| Call | Result |
+|---|---|
+| `pickKind(EMPTY_DRAFT, 'books')` | `substrate 'number'`, `inputMethod 'value'`, `presetId 'measurement'`, `name 'Books'`, `config {"scale":0,"unit":"books"}`, `connection {"collection":"buzz.bookhive.book","metric":"count","dateField":"finishedAt","filters":[{"path":"status","op":"eq","equals":"buzz.bookhive.defs#finished"}]}`, `connectionBackfill true`, `goal null`, `space null`; `kindOf` `books` (L91, L92) |
+| `pickKind(EMPTY_DRAFT, 'films')` | the same with `name 'Films'`, `config.unit 'films'`, `connection {"collection":"social.popfeed.feed.log","metric":"count","dateField":"experiencedOn","filters":[{"path":"creativeWorkType","op":"eq","equals":"movie"}]}` |
+| `pickKind(books, 'films')` | `name 'Films'` (the filled-in name follows), `config.unit 'films'`, the Popfeed connection, `connectionBackfill true`, `kindOf` `films` (L94) |
+| `pickKind({ ...books, name: 'Reading 2027' }, 'films')` | `name 'Reading 2027'` (L96) |
+| `pickKind({ ...EMPTY_DRAFT, name: '  Films  ' }, 'books')` | `name 'Books'` (trimmed, a library's name) |
+| `pickKind({ ...EMPTY_DRAFT, name: 'films' }, 'books')` | `name 'films'` (not exactly a library's name) |
+| `pickKind(books, 'auto')` | `kindOf` `auto`, `connection {"metric":"count","dateField":"createdAt"}` (no collection), `connectionBackfill false`; `name 'Books'`, `config.unit 'books'`, `config.scale 0` kept, `goal null` (L98) |
+| `pickKind(books, 'amount')` | `kindOf` `amount`, `connection null`, `name 'Books'` (L100) |
+| `pickKind(books, 'books')` | `books` (identity) |
+| an amount named `Pages`, `color 'moss'`, `prompt 'How many pages?'`, `config.unit 'pages'`, quick picks `{ id: 'a', value: '5', op: 'add' }` and `{ id: 'b', value: '10', op: 'add' }`, a reach goal of 300 → `pickKind(_, 'books')` | `name 'Pages'`, `color 'moss'`, the prompt kept, `config {"scale":0,"unit":"books","presets":[{"id":"a","value":"5","op":"add"},{"id":"b","value":"10","op":"add"}]}`, `goal null`, `presetId 'measurement'`; `buildFields(_, { now: 2026-12-17T12:00Z, system: 'metric' })` → `{"name":"Pages","prompt":"How many pages?","color":"moss","inputMethod":"value","connection":{"collection":"buzz.bookhive.book","metric":"count","dateField":"finishedAt","filters":[{"path":"status","op":"eq","equals":"buzz.bookhive.defs#finished"}],"connectedAt":"2026-12-17T12:00:00.000Z"},"unit":"books","scale":0,"presets":[{"id":"a","value":5,"op":"add"},{"id":"b","value":10,"op":"add"}]}` (the picks kept, as `auto` keeps them) |
+| a measured amount (`config.dimension 'distance'`, `unitPick 'km'`) → `pickKind(_, 'books')` | `config {"scale":0,"unit":"books"}` (the measure gone), `goal null` |
+| `pickKind(EMPTY, 'yesno')` → `pickKind(_, 'films')` | `name 'Films'`, `config {"scale":0,"unit":"films"}` |
+| a Running workout → `pickKind(_, 'books')` | `substrate 'number'`, `name 'Running'`, `config {"scale":0,"unit":"books"}`, no `metrics` |
+| `buildFields(pickKind(EMPTY, 'books'), { now: 2026-12-17T12:00Z, system: 'metric' })` | `{"name":"Books","inputMethod":"value","connection":{"collection":"buzz.bookhive.book","metric":"count","dateField":"finishedAt","filters":[{"path":"status","op":"eq","equals":"buzz.bookhive.defs#finished"}],"connectedAt":"2026-12-17T12:00:00.000Z"},"unit":"books","scale":0}` |
+| `logsItself('books')`, `('films')`, `('auto')` | `true` (L101) |
+| `logsItself('amount')`, `(null)`, `('Books')` | `false` |
+| `inputWords(books)`, `inputWords(films)` | `'Kept in Bookhive'`, `'Kept in Popfeed'` (L102) |
+| `createBlocker({ ...books, space: 'at://did:plc:x/space/to.atpota.tracker.personal/self' })` | `'Books and films can’t go in a private space'` (L103) |
+| `createBlocker(books)` | `''` (L104) |
+| `settingsBlocker({ ...books, space })` | `'Books and films can’t go in a private space'` (unchanged: no "to continue" to rewrite) |
+| `stepBlocker('details', { ...books, space })` | `'Books and films can’t go in a private space'` |
+| `reachableStep('who', { ...books, space })` | `'details'` |
+| `stepValue('kind', books)`, `('kind', films)`, `('goal', books)` | `'Books'`, `'Films'`, `'No goal'` |
+| `kindById('books').icon`, `kindById('films').icon` | `'book'`, `'film'` (L105) |
+| `AUTO_KIND` | `{"id":"auto","title":"From another app","sub":"Logs itself from Bluesky posts or teal.fm plays","icon":"plug"}` (unchanged) |
+| `draftFromTracker(stored Books)` | `kindOf` `books`, `inputWords` `'Kept in Bookhive'`; `locksFor(stored, 3)` → `{"count":3,"entryMode":false,"inputMethod":true,"scale":true,"dimension":true,"ratingRange":false,"fieldKeys":{},"game":false}` |
+| a number draft with the Popfeed collection and `creativeWorkType eq tv_show` | `kindOf` `auto` |
+| the same with `creativeWorkType eq movie` (made as From another app) | `kindOf` `films` |
+| `previewModel(pickKind(EMPTY, 'books'))` | `{"name":"Books","color":"grey","question":"How many books today?","card":{"kind":"auto","source":"Bookhive books"},"row":{"subtitle":"No goal yet","action":"Add"},"tile":{"value":"","unit":"","note":"Fills in once it’s made","chart":"none"}}` (check-library L360: `Add`, `none`) |
+| `previewModel(pickKind(EMPTY, 'films'))` | the same with `"Films"`, `"How many films today?"`, `"Popfeed diary"`, `"Log"` (check-library L360: `Log`) |
+| `glyphNameFor(draftAsTracker(books))`, `(films)`; each renamed `'What I watched'` | `book`, `film`; still `book` for Books and `film` for Films (2.7.4) |
 
 Steps:
 
@@ -9146,6 +10141,81 @@ Steps:
 | `reach sum 18000 period week` | time | `5h a week, in total` |
 | `reach field weight latest 1000` | dataset, field weight kg scale 1 | `100 kg, the latest one` |
 | `null` | run | `''` |
+
+The three count rows are check-tracker-form.mjs lines 188 to 190 (group
+"goal lines", at `7ad3c23`; P9.2's count nouns, section 2.3.12).
+
+Pace words on the goal line (since `7ad3c23`, #177; check-goal-pace.mjs
+group "the goal’s words end with its date", line 382, and computed;
+London, `en-US`, the JS reading the real clock on 2026-12-17, Swift
+passing `now = 2026-12-17T12:00:00Z`; `books` = `{ substrate: 'number',
+inputMethod: 'value', unit: 'books', scale: 0 }`; `iso(day)` =
+`dates.dateToIso(day)`, a local midnight: `iso('2026-12-31')` =
+`"2026-12-31T00:00:00.000Z"`, `iso('2026-01-01')` =
+`"2026-01-01T00:00:00.000Z"`; `booksGoal` = `{ type: 'reach',
+aggregation: 'sum', direction: 'increase', targetValue: 24, deadline:
+iso('2026-12-31'), startDate: iso('2026-01-01'), checkpoints: [{ value:
+10, date: iso('2026-06-30') }, { value: 20, name: 'Almost there' }] }`):
+
+| Goal | Shape | Line |
+|---|---|---|
+| `booksGoal` | books | `24 books in all by Dec 31` (bench) |
+| `{ reach, basis 'count', targetValue 30, deadline iso('2026-12-31') }` | list, note | `30 notes in all by Dec 31` (bench) |
+| `booksGoal` with `countFrom: 'start'` | books | `24 books from Jan 1 to Dec 31` |
+| the same without `deadline` (checkpoints kept) | books | `24 books since Jan 1` |
+| `{ reach, basis 'count', targetValue 30, countFrom 'start', startDate iso('2026-11-01'), deadline iso('2026-12-31') }` | list, note | `30 notes from Nov 1 to Dec 31` |
+| `{ reach, latest, decrease, targetValue 750, deadline iso('2026-12-31') }` | value, kg, scale 1 | `75 kg by Dec 31` |
+| the same without `deadline` | value, kg, scale 1 | `75 kg, the latest one` |
+| `{ reach, basis 'count', targetValue 20, deadline iso('2026-12-31') }` | game | `20 matches in all by Dec 31` |
+| the same | dataset | `20 rows in all by Dec 31` |
+| the same | dataset, `entryMode 'workout'`, `sport 'run'` | `20 runs in all by Dec 31` |
+| `{ reach, basis 'count', targetValue 1 }` | list, choice | `1 pick in all` |
+| `{ reach, basis 'count', targetValue 2 }` | list, composer | `2 entries in all` |
+| `booksGoal` with `countFrom: 'start'` and no `startDate` | books (no `createdAt`: `shapeOf` gives none) | `24 books in all by Dec 31` (no start day to count from) |
+
+The last row is where the line and `goalRowWords` (section 2.5.1) differ:
+the page's row passes the tracker, so the same goal on a tracker made
+`2025-06-01` reads `24 books from Jun 1, 2025 to Dec 31`. Keep both.
+
+Blockers (since `7ad3c23`; check-tracker-form.mjs group "Save’s blocker
+counts the marked checkpoints (checkpointBlocker)", line 2125, `g(cps)` =
+`{ type: 'reach', aggregation: 'sum', targetValue: 24, checkpoints: cps }`;
+check-goal-pace.mjs group "Save and Next stop on a marked checkpoint",
+line 371, `draft` = `{ name: 'Books', substrate: 'number', inputMethod:
+'value', config: { unit: 'books', scale: 0 }, goal: booksGoal({
+checkpoints: [{ value: 30 }] }) }`; the rest computed):
+
+| Call | Result |
+|---|---|
+| `CHECKPOINT_BLOCKER` | `'Fix the marked checkpoint to continue'` |
+| `checkpointBlocker(g([{ value: 30 }]))` | `CHECKPOINT_BLOCKER` |
+| `checkpointBlocker(g([{ value: 30 }, { value: 40 }]))` | `'Fix the 2 marked checkpoints to continue'` |
+| `checkpointBlocker(g([{ value: 3 }]))`, `checkpointBlocker(null)` | `''`, `''` |
+| `stepBlocker('goal', { goal: g([{ value: 30 }, { value: 40 }]) })` | `'Fix the 2 marked checkpoints to continue'` |
+| `createBlocker(draft)` / `createBlocker(draft, { goal: false })` | `CHECKPOINT_BLOCKER` / `''` |
+| `settingsBlocker(draft)` | `'Fix the marked checkpoint to save'` |
+| `stepBlocker('details', draft)`, `('goal', draft)`, `('who', draft)` | `''`, `CHECKPOINT_BLOCKER`, `''` |
+| `draft` with checkpoints `[{ value: 30 }, { value: 5, date: iso('2027-01-03') }]`: `settingsBlocker` | `'Fix the 2 marked checkpoints to save'` (past, and late) |
+| `draft` with `name: ''`: `settingsBlocker`, `createBlocker` | `'Name it to save'`, `'Name it to continue'` (the name first) |
+| `reachableStep(s, draft)` for `kind`, `details`, `goal`, `who` | `kind`, `details`, `goal`, `goal` (the goal step stops it) |
+| `reachableStep('who', draft with booksGoal())` | `who` |
+| `reachableStep('who', { ...draft, name: '' })` | `details` |
+
+The figure movers (check-goal-pace.mjs group "the figure movers carry
+checkpoints", line 363, `g = { type: 'reach', aggregation: 'sum',
+targetValue: 240, startValue: 10, checkpoints: [{ value: 100, name: 'a' },
+{ value: 200 }] }`; the rest computed):
+
+| Call | Result |
+|---|---|
+| `rescaleGoal(g, 1, 2)` | `{ ...g, targetValue: 2400, startValue: 100, checkpoints: [{ value: 1000, name: 'a' }, { value: 2000 }] }` |
+| `rescaleGoal(that, 2, 1)` | back to `240`, `10`, `[100, 200]` |
+| `rescaleGoal(g, 1, 1)` | `g` itself (equal scales: identity) |
+| `rescaleGoal({ reach, sum, targetValue: 2405, checkpoints: [{ value: 155, date: iso('2026-06-30') }] }, 1, 0)` | `targetValue 241`, checkpoint `16`, its date kept |
+| `GoalPace.mapGoalFigures(g, v => v)` | `g` itself (nothing moved) |
+| `GoalPace.mapGoalFigures(g, () => null)` | equal to `g` (a null leaves a figure) |
+| `setPrecision(amount with goal { reach, sum, targetValue 2405, checkpoints [{ value 1000 }] } at scale 1, 2)` | `config.scale 2`, `targetValue 24050`, checkpoint `10000` |
+| `setMeasure(amount km scale 1, goal { reach, sum, targetValue 1000, checkpoints [{ value 250, date }, { value 500 }] }, 'distance')` | `config { unit: 'km', scale: 1, dimension: 'distance', unitPick: 'km' }`, goal `100000000`, checkpoints `25000000` (date kept) and `50000000`; `setMeasure(that, null)` gives `1000`, `250`, `500` back |
 
 `defaultGoal`: `('reach', run scale 1)` → `targetValue 100`, `period 'week'`,
 `aggregation 'sum'`; `('reach', list)` → `basis 'count'`; `('reach', rating)`
@@ -9502,6 +10572,30 @@ More goals (generated): `'substrate: number\ngoal: reach 2h 15m per 14d overall 
 `'substrate: time\ngoal: reach 10 h sum per week'` →
 `{ type: 'reach', aggregation: 'sum', period: 'week', targetValue: 36000 }`.
 
+A goal's round trip (2.8.4; computed with Node 22, `r05/spec-scope.mjs`,
+`TZ=Europe/London`): Run, a number value tracker (`unit 'km'`, `scale
+1`, `createdAt '2026-11-01T10:00:00.000Z'`) holding the goal; its
+`serializeSpec` goal line, then `parseSpec(…).value.goal` (the same
+after `draftFromSpec` and `buildFields`), then `goalEquals` with the
+stored goal and `deriveGoalStatus(…).current` before and after, over
+entries 10.0 km on 2026-11-20, 5.0 on 2026-12-14 and 3.0 on 2026-12-16,
+`now` `new Date(2026, 11, 17, 12, 0)`:
+
+| Stored goal | Goal line | Read back | `goalEquals` | `current` |
+|---|---|---|---|---|
+| `{ reach, sum, targetValue 200, period week, scope current }` | `goal: reach 20 sum per week` | `{ type: 'reach', aggregation: 'sum', period: 'week', targetValue: 200 }` | `false` | 8 → 18 |
+| `{ reach, sum, targetValue 1000, period month, scope current }` | `goal: reach 100 sum per month` | `{ type: 'reach', aggregation: 'sum', period: 'month', targetValue: 1000 }` | `false` | 8 → 18 |
+| `{ reach, mean, targetValue 80, period week, scope current }` | `goal: reach 8 mean per week` | the same, `scope: 'current'` | `true` | 4 → 4 |
+| `{ reach, mean, targetValue 80, period week, scope overall }` | `goal: reach 8 mean per week overall` | the same | `true` | 6 → 6 |
+| `{ reach, sum, targetValue 200, scope current }` (no period) | `goal: reach 20 sum` | `{ type: 'reach', aggregation: 'sum', targetValue: 200 }` | `true` | 18 → 18 |
+| `{ reach, sum, targetValue 240, countFrom start, startDate '2026-12-01T12:00:00.000Z', deadline '2026-12-31T12:00:00.000Z', checkpoints [{ value 120, date '2026-12-15T12:00:00.000Z' }] }` | `goal: reach 24 sum by 2026-12-31` | `{ type: 'reach', aggregation: 'sum', deadline: '2026-12-31T00:00:00.000Z', targetValue: 240 }` | `false` | 8 → 18 |
+
+The first row read back builds over time (04 `buildsOverTime` `false`
+→ `true`) and its Goal row reads `20 km a week` → `20 km in all`; the
+last row's `countFromDay` goes from `2026-12-01` to `''` and its Goal
+row from `24 km from Dec 1 to Dec 31` to `24 km in all by Dec 31` (JS
+on the real clock in December 2026; Swift `now` as above).
+
 Bounds, `'substrate: number\ndecimals: 2\nbounds: <b>'` → `config.entry`:
 `min 1 · max 10 · step 0.5` → `{ min: 100, max: 1000, step: 50 }`;
 `min 1, max 2` → `{ min: 100, max: 200 }`; `MAX 4` → `{ max: 400 }`;
@@ -9638,7 +10732,7 @@ read back `["unit","mi · distance"]`, `["quick picks","3.11"]`. The
 column row of the Weight paste on `metric`: `{ key weight, label Weight,
 type number, unit '', scale 1, dimension 'mass', unitPick 'lb', … }`.
 
-### 5.5 `trackerPage.js`, `trackerPageLog.js` (`check-trackers.mjs`, F-preview-utc, 810 checks at `ddecb23`, 234 at `71efad6`)
+### 5.5 `trackerPage.js`, `trackerPageLog.js` (`check-trackers.mjs`, F-preview-utc, 848 checks at `7ad3c23`, 810 at `ddecb23`, 234 at `71efad6`; the pace: `check-goal-pace.mjs`, section 5.5.2)
 
 `T(name)` is the fixture tracker by name, `E(name)` its entries,
 `ctx = { trackers, entriesByTracker }`, `now = 2026-10-18T20:20Z`.
@@ -10081,12 +11175,230 @@ with `startedAt` and `createdAt` `'<date>T07:00:00.000Z'`; metric):
 `2026-09-29` → `Tue 29 Sep`; `2025-12-31` → `Wed 31 Dec 2025`;
 `2027-01-02` → `Sat 2 Jan 2027`.
 
+#### 5.5.2 Since `7ad3c23`: pace on the page (`check-goal-pace.mjs`, 405 checks)
+
+The bench pins its zone (`process.env.TZ = 'Europe/London'`) and prints
+its dates in the machine's locale (`md(y, m, d)` is
+`toLocaleDateString(undefined, { month: 'short', day: 'numeric' })`);
+these rows are `en-US` (`'Dec 31'`). Fixtures (bench lines 54 to 80 and
+408 to 417): `NOW = new Date('2026-12-17T12:00:00Z')`, `LATER = new
+Date('2027-01-05T12:00:00Z')`; the viewer `{ system: 'metric', did:
+'did:plc:me' }`; `iso(day)` = `dates.dateToIso(day)` (a local midnight:
+`iso('2026-06-30')` = `"2026-06-29T23:00:00.000Z"`); `dayStamp(day)` the
+day's noon UTC; `day(date, value)` = `{ uri, value: { date, value } }`.
+
+- `numberTracker(goal, over)` = Books: `{ uri:
+  'at://did:plc:me/to.atpota.tracker.number/t1', substrate: 'number',
+  value: { name: 'Books', inputMethod: 'value', unit: 'books', scale: 0,
+  createdAt: '2025-06-01T10:00:00Z', goal, ...over } }`.
+- `BOOK_DAYS` = `day('2025-09-01', 3)`, then `day('2026-MM-10', 2)` for
+  January to August and `1` for September to December (23 by 10 Dec,
+  20 since 1 Jan).
+- `booksGoal(over)` = `{ type: 'reach', aggregation: 'sum', direction:
+  'increase', targetValue: 24, deadline: iso('2026-12-31'), startDate:
+  iso('2026-01-01'), checkpoints: [{ value: 10, date: iso('2026-06-30') },
+  { value: 20, name: 'Almost there' }], ...over }`; `t =
+  numberTracker(booksGoal())`.
+- `journalOf(goal)` = Sketches, a list `note` tracker made
+  `2026-10-20T10:00:00Z`; `NOTES` = one note each on 2026-10-25, 10-28,
+  11-02, 11-05 and 12-01.
+- `clockOf(goal)` = Practice, a time `clock` tracker made
+  `2026-01-01T10:00:00Z`.
+- `pagesOf(goal, over)` = Reading, a dataset made
+  `2026-01-01T10:00:00Z` with `fields [pages (number, unit pages, scale
+  0), title (text)]`; `PAGE_ROWS` = pages 100 (02-01), 50 (05-01), 60
+  (07-01), 40 (09-01).
+- `weight` = `numberTracker({ type: 'reach', aggregation: 'latest',
+  direction: 'decrease', targetValue: 750, deadline: iso('2026-12-31'),
+  startDate: iso('2026-10-01') }, { name: 'Weight', unit: 'kg', scale: 1 })`.
+
+`heroModel` (group "the head: mark and note", line 286; group "countFrom:
+the plan, the head and the words", line 469; the rest computed):
+
+| Tracker, entries, `now` | `{ label, value, unit, note, progress }` |
+|---|---|
+| `t`, `BOOK_DAYS`, `NOW` | `So far`, `23`, `of 24 books`, `1 books to go, on pace for Dec 31.`, `{ value: 23, max: 24, mark: 0.9166666666666666 }` (22/24: the line's 22.86 as a whole count) |
+| `booksGoal({ deadline: undefined })` | note `1 books to go.`, progress `{ value: 23, max: 24 }` (no `mark` key) |
+| `booksGoal({ countFrom: 'start' })` | `Since Jan 1`, `20`, `of 24 books`, `4 books to go, 2 books behind the pace for Dec 31.`, mark `0.9166666666666666` |
+| `booksGoal({ countFrom: 'all' })`, `booksGoal()` | label `So far` |
+| `{ reach, sum, targetValue: 30, countFrom: 'start', startDate: dayStamp('2025-01-01') }`, `[day('2025-12-15', 5), day('2026-12-15', 1)]` | label `Since Jan 1, 2025` (another year's day names it) |
+| a weekly total (`scope 'current'`, `period 'week'`) with `countFrom 'start'` | label `This week` |
+| `{ reach, latest, decrease, targetValue: 750, countFrom: 'start', startDate: dayStamp('2026-10-01'), deadline: dayStamp('2026-12-31') }` (kg, scale 1), `[day('2026-12-15', 780)]` | `Latest`, `78.0`, `of 75 kg`, `3.0 kg to lose, 0.4 kg behind the pace for Dec 31.`, progress `null` |
+| `t`, `BOOK_DAYS.slice(0, 9)` (19) | `19`, `of 24 books`, `5 books to go, 3 books behind the pace for Dec 31.`, mark `0.9166666666666666` |
+| `t`, `BOOK_DAYS`, `LATER` | `So far`, `23`, `of 24 books`, `1 books to go, past Dec 31, 2026.`, `{ value: 23, max: 24 }` (no mark once past) |
+| `t`, `[...BOOK_DAYS, day('2026-12-14', 2)]` | `25`, `of 24 books`, `Goal reached.`, `{ value: 24, max: 24 }` |
+
+`goalFigureWords(tracker)` (computed; `fig(x, opts)`, `fig.amount(x)`):
+
+| Tracker | Calls |
+|---|---|
+| `t` | `fig(23)` `'23 books'`; `fig(1)` `'1 books'` (a free-text unit never singularises); `fig(23, { bare: true })` `'23'`; `fig(24, { trim: true })` `'24 books'`; `fig.amount(23)` `23` |
+| `weight` | `fig(78)` `'78.0 kg'`; `fig(75, { trim: true })` `'75 kg'`; `fig(1.9)` `'1.9 kg'`; `fig(78, { bare: true })` `'78.0'`; `fig(1.234, { places: 2 })` `'1.23 kg'`; `fig(-1.2)` `'1.2 kg'`; `fig.amount(-1.25)` `1.25` |
+| `journalOf(count 10)` | `'1 note'`, `'3 notes'`, `fig(3.6)` `'4 notes'` (a count rounds) |
+| the same with `inputMethod: 'choice'` | `'1 pick'`, `'2 picks'` |
+| `clockOf(sum 36000)` | `fig(42780)` `'11h 53m'`; `fig(3600, { trim: true })` `'1h'`; `fig.amount(5400)` `1.5` (hours) |
+| Books as a `toggle` (`unit ''`) | `'1 day'`, `'72 days'` |
+| `pagesOf(field pages sum 500)` | `'250 pages'`, `'1 pages'` |
+| `pagesOf(count 10)` | `'1 row'`, `'3 rows'` |
+| a measured Run (`unit 'm'`, `scale 3`, `dimension 'distance'`, goal `{ reach, sum, targetValue: 500000000 }`), metric; the figures are real metres | `fig(42195)` `'42.20 km'`; `fig(500000, { trim: true })` `'500 km'`; `fig(42195, { bare: true })` `'42.20'`; `{ bare, trim }` on 500000 `'500'`; `fig.amount(42195)` `42.195`; `fig(2412.5, { places: 1 })` `'2.41 km'` (`places` ignored) |
+| the same, imperial | `'26.22 mi'`; `'310.69 mi'`; `'26.22'`; `'310.69'`; `fig.amount(42195)` `26.218757456454306`; `'1.50 mi'` |
+| a free-text Run (`unit 'km'`, `scale 1`) | `fig(10)` `'10.0 km'`; `fig(10, { trim: true })` `'10 km'`; `fig(2.08, { places: 1 })` `'2.1 km'`; `fig(12.34, { bare: true })` `'12.3'`; `fig(1234.5)` `'1234.5 km'` |
+| Posts, connected to `app.bsky.feed.post` (`unit 'posts'`) | `'1 post'`, `'2 posts'` (`unitFor`'s noun) |
+| a game, `{ reach, count 20 }` | `fig(1)` `'1 match'`; `fig(2.4)` `'2 matches'`; `fig(2.4, { places: 1 })` `'2.4 matches'` |
+| a workout run, `{ reach, count 20 }` | `'1 run'`, `'3 runs'` |
+| a form's total, `{ reach, rollup vol, sum 500 }` (no unit) | `fig(12.345)` `'12.35'`; `fig(12.5, { trim: true })` `'12.5'`; `fig(3, { bare: true })` `'3.00'` |
+
+`headCarriesGoal`: `t` `true`; `journalOf(…)` `false`.
+
+`goalPlanSections` (groups at lines 286 and 570; the rest computed):
+
+| Tracker, entries, `now` | Result |
+|---|---|
+| `t`, `BOOK_DAYS`, `NOW` | `pace { meta: '', line: '', rows: [{ title: 'To get there', value: '1 books in 15 days' }] }` (bench); `checkpoints { meta: '', rows: [{ title: '10 books by Jun 30', subtitle: '', value: 'Reached Apr 10' }, { title: 'Almost there', subtitle: '20 books', value: 'Reached Sep 10' }] }`; `restart false`, `addNext true` (bench) |
+| `t`, `BOOK_DAYS.slice(0, 9)`, `NOW` | pace rows `[{ At this rate, '19 books by Dec 31' }, { To get there, '2.3 books a week' }]`; the second checkpoint's value `'1 books to go'`; `restart false`, `addNext false` |
+| `t`, `BOOK_DAYS`, `LATER` | `pace { meta: '', line: '', rows: [], again: 'Started again, it would run from Jan 1 to Dec 31.' }`; checkpoints `'10 books by Jun 30, 2026'` `'Reached Apr 10, 2026'`, `'Almost there'` `'Reached Sep 10, 2026'`; `restart true`, `addNext false` (bench) |
+| `t`, `[...BOOK_DAYS, day('2026-12-14', 2)]`, `NOW` | pace rows `[{ Reached, 'Dec 14' }]`, `again 'Started again, it would run from Dec 17 to Dec 16, 2027.'`; `restart true`, `addNext false` (bench) |
+| `journalOf({ reach, count 10, countFrom: 'start', startDate: dayStamp('2026-11-01'), deadline: dayStamp('2026-12-31'), checkpoints: [{ value: 5, date: dayStamp('2026-11-30') }] })`, `NOTES` | `pace { meta: '3 of 10 notes', line: '3 notes behind the pace for Dec 31.', rows: [{ At this rate, '3 notes by Dec 31' }, { To get there, '3.3 notes a week' }] }`; `checkpoints { meta: '', rows: [{ '5 notes by Nov 30', '', 'Missed by 3 notes' }] }`; `false`, `true` |
+| `weight`, `[day('2026-09-28', 820), day('2026-10-15', 800), day('2026-12-15', 745)]` | pace rows `[{ Reached, 'Dec 15' }]`, checkpoints `null`; `false`, `false` (bench) |
+| `weight`, 820, 800, 790 (11-15), 780 (12-15) | pace rows `[{ At this rate, '77.3 kg by Dec 31' }, { To get there, '1.4 kg a week' }]`; `false`, `true` |
+| `booksGoal({ deadline: undefined, checkpoints: [{ value: 10, date: dayStamp('2026-06-30') }] })` | `pace null`; checkpoints `[{ '10 books by Jun 30', '', 'Reached Apr 10' }]`; `false`, `true` (bench) |
+| `{ reach, sum, targetValue: 24 }` (no plan); `t` with `null` entries | `null`; `null` |
+
+`paceReading` and `paceClause` (group "the pace in a few words:
+paceShort, paceClause, paceReading", line 602; `few =
+BOOK_DAYS.slice(0, 7)`, 15):
+
+| Call | Result |
+|---|---|
+| `paceReading(t, few, { now: NOW })` | `{ figure: '15 of 24 books', pace: '7 books behind the pace' }` |
+| `paceClause(t, few, { now: NOW })` | `'7 books behind the pace'` |
+| `paceReading(t, BOOK_DAYS, { now: LATER, carriesFigure: true })`; the same with `line: '23 of 24 books'` (computed) | `{ figure: '23 of 24 books', pace: 'past Dec 31, 2026' }` |
+| `paceReading(t, BOOK_DAYS, { now: LATER })` (computed) | `{ figure: '23 of 24 books', pace: '1 books to go, past Dec 31, 2026' }` |
+| `paceReading(t, null)`, `paceClause(t, null)` | `null`, `''` |
+| a goal with no plan | `null`, `''` |
+| `paceReading(weight, [], { now: NOW })` | no figure, no pace (computed: `null`) |
+| `paceReading(journalOf({ reach, count 10, countFrom: 'start', startDate: dayStamp('2026-11-01'), deadline: dayStamp('2026-12-31') }), NOTES)` | `{ figure: '3 of 10 notes', pace: '4 notes behind the pace' }` |
+
+`planFigureSpec` (group "planFigureSpec: the goal’s figure where Pace
+prints it", line 637; `dated = { deadline: dayStamp('2026-12-31') }`;
+Swift's `period` is `FigurePeriod`, `.metric(.all)` or `.since`):
+
+| Tracker | Spec |
+|---|---|
+| `t` (the head carries it); a journal count with no plan | `null`, `null` |
+| `journalOf({ reach, count 30, ...dated })` | `{ basis: 'count', aggregation: 'count', period: 'all', choice: null }` |
+| the same with `countFrom: 'start'`, `startDate: dayStamp('2026-11-01')` | `period: 'since'` |
+| `pagesOf({ reach, field pages, sum 500, startDate: dayStamp('2026-06-01'), ...dated })` | `{ basis: 'field', field: 'pages', aggregation: 'sum', period: 'all', choice: null }` |
+| `pagesOf({ reach, count 10, ...dated })` | `{ basis: 'count', aggregation: 'count', period: 'all', choice: null }` |
+| `pagesOf({ reach, rollup vol, sum 500, ...dated }, { rollups: [vol = pages * 2] })` | `{ basis: 'rollup', field: 'vol', aggregation: 'sum', period: 'all', choice: null }` |
+| `clockOf({ reach, sum 36000, ...dated })`; with `countFrom 'start'` (computed) | `{ basis: 'value', aggregation: 'sum', period: 'all', choice: null }`; `period: 'since'` |
+| `pagesOf({ reach, field pages, aggregation: ['sum'], 500, countFrom: 'start', startDate: dayStamp('2026-06-01'), ...dated })`; `aggregation: 5` (computed) | JS `{ basis: 'field', field: 'pages', aggregation: ['sum'], period: 'all', choice: null }` (and `5`); Swift nil (`reachAggOf` `""`, `countFromDay` `""`) |
+| the same with `aggregation: '*'` (computed) | `{ basis: 'field', field: 'pages', aggregation: '*', period: 'all', choice: null }`; Swift `.perDay`, `.metric(.all)` |
+| `clockOf({ reach, aggregation: ['sum'], 36000, countFrom: 'start', startDate: dayStamp('2026-07-01'), ...dated })` (computed) | JS `{ basis: 'value', aggregation: ['sum'], period: 'all', choice: null }`; Swift nil |
+
+The page's metric tiles over `pagesOf` with `metrics [all = Pages in
+all (field pages, sum, all), wk = Pages this week (field pages, sum,
+week), rows = Books (count, all)]` and `skip: [figureSpec(head),
+planFigureSpec(tr)]`: the field goal → `['wk', 'rows']`; a row count's
+→ `['all', 'wk']`; the field goal counting from its start → `['all',
+'wk', 'rows']`; no plan → `['all', 'wk', 'rows']`. Computed: the field
+goal with `aggregation: ['sum']`, with or without `countFrom: 'start'`
+→ `['all', 'wk', 'rows']` (nothing yields); with `aggregation: '*'` →
+`['wk', 'rows']` (the per-day spec repeats the sum in all).
+
+`amountPlan` with `countFrom` (computed; London, `now = new Date(2026,
+11, 17, 12)`, the Books fixture as above under the preview DID with
+`visibility 'public'`, `date` today):
+
+| Goal | `{ mode, initial, target, left, picks }` |
+|---|---|
+| `booksGoal({ countFrom: 'start', deadline: undefined, checkpoints: undefined })` | `add`, `4`, `24`, `4`, `[{ value: 4, label: '4 books', sub: 'reaches 24' }]` |
+| `booksGoal({ deadline: undefined, checkpoints: undefined })` | `add`, `1`, `24`, `1`, `[{ value: 1, label: '1 books', sub: 'reaches 24' }]` |
+| `{ reach, sum, targetValue: 24, countFrom: 'start' }` on a tracker made `2026-03-01T10:00:00Z` | `initial 8`, `left 8` (counted from its `createdAt` day) |
+| `{ reach, sum, targetValue: 3, period: 'week', scope: 'current', countFrom: 'start', startDate: dayStamp('2026-12-16') }`, plus one book on Dec 14 and one on Dec 16 | `initial 1`, `target 3`, `left 1` (the week wins: Dec 14 counts) |
+| a measured Run (`unit 'm'`, `scale 3`, `dimension 'distance'`) with `{ reach, sum, targetValue: 100000000, countFrom: 'start', startDate: dayStamp('2026-12-01') }`, 10 km on Nov 20, 20 km on Dec 5, 30 km on Dec 12 | `add`, `50`, `100`, `50`, `[{ value: 50, label: '50 km', sub: 'reaches 100', stored: 50000000 }]`; counting everything, `initial 40`, `left 40` |
+
+#### 5.5.3 Since `7ad3c23`: Books and Films on the page (`check-library.mjs`, `TZ=America/Los_Angeles`)
+
+The bench's fixture (check-library L51 and L52): `BOOKS = { substrate:
+'number', value: { name: 'Books', inputMethod: 'value', connection: {
+...libraryConnection('books'), connectedAt: '2026-12-01T10:00:00Z' } } }`
+and `FILMS` the same with `'Films'` and `libraryConnection('films')` (no
+`unit` on either), `NOW = new Date(2026, 11, 17, 18, 30)` (Thursday 17
+December 2026, 18:30 in Los Angeles), entries `{ value: { date, value }
+}`. Rows past the bench's computed with Node 22 (`05b/vec-lib.mjs`, a
+`uri` added where the function needs one); every row gives the same
+under `TZ=Europe/London` with the same local `NOW`. `heroModel` (2.5.2)
+with no goal is 14's head (14 2.7, 14 3.6), `LibraryHero` with
+`progress: nil`:
+
+| Call | `{ label, value, unit, progress, note }` |
+|---|---|
+| `heroModel(BOOKS, [Dec 3: 1, Dec 10: 2, Mar 1: 1, 2025-12-31: 4], { now })` | `This year`, `'4'`, `books`, null, `3 this month.` (L333 asserts `libraryHero`; `heroModel` gives the same) |
+| `heroModel(FILMS, [])` | `This year`, `'0'`, `films`, null, `Nothing watched yet.` (L334) |
+| `heroModel(FILMS, [Mar 1: 1])` | `This year`, `'1'`, `film`, null, `None watched this month.` (L334) |
+| `heroModel(BOOKS, [Mar 1: 1])` | `This year`, `'1'`, `book`, null, `None finished this month.` (L335) |
+| `BOOKS` with `goal { type: 'reach', aggregation: 'sum', targetValue: 24, cadence: { frequency: 'yearly' } }`, entries 2025-11-02, 2026-10-07, 2026-12-03 (each 1, `auto`) | `So far`, `'3'`, `of 24`, `{ value: 3, max: 24 }`, `21 to go.` (the number path: no `unit` in the fixture; all three count, since a total with no `scope` isn't windowed by its cadence) |
+| a Books tracker as `pickLibrary` writes it (`unit 'books'`, `scale 0`), `goal { reach, sum, targetValue: 52 }`, one entry today (London, `new Date(2026, 11, 17, 18, 30)`, `05b/vec-unit.mjs`) | `So far`, `'1'`, `of 52 books`, `{ value: 1, max: 52 }`, `51 books to go.` |
+
+`mainAction(t, entries, null, { now })` (2.5.7; computed, both zones):
+
+| Tracker | Result |
+|---|---|
+| Books (no goal, `uri` set, public) | `{ main: { kind: 'library', label: 'Add a book' }, quick: null, reason: '' }` |
+| Films | `{ main: { kind: 'library', label: 'Log a film' }, quick: null, reason: '' }` |
+| Books with the 24 goal | `Add a book` (the goal doesn't change it) |
+| Books in the personal space | `Add a book` |
+| Books archived (`archivedAt '2026-12-01T00:00:00Z'`) | `{ main: { kind: 'unarchive', label: 'Unarchive' }, quick: null, reason: 'Archived. Unarchive it to log again.' }` |
+| Posts (a plain connection, `app.bsky.feed.post`) | `{ main: null, quick: null, reason: 'It logs itself, so there’s nothing to log by hand.' }` |
+
+`refusalFor`, `loggableTrackers` and `logKindOf` (2.6; computed with
+Node 22, `r05/refusal.mjs`, the same under `TZ=America/Los_Angeles` and
+`TZ=Europe/London`; `uri` `at://did:plc:reader/to.atpota.tracker.number/<id>`):
+
+| Call | Result |
+|---|---|
+| `refusalFor(BOOKS)` | `Books logs itself from your Bookhive books, so there’s nothing to log by hand.` |
+| `refusalFor(FILMS)` | `Films logs itself from your Popfeed diary, so there’s nothing to log by hand.` |
+| `refusalFor` Books with no name | `This tracker logs itself from your Bookhive books, so there’s nothing to log by hand.` |
+| `refusalFor` Books with `goal { reach, sum, targetValue: 24 }` | `Books logs itself from your Bookhive books, so there’s nothing to log by hand.` |
+| `refusalFor` Books archived (`archivedAt '2026-12-01T00:00:00Z'`) | `Books is archived. Unarchive it to log again.` |
+| `loggableTrackers([BOOKS, FILMS]).length` | `0` |
+| `logKindOf(BOOKS)` | `amount` |
+
 ### 5.6 `trackerSettings.js` (F-models group "tracker settings", plus generated)
 
 - `goalEquals` treats as equal
   `{ type: 'reach', targetValue: 200, aggregation: 'sum', period: 'week', scope: 'current' }`,
   the same with `direction: 'increase', basis: 'value', cadence: { frequency: 'weekly' }`,
   and the same keys in another order; NOT equal with `targetValue: 201`.
+- `goalEquals` and the cadence (since `7ad3c23`, #177; computed, London;
+  `cad = { frequency: 'daily', timesPerPeriod: 1 }`; the first three rows
+  are also check-tracker-form.mjs:2022 "goal form: a reach keeps its
+  cadence while it reads the same (goalFormFrom → goalFromForm)", L2038,
+  L2052 and L2029, and 04 5.14's `goalEquals` rows, which 04's
+  `GoalFormTests` leaves to `TrackerSettingsTests`; the third runs
+  through 04's built `GoalForm` in the bench's counter context, `cctx =
+  goalContext({ type: 'reach', substrate: 'number', inputMethod:
+  'counter', scale: 0, unit: 'glasses' })`):
+
+| `a` | `b` | `goalEquals(a, b)` |
+|---|---|---|
+| `{ reach, latest, increase, targetValue 8, cadence { frequency: 'daily' } }` (bench `water`) | the same, `cadence: undefined` | `false` |
+| `{ reach, sum, increase, targetValue 200, cadence { frequency: 'weekly' } }` (bench `run`) | the same, `cadence: undefined` | `true` |
+| `water`, as in the first row | `goalFromForm(goalFormFrom(water, cctx), cctx, water)` (04 `GoalForm`; "so Save isn’t offered for nothing") | `true` |
+| `{ reach, latest, targetValue 8, cadence: cad }` | the same without `cadence` | `false` |
+| `{ reach, targetValue 8, cadence: cad }` (no aggregation) | the same without `cadence` | `false` |
+| `{ reach, latest, targetValue 8, cadence: cad }` | the same with `cadence { frequency: 'weekly', timesPerPeriod: 1 }` | `false` |
+| `{ reach, mean, targetValue 80, cadence: cad }` | the same without `cadence` | `true` |
+| `{ reach, basis 'count', targetValue 30, cadence: cad }` | the same without `cadence` | `true` |
+| `{ range, min 1, max 3, cadence: cad }` | the same without `cadence` | `true` |
+| `{ streak, cadence: cad }` | `{ streak, cadence { frequency: 'weekly', timesPerPeriod: 1 } }` | `false` |
+| `{ limit, targetValue 2, cadence: cad }` | the same without `cadence` | `false` |
+| `booksGoal()` (section 5.5.2) | the same, `deadline: undefined` | `false` |
+| `booksGoal()` | its checkpoints with their keys in another order (`{ date, value }`, `{ name, value }`) | `true` |
+| `booksGoal({ countFrom: 'start' })` | `booksGoal()` | `false` |
+| `booksGoal({ countFrom: 'all' })` | `booksGoal()` | `false` |
 - `fieldTypeWord({ type: 'toggle' })` `'Yes or no'`; `text` → `'Text'`;
   `null` → `'Number'`.
 - `rollupDetail(strength.rollups[0], strength.fields)` → `'Reps × Weight'`.
@@ -10127,13 +11439,16 @@ with `startedAt` and `createdAt` `'<date>T07:00:00.000Z'`; metric):
 | `settingsSummary(mr, [])` | `'Number · km · nothing logged yet · public'` | `'Number · mi · nothing logged yet · public'` |
 | `configLine(mr, [], 'number', 'value')` | `{ config: ['Number', 'Value', 'km'], status: [] }` | `['Number', 'Value', 'mi']` |
 | `goalMeasure(mr, [], { type: 'reach', aggregation: 'sum', targetValue: 20000000 })` | `unit 'km'`, `scale 3`, `measured true`, `fmt(20000)` `'20.00'` | `unit 'mi'`, `fmt(20000)` `'12.43'` |
+| `goalMeasure(mr, [], { type: 'reach', basis: 'count', targetValue: 20 })` (computed, `k3fold/f05/vec17c.mjs`) | `unit 'km'`, `scale 3`, `measured true`, `figure {}`, `fmt(20000)` `'20.00'` | `unit 'mi'`, `fmt(20000)` `'12.43'` |
+| `goalMeasure(form, [], { type: 'reach', basis: 'field', key: 'w', aggregation: 'sum', targetValue: 1000000 })` (computed) | `unit 'kg'`, `scale 0`, `measured true`, `figure { field: 'w' }`, `fmt(100000)` `'100.0'` | `unit 'lb'`, `fmt(100000)` `'220.5'` |
+| `form` with a total `{ key: 'vol', label: 'Volume', expr: 'w * 2', dimension: 'mass', unit: 'g', scale: 1 }`: `goalMeasure(…, [], { type: 'reach', basis: 'rollup', key: 'vol', aggregation: 'sum', targetValue: 1000000 })` (computed); the total without its `dimension`, `unit` and `scale` | `unit 'kg'`, `measured true`, `figure { field: { rollup: 'vol' } }`, `fmt(100000)` `'100.0'`; `unit ''`, `measured false`, `figure null`, `fmt(100000)` `'100,000'` | `unit 'lb'`, `fmt(100000)` `'220.5'`; the same as metric |
 | `fieldDetail(form.value.fields[0], form)` (and without the tracker) | `'kg'` | `'lb'` |
 
   The base unit (`'m'`, `'g'`) never shows. The F-models group's measured
   assertions are in `check-tracker-form`'s "units: the settings readers
   say the reader's unit" (section 5.3).
 
-### 5.7 `trackerGlyph.js` (`check-glyphs.mjs`, 32 checks at `ddecb23`, 29 at `71efad6`; `check-home`, `check-trackers`)
+### 5.7 `trackerGlyph.js` (`check-glyphs.mjs`, 32 checks at `7ad3c23` and `ddecb23`, 29 at `71efad6`; `check-home`, `check-trackers`)
 
 `N(name, inputMethod = 'toggle', substrate = 'number', icon)` and
 `T(value, substrate = 'number')` build `{ uri: 'at://did:plc:x/c/1', substrate, value }`.
@@ -10254,6 +11569,7 @@ trophy   U+1F3C6 U+1F947 U+1F3C5 U+1F0CF U+1F3B2 U+265F U+1F0A1
 project  U+1F528 U+1F6E0 U+1F3D7 U+1F9F1 U+1FAB5 U+1FA9A U+1F527
 notes    U+1F4DD U+270F U+1F4D3 U+1F4D4
 time     U+23F1 U+23F0 U+231B
+film     U+1F3AC U+1F39E U+1F37F U+1F4FD U+1F3A5
 ```
 
 `colorIdOf`: `{ value: { color: 'brick' } }` → `brick`; `' Slate '` →
@@ -10271,6 +11587,36 @@ page), that New tracker's preview (`draftAsTracker`) and a settings
 preview wear the saved tracker's glyph, and that every onboarding preset
 and first-run idea wears the glyph listed in section 2.33.4 / 5.13: port
 those as loops over the exported fixtures.
+
+The pace fixture's trackers (since `7ad3c23`; check-glyphs.mjs `EXPECT`,
+lines 126 to 131, asserted by the group "every fixture tracker resolves
+to an icon, the one its artboards draw", line 168; the harness's `pace`
+and `library` variants): Books (number `value`, 📚) → `book`;
+Sketchbook (list `note`, ✏️) → `notes`; Films (number `value`, 🎬) →
+`film`, in the `library` variant (kept in Popfeed) as much as in `pace`
+(a plain amount); both answer at the emoji, 🎬. The presets' glyphs
+(check-glyphs.mjs `PRESET_GLYPHS`, L364 to L388, asserted by the check at
+L391): `film: 'film-log film-count'` (L383, under the comment "A film's
+emoji or name (🎬, 🍿, "films") is the film glyph (D-31), whatever it
+is"), as 2.33.4's table says.
+
+The film glyph (#176; computed, `05b/vec-lib.mjs`, Node 22, both zones;
+the trackers are check-library's `BOOKS` and `FILMS`, 5.5.3):
+
+| Call | Glyph |
+|---|---|
+| `TRACKER_GLYPHS` | 21 names, `film` 20th, before `plug` |
+| `NAME_GLYPH.map(([, g]) => g)` | `run water mood stretch strength garden book film meditate weight sleep` (11) |
+| the keys of `EMOJI_GLYPH` whose glyph is `film` | `🎬 🎞 🍿 📽 🎥` |
+| `glyphForEmoji` of `🎬`, `🎞`, `🎞️` (U+1F39E U+FE0F), `🍿`, `📽`, `📽️` (U+1F4FD U+FE0F), `🎥` | `film` each |
+| `glyphForName` of `Movie night`, `cinema trips`, `Film club`, `Films watched`, `Watch 52 films in a year`, `Movies & TV`, `movie` | `film` each |
+| `glyphForName` of `Filming`, `Cinemas` | `null` (whole words only) |
+| `glyphForName` of `Book films`, `Read films` | `book` (the book's rule is tried first) |
+| `glyphNameFor(BOOKS)`, `glyphNameFor(FILMS)` | `book`, `film` (step 2c) |
+| `FILMS` renamed `What I watched`; `BOOKS` renamed `What I finished` | `film`; `book` (the library, never the plug) |
+| `FILMS` renamed `Reading 2027`; `BOOKS` renamed `Films` | `book`; `film` (the name answers before the library) |
+| `FILMS` renamed `Diary` with the icon 📚 | `book` (the emoji first) |
+| a number tracker `Shows` on `social.popfeed.feed.log` with `creativeWorkType eq tv_show` | `plug` (not Films: From another app) |
 
 Workouts (since `ddecb23`; `W(sport, value)` = `glyphNameFor({ uri:
 'at://did:plc:x/to.atpota.tracker.dataset/1', substrate: 'dataset', value:
@@ -10300,7 +11646,7 @@ presets `workout-run` to `workout-row` wear `run` (Rowing's 🚣 and its
 name pick none); `cycling-maintenance` wears `notes`; the workouts
 variant's Running and Pool swims wear `run` on every screen.
 
-### 5.8 `homeModel.js` (`check-home.mjs`, F-preview-london; 56 checks at `ddecb23`, 46 at `71efad6`)
+### 5.8 `homeModel.js` (`check-home.mjs`, F-preview-london; 60 checks at `7ad3c23`, 56 at `ddecb23`, 46 at `71efad6`)
 
 Words:
 
@@ -10552,6 +11898,68 @@ unless said):
 `kept.js`'s, part 1.) The artboard fixture holds no workout, so every
 vector above it reads as before.
 
+Pace (since `7ad3c23`, #177; check-home.mjs lines 1060 to 1100: `NOW_P =
+new Date(2026, 11, 17, 12)`, `LATER_P = new Date(2027, 0, 5, 12)`,
+London, `en-US`; `BOOKS_P` and `booksGoalP` are 5.5.2's `BOOK_DAYS` and
+`booksGoal` under the preview DID with every day a `dayStamp` (noon UTC);
+`booksP(goal, over)` Books with `visibility 'public'`; `NOTES_P` eight
+notes in November (the 3rd, 6th, … 24th) and four in December (2nd,
+4th, 8th, 16th); `sketchesP` a public journal made
+`2026-10-20T10:00:00Z` with goal `{ reach, count 30, deadline
+dayStamp('2026-12-31'), startDate dayStamp('2026-11-01'), checkpoints
+[{ 25 }, { 20, Dec 15 }, { 10, Nov 30 }] }`; `ctx` `{}` unless said).
+Group "pace on Home’s rows: after the reading, as Trackers’ row says it
+(trackerSubtitle)", line 1102:
+
+| `trackerSubtitle(…)` | Result |
+|---|---|
+| `booksP(booksGoalP())`, `BOOKS_P`, `NOW_P` | `23 of 24 books · on pace` |
+| …`BOOKS_P.slice(0, 9)` | `19 of 24 books · 3 books behind the pace` |
+| …`LATER_P` | `23 of 24 books · past Dec 31, 2026` (the row already prints the figure) |
+| …`[...BOOKS_P, pday('2026-12-14', 2)]` | `25 of 24 books` (met: no pace) |
+| `booksGoalP({ deadline: undefined, checkpoints: undefined })` | `23 of 24 books` (no plan) |
+| `booksGoalP({ startDate: stampOf('2026-12-17'), checkpoints: undefined })` | `23 of 24 books` (the plan's first day says nothing) |
+| Books `unlisted`; with `{ offProfile: false }` | `23 of 24 books · on pace · off your profile`; `23 of 24 books · on pace` |
+| `sketchesP`, `NOTES_P` | `1 note this week · on pace` |
+| …without the 16th | `0 notes this week · 1 note behind the pace` |
+| …`LATER_P` | `0 notes this week · 18 notes to go, past Dec 31, 2026` |
+| Books connected to `{ collection: 'app.bsky.feed.post', metric: 'count', dateField: 'createdAt' }` (computed; a Books tracker kept in Bookhive is 14's and never says `automatic`) | `23 of 24 books · on pace · automatic` |
+
+Group "pace on Home’s rows waits for a private column’s parts", line
+1118 (Push-ups, a public form made `2026-01-01T10:00:00Z` with one
+private `reps` column, goal `{ reach, field reps, sum 3000, deadline
+Dec 31, startDate Jan 1 }`, a row of 200 reps on the 5th of each month):
+`ctx {}` → `0 sessions this week`; `{ partsState: { read: false,
+reachable: false } }` → `0 sessions this week`; `{ read: true,
+reachable: true }` → `0 sessions this week · 476 reps behind the pace`.
+
+Group "the challenge card: its last day runs all day, and its pace names
+the target", line 1159 (06's `groups.dayIso`, `phaseOf`; `last` a
+challenge from `dayIso('2026-12-01')` to `dayIso('2026-12-17')`, `whole`
+to `dayIso('2026-12-31')`, `eve = new Date(2026, 11, 17, 20, 30)`):
+`[phaseOf(last, eve), challengeLifecycle(last, eve)]` → `['active',
+'ended']`; `pickChallenge([p('a', '1'), p('b', '2')], byUri, v =>
+phaseOf(v, eve))?.challenge.uri` → `'a'` (the one ending today, the
+soonest; through `challengeLifecycle` it would be `'b'`, computed). The
+group's `paceLine` rows are 06's (`challengeView.js`).
+
+Books and Films on Home (#176; check-library.mjs group "the row, the
+tile and the one tap read as the head does: this year, by hand", L360,
+`TZ=America/Los_Angeles`, `NOW = new Date(2026, 11, 17, 18, 30)`; 5.5.3's
+`BOOKS` and `FILMS` with a `uri` and `visibility 'public'`, `read` =
+entries `{ date, value: 1, auto: true }` on 2025-11-02, 2026-10-07 and
+2026-12-03; the rows past the bench's computed, `05b/vec-lib.mjs`, the
+same under London):
+
+| Call | Result |
+|---|---|
+| `rowReading(books, read, NOW, {})` | `2 books this year` (L371) |
+| `trackerSubtitle(books, read, NOW, {})` | `2 books this year` (L372: no "automatic") |
+| `trackerSubtitle` of Books `unlisted` | `2 books this year · off your profile` |
+| `trackerSubtitle(posts, [], NOW, {})`, Posts a plain `app.bsky.feed.post` count | `Nothing logged yet · automatic` (L374: another app still reads "automatic") |
+| Books with `goal { reach, sum, targetValue: 24, cadence: yearly }`: `rowReading`, `trackerSubtitle` | `3 of 24 · auto`, `3 of 24` (the number path; the fixture has no `unit`; the subtitle strips `· auto`) |
+| a Books tracker as `pickLibrary` writes it (`unit 'books'`) with `{ reach, sum, targetValue: 52 }`, one entry today (London, `new Date(2026, 11, 17, 18, 30)`, `05b/vec-unit.mjs`) | `trackerSubtitle` → `1 of 52 books` |
+
 ### 5.9 Board groups, tiles and rows (`check-trackers.mjs`, F-preview-utc; since `ddecb23` also `check-journalboard.mjs` and `check-home.mjs`)
 
 Rows (`rowReading(T, E, { now, ctx })`):
@@ -10681,6 +12089,95 @@ Tiles (`tileModel(T, E, { now, ctx })`):
 | Reading | `split`, `value '4h 31m'` |
 | Kitchen reno | `steps`, `caption 'Next: Splashback'` |
 | Run, `weekOffset -1` | `chart.pending false`, `value '19.8'` |
+
+Pace on the rows and tiles (since `7ad3c23`, #177; check-trackers.mjs
+group "pace on the rows and the tiles, and a total counting from its
+start (D-30)", line 1583; the bench runs under `TZ=UTC`; `en-US`;
+`NOW_P = new Date('2026-12-17T12:00:00Z')`, `LATER_P = new
+Date('2027-01-05T12:00:00Z')`; `BOOKS` and `booksGoal` are 5.5.2's with
+`dayStamp` days; `num(name, unit, goal, over)` a public number `value`
+tracker at scale 0 made `2025-06-01T10:00:00Z`; `books = num('Books',
+'books', booksGoal())`; `weight = num('Weight', 'kg', { reach, latest,
+decrease, 750, deadline Dec 31, startDate Oct 1 }, { scale: 1 })` over
+820 (09-28), 800 (10-15), 790 (11-15), 780 (12-15); `total(n)` a sum to
+`n` by Dec 10 from Jun 1; Meditate a toggle with `total(100)` over 28
+days in June; Push-ups a counter with `total(3000)` over 500 on Jul 1 and
+37 today; Sketches 5.8's journal over notes carrying `note: 'A note'`,
+`fewer` without the 16th; Piano a clock tracker made Jan 1 with a sum of
+360000 by Dec 31, seven hours on the 5th of each month; Push-ups the form
+of 5.8 with `READ = { partsState: { read: true, reachable: true } }`;
+Films `num('Films', 'films', { reach, sum, 12, countFrom 'start',
+startDate dayStamp('2026-11-01'), deadline dayStamp('2027-01-31') })`
+over 4 (09-01), 1 (11-05), 2 (11-20), 1 (12-10); the exact strings the
+bench tests by pattern are computed):
+
+| `rowReading(…)` | Result |
+|---|---|
+| `books`, `BOOKS` | `23 of 24 books · on pace` |
+| …`BOOKS.slice(0, 9)` | `19 of 24 books · 3 books behind the pace` |
+| …`LATER_P` | `23 of 24 books · past Dec 31, 2026` |
+| …met (`+ day('2026-12-14', 2)`); no plan | `25 of 24 books`; `23 of 24 books` |
+| Books `unlisted` | `23 of 24 books · on pace · off your profile` |
+| `weight` | `78.0 of 75 kg · 1.9 kg behind the pace` |
+| Meditate | `Not done yet · 72 days to go, past Dec 10` (its row prints no goal figure) |
+| Push-ups (counter) | `37 push-ups today · 2,463 push-ups to go, past Dec 10` |
+| Sketches; `fewer` | `Last note yesterday · on pace`; `Last note Dec 8 · 1 note behind the pace` |
+| Piano | `Nothing this week · 11h 53m behind the pace` |
+| the form; with `ctx: READ` | `0 sessions this week`; `0 sessions this week · 476 reps behind the pace` |
+| Films; with no date | `4 of 12 films · 2 films behind the pace`; `4 of 12 films` |
+
+| `tileModel(…)` | `kind`, `value`, `unit`, `note`, `caption`, `summary` |
+|---|---|
+| Meditate | `boxes`, `0`, `of 4 days`, `72 days to go, past Dec 10`, `''`, `Meditate, 0 of 4 days done this week, 72 days to go, past Dec 10` |
+| `books` | `bars`, `23`, `of 24 books`, `1 books to go, on pace` (bench), `''`, `Books, 23 of 24 books so far, 1 books to go, on pace` (bench) |
+| …`BOOKS.slice(0, 9)`; `LATER_P` | note `5 books to go, 3 books behind the pace`; `1 books to go, past Dec 31, 2026` |
+| …`weekOffset: -1` | `value '1'`, `unit 'books'`, `note ''`, summary `Books, 1 books last week` (no pace) |
+| Books archived `2026-12-01` | note `1 books to go`, no pace anywhere |
+| `weight` | `text`, `78.0`, `kg`, `1.9 kg behind the pace`, `''`, `Weight, 78.0 kg, 1.9 kg behind the pace` |
+| Sketches `fewer`; Sketches | `quote`, note `''`, caption `1 note behind the pace`, summary `Sketches, last note Dec 8: A note, 1 note behind the pace`; caption `On pace`, summary `Sketches, last note yesterday: A note, on pace` |
+| Piano | `bars`, `0m`, note `11h 53m behind the pace`, summary `Piano, 0m this week, 11h 53m behind the pace` |
+| the form | `session`, caption `''`, summary `Push-ups, 0 sessions this week. Last session Dec 5: 200 reps` (no pace) |
+| the form with `ctx: READ` | caption `476 reps behind the pace`, summary `Push-ups, 0 sessions this week. Last session Dec 5: 200 reps, 476 reps behind the pace` |
+| Push-ups (counter) | `bars`, `37`, `push-ups`, note `Today. 37 push-ups this week`, caption `2,463 push-ups to go, past Dec 10`, summary `Push-ups, 37 push-ups this week, 2,463 push-ups to go, past Dec 10` |
+| Films | `4`, `of 12 films`, note `8 films to go, 2 films behind the pace`, summary `Films, 4 of 12 films since Nov 1, 8 films to go, 2 films behind the pace` |
+| Films with no date | summary `Films, 4 of 12 films since Nov 1, 8 films to go` |
+| Films counting everything | `8`, summary `Films, 8 of 12 films so far, 4 films to go, on pace` |
+| `{ reach, sum, 12, countFrom 'start' }` on a tracker made `2026-11-15T10:00:00Z` | `3`, summary `Films, 3 of 12 films since Nov 15, 9 films to go` |
+| a weekly total of 3 counting from its start, plus a film on Dec 15 | summary `Films, 1 of 3 films this week, 2 films to go` (never "since") |
+
+The head over Films (`trackerPage.heroModel`): `Since Nov 1`, `4`, `of
+12 films`, note `8 films to go, 2 films behind the pace for Jan 31,
+2027.`, mark `0.5`; counting everything, label `So far`.
+
+Books and Films on Trackers and the board (#176; check-library.mjs L360,
+`TZ=America/Los_Angeles`, the fixture of 5.8's Books and Films rows; the
+rows past the bench's computed, `05b/vec-lib.mjs`, the same under
+London):
+
+| Call | Result |
+|---|---|
+| `rowReading(books, read, { now })` | `2 books this year` (L369: never "today", never "automatic") |
+| Books `unlisted` | `2 books this year · off your profile` (L370) |
+| Books in the personal space (`space` set) | `2 books this year · private space` |
+| `rowReading(films, [], { now })` | `Nothing watched yet` |
+| `rowReading(posts, [], { now })` (5.8's Posts) | `0 today · automatic` (L374) |
+| Books with `goal { reach, sum, targetValue: 24, cadence: yearly }` | `3 of 24` (L380: the goal's reading, not `2 books this year`; no `unit` in the fixture). It counts all three books, 2025's too: a total with no `scope` counts every entry, and the cadence doesn't window it (04 `goals.deriveReach`; `current` 3) |
+| Books with `goal { reach, sum, targetValue: 24, period: 'month', scope: 'current' }` (computed, `r05/row8.mjs`, both zones) | `1 of 24 this month` (`current` 1); Home's `rowReading` `1 of 24 · auto`, `trackerSubtitle` `1 of 24` |
+| a Books tracker as `pickLibrary` writes it (`unit 'books'`) with `{ reach, sum, targetValue: 52 }`, one entry today (London, `new Date(2026, 11, 17, 18, 30)`, `05b/vec-unit.mjs`) | `1 of 52 books` |
+| `tileModel(books, read, { now })` | `{ kind: 'text', value: '2', unit: 'books this year', meta: '', metaShort: '', note: '1 this month', caption: '', chart: null, action: null, summary: 'Books, 2 books this year. 1 this month.', compact: null }` (L376, L377) |
+| the same with `weekOffset: 1` | the same tile (L378 asserts `value '2'`) |
+| `tileModel(films, [], { now })` | `value '0'`, `unit 'films this year'`, `note 'Nothing watched yet'`, `summary 'Films, 0 films this year. Nothing watched yet.'` |
+| Books with the 24 goal | `value '3'`, `unit 'of 24'`, `note '21 to go'`, `summary 'Books, 3 of 24 so far, 21 to go'` (the number tile) |
+| the `pickLibrary` Books with the 52 goal | `value '1'`, `unit 'of 52 books'`, `note '51 books to go'`, `summary 'Books, 1 of 52 books so far, 51 books to go'` |
+
+Films' unit is never made singular (2.21.2, `unitFor`): a Films tracker
+(`unit 'films'`) with a goal that is not a reach of a total, one film
+today (London, `new Date(2026, 11, 17, 18, 30)`, `05b/vec-unit2.mjs`): a weekly streak of 2 → `rowReading` and
+`trackerSubtitle` `1 films today`, the head's note `1 films today.`, the
+tile `unit 'films'`, note `Today. 1 films this week`; a weekly limit of
+3 → the row `1 films today`, the head `This week`, `1`, `of 3 films`,
+`2 films left this week.`, the tile `of 3 films`, note `this week`. A port matching the web prints `1 films`
+(reported as a web fault; Books reads `1 book`).
 
 ### 5.10 Charts and boards (F-models group "charts"; `check-journalboard.mjs`; `check-sharing.mjs`)
 
@@ -11254,6 +12751,24 @@ check-welcome also pins `metrics.habitStreak(entries, 'daily', 1, Sunday 20:20)`
 a week later → 0, and the auth words (`signInErrorWords`, `returnPathFor`,
 `cleanHandle`, `handleProblem`); those belong to 04/11.
 
+#### 5.13.7 The presets' plan (`check-goal-pace.mjs` group "the presets: a plan from today, a month’s total", line 690; since `7ad3c23` with a pinned `now`)
+
+The bench reads the real clock (`buildPresetFields(p)` beside two
+`Date.now()` reads) and checks, for every preset whose goal has
+`dueInDays`: the `deadline` is `dayStamp(dayKey(now + dueInDays ×
+86400000 ms))`, the `startDate` is `dayStamp(dayKey(now))`, there is no
+`countFrom`, and 04 `GoalPace.hasPlan` is true; then `reader-books`'
+target is 24, and `athlete-run`'s goal is the month's total on either
+system with no plan. Swift passes `now`; these rows pin it (computed,
+London, `presetFields(p, { now, system })`):
+
+| `now` | Preset | `goal` |
+|---|---|---|
+| `2026-12-17T12:00:00Z` | `parent-outings`, `student-books`, `cook-recipes`, `reader-books`, `film-count` (the five with `dueInDays: 365`) | `{ type: 'reach', basis: 'value', aggregation: 'sum', direction: 'increase', targetValue: 12 / 30 / 24 / 24 / 52, deadline: '2027-12-17T12:00:00.000Z', startDate: '2026-12-17T12:00:00.000Z' }`; `GoalPace.hasPlan` true; the same on `imperial` |
+| `2026-12-17T12:00:00Z` | `athlete-run` | `{ type: 'reach', basis: 'value', aggregation: 'sum', direction: 'increase', targetValue: 100000000, period: 'month', scope: 'current' }`; no plan; the same on `imperial` |
+| `2026-12-17T23:30:00Z` | `reader-books` | `deadline '2027-12-17T12:00:00.000Z'`, `startDate '2026-12-17T12:00:00.000Z'` |
+| `2026-06-30T23:30:00Z` (00:30 BST on 1 July) | `reader-books` | `deadline '2027-07-01T12:00:00.000Z'`, `startDate '2026-07-01T12:00:00.000Z'` (the local day, at noon UTC) |
+
 ### 5.14 You (`check-you.mjs`, F-preview-london, `en-GB`, clock pinned at 2026-10-18T20:20; 62 checks at `ddecb23` and `2ac5180`, 32 at `71efad6`)
 
 | Call | Result |
@@ -11439,7 +12954,7 @@ check-friends: `notificationTitle(reply, 'Mira Okafor')` →
 `'Jonas Berg invited you to “Sunday long runs”'`;
 `notificationTitle({ type: 'follow' }, '')` → `'Someone followed you'`.
 
-### 5.15 Connections (`check-connection.mjs`, 168 checks at `ddecb23` and `2ac5180`, 162 at `71efad6`; its "connecting drops a measure" group is 5.2's `withConnection` rows; `NOW = new Date(2026, 9, 18, 20, 20)`; `check-social-models` "connection · the preview", `NOW = new Date(2026, 9, 18, 20, 12)`)
+### 5.15 Connections (`check-connection.mjs`, 168 checks at `ddecb23`, `2ac5180` and `7ad3c23`, 162 at `71efad6`; `check-library.mjs`' two connection groups, `TZ=America/Los_Angeles`, at the end; its "connecting drops a measure" group is 5.2's `withConnection` rows; `NOW = new Date(2026, 9, 18, 20, 20)`; `check-social-models` "connection · the preview", `NOW = new Date(2026, 9, 18, 20, 12)`)
 
 Sources (`repo` = posts, likes, teal.fm plays, statusphere, this app's
 records, a profile):
@@ -11623,6 +13138,76 @@ check-social-models: `looksLikeNsid('app.bsky.feed.post')`,
 → `days 3, total 5, past 1, records 9, capped false`; with `{}` → `past 2`;
 `summarizePreview(null, ...)` `null`; `({}, ...)` → `days 0`.
 
+Since `7ad3c23` (#176): Bookhive's and Popfeed's sources and the bare
+day. check-library.mjs pins `TZ=America/Los_Angeles`; the London column
+and the rows past the bench's are computed (`05b/vec-date.mjs`,
+`05b/vec-unit.mjs`, Node 22).
+
+`recordLocalDate(rec, field)` (check-library "bare dates are the day they
+name, west of Greenwich too", L68; L69 to L71 assert the first three):
+
+| `rec`, `field` | Los Angeles | London |
+|---|---|---|
+| `{ experiencedOn: '2026-08-15' }`, `experiencedOn` | `'2026-08-15'` (L69) | `'2026-08-15'` |
+| `{ experiencedOn: '2026-02-30' }` | `null` (L70) | `null` |
+| `{ finishedAt: '2026-12-17T02:00:00.000Z' }`, `finishedAt` | `'2026-12-16'` (L71) | `'2026-12-17'` |
+| `{ experiencedOn: ' 2026-08-15 ' }` | `'2026-08-15'` | `'2026-08-15'` |
+| `{ experiencedOn: '2026-8-15' }` (not bare: the old parse) | `'2026-08-15'` | `'2026-08-15'` |
+| `'2024-02-29'` | `'2024-02-29'` | `'2024-02-29'` |
+| `'2025-02-29'`, `'2026-13-01'`, `'2026-00-10'` | `null` | `null` |
+| `'0050-01-01'`, `'0099-12-31'` | `null` | `null` |
+| `'0100-01-01'` | `'0100-01-01'` | `'0100-01-01'` |
+| `'2026-08-15T00:00:00Z'` (an instant) | `'2026-08-14'` | `'2026-08-15'` |
+| `{ experiencedOn: '2026-08-15', createdAt: '2026-08-16T01:00:00Z' }` | `'2026-08-15'` | `'2026-08-15'` |
+| `{ createdAt: '2026-08-15' }`, `experiencedOn` (the fallback, bare) | `'2026-08-15'` | `'2026-08-15'` |
+| `{ experiencedOn: 20260815 }` (a number: epoch ms) | `'1969-12-31'` | `'1970-01-01'` |
+| `{ experiencedOn: '', createdAt: '2026-08-15' }` (`??` keeps `''`) | `null` | `null` |
+
+`deriveEntries(records, Library.libraryConnection(id), 0)` as
+`{ date: value }` (L72 to L87): Films over four logs (two movies on
+`experiencedOn '2026-12-01'`, a `tv_show` that day, a movie on
+`'2026-12-03'`, each `createdAt` the next day 01:00Z) →
+`{ '2026-12-01': 2, '2026-12-03': 1 }` in both zones (L80, the show left
+out); Books over a finished book at `'2026-12-10T20:00:00Z'`, one
+`#reading`, a finished one at `'2026-12-11T04:00:00Z'` →
+`{ '2026-12-10': 2 }` in Los Angeles (L87), `{ '2026-12-10': 1,
+'2026-12-11': 1 }` in London. The entries are
+`{ synthetic: true, rkey: 'conn-2026-12-01', value: { date, value } }`.
+
+The count after a read (check-library "the count after a read: record
+values, never whole rows", L345): over the record values of a finished
+book (`finishedAt '2026-10-07T19:00:00.000Z'`) and a `#reading` one →
+`[{ date: '2026-10-07', value: 1 }]` (L356); over the whole rows
+(`{ uri, value }`) → no entries (L357: the filters read nothing on a
+row). L349's source check on `syncLibraryCount` is 02's (the store).
+
+The two known sources (London, `05b/vec-unit.mjs`):
+`KNOWN_SOURCES.length` 7, the last two as 2.21.1 quotes them.
+`usualDateField('buzz.bookhive.book')` `finishedAt`,
+`('social.popfeed.feed.log')` `experiencedOn`,
+`(' buzz.bookhive.book ')` `finishedAt`.
+`cleanConnection({ collection: 'buzz.bookhive.book', filters: [{ path: 'status', op: 'eq', equals: 'buzz.bookhive.defs#finished' }] })`
+→ `{ collection: 'buzz.bookhive.book', metric: 'count', dateField: 'finishedAt', filters: [{ path: 'status', op: 'eq', equals: 'buzz.bookhive.defs#finished' }] }`
+(the usual date is still written: the draft named none);
+`cleanConnection({ collection: 'social.popfeed.feed.log' })` →
+`{ collection: 'social.popfeed.feed.log', metric: 'count', dateField: 'experiencedOn' }`.
+`sourceOf('buzz.bookhive.book')` →
+`{ collection: 'buzz.bookhive.book', name: 'Bookhive books', one: 'book', many: 'books', about: 'Each book on your Bookhive shelf', dateField: 'finishedAt', known: true }`;
+`sourceOf('social.popfeed.feed.log')` → `name 'Popfeed diary'`,
+`one 'entry'`, `many 'entries'`,
+`about 'Each film, show or book in your Popfeed diary'`,
+`dateField 'experiencedOn'`, `known: true`.
+`sourceChoices(['zz.app.thing', 'social.popfeed.feed.log', 'app.bsky.feed.post', 'buzz.bookhive.book', 'app.bsky.graph.follow'])`
+values → `['app.bsky.feed.post', 'app.bsky.graph.follow', 'buzz.bookhive.book', 'social.popfeed.feed.log', 'zz.app.thing']`
+(the known sources in `KNOWN_SOURCES` order, then the rest).
+`namePlaceholderFor({ collection: 'buzz.bookhive.book' })`
+`'Bookhive books'`, `(popfeed)` `'Popfeed diary'`;
+`trackerPage.sourceName` `'your Bookhive books'`, `'your Popfeed diary'`.
+`unitFor(books, 1)` `'book'`, `(books, 2)` `'books'`; `unitFor(films, 1)`
+and `(films, 2)` `'films'` (Popfeed's `many` is `entries`, so a Films
+tracker's own unit is never made singular; 5.9 has where it shows; a web
+fault, reported).
+
 ### 5.16 `agentInstructions.js` (generated, byte-exact)
 
 Fixture: `T(coll, rkey, value) = { uri: 'at://did:plc:abc/to.atpota.tracker.<coll>/<rkey>', substrate: coll, value }`:
@@ -11792,6 +13377,24 @@ five lines are the front matter of section 2.34 with
 | list, no name | `{ action: 'sheet', label: 'Log', ariaLabel: 'Log this tracker', ... }` |
 | project `Reno` | `{ action: 'open', label: 'Open', ariaLabel: 'Open Reno', ... }` |
 | archived, or no `uri` | `null` |
+
+Books and Films (#176; check-library.mjs "the row, the tile and the one
+tap read as the head does: this year, by hand", L360,
+`TZ=America/Los_Angeles`, 5.8's fixture; the rows past the bench's
+computed, `05b/vec-lib.mjs`):
+
+| Tracker, entries, running | Action |
+|---|---|
+| Books, its three entries, `null` | `{ action: 'library', label: 'Add', ariaLabel: 'Add a book to Books', done: false, pressed: null, step: null }` (L382) |
+| Films, `[]`, `null` | `{ action: 'library', label: 'Log', ariaLabel: 'Log a film in Films', done: false, pressed: null, step: null }` (L384) |
+| Books with a reach goal of 24 | the same Add (the goal changes the row's words, never the tap) |
+| Books with no name | `ariaLabel: 'Add a book to this tracker'` |
+| Books `archivedAt` set | `null` (L385: archived is checked first) |
+| 5.8's Posts (another app's posts, connected) | `null` (L386) |
+
+New tracker's preview (L387 to L390): `previewModel({ ...pickKind(null, 'books'), name: 'Books' })`
+→ `row.action 'Add'`, `tile.chart 'none'`; Films → `row.action 'Log'`
+(2.3.10).
 
 `quicklog.js` (generated). `n = normalizeQuickLog({ items: [{ type: 'tracker', uri: 'a', size: 'square', presetId: 'p1' }, { type: 'folder', id: 'f', name: '', items: [{ uri: 'b' }, { uri: 5 }, 'junk'] }, null, { uri: 'c', size: 'huge' }], removed: ['d', 7] })`:
 
@@ -12189,7 +13792,8 @@ Items 1, 5 and 11 were imprecise rather than wrong; 2, 3, 4, 6, 7, 8, 9,
   file already says reuse 01's).
 - OneTap entry point: this file `OneTap.action(for:entries:running:now:)`,
   11 `OneTap.action(for:entries:running:)` (no `now`), 12
-  `OneTap.oneTapFor(...)`.
+  `OneTap.oneTapFor(...)`. Settled by 00's name table:
+  `OneTap.action(for:entries:running:now:cal:)` (2.17, 3.1).
 - 13 calls `ExportData.allJson(store)` and `EntryActions.delete`; this file
   names them `ExportData.exportAllFile(_:now:)` / `exportDocument` and
   `EntryActions.deleteEntry`.
@@ -12527,9 +14131,9 @@ scratch path) ran 251 tests in 29 suites, all passing, no warnings.
 | 5.0 | F-models lines 101 to 311; F-preview-london's build moments and each test's own `now`; F-welcome's oracle; new rows F-presets and F-space. | r-tk-verify §4; the committed fixtures |
 | 5.13, 5.14, 5.15 | Counts "at `ddecb23` and `2ac5180`"; 5.14 adds `signOutMessage`'s `next` vectors (check-you's two rows, 13 §20.3 F), generated ones and two Swift-only `hasHealth` rows (C-236); 5.15's count is 168 (it gave 162, the `71efad6` count). | check-you, check-welcome, check-connection at `2ac5180`; `rec-05/signout.mjs` |
 | For 00 (ddecb23 list) | The `onboarding-presets.json` line corrected: the `presetFields` tables are the test fixture, not in the resource. | r-tk-fix2 |
-| Header, 2.2.12, 2.33.2, 2.33.4 | Merge (2026-12-17): P9.2 and P9.3 (D-30) carried in from #177 (web `9c1794f`, merged at `42a9fe7`): `presetGoal` copies a preset's `period` and `scope` and writes `dueInDays` as a `deadline` and a `startDate` today, day stamps (`dates.js#dayStamp(dayKey(…))`, noon UTC), `buildGoal` the same through `dayInDays` (and `draftFromPreset`'s call now passes its `storeTarget`, as the JS did already); `athlete-run`'s goal is the month's total (`period: month`, `scope: current`), three names say "in a year"; the 77 `presetFields` lines equal the exporter's rewritten fixture, and the 77 table rows' names and goals equal `PRESETS`; check-tracker-models gives 1631 on the merged tree (1633 at `2ac5180`: `athlete-run`'s goal has no deadline to date now, one check fewer per system). The rest of #177's web change in this file's modules is not carried yet (`trackerForm.js`, `trackerPage.js`, `trackerPageLog.js`, `trackerSettings.js#goalEquals`, `homeModel.js#trackerSubtitle`, `boardTiles.js`, `trackerDraft.js#withConnection` over `goalPace.mapGoalFigures`). | `git diff 2ac5180 9c1794f -- src/utils/trackerDraft.js src/constants/onboardingPresets.js docs/ios/port/05-utils-trackers.md`; `merge177/resolve-0506/cmp2334.mjs`, `cmp2332.mjs` |
+| Header, 2.2.12, 2.33.2, 2.33.4 | Merge (2026-12-17): P9.2 and P9.3 (D-30) carried in from #177 (web `9c1794f`, merged at `42a9fe7`): `presetGoal` copies a preset's `period` and `scope` and writes `dueInDays` as a `deadline` and a `startDate` today, day stamps (`dates.js#dayStamp(dayKey(…))`, noon UTC), `buildGoal` the same through `dayInDays` (and `draftFromPreset`'s call now passes its `storeTarget`, as the JS did already); `athlete-run`'s goal is the month's total (`period: month`, `scope: current`), three names say "in a year"; the 77 `presetFields` lines equal the exporter's rewritten fixture, and the 77 table rows' names and goals equal `PRESETS`; check-tracker-models gives 1631 on the merged tree (1633 at `2ac5180`: `athlete-run`'s goal has no deadline to date now, one check fewer per system). The rest of #177's web change in this file's modules (`trackerForm.js`, `trackerPage.js`, `trackerPageLog.js`, `trackerSettings.js#goalEquals`, `homeModel.js#trackerSubtitle`, `boardTiles.js`, `trackerDraft.js#withConnection` over `goalPace.mapGoalFigures`) is carried by the Update of 2026-12-17 at `7ad3c23`, at the end of this file. | `git diff 2ac5180 9c1794f -- src/utils/trackerDraft.js src/constants/onboardingPresets.js docs/ios/port/05-utils-trackers.md`; `merge177/resolve-0506/cmp2334.mjs`, `cmp2332.mjs` |
 | Header, 2.2.12, 2.16, 2.33.1, 5.17 | Merge check (2026-12-17): `kept.js#paceFor` carried (a total or a count spreads over its cadence, else its `period`; one in all is `null`), as 04 2.11.6 already had it, with check-home's P9.2 vectors; the 2.2.12 note points at 04 2.12.1 for `dayStamp`; the workout templates' "No goal" drops the JS comment's old reason (a preset's goal carries `period` now) and points at 2.3.13 for `defaultGoal` (it said 2.3.20). The 77 `presetFields` lines also equal `trackerDraft.presetFields` run on main directly (not only the fixture). | `kept.js` on main; check-home 60/60; `merge177/verify-0506/pf.mjs`, `kept.mjs` |
-| 5.3 | Merge fix (2026-12-17): `goalLineFor`'s `reach count 10` row on a list reads `10 notes in all` (P9.2's count nouns; check-tracker-form line 166), and the bench's two new rows follow it (a choice list's `10 picks in all`, a game's `1 match in all`, lines 167 and 168); the other rows give the same lines on main. 2.3.12's words (`goalSpan`, `countNouns`) are still S0.9's. | `trackerForm.js#goalLineFor` on main (42a9fe7); Node 22 (`merge177/fix/probe05.mjs`: `{ substrate: 'list' }` → `10 notes in all`, `inputMethod: 'choice'` → `10 picks in all`, `'composer'` → `10 entries in all`, a game's 1 → `1 match in all`) |
+| 5.3 | Merge fix (2026-12-17): `goalLineFor`'s `reach count 10` row on a list reads `10 notes in all` (P9.2's count nouns; check-tracker-form line 188 at `7ad3c23`, 166 at `9c1794f`), and the bench's two new rows follow it (a choice list's `10 picks in all`, a game's `1 match in all`, lines 189 and 190); the other rows give the same lines on main. 2.3.12's words (`goalSpan`, `countNouns`) are carried by the Update of 2026-12-17 at `7ad3c23`, at the end of this file. | `trackerForm.js#goalLineFor` on main (42a9fe7); Node 22 (`merge177/fix/probe05.mjs`: `{ substrate: 'list' }` → `10 notes in all`, `inputMethod: 'choice'` → `10 picks in all`, `'composer'` → `10 entries in all`, a game's 1 → `1 match in all`) |
 
 ### For 00 and the README
 
@@ -12735,3 +14339,224 @@ polylines match. No 05 module changed.
 | Section | Change | Rests on |
 |---|---|---|
 | 4.2 step 0 | Build (2026-12-17): the routes part as built: `encoded/` holds 09 §5.2.3's spec and §5.2.4's cuts, chains, orders and `raw-*` files and check-routes' own `bench-*` (not "5.2.5's spec", nor check-routes' alone); `workout-files.json` holds `readWorkoutFiles`' answer with the entry's tracker sport; `workout-import.json` the seven-file run too; the verbatim blocks found by their first line (once) and the line that follows; base64 hand-off, `FIXTURE_NOTES` by folder, the recursive sweep with `lstat`; decode with `TrackerJSON.decode` (`decoder` some 15× slower under `swift test`) | S0.8's build and verify; C-149; C-178; 00 pitfall 43 |
+
+### Update (2026-12-17: web 7ad3c23, #177's rest and #176)
+
+The rest of #177 (P9.2 and P9.3, D-30) in this file's modules, as main
+has it at `7ad3c23`, after #176 (P10, D-31). Where #176 also changed a
+function this Update states it as it is at `7ad3c23` and names #176's
+lines (the library's head, row and tile, 14 2.7; `createBlocker`'s
+library line). #176's own additions to these modules (the Books and
+Films kinds, `logsItself`, `pickLibrary`, the library's words,
+`mainAction`'s and `oneTap`'s library action, the film glyph,
+`connection.js`' two known sources and the bare day) are carried here
+too, in the rows after the merge row below; their model is 14's, cited by
+its Swift names (fact 36). The pace's rules and words are 04's (04 2.21 `goalPace.js`, 3.12
+`GoalPace`, `GoalFigureFormatter`).
+
+| Section | Change | From |
+|---|---|---|
+| Front matter, 0 | Update (2026-12-17, web `7ad3c23`): the spec follows `7ad3c23` for #177's parts; `check-goal-pace.mjs` joins the benches; fact 35 (pace is derived, never stored, and its rules are 04's). | `git diff 2ac5180 9c1794f`, `git diff 3ecea517 7ad3c23e` |
+| 1.2, 1.3, 1.4, 1.5, 1.6, 1.10, 1.13 | Update (2026-12-17, web `7ad3c23`): the inventory rows of `withConnection`, `rescaleGoal`, `createBlocker`'s `goal` option, `CHECKPOINT_BLOCKER`, `checkpointBlocker`, `settingsBlocker`, `stepBlocker`, `reachableStep`, `goalLineFor`, `goalEquals`, `heroModel`, `goalFigureWords`, `headCarriesGoal`, `planFigureSpec`, `paceClause`, `paceReading`, `goalPlanSections`, `repeatsFigure`, `amountPlan`, `trackerSubtitle`, `tileModel`, `rowReading`. | the modules at `7ad3c23` |
+| 2.0.2, 2.4 | Update (2026-12-17, web `7ad3c23`): `goalEquals` compares a reach's `cadence` only where the engine reads it (a latest reading or no aggregation: the form's `keptShape`); a total's, an average's and a count's cadence is no difference; the D-30 keys (`deadline`, `startDate`, `checkpoints` in order, `countFrom`) compare as they are, keys sorted. | `trackerSettings.js#goalEquals`; check-tracker-form.mjs:2022 |
+| 2.2.9 | Update (2026-12-17, web `7ad3c23`): `withConnection` moves the goal back to the free-text scale through 04 `GoalPace.mapGoalFigures` (a checkpoint's value with the target; a count's goal untouched); its example. | `trackerDraft.js#withConnection`; computed (`05a/vec-wc.mjs`) |
+| 2.3.2, 2.3.23 | Update (2026-12-17, web `7ad3c23`): `rescaleGoal` and `moveGoal` over `mapGoalFigures`: `targetValue`, `min`, `max`, `startValue` and each checkpoint's `value`; `rescaleGoal` moves a count's figures too, returns `goal` itself at equal scales and a new object otherwise. | `trackerForm.js`; check-goal-pace.mjs:363 |
+| 2.3.3 | Update (2026-12-17, web `7ad3c23`): `createBlocker(d, { goal = true })` ends with the checkpoint blocker; `CHECKPOINT_BLOCKER`, `checkpointBlocker` (by how many are marked); the library line (#176, before `blockerFor`); the words for Create and Save. | `trackerForm.js`; check-tracker-form.mjs:2125, check-goal-pace.mjs:371 |
+| 2.3.7 | Update (2026-12-17, web `7ad3c23`): `stepBlocker`'s details step skips the checkpoints and the goal step is `checkpointBlocker`; `reachableStep('who')` stops at the goal step while a checkpoint is marked. | `trackerForm.js#stepBlocker`, `reachableStep` |
+| 2.3.12 | Update (2026-12-17, web `7ad3c23`): `goalLineFor`'s reach in the tracker's count nouns (04 `countNouns`) and ending with its span (04 `goalSpan`: "by Dec 31", "from Jan 1 to Dec 31", "since Jan 1"); Swift passes `now`; the line can differ from `goalRowWords` for a goal counting from its start with no `startDate`. | `trackerForm.js#goalLineFor`; check-tracker-form.mjs:188-190, check-goal-pace.mjs:382 and 469 |
+| 2.5.1, 2.5.2 | Update (2026-12-17, web `7ad3c23`): `goalRowWords` ends with the span; `heroModel`: the library's year (#176), "Since Jan 1" for a total counting from its start, the pace in the note, the bar's `mark` (04 `paceMark`). | `trackerPage.js`; check-goal-pace.mjs:286, 469 |
+| 2.5.10, 2.5.11, 2.5.13 | Update (2026-12-17, web `7ad3c23`): `repeatsFigure` matches a total's key as a column's; the page's skip is `[figureSpec(head), planFigureSpec(tracker)]`; `FigureSpec.basis` gains `.rollup`, `period` is `FigurePeriod` (`.metric`, `.since`). | `trackerPage.js`; check-goal-pace.mjs:637 |
+| 2.5.14 | Update (2026-12-17, web `7ad3c23`): new: `goalFigureWords`, `headCarriesGoal`, `planFigureSpec`, `paceClause`, `paceReading`, `goalPlanSections`, and their Swift (`HeroProgress`, `HeroModel`, `FigurePeriod`, `PaceReading`, `PaceSection`, `CheckpointsSection`, `GoalPlanSections`). | `trackerPage.js`; check-goal-pace.mjs:286, 570, 602, 637 |
+| 2.6 | Update (2026-12-17, web `7ad3c23`): `amountPlan` and `measuredPlan` count a total from its start (`periodEntries(…, tracker)` over 04 `countFromDay`; a period wins). | `trackerPageLog.js`; computed (`05a/vec-home.mjs`) |
+| 2.10.6, 2.10.9 | Update (2026-12-17, web `7ad3c23`): Home's `rowReading` reads the library's year (#176); `trackerSubtitle` says the pace after the reading and `automatic` only for a connection that is not Books or Films; `pickChallenge`'s caller passes 06 `phaseOf`. | `homeModel.js`, `hooks/useJoinedChallenge.js`; check-home.mjs:1102, 1118, 1159 |
+| 2.13.1, 2.13.2 | Update (2026-12-17, web `7ad3c23`): `tileModel` is `baseTile` plus the pace (after what is left, as the note, else the caption; this week only, never archived); the library tile (#176); a total counting from its start says "since Nov 1"; `rowReading` says the pace after the figure, `automatic` never for Books or Films, `rowFigure`'s library line (#176). | `boardTiles.js`; check-trackers.mjs:1583 |
+| 3.1, 3.3 | Update (2026-12-17, web `7ad3c23`): the file rows (`TrackerPage`'s new types, `TrackerForm`'s `checkpointBlockerText` and `checkpointBlocker`); signatures: the blockers and `reachableStep` take `cal:` (04's `stampDay` reads a day that is not noon UTC as local), `goalLine(for:…)` and `stepValue` take `viewer:`, `now:`, `cal:`, `locale:`, `BoardTiles.tileModel` and `rowReading` take `cal:` and `locale:`. | 3.2's rule (C-31); `dates.js#stampDay` |
+| 4.1, 4.2 | Update (2026-12-17, web `7ad3c23`): the edges into 04's `goalPace`, `goals.countFromDay`, `goalText` and 14's `library`; the order: 04's `GoalPace` before the movers, blockers and pace, 14's `Library` before the six modules that read it. | the modules' imports at `7ad3c23` |
+| 5.2, 5.3, 5.5, 5.5.2, 5.7, 5.8, 5.9, 5.13.7 | Update (2026-12-17, web `7ad3c23`): vectors: `withConnection` with checkpoints; the goal line's span and nouns, the blockers, `reachableStep`, the movers; the pace on the page (new 5.5.2: `heroModel`, `goalFigureWords`, `goalPlanSections`, `paceReading`, `planFigureSpec`, `amountPlan` from a start); the pace fixture's glyphs; Home's subtitles and the challenge rail; Trackers' rows and tiles; the presets' plan with a pinned `now` (new 5.13.7). Counts: check-tracker-form 1459, check-trackers 848, check-home 60, check-glyphs 32, check-goal-pace 405. | the benches named, Node 22, `TZ=Europe/London` (check-trackers `UTC`), `en-US`; `05a/vec-*.mjs` |
+| Update log 2026-12-17 (merge rows) | Update (2026-12-17, web `7ad3c23`): the merge row that left the rest of #177 uncarried and the 5.3 merge fix (lines 188 to 190, the words carried) point here. | this Update |
+| Front matter, 0 | Update (2026-12-17, web `7ad3c23`): #176's seven modules follow `7ad3c23`; `library.js` is read for context only, its model 14's, cited by Swift name (14 3.2, 3.6; 14 2.1, 2.7); the benches: check-tracker-form's L49 and L89 groups, check-glyphs' Films row (L131) and `PRESET_GLYPHS` (L383), check-library's four groups that read these modules (`TZ=America/Los_Angeles`); fact 36 (Books and Films are a connection, and their model is 14's). | `git diff 3ecea517 7ad3c23e` on the seven modules; 14 3.2, 3.6 |
+| 1.3, 1.5, 1.7, 1.10, 1.13, 1.17, 1.21 | Update (2026-12-17, web `7ad3c23`): the inventory rows: `KINDS` (12), `KIND_BY_ID` and `kindById`, `logsItself`, `kindOf`, `pickKind` with the private `pickLibrary`, `inputWords`, `createBlocker`, `previewModel`; `heroModel`, `mainAction`; `TRACKER_GLYPHS` (21), `EMOJI_GLYPH`, `NAME_GLYPH` (11), `glyphNameFor`; Home's `rowReading` and `trackerSubtitle`; the board's `tileModel` and `rowReading`; `oneTapFor`; `KNOWN_SOURCES` (7), `usualDateField`, `recordLocalDate`. | the modules at `7ad3c23` |
+| 2.3.1 | Update (2026-12-17, web `7ad3c23`): twelve kinds: Books and Films after A game, before From another app, each naming its `library`; `kindById` and `logsItself`; `kindOf` reads a library's connection as `books` or `films`; `pickKind`'s `auto` drops a library's connection, Books and Films go through `pickLibrary` (the amount preset, the name rule, unit `books` or `films` at scale 0, no goal, 14 `Library.libraryConnection`, the past brought in) and what it keeps; `inputWords` "Kept in Bookhive", "Kept in Popfeed". | `trackerForm.js`; check-tracker-form.mjs:49, 89; computed (`05b/vec-form*.mjs`, `05b/vec-presets.mjs`, `05b/vec-check53.mjs`) |
+| 2.3.3, 2.3.7 | Update (2026-12-17, web `7ad3c23`): the library line comes after the connection's and before every other rule, `''` outside a space, `settingsBlocker` passes it on; a library in a space stops at Details (`stepBlocker('details')`, `reachableStep('who')` → `details`), though the who step still draws Who can see it; `stepValue` gives `Books`, `Films` and `No goal`. | `trackerForm.js`; computed (`05b/vec-form.mjs`, `05b/vec-check53.mjs`) |
+| 2.3.10 | Update (2026-12-17, web `7ad3c23`): `previewModel` for Books and Films: the one tap `Add` or `Log`, the tile `none` (no bars). | `trackerForm.js#previewModel`; check-library.mjs:389, 390 |
+| 2.5.2, 2.5.7 | Update (2026-12-17, web `7ad3c23`): `heroModel` with no goal is 14's `LibraryHero` (`progress: nil`), with a goal the number path; `mainAction` gives a library `{ main: library, label: 14 add words }` after the archived check, whatever the goal (`FootActionKind.library`). | `trackerPage.js`; check-library.mjs:325; computed (`05b/vec-lib.mjs`) |
+| 2.7.1, 2.7.3, 2.7.4 | Update (2026-12-17, web `7ad3c23`): the `film` glyph (21 glyphs): its five emoji, its name rule after `book` (whole words), step 2c (a library wears 14's glyph before the name rule); a library draft wears it. | `trackerGlyph.js`; check-glyphs.mjs:131, 383 |
+| 2.10.6, 2.13.1, 2.13.2 | Update (2026-12-17, web `7ad3c23`): Home's and the board's rows and the tile read 14's library words with no goal, the number path with one, and never say `automatic` for Books or Films. | `homeModel.js`, `boardTiles.js`; check-library.mjs:360 |
+| 2.17 | Update (2026-12-17, web `7ad3c23`): `oneTapFor` gives a library `{ action: 'library', label: Add or Log }` after the archived check, before `hasConnection` (`OneTapKind.library`). | `oneTap.js`; check-library.mjs:360 |
+| 2.21.1, 2.21.2 | Update (2026-12-17, web `7ad3c23`): the two known sources (Bookhive books, Popfeed diary) and where they are named; `recordLocalDate`'s bare day (a trimmed `YYYY-MM-DD` is that day when it exists, else none; a year under 100 none) and its Swift; Films' unit is never made singular (`unitFor`; a web fault). | `connection.js`; check-library.mjs:68; computed (`05b/vec-date.mjs`, `05b/vec-unit*.mjs`) |
+| 2.33.4 | Update (2026-12-17, web `7ad3c23`): the preset table: `film-log` and `film-count` wear `film`; every other line and every field as before; the exporter rerun in a scratch copy. | `ios/Tools/export-trackerkit-data.mjs` run in `05b/repo`; `05b/cmp2334.mjs` |
+| 3.1, 3.3, 3.4 | Update (2026-12-17, web `7ad3c23`): `KindID.books`, `.films`; `KindDef` spelled out (`library: LibraryID?`); `TrackerForm.logsItself(kind:)`; `GlyphName.film` (21 cases); `FootActionKind.library`, `OneTapKind.library`; TrackerGlyph's step 2c; C-8's `· automatic` surface reads `Library.libraryOf(t) == nil` too. | 3.2's rule; 14 3.2 |
+| 4.2 | Update (2026-12-17, web `7ad3c23`): 14's `Library` after `Connections` (with the bare day) and before `TrackerGlyph`, `OneTap`, `TrackerForm`, `TrackerPage`, `BoardTiles` and `HomeModel`; the fixture rerun before step 0's tests. | the modules' imports at `7ad3c23` |
+| 5.3, 5.5.3, 5.7, 5.8, 5.9, 5.15, 5.17 | Update (2026-12-17, web `7ad3c23`): vectors: the twelve kinds and Books and Films in New tracker (5.3); the library on the page (new 5.5.3: `heroModel`, `mainAction`); the film glyph (5.7); Home's and the board's library rows and tile, and Films' unit (5.8, 5.9); `recordLocalDate`'s bare day, `deriveEntries` over the libraries, the two known sources (5.15); the library's one tap (5.17). check-library's rows are pinned to `TZ=America/Los_Angeles`. | check-tracker-form.mjs:49, 89; check-glyphs.mjs:131, 383; check-library.mjs:68, 325, 345, 360; Node 22; `05b/vec-*.mjs` |
+| 0, 2.3.2, 2.5.14, 2.33.4, 4.2, 5.3, this Update | Update (2026-12-17, web `7ad3c23`), the verifier's pass: `rescaleGoal` returns `goal` itself at equal scales (5.3's `rescaleGoal(g, 1, 1)` row and 2.3.2 said a new object); 2.5.14's `pace` is set only with a `plan.end` (By when, else the last dated checkpoint, gone by or ahead) and a line or a row, or when it can start again; fact 35's label in the vectors' `en-US` ("Since Jan 1"); the exporter's rerun named as a step, not a person (2.33.4, 4.2, For 00 and the README). Every other added vector recomputed equal. | `trackerForm.js#rescaleGoal`, `trackerPage.js#goalPlanSections`, 04 `goalPlan`; computed (`05v/v53.mjs`, `05v/vend.mjs`) |
+| Front matter, 0 | Update (2026-12-17, web `7ad3c23`), the reconcile: 14's Swift names as 14 3.2 declares them: `Library.libraryOf(_:)` for a record and `libraryOf(substrate:connection:)` for a draft, `libraryById(_:)`, `libraryConnection(_:)`, `info(_:)` and its fields, `libraryHero`, `libraryRowWords` and `libraryTile`, each `(_:entries:now:cal:)`, in the front matter and fact 36. | 14 3.2, 3.6; the reconcile packet (v14-model) |
+| 2.3.1 | Update (2026-12-17, web `7ad3c23`), the reconcile: the Swift of `kindOf` (`Library.libraryOf(substrate:connection:)` over the draft's `connection?.json`), `pickLibrary` (`Library.info(id)`'s `name` and `many`, `LibraryID.allCases`, `libraryConnection(id.rawValue)` as `ConnectionConfig(raw:)`) and `inputWords` (`Library.info(id).app`). | 14 3.2; 01's `ConnectionConfig` (`Model/Defs/Connection.swift`) |
+| 2.5.1 | Update (2026-12-17, web `7ad3c23`), the reconcile: `goalRowWords`' Swift, `TrackerPage.goalRowWords(_:now:cal:locale:viewer:)` over 04's `GoalText.goalClause(_:now:)` (the JS reads the real clock), and its callers: the Goal row, Start again's toast and 04's `ProjectSteps.linkCandidates`. | `trackerPage.js#goalRowWords`, `projectSteps.js#linkCandidates`, `TrackerBody.jsx`, `RemoteTracker.jsx`; 04 3.5; C-31 |
+| 2.5.14 | Update (2026-12-17, web `7ad3c23`), the reconcile: Start again's toast reads this file's `goalRowWords` (2.5.1), not 04's; Swift on a day that doesn't parse (C-237: no points and no pace reads as no pace, `paceRows` `[]` for a met plan whose `reachedOn` doesn't print); a caller passing `PartsState()` means the same as nil (C-145). | 04 2.21.1, 2.21.6, 2.21.9, 5.20's C-237 rows; `goalPace.js#paceShort`, `paceNote`, `paceLine`, `paceRows`, `paceMark`, `canStartAgain` |
+| 2.5.2, 2.10.6, 2.13.1, 2.13.2 | Update (2026-12-17, web `7ad3c23`), the reconcile: the library's head, row and tile name their Swift calls: `Library.libraryOf(_:)`, `libraryRowWords(t, entries:, now:, cal:)`, `libraryTile(t, entries:, now:, cal:)` over the base tile with `chart: nil`. | 14 3.2, 3.6 |
+| 2.6, 5.5.3 | Update (2026-12-17, web `7ad3c23`), the reconcile: Books and Films take the connection's refusal through `sourceName` ("Books logs itself from your Bookhive books, so there’s nothing to log by hand.", "Films logs itself from your Popfeed diary, so there’s nothing to log by hand.") and are never in `loggableTrackers`; 5.5.3's refusal table. | `trackerPageLog.js#refusalFor`, `loggableTrackers`; computed (`r05/refusal.mjs`, Los Angeles and London) |
+| 2.8.4, 5.4 | Update (2026-12-17, web `7ad3c23`), the reconcile: what a spec text round trip keeps of a goal: `goalLine` never writes `current`, `countFrom`, `startDate` or `checkpoints`, so a total over a period comes back unscoped and a goal counting from its start comes back counting everything; the port keeps the web's behaviour (`I-109`); 5.4's round-trip table. | `spec.js#parseGoal` (lines 435-437), `goalText.js#goalLine`, `trackerSettings.js#goalEquals`, `goals.js#deriveReach`; 22 11.2; computed (`r05/spec-scope.mjs`, London) |
+| 2.17, 3.1, verification log | Update (2026-12-17, web `7ad3c23`), the reconcile: the one tap's Swift is `OneTap.action(for:entries:running:now:cal:)`, as 00's name table has it; the verification log's conflict names it settled. | 00's name table (rows 11 and 12); C-31 |
+| 3.1 | Update (2026-12-17, web `7ad3c23`), the reconcile: `HomeModel`'s `rowReading` and `trackerSubtitle` take `now:`, `cal:` (14's `libraryRowWords`) and `locale:` (the pace's day words). | `homeModel.js#rowReading`, `trackerSubtitle`; 3.2's rule |
+| 2.21.1, 2.21.2 | Update (2026-12-17, web `7ad3c23`), the reconcile: a source's icon is 12's map, which has none for Bookhive or Popfeed (the plug); the Swift of `getByPath`, `recordLocalDate(_:dateField:cal:)`, `localDateOf`, `deriveEntries(_:connection:scale:since:cal:)` and `SyntheticEntry`, with `connection` 01's `ConnectionConfig` (14 wraps its `libraryConnection` as `ConnectionConfig(raw:)`). | `connection.js`; 12 §10.9; 14 3.2, 5.1.16, 5.1.17 |
+| 3.3 | Update (2026-12-17, web `7ad3c23`), the reconcile: one paragraph naming what 12 reads here by its Swift names (the goal's blockers and words, the page's pace, the library's kinds, words, blocker and preview). | the reconcile packet (12v) |
+| 5.3 | Update (2026-12-17, web `7ad3c23`), the reconcile: the library rows' JS calls in Swift: `TrackerDraft.empty` for `EMPTY_DRAFT` (and `pickKind(null, …)`), a `KindID`, and `viewer:` on `pickKind` and `previewModel`. | 3.3's `TrackerForm`; 14 §5.6 |
+| 5.5.3, 5.9 | Update (2026-12-17, web `7ad3c23`), the reconcile: Books with a 24 in all goal and a yearly cadence reads `3 of 24` because a total with no `scope` counts every entry (2025's too) and the cadence doesn't window it; a month-scoped contrast row (`1 of 24 this month`). | `goals.js#deriveReach`; computed (`r05/row8.mjs`, Los Angeles and London) |
+| 2.3.3, 2.3.7, this Update's For 00 and the README | Update (2026-12-17, web `7ad3c23`), the reconcile's leftovers: New tracker never reaches `createBlocker`'s library line: for Books or Films the create state's `spaces` is nil, so the who step offers no A private space, a space chosen before reads as the account's default, and `createBlocker` is asked about the draft, which names no space; the line is a backstop (2.3.3, 2.3.7 and what 12 carries). | `hooks/useCreateTracker.js` lines 77-87 and `create()`, `screens/tracker/settings/WhoFields.jsx#VisibilityChoice`, `screens/create/NewTracker.jsx` (`?in=`); 12 §11.5 |
+| 2.5.14, this Update's For 00 and the README | Update (2026-12-17, web `7ad3c23`), the reconcile's leftovers: the pseudocode and the list of Swift names 05 uses say `GoalPace.maxCheckpoints` (JS `MAX_CHECKPOINTS`). | 04 3.12 (`GoalPace.maxCheckpoints`); `trackerPage.js` line 954 |
+| 2.10.9, this Update's For 00 and the README | Update (2026-12-17, web `7ad3c23`), the reconcile's leftovers: `pickChallenge`'s caller is 11's `useJoinedChallenge` (11 §3.8), which passes 06's `Groups.phaseOf`; the hook is `src/hooks/useJoinedChallenge.js`, outside 02's `src/state/`. | `hooks/useJoinedChallenge.js` line 34; 11 §3.8; 02's reconcile note |
+| 2.8.4, this Update's For 00 and the README | Update (2026-12-17, web `7ad3c23`), the reconcile's leftovers: the owner question numbered I-109 (00 §8) is named as one in 2.8.4, with its default (the port keeps the web's behaviour), and the Markers bullet gives the text proposed for its 00 §8 entry (title, options, default, what it touches). | 00 §8's entry shape; `goalText.js#goalLine` line 110, `spec.js` lines 431-437 |
+| 2.33.4, 4.2, this Update's For 00 and the README | Critic (2026-12-18): the presets fixture in the tree is the rerun at `7ad3c23`, committed with K2.2 wave 1 (`cbf4c1d3`, S0.10): `film-log` and `film-count` wear `film` there, as `check-glyphs.mjs` `PRESET_GLYPHS` (L383) says; 2.33.4 no longer calls the tree's fixture stale, 4.2 step 0 and the exporter bullet name the commit. | the fixture's L1511 and L1540 (`git diff 3ecea517 cbf4c1d3`); `05b/cmp2334.mjs` over the tree's fixture: 77 lines, 0 differ, `imperial` differs only in `farmer-rain`; README's web-faults list (S0.10) |
+| 1.3, 1.7, 1.21, 2.3.1, 2.7.1, 2.21.1, 2.21.2, 3.1, 3.3, 3.4 | Critic (2026-12-18): #176's additions state what is, not when it came: the `KINDS`, `logsItself`, `TRACKER_GLYPHS`, `EMOJI_GLYPH`, `NAME_GLYPH`, `KNOWN_SOURCES` and `recordLocalDate` rows; "Twelve kinds (`KINDS.length === 12`)"; `logsItself(kind)`; the film emoji's note; "Seven sources; the last two are Bookhive's and Popfeed's (14)"; the bare day "as Popfeed's `experiencedOn`"; `KindID`'s and `GlyphName`'s comments; the `KindID`, `GlyphName`, `FootActionKind` and `OneTapKind` rows and `OneTap`'s file row. The facts are unchanged. 3.1's other file rows and 4.2's edges keep their "since" marks, the spec's convention for when a dependency came. | `KINDS.length` 12, `KNOWN_SOURCES.length` 7, `TRACKER_GLYPHS` 21 with `film` 20th, before `plug`, `logsItself` true for `auto`, `books`, `films` (Node 22 at `7ad3c23`, `x05/v.mjs`); `connection.js` L78-L81 |
+| this Update's For 00 and the README | Critic (2026-12-18): the build plan bullet names `CheckinFlow` K2.4a's (04 §4 step 20, wave 4), not K2.3's; its pace and 04 §5.4's `pace:` rows land once K2.5 builds `TrackerPage.paceReading` and `paceClause`. | README's K2.3 and K2.4a items; 04 §4 step 20 and its 7108-7116 note |
+| 2.3.1 | Critic (2026-12-18): the note after `KINDS` states what is: a form's line is `'Lifts, meals'`, and trackerDraft's `OPTION_GROUPS` says `'Workouts, meals'` for `multifield`, which nothing on screen reads; the old value with its commit and the two "still"s go. The facts are unchanged. | `trackerForm.js` L156, `trackerDraft.js` L491 at `7ad3c23`; `optionForPreset` and `OPTION_GROUPS`' `sub` read only by `check-tracker-models.mjs` L1174-L1176 |
+| 3.3 | Critic (2026-12-18): the note after `EntryActions` names `ToastKind` and `ToastAction` as 02's `Store/ToastCenter.swift` types (00 §3.12), declared at file level beside `ToastCenter`, so `deleteEntry`'s `toast` closure names both unqualified; 11 draws the toasts and declares neither. This settles the Toasts item of the Verification log's cross-spec conflicts. | 00 §3.12 (`Store/ToastCenter.swift`: `ToastKind`, `ToastAction` with `public init(label:perform:)`); 02 §3.1's `ToastCenter.swift` line and §3.8 |
+| 2.4 | Update (2026-12-18, K2.2 wave 3): `goalScaleOf`'s Swift is 04's built `GoalText.goalScaleOf(_:_:)` (07's `FigureHelpers.goalStoredScale` for a draft's shape), an `Int` clamped as `fromStored` reads it (`'1'` is 0, `9` is 6, where the JS returns the raw value); every reader here (`goalPeriods`, `goalLineFor`) passes it to `fromStored`, so the figures agree. `goalMeasure`'s number branch passes `{}` whatever the goal's `basis`, so a count goal on a measured amount reads `'km'` or `'mi'`, a measured column or total `'kg'` or `'lb'`; `.unit` is 04's built `GoalText.goalUnit(_:_:viewer:)`, and `TrackerSettings.goalMeasure` takes its `unit` from it. | `trackerSettings.js` L80-L84, L98-L131, L199-L213; `trackerForm.js` L1460; `GoalText.swift` (`goalScaleOf`, `goalUnit`) and `FigureHelpers.swift` (`goalStoredScale`) at `8075ecc8`; `GoalTextTests.measuredUnitsAndPace`, `goalScaleOfReadsTheGoalsFigure`; 04 2.10.5; Node 22, London (`k3fold/f05/vec17.mjs`, `vec17c.mjs`) |
+| 2.5.14 | Update (2026-12-18, K2.2 wave 3): `planFigureSpec` with an aggregation that isn't a string: 04's `GoalPace.reachAggOf` gives `""`, so `countFromDay` is `""` and the period `.metric(.all)` (the goal doesn't count from its start), as in the JS; `agg` becomes a `FigureAggregation` (`'*'` `.perDay`, a `MetricAggregation` raw value `.metric(_:)`, anything else none, and then the dataset and value branches give nil, which the page's skip reads as it reads the JS's spec that repeats no metric); `countFromDay` is 04's `GoalEngine`'s, which reads no units there. | `trackerPage.js` L864-L873, L1161, L1233-L1241; `goalPace.js` L63-L67; `goals.js` L200-L205; `trackerMetrics.js#metricProblem` L272-L283; `GoalPace.swift` (`reachAggOf`, `Agg`) and `GoalEngine.swift` (`countFromDay`) at `8075ecc8`; `GoalPaceTests.anAggregationThatIsNotAString`; 04 2.21.2; Node 22, London (`k3fold/f05/vec38.mjs`) |
+| 5.5.2 | Update (2026-12-18, K2.2 wave 3): three computed `planFigureSpec` rows (a form's goal on pages with `aggregation: ['sum']` or `5`, counting from its start; the same with `'*'`; a clock's `['sum']`) and their tiles (`['all', 'wk', 'rows']`; with `'*'`, `['wk', 'rows']`). | Node 22, London, `NOW` 2026-12-17 12:00 UTC (`k3fold/f05/vec38.mjs`, over check-goal-pace's `pagesOf`, `clockOf`, `PAGE_ROWS` and the tiles' `metrics`, L410-L417, L649-L657) |
+| 5.6 | Update (2026-12-18, K2.2 wave 3): the cadence table's first rows are 04 5.14's `goalEquals` rows, which 04's `GoalFormTests` leaves to `TrackerSettingsTests`, with a third row, the counter's round trip through 04's built `GoalForm` (`true`); three computed `goalMeasure` rows (a count goal on `mr`, the `w` column, a measured total and the same total without its dimension). | check-tracker-form.mjs L2022-L2052 (L2029, L2038, L2052); 04 5.14; Node 22, London (`k3fold/f05/vec17.mjs`, `vec17c.mjs`) |
+
+**Benches run, all green (Node 22, `TZ=Europe/London` unless the bench
+pins its own):** `check-goal-pace` 405, `check-trackers` 848,
+`check-home` 60, `check-tracker-form` 1459, `check-tracker-models` 1631,
+`check-glyphs` 32, `check-connection` 168, `check-library` 119 (its own
+`TZ=America/Los_Angeles`, set inside the bench; a scratch copy pinned to
+London passes 117: L71 and L87 assert instants read as Los Angeles days,
+and 5.15 gives both zones).
+
+### For 00 and the README
+
+- **00 §4.1 (files).** No new Swift file. `Util/Trackers/TrackerPage.swift`
+  gains `FigurePeriod`, `PaceReading`, `PaceSection`,
+  `CheckpointsSection`, `GoalPlanSections` and defines `HeroModel` and
+  `HeroProgress` (`mark`); `Util/Forms/TrackerForm.swift` gains
+  `checkpointBlockerText` and `checkpointBlocker(_:cal:)`. Everything
+  else changes inside `TrackerDraft.swift`, `TrackerSettings.swift`,
+  `TrackerPageLog.swift`, `BoardTiles.swift` and `HomeModel.swift`.
+- **00 §4.6 (suites).** No new suite. Rows join `TrackerPageTests`
+  (5.5.2), `TrackerPageLogTests` (5.5.2's `amountPlan`),
+  `TrackerFormTests` (5.3), `TrackerDraftTests` (5.2, 5.13.7),
+  `TrackerSettingsTests` (5.6), `TrackerGlyphTests` (5.7),
+  `HomeModelTests` (5.8) and `BoardTilesTests` (5.9). check-goal-pace's
+  groups on these functions (286, 363, 371, 382, 469, 570, 602, 637,
+  690) are tested here, not in 04's `GoalPaceTests`.
+- **Markers.** One owner question, numbered I-109 (the reconcile,
+  2.8.4); the text proposed for its 00 §8 entry: **I-109 What a spec
+  text round trip keeps of a goal** (D-30, 05 §2.8.4). `goalLine` (04
+  2.10.1) writes a reach's `overall` scope but never `current`, nor
+  `countFrom`, `startDate` or `checkpoints`, so pasting a tracker's spec
+  text back brings a total over a period back with no scope (it then
+  counts every entry) and a goal counting from its start back counting
+  everything, without its plan; `spec.js`' grammar comment lists
+  `[overall]` alone, and its Known lossy list doesn't name this. Options:
+  (a) keep the web's behaviour; (b) the web's `goalLine` writes `current`
+  and the D-30 keys, and `spec.js` names what a round trip still loses.
+  **Default: (a)**: spec text is a shared format, so the port follows
+  the web either way, and 2.8.4 states (a). Touches 05 (22 11.2's
+  `IdeaSpec` already writes `current`). C-237 is 04's ruling, cited in
+  2.5.14. No new ruling here.
+- **Build plan.** S0.9's 05 items are done by this Update. The 05 pace
+  (2.5.14, the movers, the blockers, the pace on rows, tiles and Home)
+  lands after 04's `GoalPace`, `GoalFigureFormatter`,
+  `GoalEngine.countFromDay` and `GoalText.goalSpan`/`countNouns` (K2.2's
+  wave 3): in K2.5 (`TrackerDraft`, `TrackerForm`, `TrackerSettings`,
+  `TrackerPage` with `TrackerPageLog`, the glyphs, the presets' plan) and
+  K2.6 (`BoardTiles`, `HomeModel`). K2.4a's `CheckinFlow` (04 §4 step
+  20, wave 4) takes its pace from `TrackerPage.paceReading` and
+  `paceClause` (2.5.14), so that pace and 04 §5.4's `pace:` rows land
+  once K2.5 builds them, as the README's K2.4a says. The library lines
+  (`TrackerGlyph`, `OneTap`, `TrackerForm`, `TrackerPage`, `BoardTiles`,
+  `HomeModel`) wait on 14's `Library`.
+- **What other specs must carry.** 04 3.12: the Swift names 05 uses,
+  `GoalPace.PaceRow` (`title`, `value`), `GoalPace.CheckpointWords`
+  (`title`, `subtitle`, `value`), `GoalPace.dayText(_:now:cal:locale:)`,
+  `mapGoalFigures`, `checkpointProblemCount`, `paceMark`, `hasPlan`,
+  `goalPlan`, `paceShort`, `paceLine`, `paceRows`, `checkpointRow`,
+  `canStartAgain`, `startAgainWords`, `maxCheckpoints` (JS
+  `MAX_CHECKPOINTS`); 04 3.5:
+  `GoalText.goalSpan` and `countNouns` with `now`. 12: `planFigureSpec`
+  is `FigureSpec?` (its skip list holds it optionally); Start again's
+  toast reads this file's `TrackerPage.goalRowWords(_:now:cal:locale:viewer:)`
+  (2.5.1). 11 (§3.8, carried): `useJoinedChallenge` (the hook is
+  `src/hooks/useJoinedChallenge.js`, outside 02's `src/state/`)
+  passes 06's `Groups.phaseOf`. 14: `libraryHero`, `libraryTile`,
+  `libraryRowWords` (2.7) as this file calls them.
+- **#176, 00 §4.1 (files) and §3's types.** No new Swift file and no
+  new type. `KindDef` (named in 3.1 before) is spelled out in 3.3 with
+  `library: LibraryID?`; `KindID` gains `books` and `films` before
+  `auto`; `GlyphName` gains `film` before `plug` (21 cases: 00 §3.16's
+  row for `GlyphName`, which says 20, and C-24's test that every
+  `GlyphName` has a `ConceptIcon`); `FootActionKind` and `OneTapKind`
+  gain `library`; `TrackerForm.logsItself(kind:)` is new, distinct from
+  C-8's `Connections.logsItself(_:device:)` (a name-map row would keep
+  the two apart: `trackerForm.logsItself(kindId)` →
+  `TrackerForm.logsItself(kind:)`).
+- **#176, C-8 (amended, proposed here).** The `· automatic` surface reads
+  `Connections.logsItself(t, device:) && Library.libraryOf(t) == nil`:
+  no surface calls Books or Films automatic (2.10.6, 2.13.2). The other
+  "logs itself" surfaces (the hand-write refusals, the check-in
+  exclusion) are unchanged, and the one tap and the page's foot ask 14
+  `Library.libraryOf` before them (2.17, 2.5.7). 00's C-8 row should
+  carry the clause.
+- **#176, the route.** `AppRoute.newTracker(kind:)` (00 §3.14) takes
+  `.books` and `.films`: the web's New tracker reads `?kind=auto`,
+  `?kind=books` and `?kind=films` from its address
+  (`screens/create/NewTracker.jsx`, `LIBRARY_IDS`).
+- **#176, 00 §4.6 (suites).** No new suite. Rows join `TrackerFormTests`
+  (5.3's Books and Films table), `TrackerPageTests` (5.5.3),
+  `TrackerGlyphTests` (5.7's film glyph), `HomeModelTests` (5.8),
+  `BoardTilesTests` (5.9), `ConnectionsTests` (5.15's bare day, the
+  libraries' `deriveEntries`, the known sources) and `OneTapTests`
+  (5.17). check-library's rows (L68, L325, L345's `deriveEntries`, L360)
+  are pinned to `America/Los_Angeles` in the test's `JSCalendar`; 5.15
+  gives London's too. 14 §5.6 lists the L360 rows these suites carry.
+- **#176, the exporter.** The presets fixture changes in two glyphs
+  (2.33.4): the rerun (`node ios/Tools/export-trackerkit-data.mjs`, Node 22)
+  is committed with K2.2 wave 1 (`cbf4c1d3`, S0.10).
+- **#176, markers.** None: the `· automatic` clause amends C-8 rather
+  than adding a ruling.
+- **#176, build plan.** 05's library lines land after 14's L1 and L4
+  (14 §4), which need `Connections` with the bare day (5.15 green) and
+  `GlyphName.film` first (4.2 step 1). In K2.5 that is `TrackerGlyph`,
+  `OneTap`, `TrackerForm` and `TrackerPage`; in K2.6 `BoardTiles` and
+  `HomeModel`.
+- **#176, what other specs must carry.** 14: 05 calls
+  `Library.libraryOf(_:)` for a record and
+  `Library.libraryOf(substrate:connection:)` for a draft (`kindOf`, the
+  glyph's step 2c), `Library.libraryById(_:)`, `libraryConnection(_:)`,
+  `Library.info(_:).glyph` and `.words.add`, and maps `LibraryHero` to
+  `HeroModel` with `progress: nil`; 14 §5.6's rows are 05's 5.5.3, 5.8,
+  5.9 and 5.17 rows, which add London, the goal cases and Films' unit.
+  10: the `film` icon (`ConceptIcon`), which the Films kind card and a
+  Films tracker wear. 12: the kind grid's twelve cards (Books and Films
+  after A game, `inputWords` on a read-only row), `?kind=books|films`,
+  the foot's and the row's `library` action opening 14's sheet, and the
+  who step, which offers no A private space for a library (the create
+  state's `spaces` is nil for one), so `createBlocker`'s library line is
+  a backstop New tracker never reaches (2.3.3; 12 §11.5 carries it).
+  02: `syncLibraryCount` hands
+  `deriveEntries` record values (5.15, L349).
+- **The reconcile, 00's name table.** The one tap is
+  `OneTap.action(for:entries:running:now:cal:)` (2.17, 3.1), as 00's
+  rows for 11 and 12 say. `TrackerPage.goalRowWords(_:now:cal:locale:viewer:)`
+  (2.5.1) is this file's: 04 names it as a JS import only.
+- **The reconcile, what other specs must carry.** 04 (2.18.2, its
+  `ProjectSteps` Swift): `linkCandidates` calls this file's `goalRowWords`, which
+  takes `now:`, `cal:`, `locale:` and `viewer:`, so `linkCandidates`
+  needs a `now:` and a viewer. 12: Start again's toast and the Goal row
+  call `TrackerPage.goalRowWords(_:now:cal:locale:viewer:)` (2.5.1).
+  11 and 12 call `OneTap.action(for:entries:running:now:cal:)`. 14:
+  `Connections.deriveEntries` takes `connection: ConnectionConfig?`
+  (2.21.2), so 14's rows that pass a library's connection wrap
+  `Library.libraryConnection(_:)` as `ConnectionConfig(raw:)`;
+  `recordLocalDate(_:dateField:cal:)` and `getByPath(_:_:)` are as 14
+  calls them.
+
+### Merge (2026-12-18: main d56a583, #179's GPX scanner)
+
+Main moved from `7ad3c23` to `d56a583` with #179: `routeParse.js`'s GPX
+tokenizer became a linear scanner (with a TEST-ONLY `gpxTokensForTest`),
+`check-routes.mjs` gained two groups, and `data-map.md` §4.10's routes row
+names the new export; 09 alone cites those parts (00's Web baseline). None
+of this spec's web files changed, so nothing in it changes but the front
+matter, which now names main (`git diff 7ad3c23e d56a5833`).

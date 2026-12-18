@@ -190,6 +190,13 @@ header ("BEFORE APPLYING"): it lists anything else built on
 table. Once 027 is applied, 016 can't be run again (it stops at its index on
 what is now a view).
 
+**On the shared project both are applied**: 027 on 2026-12-17, minutes
+after the backend from PR #174 went live (its BEFORE APPLYING query listed
+nothing, and 016's table was empty, so no entitlement was copied;
+`docs/SETUP.md` §1). There the order below binds in one way still: never
+run the backend from before 027 again. On any other project follow it
+whole.
+
 **Deploy order** (minutes apart, not hours):
 
 1. Deploy the backend (with the App Store env below, if wanted). Until 027

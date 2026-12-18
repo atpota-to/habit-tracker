@@ -38,8 +38,17 @@ sections 20 to 23, and, for what calls them, `screens/shared/RouteFigure.jsx`
 2026-12-17 with what the TrackerKit build found (#173: a list row's rules
 giving way beside a lit row, and what an account change means for the
 theme, haptics and key hints; #172: the `--dur-reveal` token, not ported;
-the names `DesignTokens/` and `Util/Labels.swift` were built with): the
-Update logs at the end list what changed and where it comes from.
+the names `DesignTokens/` and `Util/Labels.swift` were built with). It
+now follows web **`7ad3c23`** (2026-12-17: #177's ProgressBar mark and
+SolidHero's `progress.mark`; #176's StarRating, the `film` glyph and the
+scroll edges; read in full for that pass: `src/ui/StarRating.jsx` and its
+CSS, `ScrollFoot.jsx` and its CSS, `scrollEdges.js`, `ProgressBar.jsx`
+and its CSS, the diffs to `Sheet.*`, `Inspector.jsx`, `Ledger.jsx`,
+`shell/TabBar.*`, `base.css`, `tokens.css` and `icons.jsx`, the
+gallery's `11-Choosing`, `20-Data` and `24-Shell`, `src/ui/README.md`,
+spec.md §5 "Scroll edges", §8 and §10.35, and
+`scripts/design/check-controls.mjs#choosingMore`). The Update logs at the
+end list what changed and where it comes from.
 
 **Contents**
 
@@ -49,7 +58,8 @@ Update logs at the end list what changed and where it comes from.
    contrast tests
 4. Typography: fonts and licence, the scale, Dynamic Type
 5. Shape, space, sizes, depth, motion, press states, haptics
-6. Layout: phone and iPad, the one breakpoint, page structure
+6. Layout: phone and iPad, the one breakpoint, page structure, the scroll
+   edges (§6.5)
 7. Icons
 8. Accessibility: the ARIA to SwiftUI mapping and global rules
 9. The primitives, one by one (Foundations, Layout, Actions, Choosing,
@@ -122,22 +132,23 @@ ios/
       NeutralTokens.swift             every non-label colour token (§3.2) and the shadow colours (§3.5), raw; generated (built)
       LabelTokens.swift               LabelRole, LabelColors, LabelTokens: label × role × theme (§3.3), raw; generated (built)
       Contrast.swift                  WCAG luminance and ratio, ContrastPairs, the composites (§3.4, §3.7) (built)
-      DesignMetrics.swift             radii, space, sizes, durations (§5), as CGFloat-free Doubles
-      ChartGeometry.swift             MiniBars/MiniLine/TrendLine/Ring/MonthGrid maths, RouteLineLayout and AmountFit (§13)
-      A11yText.swift                  the composed text alternatives (§13)
-      StepValue.swift                 the step rounding, stepText and parseDecimal (§13)
+      DesignMetrics.swift             radii, space, sizes, durations (§5), as CGFloat-free Doubles; fadeEdge, fadeFoot (§5.3)
+      ChartGeometry.swift             MiniBars/MiniLine/TrendLine/Ring/MonthGrid maths, RouteLineLayout, AmountFit and ProgressBarGeometry (§13)
+      A11yText.swift                  the composed text alternatives, starText among them (§13)
+      StepValue.swift                 the step rounding, stepText, parseDecimal and StarSteps (§13)
+      ScrollEdgeState.swift           what a scroll edge hides: ScrollEdgeState.box, footOver (§6.5, §13)
     Sources/TrackerKit/Util/
       Labels.swift                    TrackerLabel and TrackerLabels (04's port of utils/labels.js and trackerGlyph.js#colorIdOf) (built)
     Tests/TrackerKitTests/
       Design/ContrastTests.swift      the port of check-tokens.mjs (§3.7) (built)
       Design/TokenOracle.swift        check-tokens' own checks and ratios, the composites, PAGE_COLORS; generated (built)
-      Design/ChartGeometryTests.swift, A11yTextTests.swift, StepValueTests.swift
+      Design/ChartGeometryTests.swift, A11yTextTests.swift, StepValueTests.swift, ScrollEdgeStateTests.swift
       Util/LabelsTests.swift          04's (built)
   Tracker/                            the iOS 27 app target
     DesignSystem/
       Tokens/
         Color+Tokens.swift            Color(ThemedColor), Palette.*, LabelPalette
-        Environment+Design.swift      trackerLabel, surfaceTone, layoutMode, keyboardHints, routeHole
+        Environment+Design.swift      trackerLabel, surfaceTone, layoutMode, keyboardHints, routeHole, hardwareKeyboard
         Typography.swift              TypeRole, ConceptFont, .type(_:) modifier
         Metrics.swift                 Radius, Space, Size, Motion (CGFloat / Animation)
         Shapes.swift                  hairline(), insetRing(), dashedOutline(), solidRing()
@@ -145,11 +156,12 @@ ios/
         ConceptIcon.swift             enum ConceptIcon + Image resolution (§7)
       Foundations/  ActionLink.swift  KbdHint.swift
       Layout/       PageBody.swift  PageColumns.swift  Card.swift  Board.swift  Inspector.swift
+                    ScrollEdges.swift (.scrollEdges(_:), §6.5)  ScrollFoot.swift (ScrollFoot, .scrollFoot, §6.5)
       Actions/      ConceptButtonStyle.swift  IconButton.swift  Pick.swift  PickGroup.swift
                     JustDone.swift (the done pop and check, §5.5)
       Choosing/     Segmented.swift  ChoiceCard.swift  ChoiceGroup.swift  CheckboxToggleStyle.swift
                     Swatches.swift  ChipToggle.swift  SelectMenu.swift  ChipRadio.swift
-                    DayPicker.swift  Stepper.swift
+                    DayPicker.swift  Stepper.swift  StarRating.swift (§9.4)
       Fields/       Field.swift  TextArea.swift  CharCount.swift  SearchField.swift
       Lists/        Avatar.swift  Chip.swift  ListRow.swift  RowIcon.swift  SectionBlock.swift
                     Disclosure.swift  PageHeader.swift  SolidHero.swift  BackLink.swift
@@ -232,6 +244,7 @@ extension EnvironmentValues {
     @Entry var layoutMode: LayoutMode = .phone           // the 1000px breakpoint (§6)
     @Entry var keyboardHintsVisible: Bool = false        // Kbd (§9.1)
     @Entry var routeHole: RouteHole = .page              // --route-hole (RouteLine's start ring, §9.8)
+    @Entry var hardwareKeyboard: Bool = false            // a hardware keyboard is connected: the scroll edges lift (§6.5)
 }
 enum SurfaceTone { case page, checkin, solid }
 enum RouteHole { case page, canvas, surface, sunken }   // the neutral a surface-tone route sits on
@@ -1031,6 +1044,8 @@ pill 22 and its buttons 17, CheckinCard pill 14 (iPad 15).
 | `--inspector-w` | 340 | iPad inspector (`.inspector` width or a fixed column) |
 | `--focus-col-w` | 240 | the iPad check-in's side columns |
 | `--dialog-max` | 520 | iPad dialog width |
+| `--fade-edge` | 24 | a box that scrolls itself fades this far in at an edge hiding more (`.scrollEdges`, §6.5); the web's tab bar fade, which iOS leaves to the system (§6.5) |
+| `--fade-foot` | 32 | the fade rising from a bar the page runs on under (`ScrollFoot`, §6.5) |
 | `--safe-top` / `--safe-bottom` | env insets | SwiftUI safe areas (do not add them by hand) |
 
 Literal sizes worth naming: Start button 60; check-in card foot buttons 44;
@@ -1041,7 +1056,11 @@ Disclosure row 52; ChoiceCard row min 62, tile min 92; Checkbox row 54;
 StepList row min 60 with a 30 disc; UndoStrip 48 (iPad 44); Progress segment 5
 (iPad 6); Ring 84 (phone tile 80) with an 8 stroke on an 80 box; queue dot 10;
 ledger name dot 10; streak dot 8; IconButton md 48; Sheet grabber 40×5;
-RouteLine 64×48 (`.sm`), full width × 88 (`.md`) and × 180 (`.lg`) (`ddecb23`).
+RouteLine 64×48 (`.sm`), full width × 88 (`.md`) and × 180 (`.lg`) (`ddecb23`);
+ProgressBar's mark 2 wide, reaching 4 past the bar's top and bottom, with
+a 1.5 ring (`7ad3c23`); StarRating `.md` five 44×44 boxes with a 32 star
+(6 padding), `.sm` five 16×16 boxes with a 14 star (1 padding)
+(`7ad3c23`).
 
 ### 5.4 Layers
 
@@ -1168,6 +1187,16 @@ three curves' control points.
 - Number changes (counts, the amount while dragging): `.contentTransition(
   .numericText(value:))`, off under reduce motion.
 - Progress segment colour change: 120ms fade.
+- **The scroll edges** (web `7ad3c23`, §6.5): a ScrollFoot's fade and a
+  box's masked edge come and go over 120ms (`--dur-fade`) on `--ease-out`
+  (`.animation(.timingCurve(0.2, 0.8, 0.2, 1, duration: 0.12), value:)`
+  on the fade's opacity and on the mask's edge lengths). They stay under
+  Reduce Motion: `--dur-fade` keeps its value there on the web, and a
+  fade is no slide. The web's flow arrow (its 220ms rise on
+  `--ease-settle`, its 120ms going on `--ease-out`, its two 1.1s bobs of
+  4px on `--ease-in-out`) is not ported: iOS draws no arrow (§6.5).
+  ProgressBar's mark (`7ad3c23`) moves to a new place at once: the web
+  gives it no transition.
 
 Spec §3.5 at `ddecb23` says the motion above in one sentence; quoted, so a
 reviewer can hold the five new behaviours (the done mark, the bar's fill,
@@ -1370,7 +1399,10 @@ take `layout: LayoutMode? = nil` and fall back to the environment.
 - Sheets rise from the bottom: native `.sheet` with detents (§9.7).
 - Flow foot (New tracker, sheets): a bottom bar with 12/16/30 padding and a
   hairline on top holding the primary at 56pt and a secondary to its left:
-  `.safeAreaInset(edge: .bottom) { FlowFoot { … } }`.
+  `.safeAreaInset(edge: .bottom) { FlowFoot { … } }`, placed on a page's
+  scroll view through `.scrollFoot { FlowFoot { … } }`, which adds the
+  fade while the content runs on under it (§6.5; a sheet's foot sits below
+  its body, which fades through `.scrollEdges`, §9.7).
 
 ### 6.3 iPad (regular width)
 
@@ -1407,6 +1439,296 @@ take `layout: LayoutMode? = nil` and fall back to the environment.
 | `MainColumn` (marked `data-column="main"`) | `VStack(spacing: 16)` that reports its frame in the window (`onGeometryChange`) for the iPad toast band (§9.7); one per screen |
 | `Rail({ label, hideOnPhone })` | `VStack(spacing: 16)` with `.accessibilityElement(children: .contain).accessibilityLabel(label)`; hidden in `phone` when `hideOnPhone` |
 
+### 6.5 Scroll edges
+
+Web `7ad3c23` (#176): `ui/ScrollFoot.jsx`, `ui/scrollEdges.js`
+(`useScrollEdges`, `watchScrollEdges`, `useFootOver`, `watchContentOver`,
+`scrollerOf`), `base.css` (`[data-scroll-edges]`), `tokens.css`
+(`--fade-edge`, `--fade-foot`), and the callers in `Sheet.jsx`,
+`Inspector.jsx`, `Ledger.jsx` and `shell/TabBar.jsx`. Spec §5 "Scroll
+edges", which this section ports:
+
+> **Scroll edges** (not drawn: §10.35). Content never stops at a hard cut
+> where it runs on under something. A bar the page runs on under (a flow's
+> foot, a sticky Save, a tracker's "5 km · Log Run", the public bar) is a
+> `ScrollFoot`: while content is hidden under it, a 32px fade
+> (`--fade-foot`) rises from its top edge in its own background, so the
+> content dissolves into it. The phone's tab bar does the same over
+> `<main>` (24px, `--fade-edge`, above the running clock when one runs),
+> unless a page's own bar is fading above itself. A box that scrolls itself
+> (a sheet's body, the inspector's, the Friends groups row, the ledger, a
+> scorecard) fades at whichever edge hides more (`useScrollEdges`, a mask).
+> A flow's foot (New tracker, first run, Start something together) adds the
+> arrow: a 44px round button on the surface, centred above the bar, that
+> rises in half a second after a step opens with more than a sliver hidden
+> and the page still, bobs twice, goes at the first scroll (until the next
+> step), and scrolls the page on when pressed. Nothing is guessed: each is
+> measured, and a page at its end shows none. Neither the fades nor the
+> arrow show while keyboard focus is on the page (§8).
+
+Spec §8: "The scroll edges' fades (§5) would sit over a ring the scroll
+padding keeps 16px above a bar, so they lift while keyboard focus is on
+the page (a bar's own controls and a heading focused on arrival don't
+count), and a box's mask lifts while focus is in it; the flow's arrow goes
+with them." Spec §10.35: "The arrow is a pointer's shortcut: it is
+`aria-hidden` and out of the tab order, since a keyboard scrolls with focus
+and a screen reader reads on, and it never takes focus when pressed. The
+sidebar and the popups that drop over the page (a search's results, the
+handle's accounts) don't fade: a mask would cut the shadow or the rule they
+draw outside themselves."
+
+**The web's parts, and what iOS does with each**
+
+| Web | What it does | iOS |
+|---|---|---|
+| `ScrollFoot` (`useFootOver(16)`) | a bar stuck to the page's foot draws, while the content before it runs on under it (`data-over`), a 32px fade of its own background (`background: inherit` under a mask from transparent to opaque) hanging from its top edge, its opacity over `--dur-fade` on `--ease-out`, `pointer-events: none` | `ScrollFoot`, placed by `.scrollFoot(…)` (below): the same fade, measured the same way |
+| `ScrollFoot`'s `hint` (`useHint`) | the flow's arrow: a 44px round button on `--surface` with `--shadow-raised` and a 20px `chevronDown` in `--ink`, centred 12px (`--s-3`) above the bar; shown 500ms (`HINT_AFTER`) after more than 16px (`HINT_MIN`) is hidden with the page still; rises 8px (`--s-2`) into place over `--dur-card` on `--ease-settle`, goes by fading over `--dur-quick`; bobs twice (1.1s on `--ease-in-out`, 4px down at 45%, after `--dur-card`, only under no-preference motion); spent by a scroll of more than 4px from where it started (a page within 4px of its top moves that start instead); starts afresh when `hint`'s key changes (a step); a press scrolls the page by 60% of the view (smooth, instant under reduced motion), never taking focus; `aria-hidden`, `tabIndex=-1` | not drawn (below). `.scrollFoot(hint:)` flashes the scroll indicator when the page appears and when the key changes |
+| `useScrollEdges(axis)`, `watchScrollEdges(box, axis)` and `base.css` `[data-scroll-edges]` | a box that scrolls itself sets `data-scroll-edges` (`y` or `x`) and `data-more-start` / `data-more-end` while part of it is out of view at that edge; `base.css` masks a 24px (`--fade-edge`) edge from transparent to opaque there, the edge lengths (`@property --edge-start`, `--edge-end`) moving over `--dur-fade` on `--ease-out`; the mask lifts while focus is on or in the box (`:focus-visible`, `:has(:focus-visible)`); measured on scroll, on a size change of the box or a child, and when children come and go, at most once a frame, written only when the answer changes | `.scrollEdges(_:)` (below): the same mask, measured the same way |
+| `watchContentOver(fade, onChange)` (`shell/TabBar.jsx`, `TabBar.module.css` `.fade`) | the fixed tab bar fades the page into its top edge (24px of `--page`, sitting above `--clock-h` when the running clock shows) while `<main>`'s content box runs on under it, measured again for each place; hidden while a page's `ScrollFoot` is fading (`[data-scroll-foot][data-over]`) or keyboard focus is in `<main>` | not drawn: the system's scroll edge effect does it under the native tab bar and its bottom accessory (11's running clock), and under navigation bars and toolbars (23 §6.6, `scrollEdgeEffectStyle(_:for:)` left at `.automatic`) |
+| `Sheet.module.css` `.body { scroll-padding-block: var(--s-2) }` | keeps a focus ring 8px clear of the body's edge when focus scrolls a field into view | not ported: iOS has no scroll padding, and the system scrolls a focused field clear of the keyboard and the insets itself |
+| `--fade-edge` 24px, `--fade-foot` 32px | the two lengths (sizes, not colours) | `Size.fadeEdge` 24, `Size.fadeFoot` 32; TrackerKit `DesignMetrics.fadeEdge`, `fadeFoot` (§5.3) |
+
+**What the system does, and what this file draws.** 00 §8 I-25's default
+(native chrome, flat content; §1) splits it. The system's chrome (the tab
+bar, its bottom accessory, a navigation bar, a toolbar) gets the system's
+scroll edge effect over the scroll view beneath it, which is the web's tab
+bar fade; nothing is drawn for it, and `watchContentOver` has no port.
+Concept D's own bars (a flow's foot, a sticky Save, the tracker page's
+foot, the public bar) are content: flat and opaque, with the screen's own
+padding and hairline (§6.2), in their own background: `Palette.page` on a phone; on iPad
+first run's and Edit profile's sit on `Palette.surface`, and New
+tracker's, Start something together's, a check-in setup's Save and a
+tracker's settings Save on `Palette.canvas` (web `7ad3c23`, each screen's CSS; the screen specs pass
+it as `background:`). They are safe-area insets of the page's scroll
+view (`.safeAreaInset(edge: .bottom, spacing: 0)`, §6.2, §8.2), not
+`safeAreaBar` (iOS 26, declared in 23 §6.6, not used), which extends the
+system's edge effect to the bar and would hand the bar to it; they draw
+`ScrollFoot`'s fade (that the system draws no effect of its own at such a
+bar's top is 23 §6.6's device check 6). A box that
+scrolls inside a page has no bar for the system to draw an edge against,
+so it draws `.scrollEdges`' mask. Both are drawn by this file, measured
+with `onScrollGeometryChange` over TrackerKit's `ScrollEdgeState`
+(below): neither sets nor wraps `scrollEdgeEffectStyle(_:for:)`, which
+stays at `.automatic` and belongs to the native chrome. Where a screen spec puts its foot in a
+native toolbar (`ToolbarItem(placement: .bottomBar)`) rather than its own
+bar, the system's effect does the fade and `.scrollFoot` is not used.
+
+**Measuring.** Both read the scroll view's geometry with
+`onScrollGeometryChange(for:of:action:)` (iOS 18; declared in 23 §6.6,
+its behaviour 23 §6.6's device checks 1 to 3), whose action runs only
+when the transformed value changes (the
+web's "writes only when the answer changes"), over TrackerKit's pure
+`ScrollEdgeState` (§13), so the rules are tested on Linux:
+
+```swift
+// TrackerKit DesignTokens/ScrollEdgeState.swift (§13)
+public struct ScrollEdgeState: Equatable, Sendable {
+    public var moreStart: Bool
+    public var moreEnd: Bool
+    public static let none = ScrollEdgeState(moreStart: false, moreEnd: false)
+    public static let slack = 1.0   // the web's `> 1`: a pixel's slack either way
+    /// watchScrollEdges, with the position held to the scroll range (a bounce reads as the
+    /// end it passed): room = contentLength − viewportLength;
+    /// pos = min(max(position, 0), max(room, 0)); moreStart = pos > 1, moreEnd = room − pos > 1.
+    public static func box(position: Double, contentLength: Double, viewportLength: Double) -> ScrollEdgeState
+    /// useFootOver's hiddenUnder: how far the content runs on under the bar's top edge,
+    /// its own end padding not counted (the web's content box): contentEnd − endPadding − barTop.
+    public static func footHidden(contentEnd: Double, endPadding: Double, barTop: Double) -> Double
+    /// useFootOver's `over`: hidden > 1.
+    public static func footOver(hidden: Double) -> Bool
+}
+```
+
+The web's `much` (hidden > 16) drove only the arrow and is not ported.
+
+**`.scrollEdges(_:)`** (`DesignSystem/Layout/ScrollEdges.swift`), on a
+`ScrollView` that scrolls inside a page:
+
+```swift
+extension View {
+    /// useScrollEdges: fade 24pt at an edge while more is hidden there.
+    func scrollEdges(_ axis: Axis = .vertical) -> some View { modifier(ScrollEdges(axis: axis)) }
+}
+
+private struct ScrollEdges: ViewModifier {
+    let axis: Axis
+    @State private var edges = ScrollEdgeState.none
+    @Environment(\.hardwareKeyboard) private var keyboard
+    func body(content: Content) -> some View {
+        content
+            .onScrollGeometryChange(for: ScrollEdgeState.self) { g in
+                axis == .vertical
+                    ? .box(position: g.contentOffset.y + g.contentInsets.top,
+                           contentLength: g.contentSize.height + g.contentInsets.top + g.contentInsets.bottom,
+                           viewportLength: g.containerSize.height)
+                    : .box(position: g.contentOffset.x + g.contentInsets.leading,
+                           contentLength: g.contentSize.width + g.contentInsets.leading + g.contentInsets.trailing,
+                           viewportLength: g.containerSize.width)
+            } action: { _, new in edges = new }
+            .mask {
+                EdgeFade(axis: axis,
+                         start: keyboard || !edges.moreStart ? 0 : Size.fadeEdge,
+                         end: keyboard || !edges.moreEnd ? 0 : Size.fadeEdge)
+                    .animation(.timingCurve(0.2, 0.8, 0.2, 1, duration: 0.12),
+                               value: [edges.moreStart, edges.moreEnd, keyboard])
+            }
+    }
+}
+
+/// The mask: a gradient from clear to opaque over `start`, opaque, then back over `end`.
+private struct EdgeFade: View {
+    let axis: Axis, start: CGFloat, end: CGFloat
+    var body: some View {
+        let stack = axis == .vertical ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(spacing: 0))
+        stack {
+            LinearGradient(colors: [.clear, .black], startPoint: axis == .vertical ? .top : .leading,
+                           endPoint: axis == .vertical ? .bottom : .trailing)
+                .frame(width: axis == .horizontal ? start : nil, height: axis == .vertical ? start : nil)
+            Rectangle()
+            LinearGradient(colors: [.black, .clear], startPoint: axis == .vertical ? .top : .leading,
+                           endPoint: axis == .vertical ? .bottom : .trailing)
+                .frame(width: axis == .horizontal ? end : nil, height: axis == .vertical ? end : nil)
+        }
+    }
+}
+```
+
+A mask reads only alpha, as on the web. It clips to the scroll view's
+frame, so it is never put on a view that draws outside itself (a shadow, a
+ring); the native sidebar and menus are never masked (spec §10.35). The
+position assumes UIKit's offsets (`contentOffset` at −`contentInsets.top`
+when at the top) **[unverified on the 27 SDK: a box at its top must read
+no start fade; 23 §6.6's device check 1, run in A4.2]**.
+
+**A bounce reads as the end it passed** (decided here, not a ruling).
+`contentOffset` runs before zero and past the end while a scroll view
+rubber-bands (23 §6.6). The web reads `|position|`; its `Math.abs` is
+there for a right-to-left `scrollLeft`, which counts down from 0
+(`watchScrollEdges`' own comment), not for a bounce. A fade says that
+content is hidden past that edge (spec §5: "a page at its end shows
+none"), and a pull past a box's top hides nothing there. So `box` holds
+the position to `0...max(room, 0)`: within the range it reads exactly as
+the web; a pull past the top reads as at the top (no start fade, the end
+fade as at rest); a pull past the end reads as at the end (no end fade);
+a box whose content fits shows neither while it bounces. iOS takes no
+`abs`. Sideways, start is the leading edge and the position counts from
+it; v1 is English only (00 I-29), so SwiftUI's offsets in a right-to-left
+layout are checked when a second language comes. `footHidden` takes the
+offset as it is: past the end the content's end rises above the bar, so
+a bounce there shows no fade, as at rest.
+
+**`ScrollFoot` and `.scrollFoot(…)`** (`DesignSystem/Layout/ScrollFoot.swift`),
+on the page's `ScrollView`:
+
+```swift
+extension View {
+    /// ScrollFoot: pin `bar` to the page's foot as a safe-area inset, fading the content
+    /// into it while it runs on under the bar. `background` is the bar's own: Palette.page
+    /// on a phone; on iPad some screens' foots sit on Palette.surface or Palette.canvas
+    /// (each screen spec says). `endPadding` is the page's own bottom padding after its
+    /// last row (the web's content box). `hint`: the web's key (a flow's step); the scroll
+    /// indicator flashes when the page appears and when it changes; nil for none.
+    func scrollFoot<Bar: View>(background: Color = Palette.page, endPadding: CGFloat = 0,
+                               hint: AnyHashable? = nil, @ViewBuilder _ bar: () -> Bar) -> some View {
+        modifier(ScrollFootPlacement(background: background, endPadding: endPadding, hint: hint, bar: bar()))
+    }
+}
+
+private struct ScrollFootPlacement<Bar: View>: ViewModifier {
+    let background: Color, endPadding: CGFloat, hint: AnyHashable?, bar: Bar
+    @State private var over = false
+    func body(content: Content) -> some View {
+        content
+            .onScrollGeometryChange(for: Bool.self) { g in
+                ScrollEdgeState.footOver(hidden: ScrollEdgeState.footHidden(
+                    contentEnd: g.contentSize.height, endPadding: endPadding,
+                    barTop: g.contentOffset.y + g.containerSize.height - g.contentInsets.bottom))
+            } action: { _, new in over = new }
+            .scrollIndicatorsFlash(onAppear: hint != nil)
+            .scrollIndicatorsFlash(trigger: hint)
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                ScrollFoot(background: background, over: over) { bar }
+            }
+    }
+}
+
+struct ScrollFoot<Content: View>: View {
+    var background: Color = Palette.page
+    var over: Bool
+    @ViewBuilder var content: () -> Content
+    @Environment(\.hardwareKeyboard) private var keyboard
+    var body: some View {
+        content()
+            .background(background)
+            .overlay(alignment: .top) {
+                LinearGradient(colors: [background.opacity(0), background], startPoint: .top, endPoint: .bottom)
+                    .frame(height: Size.fadeFoot)
+                    .offset(y: -Size.fadeFoot)
+                    .opacity(over && !keyboard ? 1 : 0)
+                    .animation(.timingCurve(0.2, 0.8, 0.2, 1, duration: 0.12), value: over && !keyboard)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+    }
+}
+```
+
+The bar keeps its own padding, hairline and controls (the screen's); the
+fade takes the background it is given, as the web's `background: inherit`
+takes the bar's. At the page's end the bar's top meets the content's end,
+so `hidden` is at most 0 and nothing shows; a page whose content stops
+above the bar shows none. `onScrollGeometryChange` on a `List` (a scroll
+view the system builds) **[unverified]**: a page built as a `List` that
+needs a ScrollFoot checks it in A4.2 (23 §6.6's device check 2).
+
+**Keyboard focus.** The web lifts every fade and mask while keyboard focus
+is on the page (the bar's own controls and a heading focused on arrival
+don't count) or in the box. SwiftUI gives a container no reading of "focus
+is somewhere inside" **[unverified]**, and the system's focus effect is
+drawn in the view's own layer, so a mask or a fade above it would dim it
+(23 §6.6's device check 7).
+So both lift while a hardware keyboard is connected:
+`EnvironmentValues.hardwareKeyboard` (§3.1), set by 11's shell at the
+scene root from `GCKeyboard.coalesced != nil` (the signal 11 already reads
+for key hints, without the shortcuts setting). This is coarser than the
+web (an iPad with a keyboard attached never fades), which keeps a focus
+effect clear, the rule's point. The VoiceOver and Switch Control cursors
+are drawn above the app and need no lift.
+
+**The flow's arrow is not drawn on iOS** (decided here, not a ruling).
+Spec §10.35 makes it a pointer's shortcut that carries nothing for a
+reader or a keyboard. On iOS the finger, the trackpad and the keyboard
+each scroll the page where they are, VoiceOver reads on, and the scroll
+indicator already says that the page runs on; `.scrollFoot(hint:)`
+flashes it when a step opens (`.scrollIndicatorsFlash(onAppear:)` and
+`(trigger:)`, iOS 17) **[unverified on the 27 SDK: 23 §6.6's device
+check 4]**, which is the platform's form of the arrow's cue. This follows
+§1 (the iOS idiom where the platform already does the job). The web's
+numbers stay in the table above, so the arrow could be added as an
+overlay above the bar if the owner asks for it.
+
+**Callers at `7ad3c23`** (each screen spec places its own):
+
+- `.scrollFoot`: 11 (the check-in summary's foot, `CheckinDone`; a
+  check-in setup's Save, `CheckinSetup`; first run's foot, `FirstRun`,
+  `hint: step`; the landing's foot, `Landing`; the public bar on iPhone,
+  `PublicBar`, a `nav` named "Sign in or create an account"); 12 (New
+  tracker's foot, `NewTracker`, `hint: step`; a tracker's settings Save,
+  `TrackerSettings`; the tracker page's sticky foot, "5 km · Log Run",
+  `Tracker.jsx`); 13 (a challenge's foot, its buttons in the challenge's
+  colour, `Challenge.jsx`;
+  Groups' foot on a phone; Start something together's step foot,
+  `NewChallenge`, `hint: step`, and its "is ready" foot, no hint; Edit
+  profile's foot, `EditProfile`, when 13 draws one rather than its
+  sheet's toolbar, 13 §15.1 and §15.2 item 8).
+- `.scrollEdges()`: this file's `SheetScaffold` body (§9.7, so every
+  sheet, 13's report sheet and 14's book and film sheets with them) and
+  `InspectorPanel` body (§9.2); `.scrollEdges(.horizontal)`: this file's
+  `Ledger` (§9.9), 12's scorecard (`Scorecard`'s rounds table and cricket
+  board), 13's Friends groups row (`GroupsStrip`).
+- Not used: the native tab bar, toolbars and navigation bars (the
+  system's effect), the sidebar, menus and popovers (spec §10.35).
+
 ---
 
 ## 7. Icons
@@ -1420,8 +1742,10 @@ become SF Symbols.** The tracker glyphs are the brand and are chosen by
 05's `TrackerGlyph.name(for:kind:) -> GlyphName` (TrackerKit
 `Util/Trackers/TrackerGlyph.swift`, the port of
 `utils/trackerGlyph.js#glyphNameFor`: emoji, then name words, then a
-workout's sport, then `plug` for a connected number, then input method,
-then substrate; C-24), which must return a name that exists: every
+workout's sport, then a Books or Films tracker's own glyph (`book` or
+`film`, web `7ad3c23`, D-31: 14's `Library`, never the plug), then `plug`
+for a connected number, then input method, then substrate; C-24), which
+must return a name that exists: every
 `GlyphName` maps to a `ConceptIcon` by its raw value (a test asserts it).
 UI glyphs as SF Symbols get Dynamic Type sizing, Bold Text weight and
 the platform's look for free.
@@ -1430,7 +1754,7 @@ the platform's look for free.
 enum ConceptIcon: String, CaseIterable {
     // tracker glyphs (custom assets "Icon-<name>", template rendering)
     case run, water, mood, stretch, strength, garden, book, meditate, weight, sleep, trophy
-    case yesNo, count, amount, rating, time, notes, form, project, plug
+    case yesNo, count, amount, rating, time, notes, form, project, film, plug
     // UI glyphs (SF Symbols)
     case check, dash, plus, minus, close, arrowRight, chevronLeft, chevronRight, chevronDown,
          dots, search, invite, bell, share, globe, eyeOff, lock, pencil, edit, noteDoc, alert,
@@ -1470,6 +1794,7 @@ symbols.)
 | notes | 2 | custom (`text.alignleft`) | |
 | form | 2 | custom (`tablecells`) | |
 | project | 2 | custom (`flag`) | |
+| film | 2 | custom (`film`) | Films (D-31, web `7ad3c23`): a frame of film with its sprocket holes, `<rect x="4" y="4" width="16" height="16" rx="2.5" />` and `<path d="M8.5 4v16M15.5 4v16M4 9h4.5M4 15h4.5M15.5 9H20M15.5 15H20" />`; the export script picks it up with the rest |
 | plug | 2 | custom (`powerplug`) | "From another app" |
 | check | 3 | `checkmark` (weight `.bold`) | done, chosen, pressed chip |
 | dash | 2.8 | `minus` | YesNo "No, not today" |
@@ -1525,6 +1850,8 @@ handedness).
 | `aria-current="page"` (nav) on a place's own page, `"true"` on its sub-pages (TabBar, Sidebar `currentSub`) | native TabView/sidebar selection, which stays on the place while one of its sub-pages is shown (the web draws both alike); `SidebarColumn` keeps `.isSelected` on the place there too; for a custom nav Segmented, `.isSelected` |
 | `aria-current="step"` (queue, StepList) / `"date"` (ledger today) / `"true"` (your standings row, selected tile) | `.isSelected` plus words in the value ("Now", "Today", "You") |
 | `role="slider"` (AmountInput number) | `.accessibilityElement()`, `.accessibilityLabel(label)`, `.accessibilityValue("5.9 km")`, `.accessibilityAdjustableAction { inc/dec by one step }` |
+| `role="slider"` in half steps with its words as `aria-valuetext` (StarRating, web `7ad3c23`) | one adjustable element: label (the caller's, "Your stars", default "Stars"), `.accessibilityValue(A11yText.starText(v))`, `.accessibilityAdjustableAction` a half star up or down (§9.4) |
+| `role="img"` named by its words (StarRating `readOnly`, a row's figure) | `.accessibilityElement(children: .ignore)`, `.accessibilityLabel(A11yText.starText(v))`, `.accessibilityAddTraits(.isImage)` (§9.4) |
 | `role="spinbutton"` (CountInput, Stepper) | the same adjustable pattern on the figure; typing stays available via the text field |
 | `role="progressbar"` (Progress, ProgressBar with a label) | `.accessibilityElement()`, label ("Check-in progress"), value ("Question 3 of 6"); `ProgressView(value:)` semantics if drawn natively |
 | `role="img"` with a composed text (charts) | `.accessibilityElement(children: .ignore)`, `.accessibilityLabel(text)`; for MiniBars, MiniLine, TrendLine, Ring, HBar also `.accessibilityChartDescriptor(_:)` (audio graphs); RouteLine (`ddecb23`) adds `.accessibilityAddTraits(.isImage)` and takes the caller's name, "Route" without one |
@@ -1532,7 +1859,7 @@ handedness).
 | `role="status"` polite (UndoStrip, Loading, Empty `live`, CharCount near the limit, toasts), keyed on the web where the same words can come twice | `AccessibilityNotification.Announcement(text).post()` once per event (iOS 17), so the same words twice are heard twice with no key; for errors an attributed announcement with `.accessibilitySpeechAnnouncementPriority(.high)` |
 | `role="dialog"` `aria-modal` + focus trap + inert | native `.sheet` / `.fullScreenCover` (VoiceOver is confined to the presentation automatically) |
 | focus on open (`initialFocus`) / restore on close | `@AccessibilityFocusState` to move VoiceOver focus; `@FocusState` + `.defaultFocus` for the keyboard/text field; restoration is automatic for sheets. When the opener has gone by the time a sheet closes (Join became Log Run), the web gives focus to `<main>` and the screen may move it to what took the opener's place: on iOS the screen sets `@AccessibilityFocusState` on that control, else on its h1, in the sheet's `onDismiss` |
-| `utils/mobileAutofocus.js` (a field focused on mount is blurred on a touch device unless the person's tap brought it into being, `data-tap-focus`) | not ported as a guard; its rule is kept: on a touch screen with no hardware keyboard, never give a text field keyboard focus on appear (no `.defaultFocus` or `@FocusState` set on open; a choice or a button may still take it, and a time or date picker is not a keyboard), so the keyboard rises only on a tap; the exceptions are fields a tap just opened (AmountInput's typing field, the note "Add a note" opens, a name field New board or Rename opens, Find people's search). With a hardware keyboard the field may take focus on open |
+| `utils/mobileAutofocus.js` (a field focused on mount is blurred on a touch device unless the person's tap brought it into being, `data-tap-focus`) | not ported as a guard; its rule is kept: on a touch screen with no hardware keyboard, never give a text field keyboard focus on appear (no `.defaultFocus` or `@FocusState` set on open; a choice or a button may still take it, and a time or date picker is not a keyboard), so the keyboard rises only on a tap; the exceptions are fields a tap just opened (AmountInput's typing field, the note "Add a note" opens, a name field New board or Rename opens, Find people's search, and a book's or film's search field that a tap on Back brings back, 14 §9.3: the web focuses it a frame after Back, which its guard leaves alone, so the keyboard rises). With a hardware keyboard the field may take focus on open |
 | `<table>` with row and column heads (Ledger) | one accessibility element per row with a composed label (§9.9 Ledger), plus a custom rotor per day if wanted |
 | `<nav>`, `<aside>`, `<main>`, landmarks | containers with `.accessibilityElement(children: .contain)` and a label; VoiceOver's rotor uses headers more than landmarks on iOS, so headings matter most. Landmarks are a page's few parts (spec §8): the headed groups that make up its rows (Settings' sections, a journal's days, Notifications' days) are headers over lists, not a labelled container each |
 | `aria-disabled` at a limit (keeps focus, ignores presses: a nudge at min or max, Log with an empty note) | `.disabled(true)` (VoiceOver says "dimmed" and still reaches it) |
@@ -1588,6 +1915,11 @@ handedness).
   way while it is up (§9.7). The web's scroll-padding arithmetic
   (`--tabbar-h`, `--toast-room`, `--toast-foot-room`, `app/useFocusClear.js`)
   is web mechanism.
+- **The scroll edges lift for the keyboard** (spec §8, web `7ad3c23`): a
+  ScrollFoot's fade and a box's `.scrollEdges` mask would dim a focus
+  effect at the bar or the box's edge, so both lift while a hardware
+  keyboard is connected (`hardwareKeyboard`, §6.5); the web's flow arrow
+  is not drawn on iOS (§6.5).
 - **Where focus goes** (spec §8; 11 applies these in the router and the
   flows): a pushed screen starts VoiceOver at its top (the native default)
   unless the screen put focus on a field; Back returns focus to the control
@@ -1783,7 +2115,9 @@ The iPad panel for the selected tracker (DD3).
   closeLabel: "Close panel", foot:) { body }`; `DesignSystem/Layout/Inspector.swift`.
 - Geometry: 340 wide on `surface` with a 1pt `rule` on its left; padding
   28/24/24; head: icon (a RowIcon), title 26/30 display 800, actions (an Edit
-  `secondary sm` button), a 44pt bare close; the body scrolls; the foot
+  `secondary sm` button), a 44pt bare close; the body scrolls, fading 24pt
+  at its top or foot while more is hidden there (`.scrollEdges()`, §6.5;
+  web `7ad3c23`); the foot
   (`HStack(spacing: 8)`, 16 above) stays pinned: "5 km" `Pick lg` beside a
   `label`-variant `md` Button "Log Run" (full; DD3 draws "Log a run", spec
   §5 below).
@@ -1792,6 +2126,42 @@ The iPad panel for the selected tracker (DD3).
 - Accessibility: container labelled by the title; `titleFocusable` →
   `@AccessibilityFocusState` on the title when the panel opens.
 - Under compact width there is no inspector: a tile opens the tracker's page.
+
+#### ScrollFoot (`ScrollFoot.jsx`) → `ScrollFoot`, `.scrollFoot(…)`
+A bar the page runs on under (a flow's foot, a sticky Save, a tracker's
+"5 km · Log Run", the public bar), fading the content into its top edge
+(web `7ad3c23`, #176). §6.5 has the whole of it: the Swift, the
+measurement, the keyboard rule, the callers, and why the flow's arrow
+(`hint`) is not drawn. `DesignSystem/Layout/ScrollFoot.swift`.
+- Swift: `.scrollFoot(background: Color = Palette.page, endPadding:
+  CGFloat = 0, hint: AnyHashable? = nil) { bar }` on the page's
+  `ScrollView`; it places `ScrollFoot(background:, over:) { bar }` as a
+  bottom safe-area inset.
+- Geometry: a 32pt (`Size.fadeFoot`) gradient of the bar's background,
+  clear to opaque, hanging from the bar's top edge, full width.
+- States: shown while the content runs on under the bar by more than 1pt
+  and no hardware keyboard is connected; fades in and out over 120ms
+  ease-out.
+- Accessibility: the fade is hidden and takes no touches; the bar's
+  controls are the screen's. The web's `as="nav"` with a name (the public
+  bar's "Sign in or create an account") is the screen's container label
+  (11).
+
+#### Scroll edges (`scrollEdges.js`) → `.scrollEdges(_:)`
+A box that scrolls itself fades 24pt (`Size.fadeEdge`) at whichever edge
+hides more (web `7ad3c23`, #176: `useScrollEdges`, `watchScrollEdges`,
+`base.css` `[data-scroll-edges]`). §6.5 has the Swift and the callers.
+`DesignSystem/Layout/ScrollEdges.swift`.
+- Swift: `.scrollEdges(_ axis: Axis = .vertical)` on a `ScrollView`: a
+  mask this file draws, measured with `onScrollGeometryChange` over
+  `ScrollEdgeState` (§6.5, §13); not `scrollEdgeEffectStyle`, which is
+  the native chrome's.
+- States: each edge's fade is 24pt while more than 1pt is hidden past it,
+  else 0, moving over 120ms ease-out; both 0 while a hardware keyboard is
+  connected.
+- Not for a view that draws outside its frame (a shadow, a ring): the
+  mask clips to the frame. The web's `watchContentOver` (the tab bar's
+  fade) has no port: the system's scroll edge effect does it (§6.5).
 
 ### 9.3 Actions
 
@@ -2058,17 +2428,31 @@ Yesterday · Pick a day".
 
 #### DayPicker (`DayPicker.jsx`)
 Which day an entry is for, outside a check-in (D4b, spec §6 "Log something").
-- Swift: `DayPicker(day: Binding<DayChoice>, date: Binding<Date>, range:
-  ClosedRange<Date>, legend: "Day", labels: (today: "Today", yesterday:
-  "Yesterday", pick: "Pick a day", field: "Which day"), dateHint: String?)`;
-  `enum DayChoice { case today, yesterday, pick }`.
+- Swift:
+
+  ```swift
+  DayPicker(day: Binding<DayChoice>, date: Binding<Date>,
+            range: PartialRangeThrough<Date>,          // the web's `max` (today); no caller sets `min`
+            legend: String = "Day",
+            labels: (today: String, yesterday: String, pick: String, field: String)
+                = (today: "Today", yesterday: "Yesterday", pick: "Pick a day", field: "Which day"),
+            dateHint: String? = nil)
+  ```
+
+  `day` binds TrackerKit's `DayChoice` (05's, `Util/Trackers/TrackerPageLog.swift`:
+  `public enum DayChoice: String, Sendable { case today, yesterday, pick }`,
+  the web's `'today' | 'yesterday' | 'pick'`); the app declares no
+  `DayChoice` of its own, which would shadow it (00 C-25). The log sheet
+  (11) and the film sheet (14 §8.3) pass it.
   `DesignSystem/Choosing/DayPicker.swift`.
-- Anatomy: a ChipRadioGroup of the three, 12 above a
-  `DatePicker("Which day", selection:, in: …today, displayedComponents:
-  .date).datePickerStyle(.compact)` shown only for `pick` (max width 240),
+- Anatomy: a ChipRadioGroup of the three (`labels.today`, `.yesterday`,
+  `.pick`; its legend `legend`, hidden), 12 above a
+  `DatePicker(labels.field, selection: date, in: range, displayedComponents:
+  .date).datePickerStyle(.compact)` shown only for `.pick` (max width 240),
   with the hint under it. The screen turns the choice into a date (TrackerKit
-  `dayKey`).
-- Accessibility: native DatePicker; the field is labelled "Which day".
+  `dayKey`; 05's `TrackerPageLog.logDate(for:picked:now:cal:)`).
+- Accessibility: native DatePicker; the field is labelled `labels.field`
+  ("Which day"; the film sheet's "The day you watched it").
 
 #### Stepper (`Stepper.jsx`) → `ConceptStepper`
 A compact amount in a form, "− 20 km +" (D9's goal amount; any numeric
@@ -2107,6 +2491,96 @@ setting).
 - Accessibility: the figure is adjustable (`.accessibilityAdjustableAction`)
   with label `label` ("Goal in km") and value "20 km"; the nudges are buttons
   with their names.
+
+#### StarRating, starText (`StarRating.jsx`) → `StarRating`
+Five stars in halves, as Bookhive and Popfeed keep a rating, a whole
+number 1 to 10 (D-31; web `7ad3c23`, #176). No artboard. 14's book and
+film sheets use it under the label "Your stars", and 14's shelf and diary
+rows show it read only and small as a row's value.
+- Swift: `StarRating(value: Int?, onChange: ((Int?) -> Void)? = nil,
+  label: String = "Stars", size: StarRating.Size = .md, readOnly: Bool =
+  false, color: TrackerLabel? = nil, disabled: Bool = false)`, `enum Size
+  { case md, sm }`. `DesignSystem/Choosing/StarRating.swift`. The value is
+  0 or nil (none) to 10, read through `StarSteps.clamp` (§13: the web's
+  `Math.max(0, Math.min(10, Math.round(Number(value) || 0)))`); `onChange`
+  gets the new value, nil for none. The web's `labelledBy` (the sheets
+  point it at their FieldLabel "Your stars") is `label` here: the caller
+  passes the visible label's words. Its `describedBy` is a caller's
+  `.accessibilityHint`; no caller has one at `7ad3c23`.
+- Geometry: an `HStack(spacing: 0)` of five stars, fixed sizes (targets,
+  as the swatches are). `.md`: each star a 44×44 box with 6pt padding, the
+  star 32pt. `.sm` (a row's figure, always `readOnly`): each 16×16 with
+  1pt padding, the star 14pt. The star is `StarShape`, the web's own path
+  in a 24-unit box (not the SF Symbol, so the empty outline and the fill
+  keep their two colours):
+
+  ```swift
+  struct StarShape: Shape {   // StarRating.jsx's STAR, its ten points made absolute
+      static let points: [CGPoint] = [
+          (12, 2.6), (14.83, 8.67), (21.47, 9.41), (16.52, 13.91), (17.9, 20.46),
+          (12, 17.1), (6.1, 20.46), (7.48, 13.91), (2.53, 9.41), (9.17, 8.67),
+      ].map { CGPoint(x: $0.0, y: $0.1) }
+      func path(in r: CGRect) -> Path {
+          let k = min(r.width, r.height) / 24
+          var p = Path()
+          p.addLines(Self.points.map { CGPoint(x: r.minX + $0.x * k, y: r.minY + $0.y * k) })
+          p.closeSubpath()
+          return p
+      }
+  }
+  ```
+
+  An empty star is stroked in `lineField` at 1.6 units (2.13pt at `.md`,
+  0.93pt at `.sm`), round joins, no fill. A whole star is filled and
+  stroked at 1.6 units in `l.mark` (`LabelPalette.mark` from the
+  environment's label, or `color`). A half star clips that fill to the
+  leading half of the star's box (16pt at `.md`, 7pt at `.sm`) over the
+  empty outline. `.contentShape(Rectangle())` over the row; the focus
+  shape `RoundedRectangle(cornerRadius: Radius.field, style:
+  .continuous)` (`--r-field`). Disabled: opacity 0.5, not focusable, no
+  gestures.
+- Fills: star `i` (0 to 4) of the shown value `n` is whole when `n − 2i ≥
+  2`, half when `n − 2i == 1`, else empty (`StarSteps.fills`, §13). The
+  shown value is the preview while there is one, else the value.
+- Behaviour (not read only):
+  - A tap at `x` along a row `w` wide picks `floor(min(max(x, 0), w −
+    0.01) / w × 10) + 1` (`StarSteps.press(x:width:)`, nil when `w` is 0):
+    a star's leading half gives the half, its trailing half the whole star.
+    Tapping the value shown takes the stars away (nil). The location comes
+    from `.onTapGesture(coordinateSpace: .local) { location in … }`.
+  - An iPad pointer previews: `.onContinuousHover` sets the shown value to
+    `press(x:width:)` while the pointer is over the row and clears it on
+    `.ended` (the web's mouse-only hover); a tap clears it. Touch has no
+    preview.
+  - Hardware keys while it has focus (`.focusable()` and `.onKeyPress`):
+    → and ↑ a half star up, ← and ↓ a half down, Page Up and Page Down a
+    whole star, Home ½ star (1), End 5 stars (10); Delete (⌫), Forward
+    Delete and "0" take the stars away; "1" to "5" give that many stars (2
+    to 10). Any key with Option, Control or Command held is not handled
+    (`.ignored`), nor is any other key. A handled key at a limit changes
+    nothing (`StarSteps.next(_:key:)`, §13). They are the control's own
+    keys while it has focus, as a slider's arrows are, so the D-17
+    shortcuts setting does not gate them (WCAG 2.1.4 is about keys that
+    act without focus on the control).
+  - The change rule (the web's `set`): the new value is `n ≥ 1 ? min(10,
+    n) : nil`, and `onChange` runs only when that differs from the current
+    value (0 read as nil). Disabled, nothing runs.
+  - Haptics: `.sensoryFeedback(.selection, trigger: value)` on a change
+    made here, gated on `Haptics.enabled` (§5.7's `select`). The web's
+    StarRating has none; this is the iOS idiom for a choosing control.
+- Read only (the web's `role="img"`): `.accessibilityElement(children:
+  .ignore)`, `.accessibilityLabel(A11yText.starText(v))`,
+  `.accessibilityAddTraits(.isImage)`; no focus, no gestures.
+- Accessibility (a control): one element; label `label`; value
+  `A11yText.starText(v)` ("3½ stars", "No stars"); `.accessibilityAdjustableAction`:
+  increment is `next(v, key: .increment)`, decrement `next(v, key:
+  .decrement)` (a
+  swipe down from ½ star takes the stars away, as ← does); the stars
+  hidden. A default action that does nothing (`.accessibilityAction {}`),
+  so a VoiceOver double-tap never presses the middle of the row
+  **[unverified that SwiftUI would otherwise send the tap gesture]**.
+- Contrast: `l.mark` on `page`, `surface` and `canvas`, and `lineField` on
+  those, are pairs §3.7 already asserts; no new pair.
 
 ### 9.5 Fields
 
@@ -2159,10 +2633,22 @@ A Field for more than a line: a note, a bio, a journal entry.
   text 16/22 at **400** (notes are body text, not values).
 - CharCount: shows when `always`, or when `max − length ≤ ceil(max × 0.2)`
   (the last 20%). Text: **"1 character left"** / **"N characters left"**,
-  12/16 at 700 `dim`, right-aligned under the box. Enforce `maxLength` by
-  trimming in `onChange` (SwiftUI has no `maxLength`). While in the last 20%
+  12/16 at 700 `dim`, right-aligned under the box. While in the last 20%
   announce politely when the count changes by a step worth hearing (each 10,
   then each one under 10) so VoiceOver is not flooded.
+- The cap (`maxLength`): SwiftUI has none, so `onChange(of: text) { old,
+  new in … }` keeps the web's, which is a browser's `maxLength`: it blocks
+  growth past the cap and never cuts a value already over it. Lengths are
+  UTF-16 units (`text.utf16.count`, §13's `countShows`). A change that
+  leaves the text no longer than the cap, or no longer than it was, stands
+  (deleting from a value over the cap works, and the value may stay over).
+  A change that makes the text longer and over the cap is undone: when the
+  old text was within the cap, the new one is cut to the cap (its longest
+  prefix of whole `Character`s within `maxLength` units); when the old one
+  was already over (a review written in another app, 14 §9.6), the text
+  is put back as it was. So opening, reading and saving a stored value
+  over the cap never changes it. `CharCount` then reads `0 characters
+  left` (`max(0, max − length)`).
 - Accessibility: as Field; the count is in the hint while it shows.
 
 #### SearchField (`SearchField.jsx`)
@@ -2252,7 +2738,48 @@ A row in a list, 50 to 64pt. D1 ("So far today"), D12, D16 (settings), DD3.
   size: 32 | 36 | 40, tone: .solid | .neutral)`; `ConceptList(label:) { rows }`
   draws rules between rows. `DesignSystem/Lists/ListRow.swift`, `RowIcon.swift`.
   (`.standard` is the web's `density: 'default'`; `default` is a Swift
-  keyword.)
+  keyword.) The three enums are `ListRowSize`, `ListRowVariant` and
+  `ListRowDensity`; `ListRow` is generic over its four slots (`Leading`,
+  `Subtitle`, `Value`, `Trailing`).
+- Drawn slots (web `7ad3c23`: the web's `subtitle` and `value` take any
+  node; 14's book, diary and watch rows pass lines, a bar and read-only
+  stars, `LibraryParts.jsx`). A second initialiser takes them as views:
+
+  ```swift
+  extension ListRow {
+      init(title: String,
+           a11yValue: String,                  // what the row reads after its title
+           chevron: Bool? = nil,
+           target: ActionTarget? = nil,
+           size: ListRowSize = .auto,
+           current: Bool = false,
+           variant: ListRowVariant = .plain,
+           density: ListRowDensity = .standard,
+           @ViewBuilder leading: () -> Leading,
+           @ViewBuilder subtitle: () -> Subtitle,
+           @ViewBuilder value: () -> Value = { EmptyView() },
+           @ViewBuilder trailing: () -> Trailing = { EmptyView() })
+  }
+  ```
+
+  The subtitle view sits under the title in the text column (1 apart, as
+  the text form's), with the subtitle's style in the environment (13/18
+  at 500, `dim`), so a `Text` in it reads as a subtitle; the caller lays
+  out its own parts (14 §6.3: two lines 2 apart, then a bar at most 220
+  wide, 8 below the last line: the column's 2 and the bar's own 6). The
+  value view sits at the row's end in the value's box (at
+  most 55% of the row, trailing, 15/20 at 600 `dim`); an empty one (a
+  nil `if`) takes no room, as the web's absent value. The row counts as
+  having a subtitle (`.auto` is 64, the title at 800 in `.standard`), as
+  the web's node is always truthy; a row whose subtitle may be absent and
+  is text uses the text form. Every other part (leading, chevron,
+  trailing, rules, lit rows, `density`, `variant`) is as the text form's.
+  Accessibility: the drawn subtitle and value are hidden
+  (`.accessibilityHidden(true)`), and the row's one element reads
+  `title` as its label and `a11yValue` as its value, which the caller
+  composes from the words drawn (14 §10.2: the lines joined ", ", then a
+  diary row's `A11yText.starText`); a bar in the slot is passed without a
+  `label`, so it is decorative.
 - `density: .tracker` (web `ddecb23`, P8.4: an area's challenges among its
   TrackerRows): the row drawn to TrackerRow's measure, min 58 whatever
   `size` says (the web's `.trackerDensity .main` outranks the size
@@ -2306,7 +2833,7 @@ A row in a list, 50 to 64pt. D1 ("So far today"), D12, D16 (settings), DD3.
   chevrons (then pass `chevron: false` so there is one chevron, not two).
   Elsewhere a `VStack` of rows is fine.
 - Accessibility: one element per row: label title, value subtitle and value
-  ("Weight, 71.4 kg · 07:05"); a navigating row has `.isButton`; `trailing`
+  ("Weight, 71.4 kg · 07:05"; with drawn slots, `a11yValue`, above); a navigating row has `.isButton`; `trailing`
   (a Follow button) is a separate element. (The web added real spaces
   between the three boxes so they read apart, "Bluesky United States
   Recommended"; the composed Swift label has its separators already.)
@@ -2381,7 +2908,8 @@ week 14.1 of 20 km"), D13 ("Autumn kilometres · 3rd").
 - Swift: `SolidHero(color:, back: BackTarget?, eyebrow: String?, eyebrowIcon:
   ConceptIcon?, icon: ConceptIcon?, title:, headingLevel: 1, description:,
   figureLabel:, value:, unit:, aside: SolidHeroAside?, progress: (value:
-  Double, max: Double)?, note:) { backActions }`; `SolidPanel { body }`.
+  Double, max: Double, mark: Double?)?, note:) { backActions }`;
+  `SolidPanel { body }`.
   `DesignSystem/Lists/SolidHero.swift`.
 - Band (phone): `l.solid` with `l.onSolid` words, padding top 8 (below the
   safe area, extending the solid under the status bar with
@@ -2397,8 +2925,10 @@ week 14.1 of 20 km"), D13 ("Autumn kilometres · 3rd").
   value 56/60 (iPad 62/62) display 800 −0.03em, unit 18/22 at 700 ("of 20
   km"), or `aside` (a column: strong 17/22 at 800 "47.6 km" over 14/20 at 600
   "4.4 km to 2nd"), aligned to the figure's foot, 14 apart. ProgressBar
-  `onSolid` 8 below (decorative). Note 15/21 at 600, 10 below ("5.9 km to go
-  this week.").
+  `onSolid` 8 below (decorative), with `progress.mark` passed through as
+  its `mark` (web `7ad3c23`, #177: where the pace toward a goal's date
+  stands today, 12's head, §9.8). Note 15/21 at 600, 10 below ("5.9 km to
+  go this week.").
 - SolidPanel: the page body in a `page` panel with a 32pt top radius rising
   24pt over the band, padding 22/16/0. On iPad the band is a rounded card
   (radius 30, padding 22/32/28), the title 30/36, and the panel does not
@@ -2580,15 +3110,40 @@ The phone bottom sheet (D4b, D14), and the iPad centred dialog (spec §10.4).
   closeDisabled)`. iPad (`ResponsiveSheet`, `Dialog`): the same sheet becomes a
   centred form via `.presentationSizing(.form)` (iOS 18+), width about 520
   (`--dialog-max`), radius 26; no drag indicator.
-- Anatomy: the head (margin-top 14 under the drag indicator on phone): leading
-  (D4b's 40pt RowIcon) then titles: title display 26/30 at 800, −0.01em (24/28
-  with a leading icon), description 14/20 at 500 `dim` 4 below (13/18 at 600
-  with a leading icon: "This week: 14.1 of 20 km"); a 44pt `fill` close button
-  (`xmark` 18) named **"Close"**, inert while `closeDisabled` (e.g. a post on
-  its way). The body scrolls (padding 16 at the sides inside a 16 inset; 24 on
-  iPad). The foot (16 above, `HStack(spacing: 8)`): secondary on the left at
+- Anatomy: the head (margin-top 14 under the drag indicator on phone, 0 on
+  iPad) is an `HStack(spacing: 12)` padded 0 6: the leading at its own size
+  (D4b's 40pt RowIcon; 14's 36×54 cover), the titles filling the width,
+  then a 44pt `fill` close button (`xmark` 18) named **"Close"**, reaching
+  6pt into the head's trailing padding (the web's `margin-right: -6px`),
+  inert while `closeDisabled` (e.g. a post on its way). Without a leading
+  the items align to the top (`.top`) and the titles have 4pt above them:
+  title display 26/30 at 800, −0.01em, description 14/20 at 500 `dim` 4
+  below. With a leading (the web's `.withLeading`, `Sheet.module.css`) the
+  items centre on each other (`.center`) and the titles have nothing
+  above them: title 24/28, description 13/18 at 600 `dim` straight under
+  it ("This week: 14.1 of 20 km"). The body scrolls (padding 16 at the sides inside a 16 inset; 24 on
+  iPad), fading 24pt at its top or foot while more is hidden there
+  (`.scrollEdges()` on the body's `ScrollView`, §6.5; web `7ad3c23`, which
+  retired the report sheet's own fade and hairline, 13). The web's
+  `scroll-padding-block: var(--s-2)` on the body is not ported: the system
+  scrolls a focused field into view. The foot (16 above, `HStack(spacing: 8)`): secondary on the left at
   natural width, the primary `full` ("Cancel" + "Log 5.9 km"). Bottom padding
   max(28, safe area + 12).
+- A foot `Close` beside the ×: a sheet's foot words are the web's, sheet
+  by sheet. Where the web puts a secondary `Close` in the foot (at `7ad3c23`
+  the log sheet's refusals, 11 §8.2; a library sheet's wait and gone
+  states, 14 §9.2; the report sheet where reports aren't set up, the match
+  sheet, the import sheet, the photo viewer), both stay: the × (`showClose` stays true) and
+  the foot's `Close`, both named `Close` and both closing the sheet, as on
+  the web, whose sheets all show the × (`showClose` defaults to true and
+  none of them passes false). Two controls that do one thing under one
+  name are consistent (WCAG 3.2.4), the foot's is the one under the
+  thumb, and VoiceOver meets the × after the title and the foot's at the
+  end. The foot's carries `.keyboardShortcut(.cancelAction)` and the ×
+  then does not (Esc has one owner; with no foot `Close` or `Cancel`, the
+  × carries it). Where the web chose other words so as not to say `Close`
+  twice (the support sheet's `Done` and `Not now`, `SettingsRows.jsx`;
+  24 §8.6), the port keeps them; a screen never renames a web `Close`.
 - Behaviour: focus moves into the sheet (VoiceOver starts at the title:
   `@AccessibilityFocusState` on the title, or the screen passes the field to
   focus, the web's `initialFocus`, via `@FocusState`/`.defaultFocus`, which
@@ -2898,13 +3453,33 @@ A linear bar toward a goal. D6 hero, DD3 inspector, D16 level; the `tint`
 tone (P8.2) has no artboard.
 - Swift: `ProgressBar(value: Double, max: Double = 1, tone: .label | .ink |
   .onSolid | .tint, size: .md | .sm, label: String? = nil, valueText:
-  String? = nil)`. `DesignSystem/Charts/ProgressBar.swift`.
-- Geometry: a capsule 10 high (`sm` 8), fill clamped 0 to 100%. `label`: track
+  String? = nil, mark: Double? = nil)`. `DesignSystem/Charts/ProgressBar.swift`.
+- Geometry: a capsule 10 high (`sm` 8), fill clamped 0 to 100%
+  (`ProgressBarGeometry.fill(value:max:)`, §13: 0 when `max` is 0 or
+  less). `label`: track
   `l.tint`, fill `l.solid` with `solidRing`; `ink` (the level bar): track
   `lineStrong`, fill `ink`; `onSolid`: track `onSolid @ 25%`, fill `l.onSolid`;
   `tint` (web `ddecb23`: a bar on a Tile, whose background is the tint the
   `label` track would vanish into; a metric's at-least target, 12's
   `MetricTilesView`): track `l.soft`, fill `l.mark`, no ring.
+- Mark (web `7ad3c23`, #177, D-30): a share of the bar (0 to 1) where a
+  tick stands: where the pace line toward a goal's date is today. 12 passes
+  it on a tracker's head (SolidHero's `progress.mark`, §9.6) and on the
+  inspector's figure (the `.label` tone). It is decorative: the words
+  beside the bar say it. Read through `ProgressBarGeometry.mark(_:)` (§13):
+  nil unless finite, else clamped to 0…1. With a mark the bar sits in a
+  `ZStack(alignment: .leading)` (the web's `.marked` wrapper, which takes
+  the caller's class so the tick is not clipped by the track) with the
+  tick over it: a 2pt-wide `RoundedRectangle(cornerRadius: 1)` reaching
+  4pt past the bar's top and bottom (18pt tall at `.md`, 16pt at `.sm`),
+  its centre at `mark × width` (`.offset(x: mark × width − 1)`), filled in
+  the tick colour, over a `RoundedRectangle(cornerRadius: 2.5)` 1.5pt
+  larger on every side in the ring colour (the web's `box-shadow: 0 0 0
+  1.5px`). Tick on ring, by tone: `.label` and `.ink` `ink` on `page`;
+  `.onSolid` `l.onSolid` on `l.solid`; `.tint` `l.inkDeep` on `l.tint`
+  (each pair already asserted in §3.7). The tick moves to a new place at
+  once (the web gives it no transition, §5.5) and is hidden from
+  VoiceOver; a bar with a `label` keeps its element, label and value.
 - Motion (web `ddecb23`): a new value moves the fill to it over 300ms on
   `--ease-settle` (`.animation(.timingCurve(0.32, 0.72, 0, 1, duration:
   0.30), value: fraction)` on the fill), never on the first draw, and not
@@ -3042,7 +3617,9 @@ week".
   summary 118) with 6pt horizontal and 5pt vertical spacing, min width 620; on
   a phone (or a narrow iPad column) it scrolls sideways inside a horizontal
   `ScrollView` (`.scrollBounceBehavior(.basedOnSize)`), extending 6pt past the
-  card padding. Day heads 12/16 at 700 `dim`, centred, no wrap; today's at 800
+  card padding, each side fading 24pt while more of the week is hidden
+  there (`.scrollEdges(.horizontal)`, §6.5; web `7ad3c23`,
+  `watchScrollEdges(scroller, 'x')`). Day heads 12/16 at 700 `dim`, centred, no wrap; today's at 800
   `ink` ("Today"). Summary head right-aligned with 10 leading. Group title
   rows 13/18 at 700 `dim`, padding 12/4/2. Row heads: a 10pt `l.solid` dot with
   `solidRing`, the name 15/20 at 700 (truncating), an eye-slash 14pt `dim` when
@@ -3693,7 +4270,12 @@ The phone's bottom bar: Home, Trackers, Friends, You (D1).
   (Dynamic Type via the large-content viewer). The web's fix for its bar
   floating above the bottom edge in an installed PWA on iOS 26 (`base.css`,
   `display-mode: standalone`, WebKit bug 301108; P7.4) is web mechanism: a
-  native `TabView` has no such viewport, so nothing is ported.
+  native `TabView` has no such viewport, so nothing is ported. The web's
+  fade of the page into the bar's top edge (web `7ad3c23`, #176:
+  `watchContentOver`, 24px of `--page` above the bar or the running
+  clock, hidden while a page's ScrollFoot fades or keyboard focus is in
+  `<main>`) is the system's scroll edge effect under the tab bar and its
+  bottom accessory on iOS; nothing is drawn (§6.5).
 - DESTINATIONS (`shell/navIcons.jsx`): `[home "/" Home, trackers "/trackers"
   Trackers, friends "/friends" Friends, you "/profile" You]`. In Swift:
   `enum Destination: Hashable, CaseIterable { case home, trackers, friends, you
@@ -3827,6 +4409,8 @@ they are never retyped. `•` marks text a reader hears but that is not drawn.
 | DayPicker | Day • | the legend (hidden) |
 | DayPicker | Today, Yesterday, Pick a day | the chips |
 | DayPicker | Which day | the date field's label |
+| StarRating | Stars • | the default name (web `7ad3c23`); 14's sheets pass their label's words, "Your stars" |
+| StarRating | No stars • / ½ star • / 1 star • / 1½ stars • / 2 stars • … 4½ stars • / 5 stars • | its value read aloud, and a read-only row's name (`A11yText.starText`, §13; "½" is U+00BD) |
 | Field | · | between a label and its note ("How precise · fixed once you log") |
 | TextArea, NoteInput | 1 character left / 40 characters left | the count, in the last 20% (or always with `showCount`) |
 | SearchField | Search • | default field name |
@@ -3904,14 +4488,14 @@ equivalents:
 
 | Web | iOS |
 |---|---|
-| `ui-gallery.html` (sections 00-Tokens … 24-Shell) | `DesignGallery` (DEBUG builds only, reachable from a hidden row in You › Settings or a launch argument): one page per web section (Tokens with every token in the current theme and the text-on-surface contrast table; Actions; Choosing; Fields; Lists; Overlays; Data; Tiles; Check-in; Social; Shell), using Alex Rivera's sample week from `src/ui/gallery/alexWeek.jsx` as fixtures. Since `71efad6` the web's pages also show: ListRow with a long handle in a 300pt rail and PageHeader and SolidHero with a cold link's `back.link` (Lists); Tile actions held and busy (Tiles); CheckinCard with `position` and the panel column named "About Mood" (Check-in); FeedCard read only as a visitor sees it, the likes as a figure (phone) and both figures over a read-only thread (iPad) (Social). Since `ddecb23` (sections 20 to 23): RouteLine on a tile's tint (brick, `.md`, "Route of the run on Saturday, 10.2 km" with "Run" and "27.5 km this week"), on a page's surface (moss, `.lg`, "Route of the ride today, 24.3 km") and small in a History row (slate, `.sm`, beside "Sat 17" and "10.2 km · 52:10 · 5:07 /km"), the last two on a `surface` panel that sets `routeHole` `.surface`, the gallery's LOOP projected into 64×48 pad 5, 160×100 pad 7 and 320×180 pad 10; ProgressBar's `.tint` on a tile ("This month", 47.6 of 80, "At least 80 km") and on each label (30, 40 … 90 of 100); metric tiles on a Board named "Metrics" ("This week’s distance" 42.3 km, "At least 60 km", with a bar; "Pace" 2:31 "/km", "This month · at most 2:30 /km"; and loading, `Loading` named "Loading the figures" round "Speed" with a pending figure and "All time · at least 25 km/h") (Data); TrackerRow with its metric lines (Run, Ride and a Weight row without) (Tiles); AmountInput's long figures, "157.4" lb, "10.00" and "100.00" km, on a card and on a page (Check-in); FeedCard with a public route as its `media`, "Route of the run today, 12 km" (a second made-up line, an out-and-back of 140 points projected into 160×100 pad 7, brick, `.md`, `.surface`; on the phone and on the iPad card) (Social). Mirror them, and add a page or a toggle that presses a toggle action so the done mark plays, and a ProgressBar whose value a button moves |
+| `ui-gallery.html` (sections 00-Tokens … 24-Shell) | `DesignGallery` (DEBUG builds only, reachable from a hidden row in You › Settings or a launch argument): one page per web section (Tokens with every token in the current theme and the text-on-surface contrast table; Actions; Choosing; Fields; Lists; Overlays; Data; Tiles; Check-in; Social; Shell), using Alex Rivera's sample week from `src/ui/gallery/alexWeek.jsx` as fixtures. Since `71efad6` the web's pages also show: ListRow with a long handle in a 300pt rail and PageHeader and SolidHero with a cold link's `back.link` (Lists); Tile actions held and busy (Tiles); CheckinCard with `position` and the panel column named "About Mood" (Check-in); FeedCard read only as a visitor sees it, the likes as a figure (phone) and both figures over a read-only thread (iPad) (Social). Since `ddecb23` (sections 20 to 23): RouteLine on a tile's tint (brick, `.md`, "Route of the run on Saturday, 10.2 km" with "Run" and "27.5 km this week"), on a page's surface (moss, `.lg`, "Route of the ride today, 24.3 km") and small in a History row (slate, `.sm`, beside "Sat 17" and "10.2 km · 52:10 · 5:07 /km"), the last two on a `surface` panel that sets `routeHole` `.surface`, the gallery's LOOP projected into 64×48 pad 5, 160×100 pad 7 and 320×180 pad 10; ProgressBar's `.tint` on a tile ("This month", 47.6 of 80, "At least 80 km") and on each label (30, 40 … 90 of 100); metric tiles on a Board named "Metrics" ("This week’s distance" 42.3 km, "At least 60 km", with a bar; "Pace" 2:31 "/km", "This month · at most 2:30 /km"; and loading, `Loading` named "Loading the figures" round "Speed" with a pending figure and "All time · at least 25 km/h") (Data); TrackerRow with its metric lines (Run, Ride and a Weight row without) (Tiles); AmountInput's long figures, "157.4" lb, "10.00" and "100.00" km, on a card and on a page (Check-in); FeedCard with a public route as its `media`, "Route of the run today, 12 km" (a second made-up line, an out-and-back of 140 points projected into 160×100 pad 7, brick, `.md`, `.surface`; on the phone and on the iPad card) (Social). Since `7ad3c23`: ProgressBar with a mark (Data: "With a mark: where the pace stands today (D-30)", moss on its solid, "7" beside "of 24 books", 7 of 24 with the mark at 0.42, then "17 books to go, 3 books behind the pace for 31 Dec."; "A mark past the fill, on a panel", slate on a surface, "So far", 19 of 24 with the mark at 0.7); the star rating (Choosing: the demo "Star rating", its note "Books and Films (D-31): a slider in half stars, as Bookhive and Popfeed keep 1 to 10. Arrows a half, Page Up and Down a whole star, digits that many, Delete none; a press on a star’s left half gives the half.", a plum `StarRating` from 7 named "Your stars", and a kraft read-only `.sm` at 9 beside "Read only, a row’s figure: 4½ stars."); the scroll edges (Shell: the group "Scroll edges", in two phone frames a list of the twelve kinds, "Yes or no", "A count", "An amount", "A rating", "Time spent", "Notes", "A form", "A workout", "A project", "A game", "Books", "Films", above a ScrollFoot holding a full "Next" button, captioned "A flow's foot with the arrow (New tracker, first run)" and "A sticky Save: the fade alone"; a panel of the same words that scrolls, "A panel that scrolls (a sheet's body, the inspector)", and a row of them as cards that scrolls sideways, "A row that scrolls sideways (groups, the ledger, a scorecard)"). On iOS the first Shell frame passes a `hint` and shows the flashing indicator, not an arrow (§6.5), so its caption reads "A flow's foot (New tracker, first run)" and the group's note leaves out its clause on the arrow ("with hint, an arrow rises above it while a lot is hidden and the page hasn't moved, bobs twice, and goes at the first scroll"). Mirror them, and add a page or a toggle that presses a toggle action so the done mark plays, and a ProgressBar whose value a button moves |
 | per-primitive examples | `#Preview` for every primitive in light and dark, at `.large` and `.accessibility3` Dynamic Type, iPhone and iPad layout (`.environment(\.layoutMode, …)`) |
 | `scripts/design/check-tokens.mjs` | `swift test` in TrackerKit: `ContrastTests` (§3.7) and completeness; plus a lint (a build-phase script or CI grep) failing on `Color(red:`, `UIColor(red:`, `#colorLiteral`, `Color(hex:` outside `DesignSystem/Tokens/` |
-| `scripts/design/check-controls.mjs` (names, 44px targets, focus rings, modality, menus, radio groups, sliders) | an XCUITest per gallery page and per screen calling `XCUIApplication().performAccessibilityAudit()` (iOS 17+: contrast, hit region, element description, Dynamic Type, clipped text, traits), plus targeted UI tests for the adjustable number (AmountInput takes "5.9", "12", "7.35"), RatingInput (arrows never select), sheets (VoiceOver focus in, Esc closes) |
+| `scripts/design/check-controls.mjs` (names, 44px targets, focus rings, modality, menus, radio groups, sliders) | an XCUITest per gallery page and per screen calling `XCUIApplication().performAccessibilityAudit()` (iOS 17+: contrast, hit region, element description, Dynamic Type, clipped text, traits), plus targeted UI tests for the adjustable number (AmountInput takes "5.9", "12", "7.35"), RatingInput (arrows never select), sheets (VoiceOver focus in, Esc closes), and since `7ad3c23` StarRating, mirroring `choosingMore()` (check-controls L671 to L690): "Your stars" reads "3½ stars"; then, on an iPad with a hardware keyboard (`typeKey`), → "4 stars", Page Down "3 stars", End "5 stars", Home "½ star", "4" "4 stars", Delete "No stars"; a tap at a quarter of its width (`coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.5))`) "1½ stars"; the read-only one an image named "4½ stars"; and `increment()` / `decrement()` (VoiceOver's swipes) a half star each way |
 | `scripts/design/shoot-gallery.mjs`, `scripts/preview/shoot.mjs` | snapshot tests (e.g. swift-snapshot-testing) of every gallery page and screen at iPhone 390 and iPad 1366 widths in both themes, compared by eye with `docs/design/artboards/png/` and recorded as references |
 | check-controls' `SMALL_OK` (the Ledger's 37px row names, owner-kept on the web) | the audit's hit-region issue for a Ledger row name is expected only if 00 §8 I-30 keeps the 37pt pitch; then ignore that one issue by element in the audit's handler, with the reason, and nothing else |
 | P7.3's harness passes (`--axe`, `--aria`, `--focus-walk`, `scripts/preview/a11y-report.mjs`) | not ported (web tooling). Their iOS counterparts: the per-screen `performAccessibilityAudit()` above, Xcode's Accessibility Inspector for the tree, and a Full Keyboard Access walk on an iPad by hand (no stop without a focus effect, none under the tab bar, a toolbar or a staying toast, no trap) |
-| `--motion <ms,...>` frames mid-transition (P7.4) | not ported; check the step slide and the iPad place crossfade by eye in the Simulator with Slow Animations, and once with Reduce Motion on; since `ddecb23` also the done pop and check, a bar's moving fill, a toast going and the undo strip's words (§5.5). The `2ac5180` reveal frames (`--updating reload --motion`, `<name>-reveal-<ms>ms-…`) have nothing to check on iOS (§5.5) |
+| `--motion <ms,...>` frames mid-transition (P7.4) | not ported; check the step slide and the iPad place crossfade by eye in the Simulator with Slow Animations, and once with Reduce Motion on; since `ddecb23` also the done pop and check, a bar's moving fill, a toast going and the undo strip's words (§5.5); since `7ad3c23` a ScrollFoot's fade and a box's edges coming and going as the page scrolls, at both ends, and lifting when a hardware keyboard connects (§6.5). The `2ac5180` reveal frames (`--updating reload --motion`, `<name>-reveal-<ms>ms-…`) have nothing to check on iOS (§5.5) |
 | fonts loaded (`data-gallery-ready`) | a DEBUG assertion at launch that every PostScript name in §4.1 resolves |
 
 ---
@@ -3969,6 +4553,18 @@ unless noted):
     transitions and the iOS-PWA tab bar fix wait on a device). On iOS the
     native push, pop and cover need none; the step slide and the iPad place
     crossfade do (§11).
+16. **The scroll edges on iOS** (§6.5, web `7ad3c23`). Four differences
+    from the web, each decided in §6.5: the tab bar's and the toolbars'
+    fade is the system's scroll edge effect, not drawn; the flow's arrow
+    is not drawn (the scroll indicator flashes instead); the fades and
+    masks lift while a hardware keyboard is connected, not only while
+    keyboard focus is on the page; and a box's position is held to its
+    scroll range, so a bounce reads as the end it passed (the web's
+    `|position|` is there for right-to-left). The SwiftUI they rest on
+    (`onScrollGeometryChange`, `scrollIndicatorsFlash`, a mask over a
+    focus effect, the system's effect beside a safe-area inset) has its
+    declarations in 23 §6.6 (Apple's DocC, 2026-12-18); its behaviour is
+    23 §6.6's device checks 1 to 7, which A4.2 runs.
 
 Open questions for the owner (iOS-specific; the coordinator should not guess):
 
@@ -4053,7 +4649,8 @@ the names below are the built ones)
   since `71efad6` also `rise`, `sink`, `push`, `step`, `tab` and the
   `settle` curve, §5.5; since `ddecb23` the done mark's `donePopScale` 1.08
   and `donePopPeak` 0.4 of `step`, and the strip's and the toast's
-  `stripRise` 4 and `toastSink` 8).
+  `stripRise` 4 and `toastSink` 8; since `7ad3c23` the scroll edges'
+  `fadeEdge` 24 and `fadeFoot` 32, §5.3, §6.5).
 - The precomputed composites of §3.4 as `Contrast.composite(_ kind:
   LabelComposite, label:, theme:)`, tested against the generated table
   (bit-identical) and §3.4's (the rounded hex, exactly).
@@ -4077,10 +4674,12 @@ system draws them; C-23, C-24)
   what a view paints) and `labelName(_:)`.
 - 05's `TrackerGlyph.name(for:kind:) -> GlyphName` (port of
   `utils/trackerGlyph.js#glyphNameFor`: emoji code points, name words in
-  fixed order, a workout's sport, `plug` for a connected number, input
-  method, substrate, fallback `amount`). `GlyphName` is a TrackerKit
-  `String`-backed enum of the 20
-  tracker glyph names (§7, `run` … `plug`); TrackerKit cannot see the app's
+  fixed order (`film` after `book` since `7ad3c23`), a workout's sport, a
+  Books or Films tracker's `book` or `film` (14's `Library`), `plug` for a
+  connected number, input method, substrate, fallback `amount`).
+  `GlyphName` is a TrackerKit `String`-backed enum of the 21 tracker glyph
+  names (§7, `run` … `plug`, the web's `TRACKER_GLYPHS` at `7ad3c23` with
+  `film` between `project` and `plug`); TrackerKit cannot see the app's
   `ConceptIcon` (which owns `Image`), so the app maps
   `ConceptIcon(rawValue: name.rawValue)!` and a test asserts every
   `GlyphName` case has a `ConceptIcon`.
@@ -4168,6 +4767,19 @@ system draws them; C-23, C-24)
   []` → "Run" (empty lines are no details, as the web's `lines.length`
   test), and so is `lines: []` with `more: "and 2 more"` (no `more`
   without lines).
+- `starText(_ v: Double?) -> String` (StarRating, §9.4; web `7ad3c23`,
+  `StarRating.jsx#starText`; an `Int?` overload calls it): `n =
+  jsRound(v ?? 0)` (nil and NaN read as 0), "No stars" when `n < 1` or `n
+  > 10`, else the whole stars `n / 2` (left out when 0), then "½" (U+00BD)
+  when `n` is odd, then " star" when `n ≤ 2`, else " stars". 14's
+  `starWords` (the record's, `library.js`) is a separate function and says
+  nothing for no stars. Vectors (node, `scratch/stars.mjs`, the function
+  cut from `StarRating.jsx` and run as is; group "starText(v)"): 0, nil and
+  NaN → "No stars"; 1 → "½ star"; 2 → "1 star"; 3 → "1½ stars"; 4 → "2
+  stars"; 5 → "2½ stars"; 6 → "3 stars"; 7 → "3½ stars"; 8 → "4 stars"; 9
+  → "4½ stars"; 10 → "5 stars"; 11 and −1 → "No stars"; 2.4 → "1 star";
+  2.5 → "1½ stars"; 3.5 → "2 stars" (a tie rounds up); 0.5 → "½ star";
+  0.49 → "No stars"; 10.4 → "5 stars"; 10.5 → "No stars".
 
 **Geometry and values**
 - `StepValue` (AmountInput, CountInput, Stepper; the three copy one
@@ -4218,6 +4830,55 @@ system draws them; C-23, C-24)
     first strip every character but digits (and "." "," for a decimal step);
     AmountInput does not filter, so trim before `Double(_:)` (which rejects
     surrounding spaces).
+- `StarSteps` (StarRating, §9.4; web `7ad3c23`, in `StepValue.swift`; the
+  web's code is one component, `StarRating.jsx`, cut and run as is by
+  `scratch/stars.mjs`):
+  - `clamp(_ value: Double?) -> Int`: `max(0, min(10, jsRound(value ??
+    0)))`, NaN as 0. Vectors (group "value clamp"): nil → 0; 0 → 0; 7 → 7;
+    7.5 → 8; 6.5 → 7; −3 → 0; 12 → 10; NaN → 0; 10.49 → 10.
+  - `fills(_ shown: Int) -> [StarFill]` (`enum StarFill { case empty,
+    half, whole }`): star `i` is `.whole` when `shown − 2i ≥ 2`, `.half`
+    when it is 1, else `.empty`. Vectors (group "fills", 0 empty, 1 half,
+    2 whole): 0 → [0,0,0,0,0]; 1 → [1,0,0,0,0]; 2 → [2,0,0,0,0]; 3 →
+    [2,1,0,0,0]; 4 → [2,2,0,0,0]; 5 → [2,2,1,0,0]; 6 → [2,2,2,0,0]; 7 →
+    [2,2,2,1,0]; 8 → [2,2,2,2,0]; 9 → [2,2,2,2,1]; 10 → [2,2,2,2,2].
+  - `change(from v: Int, to n: Int) -> StarChange` (the web's `set`; `enum
+    StarChange: Equatable { case unchanged, set(Int?) }`): `next = n ≥ 1 ?
+    min(10, n) : nil`; `.unchanged` when `next` equals the current (`v`,
+    0 read as nil), else `.set(next)`. Vectors (group "set(n)"): (0, 0)
+    and (5, 5) unchanged; (5, 0) → nil; (0, 12) → 10; (10, 12) unchanged;
+    (3, −2) → nil. Disabled, the view calls nothing.
+  - `next(_ v: Int, key: StarKey) -> StarChange` (`enum StarKey {
+    case increment, decrement, pageUp, pageDown, home, end, clear,
+    digit(Int) }`, the digits 1 to 5): the target `v + 1`, `v − 1`, `v +
+    2`, `v − 2`, 1, 10, 0 or `d × 2`, clamped to 0…10, then `change(from:
+    v, to:)`. The view maps → ↑ to `.increment`, ← ↓ to `.decrement`, Page
+    Up and Down, Home, End, Delete, Forward Delete and "0" to `.clear`, "1"
+    to "5" to `.digit`, handles each of those (even when unchanged), and
+    leaves every other key, and any key with Option, Control or Command,
+    unhandled. Vectors (group "keys", the web's `onKeyDown` with a fake
+    event): from 7, → and ↑ give 8, ← and ↓ 6, Page Up 9, Page Down 5,
+    Home 1, End 10, Delete, Backspace and "0" nil, "1" 2, "3" 6, "5" 10;
+    "6", "a", Space and Return are not handled; → with Option or Control
+    is not handled, nor Command-"4". Handled and unchanged: 10
+    with →, Page Up or End; 1 with Home; 0 with ← or Delete; 8 with "4".
+    At the ends: 9 with Page Up gives 10; 1 with ←, and 1 or 2 with Page
+    Down, give nil; 0 with → gives 1; 0 with Page Up gives 2; nil with →
+    gives 1.
+  - `press(x: Double, width: Double) -> Int?` (the web's `at`): nil when
+    `width` is 0, else `floor(min(max(x, 0), width − 0.01) / width × 10) +
+    1`; `afterPress(_ v: Int, picked n: Int) -> StarChange` is `change(from:
+    v, to: n == v ? 0 : n)`. Vectors (group "press", a row 220 wide): x
+    −5, 0, 10 and 21.9 → 1; 22, 22.1 and 43.9 → 2; 44 and 55 → 3; 66 → 4;
+    110 → 6; 154 → 8; 197.9 → 9; 198, 219.99, 220 and 300 → 10; width 0 →
+    nil. From 0 at x 55 → 3; from 3 at 55 → nil (the value shown, cleared);
+    from 3 at 66 → 4; from 10 at 219 → nil; from 7 at 160 → 8; from 7 at
+    140 → nil; from nil at 0 → 1.
+  - The walk check-controls makes (`choosingMore()`, L671 to L690), run
+    on the same code: from 7 "3½ stars", → 8 "4 stars", Page Down 6 "3
+    stars", End 10 "5 stars", Home 1 "½ star", "4" 8 "4 stars", Delete nil
+    "No stars"; then a press at a quarter of the width, 3, "1½ stars"; the
+    read-only 9 "4½ stars". `StepValueTests` asserts it as one walk.
 - `MiniBarsGeometry`: `top`, bar height fractions with the 8pt minimum, stub,
   pending height (half or amount), today index default (last).
 - `MiniLineGeometry`: x per column, y with 12% padding, runs split at nil, last
@@ -4256,6 +4917,46 @@ system draws them; C-23, C-24)
   RouteLine. The projection itself is 09's `WorkoutRoute.projectRoute`
   (its `RouteProjection.points`, C-188), cited, not copied; this only
   places its result.
+- `ProgressBarGeometry` (ProgressBar, §9.8): `fill(value:max:)` is `max(0,
+  min(1, value / max))`, 0 when `max ≤ 0`; `mark(_ m: Double?) ->
+  Double?` (web `7ad3c23`) is nil unless `m` is finite, else `max(0,
+  min(1, m))`. The web works in percent (`pct`, `at`); these are the same
+  shares, each within 1e-12 of the web's figure over 100. Vectors (node,
+  `scratch/bar2.mjs`, the two lines cut from `ProgressBar.jsx`): 7 of 24,
+  mark 0.42 → fill 0.2916666666666667, mark 0.42; 19 of 24, 0.7 →
+  0.7916666666666666, 0.7; 0 of 1 with 0 and with 1 → 0, and the marks 0
+  and 1; 5 of 10 with −0.1 → 0.5, 0, with 1.3 → 0.5, 1, with NaN, nil or
+  infinity → 0.5, nil; 30 of 20 → 1; 5 of 0 → 0 (mark 0.5 kept); −2 of 10
+  → 0; 14.1 of 20, 0.6 → 0.705, 0.6; 1 of 3, 1/3 → 0.3333333333333333 both.
+- `ScrollEdgeState` (`DesignTokens/ScrollEdgeState.swift`, the scroll
+  edges, §6.5; web `7ad3c23`, `scrollEdges.js`; suite
+  `ScrollEdgeStateTests`): `box(position:contentLength:viewportLength:)`,
+  `footHidden(contentEnd:endPadding:barTop:)`, `footOver(hidden:)`, the
+  slack 1. Vectors (node, `scratch/edges.mjs`: `scrollEdges.js` imported
+  and run on fake elements, the hook's measure cut verbatim; the
+  sideways and bounce rows `reconcile/f10/scratch/bounce.mjs`: the web's
+  `watchScrollEdges` run on a fake box whose position is first held to
+  `0...max(room, 0)`, beside the web's own reading):
+  - group "box" (a box 400 long over 600 of content): position 0 and 1 →
+    start false, end true; 1.5, 100 and 198 → both true; 199, 199.5 and
+    200 → start true, end false. Content 400 or 401 over 400 → neither;
+    401.5 or 402 → end only. Sideways, 1000 over 300: 0 → end only; 150 →
+    both; 699 and 700 → start only. Within the range these are the web's
+    readings too.
+  - group "bounce" (the held position, §6.5; the web's `abs` reading in
+    brackets where it differs): 400 over 600, −1.5 and −30 → end only
+    (web: both); 200.5 and 230 → start only (the web's too). 400 over
+    400, −20 and 20 → neither (web: start only). Sideways, 1000 over 300,
+    −150 → end only (web: both); 750 → start only (the web's too).
+  - group "foot" (`useFootOver(16)`'s measure; content end, its padding,
+    the bar's top → hidden, over): 700, 0, 700 → 0, false; 701 → 1,
+    false; 701.5 → 1.5, true; 716 → 16, true; 717 → 17, true; 900 → 200,
+    true; 740 with 24 padding → 16, true; with 40 → 0, false; with 23 →
+    17, true; 650 → −50, false. The web's `much` (hidden > 16: false at
+    16, true at 17) drove only the arrow and is not ported, nor is
+    `flowBefore`'s walk past hidden and absolutely placed siblings (the
+    scroll view's content end is what iOS reads), nor `watchContentOver`
+    (the tab bar's fade is the system's).
 
 **Models screens feed into primitives** (owned by the screen port files, listed
 here because the design system's kinds depend on them): `tileModel`
@@ -4316,6 +5017,8 @@ model for Home, and `homeModel` (hero state and lines). 09's
 | `charts/MiniBars` … `HBar`, `ProgressBar` | `MiniBars`, `MiniLine`, `DayBoxes`, `Ring`, `TrendLine`, `MonthGrid`, `HBar`, `ProgressBar` | `Charts/*` (+ `ChartAX.swift`) |
 | `charts/RouteLine` (`ddecb23`) | `RouteLine` (+ TrackerKit `RouteLineLayout`; the `routeHole` environment) | `Charts/RouteLine.swift` |
 | `useJustDone` (`ddecb23`) | `.justDone(_:)` | `Actions/JustDone.swift` |
+| `ScrollFoot`, `scrollEdges.js` (`7ad3c23`) | `ScrollFoot`, `.scrollFoot(…)`, `.scrollEdges(_:)` (+ TrackerKit `ScrollEdgeState`; the `hardwareKeyboard` environment) | `Layout/ScrollFoot.swift`, `Layout/ScrollEdges.swift` |
+| `StarRating`, `starText` (`7ad3c23`) | `StarRating`, `StarShape` (+ TrackerKit `StarSteps`, `A11yText.starText`) | `Choosing/StarRating.swift` |
 | `Tile`, `TileSession`, `TileQuote` | `Tile`, `TileSession`, `TileQuote` | `Data/` |
 | `Ledger` | `Ledger` | `Data/Ledger.swift` |
 | `TrackerRow` | `TrackerRow` | `Data/TrackerRow.swift` |
@@ -5092,3 +5795,201 @@ existing file.
   equal to `NeutralTokens.page`) moves here, since it needs the app.
 - A4.2: add ListRow's lit-row rules (§9.6).
 - `--dur-reveal` adds nothing to the plan.
+
+### Update (2026-12-17: web 7ad3c23, #177's rest and #176)
+
+Carried to web `7ad3c23` (main). From #177 (`git diff 2ac5180 9c1794f --
+src/ui`): ProgressBar's `mark`, SolidHero's `progress.mark`, the
+gallery's `20-Data` and `src/ui/README.md`. From #176 (`git diff
+3ecea517 7ad3c23e -- src/ui scripts/design`): `StarRating.jsx` and its
+CSS, `ScrollFoot.jsx` and its CSS, `scrollEdges.js`, `base.css`,
+`tokens.css` (`--fade-edge`, `--fade-foot`), `Sheet.*`, `Inspector.jsx`,
+`Ledger.jsx`, `shell/TabBar.*`, `icons.jsx` (`film`), `index.js`, the
+gallery's `11-Choosing` and `24-Shell`, `src/ui/README.md` and
+`check-controls.mjs` (`choosingMore()`). Read too: spec.md §5 "Scroll
+edges", §8 and §10.35, the screens that call `ScrollFoot` and
+`useScrollEdges` (for §6.5's callers), and `utils/trackerGlyph.js` (the
+glyph order). This branch's HEAD is the same as `7ad3c23` for `src`,
+`scripts`, `lexicons`, `backend` and `ios/Tools`.
+
+| Section | Change | Rests on |
+|---|---|---|
+| Head, Contents | Update (2026-12-17, web `7ad3c23`): the spec follows `7ad3c23`; the files read; item 6 names §6.5 | |
+| §2 | Update (2026-12-17, web `7ad3c23`): `Layout/ScrollEdges.swift` and `ScrollFoot.swift`, `Choosing/StarRating.swift`; `hardwareKeyboard` in `Environment+Design.swift`; TrackerKit `DesignTokens/ScrollEdgeState.swift` (new), `fadeEdge`/`fadeFoot` in `DesignMetrics`, `ProgressBarGeometry` in `ChartGeometry`, `starText` in `A11yText`, `StarSteps` in `StepValue`; the suite `ScrollEdgeStateTests` | names.md (the three app paths); #176 |
+| §3.1 | Update (2026-12-17, web `7ad3c23`): `@Entry var hardwareKeyboard: Bool = false`, which lifts the scroll edges | spec §8; §6.5 |
+| §5.3 | Update (2026-12-17, web `7ad3c23`): rows `--fade-edge` 24 and `--fade-foot` 32; literal sizes for the bar's mark (2 wide, 4 past each edge, a 1.5 ring) and the stars (`.md` 44 boxes, 32 star; `.sm` 16 boxes, 14 star) | `tokens.css`, `ProgressBar.module.css`, `StarRating.module.css` |
+| §5.5 | Update (2026-12-17, web `7ad3c23`): the scroll edges' fades come and go over 120ms ease-out and stay under Reduce Motion; the arrow's motion is not ported; the mark moves at once | `ScrollFoot.module.css`, `base.css`, `tokens.css`, `ProgressBar.module.css` |
+| §6.2 | Update (2026-12-17, web `7ad3c23`): a page's flow foot is placed through `.scrollFoot`, which adds the fade | `ScrollFoot.jsx` |
+| §6.5 (new) | Update (2026-12-17, web `7ad3c23`): the scroll edges: spec §5, §8 and §10.35 quoted; the web's parts set against iOS; the system's scroll edge effect does the tab bar's and the toolbars' fade; `ScrollEdgeState`; `.scrollEdges(_:)` (a drawn mask); `ScrollFoot` and `.scrollFoot(…)` (a safe-area inset with a drawn fade); the fades lift while a hardware keyboard is connected; the flow's arrow is not drawn, the scroll indicator flashes instead; the callers by spec | `scrollEdges.js`, `ScrollFoot.*`, `base.css`, `TabBar.*`, `Sheet.*`; 00 §8 I-25; 23 §6.6; 11's `GCKeyboard` reading |
+| §7 | Update (2026-12-17, web `7ad3c23`): `ConceptIcon.film` and its row (stroke 2, the rect and the sprocket path); the glyph order gains a Books or Films tracker's own glyph before the plug | `icons.jsx`, `trackerGlyph.js` (D-31) |
+| §8.1 | Update (2026-12-17, web `7ad3c23`): StarRating's slider (one adjustable element, its words as the value) and its read-only image | `StarRating.jsx` |
+| §8.2 | Update (2026-12-17, web `7ad3c23`): the scroll edges lift for the keyboard | spec §8 |
+| §9.2 | Update (2026-12-17, web `7ad3c23`): InspectorPanel's body takes `.scrollEdges()`; entries for ScrollFoot and the scroll edges, pointing at §6.5 | `Inspector.jsx`, `ScrollFoot.jsx`, `scrollEdges.js` |
+| §9.4 | Update (2026-12-17, web `7ad3c23`): StarRating: signature, `StarShape`, geometry, fills, a tap's half or whole star and clearing, the iPad pointer's preview, the hardware keys, the change rule, a `.selection` haptic (iOS only), read only, accessibility, contrast | `StarRating.jsx`, `StarRating.module.css`, check-controls L671 to L690; §5.7 |
+| §9.6 | Update (2026-12-17, web `7ad3c23`): SolidHero's `progress` carries `mark`, passed to its on-solid bar | `SolidHero.jsx` (#177) |
+| §9.7 | Update (2026-12-17, web `7ad3c23`): SheetScaffold's body takes `.scrollEdges()`; the web's body scroll padding is not ported | `Sheet.jsx`, `Sheet.module.css`; `ReportSheet.module.css`'s own fade retired |
+| §9.8 | Update (2026-12-17, web `7ad3c23`): ProgressBar's `mark: Double?`: where the tick stands, its geometry, tick and ring by tone, no animation, hidden; `fill` through `ProgressBarGeometry` | `ProgressBar.jsx`, `ProgressBar.module.css` (#177), `TrackerBody.jsx#TrackerFigure` |
+| §9.9 | Update (2026-12-17, web `7ad3c23`): Ledger's sideways scroller takes `.scrollEdges(.horizontal)` | `Ledger.jsx` |
+| §9.12 | Update (2026-12-17, web `7ad3c23`): the tab bar's fade (`watchContentOver`) is the system's scroll edge effect | `TabBar.jsx`, `TabBar.module.css` |
+| §10 | Update (2026-12-17, web `7ad3c23`): StarRating's "Stars" and its value words | `StarRating.jsx` |
+| §11 | Update (2026-12-17, web `7ad3c23`): the gallery's mark specimens (Data), the star rating (Choosing) and the scroll edges (Shell, its first frame without the arrow); a StarRating UI test mirroring `choosingMore()`; the scroll edges in the motion row | gallery `20-Data`, `11-Choosing`, `24-Shell`; check-controls |
+| §12 | Update (2026-12-17, web `7ad3c23`): known gap 16, the scroll edges' three iOS differences and the unverified SwiftUI | §6.5 |
+| §13 | Update (2026-12-17, web `7ad3c23`): `DesignMetrics.fadeEdge`/`fadeFoot`; `GlyphName` has 21 cases, `film` between `project` and `plug`; `starText` (22 vectors), `StarSteps` (clamp 9, fills 11, change 6, keys 35, press 25, the check-controls walk of 9 readings), `ProgressBarGeometry` (14), `ScrollEdgeState` (box 16, foot 10) | `scratch/stars.mjs`, `bar2.mjs`, `edges.mjs` (below) |
+| Appendix | Update (2026-12-17, web `7ad3c23`): rows for `ScrollFoot`/`scrollEdges.js` and `StarRating`/`starText` | |
+| §6.5 | Update (2026-12-17, web `7ad3c23`): `.scrollEdges`' mask and `ScrollFoot`'s fade are drawn by this file, measured with `onScrollGeometryChange` over `ScrollEdgeState`, never setting or wrapping `scrollEdgeEffectStyle` (the native chrome's, `.automatic`); Edit profile's foot is a `.scrollFoot` only when 13 draws one rather than its sheet's toolbar | the reconcile's correction to names.md; 13 §15.1, §15.2 item 8 |
+| §8.1 | Update (2026-12-17, web `7ad3c23`): the `mobileAutofocus` exceptions gain a book's or film's search field that a tap on Back brings back (the keyboard rises) | `BookSheet.jsx`, `FilmSheet.jsx` (`back`: `requestAnimationFrame(() => fieldRef.current?.focus())`), `mobileAutofocus.js#autoFocusedField`; 14 §9.3 |
+| §9.2 | Update (2026-12-17, web `7ad3c23`): the scroll edges' entry says the mask is drawn and measured, not `scrollEdgeEffectStyle` | §6.5 |
+| §9.4 | Update (2026-12-17, web `7ad3c23`): DayPicker binds TrackerKit's `DayChoice` (05's `TrackerPageLog.swift`) and the app declares none (C-25); `range` is `PartialRangeThrough<Date>` (the web's `max`; the anatomy's `…today`); `legend`, `labels` and `dateHint` defaults; the date field labelled `labels.field` | `DayPicker.jsx`, `LogSheet.jsx`, `FilmSheet.jsx`; 05 §3 (`DayChoice`, `logDate(for:picked:now:cal:)`); 14 §8.3 |
+| §9.5 | Update (2026-12-17, web `7ad3c23`): `ConceptTextArea`'s cap is a browser's `maxLength`: growth past it is undone (cut to the cap from within it, put back from over it), a value already over it is never cut, lengths in UTF-16 units | `TextArea.jsx` (`maxLength` on the `<textarea>`, `CharCount`'s `Math.max(0, max - length)`); 14 §9.6 |
+| §9.6 | Update (2026-12-17, web `7ad3c23`): ListRow's drawn slots, a second initialiser taking `subtitle` and `value` as views with `a11yValue`; the enums named `ListRowSize`, `ListRowVariant`, `ListRowDensity`; the accessibility bullet reads `a11yValue` | `ListRow.jsx`, `ListRow.module.css` (`.text`, `.subtitle`, `.value`, `.hasSub`), `LibraryParts.jsx` (`BookRow`, `FilmRow`), `Library.module.css` (`.lines`, `.bar`); 14 §6.3, §6.4, §10.2 |
+| §9.7 | Update (2026-12-17, web `7ad3c23`): SheetScaffold's head in full (`HStack(spacing: 12)` padded 0 6; top-aligned with the titles 4 down and the description 4 below without a leading; centred, nothing above, the description straight under with one; the × 6pt into the padding; no top margin on iPad); one rule for a foot `Close` beside the ×: the web's words sheet by sheet, both stay, the foot's carries `.cancelAction` | `Sheet.jsx`, `Sheet.module.css` (`.head`, `.withLeading`, `.titles`, `.desc`, `.close`, `.responsive .head`); `LogSheet.jsx`, `LibrarySheet.jsx`, `BookSheet.jsx`, `FilmSheet.jsx`, `ReportSheet.jsx`, `MatchSheet.jsx`, `ImportSheet.jsx`, `PhotoViewer.jsx`, `SettingsRows.jsx` L534; 24 §8.6; 14 §9.1, §9.2 |
+| §6.5 | Reconcile (2026-12-17, web `7ad3c23`): `ScrollEdgeState.box` holds the position to `0...max(room, 0)`, so a bounce reads as the end it passed (no start fade on a pull past a box's top, none at either end of a box whose content fits); iOS takes no `abs`, the web's being there for a right-to-left `scrollLeft`; `footHidden` takes the offset as it is (decided here, not a ruling) | `scrollEdges.js` (`watchScrollEdges`: "Sideways in a right-to-left page counts down from 0."); spec §5 ("a page at its end shows none"); 23 §6.6 (`contentOffset` "may extend before zero … when rubber banding") and its device check 1 |
+| §6.5, §12 item 16 | Reconcile (2026-12-17, web `7ad3c23`): `safeAreaBar` and `onScrollGeometryChange` cite their declarations in 23 §6.6, not "23's verified list"; each **[unverified]** names its device check there (1 the offsets, 2 a `List`, 4 the indicator flash, 6 the system's effect beside a bar, 7 a mask over the focus effect); item 16 lists the held position as a fourth difference and its SwiftUI as 23 §6.6's checks 1 to 7 | 23 §6.6 ("Scroll edges: what 10 §6.5 rests on", Apple's DocC, 2026-12-18) |
+| §9.6 | Reconcile (2026-12-17, web `7ad3c23`): ListRow's drawn slots: 14 §6.3's bar sits 8 below the last line (the column's 2 and the bar's own 6), at most 220 wide | `Library.module.css` (`.lines` gap 2px, `.bar` margin-top 6px, max-width 220px), `LibraryParts.jsx` (`BookRow`: the bar inside `.lines`); 14 §6.3 |
+| §13 | Reconcile (2026-12-17, web `7ad3c23`): `ScrollEdgeState`'s group "box" reads its sideways rows from the leading edge (0, 150, 699, 700; the web's −150, −699, −700 were its right-to-left reading); a new group "bounce", 8 rows, with the web's reading beside the 5 that differ | `reconcile/f10/scratch/bounce.mjs` (below) |
+
+Checked and already carried, no change: `starText` (10's, §13) beside
+14's `Library.starWords` (the record's), §13 says so; ProgressBar's
+`mark` (§9.8) and SolidHero's `progress.mark` (§9.6); `ConceptIcon.film`
+(§7); `.scrollFoot`'s `background` comment (§6.5: `Palette.page` on a
+phone, `Palette.surface` or `Palette.canvas` on iPad, each screen's CSS
+at `7ad3c23`). Not this file's: the `.onCard` card inside a chosen
+ChoiceCard is `settings/Form.module.css`'s, a screen's style that 12
+§10.6 draws itself; `src/ui/` has no such primitive.
+
+Checks run for this pass (scratch under `s09p10/10w/scratch/`, nothing
+written to the repo; Node 22 at `/opt/node22/bin/node`,
+`TZ=Europe/London`; none of these vectors reads a date):
+- `git diff --stat 7ad3c23e HEAD -- src scripts lexicons backend
+  ios/Tools`: empty.
+- `node scripts/design/check-tokens.mjs`: "520 contrast checks in 2
+  themes x 7 labels, 724 source files scanned (hex allowed only in
+  src/ui/tokens.css). All passed."
+- `node ios/Tools/export-tokens.mjs` on a `git archive` of HEAD: "61
+  neutral tokens and 4 shadow colours, 7 labels × 15 roles, 520 contrast
+  checks (matching scripts/design/check-tokens.mjs), 3 files, 0 written".
+  `--fade-edge` and `--fade-foot` are sizes, so no generated file
+  changes; the three generated files are identical to the repo's.
+- `stars.mjs`: `starText`, the value clamp, `set`, `at` and `onKeyDown`
+  cut from `StarRating.jsx` and run as is (fake events and a fake box
+  220 wide); the groups "starText(v)", "value clamp", "fills", "keys",
+  "check-controls L671-L690 walk", "press" and "set(n)" give §13's
+  vectors. `star-path.mjs`: the star's ten absolute points (§9.4).
+- `bar.mjs` and `bar2.mjs`: the `pct` and `at` lines cut from
+  `ProgressBar.jsx`; the Swift shares agree with the web's percent within
+  1e-12 for all 14 rows.
+- `edges.mjs`: `scrollEdges.js` imported and run on fake elements
+  (`watchScrollEdges`, `watchContentOver`), `useFootOver`'s measure with
+  `hiddenUnder` and `flowBefore` cut verbatim; the groups "box", "foot"
+  and "tab bar" (the last not ported).
+- `scripts/design/check-controls.mjs` was not run (it needs Playwright,
+  which is not installed here); its StarRating rows (L671 to L690) were
+  reproduced on the component's own code above.
+
+Not verified: no SwiftUI was compiled (no Apple SDK on Linux):
+`onScrollGeometryChange` and its offsets, `scrollIndicatorsFlash`, a mask
+over the system's focus effect, the system's scroll edge effect beside a
+`safeAreaInset` bar, a VoiceOver double-tap on StarRating, and
+`onContinuousHover` (§6.5, §9.4, §12 item 16). Their declarations are in
+23 §6.6 (Apple's DocC, fetched 2026-12-18); their behaviour is its device
+checks 1 to 7, a bounce's offsets among them (check 1).
+
+The reconcile's `bounce.mjs` (scratch `s09p10/reconcile/f10/scratch/`,
+Node 22, `TZ=Europe/London`; no date read) imports `src/ui/scrollEdges.js`
+and runs `watchScrollEdges` on fake boxes twice per row: on the position
+as given (the web) and on the position held to `0...max(room, 0)` (iOS).
+24 rows: the 16 in range agree; of the 8 out of range, 5 differ (a pull
+before zero, and a box whose content fits pulled either way).
+
+### For 00 and the README (web 7ad3c23)
+
+**New Swift files for 00 §4.1**
+
+| Path | Contents | Owner | Suite |
+|---|---|---|---|
+| `ios/Tracker/DesignSystem/Layout/ScrollEdges.swift` | `.scrollEdges(_ axis: Axis = .vertical)`, its modifier and `EdgeFade` (§6.5) | 10 | previews; the gallery |
+| `ios/Tracker/DesignSystem/Layout/ScrollFoot.swift` | `ScrollFoot`, `.scrollFoot(background:endPadding:hint:_:)` (§6.5) | 10 | previews; the gallery |
+| `ios/Tracker/DesignSystem/Choosing/StarRating.swift` | `StarRating`, `StarRating.Size`, `StarShape` (§9.4) | 10 | previews; the gallery; the UI test in §11 |
+| TrackerKit `DesignTokens/ScrollEdgeState.swift` (new) | `ScrollEdgeState` (`box`, `footHidden`, `footOver`, `slack`, `none`) | 10 | `ScrollEdgeStateTests` |
+| TrackerKit `DesignTokens/StepValue.swift` (existing file, new types) | `StarSteps` (`clamp`, `fills`, `change`, `next`, `press`, `afterPress`), `StarKey`, `StarChange`, `StarFill` | 10 | `StepValueTests` |
+| TrackerKit `DesignTokens/A11yText.swift` (existing file) | `starText(_:)` (`Double?` and `Int?`) | 10 | `A11yTextTests` |
+| TrackerKit `DesignTokens/ChartGeometry.swift` (existing file, new type) | `ProgressBarGeometry` (`fill(value:max:)`, `mark(_:)`) | 10 | `ChartGeometryTests` |
+| TrackerKit `DesignTokens/DesignMetrics.swift` (existing file) | `fadeEdge` 24, `fadeFoot` 32 | 10 | |
+
+`Environment+Design.swift` (existing) gains `hardwareKeyboard`.
+
+**00 §4.6:** a new suite, `Tests/TrackerKitTests/Design/ScrollEdgeStateTests.swift`;
+`StepValueTests`, `A11yTextTests` and `ChartGeometryTests` gain the cases
+§13 lists.
+
+**00 §4.1's `GlyphName` row** (05's `Util/Trackers/TrackerGlyph.swift`):
+21 cases in `TRACKER_GLYPHS` order, `film` between `project` and `plug`.
+The unbuilt export script for the custom glyph assets (§7) takes `film`
+with the rest.
+
+**Rulings and owner questions:** none. The scroll edges' split (the
+system's effect for the native chrome, drawn fades for Concept D's own
+bars and boxes), the hardware-keyboard lift, the arrow not drawn and a
+box's position held to its scroll range (a bounce reads as the end it
+passed; the reconcile) are this spec's own decisions (§6.5), under 00 §8
+I-25's default and §1.
+
+**Build plan**
+- **K2.9:** add `ScrollEdgeState`, `StarSteps`, `A11yText.starText`,
+  `ProgressBarGeometry` and `DesignMetrics.fadeEdge`/`fadeFoot`, with
+  §13's vectors (and `ScrollEdgeStateTests`).
+- **A4.2:** add StarRating, `ScrollFoot` and `.scrollFoot`,
+  `.scrollEdges` (on SheetScaffold's and InspectorPanel's bodies and the
+  Ledger), ProgressBar's mark and SolidHero's `progress.mark`, the `film`
+  glyph asset, the gallery's new specimens (§11) and the StarRating UI
+  test; check on a device what §6.5 and §12 item 16 mark unverified
+  (23 §6.6's device checks 1 to 7).
+  Also (the reconcile): ListRow's drawn-slot initialiser (§9.6),
+  DayPicker over TrackerKit's `DayChoice` with `range:
+  PartialRangeThrough<Date>` (§9.4, after 05's `TrackerPageLog`),
+  `ConceptTextArea`'s cap (§9.5), SheetScaffold's head with and without a
+  leading and the foot `Close` rule (§9.7); a gallery specimen each for a
+  sheet with a leading and a row with drawn slots.
+- **A4.3:** the shell sets `hardwareKeyboard` at the scene root (11).
+
+**For other specs** (each carries its own; listed here so the reconcile
+can check)
+- 11: set `EnvironmentValues.hardwareKeyboard` at the scene root from
+  `GCKeyboard.coalesced != nil` (not gated by the shortcuts setting); its
+  feet use `.scrollFoot` (the check-in summary, a check-in setup's Save,
+  first run with `hint: step`, the landing, the public bar on iPhone).
+- 12: `.scrollFoot` on New tracker (`hint: step`), a tracker's settings
+  Save and the tracker page's sticky foot; `.scrollEdges(.horizontal)` on
+  the scorecard's rounds table and cricket board; the head's and the
+  inspector figure's bar take `mark` (12's `heroModel` progress).
+- 13: `.scrollFoot` on a challenge's foot, Groups' phone foot, Start
+  something together (`hint: step` on the step foot, none on the "is
+  ready" foot) and Edit profile; `.scrollEdges(.horizontal)` on the
+  Friends groups row; the report sheet drops its own fade and hairline
+  (SheetScaffold's body fades).
+- 14: `StarRating` (10 §9.4) in the book and film sheets with `label:
+  "Your stars"`, and read only `.sm` as a row's value; its sheets'
+  bodies fade through SheetScaffold. From the reconcile: §6.3's book
+  rows and §6.4's diary and watch rows use ListRow's drawn-slot
+  initialiser (§9.6: `ListRow(title:a11yValue:chevron:target:size:current:variant:density:leading:subtitle:value:trailing:)`,
+  `a11yValue` §10.2's reading) in place of drawing to `.lg`'s measure
+  (a watch row, whose subtitle is text or absent, may keep the text
+  form); §8.3's `DayPicker` passes `range: ...today` (§9.4); §9.6 and
+  §9.2 cite 10 §9.5's cap and §9.7's foot `Close` rule as decided, and
+  §9.1 cites §9.7's leading head.
+- 11, 12, 13: a sheet with a foot `Close` beside the × (11 §8.2's
+  refusals; 12's import sheet when the tracker is gone, the match sheet,
+  the photo viewer; 13 §3.2's not-set-up report sheet) follows §9.7's
+  rule: both stay, the foot's `Close` carries
+  `.keyboardShortcut(.cancelAction)`. 11 §8.2's `DayPicker` binds 05's
+  `DayChoice` (§9.4).
+- README: Phase 4's A4.2 item cites the Ledger's `.scrollEdges` at
+  "10 §6.5, §9.6"; the Ledger is §9.9 (SolidHero, also named there, is
+  §9.6).
+- 23: §6.6 carries the declarations of `onScrollGeometryChange`,
+  `scrollIndicatorsFlash`, `onContinuousHover`, `safeAreaBar` and the
+  mask, and device checks 1 to 7 for their behaviour. Check 1's last
+  sentence follows §6.5's held position: `ScrollEdgeState.box` holds the
+  position to the scroll range, so a pull past a box's top should show no
+  start fade while it bounces, and a box whose content fits none at all;
+  check that the offsets run before zero there, as DocC says.

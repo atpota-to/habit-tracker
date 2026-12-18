@@ -13,7 +13,9 @@
 // or `9007199254740993.0`, is read through its `Double` and printed as JS
 // prints it), and a lone surrogate escape (`"\ud800"`), which a Swift
 // `String` cannot hold, reads as U+FFFD, what the JS string becomes when it
-// is sent.
+// is sent. One difference drops what the JS keeps: a negative zero (`-0`,
+// `-0.0`, `-0e5`) reads as `.int(0)`, in the Codable decoder too, where
+// `JSON.parse` keeps -0; no stored record holds one (01 §4.2).
 //
 // `encoder` and `decoder` (Foundation's, for `Codable` types such as the
 // snapshot) read and write the same values with these differences from
