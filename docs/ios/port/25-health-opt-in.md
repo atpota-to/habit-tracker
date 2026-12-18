@@ -9,7 +9,9 @@ iPhone User Guide for iOS 27. Sources and the verification log are at the
 end. Updated 2026-12-16 for the web at `ddecb23` (Phase 8: units, private
 form columns, workouts and routes, and the web's privacy page), and
 2026-12-17 for the web at `2ac5180` (P9.1, several accounts on one device,
-and the Atmosphere wording); the update log at the end lists what changed.
+and the Atmosphere wording), then for the web at `7ad3c23` (main after
+#177, P9.2 and P9.3, and #176, P10 Books and Films); the update log at the
+end lists what changed.
 
 Tags: **[27]** new in the iOS 27 SDK; **[unverified]** not confirmed in a
 primary source, check on a device.
@@ -501,8 +503,10 @@ first-run Health preset (`steps`, `sleep`, `meditated` for Meditation,
 
 ### 3.2 New tracker (12 §11): *From Apple Health*
 
-- **Step 1** gains a wide, outlined card under *From another app*, only
-  where Apple Health is available: `From Apple Health` / `Fills in from
+- **Step 1** (05's twelve `KINDS`, Books and Films last after A game,
+  then the wide *From another app* card, 12 §11) gains a wide, outlined
+  card under *From another app*, only where Apple Health is available:
+  `From Apple Health` / `Fills in from
   steps, sleep, workouts and more` (icon `ConceptIcon.health`, an SF Symbol,
   §11.5; never the Apple Health icon). `KindID.health`; deep link
   `/trackers/new?kind=health`.
@@ -1002,6 +1006,14 @@ only copying) skips the outcome and toasts `Saved.` or the stop toast.
 - Shown when the tracker has a link this device knows, or when Apple Health
   is available here and `HealthPresets.candidates(for:)` is non-empty. A
   project, game or journal with no mapping shows no section.
+- A connected tracker has no candidates and no section: 20 §10's
+  `health` link never sits beside a `connection`, so
+  `candidates(for:)` is empty for a tracker made From another app and
+  for Books and Films (P10, D-31; 14), whose connection is fixed at
+  create. Books' and Films' settings draw 14's `LibrarySectionView` in
+  *From another app*'s place (the web's `TrackerSettings.jsx`:
+  `libraryOf(tracker) && <LibrarySection …/>`), so neither offers Apple
+  Health.
 - Also affected elsewhere on the page: *How it's logged* reads `Filled in
   from Apple Health` with the lock `To log it by hand, stop it filling in
   from Apple Health.`; a free-text unit and its precision lock `Fixed while
@@ -1359,7 +1371,8 @@ public enum HealthPresets {
     public static func preset(_ id: String) -> HealthPreset?
     public static func firstRun(ideaKey: String) -> HealthPreset?    // steps, sleep, meditation→meditated, weight
     public static func candidates(for tracker: TrackerRef) -> [HealthPreset]  // via HealthMapping (20 file, new: §11.2);
-                                                                              // a workout tracker: its sport's preset only
+                                                                              // a workout tracker: its sport's preset only;
+                                                                              // [] for a tracker with a connection (§5.1)
 }
 
 // Util/Health/HealthAccess.swift (owner 25): the seam to HealthKit's status calls; the app's
@@ -1807,6 +1820,17 @@ R6 WB with `tracker.reader` another URI → `.skip(.notReader)`; R7 WB →
 `.skip(.archived)` (archived first); R9 WB with `tracker.scope` B →
 `.read(toOutbox: false)` (`widened` holds the copy, never the read).
 
+**Candidates** (`HealthPolicyTests`; no JS counterpart, §5.1): K1 a number
+`value` tracker, unit `ml`, `dimension: volume`, no `connection` →
+`candidates(for:)` is non-empty (water among them); K2 K1's record with a
+`connection` added (`app.bsky.feed.post`, `count`; a record 07
+`cleanMeasure` would never write, so the test builds it) → `[]`, the
+connection read before the unit; K3 a Books tracker as
+05 `pickLibrary` builds it (`unit: books`, `scale: 0`, `connection:
+{ collection: buzz.bookhive.book, metric: count, dateField: finishedAt,
+filters: [{ path: status, op: eq, equals: buzz.bookhive.defs#finished }]
+}`) → `[]`.
+
 **State**
 
 | # | Input | Expected |
@@ -2011,7 +2035,8 @@ medical data"; **Fitness** is "Fitness and exercise data".
 | A build that offers copying (even off by default: the label describes the app, and optional disclosure needs collection "only in infrequent cases", which a daily copy is not; Apple adds "data collected on an ongoing basis after an initial request for permission must be disclosed") | **Health** and **Fitness**: Data Linked to You (the DID), purpose App Functionality, not used for tracking |
 | Independently of Apple Health: what people type into health trackers (weight, mood, runs) is indexed by the AppView, which this app's developer runs | already "user provided health … data": Health and Fitness should be declared now, with User ID, Name, Photos or Videos and Other User Content, each Linked, App Functionality. **C-80's "empty until I-12" understates the label**; the owner (or counsel) confirms |
 | Sensitive Info ("pregnancy or childbirth information", …) | not declared: sensitive types never leave the device |
-| A build that can copy workout routes (routes Public or A private space, §2.2) | **Precise Location**: Data Linked to You, App Functionality, not used for tracking (I-106). A public route reaches the developer's AppView (`sql/026_routes.sql` keeps the polyline), and its points are latitude and longitude at five decimal places (09 `route`, precision 5), which reads as Apple's Precise Location **[unverified: Apple's wording of the category, from memory]**. A private route reaches only the person's host, which this app's developer doesn't run. The web's file import already publishes routes, so the owner may want this row whatever the iOS app does |
+| A build that can copy workout routes (routes Public or A private space, §2.2) | **Precise Location**: Data Linked to You, App Functionality, not used for tracking (I-106). A public route reaches the developer's AppView (`sql/026_routes.sql` keeps the polyline), and its points are latitude and longitude at five decimal places (09 `route`, precision 5), which is Apple's Precise Location ("the same or greater resolution as a latitude and longitude with three or more decimal places", App privacy details and the manifest reference, read 2026-12-18). A private route reaches only the person's host, which this app's developer doesn't run. The web's file import already publishes routes, so the owner may want this row whatever the iOS app does |
+| A build that offers 14's book and film search (`Find a book`, `Title, author or ISBN`; `Find a film`, `A film’s title`): the words typed go from the device to Bookhive's `buzz.bookhive.searchBooks` or Wikidata's SPARQL endpoint with no account and no key, never through the backend (14 §0 item 7, §2.8) | **Search History** (Apple: "Information about searches performed in the app"): Data Not Linked to You, App Functionality, not used for tracking. This is I-12's third item, declared by its default while the owner's confirmation is pending (§12). The case against declaring it: Apple's third-party partners are those "whose code you’ve added to your app", and Bookhive and Wikidata are services the app calls, not code in it. Not linked: the request carries no account, DID or handle. The policy's *Services we rely on* already says the words go to Bookhive's or Wikidata's search (24 §9.5) |
 
 `Tracker/Resources/PrivacyInfo.xcprivacy`, `NSPrivacyCollectedDataTypes`
 (keys verified against Apple's manifest reference):
@@ -2025,10 +2050,19 @@ medical data"; **Fitness** is "Fitness and exercise data".
   <array><string>NSPrivacyCollectedDataTypePurposeAppFunctionality</string></array>
 </dict>
 <!-- and the same dictionary with NSPrivacyCollectedDataTypeFitness; once the owner confirms
-     the row above, one each for NSPrivacyCollectedDataTypeUserID, …Name, …PhotosorVideos
+     the table's third row, one each for NSPrivacyCollectedDataTypeUserID, …Name, …PhotosorVideos
      and …OtherUserContent (Linked, not Tracking, AppFunctionality), so the manifest and
      the App Store Connect answers match; with I-106's default, one more for
-     NSPrivacyCollectedDataTypePreciseLocation [unverified key name] -->
+     NSPrivacyCollectedDataTypePreciseLocation -->
+<!-- Search History (the table's last row): I-12's third item, by its default while the
+     owner's confirmation is pending; the one entry here that is not Linked -->
+<dict>
+  <key>NSPrivacyCollectedDataType</key><string>NSPrivacyCollectedDataTypeSearchHistory</string>
+  <key>NSPrivacyCollectedDataTypeLinked</key><false/>
+  <key>NSPrivacyCollectedDataTypeTracking</key><false/>
+  <key>NSPrivacyCollectedDataTypePurposes</key>
+  <array><string>NSPrivacyCollectedDataTypePurposeAppFunctionality</string></array>
+</dict>
 ```
 
 The widget's manifest is unchanged (the widget reads a local snapshot and
@@ -2055,7 +2089,7 @@ are handled (§2.2, §2.6).
 **What the web's page says today** (#168: `src/constants/legal.js`'s
 `PRIVACY`, drawn at `/privacy` by `src/screens/legal/LegalPage.jsx`, public
 signed out; quoted at `ddecb23`, and every quoted sentence is the same at
-`2ac5180` and on this branch, checked 2026-12-17). It names neither Apple
+`2ac5180` and at `7ad3c23`, main, checked 2026-12-17). It names neither Apple
 Health nor HealthKit. What it already says
 that an Apple Health section builds on:
 
@@ -2090,8 +2124,9 @@ that an Apple Health section builds on:
   the accounts it has signed in with: `**Accounts on this device.** The
   browser also lists the accounts you’ve signed in with on it (each one’s
   handle, name and picture, all public, and when it was last used there),
-  …`; *Services we rely on*: no Apple Health (on this branch it also names
-  `Apple’s App Store`, for support in the iOS app, 24).
+  …`; *Services we rely on*: no Apple Health (it also names `Apple’s App
+  Store`, for support in the iOS app, 24, and Bookhive and Wikidata, for
+  Books' and Films' searches, 14).
 
 **What F7.3 must add** (a web change, for the owner: it goes into
 `legal.js` in its own block format, with `POLICY_DATE` moved on, before an
@@ -2532,6 +2567,11 @@ Owner questions (the build uses each default until answered):
 - **App Review fallback.** If review objects to copying, ship with
   `FeatureFlags.healthCopying = false`. **Default: submit with copying on and
   §10.3's notes.**
+- **Search History on the label** (I-12's third item). Whether 14's book
+  and film searches, the words sent from the device to Bookhive's or
+  Wikidata's search with no account, count as Search History on the label
+  and in the manifest (§10.4). **Default: declare it, not linked, App
+  Functionality, not tracking.**
 - **I-101 What a copy consent covers on a workout tracker** (§2.6).
   (a) The receipt records the copy scope, and a setting that would put
   more into the account holds copying on that device (`widened`) until the
@@ -3259,3 +3299,55 @@ distance number tracker); `FieldsEditor.jsx`'s Measures row and Unit options. Co
 Still unverified after this pass: every Apple name (no SDK), the Swift (not compiled), the other
 specs' Swift names listed above, and the composed workout sentences (W14 to W17, W19 to W21),
 which are this spec's words around the JS strings and have no web counterpart.
+
+### Update (2026-12-17: web 7ad3c23, #177's rest and #176)
+
+Read with `git diff 2ac5180 9c1794f` (#177) and `git diff 3ecea517 7ad3c23e` (#176) on every web
+file this spec cites. Nine moved. `trackerForm.js` (#176's `KINDS`: Books and Films after A game,
+twelve kinds, checked with Node 22) and `TrackerSettings.jsx` (#176: Books' and Films' settings
+draw `LibrarySection` in From another app's place) reach §3.2 and §5.1. `legal.js` (#176's Books
+and films, and Bookhive and Wikidata lines) reaches §10.5's services line; every sentence §10.5
+quotes is still in `legal.js` at `7ad3c23` (12 of 12,
+`/tmp/claude-0/s/917178381920/scratchpad/s09p10/small-w/q25.mjs`). The rest need nothing:
+`Tracker.jsx` (#176: the sticky foot is a `ScrollFoot`, 10's), `challenge.js` (#177: a joined
+tracker's own goal counts over the challenge's days, not from its own start; `TEMPLATE_KEYS`
+unchanged, still without `health`), `checkinFlow.js` (#177's pace words; `importedRowsOn`
+byte-identical), `onboardingPresets.js` and `trackerDraft.js` (#177: day-stamped deadlines on the
+reading presets, and Athlete's run a total for the month, `period: month`, `scope: current`, in
+place of a deadline; none of §3.1's Health presets, and the route and
+column words unchanged), and `trackerStore.js` (`challengeSelfProgress` byte-identical; the
+`!agent || !did` guard §9's sync steps cite is unchanged; #176's `records` and `capped` are the
+library path, 20 §7.3). The pace toward a goal (#177) reads the entries the goal engine already
+reads, so a Health-linked tracker's pace reads what its goal reads (§9.5 item 3's view in the
+app; §3.6's glance entries on glance surfaces, where 21 prints no pace) with nothing new here.
+
+| Section | Change | Rests on |
+|---|---|---|
+| Header | Update (2026-12-17, web `7ad3c23`): the spec follows the web at `7ad3c23` | this log |
+| §3.2 | Update (2026-12-17, web `7ad3c23`): step 1 is 05's twelve `KINDS`, Books and Films last after A game, then the wide *From another app* card; the Apple Health card still sits under it | `trackerForm.js#KINDS`, `AUTO_KIND` (Node 22: 12 kinds, `books` "Kept in Bookhive" and `films` "Kept in Popfeed" last); `Steps.jsx#KindGrid` |
+| §5.1 | Update (2026-12-17, web `7ad3c23`): a connected tracker (From another app, Books, Films) has no candidates and no section, since 20 §10's `health` never sits beside a `connection`; Books' and Films' settings draw 14's `LibrarySectionView` in From another app's place | 20 §10; `TrackerSettings.jsx` (`libraryOf(tracker) && <LibrarySection …/>`, `isConnectable(tracker) && !libraryOf(tracker)`) |
+| §9.4 | Update (2026-12-17, web `7ad3c23`): `candidates(for:)`'s comment: `[]` for a tracker with a connection | §5.1 |
+| §9.6 | Update (2026-12-17, web `7ad3c23`): **Candidates** K1 to K3 (Swift only): with a `connection`, or a Books tracker's fixed one, `candidates(for:)` is `[]` | §5.1; `library.js#libraryConnection('books')` (Node 22) |
+| §10.5 | Update (2026-12-17, web `7ad3c23`): the quotes checked at `7ad3c23`, main; *Services we rely on* also names Bookhive and Wikidata (14) | `src/constants/legal.js` at `7ad3c23` (line 91) |
+| §10.4 | Reconcile (2026-12-17, web `7ad3c23`): a **Search History** row for 14's book and film search (Data Not Linked to You, App Functionality, not tracking), declared by the default of I-12's third item while the owner's confirmation is pending, with the case against declaring it (Apple's third-party partners are those "whose code you’ve added to your app"); the manifest gains its dictionary, `NSPrivacyCollectedDataTypeSearchHistory` with `NSPrivacyCollectedDataTypeLinked` false | packet (r00); 00 I-12 (third item), C-80 and §2's privacy manifests row; `catalogService.js` (no account, no key, never the backend); `library.js` (`find`, `findHint`); 14 §0 item 7, §2.8; `legal.js` line 91; Apple's App privacy details and `NSPrivacyCollectedDataType` reference (fetched 2026-12-18) |
+| §10.4 | Reconcile (2026-12-17, web `7ad3c23`): Precise Location's wording and the key `NSPrivacyCollectedDataTypePreciseLocation` are confirmed and lose their **[unverified]** tags; the manifest comment names "the table's third row" for the four rows I-12's first item waits on | the same two Apple pages (fetched 2026-12-18: Location → Precise Location, "the same or greater resolution as a latitude and longitude with three or more decimal places") |
+| §12 | Reconcile (2026-12-17, web `7ad3c23`): a third owner question inside I-12, **Search History on the label**, with its default (declare it, not linked, App Functionality, not tracking) | 00 I-12; §10.4 |
+
+### For 00 and the README
+
+- No new Swift file, suite, ruling or owner question from 25, and no build-plan change.
+- `HealthPolicyTests` (00 §4.6's `HealthConsentTests.swift`) gains §9.6's **Candidates** rows
+  K1 to K3 (no JS counterpart): `candidates(for:)` is `[]` for a number tracker with a
+  `connection`, a From another app tracker or a Books tracker built by 05 `pickLibrary`.
+- F7.3 (the policy's Apple Health section) is unchanged; the owner's review of `legal.js` also
+  covers #176's Books and films lines (24's I-48 and §9.5).
+- README: S0.10's 25 item (step 1's twelve kinds; no Health section on a connected tracker) is
+  carried.
+- Search History (the reconcile rows above): 00 C-80, I-12 and §2's privacy manifests row
+  already carry it with this default; 25 §10.4 holds the label's row and the manifest's
+  dictionary, and §12 the question. 24 §9.5 points here. The question inside I-12 is I-12's
+  third item, not a new one.
+- 00 §2's privacy manifests row: `NSPrivacyCollectedDataTypePreciseLocation` is in Apple's
+  manifest reference (fetched 2026-12-18), so its "(key name unverified)" can go.
+- README: the open point "Search History on the App Privacy label" and F7.3 can cite 25 §10.4
+  and §12 (the row and the question) beside C-80 and 14 §2.8.

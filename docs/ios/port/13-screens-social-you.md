@@ -16,6 +16,20 @@ Scope of this file (the "social-you" slice of the native port):
 | `src/screens/settings` | Settings and its rows (shared with You; the Accounts row's sheet, `src/screens/accounts`, is 11 §11.3's), the choice and pause sheets, Sign out, Blocked accounts, Private spaces, Invite friends, the referral sheet | `ios/Tracker/Screens/Settings/` |
 | hooks used by these | `useFriendsFeed`, `useFeed`, `useFriendsAppView`, `useFriendsPull`, `useFriendsGroups`, `useFriendsOccurrences`, `useFriendsCounts`, `useFriendsDiscover`, `useFriendsBluesky`, `useThread`, `useUnliked`, `useActivityItem`, `useActorSearch`, `useProfiles`, `useSupporters`, `useFeaturedChallenge`, `useHomeChallenges`, `useChallengeBoard`, `useChallengeBlocks` (with `useBlockedBy`, `unblockAccount`), `useChallengeDiscovery`, `useChallengeList`, `useChallengeNotes`, `useChallengePeople`, `useChallengeRecord`, `useChallengeStandings`, `useGroups` (`useGroupRows`, `useGroupBoard`, `useGroup`), `useGroupsChallenges`, `useSpaceLeaderboard`, `useSpaceField`, `useSpaceSettings`, `useSpaceRecord`, `useLeaderboard`, `useLeveling`, `useUserLevel`, `useUserProfile`, `usePeopleActor`, `usePeopleWeek`, `usePeopleStreak`, `useResolvedDid` (`useResolvedActor`, read through 11's record route), `useAvatarUrl`, `useProfileDraft`, `useReferralInvite`, `useReferralStats`, `useSupportInfo`, `useSupportReturn`, `useYouBack`, `useYouRail`, `useYouStreak`, `useYouFollows`, `useSettingsTheme`; the shared state hooks `useOwnRecords` (`ownBlockRead`), `useLoadRetry`, `useRetryFocus`, `useSignedOut`; and the screen helpers `friends/useOlder.js`, `groups/OwnUnknown.jsx#useStoreRetry` | view models in the app target; the pure logic and the session caches in TrackerKit (§20) |
 
+This file follows the web at `7ad3c23` (main). #177 (P9.2 and P9.3,
+D-30, pace toward a goal) reaches these screens as your pace under your
+figure on a challenge's page (§7.4, §7.5; its words are 06's
+`ChallengeReadings.paceLine`, 06 §2.25, over 04 §2.21.10's
+`GoalPace.challengePaceWords`). #176 (P10, D-31, and the scroll edges)
+reaches them as the scroll edges of 10 §6.5: the foots of a challenge
+(§7.7), Groups (§6.3), Start something together (§8.3, §8.6) and Edit
+profile (§15.1, §15.2) fade the page into them, the Friends groups row
+fades at its sides (§2.4), and the report sheet's body fades as every
+sheet's does (§3.2). Books and Films (P10) reach this slice only where
+one counts a challenge (its foot opens 14's library sheet, §7.7; §19.1
+item 28) and at sign out, which resets the records read (§12.10); someone
+else's Books tracker is 12's.
+
 Read with: `docs/design/spec.md` (binding: §4 layout, §5 components, §6
 screens and its "Signed-out public pages", §7 copy, §8 accessibility, §10
 known gaps, §10.5 states, §10.24 the public pages' open ends),
@@ -703,8 +717,11 @@ URI. **Its icon**: `ChallengeIcon` (§6.9).
   titled `Start a challenge`, subtitle `Run it with friends, in public or
   in a private group` → New challenge cover.
 - Otherwise a horizontal `ScrollView` full bleed (content inset 16, spacing
-  10, `.scrollTargetBehavior(.viewAligned)`, `.scrollIndicators(.hidden)`),
-  challenges first, then groups. Each card 169×108 pt, padding 12/14, radius
+  10, `.scrollTargetBehavior(.viewAligned)`, `.scrollIndicators(.hidden)`,
+  `.scrollEdges(.horizontal)`: each side fades 24 pt while more cards are
+  hidden there, 10 §6.5; #176's `useScrollEdges('x')` on the row; 5 pt
+  of vertical padding inside it, as the web's, keeps the cards' ring
+  shadow inside the masked frame), challenges first, then groups. Each card 169×108 pt, padding 12/14, radius
   `--r-choice`, the whole card one link:
   - **Challenge card**: background the label's solid with on-solid text
     and the solid ring shadow. Kicker (micro, 700, one line, truncated):
@@ -1459,9 +1476,11 @@ sheet on iPad. A target the viewer may not report closes at once.
    focus to the first choice.
 3. `TextArea` labelled `Anything else`, note `optional`, 2 lines (grows),
    max 1000 characters (`REPORT_DETAILS_MAX`).
-4. A fade and hairline at the foot of the body while more is below, and at
-   its top once scrolled (native: `.scrollEdgeEffectStyle` / a
-   `.mask` gradient bound to `onScrollGeometryChange`).
+4. The body fades at its foot while more is below, and at its top once
+   scrolled: every sheet's scroll edges, `SheetScaffold`'s body
+   `.scrollEdges()` (10 §9.7, §6.5; #176 moved the fade from this sheet
+   into every sheet's body). The sheet draws no fade and no hairline of
+   its own.
 
 **Foot**: `Cancel` (secondary) and the primary: `Send report` (busy
 `Sending the report`; offline it stays enabled but refuses, with the
@@ -1500,17 +1519,22 @@ the block offer (below), foot `Done` (focus moves to it).
 title as above and the detail line alone as the description (no privacy
 note), body (alert icon, announced) `Reporting isn’t available in this app
 yet, so it can’t be sent.`, the block offer, foot `Close` (secondary, full,
-focus moves to it).
+focus moves to it). The head's × stays beside it (10 §9.7's foot `Close`
+rule; the web's `ResponsiveSheet` shows its close button in every state):
+both are named `Close` and both close the sheet. The foot's `Close`
+carries `.keyboardShortcut(.cancelAction)` and the × does not.
 
 **The block offer** (sent and not-set-up states, only when not already
 blocked): a secondary sm button `Block {person}` and under it
 `BlockWords.line(following:)` (§3.3). It closes the sheet and runs
 `BlockWithUndo.block(person)`.
 
-**While it holds a draft** (a reason or a note, not sent) the overlay is
-busy (`OverlayCenter.setBusy(id, true)`) so an app update waits, and
-`.interactiveDismissDisabled(true)` stops a swipe from losing it. Cancel
-always discards the draft, as on the web.
+**While it holds a draft** (a reason or a note, not sent)
+`.interactiveDismissDisabled(true)` stops a swipe from losing it. The web
+also marks its overlay busy then so a PWA update waits; the app claims no
+overlay (11 §2.8: `setOverlayBusy` is a no-op, C-186; an App Store update
+never reloads a running app). Cancel always discards the draft, as on the
+web.
 
 ### 3.3 Block (`useModeration`, `block.js` → `ModerationController`, `BlockWithUndo`)
 
@@ -2069,8 +2093,10 @@ the profile head.
 
 The page fills the screen so the foot sits at the bottom even when short;
 the tab bar is hidden on this page (`.toolbarVisibility(.hidden, for:
-.tabBar)`, the web's `data-tabbar="off"`) and the foot is a
-`.safeAreaInset(edge: .bottom)`.
+.tabBar)`, the web's `data-tabbar="off"`) and the foot is placed with
+`.scrollFoot` (10 §6.5: a safe-area inset of the page's scroll view, in
+`Palette.page`, the page fading into it while it runs on under it; #176's
+`<ScrollFoot>` around the phone's Start button).
 
 1. Navigation bar: back `Friends`; the large in-content title `Groups and
    challenges` (sub-page header, 28 pt).
@@ -2103,9 +2129,9 @@ the tab bar is hidden on this page (`.toolbarVisibility(.hidden, for:
    verified with node). Each card →
    `openChallenge(uri, join: true, value:)`. Its colour:
    `challengeColor` with `colorTrackerFor`.
-6. **The foot**: the one primary, `Start something together` (lg, full) →
-   New challenge cover; a hairline on top; padding 12/16/max(30, safe area +
-   12).
+6. **The foot** (`.scrollFoot`, above): the one primary, `Start something
+   together` (lg, full) → New challenge cover; a hairline on top; padding
+   12/16/max(30, safe area + 12).
 
 ### 6.4 The rows
 
@@ -2624,6 +2650,38 @@ The page fills the screen; the tab bar is hidden when there is a foot.
      unit `of 18 days`, `47.6` `of 100 km`, `47.6` `km` (measured `47.60`
      `of 100 km`, `29.58` `of 62.14 mi`; `5` `of 12 runs`; `2h 30m` `of
      5h`); else none.
+   - **Your pace** (P9.2, D-30; #177), the band's `note` under the
+     figure (10 §9.6 `SolidHero`'s note, 15/21 at 600 on solid): when you
+     are in it (`joined`), your tracker is here (`!trackerGone`), it has
+     not stopped counting it (§7.6) and the board does not count days (a
+     streak, or `board.measure == days`: `countsDays`),
+     `ChallengeReadings.paceLine(v, status:, lifecycle:, now:, cal:,
+     locale:, viewer:)` (06 §2.25, §3.6; its words are 04 §2.21.10's
+     `GoalPace.challengePaceWords`), without the target (the head already
+     says it), with the page's phase, `Groups.phaseOf(v, now:, cal:)`,
+     passed as the lifecycle (the web's `paceLine(v, status, phase, now)`):
+     `lifecycle: ChallengeLifecycle(Groups.phaseOf(v, now: now, cal: cal))`,
+     06 §3.7's initializer, case for case and never failing. It says
+     nothing (no note) unless the challenge is running, is a reach
+     counting up (a total or a count) with a start and an end, and is not
+     met; nothing before a tenth of
+     its days have gone while on pace. Words: on its last day `{Behind the
+     pace | On pace}, {what is left} today gets you there.`; behind
+     `Behind the pace, {a rate} gets you there.` (a day, a week or a
+     month, the first that reads 1 or more in the reader's unit, else the
+     lot over the time left); on pace `On pace, {projected} at this
+     rate.`, or `On pace.` when the projection falls short of the target.
+     Vectors (check-home group `the challenge card: its last day runs all
+     day, and its pace names the target`, L1159, `TZ=Europe/London`,
+     en-US, a count of 20 runs to 31 Dec, noon on 17 Dec, 5 runs):
+     `Behind the pace, 1 run a day gets you there.`; check-social-models
+     group `challenge · the pace in its own words (challengeView.paceLine,
+     withTarget)`, L805 (now 18 Oct 2026 20:12, a count of 20 runs in
+     October): 6 runs `Behind the pace, 1 run a day gets you there.`; on
+     its last day, 31 Oct, 18 runs `Behind the pace, 2 runs today gets you
+     there.`; 10 hours of reading in October, 30000 s done, `On pace, 14h
+     21m at this rate.`; met, or not running: nothing. 06 §5.15 holds the
+     rest. Home's card names the target instead (11 §3.8).
 2. **The panel** (`SolidPanel`, rising over the band, padding 20/16):
    1. the reason line (secondary 600 `ink2`) when there is one. Signed
       out only the invite-only line (`This challenge is invite only. Its
@@ -2652,15 +2710,18 @@ The page fills the screen; the tab bar is hidden when there is a foot.
    2. **Standings** (§7.6).
    3. **Invited** (§7.6).
    4. **Notes** (§7.12).
-   5. **The foot** (§7.7) as a `.safeAreaInset(edge: .bottom)` (signed
+   5. **The foot** (§7.7) placed with `.scrollFoot` (10 §6.5: a safe-area
+      inset of the page's scroll view, in `Palette.page`, the page fading
+      into it while it runs on under it; #176's `<ScrollFoot>`; signed
       out none: 11's `PublicBar` is the foot, and the page doesn't fill the
       screen).
 
 ### 7.5 iPad layout
 
 The band as a rounded card (radius 30) at the top of the 1120 pt column
-(padding 40/…/48), the reason line and the foot under it (the foot max 560
-pt, not sticky), then `PageColumns`: the main column holds Standings and
+(padding 40/…/48; your pace in its note as on a phone, §7.4), the reason
+line and the foot under it (the foot max 560 pt, not sticky, so it takes
+no `.scrollFoot` and draws no fade), then `PageColumns`: the main column holds Standings and
 Notes as cards; a rail (only when you count it with a tracker, or it is an
 invite-only public one) labelled `About your place in it` when you count it
 with a tracker, else `The people it invites` and named by the Invited
@@ -2789,10 +2850,15 @@ Try again applies; never signed out.
   step to mark agrees with its own page) worded by `Groups.actionWords(main, name)`:
   `Log a run` / `Log Run` (already names it), `Start Reading`, `Stop
   Reading`, `Add a note to Garden log`, `Pick one for Mood`, `Write in
-  Journal`, `Unarchive Run`, `{label}: {name}`. Tap: `sheet` → log sheet
+  Journal`, `Unarchive Run`, `{label}: {name}` (Books and Films, P10:
+  `Add a book: Books`, `Log a film: Films`). Tap: `sheet` → log sheet
   (`OverlayCenter.openLogSheet(trackerUri:)`), `start` → start the clock
   with its toast, `stop` → stop with its toast, `milestone` →
-  `toggleMilestone`, `unarchive` → `toggleArchive(tracker)`.
+  `toggleMilestone`, `unarchive` → `toggleArchive(tracker)`, `library` →
+  14's library sheet (`OverlayCenter.openLibrarySheet(tracker.uri)`, 11
+  §1.2), as the tracker's own foot does. The web's `onMain` has no
+  `library` case and falls through to the log sheet, which refuses (§19.1
+  item 28); the port does not copy that.
 - **Join** (`label`, full): signed in, your place known (not
   `placeUnknown`), joinable (has a substrate, not ended, not a game) and
   counted → not joined: `Join`; joined but the tracker is gone (`trackerGone`
@@ -2805,6 +2871,10 @@ Try again applies; never signed out.
   before it closes, and the page moves VoiceOver focus
   (`AccessibilityFocusState`) when the main action appears.
 - Sizes: phone lg (56), iPad md.
+- Placement: on a phone, the page's `.scrollFoot` (§7.4 item 5,
+  `Palette.page`, its buttons in the challenge's colour,
+  `Groups.challengeColor`); on iPad, after the
+  band, not sticky (§7.5). No hint: it is a page, not a flow's step.
 
 ### 7.8 Leave, delete and their confirms
 
@@ -3171,7 +3241,12 @@ and has a handle or a display name, as `{ did, handle, displayName }`
   back to its step) slides the way it goes (the web's
   `viewTransitions.js#stepTransition('forward' | 'back')`, spec §3.5): a
   push-like slide forward, the reverse back, nothing under Reduce Motion.
-- The foot (sticky, hairline): when a problem was found, the problem line
+- The foot is the step's `.scrollFoot(hint: step)` (10 §6.5; #176's
+  `<ScrollFoot hint={step}>`): on a phone `Palette.page` with the hairline,
+  the step fading into it while it runs on under it, and the scroll
+  indicators flashing once on each step a lot runs on under it (the web's
+  arrow, not drawn on iOS); on iPad it stays at the window's foot under the
+  form in `Palette.canvas`, no hairline. In it: when a problem was found, the problem line
   (announced; the same words as the field's error); `Back` (secondary on
   phone, outline on iPad; steps 2 and 3) and the primary (`full`): `Next:
   the rules`, `Next: who it’s for`, then `Create {name}` (else `Create it`),
@@ -3319,7 +3394,8 @@ and has a handle or a display name, as `{ did, handle, displayName }`
 - **Done**: `h1` `{name} is ready` (else `It is ready`); lede: group → `The
   group’s members can open it now.`; invitees → `Post the invite so they
   hear about it. It mentions them on Bluesky.`; else `Share it to Bluesky
-  so people can find it.` Foot: group → `Open the challenge` (primary) →
+  so people can find it.` Foot (a `.scrollFoot` with no hint, placed as
+  §8.3's): group → `Open the challenge` (primary) →
   replace with `.challenge(uri:)`; public → first a status line (empty
   online; offline `Sharing to Bluesky needs a connection.`), then `Open it`
   (secondary/outline) and the primary `Write the invite post` (with
@@ -3911,7 +3987,8 @@ prints the handle: the web shipped §19.1 item 11).
   (else `Everything has synced now.`), buttons `Stay signed in` / `Sign out`
   (busy `Signing out`). Without: sign out at once.
 - `AuthSession.logout()` → `{ ok, reason?, next }` (03 §3.4; resets the
-  stores, the space store and the caches, forgets this device's check-in
+  stores, the space store, the Books and Films records read (14's
+  `LibraryStore`, P10; the web's `resetLibraries()`) and the caches, forgets this device's check-in
   settings for the account and removes its reminders, either way, and
   keeps its queued ops keyed by its DID). With `next`, the app carries on
   as that account: the stores swap to it in process and the shell starts
@@ -4184,7 +4261,10 @@ sheet), with its own `NavigationStack`: title `Edit profile`, toolbar
 while a picture is picked offline). `.interactiveDismissDisabled(dirty)`
 and, when the user tries to dismiss while dirty, the unsaved-changes sheet
 (§15.4): this replaces the web's route blocker and `beforeunload`. On iPad
-a form sheet (≈680 pt wide).
+a form sheet (≈680 pt wide). The toolbar is the web's foot (`Cancel` and
+`Save` in a `<ScrollFoot>`, #176): the navigation bar's edge is the
+system's scroll edge effect (10 §6.5), and nothing is drawn at the sheet's
+foot.
 
 ### 15.2 The form (top to bottom, parts 24 apart)
 
@@ -4224,7 +4304,12 @@ a form sheet (≈680 pt wide).
 8. Phone foot (when not using the sheet's toolbar): `Cancel` / `Save`
    (busy `Saving`), with `Saving a new picture needs a connection.` above
    it (announced) while a picture is picked offline. With the sheet's
-   toolbar, show that line at the top of the form instead.
+   toolbar, show that line at the top of the form instead. Such a foot is
+   a `.scrollFoot` (10 §6.5; #176's `<ScrollFoot>`): on a phone
+   `Palette.page` with the hairline, the form fading into it while it
+   runs on under it; on iPad `Palette.surface`, the sheet's own fill. With
+   the sheet's toolbar the system's edge effect does that work and nothing
+   is drawn.
 
 Field vocabulary: Edit profile now uses first run's words (`Picture`,
 `Choose a picture`, `Banner`, `Choose a banner`, `About you`; spec §6
@@ -4507,7 +4592,9 @@ shipped words are in the section and the difference is said here.
 21. **Open.** `whenWords` and `clockFor` hard-code 24-hour English (`20:12`,
     `Sat`, `12 Oct`): see open question 4.
 22. **Open.** Friends' strip and Groups disagree at a day's edge (found in
-    this verification; unchanged at HEAD): `FriendsGroups.challengeEntries`
+    the `ddecb23` verification; still so at `7ad3c23`, where #177 moved
+    Home's rail, the check-in summary's race and the challenge page's pace
+    to `phaseOf`, not the strip): `FriendsGroups.challengeEntries`
     uses the instant-based `challengeLifecycle` and `ChallengeReadings.whenText`,
     while Groups' rows and the challenge page use `Groups.phaseOf`/`whenWords`
     (local calendar days). On a challenge's last day after noon UTC the strip
@@ -4534,6 +4621,19 @@ shipped words are in the section and the difference is said here.
     workout's profile tile reads `3 runs` and its challenge `Reach 12
     runs` (node, scratch `v4.mjs`). The port follows the web until the
     owner answers I-80 (§19.2 item 12).
+28. **Open, new in `7ad3c23`.** A Books or Films tracker (P10, D-31) can
+    count a public number challenge whose template is an amount in
+    `books` (or `films`) at scale 0: `compatibleTrackers` has no rule
+    against a connected tracker. Its page's foot then reads `Add a book:
+    Books` (`mainAction`'s `library` kind through `actionWords`), and a
+    press opens the log sheet (`Challenge.jsx#Foot`'s `onMain` falls
+    through to `openLogSheet`), which says `Books logs itself from your
+    Bookhive books, so there’s nothing to log by hand.` (node, scratch
+    `1113w/challengefoot.mjs`; Films: `Log a film: Films`, `Films logs
+    itself from your Popfeed diary, so there’s nothing to log by hand.`).
+    The port opens 14's library sheet for `library` (§7.7), as
+    `TrackerFoot.jsx` does; the web's fix is the same one case in
+    `onMain`.
 
 ### 19.2 Open questions for the owner
 
@@ -4591,10 +4691,10 @@ groups and friends checks in `check-tracker-models`).
 | `FeedItem` (`myFeedItems`, `feedItemFromRecords`, `entriesFromItems`, `runningItem`, `trackerFromRow`) | `utils/feedItem.js` | feed, activity, profile week |
 | `Engagement` (`ENGAGEMENT_MODES`, `ENGAGEMENT_OPTIONS`, `engagementLabel`, `effectiveEngagement`, `engagementToSave`, `engagementOptions`, `canEngage` (no viewer: false), `needsOwnerEdge`, `needsViewerEdge`, `followsUnknown` (web `FOLLOWS_UNKNOWN`), `followWaits` (web `FOLLOW_WAITS`), `engagementBlockedReason`, `likeCountWithLocal` (`known`, `unliked`)) | `utils/engagement.js` | cards, thread, Follow, settings |
 | `ThreadGate` (the reason rules and constants of `useThread`: no viewer, running, in a space, blocked, follows unknown, limited) | `hooks/useThread.js` | `ThreadModel` |
-| `Groups` (`ordinal`, `peopleWords`, `memberWords`, `joinedCount`, `dayOf`, `dayIso`, `phaseOf`, `windowDays`, `whenWords`, `longDay`, `dayMonth`, `monthOf`, `wholeMonth`, `fmtFor`, `hasTarget`, `whatWords`, `ruleLine`, `ruleSentence`, `rowLine` (replaces `rowSubtitle`), `challengeColor`, `colorTrackerFor`, `challengeGlyph`, `rankOrder`, `rankRows`, `gapWords` (`Level with 1st`), `daysLogged`, `standingFor`, `boardMeasure`, `boardSelfValue`, `boardValue`, `eyebrowFor`, `boardNote`, `togetherWords`, `tidTime`, `groupChoices`, `groupLine`, `joinable`, `notInvited`, `actionWords`, `qualifyWords`, `copyWords`, `joinSentence`, `joinModel`, `checkinWords`, `SCRATCH_KINDS`, `sourceTrackers`, `metricOf`, `winOptions`, `targetKind`, `goalForWin`, `scratchTemplate`, `defaultDates`, `emptyDraft`, `draftProblem`, `bindsAsIs`, `takePartWords`, `setupLeaves`, `challengeFields`, `draftRule`, `NAME_MAX`; since `ddecb23` `challengeUnit`, `challengeMeasured`, `metricTarget`, and the measured, workout and moving-time readings of `fmtFor`, `whatWords`, `standingFor` (nil when stopped), `gapWords`, `togetherWords`, `boardNote`, `qualifyWords`, `joinSentence`, `winOptions`, `goalForWin`, `metricOf`, `scratchTemplate`, `emptyDraft` (`dimension`)) | `utils/groups.js` | Groups, challenge, join, New challenge, Home rail, intents, widget |
-| `Challenge` (`rankDescriptor`, `challengeLifecycle`, `LIFECYCLE_LABEL`, `challengeProgressFor`, `rankParticipants`, `TEMPLATE_KEYS`, `CHALLENGE_SUBSTRATES`, `templateFromTracker`, `templateFromDraft`, `buildTemplate`, `metricFor`, `goalAggregation`, `compatibleTrackers`; since `ddecb23` `challengeStoppedWords`, the `stopped` status, `TEMPLATE_KEYS` with `dimension`, and `compatibleTrackers`' dimension, workout and private-column rules) | `utils/challenge.js` | store, boards, join |
+| `Groups` (`ordinal`, `peopleWords`, `memberWords`, `joinedCount`, `dayOf`, `dayIso`, `phaseOf`, `windowDays`, `whenWords`, `longDay`, `dayMonth`, `monthOf`, `wholeMonth`, `fmtFor`, `hasTarget`, `whatWords`, `ruleLine`, `ruleSentence`, `rowLine` (replaces `rowSubtitle`), `challengeColor`, `colorTrackerFor`, `challengeGlyph`, `rankOrder`, `rankRows`, `gapWords` (`Level with 1st`), `daysLogged`, `standingFor`, `boardMeasure`, `boardSelfValue`, `boardValue`, `eyebrowFor`, `boardNote`, `togetherWords`, `tidTime`, `groupChoices`, `groupLine`, `joinable`, `notInvited`, `actionWords`, `qualifyWords`, `copyWords`, `joinSentence`, `joinModel`, `checkinWords`, `SCRATCH_KINDS`, `sourceTrackers`, `metricOf`, `winOptions`, `targetKind`, `goalForWin`, `scratchTemplate`, `defaultDates`, `emptyDraft`, `draftProblem`, `bindsAsIs`, `takePartWords`, `setupLeaves`, `challengeFields`, `draftRule`, `NAME_MAX`; since `ddecb23` `challengeUnit`, `challengeMeasured`, `metricTarget`, and the measured, workout and moving-time readings of `fmtFor`, `whatWords`, `standingFor` (nil when stopped), `gapWords`, `togetherWords`, `boardNote`, `qualifyWords`, `joinSentence`, `winOptions`, `goalForWin`, `metricOf`, `scratchTemplate`, `emptyDraft` (`dimension`); since `7ad3c23` `challengeFigure` (the pace's figure formatter, 06; not `FriendsGroups.challengeFigure`)) | `utils/groups.js` | Groups, challenge, join, New challenge, Home rail, intents, widget |
+| `Challenge` (`rankDescriptor`, `challengeLifecycle`, `LIFECYCLE_LABEL`, `challengeProgressFor`, `rankParticipants`, `TEMPLATE_KEYS`, `CHALLENGE_SUBSTRATES`, `templateFromTracker`, `templateFromDraft`, `buildTemplate`, `metricFor`, `goalAggregation`, `compatibleTrackers`; since `ddecb23` `challengeStoppedWords`, the `stopped` status, `TEMPLATE_KEYS` with `dimension`, and `compatibleTrackers`' dimension, workout and private-column rules; since `7ad3c23` `challengeProgressFor` counts a tracker's own goal over the challenge's days, its `countFrom` and `startDate` dropped, 06) | `utils/challenge.js` | store, boards, join |
 | `ChallengeEdit` (`EditLock` (web `LOCK`) with `laterUnknown`, `othersJoined`, `targetField`, `targetToStored` (measured, moving time and workout counts since `ddecb23`), `editModel`, `editFields` (an untouched measured target writes nothing), `leaveModel` (`participations`, `nameOf` → `LeaveModel.also`, `.note`)) | `utils/challengeEdit.js` | edit and leave sheets |
-| `ChallengeReadings` (06; `fmtDate`, `windowText`, `challengeWindow`, `heroReading`, `readingText`, `paceLine`, `valueFormatter`, `challengeCount`, `whenText`; `readingFormat` since `ddecb23`) | `utils/challengeView.js` | entries, Home |
+| `ChallengeReadings` (06; `fmtDate`, `windowText`, `challengeWindow`, `heroReading`, `readingText`, `paceLine`, `valueFormatter`, `challengeCount`, `whenText`; `readingFormat` since `ddecb23`; since `7ad3c23` `paceLine`'s `withTarget`, the page's pace in §7.4 taking none) | `utils/challengeView.js` | entries, Home, the challenge page's pace |
 | `GroupsNotes` (`NOTE_MAX`, `mergeNotes`, `noteAuthor`, `notesPrivacy`) | `utils/groupsNotes.js` | notes |
 | `SpacesView` (`spaceGate`, `recheckWords`, `spacesRowValue`, `trackersInSpace`, `personalWords` (`columns:`, `routes:` since `ddecb23`), `formsWithPrivateColumns` (its subtitles over 04's `JSFormat.namesWords`, which the web re-exports here), `groupRowWords`, `GROUP_NAME_MAX`, `GROUP_ABOUT_MAX`, `groupDraftHasContent`, `newGroupProblem`, `cleanGroupDraft`, `newGroupWhy`, `afterFailedCreate`, `halfMadeGroup`, `halfMadeWords`, `deleteGroupWords`, `groupBoardRows`, `groupPlace`, `boardLine`, `remoteSpaceWhy`, `spaceReadReason`) | `utils/spacesView.js` | spaces, groups, New group |
 | `SpacesCreate` (`groupMembersToAdd`, `runGroupSteps`) | `utils/spacesCreate.js` | `spaceStore.createGroupSteps` |
@@ -5454,3 +5554,75 @@ the Stripe plan from the sheet before), and `Manage your support` shows
 only while a Stripe plan counts (a Patreon supporter with no Patreon link
 now has nothing to press, where the portal answered 404). Table H gains
 six rows. iOS is unaffected: 24 §8 draws its own sheet.
+
+### Update (2026-12-17: web 7ad3c23, #177's rest and #176)
+
+Brought up to the web at `7ad3c23` (main) by reading `git diff 2ac5180
+9c1794f` (#177, P9.2 and P9.3, D-30) and `git diff 3ecea517 7ad3c23e`
+(#176, P10, D-31, and the scroll edges) for this slice. Seven screen files
+changed: `challenge/Challenge.jsx` (in both), `friends/GroupsStrip.jsx`,
+`groups/Groups.jsx`, `groups/NewChallenge.jsx`, `moderation/ReportSheet.jsx`
+(and its CSS), `you/EditProfile.jsx`; with `utils/challenge.js`,
+`challengeView.js`, `groups.js` (#177) and `hooks/useAuth.js` (#176) where
+they reach these screens. Every string is copied from the JSX at
+`7ad3c23`; the vectors are bench literals.
+
+| Section | Change | Rests on |
+|---|---|---|
+| Header | Update (2026-12-17, web `7ad3c23`): the file follows `7ad3c23`; a paragraph naming where #177 and #176 reach these screens | `git diff 2ac5180 9c1794f`, `git diff 3ecea517 7ad3c23e` |
+| §2.4 | Update (2026-12-17, web `7ad3c23`): the carousel takes `.scrollEdges(.horizontal)`, each side fading 24 pt while cards are hidden there; the row's 5 pt vertical padding keeps the ring shadow inside the mask | `GroupsStrip.jsx` `useScrollEdges('x')`, `Friends.module.css` `.gcRow`; 10 §6.5 |
+| §3.2 | Update (2026-12-17, web `7ad3c23`): item 4 is every sheet's body edges (`SheetScaffold`'s `.scrollEdges()`), the sheet's own fade and hairline gone; a draft holds the sheet with `.interactiveDismissDisabled(true)` alone, no overlay claim | `ReportSheet.jsx`, `ReportSheet.module.css`; 10 §9.7, §6.5; 11 §2.8; C-186 |
+| §6.3 | Update (2026-12-17, web `7ad3c23`): the phone's foot is a `.scrollFoot` in `Palette.page` | `Groups.jsx`, `Groups.module.css` `.foot`; 10 §6.5 |
+| §7.4 | Update (2026-12-17, web `7ad3c23`): your pace is the band's note (`SolidHero`'s `note`): joined, the tracker here, not stopped, not counting days; `ChallengeReadings.paceLine` without the target over `Groups.phaseOf`; its words and vectors; item 5's foot is a `.scrollFoot` | `Challenge.jsx` L573, L580, L582, L605, L756, L888; check-home L1159; check-social-models L805; 06 §2.25, §3.6, §5.15; 04 §2.21.10; 10 §9.6, §6.5 |
+| §7.5 | Update (2026-12-17, web `7ad3c23`): the iPad band carries your pace too; its foot is not sticky, so no `.scrollFoot` | `Challenge.module.css` `.deskFoot` |
+| §7.7 | Update (2026-12-17, web `7ad3c23`): the foot's placement: a `.scrollFoot` on a phone, after the band on iPad; no hint | `Challenge.jsx#Foot`, `.stickyFoot` |
+| §7.7 | Update (2026-12-17, web `7ad3c23`): the main action's `library` kind (Books and Films): `Add a book: Books`, `Log a film: Films`; a press opens 14's library sheet, where the web falls through to the refusing log sheet | `trackerPage.js#mainAction`, `groups.js#actionWords`, `Challenge.jsx#Foot`, `TrackerFoot.jsx` L76; `1113w/challengefoot.mjs` |
+| §8.3 | Update (2026-12-17, web `7ad3c23`): the steps' foot is `.scrollFoot(hint: step)`, `Palette.page` with the hairline on a phone, `Palette.canvas` without it on iPad; the hint flashes the scroll indicators, no arrow | `NewChallenge.jsx` `<ScrollFoot hint={step}>`, `NewChallenge.module.css` `.foot`; 10 §6.5 |
+| §8.6 | Update (2026-12-17, web `7ad3c23`): the done state's foot is a `.scrollFoot` with no hint | `NewChallenge.jsx` |
+| §12.10 | Update (2026-12-17, web `7ad3c23`): sign out also resets the Books and Films records read (14's `LibraryStore`) | `useAuth.js#signOutEverywhere` `resetLibraries()`; 03 §3.4; 02 |
+| §15.1 | Update (2026-12-17, web `7ad3c23`): the toolbar is the web's foot; the navigation bar's edge is the system's, nothing drawn at the foot | `EditProfile.jsx`; 10 §6.5 |
+| §15.2 | Update (2026-12-17, web `7ad3c23`): item 8's foot, when used, is a `.scrollFoot`: `Palette.page` on a phone, `Palette.surface` on iPad | `EditProfile.jsx`, `EditProfile.module.css` `.foot` |
+| §19.1 | Update (2026-12-17, web `7ad3c23`): item 22 still open; #177 moved Home's rail, the summary's race and the page's pace to `phaseOf`, not the strip; new item 28, a Books or Films tracker's foot on a challenge | `friendsGroups.js` L58, L71; `challenge.js#compatibleTrackers`; `1113w/challengefoot.mjs` |
+| §20 | Update (2026-12-17, web `7ad3c23`): `Groups.challengeFigure`, `challengeProgressFor`'s own-goal rule and `paceLine`'s `withTarget` named; `ChallengeReadings` is used by the challenge page | `groups.js`, `challenge.js`, `challengeView.js`; 06 |
+| §3.2 | Reconcile (2026-12-17, web `7ad3c23`): not set up, the head's × stays beside the foot's `Close`, both named `Close` and both closing the sheet; the foot's `Close` carries `.keyboardShortcut(.cancelAction)`, the × not (10 §9.7's foot `Close` rule) | `ReportSheet.jsx` L217-L228 (`footer` `Close`), `Sheet.jsx` L114 `showClose = true` and L348 `ResponsiveSheet` passing every prop to `Modal`; 10 §9.7 |
+| §7.4, For 00 and the README | Reconcile (2026-12-17, web `7ad3c23`): the pace's lifecycle is `ChallengeLifecycle(Groups.phaseOf(v, now: now, cal: cal))`, 06 §3.7's initializer (case for case, never failing); no `rawValue` lookup, no force unwrap, and nothing left for 06 to give | `Challenge.jsx` L582, L756; 06 §3.6, §3.7 (fact 5); 11 §3.8 |
+
+Verified with Node 22 (`/opt/node22/bin/node`), `TZ=Europe/London`, en-US:
+`check-social-models` 470 checks passed and `check-home` 60 passed, 0
+failed; scratch `1113w/challengefoot.mjs` (node, the same zone) gives
+§7.7's and §19.1 item 28's words. Not changed: the Friends feed, profiles,
+Discover and You draw no Books or Films surface of their own (`friendsProfile.js`, `friendsFeed.js`
+and `feedItem.js` are unchanged by #176; a Books tracker's glyph is 10's
+and 05's `trackerGlyph`); New group's foot is not a `ScrollFoot` at
+`7ad3c23`. Still unverified: no Swift of this file compiled and no screen
+shot.
+
+The reconcile (scratch `reconcile/f13/`) applied the two items other
+specs sent here: 10's foot `Close` rule on the report sheet's not-set-up
+state (§3.2) and 06 §3.7's `ChallengeLifecycle(_:)` for the page's pace
+(§7.4 and the dependencies below). Both were checked against the JSX at
+`7ad3c23` and the spec they came from.
+
+### For 00 and the README
+
+- **New files**: none. **New suites**: none (the pace's vectors are 06's
+  `ChallengeReadings` and 04's `GoalPace` suites; the scroll edges are
+  10's).
+- **Renames**: none.
+- **Rulings and owner questions**: none new. C-186 already covers the
+  report sheet (§3.2 now follows it: no overlay claim). §7.7's `library`
+  case departs from the web where the web is broken (§19.1 item 28, a web
+  fault for the owner); the port does what the tracker's own foot does.
+- **Dependencies this adds** (carried by their owners): 10 §6.5's
+  `.scrollFoot(background:endPadding:hint:_:)` and `.scrollEdges(_:)`, and
+  10 §9.6's `SolidHero` `note`; 11 §1.2's `OverlayCenter.openLibrarySheet(_:)`
+  and 14's library sheet (§7.7); 06's `ChallengeReadings.paceLine(_:status:lifecycle:now:withTarget:cal:locale:viewer:)`
+  and `Groups.phaseOf(_:now:cal:)`, with 06 §3.7's
+  `ChallengeLifecycle.init(_ phase: Groups.Phase)`: the page passes
+  `ChallengeLifecycle(Groups.phaseOf(v, now: now, cal: cal))` where
+  `paceLine` takes a lifecycle (§7.4), as 11 §3.8's Home card does.
+- **Build plan**: the challenge page's pace after 06's `paceLine` and 04's
+  `GoalPace.challengePaceWords`; the foots' `.scrollFoot` after 10 §6.5.
+- **The reconcile (f13)**: no new file, suite, ruling, owner question or
+  build-plan item. §3.2 follows 10 §9.7 and §7.4 calls 06 §3.7's
+  initializer, both already in their owners' specs.

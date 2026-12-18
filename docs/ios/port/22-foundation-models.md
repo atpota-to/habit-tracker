@@ -4,7 +4,9 @@ Status: research + design, 2026-10-20. Target: Xcode 27 (Swift 6.4), Swift 6
 language mode, deployment target iOS 27.0, SwiftUI app. Nothing here is built
 yet. This is the contract for the `TrackerIntelligence` layer of the native
 port: the on-device language model, plus Image Playground and Writing Tools
-where they touch this app.
+where they touch this app. It follows the web at `7ad3c23` (main after
+#177, P9.2 and P9.3, and #176, P10 Books and Films; the update log at the
+end says what each needed here).
 
 How to read the tags used throughout:
 
@@ -953,7 +955,10 @@ log. Those are the rules of `utils/agentInstructions.js#loggableTrackers`:
 
 - `number`, `time`, `list` or `dataset` substrate;
 - not archived;
-- not connected, since connected trackers log themselves.
+- not connected, since connected trackers log themselves. That leaves
+  out Books and Films too (P10, D-31; 14): their `connection` is fixed
+  at create, and a book or a film is saved through 14's sheet into
+  Bookhive's or Popfeed's own record, never as an entry.
 
 Not its fourth rule. Since P6.18 (web `71efad6`) `loggableTrackers` also
 leaves out every tracker in a space (`spaceTrackersLeftOut` lists them so
@@ -1420,13 +1425,35 @@ pasted spec.
 | `form` | dataset · form (`column: {Label} - {type} [unit]`) |
 | `project` | project (no goal; milestones are added in the flow) |
 
-Goal lines, in the grammar `spec.js` documents:
+Goal lines, in the grammar `spec.js#parseSpec` reads:
 
 - `.streak(3, .week)` → `goal: streak weekly ×3`
-- `.total(8, .day)` → `goal: reach 8 sum per day`
+- `.total(8, .day)` → `goal: reach 8 sum per day current`
 - `.average(4, .week)` → `goal: reach 4 mean per week`
 - `.range(7, 9)` → `goal: range 7-9`
 - `.limit(2, .day)` → `goal: limit 2 daily`
+
+A shaped total is per its period, so its line ends `current`.
+`parseSpec` accepts the word (`spec.js` lines 435-437, though the grammar
+in its header, lines 39-41, lists only `overall`) and stores `scope:
+'current'`, as New tracker's goal form writes a total over a period (04
+`goalForm.reachShape`). Without it the goal stores `period` and no
+`scope`: the goal engine (04 `goals.deriveReach`) then counts every entry
+ever logged, while the goal form reads its period ("a week"), and 04
+`goalPace.buildsOverTime` reads it as a total that builds. An average
+needs no word: `parseSpec` gives a mean `scope: 'current'` itself. The
+table below shows both.
+
+**No plan** (D-30). `IdeaSpec` writes no `by` date and no `from`, and the
+grammar has no line for checkpoints or `countFrom`. Each shaped goal (a
+total per period, an average, a streak, a range, a limit) is one that
+doesn't build over time (`buildsOverTime` false, table below), so New
+tracker's Goal step (12) offers By when and Checkpoints only once the
+person makes it a total in all (04 `goalForm.formBuilds`). The grammar's
+`by YYYY-MM-DD` would also store the day's local midnight
+(`reach 100 sum by 2026-12-31` stores `deadline`
+`2026-12-31T00:00:00.000Z` in London), not 04 `dates.dayStamp`'s noon
+UTC, a web fault S0.9 lists (`spec.js` line 406, `dateToIso`).
 
 Then drop any goal that `goalsForInput(substrate, inputMethod)` and
 `REACH_AGG_FOR_INPUT` don't allow, for example a range on a toggle. The
@@ -1446,8 +1473,12 @@ settings, a column's Who can see it, areas and a workout's routes.
   unit 07 knows (`units.recogniseUnit`; mass reads `Measure as weight`),
   which the person taps or leaves, as on the web, where a typed unit is
   "offered as one, never applied" (`InputFields.jsx`, `FieldsEditor.jsx`).
-  The tap runs 05 `trackerForm.setMeasure`, which moves the goal's figures
-  into the base unit. Writing `measures:` from the model would be wrong
+  The tap runs 05 `trackerForm.setMeasure`, which moves every figure of
+  the goal into the base unit (05 `moveGoal` over 04
+  `goalPace.mapGoalFigures`): its target, its `startValue`, a range's
+  bounds and each checkpoint's `value` (a count's goal moves none); a
+  deadline, the plan's start and a checkpoint's date and name stay as
+  they are. Writing `measures:` from the model would be wrong
   twice: a measured spec reads every goal figure in the base unit
   (`reach 20` on a distance is 20 m), and it drops a typed unit with an
   error (`Unit: a tracker that measures distance keeps its figures in m,
@@ -1455,28 +1486,64 @@ settings, a column's Who can see it, areas and a workout's routes.
   first-run idea keeps its free-text unit; the tracker's settings offer
   the measure until its first entry, after which 05 `locksFor` fixes it
   (I-94).
-- **No workout.** `Kind` has no workout case: the spec grammar has no
+- **No workout, Books or Films.** `Kind` has no case for them. Books and
+  Films are New tracker's kinds after A game, chosen on step 1 (05
+  `trackerForm.pickLibrary`), with a connection fixed at create that the
+  model never writes (above). For a workout, the spec grammar has no
   `entryMode` or `sport`, and the web's typed idea search leaves the
   workout templates and Bike maintenance out too (05
-  `onboardingPresets.SEARCH_PRESETS`). A workout is New tracker's tenth
-  kind, chosen on step 1 with its sport (05 `trackerForm.pickSport`)
-  (I-95).
+  `onboardingPresets.SEARCH_PRESETS`). A workout is its own kind on
+  step 1, A workout, after A form in 05's `KINDS`, chosen with its sport
+  (05 `trackerForm.pickSport`) (I-95).
 - **No metrics, column visibility, areas or routes.** New tracker has no
   Metrics section (a workout starts with its sport's, 09
   `defaultMetrics`); who sees a column, which areas hold the tracker and a
   workout's routes are the person's choices, like `visibility`.
 
-Vectors (`/tmp/claude-0/s/917178381920/scratchpad/spec21-23-write/v3.mjs`,
-Node 22, `TZ=Europe/London`, metric account, `ddecb23`'s `spec.js`,
-`trackerDraft.js` and `trackerForm.js`), for `IdeaSpecTests`:
+Vectors (Node 22, `TZ=Europe/London`, `en-US`, a metric account, now
+2026-12-17T12:00:00Z; web `7ad3c23`'s `spec.js`, `trackerDraft.js`,
+`trackerForm.js`, `goals.js`, `goalForm.js` and `goalPace.js`; scripts
+`/tmp/claude-0/s/917178381920/scratchpad/s09p10/small-w/v22b.mjs`,
+`v22c.mjs` and `gl2.mjs`, which also re-ran `ddecb23`'s rows unchanged,
+and every row recomputed by
+`/tmp/claude-0/s/917178381920/scratchpad/s09p10/small-v/r22.mjs`, which
+passes `deriveGoalStatus(t, entries, { now })`), for `IdeaSpecTests`:
 
 | Spec text (after `name: Run`, `substrate: number`) | `parseSpec` | Then `setMeasure(d, "distance", "km")` |
 |---|---|---|
-| `input: value`, `unit: km`, `decimals: 1`, `goal: reach 20 sum per week` (what `IdeaSpec` writes) | no errors; `unit: km`, `scale: 1`; `targetValue` 200 | `dimension: distance`; `targetValue` 20000000 (20 km as m at scale 3) |
+| `input: value`, `unit: km`, `decimals: 1`, `goal: reach 20 sum per week current` (what `IdeaSpec` writes) | no errors; `unit: km`, `scale: 1`; goal `{ type: reach, aggregation: sum, period: week, scope: current, targetValue: 200 }` | `dimension: distance`, `unitPick: km`; `targetValue` 20000000 (20 km as m at scale 3), `scope: current` kept |
+| `input: value`, `unit: km`, `decimals: 1`, `goal: reach 20 sum per week` | no errors; goal `{ type: reach, aggregation: sum, period: week, targetValue: 200 }`, no `scope` | `targetValue` 20000000, still no `scope` |
 | `input: value`, `measures: distance`, `unit: km`, `goal: reach 20 sum per week` | the `Unit: …` error above; `unit: m`, `scale: 3`; `targetValue` 20000 (20 m) | — |
 | `input: value`, `measures: distance`, `goal: reach 20000 sum per week` | no errors; `targetValue` 20000000 | — |
 | `input: counter`, `measures: distance` | `Measures: only an amount (input: value) measures.` | — |
 | `input: value`, `measures: furlongs` | `Measures: "furlongs" is not something this app measures. Use distance, mass, volume, length, elevation, temperature or speed.` | — |
+
+The goal lines, each after `name: Run`, `substrate: number`, `input:
+value`, `unit: km`, `decimals: 1`, through `parseSpec`, `draftFromSpec`
+and `buildFields`, on a tracker created 2026-12-01 with entries of 15 km
+on 3 December and 10 km on 16 December (`v22b.mjs`):
+
+| Goal line | Stored goal | `buildsOverTime` | `deriveGoalStatus` `label`, `met` |
+|---|---|---|---|
+| `goal: streak weekly ×3` | `{ type: streak, cadence: { frequency: weekly, timesPerPeriod: 3 } }` | false | "1 week streak", true |
+| `goal: reach 8 sum per day current` | `{ type: reach, aggregation: sum, period: day, scope: current, targetValue: 80 }` | false | "0 / 8 km", false |
+| `goal: reach 8 sum per day` (no `current`) | `{ type: reach, aggregation: sum, period: day, targetValue: 80 }` | true | "25 / 8 km", true (every entry counted; the form reads `sumPeriod` day, `formBuilds` false) |
+| `goal: reach 20 sum per week current` | `{ …, period: week, scope: current, targetValue: 200 }` | false | "10 / 20 km", false |
+| `goal: reach 20 sum per week` (no `current`) | `{ …, period: week, targetValue: 200 }` | true | "25 / 20 km", true |
+| `goal: reach 4 mean per week` | `{ type: reach, aggregation: mean, period: week, targetValue: 40, scope: current }` | false | "10 / 4 km", true |
+| `goal: range 7-9` | `{ type: range, min: 70, max: 90 }` | false | "10 km (7–9)", false |
+| `goal: limit 2 daily` | `{ type: limit, targetValue: 20, direction: decrease, cadence: { frequency: daily } }` | false | "0 / 2 km", true |
+
+The tap moves checkpoints with the target (`v22b.mjs`; the bench's own
+rows are `check-goal-pace.mjs` line 363, group "the figure movers carry
+checkpoints": `rescaleGoal(g, 1, 2)` gives `targetValue` 2400,
+`startValue` 100 and checkpoints `[{ value: 1000, name: "a" }, { value:
+2000 }]`; `mapGoalFigures(g, (v) => v)` returns the same object, and
+`mapGoalFigures(g, () => null)` leaves every figure):
+
+| Draft's goal (as the Goal step leaves it) | `setMeasure(d, "distance", "km")`, metric | `setMeasure(d, "distance", "mi")`, imperial, `unit: mi` |
+|---|---|---|
+| `{ type: reach, aggregation: sum, direction: increase, targetValue: 1000, deadline: "2026-12-31T12:00:00.000Z", startDate: "2026-12-17T12:00:00.000Z", checkpoints: [{ value: 250, name: "Quarter" }, { value: 500, date: "2026-12-24T12:00:00.000Z" }] }` on `unit: km`, `scale: 1` | `targetValue` 100000000; checkpoints `[{ value: 25000000, name: "Quarter" }, { value: 50000000, date: "2026-12-24T12:00:00.000Z" }]`; `deadline` and `startDate` unchanged | `targetValue` 160934400; checkpoints 40233600 and 80467200; dates and name unchanged |
 
 `recogniseUnit("km")` gives `{ dimension: distance, unit: km }`, so the
 first row's draft shows the offer. A form column (`column: Weight - number
@@ -1861,8 +1928,10 @@ All use `’` (doc 12 §12.3 item 2), no exclamation marks and no em dashes.
      workout's `a run with …`, a locked private column left out;
    - `QuickParse` vectors;
    - `IdeaSpec` emits spec text, and `parseSpec` round-trips it for each
-     `kind` and goal; it never writes `measures:` or `unit pin:`, and the
-     §11.2 Phase 8 vectors hold;
+     `kind` and goal; a total's line ends `current` and stores `scope:
+     'current'`; it never writes `measures:`, `unit pin:`, `by` or `from`;
+     and §11.2's vectors hold (the Phase 8 rows, the goal lines and the
+     checkpoints the tap moves);
    - `WeekFacts` and `ChartFacts` templates;
    - `numberGuard` and `CopyStyle`.
 2. **Evals on device or Mac (`TrackerIntelligenceEvals`).** A fixture account
@@ -2388,3 +2457,48 @@ Still unverified: §18 items 14 and 15 (a `.pattern` guide on a
 `DynamicGenerationSchema`; the model's reading of unit words), and 09's
 Swift names (09 is being written at the same time and is cited by JS
 name).
+
+### Update (2026-12-17: web 7ad3c23, #177's rest and #176)
+
+Read with `git diff 2ac5180 9c1794f` (#177) and `git diff 3ecea517 7ad3c23e` (#176) on the web
+files this spec cites. `spec.js` and `agentInstructions.js` (`loggableTrackers`) are unchanged
+since `2ac5180` (empty diffs), and `checkinFlow.js#questionFor` is byte-identical at `2ac5180` and
+`7ad3c23e` (#177 changed only the file's pace words). #177 changed `goals.js` (`countFromDay`),
+`goalForm.js`, `goalPace.js` (new), `trackerDraft.js` (`withConnection` moves the goal's figures,
+checkpoints too, through `mapGoalFigures`; presets' day stamps), `trackerForm.js` (`moveGoal` over
+`mapGoalFigures`) and `onboardingPresets.js`; #176 changed `trackerForm.js` (Books and Films) and
+`InputFields.jsx` (a library tracker's lock note left out). Checking the packet's item against `spec.js` found more than
+it named: a shaped total's line wrote no `current`, so its goal stored `period` and no `scope`, an
+all-time total that `buildsOverTime` reads as building while the form reads a week. §11.2 follows
+the code: the line ends `current`, which `parseSpec` already reads (lines 435-437). Every vector was
+computed with Node 22, `TZ=Europe/London`, `en-US`, a metric account (and one imperial row), now
+2026-12-17T12:00:00Z (`/tmp/claude-0/s/917178381920/scratchpad/s09p10/small-w/v22b.mjs`,
+`v22c.mjs`, `gl2.mjs`); `check-goal-pace.mjs` passes, 405 checks.
+
+| Section | Change | Rests on |
+|---|---|---|
+| Front matter | Update (2026-12-17, web `7ad3c23`): the spec follows the web at `7ad3c23` | this log |
+| §11.1 *Catalog* | Update (2026-12-17, web `7ad3c23`): the connected rule leaves out Books and Films; a book or a film is saved through 14's sheet into the other app's record, never as an entry | `library.js#libraryOf`, `trackerForm.js#pickLibrary` (`connection: libraryConnection(id)`); `agentInstructions.js#loggableTrackers` unchanged |
+| §11.2 goal lines | Update (2026-12-17, web `7ad3c23`): `.total` writes `goal: reach <n> sum per <period> current`, with the reason (the goal form writes `scope: 'current'` with a sum period; without it the engine counts every entry); an average needs no word | `spec.js` lines 395-447 (`current` at 435-437, a mean's scope at 446); `goalForm.js#reachShape`; `goals.js#deriveReach`; `goalPace.js#buildsOverTime` |
+| §11.2 *No plan* (new paragraph) | Update (2026-12-17, web `7ad3c23`): `IdeaSpec` writes no `by` or `from`, the grammar has no checkpoints or `countFrom`, no shaped goal builds over time, so By when and Checkpoints wait for a total in all; a `by` date would store local midnight (S0.9's web fault) | `spec.js` line 406 (`dateToIso`); `goalForm.js#formBuilds`; `v22b.mjs`, `gl2.mjs` |
+| §11.2 *Phase 8* | Update (2026-12-17, web `7ad3c23`): the tap's `setMeasure` moves every figure of the goal, each checkpoint's `value` included (05 `moveGoal` over 04 `mapGoalFigures`); dates and names stay | `trackerForm.js#setMeasure`, `moveGoal`; `goalPace.js#mapGoalFigures`, `GOAL_FIGURE_KEYS`; `check-goal-pace.mjs` line 363, "the figure movers carry checkpoints" |
+| §11.2 *Phase 8* | Update (2026-12-17, web `7ad3c23`): "No workout, Books or Films": Books and Films are step 1's kinds (05 `pickLibrary`), with a connection the model never writes; A workout named as the kind after A form, not "the tenth" (it is the eighth of twelve) | `trackerForm.js#KINDS` (Node 22: 12 kinds, `workout` eighth), `pickLibrary` |
+| §11.2 vectors | Update (2026-12-17, web `7ad3c23`): the first row is what `IdeaSpec` writes now (`… per week current`, `scope` kept by `setMeasure`); a row without `current`; a goal-line table (8 rows: stored goal, `buildsOverTime`, status); a checkpoint table (metric and imperial); the bench's row cited. `ddecb23`'s other rows re-run, unchanged | `v22b.mjs`, `v22c.mjs`; `check-goal-pace.mjs` line 363 |
+| §16 | Update (2026-12-17, web `7ad3c23`): `IdeaSpecTests` checks a total's `current`, no `by` or `from`, and §11.2's three tables | §11.2 |
+| §11.2 vectors | Update (2026-12-17, web `7ad3c23`), at verification: every row recomputed (6 spec-text rows, 8 goal lines, the checkpoint row in both systems, the bench row, the `by` date), none differed; the preamble names the verifying script, since `v22b.mjs` passed `now` to `deriveGoalStatus` positionally (its options take `{ now }`), so its labels came from the clock, the same day | `/tmp/claude-0/s/917178381920/scratchpad/s09p10/small-v/r22.mjs` (Node 22, `TZ=Europe/London`, `en-US`) |
+
+### For 00 and the README
+
+- No new Swift file, suite or owner question. `IdeaSpecTests` (already in 00 §4.6 for 22) gains
+  §11.2's rows: 2 in the spec-text table, 8 goal lines, 2 checkpoint moves.
+- C-225 stands. 00 may add one clause to its text: "a total per period is written with `current`,
+  and no `by` date or `from`" (a spec-own choice, not a new ruling). Its "a workout is New
+  tracker's tenth kind" reads as a position; at `7ad3c23` A workout is the eighth of 05's twelve
+  `KINDS` (after A form; Books and Films are the last two), so 00 may say "New tracker's kind A
+  workout" as §11.2 now does.
+- README S0.9: 22's item (the tap moves checkpoints; `IdeaSpec` writes no deadline) is carried.
+- Web fault for the owner (not a port change): spec text loses a total's period scope.
+  `goalText.js#goalLine` writes `reach 20 sum per week` for a stored `{ period: week, scope:
+  current }` total, and `parseSpec` reads that back with no `scope`, so the goal engine counts
+  every entry. `current` is accepted but missing from `spec.js`' header grammar (lines 39-41). No
+  web screen calls `parseSpec` or `serializeSpec` today, so nothing on the web shows it.

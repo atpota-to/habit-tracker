@@ -19,6 +19,11 @@ and lenses only; what they mean is the new util specs' (07: `units.js`,
 `areas.js`; 09: `workout.js`, `route.js`, `routeParse.js`), cited by spec and
 JS name.
 
+The spec follows the web at `7ad3c23` (main after #177 and #176). #176
+(P10, D-31, Books and Films) changed no lexicon and no file of 01's; it
+added five foreign collections that Books and Films read and write in the
+person's repo (3.1).
+
 Everything below was read from the files in full. Where the lexicon JSON and
 the running code disagree, the code is what the web app actually writes, and
 the Swift port must round-trip what the web app writes (section 2.10, 2.11).
@@ -909,7 +914,10 @@ declared on time, game and project only; `trigger` nowhere;
     "(only with a deadline)"); `goalForm.js` writes the day's noon UTC
     (`dates.dayStamp`) whether or not the goal has a `deadline`, and
     `goalPace.js` reads a dated checkpoint without one (the last dated one
-    ends the pace line). Port the code; read any datetime there through
+    ends the pace line, `check-goal-pace.mjs` line 730). `#goal.checkpoints`'
+    own description, on all five copies, says a dated one "bends the pace
+    line between startDate and the deadline", which holds only when there
+    is a deadline. Port the code; read any datetime there through
     `stampDay`. Likewise `#goal.startDate`'s description leaves out
     `countFrom`: a goal counting from its start carries one with no
     deadline or checkpoint (2.2's row).
@@ -966,6 +974,27 @@ export const TRACKER_SUBSTRATES = ['number', 'time', 'list', 'dataset', 'game', 
   foreign collections belong to the services spec: `app.bsky.feed.post`
   (`postService`, TID rkey) and a connected tracker's source collection
   (`connectionService.listForeignRecords`).
+- Books and Films (P10, D-31) read and write five more foreign collections
+  in the person's own repo: Bookhive's `buzz.bookhive.book` and Popfeed's
+  `social.popfeed.feed.log`, `social.popfeed.feed.review`,
+  `social.popfeed.feed.list` and `social.popfeed.feed.listItem`
+  (`library.js`' `BOOKHIVE_BOOK` and `POPFEED`). All of it is 14's:
+  `LibraryService.listAll` (JS `libraryService.js#listAll`) reads a
+  collection whole (`{ uri, cid, value }`, 100 a page, at most
+  `MAX_PAGES` 40, `capped` past that), and `LibraryService.run` (JS
+  `runOps`) writes a plan in order, over the network and never the
+  outbox (a create with a fresh `generateTid` rkey, a put or a delete
+  with `swapRecord` = the cid read, this run's creates deleted again on a
+  failure). The records are built only by 14's `Library`
+  (`library.js#bookRecord`, `planFilmSave`, `planFilmDelete`,
+  `planUnwatchlist`, `listRecord`) from the record they replace, keeping
+  every field the app doesn't know (fact 1's rule). They are never
+  decoded into the app's own record types: no lens in 4, raw `JSONObject`
+  values (14's `LibraryRecord.value`), their shapes in 14. Their NSIDs
+  are 14's constants (`Library.bookhiveBook`, `Library.Popfeed`), outside
+  `TrackerCollection` (still the 25 above), and their write grant is 03's
+  step-up over `backend/lib/scopes.js`' `INTEGRATIONS` (`bookhive`,
+  `popfeed`), never `APP_COLLECTIONS`, which is still 23.
 
 ### 3.2 `substrate` vs `trackerKind` vs `kind`
 
@@ -1257,7 +1286,11 @@ export function formatStored(stored, scale = 0) { const s = clampScale(scale); r
   (Europe/London, BST): `new Date('2026-10-20')` = `2026-10-20T00:00:00.000Z`
   but `new Date('2026-10-20T00:00:00')` = `2026-10-19T23:00:00.000Z`. The create
   flow writes a project `targetDate` from `new Date(`${d}T00:00:00`)` (local
-  midnight).
+  midnight). A connected source's bare date (Popfeed's `experiencedOn`,
+  Films, 14) never goes through this rule: 05 `connection.recordLocalDate`
+  reads a bare `YYYY-MM-DD` as the local day it names before any parse,
+  so a film watched on 15 August counts on 15 August west of Greenwich
+  too.
 - Datetime writer contract (build spec §1f): every `deadline`, `dueDate`,
   `startDate`, `targetDate`, `connectedAt`, `archivedAt` is a full datetime,
   never a bare date.
@@ -1459,6 +1492,13 @@ the entry's.
   `visibility` from the source; visibility from `opts.visibility` or the
   default; manual milestones reset to `done: false` (doneAt removed), linked
   ones stripped; `connection.connectedAt = now`, `backfilledAt` removed;
+  a goal with a plan (04 `goalPace.hasPlan`: it builds over time and has
+  a deadline or a checkpoint) restarts through `goalPace.restartedGoal`
+  (from today, or the day after a deadline gone by within the month; the
+  old plan read from its `startDate`, else the source's `createdAt`), its
+  `startDate`, `deadline` and dated checkpoints moved with it, else a
+  `startDate` the goal has is re-stamped today (`dates.dayStamp`) (02
+  §2.15, 04 §2.21);
   `source = { uri, did?, handle? }`; `routes` deleted when `source.did` is
   someone else's (Track this too; Duplicate keeps it, `ddecb23`). Then
   `createTracker`, so the measure, column-visibility and routes cleaners run.
@@ -4760,3 +4800,38 @@ stands at 487 tests in 45 suites.
 | 2.11 | Merge (2026-12-17): item 7 (the challenge's shape); item 15 (`#checkpoint.date`'s description against `goalForm.js`; at the merge's critic pass, the `#checkpoint` def's own description too, and `#goal.startDate`'s, which leaves out `countFrom`) | the lexicons; `goalForm.js`, `goalPace.js` |
 | 4.1, 4.5, 4.6 | Merge (2026-12-17): `GoalCountFrom` typed like every knownValues list (#177's sketch had `String?`), `countFromRaw`, `Checkpoint` | `Goal.swift`, `Enums.swift` |
 | 6, 6.13, 6.14 | Merge (2026-12-17): item 23 (two tests); item 2 ports the script's D-30 checks and pins the challenge's `#goal` as number's less the three, and (at its verification) the caps the goal form reads, 12 checkpoints and a name of 300 bytes, 60 graphemes; item 13 `GoalCountFrom`. Verified by mutating a copy of the lexicons: a key the lens lacks, a changed `#checkpoint` required list, any of the three on the challenge's `#goal`, a changed `countFrom` list and the caps each fail a test; only the challenge's own `#goal` description is free | `LensRoundTripTests`, `LexiconFixtureTests`; Node |
+
+### Update (2026-12-17: web 7ad3c23, #177's rest and #176)
+
+#176 (P10, D-31, Books and Films) changed no lexicon and none of 01's
+files (`git diff 42a9fe7a 7ad3c23e` over `lexicons/`, `kinds.js`,
+`spaces.js`, `features.js`, `app.js`, `scale.js`, `tid.js`, `spaceUri.js`,
+`trackerService.js` and `validate-lexicons.js` is empty). It added five
+foreign collections that Books and Films read and write in the person's
+repo (`backend/lib/scopes.js`' `INTEGRATIONS` gained two entries for
+them), and taught `connection.js#recordLocalDate` to read a bare date as
+the day it names (05's; one clause in 3.6). #177's lexicon keys were
+carried at the merge (the log above); its rest adds one lexicon
+description to 2.11's item 15 and, in 3.11, `copyTracker`'s restart of a
+goal's plan (`trackerStore.js`, 02's; 2.2's `startDate` row already named
+it, 3.11's list of what a copy changes did not).
+
+| Section | Change | Rests on |
+|---|---|---|
+| Header | Update (2026-12-17, web `7ad3c23`): the spec follows the web at `7ad3c23` (its own paragraph after the scope); #176 changed no lexicon and no file of 01's | `git diff 42a9fe7a 7ad3c23e` over 01's files (empty but `backend/lib/scopes.js`, whose `INTEGRATIONS` is 03's) |
+| 2.11 | Update (2026-12-17, web `7ad3c23`): item 15 adds `#goal.checkpoints`' description ("bends the pace line between startDate and the deadline", all five copies), which holds only with a deadline; with none the last dated checkpoint ends the line | the five tracker lexicons (`grep -c`: 1 each, 0 on the challenge); `check-goal-pace.mjs` line 730, "dated checkpoints without a date: the last one ends the line" |
+| 3.1 | Update (2026-12-17, web `7ad3c23`): a bullet for Bookhive's `buzz.bookhive.book` and Popfeed's `social.popfeed.feed.log`, `.review`, `.list` and `.listItem`: read whole and written by 14's `LibraryService` (`listAll`, and `run`, JS `runOps`: over the network, never the outbox, `swapRecord`, a create's rkey from `generateTid`, this run's creates undone on a failure), built only by 14's `Library` from the record they replace, keeping unknown fields; raw `JSONObject` (14's `LibraryRecord.value`), no lens; their NSIDs 14's (`Library.bookhiveBook`, `Library.Popfeed`), outside `TrackerCollection`; their grant 03's `INTEGRATIONS` step-up, `APP_COLLECTIONS` still 23 | `library.js` (`BOOKHIVE_BOOK`, `POPFEED`, `bookRecord`, `planFilmSave`, `planFilmDelete`, `planUnwatchlist`, `listRecord`), `libraryService.js` (`listAll`, `MAX_PAGES` 40, `runOps`), `BookSheet.jsx` and `FilmSheet.jsx` (`generateTid`), `backend/lib/scopes.js`; Node 22: `node scripts/validate-lexicons.js` (All 27 lexicons OK), `scripts/check-oauth-scopes.mjs` (62 passed), `APP_COLLECTIONS.length` 23 |
+| 3.6 | Update (2026-12-17, web `7ad3c23`): a connected source's bare date (Popfeed's `experiencedOn`) never goes through `JSDate`'s `YYYY-MM-DD` rule; 05 `connection.recordLocalDate` reads it as the local day it names | `git diff 3ecea517 7ad3c23e -- src/utils/connection.js`; Node 22: `recordLocalDate({ experiencedOn: '2026-08-15' }, 'experiencedOn')` is `2026-08-15` under `TZ=America/Los_Angeles` (where `new Date('2026-08-15').getDate()` is 14) and `Europe/London`; `2026-02-30` gives null |
+| 3.11 | Update (2026-12-17, web `7ad3c23`), at verification: `copyTracker` restarts a goal with a plan through 04 `goalPace.restartedGoal` (from today, or the day after a deadline gone by within the month; its `startDate`, `deadline` and dated checkpoints moved), else re-stamps a `startDate` today with `dayStamp` (#177; 02 §2.15 owns the action) | `trackerStore.js#copyTracker` at `7ad3c23` (`git diff 2ac5180 9c1794f`); `goalPace.js#hasPlan`, `restartedGoal` |
+
+### For 00 and the README
+
+- No new Swift file, suite, ruling or owner question from 01. The five
+  foreign NSIDs are 14's constants (`Util/Trackers/Library.swift`), not
+  `Model/Collections.swift`'s; 00 §4.1 needs no 01 row for them.
+- 14 keeps its records as raw `JSONObject` values kept whole through a
+  read-modify-write (01 fact 1; 14 fact 3, `LibraryRecord`), with no
+  `Model/` lens, as 3.1 says: checked, nothing to carry.
+- README S0.9's lexicon-description faults gain `#goal.checkpoints`'
+  ("between startDate and the deadline", 2.11 item 15), a web fault for
+  the owner; S0.10's 01 item (the foreign collections, 3.1) is carried.

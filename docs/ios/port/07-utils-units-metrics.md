@@ -3,7 +3,11 @@
 Scope of this file, every one read in full at `ddecb23`, carried to web
 `2ac5180` on 2026-12-17 with what the TrackerKit build found (none of
 these files changed; `trackerStore.js` did, for P9.1, outside `set`,
-`syncUnitsViewer` and `setUnits`):
+`syncUnitsViewer` and `setUnits`), and to web `7ad3c23` the same day:
+this spec follows the web at `7ad3c23`. #177 (P9.2, P9.3) and #176 (P10)
+change none of these files, their parity copies or the `#metric` defs;
+#177 changes what the connection editor does to a goal and to metric
+targets on connect (fact 23):
 
 - `src/utils/`: `units.js`, `figures.js`, `figureHelpers.js`,
   `measureRecord.js` (sections 1.1 to 1.4, 2.1 to 2.4, 3.2 to 3.5 and 5.1 to
@@ -60,7 +64,10 @@ these files changed; `trackerStore.js` did, for P9.1, outside `set`,
   `utils/fieldPrivacy.js` (`hasFieldVisibility`, `metricInputs`,
   `metricVisibility`, `metricReadsPrivate`, `metricVisibilityWords`,
   `partKeysOf`), `utils/trackerForm.js` (the target movers),
-  `hooks/useConnectionEditor.js` (the targets re-written on connect),
+  `hooks/useConnectionEditor.js` (on connect: a measured amount's goal
+  figures, checkpoints included, through 04 `goalPace.mapGoalFigures`, and
+  its `value` metrics' targets; a free amount's at another precision
+  through 05 `trackerForm.rescaleGoal`; fact 23),
   `utils/challenge.js#templateFromTracker`,
   `state/trackerStore.js#joinChallengeByClone`, the `#metric` def of the
   `number`, `time` and `dataset` lexicons, and the import lists of every
@@ -298,9 +305,42 @@ facts 13 to 25 cover metrics on a tracker.
     measure set or dropped on an amount, and a column or total renamed or
     re-measured move the targets that read it (05 `trackerForm`'s
     movers); a ratio's target goes when a column it divides changes; a
-    count's never moves. Connecting a measured amount re-writes each `value`
-    metric's target (not a count's) as the figure its owner read, at the new
-    precision (12's connection editor, `hooks/useConnectionEditor.js`).
+    count's never moves. Connecting a number amount (12 §10.9's connection
+    editor, `hooks/useConnectionEditor.js`), when the connection writes a
+    new shape (a first connection, a new source with nothing counted, or
+    another way of counting), keeps the figures its owner read:
+    - **A measured amount** stops measuring. `read(v) =
+      toStored(storedToDisplayNumber(t, v, { owner: true }) ?? 0, scale)`,
+      the figure in the owner's unit (their pin, else their system) at the
+      new scale, moves the goal's figures through 04
+      `goalPace.mapGoalFigures(goal, read)` (`targetValue`, `min`, `max`,
+      `startValue` and each checkpoint's `value`, a finite one only; a goal
+      with a type, not a count goal, `basis: 'count'`), each
+      `value` metric's finite target (not How `count`), the quick picks (an
+      add pick as `read(v) - read(0)`) and the entry bounds. `20 km` a week
+      (`20000000` at `m`, 3) becomes 20, its checkpoints at 5 and 12.5 km
+      become 5 and 13; pinned to mi, 10 km becomes 6 and 5 km 3.
+    - **A free amount kept at another precision** (the editor's scale is
+      not the stored one) moves its goal through 05
+      `trackerForm.rescaleGoal(goal, from, to)` (the same figures and
+      checkpoints; not a count goal) and every `value` metric's target that
+      is set and not How `count` as `toStored(fromStored(Number(t) || 0,
+      from), to)`. Its quick picks and entry bounds are not moved. A goal
+      of 155 at scale 1 with a start of 12 and checkpoints 55 and 105,
+      connected as a count at scale 0, becomes 16, 1, 6 and 11 (15.5 rounds
+      up); a "Most in a day" target of 25 becomes 3; a count metric's 20
+      and How `count`'s 12 stay.
+    - What was written rides to the page in `fields`. `fields.goal` is
+      there whenever either branch wrote the goal, that is whenever the
+      goal has a type and is not a count goal, even when no figure moved (a
+      streak's goal is written as a copy of itself). `fields.metrics` is
+      there when the metrics were written: a measured amount's when a
+      `value` metric not How `count` had a finite target; a free amount's
+      when such a metric has any target set (one that is not a number
+      becomes 0). Otherwise neither key. A free amount connected at its
+      stored scale writes neither, and a connection that writes no new
+      shape passes no `fields` at all (`null`).
+
     Changing how a number tracker is logged runs `metricsOnInputSwitch`.
     Duplicate and Track this too keep metrics; a challenge's template never
     carries them (06 `challenge.templateFromTracker`); a clone made by
@@ -4084,7 +4124,9 @@ byte-identical, and their limits match the code: `metrics` at most 8
 (`MAX_METRICS`), `key`, `field` and `over` 64, `label` 64 graphemes and 640
 bytes (`METRIC_LABEL_MAX`, `cleanMetrics`), `choice` 40 graphemes and 80
 bytes. `hooks/useConnectionEditor.js` re-writes each `value` metric's
-target on connect (fact 23); it is 12's and is not ported here.
+target on connect (fact 23); it is 12's and is not ported here. (At
+`ddecb23` only a measured amount's; since `7ad3c23` a free amount kept at
+another precision too, and a measured goal's checkpoints, fact 23.)
 `utils/challenge.js#templateFromTracker` never carries metrics, and
 `trackerStore#joinChallengeByClone` filters 09's defaults through
 `isBrokenMetric` (06 and 02 port them; 5.5.6 confirms none of the six
@@ -4471,3 +4513,63 @@ Each section below now says what was built and why.
 | 4 | Build (2026-12-17): steps 1 to 5 built, but step 4's `GoalStatus` overloads (K2.2) | the build |
 | 5.1.8 | Build (2026-12-17): the `formatSpeed` row with `unit: "mph"` is JS only (the Swift `formatSpeed` has no `unit`) | `UnitsTests` |
 | 5.1.11 | Build (2026-12-17): the Node rows `UnitsTests.defaultSystems` adds (canonical regions, refused tags scanned, the deprecated codes, 582 and PC) | `UnitsTests`; Node |
+
+### Update (2026-12-17: web 7ad3c23, #177's rest and #176)
+
+`git diff 2ac5180 7ad3c23e` over the six modules in scope (`units.js`,
+`figures.js`, `figureHelpers.js`, `measureRecord.js`,
+`trackerMetrics.js`, `metricForm.js`), the parity copies
+(`mcp/src/units.js`, `jetstream-consumer/src/collections.js`,
+`sql/025_units.sql`) and the `#metric` defs is empty. #177 changed one
+file this spec reads for its semantics, `hooks/useConnectionEditor.js`:
+connecting a measured amount moves its goal's checkpoints too (through
+04 `goalPace.mapGoalFigures`), and a free amount connected at another
+precision moves its goal and its value metrics' targets. #176 (P10)
+changes nothing here. #177's `trackerPage.js#repeatsFigure` now compares
+a total's field as it did a column's; `metricForm.addMetric` reads it
+over `figureSpec`, which never gives a total (`basis: 'rollup'` comes
+only from `planFigureSpec`, which `metricForm` doesn't read), so Add a
+metric is unchanged. Vectors: Node 22, `TZ=Europe/London`, en-GB for
+the device, the hook driven whole by the session's
+`s09p10/0607w/connect.mjs` with check-tracker-models' own mini React and
+store stubs (its group "hooks · useConnectionEditor", line 2072, covers
+the measured branch's goal and metrics; no bench covers the checkpoints
+or the free branch; check-goal-pace line 363 covers `rescaleGoal`).
+
+| Section | Change | Rests on |
+|---|---|---|
+| Header | Update (2026-12-17, web `7ad3c23`): the file follows `7ad3c23`; none of its files changed; the connection editor's reads named (`mapGoalFigures`, `rescaleGoal`) | `git diff 2ac5180 7ad3c23e` |
+| 0, fact 23 | Update (2026-12-17, web `7ad3c23`): connecting an amount when the connection writes a new shape: a measured one moves the goal's figures and checkpoints (04 `goalPace.mapGoalFigures`), its value metrics' finite targets, the quick picks and the bounds by `read`; a free one at another precision moves its goal (05 `trackerForm.rescaleGoal`) and its value metrics' set targets, not its quick picks or bounds; `fields.goal` and `fields.metrics`; vectors | `useConnectionEditor.js` at `7ad3c23`; `connect.mjs`; 12 §10.9 |
+| Verification log, the second pass | Update (2026-12-17, web `7ad3c23`): its "Checked and unchanged" line says the editor re-wrote only a measured amount's targets at `ddecb23` | fact 23 |
+| 0, fact 23 | Update (2026-12-17, web `7ad3c23`), checked again: `fields.goal` and `fields.metrics` as the hook writes them (the goal whenever it has a type and is not a count, a streak's as an unchanged copy; the metrics on the targets each branch reads; `null` with no new shape), where it said "neither key when nothing moved"; the owner's unit is their pin, else their system | `useConnectionEditor.js` at `7ad3c23`; `0607v/conn.mjs` |
+
+Checked: the benches pass on main under London: check-units 719,
+check-metrics 1061, check-workouts 672, check-tracker-form 1459,
+check-you 62, check-trackers 848, check-tracker-models 1631,
+check-goal-pace 405. The fact's figures were printed by the hook: the
+measured goal (`20000000` at `m`, 3) becomes 20 with checkpoints 5 and
+13 (5 km, 12.5 km), the add pick of 5 km 5 and the bounds 0 to 50;
+pinned to mi, 6 and a checkpoint of 3; the free Water (`L`, scale 1;
+goal 155, start 12, checkpoints 55 dated and named, and 105) connected
+as a count at scale 0 becomes 16, 1, 6 and 11, its "Most in a day"
+target 25 becomes 3, Days logged's 20 and How `count`'s 12 stay, the
+quick picks and bounds are not in the patch; at scale 2 from 1 the goal
+is 1550, 120, 550 and 1050 and the target 250; from 2 to 0, 1234 and
+1235 become 12. No Swift was compiled. A second pass drove the hook
+again with the same stubs (the session's `s09p10/0607v/conn.mjs`):
+all ten cases, the eight above and two more, gave the same figures (0
+differed), and two of them show the `fields` rule the fact had not
+stated: a measured amount's streak goal is written and rides
+`fields.goal` with no figure moved, and a free amount's "Most in a
+day" target of `'abc'` is written as 0 and rides `fields.metrics`.
+
+### For 00 and the README
+
+- **New files and suites:** none. The connection editor is 12's (its
+  TrackerKit state, `ConnectionEditorState`, 12 §13), so its vectors are
+  12 §10.9's; 07 states the rule its metric targets follow.
+- **Rulings:** none proposed.
+- **Build plan:** none for 07. The README's S0.9 line for 07 and 12
+  §10.9 is carried here (fact 23) and in 12 §10.9; its "`repeatsFigure`'s
+  total clause where `MetricForm` reads it" changes nothing in
+  `MetricForm` (above), and 05 §2.5.10 carries the clause.

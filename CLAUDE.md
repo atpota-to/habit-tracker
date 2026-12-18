@@ -141,22 +141,23 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   `books-and-films.md` the study behind Books and films (D-31, built as
   P10: writing Bookhive's and Popfeed's records from a tracker).
 - `docs/ios/`: the native iOS app (SwiftUI, iOS 27): its specs, which follow
-  the web at `2ac5180` plus #177's own edits (the rest of P9.2 and P9.3 is
-  the README's S0.9); the code lives in `ios/`. `README.md` (start here:
+  the web at `7ad3c23`; the code lives in `ios/`. `README.md` (start here:
   the status, Mac setup, TrackerKit on Linux, the build plan, owner
   decisions), `port/00-conventions.md` (binding over the other specs) and
   `port/01` to `25` (the data layer, with Phase 8's units and metrics,
   private fields and areas, and workouts and routes in `07` to `09`; design
-  system, screens, HealthKit, App Intents and Siri, Foundation Models,
-  Xcode, StoreKit supporters, the Health opt-in). It reuses the BFF,
-  lexicons and AppView except two server changes, both built (the native
-  sign-in redirect, App Store supporters). A web change that alters
-  behaviour or copy a spec quotes should be carried into that spec.
+  system, screens, Books and films in `14`, HealthKit, App Intents and
+  Siri, Foundation Models, Xcode, StoreKit supporters, the Health opt-in).
+  It reuses the BFF, lexicons and AppView except two server changes, both
+  built (the native sign-in redirect, App Store supporters). A web change
+  that alters behaviour or copy a spec quotes should be carried into that
+  spec.
 - `ios/`: the native app's code, begun (the build plan's Phases 1 and 2;
   no app target or Xcode project yet): `Packages/TrackerKit` (the SwiftPM
   core: the model, ids and scale, the JS-semantics helpers, the design
   tokens, and Phase 2's first utils so far: dates and durations, units
-  and figures, workouts and routes, the GPX and FIT readers; its
+  and figures, workouts and routes, the GPX and FIT readers, the streak
+  and rate metrics, rollups, analytics and game analytics; its
   `TrackerIntents` and `TrackerIntelligence` targets still stubs; Swift
   6.4.1, built and tested on Linux), `Tools/` (the Node exporters
   `export-trackerkit-data.mjs`, `export-tokens.mjs` and

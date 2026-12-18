@@ -18,6 +18,19 @@ Scope of this file (the "home-checkin" slice of the native port):
 | `src/screens/notfound`, `src/screens/shared` | not found; the tracker glyph (12 owns the rest of `shared/`: `RouteFigure`, `MissingRecord`, `LoadNotice`) | `ios/Tracker/Screens/Shared/` |
 | `src/screens/legal`, `src/constants/legal.js` | the privacy policy, terms of use and contact pages (#168: public signed out) | not ported as screens: the web pages in an in-app Safari sheet (§10.3, C-194) |
 | hooks used by these | `useHomeModel`, `usePartsState` (02), `usePrivateInputLocks` (08), `useNextCheckin`, `useCheckinFlow`, `useCheckinSetup`, `useReminders`, `useRemindersLive`, `useOneTap`, `useTrackerClock`, `useLogSheetBusy`, `useMinute`, `useAuth`, `useSignedOut`, `useDocumentTitle` (`useHeadingTitle`), `useLoadRetry`, `useRetryFocus`, `useAppUpdater`, `useBoot`, `useStateToast`, `useHomeFriends`, `useFriendsAppView`, `useJoinedChallenge` (Home's rail and the summary's race row; `useHomeChallenges` now serves only Friends' groups, 13), `useChallengeBoard`, `useChallengeRecord`, `useYouBack`, `useBskyCompose`, `useProfileDraft`, `useReferralInvite`, `useImageDrafts`, `useJournalPhotos`, `useActorSearch`, `useAvatarUrl`, `useLeveling`, `useRecordUri`, … (`useNumberEntry` and `useArmedClock` exist in `src/hooks/` but nothing in the app imports them: dead code, no port needed) | view models in the app target; the pure logic in TrackerKit (§16) |
+| `src/screens/library` (P10, D-31) | the Books and Films sheets: 14 owns them (14 §2.11, §7 to §9); this file opens them from the overlay host (§2.8) and Home's one tap (§3.5) | 14's files |
+| `src/ui/ScrollFoot.jsx`, `src/ui/scrollEdges.js` (#176) | the scroll edges: 10 §6.5 owns them; this file says which of its screens wear them (§2.5, §2.12, §2.15, §5, §7.1, §9, §10.1) | 10's `DesignSystem/` |
+
+This file follows the web at `7ad3c23` (main). #177 (P9.2 and P9.3,
+D-30, pace toward a goal) reaches these screens as: a checkpoint reached
+toasts (§2.11); Home's rows and the challenge card say the pace (§3.5,
+§3.8); the check-in's card and the summary's answer rows say it (§4.4,
+§5). #176 (P10, D-31, Books and films, and the scroll edges) reaches them
+as: the library sheet in the overlay host (§2.8), Home's one tap for a
+Books or Films tracker (§3.5), the scroll edges on the shell's and the
+flows' foots (10 §6.5), and the legal pages' new words (§10.3). The pure
+pace rules are 04's `GoalPace` (04 §2.21, §3.12); the challenge's pace
+words are 06's (06 §2.25).
 
 Read with: `docs/design/spec.md` (binding), `architecture.md`, `data-map.md`
 (§2.2 logging calls, §2.7 check-ins, §2.8 clock, §5 gate and effects, §6.1–6.4,
@@ -88,7 +101,8 @@ ios/Tracker/
     ScreenErrorView.swift       "Something went wrong" (§2.14)
     Overlays/
       OverlayCenter.swift       @Observable open/held queue (port of overlays.js)
-      OverlayHost.swift         .sheet(item:) for log, compose, report, import (12's ImportSheet), accounts (§11.3)
+      OverlayHost.swift         .sheet(item:) for log, compose, report, import (12's ImportSheet), accounts (§11.3),
+                                library (14's LibrarySheet, P10)
       ComposerSheet.swift       + ComposerModel.swift (port of Composer.jsx + useBskyCompose)
     Toasts/
       ToastHost.swift           draws TrackerKit.ToastCenter
@@ -154,8 +168,9 @@ the DesignSystem port file; this file only says how the screens use them.
   `openCreate()`, `openFriends()`, `openGroups()`, `openYou()`,
   `openCheckins()`, `openCheckinSetup(id = "new")`, `openCheckin(id,
   replace:)`, `openCheckinDone(id)`, `openTracker(uri, suffix:)`,
-  `openTrackerSettings(uri, section:)`, `openProfile(did, tab:, hint:)`,
-  `openActivity(…)`, `openChallenge(uri)`, `openNotifications()`,
+  `openTrackerSettings(uri, section:, addCheckpoint:)`,
+  `openProfile(did, tab:, hint:)`, `openActivity(…)`, `openChallenge(uri)`,
+  `openNotifications()`,
   `openAchievements()`, `openLeaderboard()`, `openSettings()`,
   `openSpaces()`, `openInvites()`, `openEditProfile()`,
   `openBlockedAccounts()`, `goBack(fallback:)`, plus `openNewChallenge()`
@@ -175,12 +190,15 @@ the DesignSystem port file; this file only says how the screens use them.
   Vectors (check-shell at `ddecb23`): an at:// folder URI → its permalink,
   `replace` false · a folder record with `replace: true` → the same, replaced
   · a space folder, a tracker's URI, nil → `/trackers?group=folder` · before
-  the router exists → `false`. Three
+  the router exists → `false`. Four
   hand-offs that are not routes: `openImportSheet(trackerUri)`
   (overlays.js, P8.6) opens the `.import` overlay (§2.8),
   `openAccounts(intent: AccountsIntent? = nil)` (overlays.js, P9.1) opens
   the `.accounts` overlay (§2.8, §11.3; `.add` opens on Add an account,
-  which nothing passes yet), and
+  which nothing passes yet),
+  `openLibrarySheet(_ trackerUri: String, uri: String? = nil, film:
+  FilmWork? = nil)` (overlays.js, P10) opens the `.library` overlay
+  (§2.8; 14 draws it), and
   `openLegal(_ page: LegalPage)` presents the Safari sheet (§10.3).
   `openCheckinDone` replaces by default (`replace: true`); `openProfile`'s
   `hint` (`{ handle, displayName, avatar }`) and `openActivity`'s `item` ride
@@ -189,8 +207,25 @@ the DesignSystem port file; this file only says how the screens use them.
   Duplicate, Track this too; the web's `madeState(toast)` in the
   navigation's state) as a one-shot `RouteHints` entry keyed by the URI, so
   the tracker's page can take that toast down if it then says the tracker
-  wasn't saved (12 §1.2). Every mover returns `false` before the
-  router exists (web `go()`), so a store callback at launch is a no-op. A
+  wasn't saved (12 §1.2). `openTrackerSettings(_ uri: String, section:
+  TrackerSettingsSection? = nil, addCheckpoint: Bool = false)` carries the
+  tracker page's `Add` and `Add a checkpoint` (P9.2, D-30; 12 §7.14; the
+  web's link to `…/edit/goal?add=checkpoint`, `TrackerBody.jsx#GoalPlan`):
+  with `addCheckpoint` and `section == .goal` it inserts the route's `uri`
+  into `RouteHints.addCheckpoint` (a `Set<String>`) as it pushes
+  `.trackerSettings(uri:, section: .goal)`; with another section, or
+  before the router exists, it sets nothing (the web reads `add` only on
+  the Goal section, `TrackerSettings.jsx`). The settings view takes it
+  once as it appears, `hints.addCheckpoint.remove(uri) != nil`, only for
+  `section == .goal`, and hands it to the Goal section, which adds one
+  checkpoint as the form opens and never another (12 §10.1; the web's
+  `addUsed`, threaded through `Sections.jsx#GoalSection` and
+  `GoalFields.jsx` to `GoalPlanFields.jsx`'s `addOnOpen`). A received
+  `…/edit/goal?add=checkpoint` inserts the same seed as it builds the
+  settings stack (§1.3). The request is
+  never part of the route, so a restored route adds none. Every mover
+  returns `false` before the router exists (web `go()`), so a store
+  callback at launch is a no-op. A
   mover sets the tab that
   `tabForPath` (TrackerKit) names for the destination, then appends to that
   tab's path, so an opened tracker lands under Trackers and someone else's
@@ -226,6 +261,16 @@ destination by 06's `AppLinks.shareDestination(query:)`
 dropped, `ref` captured first); only then does `RouteParser` see it. A notification tap
 (reminder) carries `/check-in/{id}` in `userInfo["url"]` (C-12) and goes
 through the same parser. Unknown paths open `NotFoundView` (§12).
+
+A received `…/edit/goal` link whose query's `add` is `checkpoint` (its
+first `add` item, as the web's `URLSearchParams.get('add')`) builds the
+settings stack as any settings link does and inserts the route's `uri`
+into `RouteHints.addCheckpoint` (§1.2), so the Goal section opens with one
+checkpoint added, as `TrackerSettings.jsx` does for `?add=checkpoint`;
+the query is not kept in the route. Another `add` value, or the query on
+`…/edit` or another section, sets nothing. The sign-in's `returnTo`
+(§11.1) keeps the query (`returnPathFor` drops only the trip's own
+items), so a link opened signed out adds the checkpoint once signed in.
 
 The app never reads `session`, `did`, `signin` or `error` from a URL it
 receives (a universal link, `onContinueUserActivity`, a notification): only
@@ -696,6 +741,20 @@ with four `Tab`s, each holding a `NavigationStack(path:)`:
 - The running clock (§2.7) is the tab view's bottom accessory
   (`.tabViewBottomAccessory`, iOS 26+), so it sits just above the tab bar
   under the thumb, as the web's fixed strip does.
+- The tab bar's scroll edge (#176, spec §5 "Scroll edges"): the web's tab
+  bar fades the page into its top edge (`watchContentOver`, 24px above the
+  running clock when one runs) unless a page's own `ScrollFoot` is fading;
+  natively the system's scroll edge effect does it under the tab bar and
+  its bottom accessory, so the shell draws nothing (10 §6.5). A page whose
+  foot replaces the tab bar hides it (above: on a phone a tracker's page
+  and a challenge's page with a foot, and Groups; the web's Edit profile
+  too, which 13 §15.1 presents as a sheet), so the two never stack
+  there. Two sticky Saves sit above the tab bar instead (the web's
+  `bottom: calc(60px + …)`): a check-in setup's (§7.1) and a tracker's
+  settings' (12); each is an opaque `.scrollFoot` with its own fade, the
+  page running on under it and the tab bar under that **[unverified
+  that the system's edge effect under the tab bar draws nothing over a
+  bottom safe-area inset; if it does, accept it]**.
 
 **iPad (`PadShell`)**: `NavigationSplitView(columnVisibility:)` with
 `AppSidebar` as the sidebar column (232 pt ideal width, `.navigationSplitViewColumnWidth(min: 220, ideal: 232, max: 260)`)
@@ -827,6 +886,14 @@ bottom:
    the bar (nothing while synced): flows are where most writes happen.
 3. The body column: phone gutter; on iPad a 680 pt readable column centred
    (the check-in widens it, §4.3).
+
+`FocusScreen` draws no foot of its own (`FocusLayout.jsx` is unchanged by
+#176). A flow with a foot puts it on its body's scroll view with
+`.scrollFoot` (10 §6.5), so the page fades into it while it runs on
+under it: the summary's foot (§5), first run's (§9, `hint: step`), New
+tracker's (12, `hint: step`), Start something together's (13). The web's
+arrow above a flow's foot is not drawn; `hint:` flashes the scroll
+indicator when a step opens (10 §6.5).
 
 `surface: .checkin` sets `.environment(\.surfaceTone, .checkin)` on the
 cover (10: the primitives inside take the check-in's colours) and paints
@@ -976,7 +1043,7 @@ so a focused control is never under them and nothing is ported.
 TrackerKit `OverlayQueue.holdsCompose(route:, openCount:)`):
 
 - `open: [Overlay]`, `held: [Overlay]`, where `Overlay = { id, kind: .compose
-  | .log | .report | .import | .accounts, payload, busy }`.
+  | .log | .report | .import | .accounts | .library, payload, busy }`.
 - `openLogSheet(trackerUri: String? = nil, date: String? = nil, rkey: String?
   = nil, edit: Bool = false)` → kind `.log`. (On the web `openLogSheet` takes
   only `trackerUri` and `date`; History's Edit calls `openOverlay('log', {
@@ -1000,6 +1067,24 @@ TrackerKit `OverlayQueue.holdsCompose(route:, openCount:)`):
   the Accounts sheet (§11.3), opened from the Accounts row in You and
   Settings (13 §11.2). `AccountsIntent` has one case, `.add`, which opens
   the sheet on Add an account; nothing passes it yet (web the same).
+- `openLibrarySheet(_ trackerUri: String, uri: String? = nil, film:
+  FilmWork? = nil)` (P10, D-31; overlays.js `openLibrarySheet(trackerUri,
+  { uri = null, film = null } = {})`) → kind `.library`, payload `{
+  trackerUri, uri, film }` (each absent one nil): a Books or Films
+  tracker's sheet, which 14 draws (14 §2.11's router: the book sheet, the
+  film sheet, or the gone sheet; `uri` names a book or a film log to edit,
+  `film` a watchlist row's work, 14's `FilmWork`). Opened from the one tap
+  on Home (§3.5), Trackers and the board (12), the page's foot and its
+  shelf, diary and watchlist rows (12, 14). It is an overlay for the
+  import sheet's reason: it outlives the page under it. Natively the
+  sheet's model (14's `LibrarySheetViewModel`, 14 §3.10) claims no
+  overlay and holds no app update (C-186): the web's `useLibrarySheet`
+  marks its overlay busy while the sheet holds a draft or saves, which
+  the port drops. Vectors (check-shell group `overlays · the import sheet
+  (P8.6)`, L589; L606 to L608): `openLibrarySheet(RUNS, { uri:
+  'at://did:plc:me/buzz.bookhive.book/3k' })` opens one overlay of kind
+  `library` with the payload `{ trackerUri: RUNS, uri:
+  'at://did:plc:me/buzz.bookhive.book/3k', film: null }`.
 - `findOverlay(kind, same, taken:)` (web): the newest open overlay of a
   kind whose payload `same` accepts and whose id is not in `taken`, else
   nil; the web's import sheet uses it to find its own id for
@@ -1025,19 +1110,23 @@ TrackerKit `OverlayQueue.holdsCompose(route:, openCount:)`):
   P9.1): the web's reload drops them all, held ones included, so a
   composer request held for one account never opens as the next.
 - **Signed out** (D-22, `overlays.js#OVERLAY_NEEDS_ACCOUNT`, now
-  exported: `compose`, `log`, `report`, `import`, `accounts`, in that
-  order, read by `OverlayHost.jsx#NEEDS_ACCOUNT`): every kind drawn today
-  acts as the account (the composer posts, the log sheet logs, a report is
-  sent as you, an import writes rows, the Accounts sheet switches from the
-  account you're in), so while `isSignedOut` none is presented: one asked
+  exported: `compose`, `log`, `report`, `import`, `accounts`, `library`,
+  in that order, read by `OverlayHost.jsx#NEEDS_ACCOUNT`; check-shell L602
+  compares it sorted, `['accounts', 'compose', 'import', 'library', 'log',
+  'report']`, and L609 that it is frozen): every kind drawn today acts as
+  the account (the composer posts, the log sheet logs, a report is sent as
+  you, an import writes rows, the Accounts sheet switches from the account
+  you're in, the library sheet writes Bookhive's or Popfeed's records), so
+  while `isSignedOut` none is presented: one asked
   for is closed at once, before it draws, and the held ones are released
   into `open` first and closed there too, so nothing holds the queue back.
   Signed out, the accounts on this device are Welcome back's (§11.1).
 - Busy flags exist on the web only to defer a PWA reload; there is no
   equivalent on iOS. `setOverlayBusy` is a no-op (C-186; kept as a
   name so a later state restoration could use it, called by nothing in
-  this slice); drop the update deferral (the import sheet's hold included:
-  an App Store update never reloads a running app).
+  this slice); drop the update deferral (the import sheet's and the
+  library sheet's holds included: an App Store update never reloads a
+  running app).
 
 `OverlayHost` presents the topmost open overlay with
 `.sheet(item: $center.presented)` (the web draws every open overlay at once,
@@ -1056,6 +1145,12 @@ wait in `open` order):
   starting `.medium` (`.large` on Add an account, with the keyboard up);
   on iPad the centred form-sheet; `interactiveDismissDisabled` while a
   switch runs (the web disables Close then).
+- `.library` → 14's `LibrarySheet(trackerURI:, uri:, film:)`
+  (`Screens/Tracker/Library/`, 14 §9.1, drawn in 14 §7 to §9; the web's
+  `OverlayHost` loads it lazily, check-shell L626), built from the
+  payload's `trackerUri`, `uri` and `film`; detent `.large`
+  (a search with the keyboard up, then a form), on iPad the centred
+  form-sheet as the log sheet's.
 - A sheet that fails to load data (offline before its tracker exists) closes
   and toasts: offline `That needs a connection the first time. Try again
   when you’re back online.`, else `Couldn’t open that. Try again.` (error,
@@ -1064,7 +1159,9 @@ wait in `open` order):
 - Sheet anatomy (spec §4.1): grabber (system `.presentationDragIndicator(.visible)`),
   32 pt top corner radius (`.presentationCornerRadius(32)`), title +
   optional description + optional leading icon, the body, the primary in the
-  foot (a bottom `safeAreaInset` bar). Scrim `rgba(23,22,29,.45)`: use the
+  foot (a bottom `safeAreaInset` bar). The body fades at whichever edge
+  hides more (`SheetScaffold`'s `.scrollEdges()`, 10 §9.7 and §6.5; #176's
+  every-sheet scroll edges), so no sheet here draws a fade of its own. Scrim `rgba(23,22,29,.45)`: use the
   system dimming. Focus moves into the sheet and back to the opener on close
   (system). Esc closes (system `.cancelAction`).
 
@@ -1296,24 +1393,66 @@ started from `TrackerApp`) that:
   with `See it` → `openAchievements()`, then `markLevelClaimed(level)`.
   Never lowers. Waits while celebrations are held (§4.1) unless adopting.
 - **GoalWatcher**: on every store change while ready and not held, diff
-  `completionSnapshot(trackers, entriesByTracker, partsState:, prev:)`
-  (04's `completions.js`, P8.3) against the previous (first snapshot
-  silent). A goal reading a private column waits for the private parts
+  `Completions.snapshot(trackers, entriesByTracker, now:, partsState:,
+  prev:)` (04 §2.18.3, `completions.js`'s `completionSnapshot(trackers,
+  entriesByTracker, { partsState, prev, now })`; `now` is the store's
+  clock, the web's `new Date()`) against the previous (first snapshot
+  silent). It celebrates a goal first met, a project reaching all its
+  steps, a daily yes-or-no passing a streak milestone, and a goal's
+  checkpoint first reached (P9.2, D-30). A goal reading a private column waits for the private parts
   (`partsState`, 02's `usePartsState`): until they are read this session the
-  snapshot keeps that tracker's last value from `prev`, or leaves the tracker
+  snapshot keeps that tracker's last value from `prev` (its checkpoints
+  too), or leaves the tracker
   out when `prev` has none (so the first snapshot after the parts arrive is
   its baseline), and a project whose progress is undecided because a linked
   step's goal waits the same way waits too; so reading the parts later never
   celebrates a goal met long ago, and never retracts one:
-  `completionEvents` → `celebrate(title:)` with `{completionTitle} · {name}`
-  (`Goal reached`, `Project complete`, `{n}-day streak`), plus `, and {k}
-  more` for several. While held, the baseline stays, so what the check-in
+  `Completions.events(prev:next:trackers:)` → `celebrate(title:)` with
+  `{completionTitle} · {name}` (the tracker's name; the title alone when
+  it has none) for the first event, plus `, and {k} more` for several.
+  `completionTitle` (04 §2.18.3, `Completions.title`): `Goal reached`,
+  `Project complete`, `{n}-day streak`, and a checkpoint's `{name}
+  reached`, or `Checkpoint reached` when it has no name. A log passing
+  several checkpoints says the furthest; one that meets the goal says only
+  `Goal reached`; a checkpoint is said only when the snapshot before knew
+  it as not reached, and an edit to the goal (04's `goalSignature`
+  changed: a lower target, Start again and its Undo, a checkpoint added
+  below the figure, Counts moved) is never a completion, only a new
+  baseline. While held, the baseline stays, so what the check-in
   completed is said once on the summary. **Retraction** (P6.18): outside a
   hold, the watcher keeps the last celebration's id and events; when a
   later snapshot shows one of them no longer true (a goal or project no
-  longer met, or its tracker gone; a streak back under its milestone: a
-  second tap that undoes it, a write the server refused and the store
-  reverted), it calls `CelebrationCenter.retract(id)` and forgets them.
+  longer met, or its tracker gone; a streak back under its milestone; a
+  checkpoint no longer reached, gone from the goal, or its tracker gone:
+  `snapshot.checkpoints[uri]`'s mark for the event's `key` is not
+  `reached == true`; a second tap that undoes it, a write the server
+  refused and the store reverted, an edit that deletes the checkpoint),
+  it calls `CelebrationCenter.retract(id)` and forgets them. The web
+  passes the first event's `kind` with the celebration; nothing reads it,
+  so the port drops it.
+  Vectors (`1113w/watcher.mjs`: `GoalWatcher.jsx`'s title and
+  `completionUndone` run verbatim over check-timeprojgame's fixture, the
+  groups `checkpoints: where each stands, by its figure and day
+  (completionSnapshot, checkpointKey)` L592, `checkpoints: one first
+  reached is a completion of its own (completionEvents)` L605 and
+  `checkpoints: the toast’s words (completionTitle)` L680, which pass;
+  now 2026-12-17T12:00Z, `TZ=Europe/London`; Books: a reach on a total,
+  24 books by 31 Dec from 1 Jan, checkpoints `10` by 30 Jun, `15`
+  `Halfway`, `20` `Almost there`; 8 logged on 1 Feb, then one log on 16
+  Dec):
+
+  | Log on 16 Dec (total) | Events | Toast |
+  |---|---|---|
+  | 3 (11) | the first checkpoint, `10\|2026-06-30`, unnamed (late, but reached) | `Checkpoint reached · Books` |
+  | 8 (16) | `15\|` (passes two: the furthest) | `Halfway reached · Books` |
+  | 13 (21) | `20\|` (passes three: the furthest) | `Almost there reached · Books` |
+  | 20 (28) | the goal alone | `Goal reached · Books` |
+  | 8 (16), the tracker unnamed | `15\|` | `Halfway reached` |
+  | Books 3 and Films (the same goal) 8 | two checkpoints | `Checkpoint reached · Books, and 1 more` |
+
+  After `Halfway reached · Books`: the log undone (back to 8) retracts it;
+  one more book (17) does not; an edit deleting Halfway while the toast
+  may be up retracts it.
 - **Celebration**: a pending celebration (handled once per id, then
   cleared) → haptic (web `haptic('celebrate')`, the vibration pattern
   `[12, 30, 12, 30, 24]` ms; natively `.success` via
@@ -1377,6 +1516,14 @@ note), L (Later / Next), Esc (Leave); summary Esc (Done); first run Esc
 (Skip, iPad only). Show the key hints (`Kbd`) only when a hardware keyboard
 is connected (`GCKeyboard.coalesced != nil`) and shortcuts are on; hints are
 `.accessibilityHidden(true)`.
+
+The shell also sets `EnvironmentValues.hardwareKeyboard` (10 §3.1, 10
+§6.5) at the scene root, from the same signal (`GCKeyboard.coalesced !=
+nil`, read again on `GCKeyboardDidConnect` and `GCKeyboardDidDisconnect`)
+and without the shortcuts setting: while it is true the scroll edges'
+fades (`.scrollFoot`) and masks (`.scrollEdges`) lift, the port of the
+web's rule that they lift while keyboard focus is on the page (spec §8,
+#176).
 
 Also register them as `UIKeyCommand`s with titles so they appear in the ⌘
 hold-down overlay: `New tracker`, `Search`, `Start check-in`, `Answer 1…5`,
@@ -1512,11 +1659,14 @@ to act; no sentence (the brand leads to the landing, which says what the
 app is).
 
 - Phone (compact width): a bottom bar where the tab bar would be (the
-  landing's foot, spec §4.1's flow foot, a `safeAreaInset(edge: .bottom)`):
+  landing's foot, spec §4.1's flow foot), placed with `.scrollFoot` (10
+  §6.5; the web's `<ScrollFoot as="nav" aria-label="Sign in or create an
+  account">`, #176), so the page fades into it while it runs on under it:
   `Create an account` (secondary) and `Sign in` (primary) at the large size,
   in equal halves from 360 pt wide and stacked below that (`ViewThatFits`),
-  in a container labelled `Sign in or create an account`. Toasts sit above
-  it.
+  in a container labelled `Sign in or create an account`
+  (`.accessibilityElement(children: .contain)` with that label, the port
+  of the `nav`). Toasts sit above it.
 - iPad (regular width): a banner across the top (a `safeAreaInset(edge:
   .top)` with a hairline under it), at the page's 1120 pt measure: the
   brand (the mark and `AppInfo.name`) at the leading side as a button to the
@@ -1732,7 +1882,12 @@ session has read the private parts, so a workout's private distance or a
 goal over a private column waits rather than reads short), and a `now` that
 updates once a minute (`TimelineView(.everyMinute)`
 or a minute timer; also recompute on `scenePhase` active and on
-`NSCalendarDayChanged`). `partsState` rides in the model's base inputs to
+`NSCalendarDayChanged`). It passes that `now`, with `cal` and `locale`
+from the environment's `storeClock` (00 §3.8) and 07's units viewer, to
+every `HomeModel` reader that takes them, by 05 §3.1's labels:
+`rowReading` and `trackerSubtitle` take `now:`, `viewer:`, `cal:` and
+`locale:` (a Books or Films row's year and the pace's day words read the
+calendar and the locale). `partsState` rides in the model's base inputs to
 `homeCheckins`, `soFarToday`, `newWeekReadings`, `todayTrackers` and
 `weekLedger`, and the today rows' `trackerSubtitle` context. The model also
 recomputes when the viewer's units change (P8.1: the web keys its memo on
@@ -1971,7 +2126,9 @@ start early).
 #### `TodayTrackers` (no hero, or no check-ins at all: D-15)
 
 - Trackers that are live and not projects, in check-in order then store
-  order; an auto-tracked tracker shows only once it has something today.
+  order; an auto-tracked tracker shows only once it has something today
+  (Books and Films too, D-31: a connected tracker, so only once a book
+  finished or a film watched counts today; 05 §2.10.5 `todayTrackers`).
 - Two `Section`s: `Still to log today` (nothing logged today) then `Logged
   today`; each a list of `TrackerRow`s; a section with no rows is not drawn.
   On iPad inside a `Card` (the web passes no `headingLevel` there, so the
@@ -2004,7 +2161,43 @@ start early).
   this week · off your profile` on an unlisted one, and `''` (no figure,
   never 0) while a private distance waits for the parts (check-home at
   `ddecb23`).
-- The one-tap action (`oneTapFor`, TrackerKit; binding `OneTapAction` app):
+  **The pace** (P9.2, D-30; 05 §2.10.6 `trackerSubtitle`, over 05
+  §2.5.14 `paceClause` and 04 §2.21's words): a goal that builds over
+  time with a plan says its pace straight after the reading, before
+  `automatic` and the visibility words, as Trackers' row says it.
+  Vectors (check-home group `pace on Home’s rows: after the reading, as
+  Trackers’ row says it (trackerSubtitle)`, L1102; now 17 Dec 2026 noon,
+  `TZ=Europe/London`, en-US; Books: a total, 24 books from 1 Jan by 31
+  Dec, 23 logged by 10 Dec): `23 of 24 books · on pace`; only the first
+  nine logs `19 of 24 books · 3 books behind the pace`; on 5 Jan 2027,
+  its date gone by, `23 of 24 books · past Dec 31, 2026` (the reading
+  already printed "of 24 books", so the clause is the date alone); met
+  `25 of 24 books`; no plan, or the plan's first day, `23 of 24 books`;
+  unlisted `23 of 24 books · on pace · off your profile` (on iPad, with
+  the ledger's footnote, `23 of 24 books · on pace`); Sketches, a journal
+  counting 30 notes from 1 Nov by 31 Dec, `1 note this week · on pace`,
+  without the 16th's note `0 notes this week · 1 note behind the pace`,
+  and on 5 Jan 2027 `0 notes this week · 18 notes to go, past Dec 31,
+  2026` (the row doesn't print the goal, so the clause names what is
+  left). A form whose plan
+  reads a private column says nothing until the parts are read, and
+  nothing where they can't be (`0 sessions this week`), then `0 sessions
+  this week · 476 reps behind the pace` (L1118). The pace is never a
+  colour (spec §7).
+  **Books and Films** (P10, D-31; 05 §2.10.6, 14 §2.7): with no goal the
+  row reads the year (`2 books this year`, `Nothing watched yet`; 14's
+  `Library.libraryRowWords`) and never says `automatic` (`2 books this
+  year`, unlisted `2 books this year · off your profile`; check-library
+  group `the row, the tile and the one tap read as the head does: this
+  year, by hand`, L360, which pins Los Angeles; the bench asserts the
+  unlisted line on Trackers' row, `boardTiles.js#rowReading`, and
+  `homeModel.js#trackerSubtitle` gives the same words, computed in both
+  zones); with a goal they read as any connected number tracker, less
+  `automatic`.
+- The one-tap action (`oneTapFor`; TrackerKit
+  `OneTap.action(for:entries:running:now:cal:)`, 05 §2.17, called with the
+  model's minute `now` and the `storeClock`'s `cal` of §3.1, which give
+  today's day key; binding `OneTapAction` app):
 
 | Tracker | Visible | Accessibility | Does |
 |---|---|---|---|
@@ -2015,7 +2208,16 @@ start early).
 | time, running here | stop glyph + `Stop` (wide, solid) | `Stop the clock on {name}` | `stopClock()`, then toast `Logged {formatDurationPadded(secs)} of {name}` (success, 2.5 s); busy while stopping |
 | list, dataset | `Log` | `Log {name}` | `openLogSheet(uri)` |
 | game, project | `Open` | `Open {name}` | open the tracker page; it is the row's own link again, so the row is one stop for VoiceOver and the keyboard, not two |
-| archived, connected | no action | | |
+| number · Books (D-31) | `Add` | `Add a book to {name}` | `openLibrarySheet(uri)` (§2.8): the book sheet, 14 |
+| number · Films (D-31) | `Log` | `Log a film in {name}` | `openLibrarySheet(uri)`: the film sheet, 14 |
+| archived; connected (not Books or Films) | no action | | |
+
+  `{name}` is the tracker's name, or `this tracker` when it has none.
+  Books and Films are connected trackers, yet take a tap: their records
+  are written through their own sheet, never logged by hand (14). Vectors
+  (check-library L360 group, L381 to L386): Books → `Add`, `Add a book to
+  Books`; Films → `Log`, `Log a film in Films`; an archived Books tracker
+  → none; another app's collection counted on its own → none.
 
   Pressing pins the row (steady split) before acting.
 - Trackers in a space among them: a `PrivacyNote(kind: .space)` after the
@@ -2182,7 +2384,16 @@ scrolls sideways` on the scroller when it overflows).
 
 Shown, once the account has loaded (§3.2), when you joined an active
 challenge: `useJoinedChallenge(now)` (`pickChallenge` over every
-participation: active ones you're in, ending soonest). Yours come from the
+participation: active ones you're in, ending soonest). Active is by the
+challenge's days (#177): the hook passes 06's `Groups.phaseOf(v, now:,
+cal:)` as `lifecycleOf` (05 §2.10.9), never `challengeLifecycle`. A
+challenge's days are stored as local noon (`groups.dayIso`), so its last
+day runs all day, where an instant compare ends it at noon. Vectors
+(check-home group `the challenge card: its last day runs all day, and its
+pace names the target`, L1159; `TZ=Europe/London`): a challenge from 1 to
+17 Dec at 20:30 on 17 Dec is `active` by `phaseOf` and `ended` by
+`challengeLifecycle`; of that one and one running to 31 Dec, the rail
+picks the one ending today, the soonest. Yours come from the
 store; the rest are read as a challenge's page reads them (13's
 `SocialCaches.remoteChallenges.readChallenge`): a public one off its owner's
 PDS, kept on this device so it still counts offline; one in a group space
@@ -2192,7 +2403,13 @@ group's scored from its members' repos, a public one from the AppView.
 
 - Head (a button to the challenge): `RowIcon` in the challenge's colour with
   its glyph; `h2` name (`Challenge` fallback); meta `{Group challenge |
-  Public challenge | Challenge} · {13 days left}` (`whenText`).
+  Public challenge | Challenge} · {13 days left}` (06's
+  `ChallengeReadings.whenText(ChallengeLifecycle(Groups.phaseOf(v, now:,
+  cal:)), ChallengeReadings.challengeWindow(v, now:, cal:))`, the phase
+  passed as a lifecycle through 06 §3.7's `ChallengeLifecycle(_:)`; the
+  web's `whenText(phaseOf(v, now), challengeWindow(v, now))`,
+  `HomeChallenge.jsx` line 90, so the last day reads as running, not
+  ended).
 - Standings (`Standings compact`, label `Standings`): the board's ranked
   rows (ties share a rank), the top three, your row swapped in as third
   when you're lower; names `You` / the member's name / `A member`; values by
@@ -2225,8 +2442,9 @@ group's scored from its members' repos, a public one from the AppView.
   `…so your tracker doesn’t count here.` without a tracker name; `What it
   counts is private now, …` only when the status carries neither a label
   nor a key (check-groups and check-social-models at `ddecb23`).
-- Note line: the gap in ranks, else the waiting words, then the stopped
-  words, else, when
+- Note line, its parts joined by a space, nothing while the board loads:
+  the gap in ranks, else the waiting words; then your pace; then the
+  stopped words, else, when
   tonight's or today's check-in asks the counted tracker, `{Tonight|Today}’s
   check-in asks for {Run}, and it counts.` (the tracker's name as typed,
   `it` without one). The gap is `HomeModel.rankLine(_:_:fmt:unit:)` (05)
@@ -2242,6 +2460,25 @@ group's scored from its members' repos, a public one from the AppView.
   `Level with 1st.` · a shared 1st with a 3rd at 40 → `10.0 km ahead of 3rd.`
   · a time board (no unit after the figure) 1800 s behind 3600 →
   `30m to 1st.` · a streak board 5 days behind 6 → `1 day to 1st.`
+- **Your pace** (P9.2, D-30; #177): a total or a count counting up to a
+  target says your pace after the gap, naming the target:
+  `ChallengeReadings.paceLine(v, status:, lifecycle:, now:, withTarget:
+  true, cal:, locale:, viewer:)` (06 §2.25, §3.6; its words are 04
+  §2.21.10's `GoalPace.challengePaceWords`), with the phase from
+  `Groups.phaseOf` passed as the lifecycle,
+  `ChallengeLifecycle(Groups.phaseOf(v, now:, cal:))` (06 §3.7: case for
+  case, never failing; the web's `paceLine(v, status, phaseOf(v, now),
+  now, { withTarget: true })`, `HomeChallenge.jsx` line 153). Nothing
+  (`''`) on a stopped challenge, a board of days (a
+  streak, or `measure == days`), one not running, one coming down, or one
+  met. Vectors (check-home L1159, its own `December runs`: a running
+  workout challenge counting 20 runs; `TZ=Europe/London`, en-US): on its last day, 17 Dec at 20:30,
+  with 15 → `Behind the pace, 5 runs today reaches 20 runs.` (read as
+  ended it would say nothing); the challenge to 31 Dec at noon on 17 Dec,
+  5 runs → `Behind the pace, 1 run a day reaches 20 runs.`, 12 → `On
+  pace, 21 runs at this rate.` (the projection floored to whole runs),
+  20 → nothing. The page's own line, without the target, is 13 §7.4's
+  (`Behind the pace, 1 run a day gets you there.`).
 - A space challenge: `PrivacyNote(kind: .space)` `These standings are in a
   private space.` + the not-encrypted sentence, unless today's list already
   showed it.
@@ -2389,6 +2626,29 @@ text; `data-surface=solid`):
   week: 10.75 of 12.43 mi`); none while the distance column is private (its
   values may sit in parts not read yet). Vectors: check-checkin-flow at
   `ddecb23`.
+  **The pace** (P9.2, D-30; 04 §2.2.6 `cardMeta(_:kind:entries:date:
+  partsState:)`, over 05 §2.5.14 `paceReading` and 04 §2.21's words): a
+  goal that builds over time with a plan reads where it stands and its
+  pace, as of the day before the card's, so answering doesn't move it.
+  The card passes the store's `partsState` (02's `usePartsState`; the web's
+  `cardMeta(t, kind, entries, date, { partsState })`), so a plan over a
+  private column says nothing until the parts are read, never a figure
+  short. Vectors (check-checkin-flow groups `pace: a card’s meta says
+  where the goal stands and its pace (cardMeta)` L1011 and `pace: a card
+  over a private column waits for its parts (cardMeta, answerReading)`
+  L1055; the card's day 17 Dec 2026, `TZ=Europe/London`, en-US; Books: a
+  total, 24 books from 1 Jan by 31 Dec, 23 by 10 Dec): `23 of 24 books,
+  on pace`; only the first nine logs `19 of 24 books, 3 books behind the
+  pace`; with today's answer `23 of 24 books, on pace` still; a card on 5
+  Jan 2027 `23 of 24 books, past Dec 31, 2026`; met `25 of 24 books`; the
+  plan's first day `23 of 24 books`; a project card, a total in all with
+  no date, and a counter's 3,000 push-ups in all: no meta (never `Goal
+  3,000 a day`); Sketches, 30 notes from 1 Nov by 31 Dec, `12 of 30
+  notes, on pace`, one fewer `11 of 30 notes, 1 note behind the pace`,
+  with no goal `Last note yesterday`; Piano, 100 hours in 2026, `84h of
+  100h, 11h 53m behind the pace`; a form whose goal sums a private
+  column: no meta until the parts are read, then `2,400 of 3,000 reps,
+  476 reps behind the pace`.
 - **Question** (the screen's `h1`, Gabarito 800, 40/44 phone, 48/52 iPad):
   `questionFor(t, kind, day:)`: the tracker's own `prompt` (D-1), with
   `today` replaced by `yesterday` / `on Thursday` on another day's card;
@@ -2851,6 +3111,29 @@ top padding, the foot at the column's bottom):
    (`t4.mjs` at `ddecb23`). The reading keeps the distance; the figure's
    name leaves it out. A workout imported from a file answers the card
    (§4.7), so this is where an import's route first shows.
+   **The pace** (P9.2, D-30; 04 §2.2.7, over 05 §2.5.14 `paceClause` and
+   04 §2.21's words): the rows pass `pace: true`, the summary's `now` (the
+   minute clock) and the store's `partsState` to `answerReading`, so an
+   answer to a goal that builds over time with a plan says its pace in the
+   dim extra after the value, counted over every entry, today's answer
+   with it: `{value}` + ` · {pace}`. The value never carries it, and the
+   Bluesky post's lines (read without `pace`) never say it. The pace only
+   fills an empty extra: a reading that has its own (the week's `{n} of
+   {goal} this week`, `goal reached`) keeps it. A skip, a
+   project, a goal with no plan, one met by this answer, and a plan over a
+   private column whose parts aren't read say nothing. Vectors
+   (check-checkin-flow group `pace: the summary’s rows say it after an
+   answer (answerReading, pace: true)` L1079, and L1055 for the parts;
+   17 Dec 2026, `TZ=Europe/London`, en-US; Books as §4.4's, one book
+   answered today after only the first nine logs): `1 books` + ` · 2
+   books behind the pace` (the value `1 books` is the tracker's free-text
+   unit as typed); the same at 21:00; met by this answer (24 of 24):
+   nothing; an answer on 5 Jan 2027 ` · 1 books to go, past Dec 31,
+   2026`;
+   the fixture's Run (no plan; its reading `Done`, no extra) the same with
+   `pace: true` as without; the form
+   over a private column: nothing until the parts are read, then ` · 426
+   reps behind the pace` (today's row counted).
 4. **Streak card** (`--fill`, **24 pt radius** `--r-card`, 16×20 padding,
    value 28 pt): `Check-in streak`, the value
    (`24 days`, `1 day`, `6 weeks`, `1 week`), the rule (`Days you checked in.
@@ -2874,7 +3157,10 @@ top padding, the foot at the column's bottom):
    challenges the answered trackers are bound to, the active one ending
    soonest (`pickChallenge`), read as a challenge's page reads it, so an
    ended or upcoming challenge on the same tracker can't hide the active one
-   (the p618 fix, shipped); shown only while it is active.
+   (the p618 fix, shipped); shown only while it is active, by its days:
+   `Groups.phaseOf(challenge, now:, cal:) == .active` (#177; the web's
+   `phaseOf(challenge.value, now) === 'active'`), so the row still shows
+   on a challenge's last evening (§3.8's vectors).
 6. The one privacy sentence (`privacySentence` over the answered trackers):
    `Your answers are public.` / `{Name} is public.` / `Your answers are off
    your profile.` / `{Name} is off your profile.` / `Mood is off your
@@ -2898,7 +3184,9 @@ top padding, the foot at the column's bottom):
    Calories is off your profile. The rest is public.` · every column public
    reads as before. The sentence is a space surface, so the not-encrypted
    words are never left out when a column is kept in the private space.
-7. Foot (bottom bar, rule on top): the carried undo strip (`{Run}: {5.9 km}`
+7. Foot (bottom bar, rule on top, placed with `.scrollFoot` on the
+   summary's scroll view, 10 §6.5; #176's `<ScrollFoot>`, so the answers
+   fade into it while they run on under it): the carried undo strip (`{Run}: {5.9 km}`
    + `Undo` → reopen the flow on that card and revert it there; shown only
    when the carried plan's occurrence is the one on screen and its tracker is
    in this check-in); then a
@@ -3064,8 +3352,11 @@ the stored one.
    it` / `Delete` (destructive role, but not red text in our tokens: use
    ink). Delete leaves the page first, forgets the reminder, calls
    `deleteCheckin(id)` and toasts `Deleted the {Name} check-in.`
-6. **Save bar** (bottom `safeAreaInset`, shown for a new check-in or when
-   dirty): form error line (alert icon) if any; `Cancel` (new) / `Discard`
+6. **Save bar** (placed with `.scrollFoot` on the form's scroll view, 10
+   §6.5, so the form fades into it while it runs on under it; #176's
+   `<ScrollFoot>`; background `Palette.page` on a phone, above the tab
+   bar, and `Palette.canvas` on iPad, the web's ≥1000px `--canvas`; shown
+   for a new check-in or when dirty): form error line (alert icon) if any; `Cancel` (new) / `Discard`
    (existing) and `Create check-in` / `Save changes` (busy `Saving`).
    Save: validate (`validateDraft`; focus and scroll to the first error in
    order name, trackers, times, days, window), then `createCheckin` /
@@ -3200,7 +3491,18 @@ Sheet on phone (`.medium`/`.large`), centred form sheet on iPad (520 pt).
   the picker has nothing to offer and says why below).
 - List `Trackers` of every tracker that takes an entry by hand
   (`loggableTrackers`: not archived, not connected, not a project): RowIcon +
-  glyph, name, reading (`boardTiles.rowReading`); tap picks it. Picking
+  glyph, name, reading (`boardTiles.rowReading(t, entries, { now })`;
+  Swift `BoardTiles.rowReading(t, entries, now:, viewer:, cal:, locale:)`,
+  05 §3.3, the sheet's minute `now`); tap picks it. Books and
+  Films (P10, D-31) are connected trackers, so the picker leaves them out
+  (their records are written through their own sheet: the one tap, §3.5,
+  and the tracker's page, 12); an account whose only live trackers are
+  Books and Films reads `itself` below (`Your trackers log themselves, so
+  there’s nothing to log by hand.`), and the log sheet opened on one says
+  `refusalFor`'s words (§8.2): `Books logs itself from your Bookhive
+  books, so there’s nothing to log by hand.`, `Films logs itself from
+  your Popfeed diary, so there’s nothing to log by hand.` (computed,
+  `1113w/refusal.mjs`; nothing in the web opens the log sheet on one). Picking
   swaps the picker for that tracker's step, and the row that had focus goes
   with it, so focus moves into the step once it has drawn: to its input
   (an amount, a count, a rating, a yes/no, a journal's words), else (a
@@ -3248,14 +3550,28 @@ again.` (foot `Close` + `Unarchive` in the label solid → `toggleArchive`);
 connected `{Name} logs itself from {source}, so there’s nothing to log by
 hand.` (`Close`); project `{Name} is a project. Tick its steps on its page.` +
 `Open {Name}` (`Close`); gone `This tracker is gone.` (`Loading the
-tracker…` while not ready).
+tracker…` while not ready; title `Log something`, no description, no
+leading icon; foot `Close`). Each foot `Close` follows 10 §9.7's rule for
+a foot `Close` beside the ×: the head's × stays (the web's sheets all show
+it), both are named `Close` and both close the sheet, and the foot's
+carries `.keyboardShortcut(.cancelAction)` while the × then carries none
+(Esc has one owner). The foot's `Cancel` on the picker and on a tracker's
+input carries it the same way.
 
 Body, top to bottom:
 
 1. Day: editing → the day's line (`Saturday 17 October`, `longDay`); else
-   `DayPicker`: chip radios `Today` · `Yesterday` · `Pick a day` (the last
-   adds a `DatePicker` `Which day`, max today; hint `Pick a day up to
-   today.`).
+   `DayPicker(day:date:range: ...today, dateHint:)` (10 §9.4), its `day`
+   bound to TrackerKit's `DayChoice` (05's `TrackerPageLog.swift`; the app
+   declares none, C-25): chip radios `Today` · `Yesterday` · `Pick a day`
+   (the last adds a `DatePicker` `Which day` in `...today`, the web's `max`;
+   hint `Pick a day up to today.` while `.pick` gives no day,
+   `TrackerPageLog.logDate(for: .pick, picked:, now:, cal:) == nil`, the
+   web's `day === 'pick' && !date`). The chip starts on the choice for the
+   day the sheet was opened for (`TrackerPageLog.dayChoice(for:now:cal:)`;
+   `.today` with none), and the picked date on that day when the choice is
+   `.pick`, else on yesterday; the entry's day is
+   `TrackerPageLog.logDate(for:picked:now:cal:)`.
 2. The input by `logKindOf`:
    - amount: `AmountInput` on the page surface in the label colour, picks
      (the first three presets of any op + the sum-goal reaching pick
@@ -3494,7 +3810,11 @@ Chrome:
 - Phone: a top row with the brand mark (step 1) or `‹ Back`, then the sync
   words while there are any, then `1 of 3` and `Skip` (accessibility `Skip
   setting up. You can do it later from Settings`; busy while skipping); a
-  fixed bottom foot (rule on top). The sync words sit in the row while they
+  fixed bottom foot (rule on top), placed with `.scrollFoot(hint: step)` on
+  the step's scroll view (10 §6.5; #176's `<ScrollFoot hint={step}>`,
+  background `Palette.page`): the step fades into it while it runs on
+  under it, and the scroll indicator flashes when a step opens (the web's
+  arrow is not drawn). The sync words sit in the row while they
   fit whole between the mark (or Back) and the count, and on a line of their
   own under the row when they don't (`useSyncFit`, the p618 fix as shipped:
   spec §10.5's top right, so they never push the title down), never cut
@@ -3504,8 +3824,10 @@ Chrome:
   (§2.6).
 - iPad: the light `FocusBar` (`Skip` + `Esc`, title `Welcome`, `1 of 3`)
   over one centred surface panel on the canvas, the foot at the panel's
-  bottom; Back in the foot as an outline button; the sync words centred
-  under the bar.
+  bottom (still pinned while the panel runs on under it:
+  `.scrollFoot(background: Palette.surface, hint: step)`, the panel's
+  surface, as the web's ≥1000px foot is); Back in the foot as an outline
+  button; the sync words centred under the bar.
 - The scene's title is `Welcome` (§2.3).
 - Next and Back change the step with a step transition (`stepTransition`:
   a fade-through with a slide the way it goes, the bar and the foot
@@ -3717,7 +4039,10 @@ Splashback` · Weight `trend` `71.4` `kg`, meta `−0.9 kg this month` (short
 
 Phone (compact), top to bottom, with a sticky bottom foot holding the way
 in (`Create an account` secondary + `Sign in` primary at the large size, in
-equal halves from 360 pt, stacked below that):
+equal halves from 360 pt, stacked below that), placed with `.scrollFoot`
+on the page's scroll view (10 §6.5; #176's `<ScrollFoot>` around
+`WayIn`, background `Palette.page`), so the landing fades into it while it
+runs on under it:
 
 1. Top row: the brand (`[App name]`, `AppInfo.name`), decorative.
 2. An OAuth error (from a failed sign-in) in plain words with the alert icon
@@ -3795,9 +4120,9 @@ use`) and `/contact` (`Contact`), public signed out (`publicPageOf` →
 `legal`, §2.15), linked from the landing's foot (§10.1) and Settings' About
 section (13), and named in the OAuth client metadata as `policy_uri` and
 `tos_uri` (03's `config.js#legalUris`). Their words are data in
-`constants/legal.js` (`POLICY_DATE`, `December 14, 2026` at `ddecb23`,
-`December 16, 2026` at `2ac5180` (P9.1's accounts paragraph), and
-moved on with every change to the words, `CONTACT_EMAIL`,
+`constants/legal.js` (`POLICY_DATE`, `December 17, 2026` at `7ad3c23`,
+moved on by #174's App Store and Patreon words; the header asks for it to
+move with every change to the words, `CONTACT_EMAIL`,
 the paths, and `PRIVACY`, `TERMS`, `CONTACT` as blocks `h` / `p` / `ul` with
 `{app}` for the app's name, `**bold**`, `[[words|/path]]` in-app links and
 bare emails as mailto links), drawn by `LegalPage.jsx`: a sub-page header
@@ -3805,6 +4130,30 @@ with the title and, for the first two, `Effective {POLICY_DATE}`; Back to
 Settings signed in, the public Back signed out (§2.15); the scene title
 `{title} · [App name]`; the blocks in a 680 pt prose column; a foot `nav`
 labelled `Legal` linking the other two pages, joined by ` · `.
+
+At `7ad3c23` the words also say what Books and films do (#176, P10,
+D-31), verbatim (`{app}` the app's name):
+
+- In the privacy policy's "What you save in your account" list, after
+  "Your account host’s policy": `**Books and films:** a Books tracker
+  saves the books you add as Bookhive records, and a Films tracker saves
+  the films you log, your stars and reviews as Popfeed records, in your
+  account, where those apps read them. They’re public whatever the
+  tracker’s own setting, and deleting the tracker leaves them there:
+  remove a book or a film in {app} or in those apps.`
+- In its "Services we rely on" list, after "Bluesky posts":
+  `**Bookhive and Wikidata:** when you look for a book or a film, the
+  words you type go to Bookhive’s or Wikidata’s search, and a book’s cover
+  is loaded from where Bookhive keeps it (such as Goodreads’ image
+  servers), which means they can see your IP address when it does.`
+- The terms' "Other services": `{app} works with services we don’t run,
+  such as your account host, Bluesky, Bookhive and Popfeed. We aren’t
+  responsible for them, and their own terms apply.`
+
+#176 merged the same day as #174 and left `POLICY_DATE` at `December 17,
+2026`. These are facts of the app on both platforms (14: Books and Films
+write the same records from iOS), so the one web page holds for the app as
+it stands.
 
 **Proposed ruling for iOS (C-194): the app does not draw the legal
 pages; it opens the web's in an in-app Safari sheet.** `openLegal(_ page:
@@ -3823,8 +4172,9 @@ Why not port `legal.js` and draw it natively: the policy is one live
 document, changed by the owner on the web with `POLICY_DATE` moved on, and a
 copy in the binary would be out of date until the next App Store release;
 and the web text is the web's (`your browser’s storage`, `your browser’s
-push service`, `a session token for your browser`, and at `2ac5180` `The
-browser also lists the accounts you’ve signed in with on it`), which is
+push service`, `a session token for your browser`, `The browser also
+lists the accounts you’ve signed in with on it`, all still so at
+`7ad3c23`), which is
 false on iOS (the app keeps its accounts list in its own defaults and its
 tokens in the Keychain, 03 §2.2a). I-48 already puts the iOS facts (25's
 Health opt-in, 24's App Store supporters) on that one web page, so the
@@ -3864,18 +4214,20 @@ account in the Keychain, until one is forgotten in Accounts), with
 `POLICY_DATE` moved on (I-48).
 
 **Owner question (I-75): which Terms of use does the iOS app link?**
-The web now has its own `/terms` (#168), which describes supporters through
-Stripe. (a) Apple's standard EULA (default, I-48's terms half, `TRACKER_TERMS_URL`'s
-default), until the web terms cover the App Store; (b) `{webAppURL}/terms`
-once they do, set through `TRACKER_TERMS_URL`, with the App Store Connect
-"License Agreement" set to match. This branch's `legal.js` (S0.7, after
-`2ac5180`) now covers it: support `handled by Stripe, or by Apple’s App
+The web has its own `/terms` (#168). (a) Apple's standard EULA (default,
+I-48's terms half, `TRACKER_TERMS_URL`'s default), until the web's terms
+covering the App Store are live; (b) `{webAppURL}/terms` once they are, set through `TRACKER_TERMS_URL`, with the App Store Connect
+"License Agreement" set to match. `legal.js` covers it (S0.7): support `handled by Stripe, or by Apple’s App
 Store in the iOS app`, cancelling `in your Apple Account’s subscription
-settings`, and Apple's refunds under its own terms; so (b) becomes
-possible once that text is live on the web, and the default stays (a)
-until the owner sets `TRACKER_TERMS_URL`. The privacy half of I-48 is not
-done yet: the HealthKit opt-in, local reminders and the Keychain are still
-missing from the web policy.
+settings`, and Apple's refunds under its own terms; that text is on main
+at `7ad3c23` (#174, S0.7), so (b) is possible once it is live on the web,
+and the default stays (a) until the owner sets `TRACKER_TERMS_URL`. The
+privacy half of I-48 is not done yet: at `7ad3c23` the HealthKit opt-in,
+local reminders and the Keychain are still missing from the web policy,
+and its sign-in, storage, accounts and reminders paragraphs still speak of
+the browser (`a session token for your browser`, `your browser’s
+storage`, `The browser also lists the accounts…`, `Your browser’s push
+service`).
 
 ---
 
@@ -4353,18 +4705,18 @@ overlay, toast and legal-link pieces.
 | `SyncWords` (`text`, `connection`, `shown`) | `app/syncWords.js` (`UPDATING_WORDS` not ported) | SyncStatusView |
 | `Paths` (+ `groupPagePath`, `AREAS_PATH`; `areaPath` is 08's), `RouteParser` (`recordTarget` with `.area` for a plain public folder, `tabForPath`, `isMe`, `Me`, `recordKind`, `flowOf`, `publicPageOf` with `LEGAL_PAGES`, `PublicPage` with `.legal`, legacy redirects), `PageTransition` (`kind`, `sameScreen`), `Permalinks` (06) | `app/nav.js`, `app/pageTransition.js`, `utils/permalinks.js` | AppRouter, deep links, share links, the signed-out gate |
 | `LegalPage` in `Util/Routing/Paths.swift` (`.privacy`, `.terms`, `.contact`; `path` `/privacy` `/terms` `/contact`, `title` `Privacy policy` `Terms of use` `Contact`, `of(path:)` with `publicPageOf`'s rule, `url(_ config: AppConfig) -> URL?` per §10.3's table, nil for privacy without `privacyPolicyURL` and for contact without `webAppURL`) | `constants/legal.js` (paths, titles; the text is not ported), `screens/legal/LegalPage.jsx#LEGAL_PAGES` | landing, Settings' About (13), deep links |
-| `OverlayQueue` (`holdsCompose`, open/held/release; kinds `.compose`, `.log`, `.report`, `.import`, `.accounts`; `needsAccount` = all five, `OVERLAY_NEEDS_ACCOUNT`; no `findOverlay`, C-186) | `app/overlays.js` | OverlayCenter |
+| `OverlayQueue` (`holdsCompose`, open/held/release; kinds `.compose`, `.log`, `.report`, `.import`, `.accounts`, `.library` (P10: payload `trackerUri`, `uri`, `film`); `needsAccount` = all six, `OVERLAY_NEEDS_ACCOUNT`; no `findOverlay`, no busy claim, C-186) | `app/overlays.js` | OverlayCenter |
 | `ToastCenter` (02; `leaving`, `leaveDuration` 160 ms, `isShowing` false once leaving, `dismiss` once), `CelebrationCenter` (hold counter, pending) | `state/toastStore.js`, `state/celebrationStore.js` | everywhere |
 | `StateToastRule` | `effects/useStateToast.js` | prompts |
-| `Completions` (`snapshot(…, partsState:, prev:)`, `events`, `title`; 04), `LevelClaim` (adopt/raise rule) | `utils/completions.js`, `effects/LevelWatcher.jsx` | effects |
+| `Completions` (`snapshot(…, now:, partsState:, prev:)` with P9.2's `checkpoints` and `goals`, `events` with the `.checkpoint` kind, `title` with `{name} reached` and `Checkpoint reached`, `goalSignature`; 04 §2.18.3), `LevelClaim` (adopt/raise rule) | `utils/completions.js`, `effects/GoalWatcher.jsx` (`completionUndone`: the app's `GoalWatcher`, §2.11), `effects/LevelWatcher.jsx` | effects |
 | `KeyboardRules` (`isCharacterKey`, gating) | `app/keyboard.js` | ShortcutLayer |
 | `Theme` (`resolve`, choices) | `app/theme.js` | ThemeController |
-| `HomeModel` (`homeCheckins` with `remindersLive`, `describe`, `dueSoon`, `soFarToday`, `todayTrackers`, `steadySplit`, `rowReading`, `trackerSubtitle`, `newWeekReadings`, `weekLedger`, `weekFigure`, `visibilitySentence`, `spaceSentence`, `friendsToday`, `friendsQuiet` with `failed`, `FRIENDS_FAILED`, `friendsCountText`, `pickChallenge`, `rankLine` over `Groups.gapWords`, `daysFmt`, `whenAsked`, `greetingFor`, `dateLine`, `partOfDay`, `timeWords`, `streakText`, `randomStretch`, `remindsHere(_:_:live:)`, `listWords`, `lastFinishedRkey`; `dayWords(…, partsState:)`; `partsState` into `soFarToday`, `newWeekReadings`, `weekLedger`; a workout's branches over 05's `trackerPage.js#workoutRowWords`, `workoutWeek` and 08's `broadcastFields`) | `utils/homeModel.js`, `utils/homeLetGo.js` | Home, sidebar |
+| `HomeModel` (`homeCheckins` with `remindersLive`, `describe`, `dueSoon`, `soFarToday`, `todayTrackers`, `steadySplit`, `rowReading`, `trackerSubtitle`, `newWeekReadings`, `weekLedger`, `weekFigure`, `visibilitySentence`, `spaceSentence`, `friendsToday`, `friendsQuiet` with `failed`, `FRIENDS_FAILED`, `friendsCountText`, `pickChallenge`, `rankLine` over `Groups.gapWords`, `daysFmt`, `whenAsked`, `greetingFor`, `dateLine`, `partOfDay`, `timeWords`, `streakText`, `randomStretch`, `remindsHere(_:_:live:)`, `listWords`, `lastFinishedRkey`; `dayWords(…, partsState:)`; `partsState` into `soFarToday`, `newWeekReadings`, `weekLedger`; a workout's branches over 05's `trackerPage.js#workoutRowWords`, `workoutWeek` and 08's `broadcastFields`; `trackerSubtitle`'s pace over 05's `paceClause` (P9.2) and `rowReading`'s library year over 14's `Library.libraryRowWords` (P10); `pickChallenge` called with 06's `Groups.phaseOf`) | `utils/homeModel.js`, `utils/homeLetGo.js` | Home, sidebar |
 | `NextCheckin.summary` (asks `HomeModel.dueSoon`) | `hooks/useNextCheckin.js#nextCheckinSummary` | sidebar, widget, Siri |
-| `OneTap.action(for:entries:running:)` | `utils/oneTap.js` | Home, Trackers |
+| `OneTap.action(for:entries:running:now:cal:)` (00's name; 05 §2.17; with P10's `.library` kind for Books, `Add`, and Films, `Log`) | `utils/oneTap.js` | Home, Trackers |
 | `ClockWords` (`elapsedSeconds`, `formatElapsed` (`m:ss`, `h:mm:ss` from an hour; floors, negatives → 0; lives in `ui/ClockFace.jsx`), `formatDuration` (`42m`), `formatDurationPadded` (`1h 06m`, `42m`, `1h`, `0m` for 0, `42s` under a minute; verified with node)) | `utils/clock.js`, `utils/duration.js`, `ui/ClockFace.jsx` | clock strip, cards (`useArmedClock` is unused on the web: no port) |
 | `CheckinModel` (occurrences, states, queue, progress, streak, catch-up, rank, slot progress, start target, seeded random) | `utils/checkin.js` | all check-in UI, reminders |
-| `CheckinFlow` words and decisions (`cardKindFor`, `questionFor`, `noLabelFor`, `hintFor`, `keysLine`, `footHintFor`, `dayWord`, `sameAsTitle`, `queueTitle`, `occurrenceEntries`, `clockOnCard`, `sessionTimesFor`, `amountPicks`, `countPicks`, `amountStart`, `cardMeta`, `weekSeries`, `ratingWeekNote`, `lastNoteBefore`, `noteTitle`, `answerReading`, `sequenceFor`, `resolveOccurrence`, `summaryOccurrence`, `summaryLine`, `streakWords`, `privacySentence`, `laterWords`, `raceRank`, `raceTitle`, `challengePeriodWords`, `rowChanges`, `sessionRows`, `rowDetail`, `lastSessionBefore`; new at `ddecb23`: `isLiftForm`, `importedRowsOn`, `amountSeed`, the measured and workout branches; 04 owns them) | `utils/checkinFlow.js`, `utils/checkinFlowMerge.js` | check-in, summary |
+| `CheckinFlow` words and decisions (`cardKindFor`, `questionFor`, `noLabelFor`, `hintFor`, `keysLine`, `footHintFor`, `dayWord`, `sameAsTitle`, `queueTitle`, `occurrenceEntries`, `clockOnCard`, `sessionTimesFor`, `amountPicks`, `countPicks`, `amountStart`, `cardMeta` (with `partsState:` and P9.2's pace), `weekSeries`, `ratingWeekNote`, `lastNoteBefore`, `noteTitle`, `answerReading` (with `pace`, `now`, `partsState`), `sequenceFor`, `resolveOccurrence`, `summaryOccurrence`, `summaryLine`, `streakWords`, `privacySentence`, `laterWords`, `raceRank`, `raceTitle`, `challengePeriodWords`, `rowChanges`, `sessionRows`, `rowDetail`, `lastSessionBefore`; new at `ddecb23`: `isLiftForm`, `importedRowsOn`, `amountSeed`, the measured and workout branches; 04 owns them) | `utils/checkinFlow.js`, `utils/checkinFlowMerge.js` | check-in, summary |
 | `CheckinFlowEngine` (the state machine of `useCheckinFlow`: phases, sequence/head/current, answer/skip/later/undo/back/next/show, undo plans, linking (an imported workout too, §4.7), finishing; the measured write and `lockedOnce` on new rows) with an effects protocol the app implements against the store (which gains `privatePartSpace()` and the `checkinRecords` read for linking) | `hooks/useCheckinFlow.js` | CheckinSession |
 | `CheckinSetupDraft` (`draftFrom`, `scheduleFromDraft`, `deviceFromDraft`, `validateDraft`, `isDirty`, `promptChanges`, `addTimeSlot`, `removeTimeSlot`, `timesNote`, `trackerChoices`, `orderRows`, `toggleIn`, `moveIn`, `movedWords`, `scheduleWords`, `checkinRow`, `pauseState`, `untilWords`, `suggestName`, `suggestTime`, `SETUP_KINDS`, `PRIVACY_LINE`, limits) | `utils/checkinSetup.js`, `hooks/useCheckinSetup.js` (status logic) | Checkins, setup |
 | `CheckinDevice` (times, window, remind per check-in; Later; Let go; keyboard shortcuts; keyed by DID in UserDefaults) | `state/checkinDevice.js` | everywhere |
@@ -4987,3 +5339,117 @@ same place": it is not, since §7.1 asks on a tab switch. 10 lists
   request, a check-in cover open, a Live Activity running and reminders
   planned, and checks none survives into the next account; and that a
   tracker's settings with unsaved changes asks first (I-79).
+
+### Update (2026-12-17: web 7ad3c23, #177's rest and #176)
+
+Carried to `7ad3c23` (main) with `git diff 2ac5180 9c1794f` (#177, P9.2
+and P9.3, D-30) and `git diff 3ecea517 7ad3c23e` (#176, P10, D-31, and
+the scroll edges) over every file in this spec's scope they touch:
+`src/app/{overlays.js,OverlayHost.jsx,PublicBar.jsx}`,
+`src/app/effects/GoalWatcher.jsx`, `src/hooks/{useOneTap.js,
+useJoinedChallenge.js}`, `src/screens/home/HomeChallenge.jsx`,
+`src/screens/checkin/{Checkin.jsx,CheckinDone.jsx}`,
+`src/screens/checkins/CheckinSetup.jsx`,
+`src/screens/onboarding/FirstRun.jsx`, `src/screens/landing/Landing.jsx`,
+`src/constants/legal.js`; and, read for what they hand these screens,
+`src/utils/{oneTap.js,homeModel.js,trackerPageLog.js,completions.js}`,
+`src/screens/library/LibrarySheet.jsx`, `src/hooks/useLibrarySheet.js`,
+`src/ui/ScrollFoot.jsx`, and the foot styles of each `ScrollFoot` caller.
+`FocusLayout.jsx` and the flow engine (`useCheckinFlow.js`) are unchanged.
+
+| Section | Change | Rests on |
+|---|---|---|
+| Header | Update (2026-12-17, web `7ad3c23`): the file follows `7ad3c23`; scope rows for `src/screens/library` (14's) and the scroll edges (10's); a paragraph naming where #177 and #176 reach these screens | `git diff 2ac5180 9c1794f`, `git diff 3ecea517 7ad3c23e` |
+| §1.1 | Update (2026-12-17, web `7ad3c23`): `OverlayHost` draws `library` (14's `LibrarySheet`) | `OverlayHost.jsx` |
+| §1.2 | Update (2026-12-17, web `7ad3c23`): a fourth hand-off, `openLibrarySheet(_:uri:film:)`, `film` 14's `FilmWork` | `overlays.js#openLibrarySheet`; 14 §3.4, §3.10 |
+| §2.3 | Update (2026-12-17, web `7ad3c23`): the tab bar's scroll edge is the system's; nothing drawn; the pages whose foot hides the tab bar, and the two sticky Saves (a check-in setup's, a tracker's settings') that sit above it | `TabBar.jsx` `watchContentOver`; `Checkins.module.css` and `settings/Settings.module.css` `.save`; `data-tabbar="off"` in `Tracker.jsx`, `Challenge.jsx`, `Groups.jsx`, `EditProfile.jsx`; 10 §6.5 |
+| §2.5 | Update (2026-12-17, web `7ad3c23`): `FocusScreen` draws no foot; each flow's foot is a `.scrollFoot` (the summary, first run with `hint: step`, New tracker, Start something together); no arrow | `FocusLayout.jsx` unchanged; 10 §6.5 |
+| §2.8 | Update (2026-12-17, web `7ad3c23`): kind `.library`, payload `{ trackerUri, uri, film }`, its callers; six kinds need an account (web order, check-shell's sorted list); no busy claim (C-186), the library sheet's hold dropped with the import sheet's; `.library`'s presentation (`.large`, iPad form-sheet); the sheet body's edges are `SheetScaffold`'s | `overlays.js`, `OverlayHost.jsx`, `useLibrarySheet.js`; check-shell L589 group (L602, L606 to L609, L626); C-186; 10 §9.7 |
+| §2.11 | Update (2026-12-17, web `7ad3c23`): GoalWatcher's snapshot takes `now`; a checkpoint first reached toasts `{name} reached` or `Checkpoint reached`, the furthest only, the goal alone when met, an edit never a completion; retraction when the checkpoint is no longer reached or gone; the celebration's `kind` dropped; six computed vectors and three retraction cases | `GoalWatcher.jsx`, `completions.js`; 04 §2.18.3; `1113w/watcher.mjs` over check-timeprojgame L592, L605, L680 |
+| §2.12 | Update (2026-12-17, web `7ad3c23`): the shell sets `hardwareKeyboard` from `GCKeyboard.coalesced`, without the shortcuts setting; the scroll edges lift while it is true | spec §8; 10 §3.1, §6.5 |
+| §2.15 | Update (2026-12-17, web `7ad3c23`): the phone's `PublicBar` is a `.scrollFoot`, still a container named `Sign in or create an account` | `PublicBar.jsx`; 10 §6.5 |
+| §3.5 | Update (2026-12-17, web `7ad3c23`): Books and Films show in Today once something counts today; the row's pace after the reading (vectors); Books and Films read the year and never say `automatic`; one-tap rows for Books (`Add`, `Add a book to {name}`) and Films (`Log`, `Log a film in {name}`) open the library sheet | `homeModel.js#trackerSubtitle`, `todayTrackers`; `oneTap.js`, `useOneTap.js`; check-home L1102, L1118; check-library L360 (L381 to L386); 05 §2.10.5, §2.10.6, §2.17; 14 §2.7 |
+| §3.8 | Update (2026-12-17, web `7ad3c23`): `useJoinedChallenge` and `whenText` read `Groups.phaseOf` (the last day runs all day); the note's order (gap or waiting, pace, stopped or the check-in line); your pace with the target named, its guards and vectors | `HomeChallenge.jsx`, `useJoinedChallenge.js`; check-home L1159; 06 §2.25, §3.6, §3.7; 04 §2.21.10; 05 §2.10.9 |
+| §4.4 | Update (2026-12-17, web `7ad3c23`): the card's meta says where a planned goal stands and its pace, as of the day before; the card passes `partsState`; vectors | `Checkin.jsx`, `checkinFlow.js#cardMeta`; check-checkin-flow L1011, L1055; 04 §2.2.6 |
+| §5 | Update (2026-12-17, web `7ad3c23`): the answer rows' pace extra (`pace: true`, `now`, `partsState`), never in the value or the post; the race row active by `phaseOf`; the foot is a `.scrollFoot` | `CheckinDone.jsx`; check-checkin-flow L1055, L1079; 04 §2.2.7; 10 §6.5 |
+| §7.1 | Update (2026-12-17, web `7ad3c23`): the Save bar is a `.scrollFoot` (`Palette.page` on a phone, `Palette.canvas` on iPad) | `CheckinSetup.jsx`, `Checkins.module.css` `.save` |
+| §8.1 | Update (2026-12-17, web `7ad3c23`): Books and Films are not in the picker; an account with only those reads `itself`; `refusalFor`'s words for them (computed) | `trackerPageLog.js#refusalFor`, `loggableTrackers`; `1113w/refusal.mjs` |
+| §9 | Update (2026-12-17, web `7ad3c23`): first run's foot is `.scrollFoot(hint: step)`, `Palette.page` on a phone and the panel's `Palette.surface` on iPad | `FirstRun.jsx`, `FirstRun.module.css` `.foot` |
+| §10.1 | Update (2026-12-17, web `7ad3c23`): the landing's phone foot is a `.scrollFoot` | `Landing.jsx` |
+| §10.3 | Update (2026-12-17, web `7ad3c23`): `POLICY_DATE` `December 17, 2026` (moved by #174, not by #176); #176's three passages verbatim; S0.7's terms are on main; the browser-worded paragraphs and I-48's missing privacy half restated at `7ad3c23` | `legal.js` at `3ecea517` and `7ad3c23` |
+| §16 | Update (2026-12-17, web `7ad3c23`): `OverlayQueue` six kinds with `.library`, no busy claim; `Completions` with `now`, checkpoints and `goalSignature`; `OneTap` under 00's name with `.library`; `HomeModel`'s pace, library year and `phaseOf`; `CheckinFlow`'s `cardMeta` and `answerReading` arguments | as above; 00 §7 name table |
+| §1.2 | Reconcile: `openTrackerSettings(_:section:addCheckpoint:)`; with `addCheckpoint` and `section == .goal` it puts the route's `uri` in `RouteHints.addCheckpoint` (a `Set<String>`, a one-shot seed never in the route) for the tracker page's `Add` and `Add a checkpoint`; another section, or no router yet, sets nothing; the settings view takes it once as it appears, only on the Goal section (12 §10.1) | `TrackerBody.jsx#GoalPlan` (`…/edit/goal?add=checkpoint`), `TrackerSettings.jsx` (`addUsed`), `Sections.jsx#GoalSection`, `GoalFields.jsx`, `GoalPlanFields.jsx` (`addOnOpen`); 00 §3.14; 12 §7.14, §10.1 |
+| §1.3 | Reconcile: a received `…/edit/goal` link whose first `add` is `checkpoint` sets the same seed (the query not kept in the route); another `add` value, `…/edit` or another section sets none; the sign-in's `returnTo` keeps the query | `TrackerSettings.jsx` (`params.get('add')`, `section === 'goal'`); `permalinks.js#parseRecordRoute`; `authWords.js#returnPathFor` |
+| §2.8 | Reconcile: `.library` presents 14 §9.1's `LibrarySheet(trackerURI:, uri:, film:)`; checked against 14 §2.11 and §9.1 as they stand: `openLibrarySheet(_:uri:film:)`, `.large` (the centred form sheet on iPad), no busy claim (C-186), an account needed (never presented signed out, closed on an account change) | 14 §2.11, §9.1; `overlays.js#openLibrarySheet`, `OverlayHost.jsx`; check-shell L602, L606 to L609, L626 |
+| §3.1 | Reconcile: `HomeViewModel` passes the minute `now`, the units viewer and the clock's `cal` and `locale` to `HomeModel`'s `rowReading` and `trackerSubtitle` by 05 §3.1's labels | 05 §3.1 (the `Util/Home/HomeModel.swift` row); 00 §3.8 |
+| §8.1 | Reconcile: the picker's reading is `BoardTiles.rowReading(t, entries, now:, viewer:, cal:, locale:)` with the sheet's minute `now` | `LogSheet.jsx#Picker` (`useMinute`); 05 §3.3 |
+| §1.2 | Reconcile: the mover's paragraph says a received `…/edit/goal?add=checkpoint` inserts the same `RouteHints.addCheckpoint` seed (§1.3 builds it), so the seed's three setters are named where the seed is | `TrackerSettings.jsx` (`section === 'goal' && params.get('add') === 'checkpoint'`); 00 §3.14; 12 §10.1 |
+| §3.5 | Reconcile: the one tap is TrackerKit's `OneTap.action(for:entries:running:now:cal:)` (00's name table), called with the model's minute `now` and the `storeClock`'s `cal` for today's day key | `oneTap.js#oneTapFor` (today from `new Date()`), `useOneTap.js`; 05 §2.17, §3.1 (the `Util/Trackers/OneTap.swift` row); C-31 |
+| §3.8 | Reconcile: the meta's `whenText` and the pace's `paceLine` take the phase as `ChallengeLifecycle(Groups.phaseOf(v, now:, cal:))`, 06 §3.7's initializer (case for case, never failing; no `rawValue` lookup, no force unwrap); `challengeWindow` spelled `ChallengeReadings.challengeWindow(v, now:, cal:)` | `HomeChallenge.jsx` lines 90 and 153; 06 §3.6, §3.7 (fact 5) |
+| §8.2 | Reconcile: each refusal's foot `Close`, and the gone or loading state's (title `Log something`, no description, no leading icon, foot `Close`), follows 10 §9.7: the × stays, both close the sheet, the foot's `Close` carries `.keyboardShortcut(.cancelAction)` and the × none; the foot's `Cancel` the same. The day is `DayPicker(day:date:range: ...today, dateHint:)` over TrackerKit's `DayChoice` (C-25); its hint while `.pick` gives no day; the picked date's start; the entry's day through `TrackerPageLog.logDate(for:picked:now:cal:)` | `LogSheet.jsx` (the refusal and `!tracker` feet, `ResponsiveSheet`'s default `showClose`, `DayPicker` with `max={today}` and `dateHint`, the `picked` state's seed); `trackerPageLog.js#logDateFor`, `dayChoiceFor`; 10 §9.4, §9.7; 05 §3 (`DayChoice`) |
+
+Verified on the working tree (main at `7ad3c23` for `src/` and
+`scripts/`), Node 22 (`/opt/node22/bin/node`), `TZ=Europe/London`:
+`check-home` 60 passed, 0 failed; `check-checkin-flow` 415;
+`check-timeprojgame` 203 of 203; `check-shell` 872; `check-social-models`
+470; `check-library` 119/119 (it pins `America/Los_Angeles` itself).
+Every vector above is a bench literal (bench passing) or computed by a
+scratch script (`1113w/watcher.mjs`: `GoalWatcher.jsx`'s title and
+`completionUndone` over `completions.js`; `1113w/refusal.mjs`:
+`refusalFor` over `library.js#libraryConnection`; `1113w/daytext.mjs`:
+`goalPace.js#dayText('2026-12-31', 5 Jan 2027)` = `Dec 31, 2026`). No
+Swift was compiled.
+
+Reconcile items checked and left: 05's note that the callers of the
+blockers, `reachableStep`, `stepValue` and `goalLine(for:)` pass `cal:`
+(and `viewer:`, `now:` and `locale:` where they print) asks nothing of
+this spec's view models: none of them calls those functions (their web
+callers are `NewTracker.jsx`, `Preview.jsx`, `GoalFields.jsx`,
+`useCreateTracker.js` and `useTrackerSettings.js`, all 12's); the
+§3.1 and §8.1 rows above carry the same rule for the 05 readers this spec
+does call. 14's and 12's "nothing to change" notes for §2.8 hold.
+00's request that §1.2 carry `RouteHints.addCheckpoint` was already met
+by the §1.2 and §1.3 reconcile rows (the mover, the seed's shape, the
+received link, the settings view's once-only take); the §1.2 row above
+only names the received link where the seed is. 05's request that
+`HomeModel.rowReading` and `trackerSubtitle` take `now:`, `cal:` and
+`locale:` was already met by the §3.1 row.
+
+### For 00 and the README
+
+*00 §4.1 (files).* No new file in this spec's app target: the library
+sheet's views and view model are 14's
+(`Tracker/Screens/Tracker/Library/`, 14 §3.1). Rows that change:
+
+- `Util/Shell/OverlayQueue.swift` (TrackerKit, existing): `.library`,
+  `needsAccount` six kinds (`compose`, `log`, `report`, `import`,
+  `accounts`, `library`); suite `OverlayQueueTests` gains the library
+  payload and the sorted list (check-shell L602, L606 to L609).
+- `Tracker/App/Overlays/OverlayHost.swift`: presents `.library` (14's
+  `LibrarySheet`).
+- `Tracker/App/Effects/GoalWatcher.swift`: the checkpoint toast and its
+  retraction (§2.11); its pure parts are 04's `Completions`.
+
+*00 §7 and C-186.* C-186's "Applies to" should name 14 and the library
+sheet with the import sheet: 14's `LibrarySheetViewModel` (14 §2.11,
+§3.10) claims no overlay either, and §2.8 drops the web's
+`useLibrarySheet` busy claim on C-186's ground (an App Store update never
+reloads a running app). An amendment of C-186, not a new ruling.
+
+*00 §7 name table.* This spec's §3.5 and §16 use the right-hand name,
+`OneTap.action(for:entries:running:now:cal:)`; 00's table keeps no 11
+row for it (checked), and 05 §3.1's file table names the same signature.
+
+*README.* None: no build-plan item changes. The screens' parts land with
+the items that already carry them (Home, the check-in, the shell), after
+04's `GoalPace` and `Completions` (K2.2) and 14's library sheet.
+
+*00 §3.14 (reconcile).* The paragraph on Books, Films and the pace's
+checkpoints names the mover that sets `RouteHints.addCheckpoint`, the
+seed's shape and the once-only take, and its `RouteHints` comment cites
+11 §1.2 beside 12 §10.1 (checked). It cites 11 §1.2 for a received
+`…/edit/goal?add=checkpoint`, which this spec carries in §1.3 (§1.2
+points there): that citation can read `11 §1.2, §1.3`.
+
+*No new ruling and no new owner question.* I-48's privacy half and I-74
+and I-75 stand as written (§10.3).

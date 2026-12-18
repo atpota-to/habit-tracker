@@ -62,12 +62,21 @@ Scope of this file, every one read in full:
 - Read at the merge of web `42a9fe7` (2026-12-17; #177, P9.2 and P9.3,
   D-30): `challengeView.js#paceLine` and `groups.js#challengeFigure` in
   full, with `goalPace.js#challengePaceWords`, `paceAlong` and `rateWords`
-  for what the line prints (04's to specify: 04 1.7 names `goalPace.js`,
-  not specified yet), and their groups of `check-social-models.mjs`. Not
-  carried yet: the rest of #177 in scope, `challenge.js#challengeProgressFor`
+  for what the line prints (04 §2.21 and §3.12 specify them, `GoalPace`),
+  and their groups of `check-social-models.mjs`.
+- Read at web `7ad3c23` (2026-12-17; this spec follows the web at
+  `7ad3c23`): the rest of #177 in scope, `challenge.js#challengeProgressFor`
   (a challenge with no goal of its own reads the tracker's goal less its
-  `countFrom` and `startDate`, so it counts the challenge's days alone)
-  and `shareLog.js#logShareFigure` ("since 1 Jan").
+  `countFrom` and `startDate`, so it counts the challenge's days alone,
+  2.23) and `shareLog.js#logShareFigure` ("since 1 Jan", 2.19), with
+  `goals.js#countFromDay` and `goalPace.js#dayText` (04 §2.6.5 and
+  §2.21.9) for what they read. #176 (P10, Books and films, and the
+  scroll edges) changes no file in scope: `git diff 3ecea517 7ad3c23e`
+  over the 28 sources and the seven benches read in full is empty, and
+  its edits to `check-shell.mjs`, `check-glyphs.mjs` and
+  `check-preview-social.mjs` are outside the groups read here (the
+  library overlay, the Films glyph and the preset glyphs, the
+  README's clashes and the lazy count).
 
 Target: `ios/Packages/TrackerKit` (SwiftPM, Swift 6 language mode, strict
 concurrency; must build and test on Linux with Foundation /
@@ -106,7 +115,10 @@ This spec builds on:
   (00 §5), `GameModel.resultWord`, `CheckinModel`
   (`readOccurrence`, `parseOccurrenceRkey`, `isValidCheckinId`, `streak`),
   `Leveling` (`Badge`, `BADGES`, `XPWeights.referral`, `levelingFromXp`),
-  `LevelWords`.
+  `LevelWords`; for P9.2 and P9.3, `GoalEngine.countFromDay` (04 §2.6.5)
+  and, in `Util/Goals/GoalPace.swift` (04 §2.21, §3.12), `GoalPace.dayText`,
+  `GoalPace.challengePaceWords` and the figure formatter
+  `GoalFigureFormatter` that `Groups.challengeFigure` returns.
 - `03-services.md`: `FeedService` (whose `enrichEntries` makes the AppView
   `FeedItem` rows this file reads), `PostService.sendComposedPost` (which feeds
   `RichText.buildRichText`), `ReferralService` (`REFERRAL_TIERS`, `referralPerks`).
@@ -199,7 +211,10 @@ unmarked rows ran with the default `en-US` locale. Swift tests pin
    (`dayOf`), so a challenge runs all of its last day. `friendsGroups`
    (`challengeEntries`, which hands its lifecycle to `challengeView.whenText`)
    uses the first (`shareText` uses neither: it only calls `rankDescriptor`);
-   every `groups.js` and `challengeEdit.js` function uses the second. Do not
+   every `groups.js` and `challengeEdit.js` function uses the second.
+   Home's challenge card passes the second to `challengeView.js`'s
+   `whenText` and `paceLine`, and the challenge page to `paceLine`, where
+   they name a lifecycle (Swift: `ChallengeLifecycle(phase)`, 3.7). Do not
    unify them.
 6. **A challenge's window is the date part as written.** `dayOf(iso)` is
    `/^(\d{4}-\d{2}-\d{2})/` on the string, never a time-zone conversion;
@@ -472,8 +487,8 @@ Window: `dayOf(iso)`, `dayIso(key)`, `phaseOf(v, now)`, `windowDays(v, now)` →
 Measure (new): `challengeMeasured(v)`, `challengeUnit(v)` (was the private
 `unitOf(v)`), `metricTarget(m)` → `{ unit, step, decimals }`.
 Pace (P9.2): `challengeFigure(v)` → `fig(real, { places })` with
-`fig.amount(real)` (the pace's figure, `challengeView.js#paceLine`; not
-`friendsGroups.js#challengeFigure`, 1.6).
+`fig.amount(real)` (the pace's figure, `challengeView.js#paceLine`; Swift
+04's `GoalFigureFormatter`; not `friendsGroups.js#challengeFigure`, 1.6).
 Rule: `fmtFor(v, kind)` → formatter, `hasTarget(v)`, `whatWords(v)`,
 `ruleLine(v)`, `ruleSentence(v, now)`, `rowLine(v, now)` → `{ rule, when, words }`
 (was `rowSubtitle(v, now)`, which returned only `words`).
@@ -532,7 +547,9 @@ from `utils/format.js`, 04), `groupRowWords({ mine, members })`,
 - `challengeLifecycle(value, now)` → 'upcoming' | 'active' | 'ended' (instants).
 - `LIFECYCLE_LABEL = { upcoming: 'Upcoming', active: 'Active', ended: 'Ended' }`.
 - `challengeProgressFor(challengeValue, tracker, entries, { substrateOf, deriveGoalStatus })` → status | null
-  (the stopped status when the tracker's goal input is private).
+  (the stopped status when the tracker's goal input is private; with no
+  goal of the challenge's own, the tracker's goal less its `countFrom` and
+  `startDate`, so it counts the challenge's days, P9.3).
 - `challengeStoppedWords(status, trackerName)` → string (new): "Heart rate is
   private now, so Ride doesn’t count here." | ''.
 - `rankParticipants(rows)` → rows by `status.progress` desc, nulls last.
@@ -559,8 +576,7 @@ no goal; 2.24),
 `clamp01(n)`, `fmtDate(iso, withYear)`, `windowText(v, withYear)`,
 `challengeWindow(v, now)` → `{ totalDays, daysElapsed, daysLeft, startsInDays }`,
 `heroReading(status, fmt, { target, unit })`, `readingText(status, fmt, opts)`,
-`paceLine(v, status, lifecycle, now, { withTarget })` (P9.2; was
-`paceLine(status, lifecycle, win, fmt)`),
+`paceLine(v, status, lifecycle, now, { withTarget })` (P9.2, 2.25),
 `valueFormatter(substrate, status, template, goal)`,
 `readingFormat(v, status)` → `{ fmt, target, unit }` (new; `AMOUNT_GOALS` beside it is private, 2.25),
 `challengeCount(total, active, joined)`, `whenText(lifecycle, win)`.
@@ -649,7 +665,8 @@ private input), `chartShareable(widget, tracker, entries, now)`, `chartLine(widg
 ### 1.24 `shareLog.js`
 
 `goalPeriodWords(goal)`, `logShareFigure(tracker, entries, { valueScaled, now })`
-→ `{ valueText, period, total, streak }` (a measured tracker's figures in the viewer's units).
+→ `{ valueText, period, total, streak }` (a measured tracker's figures in the viewer's units;
+a total counting from its start says from when, `period` "since 1 Jan", P9.3).
 
 ### 1.25 `shareTriggers.js`
 
@@ -2724,7 +2741,9 @@ number:
      sum  → Number(s.target) > 0 → valueText = measured ? `${mf(s.current, { bare: true })} of ${mf(s.target, { trim: true })}`
                                                         : `${formatNum(s.current)} of ${withUnit(s.target, u)}`
             else → valueText = mf(s.current) ?? withUnit(s.current, u)
-            period = goalPeriodWords(goal); total = !period
+            since = countFromDay(goal, 'sum', t)                        // P9.3: 04 goals.js, a day key or ''
+            period = goalPeriodWords(goal) || (since ? `since ${dayText(since, now)}` : '')   // dayText: 04 goalPace.js
+            total = !period
      mean → valueText = `${mf(s.current) ?? withUnit(s.current, u)} avg`; period = goalPeriodWords(goal)
      else → valueText = mf(s.current) ?? withUnit(s.current, u)
   other → valueText = mf(s.current) ?? withUnit(s.current, u)
@@ -2735,6 +2754,52 @@ time:
   secs > 0 → valueText = formatDuration(secs)
 list, dataset, game, project → defaults
 ```
+
+**A total counting from its start** (P9.3, D-30) says from when. The
+goal engine already counts only from the start day (04 §2.6.5:
+`deriveGoalStatus` gives the tracker to `deriveReach`), so the figure is
+the figure since then, and `period` names the day:
+`Books since 1 Jan: 7 of 24 books` (the post, 2.16's `logPostText`),
+`14.1 of 20 km since 12 Oct` (the card's description and the OG
+`value`). Only a total with no window and no start is `total` ("so
+far"). The goal's post (2.16's `event goal`: 02's auto-share when the
+goal is met, 02 §5.15) puts the same period after the name: `Hit my
+goal on Pages since 1 Dec: 3 of 3.` (en-US `since Dec 1`), its card
+`Goal reached: Pages`, `3 of 3 since 1 Dec · Check in once or twice a
+day. Track anything.`. A goal counting every entry has no period there
+(`Hit my goal on Steps: 5 of 3.`; `event goal` never reads `total`),
+and a record (`valueScaled`) none (`New best on Run: 10.2 km.`).
+
+- `countFromDay(goal, 'sum', t)` is `''` unless the goal is a `reach`
+  with `countFrom === 'start'` and no `scope === 'current'`; else
+  `stampDay(goal.startDate)`, or with no `startDate` the tracker's
+  `createdAt` day (`stampDay` reads a noon-UTC stamp as its date and any
+  other ISO as the reader's local day, so a `startDate` written at local
+  midnight reads as that day to a reader in the writer's zone; 5.17's
+  vectors are London's).
+- A window wins: a goal with `scope: 'current'` and a period says its
+  period ("this week") and `countFromDay` is `''` anyway. The lexicon's
+  four periods (`day`, `week`, `month`, `rolling`) all have words; a
+  `scope: 'current'` with any other period (`'year'`, not a valid record)
+  windows nothing in the engine (every entry) and is `total` ("so far").
+- `since` is a day key, and the engine compares it with the entries'
+  dates as strings. A `startDate` the noon pattern reads but no calendar
+  holds (`2026-13-45T12:00:00Z`, not a lexicon `datetime`) gives
+  `dayText` `''`, so the period is `since ` with no day after it, in the
+  JS and the port alike (a record no valid write makes). A noon stamp on
+  a day V8 rolls (`2026-02-30T12:00:00.000Z`) reads `since 2 Mar` in
+  both, since 04 §2.12.1's `parseDayKey` rolls it as V8 does. Any other
+  instant V8 rolls (`2026-02-30T00:00:00.000Z`) is `''` from Swift's
+  `stampDay` (04 §2.12.1; C-115, C-180), so Swift counts from the
+  tracker's `createdAt` day and names it where the JS counts from 2 Mar
+  and names that (5.17); no writer of this app stores one.
+- `dayText(day, now)` (04 §2.21.9) is the day's
+  `toLocaleDateString(undefined, { month: 'short', day: 'numeric' })`,
+  with `year: 'numeric'` when its year is not `now`'s: en-GB `1 Jan`,
+  `1 Dec 2025`; en-US `Jan 1`, `Dec 1, 2025`. The device locale (the
+  composer's), never en-US by rule.
+- Only the `sum` branch reads it: a `mean` keeps `goalPeriodWords` alone
+  (no "since"), and `latest` and the other goals have no period.
 
 (new) A measured amount prints through 07: the post is composed once for
 everyone in the composer's units (D-25), and the composer is the tracker's
@@ -2990,10 +3055,29 @@ stoppedStatus(goal, problem) = {
   Otherwise `start = startDate ? String(startDate).slice(0, 10) : '0000-00-00'`,
   `end` likewise `'9999-12-31'`; project → `{ type: 'project', met: total > 0 && done >= total, progress: total ? done / total : null, current: done, target: total, unit: 'milestones', label: `${done} / ${total} milestones`, indeterminate: false }`
   with `done` = manual (`done && !trackerUri`) steps; else `within` = entries
-  with `start <= date <= end`; when `cv.goal?.type` → the tracker with its goal
-  replaced (`{ ...tracker, value: { ...tracker.value, goal } }`);
-  `deriveGoalStatus(shim, within)` (no `now`: the engine defaults it; Swift
-  passes the caller's `now`).
+  with `start <= date <= end`, and the shim:
+
+```
+own = tracker.value?.goal
+shim = tracker
+if (goal && goal.type)                         → { ...tracker, value: { ...tracker.value, goal } }
+else if (own && (own.countFrom || own.startDate)) →
+    const { countFrom, startDate, ...rest } = own
+    { ...tracker, value: { ...tracker.value, goal: rest } }
+deriveGoalStatus(shim, within)
+```
+
+  `goal` is `cv.goal`. A challenge counts over its own days, never from
+  the tracker's start (P9.3): with no challenge goal the tracker's own
+  goal is read without `countFrom` and `startDate`, so 04's
+  `countFromDay` is `''` and every entry in the window counts (a Books
+  total counting from 15 Oct reads 2 on its page and 5 in an October
+  challenge). Either field alone is enough to strip both (a truthy
+  `countFrom`, `'all'` too, or a `startDate`); `deadline`, `checkpoints`
+  and every other field stay. The tracker itself is never changed. A
+  challenge goal replaces the whole goal (a challenge's `#goal` has no
+  `countFrom`, `startDate` or `checkpoints`). No `now` is passed: the engine defaults it; Swift
+  passes the caller's `now`.
 - **`challengeStoppedWords(status, trackerName)`** (new): `st = status?.stopped`;
   none → `''`; `label = trim(String(st.label || st.key || '')) || 'What it
   counts'`; `name = trim(String(trackerName || '')) || 'your tracker'`; →
@@ -3256,7 +3340,8 @@ daysLeft    = max(0, jsRound((end - now) / DAY))
   nil big → `''`; else `big` + (unit ? ' ' + unit : '').
 - **`paceLine(v, status, lifecycle, now = new Date(), { withTarget = false } = {})`**
   (P9.2 and P9.3, D-30; drawn under your figure on the challenge and after
-  the gap on Home's card, which passes `withTarget: true`): `''` unless
+  the gap on Home's card, which passes `withTarget: true`; both pass
+  `groups.js#phaseOf`'s phase as the lifecycle, fact 5): `''` unless
   lifecycle is `active`, the status is a `reach` not coming down
   (`direction !== 'decrease'`), not met, not stopped or indeterminate, and
   it counts (`counts` = `goal.basis === 'count'`, a list or a game) or sums
@@ -3265,8 +3350,10 @@ daysLeft    = max(0, jsRound((end - now) / DAY))
   `goalPace.js#challengePaceWords({ current: status.current, target:
   status.target, startDay: dayOf(v.startDate), endDay: dayOf(v.endDate),
   now, fig, whole: counts, reaches: withTarget ? fig(status.target) : '' })`
-  (04 1.7 names `goalPace.js`, not specified yet; its dates are
-  `groups.js#dayOf` days, today `dayKey(now)`):
+  (04 §2.21.10; Swift `GoalPace.challengePaceWords`, 04 §3.12; its dates
+  are `groups.js#dayOf` days, today `dayKey(now)`; it reads
+  `Number(current)` and `Number(target)`, so a null status figure is 0
+  and an absent one is NaN, `''`):
   - `''` when current or target is not finite, `target <= 0`,
     `current >= target`, `endDay < startDay`, or today is outside the
     window.
@@ -3301,10 +3388,20 @@ daysLeft    = max(0, jsRound((end - now) / DAY))
   or moving time as a duration ("2h 30m"), a measured template in the
   viewer's unit, else the challenge's unit, whole at 100 or more and one
   place below: "On pace, 462 km at this rate.", "Behind the pace, 17.9 km
-  a day gets you there.". (Was `paceLine(status, lifecycle, win, fmt)`,
-  "On pace for 461.56 · 10.15/day to stay ahead", which nothing drew; it
-  also returned nil, `Goal met` and `Ended, final …`. The private
-  `round2` went with it.)
+  a day gets you there.".
+
+  Swift: `GoalPace.challengePaceWords` takes `Double`s and the window's
+  days as `String?`. `paceLine` passes `s.current ?? 0` and `s.target ??
+  0` (04's `GoalStatus` nil is the JS null, which `Number` reads as 0:
+  a null current with 150 to go reads "Behind the pace, 28.6 km a day
+  gets you there.", a null target `''`), `Groups.dayOf(v.startDate)` and
+  `Groups.dayOf(v.endDate)` (`""` is no day, the JS `!startDay`), `fig =
+  Groups.challengeFigure(v, locale:, viewer:)`, `whole: counts`,
+  `reaches: withTarget ? fig(s.target ?? 0) : ""` and the injected
+  `cal`. A window day the regex passes but no calendar holds
+  (`2026-13-45`, `2026-00-01`) says `''` in Swift (C-237, 00 §7; owner
+  04); the JS prints "Behind the pace, 250 km in NaN months gets you
+  there.".
 - `AMOUNT_GOALS = ['reach', 'range', 'limit']` (private).
 - `readingOpts(v, status)` (private) → `FigureOpts?`: `t = v.template`; no `t`,
   no status, or substrate not number/dataset → nil; `v.goal?.type` →
@@ -3328,7 +3425,9 @@ daysLeft    = max(0, jsRound((end - now) / DAY))
   ` · ${active} running` + ` · ${joined} joined` (each when truthy).
 - `whenText(lifecycle, win)`: upcoming with `startsInDays != null` →
   `Starts in ${n} day(s)`; active with `daysLeft != null` → `Ends today` (0) /
-  `${n} day(s) left`; else nil.
+  `${n} day(s) left`; else nil. `friendsGroups.js#challengeEntries` passes
+  `challengeLifecycle`'s lifecycle, Home's challenge card `phaseOf`'s phase
+  (fact 5).
 
 ### 2.26 `spacesCreate.js`
 
@@ -4021,6 +4120,8 @@ public enum Challenge {
     public static func lifecycle(_ v: ChallengeValue?, now: Date) -> ChallengeLifecycle           // instants (fact 5)
     /// challengeProgressFor: the goal engine is injected (04's GoalEngine). The stopped status
     /// (stopped = FieldPrivacy.challengeCountProblem) comes back before any entry is read.
+    /// With no challenge goal, the tracker's own goal is read without countFrom and startDate (P9.3, 2.23):
+    /// the challenge counts over its own days. The tracker passed in is not changed.
     public static func progress(_ v: ChallengeValue?, tracker: TrackerRef?, entries: [EntryRef], now: Date,
                                 engine: GoalEngine) -> GoalStatus?
     /// challengeStoppedWords (new): "" unless status.stopped.
@@ -4135,8 +4236,11 @@ public enum ChallengeReadings {
                                    unit: String? = nil) -> String
     /// readingText(s, format): the ReadingFormat's three passed through.
     public static func readingText(_ s: GoalStatus?, format: ReadingFormat) -> String
-    /// P9.2 (2.25): "" when it says nothing; the words are goalPace.challengePaceWords over Groups.challengeFigure(v),
-    /// so it waits on 04's goalPace.js port. Was paceLine(s, lifecycle:, window:, fmt:) -> String?.
+    /// P9.2 (2.25): "" when it says nothing; else GoalPace.challengePaceWords(current: s.current ?? 0,
+    /// target: s.target ?? 0, startDay: Groups.dayOf(v.startDate), endDay: Groups.dayOf(v.endDate), now: now,
+    /// fig: fig, whole: counts, reaches: withTarget ? fig(s.target ?? 0) : "", cal: cal) (04 3.12),
+    /// fig = Groups.challengeFigure(v, locale: locale, viewer: viewer). The challenge page and Home's card pass
+    /// ChallengeLifecycle(Groups.phaseOf(v, now: now, cal: cal)) (3.7; fact 5).
     public static func paceLine(_ v: ChallengeValue?, status s: GoalStatus?, lifecycle: ChallengeLifecycle, now: Date,
                                 withTarget: Bool = false, cal: JSCalendar, locale: Locale, viewer: UnitsViewer) -> String
     public static func valueFormatter(substrate: String?, status: GoalStatus?, template: JSONObject? = nil, goal: Goal? = nil,
@@ -4144,6 +4248,7 @@ public enum ChallengeReadings {
     public static func readingFormat(_ v: ChallengeValue?, status: GoalStatus?, locale: Locale,
                                      viewer: UnitsViewer) -> ReadingFormat
     public static func challengeCount(total: Int, active: Int, joined: Int) -> String
+    /// FriendsGroups passes Challenge.lifecycle's; Home's card ChallengeLifecycle(Groups.phaseOf(…)) (3.7; fact 5).
     public static func whenText(_ lifecycle: ChallengeLifecycle, _ w: ChallengeWindow?) -> String?
 }
 ```
@@ -4183,8 +4288,11 @@ public enum Groups {
     public static func challengeMeasured(_ v: ChallengeValue?) -> Bool
     /// challengeUnit: the viewer's unit when measured ("km" / "mi"), else the template's (or bound column's) words; "" for time or a moving goal.
     public static func challengeUnit(_ v: ChallengeValue?, viewer: UnitsViewer) -> String
-    // pace (P9.2, 2.8): challengeFigure(v) is ported with 04's goalPace.js, whose figure type it returns
-    // (the text for (Double, places: Int?) and its amount); not FriendsGroups.challengeFigure.
+    // pace (P9.2, 2.8)
+    /// challengeFigure: the figure ChallengeReadings.paceLine prints (04's GoalFigureFormatter, 3.12): a REAL record
+    /// number in the challenge's nouns or units, and its amount in the reader's unit. `places` rounds every branch but
+    /// a time or moving goal ("2h 30m"); `bare` and `trim` change nothing. Not FriendsGroups.challengeFigure.
+    public static func challengeFigure(_ v: ChallengeValue?, locale: Locale, viewer: UnitsViewer) -> GoalFigureFormatter
     // rule
     public static func fmtFor(_ v: ChallengeValue?, kind: String? = nil, locale: Locale,
                               viewer: UnitsViewer) -> (Double?) -> String
@@ -4236,7 +4344,31 @@ public struct RankedRow: Sendable, Hashable {
     public var trackerUri: String?           // hrefFor reads it (check-spaces)
     public var rank: Int = 0
 }
+
+/// A phase where a lifecycle is read (ChallengeReadings.paceLine, whenText): case for case, never fails.
+/// The value only: Challenge.lifecycle and Groups.phaseOf stay two readings (fact 5).
+public extension ChallengeLifecycle {
+    init(_ phase: Groups.Phase)      // .upcoming → .upcoming, .active → .active, .ended → .ended
+}
 ```
+
+**A phase passed as a lifecycle.** Home's challenge card and the
+challenge page pass `phaseOf`'s phase where `challengeView.js` names a
+lifecycle: `whenText(phaseOf(v, now), challengeWindow(v, now))` and
+`paceLine(v, status, phaseOf(v, now), now, { withTarget: true })`
+(`HomeChallenge.jsx` lines 90 and 153), and `paceLine(v, status, phase,
+now)` with `phase = phaseOf(v, now)` (`Challenge.jsx` lines 582 and
+756). `Groups.Phase` and `ChallengeLifecycle` hold the same three
+values, so Swift converts with `ChallengeLifecycle(phase)`, which never
+fails (no `rawValue` lookup, no force unwrap). One initializer, not
+overloads of `paceLine` and `whenText` taking `Groups.Phase`: each
+reader of a lifecycle keeps one signature, and a later one takes a phase
+the same way. It is declared in `Groups.swift` (section 4's step 7),
+which already reads `Challenge.swift` (step 6), so `Challenge.swift`
+names nothing of `Groups`. It converts the value only: which reading a
+screen passes is the web's (fact 5), `Groups.phaseOf`'s local days for
+Home's card and the challenge page, `Challenge.lifecycle`'s instants for
+`FriendsGroups.challengeEntries`.
 
 ```swift
 // Util/Social/Groups/GroupsJoin.swift
@@ -4745,6 +4877,8 @@ re-derive tiles; the board record is `board: DashboardRef` (the JS
 public enum ShareLog {
     public static func goalPeriodWords(_ g: Goal?) -> String
     /// A measured tracker's valueText is Figures.measuredFigure in the composer's units (2.19).
+    /// A reach summed: period = goalPeriodWords(goal), else "since \(GoalPace.dayText(since, now:, cal:, locale:))"
+    /// when since = engine.countFromDay(goal, agg: "sum", tracker: t) is not "" (P9.3), else "" and total.
     public static func logShareFigure(_ t: TrackerRef?, entries: [EntryRef], valueScaled: Int? = nil, now: Date,
                                       engine: GoalEngine, metrics: Metrics, locale: Locale, cal: JSCalendar,
                                       viewer: UnitsViewer) -> ShareFigure
@@ -4822,11 +4956,11 @@ public enum Permalinks {
 | 4 | `Permalinks` | 01 `SpaceURI`, `TrackerCollection` | router, Universal Links, share paths |
 | 5 | `FeedItem` (+ `buildFeed`, `FeedWords`) | 1, 01 lenses, 04 `formatReading`, `formatDurationPadded`, `GameModel.resultWord`; 07 `Figures`, `FigureHelpers` (`FigureItemFields`); 08 `FieldPrivacy` (`fieldOnBroadcast`, `broadcastFields`, `broadcastValue`, `broadcastRoute`); 09 `Workout` (`isWorkout`, `sportEntry(of:)`, `rowFigure`, `rowReading`) | `FeedService.enrichEntries` (03) must produce this type |
 | 6 | `Challenge` (`challenge.js`) | 01 lenses, 04 `GoalEngine`, `Rollup`; 07 `Units.measureFields`, `Figures.measureFor`, `figureUnit`; 08 `challengeCountProblem`, `stripForTemplate`; 09 `Workout` (`isWorkout`, `storedSportOf`) | Groups, FriendsGroups, store `challengeSelfProgress`, `joinChallengeByClone` |
-| 7 | `ChallengeReadings`, `Groups` (+ `GroupsJoin`, `GroupsDraft`), `ChallengeEdit`, `GroupsNotes` | 4 (none), 6, 04 `JSCalendar`, `DateWords`, `Scale`; 07 `Figures` (the goal helpers, `displayToStoredNumber`, `figureStep`, `figureDecimals`); 09 `Workout` (`sportOf`, `countWords`, `isMovingField`); 05 `Drafts.buildFields` (closure); 04 `goalPace.js`'s port (`challengePaceWords`; `ChallengeReadings.paceLine` and `Groups.challengeFigure` wait on it, P9.2) | Groups screen, challenge page, New challenge, Home rail, intents |
+| 7 | `ChallengeReadings`, `Groups` (+ `GroupsJoin`, `GroupsDraft`), `ChallengeEdit`, `GroupsNotes` | 4 (none), 6, 04 `JSCalendar`, `DateWords`, `Scale`; 07 `Figures` (the goal helpers, `displayToStoredNumber`, `figureStep`, `figureDecimals`); 09 `Workout` (`sportOf`, `countWords`, `isMovingField`); 05 `Drafts.buildFields` (closure); 04 `GoalPace` (`challengePaceWords`) and `GoalFigureFormatter` (04 §4 step 8, 04 §3.12: `ChallengeReadings.paceLine` and `Groups.challengeFigure` wait on it, P9.2) | Groups screen, challenge page, New challenge, Home rail, intents |
 | 8 | `FriendsOccurrences`, `FriendsFeed` | 5, 3, 04 `CheckinModel`, `DatasetSchema.fieldDisplay`, `TrackerLabels`, `Dates.routeDayWords`, 05 `OwnRecordsState`; 07 `Figures`; 08 `FieldPrivacy`; 09 `Workout` (`sportEntry(of:)`, `routeLabel`, `rowReading`) | Friends feed, activity page |
 | 9 | `FriendsProfile`, `FriendsGroups`, `FriendsBluesky` | 5, 6, 7, 04 `Dates.weekWindow`, `Leveling`, `LevelWords`, `CheckinModel.streak`; 07 `Figures`; 09 `Workout` | profile, Discover, groups strip |
 | 10 | `SpacesCreate`, `SpacesView` | 7 (`fmtFor`, `rankOrder`, `togetherWords`, `boardNote`, `ordinal`), 04 `JSFormat.namesWords`, 08 `privateFieldKeys`, `hasPrivateRoutes`, 1 (`JSText.clampText`) | `SpaceStore.createGroupSteps` (02), Settings spaces, group board |
-| 11 | `ShareText`, `ShareCompose`, `ShareTriggers`, `ShareLog`, `ShareBoard` | 2, 6 (`rankDescriptor`), 01 `AppInfo`, 04 `GoalEngine`, `Metrics`, `Analytics`, `DatasetSchema.namingField`; 07 `Figures`; 08 `FieldPrivacy` (`broadcastValue`, `broadcastRows`, `routeVisibility`, `rollupInputs`, `goalInputs`); 09 `Workout` and `WorkoutRoute.coarseRoute` (for `AppLinks.ogRouteParam`); 05 `Dashboard` | composer, auto-share (02 `maybeAutoShare`), invites, board share |
+| 11 | `ShareText`, `ShareCompose`, `ShareTriggers`, `ShareLog`, `ShareBoard` | 2, 6 (`rankDescriptor`), 01 `AppInfo`, 04 `GoalEngine` (`countFromDay`), `GoalPace.dayText` (04 §4 step 8, P9.3), `Metrics`, `Analytics`, `DatasetSchema.namingField`; 07 `Figures`; 08 `FieldPrivacy` (`broadcastValue`, `broadcastRows`, `routeVisibility`, `rollupInputs`, `goalInputs`); 09 `Workout` and `WorkoutRoute.coarseRoute` (for `AppLinks.ogRouteParam`); 05 `Dashboard` | composer, auto-share (02 `maybeAutoShare`), invites, board share |
 | 12 | `Referrals` | 04 `Leveling.badges`, 03 `ReferralService.tiers`, 13 `YouSettings.badgeLook` | Invites page, referral prompt |
 
 Within a step the files are independent. Port each with its tests from section
@@ -5691,6 +5825,8 @@ cards = clusterItems(miraEvening + jonasMorning + miraMorning)
   `(42500)` `26.4 mi`, `(160934.4)` `100 mi`, `amount(42500)` ≈ 26.408; free text `{unit pages, scale 0}` → `(12.34)` `12.3
   pages`, `(250)` `250 pages`; a form bound to a `reps` column (unit reps) → `(150)` `150 reps` (the column's unit, not a
   count of rows). `dayOf("2026-10-31T12:00:00.000Z")`, `dayOf("2026-10-31")` and `dayOf(dayIso("2026-10-31"))` → `2026-10-31`.
+- `challengeFigure` as a `GoalFigureFormatter` (computed, scratch Node 22, NOW_SOCIAL, en-US; template `{unit km, scale 1}`,
+  free text): `fig(150)`, `fig(150, places: 1)`, `fig(150, bare: true)` and `fig(150, trim: true)` → `150 km`; `amount(150)` 150.
 
 ### 5.14 Challenge edit (`ChallengeEditTests`; check-groups)
 
@@ -5776,11 +5912,43 @@ cards = clusterItems(miraEvening + jonasMorning + miraMorning)
   there.` (the lot: 0.75 km a week reads under 1); on its last day
   (Oct 31, 12:00) at 399 of 400 → `On pace, 1 km today gets you there.`,
   with `withTarget` `… 1 km today reaches 400 km.`
+- `paceLine`, Swift's arguments (computed, scratch Node 22, NOW_SOCIAL,
+  en-US; the 400 km challenge, the October window, `{reach increase
+  c/400}`): current null → `Behind the pace, 28.6 km a day gets you
+  there.` (Swift passes `s.current ?? 0`); target null → `''`; at 150
+  with a window day the regex passes but no calendar holds (`endDate
+  '2026-13-45'`, or `startDate '2026-00-01'`) → Swift `''` (C-237),
+  where the JS says `Behind the pace, 250 km in NaN months gets you
+  there.`, with `withTarget` `… reaches 400 km.`; the same at `{10-01,
+  10-31}` → `Behind the pace, 17.9 km a day gets you there.`.
+- `Challenge.progress` of a tracker whose own goal counts from its start
+  (P9.3; check-social-models "challenge · a tracker’s own goal counts
+  over the challenge’s days, never from its start (challengeProgressFor)",
+  line 839; Books `{value, books, 0}`, its goal `{reach sum increase 100,
+  countFrom start, startDate dayIso(2026-10-15)}`, rows 10-05 3, 10-20 2
+  and 09-20 7, the window `{2026-10-01, 2026-10-31}`): its own status →
+  current 2; with no challenge goal → current 5, target 100 (`5 / 100
+  books`); the same goal without `countFrom` and `startDate` → 5; the
+  challenge's goal `{reach sum 4}` → current 5, target 4, met true; the
+  tracker's goal still has `countFrom start` and its `startDate`.
+  Computed (scratch Node 22, the bench's fixture): a challenge `goal: {}`
+  (no type) → 5; the tracker's `startDate` alone → its own 12, the
+  challenge 5; `countFrom 'all'` with a `startDate` → 12 and 5;
+  `countFrom start` with no `startDate` and `createdAt 2026-10-10` → 2
+  and 5; `startDate 2026-09-01` → 12 and 5; no window (`{}`) → 12, every
+  row.
 - `valueFormatter(time, S6)` is the duration formatter, `(time, S5)` formatNum; `readingText(S6, duration)` → `1h of 2h`;
   `formatDurationPadded(3960)` → `1h 06m`.
 - `challengeCount(1, 0, 0)` → `1 challenge`; `(3, 2, 1)` → `3 challenges · 2 running · 1 joined`.
 - `whenText(active, w)` → `13 days left`; `(upcoming, up)` → `Starts in 14 days`; `(upcoming, {startsIn 1})` → `Starts in 1 day`;
   `(active, {daysLeft 0})` → `Ends today`; `(ended, w)` → nil; `(active, {daysLeft nil})` → nil.
+- A phase passed as a lifecycle (3.7; computed, scratch Node 22, NOW_SOCIAL, en-US, `reconcile/r06/phase.mjs`):
+  `ChallengeLifecycle(phase)` gives each of the three cases its own. On a window's last day, `{10-01, 10-18}`,
+  `phaseOf` is active and `Challenge.lifecycle` ended (the end read as UTC midnight): `whenText` with the phase →
+  `Ends today`, with the lifecycle → nil; `paceLine(…, withTarget: true)` at `{reach increase 390/400}` (the 400 km
+  template) → `On pace, 10 km today reaches 400 km.` with the phase, `''` with the lifecycle. `{10-01, 10-31}`,
+  `{11-01, 11-30}`, `{09-01, 09-30}` and `{10-19, 10-25}` read the same from both: `13 days left`, `Starts in 14 days`,
+  nil, `Starts in 1 day`.
 - `windowText(nil)` and `({})` → `""`; `windowText({10-01, 10-31})` contains ` – ` and no U+2014. **en-GB**:
   `fmtDate("2026-10-01T12:00:00.000Z")` → `1 Oct`; with year → `1 Oct 2026`; `windowText({…T12:00Z, …})` → `1 Oct – 31 Oct`.
   en-US: `fmtDate("2026-10-01")` → `Oct 1`; with year `"2026-10-01T12:00:00.000Z"` → `Oct 1, 2026`; `fmtDate("")` → `""`;
@@ -5837,7 +6005,7 @@ cards = clusterItems(miraEvening + jonasMorning + miraMorning)
   `compatibleTrackers` bound to hr over `[pub, hrPriv, hrOff, calPriv]` → `[pub, hrOff, calPriv]`; rollup effort → the same;
   burn → `[pub, hrPriv, hrOff]`; distance and a count → all four; a group challenge with a group-space ride (hr private) → it.
   `Challenge.progress` of hrPriv → `stopped {private, hr, Heart rate}`, `indeterminate true`, current/progress/met/target nil,
-  label `""`, no `150` or `290` in its JSON; `readingText` `""`, `heroReading.big` nil, `paceLine(…, active)` `""` (P9.2; was nil); effort →
+  label `""`, no `150` or `290` in its JSON; `readingText` `""`, `heroReading.big` nil, `paceLine(…, active)` `""` (P9.2); effort →
   `stopped {private, effort, Effort}`; hrOff → not stopped, current 290; pub → 150; `stoppedWords(stopped, "")` → `Heart rate is
   private now, so your tracker doesn’t count here.`; not stopped or nil → `""`.
 - Since `ddecb23`, workouts (check-social-models "challenge · workouts"): `templateFromTracker(running)` keys `[inputMethod,
@@ -6095,6 +6263,55 @@ recomputed with the placeholder).
     (no polyline in the words or the embed); private routes, in a space, off your profile, or two routed answers → no `route=` or
     `color=` and no polyline anywhere; a summary with no route reads exactly as before.
   - `challengeInvitePayload` imperial (check-social-models) → `… Come compete for the most mi.`
+
+- Since `7ad3c23`, a total counting from its start (P9.3; computed, scratch Node 22, TZ London, check-sharing's fixture at
+  NOW_FRIENDS, the group "shareLog: a weekly summed goal posts its week, never the all-time total", line 291; Run with its
+  goal's `scope` and `period` removed, reach sum 200 at scale 1, `createdAt 2026-07-20T08:00:00.000Z`; a `startDate` is
+  `dates.dayStamp(day)`, noon UTC). en-GB, then en-US:
+  - No `countFrom`, or `countFrom 'all'` → `{163.4 of 20 km, "", true, 0}`, post `Run so far: 163.4 of 20 km`.
+  - `countFrom start`, `startDate` 2026-10-12 → `{14.1 of 20 km, since 12 Oct, false, 0}`; post
+    `Run since 12 Oct: 14.1 of 20 km`; link `value` `14.1 of 20 km since 12 Oct`; card description
+    `14.1 of 20 km since 12 Oct · Check in once or twice a day. Track anything.`. en-US `since Oct 12`, post
+    `Run since Oct 12: 14.1 of 20 km`.
+  - `startDate` 2026-01-01 → `163.4 of 20 km`, `since 1 Jan` (en-US `since Jan 1`); 2025-12-01 → `since 1 Dec 2025`
+    (`since Dec 1, 2025`); no `startDate` → the `createdAt` day, `since 20 Jul` (`since Jul 20`); a `startDate` written at
+    local midnight (`new Date(2026, 9, 12).toISOString()`) → `since 12 Oct`; today → `0 of 20 km`, `since 18 Oct`;
+    tomorrow → `0 of 20 km`, `since 19 Oct`; a target of 0 → `14.1 km`, `since 12 Oct`.
+  - A window wins (`countFrom start` kept): `scope current`, `period week` → `14.1 of 20 km`, `this week`; `period month`
+    → `47.6 of 20 km`, `this month`; `period 'year'`, not one of the lexicon's four → `163.4 of 20 km` (every entry), period
+    `""`, total true, post `Run so far: 163.4 of 20 km`.
+  - A mean (`countFrom start`, `startDate` 2026-10-12, no scope) → `7.104 km avg` (every entry: a mean counts from no
+    start), period `""`, total false, post `Logged Run: 7.104 km avg`; with `scope current`, `period week` →
+    `7.05 km avg`, `this week`, post `Run this week: 7.05 km avg`.
+  - Measured (`m, 3, distance`, every value and the target ×100000) → metric `14.10 of 20 km`, imperial `8.76 of 12.43 mi`,
+    both `since 12 Oct`.
+  - Books (`{number, value, books, 0}`, `createdAt 2025-06-01T09:00:00.000Z`, goal `{reach sum 24, countFrom start,
+    startDate 2026-01-01, deadline 2026-12-31}`, rows 2025-12-20 3, 2026-02-10 2, 2026-06-01 4, 2026-10-17 1)
+    → `{7 of 24 books, since 1 Jan}`, post `Books since 1 Jan: 7 of 24 books` (en-US `since Jan 1`); without its `startDate`
+    → `10 of 24 books`, `since 1 Jun 2025` (en-US `since Jun 1, 2025`).
+  - A `startDate` no valid write makes (2.19): a noon stamp on `2026-13-45` → `0 of 20 km` (every row's date sorts before
+    it), period `since ` with no day, post `Run since : 0 of 20 km`, the port the same; a noon stamp on `2026-02-30` →
+    `163.4 of 20 km`, `since 2 Mar` (en-US `since Mar 2`) in both; the instant `2026-02-30T00:00:00.000Z` → the JS
+    `since 2 Mar`, Swift's `stampDay` `''` and so the `createdAt` day, `since 20 Jul` (`since Jul 20`), the figure
+    `163.4 of 20 km` either way (Run's first row is 23 Aug).
+  - The goal's post (`accountabilityPost` with `event: 'goal'` over the same figure; computed, scratch Node 22,
+    `reconcile/r06/goalpost.mjs`): `startDate` 2026-10-12 → post `Hit my goal on Run since 12 Oct: 14.1 of 20 km.`
+    (en-US `Hit my goal on Run since Oct 12: 14.1 of 20 km.`), link `value` `14.1 of 20 km since 12 Oct`, card title
+    `Goal reached: Run`, description `14.1 of 20 km since 12 Oct · Check in once or twice a day. Track anything.`;
+    2025-12-01 → `Hit my goal on Run since 1 Dec 2025: 163.4 of 20 km.` (`since Dec 1, 2025`); no `countFrom` →
+    `Hit my goal on Run: 163.4 of 20 km.` (`total` true, and a goal's post never says "so far"); the window wins →
+    `Hit my goal on Run this week: 14.1 of 20 km.`; a target of 0 → `Hit my goal on Run since 12 Oct: 14.1 km.`; a
+    record (`valueScaled` 102, `event: 'record'`) → `New best on Run: 10.2 km.`, card `Personal record: Run`,
+    `10.2 km · Check in once or twice a day. Track anything.` (no period).
+  - 02 §5.15's goal trigger, the same words (computed, the same script; the clock `2026-12-17T12:00:00Z`; each
+    tracker `number`, `value`, scale 0, no unit, reach sum 3): Pages (`countFrom start`, `startDate
+    2026-12-01T12:00:00.000Z`; rows 20 Nov 5, 2 Dec 1, 3 Dec 2) → `{3 of 3, since 1 Dec, false, 0}`, post `Hit my goal
+    on Pages since 1 Dec: 3 of 3.` (en-US `Hit my goal on Pages since Dec 1: 3 of 3.`), description `3 of 3 since
+    1 Dec · Check in once or twice a day. Track anything.`; its `startDate` moved to `2026-12-05T12:00:00.000Z`, with
+    4 Dec 1, 6 Dec 1 and 7 Dec 2 → `Hit my goal on Pages since 5 Dec: 3 of 3.` (`since Dec 5`); Steps (no
+    `countFrom`, `startDate 2026-12-01T12:00:00.000Z`, `deadline 2026-12-31T12:00:00.000Z`; 20 Nov 5) → `{5 of 3,
+    "", true, 0}`, `Hit my goal on Steps: 5 of 3.`; Laps (`countFrom start`, no `startDate`, `createdAt
+    2026-12-17T09:00:00.000Z`; 16 Dec 5, 17 Dec 3) → `Hit my goal on Laps since 17 Dec: 3 of 3.` (`since Dec 17`).
 
 ### 5.18 Permalinks (`PermalinksTests`; check-tracker-models, check-shell, check-friends, computed)
 
@@ -6794,7 +7011,7 @@ and its Coordination paragraph), this table and C-23 win.
 | 5.1 | `JSText.utf8Count` takes a `String`; `JSFormat.formatNum` for the old `plain` rows; `queryDroppingEmpty` for the old `query` row; two `decodeForm` rows | K1.1 tests; r-tk-verify §4; Node 22 |
 | 5.2 | `RichText.utf8Len` rows, `nil` → 0 | 2.0.1 |
 | 6 | items 1, 2, 3, 6, 7 and 10 say what settled them; item 13 rewritten to 09's names (`countWords(_:_:)`, `routeLabel(_:day:distance:)`), with the feed item's holder | 00 §3.16, §4, §5; C-19, C-35, C-60, C-61; C-183 |
-| Header, 0 (fact 20), 1.8, 1.14, 2.8, 2.25, 3.6, 3.7, 4, 5.13, 5.15 | Merge (2026-12-17): P9.2 and P9.3 (D-30) carried in from #177 (web `9c1794f`, merged at `42a9fe7`): `challengeView.js#paceLine(v, status, lifecycle, now, { withTarget })` over `goalPace.js#challengePaceWords` (04, not yet ported) replaces `paceLine(status, lifecycle, win, fmt)`, and the private `round2` is gone; `groups.js#challengeFigure(v)` (new export, the pace's figure) in 1.8, 2.8 and 3.7; the Swift `paceLine` in this file's conventions (`cal`, `locale`, `viewer`, no defaults); 4's row 7 waits on 04's `goalPace.js` port; fact 20 names `friendsGroups.js#challengeFigure` and the stopped pace's `''`; the header says what was read; 5.13 and 5.15 gain the bench's `challengeFigure` and `paceLine` vectors, `S2`, and the stopped status's `''`. Not carried yet: `challenge.js#challengeProgressFor` dropping a tracker's own `countFrom` and `startDate` (2.23) and `shareLog.js#logShareFigure`'s "since 1 Jan" (2.19). | `git diff 2ac5180 9c1794f -- src/utils/challengeView.js src/utils/groups.js docs/ios/port/06-utils-social.md`; check-social-models 470 on the merged tree |
+| Header, 0 (fact 20), 1.8, 1.14, 2.8, 2.25, 3.6, 3.7, 4, 5.13, 5.15 | Merge (2026-12-17): P9.2 and P9.3 (D-30) carried in from #177 (web `9c1794f`, merged at `42a9fe7`): `challengeView.js#paceLine(v, status, lifecycle, now, { withTarget })` over `goalPace.js#challengePaceWords` (04, not yet ported) replaces `paceLine(status, lifecycle, win, fmt)`, and the private `round2` is gone; `groups.js#challengeFigure(v)` (new export, the pace's figure) in 1.8, 2.8 and 3.7; the Swift `paceLine` in this file's conventions (`cal`, `locale`, `viewer`, no defaults); 4's row 7 waits on 04's `goalPace.js` port; fact 20 names `friendsGroups.js#challengeFigure` and the stopped pace's `''`; the header says what was read; 5.13 and 5.15 gain the bench's `challengeFigure` and `paceLine` vectors, `S2`, and the stopped status's `''`. Not carried yet: `challenge.js#challengeProgressFor` dropping a tracker's own `countFrom` and `startDate` (2.23) and `shareLog.js#logShareFigure`'s "since 1 Jan" (2.19); both carried by the Update (2026-12-17: web 7ad3c23) below. | `git diff 2ac5180 9c1794f -- src/utils/challengeView.js src/utils/groups.js docs/ios/port/06-utils-social.md`; check-social-models 470 on the merged tree |
 | Header, 2.25, 5.15 | Merge check (2026-12-17): `goalPace.js` is named in 04 1.7 and not specified yet (it said "ported by 04" and "not yet ported"); 2.25 notes that the doc comment over `paceLine` says "On pace." before a tenth of the days while the code and the bench say `''`, and gives `rateWords`' lot spans exactly (days under 21, weeks under 61, else months over 30.44 days; a period longer than the days left skipped); 5.15 gains 13 computed `paceLine` vectors (the guards, a list read as a count, a gap that prints as "0.0 km", the lot, the last day). | `challengeView.js`, `goalPace.js` on main; `merge177/verify-0506/probe06.mjs`, `probe06b.mjs`, `vec515.mjs` (Node 22, London and Los Angeles) |
 
 Checked: the full TrackerKit suite passes (`swift test`, 251 tests in 29
@@ -6951,3 +7168,94 @@ item (`coarseRoute`), and the workout branches after 09's second pass
   `ShareBoard` takes 05's `Dashboard` (section 4's row 11, once 12's).
   K2.8's tests go under `Tests/TrackerKitTests/Util/`, in their sources'
   subfolders (00 §4.6).
+
+### Update (2026-12-17: web 7ad3c23, #177's rest and #176)
+
+#177's rest (P9.3, D-30) carried into this file at main `7ad3c23`: a
+challenge counts over its own days whatever the tracker's goal counts
+from, an auto-share's total counting from its start says "since 1 Jan",
+and the challenge's pace is written against 04's `GoalPace` and
+`GoalFigureFormatter`, now specified (04 §2.21, §3.12). #176 (Books and
+films, the scroll edges) changes nothing in scope. Vectors: Node 22,
+`TZ=Europe/London`, `now` pinned (NOW_SOCIAL 18 Oct 2026 20:12;
+check-sharing's `ARTBOARD_NOW` 18 Oct 2026 20:20), en-US unless a row
+says en-GB; scratch scripts in the session's `s09p10/0607w/`
+(`sharelog.mjs` and `year.mjs` over check-sharing's own fixture, `progress.mjs` over
+check-social-models' `T` and `E`, `pace.mjs`).
+
+| Section | Change | Rests on |
+|---|---|---|
+| Header | Update (2026-12-17, web `7ad3c23`): the file follows `7ad3c23`; a "Read at web `7ad3c23`" bullet (`challengeProgressFor`, `logShareFigure`, with `goals.js#countFromDay` and `goalPace.js#dayText`; #176 changes no file in scope); the merge bullet points at 04 §2.21 and §3.12; the 04 bullet names `GoalEngine.countFromDay`, `GoalPace.dayText`, `GoalPace.challengePaceWords` and `GoalFigureFormatter` | `git diff 3ecea517 7ad3c23e`; 04 §2.6.5, §2.21, §3.12 |
+| 1.8 | Update (2026-12-17, web `7ad3c23`): the Pace line names 04's `GoalFigureFormatter` | 04 §3.12 |
+| 1.12 | Update (2026-12-17, web `7ad3c23`): `challengeProgressFor` reads the tracker's goal without `countFrom` and `startDate` | `challenge.js` |
+| 1.24 | Update (2026-12-17, web `7ad3c23`): `logShareFigure`'s `period` for a total counting from its start | `shareLog.js` |
+| 2.19 | Update (2026-12-17, web `7ad3c23`): the sum branch's `since` (`countFromDay(goal, 'sum', t)`, then `since ${dayText(since, now)}`); a window wins; a mean takes none; the year when it is not now's; the device locale | `shareLog.js`, `goals.js#countFromDay`, `goalPace.js#dayText` |
+| 2.23 | Update (2026-12-17, web `7ad3c23`): the shim in full: a challenge goal replaces the goal; else a goal with `countFrom` or `startDate` loses both; the tracker is never changed | `challenge.js`; check-social-models line 839 |
+| 2.25 | Update (2026-12-17, web `7ad3c23`): `challengePaceWords` is 04 §2.21.10, Swift `GoalPace.challengePaceWords`; `Number(null)` is 0; Swift's arguments (`s.current ?? 0`, `s.target ?? 0`, `Groups.dayOf`, the formatter, `cal`); a window day no calendar holds says `''` in Swift (C-237, owner 04); the old signature's note left out | `challengeView.js`, `goalPace.js`; 04 §2.21.1, §3.12 |
+| 3.6 | Update (2026-12-17, web `7ad3c23`): `Challenge.progress`'s doc names the shim; `ChallengeReadings.paceLine`'s doc gives the call | 2.23, 2.25 |
+| 3.7 | Update (2026-12-17, web `7ad3c23`): `Groups.challengeFigure(_:locale:viewer:) -> GoalFigureFormatter` replaces the placeholder | 04 §3.12; 2.8 |
+| 3.10 | Update (2026-12-17, web `7ad3c23`): `ShareLog.logShareFigure`'s doc gives the period through `engine.countFromDay` and `GoalPace.dayText` | 2.19; 04 §2.6.5, §3.12 |
+| 4 | Update (2026-12-17, web `7ad3c23`): row 7 names 04's `GoalPace` and `GoalFigureFormatter` (04 §4 row 8); row 11 adds `GoalEngine.countFromDay` and `GoalPace.dayText` (the same row) | 04 §4 row 8 |
+| 5.13 | Update (2026-12-17, web `7ad3c23`): `challengeFigure` as a formatter, its options (1 row, computed) | `pace.mjs` |
+| 5.15 | Update (2026-12-17, web `7ad3c23`): `paceLine`'s Swift arguments (a null current, a null target, a window day no calendar holds; 4 values, computed); `Challenge.progress` of a goal counting from its start (5 from check-social-models line 839, 6 computed) | `pace.mjs`, `progress.mjs`; check-social-models line 839 |
+| 5.17 | Update (2026-12-17, web `7ad3c23`): `logShareFigure`'s `since` in en-GB and en-US (18 cases, computed over check-sharing's fixture, near its group at line 291) | `sharelog.mjs`, `year.mjs` |
+| 1.14, 5.15 | Update (2026-12-17, web `7ad3c23`), checked again: `paceLine`'s line gives the one signature and points at 2.25; a stopped challenge's `paceLine` row says `""` without the old value | 2.25 |
+| 2.19 | Update (2026-12-17, web `7ad3c23`), checked again: only a total with no window and no start is `total`; a `scope: 'current'` with a period outside the lexicon's four (`'year'`) windows nothing and is `total`, where it read as a fault; `stampDay` reads any other ISO as the reader's local day; a `startDate` no valid write makes (a noon stamp no calendar holds, one on a day V8 rolls, an instant V8 rolls) | `shareLog.js`, `goals.js#countFromDay`, `dates.js#stampDay`; 04 §2.12.1; `0607v/edge2.mjs` |
+| 5.17 | Update (2026-12-17, web `7ad3c23`), checked again: the block moved out of the `ddecb23` list it had split (its later items had nested under it); `startDate` as `dates.dayStamp`; the mean on its own line (no scope `7.104 km avg`; `scope current`, `period week` `7.05 km avg`, `this week`, new); `period 'year'` named as no lexicon period; a `startDate` no valid write makes (3 cases, new) | `0607v/share.mjs`, `share3.mjs`, `share4.mjs` |
+| 0 (fact 5), 2.25, 3.6, 3.7 | Update (2026-12-17, web `7ad3c23`), the reconcile: `ChallengeLifecycle.init(_ phase: Groups.Phase)`, a `public extension` in `Groups.swift`, case for case and never failing, for the phase Home's challenge card and the challenge page pass where `challengeView.js` names a lifecycle (`whenText`, `paceLine`); one initializer, not overloads of the two; fact 5, 2.25's `paceLine` and `whenText` and 3.6's doc comments say which reading each caller passes | `HomeChallenge.jsx` lines 90 and 153; `Challenge.jsx` lines 582 and 756; `friendsGroups.js` lines 58 and 71; 11 §3.8, 13 §7.4 |
+| 5.15 | Update (2026-12-17, web `7ad3c23`), the reconcile: a phase passed as a lifecycle (1 row, computed: five windows; on the last day `whenText` and `paceLine` read the phase, not the lifecycle) | `reconcile/r06/phase.mjs` |
+| 2.19, 5.17 | Update (2026-12-17, web `7ad3c23`), the reconcile: the goal's post for a total counting from its start, `Hit my goal on Pages since 1 Dec: 3 of 3.`, its card, and none for a goal counting every entry or a record (2.19); 2 rows (Run's 6 cases over check-sharing's fixture, 02 §5.15's four trackers; en-GB and en-US) | `reconcile/r06/goalpost.mjs`; 02 §5.15 |
+| 2.25, 5.15, For 00 and the README | Update (2026-12-17, web `7ad3c23`), the reconcile: C-237 cited as 00 §7's ruling (owner 04) | 00 §7 C-237 |
+| 4 | Update (2026-12-17, web `7ad3c23`), the reconcile: rows 7 and 11 name 04 §4's step 8 (its table's column), and row 7 says `ChallengeReadings.paceLine` and `Groups.challengeFigure` wait on it | 04 §4 |
+
+Checked: the seven benches pass on main under London and en-GB:
+check-social-models 470, check-sharing 39, check-friends 77,
+check-groups 52, check-spaces 357, check-moderation 29, check-referrals
+22. `git diff 3ecea517 7ad3c23e` over the 28 sources and those seven
+benches is empty; #176's edits to `check-shell.mjs`, `check-glyphs.mjs`
+and `check-preview-social.mjs` are outside the groups read here. Every
+value in 5.13, 5.15 and 5.17 above was printed by the JS. No Swift was
+compiled. A second pass recomputed every vector this update added (the
+session's `s09p10/0607v/`: 5.17's 18 cases in en-GB and en-US with
+their posts, link values and card descriptions, 5.15's 11 progress
+values and the 6 pace lines, 5.13's formatter): 0 differed. It added 4
+rows (the scoped mean and the three `startDate`s no valid write makes)
+and corrected two readings (the mean's row sat under the window's, and
+`period 'year'` read as a fault where it is no lexicon period).
+
+The reconcile (2026-12-17) applied 06's packet: `Groups.challengeFigure`
+returning 04's `GoalFigureFormatter` and `paceLine` calling
+`GoalPace.challengePaceWords(current:target:startDay:endDay:now:fig:whole:reaches:cal:)`
+were already in 3.6 and 3.7 as 04 §3.12 states them (checked, unchanged);
+the phase's conversion, the goal's post and C-237's wording are the rows
+above. Every new value was printed by the JS (Node 22,
+`TZ=Europe/London`, en-GB and en-US, the session's
+`s09p10/reconcile/r06/`): `goalpost.mjs` (12 cases a locale; 02 §5.15's
+four posts match its table word for word in en-US), `phase.mjs` (5
+windows), and `pace237.mjs`, which reprinted 2.25's and 5.15's C-237
+lines unchanged.
+
+### For 00 and the README
+
+- **New files and suites:** none. `Groups.challengeFigure` stays in
+  `Util/Social/Groups/Groups.swift` and its tests in `GroupsTests`; the
+  new 5.15 and 5.17 rows go in `ChallengeTests`,
+  `ChallengeReadingsTests`, `ShareLogTests` and `ShareTextTests` (the
+  goal's posts). `ChallengeLifecycle.init(_ phase: Groups.Phase)` is
+  declared in `Groups.swift` (a `public extension`); its rows are 5.15's,
+  in `ChallengeReadingsTests`.
+- **Rulings:** none proposed. 2.25 and 5.15 cite C-237 (00 §7, owner
+  04): a challenge window's day no calendar holds says `''`.
+- **00 §3.16 and §5:** `GoalFigureFormatter` (04, `Util/Goals/GoalPace.swift`)
+  is returned by `Groups.challengeFigure` and read by
+  `ChallengeReadings.paceLine`; `ShareLog.logShareFigure` reads
+  `GoalEngine.countFromDay` and `GoalPace.dayText`. A screen holding
+  `Groups.phaseOf`'s phase passes `ChallengeLifecycle(phase)` to
+  `ChallengeReadings.paceLine` and `whenText` (3.7; no
+  `ChallengeLifecycle(rawValue:)!`).
+- **Build plan:** K2.8 (06's modules) waits on 04's step 8 (`GoalEngine`
+  with `countFromDay`, `GoalPace`, `GoalFigureFormatter`) for
+  `ChallengeReadings.paceLine`, `Groups.challengeFigure` and
+  `ShareLog.logShareFigure`. The README's S0.9 items for 06 (shareLog's
+  `since`, `challengeProgressFor`'s shim, the pace's placeholders) are
+  done.
