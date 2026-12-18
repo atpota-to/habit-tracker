@@ -3803,7 +3803,7 @@ ios/Packages/TrackerKit/Sources/TrackerKit/Store/
   SpaceStore.swift                spaceStore
   CheckinDeviceStore.swift        checkinDevice
   ShareLedger.swift               shareStore
-  ToastCenter.swift               toastStore (+ ToastKind, 00 §3.12)
+  ToastCenter.swift               toastStore (+ ToastKind, ToastAction, 00 §3.12)
   CelebrationCenter.swift         celebrationStore
   NotificationStore.swift         notificationStore
   OnboardingState.swift           onboardingStore
@@ -4800,13 +4800,16 @@ What a sign-out of another account removes and keeps: §2.30.
   // (cancelled by the next not-busy set). Owner of `online` signed in or out (§3.9).
 }
 
+// Store/ToastCenter.swift: ToastKind and ToastAction at file level, declared as 00 §3.12 declares them
+public enum ToastKind: String, Sendable { case info, success, error }
+public struct ToastAction: Sendable { public let label: String; public let perform: @MainActor @Sendable () -> Void
+                                      public init(label: String, perform: @escaping @MainActor @Sendable () -> Void) }
 @MainActor @Observable public final class ToastCenter {
   public static let actionTTL: Duration = .milliseconds(8000)      // ACTION_TTL
   public static let leaveInterval: Duration = .milliseconds(160)   // LEAVE_MS (PR #167)
   public struct Toast: Identifiable, Sendable { public let id: Int; public let message: String; public let kind: ToastKind
     public let action: ToastAction?; public let dismissible: Bool
     public var leaving = false }                                    // dismissed: drawn fading out for leaveInterval, then removed
-  public struct ToastAction: Sendable { public let label: String; public let perform: @MainActor @Sendable () -> Void }
   public private(set) var toasts: [Toast] = []
   @discardableResult public func push(_ message: String, _ kind: ToastKind = .info, ttl: Duration? = .milliseconds(3500),
                                       action: ToastAction? = nil, dismissible: Bool = true) -> Int
@@ -7472,6 +7475,7 @@ toasts and the composer hand-off stubbed, the post's agent faked.
 | 3.1 | Critic (2026-12-18): the `+Connections` line no longer lists `networkAccount`, which Swift has none of; it says `did` stands in (§3.4). | §1.6, §3.4; 14 §3.8; 00 §4.1 |
 | 3.1, 3.2 | Critic (2026-12-18): `StoreTypes.swift` declares no `SessionConflict`: the type, with its nested `Stop`, is 04's (`Util/Analytics/Analytics.swift`, built at K2.2 wave 1), and `timerConflicts` holds it; a second public type of the name would not compile in TrackerKit. | 00 §3.16, §4.1, §5, C-20; `Analytics.swift` at `cbf4c1d3` |
 | 3.1, 3.2 | Critic (2026-12-18): `StoreTypes.swift` declares neither `ToastKind` nor `HapticKind`. `ToastKind` is `Store/ToastCenter.swift`'s (00 §3.12), and that file's line names it; `HapticKind` is 05's `HapticIntent` (`Util/Platform/HapticIntent.swift`), which the store's `haptic` closure (§3.4) takes. A copy here would put two public enums of one name in TrackerKit. | 00 §3.12, §3.13, §4.1 (the StoreTypes and `HapticIntent` rows), §5 (`HapticKind` → `HapticIntent`) |
+| 3.1, 3.8 | Critic (2026-12-18): §3.8 declares `ToastKind` and `ToastAction` at file level in `Store/ToastCenter.swift`, beside `ToastCenter`, copied from 00 §3.12: `ToastAction` is not nested in the class and has `public init(label:perform:)`, so the app and 05's toast closures name it unqualified and another module can build one. §3.1's `ToastCenter.swift` line names both. Type-checked with `swiftc` 6.4.1 `-swift-version 6`: a second module builds a `ToastAction`, pushes it and runs it. | 00 §3.12, §3's preamble (a `public init` for what another module constructs); 05 §3.3 |
 
 A second reading recomputed every added row with the same set-up
 (§5.15's 15, §5.20's 14 and L345's two, §5.33's 11) and ran

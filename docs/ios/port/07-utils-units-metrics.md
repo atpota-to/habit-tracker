@@ -2159,6 +2159,8 @@ public enum Units {
     static func isNullish(_ v: JSONValue?) -> Bool                 // JS `x == null`: nil or .null (2.1.1)
     static func jsSame(_ a: JSONValue?, _ b: JSONValue?) -> Bool   // JS `a === b` on two JSON values
     static func isString(_ v: JSONValue?, _ text: String) -> Bool  // JS `v === 'text'`
+    static func hasPrefix(_ s: String, _ prefix: String) -> Bool   // JS s.startsWith(prefix) on code units
+    static func trimZeros(_ s: String) -> String                   // s.includes('.') ? s.replace(/\.?0+$/, '') : s
 }
 ```
 
@@ -2167,15 +2169,22 @@ public enum Units {
 - `measureFields` and `pickedUnit` take a valid `UnitSystem`; the JS's
   invalid-system fallback to metric is the caller's `UnitSystem(rawValue:) ??
   .metric`.
-- `isNullish`, `jsSame` and `isString` are Swift `internal`, never
-  `private`: this spec's `Figures`, `FigureHelpers` and `MeasureRecord`
-  read them, and so do 04's `Analytics` and `GameAnalytics` (04 §4, step
-  7). `jsSame` is `===` on two JSON values: strings by their UTF-8 bytes,
-  numbers by value through 01's `jsNumber` (an `.int` and a `.double` of
-  one value are the same; NaN never), `nil` (undefined) with `nil` and
-  `.null` with `.null` (never `nil` with `.null`), booleans by value; an
-  array or an object is never the same as another. `isString(v,
-  text)` is true only for a `.string` equal to `text`.
+- `isNullish`, `jsSame`, `isString`, `hasPrefix` and `trimZeros` are
+  Swift `internal`, never `private`, because other files read them:
+  this spec's `Measure` (3.3's `extension Units`, in `Measure.swift`)
+  reads `isNullish`, `isString` and `hasPrefix`; `Figures` `isNullish`
+  and `trimZeros`; `FigureHelpers` and `MeasureRecord` `isNullish`,
+  `jsSame` and `isString`; 04's `GameAnalytics` the same three and
+  `Analytics` `isNullish` and `isString` (04 §4, step 7). `jsSame` is
+  `===` on two JSON values: strings by their UTF-8 bytes, numbers by
+  value through 01's `jsNumber` (an `.int` and a `.double` of one value
+  are the same; NaN never), `nil` (undefined) with `nil` and `.null`
+  with `.null` (never `nil` with `.null`), booleans by value; an array or
+  an object is never the same as another. `isString(v, text)` is true
+  only for a `.string` equal to `text`. `hasPrefix` compares UTF-8 bytes,
+  as JS compares code units (`String.hasPrefix` compares characters).
+  `UnitsTests` also reads the word tables, `unitWordTable` and
+  `wordToUnit` (`static let`, `internal`), through `@testable import`.
 
 ### 3.3 `units.js`: a measure, whose unit, stored figures
 
@@ -2240,6 +2249,12 @@ extension Units {
     /// FigureOpts(unit: base), viewer: any) wherever the base is a MeasureUnit (a forced unit reads
     /// no viewer); speed's m/s has none, hence this.
     public static func baseToStored(_ realBase: Double, _ m: Measure) -> Int?
+
+    // Swift internal (no modifier), never private: 3.4's Figures reads findByKey and unitFor,
+    // UnitsTests reads didOfUri.
+    static func didOfUri(_ uri: String?) -> String?                          // 2.1.5's didOfUri
+    static func findByKey(_ list: JSONValue?, _ key: String) -> JSONObject?  // list.find(f => f && f.key === key)
+    static func unitFor(_ m: Measure, _ opts: FigureOpts, viewer: UnitsViewer) -> MeasureUnit  // displayUnit's, m non-nil
 }
 ```
 
@@ -4558,6 +4573,7 @@ or the free branch; check-goal-pace line 363 covers `rescaleGoal`).
 | Verification log, the second pass | Update (2026-12-17, web `7ad3c23`): its "Checked and unchanged" line says the editor re-wrote only a measured amount's targets at `ddecb23` | fact 23 |
 | 0, fact 23 | Update (2026-12-17, web `7ad3c23`), checked again: `fields.goal` and `fields.metrics` as the hook writes them (the goal whenever it has a type and is not a count, a streak's as an unchanged copy; the metrics on the targets each branch reads; `null` with no new shape), where it said "neither key when nothing moved"; the owner's unit is their pin, else their system | `useConnectionEditor.js` at `7ad3c23`; `0607v/conn.mjs` |
 | 3.2 | Critic (2026-12-18): `Units`' internal helpers named, as built: `isNullish`, `jsSame` and `isString` are Swift `internal`, never `private`, because this spec's `Figures`, `FigureHelpers` and `MeasureRecord` and 04's `Analytics` and `GameAnalytics` (04 §4, step 7) read them; what `jsSame` and `isString` compare | `Units.swift` L622, L632, L644 at `cbf4c1d3` (`static func`, no modifier); the reads of `Units.isNullish`, `isString`, `jsSame` in `Figures.swift`, `FigureHelpers.swift`, `MeasureRecord.swift`, `Analytics.swift`, `GameAnalytics.swift`; the critic's G6 |
+| 3.2, 3.3 | Critic (2026-12-18): every internal `Units` static another file reads, as built: 3.2's block adds `hasPrefix` and `trimZeros`, and its note names each reader's helpers, `Measure` (3.3's `extension Units`, in another file) among them, says `hasPrefix` compares UTF-8 bytes and that `UnitsTests` reads `unitWordTable` and `wordToUnit`; 3.3's `extension Units` block adds the internal `didOfUri`, `findByKey` and `unitFor` (`Figures` reads the last two, `UnitsTests` the first). Not read outside their file: `groupNumber`, `dropNegativeZero`, `familyDimension`, `system(named:)`, `forcedUnit` | `Measure.swift` L109 (`extension Units {`), L116, L119, L123 (`hasPrefix`), L130, L153, L155, L161 (`isString`), L273 (`isNullish`), L115, L127, L188 (`didOfUri`, `findByKey`, `unitFor`); `Figures.swift` L214 (`Units.trimZeros`), L29, L34 (`Units.findByKey`), L63, L71, L78, L89, L103, L210 (`Units.unitFor`); `Units.swift` L461, L650 (`static func`, no modifier); `UnitsTests.swift` L464, L784, L786; at `7b52685d`, the `Util/Measure/` files unchanged since `3ecea517`; the critic's H4 |
 
 Checked: the benches pass on main under London: check-units 719,
 check-metrics 1061, check-workouts 672, check-tracker-form 1459,

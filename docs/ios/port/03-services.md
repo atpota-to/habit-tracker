@@ -634,6 +634,103 @@ when `next`, since it may be that account's reminders) is the store/screens
 spec's `AuthSession.logout()`; it calls this. `grants` is nulled with
 `capabilities`.
 
+**`hadSession`** (`useAuth.js`): `localStorage['tracker-had-session'] === '1'`,
+written `'1'` after an authenticated initialize and removed otherwise; a
+paint hint only.
+
+**Status emission rules**: `_setSignIn` emits only when `needsSignIn` or
+`signInReason` actually changes. `_applySession` does not emit (initialize's
+caller reads the result; revalidate emits after it). `signOut` always emits.
+
+**Grants (#166).** Sign-in no longer asks for `transition:generic`: it asks
+for write access to the app's own collections, image uploads and creating or
+updating Bluesky posts (the base scope, §2.4.14). `GET /oauth/session` says
+what the session was actually granted (`grants`, §2.4.3), read from the
+stored token without a refresh, or `null` when the backend could not read it.
+The client keeps it in `grants` (and the profile cache) and answers
+`hasWriteAccess(collection)` = `grantAllowsWrite(grants, collection)`:
+
+```js
+export function grantAllowsWrite(grants, collection) {
+  if (!grants || !collection) return null
+  if (grants.generic || grants.anyCollection) return true
+  if (String(collection).startsWith('to.atpota.tracker.')) {
+    return !(grants.missingAppCollections || []).includes(collection)
+  }
+  return (grants.collections || []).includes(collection)
+}
+```
+
+`null` means unknown (an older backend, an offline launch with nothing
+cached, a token the backend could not read): try the write and handle
+`SCOPE_MISSING`. Every `to.atpota.tracker.*` NSID reads as covered unless the
+grant names it missing, so `…entryPart` and `…folderPart` (written only
+through the `space:` grants, never a `repo:` one) read `true`. A refused
+outside collection is taken out of `grants.collections` until the next
+confirmed session answer (§2.3).
+
+**Step-up (#166).** `requestAccess(collections, { returnPath })` (web) asks
+for write access to another app's collections by sending the account back
+through OAuth with a wider scope:
+
+1. No backend → throws `'VITE_BACKEND_URL is not set.'`; no token → throws
+   `'Not authenticated'` (no request).
+2. The return address is built as `signIn` builds it (`returnPath` when it
+   matches `/^\/(?!\/)/`, else `pathname + search`; the trip's params
+   deleted; a fresh `?signin=` nonce set).
+3. `POST ${backend}/oauth/step-up` with `Authorization: Bearer <token>`,
+   `Content-Type: application/json`, body `{ collections, redirect_uri }`
+   (§2.4.13). A body that isn't JSON reads as `{}`.
+4. `!res.ok || data.success === false` → `_failure(res, data, 'Couldn’t ask
+   for access (<status>)')` (so a 401 session code raises needsSignIn as
+   anywhere else), plus `err.retryAfter = data.retryAfter` and
+   `err.collection = data.collection` when present; thrown.
+5. `data.already` or no `authUrl` → `{ already: true }` (nothing to add).
+6. Else `window.location.href = authUrl` and `{ redirecting: true }`. The
+   account's server shows what is being added and comes back through the
+   ordinary callback (§2.4.2) to the return address with a NEW `session`
+   token for the same DID (the callback refuses another account,
+   `expect_did`), which `initialize()` takes with the nonce (step 2).
+
+`hooks/useWriteAccess.js` wraps it with the person's words:
+`useWriteAccess(collection, { returnPath })` takes one NSID or a list (P10,
+D-31), and its caller is the Books and Films sheet (`useLibrarySheet.js`:
+`useWriteAccess(lib ? lib.collections : null, { returnPath: <the tracker's
+page> })`, Bookhive's one collection or Popfeed's four; 14 §2.11). Its
+answer is `{ allowed, asking, error, retryAfter, ask }`:
+
+- `list` = the argument as a list (a string becomes `[string]`), falsy
+  items dropped; `key = list.join(' ')`.
+- `allowed` = signed in and `list` not empty ? `allowedFor(list,
+  hasWriteAccess)` : `false`. `allowedFor` (private) reads each
+  collection's `grantAllowsWrite` answer: `false` when any is `false`,
+  else `null` when any is `null` (or undefined), else `true`. So one
+  refused collection refuses the list, and a grant not yet known leaves it
+  unknown.
+- `ask()`: `key` empty → `false`, no request. Else `asking = true`, the
+  error and `retryAfter` cleared, and ONE `requestAccess(key.split(' '),
+  { returnPath })` for the whole list, in its order (duplicates kept as
+  given). `{ already: true }` → `asking = false`, resolves `true`.
+  `{ redirecting: true }` → stays `asking` and never resolves (the page is
+  leaving). A throw → `asking = false`, `error = accessWords(e)`,
+  `retryAfter = e.retryAfter` when set, resolves `false`.
+
+The sheet's access line reads `access.error || <its own words>`, and its
+button `` `Let ${APP_NAME} save to ${app}` `` (`Opening your account`
+while asking) calls `ask()`; 14 owns the words. On the web a grant comes
+back through the callback to the tracker's page with the sheet closed
+(`returnPath`); the app has no `returnPath`: the web auth sheet returns to
+the same screen, the library sheet still open, with
+`RequestAccessOutcome` (§3.4), and what the sheet then does is 14's.
+
+iOS: `AuthSession.requestAccess`
+(§3.4) is the same trip through the web auth sheet, which needs the native
+return the sign-in needs (§2.5) on `step-up.js` too: since S0.5 `step-up.js`
+checks `isAllowedRedirect`, so the exact native address of either kind is
+accepted (§2.5 "Step-up from the app"; before, it answered 400
+`BAD_REDIRECT`). No nonce (as for sign-in); the redirect is the bare
+`AppConfig.oauthCallbackURL`.
+
 ### 2.2a Several accounts on one device (P9.1)
 
 The web keeps a token per DID with one active pointer, and lists the accounts
@@ -740,103 +837,6 @@ token of the DID it names, never the active one (02 C-128, §3.4).
 11 §11.1 (the sign-in) and §11.3 (the Accounts sheet) have the screens;
 the shell asks each tab's top screen `canLeave()` before a switch, a trip
 to a host or a sign-out runs (11 §2.1, I-79).
-
-**`hadSession`** (`useAuth.js`): `localStorage['tracker-had-session'] === '1'`,
-written `'1'` after an authenticated initialize and removed otherwise; a
-paint hint only.
-
-**Status emission rules**: `_setSignIn` emits only when `needsSignIn` or
-`signInReason` actually changes. `_applySession` does not emit (initialize's
-caller reads the result; revalidate emits after it). `signOut` always emits.
-
-**Grants (#166).** Sign-in no longer asks for `transition:generic`: it asks
-for write access to the app's own collections, image uploads and creating or
-updating Bluesky posts (the base scope, §2.4.14). `GET /oauth/session` says
-what the session was actually granted (`grants`, §2.4.3), read from the
-stored token without a refresh, or `null` when the backend could not read it.
-The client keeps it in `grants` (and the profile cache) and answers
-`hasWriteAccess(collection)` = `grantAllowsWrite(grants, collection)`:
-
-```js
-export function grantAllowsWrite(grants, collection) {
-  if (!grants || !collection) return null
-  if (grants.generic || grants.anyCollection) return true
-  if (String(collection).startsWith('to.atpota.tracker.')) {
-    return !(grants.missingAppCollections || []).includes(collection)
-  }
-  return (grants.collections || []).includes(collection)
-}
-```
-
-`null` means unknown (an older backend, an offline launch with nothing
-cached, a token the backend could not read): try the write and handle
-`SCOPE_MISSING`. Every `to.atpota.tracker.*` NSID reads as covered unless the
-grant names it missing, so `…entryPart` and `…folderPart` (written only
-through the `space:` grants, never a `repo:` one) read `true`. A refused
-outside collection is taken out of `grants.collections` until the next
-confirmed session answer (§2.3).
-
-**Step-up (#166).** `requestAccess(collections, { returnPath })` (web) asks
-for write access to another app's collections by sending the account back
-through OAuth with a wider scope:
-
-1. No backend → throws `'VITE_BACKEND_URL is not set.'`; no token → throws
-   `'Not authenticated'` (no request).
-2. The return address is built as `signIn` builds it (`returnPath` when it
-   matches `/^\/(?!\/)/`, else `pathname + search`; the trip's params
-   deleted; a fresh `?signin=` nonce set).
-3. `POST ${backend}/oauth/step-up` with `Authorization: Bearer <token>`,
-   `Content-Type: application/json`, body `{ collections, redirect_uri }`
-   (§2.4.13). A body that isn't JSON reads as `{}`.
-4. `!res.ok || data.success === false` → `_failure(res, data, 'Couldn’t ask
-   for access (<status>)')` (so a 401 session code raises needsSignIn as
-   anywhere else), plus `err.retryAfter = data.retryAfter` and
-   `err.collection = data.collection` when present; thrown.
-5. `data.already` or no `authUrl` → `{ already: true }` (nothing to add).
-6. Else `window.location.href = authUrl` and `{ redirecting: true }`. The
-   account's server shows what is being added and comes back through the
-   ordinary callback (§2.4.2) to the return address with a NEW `session`
-   token for the same DID (the callback refuses another account,
-   `expect_did`), which `initialize()` takes with the nonce (step 2).
-
-`hooks/useWriteAccess.js` wraps it with the person's words:
-`useWriteAccess(collection, { returnPath })` takes one NSID or a list (P10,
-D-31), and its caller is the Books and Films sheet (`useLibrarySheet.js`:
-`useWriteAccess(lib ? lib.collections : null, { returnPath: <the tracker's
-page> })`, Bookhive's one collection or Popfeed's four; 14 §2.11). Its
-answer is `{ allowed, asking, error, retryAfter, ask }`:
-
-- `list` = the argument as a list (a string becomes `[string]`), falsy
-  items dropped; `key = list.join(' ')`.
-- `allowed` = signed in and `list` not empty ? `allowedFor(list,
-  hasWriteAccess)` : `false`. `allowedFor` (private) reads each
-  collection's `grantAllowsWrite` answer: `false` when any is `false`,
-  else `null` when any is `null` (or undefined), else `true`. So one
-  refused collection refuses the list, and a grant not yet known leaves it
-  unknown.
-- `ask()`: `key` empty → `false`, no request. Else `asking = true`, the
-  error and `retryAfter` cleared, and ONE `requestAccess(key.split(' '),
-  { returnPath })` for the whole list, in its order (duplicates kept as
-  given). `{ already: true }` → `asking = false`, resolves `true`.
-  `{ redirecting: true }` → stays `asking` and never resolves (the page is
-  leaving). A throw → `asking = false`, `error = accessWords(e)`,
-  `retryAfter = e.retryAfter` when set, resolves `false`.
-
-The sheet's access line reads `access.error || <its own words>`, and its
-button `` `Let ${APP_NAME} save to ${app}` `` (`Opening your account`
-while asking) calls `ask()`; 14 owns the words. On the web a grant comes
-back through the callback to the tracker's page with the sheet closed
-(`returnPath`); the app has no `returnPath`: the web auth sheet returns to
-the same screen, the library sheet still open, with
-`RequestAccessOutcome` (§3.4), and what the sheet then does is 14's.
-
-iOS: `AuthSession.requestAccess`
-(§3.4) is the same trip through the web auth sheet, which needs the native
-return the sign-in needs (§2.5) on `step-up.js` too: since S0.5 `step-up.js`
-checks `isAllowedRedirect`, so the exact native address of either kind is
-accepted (§2.5 "Step-up from the app"; before, it answered 400
-`BAD_REDIRECT`). No nonce (as for sign-in); the redirect is the bare
-`AppConfig.oauthCallbackURL`.
 
 ### 2.3 The error model
 
@@ -5238,6 +5238,7 @@ backend's own modules and stubs (`be/stepup176.cjs`).
 | 3.8 | Reconcile: the comment on 14's services names the catalogue's `HTTPStatusError(status:message:)` and the library's raw `query` and `procedure`. | 14 §3.7, §3.8 |
 | 5.2 | Reconcile: row 30 gains check-library L341's two cases (Bookhive granted, Popfeed not), computed again. | `oauth-client-backend.js#grantAllowsWrite`; check-library L339, L341; Node 22 (`r0203/grant.mjs`) |
 | 5.17 | Reconcile: the ask rows' pointer names 14 §5.5 rows 13 to 15, and that `redirecting` stays the web's. | 14 §5.5 |
+| 2.2, 2.2a | Critic (2026-12-18): §2.2a moved whole, word for word, from the middle of §2.2's tail to just before §2.3, so `hadSession`, Status emission rules, Grants and Step-up end §2.2 and every "§2.2 "Grants"" and "§2.2 "Step-up"" cite lands on its block: here §1.1's `grantAllowsWrite`, `hasWriteAccess` and `requestAccess` rows, §2.3, §3.4's `AuthSession` comments, §5.17 and §6 question 9; elsewhere the README's web faults (L1389, L1779) and 14 (L323, L1134). Every "§2.2a" cite (the accounts, `switchTo`, the in-process swap, the sign-in lookup) still lands on §2.2a. No word in either section changed; nothing in them said "above" or "below" of the other. | H12; `git show cd6cab1b^:docs/ios/port/03-services.md` (`hadSession` and Status emission ended §2.2) |
 
 A second reading recomputed every added row with the same harnesses
 (§5.17's 11 `hasWriteAccess` rows, 5 precedence cases, `ask()`'s four

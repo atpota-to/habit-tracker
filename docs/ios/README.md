@@ -114,7 +114,8 @@ checked, 79 corrections. Every spec ends with its own verification log.
      confirmation). 25 §10.4 holds the row, 25 §12 the question; 24 §9.5
      points there. It blocks nothing: F7.3 settles I-12's label
      confirmations with the owner, and with no answer by then the
-     commented dictionaries go in on their defaults (C-80).
+     dictionaries waiting on I-12 in 25 §10.4's XML comment go in on
+     their defaults (C-80).
    - **Someone else's Books or Films tracker** reads as a connected
      amount (`What it tracks` · `An amount`), with no `Kept in` row and no
      shelf or diary, signed in and out; Track this too copies the
@@ -1284,8 +1285,9 @@ clean-up is its row of the account-change hub (C-129).
   section (25 §10.5, a web change with `POLICY_DATE` moved on) and
   supporter lines (24 §9.5) and is set as `TRACKER_PRIVACY_POLICY_URL` (the
   web's `/privacy` exists now),
-  Precise Location on the label and in the manifest once a build can copy
-  a route (I-106), App Review notes for HealthKit (25 §10.3, replacing
+  Precise Location on the label and in the manifest once a build can write
+  a route (A5.8's Import from a file or N6.3c's copying; I-106), App
+  Review notes for HealthKit (25 §10.3, replacing
   20 §8's, with the workout paragraph) and supporters (24 §3.4), a
   TestFlight build. Since P10 also: Search History on the label and in the
   manifest once the owner confirms I-12's third item (default: declare it,
@@ -1764,7 +1766,7 @@ Things the research could not confirm without Xcode. Each spec's
     00 §4.6's whole list from an hourly sweep of the 443 zone ids
     (`El_Aaiun`, `Chisinau`, `Bogota`, `Tijuana`, the links). Phase 2's
     intro puts K2.2's steps 5 to 7 after K2.1a and K2.1b, whose internal
-    helpers step 7 reads (04 §4 wave 1). Web faults: the
+    helpers they read (04 §4 wave 1). Web faults: the
     `goalText.js` entry names `goalWords` (L281, L282) as the reader of
     the clock that fails check-tracker-models L866 from 2027 (both benches
     rerun with the clock at 2027-01-05: 3 of 405 and 1 of 1631 fail); the
@@ -1777,6 +1779,19 @@ Things the research could not confirm without Xcode. Each spec's
     with the owner, and with no answer by then the commented dictionaries
     go in on their defaults (C-80), as every open question follows its
     default. Web faults' lead cites 03 §2.2 "Step-up" for `ask()`'s
-    repeated collection, as 03 cites that block.
+    repeated collection, as 03 cites that block. Phase 2's intro says
+    step 7 (`Analytics`, `GameAnalytics`) alone reads 07's and 09's
+    internal helpers; steps 5 and 6 read nothing from 07, 08 or 09 (04 §4
+    wave 1).
+  - Critic (2026-12-18), the third pass: F7.3 puts Precise Location on
+    the label and in the manifest once a build can write a route (A5.8's
+    Import from a file, which ships first, or N6.3c's copying; I-106), as
+    00 §2's privacy manifests row, C-80 and 25 §10.4 say; F7.3's fallback
+    for I-12 does not cover it. Next session's step 5 says, as F7.3 does,
+    that with no answer by F7.3 the dictionaries waiting on I-12 in 25
+    §10.4's XML comment go in on their defaults (C-80), so Precise
+    Location's, which waits there too, is not among them. This log's
+    first-pass bullet gives that pass's Phase 2 intro, the second-pass
+    bullet its own change to it.
   - Left: K2.2's wave 3 (step 8, `GoalEngine` and `GoalPace`) and steps
     9 and 10. Still no app code, and nothing has run on a Mac.

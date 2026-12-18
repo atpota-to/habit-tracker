@@ -114,7 +114,7 @@ Conventions (as in file 11):
   with Reduce Motion.
 - Every "toast" below is `ToastCenter.push(message, tone:, ttl:, action:)`
   (file 11 §2.10; 00 §3.12's signature); `ttl` in seconds; an `action` is
-  `ToastAction(label: "Undo", run:)`. The ttl is what the call passes: a
+  `ToastAction(label: "Undo", perform:)`. The ttl is what the call passes: a
   toast with an action stays up at least 8 s whatever it passes, and its
   clock stops while focus is in it (the web's `toastStore.ACTION_TTL` and
   `holdToast`; 02's `ToastCenter.actionTTL` and `hold(_:_:)`).
@@ -2692,7 +2692,7 @@ false):
   `store.setGoal(tracker, goal)` (02: an
   `updateTracker(tracker, { goal })`, optimistic, through the outbox),
   then `ToastCenter.push("Started again: {goalRowWords(after)}.", tone:
-  .info, ttl: 6, action: ToastAction(label: "Undo", run: {
+  .info, ttl: 6, action: ToastAction(label: "Undo", perform: {
   store.setGoal(store.tracker(byUri: uri) ?? tracker, before) }))`, where
   `after` is the tracker with the new goal and `before` the goal it
   replaced (the Undo writes over the tracker as the store holds it then,
@@ -6972,6 +6972,7 @@ the cross-spec critics' findings for this file (scratch
 | §10.4, §11.7 | Critic (2026-12-18): the Swift call is 05's `TrackerForm.logsItself(kind: TrackerForm.kindOf(draft))`, with the `kind:` label 00 §5 fixes (never C-8's `Connections.logsItself(_:device:)`) | 05 §3 (`TrackerForm`); 00 §5; `DetailsFields.jsx` line 74, `useCreateTracker.js` line 90 |
 | §10.9 | Critic (2026-12-18): a hand-built connection that matches a library's is open in this file's §12.4 and 14 §11 (14 has no §12) | 12 §12.4; 14 §11 item 3 |
 | For 00 and the README | Critic (2026-12-18): P9.2's "Other specs must carry" bullet asks 10 for `ProgressBar(mark:)` and `SolidHero`'s `progress.mark` alone; the `.onCard` card is `settings/Form.module.css`'s, a screen's style §10.6 draws itself, and 10 carries no such primitive | 10's update log (`7ad3c23` round: "Not this file's: the `.onCard` card"); 12 §10.6 "The plan" item 3 |
+| Front matter, §7.14 | Critic (2026-12-18): an Undo toast's action is `ToastAction(label: "Undo", perform:)`, the label 00 §3.12 and 02 §3.8 declare (00 §5 maps `tone:` and seconds, not `run:`) | 00 §3.12; 02 §3.8 |
 
 ### For 00 and the README
 

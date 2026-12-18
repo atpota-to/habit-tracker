@@ -84,11 +84,12 @@ proposals in 12 §12.2 (Health), 13 §7.9 (Apple Health) and 13 §18
    rule. The remaining risk is Apple's "only share with a third party that
    provides a health or fitness service" rule against a world-readable
    network; a single flag (`FeatureFlags.healthCopying`) removes copying
-   everywhere if review objects. The privacy label must declare Health and
-   Fitness as soon as copying ships, and probably already does for what
-   people type by hand (C-80 is understated). Copied routes add Precise
-   Location (I-106), and the web's privacy page (`/privacy`, #168)
-   needs an Apple Health section before Health ships (§10.5).
+   everywhere if review objects. The privacy label declares Health and
+   Fitness from the first release, for what people type by hand as well as
+   for copying (00 C-80, §10.4). A build that can write a workout's route
+   (Import from a file or copying) adds Precise Location (I-106), and the
+   web's privacy page (`/privacy`, #168) needs an Apple Health section
+   before Health ships (§10.5).
 8. **Workouts and routes** (web Phase 8, D-28; 20 §7.6). A workout tracker
    (a form with `entryMode: 'workout'` and a `sport`) can fill in from
    Apple Health, one row per workout, through the same gate. Copying
@@ -2033,10 +2034,10 @@ medical data"; **Fitness** is "Fitness and exercise data".
 |---|---|
 | Device-only figures and saving into Apple Health | not collected (processed on the device) |
 | A build that offers copying (even off by default: the label describes the app, and optional disclosure needs collection "only in infrequent cases", which a daily copy is not; Apple adds "data collected on an ongoing basis after an initial request for permission must be disclosed") | **Health** and **Fitness**: Data Linked to You (the DID), purpose App Functionality, not used for tracking |
-| Independently of Apple Health: what people type into health trackers (weight, mood, runs) is indexed by the AppView, which this app's developer runs | already "user provided health … data": Health and Fitness should be declared now, with User ID, Name, Photos or Videos and Other User Content, each Linked, App Functionality. **C-80's "empty until I-12" understates the label**; the owner (or counsel) confirms |
+| Independently of Apple Health: what people type into health trackers (weight, mood, runs) is indexed by the AppView, which this app's developer runs | already "user provided health … data": **Health** and **Fitness**, declared from the first release (00 C-80), and with them **User ID**, **Name**, **Photos or Videos** and **Other User Content**, each Linked, App Functionality. The four others are I-12's first confirmation (default: declare them), which the owner (or counsel) confirms; until then their dictionaries wait in the manifest's XML comment, and with no answer by F7.3 they go in on their defaults (00 C-80) |
 | Sensitive Info ("pregnancy or childbirth information", …) | not declared: sensitive types never leave the device |
-| A build that can copy workout routes (routes Public or A private space, §2.2) | **Precise Location**: Data Linked to You, App Functionality, not used for tracking (I-106). A public route reaches the developer's AppView (`sql/026_routes.sql` keeps the polyline), and its points are latitude and longitude at five decimal places (09 `route`, precision 5), which is Apple's Precise Location ("the same or greater resolution as a latitude and longitude with three or more decimal places", App privacy details and the manifest reference, read 2026-12-18). A private route reaches only the person's host, which this app's developer doesn't run. The web's file import already publishes routes, so the owner may want this row whatever the iOS app does |
-| A build that offers 14's book and film search (`Find a book`, `Title, author or ISBN`; `Find a film`, `A film’s title`): the words typed go from the device to Bookhive's `buzz.bookhive.searchBooks` or Wikidata's SPARQL endpoint with no account and no key, never through the backend (14 §0 item 7, §2.8) | **Search History** (Apple: "Information about searches performed in the app"): Data Not Linked to You, App Functionality, not used for tracking. This is I-12's third item: declared once the owner confirms it (default: declare it, not linked; §12); until then its dictionary waits in the manifest's XML comment with the types the third row waits on. The case against declaring it: Apple's third-party partners are those "whose code you’ve added to your app", and Bookhive and Wikidata are services the app calls, not code in it. Not linked: the request carries no account, DID or handle. The policy's *Services we rely on* already says the words go to Bookhive's or Wikidata's search (24 §9.5) |
+| A build that can write workout routes: Import from a file (12 §7.13, README A5.8), which ships first, or copying (§2.2); routes Public or A private space | **Precise Location**: Data Linked to You, App Functionality, not used for tracking (I-106). A public route reaches the developer's AppView (`sql/026_routes.sql` keeps the polyline), and its points are latitude and longitude at five decimal places (09 `route`, precision 5), which is Apple's Precise Location ("the same or greater resolution as a latitude and longitude with three or more decimal places", App privacy details and the manifest reference, read 2026-12-18). A private route reaches only the person's host, which this app's developer doesn't run. Until such a build its dictionary waits in the manifest's XML comment; I-106 is not one of I-12's confirmations, so F7.3's fallback (00 C-80) does not cover it. The web's file import already publishes routes, as the app's writes them (02 `importWorkouts`) |
+| A build that offers 14's book and film search (`Find a book`, `Title, author or ISBN`; `Find a film`, `A film’s title`): the words typed go from the device to Bookhive's `buzz.bookhive.searchBooks` or Wikidata's SPARQL endpoint with no account and no key, never through the backend (14 §0 item 7, §2.8) | **Search History** (Apple: "Information about searches performed in the app"): Data Not Linked to You, App Functionality, not used for tracking. This is I-12's third item: declared once the owner confirms it (default: declare it, not linked; §12); until then its dictionary waits in the manifest's XML comment with the types the third row waits on, and with no answer by F7.3 it goes in on its default (00 C-80). The case against declaring it: Apple's third-party partners are those "whose code you’ve added to your app", and Bookhive and Wikidata are services the app calls, not code in it. Not linked: the request carries no account, DID or handle. The policy's *Services we rely on* already says the words go to Bookhive's or Wikidata's search (24 §9.5) |
 
 `Tracker/Resources/PrivacyInfo.xcprivacy`, `NSPrivacyCollectedDataTypes`
 (keys verified against Apple's manifest reference):
@@ -2049,13 +2050,22 @@ medical data"; **Fitness** is "Fitness and exercise data".
   <key>NSPrivacyCollectedDataTypePurposes</key>
   <array><string>NSPrivacyCollectedDataTypePurposeAppFunctionality</string></array>
 </dict>
-<!-- and the same dictionary with NSPrivacyCollectedDataTypeFitness; once the owner confirms
-     the table's third row, one each for NSPrivacyCollectedDataTypeUserID, …Name, …PhotosorVideos
+<dict>
+  <key>NSPrivacyCollectedDataType</key><string>NSPrivacyCollectedDataTypeFitness</string>
+  <key>NSPrivacyCollectedDataTypeLinked</key><true/>
+  <key>NSPrivacyCollectedDataTypeTracking</key><false/>
+  <key>NSPrivacyCollectedDataTypePurposes</key>
+  <array><string>NSPrivacyCollectedDataTypePurposeAppFunctionality</string></array>
+</dict>
+<!-- once the owner confirms the table's third row, or on its default at F7.3 with no
+     answer (00 C-80), one each for NSPrivacyCollectedDataTypeUserID, …Name, …PhotosorVideos
      and …OtherUserContent (Linked, not Tracking, AppFunctionality), so the manifest and
-     the App Store Connect answers match; with I-106's default, one more for
-     NSPrivacyCollectedDataTypePreciseLocation -->
-<!-- once the owner confirms I-12's third item (default: declare it), Search History
-     (the table's last row), the one entry here that is not Linked:
+     the App Store Connect answers match; once a build can write a workout's route (the
+     table's fifth row), with I-106's default, one more for
+     NSPrivacyCollectedDataTypePreciseLocation (F7.3's fallback does not cover it) -->
+<!-- once the owner confirms I-12's third item (default: declare it), or on that default
+     at F7.3 with no answer (00 C-80), Search History (the table's last row), the one
+     entry here that is not Linked:
 <dict>
   <key>NSPrivacyCollectedDataType</key><string>NSPrivacyCollectedDataTypeSearchHistory</string>
   <key>NSPrivacyCollectedDataTypeLinked</key><false/>
@@ -2562,18 +2572,22 @@ Owner questions (the build uses each default until answered):
   profile); offer sensitive presets only as A private space where Spaces
   work; generic shapes (no words or columns in the record, the device
   supplying them). **Default: §3.2's.**
-- **Privacy label now.** Whether Health and Fitness (and User ID, Name,
-  Photos or Videos, Other User Content) are declared from the first release,
-  as §10.4 reads Apple's definitions. **Default: declare them.**
-- **App Review fallback.** If review objects to copying, ship with
-  `FeatureFlags.healthCopying = false`. **Default: submit with copying on and
-  §10.3's notes.**
+- **Privacy label now** (I-12's first item). Whether User ID, Name, Photos
+  or Videos and Other User Content are declared from the first release
+  beside Health and Fitness (which 00 C-80 declares from the first
+  release), as §10.4 reads Apple's definitions. **Default: declare them.**
+  Until the owner confirms, their dictionaries wait in §10.4's XML comment;
+  with no answer by F7.3 they go in on their defaults (00 C-80).
+- **App Review fallback** (I-12's second item). If review objects to
+  copying, ship with `FeatureFlags.healthCopying = false`. **Default: submit
+  with copying on and §10.3's notes.**
 - **Search History on the label** (I-12's third item). Whether 14's book
   and film searches, the words sent from the device to Bookhive's or
   Wikidata's search with no account, count as Search History on the label
   and in the manifest (§10.4). **Default: declare it, not linked, App
   Functionality, not tracking.** Until the owner confirms, its dictionary
-  waits in §10.4's XML comment.
+  waits in §10.4's XML comment; with no answer by F7.3 it goes in on its
+  default (00 C-80).
 - **I-101 What a copy consent covers on a workout tracker** (§2.6).
   (a) The receipt records the copy scope, and a setting that would put
   more into the account holds copying on that device (`widened`) until the
@@ -2604,8 +2618,11 @@ Owner questions (the build uses each default until answered):
   and a change to 20's step 3), with copying history in the foreground.
   **Default (a).**
 - **I-106 Precise Location on the privacy label** once a build can
-  copy routes (§10.4). (a) Declare it, Linked, App Functionality; (b) not
-  declared, reading a five-decimal polyline as less than precise.
+  write a workout's route: Import from a file (12 §7.13, README A5.8),
+  which ships first, or copying from Apple Health (§2.2). Until then its
+  dictionary waits in §10.4's XML comment; F7.3's fallback for I-12 (00
+  C-80) does not cover it. (a) Declare it, Linked, App Functionality;
+  (b) not declared, reading a five-decimal polyline as less than precise.
   **Default (a).**
 - **I-107 Signing another account out from Accounts when it uses
   Apple Health here** (P9.1, §7). (a) As the web: one press, no question;
@@ -3337,6 +3354,9 @@ app; §3.6's glance entries on glance surfaces, where 21 prints no pace) with no
 | §10.4 | Critic (2026-12-18): Search History is declared once the owner confirms I-12's third item (default: declare it, not linked), as 00 §2's privacy manifests row and C-80 say: the table's row says so, and its `NSPrivacyCollectedDataTypeSearchHistory` dictionary moves into the manifest's XML comment, with the four types the third row waits on and Precise Location; the manifest declares no Search History before then | 00 §2's privacy manifests row, C-80, I-12 (binding); critic findings F2, F36 |
 | §12 | Critic (2026-12-18): Search History on the label says that its dictionary waits in §10.4's XML comment until the owner confirms | as §10.4's row above |
 | For 00 and the README | Critic (2026-12-18): the Search History bullet says 00 carries it as declared once the owner confirms I-12's third item, not by its default while pending; the README bullet names it I-12's third confirmation | 00 §2's privacy manifests row, C-80; F36 |
+| §0 item 7, §10.4, §12 | Critic (2026-12-18): Precise Location's trigger is a build that can write a workout's route, Import from a file (12 §7.13, README A5.8, which ships first) or copying (§2.2): §0 item 7, the table's route row, the manifest's XML comment and I-106 say so; until such a build its dictionary waits in the XML comment, and F7.3's fallback for I-12 does not cover it. The route row keeps the web's file import, written by the app's import as well (02 `importWorkouts`) | 00 §2's privacy manifests row, C-80 and I-106 (binding); `trackerStore.js#importWorkouts` and `fieldPrivacy.js#splitRow` (a Public route in the entry, `entryRoute`) at `7ad3c23`; 12 §7.13; README A5.8; third-pass finding H1 |
+| §10.4, §12 | Critic (2026-12-18): every dictionary that waits on the owner says that F7.3 settles I-12's label confirmations, and with no answer by then it goes in on its default (00 C-80): the Search History row, the third row, both XML comments, §12's Search History bullet and *Privacy label now* (now marked I-12's first item; *App Review fallback* I-12's second) | 00 C-80 (binding); README step 5 and F7.3; third-pass findings H2 and H9 (one point, applied once) |
+| §0 item 7, §10.4, §12 | Critic (2026-12-18): Health and Fitness are declared from the first release (00 C-80), stated in §0 item 7, the table's third row and §12's *Privacy label now*, which asks only about the four user-content types (I-12's first item); the manifest writes the Fitness dictionary out beside Health's, so the XML comment holds only what waits | 00 C-80, I-12 (binding); third-pass finding H7 |
 
 ### For 00 and the README
 
