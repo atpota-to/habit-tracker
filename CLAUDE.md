@@ -141,7 +141,8 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   `books-and-films.md` the study behind Books and films (D-31, built as
   P10: writing Bookhive's and Popfeed's records from a tracker).
 - `docs/ios/`: the native iOS app (SwiftUI, iOS 27): its specs, which follow
-  the web at `7ad3c23`; the code lives in `ios/`. `README.md` (start here:
+  the web at `d56a583` (`7ad3c23` and #179, the GPX scanner, which only
+  09 reads); the code lives in `ios/`. `README.md` (start here:
   the status, Mac setup, TrackerKit on Linux, the build plan, owner
   decisions), `port/00-conventions.md` (binding over the other specs) and
   `port/01` to `25` (the data layer, with Phase 8's units and metrics,
@@ -157,7 +158,8 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   core: the model, ids and scale, the JS-semantics helpers, the design
   tokens, and Phase 2's first utils so far: dates and durations, units
   and figures, workouts and routes, the GPX and FIT readers, the streak
-  and rate metrics, rollups, analytics and game analytics; its
+  and rate metrics, rollups, analytics and game analytics, the goal
+  engine, pace toward a goal, goal words and the goal form; its
   `TrackerIntents` and `TrackerIntelligence` targets still stubs; Swift
   6.4.1, built and tested on Linux), `Tools/` (the Node exporters
   `export-trackerkit-data.mjs`, `export-tokens.mjs` and
@@ -1754,9 +1756,10 @@ theme is System, Light or Dark (`app/theme.js`, `preferences.theme`).
 through `sql/027` is applied, `docs/SETUP.md`; 027 went in on 2026-12-17,
 minutes after the backend that needs it, and a backend from before 027 must
 never run again: its webhook would drop Stripe's events unretried,
-`docs/SUPPORTERS.md`): the `APPSTORE_*` settings for App Store supporters, the VAPID keys,
-`CRON_SECRET` and a scheduler for reminders, `ENABLE_SPACES` for spaces, and
-the consumer (now covering
+`docs/SUPPORTERS.md`): the `APPSTORE_*` settings for App Store supporters, a
+scheduler for reminders (the VAPID keys and `CRON_SECRET` are set on the
+production backend, and `ENABLE_SPACES` is on there, checked 2026-12-18;
+`docs/SETUP.md`'s status), and the consumer (now covering
 `…follow`/`…like`/`…progress`/`…referral`/`…block`/`…time`/`…game` and the
 `trackerapp_levels`/`trackerapp_referrals` views). Also: an in-app owner
 report queue (the Supabase dashboard for now); charts, photos and XP on space

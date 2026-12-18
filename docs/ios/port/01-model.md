@@ -1886,7 +1886,10 @@ dictionary literal keeps a repeated key's last value. `intValue` takes a
 
 `TrackerJSON.encoder`: `JSONEncoder` with `outputFormatting = [.withoutEscapingSlashes]`
 (tests add `.sortedKeys`); JS `JSON.stringify` does not escape `/`. Key order
-is irrelevant to the PDS (it re-encodes as DAG-CBOR). A `1.0` read from foreign
+is irrelevant to the PDS: it stores a record as DAG-CBOR, whose map keys are
+sorted canonically (length first, then bytewise), so the order a client
+sends reaches neither a stored byte nor the record's CID (00 §3.1b names
+the only outputs that keep the JS's order, C-33). A `1.0` read from foreign
 data decodes as `.int(1)` and re-encodes as `1` (same atproto value). This is
 the Codable path (the snapshot, 02). It spells some numbers as the JS does not
 (`1e-07` for `1e-7`, `1e+20` for `100000000000000000000`: the same number), so
@@ -1898,10 +1901,22 @@ code-unit order for an unordered object), a repeated key's last value kept,
 a leading byte-order mark skipped, nesting past 512 a `ParseError { offset,
 message }`. Two deliberate differences, both where the JS would lose data: an
 integer literal past 2^53 in `Int` range stays exact, and a lone surrogate
-escape (`"\ud800"`), which a Swift `String` can't hold, reads as U+FFFD. The
-Codable decoder differs from `decode` where no Swift-written snapshot goes (a
-repeated key keeps its FIRST value; `1e400` and a lone surrogate throw):
-`JSONCoding.swift`'s header lists it.
+escape (`"\ud800"`), which a Swift `String` can't hold, reads as U+FFFD. One
+difference drops what the JS keeps: a negative zero (`-0`, `-0.0`, `-0e5`)
+reads as `.int(0)`, in the Codable decoder too, where `JSON.parse` keeps -0.
+So a range goal's `min` and an entry's `value` of -0 reach 04's engine as
++0, where the JS's status keeps `min` and `current` at -0; the label is
+`"0  (0–0.5)"` either way (04 §5.8). This is harmless: no stored record
+holds a -0 (the data model's integers are CBOR integers, which have no -0,
+and `encode` writes `.double(-0.0)` as `0`, as `JSON.stringify(-0)` does).
+Were one read, a figure the JS prints through `toLocaleString` would
+differ: `formatNum(-0)` is `"-0"` (04 §5.12), where Swift, holding +0,
+prints `"0"`. `OrderedJSONTests.negativeZeroReadsAsZero` pins it (`-0`,
+`-0.0` and `-0e5` through `TrackerJSON.decode` and `TrackerJSON.decoder`,
+`{"min":-0}`, and `encode(.double(-0.0))` as `0`), and `JSONCoding.swift`'s
+header names it. The Codable decoder differs from `decode` where no
+Swift-written snapshot goes (a repeated key keeps its FIRST value; `1e400`
+and a lone surrogate throw): `JSONCoding.swift`'s header lists it.
 
 **Never `JSONSerialization`** for record or body JSON. On Linux it drops a
 raw U+FEFF at the start of a string (`"\u{FEFF}ab"` reads `"ab"`, a string
@@ -3294,12 +3309,14 @@ Swift Testing (`import Testing`, `@Suite`, `@Test`, `#expect`), not XCTest
 (00 §4.6). As built and run at this reconcile (`swift test` on Swift 6.4.1,
 Linux: 259 tests in 30 suites, all passing, with the 2026-12-17 follow-ups),
 01's vectors live in 21 suites, 178 tests (180 at the merge of `42a9fe7`,
-item 23's two):
+item 23's two; 181 at K2.2 wave 3's fold, with
+`OrderedJSONTests.negativeZeroReadsAsZero`, 4.2, when the package passes
+738 tests in 54 suites):
 
 | Suite | Tests | Folder | Sections |
 |---|---|---|---|
 | `JSONValueTests` | 8 | `Model/` | 4.2 (`JSONValue`, its coders, literals, accessors), 4.3's conformances |
-| `OrderedJSONTests` | 14 | `Model/` | 4.2 (`OrderedJSON`, `TrackerJSON`) |
+| `OrderedJSONTests` | 15 | `Model/` | 4.2 (`OrderedJSON`, `TrackerJSON`; a negative zero) |
 | `LensRoundTripTests` | 40 | `Model/` | 4.3, 4.4, 6.13 items 1–23 (item 14 through the C-51 reader) |
 | `LexiconFixtureTests` | 15 | `Model/` | 6.14 items 1–14 and the required lists (C-51 reader) |
 | `CollectionsTests` | 5 | `Model/` | 6.8's collection rows |
@@ -4823,6 +4840,10 @@ it, 3.11's list of what a copy changes did not).
 | 3.1 | Update (2026-12-17, web `7ad3c23`): a bullet for Bookhive's `buzz.bookhive.book` and Popfeed's `social.popfeed.feed.log`, `.review`, `.list` and `.listItem`: read whole and written by 14's `LibraryService` (`listAll`, and `run`, JS `runOps`: over the network, never the outbox, `swapRecord`, a create's rkey from `generateTid`, this run's creates undone on a failure), built only by 14's `Library` from the record they replace, keeping unknown fields; raw `JSONObject` (14's `LibraryRecord.value`), no lens; their NSIDs 14's (`Library.bookhiveBook`, `Library.Popfeed`), outside `TrackerCollection`; their grant 03's `INTEGRATIONS` step-up, `APP_COLLECTIONS` still 23 | `library.js` (`BOOKHIVE_BOOK`, `POPFEED`, `bookRecord`, `planFilmSave`, `planFilmDelete`, `planUnwatchlist`, `listRecord`), `libraryService.js` (`listAll`, `MAX_PAGES` 40, `runOps`), `BookSheet.jsx` and `FilmSheet.jsx` (`generateTid`), `backend/lib/scopes.js`; Node 22: `node scripts/validate-lexicons.js` (All 27 lexicons OK), `scripts/check-oauth-scopes.mjs` (62 passed), `APP_COLLECTIONS.length` 23 |
 | 3.6 | Update (2026-12-17, web `7ad3c23`): a connected source's bare date (Popfeed's `experiencedOn`) never goes through `JSDate`'s `YYYY-MM-DD` rule; 05 `connection.recordLocalDate` reads it as the local day it names | `git diff 3ecea517 7ad3c23e -- src/utils/connection.js`; Node 22: `recordLocalDate({ experiencedOn: '2026-08-15' }, 'experiencedOn')` is `2026-08-15` under `TZ=America/Los_Angeles` (where `new Date('2026-08-15').getDate()` is 14) and `Europe/London`; `2026-02-30` gives null |
 | 3.11 | Update (2026-12-17, web `7ad3c23`), at verification: `copyTracker` restarts a goal with a plan through 04 `goalPace.restartedGoal` (from today, or the day after a deadline gone by within the month; its `startDate`, `deadline` and dated checkpoints moved), else re-stamps a `startDate` today with `dayStamp` (#177; 02 §2.15 owns the action) | `trackerStore.js#copyTracker` at `7ad3c23` (`git diff 2ac5180 9c1794f`); `goalPace.js#hasPlan`, `restartedGoal` |
+| 4.2 | Update (2026-12-18, K2.2 wave 3): `TrackerJSON.decode` (and the Codable decoder) read a negative zero (`-0`, `-0.0`, `-0e5`) as `.int(0)`, where `JSON.parse` keeps -0: a range goal's `min` of -0 reaches 04's engine as +0, where the JS's status keeps -0, the label the same; harmless, since no stored record holds a -0 and `JSON.stringify(-0)` writes `0`; were one read, a JS figure through `toLocaleString` would print `"-0"` where Swift prints `"0"` | `OrderedJSON.swift#number()` and `JSONValue.init(from:)` at `8075ecc8`, compiled with a probe (Swift 6.4.1, Linux; scratch `k3fold/f01/tkjson`): `-0`, `-0.0`, `-0e5` and `{"min":-0}` are `.int(0)` through both decoders, `encode(.double(-0.0))` is `0`; Node 22 (scratch `neg0.mjs`, `neg0c.mjs`): `JSON.parse('-0')` is -0, `JSON.stringify(-0)` `0`, `goals.js#deriveGoalStatus` on a parsed `{"type":"range","min":-0,"max":5}` at scale 1 with an entry of -0 keeps `min` and `current` at -0 with the label `0  (0–0.5)` (as for 0), `format.js#formatNum(-0)` `-0`, `toLocaleString` `-0`; `GoalEngineTests.signedZeros`; the verify pass of K2.2d's differential run; atproto.com/specs/data-model (an integer is CBOR major 0 or 1; no floats) |
+| 4.2 | Update (2026-12-18, K2.2 wave 3): why key order is irrelevant to the PDS: it stores a record as DAG-CBOR, whose map keys are sorted canonically (length first, then bytewise), so the order a client sends reaches neither a stored byte nor the record's CID; 00 §3.1b names the only outputs that keep the JS's order (C-33). 04's `GoalForm.goalFrom` rests on it: a goal's keys need not be written in the JS's order | atproto.com/specs/data-model (records are stored, linked and signed as the data model's normalized CBOR, DAG-CBOR's successor); the DAG-CBOR codec spec (map keys sorted length first, then bytewise); 00 §3.1b, C-33 |
+| 4.2 | Critic (2026-12-18, wave 3 fold): the negative-zero paragraph says `encode` writes `.double(-0.0)` as `0`, as `JSON.stringify(-0)` does (it read as if `encode` wrote -0.0) | `JSNumber.swift#jsNumberString` at `8075ecc8` (`x == 0` returns `"0"`), through which `OrderedJSON` writes a `.double`; `JSONValue.swift` L69-71 (the Codable writer, `-0.0` → `0`); Node 22: `JSON.stringify(-0)` and `JSON.stringify({v:-0})` are `0` and `{"v":0}` |
+| 4.2, 6 | Update (2026-12-18, K2.2 wave 3): the negative zero is pinned and named at the fold: `OrderedJSONTests.negativeZeroReadsAsZero` (`-0`, `-0.0` and `-0e5` read as `.int(0)` through `TrackerJSON.decode` and `TrackerJSON.decoder`, `{"min":-0}` as `["min": .int(0)]`, `encode(.double(-0.0))` writes `0`) and `JSONCoding.swift`'s header ("One difference drops what the JS keeps: a negative zero (`-0`, `-0.0`, `-0e5`) reads as `.int(0)`, in the Codable decoder too, where `JSON.parse` keeps -0; no stored record holds one (01 §4.2)."); 4.2's paragraph cites both; 6's table gives `OrderedJSONTests` 15 and its lead 181 tests in 01's 21 suites at the fold (the package 738 in 54) | the test and the header in the working tree on `8075ecc8` (`git diff HEAD -- ios/`); `grep -c '@Test'` over 01's 21 suites (`OrderedJSONTests` 15, the rest as the table, 181 in all); `swift test --filter 'OrderedJSONTests\|GoalPaceTests'` (Swift 6.4.1, Linux; scratch `k3fold2/r01/build`): 47 tests in 2 suites pass; the whole package: 738 tests in 54 suites pass; Node 22 (scratch `k3fold2/r01/neg0.mjs`): `JSON.parse` of `-0`, `-0.0`, `-0e5` and `{"min":-0}`'s `min` are -0 (`Object.is`), `JSON.stringify(-0)` `0` |
 
 ### For 00 and the README
 
@@ -4835,3 +4856,14 @@ it, 3.11's list of what a copy changes did not).
 - README S0.9's lexicon-description faults gain `#goal.checkpoints`'
   ("between startDate and the deadline", 2.11 item 15), a web fault for
   the owner; S0.10's 01 item (the foreign collections, 3.1) is carried.
+- K2.2 wave 3 (2026-12-18): no new Swift file, suite, ruling or owner
+  question from 01, and no change to the model's code. 00's wave 3
+  paragraph gains a 4.2 bullet (a negative zero reads as `.int(0)`; why
+  key order never reaches a stored record). At the fold,
+  `OrderedJSONTests.negativeZeroReadsAsZero` pins the negative zero
+  (`-0`, `-0.0` and `-0e5` read as `.int(0)` through `TrackerJSON.decode`
+  and `TrackerJSON.decoder`, `{"min":-0}` as `["min": .int(0)]`,
+  `encode(.double(-0.0))` writes `0`), and `JSONCoding.swift`'s header,
+  after the two deliberate differences, names it. So `OrderedJSONTests`
+  holds 15 tests (00 §4.6 names the pin), 01's 21 suites 181, and the
+  package passes 738 tests in 54 suites.

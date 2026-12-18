@@ -22,7 +22,9 @@ Scope of this file (the "trackers" slice of the native port):
 | `src/ui/charts/*` | the chart primitives (screen-level contract only; the primitive spec is `10-design-system.md` §9.8) | `ios/Tracker/DesignSystem/Charts/` |
 | hooks | `useTrackersView`, `useTrackerGroups`, `useArea`, `useRemoteEntries`, `useOneTap`, `useTrackerClock`, `useArmedClock`, `useMinute`, `useDashboardBoard`, `useTrackerDraft`, `useCreateTracker`, `useTrackerSettings`, `useTrackerSettingsPreview`, `useTrackerSettingsReveal`, `useGoalForm`, `useConnectionForm`, `useConnectionEditor`, `useProjectSteps`, `useGameMatch`, `useCricketTurn`, `useJournalPhotos` (`usePhotoUrl`), `useImageDrafts`, `useTimeCategoryFit`, `useStableRowIds`, `useRemoteRecord`, `useSpaceRecord`, `useWakeLock`; as consumers: `useRecordUriState` (11), `useOwnRecords` (05's `ownRecordsState`), `useSignedOut` (11's `isSignedOut`), `useBlockedBy` (13), `useLoadErrorCard` (11's `LoadErrorCenter`), `useDocumentTitle` (the navigation title, not ported as a tab title), `usePrivatePartsHold`, `useRouteHold` and `usePrivateInputLocks` (08), `useWorkoutImport` (09), `useAreaPartsState` and `usePartsState` (02), `useChallengeList` (13) | view models in the app target; every pure rule in TrackerKit (§13) |
 
-This file follows the web at `7ad3c23` (main). The pace toward a goal
+This file follows the web at `7ad3c23` (main is `d56a583`, which is
+`7ad3c23` plus #179, 09's GPX scanner, a change none of this file's web
+files take: 00's Web baseline). The pace toward a goal
 (P9.2, P9.3, D-30) reaches these screens as: the head's `Since {day}`, its
 pace note and the bar's mark (§7.6); the page's Pace and Checkpoints, with
 Start again and Add (§7.14); the pace on a row and a tile (§2.5, §4.4); the
@@ -4179,7 +4181,11 @@ it needs no other. Change them under Steps.`).
   hours and minutes pair); `Each`: `a day` · `a week` · `a month`.
 - `GoalFormViewModel` (the app's port of `useGoalForm`, §1.1's
   `GoalFormModel` by its 00 §5 name, so it never shadows 04's TrackerKit
-  `GoalFormModel`, C-25; it binds TrackerKit's `GoalFormState`, §13):
+  `GoalFormModel`, C-25; it binds TrackerKit's `GoalFormState`, §13,
+  which holds the form's reducer and the `GoalFields.jsx` helpers this
+  section names, `startGoal`, `startOn`, `readsAs`, `TIME_HOURS`,
+  `MOVING_HOURS` and `measuredStepper` with `fmt` and `nudges`; 04's
+  `GoalForm.swift` holds none of them, 04 §2.9):
   every edit emits a **complete**
   `#goal`; the form re-initialises only when the kind, the binding or the
   scale changes (or a measured goal's unit); its first emit after mount is
@@ -4264,8 +4270,12 @@ checkpoint, and a goal that had one keeps its start.
    - `ConceptField(label: "Name", note: "optional", maxLength: 60, prompt:
      {example})`, autocorrection off; the example (below) only while the
      name is empty.
-   The marks are 04's `GoalFormModel.checkpointIssues(_:_:now:)` (`past`,
-   `order` with its `prior`, `late`, `early` or `""`; §2.9).
+   The marks are 04's `GoalFormModel.checkpointIssues(_:_:now:)` (04
+   §2.9, §3.5; the JS's `{ detail: true }`, `GoalPlanFields.jsx` line
+   127): one `GoalPace.CheckpointIssue` per row, its `issue` (`past`,
+   `late`, `early`, `order` or `""`) and, with `order`, its `prior`, the
+   figure `order`'s error prints. It takes no `detail:`; the plain list
+   is `.map(\.issue)`.
 4. **Add**: while fewer than 12 (`GoalPace.maxCheckpoints`), `Add a
    checkpoint` (outline sm, plus icon 16) appends 04's
    `GoalFormModel.nextCheckpoint(_:_:decimals: look.decimals ?? 0,
@@ -5732,7 +5742,7 @@ in 14 §5.6).
 | `Forms/TrackerForm.swift` | `utils/trackerForm.js` | `KINDS` (twelve at `7ad3c23`: `Books` and `Films` after `A game`, §11.3), `AUTO_KIND`, `kindById`, `kindOf` (a library's connection reads `books` or `films`), `pickKind` (a library through the module-private `pickLibrary`, §11.3), `logsItself` (`auto`, `books`, `films`), `pickSport`, `setSport`, `workoutColumnChoices`, `setWorkoutColumn`, `NOTE_STYLES`, `setNoteStyle`, `NUMBER_INPUTS`, `inputWords` (a library's `Kept in Bookhive` / `Kept in Popfeed`, §10.5), `precisionOptions`, `setPrecision`, `draftMeasure`, `columnMeasure`, `setMeasure`, `setMeasureUnit`, `setColumnMeasure`, `rescaleGoal`, `createBlocker` (`goal:`; a marked checkpoint last; a library in a space `Books and films can’t go in a private space`, §11.5), `settingsBlocker`, `CHECKPOINT_BLOCKER`, `checkpointBlocker` (P9.2: `Fix the marked checkpoint to continue`, `Fix the {n} marked checkpoints to continue`; §10.11, §11.5), `removedParts` (`{ columns, totals, metrics }`), `setColumns`, `setTotals`, `setPolarity`, `copyName`, `folderChoices`, `areaSpaceKind`, `AREA_CHOICE_NOTES`, `COLUMN_VISIBILITY`, `columnVisibilityChoice`, `pickColumnVisibility`, `COLUMN_UNAVAILABLE_NOTE`, `columnMovedNote`, `columnChoiceWords`, `privateColumns`, `columnsFollowingTracker`, `columnsFollowWords`, `ROUTE_CHOICES`, `ROUTE_PRIVATE_WORDS`, `ROUTES_UNAVAILABLE_NOTE`, `routePublicWords`, `routeChoice`, `setRoutes`, `routesMovedNote` (§10.4 to §10.11, §11.3 to §11.5), `STEPS`, `ONE_PAGE`, `stepForPath`, `pathForStep`, `stepBlocker` (the goal step's is `checkpointBlocker`), `reachableStep`, `stepValue`, `searchIdeas`, `draftFromIdea`, `ideaWords`, `shapeOf`, `questionFor`, `previewModel` (a library's row action `Add` / `Log` and tile `Fills in once it’s made` with no chart, §11.6), `autoPreviewTile`, `projectStepsWords`, `goalLineFor` (ending with the plan's span, 05 §2.3.12), `defaultGoal`, `VISIBILITY`, `checkinsWith`, `membershipToggles`, `checkinTitle`, `draftFromTracker`, `keepRowIds`, `locksFor`, `sameValue` (stable compare), `settingsPatch`, `previewTracker`, `draftChanged`, `checkinWhen`, `mergeMilestones` |
 | `Forms/TrackerDraft.swift` | `utils/trackerDraft.js` | `EMPTY_DRAFT`, `buildFields` (the one producer of record fields), `blockerFor`, `applyPreset`, `presetFor`, `draftFromPreset`, `withConnection`, `withDefaultGoal`, `clampText` (06's `JSText.clampText(_:graphemes:bytes:)`, 00 §5), `cleanRating`, `cleanCategories`, `addCategory`, `clampCategory`, `emptyPreset`, `serializePresets`/`deserializePresets`, `namePlaceholder`, the limits (`MAX_RATING_LABELS`, `CATEGORY_MAX_CHARS`, `MAX_CATEGORIES`, …) |
 | `Forms/TrackerSettings.swift` | `utils/trackerSettings.js` | `lockNote`, `goalScaleOf`, `goalPeriods` (→ the "Met 3 of the last 4 weeks." note), `categoryRows`, `goalEquals`, `plural` |
-| `Forms/GoalForm.swift` (04, `Util/Goals/GoalForm.swift`) | `utils/goalForm.js` | `GOAL_KIND_WORDS`, `goalKindsFor`, `reachAggFor`, `defaultAgg`, `resolveBinding` (`spec:` at `ddecb23`), `bindingOptions` (a workout's count `Runs`), `bindingId`, `goalContext` (`spec:`, `measured`), `goalFormFrom`, `goalFromForm` (the read goal as third argument: a measured figure left as read keeps its stored value), `goalFormSignature`, `goalTargetSpan`, `goalFormPace`, `goalFormDuration`, and at `7ad3c23` (04 §2.9; P9.2, P9.3) `CHECKPOINT_NAME_MAX` 60, `formBuilds`, `formCanCountFrom`, `formCountsFrom`, `formStartDay`, `checkpointIssues` (`detail:`), `nextCheckpoint`; the Goal section's stepper helpers are the screen file's, not this module's (04 §2.9): they are 12's, in `GoalFormState` (below) |
+| `Forms/GoalForm.swift` (04, `Util/Goals/GoalForm.swift`) | `utils/goalForm.js` | `GOAL_KIND_WORDS`, `goalKindsFor`, `reachAggFor`, `defaultAgg`, `resolveBinding` and `bindingOptions` (a workout's count `Runs`; the JS's fourth argument is the `tracker`, in Swift `tracker: TrackerRef?` or C-183's `subject: WorkoutSubject?`, 04 §3.5), `bindingId`, `goalContext` (`spec:`, `measured`), `goalFormFrom`, `goalFromForm` (the read goal as third argument: a measured figure left as read keeps its stored value), `goalFormSignature`, `goalTargetSpan`, `goalFormPace`, `goalFormDuration`, and at `7ad3c23` (04 §2.9; P9.2, P9.3) `CHECKPOINT_NAME_MAX` 60, `formBuilds`, `formCanCountFrom`, `formCountsFrom`, `formStartDay`, `checkpointIssues` (Swift `checkpointIssues(_:_:now:)`, no `detail:`: it returns `[GoalPace.CheckpointIssue]`, each its `issue` and, with `order`, its `prior`, the JS's `{ detail: true }`; the plain list is `.map(\.issue)`; §10.6 "The plan" item 3), `nextCheckpoint`; the Goal section's stepper helpers are the screen file's, not this module's (04 §2.9): they are 12's, in `GoalFormState` (below) |
 | `Connections/ConnectionForm.swift`, `Connections/Connection.swift` | `utils/connectionForm.js`, `utils/connection.js` (`knownSource`, `usualDateField`, `looksLikeNsid`, `countsRecords`, `unitFor`, `FILTER_OPS`, `deriveEntries`, `cleanConnection` live in `connection.js`), plus two exports of the screen file `ConnectionFields.jsx` (`autoUnitHint`, `CONNECTION_HONESTY`) | `KNOWN_SOURCES` (at `7ad3c23` with `Bookhive books` and `Popfeed diary`, §10.9), `knownSource`, `usualDateField`, `countsRecords`, `unitFor`, `FILTER_OPS`, `looksLikeNsid`, `sourceOf`, `sourceChoices`, `typedError`, `hiddenWhy`, `namePlaceholderFor`, `metricOptions`, `metricTitle`, `needsField`, `fieldChoices`, `dateChoices`, the condition editors, `conditionError`, `connectionBlocker`, `readyConnection`, `refineMeta`, `followUnit`, `withSource`, `withMetric`, `chooseSource`, `chooseMetric`, `editableConnection`, `previewFacts`, `previewWords`, `last7Label`, `connectOffer`, `sourceLocked`, `changesSource`, `definitionChanged`, `metricChanged`, `keptDays`, `shapeScale`, `recountWords`, `checkinStopWords`, `summaryRows`, `autoUnitHint`, `CONNECTION_HONESTY`, `deriveEntries`, `cleanConnection` |
 | `Sharing/ShareTriggers.swift`, `Sharing/ShareCompose.swift` | `utils/shareTriggers.js`, `utils/shareCompose.js` | `TRIGGERS`, `triggersFor`, `triggerFor`, `clampEvery`, `shareUnitWords`, `everyText`, `autoShareWords` |
 | `Social/Engagement.swift` | `utils/engagement.js` | `ENGAGEMENT_OPTIONS`, `engagementOptions(default)`, `effectiveEngagement`, `engagementToSave`, `engagementLabel` |
@@ -5825,7 +5835,16 @@ reducers; the app-target view models only bind them to the store):
   `startOn` (a kind's or a column's starting figures, a workout's weekly
   distance and moving-time starts), `readsAs` (a rebinding to a column
   read another way starts over) and `movingHours` (`MOVING_HOURS` 999);
-  §10.6's vectors in `GoalFormStateTests`).
+  §10.6's vectors in `GoalFormStateTests`). It reads 04's model through
+  one `GoalFormModel(cal:locale:viewer:)` (04 §3.5), which the view model
+  builds from `storeClock`'s `cal` and `locale` and `store.unitsViewer`
+  (00 §3.8, C-122; the owner's units, as the Metrics editor's, §10.6.1):
+  the model's instance methods (`context`, `formFrom`, `goalFrom`,
+  `builds`, `canCountFrom`, `startDay`, `checkpointIssues`, …) are
+  called on it; `goalKinds`, `reachAggs`, `defaultAgg`, `bindingId`,
+  `nextCheckpoint`, `signature`, `targetSpan` and `durationWords` are
+  statics on the type, as are its constants (`perDay`, `kindWords`,
+  `options`, `checkpointNameMax`).
 - `ConnectionEditorState` (port of `useConnectionEditor` minus the writes:
   begin, cancel, draft, offer, locked, shapes, unit/scale (a measured
   amount from scale 0), kept days,
@@ -6905,7 +6924,12 @@ stepper helpers live (scratch `s09p10/reconcile/r12/`); the last nine
 file and the TrackerKit K2.2 build's Rollup corrections that name
 §10.5.3 (scratch `s09p10/reconcile/f12/`). The rows marked Critic apply
 the cross-spec critics' findings for this file (scratch
-`s09p10/critic/fix/x12/`).
+`s09p10/critic/fix/x12/`). The rows marked Update (2026-12-18, K2.2
+wave 3) apply the TrackerKit build's corrections that name this file
+(TrackerKit at `8075ecc8`, its 737 tests in 54 suites; scratch
+`k3fold/f12/`); the rows marked Critic (2026-12-18, wave 3 fold) apply
+the critic's findings on that fold (scratch
+`k3fold/fix-12-screens-trackers.md/`).
 
 | Section | Change | Rests on |
 |---|---|---|
@@ -6974,6 +6998,11 @@ the cross-spec critics' findings for this file (scratch
 | For 00 and the README | Critic (2026-12-18): P9.2's "Other specs must carry" bullet asks 10 for `ProgressBar(mark:)` and `SolidHero`'s `progress.mark` alone; the `.onCard` card is `settings/Form.module.css`'s, a screen's style §10.6 draws itself, and 10 carries no such primitive | 10's update log (`7ad3c23` round: "Not this file's: the `.onCard` card"); 12 §10.6 "The plan" item 3 |
 | Front matter, §7.14 | Critic (2026-12-18): an Undo toast's action is `ToastAction(label: "Undo", perform:)`, the label 00 §3.12 and 02 §3.8 declare (00 §5 maps `tone:` and seconds, not `run:`) | 00 §3.12; 02 §3.8 |
 | §10.6 | Critic (2026-12-18): the checkpoint Remove toast's action is `ToastAction(label: "Undo", perform:)` too, the one init 00 §3.12 and 02 §3.8 declare (`perform:` has no default), its `perform` the Undo item 5 states | 00 §3.12; 02 §3.8; `GoalPlanFields.jsx#remove` lines 170 to 190 at `7ad3c23`; the fourth-pass critic's J1 |
+| §10.6 "The plan" item 3, §13 | Update (2026-12-18, K2.2 wave 3): the marks are 04's `GoalFormModel.checkpointIssues(_:_:now:)` as built: no `detail:` argument, one `GoalPace.CheckpointIssue` per row (`issue`, and `prior` with `order`), the JS's `{ detail: true }`, the plain list `.map(\.issue)`; §13's `GoalForm` row says the same in place of `checkpointIssues` (`detail:`) | `GoalForm.swift` lines 842 to 855 and `GoalPace.swift` lines 257 to 267 at `8075ecc8`; `GoalFormTests.whatTheEditorMarksAndWhereAddStarts`; `goalForm.js#checkpointIssues` lines 414 to 420 and `GoalPlanFields.jsx` line 127 at `7ad3c23` (Node 22, `TZ=Europe/London`, `now` 17 Dec 2026 12:00 UTC: the plain list `["past","late","",""]`, with `detail` `[{"issue":""},{"issue":"order","prior":12}]`; scratch `k3fold/f12/issues.mjs`); 04 §3.5; the build's final report, items 23 and 41 |
+| §13 | Update (2026-12-18, K2.2 wave 3): the `GoalForm` row names `resolveBinding` and `bindingOptions` with the JS's fourth argument, the `tracker`, in Swift `tracker: TrackerRef?` or C-183's `subject: WorkoutSubject?`; neither runtime has a `spec:` argument there | `goalForm.js#resolveBinding` line 140 and `#bindingOptions` line 161 at `7ad3c23` (the same at `ddecb23`); `GoalForm.swift` lines 392 to 445 at `8075ecc8`; 04 §3.5; C-183; the build's final report, item 24 |
+| §13 | Update (2026-12-18, K2.2 wave 3): `GoalFormState` reads 04's model through one `GoalFormModel(cal:locale:viewer:)`, which the view model builds from `storeClock`'s `cal` and `locale` and `store.unitsViewer` (the owner's units, as the Metrics editor's); the model's instance methods are called on it, and `goalKinds`, `reachAggs`, `defaultAgg`, `bindingId`, `nextCheckpoint`, `signature`, `targetSpan` and `durationWords` are statics on the type, as are its constants (`perDay`, `kindWords`, `options`, `checkpointNameMax`) | `GoalForm.swift` lines 272 to 283 at `8075ecc8` (`GoalFormTests` builds `GoalFormModel(cal: london, locale: en, viewer: metric)`); 04 §3.5; 00 §3.8, C-31, C-122; the build's final report, item 25 |
+| §10.6 | Update (2026-12-18, K2.2 wave 3): the `GoalFormViewModel` bullet says `GoalFormState` (§13) holds the form's reducer and the `GoalFields.jsx` helpers the section names (`startGoal`, `startOn`, `readsAs`, `TIME_HOURS`, `MOVING_HOURS`, `measuredStepper`, `fmt`, `nudges`), none of them in 04's `GoalForm.swift`; checked and unchanged: §13's bullet and §13.1's rows already place them in TrackerKit's `Util/Goals/GoalFormState.swift` (owner 12, 00 §4.1), not the app target | `GoalForm.swift` header ("NOT HERE", lines 33 to 36) at `8075ecc8`; 04 §2.9; 00 §4.1; the build's final report, "Left out on purpose" item 7 |
+| §13 | Critic (2026-12-18, wave 3 fold): the `GoalFormState` bullet and its Update row list every public static of `GoalFormModel`: the functions `goalKinds`, `reachAggs`, `defaultAgg` (the JS's `goalKindsFor`, `reachAggFor` and `defaultAgg`, which `GoalFields.jsx` line 398 and `useGoalForm.js` lines 96 to 97 read at `7ad3c23`), `bindingId`, `nextCheckpoint`, `signature`, `targetSpan` and `durationWords`, and the constants `perDay`, `kindWords`, `options` and `checkpointNameMax`, where three of the functions read as the whole list | `GoalForm.swift` lines 289, 292, 301, 322, 333, 340, 350, 485, 870, 1070, 1079 and 1115 at `8075ecc8` (`public static`; `checkpointNameBytes` line 324 is internal); 04 §3.5's `GoalFormModel` block; the wave 3 fold critic's cA-6 |
 
 ### For 00 and the README
 
@@ -7099,3 +7128,21 @@ the cross-spec critics' findings for this file (scratch
   this file calls is 11 §1.2's and 00 §3.14's
   `openLibrarySheet(_:uri:film:)`, and the New tracker predicate 00 §5's
   `TrackerForm.logsItself(kind:)`. Other specs must carry: nothing.
+- **K2.2 wave 3 (f12).** No new Swift file, suite, ruling, owner
+  question or build-plan item; markers: none. This file now states 04's
+  `GoalFormModel.checkpointIssues(_:_:now:)` as built (no `detail:`;
+  `[GoalPace.CheckpointIssue]`, `issue` and `prior`; §10.6 "The plan"
+  item 3, §13), `resolveBinding` and `bindingOptions` with `tracker:` or
+  `subject:` (§13), `GoalFormState`'s one `GoalFormModel(cal:locale:viewer:)`
+  (§13) and, in §10.6, that the `GoalFields.jsx` helpers and the reducer
+  are `GoalFormState`'s (00 §4.1's row already names them). Other specs
+  must carry: nothing (04 §3.5 already shows the signatures as built).
+
+### Merge (2026-12-18: main d56a583, #179's GPX scanner)
+
+Main moved from `7ad3c23` to `d56a583` with #179: `routeParse.js`'s GPX
+tokenizer became a linear scanner (with a TEST-ONLY `gpxTokensForTest`),
+`check-routes.mjs` gained two groups, and `data-map.md` §4.10's routes row
+names the new export; 09 alone cites those parts (00's Web baseline). None
+of this spec's web files changed, so nothing in it changes but the front
+matter, which now names main (`git diff 7ad3c23e d56a5833`).

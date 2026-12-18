@@ -15,13 +15,17 @@ deferred to the social phase) — plus **Supabase**.
 - ▢ **Expose the `trackerapp` schema** in the dashboard (API → Exposed schemas).
   This is **required before login works** — the backend reaches its tables through
   PostgREST, which ignores un-exposed schemas. Can't be done in SQL (§1).
-- ▢ **Generate the backend OAuth signing key** (§2).
-- ▢ **Grab the Supabase `service_role` key** from the dashboard for the backend (§1).
-- ▢ **Deploy two Vercel projects** — backend first, then frontend — with env vars (§3).
-- ▢ **Backfill** the backend's `FRONTEND_URL` once the frontend domain exists, redeploy (§3).
+- ✅ **Generate the backend OAuth signing key** (§2): `OAUTH_PRIVATE_KEY_1` is
+  set on the production backend (checked 2026-12-18).
+- ✅ **Grab the Supabase `service_role` key** from the dashboard for the backend
+  (§1): `SUPABASE_SERVICE_KEY` is set.
+- ✅ **Deploy two Vercel projects** — backend first, then frontend — with env vars (§3).
+- ✅ **Backfill** the backend's `FRONTEND_URL` once the frontend domain exists, redeploy (§3).
 - ▢ **Verify** login + a write reaching your PDS (§5).
-- ▢ **Reminders** (optional): VAPID keys, `CRON_SECRET`, the cron (§8);
-  `sql/024` is applied.
+- ▢ **Reminders** (optional): the VAPID keys and `CRON_SECRET` are set on the
+  production backend (checked 2026-12-18); left: the scheduler that calls
+  `/push/send` every 5 minutes (§8; `backend/vercel.json` has no cron, and an
+  outside one can't be seen from the repo). `sql/024` is applied.
 - ✅ **`sql/025_oauth_scopes.sql` is applied**, so people can connect other apps'
   lexicons for writing (§9).
 - ✅ **`sql/027_supporters_apple.sql` is applied** (2026-12-17; supporters
@@ -30,8 +34,8 @@ deferred to the social phase) — plus **Supabase**.
   (§1, `docs/SUPPORTERS.md`). Stripe, the App Store (`APPSTORE_*`) and
   Patreon are each optional, and none was set up when 027 went in, so
   Support the app stays hidden until one is (§3).
-- ▢ **Private spaces** (optional): `ENABLE_SPACES` on the backend, and the
-  personal declaration with `entryPart` and `folderPart` published before
+- ▢ **Private spaces** (optional): `ENABLE_SPACES` on the backend (`true` in
+  production, checked 2026-12-18), and the personal declaration with `entryPart` and `folderPart` published before
   private fields or private routes are used, or an area holds a private
   tracker (§10).
 - ✅ **Every AppView migration through `sql/026_routes.sql` is applied** (§1),

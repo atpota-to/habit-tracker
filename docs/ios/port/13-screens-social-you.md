@@ -16,7 +16,9 @@ Scope of this file (the "social-you" slice of the native port):
 | `src/screens/settings` | Settings and its rows (shared with You; the Accounts row's sheet, `src/screens/accounts`, is 11 §11.3's), the choice and pause sheets, Sign out, Blocked accounts, Private spaces, Invite friends, the referral sheet | `ios/Tracker/Screens/Settings/` |
 | hooks used by these | `useFriendsFeed`, `useFeed`, `useFriendsAppView`, `useFriendsPull`, `useFriendsGroups`, `useFriendsOccurrences`, `useFriendsCounts`, `useFriendsDiscover`, `useFriendsBluesky`, `useThread`, `useUnliked`, `useActivityItem`, `useActorSearch`, `useProfiles`, `useSupporters`, `useFeaturedChallenge`, `useHomeChallenges`, `useChallengeBoard`, `useChallengeBlocks` (with `useBlockedBy`, `unblockAccount`), `useChallengeDiscovery`, `useChallengeList`, `useChallengeNotes`, `useChallengePeople`, `useChallengeRecord`, `useChallengeStandings`, `useGroups` (`useGroupRows`, `useGroupBoard`, `useGroup`), `useGroupsChallenges`, `useSpaceLeaderboard`, `useSpaceField`, `useSpaceSettings`, `useSpaceRecord`, `useLeaderboard`, `useLeveling`, `useUserLevel`, `useUserProfile`, `usePeopleActor`, `usePeopleWeek`, `usePeopleStreak`, `useResolvedDid` (`useResolvedActor`, read through 11's record route), `useAvatarUrl`, `useProfileDraft`, `useReferralInvite`, `useReferralStats`, `useSupportInfo`, `useSupportReturn`, `useYouBack`, `useYouRail`, `useYouStreak`, `useYouFollows`, `useSettingsTheme`; the shared state hooks `useOwnRecords` (`ownBlockRead`), `useLoadRetry`, `useRetryFocus`, `useSignedOut`; and the screen helpers `friends/useOlder.js`, `groups/OwnUnknown.jsx#useStoreRetry` | view models in the app target; the pure logic and the session caches in TrackerKit (§20) |
 
-This file follows the web at `7ad3c23` (main). #177 (P9.2 and P9.3,
+This file follows the web at `7ad3c23` (main is `d56a583`, which is
+`7ad3c23` plus #179, 09's GPX scanner, a change none of this file's web
+files take: 00's Web baseline). #177 (P9.2 and P9.3,
 D-30, pace toward a goal) reaches these screens as your pace under your
 figure on a challenge's page (§7.4, §7.5; its words are 06's
 `ChallengeReadings.paceLine`, 06 §2.25, over 04 §2.21.10's
@@ -5631,3 +5633,12 @@ state (§3.2) and 06 §3.7's `ChallengeLifecycle(_:)` for the page's pace
 - **The critic (x13)**: no new file, suite, ruling, owner question or
   build-plan item, and no markers. §3.2's item 4 states the behaviour
   alone, and the dependency names the mover as 11 §1.2 declares it.
+
+### Merge (2026-12-18: main d56a583, #179's GPX scanner)
+
+Main moved from `7ad3c23` to `d56a583` with #179: `routeParse.js`'s GPX
+tokenizer became a linear scanner (with a TEST-ONLY `gpxTokensForTest`),
+`check-routes.mjs` gained two groups, and `data-map.md` §4.10's routes row
+names the new export; 09 alone cites those parts (00's Web baseline). None
+of this spec's web files changed, so nothing in it changes but the front
+matter, which now names main (`git diff 7ad3c23e d56a5833`).

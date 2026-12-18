@@ -21,7 +21,9 @@ Scope of this file (the "home-checkin" slice of the native port):
 | `src/screens/library` (P10, D-31) | the Books and Films sheets: 14 owns them (14 §2.11, §7 to §9); this file opens them from the overlay host (§2.8) and Home's one tap (§3.5) | 14's files |
 | `src/ui/ScrollFoot.jsx`, `src/ui/scrollEdges.js` (#176) | the scroll edges: 10 §6.5 owns them; this file says which of its screens wear them (§2.5, §2.12, §2.15, §5, §7.1, §9, §10.1) | 10's `DesignSystem/` |
 
-This file follows the web at `7ad3c23` (main). #177 (P9.2 and P9.3,
+This file follows the web at `7ad3c23` (main is `d56a583`, which is
+`7ad3c23` plus #179, 09's GPX scanner, a change none of this file's web
+files take: 00's Web baseline). #177 (P9.2 and P9.3,
 D-30, pace toward a goal) reaches these screens as: a checkpoint reached
 toasts (§2.11); Home's rows and the challenge card say the pace (§3.5,
 §3.8); the check-in's card and the summary's answer rows say it (§4.4,
@@ -5458,3 +5460,12 @@ points there): that citation can read `11 §1.2, §1.3`.
 
 *No new ruling and no new owner question.* I-48's privacy half and I-74
 and I-75 stand as written (§10.3).
+
+### Merge (2026-12-18: main d56a583, #179's GPX scanner)
+
+Main moved from `7ad3c23` to `d56a583` with #179: `routeParse.js`'s GPX
+tokenizer became a linear scanner (with a TEST-ONLY `gpxTokensForTest`),
+`check-routes.mjs` gained two groups, and `data-map.md` §4.10's routes row
+names the new export; 09 alone cites those parts (00's Web baseline). None
+of this spec's web files changed, so nothing in it changes but the front
+matter, which now names main (`git diff 7ad3c23e d56a5833`).

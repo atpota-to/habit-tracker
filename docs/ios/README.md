@@ -20,12 +20,14 @@ five things only the native app has:
 - **Supporting the app** with an App Store subscription through StoreKit
   (24-supporters-storekit.md). The web keeps Stripe and Patreon.
 
-**Status (2026-12-18): the specs follow the web app at `7ad3c23` (main,
-with #177 and #176 carried), and the backend as built; TrackerKit is
-started.** `7ad3c23` is main after #176 (P10, D-31: Books and Films kept
-in Bookhive's and Popfeed's own records, and the scroll edges), which
-came after #177 (P9.2 and P9.3, D-30: a goal's plan, its checkpoints and
-the pace) and #175, all on 2026-12-17. Built on
+**Status (2026-12-18): the specs follow the web app at `d56a583` (main,
+with #177, #176 and #179 carried), and the backend as built; TrackerKit
+is started.** `d56a583` is `7ad3c23` plus #179 (2026-12-18: `routeParse.js`
+reads GPX with a linear scanner in place of `parseGpx`'s expression),
+which only 09 reads. `7ad3c23` is main after #176 (P10, D-31: Books and
+Films kept in Bookhive's and Popfeed's own records, and the scroll
+edges), which came after #177 (P9.2 and P9.3, D-30: a goal's plan, its
+checkpoints and the pace) and #175, all on 2026-12-17. Built on
 Linux (PR #174): the two backend changes (S0.5, S0.7; deployed with
 #174's merge on 2026-12-17, `sql/027` applied minutes after), the
 package and data halves of Phase 0 (S0.2, S0.4), and Phase 1 (K1.1 to
@@ -37,7 +39,12 @@ GPX and FIT readers): 480 tests in 45 suites; and at the merge of main
 `stampDay`: 487 tests in 45 suites. Then, on 2026-12-18 (`cbf4c1d3`),
 K2.2's wave 1 (04 §4 steps 5 to 7: the streak and rate metrics, the
 rollup parser, analytics and game analytics): 603 tests in 49 suites, no
-warnings. There is no app, widget or Xcode project yet.
+warnings; and the same day (`8075ecc8`), wave 3 (04 §4 steps 8 to 10: the
+goal engine, a goal's pace and checkpoints, a project's pace, the goal's
+words and the goal form): 737 tests in 54 suites, no warnings; with the
+docs fold's two pins (01 §4.2's negative zero, 04 §2.21.6's Start again
+on a today that doesn't parse), 738 tests in 54 suites, no warnings.
+There is no app, widget or Xcode project yet.
 The specs were first written from the source at `80b1978` (2026-10-19),
 brought up to `71efad6` (main after PR #164) on 2026-11-22, to `ddecb23`
 (PRs #163 and #166 to #169: Phase 8, write access, motion, the legal pages)
@@ -46,13 +53,14 @@ several accounts, and #172) on 2026-12-17 with what the build found, and to
 `7ad3c23` the same day: the merge of `42a9fe7` brought #177's own edits to
 01, 04, 05 and 06 and #175's fixes in 03, 09 and 10, and then the rest of
 #177 ([S0.9](#phase-0--setup)) and all of #176 (S0.10) were carried, with
-a new spec, 14.
+a new spec, 14; and to `d56a583` on 2026-12-18, the merge of #179 carried
+into 09, the one spec that reads its files.
 Phase 8 brought three new specs, 07, 08 and 09, and Phase 10 one, 14
 (Books and films). Every spec ends with update logs saying what changed,
 which web files it now follows and which vectors were recomputed; each
-log's "For 00 and the README" list was folded into 00 and this file, last
+log's "For 00 and the README" list was folded into 00 and this file:
 for `7ad3c23` on 2026-12-17, with what K2.2's wave 1 found folded in the
-same pass.
+same pass, and last for what K2.2's wave 3 found, on 2026-12-18.
 The first pass: the specs were written from the web app's source in full, then each one was
 checked against that source (and against Apple's documentation for the
 research files) and corrected in place: about 5,600 claims checked and about
@@ -72,19 +80,26 @@ checked, 79 corrections. Every spec ends with its own verification log.
    the next free number, 240, and a new owner question 110.
 2. On a Mac, read this file's [Mac setup](#mac-setup) and do Phase 0's Mac
    items (S0.1, S0.2's Mac half, S0.3, S0.6). In a Linux session, read
-   [TrackerKit on Linux](#trackerkit-on-linux); the next items there are
-   the rest of K2.2, whose wave 1 (steps 5 to 7, `Metrics`, `Rollup`,
-   `Analytics` and `GameAnalytics`) is built: wave 3's step 8,
-   `GoalEngine` with `goalSeriesDays` and `GoalPace` (04 §4 step 8), then
-   steps 9 and 10, `Pace` and `GoalText`, and `GoalForm`; then K2.3,
-   K2.4, K2.4a, K2.4b (Books and films' model) and on through Phase 2. No
-   spec carry waits first: every spec follows `7ad3c23`.
+   [TrackerKit on Linux](#trackerkit-on-linux). K2.2 is built: wave 1
+   (04 §4 steps 5 to 7, `Metrics`, `Rollup`, `Analytics` and
+   `GameAnalytics`) and wave 3 (steps 8 to 10, `GoalEngine` with
+   `goalSeriesDays`, `GoalPace`, `Pace`, `GoalText` and `GoalForm`). The
+   next items there are, as the build plan and 04 §4 order them: K2.3
+   (04 §4 steps 18, 19 and 21, none of which reads the goal stack); then
+   K2.4 (steps 13 to 17: the rest of wave 3, steps 13 and 15, with 14,
+   16 and 17); then K2.4a (wave 4: steps 11, 12 and 20 with 08's
+   `FieldPrivacy` and 07's `TrackerMetrics`), K2.4b (Books and films'
+   model) and on through Phase 2; and K2.2's one open check, the
+   Final_Sigma audit of TrackerKit's other `lowercased()` calls (K2.2's
+   Left, 00 §6.4 pitfall 81). No spec carry waits first: every spec
+   follows `d56a583` (00 and 09 name it; the others name `7ad3c23`, and
+   #179 changed nothing they read: 00's Web baseline).
 3. Take the first unchecked item in the [build plan](#build-plan). Each item
    names the spec sections it builds from; read those sections and the JS they
    cite before writing Swift. The JS is the ground truth for behaviour (at
-   `7ad3c23`; if main has moved on, run `git diff 7ad3c23 main -- <the
+   `d56a583`; if main has moved on, run `git diff d56a583 main -- <the
    files the section cites>` first and carry any change into the spec, as
-   S0.9 and S0.10 did), except
+   S0.9 and S0.10 did and the merge of #179 did into 09), except
    where 00 §7 or §8 records a deliberate deviation (for example C-12, C-43,
    C-45, C-60, I-41(a)); the artboards (`docs/design/artboards/png/`) are the
    ground truth for looks.
@@ -379,7 +394,7 @@ docker run --rm -v "$PWD":/w -w /w swift:6.4.1 swift test --package-path ios/Pac
 **Run**, from the repo root:
 
 ```sh
-swift test --package-path ios/Packages/TrackerKit          # 603 tests in 49 suites today
+swift test --package-path ios/Packages/TrackerKit          # 738 tests in 54 suites today
 
 # a clean build has no warnings: prints nothing
 rm -rf /tmp/tk && swift build --package-path ios/Packages/TrackerKit --scratch-path /tmp/tk --build-tests 2>&1 \
@@ -579,8 +594,11 @@ Phase 0's other open items need a Mac.
   committed outputs: 69 workout files under
   `Tests/TrackerKitTests/Fixtures/WorkoutFiles/` (`samples/` 4, `encoded/`
   61, `import/` 4), `workout-files.json`, `route-tracks.json` (3.7 MB)
-  and `workout-import.json`. Run again, it writes nothing; 60,503 numbers
-  decode exactly through `TrackerJSON`; 45 of 45 polylines are Node's.
+  and `workout-import.json`. Run again, it writes nothing, at `d56a583`
+  too (#179 changed `check-routes.mjs` outside the copied blocks, which
+  still match, and gave `parseGpx` a tokenizer that finds the same
+  matches); 60,503 numbers decode exactly through `TrackerJSON`; 45 of
+  45 polylines are Node's.
   `PackageTests` gains 2 (the files bundled, with the samples' and 09
   §5.2.3's bytes; the route fixtures decode exactly). Porting
   `encodeFitForTest` to Swift stays optional (C-178); K3.3a reads these
@@ -658,15 +676,21 @@ warnings. The counts below are each item's suites (`swift test list`).
   864e3)`, just before JS's first date, fixes it; `Date.distantPast` is
   not early enough), and `JSEpoch.localMs` clamps its month and day at
   ±10⁸ (`addingDays`, `addingMonths`, `shiftWeek`); neither reaches a
-  date the app writes.
+  date the app writes. K2.2's wave 3 reads the Julian dates through
+  `GoalPace`'s `dayText`, `whenText`, `paceRows` and `checkpointRow` and
+  through `GoalText`'s words: a deadline of `0050-06-15T12:00:00.000Z`
+  prints "Jun 17, 50" where the JS prints "Jun 15, 50"; the same
+  `gregorianStartDate` fixes them.
   And, found by K2.2's wave 1: on Linux `DateWords` traps (SIGILL in
   `DateFormatter`) for a backward-link zone id (`America/Godthab`,
   `Asia/Calcutta`), which `Analytics.bucketLabel` reaches; reading the
   zone's canonical id first would fix it (a Mac is unchecked). Labels in
   `hi-IN` and `ru-RU` differ from Node's (ICU data, 00 §6.4 pitfall 12),
-  and `JSCalendar` clamps near JS's first date (`-271821-04-20` and
-  `-21`), where the JS gives an Invalid Date (its documentation accepts
-  it).
+  and so, found by K2.2's wave 3, does `en_GB`'s September in every date
+  `DateWords` prints: "Sep" in Swift on Linux, "Sept" in Node 22 (ICU
+  78.3, CLDR 48); a device's ICU may differ again. `JSCalendar` clamps
+  near JS's first date (`-271821-04-20` and `-21`), where the JS gives an
+  Invalid Date (its documentation accepts it).
 - [x] **K1.2** Model (373e2af): `JSONValue` and `OrderedJSON`, lenses,
   `RepoRecord`, `RecordPatch`, enums, defs, records, kinds, spaces,
   collections, the record builders and order, `FeatureFlags`, `AppInfo`,
@@ -676,7 +700,12 @@ warnings. The counts below are each item's suites (`swift test list`).
   lens carries 20 §10's seven aggregations and `HealthCategoryMap` (the
   2026-12-17 follow-up; K3.7 no longer needs it). Then `SourceLintTests`,
   the `.none` lint over `Sources/` (C-117). 114 tests in 11 suites plus its
-  rows in `ScaleTests` and `LabelsTests`, and `SourceLintTests`' 2.
+  rows in `ScaleTests` and `LabelsTests`, and `SourceLintTests`' 2. K2.2's
+  wave 3 fold added `OrderedJSONTests.negativeZeroReadsAsZero` (01 §4.2:
+  `-0`, `-0.0` and `-0e5` read as `.int(0)` through `TrackerJSON.decode`
+  and `TrackerJSON.decoder`, where `JSON.parse` keeps -0, and
+  `encode(.double(-0.0))` writes `0`; no stored record holds a -0), and
+  `JSONCoding.swift`'s header names the difference.
 - [x] **K1.3** Ids and scale: SHA-256, base32, TID (with `TID.from` and
   `tidFrom`, 09's import rkey), deterministic rkeys, `Scale`, and
   `SpaceURI` (the URI functions only) (01 §3.3–3.5, §4.10–4.12; vectors 01
@@ -698,9 +727,13 @@ across the specs, not spec by spec (04 §4 "Depends on (other specs)",
 05's `TrackerPage` helpers. Phase 8 (07, 08, 09) threads through 04's order
 in four waves (04 §4): K2.1, then K2.1a and K2.1b, then K2.2's steps 5
 to 7 (step 7, `Analytics` and `GameAnalytics`, reads 07's and 09's
-internal helpers; all built); then K2.2's goal stack
-(with P9.2's `GoalPace`) and K2.4's datasets; then K2.4a, with the
-check-in flow. P10's model (14) slots in as K2.4b, after 05's
+internal helpers; all built); then K2.2's goal stack (steps 8 to 10,
+with P9.2's `GoalPace`; built) and K2.4's leveling and datasets (steps 13
+and 15, the rest of wave 3, built with K2.4's steps 14, 16 and 17); then
+K2.4a (wave 4: steps 11, 12 and 20 with 08's `FieldPrivacy` and 07's
+`TrackerMetrics`), with the check-in flow. K2.3 (steps 18, 19 and 21)
+reads none of the goal stack and comes first of what is left (04 §4).
+P10's model (14) slots in as K2.4b, after 05's
 `Connections` and before the library lines of K2.5 and K2.6. Each measured branch
 is `measuredFigure(...) ?? <the old code>`, so the free-text vectors pass as
 soon as 07's functions exist.
@@ -710,7 +743,13 @@ Phase 1, S0.2 and S0.8, 480 tests in 45 suites, no warnings. The merge of
 main (#177) the same day added 7 (`Dates.dayStamp` and `stampDay` in
 `DatesTests`, the goal plan in `LensRoundTripTests`): 487 tests in 45
 suites. K2.2's wave 1 (2026-12-18, `cbf4c1d3`) added 116 tests in 4
-suites: 603 tests in 49 suites, no warnings. Each item
+suites: 603 tests in 49 suites, no warnings. Its wave 3 (2026-12-18,
+`8075ecc8`) added 134 tests and 5 suites (one of the tests in
+`FigureHelpersTests`): 737 tests in 54 suites, no warnings. Its docs
+fold the same day added `OrderedJSONTests.negativeZeroReadsAsZero` (01
+§4.2; K1.2) and pinned `canStartAgain` false in
+`GoalPaceTests.aTodayThatDoesNotParse` (04 §2.21.6, C-237; still 32
+tests): 738 tests in 54 suites, no warnings. Each item
 was checked by a second agent against the JS with Node 22 (differential
 runs over the ported functions), then by a critic pass.
 
@@ -730,9 +769,10 @@ runs over the ported functions), then by a critic pass.
   (wave 2). `defaultSystem` reads a tag as `Intl.Locale` does (its
   validity, the region and language aliases) and `deviceSystem` reads a
   region present against the table (C-158); a differential run of
-  501,691 cases over 54 functions. 43 tests in 5 suites. Left for K2.2:
+  501,691 cases over 54 functions. 43 tests in 5 suites.
   `FigureHelpers.statusFigureOpts`' two `GoalStatus` overloads (07 §3.4),
-  one line each over the `(type, unit)` form built here.
+  one line each over the `(type, unit)` form built here, are K2.2's
+  (built with its wave 3, with one more `FigureHelpersTests` test).
 - [x] **K2.1b** Workouts and routes, the core (09 §3.2, §3.6):
   `Workout.swift` (steps W1 and W2) and `WorkoutRoute.swift` (R1 to R3),
   and the declarations `TrackPoint`, `CadenceUnit` and `WorkoutSummary` in
@@ -745,13 +785,13 @@ runs over the ported functions), then by a critic pass.
 - [x] **K2.1c** Workout files (09 §3.3 to §3.5): `GpxReader`, `FitDecoder`,
   `WorkoutFile` and `Services/WorkoutFileReader.swift` (R4 to R7; the
   package's `Services/` folder is new), exactly as 09 declares them, with
-  09 §5.2 to §5.4. The GPX tokenizer is linear where the web's is
-  quadratic on unmatched `<` (09 §2.2.2); `benchRunIsFitRun` checks
-  K2.1b's FIT literal against the decoder. 57 tests in 4 suites. Not
+  09 §5.2 to §5.4. The GPX tokenizer is linear on unmatched `<`, as the
+  web's is (#179's scanner, `d56a583`; 09 §2.2.2); `benchRunIsFitRun`
+  checks K2.1b's FIT literal against the decoder. 57 tests in 4 suites. Not
   ported, as 09 §2.2.7 accepts: V8's merge order for 64 or more FIT
   sessions with mixed starts.
-- [ ] **K2.2** Goals, metrics, analytics, the rollup parser (04 §4 steps 5
-  to 10). **Wave 1 is built** (2026-12-18, `cbf4c1d3`): steps 5 to 7,
+- [x] **K2.2** Goals, metrics, analytics, the rollup parser (04 §4 steps 5
+  to 10), in two waves. **Wave 1** (2026-12-18, `cbf4c1d3`): steps 5 to 7,
   `Util/Metrics.swift` (`MetricsTests`, 39), `Util/Analytics/Rollup.swift`
   (`RollupTests`, 21), `Util/Analytics/Analytics.swift` (`AnalyticsTests`,
   42) and `Util/Analytics/GameAnalytics.swift` (`GameAnalyticsTests`, 14),
@@ -763,44 +803,95 @@ runs over the ported functions), then by a critic pass.
   past the added time, a parenthesised comment or a NUL, reads as no
   day; K2.1's `Dates.parseDayKey`) and a 00 §6.4 pitfall (an `indirect
   enum` tree's depth is capped: `Rollup.maxDepth`, 512, the
-  `#rollup.expr` maxLength). **Left:** wave 3: step 8, `GoalEngine` (with
-  `goalSeriesDays`, 04 §2.6.9) and `GoalPace` with `GoalFigureFormatter`
-  (04 §2.21, §3.12; `GoalPaceTests`, §5.20), built together after `Dates`
-  (`goalPlan` reads the engine's status and series), with 07's
-  `FigureHelpers.goalFigureOpts` and 09's `Workout.isMovingField` (both
-  built); `GoalPaceTests` makes its own figure formatter, so it needs
-  neither 05 nor `Readings`. Then steps 9 and 10: `Pace` and `GoalText`
-  (with `countNouns`, `countText` and `goalSpan`, 04 §3.5), and
-  `GoalForm`. Also 07's two `FigureHelpers.statusFigureOpts` overloads
-  over `GoalStatus` (07 §3.4), one line each over K2.1a's `(type, unit)`
-  form. `Readings` moves to K2.4a. Step 8 is what 05's pace (K2.5, K2.6),
-  the check-in's pace (K2.4a), 06's `ChallengeReadings.paceLine`,
-  `Groups.challengeFigure` and `ShareLog.logShareFigure` (K2.8), and the
-  store's copy and auto-share (K3.5, K3.6) wait on.
+  `#rollup.expr` maxLength). **Wave 3** (2026-12-18, `8075ecc8`): steps
+  8 to 10, `Util/Goals/GoalEngine.swift` (`GoalEngine` with
+  `goalSeriesDays`, 04 §2.6; `GoalEngineTests`, 25),
+  `Util/Goals/GoalPace.swift` (`GoalPace` with `GoalFigureFormatter`, 04
+  §2.21, §3.12; `GoalPaceTests`, 32, which makes its own figure
+  formatter), `Util/Pace.swift` (04 §2.15; `PaceTests`, 7),
+  `Util/Goals/GoalText.swift` (with `countNouns`, `countText` and
+  `goalSpan`, 04 §2.10, §3.5; `GoalTextTests`, 31) and
+  `Util/Goals/GoalForm.swift` (`GoalFormModel`, 04 §2.9; `GoalFormTests`,
+  38), and 07 §3.4's two `FigureHelpers.statusFigureOpts` overloads over
+  `GoalStatus` (one more `FigureHelpersTests` test): 134 tests and 5
+  suites. `GoalEngine` was compared with the JS under Node 22 in 35,000
+  random cases across 7 zones and 6,000 realistic ones in each of 5
+  zones, each other file in a differential run of its own, and a critic
+  ran its own across 9 zones (about 9,300 cases in the five 2026-heavy
+  zones, some 55,000 compared fields in London alone, and 5,700 to 7,000
+  in each of the other four): 0 mismatches outside the differences 04
+  and 00 record, among them C-237 (a plan whose origin, end or today's
+  key doesn't parse draws no line and has no pace at all, `met` and
+  `past` included, so a By when gone by unmet offers no Start again,
+  pinned at the docs fold in `GoalPaceTests.aTodayThatDoesNotParse`; the
+  head reads the goal's own status), C-179 (the goal code's tables read
+  own keys), 04 §2.12.1's legacy date forms, and 00 §6.4's pitfalls 60
+  (V8's powers of ten, kept in `GoalFormModel.nextCheckpoint`) and 81
+  (JS `toLowerCase()`'s Final_Sigma, `GoalText.jsLowerCase`). Not
+  ported, as 04 §3.12 accepts: V8's merge order for 64 or more
+  checkpoints whose values don't read as numbers (the lexicon caps them
+  at 12). **Left**, each for the item that ports it (04 §4, 05, 06, 12),
+  and one check:
+  - `GoalStatus.stopped` (C-153, 08's `ChallengeCountProblem`) joins
+    `GoalStatus` with K2.4a's `FieldPrivacy` or K2.8's
+    `Challenge.progress`, its one writer;
+  - K2.4a: `Readings.fmtShort`, when it shares `GoalText`'s private
+    copy, keeps its raw-scale read (a scale of `"1"` sets the places
+    while `fromStored` divides by 1); `ProjectSteps.paceLine` meets
+    `Pace.projectPace`'s no pace for a stored date that doesn't parse,
+    where the JS prints "Behind the pace for …" (04 §2.15);
+  - K2.5: 05's `TrackerSettings.goalEquals` (with 04 §5.14's two
+    `goalEquals` rows), `goalMeasure` past its `.unit`, and
+    `TrackerPage.goalFigureWords`; K2.8: `Groups.challengeFigure`;
+    K2.9: `GoalFields.jsx`'s helpers and the form's reducer, in 12's
+    `GoalFormState`;
+  - the Final_Sigma audit, for the next Linux session: TrackerKit's
+    other `lowercased()` calls (09's `Workout`, `WorkoutFile` and
+    `WorkoutFileReader`, 07's `Units`, 04's `Labels` and `DateWords`)
+    are not yet checked against JS `toLowerCase()` (00 §6.4 pitfall 81);
+  - pins for the next Linux session, none of them a missing behaviour:
+    04 §5.20's two rows computed at the fold and not yet in
+    `GoalPaceTests` (a By when stamped `'0050-06-15T11:00:00.000Z'` or
+    `'+010000-12-31T12:00:00.000Z'`, and today in the years 10000 and
+    -5), and the 8 of `check-routes`' 16 unmatched texts that
+    `GpxReaderTests.unmatchedTextIsLinear` lacks (an unclosed `<!--`,
+    `<![CDATA[` or `<?` before `<a`s, `<a b="` before `<a `s, one long
+    name, `<a/ `, `<a b='x'` with no `>`, `<a "<a '` alternating; 09
+    §2.2.2).
+
+  Step 8 is what 05's pace (K2.5, K2.6), the check-in's pace (K2.4a),
+  06's `ChallengeReadings.paceLine`, `Groups.challengeFigure` and
+  `ShareLog.logShareFigure` (K2.8), and the store's copy and auto-share
+  (K3.5, K3.6) read.
 - [ ] **K2.3** The check-in model, merge, setup, and the reminder planner
   (04 §4 steps 18, 19 and 21; 03's local reminders). The flow,
   `CheckinFlow` (step 20), is K2.4a's: it prints through `Readings`'
   `fmtReal` and `fmtShort` and reads 08's `fieldVisibility` (04 §4,
   wave 4).
 - [ ] **K2.4** Leveling, time and clock, datasets (`DatasetSchema`'s units,
-  columns and moving time, wave 3), games, journal (04). Projects move to
-  K2.4a.
-- [ ] **K2.4a** Wave 4, written and tested together, since their JS imports
-  one another in a ring (04 §4; in Swift, one module, the ring is
-  harmless):
+  columns and moving time, wave 3), games, journal (04 §4 steps 13 to 17:
+  steps 13 and 15, `Leveling` and `LevelText`; `Dataset`, are the rest of
+  wave 3, built with 14, 16 and 17), taken after K2.3 (04 §4). Projects
+  move to K2.4a.
+- [ ] **K2.4a** Wave 4 (04 §4 steps 11, 12 and 20 with 08's
+  `FieldPrivacy` and 07's `TrackerMetrics`), written and tested together,
+  since their JS imports one another in a ring (04 §4; in Swift, one
+  module, the ring is harmless):
   - 07's second half, `Util/Measure/TrackerMetrics.swift` with 07 §5.5,
     and 09 §5.5.8's "With 07" rows (in its suite or in `WorkoutTests`);
   - 08's private fields, `FieldPrivacy`, `RowLocks` and `PrivateInputs`
     (the pure half) with 08 §5.1 to §5.3 (`metricVisibilityWords` last);
-  - 04's `Readings`, `ProjectModel`, `ProjectSteps` and `Completions`;
-    then `CheckinFlow` (04 §4 step 20, with `privacySentence`, the
-    measured and workout cards and `importedRowsOn`), after `Readings`
-    and `FieldPrivacy`. Its P9.2 pace (what `cardMeta` puts first, and
-    `answerReading`'s; 04 §3.11) lands once 05's `TrackerPage.paceReading`
-    and `paceClause` are built (K2.5, 05 §2.5.14), with 04 §5.4's `pace:`
-    rows; 5.4's other rows pass before it.
+  - 04's `Readings`, `ProjectModel`, `ProjectSteps` and `Completions`
+    (steps 11 and 12; K2.2's Left names what `Readings.fmtShort` and
+    `ProjectSteps.paceLine` settle); then `CheckinFlow` (04 §4 step 20,
+    with `privacySentence`, the measured and workout cards and
+    `importedRowsOn`), after `Readings` and `FieldPrivacy`. Its P9.2 pace
+    (what `cardMeta` puts first, and `answerReading`'s; 04 §3.11) lands
+    once 05's `TrackerPage.paceReading` and `paceClause` are built (K2.5,
+    05 §2.5.14), with 04 §5.4's `pace:` rows; 5.4's other rows pass
+    before it.
 
-  After K2.1a, K2.1b, K2.2's rollup parser (built), K2.4's `DatasetSchema` and
+  After K2.1a, K2.1b, K2.2 (built), K2.4's `DatasetSchema` and
   05's `Connections.unitFor`; before K2.5, whose `TrackerDraft.buildFields`
   calls `cleanMetrics`. Then `Util/Measure/MetricForm.swift` with 07 §5.6,
   after 05's `TrackerPage.figureSpec` and `repeatsFigure`.
@@ -832,8 +923,8 @@ runs over the ported functions), then by a critic pass.
   Since P9.2 the goal's movers and blockers (`TrackerDraft`,
   `TrackerForm`: `mapGoalFigures`, `checkpointProblemCount`,
   `countFromDay`, `goalSpan`) and `TrackerPage`'s pace (05 §2.5.14, with
-  05 §5.5.2 green before K2.6's `BoardTiles` and `HomeModel`) wait on
-  K2.2's step 8 and GoalText (05 §4.2 steps 4 and 5). Since P10
+  05 §5.5.2 green before K2.6's `BoardTiles` and `HomeModel`) come after
+  K2.2's step 8 and GoalText (built; 05 §4.2 steps 4 and 5). Since P10
   `TrackerGlyph`, `OneTap`'s library action, `TrackerForm` (`kindOf`,
   `pickLibrary`, `inputWords`, the blocker, `logsItself`) and
   `TrackerPage`'s library head wait on K2.4b.
@@ -866,8 +957,8 @@ runs over the ported functions), then by a critic pass.
   `FieldPrivacy` and K2.1b (the workout branches; `AppLinks.ogRouteParam`
   after `WorkoutRoute.coarseRoute`, both built). `ShareBoard` takes 05's `Dashboard`.
   Since P9.2 `ChallengeReadings.paceLine`, `Groups.challengeFigure` and
-  `ShareLog.logShareFigure` wait on K2.2's step 8 (06 §2.19, §2.23,
-  §2.25). Its tests go in
+  `ShareLog.logShareFigure` come after K2.2's step 8 (built; 06 §2.19,
+  §2.23, §2.25). Its tests go in
   their sources' subfolders of `Tests/TrackerKitTests/Util/` (00 §4.6).
 - [ ] **K2.9** The screen specs' TrackerKit halves (10 §13, 11 §16, 12 §13,
   13 §20): `GatePhase`, `SyncWords`, `Paths`/`RouteParser`, `OverlayQueue`,
@@ -887,8 +978,8 @@ runs over the ported functions), then by a critic pass.
   `DesignMetrics.fadeEdge` and `fadeFoot` (10 §13); 12's `GoalFormState`
   plan helpers (`timeHours`, `countUnit`, `planLook`, `currentFigure`,
   `checkpointNameExample`; 12 §13, with `GoalFormStateTests`), after
-  K2.2's step 8 and GoalText; and `OverlayQueue`'s `.library` kind (11
-  §2.8, check-shell L602 and L606 to L609). The store-backed
+  K2.2's step 8 and GoalText (built); and `OverlayQueue`'s `.library`
+  kind (11 §2.8, check-shell L602 and L606 to L609). The store-backed
   models (`LevelingModel`, `Store/Social/*`) come after K3.5.
 - [ ] **K2.10** The Health opt-in core (25 §2, §9.4, §9.6; 20 §4, §9, §11):
   `HealthPolicy`, `HealthConsent`, `HealthGate`, `HealthAccess`,
@@ -964,7 +1055,7 @@ runs over the ported functions), then by a critic pass.
   `cleanRoutes`), the `entryMode` lock and the workout clone, with 02
   §5.33, and `setUnits` with the singletons. Since P9.2 the copy's
   restart (`restartedGoal`, `startDate` re-stamped; 02 §4 step 8, §5.33)
-  waits on K2.2's step 8.
+  comes after K2.2's step 8 (built).
 - [ ] **K3.5a** Books and films' store and sheet models (14 §4's L6 and
   L7): `Store/LibraryStore.swift` (`LibraryStatus`, `LibraryEntry`,
   `LibraryAccount`, `LibraryStoreEnvironment`; 14 §2.10, §3.9) with
@@ -980,7 +1071,8 @@ runs over the ported functions), then by a critic pass.
   11–13). Since P9.2 and P10: the connections take
   `syncLibraryCount` and `records:`/`capped:` (02 §2.11, §5.20; the live
   half of K3.5a's environment), and the auto-share goal latch keys on a
-  goal counting from its start (02 §2.12, §5.15), after K2.2's step 8. Then, each with its tests:
+  goal counting from its start (02 §2.12, §5.15), after K2.2's step 8
+  (built). Then, each with its tests:
   - the private parts (step 11a, 02 §5.31 and §5.32), after K2.4a's
     `FieldPrivacy` and K3.2's `loadSpaceBundle` parts;
   - the area selectors and writers (step 11b, 02 §5.35 and §5.32's area
@@ -1122,8 +1214,8 @@ runs over the ported functions), then by a critic pass.
   (§7.6) and Pace and Checkpoints with Start again and Add (§7.14), after
   K2.5's `TrackerPage` pace and A4.2's ProgressBar `mark`; Pace and
   Checkpoints (`GoalPlanView`) also read 04's `ProjectModel.goalPartsHold`
-  (04 §4 step 11, wave 4), so they wait on K2.4a as well as K2.2's wave
-  3; since P10 the
+  (04 §4 step 11, wave 4), so they wait on K2.4a (K2.2's wave 3 is
+  built); since P10 the
   foot pinned through `.scrollFoot` (§7.4) and a library tracker's head,
   foot and body slots (§7.3, §7.4, §7.6), whose parts are A5.10a's.
 - [ ] **A5.9** Tracker settings (12 §10), with Measures, Sport, Areas, a
@@ -1385,14 +1477,15 @@ with their defaults in
 
 ## Web faults for the owner
 
-Found while carrying the web at `7ad3c23` into the specs (S0.9, S0.10),
-one line each: where on main, what is wrong, whether a bench fails. The
-port's own choice, where it differs, is in the spec named; nothing here
-blocks a build step. Fixing them is a web change; carry it into the spec
-that quotes the behaviour. A note that changes nothing anyone can see
-stays in its spec's log (03 §2.2 "Step-up": `useWriteAccess`'s `ask()`
-sends a repeated collection as given, and the backend's step-up folds
-it).
+Found while carrying the web at `7ad3c23` into the specs (S0.9, S0.10)
+and while building TrackerKit against it (K2.2), one line each: where on
+main, what is wrong, whether a bench fails (the lines cited hold at
+`d56a583`: #179 changed none of them). The port's own choice, where it
+differs, is in the spec named; nothing here blocks a build step. Fixing
+them is a web change; carry it into the spec that quotes the behaviour.
+A note that changes nothing anyone can see stays in its spec's log (03
+§2.2 "Step-up": `useWriteAccess`'s `ask()` sends a repeated collection
+as given, and the backend's step-up folds it).
 
 - `lexicons/to.atpota.tracker.number.json` L281 and L293 (and `list`
   L225/L237, `dataset` L394/L406, `time` L245/L257, `game` L424/L436):
@@ -1423,6 +1516,28 @@ it).
   lists only `[overall]` (its parser reads `current`, L435 to L437), and
   its header (L24) names neither as lossy. No web screen parses spec
   text; latent; no bench fails. Owner question I-109 (05 §2.8.4).
+- `src/utils/goalText.js` L258 and L265 (`goalWords`) over
+  `src/utils/trackerSettings.js` L130 (`goalMeasure`): a reach goal with
+  `basis: 'count'` on a measured number tracker prints its count in the
+  reader's distance unit, "Reach 20 km" ("Reach 20 mi" in imperial),
+  since `goalMeasure` gives a number tracker its unit whatever the goal's
+  basis. The goal form never writes a basis on a number tracker
+  (`goalForm.js` L221), so only a record written elsewhere carries one.
+  The port prints the same (04 §2.10.5, `GoalTextTests`). No bench covers
+  it.
+- `src/utils/goals.js` L161 (`PERIOD_LABEL`), `goalText.js` L173 to L195,
+  L212 and L271 to L279 (the word tables of `goalClause`, `specLine` and
+  `goalWords`) and `goalForm.js` L618 (`goalFormPace`'s `PER_DAY`) look a
+  record's key up in a plain object, so a key named like a prototype
+  member reads the member: a streak whose `cadence.frequency` is
+  `toString` reads "5 function toString() { [native code] } streak" ("5
+  [object Object] streak" for `__proto__`) and "goal every function
+  toString() { [native code] }", and a sum over a `period` of `toString`
+  gives `goalFormPace` '' where any other unknown period gives "That is
+  20 a day.". Only a record written elsewhere carries such a key. #175
+  fixed the same fault in `routeParse.js` and `workoutImport.js`; the
+  port reads own keys ("5 day streak", "goal every day", C-179). No
+  bench covers it.
 - `src/utils/challengeView.js` L109 to L124: `paceLine`'s comment says
   "On pace." early in a challenge (the code, spec.md and the bench give
   ''), leaves `now` and `withTarget` out of its `@param`s and closes an
@@ -1733,8 +1848,8 @@ Things the research could not confirm without Xcode. Each spec's
     session's step 1 gives 00's reading as about 2,300 lines.
   - No K item changed state in this round's docs. Still no app code, and
     nothing has run on a Mac.
-- 2026-12-18 (Linux cloud session, no Xcode): TrackerKit K2.2's wave 1,
-  and what it found folded into the specs:
+- 2026-12-18 (Linux cloud session, no Xcode): TrackerKit K2.2's waves 1
+  and 3, and what each found folded into the specs:
   - Built on Swift 6.4.1 (Linux), `cbf4c1d3`: 04 §4 steps 5 to 7,
     `Metrics` (39 tests), `Rollup` (21), `Analytics` (42) and
     `GameAnalytics` (14): 603 tests in 49 suites, no warnings. With it,
@@ -1822,5 +1937,110 @@ Things the research could not confirm without Xcode. Each spec's
     (00 §2's row the manifest's other keys); 03 states the step-up's
     native return as what is in §1.1, §2.4.1, §2.4.13, §3.4 and §6, with
     no "since S0.5".
-  - Left: K2.2's wave 3 (step 8, `GoalEngine` and `GoalPace`) and steps
-    9 and 10. Still no app code, and nothing has run on a Mac.
+  - K2.2's wave 3, built on Swift 6.4.1 (Linux), `8075ecc8`: 04 §4 steps
+    8 to 10, `GoalEngine` with `goalSeriesDays` (25 tests), `GoalPace`
+    with `GoalFigureFormatter` (32), `Pace` (7), `GoalText` (31) and
+    `GoalForm` (38), and 07 §3.4's two `statusFigureOpts` overloads over
+    `GoalStatus` (one more `FigureHelpersTests` test): 134 tests and 5
+    suites, so 737 tests in 54 suites, no warnings; a second run of each
+    exporter writes nothing.
+  - Each item was built, then checked by a verifier against the JS with
+    Node 22 in many zones, which fixed what it found (`clamp01`'s -0;
+    `reachAggOf` on an `aggregation` that isn't a string; a today's key
+    `goalPlan` can't read, under C-237; `specLine`'s lowercasing, which
+    follows JS `toLowerCase()`'s Final_Sigma through
+    `GoalText.jsLowerCase`); then a critic pass.
+    `GoalEngine`'s differential run: 35,000 random cases in 7 zones and
+    6,000 realistic ones in each of 5 zones, 0 mismatches; the critic's
+    own run across 9 zones (about 9,300 cases in the five 2026-heavy
+    zones, some 55,000 compared fields in London alone, and 5,700 to
+    7,000 in each of the other four), 0 mismatches outside the
+    differences 04 and 00 record.
+  - Folded on 2026-12-18 into the specs each correction belongs to (01
+    §4.2; 04, with its "Update (2026-12-18: K2.2 wave 3 built)" log; 05;
+    06; 07's §1.3, §3.4, §4 and §5.3; 09 §3.2's codec note; 12) and 00
+    (its "The 2026-12-18 build (TrackerKit K2.2 wave 3)" paragraph,
+    §3.16, §4.1, §4.6, §6.4 and §7): C-237 read as built (a plan whose
+    origin, end or today's key doesn't parse draws no line and has no
+    pace at all, `met` and `past` included), C-179's goal tables,
+    pitfall 12's `en_GB` "Sept", pitfall 60's powers of ten and pitfall
+    81 (Final_Sigma). This file: the status, the counts, Next session's
+    step 2, the TrackerKit on Linux command, Phase 2's intro, K1.1's
+    Left (`en_GB`'s "Sep" against "Sept"; the Julian `DateWords`'
+    readers in `GoalPace` and `GoalText`), K2.1a's overloads, K2.2 ticked
+    with its Left list, the later items' waits on it, and one web fault
+    (a count goal on a measured number tracker reads "Reach 20 km"). No
+    new ruling or owner question: the next free numbers stay 240 and 110.
+  - Critic (2026-12-18, wave 3 fold): Web faults for the owner gains the
+    goal code's prototype reads (`goals.js` L161, `goalText.js`'s word
+    tables, `goalForm.js` L618; recomputed with Node 22), which 00's
+    C-179 records and #175 fixed in the import; K2.2's Left says each
+    entry is for the item that ports it (04 §4, 05, 06, 12) and calls
+    the Final_Sigma audit a check, not an item.
+  - Done at the fold, under `ios/` (not committed with `8075ecc8`): two
+    pins and a comment. `GoalPaceTests.aTodayThatDoesNotParse` also
+    expects `!GoalPace.canStartAgain(p)` (no pace, so no `past`: Start
+    again is not offered, where the JS's `past` offers it; C-237, 04
+    §2.21.6), still 32 tests; `OrderedJSONTests.negativeZeroReadsAsZero`
+    is new (`-0`, `-0.0` and `-0e5` read as `.int(0)` through
+    `TrackerJSON.decode` and `TrackerJSON.decoder`, `{"min":-0}` as
+    `["min": .int(0)]`, and `encode(.double(-0.0))` writes `0`), so
+    `OrderedJSONTests` holds 15; and `JSONCoding.swift`'s header names
+    the negative zero (01 §4.2). The package passes 738 tests in 54
+    suites (737 at `8075ecc8`), no warnings.
+  - Update (2026-12-18, K2.2 wave 3): this file after the fold's pins.
+    The status, Phase 2's intro and the TrackerKit on Linux command give
+    738 tests in 54 suites (737 stays where it is the figure at
+    `8075ecc8`); K1.2 names `OrderedJSONTests.negativeZeroReadsAsZero`
+    and K2.2's C-237 the Start again pin; this entry's fold bullet lists
+    every spec the corrections went to, as 00's wave 3 paragraph does,
+    with 09 §3.2's codec note and 00's own sections. Next session's
+    step 2, Phase 2's intro, K2.4 and K2.4a give 04 §4's steps and order:
+    K2.3 (steps 18, 19 and 21) first, then K2.4 (steps 13 to 17, wave 3's
+    13 and 15 among them), then K2.4a (wave 4: steps 11, 12 and 20 with
+    `FieldPrivacy` and `TrackerMetrics`). No pin was in a Left list.
+  - Left: K2.3, then K2.4, K2.4a, K2.4b and on through Phase 2; the
+    Final_Sigma audit of TrackerKit's other `lowercased()` calls (00 §6.4
+    pitfall 81). Still no app code, and nothing has run on a Mac.
+- 2026-12-18 (Linux cloud session, no Xcode): main merged into this branch
+  at `d56a583` (`88e10b91`):
+  - #179 ("Read GPX in linear time: a scanner in place of parseGpx's
+    expression", `d56a583`) changed only `src/utils/routeParse.js` (a
+    module-private scanner, `gpxTokenizer`, that finds the matches of
+    the old expression, which stays in its comment, and a TEST-ONLY
+    export, `gpxTokensForTest(text)`), `scripts/check-routes.mjs` (995
+    checks, 843 at `7ad3c23`: two new groups, the tokenizer's matches
+    against the expression's and its linear time) and
+    `docs/design/data-map.md` (`gpxTokensForTest` noted). Only 09 cites
+    the parts that changed (`parseGpx`'s tokenizer, `gpxTokensForTest`,
+    the two groups and §4.10's routes row); the other specs cite these
+    files for other parts, which are as at `7ad3c23`. 05, 11, 12 and 13,
+    which called `7ad3c23` main, name `d56a583` in a one-line merge block
+    each.
+  - Carried into 09 (its front matter, §1.2's `gpxTokensForTest` and
+    §2.2.2's cost, the web's scanner linear as the port's, logged in its
+    2026-12-18 Merge block for `d56a583`) and 00 (its "The 2026-12-18
+    merge (main d56a583, #179)" paragraph and the front matter's web
+    baseline). The port's reader and the web's agree on cost and on a
+    tag whose attributes run to millions of characters, where the old
+    expression threw a `RangeError` (answered as a damaged file) and
+    the scanner, like the port's, reads on.
+  - Checked on the merged tree with Node 22: check-routes 995 of 995,
+    check-workout-import 172 of 172, and the three exporters write
+    nothing (`export-trackerkit-data.mjs`: 86 files, 0 written; the
+    copied check-routes blocks still match). No Swift changes.
+  - This file: the status and the specs' history (`d56a583`), Next
+    session's steps 2 and 3 (`git diff d56a583 main`), S0.8's exporter
+    at `d56a583`, K2.1c's tokenizer line (linear, as the web's is), and
+    Web faults for the owner's lead (the lines it cites hold on main at
+    `d56a583`: #179 changed none of them; it has no GPX entry to mark
+    fixed). No new C or I: the next free numbers stay 240 and 110.
+    Still no app code, and nothing has run on a Mac.
+  - Critic (2026-12-18, wave 3 fold): Next session's step 2 says which
+    specs name `d56a583` (00 and 09) and that the others name `7ad3c23`,
+    #179 changing nothing they read (00's Web baseline). The 2026-12-17
+    entry's "the web's is quadratic on unmatched `<`" stays as written:
+    it held at `7ad3c23` (Node 22, the old expression over 5,000 to
+    40,000 unmatched `<a `: about four times as long each time the input
+    doubles), and K2.1c's line in the build plan gives the cost at
+    `d56a583`.

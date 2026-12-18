@@ -2790,9 +2790,12 @@ and a record (`valueScaled`) none (`New best on Run: 10.2 km.`).
   a day V8 rolls (`2026-02-30T12:00:00.000Z`) reads `since 2 Mar` in
   both, since 04 §2.12.1's `parseDayKey` rolls it as V8 does. Any other
   instant V8 rolls (`2026-02-30T00:00:00.000Z`) is `''` from Swift's
-  `stampDay` (04 §2.12.1; C-115, C-180), so Swift counts from the
-  tracker's `createdAt` day and names it where the JS counts from 2 Mar
-  and names that (5.17); no writer of this app stores one.
+  `stampDay` (04 §2.12.1; C-115, C-180), and so is a number or a form
+  01's `JSDate` refuses (`5`, `'2026-10'`, `'2026/10/18'`, which V8 reads
+  as 1 May 2001, 1 Oct and 18 Oct in London). Swift then counts from the
+  tracker's `createdAt` day and names it, where the JS counts from the
+  day V8 reads (2 Mar for the instant) and names that (5.17); no writer
+  of this app stores one.
 - `dayText(day, now)` (04 §2.21.9) is the day's
   `toLocaleDateString(undefined, { month: 'short', day: 'numeric' })`,
   with `year: 'numeric'` when its year is not `now`'s: en-GB `1 Jan`,
@@ -3049,9 +3052,20 @@ stoppedStatus(goal, problem) = {
 ```
 
   Swift: 04's `GoalStatus` gains `stopped: ChallengeCountProblem?` (nil
-  everywhere else; C-153), so the stopped status is `GoalStatus(type:
-  goal?.type.raw ?? "none", met: nil, …, unit: "", direction:
-  goal?.direction?.raw, label: "", indeterminate: true, stopped: problem)`.
+  everywhere else; C-153; it joins `GoalStatus` with K2.4a or K2.8), and
+  the stopped status is 04's public memberwise `GoalStatus.init` (every
+  field defaulted as the JS `shape` is; 04 §3.5) with `stopped` set:
+  `var s = GoalStatus(type: jsTruthy(t) ? jsString(t) : "none", unit: "",
+  direction: Units.isNullish(d) ? nil : jsString(d), label: "",
+  indeterminate: true); s.stopped = problem`, where `t` and `d` are the
+  challenge goal's raw `type` and `direction` (`v.goal?.raw["type"]`,
+  `v.goal?.raw["direction"]`). They are read raw, as 04's engine echoes
+  a goal's `type` and `direction`: an unknown word as it is, any other
+  value its `String()` (type `5` reads `"5"`, the JS `5`). The
+  `GoalType` and `GoalDirection` lenses would read an unknown word as
+  nil. `met`, `progress`, `current`, `target`, `min` and `max` keep the
+  init's nils. No direction is filled in, where the engine's own reach
+  fills in `"increase"`: a goal with none reads nil (5.15).
   Otherwise `start = startDate ? String(startDate).slice(0, 10) : '0000-00-00'`,
   `end` likewise `'9999-12-31'`; project → `{ type: 'project', met: total > 0 && done >= total, progress: total ? done / total : null, current: done, target: total, unit: 'milestones', label: `${done} / ${total} milestones`, indeterminate: false }`
   with `done` = manual (`done && !trackerUri`) steps; else `within` = entries
@@ -4146,15 +4160,21 @@ public struct ChallengeMetricDraft: Sendable, Hashable { public var substrate: S
 both carry them); the default is `space ?? SpaceURI.spaceOf(uri)`. The JS
 passes record objects; Swift passes the two fields so one closure serves both
 types. `templateFromTracker` copies raw JSON (a stored `null` stays `null`).
-`GoalStatus` is 04's; the project branch builds one with `type: "project"`,
-`unit: "milestones"`, `label: "<done> / <total> milestones"`.
+`GoalStatus` is 04's, built through its public memberwise init (every
+field defaulted; 04 §3.5). The project branch builds one with `type:
+"project"`, `unit: "milestones"`, `label: "<done> / <total> milestones"`;
+the stopped status is 2.23's. `engine` is the caller's
+`GoalEngine(cal:viewer:)` (04 §3.5).
 
 Since `ddecb23`:
 - 04's `GoalStatus` gains `public var stopped: ChallengeCountProblem? = nil`
   (08's type: `code` `"private"`, `key`, `label`), set only by
   `Challenge.progress` (C-153); every reader of a challenge status
   tests it first (`standingFor`, `boardSelfValue`, `heroReading`; and
-  `challengeFigure` through `indeterminate`).
+  `challengeFigure` through `indeterminate`). The field joins
+  `GoalStatus` with K2.4a (08's type) or K2.8 (`Challenge.progress`);
+  the rest of `GoalStatus` is built (K2.2, `8075ecc8`), and stays
+  Hashable with it.
 - `templateKeys` is 01's `ChallengeTemplate.templateKeys`, which now lists
   `dimension` after `scale` (10 keys). `pickTemplate` then applies 2.23's four
   steps on the raw `JSONObject`; `withWorkout` rebuilds the object so
@@ -4955,12 +4975,12 @@ public enum Permalinks {
 | 3 | `Engagement` extension, `Moderation`, `Notifications`, `EffectiveProfile` | 1, 01 enums, 04 `DateWords`, 05 `OwnRecordsState` | cards, thread, report sheet, You |
 | 4 | `Permalinks` | 01 `SpaceURI`, `TrackerCollection` | router, Universal Links, share paths |
 | 5 | `FeedItem` (+ `buildFeed`, `FeedWords`) | 1, 01 lenses, 04 `formatReading`, `formatDurationPadded`, `GameModel.resultWord`; 07 `Figures`, `FigureHelpers` (`FigureItemFields`); 08 `FieldPrivacy` (`fieldOnBroadcast`, `broadcastFields`, `broadcastValue`, `broadcastRoute`); 09 `Workout` (`isWorkout`, `sportEntry(of:)`, `rowFigure`, `rowReading`) | `FeedService.enrichEntries` (03) must produce this type |
-| 6 | `Challenge` (`challenge.js`) | 01 lenses, 04 `GoalEngine`, `Rollup`; 07 `Units.measureFields`, `Figures.measureFor`, `figureUnit`; 08 `challengeCountProblem`, `stripForTemplate`; 09 `Workout` (`isWorkout`, `storedSportOf`) | Groups, FriendsGroups, store `challengeSelfProgress`, `joinChallengeByClone` |
-| 7 | `ChallengeReadings`, `Groups` (+ `GroupsJoin`, `GroupsDraft`), `ChallengeEdit`, `GroupsNotes` | 4 (none), 6, 04 `JSCalendar`, `DateWords`, `Scale`; 07 `Figures` (the goal helpers, `displayToStoredNumber`, `figureStep`, `figureDecimals`); 09 `Workout` (`sportOf`, `countWords`, `isMovingField`); 05 `Drafts.buildFields` (closure); 04 `GoalPace` (`challengePaceWords`) and `GoalFigureFormatter` (04 §4 step 8, 04 §3.12: `ChallengeReadings.paceLine` and `Groups.challengeFigure` wait on it, P9.2) | Groups screen, challenge page, New challenge, Home rail, intents |
+| 6 | `Challenge` (`challenge.js`) | 01 lenses, 04 `GoalEngine` (04 §4 step 8, built in K2.2), `Rollup`; 07 `Units.measureFields`, `Figures.measureFor`, `figureUnit`; 08 `challengeCountProblem`, `stripForTemplate`; 09 `Workout` (`isWorkout`, `storedSportOf`) | Groups, FriendsGroups, store `challengeSelfProgress`, `joinChallengeByClone` |
+| 7 | `ChallengeReadings`, `Groups` (+ `GroupsJoin`, `GroupsDraft`), `ChallengeEdit`, `GroupsNotes` | 4 (none), 6, 04 `JSCalendar`, `DateWords`, `Scale`; 07 `Figures` (the goal helpers, `displayToStoredNumber`, `figureStep`, `figureDecimals`); 09 `Workout` (`sportOf`, `countWords`, `isMovingField`); 05 `Drafts.buildFields` (closure); 04 `GoalPace` (`challengePaceWords`) and `GoalFigureFormatter` (04 §4 step 8, built in K2.2; 04 §3.12: `ChallengeReadings.paceLine` and `Groups.challengeFigure` read them, P9.2) | Groups screen, challenge page, New challenge, Home rail, intents |
 | 8 | `FriendsOccurrences`, `FriendsFeed` | 5, 3, 04 `CheckinModel`, `DatasetSchema.fieldDisplay`, `TrackerLabels`, `Dates.routeDayWords`, 05 `OwnRecordsState`; 07 `Figures`; 08 `FieldPrivacy`; 09 `Workout` (`sportEntry(of:)`, `routeLabel`, `rowReading`) | Friends feed, activity page |
 | 9 | `FriendsProfile`, `FriendsGroups`, `FriendsBluesky` | 5, 6, 7, 04 `Dates.weekWindow`, `Leveling`, `LevelWords`, `CheckinModel.streak`; 07 `Figures`; 09 `Workout` | profile, Discover, groups strip |
 | 10 | `SpacesCreate`, `SpacesView` | 7 (`fmtFor`, `rankOrder`, `togetherWords`, `boardNote`, `ordinal`), 04 `JSFormat.namesWords`, 08 `privateFieldKeys`, `hasPrivateRoutes`, 1 (`JSText.clampText`) | `SpaceStore.createGroupSteps` (02), Settings spaces, group board |
-| 11 | `ShareText`, `ShareCompose`, `ShareTriggers`, `ShareLog`, `ShareBoard` | 2, 6 (`rankDescriptor`), 01 `AppInfo`, 04 `GoalEngine` (`countFromDay`), `GoalPace.dayText` (04 §4 step 8, P9.3), `Metrics`, `Analytics`, `DatasetSchema.namingField`; 07 `Figures`; 08 `FieldPrivacy` (`broadcastValue`, `broadcastRows`, `routeVisibility`, `rollupInputs`, `goalInputs`); 09 `Workout` and `WorkoutRoute.coarseRoute` (for `AppLinks.ogRouteParam`); 05 `Dashboard` | composer, auto-share (02 `maybeAutoShare`), invites, board share |
+| 11 | `ShareText`, `ShareCompose`, `ShareTriggers`, `ShareLog`, `ShareBoard` | 2, 6 (`rankDescriptor`), 01 `AppInfo`, 04 `GoalEngine` (`countFromDay`), `GoalPace.dayText` (04 §4 step 8, built in K2.2; P9.3), `Metrics`, `Analytics`, `DatasetSchema.namingField`; 07 `Figures`; 08 `FieldPrivacy` (`broadcastValue`, `broadcastRows`, `routeVisibility`, `rollupInputs`, `goalInputs`); 09 `Workout` and `WorkoutRoute.coarseRoute` (for `AppLinks.ogRouteParam`); 05 `Dashboard` | composer, auto-share (02 `maybeAutoShare`), invites, board share |
 | 12 | `Referrals` | 04 `Leveling.badges`, 03 `ReferralService.tiers`, 13 `YouSettings.badgeLook` | Invites page, referral prompt |
 
 Within a step the files are independent. Port each with its tests from section
@@ -6021,15 +6041,21 @@ cards = clusterItems(miraEvening + jonasMorning + miraMorning)
   template → `[ride]`. Scoring `mine` (10-05 10200000 and 5000000, 09-30 8000000) → current 15200, target 100000, not stopped.
 - Computed (scratch Node, NOW_SOCIAL, en-US): `stoppedWords` of `{key hr, label ""}` with `"  "` → `hr is private now, so your
   tracker doesn’t count here.`; `{key "", label ""}` with Ride → `What it counts is private now, so Ride doesn’t count here.`;
-  `" Heart rate "` with `" Ride "` → `Heart rate is private now, so Ride doesn’t count here.`. The stopped status JSON is exactly
+  `" Heart rate "` with `" Ride "` → `Heart rate is private now, so Ride doesn’t count here.`. The stopped status JSON (hrPriv,
+  the challenge's goal `goal('field', 'hr')` with `direction: 'increase'`) is exactly
   `{"type":"reach","met":null,"progress":null,"current":null,"target":null,"min":null,"max":null,"unit":"","direction":"increase",
   "label":"","indeterminate":true,"stopped":{"code":"private","key":"hr","label":"Heart rate"}}`; with no goal type it is the same
-  with `"type":"none"`. `rankDescriptor`: imperial decrease mass → `Lowest lb`; limit volume → `Least fl oz`. `buildTemplate` with
-  an unchanged stored template → the same object. `metric` of a value draft `{distance, mi, 2}` → `{m, 3, distance}`; a dataset
-  challenge whose template names a dimension → no `dimension` key. `readingFormat` (km template) → unit `km`, `fmt(14100)`
-  `14.10`, `target(100000)` `100`; `heroReading(stopped)` → `{nil, "", false}`; `heroReading(…, unit: "")` keeps `""`;
-  `valueFormatter` with a template and no goal → `14.10`; `readingFormat` with no goal and type none → `[14.10, km]`; no template
-  → `unit` nil.
+  with `"type":"none"`; with no `direction` (the bench's own `hrCh`, check-social-models lines 647 and 663) it is the same
+  with `"direction":null` (Swift nil). `rankDescriptor`: imperial decrease mass → `Lowest lb`; limit volume → `Least fl oz`.
+  `buildTemplate` with an unchanged stored template → the same object. `metric` of a value draft `{distance, mi, 2}` →
+  `{m, 3, distance}`; a dataset challenge whose template names a dimension → no `dimension` key. `readingFormat` (km
+  template) → unit `km`, `fmt(14100)` `14.10`, `target(100000)` `100`; `heroReading(stopped)` → `{nil, "", false}`;
+  `heroReading(…, unit: "")` keeps `""`; `valueFormatter` with a template and no goal → `14.10`; `readingFormat` with no goal
+  and type none → `[14.10, km]`; no template → `unit` nil.
+- Computed (Node 22, `TZ=Europe/London`; the session's `k3fold/f06/stopped.mjs`: a Ride form with `hr` private, a challenge goal
+  bound to `hr`, no entries): the stopped status's `type` and `direction` read the goal's raw values (2.23). Type `'sideways'` →
+  `"sideways"`; `''`, `null` or no type → `"none"`; `5` → the JS `5`, Swift `"5"`. Direction `'sideways'` (a limit) →
+  `"sideways"`; `''` → `""`; `null` or none → `null` (Swift nil). Every other key is as in the JSON above.
 
 ### 5.16 Spaces (`SpacesViewTests`, `SpacesCreateTests`; check-spaces **en-GB**)
 
@@ -6294,6 +6320,12 @@ recomputed with the placeholder).
     `163.4 of 20 km`, `since 2 Mar` (en-US `since Mar 2`) in both; the instant `2026-02-30T00:00:00.000Z` → the JS
     `since 2 Mar`, Swift's `stampDay` `''` and so the `createdAt` day, `since 20 Jul` (`since Jul 20`), the figure
     `163.4 of 20 km` either way (Run's first row is 23 Aug).
+  - A `startDate` that is a number or a form 01's `JSDate` refuses (2.19; computed, Node 22, the session's
+    `k3fold/f06/share5.mjs` over the same fixture): `5` or `'5'` → the JS `163.4 of 20 km`, `since 1 May 2001` (en-US
+    `since May 1, 2001`); `'2026-10'` → `47.6 of 20 km`, `since 1 Oct` (`since Oct 1`); `'2026/10/18'` → `0 of 20 km`,
+    `since 18 Oct` (`since Oct 18`). Swift's `stampDay` gives `''` for each, so each reads the `createdAt` day:
+    `163.4 of 20 km`, `since 20 Jul`, post `Run since 20 Jul: 163.4 of 20 km` (en-US `since Jul 20`,
+    `Run since Jul 20: 163.4 of 20 km`).
   - The goal's post (`accountabilityPost` with `event: 'goal'` over the same figure; computed, scratch Node 22,
     `reconcile/r06/goalpost.mjs`): `startDate` 2026-10-12 → post `Hit my goal on Run since 12 Oct: 14.1 of 20 km.`
     (en-US `Hit my goal on Run since Oct 12: 14.1 of 20 km.`), link `value` `14.1 of 20 km since 12 Oct`, card title
@@ -7207,6 +7239,10 @@ check-social-models' `T` and `E`, `pace.mjs`).
 | 2.19, 5.17 | Update (2026-12-17, web `7ad3c23`), the reconcile: the goal's post for a total counting from its start, `Hit my goal on Pages since 1 Dec: 3 of 3.`, its card, and none for a goal counting every entry or a record (2.19); 2 rows (Run's 6 cases over check-sharing's fixture, 02 §5.15's four trackers; en-GB and en-US) | `reconcile/r06/goalpost.mjs`; 02 §5.15 |
 | 2.25, 5.15, For 00 and the README | Update (2026-12-17, web `7ad3c23`), the reconcile: C-237 cited as 00 §7's ruling (owner 04) | 00 §7 C-237 |
 | 4 | Update (2026-12-17, web `7ad3c23`), the reconcile: rows 7 and 11 name 04 §4's step 8 (its table's column), and row 7 says `ChallengeReadings.paceLine` and `Groups.challengeFigure` wait on it | 04 §4 |
+| 2.23, 3.6 | Update (2026-12-18, K2.2 wave 3): the stopped status is 04's public memberwise `GoalStatus.init` (every field defaulted) with `stopped` set on the value, the field joining `GoalStatus` with K2.4a or K2.8 (C-153); its `type` and `direction` read the challenge goal's raw values as 04's engine echoes them (an unknown word kept, any other value its `String()`, no direction filled in), where the Swift line read them through a `.raw` the `GoalType` and `GoalDirection` lenses don't have; 3.6 says `GoalStatus` is built through that init, the rest of it is built (K2.2) and stays Hashable, and `engine` is the caller's `GoalEngine(cal:viewer:)` | `GoalEngine.swift` (`GoalStatus`, `text`, `Direction`), `Goal.swift`, `JSCoercion.swift` at `8075ecc8`; `challenge.js#stoppedStatus`; 04 §3.5; 08's `ChallengeCountProblem`; C-153 |
+| 2.19, 5.17 | Update (2026-12-18, K2.2 wave 3): a `startDate` that is a number or a form 01's `JSDate` refuses (`5`, `'2026-10'`, `'2026/10/18'`) is `''` from Swift's `stampDay`, so Swift counts from and names the tracker's `createdAt` day where the JS reads the day V8 parses; 5.17 gains the row (4 inputs, en-GB and en-US, computed over check-sharing's fixture) | `Dates.swift#stampDay`, `DatesTests` line 445, `GoalEngineTests.countFromRawStarts` at `8075ecc8`; 04 §2.12.1; `k3fold/f06/share5.mjs` |
+| 5.15 | Update (2026-12-18, K2.2 wave 3): the stopped status's JSON names its goal (`direction: 'increase'`), and the bench's own `hrCh` (no direction) gives `"direction":null`; a row of odd goals' `type` and `direction` (10 cases, computed: an unknown word, `''`, `null`, none, `5`) | `k3fold/f06/stopped.mjs`, `stopped2.mjs`; check-social-models lines 647 and 663 |
+| 4 | Update (2026-12-18, K2.2 wave 3): rows 6, 7 and 11 say 04 §4's step 8 is built in K2.2, and row 7's `ChallengeReadings.paceLine` and `Groups.challengeFigure` read `GoalPace` and `GoalFigureFormatter` | 04 §4; `8075ecc8` |
 
 Checked: the seven benches pass on main under London and en-GB:
 check-social-models 470, check-sharing 39, check-friends 77,
@@ -7235,6 +7271,20 @@ four posts match its table word for word in en-US), `phase.mjs` (5
 windows), and `pace237.mjs`, which reprinted 2.25's and 5.15's C-237
 lines unchanged.
 
+The K2.2 wave 3 fold (2026-12-18) read this file against TrackerKit
+`8075ecc8` (04's `GoalEngine`, `GoalPace`, `GoalText`, `GoalForm` and
+`Pace`; 737 tests in 54 suites). The calls 06 makes match the build:
+`GoalEngine.init(cal:viewer:)`, `deriveGoalStatus(_:entries:now:)`,
+`countFromDay(_:agg:tracker:)` (06 passes `agg: "sum"`, so a goal's own
+aggregation is never read there), `GoalPace.dayText(_:now:cal:locale:)`,
+`GoalPace.challengePaceWords(current:target:startDay:endDay:now:fig:whole:reaches:cal:)`
+and `GoalFigureFormatter` (`text`, `amount` defaulting to the figure
+itself, called as `fig(x)`). 06 calls no `GoalPace.reachAggOf`:
+`paceLine`'s and `logShareFigure`'s sum tests are their own and compare
+a string, so a non-string aggregation is no sum in either runtime
+(`['sum'] !== 'sum'`). Every new value above was printed by the JS (Node 22,
+`TZ=Europe/London`, en-GB and en-US; the session's `k3fold/f06/`).
+
 ### For 00 and the README
 
 - **New files and suites:** none. `Groups.challengeFigure` stays in
@@ -7259,3 +7309,9 @@ lines unchanged.
   `ShareLog.logShareFigure`. The README's S0.9 items for 06 (shareLog's
   `since`, `challengeProgressFor`'s shim, the pace's placeholders) are
   done.
+- **K2.2 wave 3 (2026-12-18):** 04's step 8 is built (`8075ecc8`), so
+  what K2.8 reads from it (`GoalEngine` with `countFromDay`, `GoalPace`,
+  `GoalFigureFormatter`) is there; `GoalStatus.stopped` joins with K2.4a
+  (08's `ChallengeCountProblem`) or K2.8 (`Challenge.progress`, C-153).
+  No new files, suites, rulings or owner questions; the new 5.15 and
+  5.17 rows go in `ChallengeTests` and `ShareLogTests`.

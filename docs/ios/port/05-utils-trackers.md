@@ -69,7 +69,9 @@ of it. Section 3.2 says what a switch of account means for this file.
 
 For #177 (web `9c1794f`; P9.2 and P9.3, D-30: By when, checkpoints,
 `startDate`, `countFrom`, Start again, the pace) this file follows web
-`7ad3c23` (main). The presets and the day's benchmark were carried at the
+`7ad3c23` (main is `d56a583`, which is `7ad3c23` plus #179, 09's GPX
+scanner, a change none of this file's web files take: 00's Web baseline).
+The presets and the day's benchmark were carried at the
 merge of `42a9fe7` (`trackerDraft.js#presetGoal`,
 `onboardingPresets.js#buildGoal`, 2.2.12 and 2.33; `kept.js#paceFor`,
 2.16, as 04 2.11.6 has it). The rest is carried at `7ad3c23`: the figure
@@ -3150,7 +3152,12 @@ reads it inside), C-142.
   `'nothing logged yet'`; then `visibilityWords`. Joined `' · '`.
 - `lockNote(count)` = `` `Fixed once you log: ${plural(count, 'entry', 'entries')} already use it. Duplicate the tracker to start fresh.` ``
 - `goalScaleOf(v, goal)`: field + key → that field's `scale || 0`; count or
-  rollup → 0; else `v?.scale || 0`.
+  rollup → 0; else `v?.scale || 0`. Swift: 04's built
+  `GoalText.goalScaleOf(_:_:)` (07's `FigureHelpers.goalStoredScale`
+  for a draft's shape), an `Int` clamped as `fromStored` reads it: a
+  stored `'1'` is 0 and `9` is 6, where the JS returns the raw value.
+  Every reader here (`goalPeriods`, 2.3.12's `goalLineFor`) passes it to
+  `fromStored`, which clamps the same, so the figures agree.
 - `goalMeasure(tracker, entries = [], goal = null)`:
   `num = n => formatNum(Math.round(n * 100) / 100)`.
   time → `{ points: dailyDurationTotals(entries), scale: 0, unit: '', fmt: s => formatDurationPadded(Math.round(s)) }`;
@@ -3170,7 +3177,14 @@ reads it inside), C-142.
   Points and scale stay in record (base) units; only `unit` and `fmt` read
   as the reader does. Metric owner, measured Run (5 km stored `5000000`):
   `{ unit: 'km', scale: 3, measured: true, figure: {} }`, `fmt(20000)` =
-  `'20.00'`; the bench's imperial viewer reads `'12.43'`.
+  `'20.00'`; the bench's imperial viewer reads `'12.43'`. The number
+  branch passes `{}` whatever the goal's `basis`, so a count goal on a
+  measured amount reads `'km'` or `'mi'` too; a measured column or total
+  reads `'kg'` or `'lb'` (5.6). Swift: `.unit` is 04's built
+  `GoalText.goalUnit(_:_:viewer:)` (04 2.10.5, the same rule in
+  `viewer`'s units), and `TrackerSettings.goalMeasure` takes its `unit`
+  from it, so a goal's bars here and its words (04's `goalWords`,
+  `Reach 20 km`) print one unit.
 - `goalPeriod(goal)`: none → `'week'`; streak/limit →
   `{ daily: 'day', weekly: 'week', monthly: 'month', yearly: 'year' }[freq || 'daily'] || 'day'`;
   `period === 'rolling'` → `'week'`; `period` → it; else
@@ -4281,6 +4295,25 @@ goalPlanSections(tracker, entries, { now } = {}):
   head prints it (`headCarriesGoal`) or with no plan. A goal counting
   from its start reads over its own days (`period: 'since'`), which no
   metric's period matches, so no tile yields to it.
+- **An aggregation that isn't a string (Swift).** 04's
+  `GoalPace.reachAggOf` gives `""` for a goal whose `aggregation` isn't a
+  string (`['sum']`, `5`: 04 2.21.2, the value `Plan.agg` holds), where
+  the JS gives the value itself, which equals no word. So `agg` is never
+  read as `"sum"`: 04's `GoalEngine.countFromDay(g, agg: "", tracker:)`
+  is `""` (the engine's `countFromDay` reads no units, so any viewer
+  gives the same day) and the period is `.metric(.all)`, as the JS's
+  `['sum'] !== 'sum'` gives `'all'`: such a goal doesn't count from its
+  start. The dataset and value branches turn `agg` into a
+  `FigureAggregation`: `'*'` is `.perDay`, a `MetricAggregation` raw
+  value is `.metric(_:)`, and anything else (`""`, or a word no metric
+  has, such as `'total'`) is none, so `planFigureSpec` returns nil there.
+  The JS returns a spec carrying that value, and it repeats no metric:
+  `repeatsFigure`'s last line compares it with the metric's aggregation,
+  and a metric whose aggregation isn't one of 07's
+  `METRIC_AGGREGATIONS` is broken (07 `metricProblem`), which
+  `metricTiles` skips before it asks. The page's skip is its only reader
+  and a null spec repeats nothing, so the tiles are the same (5.5.2). The
+  count branch reads no `agg`.
 - **The clock.** `goalPlanSections`' `again` and every pace word read
   `now`; Start again's own toast (12) reads this file's `goalRowWords`
   (2.5.1) on the real clock in JS, `now` in Swift (C-31).
@@ -11259,13 +11292,19 @@ Swift's `period` is `FigurePeriod`, `.metric(.all)` or `.since`):
 | `pagesOf({ reach, count 10, ...dated })` | `{ basis: 'count', aggregation: 'count', period: 'all', choice: null }` |
 | `pagesOf({ reach, rollup vol, sum 500, ...dated }, { rollups: [vol = pages * 2] })` | `{ basis: 'rollup', field: 'vol', aggregation: 'sum', period: 'all', choice: null }` |
 | `clockOf({ reach, sum 36000, ...dated })`; with `countFrom 'start'` (computed) | `{ basis: 'value', aggregation: 'sum', period: 'all', choice: null }`; `period: 'since'` |
+| `pagesOf({ reach, field pages, aggregation: ['sum'], 500, countFrom: 'start', startDate: dayStamp('2026-06-01'), ...dated })`; `aggregation: 5` (computed) | JS `{ basis: 'field', field: 'pages', aggregation: ['sum'], period: 'all', choice: null }` (and `5`); Swift nil (`reachAggOf` `""`, `countFromDay` `""`) |
+| the same with `aggregation: '*'` (computed) | `{ basis: 'field', field: 'pages', aggregation: '*', period: 'all', choice: null }`; Swift `.perDay`, `.metric(.all)` |
+| `clockOf({ reach, aggregation: ['sum'], 36000, countFrom: 'start', startDate: dayStamp('2026-07-01'), ...dated })` (computed) | JS `{ basis: 'value', aggregation: ['sum'], period: 'all', choice: null }`; Swift nil |
 
 The page's metric tiles over `pagesOf` with `metrics [all = Pages in
 all (field pages, sum, all), wk = Pages this week (field pages, sum,
 week), rows = Books (count, all)]` and `skip: [figureSpec(head),
 planFigureSpec(tr)]`: the field goal → `['wk', 'rows']`; a row count's
 → `['all', 'wk']`; the field goal counting from its start → `['all',
-'wk', 'rows']`; no plan → `['all', 'wk', 'rows']`.
+'wk', 'rows']`; no plan → `['all', 'wk', 'rows']`. Computed: the field
+goal with `aggregation: ['sum']`, with or without `countFrom: 'start'`
+→ `['all', 'wk', 'rows']` (nothing yields); with `aggregation: '*'` →
+`['wk', 'rows']` (the per-day spec repeats the sum in all).
 
 `amountPlan` with `countFrom` (computed; London, `now = new Date(2026,
 11, 17, 12)`, the Books fixture as above under the preview DID with
@@ -11334,14 +11373,20 @@ Node 22, `r05/refusal.mjs`, the same under `TZ=America/Los_Angeles` and
   the same with `direction: 'increase', basis: 'value', cadence: { frequency: 'weekly' }`,
   and the same keys in another order; NOT equal with `targetValue: 201`.
 - `goalEquals` and the cadence (since `7ad3c23`, #177; computed, London;
-  `cad = { frequency: 'daily', timesPerPeriod: 1 }`; the first two rows
+  `cad = { frequency: 'daily', timesPerPeriod: 1 }`; the first three rows
   are also check-tracker-form.mjs:2022 "goal form: a reach keeps its
-  cadence while it reads the same (goalFormFrom → goalFromForm)"):
+  cadence while it reads the same (goalFormFrom → goalFromForm)", L2038,
+  L2052 and L2029, and 04 5.14's `goalEquals` rows, which 04's
+  `GoalFormTests` leaves to `TrackerSettingsTests`; the third runs
+  through 04's built `GoalForm` in the bench's counter context, `cctx =
+  goalContext({ type: 'reach', substrate: 'number', inputMethod:
+  'counter', scale: 0, unit: 'glasses' })`):
 
 | `a` | `b` | `goalEquals(a, b)` |
 |---|---|---|
 | `{ reach, latest, increase, targetValue 8, cadence { frequency: 'daily' } }` (bench `water`) | the same, `cadence: undefined` | `false` |
 | `{ reach, sum, increase, targetValue 200, cadence { frequency: 'weekly' } }` (bench `run`) | the same, `cadence: undefined` | `true` |
+| `water`, as in the first row | `goalFromForm(goalFormFrom(water, cctx), cctx, water)` (04 `GoalForm`; "so Save isn’t offered for nothing") | `true` |
 | `{ reach, latest, targetValue 8, cadence: cad }` | the same without `cadence` | `false` |
 | `{ reach, targetValue 8, cadence: cad }` (no aggregation) | the same without `cadence` | `false` |
 | `{ reach, latest, targetValue 8, cadence: cad }` | the same with `cadence { frequency: 'weekly', timesPerPeriod: 1 }` | `false` |
@@ -11394,6 +11439,9 @@ Node 22, `r05/refusal.mjs`, the same under `TZ=America/Los_Angeles` and
 | `settingsSummary(mr, [])` | `'Number · km · nothing logged yet · public'` | `'Number · mi · nothing logged yet · public'` |
 | `configLine(mr, [], 'number', 'value')` | `{ config: ['Number', 'Value', 'km'], status: [] }` | `['Number', 'Value', 'mi']` |
 | `goalMeasure(mr, [], { type: 'reach', aggregation: 'sum', targetValue: 20000000 })` | `unit 'km'`, `scale 3`, `measured true`, `fmt(20000)` `'20.00'` | `unit 'mi'`, `fmt(20000)` `'12.43'` |
+| `goalMeasure(mr, [], { type: 'reach', basis: 'count', targetValue: 20 })` (computed, `k3fold/f05/vec17c.mjs`) | `unit 'km'`, `scale 3`, `measured true`, `figure {}`, `fmt(20000)` `'20.00'` | `unit 'mi'`, `fmt(20000)` `'12.43'` |
+| `goalMeasure(form, [], { type: 'reach', basis: 'field', key: 'w', aggregation: 'sum', targetValue: 1000000 })` (computed) | `unit 'kg'`, `scale 0`, `measured true`, `figure { field: 'w' }`, `fmt(100000)` `'100.0'` | `unit 'lb'`, `fmt(100000)` `'220.5'` |
+| `form` with a total `{ key: 'vol', label: 'Volume', expr: 'w * 2', dimension: 'mass', unit: 'g', scale: 1 }`: `goalMeasure(…, [], { type: 'reach', basis: 'rollup', key: 'vol', aggregation: 'sum', targetValue: 1000000 })` (computed); the total without its `dimension`, `unit` and `scale` | `unit 'kg'`, `measured true`, `figure { field: { rollup: 'vol' } }`, `fmt(100000)` `'100.0'`; `unit ''`, `measured false`, `figure null`, `fmt(100000)` `'100,000'` | `unit 'lb'`, `fmt(100000)` `'220.5'`; the same as metric |
 | `fieldDetail(form.value.fields[0], form)` (and without the tracker) | `'kg'` | `'lb'` |
 
   The base unit (`'m'`, `'g'`) never shows. The F-models group's measured
@@ -14363,6 +14411,10 @@ its Swift names (fact 36). The pace's rules and words are 04's (04 2.21 `goalPac
 | this Update's For 00 and the README | Critic (2026-12-18): the build plan bullet names `CheckinFlow` K2.4a's (04 §4 step 20, wave 4), not K2.3's; its pace and 04 §5.4's `pace:` rows land once K2.5 builds `TrackerPage.paceReading` and `paceClause`. | README's K2.3 and K2.4a items; 04 §4 step 20 and its 7108-7116 note |
 | 2.3.1 | Critic (2026-12-18): the note after `KINDS` states what is: a form's line is `'Lifts, meals'`, and trackerDraft's `OPTION_GROUPS` says `'Workouts, meals'` for `multifield`, which nothing on screen reads; the old value with its commit and the two "still"s go. The facts are unchanged. | `trackerForm.js` L156, `trackerDraft.js` L491 at `7ad3c23`; `optionForPreset` and `OPTION_GROUPS`' `sub` read only by `check-tracker-models.mjs` L1174-L1176 |
 | 3.3 | Critic (2026-12-18): the note after `EntryActions` names `ToastKind` and `ToastAction` as 02's `Store/ToastCenter.swift` types (00 §3.12), declared at file level beside `ToastCenter`, so `deleteEntry`'s `toast` closure names both unqualified; 11 draws the toasts and declares neither. This settles the Toasts item of the Verification log's cross-spec conflicts. | 00 §3.12 (`Store/ToastCenter.swift`: `ToastKind`, `ToastAction` with `public init(label:perform:)`); 02 §3.1's `ToastCenter.swift` line and §3.8 |
+| 2.4 | Update (2026-12-18, K2.2 wave 3): `goalScaleOf`'s Swift is 04's built `GoalText.goalScaleOf(_:_:)` (07's `FigureHelpers.goalStoredScale` for a draft's shape), an `Int` clamped as `fromStored` reads it (`'1'` is 0, `9` is 6, where the JS returns the raw value); every reader here (`goalPeriods`, `goalLineFor`) passes it to `fromStored`, so the figures agree. `goalMeasure`'s number branch passes `{}` whatever the goal's `basis`, so a count goal on a measured amount reads `'km'` or `'mi'`, a measured column or total `'kg'` or `'lb'`; `.unit` is 04's built `GoalText.goalUnit(_:_:viewer:)`, and `TrackerSettings.goalMeasure` takes its `unit` from it. | `trackerSettings.js` L80-L84, L98-L131, L199-L213; `trackerForm.js` L1460; `GoalText.swift` (`goalScaleOf`, `goalUnit`) and `FigureHelpers.swift` (`goalStoredScale`) at `8075ecc8`; `GoalTextTests.measuredUnitsAndPace`, `goalScaleOfReadsTheGoalsFigure`; 04 2.10.5; Node 22, London (`k3fold/f05/vec17.mjs`, `vec17c.mjs`) |
+| 2.5.14 | Update (2026-12-18, K2.2 wave 3): `planFigureSpec` with an aggregation that isn't a string: 04's `GoalPace.reachAggOf` gives `""`, so `countFromDay` is `""` and the period `.metric(.all)` (the goal doesn't count from its start), as in the JS; `agg` becomes a `FigureAggregation` (`'*'` `.perDay`, a `MetricAggregation` raw value `.metric(_:)`, anything else none, and then the dataset and value branches give nil, which the page's skip reads as it reads the JS's spec that repeats no metric); `countFromDay` is 04's `GoalEngine`'s, which reads no units there. | `trackerPage.js` L864-L873, L1161, L1233-L1241; `goalPace.js` L63-L67; `goals.js` L200-L205; `trackerMetrics.js#metricProblem` L272-L283; `GoalPace.swift` (`reachAggOf`, `Agg`) and `GoalEngine.swift` (`countFromDay`) at `8075ecc8`; `GoalPaceTests.anAggregationThatIsNotAString`; 04 2.21.2; Node 22, London (`k3fold/f05/vec38.mjs`) |
+| 5.5.2 | Update (2026-12-18, K2.2 wave 3): three computed `planFigureSpec` rows (a form's goal on pages with `aggregation: ['sum']` or `5`, counting from its start; the same with `'*'`; a clock's `['sum']`) and their tiles (`['all', 'wk', 'rows']`; with `'*'`, `['wk', 'rows']`). | Node 22, London, `NOW` 2026-12-17 12:00 UTC (`k3fold/f05/vec38.mjs`, over check-goal-pace's `pagesOf`, `clockOf`, `PAGE_ROWS` and the tiles' `metrics`, L410-L417, L649-L657) |
+| 5.6 | Update (2026-12-18, K2.2 wave 3): the cadence table's first rows are 04 5.14's `goalEquals` rows, which 04's `GoalFormTests` leaves to `TrackerSettingsTests`, with a third row, the counter's round trip through 04's built `GoalForm` (`true`); three computed `goalMeasure` rows (a count goal on `mr`, the `w` column, a measured total and the same total without its dimension). | check-tracker-form.mjs L2022-L2052 (L2029, L2038, L2052); 04 5.14; Node 22, London (`k3fold/f05/vec17.mjs`, `vec17c.mjs`) |
 
 **Benches run, all green (Node 22, `TZ=Europe/London` unless the bench
 pins its own):** `check-goal-pace` 405, `check-trackers` 848,
@@ -14499,3 +14551,12 @@ and 5.15 gives both zones).
   `Library.libraryConnection(_:)` as `ConnectionConfig(raw:)`;
   `recordLocalDate(_:dateField:cal:)` and `getByPath(_:_:)` are as 14
   calls them.
+
+### Merge (2026-12-18: main d56a583, #179's GPX scanner)
+
+Main moved from `7ad3c23` to `d56a583` with #179: `routeParse.js`'s GPX
+tokenizer became a linear scanner (with a TEST-ONLY `gpxTokensForTest`),
+`check-routes.mjs` gained two groups, and `data-map.md` §4.10's routes row
+names the new export; 09 alone cites those parts (00's Web baseline). None
+of this spec's web files changed, so nothing in it changes but the front
+matter, which now names main (`git diff 7ad3c23e d56a5833`).
