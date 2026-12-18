@@ -407,7 +407,7 @@ Ledger: `sentEndpoint(did)`, `sentFingerprint(did, checkinId, endpoint)`,
 | `POST /oauth/logout` | Bearer | `signOut`, `signOutAccount` (another account's token) | yes |
 | `GET\|POST /oauth/proxy` | Bearer | every XRPC call | yes |
 | `POST /oauth/upload-blob` | Bearer | `agent.uploadBlob` | yes (an image MIME only, §2.4.6) |
-| `POST /oauth/step-up` | Bearer | `requestAccess` (P10: the Books and Films sheet, through `useWriteAccess`) | yes (the native redirect covers it since S0.5, §2.5) |
+| `POST /oauth/step-up` | Bearer | `requestAccess` (P10: the Books and Films sheet, through `useWriteAccess`) | yes (the native redirect covers it, §2.5) |
 | `POST /spaces/read` | Bearer | `readSpace` | yes |
 | `POST /moderation/report` | Bearer | `submitReport` | yes |
 | `GET /push/config` | none | `getPushConfig` | no (local notifications) |
@@ -971,7 +971,7 @@ library's message matches `/not declared in the client metadata/i`: the
 account's server still holds metadata that doesn't name a wanted collection) and the scope was
 not already the base, it is called once more with the base scope: a sign-in
 never fails on an outside collection. The redirect check is
-`isAllowedRedirect` since S0.5 (§2.5). The native app sends nothing new:
+`isAllowedRedirect` (§2.5). The native app sends nothing new:
 the scope is the backend's choice (§5.17), for either native kind.
 
 #### 2.4.2 `GET /oauth/callback` (the AS redirects the browser here)
@@ -1411,7 +1411,7 @@ Checks, in order:
 | no/invalid Authorization header | 401 | `{ success:false, error:'Missing or invalid authorization header' }` (no code) |
 | session store transient failure | 503 | `{ success:false, error:'Session validation temporarily unavailable, please retry', code:'VALIDATION_TRANSIENT_ERROR' }` |
 | token unknown/expired | 401 | `{ success:false, error:'Invalid or expired session', code:'FRONTEND_SESSION_INVALID' }` |
-| no redirect, or `!config.isAllowedRedirect(redirect)` (S0.5: the web frontend or an exact native address of either kind; before, `isAllowedFrontend`, so a native callback was refused) | 400 | `{ success:false, error:'Invalid redirect_uri. Must be an allowed frontend URL.', code:'BAD_REDIRECT' }` |
+| no redirect, or `!config.isAllowedRedirect(redirect)` (the web frontend or an exact native address of either kind) | 400 | `{ success:false, error:'Invalid redirect_uri. Must be an allowed frontend URL.', code:'BAD_REDIRECT' }` |
 | `collections` empty after de-duplication (a non-array reads as empty) | 400 | `{ success:false, error:'Name at least one collection.', code:'NO_COLLECTIONS' }` |
 | more than 10 (`MAX_PER_REQUEST`) | 400 | `{ success:false, error:'Ask for at most 10 collections at a time.', code:'TOO_MANY' }` |
 | an outside NSID `connectRefusal` refuses (the app's 23 own collections are dropped quietly first) | 400 | `{ success:false, error:"Can't connect <nsid>.", code:'COLLECTION_REFUSED', collection, reason: 'not-an-nsid' \| 'app-namespace' \| 'reserved' }` |
@@ -2929,7 +2929,7 @@ Implementation notes (all §2.2/§2.3 rules hold verbatim):
   `collection = data.collection` when a non-empty string (for any code, so a
   `COLLECTION_REFUSED` carries it); thrown. Else `already == true` or no
   `authUrl` → `.already`; else `.authURL`. Never `noteSuccess`. The backend
-  takes the native address on step-up since S0.5 (§2.5 "Step-up from the
+  takes the native address on step-up (§2.5 "Step-up from the
   app", §5.17); a backend whose lists don't name it answers 400
   `BAD_REDIRECT`.
 - `resolveAuthURL`: a non-2xx answer throws `XRPCError(status:, code:
@@ -4374,7 +4374,7 @@ no Supabase (so nothing wanted or registered; scratch `be/stepup176.cjs`),
 6. **Web origin on iOS**: invite links, `/s` share URLs and OG image URLs need the web app's public origin (`VITE_APP_URL`); confirm the production URL and whether those links should open the iOS app as universal links.
 7. **AppView/PLC overrides**: expose the custom AppView and PLC directory settings in iOS Settings (the web reads them from localStorage only)?
 8. **`or` filter quoting**: block exclusion embeds the viewer DID unquoted in `or=(did.eq.<did>,…)`; a `did:web` with dots may parse differently in PostgREST. Keep parity or quote?
-9. **Write access to another app's records on iOS** (#166, I-60): settled by P10 (D-31). The Books and Films sheet calls `useWriteAccess` with Bookhive's one collection or Popfeed's four (§2.2 "Step-up"), so the app ports the API and that screen (14 §2.11), as the web does. Nothing is left to decide here; the backend's native return covers `step-up.js` since S0.5 (§2.5 "Step-up from the app").
+9. **Write access to another app's records on iOS** (#166, I-60): settled by P10 (D-31). The Books and Films sheet calls `useWriteAccess` with Bookhive's one collection or Popfeed's four (§2.2 "Step-up"), so the app ports the API and that screen (14 §2.11), as the web does. Nothing is left to decide here; the backend's native return covers `step-up.js` (§2.5 "Step-up from the app").
 
 ---
 
@@ -5240,6 +5240,7 @@ backend's own modules and stubs (`be/stepup176.cjs`).
 | 2.2, 2.2a | Critic (2026-12-18): §2.2a moved whole, word for word, from the middle of §2.2's tail to just before §2.3, so `hadSession`, Status emission rules, Grants and Step-up end §2.2 and every "§2.2 "Grants"" and "§2.2 "Step-up"" cite lands on its block: here §1.1's `grantAllowsWrite`, `hasWriteAccess` and `requestAccess` rows, §2.3, §3.4's `AuthSession` comments, §5.17 and §6 question 9; elsewhere the README's "Web faults for the owner" lead and its session log's 2026-12-18 entry, and 14's §1.8 `useWriteAccess.js` row and §2.11's step-up bullet. Every "§2.2a" cite (the accounts, `switchTo`, the in-process swap, the sign-in lookup) still lands on §2.2a. No word in either section changed; nothing in them said "above" or "below" of the other. | H12; `git show cd6cab1b^:docs/ios/port/03-services.md` (`hadSession` and Status emission ended §2.2) |
 | 2.2, 2.2a | Critic (2026-12-18): the fourth pass. Three sentences state what is, the facts unchanged: §2.2 "Grants" says sign-in asks for the base scope (§2.4.14), never `transition:generic`; the step-up's iOS paragraph says `step-up.js` checks `isAllowedRedirect`, so the exact native address of either kind is accepted (no "since S0.5", no earlier answer; §2.4.13's table keeps the 400 `BAD_REDIRECT` for any other address); §2.2a says `useAuth.signOutEverywhere` (the account you're in) resolves `{ ok, next }`. | J5; `backend/lib/scopes.js` L7-L11 (BASE); `backend/api/oauth/step-up.js` L84-L85; `src/hooks/useAuth.js` L187 |
 | Log (the §2.2a move's row) | Critic (2026-12-18): the fourth pass. That row names the outside cites of §2.2 by their blocks (the README's "Web faults for the owner" lead and its session log's 2026-12-18 entry; 14's §1.8 `useWriteAccess.js` row and §2.11's step-up bullet) in place of line numbers, which other edits move; its line numbers had been taken before two lines were added above each. | J3; `grep -nE '03[^0-9]{0,3}§ ?2\.2([^0-9a]\|$)'` over `docs/ios/README.md` (L1393, L1783) and 14 (L325, L1136) as they stand |
+| 1.1, 2.4.1, 2.4.13, 3.4, 6 | Critic (2026-12-18), the fifth pass: the step-up's native return is stated as what is (no "since S0.5", no earlier answer), as §2.2 states it; §5.17's vectors keep their "(before S0.5)" answers, which they record | `step-up.js` L84-85 at `7ad3c23` |
 
 A second reading recomputed every added row with the same harnesses
 (§5.17's 11 `hasWriteAccess` rows, 5 precedence cases, `ask()`'s four

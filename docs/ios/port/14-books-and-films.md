@@ -133,8 +133,9 @@ sections 6 to 11 were computed the same way, from the same fixtures
    History, not linked (the request carries no account), App
    Functionality, not tracking, once the owner confirms I-12's third
    item, whose default is to declare it; until then its manifest
-   dictionary waits in the XML comment with the other types I-12 waits
-   on (00 §2's privacy manifests row, C-80; 25 §10.4). F7.3 settles
+   dictionary waits in an XML comment of its own in 25 §10.4's manifest,
+   as the other types I-12 waits on wait in theirs (00 §2's privacy
+   manifests row, C-80; 25 §10.4). F7.3 settles
    I-12's label confirmations with the owner; with no answer by then,
    it goes in on its default (C-80).
 8. **Writing needs the step-up.** Books writes `buzz.bookhive.book`;
@@ -4145,6 +4146,7 @@ files.
 | §3.8 | Critic (2026-12-18): `listAll`'s params are `QueryValue`s: `.string(did)`, `.string(collection)`, `.int(100)`, `cursor.map(QueryValue.string)` (nil on the first page, so no `cursor` pair, as the JS's `...(cursor ? { cursor } : {})`). | critic F14; `libraryService.js` L26; 03 §3.3, §3.5 (`RepoAgent.query`); `Net/HTTPTransport.swift` as built |
 | §5.6 | Critic (2026-12-18): rows 9 to 11 call 05's Swift: `OneTap.action(for:entries:running:now:cal:)` (00 §5's name table) with §5.0's `NOW` and `cal`; `TrackerForm.pickKind(.empty, .books, viewer: V)` and `TrackerForm.previewModel(…, viewer: V)`, as 05's 5.3 writes them; `V` = `UnitsViewer(system: .metric, did: nil)` (metric, imperial and no system give the same three results). Expected values unchanged. | critic F15; 00 §5 (row 12); 05 §3's `TrackerForm`, §5.3; check-library L382 to L390; scratch `critic/fix/x14/v.mjs` |
 | §0 fact 7 | Critic (2026-12-18): F7.3 settles I-12's label confirmations with the owner; with no answer by then, Search History's dictionary goes in on its default (declared, not linked), as 00 C-80 and the README's step 5 and F7.3 say. | critic H8, H2 (14's part); 00 §2's privacy manifests row, C-80; README step 5, F7.3 |
+| §0 fact 7 | Critic (2026-12-18), the fifth pass: Search History's dictionary waits in an XML comment of its own in 25 §10.4's manifest, as the fragment has it | 25 §10.4 |
 
 ### For 00 and the README
 

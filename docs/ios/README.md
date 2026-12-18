@@ -110,8 +110,8 @@ checked, 79 corrections. Every spec ends with its own verification log.
      §2.8) count. Default: declare it, not linked, App Functionality, not
      tracking. It is declared once the owner confirms (C-80, 00 §2's
      privacy manifests row); until then its manifest dictionary sits in
-     25 §10.4's XML comment with the user-content types' (I-12's first
-     confirmation). 25 §10.4 holds the row, 25 §12 the question; 24 §9.5
+     an XML comment of its own in 25 §10.4, as the user-content types'
+     (I-12's first confirmation) sit in theirs. 25 §10.4 holds the row, 25 §12 the question; 24 §9.5
      points there. It blocks nothing: F7.3 settles I-12's label
      confirmations with the owner, and with no answer by then the
      dictionaries waiting on I-12 in 25 §10.4's XML comment go in on
@@ -1815,5 +1815,12 @@ Things the research could not confirm without Xcode. Each spec's
     from the first release, as 00 I-12 and 25 §12 say, and says that F7.3
     settles the two label confirmations, with no answer by then both
     going in on their defaults (C-80).
+  - Critic (2026-12-18), the fifth pass: Search History's dictionary
+    waits in an XML comment of its own in 25 §10.4's manifest, as the
+    fragment has it, and step 5, 14 §0 fact 7 and 25's table row say so;
+    25's log says §10.4 gives the app's whole `NSPrivacyCollectedDataTypes`
+    (00 §2's row the manifest's other keys); 03 states the step-up's
+    native return as what is in §1.1, §2.4.1, §2.4.13, §3.4 and §6, with
+    no "since S0.5".
   - Left: K2.2's wave 3 (step 8, `GoalEngine` and `GoalPace`) and steps
     9 and 10. Still no app code, and nothing has run on a Mac.
