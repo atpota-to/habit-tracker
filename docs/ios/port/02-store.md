@@ -4788,6 +4788,8 @@ What a sign-out of another account removes and keeps: §2.30.
 // @Observable rule: ONE stored property per `var` declaration. A multi-binding
 // declaration (`var a = 1, b = 2`) does not compile under the Observation macro
 // (swiftc 6.4: "declaration name '_b' is not covered by macro 'ObservationTracked'").
+// Each class below has an explicit `public init` (00 §3's preamble lists them: a class's implicit
+// init() is internal); ToastCenter's is 00 §3.12's `init()`.
 @MainActor @Observable public final class SyncStatus {
   public static let waitInterval: Duration = .milliseconds(3000)   // WAIT_MS
   public private(set) var online = true
@@ -4811,6 +4813,7 @@ public struct ToastAction: Sendable { public let label: String; public let perfo
     public let action: ToastAction?; public let dismissible: Bool
     public var leaving = false }                                    // dismissed: drawn fading out for leaveInterval, then removed
   public private(set) var toasts: [Toast] = []
+  public init()                                                     // the app constructs it (00 §3 preamble, §3.12)
   @discardableResult public func push(_ message: String, _ kind: ToastKind = .info, ttl: Duration? = .milliseconds(3500),
                                       action: ToastAction? = nil, dismissible: Bool = true) -> Int
       // nil/zero ttl: no timer, stays (with or without an action); with an action: life = max(ttl, actionTTL)
@@ -7476,6 +7479,7 @@ toasts and the composer hand-off stubbed, the post's agent faked.
 | 3.1, 3.2 | Critic (2026-12-18): `StoreTypes.swift` declares no `SessionConflict`: the type, with its nested `Stop`, is 04's (`Util/Analytics/Analytics.swift`, built at K2.2 wave 1), and `timerConflicts` holds it; a second public type of the name would not compile in TrackerKit. | 00 §3.16, §4.1, §5, C-20; `Analytics.swift` at `cbf4c1d3` |
 | 3.1, 3.2 | Critic (2026-12-18): `StoreTypes.swift` declares neither `ToastKind` nor `HapticKind`. `ToastKind` is `Store/ToastCenter.swift`'s (00 §3.12), and that file's line names it; `HapticKind` is 05's `HapticIntent` (`Util/Platform/HapticIntent.swift`), which the store's `haptic` closure (§3.4) takes. A copy here would put two public enums of one name in TrackerKit. | 00 §3.12, §3.13, §4.1 (the StoreTypes and `HapticIntent` rows), §5 (`HapticKind` → `HapticIntent`) |
 | 3.1, 3.8 | Critic (2026-12-18): §3.8 declares `ToastKind` and `ToastAction` at file level in `Store/ToastCenter.swift`, beside `ToastCenter`, copied from 00 §3.12: `ToastAction` is not nested in the class and has `public init(label:perform:)`, so the app and 05's toast closures name it unqualified and another module can build one. §3.1's `ToastCenter.swift` line names both. Type-checked with `swiftc` 6.4.1 `-swift-version 6`: a second module builds a `ToastAction`, pushes it and runs it. | 00 §3.12, §3's preamble (a `public init` for what another module constructs); 05 §3.3 |
+| 3.8 | Critic (2026-12-18): `ToastCenter` declares `public init()` as 00 §3.12 does, so the app can construct it; the block's first comment says each of its classes has an explicit `public init`, as 00 §3's preamble lists them (their parameters are not fixed here). Type-checked with `swiftc` 6.4.1 `-swift-version 6`: a second module builds `ToastCenter()` and pushes a toast; without the `init`, "'ToastCenter' initializer is inaccessible due to 'internal' protection level". | 00 §3.12, §3's preamble |
 
 A second reading recomputed every added row with the same set-up
 (§5.15's 15, §5.20's 14 and L345's two, §5.33's 11) and ran

@@ -4276,10 +4276,10 @@ checkpoint, and a goal that had one keeps its start.
 5. **Remove** drops the row, moves focus to the Remove of the card now at
    that place, else the one before it, else Add, and toasts `Removed
    {name}` (the trimmed name, else `Checkpoint {i+1}`; `.info`, ttl 6,
-   `ToastAction(label: "Undo")`). A second Remove dismisses the first
-   Undo, and leaving the form dismisses it. Undo puts the row back at
-   `min(i, count)` unless 12 are there already (then nothing), and focuses
-   its amount.
+   `ToastAction(label: "Undo", perform:)`). A second Remove dismisses the
+   first Undo, and leaving the form dismisses it. Undo's `perform` puts
+   the row back at `min(i, count)` unless 12 are there already (then
+   nothing), and focuses its amount.
 6. **Opened with one added** (§10.1's `addCheckpoint` request): once the
    form has taken its first, normalising emit, the next run-loop turn adds
    one as Add does and then consumes the request, so it adds exactly once.
@@ -6973,6 +6973,7 @@ the cross-spec critics' findings for this file (scratch
 | §10.9 | Critic (2026-12-18): a hand-built connection that matches a library's is open in this file's §12.4 and 14 §11 (14 has no §12) | 12 §12.4; 14 §11 item 3 |
 | For 00 and the README | Critic (2026-12-18): P9.2's "Other specs must carry" bullet asks 10 for `ProgressBar(mark:)` and `SolidHero`'s `progress.mark` alone; the `.onCard` card is `settings/Form.module.css`'s, a screen's style §10.6 draws itself, and 10 carries no such primitive | 10's update log (`7ad3c23` round: "Not this file's: the `.onCard` card"); 12 §10.6 "The plan" item 3 |
 | Front matter, §7.14 | Critic (2026-12-18): an Undo toast's action is `ToastAction(label: "Undo", perform:)`, the label 00 §3.12 and 02 §3.8 declare (00 §5 maps `tone:` and seconds, not `run:`) | 00 §3.12; 02 §3.8 |
+| §10.6 | Critic (2026-12-18): the checkpoint Remove toast's action is `ToastAction(label: "Undo", perform:)` too, the one init 00 §3.12 and 02 §3.8 declare (`perform:` has no default), its `perform` the Undo item 5 states | 00 §3.12; 02 §3.8; `GoalPlanFields.jsx#remove` lines 170 to 190 at `7ad3c23`; the fourth-pass critic's J1 |
 
 ### For 00 and the README
 

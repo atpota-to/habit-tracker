@@ -1327,10 +1327,12 @@ with their defaults in
   I-13's default follows: the `health` key on the record for everyday types,
   on the device for sensitive ones. Still open: I-42 (which types are
   sensitive) to I-46 (a sensitive tracker's public shape), and three
-  confirmations inside I-12 (declare Health and Fitness and the user-content
-  types on the privacy label now; the App Review fallback; declare Search
-  History for the book and film searches, not linked), each with its
-  default.
+  confirmations inside I-12 (declare the user-content types on the privacy
+  label from the first release, beside Health and Fitness, which C-80
+  declares then; the App Review fallback; declare Search History for the
+  book and film searches, not linked), each with its default; F7.3 settles
+  the two label confirmations with the owner, and with no answer by then
+  both go in on their defaults (C-80).
 - **I-6 (decided 2026-10-20) Supporting the app on iOS: in-app
   subscriptions through StoreKit (24).** Monthly and yearly, the badge only,
   no Stripe, Patreon or web link on iOS. Still open: I-47 (plan B if App
@@ -1793,5 +1795,25 @@ Things the research could not confirm without Xcode. Each spec's
     Location's, which waits there too, is not among them. This log's
     first-pass bullet gives that pass's Phase 2 intro, the second-pass
     bullet its own change to it.
+  - Critic (2026-12-18), the fourth pass: 25 §10.4's manifest writes out,
+    in its XML comments, every dictionary that waits: I-12's first item's
+    four, Search History's, Precise Location's (once a build can write a
+    route, on I-106's default) and Purchase History's (from N6.5, with 24
+    §9.5's values; the lead-in names 24 §9.5 for its label row); its For
+    00 and the README list gives Search History's F7.3 fallback (C-80) and
+    Precise Location's trigger. 07 §3.2 declares
+    `MeasureDimension.named(_:)`, `MeasureUnit.named(_:)` and
+    `MeasureUnit.family`, Swift internal, with their readers, and §2.1.1
+    resolves a unit id through `MeasureUnit.named(_:)`. 03's log row for
+    the §2.2a move names the README's and 14's cites by their blocks, not
+    line numbers, and three sentences in §2.2 and §2.2a state what is,
+    with no was/now. 02 §3.8's `ToastCenter` declares `public init()`, as
+    00 §3.12 does. 12 §10.6's checkpoint Remove toast is
+    `ToastAction(label: "Undo", perform:)`. This file: Decisions for the
+    owner's I-12 bullet gives I-12's first confirmation as the
+    user-content types beside Health and Fitness, which C-80 declares
+    from the first release, as 00 I-12 and 25 §12 say, and says that F7.3
+    settles the two label confirmations, with no answer by then both
+    going in on their defaults (C-80).
   - Left: K2.2's wave 3 (step 8, `GoalEngine` and `GoalPace`) and steps
     9 and 10. Still no app code, and nothing has run on a Mac.

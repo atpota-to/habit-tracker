@@ -625,9 +625,11 @@ Its callers are 12's: the settings page (`metricsSectionOffered`), Logged as
   where JS would return a non-finite number or one past `Int`'s range (01
   `toStored`'s rule); `Math.round` of `-0.5` is `-0` in JS and `0` in Swift,
   which serialises the same.
-- A unit id argument is `String?` resolved with `MeasureUnit(rawValue:)`. The
-  JS looks it up as an object key (`UNITS[unitId]`); no reachable id is an
-  `Object.prototype` name, so own-key lookup is the intended behaviour.
+- A unit id argument is `String?` resolved with `MeasureUnit.named(_:)`
+  (3.2: the case whose raw value has the id's exact UTF-8 bytes, else
+  nil). The JS looks it up as an object key (`UNITS[unitId]`); no
+  reachable id is an `Object.prototype` name, so own-key lookup is the
+  intended behaviour.
 
 #### 2.1.2 The tables
 
@@ -2081,9 +2083,13 @@ extension MeasureDimension {
     public func unit(_ system: UnitSystem) -> MeasureUnit   // dim.metric / dim.imperial
     public var units: [MeasureUnit] { get }                 // picker order within the dimension
     public func counterpart(_ unit: MeasureUnit) -> MeasureUnit?   // dim.counterpart[unit]
+    /// Swift internal (no modifier): an own key of DIMENSIONS, by its exact code units (C-179).
+    static func named(_ id: String?) -> MeasureDimension?
 }
 
 extension MeasureUnit {
+    /// Swift internal (no modifier): UNITS[u].family, "m", "g", "ml", "C" or "mps".
+    var family: String { get }
     public var system: UnitSystem { get }
     public var decimals: Int { get }
     public var step: Double { get }
@@ -2092,6 +2098,8 @@ extension MeasureUnit {
     public var factor: Double? { get }
     public func toBase(_ x: Double) -> Double               // x * f; °F: ((x - 32) * 5) / 9
     public func fromBase(_ x: Double) -> Double             // x / f; °F: (x * 9) / 5 + 32
+    /// Swift internal (no modifier): an own key of UNITS, by its exact code units (C-179).
+    static func named(_ id: String?) -> MeasureUnit?
 }
 
 public struct SportUnits: Sendable, Hashable {
@@ -2185,6 +2193,15 @@ public enum Units {
   as JS compares code units (`String.hasPrefix` compares characters).
   `UnitsTests` also reads the word tables, `unitWordTable` and
   `wordToUnit` (`static let`, `internal`), through `@testable import`.
+- `MeasureDimension.named(_:)`, `MeasureUnit.named(_:)` and
+  `MeasureUnit.family` are Swift `internal` too, never `private`:
+  `Measure` (`measureOfSpec`) reads both `named`s, `MeasureRecord`
+  (`cleanSpec`) reads `MeasureDimension.named`, `UnitsParityTests`
+  reads both `named`s and `UnitsTests` reads `family`, through
+  `@testable import`. Each `named` gives the case whose raw value has the
+  id's exact UTF-8 bytes, else nil (nil for nil); every unit or
+  dimension id `Units` looks up goes through them, and `recogniseUnit`
+  reads `family`.
 
 ### 3.3 `units.js`: a measure, whose unit, stored figures
 
@@ -4574,6 +4591,7 @@ or the free branch; check-goal-pace line 363 covers `rescaleGoal`).
 | 0, fact 23 | Update (2026-12-17, web `7ad3c23`), checked again: `fields.goal` and `fields.metrics` as the hook writes them (the goal whenever it has a type and is not a count, a streak's as an unchanged copy; the metrics on the targets each branch reads; `null` with no new shape), where it said "neither key when nothing moved"; the owner's unit is their pin, else their system | `useConnectionEditor.js` at `7ad3c23`; `0607v/conn.mjs` |
 | 3.2 | Critic (2026-12-18): `Units`' internal helpers named, as built: `isNullish`, `jsSame` and `isString` are Swift `internal`, never `private`, because this spec's `Figures`, `FigureHelpers` and `MeasureRecord` and 04's `Analytics` and `GameAnalytics` (04 §4, step 7) read them; what `jsSame` and `isString` compare | `Units.swift` L622, L632, L644 at `cbf4c1d3` (`static func`, no modifier); the reads of `Units.isNullish`, `isString`, `jsSame` in `Figures.swift`, `FigureHelpers.swift`, `MeasureRecord.swift`, `Analytics.swift`, `GameAnalytics.swift`; the critic's G6 |
 | 3.2, 3.3 | Critic (2026-12-18): every internal `Units` static another file reads, as built: 3.2's block adds `hasPrefix` and `trimZeros`, and its note names each reader's helpers, `Measure` (3.3's `extension Units`, in another file) among them, says `hasPrefix` compares UTF-8 bytes and that `UnitsTests` reads `unitWordTable` and `wordToUnit`; 3.3's `extension Units` block adds the internal `didOfUri`, `findByKey` and `unitFor` (`Figures` reads the last two, `UnitsTests` the first). Not read outside their file: `groupNumber`, `dropNegativeZero`, `familyDimension`, `system(named:)`, `forcedUnit` | `Measure.swift` L109 (`extension Units {`), L116, L119, L123 (`hasPrefix`), L130, L153, L155, L161 (`isString`), L273 (`isNullish`), L115, L127, L188 (`didOfUri`, `findByKey`, `unitFor`); `Figures.swift` L214 (`Units.trimZeros`), L29, L34 (`Units.findByKey`), L63, L71, L78, L89, L103, L210 (`Units.unitFor`); `Units.swift` L461, L650 (`static func`, no modifier); `UnitsTests.swift` L464, L784, L786; at `7b52685d`, the `Util/Measure/` files unchanged since `3ecea517`; the critic's H4 |
+| 2.1.1, 3.2 | Critic (2026-12-18): the internal members of the two extended enums another file reads, as built: 3.2's `extension MeasureDimension` adds `static func named(_ id: String?) -> MeasureDimension?` and `extension MeasureUnit` adds `var family: String` and `static func named(_ id: String?) -> MeasureUnit?`, each Swift `internal` (C-179's own keys, by the id's exact UTF-8 bytes); a note names their readers (`Measure.measureOfSpec` both `named`s, `MeasureRecord.cleanSpec` `MeasureDimension.named`, `UnitsParityTests` both, `UnitsTests` `family`); 2.1.1 says a unit id resolves through `MeasureUnit.named(_:)`, as every unit or dimension id `Units` looks up does. The extensions' one other non-public member, `kmhFactor`, is `private`; `UnitSystem`'s extension has only the public `words` | `Units.swift` L142, L155, L250 (no modifier), L152 (`private static let kmhFactor`), L324 to L605 (each lookup through `named`); `Measure.swift` L172, L173; `MeasureRecord.swift` L78; `UnitsParityTests.swift` L83, L111; `UnitsTests.swift` L151; `units.js` L59 to L87 (`family`), L175 (`hasOwnProperty`); at `9d9b7be0`, the `Util/Measure/` files unchanged since `3ecea517`; the critic's J2 |
 
 Checked: the benches pass on main under London: check-units 719,
 check-metrics 1061, check-workouts 672, check-tracker-form 1459,

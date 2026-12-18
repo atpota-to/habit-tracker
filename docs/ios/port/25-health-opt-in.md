@@ -2040,7 +2040,10 @@ medical data"; **Fitness** is "Fitness and exercise data".
 | A build that offers 14's book and film search (`Find a book`, `Title, author or ISBN`; `Find a film`, `A film’s title`): the words typed go from the device to Bookhive's `buzz.bookhive.searchBooks` or Wikidata's SPARQL endpoint with no account and no key, never through the backend (14 §0 item 7, §2.8) | **Search History** (Apple: "Information about searches performed in the app"): Data Not Linked to You, App Functionality, not used for tracking. This is I-12's third item: declared once the owner confirms it (default: declare it, not linked; §12); until then its dictionary waits in the manifest's XML comment with the types the third row waits on, and with no answer by F7.3 it goes in on its default (00 C-80). The case against declaring it: Apple's third-party partners are those "whose code you’ve added to your app", and Bookhive and Wikidata are services the app calls, not code in it. Not linked: the request carries no account, DID or handle. The policy's *Services we rely on* already says the words go to Bookhive's or Wikidata's search (24 §9.5) |
 
 `Tracker/Resources/PrivacyInfo.xcprivacy`, `NSPrivacyCollectedDataTypes`
-(keys verified against Apple's manifest reference):
+(keys verified against Apple's manifest reference). It is the app's whole
+list: Health and Fitness from the first release, then XML comments holding
+the dictionaries that wait, each saying what puts them in (Purchase
+History's row on the label is 24 §9.5's):
 
 ```xml
 <dict>
@@ -2057,18 +2060,64 @@ medical data"; **Fitness** is "Fitness and exercise data".
   <key>NSPrivacyCollectedDataTypePurposes</key>
   <array><string>NSPrivacyCollectedDataTypePurposeAppFunctionality</string></array>
 </dict>
-<!-- once the owner confirms the table's third row, or on its default at F7.3 with no
-     answer (00 C-80), one each for NSPrivacyCollectedDataTypeUserID, …Name, …PhotosorVideos
-     and …OtherUserContent (Linked, not Tracking, AppFunctionality), so the manifest and
-     the App Store Connect answers match; once a build can write a workout's route (the
-     table's fifth row), with I-106's default, one more for
-     NSPrivacyCollectedDataTypePreciseLocation (F7.3's fallback does not cover it) -->
+<!-- from N6.5, Purchase History, as 24 §9.5 gives it (Linked, not Tracking,
+     AppFunctionality):
+<dict>
+  <key>NSPrivacyCollectedDataType</key><string>NSPrivacyCollectedDataTypePurchaseHistory</string>
+  <key>NSPrivacyCollectedDataTypeLinked</key><true/>
+  <key>NSPrivacyCollectedDataTypeTracking</key><false/>
+  <key>NSPrivacyCollectedDataTypePurposes</key>
+  <array><string>NSPrivacyCollectedDataTypePurposeAppFunctionality</string></array>
+</dict>
+-->
+<!-- once the owner confirms I-12's first item (the four others in the table's third
+     row), or on its default at F7.3 with no answer (00 C-80), so the manifest and the
+     App Store Connect answers match:
+<dict>
+  <key>NSPrivacyCollectedDataType</key><string>NSPrivacyCollectedDataTypeUserID</string>
+  <key>NSPrivacyCollectedDataTypeLinked</key><true/>
+  <key>NSPrivacyCollectedDataTypeTracking</key><false/>
+  <key>NSPrivacyCollectedDataTypePurposes</key>
+  <array><string>NSPrivacyCollectedDataTypePurposeAppFunctionality</string></array>
+</dict>
+<dict>
+  <key>NSPrivacyCollectedDataType</key><string>NSPrivacyCollectedDataTypeName</string>
+  <key>NSPrivacyCollectedDataTypeLinked</key><true/>
+  <key>NSPrivacyCollectedDataTypeTracking</key><false/>
+  <key>NSPrivacyCollectedDataTypePurposes</key>
+  <array><string>NSPrivacyCollectedDataTypePurposeAppFunctionality</string></array>
+</dict>
+<dict>
+  <key>NSPrivacyCollectedDataType</key><string>NSPrivacyCollectedDataTypePhotosorVideos</string>
+  <key>NSPrivacyCollectedDataTypeLinked</key><true/>
+  <key>NSPrivacyCollectedDataTypeTracking</key><false/>
+  <key>NSPrivacyCollectedDataTypePurposes</key>
+  <array><string>NSPrivacyCollectedDataTypePurposeAppFunctionality</string></array>
+</dict>
+<dict>
+  <key>NSPrivacyCollectedDataType</key><string>NSPrivacyCollectedDataTypeOtherUserContent</string>
+  <key>NSPrivacyCollectedDataTypeLinked</key><true/>
+  <key>NSPrivacyCollectedDataTypeTracking</key><false/>
+  <key>NSPrivacyCollectedDataTypePurposes</key>
+  <array><string>NSPrivacyCollectedDataTypePurposeAppFunctionality</string></array>
+</dict>
+-->
 <!-- once the owner confirms I-12's third item (default: declare it), or on that default
      at F7.3 with no answer (00 C-80), Search History (the table's last row), the one
      entry here that is not Linked:
 <dict>
   <key>NSPrivacyCollectedDataType</key><string>NSPrivacyCollectedDataTypeSearchHistory</string>
   <key>NSPrivacyCollectedDataTypeLinked</key><false/>
+  <key>NSPrivacyCollectedDataTypeTracking</key><false/>
+  <key>NSPrivacyCollectedDataTypePurposes</key>
+  <array><string>NSPrivacyCollectedDataTypePurposeAppFunctionality</string></array>
+</dict>
+-->
+<!-- once a build can write a workout's route (the table's fifth row), on I-106's
+     default; F7.3's fallback for I-12 does not cover it:
+<dict>
+  <key>NSPrivacyCollectedDataType</key><string>NSPrivacyCollectedDataTypePreciseLocation</string>
+  <key>NSPrivacyCollectedDataTypeLinked</key><true/>
   <key>NSPrivacyCollectedDataTypeTracking</key><false/>
   <key>NSPrivacyCollectedDataTypePurposes</key>
   <array><string>NSPrivacyCollectedDataTypePurposeAppFunctionality</string></array>
@@ -3357,6 +3406,9 @@ app; §3.6's glance entries on glance surfaces, where 21 prints no pace) with no
 | §0 item 7, §10.4, §12 | Critic (2026-12-18): Precise Location's trigger is a build that can write a workout's route, Import from a file (12 §7.13, README A5.8, which ships first) or copying (§2.2): §0 item 7, the table's route row, the manifest's XML comment and I-106 say so; until such a build its dictionary waits in the XML comment, and F7.3's fallback for I-12 does not cover it. The route row keeps the web's file import, written by the app's import as well (02 `importWorkouts`) | 00 §2's privacy manifests row, C-80 and I-106 (binding); `trackerStore.js#importWorkouts` and `fieldPrivacy.js#splitRow` (a Public route in the entry, `entryRoute`) at `7ad3c23`; 12 §7.13; README A5.8; third-pass finding H1 |
 | §10.4, §12 | Critic (2026-12-18): every dictionary that waits on the owner says that F7.3 settles I-12's label confirmations, and with no answer by then it goes in on its default (00 C-80): the Search History row, the third row, both XML comments, §12's Search History bullet and *Privacy label now* (now marked I-12's first item; *App Review fallback* I-12's second) | 00 C-80 (binding); README step 5 and F7.3; third-pass findings H2 and H9 (one point, applied once) |
 | §0 item 7, §10.4, §12 | Critic (2026-12-18): Health and Fitness are declared from the first release (00 C-80), stated in §0 item 7, the table's third row and §12's *Privacy label now*, which asks only about the four user-content types (I-12's first item); the manifest writes the Fitness dictionary out beside Health's, so the XML comment holds only what waits | 00 C-80, I-12 (binding); third-pass finding H7 |
+| §10.4 | Critic (2026-12-18): the manifest's XML comments hold the dictionaries that wait, written out, as 00 §2's privacy manifests row and C-80 say: the four of I-12's first item (named as that item, the four others in the table's third row, whose Health and Fitness are live), Linked, in one comment, and Precise Location's, Linked, in a comment of its own (once a build can write a workout's route, on I-106's default; F7.3's fallback for I-12 does not cover it). The fragment is well-formed as written and with every comment's dictionaries uncommented (wrapped in a plist root, `xml.dom.minidom` and `xmllint`), and no comment holds `--` | 00 §2's privacy manifests row, C-80, I-12, I-106 (binding); fourth-pass finding J7 |
+| §10.4 | Critic (2026-12-18): the manifest's lead-in calls the fragment the app's whole list and names Purchase History's label row as 24 §9.5's; the fragment holds Purchase History's dictionary (from N6.5, Linked, not Tracking, App Functionality, 24 §9.5's values) in an XML comment of its own, so §10.4 alone builds the whole manifest | 00 §2's privacy manifests row (`NSPrivacyCollectedDataTypePurchaseHistory` from N6.5); 24 §9.5; README F7.3; fourth-pass finding J9 (the dictionary written out rather than pointed at, as J7's are) |
+| For 00 and the README | Critic (2026-12-18): the Search History bullet carries the F7.3 fallback (00 C-80), as 24's does; a Precise Location bullet gives the trigger §0 item 7, §10.4 and §12 state, which 00 §2's privacy manifests row, C-80, I-106 and the README's F7.3 already carry; a bullet says §10.4's comments write out every waiting dictionary, with nothing to change elsewhere | 00 §2's privacy manifests row, C-80, I-106; README F7.3; 24's For 00 and the README; fourth-pass finding J8 |
 
 ### For 00 and the README
 
@@ -3370,9 +3422,19 @@ app; §3.6's glance entries on glance surfaces, where 21 prints no pace) with no
   carried.
 - Search History (the reconcile and critic rows above): 00 C-80, I-12 and §2's privacy manifests
   row carry it, declared once the owner confirms I-12's third item (default: declare it, not
-  linked); until then its dictionary waits in the manifest's XML comment. 25 §10.4 holds the
-  label's row and the manifest's dictionary, and §12 the question. 24 §9.5 points here. The
-  question inside I-12 is I-12's third item, not a new one.
+  linked); until then its dictionary waits in the manifest's XML comment, and with no answer by
+  F7.3 it goes in on its default (00 C-80). 25 §10.4 holds the label's row and the manifest's
+  dictionary, and §12 the question. 24 §9.5 points here. The question inside I-12 is I-12's
+  third item, not a new one.
+- Precise Location (I-106): 00 §2's privacy manifests row, C-80 and I-106, and the README's
+  F7.3, give its trigger as a build that can write a workout's route, Import from a file
+  (12 §7.13, README A5.8), which ships first, or copying (§2.2); until then its dictionary waits
+  in §10.4's XML comment, and F7.3's fallback for I-12 does not cover it. Nothing more for 00
+  or the README.
+- §10.4's manifest fragment writes out, in its XML comments, every dictionary that waits:
+  the four of I-12's first item, Search History's and Precise Location's, as 00 §2's privacy
+  manifests row and C-80 say the comment holds them, and Purchase History's beside them (from
+  N6.5, 24 §9.5's values). Nothing for 00, 24 or the README to change.
 - 00 §2's privacy manifests row: `NSPrivacyCollectedDataTypePreciseLocation` is in Apple's
   manifest reference (fetched 2026-12-18), so its "(key name unverified)" can go.
 - README: "Search History on the App Privacy label", I-12's third confirmation, and F7.3 can

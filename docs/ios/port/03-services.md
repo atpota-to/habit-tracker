@@ -642,9 +642,9 @@ paint hint only.
 `signInReason` actually changes. `_applySession` does not emit (initialize's
 caller reads the result; revalidate emits after it). `signOut` always emits.
 
-**Grants (#166).** Sign-in no longer asks for `transition:generic`: it asks
-for write access to the app's own collections, image uploads and creating or
-updating Bluesky posts (the base scope, §2.4.14). `GET /oauth/session` says
+**Grants (#166).** Sign-in asks for write access to the app's own
+collections, image uploads and creating or updating Bluesky posts (the base
+scope, §2.4.14), never `transition:generic`. `GET /oauth/session` says
 what the session was actually granted (`grants`, §2.4.3), read from the
 stored token without a refresh, or `null` when the backend could not read it.
 The client keeps it in `grants` (and the profile cache) and answers
@@ -725,11 +725,10 @@ the same screen, the library sheet still open, with
 
 iOS: `AuthSession.requestAccess`
 (§3.4) is the same trip through the web auth sheet, which needs the native
-return the sign-in needs (§2.5) on `step-up.js` too: since S0.5 `step-up.js`
-checks `isAllowedRedirect`, so the exact native address of either kind is
-accepted (§2.5 "Step-up from the app"; before, it answered 400
-`BAD_REDIRECT`). No nonce (as for sign-in); the redirect is the bare
-`AppConfig.oauthCallbackURL`.
+return the sign-in needs (§2.5) on `step-up.js` too: `step-up.js` checks
+`isAllowedRedirect`, so the exact native address of either kind is accepted
+(§2.5 "Step-up from the app"). No nonce (as for sign-in); the redirect is
+the bare `AppConfig.oauthCallbackURL`.
 
 ### 2.2a Several accounts on one device (P9.1)
 
@@ -786,7 +785,7 @@ account with a token, not marked signed out.
 **`updateProfiles(profiles)`** merges fresher public faces
 (`refreshAccounts`); the Accounts sheet asks `loadAccountProfiles` for the
 signed-out entries that `needsRefresh` (no handle or no avatar).
-`useAuth.signOutEverywhere` (the account you're in) now resolves
+`useAuth.signOutEverywhere` (the account you're in) resolves
 `{ ok, next }`; with a `next` the reload carries on as it and the browser's
 push subscription stays (it may be that account's reminders).
 
@@ -5238,7 +5237,9 @@ backend's own modules and stubs (`be/stepup176.cjs`).
 | 3.8 | Reconcile: the comment on 14's services names the catalogue's `HTTPStatusError(status:message:)` and the library's raw `query` and `procedure`. | 14 §3.7, §3.8 |
 | 5.2 | Reconcile: row 30 gains check-library L341's two cases (Bookhive granted, Popfeed not), computed again. | `oauth-client-backend.js#grantAllowsWrite`; check-library L339, L341; Node 22 (`r0203/grant.mjs`) |
 | 5.17 | Reconcile: the ask rows' pointer names 14 §5.5 rows 13 to 15, and that `redirecting` stays the web's. | 14 §5.5 |
-| 2.2, 2.2a | Critic (2026-12-18): §2.2a moved whole, word for word, from the middle of §2.2's tail to just before §2.3, so `hadSession`, Status emission rules, Grants and Step-up end §2.2 and every "§2.2 "Grants"" and "§2.2 "Step-up"" cite lands on its block: here §1.1's `grantAllowsWrite`, `hasWriteAccess` and `requestAccess` rows, §2.3, §3.4's `AuthSession` comments, §5.17 and §6 question 9; elsewhere the README's web faults (L1389, L1779) and 14 (L323, L1134). Every "§2.2a" cite (the accounts, `switchTo`, the in-process swap, the sign-in lookup) still lands on §2.2a. No word in either section changed; nothing in them said "above" or "below" of the other. | H12; `git show cd6cab1b^:docs/ios/port/03-services.md` (`hadSession` and Status emission ended §2.2) |
+| 2.2, 2.2a | Critic (2026-12-18): §2.2a moved whole, word for word, from the middle of §2.2's tail to just before §2.3, so `hadSession`, Status emission rules, Grants and Step-up end §2.2 and every "§2.2 "Grants"" and "§2.2 "Step-up"" cite lands on its block: here §1.1's `grantAllowsWrite`, `hasWriteAccess` and `requestAccess` rows, §2.3, §3.4's `AuthSession` comments, §5.17 and §6 question 9; elsewhere the README's "Web faults for the owner" lead and its session log's 2026-12-18 entry, and 14's §1.8 `useWriteAccess.js` row and §2.11's step-up bullet. Every "§2.2a" cite (the accounts, `switchTo`, the in-process swap, the sign-in lookup) still lands on §2.2a. No word in either section changed; nothing in them said "above" or "below" of the other. | H12; `git show cd6cab1b^:docs/ios/port/03-services.md` (`hadSession` and Status emission ended §2.2) |
+| 2.2, 2.2a | Critic (2026-12-18): the fourth pass. Three sentences state what is, the facts unchanged: §2.2 "Grants" says sign-in asks for the base scope (§2.4.14), never `transition:generic`; the step-up's iOS paragraph says `step-up.js` checks `isAllowedRedirect`, so the exact native address of either kind is accepted (no "since S0.5", no earlier answer; §2.4.13's table keeps the 400 `BAD_REDIRECT` for any other address); §2.2a says `useAuth.signOutEverywhere` (the account you're in) resolves `{ ok, next }`. | J5; `backend/lib/scopes.js` L7-L11 (BASE); `backend/api/oauth/step-up.js` L84-L85; `src/hooks/useAuth.js` L187 |
+| Log (the §2.2a move's row) | Critic (2026-12-18): the fourth pass. That row names the outside cites of §2.2 by their blocks (the README's "Web faults for the owner" lead and its session log's 2026-12-18 entry; 14's §1.8 `useWriteAccess.js` row and §2.11's step-up bullet) in place of line numbers, which other edits move; its line numbers had been taken before two lines were added above each. | J3; `grep -nE '03[^0-9]{0,3}§ ?2\.2([^0-9a]\|$)'` over `docs/ios/README.md` (L1393, L1783) and 14 (L325, L1136) as they stand |
 
 A second reading recomputed every added row with the same harnesses
 (§5.17's 11 `hasWriteAccess` rows, 5 precedence cases, `ask()`'s four
