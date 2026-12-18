@@ -1950,10 +1950,10 @@ export const NUMBER_INPUTS = [ { value: 'toggle', label: 'Yes or no' }, { value:
 workout wears `'run'` (the run glyph, never an emoji), Books `'book'` and
 Films `'film'` (2.7.1's glyph). Twelve kinds (`KINDS.length === 12`),
 Books and Films after A game; they carry `library` (14 `LibraryID`'s raw
-value) and no `presetId`. A form's line was `'Workouts, meals'` before `ddecb23`. (trackerDraft's
-`OPTION_GROUPS` still says `'Workouts, meals'` for `multifield`; nothing on
-screen reads it now.) `AUTO_KIND`'s line still names only Bluesky posts and
-teal.fm plays.
+value) and no `presetId`. A form's line is `'Lifts, meals'`; trackerDraft's
+`OPTION_GROUPS` says `'Workouts, meals'` for `multifield`, which nothing on
+screen reads. `AUTO_KIND`'s line names only Bluesky posts and teal.fm
+plays.
 
 - `kindById(id)`: over `KINDS` and `AUTO_KIND` (an own key, else null).
 - `logsItself(kind)`: `kind === 'auto'` or a library id
@@ -14360,6 +14360,7 @@ its Swift names (fact 36). The pace's rules and words are 04's (04 2.21 `goalPac
 | 2.33.4, 4.2, this Update's For 00 and the README | Critic (2026-12-18): the presets fixture in the tree is the rerun at `7ad3c23`, committed with K2.2 wave 1 (`cbf4c1d3`, S0.10): `film-log` and `film-count` wear `film` there, as `check-glyphs.mjs` `PRESET_GLYPHS` (L383) says; 2.33.4 no longer calls the tree's fixture stale, 4.2 step 0 and the exporter bullet name the commit. | the fixture's L1511 and L1540 (`git diff 3ecea517 cbf4c1d3`); `05b/cmp2334.mjs` over the tree's fixture: 77 lines, 0 differ, `imperial` differs only in `farmer-rain`; README's web-faults list (S0.10) |
 | 1.3, 1.7, 1.21, 2.3.1, 2.7.1, 2.21.1, 2.21.2, 3.1, 3.3, 3.4 | Critic (2026-12-18): #176's additions state what is, not when it came: the `KINDS`, `logsItself`, `TRACKER_GLYPHS`, `EMOJI_GLYPH`, `NAME_GLYPH`, `KNOWN_SOURCES` and `recordLocalDate` rows; "Twelve kinds (`KINDS.length === 12`)"; `logsItself(kind)`; the film emoji's note; "Seven sources; the last two are Bookhive's and Popfeed's (14)"; the bare day "as Popfeed's `experiencedOn`"; `KindID`'s and `GlyphName`'s comments; the `KindID`, `GlyphName`, `FootActionKind` and `OneTapKind` rows and `OneTap`'s file row. The facts are unchanged. 3.1's other file rows and 4.2's edges keep their "since" marks, the spec's convention for when a dependency came. | `KINDS.length` 12, `KNOWN_SOURCES.length` 7, `TRACKER_GLYPHS` 21 with `film` 20th, before `plug`, `logsItself` true for `auto`, `books`, `films` (Node 22 at `7ad3c23`, `x05/v.mjs`); `connection.js` L78-L81 |
 | this Update's For 00 and the README | Critic (2026-12-18): the build plan bullet names `CheckinFlow` K2.4a's (04 §4 step 20, wave 4), not K2.3's; its pace and 04 §5.4's `pace:` rows land once K2.5 builds `TrackerPage.paceReading` and `paceClause`. | README's K2.3 and K2.4a items; 04 §4 step 20 and its 7108-7116 note |
+| 2.3.1 | Critic (2026-12-18): the note after `KINDS` states what is: a form's line is `'Lifts, meals'`, and trackerDraft's `OPTION_GROUPS` says `'Workouts, meals'` for `multifield`, which nothing on screen reads; the old value with its commit and the two "still"s go. The facts are unchanged. | `trackerForm.js` L156, `trackerDraft.js` L491 at `7ad3c23`; `optionForPreset` and `OPTION_GROUPS`' `sub` read only by `check-tracker-models.mjs` L1174-L1176 |
 
 **Benches run, all green (Node 22, `TZ=Europe/London` unless the bench
 pins its own):** `check-goal-pace` 405, `check-trackers` 848,

@@ -8,8 +8,11 @@ this branch, the same day: none of them changed, and #177's renamed
 preset "Read 24 books in a year" is in 2.5 and 5.4.12, the merge log),
 and to `7ad3c23` (main after #176, the same day: #176 changed none of
 these files, their benches, the part lexicons or the store functions
-cited below; of the context it reads, only `FirstRun.jsx` changed, its
-foot, 11's `ScrollFoot`). This spec follows the web at `7ad3c23`:
+cited below, and `trackerStore.js` only for Books and films, 02's and
+14's; of the rest of the context this spec reads, only `FirstRun.jsx`
+changed: its foot is 10's `ScrollFoot`, placed with
+`.scrollFoot(hint: step)`, 10 §6.5 and 11 §9). This spec follows the
+web at `7ad3c23`:
 
 - Private form columns (P8.3, D-26) and a workout's private route (P8.6,
   D-28), each file read in full: `src/utils/fieldPrivacy.js`,
@@ -3014,6 +3017,7 @@ with Node 22 at `7ad3c23`: `check-private-fields` 2938, `check-areas`
 | Section | Change | Rests on |
 |---|---|---|
 | Header | Critic (2026-12-18): the spec follows `7ad3c23`; #176 changed none of its files, benches, part lexicons or the store functions it cites | `git diff 42a9fe7a 7ad3c23e`; Node 22 |
+| Header | Critic (2026-12-18): first run's foot is 10's `ScrollFoot` (10 §6.5), placed with `.scrollFoot(hint: step)` (11 §9); `trackerStore.js` changed only for Books and films (`syncConnectedTracker`'s `records`, `syncLibraryCount`, `networkAccount`: 02, 14), outside the functions this spec cites; of the rest of its context only `FirstRun.jsx` changed | 00 §4.1 (`Tracker/DesignSystem/Layout/`); 10 §6.5; 11 §9; `git diff 42a9fe7a 7ad3c23e -- src/state/trackerStore.js src/screens/onboarding/FirstRun.jsx docs/design/decisions.md` (D-31 added; D-26, D-27 unchanged) |
 
 ### For 00 and the README
 

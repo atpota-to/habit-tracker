@@ -112,8 +112,9 @@ checked, 79 corrections. Every spec ends with its own verification log.
      privacy manifests row); until then its manifest dictionary sits in
      25 §10.4's XML comment with the user-content types' (I-12's first
      confirmation). 25 §10.4 holds the row, 25 §12 the question; 24 §9.5
-     points there. It blocks nothing before F7.3, which settles it with
-     the label.
+     points there. It blocks nothing: F7.3 settles I-12's label
+     confirmations with the owner, and with no answer by then the
+     commented dictionaries go in on their defaults (C-80).
    - **Someone else's Books or Films tracker** reads as a connected
      amount (`What it tracks` · `An amount`), with no `Kept in` row and no
      shelf or diary, signed in and out; Track this too copies the
@@ -695,8 +696,8 @@ across the specs, not spec by spec (04 §4 "Depends on (other specs)",
 `Kept` and `Connections` and 06's `FeedItem`; Project and CheckinSetup need
 05's `TrackerPage` helpers. Phase 8 (07, 08, 09) threads through 04's order
 in four waves (04 §4): K2.1, then K2.1a and K2.1b, then K2.2's steps 5
-to 7, which read 07's and 09's internal helpers (all built); then K2.2's
-goal stack
+to 7 (step 7, `Analytics` and `GameAnalytics`, reads 07's and 09's
+internal helpers; all built); then K2.2's goal stack
 (with P9.2's `GoalPace`) and K2.4's datasets; then K2.4a, with the
 check-in flow. P10's model (14) slots in as K2.4b, after 05's
 `Connections` and before the library lines of K2.5 and K2.6. Each measured branch
@@ -1289,7 +1290,10 @@ clean-up is its row of the account-change hub (C-129).
   TestFlight build. Since P10 also: Search History on the label and in the
   manifest once the owner confirms I-12's third item (default: declare it,
   not linked; C-80, 14 §2.8, 25 §10.4), and the policy's Books and films
-  lines (the searches go to Bookhive and Wikidata; I-48).
+  lines (the searches go to Bookhive and Wikidata; I-48). F7.3 settles
+  I-12's label confirmations with the owner; with no answer by then, the
+  dictionaries waiting on I-12 in 25 §10.4's XML comment go in on their
+  defaults (C-80).
 - [ ] **F7.4** In-App Purchase in App Store Connect and the sandbox
   run-through (24 §9.1, §10.4): the Paid Apps agreement, the `Supporter`
   group and both products (plan B's created, not submitted, I-47), Billing
@@ -1382,8 +1386,9 @@ one line each: where on main, what is wrong, whether a bench fails. The
 port's own choice, where it differs, is in the spec named; nothing here
 blocks a build step. Fixing them is a web change; carry it into the spec
 that quotes the behaviour. A note that changes nothing anyone can see
-stays in its spec's log (03 §2.2: `useWriteAccess`'s `ask()` sends a
-repeated collection as given, and the backend's step-up folds it).
+stays in its spec's log (03 §2.2 "Step-up": `useWriteAccess`'s `ask()`
+sends a repeated collection as given, and the backend's step-up folds
+it).
 
 - `lexicons/to.atpota.tracker.number.json` L281 and L293 (and `list`
   L225/L237, `dataset` L394/L406, `time` L245/L257, `game` L424/L436):
@@ -1759,7 +1764,7 @@ Things the research could not confirm without Xcode. Each spec's
     00 §4.6's whole list from an hourly sweep of the 443 zone ids
     (`El_Aaiun`, `Chisinau`, `Bogota`, `Tijuana`, the links). Phase 2's
     intro puts K2.2's steps 5 to 7 after K2.1a and K2.1b, whose internal
-    helpers they read (04 §4 wave 1). Web faults: the
+    helpers step 7 reads (04 §4 wave 1). Web faults: the
     `goalText.js` entry names `goalWords` (L281, L282) as the reader of
     the clock that fails check-tracker-models L866 from 2027 (both benches
     rerun with the clock at 2027-01-05: 3 of 405 and 1 of 1631 fail); the
@@ -1767,5 +1772,11 @@ Things the research could not confirm without Xcode. Each spec's
     `FilmSheet.jsx`), not `LibraryParts.jsx`'s; a hand-built connection
     that matches a library's has an entry; `icons.jsx`'s range is L13 to
     L15; the lead says a note no one can see stays in its spec's log.
+  - Critic (2026-12-18), the second pass: Next session's step 5 (Search
+    History) and F7.3 say that F7.3 settles I-12's label confirmations
+    with the owner, and with no answer by then the commented dictionaries
+    go in on their defaults (C-80), as every open question follows its
+    default. Web faults' lead cites 03 §2.2 "Step-up" for `ask()`'s
+    repeated collection, as 03 cites that block.
   - Left: K2.2's wave 3 (step 8, `GoalEngine` and `GoalPace`) and steps
     9 and 10. Still no app code, and nothing has run on a Mac.

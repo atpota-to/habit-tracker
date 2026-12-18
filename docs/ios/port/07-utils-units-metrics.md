@@ -2153,6 +2153,12 @@ public enum Units {
 
     // Typed units (2.1.10)
     public static func recogniseUnit(_ text: String?, hint: String? = nil) -> RecognisedUnit?
+
+    // Helpers shared by the measured-figure files and 04's Analytics and GameAnalytics:
+    // Swift internal (no modifier), never private.
+    static func isNullish(_ v: JSONValue?) -> Bool                 // JS `x == null`: nil or .null (2.1.1)
+    static func jsSame(_ a: JSONValue?, _ b: JSONValue?) -> Bool   // JS `a === b` on two JSON values
+    static func isString(_ v: JSONValue?, _ text: String) -> Bool  // JS `v === 'text'`
 }
 ```
 
@@ -2161,6 +2167,15 @@ public enum Units {
 - `measureFields` and `pickedUnit` take a valid `UnitSystem`; the JS's
   invalid-system fallback to metric is the caller's `UnitSystem(rawValue:) ??
   .metric`.
+- `isNullish`, `jsSame` and `isString` are Swift `internal`, never
+  `private`: this spec's `Figures`, `FigureHelpers` and `MeasureRecord`
+  read them, and so do 04's `Analytics` and `GameAnalytics` (04 §4, step
+  7). `jsSame` is `===` on two JSON values: strings by their UTF-8 bytes,
+  numbers by value through 01's `jsNumber` (an `.int` and a `.double` of
+  one value are the same; NaN never), `nil` (undefined) with `nil` and
+  `.null` with `.null` (never `nil` with `.null`), booleans by value; an
+  array or an object is never the same as another. `isString(v,
+  text)` is true only for a `.string` equal to `text`.
 
 ### 3.3 `units.js`: a measure, whose unit, stored figures
 
@@ -4542,6 +4557,7 @@ or the free branch; check-goal-pace line 363 covers `rescaleGoal`).
 | 0, fact 23 | Update (2026-12-17, web `7ad3c23`): connecting an amount when the connection writes a new shape: a measured one moves the goal's figures and checkpoints (04 `goalPace.mapGoalFigures`), its value metrics' finite targets, the quick picks and the bounds by `read`; a free one at another precision moves its goal (05 `trackerForm.rescaleGoal`) and its value metrics' set targets, not its quick picks or bounds; `fields.goal` and `fields.metrics`; vectors | `useConnectionEditor.js` at `7ad3c23`; `connect.mjs`; 12 §10.9 |
 | Verification log, the second pass | Update (2026-12-17, web `7ad3c23`): its "Checked and unchanged" line says the editor re-wrote only a measured amount's targets at `ddecb23` | fact 23 |
 | 0, fact 23 | Update (2026-12-17, web `7ad3c23`), checked again: `fields.goal` and `fields.metrics` as the hook writes them (the goal whenever it has a type and is not a count, a streak's as an unchanged copy; the metrics on the targets each branch reads; `null` with no new shape), where it said "neither key when nothing moved"; the owner's unit is their pin, else their system | `useConnectionEditor.js` at `7ad3c23`; `0607v/conn.mjs` |
+| 3.2 | Critic (2026-12-18): `Units`' internal helpers named, as built: `isNullish`, `jsSame` and `isString` are Swift `internal`, never `private`, because this spec's `Figures`, `FigureHelpers` and `MeasureRecord` and 04's `Analytics` and `GameAnalytics` (04 §4, step 7) read them; what `jsSame` and `isString` compare | `Units.swift` L622, L632, L644 at `cbf4c1d3` (`static func`, no modifier); the reads of `Units.isNullish`, `isString`, `jsSame` in `Figures.swift`, `FigureHelpers.swift`, `MeasureRecord.swift`, `Analytics.swift`, `GameAnalytics.swift`; the critic's G6 |
 
 Checked: the benches pass on main under London: check-units 719,
 check-metrics 1061, check-workouts 672, check-tracker-form 1459,

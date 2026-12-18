@@ -3723,10 +3723,12 @@ no SwiftUI/UIKit/HealthKit/CryptoKit/Network):
 ios/Packages/TrackerKit/Sources/TrackerKit/Store/
   Core/
     StoreTypes.swift              LoadStatus, SingletonSlice, ListSlice, RunningClock, PendingReferrer,
-                                  ToastKind, HapticKind, result structs, the import's types
+                                  result structs, the import's types
                                   (ImportWorkout, ImportResult, ImportSkip, ImportRoutes, RouteWriteState);
                                   RecordPatch/PatchValue are 01's (Model/Lens/RecordPatch.swift);
-                                  SessionConflict (+ Stop) is 04's (Util/Analytics/Analytics.swift, C-20)
+                                  SessionConflict (+ Stop) is 04's (Util/Analytics/Analytics.swift, C-20);
+                                  ToastKind is ToastCenter.swift's (00 §3.12); HapticKind is 05's
+                                  HapticIntent (Util/Platform/HapticIntent.swift, 00 §3.13, §5)
     StoreEnvironment.swift        StoreClock, IDSource, ConnectivityProvider, StoreServices (protocols), StoreFiles
     StoreCollections.swift        LIST_SLICE / SINGLETON_SLICE / SUBSTRATE_OF maps, constants (§1.1)
   Outbox/
@@ -3801,7 +3803,7 @@ ios/Packages/TrackerKit/Sources/TrackerKit/Store/
   SpaceStore.swift                spaceStore
   CheckinDeviceStore.swift        checkinDevice
   ShareLedger.swift               shareStore
-  ToastCenter.swift               toastStore
+  ToastCenter.swift               toastStore (+ ToastKind, 00 §3.12)
   CelebrationCenter.swift         celebrationStore
   NotificationStore.swift         notificationStore
   OnboardingState.swift           onboardingStore
@@ -3858,8 +3860,9 @@ public struct RunningClock: Codable, Sendable, Hashable {     // keys: trackerUr
 // (Util/Analytics/Analytics.swift, 00 §3.16, C-20): not declared here; timerConflicts (§3.4) holds it.
 public struct PendingReferrer: Codable, Sendable, Hashable { public var did: String; public var ref: String }
 // RecordPatch and PatchValue are 01's (Model/Lens/RecordPatch.swift, 00 §3.4): no typealias here.
-public enum ToastKind: String, Sendable { case info, success, error }
-public enum HapticKind: String, Sendable { case light, medium }
+// ToastKind { info, success, error } is Store/ToastCenter.swift's (00 §3.12). HapticKind is 05's HapticIntent
+// (Util/Platform/HapticIntent.swift, 00 §3.13, §5), whose .light and .medium the haptic closure (§3.4) fires.
+// Neither is declared here.
 public struct OkResult: Sendable, Equatable { public var ok: Bool; public var rkey: String? = nil; public var refusal: StoreRefusal? = nil }  // 00 §3.16, C-74
 public struct CounterResult: Sendable, Equatable { public var ok: Bool; public var value: Int64? }
 public struct ConnectionSyncResult: Sendable, Equatable { public var ok: Bool; public var capped: Bool? = nil; public var changed: Int? = nil }
@@ -7468,6 +7471,7 @@ toasts and the composer hand-off stubbed, the post's agent faked.
 | 2.2 | Reconcile: `findSessionConflicts` counts time sessions only (a `trackerKind` other than `time`, or a `fields` array, is skipped), and its order is C-19's and C-20's; the paragraph said it did not filter by `trackerKind`. | `analytics.js#findSessionConflicts` lines 359 to 386 at `7ad3c23`; 04 §2.8.1, §3.4 |
 | 3.1 | Critic (2026-12-18): the `+Connections` line no longer lists `networkAccount`, which Swift has none of; it says `did` stands in (§3.4). | §1.6, §3.4; 14 §3.8; 00 §4.1 |
 | 3.1, 3.2 | Critic (2026-12-18): `StoreTypes.swift` declares no `SessionConflict`: the type, with its nested `Stop`, is 04's (`Util/Analytics/Analytics.swift`, built at K2.2 wave 1), and `timerConflicts` holds it; a second public type of the name would not compile in TrackerKit. | 00 §3.16, §4.1, §5, C-20; `Analytics.swift` at `cbf4c1d3` |
+| 3.1, 3.2 | Critic (2026-12-18): `StoreTypes.swift` declares neither `ToastKind` nor `HapticKind`. `ToastKind` is `Store/ToastCenter.swift`'s (00 §3.12), and that file's line names it; `HapticKind` is 05's `HapticIntent` (`Util/Platform/HapticIntent.swift`), which the store's `haptic` closure (§3.4) takes. A copy here would put two public enums of one name in TrackerKit. | 00 §3.12, §3.13, §4.1 (the StoreTypes and `HapticIntent` rows), §5 (`HapticKind` → `HapticIntent`) |
 
 A second reading recomputed every added row with the same set-up
 (§5.15's 15, §5.20's 14 and L345's two, §5.33's 11) and ran

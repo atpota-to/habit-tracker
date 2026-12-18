@@ -7050,7 +7050,7 @@ public enum GoalPace {
 | 4 | `Dates` | 1, 2 | |
 | 5 | `Metrics` | 1, 2, 4 (`Dates.parseDayKey`: period keys) | 01-model `Goal`, `Cadence`, `TrackerRef` |
 | 6 | `Rollup` | | 01's `jsNumber(string:)` (C-182); 06's `JSText.utf8Equal` (built K1.1) |
-| 7 | `Analytics`, `GameAnalytics` | 1, 2, 4 (`Dates.parseDayKey`), 5 (shapes), 6 | 01-model `EntryRef`, `FieldValue`, `GameRound`, `ScoringRule`, `Scale`; 06's `JSText` (built K1.1); 07 `Units` (internal `isNullish`, `isString`, `jsSame`); 09 `WorkoutRoute` (internal `jsMax`, `jsMin`) |
+| 7 | `Analytics`, `GameAnalytics` | 1, 2, 4 (`Dates.parseDayKey`), 5 (shapes), 6 | 01-model `EntryRef`, `FieldValue`, `GameRound`, `ScoringRule`, `Scale`; 06's `JSText` (built K1.1); 07 `Units` (`isNullish`, `isString`, `jsSame`, Swift `internal`, not `private`); 09 `WorkoutRoute` (`jsMax`, `jsMin`, Swift `internal`, not `private`) |
 | 8 | `GoalEngine` (with `goalSeriesDays`), `GoalPace` (P9.2, 2.21, 3.12) | 2, 3, 4, 5, 7 | 01-model `Kinds` (`substrateOf`, `goalOf`), `Scale` (`fromStored`), the `Goal` lens; 07 `Figures`, `FigureHelpers` (`goalFigureOpts`), `UnitsViewer`; 09 `Workout.isMovingField` (`GoalPace.buildsOverTime`) |
 | 9 | `Pace`, `GoalText` | 2, 3, 4, 8 | kinds `goalsForInput`; trackerSettings helpers (inlined, 2.10.5); 07 `Figures`, `FigureHelpers`; P9.2: step 8's `GoalPace` (`buildsOverTime`, `dayText`), 09 `workout.sportOf` |
 | 10 | `GoalForm` | 3, 4, 8 | kinds `REACH_AGG_FOR_INPUT`, `GOALS_FOR_INPUT`; 07 `units.formatNumberIn`, `Figures`; 09 `Workout` (`isWorkout`, `storedSportOf`, `sportEntry(of:)`), `WorkoutSubject`; P9.2: step 8's `GoalPace` (`buildsOverTime`, `checkpointIssuesFor`, `orderCheckpoints`, `maxCheckpoints`), `trackerDraft.clampText` |
@@ -7086,18 +7086,19 @@ zones and odd inputs, with no difference left but those this spec states
 603 tests in 49 suites (487 in 45 before). Wave 2's ports, 07's `units`,
 `figures` and `figureHelpers` (K2.1a) and 09's `workout` (K2.1b), are
 built too (09's `WorkoutRoute` with `Workout`); they read nothing from
-steps 5 to 7, which read their internal helpers (wave 1 below). Steps 8
-to 10 come next.
+steps 5 to 7, and step 7 reads their internal helpers (wave 1 below).
+Steps 8 to 10 come next.
 
 Phase 8 (web P8.1 to P8.6) threads 07, 08 and 09 through the middle of this
 order. Build it in four waves:
 
 1. Steps 1 to 7 here (`DurationText.clockText`/`parseClock`,
    `Dates.routeDayWords` and `JSFormat.namesWords` included). Steps 1 to
-   4 read nothing from 07, 08 or 09. Steps 5 to 7 read 07's
-   `Units.isNullish`, `isString` and `jsSame` and 09's `WorkoutRoute.jsMax`
-   and `jsMin`, internal helpers of wave 2's files, so they are built
-   after those (K2.2's wave 1 followed K2.1a and K2.1b).
+   6 read nothing from 07, 08 or 09. Step 7 (`Analytics`,
+   `GameAnalytics`) reads 07's `Units.isNullish`, `isString` and `jsSame`
+   and 09's `WorkoutRoute.jsMax` and `jsMin`, helpers of wave 2's files
+   that stay Swift `internal`, never `private`, so it is built after those
+   (K2.2's wave 1 followed K2.1a and K2.1b).
 2. 07's `units`, `figures` and `figureHelpers`, and 09's `workout` (with
    its `route`, `WorkoutRoute`). They need only steps 2 and 3 here (09's
    moving time is `clockText`) and 01-model's `Scale` (and `TID`, for a
@@ -8038,8 +8039,8 @@ and `GameAnalyticsTests`; 2.8.1, 2.8.2):
 
 | Call | Expected |
 |---|---|
-| `sessionScoreSeries([good, mixed], {key s})`, `good` ended 17 Oct with rounds `[{fields: [{key s, value 3}]}]`, `mixed` ended 18 Oct with rounds `[{fields: [{key s, value 5}]}, {fields: {bad: 1}}]`; `gameSessionTotal(mixed, {key s})` | JS throws a TypeError for both (`sessionScoreSeries([good])` is `[(17 Oct, 3)]`); Swift `[(17 Oct, 3), (18 Oct, 5)]`, 5 |
-| `gameSessionTotal` with key `s` of rounds `{a: 1}`; `sessionScoreSeries([good, that match])` | JS throws a TypeError for both; Swift nil, `[(17 Oct, 3)]` |
+| `sessionScoreSeries([good, mixed], {key s})`, `good` dated 17 Oct (`date` `'2026-10-17'`, `endedAt` set) with rounds `[{fields: [{key s, value 3}]}]`, `mixed` dated 18 Oct (`date` `'2026-10-18'`, `endedAt` set) with rounds `[{fields: [{key s, value 5}]}, {fields: {bad: 1}}]`; `gameSessionTotal(mixed, {key s})` | JS throws a TypeError for both (`sessionScoreSeries([good])` is `[(17 Oct, 3)]`); Swift `[(17 Oct, 3), (18 Oct, 5)]`, 5 |
+| `gameSessionTotal` with key `s` of rounds `{a: 1}`; `sessionScoreSeries([good, that match])`, that match dated 19 Oct (`date` `'2026-10-19'`, `endedAt` set) | JS throws a TypeError for both; Swift nil, `[(17 Oct, 3)]` |
 | `gameSessionTotal({rounds: {length: 'abc'}}, {aggregation count})` | JS `'abc'`; Swift nil |
 | `dailyItemCounts([date 5])`; `distributionByChoice([choice 5])`; `fieldSeries([date 5, fields [{key x, value 2}]], 'x')` | JS `[(5, 1)]`, `[(5, 1, 1)]`, `[(5, 2)]` (kept); Swift `[]` each |
 | `distributionByChoice([choice 'a', choice 5])`; `([choice 5, choice 'a'])` | JS throws a TypeError (`a.label.localeCompare`); `[(5, 1, 0.5), ('a', 1, 0.5)]`; Swift `[('a', 1, 1)]` for both |
@@ -9774,8 +9775,9 @@ its spec corrections in, each checked against the JS at `7ad3c23` and
 the Swift as built. Every new vector was run with Node 22,
 `TZ=Europe/London` (or the zone a row names) and en-US. Two new rulings
 are cited, C-238 (a `habitStreak` target under 1) and C-239 (day keys
-V8's legacy parser still reads); 00 §7 holds their text. The last two
-rows are this round's reconcile packet.
+V8's legacy parser still reads); 00 §7 holds their text. The two
+Reconcile rows are this round's reconcile packet, and the Critic rows
+after them its critics'.
 
 | Section | Change | Rests on |
 |---|---|---|
@@ -9801,6 +9803,9 @@ rows are this round's reconcile packet.
 | 3.2 | Critic (2026-12-18), after 00's sweep: the zone-data note names the rest of 00 §4.6's list (`El_Aaiun`, `Chisinau`, `Bogota`, `Tijuana` and the links; Tehran's two days) and points there for the whole | 00 §4.6; the x00 fixer's hourly sweep of the 443 zone ids, Node 22 tz 2026e against Swift 6.4.1 Foundation 2025b |
 | 2.8.1, 2.8.2, 5.10 | Critic (2026-12-18): the skip list covers a value the JS keeps that a Swift type can't hold as well as a `TypeError` (a lone `date` or `choice` that isn't a string, which the JS keeps until a sort calls `localeCompare` on it; a `rounds.length` that is text); rounds that can't be walked give the match no total, while a round whose bag is truthy and not an array is skipped and the match keeps its other rounds, so Swift totals a match the JS throws on; 2.8.2 says so for `gameSessionTotal`; five 5.10 rows | `analytics.js` at `7ad3c23`; `GameAnalytics.swift`, `Analytics.swift` at `cbf4c1d3` (probed in a scratch copy); Node 22 (x04 `f33.mjs`); the critic's F33, F34 |
 | 2.7, 5.9 | Critic (2026-12-18): `habitTarget`'s `Int.max` is met by a count of 2^63 (9.22e18) or more (`count >= Double(target)`), so such a period reads `hit` where the JS reads `partial`; one 5.9 row (`successCount`) | `metrics.js` at `7ad3c23`; `Metrics.swift` at `cbf4c1d3` (probed); Node 22 (x04 `f35.mjs`); the critic's F35 |
+| 5.10 | Critic (2026-12-18): the two `sessionScoreSeries` rows give each match its `date` (`'2026-10-17'`, `'2026-10-18'`, `'2026-10-19'`) and `endedAt`, as the runs had them: a match is read only when it is finished (`endedAt` or `result`) and has a `date` (a string, in Swift), and with `endedAt` alone both give `[]` | `analytics.js#isFinishedMatch`, `sessionScoreSeries` (L637, L679) at `7ad3c23`; `GameAnalytics.swift#sessionScoreSeries` (L165) at `cbf4c1d3`; Node 22 (y04 `g5.mjs`; x04 `f33.mjs`'s fixtures), x04's Swift probe re-run; the critic's G5 |
+| 4 | Critic (2026-12-18): step 7 (`Analytics`, `GameAnalytics`) alone reads 07's `Units.isNullish`, `isString` and `jsSame` and 09's `WorkoutRoute.jsMax` and `jsMin`, and steps 1 to 6 read nothing from 07, 08 or 09; row 7 and wave 1 say those helpers stay Swift `internal`, never `private`; the README bullet below says step 7 | `Metrics.swift`, `Rollup.swift`, `Analytics.swift`, `GameAnalytics.swift` at `cbf4c1d3` (their reads of `Units.` and `WorkoutRoute.`); `Units.swift` L622, L632, L644 and `WorkoutRoute.swift` L758, L765 (`static func`, internal); `metrics.js` imports nothing, `analytics.js` only `scale.js`; the critic's G6 (07's and 09's part is another fixer's) |
+| Update log | Critic (2026-12-18): this heading's note names the two Reconcile rows as the reconcile packet and the Critic rows after them as the critics' | the table as it stands |
 
 ### For 00 and the README
 
@@ -9818,8 +9823,13 @@ rows are this round's reconcile packet.
   dates only by `TimeZone.timeZoneDataVersion`, as `DatesTests.stampDayRows`
   pins Casablanca's 1 October 2026.
 - **Critic (2026-12-18), README's Phase 2 intro:** K2.2's steps 5 to 7
-  were built after K2.1a and K2.1b, whose internal helpers they read
-  (§4's wave 1).
+  were built after K2.1a and K2.1b, whose internal helpers step 7
+  (`Analytics`, `GameAnalytics`) reads; steps 5 and 6 read nothing from
+  07, 08 or 09 (§4's wave 1).
+- **Critic (2026-12-18), 07 §3 and 09 §3 (or 00 §4.1's `Units.swift`
+  and `WorkoutRoute.swift` rows):** `Units.isNullish`, `isString` and
+  `jsSame` and `WorkoutRoute.jsMax` and `jsMin` stay Swift `internal`,
+  never `private`: step 7 reads them (§4 row 7).
 - **README:** K2.2 wave 1 built (`cbf4c1d3`), as §4 says.
 - **Still open for K1.1's owners (3.2):** `DateWords` before 1582
   (`gregorianStartDate` at `Date(timeIntervalSince1970: -8.64e12 -

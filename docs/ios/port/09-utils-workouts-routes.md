@@ -1909,11 +1909,23 @@ public enum WorkoutRoute {
     public static func sameWorkout(startedAtA: String?, distanceA: Double?, startedAtB: String?, distanceB: Double?,
                                    seconds: Double = 60, ratio: Double = 0.02, cal: JSCalendar) -> Bool
     public static func importTimes(startedAt: String?, endedAt: String?, nowMs: Double?, cal: JSCalendar) -> ImportTimes?
+
+    // JS Math.max and Math.min of two numbers: Swift internal (no modifier), never private.
+    static func jsMax(_ a: Double, _ b: Double) -> Double   // NaN when either is; +0 over -0
+    static func jsMin(_ a: Double, _ b: Double) -> Double   // NaN when either is; -0 over +0
 }
 ```
 
 Porting notes:
 
+- **`jsMax` and `jsMin`** are Swift `internal`, never `private`: this
+  enum's `trimEnds`, `despike`, `projectRoute` and `sameDistance` use
+  them, this spec's `Workout` reads `jsMax` (`countWords`), and 04's
+  `Analytics` reads both (04 §4, step 7). They are `Math.max(a, b)` and
+  `Math.min(a, b)`: NaN when either is NaN, and on two zeros `jsMax`
+  gives `+0` and `jsMin` `-0`. Swift's `max` and `min` follow the
+  argument order in both cases (`max(1, .nan)` is 1, `max(0, -0.0)` is
+  `-0`; checked with Swift 6.4.1 on Linux).
 - **The pair form** `[lat, lon]` of `positions` has no Swift caller (only
   the web's galleries and the bench pass pairs); callers build `GeoPoint`s.
 - **`maxPoints`**: Swift takes an `Int`; `0` means 500 (`Number(0) ||
@@ -4632,3 +4644,4 @@ with Node 22 at `7ad3c23`: `check-routes` 843, `check-workouts`
 | Section | Change | Rests on |
 |---|---|---|
 | Header | Critic (2026-12-18): the spec follows `7ad3c23`; #176 changed none of its files, benches, the `#route` lexicon or what it reads for context but the harness's `library` variant | `git diff 42a9fe7a 7ad3c23e`; Node 22 |
+| 3.2 | Critic (2026-12-18): `WorkoutRoute`'s internal `jsMax` and `jsMin` named, as built: Swift `internal`, never `private`, because `Workout.countWords` reads `jsMax` and 04's `Analytics` (04 §4, step 7) reads both; JS `Math.max` and `Math.min` of two numbers (NaN, signed zeros), where Swift's `max` and `min` follow the argument order | `WorkoutRoute.swift` L758, L765 at `cbf4c1d3` (`static func`, no modifier); `Workout.swift` L296 and `Analytics.swift` L413, L414; Swift 6.4.1 and Node 22 on `max(1, NaN)` and `max(0, -0)`; the critic's G6 |
