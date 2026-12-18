@@ -3722,10 +3722,11 @@ no SwiftUI/UIKit/HealthKit/CryptoKit/Network):
 ```
 ios/Packages/TrackerKit/Sources/TrackerKit/Store/
   Core/
-    StoreTypes.swift              LoadStatus, SingletonSlice, ListSlice, RunningClock, SessionConflict,
-                                  PendingReferrer, ToastKind, HapticKind, result structs, the import's types
+    StoreTypes.swift              LoadStatus, SingletonSlice, ListSlice, RunningClock, PendingReferrer,
+                                  ToastKind, HapticKind, result structs, the import's types
                                   (ImportWorkout, ImportResult, ImportSkip, ImportRoutes, RouteWriteState);
-                                  RecordPatch/PatchValue are 01's (Model/Lens/RecordPatch.swift)
+                                  RecordPatch/PatchValue are 01's (Model/Lens/RecordPatch.swift);
+                                  SessionConflict (+ Stop) is 04's (Util/Analytics/Analytics.swift, C-20)
     StoreEnvironment.swift        StoreClock, IDSource, ConnectivityProvider, StoreServices (protocols), StoreFiles
     StoreCollections.swift        LIST_SLICE / SINGLETON_SLICE / SUBSTRATE_OF maps, constants (§1.1)
   Outbox/
@@ -3769,8 +3770,8 @@ ios/Packages/TrackerKit/Sources/TrackerKit/Store/
                                   unholdDroppedPart, refusePrivateLeak, refusesPublicRow, sayUnsavedPrivate,
                                   partsOfGoneTrackers, deleteParts, deleteFolderParts, editSplitRow, restoreSplitRow
                                   (§1.20, §2.26)
-  TrackerStore+Connections.swift  syncConnectedTracker (with given records, P10), syncLibraryCount, networkAccount,
-                                  backfill*, preview/fetch passthroughs, connect/disconnect
+  TrackerStore+Connections.swift  syncConnectedTracker (with given records, P10), syncLibraryCount, backfill*,
+                                  preview/fetch passthroughs, connect/disconnect (no networkAccount: `did`, §3.4)
   TrackerStore+AutoShare.swift    logShareContent, autoShare decision + post, milestone share, share settings
   TrackerStore+Number.swift       logNumber, applyPreset, clearDay, editDay, tapToggle, untapToggle, stepCounter
   TrackerStore+Time.swift         add/edit/deleteTimeEntry, clock actions, resolveTimerConflict
@@ -3853,10 +3854,8 @@ public enum SingletonSlice: String, Codable, Sendable, CaseIterable { case prefe
 public struct RunningClock: Codable, Sendable, Hashable {     // keys: trackerUri, startedAt, category, note
   public var trackerUri: String; public var startedAt: String; public var category: String?; public var note: String?
 }
-public struct SessionConflict: Codable, Sendable, Hashable {
-  public struct Session: Codable, Sendable, Hashable { public var rkey: String; public var endedAt: String; public var seconds: Double }
-  public var trackerUri: String; public var startedAt: String; public var sessions: [Session]
-}
+// SessionConflict { trackerUri, startedAt, sessions: [Stop] }, Stop { rkey, endedAt, seconds }, is 04's
+// (Util/Analytics/Analytics.swift, 00 §3.16, C-20): not declared here; timerConflicts (§3.4) holds it.
 public struct PendingReferrer: Codable, Sendable, Hashable { public var did: String; public var ref: String }
 // RecordPatch and PatchValue are 01's (Model/Lens/RecordPatch.swift, 00 §3.4): no typealias here.
 public enum ToastKind: String, Sendable { case info, success, error }
@@ -7467,6 +7466,8 @@ toasts and the composer hand-off stubbed, the post's agent faked.
 | 5.15 | Reconcile: the goal's posts cite 06 §2.19 (`logShareFigure`), §2.16 (`accountabilityPost`) and §5.17, which holds the same four posts; the four recomputed, the same. | 06 §2.16, §2.19, §5.17; `shareLog.js`, `shareText.js` at `7ad3c23`; Node 22 (`f02/js/posts.mjs`) |
 | 5.20 | Reconcile: the suite is `ConnectedSyncTests` (`Tests/TrackerKitTests/Store/`), as 00 §4.6 lists it; `AutoEntryDiffTests` keeps the pure diff. | 00 §4.6, C-9 |
 | 2.2 | Reconcile: `findSessionConflicts` counts time sessions only (a `trackerKind` other than `time`, or a `fields` array, is skipped), and its order is C-19's and C-20's; the paragraph said it did not filter by `trackerKind`. | `analytics.js#findSessionConflicts` lines 359 to 386 at `7ad3c23`; 04 §2.8.1, §3.4 |
+| 3.1 | Critic (2026-12-18): the `+Connections` line no longer lists `networkAccount`, which Swift has none of; it says `did` stands in (§3.4). | §1.6, §3.4; 14 §3.8; 00 §4.1 |
+| 3.1, 3.2 | Critic (2026-12-18): `StoreTypes.swift` declares no `SessionConflict`: the type, with its nested `Stop`, is 04's (`Util/Analytics/Analytics.swift`, built at K2.2 wave 1), and `timerConflicts` holds it; a second public type of the name would not compile in TrackerKit. | 00 §3.16, §4.1, §5, C-20; `Analytics.swift` at `cbf4c1d3` |
 
 A second reading recomputed every added row with the same set-up
 (§5.15's 15, §5.20's 14 and L345's two, §5.33's 11) and ran

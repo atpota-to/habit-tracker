@@ -1478,9 +1478,8 @@ sheet on iPad. A target the viewer may not report closes at once.
    max 1000 characters (`REPORT_DETAILS_MAX`).
 4. The body fades at its foot while more is below, and at its top once
    scrolled: every sheet's scroll edges, `SheetScaffold`'s body
-   `.scrollEdges()` (10 §9.7, §6.5; #176 moved the fade from this sheet
-   into every sheet's body). The sheet draws no fade and no hairline of
-   its own.
+   `.scrollEdges()` (10 §9.7, §6.5). The sheet draws no fade and no
+   hairline of its own.
 
 **Foot**: `Cancel` (secondary) and the primary: `Send report` (busy
 `Sending the report`; offline it stays enabled but refuses, with the
@@ -5586,6 +5585,8 @@ they reach these screens. Every string is copied from the JSX at
 | §20 | Update (2026-12-17, web `7ad3c23`): `Groups.challengeFigure`, `challengeProgressFor`'s own-goal rule and `paceLine`'s `withTarget` named; `ChallengeReadings` is used by the challenge page | `groups.js`, `challenge.js`, `challengeView.js`; 06 |
 | §3.2 | Reconcile (2026-12-17, web `7ad3c23`): not set up, the head's × stays beside the foot's `Close`, both named `Close` and both closing the sheet; the foot's `Close` carries `.keyboardShortcut(.cancelAction)`, the × not (10 §9.7's foot `Close` rule) | `ReportSheet.jsx` L217-L228 (`footer` `Close`), `Sheet.jsx` L114 `showClose = true` and L348 `ResponsiveSheet` passing every prop to `Modal`; 10 §9.7 |
 | §7.4, For 00 and the README | Reconcile (2026-12-17, web `7ad3c23`): the pace's lifecycle is `ChallengeLifecycle(Groups.phaseOf(v, now: now, cal: cal))`, 06 §3.7's initializer (case for case, never failing); no `rawValue` lookup, no force unwrap, and nothing left for 06 to give | `Challenge.jsx` L582, L756; 06 §3.6, §3.7 (fact 5); 11 §3.8 |
+| §3.2 | Critic (2026-12-18): item 4's parenthesis cites 10 §9.7 and §6.5 alone; the sheet's own fade and hairline, which #176 replaced with every sheet's body edges, are told only in this log (the §3.2 Update row above) | `ReportSheet.jsx` at `7ad3c23` (no `useHiddenParts`; its comment "every sheet's scroll edges (ui/Sheet.jsx, base.css)"), `git diff 3ecea517 7ad3c23e -- src/screens/moderation/`; 10 §9.7, §6.5 |
+| For 00 and the README | Critic (2026-12-18): the dependency is 11 §1.2's `OverlayCenter.openLibrarySheet(_:uri:film:)`, the mover 11 §1.2 and 00 §3.14 declare (`_ trackerUri: String, uri: String? = nil, film: FilmWork? = nil`); §7.7 calls it with the tracker's URI alone | 11 §1.2, §2.8; 00 §3.14; 12 §1.2; `overlays.js#openLibrarySheet(trackerUri, { uri, film })` at `7ad3c23` |
 
 Verified with Node 22 (`/opt/node22/bin/node`), `TZ=Europe/London`, en-US:
 `check-social-models` 470 checks passed and `check-home` 60 passed, 0
@@ -5615,8 +5616,9 @@ state (§3.2) and 06 §3.7's `ChallengeLifecycle(_:)` for the page's pace
   fault for the owner); the port does what the tracker's own foot does.
 - **Dependencies this adds** (carried by their owners): 10 §6.5's
   `.scrollFoot(background:endPadding:hint:_:)` and `.scrollEdges(_:)`, and
-  10 §9.6's `SolidHero` `note`; 11 §1.2's `OverlayCenter.openLibrarySheet(_:)`
-  and 14's library sheet (§7.7); 06's `ChallengeReadings.paceLine(_:status:lifecycle:now:withTarget:cal:locale:viewer:)`
+  10 §9.6's `SolidHero` `note`; 11 §1.2's `OverlayCenter.openLibrarySheet(_:uri:film:)`
+  (§7.7 calls it with the tracker's URI alone) and 14's library sheet
+  (§7.7); 06's `ChallengeReadings.paceLine(_:status:lifecycle:now:withTarget:cal:locale:viewer:)`
   and `Groups.phaseOf(_:now:cal:)`, with 06 §3.7's
   `ChallengeLifecycle.init(_ phase: Groups.Phase)`: the page passes
   `ChallengeLifecycle(Groups.phaseOf(v, now: now, cal: cal))` where
@@ -5626,3 +5628,6 @@ state (§3.2) and 06 §3.7's `ChallengeLifecycle(_:)` for the page's pace
 - **The reconcile (f13)**: no new file, suite, ruling, owner question or
   build-plan item. §3.2 follows 10 §9.7 and §7.4 calls 06 §3.7's
   initializer, both already in their owners' specs.
+- **The critic (x13)**: no new file, suite, ruling, owner question or
+  build-plan item, and no markers. §3.2's item 4 states the behaviour
+  alone, and the dependency names the mover as 11 §1.2 declares it.

@@ -3858,9 +3858,10 @@ nothing outside the app reads support state, whichever account is active
   7), App Functionality, not tracking; in the manifest,
   `NSPrivacyCollectedDataTypeSearchHistory` with
   `NSPrivacyCollectedDataTypeLinked` false. It is I-12's third item,
-  declared by its default while the owner's confirmation is pending (25
-  §12). The policy's *Bookhive and Wikidata* line (below) says the same
-  to people.
+  declared once the owner confirms it (default: declare it, not linked;
+  25 §12); until then its dictionary waits in the manifest's XML comment
+  (25 §10.4). The policy's *Bookhive and Wikidata* line (below) says the
+  same to people.
 - **Data kept:** only what §5.3's columns list. The backend never stores a
   JWS, price, currency or storefront, though the transaction carries them.
 - **Public:** only `did` and `status`, and only for a DID that supports
@@ -4838,14 +4839,17 @@ code block or count moved. #176's scroll edges reach the support sheet only thro
 | §9.5 | Update (2026-12-17, web `7ad3c23`): the `POLICY_DATE` history: #174's merge brought the lines to main, and #176 added "**Books and films:** …" (What you save in your account) and "**Bookhive and Wikidata:** …" (Services we rely on) and changed the terms' Other services ("… such as your account host, Bluesky, Bookhive and Popfeed. …"), verbatim; the date stays `December 17, 2026`; no supporter line changed | `src/constants/legal.js` at `7ad3c23` (lines 47, 91, 153; `POLICY_DATE` line 20); `git diff 3ecea517 7ad3c23e -- src/constants/legal.js` |
 | §12 I-48 | Update (2026-12-17, web `7ad3c23`): `POLICY_DATE` `December 17, 2026` on main since `3ecea517`, still so at `7ad3c23` | as §9.5 |
 | §9.5 | Reconcile (2026-12-17, web `7ad3c23`): **The label's other rows** are 25 §10.4's, and the App Privacy answers and the manifest are both lists together; among them **Search History** for 14's book and film search (collected, not linked, App Functionality, not tracking; `NSPrivacyCollectedDataTypeSearchHistory`, `Linked` false), declared by the default of I-12's third item while the owner's confirmation is pending | packet (r00); 00 I-12 (third item), C-80 and §2's privacy manifests row; 25 §10.4, §12; `catalogService.js` (no account, no key, never the backend); 14 §0 item 7, §2.8; Apple's `NSPrivacyCollectedDataType` reference (fetched 2026-12-18) |
+| §9.5 | Critic (2026-12-18): Search History is declared once the owner confirms I-12's third item (default: declare it, not linked), as 00 §2's privacy manifests row and C-80 say; until then its dictionary waits in the manifest's XML comment (25 §10.4) | 00 §2's privacy manifests row, C-80, I-12 (binding); 25 §10.4, §12; critic findings F2, F36 |
+| For 00 and the README | Critic (2026-12-18): the Search History bullet says 00 carries it as declared once the owner confirms I-12's third item, not by its default while pending | 00 §2's privacy manifests row, C-80; F36 |
 
 ### For 00 and the README
 
 - No new Swift file, suite, ruling or owner question from 24, and no build-plan change.
 - I-48 stays open with its default. The owner's review of the policy now also covers #176's two
   items and the terms' Other services (14's and 11's to quote; 24 only records the history).
-- Search History (I-12's third item; 00 C-80 and §2's privacy manifests row already carry it):
-  declared by its default, not linked, while the owner's confirmation is pending. 25 §10.4 holds
-  the label's row and the manifest's dictionary, 25 §12 the question, and 24 §9.5 points there.
+- Search History (I-12's third item; 00 C-80 and §2's privacy manifests row carry it): declared
+  once the owner confirms it (default: declare it, not linked); until then its dictionary waits
+  in the manifest's XML comment. 25 §10.4 holds the label's row and the manifest's dictionary,
+  25 §12 the question, and 24 §9.5 points there.
   24's Purchase History row is unchanged. 14 §0 item 7 and §2.8 say what the searches send.
 - README: S0.10's 24 item (the `POLICY_DATE` history, §9.5) is carried.

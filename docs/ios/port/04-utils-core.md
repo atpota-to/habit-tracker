@@ -2689,9 +2689,9 @@ byDay (insertion order): v = fromStored(Number(e.value?.value) || 0, r.outputSca
   "week" in `PERIOD_LABEL` but daily in `periodStart`, and a `String`
   can't be both, so Swift reads it weekly in both (no record holds an array
   frequency). `habitTarget` returns `Infinity` for `'Infinity'` and 1e300
-  for 1e300; Swift's `Int` is `Int.max` for both (3.4), which no count
-  meets, so a period of 9.22e18 or more reads `hit` where the JS reads
-  `partial` (no stored value comes near it).
+  for 1e300; Swift's `Int` is `Int.max` for both (3.4), which only a
+  count of 2^63 (9.22e18) or more meets, so such a period reads `hit`
+  where the JS reads `partial` (no stored value comes near it).
 - `entriesInScope(entries, { period, scope, rollingWindowDays }, now)` (the
   goal engine's reader, 2.6.5): only `scope === 'current'` filters, and
   only for `period` `day` (start of today), `week` (Monday 00:00), `month`
@@ -2836,18 +2836,22 @@ byDay (insertion order): v = fromStored(Number(e.value?.value) || 0, r.outputSca
   `note`, `SessionConflict.startedAt` and `Stop.endedAt`. A raw value that
   isn't a string prints there as JS `String()` prints it, where the JS
   keeps the raw value.
-- Where the JS throws a `TypeError` on a record no writer makes, Swift
-  skips it and returns: a `date` or `choice` that isn't a string (which a
-  `localeCompare` would meet) is skipped in `dailyItemCounts`,
+- Where the JS throws a `TypeError`, or keeps a value a Swift type can't
+  hold, on a record no writer makes, Swift skips it and returns: a `date`
+  or `choice` that isn't a string is skipped in `dailyItemCounts`,
   `dailyDurationTotals`, `distributionByChoice`, `fieldSeries`,
-  `rollupSeries` and `sessionScoreSeries`; a truthy `fields` that isn't an
-  array skips the row in `fieldSeries`, and in `rollupSeries` unless it is
-  a string (a string's characters hold no field, so the row reads no
-  values); rounds that can't be walked, or a round's bag that can't be
-  searched, give no value (2.8.2); a `rounds.length` that is text gives nil
-  where the JS gives the string; an opponent that isn't a string skips
-  the match in `headToHead`. Re-run with those records removed, the JS
-  gives the Swift's answers.
+  `rollupSeries` and `sessionScoreSeries` (the JS keeps it, and throws
+  once a sort's `localeCompare` is called on it); a truthy `fields` that
+  isn't an array skips the row in `fieldSeries`, and in `rollupSeries`
+  unless it is a string (a string's characters hold no field, so the row
+  reads no values); rounds that can't be walked give the match no total,
+  and a round whose bag is truthy and not an array gives no value while
+  the match keeps its other rounds' values (the JS throws for the whole
+  call; 2.8.2); a `rounds.length` that is text gives nil where the JS
+  gives the string; an opponent that isn't a string skips the match in
+  `headToHead`. Re-run with those records removed, the JS gives the
+  Swift's answers, except for a match with such a round among readable
+  ones, which Swift still totals.
 
 #### 2.8.2 Games in analytics
 
@@ -2862,7 +2866,14 @@ byDay (insertion order): v = fromStored(Number(e.value?.value) || 0, r.outputSca
   `length`: an array's count, a string's UTF-16 length, an object's own
   numeric `length`, 0 when absent, nil otherwise. The rule is read raw:
   an aggregation other than exactly `count`, `last` or `mean` (`'max'`,
-  `'COUNT'`) is a sum.
+  `'COUNT'`) is a sum. Past `count`, Swift gives nil for a `rounds` value
+  that is truthy and neither an array nor a string (the JS's `for…of`
+  throws) and for a string (its characters hold no round, as in the JS),
+  and skips a round whose bag is truthy and not an array (the JS's `find`
+  throws for the whole call), so a match with such a round among readable
+  ones totals those (with key `s`, rounds `[{fields: [{key: 's', value:
+  5}]}, {fields: {bad: 1}}]` total 5, and `sessionScoreSeries` keeps the
+  match's point, 5.10).
 - `deriveGameResult(session, scoring, { scale })`: no key → null; either total
   null → null; equal → draw; `higherWins = (scoring.direction || 'high') === 'high'`;
   `(mine > opp) === higherWins ? 'win' : 'loss'`. So any truthy direction
@@ -4887,6 +4898,12 @@ addDays(day, n): d = parseDayKey(day); d.setDate(d.getDate() + n); → dayKey(d)
   rolls it on in both runtimes (Mar 2, Dec 1; Swift's reads as V8 does,
   2.12.1), and so does a noon stamp of one (`stampDay('2026-02-30T12:00:00Z')`
   is `'2026-02-30'`, read as Mar 2), though `dayStamp` never writes one.
+  C-239's keys (`'2026-10-18(T00:00'`, `'2026-(10-18'`, `'2026-10-18\0'`)
+  are off the pattern too, but V8 reads them as a day (local midnight on
+  18 Oct and on 1 Jan, UTC midnight on 18 Oct; 2.12.1) while Swift's
+  `Dates.esDay` reads none, so there the JS prints a figure and `GoalPace`
+  says nothing (C-239). Only an entry's date can hold one: `Groups.dayOf`
+  keeps a challenge day's first ten characters.
 
 #### 2.21.2 Which goals build over time
 
@@ -5693,9 +5710,17 @@ owners (none reached from a record a writer makes):
   where the JS gives an Invalid Date; its documentation accepts this.
 
 Linux Foundation's bundled zone data (2025b under Swift 6.4.1) also lags
-Node 22's tzdata 2026e (Africa/Casablanca at UTC+0 from 2026-09-20,
-Dublin on 1925-09-24, Tehran on two days in May 1979), so a test must
-not pin those zones on those dates: Linux and Darwin would disagree
+Node 22's tzdata 2026e in a few zones and spans, which 00 §4.6 lists
+whole: `Africa/Casablanca` and `El_Aaiun` at UTC+0 from 2026-09-20,
+`America/Vancouver`, `Edmonton`, `Inuvik` and `Winnipeg` each winter from
+2026-11-01 (2.12.1), `Europe/Chisinau` for an hour at each clock change
+from 2022, `Europe/Dublin` from 1925-09-20 to 1925-10-04, `Asia/Tehran` on
+26 and 27 May 1979, `America/Bogota` on 2 and 3 May 1992,
+`America/Tijuana` in 1953 and 1961 to 1975, and the links to them. A
+suite pins a vector in one of those zones on those dates only by
+`TimeZone.timeZoneDataVersion`, as
+`DatesTests.stampDayRows` pins Casablanca's 1 October 2026 (5.12): Node
+and Linux read it differently, and Darwin carries zone data of its own
 (00 §4.6).
 
 ### 3.3 Small modules
@@ -7023,9 +7048,9 @@ public enum GoalPace {
 | 2 | `JSFormat`, `DateWords` | 1 | 01-model `jsNumberString`, `jsToFixed`, `jsRound` |
 | 3 | `Duration`, `NumMath`, `Labels`, `Schemes` | 2 | 01-model `PaletteScheme`, K1.2's `TrackerRef` (`Labels`' overloads), 06's `JSText.utf8Equal` (`Labels`, built K1.1) (`DurationText.clockText`/`parseClock` are read by 07 and 09) |
 | 4 | `Dates` | 1, 2 | |
-| 5 | `Metrics` | 1 | 01-model `Goal`, `Cadence`, `TrackerRef` |
-| 6 | `Rollup` | | |
-| 7 | `Analytics`, `GameAnalytics` | 1, 2, 5 (shapes), 6 | 01-model `EntryRef`, `FieldValue`, `GameRound`, `ScoringRule`, `Scale` |
+| 5 | `Metrics` | 1, 2, 4 (`Dates.parseDayKey`: period keys) | 01-model `Goal`, `Cadence`, `TrackerRef` |
+| 6 | `Rollup` | | 01's `jsNumber(string:)` (C-182); 06's `JSText.utf8Equal` (built K1.1) |
+| 7 | `Analytics`, `GameAnalytics` | 1, 2, 4 (`Dates.parseDayKey`), 5 (shapes), 6 | 01-model `EntryRef`, `FieldValue`, `GameRound`, `ScoringRule`, `Scale`; 06's `JSText` (built K1.1); 07 `Units` (internal `isNullish`, `isString`, `jsSame`); 09 `WorkoutRoute` (internal `jsMax`, `jsMin`) |
 | 8 | `GoalEngine` (with `goalSeriesDays`), `GoalPace` (P9.2, 2.21, 3.12) | 2, 3, 4, 5, 7 | 01-model `Kinds` (`substrateOf`, `goalOf`), `Scale` (`fromStored`), the `Goal` lens; 07 `Figures`, `FigureHelpers` (`goalFigureOpts`), `UnitsViewer`; 09 `Workout.isMovingField` (`GoalPace.buildsOverTime`) |
 | 9 | `Pace`, `GoalText` | 2, 3, 4, 8 | kinds `goalsForInput`; trackerSettings helpers (inlined, 2.10.5); 07 `Figures`, `FigureHelpers`; P9.2: step 8's `GoalPace` (`buildsOverTime`, `dayText`), 09 `workout.sportOf` |
 | 10 | `GoalForm` | 3, 4, 8 | kinds `REACH_AGG_FOR_INPUT`, `GOALS_FOR_INPUT`; 07 `units.formatNumberIn`, `Figures`; 09 `Workout` (`isWorkout`, `storedSportOf`, `sportEntry(of:)`), `WorkoutSubject`; P9.2: step 8's `GoalPace` (`buildsOverTime`, `checkpointIssuesFor`, `orderCheckpoints`, `maxCheckpoints`), `trackerDraft.clampText` |
@@ -7060,17 +7085,23 @@ zones and odd inputs, with no difference left but those this spec states
 (2.7, 2.8, 3.4). So wave 1 below is built, and the package stands at
 603 tests in 49 suites (487 in 45 before). Wave 2's ports, 07's `units`,
 `figures` and `figureHelpers` (K2.1a) and 09's `workout` (K2.1b), are
-built too; they read nothing from steps 5 to 7. Steps 8 to 10 come next.
+built too (09's `WorkoutRoute` with `Workout`); they read nothing from
+steps 5 to 7, which read their internal helpers (wave 1 below). Steps 8
+to 10 come next.
 
 Phase 8 (web P8.1 to P8.6) threads 07, 08 and 09 through the middle of this
 order. Build it in four waves:
 
 1. Steps 1 to 7 here (`DurationText.clockText`/`parseClock`,
-   `Dates.routeDayWords` and `JSFormat.namesWords` included). They read
-   nothing from 07, 08 or 09.
-2. 07's `units`, `figures` and `figureHelpers`, and 09's `workout`. They
-   need only steps 2 and 3 here (09's moving time is `clockText`) and
-   01-model's `Scale`.
+   `Dates.routeDayWords` and `JSFormat.namesWords` included). Steps 1 to
+   4 read nothing from 07, 08 or 09. Steps 5 to 7 read 07's
+   `Units.isNullish`, `isString` and `jsSame` and 09's `WorkoutRoute.jsMax`
+   and `jsMin`, internal helpers of wave 2's files, so they are built
+   after those (K2.2's wave 1 followed K2.1a and K2.1b).
+2. 07's `units`, `figures` and `figureHelpers`, and 09's `workout` (with
+   its `route`, `WorkoutRoute`). They need only steps 2 and 3 here (09's
+   moving time is `clockText`) and 01-model's `Scale` (and `TID`, for a
+   route's `importRkey`).
 3. Steps 8 to 10, 13 and 15 here.
    Step 8 holds `GoalPace` beside `GoalEngine` (P9.2): `goalPlan` reads
    the engine's status and series, and `GoalText` and `GoalForm` (steps 9
@@ -7944,6 +7975,13 @@ Rows added at K2.2 wave 1 (Node 22, built as `MetricsTests`):
 | `habitTarget` with `timesPerPeriod` `'Infinity'`, `1e300`; `habitRate` with `rate` -0 | `Int.max` (JS Infinity), `Int.max` (JS 1e300); +0 |
 | `lastNDays([1 on 29 Dec, 0 on 30 Dec, 2 on 31 Dec 2011], 4)` at 1 Jan 2012 12:00 in Pacific/Apia; `lastNPeriods([1 on 30 Dec], weekly, 2)` there | dates 29 Dec, 31 Dec, 31 Dec, 1 Jan (30 Dec was skipped), states hit, hit, hit, none, today on the last; `2011-12-19` none, `2011-12-26` hit. `habitStreak` over 29 Dec, 31 Dec and 1 Jan returns, at most 3 (C-238; the JS's walk meets the 31st again and again) |
 
+Rows added at the round's critic (Node 22, London, x04 `f35.mjs`; the
+Swift as built at `cbf4c1d3`, run in a scratch copy; for `MetricsTests`):
+
+| Call | Expected |
+|---|---|
+| `successCount([v on 18 Oct], daily, habitTarget(timesPerPeriod t))` for `t` `'Infinity'` and `1e300`, `v` 9.3e18 and 9.2e18 | JS 0 each; Swift 1, 0 for either `t` (`Int.max` is met by a count of 2^63 or more, 2.7) |
+
 ### 5.10 Analytics and rollups (`AnalyticsTests`, `RollupTests`, `GameAnalyticsTests`)
 
 `ents` = 3 (12 Oct), 5 (14), 2 (18), 7 (30 Sep); `now = NOW`.
@@ -7993,6 +8031,18 @@ Rows added at K2.2 wave 1 (Node 22; London unless a zone is named):
 | parse `'K'` with field keys `['\u212A']`; `'e\u0301'` | `Unknown field "K"`; `Unexpected character "́"` |
 | `fillDays(series([1 on 5 Sep, 2 on 7 Sep]), now 8 Sep 12:00)` in America/Santiago | `[(5 Sep, 1), (6 Sep, 0, empty)]` (the walk after the skipped midnight runs at 01:00 and drops 7 Sep) |
 | `fillBuckets(buckets([1 on 29 Dec 2011, 1 on 1 Jan 2012], day), day)` at 2 Jan 2012 12:00 in Pacific/Apia; the filled `series` | 520 bars: 519 of `2011-12-31`, then `2012-01-01`; `29 Dec`, `31 Dec`, `1 Jan` |
+
+Rows added at the round's critic (Node 22, London, x04 `f33.mjs`; the
+Swift as built at `cbf4c1d3`, run in a scratch copy; for `AnalyticsTests`
+and `GameAnalyticsTests`; 2.8.1, 2.8.2):
+
+| Call | Expected |
+|---|---|
+| `sessionScoreSeries([good, mixed], {key s})`, `good` ended 17 Oct with rounds `[{fields: [{key s, value 3}]}]`, `mixed` ended 18 Oct with rounds `[{fields: [{key s, value 5}]}, {fields: {bad: 1}}]`; `gameSessionTotal(mixed, {key s})` | JS throws a TypeError for both (`sessionScoreSeries([good])` is `[(17 Oct, 3)]`); Swift `[(17 Oct, 3), (18 Oct, 5)]`, 5 |
+| `gameSessionTotal` with key `s` of rounds `{a: 1}`; `sessionScoreSeries([good, that match])` | JS throws a TypeError for both; Swift nil, `[(17 Oct, 3)]` |
+| `gameSessionTotal({rounds: {length: 'abc'}}, {aggregation count})` | JS `'abc'`; Swift nil |
+| `dailyItemCounts([date 5])`; `distributionByChoice([choice 5])`; `fieldSeries([date 5, fields [{key x, value 2}]], 'x')` | JS `[(5, 1)]`, `[(5, 1, 1)]`, `[(5, 2)]` (kept); Swift `[]` each |
+| `distributionByChoice([choice 'a', choice 5])`; `([choice 5, choice 'a'])` | JS throws a TypeError (`a.label.localeCompare`); `[(5, 1, 0.5), ('a', 1, 0.5)]`; Swift `[('a', 1, 1)]` for both |
 
 ### 5.11 Readings (`ReadingsTests`, from `check-tracker-models.mjs`)
 
@@ -8889,6 +8939,7 @@ The days and the words (computed; London):
 | `addDays('2026-03-28', 2)`, `('2026-10-25', 1)`, `('2026-03-01', -1)`, `('2024-02-28', 1)`, `('2026-12-31', 1)` | `2026-03-30`, `2026-10-26`, `2026-02-28`, `2024-02-29`, `2027-01-01` |
 | `daysFrom('2026-12-01', '2026-12-31x')`, `('2026-12-1', '2026-12-31')` | JS NaN; Swift nil |
 | `daysFrom('2026-12-01', '2026-13-45')`; `addDays('2026-13-45', 1)` (computed, r04 `v237.mjs`, `v237b.mjs`) | JS NaN, `NaN-NaN-NaN`; Swift nil, nil |
+| `daysFrom('2026-10-01', k)` and `addDays(k, 1)` for C-239's keys `k` = `'2026-10-18(T00:00'`, `'2026-(10-18'`, `'2026-10-18\0'` (computed, x04 `f5.mjs`) | JS 17, -273, 17; `2026-10-19`, `2026-01-02`, `2026-10-19`; Swift nil ×6 (C-239) |
 | `daysFrom('2026-02-01', '2026-02-30')`, `('2026-11-31', '2026-12-31')`; `addDays('2026-02-30', 0)` (a day that rolls; computed, the same) | 29, 30; `2026-03-02` (both runtimes) |
 | `goalPlan(weight, [day('2026-12-1', 800)], NOW)`: `originDay`, `points`, `t`, `pace`; `paceLine(…, fk, NOW)`, `paceRows` | JS `2026-12-1`, `[(0, 80), (NaN, 75)]`, NaN, `{ behind, expected 75, shown 75, behindBy 5, remaining 5, daysLeft NaN, elapsed NaN, span NaN, projected nil, reachDay nil }`, `5.0 kg behind the pace for Dec 31.`, `[{To get there, '5.0 kg in NaN months'}]`; Swift `2026-12-1`, `[]`, 0, nil, `''`, `[]` (C-237) |
 | `goalPlan(t, BOOK_DAYS + [day('junk', 5)], NOW)`: `met`, `reachedOn`; `paceRows(…, fb, NOW)` | true, `junk`; JS throws a TypeError, Swift `[]` (2.21.9) |
@@ -9619,6 +9670,7 @@ the README" below).
 | 3.12 | Reconcile (2026-12-17, web `7ad3c23`): `mapGoalFigures`' comment names the figures it moves; Callers by spec: 05's `TrackerPage` (the fifteen names it imports, giving `[PaceRow]` and `CheckpointWords`), 06's `ShareLog.logShareFigure` and `ChallengeReadings.paceLine`, 02's `copyTracker` (`hasPlan(_:_:cal:)`, `restartedGoal(_:now:countFrom:cal:)`, `Dates.dayStamp`) and its auto-share (no `GoalPace`), 12's direct readers and the names it cites (`GoalFormModel`'s, `ProjectModel.goalPartsHold`, `GoalEngine.countFromDay`) | the importers of `goalPace.js` at `7ad3c23`; the 05v, 0607v, 12v and 0203v items |
 | 4 | Reconcile (2026-12-17, web `7ad3c23`): step 20 (`CheckinFlow`) is built in wave 4, after step 12 (`Readings.fmtReal`, `fmtShort`) and 08's `FieldPrivacy` (`fieldVisibility` in `cardMeta`'s workout week as well as `privacySentence`'s reads); its P9.2 pace after 05 §4.2 step 5, with 5.4's `pace:` rows (5.4's other rows hold no goal with a plan) | `checkinFlow.js`' imports at `7ad3c23`; the 04v item |
 | This log | Reconcile (2026-12-17): C-237 named as 00 §7's ruling, not a marker; the 02 line reads `hasPlan(_:_:cal:)` | the reconcile |
+| 2.21.1, 5.20 | Critic (2026-12-18): C-239's keys (`'2026-10-18(T00:00'`, `'2026-(10-18'`, `'2026-10-18\0'`) are off the day-key pattern, yet V8 reads them as days, so there the JS prints a figure and `GoalPace` says nothing; only an entry's date can hold one (`Groups.dayOf` keeps a challenge day's first ten characters); one 5.20 row (`daysFrom`, `addDays`) | `goalPace.js`, `dates.js`, `groups.js#dayOf` at `7ad3c23`; C-237, C-239; Node 22 in London (x04 `f5.mjs`); the critic's F5 |
 
 ### For 00 and the README
 
@@ -9744,6 +9796,11 @@ rows are this round's reconcile packet.
 | Verification log | Update (2026-12-18, K2.2 wave 1): the `SessionConflict` conflict is settled (C-20, C-19) | 00 §7 |
 | 2.18.2, 3.8 | Reconcile (2026-12-18): `ProjectSteps.linkCandidates(_:projectUri:space:now:)` passes its `now` to 05's `TrackerPage.goalRowWords(_:now:cal:locale:viewer:)` with `dates.cal`, `words.locale` and `project.engine.viewer`, the viewer the project models already read | 05 §2.5.1; `projectSteps.js#linkCandidates`, `trackerPage.js#goalRowWords` at `7ad3c23`; C-31; the r05 packet item |
 | 2.21.10, 3.12 | Reconcile (2026-12-18): `challengePaceWords` reads a nil or `""` day as no day (JS `!startDay`) and returns `''`; 06's `paceLine` passes `Groups.dayOf`, `""` for none | `goalPace.js#challengePaceWords` at `7ad3c23`; 06 §2.25; C-237; the r06 packet item |
+| 4 | Critic (2026-12-18): step 5 depends on steps 1, 2 and 4 (`Dates.parseDayKey`), step 7 on step 4 too and on 06's `JSText`, 07's internal `Units.isNullish`, `isString` and `jsSame` and 09's internal `WorkoutRoute.jsMax` and `jsMin`, step 6 on 01's `jsNumber(string:)` and 06's `JSText.utf8Equal`; wave 1's steps 5 to 7 are built after wave 2's files (K2.2's wave 1 followed K2.1a and K2.1b), and wave 2 names 09's `WorkoutRoute` | `Metrics.swift`, `Analytics.swift`, `GameAnalytics.swift`, `Rollup.swift` at `cbf4c1d3`; `Units.swift` (K2.1a) and `WorkoutRoute.swift` (K2.1b) at `cbf4c1d3`; the critic's F28 |
+| 3.2 | Critic (2026-12-18): the zone-data note adds `America/Vancouver`, `Edmonton`, `Inuvik` and `Winnipeg` from 2026-11-01 (2.12.1), gives Dublin's span (1925-09-20 to 1925-10-04, not one day), and says a suite pins those zones on those dates only by `TimeZone.timeZoneDataVersion`, as `DatesTests.stampDayRows` pins Casablanca's 1 October 2026 | hourly offsets, Swift 6.4.1's Foundation on Linux (2025b) against Node 22 (2026e) (x04 `zones.swift`, `zones.mjs`); `DatesTests.swift` at `cbf4c1d3`; the critic's F29, F30 |
+| 3.2 | Critic (2026-12-18), after 00's sweep: the zone-data note names the rest of 00 §4.6's list (`El_Aaiun`, `Chisinau`, `Bogota`, `Tijuana` and the links; Tehran's two days) and points there for the whole | 00 §4.6; the x00 fixer's hourly sweep of the 443 zone ids, Node 22 tz 2026e against Swift 6.4.1 Foundation 2025b |
+| 2.8.1, 2.8.2, 5.10 | Critic (2026-12-18): the skip list covers a value the JS keeps that a Swift type can't hold as well as a `TypeError` (a lone `date` or `choice` that isn't a string, which the JS keeps until a sort calls `localeCompare` on it; a `rounds.length` that is text); rounds that can't be walked give the match no total, while a round whose bag is truthy and not an array is skipped and the match keeps its other rounds, so Swift totals a match the JS throws on; 2.8.2 says so for `gameSessionTotal`; five 5.10 rows | `analytics.js` at `7ad3c23`; `GameAnalytics.swift`, `Analytics.swift` at `cbf4c1d3` (probed in a scratch copy); Node 22 (x04 `f33.mjs`); the critic's F33, F34 |
+| 2.7, 5.9 | Critic (2026-12-18): `habitTarget`'s `Int.max` is met by a count of 2^63 (9.22e18) or more (`count >= Double(target)`), so such a period reads `hit` where the JS reads `partial`; one 5.9 row (`successCount`) | `metrics.js` at `7ad3c23`; `Metrics.swift` at `cbf4c1d3` (probed); Node 22 (x04 `f35.mjs`); the critic's F35 |
 
 ### For 00 and the README
 
@@ -9754,6 +9811,15 @@ rows are this round's reconcile packet.
   `maxDepth` and `tooDeepMessage`; `RollupParser` and `RollupToken`
   internal).
 - **00 §4.6:** the zone-data note matches §3.2's.
+- **Critic (2026-12-18), 00 §4.6, 00's 2026-12-18 log line and the
+  README's Zone data:** as §3.2: `America/Vancouver`, `Edmonton`, `Inuvik`
+  and `Winnipeg` from 2026-11-01, `Europe/Dublin` from 1925-09-20 to
+  1925-10-04 (not 1925-09-24 alone); a suite pins those zones on those
+  dates only by `TimeZone.timeZoneDataVersion`, as `DatesTests.stampDayRows`
+  pins Casablanca's 1 October 2026.
+- **Critic (2026-12-18), README's Phase 2 intro:** K2.2's steps 5 to 7
+  were built after K2.1a and K2.1b, whose internal helpers they read
+  (§4's wave 1).
 - **README:** K2.2 wave 1 built (`cbf4c1d3`), as §4 says.
 - **Still open for K1.1's owners (3.2):** `DateWords` before 1582
   (`gregorianStartDate` at `Date(timeIntervalSince1970: -8.64e12 -

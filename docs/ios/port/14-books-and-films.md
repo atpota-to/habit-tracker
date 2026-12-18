@@ -54,8 +54,8 @@ This spec builds on 00 (§3.3 `RepoRecord`, `TrackerRef`; §3.10
 `TID`, `BlobRef`, `EntryImage`), 02 (`TrackerStore.syncLibraryCount`,
 `did`, `backfillWithFeedback`, `StoreSignOut`'s two resets, `ToastCenter`,
 `ConnectivityProvider`, `StoreClock`, the small-store pattern), 03
-(`RepoAgent`, `XRPCAgent`, `XRPCError`, `HTTPTransport`,
-`HTTPStatusError`, `AppConfig.bookhiveURL` and `wikidataSparqlURL`,
+(`RepoAgent`, `XRPCAgent`, `XRPCError`, `HTTPTransport`, `QueryItems`,
+`QueryValue`, `HTTPStatusError`, `AppConfig.bookhiveURL` and `wikidataSparqlURL`,
 `AuthSession.requestAccess`, `hasWriteAccess`, `RequestAccessOutcome`,
 `AccessWords`), 04 (`TrackerLabels.colorIdOf`), 05
 (`Connections.getByPath`, `Connections.recordLocalDate`, `GlyphName`,
@@ -128,7 +128,13 @@ sections 6 to 11 were computed the same way, from the same fixtures
    `https://query.wikidata.org/sparql`), films with a TMDB id (`P4947`),
    their IMDb id (`P345`), first release (`P577`) and directors (`P57`).
    No account, no key, never through the backend. No TMDB, so a film has
-   no poster (spec §10.34).
+   no poster (spec §10.34). The words typed leave the device, so the App
+   Privacy label and the app's privacy manifest declare them as Search
+   History, not linked (the request carries no account), App
+   Functionality, not tracking, once the owner confirms I-12's third
+   item, whose default is to declare it; until then its manifest
+   dictionary waits in the XML comment with the other types I-12 waits
+   on (00 §2's privacy manifests row, C-80; 25 §10.4).
 8. **Writing needs the step-up.** Books writes `buzz.bookhive.book`;
    Films writes `social.popfeed.feed.log`, `…review`, `…listItem` and
    `…list`. The sheet asks for every collection of its library in one trip
@@ -1410,7 +1416,7 @@ Types this spec takes from others: 00 §3.3 `RepoRecord` (`TrackerRef`,
 `stableSorted`, `AppInfo`, `TID`; 02 `TrackerStore.syncLibraryCount`,
 `did`, `StoreClock`, `ConnectivityProvider`, `ToastCenter`; 03
 `RepoAgent`, `XRPCError`, `HTTPTransport`, `HTTPRequest`, `HTTPResponse`,
-`HTTPStatusError`, `AppConfig`, `AuthSession`, `RequestAccessOutcome`,
+`QueryItems`, `QueryValue`, `HTTPStatusError`, `AppConfig`, `AuthSession`, `RequestAccessOutcome`,
 `AccessWords`; 05 `Connections`, `GlyphName`.
 
 Tests: `Tests/TrackerKitTests/Util/Trackers/{LibraryTests,
@@ -1792,10 +1798,13 @@ public struct CatalogService: Sendable {
 ```
 
 - Requests: `GET`; books
-  `"\(bookhiveURL)/xrpc/buzz.bookhive.searchBooks?" + FormURLEncoding.encode([("q", q), ("limit", "\(limit)")])`
+  `"\(bookhiveURL)/xrpc/buzz.bookhive.searchBooks?" + FormURLEncoding.query(items: [("q", .string(q)), ("limit", .int(limit))])`
   with no extra headers; films `"\(wikidataSparqlURL)?" +
-  FormURLEncoding.encode([("query", filmQuery(q, limit)), ("format",
-  "json")])` with `Accept: application/sparql-results+json`. The URLs are
+  FormURLEncoding.query(items: [("query", .string(CatalogService.filmQuery(q,
+  limit: limit))), ("format", .string("json"))])` with `Accept:
+  application/sparql-results+json`. `query(items:)` is 00 §3.10's
+  `new URLSearchParams(params).toString()` over 03 §3.3's `QueryItems`
+  (`QueryValue`'s `.int` is `String(limit)`). The URLs are
   03 §3.2's `AppConfig.bookhiveURL` (trailing `/`s stripped) and
   `wikidataSparqlURL` (as given), by default `https://bookhive.buzz` and
   `https://query.wikidata.org/sparql`; 03 §2.7's public hosts table has
@@ -1871,14 +1880,16 @@ public enum LibraryService {
 ```
 
 - `listAll` reads raw JSON through `agent.query("com.atproto.repo.listRecords",
-  params: [("repo", did), ("collection", collection), ("limit", 100),
-  ("cursor", <nil on the first page>)], atprotoProxy: nil)`, so the JS
-  keep rule applies exactly: a row is kept when its `uri` is a non-empty
-  string and its `value` an object (JS: both truthy; a non-object truthy
-  value or a non-string uri, which no PDS sends, is dropped here and
-  logged as a port note), its `cid` a non-empty string or nil. The cursor
-  is read as `jsTruthy` (an empty string ends it). Pages stop as §2.9
-  says.
+  params: [("repo", .string(did)), ("collection", .string(collection)),
+  ("limit", .int(100)), ("cursor", cursor.map(QueryValue.string))],
+  atprotoProxy: nil)` (03 §3.5's `query`, 03 §3.3's `QueryItems`;
+  `cursor` is nil on the first page, so the pair is dropped, as the JS
+  sends no `cursor`), so the JS keep rule applies exactly: a row is kept
+  when its `uri` is a non-empty string and its `value` an object (JS:
+  both truthy; a non-object truthy value or a non-string uri, which no
+  PDS sends, is dropped here and logged as a port note), its `cid` a
+  non-empty string or nil. The cursor is read as `jsTruthy` (an empty
+  string ends it). Pages stop as §2.9 says.
 - `listCollections` runs the reads in a throwing task group; the first
   failure cancels the rest and throws it.
 - `run` sends each op through `agent.procedure`:
@@ -2770,7 +2781,13 @@ extra rows). 05 carries them, with the same values, in its 5.5.3, 5.8,
 5.9 and 5.17 (adding London, the goal cases and Films' unit); this spec
 lists them so nothing is lost. `books`, `films`, `read` as §5.1.15; `plain` = a number
 tracker `Posts`, public, connected to `app.bsky.feed.post` (count,
-`connectedAt 2026-12-01T10:00:00Z`).
+`connectedAt 2026-12-01T10:00:00Z`). The calls are 05's Swift: the JS's
+`oneTapFor(t, entries, running)` is `OneTap.action(for:entries:running:now:cal:)`
+(00 §5's name table) with §5.0's `NOW` and `cal`; the JS's
+`pickKind(null, …)` is `TrackerForm.pickKind(.empty, …, viewer: V)`
+(`TrackerDraft.empty`, a `KindID`), as 05's 5.3 writes it; `V` =
+`UnitsViewer(system: .metric, did: nil)` (the bench sets no viewer;
+Books and Films measure nothing, so either system gives these rows).
 
 | # | Call (05) | Expected | From |
 |---|---|---|---|
@@ -2782,9 +2799,9 @@ tracker `Posts`, public, connected to `app.bsky.feed.post` (count,
 | 6 | `BoardTiles.tileModel(books, read, now: NOW)` | `value "2"`, `unit "books this year"`, `note "1 this month"`, `chart nil`, `summary "Books, 2 books this year. 1 this month."` | L376 `the tile: the year’s count, the month’s as the note, no chart`; L377 `the tile’s name` |
 | 7 | `tileModel(books, read, now: NOW, weekOffset: 1).value` | `"2"` | L378 `last week on the board reads the same year` |
 | 8 | books with goal `{ type: reach, aggregation: sum, targetValue: 24, cadence: { frequency: yearly } }`: `libraryRowWords` and `rowReading` | `2 books this year`; `3 of 24` (the goal's reading: a sum with no `scope` counts all three, 2025's too; `cadence` does not window it) | L380 `a goal’s row is the goal’s reading` |
-| 9 | `OneTap.oneTapFor(books, read, nil)`; `oneTapFor(films, [], nil)` | `action library`, `label Add`, aria `Add a book to Books`; `action library`, `label Log`, aria `Log a film in Films` | L382 `Books’ row: Add, opening its sheet`; L384 `Films’ row: Log` |
-| 10 | `oneTapFor(<books, archivedAt "2026-12-01T00:00:00Z">, [], nil)`; `oneTapFor(plain, [], nil)` | nil; nil | L385 `archived: none`; L386 `another app counted on its own: none` |
-| 11 | `TrackerForm.previewModel(<pickKind(nil, "books"), name "Books">)`; the same for films | `row.action "Add"`, `tile.chart "none"`; `row.action "Log"` | L389 `New tracker’s preview: Add, no bars`; L390 `Films’ preview: Log` |
+| 9 | `OneTap.action(for: books, entries: read, running: nil, now: NOW, cal: cal)`; `OneTap.action(for: films, entries: [], running: nil, now: NOW, cal: cal)` | `action library`, `label Add`, aria `Add a book to Books`; `action library`, `label Log`, aria `Log a film in Films` | L382 `Books’ row: Add, opening its sheet`; L384 `Films’ row: Log` |
+| 10 | `OneTap.action(for: <books, archivedAt "2026-12-01T00:00:00Z">, entries: [], running: nil, now: NOW, cal: cal)`; `OneTap.action(for: plain, entries: [], running: nil, now: NOW, cal: cal)` | nil; nil | L385 `archived: none`; L386 `another app counted on its own: none` |
+| 11 | `TrackerForm.previewModel(<TrackerForm.pickKind(.empty, .books, viewer: V), name "Books">, viewer: V)`; the same with `.films`, name `"Films"` | `row.action "Add"`, `tile.chart "none"`; `row.action "Log"` | L389 `New tracker’s preview: Add, no bars`; L390 `Films’ preview: Log` |
 
 L341's `grantAllowsWrite(<known, [buzz.bookhive.book]>, "buzz.bookhive.book")`
 → true and `(…, "social.popfeed.feed.log")` → false are 03's (03 §5.2
@@ -4121,6 +4138,10 @@ files.
 | §6.6, §10.7 | Update (2026-12-17, web `7ad3c23`): reconcile. The cover's request goes by its address: the resolved `getBlob` URL (content-addressed) with `.returnCacheDataElseLoad`; `url` (a catalogue's thumbnail or cover, a record's `posterUrl`) with the default `.useProtocolCachePolicy`, caching by the server's headers as the web's `<img>`. | r2123's leftover; `Cover.jsx`, `useAvatarUrl.js`; 23 §6.14 |
 | §11, For 00 and the README | Update (2026-12-17, web `7ad3c23`): reconcile. Item 4 quotes 21 §7's line as it reads, `can’t` curled, and its default is that line; other specs have nothing left to carry. | r2123's leftover; 21 §7 |
 | Verification log | Update (2026-12-17, web `7ad3c23`): reconcile. The leftovers' reads and checks (eight items: three applied, five already in place). | this reconcile |
+| §0 fact 7 | Critic (2026-12-18): the words typed into the book and film searches leave the device, so the App Privacy label and the privacy manifest declare them as Search History (not linked, App Functionality, not tracking) once the owner confirms I-12's third item, whose default is to declare it; until then its manifest dictionary waits in the XML comment with the other types I-12 waits on. | critic F40; 00 §2's privacy manifests row, C-80, I-12; 25 §10.4; `catalogService.js` (no account, no key, never the backend) |
+| Front matter, §3.1, §3.7 | Critic (2026-12-18): the search URLs' query strings are `FormURLEncoding.query(items:)` (00 §3.10, `new URLSearchParams(params).toString()`) over 03 §3.3's `QueryItems`: books `[("q", .string(q)), ("limit", .int(limit))]`, films `[("query", .string(CatalogService.filmQuery(q, limit: limit))), ("format", .string("json"))]`; `FormURLEncoding.encode` takes one name or value. The builds-on list and §3.1's types from 03 gain `QueryItems` and `QueryValue`. | critic F13; `catalogService.js` L39, L102; 00 §3.10, §5's rename row; 03 §3.3; `ios/Packages/TrackerKit/…/Util/Core/FormURLEncoding.swift` and `Net/HTTPTransport.swift` as built |
+| §3.8 | Critic (2026-12-18): `listAll`'s params are `QueryValue`s: `.string(did)`, `.string(collection)`, `.int(100)`, `cursor.map(QueryValue.string)` (nil on the first page, so no `cursor` pair, as the JS's `...(cursor ? { cursor } : {})`). | critic F14; `libraryService.js` L26; 03 §3.3, §3.5 (`RepoAgent.query`); `Net/HTTPTransport.swift` as built |
+| §5.6 | Critic (2026-12-18): rows 9 to 11 call 05's Swift: `OneTap.action(for:entries:running:now:cal:)` (00 §5's name table) with §5.0's `NOW` and `cal`; `TrackerForm.pickKind(.empty, .books, viewer: V)` and `TrackerForm.previewModel(…, viewer: V)`, as 05's 5.3 writes them; `V` = `UnitsViewer(system: .metric, did: nil)` (metric, imperial and no system give the same three results). Expected values unchanged. | critic F15; 00 §5 (row 12); 05 §3's `TrackerForm`, §5.3; check-library L382 to L390; scratch `critic/fix/x14/v.mjs` |
 
 ### For 00 and the README
 
@@ -4154,10 +4175,12 @@ files.
   app update; `useLibrarySheet.js`' `useSheetBusy` has no port), as 11
   §2.8 also proposes. The store's read rule
   (§2.10) is this spec's own, as 02 §3.8 states what it needs of it.
-- **Owner questions:** none new. §11's ten items each carry the web's
-  behaviour and the port's default (the first four from the inventory's
-  not-settled list, the rest spec §10.34's); posters and TMDB stay the
-  web's own open question (spec §10.34).
+- **Owner questions:** none new. I-12's third item (Search History on
+  the label, for this spec's searches) is 00's; §0 fact 7 points to it.
+  §11's ten items each carry the web's behaviour and the port's default
+  (the first four from the inventory's not-settled list, the rest spec
+  §10.34's); posters and TMDB stay the web's own open question (spec
+  §10.34).
 - **README:** the spec table gains 14 (Books and films; sections 0 to
   11). The build plan gains a Books and films core step after 05's
   `Connections` and 02's and 03's agents: 14 §4's L1 to L7 (Linux); and

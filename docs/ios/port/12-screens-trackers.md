@@ -303,13 +303,15 @@ section:, addCheckpoint:)` (11 §1.2; `addCheckpoint: true` with `section:
 (11's, P8.4 and P8.6) `openArea(_:replace:)` and the
 overlay `OverlayCenter.openImportSheet(_:)` (not a route: the
 `.import` overlay, which needs an account), and (P10) the overlay
-`OverlayCenter.openLibrarySheet(_ trackerUri: String)` (the `.library`
-overlay, which needs an account, 14's sheet: Add a book or Log a film; the web's
-`openLibrarySheet(trackerUri, { uri, film })`, whose options only 14's own
-parts pass). A deep link builds the full stack: `[.tracker(uri)]` under the
-Trackers tab for a settings link (`[.tracker(uri), .trackerSettings(uri,
-section)]`), so the system back button leads to the page, then to Trackers
-(the web's `useBack(trackerPath(uri), name)`).
+`OverlayCenter.openLibrarySheet(_ trackerUri: String, uri: String? = nil,
+film: FilmWork? = nil)` (11 §1.2, 00 §3.14; the `.library` overlay, which
+needs an account, 14's sheet: Add a book or Log a film), which these
+screens call with the tracker's URI alone (`uri` and `film` are passed
+only by 14's own parts). A deep link builds the full stack:
+`[.tracker(uri)]` under the Trackers tab for a settings link
+(`[.tracker(uri), .trackerSettings(uri, section)]`), so the system back
+button leads to the page, then to Trackers (the web's
+`useBack(trackerPath(uri), name)`).
 
 A record link whose `:actor` is a handle reaches `TrackerRouteView` and
 `TrackerSettingsView` with `uri == nil` until 11's port of
@@ -3646,9 +3648,9 @@ In order:
 2. `ConceptField(label: "What the check-in asks", maxLength: 120,
    placeholder: questionFor(shape))` (the question the check-in words from
    the name, file 11 §4.4). Absent for a tracker that logs itself (05's
-   `TrackerForm.logsItself(kindOf(draft))`: from another app, Books or
-   Films); a stored question is kept, and asked again once it is
-   disconnected.
+   `TrackerForm.logsItself(kind: TrackerForm.kindOf(draft))`: from
+   another app, Books or Films); a stored question is kept, and asked
+   again once it is disconnected.
 3. `ConceptTextArea(label: "Description", note: "optional", rows: 2,
    maxLength: 1000)`.
 4. `Colour`: `Swatches` (seven labels, grey when none; surface `page` on a
@@ -4721,7 +4723,7 @@ What it counted stays.`
      as that condition is added (05's `kindOf` reads `books`), so this
      form gives way to `LibraryDraftFields` and the who step loses `A
      private space` (scratch `12b/handbuilt.mjs`). The port follows the
-     web; 14 §11 and §12.4 hold the question;
+     web; §12.4 and 14 §11 hold the question;
    - `Type a collection name` / `For an app that isn't listed` (edit icon)
      which opens `ConceptField(label: "Collection name", placeholder:
      "app.bsky.feed.post", hint: "Its records are named like
@@ -5399,10 +5401,10 @@ once it’s made", chart: "none" }`, card `{ kind: "auto", source:
    `visibility` only when chosen (else the account default is stamped, D-6).
    A connection, a library's too, then runs `backfillWithFeedback` (toast
    `Bringing in past history…`) or `refreshConnection`. The create state's
-   `auto` is 05's `TrackerForm.logsItself(kindOf(draft))` (from another
-   app, Books, Films), which blocks check-ins (§11.5) and draws no
-   check-in card. A Books or Films tracker is never made in a space (its
-   `spaces` is nil, §11.5).
+   `auto` is 05's `TrackerForm.logsItself(kind:
+   TrackerForm.kindOf(draft))` (from another app, Books, Films), which
+   blocks check-ins (§11.5) and draws no check-in card. A Books or Films
+   tracker is never made in a space (its `spaces` is nil, §11.5).
 5. Its areas when it can join one (08 `areas.canJoinArea(t, partSpace:
    store.privatePartSpace())`: a public tracker, or one made in your
    private space where an area's part can be written, never one in a
@@ -5597,9 +5599,10 @@ web copy.
     someone else's page (§9.3) follow the JSX and spec.md §6 "Pace toward
     a goal" and §7 "Pace words"; the harness's `--variant pace` shots
     (`detail:Books`, `detail:Sketchbook`, `detail:Films`,
-    `settings:Books/goal`, shot as `tracker-books-pace`,
-    `tracker-sketchbook-pace`, `tracker-films-pace` and
-    `tracker-books-edit-goal-pace`, check-preview-social.mjs line 2152;
+    `settings:Books/goal` and `detail:Run`, shot as `tracker-books-pace`,
+    `tracker-sketchbook-pace`, `tracker-films-pace`,
+    `tracker-books-edit-goal-pace` and `tracker-run-pace`, Run's weekly
+    total drawing no pace, check-preview-social.mjs line 2152;
     plus `/trackers` and `/trackers/board` for the rows and tiles) stand
     in, never with
     `--variant library` (its Books and Films share the names). Spec
@@ -6900,7 +6903,9 @@ verifiers sent this file, and 04's settling of where the Goal section's
 stepper helpers live (scratch `s09p10/reconcile/r12/`); the last nine
 (from §1.2's row on) apply what the other specs' appliers left for this
 file and the TrackerKit K2.2 build's Rollup corrections that name
-§10.5.3 (scratch `s09p10/reconcile/f12/`).
+§10.5.3 (scratch `s09p10/reconcile/f12/`). The rows marked Critic apply
+the cross-spec critics' findings for this file (scratch
+`s09p10/critic/fix/x12/`).
 
 | Section | Change | Rests on |
 |---|---|---|
@@ -6924,7 +6929,7 @@ file and the TrackerKit K2.2 build's Rollup corrections that name
 | §12.3 item 14 | Update (2026-12-17, web `7ad3c23`): P9.2's parts have no artboard; the `--variant pace` shots stand in (not with `library`); spec §10.33's open points | spec.md §6, §7, §10.33; check-preview-social line 2152 |
 | §13, §13.1 | Update (2026-12-17, web `7ad3c23`): the P9.2 suites; `BoardTiles`, `TrackerPage`, `TrackerForm`, `GoalForm` rows; `GoalFormState` gains the plan's state and helpers; `ConnectionEditorState` the checkpoints and the free amount; the `GoalFields.jsx` and `GoalPlanFields.jsx` constants | the web files above |
 | Front matter | Update (2026-12-17, web `7ad3c23`): `src/screens/library/*` in the scope table as 14's; where Books and films reach these screens; Read with gains D-31, spec.md §5 "Scroll edges", §6 "Books and films", §10.34, §10.35, `--variant library` and 14 | `3ecea517..7ad3c23e` (#176) |
-| §1.1, §1.2 | Update (2026-12-17, web `7ad3c23`): 14's `Library/` folder under `Tracker/`; About's `Kept in`; no new 12 file for P10 (the twelve web files #176 touched, and where the scroll edges sit); `/trackers/new` with `?kind=auto`, `?kind=books` or `?kind=films`; `OverlayCenter.openLibrarySheet(_:)` (`.library`, needs an account) | `NewTracker.jsx`, `overlays.js` (`OVERLAY_NEEDS_ACCOUNT`) |
+| §1.1, §1.2 | Update (2026-12-17, web `7ad3c23`): 14's `Library/` folder under `Tracker/`; About's `Kept in`; no new 12 file for P10 (the twelve web files #176 touched, and where the scroll edges sit); `/trackers/new` with `?kind=auto`, `?kind=books` or `?kind=films`; `OverlayCenter.openLibrarySheet(_:uri:film:)` (`.library`, needs an account) | `NewTracker.jsx`, `overlays.js` (`OVERLAY_NEEDS_ACCOUNT`) |
 | §2.5 A row | Update (2026-12-17, web `7ad3c23`): a Books or Films tracker with no goal reads `{5} books this year`, `None finished this year`, `Nothing finished yet` (Films `watched`), never ` · automatic`; the `library` one tap, `Add` / `Log` as words, opening the library sheet; vectors from check-library line 360 and the fixture | `boardTiles.js#rowReading`, `oneTap.js`, `TrackerListRow.jsx`, `useOneTap.js` |
 | §4.4 A tile | Update (2026-12-17, web `7ad3c23`): the library tile: kind text, `5` `books this year`, note `1 this month`, no chart, no action, its summary; vectors | `boardTiles.js#tileModel`, `library.js#libraryTile` |
 | §4.6 The inspector | Update (2026-12-17, web `7ad3c23`): a library's compact body (no month, no Recent, no shelf; About's `Kept in`) and foot `Add a book` / `Log a film`; the body fades through `InspectorPanel`'s scroll edges | `TrackerBody.jsx`; 10 §6.5 |
@@ -6962,6 +6967,11 @@ file and the TrackerKit K2.2 build's Rollup corrections that name
 | §10.5.3 | Reconcile (2026-12-17, web `7ad3c23`): a total's check is 04's `DatasetSchema.isValidExpr(_:fieldKeys:)` over `numericFieldKeys`, on the trimmed expression when it isn't empty, where it named `RollupParser.isValid`; the editor's own sentence is all a bad total shows, and `RollupParseError`'s message is never drawn; five vectors | `FieldsEditor.jsx#Total` lines 350 to 387, `dataset.js#isValidExpr` line 261, `analytics.js#parseRollupExpr` at `7ad3c23`; 04 §2.8.3, §3.8; the TrackerKit K2.2 final report's Rollup corrections (`tk3/final/report.md`); scratch `reconcile/f12/rollup-editor.mjs` |
 | §13 | Reconcile (2026-12-17, web `7ad3c23`): the `GoalFormState` bullet names its file, `Util/Goals/GoalFormState.swift` (owner 12), where the stepper helpers and `planLook` sit | 00 §4.1; 04 §2.9; the r04 item |
 | §10.9, §13, §13.1, §2.5, §7.14 | Reconcile (2026-12-17, web `7ad3c23`), checked and unchanged: the `GoalForm` row lists `goalForm.js` alone and §13.1 puts `fmt`, `nudges`, `measuredStepper`, `startGoal`, `startOn`, `readsAs` and `MOVING_HOURS` in `GoalFormState`; §2.5 and §7.14 read `ProjectModel.goalPartsHold`; §10.9 states 07 fact 23's `fields` with no "neither key" left; Start again's toast reads 05's `goalRowWords` with the page's `now` (all applied by the rows above this pass's) | the r04, rREADME and r05 items |
+| §12.3 item 14, For 00 and the README | Critic (2026-12-18): the `--variant pace` shots are five, `detail:Run`'s `tracker-run-pace` after the four, Run's weekly total drawing no pace, as the bench names them and 00 C-200 lists them | check-preview-social.mjs lines 2152 to 2153; `scripts/preview/fixture.mjs` Run's goal (`period: 'week'`, `scope: 'current'`); `goalPace.js#buildsOverTime` line 115; 00 C-200 |
+| §1.2, this log, For 00 and the README | Critic (2026-12-18): the mover is `OverlayCenter.openLibrarySheet(_ trackerUri: String, uri: String? = nil, film: FilmWork? = nil)`, as 11 §1.2 and 00 §3.14 declare it, which these screens call with the tracker's URI alone; the §1.1, §1.2 row and #176's "Other specs must carry" bullet name it `openLibrarySheet(_:uri:film:)` | 11 §1.2; 00 §3.14; `overlays.js#openLibrarySheet` at `7ad3c23` |
+| §10.4, §11.7 | Critic (2026-12-18): the Swift call is 05's `TrackerForm.logsItself(kind: TrackerForm.kindOf(draft))`, with the `kind:` label 00 §5 fixes (never C-8's `Connections.logsItself(_:device:)`) | 05 §3 (`TrackerForm`); 00 §5; `DetailsFields.jsx` line 74, `useCreateTracker.js` line 90 |
+| §10.9 | Critic (2026-12-18): a hand-built connection that matches a library's is open in this file's §12.4 and 14 §11 (14 has no §12) | 12 §12.4; 14 §11 item 3 |
+| For 00 and the README | Critic (2026-12-18): P9.2's "Other specs must carry" bullet asks 10 for `ProgressBar(mark:)` and `SolidHero`'s `progress.mark` alone; the `.onCard` card is `settings/Form.module.css`'s, a screen's style §10.6 draws itself, and 10 carries no such primitive | 10's update log (`7ad3c23` round: "Not this file's: the `.onCard` card"); 12 §10.6 "The plan" item 3 |
 
 ### For 00 and the README
 
@@ -6983,9 +6993,10 @@ file and the TrackerKit K2.2 build's Rollup corrections that name
   Goal section's plan (Counts, By when, Checkpoints; 12 §10.6) and the
   checkpoint blockers (§10.11, §11.5); the visual reference for both is
   the harness's `--variant pace` (`detail:Books`, `detail:Sketchbook`,
-  `detail:Films`, `settings:Books/goal`: `tracker-books-pace`,
-  `tracker-sketchbook-pace`, `tracker-films-pace`,
-  `tracker-books-edit-goal-pace`, check-preview-social.mjs line 2152),
+  `detail:Films`, `settings:Books/goal`, `detail:Run`:
+  `tracker-books-pace`, `tracker-sketchbook-pace`, `tracker-films-pace`,
+  `tracker-books-edit-goal-pace`, `tracker-run-pace`, Run's weekly total
+  drawing no pace, check-preview-social.mjs line 2152),
   never run with `--variant library`.
 - **Markers**: none.
 - **Build plan**: no new item. A5.8 gains the head's mark and pace note,
@@ -6995,8 +7006,7 @@ file and the TrackerKit K2.2 build's Rollup corrections that name
   step's blocker (§11.5). All three come after K2.2's wave 3 (04's
   `GoalPace`, `GoalForm`, `GoalText`) and 05's page parts.
 - **Other specs must carry**: 10, `ProgressBar(mark:)` and `SolidHero`'s
-  `progress.mark` (the bar's tick, past its edges), and the `.onCard`
-  card (a surface card with a hairline ring inside a chosen ChoiceCard);
+  `progress.mark` (the bar's tick, past its edges);
   11 (and 00 §3), `RouteHints.addCheckpoint`, a one-shot seed keyed by
   the tracker's URI, set by the page's Add and by a universal link
   `…/edit/goal?add=checkpoint`; 04 §3.12,
@@ -7039,8 +7049,9 @@ file and the TrackerKit K2.2 build's Rollup corrections that name
   and the settings Save bar take `background: Palette.canvas` (the web's
   `--canvas` from 1000px), so its "`Palette.page` for every foot" note
   holds only on a phone, and that its caller list names 12 §7.2, §8.4,
-  §10.3 and §11.2; 11 (and 00 §3), `OverlayCenter.openLibrarySheet(_:)`
-  and the `.library` overlay kind, needing an account; 14,
+  §10.3 and §11.2; 11 (and 00 §3),
+  `OverlayCenter.openLibrarySheet(_:uri:film:)` and the `.library`
+  overlay kind, needing an account; 14,
   `LibraryPartsView(tracker:headingLevel:)` (default 2) and
   `LibrarySectionView(tracker:online:bare:)` as 12 calls them, and §11's
   line for the hand-built connection; 05, `TrackerForm`'s twelve `KINDS`,
@@ -7080,3 +7091,9 @@ file and the TrackerKit K2.2 build's Rollup corrections that name
   Other specs must carry: nothing (04 §2.8.3 already says the rollup
   editor shows its own sentence, and 10 §9.7 already names the import
   sheet, the match sheet and the photo viewer).
+- **The critic (x12).** No new Swift file, suite, ruling, owner
+  question or build-plan item; markers: none. 00 C-200's `--variant
+  pace` list and §12.3 item 14 both name `tracker-run-pace`; the mover
+  this file calls is 11 §1.2's and 00 §3.14's
+  `openLibrarySheet(_:uri:film:)`, and the New tracker predicate 00 §5's
+  `TrackerForm.logsItself(kind:)`. Other specs must carry: nothing.

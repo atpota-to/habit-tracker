@@ -2036,7 +2036,7 @@ medical data"; **Fitness** is "Fitness and exercise data".
 | Independently of Apple Health: what people type into health trackers (weight, mood, runs) is indexed by the AppView, which this app's developer runs | already "user provided health … data": Health and Fitness should be declared now, with User ID, Name, Photos or Videos and Other User Content, each Linked, App Functionality. **C-80's "empty until I-12" understates the label**; the owner (or counsel) confirms |
 | Sensitive Info ("pregnancy or childbirth information", …) | not declared: sensitive types never leave the device |
 | A build that can copy workout routes (routes Public or A private space, §2.2) | **Precise Location**: Data Linked to You, App Functionality, not used for tracking (I-106). A public route reaches the developer's AppView (`sql/026_routes.sql` keeps the polyline), and its points are latitude and longitude at five decimal places (09 `route`, precision 5), which is Apple's Precise Location ("the same or greater resolution as a latitude and longitude with three or more decimal places", App privacy details and the manifest reference, read 2026-12-18). A private route reaches only the person's host, which this app's developer doesn't run. The web's file import already publishes routes, so the owner may want this row whatever the iOS app does |
-| A build that offers 14's book and film search (`Find a book`, `Title, author or ISBN`; `Find a film`, `A film’s title`): the words typed go from the device to Bookhive's `buzz.bookhive.searchBooks` or Wikidata's SPARQL endpoint with no account and no key, never through the backend (14 §0 item 7, §2.8) | **Search History** (Apple: "Information about searches performed in the app"): Data Not Linked to You, App Functionality, not used for tracking. This is I-12's third item, declared by its default while the owner's confirmation is pending (§12). The case against declaring it: Apple's third-party partners are those "whose code you’ve added to your app", and Bookhive and Wikidata are services the app calls, not code in it. Not linked: the request carries no account, DID or handle. The policy's *Services we rely on* already says the words go to Bookhive's or Wikidata's search (24 §9.5) |
+| A build that offers 14's book and film search (`Find a book`, `Title, author or ISBN`; `Find a film`, `A film’s title`): the words typed go from the device to Bookhive's `buzz.bookhive.searchBooks` or Wikidata's SPARQL endpoint with no account and no key, never through the backend (14 §0 item 7, §2.8) | **Search History** (Apple: "Information about searches performed in the app"): Data Not Linked to You, App Functionality, not used for tracking. This is I-12's third item: declared once the owner confirms it (default: declare it, not linked; §12); until then its dictionary waits in the manifest's XML comment with the types the third row waits on. The case against declaring it: Apple's third-party partners are those "whose code you’ve added to your app", and Bookhive and Wikidata are services the app calls, not code in it. Not linked: the request carries no account, DID or handle. The policy's *Services we rely on* already says the words go to Bookhive's or Wikidata's search (24 §9.5) |
 
 `Tracker/Resources/PrivacyInfo.xcprivacy`, `NSPrivacyCollectedDataTypes`
 (keys verified against Apple's manifest reference):
@@ -2054,8 +2054,8 @@ medical data"; **Fitness** is "Fitness and exercise data".
      and …OtherUserContent (Linked, not Tracking, AppFunctionality), so the manifest and
      the App Store Connect answers match; with I-106's default, one more for
      NSPrivacyCollectedDataTypePreciseLocation -->
-<!-- Search History (the table's last row): I-12's third item, by its default while the
-     owner's confirmation is pending; the one entry here that is not Linked -->
+<!-- once the owner confirms I-12's third item (default: declare it), Search History
+     (the table's last row), the one entry here that is not Linked:
 <dict>
   <key>NSPrivacyCollectedDataType</key><string>NSPrivacyCollectedDataTypeSearchHistory</string>
   <key>NSPrivacyCollectedDataTypeLinked</key><false/>
@@ -2063,6 +2063,7 @@ medical data"; **Fitness** is "Fitness and exercise data".
   <key>NSPrivacyCollectedDataTypePurposes</key>
   <array><string>NSPrivacyCollectedDataTypePurposeAppFunctionality</string></array>
 </dict>
+-->
 ```
 
 The widget's manifest is unchanged (the widget reads a local snapshot and
@@ -2571,7 +2572,8 @@ Owner questions (the build uses each default until answered):
   and film searches, the words sent from the device to Bookhive's or
   Wikidata's search with no account, count as Search History on the label
   and in the manifest (§10.4). **Default: declare it, not linked, App
-  Functionality, not tracking.**
+  Functionality, not tracking.** Until the owner confirms, its dictionary
+  waits in §10.4's XML comment.
 - **I-101 What a copy consent covers on a workout tracker** (§2.6).
   (a) The receipt records the copy scope, and a setting that would put
   more into the account holds copying on that device (`widened`) until the
@@ -3332,6 +3334,9 @@ app; §3.6's glance entries on glance surfaces, where 21 prints no pace) with no
 | §10.4 | Reconcile (2026-12-17, web `7ad3c23`): a **Search History** row for 14's book and film search (Data Not Linked to You, App Functionality, not tracking), declared by the default of I-12's third item while the owner's confirmation is pending, with the case against declaring it (Apple's third-party partners are those "whose code you’ve added to your app"); the manifest gains its dictionary, `NSPrivacyCollectedDataTypeSearchHistory` with `NSPrivacyCollectedDataTypeLinked` false | packet (r00); 00 I-12 (third item), C-80 and §2's privacy manifests row; `catalogService.js` (no account, no key, never the backend); `library.js` (`find`, `findHint`); 14 §0 item 7, §2.8; `legal.js` line 91; Apple's App privacy details and `NSPrivacyCollectedDataType` reference (fetched 2026-12-18) |
 | §10.4 | Reconcile (2026-12-17, web `7ad3c23`): Precise Location's wording and the key `NSPrivacyCollectedDataTypePreciseLocation` are confirmed and lose their **[unverified]** tags; the manifest comment names "the table's third row" for the four rows I-12's first item waits on | the same two Apple pages (fetched 2026-12-18: Location → Precise Location, "the same or greater resolution as a latitude and longitude with three or more decimal places") |
 | §12 | Reconcile (2026-12-17, web `7ad3c23`): a third owner question inside I-12, **Search History on the label**, with its default (declare it, not linked, App Functionality, not tracking) | 00 I-12; §10.4 |
+| §10.4 | Critic (2026-12-18): Search History is declared once the owner confirms I-12's third item (default: declare it, not linked), as 00 §2's privacy manifests row and C-80 say: the table's row says so, and its `NSPrivacyCollectedDataTypeSearchHistory` dictionary moves into the manifest's XML comment, with the four types the third row waits on and Precise Location; the manifest declares no Search History before then | 00 §2's privacy manifests row, C-80, I-12 (binding); critic findings F2, F36 |
+| §12 | Critic (2026-12-18): Search History on the label says that its dictionary waits in §10.4's XML comment until the owner confirms | as §10.4's row above |
+| For 00 and the README | Critic (2026-12-18): the Search History bullet says 00 carries it as declared once the owner confirms I-12's third item, not by its default while pending; the README bullet names it I-12's third confirmation | 00 §2's privacy manifests row, C-80; F36 |
 
 ### For 00 and the README
 
@@ -3343,11 +3348,12 @@ app; §3.6's glance entries on glance surfaces, where 21 prints no pace) with no
   covers #176's Books and films lines (24's I-48 and §9.5).
 - README: S0.10's 25 item (step 1's twelve kinds; no Health section on a connected tracker) is
   carried.
-- Search History (the reconcile rows above): 00 C-80, I-12 and §2's privacy manifests row
-  already carry it with this default; 25 §10.4 holds the label's row and the manifest's
-  dictionary, and §12 the question. 24 §9.5 points here. The question inside I-12 is I-12's
-  third item, not a new one.
+- Search History (the reconcile and critic rows above): 00 C-80, I-12 and §2's privacy manifests
+  row carry it, declared once the owner confirms I-12's third item (default: declare it, not
+  linked); until then its dictionary waits in the manifest's XML comment. 25 §10.4 holds the
+  label's row and the manifest's dictionary, and §12 the question. 24 §9.5 points here. The
+  question inside I-12 is I-12's third item, not a new one.
 - 00 §2's privacy manifests row: `NSPrivacyCollectedDataTypePreciseLocation` is in Apple's
   manifest reference (fetched 2026-12-18), so its "(key name unverified)" can go.
-- README: the open point "Search History on the App Privacy label" and F7.3 can cite 25 §10.4
-  and §12 (the row and the question) beside C-80 and 14 §2.8.
+- README: "Search History on the App Privacy label", I-12's third confirmation, and F7.3 can
+  cite 25 §10.4 and §12 (the row and the question) beside C-80 and 14 §2.8.

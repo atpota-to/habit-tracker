@@ -569,10 +569,10 @@ tracker `{ substrate, uri, rkey, space?, value }`; `e` = an entry
 
 | Export | Signature | Purpose |
 |---|---|---|
-| `KINDS` | const (12) | the kinds in words with their preset ids (the tenth, `workout`, since `ddecb23`; Books and Films, each with `library`, since `7ad3c23`, #176) |
+| `KINDS` | const (12) | the kinds in words with their preset ids (the tenth, `workout`, since `ddecb23`; the last two, Books and Films, each with `library`) |
 | `AUTO_KIND` | const | "From another app" |
 | `kindById` | `(id) → kind \| null` | over `KINDS` and `AUTO_KIND` |
-| `logsItself` | `(kind) → bool` | the kind fills itself in: `'auto'`, `'books'` or `'films'` (new, #176) |
+| `logsItself` | `(kind) → bool` | the kind fills itself in: `'auto'`, `'books'` or `'films'` |
 | `kindOf` | `(draft) → kindId \| 'auto' \| null` | which kind a draft is (a dataset with `config.entryMode: 'workout'` is `workout`; a connected number draft is its library, 14 `Library.libraryOf`, else `auto`) |
 | `pickKind` | `(draft, kindId) → draft` | pick a kind (same kind keeps the draft, identity); any kind change drops `metrics` and a measure; Books and Films go through the private `pickLibrary` (the library's connection, name, unit, the past brought in, no goal; #176), and `auto` after one clears its connection |
 | `pickSport` | `(draft, sport, { system }) → draft` | a workout draft takes a sport: its template's name (unless typed), colour (unless set), columns and default metrics (new) |
@@ -734,10 +734,10 @@ tracker `{ substrate, uri, rkey, space?, value }`; `e` = an entry
 
 | Export | Signature | Purpose |
 |---|---|---|
-| `TRACKER_GLYPHS` | const (21) | every glyph name answered (`film` since `7ad3c23`, #176) |
+| `TRACKER_GLYPHS` | const (21) | every glyph name answered (`film` for 14's Films) |
 | `FALLBACK_GLYPH` | `'amount'` | |
-| `EMOJI_GLYPH` | const (frozen map emoji → glyph) | from `EMOJI_GROUPS` (the `film` group since `7ad3c23`) |
-| `NAME_GLYPH` | const (frozen `[RegExp, glyph][]`, 11) | words in a name (films, movies, cinema → `film` since `7ad3c23`) |
+| `EMOJI_GLYPH` | const (frozen map emoji → glyph) | from `EMOJI_GROUPS` (`film`'s group among them) |
+| `NAME_GLYPH` | const (frozen `[RegExp, glyph][]`, 11) | words in a name (films, movies, cinema → `film`) |
 | `SPORT_GLYPH` | const (frozen, 6: every sport → `'run'`) | a workout's glyph (new) |
 | `INPUT_GLYPH` | const (frozen, 18 keys) | input methods and card kinds |
 | `SUBSTRATE_GLYPH` | const (frozen, 6) | |
@@ -965,13 +965,13 @@ tracker `{ substrate, uri, rkey, space?, value }`; `e` = an entry
 | Export | Signature | Purpose |
 |---|---|---|
 | `hasConnection` | `(tracker) → bool` | `value.connection.collection` truthy |
-| `KNOWN_SOURCES` | const (7) | apps by name (Bookhive's books and Popfeed's diary since `7ad3c23`, #176) |
+| `KNOWN_SOURCES` | const (7) | apps by name (the last two Bookhive's books and Popfeed's diary, 14) |
 | `knownSource` | `(collection) → source \| null` | trimmed lookup |
 | `usualDateField` | `(collection) → string` | the known source's `dateField` (`playedTime` for teal.fm, `finishedAt` for Bookhive, `experiencedOn` for Popfeed), else `createdAt` |
 | `countsRecords` | `(tracker) → bool` | connected with metric count/distinct |
 | `unitFor` | `(tracker, n) → string` | singular unit for one record |
 | `getByPath` | `(obj, path) → any` | dot path |
-| `recordLocalDate` | `(rec, dateField = 'createdAt') → day \| null` | local day of a record (a bare `YYYY-MM-DD` is that day, an impossible one null; since `7ad3c23`) |
+| `recordLocalDate` | `(rec, dateField = 'createdAt') → day \| null` | local day of a record (a bare `YYYY-MM-DD` is that day, an impossible one null) |
 | `localDateOf` | `(iso) → day \| null` | local day of an ISO |
 | `FILTER_OPS` | const (5) | condition operators |
 | `matchesFilters` | `(rec, filters) → bool` | AND of conditions |
@@ -1948,16 +1948,15 @@ export const NUMBER_INPUTS = [ { value: 'toggle', label: 'Yes or no' }, { value:
 
 `icon` values are DesignSystem icon names (10-design-system.md); a
 workout wears `'run'` (the run glyph, never an emoji), Books `'book'` and
-Films `'film'` (the glyph 2.7.1 adds). Twelve kinds since `7ad3c23`
-(`KINDS.length === 12`; ten at `ddecb23`), Books and Films after A game;
-they carry `library` (14 `LibraryID`'s raw value) and no `presetId`. A
-form's line was `'Workouts, meals'` before `ddecb23`. (trackerDraft's
+Films `'film'` (2.7.1's glyph). Twelve kinds (`KINDS.length === 12`),
+Books and Films after A game; they carry `library` (14 `LibraryID`'s raw
+value) and no `presetId`. A form's line was `'Workouts, meals'` before `ddecb23`. (trackerDraft's
 `OPTION_GROUPS` still says `'Workouts, meals'` for `multifield`; nothing on
 screen reads it now.) `AUTO_KIND`'s line still names only Bluesky posts and
 teal.fm plays.
 
 - `kindById(id)`: over `KINDS` and `AUTO_KIND` (an own key, else null).
-- `logsItself(kind)` (new, #176): `kind === 'auto'` or a library id
+- `logsItself(kind)`: `kind === 'auto'` or a library id
   (14 `LibraryID`, `'books'` or `'films'`). It reads a kind id only, never
   a tracker: `logsItself('Books')`, `logsItself(null)` and
   `logsItself('amount')` are false. The kinds that log themselves are the
@@ -4640,11 +4639,10 @@ U+1F4D7 U+1F4D8 U+1F4D9 U+1F516; meditate U+1F9D8 U+1F56F U+262E; weight
 U+2696; sleep U+1F634 U+1F6CC U+1F4A4 U+1F319; trophy U+1F3C6 U+1F947
 U+1F3C5 U+1F0CF U+1F3B2 U+265F U+1F0A1; project U+1F528 U+1F6E0 U+1F3D7
 U+1F9F1 U+1FAB5 U+1FA9A U+1F527; notes U+1F4DD U+270F U+1F4D3 U+1F4D4; time
-U+23F1 U+23F0 U+231B; film U+1F3AC U+1F39E U+1F37F U+1F4FD U+1F3A5 (since
-`7ad3c23`, #176; 🎞 and 📽 are usually typed with U+FE0F, which
-`emojiParts` drops). Build the Swift table from these scalars and assert
-`emojiParts(key) == [key]` for every key (check-glyphs). Verify against the
-JS by printing `[...key].map(c => c.codePointAt(0).toString(16))`.
+U+23F1 U+23F0 U+231B; film U+1F3AC U+1F39E U+1F37F U+1F4FD U+1F3A5 (🎞
+and 📽 are usually typed with U+FE0F, which `emojiParts` drops). Build
+the Swift table from these scalars and assert `emojiParts(key) == [key]`
+for every key (check-glyphs). Verify against the JS by printing `[...key].map(c => c.codePointAt(0).toString(16))`.
 
 ```js
 export const NAME_GLYPH = [   // tried in this order, flags `i`, NOT global
@@ -6748,10 +6746,10 @@ export const FILTER_OPS = [
 ]
 ```
 
-Seven sources since `7ad3c23` (#176 added the last two; five before).
-Bookhive's and Popfeed's are known so that their names read in plain
-words wherever a source is named: the preview card's source (2.3.10:
-`'Bookhive books'`, `'Popfeed diary'`), `trackerPage.sourceName`
+Seven sources; the last two are Bookhive's and Popfeed's (14), known so
+that their names read in plain words wherever a source is named: the
+preview card's source (2.3.10: `'Bookhive books'`, `'Popfeed diary'`),
+`trackerPage.sourceName`
 (`'your Bookhive books'`, `'your Popfeed diary'`), `connectionForm`'s
 `sourceOf`, `sourceChoices` (ranked after the Bluesky and teal.fm ones,
 in this order) and `namePlaceholderFor` (`'Bookhive books'`), and the
@@ -6790,7 +6788,7 @@ map has no entry for either, so both draw the plug.
 - `recordLocalDate(rec, dateField = 'createdAt')`:
   `raw = getByPath(rec, dateField) ?? rec?.createdAt ?? rec?.indexedAt`;
   `!raw` → null; a string whose JS-trimmed text matches
-  `/^(\d{4})-(\d{2})-(\d{2})$/` (a bare day, since `7ad3c23`, #176) → that
+  `/^(\d{4})-(\d{2})-(\d{2})$/` (a bare day, as Popfeed's `experiencedOn`) → that
   day as written when `new Date(y, m - 1, d)` gives back the same year,
   month and day, else null (`'2026-02-30'`, `'2025-02-29'`, `'2026-13-01'`,
   `'2026-00-10'` → null); anything else → `d = new Date(raw)` (a string →
@@ -8086,7 +8084,7 @@ Notes on the table: `input` blank means the preset omits `inputMethod` and the s
 
 Computed by the JS at HEAD (`vec/presets.mjs` over `trackerDraft.presetFields(p, { now, system })`, Node 22, `TZ=Europe/London`) with `now = 2026-10-18T20:20 Europe/London` (affects only `connectedAt`, a project `startDate`, and a goal's `deadline` and `startDate`, day stamps at noon UTC) and `system: 'metric'`. Format: `id [shape, glyphName]: fields JSON` (JSON key order is the JS insertion order and is part of the contract for the fixture test; Swift may compare as `JSONValue` equality instead). Editor-row ids are stripped. On `system: 'imperial'` every line is the same but one: `farmer-rain`'s pick is `in`, the imperial default for length, so it carries no `unitOverride`:
 `farmer-rain [bars, amount]: {"name":"Rainfall","icon":"🌧️","color":"mustard","inputMethod":"value","dimension":"length","unit":"m","scale":4}`.
-The other measured presets store the same base figures on both systems (a pin is written only when the pick differs from the system's default unit: 07 `units.measureFields`), so a seeded tracker's stored numbers never depend on the owner's system. Against this table at web `71efad6`, 65 lines are identical; `farmer-harvest`, `farmer-rain`, `gardener-harvest`, `athlete-run` and `athlete-strength` changed (measured), and the seven last lines are new. Checked again at `2ac5180` (the reconcile, `rec-05/cmp2334.mjs`): all 77 lines equal the committed fixture `Tests/TrackerKitTests/Fixtures/preset-fields-london-2026-10-18T2020.json` (`metric`, `shape` and `glyph`, in its `order`), and its `imperial` differs from `metric` only in `farmer-rain`; the five earlier presets that now measure are those five, and of the seven new ones the six workout templates (`workout-run` to `workout-row`) carry measured columns and `cycling-maintenance` (a journal) none. Checked again on 2026-12-17, at the merge of web `42a9fe7` (#177, P9.2 and P9.3, D-30; the exporter rerun, `merge177/resolve-0506/cmp2334.mjs`): all 77 lines equal the rewritten fixture, `imperial` still differs only in `farmer-rain`; six lines changed: `athlete-run`'s goal is the month's total (`period: month`, `scope: current`, no deadline), and `parent-outings`, `student-books`, `cook-recipes`, `reader-books` and `film-count` carry a `deadline` and a `startDate` as day stamps ("this year" became "in a year" in three names). Checked again at `7ad3c23` (#176, D-31; the exporter run in a scratch copy, `05b/repo`, `TZ=Europe/London`, Node 22, "86 files, 1 written"; `05b/cmp2334.mjs`): only the fixture `preset-fields-london-2026-10-18T2020.json` was rewritten, and only two glyphs in it: `film-log` wears `film` where the committed fixture has `form`, and `film-count` `film` where it has `amount`: their emoji, 🎬 and 🍿, are in the film group (2.7.1; their names, "Films watched" and "Watch 52 films in a year", would answer `film` too). Every fields JSON and shape is unchanged, all 77 lines equal the new fixture and `imperial` still differs only in `farmer-rain`. Until the rerun is committed the fixture in the tree is the stale one (`check-glyphs.mjs` `PRESET_GLYPHS`, L383, already says `film-log film-count` for `film`).
+The other measured presets store the same base figures on both systems (a pin is written only when the pick differs from the system's default unit: 07 `units.measureFields`), so a seeded tracker's stored numbers never depend on the owner's system. Against this table at web `71efad6`, 65 lines are identical; `farmer-harvest`, `farmer-rain`, `gardener-harvest`, `athlete-run` and `athlete-strength` changed (measured), and the seven last lines are new. Checked again at `2ac5180` (the reconcile, `rec-05/cmp2334.mjs`): all 77 lines equal the committed fixture `Tests/TrackerKitTests/Fixtures/preset-fields-london-2026-10-18T2020.json` (`metric`, `shape` and `glyph`, in its `order`), and its `imperial` differs from `metric` only in `farmer-rain`; the five earlier presets that now measure are those five, and of the seven new ones the six workout templates (`workout-run` to `workout-row`) carry measured columns and `cycling-maintenance` (a journal) none. Checked again on 2026-12-17, at the merge of web `42a9fe7` (#177, P9.2 and P9.3, D-30; the exporter rerun, `merge177/resolve-0506/cmp2334.mjs`): all 77 lines equal the rewritten fixture, `imperial` still differs only in `farmer-rain`; six lines changed: `athlete-run`'s goal is the month's total (`period: month`, `scope: current`, no deadline), and `parent-outings`, `student-books`, `cook-recipes`, `reader-books` and `film-count` carry a `deadline` and a `startDate` as day stamps ("this year" became "in a year" in three names). Checked again at `7ad3c23` (#176, D-31; the exporter run in a scratch copy, `05b/repo`, `TZ=Europe/London`, Node 22, "86 files, 1 written"; `05b/cmp2334.mjs`): only the fixture `preset-fields-london-2026-10-18T2020.json` was rewritten, and only two glyphs in it: `film-log` wears `film` where the fixture had `form`, and `film-count` `film` where it had `amount`: their emoji, 🎬 and 🍿, are in the film group (2.7.1; their names, "Films watched" and "Watch 52 films in a year", would answer `film` too). Every fields JSON and shape is unchanged, all 77 lines equal the new fixture and `imperial` still differs only in `farmer-rain`. The rerun is committed with K2.2 wave 1 (`cbf4c1d3`, S0.10): the fixture in the tree has `film` for both, as `check-glyphs.mjs` `PRESET_GLYPHS` (L383) says, and all 77 lines of the table below equal it (`05b/cmp2334.mjs` over the tree's fixture, 2026-12-18: 0 differ).
 
 ```text
 gen-water [ticks, water]: {"name":"Water","icon":"💧","color":"plum","inputMethod":"counter","scale":0,"unit":"glasses","goal":{"type":"streak","cadence":{"frequency":"daily","timesPerPeriod":8}}}
@@ -8513,7 +8511,7 @@ outputs.
 | `Util/Trackers/OwnRecords.swift` | `ownRecords.js` (new) | `OwnRecords.ownRecordsState(_:online:)`, `OwnRecordsState` (2.36) |
 | `Util/Trackers/TrackerPageLog.swift` | `trackerPageLog.js` | `TrackerPageLog`, `LogKind`, `DayChoice`, `AmountPlan`, `AmountMode`, `AmountPick`, `NumberWrite` (04 has a `Readings.NumberWrite`; this one is `TrackerPageLog.Write`, see 3.3), `PresetWrite`, `SheetHeading`, `PrivacySentence` (04 `CheckinFlow` has one: reuse it, same `{ kind, text }`); since `ddecb23` `ColumnPrivacyNote` (`kind` `.space`/`.offProfile`, `text`), and `AmountPlan`/`AmountPick` gain their stored integers |
 | `Util/Trackers/TrackerGlyph.swift` | `trackerGlyph.js` | `TrackerGlyph` (`name(for:kind:)` = `glyphNameFor`, `emojiParts`, `glyphForEmoji`, `glyphForName`, `draftAsTracker`, `challengeAsTracker`, `sportGlyphs` = `SPORT_GLYPH` since `ddecb23`, in `SPORT_IDS` order, beside the private `sportGlyph(_:)`; step 2c, a library's glyph, reads 14 `Library.libraryOf` and `LibraryInfo.glyph`, since `7ad3c23`), `GlyphName` (21 cases, `film` before `plug`); `colorIdOf` is 04's `TrackerLabels.colorIdOf(_:) -> TrackerLabel` (built, K1.4, `Util/Labels.swift`; 00 §5, C-23), not declared here |
-| `Util/Trackers/OneTap.swift` | `oneTap.js` | `OneTap.action(for:entries:running:now:cal:)` (00's name table) → `OneTapAction?`, `OneTapKind` (`.library` since `7ad3c23`: Books' `Add`, Films' `Log`, 2.17) |
+| `Util/Trackers/OneTap.swift` | `oneTap.js` | `OneTap.action(for:entries:running:now:cal:)` (00's name table) → `OneTapAction?`, `OneTapKind` (`.library`: Books' `Add`, Films' `Log`, 2.17) |
 | `Util/Trackers/Kept.swift` | `kept.js` | `Kept` (`paceFor`, `keptOnDate`, `keptOn`, `weekSummary`, `ledgerDays`, `ledgerRows`; `keptOnDate`, `weekSummary` and `ledgerRows` take `viewer: UnitsViewer` since `ddecb23`, C-142), `KeptCount`, `LedgerDay`, `LedgerRow`, `LedgerCell`, `LedgerMark` |
 | `Util/Trackers/EntryActions.swift` | `entryActions.js` | `EntryActions`, `EditTarget`, `EditTargetKind`, `DeleteAction`, `EntryDeleteActions` (protocol), `DeleteToast` |
 | `Util/Trackers/EntryGuardrails.swift` | `guardrails.js` | `EntryGuardrails` (`check(_:finalScaled:scale:unit:tracker:viewer:)`, `has`), `GuardrailResult`. NOT named `Guardrails`: the app target imports FoundationModels, whose `SystemLanguageModel.Guardrails` 22 uses unqualified |
@@ -8771,7 +8769,7 @@ public enum DraftLimits {
 // Util/Forms/TrackerForm.swift
 public enum KindID: String, Sendable, CaseIterable {      // KINDS order, then AUTO_KIND
     case yesno, count, amount, rating, time, notes, form, workout, project, game, books, films, auto
-    // workout since ddecb23; books and films since 7ad3c23 (#176, after game, before auto); health: 3.3a
+    // workout since ddecb23; books and films (14) after game, before auto; health: 3.3a
 }
 public struct KindDef: Sendable, Hashable {               // one KINDS entry, or AUTO_KIND (2.3.1, verbatim)
     public var id: KindID
@@ -9028,7 +9026,7 @@ adds it beside a `.space` note).
 // Util/Trackers/TrackerGlyph.swift
 public enum GlyphName: String, Sendable, CaseIterable {   // TRACKER_GLYPHS, in the JS order (section 2.7)
     case run, water, mood, stretch, strength, garden, book, meditate, weight, sleep,
-         trophy, yesNo, count, amount, rating, time, notes, form, project, film, plug   // film since 7ad3c23 (#176)
+         trophy, yesNo, count, amount, rating, time, notes, form, project, film, plug   // film: 14's Films
 }
 public enum TrackerGlyph {
     public static let fallback: GlyphName = .amount
@@ -9391,11 +9389,11 @@ Every enum below has `String` raw values equal to the JS strings and
 
 | Enum | Cases (raw values) | Source |
 |---|---|---|
-| `KindID` | `yesno count amount rating time notes form workout project game books films auto` (`workout` since `ddecb23`; `books`, `films` since `7ad3c23`; Swift's `health` after `auto`, 3.3a) | `trackerForm.KINDS` + `AUTO_KIND` |
+| `KindID` | `yesno count amount rating time notes form workout project game books films auto` (`workout` since `ddecb23`; `books` and `films` for 14's libraries; Swift's `health` after `auto`, 3.3a) | `trackerForm.KINDS` + `AUTO_KIND` |
 | `NoteStyle` | `note composer choice` | `NOTE_STYLES` |
 | `FormStep` | `kind details goal who` (+ `"all"` = `ONE_PAGE`, kept as a `String`) | `STEPS` |
 | `Polarity` | `good bad` | config.polarity |
-| `GlyphName` | the 21 `TRACKER_GLYPHS` (`film` before `plug` since `7ad3c23`) | `trackerGlyph.js` |
+| `GlyphName` | the 21 `TRACKER_GLYPHS` (`film` before `plug`) | `trackerGlyph.js` |
 | `PresetShape` | `bars ticks yesno steps clips notes choice rows game project` (time clips, dataset rows, game, project, list choice/notes, toggle yesno, counter ticks, rating steps, else bars; `null` preset bars) | `presetShape.js` |
 | `TileKind` | `text bars ring boxes line session quote trend split steps` (`trend` only with two or more readings this month, else `text`) | `boardTiles.tileModel`; `TileAction.kind` is the separate value `step` |
 | `LogKind` | `yesno count amount rating note composer choice form session match steps` (time → session, dataset → form, game → match, project → steps, list by input, number by input with `value` the default) | `trackerPageLog.logKindOf` |
@@ -9403,8 +9401,8 @@ Every enum below has `String` raw values equal to the JS strings and
 | `AmountMode` | `add set` | `amountPlan.mode` |
 | `VisibilityKind` | `public off-profile space` (case `offProfile = "off-profile"`) | `visibilityOf` |
 | `GoalScope` | `day week month` (nil = none) | `goalScopeOf` |
-| `FootActionKind` | `unarchive start stop sheet repeat milestone toggle step preset library` (`main` takes `unarchive start stop sheet milestone library`; `quick` takes `sheet repeat toggle step preset`; `library` since `7ad3c23`, Books and Films, 2.5.7) | `trackerPage.mainAction` |
-| `OneTapKind` | `toggle step sheet start stop open library` (`library` since `7ad3c23`, 2.17) | `oneTap.js` |
+| `FootActionKind` | `unarchive start stop sheet repeat milestone toggle step preset library` (`main` takes `unarchive start stop sheet milestone library`; `quick` takes `sheet repeat toggle step preset`; `library` for Books and Films, 2.5.7) | `trackerPage.mainAction` |
+| `OneTapKind` | `toggle step sheet start stop open library` (`library` for Books and Films, 2.17) | `oneTap.js` |
 | `EditTargetKind` | `history timeEntry scorecard logComposer formComposer entry tracker` | `entryActions.js` |
 | `DeleteAction` | `clearDay deleteTimeEntry deleteListEntry deleteRow deleteGameSession` | `deleteActionFor` |
 | `QuickLogMode` | `off full square` | `QL_MODES` |
@@ -9676,8 +9674,9 @@ read `dates.dayStamp` (the presets' plan, 2.2.12).
    through `Support/Fixtures.swift` (`folder`, `url(_:)`, `data(_:)`,
    `fileNames()`). Nothing is hand-copied. `trackerGlyph.js` is one of the
    exporter's inputs, so #176's film glyph changed the presets fixture
-   (`film-log` and `film-count` wear `film`, 2.33.4): the rerun at
-   `7ad3c23` is committed before `TrackerGlyphTests` reads it.
+   (`film-log` and `film-count` wear `film`, 2.33.4): the fixture in the
+   tree is the rerun at `7ad3c23`, committed with K2.2 wave 1
+   (`cbf4c1d3`, S0.10), which `TrackerGlyphTests` reads.
 1. **Leaves (no in-scope deps):** `TrackerList` (trackers.js),
    `Connections` (connection.js), `EntryGuardrails`, `QuickLog`,
    `EntryActions`, `FolderMembers`, `YouNotifications`, `FirstRunProfile`
@@ -14358,6 +14357,9 @@ its Swift names (fact 36). The pace's rules and words are 04's (04 2.21 `goalPac
 | 2.5.14, this Update's For 00 and the README | Update (2026-12-17, web `7ad3c23`), the reconcile's leftovers: the pseudocode and the list of Swift names 05 uses say `GoalPace.maxCheckpoints` (JS `MAX_CHECKPOINTS`). | 04 3.12 (`GoalPace.maxCheckpoints`); `trackerPage.js` line 954 |
 | 2.10.9, this Update's For 00 and the README | Update (2026-12-17, web `7ad3c23`), the reconcile's leftovers: `pickChallenge`'s caller is 11's `useJoinedChallenge` (11 §3.8), which passes 06's `Groups.phaseOf`; the hook is `src/hooks/useJoinedChallenge.js`, outside 02's `src/state/`. | `hooks/useJoinedChallenge.js` line 34; 11 §3.8; 02's reconcile note |
 | 2.8.4, this Update's For 00 and the README | Update (2026-12-17, web `7ad3c23`), the reconcile's leftovers: the owner question numbered I-109 (00 §8) is named as one in 2.8.4, with its default (the port keeps the web's behaviour), and the Markers bullet gives the text proposed for its 00 §8 entry (title, options, default, what it touches). | 00 §8's entry shape; `goalText.js#goalLine` line 110, `spec.js` lines 431-437 |
+| 2.33.4, 4.2, this Update's For 00 and the README | Critic (2026-12-18): the presets fixture in the tree is the rerun at `7ad3c23`, committed with K2.2 wave 1 (`cbf4c1d3`, S0.10): `film-log` and `film-count` wear `film` there, as `check-glyphs.mjs` `PRESET_GLYPHS` (L383) says; 2.33.4 no longer calls the tree's fixture stale, 4.2 step 0 and the exporter bullet name the commit. | the fixture's L1511 and L1540 (`git diff 3ecea517 cbf4c1d3`); `05b/cmp2334.mjs` over the tree's fixture: 77 lines, 0 differ, `imperial` differs only in `farmer-rain`; README's web-faults list (S0.10) |
+| 1.3, 1.7, 1.21, 2.3.1, 2.7.1, 2.21.1, 2.21.2, 3.1, 3.3, 3.4 | Critic (2026-12-18): #176's additions state what is, not when it came: the `KINDS`, `logsItself`, `TRACKER_GLYPHS`, `EMOJI_GLYPH`, `NAME_GLYPH`, `KNOWN_SOURCES` and `recordLocalDate` rows; "Twelve kinds (`KINDS.length === 12`)"; `logsItself(kind)`; the film emoji's note; "Seven sources; the last two are Bookhive's and Popfeed's (14)"; the bare day "as Popfeed's `experiencedOn`"; `KindID`'s and `GlyphName`'s comments; the `KindID`, `GlyphName`, `FootActionKind` and `OneTapKind` rows and `OneTap`'s file row. The facts are unchanged. 3.1's other file rows and 4.2's edges keep their "since" marks, the spec's convention for when a dependency came. | `KINDS.length` 12, `KNOWN_SOURCES.length` 7, `TRACKER_GLYPHS` 21 with `film` 20th, before `plug`, `logsItself` true for `auto`, `books`, `films` (Node 22 at `7ad3c23`, `x05/v.mjs`); `connection.js` L78-L81 |
+| this Update's For 00 and the README | Critic (2026-12-18): the build plan bullet names `CheckinFlow` K2.4a's (04 §4 step 20, wave 4), not K2.3's; its pace and 04 §5.4's `pace:` rows land once K2.5 builds `TrackerPage.paceReading` and `paceClause`. | README's K2.3 and K2.4a items; 04 §4 step 20 and its 7108-7116 note |
 
 **Benches run, all green (Node 22, `TZ=Europe/London` unless the bench
 pins its own):** `check-goal-pace` 405, `check-trackers` 848,
@@ -14404,10 +14406,12 @@ and 5.15 gives both zones).
   `GoalEngine.countFromDay` and `GoalText.goalSpan`/`countNouns` (K2.2's
   wave 3): in K2.5 (`TrackerDraft`, `TrackerForm`, `TrackerSettings`,
   `TrackerPage` with `TrackerPageLog`, the glyphs, the presets' plan) and
-  K2.6 (`BoardTiles`, `HomeModel`). K2.3's `CheckinFlow` pace now has
-  what it waits on in 05: `TrackerPage.paceReading` and `paceClause`
-  (2.5.14). The library lines (`TrackerGlyph`, `OneTap`, `TrackerForm`,
-  `TrackerPage`, `BoardTiles`, `HomeModel`) wait on 14's `Library`.
+  K2.6 (`BoardTiles`, `HomeModel`). K2.4a's `CheckinFlow` (04 §4 step
+  20, wave 4) takes its pace from `TrackerPage.paceReading` and
+  `paceClause` (2.5.14), so that pace and 04 §5.4's `pace:` rows land
+  once K2.5 builds them, as the README's K2.4a says. The library lines
+  (`TrackerGlyph`, `OneTap`, `TrackerForm`, `TrackerPage`, `BoardTiles`,
+  `HomeModel`) wait on 14's `Library`.
 - **What other specs must carry.** 04 3.12: the Swift names 05 uses,
   `GoalPace.PaceRow` (`title`, `value`), `GoalPace.CheckpointWords`
   (`title`, `subtitle`, `value`), `GoalPace.dayText(_:now:cal:locale:)`,
@@ -14453,7 +14457,7 @@ and 5.15 gives both zones).
   gives London's too. 14 §5.6 lists the L360 rows these suites carry.
 - **#176, the exporter.** The presets fixture changes in two glyphs
   (2.33.4): the rerun (`node ios/Tools/export-trackerkit-data.mjs`, Node 22)
-  is committed with this round.
+  is committed with K2.2 wave 1 (`cbf4c1d3`, S0.10).
 - **#176, markers.** None: the `· automatic` clause amends C-8 rather
   than adding a ruling.
 - **#176, build plan.** 05's library lines land after 14's L1 and L4

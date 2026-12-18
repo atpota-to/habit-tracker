@@ -91,9 +91,10 @@ checked, 79 corrections. Every spec ends with its own verification log.
 4. Never block on an open owner question: `00-conventions.md` §8 (I-1 to I-109)
    gives each one a default the build proceeds on. I-6 and I-12 are decided
    (24 and 25 specify them).
-5. The `7ad3c23` round raised one owner question, I-109, and left the
-   other points below for the owner, not numbered in 00 §8; the build
-   follows each default:
+5. The `7ad3c23` round raised one owner question, I-109, and a third
+   confirmation inside I-12 (Search History), and left the other points
+   below for the owner, not numbered in 00 §8; the build follows each
+   default:
    - **I-109, a goal's spec text round trip** (05 §2.8.4). The web's
      `goalLine` writes `overall` but never `current`, `countFrom`,
      `startDate` or `checkpoints`, so a total over a period comes back
@@ -103,6 +104,16 @@ checked, 79 corrections. Every spec ends with its own verification log.
      behaviour (the web has no screen that parses spec text, and 22's
      `IdeaSpec` writes `current` on a total over a period). An answer
      other than the default changes both apps together.
+   - **Search History on the App Privacy label**, I-12's third
+     confirmation (00 §8): whether the book and film searches (a title
+     sent from the device to Bookhive or Wikidata with no account, 14
+     §2.8) count. Default: declare it, not linked, App Functionality, not
+     tracking. It is declared once the owner confirms (C-80, 00 §2's
+     privacy manifests row); until then its manifest dictionary sits in
+     25 §10.4's XML comment with the user-content types' (I-12's first
+     confirmation). 25 §10.4 holds the row, 25 §12 the question; 24 §9.5
+     points there. It blocks nothing before F7.3, which settles it with
+     the label.
    - **Someone else's Books or Films tracker** reads as a connected
      amount (`What it tracks` · `An amount`), with no `Kept in` row and no
      shelf or diary, signed in and out; Track this too copies the
@@ -126,11 +137,6 @@ checked, 79 corrections. Every spec ends with its own verification log.
      until the owner picks a source (14 §11 item 5; the web's own
      question, spec §10.34). 14 §11 items 6 to 10 follow the web's other
      choices.
-   - **Search History on the App Privacy label**: whether the book and
-     film searches (a title sent from the device to Bookhive or Wikidata,
-     14 §2.8) count (C-80, I-12). It blocks nothing before F7.3, which settles
-     it with the label (25 §10.4 holds the row and the manifest's
-     dictionary, 25 §12 the question; 24 §9.5 points there).
    Web faults found on the way are in
    [Web faults for the owner](#web-faults-for-the-owner).
 
@@ -391,12 +397,17 @@ change them.
 **Zone data.** Swift 6.4.1's Foundation on Linux bundles tzdata 2025b,
 where Node 22 carries 2026e, so an instant after a zone's rules changed
 in between reads a different offset, and so perhaps a different local
-day, on Linux than in Node: `Africa/Casablanca` from 2026-09-20
-(Node +00, Foundation +01), `America/Vancouver`, `Edmonton`, `Inuvik`
-and `Winnipeg` (04 §2.12.1), `Europe/Dublin` on 1925-09-24 and
-`Asia/Tehran` on two days in May 1979. A suite must not pin those zones and dates, or
-pins them by `TimeZone.timeZoneDataVersion` as `DatesTests.stampDayRows`
-does; what a differential run against Node finds there is zone data, not
+day, on Linux than in Node. An hourly sweep of Foundation's 443 zone
+ids, 1900 to 2030, finds (00 §4.6): `Africa/Casablanca` and `El_Aaiun`
+from 2026-09-20 (Node +00, Foundation +01), `America/Vancouver`,
+`Edmonton`, `Inuvik` and `Winnipeg` each winter from 2026-11-01 (04
+§2.12.1), `Europe/Chisinau` for an hour at each clock change from 2022,
+`Europe/Dublin` from 1925-09-20 to 1925-10-04, `Asia/Tehran` on 26 and
+27 May 1979, `America/Bogota` on 2 and 3 May 1992, `America/Tijuana` in
+1953 and 1961 to 1975, and the links to them (`America/Yellowknife`,
+`Rainy_River`, `Santa_Isabel`). A suite pins those zones and dates only
+by `TimeZone.timeZoneDataVersion`, as `DatesTests.stampDayRows` does; what a
+differential run against Node finds there is zone data, not
 code. On a device the zone data is the system's. Also on Linux (a Mac is
 unchecked): `DateFormatter` traps (SIGILL) for a backward-link zone id
 such as `America/Godthab` or `Asia/Calcutta` (`America/Nuuk` and
@@ -588,8 +599,10 @@ Phase 0's other open items need a Mac.
     pace (§2.5.14), `amountPlan`'s `countFrom`, the pace on rows, tiles and
     Home, and the presets' plan (§5.5.2, §5.13.7); what a spec text round
     trip keeps of a goal (§2.8.4, §5.4), I-109.
-  - 02 (`maybeAutoShare`'s latch per start, `copyTracker`'s restart), 06
-    (`challengeProgressFor`, `logShareFigure`'s `since`), 07 (fact 23, a
+  - 01 (`#goal.checkpoints`' description, §2.11; `copyTracker`'s
+    restart, §3.11), 02 (`maybeAutoShare`'s latch per start,
+    `copyTracker`'s restart), 06 (`challengeProgressFor`,
+    `logShareFigure`'s `since`), 07 (fact 23, a
     free amount kept at another precision), 10 (`ProgressBar`'s and
     `SolidHero`'s mark), 11 (`GoalWatcher`'s checkpoints; Home's, the
     check-in's and the challenge card's pace), 12 (§7.6, §7.14, §10.6,
@@ -611,7 +624,10 @@ Phase 0's other open items need a Mac.
     (the `.library` overlay, Home's one tap, the legal pages' new words),
     12 (New tracker's Books and Films, the page's and settings' library
     slots), 13 (the feet's scroll edges, a library tracker's challenge
-    foot), and 01, 20, 21, 24 and 25 (a line or a section each).
+    foot), 22 (§11.1: Log in words never logs a Books or Films tracker;
+    §11.2: no shaped idea is one), 23 (§6.6: the APIs 10's scroll edges
+    rest on, to check on the Mac), and 01, 20, 21, 24 and 25 (a line or
+    a section each).
   - The data exporter's presets fixture predated #176: rerun at `7ad3c23`
     it rewrites only `preset-fields-london-2026-10-18T2020.json`
     (`film-log` and `film-count` wear `film`), committed with K2.2's wave
@@ -636,13 +652,19 @@ warnings. The counts below are each item's suites (`swift test list`).
   their milliseconds and V8's extended year reads as V8 reads it. 78 tests
   in 9 suites, the follow-up's 6 among them. Left, found by K2.1's verify
   (04 §3.2), for a K1.1 follow-up: `DateWords` is Julian before 1582
-  (`gregorianStartDate = Date.distantPast` fixes it), and
-  `JSEpoch.localMs` clamps its month and day at ±10⁸ (`addingDays`,
-  `addingMonths`, `shiftWeek`); neither reaches a date the app writes.
+  (a `gregorianStartDate` of `Date(timeIntervalSince1970: -8.64e12 -
+  864e3)`, just before JS's first date, fixes it; `Date.distantPast` is
+  not early enough), and `JSEpoch.localMs` clamps its month and day at
+  ±10⁸ (`addingDays`, `addingMonths`, `shiftWeek`); neither reaches a
+  date the app writes.
   And, found by K2.2's wave 1: on Linux `DateWords` traps (SIGILL in
   `DateFormatter`) for a backward-link zone id (`America/Godthab`,
   `Asia/Calcutta`), which `Analytics.bucketLabel` reaches; reading the
-  zone's canonical id first would fix it (a Mac is unchecked).
+  zone's canonical id first would fix it (a Mac is unchecked). Labels in
+  `hi-IN` and `ru-RU` differ from Node's (ICU data, 00 §6.4 pitfall 12),
+  and `JSCalendar` clamps near JS's first date (`-271821-04-20` and
+  `-21`), where the JS gives an Invalid Date (its documentation accepts
+  it).
 - [x] **K1.2** Model (373e2af): `JSONValue` and `OrderedJSON`, lenses,
   `RepoRecord`, `RecordPatch`, enums, defs, records, kinds, spaces,
   collections, the record builders and order, `FeatureFlags`, `AppInfo`,
@@ -672,8 +694,9 @@ across the specs, not spec by spec (04 §4 "Depends on (other specs)",
 05 §4.1, 06 §4, and 07, 08 and 09 §4). For example, Readings waits for 05's
 `Kept` and `Connections` and 06's `FeedItem`; Project and CheckinSetup need
 05's `TrackerPage` helpers. Phase 8 (07, 08, 09) threads through 04's order
-in four waves (04 §4): K2.1 and K2.2's steps 5 to 7 (built); then K2.1a
-and K2.1b (built); then K2.2's goal stack
+in four waves (04 §4): K2.1, then K2.1a and K2.1b, then K2.2's steps 5
+to 7, which read 07's and 09's internal helpers (all built); then K2.2's
+goal stack
 (with P9.2's `GoalPace`) and K2.4's datasets; then K2.4a, with the
 check-in flow. P10's model (14) slots in as K2.4b, after 05's
 `Connections` and before the library lines of K2.5 and K2.6. Each measured branch
@@ -1263,10 +1286,10 @@ clean-up is its row of the account-change hub (C-129).
   Precise Location on the label and in the manifest once a build can copy
   a route (I-106), App Review notes for HealthKit (25 §10.3, replacing
   20 §8's, with the workout paragraph) and supporters (24 §3.4), a
-  TestFlight build. Since P10 also: whether the books and films typed into
-  the catalogue search count as Search History on the label (C-80, I-12, 14
-  §2.8, 25 §10.4), and the policy's Books and films lines (the searches go to
-  Bookhive and Wikidata; I-48).
+  TestFlight build. Since P10 also: Search History on the label and in the
+  manifest once the owner confirms I-12's third item (default: declare it,
+  not linked; C-80, 14 §2.8, 25 §10.4), and the policy's Books and films
+  lines (the searches go to Bookhive and Wikidata; I-48).
 - [ ] **F7.4** In-App Purchase in App Store Connect and the sandbox
   run-through (24 §9.1, §10.4): the Paid Apps agreement, the `Supporter`
   group and both products (plan B's created, not submitted, I-47), Billing
@@ -1283,9 +1306,10 @@ default the build uses until you answer; I-6 and I-12 were decided on
 2026-10-20, the owner's web decisions of the same day settled I-1 (D-8),
 I-3 (D-22), I-4 (D-23) and I-34, and five of those raised since are settled
 (I-58, I-60, I-76, I-77, I-79). The `7ad3c23` round raised one, I-109 (a
-goal's spec text round trip; default: the web's behaviour), and left
-other open points unnumbered (Books and films, the hint arrow, Search
-History on the label); all are listed with their defaults in
+goal's spec text round trip; default: the web's behaviour), added a
+third confirmation to I-12 (Search History on the label), and left other
+open points unnumbered (Books and films, the hint arrow); all are listed
+with their defaults in
 [Next session](#next-session-start-here), step 5. These change the most:
 
 - **I-12 (decided 2026-10-20) Apple Health: a clear opt-in flow (25).**
@@ -1296,9 +1320,11 @@ History on the label); all are listed with their defaults in
   and never leave the device; stopping keeps your data unless you delete it.
   I-13's default follows: the `health` key on the record for everyday types,
   on the device for sensitive ones. Still open: I-42 (which types are
-  sensitive) to I-46 (a sensitive tracker's public shape), and two
+  sensitive) to I-46 (a sensitive tracker's public shape), and three
   confirmations inside I-12 (declare Health and Fitness and the user-content
-  types on the privacy label now; the App Review fallback).
+  types on the privacy label now; the App Review fallback; declare Search
+  History for the book and film searches, not linked), each with its
+  default.
 - **I-6 (decided 2026-10-20) Supporting the app on iOS: in-app
   subscriptions through StoreKit (24).** Monthly and yearly, the badge only,
   no Stripe, Patreon or web link on iOS. Still open: I-47 (plan B if App
@@ -1355,7 +1381,9 @@ Found while carrying the web at `7ad3c23` into the specs (S0.9, S0.10),
 one line each: where on main, what is wrong, whether a bench fails. The
 port's own choice, where it differs, is in the spec named; nothing here
 blocks a build step. Fixing them is a web change; carry it into the spec
-that quotes the behaviour.
+that quotes the behaviour. A note that changes nothing anyone can see
+stays in its spec's log (03 §2.2: `useWriteAccess`'s `ask()` sends a
+repeated collection as given, and the backend's step-up folds it).
 
 - `lexicons/to.atpota.tracker.number.json` L281 and L293 (and `list`
   L225/L237, `dataset` L394/L406, `time` L245/L257, `game` L424/L436):
@@ -1368,11 +1396,12 @@ that quotes the behaviour.
 - `number.json` L242: `#goal.checkpoints` says a dated one bends the line
   "between startDate and the deadline"; with no deadline the last dated
   checkpoint ends it (check-goal-pace L730). No bench fails.
-- `src/utils/goalText.js` L54: `goalSpan` takes a `now`, but its callers
-  pass none (`goalText.js` L190, `trackerForm.js` L1502), so the goal's
-  words read the real clock. **Benches fail from 1 January 2027**:
-  check-goal-pace L383, L385, L386 and check-tracker-models L866 (04 and
-  05 pass the clock).
+- `src/utils/goalText.js` L54 and L281 to L282: `goalSpan` takes a `now`,
+  but its callers pass none (`goalText.js` L190, `trackerForm.js` L1502),
+  and `goalWords` takes none and calls `dayText` without one (L281,
+  L282), so the goal's words read the real clock. **Benches fail from 1
+  January 2027**: check-goal-pace L383, L385, L386 (`goalSpan`) and
+  check-tracker-models L866 (`goalWords`) (04 and 05 pass the clock).
 - `src/utils/spec.js` L406: `parseSpec` writes a `by` date with
   `dateToIso` (local midnight), not `dayStamp`; `dates.js` L114 to L115
   still call that the goal's form; check-goal-pace's `iso()` fixtures are
@@ -1439,11 +1468,17 @@ that quotes the behaviour.
   says "Your Bookhive shelf didn’t load" and "It loads once you’re back
   online." where spec §6 says "Your shelf loads once you’re back online.",
   and nothing reads it again on reconnect; L60's "Loading again" is never
-  seen; spec §6 has the foot disabled offline, but Save stays pressable.
-  No bench covers it.
+  seen. No bench covers it.
 - `src/screens/library/BookSheet.jsx` L143 and `FilmSheet.jsx` L143: the
   edit's loading and gone states are titled "Add a book" and "Log a film".
   No bench covers it.
+- `BookSheet.jsx` L170, L173 and L212, `FilmSheet.jsx` L172, L178 and
+  L223: spec §6 has the sheet's foot disabled offline, but its primary
+  button (`Add to your shelf`, `Log it`, `Add to your watchlist`, `Save`)
+  stays pressable and only refuses (`save()` returns on `blocked`, whose
+  words show); `Take it off your watchlist` (`FilmSheet.jsx` L219) and the
+  access button are disabled (14 §9.5 follows the web). No bench covers
+  it.
 - `src/utils/library.js` L91 and L102: `LIBRARY_WORDS.*.empty` are never
   read; `LibraryParts.jsx` L106 and L165 write their own, with no full
   stop. No bench fails.
@@ -1476,7 +1511,18 @@ that quotes the behaviour.
 - `trackerForm.js` L271 to L286: `pickLibrary` keeps the amount's quick
   picks, which `buildFields` writes into a record nothing logs by hand. No
   bench fails.
-- `src/ui/icons.jsx` L13 to L14: the header's glyph list leaves out `film`
+- `trackerForm.js` L187 to L191 (`kindOf`) over `library.js` L126 to L146
+  (`libraryOfConnection`, `libraryOf`): a From another app connection
+  built by hand that counts `buzz.bookhive.book` with the finished
+  condition, or `social.popfeed.feed.log` with `creativeWorkType` `movie`,
+  becomes a Books or Films tracker with no flag: New tracker's details
+  step turns into the library's (`Steps.jsx` L152), a draft in a private
+  space is refused (`createBlocker`, L798), and settings draw
+  `LibrarySection`, which offers no Disconnect (`TrackerSettings.jsx`
+  L239 to L241). The port follows the web (Next session's step 5; 14
+  §11 item 3, 12 §12.4). check-library L62 asserts the rule; no bench
+  covers the flip.
+- `src/ui/icons.jsx` L13 to L15: the header's glyph list leaves out `film`
   and `trophy`. No bench fails.
 - `ios/Packages/TrackerKit/Tests/TrackerKitTests/Fixtures/preset-fields-london-2026-10-18T2020.json`:
   #176 changed `trackerGlyph.js`, an exporter input, without rerunning the
@@ -1647,13 +1693,13 @@ Things the research could not confirm without Xcode. Each spec's
     code, and nothing has run on a Mac.
 - 2026-12-17 (Linux cloud session, no Xcode): the specs to the web at
   `7ad3c23`:
-  - S0.9 carried the rest of #177 (P9.2 and P9.3, D-30) into 02, 04, 05,
-    06, 07, 10, 11, 12, 13 and 22; S0.10 carried #176 (P10, D-31: Books
-    and Films in Bookhive's and Popfeed's records, and the scroll edges)
-    into a new spec, 14 (Books and films), and into 01, 02, 03, 05, 10,
-    11, 12, 13, 20, 21, 24 and 25. Each spec's dated update log says what
-    it read and which vectors it computed (Node 22, at `7ad3c23`); a
-    verification pass per spec, then a reconcile pass.
+  - S0.9 carried the rest of #177 (P9.2 and P9.3, D-30) into 01, 02, 04,
+    05, 06, 07, 10, 11, 12, 13 and 22; S0.10 carried #176 (P10, D-31:
+    Books and Films in Bookhive's and Popfeed's records, and the scroll
+    edges) into a new spec, 14 (Books and films), and into 01, 02, 03,
+    05, 10, 11, 12, 13, 20, 21, 22, 23, 24 and 25. Each spec's dated
+    update log says what it read and which vectors it computed (Node 22,
+    at `7ad3c23`); a verification pass per spec, then a reconcile pass.
   - 00 gained one ruling, C-237 (an unreadable day key in `GoalPace` says
     nothing), and one owner question, I-109 (a goal's spec text round
     trip, 05 §2.8.4; default: the web's behaviour); I-60 is settled by
@@ -1699,5 +1745,27 @@ Things the research could not confirm without Xcode. Each spec's
     traps on Linux for a backward-link zone id) and the zone data note
     in TrackerKit on Linux. The next free numbers are 240 for a ruling
     and 110 for an owner question.
+  - Critic (2026-12-18): this file after the round's critics. Search
+    History is I-12's third confirmation, not an unnumbered point (Next
+    session's step 5, Decisions for the owner, F7.3): declared once the
+    owner confirms (default: declare it, not linked), its manifest
+    dictionary meanwhile in 25 §10.4's XML comment. S0.9 and this log name
+    01 among #177's specs, S0.10 and this log 22 and 23 among #176's.
+    K1.1's Left gives the `gregorianStartDate` that matched V8
+    (`Date.distantPast` is not early enough; Linux probe, Swift 6.4.1) and
+    adds the `hi-IN` and `ru-RU` labels and `JSCalendar`'s clamp. The zone
+    data note's Dublin runs 1925-09-20 to 1925-10-04 (Node 22's tzdata
+    2026e against Foundation's 2025b, hour by hour), and the note takes
+    00 §4.6's whole list from an hourly sweep of the 443 zone ids
+    (`El_Aaiun`, `Chisinau`, `Bogota`, `Tijuana`, the links). Phase 2's
+    intro puts K2.2's steps 5 to 7 after K2.1a and K2.1b, whose internal
+    helpers they read (04 §4 wave 1). Web faults: the
+    `goalText.js` entry names `goalWords` (L281, L282) as the reader of
+    the clock that fails check-tracker-models L866 from 2027 (both benches
+    rerun with the clock at 2027-01-05: 3 of 405 and 1 of 1631 fail); the
+    sheets' offline foot is its own entry (`BookSheet.jsx`,
+    `FilmSheet.jsx`), not `LibraryParts.jsx`'s; a hand-built connection
+    that matches a library's has an entry; `icons.jsx`'s range is L13 to
+    L15; the lead says a note no one can see stays in its spec's log.
   - Left: K2.2's wave 3 (step 8, `GoalEngine` and `GoalPace`) and steps
     9 and 10. Still no app code, and nothing has run on a Mac.

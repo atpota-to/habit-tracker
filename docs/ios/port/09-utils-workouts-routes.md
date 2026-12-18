@@ -10,7 +10,13 @@ a new export, `isFileProblem`), `routeParse.worker.js` (it reads
 That is C-179's behaviour, so the web now gives the port's results for a
 name every object inherits (`constructor`, `__proto__`, `toString`): see
 facts 12 and 14, 1.2, 2.2.1, 2.2.3, 2.2.9, 2.4, 2.6.2, 5.2.8, 5.6.4 and
-the merge log. #177 (P9.2, P9.3) touched none of them.
+the merge log. #177 (P9.2, P9.3) touched none of them. Carried to
+`7ad3c23` (main after #176, the same day): #176 changed none of the
+seven, their benches, the `#route` lexicon, `RouteFigure.jsx`,
+`ImportSheet.jsx`, the OG card's route, D-28 or the store's
+`importWorkouts` and `routeWriteState`; `scripts/preview/fixture.mjs`
+gained only 14's `library` variant. This spec follows the web at
+`7ad3c23`.
 
 - Routes and reading workout files (P8.6, D-28 decisions 2 to 4), each file
   read in full: `src/utils/route.js`, `src/utils/routeParse.js`,
@@ -4608,3 +4614,21 @@ same probe at `2ac5180`.
 | 2.4, 2.6.2 | Merge (2026-12-17): the worker's `isFileProblem`; `workoutProblemLine`'s own-key `why` | #175 |
 | 3.4, 5.2.8, 5.6.4 | Merge (2026-12-17): the web's results now nil's | Node 22 |
 | For 00 (C-179), web fixes | Merge (2026-12-17): fixed on main by #175; the rule stays for the port | 00's C-179 row |
+
+### Update (2026-12-17: web 7ad3c23, #177's rest and #176)
+
+`git diff 42a9fe7a 7ad3c23e` over the seven files in scope, their
+benches (`check-routes`, `check-workouts`, `check-workout-import`), the
+entry lexicon's `#route`, `RouteFigure.jsx`, `RouteLine.jsx`,
+`ImportSheet.jsx`, `api/og.js`, `utils/og.js`, `docs/OG.md` and the
+harness's `fixtures/` is empty. #176 changed `trackerStore.js` only in
+what 14 reads (`syncConnectedTracker`'s `records`, `syncLibraryCount`,
+`networkAccount`), not `importWorkouts` or `routeWriteState`, and
+`scripts/preview/fixture.mjs` only by its `library` variant. Checked
+with Node 22 at `7ad3c23`: `check-routes` 843, `check-workouts`
+672/672, `check-workout-import` 172/172, as at `42a9fe7`. Nothing for
+00 or the README.
+
+| Section | Change | Rests on |
+|---|---|---|
+| Header | Critic (2026-12-18): the spec follows `7ad3c23`; #176 changed none of its files, benches, the `#route` lexicon or what it reads for context but the harness's `library` variant | `git diff 42a9fe7a 7ad3c23e`; Node 22 |

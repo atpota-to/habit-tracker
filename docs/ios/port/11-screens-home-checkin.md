@@ -4249,11 +4249,13 @@ scheme; no URL type is registered, C-15), storing a BFF session token per
 DID in the Keychain (03 §2.2a); `isReady`,
 `isAuthenticated`, `session`, `authError`, `offline`, `needsSignIn`,
 `signInReason` (`expired`, `reauth` or, with #166's granular scopes,
-`scope`: §2.10) as in data-map §1.1; `hasWriteAccess(nsid)` and
-`requestAccess([nsid])` (C-132; another app's collection, asked for
-when needed) are 03's and 12's, not this file's. The screens below also
-read P9.1's accounts from it (web `useAuth`): `accounts` (the list this
-device has signed in with, each with `signedIn` and `active`),
+`scope`: §2.10) as in data-map §1.1; `hasWriteAccess(_:)` and
+`requestAccess(_:)`, each taking a list of collection NSIDs (C-132;
+another app's collections, asked for when needed), are 03's (03 §3.4),
+called by 14's book and film sheets (14 §2.11), not this file's. The
+screens below also read P9.1's accounts from it (web `useAuth`):
+`accounts` (the list this device has signed in with, each with
+`signedIn` and `active`),
 `switchAccount(did, leavePending:, to:)`, `unsyncedChanges()`,
 `signOutAccount(did, discardClock:)`, `forgetAccount(did)` and
 `checkAccounts()`; 03 names them in Swift (C-196). A cancelled web
@@ -5387,6 +5389,8 @@ useJoinedChallenge.js}`, `src/screens/home/HomeChallenge.jsx`,
 | §3.5 | Reconcile: the one tap is TrackerKit's `OneTap.action(for:entries:running:now:cal:)` (00's name table), called with the model's minute `now` and the `storeClock`'s `cal` for today's day key | `oneTap.js#oneTapFor` (today from `new Date()`), `useOneTap.js`; 05 §2.17, §3.1 (the `Util/Trackers/OneTap.swift` row); C-31 |
 | §3.8 | Reconcile: the meta's `whenText` and the pace's `paceLine` take the phase as `ChallengeLifecycle(Groups.phaseOf(v, now:, cal:))`, 06 §3.7's initializer (case for case, never failing; no `rawValue` lookup, no force unwrap); `challengeWindow` spelled `ChallengeReadings.challengeWindow(v, now:, cal:)` | `HomeChallenge.jsx` lines 90 and 153; 06 §3.6, §3.7 (fact 5) |
 | §8.2 | Reconcile: each refusal's foot `Close`, and the gone or loading state's (title `Log something`, no description, no leading icon, foot `Close`), follows 10 §9.7: the × stays, both close the sheet, the foot's `Close` carries `.keyboardShortcut(.cancelAction)` and the × none; the foot's `Cancel` the same. The day is `DayPicker(day:date:range: ...today, dateHint:)` over TrackerKit's `DayChoice` (C-25); its hint while `.pick` gives no day; the picked date's start; the entry's day through `TrackerPageLog.logDate(for:picked:now:cal:)` | `LogSheet.jsx` (the refusal and `!tracker` feet, `ResponsiveSheet`'s default `showClose`, `DayPicker` with `max={today}` and `dateHint`, the `picked` state's seed); `trackerPageLog.js#logDateFor`, `dayChoiceFor`; 10 §9.4, §9.7; 05 §3 (`DayChoice`) |
+| §11 | Critic (2026-12-18): `AuthSession.hasWriteAccess(_:)` and `requestAccess(_:)` each take a list of collection NSIDs and are 03's (03 §3.4); their caller is 14's book and film sheets (14 §2.11), not 12 | `useWriteAccess.js` (a list, `allowedFor`), its one caller `useLibrarySheet.js` L52 at `7ad3c23`; 00 C-132, §4.1 (`WriteAccess.swift`); 03 §3.4; 12 §10.9 (`useWriteAccess` not called there) |
+| For 00 and the README | Critic (2026-12-18): the README bullet places 04's `GoalPace` in K2.2's wave 3 and `Completions` in K2.4a (04 §4 step 11, wave 4), and 14's library sheet in A5.10a | 04 §4 (the step table's row 11; waves 3 and 4); README K2.2, K2.4a, A5.10a |
 
 Verified on the working tree (main at `7ad3c23` for `src/` and
 `scripts/`), Node 22 (`/opt/node22/bin/node`), `TZ=Europe/London`:
@@ -5442,7 +5446,8 @@ row for it (checked), and 05 §3.1's file table names the same signature.
 
 *README.* None: no build-plan item changes. The screens' parts land with
 the items that already carry them (Home, the check-in, the shell), after
-04's `GoalPace` and `Completions` (K2.2) and 14's library sheet.
+04's `GoalPace` (K2.2's wave 3) and `Completions` (K2.4a) and 14's
+library sheet (A5.10a).
 
 *00 §3.14 (reconcile).* The paragraph on Books, Films and the pace's
 checkpoints names the mover that sets `RouteHints.addCheckpoint`, the
