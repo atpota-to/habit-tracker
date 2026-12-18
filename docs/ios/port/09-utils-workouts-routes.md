@@ -10,7 +10,19 @@ a new export, `isFileProblem`), `routeParse.worker.js` (it reads
 That is C-179's behaviour, so the web now gives the port's results for a
 name every object inherits (`constructor`, `__proto__`, `toString`): see
 facts 12 and 14, 1.2, 2.2.1, 2.2.3, 2.2.9, 2.4, 2.6.2, 5.2.8, 5.6.4 and
-the merge log. #177 (P9.2, P9.3) touched none of them.
+the merge log. #177 (P9.2, P9.3) touched none of them. Carried to
+`7ad3c23` (main after #176, the same day): #176 changed none of the
+seven, their benches, the `#route` lexicon, `RouteFigure.jsx`,
+`ImportSheet.jsx`, the OG card's route, D-28 or the store's
+`importWorkouts` and `routeWriteState`; `scripts/preview/fixture.mjs`
+gained only 14's `library` variant. Carried to `d56a583` (main after
+#179, 2026-12-18): #179 changed one of the seven, `routeParse.js`, whose
+GPX tokenizer is a scanner (`gpxTokenizer`) finding the matches of the
+expression kept in its comment, with a test-only export
+(`gpxTokensForTest`) that `check-routes` reads in the first of its two
+new groups (and lists among the split group's exports): see fact 8,
+1.2, 2.2.2, 5.2.1 and the merge log. This spec follows the web
+at `d56a583`.
 
 - Routes and reading workout files (P8.6, D-28 decisions 2 to 4), each file
   read in full: `src/utils/route.js`, `src/utils/routeParse.js`,
@@ -31,8 +43,10 @@ the merge log. #177 (P9.2, P9.3) touched none of them.
   `docs/design/companion-app.md` (the planned HealthKit import keys by the
   same `importRkey`).
 - Benches: `scripts/check-routes.mjs` (817 checks at `2ac5180`, 843 at
-  `42a9fe7` with #175's group "the word tables read their own keys only";
-  its last four groups are `workout.js`'s, section 5.5.9),
+  `42a9fe7` and `7ad3c23` with #175's group "the word tables read their
+  own keys only", 995 at `d56a583` with #179's two GPX tokenizer groups,
+  its last two, section 5.2.1; the four before them are `workout.js`'s,
+  section 5.5.9),
   `scripts/check-workouts.mjs` (672 checks, section 5.5; its presets and
   areas groups are 05's and 08's) and `scripts/check-workout-import.mjs`
   (168 checks in all at `2ac5180`, 172 at `42a9fe7` with #175's four
@@ -136,10 +150,14 @@ hook's `useMinute` is 13's `MinuteClock` on iOS.
    C-115), never round-tripped through `Date`; `trunc(ms)` comes after
    refusing a negative or non-finite `ms` (so `-0.5` is nil, not `-0`).
 8. **The GPX reader is a hand scanner, not an XML parser and not a
-   regular expression engine on iOS** (no `XMLParser`, `NSRegularExpression`
-   or Swift `Regex`: ICU's and Swift's `\w` and `\s` are Unicode, the JS
-   `\w` is ASCII). It reproduces the JS tokenizer's quirks exactly (2.2.2):
-   a stray `<` is text, a closing tag matches by local name, an attribute
+   regular expression engine** (on iOS no `XMLParser`,
+   `NSRegularExpression` or Swift `Regex`: ICU's and Swift's `\w` and
+   `\s` are Unicode, the JS `\w` is ASCII). The web's tokenizer is a
+   scanner too (`gpxTokenizer`): it finds, left to right, the matches the
+   expression in its comment finds run with its `g` flag (2.2.2 quotes
+   it), and the port finds the same matches. Both read a file in linear
+   time. The port reproduces the expression's quirks exactly (2.2.2): a
+   stray `<` is text, a closing tag matches by local name, an attribute
    is found by a raw search, not parsed.
 9. **The FIT decoder never traps.** Every read is bounds-checked; a short,
    cut or corrupt file is `damaged`, a file without `.FIT` at byte 8 is
@@ -318,7 +336,7 @@ Module-private: `isObj`, `isNum` (a finite number), `validPos` (finite,
 `fitPolyline`, `endMarks`, `asPoints`, `roundTo`, `two`, `EARTH_RADIUS`
 (6371008.8), `RAD` (`Math.PI / 180`).
 
-### 1.2 `src/utils/routeParse.js` (875 lines at `2ac5180`, 882 at `42a9fe7`; imports only `./route.js`)
+### 1.2 `src/utils/routeParse.js` (875 lines at `2ac5180`, 882 at `42a9fe7` and `7ad3c23`, 1035 at `d56a583`; imports only `./route.js`)
 
 | Export | Kind | What | Callers |
 |---|---|---|---|
@@ -335,11 +353,17 @@ Module-private: `isObj`, `isNum` (a finite number), `validPos` (finite,
 | `sourceIdOf(parsed, workout)` | fn | `fit:…` or `gpx:…` (8 hex digits) | `previewWorkouts`, `fixture.mjs` |
 | `previewWorkouts(parsed, { sport, routes })` | fn | `[{ index, summary, sourceId, rkey, problem, route }]` | the worker |
 | `encodeFitForTest(spec, opts)` | fn, TEST ONLY | a small FIT file's bytes | the bench, `fixtures/build.mjs` |
+| `gpxTokensForTest(text)` | fn, TEST ONLY (#179, `d56a583`) | every match `parseGpx`'s tokenizer finds in `text`, in order, each `[index, end, group 1 … group 5]` (UTF-16 offsets; `undefined` for a group that took no part) | `check-routes` only (2.2.2, 5.2.1) |
 
-Module-private: `isObj`, `isNum`, `validPos`, `realPos`, `fileError` (an
+Module-private: `isObj`, `isNum`, `validPos`, `realPos`, `hasOwn`
+(`Object.prototype.hasOwnProperty.call`), `fileError` (an
 `Error` with `code`), `iso` (`new Date(ms).toISOString()`, null for a
 non-number), `timeSpan`, `ENTITIES`, `decodeEntities`, `ATTR_RES` and
-`attrOf`, `numOf`, `timeOf`, `emptyPoint`, `SEMI` (`180 / 2 ** 31`), `BASE`,
+`attrOf`, `numOf`, `timeOf`, `emptyPoint`, the tokenizer's char codes
+`C_BANG`, `C_DQ`, `C_SQ`, `C_SLASH`, `C_GT` and `C_QUESTION`,
+`isNameStart` (`[A-Za-z_]`) and `isNameChar` (`[\w.:-]`), `gpxMatch` (a
+match shaped as `RegExp#exec`'s, with its `end`), `gpxTokenizer` (2.2.2),
+`SEMI` (`180 / 2 ** 31`), `BASE`,
 `CRC_TABLE`, `fitCrc`, `toBytes`, `readField`, `FIT_MIN_DATE`
 (`0x10000000`), `fitTime`, `scaled`, `readFitMessages`, `fitMessage`,
 `fitWorkouts`, `SPORT_CODES`, `SPORT_NAMES`, `cadenceFor`, `mean`,
@@ -705,10 +729,20 @@ then optionally one namespace prefix (`[A-Za-z0-9_.-]+:`), then `gpx`
 (so `<GPX>` alone, KML and `''` are `unknown`; `<gpx ` with no `>` passes
 and then reads as no workouts).
 
-**The tokenizer** is one JS regular expression run with `lastIndex`; the
-port is a scanner that finds the same matches. Every match starts with
-`<`. At each `<` (from the current position, left to right) try, in this
-order:
+**The tokenizer** is a scanner on both sides. The web's
+(`gpxTokenizer`, module-private) finds, left to right, the matches this
+expression, kept in its comment, finds run with its `g` flag:
+
+```
+/<!\[CDATA\[([\s\S]*?)\]\]>|<!--[\s\S]*?-->|<\?[\s\S]*?\?>|<![^>]*>|<(\/?)([A-Za-z_][\w.:-]*)((?:[^>"']|"[^"]*"|'[^']*')*?)(\/?)>/g
+```
+
+Each match is shaped as `RegExp#exec`'s: groups 1 to 5 (`undefined` for
+one that took no part), its start and its end (the expression's
+`lastIndex`), counted in UTF-16 code units; `parseGpx` reads the text
+only through these matches and its detection. The port finds the same
+matches. Every match starts with `<`. At each `<` (from the current
+position, left to right) try, in this order:
 
 1. `<![CDATA[`, then the first `]]>` at or after the 9th character: a CDATA
    match; its content is the text between.
@@ -726,22 +760,33 @@ order:
    are the text between the name and that `/`).
 
 When nothing matches at a `<`, it stays text and the scan moves to the next
-`<`. Only `<` and the ASCII syntax above matter, so the scanner walks the
-UTF-8 bytes; it decodes a character only to test JS white space.
+`<`. Only `<` and the ASCII syntax above matter, so the port's scanner
+walks the UTF-8 bytes (the web's walks UTF-16 code units); it decodes a
+character only to test JS white space.
 
-The web's expression retries every `<` against the rest of the text, so
-text where `<` never matches (an unclosed `<!--`, `<![CDATA[`, `<?`, `<!`
-or a tag left open, `<a "`) takes time quadratic in its length (Node 22:
-80 KB of `<a b` in 1.3 s, 300 KB of `<a b="<a b='<a ` in 20.8 s; a 7 MiB
-file of it would take hours). The port finds the same matches but
-remembers each terminator's last answer (`]]>`, `-->`, `?>` and the `>`
-of a declaration, searched at increasing positions), the earliest
-position with no closing `"` or `'` after it, and the positions a failed
-attribute scan reached (the scan from a position depends on that position
-alone), so a file is read in linear time (built at K2.1c,
-`GpxReaderTests.unmatchedTextIsLinear`; the old and new scanners gave the
-same tokens on 2.4 million strings). The web still has the quadratic
-cost; the same memo would fix `routeParse.js`'s loop.
+**Cost.** Both scanners read a file in linear time. The web's keeps each
+terminator's last search (`]]>`, `-->`, `?>` and a declaration's `>`),
+whose answer holds until a `<` passes it, and marks the positions a
+failed attribute scan walked (the scan from a position goes the same way
+whatever `<` it began at, so a later scan reaching a marked position
+fails there), so no position is walked by two failed scans. The port
+remembers each terminator's last answer (searched at increasing
+positions), the earliest position with no closing `"` or `'` after it,
+and, for the same reason, the positions a failed attribute scan reached
+(built at K2.1c, `GpxReaderTests.unmatchedTextIsLinear`; the old and new
+scanners gave the same tokens on 2.4 million strings). The expression
+whose matches they find retries every `<` against the rest of the text,
+so on text where `<` never matches (an unclosed `<!--`,
+`<![CDATA[`, `<?`, `<!` or a tag left open, `<a "`) it takes time
+quadratic in its length (Node 22: 300 KB of `<a "` in 27 s, #179's
+measure; `check-routes`' sixteen such texts take 4 to 77 s each at
+300 KB), and on a tag whose attributes run to millions of characters
+(Node 22: from about 8 MB outside quotes) it runs out of backtracking
+stack and throws a `RangeError`. Neither scanner does either: a file
+with such a tag reads on in both (Node 22 at `d56a583`: a `<trk>` with
+9 MB of attributes gives the expression's `RangeError` and the
+scanner's four matches; `GpxReader.parse` reads it as a file with no
+workouts; 5.2.1).
 
 **Events**, for each match in order:
 
@@ -1903,11 +1948,23 @@ public enum WorkoutRoute {
     public static func sameWorkout(startedAtA: String?, distanceA: Double?, startedAtB: String?, distanceB: Double?,
                                    seconds: Double = 60, ratio: Double = 0.02, cal: JSCalendar) -> Bool
     public static func importTimes(startedAt: String?, endedAt: String?, nowMs: Double?, cal: JSCalendar) -> ImportTimes?
+
+    // JS Math.max and Math.min of two numbers: Swift internal (no modifier), never private.
+    static func jsMax(_ a: Double, _ b: Double) -> Double   // NaN when either is; +0 over -0
+    static func jsMin(_ a: Double, _ b: Double) -> Double   // NaN when either is; -0 over +0
 }
 ```
 
 Porting notes:
 
+- **`jsMax` and `jsMin`** are Swift `internal`, never `private`: this
+  enum's `trimEnds`, `despike`, `projectRoute` and `sameDistance` use
+  them, this spec's `Workout` reads `jsMax` (`countWords`), and 04's
+  `Analytics` reads both (04 §4, step 7). They are `Math.max(a, b)` and
+  `Math.min(a, b)`: NaN when either is NaN, and on two zeros `jsMax`
+  gives `+0` and `jsMin` `-0`. Swift's `max` and `min` follow the
+  argument order in both cases (`max(1, .nan)` is 1, `max(0, -0.0)` is
+  `-0`; checked with Swift 6.4.1 on Linux).
 - **The pair form** `[lat, lon]` of `positions` has no Swift caller (only
   the web's galleries and the bench pass pairs); callers build `GeoPoint`s.
 - **`maxPoints`**: Swift takes an `Int`; `0` means 500 (`Number(0) ||
@@ -1924,10 +1981,14 @@ Porting notes:
   (only from a `precision` of 309 or more, where the JS loops forever on
   ±Infinity or writes U+0000 for NaN). Built at K2.1b: the codec matched
   the JS on 340 encodes and 819 decodes. V8's runtime `10 ** p` is not
-  the nearest double for p ≥ 23 and for some negative p (`10 ** -5` is
-  0.000009999999999999999), where `pow` is, so decodes at such precisions
-  differ in the last bit; no caller uses a precision other than 5 (1 for
-  the coarse line), where both agree.
+  always the nearest double past p 22 (26, 29, 34, …) and at some
+  negative p (`10 ** -5` is 0.000009999999999999999); Foundation's `pow`
+  on Linux is the nearest at every p from −323 to 308 but 23 (an exact
+  tie, which it breaks away from even) and 210. So at a precision past
+  22 an encode's integers and a decode's last bit can differ, and below
+  0 only a decode's last bit can (where V8 is off there, from −4 down,
+  an encode rounds every position to 0); no caller uses a precision
+  other than 5 (4 for the coarse line), where both agree.
 - **`inTimeOrder`** is `stableSorted(by: { $0.t! < $1.t! })` after the
   every-point-timed check; the check needs a finite `t` on every point.
 - **`storedRoute`** builds `RouteValue(raw:)` with `polyline` first and
@@ -3007,6 +3068,42 @@ Times (`timeOf`, `TZ=Europe/London`): `2026-10-20T07:00:00` →
 00:00:00.000Z; `Tue, 20 Oct 2026 07:00:00 GMT` → 07:00:00.000Z;
 `20/10/2026`, `nope` → null.
 
+**The tokenizer's equivalence and cost** (2.2.2). `check-routes`' last
+two groups are the web's own checks of its scanner. "The GPX tokenizer:
+the same matches as the expression, on generated text, the samples and
+every GPX built here" compares `gpxTokensForTest` with the expression
+run with its `g` flag, match for match (each `[index, end, group 1 …
+group 5]`, `===` on each, so `''` and `undefined` differ): one fixed
+text, `<gpx a="1"><!-- c --><![CDATA[x]]><b/></gpx>`, whose five
+matches are a tag, a comment, CDATA, a self-closing tag and a closing
+one; 60,000 generated texts (through `parseGpx` too, which throws only
+`unknown` or `damaged` on them); every string of up to six characters
+over `<`, `a`, `"`, `'`, `>`, `/` and a space, and of up to four pieces
+over twelve of the syntax's; the sixteen unmatched texts below at 3 KB;
+the harness's samples (`rides.fit` read as Latin-1 text too); and every
+GPX `check-routes` and `check-workout-import` build (219,923 texts and
+852,515 matches at `d56a583`, none differing; counted in a scratch
+copy). "The GPX tokenizer reads in linear time: 300 KB where no `<`
+matches, well under a second each" reads sixteen such texts at 30, 60,
+120 and 300 KB, each `damaged` (the `<gpx>` left open) in under
+1,000 ms. Their counterparts in the port:
+`GpxReaderTests.unmatchedTextIsLinear` (eleven such texts at 1 MiB
+each, `damaged`, within 20 s in all, and a point read after a MiB of
+failed `<`s) and K2.1c's differential (the old and new scanners gave
+the same tokens on 2.4 million strings; its verify read 10,000 fuzzed
+GPX files against Node 22). The web's sixteen texts hold eight that
+test doesn't read (an unclosed `<!--`, `<![CDATA[` or `<?` then `<a`s,
+`<a b="` then `<a `s, one long name, `<a/ `, `<a b='x'` with no `>`,
+`<a "<a '` alternating); a scratch Swift test on `GpxReader` as K2.1c
+built it (Swift 6.4.1, a debug build, 2026-12-18) read all sixteen at
+300 KB and 1.2 MB with `GpxReader.parse`, each `damaged` in at most
+0.65 s, the time growing with the length, and the 9 MB tag of 2.2.2 as
+a file with no workouts. `gpxTokensForTest` has no Swift counterpart:
+the port's matches are private to `GpxReader`, so its tests read
+through `GpxReader.parse`; `Fixtures/workout-files.json`'s parse heads,
+which the export writes unchanged at `d56a583`, are the scanner's
+results and the expression's alike.
+
 #### 5.2.2 FIT CRC (`v3d.mjs`)
 
 `fitCrc("123456789")` = 47933 (`0xBB3D`, CRC-16/ARC's check value); `[]`
@@ -3502,7 +3599,7 @@ The run row is `row(2026-10-12, 10200, 3130, { hr: 148, elevation: 85000
   `figure`. `weeklyDistanceGoal(run, metric)` on the run is met by
   `RUNS` (27.5 km), `weeklyDistanceGoal(ride, metric)` is not.
 
-#### 5.5.9 Routes and imports (`w4.mjs`; `check-routes.mjs`'s last four groups)
+#### 5.5.9 Routes and imports (`w4.mjs`; the four `check-routes.mjs` groups before its last two)
 
 `RUN` is a Running workout with `routes: { visibility: public }`.
 
@@ -4608,3 +4705,61 @@ same probe at `2ac5180`.
 | 2.4, 2.6.2 | Merge (2026-12-17): the worker's `isFileProblem`; `workoutProblemLine`'s own-key `why` | #175 |
 | 3.4, 5.2.8, 5.6.4 | Merge (2026-12-17): the web's results now nil's | Node 22 |
 | For 00 (C-179), web fixes | Merge (2026-12-17): fixed on main by #175; the rule stays for the port | 00's C-179 row |
+
+### Update (2026-12-17: web 7ad3c23, #177's rest and #176)
+
+`git diff 42a9fe7a 7ad3c23e` over the seven files in scope, their
+benches (`check-routes`, `check-workouts`, `check-workout-import`), the
+entry lexicon's `#route`, `RouteFigure.jsx`, `RouteLine.jsx`,
+`ImportSheet.jsx`, `api/og.js`, `utils/og.js`, `docs/OG.md` and the
+harness's `fixtures/` is empty. #176 changed `trackerStore.js` only in
+what 14 reads (`syncConnectedTracker`'s `records`, `syncLibraryCount`,
+`networkAccount`), not `importWorkouts` or `routeWriteState`, and
+`scripts/preview/fixture.mjs` only by its `library` variant. Checked
+with Node 22 at `7ad3c23`: `check-routes` 843, `check-workouts`
+672/672, `check-workout-import` 172/172, as at `42a9fe7`. Nothing for
+00 or the README.
+
+| Section | Change | Rests on |
+|---|---|---|
+| Header | Critic (2026-12-18): the spec follows `7ad3c23`; #176 changed none of its files, benches, the `#route` lexicon or what it reads for context but the harness's `library` variant | `git diff 42a9fe7a 7ad3c23e`; Node 22 |
+| 3.2 | Critic (2026-12-18): `WorkoutRoute`'s internal `jsMax` and `jsMin` named, as built: Swift `internal`, never `private`, because `Workout.countWords` reads `jsMax` and 04's `Analytics` (04 §4, step 7) reads both; JS `Math.max` and `Math.min` of two numbers (NaN, signed zeros), where Swift's `max` and `min` follow the argument order | `WorkoutRoute.swift` L758, L765 at `cbf4c1d3` (`static func`, no modifier); `Workout.swift` L296 and `Analytics.swift` L413, L414; Swift 6.4.1 and Node 22 on `max(1, NaN)` and `max(0, -0)`; the critic's G6 |
+| 3.2 | Critic (2026-12-18, wave 3 fold): the codec note's powers of ten as measured: V8's runtime `10 ** p` is the nearest double up to p 22 and not always past it (off at 26, 29, 34, 36, 39, …; the nearest at 23, 24, 25, 27, 28, 30), off at some negative p (4, 5, 17, 20, 21, 23, …); Foundation's `pow` on Linux off only at 23 (an exact tie) and 210; the coarse line's precision is 4 (`og.js`'s `coarseRoute(polyline, { maxPoints: 80, precision: 4 })`), not 1. Agrees with 00's pitfall 60, which cites this section | Node 22.23.5 (`b ** p` and `Math.pow` through a function parameter against `Number('1e' + p)`, p −323 to 308); Swift 6.4.1 on Linux (`pow(10, p)` against `Double("1e\(p)")`; `pow(10, 23)` is 100000000000000008388608, `1e23` 99999999999999991611392); `route.js` L541, `utils/og.js` L43, `api/og.js` L265 at `7ad3c23`; `WorkoutRoute.swift` L351 to L352 |
+| 3.2 | Update (2026-12-18, K2.2 wave 3): the codec note's consequence checked again: past p 22 an encode's integers can differ too, not only a decode's last bit (both sides compute the factor once for both directions); below 0 only a decode's last bit can, since from p −4 down, where V8 is first off, every position rounds to 0 on both. The first fold's figures stand | Node 22.23.5: `b ** p` against `Number('1e' + p)`, p −323 to 308 (off at 26, 29, 34, 36, 39, 42, …; at −4, −5, −17, −20, −21, −23, …; the nearest at 1 to 22 and at 23, 24, 25, 27, 28, 30), and `encodePolyline([{ lat: 1, lon: 1 }], 26)` against the same encoder over `Number('1e26')`, which differ; Swift 6.4.1 on Linux, `pow(10, p)` against `Double("1e\(p)")`: off at 23 and 210 only; `route.js` L303 to L304 and L320 to L322; `WorkoutRoute.swift` L351, L371 and L391 |
+
+### Merge (2026-12-18: main d56a583, #179's GPX scanner)
+
+Main moved from `7ad3c23` to `d56a583` with #179 ("Read GPX in linear
+time: a scanner in place of parseGpx's expression"), merged into this
+branch at `88e10b9`. #179 changed one of this spec's seven files and one
+of its benches: `routeParse.js` (1035 lines; `parseGpx` reads its
+matches from `gpxTokenizer`, a scanner finding, left to right, the
+matches of the expression kept in its comment, with the module-private
+`gpxMatch`, `isNameStart`, `isNameChar` and six char codes, and a
+test-only export, `gpxTokensForTest`) and `check-routes.mjs` (two new
+groups, the scanner against the expression match for match and its
+time on sixteen unmatched texts, and `gpxTokensForTest` in the split
+group's export list); it also notes `gpxTokensForTest` in
+`docs/design/data-map.md`. The expression on an unmatched `<` took time
+quadratic in the text, and past about 8 MB of attributes outside quotes
+threw a `RangeError` the worker answered `damaged`; the scanner reads
+both in linear time and reads such a file on, as the port's `GpxReader`
+does, so the port's results are unchanged and one difference from the
+web is gone. Checked with Node 22 on the merged tree: `check-routes`
+995/995, `check-workout-import` 172/172, `check-workouts` 672/672, and
+the three exporters write nothing (`export-trackerkit-data` 86 files,
+0 written; `export-tokens` 3 files and `export-collation` 1, 0 written;
+run in a scratch `git archive` of `88e10b9`). For 00 and the README:
+a line in either that says the web's GPX tokenizer is quadratic, or
+that the web keeps the cost (00's list cites 09 §2.2.2 for it), no
+longer holds.
+
+| Section | Change | Rests on |
+|---|---|---|
+| Header, benches | Merge (2026-12-18): the spec follows `d56a583`; what #179 changed of its files; `check-routes` 995 checks at `d56a583` (843 at `42a9fe7` and `7ad3c23`), its last two groups the GPX tokenizer's and the four before them `workout.js`'s | `git diff 7ad3c23e d56a5833`; Node 22 |
+| 0 fact 8 | Merge (2026-12-18): the web's tokenizer is a scanner too, finding the expression's matches; both read in linear time; the port reproduces the expression's quirks | `routeParse.js` L119 to L255 at `d56a583` |
+| 1.2 | Merge (2026-12-18): 1035 lines at `d56a583`; `gpxTokensForTest(text)` (TEST ONLY, `check-routes` only); the module-private list gains `C_BANG`, `C_DQ`, `C_SQ`, `C_SLASH`, `C_GT`, `C_QUESTION`, `isNameStart`, `isNameChar`, `gpxMatch` and `gpxTokenizer`, and names `hasOwn`, the own-key test #175 added at `42a9fe7`, which the list left out | `routeParse.js` L48, L149 to L167, L1030 at `d56a583`; `git show 42a9fe7a:src/utils/routeParse.js` L48 |
+| 2.2.2 | Merge (2026-12-18): the tokenizer is a scanner on both sides, the expression quoted from `routeParse.js`'s comment with its match shape; the cost as behaviour: both scanners linear (the web's terminator memos and marked dead ends, the port's as built at K2.1c), the expression quadratic where `<` never matches (#179's 27 s for 300 KB of `<a "`, the bench's 4 to 77 s for its sixteen texts) and out of stack past about 8 MB of attributes, which neither scanner is; "the web still has the quadratic cost" dropped; the port's scanner walks UTF-8 bytes, the web's UTF-16 code units | `routeParse.js` L119 to L147 at `d56a583`; `check-routes.mjs` L1365 to L1385; Node 22 (9 MB of attributes in a `<trk>`: the expression `RangeError: Maximum call stack size exceeded`, the scanner 4 matches, `parseGpx` no workouts; 4 MB: both 4 matches) |
+| 5.2.1 | Merge (2026-12-18): the web's two tokenizer groups named as its own equivalence and timing checks, with what each reads; their port counterparts (`unmatchedTextIsLinear`, K2.1c's differential); the eight unmatched texts that test doesn't read, read by a scratch Swift test; `gpxTokensForTest` has no Swift counterpart and the fixtures' parse heads are unchanged. No vector ported | `check-routes.mjs` L1297 to L1517 at `d56a583`, run with a count printed in a scratch copy (219,923 texts, 852,515 matches, 0 differing); a scratch `GpxWebRowsTests` on `GpxReader` (Swift 6.4.1, debug: the sixteen texts at 300 KB in 0.01 to 0.19 s and at 1.2 MB in 0.03 to 0.65 s, each `damaged`; the 9 MB tag no workouts in 0.58 s); the exporter writing nothing |
+| 5.5.9 | Merge (2026-12-18): its heading names the four `check-routes` groups before the last two | `check-routes.mjs` L1220 to L1295 |
+| Header | Critic (2026-12-18, wave 3 fold): `check-routes` reads `gpxTokensForTest` in the first of its two new groups and lists it among the split group's exports, where the header said it reads it in both new groups; the timing group calls only `parseGpx` | `check-routes.mjs` at `d56a583`: L286 (the split group's export list), L1393 to L1413 (the tokenizer group's calls), L1496 to L1517 (the timing group, `R.parseGpx` alone); the critic's c2B-5 |

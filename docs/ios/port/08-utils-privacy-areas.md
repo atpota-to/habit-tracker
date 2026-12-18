@@ -3,10 +3,16 @@
 Scope of this file, at web `ddecb23`, carried to web `2ac5180` on
 2026-12-17 with what the TrackerKit build found (none of these files
 changed; `trackerStore.js` did, for P9.1: what "this session" means
-after an account change, fact 9), and to `42a9fe7` (main at its merge
-into this branch, the same day): none of them changed, and #177's
-renamed preset "Read 24 books in a year" is in 2.5 and 5.4.12 (the
-merge log):
+after an account change, fact 9), to `42a9fe7` (main at its merge into
+this branch, the same day: none of them changed, and #177's renamed
+preset "Read 24 books in a year" is in 2.5 and 5.4.12, the merge log),
+and to `7ad3c23` (main after #176, the same day: #176 changed none of
+these files, their benches, the part lexicons or the store functions
+cited below, and `trackerStore.js` only for Books and films, 02's and
+14's; of the rest of the context this spec reads, only `FirstRun.jsx`
+changed: its foot is 10's `ScrollFoot`, placed with
+`.scrollFoot(hint: step)`, 10 §6.5 and 11 §9). This spec follows the
+web at `7ad3c23`:
 
 - Private form columns (P8.3, D-26) and a workout's private route (P8.6,
   D-28), each file read in full: `src/utils/fieldPrivacy.js`,
@@ -2995,6 +3001,23 @@ name; `check-areas` 322, `check-private-fields` 2938.
 | Section | Change | Rests on |
 |---|---|---|
 | Header, 2.5, 5.4.12 | Merge (2026-12-17): the files at `42a9fe7`; `reader-books` is "Read 24 books in a year" in the presets list and in `templateDraft(id: "reader")`'s vector | `onboardingPresets.js` at `42a9fe7`; Node 22 (`merge177/fix/probe08.mjs`) |
+
+### Update (2026-12-17: web 7ad3c23, #177's rest and #176)
+
+`git diff 42a9fe7a 7ad3c23e` over the five files in scope, the presets
+(`constants/onboardingPresets.js`), the part lexicons and the benches
+(`check-private-fields`, `check-areas`, `check-spaces`,
+`check-checkin-flow`, `check-welcome`, `check-trackers`,
+`check-workouts`) is empty. #176 changed `trackerStore.js` only in what
+14 reads (`syncConnectedTracker`'s `records`, `syncLibraryCount`,
+`networkAccount`), and `FirstRun.jsx` only in its foot (11). Checked
+with Node 22 at `7ad3c23`: `check-private-fields` 2938, `check-areas`
+322, as at `42a9fe7`. Nothing for 00 or the README.
+
+| Section | Change | Rests on |
+|---|---|---|
+| Header | Critic (2026-12-18): the spec follows `7ad3c23`; #176 changed none of its files, benches, part lexicons or the store functions it cites | `git diff 42a9fe7a 7ad3c23e`; Node 22 |
+| Header | Critic (2026-12-18): first run's foot is 10's `ScrollFoot` (10 §6.5), placed with `.scrollFoot(hint: step)` (11 §9); `trackerStore.js` changed only for Books and films (`syncConnectedTracker`'s `records`, `syncLibraryCount`, `networkAccount`: 02, 14), outside the functions this spec cites; of the rest of its context only `FirstRun.jsx` changed | 00 §4.1 (`Tracker/DesignSystem/Layout/`); 10 §6.5; 11 §9; `git diff 42a9fe7a 7ad3c23e -- src/state/trackerStore.js src/screens/onboarding/FirstRun.jsx docs/design/decisions.md` (D-31 added; D-26, D-27 unchanged) |
 
 ### For 00 and the README
 

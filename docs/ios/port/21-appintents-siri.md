@@ -3,6 +3,8 @@
 Status: research + design, 2026-10-20. Target: Xcode 27 (Swift 6.4), Swift 6
 language mode, deployment target iOS 27.0, SwiftUI app. Nothing here is built
 yet; this is the contract for the `TrackerIntents` layer of the native port.
+It follows the web at `7ad3c23` (main after #177, P9.2 and P9.3, and #176,
+P10 Books and Films; the update log at the end says what each needed here).
 
 How to read the tags used throughout:
 
@@ -537,7 +539,8 @@ public protocol TrackerIntentService: Sendable {
 **Signed out.** With no account the store holds nothing and refuses every
 mutation before any optimistic change, returning its failure value instead
 (02 §1.19, `noAccount`; the web's `trackerStore.js` guards all 55
-mutations this way at `2ac5180`, as at `ddecb23`; 49 at `71efad6`). For
+mutations this way at `7ad3c23`, as at `2ac5180` and `ddecb23`; 49 at
+`71efad6`). For
 an intent that value is a bare refusal (`ok: false` with no refusal words
 to speak, 02 §6 Q10), and a
 refusal is not a write, so the service checks the session before it calls
@@ -976,7 +979,7 @@ public enum IntentUnit: String, AppEnum {
 | Entity | Wraps | Query | Indexed | Used by |
 |---|---|---|---|---|
 | `TrackerEntity` | any tracker | `TrackerEntityQuery`: `EntityStringQuery`, `IndexedEntityQuery` | **yes** | open, streak, search, focus, onscreen, Spotlight |
-| `NumberTrackerEntity` | number substrate (toggle/counter/value/rating), not connected | `NumberTrackerQuery`: `EntityStringQuery` | no | Log a value, rate |
+| `NumberTrackerEntity` | number substrate (toggle/counter/value/rating), not connected (so never Books or Films, §6.3) | `NumberTrackerQuery`: `EntityStringQuery` | no | Log a value, rate |
 | `HabitEntity` | number + `toggle` | `HabitQuery` | no | Mark done (Siri, widget, control) |
 | `TimeTrackerEntity` | time substrate | `TimeTrackerQuery` | no | Start timer, control |
 | `ListTrackerEntity` | list substrate | `ListTrackerQuery` | no | Add a note |
@@ -1220,6 +1223,19 @@ said unit against.
 The others use the same shape:
 
 - `HabitEntity.accepts`: `substrate == "number" && inputMethod == "toggle" && !isConnected`.
+- Books and Films (P10, D-31; 14) are number amounts whose `connection` is
+  fixed at create (14's `Library`, JS `library.js#libraryOf`), so
+  `isConnected` is true and `NumberTrackerQuery` and `HabitQuery` leave
+  them out: no intent logs them. A book or a film is saved through 14's
+  sheet, which writes Bookhive's or Popfeed's own record over the
+  network, never an entry; the count follows from those records, read
+  again after the save and at every load (02 `syncLibraryCount`,
+  `syncConnectedTracker`). They stay `TrackerEntity`s (open, streak,
+  Spotlight), subtitled by their unit, "books" or "films", with the
+  `number` symbol: `TrackerSnapshot` carries no library, and the web's
+  `book` and `film` glyphs (05 `trackerGlyph.js`) are the app's drawing,
+  not an SF Symbol. No intent adds a book or logs a film: D-31 names
+  none.
 - `TimeTrackerEntity`: `substrate == "time"`; it carries `categories: [String]`.
 - `ListTrackerEntity`: `substrate == "list"`; it carries `vocabulary: [String]`.
 - `WorkoutTrackerEntity.accepts`: `substrate == "dataset" && entryMode ==
@@ -1357,7 +1373,7 @@ import AppIntents
 
 enum IntentFailure {
     static func connected(_ name: String) -> AppIntentError {          // [27] init(description:)
-        AppIntentError(description: "\(name) fills itself from another app, so it can't be logged by hand.")
+        AppIntentError(description: "\(name) fills itself from another app, so it can’t be logged by hand.")
     }
     static func wrongKind(_ name: String, expected: String) -> AppIntentError {
         AppIntentError(description: "\(name) isn't a \(expected) tracker.")
@@ -1488,7 +1504,10 @@ existing `"\(amount) \(unit)"` (amount at `.fractionLength(0...2)`).
 the stored integer or metres, so a Shortcut chaining it reads what was said.
 
 - The service throws for connected trackers (it knows from the snapshot), so
-  there's one rule in one place.
+  there's one rule in one place. The queries already leave connected
+  trackers out (§6.3), so `IntentFailure.connected` is reached only by a
+  stale id: a tracker connected after a Shortcut or a widget resolved it,
+  such as an amount connected in settings to Bookhive's books.
 - `@Parameter(title:description:kind:)` maps onto the documented
   `init(title:description:default:kind:requestValueDialog:inputConnectionBehavior:)`
   [18], whose DocC declaration gives every argument after `title` a default
@@ -3657,3 +3676,40 @@ Still unverified: everything in §17's Phase 8 bullet; `IntentUnit` raw
 values with a space, a slash or a degree sign as an `AppEnum`; and 09's
 Swift names, since 09 is being written at the same time and is cited
 here by JS name only.
+
+### Update (2026-12-17: web 7ad3c23, #177's rest and #176)
+
+Read with `git diff 2ac5180 9c1794f` (#177) and `git diff 3ecea517 7ad3c23e` (#176) on the web
+files this spec cites. Seven moved: `scripts/preview/fixture.mjs` (both PRs, only behind the `pace`
+and `library` variants; §15's `artboard` sample account is unchanged), `goals.js` (#177's `countFromDay`, `goalSeriesDays`; the
+measured labels §10.3 quotes are unchanged), `trackerPageLog.js` (#177: a total counting from its
+start counts from that day; §7.12 cites it for a workout's row only), `onboardingPresets.js` (#177:
+day-stamped deadlines and the renamed reading presets; §7.12's workout names are unchanged),
+`homeModel.js` and `trackerPage.js` (#177's pace clause, #176's library row words; `dayWords` and
+`workoutRowWords`, which §10.3 cites, are byte-identical) and `trackerStore.js` (#177's goal-share
+latch and a copied plan's start, #176's `syncLibraryCount` and `networkAccount`; `logNumber`,
+`tapToggle`, `clearDay`, `addListEntry`, `addRow`, `startClock`, `stopClock` and `importWorkouts`
+are byte-identical, and `grep -c 'noAccount()'` is still 55 at `9c1794f`, `3ecea517` and
+`7ad3c23e`). None of #177 reaches an intent: the pace toward a goal is no figure a glance surface
+or a dialog prints, and the goal engine the facade calls reads `countFrom` itself. #176's Books and
+Films are connected number trackers (`library.js#libraryOf` reads the fixed connection;
+`connection.js#hasConnection` is true), so the entity rules already leave them out; one bullet
+says so.
+
+| Section | Change | Rests on |
+|---|---|---|
+| Front matter | Update (2026-12-17, web `7ad3c23`): the spec follows the web at `7ad3c23` | this log |
+| §3.5 | Update (2026-12-17, web `7ad3c23`): 55 guarded mutations at `7ad3c23`, as at `2ac5180` | `trackerStore.js` at `9c1794f`, `3ecea517`, `7ad3c23e` (`grep -c 'noAccount()'`: 55 each) |
+| §6.1 | Update (2026-12-17, web `7ad3c23`): `NumberTrackerEntity`'s row says never Books or Films | §6.3 below |
+| §6.3 | Update (2026-12-17, web `7ad3c23`): a bullet: Books and Films are connected, so `NumberTrackerQuery` and `HabitQuery` leave them out and no intent logs them; the sheet writes the other app's record, never an entry, and the count follows from the records read again after a save and at every load; they stay `TrackerEntity`s, subtitled "books" or "films", symbol `number` (no library on `TrackerSnapshot`); no new intent (D-31 names none) | `library.js` (`libraryOf`, `libraryConnection`, `LIBRARIES`' `many`), `trackerForm.js#pickLibrary` (`unit: lib.many`, `connection: libraryConnection(id)`), `oneTap.js` (`action: 'library'`, only through the sheet), `libraryStore.js` (`saveLibrary` reads again, `countAll` → `syncLibraryCount`), `trackerStore.js#syncAllConnections`, `decisions.md` D-31 |
+| §7.1 | Update (2026-12-17, web `7ad3c23`): `IntentFailure.connected` is reached only by a stale id, since the queries leave connected trackers out | §6.3 |
+| §7 | Reconcile (2026-12-17, web `7ad3c23`): `IntentFailure.connected` reads `{name} fills itself from another app, so it can’t be logged by hand.`, its apostrophe curled as the web's words have them (00 I-33's default) | 14 §11 item 4; `trackerPageLog.js#refusalFor` (`so there’s nothing to log by hand.`) |
+
+### For 00 and the README
+
+- No new Swift file, suite, ruling or owner question from 21, and no build-plan change.
+- 21's own choice (§6.3), no question: `TrackerEntity.symbol(for:)` gives Books and Films the
+  `number` symbol, since `TrackerSnapshot` has no library field. A later pass may add one (from
+  14's `Library`) and the `book` and `film` SF Symbols, checked on a Mac as §17 does the sport
+  symbols.
+- README: S0.10's 21 item (Books and Films left out of the logging queries) is carried.

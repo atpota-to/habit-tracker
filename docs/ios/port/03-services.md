@@ -5,7 +5,8 @@ backend contract it relies on.
 
 | Area | Files read in full |
 |---|---|
-| BFF auth client | `oauth-client-backend.js` (and its caller `src/hooks/useAuth.js` for the singleton rules); `src/hooks/useWriteAccess.js` (the step-up hook, no caller yet) and `src/app/effects/SignInPrompt.jsx` (the `scope` reason's words, owner 11) |
+| BFF auth client | `oauth-client-backend.js` (and its caller `src/hooks/useAuth.js` for the singleton rules); `src/hooks/useWriteAccess.js` (the step-up hook; called by `src/hooks/useLibrarySheet.js`, P10, owner 14) and `src/app/effects/SignInPrompt.jsx` (the `scope` reason's words, owner 11) |
+| Books and films (P10, web `7ad3c23`; 14 owns the services) | `src/services/catalogService.js` (its two hosts), `src/hooks/useLibrarySheet.js` and `src/screens/library/LibrarySheet.jsx` (the step-up's caller), `backend/lib/scopes.js`'s `INTEGRATIONS` |
 | Accounts and the sign-in lookup (P9.1, web `2ac5180`) | `src/utils/accounts.js`, `src/utils/signInIdentity.js`, `src/services/identityService.js`; `useAuth.js`'s `switchAccount`, `unsyncedChanges`, `signOutAccount`, `forgetAccount`, `checkAccounts` |
 | Services | `src/services/{bskyService,challengeService,connectionService,discoveryService,feedService,friendsService,levelingService,notificationService,postService,pushService,referralService,reportService,spaceService,supabase,supporterService,trackerService}.js` |
 | Identity / hosts | `src/utils/{appViewService,plcDirectoryService,didResolver,versionService,updateGate}.js` |
@@ -13,8 +14,12 @@ backend contract it relies on.
 | Backend HTTP | `backend/api/oauth/{login,callback,session,logout,proxy,upload-blob,step-up}.js`, `backend/api/spaces/read.js`, `backend/api/moderation/report.js`, `backend/api/push/{config,send,subscription}.js`, `backend/api/stripe/{create-checkout-session,create-portal-session,status,webhooks}.js`, `backend/api/{client-metadata,jwks}.js`, `backend/vercel.json`; this branch's S0.5 (`login.js`, `callback.js`, `step-up.js`, `lib/config.js`, `lib/oauth-client.js`) and S0.7's `backend/api/appstore/{account-token,verify}.js` and `stripe/status.js` (their answers) |
 | Backend libs the contract depends on | `backend/lib/{config,oauth-storage,oauth-client,scopes,scope-registry,spaces,stripe,push,push-schedule,push-store,supabase,ttl-cache}.js` |
 | SQL the frontend reads | `sql/001`…`sql/027` (every table, view and RPC named below; two files carry 025: `025_oauth_scopes.sql`, backend only, and `025_units.sql`; S0.7's `027_supporters_apple.sql` makes `trackerapp_supporters` a view) |
-| Check scripts | `scripts/check-moderation.mjs`, `scripts/check-referrals.mjs`, `scripts/check-sharing.mjs` (postService part), `scripts/check-reminders.mjs`, `scripts/check-social-models.mjs` (reportService part), `scripts/check-preview-social.mjs` (PostgREST + hosts parts), `scripts/check-shell.mjs` (the sign-in nonce groups and `/s`), `scripts/check-oauth-scopes.mjs` (the scope model and the client's `grantAllowsWrite`), `backend/scripts/check-push.mjs`, `backend/scripts/check-native-auth.mjs` (S0.5) |
+| Check scripts | `scripts/check-moderation.mjs`, `scripts/check-referrals.mjs`, `scripts/check-sharing.mjs` (postService part), `scripts/check-reminders.mjs`, `scripts/check-social-models.mjs` (reportService part), `scripts/check-preview-social.mjs` (PostgREST + hosts parts), `scripts/check-shell.mjs` (the sign-in nonce groups and `/s`), `scripts/check-oauth-scopes.mjs` (the scope model and the client's `grantAllowsWrite`), `scripts/check-library.mjs` (P10: its L339 access group only), `backend/scripts/check-push.mjs`, `backend/scripts/check-native-auth.mjs` (S0.5) |
 | Library behaviour verified at source | `@supabase/postgrest-js@2.108.2` and `@supabase/supabase-js@2.108.2` (the lockfile's resolved versions), `@atproto/oauth-client@0.6.1` (callback/appState) |
+
+**Web baseline.** This spec follows the web at `7ad3c23` (main after #176,
+Books and films, and #177). The update at the end (2026-12-17: web
+7ad3c23) lists what changed from `2ac5180`.
 
 Dependencies owned by other specs (named here with the signatures this layer
 needs): `utils/tid.js` (TID + SHA-256 rkeys), `utils/spaceUri.js`,
@@ -107,8 +112,8 @@ or null = unknown), `offline`, `needsSignIn`, `signInReason`
 | `revalidate` | `() => Promise<status>` | ask the backend about the saved session again; never signs out |
 | `signIn` | `(handle, { redirectPath }?) => void` | note a nonce, then navigate to `${backend}/oauth/login?handle&redirect_uri` with the nonce on the return address |
 | `signOut` | `() => Promise<{ next }>` | best-effort `POST /oauth/logout`, then clear local auth state (`grants` too), move the pointer to the next account signed in here, list this one signed out, and emit |
-| `hasWriteAccess` | `(collection) => true \| false \| null` | `grantAllowsWrite(this.grants, collection)` |
-| `requestAccess` | `(collections, { returnPath }?) => Promise<{ already: true } \| { redirecting: true }>` | `POST /oauth/step-up`, then the browser goes to the returned `authUrl` (§2.2 "Step-up"); rejects with `code` (+ `retryAfter`, `collection`) |
+| `hasWriteAccess` | `(collection) => true \| false \| null` | `grantAllowsWrite(this.grants, collection)` (one NSID; `useWriteAccess` reads a list through it, §2.2 "Step-up") |
+| `requestAccess` | `(collections, { returnPath }?) => Promise<{ already: true } \| { redirecting: true }>` | `POST /oauth/step-up`, then the browser goes to the returned `authUrl` (§2.2 "Step-up"); rejects with `code` (+ `retryAfter`, `collection`). Several NSIDs go in one trip (P10: Popfeed's four) |
 | `proxyCall` | `(httpMethod, xrpcMethod, params = {}, body = null, { atprotoProxy }?) => Promise<data>` | one XRPC call through `/oauth/proxy` |
 | `readSpace` | `(space, collections, { dids }?) => Promise<{ records, members, partial, failures }>` | `POST /spaces/read` |
 | `_buildAgent` | `() => agent` | an object shaped like `@atproto/api`'s Agent (below) |
@@ -402,7 +407,7 @@ Ledger: `sentEndpoint(did)`, `sentFingerprint(did, checkinId, endpoint)`,
 | `POST /oauth/logout` | Bearer | `signOut`, `signOutAccount` (another account's token) | yes |
 | `GET\|POST /oauth/proxy` | Bearer | every XRPC call | yes |
 | `POST /oauth/upload-blob` | Bearer | `agent.uploadBlob` | yes (an image MIME only, §2.4.6) |
-| `POST /oauth/step-up` | Bearer | `requestAccess` (no screen calls it yet) | yes (the native redirect covers it since S0.5, §2.5) |
+| `POST /oauth/step-up` | Bearer | `requestAccess` (P10: the Books and Films sheet, through `useWriteAccess`) | yes (the native redirect covers it, §2.5) |
 | `POST /spaces/read` | Bearer | `readSpace` | yes |
 | `POST /moderation/report` | Bearer | `submitReport` | yes |
 | `GET /push/config` | none | `getPushConfig` | no (local notifications) |
@@ -629,6 +634,102 @@ when `next`, since it may be that account's reminders) is the store/screens
 spec's `AuthSession.logout()`; it calls this. `grants` is nulled with
 `capabilities`.
 
+**`hadSession`** (`useAuth.js`): `localStorage['tracker-had-session'] === '1'`,
+written `'1'` after an authenticated initialize and removed otherwise; a
+paint hint only.
+
+**Status emission rules**: `_setSignIn` emits only when `needsSignIn` or
+`signInReason` actually changes. `_applySession` does not emit (initialize's
+caller reads the result; revalidate emits after it). `signOut` always emits.
+
+**Grants (#166).** Sign-in asks for write access to the app's own
+collections, image uploads and creating or updating Bluesky posts (the base
+scope, §2.4.14), never `transition:generic`. `GET /oauth/session` says
+what the session was actually granted (`grants`, §2.4.3), read from the
+stored token without a refresh, or `null` when the backend could not read it.
+The client keeps it in `grants` (and the profile cache) and answers
+`hasWriteAccess(collection)` = `grantAllowsWrite(grants, collection)`:
+
+```js
+export function grantAllowsWrite(grants, collection) {
+  if (!grants || !collection) return null
+  if (grants.generic || grants.anyCollection) return true
+  if (String(collection).startsWith('to.atpota.tracker.')) {
+    return !(grants.missingAppCollections || []).includes(collection)
+  }
+  return (grants.collections || []).includes(collection)
+}
+```
+
+`null` means unknown (an older backend, an offline launch with nothing
+cached, a token the backend could not read): try the write and handle
+`SCOPE_MISSING`. Every `to.atpota.tracker.*` NSID reads as covered unless the
+grant names it missing, so `…entryPart` and `…folderPart` (written only
+through the `space:` grants, never a `repo:` one) read `true`. A refused
+outside collection is taken out of `grants.collections` until the next
+confirmed session answer (§2.3).
+
+**Step-up (#166).** `requestAccess(collections, { returnPath })` (web) asks
+for write access to another app's collections by sending the account back
+through OAuth with a wider scope:
+
+1. No backend → throws `'VITE_BACKEND_URL is not set.'`; no token → throws
+   `'Not authenticated'` (no request).
+2. The return address is built as `signIn` builds it (`returnPath` when it
+   matches `/^\/(?!\/)/`, else `pathname + search`; the trip's params
+   deleted; a fresh `?signin=` nonce set).
+3. `POST ${backend}/oauth/step-up` with `Authorization: Bearer <token>`,
+   `Content-Type: application/json`, body `{ collections, redirect_uri }`
+   (§2.4.13). A body that isn't JSON reads as `{}`.
+4. `!res.ok || data.success === false` → `_failure(res, data, 'Couldn’t ask
+   for access (<status>)')` (so a 401 session code raises needsSignIn as
+   anywhere else), plus `err.retryAfter = data.retryAfter` and
+   `err.collection = data.collection` when present; thrown.
+5. `data.already` or no `authUrl` → `{ already: true }` (nothing to add).
+6. Else `window.location.href = authUrl` and `{ redirecting: true }`. The
+   account's server shows what is being added and comes back through the
+   ordinary callback (§2.4.2) to the return address with a NEW `session`
+   token for the same DID (the callback refuses another account,
+   `expect_did`), which `initialize()` takes with the nonce (step 2).
+
+`hooks/useWriteAccess.js` wraps it with the person's words:
+`useWriteAccess(collection, { returnPath })` takes one NSID or a list (P10,
+D-31), and its caller is the Books and Films sheet (`useLibrarySheet.js`:
+`useWriteAccess(lib ? lib.collections : null, { returnPath: <the tracker's
+page> })`, Bookhive's one collection or Popfeed's four; 14 §2.11). Its
+answer is `{ allowed, asking, error, retryAfter, ask }`:
+
+- `list` = the argument as a list (a string becomes `[string]`), falsy
+  items dropped; `key = list.join(' ')`.
+- `allowed` = signed in and `list` not empty ? `allowedFor(list,
+  hasWriteAccess)` : `false`. `allowedFor` (private) reads each
+  collection's `grantAllowsWrite` answer: `false` when any is `false`,
+  else `null` when any is `null` (or undefined), else `true`. So one
+  refused collection refuses the list, and a grant not yet known leaves it
+  unknown.
+- `ask()`: `key` empty → `false`, no request. Else `asking = true`, the
+  error and `retryAfter` cleared, and ONE `requestAccess(key.split(' '),
+  { returnPath })` for the whole list, in its order (duplicates kept as
+  given). `{ already: true }` → `asking = false`, resolves `true`.
+  `{ redirecting: true }` → stays `asking` and never resolves (the page is
+  leaving). A throw → `asking = false`, `error = accessWords(e)`,
+  `retryAfter = e.retryAfter` when set, resolves `false`.
+
+The sheet's access line reads `access.error || <its own words>`, and its
+button `` `Let ${APP_NAME} save to ${app}` `` (`Opening your account`
+while asking) calls `ask()`; 14 owns the words. On the web a grant comes
+back through the callback to the tracker's page with the sheet closed
+(`returnPath`); the app has no `returnPath`: the web auth sheet returns to
+the same screen, the library sheet still open, with
+`RequestAccessOutcome` (§3.4), and what the sheet then does is 14's.
+
+iOS: `AuthSession.requestAccess`
+(§3.4) is the same trip through the web auth sheet, which needs the native
+return the sign-in needs (§2.5) on `step-up.js` too: `step-up.js` checks
+`isAllowedRedirect`, so the exact native address of either kind is accepted
+(§2.5 "Step-up from the app"). No nonce (as for sign-in); the redirect is
+the bare `AppConfig.oauthCallbackURL`.
+
 ### 2.2a Several accounts on one device (P9.1)
 
 The web keeps a token per DID with one active pointer, and lists the accounts
@@ -684,7 +785,7 @@ account with a token, not marked signed out.
 **`updateProfiles(profiles)`** merges fresher public faces
 (`refreshAccounts`); the Accounts sheet asks `loadAccountProfiles` for the
 signed-out entries that `needsRefresh` (no handle or no avatar).
-`useAuth.signOutEverywhere` (the account you're in) now resolves
+`useAuth.signOutEverywhere` (the account you're in) resolves
 `{ ok, next }`; with a `next` the reload carries on as it and the browser's
 push subscription stays (it may be that account's reminders).
 
@@ -735,74 +836,6 @@ token of the DID it names, never the active one (02 C-128, §3.4).
 11 §11.1 (the sign-in) and §11.3 (the Accounts sheet) have the screens;
 the shell asks each tab's top screen `canLeave()` before a switch, a trip
 to a host or a sign-out runs (11 §2.1, I-79).
-
-**`hadSession`** (`useAuth.js`): `localStorage['tracker-had-session'] === '1'`,
-written `'1'` after an authenticated initialize and removed otherwise; a
-paint hint only.
-
-**Status emission rules**: `_setSignIn` emits only when `needsSignIn` or
-`signInReason` actually changes. `_applySession` does not emit (initialize's
-caller reads the result; revalidate emits after it). `signOut` always emits.
-
-**Grants (#166).** Sign-in no longer asks for `transition:generic`: it asks
-for write access to the app's own collections, image uploads and creating or
-updating Bluesky posts (the base scope, §2.4.14). `GET /oauth/session` says
-what the session was actually granted (`grants`, §2.4.3), read from the
-stored token without a refresh, or `null` when the backend could not read it.
-The client keeps it in `grants` (and the profile cache) and answers
-`hasWriteAccess(collection)` = `grantAllowsWrite(grants, collection)`:
-
-```js
-export function grantAllowsWrite(grants, collection) {
-  if (!grants || !collection) return null
-  if (grants.generic || grants.anyCollection) return true
-  if (String(collection).startsWith('to.atpota.tracker.')) {
-    return !(grants.missingAppCollections || []).includes(collection)
-  }
-  return (grants.collections || []).includes(collection)
-}
-```
-
-`null` means unknown (an older backend, an offline launch with nothing
-cached, a token the backend could not read): try the write and handle
-`SCOPE_MISSING`. Every `to.atpota.tracker.*` NSID reads as covered unless the
-grant names it missing, so `…entryPart` and `…folderPart` (written only
-through the `space:` grants, never a `repo:` one) read `true`. A refused
-outside collection is taken out of `grants.collections` until the next
-confirmed session answer (§2.3).
-
-**Step-up (#166).** `requestAccess(collections, { returnPath })` (web) asks
-for write access to another app's collections by sending the account back
-through OAuth with a wider scope:
-
-1. No backend → throws `'VITE_BACKEND_URL is not set.'`; no token → throws
-   `'Not authenticated'` (no request).
-2. The return address is built as `signIn` builds it (`returnPath` when it
-   matches `/^\/(?!\/)/`, else `pathname + search`; the trip's params
-   deleted; a fresh `?signin=` nonce set).
-3. `POST ${backend}/oauth/step-up` with `Authorization: Bearer <token>`,
-   `Content-Type: application/json`, body `{ collections, redirect_uri }`
-   (§2.4.13). A body that isn't JSON reads as `{}`.
-4. `!res.ok || data.success === false` → `_failure(res, data, 'Couldn’t ask
-   for access (<status>)')` (so a 401 session code raises needsSignIn as
-   anywhere else), plus `err.retryAfter = data.retryAfter` and
-   `err.collection = data.collection` when present; thrown.
-5. `data.already` or no `authUrl` → `{ already: true }` (nothing to add).
-6. Else `window.location.href = authUrl` and `{ redirecting: true }`. The
-   account's server shows what is being added and comes back through the
-   ordinary callback (§2.4.2) to the return address with a NEW `session`
-   token for the same DID (the callback refuses another account,
-   `expect_did`), which `initialize()` takes with the nonce (step 2).
-
-No web screen calls it yet: `hooks/useWriteAccess.js` (`{ allowed, asking,
-error, retryAfter, ask }`) wraps it with the person's words (`accessWords`,
-§5.17) and has no caller at `ddecb23`. iOS: `AuthSession.requestAccess`
-(§3.4) is the same trip through the web auth sheet, which needs the native
-return the sign-in needs (§2.5) on `step-up.js` too: since S0.5 `step-up.js`
-checks `isAllowedRedirect`, so the exact native address of either kind is
-accepted (§2.5 "Step-up from the app"; before, it answered 400
-`BAD_REDIRECT`). No nonce (as for sign-in); the redirect is the bare
-`AppConfig.oauthCallbackURL`.
 
 ### 2.3 The error model
 
@@ -938,7 +971,7 @@ library's message matches `/not declared in the client metadata/i`: the
 account's server still holds metadata that doesn't name a wanted collection) and the scope was
 not already the base, it is called once more with the base scope: a sign-in
 never fails on an outside collection. The redirect check is
-`isAllowedRedirect` since S0.5 (§2.5). The native app sends nothing new:
+`isAllowedRedirect` (§2.5). The native app sends nothing new:
 the scope is the backend's choice (§5.17), for either native kind.
 
 #### 2.4.2 `GET /oauth/callback` (the AS redirects the browser here)
@@ -1320,10 +1353,15 @@ must be https on `fcm.googleapis.com`, `android.googleapis.com`,
 - (#166) The metadata is `clientMetadataWith(registered)`, built PER REQUEST
   by `api/client-metadata.js` from the scope registry (§2.4.14; fails soft
   to `[]`), served with `Cache-Control: no-store, no-cache, must-revalidate`.
-  Its `scope` is `declaredScope`: the base scope's words, then
-  `repo:app.bsky.feed.post` (the Bluesky integration, declared whole so a
-  step-up may widen it), then `repo:<nsid>` for each registered outside
-  collection (a refused one, e.g. `com.atproto.*`, never). An authorization
+  Its `scope` is `declaredScope`: the base scope's words, then a
+  `repo:<nsid>` for each integration's collections in `INTEGRATIONS`' order
+  (§2.4.14): `repo:app.bsky.feed.post` (Bluesky, declared whole so a
+  step-up may widen it), then Bookhive's and Popfeed's (P10, D-31)
+  `repo:buzz.bookhive.book`, `repo:social.popfeed.feed.log`,
+  `repo:social.popfeed.feed.review`, `repo:social.popfeed.feed.listItem`,
+  `repo:social.popfeed.feed.list`; then `repo:<nsid>` for each registered
+  outside collection (a refused one, e.g. `com.atproto.*`, never; one
+  already declared not twice). An authorization
   server accepts only words this published document lists, and the
   reference PDS caches it for 10 minutes (hence `SCOPE_PENDING`). The OAuth
   client itself is built with `clientMetadata` (= `clientMetadataWith([])`).
@@ -1373,13 +1411,13 @@ Checks, in order:
 | no/invalid Authorization header | 401 | `{ success:false, error:'Missing or invalid authorization header' }` (no code) |
 | session store transient failure | 503 | `{ success:false, error:'Session validation temporarily unavailable, please retry', code:'VALIDATION_TRANSIENT_ERROR' }` |
 | token unknown/expired | 401 | `{ success:false, error:'Invalid or expired session', code:'FRONTEND_SESSION_INVALID' }` |
-| no redirect, or `!config.isAllowedRedirect(redirect)` (S0.5: the web frontend or an exact native address of either kind; before, `isAllowedFrontend`, so a native callback was refused) | 400 | `{ success:false, error:'Invalid redirect_uri. Must be an allowed frontend URL.', code:'BAD_REDIRECT' }` |
+| no redirect, or `!config.isAllowedRedirect(redirect)` (the web frontend or an exact native address of either kind) | 400 | `{ success:false, error:'Invalid redirect_uri. Must be an allowed frontend URL.', code:'BAD_REDIRECT' }` |
 | `collections` empty after de-duplication (a non-array reads as empty) | 400 | `{ success:false, error:'Name at least one collection.', code:'NO_COLLECTIONS' }` |
 | more than 10 (`MAX_PER_REQUEST`) | 400 | `{ success:false, error:'Ask for at most 10 collections at a time.', code:'TOO_MANY' }` |
 | an outside NSID `connectRefusal` refuses (the app's 23 own collections are dropped quietly first) | 400 | `{ success:false, error:"Can't connect <nsid>.", code:'COLLECTION_REFUSED', collection, reason: 'not-an-nsid' \| 'app-namespace' \| 'reserved' }` |
 | the grant can be read, covers every asked outside collection (`allowsRepo`, every action) and misses none of the app's own | 200 | `{ success:true, already:true, collections:[] }` |
 | registering a new one fails (`ensureRegistered`) | 429 / 503 / 503 | `{ success:false, error, code:'TOO_MANY_NEW' \| 'REGISTRY_FULL' \| 'REGISTRY_UNAVAILABLE' }` (words in §2.4.14) |
-| a newly asked collection not yet readable back as declared, or `generateLoginUrl` failing with `undeclaredScope` | 409 + `Retry-After: <s>` | `{ success:false, code:'SCOPE_PENDING', error:'Your account’s server hasn’t picked up this connection yet. Try again in a few minutes.', collections, retryAfter }`, `retryAfter = max(30, pendingFor(created_at) of each)` seconds (600 for one registered just now, and 600 for one with no registration date, such as the integration `app.bsky.feed.post`: `pendingFor` waits the whole window for an unknown date) |
+| a newly asked collection not yet readable back as declared, or `generateLoginUrl` failing with `undeclaredScope` | 409 + `Retry-After: <s>` | `{ success:false, code:'SCOPE_PENDING', error:'Your account’s server hasn’t picked up this connection yet. Try again in a few minutes.', collections, retryAfter }`, `retryAfter = max(30, pendingFor(created_at) of each)` seconds (600 for one registered just now, and 600 for one with no registration date, such as an integration's collection, `app.bsky.feed.post`, Bookhive's or Popfeed's: `pendingFor` waits the whole window for an unknown date) |
 | success | 200 | `{ success:true, authUrl, collections: <the missing outside ones> }` |
 | anything else thrown | 500 | `{ success:false, error }` (a `generateLoginUrl` failure other than `undeclaredScope` carries its `Failed to initiate OAuth flow: ` prefix, §2.4.1) |
 
@@ -1413,8 +1451,25 @@ answers: §5.17.
 
 Backend only; the app reads none of it directly, only its outputs (`grants`,
 `SCOPE_MISSING`, the step-up answers). `scripts/check-oauth-scopes.mjs` (9
-groups, 52 checks, all passing at `ddecb23`) asserts it, and fails when
-`APP_COLLECTIONS` drifts from `lexicons/`.
+groups, 62 checks, all passing at `7ad3c23`; 52 at `ddecb23`) asserts it,
+and fails when `APP_COLLECTIONS` drifts from `lexicons/`.
+
+- `INTEGRATIONS` (frozen, in this order): `bluesky` `['app.bsky.feed.post']`;
+  for Books and films (P10, D-31) `bookhive` `['buzz.bookhive.book']` (the Books
+  tracker's shelf) and `popfeed` `['social.popfeed.feed.log',
+  'social.popfeed.feed.review', 'social.popfeed.feed.listItem',
+  'social.popfeed.feed.list']` (the Films tracker's diary, its reviews, and
+  the Watched Movies and Movie Watchlist lists; the same lists as 14's
+  `LIBRARIES`). `integrationCollections()` flattens them;
+  `isIntegrationCollection(nsid)` is membership. An integration's
+  collections are always declared in the client metadata (§2.4.11) and
+  never registered (`ensureRegistered` drops them before it reads the
+  registry), so they count against no cap, and a step-up to them waits
+  only on a server still holding the metadata from before they were
+  declared (then `SCOPE_PENDING` with 600, §2.4.13). None is in the base
+  scope: sign-in never asks for them, a step-up does (`beyondBase` keeps
+  each, since the base can't create in them). `connectRefusal` is null for
+  all six.
 
 - `APP_COLLECTIONS`: the 23 record lexicons the app writes in the public repo
   (`block, challenge, challengeParticipant, checkin, checkins, comment,
@@ -1770,10 +1825,22 @@ view.
 | records page | `${pds}/xrpc/com.atproto.repo.listRecords?repo=&collection=&limit=[&cursor=]` (URLSearchParams) | `{ records, cursor? }` | throws `{ status }` (`listRecords <s> for <did>/<c>`) |
 | blob (images.js) | `${pds}/xrpc/com.atproto.sync.getBlob?did=<enc>&cid=<enc>` | bytes | display fallback |
 | OG card (postService) | `ogImageUrl` = `${webAppOrigin}/api/og?…` | PNG | no thumb |
+| Bookhive search (P10; `catalogService`, 14 §3.7) | `${bookhive}/xrpc/buzz.bookhive.searchBooks?q=<q>&limit=<n>` (URLSearchParams; `q` trimmed, under 2 characters nothing is sent and the answer is `[]`) | `{ books: [...] }` (14 §3.7 reads each) | throws `Search failed (<s>)` with `status` |
+| Wikidata SPARQL (P10; `catalogService`, 14 §3.7) | `${wikidataSparql}?query=<the film query>&format=json` (URLSearchParams; header `Accept: application/sparql-results+json`; under 2 characters as above) | `{ results: { bindings: [...] } }` (14 §3.7 reads each) | throws `Search failed (<s>)` with `status` |
+| a book's cover (P10; `libraryService.uploadCover`, 14 §3.8) | the catalogue's cover URL as given, `https://` only (anything else: nothing sent) | bytes, kept only as `image/png` or `image/jpeg` of at most 950 000 bytes, then uploaded through `/oauth/upload-blob` (§2.4.6) | null (a failed fetch, another type, too big, a failed upload): the save goes on without a cover |
 
 `appView` = `getAppViewUrl()` (default `https://public.api.bsky.app`, user
 override). `plc` = `getPlcDirectoryUrl()` (default `https://plc.directory`).
-Never hardcode either at a call site (CLAUDE.md "Identity").
+Never hardcode either at a call site (CLAUDE.md "Identity"). P10's two
+search hosts are build settings, not user settings: `bookhive` =
+`catalogService.BOOKHIVE_URL`, `String(VITE_BOOKHIVE_URL ||
+'https://bookhive.buzz')` with trailing `/`s stripped; `wikidataSparql` =
+`WIKIDATA_SPARQL_URL`, `String(VITE_WIKIDATA_SPARQL_URL ||
+'https://query.wikidata.org/sparql')` as given. iOS: `AppConfig.bookhiveURL`
+and `wikidataSparqlURL` (§3.2). How each answer is read into a book or a
+film, and the query itself, are 14's (§3.7, §3.8); the Books and Films
+records themselves are read and written through the BFF agent
+(`/oauth/proxy`, §1.1's agent), as every repo call is.
 
 did:web note: the JS takes everything after `did:web:` as the host with no
 `%3A` decoding and no path segments; atproto only allows hostname did:web, so
@@ -2524,6 +2591,9 @@ ios/Packages/TrackerKit/Sources/TrackerKit/
     ReferralService.swift        referralService.js (pure ladder + reads + pending ref)
     ReportService.swift          reportService.js
     SupporterService.swift       supporterService.js (status + strict set) + the App Store calls (24 §6.6)
+    CatalogService.swift         catalogService.js (P10; owner 14, 14 §3.7: Bookhive's search, Wikidata's SPARQL)
+    LibraryService.swift         libraryService.js (P10; owner 14, 14 §3.8: another app's records, read whole and written
+                                 over the network through RepoAgent, never the outbox)
     LiveStoreServices.swift      StoreServices conformance (02-store §3.3) built from the above
   Util/Auth/AccountList.swift    utils/accounts.js, pure: the list and its words (P9.1; C-196)
   Util/Checkin/
@@ -2559,10 +2629,15 @@ public struct AppConfig: Sendable, Equatable {
                                        // in the backend's NATIVE_HTTPS_REDIRECTS (an https address) or NATIVE_REDIRECT_URIS
   public var termsURL: URL             // 24 §6.6: default Apple's standard EULA (AppConfig.standardEULA)
   public var privacyPolicyURL: URL?    // 24 §6.6
+  public var bookhiveURL: URL          // P10 (14 §3.7): VITE_BOOKHIVE_URL, default AppConfig.defaultBookhive; trailing "/"s stripped
+  public var wikidataSparqlURL: URL    // P10 (14 §3.7): VITE_WIKIDATA_SPARQL_URL, default AppConfig.defaultWikidataSparql; as given
   public var supabaseSchema: String = "trackerapp"
   public static let standardEULA = URL(string: "https://www.apple.com/legal/internet-services/itunes/dev/stdeula/")!
+  public static let defaultBookhive = URL(string: "https://bookhive.buzz")!
+  public static let defaultWikidataSparql = URL(string: "https://query.wikidata.org/sparql")!
   public init(backendURL: URL?, supabaseURL: URL?, supabaseAnonKey: String?, webAppURL: URL?,
-              oauthCallbackURL: URL, termsURL: URL = AppConfig.standardEULA, privacyPolicyURL: URL? = nil)
+              oauthCallbackURL: URL, termsURL: URL = AppConfig.standardEULA, privacyPolicyURL: URL? = nil,
+              bookhiveURL: URL = AppConfig.defaultBookhive, wikidataSparqlURL: URL = AppConfig.defaultWikidataSparql)
   public var appViewConfigured: Bool { supabaseURL != nil && !(supabaseAnonKey ?? "").isEmpty }
   /// How the web auth sheet recognises the callback (§2.5, C-135): an https address → .https(host:path:),
   /// anything else → .customScheme(scheme). nil only for a URL with no scheme or an https one with no host.
@@ -2583,9 +2658,12 @@ lacks): the backend never normalises it (§2.5).
 
 App: Info.plist keys `TrackerBackendURL`, `TrackerSupabaseURL`,
 `TrackerSupabaseAnonKey`, `TrackerWebAppURL`, `TrackerTermsURL`,
-`TrackerPrivacyPolicyURL`, `TrackerOAuthCallbackURL`, `TrackerCommit`,
+`TrackerPrivacyPolicyURL`, `TrackerOAuthCallbackURL`, `TrackerBookhiveURL`,
+`TrackerWikidataSparqlURL`, `TrackerCommit`,
 `TrackerBuildTimestamp` (00's `Tracker*` keys; no `TrackerPatreonURL`, C-93),
-set from per-environment `.xcconfig` files. Empty strings read as nil.
+set from per-environment `.xcconfig` files. Empty strings read as nil; an
+empty or unset Bookhive or Wikidata key reads as its default (the web's
+`||`), and the Bookhive URL loses its trailing `/`s as the web's does.
 
 ### 3.3 Net primitives
 
@@ -2851,7 +2929,7 @@ Implementation notes (all §2.2/§2.3 rules hold verbatim):
   `collection = data.collection` when a non-empty string (for any code, so a
   `COLLECTION_REFUSED` carries it); thrown. Else `already == true` or no
   `authUrl` → `.already`; else `.authURL`. Never `noteSuccess`. The backend
-  takes the native address on step-up since S0.5 (§2.5 "Step-up from the
+  takes the native address on step-up (§2.5 "Step-up from the
   app", §5.17); a backend whose lists don't name it answers 400
   `BAD_REDIRECT`.
 - `resolveAuthURL`: a non-2xx answer throws `XRPCError(status:, code:
@@ -2946,15 +3024,19 @@ public final class AuthSession {     // hooks/useAuth.js
   public func forgetAccount(_ did: String) async -> Bool
   public func checkAccounts() async
   public func revalidate() async
-  /// #166, web requestAccess's whole trip (§2.2 "Step-up"). No screen calls it yet (as on the web).
+  /// #166, web requestAccess's whole trip (§2.2 "Step-up"); every NSID asked for in one trip (P10: 14's
+  /// library sheet asks for Bookhive's one or Popfeed's four).
   public func requestAccess(_ collections: [String]) async -> RequestAccessOutcome
-  public func hasWriteAccess(_ collection: String?) async -> Bool?   // useWriteAccess's `allowed`: isAuthenticated && collection → client.hasWriteAccess, else false
+  public func hasWriteAccess(_ collections: [String]) async -> Bool?
+      // useWriteAccess's `allowed` (its list form, P10): the empty strings dropped; isAuthenticated && list
+      // non-empty → allowedFor(list) over the client's grants, else false
   public func connectivityRestored()                        // window 'online' → revalidate when offline
   public func didBecomeActive()                             // visibilitychange 'visible' → revalidate when offline
 }
 public protocol SignOutCoordinator: Sendable {
   @MainActor func settleLocalClock() -> Bool                // store
-  @MainActor func resetAfterSignOut(carryOn: Bool) async    // resetTrackers(forgetSnapshot) + resetSpaces(forgetCache) + device.settleSignOut;
+  @MainActor func resetAfterSignOut(carryOn: Bool) async    // resetTrackers(forgetSnapshot) + resetSpaces(forgetCache) + resetLibraries (P10)
+                                                            //   + device.settleSignOut;
                                                             // carryOn (another account signed in here) changes nothing there (02 §3.10):
                                                             // AuthSession.logout then calls switchStores(to: next)
   @MainActor func spacesNeedRefresh()                       // refreshSpaces after leaving offline
@@ -3006,6 +3088,9 @@ follows it exactly.
 // hooks/useWriteAccess.js#accessWords, plus the outcome of AuthSession.requestAccess.
 /// true / false, or nil when the grant is unknown or the collection empty (JS `null`).
 public func grantAllowsWrite(_ grants: BFFGrants?, _ collection: String?) -> Bool?
+/// useWriteAccess.js#allowedFor (#176): false when any answer is false, else nil when any is nil, else true.
+/// Every collection is asked (no early exit), in order. An empty list is true; callers guard it (AuthSession).
+public func allowedFor(_ collections: [String], _ has: (String) -> Bool?) -> Bool?
 public enum RequestAccessOutcome: Sendable, Hashable {
   case already                // nothing needed adding (no sheet shown)
   case granted                // the sheet came back with a new session for the same DID (grants re-read)
@@ -3036,9 +3121,19 @@ checks out, so the web never shows the other-account sentence); the session
 state after the trip is the web's exactly (C-132). The sheet is the
 sign-in's (`prefersEphemeralWebBrowserSession = false`), so the account's
 server usually skips the password and shows only what is being added.
-`AuthSession.hasWriteAccess` is `useWriteAccess`'s `allowed`:
-`isAuthenticated && collection non-empty ? client.hasWriteAccess(collection)
-: false`. No screen calls either yet (I-60).
+`AuthSession.hasWriteAccess(_:)` is `useWriteAccess`'s `allowed` (P10):
+`list = collections.filter { !$0.isEmpty }`; `isAuthenticated &&
+!list.isEmpty ? allowedFor(list) { grantAllowsWrite(grants, $0) } : false`,
+over the client's `grants` read once (per NSID the answer
+`client.hasWriteAccess` gives). The web
+also takes a bare string; Swift passes `[nsid]`. `ask()`'s guard (an empty
+list asks nothing and answers false) is the caller's, since
+`requestAccess` sends what it is given: 14's library sheet model (14
+§3.10) holds it, with `asking`, the error words (`AccessWords.words(for:)`)
+and `retryAfter`. The caller is the Books and Films sheet (14
+§2.11), which calls both; on `.granted` the sheet is still open, and what
+it does next is 14's (the web comes back to the tracker's page with the
+sheet closed, `returnPath`; C-132).
 
 App target:
 
@@ -3112,6 +3207,16 @@ public extension RepoAgent {
 }
 public struct SpaceMember: Sendable, Equatable, Codable { public var did: String; public var read: Bool; public var write: Bool }
 ```
+
+No typed call takes `swapRecord` (or `swapCommit`): the store's writes
+never send one. 14's `LibraryService` (P10, D-31) is the one caller that
+does (a put or delete naming the version it replaces), and it sends its
+creates, puts and deletes through `procedure` with the lexicon's input
+(`swapRecord` only when it has one), and reads its records through
+`query("com.atproto.repo.listRecords", …)`, so the JS's reads of the
+answers (an empty `uri` or `cid` as none, a row kept only with a `uri`
+and an object `value`) carry over as they are (14 §3.8). The typed
+`putRecord` and `deleteRecord` stay as they are.
 
 Test double: `FakeRepoAgent` (an in-memory repo per collection with TID-ish
 ordering and cursors, scripted errors) in the test support target.
@@ -3519,6 +3624,13 @@ public struct SupporterService: Sendable {
 }
 // checkoutURL, portalURL, patreonURL and stripeEnabled are gone (C-93): no Stripe or Patreon in the app.
 
+// CatalogService.swift and LibraryService.swift (P10, D-31) are declared in 14 §3.7 and §3.8, with their
+// tests: the catalogue over HTTPTransport and AppConfig.bookhiveURL / wikidataSparqlURL (§2.7, §3.2), a
+// non-2xx answer thrown as HTTPStatusError(status:message:) (§3.7); the library's reads and writes over
+// RepoAgent as the account `did` (client.agent(as: did), C-128), never the outbox: its reads through
+// `query`, its creates, puts and deletes through `procedure`, raw, since only it sends `swapRecord` (§3.5).
+// This spec owns only the hosts and the agent they use.
+
 // LiveStoreServices.swift — the 02-store `StoreServices` protocol over the services above
 public struct LiveStoreServices: StoreServices { /* TrackerService, ConnectionService, SpaceService, PostService, IdentityResolver */ }
 // Its writes (putRecord, deleteRecord, spacePutRecord, spaceDeleteRecord, sendComposedPost) go through
@@ -3604,6 +3716,11 @@ public struct AppVersion: Sendable, Equatable { public var version: String; publ
    `DiscoveryService`, `FriendsService`, `ReferralService`,
    `SupporterService` (status + set + the two App Store calls, 24 §6.6),
    `ReportService`.
+9a. **Books and films** (P10): `AppConfig.bookhiveURL` and
+    `wikidataSparqlURL` (with step 2), `allowedFor` and the list form of
+    `AuthSession.hasWriteAccess` (with step 3, §5.17); 14's
+    `CatalogService` and `LibraryService` follow, on `HTTPTransport` and
+    `RepoAgent` (14 §4).
 10. **Reminders**: `LocalReminderPlanner` on 04's check-in model (C-11);
     app `ReminderCenter`.
 11. **AppVersion**.
@@ -3700,7 +3817,7 @@ Each row starts signed in on a 200 session answer carrying `grants`.
     | 401 `{ success: false, error: "Invalid or expired session", code: "FRONTEND_SESSION_INVALID" }` | `(401, "FRONTEND_SESSION_INVALID", "Invalid or expired session")` | `.expired` (one yield) |
     | 503, body not JSON | `(503, nil, "Couldn’t ask for access (503)")` | unchanged |
     | no token | `.notAuthenticated`, no request | unchanged |
-30. `grantAllowsWrite` (the web's `describeGrant` of each scope, §2.4.14): `atproto transition:generic` → `fm.teal.alpha.feed.play` true; `atproto repo:*` → `x.y.z` true; `atproto repo:to.atpota.tracker.entry` → `to.atpota.tracker.entry` true, `to.atpota.tracker.number` false; `BASE` → `to.atpota.tracker.entryPart` true, `to.atpota.trackerx.y` false; `{ collections: [] }` (the rest defaulted) → `to.atpota.tracker.anything` true; nil grants → nil.
+30. `grantAllowsWrite` (the web's `describeGrant` of each scope, §2.4.14): `atproto transition:generic` → `fm.teal.alpha.feed.play` true; `atproto repo:*` → `x.y.z` true; `atproto repo:to.atpota.tracker.entry` → `to.atpota.tracker.entry` true, `to.atpota.tracker.number` false; `BASE` → `to.atpota.tracker.entryPart` true, `to.atpota.trackerx.y` false; `{ collections: [] }` (the rest defaulted) → `to.atpota.tracker.anything` true; nil grants → nil. P10's (`check-library.mjs` L341, "Bookhive granted, Popfeed not", in the group "access: the write grants each library asks for", L339; computed again with Node 22 at `7ad3c23`): `{ known: true, collections: ["buzz.bookhive.book"] }` (the rest defaulted; `known` is a key neither the web's `grantAllowsWrite` nor `BFFGrants` reads) → `buzz.bookhive.book` true, `social.popfeed.feed.log` false.
 31. `AuthSession.requestAccess` over a fake `WebAuthenticator` (design rows, no JS counterpart; C-132): step-up `.already` → `.already`, no sheet; `.authURL` + the sheet returning `to.atpota.tracker://oauth/callback?session=tok-new&did=did%3Aplc%3Ame` → `completeSignIn` stores `tok-new`, re-reads the session (its `grants`), `.granted`; the sheet returning `…/oauth/callback?error=You+signed+in+as+a+different+account.+Nothing+changed%3B+try+again+with+the+account+you+use+here.` → `completeSignIn` re-checks the stored token (`authError` nil once it checks out, as the web's step 9), `.refused("You signed in as a different account. Nothing changed; try again with the account you use here.")`; the sheet cancelled → `.cancelled`, no session request; step-up 409 → `.failed` with `retryAfter == 600`.
 
 Rows 32 to 34 (P9.1) are the web client's answers at `2ac5180`, computed the
@@ -4066,6 +4183,46 @@ from `hooks/useWriteAccess.js#accessWords` at HEAD (esbuild bundle; scratch
 
 `grantAllowsWrite` and the client rows: §5.2 rows 22 to 31.
 
+`allowedFor` and the list form of `AuthSession.hasWriteAccess` (P10, D-31).
+No bench asserts `allowedFor` (check-library L339, "access: the write
+grants each library asks for", asserts only `grantAllowsWrite` and
+Films' four collections): computed with Node 22 from
+`hooks/useWriteAccess.js` at `7ad3c23` (esbuild; React and `useAuth`
+stubbed, `hasWriteAccess` the client's `grantAllowsWrite` over the grant
+given; scratch `writeaccess.mjs`). `BASE` is the base grant (§2.4.14);
+Films is Popfeed's four in `LIBRARIES` order (`social.popfeed.feed.log`,
+`…review`, `…listItem`, `…list`); signed in unless said.
+
+| Collections, grant | `hasWriteAccess` |
+|---|---|
+| `[buzz.bookhive.book]`, `BASE` | false |
+| `[buzz.bookhive.book]`, `BASE + repo:buzz.bookhive.book` | true (the web's bare string is the same) |
+| Films, `BASE + repo:buzz.bookhive.book` | false |
+| Films, `BASE` + log, review, listItem (no list) | false |
+| Films, `BASE` + all four | true |
+| Films, grants unknown (nil) | nil |
+| `[]` | false (nothing asked) |
+| `["", buzz.bookhive.book]` (the web's `[null, '', …]`), `BASE + repo:buzz.bookhive.book` | true (the empty ones dropped) |
+| `[to.atpota.tracker.entry, buzz.bookhive.book]`, `BASE` | false |
+| `[to.atpota.tracker.entry, app.bsky.feed.post]`, `BASE` | true |
+| Films, all four granted, signed out | false |
+
+`allowedFor` over the answers for `[a, b]` (or `[a, b, c]`): `true, true`
+→ true; `true, nil` → nil; `nil, false` → false; `true, false, nil` →
+false; `nil, true` → nil. `ask()`'s three ends and its guard, through
+the hook (14's sheet model ports the `already`, `SCOPE_PENDING` and `[]`
+cases as 14 §5.5 rows 13 to 15; the `redirecting` end is the web's, the
+app's step-up being a sheet that comes back, §2.2): Films, the step-up
+answering `already` → one `requestAccess` with the four in order (and on
+the web the sheet's `returnPath`, `trackerPath(tracker.uri)`: for
+`at://did:plc:me/to.atpota.tracker.number/books`,
+`/profile/did:plc:me/to.atpota.tracker.number/books`), resolves true,
+`asking` false; answering `redirecting` → never resolves, `asking` stays
+true; Books, a throw with `code: SCOPE_PENDING, retryAfter: 600` →
+resolves false, `asking` false, the error `Your account’s server needs a
+moment to see this connection. Try again in about 10 minutes.`,
+`retryAfter` 600; `[]` → resolves false, no request.
+
 **Backend reference vectors** (web-only, Node; not ported). They pin the
 answers the client above reads, computed before S0.5; S0.5 kept every web
 answer here, changed the three rows marked "(before S0.5)" for a listed
@@ -4110,6 +4267,13 @@ registry tables) and `@atproto/api` (scratch `be/harness.cjs`, `stepup.cjs`,
 | grant `BASE + repo:fm`, `org.example.kept` wanted earlier and registered, `["xyz.statusphere.status"]` | 200 | `collections:['xyz.statusphere.status']`, scope ends `…, repo:fm.teal.alpha.feed.play, repo:org.example.kept, repo:xyz.statusphere.status`; with `org.example.kept` wanted but not registered, the same minus `repo:org.example.kept` (`requestScope` drops a word the metadata doesn't declare) |
 | grant `BASE + repo:app.bsky.feed.post`, `[fm]` registered 20 min ago | 200 | `collections:[fm]`, scope ends `blob:image/*, repo:app.bsky.feed.post?action=create&action=update, repo:fm.teal.alpha.feed.play` (the earlier whole `repo:app.bsky.feed.post` is not kept: `beyondBase`, §2.4.13) |
 | grant `BASE`, `["app.bsky.feed.post"]`, the AS answering `undeclaredScope` | 409, `Retry-After: 600` | `collections:['app.bsky.feed.post']`, `retryAfter:600` (no registration date: the whole window) |
+| (P10) grant `BASE`, Films' four | 200 | `{ success:true, authUrl, collections: <the four> }`; scope = `BASE`, then `repo:social.popfeed.feed.log`, `…review`, `…listItem`, `…list`; state `add` the four. Nothing registered (an integration) |
+| (P10) grant `BASE`, `["buzz.bookhive.book"]` | 200 | `collections:['buzz.bookhive.book']`; scope `BASE` then `repo:buzz.bookhive.book` |
+| (P10) grant `BASE + repo:buzz.bookhive.book`, `["buzz.bookhive.book"]`; grant `BASE` + Films' four, Films' four | 200 | `{ success:true, already:true, collections:[] }` |
+| (P10) grant `BASE + repo:buzz.bookhive.book`, Films' four | 200 | `collections:` the four; scope `BASE`, then `repo:buzz.bookhive.book` (kept), then the four |
+| (P10) grant `BASE` + log, review, listItem, Films' four | 200 | `collections:['social.popfeed.feed.list']`; scope `BASE`, then `repo:social.popfeed.feed.listItem`, `…log`, `…review` (the grant's, sorted), then `…list` |
+| (P10) grant `BASE`, Films' four, the AS answering `undeclaredScope` | 409, `Retry-After: 600` | `{ success:false, code:'SCOPE_PENDING', error:'Your account’s server hasn’t picked up this connection yet. Try again in a few minutes.', collections: <the four>, retryAfter:600 }` (no registration date: the whole window) |
+| (P10) grant unreadable, Films' four | 200 | `collections:` the four; scope `BASE` then the four |
 | `generateLoginUrl` fails another way (the resolver throwing `Failed to resolve identity: did:plc:me`) | 500 | `{ success:false, error:'Failed to initiate OAuth flow: Failed to resolve identity: did:plc:me' }` (the real `generateLoginUrl` prefixes every authorize failure, §2.4.1) |
 
 `/oauth/proxy` and `/oauth/upload-blob`:
@@ -4167,8 +4331,12 @@ dpop_bound_access_tokens` (with a private key, `OAUTH_PRIVATE_KEY_1` to `_3`,
 `token_endpoint_auth_signing_alg: 'ES256'`, `jwks_uri: <baseUrl>/jwks.json`
 after `dpop_bound_access_tokens`; without them `'none'`); the scope ends `blob:image/*`,
 `repo:app.bsky.feed.post?action=create&action=update`,
-`repo:app.bsky.feed.post`, `repo:fm.teal.alpha.feed.play` (the bad one
-dropped); with `ENABLE_SPACES=true` the two `space:` words
+`repo:app.bsky.feed.post`, then `repo:buzz.bookhive.book`,
+`repo:social.popfeed.feed.log`, `repo:social.popfeed.feed.review`,
+`repo:social.popfeed.feed.listItem`, `repo:social.popfeed.feed.list`,
+then `repo:fm.teal.alpha.feed.play` (the bad one dropped; recomputed at
+`7ad3c23` with `declaredScope({ registered: [fm, com.atproto.bad.one] })`);
+with `ENABLE_SPACES=true` the two `space:` words
 (`space:to.atpota.tracker.personal?manage=create&manage=update&manage=delete`,
 `space:to.atpota.tracker.group?authority=*&manage=create&manage=update&manage=delete`)
 come after `repo:app.bsky.feed.post?action=create&action=update` and before
@@ -4182,7 +4350,17 @@ the bare `repo:app.bsky.feed.post`; headers `Content-Type: application/json`,
 | `app.example.com` | `https://app.example.com/privacy` | `https://app.example.com/terms` |
 | `http://app.example`, `https://localhost:5173`, `https://tracker.local`, `http://localhost:5173`, `not a url`, unset | absent | absent |
 
-`scripts/check-oauth-scopes.mjs` at HEAD: 52 checks in 9 groups, all pass.
+`scripts/check-oauth-scopes.mjs` at `7ad3c23`: 62 checks in 9 groups, all
+pass. Ten of them, in L79 ("declared scope: base, integrations,
+registered"), are Bookhive's and Popfeed's five collections: each declared
+for a step-up (L85) and none asked for at sign-in (L86).
+
+The P10 step-up rows above were computed with Node 22 by `require`-ing
+`backend/api/oauth/step-up.js` at `7ad3c23` with the real `lib/config.js`,
+`lib/scopes.js` and `lib/scope-registry.js`, `lib/oauth-client`
+(`grantedScope`, `generateLoginUrl`) and `lib/oauth-storage` stubbed, and
+no Supabase (so nothing wanted or registered; scratch `be/stepup176.cjs`),
+`FRONTEND_URL=https://app.example`.
 
 ---
 
@@ -4196,7 +4374,7 @@ the bare `repo:app.bsky.feed.post`; headers `Content-Type: application/json`,
 6. **Web origin on iOS**: invite links, `/s` share URLs and OG image URLs need the web app's public origin (`VITE_APP_URL`); confirm the production URL and whether those links should open the iOS app as universal links.
 7. **AppView/PLC overrides**: expose the custom AppView and PLC directory settings in iOS Settings (the web reads them from localStorage only)?
 8. **`or` filter quoting**: block exclusion embeds the viewer DID unquoted in `or=(did.eq.<did>,…)`; a `did:web` with dots may parse differently in PostgREST. Keep parity or quote?
-9. **Write access to another app's records on iOS** (#166, I-60): the web has `requestAccess` and `useWriteAccess` with no caller. Port the API only (the default), or also a screen that asks? The backend's native return covers `step-up.js` since S0.5 (§2.5 "Step-up from the app").
+9. **Write access to another app's records on iOS** (#166, I-60): settled by P10 (D-31). The Books and Films sheet calls `useWriteAccess` with Bookhive's one collection or Popfeed's four (§2.2 "Step-up"), so the app ports the API and that screen (14 §2.11), as the web does. Nothing is left to decide here; the backend's native return covers `step-up.js` (§2.5 "Step-up from the app").
 
 ---
 
@@ -4798,7 +4976,9 @@ row gains `WriteAccessTests`.
   (b) also a screen that asks when a tracker writes another app's lexicon;
   (c) leave it out of the app. Under (a) and (b) the backend's native return
   must cover `step-up.js`; under (c) it need not, but (a) costs little once
-  S0.5 is in.
+  S0.5 is in. **Overtaken by #176 (2026-12-17, web `7ad3c23`):** the web now
+  calls it from the Books and Films sheet, so the app ports that screen
+  too (14 §2.11); see the update at the end.
 
 **Build plan (README)**
 
@@ -5015,3 +5195,104 @@ the https one first. The S0.7 row's migration is `sql/027_supporters_apple.sql`.
   (02 C-128), which 02's K3.6 needs.
 - **The release xcconfig** sets `TrackerOAuthCallbackURL` to the https
   address once I-61 is answered.
+
+### Update (2026-12-17: web 7ad3c23, #177's rest and #176)
+
+Scope: packet 03, #176 (P10, D-31: Books and films) as it reaches this
+spec, read against `git diff 3ecea517 7ad3c23e` for
+`src/hooks/useWriteAccess.js`, `src/hooks/useAuth.js`,
+`backend/lib/scopes.js` and `scripts/check-oauth-scopes.mjs`, with the
+new `src/services/catalogService.js` (its hosts only),
+`src/hooks/useLibrarySheet.js` and `src/screens/library/LibrarySheet.jsx`
+(the step-up's caller), and `backend/lib/scope-registry.js` and
+`backend/api/oauth/step-up.js` at `7ad3c23` (unchanged, read for how an
+integration is treated). #177's rest touches nothing here
+(`oauth-client-backend.js` and the backend's OAuth files are unchanged
+since `2ac5180` but for #174's S0.5 and S0.7, already carried). Run:
+`scripts/check-oauth-scopes.mjs` (62 of 62), `scripts/check-library.mjs`
+with `TZ=America/Los_Angeles` (119 of 119); Node 22 harnesses in scratch
+over `useWriteAccess.js` (esbuild, React and `useAuth` stubbed;
+`writeaccess.mjs`) and over `step-up.js` and `scopes.js` with the
+backend's own modules and stubs (`be/stepup176.cjs`).
+
+| Section | Change | Rests on |
+|---|---|---|
+| Front matter | Web baseline `7ad3c23`; `useWriteAccess.js` has a caller; a Books and films row. | `useLibrarySheet.js` |
+| 1.1 | `hasWriteAccess` is per NSID (a list reads through it); `requestAccess` sends several in one trip. | `useWriteAccess.js` |
+| 1.22 | `POST /oauth/step-up`'s caller is the Books and Films sheet. | `useLibrarySheet.js` |
+| 2.2 (Step-up) | "No web screen calls it yet" replaced: `useWriteAccess`'s list form (`list`, `key`, `allowedFor`, `ask()`'s one trip and three ends), its caller, the sheet's words (14's), and the return difference (the web comes back to the tracker's page with the sheet closed; the app stays on the open sheet). | `useWriteAccess.js`, `useLibrarySheet.js`, `LibrarySheet.jsx` |
+| 2.4.11 | `declaredScope`: every integration's collections after the base, in `INTEGRATIONS`' order, then the registered. | `scopes.js` |
+| 2.4.13 | `SCOPE_PENDING`'s 600 for any integration's collection. | `step-up.js`, `scope-registry.js` |
+| 2.4.14 | `INTEGRATIONS` (Bluesky, Bookhive, Popfeed): declared, never registered, never in the base; 62 checks. | `scopes.js`, `scope-registry.js`; check-oauth-scopes |
+| 2.7 | Bookhive's search and Wikidata's SPARQL hosts (rows: what each sends, answers and throws; their defaults and env names; 14 reads the answers); a book's cover fetch and upload (row). | `catalogService.js`, `libraryService.js#uploadCover` |
+| 3.1 | `Services/CatalogService.swift`, `Services/LibraryService.swift` listed, owner 14. | names list |
+| 3.2 | `AppConfig.bookhiveURL`, `wikidataSparqlURL` and their defaults; Info.plist keys `TrackerBookhiveURL`, `TrackerWikidataSparqlURL`. | `catalogService.js` |
+| 3.4 | `AuthSession.hasWriteAccess(_ collections: [String])` (was `String?`); `allowedFor(_:_:)` in `WriteAccess.swift`; "No screen calls it yet" gone; the caller and the empty-list guard are 14's; `SignOutCoordinator.resetAfterSignOut`'s comment names the library store. | `useWriteAccess.js`, `useAuth.js` |
+| 3.8 | Where 14's two services sit and what they use from here. | names list |
+| 4 | Step 9a (new). | — |
+| 5.17 | `allowedFor` and `hasWriteAccess` over lists: 11 rows and 5 precedence cases; `ask()`'s three ends and its guard, with the sheet's `returnPath`; seven step-up rows for Bookhive and Popfeed; the metadata's scope with the five new words; 62 checks. | Node 22 at `7ad3c23`; check-oauth-scopes L79 (L85, L86); check-library L339 |
+| 6 | Question 9 settled by P10. | `useLibrarySheet.js` |
+| Reconcile's "For 00 and the README" | I-60's entry marked overtaken by #176. | `useLibrarySheet.js` |
+| 3.5 | Reconcile: no typed call takes `swapRecord`; 14's `LibraryService`, its one sender, writes through `procedure` and reads through `query`, raw, and the typed `putRecord` and `deleteRecord` stay as they are (decided here; 14 §3.8's sentence holds). | `libraryService.js#runOps`, `#listAll`; 14 §3.8 |
+| 3.8 | Reconcile: the comment on 14's services names the catalogue's `HTTPStatusError(status:message:)` and the library's raw `query` and `procedure`. | 14 §3.7, §3.8 |
+| 5.2 | Reconcile: row 30 gains check-library L341's two cases (Bookhive granted, Popfeed not), computed again. | `oauth-client-backend.js#grantAllowsWrite`; check-library L339, L341; Node 22 (`r0203/grant.mjs`) |
+| 5.17 | Reconcile: the ask rows' pointer names 14 §5.5 rows 13 to 15, and that `redirecting` stays the web's. | 14 §5.5 |
+| 2.2, 2.2a | Critic (2026-12-18): §2.2a moved whole, word for word, from the middle of §2.2's tail to just before §2.3, so `hadSession`, Status emission rules, Grants and Step-up end §2.2 and every "§2.2 "Grants"" and "§2.2 "Step-up"" cite lands on its block: here §1.1's `grantAllowsWrite`, `hasWriteAccess` and `requestAccess` rows, §2.3, §3.4's `AuthSession` comments, §5.17 and §6 question 9; elsewhere the README's "Web faults for the owner" lead and its session log's 2026-12-18 entry, and 14's §1.8 `useWriteAccess.js` row and §2.11's step-up bullet. Every "§2.2a" cite (the accounts, `switchTo`, the in-process swap, the sign-in lookup) still lands on §2.2a. No word in either section changed; nothing in them said "above" or "below" of the other. | H12; `git show cd6cab1b^:docs/ios/port/03-services.md` (`hadSession` and Status emission ended §2.2) |
+| 2.2, 2.2a | Critic (2026-12-18): the fourth pass. Three sentences state what is, the facts unchanged: §2.2 "Grants" says sign-in asks for the base scope (§2.4.14), never `transition:generic`; the step-up's iOS paragraph says `step-up.js` checks `isAllowedRedirect`, so the exact native address of either kind is accepted (no "since S0.5", no earlier answer; §2.4.13's table keeps the 400 `BAD_REDIRECT` for any other address); §2.2a says `useAuth.signOutEverywhere` (the account you're in) resolves `{ ok, next }`. | J5; `backend/lib/scopes.js` L7-L11 (BASE); `backend/api/oauth/step-up.js` L84-L85; `src/hooks/useAuth.js` L187 |
+| Log (the §2.2a move's row) | Critic (2026-12-18): the fourth pass. That row names the outside cites of §2.2 by their blocks (the README's "Web faults for the owner" lead and its session log's 2026-12-18 entry; 14's §1.8 `useWriteAccess.js` row and §2.11's step-up bullet) in place of line numbers, which other edits move; its line numbers had been taken before two lines were added above each. | J3; `grep -nE '03[^0-9]{0,3}§ ?2\.2([^0-9a]\|$)'` over `docs/ios/README.md` (L1393, L1783) and 14 (L325, L1136) as they stand |
+| 1.1, 2.4.1, 2.4.13, 3.4, 6 | Critic (2026-12-18), the fifth pass: the step-up's native return is stated as what is (no "since S0.5", no earlier answer), as §2.2 states it; §5.17's vectors keep their "(before S0.5)" answers, which they record | `step-up.js` L84-85 at `7ad3c23` |
+
+A second reading recomputed every added row with the same harnesses
+(§5.17's 11 `hasWriteAccess` rows, 5 precedence cases, `ask()`'s four
+cases, the seven step-up rows and the metadata's scope) and reran both
+benches. One differed and is fixed: the `returnPath` `ask()` sends is
+the sheet's `trackerPath(tracker.uri)`, `/profile/<did>/…`, never a
+handle. The body's "since #176" asides are gone (the sections say what
+the web does at `7ad3c23`), and §2.7's two search rows and the cover's
+row say what each sends, answers and throws (`catalogService.js`,
+`libraryService.js#uploadCover`).
+
+What the packet had wrong or left out, followed from the code:
+
+- 176-03-writeaccess: `ask()` sends the list as the hook joined it, so
+  duplicates in the argument are sent twice (the backend's `new Set`
+  folds them); `allowed` is false, not null, signed out or with nothing
+  asked.
+- An integration's collection is not exempt from `SCOPE_PENDING`: a
+  server still holding the metadata from before #176 answers
+  `undeclaredScope`, and with no registration date the wait is the whole
+  600 s (§2.4.13, §5.17).
+
+### For 00 and the README
+
+- 00 §4.1 (`Net/BFF/WriteAccess.swift`): gains `allowedFor(_:_:)`.
+  `AuthSession.hasWriteAccess` takes `[String]` (§3.4). 00 line 771's
+  `hasWriteAccess(_:)` names the client's, which is unchanged.
+- 00 §4.1: `Services/CatalogService.swift` and
+  `Services/LibraryService.swift` are 14's (names list); the
+  `Net/AppConfig.swift` row gains `bookhiveURL` and `wikidataSparqlURL`
+  with their defaults `defaultBookhive` (`https://bookhive.buzz`) and
+  `defaultWikidataSparql` (`https://query.wikidata.org/sparql`) (§3.2).
+- 00 §1.4 step 4's Info.plist YAML gains `TrackerBookhiveURL:
+  $(TRACKER_BOOKHIVE_URL)` and `TrackerWikidataSparqlURL:
+  $(TRACKER_WIKIDATA_SPARQL_URL)`, and §2's `Tracker*` config keys row
+  the two keys (unset reads as the default, §3.2).
+- 00 §4.6: `WriteAccessTests` gains §5.17's `allowedFor` rows; the
+  `AuthSession` rows run with it. No new suite.
+- C-132: "11 calls `requestAccess([nsid])`. No screen asks yet (I-60)"
+  is out of date: 14's library sheet calls `requestAccess` with Bookhive's
+  one collection or Popfeed's four, and `hasWriteAccess` with the same
+  list; what the sheet does with `.granted` is 14's.
+- I-60 is overtaken by #176 (the web has a caller, so the app ports the
+  screen that asks: 14 §2.11). 00 closes it; no new marker.
+- No new ruling and no new owner question.
+- Build plan: K3.1's write-access item takes `allowedFor` and the list
+  form of `AuthSession.hasWriteAccess` with `WriteAccessTests` (its
+  "I-60" becomes "the caller is 14's sheet"), and K3.1's `AppConfig` the
+  two hosts; the app target's `AppConfig+InfoPlist` reads the two keys.
+  14's `CatalogService` and `LibraryService` follow K3.1.
+- Reconcile: 00 §3's `RepoAgent` block is unchanged: the typed
+  `putRecord` and `deleteRecord` take no `swapRecord:`, and 14's
+  `LibraryService` sends its writes through `procedure` (§3.5). No new
+  ruling. `BFFClientTests` row 30 gains L341's two cases (§5.2), no new
+  suite.

@@ -4,7 +4,7 @@ Scope: everything under `src/state/`:
 
 | JS file | Lines | What it is |
 |---|---|---|
-| `src/state/trackerStore.js` | 6159 | The optimistic, offline-first store: all records of the signed-in account, every mutation, load/flush lifecycle, connected-tracker sync, auto-share, the running clock, singletons, check-ins and occurrences, the private parts of form rows and areas (P8.3, P8.4: §1.20, §2.26), the area writers (§1.21, §2.28), imported workouts (§1.22, §2.29), the units viewer (§2.27) and what another account signed in here leaves on the device (P9.1: §2.30) |
+| `src/state/trackerStore.js` | 6199 | The optimistic, offline-first store: all records of the signed-in account, every mutation, load/flush lifecycle, connected-tracker sync (with a Books or Films tracker's count, P10: §2.11), auto-share, the running clock, singletons, check-ins and occurrences, the private parts of form rows and areas (P8.3, P8.4: §1.20, §2.26), the area writers (§1.21, §2.28), imported workouts (§1.22, §2.29), the units viewer (§2.27) and what another account signed in here leaves on the device (P9.1: §2.30) |
 | `src/state/outbox.js` | 111 | Durable write queue (IndexedDB `tracker-outbox-v2`), keyed `did::collection::rkey` (+ space); stores whole ops, so the store's `since` and `versions` stamps ride in it |
 | `src/state/syncStore.js` | 55 | `{ online, pending, syncing, waited }` for the sync words; owns the online flag, signed in or out |
 | `src/state/spaceStore.js` | 398 | atproto Spaces capability + membership (one-directional, trackerStore imports it); forgets another account's cache (P9.1) |
@@ -17,6 +17,7 @@ Scope: everything under `src/state/`:
 | `src/state/onboardingStore.js` | 32 | Manual replay flag for first run |
 | `src/state/uiStore.js` | 50 | Bluesky composer hand-off registry (queue of 5) |
 | `src/state/router.js` | 21 | navigate()/location bridge (app-target only in Swift) |
+| `src/state/libraryStore.js` | 125 | P10, D-31: Bookhive's and Popfeed's records read for a Books or Films page or sheet, keyed `did::id`, never persisted; its save runs the library service's ops over the network. Owned by 14 (`LibraryStore`, 14 §2.10, §3.9); this spec says where the store meets it (§1.17, §2.11, §3.10) |
 
 Everything here was read in full. Pure helpers the store calls that live in other
 scopes (utils/services) are named with their JS path; their own port specs own
@@ -24,6 +25,10 @@ them. A few that are welded to store semantics (`utils/checkinFlowMerge.js`,
 `utils/tid.js` deterministic rkeys, `utils/spaceUri.js`, `constants/spaces.js`,
 `analytics.findSessionConflicts`, `utils/checkin.js#withoutDeviceFields`) are
 restated here where the store's behaviour depends on their exact output.
+
+**Web baseline.** This spec follows the web at `7ad3c23` (main after #176,
+Books and films, and #177's pace toward a goal, P9.2 and P9.3). The update
+at the end (2026-12-17: web 7ad3c23) lists what changed from `2ac5180`.
 
 **Note on substrates:** the code has SIX tracker substrates, not five:
 `TRACKER_SUBSTRATES = ['number', 'time', 'list', 'dataset', 'game', 'project']`
@@ -131,6 +136,14 @@ restated here where the store's behaviour depends on their exact output.
     out of another account forgets its snapshot, its check-in device keys
     and its spaces cache, and asks first when its snapshot holds a clock
     running only on this device (§2.30).
+14. **Books and films** (P10, D-31): a Books or Films tracker is a
+    connected `number` tracker whose records live in Bookhive or Popfeed.
+    Those records are written over the network, never the outbox, by 14's
+    library service, and read by 14's small `LibraryStore`, which hands
+    this store what it read: `syncLibraryCount` runs the ordinary
+    connected sync over those records rather than reading them again
+    (§2.11). The library store is never persisted, and `StoreSignOut`
+    resets it on every sign-out and switch (§3.10).
 
 ---
 
@@ -435,7 +448,7 @@ records `…/{skey}/{authorDid}/{collection}/{rkey}`; `isSpaceUri(u)` is
 
 | JS | Signature | Returns |
 |---|---|---|
-| `syncConnectedTracker` | `async (tracker, { history = false } = {})` | `{ ok, capped?, changed? }` (§2.11) |
+| `syncConnectedTracker` | `async (tracker, { history = false, records = null, capped = false } = {})` | `{ ok, capped?, changed? }` (§2.11). P10: `records`, an array of record values already read, is used in place of the read, with `!!capped` as its cap; anything not an array reads the collection as before |
 | `syncAllConnections` | private `async (trackers)` | sequentially forward-syncs every `hasConnection` tracker |
 | `refreshConnection` | `(tracker)` | `syncConnectedTracker(tracker, { history: false })` |
 | `backfillConnectedTracker` | `async (tracker)` | history sync; if ok → `updateTracker(tracker, { connection: { ...(current connection \|\| tracker.value.connection), backfilledAt: nowIso() } })` |
@@ -445,6 +458,8 @@ records `…/{skey}/{authorDid}/{collection}/{rkey}`; `isSpaceUri(u)` is
 | `fetchSampleFields` | `(collection)` | no agent, did or collection → `{ sample: null, fields: [] }`; else `connSvc.fetchSampleFields(agent, did, collection)` |
 | `connectTracker` | `async (tracker, connection)` | §2.11 |
 | `disconnectTracker` | `async (tracker)` | `updateTracker(tracker, { connection: undefined })` (entries kept) |
+| `syncLibraryCount` | `(tracker, records, { capped = false } = {})` | P10, D-31 (§2.11): syncs a Books or Films tracker's count from records the library store just read. `cur = currentTracker(tracker?.uri) \|\| tracker`; no `cur`, `cur.value.archivedAt` set, or `records` not an array → `{ ok: false }`, nothing read; else `syncConnectedTracker(cur, { history: !!cur.value.connection?.backfilledAt, records: <each item's value when it has both value and uri, else the item; falsy dropped>, capped })` |
+| `networkAccount` | `()` | P10: `agent && did ? { agent, did } : null`, the signed-in account for the writes and reads that go over the network, never the outbox (14 §3.8, §3.9). Swift: the store's `did` (§3.4) |
 
 ### 1.7 Auto-share (Bluesky accountability)
 
@@ -546,7 +561,7 @@ columns below list what follows it.
 | Export | Signature | Behaviour |
 |---|---|---|
 | `createTracker` | `async (substrate, fields, opts = { space? }) → tracker` | §2.15 (P8.1, P8.3, P8.6: the record passes `cleanMeasure`, `cleanFieldPrivacy` and `cleanRoutes` first) |
-| `copyTracker` | `async (substrate, record, source, opts = { visibility?, space? }) → tracker` | §2.15 (P8.6: a copy of someone else's tracker, Track this too, drops `routes`) |
+| `copyTracker` | `async (substrate, record, source, opts = { visibility?, space? }) → tracker` | §2.15 (P8.6: a copy of someone else's tracker, Track this too, drops `routes`; P9.3: a goal with a plan restarts, its dates moved from its `startDate` (else the source's `createdAt`) to start today, and any other goal's `startDate` moves to today; a connection, a Books or Films tracker's too, is re-stamped, §2.11) |
 | `updateTracker` | `async (tracker, fields)` | §2.15 (the same three backstops; a form's `entryMode` stays as created) |
 | `cleanPrompt` | private `(record)` | `text = record.prompt == null ? '' : clampText(record.prompt, 120)`; set or delete |
 | `setGoal` | `(tracker, goal)` | `updateTracker(tracker, { goal })` |
@@ -862,6 +877,28 @@ Snapshot `{ did, checkins: { [id]: { times?, window?, remind? } }, later: { '<id
 counts a screen's own failed-load card while it is up; `useLoadErrorCardShown()`
 is true while any is. The tracker store does not import it; the two meet only
 in `LoadErrorPrompt` (§1.2 consumers).
+
+**`libraryStore.js`** (P10, D-31; 14's `LibraryStore`, 14 §2.10 and §3.9 own
+its behaviour). Bookhive's and Popfeed's records, read whole from your repo
+for a Books or Films page and its sheet: network only, never persisted,
+kept for the session. State is one entry per `` `${did}::${id}` `` (`id`
+`'books'` or `'films'`), `{ status: 'idle', records: null, capped: false,
+error: null, loadedAt: null }` until read (a read adds `refreshing`, true
+while it runs), `status` one of `idle`, `loading`, `ready`, `error`,
+`offline`; in-flight reads are shared by key.
+Where it meets this store:
+
+| It calls | For |
+|---|---|
+| `networkAccount()` (§1.6) | the account it reads and writes as; `null` → `useLibrary` reads the empty entry, `loadLibrary` resolves `null`, `saveLibrary` answers `{ ok: false, error: 'Signed out' (code OAUTH_SESSION_MISSING) }` |
+| `getTrackerState().trackers` | after each read, the trackers to count: not in a space, not archived, `libraryOf(t) === id` |
+| `syncLibraryCount(t, records[lib.collection], { capped })` (§1.6, §2.11) | each of those trackers, from the whole records of the counted collection (Bookhive's books; Popfeed's diary) |
+
+`resetLibraries()` sets the state to `{}`, clears the in-flight map and
+notifies. The web calls it from `useAuth`'s sign-out (`signOutEverywhere`,
+after `resetSpaces({ forgetCache: true })`); a switch reloads the page, so
+the web never needs it there. Swift: §3.10 resets it on sign-out and on a
+switch (`StoreSignOut`).
 
 ### 1.18 Refused writes (`state.refused`) and the dropped-write toast
 
@@ -1182,11 +1219,12 @@ the conflict order deterministic: keep an insertion-ordered key list beside the
 dictionary, or sort conflicts by `(trackerUri, startedAt)` and document the
 change (the reconcile card shows the first conflict). 04-utils-core's Swift
 `Analytics.findSessionConflicts` already returns trackers in sorted-URI order;
-the store uses that function and inherits its order. It also does not filter by
-`trackerKind`: any entry carrying both `startedAt` and `endedAt` counts, so two
-game sessions (or a game and a time session on one tracker) with the same exact
-`startedAt` string would be reported too; keep that (it cannot happen in
-practice: game `startedAt` is a fresh `nowIso()`).
+the store uses that function and inherits its order (C-19, C-20). It counts
+time sessions only: an entry whose `trackerKind` is set to anything but `time`
+(a game match), or whose `fields` is an array (an imported workout row, P8.6),
+is skipped, so a GPX and a FIT of one run sharing a start are no double stop;
+an entry with no `trackerKind` and no `fields` that carries both `startedAt`
+and `endedAt` still counts (04 §2.8.1).
 
 JS `Array.prototype.sort` is stable; Swift's `sort` is NOT guaranteed stable.
 Use a stable sort (`enumerated()` + index tiebreak) everywhere the JS relies on
@@ -2048,7 +2086,7 @@ load()
 
 ### 2.11 Connected-tracker sync (forward and history)
 
-`syncConnectedTracker(tracker, { history = false })`:
+`syncConnectedTracker(tracker, { history = false, records: given = null, capped: givenCapped = false })`:
 
 ```
 if !agent || !did: { ok: false }
@@ -2060,7 +2098,8 @@ try:
   scale = cur.value.scale || 0
   connectedDate = localDateOf(conn.connectedAt) || todayLocalDate()
   since = history ? null : connectedDate
-  { records, capped } = await listForeignRecords(agent, did, conn.collection)   // values only, up to maxPages
+  { records, capped } = Array.isArray(given) ? { records: given, capped: !!givenCapped }   // P10: read already
+                       : await listForeignRecords(agent, did, conn.collection)   // values only, up to maxPages
   if !currentTracker(cur.uri): { ok: false }       // deleted meanwhile (its entry deletes are queued)
   derived = deriveEntries(records, conn, scale, { since })   // [{ value: { date, value } }]
   derivedByDate = Map(date → value)
@@ -2092,6 +2131,38 @@ finally: _syncing.delete(cur.uri)
   sequentially (`syncAllConnections`).
 - History (backfill) mode is additive when `capped` (a paging cap); when the
   whole collection was read it also deletes auto days that no longer count.
+- Given records (P10, D-31). `given` is the source's record VALUES, already
+  read by the caller (a Books or Films page reads the whole collection, so
+  it isn't read twice); anything not an array reads the collection as
+  before. Every other step is the same: the same guards, the same
+  `_syncing` de-dupe (a second sync of the same tracker while one runs
+  answers `{ ok: false }`), the same derive and diff. `givenCapped` stands
+  for the read's cap, so a capped history sync stays additive.
+- `syncLibraryCount(tracker, records, { capped = false })` (P10): the count
+  sync for a Books or Films tracker (14 §2.10 calls it, from the library
+  store's read). `cur = currentTracker(tracker?.uri) || tracker`; no `cur`,
+  `cur.value.archivedAt` set, or `records` not an array → `{ ok: false }`.
+  Else each item is read as its `value` when its `value` and `uri` are both
+  truthy (a whole record `{ uri, cid, value }`), else as itself (a value
+  already), then the falsy items are dropped, and the result is
+  `syncConnectedTracker(cur, {
+  history: !!cur.value.connection?.backfilledAt, records: values, capped })`:
+  the whole collection once its history was brought in, else from the day
+  it was connected, as every load's forward sync counts. A tracker the store
+  doesn't hold, signed out, or one not a connected `number` tracker still
+  answers `{ ok: false }` from `syncConnectedTracker`'s own guards; the
+  library store skips space and archived trackers before it calls (14
+  §2.10). The derive is 05's `deriveEntries` over the library's connection
+  (`library.js#libraryConnection`: a book on the local day its
+  `finishedAt` names, a film on its `experiencedOn`, a bare date read as
+  that local day, `connection.js#recordLocalDate`).
+- `networkAccount()` (P10): `agent && did ? { agent, did } : null`. The
+  library service's writes go over the network, never the outbox (the web's
+  architecture rule 16), so they take the account from here; signed out it
+  is `null` and the library store answers its own "Signed out" (14 §3.9).
+  Its callers are the library store's reads and saves, the book sheet (the
+  agent a cover is uploaded through) and the film sheet (the DID its list
+  items name) (14 §2.11).
 - `backfillWithFeedback` toasts (verbatim):
   - failure online: `'Couldn’t bring in past history. Try again.'` (`'error'`)
   - failure offline: `'Bringing in past history needs a connection. Try again when you’re back online.'` (`'error'`)
@@ -2107,7 +2178,12 @@ finally: _syncing.delete(cur.uri)
   `stepCounter` toast 'It logs itself from another app, so there’s nothing to
   log by hand.'; `clearDay` returns silently.
 - `copyTracker` re-stamps `connection.connectedAt = nowIso()` and deletes
-  `backfilledAt` (a copy starts tracking now).
+  `backfilledAt` (a copy starts tracking now). A Books or Films tracker's
+  copy too, Duplicate and Track this too alike: its connection keeps its
+  collection, metric, date field and filters, so 14's `libraryOf` reads
+  the copy as the same library, and the copy counts its own account's
+  records from now, its past only once asked (`backfillWithFeedback`; 12
+  §9.3).
 - `seedOnboarding` fires `refreshConnection` for each created connected tracker.
 
 ### 2.12 Auto-share hooks
@@ -2125,8 +2201,10 @@ if spaceOf(cur): return                                           // hard stop
 entries = state.entriesByTracker[tracker.uri] || []
 trigger = share.trigger || 'cadence'; fire = false; event = 'log'; contentOpts = { note }
 cadence: every = Math.max(1, Math.floor(share.every) || 1); fire = bumpAndShouldShare(did, uri, every).fire
-goal:    reached = substrate == 'time' ? deriveGoalStatus(cur, entries).met === true : goalReached(cur, entries)
-         if reached && !hasFiredMilestone(did, uri, 'goal'): markMilestone(.., 'goal'); fire; event = 'goal'
+goal:    g = goalOf(cur); fromStart = g?.countFrom === 'start'                    // P9.3
+         reached = substrate == 'time' || fromStart ? deriveGoalStatus(cur, entries).met === true : goalReached(cur, entries)
+         latch = fromStart && g.startDate ? `goal:${stampDay(g.startDate)}` : 'goal'
+         if reached && !hasFiredMilestone(did, uri, latch): markMilestone(.., latch); fire; event = 'goal'
 record:  if valueScaled != null && prevMaxScaled > 0 && valueScaled > prevMaxScaled: fire; event = 'record'; contentOpts = { note, valueScaled }
 streak:  series = substrate == 'time' ? dailyItemCounts(entries) : entries
          m = streakMilestone(habitStreak(series, habitPeriod(cur), habitTarget(cur)))
@@ -2137,6 +2215,23 @@ if !hasSharedBefore(did, uri): openBskyCompose({ kind: 'log', trackerUri: uri, f
 await sendComposedPost(agent, did, { message, embed, ogImageUrl }); pushToast('Shared to Bluesky', 'success', 2500)
 ```
 
+- The goal trigger and counting from a start (P9.3, D-30). A goal with
+  `countFrom: 'start'` is read by `deriveGoalStatus` (04), which leaves out
+  the entries before the start day (`goals.js#countFromDay`: the goal's
+  `startDate`, else the tracker's `createdAt`); `metrics.goalReached` counts
+  every entry, so it is used only for a goal counting everything on a
+  tracker other than `time`. Its latch
+  names the start day, `goal:YYYY-MM-DD` (`stampDay` of the stored noon
+  stamp), so the same goal begun again (Start again, a new `startDate`) can
+  post once more, and a goal reached before it moved never posts again for
+  the old start. A goal counting from a start with no `startDate` (the
+  tracker's `createdAt` is its start) and every goal counting everything keep
+  the one `'goal'` latch: met once, never posted again, whatever its dates
+  become. The latch strings are `shareStore`'s milestone keys (§1.17,
+  §2.22), per device and per account like the others. Swift: `reached` is
+  04's `GoalEngine.deriveGoalStatus(cur, entries:, now: clock.now()).met ==
+  true` (the JS lets `now` default to the real clock; C-31), and the latch
+  `"goal:"` followed by 04's `Dates.stampDay(g.startDate)` over `clock.cal`.
 - The cadence counter bumps on every new datapoint even when the window fires
   a preview. The first post is a preview; the composer calls
   `markTrackerShared(uri)` only when the user actually posts.
@@ -2229,6 +2324,40 @@ return tracker
 updatedAt, archivedAt, visibility` from the source; `opts.visibility` → set
 `'public'` or `'unlisted'`; milestones: linked rows lose `done`/`doneAt`, manual
 rows get `done: false, doneAt: undefined`; connection re-stamped (§2.11);
+then (P9.2, P9.3, D-30) the goal's plan starts when the copy does, since the
+copy has none of the original's entries:
+
+```
+if fields.goal && hasPlan({ substrate, value: fields }, fields.goal):            // 04 GoalPace.hasPlan
+  fields.goal = restartedGoal({ substrate, value: { ...fields, createdAt } }, { now: new Date() })
+else if fields.goal?.startDate:
+  fields.goal = { ...fields.goal, startDate: dayStamp(todayLocalDate(new Date())) }
+```
+
+`createdAt` there is the SOURCE record's (the one dropped from `fields`
+above), so a plan with no `startDate` moves from the day the original was
+made; a source with no `createdAt` moves from today, so its dates stay where
+they were. `restartedGoal` (04 §2.21) moves the plan to start today (or the
+day after a By when that went by within the last 31 days and after the old
+start, unless the moved By when would still be before today), whole months
+kept as months and anything else by days, and stamps `startDate`; it passes no `countFrom`, so
+the copy keeps the original's (a copy counting from its start counts from
+its new start). A goal with no plan keeps its dates; only a `startDate` it carries
+moves to today. A goal has no plan when it doesn't build over time (anything
+but a reach; an average; a total or count per period; a per-day reading going
+up, such as a counter's or a daily cadence's; a workout's moving time; a
+project's) or has no By when and no checkpoint. A reading going down with a
+By when or a checkpoint has one. Swift: 04's `GoalPace.hasPlan(_:_:cal:)`
+(the JS passes the goal it reads; the overload without one reads the same
+`value.goal`, `goalOf`) and `GoalPace.restartedGoal(_:now:countFrom:cal:)`
+with `countFrom` left nil, each over a `TrackerRef` of the substrate's
+collection whose value is `fields` (the restart's with the source's
+`createdAt` set; neither reads its `uri`), `clock.cal` and `now:
+clock.now()` (the JS reads `new Date()`; C-31). The restart is read as
+`?? fields.goal`, since 04 answers nil where the JS returns the goal
+itself; the moved `startDate` is
+`Dates.dayStamp(clock.cal.dayKey(clock.now()))`. Both run before
+`source` and routes, for Duplicate and Track this too alike. Then
 `source?.uri` → `fields.source = { uri, did?, handle? }`; then (P8.6) `if
 (source?.did && source.did !== did && 'routes' in fields) delete fields.routes`
 (Track this too starts with routes off; Duplicate, your own, keeps them; a
@@ -2725,6 +2854,16 @@ catch e: if g != gen: { false, false }
   unparsable items (document the choice).
 - **Compose registry**: queue capped at 5, oldest dropped; drained in order on
   registration; a registered handler receives payloads synchronously.
+- **Library** (P10; 14 §2.10, §3.9 own it): never persisted, so a cold start
+  reads nothing from disk; the count it syncs is the store's own entries
+  (§2.11), persisted as every connected tracker's are. Its reset is §3.10's.
+  The web's read has three known faults (14 says what the port does with
+  each): a forced read during one in flight joins it rather than reading
+  again; `resetLibraries` leaves a read in flight that lands afterwards,
+  writes its entry back and, in its `finally`, deletes a newer in-flight
+  read for the same key (moot on the web, where sign-out reloads; the port
+  guards it, 14 §3.9); its header names an `online` field it never returns
+  (it returns `loadedAt` and `refreshing`).
 
 ### 2.25 Faithful-port quirks (keep, but know they are there)
 
@@ -3509,9 +3648,9 @@ What `useAuth` (03 §2.2a) does with the store, in order:
   clock): `carryOn = !!client.nextAccount()` read first; `{ next } =
   await client.signOut()` (the pointer moves to `next`);
   `resetTrackers({ forgetSnapshot: true, keepDeviceSubscription: carryOn
-  })`; `resetSpaces({ forgetCache: true })`; `settleDeviceSignOut()`; a
-  reload to `/`, which is the next account's Home when `next` is set; →
-  `{ ok: true, next }`.
+  })`; `resetSpaces({ forgetCache: true })`; `resetLibraries()` (P10,
+  §1.17); `settleDeviceSignOut()`; a reload to `/`, which is the next
+  account's Home when `next` is set; → `{ ok: true, next }`.
 - **`signOutAccount(did, { discardClock })`** (another account): empty or
   the active DID → `{ ok: false }`. `!discardClock && deviceClockOf(did)`
   → `{ ok: false, reason: 'clock' }`, nothing sent (the Accounts sheet
@@ -3583,10 +3722,13 @@ no SwiftUI/UIKit/HealthKit/CryptoKit/Network):
 ```
 ios/Packages/TrackerKit/Sources/TrackerKit/Store/
   Core/
-    StoreTypes.swift              LoadStatus, SingletonSlice, ListSlice, RunningClock, SessionConflict,
-                                  PendingReferrer, ToastKind, HapticKind, result structs, the import's types
+    StoreTypes.swift              LoadStatus, SingletonSlice, ListSlice, RunningClock, PendingReferrer,
+                                  result structs, the import's types
                                   (ImportWorkout, ImportResult, ImportSkip, ImportRoutes, RouteWriteState);
-                                  RecordPatch/PatchValue are 01's (Model/Lens/RecordPatch.swift)
+                                  RecordPatch/PatchValue are 01's (Model/Lens/RecordPatch.swift);
+                                  SessionConflict (+ Stop) is 04's (Util/Analytics/Analytics.swift, C-20);
+                                  ToastKind is ToastCenter.swift's (00 §3.12); HapticKind is 05's
+                                  HapticIntent (Util/Platform/HapticIntent.swift, 00 §3.13, §5)
     StoreEnvironment.swift        StoreClock, IDSource, ConnectivityProvider, StoreServices (protocols), StoreFiles
     StoreCollections.swift        LIST_SLICE / SINGLETON_SLICE / SUBSTRATE_OF maps, constants (§1.1)
   Outbox/
@@ -3630,7 +3772,8 @@ ios/Packages/TrackerKit/Sources/TrackerKit/Store/
                                   unholdDroppedPart, refusePrivateLeak, refusesPublicRow, sayUnsavedPrivate,
                                   partsOfGoneTrackers, deleteParts, deleteFolderParts, editSplitRow, restoreSplitRow
                                   (§1.20, §2.26)
-  TrackerStore+Connections.swift  syncConnectedTracker, backfill*, preview/fetch passthroughs, connect/disconnect
+  TrackerStore+Connections.swift  syncConnectedTracker (with given records, P10), syncLibraryCount, backfill*,
+                                  preview/fetch passthroughs, connect/disconnect (no networkAccount: `did`, §3.4)
   TrackerStore+AutoShare.swift    logShareContent, autoShare decision + post, milestone share, share settings
   TrackerStore+Number.swift       logNumber, applyPreset, clearDay, editDay, tapToggle, untapToggle, stepCounter
   TrackerStore+Time.swift         add/edit/deleteTimeEntry, clock actions, resolveTimerConflict
@@ -3660,11 +3803,12 @@ ios/Packages/TrackerKit/Sources/TrackerKit/Store/
   SpaceStore.swift                spaceStore
   CheckinDeviceStore.swift        checkinDevice
   ShareLedger.swift               shareStore
-  ToastCenter.swift               toastStore
+  ToastCenter.swift               toastStore (+ ToastKind, ToastAction, 00 §3.12)
   CelebrationCenter.swift         celebrationStore
   NotificationStore.swift         notificationStore
   OnboardingState.swift           onboardingStore
   ComposeRequests.swift           uiStore
+  LibraryStore.swift              libraryStore (P10; 14 owns it: 14 §2.10, §3.9; its reset is §3.10's)
   StoreSignOut.swift              03's SignOutCoordinator: sign-out, the account switch and forgetting another
                                   account on the device (00 C-47, C-103; P9.1; §3.10)
 ```
@@ -3712,14 +3856,13 @@ public enum SingletonSlice: String, Codable, Sendable, CaseIterable { case prefe
 public struct RunningClock: Codable, Sendable, Hashable {     // keys: trackerUri, startedAt, category, note
   public var trackerUri: String; public var startedAt: String; public var category: String?; public var note: String?
 }
-public struct SessionConflict: Codable, Sendable, Hashable {
-  public struct Session: Codable, Sendable, Hashable { public var rkey: String; public var endedAt: String; public var seconds: Double }
-  public var trackerUri: String; public var startedAt: String; public var sessions: [Session]
-}
+// SessionConflict { trackerUri, startedAt, sessions: [Stop] }, Stop { rkey, endedAt, seconds }, is 04's
+// (Util/Analytics/Analytics.swift, 00 §3.16, C-20): not declared here; timerConflicts (§3.4) holds it.
 public struct PendingReferrer: Codable, Sendable, Hashable { public var did: String; public var ref: String }
 // RecordPatch and PatchValue are 01's (Model/Lens/RecordPatch.swift, 00 §3.4): no typealias here.
-public enum ToastKind: String, Sendable { case info, success, error }
-public enum HapticKind: String, Sendable { case light, medium }
+// ToastKind { info, success, error } is Store/ToastCenter.swift's (00 §3.12). HapticKind is 05's HapticIntent
+// (Util/Platform/HapticIntent.swift, 00 §3.13, §5), whose .light and .medium the haptic closure (§3.4) fires.
+// Neither is declared here.
 public struct OkResult: Sendable, Equatable { public var ok: Bool; public var rkey: String? = nil; public var refusal: StoreRefusal? = nil }  // 00 §3.16, C-74
 public struct CounterResult: Sendable, Equatable { public var ok: Bool; public var value: Int64? }
 public struct ConnectionSyncResult: Sendable, Equatable { public var ok: Bool; public var capped: Bool? = nil; public var changed: Int? = nil }
@@ -3945,7 +4088,11 @@ resolved `Workout.Sport`: the JS `defaultMetrics(record.sport ?? null)` is
 `Workout.defaultMetrics(Workout.sportEntry(record.sport))`),
 `WorkoutRoute.importTimes(startedAt:endedAt:nowMs:cal:)` (epoch
 milliseconds, C-181; §2.29) and `WorkoutRoute.isRouteShape`, as 09
-declares them; 05 `Drafts.clampText` (`clampToLexicon`). 08's `Areas.folderPartFor`
+declares them; 05 `Drafts.clampText` (`clampToLexicon`); since P9.2
+and P9.3, 04's `GoalPace.hasPlan(_:_:cal:)`,
+`GoalPace.restartedGoal(_:now:countFrom:cal:)` (nil where the JS returns
+the goal itself, so the copy reads `?? goal`), `Dates.dayStamp(_:)` and
+`Dates.stampDay(_:)` (§2.12, §2.15). 08's `Areas.folderPartFor`
 takes `now` with no default, so the store passes `clock.now()` where the JS
 let it default. Since `deterministicEntryRkey` is
 synchronous in Swift, the JS `await` before many optimistic `set()` calls
@@ -4028,7 +4175,17 @@ public final class TrackerStore {
   public func persistNow()                                          // scenePhase .background: write the snapshot synchronously
 
   // ---- connections ----
-  @discardableResult public func syncConnectedTracker(_ t: RepoRecord, history: Bool = false) async -> ConnectionSyncResult
+  @discardableResult public func syncConnectedTracker(_ t: RepoRecord, history: Bool = false,
+                                                      records: [JSONValue]? = nil, capped: Bool = false) async -> ConnectionSyncResult
+      // P10: `records`, the source's values already read, in place of listForeignRecords, `capped` its cap;
+      // nil reads the collection as before (§2.11)
+  @discardableResult public func syncLibraryCount(_ t: RepoRecord, records: [JSONValue]?, capped: Bool = false) async -> ConnectionSyncResult
+      // P10, D-31 (§2.11; 14 §2.10 calls it): current tracker or `t`; archived or records nil → ok: false, nothing read;
+      // an item whose `value` and `uri` are both JS-truthy reads as its value, anything else as itself; then the
+      // falsy ones (null, false, 0, "") are dropped (the JS map, then filter(Boolean));
+      // then syncConnectedTracker(cur, history: cur's connection has backfilledAt, records: values, capped: capped)
+  // networkAccount(): no function of its own in Swift. `did` (above) is it: nil signed out, and a network-only
+  // write goes as `client.agent(as: did)` (03 §3.4, C-128), as LiveStoreServices' do (14 §3.8, §3.9).
   @discardableResult public func refreshConnection(_ t: RepoRecord) async -> ConnectionSyncResult
   @discardableResult public func backfillConnectedTracker(_ t: RepoRecord) async -> ConnectionSyncResult
   @discardableResult public func backfillWithFeedback(_ t: RepoRecord) async -> ConnectionSyncResult
@@ -4569,7 +4726,7 @@ What a sign-out of another account removes and keeps: §2.30.
 - `TrackerStore`, `Outbox`, `SyncStatus`, `ToastCenter`, `SpaceStore`,
   `CheckinDeviceStore`, `ShareLedger`, `CelebrationCenter`, `NotificationStore`,
   `OnboardingState`, `ComposeRequests` are all `@MainActor` (Observation for the
-  observed ones).
+  observed ones), as is 14's `LibraryStore` (P10, §3.8).
 - `StoreServices` is `Sendable`; its methods run off the main actor (URLSession)
   and return `Sendable` values (`RepoRecord`, `JSONObject`).
 - JS fire-and-forget (`x().catch(() => {})`) → `Task { await x() }` with errors
@@ -4631,6 +4788,8 @@ What a sign-out of another account removes and keeps: §2.30.
 // @Observable rule: ONE stored property per `var` declaration. A multi-binding
 // declaration (`var a = 1, b = 2`) does not compile under the Observation macro
 // (swiftc 6.4: "declaration name '_b' is not covered by macro 'ObservationTracked'").
+// Each class below has an explicit `public init` (00 §3's preamble lists them: a class's implicit
+// init() is internal); ToastCenter's is 00 §3.12's `init()`.
 @MainActor @Observable public final class SyncStatus {
   public static let waitInterval: Duration = .milliseconds(3000)   // WAIT_MS
   public private(set) var online = true
@@ -4643,14 +4802,18 @@ What a sign-out of another account removes and keeps: §2.30.
   // (cancelled by the next not-busy set). Owner of `online` signed in or out (§3.9).
 }
 
+// Store/ToastCenter.swift: ToastKind and ToastAction at file level, declared as 00 §3.12 declares them
+public enum ToastKind: String, Sendable { case info, success, error }
+public struct ToastAction: Sendable { public let label: String; public let perform: @MainActor @Sendable () -> Void
+                                      public init(label: String, perform: @escaping @MainActor @Sendable () -> Void) }
 @MainActor @Observable public final class ToastCenter {
   public static let actionTTL: Duration = .milliseconds(8000)      // ACTION_TTL
   public static let leaveInterval: Duration = .milliseconds(160)   // LEAVE_MS (PR #167)
   public struct Toast: Identifiable, Sendable { public let id: Int; public let message: String; public let kind: ToastKind
     public let action: ToastAction?; public let dismissible: Bool
     public var leaving = false }                                    // dismissed: drawn fading out for leaveInterval, then removed
-  public struct ToastAction: Sendable { public let label: String; public let perform: @MainActor @Sendable () -> Void }
   public private(set) var toasts: [Toast] = []
+  public init()                                                     // the app constructs it (00 §3 preamble, §3.12)
   @discardableResult public func push(_ message: String, _ kind: ToastKind = .info, ttl: Duration? = .milliseconds(3500),
                                       action: ToastAction? = nil, dismissible: Bool = true) -> Int
       // nil/zero ttl: no timer, stays (with or without an action); with an action: life = max(ttl, actionTTL)
@@ -4769,6 +4932,41 @@ What a sign-out of another account removes and keeps: §2.30.
 (an explicit observer list; `withObservationTracking` is one-shot and awkward
 for this). `TrackerStore` registers in `init` (the JS registers at module load).
 
+`LibraryStore` (P10, `Store/LibraryStore.swift`) is declared in 14 §3.9 with
+its tests (14 §5.4); its API, listed here with the other small stores:
+
+```swift
+// Owner 14 (14 §3.9): libraryStore.js. Listed, not declared, here.
+@MainActor @Observable public final class LibraryStore {
+  public private(set) var entries: [String: LibraryEntry]   // "did::id"; never persisted
+  public init(environment: LibraryStoreEnvironment)
+  public func entry(_ id: LibraryID) -> LibraryEntry        // the bound account's; .empty signed out
+  @discardableResult public func load(_ id: LibraryID, force: Bool = false) async -> LibraryEntry?   // nil signed out
+  public func save(_ id: LibraryID, ops: [LibraryOp]) async -> LibraryRunResult
+  public func reset()                                       // §3.10's sign-out and switch
+}
+```
+
+What this spec needs of it: it reads the account from the store's `did`
+(nil → the empty entry, no read, a save answering "Signed out"), counts
+each tracker of the library after a read through `syncLibraryCount`
+(§3.4), handing each record as 14's `LibraryRecord.json` (an object of
+`uri`, `cid` or null, and `value`, read as its `value`, §2.11), never
+persists, and has a `reset()` that drops every entry and every read in
+flight so a read landing after it writes nothing (§3.10 calls it). It is
+`@MainActor`, as the store and `StoreSignOut` are, so §3.10's steps call
+`reset()` without a suspension.
+
+The count is awaited (14 §3.9: a port choice; the web's `countAll` doesn't
+wait), and `syncLibraryCount` holds nothing open for it: given its
+records, its `syncConnectedTracker` reads nothing over the network (no
+`listForeignRecords`), its rkeys and enqueue are synchronous (§3.3, §3.5),
+its snapshot write is the debounced `persist()` (§3.6), and the drain the
+enqueue asks for runs on `scheduleFlush`'s timer in its own task. So the
+await returns once the diff is in state and in the outbox, with no
+suspension of its own (§5.20's last row), and a sync of the same tracker
+already running (`_syncing`) answers `{ ok: false }` at once.
+
 ### 3.9 App-target glue
 
 - **Connectivity**: `NWPathMonitor` → on the main actor, first
@@ -4798,7 +4996,8 @@ for this). `TrackerStore` registers in `init` (the JS registers at module load).
   not confirmed within 60 s → toast 'The running clock is only on this device
   and can’t be saved yet. Sign out again to discard it.' (`info`, 6000) and stop;
   else BFF sign-out, `store.reset(forgetSnapshot: true)`, `spaces.reset(forgetCache:
-  true)`, `await device.settleSignOut()` (remove pending local notifications):
+  true)`, `libraries.reset()` (P10: the web's `resetLibraries()`, right after
+  `resetSpaces`), `await device.settleSignOut()` (remove pending local notifications):
   `StoreSignOut.resetAfterSignOut(carryOn:)` (§3.10). P9.1: when another
   account is signed in here the web reloads into it (`carryOn`); the app
   then swaps the stores to it in process (`switchStores(to: next)`).
@@ -4812,6 +5011,17 @@ for this). `TrackerStore` registers in `init` (the JS registers at module load).
   (`AccountChangeHub`, §3.10, C-129), which `AppContainer.live()`
   builds over the container's objects and sets as `StoreSignOut`'s
   `leaving` and `arrived`.
+- **Library store** (P10): `AppContainer.live()` builds 14's
+  `LibraryStore` with the other leaf stores, over its live environment
+  (14 §3.9) wired from this store: `account` is `store.did` with
+  `client.agent(as: did)` (C-128; nil signed out), `online` the
+  `ConnectivityProvider`'s `isOnline`, `list` and `run` 14's
+  `LibraryService.listCollections` and `run`, `trackers` `store.trackers`,
+  `count` `await store.syncLibraryCount(t, records:, capped:)` with its
+  result dropped (§3.8), `now` the `StoreClock` the store was built with
+  (`clock.now()`). The same instance goes
+  to `StoreSignOut(…, libraries:)` (§3.10) and to the views through the
+  environment.
 - **Haptics**: the store's `haptic` closure → `UIImpactFeedbackGenerator`
   (`.light` / `.medium`), skipped when `preferences.haptics == false` or Reduce
   Motion is on (haptics.js).
@@ -4858,7 +5068,8 @@ TrackerKit `Store/StoreSignOut.swift` (00 §3.16) implements 03's
 @MainActor public final class StoreSignOut: SignOutCoordinator {
   public enum Leaving: Sendable, Hashable { case signedOut, switched, forgotten }
   public init(store: TrackerStore, spaces: SpaceStore, device: CheckinDeviceStore, notifications: NotificationStore,
-              toasts: ToastCenter, compose: ComposeRequests, celebrations: CelebrationCenter, onboarding: OnboardingState)
+              toasts: ToastCenter, compose: ComposeRequests, celebrations: CelebrationCenter, onboarding: OnboardingState,
+              libraries: LibraryStore)                 // P10: 14 §3.9's store
   /// The account-change hub's two calls (C-129, below), set by AppContainer.live() to its AccountChangeHub
   /// (nil in tests). `leaving`: the DID left, before anything of it is reset, so a handler can still read it (for
   /// `.switched` and `.signedOut` the store is still bound to it; `.forgotten` is another account, never the bound
@@ -4902,7 +5113,9 @@ has signed out at the BFF and moved the pointer):
 3. `store.reset(forgetSnapshot: true)`: its snapshot file deleted,
    `device.forgetAccount(left)` (its keys, and the reminders' removal
    started), the store unbound; its outbox ops kept.
-4. `spaces.reset(forgetCache: true)`.
+4. `spaces.reset(forgetCache: true)`, then `libraries.reset()` (P10; the
+   web's `useAuth` calls `resetLibraries()` right after `resetSpaces({
+   forgetCache: true })`).
 5. `await device.settleSignOut()` (at most 2 s).
 
 `carryOn` changes nothing here (§2.30, Swift difference 2). With a
@@ -4919,7 +5132,14 @@ that carries on):
    (`persistNow()`, §3.6) and kept, with its outbox ops and its device
    keys; `sessionGen` moves, so its drain, loads and syncs stop at their
    next check (§3.7); the device store unbound.
-5. `spaces.reset()` (its cache kept).
+5. `spaces.reset()` (its cache kept), then `libraries.reset()` (P10). The
+   web needs no such call, since its switch reloads the page; here a read
+   of the left account's books or films still in flight would otherwise
+   land after step 6 and count the next account's Books or Films trackers
+   from the left account's records (its `syncLibraryCount` runs over
+   whatever trackers the store then holds). So 14's `reset()` must drop
+   the reads in flight as well as the entries, and a read landing after it
+   must neither write its entry nor count (14 §3.9; the web's fault, §2.24).
 6. `store.initialize(did: did, handle: nil)`: the device store bound to
    `did`, its snapshot painted (or `.loading`), its queued ops laid over
    it (C-43), its ops counted, a resync started. The boot glue passes the
@@ -4936,7 +5156,9 @@ account at step 9 (the hub's rows 3, 4, 5 and 7; 11 C-197).
 **`forgetAccountOnDevice(_:)`** (another account signed out of, or a
 signed-out one forgotten): empty or the bound DID → nothing; `await
 leaving?(did, .forgotten)`; `store.forgetAccountOnDevice(did)`;
-`spaces.forgetCache(of: did)`.
+`spaces.forgetCache(of: did)`. The library store needs nothing here: it
+holds only the bound account's reads, dropped at every switch and
+sign-out, and never persists.
 
 **The account-change hub** (C-129). One hub carries every account
 change to every module that keeps anything per account: the app's
@@ -4983,7 +5205,9 @@ their rows of the hub (above): 13's `SocialCaches` and `AppViewTrust`,
 24's `SupportModel`, 20's and 25's Health halves, 21's widgets and
 intents, 22's caches and 11's shell. 00 §3.16's `init(store:spaces:device:)` gains
 `notifications:`, `toasts:`, `compose:`, `celebrations:` and
-`onboarding:`, all built before `auth` already.
+`onboarding:`, all built before `auth` already, and (P10) `libraries:`,
+14's `LibraryStore`, built with them; it is rebound the same way (its
+`reset()` at both paths above), not a row of the hub.
 
 ---
 
@@ -5026,7 +5250,10 @@ intents, 22's caches and 11's shell. 00 §3.16's `init(store:spaces:device:)` ga
    `cleanFieldPrivacy` and 09's `cleanRoutes`, the `entryMode` lock and
    `copyTracker`'s routes; `joinChallengeByClone`'s workout and units
    (§5.33; needs 07's metrics half and 09 for the workout clone, else port
-   the rest and leave that branch for 11c).
+   the rest and leave that branch for 11c). P9.3: `copyTracker`'s goal
+   restart needs 04's `GoalPace.hasPlan` and `restartedGoal` and
+   `Dates.dayStamp` (K2.2's wave 3; until then the copy keeps the goal as
+   it is and its rows in §5.33 wait).
 9. **Singletons**: `confirmSingleton`, preferences and `setUnits`, quick
    log (needs `utils/quicklog`), profile, progress, referral, onboarding
    seed (its groups through `createArea`, so after 11b, or with a plain
@@ -5053,8 +5280,12 @@ intents, 22's caches and 11's shell. 00 §3.16's `init(store:spaces:device:)` ga
     08's `splitRow` with routes): `TrackerStore+Import` (§1.22, §2.29):
     `routeWriteState`, `heldEntryRkeys`, `importWorkouts`. Tests: §5.36,
     and §5.32's import rows.
-12. **Connections** (needs `utils/connection.deriveEntries`, connectionService)
-    and **auto-share** (needs metrics, goals, shareLog, shareText, postService).
+12. **Connections** (needs `utils/connection.deriveEntries`, connectionService),
+    with P10's given records and `syncLibraryCount` (§5.20; no other
+    dependency: 14's library store calls it, not the reverse), and
+    **auto-share** (needs metrics, goals, shareLog, shareText, postService;
+    P9.3's goal trigger needs 04's `GoalEngine` with `countFromDay` and
+    `Dates.stampDay`, §5.15).
 13. **NotificationStore** (needs the Supabase notification service), with
     P9.1's `reset()` and its `initialize` dropping another DID's items.
 14. **App glue** (§3.9).
@@ -5066,6 +5297,9 @@ intents, 22's caches and 11's shell. 00 §3.16's `init(store:spaces:device:)` ga
     `CelebrationCenter.reset()`, then `StoreSignOut` (§3.10) over them,
     with `AccountChangeHandler` and the app's `AccountChangeHub` (its rows
     join as their modules are built). Tests: §5.37.
+14b. **Books and films' store half** (P10; needs 14's `LibraryStore`):
+    `StoreSignOut`'s `libraries:` and its two resets (§3.10). Tests: §5.37's
+    library rows; the library store's own are 14 §5.4.
 
 ---
 
@@ -5410,6 +5644,37 @@ a named DID; `space.putRecord` records descriptor writes. Client capability
 - `trigger: "record"`: prior max 5, log 6 → fires with event `record`; first
   ever log (prior max 0) → no fire.
 
+**The goal trigger with counting from a start** (P9.3, D-30; §2.12). No
+bench runs `maybeAutoShare`: computed with Node 22 from `trackerStore.js`
+at `7ad3c23`, bundled with the outbox, toasts and composer hand-off
+stubbed and the post's agent faked, `TZ=Europe/London`, en-US, the clock
+pinned to `2026-12-17T12:00:00Z`. Each tracker is `number`, `inputMethod:
+'value'`, `scale: 0` (D: `time`, `clock`), `share: { enabled: true,
+trigger: 'goal' }`; each step is a `logNumber(t, value, date:)` (D:
+`addTimeEntry`). "Latches" are `ShareLedger`'s milestone keys for the
+tracker after the step. The messages are 06's words (`logShareFigure`,
+06 §2.19; `accountabilityPost`, 06 §2.16); the store only passes them
+through. 06 §5.17 holds the same four posts (Pages since Dec 1 and since
+Dec 5, Steps with no period, Laps since Dec 17), computed.
+
+| Tracker, step | Composer (`firstRun: true`) / post | Latches |
+|---|---|---|
+| A "Pages": reach `sum` 3, `countFrom: 'start'`, `startDate 2026-12-01T12:00:00.000Z`; log 20 Nov = 5 (before the start) | nothing | none |
+| A: log 2 Dec = 1 | nothing | none |
+| A: log 3 Dec = 2 | composer: `Hit my goal on Pages since Dec 1: 3 of 3.` | `goal:2026-12-01` |
+| A: `markTrackerShared`, log 4 Dec = 1 | nothing | `goal:2026-12-01` |
+| A: `updateTracker(goal: startDate 2026-12-05T12:00:00.000Z)` (Start again) | nothing (an edit never shares) | `goal:2026-12-01` |
+| A: log 6 Dec = 1 | nothing (1 since 5 Dec) | `goal:2026-12-01` |
+| A: log 7 Dec = 2 | posted: `Hit my goal on Pages since Dec 5: 3 of 3.`; toast `Shared to Bluesky` (`success`, 2500) | `goal:2026-12-01`, `goal:2026-12-05` |
+| A: log 8 Dec = 1 | nothing | the same two |
+| B "Steps": reach `sum` 3, `startDate 2026-12-01T12:00:00.000Z`, `deadline 2026-12-31T12:00:00.000Z`, no `countFrom`; log 20 Nov = 5 | composer: `Hit my goal on Steps: 5 of 3.` (`goalReached` counts every entry) | `goal` |
+| B: `startDate` → `2026-12-05T12:00:00.000Z`, then log 6 Dec = 1 | nothing (a start on a goal counting everything never keys the latch) | `goal` |
+| C "Laps": reach `sum` 3, `countFrom: 'start'`, no `startDate` (made on 17 Dec); log 16 Dec = 5 | nothing (before `createdAt`'s day) | none |
+| C: log 17 Dec = 3 | composer: `Hit my goal on Laps since Dec 17: 3 of 3.` | `goal` (no `startDate`) |
+| D "Practice", `time`: reach `sum` 3600, `countFrom: 'start'`, `startDate 2026-12-03T12:00:00.000Z`; session 2 Dec 09:00–09:50Z | nothing | none |
+| D: session 3 Dec 09:00–09:30Z | nothing (1800 s since the start) | none |
+| D: session 4 Dec 09:00–09:40Z | composer: `Hit my goal on Practice.` | `goal:2026-12-03` |
+
 ### 5.16 Entry writers (store integration with a fake `StoreServices`)
 
 1. **Number upsert**: `logNumber(run, 5)` on 2026-10-18 → state entry
@@ -5522,7 +5787,12 @@ a named DID; `space.putRecord` records descriptor writes. Client capability
 5. `saveProgress` refused quietly (no toast) when unconfirmed.
 6. `markLevelClaimed(7.9)` → `claimedLevel: 7`; `-3` → 0.
 
-### 5.20 Connected-tracker sync (integration, `ConnectionDiff`)
+### 5.20 Connected-tracker sync (integration, `ConnectionDiff`; `ConnectedSyncTests`)
+
+Suite: `ConnectedSyncTests` in `Tests/TrackerKitTests/Store/` (00 §4.6):
+`syncConnectedTracker` and `syncLibraryCount` over the store with a fake
+`StoreServices`, every row of this section. The pure diff's own cases
+are `AutoEntryDiffTests` (00 C-9).
 
 Tracker `connection { collection "app.bsky.feed.post", connectedAt
 "2026-10-15T10:00:00.000Z" }` (local day 2026-10-15). Existing entries: manual
@@ -5539,6 +5809,43 @@ value 3.
 - History, capped, same derived → no deletes, `changed: 2`.
 - Tracker deleted while the source was being read → `{ ok: false }`, no ops.
 - Non-number tracker → `{ ok: false }`.
+
+**Books and films' count** (P10, D-31; `syncLibraryCount`, §2.11). No
+bench runs the store's half: computed with Node 22 from `trackerStore.js`
+at `7ad3c23`, bundled with the outbox and toasts stubbed,
+`TZ=Europe/London`, the clock pinned to
+`2026-12-17T12:00:00Z`. A Books tracker, `number`, `inputMethod: 'value'`,
+`scale: 0`, `connection: { ...libraryConnection('books'), connectedAt:
+"2026-12-01T10:00:00.000Z" }` (forward from 1 Dec). Bookhive rows, whole
+`{ uri: at://did:plc:me/buzz.bookhive.book/<k>, cid, value }`: `a`
+finished `2026-12-03T19:00:00.000Z`; `b` reading (`startedAt`
+`2026-12-01T19:00:00.000Z`); `c` finished `2026-11-20T08:00:00.000Z`; `d`
+finished `2026-12-03T22:30:00.000Z`. "Puts" are the entry ops queued.
+
+| Call | Result |
+|---|---|
+| signed out: `networkAccount()`; `syncLibraryCount(any, [])` | `null`; `{ ok: false }` |
+| signed in as `did:plc:me`: `networkAccount()` | `{ did: did:plc:me, agent }` (the store's agent) |
+| `syncLibraryCount(books, [a, b, c, d])` | `{ ok: true, capped: false, changed: 1 }`; one put: `date 2026-12-03`, `value 2`, `auto: true`, no `backfill`, `createdAt 2026-12-03T12:00:00.000Z` (`c`, before 1 Dec, is not counted forward) |
+| the same again | `{ ok: true, capped: false, changed: 0 }` |
+| then `[b, c, d]` (`a` gone) | `changed: 1`; the 3 Dec put now `value 1` |
+| the same rows' values (`[a, b, c, d].map(value)`) on a fresh Books tracker | as the whole rows: `changed: 1`, 3 Dec `value 2` |
+| `[null, { value: <a book finished 5 Dec> } (no uri), a]` on a fresh one | `changed: 1`, 3 Dec `value 1` (the null dropped; the item with no `uri` is read as a value, has no `status` of its own and counts nothing) |
+| a Books tracker with `backfilledAt "2026-12-02T10:00:00.000Z"` (history), `[a, b, c, d]`, `capped: true` | `{ ok: true, capped: true, changed: 2 }`: 20 Nov `value 1`, `backfill: true`, `createdAt 2026-11-20T12:00:00.000Z`; 3 Dec `value 2` |
+| then `[a, b]`, `capped: true` | `changed: 1` (3 Dec → 1; 20 Nov kept: a capped history sync only adds) |
+| then `[a, b]`, `capped: false` | `changed: 1`: 20 Nov deleted; the entries are `[3 Dec, 1]` |
+| an archived Books tracker; `records: nil`; records a JSON object, not an array (JS only: Swift's `[JSONValue]?` can't carry one) | `{ ok: false }`, nothing read or queued |
+| a tracker the store doesn't hold (passed whole) | `{ ok: false }` |
+| a `list` tracker carrying the same connection | `{ ok: false }` (not connectable) |
+| two calls for one tracker, the second made while the first is suspended (the JS's first suspension is the rkey hash) | the first `{ ok: true, capped: false, changed: 1 }`, the second `{ ok: false }` (`_syncing`). In Swift the rkey and the enqueue are synchronous (§3.3, §3.4), so a sync given its records has no suspension of its own: there the second call comes after the first returns and answers as the row "the same again", and `_syncing` guards a sync that reads its source |
+
+`check-library.mjs` L345 ("the count after a read: record values, never
+whole rows"; it pins `America/Los_Angeles`; the same under London):
+`deriveEntries` over the values of `[{ finished 2026-10-07T19:00:00.000Z },
+{ reading }]` with `libraryConnection('books')` at scale 0 →
+`[{ date: "2026-10-07", value: 1 }]`; over the whole rows → `[]` (which
+is why the store maps the rows to their values: whole rows would take
+every counted day away).
 
 ### 5.21 Snapshot
 
@@ -5586,6 +5893,8 @@ value 3.
 - Notifications: `unreadCount([t 100, t 200, t 300], lastSeen: 200)` → 1;
   `markAllRead` sets `lastSeen` to the newest ts; offline `refresh()` keeps
   items and sets `failed`.
+- Library (P10): `LibraryStoreTests` is 14's (14 §5.4); the count it
+  hands this store is §5.20's, and its resets §5.37's.
 
 The four groups below were computed at `71efad6` by driving the real
 `trackerStore.js`, bundled with esbuild exactly as
@@ -5998,6 +6307,44 @@ routes only on a workout (D-28)" groups (1633 passed).
 | `updateTracker(walks, { name: Walking, entryMode: generic, routes: public })` | `entryMode workout`, `routes { visibility: public }` |
 | `updateTracker(lifts, { entryMode: workout, routes: public })` | neither key |
 
+**A copy's goal** (P9.2, P9.3, D-30; §2.15). No bench runs `copyTracker`'s
+goal: computed with Node 22 from `trackerStore.js` at `7ad3c23`, bundled as
+above, `TZ=Europe/London`, the clock pinned to `2026-12-17T12:00:00Z`.
+`copyTracker(.number, record, nil)` unless said (the list row is `.list`);
+`day(k)` is `dayStamp(k)`, noon UTC. The goal is the same in state and in
+the outbox op in every row. Case 1's dates are `check-goal-pace.mjs` L507's
+("Start again: restartedGoal moves the plan") "not gone by: from today,
+whole months kept" row; L551 ("Start again: what it counts, and a goal with
+no plan") and L791 ("Start again: the goal it writes and the words beside
+it") hold `restartedGoal`'s other rules (04 §5).
+
+| Source record (`createdAt`, goal) | The copy's goal |
+|---|---|
+| `2025-12-20T10:00:00.000Z`; reach `sum` 24, `startDate day(2026-01-01)`, `deadline day(2026-12-31)`, checkpoints `[{ 12, day(2026-06-30), Halfway }, { 20 }]`, `countFrom: start` | `startDate 2026-12-17T12:00:00.000Z`, `deadline 2027-12-16T12:00:00.000Z`, checkpoints `[{ 12, 2027-06-16T12:00:00.000Z, Halfway }, { 20 }]`, `countFrom: start` kept |
+| `2026-10-01T09:00:00.000Z`; reach `sum` 24, `deadline day(2026-12-31)`, no `startDate` | `deadline 2027-03-16T12:00:00.000Z` (from 1 Oct, three whole months), `startDate 2026-12-17T12:00:00.000Z` |
+| `2026-10-05T09:00:00.000Z`; the same goal | `deadline 2027-03-14T12:00:00.000Z` (no whole months: moved 73 days), `startDate 2026-12-17T12:00:00.000Z` |
+| no `createdAt`; the same goal | `deadline 2026-12-31T12:00:00.000Z` (from today: not moved), `startDate 2026-12-17T12:00:00.000Z` |
+| `2026-10-01T09:00:00.000Z`; reach `sum` 30, `startDate day(2026-11-01)`, `deadline day(2026-11-30)` (gone by 17 days) | `startDate 2026-12-01T12:00:00.000Z`, `deadline 2026-12-31T12:00:00.000Z` (from the day after, its month kept) |
+| no `createdAt`; reach `sum` 30, `day(2026-01-01)` to `day(2026-06-30)` (gone by more than a month) | `startDate 2026-12-17T12:00:00.000Z`, `deadline 2027-06-16T12:00:00.000Z` |
+| `2026-01-10T09:00:00.000Z`; reach `sum` 100, `countFrom: start`, `startDate day(2026-03-01)`, no date or checkpoint (no plan) | `startDate 2026-12-17T12:00:00.000Z`, the rest as it was |
+| no `createdAt`; reach `mean` 80 (scale 1), `startDate day(2026-03-01)`, `deadline day(2027-03-01)` (an average never builds: no plan) | `startDate 2026-12-17T12:00:00.000Z`, `deadline 2027-03-01T12:00:00.000Z` kept |
+| no `createdAt`; reach `latest` `decrease` 750 (scale 1), no dates | as it was |
+| `.list`, `inputMethod: note`, `2026-11-01T09:00:00.000Z`; reach `basis: count` 30, `deadline day(2026-12-31)` | `deadline 2027-02-16T12:00:00.000Z` (from 1 Nov, two whole months), `startDate 2026-12-17T12:00:00.000Z` |
+| case 1 as Track this too: `source { uri: at://did:plc:mira/to.atpota.tracker.number/books, did: did:plc:mira, handle: mira.test }`, `visibility: public` | case 1's goal; `source` as given; `visibility public` |
+
+**A Books or Films tracker's copy** (P10, D-31; §2.11). Computed with
+Node 22 over the same bundle, `TZ=Europe/London` (scratch
+`r0203/cplib.mjs`; `connectedAt` checked against the run's clock): a
+`number` record, `inputMethod: 'value'`, `scale: 0`, `createdAt
+2026-01-02T10:00:00.000Z`, `connection: { ...libraryConnection(id),
+connectedAt: "2026-01-02T10:00:00.000Z", backfilledAt:
+"2026-01-03T10:00:00.000Z" }`.
+
+| Call | The copy's `connection` |
+|---|---|
+| Books: `copyTracker(.number, record, nil)` (Duplicate); with `source { uri: at://did:plc:mira/to.atpota.tracker.number/books, did: did:plc:mira, handle: mira.test }`, `visibility: public` (Track this too) | keys `collection`, `metric`, `dateField`, `filters`, `connectedAt`; `connectedAt` the clock's now; no `backfilledAt`; 14's `libraryOf` reads `books` |
+| Films: the same two | the same keys; `libraryOf` reads `films` |
+
 ### 5.34 The units viewer and `setUnits` (computed; `UnitsViewerTests`)
 
 The bundled store against a fake agent (every singleton `RecordNotFound`,
@@ -6190,6 +6537,16 @@ Design rows (no JS counterpart), over a fake `StoreServices`, a
 | `resetAfterSignOut(carryOn: true)` with B bound, then `switchStores(to: ME)` | `leaving(B, .signedOut)`; B's snapshot file and device keys gone, `tracker-spaces-B` gone, B's ops kept; ME painted from its file, the space clock back; no second `leaving` (nothing bound), then `arrived(ME)` |
 | `forgetAccountOnDevice(B)` with ME bound | `leaving(B, .forgotten)`; B's file, device keys and spaces cache gone; ME untouched; no `arrived` |
 | `deviceClock(of: B)` after it | false |
+
+P10's library rows (design rows; the web reloads on a switch, so it has
+no counterpart; 14's `LibraryStore` over a fake library service whose
+reads are held until answered):
+
+| Step | Expected |
+|---|---|
+| ME bound, Books read (`ready`); `resetAfterSignOut(carryOn: false)` | `libraries.reset()` after `spaces.reset(forgetCache: true)` and before `settleSignOut`; Books' entry for ME gone (`idle`, no records) |
+| ME bound, ME's Books read held; `switchStores(to: "did:plc:b")`, B holding a Books tracker; then the held read answered with ME's records | `libraries.reset()` at step 5, before B is initialized; after the answer: no entry for ME or B written, `syncLibraryCount` never called, no entry op of B's queued |
+| ME bound, Books read; `forgetAccountOnDevice(B)` | the library store untouched (ME's Books entry still `ready`) |
 
 ---
 
@@ -7069,3 +7426,122 @@ Build plan (README):
   `AccountChangeHandler` protocol and the app's `AccountChangeHub`) with
   02 §5.37. 11's in-process swap item follows it; each module's handler
   (K3.7's Health clean-up among them) joins the hub with that module.
+
+### Update (2026-12-17: web 7ad3c23, #177's rest and #176)
+
+Read against `git diff 2ac5180 7ad3c23 -- src/state` (`trackerStore.js`
+6159 → 6199; `libraryStore.js` new, 125 lines) and
+`src/hooks/useAuth.js` (its `resetLibraries()`), for packet 02: #177's
+rest (P9.2, P9.3, D-30: the goal trigger and a copy's goal) and #176
+(P10, D-31: the library count and the small library store). Each item
+was checked against main at `7ad3c23`; the whole `trackerStore.js` diff
+is the five hunks carried here. No bench runs the store's halves, so the
+new rows were computed with Node 22 (`/opt/node22/bin/node`,
+`TZ=Europe/London`, en-US, the clock pinned to `2026-12-17T12:00:00Z`)
+from an esbuild bundle of `trackerStore.js` at `7ad3c23`, the outbox,
+toasts and the composer hand-off stubbed, the post's agent faked.
+
+| Section | Change | Rests on |
+|---|---|---|
+| Front matter | Web baseline `7ad3c23`; `trackerStore.js` 6199 lines; `libraryStore.js`'s row (owner 14). | `wc -l` at `7ad3c23` |
+| 0 | Item 14 (new): Books and films. | `trackerStore.js`, `libraryStore.js` |
+| 1.6 | `syncConnectedTracker`'s `records` and `capped`; `syncLibraryCount` and `networkAccount` (new rows). | `trackerStore.js` |
+| 1.11 | `copyTracker`'s row: a goal's plan restarts. | `trackerStore.js` |
+| 1.17 | `libraryStore.js` (new; 14 owns it): its state, where it meets this store, `resetLibraries`. | `libraryStore.js`, `useAuth.js` |
+| 2.11 | Given records; `syncLibraryCount`; `networkAccount` and its callers. | `trackerStore.js`, `library.js` |
+| 2.12 | The goal trigger: `countFrom: 'start'` read by `deriveGoalStatus`, the latch `goal:<start day>` for a goal counting from a `startDate`; in Swift 04's `GoalEngine.deriveGoalStatus` with `clock.now()` and `Dates.stampDay`. | `trackerStore.js`, `goals.js`, `metrics.js` |
+| 2.15 | `copyTracker`: a goal with a plan restarts from the source record's `createdAt` (`restartedGoal`); any other `startDate` moves to today; which goals have no plan; in Swift 04's `GoalPace.hasPlan`, `restartedGoal` read as `?? goal`, and `Dates.dayStamp`. | `trackerStore.js`, `goalPace.js` |
+| 2.24 | The library bullet: never persisted; the web's three faults. | `libraryStore.js` |
+| 2.30 | Sign-out: `resetLibraries()` after `resetSpaces`. | `useAuth.js` |
+| 3.1 | `+Connections` holds `syncLibraryCount`; `Store/LibraryStore.swift` listed (owner 14). | names list |
+| 3.3 | The pure utilities gain 04's `GoalPace.hasPlan`, `GoalPace.restartedGoal`, `Dates.dayStamp` and `Dates.stampDay`. | 04 §3 |
+| 3.4 | `syncConnectedTracker(_:history:records:capped:)`, `syncLibraryCount(_:records:capped:)`; `networkAccount` is `did`. | `trackerStore.js` |
+| 3.8 | `LibraryStore`'s place (14 §3.9) and what this spec needs of it, `@MainActor` among it. | `libraryStore.js` |
+| 3.9 | Sign-out bullet: `libraries.reset()`. | `useAuth.js` |
+| 3.10 | `StoreSignOut.init` gains `libraries:`; `libraries.reset()` at sign-out step 4 and switch step 5 (a switch's read in flight would count the next account's trackers from the left one's records); nothing at forget; the composition paragraph. | `useAuth.js`, `libraryStore.js`; Swift difference |
+| 4 | Step 8 (the copy's goal needs 04's `GoalPace`), step 12 (given records; the goal trigger needs 04's `countFromDay`), step 14b (new). | — |
+| 5.15 | The goal trigger with counting from a start: 15 rows, computed. | `trackerStore.js` at `7ad3c23`; Node 22 |
+| 5.20 | Books and films' count: 14 rows, computed; `check-library.mjs` L345's two rows; the JS-only cases marked (a JSON object for `records`, the overlap of two calls). | `trackerStore.js` at `7ad3c23`; `check-library` L345 |
+| 5.22 | The library store's tests are 14's. | — |
+| 5.33 | A copy's goal: 11 rows, computed (row 1 is `check-goal-pace.mjs` L507's "not gone by" row). | `trackerStore.js` at `7ad3c23`; `check-goal-pace` L507 |
+| 5.37 | Three design rows for the library store's resets. | design |
+| 1.11 | Reconcile: `copyTracker`'s row says a plan's dates move from its `startDate`, else the source's `createdAt`, and that a connection, a library's too, is re-stamped. | `trackerStore.js#copyTracker`, `goalPace.js#restartedGoal` (`from`) |
+| 2.11 | Reconcile: a Books or Films tracker's copy keeps its library (`libraryOf` reads no stamp) and counts from now (12 §9.3). | `trackerStore.js#copyTracker`, `library.js#libraryOfConnection`; Node 22 (`r0203/cplib.mjs`) |
+| 2.15 | Reconcile: the Swift calls named as 04 §3.12 declares them, `hasPlan(_:_:cal:)` (the one-goal overload reads the same `value.goal`) and `restartedGoal(_:now:countFrom:cal:)` with `countFrom` nil, over a `TrackerRef` built from `fields`; the restart counts from the source record's `createdAt` when the goal has no `startDate` (confirmed against the JS and §5.33's rows 2 and 3). | 04 §3.12; `kinds.js#goalOf`, `trackerStore.js#copyTracker` |
+| 3.7 | Reconcile: 14's `LibraryStore` is `@MainActor`. | 14 §3.9 |
+| 3.8 | Reconcile: `LibraryStore`'s API listed as 14 §3.9 declares it; the records handed over as `LibraryRecord.json`; why awaiting `syncLibraryCount` holds nothing open (given records: no read, a synchronous enqueue, the drain on its own timer). | 14 §3.9; §3.3, §3.5, §3.6, §5.20 |
+| 3.9 | Reconcile: the library store's live environment, wired from this store (`did` with `client.agent(as:)`, `ConnectivityProvider`, `trackers`, `syncLibraryCount`, the clock). | 14 §3.9; 03 §3.4 (`agent(as:)` nonisolated) |
+| 5.33 | Reconcile: a Books or Films tracker's copy, 2 rows, computed. | `trackerStore.js` at `7ad3c23`; Node 22 (`r0203/cplib.mjs`) |
+| 5.15 | Reconcile: the goal's posts cite 06 §2.19 (`logShareFigure`), §2.16 (`accountabilityPost`) and §5.17, which holds the same four posts; the four recomputed, the same. | 06 §2.16, §2.19, §5.17; `shareLog.js`, `shareText.js` at `7ad3c23`; Node 22 (`f02/js/posts.mjs`) |
+| 5.20 | Reconcile: the suite is `ConnectedSyncTests` (`Tests/TrackerKitTests/Store/`), as 00 §4.6 lists it; `AutoEntryDiffTests` keeps the pure diff. | 00 §4.6, C-9 |
+| 2.2 | Reconcile: `findSessionConflicts` counts time sessions only (a `trackerKind` other than `time`, or a `fields` array, is skipped), and its order is C-19's and C-20's; the paragraph said it did not filter by `trackerKind`. | `analytics.js#findSessionConflicts` lines 359 to 386 at `7ad3c23`; 04 §2.8.1, §3.4 |
+| 3.1 | Critic (2026-12-18): the `+Connections` line no longer lists `networkAccount`, which Swift has none of; it says `did` stands in (§3.4). | §1.6, §3.4; 14 §3.8; 00 §4.1 |
+| 3.1, 3.2 | Critic (2026-12-18): `StoreTypes.swift` declares no `SessionConflict`: the type, with its nested `Stop`, is 04's (`Util/Analytics/Analytics.swift`, built at K2.2 wave 1), and `timerConflicts` holds it; a second public type of the name would not compile in TrackerKit. | 00 §3.16, §4.1, §5, C-20; `Analytics.swift` at `cbf4c1d3` |
+| 3.1, 3.2 | Critic (2026-12-18): `StoreTypes.swift` declares neither `ToastKind` nor `HapticKind`. `ToastKind` is `Store/ToastCenter.swift`'s (00 §3.12), and that file's line names it; `HapticKind` is 05's `HapticIntent` (`Util/Platform/HapticIntent.swift`), which the store's `haptic` closure (§3.4) takes. A copy here would put two public enums of one name in TrackerKit. | 00 §3.12, §3.13, §4.1 (the StoreTypes and `HapticIntent` rows), §5 (`HapticKind` → `HapticIntent`) |
+| 3.1, 3.8 | Critic (2026-12-18): §3.8 declares `ToastKind` and `ToastAction` at file level in `Store/ToastCenter.swift`, beside `ToastCenter`, copied from 00 §3.12: `ToastAction` is not nested in the class and has `public init(label:perform:)`, so the app and 05's toast closures name it unqualified and another module can build one. §3.1's `ToastCenter.swift` line names both. Type-checked with `swiftc` 6.4.1 `-swift-version 6`: a second module builds a `ToastAction`, pushes it and runs it. | 00 §3.12, §3's preamble (a `public init` for what another module constructs); 05 §3.3 |
+| 3.8 | Critic (2026-12-18): `ToastCenter` declares `public init()` as 00 §3.12 does, so the app can construct it; the block's first comment says each of its classes has an explicit `public init`, as 00 §3's preamble lists them (their parameters are not fixed here). Type-checked with `swiftc` 6.4.1 `-swift-version 6`: a second module builds `ToastCenter()` and pushes a toast; without the `init`, "'ToastCenter' initializer is inaccessible due to 'internal' protection level". | 00 §3.12, §3's preamble |
+
+A second reading recomputed every added row with the same set-up
+(§5.15's 15, §5.20's 14 and L345's two, §5.33's 11) and ran
+`check-library.mjs` (119 pass, under `America/Los_Angeles` as it pins)
+and `check-goal-pace.mjs`; none differed. It also put a latest reading
+going down with a By when through the copy (its plan restarts: a By when
+of 31 Dec moves to 16 Mar, `startDate` today) and a reading with a daily
+cadence (no plan: only its `startDate` moves), which §2.15's sentence on
+goals with no plan now follows.
+
+What the packet had wrong or left out, followed from the code:
+
+- 176-02-sync: `syncLibraryCount` also answers `{ ok: false }` through
+  `syncConnectedTracker`'s own guards (a tracker the store doesn't hold,
+  one not a connected `number` tracker, a sync of it already running);
+  and it is the library store's `countAll`, not `syncLibraryCount`, that
+  skips space trackers (§2.11).
+- 176-02-small-store: the web resets the library store only at sign-out;
+  the port must also reset it at a switch, or a read in flight lands on
+  the next account (§3.10 step 5).
+
+Reconcile items checked and left: `useJoinedChallenge` is a hook in
+`src/hooks/`, outside this spec's `src/state/` scope; 11 §3.8 carries its
+`Groups.phaseOf` (05 §2.10.9 names the wrong owner). `syncLibraryCount`
+handing `deriveEntries` record values (check-library L349's source check)
+is §2.11 and §5.20 already. `syncConnectedTracker`'s optional `records`
+and `capped`, `syncLibraryCount` and `networkAccount` are §1.6, §2.11 and
+§3.4 already, as 20 §7.3 and 21 §6.3 cite them; §5.37's library rows are
+the ones 14 §5.4 cites.
+
+### For 00 and the README
+
+- 00 §3.16 and §4.1 (`Store/StoreSignOut.swift`):
+  `init(store:spaces:device:notifications:toasts:compose:celebrations:onboarding:libraries:)`
+  (P10; 14's `LibraryStore`, built with the other leaf stores in
+  `AppContainer.live()`). C-127's text names the `init` too.
+- 00 §4.1: `Store/LibraryStore.swift` is 14's (14 §3.9); 02 §3.1 lists
+  it. `Store/TrackerStore+Connections.swift` gains `syncLibraryCount`
+  and `syncConnectedTracker`'s `records:`/`capped:`. No new 02 file.
+- 00 §4.6: the new rows go in `SharingStoreTests` (§5.15),
+  `TrackerWritesTests` (§5.33) and `StoreSignOutTests` (§5.37). §5.20's
+  rows (the old ones too) are `ConnectedSyncTests` in
+  `Tests/TrackerKitTests/Store/`, which 00 §4.6 lists
+  (`AutoEntryDiffTests` is the pure diff).
+- No new ruling and no new owner question.
+- Build plan: K3.5's copy (§4 step 8) restarts a goal's plan once
+  K2.2's wave 3 has 04's `GoalPace.hasPlan`, `restartedGoal` and
+  `Dates.dayStamp`. K3.6's connections (§4 step 12) take
+  `syncLibraryCount` and the given records, and its auto-share's goal
+  trigger waits on the same wave (`GoalEngine.countFromDay`,
+  `Dates.stampDay`). K3.6's several-accounts item takes `StoreSignOut`'s
+  `libraries:` once 14's `LibraryStore` exists (§4 step 14b).
+- 00 §7 C-127 (what `switchStores(to:)` clears) and C-47 (what
+  `StoreSignOut` runs over) gain the library store: `libraries.reset()`
+  at a sign-out and at a switch, nothing at forget (§3.10).
+- For 14: `LibraryStore.reset()` must drop the entries and every read in
+  flight, and a read landing after it must neither write its entry nor
+  call `syncLibraryCount` (§3.10 step 5; the web's fault, §2.24). It
+  reads the account from `TrackerStore.did` (no `networkAccount` in
+  Swift) and counts through `syncLibraryCount(_:records:capped:)`,
+  passing whole rows as JSON objects `{ uri, cid, value }` or their
+  values.
+- For 06: the posts in §5.15 (`Hit my goal on Pages since Dec 1: 3 of
+  3.`) are `logShareFigure`'s words for a goal counting from a start; 06
+  owns them, and 06 §2.19 and §5.17 carry them.

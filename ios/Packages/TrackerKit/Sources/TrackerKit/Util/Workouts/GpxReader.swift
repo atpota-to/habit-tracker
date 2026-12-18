@@ -63,11 +63,13 @@ public enum GpxReader {
         /// The current text, entity-decoded, as UTF-8.
         var text: [UInt8] = []
 
-        // What `token(at:)` has already learnt. The JS's expression tries
-        // each `<` against the rest of the text, so a file of unclosed
-        // `<!--` or `<a ` takes time quadratic in its length on the web
-        // (hours for a few MiB); the matches are the same here, but no
-        // search runs twice over the same bytes for the same answer.
+        // What `token(at:)` has already learnt. The expression whose
+        // matches this finds (the one in `routeParse.js`'s `gpxTokenizer`
+        // comment) tries each `<` against the rest of the text, so run as an
+        // expression a file of unclosed `<!--` or `<a ` takes time quadratic
+        // in its length (hours for a few MiB); the web's scanner and this
+        // one find the same matches, and no search runs twice over the same
+        // bytes for the same answer (09 §2.2.2).
         /// The last answer of each terminator's search: `find(term, from:)`.
         var cdataEnd = Found(), commentEnd = Found(), piEnd = Found(), declarationEnd = Found()
         /// The earliest position from which no `"` (`'`) follows.
