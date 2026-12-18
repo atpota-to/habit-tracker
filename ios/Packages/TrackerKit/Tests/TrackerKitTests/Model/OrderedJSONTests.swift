@@ -221,4 +221,16 @@ import Testing
         #expect(try TrackerJSON.decode(Data(#"{"a":1,"a":2}"#.utf8)) == ["a": 2])
         #expect(throws: OrderedJSON.ParseError.self) { try TrackerJSON.decode(Data("{".utf8)) }
     }
+
+    /// A negative zero reads as `.int(0)` through both decoders, where
+    /// `JSON.parse` keeps -0 (01 §4.2); `encode` writes `.double(-0.0)` as
+    /// `0`, as `JSON.stringify(-0)` does.
+    @Test func negativeZeroReadsAsZero() throws {
+        for doc in ["-0", "-0.0", "-0e5"] {
+            #expect(try TrackerJSON.decode(Data(doc.utf8)) == .int(0), "\(doc)")
+            #expect(try TrackerJSON.decoder.decode(JSONValue.self, from: Data(doc.utf8)) == .int(0), "\(doc)")
+        }
+        #expect(try TrackerJSON.decode(Data(#"{"min":-0}"#.utf8)) == ["min": .int(0)])
+        #expect(String(decoding: try TrackerJSON.encode(.double(-0.0)), as: UTF8.self) == "0")
+    }
 }

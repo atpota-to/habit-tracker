@@ -806,9 +806,10 @@ public enum GoalPace {
 
         // The line: the start, each checkpoint dated inside the plan (never
         // turning back: a running best, the stricter of two on one day), the
-        // end. An origin, end or today that doesn't parse (today only before
-        // the year 1000, whose key the JS's `dayKey` doesn't pad) draws no
-        // line and leaves no pace (C-237); a checkpoint's that doesn't merges
+        // end. An origin, end or today that doesn't parse (today outside the
+        // years 1000 to 9999, where the JS's `dayKey` writes a year that
+        // isn't four digits) draws no line and leaves no pace (C-237); a
+        // checkpoint's that doesn't merges
         // into the point before it, as the JS's NaN `x` does, which carries
         // no NaN.
         func better(_ a: Double, _ b: Double) -> Double { down ? jsMin(a, b) : jsMax(a, b) }

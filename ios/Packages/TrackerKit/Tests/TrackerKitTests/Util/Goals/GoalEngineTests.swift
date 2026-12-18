@@ -774,7 +774,8 @@ import Testing
         #expect(up == GoalStatus(type: "reach", met: true, progress: 0, current: 0, target: -3.6,
                                  direction: "increase", label: "0 / -3.6"))
         #expect(up.progress?.sign == .plus)
-        // A -0 read from the record stays -0 in the shape, as in the JS.
+        // A -0 built in code stays -0 in the shape, as the JS keeps a parsed
+        // one (a -0 decoded from JSON is `.int(0)` here, 01 §4.2).
         let range = Self.status(Self.t("number", ["scale": 1, "goal": ["type": "range", "min": .double(-0.0), "max": 5]]),
                                 [Self.e(Self.oct(18), .double(-0.0))])
         #expect(range == GoalStatus(type: "range", met: true, progress: 1, current: 0, min: 0, max: 0.5,

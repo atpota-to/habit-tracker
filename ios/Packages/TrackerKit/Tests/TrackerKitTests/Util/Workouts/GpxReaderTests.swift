@@ -285,9 +285,10 @@ import Testing
         #expect(problem("<gpx><trk></trkseg></trk></gpx>") == .damaged)
     }
 
-    /// Text where every `<` fails to match: the web's expression retries each
-    /// against the rest (Node 22 takes 20 s on 300 KB of the last row, and
-    /// hours on a few MiB); the reader remembers what its searches found, so
+    /// Text where every `<` fails to match: the expression the reader's
+    /// matches follow retries each against the rest (Node 22 takes 20 s on
+    /// 300 KB of the last row, and hours on a few MiB; the web reads it with
+    /// a linear scanner since #179); the reader remembers what its searches found, so
     /// a MiB of each reads in milliseconds, with the same answer (damaged:
     /// Node, at 1,200 bytes a row). K2.1c's verification.
     @Test func unmatchedTextIsLinear() throws {

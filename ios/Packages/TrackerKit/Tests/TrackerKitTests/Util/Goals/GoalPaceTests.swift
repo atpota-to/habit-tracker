@@ -1022,6 +1022,9 @@ import Testing
         #expect(p.end == .init(day: "0100-12-31", value: 24))
         #expect(p.baseline == 4 && p.current == 4)
         #expect(p.points.isEmpty && p.t == 0 && p.pace == nil)
+        // No pace, so no `past`: Start again is not offered (C-237), where
+        // the JS's `past` offers it.
+        #expect(!GoalPace.canStartAgain(p))
     }
 
     /// Start again from a plan in the year 50: `new Date(50, m, 1)` is in
