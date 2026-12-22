@@ -6,9 +6,8 @@
 // (`+Measures`), a form's columns and totals (`+Columns`), who can see a
 // column and a workout's routes (`+Privacy`), the ideas, the preview and the
 // goal's words (`+Preview`), and a stored tracker as a draft with its locks
-// and its patch (`+Settings`).
-//
-// The areas a tracker can join (`folderChoices`) are 08's `Areas` to build.
+// and its patch (`+Settings`). Which folders are areas, and whether a tracker
+// may join one, are `Areas`' rules.
 
 import Foundation
 
@@ -551,6 +550,26 @@ public enum TrackerForm {
         .group: "A tracker in a group’s space can’t be in an area.",
         .personal: "Your private space isn’t available here, so this tracker can’t join an area.",
     ]
+
+    /// `folderChoices(folders, { tracker, inSpace, partSpace })`: the areas a
+    /// tracker can be in, public folders only, never a group's descriptor. A
+    /// public tracker any of them; one in the personal space only while its
+    /// areas' part can be written (`partSpace`, the personal space, passed
+    /// where `Areas.areaPartGate` is `.ready`); one in a group's space none.
+    /// Without a tracker, `inSpace` says where New tracker's draft goes.
+    public static func folderChoices(_ folders: [FolderRef], tracker: TrackerRef? = nil, inSpace: DraftSpace = .none,
+                                     partSpace: String? = nil) -> [FolderRef] {
+        let can: Bool = if let tracker {
+            Areas.canJoinArea(tracker, partSpace: partSpace)
+        } else {
+            switch inSpace {
+            case .none: true
+            case .personal: FieldPrivacy.isPersonalSpaceURI(partSpace)
+            case .group, .unknown: false
+            }
+        }
+        return can ? Areas.areaFolders(folders) : []
+    }
 
     // MARK: - Check-ins (2.3.15)
 
