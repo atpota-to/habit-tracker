@@ -35,17 +35,18 @@ struct GroupsRailCard: View {
         }
     }
 
-    private func row(_ entry: ChallengeEntry, _ strip: StripReading) -> some View {
+    private func row(_ entry: ChallengeEntry, _ strip: ChallengeRowReading) -> some View {
         var value: ListRowValue?
-        if case .standing(let s) = strip.figure { value = ListRowValue(strong: s.strong, s.rest.isEmpty ? "" : " \(s.rest)") }
+        if case .standing(let s) = strip.value { value = ListRowValue(strong: s.strong, s.rest.isEmpty ? "" : " \(s.rest)") }
         return ListRow(
             title: entry.name, subtitle: entry.space == nil ? nil : "Group challenge", value: value, chevron: false,
             target: .perform { router.openChallenge(entry.uri, value: entry.challenge.challenge) }, size: .md
         ) {
             RowIcon(icon: ConceptIcon(strip.glyph), color: strip.color, size: .s32)
         } trailing: {
-            if strip.figure == .loading { SkeletonBlock(width: .points(56), height: 14).padding(.trailing, 6) }
+            if strip.value == .loading { SkeletonBlock(width: .points(56), height: 14).padding(.trailing, 6) }
         }
+        .opens(.challenge(uri: entry.uri))
     }
 
     private func row(_ group: FriendsGroup) -> some View {
@@ -56,6 +57,7 @@ struct GroupsRailCard: View {
         ) {
             RowIcon(icon: .lock, size: .s32, tone: .neutral)
         }
+        .opens(.group(uri: group.uri))
     }
 
     private var none: some View {

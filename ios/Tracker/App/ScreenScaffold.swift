@@ -15,6 +15,7 @@ import TrackerKit
 
 struct ScreenScaffold<Content: View, Actions: View>: View {
     private let title: String
+    private let spokenTitle: String?
     private let kicker: String?
     private let description: String?
     private let isRoot: Bool
@@ -26,6 +27,8 @@ struct ScreenScaffold<Content: View, Actions: View>: View {
     @Environment(\.layoutMode) private var layout
 
     /// - Parameters:
+    ///   - spokenTitle: The title as VoiceOver reads it, where the drawn one
+    ///     leaves something out: "History, Run". A page further in only.
     ///   - isRoot: A place's own page; false for a page further in.
     ///   - sceneTitle: What the page calls itself in the app switcher, when its
     ///     title doesn't say where you are.
@@ -33,11 +36,13 @@ struct ScreenScaffold<Content: View, Actions: View>: View {
     ///   - wide: Uses the whole width on iPad.
     ///   - actions: Up to two 44-point buttons, right of a place's title.
     init(
-        _ title: String, kicker: String? = nil, description: String? = nil, isRoot: Bool = true, sceneTitle: String? = nil,
+        _ title: String, spokenTitle: String? = nil, kicker: String? = nil, description: String? = nil, isRoot: Bool = true,
+        sceneTitle: String? = nil,
         saysSync: Bool = true, wide: Bool = false, @ViewBuilder content: () -> Content,
         @ViewBuilder actions: () -> Actions = { EmptyView() }
     ) {
         self.title = title
+        self.spokenTitle = spokenTitle
         self.kicker = kicker
         self.description = description
         self.isRoot = isRoot
@@ -54,7 +59,7 @@ struct ScreenScaffold<Content: View, Actions: View>: View {
                 if isRoot {
                     TabRootHeader(title, kicker: kicker, description: description, saysSync: saysSync) { actions }
                 } else {
-                    SubPageHeader(title, kicker: kicker, description: description)
+                    SubPageHeader(title, spokenTitle: spokenTitle, kicker: kicker, description: description)
                 }
                 PageBody(wide: wide) { content }
                     .padding(.top, Space.s6)
@@ -62,6 +67,8 @@ struct ScreenScaffold<Content: View, Actions: View>: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+        // A row's `.swipeActions` work in it, as they do in a list.
+        .swipeActionsContainer()
         .background(layout == .phone ? Palette.page : Palette.canvas)
         if isRoot {
             page.placePage(title, sceneTitle: sceneTitle)
@@ -123,12 +130,14 @@ struct TabRootHeader<Actions: View>: View {
 /// The top of a page further in, under the system's bar.
 struct SubPageHeader: View {
     private let title: String
+    private let spokenTitle: String?
     private let kicker: String?
     private let description: String?
     @Environment(\.layoutMode) private var layout
 
-    init(_ title: String, kicker: String? = nil, description: String? = nil) {
+    init(_ title: String, spokenTitle: String? = nil, kicker: String? = nil, description: String? = nil) {
         self.title = title
+        self.spokenTitle = spokenTitle
         self.kicker = kicker
         self.description = description
     }
@@ -142,13 +151,14 @@ struct SubPageHeader: View {
     }
 
     private func words(_ role: TypeRole) -> some View {
-        HeaderWords(title: title, kicker: kicker, description: description, role: role)
+        HeaderWords(title: title, spokenTitle: spokenTitle, kicker: kicker, description: description, role: role)
             .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
 private struct HeaderWords: View {
     let title: String
+    var spokenTitle: String?
     let kicker: String?
     let description: String?
     let role: TypeRole
@@ -157,6 +167,7 @@ private struct HeaderWords: View {
         VStack(alignment: .leading, spacing: 2) {
             if let kicker { Text(verbatim: kicker).type(.secondary, weight: .semibold).foregroundStyle(Palette.dim) }
             Text(verbatim: title).type(role).foregroundStyle(Palette.ink)
+                .accessibilityLabel(Text(verbatim: spokenTitle ?? title))
                 .accessibilityAddTraits(.isHeader).accessibilityHeading(.h1)
                 .pageTitle()
             if let description {

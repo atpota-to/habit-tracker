@@ -8,35 +8,15 @@
 import SwiftUI
 import TrackerKit
 
-struct StripReading {
-    enum Figure: Equatable {
-        /// Its board is still being read: no figure yet, rather than your own
-        /// that turns into a rank a moment later.
-        case loading
-        case standing(Groups.Standing)
-        case none
-    }
-
-    var figure: Figure
-    var color: TrackerLabel
-    var glyph: GlyphName
-
-    /// "3rd of 6"; nil while there is nothing to read.
-    var words: String? {
-        guard case .standing(let s) = figure else { return nil }
-        return s.rest.isEmpty ? s.strong : "\(s.strong) \(s.rest)"
-    }
-}
-
 struct StripChallenge<Content: View>: View {
     private let entry: ChallengeEntry
     private let now: Date
-    private let content: (StripReading) -> Content
+    private let content: (ChallengeRowReading) -> Content
     @State private var model: ChallengeBoardModel
     @Environment(\.storeClock) private var clock
     @Environment(TrackerStore.self) private var store
 
-    init(_ entry: ChallengeEntry, cx: SocialContext, now: Date, @ViewBuilder content: @escaping (StripReading) -> Content) {
+    init(_ entry: ChallengeEntry, cx: SocialContext, now: Date, @ViewBuilder content: @escaping (ChallengeRowReading) -> Content) {
         self.entry = entry
         self.now = now
         self.content = content
@@ -53,22 +33,12 @@ struct StripChallenge<Content: View>: View {
             }
     }
 
-    private var reading: StripReading {
-        let v = entry.challenge.challenge, tracker = entry.tracker(in: store)
-        let subject = tracker.map { TrackerGlyph.name(for: $0) } ?? TrackerGlyph.name(for: TrackerGlyph.challengeAsTracker(v))
-        return StripReading(
-            figure: figure(v, tracker), color: entry.color(in: store),
-            glyph: GlyphName(rawValue: Groups.challengeGlyph(v, trackerGlyph: subject.rawValue)) ?? .trophy)
-    }
-
-    private func figure(_ v: ChallengeValue, _ tracker: TrackerRef?) -> StripReading.Figure {
-        guard entry.joined else { return .none }
-        let board = model.board
-        guard !board.loading else { return .loading }
-        let standing = Groups.standingFor(
-            v: v, status: board.status, board: board.ranked.count > 1 ? board.ranked : nil, entries: tracker.map { store.entries(for: $0.uri) },
-            now: now, cal: clock.cal, locale: clock.locale, viewer: store.unitsViewer)
-        return standing.map(StripReading.Figure.standing) ?? .none
+    private var reading: ChallengeRowReading {
+        let tracker = entry.tracker(in: store)
+        return ChallengeRowReading(
+            entry.challenge, tracker: tracker, joined: entry.joined, board: model.board, entries: tracker.map { store.entries(for: $0.uri) },
+            trackers: store.trackers, now: now, words: DateWords(locale: clock.locale, cal: clock.cal), cal: clock.cal,
+            viewer: store.unitsViewer)
     }
 }
 
@@ -79,7 +49,6 @@ extension ChallengeEntry {
     }
 
     @MainActor func color(in store: TrackerStore) -> TrackerLabel {
-        TrackerLabel(rawValue: Groups.challengeColor(
-            challenge, tracker: Groups.colorTrackerFor(challenge, tracker: tracker(in: store), trackers: store.trackers))) ?? .grey
+        ChallengeRowReading.color(challenge, tracker: tracker(in: store), trackers: store.trackers)
     }
 }

@@ -87,19 +87,19 @@ struct GroupsSpaceNote: View {
 
 private struct ChallengeCard: View {
     let entry: ChallengeEntry
-    let strip: StripReading
+    let strip: ChallengeRowReading
     @Environment(AppRouter.self) private var router
 
     var body: some View {
         let kicker = [entry.space == nil ? entry.kind : "Group", entry.when].filter { !$0.isEmpty }.joined(separator: " · ")
         let palette = strip.color.palette
-        StripCard(label: [kicker, entry.name, strip.words ?? ""], fill: palette.solid, ink: palette.onSolid, isSolid: true) {
+        StripCard(label: [kicker, entry.name, strip.value == .notJoined ? "" : strip.spokenValue], fill: palette.solid, ink: palette.onSolid, isSolid: true) {
             router.openChallenge(entry.uri, value: entry.challenge.challenge)
         } words: {
             Text(verbatim: kicker).type(.micro).lineLimit(1)
             CardName(entry.name)
         } foot: {
-            switch strip.figure {
+            switch strip.value {
             case .loading: SkeletonBlock(width: .points(72), height: 28, radius: 8)
             case .standing(let s):
                 HStack(alignment: .firstTextBaseline, spacing: 5) {
@@ -107,10 +107,11 @@ private struct ChallengeCard: View {
                     Text(verbatim: s.rest).type(.secondary, weight: .bold).layoutPriority(-1)
                 }
                 .lineLimit(1)
-            case .none: EmptyView()
+            case .nothing, .notJoined: EmptyView()
             }
         }
         .trackerLabel(strip.color)
+        .opens(.challenge(uri: entry.uri))
     }
 }
 
@@ -132,6 +133,7 @@ private struct GroupCard: View {
         } foot: {
             if !members.isEmpty { Text(verbatim: members).type(.caption, weight: .semibold).lineLimit(1).foregroundStyle(Palette.ink3) }
         }
+        .opens(.group(uri: group.uri))
     }
 }
 
