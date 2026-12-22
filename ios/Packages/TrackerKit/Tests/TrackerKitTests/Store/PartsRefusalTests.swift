@@ -113,6 +113,8 @@ import Testing
         world.store.importWorkouts(world.tracker(cycling), [ImportWorld.read(rkey, "2026-10-05", ImportWorld.ride(("hr", 139)))],
                                    now: ImportWorld.date("2026-10-20T09:00:00Z"))
         #expect(parts.queued(rkey) == ["put entry", "put entryPart"])
+        let host = parts.op("entryPart", rkey)?.versions?.first
+        #expect(host?.host == true && host?.record == world.c1Part)
         await parts.refuse()
         #expect(parts.kept(rkey, of: cycling) == Kept(host: 151, row: 151) && parts.hostPart(rkey)?["route"] == .object(world.c1Route))
     }

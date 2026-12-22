@@ -70,8 +70,11 @@ import Testing
         let world = await World.signedIn(), rkey = await sentArea(world)
         world.parts.offline()
         world.app.clock.advance(ms: 5)
+        let sent = world.parts.hostRecord("folderPart", rkey, space: V.personal)
         world.store.setAreaMembers(world.area(rkey), [Self.walk, World.pulse, Self.run])
         #expect(world.parts.queued(rkey) == ["put folder", "put folderPart"])
+        let host = world.parts.op("folderPart", rkey)?.versions?.first
+        #expect(host?.host == true && host?.record == sent && sent != nil)
         await world.parts.refuse(.folder)
         #expect(kept(world, rkey) == Self.whole)
     }
