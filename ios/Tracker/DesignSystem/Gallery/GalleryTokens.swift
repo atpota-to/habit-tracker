@@ -454,7 +454,7 @@ private struct LabelCard: View {
 
     private func checkin(_ l: LabelPalette) -> some View {
         HStack(spacing: Space.s3) {
-            QueueChip(words: "Run", dot: l.dot)
+            SampleChip(words: "Run", dot: l.dot)
             HStack(spacing: Space.s1) {
                 ForEach(0..<5, id: \.self) { step in
                     Capsule().fill(step < 2 ? Palette.white : step == 2 ? l.bright : Palette.checkinTrack)
@@ -470,7 +470,7 @@ private struct LabelCard: View {
 }
 
 /// A chip as the hero draws it, for the token samples only.
-private struct QueueChip: View {
+private struct SampleChip: View {
     let words: String
     let dot: Color
 
@@ -500,7 +500,7 @@ private struct GalleryCheckinSurface: View {
                 Text(verbatim: "6 to go").type(.heroNumber)
                 Text(verbatim: "About 2 minutes").type(.secondary).foregroundStyle(Palette.checkinDim)
                 GalleryGrid(minimum: 96, spacing: Space.s2) {
-                    ForEach(TrackerLabel.allCases, id: \.self) { QueueChip(words: $0.displayName, dot: $0.palette.dot) }
+                    ForEach(TrackerLabel.allCases, id: \.self) { SampleChip(words: $0.displayName, dot: $0.palette.dot) }
                 }
                 .padding(.top, Space.s2)
                 HStack {

@@ -177,7 +177,7 @@ import Testing
         ])
         // Mood is the one tile off the profile.
         #expect(m.tiles.filter { $0.tracker.value["visibility"] != "public" }.map { $0.tracker.value["name"] } == ["Mood"])
-        #expect(m.tiles.compactMap(\.model.action) == [TileAction(step: 1, label: "Add 1 to Water")])
+        #expect(m.tiles.compactMap(\.model.action) == [TileActionModel(step: 1, label: "Add 1 to Water")])
         #expect(!"\(m.tiles.map(\.model))\(m.challenge)".contains("\u{2014}"))
     }
 
