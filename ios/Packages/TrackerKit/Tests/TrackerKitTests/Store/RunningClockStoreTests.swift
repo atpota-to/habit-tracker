@@ -203,6 +203,22 @@ import Testing
         #expect(store.entries(for: b.uri).map(\.value["endedAt"]) == ["2026-10-18T18:00:00.000Z"] && store.runningTimer == nil)
     }
 
+    /// Asked for before the clock that runs began (another device started it
+    /// meanwhile): a stop isn't that clock's, and a start is a clock that ended
+    /// where it began, as when a load finds two.
+    @Test func beforeTheOneRunning() async throws {
+        let a = await own("a"), b = await own("b")
+        func at(_ text: String) throws -> Date { try #require(JSDate.parse(text, cal: V.london)) }
+        store.startClock(a, at: try at("2026-10-18T18:30:00.000Z"))
+        let running = try #require(store.runningTimer)
+        #expect(store.stopClock(at: try at("2026-10-18T18:00:00.000Z")) == nil)
+        #expect(store.runningTimer == running && timer?.type == .put && world.queued.count == 1)
+        #expect(store.startClock(b, category: "Deep", at: try at("2026-10-18T18:10:00.000Z")) == nil)
+        #expect(store.runningTimer == running && timer?.record?["tracker"] == .string(a.uri))
+        let session = store.entries(for: b.uri).first?.value
+        #expect(session?["value"] == 1200 && session?["endedAt"] == .string(running.startedAt) && session?["choice"] == "Deep")
+    }
+
     /// A start no one can read is kept, with what it holds.
     @Test func anUnreadableStart() async {
         let a = await own("a")
