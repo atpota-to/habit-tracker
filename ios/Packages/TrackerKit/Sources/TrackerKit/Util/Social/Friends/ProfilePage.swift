@@ -367,7 +367,7 @@ public enum ProfilePage {
 
     // MARK: A tile's action
 
-    public enum TileAction: Sendable, Hashable {
+    public enum TrackAction: Sendable, Hashable {
         /// You have a copy: a way to it.
         case open
         case track
@@ -387,7 +387,7 @@ public enum ProfilePage {
     }
 
     /// nil signed out.
-    public static func tileAction(copied: Bool, own: OwnRecordsState, signedOut: Bool) -> TileAction? {
+    public static func tileAction(copied: Bool, own: OwnRecordsState, signedOut: Bool) -> TrackAction? {
         if signedOut { return nil }
         if copied { return .open }
         return TrackThisToo.waits(own).map { .waits($0, busy: own == .wait) } ?? .track
