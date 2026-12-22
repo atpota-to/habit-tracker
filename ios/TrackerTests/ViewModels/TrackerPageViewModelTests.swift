@@ -518,7 +518,7 @@ private let idle = ClockReading(running: nil, liveSeconds: 0)
             "Route of the run yesterday, 6.1 km", "Route of the run on Thursday, 6 km", "Route of the run on Thursday, 5.2 km",
         ])
         #expect(desk.page.recent(cycling, now: desk.now, compact: false).items.compactMap { $0.route?.label } == [
-            "Route of the ride on Friday, 55.6 km", "Route of the ride on Monday, 28 km", "Route of the ride on 9 Oct, 80.2 km",
+            "Route of the ride on Friday, 55.6 km", "Route of the ride on Monday, 28 km", "Route of the ride on Oct 9, 80.2 km",
         ])
 
         let off = try await Desk("routes", "-spaces", "off")
@@ -579,5 +579,41 @@ private let idle = ClockReading(running: nil, liveSeconds: 0)
         #expect(!desk.store.entries(for: tracker.uri).contains { $0.rkey == entry.rkey })
         #expect(asked == [EntryActions.photoCount(entry), EntryActions.photoCount(entry)])
         #expect(desk.toasts.last?.message.hasSuffix("deleted") == true && desk.toasts.last?.action == nil)
+    }
+
+    /// `it.text.length > 120 ? `${it.text.slice(0, 119)}…` : it.text`, in
+    /// UTF-16 units as JS counts.
+    @Test func aLongNoteIsCutInTheInspector() {
+        let short = String(repeating: "a", count: 120)
+        #expect(TrackerPageViewModel.cut(short) == short)
+        #expect(TrackerPageViewModel.cut(short + "b") == String(repeating: "a", count: 119) + "…")
+        #expect(TrackerPageViewModel.cut(String(repeating: "é", count: 121)) == String(repeating: "é", count: 119) + "…")
+        #expect(TrackerPageViewModel.cut(String(repeating: "🏃", count: 60)) == String(repeating: "🏃", count: 60))
+        #expect(TrackerPageViewModel.cut("a" + String(repeating: "🏃", count: 60)) == "a" + String(repeating: "🏃", count: 59) + "…")
+    }
+
+    @Test func theInspectorsFigureIsReadWhole() async throws {
+        let desk = try await Desk()
+        #expect(TrackerFigure.spoken(try desk.hero("Run")) == "This week, 14.1 of 20 km. 5.9 km to go this week.")
+        #expect(TrackerFigure.spoken(HeroModel(label: "Weight", value: nil, unit: "", progress: nil, note: "Nothing yet.")) == "Weight. Nothing yet.")
+    }
+
+    /// What stands where someone else's figures would (`MetricTiles.jsx`).
+    @Test func whereTheFiguresAre() {
+        #expect(MetricHold.failed.words == "These figures didn’t load." && MetricHold.partial.words == MetricHold.failed.words)
+        #expect(MetricHold.offline.words == "These figures load once you’re back online.")
+        #expect(MetricHold.loading.words == nil && MetricHold.idle.words == nil)
+    }
+
+    /// An answer comes once; put away unanswered, it is no.
+    @Test func aQuestionAboutPhotos() async {
+        for answer in [true, false, nil] as [Bool?] {
+            let got = await PhotoQuestion.ask(title: "Tomatoes", photos: 2) { question in
+                #expect(question.title == "Tomatoes" && question.photos == 2)
+                if let answer { question.settle(answer) }
+                question.settle(false)
+            }
+            #expect(got == (answer ?? false))
+        }
     }
 }

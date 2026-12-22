@@ -23,7 +23,8 @@ struct TrackerRouteView: View {
         switch page.state(of: record, suffix: suffix) {
         case .loading: TrackerSkeleton().onAppear { hasWaited = true }
         case .unresolved(let missing):
-            MissingTrackerView(record: missing, onRetry: missing.why == .failed ? record.retry : nil, wayOn: missing.why == .gone ? .trackers : nil)
+            MissingTrackerView(record: missing, onRetry: missing.why == .failed ? { record.retry() } : nil,
+                               wayOn: missing.why == .gone ? .trackers : nil)
         case .missing(let missing):
             MissingTrackerView(record: missing, live: missing.announced || hasWaited, wayOn: missing.why == .refused ? .newTracker : .trackers)
         case .remote(let uri): RemoteTrackerView(uri: uri)
@@ -60,7 +61,7 @@ private struct MissingTrackerView: View {
     let record: MissingRecord
     var live = true
     var onRetry: (() -> Void)?
-    let wayOn: WayOn?
+    var wayOn: WayOn?
     @Environment(AppRouter.self) private var router
 
     var body: some View {
