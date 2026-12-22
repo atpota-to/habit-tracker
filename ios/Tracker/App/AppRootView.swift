@@ -58,6 +58,7 @@ extension View {
             .environment(container.sync)
             .environment(container.toasts)
             .environment(container.device)
+            .environment(container.reminders)
             .environment(container.notifications)
             .environment(container.onboarding)
             .environment(container.celebrations)

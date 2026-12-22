@@ -32,6 +32,7 @@ import TrackerKit
     let celebrations: CelebrationCenter
     let support: SupportModel
     let reminders: ReminderCenter
+    let reminderSync: ReminderSync
     let router: AppRouter
     let theme: ThemeController
     let loadErrors: LoadErrorCenter
@@ -69,6 +70,8 @@ import TrackerKit
         var storeServices: (any StoreServices)?
         /// What pictures are read through.
         var images = ImageSession.shared
+        /// Where the reminders are kept.
+        var notifications: any NotificationSystem = SystemNotifications()
     }
 
     init(_ parts: Parts) {
@@ -128,10 +131,11 @@ import TrackerKit
         // The shell.
         let router = AppRouter(overlays: OverlayCenter())
         self.router = router
-        reminders = ReminderCenter(open: { [weak router] in router?.open(address: $0) })
+        reminders = ReminderCenter(system: parts.notifications) { [weak router] in router?.open(address: $0) }
+        reminderSync = ReminderSync(center: reminders, store: store, device: device, clock: parts.clock)
         hub = AccountChangeHub()
         hub[.shell] = router
-        hub[.reminders] = reminders
+        hub[.reminders] = reminderSync
         hub[.support] = SupportAccountHandler(support)
         hub[.social] = SocialAccountHandler(social)
         hub.attach(to: signOut)
@@ -224,6 +228,7 @@ import TrackerKit
 
     private func follow() {
         let auth = auth
+        reminderSync.follow()
         watches.append(Task { [weak self] in
             for await account in Observations({ Account(auth) }) { self?.bind(account) }
         })
@@ -243,11 +248,12 @@ import TrackerKit
         guard let did = account.did else {
             // A trip that came back refused: nobody is signed in, and the
             // stores are still the account's.
-            if store.did != nil { Task { await signOut.sessionEnded() } }
+            if store.did != nil { Task { await signOut.sessionEnded() } } else { reminderSync.bound(nil) }
             return
         }
         guard store.did == nil || store.did == did else { return }
         store.initialize(did: did, handle: account.handle)
+        reminderSync.bound(did)
         notifications.initialize(did: did)
         spaces.start(did: did)
         notificationsReadAt = clock.now()
@@ -269,6 +275,8 @@ import TrackerKit
         store.localeChanged()
         auth.didBecomeActive()
         guard store.did != nil else { return }
+        // Allowed or not in Settings meanwhile, and a day may have gone by.
+        Task { await reminderSync.sync() }
         store.foregroundResync()
         let now = clock.now()
         if notificationsReadAt.map({ now.timeIntervalSince($0) >= 60 }) ?? true {
