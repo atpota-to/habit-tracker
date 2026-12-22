@@ -11,6 +11,8 @@ nonisolated final class CheckinUITests: XCTestCase {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = ["-fixture", fixture, "-route", route] + (offline ? ["-offline"] : [])
+        // The sample account's own time zone, wherever the simulator is.
+        app.launchEnvironment["TZ"] = "Europe/London"
         app.launch()
         return app
     }
