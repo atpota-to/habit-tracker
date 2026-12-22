@@ -6,8 +6,8 @@
 // the capitals of a host, and Darwin and Linux differ over what they refuse.
 // Where an address may send someone, the two readings must not differ.
 //
-// Not covered, and answered plainly: an IPv6 host is given as written, a
-// malformed `xn--` label is not refused, and `file:` has no host.
+// Not covered, and answered plainly: an IPv6 host is given as written, an
+// invisible joiner is kept wherever it stands, and `file:` has no host.
 
 import Foundation
 
@@ -52,7 +52,7 @@ enum WebAddress {
             return String(decoding: host, as: UTF8.self).lowercased()
         }
         guard special else {
-            return host.contains(where: isForbiddenInHost) ? nil : String(decoding: host, as: UTF8.self)
+            return host.contains(where: isForbiddenInHost) ? nil : escaped(host) { $0 < 0x20 || $0 >= 0x7F }
         }
         guard let name = domain(host), !name.isEmpty else { return nil }
         guard endsInNumber(name) else { return name }
@@ -73,23 +73,89 @@ enum WebAddress {
             }
         }
         var name = String(decoding: decoded, as: UTF8.self)
-        if decoded.contains(where: { $0 >= 0x80 }) {
-            // UTS #46: what nobody can see is dropped, the full stops of other
-            // scripts are stops, and the rest is folded to one form.
-            var kept = String.UnicodeScalarView()
-            for u in name.unicodeScalars where !["\u{AD}", "\u{200B}", "\u{2060}", "\u{FEFF}"].contains(u) {
-                kept.append(["\u{3002}", "\u{FF0E}", "\u{FF61}"].contains(u) ? "." : u)
-            }
-            name = GoalText.jsLowerCase(String(kept).precomposedStringWithCompatibilityMapping)
-                .precomposedStringWithCompatibilityMapping
-        } else {
-            name = name.lowercased()
-        }
+        name = decoded.contains(where: { $0 >= 0x80 }) ? folded(name) : name.lowercased()
         guard !name.utf8.contains(where: { $0 <= 0x20 || $0 == UInt8(ascii: "%") || $0 == 0x7F || isForbiddenInHost($0) })
         else { return nil }
-        return name.utf8.split(separator: UInt8(ascii: "."), omittingEmptySubsequences: false)
-            .map { asciiLabel(String(decoding: $0, as: UTF8.self)) }
-            .joined(separator: ".")
+        var labels: [String] = []
+        for part in Array(name.utf8).split(separator: UInt8(ascii: "."), omittingEmptySubsequences: false) {
+            let label = String(decoding: part, as: UTF8.self)
+            if part.starts(with: "xn--".utf8) {
+                // Already in Punycode: it must stand for a name written the one way it can be.
+                guard let word = unicodeLabel(part.dropFirst(4)), !word.isEmpty, JSText.utf8Equal(folded(word), word),
+                      isWritten(word) else { return nil }
+                labels.append(label)
+            } else {
+                guard isWritten(label) else { return nil }
+                labels.append(asciiLabel(label))
+            }
+        }
+        return labels.joined(separator: ".")
+    }
+
+    /// Whether a label is text: no control, private or unassigned character,
+    /// and no accent with nothing under it.
+    private static func isWritten(_ label: String) -> Bool {
+        let kinds = label.unicodeScalars.map(\.properties.generalCategory)
+        if let first = kinds.first, [.nonspacingMark, .spacingMark, .enclosingMark].contains(first) { return false }
+        return !kinds.contains { [.control, .privateUse, .unassigned].contains($0) }
+    }
+
+    /// UTS #46: what nobody can see is dropped, the full stops of other
+    /// scripts are stops, and the rest is folded to one form. A character
+    /// that only holds a stop (`…`, `⒈`) becomes one no name may have.
+    private static func folded(_ name: String) -> String {
+        var kept = String.UnicodeScalarView()
+        for u in name.unicodeScalars {
+            switch u {
+            case "\u{AD}", "\u{200B}", "\u{2060}", "\u{FEFF}": break
+            case "\u{3002}", "\u{FF0E}", "\u{FF61}": kept.append(".")
+            case "\u{2024}"..."\u{2026}", "\u{2488}"..."\u{249B}": kept.append("%")
+            case "\u{1E9E}": kept.append(contentsOf: "ss".unicodeScalars)
+            default: kept.append(u)
+            }
+        }
+        return GoalText.jsLowerCase(String(kept).precomposedStringWithCompatibilityMapping).precomposedStringWithCompatibilityMapping
+    }
+
+    /// Punycode's step between two of its deltas (RFC 3492 §6.1).
+    private static func bias(after delta: Int, count: Int, first: Bool) -> Int {
+        var delta = first ? delta / 700 : delta / 2, turns = 0
+        delta += delta / count
+        while delta > 455 {
+            delta /= 35
+            turns += 36
+        }
+        return turns + 36 * delta / (delta + 38)
+    }
+
+    /// What a Punycode label (without `xn--`) stands for; nil when it is none.
+    private static func unicodeLabel(_ label: ArraySlice<UInt8>) -> String? {
+        guard label.allSatisfy({ $0 < 0x80 }) else { return nil }
+        let dash = label.lastIndex(of: UInt8(ascii: "-"))
+        var out = label[..<(dash ?? label.startIndex)].map { UInt32($0) }
+        var rest = dash.map { label[($0 + 1)...] } ?? label
+        var n = 128, i = 0, step = 72
+        while !rest.isEmpty {
+            let start = i
+            var weight = 1, k = 36
+            while true {
+                guard let c = rest.popFirst(), isAlpha(c) || isDigit(c) else { return nil }
+                let digit = isDigit(c) ? Int(c) - 22 : Int(c | 0x20) - 97
+                i += digit * weight
+                let t = min(max(k - step, 1), 26)
+                if digit < t { break }
+                weight *= 36 - t
+                guard i < 1 << 31, weight < 1 << 31 else { return nil }
+                k += 36
+            }
+            step = bias(after: i - start, count: out.count + 1, first: start == 0)
+            n += i / (out.count + 1)
+            i %= out.count + 1
+            guard let scalar = UInt32(exactly: n), Unicode.Scalar(scalar) != nil else { return nil }
+            out.insert(scalar, at: i)
+            i += 1
+        }
+        return String(String.UnicodeScalarView(out.compactMap(Unicode.Scalar.init)))
     }
 
     /// One label of a name, as DNS holds it (RFC 3492's Punycode after `xn--`).
@@ -100,7 +166,7 @@ enum WebAddress {
         func digit(_ d: Int) -> UInt8 { UInt8(d < 26 ? d + 97 : d + 22) }
         var out = basic.map { UInt8($0) }
         if !basic.isEmpty { out.append(UInt8(ascii: "-")) }
-        var n: UInt32 = 128, delta = 0, bias = 72, handled = basic.count
+        var n: UInt32 = 128, delta = 0, step = 72, handled = basic.count
         while handled < input.count {
             let next = input.filter { $0 >= n }.min()!
             delta += Int(next - n) * (handled + 1)
@@ -110,21 +176,14 @@ enum WebAddress {
                 guard c == n else { continue }
                 var q = delta, k = 36
                 while true {
-                    let t = min(max(k - bias, 1), 26)
+                    let t = min(max(k - step, 1), 26)
                     if q < t { break }
                     out.append(digit(t + (q - t) % (36 - t)))
                     q = (q - t) / (36 - t)
                     k += 36
                 }
                 out.append(digit(q))
-                delta = handled == basic.count ? delta / 700 : delta / 2
-                delta += delta / (handled + 1)
-                var turns = 0
-                while delta > 455 {
-                    delta /= 35
-                    turns += 36
-                }
-                bias = turns + 36 * delta / (delta + 38)
+                step = bias(after: delta, count: handled + 1, first: handled == basic.count)
                 delta = 0
                 handled += 1
             }
@@ -232,16 +291,18 @@ enum WebAddress {
         return count <= 2 ? count : 0
     }
 
-    /// The path percent-encode set; an escape already there is kept.
+    /// The path percent-encode set.
     private static func encoded(_ segment: ArraySlice<UInt8>) -> String {
+        escaped(segment) { $0 <= 0x20 || $0 >= 0x7F || "\"<>`{}".utf8.contains($0) }
+    }
+
+    /// `text` with the bytes `needs` names percent-encoded; an escape already
+    /// there is kept.
+    private static func escaped(_ text: ArraySlice<UInt8>, needs: (UInt8) -> Bool) -> String {
+        let hex = Array("0123456789ABCDEF".utf8)
         var out: [UInt8] = []
-        for b in segment {
-            if b <= 0x20 || b >= 0x7F || "\"<>`{}".utf8.contains(b) {
-                let hex = Array("0123456789ABCDEF".utf8)
-                out += [UInt8(ascii: "%"), hex[Int(b >> 4)], hex[Int(b & 0xF)]]
-            } else {
-                out.append(b)
-            }
+        for b in text {
+            if needs(b) { out += [UInt8(ascii: "%"), hex[Int(b >> 4)], hex[Int(b & 0xF)]] } else { out.append(b) }
         }
         return String(decoding: out, as: UTF8.self)
     }

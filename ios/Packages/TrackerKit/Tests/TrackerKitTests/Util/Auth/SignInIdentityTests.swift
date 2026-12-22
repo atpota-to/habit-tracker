@@ -58,6 +58,10 @@ import Testing
             ("https://a%00b", nil), ("https://-a.com", "-a.com"), ("mailto:x@y.z", nil), ("at://did:plc:a/x", nil),
             ("https://did:plc:x", nil), ("https://bücher.de/", "xn--bcher-kva.de"), ("https://bsky\u{3002}social", "bsky.social"),
             ("https://xn--bcher-kva.de", "xn--bcher-kva.de"), ("https://b\u{0455}ky.social", "xn--bky-fhd.social"),
+            ("https://xn--a", nil), ("https://xn--", nil), ("https://xn--abc-", "xn--abc-"), ("https://\u{85}a.com", nil), ("https://\u{301}a.com", nil),
+            ("https://a\u{2024}com", nil), ("https://a\u{2026}com", nil), ("https://\u{1E9E}.de", "ss.de"), ("https://℀.com", nil),
+            ("https://Σ.gr", "xn--4xa.gr"), ("https://ß.de", "xn--zca.de"), ("https://①.com", "1.com"), ("https://a／b.com", nil), ("https://xn--bcher-kva0", nil),
+            ("https://xn--bcher-kva\u{E9}.de", nil), ("https://XN--BCHER-KVA.de", "xn--bcher-kva.de"),
             ("https:\\\\x.y\\z", "x.y"), ("https://例え.テスト", "xn--r8jz45g.xn--zckzah"),
         ]
         for (url, want) in rows { #expect(SignInIdentity.hostnameOf(url) == want, "\(url)") }
