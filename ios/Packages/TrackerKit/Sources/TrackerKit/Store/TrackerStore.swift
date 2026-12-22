@@ -134,6 +134,9 @@ import Observation
     /// The pass under way: whoever flushes meanwhile waits for it.
     @ObservationIgnored var drain: (id: Int, task: Task<Void, Never>)?
     @ObservationIgnored var lastDrainId = 0
+    /// The pass each account was left in the middle of (`reset`), by DID: the
+    /// request it had out may still reach the host.
+    @ObservationIgnored var leftPasses: [String: Task<Void, Never>] = [:]
     /// Each occurrence as this device last saw it on the host: the base its
     /// next write is merged from (§2.19).
     @ObservationIgnored var occurrencesSeen: [String: JSONObject] = [:]

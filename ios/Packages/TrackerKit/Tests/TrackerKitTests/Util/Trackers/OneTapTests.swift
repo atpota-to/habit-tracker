@@ -16,8 +16,9 @@ import Testing
     static func e(_ date: String, _ value: Int) -> EntryRef {
         RepoRecord(uri: "at://e/\(date)", rkey: date, collection: TrackerCollection.entry.nsid, value: ["date": .string(date), "value": .int(value)])
     }
-    static func action(_ t: TrackerRef?, _ entries: [EntryRef] = [], running: String? = nil) -> OneTapAction? {
-        OneTap.action(for: t, entries: entries, running: running.map { RunningClock(trackerUri: $0, startedAt: "2026-10-18T19:00:00.000Z") }, now: now, cal: cal)
+    static func action(_ t: TrackerRef?, _ entries: [EntryRef] = [], running: String? = nil, device: HealthDeviceEntry? = nil) -> OneTapAction? {
+        OneTap.action(for: t, entries: entries, running: running.map { RunningClock(trackerUri: $0, startedAt: "2026-10-18T19:00:00.000Z") },
+                      device: device, now: now, cal: cal)
     }
 
     @Test func aToggleSaysWhetherItIsDone() {
@@ -61,6 +62,24 @@ import Testing
         #expect(Self.action(Self.tracker(.number, ["name": "Run", "archivedAt": "2026-01-01T00:00:00Z"])) == nil)
         #expect(Self.action(Self.tracker(.number, ["name": "Run"], uri: "")) == nil)
         #expect(Self.action(nil) == nil)
+    }
+
+    /// C-8: one Apple Health fills in is not tapped, as its page's foot says.
+    @Test func filledInFromHealth() {
+        func linked(_ substrate: Substrate, _ value: JSONObject, _ metric: String, _ direction: String) -> TrackerRef {
+            Self.tracker(substrate, value.merging(["health": ["metric": .string(metric), "direction": .string(direction)]]) { $1 })
+        }
+        let water: JSONObject = ["name": "Water", "inputMethod": "counter"]
+        #expect(Self.action(linked(.number, water, "water", "read")) == nil && Self.action(linked(.number, water, "water", "both")) == nil)
+        #expect(Self.action(linked(.number, water, "water", "write"))?.kind == .step, "one it only saves to")
+        #expect(Self.action(linked(.time, ["name": "Sleep"], "sleep", "read")) == nil)
+        // A sensitive type's link is only on this device.
+        let mood = Self.tracker(.number, ["name": "Mood", "inputMethod": "rating"])
+        let held = HealthDeviceEntry(syncHere: true, metric: "stateOfMind", localLink: ["metric": "stateOfMind", "direction": "read"])
+        #expect(Self.action(mood)?.kind == .sheet && Self.action(mood, device: held) == nil)
+        // A workout is still logged by hand (C-214).
+        let run: JSONObject = ["name": "Running", "inputMethod": "form", "entryMode": "workout", "sport": "run"]
+        #expect(Self.action(linked(.dataset, run, "workout", "read"))?.kind == .sheet)
     }
 
     @Test func booksAndFilmsHaveTheirOwnSheet() {

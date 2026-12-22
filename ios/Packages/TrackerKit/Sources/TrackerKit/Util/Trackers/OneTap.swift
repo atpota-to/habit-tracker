@@ -41,18 +41,24 @@ public struct OneTapAction: Sendable, Hashable {
 
 public enum OneTap {
     /// `oneTapFor(tracker, entries, running)`. nil for a tracker that takes
-    /// no action from a row: archived, or filled in by another app.
-    public static func action(for t: TrackerRef?, entries: [EntryRef], running: RunningClock?, now: Date, cal: JSCalendar) -> OneTapAction? {
+    /// no action from a row: archived, or filled in by another app or by
+    /// Apple Health (C-8). `device` is the tracker's entry in this device's
+    /// Health links, nil for none; it has no default, since leaving it out
+    /// would offer a tap on a tracker that fills itself in.
+    public static func action(for t: TrackerRef?, entries: [EntryRef], running: RunningClock?, device: HealthDeviceEntry?,
+                              now: Date, cal: JSCalendar) -> OneTapAction? {
         guard let t, !t.uri.isEmpty, !t.tracker.isArchived else { return nil }
         let name = t.tracker.name.isEmpty ? "this tracker" : t.tracker.name
+        // Books and Films are kept in their app and added from the row.
+        switch t.substrate == .number ? Library.libraryOf(t) : nil {
+        case .books?: return OneTapAction(kind: .library, label: "Add", ariaLabel: "Add a book to \(name)")
+        case .films?: return OneTapAction(kind: .library, label: "Log", ariaLabel: "Log a film in \(name)")
+        case nil: break
+        }
+        guard TrackerPage.filledBy(t, device: device) == nil else { return nil }
         switch t.substrate {
         case .number:
-            switch Library.libraryOf(t) {
-            case .books?: return OneTapAction(kind: .library, label: "Add", ariaLabel: "Add a book to \(name)")
-            case .films?: return OneTapAction(kind: .library, label: "Log", ariaLabel: "Log a film in \(name)")
-            case nil: break
-            }
-            return Connections.hasConnection(t) ? nil : number(t, name, entries, now, cal)
+            return number(t, name, entries, now, cal)
         case .time:
             return running?.trackerUri == t.uri
                 ? OneTapAction(kind: .stop, label: "Stop", ariaLabel: "Stop the clock on \(name)")
