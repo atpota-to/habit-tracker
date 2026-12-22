@@ -224,6 +224,8 @@ struct ProfileEmptyState: View {
     }
 }
 
+#if DEBUG
 #Preview("ProfileView") {
     NavigationStack { ProfileView(actor: "did:plc:mira", tab: nil) }.appEnvironment(.preview())
 }
+#endif

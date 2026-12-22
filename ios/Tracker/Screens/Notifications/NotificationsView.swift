@@ -160,6 +160,8 @@ private struct NotificationLineRow: View {
     }
 }
 
+#if DEBUG
 #Preview("NotificationsView") {
     NavigationStack { NotificationsView() }.appEnvironment(.preview())
 }
+#endif

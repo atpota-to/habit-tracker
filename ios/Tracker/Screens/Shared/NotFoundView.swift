@@ -18,6 +18,8 @@ struct NotFoundView: View {
     }
 }
 
+#if DEBUG
 #Preview("NotFoundView") {
     NotFoundView(path: "/nowhere").appEnvironment(.preview())
 }
+#endif
