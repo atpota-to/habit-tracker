@@ -14,7 +14,7 @@ struct PhoneShell: View {
         let running = RunningClockStrip.shown(store.runningTimer, at: router.path(showing: router.selectedTab))
         TabView(selection: Binding(get: { router.selectedTab }, set: { router.select($0) })) {
             ForEach(Place.allCases, id: \.self) { place in
-                Tab(place.label, systemImage: place.symbol, value: place) { PlaceStack(place: place) }
+                Tab(place.label, systemImage: place.symbol, value: place) { PlaceStack(place: place).asksOnTabPress() }
                     .badge(place == .you ? unread : nil)
             }
         }

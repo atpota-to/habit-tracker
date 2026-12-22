@@ -13,6 +13,7 @@ struct PrivateSpacesView: View {
         ScreenScaffold("Private spaces", isRoot: false) {
             if let social { PrivateSpaces(model: SpaceSettingsModel(social)) }
         }
+        .environment(\.pageColumn, SettingsMeasure.column)
     }
 }
 

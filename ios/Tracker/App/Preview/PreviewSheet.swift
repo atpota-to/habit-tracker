@@ -7,6 +7,8 @@
 //     -sheet compose:mentions   a challenge's invite, to people found and not
 //     -sheet compose:long       over the limit
 //     -sheet log  log:Run  report  import:Running  accounts  accounts:add  library:Books
+//     -sheet log:Run/2026-10-10       that day's
+//     -sheet "log:Garden log/edit"    History's Edit, on its newest entry
 //     -toast "Mood: Good"       with Undo;  -toast error  ;  -toast three
 
 #if DEBUG
@@ -18,7 +20,11 @@ import TrackerKit
     static func open(in container: AppContainer, arguments: [String] = ProcessInfo.processInfo.arguments) async {
         let sheet = value("-sheet", in: arguments), toast = value("-toast", in: arguments)
         guard sheet != nil || toast != nil else { return }
-        for await isReady in Observations({ container.router.phase == .ready && !container.store.trackers.isEmpty }) where isReady { break }
+        // The log sheet's own list says when there is nothing in the account, or
+        // that it hasn't come.
+        for await isReady in Observations({
+            container.router.phase == .ready && (sheet == "log" || !container.store.trackers.isEmpty)
+        }) where isReady { break }
         if let sheet {
             let parts = sheet.split(separator: ":", maxSplits: 1).map(String.init)
             present(parts[0], parts.count > 1 ? parts[1] : nil, in: container)
@@ -32,10 +38,16 @@ import TrackerKit
 
     private static func present(_ kind: String, _ detail: String?, in container: AppContainer) {
         let overlays = container.router.overlays
-        let tracker = container.store.trackers.first { $0.tracker.name == detail } ?? container.store.trackers.first { $0.tracker.name == "Run" }
+        let named = detail.map { $0.split(separator: "/", maxSplits: 1).map(String.init) } ?? []
+        let tracker = container.store.trackers.first { $0.tracker.name == named.first } ?? container.store.trackers.first { $0.tracker.name == "Run" }
         switch kind {
         case "compose": container.compose.open(post(detail, tracker, container))
-        case "log": overlays.openLogSheet(trackerUri: detail == nil ? nil : tracker?.uri)
+        case "log":
+            let more = named.count > 1 ? named[1] : nil, edits = more == "edit"
+            let entries = edits ? tracker.flatMap { container.store.entriesByTracker[$0.uri] } : nil
+            let entry = entries?.max { ($0.entry.createdAt ?? "") < ($1.entry.createdAt ?? "") }
+            overlays.openLogSheet(
+                trackerUri: detail == nil ? nil : tracker?.uri, date: edits ? entry?.entry.date : more, rkey: entry?.rkey, edit: edits)
         case "report":
             overlays.openReport(ReportTarget(type: "account", did: "did:plc:preview-mira", handle: "mira.bsky.social", name: "Mira"))
         case "import": if let tracker { overlays.openImportSheet(tracker.uri) }

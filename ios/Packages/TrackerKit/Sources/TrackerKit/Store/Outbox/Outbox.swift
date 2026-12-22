@@ -13,6 +13,8 @@ import Foundation
 
 @MainActor public final class Outbox {
     private var ops: [String: OutboxOp]
+    /// How many of them are each account's: asked for after every write sent.
+    private var counts: [String: Int]
     private let log: OutboxLog
 
     /// Reads what an earlier launch left. Throws when the log is there and
@@ -21,6 +23,7 @@ import Foundation
     public init(log: OutboxLog) throws {
         self.log = log
         ops = try log.replay()
+        counts = ops.values.reduce(into: [:]) { $0[$1.did, default: 0] += 1 }
         log.compactIfNeeded(live: ops)
     }
 
@@ -30,7 +33,7 @@ import Foundation
     /// nothing changed, when it couldn't be stored.
     public func add(_ op: OutboxOp) throws {
         try log.append([.put(op)])
-        ops[op.key] = op
+        keep(op)
         log.compactIfNeeded(live: ops)
     }
 
@@ -39,7 +42,7 @@ import Foundation
     public func add(_ list: [OutboxOp]) throws {
         guard !list.isEmpty else { return }
         try log.append([.puts(list)])
-        for op in list { ops[op.key] = op }
+        for op in list { keep(op) }
         log.compactIfNeeded(live: ops)
     }
 
@@ -47,7 +50,7 @@ import Foundation
     public func delete(key: String) throws {
         guard ops[key] != nil else { return }
         try log.append([.del(key)])
-        ops[key] = nil
+        drop(key)
         log.compactIfNeeded(live: ops)
     }
 
@@ -71,9 +74,20 @@ import Foundation
         guard !gone.isEmpty else { return [] }
         let isPart: (OutboxOp) -> Bool = { TrackerCollection(nsid: $0.collection)?.isSpaceOnly == true }
         try log.append((gone.filter(isPart) + gone.filter { !isPart($0) }).map { .del($0.key) })
-        for op in gone { ops[op.key] = nil }
+        for op in gone { drop(op.key) }
         log.compactIfNeeded(live: ops)
         return gone
+    }
+
+    private func keep(_ op: OutboxOp) {
+        drop(op.key)
+        ops[op.key] = op
+        counts[op.did, default: 0] += 1
+    }
+
+    private func drop(_ key: String) {
+        guard let op = ops.removeValue(forKey: key) else { return }
+        counts[op.did, default: 0] -= 1
     }
 
     // MARK: Reading
@@ -91,7 +105,7 @@ import Foundation
 
     /// `countOps`.
     public func count(for did: String) -> Int {
-        ops.values.reduce(0) { $0 + ($1.did == did ? 1 : 0) }
+        counts[did] ?? 0
     }
 
     static func ordered(_ ops: some Sequence<OutboxOp>) -> [OutboxOp] {
