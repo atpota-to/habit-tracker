@@ -78,7 +78,7 @@ import Observation
     @ObservationIgnored private var forgetting: Task<Void, Never>?
     @ObservationIgnored private var listeners: [@MainActor () -> Void] = []
 
-    /// One with no network behind it: it says what it is told, for a preview or a test.
+    /// One with no network behind it: it says what a test tells it.
     public init() {
         host = nil
     }
@@ -119,9 +119,7 @@ import Observation
     /// `initSpaces`: binds the account, says what this device kept of its
     /// spaces, then asks the host. The same one again does nothing.
     ///
-    /// What was kept is in place before this first waits, so start it with
-    /// `Task.immediate` right after the store's own `initialize`: the first
-    /// load then reads the spaces with everything else, not a load later.
+    /// What was kept is in place before this first waits: `start`.
     public func initialize(did: String) async {
         guard let host, !did.isEmpty, did != account?.did else { return }
         if account != nil { reset() }
@@ -139,6 +137,13 @@ import Observation
             update { $0.status = .checking }
         }
         await refresh()
+    }
+
+    /// `initialize`, with nobody waiting for the host. Called in the same turn
+    /// as the store's own `initialize`, it has the spaces this device knew of
+    /// in place before the first load, which reads them with everything else.
+    public func start(did: String) {
+        Task.immediate { await initialize(did: did) }
     }
 
     /// `resetSpaces`: lets go of the account. What is still on its way for it
@@ -207,15 +212,13 @@ import Observation
         do {
             let uris = try await account.service.listSpaces()
             guard isCurrent(account) else { return (false, false) }
-            let spaces = uris.compactMap { uri in SpaceURI.parse(uri).map { (uri: uri, at: $0) } }
-            let mine = { (space: ParsedSpaceURI) in JSText.utf8Equal(space.authority, account.did) }
+            let found = Self.sort(uris, for: account.did)
             update {
                 $0.status = .ready
                 $0.supported = true
                 $0.reason = nil
-                $0.personal = spaces.last { $0.at.type == SpaceType.personal.nsid && mine($0.at) }?.uri
-                $0.groups = spaces.filter { $0.at.type == SpaceType.group.nsid }
-                    .map { Group(uri: $0.uri, authority: $0.at.authority, skey: $0.at.skey, mine: mine($0.at)) }
+                $0.personal = found.personal
+                $0.groups = found.groups
                 $0.error = nil
                 $0.errorStatus = nil
             }
@@ -233,6 +236,16 @@ import Observation
             }
             return (true, false)
         }
+    }
+
+    /// A host's list as this store holds it: the account's own space, and the
+    /// groups. Anything else in it is another app's, or someone else's.
+    private nonisolated static func sort(_ uris: [String], for did: String) -> (personal: String?, groups: [Group]) {
+        let spaces = uris.compactMap { uri in SpaceURI.parse(uri).map { (uri: uri, at: $0) } }
+        func isMine(_ space: ParsedSpaceURI) -> Bool { JSText.utf8Equal(space.authority, did) }
+        return (spaces.last { $0.at.type == SpaceType.personal.nsid && isMine($0.at) }?.uri,
+                spaces.filter { $0.at.type == SpaceType.group.nsid }
+                    .map { Group(uri: $0.uri, authority: $0.at.authority, skey: $0.at.skey, mine: isMine($0.at)) })
     }
 
     private func isCurrent(_ asked: Account) -> Bool {
@@ -457,9 +470,19 @@ import Observation
     /// show the spaces, before any probe.
     private func keep() {
         guard let account, let host else { return }
-        let text = Kept(supported: supported, personal: personal, groups: groups, names: labelsBySpace.compactMapValues(\.self)).json.stringify()
-        host.kv.setString(text, forKey: Self.cacheKey(account.did))
+        let kept = Kept(supported: supported, personal: personal, groups: groups, names: labelsBySpace.compactMapValues(\.self))
+        host.kv.setString(kept.json.stringify(), forKey: Self.cacheKey(account.did))
     }
+
+    #if DEBUG
+    /// What an earlier launch of a preview kept: these spaces, or nil for
+    /// none, since they didn't work.
+    nonisolated static func remember(_ uris: [String]?, of did: String, in kv: any KeyValueStore) {
+        let found = sort(uris ?? [], for: did)
+        let kept = Kept(supported: uris != nil, personal: found.personal, groups: found.groups, names: [:])
+        kv.setString(kept.json.stringify(), forKey: cacheKey(did))
+    }
+    #endif
 
     private struct Kept {
         var supported: Bool

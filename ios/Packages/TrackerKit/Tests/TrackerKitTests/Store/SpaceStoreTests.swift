@@ -142,7 +142,9 @@ import Testing
     }
 
     private func settle(until done: () -> Bool) async {
-        for _ in 0 ..< 10_000 where !done() { await Task.yield() }
+        for turn in 0 ..< 15_000 where !done() {
+            if turn < 10_000 { await Task.yield() } else { try? await Task.sleep(for: .milliseconds(1)) }
+        }
         #expect(done())
     }
 

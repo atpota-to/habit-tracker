@@ -105,6 +105,15 @@ import Testing
         for _ in 0 ..< 400 { await Task.yield() }
     }
 
+    /// The same, for work that leaves the main actor: until `done`, or a
+    /// failure when it never is.
+    func settle(_ sourceLocation: SourceLocation = #_sourceLocation, until done: () -> Bool) async {
+        for turn in 0 ..< 15_000 where !done() {
+            if turn < 10_000 { await Task.yield() } else { try? await Task.sleep(for: .milliseconds(1)) }
+        }
+        #expect(done(), "it never settled", sourceLocation: sourceLocation)
+    }
+
     /// Signs in and reads the account.
     func signIn(_ did: String = StoreWorld.me) async {
         store.initialize(did: did, handle: "me.test")
