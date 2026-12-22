@@ -38,4 +38,12 @@ struct PreviewAccount {
     }
 
     func entries(_ t: TrackerRef) -> [EntryRef] { state.entriesByTracker?[t.uri] ?? [] }
+
+    /// What its levels are read from.
+    var levelingInput: LevelingInput {
+        LevelingInput(trackers: trackers, entriesByTracker: state.entriesByTracker ?? [:], folders: state.folders ?? [],
+                      challenges: state.challenges?.count ?? 0, participations: state.participations?.count ?? 0,
+                      dashboards: state.dashboards?.count ?? 0, follows: state.follows?.count ?? 0,
+                      likes: state.likes?.count ?? 0)
+    }
 }
