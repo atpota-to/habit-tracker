@@ -72,6 +72,7 @@ extension View {
             .environment(\.services, container.services)
             .environment(\.social, container.social)
             .environment(\.actorDirectory, container.actors)
+            .environment(\.trackThisToo, container.trackThisToo)
             .environment(\.storeClock, container.clock)
             .environment(\.shortcutCenter, container.shortcuts)
             .environment(\.locale, container.clock.locale)

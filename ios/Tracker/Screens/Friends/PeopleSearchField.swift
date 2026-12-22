@@ -10,6 +10,8 @@ struct PeopleSearchField: View {
     let search: ActorSearchModel
     /// The list drops over what is under the field.
     var floats = false
+    /// The key that comes here, shown while the field waits.
+    var kbd: String?
     @Binding var text: String
     let focus: FocusState<Bool>.Binding
     /// Esc in an empty field: the way out of a phone's search row.
@@ -19,17 +21,23 @@ struct PeopleSearchField: View {
     /// Esc and a choice close the list; typing opens it again.
     @State private var isOpen = true
     @State private var active: Int?
-    @State private var height: CGFloat = Size.target
+    @State private var room = Room()
+
+    /// The field's height, and the page's.
+    private nonisolated struct Room: Equatable {
+        var field: CGFloat = 44
+        var page: CGFloat = 700
+    }
 
     var body: some View {
         let rows = PeopleSearch.rows(search.search, online: sync.online)
         let shown = isOpen && focus.wrappedValue && !rows.isEmpty
         VStack(alignment: .leading, spacing: 6) {
             ConceptSearchField(
-                label: PeopleSearch.label, text: $text, prompt: PeopleSearch.prompt, size: floats ? .sm : .md, kbd: floats ? "/" : nil,
+                label: PeopleSearch.label, text: $text, prompt: PeopleSearch.prompt, size: floats ? .sm : .md, kbd: kbd,
                 onClear: {})
                 .focused(focus)
-                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
+                .onGeometryChange(for: Room.self) { Room(field: $0.size.height, page: $0.bounds(of: .scrollView)?.height ?? 700) } action: { room = $0 }
                 .onSubmit { if shown { choose(rows, at: active ?? 0) } }
                 .onKeyPress(.downArrow) { move(1, rows) }
                 .onKeyPress(.upArrow) { move(-1, rows) }
@@ -38,8 +46,7 @@ struct PeopleSearchField: View {
         }
         .overlay(alignment: .topTrailing) {
             if shown, floats {
-                FloatingWidth { list(rows).background(Palette.surface, in: .rounded(Radius.field)).background { shadow } }
-                    .offset(y: height + 6)
+                Floating(maxHeight: min(420, room.page * 0.6)) { list(rows).background { shadow } }.offset(y: room.field + 6)
             }
         }
         .onChange(of: text) { _, typed in
@@ -56,12 +63,16 @@ struct PeopleSearchField: View {
     private var shadow: some View { RoundedRectangle.rounded(Radius.field).fill(Palette.surface).depth(.dialog) }
 
     private func list(_ rows: PeopleSearch.Rows) -> some View {
-        ViewThatFits(in: .vertical) {
-            options(rows)
-            if floats { ScrollView { options(rows) }.scrollEdges() }
+        Group {
+            if floats {
+                ViewThatFits(in: .vertical) {
+                    options(rows)
+                    ScrollView { options(rows) }.scrollEdges()
+                }
+            } else {
+                options(rows)
+            }
         }
-        .frame(maxHeight: floats ? 420 : nil)
-        .fixedSize(horizontal: false, vertical: !floats)
         .padding(Space.s1)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Palette.surface, in: .rounded(Radius.field))
@@ -157,14 +168,16 @@ private struct OptionStyle: ButtonStyle {
 }
 
 /// `width: max(100%, 340px)`, 420 at the most, over what is under the field.
-private struct FloatingWidth: Layout {
+private nonisolated struct Floating: Layout {
+    let maxHeight: CGFloat
+
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         CGSize(width: proposal.width ?? 340, height: 0)
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         let width = min(max(bounds.width, 340), 420)
-        subviews.first?.place(at: CGPoint(x: bounds.maxX, y: bounds.minY), anchor: .topTrailing, proposal: ProposedViewSize(width: width, height: 420))
+        subviews.first?.place(at: CGPoint(x: bounds.maxX, y: bounds.minY), anchor: .topTrailing, proposal: ProposedViewSize(width: width, height: maxHeight))
     }
 }
 

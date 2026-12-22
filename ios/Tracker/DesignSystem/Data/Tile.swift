@@ -34,6 +34,23 @@ struct TileAction {
     }
 }
 
+/// One of several lines under a tile's figure, where they aren't alike.
+struct TileNote {
+    enum Tone {
+        /// As a tile's one note: what it tracks.
+        case note
+        /// Its description.
+        case plain
+        /// Whose it is.
+        case name
+    }
+
+    var words: String
+    var tone = Tone.note
+    /// The most lines it takes.
+    var lines: Int?
+}
+
 /// How large a tile's figure is.
 enum TileValueSize {
     /// D5's wide Run.
@@ -81,6 +98,7 @@ struct Tile<Chart: View>: View {
     ///   - unit: What follows the figure ("of 20 km").
     ///   - note: The line under the figure.
     ///   - noteLines: The most lines it takes; `nil` is as many as it needs.
+    ///   - notes: Several lines in its place.
     ///   - caption: The line under the chart. A `.row` tile draws none.
     ///   - target: Where the tile leads. The whole tile is then one button, and
     ///     its action another.
@@ -92,7 +110,7 @@ struct Tile<Chart: View>: View {
         color: TrackerLabel?, title: String, offProfile: Bool = false,
         offProfileText: String = DesignStrings.offProfileSuffix, meta: String? = nil, more: MoreMenu? = nil,
         value: String? = nil, valuePending: Bool = false, unit: String? = nil, valueSize: TileValueSize = .md,
-        note: String? = nil, noteLines: Int? = nil, caption: String? = nil, action: TileAction? = nil,
+        note: String? = nil, noteLines: Int? = nil, notes: [TileNote] = [], caption: String? = nil, action: TileAction? = nil,
         target: ActionTarget? = nil, linkLabel: String? = nil, selected: Bool = false, size: TileSize = .md, span: Int = 1,
         layout: TileLayout = .column, @ViewBuilder chart: () -> Chart
     ) {
@@ -100,7 +118,7 @@ struct Tile<Chart: View>: View {
         self.span = span
         content = TileContent(
             title: title, offProfile: offProfile, offProfileText: offProfileText, meta: meta, more: more, value: value,
-            valuePending: valuePending, unit: unit, valueSize: valueSize, note: note, noteLines: noteLines, caption: caption,
+            valuePending: valuePending, unit: unit, valueSize: valueSize, note: note, noteLines: noteLines, notes: notes, caption: caption,
             action: action, target: target, linkLabel: linkLabel, selected: selected, size: size, isWide: span > 1, layout: layout,
             chart: chart())
     }
@@ -116,13 +134,13 @@ extension Tile where Chart == EmptyView {
         color: TrackerLabel?, title: String, offProfile: Bool = false,
         offProfileText: String = DesignStrings.offProfileSuffix, meta: String? = nil, more: MoreMenu? = nil,
         value: String? = nil, valuePending: Bool = false, unit: String? = nil, valueSize: TileValueSize = .md,
-        note: String? = nil, noteLines: Int? = nil, caption: String? = nil, action: TileAction? = nil,
+        note: String? = nil, noteLines: Int? = nil, notes: [TileNote] = [], caption: String? = nil, action: TileAction? = nil,
         target: ActionTarget? = nil, linkLabel: String? = nil, selected: Bool = false, size: TileSize = .md, span: Int = 1,
         layout: TileLayout = .column
     ) {
         self.init(
             color: color, title: title, offProfile: offProfile, offProfileText: offProfileText, meta: meta, more: more,
-            value: value, valuePending: valuePending, unit: unit, valueSize: valueSize, note: note, noteLines: noteLines,
+            value: value, valuePending: valuePending, unit: unit, valueSize: valueSize, note: note, noteLines: noteLines, notes: notes,
             caption: caption, action: action, target: target, linkLabel: linkLabel, selected: selected, size: size, span: span,
             layout: layout, chart: { EmptyView() })
     }
@@ -141,6 +159,7 @@ private struct TileContent<Chart: View>: View {
     let valueSize: TileValueSize
     let note: String?
     let noteLines: Int?
+    let notes: [TileNote]
     let caption: String?
     let action: TileAction?
     let target: ActionTarget?
@@ -317,6 +336,20 @@ private struct TileContent<Chart: View>: View {
             words(note, .caption, weight: .semibold).lineLimit(noteLines).foregroundStyle(label.palette.inkDeep)
                 .padding(.top, 4)
         }
+        if !notes.isEmpty {
+            VStack(alignment: .leading, spacing: 2) {
+                ForEach(notes.indices, id: \.self) { line(notes[$0]) }
+            }
+            .padding(.top, 4)
+        }
+    }
+
+    @ViewBuilder private func line(_ note: TileNote) -> some View {
+        switch note.tone {
+        case .note: words(note.words, .caption, weight: .semibold).lineLimit(note.lines).foregroundStyle(label.palette.inkDeep)
+        case .plain: words(note.words, .caption).lineLimit(note.lines).foregroundStyle(Palette.ink2)
+        case .name: words(note.words, .caption, weight: .bold).lineLimit(note.lines).foregroundStyle(label.palette.ink).padding(.top, 2)
+        }
     }
 
     private func words(_ words: String, _ role: TypeRole, weight: ConceptWeight? = nil) -> some View {
@@ -333,7 +366,7 @@ private struct TileContent<Chart: View>: View {
     /// What it reads after its name, in the order it is drawn.
     private func spoken(_ charts: [String]) -> String {
         let figure = valuePending || value?.isEmpty != false ? nil : A11yText.amountText(value: value ?? "", unit: unit)
-        return ([meta, figure, note, layout == .row ? nil : caption] + charts)
+        return ([meta, figure, note] + notes.map(\.words) + [layout == .row ? nil : caption] + charts)
             .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ")
     }
 }

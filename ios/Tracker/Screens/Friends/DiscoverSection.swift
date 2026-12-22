@@ -74,8 +74,16 @@ struct DiscoverSection: View {
                 router: router)
             return PublicTile(
                 row: row, tile: tile, name: name, more: report.map { MoreMenu(label: DiscoverPage.menuLabel(name), items: [$0]) },
-                words: DiscoverPage.words(row, locale: clock.locale, viewer: viewer))
+                notes: notes(DiscoverPage.words(row, locale: clock.locale, viewer: viewer)))
         }
+    }
+
+    /// What it tracks, what its owner says of it, and whose it is.
+    private func notes(_ words: DiscoverPage.Words) -> [TileNote] {
+        var notes = [TileNote(words: words.tracks)]
+        if let description = words.description { notes.append(TileNote(words: description, tone: .plain, lines: 2)) }
+        if let owner = words.owner { notes.append(TileNote(words: HandleBreaks.text(owner), tone: .name)) }
+        return notes
     }
 }
 

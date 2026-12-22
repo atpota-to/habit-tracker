@@ -37,6 +37,8 @@ public enum FriendsScope: String, Sendable, CaseIterable, Identifiable {
 
 public enum FriendsPage {
     public static let refreshing = "Refreshing check-ins"
+    /// `AWAY_MS`: how long the app is away before the feed is read again.
+    public static let away: TimeInterval = 2 * 60
 
     /// Over the cards when they are all yours.
     public static func ownOnlyNote(configured: Bool) -> String {

@@ -17,8 +17,8 @@ struct PublicTile: Identifiable {
     /// Its dots: Report. A long press offers the same.
     var more: MoreMenu?
     var caption: String?
-    /// In place of the tile's own words: Discover's "By @handle".
-    var note: String?
+    /// In place of the tile's own words: Discover's lines.
+    var notes: [TileNote] = []
 
     var id: String { row.uri }
 }
@@ -55,8 +55,8 @@ struct PublicTilesGrid: View {
         let tile = item.tile
         return Tile(
             color: TrackerLabel(rawValue: tile.color), title: tile.title, more: item.more, value: tile.value,
-            unit: tile.unit, valueSize: .sm, note: item.note ?? tile.quote.map { "“\($0.text)”" } ?? tile.note,
-            noteLines: item.note == nil && tile.quote != nil ? 3 : nil, caption: item.caption,
+            unit: tile.unit, valueSize: .sm, note: item.notes.isEmpty ? tile.quote.map { "“\($0.text)”" } ?? tile.note : nil,
+            noteLines: tile.quote == nil ? nil : 3, notes: item.notes, caption: item.caption,
             action: action(item, copy: copy), size: .auto)
             .contextMenu { if let more = item.more { MenuItems(more.items) } }
     }

@@ -52,6 +52,7 @@ import TrackerKit
     let shortcuts: ShortcutCenter
     /// Whose DID each handle a link named turned out to be.
     let actors: ActorDirectory
+    let trackThisToo: TrackThisTooAction
     let clock: any StoreClock
     let kv: any KeyValueStore
     let imageSession: URLSession
@@ -141,6 +142,7 @@ import TrackerKit
         // The shell.
         let router = AppRouter(overlays: OverlayCenter())
         self.router = router
+        trackThisToo = TrackThisTooAction(store: store, toasts: toasts) { [weak router] in router?.openTracker($0) }
         reminders = ReminderCenter(system: parts.notifications) { [weak router] in router?.open(address: $0) }
         reminderSync = ReminderSync(center: reminders, store: store, device: device, clock: parts.clock)
         badge = AppBadge(system: parts.notifications, notifications: notifications)
