@@ -111,7 +111,7 @@ nonisolated final class SettingsTests: XCTestCase {
     }
 }
 
-private extension XCUIApplication {
+extension XCUIApplication {
     /// A sheet's own button, where the page under it has one of the same name.
     @MainActor func button(_ name: String, beside other: XCUIElement) -> XCUIElement? {
         let line = other.frame.midY
