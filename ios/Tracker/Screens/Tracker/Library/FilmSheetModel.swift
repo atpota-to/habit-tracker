@@ -107,6 +107,9 @@ import TrackerKit
     /// Already on the watchlist: nothing to add, but it can come off.
     var isQueuedOnly: Bool { LibrarySheetState.queuedOnly(editing: isEditing, form: form, onWatchlist: isOnWatchlist) }
 
+    /// Logging it takes the watchlist's row that opened the sheet.
+    var takesRow: Bool { sheet.film != nil && isOnWatchlist && form.status == .watched && form.unwatchlist }
+
     func problem(now: Date) -> String { Library.filmProblem(form, today: Library.dayOf(now, cal: cal)) }
 
     var blocked: String {

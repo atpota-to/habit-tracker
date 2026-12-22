@@ -12,6 +12,7 @@ struct BookSheet: View {
     let close: () -> Void
     @FocusState private var isSearching: Bool
     @AccessibilityFocusState private var isAtSave: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(AppRouter.self) private var router
     @Environment(\.services) private var services
     @Environment(\.storeClock) private var clock
@@ -74,7 +75,7 @@ struct BookSheet: View {
                 }
                 .trackerLabel(color)
             } footer: {
-                foot(said) { scroll.scrollTo(LibraryProblem.id, anchor: .bottom) }
+                foot(said) { LibraryProblem.show(in: scroll, reduceMotion: reduceMotion) }
             }
         }
         .sheet(isPresented: $model.isConfirming) {

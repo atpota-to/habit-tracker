@@ -148,6 +148,8 @@ import TrackerKit
         guard state.beginAsking(collections: info.collections) else { return false }
         let outcome = await auth.requestAccess(info.collections)
         state.accessAnswered(outcome)
+        // Allowed since this session was read, on another device.
+        if outcome == .already { await auth.revalidate() }
         allowed = await auth.hasWriteAccess(info.collections)
         switch outcome {
         case .already, .granted: return true
