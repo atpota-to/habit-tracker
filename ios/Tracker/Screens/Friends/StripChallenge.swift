@@ -36,7 +36,7 @@ struct StripChallenge<Content: View>: View {
     private var reading: ChallengeRowReading {
         let tracker = entry.tracker(in: store)
         return ChallengeRowReading(
-            entry.challenge, tracker: tracker, joined: entry.joined, board: model.board, entries: tracker.map { store.entries(for: $0.uri) },
+            entry.challenge, tracker: tracker, joined: entry.joined, board: model.board, entries: tracker.map { store.readEntries(for: $0.uri) },
             trackers: store.trackers, now: now, words: DateWords(locale: clock.locale, cal: clock.cal), cal: clock.cal,
             viewer: store.unitsViewer)
     }

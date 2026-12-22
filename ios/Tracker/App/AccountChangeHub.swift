@@ -64,6 +64,23 @@ import TrackerKit
     }
 }
 
+/// Apple Health's part: what an account's trackers read, and what was agreed,
+/// go with it, and its figures here. The next account's are asked for at once.
+@MainActor final class HealthAccountHandler: AccountChangeHandler {
+    private let store: TrackerStore
+
+    init(_ store: TrackerStore) { self.store = store }
+
+    func leaving(_ did: String, _ why: StoreSignOut.Leaving) async {
+        if why != .switched { store.forgetHealth(did: did) }
+    }
+
+    func arrived(_ did: String) async {
+        let store = store
+        Task { await store.reconcileRecentDays() }
+    }
+}
+
 /// The subscription's part.
 @MainActor final class SupportAccountHandler: AccountChangeHandler {
     private let support: SupportModel

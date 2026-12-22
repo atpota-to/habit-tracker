@@ -75,12 +75,13 @@ struct TrackerHistory: Hashable {
 
     // MARK: - The records
 
-    /// The rows every figure here is worked out from.
-    func entries(of t: TrackerRef) -> [EntryRef] { store.entries(for: t.uri) }
+    /// The rows every figure here is worked out from, Apple Health's among
+    /// them.
+    func entries(of t: TrackerRef) -> [EntryRef] { store.readEntries(for: t.uri) }
 
     /// What a project's linked steps are judged by.
     func context(now: Date) -> ProjectContext {
-        ProjectContext(trackers: store.trackers, entriesByTracker: store.entriesByTracker, now: now, partsState: store.partsState)
+        ProjectContext(trackers: store.trackers, entriesByTracker: store.effectiveEntriesByTracker, now: now, partsState: store.partsState)
     }
 
     private var dates: Dates { Dates(cal: cal, words: DateWords(locale: locale, cal: cal)) }
@@ -358,7 +359,7 @@ struct TrackerHistory: Hashable {
         case .step:
             let delta = quick.step.flatMap { toStored($0, scale: t.tracker.effectiveScale) } ?? 0
             store.stepCounter(t, delta: delta == 0 ? 1 : delta)
-        case .toggle: store.tapToggle(t, entries: store.entries(for: t.uri))
+        case .toggle: store.tapToggle(t, entries: entries(of: t))
         case .repeat: logAgain(t)
         case .sheet: router.openLogSheet(trackerUri: t.uri)
         case .unarchive, .start, .stop, .milestone, .library: break

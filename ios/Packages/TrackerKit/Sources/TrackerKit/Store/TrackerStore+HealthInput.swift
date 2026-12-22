@@ -216,7 +216,7 @@ extension TrackerStore {
                 // Its day is the total, others' samples among it.
                 let read = try await source.dailyValues(linked.link, of: linked.tracker, days: [day], cal: clock.cal).first { $0.day == day }
                 let now = read.flatMap { HealthDerivation.stored($0.value, linked.link, of: linked.tracker) } ?? 0
-                if let sample = try await contribution(source, linked, typed: entry.dayValue.value ?? 0, day: day, now: now) {
+                if let sample = try await contribution(source, linked, typed: entry.entry.value ?? 0, day: day, now: now) {
                     try await source.save(dayEntry(sample, of: linked.tracker, on: day), of: linked.tracker, link: linked.link, editedAt: clock.now())
                 }
             } catch {

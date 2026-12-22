@@ -1,0 +1,246 @@
+// Logging by hand on a tracker linked to Apple Health (docs/ios/port/
+// 25-health-opt-in.md §9.5 steps 6 and 8; 20-healthkit.md §7.2, §11): what is
+// refused, what is typed through, and what is saved there, once.
+
+import Foundation
+import Testing
+@testable import TrackerKit
+
+@MainActor @Suite struct HealthInputTests {
+    static let today = HealthWorld.today
+    static let refusal = "Steps logs itself from Apple Health"
+
+    let w = HealthWorld()
+    var store: TrackerStore { w.store }
+    var world: StoreWorld { w.world }
+
+    private func start() async { await world.signInThenOffline() }
+
+    // MARK: Refused
+
+    @Test func filledInTakesNothingByHand() async {
+        await start()
+        let steps = w.link("steps", "steps")
+        #expect(StoreRefusal.logsItself("Steps").message == HealthWords.logsItself("Steps"))
+        #expect(store.logNumber(steps, value: 5) == OkResult(ok: false, refusal: .logsItself("Steps")))
+        #expect(store.editDay(steps, date: Self.today, value: 5).refusal == .logsItself("Steps"))
+        #expect(!store.stepCounter(steps, delta: 1).ok)
+        store.clearDay(steps, date: Self.today)
+        #expect(world.queued.isEmpty && w.stored(steps).isEmpty)
+        #expect(Set(world.messages) == [HealthWords.logsItself("Steps")])
+    }
+
+    /// Filled in on another device, and not on this one.
+    @Test func filledInElsewhere() async {
+        await start()
+        let steps = w.link("steps", "steps", .both, here: false)
+        #expect(store.logNumber(steps, value: 5).refusal == .logsItself("Steps"))
+    }
+
+    @Test func eachSubstrate() async {
+        await start()
+        let clock = w.link("sit", "mindfulSession", value: ["inputMethod": "clock"], collection: "time")
+        let notes = w.link("notes", "mindfulSession", value: ["inputMethod": "note"], collection: "list")
+        let form = w.link("form", "sleep", value: ["fields": [["key": "a", "label": "A", "type": "number"]]], collection: "dataset")
+        #expect(store.addTimeEntry(clock, startedAt: "2026-10-18T07:00:00.000Z", endedAt: "2026-10-18T07:05:00.000Z").refusal == .logsItself("Sit"))
+        #expect(store.startClock(clock)?.refusal == .logsItself("Sit") && store.runningTimer == nil)
+        #expect(store.addListEntry(notes, text: "x").refusal == .logsItself("Notes"))
+        #expect(store.addRow(form, fields: [FieldValue(raw: ["key": "a", "value": 1])]).refusal == .logsItself("Form"))
+        #expect(world.queued.isEmpty)
+    }
+
+    /// Refusing a clock leaves the one that runs alone, and one that ran before
+    /// its tracker was linked is logged when it stops.
+    @Test func clocks() async {
+        await start()
+        let sit = w.link("sit", "mindfulSession", here: false, value: ["inputMethod": "clock"], collection: "time")
+        store.updateTracker(sit, ["health": .remove])
+        let read = world.create(.time, "read", name: "Read")
+        store.startClock(sit)
+        world.clock.advance(seconds: 300)
+        store.updateTracker(sit, ["health": .set(["metric": "mindfulSession", "direction": "read"])])
+        #expect(store.startClock(sit)?.refusal == .logsItself("Sit") && store.runningTimer?.trackerUri == sit.uri)
+        #expect(store.startClock(read)?.ok == true)
+        #expect(store.entries(for: sit.uri).map(\.entry.value) == [300])
+    }
+
+    /// A workout tracker takes a run by hand beside what comes in (C-214), and
+    /// one that only saves takes everything.
+    @Test func notRefused() async {
+        await start()
+        let run = w.link("run", "workout", value: ["entryMode": "workout", "sport": "run",
+                                            "fields": .array([["key": "distance", "label": "Distance", "type": "number", "unit": "m", "scale": 3, "dimension": "distance"]])],
+                         collection: "dataset")
+        #expect(store.addRow(run, fields: [FieldValue(raw: ["key": "distance", "value": 5_000_000])]).ok)
+        let water = w.link("water", "water", .write)
+        #expect(store.logNumber(water, value: 2).ok)
+    }
+
+    // MARK: Saved to Apple Health
+
+    @Test func onlyWhatSomeoneLoggedIsSaved() async {
+        await start()
+        let water = w.link("water", "water", .write)
+        store.logNumber(water, value: 500)
+        await world.settle()
+        #expect(w.health.saved(for: water.uri) == ["2026-10-18 = 500"])
+        // An edit replaces it, and a clear takes it out.
+        store.editDay(water, date: Self.today, value: 750)
+        await world.settle()
+        #expect(w.health.saved(for: water.uri) == ["2026-10-18 = 750"] && w.shown(water) == ["18 = 750"])
+        store.clearDay(water, date: Self.today)
+        await world.settle()
+        #expect(w.health.saved(for: water.uri).isEmpty)
+        // One another app counted is no one's log.
+        w.entry(water, "2026-10-17", 90, auto: true)
+        store.saveRecentToHealth()
+        await world.settle()
+        #expect(w.health.saved(for: water.uri).isEmpty)
+    }
+
+    /// Refused in Apple Health, or locked: made up for after a load.
+    @Test func savedLater() async {
+        await world.signIn()
+        let water = w.link("water", "water", .write)
+        w.health.setLocked(true)
+        store.logNumber(water, value: 500)
+        await world.settle()
+        #expect(w.health.saved(for: water.uri).isEmpty && world.messages.isEmpty)
+        w.health.setLocked(false)
+        w.health.setSaveStatus(.denied)
+        await store.load()
+        await world.settle()
+        #expect(w.health.saved(for: water.uri).isEmpty)
+        w.health.setSaveStatus(.allowed)
+        // Logged on another device meanwhile, one of them long ago.
+        w.entry(water, "2026-10-16", 300)
+        w.entry(water, "2026-10-02", 200)
+        await store.load()
+        await world.settle()
+        #expect(w.health.saved(for: water.uri) == ["2026-10-16 = 300", "2026-10-18 = 500"])
+    }
+
+    /// Two quick edits are one save each, the last one standing.
+    @Test func aBurst() async {
+        await start()
+        let water = w.link("water", "water", .write)
+        for value in 1 ... 5 { store.logNumber(water, value: value) }
+        await world.settle()
+        #expect(w.health.saved(for: water.uri) == ["2026-10-18 = 5"])
+        #expect(w.health.takeAsked().filter { $0.hasPrefix("save ") }.count == 1)
+    }
+
+    // MARK: Typed through (invariant 5)
+
+    @Test func aDayThatBothFillsInAndSaves() async {
+        await start()
+        let water = w.link("water", "water", .both, copiesFrom: "2026-10-01")
+        w.health.set("water", ["2026-10-18": 500])
+        await store.reconcileRecentDays()
+        #expect(w.shown(water) == ["18 = 500 auto"])
+
+        // Two glasses more: this app's own sample holds them.
+        #expect(store.logNumber(water, value: 200, op: .add).ok)
+        #expect(w.shown(water) == ["18 = 700 auto"], "at once")
+        await world.settle()
+        #expect(w.health.saved(for: water.uri) == ["2026-10-18 = 200"] && w.shown(water) == ["18 = 700 auto"])
+        // The day's total typed.
+        store.editDay(water, date: Self.today, value: 1000)
+        await world.settle()
+        #expect(w.health.saved(for: water.uri) == ["2026-10-18 = 500"] && w.shown(water) == ["18 = 1000 auto"])
+        #expect(w.queued(water) == ["18 = 1000 auto"], "never by hand")
+        // Less than the others have.
+        store.logNumber(water, value: 100)
+        await world.settle()
+        #expect(w.health.saved(for: water.uri) == ["2026-10-18 = 500"] && w.shown(water) == ["18 = 1000 auto"])
+        #expect(world.messages.contains(HealthWords.holdsMore("Water")))
+        // Cleared: only ours goes.
+        world.dismissToasts()
+        store.clearDay(water, date: Self.today)
+        await world.settle()
+        #expect(w.health.saved(for: water.uri).isEmpty && w.shown(water) == ["18 = 500 auto"])
+        #expect(world.messages == [HealthWords.holdsMore("Water")])
+    }
+
+    /// Steps tapped faster than they are saved all count.
+    @Test func aCounterTappedFast() async {
+        await start()
+        let glasses = w.link("glasses", "water", .both, value: ["inputMethod": "counter"])
+        w.health.set("water", ["2026-10-18": 1])
+        await store.reconcileRecentDays()
+        let gate = w.health.hold()
+        #expect(store.stepCounter(glasses, delta: 1) == CounterResult(ok: true, value: 2))
+        #expect(store.stepCounter(glasses, delta: 1) == CounterResult(ok: true, value: 3))
+        #expect(store.stepCounter(glasses, delta: 1).value == 4)
+        w.health.letGo()
+        gate.open()
+        await world.settle()
+        #expect(w.health.saved(for: glasses.uri) == ["2026-10-18 = 3"] && w.shown(glasses) == ["18 = 4 auto"])
+        #expect(world.queued.isEmpty && world.haptics.felt == [.light, .light, .light])
+    }
+
+    /// A type that is one figure, not a sum: the last one typed is it.
+    @Test func aFigureThatDoesNotAddUp() async {
+        await start()
+        let weight = w.link("weight", "bodyMass", .both, value: ["scale": 1])
+        w.health.set("bodyMass", ["2026-10-18": 71.4])
+        await store.reconcileRecentDays()
+        #expect(w.shown(weight) == ["18 = 714 auto"])
+        store.logNumber(weight, value: 702)
+        await world.settle()
+        #expect(w.health.saved(for: weight.uri) == ["2026-10-18 = 70.2"] && w.shown(weight) == ["18 = 702 auto"])
+        // Cleared, the other app's is the day's again: that is no failure.
+        store.clearDay(weight, date: Self.today)
+        await world.settle()
+        #expect(w.shown(weight) == ["18 = 714 auto"] && world.messages.isEmpty)
+    }
+
+    @Test func notSaved() async {
+        await start()
+        let water = w.link("water", "water", .both)
+        w.health.set("water", ["2026-10-18": 500])
+        await store.reconcileRecentDays()
+        w.health.setLocked(true)
+        #expect(store.logNumber(water, value: 900).ok)
+        #expect(w.shown(water) == ["18 = 900 auto"])
+        await world.settle()
+        #expect(w.shown(water) == ["18 = 500 auto"] && world.messages == [HealthWords.notSaved])
+    }
+
+    /// The tracker's own bounds are kept, on the day's total.
+    @Test func outOfBounds() async {
+        await start()
+        let water = w.link("water", "water", .both, value: ["entry": ["max": 800]])
+        w.health.set("water", ["2026-10-18": 500])
+        await store.reconcileRecentDays()
+        let result = store.logNumber(water, value: 400, op: .add)
+        await world.settle()
+        #expect(!result.ok && w.shown(water) == ["18 = 500 auto"] && w.health.saved(for: water.uri).isEmpty)
+    }
+
+    /// A day logged by hand before it was linked stays an entry of theirs.
+    @Test func aDayLoggedByHandBefore() async {
+        await start()
+        let water = w.link("water", "water", .both)
+        w.entry(water, Self.today, 300)
+        w.health.set("water", ["2026-10-18": 100])
+        await store.reconcileRecentDays()
+        #expect(w.shown(water) == ["18 = 300"])
+        store.editDay(water, date: Self.today, value: 400)
+        await world.settle()
+        #expect(w.shown(water) == ["18 = 400"] && w.queued(water) == ["18 = 400 (by hand)"])
+        // What it lacks beside the others'.
+        #expect(w.health.saved(for: water.uri) == ["2026-10-18 = 300"])
+        store.clearDay(water, date: Self.today)
+        await world.settle()
+        #expect(w.health.saved(for: water.uri).isEmpty && w.shown(water) == ["18 = 100 auto"])
+    }
+
+    /// Saving isn't allowed: it takes nothing by hand.
+    @Test func bothButNotAllowed() async {
+        await start()
+        let water = w.link("water", "water", .both)
+        w.health.setSaveStatus(.denied)
+        #expect(store.logNumber(water, value: 5).refusal == .logsItself("Water"))
+    }
+}

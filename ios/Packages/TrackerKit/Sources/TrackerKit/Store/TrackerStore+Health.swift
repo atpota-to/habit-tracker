@@ -27,6 +27,13 @@ extension TrackerStore {
 }
 
 public extension TrackerStore {
+    /// Reads what this device keeps about Apple Health again, if it couldn't at
+    /// launch. For the app to call when it comes to the front.
+    func reloadHealth() {
+        health.device.reload()
+        health.ledger.reload()
+    }
+
     /// Reads the last days of every tracker that fills in here. For the app to
     /// call when it comes to the front, in the background refresh, and when
     /// another account is bound; every load ends with one.
@@ -191,7 +198,7 @@ extension TrackerStore {
     private func readHealthDays(_ uri: String, _ due: HealthDue, _ mode: PublishMode) async -> Int? {
         guard let source = health.source, let linked = healthLinked(uri), !linked.isWorkout, readsHealth(linked) else { return nil }
         let today = clock.cal.dayKey(clock.now()), limit = linked.entry?.limitedFrom
-        var days = due.days.filter { !Analytics.precedes(today, $0) && (limit.map { limit in HealthGate.isOnOrAfter($0, limit) } ?? true) }
+        var days = due.days.filter { !Analytics.precedes(today, $0) && HealthGate.isOnOrAfter($0, limit ?? "") }
         guard let first = days.min(by: Analytics.precedes) else { return nil }
         let generation = generation, cal = clock.cal
         let derived: [AutoEntryDiff.Derived]

@@ -305,8 +305,10 @@ import Observation
     /// the whole account is made from.
     public var snapshot: StoreSnapshot { StoreSnapshot(slices, runningTimer: runningTimer, known: known) }
 
-    /// Writes the snapshot now: the app is leaving the screen.
+    /// Writes the snapshot, and Apple Health's figures, now: the app is
+    /// leaving the screen.
     public func persistNow() {
         snapshots.persistNow()
+        health.overlay.persistNow()
     }
 }
