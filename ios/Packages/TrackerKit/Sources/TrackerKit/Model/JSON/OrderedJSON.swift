@@ -304,15 +304,29 @@ private struct Reader {
     }
 
     /// A container still open: an object with the member name its next value
-    /// goes under, or an array.
-    private enum Frame {
-        case object(members: [OrderedJSON.Member], position: [[UInt8]: Int], key: String)
-        case array([OrderedJSON])
+    /// goes under (`key`), or an array (`key` nil).
+    private struct Frame {
+        var key: String?
+        var members: [OrderedJSON.Member] = []
+        var position: [[UInt8]: Int] = [:]
+        var elements: [OrderedJSON] = []
+
+        mutating func add(_ value: OrderedJSON) {
+            guard let key else { return elements.append(value) }
+            let id = Array(key.utf8)
+            if let i = position[id] {
+                members[i].value = value
+            } else {
+                position[id] = members.count
+                members.append(OrderedJSON.Member(key, value))
+            }
+        }
     }
 
     /// One value. The open containers are kept in `frames`, never on the call
     /// stack: a secondary thread has 512 KB on Darwin, and one call per level
-    /// overran it well before `maxDepth`.
+    /// overran it well before `maxDepth`. They are changed in place: taking a
+    /// container out to add to it would copy it for every value it holds.
     mutating func value() throws -> OrderedJSON {
         var frames: [Frame] = []
         next: while true {
@@ -327,7 +341,7 @@ private struct Reader {
                     at += 1
                     done = .object([])
                 } else {
-                    frames.append(.object(members: [], position: [:], key: try memberName()))
+                    frames.append(Frame(key: try memberName()))
                     continue next
                 }
             case UInt8(ascii: "["):
@@ -337,7 +351,7 @@ private struct Reader {
                     at += 1
                     done = .array([])
                 } else {
-                    frames.append(.array([]))
+                    frames.append(Frame())
                     continue next
                 }
             case UInt8(ascii: "\""): done = .string(try string())
@@ -349,41 +363,23 @@ private struct Reader {
             }
             // `done` goes into the innermost open container; one that closes
             // here is the next `done`.
-            while let frame = frames.popLast() {
+            while !frames.isEmpty {
+                let top = frames.count - 1, isObject = frames[top].key != nil
                 skipSpace()
-                switch frame {
-                case .object(var members, var position, let key):
-                    let id = Array(key.utf8)
-                    if let i = position[id] {
-                        members[i].value = done
-                    } else {
-                        position[id] = members.count
-                        members.append(OrderedJSON.Member(key, done))
-                    }
-                    switch peek {
-                    case UInt8(ascii: ","):
-                        at += 1
-                        skipSpace()
-                        frames.append(.object(members: members, position: position, key: try memberName()))
-                        continue next
-                    case UInt8(ascii: "}"):
-                        at += 1
-                        done = .object(OrderedJSON.jsOrdered(members))
-                    default: throw fail("Expected ',' or '}'")
-                    }
-                case .array(var elements):
-                    elements.append(done)
-                    switch peek {
-                    case UInt8(ascii: ","):
-                        at += 1
-                        skipSpace()
-                        frames.append(.array(elements))
-                        continue next
-                    case UInt8(ascii: "]"):
-                        at += 1
-                        done = .array(elements)
-                    default: throw fail("Expected ',' or ']'")
-                    }
+                frames[top].add(done)
+                switch peek {
+                case UInt8(ascii: ","):
+                    at += 1
+                    skipSpace()
+                    if isObject { frames[top].key = try memberName() }
+                    continue next
+                case UInt8(ascii: "}") where isObject:
+                    at += 1
+                    done = .object(OrderedJSON.jsOrdered(frames.removeLast().members))
+                case UInt8(ascii: "]") where !isObject:
+                    at += 1
+                    done = .array(frames.removeLast().elements)
+                default: throw fail(isObject ? "Expected ',' or '}'" : "Expected ',' or ']'")
                 }
             }
             return done
