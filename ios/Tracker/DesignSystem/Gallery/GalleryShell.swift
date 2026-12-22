@@ -51,6 +51,8 @@ private struct GalleryFocusBars: View {
                     ScrollView(.horizontal) { wide }
                 }
             }
+            // As `App/FocusScreen.swift` holds them.
+            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         }
         GalleryGroup("StepList", note: "Down the side of an iPad’s flow.", on: .canvas) {
             StepList(steps: [
