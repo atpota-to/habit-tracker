@@ -34,6 +34,15 @@ struct PreviewWorldTests {
         #expect(Self.checks.count == 88)
     }
 
+    /// `-clock`: the same account, read the morning after.
+    @Test func theAppsOwnClock() throws {
+        let zone = try #require(TimeZone(identifier: "Europe/London"))
+        let evening = try PreviewRig.world(PreviewArguments("evening:done"), timeZone: zone)
+        let morning = try PreviewRig.world(PreviewArguments("evening:done", clock: "2026-10-19T07:30"), timeZone: zone)
+        #expect(ISOTime.string(morning.clock.now()) == "2026-10-19T06:30:00.000Z")
+        #expect(morning.snapshot?.slices.checkinRecords == evening.snapshot?.slices.checkinRecords)
+    }
+
     @Test(arguments: checks)
     func itIsTheWebs(_ check: Check) throws {
         let world = try PreviewRig.world(check.arguments, timeZone: #require(TimeZone(identifier: check.zone)))

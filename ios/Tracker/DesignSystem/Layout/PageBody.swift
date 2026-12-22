@@ -47,9 +47,10 @@ nonisolated struct PageBodyLayout: Layout {
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         let (width, inset) = content(in: bounds.width)
+        // At no height, as it was measured: a stack that is offered one
+        // shares it out, and cuts the lines of the largest text.
         subviews.first?.place(
-            at: CGPoint(x: bounds.minX + inset, y: bounds.minY),
-            proposal: ProposedViewSize(width: width, height: bounds.height))
+            at: CGPoint(x: bounds.minX + inset, y: bounds.minY), proposal: ProposedViewSize(width: width, height: nil))
     }
 }
 

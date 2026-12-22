@@ -45,6 +45,8 @@ import TrackerKit
 
     @ObservationIgnored let hints = RouteHints()
     @ObservationIgnored let focus = RouteFocus()
+    /// The tracker settings being edited, which its sections' pages share.
+    @ObservationIgnored let settingsDrafts = TrackerSettingsDrafts()
     @ObservationIgnored let overlays: OverlayCenter
     /// The signed-in account, as a link may name it.
     @ObservationIgnored var me: () -> RouteParser.Me? = { nil }
@@ -197,6 +199,7 @@ import TrackerKit
         trackersView.reset()
         hints.clear()
         focus.clear()
+        settingsDrafts.clear()
         address = nil
     }
 
@@ -402,6 +405,8 @@ import TrackerKit
 
     @discardableResult func openHome() -> Bool { show(.home) }
     @discardableResult func openTrackers() -> Bool { show(.trackers) { self.trackersView.openList() } }
+    /// The list with what was put away in view.
+    @discardableResult func openArchivedTrackers() -> Bool { show(.trackers) { self.trackersView.seeArchived() } }
     /// Trackers grouped by area (`/trackers?group=folder`).
     @discardableResult func openAreas() -> Bool { show(.trackers) { self.trackersView.openList(grouping: .folder) } }
     @discardableResult func openBoard() -> Bool { show(.trackers) { self.trackersView.openBoard() } }

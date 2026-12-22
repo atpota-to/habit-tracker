@@ -110,18 +110,20 @@ nonisolated final class OverlayTests: XCTestCase {
         XCTAssertTrue(remove.waitForNonExistence(timeout: 5))
     }
 
-    @MainActor func testTheSheetsAndToastsPassTheSystemsAudit() throws {
-        for arguments in [["-sheet", "compose:mentions"], ["-toast", "three"]] {
-            let app = XCUIApplication()
-            app.launchArguments = ["-fixture", "default"] + arguments
-            app.launch()
-            let here = arguments[0] == "-sheet" ? app.staticTexts["Post to Bluesky"] : app.staticTexts["Logged 42m of Reading"]
-            XCTAssertTrue(here.waitForExistence(timeout: 60))
-            try app.performAccessibilityAudit(for: [.elementDetection, .hitRegion, .sufficientElementDescription, .trait]) { issue in
-                XCTContext.runActivity(named: "\(arguments): \(issue.compactDescription) \(issue.element?.debugDescription ?? "")") { _ in }
-                // The system's own tab bar; and a handle is a name, whatever it is made of.
-                return issue.element?.elementType == .tabBar || issue.element?.label.hasPrefix("@") == true
-            }
+    @MainActor func testTheComposerPassesTheSystemsAudit() throws {
+        try audit(open("-sheet", "compose:mentions"), once: "Post to Bluesky")
+    }
+
+    @MainActor func testTheToastsPassTheSystemsAudit() throws {
+        try audit(open("-toast", "three"), once: "Logged 42m of Reading")
+    }
+
+    @MainActor private func audit(_ app: XCUIApplication, once words: String) throws {
+        XCTAssertTrue(app.staticTexts[words].waitForExistence(timeout: 60))
+        try app.performAccessibilityAudit(for: [.elementDetection, .hitRegion, .sufficientElementDescription, .trait]) { issue in
+            XCTContext.runActivity(named: "\(issue.compactDescription) \(issue.element?.debugDescription ?? "")") { _ in }
+            // The system's own tab bar; and a handle is a name, whatever it is made of.
+            return issue.element?.elementType == .tabBar || issue.element?.label.hasPrefix("@") == true
         }
     }
 }
