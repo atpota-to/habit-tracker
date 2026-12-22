@@ -1,0 +1,3 @@
+// The Debug configuration's values. Local.xcconfig is optional: without it every value is Base's.
+#include "Base.xcconfig"
+#include? "Local.xcconfig"
