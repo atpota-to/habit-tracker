@@ -53,6 +53,34 @@ nonisolated final class HomeUITests: XCTestCase {
         XCTAssertTrue(app.tabBars.buttons["You"].isSelected)
     }
 
+    /// Every card and row that leads somewhere does.
+    @MainActor func testEachWayOut() {
+        let morning = ["evening:2", "-clock", "2026-10-19T07:30"]
+        let phone = [
+            (["default"], "23-day streak"), (["default"], "Friends’ check-ins are coming online."), (["no-checkins"], "Stretch"),
+            (["no-checkins"], "Set up a check-in"), (["all-archived"], "See archived trackers"), (["no-trackers"], "New tracker"),
+            (morning, "Answer it now"),
+        ]
+        let pad = [
+            (["default"], "All trackers"), (["default"], "Water"), (["default"], "Autumn kilometres"), (["default", "-social"], "Mira Okafor"),
+            (["default", "-social"], "See all"),
+        ]
+        for (state, name) in UIDevice.current.userInterfaceIdiom == .pad ? pad : phone {
+            let app = XCUIApplication()
+            app.launchArguments = ["-fixture"] + state
+            app.launch()
+            let greeting = app.staticTexts[state == morning ? "Good morning" : "Good evening"]
+            XCTAssertTrue(greeting.waitForExistence(timeout: 60), name)
+            let way = app.scrollViews.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
+            XCTAssertTrue(way.waitForExistence(timeout: 10), name)
+            // Clear of the tab bar, and of the window's foot.
+            for _ in 0..<5 where way.frame.maxY > app.frame.height - 120 { app.swipeUp(velocity: .slow) }
+            way.tap()
+            let gone = expectation(for: NSPredicate(format: "exists == false OR isHittable == false"), evaluatedWith: greeting)
+            XCTAssertEqual(XCTWaiter().wait(for: [gone], timeout: 10), .completed, name)
+        }
+    }
+
     @MainActor func testHomePassesTheSystemsAudit() throws {
         let states = [
             ["default"], ["default", "-social"], ["evening:2", "-clock", "2026-10-19T07:30"], ["no-checkins", "-spaces", "-social"], ["no-trackers"],
