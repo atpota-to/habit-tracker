@@ -56,6 +56,9 @@ public actor BFFClient {
     /// The check under way, and the token it asks about.
     private var revalidating: (token: String, task: Task<AuthStatus, Never>)?
     private var checkingAccounts: Task<Void, Never>?
+    /// The sign-out under way, and the token it ends: asked for twice at
+    /// once, it leaves one account, not the next one too.
+    private var signingOut: (token: String?, task: Task<String?, Never>)?
     /// What `switchTo` just heard about the account it moved the pointer to.
     private var confirmed: (did: String, answer: SessionResponse)?
 
@@ -123,9 +126,8 @@ public actor BFFClient {
             // by DID, and the account stays on the list, signed out.
             tokens.clearToken(for: did)
             clearProfile(did)
+            clearSession()
             writeAccounts(AccountList.markSignedOut(readAccounts(), did))
-            sessionToken = nil
-            session = nil
             return InitializeResult(authenticated: false)
         }
         apply(answer, for: did)
@@ -140,7 +142,7 @@ public actor BFFClient {
     public func completeSignIn(callbackURL: URL) async -> InitializeResult {
         if config.backendURL != nil {
             let trip = CallbackQuery.read(url: callbackURL)
-            if !trip.error.isEmpty { authError = trip.error }
+            authError = trip.error.isEmpty ? nil : trip.error
             if !trip.session.isEmpty, !trip.did.isEmpty {
                 tokens.setToken(trip.session, for: trip.did)
                 moveIn(did: trip.did, token: trip.session)
@@ -187,8 +189,14 @@ public actor BFFClient {
     /// Points the client at an account, with nothing of the last one's left:
     /// what the web's reload starts from.
     private func moveIn(did: String, token: String) {
+        clearSession()
         sessionToken = token
         userDid = did
+    }
+
+    /// Nothing of the session is left in memory but whose it was.
+    private func clearSession() {
+        sessionToken = nil
         session = nil
         capabilities = BFFCapabilities()
         grants = nil
@@ -228,12 +236,18 @@ public actor BFFClient {
         remember(session)
     }
 
-    /// GET /oauth/session with a saved token. A body that isn't JSON says nothing.
+    /// GET /oauth/session with a saved token. Throws when nothing answered the
+    /// question: no response, or a page some other server put there, which
+    /// must not sign anyone out.
     private func checkSession(_ token: String) async throws -> (HTTPResponse, SessionResponse) {
         let request = HTTPRequest(method: .GET, url: try endpoint("/oauth/session"), headers: ["Authorization": "Bearer \(token)"],
                                   timeout: Self.sessionCheckTimeout)
         let response = try await transport.send(request)
-        return (response, SessionResponse(json: .object(Self.object(response))))
+        let data = Self.object(response)
+        if data == nil, !isTransientStatus(response.status), ![400, 401].contains(response.status) {
+            throw Self.unreadable("The session check wasn't answered")
+        }
+        return (response, SessionResponse(json: .object(data ?? [:])))
     }
 
     // MARK: Signing in and out
@@ -253,8 +267,8 @@ public actor BFFClient {
     public func resolveAuthURL(handle: String) async throws -> URL {
         let response = try await transport.send(
             HTTPRequest(method: .GET, url: try loginURL(handle: handle), headers: ["Accept": "application/json"]))
-        let data = Self.object(response)
-        if response.ok, let url = data["authUrl"]?.stringValue.flatMap({ URL(string: $0) }) { return url }
+        let data = Self.object(response) ?? [:]
+        if response.ok, let url = Self.webAddress(data["authUrl"]) { return url }
         throw XRPCError(status: response.status, code: data["code"]?.stringValue,
                         message: Self.message(data) ?? "Sign-in failed (\(response.status))")
     }
@@ -264,22 +278,31 @@ public actor BFFClient {
     /// active pointer moves to it. Its DID, or nil.
     @discardableResult
     public func signOut() async -> String? {
-        let did = userDid
-        if let sessionToken { await endSession(sessionToken) }
+        let token = sessionToken
+        if let signingOut, signingOut.token == token { return await signingOut.task.value }
+        let task = Task { await self.leave(token) }
+        signingOut = (token, task)
+        return await task.value
+    }
+
+    private func leave(_ token: String?) async -> String? {
+        defer { if signingOut?.token == token { signingOut = nil } }
+        let (did, left) = (userDid, session)
+        if let token {
+            await endSession(token)
+            // Someone else signed in while that was on its way: only the account left goes.
+            guard token == sessionToken else {
+                if let did { forgetToken(token, of: did) }
+                return userDid
+            }
+        }
         let next = nextAccount()?.entry.did
-        let left = session
         tokens.clearToken(for: did)
         if let did { clearProfile(did) }
         tokens.setActive(next)
-        sessionToken = nil
+        clearSession()
         userDid = nil
-        session = nil
-        capabilities = BFFCapabilities()
-        grants = nil
-        offline = false
-        needsSignIn = false
-        signInReason = nil
-        revalidating = nil
+        authError = nil
         if let did {
             var list = readAccounts()
             if let left, !list.contains(where: { $0.did == did }) {
@@ -289,6 +312,15 @@ public actor BFFClient {
         }
         statusOut.yield(status())
         return next
+    }
+
+    /// Another account's token, refused or signed out of: its account stays
+    /// listed, signed out. One stored since (a sign-in in between) is kept.
+    private func forgetToken(_ token: String, of did: String) {
+        guard !inSession(did), tokens.token(for: did) == token else { return }
+        tokens.dropToken(for: did)
+        clearProfile(did)
+        writeAccounts(AccountList.markSignedOut(readAccounts(), did))
     }
 
     private func endSession(_ token: String) async {
@@ -333,9 +365,7 @@ public actor BFFClient {
             return AccountSwitch(ok: true, offline: true)
         }
         guard response.ok, answer.authenticated else {
-            tokens.dropToken(for: did)
-            clearProfile(did)
-            writeAccounts(AccountList.markSignedOut(readAccounts(), did))
+            forgetToken(token, of: did)
             return AccountSwitch(ok: false, reason: .signedOut)
         }
         if let named = answer.user?.did, named != did { return AccountSwitch(ok: false, reason: .signedOut) }
@@ -418,10 +448,13 @@ public actor BFFClient {
     /// one you're in). It stays listed, signed out.
     public func signOutAccount(_ did: String) async {
         guard !did.isEmpty, !inSession(did) else { return }
-        if let token = tokens.token(for: did) { await endSession(token) }
-        tokens.dropToken(for: did)
-        clearProfile(did)
-        writeAccounts(AccountList.markSignedOut(readAccounts(), did))
+        if let token = tokens.token(for: did) {
+            await endSession(token)
+            forgetToken(token, of: did)
+        } else {
+            clearProfile(did)
+            writeAccounts(AccountList.markSignedOut(readAccounts(), did))
+        }
     }
 
     /// Takes a signed-out account off this device's list. False for one still signed in.
@@ -531,7 +564,8 @@ public actor BFFClient {
         ]
         if let dids { body.append(.init("dids", .array(dids.map(OrderedJSON.string)))) }
         let answer = try await post("/spaces/read", body, token: try token(for: nil)) { "Space read failed (\($0))" }
-        return SpaceReadResult(json: answer["data"])
+        guard let read = SpaceReadResult(json: answer["data"]) else { throw Self.unreadable("The space wasn't read") }
+        return read
     }
 
     /// Uploads bytes to the account's host: `{ blob }`. Pass an image's own
@@ -561,8 +595,9 @@ public actor BFFClient {
             .init("collections", .array(collections.map(OrderedJSON.string))),
             .init("redirect_uri", .string(config.oauthCallbackURL.absoluteString)),
         ], token: try token(for: nil), stepUp: true) { "Couldn’t ask for access (\($0))" }
-        guard !jsTruthy(answer["already"]), let url = answer["authUrl"]?.stringValue.flatMap({ URL(string: $0) }) else {
-            return .already
+        guard !jsTruthy(answer["already"]), jsTruthy(answer["authUrl"]) else { return .already }
+        guard let url = Self.webAddress(answer["authUrl"]) else {
+            throw XRPCError(status: nil, code: nil, message: "Couldn’t ask for access (200)")
         }
         return .authURL(url)
     }
@@ -607,7 +642,16 @@ public actor BFFClient {
     private func ask(_ request: HTTPRequest, token: String, stepUp: Bool = false,
                      fallback: (Int) -> String) async throws -> (response: HTTPResponse, data: JSONObject) {
         let response = try await transport.send(request)
-        let data = Self.object(response)
+        let read = Self.object(response)
+        // The backend answers in JSON. A page in its place (a network's
+        // sign-in, a firewall's 403, a missing deployment's 404) says nothing
+        // of the call, so it is thrown with no status, as no answer is: the
+        // write is kept, and the read isn't "no such record". What asks to be
+        // tried later keeps its status, and so does a body too big to pass.
+        if read == nil, !isTransientStatus(response.status), response.status != 413 {
+            throw Self.unreadable(fallback(response.status))
+        }
+        let data = read ?? [:]
         guard response.ok, data["success"] != .bool(false) else {
             var error = failure(response.status, data, fallback: fallback(response.status), token: token)
             if stepUp {
@@ -658,9 +702,20 @@ public actor BFFClient {
         if offline { Task { await self.revalidate() } }
     }
 
-    /// A body as an object; anything else is an empty one.
-    private static func object(_ response: HTTPResponse) -> JSONObject {
-        (try? response.json())?.objectValue ?? [:]
+    /// A body as an object; nil for anything else.
+    private static func object(_ response: HTTPResponse) -> JSONObject? {
+        (try? response.json())?.objectValue
+    }
+
+    private static func unreadable(_ message: String) -> XRPCError {
+        XRPCError(status: nil, code: nil, message: message)
+    }
+
+    /// An address the web auth sheet can open: http or https, with a host.
+    private static func webAddress(_ value: JSONValue?) -> URL? {
+        guard let url = value?.stringValue.flatMap({ URL(string: $0) }), ["https", "http"].contains(url.scheme?.lowercased() ?? ""),
+              url.host()?.isEmpty == false else { return nil }
+        return url
     }
 
     private static func message(_ data: JSONObject) -> String? {

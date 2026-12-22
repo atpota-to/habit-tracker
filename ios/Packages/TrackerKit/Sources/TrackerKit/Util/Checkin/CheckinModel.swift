@@ -782,6 +782,30 @@ struct PauseSpan: Sendable, Hashable {
         guard let a else { return false }
         return spans.contains { $0.start < Double(b) && $0.end > Double(a) }
     }
+
+    /// The same stretches in order, those that meet made one: what `touch` reads.
+    static func joined(_ spans: [PauseSpan]) -> [PauseSpan] {
+        var out: [PauseSpan] = []
+        for span in spans.sorted(by: { $0.start < $1.start }) {
+            if let last = out.indices.last, span.start <= out[last].end {
+                out[last].end = max(out[last].end, span.end)
+            } else {
+                out.append(span)
+            }
+        }
+        return out
+    }
+
+    /// `overlap` over `joined` stretches, by halves: a streak asks once a day
+    /// of a history that may hold thousands of them.
+    static func touch(_ joined: [PauseSpan], _ a: Int, _ b: Int) -> Bool {
+        var (low, high) = (0, joined.count)
+        while low < high {
+            let middle = (low + high) / 2
+            if joined[middle].start < Double(b) { low = middle + 1 } else { high = middle }
+        }
+        return low > 0 && joined[low - 1].end > Double(a)
+    }
 }
 
 extension CheckinModel {

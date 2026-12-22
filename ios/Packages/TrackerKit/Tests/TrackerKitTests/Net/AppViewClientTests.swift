@@ -125,6 +125,9 @@ struct AppViewClientTests {
         let page = PostgRESTResponse(error: PostgRESTError(code: "", message: "<html>"), status: 200)
         #expect(try await Self.read(.text("<html>")) == page)
         #expect(try await Self.read(.text("<html>"), PostgRESTQuery("t").select().maybeSingle()) == page)
+        // JSON, but no rows: something else answered.
+        let notice = #"{"message":"Back soon"}"#
+        #expect(try await Self.read(.text(notice)) == PostgRESTResponse(error: PostgRESTError(code: "", message: notice), status: 200))
         #expect(try await Self.read(.status(200)) == PostgRESTResponse(status: 200))
         #expect(try await Self.read(.status(204)) == PostgRESTResponse(status: 204))
     }
@@ -148,6 +151,15 @@ struct AppViewClientTests {
         let r = try await Self.client(net, waits: waits).execute(PostgRESTQuery("t").select())
         #expect(waits.all == [wait, .seconds(2)])
         #expect(r == PostgRESTResponse(data: [], status: 200))
+    }
+
+    /// The longest is past what `Task.sleep` takes without a trap.
+    @Test(arguments: ["61", "86400", "9223372036854775807"])
+    func aLongRetryAfterIsTheAnswer(_ header: String) async throws {
+        let net = MockTransport(.json(["message": "up"], status: 503, headers: ["Retry-After": header])), waits = Waits()
+        let r = try await Self.client(net, waits: waits).execute(PostgRESTQuery("t").select())
+        #expect(waits.all.isEmpty && net.requests.count == 1)
+        #expect(r == PostgRESTResponse(error: PostgRESTError(code: "", message: "up"), status: 503))
     }
 
     @Test(arguments: [429, 500, 502, 504])
