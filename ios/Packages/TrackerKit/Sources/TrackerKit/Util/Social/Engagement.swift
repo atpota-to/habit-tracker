@@ -97,6 +97,20 @@ public extension Engagement {
         [.followers, .mutuals].contains(normalized(raw))
     }
 
+    /// The line under a card or a thread whose gate needs your follow while your
+    /// follows aren't read: not following someone proves nothing yet. While they
+    /// load (`.wait`) nothing is said.
+    static let followsUnknown: [OwnRecordsState: String] = [
+        .failed: "Likes and replies wait for who you follow, which couldn’t be loaded.",
+        .offline: "Likes and replies wait for who you follow, which loads when you’re back online.",
+    ]
+
+    /// Why Follow waits, for its toast.
+    static let followWaits: [OwnRecordsState: String] = [
+        .failed: "Who you follow couldn’t be loaded.",
+        .offline: "Who you follow loads when you’re back online.",
+    ]
+
     /// Why a gate is closed to this viewer; "" for one open to everyone.
     static func blockedReason(_ raw: String?) -> String {
         switch effective(raw: raw) {
