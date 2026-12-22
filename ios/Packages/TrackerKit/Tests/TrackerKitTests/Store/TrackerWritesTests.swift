@@ -166,8 +166,8 @@ import Testing
 
     @Test func aWorkoutsClone() async throws {
         await world.signInThenOffline()
-        var template = Self.template("run")
-        template["icon"] = "🏃"
+        let template = Challenge.buildTemplate(tracker: V.row("dataset", "running", Self.running))
+        #expect(template == Self.template("run").merging(["icon": "🏃"]) { _, new in new }, "without her pin, or who sees her heart rate")
         let made = try #require(clone(.dataset, template, goal: Self.miles, ["name": "Autumn miles"]))
         let value = try written(made)
         #expect(made.substrate == .dataset && value["entryMode"] == "workout" && value["sport"] == "run")
@@ -323,7 +323,9 @@ import Testing
         #expect(too["routes"] == nil && too["entryMode"] == "workout" && too["visibility"] == "public")
         #expect(try written(store.copyTracker(.dataset, record: hidden, source: nil, space: V.personal))["routes"] == nil)
         // A challenge's template names none, and one that did wouldn't pass it on.
-        #expect(try written(clone(.dataset, Self.template("run"), goal: Self.miles))["routes"] == nil)
+        let template = Challenge.buildTemplate(tracker: V.row("dataset", "running", open))
+        #expect(template["routes"] == nil && template["entryMode"] == "workout")
+        #expect(try written(clone(.dataset, template, goal: Self.miles))["routes"] == nil)
         #expect(try written(clone(.dataset, Self.template("run").merging(["routes": Self.on]) { _, new in new }, goal: Self.miles))["routes"] == nil)
     }
 

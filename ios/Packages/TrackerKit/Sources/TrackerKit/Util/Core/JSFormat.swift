@@ -90,6 +90,13 @@ public enum JSFormat {
         return list.first ?? ""
     }
 
+    /// The words a menu's name joins with "or": "A", "A or B", "A, B or C"
+    /// (`orWords` in `Profile.jsx` and `Challenge.jsx`). No Oxford comma.
+    public static func orWords(_ words: [String]) -> String {
+        guard words.count > 2 else { return words.joined(separator: " or ") }
+        return words.dropLast().joined(separator: ", ") + " or " + words[words.count - 1]
+    }
+
     /// What `toLocaleDateString` and `toLocaleTimeString` return for an Invalid Date.
     public static let invalidDate = "Invalid Date"
 }
