@@ -666,16 +666,16 @@ public struct DatasetSchema: Sendable {
 
     // MARK: Raw reads
 
-    private static func hasType(_ f: FieldDef, _ type: String) -> Bool {
+    static func hasType(_ f: FieldDef, _ type: String) -> Bool {
         Units.isString(f.raw["type"], type)
     }
 
-    private static func hasType(_ f: FieldDef, in types: [String]) -> Bool {
+    static func hasType(_ f: FieldDef, in types: [String]) -> Bool {
         types.contains { hasType(f, $0) }
     }
 
     /// A column's key as the JS uses it to name a property.
-    private static func keyText(_ f: FieldDef) -> String {
+    static func keyText(_ f: FieldDef) -> String {
         jsString(f.raw["key"])
     }
 
@@ -694,7 +694,7 @@ public struct DatasetSchema: Sendable {
     }
 
     /// An entry's field values by key (code units); the last of a key wins.
-    private static func valuesByKey(_ e: EntryRef?) -> [[UInt8]: FieldValue] {
+    static func valuesByKey(_ e: EntryRef?) -> [[UInt8]: FieldValue] {
         var out: [[UInt8]: FieldValue] = [:]
         for fv in fieldValues(e) { out[Array(jsString(fv["key"]).utf8)] = FieldValue(raw: fv) }
         return out
