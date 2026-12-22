@@ -79,16 +79,21 @@ public enum RecordUriRule {
     }
 
     /// The page's URI. A space's address names its author's DID, so nothing is
-    /// looked up; any other waits for `lookup`. A profile's address names no
-    /// record.
+    /// looked up; any other waits for `lookup`, and its key is decoded here (the
+    /// route keeps it as written, the router's params don't). A profile's
+    /// address names no record, and neither does one whose parts hold a slash:
+    /// its URI would read as another record's.
     public static func facts(_ route: RecordRoute, lookup: ActorLookup) -> RecordUriFacts {
         switch route {
         case .profile: return RecordUriFacts(uri: nil, status: lookup.did == nil ? lookup.status : .missing)
         case .record(let actor, let nsid, let rkey, let space, _), .recordEdit(let actor, let nsid, let rkey, let space, _):
             let author = space == nil ? lookup.did : actor
-            if let author, !author.isEmpty, !nsid.isEmpty, !rkey.isEmpty {
-                let uri = Permalinks.recordUri(actor: author, nsid: nsid, rkey: rkey, space: space)
-                if !uri.isEmpty { return RecordUriFacts(uri: uri, status: .ready) }
+            if let author {
+                let key = space == nil ? URIComponent.decode(rkey) ?? rkey : rkey
+                let uri = Permalinks.recordUri(actor: author, nsid: nsid, rkey: key, space: space)
+                if Permalinks.splitAtUri(uri) == SplitURI(did: author, collection: nsid, rkey: key, space: space) {
+                    return RecordUriFacts(uri: uri, status: .ready)
+                }
             }
             return RecordUriFacts(uri: nil, status: space != nil || lookup.did != nil ? .missing : lookup.status)
         }

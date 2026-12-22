@@ -24,8 +24,21 @@ public enum KeyboardRules {
         case "\u{F701}": "ArrowDown"
         case "\u{F702}": "ArrowLeft"
         case "\u{F703}": "ArrowRight"
-        case let name: name.utf16.count == 1 ? GoalText.jsLowerCase(name) : name
+        case "\u{F728}": "Delete"
+        case "\u{F729}": "Home"
+        case "\u{F72B}": "End"
+        case "\u{F72C}": "PageUp"
+        case "\u{F72D}": "PageDown"
+        case "\u{F739}": "Clear"
+        case let name: name.utf16.count == 1 ? functionKey(name) ?? GoalText.jsLowerCase(name) : name
         }
+    }
+
+    /// `F1` to `F35`; `Unidentified`, as the web has it, for any other key
+    /// AppKit's private range stands for (Print Screen, Pause).
+    private static func functionKey(_ name: String) -> String? {
+        guard let value = name.unicodeScalars.first?.value, (0xF700...0xF8FF).contains(value) else { return nil }
+        return (0xF704...0xF726).contains(value) ? "F\(value - 0xF703)" : "Unidentified"
     }
 
     /// Letters, digits, `/` and Space: the keys the Keyboard shortcuts setting

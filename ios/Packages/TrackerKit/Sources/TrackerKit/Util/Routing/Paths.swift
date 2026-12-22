@@ -379,11 +379,15 @@ public enum RouteParser {
 
     /// Where an old address leads now (`routes.jsx` REDIRECTS, and the two
     /// ways in once signed in), or nil when it isn't one. As the router
-    /// matches: in any case, escaped, a trailing slash allowed.
+    /// matches: A to Z in any case, a trailing slash allowed, and the address
+    /// decoded whole, or not at all when any escape in it is malformed.
     public static func redirect(_ pathname: String?) -> String? {
         let path = PathText.beforeQuery(pathname ?? "")
         guard PathText.hasPrefix(path, "/") else { return nil }
-        let segs = PathText.segments(PathText.routed(path)).map { GoalText.jsLowerCase(URIComponent.decode($0) ?? $0) }
+        let written = PathText.segments(PathText.routed(path)), decoded = written.compactMap(URIComponent.decode)
+        let segs = (decoded.count == written.count ? decoded : written).map { seg in
+            String(decoding: seg.utf8.map { (0x41...0x5A).contains($0) ? $0 + 0x20 : $0 }, as: UTF8.self)
+        }
         let alone = segs.count == 1
         switch segs[0] {
         case "feed": return Paths.friendsPath

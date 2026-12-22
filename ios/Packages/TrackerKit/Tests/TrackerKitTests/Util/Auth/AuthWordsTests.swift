@@ -40,6 +40,8 @@ import Testing
             == "Your account’s host can’t show its consent page, so the app can’t sign in to it this way.")
         #expect(AuthWords.createAccountErrorWords("boom") == "Couldn’t reach that host. Try again, or pick another.")
         #expect(AuthWords.createAccountErrorWords(nil) == "Couldn’t reach that host. Try again, or pick another.")
+        // `err?.message || 'error'`: an error with nothing to say is still said.
+        #expect(AuthWords.createAccountErrorWords("") == "Couldn’t reach that host. Try again, or pick another.")
         #expect(AuthWords.createAccountErrorWords("access_denied") == AuthWords.cancelled)
     }
 
