@@ -595,6 +595,9 @@ import Testing
         let owned = changed { $0["status"] = "buzz.bookhive.defs#owned" }
         #expect(Self.record(Library.bookForm(owned, cal: Self.cal), owned) == owned)
         #expect(Self.record(Self.with(Self.form) { $0.page = "x" }) == Self.prev)
+        // No pages at all, which `bookProblem` stops, is the whole of them (computed).
+        #expect(Self.record(Self.with(Self.form) { $0.pages = "0" })["bookProgress"]
+            == ["currentPage": 50, "totalPages": 0, "currentChapter": 4, "updatedAt": "2026-12-18T02:30:00.000Z", "percent": 100])
     }
 
     @Test func aBookAlreadyOnTheShelf() {                                                                       // 28

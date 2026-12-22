@@ -320,8 +320,9 @@ public extension Library {
         out["currentPage"] = page.number.map(JSONValue.int)
         out["totalPages"] = pages.number.map(JSONValue.int)
         out["percent"] = nil
-        if let page = page.number, let pages = pages.number, pages > 0 {
-            out["percent"] = .int(Int(min(100, max(0, jsRound(Double(page) / Double(pages) * 100)))))
+        // 0 of 0 is no percentage.
+        if let page = page.number, let pages = pages.number, (page, pages) != (0, 0) {
+            out["percent"] = .int(Int(jsRound(min(100, max(0, Double(page) / Double(pages) * 100)))))
         }
         out["updatedAt"] = .string(ISOTime.string(now))
         return .object(out)
