@@ -160,7 +160,7 @@ private struct NextCheckinBlock: View {
 
     var body: some View {
         TimelineView(.everyMinute) { _ in
-            if let next = store.nextCheckin(now: clock.now()) { block(next) }
+            if let next = store.nextCheckin(now: clock.now(), health: [:]) { block(next) }
         }
     }
 
