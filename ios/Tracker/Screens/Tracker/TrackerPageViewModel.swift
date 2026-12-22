@@ -44,6 +44,12 @@ struct TrackerAboutRow: Hashable, Identifiable {
     var visibility: VisibilityKind?
 }
 
+/// What stands first under a workout's head: its newest route, or its place.
+enum RouteHead: Hashable {
+    case loading
+    case route(RouteDrawing)
+}
+
 /// A page of what was logged, newest first.
 struct TrackerHistory: Hashable {
     var items: [HistoryItem]
@@ -245,6 +251,20 @@ struct TrackerHistory: Hashable {
     /// A form's best rows, less a column's a tile prints.
     func bests(_ t: TrackerRef, tiles: [MetricTile]) -> [String] {
         TrackerPage.formBests(t, entries(of: t), tiles, cal: cal, locale: locale, viewer: viewer)
+    }
+
+    /// A workout's Best, less what a tile prints.
+    func workoutBests(_ t: TrackerRef, tiles: [MetricTile], now: Date) -> [WorkoutBestRow] {
+        TrackerPage.workoutBestRows(t, entries(of: t), tiles: tiles, context: context(now: now), cal: cal, locale: locale, viewer: viewer)
+    }
+
+    /// The newest route of a workout that keeps them; nil without one, and
+    /// where private ones can't be read. One not read yet is waited for only
+    /// where there may be one: only an import carries a route.
+    func route(_ t: TrackerRef, now: Date) -> RouteHead? {
+        let rows = entries(of: t)
+        if store.routeHold(for: t, entries: rows) == .loading, rows.contains(where: { jsTruthy($0.value["auto"]) }) { return .loading }
+        return TrackerPage.latestRoute(t, rows, now: now, cal: cal, locale: locale, viewer: viewer).map { .route($0.route) }
     }
 
     // MARK: - History

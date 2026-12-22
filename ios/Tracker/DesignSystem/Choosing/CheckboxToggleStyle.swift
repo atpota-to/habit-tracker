@@ -17,12 +17,16 @@ import TrackerKit
 struct CheckboxLabel: View {
     private let title: String
     private let description: String?
+    private let note: String?
     @Environment(\.checkboxState) private var state
     @Environment(\.isEnabled) private var isEnabled
 
-    init(_ title: String, description: String? = nil) {
+    /// - Parameter note: A stronger line under the description, for what to
+    ///   know before ticking it: "Already here."
+    init(_ title: String, description: String? = nil, note: String? = nil) {
         self.title = title
         self.description = description
+        self.note = note
     }
 
     var body: some View {
@@ -32,6 +36,9 @@ struct CheckboxLabel: View {
                 .foregroundStyle(isEnabled ? Palette.ink : Palette.dim)
             if let description {
                 Text(verbatim: description).type(.caption).foregroundStyle(Palette.dim)
+            }
+            if let note {
+                Text(verbatim: note).type(.caption, weight: .semibold).foregroundStyle(Palette.ink2)
             }
         }
         .multilineTextAlignment(.leading)
@@ -70,28 +77,34 @@ extension ToggleStyle where Self == ConceptCheckboxStyle {
 struct CheckboxRow<Trailing: View>: View {
     private let title: String
     private let description: String?
+    private let note: String?
     @Binding private var isOn: Bool
     private let isRow: Bool
+    private let air: CGFloat
     private let trailing: Trailing
     @State private var isPressed = false
 
     /// - Parameters:
+    ///   - note: As `CheckboxLabel`'s.
     ///   - row: In a `CheckboxList`.
+    ///   - air: More room over and under a row of several lines.
     ///   - trailing: The control, with a name of its own.
     init(
-        _ title: String, description: String? = nil, isOn: Binding<Bool>, row: Bool = true,
-        @ViewBuilder trailing: () -> Trailing
+        _ title: String, description: String? = nil, note: String? = nil, isOn: Binding<Bool>, row: Bool = true,
+        air: CGFloat = 0, @ViewBuilder trailing: () -> Trailing
     ) {
         self.title = title
         self.description = description
+        self.note = note
         _isOn = isOn
         isRow = row
+        self.air = air
         self.trailing = trailing()
     }
 
     var body: some View {
-        CheckboxFrame(isRow: isRow, isPressed: isPressed, indents: false) {
-            Toggle(isOn: $isOn) { CheckboxLabel(title, description: description) }
+        CheckboxFrame(isRow: isRow, isPressed: isPressed, indents: false, air: air) {
+            Toggle(isOn: $isOn) { CheckboxLabel(title, description: description, note: note) }
                 .toggleStyle(CheckboxTextStyle(isRow: isRow, isPressed: $isPressed))
         } trailing: {
             trailing
@@ -203,6 +216,7 @@ private struct CheckboxFrame<Words: View, Trailing: View>: View {
     /// Whether what goes under the words starts where they do. A control needs
     /// the whole width.
     var indents = true
+    var air: CGFloat = 0
     @ViewBuilder let words: Words
     @ViewBuilder let trailing: Trailing
     @Environment(\.dynamicTypeSize) private var textSize
@@ -220,6 +234,7 @@ private struct CheckboxFrame<Words: View, Trailing: View>: View {
                 .padding(.leading, isStacked && indents ? box + Space.s3 : 0)
                 .padding(.bottom, isStacked ? Space.s2 : 0)
         }
+        .padding(.vertical, air)
         .padding(.horizontal, isRow ? Space.s4 : 0)
         .pressState(isPressed, in: RoundedRectangle.rounded(isRow ? 0 : Radius.segment).inset(by: isRow ? 0 : -6))
         .foregroundStyle(Palette.ink)
