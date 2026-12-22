@@ -54,6 +54,16 @@ private struct FirstRunScreen: View {
             }
         }
         .task { await model.keepUp() }
+#if DEBUG
+        .task { await PreviewFirstRun.answer(model) }
+#endif
+        .sheet(isPresented: Binding(get: { model.state.asksToSkip }, set: { if !$0 { model.state.answerSkip() } })) {
+            SheetScaffold(title: FirstRunState.skipTitle, description: FirstRunState.skipDetail) {
+            } footer: {
+                Button("Keep going") { model.state.answerSkip() }.buttonStyle(.concept(.secondary))
+                Button("Skip") { model.skipAnyway() }.buttonStyle(.concept(.primary, full: true))
+            }
+        }
         // The step going out has been drawn knowing which way it leaves.
         .onChange(of: moves) {
             withAnimation(Motion.step.unless(reduceMotion)) {
@@ -90,32 +100,42 @@ private struct FirstRunPage<Foot: View>: View {
         let step = model.state.step, isPhone = layout == .phone
         ScrollViewReader { reader in
             ScrollView {
-                VStack(alignment: .leading, spacing: isPhone ? 18 : Space.s5) {
-                    head(step)
-                    switch step {
-                    case .ideas: IdeasStepView(state: Bindable(model).state)
-                    // N6.3b's step stands here; nothing maps to it until then.
-                    case .health: EmptyView()
-                    case .you: ProfileStepView(model: model)
-                    case .setup: SetupStepView(model: model)
-                    }
+                VStack(spacing: 0) {
+                    content(step, isPhone: isPhone)
+                        .id(step)
+                        .transition(reduceMotion ? .identity : .stepSlide(wentBack ? .leading : .trailing))
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(
                     isPhone ? EdgeInsets(top: 18, leading: Space.gutter, bottom: Space.s8, trailing: Space.gutter)
                         : EdgeInsets(top: Space.s10, leading: Space.s10, bottom: Space.s8, trailing: Space.s10)
                 )
-                .id(step)
-                .transition(reduceMotion ? .identity : .stepSlide(wentBack ? .leading : .trailing))
+                .id(Self.top)
             }
             .scrollBounceBehavior(.basedOnSize)
             .scrollDismissesKeyboard(.interactively)
             .scrollFoot(background: isPhone ? Palette.page : Palette.surface, endPadding: Space.s8, hint: step) { foot }
             .onChange(of: step) {
-                reader.scrollTo(step, anchor: .top)
+                reader.scrollTo(Self.top, anchor: .top)
                 isTitleFocused = true
             }
         }
+    }
+
+    private static var top: String { "top" }
+
+    private func content(_ step: FirstRunState.Step, isPhone: Bool) -> some View {
+        VStack(alignment: .leading, spacing: isPhone ? 18 : Space.s5) {
+            head(step)
+            switch step {
+            case .ideas: IdeasStepView(state: Bindable(model).state)
+            // N6.3b's step stands here; nothing maps to it until then.
+            case .health: EmptyView()
+            case .you: ProfileStepView(model: model)
+            case .setup: SetupStepView(model: model)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func head(_ step: FirstRunState.Step) -> some View {

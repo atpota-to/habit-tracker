@@ -34,6 +34,9 @@ struct IdeasStepView: View {
             .padding(.top, Space.s2)
         }
         .padding(.top, Space.s2)
+#if DEBUG
+        .onAppear { isMoreOpen = PreviewFirstRun.asked == "more" }
+#endif
     }
 
     static let title = "What would you like to keep track of?"

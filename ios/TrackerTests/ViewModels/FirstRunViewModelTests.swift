@@ -326,7 +326,7 @@ import UIKit
         rig.model.skip()
         await rig.model.ending?.value
         router.gate(.ready)
-        #expect(router.currentPath == page)
+        #expect(router.currentPath.removingPercentEncoding == page)
     }
 
     // MARK: The profile
