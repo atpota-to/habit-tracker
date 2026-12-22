@@ -34,33 +34,36 @@ struct IconButton: View {
     private let icon: ConceptIcon
     private let variant: IconButtonVariant
     private let size: IconButtonSize
+    private let iconSize: CGFloat?
     private let badge: Bool
     private let pressed: Bool?
     private let target: ActionTarget
 
     /// - Parameters:
     ///   - label: Its name. Say a badge's count in it: "Notifications, 2 new".
+    ///   - iconSize: A smaller icon than its own: a sheet's close.
     ///   - badge: A dot at its top edge: something is waiting.
     ///   - pressed: Whether it is on, for a button that turns something on and
     ///     off; `nil` for any other.
     init(
         label: String, icon: ConceptIcon, variant: IconButtonVariant = .fill, size: IconButtonSize = .sm,
-        badge: Bool = false, pressed: Bool? = nil, action: @escaping () -> Void
+        iconSize: CGFloat? = nil, badge: Bool = false, pressed: Bool? = nil, action: @escaping () -> Void
     ) {
         self.init(
-            label: label, icon: icon, variant: variant, size: size, badge: badge, pressed: pressed,
+            label: label, icon: icon, variant: variant, size: size, iconSize: iconSize, badge: badge, pressed: pressed,
             target: .perform(action))
     }
 
     /// The same, opening a page.
     init(
         label: String, icon: ConceptIcon, variant: IconButtonVariant = .fill, size: IconButtonSize = .sm,
-        badge: Bool = false, pressed: Bool? = nil, target: ActionTarget
+        iconSize: CGFloat? = nil, badge: Bool = false, pressed: Bool? = nil, target: ActionTarget
     ) {
         self.label = label
         self.icon = icon
         self.variant = variant
         self.size = size
+        self.iconSize = iconSize
         self.badge = badge
         self.pressed = pressed
         self.target = target
@@ -68,7 +71,8 @@ struct IconButton: View {
 
     var body: some View {
         ActionLink(target: target) {
-            IconButtonFace(icon, variant: variant, size: size, badge: badge, pressed: pressed == true)
+            IconButtonFace(
+                icon, variant: variant, size: size, iconSize: iconSize, badge: badge, pressed: pressed == true)
         }
         .buttonStyle(IconButtonStyle())
         .accessibilityLabel(Text(verbatim: label))
@@ -87,24 +91,26 @@ struct IconButtonFace: View {
     private let icon: ConceptIcon
     private let variant: IconButtonVariant
     private let size: IconButtonSize
+    private let iconSize: CGFloat?
     private let badge: Bool
     private let pressed: Bool
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.isHeldDown) private var isHeldDown
 
     init(
-        _ icon: ConceptIcon, variant: IconButtonVariant = .fill, size: IconButtonSize = .sm, badge: Bool = false,
-        pressed: Bool = false
+        _ icon: ConceptIcon, variant: IconButtonVariant = .fill, size: IconButtonSize = .sm, iconSize: CGFloat? = nil,
+        badge: Bool = false, pressed: Bool = false
     ) {
         self.icon = icon
         self.variant = variant
         self.size = size
+        self.iconSize = iconSize
         self.badge = badge
         self.pressed = pressed
     }
 
     var body: some View {
-        let drawing = ConceptIconView(icon, size: icon == .dots ? 22 : Size.icon, scales: false)
+        let drawing = ConceptIconView(icon, size: iconSize ?? (icon == .dots ? 22 : Size.icon), scales: false)
             .frame(width: size.diameter, height: size.diameter)
             .background(fill, in: .circle)
             .innerRing(variant == .outline ? Palette.lineField : .clear, in: .circle)

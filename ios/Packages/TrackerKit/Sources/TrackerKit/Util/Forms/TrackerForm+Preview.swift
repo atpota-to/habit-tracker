@@ -112,7 +112,7 @@ public struct PreviewModel: Sendable, Hashable {
         public var action: String
     }
 
-    public struct Tile: Sendable, Hashable {
+    public struct BoardTile: Sendable, Hashable {
         public enum Chart: String, Sendable, Hashable { case bars, boxes, ring, line, quote, session, steps, none }
 
         public var value: String
@@ -131,7 +131,7 @@ public struct PreviewModel: Sendable, Hashable {
     public var question: String
     public var card: Card
     public var row: Row
-    public var tile: Tile
+    public var tile: BoardTile
 }
 
 /// `autoPreviewTile(facts)`: the tile and the row of one that will log
@@ -276,7 +276,7 @@ extension TrackerForm {
     public static func previewModel(_ d: TrackerDraft, subtitle: String = "No goal yet", viewer: UnitsViewer,
                                     locale: Locale) -> PreviewModel {
         typealias Card = PreviewModel.Card
-        typealias Tile = PreviewModel.Tile
+        typealias Tile = PreviewModel.BoardTile
         var s = shapeOf(d, system: viewer.system)
         if s.name.isEmpty { s.name = "Your tracker" }
         let prompt = JSText.trim(d.prompt)
