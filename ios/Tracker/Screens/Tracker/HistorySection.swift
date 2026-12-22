@@ -233,7 +233,7 @@ private struct HistoryRow: View {
                     .padding(EdgeInsets(top: 4, leading: 0, bottom: 2, trailing: 0))
             }
             if !item.text.isEmpty { Text(verbatim: words).type(.body).foregroundStyle(Palette.ink2) }
-            if item.flag != .none {
+            if !item.flag.rawValue.isEmpty {
                 Text(verbatim: item.flag.rawValue).type(.micro).foregroundStyle(Palette.dim)
             }
             if !compact { EntryImagesView(did: Permalinks.splitAtUri(tracker.uri)?.did ?? "", images: item.images) }
