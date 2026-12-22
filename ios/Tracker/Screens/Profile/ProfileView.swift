@@ -27,11 +27,11 @@ struct AccountPage<Content: View>: View {
     var body: some View {
         // Your own handle needs no looking up: the session has your DID.
         let me = router.me()
-        ActorReader(actor: RouteParser.isMe(actor, me) ? me?.did ?? actor : actor) { lookup, _ in
+        ActorReader(actor: RouteParser.isMe(actor, me) ? me?.did ?? actor : actor) { lookup, retry in
             if case .ready(let did) = lookup {
                 content(did).id(did)
             } else {
-                MissingAccount(actor: actor, isResolving: lookup == .resolving)
+                MissingAccount(actor: actor, lookup: lookup, retry: retry)
             }
         }
     }
@@ -39,14 +39,18 @@ struct AccountPage<Content: View>: View {
 
 private struct MissingAccount: View {
     let actor: String
-    let isResolving: Bool
+    let lookup: ActorLookup
+    let retry: () -> Void
     @Environment(SyncStatus.self) private var sync
 
     var body: some View {
-        ScreenScaffold(ProfilePage.missingTitle(actor, resolving: isResolving), isRoot: false) {
-            if isResolving {
+        ScreenScaffold(ProfilePage.missingTitle(actor, resolving: lookup == .resolving || lookup == .failed), isRoot: false) {
+            switch lookup {
+            case .ready, .resolving:
                 LoadingRegion(label: "Finding the account") { SkeletonText(lines: 3) }
-            } else {
+            case .failed:
+                MissingRecordView(ProfilePage.unanswered, onRetry: retry)
+            case .missing, .offline:
                 let words = ProfilePage.missing(actor, online: sync.online)
                 EmptyState(title: words.title, message: words.text, icon: .people, live: true)
             }
