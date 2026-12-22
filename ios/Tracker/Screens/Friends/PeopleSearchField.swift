@@ -49,6 +49,8 @@ struct PeopleSearchField: View {
                 Floating(maxHeight: min(420, room.page * 0.6)) { list(rows).background { shadow } }.offset(y: room.field + 6)
             }
         }
+        // One opened again starts with nothing found.
+        .onAppear { search.type(text) }
         .onChange(of: text) { _, typed in
             search.type(typed)
             isOpen = true

@@ -33,14 +33,11 @@ struct FindPeopleSection: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text(verbatim: PeopleSearch.finder))
-        .onChange(of: text) { _, typed in search.type(typed) }
+        // Back from a profile the list is still there; a new field starts anew.
+        .onChange(of: text, initial: true) { _, typed in search.type(typed) }
         // The failure's line says itself.
         .onChange(of: rows.failed ? nil : rows.spoken) { _, words in
             if let words { AccessibilityNotification.Announcement(words).post() }
-        }
-        .onDisappear {
-            search.type("")
-            text = ""
         }
     }
 
