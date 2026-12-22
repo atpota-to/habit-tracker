@@ -1112,9 +1112,17 @@ public struct DatasetSchema: Sendable {
             total: rows.reduce(0) { $0 + $1.value }, prev: prev)
     }
 
-    /// `lastSession(entries)`.
+    /// `lastSession(entries)`. The JS sorts every row to read the newest day;
+    /// this finds that day in one pass and sorts only its rows, since the log
+    /// sheet asks again whenever the store changes.
     public static func lastSession(_ e: [EntryRef]) -> LastSession {
-        let ordered = newestFirst(e)
+        var newest: (date: String, rows: [EntryRef]) = ("", [])
+        for entry in e {
+            guard let date = Analytics.truthyString(entry.value["date"]) else { continue }
+            let order = newest.rows.isEmpty ? 1 : Analytics.keyOrder(date, newest.date)
+            if order > 0 { newest = (date, [entry]) } else if order == 0 { newest.rows.append(entry) }
+        }
+        let ordered = newestFirst(newest.rows)
         guard let day = ordered.first?.value["date"], let date = Analytics.truthyString(day) else {
             return LastSession(date: nil, rows: [])
         }
