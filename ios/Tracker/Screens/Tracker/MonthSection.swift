@@ -38,9 +38,9 @@ struct MonthSection: View {
 
     @ViewBuilder private func head(_ month: MonthModel, title: String) -> some View {
         SectionHead(title: title, headingLevel: headingLevel, meta: compact && !month.meta.isEmpty ? month.meta : nil) {
-            // Over its arrows at the largest text sizes: the words need the line.
+            // At the largest text sizes the arrows go under words that fill the line.
             let layout = textSize.isAccessibilitySize
-                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: Space.s1))
+                ? AnyLayout(FlowLayout(spacing: Space.s1, lineSpacing: 0)) : AnyLayout(HStackLayout(spacing: Space.s1))
             layout {
                 if !compact, !month.meta.isEmpty {
                     Text(verbatim: month.meta).type(.secondary).foregroundStyle(Palette.dim)
@@ -50,7 +50,6 @@ struct MonthSection: View {
                         arrow("Previous month", .chevronLeft, isInert: !month.hasPrev) { move(month, by: -1) }
                         arrow("Next month", .chevronRight, isInert: !month.hasNext) { move(month, by: 1) }
                     }
-                    .padding(.leading, textSize.isAccessibilitySize ? -Space.s3 : 0)
                 }
             }
         }

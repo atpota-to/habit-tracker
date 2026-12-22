@@ -20,12 +20,16 @@ struct RepeatForm: View {
     private let onEdit: (() -> Void)?
     private let surface: InputSurface
     private let headingLevel: Int
+    private let editFocus: AccessibilityFocusState<Bool>.Binding?
     @Environment(\.trackerLabel) private var label
+    @AccessibilityFocusState private var ownFocus: Bool
 
+    /// - Parameter editFocus: The screen's hold on VoiceOver's place, to put it
+    ///   back on the last button when the form it opened closes.
     init(
         title: String, rows: [Row], repeatLabel: String = DesignStrings.logTheSameAgain, onRepeat: @escaping () -> Void,
         editLabel: String = DesignStrings.changeItFirst, onEdit: (() -> Void)? = nil, surface: InputSurface = .card,
-        headingLevel: Int = 2
+        headingLevel: Int = 2, editFocus: AccessibilityFocusState<Bool>.Binding? = nil
     ) {
         self.title = title
         self.rows = rows
@@ -35,6 +39,7 @@ struct RepeatForm: View {
         self.onEdit = onEdit
         self.surface = surface
         self.headingLevel = headingLevel
+        self.editFocus = editFocus
     }
 
     var body: some View {
@@ -68,6 +73,7 @@ struct RepeatForm: View {
                     AnswerButtonStyle(
                         fill: .clear, ink: ink, ring: .line(isOnCard ? l.onSolidLine : Palette.lineField, width: 1.5),
                         radius: Radius.chip))
+                .accessibilityFocused(editFocus ?? $ownFocus)
             }
         }
         .foregroundStyle(ink)

@@ -609,6 +609,11 @@ public extension YouSettings {
         [signOutWarning(pending), hasDevice ? signOutDeviceLine : "", hasHealth ? signOutHealthLine : "",
          AccountList.carryOnWords(next)].filter { !$0.isEmpty }.joined(separator: " ")
     }
+
+    /// Why a sign-out was refused (`useAuth.js`): signing out again within a
+    /// minute goes through, and loses the clock.
+    static let signOutClockWords =
+        "The running clock is only on this device and can’t be saved yet. Sign out again to discard it."
 }
 
 // MARK: Names
