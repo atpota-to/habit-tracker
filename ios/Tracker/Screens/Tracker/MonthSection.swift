@@ -15,6 +15,7 @@ struct MonthSection: View {
     /// A metric tile prints this month's total.
     var totalIsShown = false
     @TrackerPageModel private var page
+    @Environment(\.dynamicTypeSize) private var textSize
     /// The month shown; nil for this one, which moves on with the clock.
     @State private var anchor: Date?
     /// Which way it was swiped, as a count, for the haptic.
@@ -37,7 +38,10 @@ struct MonthSection: View {
 
     @ViewBuilder private func head(_ month: MonthModel, title: String) -> some View {
         SectionHead(title: title, headingLevel: headingLevel, meta: compact && !month.meta.isEmpty ? month.meta : nil) {
-            HStack(spacing: Space.s1) {
+            // Over its arrows at the largest text sizes: the words need the line.
+            let layout = textSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: Space.s1))
+            layout {
                 if !compact, !month.meta.isEmpty {
                     Text(verbatim: month.meta).type(.secondary).foregroundStyle(Palette.dim)
                 }
@@ -46,6 +50,7 @@ struct MonthSection: View {
                         arrow("Previous month", .chevronLeft, isInert: !month.hasPrev) { move(month, by: -1) }
                         arrow("Next month", .chevronRight, isInert: !month.hasNext) { move(month, by: 1) }
                     }
+                    .padding(.leading, textSize.isAccessibilitySize ? -Space.s3 : 0)
                 }
             }
         }
