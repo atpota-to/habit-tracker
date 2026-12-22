@@ -1,0 +1,124 @@
+// What the app does whatever is on screen (docs/ios/port/11-screens-home-checkin.md
+// §2.11; `src/app/AppRoot.jsx`): the session is checked, coming back to the
+// front reads again, the account's theme and haptics are put on, and a change
+// of connection is said once.
+
+import GameController
+import SwiftUI
+import TrackerKit
+
+struct AppEffects: ViewModifier {
+    let container: AppContainer
+    @Environment(\.scenePhase) private var scenePhase
+
+    func body(content: Content) -> some View {
+        content
+            .task { await container.start() }
+            .onChange(of: scenePhase) { _, phase in
+                switch phase {
+                case .active: container.becameActive()
+                case .background: container.enteredBackground()
+                case .inactive: break
+                @unknown default: break
+                }
+            }
+            .modifier(PreferencesSync(store: container.store, theme: container.theme))
+            .modifier(ConnectionAnnouncer(sync: container.sync, auth: container.auth))
+            .modifier(KeyboardWatch(device: container.device))
+            .modifier(TrackersViewScene(router: container.router))
+    }
+}
+
+/// `PreferencesSync.jsx`: the account's record is the truth, and this device's
+/// copy of the theme is only for the first frame.
+private struct PreferencesSync: ViewModifier {
+    let store: TrackerStore
+    let theme: ThemeController
+
+    private struct Applied: Equatable {
+        var theme: ThemePreference
+        var haptics: Bool
+    }
+
+    func body(content: Content) -> some View {
+        content.onChange(of: applied, initial: true) { _, next in
+            guard let next else { return }
+            theme.set(next.theme)
+            Haptics.enabled = next.haptics
+        }
+    }
+
+    private var applied: Applied? {
+        store.preferences.map { Applied(theme: $0.preferences.effectiveTheme, haptics: $0.preferences.effectiveHaptics) }
+    }
+}
+
+/// Says a change of connection once, whichever of the sync words are drawn
+/// (`SyncStatus.jsx#SyncAnnouncer`). Never the words' own changes: every write
+/// would say them.
+private struct ConnectionAnnouncer: ViewModifier {
+    let sync: SyncStatus
+    let auth: AuthSession
+
+    @State private var said: SyncWords.Connection?
+
+    func body(content: Content) -> some View {
+        let now = SyncWords.connection(online: sync.online, unreachable: auth.offline)
+        content.task(id: now) {
+            // What it is as the app opens is nothing new.
+            guard let was = said else {
+                said = now
+                return
+            }
+            guard was != now else { return }
+            // After what the change itself moved; one that changes back sooner says nothing.
+            try? await Task.sleep(for: .milliseconds(60))
+            guard !Task.isCancelled else { return }
+            said = now
+            // Signed out the words would be about changes nobody has.
+            if auth.isAuthenticated { AccessibilityNotification.Announcement(now.announcement).post() }
+        }
+    }
+}
+
+/// Whether a hardware keyboard is there: the scroll edges lift for one, and key
+/// hints are drawn while this device's shortcuts are on (§2.12).
+private struct KeyboardWatch: ViewModifier {
+    let device: CheckinDeviceStore
+    @State private var isConnected = GCKeyboard.coalesced != nil
+
+    func body(content: Content) -> some View {
+        content
+            .environment(\.hardwareKeyboard, isConnected)
+            .environment(\.keyboardHintsVisible, isConnected && device.keyboardShortcuts)
+            .onReceive(NotificationCenter.default.publisher(for: .GCKeyboardDidConnect)) { _ in read() }
+            .onReceive(NotificationCenter.default.publisher(for: .GCKeyboardDidDisconnect)) { _ in read() }
+    }
+
+    private func read() { isConnected = GCKeyboard.coalesced != nil }
+}
+
+/// Keeps what the Trackers tab shows in the scene (12 §1.3). The scene isn't
+/// the account's, so an account change puts all three back to their defaults,
+/// through the router's own copy.
+private struct TrackersViewScene: ViewModifier {
+    let router: AppRouter
+    @SceneStorage(TrackersViewState.SceneKey.mode) private var mode: String?
+    @SceneStorage(TrackersViewState.SceneKey.grouping) private var grouping: String?
+    @SceneStorage(TrackersViewState.SceneKey.board) private var board: String?
+    @State private var isRestored = false
+
+    func body(content: Content) -> some View {
+        content
+            .onAppear {
+                guard !isRestored else { return }
+                isRestored = true
+                router.trackersView = TrackersViewState(storedMode: mode, storedGrouping: grouping, storedBoard: board)
+            }
+            .onChange(of: router.trackersView) { _, view in
+                mode = view.mode.rawValue
+                grouping = view.grouping.rawValue
+                board = view.boardKey
+            }
+    }
+}

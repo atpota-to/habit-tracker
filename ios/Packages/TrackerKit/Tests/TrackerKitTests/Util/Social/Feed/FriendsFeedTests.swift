@@ -243,6 +243,24 @@ import Testing
         #expect(F.cardLikes(early, likes: [], known: false, unliked: [first]) == CardLikes(liked: false, count: 2, likedUris: []))
     }
 
+    /// A card of thousands of entries, every one liked: each entry looks its
+    /// like up, where walking them all for each took half a minute.
+    @Test(.timeLimit(.minutes(1))) func manyLikes() throws {
+        let items = (0 ..< 4000).map { i in
+            var item = Self.evening[0]
+            item.uri = "at://\(B.mira.did)/\(B.NS).entry/e\(i)"
+            item.likeCount = 2
+            item.likedByMe = false
+            return item
+        }
+        let card = try #require(Self.cluster(items).first), likes = items.map { Self.like($0.uri) }
+        let start = ContinuousClock.now
+        let all = F.cardLikes(card, likes: likes)
+        #expect(ContinuousClock.now - start < .seconds(8))
+        #expect(card.items.count == 4000 && all.liked && all.count == 12000 && all.likedUris == card.items.compactMap(\.uri))
+        #expect(F.cardFigures(card, likes: likes).likes == 12000)
+    }
+
     /// A figure prints only where the app knows it.
     @Test func figures() throws {
         let card = try #require(Self.cluster(Self.counted([3, 0, 0, 1], comments: [2, 0, 0, 0])).first)

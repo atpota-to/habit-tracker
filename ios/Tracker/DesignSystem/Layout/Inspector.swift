@@ -19,6 +19,7 @@ struct InspectorPanel<Icon: View, Actions: View, Foot: View, Content: View>: Vie
     private let foot: Foot
     private let content: Content
     @AccessibilityFocusState private var isTitleFocused: Bool
+    @Environment(\.dynamicTypeSize) private var textSize
 
     /// - Parameters:
     ///   - icon: What leads the title, a `RowIcon`.
@@ -47,19 +48,8 @@ struct InspectorPanel<Icon: View, Actions: View, Foot: View, Content: View>: Vie
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: Space.s2) {
-                icon
-                Text(verbatim: title)
-                    .type(.sheet)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .heading(headingLevel)
-                    .accessibilityFocused($isTitleFocused)
-                actions
-                if let onClose {
-                    IconButton(label: closeLabel, icon: .close, variant: .bare, action: onClose)
-                }
-            }
-            .padding(.horizontal, Self.side)
+            head
+                .padding(.horizontal, Self.side)
             ScrollView {
                 content.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Self.side)
             }
@@ -83,6 +73,44 @@ struct InspectorPanel<Icon: View, Actions: View, Foot: View, Content: View>: Vie
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text(verbatim: title))
         .onAppear { if titleFocusable { isTitleFocused = true } }
+    }
+
+    /// In one line, or with the title in a line of its own at the largest text
+    /// sizes, where the buttons would leave it no room. It is read first
+    /// either way.
+    @ViewBuilder private var head: some View {
+        if textSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: Space.s1) {
+                HStack(spacing: Space.s2) {
+                    icon
+                    Spacer(minLength: 0)
+                    buttons
+                }
+                heading.accessibilitySortPriority(1)
+            }
+            .accessibilityElement(children: .contain)
+        } else {
+            HStack(spacing: Space.s2) {
+                icon
+                heading
+                buttons
+            }
+        }
+    }
+
+    private var heading: some View {
+        Text(verbatim: title)
+            .type(.sheet)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .heading(headingLevel)
+            .accessibilityFocused($isTitleFocused)
+    }
+
+    @ViewBuilder private var buttons: some View {
+        actions
+        if let onClose {
+            IconButton(label: closeLabel, icon: .close, variant: .bare, action: onClose)
+        }
     }
 }
 

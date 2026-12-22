@@ -137,6 +137,25 @@ import Testing
         #expect(Challenge.buildTemplate(challenge: stored, draft: Draft(), buildFields: { _ in [:] })?["inputMethod"] == "clock")
     }
 
+    /// The draft New challenge edits, through the real serializer: what Node 22
+    /// gives for the same drafts.
+    @Test func aTemplateFromARealDraft() {
+        func template(_ d: TrackerDraft, _ system: UnitSystem = .metric) -> JSONObject? {
+            Challenge.buildTemplate(draft: d) { FormsFixture.built($0, system) }
+        }
+        let base: JSONObject = ["inputMethod": "value", "dimension": "distance", "unit": "m", "scale": 3]
+        let amount = FormsFixture.pick(.amount).with(#"{"visibility":"unlisted","color":"moss","description":"Out"}"#)
+        #expect(template(TrackerForm.setMeasure(amount, "distance", unit: "yd", system: .metric)) == base)
+        #expect(template(TrackerForm.setMeasure(amount, "distance", unit: "mi", system: .imperial), .imperial) == base)
+        #expect(template(amount.with(#"{"config":{"unit":"pages","scale":0}}"#)) == ["inputMethod": "value", "unit": "pages", "scale": 0])
+        for sport in Workout.sportIds {
+            var d = TrackerForm.pickSport(FormsFixture.pick(.workout), sport, system: .metric)
+            d.config.fields = d.config.fields?.map { $0.key == "hr" ? TrackerForm.withColumnVisibility($0, .private) : $0 }
+            #expect(template(d) == ["inputMethod": "form", "entryMode": "workout", "sport": .string(sport),
+                                    "fields": .array(Workout.workoutColumns(Workout.sportEntry(sport)).map(JSONValue.object))])
+        }
+    }
+
     @Test func metricOf() {
         let m = Challenge.metric(tracker: B.with(B.run, ["scale": 9]))
         #expect(m == ChallengeMetric(substrate: "number", inputMethod: "value", scale: 6, unit: "km"))
