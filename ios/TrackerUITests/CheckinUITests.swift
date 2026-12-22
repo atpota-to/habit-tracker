@@ -94,6 +94,23 @@ nonisolated final class CheckinUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label ENDSWITH %@", "one for later. Tap any to change it.")).firstMatch.exists)
     }
 
+    /// A number pad has no Return: what logs the figure stands over it.
+    @MainActor func testAFigureTypedIsLoggedWithoutPuttingTheKeyboardAway() {
+        let app = open(fixture: "evening:3", offline: true)
+        asks("How far did you run?", in: app, 60)
+        app.descendants(matching: .any).matching(NSPredicate(format: "label == 'How far did you run?' AND value BEGINSWITH '5.9'")).firstMatch.tap()
+        let figure = app.textFields.firstMatch
+        XCTAssertTrue(figure.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10))
+        figure.typeText("7.5")
+        let log = app.buttons["Log 7.5 km"]
+        XCTAssertTrue(log.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.keyboards.firstMatch.exists)
+        XCTAssertLessThanOrEqual(log.frame.maxY, app.keyboards.firstMatch.frame.minY)
+        log.tap()
+        asks("Did you train today?", in: app)
+    }
+
     /// Leaving writes nothing more, and the check-in carries on from there.
     @MainActor func testLeavingAndCarryingOn() {
         let app = open()
