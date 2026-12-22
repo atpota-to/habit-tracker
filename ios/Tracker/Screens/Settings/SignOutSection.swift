@@ -1,0 +1,53 @@
+// Sign out, under the rows on You and on Settings (docs/ios/port/
+// 13-screens-social-you.md §12.10; `src/screens/settings/SignOut.jsx`). It asks
+// first whenever signing out would lose or hold back something, or lands in
+// another account, and says what; otherwise it signs out at once.
+
+import SwiftUI
+import TrackerKit
+
+struct SignOutSection: View {
+    /// The page's head prints the handle already (You).
+    var handleInHead = false
+    @Environment(AuthSession.self) private var auth
+    @Environment(SyncStatus.self) private var sync
+    @Environment(CheckinDeviceStore.self) private var device
+    @State private var isAsking = false
+    @State private var isLeaving = false
+
+    var body: some View {
+        let warning = warning
+        FlowLayout(spacing: Space.s4, lineSpacing: Space.s2) {
+            Button("Sign out") { if warning.isEmpty { Task { await leave() } } else { isAsking = true } }
+                .buttonStyle(.concept(.secondary, size: .sm, busy: isLeaving && !isAsking, busyLabel: "Signing out"))
+            if let handle = auth.session?.handle, !handle.isEmpty, !handleInHead {
+                Text(verbatim: "Signed in as @\(handle)").type(.caption, weight: .semibold).foregroundStyle(Palette.dim)
+            }
+        }
+        .padding(.top, Space.s6)
+        .padding(.horizontal, 6)
+        .sheet(isPresented: $isAsking) {
+            ConfirmSheet(
+                title: "Sign out?", message: warning.isEmpty ? "Everything has synced now." : warning,
+                keep: ConfirmAnswer("Stay signed in") { isAsking = false },
+                confirm: ConfirmAnswer("Sign out") {
+                    await leave()
+                    // A refused one (a clock only this device holds) says why in a toast.
+                    isAsking = false
+                }, busyLabel: "Signing out")
+        }
+    }
+
+    private var warning: String {
+        YouSettings.signOutMessage(
+            sync.pending, YouSettings.hasDeviceCheckinSettings(checkins: device.checkins, later: device.later),
+            next: auth.accounts.first { $0.signedIn && !$0.active }?.entry)
+    }
+
+    private func leave() async {
+        guard !isLeaving else { return }
+        isLeaving = true
+        _ = await auth.logout()
+        isLeaving = false
+    }
+}
