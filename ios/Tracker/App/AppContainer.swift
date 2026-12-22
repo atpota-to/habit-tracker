@@ -27,6 +27,7 @@ import TrackerKit
     let toasts: ToastCenter
     let device: CheckinDeviceStore
     let notifications: NotificationStore
+    let libraries: LibraryStore
     let onboarding: OnboardingState
     let compose: ComposeRequests
     let celebrations: CelebrationCenter
@@ -106,13 +107,14 @@ import TrackerKit
             return await services.notifications.loadNotificationsResult(did: did, blockedDids: own.blockedDids,
                                                                         localOutgoing: own.localOutgoing)
         }
+        libraries = LibraryStore(environment: .live(store: store, client: services.client))
 
         clocks = ClockActions(store: store, toasts: toasts, clock: parts.clock)
         actors = ActorDirectory { try await services.identity.resolveHandleToDid($0) }
 
         // The session, and what changing it does.
         signOut = StoreSignOut(store: store, spaces: spaces, device: device, notifications: notifications, toasts: toasts,
-                               compose: compose, celebrations: celebrations, onboarding: onboarding)
+                               compose: compose, celebrations: celebrations, onboarding: onboarding, libraries: libraries)
         auth = AuthSession(client: services.client, web: parts.web, kv: parts.kv, coordinator: signOut, clock: parts.clock)
 
         // The shell.
@@ -232,7 +234,7 @@ import TrackerKit
         guard let did = account.did else {
             // A trip that came back refused: nobody is signed in, and the
             // stores are still the account's.
-            if store.did != nil { Task { await signOut.sessionEnded() } }
+            if let left = store.did { Task { await letGo(of: left) } }
             return
         }
         guard store.did == nil || store.did == did else { return }
@@ -240,6 +242,19 @@ import TrackerKit
         notifications.initialize(did: did)
         spaces.start(did: did)
         notificationsReadAt = clock.now()
+    }
+
+    /// The session of the account the stores hold ended, and nobody took its
+    /// place. Someone may sign in while its parts are still being told: another
+    /// account goes through `switchStores`, and the same one was found bound,
+    /// so it is bound again here once they have let go.
+    private func letGo(of left: String) async {
+        guard store.did == left else { return }
+        await signOut.sessionEnded()
+        let now = Account(auth)
+        guard now.did != nil else { return }
+        told = nil
+        bind(now)
     }
 
     // MARK: The device

@@ -59,6 +59,7 @@ extension View {
             .environment(container.toasts)
             .environment(container.device)
             .environment(container.notifications)
+            .environment(container.libraries)
             .environment(container.onboarding)
             .environment(container.celebrations)
             .environment(container.support)
