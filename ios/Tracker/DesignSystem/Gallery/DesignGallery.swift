@@ -94,8 +94,11 @@ struct DesignGallery: View {
     var body: some View {
         NavigationSplitView {
             List(GallerySection.allCases, selection: $section) { section in
-                Text(verbatim: section.title).type(.row)
+                Text(verbatim: section.title).type(.row).foregroundStyle(Palette.ink)
             }
+            // The chosen row is filled with the tint, and its words would be
+            // white: on `ink`, unreadable in the dark theme.
+            .tint(Palette.fillOn)
             .navigationTitle(Text(verbatim: "Design gallery"))
         } detail: {
             NavigationStack {
