@@ -4,6 +4,7 @@
 // switch reset it, are `StoreSignOutTests`'.
 
 import Foundation
+import Synchronization
 import Testing
 @testable import TrackerKit
 
@@ -16,7 +17,7 @@ import Testing
     static let op = LibraryOp(op: .delete, collection: Library.bookhiveBook, rkey: "x")
     nonisolated static let readAt = Date(timeIntervalSince1970: 1_792_351_200)
 
-    static func book(_ rkey: String) -> LibraryRecord {
+    nonisolated static func book(_ rkey: String) -> LibraryRecord {
         LibraryRecord(uri: "at://did:plc:a/buzz.bookhive.book/\(rkey)", cid: "c",
                       value: ["status": "buzz.bookhive.defs#finished", "finishedAt": "2026-12-01T12:00:00Z"])
     }
@@ -308,5 +309,44 @@ import Testing
         await rig.answer(0, Self.shelf(Self.a))
         #expect(await second.value?.status == .ready)
         #expect(await first.value?.status == .ready)
+    }
+
+    /// The app's own environment: read and written as the account, and counted
+    /// in the tracker store.
+    @Test func live() async throws {
+        let me = StoreWorld.me
+        let shelf = Mutex(["a", "b"])
+        let rig = BFFRig(tokens: [me: "tok"], active: me) { request in
+            guard request.path == "/oauth/proxy" else { return try MockTransport.Answer.json(BFFRig.session(me)).get() }
+            var data: JSONObject = [:]
+            if request.headers["X-XRPC-Method"] == "com.atproto.repo.listRecords" {
+                data["records"] = .array(shelf.withLock { $0 }.map { Self.book($0).json })
+            } else {
+                shelf.withLock { $0.removeAll { $0 == request.bodyJSON?.objectValue?["rkey"]?.stringValue } }
+            }
+            return try MockTransport.Answer.json(["success": true, "data": .object(data)]).get()
+        }
+        _ = await rig.client.initialize()
+        let world = StoreWorld(now: "2026-12-17T12:00:00.000Z")
+        let store = LibraryStore(environment: .live(store: world.store, client: rig.client))
+        #expect(await store.load(.books) == nil)
+        await world.signInThenOffline()
+        var books = Self.tracker("books", "b1")
+        books.uri = "at://\(me)/to.atpota.tracker.number/b1"
+        world.store.trackers = [books]
+        #expect(await store.load(.books)?.status == .offline && rig.net.requests.count == 1)
+
+        world.network.isOnline = true
+        let entry = await store.load(.books)
+        #expect(entry?.status == .ready && entry?.loadedAt == world.clock.now())
+        #expect(entry?.records == [Library.bookhiveBook: [Self.book("a"), Self.book("b")]])
+        func counted() -> [Int?] { world.store.entries(for: books.uri).map { $0.value["value"]?.intValue } }
+        #expect(counted() == [2])
+        #expect(rig.net.requests.last?.bearer == "tok")
+
+        #expect(await store.save(.books, ops: [LibraryOp(op: .delete, collection: Library.bookhiveBook, rkey: "b", swap: "c")])
+            == .ok(written: [LibraryWritten(op: LibraryOp(op: .delete, collection: Library.bookhiveBook, rkey: "b", swap: "c"),
+                                            uri: "at://did:plc:me/buzz.bookhive.book/b", cid: nil)]))
+        #expect(counted() == [1])
     }
 }
