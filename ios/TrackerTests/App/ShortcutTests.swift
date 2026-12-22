@@ -118,16 +118,18 @@ import UIKit
             return [host] + views(host.view)
         }
 
-        /// The one that holds a command isn't always the one that runs it.
+        /// The one that holds a command says who runs it.
         func press() async throws {
-            var command: UIKeyCommand?
-            for _ in 0..<40 where command == nil {
-                command = responders.lazy.flatMap { $0.keyCommands ?? [] }.first { $0.input == UIKeyCommand.inputEscape && $0.modifierFlags.isEmpty }
-                if command == nil { try await Task.sleep(for: .milliseconds(50)) }
+            var found: (holder: UIResponder, command: UIKeyCommand)?
+            for _ in 0..<40 where found == nil {
+                for holder in responders where found == nil {
+                    found = holder.keyCommands?.first { $0.input == UIKeyCommand.inputEscape && $0.modifierFlags.isEmpty }.map { (holder, $0) }
+                }
+                if found == nil { try await Task.sleep(for: .milliseconds(50)) }
             }
-            let escape = try #require(command), action = try #require(escape.action)
-            let runs = try #require(responders.first { $0.responds(to: action) })
-            UIApplication.shared.sendAction(action, to: runs, from: escape, for: nil)
+            let escape = try #require(found), action = try #require(escape.command.action)
+            let target = try #require(escape.holder.target(forAction: action, withSender: escape.command))
+            UIApplication.shared.sendAction(action, to: target, from: escape.command, for: nil)
         }
     }
 
