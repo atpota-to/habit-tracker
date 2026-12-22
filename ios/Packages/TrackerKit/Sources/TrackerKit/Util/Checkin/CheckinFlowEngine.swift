@@ -174,9 +174,9 @@ public struct CheckinFlowEngine: Sendable {
         /// Each card's segment, in order: answered, said no to or logged.
         public var done: [Bool]
 
-        public init(total: Int, current: Int, done: [Bool]) {
+        public init(total: Int, current place: Int, done: [Bool]) {
             self.total = total
-            self.current = current
+            current = place
             self.done = done
         }
     }
