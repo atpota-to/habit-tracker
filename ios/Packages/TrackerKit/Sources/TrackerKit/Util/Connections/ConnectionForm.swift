@@ -833,8 +833,9 @@ public enum ConnectionForm {
         return "The \(list.dropLast().joined(separator: ", ")) and \(last) check-ins stop asking for it."
     }
 
-    /// `name.replace(/\s*check-?in$/i, '')`.
-    private static func withoutCheckin(_ name: String) -> String {
+    /// `name.replace(/\s*check-?in$/i, '')`; `TrackerPage.askedIn` names
+    /// check-ins so too.
+    static func withoutCheckin(_ name: String) -> String {
         let scalars = Array(name.unicodeScalars)
         for word in ["check-in", "checkin"] {
             let tail = scalars.suffix(word.count)
