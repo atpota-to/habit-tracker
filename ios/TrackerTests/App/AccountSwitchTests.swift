@@ -260,7 +260,7 @@ import TrackerKit
         sheet.leave(by: .switching(mira))
         try await wait { sheet.flow.notice != nil }
         #expect(sheet.flow.notice?.text == AuthWords.cancelled && app.network.pages == 1 && c.store.did == app.alex)
-        #expect(sheet.parts.signedOut.contains { $0.did == mira.did } && sheet.parts.others.isEmpty)
+        #expect(sheet.listing.signedOut.contains { $0.did == mira.did } && sheet.listing.others.isEmpty)
     }
 
     /// Signing back in, and the account found by its handle: the app is it.
@@ -299,11 +299,11 @@ import TrackerKit
         let app = try await launch(), sheet = app.sheet(), mira = try #require(app.other)
         sheet.toggleEditing()
         sheet.signOut(of: mira)
-        try await wait { sheet.parts.others.isEmpty }
-        #expect(sheet.parts.signedOut.count == 2 && sheet.flow.isEditing)
-        for account in sheet.parts.signedOut { sheet.forget(account) }
+        try await wait { sheet.listing.others.isEmpty }
+        #expect(sheet.listing.signedOut.count == 2 && sheet.flow.isEditing)
+        for account in sheet.listing.signedOut { sheet.forget(account) }
         try await wait { !sheet.flow.isEditing }
-        #expect(!sheet.parts.canEdit && sheet.parts.current?.did == app.alex && app.container.store.did == app.alex)
+        #expect(!sheet.listing.canEdit && sheet.listing.current?.did == app.alex && app.container.store.did == app.alex)
     }
 
     // MARK: Standing aside

@@ -85,8 +85,8 @@ public struct AccountsFlow: Sendable, Equatable {
         case elsewhere
     }
 
-    /// The list's parts, each newest first.
-    public struct Parts: Sendable, Hashable {
+    /// What the list shows, each part newest first.
+    public struct Listing: Sendable, Hashable {
         /// The account the app is in.
         public var current: AccountEntry?
         /// The others signed in here.
@@ -335,7 +335,7 @@ public struct AccountsFlow: Sendable, Equatable {
 
     /// An account was signed out of or forgotten. Editing ends with nothing
     /// left to edit.
-    public mutating func edited(_ left: Parts) {
+    public mutating func edited(_ left: Listing) {
         clockWarning = nil
         notice = nil
         if !left.canEdit { isEditing = false }

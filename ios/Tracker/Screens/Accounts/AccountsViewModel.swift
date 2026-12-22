@@ -35,7 +35,7 @@ import TrackerKit
         self.clock = clock
     }
 
-    var parts: AccountsFlow.Parts { AccountsFlow.Parts(auth.accounts) }
+    var listing: AccountsFlow.Listing { AccountsFlow.Listing(auth.accounts) }
     var standing: AccountsFlow.Standing? { flow.standing(in: auth.accounts) }
     private var isOpen: Bool { router.overlays.open.contains { $0.id == id } }
 
@@ -157,14 +157,14 @@ import TrackerKit
         Task {
             let result = await auth.signOutAccount(account.did, discardClock: flow.discardsClock(of: account.did, at: now))
             if !result.ok, result.reason == "clock" { return flow.refusedForClock(account, at: now) }
-            flow.edited(parts)
+            flow.edited(listing)
         }
     }
 
     func forget(_ account: AccountEntry) {
         Task {
             _ = await auth.forgetAccount(account.did)
-            flow.edited(parts)
+            flow.edited(listing)
         }
     }
 }

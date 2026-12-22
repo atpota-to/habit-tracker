@@ -56,12 +56,12 @@ import Testing
     }
 
     @Test func theListsParts() {
-        let parts = AccountsFlow.Parts(Self.accounts)
-        #expect(parts.current == Self.alex && parts.others == [Self.mira] && parts.signedOut == [Self.jonas] && parts.canEdit)
-        #expect(AccountsFlow.Parts(Array(Self.accounts.prefix(2))).canEdit)
-        #expect(AccountsFlow.Parts([Self.accounts[0], Self.accounts[2]]).canEdit)
-        #expect(!AccountsFlow.Parts([Self.accounts[0]]).canEdit)
-        let none = AccountsFlow.Parts([])
+        let listing = AccountsFlow.Listing(Self.accounts)
+        #expect(listing.current == Self.alex && listing.others == [Self.mira] && listing.signedOut == [Self.jonas] && listing.canEdit)
+        #expect(AccountsFlow.Listing(Array(Self.accounts.prefix(2))).canEdit)
+        #expect(AccountsFlow.Listing([Self.accounts[0], Self.accounts[2]]).canEdit)
+        #expect(!AccountsFlow.Listing([Self.accounts[0]]).canEdit)
+        let none = AccountsFlow.Listing([])
         #expect(none.current == nil && none.others.isEmpty && none.signedOut.isEmpty && !none.canEdit)
     }
 
@@ -219,9 +219,9 @@ import Testing
         #expect(!flow.discardsClock(of: Self.mira.did, at: Self.start.addingTimeInterval(60)))
         #expect(!flow.discardsClock(of: Self.jonas.did, at: Self.start))
         // Signed out of, it is a signed-out account to forget: editing goes on.
-        flow.edited(AccountsFlow.Parts([Self.accounts[0], Self.accounts[2]]))
+        flow.edited(AccountsFlow.Listing([Self.accounts[0], Self.accounts[2]]))
         #expect(flow.isEditing && flow.notice == nil && !flow.discardsClock(of: Self.mira.did, at: Self.start))
-        flow.edited(AccountsFlow.Parts([Self.accounts[0]]))
+        flow.edited(AccountsFlow.Listing([Self.accounts[0]]))
         #expect(!flow.isEditing)
     }
 }

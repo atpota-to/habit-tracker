@@ -38,7 +38,7 @@ private struct AccountsSteps: View {
         Group {
             if let asking = flow.asking {
                 ConfirmSheet(
-                    title: asking.departure.title, message: AccountList.switchPendingWords(asking.pending, model.parts.current),
+                    title: asking.departure.title, message: AccountList.switchPendingWords(asking.pending, model.listing.current),
                     keep: ConfirmAnswer("Stay") { model.stay() },
                     confirm: ConfirmAnswer(asking.departure.confirm) { model.confirm() })
             } else {
@@ -87,21 +87,21 @@ private struct AccountsSteps: View {
     // MARK: Accounts
 
     @ViewBuilder private func list(_ flow: AccountsFlow) -> some View {
-        let parts = model.parts
+        let listing = model.listing
         ConceptList(label: "Signed in here") {
-            if let current = parts.current { AccountRow(current, subtitle: AccountList.accountHandle(current), isCurrent: true) }
-            ForEach(parts.others, id: \.did) { account in
+            if let current = listing.current { AccountRow(current, subtitle: AccountList.accountHandle(current), isCurrent: true) }
+            ForEach(listing.others, id: \.did) { account in
                 row(account, flow, edit: "Sign out", editLabel: "Sign out of \(AccountList.accountLabel(account))",
                     press: { model.leave(by: .switching(account)) }, change: { model.signOut(of: account) })
             }
         }
-        if !parts.signedOut.isEmpty {
+        if !listing.signedOut.isEmpty {
             VStack(alignment: .leading, spacing: Space.s1) {
                 Text(verbatim: "Signed out").type(.caption, weight: .bold).foregroundStyle(Palette.dim)
                     .heading(3)
                     .padding(.horizontal, 6)
                 ConceptList(label: "Signed out") {
-                    ForEach(parts.signedOut, id: \.did) { account in
+                    ForEach(listing.signedOut, id: \.did) { account in
                         row(account, flow, edit: "Forget", editLabel: "Forget \(AccountList.accountLabel(account)) on this device",
                             press: { model.leave(by: .back(account)) }, change: { model.forget(account) })
                     }
@@ -126,7 +126,7 @@ private struct AccountsSteps: View {
     }
 
     @ViewBuilder private func listFoot(_ flow: AccountsFlow) -> some View {
-        if model.parts.canEdit {
+        if model.listing.canEdit {
             Button(flow.isEditing ? "Done" : "Edit", action: model.toggleEditing)
                 .buttonStyle(.concept(.secondary))
                 .accessibilityAddTraits(flow.isEditing ? [.isToggle, .isSelected] : .isToggle)
