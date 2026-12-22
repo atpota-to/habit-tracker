@@ -1,0 +1,107 @@
+// A tracker's settings, as a finger meets them (docs/ios/port/
+// 12-screens-trackers.md §10): one draft and one Save, the questions on the
+// way out, and a goal's checkpoints. What Save writes is
+// TrackerSettingsViewModelTests'; the words are TrackerKit's.
+
+import XCTest
+
+nonisolated final class TrackerSettingsTests: XCTestCase {
+    @MainActor private func open(_ route: String, _ arguments: String...) -> XCUIApplication {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-route", route] + (arguments.contains("-fixture") ? [] : ["-fixture", "default"]) + arguments
+        app.launch()
+        return app
+    }
+
+    /// The screen's way back, which stands in for the system's while something
+    /// is unsaved.
+    @MainActor private func back(_ app: XCUIApplication) -> XCUIElement { app.navigationBars.buttons.firstMatch }
+
+    @MainActor private func reach(_ element: XCUIElement, in app: XCUIApplication) {
+        for _ in 0..<12 where !element.exists || !element.isHittable { app.swipeUp(velocity: .slow) }
+        XCTAssertTrue(element.isHittable, "\(element)")
+    }
+
+    @MainActor func testAnEditWaitsForSaveAndDiscardPutsItBack() {
+        let app = open("settings:Run")
+        let name = app.textFields["Name"], save = app.buttons["Save changes"]
+        XCTAssertTrue(name.waitForExistence(timeout: 60))
+        XCTAssertFalse(save.exists, "nothing is unsaved yet")
+        name.tap()
+        name.typeText(" club")
+        XCTAssertTrue(save.waitForExistence(timeout: 10))
+        app.buttons["Discard"].tap()
+        XCTAssertTrue(save.waitForNonExistence(timeout: 10))
+        XCTAssertEqual(name.value as? String, "Run")
+
+        name.tap()
+        name.typeText(" club")
+        XCTAssertTrue(save.waitForExistence(timeout: 10))
+        save.tap()
+        XCTAssertTrue(app.staticTexts["Saved"].waitForExistence(timeout: 10))
+        XCTAssertTrue(save.waitForNonExistence(timeout: 10))
+        XCTAssertEqual(name.value as? String, "Run club")
+    }
+
+    @MainActor func testLeavingAsksWhileSomethingIsUnsaved() {
+        let app = open("settings:Run")
+        let name = app.textFields["Name"]
+        XCTAssertTrue(name.waitForExistence(timeout: 60))
+        name.tap()
+        name.typeText(" club")
+        XCTAssertTrue(app.buttons["Save changes"].waitForExistence(timeout: 10))
+
+        back(app).tap()
+        let title = app.staticTexts["Save your changes?"]
+        XCTAssertTrue(title.waitForExistence(timeout: 10))
+        app.buttons["Keep editing"].tap()
+        XCTAssertTrue(title.waitForNonExistence(timeout: 10))
+        XCTAssertTrue(name.exists)
+
+        // The swipe back is off while the question stands.
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5))
+            .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)))
+        XCTAssertTrue(name.exists)
+
+        back(app).tap()
+        XCTAssertTrue(title.waitForExistence(timeout: 10))
+        app.buttons["Discard"].firstMatch.tap()
+        XCTAssertTrue(name.waitForNonExistence(timeout: 10), "it left")
+    }
+
+    @MainActor func testOneThatIsAsItWasIsLeftWithoutAsking() {
+        let app = open("settings:Run/goal")
+        XCTAssertTrue(app.staticTexts["Goal"].firstMatch.waitForExistence(timeout: 60))
+        back(app).tap()
+        XCTAssertTrue(app.textFields["Name"].waitForExistence(timeout: 10), "a section goes back to the whole page")
+    }
+
+    @MainActor func testDeleteAsksThenLeavesForTrackers() {
+        let app = open("settings:Water/more")
+        let delete = app.buttons["Delete Water"]
+        XCTAssertTrue(delete.waitForExistence(timeout: 60))
+        delete.tap()
+        let title = app.staticTexts["Delete Water?"]
+        XCTAssertTrue(title.waitForExistence(timeout: 10))
+        app.buttons["Delete"].firstMatch.tap()
+        XCTAssertTrue(title.waitForNonExistence(timeout: 10))
+        XCTAssertTrue(app.tabBars.buttons["Trackers"].wait(for: \.isSelected, toEqual: true, timeout: 10))
+        XCTAssertTrue(delete.waitForNonExistence(timeout: 10))
+    }
+
+    @MainActor func testEverySectionPassesTheSystemsAudit() throws {
+        let routes = [
+            "settings:Run", "settings:Run/goal", "settings:Strength/input", "settings:Kitchen reno/input", "settings:Run/sharing",
+            "settings:Water/connection", "settings:Run/metrics",
+        ]
+        for route in routes {
+            let app = open(route)
+            XCTAssertTrue(app.staticTexts.firstMatch.waitForExistence(timeout: 60))
+            try app.performAccessibilityAudit(for: [.elementDetection, .hitRegion, .sufficientElementDescription, .trait]) { issue in
+                XCTContext.runActivity(named: "\(route): \(issue.compactDescription) \(issue.element?.debugDescription ?? "")") { _ in }
+                return issue.element?.elementType == .tabBar
+            }
+        }
+    }
+}

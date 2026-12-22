@@ -92,6 +92,9 @@ import Observation
         return JSDate.parseMs(time.stringValue, cal: JSCalendar(timeZone: .gmt)) ?? .nan
     }
 
+    /// How many are new to this device: the count on the You tab and the app's icon.
+    public var unread: Int { Self.unreadCount(items, lastSeen: lastSeen) }
+
     /// How many rows are newer than `lastSeen`.
     public static func unreadCount(_ items: [JSONObject], lastSeen: Double) -> Int {
         items.count(where: { ts(of: $0) > lastSeen })

@@ -132,6 +132,8 @@ import TrackerKit
     @Test func ring() throws {
         #expect(try Measured(Ring(value: 5, max: 8)).size == CGSize(width: Size.ring, height: Size.ring))
         #expect(try Measured(Ring(value: 5, max: 8, size: 80).environment(\.dynamicTypeSize, .accessibility5)).size.width == 80)
+        // Offered less it gives way, down to half.
+        #expect(try Measured(Ring(value: 5, max: 8, size: 80).frame(width: 60)).size == CGSize(width: 60, height: 60))
         let (mark, soft) = (LabelTokens.colors(.slate).mark.light, LabelTokens.colors(.slate).soft.light)
         // In a box of 80 the line's middle is 33 from the centre.
         let half = try painted(Ring(value: 4, max: 8, size: 80), width: 80, .slate)

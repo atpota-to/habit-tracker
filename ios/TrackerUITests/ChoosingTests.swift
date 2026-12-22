@@ -29,18 +29,15 @@ nonisolated final class ChoosingTests: XCTestCase {
         stars.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.5)).tap()
         XCTAssertEqual(stars.valueText, "1\u{BD} stars")
 
-        let keys: [(XCUIKeyboardKey, String)] = [
+        let keys: [(HardwareKey, String)] = [
             (.rightArrow, "2 stars"), (.upArrow, "2\u{BD} stars"), (.pageUp, "3\u{BD} stars"),
             (.leftArrow, "3 stars"), (.pageDown, "2 stars"), (.end, "5 stars"), (.home, "\u{BD} star"),
+            (.four, "4 stars"), (.delete, "No stars"), (.four, "4 stars"), (.forwardDelete, "No stars"),
         ]
         for (key, words) in keys {
-            app.typeKey(key, modifierFlags: [])
-            XCTAssertEqual(stars.valueText, words, "\(key)")
+            XCTAssertTrue(key.press(), "\(key) could not be sent")
+            XCTAssertTrue(stars.wait(for: \.valueText, toEqual: words, timeout: 5), "\(key): \(stars.valueText), not \(words)")
         }
-        app.typeKey("4", modifierFlags: [])
-        XCTAssertEqual(stars.valueText, "4 stars")
-        app.typeKey(.delete, modifierFlags: [])
-        XCTAssertEqual(stars.valueText, "No stars")
 
         // A press on the rating shown takes it away.
         let third = stars.coordinate(withNormalizedOffset: CGVector(dx: 0.55, dy: 0.5))
@@ -159,6 +156,17 @@ nonisolated final class ChoosingTests: XCTestCase {
         app.buttons["1 cups more"].tap()
         XCTAssertEqual(coffee.valueText, "3 cups")
         XCTAssertFalse(app.buttons["1 cups more"].isEnabled)
+
+        // The figure takes the keys of a slider while it is being typed in.
+        goal.tap()
+        let keys: [(HardwareKey, String)] = [
+            (.downArrow, "49.5 km"), (.pageDown, "44.5 km"), (.upArrow, "45.0 km"), (.home, "0.5 km"),
+            (.pageUp, "5.5 km"), (.end, "50.0 km"),
+        ]
+        for (key, words) in keys {
+            XCTAssertTrue(key.press(), "\(key) could not be sent")
+            XCTAssertTrue(goal.wait(for: \.valueText, toEqual: words, timeout: 5), "\(key): \(goal.valueText), not \(words)")
+        }
     }
 
     // MARK: Overlays

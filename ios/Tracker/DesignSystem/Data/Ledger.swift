@@ -109,6 +109,9 @@ struct Ledger: View {
             scrolls = now
         }
         .scrollEdges(.horizontal)
+        // Its own fades are its edges: the system's blur would be a second one
+        // over the row that meets a bar.
+        .scrollEdgeEffectHidden()
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text(verbatim: scrolls ? scrollLabel ?? "" : ""))
         .padding(.horizontal, -LedgerWidths.gap)

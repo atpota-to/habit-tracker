@@ -324,7 +324,7 @@ private struct AmountField: View {
     @State private var selection: TextSelection?
 
     var body: some View {
-        TextField(text: $draft, selection: $selection) { Text(verbatim: label) }
+        TextField(text: $draft, selection: $selection, prompt: FieldPrompt.text("")) { Text(verbatim: label) }
             .type(role, fitted: fitted)
             .multilineTextAlignment(.center)
             .foregroundStyle(surface.ink(trackerLabel))
