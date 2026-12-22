@@ -68,7 +68,7 @@ struct LogTrackerPicker: View {
         ConceptList(label: "Trackers") {
             ForEach(trackers, id: \.uri) { tracker in
                 ListRow(
-                    title: tracker.nameWord(or: "Tracker"), subtitle: model.reading(of: tracker), chevron: false,
+                    title: tracker.nameWord(or: "Tracker"), subtitle: model.reading(of: tracker),
                     target: .perform { model.state.pick(tracker.uri) }
                 ) {
                     RowIcon(

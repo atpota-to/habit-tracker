@@ -45,7 +45,9 @@ struct JournalBody: View {
                 PickGroup(
                     label: "Pick one",
                     options: words.map { PickOption(value: $0, title: $0) } + [PickOption(value: "", title: "None")],
-                    selection: model.state.choice, onChange: { model.state.choice = $0 }, columns: min(3, words.count + 1))
+                    selection: model.state.choice, onChange: { model.state.choice = $0 }, columns: min(3, words.count + 1)
+                )
+                .trackerLabel(model.color)
             }
         }
     }

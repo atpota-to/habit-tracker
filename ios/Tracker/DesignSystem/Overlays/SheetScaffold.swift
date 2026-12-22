@@ -150,7 +150,7 @@ struct SheetScaffold<Leading: View, Content: View, Foot: View>: View {
 
     private var footer: some View {
         ButtonRow(spacing: Space.s2) { foot }
-            .frame(maxWidth: .infinity)
+            .frame(maxWidth: .infinity, alignment: .leading)
             // With nothing between them, the head and the foot stay as far apart
             // as an empty body would hold them.
             .padding(.top, has(Content.self) ? Space.s4 : Space.s4 + Space.s5)

@@ -36,7 +36,6 @@ struct LogInput: View {
                 }
                 LogProblem(words: state.error)
             }
-            .trackerLabel(model.color)
         } footer: {
             Button("Cancel", action: close).buttonStyle(.concept(.secondary)).keyboardShortcut(.cancelAction)
             Button(model.label) { focus = model.save().map(LogField.init) ?? focus }
@@ -116,7 +115,7 @@ private struct AmountLogBody: View {
                 AmountInput(
                     value: $model.state.amount, step: plan.step, decimals: plan.decimals, range: plan.range,
                     unit: plan.unit.isEmpty ? nil : plan.unit, label: model.state.inputLabel, picks: plan.options, showLog: false,
-                    surface: .page, onTyping: { model.typed = $0 })
+                    surface: .page, color: model.color, onTyping: { model.typed = $0 })
                 LogHint(model.state.hint)
             }
         }
@@ -131,7 +130,8 @@ private struct CountLogBody: View {
             VStack(alignment: .leading, spacing: Space.s2) {
                 CountInput(
                     value: $model.state.amount, range: plan.range, step: plan.step, target: model.state.countTarget,
-                    label: model.state.inputLabel, picks: plan.options, surface: .page, onTyping: { model.typed = $0 })
+                    label: model.state.inputLabel, picks: plan.options, surface: .page, color: model.color,
+                    onTyping: { model.typed = $0 })
                 LogHint(model.state.hint)
             }
         }
@@ -293,7 +293,7 @@ private struct SessionLogBody: View {
         let words = model.state.sessionWords, figure = model.state.sessionLength
         let figureText = Text(verbatim: figure).font(TypeRole.sheet.font(weight: .heavy, face: .display))
         return Text("\(figureText)\(Text(verbatim: String(words.dropFirst(figure.count))))")
-            .type(.secondary, weight: .semibold)
+            .type(.secondary, weight: .semibold, line: TypeRole.sheet.spec.line)
             .foregroundStyle(Palette.dim)
             .fixedSize(horizontal: false, vertical: true)
             .onChange(of: words) { AccessibilityNotification.Announcement(words).post() }

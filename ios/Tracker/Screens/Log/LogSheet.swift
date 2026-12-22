@@ -39,7 +39,7 @@ struct LogSheet: View {
 
 /// What the sheet shows: the picker, the tracker's own way to log, or why it
 /// can't be logged here.
-private struct LogSheetFace: View {
+struct LogSheetFace: View {
     let model: LogSheetViewModel
     let close: () -> Void
 
@@ -147,7 +147,8 @@ struct LogProblem: View {
 
     var body: some View {
         Group {
-            if !words.isEmpty { FieldMessages(error: words) }
+            // Under no field: in line with the rest, not with a field's words.
+            if !words.isEmpty { FieldMessages(error: words).padding(.horizontal, -Space.s1) }
         }
         .onChange(of: words, initial: true) {
             if !words.isEmpty { AccessibilityNotification.Announcement(words).post() }

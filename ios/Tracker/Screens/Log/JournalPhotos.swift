@@ -84,10 +84,10 @@ private struct KeptPhoto: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityElement(children: .combine)
             Button(photo.removed ? "Keep" : "Remove") {
+                // `keep` waits by itself while there is no room.
                 if photo.removed { model.state.photos.keep(photo.index) } else { model.state.photos.removeKept(photo.index) }
             }
-            .buttonStyle(.concept(.secondary, size: .sm))
-            .disabled(waits)
+            .buttonStyle(.concept(.secondary, size: .sm, waits: waits))
             .accessibilityLabel(Text(verbatim: photo.action))
             .accessibilityHint(Text(verbatim: waits ? model.state.photosLine : ""))
         }
@@ -165,7 +165,7 @@ private struct AddPhotos: View {
                 Button(model.state.photos.addLabel) { isPicking = true }
             }
         }
-        .buttonStyle(.concept(.secondary, size: .sm, icon: .plus))
+        .buttonStyle(ConceptButtonFace(style: .concept(.secondary, size: .sm, icon: .plus)))
         .disabled(!model.canAddPhotos)
         .photosPicker(
             isPresented: $isPicking, selection: $picks, maxSelectionCount: max(1, model.photoRoom), selectionBehavior: .ordered,
