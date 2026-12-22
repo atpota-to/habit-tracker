@@ -1,12 +1,16 @@
 // A tracker's page (docs/ios/port/05-utils-trackers.md §2.5;
-// `src/utils/trackerPage.js`). Here so far: the Goal row's words (2.5.1), which
-// 04's `ProjectSteps` lists a step's trackers by; why a record isn't here
-// (2.5.8, §5.5; `#missingState`, `#remoteReadFailure`), where a failed load is
-// never read as none and only a whole load may say a record is gone; a
-// history line's types, ahead of `historyItems` (K2.5), because `EntryActions`
-// takes one; and the goal's pace (2.5.14, §5.5.2): the figures it prints in,
-// its few words for a check-in's card and the lists, and the page's Pace and
-// Checkpoints sections.
+// `src/utils/trackerPage.js`). Here: the Goal row's words (2.5.1), which 04's
+// `ProjectSteps` lists a step's trackers by; why a record isn't here (2.5.8,
+// §5.5; `#missingState`, `#remoteReadFailure`), where a failed load is never
+// read as none and only a whole load may say a record is gone; a history
+// line's types; and the goal's pace (2.5.14, §5.5.2): the figures it prints
+// in, its few words for a check-in's card and the lists, and the page's Pace
+// and Checkpoints sections. The rest of the page, by file: `TrackerPageHead`
+// (the head's figure and a workout's week), `TrackerPageMetrics` (the tiles,
+// and which of them repeat the head), `TrackerPageMonth` (the calendar and
+// This week), `TrackerPageHistory` (the lines, the last route, the foot),
+// `TrackerPageWords` (who sees it, what asks for it, someone else's) and
+// `TrackerPageReader` (what they all read an entry through).
 
 import Foundation
 #if canImport(FoundationNetworking)

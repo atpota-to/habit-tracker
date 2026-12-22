@@ -192,6 +192,11 @@ struct PageAmount {
         change(from: from, to: to)?.text ?? withUnit(full(abs(to - from)))
     }
 
+    /// The unit its figures read in: the person's for a measured one.
+    var readerUnit: String {
+        Figures.isMeasured(holder) ? Figures.figureUnit(holder, viewer: reader.viewer) : unit
+    }
+
     /// The figure alone: "14.1".
     func bare(_ n: Double) -> String { measured(n, bare: true) ?? full(n) }
 

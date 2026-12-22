@@ -84,6 +84,13 @@ struct PageBench {
                      "targetValue": 20_000_000, "period": "week", "scope": "current", "cadence": ["frequency": "weekly"]],
         ] as JSONObject).merging(extra) { $1 }, did: me)
     }
+    /// check-library's `BOOKS` and `FILMS`: a number tracker kept in its app.
+    static func library(_ id: String, _ name: String, _ extra: JSONObject = [:]) throws -> TrackerRef {
+        var connection = try #require(Library.libraryConnection(id))
+        connection["connectedAt"] = "2026-12-01T10:00:00Z"
+        return record("number", id, (["name": .string(name), "inputMethod": "value", "connection": .object(connection)] as JSONObject)
+            .merging(extra) { $1 }, did: "did:plc:reader")
+    }
     /// The fixture's entries with their stored figures `times` larger.
     static func scaled(_ entries: [EntryRef], by times: Int) -> [EntryRef] {
         entries.map { e in
@@ -133,6 +140,9 @@ struct PageBench {
         row(7, "2026-10-10", 3, 1000), row(8, "2026-10-11", 7.1, 2300), row(9, "2026-10-13", 10.2, 3130, ["hr": 148]),
         row(10, "2026-10-15", 7.3, 2190), row(11, "2026-10-17", 10, 3000, ["elevation": 84000]),
     ]
+    /// A ride's two rows, and a swim's.
+    static let rides = [row(1, "2026-10-13", 31.2, 3600, ["cadence": 88]), row(2, "2026-10-16", 40, 6000)]
+    static let swims = [row(1, "2026-10-14", 1.5, 1680), row(2, "2026-10-16", 1, 1200)]
     /// A 40 km weekly distance reach, and 17.3 km toward it.
     static let reach = workout("run", "Running", ["goal": [
         "type": "reach", "basis": "field", "key": "distance", "aggregation": "sum", "direction": "increase",
@@ -197,5 +207,54 @@ struct PageBench {
     }
     func formBests(_ t: TrackerRef, _ entries: [EntryRef], _ tiles: [MetricTile] = []) -> [String] {
         TrackerPage.formBests(t, entries, tiles, cal: cal, locale: locale, viewer: viewer)
+    }
+    func hero(_ t: TrackerRef, _ entries: [EntryRef], _ context: ProjectContext? = nil, live: Int = 0) -> HeroModel {
+        TrackerPage.heroModel(t, entries, now: now, cal: cal, locale: locale, context: context, liveSeconds: live, viewer: viewer)
+    }
+    /// The head as the bench prints it: `label|value|unit|note`, "null" for no
+    /// figure.
+    func head(_ t: TrackerRef, _ entries: [EntryRef], _ context: ProjectContext? = nil) -> String {
+        let h = hero(t, entries, context)
+        return [h.label, h.value ?? "null", h.unit, h.note].joined(separator: "|")
+    }
+    func month(_ t: TrackerRef, _ entries: [EntryRef], _ anchor: Date? = nil, withoutTotal: Bool = false,
+               context: ProjectContext? = nil) -> MonthModel {
+        TrackerPage.monthModel(t, entries, anchor: anchor ?? now, now: now, cal: cal, locale: locale,
+                               withoutTotal: withoutTotal, context: context, viewer: viewer)
+    }
+    func stats(_ t: TrackerRef, _ entries: [EntryRef]) -> [StatRow] {
+        TrackerPage.weekStats(t, entries, now: now, cal: cal, locale: locale, viewer: viewer)
+    }
+    func history(_ t: TrackerRef, _ entries: [EntryRef], _ limit: Int = .max) -> [HistoryItem] {
+        TrackerPage.historyItems(t, entries, now: now, limit: limit, cal: cal, locale: locale, viewer: viewer)
+    }
+    func latest(_ t: TrackerRef, _ entries: [EntryRef]) -> LatestRoute? {
+        TrackerPage.latestRoute(t, entries, now: now, cal: cal, locale: locale, viewer: viewer)
+    }
+    func foot(_ t: TrackerRef, _ entries: [EntryRef], running: RunningClock? = nil, _ context: ProjectContext? = nil,
+              device: HealthDeviceEntry? = nil) -> PageFoot {
+        TrackerPage.mainAction(t, entries, running: running, device: device, now: now, cal: cal, locale: locale,
+                               context: context, viewer: viewer)
+    }
+
+    // MARK: The log sheet
+
+    func plan(_ t: TrackerRef, _ entries: [EntryRef], _ date: String? = "2026-10-18", edit: Bool = false) -> AmountPlan {
+        TrackerPageLog.amountPlan(t, entries, date: date, now: now, edit: edit, cal: cal, locale: locale, viewer: viewer)
+    }
+    func write(_ t: TrackerRef, _ plan: AmountPlan, _ real: Double, _ date: String = "2026-10-18", note: String = "",
+               seededNote: Bool = false) -> TrackerPageLog.Write? {
+        TrackerPageLog.numberWrite(t, plan, date: date, real: real, note: note, seededNote: seededNote, viewer: viewer)
+    }
+    func label(_ kind: LogKind, _ args: LogLabelArgs) -> String {
+        TrackerPageLog.logLabel(kind, args, locale: locale, viewer: viewer)
+    }
+    func sheet(_ t: TrackerRef, _ entries: [EntryRef], edit: Bool = false, _ context: ProjectContext? = nil)
+        -> (title: String, description: String) {
+        TrackerPageLog.sheetHeading(t, entries, now: now, edit: edit, cal: cal, locale: locale, context: context, viewer: viewer)
+    }
+    /// The picks as the bench prints them: "5 km, 5.9 km (reaches 20), 10 km".
+    static func said(_ picks: [AmountPick]) -> String {
+        picks.map { $0.label + ($0.sub.map { " (\($0))" } ?? "") }.joined(separator: ", ")
     }
 }
