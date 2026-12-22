@@ -1,7 +1,8 @@
 // A tracker's address (docs/ios/port/12-screens-trackers.md §7.1;
 // `src/screens/tracker/Tracker.jsx`): its page, all of its history, someone
 // else's read only, or why it isn't here. `…/log` is its page with the log
-// sheet open.
+// sheet open. Signed out nothing is yours (`PublicTracker`), so every address,
+// a history's too, is the page a visitor reads.
 
 import SwiftUI
 import TrackerKit
@@ -10,6 +11,7 @@ struct TrackerRouteView: View {
     let record: RecordUriState
     let suffix: TrackerSuffix?
     @TrackerPageModel private var page
+    @Environment(\.isSignedOut) private var isSignedOut
     /// The skeleton was up first, so what replaces it is said aloud.
     @State private var hasWaited = false
 
@@ -21,10 +23,10 @@ struct TrackerRouteView: View {
 
     @ViewBuilder private var content: some View {
         switch page.state(of: record, suffix: suffix) {
-        case .loading: TrackerSkeleton().onAppear { hasWaited = true }
+        case .loading: TrackerSkeleton(isRemote: isSignedOut).onAppear { hasWaited = true }
         case .unresolved(let missing):
             MissingTrackerView(record: missing, onRetry: missing.why == .failed ? { record.retry() } : nil,
-                               wayOn: missing.why == .gone ? .trackers : nil)
+                               wayOn: missing.why != .gone ? nil : isSignedOut ? .landing : .trackers)
         case .missing(let missing):
             MissingTrackerView(record: missing, live: missing.announced || hasWaited, wayOn: missing.why == .refused ? .newTracker : .trackers)
         case .remote(let uri): RemoteTrackerView(uri: uri)
@@ -56,7 +58,7 @@ private struct OpensLog: ViewModifier {
 
 /// Why it isn't here, and the way on.
 private struct MissingTrackerView: View {
-    enum WayOn { case trackers, newTracker }
+    enum WayOn { case trackers, newTracker, landing }
 
     let record: MissingRecord
     var live = true
@@ -71,6 +73,7 @@ private struct MissingTrackerView: View {
                     switch wayOn {
                     case .trackers: Button("All trackers") { router.openTrackers() }.buttonStyle(.concept(.secondary, size: .sm))
                     case .newTracker: Button("New tracker") { router.openCreate() }.buttonStyle(.concept(.secondary, size: .sm))
+                    case .landing: LandingLink()
                     case nil: EmptyView()
                     }
                 }
