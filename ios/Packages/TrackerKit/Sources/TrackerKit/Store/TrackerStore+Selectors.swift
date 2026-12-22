@@ -80,7 +80,7 @@ public extension TrackerStore {
 
     /// `checkinById`.
     func checkin(byId id: String) -> CheckinDef? {
-        checkinList.first { $0.id == id }
+        checkinList.first { $0.has(id: id) }
     }
 
     /// Is every check-in paused at `now`?
@@ -98,8 +98,18 @@ public extension TrackerStore {
     /// `occurrencesFor`: one check-in's, oldest first; only a day's with `date`.
     func occurrences(for checkinId: String, date: String? = nil) -> [RepoRecord] {
         checkinRecords.filter {
-            $0.value["checkin"]?.stringValue == checkinId && (date == nil || $0.value["date"]?.stringValue == date)
+            $0.value["checkin"]?.stringValue.map { JSText.utf8Equal($0, checkinId) } == true
+                && (date == nil || $0.value["date"]?.stringValue == date)
         }
+    }
+}
+
+extension CheckinDef {
+    /// Is this the check-in `id` names? By code unit, as JS compares: another
+    /// client may write an id this app never would, and one that only reads
+    /// the same is another check-in.
+    func has(id: String) -> Bool {
+        self.id.map { JSText.utf8Equal($0, id) } == true
     }
 }
 

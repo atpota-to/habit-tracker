@@ -25,6 +25,9 @@ public extension TrackerStore {
         } else {
             status = .loading
         }
+        // An earlier session's writes are journaled as this one's are: sent
+        // while a load is out, one its reads missed still stands.
+        for op in queued { journal.write(op) }
         sync.set(online: isOnline, pending: queued.count)
         startResync()
     }
@@ -80,6 +83,7 @@ public extension TrackerStore {
         } else {
             snapshots.persistNow()
         }
+        if let did, let drain { leftPasses[did] = drain.task }
         generation += 1
         did = nil
         handle = nil
