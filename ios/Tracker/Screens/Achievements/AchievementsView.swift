@@ -190,7 +190,7 @@ private struct BadgesToEarn: View {
 
     var body: some View {
         if locked.isEmpty {
-            PageNote("You have every badge there is.")
+            EarnedNote("You have every badge there is.")
         } else {
             ConceptList(label: "Badges still to earn") {
                 ForEach(locked) { badge in
@@ -211,7 +211,7 @@ private struct EarnedXP: View {
     var body: some View {
         let rows = YouSettings.xpRows(summary.sources, locale: locale)
         if rows.isEmpty {
-            PageNote("Nothing yet. Logging, showing up each day and joining challenges all earn XP.")
+            EarnedNote("Nothing yet. Logging, showing up each day and joining challenges all earn XP.")
         } else {
             VStack(alignment: .leading, spacing: Space.s3) {
                 ConceptList(label: "XP by where it came from") {
@@ -219,7 +219,7 @@ private struct EarnedXP: View {
                         ListRow(title: row.title, subtitle: row.detail, value: ListRowValue(strong: row.xpText), size: .lg)
                     }
                 }
-                PageNote(differs(rows) ?? "Streaks and boards earn badges, not XP.")
+                EarnedNote(differs(rows) ?? "Streaks and boards earn badges, not XP.")
             }
         }
     }
@@ -233,7 +233,7 @@ private struct EarnedXP: View {
 }
 
 /// A line under a section's rows, starting where its heading does.
-private struct PageNote: View {
+private struct EarnedNote: View {
     private let words: String
 
     init(_ words: String) { self.words = words }
