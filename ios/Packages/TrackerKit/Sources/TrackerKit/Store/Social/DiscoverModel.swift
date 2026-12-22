@@ -42,7 +42,8 @@ import Observation
     private struct Question: Equatable { var query: String, substrate: String, sort: DiscoverySort }
     private struct Held {
         var status: Status, items: [DiscoveryRow] = [], limit = DiscoverModel.page
-        var question: Question?
+        /// Whose read it is, and of what.
+        var did: String?, question: Question?
         /// What it came back for: not asked again when the screen is back.
         /// A failure is, and so is anything the device was offline since.
         var landed: Ask?
@@ -100,13 +101,13 @@ import Observation
 
     private func read(_ ask: Ask) {
         guard cx.services.discovery.isConfigured else {
-            held = Held(status: .dark, limit: ask.limit, question: ask.question)
+            held = Held(status: .dark, limit: ask.limit, did: ask.did, question: ask.question)
             return
         }
-        let same = held.question == ask.question
+        let same = held.did == ask.did && held.question == ask.question
+        held.landed = nil
         guard ask.online else {
             held.status = same && !held.items.isEmpty ? .ready : .offline
-            held.landed = nil
             return reads.drop()
         }
         if !same { held.items = [] }
@@ -115,7 +116,7 @@ import Observation
             try? await discovery.loadDiscoverTrackers(kind: ask.question.substrate, search: ask.question.query, sort: ask.question.sort,
                                                       limit: ask.limit).items
         }) { [weak self] rows in
-            self?.held = Held(status: rows == nil ? .failed : .ready, items: rows ?? [], limit: ask.limit, question: ask.question,
+            self?.held = Held(status: rows == nil ? .failed : .ready, items: rows ?? [], limit: ask.limit, did: ask.did, question: ask.question,
                               landed: rows == nil ? nil : ask)
         }
     }

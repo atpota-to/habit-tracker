@@ -107,6 +107,30 @@ private let follows = "trackerapp_follow_records", likes = "trackerapp_like_reco
         feed.stop()
     }
 
+    /// Back before the other scope's page has come: that answer is nobody's,
+    /// and this one is read again.
+    @Test func aSwitchTakenBack() async throws {
+        let social = try await world()
+        social.net.rows(entries, [entry(mira, "a"), entry(jonas, "b")])
+        await social.world.signIn()
+        social.store.followUser(mira)
+        let feed = FriendsFeedModel(social.cx)
+        feed.start()
+        await social.until { feed.cards.count == 1 }
+        let gate = social.net.hold(entries)
+        feed.scope = .all
+        await social.until { gate.waiting > 0 }
+        feed.scope = .following
+        // What it held of this scope stays meanwhile.
+        #expect(feed.cards.count == 1)
+        await social.settle()
+        gate.open()
+        await social.until { !feed.isRefreshing }
+        await social.settle()
+        #expect(feed.isSettled && feed.cards.map(\.card.actorDid) == [mira] && !feed.isRefreshing)
+        feed.stop()
+    }
+
     // MARK: Older
 
     @Test func olderPages() async throws {

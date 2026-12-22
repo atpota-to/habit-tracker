@@ -52,6 +52,49 @@ private let discovery = "trackerapp_tracker_discovery", blocks = "trackerapp_blo
         discover.stop()
     }
 
+    /// Back before the other kind's list has come: that answer is nobody's.
+    @Test func aKindTakenBack() async throws {
+        let social = try await SocialWorld()
+        social.net.rows(discovery, [row(mira, "Swim"), row(mira, "Lifts", kind: "dataset")])
+        let discover = DiscoverModel(social.cx)
+        discover.start()
+        await social.until { discover.items.count == 2 }
+        let gate = social.net.hold(discovery)
+        discover.kind = "dataset"
+        await social.until { gate.waiting > 0 }
+        discover.kind = "all"
+        await social.settle()
+        gate.open()
+        await social.until { discover.status == .ready }
+        await social.settle()
+        #expect(discover.items.map(\.name) == ["Swim", "Lifts"])
+        discover.stop()
+    }
+
+    /// The next account starts from nothing, and a list asked for the one left
+    /// isn't its.
+    @Test func anotherAccountsDiscover() async throws {
+        let social = try await SocialWorld()
+        social.net.rows(discovery, [row(mira, "Swim"), row(jonas, "Row")])
+        await social.world.signIn()
+        let discover = DiscoverModel(social.cx)
+        discover.start()
+        await social.until { discover.items.count == 2 }
+        let gate = social.net.hold(discovery)
+        discover.retry()
+        await social.until { gate.waiting > 0 }
+        await social.change(to: "did:plc:two")
+        #expect(discover.items.isEmpty && discover.status == .loading)
+        await social.settle()
+        let asked = social.net.asked(discovery).count
+        #expect(asked > 2)
+        gate.open()
+        await social.until { discover.items.count == 2 }
+        await social.settle()
+        #expect(social.net.asked(discovery).count == asked && discover.status == .ready)
+        discover.stop()
+    }
+
     @Test func theSearchWaitsForThePause() async throws {
         let social = try await SocialWorld()
         social.net.rows(discovery, [row(mira, "Swim"), row(mira, "Run")])

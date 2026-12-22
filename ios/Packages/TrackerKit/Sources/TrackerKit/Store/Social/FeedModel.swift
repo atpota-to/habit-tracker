@@ -28,7 +28,7 @@ import Observation
     private var held: [FeedItem] = []
     /// Whose first page has come back.
     private var settledFor: Subject?
-    /// What it was read with.
+    /// What the last read was made with, once it has come back.
     @ObservationIgnored private var landed: Ask?
     private(set) var isLoading = false
     private(set) var isLoadingMore = false
@@ -126,6 +126,7 @@ import Observation
         }
         isLoading = true
         olderFailed = false
+        landed = nil
         return first.run(cx, proof: { !$0.items.isEmpty }, page(ask, before: nil)) { [weak self] page in
             guard let self else { return }
             if settledFor != ask.subject {
