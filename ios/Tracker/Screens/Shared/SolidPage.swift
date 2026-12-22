@@ -10,7 +10,7 @@
 //     } panel: {
 //         …
 //     }
-//     .toolbar { ToolbarItem(placement: .topBarTrailing) { SolidBarButton("Edit") { … } } }
+//     .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Edit") { … } } }
 //
 // Leave `back` and `backActions` out of the hero: they are the bar's.
 
@@ -60,6 +60,7 @@ struct SolidPage<Head: View, Panel: View>: View {
                 .padding(.bottom, Space.s10)
             }
         }
+        .swipeActionsContainer()
         .onScrollGeometryChange(for: Bool.self) { scroll in
             // Half of the bar's own height still over the colour.
             scroll.contentOffset.y + scroll.contentInsets.top < headEnd + Size.target / 2

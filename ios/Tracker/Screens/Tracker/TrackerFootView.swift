@@ -46,6 +46,8 @@ private struct PageFootRow: View {
                         .buttonStyle(.concept(.label, size: size, full: true))
                 }
             }
+            // The main button fills what the foot is given, in a panel's row too.
+            .frame(maxWidth: .infinity)
             .trackerLabel(TrackerLabels.colorIdOf(tracker))
         }
     }

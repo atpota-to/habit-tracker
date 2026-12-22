@@ -67,6 +67,8 @@ struct ScreenScaffold<Content: View, Actions: View>: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+        // A row's `.swipeActions` work in it, as they do in a list.
+        .swipeActionsContainer()
         .background(layout == .phone ? Palette.page : Palette.canvas)
         if isRoot {
             page.placePage(title, sceneTitle: sceneTitle)
