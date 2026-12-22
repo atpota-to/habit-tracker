@@ -16,6 +16,7 @@ struct InspectorPanel<Icon: View, Actions: View, Foot: View, Content: View>: Vie
     private let actions: Actions
     private let onClose: (() -> Void)?
     private let closeLabel: String
+    private let escapeCloses: Bool
     private let foot: Foot
     private let content: Content
     @AccessibilityFocusState private var isTitleFocused: Bool
@@ -26,11 +27,13 @@ struct InspectorPanel<Icon: View, Actions: View, Foot: View, Content: View>: Vie
     ///   - titleFocusable: Moves VoiceOver to the title as the panel opens. The
     ///     screen moves it back as the panel closes.
     ///   - actions: Between the title and the close button: a small Edit.
+    ///   - escapeCloses: Whether Esc presses the close button: not while the
+    ///     keyboard is in a field beside the panel.
     ///   - foot: Stays put under the body: a quick pick beside "Log Run".
     init(
         title: String, headingLevel: Int = 2, @ViewBuilder icon: () -> Icon = { EmptyView() },
         titleFocusable: Bool = false, @ViewBuilder actions: () -> Actions = { EmptyView() },
-        onClose: (() -> Void)? = nil, closeLabel: String = DesignStrings.closePanel,
+        onClose: (() -> Void)? = nil, closeLabel: String = DesignStrings.closePanel, escapeCloses: Bool = true,
         @ViewBuilder foot: () -> Foot = { EmptyView() }, @ViewBuilder content: () -> Content
     ) {
         self.title = title
@@ -40,6 +43,7 @@ struct InspectorPanel<Icon: View, Actions: View, Foot: View, Content: View>: Vie
         self.actions = actions()
         self.onClose = onClose
         self.closeLabel = closeLabel
+        self.escapeCloses = escapeCloses
         self.foot = foot()
         self.content = content()
     }
@@ -110,6 +114,7 @@ struct InspectorPanel<Icon: View, Actions: View, Foot: View, Content: View>: Vie
         actions
         if let onClose {
             IconButton(label: closeLabel, icon: .close, variant: .bare, action: onClose)
+                .keyboardShortcut(escapeCloses ? .cancelAction : nil)
         }
     }
 }

@@ -68,6 +68,15 @@ struct FocusScreen<Progress: View, Content: View>: View {
                     // a line here at both sizes.
                     SyncStatusView().padding(.top, Space.s3).padding(.horizontal, Space.gutter)
                 }
+                // The page scrolls under it, and fades into it: within the room
+                // every flow leaves over its first line, so nothing at rest is
+                // dimmed.
+                .background(page)
+                .overlay(alignment: .bottom) {
+                    LinearGradient(colors: [page, page.opacity(0)], startPoint: .top, endPoint: .bottom)
+                        .frame(height: Self.fade).offset(y: Self.fade)
+                        .allowsHitTesting(false).accessibilityHidden(true)
+                }
             }
             .background { page.ignoresSafeArea() }
             .foregroundStyle(surface == .checkin ? Palette.checkinInk : Palette.ink)
@@ -77,6 +86,8 @@ struct FocusScreen<Progress: View, Content: View>: View {
             .environment(\.colorScheme, pageColorScheme)
             .preferredColorScheme(surface == .checkin ? .dark : pageColorScheme)
     }
+
+    private static var fade: CGFloat { 10 }
 
     private var page: Color {
         switch surface {
