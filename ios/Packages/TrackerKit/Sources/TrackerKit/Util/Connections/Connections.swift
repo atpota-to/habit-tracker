@@ -554,11 +554,11 @@ public enum Connections {
     /// V8 also takes: an offset with no colon (`…T19:02:05+0200`, what
     /// `strftime("%z")` writes) and a day whose month or date isn't padded
     /// (`2026-8-15`), at its local midnight. V8's other lenient readings
-    /// ("Oct 18 2026", "2026/10/18") and an impossible day in a date-time stay
-    /// no date (C-115).
+    /// ("Oct 18 2026", "2026/10/18") and a day the month doesn't have, padded
+    /// ("2026-02-30") or with a time, stay no date (C-115).
     private static func recordTime(_ s: String, cal: JSCalendar) -> Date? {
         if let date = JSDate.parse(s, cal: cal, forms: .gpx) { return date }
-        if let day = looseDay(JSText.trim(s), cal: cal) { return day }
+        if JSEpoch.isoDay(s) == nil, let day = looseDay(JSText.trim(s), cal: cal) { return day }
         // `±HHMM` at the end of a date-time: the same with its colon.
         let b = Array(s.utf8)
         guard b.count >= 21, b[b.count - 5] == UInt8(ascii: "+") || b[b.count - 5] == UInt8(ascii: "-"),

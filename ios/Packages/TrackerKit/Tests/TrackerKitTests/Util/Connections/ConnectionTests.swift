@@ -198,7 +198,7 @@ import Testing
         // Node: here a bare day is UTC midnight, as `new Date` reads it.
         #expect(Connections.localDateOf("2026-10-18", cal: Self.losAngeles) == "2026-10-17")
         #expect(Connections.localDateOf(nil, cal: Self.london) == nil && Connections.localDateOf("", cal: Self.london) == nil)
-        #expect(Connections.localDateOf("soon", cal: Self.london) == nil)
+        #expect(Connections.localDateOf("soon", cal: Self.london) == nil && Connections.localDateOf("2026-02-30", cal: Self.london) == nil)
     }
 
     /// Node: every operator over a text, a number, a list, null and nothing.
