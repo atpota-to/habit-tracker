@@ -24,6 +24,10 @@ import TrackerKit
         #expect(big.width == 1120)
         #expect(big.inset == 128)
         #expect(PageBodyLayout(isPhone: false, isWide: true).content(in: 1376).width == 1280)
+        // A page of settings, narrower than its room.
+        let narrow = PageBodyLayout(isPhone: false, isWide: false, measure: 680)
+        #expect(narrow.content(in: 900).width == 680 && narrow.content(in: 900).inset == 110)
+        #expect(narrow.content(in: 500).width == 460 && narrow.content(in: 500).inset == 20)
     }
 
     /// Side by side from 560 + the gap + 300, the main column taking nearly all

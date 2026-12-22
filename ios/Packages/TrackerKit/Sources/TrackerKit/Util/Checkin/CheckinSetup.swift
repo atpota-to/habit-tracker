@@ -97,6 +97,13 @@ public struct DraftSlotPatch: Sendable, Hashable {
     }
 }
 
+extension CheckinDraft {
+    /// The slots `addTimeSlot` or `removeTimeSlot` came to.
+    public mutating func take(_ slots: DraftSlotPatch) {
+        (times, spare, timesCount) = (slots.times, slots.spare, slots.timesCount)
+    }
+}
+
 /// What this device keeps for the check-in. nil clears the setting its kind
 /// doesn't use; `touches` is false for a kind this build doesn't know, whose
 /// settings are left alone.
@@ -263,7 +270,7 @@ public struct CheckinSetup: Sendable {
     /// "07:00" for "7:00"; nil for anything but a time of day.
     public static func cleanClock(_ t: String?) -> String? {
         guard let m = CheckinModel.parseClock(t), m < 1440 else { return nil }
-        return "\(JSEpoch.pad2(m / 60)):\(JSEpoch.pad2(m % 60))"
+        return clockText(m)
     }
 
     /// Distinct clock times, sorted, at most `maxTimes`.
@@ -387,6 +394,21 @@ public struct CheckinSetup: Sendable {
     public static func suggestTime(_ taken: [String]) -> String {
         let taken = cleanTimes(taken)
         return ["20:30", "07:00", "12:00"].first { !taken.contains($0) } ?? ""
+    }
+
+    /// A time a check-in with these doesn't have yet: a suggested one, else an
+    /// hour after its latest, and so on round the clock. A time picker has no
+    /// empty state for a new slot to wait in, as the web's field does.
+    public static func freeTime(_ taken: [String]) -> String {
+        let taken = cleanTimes(taken), suggested = suggestTime(taken)
+        guard suggested.isEmpty, let latest = CheckinModel.parseClock(taken.last) else { return suggested }
+        let hours = (1...24).map { (latest + 60 * $0) % 1440 }
+        return hours.map(clockText).first { !taken.contains($0) } ?? ""
+    }
+
+    /// "20:30", of minutes into the day.
+    public static func clockText(_ minutes: Int) -> String {
+        "\(JSEpoch.pad2(minutes / 60)):\(JSEpoch.pad2(minutes % 60))"
     }
 
     /// A name for it: the one that goes with `time`, else the first no other

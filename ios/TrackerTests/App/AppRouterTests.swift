@@ -416,6 +416,38 @@ import TrackerKit
         #expect(router.selectedTab == .home)
     }
 
+    /// A page left by a change of tab is still on its stack; one that is done
+    /// with takes itself off.
+    @Test func aPageThatIsDoneWithGoes() {
+        let router = router()
+        router.openCheckins()
+        router.openCheckinSetup()
+        router.select(.home)
+        #expect(router.youPath == [.checkins, .checkinSetup(id: "new")])
+        router.drop(.checkinSetup(id: "new"))
+        #expect(router.youPath == [.checkins] && router.selectedTab == .home)
+        // Not one with another over it.
+        router.openCheckinSetup("evening")
+        let pages = router.youPath
+        router.drop(.checkins)
+        #expect(router.youPath == pages && pages.last == .checkinSetup(id: "evening"))
+    }
+
+    /// A page's sheet answers the question the router waits on.
+    @Test func thePagesQuestion() async {
+        let question = LeaveQuestion()
+        async let first = question.ask()
+        await settle { question.isUp }
+        question.answer(true)
+        #expect(await first && !question.isUp)
+        // Dragged down after an answer: nothing is waiting any more.
+        question.answer(false)
+        async let second = question.ask()
+        await settle { question.isUp }
+        question.answer(false)
+        #expect(await !second && !question.isUp)
+    }
+
     /// One question at a time, and a flow's is asked before the page's under it.
     @Test func oneQuestionAtATime() async {
         let router = router(), question = Question()

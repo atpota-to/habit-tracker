@@ -363,6 +363,12 @@ import TrackerKit
         }
     }
 
+    /// Takes a page off the top of its stack where a move left it there: it has
+    /// asked already, and what it was for is done.
+    func drop(_ route: AppRoute) {
+        for place in Place.allCases where path(of: place).last == route { setPath(path(of: place).dropLast(), of: place) }
+    }
+
     // MARK: Signed out
 
     /// A page a visitor may read, else the sign-in returning to it.

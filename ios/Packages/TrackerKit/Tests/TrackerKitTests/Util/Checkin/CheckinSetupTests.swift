@@ -49,7 +49,7 @@ import Testing
     static func apply(_ p: DraftSlotPatch?, to d: CheckinDraft) -> CheckinDraft {
         guard let p else { return d }
         var d = d
-        (d.times, d.spare, d.timesCount) = (p.times, p.spare, p.timesCount)
+        d.take(p)
         return d
     }
 
@@ -236,6 +236,17 @@ import Testing
         #expect(S.removeTimeSlot(d, at: 3) == nil && S.removeTimeSlot(d, at: -1) == nil)
         #expect(S.removeTimeSlot(S.draftFrom(Self.times(1), device: B.times("07:30")), at: 0)
             == DraftSlotPatch(times: [""], spare: [false], timesCount: 1))
+    }
+
+    /// iOS's own: a new slot's time, which the web leaves empty.
+    @Test func aNewSlotStartsAtATimeThatIsFree() {
+        #expect(S.freeTime([]) == "20:30" && S.freeTime(["20:30"]) == "07:00" && S.freeTime(["20:30", "07:00", ""]) == "12:00")
+        #expect(S.freeTime(["07:00", "12:00", "20:30"]) == "21:30")
+        #expect(S.freeTime(["07:00", "12:00", "20:30", "23:15"]) == "00:15")
+        #expect(S.freeTime(["07:00", "12:00", "20:30", "21:30", "22:30"]) == "23:30")
+        var d = S.draftFrom(Self.times(1), device: B.times("07:30"))
+        if let more = S.addTimeSlot(d) { d.take(more) }
+        #expect(d == Self.added(S.draftFrom(Self.times(1), device: B.times("07:30"))) && d.times.count == 2 && d.timesCount == 2)
     }
 
     /// The bench's seeded walk over add, take out and type, from 35 shapes. The

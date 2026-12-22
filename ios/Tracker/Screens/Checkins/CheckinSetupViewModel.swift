@@ -104,6 +104,74 @@ import TrackerKit
         readReminder()
     }
 
+    // MARK: Its trackers
+
+    /// Every tracker it can ask, and those in it that it can't.
+    var choices: [TrackerChoice] {
+        CheckinSetup.trackerChoices(store.trackers, included: state.draft?.trackers ?? [], health: state.health)
+    }
+
+    /// The ones in it, in the order it asks them.
+    var order: [OrderRow] { CheckinSetup.orderRows(state.draft?.trackers ?? [], state.trackersByUri, health: state.health) }
+
+    /// The names of the other check-ins each tracker is in, by tracker URI.
+    var alsoIn: [String: [String]] {
+        state.checkins.filter { $0.id != state.checkin?.id }.reduce(into: [:]) { others, checkin in
+            for uri in checkin.trackers ?? [] { others[uri, default: []].append(CheckinSetup.checkinName(checkin)) }
+        }
+    }
+
+    /// Under a tracker's name: why it can't be asked, else "Also in the Morning
+    /// check-in".
+    static func note(_ choice: TrackerChoice, alsoIn others: [String]?) -> String? {
+        if !choice.why.isEmpty { return choice.why }
+        guard let others, !others.isEmpty else { return nil }
+        return others.count == 1 ? "Also in the \(others[0]) check-in" : "Also in the \(CheckinSetup.joinWords(others)) check-ins"
+    }
+
+    func include(_ uri: String, _ on: Bool) {
+        // Read before the edit, which has `state` to itself.
+        let byUri = state.trackersByUri, health = state.health
+        edit { $0.trackers = CheckinSetup.toggleIn($0.trackers, uri: uri, on: on, byUri, health: health) }
+    }
+
+    /// One place up (-1) or down (1) among the rows shown: "Run moved up, 2 of
+    /// 6.", or nil at that end.
+    func move(_ row: OrderRow, by delta: Int) -> String? {
+        let shown = Set(order.map(\.uri))
+        guard let to = CheckinSetup.moveIn(state.draft?.trackers ?? [], uri: row.uri, delta: delta, isShown: shown.contains) else { return nil }
+        edit { $0.trackers = to.list }
+        return CheckinSetup.movedWords(row.name, delta: delta, index: to.index, total: to.total)
+    }
+
+    /// The question a tracker is asked with: as edited here, else its own.
+    func question(_ row: OrderRow) -> String { state.draft?.prompts[row.uri] ?? row.tracker.value["prompt"]?.stringValue ?? "" }
+
+    /// What a card asks when the tracker has no question of its own.
+    func defaultQuestion(_ row: OrderRow) -> String {
+        var bare = row.tracker
+        bare.value["prompt"] = nil
+        return CheckinFlow.question(bare, viewer: store.unitsViewer)
+    }
+
+    // MARK: Its times
+
+    /// Another time a day, at one this check-in doesn't have yet: a picker has
+    /// no empty state to wait in, as the web's field does.
+    func addTime() {
+        edit { draft in
+            guard var slots = CheckinSetup.addTimeSlot(draft) else { return }
+            slots.times[slots.times.count - 1] = CheckinSetup.freeTime(draft.times)
+            draft.take(slots)
+        }
+    }
+
+    func removeTime(at i: Int) {
+        edit { draft in
+            if let slots = CheckinSetup.removeTimeSlot(draft, at: i) { draft.take(slots) }
+        }
+    }
+
     // MARK: Reminders
 
     /// The switch was pressed.
