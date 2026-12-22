@@ -54,10 +54,13 @@ public extension TrackerStore {
     /// scores do when the tracker takes results from them.
     @discardableResult
     func endGameSession(_ tracker: RepoRecord, session: RepoRecord, result: GameResult? = nil) -> OkResult {
-        changeMatch(tracker, session) { match in
+        let ended = changeMatch(tracker, session) { match in
             match["endedAt"] = .string(nowIso)
             match = GameScoring.stamped(tracker, GameScoring.withTotal(tracker, match), picked: result)
         }
+        // A match is something to share once it is over.
+        if ended.ok { maybeAutoShare(tracker) }
+        return ended
     }
 
     /// Corrects a match's result by hand, nil for none. It isn't a new match:
@@ -97,6 +100,7 @@ public extension TrackerStore {
         match["rounds"] = .array(rounds.enumerated().map { Self.storedRound($1, at: $0) })
         match["opponent"] = JSONValue.trimmed(opponent)
         putEntry(tracker, rkey, GameScoring.stamped(tracker, GameScoring.withTotal(tracker, match), picked: result))
+        maybeAutoShare(tracker)
         return OkResult(ok: true, rkey: rkey)
     }
 }

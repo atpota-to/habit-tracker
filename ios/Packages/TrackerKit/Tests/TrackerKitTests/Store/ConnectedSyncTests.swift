@@ -1,0 +1,367 @@
+// Trackers that count another app's records, over the store (docs/ios/port/
+// 02-store.md §1.6, §2.11, vectors §5.20): what a sync writes, what it leaves,
+// and the actions that connect one. The pure diff is `AutoEntryDiffTests`';
+// the sync after a load is `LoadSettlesTests`'.
+
+import Foundation
+import Testing
+@testable import TrackerKit
+
+@MainActor @Suite struct ConnectedSyncTests {
+    typealias V = StoreVectors
+    typealias Result = ConnectionSyncResult
+
+    nonisolated static let posts = "app.bsky.feed.post"
+
+    let world: StoreWorld
+    var store: TrackerStore { world.store }
+
+    init() {
+        world = StoreWorld()
+    }
+
+    // MARK: §5.20's tracker
+
+    private static let connection: JSONObject = ["collection": .string(posts), "connectedAt": "2026-10-15T10:00:00.000Z"]
+
+    /// Counts posts since 15 October, with a day logged by hand (16 = 5), two
+    /// counted since (15 = 2, 17 = 3) and one from before (14 = 1).
+    private func counting(on world: StoreWorld, _ connection: JSONObject = connection) -> RepoRecord {
+        let tracker = V.row("number", "posts", ["name": "Posts", "inputMethod": "value", "scale": 0, "visibility": "public",
+                                               "connection": .object(connection)])
+        func day(_ d: String, _ value: Int, auto: Bool) -> RepoRecord {
+            var record: JSONObject = ["$type": .string(TrackerCollection.entry.nsid), "tracker": .string(tracker.uri),
+                                      "trackerKind": "number", "date": .string("2026-10-\(d)"), "value": .int(value),
+                                      "visibility": "public", "createdAt": .string("2026-10-\(d)T12:00:00.000Z")]
+            if auto { record["auto"] = true }
+            return V.row("entry", deterministicEntryRkey(trackerUri: tracker.uri, date: "2026-10-\(d)"), record)
+        }
+        world.store.trackers = [tracker]
+        world.store.entriesByTracker[tracker.uri] =
+            [day("14", 1, auto: true), day("15", 2, auto: true), day("16", 5, auto: false), day("17", 3, auto: true)]
+        return tracker
+    }
+
+    /// That many posts on each day of October.
+    private static func posts(_ days: [String: Int]) -> [JSONValue] {
+        days.sorted { $0.key < $1.key }.flatMap { day, n in
+            (0 ..< n).map { .object(["createdAt": .string("2026-10-\(day)T1\($0 % 10):00:00.000Z")]) }
+        }
+    }
+
+    /// Puts them in the account's own repo, to be read.
+    private func post(_ days: [String: Int], on world: StoreWorld) {
+        for (i, record) in Self.posts(days).enumerated() {
+            world.host.put(record.objectValue ?? [:], did: V.me, collection: Self.posts, rkey: "p\(i)")
+        }
+    }
+
+    /// "17 = 7" for a day put (and what marks it), "- 14" for one deleted.
+    private func written(_ world: StoreWorld, _ tracker: RepoRecord) -> [String] {
+        world.queued.filter { $0.collection == TrackerCollection.entry.nsid }.map { op in
+            guard let record = op.record else { return "- \(Self.day(of: op.rkey, tracker))" }
+            let date = record["date"]?.stringValue ?? "", value = record["value"]?.intValue ?? -1
+            #expect(op.rkey == deterministicEntryRkey(trackerUri: tracker.uri, date: date), "the day's own rkey")
+            #expect(record["auto"] == true && record["createdAt"] == .string("\(date)T12:00:00.000Z")
+                && record["trackerKind"] == "number" && record["tracker"] == .string(tracker.uri))
+            return "\(date.dropFirst(5)) = \(value)\(record["backfill"] == true ? ", past" : "")"
+        }.sorted()
+    }
+
+    /// The day an entry's rkey stands for.
+    private static func day(of rkey: String, _ tracker: RepoRecord) -> String {
+        for month in ["2026-10", "2026-11", "2026-12"] {
+            for d in 1 ... 31 {
+                let date = "\(month)-\(d < 10 ? "0" : "")\(d)"
+                if deterministicEntryRkey(trackerUri: tracker.uri, date: date) == rkey { return String(date.dropFirst(5)) }
+            }
+        }
+        return "?"
+    }
+
+    /// The days held, oldest first, as "12-03 = 2".
+    private func days(_ world: StoreWorld, _ tracker: RepoRecord) -> [String] {
+        world.store.entries(for: tracker.uri).map {
+            "\($0.value["date"]?.stringValue?.dropFirst(5) ?? "?") = \($0.value["value"]?.intValue ?? -1)"
+        }
+    }
+
+    // MARK: Forward and history
+
+    @Test func forward() async {
+        await world.signInThenOffline()
+        let tracker = counting(on: world)
+        post(["15": 2, "16": 4, "17": 7, "18": 1], on: world)
+        #expect(await store.syncConnectedTracker(tracker) == Result(ok: true, capped: false, changed: 2))
+        // 14 is from before it was connected, 16 was logged by hand.
+        #expect(written(world, tracker) == ["10-17 = 7", "10-18 = 1"])
+        #expect(days(world, tracker) == ["10-14 = 1", "10-15 = 2", "10-16 = 5", "10-17 = 7", "10-18 = 1"])
+        #expect(world.sent(store.entries(for: tracker.uri).last)?["visibility"] == "public")
+        #expect(world.messages.isEmpty && world.haptics.felt.isEmpty)
+
+        // Nothing changed since, so nothing is written.
+        #expect(await store.refreshConnection(tracker) == Result(ok: true, capped: false, changed: 0))
+        #expect(world.queued.count == 2)
+    }
+
+    @Test func history() async {
+        await world.signInThenOffline()
+        let tracker = counting(on: world)
+        let records = Self.posts(["13": 1, "15": 2, "17": 7])
+        #expect(await store.syncConnectedTracker(tracker, history: true, records: records) == Result(ok: true, capped: false, changed: 3))
+        #expect(written(world, tracker) == ["- 10-14", "10-13 = 1, past", "10-17 = 7"])
+        #expect(days(world, tracker) == ["10-13 = 1", "10-15 = 2", "10-16 = 5", "10-17 = 7"])
+    }
+
+    /// Cut short, the read says nothing about the days it didn't reach.
+    @Test func historyCutShort() async {
+        await world.signInThenOffline()
+        let tracker = counting(on: world)
+        let records = Self.posts(["13": 1, "15": 2, "17": 7])
+        #expect(await store.syncConnectedTracker(tracker, history: true, records: records, capped: true)
+            == Result(ok: true, capped: true, changed: 2))
+        #expect(written(world, tracker) == ["10-13 = 1, past", "10-17 = 7"])
+        #expect(days(world, tracker) == ["10-13 = 1", "10-14 = 1", "10-15 = 2", "10-16 = 5", "10-17 = 7"])
+    }
+
+    @Test func whatIsNotCounted() async {
+        await world.signInThenOffline()
+        let tracker = counting(on: world)
+        let gate = world.services.hold { $0.collection == Self.posts }
+        async let reading = store.syncConnectedTracker(tracker)
+        await world.settle()
+        #expect(gate.isWaiting && store.syncing == [tracker.uri])
+        #expect(await store.refreshConnection(tracker) == Result(ok: false), "under way already")
+        store.trackers = []
+        gate.open()
+        #expect(await reading == Result(ok: false), "deleted while its source was read")
+        #expect(store.syncing.isEmpty)
+
+        // Not a number tracker, not connected, not the store's.
+        let connection: JSONValue = .object(Self.connection)
+        for other in [V.row("list", "reading", ["connection": connection]), V.row("number", "run", ["inputMethod": "value"]),
+                      V.row("number", "odd", ["connection": ["collection": ""]])] {
+            store.trackers = [other]
+            #expect(await store.syncConnectedTracker(other, records: []) == Result(ok: false), "\(other.uri)")
+        }
+        #expect(await store.syncConnectedTracker(tracker, records: []) == Result(ok: false))
+        #expect(world.queued.isEmpty)
+    }
+
+    /// The account changed while the source was read: nothing of the old one's
+    /// is written into the new one's.
+    @Test func anotherAccount() async {
+        await world.signIn()
+        let tracker = counting(on: world)
+        post(["18": 1], on: world)
+        let gates = (0 ..< 2).map { _ in world.services.hold { $0.collection == Self.posts } }
+        async let past = store.backfillWithFeedback(tracker)
+        await world.settle()
+        await world.signIn("did:plc:alex")
+        gates.forEach { $0.open() }
+        #expect(await past == Result(ok: false))
+        await world.settle()
+        #expect(world.outbox.ops(for: "did:plc:alex").isEmpty && world.queued.isEmpty && world.toasts.toasts.isEmpty)
+    }
+
+    // MARK: Books and films (P10)
+
+    /// A Books tracker and Bookhive's records, on 17 December.
+    @MainActor private struct Library {
+        let world = StoreWorld(now: "2026-12-17T12:00:00.000Z")
+        let books: RepoRecord
+
+        init(_ more: JSONObject = [:], signedIn: Bool = true) async {
+            var connection = TrackerKit.Library.libraryConnection("books") ?? [:]
+            connection["connectedAt"] = "2026-12-01T10:00:00.000Z"
+            for (key, value) in more { connection[key] = value }
+            books = V.row("number", "books", ["name": "Books", "inputMethod": "value", "scale": 0, "connection": .object(connection)])
+            guard signedIn else { return }
+            await world.signInThenOffline()
+            world.store.trackers = [books]
+        }
+
+        static let a = row("a", ["status": "buzz.bookhive.defs#finished", "finishedAt": "2026-12-03T19:00:00.000Z"])
+        static let b = row("b", ["status": "buzz.bookhive.defs#reading", "startedAt": "2026-12-01T19:00:00.000Z"])
+        static let c = row("c", ["status": "buzz.bookhive.defs#finished", "finishedAt": "2026-11-20T08:00:00.000Z"])
+        static let d = row("d", ["status": "buzz.bookhive.defs#finished", "finishedAt": "2026-12-03T22:30:00.000Z"])
+
+        static func row(_ rkey: String, _ value: JSONObject) -> JSONValue {
+            .object(["uri": .string("at://did:plc:me/buzz.bookhive.book/\(rkey)"), "cid": "bafy", "value": .object(value)])
+        }
+
+        func sync(_ records: [JSONValue]?, capped: Bool = false) async -> Result {
+            await world.store.syncLibraryCount(books, records: records, capped: capped)
+        }
+    }
+
+    @Test func aLibraryCount() async {
+        let l = await Library()
+        #expect(await l.sync([Library.a, Library.b, Library.c, Library.d]) == Result(ok: true, capped: false, changed: 1))
+        // `c` was finished before it was connected.
+        #expect(written(l.world, l.books) == ["12-03 = 2"])
+        #expect(await l.sync([Library.a, Library.b, Library.c, Library.d]) == Result(ok: true, capped: false, changed: 0))
+        #expect(await l.sync([Library.b, Library.c, Library.d]) == Result(ok: true, capped: false, changed: 1))
+        #expect(written(l.world, l.books) == ["12-03 = 1"])
+        #expect(l.world.services.calls.allSatisfy { $0.collection != "buzz.bookhive.book" }, "read by its page already")
+    }
+
+    /// The rows' values are as good as the rows; what has neither counts
+    /// nothing.
+    @Test func aLibraryCountOfValues() async {
+        let l = await Library()
+        let values = [Library.a, Library.b, Library.c, Library.d].compactMap { $0.objectValue?["value"] }
+        #expect(await l.sync(values) == Result(ok: true, capped: false, changed: 1) && days(l.world, l.books) == ["12-03 = 2"])
+
+        let odd = await Library()
+        let unnamed: JSONValue = ["value": ["status": "buzz.bookhive.defs#finished", "finishedAt": "2026-12-05T19:00:00.000Z"]]
+        #expect(await odd.sync([.null, unnamed, Library.a]) == Result(ok: true, capped: false, changed: 1))
+        #expect(days(odd.world, odd.books) == ["12-03 = 1"])
+    }
+
+    /// Its past brought in, each read is of the whole collection.
+    @Test func aLibraryCountOfThePast() async {
+        let l = await Library(["backfilledAt": "2026-12-02T10:00:00.000Z"])
+        #expect(await l.sync([Library.a, Library.b, Library.c, Library.d], capped: true) == Result(ok: true, capped: true, changed: 2))
+        #expect(written(l.world, l.books) == ["11-20 = 1, past", "12-03 = 2"])
+        #expect(await l.sync([Library.a, Library.b], capped: true) == Result(ok: true, capped: true, changed: 1))
+        #expect(days(l.world, l.books) == ["11-20 = 1", "12-03 = 1"], "a read cut short only adds")
+        #expect(await l.sync([Library.a, Library.b]) == Result(ok: true, capped: false, changed: 1))
+        #expect(days(l.world, l.books) == ["12-03 = 1"] && written(l.world, l.books).contains("- 11-20"))
+    }
+
+    @Test func aLibraryNotCounted() async {
+        let l = await Library(), store = l.world.store
+        #expect(await l.sync(nil) == Result(ok: false), "a read that failed says nothing")
+        var archived = l.books
+        archived.value["archivedAt"] = "2026-12-10T12:00:00.000Z"
+        store.trackers = [archived]
+        #expect(await l.sync([Library.a]) == Result(ok: false), "the store's, not the one passed")
+        let list = V.row("list", "list", l.books.value)
+        store.trackers = [list]
+        #expect(await store.syncLibraryCount(list, records: [Library.a]) == Result(ok: false))
+        #expect(await l.sync([Library.a]) == Result(ok: false), "not the store's")
+        #expect(l.world.queued.isEmpty)
+
+        let out = await Library(signedIn: false)
+        #expect(await out.sync([]) == Result(ok: false))
+    }
+
+    /// `check-library.mjs`, "the count after a read": over whole rows every
+    /// counted day would be taken away.
+    @Test func recordValuesNeverWholeRows() {
+        let rows = [Library.row("a", ["status": "buzz.bookhive.defs#finished", "finishedAt": "2026-10-07T19:00:00.000Z"]),
+                    Library.row("b", ["status": "buzz.bookhive.defs#reading", "startedAt": "2026-10-01T19:00:00.000Z"])]
+        let books = ConnectionConfig(raw: TrackerKit.Library.libraryConnection("books") ?? [:])
+        for zone in ["America/Los_Angeles", "Europe/London"] {
+            let cal = JSCalendar(timeZone: TimeZone(identifier: zone)!)
+            let counted = Connections.deriveEntries(rows.compactMap { $0.objectValue?["value"] }, connection: books, cal: cal)
+            #expect(counted.map(\.date) == ["2026-10-07"] && counted.map(\.value) == [1], "\(zone)")
+            #expect(Connections.deriveEntries(rows, connection: books, cal: cal).isEmpty, "\(zone)")
+        }
+    }
+
+    // MARK: Connecting
+
+    /// Connected now, it counts from now; the same collection again keeps the
+    /// day, and that its past was brought in.
+    @Test func connecting() async throws {
+        await world.signIn()
+        let tracker = V.row("number", "posts", ["name": "Posts", "inputMethod": "counter", "scale": 0])
+        store.trackers = [tracker]
+        post(["17": 2, "18": 1], on: world)
+        func held() throws -> JSONObject { try #require(store.currentTracker(tracker.uri)?.tracker.connection?.raw) }
+
+        await store.connectTracker(tracker, connection: ConnectionConfig(raw: ["collection": .string(Self.posts), "metric": "count"]))
+        #expect(try held() == ["collection": .string(Self.posts), "metric": "count", "connectedAt": "2026-10-18T19:20:00.000Z"])
+        #expect(days(world, tracker) == ["10-18 = 1"])
+
+        #expect(await store.backfillConnectedTracker(tracker) == Result(ok: true, capped: false, changed: 1))
+        #expect(try held()["backfilledAt"] == "2026-10-18T19:20:00.000Z" && days(world, tracker) == ["10-17 = 2", "10-18 = 1"])
+
+        // From the row the page holds, without its connection: the store's counts.
+        world.clock.advance(seconds: 60)
+        await store.connectTracker(tracker, connection: ConnectionConfig(raw: ["collection": .string(Self.posts), "metric": "count",
+                                                                               "dateField": "createdAt"]))
+        #expect(try held() == ["collection": .string(Self.posts), "metric": "count", "dateField": "createdAt",
+                               "connectedAt": "2026-10-18T19:20:00.000Z", "backfilledAt": "2026-10-18T19:20:00.000Z"])
+
+        // Another collection starts over.
+        await store.connectTracker(tracker, connection: ConnectionConfig(raw: ["collection": "app.test.play", "metric": "count",
+                                                                               "backfilledAt": "x"]))
+        #expect(try held() == ["collection": "app.test.play", "metric": "count", "backfilledAt": "x",
+                               "connectedAt": "2026-10-18T19:21:00.000Z"])
+
+        // What was counted stays, and logs go by hand again.
+        let counted = days(world, tracker)
+        store.disconnectTracker(tracker)
+        #expect(store.currentTracker(tracker.uri)?.value["connection"] == nil && days(world, tracker) == counted && !counted.isEmpty)
+        await world.flush()
+        #expect(world.host.records(did: V.me, collection: TrackerCollection.number.nsid).first?.value["connection"] == nil)
+        #expect(store.logNumber(tracker, value: 1, date: "2026-10-16").ok)
+    }
+
+    // MARK: Bringing in the past
+
+    @Test func bringingInThePast() async throws {
+        await world.signIn()
+        let tracker = counting(on: world, ["collection": .string(Self.posts), "connectedAt": "2026-10-18T10:00:00.000Z"])
+        store.entriesByTracker = [:]
+        post(["16": 1], on: world)
+        #expect(await store.backfillWithFeedback(tracker) == Result(ok: true, capped: false, changed: 1))
+        #expect(world.messages == ["Brought in 1 day."] && world.toasts.toasts[0].kind == .success)
+        #expect(store.currentTracker(tracker.uri)?.tracker.connection?.raw["backfilledAt"] == "2026-10-18T19:20:00.000Z")
+
+        await store.backfillWithFeedback(tracker)
+        #expect(world.messages.last == "Nothing new to bring in.")
+
+        post(["14": 1, "15": 1, "16": 1], on: world)
+        await store.backfillWithFeedback(tracker)
+        #expect(world.messages.last == "Brought in 2 days.")
+    }
+
+    @Test func aPastTooLong() async {
+        await world.signIn()
+        let tracker = counting(on: world, ["collection": .string(Self.posts), "connectedAt": "2026-10-18T10:00:00.000Z"])
+        store.entriesByTracker = [:]
+        // One more than a read goes to.
+        for i in 0 ... ConnectionService.defaultMaxPages * ConnectionService.page {
+            world.host.put(["createdAt": .string("2026-10-1\(i % 2)T12:00:00.000Z")], did: V.me, collection: Self.posts, rkey: "p\(i)")
+        }
+        #expect(await store.backfillWithFeedback(tracker).capped == true)
+        #expect(world.messages == ["Brought in 2 days, from your latest records only."])
+    }
+
+    @Test func aPastNotRead() async {
+        await world.signIn()
+        let tracker = counting(on: world)
+        world.services.fail { $0.collection == Self.posts ? StoreWorld.error(502) : nil }
+        #expect(await store.backfillWithFeedback(tracker) == Result(ok: false))
+        #expect(world.messages == ["Couldn’t bring in past history. Try again."] && world.toasts.toasts[0].kind == .error)
+        world.network.isOnline = false
+        #expect(await store.backfillWithFeedback(tracker) == Result(ok: false))
+        #expect(world.messages.last == "Bringing in past history needs a connection. Try again when you’re back online.")
+        #expect(store.currentTracker(tracker.uri)?.tracker.connection?.raw["backfilledAt"] == nil && world.queued.isEmpty)
+    }
+
+    // MARK: What the form asks
+
+    @Test func previewing() async throws {
+        await world.signIn()
+        post(["15": 2, "18": 1], on: world)
+        let preview = try #require(await store.previewConnection(ConnectionConfig(raw: ["collection": .string(Self.posts)])))
+        #expect(preview.records == 3 && !preview.capped && preview.entries.map(\.date) == ["2026-10-15", "2026-10-18"]
+            && preview.entries.map(\.value) == [2, 1])
+        #expect(await store.previewConnection(ConnectionConfig(raw: [:])) == nil)
+        #expect(await store.fetchRepoCollections() == [Self.posts])
+        let fields = await store.fetchSampleFields(Self.posts)
+        #expect(fields.count == 3 && fields.fields.map(\.path) == ["createdAt"])
+        #expect(await store.fetchSampleFields("") == SampleFields())
+
+        world.services.fail { _ in StoreWorld.error(502) }
+        #expect(await store.previewConnection(ConnectionConfig(raw: ["collection": .string(Self.posts)])) == nil)
+        #expect(await store.fetchRepoCollections() == nil)
+        #expect(await store.fetchSampleFields(Self.posts).count == nil)
+        #expect(world.messages.isEmpty && world.queued.isEmpty, "nothing is saved, nothing is said")
+    }
+}
