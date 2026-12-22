@@ -1,9 +1,8 @@
 // The rules that keep a private value out of the public repo at the moment it
 // is queued (docs/ios/port/02-store.md §1.20, §2.26, §3.1; `src/state/
 // trackerStore.js#isFolderPartRecordFor`, `#carriesPrivateValue`,
-// `#unsavedPrivateWords`, `#unsavedPrivateKeys`, `#partsOfGoneTrackers`;
-// `src/utils/areas.js#isFolderPartRow`, `#partsOfGoneFolders`), over 08's
-// `FieldPrivacy`. Pure: the store passes the account and the tracker.
+// `#unsavedPrivateWords`, `#unsavedPrivateKeys`, `#partsOfGoneTrackers`), over
+// 08's `FieldPrivacy`. Pure: the store passes the account and the tracker.
 
 import Foundation
 
@@ -129,34 +128,6 @@ enum PartBackstop {
         }
     }
 
-    /// The well-formed parts of `did`'s areas whose folder `folders` doesn't
-    /// hold.
-    static func partsOfGoneFolders(_ parts: [RepoRecord], folders: [RepoRecord], did: String) -> [RepoRecord] {
-        guard !parts.isEmpty else { return [] }
-        let have = Set(folders.map(\.uri))
-        return parts.filter { part in
-            guard isFolderPartRow(part, did: did), let folder = part.value["folder"]?.stringValue else { return false }
-            return !have.contains(folder)
-        }
-    }
-
-    /// `isFolderPartRow(part, { did })`: kept in `did`'s personal space, naming
-    /// one of its public folders by the part's own rkey, with a `members`
-    /// list. Anything else is ignored.
-    static func isFolderPartRow(_ part: RepoRecord, did: String) -> Bool {
-        guard part.value["members"]?.arrayValue != nil, let folder = part.value["folder"]?.stringValue,
-              let rkey = rkey(of: part), !JSText.trim(rkey).isEmpty,
-              JSText.utf8Equal(folder, buildAtUri(did: did, collection: TrackerCollection.folder.nsid, rkey: rkey))
-        else { return false }
-        let own = SpaceURI.parse(part.uri)
-        if own == nil, !part.uri.isEmpty { return false }
-        if let collection = own?.collection, !JSText.utf8Equal(collection, TrackerCollection.folderPart.nsid) {
-            return false
-        }
-        if let author = own?.did, !JSText.utf8Equal(author, did) { return false }
-        return FieldPrivacy.isPersonalSpaceURI(part.spaceURI, did: did)
-    }
-
     // MARK: Cells
 
     private static func key(of value: JSONValue) -> String? {
@@ -164,7 +135,7 @@ enum PartBackstop {
     }
 
     /// `cellOf`: what a cell says, whatever else it carries.
-    private static func cell(_ value: JSONValue) -> [JSONValue] {
+    static func cell(_ value: JSONValue) -> [JSONValue] {
         ["value", "text", "choice"].map { value.objectValue?[$0] ?? .null }
     }
 }

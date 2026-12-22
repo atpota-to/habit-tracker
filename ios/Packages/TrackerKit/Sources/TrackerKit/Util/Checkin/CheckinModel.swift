@@ -651,7 +651,8 @@ public struct CheckinModel: Sendable {
     /// Both until yesterday closes.
     public func catchUpFor(_ c: CheckinDef, device: CheckinDevice?, records: [OccurrenceRecord], now: Date,
                            opts: CheckinOptions = .init()) -> CatchUp? {
-        catchUp(c, c.id, device, c.id.map { occurrences(in: records, of: $0) } ?? [], now, opts)
+        let since = Self.number(ofDay: dayKey(now)).map { Self.text(ofDay: Self.monday(of: $0 - 1)) }
+        return catchUp(c, c.id, device, c.id.map { occurrences(in: records, of: $0, since: since) } ?? [], now, opts)
     }
 
     /// The occurrence a check-in's hero is about, or nil. In order: the one in
@@ -665,8 +666,7 @@ public struct CheckinModel: Sendable {
         guard let id = c.id, isValidCheckinId(id), let today = Self.number(ofDay: dayKey(now)) else { return nil }
         // Only records from yesterday's week on can matter: last night, this
         // week's count, the days ahead.
-        let since = Self.text(ofDay: Self.monday(of: today - 1))
-        let recent = occurrences(in: records, of: id).filter { $0.date >= since }
+        let recent = occurrences(in: records, of: id, since: Self.text(ofDay: Self.monday(of: today - 1)))
         var found: [SlotState] = []
         func add(_ s: SlotState, _ rank: Int?) {
             guard let rank else { return }
@@ -839,8 +839,8 @@ extension CheckinModel {
     /// Distinct non-empty strings, in order, compared by code unit
     /// (`[...new Set(list.filter(Boolean))]`).
     static func unique(_ list: [String]) -> [String] {
-        var seen = Set<[UInt8]>()
-        return list.filter { !$0.isEmpty && seen.insert(Array($0.utf8)).inserted }
+        var seen = Set<CodeUnits>()
+        return list.filter { !$0.isEmpty && seen.insert(CodeUnits($0)).inserted }
     }
 
     /// A whole number clamped to 1…24; 1 for anything else.
@@ -895,18 +895,24 @@ extension CheckinModel {
         uri.utf8.lastIndex(of: UInt8(ascii: "/")).map { String(uri[uri.utf8.index(after: $0)...]) } ?? uri
     }
 
-    /// One check-in's readable occurrences, oldest first (date, then n).
-    func occurrences(in records: [OccurrenceRecord], of id: String) -> [ReadOccurrence] {
+    /// One check-in's readable occurrences, oldest first (date, then n); from
+    /// the day `since` on when it is given.
+    func occurrences(in records: [OccurrenceRecord], of id: String, since: String? = nil) -> [ReadOccurrence] {
         guard isValidCheckinId(id) else { return [] }
         // A cheap look before the full read: the store holds every check-in's
         // occurrences for years.
         let prefix = "\(id)-".utf8
         return records.filter { r in
-            if let own = r.value["checkin"]?.stringValue, JSText.utf8Equal(own, id) { return true }
-            return (r.rkey ?? r.uri.map(Self.lastSegment) ?? "").utf8.starts(with: prefix)
+            let key = (r.rkey ?? r.uri.map(Self.lastSegment) ?? "").utf8, keyed = key.starts(with: prefix)
+            // An older one needs no full read. Its key says the same day, so
+            // neither way of placing it could make it a later one.
+            if let since, keyed, let day = r.value["date"]?.stringValue, day.utf8.count == 10, Analytics.precedes(day, since),
+               key.dropFirst(prefix.count).starts(with: day.utf8) { return false }
+            if keyed { return true }
+            return r.value["checkin"]?.stringValue.map { JSText.utf8Equal($0, id) } ?? false
         }
         .compactMap(readOccurrence)
-        .filter { $0.checkin == id }
+        .filter { o in o.checkin == id && since.map { o.date >= $0 } ?? true }
         .stableSorted { a, b in (a.date, a.n) < (b.date, b.n) }
     }
 

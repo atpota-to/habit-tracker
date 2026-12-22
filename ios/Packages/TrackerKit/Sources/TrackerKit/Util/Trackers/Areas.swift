@@ -391,7 +391,7 @@ public enum Areas {
     }
 
     /// A record's stored `members`, once each.
-    private static func memberURIs(_ members: JSONValue?) -> [String] {
+    static func memberURIs(_ members: JSONValue?) -> [String] {
         dedupe((members?.arrayValue ?? []).compactMap { $0.stringValue ?? $0.objectValue?["uri"]?.stringValue })
     }
 

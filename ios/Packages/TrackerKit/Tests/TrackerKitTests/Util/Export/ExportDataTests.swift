@@ -245,6 +245,9 @@ import Testing
             Self.entry([:]),
         ]
         #expect(Self.csv(form, rows) == "date,time,a,b,note\n2026-10-17,Invalid ,1.5,,\n,,,,\n,,,,")
+        // A list or an object is read as its text, as `new Date(x)` reads it: never the epoch's hour.
+        func time(_ made: JSONValue) -> String { String(Self.lines(form, [Self.entry(["createdAt": made])])[1].dropFirst().prefix { $0 != "," }) }
+        #expect([[], [.null], [:], ["2026-10-17T07:30:00.000Z"], 5, true].map(time) == ["Invalid ", "Invalid ", "Invalid ", "08:30:00", "01:00:00", "01:00:00"])
     }
 
     @Test func fileNames() {
