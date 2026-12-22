@@ -58,6 +58,8 @@ import TrackerKit
     let clock: any StoreClock
     let kv: any KeyValueStore
     let imageSession: URLSession
+    /// Apple Health, on a device that has it or not; nil in a sample account.
+    let health: HealthEngine?
 
     private let connectivity: any ConnectivityProvider
     private var starting: Task<Void, Never>?
@@ -83,8 +85,8 @@ import TrackerKit
         var storeServices: (any StoreServices)?
         /// What pictures are read through.
         var images = ImageSession.shared
-        /// Apple Health; none until there is an engine behind it.
-        var health: StoreHealth?
+        /// Apple Health; none for a sample account.
+        var health: HealthEngine?
         /// Where the reminders are kept.
         var notifications: any NotificationSystem = SystemNotifications()
     }
@@ -95,6 +97,7 @@ import TrackerKit
         clock = parts.clock
         connectivity = parts.connectivity
         imageSession = parts.images
+        health = parts.health
         services = AppServices(config: parts.config, transport: parts.transport, tokens: parts.tokens, kv: parts.kv,
                                clock: parts.clock, ids: parts.ids, isKnownOffline: parts.isKnownOffline)
         let services = services, tokens = parts.tokens
@@ -117,7 +120,7 @@ import TrackerKit
                                  outbox: parts.outbox, snapshots: parts.snapshots, kv: parts.kv, sync: sync, toasts: toasts,
                                  spaces: spaces, device: device, shares: ShareLedger(kv: parts.kv), compose: compose,
                                  links: AppLinks(origin: parts.config.webAppURL?.absoluteString), clock: parts.clock,
-                                 ids: parts.ids, connectivity: parts.connectivity, health: parts.health, haptic: Haptics.fire)
+                                 ids: parts.ids, connectivity: parts.connectivity, health: parts.health?.health, haptic: Haptics.fire)
         self.store = store
         notifications = NotificationStore(kv: parts.kv, connectivity: parts.connectivity) { [weak store] did in
             // Whom the account has blocked, as far as this device knows.
@@ -176,6 +179,7 @@ import TrackerKit
         shortcuts.isFlowUp = { [weak router] in router?.flow != nil }
         shortcuts.isOn = { [weak device] in device?.keyboardShortcuts ?? true }
         sync.set(online: parts.connectivity.isOnline)
+        health?.attach(to: self)
     }
 
     // MARK: Launch
@@ -193,12 +197,12 @@ import TrackerKit
         } catch {
             log(.error, "The store's folders weren't made: \(error)")
         }
-        let network = NetworkMonitor()
+        let network = NetworkMonitor(), clock = SystemStoreClock()
         let container = AppContainer(Parts(
             config: .infoPlist, transport: URLSessionTransport(), tokens: KeychainTokenStore(), web: ASWebAuthenticator(),
-            kv: UserDefaultsKeyValueStore(suiteName: SharedContainer.groupID), clock: SystemStoreClock(), ids: SystemIDSource(),
+            kv: UserDefaultsKeyValueStore(suiteName: SharedContainer.groupID), clock: clock, ids: SystemIDSource(),
             connectivity: network, isKnownOffline: { network.isKnownOffline }, outbox: openOutbox(files, log),
-            snapshots: SnapshotCache(files: files, log: log)))
+            snapshots: SnapshotCache(files: files, log: log), health: .live(clock: clock)))
         network.start { [weak container] in container?.connectionChanged(online: $0) }
         return container
     }
@@ -336,6 +340,7 @@ import TrackerKit
     func becameActive() {
         store.localeChanged()
         store.reloadHealth()
+        health?.observers.resume()
         auth.didBecomeActive()
         guard store.did != nil else { return }
         // Allowed or not in Settings meanwhile, and a day may have gone by.

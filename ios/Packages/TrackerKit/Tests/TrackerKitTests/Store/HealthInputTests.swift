@@ -232,6 +232,9 @@ import Testing
         #expect(w.shown(water) == ["18 = 400"] && w.queued(water) == ["18 = 400 (by hand)"])
         // What it lacks beside the others'.
         #expect(w.health.saved(for: water.uri) == ["2026-10-18 = 300"])
+        // As the entry it is: the same one saved again is known by it.
+        let saved = try? await w.health.saved(for: water, link: HealthCase.link("water", .both))
+        #expect(saved?.map(\.value["createdAt"]) == ["2026-10-18T12:00:00.000Z"])
         store.clearDay(water, date: Self.today)
         await world.settle()
         #expect(w.health.saved(for: water.uri).isEmpty && w.shown(water) == ["18 = 100 auto"])
@@ -241,7 +244,9 @@ import Testing
     @Test func bothButNotAllowed() async {
         await start()
         let water = w.link("water", "water", .both)
+        #expect(store.maySaveToHealth(water.uri))
         w.health.setSaveStatus(.denied)
         #expect(store.logNumber(water, value: 5).refusal == .logsItself("Water"))
+        #expect(!store.maySaveToHealth(water.uri) && !store.maySaveToHealth("at://did:plc:x/to.atpota.tracker.number/gone"))
     }
 }
