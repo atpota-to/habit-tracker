@@ -1,8 +1,8 @@
 // The records an account has one of (docs/ios/port/02-store.md §2.7, §2.27,
-// §3.4, vectors §5.34; `src/state/trackerStore.js#confirmSingleton`,
-// `#singletonReady`, `#savePreferences`, `#setUnits`, `#syncUnitsViewer`): what
-// must be known before one is written, the preferences, and who the figures
-// are drawn for.
+// §3.4, vectors §5.19, §5.34; `src/state/trackerStore.js#confirmSingleton`,
+// `#singletonReady`, `#savePreferences`, `#setUnits`, `#syncUnitsViewer`,
+// `#getQuickLog` and what follows it): what must be known before one is
+// written, the preferences, who the figures are drawn for, and the quick log.
 //
 // Each of them is written whole, the new fields over the ones it has, so
 // writing one that was never read would erase the rest of it.
@@ -85,6 +85,36 @@ extension TrackerStore {
         }
         return false
     }
+
+    /// May `slice` be written for this account? Signed out it can't be, without
+    /// a word. One the host was never asked about is read now; when it can't
+    /// be, or another account is bound by the time it answers, the write is
+    /// refused.
+    ///
+    /// - Parameter quietly: a write the app makes by itself says nothing, and
+    ///   tries again later.
+    func canWrite(_ slice: SingletonSlice, quietly: Bool = false) async -> Bool {
+        guard !noAccount else { return false }
+        if isKnown(slice) { return true }
+        let generation = generation
+        let known = quietly ? await confirmSingleton(slice) : await singletonReady(slice)
+        return known && generation == self.generation
+    }
+
+    /// The write itself: `patch` over what the account has, which stays as it
+    /// was made. Ask `canWrite` first.
+    func mergeSingleton(_ slice: SingletonSlice, _ patch: RecordPatch) {
+        let collection = slice.collection
+        let held = self[slice]
+        var value = patch.applied(to: held?.value ?? [:])
+        let now = JSONValue.string(nowIso), created = held?.value["createdAt"]
+        value["$type"] = .string(collection.nsid)
+        value["createdAt"] = jsTruthy(created) ? created : now
+        value["updatedAt"] = now
+        self[slice] = record(collection, "self", value, cid: held?.cid)
+        persist()
+        enqueuePut(collection, "self", value)
+    }
 }
 
 // MARK: - Preferences
@@ -93,21 +123,8 @@ public extension TrackerStore {
     /// Merges `patch` into the account's preferences. Refuses, saying so, when
     /// they were never read and can't be now.
     func savePreferences(_ patch: RecordPatch) async {
-        guard let did else { return }
-        let generation = generation
-        if !isKnown(.preferences) {
-            guard await singletonReady(.preferences), generation == self.generation, did == self.did else { return }
-        }
-        let collection = TrackerCollection.preferences
-        let held = preferences?.value ?? [:]
-        let now = nowIso
-        var value = patch.applied(to: held)
-        value["$type"] = .string(collection.nsid)
-        value["createdAt"] = jsTruthy(held["createdAt"]) ? held["createdAt"] : .string(now)
-        value["updatedAt"] = .string(now)
-        preferences = record(collection, "self", value, cid: preferences?.cid)
-        persist()
-        enqueuePut(collection, "self", value)
+        guard await canWrite(.preferences) else { return }
+        mergeSingleton(.preferences, patch)
     }
 }
 
@@ -133,5 +150,51 @@ public extension TrackerStore {
     /// `NSLocale.currentLocaleDidChangeNotification`.
     func localeChanged() {
         localeRevision &+= 1
+    }
+}
+
+// MARK: - The quick log
+
+public extension TrackerStore {
+    /// `getQuickLog`: which trackers the widgets show, in what order and at
+    /// what size, as the preferences have it.
+    func quickLog() -> QuickLogState {
+        QuickLog.normalize(preferences?.value["quickLog"])
+    }
+
+    /// Saves an arrangement built from `quickLog()`. The preferences are a
+    /// public record, so a tracker in a space is left out of it.
+    ///
+    /// One built before the preferences were read was built from an empty
+    /// layout, and would replace the real one: it is dropped, and said to be.
+    func saveQuickLog(_ next: QuickLogState) async {
+        guard !noAccount else { return }
+        guard isKnown(.preferences) else {
+            _ = await singletonReady(.preferences)
+            return
+        }
+        func isPublic(_ uri: String?) -> Bool { LeakRule.canReference(dest: nil, uri: uri) }
+        let layout = QuickLog.normalize(["items": .array(next.items.map(\.json)),
+                                         "removed": .array(next.removed.map(JSONValue.string))])
+        let items = layout.items.compactMap { item -> JSONValue? in
+            switch item {
+            case .tracker(let tracker): return isPublic(tracker.uri) ? item.json : nil
+            case .folder(var folder):
+                folder.items = (folder.items ?? []).filter { isPublic($0.uri) }
+                return QuickLogItem.folder(folder).json
+            }
+        }
+        let removed = layout.removed.filter(isPublic).map(JSONValue.string)
+        await savePreferences(["quickLog": .set(["items": .array(items), "removed": .array(removed)])])
+    }
+
+    /// A tracker's place in it, for its own settings.
+    func quickLogMode(_ uri: String) -> QuickLogMode {
+        QuickLog.mode(for: quickLog(), uri)
+    }
+
+    func setQuickLogMode(_ uri: String, _ mode: QuickLogMode) async {
+        guard await canWrite(.preferences) else { return }
+        await saveQuickLog(QuickLog.applyMode(quickLog(), uri: uri, mode: mode))
     }
 }

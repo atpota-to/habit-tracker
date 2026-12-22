@@ -76,7 +76,7 @@ nonisolated enum TypeRole: Sendable, CaseIterable {
     /// The primary button, Start, Log.
     case button
     /// A smaller or two-line button, units, a flow's title. A secondary
-    /// button's words are the text face at `.bold`.
+    /// button's words are at `.bold`.
     case buttonSm
     /// A row's title, a field's value (`.semibold`), a segment (the display
     /// face at `.bold`).
@@ -254,17 +254,28 @@ extension View {
     /// - Parameters:
     ///   - weight: Another weight of the same face, where §4.2's "Where"
     ///     column names one.
-    ///   - face: The other face: a secondary button's words are `.buttonSm` in
-    ///     `.text`, a segment is `.row` in `.display`.
+    ///   - face: The other face: a quick pick and a segment are `.row` in
+    ///     `.display`.
     ///   - fitted: The points to draw at instead, already scaled, for a figure
     ///     that steps down to fit its slot. The line height stays the role's, so
     ///     nothing round it moves.
+    ///   - line: Another line height, in points at the default text size, where
+    ///     the web sets one of its own (a quick pick's words are 16 on 20).
     func type(
-        _ role: TypeRole, weight: ConceptWeight? = nil, face: ConceptFace? = nil, fitted: CGFloat? = nil
+        _ role: TypeRole, weight: ConceptWeight? = nil, face: ConceptFace? = nil, fitted: CGFloat? = nil,
+        line: Double? = nil
     ) -> some View {
-        let spec = role.spec
+        var spec = role.spec
+        if let line { spec.line = line }
         return modifier(TypeModifier(spec: spec, weight: weight ?? spec.weight, face: face ?? spec.face, fitted: fitted))
             .dynamicTypeSize(...(spec.isFigure ? .largestForFigures : .accessibility5))
+    }
+
+    /// For words that each set their own type inside a control that sets one
+    /// for plain words, as a button's two lines do: the control's `.type(_:)`
+    /// then leaves them where they stand.
+    func setsOwnType() -> some View {
+        alignmentGuide(.middleOfWords) { $0.height / 2 }
     }
 }
 
@@ -326,6 +337,7 @@ private struct CentredInLine: ViewModifier {
         let (size, line, face) = (size, line, face)
         content
             .alignmentGuide(.middleOfWords) { words in
+                if let set = words[explicit: .middleOfWords] { return set }
                 // Words shrunk to fit (`minimumScaleFactor`) keep the line and
                 // say by their baseline what size they are drawn at.
                 let baseline = words[.firstTextBaseline]
