@@ -419,8 +419,11 @@ public enum TrackerSettings {
             }
         }
         flush()
-        // The signs last, so a name holding one reads the same way.
-        return JSText.trim(out.replacingOccurrences(of: "*", with: "×").replacingOccurrences(of: "/", with: "÷"))
+        // The signs last, so a name holding one reads the same way. By scalar,
+        // as a JS regex matches: a sign with a combining mark after it is still one.
+        var signs = String.UnicodeScalarView()
+        for u in out.unicodeScalars { signs.append(u == "*" ? "×" : u == "/" ? "÷" : u) }
+        return JSText.trim(String(signs))
     }
 
     // MARK: Categories

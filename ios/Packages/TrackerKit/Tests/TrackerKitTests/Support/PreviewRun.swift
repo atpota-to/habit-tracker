@@ -20,7 +20,7 @@ import Testing
     let identity: IdentityResolver
     let spaceService: SpaceService
     let db: AppViewClient?
-    let spaces = SpaceStore()
+    let spaces: SpaceStore
     let sync = SyncStatus()
     let toasts = ToastCenter()
     let store: TrackerStore
@@ -32,8 +32,11 @@ import Testing
                            isKnownOffline: { false }, clock: world.clock)
         hosts = HostSettings(kv: world.kv)
         identity = IdentityResolver(hosts: hosts, transport: world.transport)
-        spaceService = SpaceService(agent: client.agent, client: client, cache: SpaceSupportCache(kv: world.kv, now: { [clock = world.clock] in clock.now() }),
-                                    ids: world.ids, clock: world.clock)
+        let support = SpaceSupportCache(kv: world.kv, now: { [clock = world.clock] in clock.now() })
+        spaceService = SpaceService(agent: client.agent, client: client, cache: support, ids: world.ids, clock: world.clock)
+        spaces = SpaceStore(kv: world.kv, toasts: toasts, ids: world.ids) { [client] did in
+            SpaceService(agent: client.agent(as: did), client: client, cache: support, ids: world.ids, clock: world.clock)
+        }
         db = AppViewClient(config: world.config, transport: world.transport)
         let services: any StoreServices = through == .preview ? world.services
             : LiveStoreServices(client: client, spaces: spaceService, identity: identity, transport: world.transport, ids: world.ids, clock: world.clock)
@@ -50,14 +53,19 @@ import Testing
     func start() async throws {
         let session = await client.initialize()
         let did = try #require(session.session?.did)
-        world.answer(spaces)
         store.initialize(did: did, handle: session.session?.handle)
+        spaces.start(did: did)
     }
 
-    /// `start`, with the account read whole.
+    /// `start`, with the account read whole, its spaces too where they work.
     func open() async throws {
         try await start()
+        try await loaded()
+    }
+
+    func loaded() async throws {
         try await until("the account loads") { self.store.loadedAt != nil }
+        try await until("its spaces are asked about") { self.spaces.reason != nil || self.store.partsAt != nil }
     }
 
     /// Waits for something that is about to happen.

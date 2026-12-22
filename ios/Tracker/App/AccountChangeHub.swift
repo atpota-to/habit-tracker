@@ -64,14 +64,6 @@ import TrackerKit
     }
 }
 
-extension ReminderCenter: AccountChangeHandler {
-    /// A sign-out reaches it through the device store (`removeReminders`), and
-    /// an account that isn't the one you're in has none.
-    func leaving(_ did: String, _ why: StoreSignOut.Leaving) async {
-        if why == .switched { await removeAll() }
-    }
-}
-
 /// The subscription's part.
 @MainActor final class SupportAccountHandler: AccountChangeHandler {
     private let support: SupportModel

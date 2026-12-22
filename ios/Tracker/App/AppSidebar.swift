@@ -50,9 +50,9 @@ struct AppSidebar: View {
     /// The next check-in. Left out on Home, whose first card it is, and while
     /// there is nothing to start.
     private var checkin: SidebarCheckin? {
-        guard !booting, router.currentPath != Paths.homePath, let next = store.nextCheckin(now: clock.now()) else {
-            return nil
-        }
+        guard !booting, router.currentPath != Paths.homePath,
+            let next = store.nextCheckin(now: clock.now(), health: [:])
+        else { return nil }
         return SidebarCheckin(name: next.name, text: next.text) { router.openCheckin(next.checkin.id ?? "") }
     }
 

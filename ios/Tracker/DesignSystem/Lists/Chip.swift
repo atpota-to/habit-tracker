@@ -150,6 +150,7 @@ struct RemovableChip: View {
     private let text: String
     private let removeLabel: String
     private let outline: Bool
+    private let quiet: Bool
     private let removeDisabled: Bool
     private let onRemove: () -> Void
     @Environment(\.dynamicTypeSize) private var textSize
@@ -157,15 +158,18 @@ struct RemovableChip: View {
     /// - Parameters:
     ///   - removeLabel: Its button's name; "Remove 5 km" when `nil`.
     ///   - outline: A surface with a line round it, for the iPad's canvas.
+    ///   - quiet: Dim words that may take more than one line: one still being
+    ///     looked up, or not found.
     ///   - removeDisabled: Keeps the button in its place, doing nothing, while a
     ///     form is busy.
     init(
-        _ text: String, removeLabel: String? = nil, outline: Bool = false, removeDisabled: Bool = false,
+        _ text: String, removeLabel: String? = nil, outline: Bool = false, quiet: Bool = false, removeDisabled: Bool = false,
         onRemove: @escaping () -> Void
     ) {
         self.text = text
         self.removeLabel = removeLabel ?? A11yText.removeLabel(text)
         self.outline = outline
+        self.quiet = quiet
         self.removeDisabled = removeDisabled
         self.onRemove = onRemove
     }
@@ -173,7 +177,9 @@ struct RemovableChip: View {
     var body: some View {
         let shape: RoundedRectangle = .rounded(Radius.chip)
         HStack(spacing: 0) {
-            Text(verbatim: text).type(.rowSm).lineLimit(textSize.isAccessibilitySize ? nil : 1).foregroundStyle(Palette.ink)
+            Text(verbatim: text).type(.rowSm, weight: quiet ? .semibold : .bold)
+                .lineLimit(quiet || textSize.isAccessibilitySize ? nil : 1).foregroundStyle(quiet ? Palette.dim : Palette.ink)
+                .padding(.vertical, quiet ? 10 : 0)
             Button(action: onRemove) {
                 ConceptIconView(.close, size: 14, relativeTo: .subheadline, weight: .bold)
                     .frame(minWidth: Size.target, minHeight: Size.target)

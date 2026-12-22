@@ -32,7 +32,8 @@ import Testing
 
     private static let london = JSCalendar(timeZone: TimeZone(identifier: "Europe/London")!)
     /// Sunday 18 October 2026 at 20:20.
-    private static let evening = london.make(2026, 9, 18, 20, 20)
+    private static let evening = at(20, 20)
+    private static func at(_ hour: Int, _ minute: Int = 0) -> Date { london.make(2026, 9, 18, hour, minute) }
 
     private static func seeds(_ ideas: [FirstRunIdea?], _ visibility: [String: TrackerVisibility] = [:], skip: Set<String> = [],
                               _ system: UnitSystem = .metric) -> [SeedItem] {
@@ -156,11 +157,30 @@ import Testing
         #expect(FirstRun.planCheckins(picks, times: Self.times(true, true), healthFilled: []) == Self.plan(picks, true, true))
     }
 
+    // MARK: First check-in
+
+    @Test func whatFirstCheckinOpens() {
+        #expect(FirstRun.firstCheckin(Self.plan(Self.four, true, false), now: Self.evening, cal: Self.london)
+            == FirstCheckin(id: .evening, count: 4, sub: "4 questions, about a minute"))
+        let both = Self.plan(Self.four + Self.ideas("sleep", "weight"), true, true)
+        #expect(FirstRun.firstCheckin(both, now: Self.at(8), cal: Self.london)?.id == .morning)
+        #expect(FirstRun.firstCheckin(both, now: Self.at(11, 59), cal: Self.london)?.id == .morning)
+        #expect(FirstRun.firstCheckin(both, now: Self.at(12), cal: Self.london)?.id == .evening)
+        #expect(FirstRun.firstCheckin(both, now: Self.at(14), cal: Self.london)?.id == .evening)
+        // The one there is, whatever the hour.
+        let one = FirstRun.firstCheckin(Self.plan(Self.ideas("sleep"), false, true), now: Self.at(20), cal: Self.london)
+        #expect(one == FirstCheckin(id: .morning, count: 1, sub: "One question, under a minute"))
+        #expect(FirstRun.firstCheckin(Self.plan(Self.four, true, false), now: Self.at(8), cal: Self.london)?.id == .evening)
+        #expect(FirstRun.firstCheckin(Self.plan(Self.four, false, false), now: Self.evening, cal: Self.london) == nil)
+        #expect(FirstRun.firstCheckin(nil, now: Self.evening, cal: Self.london) == nil)
+    }
+
     @Test func aReplayCountsWhatTheCheckinAlreadyAsks() {
         let cfg = Self.config(["id": "evening", "name": "Evening", "trackers": ["at://me/a", "at://me/b", "at://me/c"]])
         let replay = Self.plan(Self.ideas("running"), true, false)
         let counts = FirstRun.plannedCounts(replay, uris: [:], config: cfg)
         #expect(counts == [.evening: 4])
+        #expect(FirstRun.firstCheckin(replay, now: Self.evening, cal: Self.london, counts: counts)?.sub == "4 questions, about a minute")
         #expect(FirstRun.plannedCounts(replay, uris: ["idea:running": "at://me/b"], config: cfg) == [.evening: 3])
         #expect(FirstRun.plannedCounts(nil, uris: [:], config: cfg).isEmpty)
     }

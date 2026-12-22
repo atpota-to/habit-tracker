@@ -34,7 +34,8 @@ struct MoreMenu: View {
     private let label: String
     private let icon: ConceptIcon
     private let variant: IconButtonVariant
-    private let items: [MenuItem]
+    /// What it offers: a feed card's long press offers the same.
+    let items: [MenuItem]
 
     /// - Parameters:
     ///   - label: What is in it: "More: block or report".

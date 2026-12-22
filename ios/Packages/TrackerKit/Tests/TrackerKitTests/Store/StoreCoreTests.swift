@@ -391,7 +391,11 @@ import Testing
         #expect(store.relinkMilestone(reno, id: "m1", trackerUri: run.uri) == refused && store.applyEngagementToAll("nobody") == 0)
         #expect(store.likeSubject(subjectUri: run.uri) == LikeResult(ok: false))
         #expect(store.toggleFolderMember(body, memberUri: run.uri) == AreaWriteResult(ok: false) && store.updateFolder(body, ["name": .set("Mind")]) == nil)
-        #expect(store.deleteFolder(body) == nil)
+        #expect(store.deleteFolder(body) == nil && store.createArea(name: "Body", members: [run.uri]) == nil)
+        #expect(store.setAreaMembers(body, [run.uri]) == AreaWriteResult(ok: false) && store.restoreArea(AreaDeletion(folder: body)) == nil)
+        #expect(store.seedArea(name: "Reading", draft: Areas.templateDraft(id: "reader")) == AreaSeedResult(folder: nil))
+        let workout = V.row("dataset", "ride", ImportWorld.workout("Ride", .ride, routes: .public))
+        #expect(store.importWorkouts(workout, [ImportWorld.ride3]) == ImportResult(ok: false))
 
         store.updateTracker(run, ["name": .set("Runs")])
         store.updateTracker(run) { $0.name = "Runs" }
@@ -430,6 +434,9 @@ import Testing
         #expect(store.checkinList.isEmpty && !store.checkinsKnown && store.checkin(byId: "evening") == nil && !store.checkinsPaused(now: .now))
         #expect(store.occurrence(byRkey: "evening-2026-10-18-1") == nil && store.occurrences(for: "evening").isEmpty)
         #expect(store.quickLog() == QuickLogState() && store.quickLogMode(V.uri("number", "run")) == .full)
+        #expect(store.routeWriteState(V.row("dataset", "running")) == nil && store.heldEntryRkeys.isEmpty)
+        #expect(store.areaGate(for: V.row("folder", "body")) == .unavailable && store.folderPart(of: V.row("folder", "body")) == nil)
+        #expect(store.areaPartsState == AreaPartsState(partSpace: nil, read: false, reachable: false, privateRead: false))
     }
 
     // MARK: Own records (C-98, C-99)

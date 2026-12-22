@@ -12,7 +12,6 @@ import TrackerKit
 @MainActor @Suite struct ChartTests {
     private let letters = ["M", "T", "W", "T", "F", "S", "S"]
     private let run: [Double?] = [nil, nil, nil, 8, nil, 6.1, nil]
-    private let clear = RGBA(r: 0, g: 0, b: 0, a: 0)
 
     private func painted(_ view: some View, width: CGFloat, _ label: TrackerLabel = .brick) throws -> Painted {
         try Painted(view.frame(width: width).trackerLabel(label).environment(\.colorScheme, .light))
@@ -149,7 +148,11 @@ import TrackerKit
         let flat = try painted(TrendLine(values: [5, 5, 5], min: 0, max: 10), width: 200)
         #expect(isNear(flat.colour(100, 17), LabelTokens.colors(.brick).mark.light, within: 1.5))
         #expect(flat.colour(100, 13).a == 0)
-        #expect(try painted(TrendLine(values: [5]), width: 200).ink == nil, "one point is no line")
+        // On a ground of its own, since a picture of nothing is no picture.
+        let one = try painted(TrendLine(values: [5]).background(Palette.canvas), width: 200)
+        for x in stride(from: 0.0, to: 200, by: 2) {
+            #expect(isNear(one.colour(x, 17), NeutralTokens.canvas.light, within: 1.5), "one point is no line")
+        }
     }
 
     @Test func hBar() throws {

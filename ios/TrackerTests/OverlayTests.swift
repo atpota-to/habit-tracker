@@ -48,7 +48,7 @@ import TrackerKit
         ])
         let room = CGSize(width: 240, height: 600)
         #expect(try Measured(steps.environment(\.layoutMode, .desktop), in: room).size == CGSize(width: 240, height: 188))
-        #expect(try Measured(steps.environment(\.layoutMode, .phone), in: room).size.height == 0)
+        #expect(try Measured(ZStack { steps }.environment(\.layoutMode, .phone), in: room).size.height == 0)
     }
 
     /// The places are named and drawn as the web's.

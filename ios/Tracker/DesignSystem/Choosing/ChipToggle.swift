@@ -79,6 +79,7 @@ private struct ChipToggleDrawing: View {
             .contentShape(shape)
         }
         .buttonStyle(ChipToggleButtonStyle())
+        .speaksAsToggle(configuration)
         .onHover { isHovered = $0 }
         .haptic(.select, trigger: changes)
     }

@@ -59,13 +59,13 @@ private struct GallerySheets: View {
     }
 
     private var leave: some View {
-        SheetScaffold(
-            title: "Leave Autumn kilometres?", description: "Your name comes off the board. Your runs stay yours.",
-            showClose: false
-        ) {
-            cancel
-            Button { open = nil } label: { ButtonLabel("Leave") }.buttonStyle(.concept(.primary, full: true))
-        }
+        ConfirmSheet(
+            title: "Leave Autumn kilometres?", message: "Your name comes off the board. Your runs stay yours.",
+            keep: ConfirmAnswer(DesignStrings.cancel) { open = nil },
+            confirm: ConfirmAnswer("Leave") {
+                try? await Task.sleep(for: .seconds(1))
+                open = nil
+            }, busyLabel: "Leaving")
     }
 
     private var cancel: some View {

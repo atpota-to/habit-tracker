@@ -103,6 +103,9 @@ private typealias K = HealthCase
         #expect(line("water", read: false, save: true, .notApplicable, .notAllowed) == "Saves what you log · Saving not allowed")
         #expect(line("workout-run", read: true, save: false, .device(locked: false), .notReader, reader: "Long runs")
             == "Reads runs · Only on this iPhone · Read by Long runs")
+        // A sport this build doesn't know: no tracker reads it.
+        #expect(line("workout-kayak", read: true, save: false, .copied(since: "2026-10-12"), .notReader)
+            == "Reads workouts · Copied into the tracker · Not read here")
         #expect(line("stateOfMind", read: true, save: false, .device(locked: true)) == "Reads state of mind · Only on this iPhone")
     }
 
@@ -406,7 +409,10 @@ private typealias K = HealthCase
             for status in HoldReason.allCases {
                 out.append(W.reviewLine(HealthLinkSummary(preset: "water", read: true, save: true, figures: .notApplicable),
                                         status: status, here: true, reader: "Long runs", c))
+                out.append(W.reviewLine(HealthLinkSummary(preset: "workout-kayak", read: true, save: false, figures: .notApplicable),
+                                        status: status, here: true, c))
             }
+            out.append(W.cannotRead)
             add(W.deviceCard(device))
             for s in [W.firstRunPrivacy(device), W.sensitiveNameNote(device), W.joinSuffix(device),
                       W.joinNeedsAccess(tracker: "Steps", device), W.joinSensitive(device), W.heartRateNotFilled(device),
@@ -426,7 +432,7 @@ private typealias K = HealthCase
                 for on in [true, false] {
                     out += [W.readLine(p, saves: on, hasManualEntries: true, heartRate: on, device),
                             W.bothNote(p, copies: on, device), W.savingRefused(p, reads: on)]
-                    add(W.joinCheckbox(p, tracker: "Steps", from: "2026-11-01", isGroup: on, K.words))
+                    add(W.joinCheckbox(p, tracker: "Steps", from: "2026-11-01", today: "2026-10-20", isGroup: on, K.words))
                     add(W.removeSaved(count: on ? 3 : nil, allowed: on))
                     add(W.copyPast(p, count: 5, from: "2026-03-12", far: on, K.words))
                 }
@@ -449,7 +455,7 @@ private typealias K = HealthCase
                     for (read, save) in [(true, true), (true, false), (false, true)] {
                         let s = HealthLinkSummary(preset: p.id, read: read, save: save, figures: f)
                         var states: [HealthLinkState] = [.unavailableHere(s), .elsewhere(s), .needsAccess(s), .paused(s),
-                                                         .otherReader(s, name: "Long runs")]
+                                                         .otherReader(s, name: "Long runs"), .notRead(s)]
                         for saving in [SavingState.off, .on, .notAllowed, .locked] {
                             for limited in [nil, "2026-09-21"] {
                                 states.append(.active(HealthActiveLink(summary: s, saving: saving, limitedFrom: limited,
@@ -549,6 +555,13 @@ private typealias K = HealthCase
         // One already begun copies from its first day; one with none, from today.
         #expect(card(device, start: "2026-10-01").checkbox?.description.contains("October 1 ") == true)
         #expect(card(device, start: nil).checkbox?.description.contains("October 20 ") == true)
+        // A challenge's record has a datetime, and the web's boards read its first ten characters.
+        #expect(card(device, start: "2026-10-01T23:30:00.000Z").checkbox == card(device, start: "2026-10-01").checkbox)
+        // Another year is said, before this one or after it.
+        for (start, day) in [("2025-10-01", "October 1, 2025"), ("2027-01-01", "January 1, 2027"), ("1900-01-01", "January 1, 1900")] {
+            #expect(card(device, start: start).checkbox?.description
+                == "Each day’s steps from \(day) becomes public data, like an unlisted link.")
+        }
     }
 
     @Test func theOtherStates() {
@@ -557,6 +570,11 @@ private typealias K = HealthCase
         #expect(card(Self.active("steps", .copied(since: "2026-10-12"))) == unchanged)
         #expect(card(Self.active("steps", .copiedElsewhere)) == unchanged)
         #expect(card(.notLinked(.link(["steps"]))) == unchanged)
+        // A workout tracker nothing reads here is still logged by hand, and a group's board counts that.
+        let kayak = HealthLinkSummary(preset: "workout-kayak", read: true, save: false, figures: .device(locked: false))
+        #expect(HealthJoinConsent.card(state: .notRead(kayak), preset: HealthPresets.known("workout-kayak"), trackerName: "Paddles",
+                                       challengeStart: nil, today: K.today, isGroup: true, device: .iPhone, words: K.words) == unchanged)
+        #expect(card(.notRead(s)).disabledReason?.hasPrefix("It fills in from Apple Health on another device.") == true)
         let elsewhere = "It fills in from Apple Health on another device. Join from there, or pick a new tracker."
         #expect(card(.elsewhere(s)) == HealthJoinConsent.Card(disabledReason: elsewhere))
         #expect(card(.unavailableHere(s)) == HealthJoinConsent.Card(disabledReason: elsewhere))
@@ -582,11 +600,16 @@ private typealias K = HealthCase
 
     @Test func theConsentW12() {
         func consent(_ start: String?, _ repo: HealthRepo = .publicRepo, _ scope: HealthCopyScope? = nil) -> CopyConsent {
-            HealthJoinConsent.consent(challengeStart: start, today: K.today, repo: repo, scope: scope, now: K.now)
+            HealthJoinConsent.consent(K.preset(scope == nil ? "steps" : "workout-run"), challengeStart: start, today: K.today,
+                                      repo: repo, scope: scope, now: K.now)
         }
-        #expect(consent("2026-10-01") == CopyConsent(
-            confirmedAt: "2026-10-20T09:12:04.000Z", wordsVersion: 1, from: "2026-10-20", copyPast: true, pastFrom: "2026-10-01",
-            repo: .publicRepo, origin: .challengeJoin))
+        let begun = CopyConsent(
+            metric: "steps", confirmedAt: "2026-10-20T09:12:04.000Z", wordsVersion: 1, from: "2026-10-20", copyPast: true,
+            pastFrom: "2026-10-01", repo: .publicRepo, origin: .challengeJoin)
+        #expect(consent("2026-10-01") == begun)
+        #expect(consent("2026-10-01T12:00:00.000Z") == begun)
+        #expect(consent("2026-11-01T00:00:00.000+02:00").from == "2026-11-01")
+        #expect(consent(nil, .publicRepo, K.a).metric == "workout")
         #expect(consent("2026-11-01").from == "2026-11-01")
         #expect(consent("2026-11-01").copyPast == false && consent("2026-11-01").pastFrom == nil)
         #expect(consent(nil).from == "2026-10-20" && consent(nil).copyPast == false)
@@ -597,8 +620,9 @@ private typealias K = HealthCase
     /// A challenge is someone else's record: a start that isn't a day must
     /// never agree to copy every day there is.
     @Test func aStartThatIsntADay() {
-        for start in ["", " ", "2026", "2026-10-01T12:00:00.000Z", "soon", "٢٠٢٦-١٠-٠١"] {
-            let consent = HealthJoinConsent.consent(challengeStart: start, today: K.today, repo: .publicRepo, scope: nil, now: K.now)
+        for start in ["", " ", "2026", "0000-00-00", "2026-02-30", "2026-13-01T12:00:00.000Z", " 2026-10-01", "soon", "٢٠٢٦-١٠-٠١"] {
+            let consent = HealthJoinConsent.consent(K.preset("steps"), challengeStart: start, today: K.today, repo: .publicRepo,
+                                                    scope: nil, now: K.now)
             #expect(consent.from == K.today && !consent.copyPast && consent.pastFrom == nil, "\(start)")
             let days = K.base.with { $0.copy = consent }
             #expect(days.publish("2019-01-01", .copyPast) == .hold(.beforeFrom), "\(start)")

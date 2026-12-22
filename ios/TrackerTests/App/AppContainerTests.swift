@@ -119,6 +119,29 @@ import TrackerKit
         #expect(container.store.did != nil)
     }
 
+    // MARK: Spaces
+
+    /// The app asks the account's host whether spaces work, and the store
+    /// keeps private values where the answer says. Signing out lets go of them.
+    @Test func theSpacesAreAskedFor() async throws {
+        let container = try launch("-fixture default -spaces -cold")
+        await container.start()
+        try await wait { container.spaces.status == .ready }
+        let personal = try #require(container.spaces.personal)
+        #expect(container.store.privatePartSpace == personal && container.spaces.groups.contains { $0.mine })
+        try await wait { container.store.partsAt != nil }
+        await container.signOut.sessionEnded()
+        #expect(container.spaces.status == .idle && container.spaces.personal == nil)
+    }
+
+    /// A backend that never asks for them: said, and nothing else changes.
+    @Test func spacesThatDontWorkHere() async throws {
+        let container = try launch("-fixture default -spaces off")
+        await container.start()
+        try await wait { container.spaces.reason == .backend }
+        #expect(container.spaces.status == .unsupported && container.store.privatePartSpace == nil)
+    }
+
     // MARK: Addresses (C-96)
 
     @Test func anAddressIsReadForWhatItIs() throws {
@@ -209,6 +232,24 @@ import TrackerKit
         #expect(container.router.youPath == [.settings])
         await container.signOut.switchStores(to: "did:plc:next")
         #expect(container.router.youPath.isEmpty && container.router.selectedTab == .home)
+    }
+
+    /// What was read of other people for the account left goes with it, and
+    /// stays when an account you aren't in is taken off the device.
+    @Test func otherPeoplesThingsStartOver() async throws {
+        let container = try launch("-fixture default -social")
+        await container.start()
+        try await wait { container.store.loadedAt != nil }
+        let social = container.social
+        #expect(social.appView.configured && social.me()?.handle == container.auth.session?.handle)
+        social.appView.markLive()
+        let before = social.caches.generation
+        await container.signOut.forgetAccountOnDevice("did:plc:other")
+        #expect(social.caches.generation == before && social.appView.live)
+        await container.signOut.switchStores(to: "did:plc:next")
+        #expect(social.caches.generation == before + 1 && !social.appView.live && social.appView.configured)
+        await container.signOut.resetAfterSignOut(carryOn: false)
+        #expect(social.caches.generation == before + 2)
     }
 
     /// A host that ends the session under the account: the stores let go, and
