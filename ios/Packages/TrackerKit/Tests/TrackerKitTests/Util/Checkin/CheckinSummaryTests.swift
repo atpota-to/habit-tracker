@@ -52,6 +52,19 @@ import Testing
         #expect(try CheckinSummary(us, reading(done, OccurrenceRecord(value: [:]))) == nil)
     }
 
+    /// `CheckinDone.jsx`'s `lastAnswer`.
+    @Test func undoIsForItsOwnOccurrence() throws {
+        let rkey = "evening-\(TODAY)-1", s = try #require(try CheckinSummary(us, reading(done, done.occurrence(rkey))))
+        let run = try done.tracker("Run"), swim = "at://did:plc:alex/to.atpota.tracker.number/gone"
+        func last(_ uri: String, _ text: String = "Run: 5.9 km") -> CarriedUndo {
+            CarriedUndo(plan: UndoPlan(uri: uri), text: text, name: "Run", reopen: true)
+        }
+        #expect(s.rkey == rkey && s.isGiven(rkey) && !s.isGiven(nil))
+        #expect(s.undo(last(run.uri), given: rkey)?.name == "Run")
+        #expect(s.undo(last(run.uri), given: "evening-2026-10-17-1") == nil && s.undo(last(run.uri), given: nil) == nil)
+        #expect(s.undo(last(swim), given: rkey) == nil && s.undo(last(run.uri, ""), given: rkey) == nil && s.undo(nil, given: rkey) == nil)
+    }
+
     // MARK: The post
 
     @Test func onlyWhatIsPublic() throws {

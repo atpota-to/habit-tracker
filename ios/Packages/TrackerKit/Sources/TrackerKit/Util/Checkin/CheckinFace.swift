@@ -111,6 +111,31 @@ public struct CheckinFace: Sendable {
     public static func position(_ p: CheckinFlowEngine.Progress?) -> String? { p.map { "Question \($0.current) of \($0.total)" } }
 }
 
+// MARK: - The note sheet
+
+/// The words round "Add a note" (`src/screens/checkin/NoteSheet.jsx`).
+public struct CheckinNoteWords: Sendable, Hashable {
+    /// "A note on Mood".
+    public let title: String
+    /// Said while the card isn't answered: the note rides the answer.
+    public let description: String?
+    public let save: String
+    public let isPublic: Bool
+    public let privacy: String
+
+    public init(_ item: SequenceItem) {
+        let t = item.tracker, pending = item.status == .ask
+        // A real no keeps no note (D-2: a skip is never an entry).
+        let dropsOnNo = CheckinFlow.noLabel(t, kind: CheckinFlow.cardKind(t), day: nil) != nil
+        let name = t.value["name"]?.stringValue.map(JSText.trim) ?? ""
+        title = "A note on \(name.isEmpty ? "this answer" : name)"
+        description = !pending ? nil : dropsOnNo ? "It’s saved with your answer. Saying no drops it." : "It’s saved with your answer."
+        save = pending ? "Keep the note" : "Save the note"
+        isPublic = Units.isString(t.value["visibility"], "public")
+        privacy = isPublic ? "The note is public, like the answer." : "The note is off your profile, like the answer."
+    }
+}
+
 // MARK: - The iPad's queue
 
 public struct CheckinQueueRow: Sendable, Hashable, Identifiable {

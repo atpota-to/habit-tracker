@@ -94,4 +94,9 @@ public extension TrackerStore {
             streak: CheckinOptions(pausedUntil: setup?.pausedUntil, pauses: setup?.pauses, device: device.settings(for: id)),
             running: runningTimer, now: now, partsState: partsState, desktop: desktop)))
     }
+
+    /// The summary as a post for the composer; nil when nothing was answered.
+    func checkinShare(_ summary: CheckinSummary, session: ShareSession?) -> SharePayload? {
+        summary.share(showsStreak: showStreak, session: session, links: links)
+    }
 }

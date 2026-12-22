@@ -108,6 +108,19 @@ public struct CheckinSummary: Sendable {
     /// Something is still to ask: Carry on takes Share's place.
     public var hasOpen: Bool { rows.contains { $0.kind == .open } }
 
+    /// The occurrence it sums up.
+    public var rkey: String? { reading.occurrence.rkey }
+
+    /// The last answer, while the summary can still take it back: on the
+    /// occurrence it was `given` for, and not once its tracker has gone.
+    public func undo(_ last: CarriedUndo?, given: String?) -> CarriedUndo? {
+        guard let last, !last.text.isEmpty, isGiven(given), rows.contains(where: { $0.id == last.plan.uri }) else { return nil }
+        return last
+    }
+
+    /// The occurrence it was opened for is the one it shows.
+    public func isGiven(_ given: String?) -> Bool { given.map { JSText.utf8Equal($0, rkey ?? "") } ?? false }
+
     /// The trackers it answered, whose challenge the summary may name.
     public var answered: Set<String> { Set(rows.lazy.filter { $0.kind == .answered }.map(\.id)) }
 

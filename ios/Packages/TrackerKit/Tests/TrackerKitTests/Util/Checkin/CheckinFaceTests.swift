@@ -167,4 +167,24 @@ import Testing
         #expect(text(next("2026-10-19", "20:30"), reminds: true) == "It asks next at 20:30 tomorrow. This device will remind you.")
         #expect(text(next("2026-10-21", "08:00")) == "It asks next at 08:00 on Wednesday.")
     }
+
+    // MARK: The note sheet
+
+    /// `NoteSheet.jsx`.
+    @Test func aNote() throws {
+        func words(_ name: String, _ status: QueueStatus = .ask) throws -> CheckinNoteWords {
+            let t = try a.tracker(name)
+            return CheckinNoteWords(SequenceItem(uri: t.uri, tracker: t, status: status))
+        }
+        let mood = try words("Mood"), run = try words("Run"), logged = try words("Run", .answered)
+        #expect(mood.title == "A note on Mood" && mood.description == "It’s saved with your answer." && mood.save == "Keep the note")
+        #expect(!mood.isPublic && mood.privacy == "The note is off your profile, like the answer.")
+        // A no keeps no note.
+        #expect(run.description == "It’s saved with your answer. Saying no drops it." && run.isPublic)
+        #expect(run.privacy == "The note is public, like the answer.")
+        #expect(logged.description == nil && logged.save == "Save the note")
+        var nameless = try a.tracker("Run")
+        nameless.value["name"] = "  "
+        #expect(CheckinNoteWords(SequenceItem(uri: nameless.uri, tracker: nameless, status: .answered)).title == "A note on this answer")
+    }
 }
