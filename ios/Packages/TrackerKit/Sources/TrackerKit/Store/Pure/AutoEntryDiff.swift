@@ -26,9 +26,11 @@ public enum AutoEntryDiff {
             self.fields = fields
         }
 
-        /// A connected number's day (`Connections.deriveEntries`).
-        public init(_ entry: SyntheticEntry) {
-            self.init(rkey: entry.rkey, date: entry.date, fields: ["value": .int(entry.value)])
+        /// A connected number's day (`Connections.deriveEntries`), under the
+        /// rkey `trackerUri`'s entry of that day has.
+        public init(_ entry: SyntheticEntry, of trackerUri: String) {
+            self.init(rkey: deterministicEntryRkey(trackerUri: trackerUri, date: entry.date), date: entry.date,
+                      fields: ["value": .int(entry.value)])
         }
     }
 

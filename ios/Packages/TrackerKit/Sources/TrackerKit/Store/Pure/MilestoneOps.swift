@@ -67,8 +67,9 @@ public enum MilestoneOps {
 
     /// `reorderMilestones`: in the order of `ids`. A step the list doesn't
     /// name keeps its place among the others like it, after those it does, so
-    /// a stale list never drops one.
-    public static func reorder(_ milestones: [JSONValue], ids: [String]) -> [JSONValue] {
+    /// a stale list never drops one. nil, and nothing written, when two steps
+    /// share an id: naming one would.
+    public static func reorder(_ milestones: [JSONValue], ids: [String]) -> [JSONValue]? {
         var seen: Set<[UInt8]> = []
         var next: [JSONValue] = []
         for id in ids where !seen.contains(Array(id.utf8)) {
@@ -79,7 +80,7 @@ public enum MilestoneOps {
         next += stepsInOrder(milestones).filter { step in
             step.objectValue?["id"]?.stringValue.map { !seen.contains(Array($0.utf8)) } ?? true
         }
-        return numbered(next)
+        return next.count == milestones.count ? numbered(next) : nil
     }
 
     private static func has(_ id: String, _ m: JSONValue) -> Bool {

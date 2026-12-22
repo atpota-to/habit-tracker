@@ -58,14 +58,6 @@ public enum CheckinSetupNormalize {
         return out
     }
 
-    /// `withoutDeviceFields`: a copy without what one device alone knows;
-    /// anything but an object reads as empty.
-    static func withoutDeviceFields(_ value: JSONValue?) -> JSONObject {
-        var out = value?.objectValue ?? [:]
-        for key in ["times", "window", "remind", "reminders", "later"] { out[key] = nil }
-        return out
-    }
-
     // MARK: The schedule
 
     /// `normalizeSchedule`: the shape alone, with only what its kind has:
@@ -73,7 +65,7 @@ public enum CheckinSetupNormalize {
     /// weekdays (1 = Monday, in order) for `times` and `random`. A kind this
     /// version doesn't know passes as it is.
     public static func schedule(_ value: JSONValue?) -> CheckinSchedule {
-        var out = withoutDeviceFields(value)
+        var out = CheckinModel.withoutDeviceFields(value)
         let name = out["kind"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 } ?? ScheduleKind.anytime.rawValue
         out["kind"] = .string(name)
         guard let kind = ScheduleKind(rawValue: name) else { return CheckinSchedule(raw: out) }
@@ -98,7 +90,7 @@ public enum CheckinSetupNormalize {
     /// stretch still open ended `now`: resuming it is what ends it.
     public static func checkin(_ value: JSONValue?, now: String, cal: JSCalendar) -> CheckinDef? {
         guard let given = value?.objectValue, let id = given["id"]?.stringValue, !id.isEmpty else { return nil }
-        var out = withoutDeviceFields(value)
+        var out = CheckinModel.withoutDeviceFields(value)
         out["name"] = .string(clampedName(given["name"]))
         out["trackers"] = .array(cleanTrackers(given["trackers"]).map(JSONValue.string))
         out["schedule"] = .object(schedule(given["schedule"]).raw)

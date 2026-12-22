@@ -15,7 +15,7 @@ import Foundation
 extension ParsedSpaceURI {
     /// Is this `did`'s personal space?
     func isPersonal(of did: String) -> Bool {
-        type == SpaceType.personal.rawValue && skey == personalSkey && JSText.utf8Equal(authority, did)
+        SpaceType(nsid: type) == .personal && skey == personalSkey && JSText.utf8Equal(authority, did)
     }
 }
 
