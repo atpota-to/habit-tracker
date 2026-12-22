@@ -97,6 +97,15 @@ import FoundationNetworking
             self.answer("read") { _ in answer }
         }
 
+        /// What the backend reads of each group: the rows of the one asked about.
+        func spaces(_ rows: [JSONValue]) {
+            self.answer("read") { request in
+                let space = request.body.flatMap { try? TrackerJSON.decode($0) }?.objectValue?["space"]?.stringValue ?? "?"
+                let own = rows.filter { $0.objectValue?["uri"]?.stringValue?.hasPrefix(space + "/") ?? false }
+                return ["data": ["records": .array(own), "members": [], "partial": false]]
+            }
+        }
+
         /// A member's record in a space.
         static func row(_ space: String, _ did: String, _ collection: TrackerCollection, _ rkey: String, _ value: JSONObject) -> JSONValue {
             ["did": .string(did), "collection": .string(collection.nsid), "rkey": .string(rkey), "value": .object(value),
@@ -179,16 +188,17 @@ import FoundationNetworking
 
     /// - Parameter dark: no AppView is set.
     init(dark: Bool = false, now: String = "2026-10-18T19:20:00.000Z", timeZone: String = "Europe/London") async throws {
-        let world = StoreWorld(now: now, timeZone: timeZone), net = net, repo = repo
+        let hosts = Hosts(), world = StoreWorld(now: now, timeZone: timeZone, spaces: { _ in hosts.spaces }), net = net, repo = repo
         self.world = world
         let transport = MockTransport { try await net.send($0) }
         let db = dark ? nil : try AppViewClientTests.client(transport)
-        let hosts = HostSettings(kv: world.device.kv), identity = IdentityResolver(hosts: hosts, transport: transport)
-        let appView = PublicAppView(hosts: hosts, transport: transport)
+        let settings = HostSettings(kv: world.device.kv), identity = IdentityResolver(hosts: settings, transport: transport)
+        let appView = PublicAppView(hosts: settings, transport: transport)
         let bsky = BskyService(appView: appView), levels = LevelingService(db: db), cache = UserLevelCache()
+        let session = JSONValue.object((BFFRig.session(StoreVectors.me).objectValue ?? [:]).merging(["capabilities": ["spaces": true]]) { $1 })
         let rig = BFFRig(tokens: [StoreVectors.me: "abc"], active: StoreVectors.me) { request in
             // The session is up before anything is asked, so it isn't counted.
-            request.url.lastPathComponent == "session" ? try MockTransport.Answer.json(BFFRig.session(StoreVectors.me)).get() : try await net.send(request)
+            request.url.lastPathComponent == "session" ? try MockTransport.Answer.json(session).get() : try await net.send(request)
         }
         services = SocialServices(
             feed: FeedService(db: db, bsky: bsky, levels: levels, levelCache: cache), levels: levels, levelCache: cache,
@@ -202,7 +212,17 @@ import FoundationNetworking
                            appView: AppViewTrust(configured: !dark),
                            caches: SocialCaches(services: services, kv: world.device.kv, clock: world.clock, timers: world.timers),
                            services: services, clock: world.clock, me: { [mine] in mine.value }, timers: world.timers)
+        hosts.spaces = services.spaces
         _ = await rig.client.initialize()
+    }
+
+    /// What the store of spaces asks, made after it.
+    @MainActor private final class Hosts { var spaces: SpaceService! }
+
+    /// Your host answers about its spaces: whether they work, and which there are.
+    func startSpaces() async {
+        await world.spaces.initialize(did: StoreVectors.me)
+        await settle()
     }
 
     var store: TrackerStore { world.store }

@@ -7,19 +7,12 @@
 import Observation
 
 @MainActor @Observable public final class AppViewTrust {
-    public static let shared = AppViewTrust()
-
     /// The build names an AppView.
-    public private(set) var configured: Bool
+    public let configured: Bool
     private var seen = false
 
     public init(configured: Bool = false) {
         self.configured = configured
-    }
-
-    /// For `shared`, once the configuration is read.
-    public func configure(_ configured: Bool) {
-        if configured != self.configured { self.configured = configured }
     }
 
     /// A read this session came back with something: an empty answer is true.
