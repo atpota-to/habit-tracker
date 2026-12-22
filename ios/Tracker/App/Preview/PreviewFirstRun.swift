@@ -37,7 +37,8 @@ import TrackerKit
         let picks = asked == "areas" ? ["Workout", "Strength log", "Sleep", "Read 20 minutes", "Bookshelf"] : ["Running", "Water", "Mood", "Journal"]
         let ideas = FirstRunIdeas.ideas + FirstRunIdeas.ideaGroups().flatMap(\.ideas)
         for label in picks {
-            if let idea = ideas.first(where: { $0.label == label }) { model.state.pick(idea, true) }
+            // One the account tracks can't be pressed.
+            if let idea = ideas.first(where: { $0.label == label }), !model.state.isTracked(idea) { model.state.pick(idea, true) }
         }
         switch asked {
         case "picked": break
