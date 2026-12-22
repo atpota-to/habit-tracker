@@ -15,6 +15,8 @@ nonisolated enum ChoiceLayout: Sendable {
     case row
     /// Its icon over the words; a check in the corner when chosen.
     case tile
+    /// A tile of a word alone, a row high: a workout's sports.
+    case word
     /// Its icon beside the words, across the whole width.
     case wide
 }
@@ -266,6 +268,12 @@ private struct ChoiceFace: View {
             .padding(.horizontal, 14)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .overlay(alignment: .topTrailing) { check.padding(10) }
+        case .word:
+            words(gap: 0)
+                .padding(.vertical, Space.s3)
+                .padding(.horizontal, 14)
+                .frame(maxWidth: .infinity, minHeight: Size.rowH, maxHeight: .infinity, alignment: .leading)
+                .overlay(alignment: .topTrailing) { check.padding(10) }
         case .wide:
             HStack(spacing: Space.s3) {
                 if let icon { ConceptIconView(icon, size: 22) }
@@ -393,6 +401,10 @@ struct CheckDisc: View {
                 ChoiceCard(layout: .tile, title: "An amount", description: "Km run, kg", icon: .amount, isOn: true) {}
             }
             .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 10) {
+                ChoiceCard(layout: .word, title: "Run", isOn: true) {}
+                ChoiceCard(layout: .word, title: "Ride", isOn: false) {}
+            }
             ChoiceCard(
                 layout: .wide, title: "From another app", description: "Logs itself from Bluesky posts", icon: .plug,
                 outline: true, isOn: false

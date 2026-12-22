@@ -521,6 +521,28 @@ import TrackerKit
         #expect(router.flow == nil && question.asked == 1)
     }
 
+    /// New tracker's steps are one screen: moving between them asks nothing and
+    /// keeps what asks on the way out.
+    @Test func newTrackersStepsAskNothing() async {
+        let router = router(), question = Question()
+        router.openCreate()
+        router.guards[.flow] = question.leaveGuard()
+        question.holds = true
+        for step in NewTrackerStep.allCases {
+            router.openCreate(step: step)
+            #expect(router.flow == .newTracker(step: step, kind: nil, startIn: nil))
+        }
+        #expect(question.asked == 0 && router.guards[.flow] != nil)
+        // Another flow, or the way out, asks.
+        router.openCheckin("evening")
+        await settle { question.waiting != nil }
+        #expect(question.asked == 1 && router.flow == .newTracker(step: .all, kind: nil, startIn: nil))
+        question.answer = true
+        question.waiting?.resume()
+        await settle { router.flow == .checkin(id: "evening") }
+        #expect(router.flow == .checkin(id: "evening") && router.guards[.flow] == nil)
+    }
+
     /// Before an account change every place's unsaved page is shown and asks.
     @Test func everyPlaceIsAskedBeforeAnAccountChange() async {
         let router = router(), settings = Question(), setup = Question()

@@ -1,0 +1,448 @@
+{
+ "source": "scripts/preview/shoot.mjs --writes, the web's New tracker pressed through to Create; made:<name> stands for the new tracker's address",
+ "zone": "Europe/London",
+ "now": "2026-12-17T12:00",
+ "runs": [
+  {
+   "name": "Glasses",
+   "fixture": "default",
+   "kind": "count",
+   "color": "moss",
+   "goal": "reach",
+   "checkins": [
+    "evening"
+   ],
+   "audience": "public",
+   "writes": [
+    {
+     "collection": "to.atpota.tracker.checkins",
+     "space": false,
+     "record": {
+      "$type": "to.atpota.tracker.checkins",
+      "checkins": [
+       {
+        "id": "morning",
+        "name": "Morning",
+        "trackers": [
+         "at://did:plc:preview7harness7fixturez/to.atpota.tracker.number/3n2xrctel22k2",
+         "at://did:plc:preview7harness7fixturez/to.atpota.tracker.number/3mw6bjezk22k2"
+        ],
+        "schedule": {
+         "kind": "times",
+         "count": 1
+        }
+       },
+       {
+        "id": "evening",
+        "name": "Evening",
+        "trackers": [
+         "at://did:plc:preview7harness7fixturez/to.atpota.tracker.number/3mvmoawsc22k2",
+         "at://did:plc:preview7harness7fixturez/to.atpota.tracker.number/3n26mnmr322k2",
+         "at://did:plc:preview7harness7fixturez/to.atpota.tracker.number/3mvp6pub222k2",
+         "at://did:plc:preview7harness7fixturez/to.atpota.tracker.number/3mvrp6rps22k2",
+         "at://did:plc:preview7harness7fixturez/to.atpota.tracker.dataset/3mzkiwb3322k2",
+         "at://did:plc:preview7harness7fixturez/to.atpota.tracker.list/3mvzalk4222k2",
+         "made:Glasses"
+        ],
+        "schedule": {
+         "kind": "times",
+         "count": 1
+        }
+       },
+       {
+        "id": "mood-sample",
+        "name": "Mood",
+        "trackers": [
+         "at://did:plc:preview7harness7fixturez/to.atpota.tracker.number/3mvp6pub222k2"
+        ],
+        "schedule": {
+         "kind": "random",
+         "count": 3
+        },
+        "paused": true
+       }
+      ],
+      "createdAt": "2026-10-20T20:00:00.000Z",
+      "updatedAt": "2026-12-17T12:00:00.000Z"
+     }
+    },
+    {
+     "collection": "to.atpota.tracker.number",
+     "space": false,
+     "record": {
+      "$type": "to.atpota.tracker.number",
+      "name": "Glasses",
+      "visibility": "public",
+      "color": "moss",
+      "inputMethod": "counter",
+      "scale": 0,
+      "goal": {
+       "type": "reach",
+       "aggregation": "sum",
+       "direction": "increase",
+       "targetValue": 8,
+       "period": "day",
+       "scope": "current"
+      },
+      "createdAt": "2026-12-17T12:00:00.000Z",
+      "updatedAt": "2026-12-17T12:00:00.000Z",
+      "engagement": "following"
+     }
+    }
+   ]
+  },
+  {
+   "name": "Vitamins",
+   "fixture": "default",
+   "kind": "yesno",
+   "writes": [
+    {
+     "collection": "to.atpota.tracker.number",
+     "space": false,
+     "record": {
+      "$type": "to.atpota.tracker.number",
+      "name": "Vitamins",
+      "inputMethod": "toggle",
+      "scale": 0,
+      "goal": {
+       "type": "streak",
+       "cadence": {
+        "frequency": "daily"
+       }
+      },
+      "createdAt": "2026-12-17T12:00:00.000Z",
+      "updatedAt": "2026-12-17T12:00:00.000Z",
+      "visibility": "unlisted",
+      "engagement": "following"
+     }
+    }
+   ]
+  },
+  {
+   "name": "A run, a distance a week",
+   "fixture": "default",
+   "kind": "workout",
+   "sport": "run",
+   "goal": "reach",
+   "writes": [
+    {
+     "collection": "to.atpota.tracker.dataset",
+     "space": false,
+     "record": {
+      "$type": "to.atpota.tracker.dataset",
+      "name": "Running",
+      "color": "brick",
+      "inputMethod": "form",
+      "entryMode": "workout",
+      "sport": "run",
+      "fields": [
+       {
+        "key": "distance",
+        "label": "Distance",
+        "type": "number",
+        "dimension": "distance",
+        "unit": "m",
+        "scale": 3
+       },
+       {
+        "key": "moving",
+        "label": "Moving time",
+        "type": "duration",
+        "unit": "s",
+        "scale": 0
+       },
+       {
+        "key": "elevation",
+        "label": "Elevation gain",
+        "type": "number",
+        "dimension": "elevation",
+        "unit": "m",
+        "scale": 3
+       },
+       {
+        "key": "hr",
+        "label": "Average heart rate",
+        "type": "number",
+        "unit": "bpm",
+        "scale": 0
+       }
+      ],
+      "goal": {
+       "type": "reach",
+       "basis": "field",
+       "key": "distance",
+       "aggregation": "sum",
+       "direction": "increase",
+       "targetValue": 20000000,
+       "period": "week",
+       "scope": "current"
+      },
+      "metrics": [
+       {
+        "key": "this-weeks-distance",
+        "label": "This week’s distance",
+        "basis": "field",
+        "field": "distance",
+        "aggregation": "sum",
+        "period": "week"
+       },
+       {
+        "key": "pace-this-month",
+        "label": "Pace this month",
+        "basis": "ratio",
+        "field": "moving",
+        "over": "distance",
+        "aggregation": "sum",
+        "period": "month"
+       },
+       {
+        "key": "longest-run",
+        "label": "Longest run",
+        "basis": "field",
+        "field": "distance",
+        "aggregation": "max",
+        "period": "all"
+       },
+       {
+        "key": "runs-this-week",
+        "label": "Runs this week",
+        "basis": "count",
+        "aggregation": "count",
+        "period": "week"
+       }
+      ],
+      "createdAt": "2026-12-17T12:00:00.000Z",
+      "updatedAt": "2026-12-17T12:00:00.000Z",
+      "visibility": "unlisted",
+      "engagement": "following"
+     }
+    }
+   ]
+  },
+  {
+   "name": "Guitar",
+   "fixture": "default",
+   "kind": "time",
+   "writes": [
+    {
+     "collection": "to.atpota.tracker.time",
+     "space": false,
+     "record": {
+      "$type": "to.atpota.tracker.time",
+      "name": "Guitar",
+      "inputMethod": "clock",
+      "categories": [],
+      "createdAt": "2026-12-17T12:00:00.000Z",
+      "updatedAt": "2026-12-17T12:00:00.000Z",
+      "visibility": "unlisted",
+      "engagement": "following"
+     }
+    }
+   ]
+  },
+  {
+   "name": "Shed",
+   "fixture": "default",
+   "kind": "project",
+   "writes": [
+    {
+     "collection": "to.atpota.tracker.project",
+     "space": false,
+     "record": {
+      "$type": "to.atpota.tracker.project",
+      "name": "Shed",
+      "milestones": [],
+      "startDate": "2026-12-17T12:00:00.000Z",
+      "createdAt": "2026-12-17T12:00:00.000Z",
+      "updatedAt": "2026-12-17T12:00:00.000Z",
+      "visibility": "unlisted",
+      "engagement": "following"
+     }
+    }
+   ]
+  },
+  {
+   "name": "The first idea for a search",
+   "fixture": "default",
+   "search": "sleep",
+   "writes": [
+    {
+     "collection": "to.atpota.tracker.number",
+     "space": false,
+     "record": {
+      "$type": "to.atpota.tracker.number",
+      "name": "Sleep",
+      "icon": "😴",
+      "color": "kraft",
+      "inputMethod": "value",
+      "unit": "hrs",
+      "scale": 1,
+      "goal": {
+       "type": "reach",
+       "aggregation": "mean",
+       "direction": "increase",
+       "targetValue": 80
+      },
+      "createdAt": "2026-12-17T12:00:00.000Z",
+      "updatedAt": "2026-12-17T12:00:00.000Z",
+      "visibility": "unlisted",
+      "engagement": "following"
+     }
+    }
+   ]
+  },
+  {
+   "name": "Books",
+   "fixture": "default",
+   "kind": "books",
+   "writes": [
+    {
+     "collection": "to.atpota.tracker.number",
+     "space": false,
+     "record": {
+      "$type": "to.atpota.tracker.number",
+      "name": "Books",
+      "inputMethod": "value",
+      "connection": {
+       "collection": "buzz.bookhive.book",
+       "metric": "count",
+       "dateField": "finishedAt",
+       "filters": [
+        {
+         "path": "status",
+         "op": "eq",
+         "equals": "buzz.bookhive.defs#finished"
+        }
+       ],
+       "connectedAt": "2026-12-17T12:00:00.000Z",
+       "backfilledAt": "2026-12-17T12:00:00.000Z"
+      },
+      "unit": "books",
+      "scale": 0,
+      "createdAt": "2026-12-17T12:00:00.000Z",
+      "updatedAt": "2026-12-17T12:00:00.000Z",
+      "visibility": "unlisted",
+      "engagement": "following"
+     }
+    }
+   ]
+  },
+  {
+   "name": "Knees",
+   "fixture": "areas -spaces",
+   "kind": "rating",
+   "areas": [
+    "Body"
+   ],
+   "writes": [
+    {
+     "collection": "to.atpota.tracker.folder",
+     "space": false,
+     "record": {
+      "$type": "to.atpota.tracker.folder",
+      "name": "Body",
+      "icon": "🫀",
+      "members": [
+       "at://did:plc:preview7harness7fixturez/to.atpota.tracker.number/3mvrp6rps22k2",
+       "at://did:plc:preview7harness7fixturez/to.atpota.tracker.dataset/3mzkiwb3322k2",
+       "at://did:plc:preview7harness7fixturez/to.atpota.tracker.number/3n26mnmr322k2",
+       "at://did:plc:preview7harness7fixturez/to.atpota.tracker.number/3mvmoawsc22k2",
+       "at://did:plc:preview7harness7fixturez/to.atpota.tracker.number/3n2xrctel22k2",
+       "at://did:plc:preview7harness7fixturez/to.atpota.tracker.number/3mw6bjezk22k2",
+       "at://did:plc:preview7harness7fixturez/to.atpota.tracker.number/3mvp6pub222k2",
+       "made:Knees"
+      ],
+      "visibility": "unlisted",
+      "createdAt": "2026-10-18T09:00:00.000Z",
+      "updatedAt": "2026-12-17T12:00:00.000Z"
+     }
+    },
+    {
+     "collection": "to.atpota.tracker.number",
+     "space": false,
+     "record": {
+      "$type": "to.atpota.tracker.number",
+      "name": "Knees",
+      "inputMethod": "rating",
+      "scale": 0,
+      "rating": {
+       "min": 1,
+       "max": 5
+      },
+      "createdAt": "2026-12-17T12:00:00.000Z",
+      "updatedAt": "2026-12-17T12:00:00.000Z",
+      "visibility": "unlisted",
+      "engagement": "following"
+     }
+    },
+    {
+     "collection": "to.atpota.tracker.folderPart",
+     "space": true,
+     "record": {
+      "$type": "to.atpota.tracker.folderPart",
+      "folder": "at://did:plc:preview7harness7fixturez/to.atpota.tracker.folder/3my5ajorl22k2",
+      "members": [
+       "at://did:plc:preview7harness7fixturez/to.atpota.tracker.number/3mvrp6rps22k2",
+       "at://did:plc:preview7harness7fixturez/to.atpota.tracker.dataset/3mzkiwb3322k2",
+       "at://did:plc:preview7harness7fixturez/to.atpota.tracker.number/3n26mnmr322k2",
+       "at://did:plc:preview7harness7fixturez/to.atpota.tracker.number/3mvmoawsc22k2",
+       "at://did:plc:preview7harness7fixturez/to.atpota.tracker.number/3n2xrctel22k2",
+       "at://did:plc:preview7harness7fixturez/to.atpota.tracker.number/3mw6bjezk22k2",
+       "at://did:plc:preview7harness7fixturez/space/to.atpota.tracker.personal/self/did:plc:preview7harness7fixturez/to.atpota.tracker.number/3n2smzp7s22k2",
+       "at://did:plc:preview7harness7fixturez/to.atpota.tracker.number/3mvp6pub222k2",
+       "made:Knees"
+      ],
+      "createdAt": "2026-11-22T19:00:00.000Z",
+      "updatedAt": "2026-12-17T12:00:00.000Z"
+     }
+    }
+   ]
+  },
+  {
+   "name": "Meals",
+   "fixture": "areas -spaces",
+   "kind": "count",
+   "audience": "space",
+   "areas": [
+    "Body"
+   ],
+   "writes": [
+    {
+     "collection": "to.atpota.tracker.number",
+     "space": true,
+     "record": {
+      "$type": "to.atpota.tracker.number",
+      "name": "Meals",
+      "inputMethod": "counter",
+      "scale": 0,
+      "createdAt": "2026-12-17T12:00:00.000Z",
+      "updatedAt": "2026-12-17T12:00:00.000Z",
+      "visibility": "unlisted",
+      "engagement": "following"
+     }
+    },
+    {
+     "collection": "to.atpota.tracker.folderPart",
+     "space": true,
+     "record": {
+      "$type": "to.atpota.tracker.folderPart",
+      "folder": "at://did:plc:preview7harness7fixturez/to.atpota.tracker.folder/3my5ajorl22k2",
+      "members": [
+       "at://did:plc:preview7harness7fixturez/to.atpota.tracker.number/3mvrp6rps22k2",
+       "at://did:plc:preview7harness7fixturez/to.atpota.tracker.dataset/3mzkiwb3322k2",
+       "at://did:plc:preview7harness7fixturez/to.atpota.tracker.number/3n26mnmr322k2",
+       "at://did:plc:preview7harness7fixturez/to.atpota.tracker.number/3mvmoawsc22k2",
+       "at://did:plc:preview7harness7fixturez/to.atpota.tracker.number/3n2xrctel22k2",
+       "at://did:plc:preview7harness7fixturez/to.atpota.tracker.number/3mw6bjezk22k2",
+       "at://did:plc:preview7harness7fixturez/space/to.atpota.tracker.personal/self/did:plc:preview7harness7fixturez/to.atpota.tracker.number/3n2smzp7s22k2",
+       "at://did:plc:preview7harness7fixturez/to.atpota.tracker.number/3mvp6pub222k2",
+       "made:Meals"
+      ],
+      "createdAt": "2026-11-22T19:00:00.000Z",
+      "updatedAt": "2026-12-17T12:00:00.000Z"
+     }
+    }
+   ]
+  }
+ ]
+}
