@@ -154,4 +154,18 @@ import Testing
                            "þorri", "Ζωή", "Ґанок", "Дім", "Жизнь", "أحمد", "أَحْمَد", "احمد", "नीद", "नींद", "ไก่", "ขา",
                            "コーヒー", "コアラ", "ラーメン"])
     }
+
+    /// Every ordered pair of 50 names, as `a.localeCompare(b, 'en', {
+    /// sensitivity: 'base' })` answers them in Node 22 (a digest of the 2,500).
+    @Test func comparesTheLettersAloneAsTheWebDoes() {
+        let names = ["", "Água", "agua", "AGUA", "Água fria", "agua fria", "résumé", "Resume", "resumes", "Run", "run 10", "Run 9",
+                     "Æon", "aeon", "ß", "ss", "Straße", "strasse", "naïve", "Naive", "über", "uber", "Zoo", "zoo", "日記", "にっき",
+                     "ノート", "のーと", "- list", "list", "😀 mood", "mood", "Œuvre", "oeuvre", "İstanbul", "istanbul", "Øl", "ol",
+                     "Ñu", "nu", "a-b", "ab", "a b", "l’eau", "leau", "  x", "x", "1", "２", "2"]
+        let line = names.map { a in names.map { b in ["<", "=", ">"][jsLocaleCompareBase(a, b) + 1] }.joined() }.joined()
+        #expect(SHA256.hash(Array(line.utf8)).map { String(format: "%02x", $0) }.joined()
+            == "a539c0a2b832e14f96254f4f237ae86c4d0f6ee0a983f4f2575904791e22ef8e")
+        #expect(jsLocaleCompareBase("Água", "agua") == 0 && jsLocaleCompare("Água", "agua") != 0)
+        #expect(jsLocaleCompareBase("Run 9", "run 10") == 1 && jsLocaleCompareBase("agua", "Água fria") == -1)
+    }
 }

@@ -59,6 +59,13 @@ public func jsLocaleCompare(_ a: String, _ b: String) -> Int {
     return JSCollation.key(a).compare(JSCollation.key(b))
 }
 
+/// `a.localeCompare(b, 'en', { sensitivity: 'base' })`: the letters alone,
+/// case and accents ignored ("água" and "Agua" compare 0). -1, 0 or 1.
+public func jsLocaleCompareBase(_ a: String, _ b: String) -> Int {
+    if JSText.utf8Equal(a, b) { return 0 }
+    return JSCollation.key(a).comparePrimaries(JSCollation.key(b))
+}
+
 enum JSCollation {
     struct Element {
         var primary: UInt64
@@ -82,6 +89,8 @@ enum JSCollation {
             if let c = Key.lexicographic(secondaries, other.secondaries) { return c }
             return Key.lexicographic(tertiaries, other.tertiaries) ?? 0
         }
+
+        func comparePrimaries(_ other: Key) -> Int { Key.lexicographic(primaries, other.primaries) ?? 0 }
 
         private static func lexicographic<T: Comparable>(_ a: [T], _ b: [T]) -> Int? {
             for (x, y) in zip(a, b) where x != y { return x < y ? -1 : 1 }

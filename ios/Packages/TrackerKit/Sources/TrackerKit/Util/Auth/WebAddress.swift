@@ -1,7 +1,8 @@
-// The parts of the WHATWG URL parser the sign-in reads
-// (docs/ios/port/11-screens-home-checkin.md §11.1; `new URL(…)` in
-// `src/screens/auth/authWords.js#returnPathFor` and
-// `src/utils/signInIdentity.js#hostnameOf`). Written out because Foundation's
+// The parts of the WHATWG URL parser the sign-in and the share links read
+// (docs/ios/port/11-screens-home-checkin.md §11.1; 06-utils-social.md §2.15,
+// §2.21; `new URL(…)` in `src/screens/auth/authWords.js#returnPathFor`,
+// `src/utils/signInIdentity.js#hostnameOf`, `src/utils/richtext.js#hostOf`
+// and `api/share.js`). Written out because Foundation's
 // `URL` is another parser (RFC 3986): it keeps a backslash, dot segments and
 // the capitals of a host, and Darwin and Linux differ over what they refuse.
 // Where an address may send someone, the two readings must not differ.
@@ -17,31 +18,52 @@ enum WebAddress {
     /// `new URL(address).hostname`: lower case, no port, a name outside ASCII
     /// in its `xn--` form (so a lookalike reads as one); nil when the address
     /// is no URL or has no host.
-    static func hostname(_ address: String) -> String? {
+    static func hostname(_ address: String) -> String? { parsed(address)?.host?.name }
+
+    /// `new URL(address).host`: the host name, and the port when it isn't the
+    /// scheme's own; "" when the address has no host (`mailto:`), nil when it
+    /// is no URL.
+    static func host(_ address: String) -> String? {
+        parsed(address).map { url in url.host.map { text($0, scheme: url.scheme) } ?? "" }
+    }
+
+    private typealias Host = (name: String, port: Int?)
+
+    /// The schemes whose addresses always name a host, each with its own port.
+    private static let webPorts = ["http": 80, "https": 443, "ws": 80, "wss": 443, "ftp": 21]
+
+    private static func text(_ host: Host, scheme: String) -> String {
+        guard let port = host.port, port != webPorts[scheme] else { return host.name }
+        return "\(host.name):\(port)"
+    }
+
+    private static func parsed(_ address: String) -> (scheme: String, host: Host?)? {
         let bytes = cleaned(address)
         guard let colon = bytes.firstIndex(of: UInt8(ascii: ":")), let first = bytes.first, isAlpha(first),
               bytes[..<colon].allSatisfy({ isAlpha($0) || isDigit($0) || "+-.".utf8.contains($0) }) else { return nil }
         let scheme = String(decoding: bytes[..<colon], as: UTF8.self).lowercased()
         var rest = bytes[(colon + 1)...]
-        if ["http", "https", "ws", "wss", "ftp"].contains(scheme) {
+        if webPorts[scheme] != nil {
             while let c = rest.first, isSlash(c) { rest.removeFirst() }
-            return authority(rest.prefix { !isSlash($0) && !endsAuthority($0) }, special: true)
+            return authority(rest.prefix { !isSlash($0) && !endsAuthority($0) }, special: true).map { (scheme, $0) }
         }
-        guard scheme != "file", rest.starts(with: "//".utf8) else { return nil }
-        rest = rest.dropFirst(2)
-        return authority(rest.prefix { $0 != UInt8(ascii: "/") && !endsAuthority($0) }, special: false)
+        guard scheme != "file", rest.starts(with: "//".utf8) else { return (scheme, nil) }
+        rest = rest.dropFirst(2).prefix { $0 != UInt8(ascii: "/") && !endsAuthority($0) }
+        return rest.isEmpty ? (scheme, nil) : authority(rest, special: false).map { (scheme, $0) }
     }
 
     /// The host of `user:password@host:port`, or nil when it isn't one.
-    private static func authority(_ text: ArraySlice<UInt8>, special: Bool) -> String? {
-        var host = text
+    private static func authority(_ text: ArraySlice<UInt8>, special: Bool) -> Host? {
+        var host = text, number: Int?
         if let at = host.lastIndex(of: UInt8(ascii: "@")) { host = host[(at + 1)...] }
         let closing = host.first == UInt8(ascii: "[") ? host.lastIndex(of: UInt8(ascii: "]")) ?? host.startIndex : host.startIndex
         if let colon = host[closing...].firstIndex(of: UInt8(ascii: ":")) {
             let port = host[(colon + 1)...]
             guard port.allSatisfy(isDigit) else { return nil }
             let digits = port.drop { $0 == UInt8(ascii: "0") }
-            guard digits.count <= 5, digits.isEmpty || Int(String(decoding: digits, as: UTF8.self))! <= 65535 else { return nil }
+            let value = digits.prefix(6).reduce(0) { $0 * 10 + Int($1 - 0x30) }
+            guard value <= 65535 else { return nil }
+            number = port.isEmpty ? nil : value
             host = host[..<colon]
         }
         guard !host.isEmpty else { return nil }
@@ -49,14 +71,14 @@ enum WebAddress {
             guard host.last == UInt8(ascii: "]"), host.count > 3, host.contains(UInt8(ascii: ":")),
                   host.dropFirst().dropLast().allSatisfy({ isHex($0) || $0 == UInt8(ascii: ":") || $0 == UInt8(ascii: ".") })
             else { return nil }
-            return String(decoding: host, as: UTF8.self).lowercased()
+            return (String(decoding: host, as: UTF8.self).lowercased(), number)
         }
         guard special else {
-            return host.contains(where: isForbiddenInHost) ? nil : escaped(host) { $0 < 0x20 || $0 >= 0x7F }
+            return host.contains(where: isForbiddenInHost) ? nil : (escaped(host) { $0 < 0x20 || $0 >= 0x7F }, number)
         }
         guard let name = domain(host), !name.isEmpty else { return nil }
-        guard endsInNumber(name) else { return name }
-        return ipv4(name)
+        guard endsInNumber(name) else { return (name, number) }
+        return ipv4(name).map { ($0, number) }
     }
 
     /// A web host's name in ASCII; nil when it holds a character no name may.
@@ -102,14 +124,15 @@ enum WebAddress {
 
     /// UTS #46: what nobody can see is dropped, the full stops of other
     /// scripts are stops, and the rest is folded to one form. A character
-    /// that only holds a stop (`…`, `⒈`) becomes one no name may have.
+    /// that only holds a stop (`…`, `⒈`), or stands for bytes that are no
+    /// text, becomes one no name may have.
     private static func folded(_ name: String) -> String {
         var kept = String.UnicodeScalarView()
         for u in name.unicodeScalars {
             switch u {
             case "\u{AD}", "\u{200B}", "\u{2060}", "\u{FEFF}": break
             case "\u{3002}", "\u{FF0E}", "\u{FF61}": kept.append(".")
-            case "\u{2024}"..."\u{2026}", "\u{2488}"..."\u{249B}": kept.append("%")
+            case "\u{2024}"..."\u{2026}", "\u{2488}"..."\u{249B}", "\u{FFFD}": kept.append("%")
             case "\u{1E9E}": kept.append(contentsOf: "ss".unicodeScalars)
             default: kept.append(u)
             }
@@ -240,15 +263,17 @@ enum WebAddress {
 
     /// `new URL(path, <a web address>)` for a path starting with `/`: its
     /// resolved path, and its query as written (without `?`; nil for none).
-    /// nil when it isn't a URL. A path that names another host
-    /// (`/\evil.example/x`) gives the path on it.
-    static func resolve(_ path: String) -> (path: String, query: String?)? {
+    /// nil when it isn't a URL. A path that names a host (`/\evil.example/x`)
+    /// gives the path on it, and that host as `host` does for `scheme`.
+    static func resolve(_ path: String, scheme: String = "https") -> (path: String, query: String?, host: String?)? {
         var rest = cleaned(path)[...]
         guard let first = rest.first, isSlash(first) else { return nil }
+        var named: String?
         if let second = rest.dropFirst().first, isSlash(second) {
             while let c = rest.first, isSlash(c) { rest.removeFirst() }
             let host = rest.prefix { !isSlash($0) && !endsAuthority($0) }
-            guard authority(host, special: true) != nil else { return nil }
+            guard let read = authority(host, special: true) else { return nil }
+            named = text(read, scheme: scheme)
             rest = rest[host.endIndex...]
         }
         if let hash = rest.firstIndex(of: UInt8(ascii: "#")) { rest = rest[..<hash] }
@@ -272,7 +297,7 @@ enum WebAddress {
                 out.append(encoded(segment))
             }
         }
-        return ("/" + out.joined(separator: "/"), query)
+        return ("/" + out.joined(separator: "/"), query, named)
     }
 
     /// 1 for `.`, 2 for `..` (a dot may be `%2e`), 0 for any other segment.
