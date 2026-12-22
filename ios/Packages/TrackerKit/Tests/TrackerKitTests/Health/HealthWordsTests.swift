@@ -405,7 +405,7 @@ private typealias K = HealthCase
             for s in [W.firstRunPrivacy(device), W.sensitiveNameNote(device), W.joinSuffix(device),
                       W.joinNeedsAccess(tracker: "Steps", device), W.joinSensitive(device), W.heartRateNotFilled(device),
                       W.noPosts(copies: true, device), W.noPosts(copies: false, device), W.notInExport(device),
-                      W.signOut(device), W.keepOnDevice(device), W.hereHeading(device), W.useHereLabel("Steps", device),
+                      W.signOut(device), W.notKept(device), W.keepOnDevice(device), W.hereHeading(device), W.useHereLabel("Steps", device),
                       W.sheetTitle(tracker: "Water", takeOver: true, device), W.sheetTitle(tracker: "", takeOver: false, device)] {
                 add(s)
             }

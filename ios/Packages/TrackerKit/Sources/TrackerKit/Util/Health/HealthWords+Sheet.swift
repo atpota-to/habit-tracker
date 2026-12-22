@@ -458,6 +458,11 @@ extension HealthWords {
 
     public static let removeFailed = "Couldn’t remove what it saved to Apple Health. You can remove it in Apple Health."
 
+    /// The consent couldn't be kept on this device, so nothing was turned on (§9.5).
+    public static func notKept(_ device: DeviceWord) -> String {
+        "Couldn’t save that on \(self.device(device)). Try again."
+    }
+
     static func entries(_ n: Int) -> String { count(n, "entry", "entries") }
 
     /// "12 runs", "1 ride" (09 `workout.countWords`).

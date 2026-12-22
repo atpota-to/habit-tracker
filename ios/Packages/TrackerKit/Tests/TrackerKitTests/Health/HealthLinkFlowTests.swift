@@ -256,6 +256,12 @@ import Testing
         let effects = Self.send(&f, .confirmStop(keepCopied: true, removeSaved: true), tracker: Self.water)
         #expect(effects == [.apply(HealthApply(choice: nil, linkIn: .record, removeSaved: true)),
                             .toast("Water no longer uses Apple Health."), .close])
+        // One that only filled in stops only that, and says its figures go.
+        var only = HealthLinkFlow.stopping(Self.choice("water"), device: .iPhone)
+        #expect(only.stops == [.reading] && only.losesFigures && !kept.choice.read && kept.losesFigures)
+        #expect(Self.send(&only, .confirmStop(keepCopied: true, removeSaved: true), tracker: Self.water)
+            == [.apply(HealthApply(choice: nil, linkIn: .record)),
+                .toast("Water no longer fills in from Apple Health."), .close])
         // Nothing left in Choose isn't a stop: that is its own button.
         var g = Self.flow(Self.choice("water"), Self.choice("water", read: false))
         #expect(Self.send(&g, .next(request: .unnecessary)) == [.announce("Choose at least one to continue")])

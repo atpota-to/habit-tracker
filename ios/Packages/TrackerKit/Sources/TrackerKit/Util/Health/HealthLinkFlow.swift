@@ -30,7 +30,7 @@ public enum HealthOutcome: Sendable, Hashable {
 
 /// Something being turned off (§4.3), in the order a message says them.
 public enum HealthStop: String, Sendable, Hashable, CaseIterable {
-    /// Apple Health isn't used at all any more.
+    /// Reading and saving, both.
     case all
     case reading, saving, copying
 }
@@ -52,7 +52,8 @@ public enum HealthFlowEvent: Sendable, Hashable {
 public struct HealthApply: Sendable, Hashable {
     /// nil unlinks.
     public var choice: HealthChoice?
-    /// The record (everyday) or this device's file (sensitive).
+    /// The record (everyday) or this device's file (sensitive). A link in the
+    /// other place, from the type it was before, goes.
     public var linkIn: HealthLinkSource
     /// The record's link stays as it is, whatever `choice` says: this device
     /// joins in with it, asks again, or agrees to more, and what it chose for
@@ -222,12 +223,18 @@ public struct HealthLinkFlow: Sendable, Hashable {
     public var stops: [HealthStop] {
         guard let was = original?.settled else { return [] }
         let now = choice.settled
-        if was.direction != nil, now.direction == nil { return [.all] }
+        if was.direction == .both, now.direction == nil { return [.all] }
         var out: [HealthStop] = []
         if was.read, !now.read { out.append(.reading) }
         if was.save, !now.save { out.append(.saving) }
         if was.copies, now.read, !now.copies { out.append(.copying) }
         return out
+    }
+
+    /// Do figures only this device has leave the tracker? The stop step says so.
+    public var losesFigures: Bool {
+        guard let was = original?.settled else { return false }
+        return was.read && !was.copies && !choice.read
     }
 
     /// Every preset it is about: one, but in first run.
