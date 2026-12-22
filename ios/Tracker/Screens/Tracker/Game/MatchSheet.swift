@@ -29,6 +29,10 @@ struct MatchSheet: View {
             who = found?.entry.opponent ?? ""
         }
         .onChange(of: found, initial: true) { _, found in if let found { last = found } }
+        // A round corrected above can turn the result round, and another device
+        // can change either: both follow until they are touched here.
+        .onChange(of: stored(last)) { old, new in if result == old { result = new } }
+        .onChange(of: last?.entry.opponent) { old, new in if who == old ?? "" { who = new ?? "" } }
         // Deleted while it was open.
         .onChange(of: found == nil) { _, isGone in if isGone { onClose() } }
     }
