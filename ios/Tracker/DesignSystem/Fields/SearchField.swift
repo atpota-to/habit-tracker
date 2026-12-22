@@ -17,24 +17,31 @@ struct ConceptSearchField: View {
     private let prompt: String?
     private let size: SearchFieldSize
     private let kbd: String?
+    private let hint: String?
+    private let focus: FocusState<Bool>.Binding?
     private let onClear: (() -> Void)?
 
     @FocusState private var isFocused: Bool
     @Environment(\.layoutMode) private var layout
+    @Environment(\.isEnabled) private var isEnabled
 
     /// - Parameters:
     ///   - kbd: The key that opens it, shown while it waits on iPad.
+    ///   - hint: What VoiceOver reads after it: the words by it on the screen.
+    ///   - focus: The screen's own hold on its focus.
     ///   - onClear: Shows a clear button while there is something to clear, and
     ///     is called once it has.
     init(
         label: String = DesignStrings.search, text: Binding<String>, prompt: String? = nil, size: SearchFieldSize = .md,
-        kbd: String? = nil, onClear: (() -> Void)? = nil
+        kbd: String? = nil, hint: String? = nil, focus: FocusState<Bool>.Binding? = nil, onClear: (() -> Void)? = nil
     ) {
         self.label = label
         _text = text
         self.prompt = prompt
         self.size = size
         self.kbd = kbd
+        self.hint = hint
+        self.focus = focus
         self.onClear = onClear
     }
 
@@ -43,10 +50,12 @@ struct ConceptSearchField: View {
             ConceptIconView(.search, size: size == .md ? 20 : 18, relativeTo: .callout).foregroundStyle(Palette.dim)
             TextField(text: $text, prompt: prompt.map(promptText)) { Text(verbatim: label) }
                 .type(size == .md ? .row : .rowSm, weight: .regular)
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(isEnabled ? Palette.ink : Palette.dim)
                 .focused($isFocused)
+                .modifier(FocusedToo(focus: focus))
                 .submitLabel(.search)
                 .accessibilityLabel(Text(verbatim: label))
+                .accessibilityHint(Text(verbatim: hint ?? ""))
                 .accessibilityAddTraits(.isSearchField)
             if let kbd, !isFocused, text.isEmpty, layout == .desktop { KbdHint(kbd) }
             if let onClear, !text.isEmpty {
@@ -67,7 +76,7 @@ struct ConceptSearchField: View {
         .frame(minHeight: size == .md ? Size.fieldH : Size.target)
         .modifier(
             FieldBox(
-                isFocused: isFocused, isInvalid: false, isReadOnly: false, isDisabled: false,
+                isFocused: isFocused, isInvalid: false, isReadOnly: false, isDisabled: !isEnabled,
                 radius: size == .md ? Radius.pick : Radius.chip
             ) { isFocused = true })
     }
