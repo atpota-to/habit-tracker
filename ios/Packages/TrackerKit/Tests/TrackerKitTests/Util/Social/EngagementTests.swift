@@ -56,6 +56,15 @@ import Testing
 
     // MARK: Words
 
+    @Test func wordsForUnreadFollows() {
+        #expect(Engagement.followsUnknown[.failed] == "Likes and replies wait for who you follow, which couldn’t be loaded.")
+        #expect(Engagement.followsUnknown[.offline] == "Likes and replies wait for who you follow, which loads when you’re back online.")
+        #expect(Engagement.followsUnknown[.wait] == nil && Engagement.followsUnknown[.known] == nil)
+        #expect(Engagement.followWaits[.failed] == "Who you follow couldn’t be loaded.")
+        #expect(Engagement.followWaits[.offline] == "Who you follow loads when you’re back online.")
+        #expect(Engagement.followWaits[.wait] == nil && Engagement.followWaits[.known] == nil)
+    }
+
     @Test func reasonsAndLabels() {
         #expect(Self.modes.map(Engagement.blockedReason) == [
             "", "Only followers can respond here.", "Only people the owner follows can respond here.",
