@@ -131,14 +131,14 @@ private struct EditProfileForm: View {
         return VStack(alignment: .leading, spacing: Space.s6) {
             if isBlocked {
                 let words = "Saving a new picture needs a connection."
-                FormNote(words, tone: Palette.ink3).saysOnAppear(words)
+                ProfileNote(words, tone: Palette.ink3).saysOnAppear(words)
             }
             ProfilePictureField(
                 kind: .avatar, draft: $draft.avatar, isReading: $isReading, saved: effective.avatarBlob, name: shownName,
                 bluesky: effective.bskyAvatarUrl.flatMap(URL.init(string:)))
             ProfilePictureField(kind: .banner, draft: $draft.banner, isReading: $isReading, saved: effective.bannerBlob)
             if !sync.online {
-                FormNote("You’re offline. A picture needs a connection to save. The rest saves now and syncs later.")
+                ProfileNote("You’re offline. A picture needs a connection to save. The rest saves now and syncs later.")
             }
             ConceptField(
                 label: "Name", text: $draft.displayName,
@@ -168,7 +168,7 @@ private struct EditProfileForm: View {
             }
             .buttonStyle(.concept(.secondary, size: .sm, busy: isImporting, busyLabel: "Importing"))
             .disabled(!sync.online || draft.isBusy)
-            FormNote("Copies your Bluesky name, picture, banner and words about you here. You can still change them after.")
+            ProfileNote("Copies your Bluesky name, picture, banner and words about you here. You can still change them after.")
         }
     }
 
@@ -225,7 +225,7 @@ private struct ProfilePictureField: View {
                     buttons
                 }
             }
-            if isRemoving, kind == .avatar, bluesky != nil { FormNote("Your Bluesky picture shows instead.") }
+            if isRemoving, kind == .avatar, bluesky != nil { ProfileNote("Your Bluesky picture shows instead.") }
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text(verbatim: kind.label))
@@ -320,7 +320,7 @@ private struct ProfilePictureField: View {
 }
 
 /// A line under a part of the form, starting where the field labels do.
-private struct FormNote: View {
+private struct ProfileNote: View {
     private let words: String
     private let tone: Color
 
