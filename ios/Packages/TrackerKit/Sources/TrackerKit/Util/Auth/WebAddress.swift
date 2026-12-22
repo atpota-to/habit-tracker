@@ -134,7 +134,7 @@ enum WebAddress {
         for u in label.unicodeScalars {
             switch u.properties.generalCategory {
             case .control, .privateUse, .unassigned, .spaceSeparator, .lineSeparator, .paragraphSeparator: return false
-            case .nonspacingMark, .spacingMark, .enclosingMark: if before == nil { return false }
+            case .spacingMark, .nonspacingMark, .enclosingMark: if before == nil { return false }
             case .format:
                 guard u == "\u{200C}" || u == "\u{200D}", before?.properties.canonicalCombiningClass == .virama else { return false }
             default: break
