@@ -74,8 +74,8 @@ import Testing
         #expect(f.step == .outcome)
         #expect(Self.applied(copied)?.choice == Self.choice("steps", .tracker))
         #expect(Self.applied(copied)?.consent
-            == CopyConsent(confirmedAt: "2026-10-20T09:12:04.000Z", wordsVersion: 1, from: "2026-10-20", copyPast: false,
-                           repo: .publicRepo, origin: .settings))
+            == CopyConsent(metric: "steps", confirmedAt: "2026-10-20T09:12:04.000Z", wordsVersion: 1, from: "2026-10-20",
+                           copyPast: false, repo: .publicRepo, origin: .settings))
     }
 
     @Test func pastDaysOnlyFromAFirstDay() {
@@ -192,8 +192,8 @@ import Testing
         #expect(agreed.step == .closed)
         #expect(effects.dropFirst() == [.toast("Saved."), .close])
         #expect(Self.applied(effects)?.consent
-            == CopyConsent(confirmedAt: "2026-10-20T09:12:04.000Z", wordsVersion: 1, from: "2026-10-20", copyPast: false,
-                           repo: .publicRepo, origin: .scope, scope: K.b))
+            == CopyConsent(metric: "workout", confirmedAt: "2026-10-20T09:12:04.000Z", wordsVersion: 1, from: "2026-10-20",
+                           copyPast: false, repo: .publicRepo, origin: .scope, scope: K.b))
         #expect(Self.applied(effects)?.keepsRecord == true)
         // F15
         var later = f
@@ -322,6 +322,48 @@ import Testing
         let taken = Self.send(&g, .systemFinished(.completed(save: .notApplicable, limitedFrom: nil)))
         #expect(Self.applied(taken)?.keepsRecord == true && Self.applied(taken)?.stopCopying == false)
         #expect(taken.last == .announce("Steps uses Apple Health on this iPhone"))
+    }
+
+    /// One tracker reads a sport here. Taking over another device's tracker of
+    /// that sport, whose record may even be linked first, would turn the
+    /// reader off, so Next says whose it is.
+    @Test func aSportAlreadyRead() {
+        let taken = K.workout.with { $0.tracker.reader = K.otherReader; $0.tracker.readerName = "Long runs" }.tracker
+        let words = "Long runs already fills in from your runs in Apple Health on this iPhone."
+        for origin in [HealthLinkFlow.Origin.takeOver, .newTracker, .settings] {
+            var f = Self.flow(nil, Self.choice("workout-run", .tracker), origin)
+            #expect(Self.send(&f, .next(request: .shouldRequest), tracker: taken) == [.announce(words)], "\(origin)")
+            #expect(f.step == .choose && f.blocker == words, "\(origin)")
+        }
+        // Taken while the copy step was up: nothing is written, and it goes on once it is free.
+        var f = Self.flow(nil, Self.choice("workout-run", .tracker), .takeOver)
+        Self.send(&f, .next(request: .unnecessary), tracker: K.workout.tracker)
+        #expect(f.step == .confirmCopy && f.blocker == nil)
+        #expect(Self.send(&f, .confirmCopy, tracker: taken) == [.announce(words)])
+        #expect(f.step == .confirmCopy && f.blocker == words)
+        #expect(Self.applied(Self.send(&f, .confirmCopy, tracker: K.workout.tracker))?.consent?.metric == "workout")
+        #expect(f.blocker == nil)
+        var g = HealthLinkFlow.copyingHere(Self.choice("workout-run", .tracker), device: .iPhone)
+        #expect(Self.send(&g, .confirmCopy, tracker: taken) == [.announce(words)])
+        // Stopping is still open to it.
+        var h = HealthLinkFlow.stopping(Self.choice("workout-run", .tracker), device: .iPhone)
+        #expect(Self.applied(Self.send(&h, .confirmStop(keepCopied: true, removeSaved: false), tracker: taken))
+            == HealthApply(choice: nil, linkIn: .record, stopCopying: true))
+    }
+
+    /// A sport or a type this build doesn't know can be stopped, never taken over.
+    @Test func whatThisBuildCannotRead() {
+        let kayak = K.workout.with { $0.tracker.sport = "kayak"; $0.tracker.reader = nil }.tracker
+        for (preset, metric, tracker) in [("workout-kayak", "workout", kayak), ("someday", "someday", K.facts())] {
+            let stored = HealthChoice(link: K.link(metric, .read, publish: true), preset: preset)
+            var f = Self.flow(nil, stored, .takeOver)
+            let words = "This version of the app can’t fill it in from Apple Health."
+            #expect(Self.send(&f, .next(request: .unnecessary), tracker: tracker) == [.announce(words)], "\(preset)")
+            #expect(f.step == .choose, "\(preset)")
+            var g = HealthLinkFlow.stopping(stored, device: .iPhone)
+            let stopped = Self.applied(Self.send(&g, .confirmStop(keepCopied: true, removeSaved: false), tracker: tracker))
+            #expect(stopped == HealthApply(choice: nil, linkIn: metric == "workout" ? .record : .device), "\(preset)")
+        }
     }
 
     /// A record may ask for more than this build does: one an older build

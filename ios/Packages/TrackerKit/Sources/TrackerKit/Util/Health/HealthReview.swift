@@ -48,8 +48,8 @@ public enum HealthReview {
             let entry = device.trackers[t.uri]
             guard let (link, source) = HealthGate.effectiveLink(record: t.tracker.health, device: entry) else { continue }
             var tracker = HealthTrackerFacts(tracker: t, hasManualEntries: false, copiedCount: 0, reader: nil)
-            // Of a sport this build doesn't know, or not reading: its own reader.
-            tracker.reader = tracker.sport.flatMap { readers[$0] ?? nil } ?? t.uri
+            // None for a sport this build doesn't know, which nothing reads.
+            tracker.reader = tracker.sport.flatMap { readers[$0] ?? nil }
             tracker.readerName = tracker.hasOtherReader ? tracker.reader.flatMap { names[$0] } : nil
             let isHere = entry?.syncHere == true
             let summary = HealthGate.summary(link: link, source: source, entry: entry, tracker: tracker, flags: flags)
@@ -57,8 +57,8 @@ public enum HealthReview {
                 HealthGate.state(link: link, source: source, entry: entry, tracker: tracker, facts: $0, offer: .noOffer,
                                  flags: flags)
             }
-            let line = HealthWords.reviewLine(summary, status: status(state, summary, tracker, here: isHere), here: isHere,
-                                              reader: tracker.readerName, words)
+            let status = status(state, summary, tracker, fillsIn: HealthGate.fillsIn(link, tracker), here: isHere)
+            let line = HealthWords.reviewLine(summary, status: status, here: isHere, reader: tracker.readerName, words)
             let row = Row(id: t.uri, name: t.tracker.name, label: TrackerLabels.labelOf(t.tracker.color), line: line,
                           here: isHere)
             if isHere { here.append(row) } else { elsewhere.append(row) }
@@ -69,10 +69,10 @@ public enum HealthReview {
     /// The one thing in the way. What the device says needs its facts; the
     /// rest doesn't.
     private static func status(_ state: HealthLinkState?, _ summary: HealthLinkSummary, _ tracker: HealthTrackerFacts,
-                               here: Bool) -> HoldReason? {
+                               fillsIn: Bool, here: Bool) -> HoldReason? {
         if tracker.archived { return .archived }
         guard here else { return nil }
-        if summary.read, tracker.hasOtherReader { return .notReader }
+        if summary.read, !fillsIn { return .notReader }
         switch state {
         case .needsAccess: return .needsAccess
         case .active(let link) where link.saving == .notAllowed: return .notAllowed

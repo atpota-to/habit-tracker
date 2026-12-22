@@ -60,6 +60,7 @@ import Testing
         #expect(words("2026-10-18") == "Today" && words("2026-10-17") == "Yesterday")
         #expect(words("2026-10-15") == "Thu 15" && words("2026-09-29") == "Tue 29 Sep")
         #expect(words("2025-12-31") == "Wed 31 Dec 2025" && words("2024-02-29") == "Thu 29 Feb 2024")
+        #expect(words("2026-10-01") == "Thu 1" && words("2027-01-02") == "Sat 2 Jan 2027")
         #expect(words("2026-10-19") == "Mon 19" && words("2026-11-01") == "Sun 1 Nov")
         // On the 1st, yesterday is still Yesterday.
         #expect(TrackerPage.dayWords("2026-09-30", now: B.utc.make(2026, 9, 1, 9, 0), cal: B.utc) == "Yesterday")

@@ -19,6 +19,7 @@ import Foundation
     var checkins: CheckinsValue?
     var records: [OccurrenceRecord] = []
     var trackers: [TrackerRef] = []
+    var health: [String: HealthDeviceEntry] = [:]
     var entriesByTracker: [String: [EntryRef]] = [:]
     var running: RunningClock?
     var partSpace = true
@@ -50,7 +51,7 @@ import Foundation
         let later = later
         return CheckinFlowEngine.Reading(
             flow: flow, now: now, status: status, settledAt: settledAt, checkinsKnown: checkinsKnown, online: online, waited: waited,
-            checkins: checkins, records: records, trackers: trackers, entriesByTracker: entriesByTracker, running: running,
+            checkins: checkins, records: records, trackers: trackers, health: health, entriesByTracker: entriesByTracker, running: running,
             partsWritable: partSpace, device: device[engine.checkinId], laterFor: { later["\($0)|\($1)"] ?? [] }, letGo: letGo)
     }
 

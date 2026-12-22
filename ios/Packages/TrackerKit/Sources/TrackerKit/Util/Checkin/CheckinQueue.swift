@@ -3,10 +3,14 @@
 // in what order, and the numbers behind "6 to go" and "Question 3 of 6".
 //
 // WHAT IT NEVER ASKS. Duplicates, a tracker in a space (a public record must
-// never hold its URI), one that is gone, archived, or connected (it logs
-// itself), and a number tracker already logged that day outside the check-in:
-// its day is one entry, so asking again would overwrite it. A counter is the
-// exception: its day is a running count.
+// never hold its URI), one that is gone, archived, or logs itself (connected,
+// or filled in from Apple Health: C-8, C-214), and a number tracker already
+// logged that day outside the check-in: its day is one entry, so asking again
+// would overwrite it. A counter is the exception: its day is a running count.
+//
+// A HEALTH LINK KEPT ON THIS DEVICE isn't in the record, so nothing here can
+// see it. Every caller that has the store passes its trackers through
+// `askable(_:health:)` first.
 //
 // THE DAY is the occurrence's own when there is a record (last night's
 // catch-up is judged on last night), else the day asked about.
@@ -72,6 +76,13 @@ public extension CheckinModel {
         t.substrate == .number && t.tracker.inputMethod == .counter
     }
 
+    /// `trackers` without the ones that fill themselves in here
+    /// (`Connections.logsItself`): `health` is `HealthDeviceStore`'s entries,
+    /// by the tracker's URI.
+    static func askable(_ trackers: [TrackerRef], health: [String: HealthDeviceEntry]) -> [TrackerRef] {
+        health.isEmpty ? trackers : trackers.filter { !Connections.logsItself($0, device: health[$0.uri]) }
+    }
+
     /// The trackers still to ask, in the check-in's order, with the ones put
     /// off (`later`, in the order they were put off) at the end.
     func queueFor(_ c: CheckinDef?, occurrence: OccurrenceRecord?, trackers: [String: TrackerRef],
@@ -129,7 +140,7 @@ extension CheckinModel {
         func holds(_ list: [String]?, _ uri: String) -> Bool { list?.contains { JSText.utf8Equal($0, uri) } ?? false }
         return Self.unique(c?.trackers ?? []).compactMap { uri in
             guard !SpaceURI.isSpace(uri), let t = trackers[uri], !jsTruthy(t.value["archivedAt"]),
-                  !Connections.hasConnection(t) else { return nil }
+                  !Connections.logsItself(t, device: nil) else { return nil }
             var logged = false
             if let date, t.substrate?.usesDayRkey == true {
                 logged = entriesByTracker[uri]?.contains { e in

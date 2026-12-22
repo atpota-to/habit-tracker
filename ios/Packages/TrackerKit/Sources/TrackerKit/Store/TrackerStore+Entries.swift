@@ -192,3 +192,13 @@ extension JSONValue {
         return words.isEmpty ? nil : .string(words)
     }
 }
+
+/// `EntryActions.deleteEntry`'s calls (05 §2.19).
+extension TrackerStore: EntryDeleteActions {
+    public func deleteTimeEntry(_ t: TrackerRef, _ e: EntryRef) { deleteTimeEntry(t, entry: e) }
+    public func deleteListEntry(_ t: TrackerRef, _ e: EntryRef) { deleteListEntry(t, entry: e) }
+    public func deleteRow(_ t: TrackerRef, _ e: EntryRef) { deleteRow(t, entry: e) }
+    public func deleteGameSession(_ t: TrackerRef, _ e: EntryRef) { deleteGameSession(t, session: e) }
+    public func restoreEntry(_ t: TrackerRef, _ e: EntryRef) { restoreEntry(t, entry: e) }
+    public func toggleMilestone(_ t: TrackerRef, _ id: String) { toggleMilestone(t, id: id) }
+}
