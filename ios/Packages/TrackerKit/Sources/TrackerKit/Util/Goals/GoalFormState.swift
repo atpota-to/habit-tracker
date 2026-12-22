@@ -41,7 +41,8 @@ public struct GoalFormState: Sendable, Hashable {
     public private(set) var spanMax: Int
     /// The checkpoint cards' ids.
     public private(set) var rowIDs: StableRowIDs
-    /// The one "Removed Halfway · Undo", which goes with the form.
+    /// The one "Removed Halfway · Undo", which goes with the form, or with the
+    /// plan when the goal stops taking one (its view model drops it).
     public var undo = HeldUndo()
     private var addedOnOpen = false
 
