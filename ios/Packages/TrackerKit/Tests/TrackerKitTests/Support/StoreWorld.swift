@@ -181,6 +181,30 @@ import Testing
         spaces.update { $0.status = .ready; $0.supported = true; $0.reason = nil; $0.personal = StoreVectors.personal }
     }
 
+    // MARK: What this device keeps of an account
+
+    /// The per-account keys of the key-value store, by who writes them.
+    static let accountKeys = ["tracker-checkin-device-", "tracker-checkin-later-", "tracker-home-letgo-", "tracker-spaces-",
+                              "tracker-share-", "tracker-notif-seen-"]
+
+    func seedAccount(_ did: String) {
+        for key in Self.accountKeys { device.kv.setString("{}", forKey: key + did) }
+    }
+
+    /// Those of an account still here.
+    func accountKeys(_ did: String) -> [String] {
+        Self.accountKeys.filter { device.kv.string(forKey: $0 + did) != nil }
+    }
+
+    /// An account's snapshot, as whatever text.
+    func writeSnapshot(_ json: String, for did: String) throws {
+        let url = device.files.snapshot(did: did)
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data(json.utf8).write(to: url)
+    }
+
+    func hasSnapshot(_ did: String) -> Bool { FileManager.default.fileExists(atPath: device.files.snapshot(did: did).path) }
+
     // MARK: What the later items' writers do
 
     /// `createTracker`'s write: in the state, saved, queued.
