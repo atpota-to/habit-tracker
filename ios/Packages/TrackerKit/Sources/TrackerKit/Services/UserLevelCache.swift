@@ -34,4 +34,9 @@ public actor UserLevelCache {
         levels.updateValue(level, forKey: did)
         return level
     }
+
+    /// At an account change, with everything else the session kept of people.
+    public func removeAll() {
+        levels = [:]
+    }
 }
