@@ -1,0 +1,89 @@
+// The frame, as a finger meets it (docs/ios/port/11-screens-home-checkin.md
+// §2.3 to §2.7): the four places and their stacks, a page's Back, a flow's way
+// out, the running clock, and a visitor's pages. The router's own rules are
+// AppRouterTests'; what the screens hold is each screen's.
+
+import XCTest
+
+nonisolated final class ShellTests: XCTestCase {
+    @MainActor private func open(_ arguments: String...) -> XCUIApplication {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-fixture"] + arguments
+        app.launch()
+        return app
+    }
+
+    @MainActor private func place(_ name: String, in app: XCUIApplication) -> XCUIElement { app.tabBars.buttons[name] }
+
+    @MainActor func testAPlaceIsFoundAsItWasLeft() {
+        let app = open("default", "-route", "/settings/invites")
+        XCTAssertTrue(app.staticTexts["Invite friends"].waitForExistence(timeout: 60))
+        XCTAssertTrue(place("You", in: app).isSelected, "a page further in keeps its place selected")
+
+        place("Trackers", in: app).tap()
+        XCTAssertTrue(app.staticTexts["Trackers"].firstMatch.waitForExistence(timeout: 10))
+        XCTAssertTrue(place("Trackers", in: app).isSelected)
+
+        place("You", in: app).tap()
+        XCTAssertTrue(app.staticTexts["Invite friends"].waitForExistence(timeout: 10), "its stack was kept")
+
+        place("You", in: app).tap()
+        XCTAssertTrue(app.staticTexts["Invite friends"].waitForNonExistence(timeout: 10), "pressed again, it goes to its own page")
+    }
+
+    @MainActor func testALinkIsOpenedOverThePageItsBackGoesTo() {
+        let app = open("default", "-route", "/settings/invites")
+        XCTAssertTrue(app.staticTexts["Invite friends"].waitForExistence(timeout: 60))
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Settings"].waitForExistence(timeout: 10))
+        XCTAssertTrue(place("You", in: app).isSelected)
+    }
+
+    @MainActor func testAFlowCoversThePlacesAndItsWayOutLeavesIt() {
+        let app = open("default", "-route", "/trackers/new")
+        let cancel = app.buttons["Cancel"]
+        XCTAssertTrue(cancel.waitForExistence(timeout: 60))
+        XCTAssertFalse(place("Home", in: app).isHittable, "a flow has no tabs")
+        cancel.tap()
+        XCTAssertTrue(cancel.waitForNonExistence(timeout: 10))
+        XCTAssertTrue(place("Home", in: app).waitForExistence(timeout: 10))
+    }
+
+    @MainActor func testTheRunningClockOpensItsTrackerAndStops() {
+        let app = open("legacy-extra")
+        let stop = app.buttons["Stop Reading"]
+        XCTAssertTrue(stop.waitForExistence(timeout: 60))
+        app.buttons["Reading"].firstMatch.tap()
+        XCTAssertTrue(place("Trackers", in: app).wait(for: \.isSelected, toEqual: true, timeout: 10))
+        XCTAssertTrue(stop.waitForNonExistence(timeout: 10), "its own page draws the clock itself")
+
+        place("Home", in: app).tap()
+        XCTAssertTrue(stop.waitForExistence(timeout: 10))
+        stop.tap()
+        XCTAssertTrue(stop.waitForNonExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Logged 42m of Reading"].waitForExistence(timeout: 5))
+    }
+
+    @MainActor func testAVisitorReadsAPageWithTheWayInUnderIt() {
+        let app = open("signed-out", "-route", "/profile/mira.bsky.social")
+        XCTAssertTrue(app.buttons["Create an account"].waitForExistence(timeout: 60))
+        XCTAssertEqual(app.tabBars.count, 0, "none of the places is a visitor's")
+        app.buttons["What is [App name]?"].tap()
+        XCTAssertTrue(app.buttons["What is [App name]?"].waitForNonExistence(timeout: 10))
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(app.buttons["What is [App name]?"].waitForExistence(timeout: 10))
+    }
+
+    @MainActor func testTheFramePassesTheSystemsAudit() throws {
+        for route in ["/", "/settings/invites", "/trackers/new"] {
+            let app = open("legacy-extra", "-route", route)
+            XCTAssertTrue(app.staticTexts.firstMatch.waitForExistence(timeout: 60))
+            try app.performAccessibilityAudit(for: [.elementDetection, .hitRegion, .sufficientElementDescription, .trait]) { issue in
+                XCTContext.runActivity(named: "\(route): \(issue.compactDescription) \(issue.element?.debugDescription ?? "")") { _ in }
+                // The system's own tab bar and its accessory's edges.
+                return issue.element?.elementType == .tabBar
+            }
+        }
+    }
+}

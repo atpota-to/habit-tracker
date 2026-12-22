@@ -45,8 +45,10 @@ nonisolated struct ButtonRowLayout: Layout {
         guard !subviews.isEmpty else { return [] }
         let natural = subviews.map { $0.sizeThatFits(.unspecified).width }
         let taken = natural.reduce(0, +) + spacing * CGFloat(subviews.count - 1)
-        // A `full` button has the lower priority of the two.
-        let fulls = subviews.indices.filter { subviews[$0].priority < 1 }
+        // The ones that take whatever width they are offered: `full`.
+        let fulls = subviews.indices.filter {
+            subviews[$0].sizeThatFits(ProposedViewSize(width: .infinity, height: nil)).width > natural[$0] + 0.5
+        }
         if let offered, taken > offered + 0.5 {
             var y: CGFloat = 0
             return subviews.map { subview in

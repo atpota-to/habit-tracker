@@ -1,0 +1,297 @@
+// The app's parts, built once and kept for the life of the process
+// (docs/ios/port/00-conventions.md §3.15, C-41, C-127; 02-store.md §3.9, §3.10).
+// An account change rebinds the same stores (`StoreSignOut.switchStores`), so
+// no view ever holds one that is gone.
+//
+// `live()` runs from `TrackerApp.init`, before launch finishes: a tapped
+// notification that opened the app is lost to a delegate set any later.
+
+import Foundation
+import Observation
+import TrackerKit
+
+@MainActor final class AppContainer {
+    static let shared: AppContainer = {
+        #if DEBUG
+        if let fixture = PreviewFixture.launch { return .preview(fixture) }
+        #endif
+        return .live()
+    }()
+
+    let config: AppConfig
+    let services: AppServices
+    let auth: AuthSession
+    let store: TrackerStore
+    let spaces: SpaceStore
+    let sync: SyncStatus
+    let toasts: ToastCenter
+    let device: CheckinDeviceStore
+    let notifications: NotificationStore
+    let onboarding: OnboardingState
+    let compose: ComposeRequests
+    let celebrations: CelebrationCenter
+    let support: SupportModel
+    let reminders: ReminderCenter
+    let router: AppRouter
+    let theme: ThemeController
+    let loadErrors: LoadErrorCenter
+    let signOut: StoreSignOut
+    let hub: AccountChangeHub
+    let clocks: ClockActions
+    /// Whose DID each handle a link named turned out to be.
+    let actors: ActorDirectory
+    let clock: any StoreClock
+    let kv: any KeyValueStore
+    let imageSession: URLSession
+
+    private let connectivity: any ConnectivityProvider
+    private var starting: Task<Void, Never>?
+    private var watches: [Task<Void, Never>] = []
+    /// The session the stores were last told of.
+    private var told: Account?
+    private var notificationsReadAt: Date?
+
+    /// What `live()` and `preview(_:)` differ by.
+    struct Parts {
+        var config: AppConfig
+        var transport: any HTTPTransport
+        var tokens: any SessionTokenStore
+        var web: any WebAuthenticator
+        var kv: any KeyValueStore
+        var clock: any StoreClock
+        var ids: any IDSource
+        var connectivity: any ConnectivityProvider
+        var isKnownOffline: @Sendable () -> Bool
+        var outbox: Outbox
+        var snapshots: SnapshotCache
+        /// Whose repo is read and written; nil is the account's own host.
+        var storeServices: (any StoreServices)?
+        /// What pictures are read through.
+        var images = ImageSession.shared
+    }
+
+    init(_ parts: Parts) {
+        config = parts.config
+        kv = parts.kv
+        clock = parts.clock
+        connectivity = parts.connectivity
+        imageSession = parts.images
+        services = AppServices(config: parts.config, transport: parts.transport, tokens: parts.tokens, kv: parts.kv,
+                               clock: parts.clock, ids: parts.ids, isKnownOffline: parts.isKnownOffline)
+        let services = services, tokens = parts.tokens
+
+        // The leaf stores.
+        sync = SyncStatus()
+        toasts = ToastCenter()
+        spaces = SpaceStore()
+        device = CheckinDeviceStore(kv: parts.kv, clock: parts.clock)
+        compose = ComposeRequests()
+        celebrations = CelebrationCenter()
+        onboarding = OnboardingState()
+        loadErrors = LoadErrorCenter()
+        theme = ThemeController(kv: parts.kv)
+        support = SupportModel(service: services.supporters, connectivity: parts.connectivity,
+                               sessionToken: { tokens.token(for: $0) })
+        let store = TrackerStore(services: parts.storeServices ?? LiveStoreServices(
+                                     client: services.client, spaces: services.spaces, identity: services.identity,
+                                     transport: parts.transport, ids: parts.ids, clock: parts.clock),
+                                 outbox: parts.outbox, snapshots: parts.snapshots, kv: parts.kv, sync: sync, toasts: toasts,
+                                 spaces: spaces, device: device, shares: ShareLedger(kv: parts.kv), compose: compose,
+                                 clock: parts.clock, ids: parts.ids, connectivity: parts.connectivity, haptic: Haptics.fire)
+        self.store = store
+        notifications = NotificationStore(kv: parts.kv, connectivity: parts.connectivity) { [weak store] did in
+            // Whom the account has blocked, as far as this device knows.
+            let own = store?.ownBlockRead() ?? (blockedDids: [], localOutgoing: false)
+            return await services.notifications.loadNotificationsResult(did: did, blockedDids: own.blockedDids,
+                                                                        localOutgoing: own.localOutgoing)
+        }
+
+        clocks = ClockActions(store: store, toasts: toasts, clock: parts.clock)
+        actors = ActorDirectory { try await services.identity.resolveHandleToDid($0) }
+
+        // The session, and what changing it does.
+        signOut = StoreSignOut(store: store, spaces: spaces, device: device, notifications: notifications, toasts: toasts,
+                               compose: compose, celebrations: celebrations, onboarding: onboarding)
+        auth = AuthSession(client: services.client, web: parts.web, kv: parts.kv, coordinator: signOut, clock: parts.clock)
+
+        // The shell.
+        let router = AppRouter(overlays: OverlayCenter())
+        self.router = router
+        reminders = ReminderCenter(open: { [weak router] in router?.open(address: $0) })
+        hub = AccountChangeHub()
+        hub[.shell] = router
+        hub[.reminders] = reminders
+        hub[.support] = SupportAccountHandler(support)
+        hub.attach(to: signOut)
+
+        let reminders = reminders, auth = auth
+        device.removeReminders = { await reminders.removeAll() }
+        router.me = { [weak auth] in auth?.session.map { RouteParser.Me(did: $0.did, handle: $0.handle) } }
+        auth.openPath = { [weak router] in router?.open(address: $0) }
+        compose.setHandler { [weak router] in router?.overlays.compose($0) }
+        sync.set(online: parts.connectivity.isOnline)
+    }
+
+    // MARK: Launch
+
+    /// The real app.
+    static func live() -> AppContainer {
+        let log = LogSink.system("store")
+        // Outside its App Group (a build signed without it) the app keeps its
+        // own files, and only the widgets go without.
+        let files = StoreFiles(container: SharedContainer.url() ?? URL.homeDirectory)
+        do {
+            // Before the outbox opens or a snapshot is written: a write cut
+            // short last time leaves a file nothing else would clear away.
+            try files.prepare()
+        } catch {
+            log(.error, "The store's folders weren't made: \(error)")
+        }
+        let network = NetworkMonitor()
+        let container = AppContainer(Parts(
+            config: .infoPlist, transport: URLSessionTransport(), tokens: InMemorySessionTokenStore(), web: NoWebAuthenticator(),
+            kv: UserDefaultsKeyValueStore(suiteName: SharedContainer.groupID), clock: SystemStoreClock(), ids: SystemIDSource(),
+            connectivity: network, isKnownOffline: { network.isKnownOffline }, outbox: openOutbox(files, log),
+            snapshots: SnapshotCache(files: files, log: log)))
+        network.start { [weak container] in container?.connectionChanged(online: $0) }
+        return container
+    }
+
+    /// The queue of unsent writes. One that can't be read is set aside, never
+    /// deleted: it is the only copy of what it holds.
+    private static func openOutbox(_ files: StoreFiles, _ log: LogSink) -> Outbox {
+        do {
+            return try Outbox(log: OutboxLog(url: files.outboxLog))
+        } catch CocoaError.fileReadNoPermission {
+            // The system may start the app before the phone is first unlocked
+            // since it was turned on, when nothing of the account's can be
+            // read. Going on would send nothing and lose what is made next.
+            fatalError("The phone hasn't been unlocked since it was turned on")
+        } catch {
+            log(.error, "The outbox didn't open: \(error)")
+        }
+        let aside = files.outboxLog.deletingPathExtension().appendingPathExtension("unread-\(Int(Date().timeIntervalSince1970)).jsonl")
+        try? FileManager.default.moveItem(at: files.outboxLog, to: aside)
+        do {
+            return try Outbox(log: OutboxLog(url: files.outboxLog))
+        } catch {
+            // Nothing can be written here at all: this launch keeps its queue in a folder of its own.
+            log(.error, "A new outbox didn't open either: \(error)")
+            let temporary = URL.temporaryDirectory.appending(path: "outbox-\(UUID().uuidString).jsonl")
+            guard let outbox = try? Outbox(log: OutboxLog(url: temporary)) else { fatalError("This device can't write a file: \(error)") }
+            return outbox
+        }
+    }
+
+    /// Checks the session, once, and binds the stores to it from then on
+    /// (`useBoot`). The first scene calls it, and a turn in the background,
+    /// which may have no scene.
+    func start() async {
+        if let starting { return await starting.value }
+        let task = Task {
+            follow()
+            await auth.start()
+            bind(Account(auth))
+        }
+        starting = task
+        await task.value
+    }
+
+    /// Whose session it is, as far as the stores care.
+    private struct Account: Equatable {
+        var isReady: Bool
+        var did: String?
+        var handle: String?
+
+        @MainActor init(_ auth: AuthSession) {
+            isReady = auth.isReady
+            did = auth.isAuthenticated ? auth.session?.did : nil
+            handle = auth.session?.handle
+        }
+    }
+
+    private func follow() {
+        let auth = auth
+        watches.append(Task { [weak self] in
+            for await account in Observations({ Account(auth) }) { self?.bind(account) }
+        })
+        watches.append(Task { [weak self] in
+            for await _ in NotificationCenter.default.notifications(named: NSLocale.currentLocaleDidChangeNotification).map({ _ in () }) {
+                self?.store.localeChanged()
+            }
+        })
+    }
+
+    /// Binds the stores while nothing is bound. From one account to another
+    /// they go only through `StoreSignOut.switchStores`, or the one left would
+    /// miss its goodbye.
+    private func bind(_ account: Account) {
+        guard account.isReady, account != told else { return }
+        told = account
+        guard let did = account.did else {
+            // A trip that came back refused: nobody is signed in, and the
+            // stores are still the account's.
+            if store.did != nil { Task { await signOut.sessionEnded() } }
+            return
+        }
+        guard store.did == nil || store.did == did else { return }
+        store.initialize(did: did, handle: account.handle)
+        notifications.initialize(did: did)
+        notificationsReadAt = clock.now()
+    }
+
+    // MARK: The device
+
+    /// The network came or went. The words change first, signed in or out; the
+    /// store reads the account again only when one is bound.
+    func connectionChanged(online: Bool) {
+        sync.set(online: online)
+        store.connectivityChanged(online: online)
+        if online { auth.connectivityRestored() }
+    }
+
+    /// The app is in front again. What was read less than a minute ago isn't
+    /// read again.
+    func becameActive() {
+        store.localeChanged()
+        auth.didBecomeActive()
+        guard store.did != nil else { return }
+        store.foregroundResync()
+        let now = clock.now()
+        if notificationsReadAt.map({ now.timeIntervalSince($0) >= 60 }) ?? true {
+            notificationsReadAt = now
+            Task { await notifications.refresh() }
+        }
+    }
+
+    /// The app is going to the background, where it may be stopped.
+    func enteredBackground() {
+        store.persistNow()
+        Task { await BackgroundTasks.scheduleRefresh() }
+    }
+
+    /// An address the app was handed: a universal link, a push's, a widget's.
+    /// The invite in it is kept first (C-96), and a sign-in's own parameters
+    /// are never read from it.
+    func open(_ url: URL) {
+        let url = CallbackQuery.stripped(url)
+        _ = services.referrals.captureRef(from: url)
+        guard let parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return }
+        let path = parts.percentEncodedPath.isEmpty ? "/" : parts.percentEncodedPath
+        // A shared link's own page (`/s`) names the page it is about.
+        if path == "/s" || path == "/s/" {
+            let query = FormURLEncoding.decodeForm(parts.percentEncodedQuery ?? "")
+            router.open(address: AppLinks(origin: config.webAppURL?.absoluteString).shareDestination(query: query))
+        } else {
+            router.open(address: path + (parts.percentEncodedQuery.map { "?\($0)" } ?? ""))
+        }
+    }
+}
+
+/// Stands where the system's sign-in sheet goes (`ASWebAuthenticator`): says
+/// that signing in isn't there, rather than hanging.
+struct NoWebAuthenticator: WebAuthenticator {
+    func authenticate(url: URL, callback: NativeCallback) async throws -> URL {
+        throw WebAuthError.failed("Signing in isn’t set up in this build.")
+    }
+}

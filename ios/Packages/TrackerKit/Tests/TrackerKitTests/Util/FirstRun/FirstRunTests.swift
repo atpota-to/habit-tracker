@@ -28,6 +28,60 @@ import Testing
         CheckinsValue(raw: ["checkins": .array(checkins.map(JSONValue.object))])
     }
 
+    // MARK: What gets made
+
+    private static let london = JSCalendar(timeZone: TimeZone(identifier: "Europe/London")!)
+    /// Sunday 18 October 2026 at 20:20.
+    private static let evening = london.make(2026, 9, 18, 20, 20)
+
+    private static func seeds(_ ideas: [FirstRunIdea?], _ visibility: [String: TrackerVisibility] = [:], skip: Set<String> = [],
+                              _ system: UnitSystem = .metric) -> [SeedItem] {
+        FirstRun.seedItems(ideas, visibility: visibility, skip: skip, now: evening, system: system, cal: london)
+    }
+
+    /// §5.13.1's seeded fields: what each idea makes, ids aside.
+    private static let seeded: [String: String] = [
+        "idea:running": #"{"name":"Running","prompt":"How far did you run?","color":"brick","inputMethod":"value","dimension":"distance","unit":"m","scale":3,"presets":[{"value":5000000,"op":"set","label":"5 km"},{"value":10000000,"op":"set","label":"10 km"}]}"#,
+        "idea:water": #"{"name":"Water","prompt":"How many glasses of water today?","color":"slate","inputMethod":"counter","scale":0,"unit":"glasses","goal":{"type":"streak","cadence":{"frequency":"daily","timesPerPeriod":8}}}"#,
+        "idea:mood": #"{"name":"Mood","prompt":"How was today, overall?","color":"plum","inputMethod":"rating","scale":0,"rating":{"min":1,"max":5,"labels":["Awful","Low","Okay","Good","Great"]}}"#,
+        "idea:reading": #"{"name":"Reading","prompt":"How long did you read today?","color":"mustard","inputMethod":"clock","categories":["Fiction","Non-fiction"]}"#,
+        "idea:sleep": #"{"name":"Sleep","prompt":"How long did you sleep?","color":"slate","inputMethod":"value","unit":"hrs","scale":1,"goal":{"type":"reach","basis":"value","aggregation":"mean","direction":"increase","targetValue":80}}"#,
+        "idea:meditation": #"{"name":"Meditation","prompt":"Did you meditate today?","color":"moss","inputMethod":"toggle","scale":0,"goal":{"type":"streak","cadence":{"frequency":"daily"}}}"#,
+        "idea:workouts": #"{"name":"Workouts","prompt":"Did you train today?","color":"kraft","inputMethod":"form","fields":[{"key":"exercise","label":"Exercise","type":"text","required":true},{"key":"sets","label":"Sets","type":"number","scale":0},{"key":"reps","label":"Reps","type":"number","scale":0},{"key":"weight","label":"Weight","type":"number","dimension":"mass","unit":"g","scale":1}],"rollups":[{"key":"volume","expr":"sets * reps * weight","label":"Volume","dimension":"mass","unit":"g"}]}"#,
+        "idea:steps": #"{"name":"Steps","prompt":"How many steps today?","color":"brick","inputMethod":"value","unit":"steps","scale":0,"goal":{"type":"reach","basis":"value","aggregation":"mean","direction":"increase","targetValue":8000}}"#,
+        "idea:weight": #"{"name":"Weight","prompt":"What did you weigh this morning?","inputMethod":"value","dimension":"mass","unit":"g","scale":1}"#,
+        "idea:journal": #"{"name":"Journal","prompt":"Anything to write down today?","color":"kraft","inputMethod":"composer"}"#,
+        "idea:stretching": #"{"name":"Stretching","prompt":"Did you stretch today?","color":"moss","inputMethod":"toggle","scale":0,"goal":{"type":"streak","cadence":{"frequency":"daily"}}}"#,
+        "idea:gardening": #"{"name":"Gardening","prompt":"Anything from the garden today?","color":"moss","inputMethod":"note"}"#,
+        "idea:guitar": #"{"name":"Guitar practice","prompt":"How long did you play today?","color":"plum","inputMethod":"clock","categories":[]}"#,
+        "idea:coffee": #"{"name":"Coffee","prompt":"How many cups of coffee today?","color":"kraft","inputMethod":"counter","scale":0,"unit":"cups"}"#,
+        "idea:bluesky": #"{"name":"Bluesky posts","color":"slate","inputMethod":"value","connection":{"collection":"app.bsky.feed.post","metric":"count","connectedAt":"2026-10-18T19:20:00.000Z"},"unit":"posts","scale":0}"#,
+    ]
+
+    /// A measured one stores the same base figures whoever makes it, with no
+    /// unit pinned (D-25).
+    @Test(arguments: UnitSystem.allCases) func whatEachIdeaMakes(_ system: UnitSystem) {
+        #expect(FirstRunIdeas.ideas.count == Self.seeded.count)
+        for idea in FirstRunIdeas.ideas {
+            let made = Self.seeds([idea], [:], system)
+            #expect(made.count == 1 && made.first?.id == idea.id && made.first?.substrate == idea.preset.substrate)
+            #expect(made.first?.fields.withoutRowIDs == StoreVectors.object(Self.seeded[idea.id] ?? "{}"), "\(idea.id)")
+        }
+    }
+
+    @Test func eachPickIsMadeOnce() {
+        let items = Self.seeds(Self.four + Self.ideas("bluesky", "weight", "running") + [nil],
+                               ["idea:running": .public, "idea:mood": .unlisted], skip: ["idea:reading"])
+        #expect(items.map(\.id) == ["idea:running", "idea:water", "idea:mood", "idea:bluesky", "idea:weight"])
+        #expect(items.map { $0.fields["visibility"] } == ["public", nil, "unlisted", nil, nil])
+        #expect(items.allSatisfy { $0.fields["name"] != nil && $0.fields["$type"] == nil && $0.fields["createdAt"] == nil })
+        #expect(Self.seeds([]).isEmpty && Self.seeds(Self.four, skip: Set(Self.four.map(\.id))).isEmpty)
+        // One typed in is a yes or no with no question of its own.
+        let typed = Self.seeds([FirstRunIdeas.customIdea("Pottery class")])
+        #expect(typed.first?.id == "custom:pottery class" && typed.first?.substrate == .number)
+        #expect(typed.first?.fields["name"] == "Pottery class" && typed.first?.fields["inputMethod"] == "toggle")
+    }
+
     // MARK: Which check-in asks what
 
     @Test func theTwoCheckins() {
