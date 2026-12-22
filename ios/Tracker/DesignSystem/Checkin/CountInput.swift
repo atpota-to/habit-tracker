@@ -21,6 +21,7 @@ struct CountInput: View {
     private let surface: InputSurface
     private let color: TrackerLabel?
     private let onLog: ((Double) -> Void)?
+    private let onTyping: ((Double?) -> Void)?
 
     /// What is being typed; `nil` until something is.
     @State private var typed: String?
@@ -36,12 +37,13 @@ struct CountInput: View {
     ///   - color: The colour of the picks and Log on a page.
     ///   - onLog: What Log does with the count; `nil`, where a press on plus is
     ///     the log, draws no Log.
+    ///   - onTyping: Told the count being typed, as `AmountInput`'s is.
     init(
         value: Binding<Double>, range: ClosedRange<Double>? = nil, step: Double = 1, unit: String? = nil,
         target: String? = nil, label: String, picks: [PickOption<Double>] = [],
         picksLabel: String = DesignStrings.quickPicks, logLabel: String? = nil, lessLabel: String = DesignStrings.oneLess,
         moreLabel: String = DesignStrings.oneMore, surface: InputSurface = .card, color: TrackerLabel? = nil,
-        onLog: ((Double) -> Void)? = nil
+        onLog: ((Double) -> Void)? = nil, onTyping: ((Double?) -> Void)? = nil
     ) {
         _value = value
         model = StepperModel(step: step, decimals: nil, range: range)
@@ -56,6 +58,7 @@ struct CountInput: View {
         self.surface = surface
         self.color = color
         self.onLog = onLog
+        self.onTyping = onTyping
     }
 
     var body: some View {
@@ -84,6 +87,7 @@ struct CountInput: View {
         }
         .modifier(InputColor(color: color))
         .haptic(.select, trigger: changes)
+        .onChange(of: typed) { onTyping?(model.committed(typed)) }
     }
 
     /// Keeps what is being typed, and says what the value then is.

@@ -72,4 +72,9 @@ struct AppServices {
     func spaces(of did: String) -> SpaceService {
         SpaceService(agent: client.agent(as: did), client: client, cache: spaceSupport, ids: ids, clock: clock)
     }
+
+    /// One account's pictures: every upload goes as that one, as above.
+    func images(of did: String) -> ImageService {
+        ImageService(agent: client.agent(as: did), identity: identity, clock: clock)
+    }
 }
