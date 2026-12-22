@@ -9,7 +9,7 @@ struct RouteDestination: View {
     let route: AppRoute
 
     var body: some View {
-        screen.environment(\.appRoute, route)
+        screen.pageEnd().environment(\.appRoute, route)
     }
 
     @ViewBuilder private var screen: some View {

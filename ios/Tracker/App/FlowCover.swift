@@ -10,6 +10,7 @@ import TrackerKit
 struct FlowCover: View {
     @Environment(AppRouter.self) private var router
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.pageEdges) private var edges
     /// Drawn while the cover goes down, when the router holds none.
     @State private var last: FlowRoute?
 
@@ -18,6 +19,7 @@ struct FlowCover: View {
             if let flow = router.flow ?? last { FlowScreen(flow: flow) }
         }
         .environment(\.isInFlow, true)
+        .environment(\.mainColumnFrame, edges?.flowColumn)
         .animation(reduceMotion ? nil : Motion.step, value: router.flow?.isSummary)
         .onChange(of: router.flow, initial: true) { _, flow in if let flow { last = flow } }
     }
@@ -81,6 +83,5 @@ private struct AppSheets: ViewModifier {
         content
             .overlayHost(isInFront: isInFront)
             .legalSheet(config, isInFront: isInFront)
-            .toastHost(isInFront: isInFront)
     }
 }

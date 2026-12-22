@@ -24,37 +24,70 @@ struct OverlayHost: ViewModifier {
             // The one swiped away, not one that took its place.
             if next == nil, let shown { overlays.close(shown.id) }
         })) { overlay in
-            OverlaySheet(overlay: overlay) { overlays.close(overlay.id) }
+            OverlaySheet(overlay: overlay, overlays: overlays)
         }
     }
 }
 
 private struct OverlaySheet: View {
     let overlay: AppOverlay
-    let close: () -> Void
+    let overlays: OverlayCenter
+    @Environment(TrackerStore.self) private var store
+    @State private var detent: PresentationDetent?
 
     var body: some View {
         sheet
-            .presentationDragIndicator(.visible)
-            .presentationCornerRadius(Radius.sheet)
-            .presentationSizing(.form)
+            // Over the scaffold's own, which are as tall as what is in it: these
+            // hold still while a list loads or the keyboard comes. The rest of
+            // how a sheet sits is the scaffold's.
+            .presentationDetents(detents, selection: Binding { detent ?? startsAt } set: { detent = $0 })
+            .marksSheet()
     }
+
+    private func close() { overlays.close(overlay.id) }
 
     @ViewBuilder private var sheet: some View {
         switch overlay.payload {
         case .log(let trackerUri, let date, let rkey, let edit):
             LogSheet(trackerUri: trackerUri, date: date, rkey: rkey, edit: edit, close: close)
-                .presentationDetents([.medium, .large])
         case .compose(let payload):
-            ComposerSheet(payload: payload, close: close).presentationDetents([.large])
+            ComposerSheet(payload: payload, isOpen: { overlays.open.contains { $0.id == overlay.id } }, close: close)
         case .report(let target):
-            ReportSheet(target: target, close: close).presentationDetents([.large])
+            ReportSheet(target: target, close: close)
         case .importFile(let trackerUri):
-            ImportSheet(trackerUri: trackerUri, close: close).presentationDetents([.large])
+            ImportSheet(trackerUri: trackerUri, close: close)
         case .accounts(let intent):
-            AccountsSheet(intent: intent, close: close).presentationDetents([.medium, .large])
+            AccountsSheet(intent: intent, close: close)
         case .library(let trackerUri, let uri, let film):
-            LibrarySheet(trackerURI: trackerUri, uri: uri, film: film, close: close).presentationDetents([.large])
+            LibrarySheet(trackerURI: trackerUri, uri: uri, film: film, close: close)
+        }
+    }
+
+    // MARK: Heights
+
+    private var detents: Set<PresentationDetent> {
+        switch overlay.payload {
+        case .log, .accounts: [.medium, .large]
+        case .compose, .report, .importFile, .library: [.large]
+        }
+    }
+
+    private var startsAt: PresentationDetent {
+        switch overlay.payload {
+        case .log(let trackerUri, _, _, _): startsTall(trackerUri) ? .large : .medium
+        // Add an account has the keyboard up.
+        case .accounts(let intent): intent == .add ? .large : .medium
+        case .compose, .report, .importFile, .library: .large
+        }
+    }
+
+    /// A journal, a form and a session have more to fill in than half a screen
+    /// holds.
+    private func startsTall(_ trackerUri: String?) -> Bool {
+        guard let trackerUri else { return false }
+        switch store.trackers.first(where: { $0.uri == trackerUri })?.substrate {
+        case .list, .dataset, .time: return true
+        case .number, .game, .project, nil: return false
         }
     }
 }
