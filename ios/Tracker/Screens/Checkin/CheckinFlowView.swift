@@ -129,11 +129,7 @@ private struct CheckinCards: View {
     @Environment(\.layoutMode) private var layout
     @Environment(\.keyboardHintsVisible) private var hintsVisible
     @Environment(\.storeClock) private var clock
-    /// The page's, whether or not the keyboard is over it.
     @State private var size = CGSize.zero
-    /// What the keyboard leaves of it.
-    @State private var clearHeight: CGFloat = 0
-    @State private var inputHeight: CGFloat = 0
 
     private var isPad: Bool { layout == .desktop }
     private var engine: CheckinFlowEngine { session.engine }
@@ -141,45 +137,22 @@ private struct CheckinCards: View {
 
     var body: some View {
         let ask = CheckinCardAsk(session, current, desktop: isPad)
-        ScrollViewReader { scroll in
-            ScrollView {
-                Group {
-                    if isPad { pad(ask) } else { phone(ask) }
-                }
-                // A scroll view is as wide as what is in it, and its width says
-                // whether the side columns fit.
-                .frame(maxWidth: .infinity, minHeight: size.height)
+        ScrollView {
+            Group {
+                if isPad { pad(ask) } else { phone(ask) }
             }
-            .scrollBounceBehavior(.basedOnSize)
-            .scrollDismissesKeyboard(.interactively)
-            // A field being typed in stands clear of the keyboard.
-            .contentMargins(.bottom, isTyping ? Space.s3 : 0, for: .scrollContent)
-            .background {
-                // The card keeps its height while the keyboard is up.
-                Color.clear.ignoresSafeArea(.keyboard).onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
-                Color.clear.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { clearHeight = $0 }
-            }
-            .task(id: isTyping) { await showInput(scroll) }
+            // A scroll view is as wide as what is in it, and its width says
+            // whether the side columns fit.
+            .frame(maxWidth: .infinity, minHeight: size.height)
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .scrollDismissesKeyboard(.interactively)
+        .background {
+            // The card keeps its height while the keyboard is up.
+            Color.clear.ignoresSafeArea(.keyboard).onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
         }
         .shortcuts(keys(ask), isEnabled: session.noteItem == nil)
     }
-
-    // MARK: The keyboard
-
-    private var isTyping: Bool { clearHeight > 0 && size.height - clearHeight > 80 }
-
-    /// A number pad has no Return, so what logs the answer comes up over the
-    /// keyboard with the field. A form's rows are too tall for that: there the
-    /// system shows the field.
-    private func showInput(_ scroll: ScrollViewProxy) async {
-        guard isTyping, inputHeight > 0, inputHeight + Space.s3 <= clearHeight else { return }
-        // The system scrolls to the field as the keyboard comes; this is after.
-        try? await Task.sleep(for: .milliseconds(120))
-        guard !Task.isCancelled else { return }
-        withAnimation(Motion.quick) { scroll.scrollTo(CardPart.input, anchor: .bottom) }
-    }
-
-    private enum CardPart { case input }
 
     // MARK: iPhone
 
@@ -268,8 +241,6 @@ private struct CheckinCards: View {
             context: context
         ) { _ in
             CheckinCardInput(ask: ask)
-                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { inputHeight = $0 }
-                .background { Color.clear.id(CardPart.input) }
         }
         .id("\(item.uri):\(item.status)")
     }
