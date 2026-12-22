@@ -43,7 +43,7 @@ struct SettingsRowsView: View {
     @Environment(\.storeClock) private var clock
 
     var body: some View {
-        Rows(
+        SettingRowSections(
             layout: layout, full: full, supporterInHead: supporterInHead, handleInHead: handleInHead,
             model: SettingsRowsViewModel(.init(
                 store: store, spaces: spaces, device: device, notifications: notifications, onboarding: onboarding, support: support,
@@ -52,7 +52,7 @@ struct SettingsRowsView: View {
     }
 }
 
-private struct Rows: View {
+private struct SettingRowSections: View {
     let layout: SettingsRowsView.Arrangement
     let full: Bool
     let supporterInHead: Bool
