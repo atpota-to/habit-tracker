@@ -397,11 +397,12 @@ public enum TrackerSettings {
     public static func rollupDetail(_ rollup: RollupDef?, fields: [FieldDef]) -> String {
         let expr = Analytics.truthyString(rollup?.raw["expr"]) ?? ""
         var names: [String: String] = [:]
+        // `/[a-z0-9_]+/gi`: each run of ASCII letters, digits and `_` is a key,
+        // so a column whose key isn't ASCII text is never named.
         for f in fields {
-            let key = f.raw["key"]
-            names[jsString(key)] = jsTruthy(f.raw["label"]) ? jsString(f.raw["label"]) : jsString(key)
+            guard case .string(let key)? = f.raw["key"], key.utf8.allSatisfy({ $0 < 0x80 }) else { continue }
+            names[key] = Analytics.truthyString(f.raw["label"]) ?? key
         }
-        // `/[a-z0-9_]+/gi`: each run of ASCII letters, digits and `_` is a key.
         var out = "", word = ""
         func flush() {
             guard !word.isEmpty else { return }
@@ -426,27 +427,38 @@ public enum TrackerSettings {
 
     /// `categoryRows(tracker, entries, now)`: a row per category, in the
     /// tracker's order. Sessions with none are counted apart, never invented
-    /// as a category. A session is a category's by its code units, as the JS's
-    /// Map has it: "Café" composed and decomposed are two.
+    /// as a category.
     public static func categoryRows(_ t: TrackerRef?, _ entries: [EntryRef], now: Date, cal: JSCalendar) -> CategoryRows {
         let from = cal.dayKey(cal.addingDays(-6, to: cal.startOfDay(now)))
         var all: [[UInt8]: Int] = [:], week: [[UInt8]: Double] = [:]
         var weekTotal = 0.0
         for e in entries {
-            let label = Array((Analytics.truthyString(e.value["choice"]) ?? "").utf8)
-            all[label, default: 0] += 1
+            let choice = e.value["choice"], label = labelKey(jsTruthy(choice) ? choice : .string(""))
+            if let label { all[label, default: 0] += 1 }
             guard !Analytics.precedes(e.value["date"]?.stringValue ?? "", from) else { continue }
             let seconds = Analytics.numberOr0(e.value["value"])
-            week[label, default: 0] += seconds
+            if let label { week[label, default: 0] += seconds }
             weekTotal += seconds
         }
-        let rows = (t?.value["categories"]?.arrayValue ?? []).map(jsString).map { label in
-            let units = Array(label.utf8), seconds = week[units] ?? 0
-            return CategoryRow(label: label, sessions: all[units] ?? 0, seconds: seconds,
+        let rows = (t?.value["categories"]?.arrayValue ?? []).map { category in
+            let key = labelKey(category), seconds = key.flatMap { week[$0] } ?? 0
+            return CategoryRow(label: jsString(category), sessions: key.flatMap { all[$0] } ?? 0, seconds: seconds,
                                pct: weekTotal == 0 ? 0 : seconds / weekTotal)
         }
         return CategoryRows(rows: rows, weekTotal: weekTotal, uncategorised: all[[]] ?? 0,
                             uncategorisedSeconds: week[[]] ?? 0)
+    }
+
+    /// A category's key as the JS's Map has it: text is its code units ("Café"
+    /// composed and decomposed are two), another app's number or boolean is
+    /// never the text it prints as (0xFF is in no UTF-8), and a list or an
+    /// object is nobody's: nil.
+    private static func labelKey(_ v: JSONValue?) -> [UInt8]? {
+        switch v {
+        case .string(let s)?: Array(s.utf8)
+        case .array?, .object?: nil
+        default: [0xFF] + jsString(v).utf8
+        }
     }
 
     // MARK: Is this the same goal

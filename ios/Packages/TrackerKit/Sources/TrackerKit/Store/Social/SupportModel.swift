@@ -59,11 +59,24 @@ public enum SupportVerifyOutcome: Sendable, Hashable {
     /// The token requests under way, by DID.
     @ObservationIgnored private var asking: [String: Request] = [:]
     @ObservationIgnored private var lastRequest = 0
-    /// What the backend has said this session of each subscription, by its
-    /// original transaction: the account it counts for, and those it doesn't.
-    /// One without a token can't be told apart any other way after a switch.
-    @ObservationIgnored private var holders: [String: String] = [:]
-    @ObservationIgnored private var refusals: [String: Set<String>] = [:]
+    /// What the backend has said this session of each subscription: the account
+    /// it counts for, and those it doesn't. One without a token can't be told
+    /// apart any other way after a switch.
+    @ObservationIgnored private var holders: [Purchase: String] = [:]
+    @ObservationIgnored private var refusals: [Purchase: Set<String>] = [:]
+
+    /// A subscription as the backend answers for it. A new start after a lapse
+    /// keeps the original transaction but carries the token of the account that
+    /// bought it, so an answer about the one before says nothing of it.
+    private struct Purchase: Hashable {
+        let originalTransactionID: String
+        let token: String?
+
+        init(_ s: AppStoreSubscription) {
+            originalTransactionID = s.originalTransactionID
+            token = s.appAccountToken?.lowercased()
+        }
+    }
 
     /// A call under way, which others wait for rather than sending their own.
     /// Its answer counts only while it is still the one kept here.
@@ -110,9 +123,13 @@ public enum SupportVerifyOutcome: Sendable, Hashable {
     /// here as well as by the sheet.
     private func placeSubscription() {
         guard let did, case .subscription(let s) = store else { return }
-        let id = s.originalTransactionID
-        linkedElsewhere = holders[id].map { $0 != did } ?? refusals[id, default: []].contains(did)
+        linkedElsewhere = isKnownElsewhere(Purchase(s), from: did)
         if s.appAccountToken != nil { wantToken() }
+    }
+
+    /// Whether the backend has said that a subscription isn't `did`'s.
+    private func isKnownElsewhere(_ purchase: Purchase, from did: String) -> Bool {
+        holders[purchase].map { $0 != did } ?? refusals[purchase, default: []].contains(did)
     }
 
     public func offersChanged(_ reading: SupportOffersReading) {
@@ -239,21 +256,24 @@ public enum SupportVerifyOutcome: Sendable, Hashable {
         let answer = await service.verifyAppStore(token: await sessionToken(did), signedTransaction: s.signedTransaction,
                                                   signedRenewalInfo: s.signedRenewalInfo)
         let active = did == self.did
-        let id = s.originalTransactionID
+        let purchase = Purchase(s)
+        // The App Store may hold another subscription by now, which this
+        // answer says nothing about.
+        let held = if case .subscription(let now) = store { Purchase(now) } else { purchase }
         switch answer {
         case .supporter(let info):
-            holders[id] = did
+            holders[purchase] = did
             if active {
                 answered(info)
-                linkedElsewhere = false
+                linkedElsewhere = isKnownElsewhere(held, from: did)
                 // A status read sent before this answer may not count the purchase.
                 if reading != nil { endRead() }
             }
             return .verified
         case .otherAccount:
-            refusals[id, default: []].insert(did)
-            if holders[id] == did { holders[id] = nil }
-            if active { linkedElsewhere = true }
+            refusals[purchase, default: []].insert(did)
+            if holders[purchase] == did { holders[purchase] = nil }
+            if active { linkedElsewhere = isKnownElsewhere(held, from: did) }
             return .otherAccount
         case .rejected:
             return .rejected
