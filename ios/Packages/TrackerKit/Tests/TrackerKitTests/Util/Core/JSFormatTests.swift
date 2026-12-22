@@ -191,7 +191,9 @@ import Testing
         #expect(thai.contains("2569"), "th_TH: \(thai)")
         #expect(DateWords.webLocale(Locale(identifier: "ar_EG@numbers=latn;calendar=islamic")).identifier == "ar_EG@numbers=latn")
         #expect(DateWords.webLocale(Locale(identifier: "en_US@calendar=japanese")).identifier == "en_US")
-        #expect(DateWords.webLocale(Locale(identifier: "ja-JP-u-ca-japanese-nu-latn-x-foo")).identifier == "ja-JP-u-nu-latn-x-foo")
+        // Darwin spells the numbering system `Latn`; BCP 47 ignores case.
+        let subtagged = DateWords.webLocale(Locale(identifier: "ja-JP-u-ca-japanese-nu-latn-x-foo")).identifier
+        #expect(subtagged.lowercased() == "ja-jp-u-nu-latn-x-foo")
         #expect(DateWords.webLocale(Locale(identifier: "en-US-u-ca-buddhist")).identifier == "en-US")
         #expect(DateWords.webLocale(Self.enGB).identifier == "en_GB")
     }

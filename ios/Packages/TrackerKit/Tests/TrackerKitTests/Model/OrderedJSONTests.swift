@@ -179,6 +179,18 @@ import Testing
         #expect(throws: Never.self) { try parse(ok) }
         let deep = String(repeating: "[", count: 513) + String(repeating: "]", count: 513)
         #expect(throws: OrderedJSON.ParseError.self) { try parse(deep) }
+        let deepObject = String(repeating: #"{"a":"#, count: 512) + "1" + String(repeating: "}", count: 512)
+        #expect(throws: OrderedJSON.ParseError.self) { try parse(deepObject) }
+    }
+
+    /// The deepest value it reads also prints, converts and goes back on this
+    /// thread: Darwin gives a secondary thread 512 KB, Linux 8 MB.
+    @Test func deepestValueFitsASecondaryThread() throws {
+        let doc = String(repeating: #"{"a":["#, count: 255) + "1" + String(repeating: "]}", count: 255)
+        let value = try parse(doc)
+        #expect(value.stringify() == doc)
+        #expect(OrderedJSON(value.json) == value)
+        #expect(value.stringify(indent: 2).hasPrefix("{\n  \"a\": [\n    {"))
     }
 
     @Test func fromJSONValueOrder() {

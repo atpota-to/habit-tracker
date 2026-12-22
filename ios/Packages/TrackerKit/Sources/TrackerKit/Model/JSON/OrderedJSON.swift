@@ -62,7 +62,7 @@ public enum OrderedJSON: Sendable, Hashable {
         var reader = Reader(bytes: Array(data))
         if reader.bytes.starts(with: [0xEF, 0xBB, 0xBF]) { reader.at = 3 }
         reader.skipSpace()
-        let value = try reader.value(depth: 0)
+        let value = try reader.value()
         reader.skipSpace()
         guard reader.at == reader.bytes.count else { throw reader.fail("Unexpected data after the JSON value") }
         return value
@@ -71,31 +71,86 @@ public enum OrderedJSON: Sendable, Hashable {
     /// An unordered `JSONValue` in a fixed order: array-index keys ascending,
     /// then the rest in UTF-16 code-unit order (JS's default `sort`).
     public init(_ value: JSONValue) {
-        switch value {
-        case .null: self = .null
-        case .bool(let b): self = .bool(b)
-        case .int(let i): self = .int(i)
-        case .double(let d): self = .double(d)
-        case .string(let s): self = .string(s)
-        case .array(let a): self = .array(a.map(OrderedJSON.init))
-        case .object(let o):
-            let keys = o.keys.sorted(by: OrderedJSON.keyPrecedes)
-            self = .object(keys.map { Member($0, OrderedJSON(o[$0]!)) })
-        }
+        self = OrderedJSON.convert(value, read: { (value: JSONValue) -> Node<JSONValue, OrderedJSON> in
+            switch value {
+            case .null: return .leaf(.null)
+            case .bool(let b): return .leaf(.bool(b))
+            case .int(let i): return .leaf(.int(i))
+            case .double(let d): return .leaf(.double(d))
+            case .string(let s): return .leaf(.string(s))
+            case .array(let a): return .array(a)
+            case .object(let o):
+                let keys = o.keys.sorted(by: OrderedJSON.keyPrecedes)
+                return .object(keys: keys, values: keys.map { o[$0]! })
+            }
+        }, array: { .array($0) }, object: { keys, values in
+            .object(zip(keys, values).map { Member($0, $1) })
+        })
     }
 
     /// The value without its order (a repeated or canonically equal key keeps
     /// the last value).
     public var json: JSONValue {
-        switch self {
-        case .null: .null
-        case .bool(let b): .bool(b)
-        case .int(let i): .int(i)
-        case .double(let d): .double(d)
-        case .string(let s): .string(s)
-        case .array(let a): .array(a.map(\.json))
-        case .object(let members):
-            .object(JSONObject(members.map { ($0.key, $0.value.json) }, uniquingKeysWith: { _, last in last }))
+        OrderedJSON.convert(self, read: { (value: OrderedJSON) -> Node<OrderedJSON, JSONValue> in
+            switch value {
+            case .null: return .leaf(.null)
+            case .bool(let b): return .leaf(.bool(b))
+            case .int(let i): return .leaf(.int(i))
+            case .double(let d): return .leaf(.double(d))
+            case .string(let s): return .leaf(.string(s))
+            case .array(let a): return .array(a)
+            case .object(let members): return .object(keys: members.map(\.key), values: members.map(\.value))
+            }
+        }, array: { .array($0) }, object: { keys, values in
+            .object(JSONObject(zip(keys, values), uniquingKeysWith: { _, last in last }))
+        })
+    }
+
+    private enum Node<From, To> {
+        case leaf(To)
+        case array([From])
+        case object(keys: [String], values: [From])
+    }
+
+    /// A container `convert` has not finished (`keys` nil: an array).
+    private struct Open<From, To> {
+        var keys: [String]?
+        var values: [From]
+        var built: [To] = []
+    }
+
+    /// One JSON tree into another, children first. Like the reader and the
+    /// writer it keeps the open containers in an array, not on the call stack:
+    /// a Darwin secondary thread has 512 KB, too little for the deepest value
+    /// `parse` reads.
+    private static func convert<From, To>(
+        _ root: From, read: (From) -> Node<From, To>, array: ([To]) -> To, object: ([String], [To]) -> To
+    ) -> To {
+        var open: [Open<From, To>] = []
+        var next = root
+        while true {
+            var done: To
+            switch read(next) {
+            case .leaf(let leaf): done = leaf
+            case .array(let values):
+                if let first = values.first { open.append(Open(keys: nil, values: values)); next = first; continue }
+                done = array([])
+            case .object(let keys, let values):
+                if let first = values.first { open.append(Open(keys: keys, values: values)); next = first; continue }
+                done = object([], [])
+            }
+            // Hand the finished value up, closing every container it completes.
+            while true {
+                guard !open.isEmpty else { return done }
+                let top = open.count - 1
+                open[top].built.append(done)
+                if open[top].built.count < open[top].values.count {
+                    next = open[top].values[open[top].built.count]
+                    break
+                }
+                let full = open.removeLast()
+                done = if let keys = full.keys { object(keys, full.built) } else { array(full.built) }
+            }
         }
     }
 
@@ -120,41 +175,57 @@ public enum OrderedJSON: Sendable, Hashable {
     public func stringify(indent: Int = 0) -> String {
         var out = ""
         let gap = String(repeating: " ", count: max(0, min(indent, 10)))
-        write(into: &out, gap: gap, current: "")
-        return out
-    }
-
-    private func write(into out: inout String, gap: String, current: String) {
-        switch self {
-        case .null: out += "null"
-        case .bool(let b): out += b ? "true" : "false"
-        case .int(let i): out += String(i)
-        case .double(let d): out += d.isFinite ? jsNumberString(d) : "null"
-        case .string(let s): OrderedJSON.quote(s, into: &out)
-        case .array(let elements):
-            if elements.isEmpty { out += "[]"; return }
-            let inner = current + gap
-            out += "["
-            for (i, element) in elements.enumerated() {
-                if i > 0 { out += "," }
-                if !gap.isEmpty { out += "\n" + inner }
-                element.write(into: &out, gap: gap, current: inner)
+        // The containers still open are kept here, not on the call stack: a
+        // Darwin secondary thread has 512 KB, too little for a deep value.
+        var open: [(container: OrderedJSON, next: Int)] = []
+        var current: OrderedJSON? = self
+        while true {
+            if let value = current {
+                current = nil
+                switch value {
+                case .null: out += "null"
+                case .bool(let b): out += b ? "true" : "false"
+                case .int(let i): out += String(i)
+                case .double(let d): out += d.isFinite ? jsNumberString(d) : "null"
+                case .string(let s): OrderedJSON.quote(s, into: &out)
+                case .array(let elements):
+                    out += "["
+                    if elements.isEmpty { out += "]" } else { open.append((value, 0)) }
+                case .object(let members):
+                    out += "{"
+                    if members.isEmpty { out += "}" } else { open.append((value, 0)) }
+                }
             }
-            if !gap.isEmpty { out += "\n" + current }
-            out += "]"
-        case .object(let members):
-            if members.isEmpty { out += "{}"; return }
-            let inner = current + gap
-            out += "{"
-            for (i, member) in members.enumerated() {
-                if i > 0 { out += "," }
-                if !gap.isEmpty { out += "\n" + inner }
-                OrderedJSON.quote(member.key, into: &out)
+            guard let (container, next) = open.last else { return out }
+            let count: Int, close: String
+            switch container {
+            case .array(let elements): (count, close) = (elements.count, "]")
+            case .object(let members): (count, close) = (members.count, "}")
+            default: return out
+            }
+            if next == count {
+                open.removeLast()
+                newline(open.count)
+                out += close
+                continue
+            }
+            if next > 0 { out += "," }
+            newline(open.count)
+            open[open.count - 1].next = next + 1
+            switch container {
+            case .array(let elements): current = elements[next]
+            case .object(let members):
+                OrderedJSON.quote(members[next].key, into: &out)
                 out += gap.isEmpty ? ":" : ": "
-                member.value.write(into: &out, gap: gap, current: inner)
+                current = members[next].value
+            default: break
             }
-            if !gap.isEmpty { out += "\n" + current }
-            out += "}"
+        }
+
+        func newline(_ level: Int) {
+            guard !gap.isEmpty else { return }
+            out += "\n"
+            for _ in 0..<level { out += gap }
         }
     }
 
@@ -232,19 +303,102 @@ private struct Reader {
         while let b = peek, b == 0x20 || b == 0x09 || b == 0x0A || b == 0x0D { at += 1 }
     }
 
-    mutating func value(depth: Int) throws -> OrderedJSON {
-        guard depth < Reader.maxDepth else { throw fail("Nesting deeper than \(Reader.maxDepth)") }
-        guard let b = peek else { throw fail("Unexpected end of input") }
-        switch b {
-        case UInt8(ascii: "{"): return try object(depth: depth)
-        case UInt8(ascii: "["): return try array(depth: depth)
-        case UInt8(ascii: "\""): return .string(try string())
-        case UInt8(ascii: "t"): try literal("true"); return .bool(true)
-        case UInt8(ascii: "f"): try literal("false"); return .bool(false)
-        case UInt8(ascii: "n"): try literal("null"); return .null
-        case UInt8(ascii: "-"), UInt8(ascii: "0")...UInt8(ascii: "9"): return try number()
-        default: throw fail("Unexpected character")
+    /// A container still open: an object with the member name its next value
+    /// goes under, or an array.
+    private enum Frame {
+        case object(members: [OrderedJSON.Member], position: [[UInt8]: Int], key: String)
+        case array([OrderedJSON])
+    }
+
+    /// One value. The open containers are kept in `frames`, never on the call
+    /// stack: a secondary thread has 512 KB on Darwin, and one call per level
+    /// overran it well before `maxDepth`.
+    mutating func value() throws -> OrderedJSON {
+        var frames: [Frame] = []
+        next: while true {
+            guard frames.count < Reader.maxDepth else { throw fail("Nesting deeper than \(Reader.maxDepth)") }
+            guard let b = peek else { throw fail("Unexpected end of input") }
+            var done: OrderedJSON
+            switch b {
+            case UInt8(ascii: "{"):
+                at += 1
+                skipSpace()
+                if peek == UInt8(ascii: "}") {
+                    at += 1
+                    done = .object([])
+                } else {
+                    frames.append(.object(members: [], position: [:], key: try memberName()))
+                    continue next
+                }
+            case UInt8(ascii: "["):
+                at += 1
+                skipSpace()
+                if peek == UInt8(ascii: "]") {
+                    at += 1
+                    done = .array([])
+                } else {
+                    frames.append(.array([]))
+                    continue next
+                }
+            case UInt8(ascii: "\""): done = .string(try string())
+            case UInt8(ascii: "t"): try literal("true"); done = .bool(true)
+            case UInt8(ascii: "f"): try literal("false"); done = .bool(false)
+            case UInt8(ascii: "n"): try literal("null"); done = .null
+            case UInt8(ascii: "-"), UInt8(ascii: "0")...UInt8(ascii: "9"): done = try number()
+            default: throw fail("Unexpected character")
+            }
+            // `done` goes into the innermost open container; one that closes
+            // here is the next `done`.
+            while let frame = frames.popLast() {
+                skipSpace()
+                switch frame {
+                case .object(var members, var position, let key):
+                    let id = Array(key.utf8)
+                    if let i = position[id] {
+                        members[i].value = done
+                    } else {
+                        position[id] = members.count
+                        members.append(OrderedJSON.Member(key, done))
+                    }
+                    switch peek {
+                    case UInt8(ascii: ","):
+                        at += 1
+                        skipSpace()
+                        frames.append(.object(members: members, position: position, key: try memberName()))
+                        continue next
+                    case UInt8(ascii: "}"):
+                        at += 1
+                        done = .object(OrderedJSON.jsOrdered(members))
+                    default: throw fail("Expected ',' or '}'")
+                    }
+                case .array(var elements):
+                    elements.append(done)
+                    switch peek {
+                    case UInt8(ascii: ","):
+                        at += 1
+                        skipSpace()
+                        frames.append(.array(elements))
+                        continue next
+                    case UInt8(ascii: "]"):
+                        at += 1
+                        done = .array(elements)
+                    default: throw fail("Expected ',' or ']'")
+                    }
+                }
+            }
+            return done
         }
+    }
+
+    /// `"name" :`, up to its value.
+    mutating func memberName() throws -> String {
+        guard peek == UInt8(ascii: "\"") else { throw fail("Expected a member name") }
+        let key = try string()
+        skipSpace()
+        guard peek == UInt8(ascii: ":") else { throw fail("Expected ':'") }
+        at += 1
+        skipSpace()
+        return key
     }
 
     mutating func literal(_ word: String) throws {
@@ -254,54 +408,6 @@ private struct Reader {
             throw fail("Unexpected token")
         }
         at += count
-    }
-
-    mutating func object(depth: Int) throws -> OrderedJSON {
-        at += 1   // {
-        var members: [OrderedJSON.Member] = []
-        var position: [[UInt8]: Int] = [:]
-        skipSpace()
-        if peek == UInt8(ascii: "}") { at += 1; return .object([]) }
-        while true {
-            skipSpace()
-            guard peek == UInt8(ascii: "\"") else { throw fail("Expected a member name") }
-            let key = try string()
-            skipSpace()
-            guard peek == UInt8(ascii: ":") else { throw fail("Expected ':'") }
-            at += 1
-            skipSpace()
-            let value = try value(depth: depth + 1)
-            let id = Array(key.utf8)
-            if let i = position[id] {
-                members[i].value = value
-            } else {
-                position[id] = members.count
-                members.append(OrderedJSON.Member(key, value))
-            }
-            skipSpace()
-            switch peek {
-            case UInt8(ascii: ","): at += 1
-            case UInt8(ascii: "}"): at += 1; return .object(OrderedJSON.jsOrdered(members))
-            default: throw fail("Expected ',' or '}'")
-            }
-        }
-    }
-
-    mutating func array(depth: Int) throws -> OrderedJSON {
-        at += 1   // [
-        var elements: [OrderedJSON] = []
-        skipSpace()
-        if peek == UInt8(ascii: "]") { at += 1; return .array([]) }
-        while true {
-            skipSpace()
-            elements.append(try value(depth: depth + 1))
-            skipSpace()
-            switch peek {
-            case UInt8(ascii: ","): at += 1
-            case UInt8(ascii: "]"): at += 1; return .array(elements)
-            default: throw fail("Expected ',' or ']'")
-            }
-        }
     }
 
     mutating func string() throws -> String {
