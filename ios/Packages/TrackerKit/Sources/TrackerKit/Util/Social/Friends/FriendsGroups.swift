@@ -238,7 +238,7 @@ public enum FriendsGroups {
                 let unit = Figures.figureUnit(holder, opts, viewer: viewer)
                 opts.trim = true
                 let aim = hasTarget ? Figures.measuredFigure(holder, target, opts, viewer: viewer) ?? "" : ""
-                opts.trim = false
+                opts.trim = nil  // a workout's distance trims on its own
                 opts.bare = true
                 return ChallengeFigure(big: Figures.measuredFigure(holder, current, opts, viewer: viewer) ?? "",
                                        small: hasTarget ? "of \(aim)" : unit)

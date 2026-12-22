@@ -154,4 +154,13 @@ import Testing
         #expect(Self.figure(value(sum, ["inputMethod": "value", "unit": "km", "scale": 1]), GoalStatus(type: "reach", current: 47.6, target: 100, unit: "km"))
             == ChallengeFigure(big: "47.6", small: "of 100 km"))
     }
+
+    /// A workout's distance drops its trailing zeros, the figure as the target.
+    @Test func workoutDistance() {
+        func figure(_ current: Double, _ viewer: UnitsViewer = B.metric) -> ChallengeFigure? {
+            Self.figure(ChallengeReadingsTests.run.raw, GoalStatus(type: "reach", current: current, target: 20000, unit: "m"), viewer)
+        }
+        #expect(figure(14100) == ChallengeFigure(big: "14.1", small: "of 20 km") && figure(10000)?.big == "10" && figure(0)?.big == "0")
+        #expect(figure(14100, B.imperial) == ChallengeFigure(big: "8.76", small: "of 12.43 mi"))
+    }
 }

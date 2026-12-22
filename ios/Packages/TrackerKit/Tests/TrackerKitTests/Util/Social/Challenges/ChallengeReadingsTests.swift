@@ -141,6 +141,21 @@ import Testing
         challenge("number", goal, ["unit": "km", "scale": 1], start, end)
     }
 
+    /// A workout's distance drops its trailing zeros on both sides of "of" (D-28).
+    static let run = ChallengeValue(raw: [
+        "substrate": "dataset", "goal": ["type": "reach", "aggregation": "sum", "basis": "field", "key": "distance", "targetValue": 20_000_000],
+        "template": ["inputMethod": "form", "entryMode": "workout", "sport": "run",
+                     "fields": .array(Workout.workoutColumns(Workout.sports.first { $0.id == .run }!).map(JSONValue.object))]])
+
+    @Test func workoutDistance() {
+        func reading(_ current: Double, _ viewer: UnitsViewer = B.metric) -> String {
+            let s = GoalStatus(type: "reach", current: current, target: 20000, unit: "m")
+            return R.readingText(s, format: R.readingFormat(Self.run, status: s, locale: B.us, viewer: viewer))
+        }
+        #expect(reading(14100) == "14.1 of 20 km" && reading(0) == "0 of 20 km" && reading(10000) == "10 of 20 km")
+        #expect(reading(14100, B.imperial) == "8.76 of 12.43 mi" && reading(0, B.imperial) == "0 of 12.43 mi")
+    }
+
     @Test func paces() {
         let km = Self.autumn(), slow = Self.reach(150, 400, unit: "km")
         #expect(Self.pace(km, Self.s1) == "On pace, 462 km at this rate.")

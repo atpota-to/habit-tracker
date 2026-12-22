@@ -170,7 +170,7 @@ public enum ChallengeReadings {
                 goal = ["type": .string(type)]
             }
             if let opts = readingOpts(substrate, template, goal, status) {
-                return measured(FigureHolder(jsObject: template), opts, trim: false, viewer)
+                return measured(FigureHolder(jsObject: template), opts, viewer)
             }
         }
         if substrate == "time", let status, status.unit.isEmpty, status.type == "reach" || status.type == "limit" {
@@ -179,7 +179,7 @@ public enum ChallengeReadings {
         return { JSFormat.formatNum($0, locale: locale) }
     }
 
-    private static func measured(_ holder: FigureHolder, _ opts: FigureOpts, trim: Bool,
+    private static func measured(_ holder: FigureHolder, _ opts: FigureOpts, trim: Bool? = nil,
                                  _ viewer: UnitsViewer) -> @Sendable (Double) -> String {
         var opts = opts
         opts.bare = true
@@ -209,7 +209,7 @@ public enum ChallengeReadings {
         let substrate = v?.raw["substrate"]?.stringValue, template = v?.raw["template"]?.objectValue
         if let template, let opts = readingOpts(substrate, template, v?.raw["goal"]?.objectValue, status) {
             let holder = FigureHolder(jsObject: template)
-            return ReadingFormat(fmt: measured(holder, opts, trim: false, viewer), target: measured(holder, opts, trim: true, viewer),
+            return ReadingFormat(fmt: measured(holder, opts, viewer), target: measured(holder, opts, trim: true, viewer),
                                  unit: Figures.figureUnit(holder, opts, viewer: viewer))
         }
         let fmt = valueFormatter(substrate: substrate, status: status, locale: locale, viewer: viewer)
