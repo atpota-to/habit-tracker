@@ -563,7 +563,7 @@ public enum TrackerForm {
             Areas.canJoinArea(tracker, partSpace: partSpace)
         } else {
             switch inSpace {
-            case .none: true
+            case DraftSpace.none: true
             case .personal: FieldPrivacy.isPersonalSpaceURI(partSpace)
             case .group, .unknown: false
             }
