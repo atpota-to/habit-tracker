@@ -38,13 +38,15 @@ nonisolated final class HomeUITests: XCTestCase {
         XCTAssertTrue(letGo.waitForExistence(timeout: 10))
     }
 
+    private let leave = "Leave the check-in. Answers so far are saved"
+
     @MainActor func testStartOpensTheCheckin() {
         let app = open("default")
         let start = app.buttons["Start"].firstMatch
         XCTAssertTrue(start.waitForExistence(timeout: 60))
         start.tap()
         // The flow covers Home, which stays under it.
-        XCTAssertTrue(app.buttons["Leave"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons[leave].waitForExistence(timeout: 10))
     }
 
     /// "or press Space", beside an iPad's Start.
@@ -52,7 +54,7 @@ nonisolated final class HomeUITests: XCTestCase {
         let app = open("default")
         XCTAssertTrue(app.buttons["Start"].firstMatch.waitForExistence(timeout: 60))
         app.typeKey(.space, modifierFlags: [])
-        XCTAssertTrue(app.buttons["Leave"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons[leave].waitForExistence(timeout: 10))
     }
 
     /// They are You's, so Back goes there.
