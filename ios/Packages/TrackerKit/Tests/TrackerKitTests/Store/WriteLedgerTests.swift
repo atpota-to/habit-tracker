@@ -108,6 +108,28 @@ import Testing
         #expect(q.stamp([V.op("e3", "entry", "r1", ts: 60)])[0].since == 101, "e2 never left")
     }
 
+    /// A relaunch with the clock set back, and a private value waiting beside a
+    /// write that may have landed: the new write is stamped after it, so its
+    /// refusal doesn't take that value too.
+    @Test(arguments: [true, false]) func theClockSetBack(entryStillQueued: Bool) throws {
+        let p = P.p, wt: JSONObject = ["fields": [["key": "wt", "value": 70]]]
+        var q = Queue()
+        var old = V.op("e1", "entry", "r1", ts: 100)
+        old.since = 100
+        var oldPart = part("p1", p(160), ts: 101)
+        oldPart.versions = [P.delete(0, host: true), P.put(100, p(160))]
+        q.queued = [oldPart.key: oldPart]
+        if entryStillQueued { q.queued[old.key] = old }
+
+        let ops = q.stamp([V.op("e2", "entry", "r1", ts: 50), part("p2", wt, ts: 51)])
+        #expect(ops[0].since == 101)
+        #expect(ops[1].versions == [P.delete(0, host: true), P.put(100, p(160)), P.put(101, wt)])
+        q.ledger.refusedSince.insert(WriteLedger.tagKey(Self.entryKey, 101))
+        let outcome = q.ledger.refusedPartOp(live: ops[1], refused: ops[0], newId: "new")
+        guard case .replace(let kept) = outcome else { Issue.record("\(outcome)"); return }
+        #expect(kept.record == p(160), "the value that rode with the first")
+    }
+
     @Test func signingOutKeepsTheLastStamp() {
         var ledger = WriteLedger()
         var ops = [V.op("e", "entry", "r1", ts: 1000)]

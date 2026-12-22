@@ -96,6 +96,19 @@ import Testing
             try Data("x".utf8).write(to: file)
             #expect(try Data(contentsOf: file) == Data("x".utf8), "\(file.lastPathComponent)")
         }
+
+        // A write killed between its two steps, as Foundation names the first.
+        let account = files.snapshot(did: "did:plc:a").lastPathComponent
+        let outbox = files.outboxLog.deletingLastPathComponent()
+        let half = [files.snapshotsFolder.appendingPathComponent("\(account).sb-a4e00fc1-6y9epH"),
+                    files.snapshotsFolder.appendingPathComponent(".dat.nosync0a1b.Xy12Zz"),
+                    outbox.appendingPathComponent("outbox.jsonl.sb-a4e00fc1-6y9epH")]
+        for file in half { try Data("private".utf8).write(to: file) }
+        try files.prepare()
+        for file in half { #expect(!FileManager.default.fileExists(atPath: file.path), "\(file.lastPathComponent)") }
+        for file in [files.snapshot(did: "did:plc:a"), files.outboxLog, files.intentInbox, files.widgetSnapshot] {
+            #expect(FileManager.default.fileExists(atPath: file.path))
+        }
         #if canImport(Darwin)
         let fresh = URL(fileURLWithPath: root.path, isDirectory: true)
         #expect(try fresh.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup == true)

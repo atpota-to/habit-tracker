@@ -93,6 +93,12 @@ public struct WriteLedger: Sendable, Equatable {
     /// its dropped parts in the same section.
     public mutating func stamp(_ list: inout [OutboxOp], queued: [String: OutboxOp],
                                starts: [String: PartStart] = [:]) -> Set<String> {
+        // The web's stamps grow only within one page: after a relaunch with the
+        // clock set back, a new write could be stamped before one queued last
+        // time, and its refusal would take the older one's private values.
+        if list.contains(where: Self.isPublicParent) {
+            lastSince = queued.values.reduce(lastSince) { max($0, Self.lastStamp(of: $1)) }
+        }
         var queued = queued
         var parents: [String: OutboxOp] = [:]
         for i in list.indices where Self.isPublicParent(list[i]) {
@@ -118,6 +124,12 @@ public struct WriteLedger: Sendable, Equatable {
             queued[op.key] = list[i]
         }
         return rows
+    }
+
+    /// The latest stamp an op in the queue carries; 0 when it carries none.
+    private static func lastStamp(of op: OutboxOp) -> Int {
+        if isPublicParent(op) { return sinceOf(op) }
+        return op.versions?.map(\.tag).max() ?? 0
     }
 
     // MARK: A refusal
