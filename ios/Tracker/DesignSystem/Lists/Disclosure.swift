@@ -4,11 +4,23 @@
 import SwiftUI
 import TrackerKit
 
+/// How a disclosure's row is drawn.
+nonisolated enum DisclosureLook: Sendable {
+    /// A sunken row.
+    case plain
+    /// A row of an editor, with controls beside it: its name keeps its words
+    /// whole, what follows drops under it when they don't fit, and on the
+    /// iPad's canvas, where a sunken row barely shows, it is a surface with a
+    /// ring.
+    case editor
+}
+
 struct ConceptDisclosure<Content: View>: View {
     private let title: String
     private let meta: String?
     private let icon: ConceptIcon?
     private let headingLevel: Int
+    private let look: DisclosureLook
     @Binding private var isExpanded: Bool
     private let content: Content
 
@@ -16,13 +28,14 @@ struct ConceptDisclosure<Content: View>: View {
     ///   - meta: Quieter words at the row's end.
     ///   - content: Built only while the row is open.
     init(
-        title: String, meta: String? = nil, icon: ConceptIcon? = nil, headingLevel: Int = 2, isExpanded: Binding<Bool>,
-        @ViewBuilder content: () -> Content
+        title: String, meta: String? = nil, icon: ConceptIcon? = nil, headingLevel: Int = 2, look: DisclosureLook = .plain,
+        isExpanded: Binding<Bool>, @ViewBuilder content: () -> Content
     ) {
         self.title = title
         self.meta = meta
         self.icon = icon
         self.headingLevel = headingLevel
+        self.look = look
         _isExpanded = isExpanded
         self.content = content()
     }
@@ -40,9 +53,9 @@ struct ConceptDisclosure<Content: View>: View {
 
     private var row: some View {
         Button { isExpanded.toggle() } label: {
-            DisclosureWords(title: title, meta: meta, icon: icon, isExpanded: isExpanded)
+            DisclosureWords(title: title, meta: meta, icon: icon, look: look, isExpanded: isExpanded)
         }
-        .buttonStyle(DisclosureStyle())
+        .buttonStyle(DisclosureStyle(look: look))
         .accessibilityLabel(Text(verbatim: [title, meta].compactMap { $0 }.joined(separator: ", ")))
         .accessibilityValue(ExpandedWords.of(isExpanded))
         .heading(headingLevel)
@@ -52,8 +65,10 @@ struct ConceptDisclosure<Content: View>: View {
 extension ConceptDisclosure where Content == DisclosureGap {
     /// The row alone, for a caller that draws what it opens itself, after
     /// controls of its own beside the row. It leaves the same room under it.
-    init(title: String, meta: String? = nil, icon: ConceptIcon? = nil, headingLevel: Int = 2, isExpanded: Binding<Bool>) {
-        self.init(title: title, meta: meta, icon: icon, headingLevel: headingLevel, isExpanded: isExpanded) {
+    init(
+        title: String, meta: String? = nil, icon: ConceptIcon? = nil, headingLevel: Int = 2, look: DisclosureLook = .plain, isExpanded: Binding<Bool>
+    ) {
+        self.init(title: title, meta: meta, icon: icon, headingLevel: headingLevel, look: look, isExpanded: isExpanded) {
             DisclosureGap()
         }
     }
@@ -68,6 +83,7 @@ private struct DisclosureWords: View {
     let title: String
     let meta: String?
     let icon: ConceptIcon?
+    let look: DisclosureLook
     let isExpanded: Bool
     @Environment(\.dynamicTypeSize) private var textSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -79,14 +95,22 @@ private struct DisclosureWords: View {
             let layout = textSize.isAccessibilitySize
                 ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
                 : AnyLayout(HStackLayout(spacing: 10))
-            layout {
-                Text(verbatim: title).type(.rowSm, weight: .heavy)
-                    .multilineTextAlignment(.leading)
+            if look == .editor, let meta {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 10) {
+                        name.fixedSize().frame(maxWidth: .infinity, alignment: .leading)
+                        words(meta).fixedSize()
+                    }
+                    VStack(alignment: .leading, spacing: 2) {
+                        name
+                        words(meta)
+                    }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                if let meta {
-                    Text(verbatim: meta).type(.caption, weight: .semibold).foregroundStyle(Palette.dim)
-                        .multilineTextAlignment(.leading)
-                        .layoutPriority(1)
+                }
+            } else {
+                layout {
+                    name.frame(maxWidth: .infinity, alignment: .leading)
+                    if let meta { words(meta).layoutPriority(1) }
                 }
             }
             ConceptIconView(.chevronDown, size: 16, relativeTo: .subheadline)
@@ -94,26 +118,40 @@ private struct DisclosureWords: View {
                 .animation(Motion.quick.unless(reduceMotion), value: isExpanded)
         }
     }
+
+    private var name: some View {
+        Text(verbatim: title).type(.rowSm, weight: .heavy).multilineTextAlignment(.leading)
+    }
+
+    private func words(_ meta: String) -> some View {
+        Text(verbatim: meta).type(.caption, weight: .semibold).foregroundStyle(Palette.dim).multilineTextAlignment(.leading)
+    }
 }
 
 private struct DisclosureStyle: ButtonStyle {
+    let look: DisclosureLook
+
     func makeBody(configuration: Configuration) -> some View {
-        Drawing(label: configuration.label, isPressed: configuration.isPressed)
+        Drawing(label: configuration.label, look: look, isPressed: configuration.isPressed)
     }
 
     private struct Drawing<Label: View>: View {
         let label: Label
+        let look: DisclosureLook
         let isPressed: Bool
+        @Environment(\.layoutMode) private var layout
         @State private var isHovered = false
 
         var body: some View {
             let shape: RoundedRectangle = .rounded(Radius.field)
+            let isRaised = look == .editor && layout == .desktop
             label
                 .padding(.vertical, Space.s1)
                 .padding(.leading, 14)
                 .padding(.trailing, Space.s3)
                 .frame(maxWidth: .infinity, minHeight: Size.disclosureRowH)
-                .background(isHovered ? Palette.fill : Palette.sunken, in: shape)
+                .background(isHovered ? Palette.fill : isRaised ? Palette.surface : Palette.sunken, in: shape)
+                .innerRing(isRaised ? Palette.line : .clear, in: shape)
                 .contentShape(shape)
                 .pressState(isPressed, in: shape, hover: .own)
                 .foregroundStyle(Palette.ink)

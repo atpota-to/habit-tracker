@@ -45,6 +45,8 @@ import TrackerKit
 
     @ObservationIgnored let hints = RouteHints()
     @ObservationIgnored let focus = RouteFocus()
+    /// The tracker settings being edited, which its sections' pages share.
+    @ObservationIgnored let settingsDrafts = TrackerSettingsDrafts()
     @ObservationIgnored let overlays: OverlayCenter
     /// The signed-in account, as a link may name it.
     @ObservationIgnored var me: () -> RouteParser.Me? = { nil }
@@ -197,6 +199,7 @@ import TrackerKit
         trackersView.reset()
         hints.clear()
         focus.clear()
+        settingsDrafts.clear()
         address = nil
     }
 
