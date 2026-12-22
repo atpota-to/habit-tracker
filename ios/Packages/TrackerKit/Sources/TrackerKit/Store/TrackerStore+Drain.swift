@@ -107,6 +107,7 @@ extension TrackerStore {
             ops.append(op)
         }
         enqueue(ops, starts: starts)
+        noteForHealth(items)
     }
 
     /// `enqueue(op)`: built ops, queued and journaled, and a flush on its way.
@@ -190,14 +191,14 @@ public extension TrackerStore {
     }
 }
 
-private extension OutboxOp {
+extension OutboxOp {
     /// `SENT_MARKED`: an entry or a folder, in any repo. Its private part's
     /// fate hangs on whether this write may have landed.
-    var isMarked: Bool { PartBackstop.part(of: collection) != nil }
+    fileprivate var isMarked: Bool { PartBackstop.part(of: collection) != nil }
 
     /// `partCollectionOf`: the part that rides with this write, when it is to
     /// the public repo.
-    var part: TrackerCollection? { space == nil ? PartBackstop.part(of: collection) : nil }
+    fileprivate var part: TrackerCollection? { space == nil ? PartBackstop.part(of: collection) : nil }
 
     /// `partOpsOf`: is this a queued write of the part riding with `write`?
     func isPart(of write: OutboxOp) -> Bool {
@@ -246,6 +247,8 @@ private extension TrackerStore {
         var losses = Losses()
         /// Keys of parts this pass won't send.
         var skipped: Set<String> = []
+        /// Ops left queued for a load to say whether they may go.
+        var waiting = 0
         for i in ops.indices {
             let op = ops[i]
             if skipped.contains(op.key) { continue }
@@ -254,6 +257,21 @@ private extension TrackerStore {
                 journal.flushed(op, dropped: true)
                 losses.reload = true
                 if leak { losses.leaked = true }
+                continue
+            }
+            // A figure of Apple Health's goes only while its owner still says so.
+            if let held = healthHold(op) {
+                let parts = ops[(i + 1)...].filter { $0.isPart(of: op) }
+                switch held {
+                case .drop(let reason):
+                    skipped.formUnion(dropHealthPut(op, reason, parts: parts))
+                    losses.reload = true
+                case .wait:
+                    skipped.formUnion(parts.map(\.key))
+                    waiting += 1 + parts.count
+                    for unsent in [op] + parts where ledger.sent[unsent.key] == unsent.id { ledger.sent[unsent.key] = nil }
+                    healthSession.heldForLoad = true
+                }
                 continue
             }
             // Once a request leaves it may land whatever comes back.
@@ -331,7 +349,7 @@ private extension TrackerStore {
         settle(losses)
         // Queued or replaced while the pass ran; the flush it scheduled may
         // have come and only joined this one.
-        if left > 0 { scheduleFlush() }
+        if left > waiting { scheduleFlush() }
     }
 
     /// The pass ends early. The ops it never sent are no longer taken; the one

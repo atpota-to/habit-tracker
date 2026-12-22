@@ -1,0 +1,116 @@
+// The account's entries with Apple Health's figures among them (docs/ios/port/
+// 00-conventions.md §3.17, C-81, C-85, C-209; 25-health-opt-in.md §9.5 step 3).
+// The one place the two are put together.
+//
+// Who reads which: the app's own screens and every goal read
+// `effectiveEntriesByTracker`; what can be read without unlocking (widgets,
+// intents, Spotlight, the Live Activity) reads `glanceEntriesByTracker`; XP,
+// what is saved, sent or exported, and every edit read the stored
+// `entriesByTracker`.
+
+import Foundation
+
+public extension TrackerStore {
+    /// Which trackers use Apple Health on this device.
+    var healthDevice: HealthDeviceStore { health.device }
+    var healthOverlay: HealthOverlay { health.overlay }
+
+    /// By tracker URI, each list in entry-time order.
+    var effectiveEntriesByTracker: [String: [RepoRecord]] { healthView?.effective ?? entriesByTracker }
+
+    /// The same without a figure of a type that stays on this device: those
+    /// trackers' stored entries alone. A workout row has no heart rate or route
+    /// of Apple Health's.
+    var glanceEntriesByTracker: [String: [RepoRecord]] { healthView?.glance ?? entriesByTracker }
+
+    /// `entries(for:)`, with Apple Health's figures.
+    func readEntries(for trackerURI: String) -> [RepoRecord] {
+        effectiveEntriesByTracker[trackerURI] ?? []
+    }
+}
+
+extension TrackerStore {
+    /// nil when Apple Health shows nothing here: the stored entries are all
+    /// there is. Every read touches what it is worked out from, so a view that
+    /// drew the last answer is drawn again.
+    private var healthView: HealthView? {
+        let stored = entriesByTracker, overlay = health.overlay.entriesByTracker, heartRate = health.overlay.heartRate
+        guard !overlay.isEmpty || !heartRate.isEmpty else { return nil }
+        let trackers = trackers, device = health.device.state, ledger = health.ledger.state
+        if let last = lastHealthView, last.revision == entriesRevision, last.overlayRevision == health.overlay.revision,
+           last.trackers == trackers, last.device == device, last.ledger == ledger { return last }
+
+        var view = HealthView(revision: entriesRevision, overlayRevision: health.overlay.revision, trackers: trackers, device: device,
+                              ledger: ledger, effective: stored, glance: stored)
+        for tracker in trackers where overlay[tracker.uri] != nil || heartRate[tracker.uri] != nil {
+            guard let linked = healthLinked(tracker), readsHealth(linked) else { continue }
+            let held = stored[tracker.uri] ?? [], read = overlay[tracker.uri] ?? []
+            let rows = HealthDerivation.view(stored: held, overlay: read, of: tracker)
+            view.effective[tracker.uri] = rows
+            if HealthGate.onGlanceSurfaces(link: linked.link, source: linked.source) { view.glance[tracker.uri] = rows }
+        }
+        lastHealthView = view
+        return view
+    }
+
+    // MARK: A tracker's link
+
+    /// The tracker with the link in force for it here; nil when it has none.
+    func healthLinked(_ tracker: RepoRecord) -> HealthLinked? {
+        let entry = health.device.entry(tracker.uri)
+        return HealthGate.effectiveLink(record: tracker.tracker.health, device: entry).map {
+            HealthLinked(tracker: tracker, link: $0.link, source: $0.source, entry: entry)
+        }
+    }
+
+    /// The same of the store's own copy.
+    func healthLinked(_ uri: String) -> HealthLinked? {
+        currentTracker(uri).flatMap(healthLinked)
+    }
+
+    /// What `HealthGate` asks about a tracker when it reads, saves or copies.
+    /// Its counts are only for words.
+    func healthFacts(_ tracker: RepoRecord) -> HealthTrackerFacts {
+        let reader = Workout.storedSportOf(tracker).flatMap(SportID.init(rawValue:)).flatMap(healthReader)
+        return HealthTrackerFacts(tracker: tracker, hasManualEntries: false, copiedCount: 0, reader: reader)
+    }
+
+    /// The workout tracker that reads a sport on this device.
+    private func healthReader(_ sport: SportID) -> RepoRecord? {
+        var links: [String: HealthLink] = [:]
+        let live = trackers.filter { t in
+            guard Workout.storedSportOf(t) == sport.rawValue, !t.tracker.isArchived, let linked = healthLinked(t),
+                  linked.entry?.syncHere == true else { return false }
+            links[t.uri] = linked.link
+            return true
+        }
+        return HealthWorkouts.reader(sport: sport, trackers: live, links: links).flatMap { uri in live.first { $0.uri == uri } }
+    }
+
+    // MARK: What it may do here
+
+    /// `HealthGate.read`: may this device ask Apple Health for its figures?
+    func readsHealth(_ linked: HealthLinked) -> Bool {
+        let decision = HealthGate.read(link: linked.link, source: linked.source, entry: linked.entry,
+                                       tracker: healthFacts(linked.tracker), available: health.isAvailable,
+                                       today: clock.cal.dayKey(clock.now()), flags: health.flags)
+        if case .read = decision { return true }
+        return false
+    }
+
+    /// `HealthGate.save`: may an entry of it be saved to Apple Health?
+    func savesToHealth(_ linked: HealthLinked, isAuto: Bool) -> Bool {
+        guard linked.saves, health.isAvailable, let metric = linked.link.metric else { return false }
+        return HealthGate.save(link: linked.link, source: linked.source, entry: linked.entry, tracker: healthFacts(linked.tracker),
+                               isAuto: isAuto, status: health.access?.saveStatus([metric]) ?? .notApplicable) == .save
+    }
+
+    /// `HealthGate.publish`, for one day of a tracker: nil when it isn't to be
+    /// copied, else whether it is a day before the copying began.
+    func publishesHealth(_ linked: HealthLinked, _ facts: HealthTrackerFacts, day: String, _ mode: PublishMode) -> Bool? {
+        let decision = HealthGate.publish(link: linked.link, source: linked.source, entry: linked.entry, tracker: facts, day: day,
+                                          mode: mode, flags: health.flags)
+        if case .publish(let backfill) = decision { return backfill }
+        return nil
+    }
+}
