@@ -68,6 +68,7 @@ extension View {
             .environment(container.loadErrors)
             .environment(container.clocks)
             .environment(\.services, container.services)
+            .environment(\.social, container.social)
             .environment(\.actorDirectory, container.actors)
             .environment(\.storeClock, container.clock)
             .environment(\.locale, container.clock.locale)

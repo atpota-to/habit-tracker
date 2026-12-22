@@ -235,6 +235,24 @@ import TrackerKit
         #expect(container.router.youPath.isEmpty && container.router.selectedTab == .home)
     }
 
+    /// What was read of other people for the account left goes with it, and
+    /// stays when an account you aren't in is taken off the device.
+    @Test func otherPeoplesThingsStartOver() async throws {
+        let container = try launch("-fixture default -social")
+        await container.start()
+        try await wait { container.store.loadedAt != nil }
+        let social = container.social
+        #expect(social.appView.configured && social.me()?.handle == container.auth.session?.handle)
+        social.appView.markLive()
+        let before = social.caches.generation
+        await container.signOut.forgetAccountOnDevice("did:plc:other")
+        #expect(social.caches.generation == before && social.appView.live)
+        await container.signOut.switchStores(to: "did:plc:next")
+        #expect(social.caches.generation == before + 1 && !social.appView.live && social.appView.configured)
+        await container.signOut.resetAfterSignOut(carryOn: false)
+        #expect(social.caches.generation == before + 2)
+    }
+
     /// A host that ends the session under the account: the stores let go, and
     /// what the device has of it stays.
     @Test func aSessionThatEnds() async throws {
