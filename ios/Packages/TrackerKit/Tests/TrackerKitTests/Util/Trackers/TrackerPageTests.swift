@@ -28,6 +28,75 @@ import Testing
         }
     }
 
+    // MARK: The Goal row (§2.5.1; check-trackers, check-spaces, check-goal-pace)
+
+    static func goalRow(_ t: TrackerRef, now: Date = GoalPaceTests.NOW, _ system: UnitSystem = .metric) -> String? {
+        TrackerPage.goalRowWords(t, now: now, cal: GoalPaceTests.london, locale: GoalPaceTests.en,
+                                 viewer: UnitsViewer(system: system, did: "did:plc:me"))
+    }
+    static func number(_ value: JSONObject, _ goal: JSONObject?) -> TrackerRef {
+        var v = value
+        v["goal"] = goal.map { .object($0) }
+        return GoalPaceTests.record("number", v)
+    }
+
+    @Test func theGoalInAFewWords() {
+        let km: JSONObject = ["name": "Run", "inputMethod": "value", "unit": "km", "scale": 1]
+        let sum = { (more: JSONObject) -> JSONObject in (["type": "reach", "aggregation": "sum"] as JSONObject).merging(more) { $1 } }
+        let weekly = sum(["targetValue": 200, "period": "week", "scope": "current", "cadence": ["frequency": "weekly"]])
+        #expect(Self.goalRow(Self.number(km, weekly)) == "20 km a week")
+        let water: JSONObject = ["name": "Water", "inputMethod": "counter", "unit": "glasses", "scale": 0]
+        let glasses: JSONObject = ["type": "reach", "aggregation": "latest", "direction": "increase", "targetValue": 8,
+                                   "cadence": ["frequency": "daily"]]
+        #expect(Self.goalRow(Self.number(water, glasses)) == "8 glasses a day")
+        #expect(Self.goalRow(Self.number(water, glasses.filter { $0.key != "direction" })) == "8 glasses a day")
+        #expect(Self.goalRow(Self.number(["inputMethod": "rating"], nil)) == "No goal")
+        #expect(Self.goalRow(GoalPaceTests.record("project", ["name": "Kitchen reno"])) == nil)
+        #expect(Self.goalRow(Self.number(km, sum(["targetValue": 4000]))) == "400 km in all")
+        #expect(Self.goalRow(Self.number(km, sum(["targetValue": 80, "cadence": ["frequency": "daily"]]))) == "8 km a day")
+        let kg: JSONObject = ["name": "Weight", "inputMethod": "value", "unit": "kg", "scale": 1]
+        let down: JSONObject = ["type": "reach", "aggregation": "latest", "direction": "decrease", "targetValue": 700,
+                                "cadence": ["frequency": "daily"]]
+        #expect(Self.goalRow(Self.number(kg, down)) == "70 kg", "one to come down to has no day")
+    }
+
+    @Test func theGoalRowSaysItsSpan() {
+        typealias G = GoalPaceTests
+        let goal: JSONObject = ["type": "reach", "aggregation": "sum", "direction": "increase", "targetValue": 24,
+                                "deadline": G.stamp("2026-12-31"), "startDate": G.stamp("2026-01-01")]
+        #expect(Self.goalRow(G.books(goal)) == "24 books in all by Dec 31")
+        #expect(Self.goalRow(G.books(goal.filter { $0.key != "deadline" })) == "24 books in all")
+        #expect(Self.goalRow(G.books(["type": "reach", "aggregation": "sum", "targetValue": 20, "scope": "current",
+                                      "period": "week", "deadline": G.stamp("2026-12-31")])) == "20 books a week")
+        let fromStart = goal.merging(["countFrom": "start"]) { $1 }
+        #expect(Self.goalRow(G.books(fromStart)) == "24 books from Jan 1 to Dec 31")
+        #expect(Self.goalRow(G.books(fromStart.filter { $0.key != "deadline" })) == "24 books since Jan 1")
+        #expect(Self.goalRow(G.books(goal.merging(["countFrom": "all"]) { $1 })) == "24 books in all by Dec 31")
+        // A tracker's own `createdAt` starts a total with no start date.
+        #expect(Self.goalRow(G.books(fromStart.filter { $0.key != "startDate" })) == "24 books from Jun 1, 2025 to Dec 31")
+        let journal = G.record("list", [
+            "name": "Journal", "inputMethod": "note",
+            "goal": ["type": "reach", "basis": "count", "targetValue": 30, "countFrom": "start",
+                     "startDate": G.stamp("2026-11-01"), "deadline": G.stamp("2026-12-31")],
+        ])
+        #expect(Self.goalRow(journal) == "30 notes from Nov 1 to Dec 31")
+    }
+
+    @Test func aMeasuredGoalRow() {
+        let run = ReadingsTests.mRun()
+        #expect(Self.goalRow(run) == "20 km a week")
+        #expect(Self.goalRow(run, .imperial) == "12.43 mi a week")
+    }
+
+    @Test func aLatestReadingByTheDay() {
+        func daily(_ goal: JSONObject?) -> Bool { TrackerPage.latestPerDay(goal.map(Goal.init(raw:))) }
+        let cadence: JSONObject = ["cadence": ["frequency": "daily"]]
+        #expect(daily(cadence) && daily(["aggregation": "latest", "period": "day"]))
+        #expect(!daily(cadence.merging(["direction": "decrease"]) { $1 }))
+        #expect(!daily(cadence.merging(["aggregation": "sum"]) { $1 }))
+        #expect(!daily([:]) && !daily(["cadence": ["frequency": "weekly"]]) && !daily(nil))
+    }
+
     /// An error only its words describe (a JS `Error` with a message).
     private struct Said: Error, CustomStringConvertible { let description: String }
 
