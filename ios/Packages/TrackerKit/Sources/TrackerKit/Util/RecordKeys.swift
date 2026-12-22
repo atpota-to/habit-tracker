@@ -73,7 +73,8 @@ public func occurrenceRkey(checkinId: String?, date: String?, n: Int?) -> String
 /// `checkin.js#isDay`: `YYYY-MM-DD` (ASCII digits) naming a real proleptic
 /// Gregorian day. Years 0000–0099 are not days: JS `new Date(y, …)` reads a
 /// year below 100 as 1900 + y, so the round trip fails there too.
-private func isRealDay(_ s: String) -> Bool {
+/// `CheckinModel.isDay` is this.
+func isRealDay(_ s: String) -> Bool {
     guard let (year, month, day) = JSEpoch.isoDay(s), year >= 100, (1 ... 12).contains(month), day >= 1
     else { return false }
     let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0)
