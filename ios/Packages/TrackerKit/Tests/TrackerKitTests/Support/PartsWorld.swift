@@ -69,6 +69,25 @@ import Foundation
         var left: [String]
     }
 
+    /// What one call queued and said, and what the host then took.
+    struct Step {
+        var queued: [OutboxOp] = []
+        var said: [String] = []
+        var sent: [String] = []
+
+        /// "put folder/body", "delete folderPart/body personal", in order.
+        var ops: [String] { queued.map { PartsWorld.words($0.type == .put, $0.collection, $0.rkey, $0.space) } }
+
+        func record(_ collection: String, _ rkey: String? = nil) -> JSONObject? {
+            queued.first { $0.collection == "\(V.ns).\(collection)" && (rkey == nil || $0.rkey == rkey) }?.record
+        }
+
+        /// Nothing written to the public repo names a space.
+        var namesNoSpace: Bool {
+            queued.allSatisfy { op in op.space != nil || op.record.map { !LeakRule.namesSpace($0) } != false }
+        }
+    }
+
     private let device = StoreWorld.Device()
     private(set) var app: StoreWorld
     private var launches = 0
@@ -79,9 +98,12 @@ import Foundation
     var down = Down() { didSet { let down = down; services.fail(down.error) } }
 
     /// Ride, Distance public and Heart rate private: r1 (10, 150) and r2 (12, 160).
-    init() {
+    ///
+    /// - Parameter ride: false: an empty host.
+    init(ride: Bool = true) {
         app = StoreWorld(on: device)
         services = app.services
+        guard ride else { return }
         put("dataset", "ride", Self.form("Ride", [("km", "Distance", nil), ("hr", "Heart rate", "private")]))
         putEntry("r1", [("km", 10)], on: "2026-10-01")
         putEntry("r2", [("km", 12)], on: "2026-10-02")
@@ -226,6 +248,26 @@ import Foundation
 
     // MARK: Writing
 
+    /// One call with no network, read off the queue, then sent.
+    @discardableResult
+    func step(_ call: (TrackerStore) -> Void) async -> Step {
+        offline()
+        app.toasts.clear()
+        app.clock.advance(ms: 5)
+        call(store)
+        var step = Step(queued: app.queued, said: app.messages)
+        services.forgetCalls()
+        await drain()
+        step.sent = services.landed.map { Self.words($0.kind == .put, $0.collection, $0.rkey ?? "", $0.space) }
+        offline()
+        return step
+    }
+
+    nonisolated private static func words(_ isPut: Bool, _ collection: String, _ rkey: String, _ space: String?) -> String {
+        let place = space.map { $0 == V.personal ? " personal" : $0 == V.group ? " group" : " \($0)" } ?? ""
+        return "\(isPut ? "put" : "delete") \(short(collection))/\(rkey)\(place)"
+    }
+
     var tracker: RepoRecord { store.currentTracker(Self.ride) ?? RepoRecord(uri: Self.ride, rkey: "ride", collection: "\(V.ns).dataset", value: [:]) }
 
     func row(_ rkey: String, of tracker: String = ride) -> RepoRecord? { store.entry(rkey, of: tracker) }
@@ -322,7 +364,10 @@ import Foundation
         app.queued.first { $0.collection == "\(V.ns).\(collection)" && $0.rkey == rkey }
     }
 
-    func value(_ key: String, of rkey: String) -> Int? { Self.value(key, in: row(rkey)?.value["fields"]) }
+    func value(_ key: String, of rkey: String, in tracker: String = ride) -> Int? {
+        Self.value(key, in: row(rkey, of: tracker)?.value["fields"])
+    }
+
     static func value(_ key: String, in fields: JSONValue?) -> Int? {
         fields?.arrayValue?.first { $0.objectValue?["key"] == .string(key) }?.objectValue?["value"]?.intValue
     }
@@ -334,9 +379,9 @@ import Foundation
                 joined: row(rkey)?.part != nil, left: app.queued.count)
     }
 
-    func kept(_ rkey: String, _ key: String = "hr") -> Kept {
+    func kept(_ rkey: String, _ key: String = "hr", of tracker: String = ride) -> Kept {
         Kept(host: Self.value(key, in: hostEntry(rkey)?["fields"]) ?? Self.value(key, in: hostPart(rkey)?["fields"]),
-             row: value(key, of: rkey), joined: row(rkey)?.part != nil)
+             row: value(key, of: rkey, in: tracker), joined: row(rkey, of: tracker)?.part != nil)
     }
 
     func at(_ rkey: String) -> At {

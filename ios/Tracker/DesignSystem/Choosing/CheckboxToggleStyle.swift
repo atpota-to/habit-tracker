@@ -88,7 +88,7 @@ struct CheckboxRow<Trailing: View>: View {
     var body: some View {
         CheckboxFrame(isRow: isRow, isPressed: isPressed) {
             Toggle(isOn: $isOn) { CheckboxLabel(title, description: description) }
-                .toggleStyle(CheckboxWordsStyle(isRow: isRow, isPressed: $isPressed))
+                .toggleStyle(CheckboxTextStyle(isRow: isRow, isPressed: $isPressed))
         } trailing: {
             trailing
         }
@@ -144,7 +144,7 @@ private struct CheckboxDrawing: View {
 
     var body: some View {
         CheckboxFrame(isRow: isRow, isPressed: isPressed) {
-            CheckboxWords(configuration: configuration, isRow: isRow, isPressed: $isPressed)
+            CheckboxText(configuration: configuration, isRow: isRow, isPressed: $isPressed)
         } trailing: {
             if let value { Text(verbatim: value).type(.secondary).foregroundStyle(Palette.dim).fixedSize() }
         }
@@ -152,17 +152,17 @@ private struct CheckboxDrawing: View {
 }
 
 /// The part that is pressed, by itself.
-private struct CheckboxWordsStyle: ToggleStyle {
+private struct CheckboxTextStyle: ToggleStyle {
     let isRow: Bool
     @Binding var isPressed: Bool
 
     func makeBody(configuration: Configuration) -> some View {
-        CheckboxWords(configuration: configuration, isRow: isRow, isPressed: $isPressed)
+        CheckboxText(configuration: configuration, isRow: isRow, isPressed: $isPressed)
     }
 }
 
 /// The box and its words.
-private struct CheckboxWords: View {
+private struct CheckboxText: View {
     let configuration: ToggleStyleConfiguration
     let isRow: Bool
     @Binding var isPressed: Bool
