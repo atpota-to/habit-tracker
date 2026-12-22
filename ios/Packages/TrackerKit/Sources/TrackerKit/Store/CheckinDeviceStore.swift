@@ -186,7 +186,13 @@ import Observation
 
     /// `laterFor(id, date)`.
     public func later(for id: String, date: String) -> [String] {
-        later["\(id)|\(date)"] ?? []
+        laterReading(id, date)
+    }
+
+    /// `later(for:date:)` as it stands now, for a model to keep.
+    public var laterReading: @Sendable (_ id: String, _ date: String) -> [String] {
+        let later = later
+        return { later["\($0)|\($1)"] ?? [] }
     }
 
     /// `setLater(id, date, uri, on)`: puts a tracker off for one check-in on

@@ -137,10 +137,15 @@ import Testing
         #expect(P.badgesTab(Self.failed, loading: true, failed: false, trust: .live, level: true) == .empty)
     }
 
-    @Test func older() {
-        #expect(P.olderLine(failed: false, online: true).isEmpty && P.olderLine(failed: true, online: true) == "Couldn’t load older check-ins.")
-        #expect(P.olderLine(failed: true, online: false) == "Older check-ins need a connection.")
-        #expect(P.olderButton(failed: true, online: true) == "Try again" && P.olderButton(failed: true, online: false) == "Show older")
+    /// Only something that names someone stands in for their profile.
+    @Test func whatPaintsTheHeadAtOnce() {
+        func hint(_ actor: String, _ person: PersonRef? = nil) -> ActorSummary? { ProfilePage.hint(did: "did:plc:mira", actor: actor, person: person) }
+        #expect(hint("did:plc:mira") == nil && hint("did:plc:mira", PersonRef(did: "did:plc:mira", handle: "", name: "", avatar: "")) == nil)
+        #expect(hint("mira.test")?.handle == "mira.test" && hint("@mira.test")?.handle == "mira.test" && hint("@@mira.test")?.handle == "@mira.test")
+        let mira = PersonRef(did: "did:plc:mira", handle: "mira.test", name: "Mira", avatar: "https://cdn/m.jpg")
+        #expect(hint("did:plc:mira", mira) == ActorSummary(did: "did:plc:mira", handle: "mira.test", displayName: "Mira", avatar: "https://cdn/m.jpg"))
+        #expect(hint("old.test", mira)?.handle == "mira.test" && hint("old.test", PersonRef(name: "Mira"))?.handle == "old.test")
+        #expect(hint("did:plc:mira", PersonRef(avatar: "https://cdn/m.jpg"))?.avatar == "https://cdn/m.jpg")
     }
 
     @Test func anActorNobodyHas() {

@@ -29,7 +29,7 @@ struct CheckboxLabel: View {
         VStack(alignment: .leading, spacing: 0) {
             Text(verbatim: title)
                 .type(.row, weight: state.isRow && state.isOn ? .heavy : .semibold)
-                .foregroundStyle(state.isRow && !isEnabled ? Palette.dim : Palette.ink)
+                .foregroundStyle(isEnabled ? Palette.ink : Palette.dim)
             if let description {
                 Text(verbatim: description).type(.caption).foregroundStyle(Palette.dim)
             }
@@ -45,18 +45,22 @@ struct ConceptCheckboxStyle: ToggleStyle {
     let isRow: Bool
     /// After the words: "20:30".
     let value: String?
+    /// The box stands by the first line of its words rather than their middle.
+    let isTop: Bool
 
     func makeBody(configuration: Configuration) -> some View {
-        CheckboxDrawing(configuration: configuration, isRow: isRow, value: value)
+        CheckboxDrawing(configuration: configuration, isRow: isRow, value: value, isTop: isTop)
     }
 }
 
 extension ToggleStyle where Self == ConceptCheckboxStyle {
     static var conceptCheckbox: Self { conceptCheckbox() }
 
-    /// - Parameter trailing: A value after the words: "20:30".
-    static func conceptCheckbox(row: Bool = false, trailing: String? = nil) -> Self {
-        ConceptCheckboxStyle(isRow: row, value: trailing)
+    /// - Parameters:
+    ///   - trailing: A value after the words: "20:30".
+    ///   - top: For words of several lines: the box stands by the first.
+    static func conceptCheckbox(row: Bool = false, trailing: String? = nil, top: Bool = false) -> Self {
+        ConceptCheckboxStyle(isRow: row, value: trailing, isTop: top)
     }
 }
 
@@ -140,11 +144,12 @@ private struct CheckboxDrawing: View {
     let configuration: ToggleStyleConfiguration
     let isRow: Bool
     let value: String?
+    let isTop: Bool
     @State private var isPressed = false
 
     var body: some View {
         CheckboxFrame(isRow: isRow, isPressed: isPressed) {
-            CheckboxText(configuration: configuration, isRow: isRow, isPressed: $isPressed)
+            CheckboxText(configuration: configuration, isRow: isRow, isTop: isTop, isPressed: $isPressed)
         } trailing: {
             if let value { Text(verbatim: value).type(.secondary).foregroundStyle(Palette.dim).fixedSize() }
         }
@@ -165,6 +170,7 @@ private struct CheckboxTextStyle: ToggleStyle {
 private struct CheckboxText: View {
     let configuration: ToggleStyleConfiguration
     let isRow: Bool
+    var isTop = false
     @Binding var isPressed: Bool
     @State private var changes = 0
 
@@ -173,8 +179,9 @@ private struct CheckboxText: View {
             changes += 1
             configuration.isOn.toggle()
         } label: {
-            HStack(spacing: Space.s3) {
+            HStack(alignment: isTop ? .top : .center, spacing: Space.s3) {
                 CheckboxMark(isOn: configuration.isOn)
+                    .padding(.top, isTop ? 1 : 0)
                 configuration.label
                     .environment(\.checkboxState, CheckboxState(isOn: configuration.isOn, isRow: isRow))
             }
@@ -239,6 +246,7 @@ private struct PressReader: ButtonStyle {
 /// The box: an outline, or filled with ink round a check.
 struct CheckboxMark: View {
     let isOn: Bool
+    @Environment(\.isEnabled) private var isEnabled
     @ScaledMetric(relativeTo: .callout) private var size: CGFloat = Size.checkbox
 
     var body: some View {
@@ -251,6 +259,7 @@ struct CheckboxMark: View {
                 }
             }
             .frame(width: size, height: size)
+            .opacity(isEnabled ? 1 : 0.45)
             .accessibilityHidden(true)
     }
 }

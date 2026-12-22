@@ -18,6 +18,7 @@ import TrackerKit
 struct SheetScaffold<Leading: View, Content: View, Foot: View>: View {
     private let title: String
     private let description: String?
+    private let privacy: String?
     private let leading: Leading
     private let showClose: Bool
     private let closeLabel: String
@@ -38,6 +39,8 @@ struct SheetScaffold<Leading: View, Content: View, Foot: View>: View {
     @Environment(\.dynamicTypeSize) private var textSize
 
     /// - Parameters:
+    ///   - privacy: Who can see what is sent from it, under the description and
+    ///     as whole as it: the head doesn't scroll.
     ///   - leading: Before the title, at its own size: a tracker's icon, a
     ///     book's cover.
     ///   - showClose: The × at the head's end; `false` where Cancel is in the
@@ -49,13 +52,14 @@ struct SheetScaffold<Leading: View, Content: View, Foot: View>: View {
     ///   - onClose: Runs in place of the system's dismissal when the × is
     ///     pressed.
     init(
-        title: String, description: String? = nil, leading: Leading = EmptyView(), showClose: Bool = true,
-        closeLabel: String = DesignStrings.close, closeDisabled: Bool = false, escapeCloses: Bool = true,
-        onClose: (() -> Void)? = nil, @ViewBuilder content: () -> Content,
+        title: String, description: String? = nil, privacy: String? = nil, leading: Leading = EmptyView(),
+        showClose: Bool = true, closeLabel: String = DesignStrings.close, closeDisabled: Bool = false,
+        escapeCloses: Bool = true, onClose: (() -> Void)? = nil, @ViewBuilder content: () -> Content,
         @ViewBuilder footer: () -> Foot = { EmptyView() }
     ) {
         self.title = title
         self.description = description
+        self.privacy = privacy
         self.leading = leading
         self.showClose = showClose
         self.closeLabel = closeLabel
@@ -97,9 +101,14 @@ struct SheetScaffold<Leading: View, Content: View, Foot: View>: View {
                     .heading(1)
                     .accessibilityFocused($isAtTitle)
                 if let description {
-                    Text(verbatim: description)
+                    Text(verbatim: HandleBreaks.text(description))
                         .type(has(Leading.self) ? .caption : .secondary, weight: has(Leading.self) ? .semibold : .medium)
                         .foregroundStyle(Palette.dim)
+                        .accessibilityLabel(Text(verbatim: description))
+                }
+                if let privacy {
+                    PrivacyNote(kind: .offProfile, size: .md) { Text(verbatim: privacy) }
+                        .padding(.top, description == nil ? 0 : Space.s1)
                 }
             }
             .fixedSize(horizontal: false, vertical: true)

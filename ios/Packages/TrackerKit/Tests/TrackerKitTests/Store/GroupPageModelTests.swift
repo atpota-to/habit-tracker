@@ -1,0 +1,124 @@
+// 13-screens-social-you.md §6.6: what a group's page does over the network, and
+// what each press says when it can't. The words are `GroupPageTests`'.
+
+import Foundation
+import Testing
+@testable import TrackerKit
+
+private let me = StoreVectors.me, mira = "did:plc:mira", rowan = "did:plc:rowan"
+private let crew = StoreVectors.group
+private let theirs = "at://did:plc:mira/space/to.atpota.tracker.group/3kswim"
+private let putMember = "com.atproto.simplespace.putMember", removeMember = "com.atproto.simplespace.removeMember"
+private let deleteSpace = "com.atproto.simplespace.deleteSpace", putRecord = "com.atproto.space.putRecord"
+private let down = XRPCError(status: 503, code: nil, message: "down")
+
+@MainActor struct GroupPageModelTests {
+    private func open(_ uri: String = crew, named name: String? = "Crew") async throws -> (SocialWorld, GroupPageModel) {
+        let row = name.map { SocialWorld.Net.row(crew, me, .folder, "self", ["name": .string($0), "members": []]) }
+        let social = try await SocialWorld.inGroups(row.map { [$0] } ?? [])
+        let model = GroupPageModel(social.cx, uri: uri)
+        model.start()
+        await social.until { model.group.hasReadMembers }
+        await social.settle()
+        model.membersChanged()
+        return (social, model)
+    }
+
+    private func said(_ social: SocialWorld) -> [String] { social.cx.toasts.toasts.map(\.message) }
+    private func called(_ social: SocialWorld, _ nsid: String) -> [String] {
+        social.repo.calls.filter { $0.nsid == nsid }.map { $0.input["did"]?.stringValue ?? "" }
+    }
+
+    @Test func whoseItIs() async throws {
+        let (social, model) = try await open()
+        #expect(model.isOwner && !model.isWaiting && model.title == "Crew" && !model.isUnnamed && model.picker.exclude == [me, mira])
+        #expect(model.addTitle == "Add people to Crew")
+        let hers = GroupPageModel(social.cx, uri: theirs)
+        hers.start()
+        #expect(!hers.isOwner && hers.authority == mira)
+        // What New group left waiting is for the one who made it.
+        hers.take(waiting: [PickedPerson(did: rowan)], name: nil)
+        #expect(hers.sheet == nil && hers.picker.state.chosen.isEmpty)
+        hers.stop()
+        model.stop()
+    }
+
+    @Test func addingPeople() async throws {
+        let (social, model) = try await open()
+        model.take(waiting: [PickedPerson(did: rowan, handle: "rowan.test", displayName: "Rowan Bell"), PickedPerson(did: "")], name: nil)
+        #expect(model.sheet == .add && model.picker.state.chosen.map(\.did) == [rowan])
+        await model.sendPeople()
+        #expect(model.sheet == nil && called(social, putMember) == [rowan] && said(social) == ["Rowan Bell is in Crew now."])
+        #expect(model.row?.members == 3)
+
+        // The picks go with the sheet, however it closed.
+        model.openAdd()
+        model.picker.hold([PickedPerson(did: "did:plc:jonas")])
+        model.forgetPeople()
+        #expect(model.picker.state.chosen.isEmpty)
+        await model.sendPeople()
+        #expect(model.sheet == .add && called(social, putMember) == [rowan])
+        model.stop()
+    }
+
+    @Test func namingIt() async throws {
+        let (social, model) = try await open(named: nil)
+        model.take(waiting: [], name: "Crew")
+        #expect(model.sheet == nil && model.typedName == "Crew")
+        model.openName()
+        model.typedName = " "
+        #expect(await !model.saveName() && model.name.error == "Give the group a name." && model.sheet == .name)
+        model.typedName = "Night runs "
+        social.repo.fail(putRecord, with: down)
+        #expect(await model.saveName() && model.sheet == .name && said(social) == ["Couldn’t name the group."])
+        #expect(await model.saveName() && model.sheet == nil && said(social).last == NameGroupState.savedToast("Night runs"))
+        #expect(model.title == "Night runs" && !model.isUnnamed)
+        model.stop()
+    }
+
+    @Test func takingSomeoneOut() async throws {
+        let (social, model) = try await open()
+        model.openRemove(mira, name: "Mira Okafor")
+        let confirm = GroupPage.Confirm.remove(did: mira, name: "Mira Okafor")
+        #expect(model.sheet == .confirm(confirm))
+        #expect(await !model.carryOut(confirm))
+        #expect(model.sheet == nil && called(social, removeMember) == [mira] && said(social) == ["Mira Okafor is out of Crew."])
+        #expect(model.row?.members == 1 && !model.isConfirming)
+        model.stop()
+    }
+
+    /// One the host keeps leaves the question up; one that goes takes the page.
+    @Test func deletingIt() async throws {
+        let (social, model) = try await open()
+        model.openDelete()
+        guard case .confirm(let confirm) = model.sheet else {
+            Issue.record("it didn't ask")
+            return
+        }
+        social.repo.fail(deleteSpace, with: down)
+        #expect(await !model.carryOut(confirm))
+        #expect(model.sheet == .confirm(confirm) && model.row != nil)
+        #expect(await model.carryOut(confirm))
+        #expect(model.sheet == nil && said(social).last == "Crew is deleted." && !social.cx.spaces.groups.contains { $0.uri == crew })
+        // The page goes as it was.
+        #expect(model.title == "Crew")
+        model.stop()
+    }
+
+    @Test func offlineEachPressSaysWhy() async throws {
+        let (social, model) = try await open()
+        await social.set(online: false)
+        model.openAdd()
+        model.openRemove(mira, name: "Mira")
+        model.openDelete()
+        model.openName()
+        #expect(model.sheet == nil && Set(said(social)).isSubset(of: [GroupPage.changeOffline, GroupPage.deleteOffline, NameGroupState.offline]))
+        #expect(!said(social).isEmpty && !model.addWaits)
+        model.picker.hold([PickedPerson(did: rowan)])
+        #expect(model.addWaits && model.confirmWaits && model.nameWaits)
+        await model.sendPeople()
+        #expect(await !model.carryOut(.remove(did: mira, name: "Mira")))
+        #expect(called(social, putMember).isEmpty && called(social, removeMember).isEmpty)
+        model.stop()
+    }
+}

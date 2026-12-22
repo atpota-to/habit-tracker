@@ -123,7 +123,7 @@ extension TrackerRef {
     }
 
     /// `value.name || fallback`.
-    func nameWord(or fallback: String) -> String { Analytics.truthyString(value["name"]) ?? fallback }
+    public func nameWord(or fallback: String) -> String { Analytics.truthyString(value["name"]) ?? fallback }
 
     /// A form's column by its key, as stored; nil without one.
     func column(_ key: String) -> JSONObject? { Units.findByKey(value["fields"], key) }
