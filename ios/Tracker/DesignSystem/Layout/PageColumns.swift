@@ -65,13 +65,14 @@ nonisolated struct PageColumnsLayout: Layout {
         let columns = columns(in: bounds.width)
         let mainWidth = rails.isEmpty ? bounds.width : columns.main
         let mainSize = main.sizeThatFits(ProposedViewSize(width: mainWidth, height: nil))
-        main.place(at: bounds.origin, proposal: ProposedViewSize(width: mainWidth, height: mainSize.height))
+        // At no height, as `PageBodyLayout` does.
+        main.place(at: bounds.origin, proposal: ProposedViewSize(width: mainWidth, height: nil))
         var origin = columns.isSplit
             ? CGPoint(x: bounds.minX + columns.main + gap, y: bounds.minY)
             : CGPoint(x: bounds.minX, y: bounds.minY + mainSize.height + gap)
         for rail in rails {
             let size = rail.sizeThatFits(ProposedViewSize(width: columns.rail, height: nil))
-            rail.place(at: origin, proposal: ProposedViewSize(width: columns.rail, height: size.height))
+            rail.place(at: origin, proposal: ProposedViewSize(width: columns.rail, height: nil))
             origin.y += size.height + gap
         }
     }

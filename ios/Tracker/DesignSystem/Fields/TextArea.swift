@@ -81,7 +81,7 @@ struct ConceptTextArea: View {
             Text(verbatim: text).type(.row, weight: .regular).textSelection(.enabled)
                 .accessibilityValue(Text(verbatim: text))
         } else {
-            TextField(text: $text, prompt: prompt.map(FieldPrompt.text), axis: .vertical) { Text(verbatim: label) }
+            TextField(text: $text, prompt: FieldPrompt.text(prompt ?? ""), axis: .vertical) { Text(verbatim: label) }
                 .type(.row, weight: .regular)
                 .lineLimit(max(minLines, 1)...)
                 .focused($isFocused)

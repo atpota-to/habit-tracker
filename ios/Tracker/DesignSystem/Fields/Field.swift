@@ -168,7 +168,7 @@ struct ConceptField<Trailing: View>: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityValue(Text(verbatim: text))
         } else {
-            TextField(text: $text, prompt: prompt.map(FieldPrompt.text)) { Text(verbatim: label) }
+            TextField(text: $text, prompt: FieldPrompt.text(prompt ?? "")) { Text(verbatim: label) }
                 .type(.row, weight: .semibold)
                 .foregroundStyle(isOff ? Palette.dim : Palette.ink)
                 .modifier(Typing(kind: kind))
@@ -182,7 +182,8 @@ struct ConceptField<Trailing: View>: View {
 // MARK: - The parts a field and a text area share
 
 enum FieldPrompt {
-    /// What an empty field shows: lighter than a value.
+    /// What an empty field shows: lighter than a value. A field with none
+    /// passes `""`, or SwiftUI shows its label there.
     static func text(_ words: String) -> Text {
         Text(verbatim: words).font(TypeRole.row.font(weight: .regular)).foregroundStyle(Palette.placeholder)
     }

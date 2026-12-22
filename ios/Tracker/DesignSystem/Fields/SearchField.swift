@@ -41,7 +41,7 @@ struct ConceptSearchField: View {
     var body: some View {
         HStack(spacing: size == .md ? 10 : Space.s2) {
             ConceptIconView(.search, size: size == .md ? 20 : 18, relativeTo: .callout).foregroundStyle(Palette.dim)
-            TextField(text: $text, prompt: prompt.map(promptText)) { Text(verbatim: label) }
+            TextField(text: $text, prompt: promptText(prompt ?? "")) { Text(verbatim: label) }
                 .type(size == .md ? .row : .rowSm, weight: .regular)
                 .foregroundStyle(Palette.ink)
                 .focused($isFocused)
