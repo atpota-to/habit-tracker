@@ -7,12 +7,9 @@ import SwiftUI
 
 struct GalleryShell: View {
     var body: some View {
+        GalleryLayout()
         GalleryUnfilled(
-            section: .shell, web: "24-Shell.jsx",
-            primitives: [
-                "SidebarColumn", "PageBody", "PageColumns", "ScrollEdges", "ScrollFoot", "FocusBar",
-                "StepList",
-            ])
+            section: .shell, web: "24-Shell.jsx", primitives: ["SidebarColumn", "FocusBar", "StepList"])
     }
 }
 #endif

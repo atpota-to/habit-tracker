@@ -1,0 +1,226 @@
+// First run's plan: `src/utils/firstRun.js`
+// (docs/ios/port/05-utils-trackers.md §5.13.2 and §3.3a; check-welcome.mjs
+// 'plan').
+
+import Foundation
+import Testing
+@testable import TrackerKit
+
+@Suite struct FirstRunTests {
+    /// Ideas of the fifteen, by key.
+    private static func ideas(_ keys: String...) -> [FirstRunIdea] {
+        keys.compactMap { key in FirstRunIdeas.ideas.first { $0.id == "idea:\(key)" } }
+    }
+
+    private static func times(_ evening: Bool, _ morning: Bool) -> StartTimes {
+        StartTimes(evening: .init(on: evening, time: "20:30"), morning: .init(on: morning, time: "07:00"))
+    }
+
+    private static let four = ideas("running", "water", "mood", "reading")
+
+    private static func plan(_ ideas: [FirstRunIdea], _ evening: Bool, _ morning: Bool) -> CheckinPlan {
+        FirstRun.planCheckins(ideas, times: times(evening, morning))
+    }
+
+    private static func keys(_ ideas: [FirstRunIdea]) -> [String] { ideas.map { String($0.id.dropFirst(5)) } }
+
+    private static func config(_ checkins: JSONObject...) -> CheckinsValue {
+        CheckinsValue(raw: ["checkins": .array(checkins.map(JSONValue.object))])
+    }
+
+    // MARK: Which check-in asks what
+
+    @Test func theTwoCheckins() {
+        #expect(FirstRun.checkinTimes.map { [$0.id.rawValue, $0.name, $0.label, $0.time] }
+            == [["evening", "Evening", "Evenings", "20:30"], ["morning", "Morning", "Mornings", "07:00"]])
+        #expect(FirstRun.checkinTime(.morning).name == "Morning" && FirstRun.checkinTime(.evening).name == "Evening")
+    }
+
+    @Test func oneCheckinAsksEverything() {
+        let p = Self.plan(Self.four, true, false)
+        #expect(p.checkins == [PlannedCheckin(id: .evening, name: "Evening", time: "20:30", ideas: Self.four)])
+        #expect(p.askable == Self.four && p.left.isEmpty && p.filled.isEmpty)
+        #expect(FirstRun.joinSentence(p) == "All four join the evening check-in. You can move any of them later.")
+        // An empty time is the check-in's own.
+        let blank = StartTimes(evening: .init(on: true, time: ""), morning: .init(on: false, time: ""))
+        #expect(FirstRun.planCheckins(Self.four, times: blank).checkins.map(\.time) == ["20:30"])
+    }
+
+    @Test func bothOnEachIdeaGoesToItsSlot() {
+        let p = Self.plan(Self.four + Self.ideas("sleep", "weight"), true, true)
+        #expect(p.checkins.map(\.id) == [.evening, .morning])
+        #expect(p.checkins.map { Self.keys($0.ideas) } == [["running", "water", "mood", "reading"], ["sleep", "weight"]])
+        #expect(FirstRun.joinSentence(p) == "Sleep and Weight join the morning check-in. The other four join the evening one. You can move any of them later.")
+        // Nothing for the morning, or for the evening: one check-in.
+        #expect(Self.plan(Self.four, true, true).checkins.map(\.id) == [.evening])
+        let mornings = Self.plan(Self.ideas("sleep", "weight"), true, true)
+        #expect(mornings.checkins.map(\.id) == [.morning])
+        #expect(FirstRun.joinSentence(mornings) == "Both join the morning check-in. You can move any of them later.")
+    }
+
+    @Test func theLineUnderTheTimes() {
+        #expect(FirstRun.joinSentence(Self.plan(Self.ideas("sleep"), false, true)) == "Sleep joins the morning check-in. You can move it later.")
+        let none = Self.plan(Self.four, false, false)
+        #expect(none.checkins.isEmpty)
+        #expect(FirstRun.joinSentence(none) == "No check-in for now. Each one logs in one tap from Trackers.")
+        #expect(FirstRun.joinSentence(Self.plan(Self.four + Self.ideas("bluesky"), true, false))
+            == "All four join the evening check-in. Bluesky posts stays on Trackers. You can move any of them later.")
+        #expect(FirstRun.joinSentence(Self.plan([], true, false)) == "")
+        #expect(FirstRun.joinSentence(nil) == "")
+        #expect(FirstRun.joinSentence(Self.plan(Self.ideas("water", "mood"), true, false)).hasPrefix("Both join"))
+        // Only what counts itself: no check-in, and nothing to say.
+        #expect(FirstRun.joinSentence(Self.plan(Self.ideas("bluesky"), true, false)) == "")
+        // One in each, and three in the evening by name.
+        #expect(FirstRun.joinSentence(Self.plan(Self.ideas("sleep", "water"), true, true))
+            == "Sleep joins the morning check-in. Water joins the evening one. You can move any of them later.")
+        #expect(FirstRun.joinSentence(Self.plan(Self.ideas("sleep", "water", "mood", "running"), true, true))
+            == "Sleep joins the morning check-in. Water, Mood and Running join the evening one. You can move any of them later.")
+    }
+
+    // MARK: Apple Health's picks (05 §3.3a, 25 §3.1)
+
+    @Test func whatHealthFillsInStaysOnTrackers() {
+        let picks = Self.ideas("running", "steps", "water", "sleep")
+        let p = FirstRun.planCheckins(picks, times: Self.times(true, false), healthFilled: ["idea:sleep", "idea:steps"])
+        #expect(Self.keys(p.filled) == ["steps", "sleep"])
+        #expect(Self.keys(p.askable) == ["running", "water"] && p.left.isEmpty)
+        #expect(FirstRun.joinSentence(p)
+            == "Both join the evening check-in. Steps and Sleep fill in from Apple Health, so they stay on Trackers. You can move any of them later.")
+
+        let one = FirstRun.planCheckins(picks, times: Self.times(true, false), healthFilled: ["idea:sleep"])
+        #expect(FirstRun.joinSentence(one)
+            == "All three join the evening check-in. Sleep fills in from Apple Health, so it stays on Trackers. You can move any of them later.")
+
+        // After the web's own line, and only where a check-in is made.
+        let with = FirstRun.planCheckins(picks + Self.ideas("bluesky"), times: Self.times(true, false), healthFilled: ["idea:sleep"])
+        #expect(FirstRun.joinSentence(with).contains("Bluesky posts stays on Trackers. Sleep fills in from Apple Health"))
+        let off = FirstRun.planCheckins(picks, times: Self.times(false, false), healthFilled: ["idea:sleep"])
+        #expect(FirstRun.joinSentence(off) == "No check-in for now. Each one logs in one tap from Trackers.")
+        #expect(FirstRun.joinSentence(FirstRun.planCheckins(Self.ideas("sleep"), times: Self.times(true, false), healthFilled: ["idea:sleep"])) == "")
+
+        // None filled in is the web's plan.
+        #expect(FirstRun.planCheckins(picks, times: Self.times(true, true), healthFilled: []) == Self.plan(picks, true, true))
+    }
+
+    @Test func aReplayCountsWhatTheCheckinAlreadyAsks() {
+        let cfg = Self.config(["id": "evening", "name": "Evening", "trackers": ["at://me/a", "at://me/b", "at://me/c"]])
+        let replay = Self.plan(Self.ideas("running"), true, false)
+        let counts = FirstRun.plannedCounts(replay, uris: [:], config: cfg)
+        #expect(counts == [.evening: 4])
+        #expect(FirstRun.plannedCounts(replay, uris: ["idea:running": "at://me/b"], config: cfg) == [.evening: 3])
+        #expect(FirstRun.plannedCounts(nil, uris: [:], config: cfg).isEmpty)
+    }
+
+    @Test func theFootsCount() {
+        #expect(FirstRun.pickedWords(4) == "4 picked" && FirstRun.pickedWords(1) == "1 picked")
+        #expect(FirstRun.pickedWords(0) == "Nothing picked yet")
+        #expect([0, 1, 4, 10, 11].map(FirstRun.numberWord) == ["no", "one", "four", "ten", "11"])
+    }
+
+    // MARK: One idea
+
+    @Test func whoSeesAnIdeaAtFirst() {
+        let idea = { (key: String) in Self.ideas(key).first }
+        #expect(FirstRun.startVisibility(idea("running"), accountDefault: nil) == .unlisted)
+        #expect(FirstRun.startVisibility(idea("running"), accountDefault: .unlisted) == .unlisted)
+        #expect(FirstRun.startVisibility(idea("running"), accountDefault: .public) == .public)
+        #expect(FirstRun.startVisibility(idea("mood"), accountDefault: .public) == .unlisted)
+        #expect(FirstRun.startVisibility(idea("weight"), accountDefault: .public) == .unlisted)
+        #expect(FirstRun.startVisibility(nil, accountDefault: .public) == .public)
+    }
+
+    @Test func aReplayKnowsWhatItAlreadyTracks() {
+        func tracker(_ substrate: Substrate, _ rkey: String, _ value: JSONObject) -> TrackerRef {
+            TrackerRef(uri: "at://me/\(substrate.collection.nsid)/\(rkey)", rkey: rkey, collection: substrate.collection.nsid, value: value)
+        }
+        let trackers = [
+            tracker(.number, "1", ["name": " water "]),
+            tracker(.number, "2", ["name": "Mood", "archivedAt": "2026-01-01T00:00:00Z"]),
+            tracker(.list, "3", ["name": "Running"]),
+            tracker(.time, "4", ["name": "GUITAR \t practice"]),
+        ]
+        let idea = { (key: String) in Self.ideas(key).first }
+        #expect(FirstRun.alreadyTracking(idea("water"), trackers) == trackers[0])
+        #expect(FirstRun.alreadyTracking(idea("guitar"), trackers) == trackers[3])
+        // An archived one doesn't count, nor another kind under the name.
+        #expect(FirstRun.alreadyTracking(idea("mood"), trackers) == nil)
+        #expect(FirstRun.alreadyTracking(idea("running"), trackers) == nil)
+        #expect(FirstRun.alreadyTracking(nil, trackers) == nil && FirstRun.alreadyTracking(idea("water"), []) == nil)
+    }
+
+    // MARK: The check-ins
+
+    private static let uris = [
+        "idea:running": "at://me/n/run", "idea:water": "at://me/n/water", "idea:mood": "at://me/n/mood",
+        "idea:reading": "at://me/t/read", "idea:sleep": "at://me/n/sleep",
+    ]
+
+    @Test func checkinWritesNeverMakeASecondEvening() {
+        let p = Self.plan(Self.four + Self.ideas("sleep"), true, true)
+        #expect(FirstRun.checkinWrites(p, uris: Self.uris, config: nil) == [
+            CheckinWrite(op: .create, planId: .evening, id: "evening", name: "Evening", time: "20:30",
+                         trackers: ["at://me/n/run", "at://me/n/water", "at://me/n/mood", "at://me/t/read"]),
+            CheckinWrite(op: .create, planId: .morning, id: "morning", name: "Morning", time: "07:00", trackers: ["at://me/n/sleep"]),
+        ])
+        let cfg = Self.config(["id": "evening", "name": "Evening", "trackers": ["at://me/n/water", "at://me/n/old"]])
+        #expect(FirstRun.checkinWrites(p, uris: Self.uris, config: cfg).first
+            == CheckinWrite(op: .update, planId: .evening, id: "evening", name: "Evening", time: "20:30",
+                            trackers: ["at://me/n/water", "at://me/n/old", "at://me/n/run", "at://me/n/mood", "at://me/t/read"], added: 3))
+        let named = FirstRun.checkinWrites(p, uris: Self.uris, config: Self.config(["id": "abc123", "name": " morning ", "trackers": []]))
+        #expect(named.last?.op == .update && named.last?.id == "abc123" && named.last?.planId == .morning)
+        #expect(FirstRun.checkinWrites(p, uris: [:], config: nil).isEmpty)
+        #expect(FirstRun.checkinWrites(nil, uris: Self.uris, config: nil).isEmpty)
+        // Nothing new to ask: the write still names the check-in it has.
+        let all = Self.config(["id": "evening", "name": "Evening", "trackers": .array(Self.uris.values.map(JSONValue.string))])
+        #expect(FirstRun.checkinWrites(p, uris: Self.uris, config: all).first?.added == 0)
+        // One tracker under two ideas is asked once; a value that is no
+        // record is left out.
+        let twice = ["idea:running": "at://me/n/run", "idea:water": "at://me/n/run", "idea:mood": "x"]
+        #expect(FirstRun.checkinWrites(p, uris: twice, config: nil).map(\.trackers) == [["at://me/n/run"]])
+    }
+
+    @Test func aReplayStartsFromTheCheckinsItHas() {
+        typealias Slot = StartTimes.Slot
+        #expect(FirstRun.startTimes(nil)
+            == StartTimes(evening: Slot(on: true, time: "20:30"), morning: Slot(on: false, time: "07:00")))
+        let twice: JSONValue = ["kind": "times", "count": 1]
+        let both = Self.config(["id": "evening", "name": "Evening", "trackers": [], "schedule": twice],
+                               ["id": "m1", "name": "Morning", "trackers": [], "schedule": twice])
+        let device = CheckinDeviceLookup.map(["evening": CheckinDevice(times: ["21:15"]), "m1": CheckinDevice(times: ["06:45"])])
+        let starts = FirstRun.startTimes(both, deviceFor: device)
+        #expect(starts == StartTimes(evening: Slot(on: true, time: "21:15"), morning: Slot(on: true, time: "06:45")))
+        // Only a Morning: that one ticked, at the default with no times here.
+        let onlyMorning = Self.config(["id": "morning", "name": "Morning", "trackers": [], "schedule": twice])
+        #expect(FirstRun.startTimes(onlyMorning)
+            == StartTimes(evening: Slot(on: false, time: "20:30"), morning: Slot(on: true, time: "07:00")))
+        // A random Evening lends no time.
+        let random = Self.config(["id": "evening", "name": "Evening", "trackers": [], "schedule": ["kind": "random", "count": 3]])
+        #expect(FirstRun.startTimes(random, deviceFor: .map(["evening": CheckinDevice(times: ["11:00"])])).evening == Slot(on: true, time: "20:30"))
+        #expect(FirstRun.existingCheckin(both, .morning)?.id == "m1")
+        #expect(FirstRun.existingCheckin(nil, .evening) == nil)
+        // One without an id is nobody's.
+        #expect(FirstRun.existingCheckin(Self.config(["name": "Evening"]), .evening) == nil)
+
+        // Sleep joins the Morning the account has.
+        let p = FirstRun.planCheckins(Self.ideas("sleep", "running"), times: starts)
+        #expect(p.checkins.map(\.id) == [.evening, .morning] && p.checkins.map { Self.keys($0.ideas) } == [["running"], ["sleep"]])
+    }
+
+    @Test func thisDevicesTimesOnlyWhenTheyChange() {
+        func write(_ op: CheckinWrite.Op, _ time: String) -> CheckinWrite {
+            CheckinWrite(op: op, planId: .evening, id: "evening", name: "Evening", time: time, trackers: [])
+        }
+        func checkin(_ kind: String) -> CheckinDef { CheckinDef(raw: ["id": "x", "schedule": ["kind": .string(kind)]]) }
+        let times = checkin("times")
+        #expect(FirstRun.deviceTimesWrite(write(.create, "20:30"), existing: nil, current: []) == ["20:30"])
+        #expect(FirstRun.deviceTimesWrite(write(.update, "12:00"), existing: times, current: ["12:00", "20:30"]) == nil)
+        #expect(FirstRun.deviceTimesWrite(write(.update, "12:30"), existing: times, current: ["12:00", "20:30"]) == ["12:30", "20:30"])
+        #expect(FirstRun.deviceTimesWrite(write(.update, "20:30"), existing: times, current: []) == ["20:30"])
+        #expect(FirstRun.deviceTimesWrite(write(.update, "20:30"), existing: times, current: nil) == ["20:30"])
+        #expect(FirstRun.deviceTimesWrite(write(.update, "20:30"), existing: checkin("random"), current: []) == nil)
+        #expect(FirstRun.deviceTimesWrite(write(.update, "20:30"), existing: checkin("anytime"), current: ["09:00"]) == nil)
+        #expect(FirstRun.deviceTimesWrite(write(.update, "20:30"), existing: nil, current: []) == nil)
+        #expect(FirstRun.deviceTimesWrite(write(.create, ""), existing: nil, current: []) == nil)
+        #expect(FirstRun.deviceTimesWrite(nil, existing: nil, current: []) == nil)
+    }
+}
