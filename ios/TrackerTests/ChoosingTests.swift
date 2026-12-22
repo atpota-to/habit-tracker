@@ -229,6 +229,8 @@ import TrackerKit
         #expect(StarKey(KeyEquivalent("4")) == .digit(4))
         #expect(StarKey(KeyEquivalent("0")) == .clear)
         #expect(StarKey(KeyEquivalent.delete) == .clear)
+        #expect(StarKey(KeyEquivalent.deleteForward) == .clear)
+        #expect(StarKey(KeyEquivalent("\u{7F}")) == .clear)
         #expect(StarKey(KeyEquivalent("6")) == nil)
         #expect(StarKey(KeyEquivalent("n")) == nil)
     }

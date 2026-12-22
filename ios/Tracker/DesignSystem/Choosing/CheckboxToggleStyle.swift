@@ -90,7 +90,7 @@ struct CheckboxRow<Trailing: View>: View {
     }
 
     var body: some View {
-        CheckboxFrame(isRow: isRow, isPressed: isPressed) {
+        CheckboxFrame(isRow: isRow, isPressed: isPressed, indents: false) {
             Toggle(isOn: $isOn) { CheckboxLabel(title, description: description) }
                 .toggleStyle(CheckboxTextStyle(isRow: isRow, isPressed: $isPressed))
         } trailing: {
@@ -200,6 +200,9 @@ private struct CheckboxText: View {
 private struct CheckboxFrame<Words: View, Trailing: View>: View {
     let isRow: Bool
     let isPressed: Bool
+    /// Whether what goes under the words starts where they do. A control needs
+    /// the whole width.
+    var indents = true
     @ViewBuilder let words: Words
     @ViewBuilder let trailing: Trailing
     @Environment(\.dynamicTypeSize) private var textSize
@@ -214,7 +217,7 @@ private struct CheckboxFrame<Words: View, Trailing: View>: View {
         arrangement {
             words
             trailing
-                .padding(.leading, isStacked ? box + Space.s3 : 0)
+                .padding(.leading, isStacked && indents ? box + Space.s3 : 0)
                 .padding(.bottom, isStacked ? Space.s2 : 0)
         }
         .padding(.horizontal, isRow ? Space.s4 : 0)
