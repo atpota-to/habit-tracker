@@ -118,8 +118,10 @@ nonisolated struct DeepLink: Sendable, Equatable {
         case .settings(let written):
             let section = written.flatMap(TrackerSettingsSection.init(rawValue:))
             let adds = section == .goal && value("add", query) == "checkpoint"
-            return DeepLink(place: place,
-                            stack: [.tracker(uri: uri, suffix: nil), .trackerSettings(uri: uri, section: section)],
+            // A section's Back is the whole page, and the whole page's the
+            // tracker (`TrackerSettings.jsx`'s two `useBack`s).
+            let whole: [AppRoute] = [.tracker(uri: uri, suffix: nil), .trackerSettings(uri: uri, section: nil)]
+            return DeepLink(place: place, stack: section == nil ? whole : whole + [.trackerSettings(uri: uri, section: section)],
                             addCheckpoint: adds ? uri : nil)
         case .challenge: return DeepLink(place: place, stack: [.groups, .challenge(uri: uri)])
         case .activity: return DeepLink(place: place, stack: [.activity(uri: uri)])
