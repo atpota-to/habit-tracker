@@ -179,6 +179,11 @@ public struct SpaceService: Sendable {
         }
     }
 
+    /// The same, by what the backend said of itself at sign-in.
+    public func probeSupport(force: Bool = false) async -> SpaceProbe {
+        await probeSupport(capabilities: client.capabilities, hasAgent: true, force: force)
+    }
+
     /// Forgets what `probeSupport` heard.
     public func resetSupportCache() async {
         await cache.reset()

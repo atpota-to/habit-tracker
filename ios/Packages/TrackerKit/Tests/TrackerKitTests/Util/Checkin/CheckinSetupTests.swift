@@ -129,7 +129,7 @@ import Testing
     @Test func fixtureRows() throws {
         let p = try Preview("count")
         let by = p.byUri
-        let rows = p.checkins.map { S.checkinRow($0, device: p.device[$0.id ?? ""], byUri: by) }
+        let rows = p.checkins.map { S.checkinRow($0, device: p.device[$0.id ?? ""], byUri: by, health: [:]) }
         #expect(rows.map(\.title) == ["Morning", "Evening", "Mood", "Weigh in"])
         #expect(rows.map(\.subtitle) == [
             "Every day at 07:00 · 2 trackers", "Every day at 20:30 · 6 trackers", "3 times between 10:00 and 20:00 · 1 tracker",
@@ -144,7 +144,7 @@ import Testing
         var by = p.byUri
         (by[Self.archived.uri], by[Self.spaceTracker.uri]) = (Self.archived, Self.spaceTracker)
         let c = B.checkin("x", [:], trackers: [run.uri, "at://gone/x/y", Self.archived.uri, Self.spaceTracker.uri, run.uri])
-        #expect(S.askedTrackers(c, by) == [run])
+        #expect(S.askedTrackers(c, by, health: [:]) == [run])
     }
 
     // MARK: Pauses
@@ -405,7 +405,7 @@ import Testing
 
     @Test func whatTheFormOffers() throws {
         let p = try Preview()
-        let rows = S.trackerChoices(p.trackers + [Self.archived, Self.spaceTracker], included: [try p.tracker("Run").uri])
+        let rows = S.trackerChoices(p.trackers + [Self.archived, Self.spaceTracker], included: [try p.tracker("Run").uri], health: [:])
         let last = try #require(rows.last)
         #expect(last.name == "Aardvark" && last.blocked == .space && !rows.contains { $0.name == "Old" })
         #expect(last.why == "In a space, so it can’t be added: anyone can look up a check-in")
@@ -413,7 +413,7 @@ import Testing
         #expect(names == names.sorted { jsLocaleCompareBase($0, $1) < 0 } && names.count == p.trackers.count)
         #expect(rows.first { $0.name == "Run" }?.included == true && rows.first { $0.name == "Run" }?.color == .brick)
         #expect(rows.first { $0.name == "Weight" }?.color == .grey)
-        let old = S.trackerChoices([Self.archived], included: [Self.archived.uri])
+        let old = S.trackerChoices([Self.archived], included: [Self.archived.uri], health: [:])
         #expect(old.count == 1 && old[0].archived && old[0].included && old[0].why == "Archived, so it isn’t asked")
         #expect(jsLocaleCompareBase("água", "Agua") == 0 && jsLocaleCompareBase("a", "B") == -1 && jsLocaleCompareBase("Run 9", "Run 10") == 1)
     }
@@ -424,31 +424,31 @@ import Testing
         var by = p.byUri
         by[run.uri] = run
         let all = p.trackers.map { $0.uri == run.uri ? run : $0 }
-        #expect(!S.canAsk(run))
-        let off = try #require(S.trackerChoices(all, included: []).first { $0.uri == run.uri })
+        #expect(!S.canAsk(run, device: nil))
+        let off = try #require(S.trackerChoices(all, included: [], health: [:]).first { $0.uri == run.uri })
         #expect(off.blocked == .connected && off.connected)
         #expect(off.why == "Logs itself from your Bluesky posts, so a check-in doesn’t ask it")
-        #expect(try #require(S.trackerChoices(all, included: [run.uri]).first { $0.uri == run.uri }).blocked == nil)
-        #expect(S.toggleIn([], uri: run.uri, on: true, by).isEmpty && S.toggleIn([run.uri], uri: run.uri, on: false, by).isEmpty)
+        #expect(try #require(S.trackerChoices(all, included: [run.uri], health: [:]).first { $0.uri == run.uri }).blocked == nil)
+        #expect(S.toggleIn([], uri: run.uri, on: true, by, health: [:]).isEmpty && S.toggleIn([run.uri], uri: run.uri, on: false, by, health: [:]).isEmpty)
         let evening = try p.checkin("evening")
         let trackers = try #require(evening.trackers)
-        #expect(S.trackerCounts(trackers, by) == (5, 0) && S.trackerCounts([run.uri, "at://gone/x/y"], by) == (0, 1))
-        #expect(S.checkinRow(evening, device: B.times("20:30"), byUri: by).subtitle == "Every day at 20:30 · 5 trackers")
-        let row = try #require(S.orderRows(trackers, by).first { $0.uri == run.uri })
+        #expect(S.trackerCounts(trackers, by, health: [:]) == (5, 0) && S.trackerCounts([run.uri, "at://gone/x/y"], by, health: [:]) == (0, 1))
+        #expect(S.checkinRow(evening, device: B.times("20:30"), byUri: by, health: [:]).subtitle == "Every day at 20:30 · 5 trackers")
+        let row = try #require(S.orderRows(trackers, by, health: [:]).first { $0.uri == run.uri })
         #expect(!row.asked && row.connected)
         let only = Self.changed(S.draftFrom(evening, device: nil)) { $0.trackers = [run.uri] }
-        #expect(S.validateDraft(only, asked: S.trackerCounts(only.trackers, by).asked)["trackers"] == "Pick at least one tracker to ask about.")
+        #expect(S.validateDraft(only, asked: S.trackerCounts(only.trackers, by, health: [:]).asked)["trackers"] == "Pick at least one tracker to ask about.")
         var other = run
         other.value["connection"] = ["collection": "com.example.thing", "metric": "count"]
-        #expect(S.notAskedWhy(other) == "Logs itself from another app, so a check-in doesn’t ask it")
+        #expect(S.notAskedWhy(other, device: nil) == "Logs itself from another app, so a check-in doesn’t ask it")
     }
 
     @Test func inOutAndOrder() throws {
         let by = [Self.spaceTracker.uri: Self.spaceTracker]
-        #expect(S.toggleIn(["a", "b"], uri: "c", on: true, by) == ["a", "b", "c"])
-        #expect(S.toggleIn(["a", "b", "c"], uri: "b", on: false, by) == ["a", "c"])
-        #expect(S.toggleIn(["a"], uri: Self.spaceTracker.uri, on: true, by) == ["a"])
-        #expect(S.toggleIn(["a", "b"], uri: "a", on: true, by) == ["b", "a"])
+        #expect(S.toggleIn(["a", "b"], uri: "c", on: true, by, health: [:]) == ["a", "b", "c"])
+        #expect(S.toggleIn(["a", "b", "c"], uri: "b", on: false, by, health: [:]) == ["a", "c"])
+        #expect(S.toggleIn(["a"], uri: Self.spaceTracker.uri, on: true, by, health: [:]) == ["a"])
+        #expect(S.toggleIn(["a", "b"], uri: "a", on: true, by, health: [:]) == ["b", "a"])
         let up = try #require(S.moveIn(["a", "b", "c"], uri: "b", delta: -1))
         #expect(up.list == ["b", "a", "c"] && up.index == 0 && up.total == 3)
         let down = try #require(S.moveIn(["a", "b", "c"], uri: "b", delta: 1))
@@ -461,7 +461,7 @@ import Testing
         #expect(S.movedWords("Run", delta: 1, index: 5, total: 6) == "Run moved down, 6 of 6.")
         let p = try Preview()
         let evening = try #require(try p.checkin("evening").trackers)
-        #expect(S.orderRows(evening + ["at://gone/x/y"], p.byUri).map(\.name)
+        #expect(S.orderRows(evening + ["at://gone/x/y"], p.byUri, health: [:]).map(\.name)
             == ["Water", "Stretch", "Mood", "Run", "Strength", "Garden log"])
     }
 

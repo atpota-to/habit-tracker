@@ -11,11 +11,14 @@ final class SequenceIDSource: IDSource {
     private struct Counts { var tids = 0; var ops = 0 }
 
     private let start: Int
+    private let opPrefix: String
     private let counts = Mutex(Counts())
 
-    /// 2026-10-18T19:20:00Z, the fixtures' evening, unless told otherwise.
-    init(startMicros: Int = 1_792_351_200_000_000) {
+    /// 2026-10-18T19:20:00Z, the fixtures' evening, unless told otherwise. A
+    /// second launch needs op ids of its own: the first's may still be queued.
+    init(startMicros: Int = 1_792_351_200_000_000, opPrefix: String = "op-") {
         start = startMicros
+        self.opPrefix = opPrefix
     }
 
     func tid() -> String {
@@ -29,7 +32,7 @@ final class SequenceIDSource: IDSource {
     func opId() -> String {
         counts.withLock { c in
             c.ops += 1
-            return "op-\(c.ops)"
+            return "\(opPrefix)\(c.ops)"
         }
     }
 }

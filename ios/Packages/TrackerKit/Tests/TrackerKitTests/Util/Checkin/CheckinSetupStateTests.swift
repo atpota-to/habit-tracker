@@ -16,6 +16,7 @@ import Testing
         var checkins: [CheckinDef]? = [CheckinSetupStateTests.stored()]
         var known = true
         var trackers = [B.water, CheckinSetupStateTests.run]
+        var health: [String: HealthDeviceEntry] = [:]
         var settledAt: Date? = B.NOW
         var online = true
         var device: [String: CheckinDevice] = ["evening": CheckinDevice(times: ["20:30"])]
@@ -27,7 +28,7 @@ import Testing
                 value = CheckinsValue(raw: [:])
                 value?.checkins = checkins
             }
-            return State.Reading(checkins: value, known: known, trackers: trackers, settledAt: settledAt, online: online,
+            return State.Reading(checkins: value, known: known, trackers: trackers, health: health, settledAt: settledAt, online: online,
                                  settings: { device[$0] ?? CheckinDevice() })
         }
     }

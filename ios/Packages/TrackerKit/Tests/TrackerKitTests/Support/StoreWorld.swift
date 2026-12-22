@@ -93,7 +93,7 @@ import Testing
         self.device = device
         clock = Clock(now, timeZone: timeZone, locale: locale)
         self.services = services ?? FakeStoreServices(clock: clock, handles: handles)
-        ids = SequenceIDSource(startMicros: 1_792_351_200_000_000 + launch * 1_000_000)
+        ids = SequenceIDSource(startMicros: 1_792_351_200_000_000 + launch * 1_000_000, opPrefix: launch == 0 ? "op-" : "op-\(launch)-")
         guard let opened = try? device.log.open() else { preconditionFailure("the outbox didn't open") }
         outbox = opened
         snapshots = SnapshotCache(files: device.files, timers: timers)
@@ -111,6 +111,15 @@ import Testing
     /// Lets everything that can run do so: nothing here waits for real time.
     func settle() async {
         for _ in 0 ..< 400 { await Task.yield() }
+    }
+
+    /// The same, for work that leaves the main actor: until `done`, or a
+    /// failure when it never is.
+    func settle(_ sourceLocation: SourceLocation = #_sourceLocation, until done: () -> Bool) async {
+        for turn in 0 ..< 15_000 where !done() {
+            if turn < 10_000 { await Task.yield() } else { try? await Task.sleep(for: .milliseconds(1)) }
+        }
+        #expect(done(), "it never settled", sourceLocation: sourceLocation)
     }
 
     /// Signs in and reads the account.
