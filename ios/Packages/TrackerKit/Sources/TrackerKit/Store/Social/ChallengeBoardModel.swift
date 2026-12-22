@@ -20,7 +20,6 @@ import Observation
     @ObservationIgnored private let standings: ChallengeStandingsModel
     @ObservationIgnored private let group: GroupBoardModel
     @ObservationIgnored private let blocks: BlocksModel
-    @ObservationIgnored private let watch = SocialWatch()
     @ObservationIgnored private let made = Memo<Made, ChallengeBoard>()
 
     /// A box, so that the models inside can ask what this one shows now.
