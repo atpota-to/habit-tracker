@@ -437,6 +437,28 @@ import Testing
         #expect(DatasetSchema.lastSession([Self.entry(nil, [])]) == LastSession(date: nil, rows: []))
     }
 
+    /// The one pass finds what the JS finds in the whole sorted list, wherever
+    /// the newest day's rows are, days that are no day keys included.
+    @Test func theLastSessionInAnyOrder() {
+        let days: [String?] = ["2026-09-15", "2026-09-16", "2026-09-17", "2026-9-17", "soon", "Soon", "", nil]
+        for seed in 1 ... 400 {
+            var state = seed
+            func next(_ n: Int) -> Int {
+                state = (state * 1_103_515_245 + 12_345) & 0x7FFF_FFFF
+                return (state >> 16) % n
+            }
+            let known = seed.isMultiple(of: 2) ? 3 : days.count
+            let rows = (0 ..< next(12)).map { i in
+                Self.entry(days[next(known)], [], createdAt: "2026-09-17T1\(next(3)):00:00.000Z", rkey: "e\(i)")
+            }
+            let sorted = DatasetSchema.newestFirst(rows)
+            let date = sorted.first?.value["date"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 }
+            let last = DatasetSchema.lastSession(rows)
+            #expect(last.date == date)
+            #expect(last.rows.map(\.rkey) == (date == nil ? [] : sorted.filter { $0.value["date"]?.stringValue == date }.reversed().map(\.rkey)))
+        }
+    }
+
     @Test func tables() {
         let measure = DatasetSchema.headlineMeasure(Self.strength, Self.volume)
         let layout = DatasetSchema.tableLayout(Self.strength, measure: measure)

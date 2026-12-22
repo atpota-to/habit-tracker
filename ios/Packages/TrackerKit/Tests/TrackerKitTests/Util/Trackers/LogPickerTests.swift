@@ -37,7 +37,7 @@ import Testing
         #expect(why([Self.posts, Self.shed])
             == (.itself, "Your trackers log themselves, or are projects ticked on their pages, so there’s nothing to log by hand."))
         #expect(why([Self.put, Self.posts]).0 == .itself, "one still live")
-        #expect(why([]) == (LogPicker.Empty.none, "No tracker takes an entry by hand yet. Make one, then log it here."))
+        #expect(why([]) == (.noTrackers, "No tracker takes an entry by hand yet. Make one, then log it here."))
         #expect(why([Self.run]) == (nil, "") && why([Self.run], failed: true) == (nil, ""))
     }
 
@@ -66,13 +66,13 @@ import Testing
         // Offline it never will.
         p = LogPicker(Self.reading([], loaded: false, online: false))
         #expect(p.empty == .unloaded && !p.isLoading && p.detail == "" && !p.offersNew && !p.offersRetry)
-        #expect(LogPicker(Self.reading([], loaded: false, known: true, online: false)).empty == LogPicker.Empty.none)
+        #expect(LogPicker(Self.reading([], loaded: false, known: true, online: false)).empty == .noTrackers)
         p = LogPicker(Self.reading([], status: .error, loaded: false))
         #expect(p.empty == .failed && p.offersRetry && !p.isLoading && p.detail == "")
         p = LogPicker(Self.reading([], status: .error, loaded: false, online: false))
         #expect(!p.offersRetry && p.words == "Your trackers didn’t load. They load when you’re back online.")
         p = LogPicker(Self.reading([]))
-        #expect(p.empty == LogPicker.Empty.none && p.offersNew && p.detail == "")
+        #expect(p.empty == .noTrackers && p.offersNew && p.detail == "")
         #expect(LogPicker(Self.reading([Self.put])).offersArchived)
     }
 }

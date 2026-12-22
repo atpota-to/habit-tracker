@@ -16,7 +16,8 @@ public struct LogPicker: Sendable, Hashable {
         case itself
         /// Every tracker is put away.
         case archived
-        case none
+        /// There are no trackers (`'none'`).
+        case noTrackers = "none"
     }
 
     /// The ones that take an entry by hand.
@@ -49,7 +50,7 @@ public struct LogPicker: Sendable, Hashable {
 
     public var offersRetry: Bool { empty == .failed && online }
     public var offersArchived: Bool { empty == .archived }
-    public var offersNew: Bool { ready && (empty == LogPicker.Empty.none || empty == .itself) }
+    public var offersNew: Bool { ready && (empty == .noTrackers || empty == .itself) }
 
     /// `pickerEmpty(trackers, { failed, unloaded })`.
     static func empty(_ trackers: [TrackerRef], health: [String: HealthDeviceEntry] = [:], failed: Bool,
@@ -58,7 +59,7 @@ public struct LogPicker: Sendable, Hashable {
         if failed { return .failed }
         if unloaded { return .unloaded }
         if trackers.contains(where: { !jsTruthy($0.value["archivedAt"]) }) { return .itself }
-        return trackers.isEmpty ? LogPicker.Empty.none : .archived
+        return trackers.isEmpty ? .noTrackers : .archived
     }
 
     /// `emptyWords(reason, trackers, { online })`.
@@ -76,7 +77,7 @@ public struct LogPicker: Sendable, Hashable {
             if projects == 0 { return "Your trackers log themselves, so there’s nothing to log by hand." }
             if projects == live.count { return "Your projects are ticked step by step on their pages, so there’s nothing to log here." }
             return "Your trackers log themselves, or are projects ticked on their pages, so there’s nothing to log by hand."
-        case .none: return "No tracker takes an entry by hand yet. Make one, then log it here."
+        case .noTrackers: return "No tracker takes an entry by hand yet. Make one, then log it here."
         }
     }
 }
