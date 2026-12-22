@@ -7,21 +7,15 @@ import SwiftUI
 import TrackerKit
 
 struct FilmSheet: View {
-    @State private var model: FilmSheetModel
-    private let color: TrackerLabel
-    private let close: () -> Void
+    let model: FilmSheetModel
+    let color: TrackerLabel
+    let close: () -> Void
     @FocusState private var isSearching: Bool
     @AccessibilityFocusState private var isAtSave: Bool
     @Environment(AppRouter.self) private var router
     @Environment(\.storeClock) private var clock
 
     private static let dayWatched = "The day you watched it"
-
-    init(_ sheet: LibrarySheetViewModel, color: TrackerLabel, close: @escaping () -> Void) {
-        _model = State(initialValue: FilmSheetModel(sheet))
-        self.color = color
-        self.close = close
-    }
 
     var body: some View {
         Group {

@@ -39,7 +39,7 @@ private struct LibrarySheetFace: View {
     let film: FilmWork?
     let color: TrackerLabel
     let close: () -> Void
-    @State private var model: LibrarySheetViewModel?
+    @State private var draft: Draft?
     @Environment(TrackerStore.self) private var store
     @Environment(LibraryStore.self) private var libraries
     @Environment(AuthSession.self) private var auth
@@ -48,24 +48,36 @@ private struct LibrarySheetFace: View {
     @Environment(\.services) private var services
     @Environment(\.storeClock) private var clock
 
+    private enum Draft {
+        case book(BookSheetModel), film(FilmSheetModel)
+
+        @MainActor var sheet: LibrarySheetViewModel {
+            switch self {
+            case .book(let model): model.sheet
+            case .film(let model): model.sheet
+            }
+        }
+    }
+
     var body: some View {
         ZStack {
-            if let model {
+            if let draft {
                 Group {
-                    switch library {
-                    case .books: BookSheet(model, color: color, close: close)
-                    case .films: FilmSheet(model, color: color, close: close)
+                    switch draft {
+                    case .book(let model): BookSheet(model: model, color: color, close: close)
+                    case .film(let model): FilmSheet(model: model, color: color, close: close)
                     }
                 }
-                .task { await model.open() }
-                .onChange(of: sync.online) { _, online in if online { Task { await model.reconnected() } } }
+                .task { await draft.sheet.open() }
+                .onChange(of: sync.online) { _, online in if online { Task { await draft.sheet.reconnected() } } }
             }
         }
         .onAppear {
-            guard model == nil, let services else { return }
-            model = LibrarySheetViewModel(
+            guard draft == nil, let services else { return }
+            let sheet = LibrarySheetViewModel(
                 library, uri: uri, film: film, store: store, libraries: libraries, auth: auth, sync: sync,
                 transport: services.transport, catalog: services.catalog, toasts: toasts, ids: services.ids, clock: clock)
+            draft = library == .books ? .book(BookSheetModel(sheet)) : .film(FilmSheetModel(sheet))
         }
     }
 }

@@ -7,9 +7,9 @@ import SwiftUI
 import TrackerKit
 
 struct BookSheet: View {
-    @State private var model: BookSheetModel
-    private let color: TrackerLabel
-    private let close: () -> Void
+    let model: BookSheetModel
+    let color: TrackerLabel
+    let close: () -> Void
     @FocusState private var isSearching: Bool
     @AccessibilityFocusState private var isAtSave: Bool
     @Environment(AppRouter.self) private var router
@@ -17,12 +17,6 @@ struct BookSheet: View {
     @Environment(\.storeClock) private var clock
     @Environment(\.openURL) private var openURL
     @Environment(\.dynamicTypeSize) private var textSize
-
-    init(_ sheet: LibrarySheetViewModel, color: TrackerLabel, close: @escaping () -> Void) {
-        _model = State(initialValue: BookSheetModel(sheet))
-        self.color = color
-        self.close = close
-    }
 
     var body: some View {
         Group {
