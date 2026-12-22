@@ -168,7 +168,7 @@ struct ConceptField<Trailing: View>: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityValue(Text(verbatim: text))
         } else {
-            TextField(text: $text, prompt: prompt.map(FieldPrompt.text)) { Text(verbatim: label) }
+            TextField(text: $text, prompt: FieldPrompt.text(prompt ?? "")) { Text(verbatim: label) }
                 .type(.row, weight: .semibold)
                 .foregroundStyle(isOff ? Palette.dim : Palette.ink)
                 .modifier(Typing(kind: kind))

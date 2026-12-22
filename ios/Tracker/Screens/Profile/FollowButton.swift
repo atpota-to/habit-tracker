@@ -42,10 +42,7 @@ struct FollowButton: View {
         }
     }
 
-    private var state: ProfilePage.Follow? {
-        ProfilePage.follow(
-            blocked: store.isBlocked(did), following: store.isFollowing(did), own: store.ownRecords, signedOut: isSignedOut)
-    }
+    private var state: ProfilePage.Follow? { .of(did, store: store, signedOut: isSignedOut) }
 
     private func look(_ state: ProfilePage.Follow) -> ButtonVariant {
         switch state {
@@ -71,6 +68,34 @@ struct FollowButton: View {
             store.followUser(did)
             changes += 1
         }
+    }
+}
+
+/// Follow or Unfollow under a swipe of someone's row, doing what the row's
+/// button does. Nothing while that button would do nothing.
+struct FollowSwipe: View {
+    let did: String
+    @Environment(TrackerStore.self) private var store
+    @Environment(\.isSignedOut) private var isSignedOut
+
+    var body: some View {
+        switch ProfilePage.Follow.of(did, store: store, signedOut: isSignedOut) {
+        case .follow: Button("Follow") { act(store.followUser) }
+        case .following: Button("Unfollow") { act(store.unfollowUser) }
+        case .waits, .blocked, nil: EmptyView()
+        }
+    }
+
+    private func act(_ change: (String) -> Void) {
+        change(did)
+        Haptics.fire(.light)
+    }
+}
+
+@MainActor private extension ProfilePage.Follow {
+    /// Where the two of you stand; nil where there is nothing to press.
+    static func of(_ did: String, store: TrackerStore, signedOut: Bool) -> Self? {
+        ProfilePage.follow(blocked: store.isBlocked(did), following: store.isFollowing(did), own: store.ownRecords, signedOut: signedOut)
     }
 }
 

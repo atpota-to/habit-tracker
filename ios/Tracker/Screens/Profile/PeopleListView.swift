@@ -93,6 +93,7 @@ private struct PersonRow: View {
             }
         )
         .opens(.profile(actor: person.did, tab: nil))
+        .swipeActions(edge: .trailing) { if !person.you { FollowSwipe(did: person.did) } }
     }
 
     private var target: ActionTarget {
