@@ -82,6 +82,10 @@ struct ListRow<Leading: View, Subtitle: View, Value: View, Trailing: View>: View
     private let subtitle: Subtitle
     private let value: Value
     private let trailing: Trailing
+    /// After the title, on its line while there is room.
+    private var badge: AnyView?
+    /// What the title is read as, where that is more than it says.
+    private var spokenTitle: String?
     @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
@@ -102,14 +106,14 @@ struct ListRow<Leading: View, Subtitle: View, Value: View, Trailing: View>: View
         if let target {
             ActionLink(target: target) { words }
                 .buttonStyle(ListRowStyle(face: face))
-                .accessibilityLabel(Text(verbatim: title))
+                .accessibilityLabel(Text(verbatim: spokenTitle ?? title))
                 .accessibilityValue(Text(verbatim: a11yValue))
                 .accessibilityHint(Text(verbatim: a11yHint))
                 .accessibilityAddTraits(current ? .isSelected : [])
         } else {
             ListRowFace(style: face, isInteractive: false, isPressed: false) { words }
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel(Text(verbatim: title))
+                .accessibilityLabel(Text(verbatim: spokenTitle ?? title))
                 .accessibilityValue(Text(verbatim: a11yValue))
                 .accessibilityHint(Text(verbatim: a11yHint))
                 .accessibilityAddTraits(current ? .isSelected : [])
@@ -136,9 +140,11 @@ struct ListRow<Leading: View, Subtitle: View, Value: View, Trailing: View>: View
             VStack(alignment: .leading, spacing: 1) {
                 // Over the words, which then have the row's whole width.
                 if stacks { leading.padding(.bottom, Space.s1) }
-                Text(verbatim: HandleBreaks.text(title))
-                    .type(variant == .card && !isTallCard ? .rowSm : .row, weight: titleWeight)
-                    .foregroundStyle(Palette.ink)
+                BadgedTitle(badge: badge) {
+                    Text(verbatim: HandleBreaks.text(title))
+                        .type(variant == .card && !isTallCard ? .rowSm : .row, weight: titleWeight)
+                        .foregroundStyle(Palette.ink)
+                }
                 subtitle.modifier(DrawnSlot(isDrawn: isDrawn, role: .caption, weight: .medium))
                 // And the value, with no width beside the title, goes under it.
                 if stacks { valueInItsType }
@@ -233,6 +239,34 @@ extension ListRow {
         self.subtitle = subtitle()
         self.value = value()
         self.trailing = trailing()
+    }
+}
+
+extension ListRow {
+    /// The same row with a badge after its title, a supporter's, and the words
+    /// the title is read as: "1st, Mira Okafor · Supporter".
+    func titled(_ spoken: String, badge: AnyView? = nil) -> Self {
+        var row = self
+        row.spokenTitle = spoken
+        row.badge = badge
+        return row
+    }
+}
+
+/// A title, and what follows it.
+private struct BadgedTitle<Title: View>: View {
+    let badge: AnyView?
+    @ViewBuilder let title: Title
+
+    var body: some View {
+        if let badge {
+            FlowLayout(spacing: 6, lineSpacing: 2) {
+                title
+                badge
+            }
+        } else {
+            title
+        }
     }
 }
 
