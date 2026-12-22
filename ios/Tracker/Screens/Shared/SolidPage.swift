@@ -1,0 +1,92 @@
+// The frame of a page whose top is a solid (docs/ios/port/
+// 12-screens-trackers.md §7.2; `SolidHero.jsx`'s place in `Tracker.module.css`):
+// a tracker's, yours or someone else's, and a challenge's. The system's bar has
+// nothing behind it, so on a phone the colour runs up under the status bar, and
+// its buttons are drawn for the colour until the page's own has gone under
+// them. On iPad the head is a card at the top of the page's one column.
+//
+//     SolidPage(name, label: .brick) {
+//         SolidHero(color: .brick, icon: .run, title: "Run", …).pageTitle()
+//     } panel: {
+//         …
+//     }
+//     .toolbar { ToolbarItem(placement: .topBarTrailing) { SolidBarButton("Edit") { … } } }
+//
+// Leave `back` and `backActions` out of the hero: they are the bar's.
+
+import SwiftUI
+import TrackerKit
+
+struct SolidPage<Head: View, Panel: View>: View {
+    private let title: String
+    private let sceneTitle: String
+    private let label: TrackerLabel?
+    private let head: Head
+    private let panel: Panel
+    @Environment(\.layoutMode) private var layout
+    @State private var headHeight: CGFloat = .infinity
+    @State private var isOverSolid = true
+
+    /// - Parameters:
+    ///   - title: What the back button of the page after this one says.
+    ///   - sceneTitle: What the app switcher says, when it isn't the title.
+    ///   - label: The solid's colour; `nil` for the neutral one a page has
+    ///     while it loads.
+    init(
+        _ title: String, sceneTitle: String? = nil, label: TrackerLabel?, @ViewBuilder head: () -> Head,
+        @ViewBuilder panel: () -> Panel
+    ) {
+        self.title = title
+        self.sceneTitle = sceneTitle ?? title
+        self.label = label
+        self.head = head()
+        self.panel = panel()
+    }
+
+    var body: some View {
+        let isPhone = layout == .phone, headEnd = headHeight - (isPhone ? 24 : 0)
+        ScrollView {
+            if isPhone {
+                VStack(spacing: 0) {
+                    measuredHead
+                    SolidPanel { panel }.surfaceTone(.page)
+                }
+            } else {
+                PageBody {
+                    head
+                    SolidPanel { panel }
+                }
+                .padding(.top, Space.s2)
+                .padding(.bottom, Space.s10)
+            }
+        }
+        .onScrollGeometryChange(for: Bool.self) { scroll in
+            // Half of the bar's own height still over the colour.
+            scroll.contentOffset.y + scroll.contentInsets.top < headEnd + Size.target / 2
+        } action: { _, over in
+            isOverSolid = over
+        }
+        .background(isPhone ? Palette.page : Palette.canvas)
+        .environment(\.routeHole, isPhone ? .page : .canvas)
+        .subPage(title, sceneTitle: sceneTitle, saysSync: false)
+        .toolbar {
+            if isPhone {
+                ToolbarItem(placement: .topBarTrailing) {
+                    SyncStatusView().trackerLabel(label).surfaceTone(isOverSolid && label != nil ? .solid : .page)
+                }
+                .sharedBackgroundVisibility(.hidden)
+            }
+        }
+        .toolbarBackgroundVisibility(.hidden, for: .navigationBar)
+        .toolbarColorScheme(isPhone && isOverSolid ? label?.barScheme : nil, for: .navigationBar)
+    }
+
+    private var measuredHead: some View {
+        head.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headHeight = $0 }
+    }
+}
+
+extension TrackerLabel {
+    /// What is drawn straight on its solid: white, or on mustard ink.
+    fileprivate var barScheme: ColorScheme { self == .mustard ? .light : .dark }
+}

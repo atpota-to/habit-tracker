@@ -39,10 +39,7 @@ struct SectionBlock<Content: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            SectionHead(title: title, headingLevel: headingLevel, meta: meta, action: action)
-                // Where a page's title starts: 6 inside the gutter.
-                .padding(.leading, 6)
-                .padding(.bottom, 2)
+            SectionHead(title: title, headingLevel: headingLevel, meta: meta, action: action).sectionHeadInset()
             content
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -51,37 +48,84 @@ struct SectionBlock<Content: View>: View {
     }
 }
 
+extension EnvironmentValues {
+    /// The sections here are a panel's: a small quiet title close over its rows,
+    /// as the iPad's inspector draws them (DD3).
+    @Entry var compactSections = false
+}
+
+extension View {
+    /// Where a section's head sits over its content.
+    func sectionHeadInset() -> some View { modifier(SectionHeadInset()) }
+}
+
+private struct SectionHeadInset: ViewModifier {
+    @Environment(\.compactSections) private var compact
+
+    func body(content: Content) -> some View {
+        content
+            // On a page, where its title starts: 6 inside the gutter.
+            .padding(.leading, compact ? 0 : 6)
+            .padding(.bottom, compact ? 6 : 2)
+    }
+}
+
 /// A section's heading and its action, on a line 44 high at the least. The
 /// action goes under the heading at the largest text sizes.
-struct SectionHead: View {
-    let title: String
-    var headingLevel = 2
-    var meta: String?
-    var action: SectionAction?
+struct SectionHead<End: View>: View {
+    private let title: String
+    private let headingLevel: Int
+    private let meta: String?
+    private let action: SectionAction?
+    private let end: End
     @Environment(\.dynamicTypeSize) private var textSize
+    @Environment(\.compactSections) private var compact
+
+    /// - Parameter end: What stands at the line's end besides the action: a
+    ///   month's total and its arrows.
+    init(
+        title: String, headingLevel: Int = 2, meta: String? = nil, action: SectionAction? = nil,
+        @ViewBuilder end: () -> End = { EmptyView() }
+    ) {
+        self.title = title
+        self.headingLevel = headingLevel
+        self.meta = meta
+        self.action = action
+        self.end = end()
+    }
 
     var body: some View {
-        let layout = textSize.isAccessibilitySize
+        let stacks = textSize.isAccessibilitySize
+        let layout = stacks
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
             : AnyLayout(HStackLayout(spacing: Space.s3))
         layout {
             heading.frame(maxWidth: .infinity, alignment: .leading)
-            if let action {
-                ActionLink(target: action.target) { Text(verbatim: action.label) }
-                    .buttonStyle(.concept(.text, size: .sm))
-                    .accessibilityLabel(Text(verbatim: A11yText.sectionActionName(label: action.label, title: title)))
-                    // Its words end at the content's edge, near enough.
-                    .padding(.trailing, -Space.s1)
-                    .padding(.leading, textSize.isAccessibilitySize ? -Space.s2 : 0)
+            Group {
+                end
+                if let action {
+                    ActionLink(target: action.target) { Text(verbatim: action.label) }
+                        .buttonStyle(.concept(.text, size: .sm))
+                        .accessibilityLabel(Text(verbatim: A11yText.sectionActionName(label: action.label, title: title)))
+                        // Its words end at the content's edge, near enough.
+                        .padding(.trailing, -Space.s1)
+                        .padding(.leading, stacks ? -Space.s2 : 0)
+                }
             }
+            // A quiet title keeps its own line's height: a button reaches over
+            // its edges.
+            .padding(.vertical, compact && !stacks ? (TypeRole.secondary.spec.line - Size.target) / 2 : 0)
         }
-        .frame(minHeight: Size.target)
+        .frame(minHeight: compact ? nil : Size.target)
         .foregroundStyle(Palette.ink)
     }
 
     private var heading: some View {
         Group {
-            if let meta {
+            if compact {
+                Text(verbatim: [title, meta].compactMap { $0 }.joined(separator: " · "))
+                    .type(.secondary, weight: .bold).foregroundStyle(Palette.dim)
+            } else if let meta {
                 ViewThatFits(in: .horizontal) {
                     HStack(alignment: .firstTextBaseline, spacing: 10) { words(meta) }
                     VStack(alignment: .leading, spacing: 0) { words(meta) }
