@@ -1001,9 +1001,12 @@ public struct TrackerMetrics: Sendable {
     /// one metric worked out for a viewer. `entries` are the tracker's own,
     /// unfiltered (backfill included); nil is not loaded yet: no value, an
     /// indeterminate status, and the target's words still read.
+    ///
+    /// - Parameter bars: false leaves `series` empty, for a caller that only
+    ///   reads the figure: over many entries the bars are most of the work.
     public func deriveMetric(_ t: TrackerRef?, _ entries: [EntryRef]?, _ metric: MetricDef?, now: Date,
                              live: LiveSession? = nil, _ opts: FigureOpts = .init(),
-                             viewer: UnitsViewer) -> DerivedMetric {
+                             viewer: UnitsViewer, bars: Bool = true) -> DerivedMetric {
         let m = metric ?? MetricDef(raw: [:])
         let goal = Self.metricGoalOf(m)
         let problem = Self.metricProblem(t, m)
@@ -1042,7 +1045,7 @@ public struct TrackerMetrics: Sendable {
             out.unit = printer.unit(value)
         }
         out.status = Self.status(m, value, target, printer)
-        out.series = series(all, m, printer, now: now, live: liveSeconds)
+        if bars { out.series = series(all, m, printer, now: now, live: liveSeconds) }
         return out
     }
 
@@ -1054,8 +1057,8 @@ public struct TrackerMetrics: Sendable {
 
     /// `deriveMetrics(tracker, entries, opts)`: every metric, in order.
     public func deriveMetrics(_ t: TrackerRef?, _ entries: [EntryRef]?, now: Date, live: LiveSession? = nil,
-                              _ opts: FigureOpts = .init(), viewer: UnitsViewer) -> [DerivedMetric] {
-        Self.metricsOf(t).map { deriveMetric(t, entries, $0, now: now, live: live, opts, viewer: viewer) }
+                              _ opts: FigureOpts = .init(), viewer: UnitsViewer, bars: Bool = true) -> [DerivedMetric] {
+        Self.metricsOf(t).map { deriveMetric(t, entries, $0, now: now, live: live, opts, viewer: viewer, bars: bars) }
     }
 
     // MARK: The series (2.5.12)
