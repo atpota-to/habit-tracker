@@ -523,6 +523,14 @@ import Testing
         #expect(Array(GoalText.jsLowerCase(s).unicodeScalars) == Array(want.unicodeScalars))
     }
 
+    /// A link's or a record's text may be any length, and lower-casing reads
+    /// each letter once: a million of them took 17 s when it didn't.
+    @Test func lowerCasingALongText() {
+        let start = ContinuousClock.now
+        #expect(GoalText.jsLowerCase(String(repeating: "Σ", count: 1_000_000)).utf8.count == 2_000_000)
+        #expect(ContinuousClock.now - start < .seconds(8))
+    }
+
     @Test func specLineLowersAnUnknownInputAsJSDoes() {
         let gt = Self.gt
         let game = gt.specLine(Self.record("game", ["inputMethod": "ΣΑΣ"]), now: Self.NOW)

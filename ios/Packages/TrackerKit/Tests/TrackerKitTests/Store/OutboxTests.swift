@@ -1,0 +1,167 @@
+// The write queue (docs/ios/port/02-store.md §2.3, vectors §5.1, §5.3; C-210;
+// `src/state/outbox.js`). Its log is `OutboxLogTests`.
+
+import Foundation
+import Testing
+@testable import TrackerKit
+
+@MainActor @Suite struct OutboxTests {
+    typealias V = StoreVectors
+    let file = MemoryOutboxLog()
+
+    // MARK: §5.1
+
+    @Test func keys() {
+        let entry = "to.atpota.tracker.entry"
+        #expect(OutboxOp.key(did: V.me, collection: entry, rkey: "abc") == "did:plc:me::to.atpota.tracker.entry::abc")
+        let inSpace = "did:plc:me::at://did:plc:me/space/to.atpota.tracker.personal/self::to.atpota.tracker.entry::abc"
+        #expect(OutboxOp.key(did: V.me, collection: entry, rkey: "abc", space: V.personal) == inSpace)
+        #expect(OutboxOp.key(did: V.me, collection: entry, rkey: "abc", space: "") == "did:plc:me::to.atpota.tracker.entry::abc")
+        #expect(V.op("a", "entry", "abc", space: V.personal).key == inSpace)
+    }
+
+    @Test func rkeys() {
+        let run = V.uri("number", "run1")
+        #expect(deterministicEntryRkey(trackerUri: run, date: "2026-10-18") == "kgmfbjgx5aguv")
+        #expect(deterministicEntryRkey(trackerUri: run, date: "2026-10-19") == "mdhxsybtwxgzp")
+        #expect(deterministicEntryRkey(trackerUri: "at://did:plc:x/to.atpota.tracker.number/ü", date: "2028-02-29") == "vdtsmhirn5bgq")
+        #expect(deterministicEntryRkey(trackerUri: V.uri(in: V.personal, "number", "r2"), date: "2026-01-01") == "s6rwcftgrefxj")
+        let keyed = [
+            "did:plc:me|did:plc:mira": "pwa34owuukxuk",
+            "did:plc:me|at://did:plc:jonas/to.atpota.tracker.challenge/c1": "245u6jk25m7de",
+            "did:plc:me|at://did:plc:mira/to.atpota.tracker.entry/e1": "xxysqsnacpkyu",
+            "": "4oymiquy7qobj",
+        ]
+        let alphabet = Set("abcdefghijklmnopqrstuvwxyz234567")
+        for (input, rkey) in keyed {
+            #expect(deterministicRkey(input) == rkey)
+            #expect(rkey.count == 13 && rkey.allSatisfy(alphabet.contains))
+        }
+        #expect(occurrenceRkey(checkinId: "evening", date: "2026-10-18", n: 1) == "evening-2026-10-18-1")
+    }
+
+    @Test func whatItWrites() {
+        #expect(V.op("a", "entry", "e1").uri == V.uri("entry", "e1"))
+        #expect(V.op("a", "entry", "e1", space: V.group).uri == V.uri(in: V.group, "entry", "e1"))
+    }
+
+    // MARK: §5.3
+
+    /// 1: a newer op takes the older one's place.
+    @Test func theLastEditWins() throws {
+        let outbox = try file.open()
+        let a = V.op("A", "entry", "e1", ts: 1), b = V.op("B", "entry", "e1", ts: 2)
+        try outbox.add(a)
+        try outbox.add(b)
+        #expect(outbox.ops(for: V.me) == [b])
+        #expect(outbox.op(forKey: a.key) == b)
+        #expect(outbox.count(for: V.me) == 1)
+        #expect(try file.open().ops(for: V.me) == [b])
+    }
+
+    /// 2: only the op that was sent goes.
+    @Test func deletesOnlyWhatWasSent() throws {
+        let outbox = try file.open()
+        let a = V.op("A", "entry", "e1", ts: 1), b = V.op("B", "entry", "e1", ts: 1)
+        try outbox.add(a)
+        try outbox.add(b)
+        try outbox.deleteIf(key: a.key, matching: a)
+        #expect(outbox.ops(for: V.me) == [b])
+        try outbox.deleteIf(key: a.key, matching: b)
+        #expect(outbox.ops(for: V.me).isEmpty)
+        try outbox.deleteIf(key: a.key, matching: b)
+        #expect(try file.open().count(for: V.me) == 0)
+    }
+
+    /// 3: an op stored before ids goes by its time.
+    @Test func opsWithNoId() throws {
+        func op(_ id: String, _ ts: Int) -> OutboxOp { V.op(id, "entry", "e1", ts: ts) }
+        for (stored, sent, goes) in [
+            (op("", 5), op("", 5), true), (op("", 5), op("", 6), false),
+            (op("A", 5), op("", 5), false), (op("", 5), op("A", 5), false),
+        ] {
+            let outbox = try MemoryOutboxLog().open()
+            try outbox.add(stored)
+            try outbox.deleteIf(key: stored.key, matching: sent)
+            #expect(outbox.ops(for: V.me).isEmpty == goes, "\(stored.id) \(sent.id) \(sent.ts)")
+        }
+    }
+
+    /// 4: one account's, oldest first, a tie by key.
+    @Test func order() throws {
+        let outbox = try file.open()
+        try outbox.add([
+            V.op("1", "entry", "z", ts: 2), V.op("2", "entry", "b", ts: 1), V.op("3", "entry", "a", ts: 1),
+            V.op("4", "entry", "a", ts: 0, did: "did:plc:other"),
+        ])
+        #expect(outbox.ops(for: V.me).map(\.id) == ["3", "2", "1"])
+        #expect(outbox.count(for: V.me) == 3)
+        #expect(outbox.ops(for: "did:plc:other").map(\.id) == ["4"])
+        #expect(outbox.ops(for: "did:plc:none").isEmpty)
+    }
+
+    /// 5: a clock started and stopped before a sync is one delete.
+    @Test func startAndStop() throws {
+        let outbox = try file.open()
+        try outbox.add(V.op("A", "timer", "self", ["tracker": "at://x"], ts: 1))
+        try outbox.add(V.delete("B", "timer", "self", ts: 2))
+        #expect(outbox.ops(for: V.me).map(\.type) == [.delete])
+    }
+
+    // MARK: What can fail
+
+    @Test func aWriteThatFailsQueuesNothing() throws {
+        let outbox = try file.open()
+        let a = V.op("A", "entry", "e1", ts: 1), b = V.op("B", "entry", "e1", ts: 2)
+        try outbox.add(a)
+        file.failsWrites = true
+        #expect(throws: MemoryOutboxLog.Failure.self) { try outbox.add(b) }
+        #expect(throws: MemoryOutboxLog.Failure.self) { try outbox.add([b, V.op("C", "entry", "e2")]) }
+        #expect(throws: MemoryOutboxLog.Failure.self) { try outbox.delete(key: a.key) }
+        #expect(throws: MemoryOutboxLog.Failure.self) { try outbox.removeQueued { _ in true } }
+        #expect(outbox.ops(for: V.me) == [a], "memory never says what the log doesn't")
+        file.failsWrites = false
+        #expect(try file.open().ops(for: V.me) == [a])
+    }
+
+    /// Starting empty would lose every change waiting in it.
+    @Test func aLogThatCantBeReadIsNotAnEmptyOne() throws {
+        try file.open().add(V.op("A", "entry", "e1"))
+        file.failsReads = true
+        #expect(throws: MemoryOutboxLog.Failure.self) { try file.open() }
+        file.failsReads = false
+        #expect(try file.open().count(for: V.me) == 1)
+    }
+
+    @Test func nothingToDoWritesNothing() throws {
+        let outbox = try file.open()
+        try outbox.add([])
+        try outbox.delete(key: "nope")
+        #expect(try outbox.removeQueued { _ in true }.isEmpty)
+        #expect(file.appends == 0 && file.data == nil)
+    }
+
+    // MARK: C-210
+
+    @Test func whatHealthTakesBack() throws {
+        let outbox = try file.open()
+        func health(_ id: String, _ collection: String, _ rkey: String, space: String? = nil, ts: Int) -> OutboxOp {
+            var op = V.op(id, collection, rkey, space: space, ts: ts)
+            op.origin = "health"
+            return op
+        }
+        let mine = V.op("4", "entry", "mine", ts: 4)
+        try outbox.add([health("1", "entry", "w1", ts: 1), health("2", "entryPart", "w1", space: V.personal, ts: 2),
+                        health("3", "entry", "w2", ts: 3), mine])
+        #expect(try outbox.removeQueued { $0.origin == "health" }.map(\.id) == ["1", "2", "3"])
+        #expect(outbox.ops(for: V.me) == [mine])
+        #expect(file.appends == 2, "one write")
+        let gone = file.lines.dropFirst().map { V.object($0)["del"]?.stringValue }
+        #expect(gone == [V.op("", "entryPart", "w1", space: V.personal).key, V.op("", "entry", "w1").key,
+                         V.op("", "entry", "w2").key], "one line an op, the parts first")
+        #expect(try file.open().ops(for: V.me) == [mine])
+        struct Stop: Error {}
+        #expect(throws: Stop.self) { try outbox.removeQueued { _ in throw Stop() } }
+        #expect(outbox.count(for: V.me) == 1)
+    }
+}
