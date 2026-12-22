@@ -1,0 +1,102 @@
+// Friends' rail on iPad (docs/ios/port/13-screens-social-you.md §2.4;
+// `GroupsCard` and `FeaturedChallenge` in `src/screens/friends/
+// GroupsStrip.jsx`; DD5): a row for each of your challenges and private
+// groups, then the next challenge you could join, on its colour.
+
+import SwiftUI
+import TrackerKit
+
+struct GroupsRailCard: View {
+    let model: FriendsGroupsModel
+    let cx: SocialContext
+    let now: Date
+    @Environment(AppRouter.self) private var router
+
+    var body: some View {
+        let entries = model.entries, groups = model.groups
+        ConceptCard(title: "Groups and challenges", action: SectionAction(label: "See all", target: .perform { router.openGroups() }), pad: .list) {
+            VStack(alignment: .leading, spacing: 0) {
+                if !entries.isEmpty || !groups.isEmpty {
+                    ConceptList(label: "Groups and challenges") {
+                        ForEach(entries) { entry in
+                            StripChallenge(entry, cx: cx, now: now) { row(entry, $0) }
+                        }
+                        ForEach(groups) { row($0) }
+                    }
+                } else if model.own != .known {
+                    OwnUnknown(own: model.own).frame(minHeight: 44)
+                        .padding(EdgeInsets(top: Space.s1, leading: Space.s1, bottom: Space.s2, trailing: Space.s1))
+                } else {
+                    none
+                }
+                GroupsSpaceNote(entries: entries, groups: groups)
+                    .padding(EdgeInsets(top: Space.s2, leading: Space.s1, bottom: Space.s3, trailing: Space.s1))
+            }
+        }
+    }
+
+    private func row(_ entry: ChallengeEntry, _ strip: StripReading) -> some View {
+        var value: ListRowValue?
+        if case .standing(let s) = strip.figure { value = ListRowValue(strong: s.strong, s.rest.isEmpty ? "" : " \(s.rest)") }
+        return ListRow(
+            title: entry.name, subtitle: entry.space == nil ? nil : "Group challenge", value: value, chevron: false,
+            target: .perform { router.openChallenge(entry.uri, value: entry.challenge.challenge) }, size: .md
+        ) {
+            RowIcon(icon: ConceptIcon(strip.glyph), color: strip.color, size: .s32)
+        } trailing: {
+            if strip.figure == .loading { SkeletonBlock(width: .points(56), height: 14).padding(.trailing, 6) }
+        }
+    }
+
+    private func row(_ group: FriendsGroup) -> some View {
+        let members = FriendsGroups.membersText(group.members.map(Double.init))
+        return ListRow(
+            title: group.name, subtitle: "Private group", value: members.isEmpty ? nil : ListRowValue(members), chevron: false,
+            target: .perform { router.openGroup(group.uri) }, size: .md
+        ) {
+            RowIcon(icon: .lock, size: .s32, tone: .neutral)
+        }
+    }
+
+    private var none: some View {
+        FlowLayout(spacing: Space.s1, lineSpacing: 0) {
+            Text(verbatim: "No groups or challenges yet.").type(.secondary).foregroundStyle(Palette.dim)
+            Button { router.openNewChallenge() } label: {
+                Text(verbatim: "Start a challenge").type(.secondary, weight: .bold).underline().foregroundStyle(Palette.ink)
+                    .frame(minHeight: Size.target).contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(EdgeInsets(top: 0, leading: Space.s1, bottom: Space.s2, trailing: Space.s1))
+    }
+}
+
+struct FeaturedChallengeCard: View {
+    let entry: ChallengeEntry
+    @Environment(\.storeClock) private var clock
+    @Environment(TrackerStore.self) private var store
+    @Environment(AppRouter.self) private var router
+
+    var body: some View {
+        let color = entry.color(in: store), line = FriendsGroups.featuredLine(entry, locale: clock.locale)
+        ConceptCard(tone: .tint(color)) {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(verbatim: FriendsGroups.featuredKicker(entry, locale: clock.locale, cal: clock.cal))
+                    .type(.caption, weight: .bold).foregroundStyle(color.palette.inkDeep)
+                Text(verbatim: entry.name).type(.ringValue, line: 28).foregroundStyle(Palette.ink)
+                    .lineLimit(nil)
+                    .heading(2)
+                    .padding(.top, 2)
+                if !line.isEmpty {
+                    Text(verbatim: line).type(.secondary).foregroundStyle(color.palette.inkDeep).padding(.top, Space.s1)
+                }
+                Button { router.openChallenge(entry.uri, join: true, value: entry.challenge.challenge) } label: { Text(verbatim: "Join") }
+                    .buttonStyle(.concept(.label, size: .sm))
+                    .padding(.top, 14)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(Text(verbatim: entry.name))
+    }
+}
