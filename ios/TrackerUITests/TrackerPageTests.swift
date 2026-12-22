@@ -14,6 +14,11 @@ nonisolated final class TrackerPageTests: XCTestCase {
         return app
     }
 
+    /// What the head's figure reads as, whole.
+    @MainActor private func figure(_ words: String, in app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", words)).firstMatch
+    }
+
     /// Scrolls the page until the element can be pressed.
     @MainActor private func reach(_ element: XCUIElement, in app: XCUIApplication) {
         for _ in 0..<8 where !element.exists || !element.isHittable { app.swipeUp(velocity: .slow) }
@@ -22,9 +27,9 @@ nonisolated final class TrackerPageTests: XCTestCase {
 
     @MainActor func testAQuickPickLogsAndItsRowGoesAndComesBack() {
         let app = open("detail:Run")
-        XCTAssertTrue(app.staticTexts["This week, 14.1 of 20 km"].waitForExistence(timeout: 60))
+        XCTAssertTrue(figure("This week, 14.1 of 20 km", in: app).waitForExistence(timeout: 60))
         app.buttons["Add 5 km to Run today"].firstMatch.tap()
-        XCTAssertTrue(app.staticTexts["This week, 19.1 of 20 km"].waitForExistence(timeout: 10))
+        XCTAssertTrue(figure("This week, 19.1 of 20 km", in: app).waitForExistence(timeout: 10))
         let more = app.buttons["Change the entry from Today"].firstMatch
         reach(more, in: app)
         more.tap()
