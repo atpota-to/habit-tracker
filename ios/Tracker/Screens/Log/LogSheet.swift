@@ -89,7 +89,7 @@ private struct LogRefusal: View {
                         close()
                         router.openTracker(tracker.uri)
                     }
-                    .buttonStyle(.concept(.secondary))
+                    .buttonStyle(.concept(.secondary, full: true))
                 }
             }
         } footer: {
