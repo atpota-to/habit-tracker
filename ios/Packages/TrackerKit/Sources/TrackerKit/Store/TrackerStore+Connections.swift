@@ -188,6 +188,18 @@ public extension TrackerStore {
 }
 
 extension TrackerStore {
+    /// Counts the ones just made that count another app's records, now rather
+    /// than at the next load; nothing waits for them.
+    func startConnections(_ made: [RepoRecord]) {
+        let generation = generation
+        for tracker in made where Connections.hasConnection(tracker) {
+            Task {
+                guard generation == self.generation else { return }
+                await refreshConnection(tracker)
+            }
+        }
+    }
+
     /// After every load: each connected tracker, from the day it was
     /// connected.
     func syncAllConnections(_ trackers: [RepoRecord]) async {

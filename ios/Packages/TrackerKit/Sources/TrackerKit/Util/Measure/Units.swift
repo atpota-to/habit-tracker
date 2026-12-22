@@ -633,7 +633,7 @@ public enum Units {
         switch (a, b) {
         case (nil, nil), (.null?, .null?): return true
         case let (.bool(x)?, .bool(y)?): return x == y
-        case let (.string(x)?, .string(y)?): return x.utf8.elementsEqual(y.utf8)
+        case let (.string(x)?, .string(y)?): return JSText.utf8Equal(x, y)
         case (.int?, .int?), (.int?, .double?), (.double?, .int?), (.double?, .double?):
             return jsNumber(a) == jsNumber(b)
         default: return false
@@ -642,7 +642,7 @@ public enum Units {
 
     /// JS `v === 'text'`.
     static func isString(_ v: JSONValue?, _ text: String) -> Bool {
-        if case .string(let s)? = v { return s.utf8.elementsEqual(text.utf8) }
+        if case .string(let s)? = v { return JSText.utf8Equal(s, text) }
         return false
     }
 
