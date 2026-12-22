@@ -38,6 +38,7 @@ private struct OverlaySheet: View {
             .presentationDragIndicator(.visible)
             .presentationCornerRadius(Radius.sheet)
             .presentationSizing(.form)
+            .marksSheet()
     }
 
     @ViewBuilder private var sheet: some View {

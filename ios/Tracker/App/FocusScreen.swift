@@ -49,6 +49,7 @@ struct FocusScreen<Progress: View, Content: View>: View {
     private let content: Content
     @Environment(\.layoutMode) private var layout
     @Environment(\.pageColorScheme) private var pageColorScheme
+    @Environment(\.pageEdges) private var edges
 
     /// - Parameters:
     ///   - name: What the flow calls itself in the app switcher.
@@ -75,12 +76,15 @@ struct FocusScreen<Progress: View, Content: View>: View {
     var body: some View {
         content
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .pageEnd()
             .safeAreaInset(edge: .top, spacing: 0) {
                 VStack(spacing: 0) {
                     // Chrome, as a navigation bar's title: it stops growing
                     // before its words would be cut, and the page's heading
                     // goes on.
-                    bar.dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                    bar.dynamicTypeSize(...DynamicTypeSize.xxxLarge).checkinBar(surface == .checkin)
+                    // A toast that stays sits here on a phone.
+                    if surface == .checkin, let hold = edges?.hold, hold > 0 { Color.clear.frame(height: hold).accessibilityHidden(true) }
                     // Flows are where most writes happen, so the sync words have
                     // a line here at both sizes.
                     SyncStatusView().padding(.top, Space.s3).padding(.horizontal, Space.gutter)

@@ -38,6 +38,10 @@ import TrackerKit
     let signOut: StoreSignOut
     let hub: AccountChangeHub
     let clocks: ClockActions
+    /// What says a goal met, a level reached, a clock stopped twice.
+    let watchers: AppWatchers
+    /// The hardware keyboard's single keys.
+    let shortcuts: ShortcutCenter
     /// Whose DID each handle a link named turned out to be.
     let actors: ActorDirectory
     let clock: any StoreClock
@@ -118,8 +122,10 @@ import TrackerKit
         let router = AppRouter(overlays: OverlayCenter())
         self.router = router
         reminders = ReminderCenter(open: { [weak router] in router?.open(address: $0) })
+        watchers = AppWatchers(store: store, celebrations: celebrations, toasts: toasts, router: router, clock: parts.clock)
+        shortcuts = ShortcutCenter()
         hub = AccountChangeHub()
-        hub[.shell] = router
+        hub[.shell] = ShellAccountHandler(router: router, watchers: watchers)
         hub[.reminders] = reminders
         hub[.support] = SupportAccountHandler(support)
         hub.attach(to: signOut)
@@ -128,7 +134,9 @@ import TrackerKit
         device.removeReminders = { await reminders.removeAll() }
         router.me = { [weak auth] in auth?.session.map { RouteParser.Me(did: $0.did, handle: $0.handle) } }
         auth.openPath = { [weak router] in router?.open(address: $0) }
-        compose.setHandler { [weak router] in router?.overlays.compose($0) }
+        compose.setHandler { [weak router] in router?.overlays.openCompose($0) }
+        shortcuts.isFlowUp = { [weak router] in router?.flow != nil }
+        shortcuts.isOn = { [weak device] in device?.keyboardShortcuts ?? true }
         sync.set(online: parts.connectivity.isOnline)
     }
 

@@ -82,10 +82,16 @@ typealias AppOverlay = OverlayQueue.Overlay<OverlayPayload>
     }
 
     /// The composer's requests (`ComposeRequests.setHandler`).
-    func compose(_ payload: SharePayload) {
+    func openCompose(_ payload: SharePayload) {
         stack.hold(.compose(payload))
         settle()
     }
+
+    /// The web's `setOverlayBusy`, which holds off an update of the app while a
+    /// sheet has work in it. An App Store update never reloads a running app, so
+    /// this does nothing; it stays a no-op so a screen can be ported line by
+    /// line (C-186).
+    func setOverlayBusy(_ id: String?, _ isBusy: Bool) {}
 
     // MARK: Closing
 

@@ -1,7 +1,8 @@
 // What the app does whatever is on screen (docs/ios/port/11-screens-home-checkin.md
 // §2.11; `src/app/AppRoot.jsx`): the session is checked, coming back to the
-// front reads again, the account's theme and haptics are put on, and a change
-// of connection is said once.
+// front reads again, the account's theme and haptics are put on, a change of
+// connection is said once, the watchers say what was finished, and a toast
+// stands for a session that ended or an account that didn't load.
 
 import GameController
 import SwiftUI
@@ -14,6 +15,7 @@ struct AppEffects: ViewModifier {
     func body(content: Content) -> some View {
         content
             .task { await container.start() }
+            .task { await container.watchers.run() }
             .onChange(of: scenePhase) { _, phase in
                 switch phase {
                 case .active: container.becameActive()
@@ -24,7 +26,11 @@ struct AppEffects: ViewModifier {
             }
             .modifier(PreferencesSync(store: container.store, theme: container.theme))
             .modifier(ConnectionAnnouncer(sync: container.sync, auth: container.auth))
+            .modifier(SignInPromptEffect(auth: container.auth, sync: container.sync, toasts: container.toasts))
+            .modifier(LoadErrorPromptEffect(auth: container.auth, sync: container.sync, store: container.store,
+                                            loadErrors: container.loadErrors))
             .modifier(KeyboardWatch(device: container.device))
+            .modifier(ShellShortcuts(router: container.router))
             .modifier(TrackersViewScene(router: container.router))
     }
 }
@@ -96,6 +102,20 @@ private struct KeyboardWatch: ViewModifier {
     }
 
     private func read() { isConnected = GCKeyboard.coalesced != nil }
+}
+
+/// The shell's own keys, under every screen's: N makes a tracker, / goes to the
+/// page's search (`Shell.jsx`).
+private struct ShellShortcuts: ViewModifier {
+    let router: AppRouter
+    @Environment(\.searchFocus) private var searchFocus
+
+    func body(content: Content) -> some View {
+        content.shortcuts([
+            Shortcut("n", "New tracker") { router.openCreate() },
+            Shortcut("/", "Search") { searchFocus() ? .handled : .ignored },
+        ], isEnabled: router.phase == .ready)
+    }
 }
 
 /// Keeps what the Trackers tab shows in the scene (12 §1.3). The scene isn't

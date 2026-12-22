@@ -46,10 +46,21 @@ import TrackerKit
     }
 }
 
-/// The shell's part: what the web's reload does to it.
-extension AppRouter: AccountChangeHandler {
+/// The shell's part: what the web's reload does to it. The next account's goals
+/// and level are only where they stand.
+@MainActor final class ShellAccountHandler: AccountChangeHandler {
+    private let router: AppRouter
+    private let watchers: AppWatchers
+
+    init(router: AppRouter, watchers: AppWatchers) {
+        self.router = router
+        self.watchers = watchers
+    }
+
     func leaving(_ did: String, _ why: StoreSignOut.Leaving) async {
-        if why != .forgotten { startOver() }
+        guard why != .forgotten else { return }
+        router.startOver()
+        watchers.startOver()
     }
 }
 
