@@ -144,6 +144,16 @@ import TrackerKit
         return CheckinSetup.movedWords(row.name, delta: delta, index: to.index, total: to.total)
     }
 
+    /// Dragged to stand before `next`, or last: what to say, or nil where it
+    /// was already.
+    func drop(_ uri: String, before next: String?) -> String? {
+        let rows = order, shown = Set(rows.map(\.uri))
+        guard let row = rows.first(where: { $0.uri == uri }),
+              let to = CheckinSetup.dropIn(state.draft?.trackers ?? [], uri: uri, before: next, isShown: shown.contains) else { return nil }
+        edit { $0.trackers = to.list }
+        return CheckinSetup.movedWords(row.name, delta: to.delta, index: to.index, total: to.total)
+    }
+
     /// The question a tracker is asked with: as edited here, else its own.
     func question(_ row: OrderRow) -> String { state.draft?.prompts[row.uri] ?? row.tracker.value["prompt"]?.stringValue ?? "" }
 

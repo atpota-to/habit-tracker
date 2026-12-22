@@ -173,7 +173,7 @@ public struct TrackerChoice: Sendable, Hashable {
 }
 
 /// One tracker in the ask order.
-public struct OrderRow: Sendable, Hashable {
+public struct OrderRow: Sendable, Hashable, Identifiable {
     public var uri: String
     public var tracker: TrackerRef
     public var name: String
@@ -184,6 +184,7 @@ public struct OrderRow: Sendable, Hashable {
     /// A card asks it (`CheckinSetup.canAsk`).
     public var asked: Bool
     public var why: String
+    public var id: String { uri }
 
     public init(uri: String, tracker: TrackerRef, name: String, color: TrackerLabel, archived: Bool, connected: Bool,
                 asked: Bool, why: String) {
@@ -691,6 +692,22 @@ public struct CheckinSetup: Sendable {
         var moved = list
         moved.swapAt(a, b)
         return (moved, to, shown.count)
+    }
+
+    /// Drag a tracker to stand before `next` among the rows the form shows, or
+    /// last; hidden URIs keep their places. `delta` is which way it went; nil
+    /// when it is there already.
+    public static func dropIn(_ list: [String], uri: String, before next: String?, isShown: (String) -> Bool = { _ in true })
+        -> (list: [String], delta: Int, index: Int, total: Int)? {
+        var shown = list.filter(isShown)
+        guard let from = shown.firstIndex(where: { JSText.utf8Equal($0, uri) }), next.map({ !JSText.utf8Equal($0, uri) }) ?? true
+        else { return nil }
+        shown.remove(at: from)
+        let to = next.flatMap { next in shown.firstIndex { JSText.utf8Equal($0, next) } } ?? shown.count
+        guard to != from else { return nil }
+        shown.insert(uri, at: to)
+        var moved = shown.makeIterator()
+        return (list.map { isShown($0) ? moved.next() ?? $0 : $0 }, to < from ? -1 : 1, to, shown.count)
     }
 
     /// What a move says to a screen reader: "Run moved up, 2 of 6."

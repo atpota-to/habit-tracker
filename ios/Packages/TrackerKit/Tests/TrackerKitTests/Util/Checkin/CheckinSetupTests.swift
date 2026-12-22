@@ -239,6 +239,22 @@ import Testing
     }
 
     /// iOS's own: a new slot's time, which the web leaves empty.
+    /// Dragged, which the web can't do: the ones shown move, the rest keep
+    /// their places.
+    @Test func dropsAmongTheRowsShown() throws {
+        let list = ["a", "gone", "b", "c"], isShown = { (uri: String) in uri != "gone" }
+        let first = try #require(CheckinSetup.dropIn(list, uri: "c", before: "a", isShown: isShown))
+        #expect(first.list == ["c", "gone", "a", "b"] && first.delta == -1 && first.index == 0 && first.total == 3)
+        let last = try #require(CheckinSetup.dropIn(list, uri: "a", before: nil, isShown: isShown))
+        #expect(last.list == ["b", "gone", "c", "a"] && last.delta == 1 && last.index == 2)
+        // One place is what its button does.
+        let one = CheckinSetup.dropIn(list, uri: "b", before: "a", isShown: isShown)?.list
+        #expect(one == CheckinSetup.moveIn(list, uri: "b", delta: -1, isShown: isShown)?.list)
+        #expect(CheckinSetup.dropIn(list, uri: "a", before: "b", isShown: isShown) == nil)
+        #expect(CheckinSetup.dropIn(list, uri: "a", before: "a", isShown: isShown) == nil)
+        #expect(CheckinSetup.dropIn(list, uri: "gone", before: "a", isShown: isShown) == nil)
+    }
+
     @Test func aNewSlotStartsAtATimeThatIsFree() {
         #expect(S.freeTime([]) == "20:30" && S.freeTime(["20:30"]) == "07:00" && S.freeTime(["20:30", "07:00", ""]) == "12:00")
         #expect(S.freeTime(["07:00", "12:00", "20:30"]) == "21:30")

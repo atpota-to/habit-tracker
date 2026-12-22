@@ -51,10 +51,16 @@ struct CheckinTrackersSection: View {
 
     private func rows(_ order: [OrderRow]) -> some View {
         VStack(spacing: 0) {
-            ForEach(Array(order.enumerated()), id: \.element.uri) { index, row in
-                CheckinOrderRow(model: model, row: row, index: index, isLast: index == order.count - 1)
-                    .hairline(.bottom, index == order.count - 1 ? .clear : Palette.rule)
+            ForEach(order) { row in
+                let index = order.firstIndex { $0.id == row.id } ?? 0, isLast = index == order.count - 1
+                CheckinOrderRow(model: model, row: row, index: index, isLast: isLast)
+                    .hairline(.bottom, isLast ? .clear : Palette.rule)
             }
+            .reorderable()
+        }
+        .reorderContainer(for: OrderRow.self) { change in
+            guard let moved = change.sources.first, let said = model.drop(moved, before: change.destination.position.next) else { return }
+            AccessibilityNotification.Announcement(said).post()
         }
         .animation(reduceMotion ? nil : Motion.card, value: order.map(\.uri))
         .accessibilityElement(children: .contain)

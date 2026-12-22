@@ -110,6 +110,10 @@ import TrackerKit
         #expect(model.move(model.order[3], by: -1) == "Run moved up, 3 of 6.")
         #expect(model.move(model.order[0], by: 1) == "Water moved down, 2 of 6.")
         #expect(model.order.map(\.name) == ["Stretch", "Water", "Run", "Mood", "Strength", "Garden log"])
+        let stretch = model.order[0].uri, water0 = model.order[1].uri
+        #expect(model.drop(stretch, before: water0) == nil)
+        #expect(model.drop(water0, before: nil) == "Water moved down, 6 of 6.")
+        #expect(model.drop(water0, before: model.order[1].uri) == "Water moved up, 2 of 6.")
         let reading = try #require(model.choices.first { $0.name == "Reading" })
         model.include(reading.uri, true)
         #expect(model.order.last?.name == "Reading" && model.choices.first { $0.name == "Reading" }?.included == true)

@@ -134,14 +134,3 @@ private struct CheckinRows: View {
         Task { await store.reorderCheckins(move.ids) }
     }
 }
-
-extension ReorderDifference.Destination.Position {
-    /// What it was dropped before; nil for the end.
-    fileprivate var next: ItemID? {
-        switch self {
-        case .before(let next): next
-        case .end: nil
-        @unknown default: nil
-        }
-    }
-}
