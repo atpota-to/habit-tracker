@@ -92,8 +92,12 @@ private struct FeedReplyRow: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
-            Avatar(name: reply.name, initials: reply.initials, size: .s32)
-            words.padding(.top, 6).frame(maxWidth: .infinity, alignment: .leading)
+            // One element, so a finger on the face finds the reply too.
+            HStack(alignment: .top, spacing: 10) {
+                Avatar(name: reply.name, initials: reply.initials, size: .s32)
+                words.padding(.top, 6).frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .accessibilityElement(children: .combine)
             if let more = reply.more { more.padding(.top, -6).padding(.trailing, -6) }
         }
     }
@@ -109,7 +113,6 @@ private struct FeedReplyRow: View {
                 }
                 Text(verbatim: reply.text).type(.secondary, weight: .regular)
             }
-            .accessibilityElement(children: .combine)
         } else {
             Text("\(Text(verbatim: reply.name).font(TypeRole.secondary.font(weight: .heavy))) \(Text(verbatim: reply.text))")
                 .type(.secondary, weight: .regular)

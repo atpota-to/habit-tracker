@@ -82,16 +82,20 @@ struct TabRootHeader<Actions: View>: View {
     private let kicker: String?
     private let description: String?
     private let saysSync: Bool
+    private let shrinksTitleTo: CGFloat?
     private let actions: Actions
     @Environment(\.layoutMode) private var layout
     @Environment(\.dynamicTypeSize) private var textSize
 
+    /// - Parameter shrinksTitleTo: The least a phone's title shrinks to, in
+    ///   points at the default text size, before it wraps beside the buttons.
     init(_ title: String, kicker: String? = nil, description: String? = nil, saysSync: Bool = true,
-         @ViewBuilder actions: () -> Actions = { EmptyView() }) {
+         shrinksTitleTo: CGFloat? = nil, @ViewBuilder actions: () -> Actions = { EmptyView() }) {
         self.title = title
         self.kicker = kicker
         self.description = description
         self.saysSync = saysSync
+        self.shrinksTitleTo = shrinksTitleTo
         self.actions = actions()
     }
 
@@ -117,7 +121,9 @@ struct TabRootHeader<Actions: View>: View {
             : AnyLayout(HStackLayout(alignment: kicker == nil ? .center : .bottom, spacing: Space.s3))
         return layout {
             HeaderWords(title: title, kicker: kicker, description: description,
-                        role: self.layout == .phone ? .title : .titleXL)
+                        role: self.layout == .phone ? .title : .titleXL,
+                        // On a line of its own it has the room.
+                        shrinksTo: self.layout == .phone && !textSize.isAccessibilitySize ? shrinksTitleTo : nil)
                 .frame(maxWidth: .infinity, alignment: .leading)
             HStack(spacing: Space.s2) { actions }
         }
@@ -158,13 +164,15 @@ private struct HeaderWords: View {
     let kicker: String?
     let description: String?
     let role: TypeRole
+    var shrinksTo: CGFloat?
     /// What VoiceOver reads for the title, where it is more than what is drawn.
     var spoken: String?
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             if let kicker { Text(verbatim: kicker).type(.secondary, weight: .semibold).foregroundStyle(Palette.dim) }
-            Text(verbatim: title).type(role).foregroundStyle(Palette.ink)
+            words.foregroundStyle(Palette.ink)
                 .accessibilityLabel(Text(verbatim: spoken ?? title))
                 .accessibilityAddTraits(.isHeader).accessibilityHeading(.h1)
                 .pageTitle()
@@ -173,6 +181,21 @@ private struct HeaderWords: View {
             }
         }
         .fixedSize(horizontal: false, vertical: true)
+    }
+
+    /// The title at the largest size that fits its line, down to the least.
+    @ViewBuilder private var words: some View {
+        if let shrinksTo {
+            let scale = role.size(at: textSize) / role.spec.size
+            ViewThatFits(in: .horizontal) {
+                ForEach(Array(stride(from: role.spec.size, to: shrinksTo, by: -1)) + [shrinksTo], id: \.self) { size in
+                    Text(verbatim: title).type(role, fitted: size * scale).lineLimit(1).fixedSize()
+                }
+                Text(verbatim: title).type(role, fitted: shrinksTo * scale)
+            }
+        } else {
+            Text(verbatim: title).type(role)
+        }
     }
 }
 
