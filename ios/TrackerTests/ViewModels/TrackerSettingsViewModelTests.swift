@@ -162,6 +162,21 @@ import TrackerKit
         #expect(toasts.last?.message == ConnectionEditorState.disconnected)
     }
 
+    /// Another tab was opened while the preview was read: it is read when this
+    /// one is back.
+    @Test func aPreviewLeftHalfReadIsReadAgain() async throws {
+        let form = ConnectionFormViewModel(store: store, clock: container.clock)
+        let draft = ConnectionForm.chooseSource(ConnectionForm.editableConnection(nil), "app.bsky.feed.post")
+        form.show(draft, scale: 0, connectedAt: nil, online: true)
+        #expect(form.state.preview.status == .loading)
+        form.stop()
+        try await Task.sleep(for: ConnectionFormState.previewDelay * 2)
+        #expect(form.state.preview.status == .loading)
+        form.resume()
+        for _ in 0..<500 where form.state.preview.status == .loading { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(form.state.preview.status != .loading)
+    }
+
     // MARK: More
 
     @Test func aCopyTakesThePagesPlace() async throws {
