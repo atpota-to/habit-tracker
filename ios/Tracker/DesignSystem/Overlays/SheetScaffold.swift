@@ -101,9 +101,10 @@ struct SheetScaffold<Leading: View, Content: View, Foot: View>: View {
                     .heading(1)
                     .accessibilityFocused($isAtTitle)
                 if let description {
-                    Text(verbatim: description)
+                    Text(verbatim: HandleBreaks.text(description))
                         .type(has(Leading.self) ? .caption : .secondary, weight: has(Leading.self) ? .semibold : .medium)
                         .foregroundStyle(Palette.dim)
+                        .accessibilityLabel(Text(verbatim: description))
                 }
                 if let privacy {
                     PrivacyNote(kind: .offProfile, size: .md) { Text(verbatim: privacy) }
