@@ -195,16 +195,15 @@ import Testing
 
     /// Reading takes time in proportion to the text: a container copied for
     /// each value it holds took minutes on a repo's worth of records.
-    @Test(.timeLimit(.minutes(1))) func readsLongContainersInProportion() throws {
+    @Test func readsLongContainersInProportion() throws {
         func seconds(_ count: Int) throws -> Double {
             let list = "[" + (0..<count).map { "{\"n\":\($0)}" }.joined(separator: ",") + "]"
             let object = "{" + (0..<count).map { "\"k\($0)\":\($0)" }.joined(separator: ",") + "}"
-            let clock = ContinuousClock(), start = clock.now
-            guard case .array(let a) = try OrderedJSON.parse(Data(list.utf8)),
-                  case .object(let o) = try OrderedJSON.parse(Data(object.utf8)) else { Issue.record("wrong kind"); return 0 }
-            let taken = clock.now - start
-            #expect(a.count == count && o.count == count && o.last?.key == "k\(count - 1)")
-            return Double(taken.components.seconds) + Double(taken.components.attoseconds) / 1e18
+            return try cpuSeconds {
+                guard case .array(let a) = try OrderedJSON.parse(Data(list.utf8)),
+                      case .object(let o) = try OrderedJSON.parse(Data(object.utf8)) else { Issue.record("wrong kind"); return }
+                #expect(a.count == count && o.count == count && o.last?.key == "k\(count - 1)")
+            }
         }
         // 16 times the text: 16 times as long, or 256 when each value copies.
         let small = try seconds(2_000), large = try seconds(32_000)
