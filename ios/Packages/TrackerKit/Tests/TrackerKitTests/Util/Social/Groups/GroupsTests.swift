@@ -589,6 +589,9 @@ import Testing
         let mass = B.with(B.november, ["template": ["inputMethod": "value", "unit": "g", "scale": 1, "dimension": "mass"]])
         #expect(G.qualifyWords(mass, tracker: SocialBench.T("number", "l", #"{"name":"Lift"}"#), words: B.words, cal: B.cal)
             == "What you log in Lift from 1 November counts, so you log once. It’s public and measures weight, so it qualifies.")
+        let american = DateWords(locale: Locale(identifier: "en_US"), cal: B.cal)
+        #expect(G.qualifyWords(mass, tracker: SocialBench.T("number", "l", #"{"name":"Lift"}"#), words: american, cal: B.cal)
+            == "What you log in Lift from November 1 counts, so you log once. It’s public and measures weight, so it qualifies.")
     }
 
     // MARK: A bound column, and workouts (D-28)

@@ -42,6 +42,40 @@ import TrackerKit
         #expect(painted.colour(natural + 13, 28).a == 1)
     }
 
+    /// The same in the row that turns into a column: the full button runs to
+    /// the end of it, whatever is beside it.
+    @Test func aRowOfButtonsIsFilled() throws {
+        let natural = try Measured(button("Cancel", .secondary)).size.width
+        let row = ButtonRow {
+            button("Cancel", .secondary)
+            button("Join", .primary, full: true)
+        }
+        #expect(try Measured(row, in: CGSize(width: 353, height: 200)).size == CGSize(width: 353, height: 56))
+        let painted = try Painted(row.frame(width: 353).environment(\.colorScheme, .light))
+        #expect(painted.colour(natural - 3, 28).a == 1)
+        #expect(painted.colour(natural + 5, 28).a == 0)
+        #expect(painted.colour(natural + 13, 28).a == 1)
+        #expect(painted.colour(350, 28).a == 1)
+
+        // With none full they keep their widths, from the leading edge.
+        let plain = ButtonRow {
+            button("Cancel", .secondary)
+            button("Join", .secondary)
+        }
+        let two = try natural + 10 + Measured(button("Join", .secondary)).size.width
+        #expect(abs(try Measured(plain, in: CGSize(width: 353, height: 200)).size.width - two) < 0.5)
+    }
+
+    @Test func aRowWithNoRoomIsAColumn() throws {
+        let row = ButtonRow {
+            button("Cancel", .secondary)
+            button("Start something together", .primary, full: true)
+        }
+        // 86 or so, a gap and the longer words are more than 330.
+        #expect(try Measured(row, in: CGSize(width: 330, height: 400)).size == CGSize(width: 330, height: 122))
+        #expect(try Measured(row, in: CGSize(width: 430, height: 400)).size == CGSize(width: 430, height: 56))
+    }
+
     /// The fill of each, away from its words and its ring.
     @Test(arguments: [ColorScheme.light, .dark])
     func fills(_ scheme: ColorScheme) throws {

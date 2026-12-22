@@ -102,7 +102,7 @@ public extension TrackerStore {
         for tracker in made where Connections.hasConnection(tracker) {
             Task {
                 guard generation == self.generation else { return }
-                await syncConnectedTracker(tracker)
+                await refreshConnection(tracker)
             }
         }
         return made

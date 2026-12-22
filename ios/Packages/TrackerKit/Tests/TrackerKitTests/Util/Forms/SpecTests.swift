@@ -13,7 +13,7 @@ import Testing
 
     static let run: JSONObject = [
         "name": "Run", "inputMethod": "value", "unit": "km", "scale": 1, "color": "brick", "visibility": "public",
-        "presets": [["label": "Easy", "value": 30, "op": "set"], ["value": 50, "label": "5", "op": "add"]],
+        "presets": [["label": "Easy", "value": 30, "op": "set"], ["value": 50, "op": "add"]],
         "entry": ["min": 0, "max": 1000, "step": 5],
         "goal": ["type": "reach", "basis": "value", "aggregation": "sum", "direction": "increase", "targetValue": 200,
                  "cadence": ["frequency": "weekly"]],
@@ -188,6 +188,16 @@ import Testing
              "reach 24 sum by 2026-12-31",
              ["aggregation": "sum", "deadline": "2026-12-31T00:00:00.000Z", "targetValue": 240], false, 8, 18),
         ]
+        // What the first and the last say before and after: `buildsOverTime`,
+        // `countFromDay` and the Goal row.
+        func facts(_ t: TrackerRef) -> [String] {
+            ["\(GoalPace.buildsOverTime(t))", engine.countFromDay(t.goal, tracker: t),
+             TrackerPage.goalRowWords(t, now: now, cal: cal, locale: Locale(identifier: "en_US"), viewer: viewer) ?? "nil"]
+        }
+        let changed: [String: [[String]]] = [
+            "reach 20 sum per week": [["false", "", "20 km a week"], ["true", "", "20 km in all"]],
+            "reach 24 sum by 2026-12-31": [["true", "2026-12-01", "24 km from Dec 1 to Dec 31"], ["true", "", "24 km in all by Dec 31"]],
+        ]
         for row in rows {
             var stored = row.0, back = row.back
             stored["type"] = "reach"
@@ -200,8 +210,10 @@ import Testing
             #expect(read.raw == back)
             #expect(TrackerSettings.goalEquals(Goal(raw: stored), read) == row.same, "\(row.line)")
             #expect(engine.deriveGoalStatus(t, entries: entries, now: now).current == row.before)
+            let was = facts(t)
             t.value["goal"] = .object(read.raw)
             #expect(engine.deriveGoalStatus(t, entries: entries, now: now).current == row.after)
+            if let words = changed[row.line] { #expect([was, facts(t)] == words) }
         }
     }
 

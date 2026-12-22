@@ -78,6 +78,23 @@ import Testing
         #expect(jsTruthy(" "))
     }
 
+    /// A list inside a list, and the deepest one a record can hold, on a
+    /// 512 KB stack.
+    @Test func nestedListsAsText() async throws {
+        // Node: String([1, [2, null, [], [3, [null]]], {}, [[]], "a,b"]).
+        let list: JSONValue = [1, [2, .null, [], [3, [.null]]], [:], [[]], "a,b"]
+        #expect(jsString(list) == "1,2,,,3,,[object Object],,a,b")
+        #expect(jsString([[.null], [[], []]]) == ",,")
+        let deep = String(repeating: "[", count: 500) + "7" + String(repeating: "]", count: 500)
+        let value = try TrackerJSON.decode(Data(deep.utf8))
+        let read = await withCheckedContinuation { (done: CheckedContinuation<(String, Double), Never>) in
+            let thread = Thread { done.resume(returning: (jsString(value), jsNumber(value))) }
+            thread.stackSize = 512 * 1024
+            thread.start()
+        }
+        #expect(read.0 == "7" && read.1 == 7)
+    }
+
     @Test func intPastDoublePrecisionPrintsAsJSHoldsIt() {
         // JS holds 9007199254740993 as …992; String() prints that.
         #expect(jsString(.int(9_007_199_254_740_993)) == "9007199254740992")
