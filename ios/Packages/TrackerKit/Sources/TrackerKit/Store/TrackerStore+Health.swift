@@ -52,10 +52,26 @@ public extension TrackerStore {
     ///   - metrics: `HealthMetric` ids.
     ///   - days: the local days the samples added and deleted fall on. nil: it
     ///     can't be told which, so the last ones are read.
-    func healthChanged(_ metrics: Set<String>, days: Set<String>?) async {
+    ///   - deleted: the UUIDs of samples deleted, which say nothing of their
+    ///     day. One that made an entry here is told by that entry's key.
+    func healthChanged(_ metrics: Set<String>, days: Set<String>?, deleted: Set<String> = []) async {
         guard did != nil, health.isAvailable else { return }
         let due = days.map { HealthDue(days: $0, vouched: $0) } ?? HealthDue(days: healthDays(Self.healthWindow))
-        await syncHealth(filledIn.filter { metrics.contains(healthLinked($0)?.link.metric ?? "") }.map(\.uri), due)
+        let generation = generation
+        for linked in filledIn.compactMap(healthLinked) where metrics.contains(linked.link.metric ?? "") {
+            var due = due
+            let gone = deletedDays(of: linked, deleted)
+            due.add(HealthDue(days: gone, vouched: gone))
+            await syncHealth(linked.tracker.uri, due)
+            guard generation == self.generation else { return }
+        }
+    }
+
+    /// `HealthGate.save` for what is logged by hand on this tracker, asked at
+    /// the moment a sample of it is saved: whatever was agreed may have been
+    /// taken back since the save was asked for.
+    func maySaveToHealth(_ trackerURI: String) -> Bool {
+        healthLinked(trackerURI).map { savesToHealth($0, isAuto: false) } ?? false
     }
 }
 
@@ -63,6 +79,15 @@ extension TrackerStore {
     /// The trackers this device fills in.
     private var filledIn: [RepoRecord] {
         trackers.filter { t in healthLinked(t).map(readsHealth) ?? false }
+    }
+
+    /// The days of the entries those samples made in one tracker.
+    private func deletedDays(of linked: HealthLinked, _ uuids: Set<String>) -> Set<String> {
+        guard linked.isEvent, !uuids.isEmpty else { return [] }
+        let uri = linked.tracker.uri
+        let rkeys = Set(uuids.map { HealthDerivation.eventRkey(trackerURI: uri, uuid: $0) })
+        let held = entries(for: uri) + (health.overlay.entriesByTracker[uri] ?? [])
+        return Set(held.filter { rkeys.contains($0.rkey) }.compactMap { $0.value["date"]?.stringValue })
     }
 
     /// Today and the days before it, `count` in all.
