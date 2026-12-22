@@ -177,8 +177,11 @@ extension View {
 
     /// A page further in: the system's bar and back button, the title kept for
     /// the page after it, and, on a phone, the sync words at the bar's end.
-    func subPage(_ title: String, sceneTitle: String? = nil, saysSync: Bool = true) -> some View {
-        modifier(SubPage(title: title, sceneTitle: sceneTitle ?? title, saysSync: saysSync))
+    ///
+    /// - Parameter titleInBar: The page's own title has scrolled away, so the
+    ///   bar says it.
+    func subPage(_ title: String, sceneTitle: String? = nil, saysSync: Bool = true, titleInBar: Bool = false) -> some View {
+        modifier(SubPage(title: title, sceneTitle: sceneTitle ?? title, saysSync: saysSync, titleInBar: titleInBar))
     }
 }
 
@@ -186,6 +189,7 @@ private struct SubPage: ViewModifier {
     let title: String
     let sceneTitle: String
     let saysSync: Bool
+    let titleInBar: Bool
     @Environment(\.layoutMode) private var layout
 
     func body(content: Content) -> some View {
@@ -194,7 +198,13 @@ private struct SubPage: ViewModifier {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 // The page draws its title large; the bar keeps its place empty.
-                ToolbarItem(placement: .principal) { Color.clear.frame(width: 1, height: 1).accessibilityHidden(true) }
+                ToolbarItem(placement: .principal) {
+                    if titleInBar {
+                        Text(verbatim: title).type(.rowSm).foregroundStyle(Palette.ink).lineLimit(1)
+                    } else {
+                        Color.clear.frame(width: 1, height: 1).accessibilityHidden(true)
+                    }
+                }
                 if saysSync, layout == .phone {
                     ToolbarItem(placement: .topBarTrailing) { SyncStatusView() }.sharedBackgroundVisibility(.hidden)
                 }

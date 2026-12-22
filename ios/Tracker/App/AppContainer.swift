@@ -37,6 +37,7 @@ import TrackerKit
     let support: SupportModel
     let reminders: ReminderCenter
     let reminderSync: ReminderSync
+    let badge: AppBadge
     let router: AppRouter
     let theme: ThemeController
     let loadErrors: LoadErrorCenter
@@ -142,6 +143,7 @@ import TrackerKit
         self.router = router
         reminders = ReminderCenter(system: parts.notifications) { [weak router] in router?.open(address: $0) }
         reminderSync = ReminderSync(center: reminders, store: store, device: device, clock: parts.clock)
+        badge = AppBadge(system: parts.notifications, notifications: notifications)
         let leveling = LevelingModel(social)
         self.leveling = leveling
         watchers = AppWatchers(store: store, celebrations: celebrations, toasts: toasts, router: router, leveling: leveling, clock: parts.clock)
@@ -249,6 +251,7 @@ import TrackerKit
     private func follow() {
         let auth = auth
         reminderSync.follow()
+        badge.follow()
         watches.append(Task { [weak self] in
             for await account in Observations({ Account(auth) }) { self?.bind(account) }
         })
@@ -297,6 +300,7 @@ import TrackerKit
         guard store.did != nil else { return }
         // Allowed or not in Settings meanwhile, and a day may have gone by.
         Task { await reminderSync.sync() }
+        Task { await badge.sync() }
         store.foregroundResync()
         let now = clock.now()
         if notificationsReadAt.map({ now.timeIntervalSince($0) >= 60 }) ?? true {

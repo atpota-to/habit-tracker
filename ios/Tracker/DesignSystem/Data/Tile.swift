@@ -75,10 +75,12 @@ struct Tile<Chart: View>: View {
     ///   - offProfile: Draws the crossed eye after the name, and reads
     ///     `offProfileText` after it.
     ///   - meta: Short words at the end of the name's line.
+    ///   - more: The three dots, in the words' place: Report, on someone else's.
     ///   - valuePending: The figure is still on its way: a grey block in its
     ///     place, as tall, so nothing moves when it lands.
     ///   - unit: What follows the figure ("of 20 km").
     ///   - note: The line under the figure.
+    ///   - noteLines: The most lines it takes; `nil` is as many as it needs.
     ///   - caption: The line under the chart. A `.row` tile draws none.
     ///   - target: Where the tile leads. The whole tile is then one button, and
     ///     its action another.
@@ -88,18 +90,18 @@ struct Tile<Chart: View>: View {
     ///   - span: How many of a `Board`'s columns it takes.
     init(
         color: TrackerLabel?, title: String, offProfile: Bool = false,
-        offProfileText: String = DesignStrings.offProfileSuffix, meta: String? = nil, value: String? = nil,
-        valuePending: Bool = false, unit: String? = nil, valueSize: TileValueSize = .md, note: String? = nil,
-        caption: String? = nil, action: TileAction? = nil, target: ActionTarget? = nil, linkLabel: String? = nil,
-        selected: Bool = false, size: TileSize = .md, span: Int = 1, layout: TileLayout = .column,
-        @ViewBuilder chart: () -> Chart
+        offProfileText: String = DesignStrings.offProfileSuffix, meta: String? = nil, more: MoreMenu? = nil,
+        value: String? = nil, valuePending: Bool = false, unit: String? = nil, valueSize: TileValueSize = .md,
+        note: String? = nil, noteLines: Int? = nil, caption: String? = nil, action: TileAction? = nil,
+        target: ActionTarget? = nil, linkLabel: String? = nil, selected: Bool = false, size: TileSize = .md, span: Int = 1,
+        layout: TileLayout = .column, @ViewBuilder chart: () -> Chart
     ) {
         self.color = color
         self.span = span
         content = TileContent(
-            title: title, offProfile: offProfile, offProfileText: offProfileText, meta: meta, value: value,
-            valuePending: valuePending, unit: unit, valueSize: valueSize, note: note, caption: caption, action: action,
-            target: target, linkLabel: linkLabel, selected: selected, size: size, isWide: span > 1, layout: layout,
+            title: title, offProfile: offProfile, offProfileText: offProfileText, meta: meta, more: more, value: value,
+            valuePending: valuePending, unit: unit, valueSize: valueSize, note: note, noteLines: noteLines, caption: caption,
+            action: action, target: target, linkLabel: linkLabel, selected: selected, size: size, isWide: span > 1, layout: layout,
             chart: chart())
     }
 
@@ -112,15 +114,16 @@ extension Tile where Chart == EmptyView {
     /// A tile with no chart: its figure and its note.
     init(
         color: TrackerLabel?, title: String, offProfile: Bool = false,
-        offProfileText: String = DesignStrings.offProfileSuffix, meta: String? = nil, value: String? = nil,
-        valuePending: Bool = false, unit: String? = nil, valueSize: TileValueSize = .md, note: String? = nil,
-        caption: String? = nil, action: TileAction? = nil, target: ActionTarget? = nil, linkLabel: String? = nil,
-        selected: Bool = false, size: TileSize = .md, span: Int = 1, layout: TileLayout = .column
+        offProfileText: String = DesignStrings.offProfileSuffix, meta: String? = nil, more: MoreMenu? = nil,
+        value: String? = nil, valuePending: Bool = false, unit: String? = nil, valueSize: TileValueSize = .md,
+        note: String? = nil, noteLines: Int? = nil, caption: String? = nil, action: TileAction? = nil,
+        target: ActionTarget? = nil, linkLabel: String? = nil, selected: Bool = false, size: TileSize = .md, span: Int = 1,
+        layout: TileLayout = .column
     ) {
         self.init(
-            color: color, title: title, offProfile: offProfile, offProfileText: offProfileText, meta: meta,
-            value: value, valuePending: valuePending, unit: unit, valueSize: valueSize, note: note, caption: caption,
-            action: action, target: target, linkLabel: linkLabel, selected: selected, size: size, span: span,
+            color: color, title: title, offProfile: offProfile, offProfileText: offProfileText, meta: meta, more: more,
+            value: value, valuePending: valuePending, unit: unit, valueSize: valueSize, note: note, noteLines: noteLines,
+            caption: caption, action: action, target: target, linkLabel: linkLabel, selected: selected, size: size, span: span,
             layout: layout, chart: { EmptyView() })
     }
 }
@@ -131,11 +134,13 @@ private struct TileContent<Chart: View>: View {
     let offProfile: Bool
     let offProfileText: String
     let meta: String?
+    let more: MoreMenu?
     let value: String?
     let valuePending: Bool
     let unit: String?
     let valueSize: TileValueSize
     let note: String?
+    let noteLines: Int?
     let caption: String?
     let action: TileAction?
     let target: ActionTarget?
@@ -239,7 +244,7 @@ private struct TileContent<Chart: View>: View {
     // MARK: The words
 
     private var head: some View {
-        TileHead(stacks: textSize.isAccessibilitySize) {
+        TileHead(stacks: textSize.isAccessibilitySize && more == nil) {
             HStack(spacing: 6) {
                 words(title, .rowSm, weight: .heavy)
                 if offProfile {
@@ -250,6 +255,11 @@ private struct TileContent<Chart: View>: View {
                 words(meta, .caption, weight: .bold)
                     .multilineTextAlignment(textSize.isAccessibilitySize ? .leading : .trailing)
                     .foregroundStyle(label.palette.ink)
+            } else if let more {
+                // The name's line meets the foot of the dots.
+                more
+                    .foregroundStyle(label.palette.ink)
+                    .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 9 }
             }
         }
     }
@@ -304,7 +314,8 @@ private struct TileContent<Chart: View>: View {
 
     @ViewBuilder private var noteLine: some View {
         if let note, !note.isEmpty {
-            words(note, .caption, weight: .semibold).foregroundStyle(label.palette.inkDeep).padding(.top, 4)
+            words(note, .caption, weight: .semibold).lineLimit(noteLines).foregroundStyle(label.palette.inkDeep)
+                .padding(.top, 4)
         }
     }
 
@@ -327,7 +338,7 @@ private struct TileContent<Chart: View>: View {
     }
 }
 
-/// A tile's first line: the name, and at its end the meta, on one baseline.
+/// A tile's first line: the name, and at its end the meta or the dots, on one baseline.
 /// The meta takes what it needs up to 60% and the name wraps in the rest.
 nonisolated private struct TileHead: Layout {
     /// One under the other, for the largest text.
@@ -507,6 +518,11 @@ private struct TileActionStyle: ButtonStyle {
                 color: .kraft, title: "Strength", value: "5", unit: "sessions", valueSize: .sm,
                 action: TileAction(label: "Track this too: Strength", icon: .plus, text: "Track this too", held: true) {},
                 size: .auto)
+            Tile(
+                color: .moss, title: "Garden log", more: MoreMenu(label: "More: report Garden log", items: [
+                    MenuItem(title: "Report this tracker", icon: .flag) {},
+                ]), note: "“Last tomatoes in. Beans are done.”", noteLines: 3,
+                action: TileAction(label: "Track this too: Garden log", icon: .plus, text: "Track this too") {}, size: .auto)
             Tile(color: .grey, title: "Speed", valuePending: true, note: "All time · at least 25 km/h", size: .auto)
         }
         .padding(Space.gutter)

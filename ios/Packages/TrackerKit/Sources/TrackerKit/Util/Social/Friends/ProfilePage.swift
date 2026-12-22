@@ -278,6 +278,19 @@ public enum ProfilePage {
     public static func olderButton(failed: Bool, online: Bool) -> String { failed && online ? tryAgain : "Show older" }
     public static let olderBusy = "Loading older check-ins"
 
+    // MARK: Who the page is about
+
+    /// What paints the head until their profile lands: the person whoever
+    /// opened the page had drawn, and the handle in the address. nil when
+    /// neither names anyone, so the head knows it is still loading.
+    public static func hint(did: String, actor: String, person: PersonRef?) -> ActorSummary? {
+        let typed = actor.unicodeScalars.first == "@" ? String(actor.unicodeScalars.dropFirst()) : actor
+        let known = person?.handle ?? ""
+        let handle = !known.isEmpty ? known : actor.hasPrefix("did:") ? "" : typed
+        let hint = ActorSummary(did: did, handle: handle, displayName: person?.name ?? "", avatar: person?.avatar ?? "")
+        return hint == ActorSummary(did: did) ? nil : hint
+    }
+
     // MARK: An actor nobody has
 
     /// `status`: the handle is still being looked up.

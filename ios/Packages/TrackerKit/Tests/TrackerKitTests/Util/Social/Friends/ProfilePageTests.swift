@@ -143,6 +143,17 @@ import Testing
         #expect(P.olderButton(failed: true, online: true) == "Try again" && P.olderButton(failed: true, online: false) == "Show older")
     }
 
+    /// Only something that names someone stands in for their profile.
+    @Test func whatPaintsTheHeadAtOnce() {
+        func hint(_ actor: String, _ person: PersonRef? = nil) -> ActorSummary? { ProfilePage.hint(did: "did:plc:mira", actor: actor, person: person) }
+        #expect(hint("did:plc:mira") == nil && hint("did:plc:mira", PersonRef(did: "did:plc:mira", handle: "", name: "", avatar: "")) == nil)
+        #expect(hint("mira.test")?.handle == "mira.test" && hint("@mira.test")?.handle == "mira.test" && hint("@@mira.test")?.handle == "@mira.test")
+        let mira = PersonRef(did: "did:plc:mira", handle: "mira.test", name: "Mira", avatar: "https://cdn/m.jpg")
+        #expect(hint("did:plc:mira", mira) == ActorSummary(did: "did:plc:mira", handle: "mira.test", displayName: "Mira", avatar: "https://cdn/m.jpg"))
+        #expect(hint("old.test", mira)?.handle == "mira.test" && hint("old.test", PersonRef(name: "Mira"))?.handle == "old.test")
+        #expect(hint("did:plc:mira", PersonRef(avatar: "https://cdn/m.jpg"))?.avatar == "https://cdn/m.jpg")
+    }
+
     @Test func anActorNobodyHas() {
         #expect(P.missingTitle("mira.test", resolving: true) == "@mira.test" && P.missingTitle("@mira.test", resolving: true) == "@mira.test")
         #expect(P.missingTitle("", resolving: true) == "This account" && P.missingTitle("mira.test", resolving: false) == "Can’t find this account")
