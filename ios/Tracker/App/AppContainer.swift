@@ -281,6 +281,7 @@ import TrackerKit
         guard account.isReady, account != told else { return }
         told = account
         guard let did = account.did else {
+            support.signedOut()
             // A trip that came back refused: nobody is signed in, and the
             // stores are still the account's.
             if let left = store.did { Task { await letGo(of: left) } } else { reminderSync.bound(nil) }
@@ -291,6 +292,7 @@ import TrackerKit
         reminderSync.bound(did)
         notifications.initialize(did: did)
         spaces.start(did: did)
+        support.accountChanged(to: did)
         notificationsReadAt = clock.now()
     }
 

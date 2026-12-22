@@ -8,5 +8,8 @@ extension AppVersion {
     static let current = AppVersion(version: plist("CFBundleShortVersionString"), commit: plist("TrackerCommit"),
                                     buildTimestamp: plist("TrackerBuildTimestamp"))
 
+    /// The build's number, as TestFlight and the App Store count them: "42".
+    static let build = plist("CFBundleVersion")
+
     private static func plist(_ key: String) -> String? { Bundle.main.object(forInfoDictionaryKey: key) as? String }
 }

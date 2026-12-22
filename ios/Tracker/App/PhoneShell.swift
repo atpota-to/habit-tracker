@@ -110,13 +110,16 @@ private struct HidesTabBar: ViewModifier {
     let hides: Bool
     @Environment(\.layoutMode) private var layout
     @Environment(\.place) private var place
+    @Environment(\.appRoute) private var route
     @Environment(AppRouter.self) private var router
     @Environment(TrackerStore.self) private var store
 
     func body(content: Content) -> some View {
         if hides, layout == .phone, let place {
             content
-                .toolbarVisibility(.hidden, for: .tabBar)
+                // Hidden under a page that is open over this one, it would be
+                // hidden there too.
+                .toolbarVisibility(route == nil || router.path(of: place).last == route ? .hidden : .automatic, for: .tabBar)
                 .safeAreaInset(edge: .top, spacing: 0) {
                     if let running = RunningClockStrip.shown(store.runningTimer, at: router.path(showing: place)) {
                         RunningClockBand(running: running)
