@@ -185,7 +185,7 @@ import TrackerKit
         }
         let network = NetworkMonitor()
         let container = AppContainer(Parts(
-            config: .infoPlist, transport: URLSessionTransport(), tokens: InMemorySessionTokenStore(), web: NoWebAuthenticator(),
+            config: .infoPlist, transport: URLSessionTransport(), tokens: KeychainTokenStore(), web: ASWebAuthenticator(),
             kv: UserDefaultsKeyValueStore(suiteName: SharedContainer.groupID), clock: SystemStoreClock(), ids: SystemIDSource(),
             connectivity: network, isKnownOffline: { network.isKnownOffline }, outbox: openOutbox(files, log),
             snapshots: SnapshotCache(files: files, log: log)))
@@ -326,13 +326,5 @@ import TrackerKit
         } else {
             router.open(address: path + (parts.percentEncodedQuery.map { "?\($0)" } ?? ""))
         }
-    }
-}
-
-/// Stands where the system's sign-in sheet goes (`ASWebAuthenticator`): says
-/// that signing in isn't there, rather than hanging.
-struct NoWebAuthenticator: WebAuthenticator {
-    func authenticate(url: URL, callback: NativeCallback) async throws -> URL {
-        throw WebAuthError.failed("Signing in isn’t set up in this build.")
     }
 }
