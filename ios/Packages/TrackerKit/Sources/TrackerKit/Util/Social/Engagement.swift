@@ -129,12 +129,18 @@ public extension Engagement {
     /// (`unliked`).
     static func likeCountWithLocal(likeCount: Int?, likedByMe: Bool?, uri: String?, likes: [LikeRef],
                                    known: Bool = true, unliked: Set<String>? = nil) -> LikeCount {
+        likeCountWithLocal(likeCount: likeCount, likedByMe: likedByMe, uri: uri,
+                           liked: { uri in likes.contains { $0.like.subject.map { JSText.utf8Equal($0, uri) } ?? false } },
+                           known: known, unliked: unliked)
+    }
+
+    /// The same, `liked` saying whether one of your like records names the
+    /// entry: a card asks for many entries over the same likes.
+    internal static func likeCountWithLocal(likeCount: Int?, likedByMe: Bool?, uri: String?, liked mine: (String) -> Bool,
+                                            known: Bool, unliked: Set<String>?) -> LikeCount {
         let theirs = likedByMe == true
         var liked = false
-        if let uri, !uri.isEmpty {
-            liked = likes.contains { ($0.like.subject).map { JSText.utf8Equal($0, uri) } ?? false }
-                || !known && theirs && unliked?.contains(uri) != true
-        }
+        if let uri, !uri.isEmpty { liked = mine(uri) || !known && theirs && unliked?.contains(uri) != true }
         return LikeCount(liked: liked, count: max(0, (likeCount ?? 0) + (liked ? 1 : 0) - (theirs ? 1 : 0)))
     }
 }

@@ -1,6 +1,6 @@
 // When first run opens, and a set of personas' suggestions
 // (docs/ios/port/05-utils-trackers.md §2.30, §3.3; `src/utils/onboarding.js`;
-// vectors §5.13.4). `seedItemsFor` joins them with `Drafts`.
+// vectors §5.13.4).
 
 import Foundation
 
@@ -101,5 +101,19 @@ public enum Onboarding {
         groups.filter { folders.contains($0.persona.id) }
             .map { FolderDef(name: $0.persona.label, ids: $0.presets.map(\.id).filter(enabled.contains)) }
             .filter { $0.ids.count >= 2 }
+    }
+
+    /// `seedItemsFor(groups, enabled, { now })`: a tracker for every kept
+    /// preset (`enabled`: preset ids), each once and in the groups' order, and
+    /// those presets themselves.
+    public static func seedItems(_ groups: [SuggestionGroup], enabled: Set<String>, now: Date, system: UnitSystem,
+                                 cal: JSCalendar) -> (items: [SeedItem], picked: [OnboardingPreset]) {
+        var seen = Set<String>(), items: [SeedItem] = [], picked: [OnboardingPreset] = []
+        for preset in groups.flatMap(\.presets) where enabled.contains(preset.id) && seen.insert(preset.id).inserted {
+            guard let fields = Drafts.presetFields(preset, now: now, system: system, cal: cal) else { continue }
+            items.append(SeedItem(id: preset.id, substrate: preset.substrate, fields: fields))
+            picked.append(preset)
+        }
+        return (items, picked)
     }
 }
