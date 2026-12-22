@@ -13,6 +13,7 @@ struct SignOutSection: View {
     @Environment(SyncStatus.self) private var sync
     @Environment(CheckinDeviceStore.self) private var device
     @Environment(ToastCenter.self) private var toasts
+    @Environment(HealthDeviceStore.self) private var health: HealthDeviceStore?
     @State private var isAsking = false
     @State private var isLeaving = false
 
@@ -41,6 +42,7 @@ struct SignOutSection: View {
     private var warning: String {
         YouSettings.signOutMessage(
             sync.pending, YouSettings.hasDeviceCheckinSettings(checkins: device.checkins, later: device.later),
+            hasHealth: auth.session.flatMap { health?.state.hasLinks(did: $0.did) } == true,
             next: auth.accounts.first { $0.signedIn && !$0.active }?.entry)
     }
 
