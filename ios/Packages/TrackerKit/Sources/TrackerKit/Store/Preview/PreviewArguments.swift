@@ -1,0 +1,220 @@
+// What a preview launch asks for (docs/ios/README.md A4.3): the launch
+// arguments every screen is checked with, each meaning what the flag of its
+// name means to the web's harness (`scripts/preview/shoot.mjs`, its README).
+//
+//   -fixture <variant>        the sample account: `default` (`artboard`), or a
+//                             variant of `fixture.mjs`; two joined by a comma
+//                             where the exporter wrote them; `signed-out`
+//   -route <web path>         `/trackers`, or a shortcut: `detail:Run`
+//   -now <iso>                the moment, local; the artboards' by default
+//   -social [hold|error|empty]   everyone else, and the AppView, which holds,
+//                             fails or knows nobody (`--appview`)
+//   -spaces [off]             private spaces, served or not
+//   -pds <mode>[:<who>|:<method>|:<who>/<method>]   someone's host goes wrong
+//   -offline                  the network goes once the account has loaded
+//   -booting                  the session check never answers
+//   -first-load <hold|fail>   nor does the first load, or it fails once
+//   -cold                     no saved snapshot
+//   -units <system>, -units device:<system>
+//   -unread                   last night's notifications are still new
+
+#if DEBUG
+import Foundation
+
+/// A launch argument this launch can't be made from, in words.
+public struct PreviewArgumentError: Error, Equatable, CustomStringConvertible {
+    public let description: String
+
+    init(_ words: String) {
+        description = words
+    }
+}
+
+public struct PreviewArguments: Sendable, Hashable {
+    /// `--spaces`: whether the backend has asked for spaces and the host
+    /// serves them. Left out, neither has, and an area's private part is
+    /// nowhere.
+    public enum Spaces: String, Sendable { case unset = "none", on, off }
+
+    /// `--appview`: how the AppView answers.
+    public enum AppViewMode: String, Sendable, CaseIterable { case hold, error, empty }
+
+    /// `--first-load`: how the account's first read of each collection goes.
+    public enum FirstLoad: String, Sendable, CaseIterable { case hold, fail }
+
+    /// `--pds`: how the people's host answers a read.
+    public enum HostMode: String, Sendable, CaseIterable { case error, hold }
+
+    /// `--pds <mode>:<who>/<method>`.
+    public struct HostFailure: Sendable, Hashable {
+        public var mode: HostMode
+        /// A key, a name, a handle or a DID; nil for everyone.
+        public var who: String?
+        /// The one read that goes wrong, whole (`com.atproto.repo.listRecords`); nil for every one.
+        public var method: String?
+
+        public init(mode: HostMode, who: String? = nil, method: String? = nil) {
+            self.mode = mode
+            self.who = who
+            self.method = method
+        }
+    }
+
+    /// `--units`: the account's own choice, or only the device's region.
+    public struct Units: Sendable, Hashable {
+        public var system: UnitSystem
+        public var device: Bool
+
+        public init(_ system: UnitSystem, device: Bool = false) {
+            self.system = system
+            self.device = device
+        }
+    }
+
+    /// The variant's flags, sorted, joined by commas; `artboard` for none.
+    public var variant: String
+    public var signedOut: Bool
+    public var route: String?
+    /// As written; nil is the artboards' moment.
+    public var now: String?
+    public var social: Bool
+    /// nil: it answers.
+    public var appView: AppViewMode?
+    public var spaces: Spaces
+    public var host: HostFailure?
+    public var offline: Bool
+    public var booting: Bool
+    public var firstLoad: FirstLoad?
+    public var cold: Bool
+    public var units: Units?
+    public var unread: Bool
+
+    /// `variant` as `-fixture` takes it: `default`, `evening:3`, `signed-out`.
+    public init(_ variant: String = "default", route: String? = nil, now: String? = nil, social: Bool = false,
+                appView: AppViewMode? = nil, spaces: Spaces = .unset, host: HostFailure? = nil, offline: Bool = false,
+                booting: Bool = false, firstLoad: FirstLoad? = nil, cold: Bool = false, units: Units? = nil,
+                unread: Bool = false) {
+        var flags = variant.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
+        signedOut = flags.contains("signed-out")
+        flags = flags.compactMap { flag in
+            switch flag {
+            case "", "default", "artboard", "signed-out": nil
+            case "evening": "evening:0"
+            default: flag
+            }
+        }
+        self.variant = flags.isEmpty ? "artboard" : Set(flags).sorted().joined(separator: ",")
+        self.route = route
+        self.now = now
+        self.social = social
+        self.appView = appView
+        // The variant's private parts live in the personal space, so the web
+        // makes the run say whether there is one; here there is.
+        self.spaces = spaces == .unset && flags.contains("private-fields") ? .on : spaces
+        self.host = host
+        self.offline = offline
+        self.booting = booting
+        self.firstLoad = firstLoad
+        self.cold = cold
+        self.units = units
+        self.unread = unread
+    }
+
+    /// The arguments of a launch, the app's own name first or not. nil when
+    /// none of them is `-fixture`: an ordinary launch. Arguments that aren't
+    /// these are someone else's, and left alone.
+    public init?(launch arguments: [String]) throws {
+        var values: [String: String] = [:]
+        var flags: Set<String> = []
+        var rest = arguments[...]
+        while let word = rest.popFirst() {
+            guard let flag = Flag(rawValue: word) else { continue }
+            flags.insert(word)
+            guard flag.takesValue else { continue }
+            // A value never starts as a flag does.
+            if let next = rest.first, !next.hasPrefix("-") {
+                values[word] = next
+                rest.removeFirst()
+            } else if !flag.valueIsOptional {
+                throw PreviewArgumentError("\(word) needs a value")
+            } else {
+                values[word] = nil
+            }
+        }
+        guard flags.contains(Flag.fixture.rawValue) else { return nil }
+        func value(_ flag: Flag) -> String? { values[flag.rawValue] }
+        func has(_ flag: Flag) -> Bool { flags.contains(flag.rawValue) }
+        func one<T: RawRepresentable & CaseIterable>(_ flag: Flag, _: T.Type) throws -> T? where T.RawValue == String {
+            guard let word = value(flag) else { return nil }
+            guard let known = T(rawValue: word) else { throw Self.unknown(flag, word, T.allCases.map(\.rawValue)) }
+            return known
+        }
+
+        let spaces: Spaces
+        switch value(.spaces) {
+        case nil: spaces = has(.spaces) ? .on : .unset
+        case "off": spaces = .off
+        case let word?: throw Self.unknown(.spaces, word, ["off"])
+        }
+        self.init(value(.fixture) ?? "default", route: value(.route), now: value(.now), social: has(.social),
+                  appView: try one(.social, AppViewMode.self), spaces: spaces, host: try value(.pds).map(Self.hostFailure),
+                  offline: has(.offline), booting: has(.booting), firstLoad: try one(.firstLoad, FirstLoad.self),
+                  cold: has(.cold), units: try value(.units).map(Self.units), unread: has(.unread))
+    }
+
+    private enum Flag: String {
+        case fixture = "-fixture", route = "-route", now = "-now", social = "-social", spaces = "-spaces", pds = "-pds"
+        case offline = "-offline", booting = "-booting", firstLoad = "-first-load", cold = "-cold", units = "-units"
+        case unread = "-unread"
+
+        var takesValue: Bool {
+            switch self {
+            case .offline, .booting, .cold, .unread: false
+            default: true
+            }
+        }
+
+        var valueIsOptional: Bool { self == .social || self == .spaces }
+    }
+
+    private static func unknown(_ flag: Flag, _ word: String, _ known: [String]) -> PreviewArgumentError {
+        PreviewArgumentError("\(flag.rawValue) \(word): want \(known.joined(separator: " | "))")
+    }
+
+    /// `flags.mjs#parseUnits`.
+    private static func units(_ word: String) throws -> Units {
+        let device = word.hasPrefix("device:")
+        guard let system = UnitSystem(rawValue: device ? String(word.dropFirst("device:".count)) : word) else {
+            throw unknown(.units, word, ["metric", "imperial", "device:metric", "device:imperial"])
+        }
+        return Units(system, device: device)
+    }
+
+    private static let reads = ["listRecords", "getRecord", "describeRepo"]
+
+    /// `flags.mjs#parsePds`, and `shoot.mjs#pdsWho`'s split of the read off
+    /// the person.
+    private static func hostFailure(_ word: String) throws -> HostFailure {
+        func method(_ name: Substring) -> String? {
+            let prefix = "com.atproto.repo."
+            var name = name.lowercased()
+            if name.hasPrefix(prefix) { name.removeFirst(prefix.count) }
+            return reads.first { $0.lowercased() == name }.map { prefix + $0 }
+        }
+        let parts = word.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false)
+        guard let mode = HostMode(rawValue: String(parts[0])) else {
+            throw PreviewArgumentError("-pds \(word): want error | hold, optionally :<who>, :<method> or :<who>/<method>")
+        }
+        guard parts.count == 2, !parts[1].isEmpty else { return HostFailure(mode: mode) }
+        guard let slash = parts[1].lastIndex(of: "/") else {
+            let read = method(parts[1])
+            return HostFailure(mode: mode, who: read == nil ? String(parts[1]) : nil, method: read)
+        }
+        guard let read = method(parts[1][parts[1].index(after: slash)...]) else {
+            throw PreviewArgumentError("-pds \(word): after the slash, a read (\(reads.joined(separator: ", ")))")
+        }
+        let who = parts[1][..<slash]
+        return HostFailure(mode: mode, who: who.isEmpty ? nil : String(who), method: read)
+    }
+}
+#endif

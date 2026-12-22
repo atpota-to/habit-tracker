@@ -63,6 +63,90 @@ extension TrackerStore {
     }
 }
 
+// MARK: - Check-ins
+
+public extension TrackerStore {
+    /// `getCheckins`: every check-in, in the account's order. An empty list
+    /// says there are none only when `checkinsKnown`.
+    var checkinList: [CheckinDef] {
+        (checkins?.value["checkins"]?.arrayValue ?? []).compactMap { item in
+            guard let raw = item.objectValue, raw["id"]?.stringValue != nil else { return nil }
+            return CheckinDef(raw: raw)
+        }
+    }
+
+    /// `useCheckinsKnown`: the setup was read, or is known not to exist.
+    var checkinsKnown: Bool { isKnown(.checkins) }
+
+    /// `checkinById`.
+    func checkin(byId id: String) -> CheckinDef? {
+        checkinList.first { $0.id == id }
+    }
+
+    /// Is every check-in paused at `now`?
+    func checkinsPaused(now: Date) -> Bool {
+        guard let until = checkins?.value["pausedUntil"]?.stringValue.flatMap({ JSDate.parseMs($0, cal: clock.cal) })
+        else { return false }
+        return until > Double(JSEpoch.ms(now))
+    }
+
+    /// `occurrenceByRkey`.
+    func occurrence(byRkey rkey: String) -> RepoRecord? {
+        checkinRecords.first { $0.rkey == rkey }
+    }
+
+    /// `occurrencesFor`: one check-in's, oldest first; only a day's with `date`.
+    func occurrences(for checkinId: String, date: String? = nil) -> [RepoRecord] {
+        checkinRecords.filter {
+            $0.value["checkin"]?.stringValue == checkinId && (date == nil || $0.value["date"]?.stringValue == date)
+        }
+    }
+}
+
+// MARK: - What yours start from
+
+public extension TrackerStore {
+    /// Who may like and reply on a new tracker: everyone, unless you said.
+    var defaultEngagement: String {
+        let mode = preferences?.value["defaultEngagement"]
+        return jsTruthy(mode) ? jsString(mode) : "everyone"
+    }
+
+    /// Who sees a new tracker (D-6): off your profile, unless you said public.
+    var defaultVisibility: String {
+        let given = preferences?.value["defaultVisibility"]
+        return (given == .string("public") ? TrackerVisibility.public : .unlisted).rawValue
+    }
+
+    /// Whether your profile shows your streak (D-10): off, unless you said.
+    var showStreak: Bool { preferences?.value["showStreak"] == .bool(true) }
+}
+
+// MARK: - Folders and challenges
+
+public extension TrackerStore {
+    /// The folders whose record lists `uri`.
+    func foldersContaining(_ uri: String) -> [RepoRecord] {
+        folders.filter { lists($0, uri) }
+    }
+
+    /// `participationForChallenge`: your record of having joined it.
+    func participation(forChallenge uri: String) -> RepoRecord? {
+        participations.first { $0.value["challenge"] == .string(uri) }
+    }
+
+    /// `challengeSelfProgress`: where you stand in a challenge, from what you
+    /// logged to the tracker you count it with, by the challenge's goal and
+    /// inside its dates. The tracker's own goal has no say.
+    ///
+    /// - Returns: nil when you aren't in it, or the tracker isn't here.
+    func challengeSelfProgress(_ c: RepoRecord) -> GoalStatus? {
+        guard let uri = participation(forChallenge: c.uri)?.value["tracker"]?.stringValue, let tracker = currentTracker(uri) else { return nil }
+        return Challenge.progress(ChallengeValue(raw: c.value), tracker: tracker, entries: entries(for: uri), now: clock.now(),
+                                  engine: GoalEngine(cal: clock.cal, viewer: unitsViewer))
+    }
+}
+
 // MARK: - The private parts
 
 public extension TrackerStore {

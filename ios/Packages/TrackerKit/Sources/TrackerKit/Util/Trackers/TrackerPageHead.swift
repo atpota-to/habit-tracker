@@ -244,6 +244,306 @@ extension TrackerPage {
     }
 }
 
+// MARK: - The head
+
+extension TrackerPage {
+    /// `heroModel(tracker, entries, { now, ctx, liveSeconds })`: the head of a
+    /// tracker's page. `context` carries a project's linked trackers and
+    /// whether the private parts are read; `liveSeconds` is the clock running
+    /// on it now.
+    public static func heroModel(_ t: TrackerRef, _ entries: [EntryRef], now: Date, cal: JSCalendar, locale: Locale,
+                                 context: ProjectContext? = nil, liveSeconds: Int = 0, viewer: UnitsViewer) -> HeroModel {
+        let page = PageReader(now: now, cal: cal, locale: locale, viewer: viewer)
+        switch t.substrate {
+        case .project?: return stepsHero(t, page, context)
+        case .time?: return clockHero(t, entries, page, live: Double(max(0, liveSeconds)))
+        case .list?: return listHero(t, entries, page)
+        case .dataset?:
+            return Workout.isWorkout(t) ? workoutHero(t, entries, page, context) : formHero(t, entries, page)
+        case .game?: return matchesHero(entries, page)
+        case .number?, nil: return numberHero(t, entries, page)
+        }
+    }
+
+    /// Nothing to print yet: a label and the line under it.
+    private static func emptyHero(_ label: String, _ note: String) -> HeroModel {
+        HeroModel(label: label, value: nil, unit: "", progress: nil, note: note)
+    }
+
+    // MARK: A project's steps
+
+    private static func stepsHero(_ t: TrackerRef, _ page: PageReader, _ context: ProjectContext?) -> HeroModel {
+        let steps = steps(t, page, context)
+        guard !steps.isEmpty else { return emptyHero("Steps", "No steps yet.") }
+        let done = steps.count(where: \.done)
+        var note = "Every step is done."
+        if let next = steps.first(where: { !$0.done })?.milestone.raw {
+            let due = Analytics.truthyString(next["dueDate"]).map { ", due \(page.dates.shortDate(page.dates.isoToDate($0)))" }
+            note = "Next: \(Analytics.truthyString(next["title"]) ?? "a step")\(due ?? "")."
+        }
+        return HeroModel(label: "Steps", value: "\(done) of \(steps.count)", unit: "",
+                         progress: HeroProgress(value: Double(done), max: Double(steps.count)), note: note)
+    }
+
+    /// A project's steps in the order they are drawn, each linked one read
+    /// from its tracker.
+    static func steps(_ t: TrackerRef, _ page: PageReader, _ context: ProjectContext?) -> [ResolvedMilestone] {
+        let rows = ProjectModel(engine: page.goals, log: .silent)
+            .resolveMilestones(t, trackers: context?.trackers ?? [], entriesByTracker: context?.entriesByTracker ?? [:],
+                               now: page.now, partsState: context?.partsState ?? PartsState())
+        return ProjectModel.stepsInOrder(rows) { $0.milestone.raw["order"] }
+    }
+
+    // MARK: A clock, a list, a form, a game
+
+    private static func clockHero(_ t: TrackerRef, _ entries: [EntryRef], _ page: PageReader, live: Double) -> HeroModel {
+        let clock = DurationText.formatDurationPadded
+        let week = page.inWeek(entries)
+        let secs = week.reduce(0) { $0 + $1.pageNumber } + live
+        if Units.isString(t.goal?.raw["type"], "reach"), goalScopeOf(t.goal) == .week,
+           let target = page.goals.deriveGoalStatus(t, entries: entries, now: page.now).target, target > 0 {
+            let left = max(0, target - secs)
+            return HeroModel(label: "This week", value: clock(secs), unit: "of \(clock(target))",
+                             progress: HeroProgress(value: min(secs, target), max: target),
+                             note: left > 0 ? "\(clock(left)) to go this week." : "Goal reached this week.")
+        }
+        // While it runs, the page's own Running now says so.
+        var note = ""
+        if live == 0 {
+            let today = entries.reduce(0) { page.isToday($1) ? $0 + $1.pageNumber : $0 }
+            note = today == 0 ? "Nothing yet today." : "\(clock(today)) today."
+        }
+        return HeroModel(label: "This week", value: clock(secs), unit: "", progress: nil, note: note)
+    }
+
+    private static func listHero(_ t: TrackerRef, _ entries: [EntryRef], _ page: PageReader) -> HeroModel {
+        let n = page.inWeek(entries).count
+        let words = listWords(t)
+        let last = entries.latestDay
+        return HeroModel(label: "This week", value: "\(n)", unit: n == 1 ? words.one : words.many, progress: nil,
+                         note: last.map { "Last \(words.one) \(page.lastDayWord($0))." } ?? words.none)
+    }
+
+    private static func workoutHero(_ t: TrackerRef, _ entries: [EntryRef], _ page: PageReader,
+                                    _ context: ProjectContext?) -> HeroModel {
+        guard let w = workoutWeek(t, entries, now: page.now, cal: page.cal, locale: page.locale, context: context,
+                                  viewer: page.viewer) else { return emptyHero("This week", "") }
+        let sport = Workout.sportEntry(of: t)
+        func hero(_ value: String?, _ unit: String, _ note: String, _ progress: HeroProgress? = nil) -> HeroModel {
+            HeroModel(label: "This week", value: value, unit: unit, progress: progress, note: note)
+        }
+        let last = w.lastDate.map { "Last \(sport.noun) \(page.lastDayWord($0))." } ?? "No \(sport.plural) yet."
+        let counted = w.count > 0 ? "\(w.countText)." : last
+        if let s = w.streak {
+            let left = max(0, s.of - s.done)
+            return hero("\(s.done)", "of \(Workout.countWords(Double(s.of), sport))",
+                        left > 0 ? "\(Workout.countWords(Double(left), sport)) to go this week." : "Done for this week.",
+                        HeroProgress(value: Double(min(s.done, s.of)), max: Double(s.of)))
+        }
+        // Distance's values not read yet: no figure, never a 0 that would read as none.
+        if w.held { return hero(nil, "", counted) }
+        if let g = w.goal {
+            return hero(g.current, "of \(g.target)", g.met ? "Goal reached this week." : "\(g.left) to go this week.",
+                        HeroProgress(value: g.progress, max: 1))
+        }
+        if w.lastDate == nil { return hero(nil, "", last) }
+        if let d = w.distance { return hero(d.value, d.unit, counted) }
+        return hero("\(w.count)", w.count == 1 ? sport.noun : sport.plural, last)
+    }
+
+    private static func formHero(_ t: TrackerRef, _ entries: [EntryRef], _ page: PageReader) -> HeroModel {
+        // A session is a day with rows.
+        let sessions = Set(page.inWeek(entries).compactMap(\.pageDay).map { Array($0.utf8) }).count
+        if Units.isString(t.goal?.raw["type"], "streak"), frequency(t.goal) == .week {
+            let times = timesPerPeriod(t.goal)
+            let left = max(0, times - sessions)
+            return HeroModel(label: "This week", value: "\(sessions)", unit: "of \(pageCount(times, "session", "sessions"))",
+                             progress: HeroProgress(value: Double(min(sessions, times)), max: Double(times)),
+                             note: left > 0 ? "\(pageCount(left, "session", "sessions")) to go this week." : "Done for this week.")
+        }
+        return HeroModel(label: "This week", value: "\(sessions)", unit: sessions == 1 ? "session" : "sessions", progress: nil,
+                         note: entries.latestDay.map { "Last session \(page.lastDayWord($0))." } ?? "No sessions yet.")
+    }
+
+    private static func matchesHero(_ entries: [EntryRef], _ page: PageReader) -> HeroModel {
+        let week = page.inWeek(entries)
+        let wins = week.count { Units.isString($0.value["result"], "win") }
+        return HeroModel(label: "This week", value: "\(week.count)", unit: "played", progress: nil,
+                         note: week.isEmpty ? "No matches this week." : "\(pageCount(wins, "win", "wins")) this week.")
+    }
+
+    // MARK: A number
+
+    private static func numberHero(_ t: TrackerRef, _ entries: [EntryRef], _ page: PageReader) -> HeroModel {
+        // Books and Films with no goal: this year's count, this month's under it.
+        if t.goal == nil, let h = Library.libraryHero(t, entries: entries, now: page.now, cal: page.cal) {
+            return HeroModel(label: h.label, value: h.value, unit: h.unit, progress: nil, note: h.note)
+        }
+        let amount = PageAmount(t, page)
+        let today = entries.stored(on: page.today).map { fromStored($0, scale: amount.scale) }
+        let input = t.inputWord()
+        if t.hasTarget("reach") { return reachHero(entries, amount, today: today) }
+        if Units.isString(t.goal?.raw["type"], "streak") { return streakHero(entries, amount, today: today, input) }
+        if t.hasTarget("limit") { return limitHero(entries, amount) }
+        if Units.isString(t.goal?.raw["type"], "range") { return rangeHero(entries, amount) }
+        if input == "rating" { return ratingHero(entries, amount, today: today) }
+        if input == "toggle" { return daysHero(entries, page, today: today) }
+        // A count, and one that counts another app's records ("2 posts"):
+        // today and the week, never a reading's latest and its month.
+        if input == "counter" || Connections.countsRecords(t) {
+            let sum = page.inWeek(entries).reduce(0) { $0 + (amount.real(of: $1) ?? 0) }
+            let day = today ?? 0
+            return HeroModel(label: "Today", value: amount.full(day), unit: Connections.unitFor(t, day), progress: nil,
+                             note: "\(amount.withUnit(amount.full(sum), Connections.unitFor(t, sum))) this week.")
+        }
+        return readingHero(entries, amount)
+    }
+
+    private static func nothingYet(_ t: TrackerRef) -> String {
+        Connections.hasConnection(t) ? "Nothing synced yet." : "Nothing logged yet."
+    }
+
+    private static func reachHero(_ entries: [EntryRef], _ amount: PageAmount, today: Double?) -> HeroModel {
+        let t = amount.tracker, page = amount.reader, g = t.goal
+        let target = amount.real(g?.raw["targetValue"])
+        let scope = goalScopeOf(g)
+        let raw = g?.raw["aggregation"]
+        let how = jsTruthy(raw) ? raw?.stringValue ?? "" : "latest"
+        let latest = how == "latest"
+        // A per-day benchmark reads today (0 is a real figure before the first
+        // glass); any other latest target reads the last reading, as the goal
+        // engine does, and nothing at all before there is one.
+        let current: Double
+        if latest, scope == .day {
+            current = today ?? 0
+        } else if latest, !entries.contains(where: { $0.pageDay != nil && amount.real(of: $0) != nil }) {
+            return emptyHero("Latest", nothingYet(t))
+        } else {
+            current = page.goals.deriveGoalStatus(t, entries: entries, now: page.now).current ?? 0
+        }
+        // A total counting from its start says from when: "Since Jan 1".
+        let from = latest ? "" : page.goals.countFromDay(g, agg: how, tracker: t)
+        let label = if let scope { scope.label }
+            else if latest { "Latest" }
+            else if how == "mean" { "Average" }
+            else if from.isEmpty { "So far" }
+            else { "Since \(GoalPace.dayText(from, now: page.now, cal: page.cal, locale: page.locale))" }
+        let down = Units.isString(g?.raw["direction"], "decrease")
+        let left = max(0, jsRound((target - current) * 1000) / 1000)
+        let when = scope == nil ? "" : " \(scopeWords(scope))"
+        // Whether it is met, and how far to go, is decided on the record's
+        // numbers; only the figures read in the person's units.
+        let note = if down, current <= target { "At or under \(amount.target(target))." }
+            else if down { "\(amount.change(from: target, to: current)?.text ?? amount.withUnit(amount.full(current - target))) to lose." }
+            else if left > 0 { "\(amount.change(from: current, to: target)?.text ?? amount.withUnit(amount.full(left))) to go\(when)." }
+            else { "Goal reached\(when)." }
+        // A goal with a date: the note says the pace, and the bar marks where
+        // the line stands today.
+        let plan = GoalPace.goalPlan(t, entries: entries, now: page.now, cal: page.cal, viewer: page.viewer)
+        let paced = GoalPace.paceNote(plan, fig: goalFigureWords(t, goal: g, locale: page.locale, viewer: page.viewer),
+                                      toGo: String(note.dropLast()), now: page.now, cal: page.cal, locale: page.locale)
+        let bar = target > 0 && !down
+            ? HeroProgress(value: min(current, target), max: target, mark: GoalPace.paceMark(plan)) : nil
+        return HeroModel(label: label, value: amount.bare(current), unit: "of \(amount.target(target))", progress: bar,
+                         note: paced.flatMap { $0.isEmpty ? nil : $0 } ?? note)
+    }
+
+    private static func streakHero(_ entries: [EntryRef], _ amount: PageAmount, today: Double?, _ input: String) -> HeroModel {
+        let t = amount.tracker, page = amount.reader
+        let n = page.goals.deriveGoalStatus(t, entries: entries, now: page.now).current ?? 0
+        let cadence = t.goal?.raw["cadence"]?.objectValue?["frequency"]
+        let word = Analytics.truthyString(cadence).flatMap { Metrics.periodLabel[$0] } ?? "day"
+        let note = if input == "toggle" { (today ?? 0) >= 1 ? "Done today." : "Not done yet today." }
+            else if let today { "\(amount.measured(today) ?? amount.withUnit(amount.full(today))) today." }
+            else { "Nothing yet today." }
+        return HeroModel(label: "Streak", value: jsNumberString(n), unit: n == 1 ? word : "\(word)s", progress: nil, note: note)
+    }
+
+    private static func limitHero(_ entries: [EntryRef], _ amount: PageAmount) -> HeroModel {
+        let t = amount.tracker, page = amount.reader
+        let target = amount.real(t.goal?.raw["targetValue"])
+        let current = page.goals.deriveGoalStatus(t, entries: entries, now: page.now).current ?? 0
+        if target == 0 {
+            return HeroModel(label: "Clean for", value: jsNumberString(current), unit: "days", progress: nil, note: "")
+        }
+        let scope = frequency(t.goal)
+        let gap = amount.between(min(current, target), max(current, target))
+        return HeroModel(label: scope.label, value: amount.bare(current), unit: "of \(amount.target(target))",
+                         progress: HeroProgress(value: min(current, target), max: target),
+                         note: current <= target ? "\(gap) left \(scopeWords(scope))." : "Over by \(gap) \(scopeWords(scope)).")
+    }
+
+    private static func rangeHero(_ entries: [EntryRef], _ amount: PageAmount) -> HeroModel {
+        let page = amount.reader
+        let status = page.goals.deriveGoalStatus(amount.tracker, entries: entries, now: page.now)
+        guard let current = status.current else { return emptyHero("Latest", "Nothing logged yet.") }
+        return HeroModel(label: "Latest", value: amount.bare(current), unit: amount.readerUnit, progress: nil,
+                         note: status.met == true ? "In your range." : "Outside your range.")
+    }
+
+    private static func ratingHero(_ entries: [EntryRef], _ amount: PageAmount, today: Double?) -> HeroModel {
+        let values = amount.reader.inWeek(entries).compactMap(amount.real(of:))
+        let mean = values.isEmpty ? nil : values.reduce(0, +) / Double(values.count)
+        let note: String
+        if let today {
+            let word = ratingWord(amount.tracker, today)
+            note = "Today: \(word.isEmpty ? "" : "\(word), ")\(amount.short(today))."
+        } else {
+            note = values.isEmpty ? "Nothing rated this week." : "Not rated today."
+        }
+        return HeroModel(label: "This week",
+                         value: mean.map { JSFormat.formatNum(jsRound($0 * 10) / 10, locale: amount.reader.locale) },
+                         unit: mean == nil ? "" : "average", progress: nil, note: note)
+    }
+
+    /// The label a rating reads as: `labels[value - min]`, "" without one.
+    private static func ratingWord(_ t: TrackerRef, _ rating: Double) -> String {
+        let r = t.value["rating"]?.objectValue
+        let min = r?["min"].map { jsNumber($0) }.flatMap { $0.isFinite ? $0 : nil } ?? 1
+        guard case .array(let labels)? = r?["labels"], let at = Int(exactly: jsRound(rating) - min),
+              labels.indices.contains(at) else { return "" }
+        return Connections.text(labels[at])
+    }
+
+    private static func daysHero(_ entries: [EntryRef], _ page: PageReader, today: Double?) -> HeroModel {
+        let days = page.dates.weekWindow(anchor: page.now, now: page.now).cols
+            .count { !Analytics.precedes(page.today, $0.key) }
+        let kept = page.inWeek(entries).count { $0.pageNumber > 0 }
+        return HeroModel(label: "This week", value: "\(kept)", unit: "of \(pageCount(days, "day", "days"))",
+                         progress: HeroProgress(value: Double(kept), max: Double(days)),
+                         note: (today ?? 0) >= 1 ? "Done today." : "Not done yet today.")
+    }
+
+    /// An amount with no goal is a reading: the latest, and how it moved this
+    /// month. The latest is the last in the store's order (it keeps them by
+    /// day).
+    private static func readingHero(_ entries: [EntryRef], _ amount: PageAmount) -> HeroModel {
+        let page = amount.reader
+        let monthFrom = "\(JSText.utf16Prefix(page.today, 7))-01"
+        var last: (day: String, value: Double)?, first: Double?
+        var inMonth = 0
+        for e in entries {
+            guard let day = e.pageDay, let value = amount.real(of: e) else { continue }
+            last = (day, value)
+            guard !Analytics.precedes(day, monthFrom) else { continue }
+            inMonth += 1
+            if first == nil { first = value }
+        }
+        guard let last else { return emptyHero("Latest", nothingYet(amount.tracker)) }
+        var note = JSText.utf8Equal(last.day, page.today) ? "Logged today." : "Logged \(page.lastDayWord(last.day))."
+        if inMonth >= 2, let first {
+            if let change = amount.change(from: first, to: last.value) {
+                note = change.zero ? "No change this month." : "\(change.sign)\(change.text) this month."
+            } else {
+                let delta = jsRound((last.value - first) * 1000) / 1000
+                note = delta == 0 ? "No change this month."
+                    : "\(delta > 0 ? "+" : FigureHelpers.minusSign)\(amount.withUnit(amount.full(abs(delta)))) this month."
+            }
+        }
+        return HeroModel(label: "Latest", value: amount.bare(last.value), unit: amount.readerUnit, progress: nil, note: note)
+    }
+}
+
 // MARK: - The period a goal counts over
 
 extension TrackerPage {

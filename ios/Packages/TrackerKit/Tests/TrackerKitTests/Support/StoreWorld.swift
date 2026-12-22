@@ -52,6 +52,11 @@ import Testing
         deinit { try? FileManager.default.removeItem(at: files.root) }
     }
 
+    /// The taps the store asked for, in order.
+    @MainActor final class Haptics {
+        fileprivate(set) var felt: [HapticIntent] = []
+    }
+
     static let me = StoreVectors.me
 
     let device: Device
@@ -65,6 +70,7 @@ import Testing
     let sync: SyncStatus
     let toasts: ToastCenter
     let spaces = SpaceStore()
+    let haptics = Haptics()
     let store: TrackerStore
 
     var host: PreviewStoreServices { services.host }
@@ -91,7 +97,7 @@ import Testing
         store = TrackerStore(services: self.services, outbox: outbox, snapshots: snapshots, kv: device.kv, sync: sync,
                              toasts: toasts, spaces: spaces, device: CheckinDeviceStore(kv: device.kv, clock: clock, timers: timers),
                              shares: ShareLedger(kv: device.kv), compose: ComposeRequests(), clock: clock, ids: ids,
-                             connectivity: network, timers: timers, haptic: { _ in })
+                             connectivity: network, timers: timers, haptic: { [haptics] in haptics.felt.append($0) })
     }
 
     /// Lets everything that can run do so: nothing here waits for real time.
@@ -116,9 +122,39 @@ import Testing
     var queued: [OutboxOp] { outbox.ops(for: StoreWorld.me) }
     var queuedKeys: [String] { queued.map { "\($0.type.rawValue) \($0.collection.dropFirst(StoreVectors.ns.count + 1))/\($0.rkey)" } }
 
+    /// The record the queue holds for `row`; nil for none, or a delete.
+    func sent(_ row: RepoRecord?) -> JSONObject? {
+        row.flatMap { row in queued.first { $0.collection == row.collection && $0.rkey == row.rkey && $0.space == row.space }?.record }
+    }
+
+    /// Signs in to an empty account and takes the network away: what is
+    /// written after stays in the queue, to be read.
+    func signInThenOffline() async {
+        await signIn()
+        network.isOnline = false
+        sync.set(online: false)
+    }
+
+    /// The spaces work, with a personal one and a group.
+    func openSpaces() {
+        spaces.update {
+            $0.status = .ready
+            $0.supported = true
+            $0.reason = nil
+            $0.personal = StoreVectors.personal
+            $0.groups = [.init(uri: StoreVectors.group, authority: StoreVectors.me, skey: "3kgrp", mine: true)]
+        }
+    }
+
     /// An answer of `status`.
     nonisolated static func error(_ status: Int?, _ message: String = "refused", code: String? = nil) -> XRPCError {
         XRPCError(status: status, code: code, message: message)
+    }
+
+    /// Spaces work here and the personal one is made; its parts are read once
+    /// a load says so.
+    func allowSpaces() {
+        spaces.update { $0.status = .ready; $0.supported = true; $0.reason = nil; $0.personal = StoreVectors.personal }
     }
 
     // MARK: What the later items' writers do
