@@ -91,6 +91,7 @@ import TrackerKit
     /// A card is up.
     var isAsking: Bool { engine.phase == .ready && engine.current != nil }
     var date: String { engine.date ?? engine.today }
+    var running: RunningClock? { store.runningTimer }
 
     func entries(_ item: SequenceItem) -> [EntryRef] { store.entries(for: item.uri) }
 
