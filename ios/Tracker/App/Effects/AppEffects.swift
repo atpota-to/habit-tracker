@@ -1,7 +1,8 @@
 // What the app does whatever is on screen (docs/ios/port/11-screens-home-checkin.md
 // §2.11; `src/app/AppRoot.jsx`): the session is checked, coming back to the
-// front reads again, the account's theme and haptics are put on, and a change
-// of connection is said once.
+// front reads again, the account's theme and haptics are put on, a change of
+// connection is said once, the watchers say what was finished, and a toast
+// stands for a session that ended or an account that didn't load.
 
 import GameController
 import SwiftUI
@@ -14,6 +15,7 @@ struct AppEffects: ViewModifier {
     func body(content: Content) -> some View {
         content
             .task { await container.start() }
+            .task { await container.watchers.run() }
             .onChange(of: scenePhase) { _, phase in
                 switch phase {
                 case .active: container.becameActive()
@@ -24,32 +26,39 @@ struct AppEffects: ViewModifier {
             }
             .modifier(PreferencesSync(store: container.store, theme: container.theme))
             .modifier(ConnectionAnnouncer(sync: container.sync, auth: container.auth))
+            .modifier(SignInPromptEffect(auth: container.auth, sync: container.sync, toasts: container.toasts))
+            .modifier(LoadErrorPromptEffect(auth: container.auth, sync: container.sync, store: container.store,
+                                            loadErrors: container.loadErrors))
             .modifier(KeyboardWatch(device: container.device))
+            .modifier(ShellShortcuts(router: container.router))
             .modifier(TrackersViewScene(router: container.router))
     }
 }
 
 /// `PreferencesSync.jsx`: the account's record is the truth, and this device's
 /// copy of the theme is only for the first frame.
-private struct PreferencesSync: ViewModifier {
+struct PreferencesSync: ViewModifier {
     let store: TrackerStore
     let theme: ThemeController
 
-    private struct Applied: Equatable {
+    struct Applied: Equatable {
         var theme: ThemePreference
         var haptics: Bool
     }
 
     func body(content: Content) -> some View {
-        content.onChange(of: applied, initial: true) { _, next in
-            guard let next else { return }
-            theme.set(next.theme)
-            Haptics.enabled = next.haptics
-        }
+        content.onChange(of: Self.applied(store), initial: true) { _, next in Self.apply(next, theme) }
     }
 
-    private var applied: Applied? {
+    static func applied(_ store: TrackerStore) -> Applied? {
         store.preferences.map { Applied(theme: $0.preferences.effectiveTheme, haptics: $0.preferences.effectiveHaptics) }
+    }
+
+    /// With no record, as the next account may have none, haptics are never set
+    /// (on), and the device's copy of the theme stands.
+    static func apply(_ next: Applied?, _ theme: ThemeController) {
+        Haptics.enabled = next?.haptics
+        if let next { theme.set(next.theme) }
     }
 }
 
@@ -96,6 +105,20 @@ private struct KeyboardWatch: ViewModifier {
     }
 
     private func read() { isConnected = GCKeyboard.coalesced != nil }
+}
+
+/// The shell's own keys, under every screen's: N makes a tracker, / goes to the
+/// page's search (`Shell.jsx`).
+private struct ShellShortcuts: ViewModifier {
+    let router: AppRouter
+    @Environment(\.searchFocus) private var searchFocus
+
+    func body(content: Content) -> some View {
+        content.shortcuts([
+            Shortcut("n", "New tracker") { router.openCreate() },
+            Shortcut("/", "Search") { searchFocus() ? .handled : .ignored },
+        ], isEnabled: router.phase == .ready)
+    }
 }
 
 /// Keeps what the Trackers tab shows in the scene (12 §1.3). The scene isn't
