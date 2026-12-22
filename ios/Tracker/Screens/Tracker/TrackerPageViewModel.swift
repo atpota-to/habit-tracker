@@ -86,7 +86,7 @@ struct TrackerHistory: Hashable {
     private var dates: Dates { Dates(cal: cal, words: DateWords(locale: locale, cal: cal)) }
 
     /// A project's words.
-    private var projectSteps: ProjectSteps {
+    var projectSteps: ProjectSteps {
         ProjectSteps(project: ProjectModel(engine: GoalEngine(cal: cal, viewer: viewer), log: .silent), words: dates.words, dates: dates)
     }
 

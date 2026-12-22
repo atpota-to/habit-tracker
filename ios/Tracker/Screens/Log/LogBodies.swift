@@ -88,7 +88,7 @@ private extension LogField {
 }
 
 /// Who will see it, in one sentence.
-private struct LogPrivacy: View {
+struct LogPrivacy: View {
     let sentence: PrivacySentence
 
     var body: some View {

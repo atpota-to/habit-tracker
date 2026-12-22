@@ -11,6 +11,8 @@ import TrackerKit
     /// One write runs at a time.
     private(set) var state = GameMatchState()
     @ObservationIgnored private var discards = HeldDiscards()
+    /// The match started just now, until its scorecard takes it.
+    @ObservationIgnored private var started: String?
     @ObservationIgnored private let store: TrackerStore
     @ObservationIgnored private let toasts: ToastCenter
     @ObservationIgnored private let clock: any StoreClock
@@ -43,8 +45,18 @@ import TrackerKit
     func start(_ t: TrackerRef, against opponent: String? = nil) -> OkResult {
         write {
             dropDiscardUndo(of: t)
-            return store.startGameSession(t, opponent: opponent)
+            let begun = store.startGameSession(t, opponent: opponent)
+            if begun.ok { started = live(t)?.rkey }
+            return begun
         }
+    }
+
+    /// Whether `rkey` is the match started just now, once: its scorecard takes
+    /// focus for the first round.
+    func takeStarted(_ rkey: String) -> Bool {
+        guard started == rkey else { return false }
+        started = nil
+        return true
     }
 
     /// Takes the "Match discarded · Undo" toast down: the sheet that starts the
