@@ -209,6 +209,8 @@ private struct GalleryCheckboxes: View {
     @State private var follow = true
     @State private var streak = true
     @State private var remind = false
+    @State private var lunch = false
+    @State private var time = Calendar.current.date(from: DateComponents(year: 2026, month: 10, day: 18, hour: 12, minute: 30)) ?? .now
 
     var body: some View {
         GalleryGroup("Checkboxes", on: .page) {
@@ -218,6 +220,10 @@ private struct GalleryCheckboxes: View {
                         .toggleStyle(.conceptCheckbox(row: true, trailing: "20:30"))
                     Toggle(isOn: $morning) { CheckboxLabel("Morning check-in") }
                         .toggleStyle(.conceptCheckbox(row: true, trailing: "07:00"))
+                    CheckboxRow("At lunch", isOn: $lunch) {
+                        DatePicker(selection: $time, displayedComponents: .hourAndMinute) { Text(verbatim: "Time at lunch") }
+                            .labelsHidden()
+                    }
                 }
                 Toggle(isOn: $follow) { CheckboxLabel("Also follow Mira") }.toggleStyle(.conceptCheckbox)
                 Toggle(isOn: $streak) {

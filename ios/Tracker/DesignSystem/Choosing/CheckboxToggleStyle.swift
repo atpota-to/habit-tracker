@@ -7,6 +7,7 @@
 //     CheckboxList(legend: "Ask me in") {
 //         Toggle(isOn: $evening) { CheckboxLabel("Evening check-in") }
 //             .toggleStyle(.conceptCheckbox(row: true, trailing: "20:30"))
+//         CheckboxRow("Morning check-in", isOn: $morning) { DatePicker(…) }
 //     }
 
 import SwiftUI
@@ -37,43 +38,61 @@ struct CheckboxLabel: View {
     }
 }
 
-struct ConceptCheckboxStyle<Trailing: View>: ToggleStyle {
+/// A checkbox that says "Evening check-in, 20:30" as one thing. For a control
+/// after the words, `CheckboxRow`.
+struct ConceptCheckboxStyle: ToggleStyle {
     /// A row of a `CheckboxList`.
     let isRow: Bool
-    /// After the words, and a control of its own: a time, a compact date.
-    let trailing: Trailing
+    /// After the words: "20:30".
+    let value: String?
 
     func makeBody(configuration: Configuration) -> some View {
-        CheckboxDrawing(configuration: configuration, isRow: isRow, trailing: trailing)
+        CheckboxDrawing(configuration: configuration, isRow: isRow, value: value)
     }
 }
 
-extension ToggleStyle where Self == ConceptCheckboxStyle<EmptyView> {
-    static var conceptCheckbox: Self { conceptCheckbox(row: false) }
+extension ToggleStyle where Self == ConceptCheckboxStyle {
+    static var conceptCheckbox: Self { conceptCheckbox() }
 
-    static func conceptCheckbox(row: Bool) -> Self { ConceptCheckboxStyle(isRow: row, trailing: EmptyView()) }
-}
-
-extension ToggleStyle where Self == ConceptCheckboxStyle<CheckboxValue> {
     /// - Parameter trailing: A value after the words: "20:30".
-    static func conceptCheckbox(row: Bool = false, trailing: String) -> Self {
-        ConceptCheckboxStyle(isRow: row, trailing: CheckboxValue(words: trailing))
+    static func conceptCheckbox(row: Bool = false, trailing: String? = nil) -> Self {
+        ConceptCheckboxStyle(isRow: row, value: trailing)
     }
 }
 
-extension ToggleStyle {
-    /// - Parameter trailing: A control after the words.
-    static func conceptCheckbox<Trailing: View>(
-        row: Bool = false, @ViewBuilder trailing: () -> Trailing
-    ) -> Self where Self == ConceptCheckboxStyle<Trailing> {
-        ConceptCheckboxStyle(isRow: row, trailing: trailing())
+/// A checkbox with a control after its words, such as a compact time. A
+/// toggle's style can't hold one: VoiceOver takes a toggle for one thing, and
+/// the control in it for the toggle's name.
+struct CheckboxRow<Trailing: View>: View {
+    private let title: String
+    private let description: String?
+    @Binding private var isOn: Bool
+    private let isRow: Bool
+    private let trailing: Trailing
+    @State private var isPressed = false
+
+    /// - Parameters:
+    ///   - row: In a `CheckboxList`.
+    ///   - trailing: The control, with a name of its own.
+    init(
+        _ title: String, description: String? = nil, isOn: Binding<Bool>, row: Bool = true,
+        @ViewBuilder trailing: () -> Trailing
+    ) {
+        self.title = title
+        self.description = description
+        _isOn = isOn
+        isRow = row
+        self.trailing = trailing()
     }
-}
 
-struct CheckboxValue: View {
-    let words: String
-
-    var body: some View { Text(verbatim: words).type(.secondary).foregroundStyle(Palette.dim).fixedSize() }
+    var body: some View {
+        CheckboxFrame(isRow: isRow, isPressed: isPressed) {
+            Toggle(isOn: $isOn) { CheckboxLabel(title, description: description) }
+                .toggleStyle(CheckboxWordsStyle(isRow: isRow, isPressed: $isPressed))
+        } trailing: {
+            trailing
+        }
+    }
 }
 
 /// Checkboxes under one question, in a box with a line between them.
@@ -117,37 +136,91 @@ private nonisolated struct CheckboxState: Equatable, Sendable {
     var isRow = false
 }
 
-private struct CheckboxDrawing<Trailing: View>: View {
+private struct CheckboxDrawing: View {
     let configuration: ToggleStyleConfiguration
     let isRow: Bool
-    let trailing: Trailing
+    let value: String?
     @State private var isPressed = false
+
+    var body: some View {
+        CheckboxFrame(isRow: isRow, isPressed: isPressed) {
+            CheckboxWords(configuration: configuration, isRow: isRow, isPressed: $isPressed)
+        } trailing: {
+            if let value { Text(verbatim: value).type(.secondary).foregroundStyle(Palette.dim).fixedSize() }
+        }
+    }
+}
+
+/// The part that is pressed, by itself.
+private struct CheckboxWordsStyle: ToggleStyle {
+    let isRow: Bool
+    @Binding var isPressed: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        CheckboxWords(configuration: configuration, isRow: isRow, isPressed: $isPressed)
+    }
+}
+
+/// The box and its words.
+private struct CheckboxWords: View {
+    let configuration: ToggleStyleConfiguration
+    let isRow: Bool
+    @Binding var isPressed: Bool
     @State private var changes = 0
 
     var body: some View {
-        let height = isRow ? Size.checkboxRowH : Size.target
-        HStack(spacing: Space.s3) {
-            Button {
-                changes += 1
-                configuration.isOn.toggle()
-            } label: {
-                HStack(spacing: Space.s3) {
-                    CheckboxMark(isOn: configuration.isOn)
-                    configuration.label
-                        .environment(\.checkboxState, CheckboxState(isOn: configuration.isOn, isRow: isRow))
-                }
-                .padding(.vertical, isRow ? Space.s1 : 2)
-                .frame(maxWidth: .infinity, minHeight: height, alignment: .leading)
-                .contentShape(.rect)
+        Button {
+            changes += 1
+            configuration.isOn.toggle()
+        } label: {
+            HStack(spacing: Space.s3) {
+                CheckboxMark(isOn: configuration.isOn)
+                configuration.label
+                    .environment(\.checkboxState, CheckboxState(isOn: configuration.isOn, isRow: isRow))
             }
-            .buttonStyle(PressReader(isPressed: $isPressed))
+            .padding(.vertical, isRow ? Space.s1 : 2)
+            .frame(maxWidth: .infinity, minHeight: isRow ? Size.checkboxRowH : Size.target, alignment: .leading)
+            .contentShape(.rect)
+        }
+        .buttonStyle(PressReader(isPressed: $isPressed))
+        .speaksAsToggle(configuration)
+        .haptic(.select, trigger: changes)
+    }
+}
+
+/// What holds the words and what follows them, and darkens as one while the
+/// words are held.
+private struct CheckboxFrame<Words: View, Trailing: View>: View {
+    let isRow: Bool
+    let isPressed: Bool
+    @ViewBuilder let words: Words
+    @ViewBuilder let trailing: Trailing
+    @Environment(\.dynamicTypeSize) private var textSize
+    @ScaledMetric(relativeTo: .callout) private var box: CGFloat = Size.checkbox
+
+    var body: some View {
+        // At the largest text what follows the words goes under them, which
+        // would otherwise break inside a word.
+        let isStacked = textSize.isAccessibilitySize
+        let arrangement = isStacked
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: Space.s3))
+        arrangement {
+            words
             trailing
+                .padding(.leading, isStacked ? box + Space.s3 : 0)
+                .padding(.bottom, isStacked ? Space.s2 : 0)
         }
         .padding(.horizontal, isRow ? Space.s4 : 0)
-        .frame(minHeight: height)
         .pressState(isPressed, in: RoundedRectangle.rounded(isRow ? 0 : Radius.segment).inset(by: isRow ? 0 : -6))
         .foregroundStyle(Palette.ink)
-        .haptic(.select, trigger: changes)
+    }
+}
+
+extension View {
+    /// What a toggle's style built on a button is to VoiceOver: the switch, not
+    /// a button inside one, which would leave the switch without its name.
+    func speaksAsToggle(_ configuration: ToggleStyleConfiguration) -> some View {
+        accessibilityRepresentation { Toggle(configuration).toggleStyle(.switch) }
     }
 }
 

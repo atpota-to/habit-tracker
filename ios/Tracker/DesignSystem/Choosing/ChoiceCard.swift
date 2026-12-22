@@ -200,6 +200,7 @@ private struct ChoiceButtonStyle: ButtonStyle {
 private struct ChoiceToggleStyle: ToggleStyle {
     func makeBody(configuration: Configuration) -> some View {
         Button { configuration.isOn.toggle() } label: { configuration.label }.buttonStyle(ChoiceButtonStyle())
+            .speaksAsToggle(configuration)
     }
 }
 
@@ -250,8 +251,8 @@ private struct ChoiceFace: View {
         case .tile:
             VStack(alignment: .leading, spacing: 0) {
                 if let icon { ConceptIconView(icon, size: 22) }
-                // At the foot of the least height. One stretched beside a
-                // taller tile keeps them there, so a row's titles stay level.
+                // At the foot of the least height, and still there in a tile
+                // stretched to a taller neighbour's.
                 words(gap: 0)
                     .frame(
                         minHeight: Size.choiceTileH - 2 * Space.s3 - (icon == nil ? 0 : 22), alignment: .bottomLeading)

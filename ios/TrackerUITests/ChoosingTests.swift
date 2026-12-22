@@ -115,12 +115,14 @@ nonisolated final class ChoosingTests: XCTestCase {
 
     @MainActor func testACheckboxIsASwitchWithItsTimeBesideIt() {
         let app = open("choosing", "Checkboxes")
-        let morning = app.switches["Morning check-in"].firstMatch
+        // A time to read is part of the switch's name; one to set is not.
+        let morning = app.switches["Morning check-in, 07:00"].firstMatch
         XCTAssertTrue(morning.waitForExistence(timeout: 30))
         XCTAssertEqual(morning.valueText, "0")
-        XCTAssertTrue(app.staticTexts["07:00"].firstMatch.exists)
         morning.tap()
         XCTAssertEqual(morning.valueText, "1")
+        XCTAssertTrue(app.switches["At lunch"].firstMatch.exists)
+        XCTAssertTrue(app.datePickers["Time at lunch"].firstMatch.exists)
         let remind = app.switches["Remind me at 20:30"].firstMatch
         remind.tap()
         XCTAssertEqual(remind.valueText, "1")
