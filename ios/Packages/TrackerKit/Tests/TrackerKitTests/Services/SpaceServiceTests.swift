@@ -107,6 +107,27 @@ struct SpaceServiceTests {
         #expect(await rig.service.probeSupport(capabilities: Self.on, hasAgent: true).supported)
     }
 
+    /// The account was left while its host was being asked: what that host
+    /// said is no word on the next account's.
+    @Test(arguments: [true, false]) func anAnswerForTheAccountThatLeft(_ served: Bool) async {
+        let (asked, askedOut) = AsyncStream.makeStream(of: Void.self), (left, leftOut) = AsyncStream.makeStream(of: Void.self)
+        let agent = ScriptedRepoAgent { _ in
+            askedOut.finish()
+            for await _ in left {}
+            if !served { throw XRPCError(status: 501, code: nil, message: "Method Not Implemented") }
+            return ["spaces": []]
+        }
+        let rig = Rig(agent), service = rig.service
+        let probe = Task { await service.probeSupport(capabilities: Self.on, hasAgent: true) }
+        for await _ in asked {}
+        await service.resetSupportCache()
+        leftOut.finish()
+        #expect(await probe.value.supported == served)
+        #expect(rig.saved == nil)
+        _ = await service.probeSupport(capabilities: Self.on, hasAgent: true)
+        #expect(agent.calls.count == 2)
+    }
+
     @Test func noAnswerIsNoWordEitherWay() async {
         let agent = FakeRepoAgent(did: Self.alex)
         let rig = Rig(agent)
@@ -208,6 +229,32 @@ struct SpaceServiceTests {
         #expect(try await service.listSpaces(type: "t") == ["at://1", "at://2"])
         #expect(agent.calls.map(\.input) == [["limit": 100, "type": "t"], ["limit": 100, "type": "t", "cursor": "c"]])
         #expect(try await service.listMembers("s") == [SpaceMember(did: "did:a", read: true, write: true), SpaceMember(did: "did:b", read: true, write: false)])
+    }
+
+    /// As `TrackerServiceTests.cursorsInACircle`.
+    @Test(arguments: [["c1", "c1"], ["c1", "c2", "c1"]])
+    func cursorsInACircle(_ cursors: [String]) async {
+        let reads: [(String, JSONValue, @Sendable (SpaceService) async throws -> Void)] = [
+            ("spaces", ["uri": "at://1"], { _ = try await $0.listSpaces() }), ("members", ["did": "did:a"], { _ = try await $0.listMembers("s") }),
+            ("records", ["rkey": "3k", "value": [:]], { _ = try await $0.listSpaceRecords(space: "s", did: "d", collection: "a.b.c") }),
+        ]
+        for (key, row, read) in reads {
+            let host = ScriptedRepoAgent.circling(cursors, key, row)
+            do {
+                try await read(Rig(host).service)
+                Issue.record("\(key): a circle read as a list")
+            } catch {
+                #expect((error as? XRPCError)?.status == nil && host.calls.count == cursors.count, "\(key)")
+            }
+        }
+    }
+
+    /// Left out, the row would read as a record that was deleted.
+    @Test func aRowWithNoKey() async {
+        let agent = Self.lists(["entry": [["rkey": "3k", "value": [:]], ["value": ["tracker": "at://t"]]]])
+        let service = Rig(agent).service
+        await #expect(throws: XRPCError.self) { try await service.loadSpaceEntriesByTracker(did: Self.alex, space: Self.personal) }
+        #expect(await service.loadSpaceBundle(did: Self.alex, space: Self.group).failed == ["to.atpota.tracker.entry"])
     }
 
     @Test func policiesAndMembers() async throws {
