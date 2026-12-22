@@ -69,6 +69,10 @@ import TrackerKit
         let long = Tile(color: .plum, title: "How well I slept last night", meta: "Average 3.3", size: .auto)
         #expect(try height(long, in: 200, .desktop) > 60)
         #expect(try Measured(long, in: CGSize(width: 200, height: 900)).size.width == 200)
+        // A word is never broken for it: "Mood" and its eye stand over the meta.
+        let narrow = Tile(color: .plum, title: "Mood", offProfile: true, meta: "Average 3.3", size: .auto)
+        #expect(try height(narrow, in: 154, .desktop) == 70)
+        #expect(try height(narrow, in: 200, .desktop) <= 54)
     }
 
     @Test func theSelectedTileHasARing() throws {
