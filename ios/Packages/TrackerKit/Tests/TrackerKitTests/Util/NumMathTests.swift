@@ -13,7 +13,9 @@ import Testing
         #expect(NumMath.clamp(5, 0, 10) == 5)
         #expect(NumMath.clamp(-1, 0, 10) == 0)
         #expect(NumMath.clamp(11, 0, 10) == 10)
-        #expect(NumMath.clamp(2.5, 0.0, 1.0) == 1)
+        // Typed: Darwin's Foundation declares more `==` overloads than Linux's.
+        let clamped: Double = NumMath.clamp(2.5, 0.0, 1.0)
+        #expect(clamped == 1)
         #expect(NumMath.clamp(Double.nan, 0, 10).isNaN)
     }
 
