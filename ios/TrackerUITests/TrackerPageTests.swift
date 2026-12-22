@@ -102,27 +102,35 @@ nonisolated final class TrackerPageTests: XCTestCase {
         XCTAssertTrue(tile.waitForNonExistence(timeout: 10))
     }
 
-    /// Moves the page until its foot cuts no words in half: the audit reads the
-    /// picture too, and takes half a heading for text nobody can reach.
-    @MainActor private func clearTheFoot(of app: XCUIApplication) {
+    /// Moves an iPad's page until its foot cuts no line of words: the audit
+    /// reads the picture too, and takes half a line for text nobody can reach.
+    @MainActor private func clearTheFoot(of app: XCUIApplication) throws {
         guard UIDevice.current.userInterfaceIdiom == .pad else { return }
+        func texts(in element: any XCUIElementSnapshot) -> [CGRect] {
+            (element.elementType == .staticText ? [element.frame] : []) + element.children.flatMap(texts)
+        }
         let foot = app.frame.maxY
-        for _ in 0..<6 {
-            let cut = app.staticTexts.allElementsBoundByIndex.map(\.frame).filter { $0.minY < foot && $0.maxY > foot - 24 }
-            guard let deepest = cut.map(\.maxY).max() else { return }
-            print("cut by the foot: \(cut)")
-            let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.7))
+        for _ in 0..<16 {
+            // A row's words, without the 12 points of air over and under them.
+            let isCut = texts(in: try app.snapshot()).contains { frame in
+                let words = frame.height < 44 ? frame : frame.insetBy(dx: 0, dy: 12)
+                return words.minY < foot && words.maxY > foot
+            }
+            guard isCut else { return }
+            // In the margin, where there is nothing to press.
+            let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.985, dy: 0.7))
             from.press(
-                forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: foot - 40 - deepest)),
+                forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: -24)),
                 withVelocity: .slow, thenHoldForDuration: 0.2)
         }
+        XCTFail("The foot always cuts a line")
     }
 
     @MainActor func testThePagePassesTheSystemsAudit() throws {
         for (route, title) in [("detail:Run", "Run"), ("detail:Strength", "Strength"), ("history:Run", "History, Run")] {
             let app = open(route)
             XCTAssertTrue(app.staticTexts[title].waitForExistence(timeout: 60))
-            clearTheFoot(of: app)
+            try clearTheFoot(of: app)
             try app.performAccessibilityAudit(for: [.elementDetection, .hitRegion, .sufficientElementDescription, .trait]) { issue in
                 XCTContext.runActivity(named: "\(route): \(issue.compactDescription) \(issue.element?.debugDescription ?? "")") { _ in }
                 return issue.element?.elementType == .tabBar
