@@ -7,9 +7,11 @@ import Testing
 @testable import TrackerKit
 
 private let renewal = Date(timeIntervalSince1970: 1_792_972_800)   // 2026-10-26T00:00:00Z
+private let day: @Sendable (Date) -> String = { _ in "Monday 26 October" }
 private let monthly = SupportOffer(plan: .monthly, displayPrice: "£2.99")
 private let yearly = SupportOffer(plan: .yearly, displayPrice: "£24.99")
 private let mine = "8f6c2a4e-6b1d-4c7e-9a43-2f0d3b1e5c77"
+private let theirs = "00000000-0000-4000-8000-000000000000"
 
 private func subscription(_ r: AppStoreSubscription.Renewal = .subscribed, renew: Bool = true, token: String? = mine,
                           revoked: Bool = false, refunded: Bool = false) -> AppStoreSubscription {
@@ -18,6 +20,17 @@ private func subscription(_ r: AppStoreSubscription.Renewal = .subscribed, renew
         expiresAt: renewal, gracePeriodEndsAt: r == .inGracePeriod ? renewal : nil,
         revokedAt: revoked ? renewal : nil, refunded: refunded, appAccountToken: token,
         environment: "Production", signedTransaction: "eyJ.x.y")
+}
+
+private func sub(_ r: AppStoreSubscription.Renewal = .subscribed, renew: Bool = true, token: String? = mine,
+                 revoked: Bool = false, refunded: Bool = false) -> AppStoreReading {
+    .subscription(subscription(r, renew: renew, token: token, revoked: revoked, refunded: refunded))
+}
+
+private func resolve(_ i: SupportInputs) -> SupportSheetContent { SupportSheetModel.resolve(i, day: day) }
+
+private func through(_ sources: String...) -> SupportServerReading {
+    .answered(SupporterInfo(active: true, source: sources.first, sources: sources))
 }
 
 @Suite struct SupportSheetModelTests {
@@ -45,6 +58,267 @@ private func subscription(_ r: AppStoreSubscription.Renewal = .subscribed, renew
         #expect(!subscription(.revoked, revoked: true).entitles)
         // A revoked transaction never does, whatever its state still says.
         #expect(!subscription(.subscribed, revoked: true).entitles)
+    }
+
+    // MARK: The offer
+
+    @Test func offerWithPrices() {
+        let s = resolve(SupportInputs(store: .none, offers: .loaded([monthly, yearly]), token: .ready(mine)))
+        #expect(s.state == .offer)
+        #expect(s.description == SupportWords.pitch)
+        #expect(s.actions == [.subscribe(monthly, primary: true), .subscribe(yearly, primary: false)])
+        #expect(s.notes == [SupportWords.renewalTerms])
+        #expect(s.showsLinks && !s.actionsDisabled && s.reading == nil)
+    }
+
+    @Test func waitsForTheBackendsAnswer() {
+        let u = resolve(SupportInputs(server: .unknown, store: .none, offers: .loaded([monthly]), token: .ready(mine)))
+        #expect(u.state == .offer && u.actionsDisabled)
+        let f = resolve(SupportInputs(server: .failed, store: .none, offers: .loaded([monthly]), token: .ready(mine)))
+        #expect(f.state == .tokenFailed && f.actionsDisabled)
+        // Your own active subscription shows whatever the backend says.
+        #expect(resolve(SupportInputs(server: .failed, store: sub(), token: .ready(mine))).state == .active)
+    }
+
+    @Test func waitsForTheToken() {
+        let s = resolve(SupportInputs(store: .none, offers: .loaded([monthly]), token: .unknown))
+        #expect(s.state == .offer && s.actionsDisabled)
+        let f = resolve(SupportInputs(store: .none, offers: .loaded([monthly]), token: .failed))
+        #expect(f.state == .tokenFailed && f.actionsDisabled && f.reading == SupportWords.tokenFailed)
+    }
+
+    /// Until StoreKit has answered, this Apple Account may subscribe already.
+    @Test func waitsForTheAppStore() {
+        let s = resolve(SupportInputs(store: .unknown, offers: .loaded([monthly]), token: .ready(mine)))
+        #expect(s.state == .offer && s.actionsDisabled && s.reading == nil)
+    }
+
+    @Test func loadingAndOffline() {
+        let l = resolve(SupportInputs(store: .unknown, offers: .loading))
+        #expect(l.state == .loading && l.actions == [.loadingPrices] && l.actionsDisabled)
+        let o = resolve(SupportInputs(online: false, store: .none, offers: .failed))
+        #expect(o.state == .loading && o.notes == [SupportWords.renewalTerms, SupportWords.offline])
+        let u = resolve(SupportInputs(store: .none, offers: .failed))
+        #expect(u.state == .tokenFailed && u.actions.isEmpty)
+    }
+
+    @Test func purchasingAndPending() {
+        let p = resolve(SupportInputs(store: .none, offers: .loaded([monthly, yearly]), activity: .purchasing(.yearly), token: .ready(mine)))
+        #expect(p.state == .purchasing && p.busyPlan == .yearly && p.actionsDisabled)
+        let a = resolve(SupportInputs(store: .none, offers: .loaded([monthly]), activity: .pending, token: .ready(mine)))
+        #expect(a.state == .pending && a.reading == SupportWords.pending && a.actions.isEmpty && a.showsLinks)
+        let r = resolve(SupportInputs(store: .none, offers: .loaded([monthly]), activity: .restoring, token: .ready(mine)))
+        #expect(r.state == .offer && r.restoring && r.actionsDisabled)
+    }
+
+    // MARK: This Apple Account's own
+
+    @Test func activeRenewingAndEnding() {
+        let r = resolve(SupportInputs(store: sub(), offers: .loaded([monthly]), token: .ready(mine)))
+        #expect(r.state == .active && r.description == SupportWords.thanks)
+        #expect(r.reading == "Monthly through the App Store. It renews on Monday 26 October.")
+        #expect(r.actions == [.manage] && !r.showsLinks)
+        let e = resolve(SupportInputs(store: sub(renew: false), token: .ready(mine)))
+        #expect(e.state == .ending && e.reading == "Monthly through the App Store. It ends on Monday 26 October.")
+    }
+
+    @Test func graceKeepsTheBadgeRetryDoesNot() {
+        let g = SupportInputs(store: sub(.inGracePeriod), token: .ready(mine))
+        #expect(resolve(g).state == .grace)
+        #expect(SupportSheetModel.isSupporter(g))
+        let b = SupportInputs(store: sub(.inBillingRetry), token: .ready(mine))
+        let s = resolve(b)
+        #expect(s.state == .billingRetry && s.description == SupportWords.didNotRenew && s.actions == [.manage])
+        #expect(!SupportSheetModel.isSupporter(b))
+    }
+
+    /// A payment Apple still tries to take, from someone whose support counts
+    /// on the web: that support didn't lapse.
+    @Test func retryBesideAnotherWay() {
+        let s = resolve(SupportInputs(server: through("stripe"), store: sub(.inBillingRetry), token: .ready(mine)))
+        #expect(s.state == .billingRetry && s.description == SupportWords.thanks && s.reading == SupportWords.billingRetry)
+        #expect(s.notes == [SupportWords.alsoOnTheWeb] && s.actions == [.manage])
+        // The backend may not have heard of the lapse yet: Apple alone isn't another way.
+        #expect(resolve(SupportInputs(server: through("apple"), store: sub(.inBillingRetry), token: .ready(mine))).description
+            == SupportWords.didNotRenew)
+    }
+
+    @Test func expiredAndRefundedOfferAgain() {
+        let x = resolve(SupportInputs(store: sub(.expired), offers: .loaded([monthly]), token: .ready(mine)))
+        #expect(x.state == .offer && x.reading == "Your support ended on Monday 26 October." && !x.actionsDisabled)
+        let r = resolve(SupportInputs(store: sub(.revoked, revoked: true, refunded: true), offers: .loaded([monthly]), token: .ready(mine)))
+        #expect(r.state == .offer && r.reading == SupportWords.refunded)
+        let f = resolve(SupportInputs(store: sub(.revoked, revoked: true), offers: .loaded([monthly]), token: .ready(mine)))
+        #expect(f.state == .offer && f.reading == SupportWords.endedNoDate)
+    }
+
+    // MARK: Support another way
+
+    @Test func stripeAndPatreonAreReadOnly() {
+        let web = SupportServerReading.answered(SupporterInfo(active: true, tier: "monthly", source: "stripe", sources: ["stripe"]))
+        let w = resolve(SupportInputs(server: web, store: .none, offers: .loaded([monthly]), token: .ready(mine)))
+        #expect(w.state == .web && w.actions.isEmpty && w.reading == SupportWords.onTheWeb && w.description == SupportWords.thanks)
+        #expect(resolve(SupportInputs(server: through("patreon"), store: .none)).state == .patreon)
+        let both = resolve(SupportInputs(server: through("apple", "stripe"), store: sub(), token: .ready(mine)))
+        #expect(both.state == .active && both.notes == [SupportWords.alsoOnTheWeb])
+        let other = resolve(SupportInputs(server: through("apple"), store: .none, offers: .loaded([monthly]), token: .ready(mine)))
+        #expect(other.state == .otherAppleAccount && other.actions.isEmpty)
+        // Before this device's StoreKit reading arrives, that Apple Account may be this one.
+        let early = resolve(SupportInputs(server: through("apple"), store: .unknown))
+        #expect(early.state == .otherAppleAccount && early.reading == nil && early.description == SupportWords.thanks)
+        // A web supporter whose old Apple subscription lapsed is still read-only.
+        let lapsed = resolve(SupportInputs(server: web, store: sub(.expired), offers: .loaded([monthly]), token: .ready(mine)))
+        #expect(lapsed.state == .web)
+        // Both: the plan that can be cancelled is named.
+        #expect(resolve(SupportInputs(server: through("patreon", "stripe"), store: .none)).state == .web)
+    }
+
+    /// An active answer that names no provider is still a supporter's.
+    @Test func activeWithNoSources() {
+        for (source, state) in [("patreon", SupportSheetState.patreon), ("apple", .otherAppleAccount), ("stripe", .web), (nil, .web)] {
+            let server = SupportServerReading.answered(SupporterInfo(active: true, source: source, sources: []))
+            let s = resolve(SupportInputs(server: server, store: .none, offers: .loaded([monthly]), token: .ready(mine)))
+            #expect(s.state == state && s.actions.isEmpty, "\(source ?? "nil")")
+        }
+        let lapsed = SupportServerReading.answered(SupporterInfo(active: false, tier: "monthly", source: "stripe", sources: []))
+        #expect(resolve(SupportInputs(server: lapsed, store: .none, offers: .loaded([monthly]), token: .ready(mine))).state == .offer)
+    }
+
+    // MARK: Another account's
+
+    @Test func linkedElsewhere() {
+        let i = SupportInputs(store: sub(token: theirs), offers: .loaded([monthly]), token: .ready(mine))
+        let s = resolve(i)
+        #expect(s.state == .linkedElsewhere && s.reading == SupportWords.linkedElsewhere && s.actions == [.manage])
+        #expect(!SupportSheetModel.isSupporter(i))
+        // No token on the transaction (bought before tokens): mine until verify says otherwise.
+        #expect(SupportSheetModel.isSupporter(SupportInputs(store: sub(token: nil), token: .ready(mine))))
+        #expect(resolve(SupportInputs(store: sub(token: nil), token: .ready(mine), linkedElsewhere: true)).state == .linkedElsewhere)
+        // A token can't be ruled out as another DID's until this DID's token loads: no badge yet.
+        #expect(!SupportSheetModel.isSupporter(SupportInputs(store: sub(), token: .unknown)))
+        #expect(SupportSheetModel.isSupporter(SupportInputs(store: sub(token: nil), token: .unknown)))
+        // The same token in capitals is the same token.
+        #expect(SupportSheetModel.isSupporter(SupportInputs(store: sub(token: mine.uppercased()), token: .ready(mine))))
+    }
+
+    /// While whose it is can't be told, the sheet names the subscription and
+    /// thanks nobody, as the head wears no badge.
+    @Test(arguments: [SupportTokenReading.unknown, .failed]) func whoseItIsUnknown(_ token: SupportTokenReading) {
+        let s = resolve(SupportInputs(store: sub(token: theirs), offers: .loaded([monthly]), token: token))
+        #expect(s.state == .active && s.description == SupportWords.pitch && s.actions == [.manage])
+        #expect(resolve(SupportInputs(store: sub(.inBillingRetry, token: theirs), token: token)).description == SupportWords.pitch)
+        let known = resolve(SupportInputs(server: through("apple"), store: sub(token: theirs), token: token))
+        #expect(known.description == SupportWords.thanks)
+    }
+
+    /// How another account's subscription ended isn't told as this one's.
+    @Test func anotherAccountsEnding() {
+        for i in [SupportInputs(store: sub(.expired, token: theirs), offers: .loaded([monthly]), token: .ready(mine)),
+                  SupportInputs(store: sub(.expired, token: nil), offers: .loaded([monthly]), token: .ready(mine), linkedElsewhere: true),
+                  SupportInputs(store: sub(.revoked, token: theirs, revoked: true, refunded: true), offers: .loaded([monthly]),
+                                token: .ready(mine))] {
+            let s = resolve(i)
+            #expect(s.state == .offer && s.reading == nil && !s.actionsDisabled)
+        }
+    }
+
+    // MARK: Nothing to sell, and the row
+
+    @Test func cannotPayAndUnavailable() {
+        let c = resolve(SupportInputs(canMakePayments: false, store: .none, offers: .loaded([monthly])))
+        #expect(c.state == .cannotPay && c.actions.isEmpty && !c.showsLinks)
+        let u = SupportInputs(store: .none, offers: .unavailable)
+        #expect(resolve(u).state == .unavailable)
+        #expect(!SupportSheetModel.rowShown(u))
+        #expect(SupportSheetModel.rowShown(SupportInputs(store: .unknown, offers: .loading)))
+        // Until StoreKit is attached: existing supporters alone (C-93).
+        #expect(SupportSheetModel.rowShown(SupportInputs(server: through("stripe"), offers: .unavailable)))
+        #expect(!SupportSheetModel.rowShown(SupportInputs(server: .failed, offers: .unavailable)))
+    }
+
+    @Test func rowAndHidden() {
+        #expect(!SupportSheetModel.rowShown(SupportInputs(backendConfigured: false)))
+        #expect(resolve(SupportInputs(signedIn: false)).state == .hidden)
+        let s = SupportInputs(store: sub(), token: .ready(mine))
+        #expect(SupportSheetModel.rowValue(s, supporterInHead: false) == "Supporter")
+        #expect(SupportSheetModel.rowValue(s, supporterInHead: true) == "")
+    }
+
+    @Test func offlineDisablesManage() {
+        let s = resolve(SupportInputs(online: false, store: sub(), token: .ready(mine)))
+        #expect(s.actionsDisabled && s.notes == [SupportWords.offline])
+        let w = resolve(SupportInputs(online: false, server: through("stripe"), store: .none))
+        #expect(w.notes.isEmpty)   // nothing to press: no offline line (web parity)
+    }
+
+    // MARK: Every combination
+
+    /// Over every combination of what the two sides can say: a plan is offered
+    /// only to someone neither side counts, can be pressed only once every
+    /// answer is in, and nobody is thanked who doesn't wear the badge.
+    @Test func neverSellsToASupporter() {
+        let servers: [SupportServerReading] = [
+            .unknown, .failed, .answered(nil), .answered(SupporterInfo(active: false, source: "stripe")),
+            .answered(SupporterInfo(active: true)), through("stripe"), through("patreon"), through("apple"),
+            through("apple", "stripe"), through("patreon", "stripe"), through("elsewhere"),
+        ]
+        var stores: [AppStoreReading] = [.unknown, .none]
+        for token in [mine, theirs, nil] {
+            for r in [AppStoreSubscription.Renewal.subscribed, .inGracePeriod, .inBillingRetry, .expired, .revoked] {
+                stores += [sub(r, token: token), sub(r, renew: false, token: token),
+                           sub(r, token: token, revoked: true), sub(r, token: token, revoked: true, refunded: true)]
+            }
+        }
+        var seen: Set<SupportSheetState> = []
+        for server in servers { for store in stores { for online in [true, false] { for canPay in [true, false] {
+            for offers in [SupportOffersReading.loading, .loaded([monthly, yearly]), .unavailable, .failed] {
+                for activity in [SupportActivity.idle, .purchasing(.monthly), .pending, .restoring] {
+                    for token in [SupportTokenReading.unknown, .ready(mine), .failed] { for linked in [false, true] {
+                        let i = SupportInputs(online: online, canMakePayments: canPay, server: server, store: store, offers: offers,
+                                              activity: activity, token: token, linkedElsewhere: linked)
+                        let s = resolve(i)
+                        seen.insert(s.state)
+                        let supporter = SupportSheetModel.isSupporter(i)
+                        var live = false, ofTheirs = linked
+                        if case .subscription(let held) = store {
+                            live = held.entitles || (held.renewal == .inBillingRetry && held.revokedAt == nil)
+                            ofTheirs = linked || (held.appAccountToken == theirs && token != .unknown && token != .failed)
+                        }
+                        let sells = s.actions.contains { if case .subscribe = $0 { true } else { false } }
+                        guard !sells || (server.supporter?.active != true && !live && !supporter) else {
+                            Issue.record("sells to a supporter: \(i)"); return
+                        }
+                        let pressable = sells && !s.actionsDisabled
+                        var answered = false
+                        if case .answered = server { answered = true }
+                        let ready = answered && store != .unknown && token == .ready(mine) && online && canPay && activity == .idle
+                        guard !pressable || ready else { Issue.record("a plan to press too soon: \(i)"); return }
+                        guard s.description != SupportWords.thanks || supporter else { Issue.record("thanks nobody's support: \(i)"); return }
+                        guard supporter == false || !ofTheirs || server.supporter?.active == true else {
+                            Issue.record("another account's badge: \(i)"); return
+                        }
+                        guard online || s.notes.contains(SupportWords.offline) == (!s.actions.isEmpty || s.showsLinks) else {
+                            Issue.record("the offline line: \(i)"); return
+                        }
+                        guard SupportSheetModel.rowShown(i) || (!supporter && offers == .unavailable) else {
+                            Issue.record("the row: \(i)"); return
+                        }
+                    } }
+                }
+            }
+        } } } }
+        #expect(seen == Set(SupportSheetState.allCases).subtracting([.hidden]))
+    }
+
+    // MARK: The backend's answer
+
+    @Test func lenientSupporterInfo() throws {
+        let old = try JSONDecoder().decode(SupporterInfo.self, from: Data(#"{"active":true,"tier":"monthly","source":"stripe"}"#.utf8))
+        #expect(old.sources == ["stripe"])
+        let new = try JSONDecoder().decode(SupporterInfo.self, from: Data(#"{"active":true,"tier":"yearly","source":"apple","sources":["apple","stripe"]}"#.utf8))
+        #expect(new.sources == ["apple", "stripe"])
+        let none = try JSONDecoder().decode(SupporterInfo.self, from: Data(#"{"active":false}"#.utf8))
+        #expect(none.sources.isEmpty)
     }
 
     // MARK: Words

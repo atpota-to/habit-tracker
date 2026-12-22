@@ -8,7 +8,9 @@ import Foundation
 
 extension StoreFiles {
     /// Replaces the file at `url` in one step, so a crash leaves the old one or
-    /// the new one, and makes its folder if it isn't there yet.
+    /// the new one, and makes its folder if it isn't there yet, left out of
+    /// backups as `prepare()` leaves the root (00 C-18): whichever of the two
+    /// comes first.
     static func replace(_ url: URL, with data: Data) throws {
         var options: Data.WritingOptions = .atomic
         #if canImport(Darwin)
@@ -20,7 +22,20 @@ extension StoreFiles {
             let folder = url.deletingLastPathComponent()
             guard !FileManager.default.fileExists(atPath: folder.path) else { throw error }
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            // The write isn't lost over the flag: `prepare()` sets it at each launch.
+            try? leaveOutOfBackups(folder)
             try data.write(to: url, options: options)
         }
+    }
+
+    /// Leaves a folder and everything in it out of backups. The flag is the
+    /// folder's, since a file replaced loses its own.
+    static func leaveOutOfBackups(_ folder: URL) throws {
+        #if canImport(Darwin)
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        var folder = folder
+        try folder.setResourceValues(values)
+        #endif
     }
 }

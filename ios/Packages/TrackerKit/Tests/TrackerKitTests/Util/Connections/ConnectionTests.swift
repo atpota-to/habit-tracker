@@ -100,6 +100,23 @@ import Testing
         #expect(Connections.logsItself(Self.tracker(["fields": []], substrate: "dataset"), link: link("read")))
     }
 
+    /// The same rows by the record and this device's entry (25 §9.4).
+    @Test func logsItselfByThisDevicesLink() {
+        let steps = Self.tracker(["unit": "steps", "health": ["metric": "steps", "direction": "read"]])
+        #expect(Connections.logsItself(steps, device: nil))
+        #expect(Connections.logsItself(steps, device: HealthDeviceEntry(syncHere: true, metric: "steps")))
+        // A sensitive type's link is only here.
+        let mood = Self.tracker(["inputMethod": "rating"])
+        let held = HealthDeviceEntry(syncHere: true, metric: "stateOfMind",
+                                     localLink: ["metric": "stateOfMind", "direction": "read"])
+        #expect(!Connections.logsItself(mood, device: nil) && Connections.logsItself(mood, device: held))
+        #expect(!Connections.logsItself(Self.tracker(["health": ["metric": "water", "direction": "write"]]), device: nil))
+        let run = Self.tracker(["entryMode": "workout", "sport": "run", "fields": [],
+                                "health": ["metric": "workout", "direction": "read"]], substrate: "dataset")
+        #expect(!Connections.logsItself(run, device: HealthDeviceEntry(syncHere: true, metric: "workout")))
+        #expect(!Connections.logsItself(nil, device: held))
+    }
+
     @Test func aConnectedCountReadsInItsOwnWords() {
         let posts = Self.tracker(["unit": "posts", "connection": ["collection": "app.bsky.feed.post", "metric": "count"]])
         #expect(Connections.unitFor(posts, 1) == "post")

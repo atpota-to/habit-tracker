@@ -181,18 +181,26 @@ public struct StoreFiles: Sendable, Hashable {
     /// `widgets/widget-snapshot.json`: the one file the widgets read.
     public var widgetSnapshot: URL { root.appendingPathComponent("widgets/widget-snapshot.json", isDirectory: false) }
 
-    /// Makes the folders the files go in, and leaves the root out of backups.
-    /// Safe to call on every launch.
+    /// Makes the folders the files go in, leaves the root out of backups, and
+    /// clears away what a write cut short left behind. For the app to call at
+    /// each launch, before it opens the outbox or writes a snapshot.
     public func prepare() throws {
         let manager = FileManager.default
         for file in [snapshot(did: ""), outboxLog, intentInbox, widgetSnapshot] {
             try manager.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         }
-        #if canImport(Darwin)
-        var values = URLResourceValues()
-        values.isExcludedFromBackup = true
-        var folder = root
-        try folder.setResourceValues(values)
-        #endif
+        try Self.leaveOutOfBackups(root)
+        clearHalfWritten(in: snapshotsFolder) { $0.pathExtension == "json" }
+        clearHalfWritten(in: outboxLog.deletingLastPathComponent()) { $0.lastPathComponent == outboxLog.lastPathComponent }
+    }
+
+    /// A file is replaced by writing another beside it, then renaming that. The
+    /// process killed between the two leaves the other for good, private values
+    /// and all, under a name nothing reads and signing out doesn't delete.
+    private func clearHalfWritten(in folder: URL, but isOurs: (URL) -> Bool) {
+        let manager = FileManager.default
+        for url in (try? manager.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [] where !isOurs(url) {
+            try? manager.removeItem(at: url)
+        }
     }
 }
