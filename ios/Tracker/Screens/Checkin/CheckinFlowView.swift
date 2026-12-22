@@ -202,7 +202,7 @@ private struct CheckinCards: View {
         CheckinQueue(title: session.queueTitle(now: clock.now()), items: session.queue.map { row in
             let isDone = row.state == .done
             return CheckinQueue.Row(
-                id: row.id, name: row.name, color: row.color, state: isDone ? .done : row.state == .current ? .current : .todo,
+                id: row.id, name: row.name, color: row.color, state: isDone ? .done : row.state == .now ? .current : .todo,
                 reading: row.reading, onSelect: isDone ? { session.send(.show(row.id)) } : nil)
         })
     }
@@ -231,7 +231,7 @@ private struct CheckinCards: View {
         return CheckinCard(
             color: TrackerLabels.colorIdOf(ask.tracker), icon: ConceptIcon(TrackerGlyph.name(for: ask.tracker, kind: kind.rawValue)),
             name: face.name, offProfile: face.offProfile, meta: face.meta, question: face.question,
-            position: CheckinFace.position(engine.progress), hint: face.hint, onBack: { session.send(.back) },
+            position: engine.progress?.words, hint: face.hint, onBack: { session.send(.back) },
             backDisabled: !engine.canBack, onNote: face.showsNote ? { session.noteItem = item } : nil, noteLabel: face.noteLabel,
             no: face.noLabel.map { ($0, { session.send(.skip(item)) }) }, onLater: { session.later(item) }, laterLabel: face.laterLabel,
             keys: isPad && keysOn && !face.reviewing, peekColor: isPad ? nil : engine.nextAsk.map { TrackerLabels.colorIdOf($0.tracker) },

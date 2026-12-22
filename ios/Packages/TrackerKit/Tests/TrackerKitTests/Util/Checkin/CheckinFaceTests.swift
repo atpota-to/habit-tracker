@@ -79,7 +79,7 @@ import Testing
     }
 
     @Test func words() throws {
-        #expect(CheckinFace.position(.init(total: 6, current: 3, done: [])) == "Question 3 of 6" && CheckinFace.position(nil) == nil)
+        #expect(CheckinFlowEngine.Progress(total: 6, current: 3, done: []).words == "Question 3 of 6")
         #expect(CheckinFlow.screenName(try a.checkin("evening")) == "Evening check-in")
         #expect(CheckinFlow.screenName(CheckinDef(raw: ["id": "x"])) == "Your check-in" && CheckinFlow.screenName(nil) == "Check-in")
     }
@@ -94,7 +94,7 @@ import Testing
         let rows = items.map {
             us.queueRow($0, current: current, occurrence: record, entries: b.entries($0.tracker), date: TODAY, today: TODAY, running: nil)
         }
-        #expect(rows.map(\.state) == [.done, .done, .done, .current, .todo, .todo])
+        #expect(rows.map(\.state) == [.done, .done, .done, .now, .todo, .todo])
         #expect(rows.map(\.name) == ["Water", "Stretch", "Mood", "Run", "Strength", "Garden log"])
         #expect(rows.prefix(3).map(\.reading) == ["8 of 8", "Done", "Good"] && rows[3].reading == nil && rows[4].reading == nil)
         #expect(rows[2].color == .plum)

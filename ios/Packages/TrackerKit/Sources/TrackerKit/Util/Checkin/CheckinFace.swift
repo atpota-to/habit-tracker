@@ -106,9 +106,6 @@ public struct CheckinFace: Sendable {
         noteLabel = status == .ask && r.hasPendingNote ? "Edit the note" : "Add a note"
         laterLabel = reviewing ? "Next" : "Later"
     }
-
-    /// "Question 3 of 6".
-    public static func position(_ p: CheckinFlowEngine.Progress?) -> String? { p.map { "Question \($0.current) of \($0.total)" } }
 }
 
 // MARK: - The note sheet
@@ -139,7 +136,7 @@ public struct CheckinNoteWords: Sendable, Hashable {
 // MARK: - The iPad's queue
 
 public struct CheckinQueueRow: Sendable, Hashable, Identifiable {
-    public enum State: String, Sendable { case done, current, todo }
+    public enum State: String, Sendable { case done, now, todo }
 
     /// The tracker's URI.
     public var id: String
@@ -156,7 +153,7 @@ public extension CheckinFlow {
         let t = item.tracker
         var row = CheckinQueueRow(id: item.uri, name: Self.nameOf(t), color: TrackerLabels.colorIdOf(t), state: .todo)
         if item.uri == current?.uri {
-            row.state = .current
+            row.state = .now
         } else if item.status != .ask {
             let kind = Self.cardKind(t), mine = occurrenceEntries(occurrence, tracker: t, entries: entries)
             row.state = .done

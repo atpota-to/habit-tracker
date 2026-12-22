@@ -179,6 +179,9 @@ public struct CheckinFlowEngine: Sendable {
             current = place
             self.done = done
         }
+
+        /// As VoiceOver hears it on the card: "Question 3 of 6".
+        public var words: String { "Question \(current) of \(total)" }
     }
 
     public enum LastKind: String, Sendable { case answer, skip, later }
