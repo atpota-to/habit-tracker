@@ -169,6 +169,37 @@ import Testing
         #expect(store.device.checkins.isEmpty && store.device.later.isEmpty)
     }
 
+    /// An id is what the record says, code unit for code unit, as the web
+    /// store compares it: "é" as one letter names another check-in than "e"
+    /// with its mark (Node: `updateCheckin`, `deleteCheckin`, `checkinById`,
+    /// `occurrencesFor`).
+    @Test func anIdIsItsBytes() async {
+        let one = "caf\u{e9}", two = "cafe\u{301}"
+        setup("""
+        {"checkins":[{"id":"\(two)","name":"Two","trackers":["\(Self.a)","\(Self.b)"],"schedule":{"kind":"anytime"}}]}
+        """)
+        world.host.put(["checkin": .string(two), "date": "2026-10-18", "n": 1], did: V.me,
+                       collection: TrackerCollection.checkin.nsid, rkey: "old-2026-10-18-1")
+        await world.signIn()
+        #expect(store.occurrences(for: one).isEmpty && store.occurrences(for: two).count == 1)
+        #expect(store.checkin(byId: one) == nil && store.checkin(byId: two)?.name == "Two")
+        #expect(await store.updateCheckin(one, ["name": .set("One")]) == nil)
+        #expect(await store.reorderCheckinTrackers(one, orderedUris: [Self.b]) == nil)
+        #expect(await store.moveCheckinTracker(one, trackerUri: Self.a, to: 1) == nil)
+        #expect(await store.toggleCheckinTracker(one, trackerUri: Self.c) == nil)
+        #expect(await store.setCheckinPaused(one, true) == nil)
+        await store.deleteCheckin(one)
+        #expect(store.checkinList.map(\.name) == ["Two"] && world.queued.isEmpty)
+
+        // With both, each is changed alone.
+        #expect(await store.createCheckin(id: nil, name: "Third") != nil)
+        await store.saveCheckins(["checkins": .set([["id": .string(two), "name": "Two"], ["id": .string(one), "name": "One"]])])
+        #expect(await store.updateCheckin(one, ["name": .set("Un")])?.name == "Un")
+        #expect(store.checkinList.map(\.name) == ["Two", "Un"])
+        await store.deleteCheckin(two)
+        #expect(store.checkinList.map(\.name) == ["Un"])
+    }
+
     // MARK: Order
 
     @Test func reordered() async {
