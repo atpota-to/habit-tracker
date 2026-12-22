@@ -58,7 +58,8 @@ public extension BoardTiles {
         let row = TrackerPage.figureSpec(t, entries, now: now, cal: cal, locale: locale, where: .row, running: running, viewer: viewer)
         var seen: Set<String> = []
         var lines: [TrackerRowDetails.Line] = []
-        for (i, (metric, d)) in zip(list, metrics.deriveMetrics(t, entries, now: now, live: live, viewer: viewer)).enumerated() {
+        let derived = metrics.deriveMetrics(t, entries, now: now, live: live, viewer: viewer, bars: false)
+        for (i, (metric, d)) in zip(list, derived).enumerated() {
             if d.broken || TrackerPage.repeatsFigure(row, metric) || wait?(metric) == true { continue }
             let key = !d.key.isEmpty && !seen.contains(d.key) ? d.key : "\(d.key.isEmpty ? "metric" : d.key)-\(i)"
             seen.insert(key)

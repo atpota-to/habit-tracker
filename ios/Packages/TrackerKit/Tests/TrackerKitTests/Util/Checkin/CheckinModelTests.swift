@@ -120,6 +120,40 @@ import Testing
         #expect(read(placed.merging(["n": 0]) { $1 }) == nil)
     }
 
+    @Test func distinctStringsByCodeUnit() {
+        #expect(CheckinModel.unique(["b", "", "a", "b", "é", "e\u{301}", "é", "K", "\u{212A}"]).map { Array($0.utf8) }
+            == ["b", "a", "é", "e\u{301}", "K", "\u{212A}"].map { Array($0.utf8) })
+        #expect(CheckinModel.unique([]).isEmpty)
+    }
+
+    /// Reading from a day on skips old records unread, and gives what reading
+    /// them all and dropping the old ones does.
+    @Test func occurrencesFromADayOn() {
+        func rec(_ rkey: String, _ value: JSONObject) -> OccurrenceRecord {
+            OccurrenceRecord(uri: "at://\(B.DID)/\(B.NS).checkin/\(rkey)", rkey: rkey, value: value)
+        }
+        let odd = [
+            // The value's day wins over the key's, either way round.
+            rec("evening-2026-10-01-1", ["checkin": "evening", "date": "2026-10-16", "n": 1]),
+            rec("evening-2026-10-16-2", ["checkin": "evening", "date": "2026-10-01", "n": 1]),
+            // A value that can't be read falls back to the key.
+            rec("evening-2026-10-17-1", ["checkin": "evening", "date": "2026-09-31", "n": 1]),
+            rec("evening-2026-10-17-2", ["date": "2026-10-17"]), rec("evening-2026-10-02-1", ["date": "2026-10-02"]),
+            rec("evening-2026-10-17-3", ["checkin": "evening", "date": "", "n": 1]),
+            rec("evening-2026-10-17-4", ["checkin": "evening", "date": "2026", "n": 1]),
+            // Another check-in's key, and a key that is no occurrence's.
+            rec("evening-2-2026-10-17-1", ["checkin": "evening-2", "date": "2026-10-17", "n": 1]),
+            rec("3kabc", ["checkin": "evening", "date": "2026-10-18", "n": 3]), rec("3kabd", ["checkin": "evening", "date": "2026-10-03", "n": 3]),
+        ]
+        let records = B.RECORDS + odd
+        for since in ["2026-10-12", "2026-10-17", "2026-10-19", "2026-01-01"] {
+            let all = Self.m.occurrences(in: records, of: "evening").filter { $0.date >= since }
+            #expect(Self.m.occurrences(in: records, of: "evening", since: since) == all, "\(since)")
+        }
+        #expect(Self.m.occurrences(in: odd, of: "evening", since: "2026-10-12").map { "\($0.date) \($0.n)" }
+            == ["2026-10-16 1", "2026-10-17 1", "2026-10-17 2", "2026-10-17 3", "2026-10-17 4", "2026-10-18 3"])
+    }
+
     // MARK: Local days
 
     @Test func days() {

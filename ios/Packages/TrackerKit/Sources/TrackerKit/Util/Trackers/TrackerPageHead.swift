@@ -191,7 +191,7 @@ extension TrackerPage {
     }
 
     private static func weekDistance(_ t: TrackerRef, _ entries: [EntryRef], _ page: PageReader) -> WorkoutDistance? {
-        let d = page.metrics.deriveMetric(t, entries, workoutDistance, now: page.now, viewer: page.viewer)
+        let d = page.metrics.deriveMetric(t, entries, workoutDistance, now: page.now, viewer: page.viewer, bars: false)
         if d.broken { return nil }
         if d.value != nil { return WorkoutDistance(value: d.figure, unit: d.unit, text: d.text) }
         let holder = FigureHolder(t)

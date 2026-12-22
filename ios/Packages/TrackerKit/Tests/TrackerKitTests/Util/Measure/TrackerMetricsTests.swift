@@ -406,6 +406,13 @@ enum MetricFixtures {
         #expect(F.tm.deriveMetrics(F.freeRun(), F.freeRuns, now: F.now, viewer: metric).isEmpty)
         // The viewer's own system is the fallback.
         #expect(F.tm.deriveMetrics(t, F.metreRuns, now: F.now, viewer: imperial).first?.text == "10.38 mi")
+        // Without the bars, the rest is the same.
+        #expect(all.contains { !$0.series.isEmpty })
+        #expect(F.tm.deriveMetrics(t, F.metreRuns, now: F.now, viewer: metric, bars: false) == all.map { d in
+            var d = d
+            d.series = []
+            return d
+        })
     }
 
     @Test func plainRatios() {

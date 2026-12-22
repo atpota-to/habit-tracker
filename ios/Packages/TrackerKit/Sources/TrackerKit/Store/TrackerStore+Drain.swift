@@ -29,6 +29,8 @@ struct BatchItem: Sendable {
     var after = false
     /// A part's: what the host has of it now; nil when the writer can't say.
     var start: PartStart? = nil
+    /// `OutboxOp.origin`.
+    var origin: String? = nil
 }
 
 // MARK: - Queueing
@@ -100,7 +102,7 @@ extension TrackerStore {
                 record = value
             }
             let op = OutboxOp(id: ids.opId(), did: did, type: item.type, collection: item.collection, rkey: item.rkey,
-                              record: record, space: space, ts: now + (item.after ? 1 : 0))
+                              record: record, space: space, ts: now + (item.after ? 1 : 0), origin: item.origin)
             if parent != nil, let start = item.start { starts[op.id] = start }
             ops.append(op)
         }
