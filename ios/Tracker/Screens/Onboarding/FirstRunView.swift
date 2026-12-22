@@ -86,11 +86,16 @@ private struct FirstRunScreen: View {
 
 // MARK: - The page
 
-/// One step's words and controls, over the foot.
+/// One step's words and controls, over the foot. On iPad it is no taller than
+/// the two of them.
 private struct FirstRunPage<Foot: View>: View {
     let model: FirstRunViewModel
     let wentBack: Bool
     @ViewBuilder let foot: Foot
+    /// The step's own height and the foot's. Neither follows the page's, so
+    /// measuring them settles at once.
+    @State private var stepHeight: CGFloat?
+    @State private var footHeight: CGFloat = 0
     @AccessibilityFocusState private var isTitleFocused: Bool
     @Environment(\.layoutMode) private var layout
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -109,11 +114,15 @@ private struct FirstRunPage<Foot: View>: View {
                     isPhone ? EdgeInsets(top: 18, leading: Space.gutter, bottom: Space.s8, trailing: Space.gutter)
                         : EdgeInsets(top: Space.s10, leading: Space.s10, bottom: Space.s8, trailing: Space.s10)
                 )
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { stepHeight = $0 }
                 .id(Self.top)
             }
             .scrollBounceBehavior(.basedOnSize)
             .scrollDismissesKeyboard(.interactively)
-            .scrollFoot(background: isPhone ? Palette.page : Palette.surface, endPadding: Space.s8, hint: step) { foot }
+            .scrollFoot(background: isPhone ? Palette.page : Palette.surface, endPadding: Space.s8, hint: step) {
+                foot.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { footHeight = $0 }
+            }
+            .frame(maxHeight: isPhone ? nil : stepHeight.map { $0 + footHeight })
             .onChange(of: step) {
                 reader.scrollTo(Self.top, anchor: .top)
                 isTitleFocused = true
@@ -205,17 +214,11 @@ struct FirstRunNote: View {
 /// window, when the step runs on under the foot.
 private struct FirstRunPanel<Content: View>: View {
     @ViewBuilder let content: Content
-    @State private var height: CGFloat?
 
     var body: some View {
         let shape: RoundedRectangle = .rounded(Radius.cardLarge)
         content
-            .onScrollGeometryChange(for: CGFloat.self) {
-                $0.contentSize.height + $0.contentInsets.top + $0.contentInsets.bottom
-            } action: { _, whole in
-                height = whole
-            }
-            .frame(maxWidth: 720, maxHeight: height)
+            .frame(maxWidth: 720)
             .background(Palette.surface)
             .clipShape(shape)
             .innerRing(Palette.fill2, in: shape)
