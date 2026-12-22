@@ -100,8 +100,8 @@ struct NoteInput: View {
             .simultaneousGesture(TapGesture().onEnded { (focus ?? $ownFocus).wrappedValue = true })
     }
 
-    private var promptText: Text? {
-        guard let prompt else { return nil }
+    private var promptText: Text {
+        let prompt = prompt ?? ""
         return surface == .card
             ? Text(verbatim: prompt).foregroundStyle(trackerLabel.palette.onSolidDim.opacity(0.85)) : FieldPrompt.text(prompt)
     }

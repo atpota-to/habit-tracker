@@ -21,6 +21,7 @@ struct PreviewArgumentsTests {
     @Test func eachIsRead() throws {
         #expect(try read("-fixture default") == PreviewArguments())
         #expect(try read("-fixture artboard -AppleLanguages (en)") == PreviewArguments())
+        #expect(try read("-fixture evening:done -clock 2026-10-19T07:30") == PreviewArguments("evening:done", clock: "2026-10-19T07:30"))
         #expect(try read("-fixture evening:3 -route detail:Run -now 2026-10-21T14:00")
             == PreviewArguments("evening:3", route: "detail:Run", now: "2026-10-21T14:00"))
         #expect(try read("-route /friends -social -unread -fixture default")
@@ -93,6 +94,7 @@ struct PreviewArgumentsTests {
         @Test func whatIsNotThereIsSaid() throws {
             #expect(refusal(PreviewArguments("gym"))?.contains("evening:3") == true)
             #expect(refusal(PreviewArguments(now: "teatime"))?.contains("teatime") == true)
+            #expect(refusal(PreviewArguments(clock: "teatime"))?.contains("-clock teatime") == true)
             #expect(refusal(PreviewArguments(host: .init(mode: .error))) == "-pds needs -social or -fixture signed-out")
             #expect(refusal(PreviewArguments(social: true, host: .init(mode: .error, who: "nobody")))?.contains("alex, mira") == true)
             #expect(refusal(PreviewArguments("first-run", referral: "nobody"))?.hasPrefix("-referral nobody: not one of the fixture people (mira, ") == true)

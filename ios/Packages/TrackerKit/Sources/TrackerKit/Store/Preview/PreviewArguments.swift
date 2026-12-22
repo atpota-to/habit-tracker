@@ -7,6 +7,8 @@
 //                             where the exporter wrote them; `signed-out`
 //   -route <web path>         `/trackers`, or a shortcut: `detail:Run`
 //   -now <iso>                the moment, local; the artboards' by default
+//   -clock <iso>              the app's own clock, where it isn't that moment: last
+//                             night's check-in, read the morning after
 //   -social [hold|error|empty]   everyone else, and the AppView, which holds,
 //                             fails or knows nobody (`--appview`)
 //   -spaces [off]             private spaces, served or not
@@ -86,6 +88,8 @@ public struct PreviewArguments: Sendable, Hashable {
     public var route: String?
     /// As written; nil is the artboards' moment.
     public var now: String?
+    /// As written; nil stands at `now`.
+    public var clock: String?
     public var social: Bool
     /// nil: it answers.
     public var appView: AppViewMode?
@@ -103,7 +107,7 @@ public struct PreviewArguments: Sendable, Hashable {
     public var bskyProfile: Bool
 
     /// `variant` as `-fixture` takes it: `default`, `evening:3`, `signed-out`.
-    public init(_ variant: String = "default", route: String? = nil, now: String? = nil, social: Bool = false,
+    public init(_ variant: String = "default", route: String? = nil, now: String? = nil, clock: String? = nil, social: Bool = false,
                 appView: AppViewMode? = nil, spaces: Spaces = .unset, host: HostFailure? = nil, offline: Bool = false,
                 booting: Bool = false, firstLoad: FirstLoad? = nil, cold: Bool = false, units: Units? = nil,
                 unread: Bool = false, push: Push = .granted, referral: String? = nil, bskyProfile: Bool = false) {
@@ -119,6 +123,7 @@ public struct PreviewArguments: Sendable, Hashable {
         self.variant = flags.isEmpty ? "artboard" : Set(flags).sorted().joined(separator: ",")
         self.route = route
         self.now = now
+        self.clock = clock
         self.social = social
         self.appView = appView
         // The variant's private parts live in the personal space, so the web
@@ -172,7 +177,7 @@ public struct PreviewArguments: Sendable, Hashable {
         case "off": spaces = .off
         case let word?: throw Self.unknown(.spaces, word, ["off"])
         }
-        self.init(value(.fixture) ?? "default", route: value(.route), now: value(.now), social: has(.social),
+        self.init(value(.fixture) ?? "default", route: value(.route), now: value(.now), clock: value(.clock), social: has(.social),
                   appView: try one(.social, AppViewMode.self), spaces: spaces, host: try value(.pds).map(Self.hostFailure),
                   offline: has(.offline), booting: has(.booting), firstLoad: try one(.firstLoad, FirstLoad.self),
                   cold: has(.cold), units: try value(.units).map(Self.units), unread: has(.unread),
@@ -180,7 +185,7 @@ public struct PreviewArguments: Sendable, Hashable {
     }
 
     private enum Flag: String {
-        case fixture = "-fixture", route = "-route", now = "-now", social = "-social", spaces = "-spaces", pds = "-pds"
+        case fixture = "-fixture", route = "-route", now = "-now", clock = "-clock", social = "-social", spaces = "-spaces", pds = "-pds"
         case offline = "-offline", booting = "-booting", firstLoad = "-first-load", cold = "-cold", units = "-units"
         case unread = "-unread", push = "-push", referral = "-referral", bskyProfile = "-bsky-profile"
 

@@ -125,14 +125,18 @@ private struct SelectFace<Value: View>: View {
     let isOpen: Bool
     @State private var isHovered = false
     @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
         let shape: RoundedRectangle = .rounded(look == .field ? Radius.field : Radius.segment)
         HStack(spacing: gap) {
-            if let lead { Text(verbatim: lead).type(role, weight: .semibold).foregroundStyle(Palette.dim) }
-            value
-                .type(role, weight: weight)
-                .frame(maxWidth: look == .field ? .infinity : nil, alignment: .leading)
+            // Side by side, the largest words would each have half the width.
+            words {
+                if let lead { Text(verbatim: lead).type(role, weight: .semibold).foregroundStyle(Palette.dim) }
+                value
+                    .type(role, weight: weight)
+                    .frame(maxWidth: look == .field ? .infinity : nil, alignment: .leading)
+            }
             ConceptIconView(.chevronDown, size: 14, relativeTo: look == .field ? .callout : .subheadline)
         }
         .multilineTextAlignment(.leading)
@@ -147,6 +151,11 @@ private struct SelectFace<Value: View>: View {
         .foregroundStyle(Palette.ink)
         .opacity(isEnabled ? 1 : 0.55)
         .onHover { isHovered = $0 }
+    }
+
+    private var words: AnyLayout {
+        textSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: gap))
     }
 
     private var role: TypeRole {
