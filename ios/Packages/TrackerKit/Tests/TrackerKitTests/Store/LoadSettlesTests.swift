@@ -330,6 +330,33 @@ import Testing
         #expect(onHost(.entry, "r1") == nil && onHost(.entryPart, "r1", space: V.personal) == nil)
     }
 
+    /// The part of a row that landed still waits when the app is launched again
+    /// with the clock set back: an edit of the row alone is stamped after it.
+    @Test func theClockSetBack() async throws {
+        useSpaces()
+        let ride = V.uri("dataset", "ride")
+        put(.dataset, "ride", Self.ride)
+        await world.signIn()
+        world.services.fail { $0.puts(.entryPart) ? StoreWorld.error(503) : nil }
+        var row: JSONObject = ["tracker": .string(ride), "trackerKind": "dataset", "fields": [["key": "km", "value": 10]]]
+        store.enqueueBatch([
+            BatchItem(type: .put, collection: TrackerCollection.entry.nsid, rkey: "r1", record: row),
+            BatchItem(type: .put, collection: TrackerCollection.entryPart.nsid, rkey: "r1", record: part("r1", of: ride),
+                      space: V.personal, after: true),
+        ])
+        await world.flush()
+        #expect(world.queuedKeys == ["put entryPart/r1"])
+        let tag = try #require(world.queued[0].versions?.last?.tag)
+
+        let next = StoreWorld(on: world.device, services: world.services, now: "2026-10-18T09:00:00.000Z", launch: 1)
+        next.network.isOnline = false
+        next.store.initialize(did: V.me, handle: nil)
+        row["note"] = "Windy"
+        next.store.enqueuePut(.entry, "r1", row)
+        let edit = try #require(next.queued.first { $0.collection == TrackerCollection.entry.nsid })
+        #expect(edit.since! > tag && edit.ts < tag)
+    }
+
     // MARK: An occurrence
 
     /// Two devices answered one check-in: what is written holds both, and so

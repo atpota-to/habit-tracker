@@ -128,8 +128,13 @@ extension TrackerStore {
         var ops = ops
         if ops.contains(where: WriteLedger.isStamped) {
             var queued: [String: OutboxOp] = [:]
-            if ops.count == 1 {
-                queued[ops[0].key] = outbox.op(forKey: ops[0].key)
+            if let op = ops.first, ops.count == 1 {
+                // Its private part's too, whose stamps this one has to follow
+                // even when the clock was set back since.
+                let part = PartBackstop.part(of: op.collection).map {
+                    OutboxOp.key(did: op.did, collection: $0.nsid, rkey: op.rkey, space: PartBackstop.personalSpace(of: op.did))
+                }
+                for key in [op.key, part].compactMap(\.self) { queued[key] = outbox.op(forKey: key) }
             } else {
                 for op in outbox.ops(for: ops[0].did) { queued[op.key] = op }
             }
