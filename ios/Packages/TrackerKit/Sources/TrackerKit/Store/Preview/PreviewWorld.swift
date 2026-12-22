@@ -92,7 +92,8 @@ public struct PreviewWorld: Sendable {
                 return row
             }
         }
-        var faults = PreviewHost.Faults(account: owner.did, firstLoad: arguments.firstLoad, booting: arguments.booting)
+        var faults = PreviewHost.Faults(account: owner.did, firstLoad: arguments.firstLoad, booting: arguments.booting,
+                                         bskyProfile: arguments.bskyLookup)
         if let failure = arguments.host {
             guard let people = records.directory else { throw PreviewArgumentError("-pds needs -social or -fixture signed-out") }
             faults.people = failure.mode

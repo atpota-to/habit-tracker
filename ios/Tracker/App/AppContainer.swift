@@ -16,6 +16,7 @@ import TrackerKit
         if let fixture = PreviewFixture.launch {
             let container = preview(fixture)
             Task { await PreviewSheet.open(in: container) }
+            Task { await PreviewFirstRun.replay(in: container) }
             return container
         }
         #endif

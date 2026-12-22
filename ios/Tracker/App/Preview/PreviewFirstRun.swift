@@ -7,6 +7,8 @@
 //     -first-run setup | mornings             the check-ins step; with the morning on as well
 //     -first-run areas                        the same, with picks that make two areas
 //     -first-run skip                         "Skip setting up?"
+//
+// An account that has been through it opens it again, as Settings does.
 
 #if DEBUG
 import Foundation
@@ -19,6 +21,15 @@ import TrackerKit
         return arguments.firstIndex(of: "-first-run").flatMap { arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil }
     }
 
+    /// Opens it for an account that is past it. One that isn't is there already.
+    static func replay(in container: AppContainer) async {
+        guard asked != nil else { return }
+        for await phase in Observations({ container.router.phase }) where phase == .ready || phase == .onboarding {
+            if phase == .ready { container.onboarding.show() }
+            return
+        }
+    }
+
     /// Answers as a person would, as far as the step asked for.
     static func answer(_ model: FirstRunViewModel) async {
         guard let asked, asked != "more" else { return }
@@ -26,7 +37,8 @@ import TrackerKit
         let picks = asked == "areas" ? ["Workout", "Strength log", "Sleep", "Read 20 minutes", "Bookshelf"] : ["Running", "Water", "Mood", "Journal"]
         let ideas = FirstRunIdeas.ideas + FirstRunIdeas.ideaGroups().flatMap(\.ideas)
         for label in picks {
-            if let idea = ideas.first(where: { $0.label == label }) { model.state.pick(idea, true) }
+            // One the account tracks can't be pressed.
+            if let idea = ideas.first(where: { $0.label == label }), !model.state.isTracked(idea) { model.state.pick(idea, true) }
         }
         switch asked {
         case "picked": break

@@ -318,10 +318,12 @@ struct ListRowValueText: View {
 }
 
 /// A handle too long for its line breaks before one of its dots, not inside a
-/// name. Only the drawn text has the breaks; VoiceOver reads the handle.
+/// name. Only the drawn text has the breaks; VoiceOver reads the handle. The
+/// word joiner keeps "y." from being kerned across the break, which leaves the
+/// line's box too narrow and cuts its last letter.
 nonisolated enum HandleBreaks {
     static func text(_ words: String) -> String {
-        words.hasPrefix("@") ? words.replacing(".", with: "\u{200B}.") : words
+        words.hasPrefix("@") ? words.replacing(".", with: "\u{200B}\u{2060}.") : words
     }
 }
 
