@@ -12,6 +12,6 @@ public extension ChallengeStandingSnapshot {
             return figure.isEmpty ? "There’s nothing to read in \(name) yet." : "\(figure) in \(name)."
         }
         let reading = [figure, gapLine ?? ""].filter { !$0.isEmpty }.joined(separator: ", ")
-        return "\(ChallengeReadings.ordinal(rank)) of \(of) in \(name)." + (reading.isEmpty ? "" : " \(reading).")
+        return "\(Groups.ordinal(Double(rank))) of \(of) in \(name)." + (reading.isEmpty ? "" : " \(reading).")
     }
 }

@@ -15,6 +15,8 @@ public enum IntentFailure {
     /// Asked for where only the app's own process can.
     public static let openApp = AppIntentError(description: "Open the app to log this.")
     public static let seeInApp = AppIntentError(description: "Open the app to see this.")
+    /// Nothing of the account has been read on this device yet.
+    public static let notLoaded = AppIntentError(description: "Your trackers haven’t loaded yet. Try again in a moment.")
     /// The tracker, area or challenge has been deleted.
     public static let gone = AppIntentError(description: "That isn’t in your account any more.")
 

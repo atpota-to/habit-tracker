@@ -88,7 +88,7 @@ private struct CheckinScreen: View {
             session.name, surface: .checkin, exit: exit, step: step, context: isAsking ? session.name : nil
         ) {
             if isAsking, let current = session.engine.current {
-                CheckinCards(session: session, current: current, isAtQuestion: $isAtQuestion)
+                CheckinCards(session: session, current: current, isAtQuestion: $isAtQuestion).names(current)
             } else {
                 CheckinNotAskingView(session: session, isAtQuestion: $isAtQuestion)
             }
