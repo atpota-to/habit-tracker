@@ -58,7 +58,7 @@ public struct PreviewWorld: Sendable {
         self.arguments = arguments
         let cal = JSCalendar(timeZone: timeZone)
         // Whoever's link it was is somebody, `-social` or not.
-        let withPeople = arguments.social || arguments.signedOut || arguments.referral != nil
+        let withPeople = arguments.social || arguments.signedOut || arguments.referral != nil || arguments.accounts
         let records = try PreviewRecordsAt(variant: arguments.variant, spaces: arguments.spaces, now: arguments.now, cal: cal,
                                            withPeople: withPeople, read: json)
         guard let now = PreviewRecordsAt.moment(arguments.now ?? records.built, cal: cal) else {
@@ -143,12 +143,14 @@ public struct PreviewWorld: Sendable {
         let kv = MemoryKeyValueStore()
         self.kv = kv
         files = StoreFiles(root: FileManager.default.temporaryDirectory.appendingPathComponent("preview-\(UUID().uuidString)", isDirectory: true))
+        let others = arguments.accounts ? try Self.accounts(owner, records.directory, now: now, signedIn: !arguments.signedOut) : (list: [], tokens: [:])
+        AccountList.writeAccounts(kv, others.list)
         guard !arguments.signedOut else {
             tokens = InMemorySessionTokenStore()
             snapshot = nil
             return
         }
-        tokens = InMemorySessionTokenStore(tokens: [owner.did: PreviewTransport.sessionToken], active: owner.did)
+        tokens = InMemorySessionTokenStore(tokens: others.tokens.merging([owner.did: PreviewTransport.sessionToken]) { $1 }, active: owner.did)
         kv.setString("1", forKey: "tracker-had-session")
         if let who = arguments.referral, let people = records.directory {
             let person = try Self.person(who, in: people, "-referral")
@@ -173,6 +175,21 @@ public struct PreviewWorld: Sendable {
         let at = files.snapshot(did: owner.did)
         try FileManager.default.createDirectory(at: at.deletingLastPathComponent(), withIntermediateDirectories: true)
         try TrackerJSON.encoder.encode(saved).write(to: at, options: .atomic)
+    }
+
+    /// `shoot.mjs#deviceAccounts`: the account itself, now; Mira yesterday,
+    /// still signed in with her own token; Jonas nine days ago, signed out.
+    private static func accounts(_ owner: PreviewTransport.Account, _ people: PreviewPeople?, now: Date, signedIn: Bool) throws
+        -> (list: [AccountEntry], tokens: [String: String]) {
+        guard let people else { return ([], [:]) }
+        let mira = try person("mira", in: people, "-accounts"), jonas = try person("jonas", in: people, "-accounts")
+        let at = Double(JSEpoch.ms(now)), day = Double(JSEpoch.msPerDay)
+        let list = [
+            AccountEntry(did: owner.did, handle: owner.handle, displayName: owner.displayName, lastUsed: at, signedOut: signedIn ? nil : true),
+            AccountEntry(did: mira.did, handle: mira.handle, displayName: mira.displayName, lastUsed: at - day),
+            AccountEntry(did: jonas.did, handle: jonas.handle, displayName: jonas.displayName, lastUsed: at - 9 * day, signedOut: true),
+        ]
+        return (list, signedIn ? [mira.did: PreviewTransport.token(of: mira)] : [:])
     }
 
     /// `socialFixture.mjs`' `--referrals`: that many of the crowd, past every

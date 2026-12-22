@@ -236,9 +236,9 @@ import TrackerKit
         }
     }
 
-    /// Before an account change empties every stack (I-79): each place's top
-    /// screen with unsaved changes is shown and asks. False keeps the account.
-    func canLeave() async -> Bool {
+    /// Each place's top screen with unsaved changes is shown and asks, until
+    /// one of them says no.
+    private func askEachPlace() async -> Bool {
         if flow != nil, let ours = guards[.flow], ours.isDirty(), await !ours.ask() { return false }
         for place in Place.allCases {
             guard let top = path(of: place).last, let ours = guards[.page(top)], ours.isDirty() else { continue }
@@ -246,6 +246,30 @@ import TrackerKit
             selectedTab = place
             if await !ours.ask() { return false }
         }
+        return true
+    }
+
+    /// Whether any of them has something to ask.
+    private var hasUnsaved: Bool {
+        if flow != nil, guards[.flow]?.isDirty() == true { return true }
+        return Place.allCases.contains { path(of: $0).last.flatMap { guards[.page($0)] }?.isDirty() == true }
+    }
+
+    /// Before an account change empties every stack (I-79): the screens with
+    /// unsaved changes ask, and false keeps the account. `sheet` is the id of
+    /// the overlay the press was on: no page can ask under a sheet, so it
+    /// stands aside. A yes comes back to where the press was; a no stays on the
+    /// page that asked, and the sheet closes.
+    func canLeave(under sheet: String? = nil) async -> Bool {
+        guard hasUnsaved else { return true }
+        let place = selectedTab
+        if let sheet { overlays.standAside(sheet) }
+        guard await askEachPlace() else {
+            if let sheet { overlays.close(sheet) }
+            return false
+        }
+        selectedTab = place
+        if let sheet { overlays.comeBack(sheet) }
         return true
     }
 
