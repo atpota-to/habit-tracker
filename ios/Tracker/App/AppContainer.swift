@@ -39,6 +39,7 @@ import TrackerKit
     let signOut: StoreSignOut
     let hub: AccountChangeHub
     let clocks: ClockActions
+    let social: SocialContext
     /// Whose DID each handle a link named turned out to be.
     let actors: ActorDirectory
     let clock: any StoreClock
@@ -118,6 +119,15 @@ import TrackerKit
                                compose: compose, celebrations: celebrations, onboarding: onboarding)
         auth = AuthSession(client: services.client, web: parts.web, kv: parts.kv, coordinator: signOut, clock: parts.clock)
 
+        // Other people's things.
+        let socialServices = SocialServices(services)
+        social = SocialContext(
+            store: store, spaces: spaces, sync: sync, toasts: toasts, appView: AppViewTrust(configured: services.db != nil),
+            caches: SocialCaches(services: socialServices, kv: parts.kv, clock: parts.clock), services: socialServices, clock: parts.clock,
+            me: { [weak auth] in
+                auth?.session.map { ProfileSessionLite(handle: $0.handle, displayName: $0.displayName, avatar: $0.avatar) }
+            })
+
         // The shell.
         let router = AppRouter(overlays: OverlayCenter())
         self.router = router
@@ -127,6 +137,7 @@ import TrackerKit
         hub[.shell] = router
         hub[.reminders] = reminderSync
         hub[.support] = SupportAccountHandler(support)
+        hub[.social] = SocialAccountHandler(social)
         hub.attach(to: signOut)
 
         let reminders = reminders, auth = auth

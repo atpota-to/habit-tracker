@@ -43,6 +43,15 @@ final class FakeRepoAgent: RepoAgent {
         state.withLock { $0.records[space, default: [:]][collection, default: [:]][rkey] = record }
     }
 
+    /// A space there already, with who is in it. A host tells only its owner:
+    /// nobody, for one who isn't.
+    func has(space: String, members: [String] = []) {
+        state.withLock { s in
+            s.spaces[space] = ["uri": .string(space)]
+            s.members[space] = Dictionary(uniqueKeysWithValues: members.map { ($0, SpaceMember(did: $0, read: true, write: true)) })
+        }
+    }
+
     /// The next call of `nsid` throws; one after another when given more.
     /// `nsid:collection` is only the next one about that collection.
     func fail(_ nsid: String, with errors: any Error...) {
