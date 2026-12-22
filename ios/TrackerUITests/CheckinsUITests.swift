@@ -95,6 +95,12 @@ nonisolated final class CheckinsUITests: XCTestCase {
         // Another place asks too, and the page is as it was when you are back.
         app.tabBars.buttons["Home"].tap()
         XCTAssertTrue(app.staticTexts["Save your changes?"].waitForExistence(timeout: 5))
+        app.buttons["Keep editing"].tap()
+        XCTAssertTrue(app.staticTexts["Save your changes?"].waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.tabBars.buttons["You"].isSelected, "the bar waits for the answer")
+        XCTAssertTrue(app.buttons["Save changes"].exists)
+        app.tabBars.buttons["Home"].tap()
+        XCTAssertTrue(app.staticTexts["Save your changes?"].waitForExistence(timeout: 5))
         app.buttons["Discard"].firstMatch.tap()
         XCTAssertTrue(app.tabBars.buttons["Home"].wait(for: \.isSelected, toEqual: true, timeout: 5))
         app.tabBars.buttons["You"].tap()
