@@ -309,7 +309,8 @@ struct LevelShape: View {
 private struct YouSettingsSection: View {
     var body: some View {
         SectionBlock(title: "Settings", action: SectionAction(label: "All settings", target: .navigate(AppRoute.settings))) {
-            EmptyView()
+            // The head shows the badge and the handle.
+            SettingsRowsView(layout: .list, supporterInHead: true, handleInHead: true)
         }
         .youPanel()
     }
