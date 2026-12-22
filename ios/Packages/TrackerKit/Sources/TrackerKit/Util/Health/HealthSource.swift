@@ -85,6 +85,8 @@ public protocol HealthSource: Sendable {
     func workouts(sport: SportID, since: Date, until: Date, cal: JSCalendar) async throws -> [HealthWorkout]
 
     /// One workout's route as a record keeps it (`WorkoutRoute.storedRoute`);
-    /// nil when it has none. Its points live only as long as the call.
+    /// nil when it has none, or none that can be given. It throws only while
+    /// Apple Health can't be read: the pass is then made again later. Its
+    /// points live only as long as the call.
     func route(of uuid: String, visibility: RouteVisibility) async throws -> JSONObject?
 }

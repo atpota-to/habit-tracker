@@ -42,6 +42,8 @@ nonisolated enum BackgroundTasks {
     /// `to.atpota.tracker.health-refresh`: the linked trackers' days, once
     /// there are any. The turn itself sends what is queued.
     @MainActor static func healthRefresh(_ container: AppContainer) async {
+        await container.start()
+        await container.store.reconcileRecentDays()
         await refresh(container)
     }
 

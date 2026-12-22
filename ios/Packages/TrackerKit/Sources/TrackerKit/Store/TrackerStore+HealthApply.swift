@@ -37,6 +37,7 @@ public extension TrackerStore {
         if before?.reads == true, !readsHere || !isSameType || change.stopCopying { purgeHealthPuts(of: tracker.uri) }
         if !readsHere || !isSameType { health.overlay.forget(trackerURI: tracker.uri) }
         deleteCopied(copied, of: tracker)
+        health.ledger.uncopied(Set(copied.map(\.rkey)), from: tracker.uri)
         if !readsHere || !isSameType { health.ledger.remove(tracker.uri) }
         if change.removeSaved, let before { removeSavedToHealth(before) }
         guard after != nil else { return true }
@@ -117,6 +118,7 @@ extension TrackerStore {
         }
         for op in puts { journal.flushed(op, dropped: true) }
         for part in parts { dropHeldPart(part) }
+        health.ledger.uncopied(Set(puts.map(\.rkey)), from: uri)
         bumpPending()
         health.log(.info, "health: \(puts.count) queued copies removed")
         reloadSoon()
@@ -213,6 +215,7 @@ extension TrackerStore {
         }
         try? outbox.deleteIf(key: op.key, matching: op)
         journal.flushed(op, dropped: true)
+        if let uri = op.record?["tracker"]?.stringValue { health.ledger.uncopied([op.rkey], from: uri) }
         return parts.map(\.key)
     }
 

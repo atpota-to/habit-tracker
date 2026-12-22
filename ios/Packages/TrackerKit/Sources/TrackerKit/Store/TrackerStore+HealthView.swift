@@ -45,6 +45,12 @@ extension TrackerStore {
         for tracker in trackers where overlay[tracker.uri] != nil || heartRate[tracker.uri] != nil {
             guard let linked = healthLinked(tracker), readsHealth(linked) else { continue }
             let held = stored[tracker.uri] ?? [], read = overlay[tracker.uri] ?? []
+            if linked.isWorkout {
+                let copied = ledger.trackers[tracker.uri] ?? .init()
+                view.effective[tracker.uri] = HealthWorkouts.view(stored: held, overlay: read, heartRate: heartRate[tracker.uri] ?? [:], ledger: copied)
+                view.glance[tracker.uri] = HealthWorkouts.glance(stored: held, overlay: read, ledger: copied)
+                continue
+            }
             let rows = HealthDerivation.view(stored: held, overlay: read, of: tracker)
             view.effective[tracker.uri] = rows
             if HealthGate.onGlanceSurfaces(link: linked.link, source: linked.source) { view.glance[tracker.uri] = rows }

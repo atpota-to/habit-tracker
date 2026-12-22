@@ -26,6 +26,9 @@ import Synchronization
     /// tracker, then by the row's rkey: its `hr` and `hrMax` cells. Display
     /// only (C-231).
     public private(set) var heartRate: [String: [String: [JSONValue]]] = [:]
+    /// Where a workout tracker's routes went when those of its rows here were
+    /// read; none for one whose routes are off.
+    private(set) var routes: [String: RouteVisibility] = [:]
 
     /// Ticks with every change, for what is worked out from this.
     @ObservationIgnored private(set) var revision = 0
@@ -51,6 +54,7 @@ import Synchronization
             entriesByTracker = file.entries
             knownFrom = file.knownFrom
             heartRate = file.heartRate
+            routes = file.routes
         }
     }
 
@@ -62,11 +66,18 @@ import Synchronization
         }
     }
 
-    /// The heart rate of a workout tracker's stored rows, in place of what it
-    /// had.
-    func replaceHeartRate(trackerURI: String, _ cells: [String: [JSONValue]]) {
-        guard heartRate[trackerURI] ?? [:] != cells else { return }
-        change { heartRate[trackerURI] = cells.isEmpty ? nil : cells }
+    /// All that is kept of a workout tracker, in place of what was.
+    func replaceWorkouts(trackerURI: String, _ rows: [EntryRef], heartRate cells: [String: [JSONValue]], knownFrom day: String?,
+                         routes: RouteVisibility?) {
+        let rows = rows.inEntryOrder()
+        guard entriesByTracker[trackerURI] ?? [] != rows || heartRate[trackerURI] ?? [:] != cells || knownFrom[trackerURI] != day
+            || self.routes[trackerURI] != routes else { return }
+        change {
+            entriesByTracker[trackerURI] = rows.isEmpty ? nil : rows
+            heartRate[trackerURI] = cells.isEmpty ? nil : cells
+            knownFrom[trackerURI] = day
+            self.routes[trackerURI] = routes
+        }
     }
 
     /// A tracker no longer reads Apple Health here.
@@ -94,12 +105,13 @@ import Synchronization
 
     /// Gone from the file before this returns: it says what the person tracks.
     private func forget(where isGone: (String) -> Bool) {
-        let gone = Set(entriesByTracker.keys).union(knownFrom.keys).union(heartRate.keys).filter(isGone)
+        let gone = Set(entriesByTracker.keys).union(knownFrom.keys).union(heartRate.keys).union(routes.keys).filter(isGone)
         guard !gone.isEmpty else { return }
         for uri in gone {
             entriesByTracker[uri] = nil
             knownFrom[uri] = nil
             heartRate[uri] = nil
+            routes[uri] = nil
         }
         revision += 1
         write()
@@ -131,7 +143,7 @@ import Synchronization
         timer = nil
         guard let url else { return nil }
         version += 1
-        return (HealthOverlayFile(entries: entriesByTracker, knownFrom: knownFrom, heartRate: heartRate), url, version)
+        return (HealthOverlayFile(entries: entriesByTracker, knownFrom: knownFrom, heartRate: heartRate, routes: routes), url, version)
     }
 
     private func report(_ failed: Bool) {
@@ -146,8 +158,9 @@ private struct HealthOverlayFile: Sendable {
     var entries: [String: [EntryRef]] = [:]
     var knownFrom: [String: String] = [:]
     var heartRate: [String: [String: [JSONValue]]] = [:]
+    var routes: [String: RouteVisibility] = [:]
 
-    var isEmpty: Bool { entries.isEmpty && knownFrom.isEmpty && heartRate.isEmpty }
+    var isEmpty: Bool { entries.isEmpty && knownFrom.isEmpty && heartRate.isEmpty && routes.isEmpty }
 
     /// Whatever isn't this file reads as nothing: the next pass fills it in.
     static func read(_ data: Data) -> HealthOverlayFile {
@@ -166,6 +179,7 @@ private struct HealthOverlayFile: Sendable {
             let cells = (rows.objectValue ?? [:]).compactMapValues(\.arrayValue)
             if !cells.isEmpty { file.heartRate[uri] = cells }
         }
+        file.routes = (object["routes"]?.objectValue ?? [:]).compactMapValues { $0.stringValue.flatMap(RouteVisibility.init(rawValue:)) }
         return file
     }
 
@@ -175,6 +189,7 @@ private struct HealthOverlayFile: Sendable {
             "entries": .object(entries.mapValues { .array($0.map(Self.json)) }),
             "knownFrom": .object(knownFrom.mapValues(JSONValue.string)),
             "heartRate": .object(heartRate.mapValues { .object($0.mapValues(JSONValue.array)) }),
+            "routes": .object(routes.mapValues { .string($0.rawValue) }),
         ])
     }
 

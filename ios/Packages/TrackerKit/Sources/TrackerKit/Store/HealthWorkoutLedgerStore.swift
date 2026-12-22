@@ -33,9 +33,17 @@ extension HealthWorkoutLedger: HealthFileState {
         held.change { $0.trackers[trackerURI, default: .init()].add(copied: rkeys) }
     }
 
+    /// Rows that aren't in the tracker after all, or are to go because copying
+    /// stops: this device's, not the person's doing, so the workouts show here
+    /// again and may be copied again.
+    func uncopied(_ rkeys: Set<String>, from trackerURI: String) {
+        guard entry(trackerURI).copied.contains(where: rkeys.contains) else { return }
+        held.change { $0.trackers[trackerURI]?.copied.removeAll(where: rkeys.contains) }
+    }
+
     /// Workouts that were already in a row of the tracker.
     func pair(_ sameAs: [String: String], in trackerURI: String) {
-        guard !sameAs.isEmpty else { return }
+        guard sameAs.contains(where: { entry(trackerURI).sameAs[$0.key] != $0.value }) else { return }
         held.change { $0.trackers[trackerURI, default: .init()].sameAs.merge(sameAs) { _, new in new } }
     }
 

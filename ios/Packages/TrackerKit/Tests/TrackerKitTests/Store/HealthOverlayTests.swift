@@ -27,14 +27,19 @@ import Testing
         let first = overlay()
         #expect(first.entriesByTracker.isEmpty && first.revision == 0)
         first.replace(trackerURI: Self.mine, entries: [row("2026-10-18", 2), row("2026-10-17", 1, space: V.personal)], knownFrom: "2026-10-01")
-        first.replaceHeartRate(trackerURI: Self.mine, ["r": [["key": "hr", "value": 140]]])
+        let running = V.uri("dataset", "running")
+        first.replaceWorkouts(trackerURI: running, [row("2026-10-18", 1)], heartRate: ["r": [["key": "hr", "value": 140]]], knownFrom: nil, routes: .public)
         #expect(first.entriesByTracker[Self.mine]?.map(\.entry.value) == [1, 2] && first.revision == 2)
+        first.replaceWorkouts(trackerURI: running, [row("2026-10-18", 1)], heartRate: ["r": [["key": "hr", "value": 140]]], knownFrom: nil, routes: .public)
+        #expect(first.revision == 2, "nothing changed")
         #expect(text == nil, "not at once")
         timers.advance(by: HealthOverlay.interval)
         for _ in 0 ..< 2000 where text == nil { await Task.yield(); try? await Task.sleep(for: .milliseconds(1)) }
         let second = overlay()
         #expect(second.entriesByTracker == first.entriesByTracker && second.knownFrom == [Self.mine: "2026-10-01"])
-        #expect(second.heartRate == first.heartRate)
+        #expect(second.heartRate == first.heartRate && second.routes == [running: .public])
+        second.forget(trackerURI: running)
+        #expect(second.heartRate.isEmpty && second.routes.isEmpty)
     }
 
     @Test func writtenAsTheAppLeaves() {

@@ -177,7 +177,7 @@ extension TrackerStore {
         let generation = generation
         let pass = Task {
             while generation == self.generation, let due = healthSession.due.removeValue(forKey: uri) {
-                await readHealthDays(uri, due, .forward)
+                if healthLinked(uri)?.isWorkout == true { await readHealthWorkouts(uri, due) } else { await readHealthDays(uri, due, .forward) }
             }
             if generation == self.generation { await copyHealthPast(uri) }
             if generation == self.generation { healthSession.passes[uri] = nil }

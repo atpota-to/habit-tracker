@@ -295,6 +295,12 @@ struct TrackerHistory: Hashable {
     /// their source.
     func canChange(_ t: TrackerRef) -> Bool { !(t.substrate == .number && Connections.hasConnection(t)) }
 
+    /// Whether it is in the tracker, and not only shown here from Apple Health:
+    /// there is nothing here to edit or delete of one that isn't.
+    func isStored(_ entry: EntryRef, of t: TrackerRef) -> Bool {
+        store.healthOverlay.entriesByTracker[t.uri] == nil || stored(entry, of: t) != nil
+    }
+
     /// The row as the store holds it, never as a view of Apple Health drew it
     /// (C-231); nil once it is gone.
     private func stored(_ entry: EntryRef, of t: TrackerRef) -> EntryRef? {
