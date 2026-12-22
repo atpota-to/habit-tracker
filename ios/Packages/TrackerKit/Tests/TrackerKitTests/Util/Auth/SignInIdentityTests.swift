@@ -67,6 +67,54 @@ import Testing
         for (url, want) in rows { #expect(SignInIdentity.hostnameOf(url) == want, "\(url)") }
     }
 
+    /// Computed (node over `hostnameOf`): what nobody can see is dropped where
+    /// a browser drops it and refused where it refuses it, so a name can't
+    /// look like another and read as a third.
+    @Test func hostnamesHoldingWhatIsNotSeen() {
+        let rows: [(String, String?)] = [
+            // Dropped: variation selectors, the grapheme joiner.
+            ("https://bsky\u{FE0F}.social", "bsky.social"), ("https://bsky\u{E0100}.social", "bsky.social"),
+            ("https://a\u{34F}b", "ab"), ("https://a\u{2064}b", "ab"),
+            // Refused: direction marks, tags, fillers, separators, a byte that is no UTF-8.
+            ("https://bsky\u{200E}.social", nil), ("https://bsky\u{202E}.social", nil), ("https://a\u{E0041}b.com", nil),
+            ("https://\u{3164}.com", nil), ("https://a\u{180E}b", nil), ("https://a\u{2028}b.com", nil), ("https://a\u{1680}b.com", nil),
+            ("https://a%FFb.com", nil), ("https://a\u{FFFD}b.com", nil), ("https://a\u{2FF0}b.com", nil), ("https://\u{6DD}x", nil),
+            // A joiner only where a script needs one.
+            ("https://bsky\u{200D}.social", nil), ("https://\u{915}\u{94D}\u{200D}\u{937}.com", "xn--11b2ezcw70k.com"),
+            ("https://\u{915}\u{94D}\u{200C}\u{937}.com", "xn--11b2ezcs70k.com"),
+            // Characters that only hold a stop.
+            ("https://evil\u{FE52}example", nil), ("https://bsky\u{33C7}social", nil), ("https://a\u{FE12}b", nil), ("https://\u{1F100}b", nil),
+        ]
+        for (url, want) in rows { #expect(SignInIdentity.hostnameOf(url) == want, "\(url.unicodeScalars.map { String($0.value, radix: 16) })") }
+        #expect(SignInIdentity.hostLabelForPds("https://morel.bsky\u{FE0F}.network") == "bsky.social")
+    }
+
+    /// Computed: a capital sigma is σ wherever it stands (only a typed ς is
+    /// one), and Greek's small iota and Cherokee's small letters are written
+    /// out, or a name in capitals would read as another's.
+    @Test func hostnamesInCapitals() {
+        let rows: [(String, String)] = [
+            ("https://ΟΔΟΣ.gr", "xn--pxavbq.gr"), ("https://οδος.gr", "xn--pxavbm.gr"), ("https://xn--3xa.gr", "xn--3xa.gr"),
+            ("https://\u{3F2}.gr", "xn--4xa.gr"), ("https://\u{1FB3}.gr", "xn--mxaq.gr"),
+            ("https://\u{13A0}.com", "xn--58d.com"), ("https://\u{AB70}.com", "xn--58d.com"),
+        ]
+        for (url, want) in rows { #expect(SignInIdentity.hostnameOf(url) == want, "\(url)") }
+    }
+
+    /// An account's own document names its host, so its length is anyone's to
+    /// choose: Punycode costs the square of it.
+    @Test(.timeLimit(.minutes(1))) func aHostTooLongToBeOne() {
+        var name = String.UnicodeScalarView()
+        for i in 0 ..< UInt32(12_000) { name.append(Unicode.Scalar(0x4E00 + i)!) }
+        let start = ContinuousClock.now
+        #expect(SignInIdentity.hostnameOf("https://\(String(name)).com") == nil)
+        #expect(SignInIdentity.hostnameOf("https://xn--\(String(repeating: "a", count: 200_000)).com") == nil)
+        #expect(ContinuousClock.now - start < .seconds(8))
+        // Longer than DNS holds, and still read as a browser reads it.
+        #expect(SignInIdentity.hostnameOf("https://\(String(repeating: "é", count: 300)).com")?.hasPrefix("xn--9caaaa") == true)
+        #expect(SignInIdentity.hostnameOf("https://\(String(repeating: "a", count: 5000)).com")?.utf8.count == 5004)
+    }
+
     @Test func fromAProfile() {
         func identity(_ profile: [String: JSONValue], _ input: String?) -> SignInIdentity? {
             SignInIdentity.identityFromProfile(.object(JSONObject(uniqueKeysWithValues: profile.map { ($0.key, $0.value) })), input: input)

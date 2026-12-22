@@ -273,10 +273,9 @@ public struct Dates: Sendable {
     /// an Invalid Date, and from a `from` past it (a JS Invalid Date).
     ///
     /// Worked as V8's `setDate(getDate() + n)` works, on the day count, not
-    /// through `JSCalendar.addingDays`: that clamps a day of the month past ±10⁸
-    /// (`JSEpoch.localMs`), so a jump of 10⁸ days, within the range from a
-    /// day after 1970, would land on the wrong day. The new day keeps
-    /// `from`'s wall time, read in `cal`'s zone; the wall time must be within
+    /// through `JSCalendar.addingDays`, whose `Date` can't say it is past the
+    /// range. The new day keeps `from`'s wall time, read in `cal`'s zone; the
+    /// wall time must be within
     /// ten days of the range and the instant within it (V8's
     /// `SetLocalDateValue`, then TimeClip).
     public func plusDays(_ n: Int, from: Date) -> String {

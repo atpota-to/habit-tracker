@@ -86,7 +86,7 @@ import Observation
     /// `tsOf(n)`: `indexed_at`, else `created_at`, as milliseconds; 0 with
     /// neither, NaN for one that is no date. The AppView's times carry their
     /// offset; one without would read as UTC.
-    public static func ts(of n: JSONObject) -> Double {
+    public nonisolated static func ts(of n: JSONObject) -> Double {
         guard let time = [n["indexed_at"], n["created_at"]].first(where: { jsTruthy($0) }) ?? nil else { return 0 }
         if let ms = time.doubleValue { return ms }
         return JSDate.parseMs(time.stringValue, cal: JSCalendar(timeZone: .gmt)) ?? .nan

@@ -178,6 +178,38 @@ import Testing
         #expect(DateWords(locale: Self.enGB, cal: tokyo).string(date, .hourMinute) == "4:20")
     }
 
+    /// JS dates are Gregorian all the way back; ICU's turn Julian before
+    /// 15 October 1582 unless told not to (Node 22).
+    @Test func dateWordsAreGregorianBefore1582() throws {
+        let utc = JSCalendar(timeZone: .gmt)
+        let words = DateWords(locale: Self.enUS, cal: utc)
+        let rows = [
+            ("1582-10-15T12:00:00Z", "Oct 15, 1582"), ("1582-10-14T12:00:00Z", "Oct 14, 1582"),
+            ("1500-02-28T12:00:00Z", "Feb 28, 1500"), ("0050-06-15T12:00:00Z", "Jun 15, 50"),
+            ("-000100-03-01T12:00:00Z", "Mar 1, 101"), ("-271821-04-21T12:00:00Z", "Apr 21, 271822"),
+        ]
+        for (iso, want) in rows {
+            #expect(words.string(try #require(JSDate.parse(iso, cal: utc)), .monthDayYearShort) == want, "\(iso)")
+        }
+        // A Buddhist year turns Julian in V8 too: 28 September 1582.
+        let thai = DateWords(locale: Locale(identifier: "th_TH"), cal: utc)
+        #expect(thai.string(try #require(JSDate.parse("1582-09-28T12:00:00Z", cal: utc)), .monthDayYearShort) == "18 ก.ย. 2125")
+    }
+
+    /// Zones under names tzdata keeps only as links to their new ones, which
+    /// Linux's `DateFormatter` traps on where the system has no file for them
+    /// (Node 22, each as `timeZone`).
+    @Test(arguments: [
+        ("America/Godthab", "Oct 18, 2026", "6:20 PM"), ("Asia/Calcutta", "Oct 19, 2026", "12:50 AM"),
+        ("US/Pacific", "Oct 18, 2026", "12:20 PM"), ("Asia/Saigon", "Oct 19, 2026", "2:20 AM"),
+    ])
+    func dateWordsUnderAnOldZoneName(_ zone: String, _ day: String, _ time: String) throws {
+        let cal = JSCalendar(timeZone: try #require(TimeZone(identifier: zone)))
+        let words = DateWords(locale: Self.enUS, cal: cal)
+        #expect(words.string(Self.now, .monthDayYearShort) == day)
+        #expect(Self.loose(words.string(Self.now, .hourMinute)) == time)
+    }
+
     /// JS prints in the calendar of the locale `navigator.language` names,
     /// which never carries the iOS Calendar setting (Node 22: th-TH
     /// `ตุลาคม 2569`, `en-US` `October 2026`).
@@ -208,11 +240,12 @@ import Testing
     /// `Locale`, so they cannot read one.)
     @Test func dateWordsReadTheLocaleIdentifierAlone() {
         let date = Self.london.make(2026, 9, 20, 20, 5)
+        let wall = JSCalendar(timeZone: .gmt).make(2026, 9, 20, 20, 5) // a formatter reads the wall time as GMT
         for current in [Locale.current, Locale.autoupdatingCurrent, Self.enGB, Locale(identifier: "de_DE")] {
             let id = DateWords.webLocaleIdentifier(current.identifier)
             for template in DateTemplate.allCases {
                 let cached = DateWords(locale: current, cal: Self.london).string(date, template)
-                let fresh = DateWords.makeFormatter(identifier: id, zone: Self.london.timeZone, template: template).string(from: date)
+                let fresh = DateWords.makeFormatter(identifier: id, template: template).string(from: wall)
                 #expect(cached == fresh, "\(current.identifier) \(template)")
             }
             #expect(NumberSymbols.of(current) == NumberSymbols.make(identifier: current.identifier), "\(current.identifier)")
