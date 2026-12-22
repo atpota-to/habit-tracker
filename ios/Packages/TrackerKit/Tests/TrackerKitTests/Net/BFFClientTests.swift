@@ -174,10 +174,13 @@ struct BFFClientTests {
         #expect(rig.net.requests.isEmpty && lost.net.requests.isEmpty)
     }
 
-    /// A body that isn't JSON, or an answer missing what it should hold.
+    /// An answer missing what it should hold. (A 2xx that isn't JSON at all is
+    /// no answer: `BFFFaultTests.aPageSignsNobodyOut`.)
     @Test func thinAnswers() async {
-        let page = BFFRig(.text("<html>"), tokens: [x: "tok"], active: x)
-        #expect(await page.client.initialize().authenticated == false)
+        let bare = BFFRig(.json([:]), tokens: [x: "tok"], active: x)
+        #expect(await bare.client.initialize().authenticated == false)
+        let refused = BFFRig(.text("<html>", status: 401), tokens: [x: "tok"], active: x)
+        #expect(await refused.client.initialize().authenticated == false)
         let rig = BFFRig(.json(["authenticated": true, "grants": "none", "capabilities": ["spaces": "yes"]]), tokens: [x: "tok"], active: x)
         #expect(await rig.client.initialize().session == BFFSessionInfo(did: x))
         #expect(await rig.client.grants == nil)
@@ -552,7 +555,7 @@ struct BFFClientTests {
                 ["did": "did:plc:y", "collection": "a.b.c"],
             ],
             "members": ["did:plc:x", "did:plc:y"], "partial": true, "failures": [["did": "did:plc:z", "error": "fetch failed"]],
-        ]]), .json(["success": true]))
+        ]]), .json(["success": true, "data": ["records": []]]))
         let read = try await rig.client.readSpace(space: space, collections: ["a.b.c", "d.e.f"], dids: ["did:plc:y"])
         #expect(read == SpaceReadResult(
             space: space,

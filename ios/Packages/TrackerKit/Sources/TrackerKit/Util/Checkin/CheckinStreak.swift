@@ -111,9 +111,10 @@ private extension CheckinModel {
             spans.append(inferred(until > Double(now.map(JSEpoch.ms) ?? start(today)) ? .infinity : until))
         }
 
+        let paused = PauseSpan.joined(spans)
         func judge(_ k: Int) -> Verdict {
             let verdict = unpaused(k)
-            return verdict == .miss && PauseSpan.overlap(spans, start(k), start(k + step)) ? .off : verdict
+            return verdict == .miss && PauseSpan.touch(paused, start(k), start(k + step)) ? .off : verdict
         }
         // The run ending at `from`, walking back.
         func run(endingAt from: Int) -> (length: Int, rested: Int) {
@@ -139,13 +140,26 @@ private extension CheckinModel {
             return (length, rested)
         }
 
-        let now = run(endingAt: current)
-        // A run can only be longest at its last kept period, one whose next
-        // isn't kept.
-        var longest = now.length
-        for k in kept.keys where judge(k) == .met && judge(k + step) != .met {
-            longest = max(longest, run(endingAt: k).length)
+        // The longest run ending at any period, in one pass on from the first
+        // kept: `fresh` is the run ending where the pass has got to, `spent`
+        // the same run once its week's rest day has gone to a later day. (The
+        // JS walks back from every run's end, so a long pause over scattered
+        // answers costs their product; a profile reads a stranger's.)
+        var (fresh, spent, longest) = (0, 0, 0)
+        for k in stride(from: earliest, through: current, by: step) {
+            if Self.monday(of: k) == k { spent = fresh }
+            switch judge(k) {
+            case .met:
+                (fresh, spent) = (fresh + 1, spent + 1)
+                longest = max(longest, fresh)
+            case .miss:
+                (fresh, spent) = (restAllowed ? spent : 0, 0)
+            case .pending, .off:
+                break
+            }
         }
+
+        let now = run(endingAt: current)
         return StreakResult(length: now.length, unit: empty.unit, longest: longest, thisPeriodMet: judge(current) == .met,
                             rested: now.rested)
     }

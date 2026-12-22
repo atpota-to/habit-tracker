@@ -456,6 +456,9 @@ import Testing
         #expect(span(Self.booksGoal(), now: Self.at("2027-01-05T12:00:00Z")) == "by Dec 31, 2026")
         #expect(span(Self.booksGoal(["scope": "current", "period": "week"])) == "")
         #expect(gt.goalSpan(t, nil, agg: "sum", now: Self.NOW) == "")
+        // Gregorian before 1582 too (Node).
+        #expect(span(Self.booksGoal(["deadline": "0050-06-15T12:00:00.000Z"])) == "by Jun 15, 50")
+        #expect(span(Self.booksGoal(["deadline": "1582-10-09T12:00:00.000Z"])) == "by Oct 9, 1582")
     }
 
     @Test func goalSpanReadsHowTheGoalAddsUp() {

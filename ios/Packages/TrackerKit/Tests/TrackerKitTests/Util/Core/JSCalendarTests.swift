@@ -162,6 +162,31 @@ import Testing
         #expect(iso(cal.addingYears(-1900, to: cal.make(1950, 0, 1))) == "0050-01-01T00:01:15.000Z")
     }
 
+    /// A jump as long as JS's whole range (Node 22, London), where a clamp on
+    /// the day of the month at 10⁸ gave another day.
+    @Test func jumpsAcrossTheWholeRange() {
+        let cal = Self.london
+        let from = JSDate.parse("2026-10-20T12:30:00Z", cal: cal)!
+        #expect(iso(cal.addingDays(-100_020_630, to: from)) == "-271821-08-14T13:31:15.000Z")
+        #expect(iso(cal.addingDays(-100_020_631, to: from)) == "-271821-08-13T13:31:15.000Z")
+        let last = JSDate.parse("+275760-09-12T12:00:00Z", cal: cal)!
+        #expect(iso(cal.addingDays(-199_999_999, to: last)) == "-271821-04-20T13:01:15.000Z")
+        let first = JSDate.parse("-271821-05-01T12:00:00Z", cal: cal)!
+        #expect(iso(cal.addingMonths(6_570_964, to: first)) == "+275759-09-01T10:58:45.000Z")
+        #expect(iso(cal.addingYears(547_580, to: first)) == "+275759-05-01T10:58:45.000Z")
+    }
+
+    /// Past the range JS has an Invalid Date; here a date outside it, and no trap.
+    @Test(arguments: [Int.min, -200_000_001, 200_000_001, Int.max])
+    func jumpsPastTheRange(_ n: Int) {
+        let cal = Self.london
+        let from = cal.make(2026, 9, 20, 12)
+        for date in [cal.addingDays(n, to: from), cal.addingMonths(n, to: from), cal.addingYears(n, to: from)] {
+            #expect(abs(date.timeIntervalSince1970) > 8.64e12)
+            #expect((date.timeIntervalSince1970 < 0) == (n < 0))
+        }
+    }
+
     @Test func dayKeyLeavesTheYearUnpadded() {
         let cal = Self.london
         #expect(cal.dayKey(cal.make(2026, 9, 20, 23, 59)) == "2026-10-20")

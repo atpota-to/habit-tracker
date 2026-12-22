@@ -255,7 +255,8 @@ struct IdentityTests {
     }
 
     @Test func aPageOfRecords() async throws {
-        let net = MockTransport(.json(["records": [], "cursor": "n"]), .json(["records": []]), .status(502), .text("null"))
+        let net = MockTransport(.json(["records": [], "cursor": "n"]), .json(["records": []]), .status(502), .text("null"),
+                                .json([:]), .text("[]"), .json(["records": "x"]), .json(["records": .null]))
         let r = resolver(net)
         func page(_ cursor: String?, _ limit: Int = 100) async throws -> JSONObject {
             try await r.listRecordsFromPds(pdsEndpoint: "https://pds.example", did: "did:plc:a", collection: "c.d.e", cursor: cursor, limit: limit)
@@ -263,8 +264,10 @@ struct IdentityTests {
         #expect(try await page("a+b/c=") == ["records": [], "cursor": "n"])
         #expect(try await page("", 5) == ["records": []])
         await #expect(throws: HTTPStatusError(status: 502, message: "listRecords 502 for did:plc:a/c.d.e")) { try await page(nil) }
-        await #expect(throws: DecodingError.self) { try await page(nil) }
+        // An answer with no list in it isn't an empty page.
+        for _ in 0 ..< 4 { await #expect(throws: DecodingError.self) { try await page(nil) } }
+        #expect(try await page(nil) == ["records": .null])
         let base = "https://pds.example/xrpc/com.atproto.repo.listRecords?repo=did%3Aplc%3Aa&collection=c.d.e"
-        #expect(net.urls == [base + "&limit=100&cursor=a%2Bb%2Fc%3D", base + "&limit=5", base + "&limit=100", base + "&limit=100"])
+        #expect(net.urls.prefix(3) == [base + "&limit=100&cursor=a%2Bb%2Fc%3D", base + "&limit=5", base + "&limit=100"])
     }
 }
