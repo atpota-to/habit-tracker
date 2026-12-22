@@ -1,0 +1,285 @@
+// Several accounts on one device, end to end (docs/ios/port/02-store.md §2.30,
+// §3.10, vectors §5.37; 03-services.md §3.4): the session, the client, the
+// stores and the coordinator between them as the app builds them, over a
+// backend in memory where every account has a host of its own and a call
+// reaches it only with that account's token. A helper, not a suite.
+//
+//     let world = AccountsWorld()
+//     await world.signIn("did:plc:a")
+//     await world.auth.switchAccount("did:plc:b")
+
+import Foundation
+import Synchronization
+import Testing
+@testable import TrackerKit
+
+@MainActor final class AccountsWorld {
+    /// The BFF and the hosts behind it.
+    final class Backend: Sendable {
+        private struct State {
+            /// Whose session each token is.
+            var tokens: [String: String] = [:]
+            var issued = 0
+            var hosts: [String: FakeRepoAgent] = [:]
+            /// Accounts signed in with the `space:` grants.
+            var spaces: Set<String> = []
+            var down = false
+            /// The status every write gets.
+            var refusing: Int?
+            var writes: [String] = []
+            var hold: FakeStoreServices.Gate?
+        }
+
+        private let state = Mutex(State())
+
+        func host(_ did: String) -> FakeRepoAgent {
+            state.withLock { state in
+                if let host = state.hosts[did] { return host }
+                let host = FakeRepoAgent(did: did)
+                state.hosts[did] = host
+                return host
+            }
+        }
+
+        /// A session of `did`'s, signed in at its host.
+        func issue(_ did: String) -> String {
+            state.withLock {
+                $0.issued += 1
+                let token = "tok-\($0.issued)-\(did.split(separator: ":").last ?? "")"
+                $0.tokens[token] = did
+                return token
+            }
+        }
+
+        /// The backend forgets every session of `did`'s.
+        func end(_ did: String) { state.withLock { $0.tokens = $0.tokens.filter { $0.value != did } } }
+        func allowSpaces(_ did: String) { state.withLock { _ = $0.spaces.insert(did) } }
+        func setDown(_ down: Bool) { state.withLock { $0.down = down } }
+        func refuseWrites(_ status: Int?) { state.withLock { $0.refusing = status } }
+
+        /// The next write waits at the host until the gate opens.
+        func holdWrite() -> FakeStoreServices.Gate {
+            let gate = FakeStoreServices.Gate()
+            state.withLock { $0.hold = gate }
+            return gate
+        }
+
+        /// Each write asked for since the last time, `token put collection/rkey`.
+        func takeWrites() -> [String] {
+            state.withLock { state in
+                defer { state.writes = [] }
+                return state.writes
+            }
+        }
+
+        func answer(_ request: HTTPRequest) async throws -> HTTPResponse {
+            guard !state.withLock({ $0.down }) else { return try MockTransport.Answer.status(503).get() }
+            // A sign-in begins with nobody's session.
+            guard request.path != "/oauth/login" else {
+                return try MockTransport.Answer.json(["authUrl": "https://pds.test/authorize"]).get()
+            }
+            let token = request.bearer ?? ""
+            guard let did = state.withLock({ $0.tokens[token] }) else {
+                return try MockTransport.Answer.json(["authenticated": false, "code": "FRONTEND_SESSION_INVALID"], status: 401).get()
+            }
+            switch request.path {
+            case "/oauth/session":
+                var session = BFFRig.session(did, handle: Self.handle(did)).objectValue ?? [:]
+                session["capabilities"] = ["spaces": .bool(state.withLock { $0.spaces.contains(did) })]
+                return try MockTransport.Answer.json(.object(session)).get()
+            case "/oauth/logout":
+                state.withLock { $0.tokens[token] = nil }
+                return try MockTransport.Answer.json(["success": true]).get()
+            case "/oauth/proxy":
+                return try await proxy(request, token: token, did: did)
+            default:
+                return try MockTransport.Answer.status(404).get()
+            }
+        }
+
+        private func proxy(_ request: HTTPRequest, token: String, did: String) async throws -> HTTPResponse {
+            let nsid = request.headers["X-XRPC-Method"] ?? "", host = host(did)
+            do {
+                guard request.method == .POST else {
+                    let items = URLComponents(url: request.url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+                    return try Self.success(try await host.query(nsid, params: items.map { item in
+                        (item.name, item.value.map { value in Int(value).map(QueryValue.int) ?? .string(value) })
+                    }, atprotoProxy: nil))
+                }
+                let input = request.bodyJSON?.objectValue ?? [:]
+                let gate = state.withLock { state in
+                    let kind = nsid.hasSuffix("deleteRecord") ? "delete" : "put"
+                    let row = [input["collection"], input["rkey"]].map { $0?.stringValue ?? "" }.joined(separator: "/")
+                    state.writes.append("\(token) \(kind) \(row.replacingOccurrences(of: "\(StoreVectors.ns).", with: ""))")
+                    defer { state.hold = nil }
+                    return state.hold
+                }
+                try await gate?.wait()
+                if let status = state.withLock({ $0.refusing }) { throw XRPCError(status: status, code: nil, message: "refused") }
+                return try Self.success(try await host.procedure(nsid, input: input))
+            } catch let error as XRPCError {
+                var body: JSONObject = ["success": false, "error": .string(error.message)]
+                body["code"] = error.code.map(JSONValue.string)
+                return try MockTransport.Answer.json(.object(body), status: error.status ?? 500).get()
+            }
+        }
+
+        private static func success(_ data: JSONValue) throws -> HTTPResponse {
+            try MockTransport.Answer.json(["success": true, "data": data]).get()
+        }
+
+        static func handle(_ did: String) -> String { "\(did.split(separator: ":").last ?? "").test" }
+    }
+
+    /// What outlives the app, and the network it is on.
+    @MainActor final class Device {
+        /// The network, as the client asks from off the main actor.
+        final class Reach: Sendable {
+            private let online = Mutex(true)
+            var isOnline: Bool { online.withLock { $0 } }
+            func set(_ online: Bool) { self.online.withLock { $0 = online } }
+        }
+
+        let store = StoreWorld.Device()
+        let tokens = InMemorySessionTokenStore()
+        let clock: StoreWorld.Clock
+        let reach = Reach()
+
+        init(now: String) { clock = StoreWorld.Clock(now, timeZone: "Europe/London", locale: "en_GB") }
+    }
+
+    let backend: Backend
+    let device: Device
+    let web = FakeWebAuthenticator()
+    let network = StoreWorld.Network()
+    let timers = ManualStoreTimers()
+    let net: MockTransport
+    let client: BFFClient
+    let outbox: Outbox
+    let snapshots: SnapshotCache
+    let sync: SyncStatus
+    let toasts: ToastCenter
+    let spaces: SpaceStore
+    let store: TrackerStore
+    let libraries: LibraryStore
+    let signOut: StoreSignOut
+    let auth: AuthSession
+    private(set) var heard: [String] = []
+
+    /// - Parameters:
+    ///   - device: an earlier world's, to open the app on it again.
+    ///   - launch: which launch this is, so its ids don't repeat another's.
+    init(on device: Device? = nil, _ backend: Backend = Backend(), launch: Int = 0) {
+        let device = device ?? Device(now: "2026-10-18T19:20:00.000Z")
+        let kv = device.store.kv, clock = device.clock, reach = device.reach, network = network
+        network.isOnline = reach.isOnline
+        self.device = device
+        self.backend = backend
+        net = MockTransport {
+            guard reach.isOnline else { throw URLError(.notConnectedToInternet) }
+            return try await backend.answer($0)
+        }
+        client = BFFClient(config: BFFRig.config(), transport: net, tokens: device.tokens, kv: kv,
+                           isKnownOffline: { !reach.isOnline }, clock: clock)
+        guard let opened = try? device.store.log.open() else { preconditionFailure("the outbox didn't open") }
+        outbox = opened
+        snapshots = SnapshotCache(files: device.store.files, timers: timers)
+        sync = SyncStatus(timers: timers)
+        toasts = ToastCenter(timers: timers)
+        let client = client, ids = SequenceIDSource(startMicros: 1_792_351_200_000_000 + launch * 1_000_000, opPrefix: "op-\(launch)-")
+        let support = SpaceSupportCache(kv: kv) { clock.now() }
+        spaces = SpaceStore(kv: kv, toasts: toasts, ids: ids) {
+            SpaceService(agent: client.agent(as: $0), client: client, cache: support, ids: ids, clock: clock)
+        }
+        let checkins = CheckinDeviceStore(kv: kv, clock: clock, timers: timers), compose = ComposeRequests()
+        store = TrackerStore(services: LiveStoreServices(
+                                 client: client, spaces: SpaceService(agent: client.agent, client: client, cache: support, ids: ids, clock: clock),
+                                 identity: IdentityResolver(hosts: HostSettings(kv: kv), transport: net), transport: net, ids: ids, clock: clock),
+                             outbox: outbox, snapshots: snapshots, kv: kv, sync: sync, toasts: toasts, spaces: spaces, device: checkins,
+                             shares: ShareLedger(kv: kv), compose: compose, links: AppLinks(origin: StoreWorld.webApp), clock: clock, ids: ids,
+                             connectivity: network, timers: timers, haptic: { _ in })
+        libraries = LibraryStore(environment: .live(store: store, client: client))
+        signOut = StoreSignOut(store: store, spaces: spaces, device: checkins,
+                               notifications: NotificationStore(kv: kv, connectivity: network) { _ in (true, []) }, toasts: toasts,
+                               compose: compose, celebrations: CelebrationCenter(), onboarding: OnboardingState(), libraries: libraries)
+        auth = AuthSession(client: client, web: web, kv: kv, coordinator: signOut, clock: clock)
+        sync.set(online: reach.isOnline)
+        signOut.leaving = { [weak self] did, why in self?.heard.append("leaving \(did) \(why)") }
+        signOut.arrived = { [weak self] did in self?.heard.append("arrived \(did)") }
+    }
+
+    // MARK: What the app does around them
+
+    /// The launch.
+    func start() async {
+        await auth.start()
+        await follow()
+    }
+
+    /// The account that waits to be signed in again.
+    private var waiting: String?
+
+    /// The app's own `bind`: the stores follow a session that began, ended or
+    /// was signed in again.
+    func follow() async {
+        await settle()
+        let waited = waiting
+        waiting = auth.isAuthenticated && auth.needsSignIn ? auth.session?.did : nil
+        if let did = auth.isAuthenticated ? auth.session?.did : nil {
+            if store.did == nil {
+                store.initialize(did: did, handle: auth.session?.handle)
+                spaces.start(did: did)
+            } else if waited == did, waiting == nil {
+                signOut.spacesNeedRefresh()
+                await store.refresh()
+            }
+        } else if store.did != nil {
+            await signOut.sessionEnded()
+        }
+        await settle()
+    }
+
+    /// Signs in at the account's host and comes back.
+    func signIn(_ did: String) async {
+        web.then(.address("to.atpota.tracker://oauth/callback?session=\(backend.issue(did))&did=\(did)"))
+        await auth.login(Backend.handle(did))
+        await follow()
+    }
+
+    /// The network goes or comes back.
+    func setOnline(_ online: Bool) async {
+        device.reach.set(online)
+        network.isOnline = online
+        sync.set(online: online)
+        store.connectivityChanged(online: online)
+        if online { auth.connectivityRestored() }
+        await settle()
+    }
+
+    /// Lets the client, the hosts and the stores finish.
+    func settle() async {
+        for _ in 0 ..< 8 {
+            for _ in 0 ..< 60 { await Task.yield() }
+            try? await Task.sleep(for: .milliseconds(1))
+        }
+    }
+
+    /// Until `done`, or a failure when it never is.
+    func settle(_ sourceLocation: SourceLocation = #_sourceLocation, until done: () -> Bool) async {
+        for _ in 0 ..< 300 where !done() { await settle() }
+        #expect(done(), "it never settled", sourceLocation: sourceLocation)
+    }
+
+    /// `createTracker`'s write.
+    func create(_ collection: TrackerCollection, _ rkey: String, _ value: JSONObject = [:]) {
+        let value = value.merging(["$type": .string(collection.nsid), "name": .string(rkey), "createdAt": .string(ISOTime.string(device.clock.now()))]) { old, _ in old }
+        let row = store.record(collection, rkey, value)
+        store.trackers = [row] + store.trackers.filter { $0.uri != row.uri }
+        store.persist()
+        store.enqueuePut(collection, rkey, value)
+    }
+
+    func queued(_ did: String) -> [String] {
+        outbox.ops(for: did).map { "\($0.type.rawValue) \($0.collection.dropFirst(StoreVectors.ns.count + 1))/\($0.rkey)" }
+    }
+}

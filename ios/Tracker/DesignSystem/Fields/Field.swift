@@ -283,7 +283,8 @@ private struct Typing: ViewModifier {
     }
 }
 
-private struct FocusedToo: ViewModifier {
+/// The screen's own hold on a field's focus, beside the field's.
+struct FocusedToo: ViewModifier {
     let focus: FocusState<Bool>.Binding?
 
     func body(content: Content) -> some View {

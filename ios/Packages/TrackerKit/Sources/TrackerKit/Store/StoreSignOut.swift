@@ -28,6 +28,7 @@ import Foundation
     private let compose: ComposeRequests
     private let celebrations: CelebrationCenter
     private let onboarding: OnboardingState
+    private let libraries: LibraryStore
 
     /// Runs first on every path, before anything of the account left is reset:
     /// for `.signedOut` and `.switched` the store is still bound to it.
@@ -37,7 +38,8 @@ import Foundation
     public var arrived: (@MainActor (_ did: String) async -> Void)?
 
     public init(store: TrackerStore, spaces: SpaceStore, device: CheckinDeviceStore, notifications: NotificationStore,
-                toasts: ToastCenter, compose: ComposeRequests, celebrations: CelebrationCenter, onboarding: OnboardingState) {
+                toasts: ToastCenter, compose: ComposeRequests, celebrations: CelebrationCenter, onboarding: OnboardingState,
+                libraries: LibraryStore) {
         self.store = store
         self.spaces = spaces
         self.device = device
@@ -46,6 +48,7 @@ import Foundation
         self.compose = compose
         self.celebrations = celebrations
         self.onboarding = onboarding
+        self.libraries = libraries
     }
 
     // MARK: Before leaving
@@ -54,39 +57,14 @@ import Foundation
         store.settleLocalClock()
     }
 
-    /// `unsyncedChanges()`: sends what is queued, waiting at most 4 s, and says
-    /// how many writes are left. The pass itself goes on.
+    /// `unsyncedChanges()`: how many writes are left after trying to send them
+    /// for at most 4 s.
     public func flushPending() async -> Int {
-        await flushPending(limit: .seconds(4))
+        await store.unsyncedChanges()
     }
 
-    func flushPending(limit: Duration) async -> Int {
-        guard let did = store.did else { return 0 }
-        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-            var waiting: CheckedContinuation<Void, Never>? = continuation
-            let goOn: @MainActor () -> Void = {
-                waiting?.resume()
-                waiting = nil
-            }
-            let timer = store.timers.after(limit, goOn)
-            Task {
-                await store.flush()
-                timer.cancel()
-                goOn()
-            }
-        }
-        return store.outbox.count(for: did)
-    }
-
-    /// `deviceClockOf(did)`: whether this device holds a clock of that account's
-    /// running on a tracker in a space, the one place it lives. Another
-    /// account's is read from the one field of its snapshot, whatever the rest
-    /// of the file says.
     public func deviceClock(of did: String) -> Bool {
-        if did.isEmpty { return false }
-        if did == store.did { return store.isLocalClock() }
-        guard let uri = store.snapshots.json(did: did)?["runningTimer"]?.objectValue?["trackerUri"]?.stringValue else { return false }
-        return SpaceURI.isSpace(uri)
+        store.deviceClock(of: did)
     }
 
     /// The probe ran while the backend couldn't be reached: ask again.
@@ -99,11 +77,19 @@ import Foundation
     /// The account you're in is signed out. `carryOn` (another one takes its
     /// place next) changes nothing here: a `switchStores` follows.
     public func resetAfterSignOut(carryOn: Bool) async {
-        if let left = store.did { await leaving?(left, .signedOut) }
+        let left = store.did
+        if let left { await leaving?(left, .signedOut) }
         clearShared()
         notifications.reset()
+        if let left, store.did == nil {
+            // Its session ended while the others were being told, and
+            // `sessionEnded` let go of it as one that stays.
+            store.forgetAccountOnDevice(left)
+            spaces.forgetCache(of: left)
+        }
         store.reset(forgetSnapshot: true)
         spaces.reset(forgetCache: true)
+        libraries.reset()
         await device.settleSignOut()
     }
 
@@ -111,34 +97,46 @@ import Foundation
     /// the stores let go of it as a switch does, keeping what this device has
     /// of it, since it was never signed out of here. The next sign-in finds
     /// nothing bound.
+    ///
+    /// Nobody asked for this, so a sign-in or a sign-out may be under way too:
+    /// what they did while this waited stands.
     public func sessionEnded() async {
         guard let left = store.did else { return }
         await leaving?(left, .switched)
+        guard store.did == left else { return }
         clearShared()
         notifications.reset()
-        store.reset()
-        spaces.reset()
+        letGo()
     }
 
-    /// Binds every per-account store to another account.
+    /// Binds every per-account store to another account: a switch, one added
+    /// at a sign-in, or the next one after a sign-out.
     public func switchStores(to did: String) async {
         guard !did.isEmpty, did != store.did else { return }
         if let left = store.did { await leaving?(left, .switched) }
         clearShared()
-        store.reset()
-        spaces.reset()
+        letGo()
         store.initialize(did: did, handle: nil)
         notifications.initialize(did: did)
         spaces.start(did: did)
         await arrived?(did)
     }
 
+    /// The account left keeps its snapshot, its queued writes and its spaces'
+    /// cache on this device. Its books and films go: a read of them still under
+    /// way would count the next account's trackers from this one's records.
+    private func letGo() {
+        store.reset()
+        spaces.reset()
+        libraries.reset()
+    }
+
     /// Drops what this device keeps of another account, but its queued writes.
+    /// The libraries read are the bound account's alone, so they stay.
     public func forgetAccountOnDevice(_ did: String) async {
         guard !did.isEmpty, did != store.did else { return }
         await leaving?(did, .forgotten)
-        store.snapshots.remove(did: did)
-        device.forgetAccount(did)
+        store.forgetAccountOnDevice(did)
         spaces.forgetCache(of: did)
     }
 

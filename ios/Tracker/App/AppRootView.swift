@@ -62,6 +62,7 @@ extension View {
             .environment(container.device)
             .environment(container.reminders)
             .environment(container.notifications)
+            .environment(container.libraries)
             .environment(container.onboarding)
             .environment(container.celebrations)
             .environment(container.support)
