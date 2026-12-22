@@ -82,6 +82,7 @@ struct ToastView: View {
                     words
                     dismissButton
                 }
+                .padding(.trailing, onDismiss == nil ? Space.s3 : 0)
                 actionButton.padding(.leading, -Space.s3)
             }
         } else {
