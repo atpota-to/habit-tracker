@@ -93,9 +93,10 @@ nonisolated final class ChoosingTests: XCTestCase {
         XCTAssertTrue(app.buttons["Today"].firstMatch.isSelected)
         yesterday.tap()
         XCTAssertTrue(yesterday.isSelected)
-        XCTAssertEqual(app.datePickers.count, 0)
+        let date = app.datePickers["Which day"].firstMatch
+        XCTAssertFalse(date.exists)
         app.buttons["Pick a day"].firstMatch.tap()
-        XCTAssertTrue(app.datePickers.firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(date.waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["steps"].firstMatch.isEnabled)
     }
 
