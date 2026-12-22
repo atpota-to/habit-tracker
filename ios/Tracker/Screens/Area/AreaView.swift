@@ -217,7 +217,7 @@ private struct AreaMembersList: View {
         .accessibilityLabel(Text(verbatim: name))
     }
 
-    private func rule(_ row: AreaRow) -> Color { row.isLast ? .clear : Palette.line }
+    private func rule(_ row: AreaRow) -> Color { row.isLast ? .clear : Palette.rule }
 }
 
 // MARK: - As it is edited
@@ -235,7 +235,7 @@ private struct AreaEditList: View {
         VStack(spacing: 0) {
             ForEach(rows) { row in
                 AreaEditRow(row: row, focused: focused, heard: heard, move: { say(model.move(row.id, up: $0)) }, remove: { remove(row.id) })
-                    .hairline(.bottom, row.isLast ? .clear : Palette.line)
+                    .hairline(.bottom, row.isLast ? .clear : Palette.rule)
             }
             .reorderable()
         }
