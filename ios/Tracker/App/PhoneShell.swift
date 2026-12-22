@@ -29,8 +29,13 @@ struct PhoneShell: View {
     private var unread: Text? {
         let count = NotificationStore.unreadCount(notifications.items, lastSeen: notifications.lastSeen)
         guard count > 0 else { return nil }
-        return Text(verbatim: A11yText.badgeText(count)).accessibilityLabel(Text(verbatim: A11yText.badgeWords(count)))
+        return Text(verbatim: A11yText.badgeText(count)).accessibilityLabel(Text(verbatim: UnreadWords.badge(count)))
     }
+}
+
+/// What VoiceOver says of You's count, in the tab bar and the sidebar.
+enum UnreadWords {
+    static func badge(_ count: Int) -> String { "\(count) new \(count == 1 ? "notification" : "notifications")" }
 }
 
 /// The shell round a page that isn't here yet (`Shell.jsx`'s `booting`): the
@@ -60,7 +65,7 @@ struct PlaceStack: View {
     var body: some View {
         @Bindable var router = router
         NavigationStack(path: path($router)) {
-            PlaceRoot(place: place).navigationDestination(for: AppRoute.self) { RouteDestination(route: $0) }
+            PlaceRoot(place: place).pageEnd().navigationDestination(for: AppRoute.self) { RouteDestination(route: $0) }
         }
         .environment(\.place, place)
     }

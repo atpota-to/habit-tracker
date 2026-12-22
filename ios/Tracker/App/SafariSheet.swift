@@ -25,7 +25,7 @@ private struct LegalSheet: ViewModifier {
     func body(content: Content) -> some View {
         content
             .sheet(isPresented: Binding(get: { isInFront && address != nil }, set: { if !$0 { router.legalPage = nil } })) {
-                if let address { SafariSheet(url: address).ignoresSafeArea() }
+                if let address { SafariSheet(url: address).ignoresSafeArea().marksSheet() }
             }
             .onChange(of: router.legalPage, initial: true) {
                 // Safari's sheet takes web addresses only, and a build may have none.

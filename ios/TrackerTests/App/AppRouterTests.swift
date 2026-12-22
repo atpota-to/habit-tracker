@@ -602,13 +602,13 @@ import TrackerKit
     @Test func theComposerWaits() {
         let router = router(), payload = SharePayload(kind: .log, message: "Ran 5 km", link: "", ogImageUrl: "")
         router.openCheckin("evening")
-        router.overlays.compose(payload)
+        router.overlays.openCompose(payload)
         #expect(router.overlays.presented == nil && router.overlays.held.count == 1)
         router.openCheckinDone("evening")
         #expect(router.overlays.presented?.kind == .compose && router.overlays.held.isEmpty)
 
         let first = router.overlays.presented?.id ?? ""
-        router.overlays.compose(payload)
+        router.overlays.openCompose(payload)
         #expect(router.overlays.held.count == 1)
         router.overlays.close(first)
         #expect(router.overlays.presented?.kind == .compose && router.overlays.held.isEmpty)
