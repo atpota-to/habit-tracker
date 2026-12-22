@@ -1,0 +1,20 @@
+// Every value the app reads from its build, with its default (docs/ios/port/00-conventions.md §1.4).
+// Never put a key or a URL of yours here: Local.xcconfig overrides these and git ignores it
+// (copy Local.xcconfig.example). A Debug build runs with every value below as it is.
+//
+// `//` starts a comment in an xcconfig, so a URL is written https:/$()/host.
+
+TRACKER_DISPLAY_NAME = Tracker
+TRACKER_BACKEND_URL =
+TRACKER_SUPABASE_URL =
+TRACKER_SUPABASE_ANON_KEY =
+TRACKER_WEB_APP_URL =
+TRACKER_WEB_HOST =
+TRACKER_TERMS_URL = https:/$()/www.apple.com/legal/internet-services/itunes/dev/stdeula/
+TRACKER_PRIVACY_POLICY_URL =
+TRACKER_OAUTH_CALLBACK_URL = to.atpota.tracker:/$()/oauth/callback
+TRACKER_BOOKHIVE_URL =
+TRACKER_WIKIDATA_SPARQL_URL =
+TRACKER_COMMIT = dev
+TRACKER_BUILD_TIMESTAMP = 0
+DEVELOPMENT_TEAM =
