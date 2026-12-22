@@ -32,6 +32,7 @@ struct AppEffects: ViewModifier {
             .modifier(KeyboardWatch(device: container.device))
             .modifier(ShellShortcuts(router: container.router))
             .modifier(TrackersViewScene(router: container.router))
+            .modifier(ClockWatch(container: container))
     }
 }
 
@@ -136,12 +137,36 @@ private struct TrackersViewScene: ViewModifier {
             .onAppear {
                 guard !isRestored else { return }
                 isRestored = true
+                // A search Siri opened the app for is there already.
+                let query = router.trackersView.query
                 router.trackersView = TrackersViewState(storedMode: mode, storedGrouping: grouping, storedBoard: board)
+                router.trackersView.query = query
             }
             .onChange(of: router.trackersView) { _, view in
                 mode = view.mode.rawValue
                 grouping = view.grouping.rawValue
                 board = view.boardKey
             }
+    }
+}
+
+/// The clock outside the app says what the store's does, wherever it was
+/// started or stopped: here, by a load, or on another device (C-73).
+private struct ClockWatch: ViewModifier {
+    let container: AppContainer
+
+    private struct Reading: Equatable {
+        var isKnown: Bool
+        var did: String?
+        var clock: RunningClockSnapshot?
+    }
+
+    func body(content: Content) -> some View {
+        let auth = container.auth, store = container.store
+        let reading = Reading(isKnown: auth.isReady && (store.did == nil ? !auth.isAuthenticated : store.trackersReady), did: store.did,
+                              clock: store.clockSnapshot)
+        content.onChange(of: reading, initial: true) { _, next in
+            if next.isKnown { Task { await container.glance?.clockChanged() } }
+        }
     }
 }

@@ -29,6 +29,7 @@ struct TrackerPageView: View {
                     columns(now, hasFoot: hasFoot)
                 }
             }
+            .isPage(of: tracker, called: name)
             .toolbar { bar }
             .modifier(PageFootBar(tracker: tracker, isShown: hasFoot && layout == .phone))
         }
