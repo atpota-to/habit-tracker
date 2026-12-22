@@ -77,6 +77,23 @@ nonisolated final class TrackerSettingsTests: XCTestCase {
         XCTAssertTrue(app.textFields["Name"].waitForExistence(timeout: 10), "a section goes back to the whole page")
     }
 
+    /// One draft: a section's edit is on the whole page its Back opens, and
+    /// going there asks nothing.
+    @MainActor func testASectionsEditIsStillThereOnTheWholePage() {
+        let app = open("settings:Run/details")
+        let name = app.textFields["Name"], duplicate = app.buttons["Duplicate"]
+        XCTAssertTrue(name.waitForExistence(timeout: 60))
+        XCTAssertFalse(duplicate.exists, "only Details is here")
+        name.tap()
+        name.typeText(" club")
+        XCTAssertTrue(app.buttons["Save changes"].waitForExistence(timeout: 10))
+        back(app).tap()
+        XCTAssertTrue(duplicate.waitForExistence(timeout: 10), "the whole page")
+        XCTAssertFalse(app.staticTexts["Save your changes?"].exists)
+        XCTAssertEqual(name.value as? String, "Run club")
+        XCTAssertTrue(app.buttons["Save changes"].exists)
+    }
+
     @MainActor func testDeleteAsksThenLeavesForTrackers() {
         let app = open("settings:Water/more")
         let delete = app.buttons["Delete Water"]
