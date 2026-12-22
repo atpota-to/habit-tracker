@@ -413,7 +413,7 @@ private struct NameGroupSheet: View {
     var body: some View {
         SheetScaffold(title: NameGroupState.title) {
             VStack(alignment: .leading, spacing: Space.s4) {
-                ConceptField(label: "Name", text: $model.typedName, error: model.name.error, maxLength: SpacesView.groupNameMax, focus: $isNaming)
+                ConceptField(label: "Name", text: $model.typedName, prompt: "", error: model.name.error, maxLength: SpacesView.groupNameMax, focus: $isNaming)
                     .submitLabel(.done)
                     .onSubmit(save)
                 if model.nameWaits { SheetLine(NameGroupState.offline) }

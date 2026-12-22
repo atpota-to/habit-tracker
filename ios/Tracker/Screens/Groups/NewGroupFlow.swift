@@ -113,7 +113,7 @@ private struct NewGroupForm: View {
         NewGroupColumns {
             VStack(alignment: .leading, spacing: layout == .phone ? 14 : 18) {
                 NewGroupTitle(NewGroupState.heading)
-                ConceptField(label: "Name", text: $model.name, error: model.nameError, maxLength: SpacesView.groupNameMax, focus: $isNaming)
+                ConceptField(label: "Name", text: $model.name, prompt: "", error: model.nameError, maxLength: SpacesView.groupNameMax, focus: $isNaming)
                     .submitLabel(.done)
                     .onSubmit(create)
                 PeoplePicker(label: "Who’s in it", hint: NewGroupState.peopleHint, model: model.picker)

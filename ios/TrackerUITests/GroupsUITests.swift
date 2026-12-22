@@ -27,10 +27,12 @@ nonisolated final class GroupsUITests: XCTestCase {
         XCTAssertTrue(crew.waitForExistence(timeout: 60))
         XCTAssertTrue(app.buttons["Autumn kilometres"].firstMatch.exists)
         XCTAssertTrue(app.buttons["Start something together"].exists)
+        XCTAssertFalse(app.tabBars.firstMatch.exists, "its own foot is in the tab bar's place")
         crew.tap()
 
         let add = app.buttons["Add people"].firstMatch
         XCTAssertTrue(add.waitForExistence(timeout: 20))
+        XCTAssertTrue(app.tabBars.firstMatch.waitForExistence(timeout: 5))
         XCTAssertTrue(says(app, "103 km together").waitForExistence(timeout: 20))
         add.tap()
         let field = app.textFields["Who to add"].firstMatch
