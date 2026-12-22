@@ -28,7 +28,7 @@ struct ListStateView: View {
             card {
                 // A phone has New up in its title.
                 if layout == .desktop {
-                    Button(ListState.newTracker) { router.openCreate() }.buttonStyle(.concept(.primary))
+                    Button(ListState.newTracker) { router.openCreate() }.buttonStyle(.concept(.primary, icon: .plus))
                 }
                 Button(ListState.ideas) { onboarding.show() }.buttonStyle(.concept(.secondary))
             }
