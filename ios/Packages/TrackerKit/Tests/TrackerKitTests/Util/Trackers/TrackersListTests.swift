@@ -115,7 +115,7 @@ import Testing
         #expect(list(groups, Self.stale).notice?.text == "These may be out of date. The server didn’t answer.")
         #expect(list(groups, Self.stale, online: false).notice == nil)
         #expect(list([], Self.failed).notice == nil)
-        #expect(list(groups, Self.stale, query: "tuba").notice != nil, "whatever is searched for")
+        #expect(list(groups, query: "tuba", Self.stale).notice != nil, "whatever is searched for")
     }
 
     @Test func comingFromAnArea() {
