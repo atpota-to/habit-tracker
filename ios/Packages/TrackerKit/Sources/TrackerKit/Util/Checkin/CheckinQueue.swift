@@ -147,7 +147,8 @@ extension CheckinModel {
         }
     }
 
-    private static func queue(_ items: [Standing], _ later: [String]) -> [QueueItem] {
+    /// The ones still to ask, Later's at the end in the order given.
+    static func queue(_ items: [Standing], _ later: [String]) -> [QueueItem] {
         let put = unique(later)
         let ask = items.filter { $0.status == .ask }
         let first = ask.filter { a in !put.contains { JSText.utf8Equal($0, a.uri) } }
