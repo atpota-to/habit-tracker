@@ -268,6 +268,7 @@ import Testing
         #expect(await store.syncConnectedTracker(run()) == ConnectionSyncResult(ok: false))
         await noSingletons()
         await noCheckins()
+        await noThings()
         await store.load()
         await store.flush()
         await store.refresh()
@@ -349,6 +350,52 @@ import Testing
         #expect(store.skipOccurrence(rkey, trackerUri: run) == OkResult(ok: false))
         #expect(store.unanswerOccurrence(rkey, trackerUri: run) == OkResult(ok: false))
         #expect(store.finishOccurrence(rkey) == OkResult(ok: false))
+    }
+
+    /// Trackers, projects, folders, challenges, people and boards, each given
+    /// one it could have written.
+    private func noThings() async {
+        let run = run(), reno = V.row("project", "reno", ["milestones": [["id": "m1", "title": "Paint"]]]), body = V.row("folder", "body")
+        let easy = V.row("challenge", "easy", ["substrate": "number"]), board = V.row("dashboard", "week"), chart = V.row("dashboard.widget", "line")
+        let trackers: [RepoRecord?] = [store.createTracker(.number, fields: ["name": "Run"]), store.copyTracker(.number, record: ["name": "Run"], source: nil),
+                                       store.joinChallengeByClone(easy), store.createChallenge(["name": "Easy"]), store.createFolder(["name": "Body"]),
+                                       store.postComment(subjectUri: run.uri, subjectDid: V.me, subjectCollection: run.collection, text: "Nice"),
+                                       store.joinChallenge(challengeUri: easy.uri, trackerUri: run.uri, substrate: "number"),
+                                       store.createDashboard(["title": "Week"]), store.createWidget(dashboardUri: board.uri, fields: ["tracker": .string(run.uri)])]
+        #expect(trackers.allSatisfy { $0 == nil })
+        let refused = OkResult(ok: false)
+        #expect(store.toggleMilestone(reno, id: "m1") == refused && store.addLinkedMilestone(reno, trackerUri: run.uri, title: "Run") == refused)
+        #expect(store.relinkMilestone(reno, id: "m1", trackerUri: run.uri) == refused && store.applyEngagementToAll("nobody") == 0)
+        #expect(store.likeSubject(subjectUri: run.uri) == LikeResult(ok: false))
+        #expect(store.toggleFolderMember(body, memberUri: run.uri) == AreaWriteResult(ok: false) && store.updateFolder(body, ["name": .set("Mind")]) == nil)
+        #expect(store.deleteFolder(body) == nil)
+
+        store.updateTracker(run, ["name": .set("Runs")])
+        store.updateTracker(run) { $0.name = "Runs" }
+        store.toggleArchive(run)
+        await store.deleteTracker(run)
+        store.addMilestone(reno, title: "Tile")
+        store.renameMilestone(reno, id: "m1", title: "Tile")
+        store.removeMilestone(reno, id: "m1")
+        store.moveMilestone(reno, id: "m1", by: 1)
+        store.moveMilestone(reno, id: "m1", to: 0)
+        store.reorderMilestones(reno, orderedIds: ["m1"])
+        store.updateChallenge(easy, ["name": .set("Hard")])
+        store.deleteChallenge(easy)
+        store.leaveChallenge(easy.uri)
+        store.followUser("did:plc:mira")
+        store.unfollowUser("did:plc:mira")
+        store.blockUser("did:plc:mira")
+        store.unblockUser("did:plc:mira")
+        store.unlikeSubject(run.uri)
+        await store.setDefaultEngagement("nobody")
+        await store.setDefaultVisibility("public")
+        await store.setShowStreak(true)
+        store.updateDashboard(board, ["title": .set("Month")])
+        store.reorderWidgets(board, orderedUris: [chart.uri])
+        store.deleteDashboard(board)
+        store.updateWidget(chart, ["type": .set("bar")])
+        store.deleteWidget(chart)
     }
 
     /// Nothing asked of a signed-out store reads back as yours.
