@@ -530,6 +530,8 @@ import Testing
         #expect(F.visibility["space"]?.title == "A private space")
         for words in F.visibility.values {
             #expect(!words.description.contains("\u{2014}") && !words.description.lowercased().contains("encrypt"))
+            // The bench's `/private[^ ]/i`: only ever "private" and a space after it.
+            #expect(words.description.range(of: "private[^ ]", options: [.regularExpression, .caseInsensitive]) == nil)
         }
     }
 
