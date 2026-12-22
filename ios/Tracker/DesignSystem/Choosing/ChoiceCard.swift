@@ -40,6 +40,7 @@ struct ChoiceCard<Settings: View>: View {
     private let badge: String?
     private let icon: ConceptIcon?
     private let color: TrackerLabel?
+    private let picture: AnyView?
     private let outline: Bool
     private let align: ChoiceAlignment
     private let isOff: Bool
@@ -53,17 +54,18 @@ struct ChoiceCard<Settings: View>: View {
     ///   - badge: A word beside the title: "Default".
     ///   - icon: Beside a row's title, over a tile's, before a wide one's.
     ///   - color: Draws a row's icon on this label's solid: "Your Run tracker".
+    ///   - picture: In place of a row's icon, drawn as it is: a badge.
     ///   - outline: No fill, a line round it.
     ///   - settings: What the chosen one sets, under its words.
     init(
         type: ChoiceType = .radio, layout: ChoiceLayout = .row, title: String, description: String? = nil,
-        badge: String? = nil, icon: ConceptIcon? = nil, color: TrackerLabel? = nil, outline: Bool = false,
+        badge: String? = nil, icon: ConceptIcon? = nil, color: TrackerLabel? = nil, picture: AnyView? = nil, outline: Bool = false,
         align: ChoiceAlignment = .start, isOn: Bool, disabled: Bool = false, action: @escaping () -> Void,
         @ViewBuilder settings: () -> Settings = { EmptyView() }
     ) {
         self.init(
             source: .given(type, isOn: isOn, action: action), layout: layout, title: title, description: description,
-            badge: badge, icon: icon, color: color, outline: outline, align: align, isOff: disabled,
+            badge: badge, icon: icon, color: color, picture: picture, outline: outline, align: align, isOff: disabled,
             settings: settings())
     }
 
@@ -71,18 +73,18 @@ struct ChoiceCard<Settings: View>: View {
     /// chosen by this value.
     init(
         value: some Hashable, layout: ChoiceLayout = .row, title: String, description: String? = nil,
-        badge: String? = nil, icon: ConceptIcon? = nil, color: TrackerLabel? = nil, outline: Bool = false,
+        badge: String? = nil, icon: ConceptIcon? = nil, color: TrackerLabel? = nil, picture: AnyView? = nil, outline: Bool = false,
         align: ChoiceAlignment = .start, disabled: Bool = false,
         @ViewBuilder settings: () -> Settings = { EmptyView() }
     ) {
         self.init(
             source: .group(AnyHashable(value)), layout: layout, title: title, description: description, badge: badge,
-            icon: icon, color: color, outline: outline, align: align, isOff: disabled, settings: settings())
+            icon: icon, color: color, picture: picture, outline: outline, align: align, isOff: disabled, settings: settings())
     }
 
     private init(
         source: Source, layout: ChoiceLayout, title: String, description: String?, badge: String?,
-        icon: ConceptIcon?, color: TrackerLabel?, outline: Bool, align: ChoiceAlignment, isOff: Bool,
+        icon: ConceptIcon?, color: TrackerLabel?, picture: AnyView?, outline: Bool, align: ChoiceAlignment, isOff: Bool,
         settings: Settings
     ) {
         self.source = source
@@ -92,6 +94,7 @@ struct ChoiceCard<Settings: View>: View {
         self.badge = badge
         self.icon = icon
         self.color = color
+        self.picture = picture
         self.outline = outline
         self.align = align
         self.isOff = isOff
@@ -121,7 +124,7 @@ struct ChoiceCard<Settings: View>: View {
     @ViewBuilder private func head(isWhole: Bool) -> some View {
         let face = ChoiceFace(
             type: type, layout: layout, title: title, description: description, badge: badge, icon: icon,
-            color: color, align: align, isOn: isOn, surface: ChoiceSurface(isOn: isOn, outline: outline, isDrawn: isWhole))
+            color: color, picture: picture, align: align, isOn: isOn, surface: ChoiceSurface(isOn: isOn, outline: outline, isDrawn: isWhole))
         switch type {
         case .radio:
             Button(action: press) { face }
@@ -216,6 +219,7 @@ private struct ChoiceFace: View {
     let badge: String?
     let icon: ConceptIcon?
     let color: TrackerLabel?
+    let picture: AnyView?
     let align: ChoiceAlignment
     let isOn: Bool
     let surface: ChoiceSurface
@@ -308,7 +312,9 @@ private struct ChoiceFace: View {
     }
 
     @ViewBuilder private var titleIcon: some View {
-        if let icon {
+        if let picture {
+            picture
+        } else if let icon {
             if let color {
                 let shape: RoundedRectangle = .rounded(Radius.choiceSwatch)
                 ConceptIconView(icon, size: 13, scales: false)

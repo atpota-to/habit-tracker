@@ -33,7 +33,10 @@ nonisolated struct ListRowValue: Hashable, Sendable, ExpressibleByStringLiteral 
 nonisolated enum ListRowSize: Sendable, CaseIterable {
     /// 64 with a subtitle, 50 without.
     case auto
-    case sm, md, lg
+    case sm, md
+    /// 64, and on a card 60 with its title as large as a page row's: "12
+    /// badges" under your level.
+    case lg
 
     func minHeight(hasSubtitle: Bool) -> CGFloat {
         switch self {
@@ -114,12 +117,15 @@ struct ListRow<Leading: View, Subtitle: View, Value: View, Trailing: View>: View
     private var face: ListRowFaceStyle {
         ListRowFaceStyle(
             minHeight: density == .tracker ? Size.trackerRowH
+                : isTallCard ? 60
                 : variant == .card ? max(size.minHeight(hasSubtitle: hasSubtitle), 56) : size.minHeight(hasSubtitle: hasSubtitle),
             padding: density == .tracker ? EdgeInsets(top: 7, leading: 6, bottom: 7, trailing: 6)
                 : EdgeInsets(top: 0, leading: variant == .card ? 14 : 6, bottom: 0, trailing: variant == .card ? 14 : 6),
             radius: variant == .card ? Radius.button : Radius.segment,
-            isCurrent: current)
+            isCurrent: current, fills: isTallCard)
     }
+
+    private var isTallCard: Bool { variant == .card && size == .lg }
 
     private var words: some View {
         let stacks = textSize.isAccessibilitySize
@@ -130,7 +136,7 @@ struct ListRow<Leading: View, Subtitle: View, Value: View, Trailing: View>: View
                 if stacks { leading.padding(.bottom, Space.s1) }
                 BadgedTitle(badge: badge) {
                     Text(verbatim: HandleBreaks.text(title))
-                        .type(variant == .card ? .rowSm : .row, weight: titleWeight)
+                        .type(variant == .card && !isTallCard ? .rowSm : .row, weight: titleWeight)
                         .foregroundStyle(Palette.ink)
                 }
                 subtitle.modifier(DrawnSlot(isDrawn: isDrawn, role: .caption, weight: .medium))
@@ -156,6 +162,7 @@ struct ListRow<Leading: View, Subtitle: View, Value: View, Trailing: View>: View
     }
 
     private var titleWeight: ConceptWeight {
+        if isTallCard { return .bold }
         if variant == .card { return .semibold }
         return hasSubtitle && density == .standard ? .heavy : .bold
     }
@@ -199,7 +206,8 @@ extension ListRow {
     /// - Parameters:
     ///   - a11yValue: What the row reads after its title: the words drawn, as
     ///     the caller composes them. The drawings themselves are not read.
-    ///   - subtitle: Under the title, in the subtitle's own type.
+    ///   - subtitle: Under the title, in the subtitle's own type; an
+    ///     `EmptyView` for a row with none.
     ///   - value: At the row's end; nothing drawn takes no room.
     init(
         title: String, a11yValue: String, chevron: Bool? = nil, target: ActionTarget? = nil, size: ListRowSize = .auto,
@@ -209,7 +217,7 @@ extension ListRow {
     ) {
         self.title = title
         self.a11yValue = a11yValue
-        hasSubtitle = true
+        hasSubtitle = Subtitle.self != EmptyView.self
         isDrawn = true
         self.chevron = chevron ?? (target != nil && Trailing.self == EmptyView.self)
         self.target = target
@@ -315,6 +323,8 @@ nonisolated struct ListRowFaceStyle {
     var padding: EdgeInsets
     var radius: CGFloat
     var isCurrent: Bool
+    /// As tall as the room it is given: a card beside a taller one.
+    var fills = false
 }
 
 private struct ListRowStyle: ButtonStyle {
@@ -341,7 +351,7 @@ struct ListRowFace<Content: View>: View {
         let isUnderPointer = isInteractive && isEnabled && isHovered
         content
             .padding(style.padding)
-            .frame(maxWidth: .infinity, minHeight: style.minHeight, alignment: .leading)
+            .frame(maxWidth: .infinity, minHeight: style.minHeight, maxHeight: style.fills ? .infinity : nil, alignment: .leading)
             .background(style.isCurrent ? Palette.fillOn : isUnderPointer ? Palette.sunken : .clear, in: shape)
             .contentShape(shape)
             .pressState(isPressed, in: shape, hover: .own)

@@ -31,6 +31,7 @@ struct FeedRepliesView: View {
     private let sendLabel: String
     private let note: String?
     private let readOnly: Bool
+    private let focus: FocusState<Bool>.Binding?
     private let onSend: (String) -> Void
 
     /// - Parameters:
@@ -39,17 +40,20 @@ struct FeedRepliesView: View {
     ///   - fieldLabel: The field's name and prompt, where "Reply to" isn't it:
     ///     "Add a note".
     ///   - note: Under the field; `nil` for none.
+    ///   - focus: Puts the keyboard in the field from outside: a card's Replies,
+    ///     where the thread under it is always open.
     ///   - onSend: Called with words, never with nothing but spaces.
     init(
         replies: [FeedReply], text: Binding<String>, replyTo: String? = nil, fieldLabel: String? = nil,
         sendLabel: String = DesignStrings.reply, note: String? = DesignStrings.repliesArePublic,
-        onSend: @escaping (String) -> Void
+        focus: FocusState<Bool>.Binding? = nil, onSend: @escaping (String) -> Void
     ) {
         self.replies = replies
         _text = text
         self.fieldLabel = fieldLabel ?? A11yText.replyLabel(to: replyTo)
         self.sendLabel = sendLabel
         self.note = note
+        self.focus = focus
         self.onSend = onSend
         readOnly = false
     }
@@ -62,6 +66,7 @@ struct FeedRepliesView: View {
         fieldLabel = ""
         sendLabel = ""
         note = nil
+        focus = nil
         onSend = { _ in }
         readOnly = true
     }
@@ -71,7 +76,7 @@ struct FeedRepliesView: View {
             VStack(alignment: .leading, spacing: 10) {
                 ForEach(replies) { FeedReplyRow(reply: $0) }
                 if !readOnly {
-                    FeedReplyField(text: $text, label: fieldLabel, sendLabel: sendLabel, note: note, onSend: onSend)
+                    FeedReplyField(text: $text, label: fieldLabel, sendLabel: sendLabel, note: note, focus: focus, onSend: onSend)
                     if let note {
                         Text(verbatim: note).type(.micro, weight: .semibold).foregroundStyle(Palette.dim)
                             .padding(.leading, Space.s1)
@@ -122,6 +127,7 @@ private struct FeedReplyField: View {
     let label: String
     let sendLabel: String
     let note: String?
+    let focus: FocusState<Bool>.Binding?
     let onSend: (String) -> Void
     @FocusState private var isFocused: Bool
     @Environment(\.dynamicTypeSize) private var textSize
@@ -135,6 +141,7 @@ private struct FeedReplyField: View {
             TextField(text: $text, prompt: prompt) { Text(verbatim: label) }
                 .type(.body)
                 .focused($isFocused)
+                .modifier(AlsoFocused(by: focus))
                 .submitLabel(.send)
                 .onSubmit {
                     send()
@@ -164,6 +171,14 @@ private struct FeedReplyField: View {
 
     private func send() {
         if !isEmpty { onSend(text) }
+    }
+}
+
+private struct AlsoFocused: ViewModifier {
+    let by: FocusState<Bool>.Binding?
+
+    func body(content: Content) -> some View {
+        if let by { content.focused(by) } else { content }
     }
 }
 

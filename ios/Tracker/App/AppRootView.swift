@@ -12,7 +12,7 @@ struct AppRootView: View {
     let container: AppContainer
     @Environment(\.horizontalSizeClass) private var widthClass
     @Environment(\.colorScheme) private var colorScheme
-    @State private var mainColumn = MainColumnFrame()
+    @State private var edges = PageEdges()
 
     var body: some View {
         // Read here, so each change is a new gate.
@@ -23,10 +23,12 @@ struct AppRootView: View {
             .editProfileSheet()
             .flowCover(container.config)
             .modifier(AppEffects(container: container))
+            .toastWindow(container, edges: edges)
             .preferredColorScheme(container.theme.colorScheme)
             .environment(\.pageColorScheme, container.theme.colorScheme ?? colorScheme)
             .environment(\.layoutMode, widthClass == .regular ? .desktop : .phone)
-            .environment(\.mainColumnFrame, mainColumn)
+            .environment(\.mainColumnFrame, edges.pageColumn)
+            .environment(\.pageEdges, edges)
             .environment(\.isSignedOut, isSignedOut)
             .appEnvironment(container)
     }
@@ -64,13 +66,16 @@ extension View {
             .environment(container.onboarding)
             .environment(container.celebrations)
             .environment(container.support)
+            .environment(container.leveling)
             .environment(container.theme)
             .environment(container.loadErrors)
             .environment(container.clocks)
             .environment(\.services, container.services)
             .environment(\.social, container.social)
             .environment(\.actorDirectory, container.actors)
+            .environment(\.trackThisToo, container.trackThisToo)
             .environment(\.storeClock, container.clock)
+            .environment(\.shortcutCenter, container.shortcuts)
             .environment(\.locale, container.clock.locale)
             .environment(\.timeZone, container.clock.cal.timeZone)
     }
@@ -120,7 +125,7 @@ private struct EditProfileSheet: ViewModifier {
     func body(content: Content) -> some View {
         @Bindable var router = router
         content.sheet(isPresented: $router.isEditingProfile) {
-            EditProfileView().presentationSizing(.form)
+            EditProfileView().presentationSizing(.form).marksSheet()
         }
     }
 }

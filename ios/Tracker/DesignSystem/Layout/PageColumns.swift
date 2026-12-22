@@ -6,18 +6,24 @@ import SwiftUI
 
 struct PageColumns<Content: View>: View {
     private let gap: PageColumnsGap
+    private let mainMin: CGFloat
     private let content: Content
     @Environment(\.layoutMode) private var layout
 
-    /// - Parameter content: A `MainColumn`, then a `Rail`.
-    init(gap: PageColumnsGap = .md, @ViewBuilder content: () -> Content) {
+    /// - Parameters:
+    ///   - mainMin: The narrowest the main column gets beside the rail.
+    ///   - content: A `MainColumn`, then a `Rail`.
+    init(
+        gap: PageColumnsGap = .md, mainMin: CGFloat = PageColumnsLayout.mainMin, @ViewBuilder content: () -> Content
+    ) {
         self.gap = gap
+        self.mainMin = mainMin
         self.content = content()
     }
 
     var body: some View {
         // Under the main column, a phone's rail is as wide as the page.
-        PageColumnsLayout(gap: gap.length, railMax: layout == .phone ? nil : Size.railWMax) { content }
+        PageColumnsLayout(gap: gap.length, railMax: layout == .phone ? nil : Size.railWMax, mainMin: mainMin) { content }
     }
 }
 
@@ -34,10 +40,12 @@ nonisolated struct PageColumnsLayout: Layout {
     var gap: CGFloat
     /// The widest the rail gets; `nil` for as wide as there is room.
     var railMax: CGFloat?
+    /// The narrowest the main column gets beside it.
+    var mainMin = Self.mainMin
 
     /// The two widths, and whether they stand side by side.
     func columns(in width: CGFloat) -> (main: CGFloat, rail: CGFloat, isSplit: Bool) {
-        let spare = width - gap - Self.mainMin - Size.railWMin
+        let spare = width - gap - mainMin - Size.railWMin
         guard spare >= 0 else { return (width, min(railMax ?? width, width), false) }
         // Every thousandth point of what is left over is the rail's.
         let rail = min(Size.railWMin + spare / 1000, railMax ?? .infinity)

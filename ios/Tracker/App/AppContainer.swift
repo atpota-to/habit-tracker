@@ -13,7 +13,11 @@ import TrackerKit
 @MainActor final class AppContainer {
     static let shared: AppContainer = {
         #if DEBUG
-        if let fixture = PreviewFixture.launch { return .preview(fixture) }
+        if let fixture = PreviewFixture.launch {
+            let container = preview(fixture)
+            Task { await PreviewSheet.open(in: container) }
+            return container
+        }
         #endif
         return .live()
     }()
@@ -34,6 +38,7 @@ import TrackerKit
     let support: SupportModel
     let reminders: ReminderCenter
     let reminderSync: ReminderSync
+    let badge: AppBadge
     let router: AppRouter
     let theme: ThemeController
     let loadErrors: LoadErrorCenter
@@ -41,8 +46,14 @@ import TrackerKit
     let hub: AccountChangeHub
     let clocks: ClockActions
     let social: SocialContext
+    let leveling: LevelingModel
+    /// What says a goal met, a level reached, a clock stopped twice.
+    let watchers: AppWatchers
+    /// The hardware keyboard's single keys.
+    let shortcuts: ShortcutCenter
     /// Whose DID each handle a link named turned out to be.
     let actors: ActorDirectory
+    let trackThisToo: TrackThisTooAction
     let clock: any StoreClock
     let kv: any KeyValueStore
     let imageSession: URLSession
@@ -133,10 +144,16 @@ import TrackerKit
         // The shell.
         let router = AppRouter(overlays: OverlayCenter())
         self.router = router
+        trackThisToo = TrackThisTooAction(store: store, toasts: toasts) { [weak router] in router?.openTracker($0) }
         reminders = ReminderCenter(system: parts.notifications) { [weak router] in router?.open(address: $0) }
         reminderSync = ReminderSync(center: reminders, store: store, device: device, clock: parts.clock)
+        badge = AppBadge(system: parts.notifications, notifications: notifications)
+        let leveling = LevelingModel(social)
+        self.leveling = leveling
+        watchers = AppWatchers(store: store, celebrations: celebrations, toasts: toasts, router: router, leveling: leveling, clock: parts.clock)
+        shortcuts = ShortcutCenter()
         hub = AccountChangeHub()
-        hub[.shell] = router
+        hub[.shell] = ShellAccountHandler(router: router, watchers: watchers)
         hub[.reminders] = reminderSync
         hub[.support] = SupportAccountHandler(support)
         hub[.social] = SocialAccountHandler(social)
@@ -146,7 +163,14 @@ import TrackerKit
         device.removeReminders = { await reminders.removeAll() }
         router.me = { [weak auth] in auth?.session.map { RouteParser.Me(did: $0.did, handle: $0.handle) } }
         auth.openPath = { [weak router] in router?.open(address: $0) }
-        compose.setHandler { [weak router] in router?.overlays.compose($0) }
+        compose.setHandler { [weak router] in router?.overlays.openCompose($0) }
+        router.overlays.refuses = { [toasts] payload in
+            guard let refusal = ComposerState.refusal(payload) else { return false }
+            if let words = refusal.words { toasts.push(words) }
+            return true
+        }
+        shortcuts.isFlowUp = { [weak router] in router?.flow != nil }
+        shortcuts.isOn = { [weak device] in device?.keyboardShortcuts ?? true }
         sync.set(online: parts.connectivity.isOnline)
     }
 
@@ -231,6 +255,7 @@ import TrackerKit
     private func follow() {
         let auth = auth
         reminderSync.follow()
+        badge.follow()
         watches.append(Task { [weak self] in
             for await account in Observations({ Account(auth) }) { self?.bind(account) }
         })
@@ -308,6 +333,7 @@ import TrackerKit
         guard store.did != nil else { return }
         // Allowed or not in Settings meanwhile, and a day may have gone by.
         Task { await reminderSync.sync() }
+        Task { await badge.sync() }
         store.foregroundResync()
         let now = clock.now()
         if notificationsReadAt.map({ now.timeIntervalSince($0) >= 60 }) ?? true {
