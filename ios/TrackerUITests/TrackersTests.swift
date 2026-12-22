@@ -10,7 +10,9 @@ nonisolated final class TrackersTests: XCTestCase {
         continueAfterFailure = false
         let app = XCUIApplication()
         let fixture = arguments.contains("-fixture") ? [] : ["-fixture", "default"]
-        app.launchArguments = fixture + ["-route", route] + arguments
+        // A simulator keeps the text size it was last given.
+        let size = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryL"]
+        app.launchArguments = fixture + ["-route", route] + arguments + size
         app.launch()
         return app
     }
