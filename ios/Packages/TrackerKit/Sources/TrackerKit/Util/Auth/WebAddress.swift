@@ -7,13 +7,19 @@
 // the capitals of a host, and Darwin and Linux differ over what they refuse.
 // Where an address may send someone, the two readings must not differ.
 //
-// Not covered, and answered plainly: an IPv6 host is given as written, an
-// invisible joiner is kept wherever it stands, and `file:` has no host.
+// Not covered, and answered plainly: an IPv6 host is given as written, `file:`
+// has no host, and right-to-left letters are kept among others where a
+// browser refuses the name.
 
 import Foundation
 
 enum WebAddress {
     // MARK: Hosts
+
+    /// The longest name read once it needs folding or Punycode, in bytes
+    /// (Safari's own limit; DNS holds 253). Both cost the square of the
+    /// length, and an account's own document says how long its host is.
+    private static let longestName = 2048
 
     /// `new URL(address).hostname`: lower case, no port, a name outside ASCII
     /// in its `xn--` form (so a lookalike reads as one); nil when the address
@@ -95,7 +101,12 @@ enum WebAddress {
             }
         }
         var name = String(decoding: decoded, as: UTF8.self)
-        name = decoded.contains(where: { $0 >= 0x80 }) ? folded(name) : name.lowercased()
+        if decoded.contains(where: { $0 >= 0x80 }) {
+            guard decoded.count <= longestName else { return nil }
+            name = folded(name)
+        } else {
+            name = name.lowercased()
+        }
         guard !name.utf8.contains(where: { $0 <= 0x20 || $0 == UInt8(ascii: "%") || $0 == 0x7F || isForbiddenInHost($0) })
         else { return nil }
         var labels: [String] = []
@@ -103,8 +114,8 @@ enum WebAddress {
             let label = String(decoding: part, as: UTF8.self)
             if part.starts(with: "xn--".utf8) {
                 // Already in Punycode: it must stand for a name written the one way it can be.
-                guard let word = unicodeLabel(part.dropFirst(4)), !word.isEmpty, JSText.utf8Equal(folded(word), word),
-                      isWritten(word) else { return nil }
+                guard part.count <= longestName, let word = unicodeLabel(part.dropFirst(4)), !word.isEmpty,
+                      JSText.utf8Equal(folded(word), word), isWritten(word) else { return nil }
                 labels.append(label)
             } else {
                 guard isWritten(label) else { return nil }
@@ -114,30 +125,59 @@ enum WebAddress {
         return labels.joined(separator: ".")
     }
 
-    /// Whether a label is text: no control, private or unassigned character,
-    /// and no accent with nothing under it.
+    /// Whether a label is text: no accent with nothing under it, no space, and
+    /// no character that is unassigned, private, a control or only a sign to
+    /// the reader's machine (a direction mark, a tag, an empty filler). A
+    /// joiner belongs after a virama, where a script needs it.
     private static func isWritten(_ label: String) -> Bool {
-        let kinds = label.unicodeScalars.map(\.properties.generalCategory)
-        if let first = kinds.first, [.nonspacingMark, .spacingMark, .enclosingMark].contains(first) { return false }
-        return !kinds.contains { [.control, .privateUse, .unassigned].contains($0) }
+        var before: Unicode.Scalar?
+        for u in label.unicodeScalars {
+            switch u.properties.generalCategory {
+            case .control, .privateUse, .unassigned, .spaceSeparator, .lineSeparator, .paragraphSeparator: return false
+            case .spacingMark, .nonspacingMark, .enclosingMark: if before == nil { return false }
+            case .format:
+                guard u == "\u{200C}" || u == "\u{200D}", before?.properties.canonicalCombiningClass == .virama else { return false }
+            default: break
+            }
+            switch u {
+            case "\u{115F}", "\u{1160}", "\u{17B4}", "\u{17B5}", "\u{1806}", "\u{2FF0}"..."\u{2FFF}", "\u{FFFC}": return false
+            default: before = u
+            }
+        }
+        return true
     }
 
     /// UTS #46: what nobody can see is dropped, the full stops of other
     /// scripts are stops, and the rest is folded to one form. A character
-    /// that only holds a stop (`…`, `⒈`), or stands for bytes that are no
-    /// text, becomes one no name may have.
+    /// that only holds a stop (`…`, `⒈`, `㏇`), or stands for bytes that are no
+    /// text, becomes one no name may have. A capital sigma is σ even where a
+    /// word ends (only a typed ς is one), and Greek's small iota and
+    /// Cherokee's small letters are written out.
     private static func folded(_ name: String) -> String {
         var kept = String.UnicodeScalarView()
         for u in name.unicodeScalars {
             switch u {
-            case "\u{AD}", "\u{200B}", "\u{2060}", "\u{FEFF}": break
+            case "\u{AD}", "\u{34F}", "\u{180B}"..."\u{180D}", "\u{180F}", "\u{200B}", "\u{2060}", "\u{2064}",
+                 "\u{FE00}"..."\u{FE0F}", "\u{FEFF}", "\u{1BCA0}"..."\u{1BCA3}", "\u{E0100}"..."\u{E01EF}": break
             case "\u{3002}", "\u{FF0E}", "\u{FF61}": kept.append(".")
-            case "\u{2024}"..."\u{2026}", "\u{2488}"..."\u{249B}", "\u{FFFD}": kept.append("%")
+            case "\u{2024}"..."\u{2026}", "\u{2488}"..."\u{249B}", "\u{33C2}", "\u{33C7}", "\u{33D8}", "\u{FE12}", "\u{FE19}",
+                 "\u{FE30}", "\u{FE52}", "\u{FFFD}", "\u{1F100}": kept.append("%")
             case "\u{1E9E}": kept.append(contentsOf: "ss".unicodeScalars)
+            case "\u{3F2}", "\u{1D6D3}", "\u{1D70D}", "\u{1D747}", "\u{1D781}", "\u{1D7BB}": kept.append("\u{3C3}")
             default: kept.append(u)
             }
         }
-        return GoalText.jsLowerCase(String(kept).precomposedStringWithCompatibilityMapping).precomposedStringWithCompatibilityMapping
+        var out = String.UnicodeScalarView()
+        for u in String(kept).precomposedStringWithCompatibilityMapping.decomposedStringWithCanonicalMapping.unicodeScalars {
+            switch u.value {
+            case 0x345: out.append("\u{3B9}")
+            case 0x13A0...0x13F5: out.append(u)
+            case 0x13F8...0x13FD: out.append(Unicode.Scalar(u.value - 8) ?? u)
+            case 0xAB70...0xABBF: out.append(Unicode.Scalar(u.value - 0x97D0) ?? u)
+            default: out.append(contentsOf: u.properties.lowercaseMapping.unicodeScalars)
+            }
+        }
+        return String(out).precomposedStringWithCompatibilityMapping
     }
 
     /// Punycode's step between two of its deltas (RFC 3492 §6.1).
@@ -190,8 +230,7 @@ enum WebAddress {
         var out = basic.map { UInt8($0) }
         if !basic.isEmpty { out.append(UInt8(ascii: "-")) }
         var n: UInt32 = 128, delta = 0, step = 72, handled = basic.count
-        while handled < input.count {
-            let next = input.filter { $0 >= n }.min()!
+        for next in Set(input.filter { $0 >= 0x80 }).sorted() {
             delta += Int(next - n) * (handled + 1)
             n = next
             for c in input {

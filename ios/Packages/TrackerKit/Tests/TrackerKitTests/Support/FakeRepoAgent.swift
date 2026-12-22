@@ -44,6 +44,7 @@ final class FakeRepoAgent: RepoAgent {
     }
 
     /// The next call of `nsid` throws; one after another when given more.
+    /// `nsid:collection` is only the next one about that collection.
     func fail(_ nsid: String, with errors: any Error...) {
         state.withLock { $0.failures[nsid, default: []] += errors }
     }
@@ -57,6 +58,11 @@ final class FakeRepoAgent: RepoAgent {
     // MARK: RepoAgent
 
     func query(_ nsid: String, params: QueryItems, atprotoProxy: String?) async throws -> JSONValue {
+        try answer(nsid, Self.input(params))
+    }
+
+    /// A query's params as a call's input.
+    static func input(_ params: QueryItems) -> JSONObject {
         var input: JSONObject = [:]
         for case let (name, value?) in params {
             input[name] = switch value {
@@ -66,7 +72,7 @@ final class FakeRepoAgent: RepoAgent {
             case .list(let items): .array(items.map(JSONValue.string))
             }
         }
-        return try answer(nsid, input)
+        return input
     }
 
     func queryOrdered(_ nsid: String, params: QueryItems, atprotoProxy: String?) async throws -> OrderedJSON {
@@ -86,8 +92,9 @@ final class FakeRepoAgent: RepoAgent {
     private func answer(_ nsid: String, _ input: JSONObject) throws -> JSONValue {
         try state.withLock { s in
             s.calls.append(Call(nsid: nsid, input: input))
-            if let error = s.failures[nsid]?.first {
-                s.failures[nsid]?.removeFirst()
+            for key in ["\(nsid):\(input["collection"]?.stringValue ?? "")", nsid] {
+                guard let error = s.failures[key]?.first else { continue }
+                s.failures[key]?.removeFirst()
                 throw error
             }
             return try reply(nsid, input, &s)

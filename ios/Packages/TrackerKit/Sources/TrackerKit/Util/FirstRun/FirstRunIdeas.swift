@@ -65,17 +65,19 @@ public struct IdeaGroup: Sendable, Hashable, Identifiable {
 public struct IdeaIndex: Sendable, Hashable {
     /// `index.values()`.
     public private(set) var ideas: [FirstRunIdea] = []
-    private var places: [String: Int] = [:]
+    /// By the id's code units, as a Map's key: a typed idea's id holds its
+    /// words, and "Café" composed and decomposed are two ideas.
+    private var places: [[UInt8]: Int] = [:]
 
     /// The first idea of an id wins.
     public init(_ ideas: [FirstRunIdea] = []) {
-        for idea in ideas where places[idea.id] == nil {
-            places[idea.id] = self.ideas.count
+        for idea in ideas where places[Array(idea.id.utf8)] == nil {
+            places[Array(idea.id.utf8)] = self.ideas.count
             self.ideas.append(idea)
         }
     }
 
-    public subscript(id: String) -> FirstRunIdea? { places[id].map { ideas[$0] } }
+    public subscript(id: String) -> FirstRunIdea? { places[Array(id.utf8)].map { ideas[$0] } }
 }
 
 public enum FirstRunIdeas {

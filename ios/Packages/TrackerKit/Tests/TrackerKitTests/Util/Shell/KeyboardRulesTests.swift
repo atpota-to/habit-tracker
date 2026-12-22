@@ -14,7 +14,9 @@ import Testing
             ("ArrowLeft", "ArrowLeft"),
             // SwiftUI's `KeyEquivalent` characters for the same keys.
             ("\u{1B}", "Escape"), ("\u{F702}", "ArrowLeft"), ("\u{F703}", "ArrowRight"), ("\u{F700}", "ArrowUp"),
-            ("\u{F701}", "ArrowDown"), ("\r", "Enter"), ("\t", "Tab"), ("\u{7F}", "Backspace"),
+            ("\u{F701}", "ArrowDown"), ("\r", "Enter"), ("\t", "Tab"), ("\u{7F}", "Backspace"), ("\u{8}", "Backspace"),
+            ("\u{F728}", "Delete"), ("\u{F729}", "Home"), ("\u{F72B}", "End"), ("\u{F72C}", "PageUp"), ("\u{F72D}", "PageDown"),
+            ("\u{F739}", "Clear"), ("\u{F704}", "F1"), ("\u{F70F}", "F12"), ("\u{F726}", "F35"), ("\u{F72E}", "Unidentified"),
         ]
         for (key, want) in rows { #expect(KeyboardRules.keyName(key) == want, "\(key ?? "nil")") }
     }
@@ -43,6 +45,7 @@ import Testing
         // The setting off: Escape and the arrows stay.
         #expect(binding(" ", on: false) == nil && binding("n", on: false) == nil && binding("/", on: false) == nil)
         #expect(binding("Escape", on: false) == "Escape" && binding("\u{F702}", on: false) == "ArrowLeft")
+        #expect(binding("\u{F729}", on: false) == "Home" && binding("\u{F72D}", focus: .choice) == "PageDown")
         // A sheet owns its keys, Escape too; a modifier or composition fires nothing.
         #expect(binding("n", sheet: true) == nil && binding("Escape", sheet: true) == nil)
         #expect(binding("n", modified: true) == nil && binding("n", composing: true) == nil)

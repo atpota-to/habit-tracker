@@ -136,6 +136,17 @@ import Testing
         #expect(FirstRunIdeas.ideaIndex([c, other])[c.id]?.label == "Pottery class")
     }
 
+    /// Two spellings of one word are two ideas, each found by its own (Node).
+    @Test func anIdeaIsItsCodeUnits() throws {
+        let composed = try #require(FirstRunIdeas.customIdea("Caf\u{E9}"))
+        let decomposed = try #require(FirstRunIdeas.customIdea("Cafe\u{301}"))
+        let index = FirstRunIdeas.ideaIndex([composed, decomposed])
+        #expect(index.ideas.count == FirstRunIdeas.ideaIndex().ideas.count + 2)
+        #expect(index[decomposed.id]?.label.unicodeScalars.count == 5)
+        #expect(FirstRunIdeas.findIdea("CAFE\u{301}", index)?.label.unicodeScalars.count == 5)
+        #expect(FirstRunIdeas.findIdea("CAF\u{C9}", index)?.label.unicodeScalars.count == 4)
+    }
+
     @Test func aTypedWordFindsItsChip() throws {
         let index = FirstRunIdeas.ideaIndex()
         #expect(FirstRunIdeas.findIdea("water", index)?.id == "idea:water")

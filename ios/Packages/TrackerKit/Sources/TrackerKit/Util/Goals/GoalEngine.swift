@@ -36,8 +36,7 @@
 import Foundation
 
 /// A goal's derived status (R12). `type` is `"none"` or the goal's own
-/// `type` (an unknown one echoed). A challenge's stopped count (C-153's
-/// `stopped`) joins with 08's `ChallengeCountProblem`.
+/// `type` (an unknown one echoed).
 public struct GoalStatus: Sendable, Hashable {
     /// `"none"` or the goal's raw `type`.
     public var type: String
@@ -56,10 +55,14 @@ public struct GoalStatus: Sendable, Hashable {
     /// The figures in words; a measured goal's in the viewer's units.
     public var label: String?
     public var indeterminate: Bool
+    /// Why a challenge stopped counting this tracker (C-153): only 06's
+    /// `Challenge.progress` sets it, never this engine.
+    public var stopped: ChallengeCountProblem?
 
     public init(type: String = "none", met: Bool? = nil, progress: Double? = nil, current: Double? = nil,
                 target: Double? = nil, min: Double? = nil, max: Double? = nil, unit: String = "",
-                direction: String? = nil, label: String? = nil, indeterminate: Bool = false) {
+                direction: String? = nil, label: String? = nil, indeterminate: Bool = false,
+                stopped: ChallengeCountProblem? = nil) {
         self.type = type
         self.met = met
         self.progress = progress
@@ -71,6 +74,7 @@ public struct GoalStatus: Sendable, Hashable {
         self.direction = direction
         self.label = label
         self.indeterminate = indeterminate
+        self.stopped = stopped
     }
 
     /// `shape({ type, indeterminate })`: the defaults with those two set.

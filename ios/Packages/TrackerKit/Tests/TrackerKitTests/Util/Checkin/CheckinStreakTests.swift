@@ -93,6 +93,40 @@ import Testing
         #expect(runs.length == 4 && runs.longest == 10)
     }
 
+    /// A run counts from its own end: the rest day a later day used up is
+    /// still free to a run that ends before it (Node).
+    @Test func aRunsOwnRestDays() {
+        // Kept Monday, Tuesday, Thursday and Saturday of one week, the whole
+        // week before it, and Wednesday of this one.
+        let kept = ["2026-10-07", "2026-10-03", "2026-10-01", "2026-09-29", "2026-09-28"] + (21 ... 27).map { "2026-09-\($0)" }
+        #expect(Self.streak(B.evening, kept.map { B.occ("evening", $0, 1) }, "2026-10-07")
+            == StreakResult(length: 1, longest: 10, thisPeriodMet: true))
+    }
+
+    /// A profile reads a stranger's check-ins, so a long pause over scattered
+    /// answers, or thousands of pauses, may not cost their product.
+    @Test(.timeLimit(.minutes(1))) func aLongHistory() {
+        let days: [String] = (1 ... 10_000).map { Self.m.addDays(B.TODAY, Double(-3 * $0))! }
+        let kept = days.map { B.occ("evening", $0, 1) }
+        let whole: JSONValue = ["start": "1900-01-01T00:00:00.000Z", "end": .string(B.iso(B.TODAY, "08:00"))]
+        #expect(Self.streak(B.with(B.evening, pauses: [whole]), kept, at: Self.sunday) == StreakResult(length: 10_000, longest: 10_000))
+        let each: [JSONValue] = days.map { day in ["start": .string("\(day)T06:00:00.000Z"), "end": .string("\(day)T07:00:00.000Z")] }
+        #expect(Self.streak(B.with(B.evening, pauses: each), kept, at: Self.sunday) == StreakResult(length: 1, longest: 2, rested: 1))
+    }
+
+    /// Joined and halved, the stretches answer as they do one by one.
+    @Test func pausesTouched() {
+        let ends: [Double] = [2, 3, 5, 5, 6, 9, .infinity]
+        for picked in 0 ..< 1 << 7 {
+            let spans = [PauseSpan](zip([1, 2, 3, 4, 5, 8, 11], ends).enumerated().filter { picked >> $0.offset & 1 == 1 }
+                .map { PauseSpan(start: $0.element.0, end: $0.element.1) }.reversed())
+            let joined = PauseSpan.joined(spans)
+            for a in 0 ... 12 {
+                for b in a + 1 ... 13 { #expect(PauseSpan.touch(joined, a, b) == PauseSpan.overlap(spans, a, b), "\(spans) \(a) \(b)") }
+            }
+        }
+    }
+
     @Test func malformedInput() {
         #expect(Self.streak(B.evening, []) == StreakResult())
         let junk = [OccurrenceRecord(value: [:]), OccurrenceRecord(value: ["checkin": "evening"]), B.occ("morning", Self.TODAY, 1),
