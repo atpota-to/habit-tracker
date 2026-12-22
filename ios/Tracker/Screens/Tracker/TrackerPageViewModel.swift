@@ -291,6 +291,11 @@ struct TrackerHistory: Hashable {
     /// an archived one.
     func canEdit(_ t: TrackerRef) -> Bool { TrackerPageLog.refusal(for: t, device: device(t)).isEmpty }
 
+    /// A list's entries by day, the newest `limit` of them.
+    func journal(_ entries: [EntryRef], now: Date, limit: Int) -> JournalPage {
+        Journal(cal: cal, words: DateWords(locale: locale, cal: cal)).journalDays(entries, now: now, limit: limit)
+    }
+
     /// Whether its rows can be changed at all. A connected number's follow
     /// their source.
     func canChange(_ t: TrackerRef) -> Bool { !(t.substrate == .number && Connections.hasConnection(t)) }
