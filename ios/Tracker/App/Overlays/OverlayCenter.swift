@@ -45,11 +45,16 @@ typealias AppOverlay = OverlayQueue.Overlay<OverlayPayload>
     /// space): it never comes up, and this says why.
     @ObservationIgnored var refuses: (SharePayload) -> Bool = { _ in false }
 
+    /// The sheet that is down while a page behind it asks something.
+    private var aside: String?
+    /// What the open sheets keep, by their ids.
+    @ObservationIgnored private var kept: [String: AnyObject] = [:]
+
     var open: [AppOverlay] { stack.open }
     var held: [AppOverlay] { stack.held }
 
-    /// The one drawn: the newest open.
-    var presented: AppOverlay? { stack.open.last }
+    /// The one drawn: the newest open, and none while one stands aside.
+    var presented: AppOverlay? { aside == nil ? stack.open.last : nil }
 
     @discardableResult
     private func open(_ payload: OverlayPayload) -> String {
@@ -96,11 +101,38 @@ typealias AppOverlay = OverlayQueue.Overlay<OverlayPayload>
     /// line (C-186).
     func setOverlayBusy(_ id: String?, _ isBusy: Bool) {}
 
+    // MARK: Standing aside
+
+    /// What a sheet keeps while it is open, drawn or not: made once.
+    func state<State: AnyObject>(of id: String, _ make: () -> State) -> State {
+        if let state = kept[id] as? State { return state }
+        let state = make()
+        kept[id] = state
+        return state
+    }
+
+    /// Takes a sheet down for a page behind it to ask something, which it
+    /// couldn't under one. It is still open: a held post waits for it.
+    func standAside(_ id: String) {
+        if stack.open.contains(where: { $0.id == id }) { aside = id }
+    }
+
+    /// Puts it up again as it was, unless it has been closed.
+    func comeBack(_ id: String) {
+        if aside == id { aside = nil }
+    }
+
     // MARK: Closing
 
     func close(_ id: String) {
         stack.close(id)
+        forget { $0 == id }
         settle()
+    }
+
+    private func forget(_ gone: (String) -> Bool) {
+        kept = kept.filter { !gone($0.key) }
+        if let aside, gone(aside) { self.aside = nil }
     }
 
     /// What a sheet was to show couldn't be made: it goes, and a toast says so
@@ -114,13 +146,17 @@ typealias AppOverlay = OverlayQueue.Overlay<OverlayPayload>
 
     /// A sign-out and every change of account: a request held for one account
     /// never opens as the next.
-    func closeAll() { stack.closeAll() }
+    func closeAll() {
+        stack.closeAll()
+        forget { _ in true }
+    }
 
     /// After a change of page, or of what is open: lets out the oldest held
     /// request once nothing is in its way.
     func settle() {
         if isSignedOut() {
             stack.closeSignedOut()
+            forget { id in !stack.open.contains { $0.id == id } }
         } else {
             while !stack.held.isEmpty, !stack.holdsCompose(route: route()) {
                 stack.release()
