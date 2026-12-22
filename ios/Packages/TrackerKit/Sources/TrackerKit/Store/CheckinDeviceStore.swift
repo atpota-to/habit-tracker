@@ -43,9 +43,9 @@ import Observation
     static let maxTimes = 24
 
     static let shortcutsKey = "tracker-keyboard-shortcuts"
-    static func settingsKey(did: String) -> String { "tracker-checkin-device-\(did)" }
-    static func laterKey(did: String) -> String { "tracker-checkin-later-\(did)" }
-    static func letGoKey(did: String) -> String { "tracker-home-letgo-\(did)" }
+    nonisolated static func settingsKey(did: String) -> String { "tracker-checkin-device-\(did)" }
+    nonisolated static func laterKey(did: String) -> String { "tracker-checkin-later-\(did)" }
+    nonisolated static func letGoKey(did: String) -> String { "tracker-home-letgo-\(did)" }
 
     @ObservationIgnored private let kv: any KeyValueStore
     @ObservationIgnored private let clock: any StoreClock

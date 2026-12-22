@@ -134,6 +134,17 @@ public extension TrackerStore {
     func participation(forChallenge uri: String) -> RepoRecord? {
         participations.first { $0.value["challenge"] == .string(uri) }
     }
+
+    /// `challengeSelfProgress`: where you stand in a challenge, from what you
+    /// logged to the tracker you count it with, by the challenge's goal and
+    /// inside its dates. The tracker's own goal has no say.
+    ///
+    /// - Returns: nil when you aren't in it, or the tracker isn't here.
+    func challengeSelfProgress(_ c: RepoRecord) -> GoalStatus? {
+        guard let uri = participation(forChallenge: c.uri)?.value["tracker"]?.stringValue, let tracker = currentTracker(uri) else { return nil }
+        return Challenge.progress(ChallengeValue(raw: c.value), tracker: tracker, entries: entries(for: uri), now: clock.now(),
+                                  engine: GoalEngine(cal: clock.cal, viewer: unitsViewer))
+    }
 }
 
 // MARK: - The private parts
