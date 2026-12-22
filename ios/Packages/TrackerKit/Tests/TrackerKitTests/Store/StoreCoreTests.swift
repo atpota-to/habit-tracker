@@ -324,6 +324,8 @@ import Testing
         #expect(await store.acceptReferral() == ReferralResult(ok: false, reason: .noPending))
         store.declineReferral()
         await store.completeOnboarding()
+        #expect(store.seedOnboarding(items: [SeedItem(id: "water", substrate: .number, fields: ["name": "Water"])],
+                                     groups: [FolderDef(name: "Body", ids: ["water"])]).isEmpty)
         await store.saveQuickLog(QuickLogState(removed: [V.uri("number", "run")]))
         await store.setQuickLogMode(V.uri("number", "run"), .square)
     }

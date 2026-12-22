@@ -74,6 +74,39 @@ public extension TrackerStore {
     func completeOnboarding() async {
         await savePreferences(["onboardedAt": .set(.string(nowIso))])
     }
+
+    /// Makes what was picked: a tracker an id, however many picks share it,
+    /// then a folder for each group that has one. All of it is queued like any
+    /// other write, so it works offline. One that counts another app's records
+    /// starts counting now, not at the next load.
+    ///
+    /// - Returns: the trackers, in the items' order.
+    @discardableResult
+    func seedOnboarding(items: [SeedItem], groups: [FolderDef]) -> [RepoRecord] {
+        guard !noAccount else { return [] }
+        var uris: [String: String] = [:]
+        var made: [RepoRecord] = []
+        for item in items {
+            let id = item.id.flatMap { $0.isEmpty ? nil : $0 }
+            if let id, uris[id] != nil { continue }
+            guard let tracker = createTracker(item.substrate, fields: item.fields) else { continue }
+            if let id { uris[id] = tracker.uri }
+            made.append(tracker)
+        }
+        for group in groups {
+            let members = CheckinModel.unique(group.ids.compactMap { uris[$0] })
+            guard !members.isEmpty else { continue }
+            createFolder(["name": .string(group.name), "members": .array(members.map(JSONValue.string))])
+        }
+        let generation = generation
+        for tracker in made where Connections.hasConnection(tracker) {
+            Task {
+                guard generation == self.generation else { return }
+                await syncConnectedTracker(tracker)
+            }
+        }
+        return made
+    }
 }
 
 // MARK: - Who invited this account
