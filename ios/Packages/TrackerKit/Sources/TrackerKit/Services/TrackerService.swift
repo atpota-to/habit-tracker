@@ -75,7 +75,7 @@ public struct TrackerService: Sendable {
     }
 
     /// Newest first, as every list below but the check-ins'.
-    @concurrent private func loadNewest(_ did: String, _ collection: TrackerCollection) async throws -> [RepoRecord] {
+    @concurrent func loadNewest(_ did: String, _ collection: TrackerCollection) async throws -> [RepoRecord] {
         try await loadOwnCollection(did: did, collection: collection.nsid).newestFirst()
     }
 
@@ -153,14 +153,7 @@ public struct TrackerService: Sendable {
 
     /// Every entry by the tracker it names, each list in entry-time order.
     @concurrent public func loadEntriesByTracker(did: String) async throws -> [String: [RepoRecord]] {
-        var out: [String: [RepoRecord]] = [:]
-        try await eachPage(did, TrackerCollection.entry.nsid) { page in
-            for entry in page {
-                guard let tracker = entry.value["tracker"]?.stringValue, !tracker.isEmpty else { continue }
-                out[tracker, default: []].append(entry)
-            }
-        }
-        return out.mapValues { $0.inEntryOrder() }
+        try await loadOwnCollection(did: did, collection: TrackerCollection.entry.nsid).byTracker { $0.value }
     }
 
     public func deleteEntry(did: String, rkey: String) async throws {
