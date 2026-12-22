@@ -60,7 +60,7 @@ import TrackerKit
     }
 }
 
-private struct Opens: ViewModifier {
+private struct OpensRoute: ViewModifier {
     @Environment(AppRouter.self) private var router: AppRouter?
     @AccessibilityFocusState private var focused: Bool
     let route: AppRoute
@@ -95,7 +95,7 @@ private struct PageTitle: ViewModifier {
 
 extension View {
     /// This control opens `route`: Back from there puts VoiceOver on it again.
-    func opens(_ route: AppRoute) -> some View { modifier(Opens(route: route)) }
+    func opens(_ route: AppRoute) -> some View { modifier(OpensRoute(route: route)) }
 
     /// The page's title: where Back lands when nothing here opened the page left.
     func pageTitle() -> some View { modifier(PageTitle()) }
