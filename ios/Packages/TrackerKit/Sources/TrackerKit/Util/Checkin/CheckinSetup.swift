@@ -97,6 +97,13 @@ public struct DraftSlotPatch: Sendable, Hashable {
     }
 }
 
+extension CheckinDraft {
+    /// The slots `addTimeSlot` or `removeTimeSlot` came to.
+    public mutating func take(_ slots: DraftSlotPatch) {
+        (times, spare, timesCount) = (slots.times, slots.spare, slots.timesCount)
+    }
+}
+
 /// What this device keeps for the check-in. nil clears the setting its kind
 /// doesn't use; `touches` is false for a kind this build doesn't know, whose
 /// settings are left alone.
@@ -166,7 +173,7 @@ public struct TrackerChoice: Sendable, Hashable {
 }
 
 /// One tracker in the ask order.
-public struct OrderRow: Sendable, Hashable {
+public struct OrderRow: Sendable, Hashable, Identifiable {
     public var uri: String
     public var tracker: TrackerRef
     public var name: String
@@ -177,6 +184,7 @@ public struct OrderRow: Sendable, Hashable {
     /// A card asks it (`CheckinSetup.canAsk`).
     public var asked: Bool
     public var why: String
+    public var id: String { uri }
 
     public init(uri: String, tracker: TrackerRef, name: String, color: TrackerLabel, archived: Bool, connected: Bool,
                 asked: Bool, why: String) {
@@ -263,7 +271,7 @@ public struct CheckinSetup: Sendable {
     /// "07:00" for "7:00"; nil for anything but a time of day.
     public static func cleanClock(_ t: String?) -> String? {
         guard let m = CheckinModel.parseClock(t), m < 1440 else { return nil }
-        return "\(JSEpoch.pad2(m / 60)):\(JSEpoch.pad2(m % 60))"
+        return clockText(m)
     }
 
     /// Distinct clock times, sorted, at most `maxTimes`.
@@ -387,6 +395,21 @@ public struct CheckinSetup: Sendable {
     public static func suggestTime(_ taken: [String]) -> String {
         let taken = cleanTimes(taken)
         return ["20:30", "07:00", "12:00"].first { !taken.contains($0) } ?? ""
+    }
+
+    /// A time a check-in with these doesn't have yet: a suggested one, else an
+    /// hour after its latest, and so on round the clock. A time picker has no
+    /// empty state for a new slot to wait in, as the web's field does.
+    public static func freeTime(_ taken: [String]) -> String {
+        let taken = cleanTimes(taken), suggested = suggestTime(taken)
+        guard suggested.isEmpty, let latest = CheckinModel.parseClock(taken.last) else { return suggested }
+        let hours = (1...24).map { (latest + 60 * $0) % 1440 }
+        return hours.map(clockText).first { !taken.contains($0) } ?? ""
+    }
+
+    /// "20:30", of minutes into the day.
+    public static func clockText(_ minutes: Int) -> String {
+        "\(JSEpoch.pad2(minutes / 60)):\(JSEpoch.pad2(minutes % 60))"
     }
 
     /// A name for it: the one that goes with `time`, else the first no other
@@ -669,6 +692,22 @@ public struct CheckinSetup: Sendable {
         var moved = list
         moved.swapAt(a, b)
         return (moved, to, shown.count)
+    }
+
+    /// Drag a tracker to stand before `next` among the rows the form shows, or
+    /// last; hidden URIs keep their places. `delta` is which way it went; nil
+    /// when it is there already.
+    public static func dropIn(_ list: [String], uri: String, before next: String?, isShown: (String) -> Bool = { _ in true })
+        -> (list: [String], delta: Int, index: Int, total: Int)? {
+        var shown = list.filter(isShown)
+        guard let from = shown.firstIndex(where: { JSText.utf8Equal($0, uri) }), next.map({ !JSText.utf8Equal($0, uri) }) ?? true
+        else { return nil }
+        shown.remove(at: from)
+        let to = next.flatMap { next in shown.firstIndex { JSText.utf8Equal($0, next) } } ?? shown.count
+        guard to != from else { return nil }
+        shown.insert(uri, at: to)
+        var moved = shown.makeIterator()
+        return (list.map { isShown($0) ? moved.next() ?? $0 : $0 }, to < from ? -1 : 1, to, shown.count)
     }
 
     /// What a move says to a screen reader: "Run moved up, 2 of 6."

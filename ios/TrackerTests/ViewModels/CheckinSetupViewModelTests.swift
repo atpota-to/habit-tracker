@@ -93,6 +93,54 @@ import TrackerKit
         #expect(app.said.last == "Created the Lunch check-in.")
     }
 
+    @Test func itsTrackersAndTheirOrder() async throws {
+        let app = try await launch("-fixture default")
+        let model = app.setup("evening"), alsoIn = model.alsoIn
+        func note(_ name: String) -> String? {
+            model.choices.first { $0.name == name }.flatMap { CheckinSetupViewModel.note($0, alsoIn: alsoIn[$0.uri]) }
+        }
+        #expect(model.choices.map(\.name).prefix(3) == ["Garden log", "Kitchen reno", "Meditate"])
+        #expect(note("Meditate") == "Also in the Morning check-in" && note("Run") == nil)
+        let mood = try #require(model.choices.first { $0.name == "Mood" })
+        #expect(CheckinSetupViewModel.note(mood, alsoIn: ["Morning", "Mood"]) == "Also in the Morning and Mood check-ins")
+        #expect(CheckinSetupViewModel.note(mood, alsoIn: []) == nil)
+
+        #expect(model.order.map(\.name) == ["Water", "Stretch", "Mood", "Run", "Strength", "Garden log"])
+        #expect(model.move(model.order[0], by: -1) == nil && !model.state.dirty)
+        #expect(model.move(model.order[3], by: -1) == "Run moved up, 3 of 6.")
+        #expect(model.move(model.order[0], by: 1) == "Water moved down, 2 of 6.")
+        #expect(model.order.map(\.name) == ["Stretch", "Water", "Run", "Mood", "Strength", "Garden log"])
+        let stretch = model.order[0].uri, water0 = model.order[1].uri
+        #expect(model.drop(stretch, before: water0) == nil)
+        #expect(model.drop(water0, before: nil) == "Water moved down, 6 of 6.")
+        #expect(model.drop(water0, before: model.order[1].uri) == "Water moved up, 2 of 6.")
+        let reading = try #require(model.choices.first { $0.name == "Reading" })
+        model.include(reading.uri, true)
+        #expect(model.order.last?.name == "Reading" && model.choices.first { $0.name == "Reading" }?.included == true)
+        model.include(reading.uri, false)
+        #expect(model.order.count == 6)
+
+        // Its own question, over the one it would be asked without it.
+        let water = try #require(model.order.first { $0.name == "Water" })
+        #expect(model.question(water) == "How many glasses of water today?" && model.defaultQuestion(water) == "How many glasses today?")
+        model.edit { $0.prompts[water.uri] = "" }
+        #expect(model.question(water).isEmpty)
+    }
+
+    @Test func itsTimes() async throws {
+        let app = try await launch("-fixture default")
+        let model = app.setup("evening")
+        #expect(model.state.draft?.times == ["20:30"])
+        model.addTime()
+        model.addTime()
+        #expect(model.state.draft?.times == ["20:30", "07:00", "12:00"] && model.state.draft?.timesCount == 3)
+        model.removeTime(at: 0)
+        model.removeTime(at: 7)
+        #expect(model.state.draft?.times == ["07:00", "12:00"] && model.state.draft?.timesCount == 2)
+        #expect(await model.save())
+        #expect(app.kept("evening")?.schedule?.count == 2 && app.container.device.settings(for: "evening").times == ["07:00", "12:00"])
+    }
+
     /// Turned on before it is made: the choice waits for the save.
     @Test func aNewOnesReminder() async throws {
         let app = try await launch("-fixture default -push default")
